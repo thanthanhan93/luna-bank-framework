@@ -13,13 +13,36 @@ import { runFiles } from '../../entity/run.mjs';
 import { readFindings } from '../../entity/findings.mjs';
 import { putIn } from '../../testkit.mjs';
 
+/**
+ * @typedef {{
+ *   ctx?: string,
+ *   nothing?: boolean,
+ *   units?: number,
+ *   batches?: number,
+ *   noOut?: (role: string, n: number) => boolean,
+ *   role?: (role: string, n: number) => unknown,
+ *   manifest?: unknown[],
+ *   noStaged?: boolean,
+ *   drafts?: unknown[],
+ *   noCost?: boolean,
+ *   preflight?: string | null,
+ * } & Record<string, any>} WorldCfg
+ */
+
+/** @param {WorldCfg} [cfg] */
 const world = (cfg = {}) => {
   const cacheDir = join(tmp(), 'curate');
   mkdirSync(cacheDir, { recursive: true });
   takeLock(cacheDir);
-  const cli = [], roles = [], counts = {};
+  /** @type {Array<{ bankJs: string, a: string[] }>} */
+  const cli = [];
+  /** @type {Array<{ role: string, prompt: string, saveTo: string, out: string, fresh: boolean | undefined }>} */
+  const roles = [];
+  /** @type {Record<string, number>} */
+  const counts = {};
   const runDir = join(cacheDir, '20260101-000000-demo');
   const out = (stdout = '', status = 0, stderr = '') => ({ status, stdout, stderr });
+  /** @param {string} _ @param {string[]} args */
   const spawnImpl = (_, [bankJs, ...a]) => {
     cli.push({ bankJs, a });
     if (a[0] === 'context') return cfg.ctx === 'fail' ? out('', 1, 'boom ctx') : out(`CTX-${a[2]}\n`);
@@ -35,6 +58,7 @@ const world = (cfg = {}) => {
     }
     return out('');
   };
+  /** @param {{ role: string, prompt: string, runDir: string, saveTo: string, out: string, fresh?: boolean }} opts */
   const spawnRoleImpl = async ({ role, prompt, runDir: rd, saveTo, out, fresh }) => {
     roles.push({ role, prompt, saveTo, out, fresh });
     const n = roles.filter(r => r.role === role).length;
@@ -53,7 +77,9 @@ const world = (cfg = {}) => {
   const status = () => existsSync(runFiles(runDir).status) ? JSON.parse(readFileSync(runFiles(runDir).status, 'utf8')) : null;
   return { cacheDir, cli, roles, run, status, runDir, lockGone: () => !existsSync(join(cacheDir, 'bg.lock')) };
 };
+/** @param {ReturnType<typeof world>} w */
 const subs = w => w.cli.filter(c => c.a[0] === 'curate').map(c => c.a[1]);
+/** @param {string[]} [writer] @param {string[]} [drafter] */
 const vOut = (writer = [], drafter = []) => [...writer, ...drafter, 'verify failed', JSON.stringify({ writer, drafter, warnings: [] })].join('\n') + '\n';
 const W_ERR = "claim id 'a:1:1' missing from writer manifest", D_ERR = 'duplicate draft target rules/demo/r.md';
 
@@ -83,6 +109,7 @@ test('driver: preflight failure ends failed at preflight with class infra, no pr
   assert.equal(await w.run(), 1);
   assert.deepEqual([subs(w), w.roles.length], [[], 0]);
   const dir = readdirSync(join(w.cacheDir)).find(d => d.endsWith('-prepfail'));
+  assert.ok(dir);
   const s = JSON.parse(readFileSync(join(w.cacheDir, dir, 'status.json'), 'utf8'));
   assert.deepEqual([s.state, s.step, s.class], ['failed', 'preflight', 'infra']);
   assert.ok(w.lockGone());
@@ -91,7 +118,9 @@ test('driver: preflight failure ends failed at preflight with class infra, no pr
 test('driver: the prep call takes one batch (--one-batch), never --batch or --latest', async () => {
   const w = world();
   assert.equal(await w.run(), 0);
-  const prep = w.cli.find(c => c.a[0] === 'curate' && c.a[1] === 'prep').a;
+  const prepHit = w.cli.find(c => c.a[0] === 'curate' && c.a[1] === 'prep');
+  assert.ok(prepHit);
+  const prep = prepHit.a;
   assert.ok(prep.includes('--one-batch'));
   assert.ok(!prep.includes('--batch') && !prep.includes('--latest'));
 });
@@ -118,6 +147,7 @@ test('driver: prep failure writes a prepfail run dir with failed status step pre
   const w = world({ prepCode: 1, prepErr: 'prep exploded' });
   assert.equal(await w.run(), 1);
   const dir = readdirSync(w.cacheDir).find(x => x.endsWith('-demo-prepfail'));
+  assert.ok(dir);
   const s = JSON.parse(readFileSync(join(w.cacheDir, dir, 'status.json'), 'utf8'));
   assert.deepEqual([s.state, s.step], ['failed', 'prep']);
   assert.match(s.error, /prep exploded/);
@@ -163,6 +193,7 @@ test('driver: extractor failure gives failed step extract', async () => {
   assert.equal(w.status().step, 'extract');
 });
 
+/** @param {string} f */
 const jsonl = f => readFileSync(f, 'utf8').trim().split('\n').map(l => JSON.parse(l));
 
 test('driver: writer failing verify re-runs once with its error lines and passes; the drafter is untouched', async () => {
@@ -224,6 +255,7 @@ test('driver: roles.jsonl has one line per role call, the re-run writer is attem
 test('driver: each role call gets a saveTo role-<role>-<attempt>.json in the run dir; roles.jsonl lines carry model and effort', async () => {
   const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: vOut([W_ERR]) });
   assert.equal(await w.run(), 0);
+  /** @param {string} role @param {number} i */
   const save = (role, i) => w.roles.filter(r => r.role === role)[i].saveTo;
   assert.equal(save('extractor', 0), runFiles(realpathSync(w.runDir)).roleSave('extractor', 1));
   assert.equal(save('writer', 0), runFiles(realpathSync(w.runDir)).roleSave('writer', 1));
@@ -253,6 +285,7 @@ test('driver: a failing role leaves its error in roles.jsonl and status.json', a
 });
 
 test('driver: status names the role and attempt while a call runs', async () => {
+  /** @type {Array<[string, number, string]>} */
   const seen = [];
   const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: vOut([W_ERR]), role: (role) => { const s = w.status(); if (role === 'writer') seen.push([s.role, s.attempt, s.step]); return null; } });
   assert.equal(await w.run(), 0);
@@ -286,10 +319,13 @@ test('driver: writer prompt carries stage=<runDir>/stage and every prompt the st
   const w = world();
   await w.run();
   const wr = w.roles.find(r => r.role === 'writer');
+  assert.ok(wr);
   assert.ok(wr.prompt.split('\n').includes(`stage=${w.runDir}/write/stage`));
   assert.ok(wr.prompt.split('\n').includes(`out=${w.runDir}/write/manifest.json`));
   for (const r of w.roles) assert.match(r.prompt, new RegExp(`^CTX-${r.role}$`, 'm'));
-  assert.match(w.roles.find(r => r.role === 'drafter').prompt, /^decisions_skill=/m);
+  const dr = w.roles.find(r => r.role === 'drafter');
+  assert.ok(dr);
+  assert.match(dr.prompt, /^decisions_skill=/m);
 });
 
 test('driver: failing context agent fails the step before any role call', async () => {
@@ -304,16 +340,21 @@ test('driver: fg mode passes --manual to prep, bg does not; skipSession reaches 
   fg.cli.length = 0;
   rmLock(fg);
   assert.equal(await fg.run({ mode: 'fg', skipSession: 'abcdef12' }), 0);
-  const prep = fg.cli.find(c => c.a[1] === 'prep').a;
+  const prepHit = fg.cli.find(c => c.a[1] === 'prep');
+  assert.ok(prepHit);
+  const prep = prepHit.a;
   assert.ok(prep.includes('--manual') && prep.includes('--stage') && prep.includes('--json'));
   assert.equal(prep[prep.indexOf('--skip-session') + 1], 'abcdef12');
   assert.equal(fg.status().manual, true);
   assert.ok(fg.lockGone());
   const bg = world();
   await bg.run();
-  const p2 = bg.cli.find(c => c.a[1] === 'prep').a;
+  const p2Hit = bg.cli.find(c => c.a[1] === 'prep');
+  assert.ok(p2Hit);
+  const p2 = p2Hit.a;
   assert.ok(!p2.includes('--manual') && !p2.includes('--skip-session'));
 });
+/** @param {ReturnType<typeof world>} w */
 const rmLock = w => { releaseLock(w.cacheDir, lockToken(w.cacheDir)); };
 
 test('driver: fg mode with a held lock returns 1 and keeps the lock', async () => {
@@ -330,6 +371,7 @@ test('driver: fg mode refuses with locked message when a running open run exists
   mkdirSync(openDir, { recursive: true });
   writeFileSync(join(openDir, 'units.json'), JSON.stringify({ project: 'demo', batch: 1, units: [] }));
   putIn(runFiles(openDir).status, JSON.stringify({ state: 'running', project: 'demo', at: Date.now() }));
+  /** @type {string[]} */
   const errs = [];
   const origErr = console.error;
   console.error = (...a) => errs.push(a.join(' '));
@@ -356,18 +398,25 @@ test('driver: live run refreshes bg.lock mtime on running status updates', async
 });
 
 test('driver: RUN_FAILED_AFTER_MS exceeds the worst-case run (every stage respawned once, one extractor batch)', () => {
-  const t = r => ROLES[r].timeoutMs, waves = 1;
+  /** @param {keyof typeof ROLES} r */
+  const t = r => ROLES[r].timeoutMs;
+  const waves = 1;
   const worst = t('extractor') * waves * 2 + t('writer') * 2 + t('drafter') * 2 + 8 * CLI_TIMEOUT_MS;
   assert.ok(RUN_FAILED_AFTER_MS > worst, `${RUN_FAILED_AFTER_MS} <= ${worst}`);
 });
 
 test('takeReady: newest ready run of the project', () => {
   const dir = tmp();
+  /** @param {string} run @param {string} state @param {string} project */
   const mk = (run, state, project) => { mkdirSync(join(dir, run)); writeFileSync(join(dir, run, 'status.json'), JSON.stringify({ state, project, at: Date.now() })); };
   mk('20260101-000000-a', 'ready', 'a'); mk('20260102-000000-a', 'ready', 'a'); mk('20260103-000000-a', 'failed', 'a'); mk('20260104-000000-b', 'ready', 'b');
-  assert.equal(takeReady(dir, 'a').run, '20260102-000000-a');
+  const rA = takeReady(dir, 'a');
+  assert.ok(rA);
+  assert.equal(rA.run, '20260102-000000-a');
   assert.equal(takeReady(dir, 'c'), null);
-  assert.equal(takeReady(dir, undefined).run, '20260104-000000-b');
+  const rAny = takeReady(dir, undefined);
+  assert.ok(rAny);
+  assert.equal(rAny.run, '20260104-000000-b');
   assert.equal(takeReady(tmp()), null);
 });
 
@@ -469,6 +518,7 @@ test('driver: a drafter killed as stuck twice fails the run at draft with class 
   assert.deepEqual(readRunEnds(w.cacheDir).map(e => [e.state, e.step, e.class]), [['failed', 'draft', 'timeout']]);
 });
 
+/** @param {ReturnType<typeof world>} w @param {{ roles?: unknown[], batch?: boolean }} [opts] */
 const failedRun = (w, { roles = [], batch = true } = {}) => {
   mkdirSync(w.runDir, { recursive: true });
   const f = join(w.runDir, 'log-a.md');
@@ -478,6 +528,7 @@ const failedRun = (w, { roles = [], batch = true } = {}) => {
   putIn(runFiles(w.runDir).roles, roles.map(r => JSON.stringify(r)).join('\n') + '\n');
   return f;
 };
+/** @param {string} role @param {number} attempt @param {boolean} ok */
 const R = (role, attempt, ok, costUsd = 0.5) => ({ role, attempt, step: 'x', ok, costUsd });
 
 test('driver resume: finished roles are not re-asked; the failed role runs with the next attempt number; costs carry over', async () => {
@@ -519,7 +570,10 @@ test('driver resume: refuses a run that is not failed or belongs to another proj
     const w = world();
     failedRun(w);
     mut(w.runDir);
-    const errs = [], e = console.error; console.error = m => errs.push(m);
+    /** @type {unknown[]} */
+    const errs = [];
+    const e = console.error;
+    console.error = m => errs.push(m);
     try { assert.equal(await w.run({ resume: '20260101-000000-demo' }), 1); } finally { console.error = e; }
     assert.match(errs.join('\n'), msg);
     assert.equal(w.roles.length, 0);
@@ -589,6 +643,7 @@ test('driver: extractor prompt lists the existing projects (knowledge/ and work/
   for (const d of ['knowledge/global', 'knowledge/alpha', 'work/beta', 'work/alpha']) mkdirSync(join(bank, d), { recursive: true });
   await w.run({ bank });
   const ex = w.roles.find(r => r.role === 'extractor');
+  assert.ok(ex);
   assert.ok(ex.prompt.split('\n').includes('projects=alpha,beta'), ex.prompt);
 });
 
@@ -630,7 +685,9 @@ test('findings: the run failure is one fail line with its step and error', async
 });
 
 test('findings: an unwritable findings path leaves the run result unchanged', async () => {
-  for (const [cfg, code, state] of [[{}, 0, 'ready'], [{ grepCode: 1, grepErr: 'grep boom' }, 1, 'failed']]) {
+  /** @type {Array<[WorldCfg, number, string]>} */
+  const cases = [[{}, 0, 'ready'], [{ grepCode: 1, grepErr: 'grep boom' }, 1, 'failed']];
+  for (const [cfg, code, state] of cases) {
     const w = world(cfg);
     mkdirSync(runFiles(w.runDir).findings, { recursive: true });
     assert.equal(await w.run(), code);
@@ -668,6 +725,7 @@ test('driver: a step CLI exceeding cliTimeoutMs fails at that step with class ti
     "else if (a[1] === 'verify') { console.log(JSON.stringify({ writer: [], drafter: [], warnings: [] })); }",
     "else { process.exit(0); }",
   ].join('\n'));
+  /** @param {{ role: string, runDir: string }} opts */
   const spawnRoleImpl = async ({ role, runDir: rd }) => {
     if (role === 'writer') {
       putIn(runFiles(rd).manifest, JSON.stringify([{ target: 'demo/n1', status: 'new', summary: 's', claims: [] }]));

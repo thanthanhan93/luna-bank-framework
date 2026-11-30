@@ -11,32 +11,48 @@ import { takeLock } from '../../infra/lock.mjs';
 
 const A = '2026-01-01-0100-a.md';
 const fact = (line = 9, o = {}) => ({ line, section: 'Facts', claim: 'a fact', label: 'fact', scope: 'p', ...o });
+/** @param {string} f */
 const readJ = f => JSON.parse(readFileSync(f, 'utf8'));
 
+/**
+ * @typedef {{
+ *   extractor?: (ls: string[]) => unknown,
+ *   writer?: (F: ReturnType<typeof runFiles>) => unknown,
+ *   drafter?: (F: ReturnType<typeof runFiles>) => unknown,
+ * }} DriveRoles
+ */
+
+/** @param {DriveRoles} [roles] */
 async function drive(roles = {}) {
   const b = prepBank(), cacheDir = curateDir(b);
   takeLock(cacheDir);
+  /** @param {string} cmd @param {string[]} args @param {{ env?: NodeJS.ProcessEnv, cwd?: string }} opts */
   const spawnImpl = (cmd, args, opts) => args[1] === 'context'
     ? { status: 0, stdout: 'CTX\n', stderr: '' }
     : spawnBank(args.slice(1), { env: { ...opts.env, MEMORY_BANK: b }, cwd: opts.cwd });
+  /** @type {string | undefined} */
   let dir;
+  /** @param {{ role: 'extractor' | 'writer' | 'drafter', runDir: string, out: string }} opts */
   const spawnRoleImpl = async ({ role, runDir, out }) => {
     dir = runDir;
     const F = runFiles(runDir);
     let v;
     if (role === 'extractor') {
-      const u = readJ(F.units), logs = u.batches[0].map(i => u.units[i].log);
-      v = (roles.extractor ?? (ls => Object.fromEntries(ls.map(l => [l, [fact()]]))))(logs);
+      const u = readJ(F.units);
+      const logs = u.batches[0].map((/** @type {number} */ i) => u.units[i].log);
+      v = (roles.extractor ?? ((/** @type {string[]} */ ls) => Object.fromEntries(ls.map(l => [l, [fact()]]))))(logs);
     } else v = (roles[role] ?? (() => []))(F);
     putIn(out, JSON.stringify(v));
     return { ok: true, costUsd: 0 };
   };
   const code = await runDriver(/** @type {Parameters<typeof runDriver>[0]} */ (/** @type {unknown} */ ({ project: 'p', mode: 'bg', cacheDir, bank: b, spawnImpl, spawnRoleImpl, preflightImpl: async () => null })));
+  assert.ok(dir);
   const status = readJ(runFiles(dir).status);
   return { b, id: basename(dir), code, status, F: runFiles(dir), findings: readFindings(dir) };
 }
 
-const lessonA = F => readJ(F.claimsLesson).find(c => c.log === A).id;
+/** @param {ReturnType<typeof runFiles>} F */
+const lessonA = F => readJ(F.claimsLesson).find((/** @type {{ log: string, id: string }} */ c) => c.log === A).id;
 
 test('driver final: only omission errors left after the retry: run ready, findings carry class omission', async () => {
   const r = await drive();
@@ -58,7 +74,7 @@ test('driver final: a draft with an item error left after the retry is dropped; 
   assert.deepEqual(readJ(r.F.drafts), []);
   assert.equal(existsSync(r.F.draftFile('rules/p/r.md')), false);
   const d = readJ(r.F.dropped);
-  assert.deepEqual(d.map(x => [x.target, x.src]), [['rules/p/r.md', [A]]]);
+  assert.deepEqual(d.map((/** @type {{ target: string, src: string[] }} */ x) => [x.target, x.src]), [['rules/p/r.md', [A]]]);
   assert.match(d[0].reason, /^verify: draft rules\/p\/r\.md: quote is a log line, not evidence$/);
   assert.ok(r.findings.some(f => f.severity === 'dropped' && f.step === 'verify' && f.target === 'rules/p/r.md'));
   assert.ok(r.findings.some(f => f.severity === 'error' && f.class === 'item' && f.target === 'rules/p/r.md'));
@@ -70,15 +86,15 @@ test('driver final: a writer report with an item error left after the retry is d
     writer: F => {
       putIn(join(F.stage, 'knowledge/p/n1.md'), 'no frontmatter\n');
       putIn(join(F.stage, 'knowledge/p/n2.md'), KN());
-      const ids = readJ(F.claimsGrepped).map(c => c.id);
+      const ids = readJ(F.claimsGrepped).map((/** @type {{ id: string }} */ c) => c.id);
       return [{ target: 'p/n1', status: 'new', summary: 's', claims: [ids[0]] }, { target: 'p/n2', status: 'new', summary: 's', claims: ids.slice(1) }];
     },
   });
   assert.equal(r.status.state, 'ready', r.status.error);
-  assert.deepEqual(readJ(r.F.manifest).map(x => x.target), ['p/n2']);
+  assert.deepEqual(readJ(r.F.manifest).map((/** @type {{ target: string }} */ x) => x.target), ['p/n2']);
   assert.equal(existsSync(join(r.F.stage, 'knowledge/p/n1.md')), false);
   assert.equal(existsSync(join(r.F.stage, 'knowledge/p/n2.md')), true);
-  assert.deepEqual(readJ(r.F.dropped).map(x => [x.target, x.src]), [['knowledge/p/n1.md', [A]]]);
+  assert.deepEqual(readJ(r.F.dropped).map((/** @type {{ target: string, src: string[] }} */ x) => [x.target, x.src]), [['knowledge/p/n1.md', [A]]]);
   assert.ok(r.findings.some(f => f.severity === 'dropped' && f.role === 'writer' && f.target === 'p/n1'));
   assert.equal(r.status.counts.newNotes, 1);
   const show = runT(r.b, 'curate', 'apply', '--run', r.id, '--show');
@@ -97,9 +113,9 @@ test('driver final: a candidate line out of range after the extractor retry is d
   const r = await drive({ extractor: ls => Object.fromEntries(ls.map(l => [l, l === A ? [fact(), fact(99)] : [fact()]])) });
   assert.equal(r.status.state, 'ready', r.status.error);
   const drops = readJ(r.F.drops);
-  assert.deepEqual(drops.map(x => [x.src, x.label]), [[`${A}:99`, 'drop']]);
+  assert.deepEqual(drops.map((/** @type {{ src: string, label: string }} */ x) => [x.src, x.label]), [[`${A}:99`, 'drop']]);
   assert.match(drops[0].reason, /^invalid: line 99 not an integer/);
-  assert.equal(readJ(r.F.claimsFact).filter(c => c.log === A).length, 1);
+  assert.equal(readJ(r.F.claimsFact).filter((/** @type {{ log: string }} */ c) => c.log === A).length, 1);
   assert.ok(r.findings.some(f => f.step === 'validate' && f.severity === 'error' && f.class === 'item' && f.src === `${A}:99`));
   assert.ok(r.findings.some(f => f.step === 'validate' && f.severity === 'dropped' && f.src === `${A}:99`));
 });
@@ -115,7 +131,7 @@ test('driver final: a bad label left after the extractor retry drops that candid
   const r = await drive({ extractor: ls => Object.fromEntries(ls.map(l => [l, l === A ? [fact(), fact(9, { label: 'bogus' })] : [fact()]])) });
   assert.equal(r.status.state, 'ready', r.status.error);
   const drops = readJ(r.F.drops);
-  assert.deepEqual(drops.map(x => [x.src, x.label]), [[`${A}:9`, 'drop']]);
+  assert.deepEqual(drops.map((/** @type {{ src: string, label: string }} */ x) => [x.src, x.label]), [[`${A}:9`, 'drop']]);
   assert.match(drops[0].reason, /^invalid: label 'bogus' not in fact\|lesson/);
   assert.ok(r.findings.some(f => f.step === 'validate' && f.class === 'item' && f.src === `${A}:9`));
 });
@@ -128,7 +144,7 @@ test('driver final: a draft skip without reason is dropped; the run is ready', a
   assert.equal(r.status.state, 'ready', r.status.error);
   assert.deepEqual(readJ(r.F.drafts), []);
   const d = readJ(r.F.dropped);
-  assert.deepEqual(d.map(x => [x.target, x.src]), [['rules/p/r.md', [A]]]);
+  assert.deepEqual(d.map((/** @type {{ target: string, src: string[] }} */ x) => [x.target, x.src]), [['rules/p/r.md', [A]]]);
   assert.match(d[0].reason, /skip covered needs reason/);
 });
 
@@ -139,7 +155,7 @@ test('driver final: a draft target outside rules/ or skills/ is dropped without 
   });
   assert.equal(r.status.state, 'ready', r.status.error);
   assert.deepEqual(readJ(r.F.drafts), []);
-  assert.deepEqual(readJ(r.F.dropped).map(x => [x.target, x.src]), [['../../../x.md', [A]]]);
+  assert.deepEqual(readJ(r.F.dropped).map((/** @type {{ target: string, src: string[] }} */ x) => [x.target, x.src]), [['../../../x.md', [A]]]);
 });
 
 test('driver final: a writer report with a bad status is dropped; the run is ready', async () => {
@@ -147,19 +163,19 @@ test('driver final: a writer report with a bad status is dropped; the run is rea
     writer: F => {
       putIn(join(F.stage, 'knowledge/p/n1.md'), KN());
       putIn(join(F.stage, 'knowledge/p/n2.md'), KN());
-      const ids = readJ(F.claimsGrepped).map(c => c.id);
+      const ids = readJ(F.claimsGrepped).map((/** @type {{ id: string }} */ c) => c.id);
       return [{ target: 'p/n1', status: 'bogus', summary: 's', claims: [ids[0]] }, { target: 'p/n2', status: 'new', summary: 's', claims: ids.slice(1) }];
     },
   });
   assert.equal(r.status.state, 'ready', r.status.error);
-  assert.deepEqual(readJ(r.F.manifest).map(x => x.target), ['p/n2']);
+  assert.deepEqual(readJ(r.F.manifest).map((/** @type {{ target: string }} */ x) => x.target), ['p/n2']);
   assert.equal(existsSync(join(r.F.stage, 'knowledge/p/n1.md')), false);
   const d = readJ(r.F.dropped);
-  assert.deepEqual(d.map(x => [x.target, x.src]), [['knowledge/p/n1.md', [A]]]);
+  assert.deepEqual(d.map((/** @type {{ target: string, src: string[] }} */ x) => [x.target, x.src]), [['knowledge/p/n1.md', [A]]]);
   assert.match(d[0].reason, /status 'bogus'/);
 });
 
 test('driver final: a writer report with no usable target fails the run at verify', async () => {
-  const r = await drive({ writer: F => [{ status: 'new', summary: 's', claims: readJ(F.claimsGrepped).map(c => c.id) }] });
+  const r = await drive({ writer: F => [{ status: 'new', summary: 's', claims: readJ(F.claimsGrepped).map((/** @type {{ id: string }} */ c) => c.id) }] });
   assert.deepEqual([r.code, r.status.state, r.status.step], [1, 'failed', 'verify']);
 });
