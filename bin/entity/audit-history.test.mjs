@@ -10,7 +10,7 @@ const GUARD = { kind: 'guard', week: '2026-W40', platform: 'claude-code', effect
 const NOW = new Date('2026-11-16T10:00:00Z');
 
 test('a bad row throws and nothing is written, even beside a good row', () => {
-  const b = tmp(), bad = { ...GUARD };
+  const b = tmp(), bad = /** @type {Record<string, unknown>} */ ({ ...GUARD });
   delete bad.guard;
   assert.throws(() => appendRows(b, [bad], NOW), /audit history: guard: .*guard/);
   assert.equal(existsSync(join(b, HISTORY_REL)), false);
@@ -45,7 +45,10 @@ test('a line whose kind is an array is not read', () => {
   assert.equal(readHistory(b).length, 0);
 });
 
-const OLD = 'work/global/audit', row = (kind, key) => JSON.stringify({ v: 1, kind, key, week: '2026-W40', at: 'x' });
+const OLD = 'work/global/audit';
+/** @param {unknown} kind @param {string} key */
+const row = (kind, key) => JSON.stringify({ v: 1, kind, key, week: '2026-W40', at: 'x' });
+/** @param {string} b @param {string} rel @param {string} s */
 const put = (b, rel, s) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, s); };
 
 test('migrate: the whole folder moves; the old history is emptied, not deleted', () => {
