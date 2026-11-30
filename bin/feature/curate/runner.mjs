@@ -73,17 +73,15 @@ const AGY_MODEL_KEYS = {
 };
 
 /**
- * @param {{ role: CurateRole, runDir: string, bank: string, prompt: string }} opts
+ * @param {{ role: CurateRole, runDir: string, bank?: string, prompt: string }} opts
  * @returns {string[]}
  */
-export function agyArgv({ role, runDir, bank, prompt }) {
+export function agyArgv({ role, runDir, prompt }) {
   const { body } = parse(readFileSync(join(AGENT_DIR, `${ROLES[role].agent}.md`), 'utf8'));
   const realRun = realOrSelf(runDir);
-  const realBank = realOrSelf(bank);
   const settings = {
     permissions: {
       allow: [`write_file(${realRun})`, `edit_file(${realRun})`],
-      deny: [`write_file(${realBank})`, `edit_file(${realBank})`],
     },
   };
   return [
@@ -117,12 +115,13 @@ export function runnerEnv(env = process.env) {
 
 /**
  * @param {unknown} stdout
+ * @param {(e: any) => boolean} [match]
  * @returns {Record<string, unknown> | null}
  */
-const resultEntry = stdout => {
+const resultEntry = (stdout, match = e => e?.type === 'result') => {
   const s = String(stdout).trim();
-  try { const j = JSON.parse(s); return (Array.isArray(j) ? j.find(x => x?.type === 'result') : (j?.type === 'result' ? j : null)) ?? null; } catch {}
-  for (const l of s.split('\n').reverse()) { try { const e = JSON.parse(l); if (e?.type === 'result') return e; } catch {} }
+  try { const j = JSON.parse(s); return (Array.isArray(j) ? j.find(match) : (match(j) ? j : null)) ?? null; } catch {}
+  for (const l of s.split('\n').reverse()) { try { const e = JSON.parse(l); if (match(e)) return e; } catch {} }
   return null;
 };
 
@@ -145,6 +144,32 @@ export function parseResult(stdout) {
 
 /**
  * @param {unknown} stdout
+ * @returns {{ ok: boolean, error?: string, response?: string, usage?: Record<string, unknown> }}
+ */
+export function parseAgyResult(stdout) {
+  const entry = resultEntry(stdout, e => e?.event === 'result');
+  if (!entry) return { ok: false, error: 'no result entry' };
+  const r = entry.result && typeof entry.result === 'object' ? /** @type {Record<string, unknown>} */ (entry.result) : {};
+  const denied = Array.isArray(r.denied_actions) ? r.denied_actions : [];
+  const res = /** @type {{ ok: boolean, error?: string, response?: string, usage?: Record<string, unknown> }} */ ({
+    ok: r.status === 'SUCCESS' && denied.length === 0,
+  });
+  if (typeof r.response === 'string') res.response = r.response;
+  if (r.usage && typeof r.usage === 'object') res.usage = r.usage;
+  if (!res.ok) {
+    if (denied.length > 0) {
+      const names = denied.map((/** @type {any} */ d) => d?.action || d?.display_name || 'unknown').join(', ');
+      res.error = `denied_actions: ${names}`;
+    } else {
+      const text = typeof r.response === 'string' ? r.response.trim() : '';
+      res.error = `${typeof r.status === 'string' ? r.status : 'error'}${text ? `: ${text.slice(0, 200)}` : ''}`;
+    }
+  }
+  return res;
+}
+
+/**
+ * @param {unknown} stdout
  * @returns {string}
  */
 export function resultText(stdout) {
@@ -160,34 +185,65 @@ export function resultText(stdout) {
 const tail = (s, n = cfg('curate.tail_chars')) => s.length > n ? s.slice(-n) : s;
 
 /**
+ * @param {(entry: any, step: (key: string | null | undefined) => string | null) => string | null} onEntry
  * @param {number} [limit]
  * @returns {(chunk: string) => string | null}
  */
-function stuckWatch(limit = cfg('context.curate_stuck_turns')) {
-  /** @type {Map<string, string>} */
-  const uses = new Map();
+function ndjsonWatch(onEntry, limit = cfg('context.curate_stuck_turns')) {
   let buf = '';
   /** @type {string | null | undefined} */
   let last = null;
   let n = 0;
+  const step = (/** @type {string | null | undefined} */ key) => {
+    n = key && key === last ? n + 1 : (key ? 1 : 0);
+    last = key;
+    return n >= limit ? stuckError(n, /** @type {string} */ (key).slice(0, 200)) : null;
+  };
   return chunk => {
     buf += chunk;
     const lines = buf.split('\n');
     buf = /** @type {string} */ (lines.pop());
     for (const l of lines) {
       let e; try { e = JSON.parse(l); } catch { continue; }
-      const content = Array.isArray(e?.message?.content) ? e.message.content : [];
-      for (const b of content) {
-        if (b?.type === 'tool_use') uses.set(b.id, `${b.name} ${JSON.stringify(b.input)}`);
-        if (b?.type !== 'tool_result') continue;
-        const key = b.is_error ? uses.get(b.tool_use_id) : null;
-        n = key && key === last ? n + 1 : (key ? 1 : 0);
-        last = key;
-        if (n >= limit) return stuckError(n, /** @type {string} */ (key).slice(0, 200));
-      }
+      const err = onEntry(e, step);
+      if (err) return err;
     }
     return null;
   };
+}
+
+/**
+ * @param {number} [limit]
+ * @returns {(chunk: string) => string | null}
+ */
+function stuckWatch(limit = cfg('context.curate_stuck_turns')) {
+  /** @type {Map<string, string>} */
+  const uses = new Map();
+  return ndjsonWatch((e, step) => {
+    const content = Array.isArray(e?.message?.content) ? e.message.content : [];
+    for (const b of content) {
+      if (b?.type === 'tool_use') uses.set(b.id, `${b.name} ${JSON.stringify(b.input)}`);
+      if (b?.type !== 'tool_result') continue;
+      const err = step(b.is_error ? uses.get(b.tool_use_id) : null);
+      if (err) return err;
+    }
+    return null;
+  }, limit);
+}
+
+/**
+ * @param {number} [limit]
+ * @returns {(chunk: string) => string | null}
+ */
+export function agyStuckWatch(limit = cfg('context.curate_stuck_turns')) {
+  return ndjsonWatch((e, step) => {
+    if (e?.event !== 'step_update') return null;
+    const s = e.step_update;
+    if (s?.step_type !== 'tool' || s.state === 'ACTIVE') return null;
+    const failed = s.state === 'ERROR' || s.state === 'FAILED' || Boolean(s.error);
+    const name = s.tool_name ?? s.tool_info?.name ?? 'tool';
+    return step(failed ? `${name} ${JSON.stringify(s.tool_info?.parameters ?? {})}` : null);
+  }, limit);
 }
 
 /**
@@ -223,7 +279,8 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
     let stuck = null;
     /** @type {ReturnType<typeof setTimeout> | undefined} */
     let timer;
-    const watch = stuckWatch();
+    const isAgy = cfg('curate.backend') === 'agy';
+    const watch = isAgy ? agyStuckWatch() : stuckWatch();
     const t0 = Date.now();
     const save = () => { if (saveTo) try { writeFileSync(saveTo, out); } catch (e) { console.error(`bank: ${saveTo}: ${/** @type {Error} */ (e).message}`); } };
     const fin = (/** @type {SpawnRoleResult} */ v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
@@ -231,7 +288,6 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
     let c;
     try {
       // detached: own process group, so the timeout can SIGKILL the whole tree (-pid)
-      const isAgy = cfg('curate.backend') === 'agy';
       const bin = isAgy ? cfg('paths.agy_bin') : 'claude';
       const argv = isAgy ? agyArgv({ role, runDir, bank, prompt }) : claudeArgv({ role, runDir, bank, prompt });
       const env = isAgy ? bgEnv() : runnerEnv();
@@ -254,9 +310,12 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
       if (timedOut) return fin({ ok: false, code, error: 'timeout', costUnknown: true });
       if (stuck) return fin({ ok: false, code, error: stuck, stuck: true, costUnknown: true });
       const res = /** @type {SpawnRoleResult} */ ({ ok: code === 0, code });
-      const p = parseResult(out);
+      const p = isAgy ? parseAgyResult(out) : parseResult(out);
       if (code !== 0) res.error = (!p.ok && p.error !== 'no result entry' ? p.error : tail(err.trim())) || `exit ${code}`;
-      if (p.costUsd !== undefined) res.costUsd = p.costUsd;
+      if (!isAgy && /** @type {ReturnType<typeof parseResult>} */ (p).costUsd !== undefined) {
+        res.costUsd = /** @type {ReturnType<typeof parseResult>} */ (p).costUsd;
+      }
+      if (isAgy) res.costUnknown = true;
       if (code === 0 && !p.ok) { res.ok = false; res.error = p.error; }
       if (res.ok && expectedOut) {
         let reason = 'missing';
@@ -279,7 +338,7 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
         } catch (e) {
           const errObj = /** @type {Error} */ (e);
           const why = reason === 'parse error' && errObj.message ? errObj.message : reason;
-          const rt = resultText(out).slice(0, 200);
+          const rt = (isAgy ? (/** @type {ReturnType<typeof parseAgyResult>} */ (p).response ?? '') : resultText(out)).slice(0, 200);
           res.ok = false;
           res.output = true;
           res.error = `output ${expectedOut}: ${why}; result: ${rt}`;

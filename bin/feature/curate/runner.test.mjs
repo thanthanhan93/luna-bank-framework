@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtempSync, writeFileSync, readFileSync, realpathSync, existsSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROLES, BARE_NOTE, agentsJson, claudeArgv, agyArgv, runnerEnv, parseResult, resultText, spawnRole } from './runner.mjs';
+import { ROLES, BARE_NOTE, agentsJson, claudeArgv, agyArgv, runnerEnv, parseResult, parseAgyResult, agyStuckWatch, resultText, spawnRole } from './runner.mjs';
 import { parse, bodyOf } from '../../infra/frontmatter.mjs';
 import { ROOT } from '../../infra/roots.mjs';
 import { SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, skillsHome } from '../../entity/skill.mjs';
@@ -304,14 +304,14 @@ test('agyArgv: embeds agent body without BARE_NOTE, reads model per role from cf
     assert.ok(a.includes('--sandbox'));
 
     const settings = JSON.parse(after('--settings'));
-    const rd = realpathSync(runDir), bk = realpathSync(bank);
+    const rd = realpathSync(runDir);
     assert.deepEqual(settings, {
       permissions: {
         allow: [`write_file(${rd})`, `edit_file(${rd})`],
-        deny: [`write_file(${bk})`, `edit_file(${bk})`],
       },
     });
-    for (const p of [...settings.permissions.allow, ...settings.permissions.deny]) {
+    assert.equal('deny' in settings.permissions, false, 'no deny array in agy settings');
+    for (const p of settings.permissions.allow) {
       assert.ok(!p.includes('/**'), `no glob in settings path: ${p}`);
     }
 
@@ -356,5 +356,84 @@ test('spawnRole: backend=agy spawns agy binary with agyArgv; default spawns clau
     else process.env.BANK_CURATE_BACKEND = prevBackend;
     if (prevBin === undefined) delete process.env.BANK_AGY_BIN;
     else process.env.BANK_AGY_BIN = prevBin;
+  }
+});
+
+test('parseAgyResult: committed fixture returns ok, response, usage, no costUsd; denied_actions and garbage fail', () => {
+  const fixture = readFileSync(join(ROOT, 'bin', 'feature', 'curate', 'fixtures', 'agy-fixture.ndjson'), 'utf8');
+  const ok = parseAgyResult(fixture);
+  assert.equal(ok.ok, true);
+  assert.equal(typeof ok.response, 'string');
+  assert.ok(ok.response.length > 0);
+  assert.ok(ok.usage && typeof ok.usage === 'object');
+  assert.equal('costUsd' in ok, false);
+
+  const denied = JSON.stringify({
+    event: 'result',
+    result: { status: 'SUCCESS', denied_actions: [{ action: 'write_file', display_name: 'Edit' }] },
+  });
+  const dRes = parseAgyResult(denied);
+  assert.equal(dRes.ok, false);
+  assert.match(/** @type {string} */ (dRes.error), /write_file/);
+
+  for (const bad of ['', 'garbage', '{"event":"init"}', '{"type":"result"}']) {
+    assert.deepEqual(parseAgyResult(bad), { ok: false, error: 'no result entry' }, bad);
+  }
+});
+
+test('agyStuckWatch and spawnRole(agy): propagates costUnknown, detects repeated failing step_update at cfg limit', async () => {
+  const fixture = readFileSync(join(ROOT, 'bin', 'feature', 'curate', 'fixtures', 'agy-fixture.ndjson'), 'utf8');
+  const limit = cfg('context.curate_stuck_turns');
+  const failStep = (/** @type {number} */ i) => JSON.stringify({
+    event: 'step_update',
+    step_update: {
+      conversation_id: 'c1',
+      step_index: i,
+      state: 'ERROR',
+      step_type: 'tool',
+      tool_name: 'write_file',
+      tool_info: { name: 'write_file', parameters: { Path: '/tmp/out.json' } },
+    },
+  }) + '\n';
+
+  const w = agyStuckWatch();
+  for (let i = 0; i < limit - 1; i++) assert.equal(w(failStep(i)), null);
+  const hit = w(failStep(limit - 1));
+  assert.match(/** @type {string} */ (hit), new RegExp(`^stuck: ${limit} failed calls in a row: write_file`));
+
+  const prev = process.env.BANK_CURATE_BACKEND;
+  try {
+    process.env.BANK_CURATE_BACKEND = 'agy';
+    const ok = await callSpawnRole({
+      role: 'extractor',
+      runDir: tmp(),
+      bank: tmp(),
+      prompt: 'p',
+      spawnImpl: fakeSpawn(c => { c.stdout.emit('data', fixture); c.emit('close', 0); }),
+    });
+    assert.equal(ok.ok, true);
+    assert.equal(ok.costUnknown, true);
+    assert.equal('costUsd' in ok, false);
+
+    let killed = false;
+    const stuckRes = await callSpawnRole({
+      role: 'extractor',
+      runDir: tmp(),
+      bank: tmp(),
+      prompt: 'p',
+      timeoutMs: 5000,
+      spawnImpl: fakeSpawn(c => {
+        c.kill = () => { killed = true; setImmediate(() => c.emit('close', null)); return true; };
+        for (let i = 0; i < limit; i++) c.stdout.emit('data', failStep(i));
+      }),
+    });
+    assert.ok(killed);
+    assert.equal(stuckRes.ok, false);
+    assert.equal(stuckRes.stuck, true);
+    assert.equal(stuckRes.costUnknown, true);
+    assert.match(/** @type {string} */ (stuckRes.error), new RegExp(`^stuck: ${limit} failed calls in a row: write_file`));
+  } finally {
+    if (prev === undefined) delete process.env.BANK_CURATE_BACKEND;
+    else process.env.BANK_CURATE_BACKEND = prev;
   }
 });
