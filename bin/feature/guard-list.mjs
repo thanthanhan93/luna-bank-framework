@@ -43,7 +43,7 @@ export async function main(args, ctx) {
   const bank = ctx?.bank ?? BANK;
   if (!existsSync(bank)) { console.error(NO_BANK); return 2; }
   const guards = readGuards(bank).filter(g => !scope || g.scope === scope);
-  let recs = [];
+  let recs = /** @type {ReturnType<typeof readSignals>} */ ([]);
   try { recs = readSignals(bank); } catch (e) { console.error(`bank: guard list: signals unreadable (${e.code ?? e.message})`); }
   if (!guards.length) { console.log('no guards'); return 0; }
   if (json) {

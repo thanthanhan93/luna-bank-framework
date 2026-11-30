@@ -9,12 +9,12 @@ function guardRows(bank, now) {
     if (!Number.isFinite(t) || typeof r.guard !== 'string') continue;
     const week = isoWeek(new Date(t));
     if (week >= current) continue;
-    const platform = signalPlatform(r.file), id = `${week}|${platform}|${r.project}|${r.guard}`;
+    const platform = signalPlatform(/** @type {string} */ (r.file)), id = `${week}|${platform}|${r.project}|${r.guard}`;
     let g = groups.get(id);
     if (!g) groups.set(id, g = { kind: 'guard', week, platform, project: r.project, guard: r.guard, kinds: Object.fromEntries(SIGNAL_KINDS.map(k => [k, 0])), results: Object.fromEntries(SIGNAL_RESULTS.map(k => [k, 0])), effects: Object.fromEntries(SIGNAL_EFFECTS.map(k => [k, 0])) });
     if (Object.hasOwn(g.kinds, r.kind)) g.kinds[r.kind]++;
-    if (Object.hasOwn(g.results, r.result)) g.results[r.result]++;
-    if (r.kind === 'fire' && Object.hasOwn(g.effects, r.effect)) g.effects[r.effect]++;
+    if (Object.hasOwn(g.results, /** @type {string} */ (r.result))) g.results[/** @type {string} */ (r.result)]++;
+    if (r.kind === 'fire' && Object.hasOwn(g.effects, /** @type {string} */ (r.effect))) g.effects[/** @type {string} */ (r.effect)]++;
   }
   return [...groups.values()];
 }
