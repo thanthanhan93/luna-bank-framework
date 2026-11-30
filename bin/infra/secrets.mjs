@@ -10,6 +10,8 @@ export const SECRET_PATTERNS = [
   ['env assignment', /\b[A-Z0-9_]*(PASSWORD|SECRET|TOKEN|KEY)=["']?(?![$<{]|process\.env|\d+(?![^\s"'<>]))(?![^\s"'<>]*[()])(?![A-Za-z_$]+\??(?:\.[A-Za-z_$]+)+(?![\w$]))[^\s"'<>]{4,}/],
 ];
 
+/** @param {string} rel */
 export const scanExempt = rel => /\.html$/i.test(rel) && /^(work\/[^/]+\/)?docs\//.test(rel);
 
+/** @param {string} t */
 export const redact = t => SECRET_PATTERNS.reduce((x, [, re]) => x.replace(new RegExp(re.source, re.flags.replace('g', '') + 'g'), '[redacted]'), t);

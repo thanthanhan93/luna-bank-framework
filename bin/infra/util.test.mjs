@@ -45,8 +45,11 @@ test('writeJson: a reader polling during repeated writes never sees a partial fi
 test('tryJson: missing file is silent null; corrupt JSON returns null and reports once to stderr', t => {
   const d = tmp(), missing = join(d, 'missing.json'), corrupt = join(d, 'corrupt.json');
   writeFileSync(corrupt, '{bad');
+  /** @type {string[]} */
   const errs = [];
-  t.mock.method(console, 'error', m => errs.push(m));
+  /** @param {unknown} m */
+  const sink = m => errs.push(String(m));
+  t.mock.method(console, 'error', sink);
   assert.equal(tryJson(missing), null);
   assert.equal(errs.length, 0);
   assert.equal(tryJson(corrupt), null);
@@ -55,6 +58,7 @@ test('tryJson: missing file is silent null; corrupt JSON returns null and report
 });
 
 test('parseJsonLines: parses valid lines, skips malformed lines and warns once per file', () => {
+  /** @type {string[]} */
   const warns = [];
   const rows = parseJsonLines('{"a":1}\nnot-json\n{"b":2}\n{bad\n', 'test.jsonl', m => warns.push(m));
   assert.deepEqual(rows, [{ a: 1 }, { b: 2 }]);

@@ -8,27 +8,34 @@ import { cfg } from './config.mjs';
 export const gitMs = () => cfg('timeouts.git_ms');
 export const gitLongMs = () => cfg('timeouts.git_long_ms');
 
+/** @param {...unknown} a */
 export const git = (...a) => {
-  const o = typeof a.at(-1) === 'object' && a.at(-1) !== null && !Array.isArray(a.at(-1)) ? a.pop() : {};
-  try { return execFileSync('git', a, { cwd: o.cwd || process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: o.long ? gitLongMs() : gitMs(), maxBuffer: 1 << 26 }).trim(); } catch { return ''; }
+  const o = typeof a.at(-1) === 'object' && a.at(-1) !== null && !Array.isArray(a.at(-1)) ? /** @type {{ cwd?: string, long?: boolean }} */ (a.pop()) : {};
+  try { return execFileSync('git', /** @type {string[]} */ (a), { cwd: o.cwd || process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: o.long ? gitLongMs() : gitMs(), maxBuffer: 1 << 26 }).trim(); } catch { return ''; }
 };
+/** @param {string} cwd */
 export const branch = (cwd) => { const b = git('symbolic-ref', '--short', '-q', 'HEAD', { cwd }); return b && !b.split('/').includes('..') ? b : ''; };
+/** @param {string} cwd */
 export const project = cwd => {
   const g = git('rev-parse', '--path-format=absolute', '--git-common-dir', { cwd }); if (!g) return '';
   if (g.includes('/.git/modules/')) return basename(g);
   return basename(g) === '.git' ? basename(dirname(g)) : basename(g).replace(/\.git$/, '');
 };
+/** @param {string} cwd */
 export function resolveDir(cwd) {
   if (typeof cwd !== 'string' || !cwd) return '';
   if (isDir(cwd)) return cwd;
   for (let d = dirname(cwd), p = ''; d !== p; p = d, d = dirname(d)) if (isDir(d) && project(d) !== '') return d;
   return '';
 }
+/** @param {string} cwd */
 export const repoRoot = cwd => {
   const g = git('rev-parse', '--path-format=absolute', '--git-common-dir', { cwd }); if (!g) return '';
   return dirname(g);
 };
+/** @param {...string} a */
 export const gitBank = (...a) => execFileSync('git', ['-C', BANK, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: gitLongMs(), maxBuffer: 1 << 26 });
+/** @param {string} gitDir */
 export const worktrees = gitDir => {
   if (!gitDir) return null;
   const out = git('worktree', 'list', '--porcelain', { cwd: gitDir });
@@ -37,6 +44,7 @@ export const worktrees = gitDir => {
   for (const l of git('for-each-ref', '--format=%(refname:short) %(committerdate:unix)', 'refs/heads', { cwd: gitDir }).split('\n')) {
     const i = l.lastIndexOf(' '); if (i > 0) tips.set(l.slice(0, i), Number(l.slice(i + 1)) * 1000 || 0);
   }
+  /** @type {{ path: string, branch: string, main: boolean, commitMs: number }[]} */
   const res = [];
   out.split('\n\n').forEach((blk, idx) => {
     let path = '', br = '', bare = false;

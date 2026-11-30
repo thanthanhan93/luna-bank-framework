@@ -1,3 +1,5 @@
 // Hook output envelope: one owner of the `additionalContext` JSON the guards print on stdout (hooks/hooks.json and opencode adapter read it).
+/** @param {string} event @param {Record<string, unknown>} fields */
 export const hookOut = (event, fields) => ({ hookSpecificOutput: { hookEventName: event, ...fields } });
+/** @param {string} event @param {string} msg */
 export const say = (event, msg) => process.stdout.write(JSON.stringify(hookOut(event, { additionalContext: msg })));

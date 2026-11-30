@@ -74,6 +74,7 @@ test('mdsDeep: unreadable subdir throws by default, is skipped with soft', { ski
 test('BANK: MEMORY_BANK wins, else the config link, else ~/bank', () => {
   const src = new URL('./roots.mjs', import.meta.url).pathname;
   const code = `import(${JSON.stringify(src)}).then(m => process.stdout.write(m.BANK))`;
+  /** @param {string} home @param {string} [mb] */
   const bankOf = (home, mb) => {
     const env = /** @type {NodeJS.ProcessEnv} */ ({ ...process.env, HOME: home });
     delete env.MEMORY_BANK;

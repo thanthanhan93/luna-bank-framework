@@ -3,10 +3,13 @@ const DOUBLE_QUOTE_ESCAPES = new Set(['"', '\\', '$', '`', '\n', '\r']);
 const HEREDOC_RE = /^(-?)[ \t]*(?:'([^']+)'|"([^"]+)"|\\([^\s;&|<>]+)|([A-Za-z_][A-Za-z0-9_-]*))/;
 const HEREDOC_TOKEN_RE = /^__HEREDOC_(\d+)__$/;
 
+/** @param {string} s */
 function extractHeredocs(s) {
   const lines = String(s ?? '').split(/\r?\n/);
   const out = [];
+  /** @type {string[]} */
   const heredocs = [];
+  /** @type {{ idx: number, delim?: string, stripTabs: boolean, lines: string[] }[]} */
   const pending = [];
   let quote = '', esc = false;
   for (const line of lines) {
@@ -52,13 +55,16 @@ function extractHeredocs(s) {
   return { text: out.join('\n'), heredocs };
 }
 
+/** @param {string} cmd */
 export function splitCommandSegments(cmd) {
   const { text: s, heredocs } = extractHeredocs(cmd);
+  /** @type {{ tokens: string[], op: string }[]} */
   const segments = [{ tokens: [], op: '' }];
   let cur = '', quote = '', esc = false;
   const pushToken = () => {
     if (cur) { segments[segments.length - 1].tokens.push(cur); cur = ''; }
   };
+  /** @param {string} op */
   const startNext = op => {
     pushToken();
     if (segments[segments.length - 1].tokens.length) segments.push({ tokens: [], op });
@@ -102,6 +108,7 @@ export function splitCommandSegments(cmd) {
     .filter(seg => seg.tokens.length > 0)
     .map(seg => {
       let heredocIdx = -1;
+      /** @type {string[]} */
       const filtered = [];
       for (const t of seg.tokens) {
         const m = t.match(HEREDOC_TOKEN_RE);
@@ -116,6 +123,7 @@ export function splitCommandSegments(cmd) {
   return { segments: parsed, heredocs };
 }
 
+/** @param {string[]} tokens @param {string} name */
 export function readFlag(tokens, name) {
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i] === name && i + 1 < tokens.length) return tokens[i + 1];
@@ -124,6 +132,7 @@ export function readFlag(tokens, name) {
   return '';
 }
 
+/** @param {string[]} tokens @param {string} name */
 export function hasFlag(tokens, name) {
   return tokens.some(t => t === name || t.startsWith(`${name}=`));
 }
