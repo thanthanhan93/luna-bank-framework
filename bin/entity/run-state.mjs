@@ -8,34 +8,41 @@ import { RUNS_LOG_FILE } from './cache.mjs';
 
 export const STATES = Object.freeze({ running: 'running', ready: 'ready', failed: 'failed', reviewed: 'reviewed' });
 export const ERROR_MAX = 300;
+/** @param {number} at @param {number} windowMs @param {number} now */
 const within = (at, windowMs, now) => now - at < windowMs;
 
 const FAIL_CLASSES = Object.freeze({ infra: 'infra', timeout: 'timeout', content: 'content' });
 const STUCK = 'stuck: ';
+/** @param {number} n @param {string} call */
 export const stuckError = (n, call) => `${STUCK}${n} failed calls in a row: ${call}`;
 const INFRA = /^preflight:|unrecognized_model|selected model|authenticate|invalid api key|error_max_budget|empty or malformed|ECONNREFUSED|fetch failed/i;
+/** @param {unknown} error */
 export const failClass = error => {
   const s = String(error ?? '');
   if (INFRA.test(s)) return FAIL_CLASSES.infra;
   return s === 'timeout' || s.startsWith(STUCK) ? FAIL_CLASSES.timeout : FAIL_CLASSES.content;
 };
 
+/** @param {string} runDir @param {{ state: string, error?: unknown, [key: string]: unknown }} s */
 export function writeStatus(runDir, s) {
   const e = s.error == null ? {} : { error: String(s.error).slice(0, ERROR_MAX) };
   const c = s.state === STATES.failed && s.error != null ? { class: failClass(s.error) } : {};
   writeJson(runFiles(runDir).status, { ...s, ...e, ...c, at: Date.now() });
 }
 
+/** @param {string} runDir */
 export function readStatus(runDir) {
   return tryJson(runFiles(runDir).status);
 }
 
+/** @param {string} runDir */
 export function statusUnreadable(runDir) {
   const f = runFiles(runDir).status;
   if (!existsSync(f)) return false;
   try { const v = readJson(f); return !v || typeof v !== 'object' || Array.isArray(v); } catch { return true; }
 }
 
+/** @param {string} runDir */
 export function runState(runDir, now = Date.now()) {
   const s = readStatus(runDir);
   if (!s) return null;
@@ -45,6 +52,7 @@ export function runState(runDir, now = Date.now()) {
   return s.state === STATES.failed ? STATES.failed : null;
 }
 
+/** @param {string} cacheDir */
 export function openRuns(cacheDir, now = Date.now()) {
   if (!existsSync(cacheDir)) return [];
   const out = [];
@@ -59,6 +67,7 @@ export function openRuns(cacheDir, now = Date.now()) {
   return out;
 }
 
+/** @param {string} cacheDir */
 export function readyRuns(cacheDir, now = Date.now()) {
   if (!existsSync(cacheDir)) return [];
   const out = [];
@@ -71,6 +80,7 @@ export function readyRuns(cacheDir, now = Date.now()) {
 
 export const READY_NOTICE_TAIL = ' - run /curate review - background curate paused';
 
+/** @param {string} cacheDir @param {string} project */
 export function noticeRun(cacheDir, project, now = Date.now()) {
   if (!existsSync(cacheDir)) return null;
   const cooldownMs = cfg('curate.failed_cooldown_ms');
@@ -91,6 +101,7 @@ export function noticeRun(cacheDir, project, now = Date.now()) {
   return own || ready || failed;
 }
 
+/** @param {string} cacheDir @param {string} project */
 export function recentFailure(cacheDir, project, now = Date.now()) {
   if (!existsSync(cacheDir)) return null;
   const cooldownMs = cfg('curate.failed_cooldown_ms');
@@ -103,6 +114,7 @@ export function recentFailure(cacheDir, project, now = Date.now()) {
   return best && { step: best.step, until: best.at + cooldownMs };
 }
 
+/** @param {string} cacheDir */
 export function pruneRuns(cacheDir, now = Date.now()) {
   if (!existsSync(cacheDir)) return;
   const pruneMs = cfg('curate.prune_days') * DAY_MS;
@@ -118,19 +130,23 @@ export function pruneRuns(cacheDir, now = Date.now()) {
   }
 }
 
+/** @param {number | null | undefined} usd */
 export const costText = (usd, unknown = 0) => `$${(usd ?? 0).toFixed(2)}${unknown > 0 ? ` + ${unknown} call${unknown === 1 ? '' : 's'} of unknown cost` : ''}`;
 
+/** @param {string} cacheDir @param {Record<string, unknown>} entry */
 export function appendRunEnd(cacheDir, entry) {
   appendFileSync(join(cacheDir, RUNS_LOG_FILE), JSON.stringify({ ...entry, at: Date.now() }) + '\n');
 }
 
+/** @param {string} cacheDir */
 export function readRunEnds(cacheDir) {
   const f = join(cacheDir, RUNS_LOG_FILE);
   let raw = '';
-  try { raw = readFileSync(f, 'utf8'); } catch (e) { if (e?.code !== 'ENOENT') console.error(`bank: ${f}: ${e.message}`); return []; }
+  try { raw = readFileSync(f, 'utf8'); } catch (e) { const err = /** @type {NodeJS.ErrnoException} */ (e); if (err?.code !== 'ENOENT') console.error(`bank: ${f}: ${err.message}`); return []; }
   return parseJsonLines(raw, f);
 }
 
+/** @param {string} cacheDir */
 export function infraBreaker(cacheDir) {
   const fails = cfg('curate.breaker_fails_count');
   const last = readRunEnds(cacheDir).slice(-fails);

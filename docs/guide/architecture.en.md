@@ -78,13 +78,6 @@ flowchart TD
     EN --> I
     S --> I
     I --> I
-
-    classDef entry fill:#f1f5f9,stroke:#475569,color:#0f172a
-    classDef cmd fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef feature fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef entity fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef source fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
-    classDef infra fill:#e0f2f1,stroke:#00695c,color:#004d40
 ```
 
 ## Where does new code go?
@@ -100,12 +93,6 @@ flowchart TD
     Q1 -->|"Parses args, declares<br/>needsBank / stdin, calls 1 feature"| C["Place in bin/cmd/"]:::cmd
     Q1 -->|"Answer changes when a<br/>file format / path / regex changes"| EN["Place in bin/entity/"]:::entity
     Q1 -->|"Answer changes when a<br/>flow / use case changes"| F["Place in bin/feature/"]:::feature
-
-    classDef cmd fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef feature fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef entity fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef source fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
-    classDef infra fill:#e0f2f1,stroke:#00695c,color:#004d40
 ```
 
 ## Worked example: adding a `bank stats` command end to end

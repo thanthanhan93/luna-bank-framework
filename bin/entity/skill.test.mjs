@@ -10,6 +10,7 @@ import {
   learnedSkillItem, learnedSkills, matchCommand, commandText, runsCommand, matchCommandProblem,
 } from './skill.mjs';
 
+/** @param {string} bank @param {string} name */
 const mkSkill = (bank, name) => {
   const d = join(bank, 'skills', 'global', name);
   mkdirSync(d, { recursive: true });
@@ -17,6 +18,7 @@ const mkSkill = (bank, name) => {
   return d;
 };
 
+/** @param {string} fw @param {string} rel */
 const mkFw = (fw, rel) => {
   const d = join(fw, rel);
   mkdirSync(d, { recursive: true });
@@ -98,6 +100,7 @@ test('firstDescLine: inline, quoted, folded block, missing', () => {
   assert.equal(firstDescLine('no frontmatter'), '');
 });
 
+/** @param {string | null} md */
 const lintSkill = (md, name = 'a', scope = 'global') => {
   const bank = tmp(), d = join(bank, 'skills', scope, name);
   mkdirSync(d, { recursive: true });
@@ -159,6 +162,7 @@ test('lintSkills: absent skills dir gives no errors', () => {
   assert.deepEqual(lintSkills(tmp(), ['global', 'p']), []);
 });
 
+/** @param {string} bank @param {number[]} descs */
 const mkDest = (bank, descs) => {
   const dest = join(bank, 'listing');
   descs.forEach((n, i) => { const d = join(dest, `s${i}`); mkdirSync(d, { recursive: true }); writeFileSync(join(d, 'SKILL.md'), `---\nname: s${i}\ndescription: ${'x'.repeat(n)}\n---\nbody\n`); });

@@ -7,10 +7,13 @@ import { parseJsonLines } from '../infra/util.mjs';
 
 export const HISTORY_REL = join(AUDIT_DIR, 'history.jsonl');
 export const ISO_WEEK_RE = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
+/** @param {string} bank @param {string} week */
 export const judgeDir = (bank, week) => join(bank, AUDIT_DIR, 'judge', week);
 const LEGACY_AUDIT_REL = join(WORK_DIR, 'global', 'audit');
+/** @param {string} bank */
 const historyPath = bank => join(bank, HISTORY_REL);
 
+/** @param {Record<string, unknown>} r */
 const stripCommon = r => { const f = { ...r }; delete f.v; delete f.kind; delete f.key; delete f.week; delete f.at; return f; };
 
 export function isoWeek(d = new Date()) {
@@ -23,12 +26,14 @@ export function isoWeek(d = new Date()) {
 
 export const lastEndedWeek = (now = Date.now()) => isoWeek(new Date(now - 7 * 864e5));
 
+/** @param {string} week @param {number} n */
 export function shiftWeek(week, n) {
   const b = weekBounds(week);
   if (!b || !Number.isInteger(n)) return null;
   return isoWeek(new Date(b.startMs + n * 7 * 864e5));
 }
 
+/** @param {string} week */
 export function weekBounds(week) {
   if (typeof week !== 'string' || !ISO_WEEK_RE.test(week)) return null;
   const [y, w] = week.split('-W').map(Number);
@@ -38,21 +43,23 @@ export function weekBounds(week) {
   return { startMs, endMs: startMs + 7 * 864e5 };
 }
 
+/** @param {string} bank @param {{ check?: boolean }} [opts] @returns {any[]} */
 export function readHistory(bank, { check = false } = {}) {
   const f = historyPath(bank);
   let raw = '';
-  try { raw = readFileSync(f, 'utf8'); } catch (e) { if (e?.code !== 'ENOENT') console.error(`bank: ${f}: ${e.message}`); return []; }
+  try { raw = readFileSync(f, 'utf8'); } catch (e) { const err = /** @type {NodeJS.ErrnoException} */ (e); if (err?.code !== 'ENOENT') console.error(`bank: ${f}: ${err.message}`); return []; }
   const out = parseJsonLines(raw, f).filter(o => o && typeof o === 'object' && !Array.isArray(o) && typeof o.kind === 'string' && Object.hasOwn(KIND_TABLE, o.kind));
   if (check) for (const r of out) { const p = checkRow(r.kind, stripCommon(r), r.v); if (p.length) throw new Error(`audit history: ${r.kind} ${r.key}: ${p[0]}`); }
   return out;
 }
 
 const SNAPSHOT_LINE = /"kind"\s*:\s*"snapshot"/;
+/** @param {string} bank */
 export function lastSnapshotAt(bank) {
   const f = historyPath(bank);
   let raw = '';
-  try { raw = readFileSync(f, 'utf8'); } catch (e) { if (e?.code !== 'ENOENT') console.error(`bank: ${f}: ${e.message}`); return null; }
-  let best = null, bad = 0;
+  try { raw = readFileSync(f, 'utf8'); } catch (e) { const err = /** @type {NodeJS.ErrnoException} */ (e); if (err?.code !== 'ENOENT') console.error(`bank: ${f}: ${err.message}`); return null; }
+  let best = /** @type {number | null} */ (null), bad = 0;
   for (const l of raw.split('\n')) {
     if (!SNAPSHOT_LINE.test(l)) continue;
     try {
@@ -64,6 +71,7 @@ export function lastSnapshotAt(bank) {
   return best;
 }
 
+/** @param {string} file */
 const endsWithNewline = file => {
   let fd;
   try {
@@ -76,18 +84,20 @@ const endsWithNewline = file => {
   } catch { return true; } finally { if (fd !== undefined) closeSync(fd); }
 };
 
+/** @param {string} bank @param {Record<string, any>[]} rows @param {Date} [now] */
 export function appendRows(bank, rows, now = new Date()) {
   const seen = new Set(readHistory(bank).map(r => `${r.kind}\n${r.key}`));
-  const at = now.toISOString(), out = [];
+  const at = now.toISOString(), out = /** @type {any[]} */ ([]);
+  const table = /** @type {Record<string, { v: number, key: (r: Record<string, any>) => string }>} */ (KIND_TABLE);
   for (const { kind, week: w, ...f } of rows) {
     if (!Object.hasOwn(KIND_TABLE, kind)) throw new Error(`audit history: unknown kind ${kind}`);
     const problems = checkRow(kind, JSON.parse(JSON.stringify(f)));
     if (problems.length) throw new Error(`audit history: ${kind}: ${problems[0]}`);
-    const week = w ?? isoWeek(now), key = KIND_TABLE[kind].key({ ...f, week });
+    const week = w ?? isoWeek(now), key = table[kind].key({ ...f, week });
     const id = `${kind}\n${key}`;
     if (seen.has(id)) continue;
     seen.add(id);
-    out.push({ v: KIND_TABLE[kind].v, kind, key, week, at, ...f });
+    out.push({ v: table[kind].v, kind, key, week, at, ...f });
   }
   if (!out.length) return out;
   const file = historyPath(bank);
@@ -97,8 +107,9 @@ export function appendRows(bank, rows, now = new Date()) {
   return out;
 }
 
+/** @param {string} bank */
 export function migrateAudit(bank) {
-  const res = { moved: [], merged: 0 };
+  const res = { moved: /** @type {string[]} */ ([]), merged: 0 };
   try {
     const legacy = join(bank, LEGACY_AUDIT_REL), dest = join(bank, AUDIT_DIR), name = 'history.jsonl';
     if (!existsSync(legacy)) return res;
@@ -110,7 +121,7 @@ export function migrateAudit(bank) {
     }
     const old = join(legacy, name);
     if (!existsSync(old) || statSync(old).size === 0) return res;
-    const seen = new Set(readHistory(bank).map(r => `${r.kind}\n${r.key}`)), keep = [];
+    const seen = new Set(readHistory(bank).map(r => `${r.kind}\n${r.key}`)), keep = /** @type {string[]} */ ([]);
     for (const l of readFileSync(old, 'utf8').split('\n')) {
       let o;
       try { o = JSON.parse(l); } catch { continue; }
@@ -125,6 +136,6 @@ export function migrateAudit(bank) {
     }
     writeFileSync(old, '');
     res.merged = keep.length;
-  } catch (e) { console.error(`bank: migrateAudit: ${e.message}`); }
+  } catch (e) { const err = /** @type {Error} */ (e); console.error(`bank: migrateAudit: ${err.message}`); }
   return res;
 }

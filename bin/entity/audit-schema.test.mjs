@@ -53,6 +53,6 @@ test('sampleFields passes its own schema', () => {
   const s = { a: 'string', b: { c: 'number', '?d': 'boolean' }, e: nullable({ f: 'array' }), g: 'object|null', h: 'any' };
   const v = sampleFields(s);
   assert.deepEqual(checkFields(s, v), []);
-  assert.equal('d' in v.b, false);
+  assert.equal('d' in /** @type {Record<string, unknown>} */ (v.b), false);
   assert.deepEqual(v.e, { f: [] });
 });

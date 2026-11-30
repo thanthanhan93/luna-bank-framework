@@ -53,7 +53,9 @@ T('dispatch: a firing block guard replies deny with its id and records run and f
   assert.deepEqual(recs.map(x => x.kind).sort(), ['fire', 'run']);
   const [{ version }] = readGuards(bank);
   for (const x of recs) { assert.equal(x.guard, 'no-rm'); assert.equal(x.version, version); }
-  assert.equal(recs.find(x => x.kind === 'fire').effect, 'block');
+  const fire = recs.find(x => x.kind === 'fire');
+  assert.ok(fire);
+  assert.equal(fire.effect, 'block');
 });
 
 T('dispatch: a match miss is a run, not a fire', async () => {

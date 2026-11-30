@@ -11,6 +11,6 @@ export async function spawnBankBg(args, { label, wait = false, spawnFn = spawn }
     const c = spawnFn(process.execPath, [BANK_MJS, ...args], { detached: true, stdio: 'ignore', env: process.env });
     c.on('error', e => console.error(`${label}: ${e.message}`));
     c.unref();
-  } catch (e) { console.error(`${label}: ${e.message}`); }
+  } catch (e) { const err = /** @type {NodeJS.ErrnoException} */ (e); console.error(`${label}: ${err.message}`); }
   if (wait) await new Promise(r => setTimeout(r, cfg('timeouts.bg_settle_ms')));
 }

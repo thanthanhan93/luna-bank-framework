@@ -10,6 +10,7 @@ import { logState, sessionEnded, readSessionPids, pidAlive } from './log-list.mj
 import { stubName } from './stub.mjs';
 
 const MIN = 60 * 1000, H = 60 * MIN;
+/** @template T @param {string} name @param {string} value @param {() => T} fn @returns {T} */
 const withEnv = (name, value, fn) => {
   const prev = process.env[name];
   process.env[name] = value;
@@ -98,15 +99,25 @@ test('logState: closed within tolerance ends at once; edited >5s after closed is
   const closedOk = { fm: { session: 's1', closed: new Date(now - 10 * MIN - 2000).toISOString() }, raw: 'session: s1\n' };
   const closedLate = { fm: { session: 's1', closed: new Date(now - 10 * MIN - 10000).toISOString() }, raw: 'session: s1\n' };
   const open = { fm: { session: 's1' }, raw: 'session: s1\n' };
-  assert.equal(logState(fullPath, f, closedOk, now).ended, true);
-  assert.equal(logState(fullPath, f, closedLate, now).isClosed, false);
-  assert.equal(logState(fullPath, f, closedLate, now).ended, false);
-  assert.equal(logState(fullPath, f, open, now).ended, false);
-  assert.equal(withEnv('BANK_SESSION_IDLE_MS', String(5 * MIN), () => logState(fullPath, f, open, now).ended), true);
+  const sOk = logState(fullPath, f, closedOk, now);
+  const sLate = logState(fullPath, f, closedLate, now);
+  const sOpen = logState(fullPath, f, open, now);
+  assert.ok(sOk && sLate && sOpen);
+  assert.equal(sOk.ended, true);
+  assert.equal(sLate.isClosed, false);
+  assert.equal(sLate.ended, false);
+  assert.equal(sOpen.ended, false);
+  assert.equal(withEnv('BANK_SESSION_IDLE_MS', String(5 * MIN), () => {
+    const s = logState(fullPath, f, open, now);
+    assert.ok(s);
+    return s.ended;
+  }), true);
 });
 
 test('logs(): stubs counts only non-noise uncurated stubs', () => {
-  const b = tmp(), put = mkput(0), L = n => `work/p/log/2026-10-20-09${n}-stub-abcd12${n}.md`;
+  const b = tmp(), put = mkput(0);
+  /** @param {string} n */
+  const L = n => `work/p/log/2026-10-20-09${n}-stub-abcd12${n}.md`;
   put(b, L('00'), '# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: a\n');
   put(b, L('01'), '# Log stub (SessionEnd): session left no log\n\nsession: b\nuser turns: 3\ntool uses: 2\n');
   put(b, L('02'), '# Log stub (SessionEnd): session left no log\n\nsession: c\nsignals:\n- tool errors: 1\n');
@@ -116,6 +127,7 @@ test('logs(): stubs counts only non-noise uncurated stubs', () => {
   assert.equal(JSON.parse(r.stdout).stubs, 2);
 });
 
+/** @param {string} bank @param {string} proj */
 const settledIn = (bank, proj) => Number(spawnSync(process.execPath, ['--input-type=module', '-e', `import { settledLogDates } from ${JSON.stringify(new URL('./log-list.mjs', import.meta.url).href)}; console.log(settledLogDates(${JSON.stringify(proj)}).length)`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
 
 test('settledLogDates length: counts settled uncurated logs; ignores a fresh log, a stub and a curated log', () => {
@@ -128,6 +140,7 @@ test('settledLogDates length: counts settled uncurated logs; ignores a fresh log
   assert.equal(settledIn(bank, 'none'), 0);
 });
 
+/** @param {string} bank @param {string} proj @param {string[]} held */
 const heldIn = (bank, proj, held) => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e', `import { settledLogDates } from ${JSON.stringify(new URL('./log-list.mjs', import.meta.url).href)}; console.log(JSON.stringify(settledLogDates(${JSON.stringify(proj)}, Date.now(), new Set(${JSON.stringify(held)}))))`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
 
 test('settledLogDates: files named in `held` are dropped', () => {
@@ -139,6 +152,7 @@ test('settledLogDates: files named in `held` are dropped', () => {
   assert.deepEqual(heldIn(bank, 'p', []), ['2026-02-01', '2026-02-09', '2026-03-05']);
 });
 
+/** @param {string} bank @param {string} proj */
 const datesIn = (bank, proj) => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e', `import { settledLogDates } from ${JSON.stringify(new URL('./log-list.mjs', import.meta.url).href)}; console.log(JSON.stringify(settledLogDates(${JSON.stringify(proj)})))`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
 
 test('settledLogDates: dates of settled uncurated logs, oldest first; none for a stub-only project or a project without log/', () => {

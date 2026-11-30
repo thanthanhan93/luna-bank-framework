@@ -10,6 +10,7 @@ test('tests use local today(), never a UTC toISOString date slice', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const files = execFileSync('git', ['ls-files', '*.test.mjs'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
   const re = new RegExp(['toISOString', '\\(\\)\\.slice\\(0,\\s*10\\)'].join(''));
+  /** @type {string[]} */
   const hits = [];
   for (const f of files) {
     readFileSync(join(root, f), 'utf8').split('\n').forEach((line, i) => {

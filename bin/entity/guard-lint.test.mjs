@@ -5,8 +5,11 @@ import { guardProblems, folderProblems } from './guard-lint.mjs';
 import { today } from '../infra/time.mjs';
 
 const R = 'guards/global/no-force-push';
+/** @param {Record<string, unknown>} [o] @returns {Record<string, unknown>} */
 const ok = (o = {}) => ({ id: 'no-force-push', behaviour: 'no force push', fact: 'push command', source: 'user order', created: today(), event: 'before-tool', effect: 'block', 'match-command': 'git push .*--force', ...o });
+/** @param {Record<string, unknown> | null} fm */
 const P = (fm, body = 'Do not force push.\n', hasCheck = false) => guardProblems(R, fm, body, hasCheck);
+/** @param {Record<string, unknown>} [o] */
 const noMatch = o => { const fm = ok(o); delete fm['match-command']; return fm; };
 
 test('guardProblems: a complete block guard has no bad and no warn', () => {

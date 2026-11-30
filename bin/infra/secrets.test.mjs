@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SECRET_PATTERNS, redact, scanExempt } from './secrets.mjs';
 
-const pat = label => SECRET_PATTERNS.find(([l]) => l === label)[1];
+/** @param {string} label @returns {RegExp} */
+const pat = label => /** @type {[string, RegExp]} */ (SECRET_PATTERNS.find(([l]) => l === label))[1];
 
 const S = {
   'aws key': ['AK', 'IA', 'ABCD1234EFGH5678'].join(''),
@@ -34,6 +35,7 @@ const NEAR = {
   'assignment': 'api_key = process.env.FAKE_KEY',
 };
 
+/** @type {Record<string, string>} */
 const OUT = {
   'url credentials': 'x [redacted]host.example y',
   'assignment': "x [redacted]' y",
@@ -57,6 +59,7 @@ test('secrets: assignment redacts the literal value, not a $VAR', () => {
   assert.equal(redact('password: $PASSWORD_VALUE_HERE'), 'password: $PASSWORD_VALUE_HERE');
 });
 
+/** @param {string} s */
 const envRule = s => SECRET_PATTERNS.some(([l, re]) => l === 'env assignment' && re.test(s));
 
 test('secrets: env assignment flags env-style secret assignments', () => {

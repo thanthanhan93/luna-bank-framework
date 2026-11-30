@@ -2,16 +2,22 @@
 import { readFileSync, writeFileSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
+/** @param {unknown} s */
 export const one = s => String(s).replace(/\s+/g, ' ').trim();
+/** @param {unknown} s */
 export const isUrlSource = s => /^(\w+:\/\/|www\.)/i.test(String(s).trim());
+/** @param {string | URL} f */
 export const readJson = f => JSON.parse(readFileSync(f, 'utf8'));
+/** @param {string | URL} f */
 export const tryJson = f => {
   try { return readJson(f); }
   catch (e) {
-    if (e?.code !== 'ENOENT' && e?.code !== 'ENOTDIR') console.error(`bank: ${f}: ${e.message}`);
+    const err = /** @type {NodeJS.ErrnoException} */ (e);
+    if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') console.error(`bank: ${f}: ${err?.message}`);
     return null;
   }
 };
+/** @param {string} text @param {string} label @param {(m: string) => void} [warn] */
 export function parseJsonLines(text, label, warn = m => console.error(`bank: ${m}`)) {
   const out = [];
   let bad = 0;
@@ -23,6 +29,7 @@ export function parseJsonLines(text, label, warn = m => console.error(`bank: ${m
   if (bad) warn(`${label}: ${bad} malformed line(s) skipped`);
   return out;
 }
+/** @param {string} f @param {unknown} o */
 export const writeJson = (f, o) => {
   mkdirSync(join(f, '..'), { recursive: true });
   const tmp = `${f}.${process.pid}.tmp`;

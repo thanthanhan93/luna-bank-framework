@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { matchGuard, matchError, hasMatch } from './guard-match.mjs';
 
+/** @param {string} tool_name */
 const ev = (tool_name, tool_input = {}, extra = {}) => ({ session_id: 's1', cwd: '/r', hook_event_name: 'PreToolUse', tool_name, tool_input, ...extra });
 
 test('hasMatch: true only when a key holds a non-empty string or list', () => {

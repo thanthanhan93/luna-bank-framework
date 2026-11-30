@@ -19,6 +19,7 @@ import {
 
 const asDate = (/** @type {number} */ ms) => /** @type {Date} */ (/** @type {unknown} */ (ms));
 
+/** @param {import('node:test').TestContext} t @param {string} [proj] */
 function makeSandbox(t, proj = 'proj-a') {
   const root = mkdtempSync(join(tmpdir(), 'action-ledger-ent-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -77,6 +78,7 @@ test('appendAction resolves role from role-map, falls back to ? when handle unse
     { action: 'commit', detail: 'def5678 manual commit' },
     { bank, cwd: repo, env: cleanEnv(), now: now2 },
   );
+  assert.ok(r2);
   assert.equal(r2.cli, '?');
   assert.equal(r2.session, '');
   assert.equal(r2.actor, '?');
@@ -87,6 +89,7 @@ test('appendAction resolves role from role-map, falls back to ? when handle unse
     { action: 'commit', detail: 'agy commit' },
     { bank, cwd: repo, env: cleanEnv({ ANTIGRAVITY_AGENT: '1', ANTIGRAVITY_CONVERSATION_ID: 'agy-conv-9999', CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'sess-claude-1234' }), now: new Date(2026, 10, 26, 9, 21, 0) },
   );
+  assert.ok(rAgy);
   assert.equal(rAgy.cli, 'agy');
   assert.equal(rAgy.session, 'agy-conv-9999');
 
@@ -94,6 +97,7 @@ test('appendAction resolves role from role-map, falls back to ? when handle unse
     { action: 'commit', detail: 'oc commit' },
     { bank, cwd: repo, env: cleanEnv({ OPENCODE: '1', OPENCODE_SESSION_ID: 'oc-sess-5678' }), now: new Date(2026, 10, 26, 9, 22, 0) },
   );
+  assert.ok(rOc);
   assert.equal(rOc.cli, 'opencode');
   assert.equal(rOc.session, 'oc-sess-5678');
 
@@ -101,6 +105,7 @@ test('appendAction resolves role from role-map, falls back to ? when handle unse
     { action: 'commit', detail: 'override', cli: 'claude', session: 'custom-sess' },
     { bank, cwd: repo, env: cleanEnv({ CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'ignored' }), now: new Date(2026, 10, 26, 9, 23, 0) },
   );
+  assert.ok(rOverride);
   assert.equal(rOverride.session, 'custom-sess');
 
   const expectedFile = actionLedgerFile(proj, now1, bank);

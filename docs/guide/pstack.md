@@ -52,13 +52,6 @@ flowchart TD
     Mode --> Match["Khớp 1 trong 22 playbook"]:::playbook
     Match --> Steps["Chép bước vào todo + gọi skill/principle"]:::principle
     Steps --> Agent["Ủy thác qua subagent / Orca worker"]:::agent
-
-    classDef hook fill:#f1f5f9,stroke:#475569,color:#0f172a
-    classDef mode fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef playbook fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef skill fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef principle fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
-    classDef agent fill:#e0f2f1,stroke:#00695c,color:#004d40
 ```
 
 ### Ba đường kích hoạt chính
@@ -145,9 +138,6 @@ flowchart LR
     Proto["prototype"]:::playbook --> Architect
     Proto -.-> Feature
     Visual["visual-parity"]:::playbook --> OpenPR
-
-    classDef playbook fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef skill fill:#fff3e0,stroke:#ef6c00,color:#e65100
 ```
 
 ```mermaid
@@ -160,9 +150,6 @@ flowchart LR
     Refactor["refactoring"]:::playbook --> Architect2
     Refactor --> FigureOut["figure-it-out"]:::skill
     Refactor --> OpenPR2
-
-    classDef playbook fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef skill fill:#fff3e0,stroke:#ef6c00,color:#e65100
 ```
 
 ??? info "Chi tiết skill & principle của nhóm Code & Thiết kế"
@@ -181,10 +168,6 @@ flowchart LR
     Inv -.->|"Cần sửa code"| BugFeat["bug-fix / feature"]:::playbook
     Foren["runtime/trace-forensics"]:::playbook --> GuardCtx["principle-guard-the-context-window"]:::principle
     Foren -.->|"Rõ nguyên nhân"| PerfBug["bug-fix / perf-issue"]:::playbook
-
-    classDef playbook fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef skill fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef principle fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
 ```
 
 ```mermaid
@@ -195,10 +178,6 @@ flowchart LR
     Hill --> AutoRun["autonomous-run"]:::playbook
     Hill --> Lever["principle-build-the-lever"]:::principle
     Hill --> OpenPR3
-
-    classDef playbook fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef skill fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef principle fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
 ```
 
 ??? info "Chi tiết skill & principle của nhóm Điều tra & Hiệu năng"
@@ -215,10 +194,6 @@ flowchart LR
     Ship["shipping"]:::playbook -->|"Xử lý BLOCKER"| BabysitPB["babysit playbook"]:::playbook
     Clean["worktree-cleanup"]:::playbook --> Lever2["principle-build-the-lever"]:::principle
     Clean --> GuardCtx2["principle-guard-the-context-window"]:::principle
-
-    classDef playbook fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef skill fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef principle fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
 ```
 
 !!! warning "Playbook `babysit` thay thế skill `babysit`"
@@ -241,10 +216,6 @@ flowchart LR
     AutoFull --> Swarm["swarm"]:::skill
     AutoFull --> NoComm["no-comments"]:::skill
     NoComm --> Sicko["comment-sicko"]:::agent
-
-    classDef playbook fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef skill fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef agent fill:#e0f2f1,stroke:#00695c,color:#004d40
 ```
 
 ```mermaid
@@ -255,11 +226,6 @@ flowchart LR
     Auth --> OpenPR4["opening-a-pr"]:::playbook
     Thermos["thermos"]:::skill --> TNR["thermo-nuclear-review-subagent"]:::agent
     Thermos --> TNCQ["thermo-nuclear-code-quality-review-subagent"]:::agent
-
-    classDef playbook fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef skill fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef principle fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
-    classDef agent fill:#e0f2f1,stroke:#00695c,color:#004d40
 ```
 
 ??? info "Chi tiết nhóm Chạy dài, Đa pha, Meta & Eval"
@@ -403,11 +369,6 @@ flowchart TD
     Cur --> R
     R -->|"Trùng"| Sub["Subagent trong phiên"]:::skill
     R -->|"Khác"| Orca["Orca worker<br/>(orca orchestration worker-start)"]:::agent
-
-    classDef mode fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef playbook fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef skill fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef agent fill:#e0f2f1,stroke:#00695c,color:#004d40
 ```
 
 ### Ví dụ: `/lead` chạy một backlog item qua pstack + Orca

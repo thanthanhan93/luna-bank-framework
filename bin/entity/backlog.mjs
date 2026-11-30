@@ -15,12 +15,26 @@ import { cfg, DAY_MS } from '../infra/config.mjs';
 
 export const claimKey = () => branch() || null;
 
+/**
+ * @typedef {{ pr?: number | null, prState?: string | null, base?: string, at?: string, ghOk?: boolean }} SyncCacheEntry
+ * @typedef {{ branch: string, checkout: string, linked: string }} BacklogLink
+ * @typedef {{ path: string, branch: string, main: boolean, commitMs: number }} WorktreeInfo
+ * @typedef {{ id: string, key?: string, title: string, todos: string[], owner: string, intent: string, parent: string | null, body: string, kind: string, status: string, assignee: string, waitsOn: string, dispatch: string, idle: number | null, idleTier: string, checkout: string, linked: string, done?: boolean, state?: string, reason?: string, flags?: string[], drift?: string, pr?: number | null, cachedAt?: string }} BacklogItem
+ */
+
+/** @param {string} proj @param {string} [bank] */
 export const bdir = (proj, bank = BANK) => (bank === BANK ? join(BANK, 'work', proj, 'backlog') : join(bank, 'work', proj, 'backlog'));
+/** @param {string} proj @param {string} id @param {string} [bank] */
 export const itemPath = (proj, id, bank = BANK) => join(bdir(proj, bank), id + '.md');
+/** @param {string} proj @param {string} id @param {string} [bank] */
 export const claimPath = (proj, id, bank = BANK) => join(bdir(proj, bank), id + '.claim');
+/** @param {string} proj @param {string} id @param {string} date */
 export const donePath = (proj, id, date) => join(bdir(proj), 'done', `${id}-${date}.md`);
+/** @param {string} proj @param {string} id */
 export const itemRel = (proj, id) => `work/${proj}/backlog/${id}.md`;
+/** @param {string} proj */
 export const bdirRel = proj => `work/${proj}/backlog/`;
+/** @param {string} proj @param {string} id */
 export const isOpen = (proj, id) => existsSync(itemPath(proj, id));
 const DONE_NAME = /^(.+)-(\d{4})-(\d{2})-(\d{2})\.md$/;
 const DONE_BRANCH = /, branch (\S+)\s*$/;
@@ -29,12 +43,15 @@ const DONE_TODO = /^\s*-\s*\[[xX]\]\s*(.*)$/;
 export const STATUSES = ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done'];
 export const DISPATCHER_LANES = new Set(['running', 'review', 'blocked', 'done']);
 const FM_SHOW_ORDER = ['key', 'created', 'kind', 'status', 'assignee', 'waits-on', 'dispatch', 'source'];
-const doneNames = d => (existsSync(d) ? readdirSync(d) : []).map(n => n.match(DONE_NAME)).filter(Boolean);
+/** @param {string} d @returns {RegExpMatchArray[]} */
+const doneNames = d => /** @type {RegExpMatchArray[]} */ ((existsSync(d) ? readdirSync(d) : []).map(n => n.match(DONE_NAME)).filter(Boolean));
+/** @param {string} proj @returns {(id: string) => boolean} */
 export const doneChecker = proj => {
   const d = join(bdir(proj), 'done');
   const ids = new Set(doneNames(d).map(m => m[1]));
   return id => ids.has(id);
 };
+/** @param {string} bank @param {string} proj */
 export function listDoneIn(bank, proj) {
   const d = join(bank, 'work', proj, 'backlog', 'done');
   if (!existsSync(d)) return [];
@@ -43,6 +60,7 @@ export function listDoneIn(bank, proj) {
     return { id: m[1], date: `${m[2]}-${m[3]}-${m[4]}`, file, rel: `work/${proj}/backlog/done/${m[0]}`, text: load2(file) || '' };
   });
 }
+/** @param {string} proj @param {number} [days] @param {number} [now] */
 export const doneItems = (proj, days = cfg('windows.backlog_done_days'), now = Date.now()) => {
   const d = join(bdir(proj), 'done');
   if (!existsSync(d)) return [];
@@ -52,10 +70,12 @@ export const doneItems = (proj, days = cfg('windows.backlog_done_days'), now = D
     if (!m || new Date(+m[2], +m[3] - 1, +m[4]).getTime() < now - days * DAY_MS) continue;
     const lines = (load2(join(d, f)) || '').split(/\r?\n/);
     const done = lines.filter(l => l.startsWith('Done:')).at(-1) || '';
-    out.push({ id: m[1], date: `${m[2]}-${m[3]}-${m[4]}`, branch: done.match(DONE_BRANCH)?.[1] || '', openTodos: lines.map(l => l.match(OPEN_TODO)).filter(Boolean).map(x => x[1]) });
+    const openTodos = /** @type {RegExpMatchArray[]} */ (lines.map(l => l.match(OPEN_TODO)).filter(Boolean)).map(x => x[1]);
+    out.push({ id: m[1], date: `${m[2]}-${m[3]}-${m[4]}`, branch: done.match(DONE_BRANCH)?.[1] || '', openTodos });
   }
   return out;
 };
+/** @param {string} proj */
 export const doneParents = proj => {
   const open = items(proj, { states: false }), openIds = new Set(open.map(x => x.id)), d = join(bdir(proj), 'done');
   const blocked = new Set(open.map(x => x.parent).filter(Boolean)), listed = new Set();
@@ -67,32 +87,45 @@ export const doneParents = proj => {
   }
   return [...listed].filter(id => !blocked.has(id) && openIds.has(id)).sort();
 };
+/** @param {string} p @param {{ target: string }[]} todos */
 export const closedTargets = (p, todos) => {
   const isDone = doneChecker(p);
   return new Set(todos.map(t => t.target).filter(id => !isOpen(p, id) && isDone(id)));
 };
+/** @param {string} branch @param {string} checkout @param {string} [iso] */
 export const linkText = (branch, checkout, iso = new Date().toISOString()) => `${branch}\ncheckout: ${checkout}\nlinked: ${iso}\n`;
+/** @param {string} evidence @param {string} [branch] */
 export const doneLine = (evidence, branch = '') => `Done: ${evidence}${branch ? `, branch ${branch}` : ''}`;
+/** @param {string} [text] */
 export const doneBranch = text => {
   const done = String(text || '').split(/\r?\n/).filter(l => l.startsWith('Done:')).at(-1) || '';
   return done.match(DONE_BRANCH)?.[1] || '';
 };
+/** @param {string} proj @param {string} id @param {string} [bank] */
 export const ownerOf = (proj, id, bank = BANK) => load2(claimPath(proj, id, bank)).split('\n')[0].trim();
+/** @param {string} proj @param {string} id @returns {BacklogLink | null} */
 export const linkOf = (proj, id) => {
   if (!existsSync(claimPath(proj, id))) return null;
-  const lines = load2(claimPath(proj, id)).split(/\r?\n/), val = k => lines.find(l => l.startsWith(k + ':'))?.slice(k.length + 1).trim() || '';
+  const lines = load2(claimPath(proj, id)).split(/\r?\n/);
+  /** @param {string} k */
+  const val = k => lines.find(l => l.startsWith(k + ':'))?.slice(k.length + 1).trim() || '';
   const branch = ownerOf(proj, id), checkout = val('checkout'), linked = val('linked');
   return branch && checkout && linked ? { branch, checkout, linked } : null;
 };
+/** @param {string} proj @param {string} owner @param {string} [bank] */
 export const claimedBy = (proj, owner, bank = BANK) => {
   const d = bdir(proj, bank);
+  /** @type {string[]} */
   let ents; try { ents = readdirSync(d); } catch { ents = []; }
   const f = ents.find(f => f.endsWith('.claim') && ents.includes(`${f.slice(0, -6)}.md`)
     && ownerOf(proj, f.slice(0, -6), bank) === owner);
   return f ? f.slice(0, -6) : '';
 };
+/** @param {string[]} ls */
 const headerEnd = ls => { const i = ls.findIndex(l => /^##\s+/.test(l)); return i < 0 ? ls.length : i; };
+/** @param {string} [body] */
 const headerLines = (body = '') => { const ls = body.split(/\r?\n/); return ls.slice(0, headerEnd(ls)); };
+/** @param {string} body @param {string} name */
 const fieldOf = (body, name) => {
   const re = new RegExp(`^${name}:[ \\t]*(.*)$`);
   for (const l of headerLines(body)) {
@@ -101,16 +134,20 @@ const fieldOf = (body, name) => {
   }
   return '';
 };
+/** @param {string} body */
 export const intentOf = body => fieldOf(body, 'Intent');
+/** @param {string} body */
 export const planOf = body => fieldOf(body, 'Plan');
+/** @param {string} proj @param {string} [bank] */
 export function readProjectItems(proj, bank = BANK) {
   const d = bdir(proj, bank);
   if (!proj || !existsSync(d)) return [];
   const byId = new Map();
+  /** @param {string} id @param {string} file @param {boolean} done */
   const readMeta = (id, file, done) => {
     const p = load(file);
     const body = p?.body || '';
-    const kind = KINDS.includes(p?.fm?.kind) ? p.fm.kind : '';
+    const kind = KINDS.includes(p?.fm?.kind) ? p?.fm?.kind : '';
     const measure = fieldOf(body, 'Measure');
     const cause = fieldOf(body, 'Cause') || body.match(/^Cause:[ \t]*(.*)$/m)?.[1]?.trim() || '';
     return { id, done, kind, measure, cause };
@@ -124,6 +161,7 @@ export function readProjectItems(proj, bank = BANK) {
   }
   return [...byId.values()];
 }
+/** @param {string[]} lines @param {string} name */
 function sectionBounds(lines, name) {
   const re = new RegExp(`^##\\s+${name}\\s*$`, 'i');
   const start = lines.findIndex(l => re.test(l.trim()));
@@ -134,10 +172,12 @@ function sectionBounds(lines, name) {
   }
   return { start, end };
 }
+/** @param {string} [body] */
 export function notesOf(body = '') {
   const ls = body.split(/\r?\n/), b = sectionBounds(ls, 'Notes');
   return b ? ls.slice(b.start + 1, b.end).join('\n').trim() : '';
 }
+/** @param {string} [body] */
 export function commentsOf(body = '') {
   const ls = body.split(/\r?\n/), b = sectionBounds(ls, 'Comments');
   if (!b) return [];
@@ -148,7 +188,9 @@ export function commentsOf(body = '') {
   }
   return out;
 }
+/** @param {string} author @param {string} text @param {Date} [d] */
 export const formatComment = (author, text, d = new Date()) => `- ${today(d)} ${clock(d)} ${author}: ${String(text).replace(/[\r\n]+/g, ' ').trim()}`;
+/** @param {string} content @param {string} line */
 export function appendComment(content, line) {
   const m = content.match(FM_RE), head = m ? m[0] : '', body = m ? content.slice(head.length) : content;
   const ls = body.split(/\r?\n/), b = sectionBounds(ls, 'Comments');
@@ -162,6 +204,7 @@ export function appendComment(content, line) {
   return `${head}${ls.join('\n').replace(/\n*$/, '\n')}`;
 }
 const HEADER_ORDER = ['Intent', 'Parent', 'Measure', 'Cause', 'catchable'];
+/** @param {string} content @param {string} name @param {string} value */
 export function setHeaderField(content, name, value) {
   const m = content.match(FM_RE), head = m ? m[0] : '', body = m ? content.slice(head.length) : content;
   const ls = body.split(/\r?\n/), end = headerEnd(ls), hdr = ls.slice(0, end);
@@ -176,20 +219,32 @@ export function setHeaderField(content, name, value) {
   ls.splice(after >= 0 ? after + 1 : 0, 0, `${name}: ${value}`);
   return head + ls.join('\n');
 }
+/** @param {string} content @param {string} intent */
 export const setIntent = (content, intent) => setHeaderField(content, 'Intent', intent);
+/** @param {string} content @param {string} measure */
 export const setMeasure = (content, measure) => setHeaderField(content, 'Measure', measure);
+/** @param {string} content @param {string} cause */
 export const setCause = (content, cause) => setHeaderField(content, 'Cause', cause);
+/** @param {string} content @param {string} catchable */
 export const setCatchable = (content, catchable) => setHeaderField(content, 'catchable', catchable);
+/** @param {string[]} ls */
 function parseTodoBlock(ls) {
   const sec = headerEnd(ls);
   const ti = ls.slice(0, sec).findIndex(l => /^Todo:[ \t]*$/i.test(l.trim()));
-  const open = [], closed = [];
-  let last = null, end = ti >= 0 ? ti + 1 : -1;
+  /** @type {string[]} */
+  const open = [];
+  /** @type {string[]} */
+  const closed = [];
+  /** @type {string[] | null} */
+  let last = null;
+  let end = ti >= 0 ? ti + 1 : -1;
   if (ti >= 0) {
     while (end < sec) {
       const l = ls[end];
-      if (OPEN_TODO.test(l)) { last = open; open.push(l.match(OPEN_TODO)[1]); end++; }
-      else if (DONE_TODO.test(l)) { last = closed; closed.push(l.match(DONE_TODO)[1]); end++; }
+      const om = l.match(OPEN_TODO);
+      const dm = om ? null : l.match(DONE_TODO);
+      if (om) { last = open; open.push(om[1]); end++; }
+      else if (dm) { last = closed; closed.push(dm[1]); end++; }
       else if (/^[ \t]+\S/.test(l) && last) { last[last.length - 1] += `\n${l}`; end++; }
       else if (!l.trim() && end + 1 < sec && (OPEN_TODO.test(ls[end + 1]) || DONE_TODO.test(ls[end + 1]))) end++;
       else break;
@@ -197,6 +252,7 @@ function parseTodoBlock(ls) {
   }
   return { ti, end, sec, open, closed };
 }
+/** @param {unknown} raw @param {number} openCount @returns {{ ok: true, index: number } | { ok: false, error: string }} */
 function parseTodoIndex(raw, openCount) {
   const n = typeof raw === 'number' ? raw : (/^\d+$/.test(String(raw ?? '').trim()) ? Number(raw) : NaN);
   if (!Number.isInteger(n) || n < 1 || n > openCount) {
@@ -204,6 +260,7 @@ function parseTodoIndex(raw, openCount) {
   }
   return { ok: true, index: n - 1 };
 }
+/** @param {string} content @param {{ done?: (number | string)[], add?: string[], replace?: { index: number | string, text: string }[] }} [opts] @returns {{ ok: true, content: string } | { ok: false, error: string }} */
 export function updateTodos(content, { done = [], add = [], replace = [] } = {}) {
   const m = content.match(FM_RE), head = m ? m[0] : '', body = m ? content.slice(head.length) : content;
   const ls = body.split(/\r?\n/), { ti, end, sec, open, closed } = parseTodoBlock(ls);
@@ -211,7 +268,7 @@ export function updateTodos(content, { done = [], add = [], replace = [] } = {})
   const replaced = new Set();
   for (const entry of replace) {
     const idx = parseTodoIndex(entry?.index, open.length);
-    if (!idx.ok) return idx;
+    if (!idx.ok) return /** @type {{ ok: false, error: string }} */ (idx);
     const text = String(entry?.text ?? '').replace(/[\r\n]+/g, ' ').trim();
     if (!text) return { ok: false, error: 'replacement todo text must be non-empty' };
     replaced.add(idx.index);
@@ -220,11 +277,13 @@ export function updateTodos(content, { done = [], add = [], replace = [] } = {})
   const mark = new Set();
   for (const raw of done) {
     const idx = parseTodoIndex(raw, open.length);
-    if (!idx.ok) return idx;
+    if (!idx.ok) return /** @type {{ ok: false, error: string }} */ (idx);
     if (replaced.has(idx.index)) return { ok: false, error: `cannot both --done and --replace todo index ${idx.index + 1}` };
     mark.add(idx.index);
   }
-  const nextOpen = [], nextClosed = [...closed];
+  /** @type {string[]} */
+  const nextOpen = [];
+  const nextClosed = [...closed];
   working.forEach((text, i) => { if (mark.has(i)) nextClosed.push(text); else nextOpen.push(text); });
   for (const text of add) nextOpen.push(text);
   const block = ['Todo:', ...nextOpen.map(t => `- [ ] ${t}`), ...nextClosed.map(t => `- [x] ${t}`)];
@@ -232,10 +291,12 @@ export function updateTodos(content, { done = [], add = [], replace = [] } = {})
   else ls.splice(sec, 0, ...block);
   return { ok: true, content: head + ls.join('\n').replace(/\n*$/, '\n') };
 }
+/** @param {string} content @param {string} evidence @param {string} [branch] */
 export function markDoneContent(content, evidence, branch = '') {
   const next = setFm(content, { status: 'done', 'waits-on': null });
   return `${next.replace(/\n*$/, '')}\n\n${doneLine(evidence, branch)}\n`;
 }
+/** @param {string} s @param {number} max */
 function clipBytes(s, max) {
   if (Buffer.byteLength(s, 'utf8') <= max) return s;
   const suffix = '… [truncated]';
@@ -244,6 +305,7 @@ function clipBytes(s, max) {
   while (Buffer.byteLength(out, 'utf8') > limit || out.endsWith('\uFFFD')) out = out.slice(0, -1);
   return out + suffix;
 }
+/** @param {string} content @param {string} id @param {{ maxComments?: number, maxCommentBytes?: number, maxNotesBytes?: number }} [opts] */
 export function formatShow(content, id, { maxComments = cfg('backlog.show_comments_max_count'), maxCommentBytes = cfg('backlog.show_comment_max_bytes'), maxNotesBytes = cfg('backlog.show_notes_max_bytes') } = {}) {
   const { fm, body } = parse(content), out = [];
   if (fm && Object.keys(fm).length) {
@@ -272,6 +334,7 @@ export function formatShow(content, id, { maxComments = cfg('backlog.show_commen
   }
   return out.join('\n') + '\n';
 }
+/** @param {string} file @param {string} content */
 export function writeAtomic(file, content) {
   const dir = dirname(file);
   mkdirSync(dir, { recursive: true });
@@ -280,6 +343,7 @@ export function writeAtomic(file, content) {
   try { renameSync(tmp, file); }
   catch (e) { try { unlinkSync(tmp); } catch {} throw e; }
 }
+/** @template T @param {string} dir @param {string} label @param {() => T} fn @param {{ failOpenSetup?: boolean }} [opts] @returns {T} */
 function withBacklogLock(dir, label, fn, { failOpenSetup = false } = {}) {
   let setupOk = true;
   try {
@@ -297,12 +361,15 @@ function withBacklogLock(dir, label, fn, { failOpenSetup = false } = {}) {
     label,
   });
 }
+/** @template T @param {string} proj @param {string} id @param {() => T} fn @param {{ failOpenSetup?: boolean }} [opts] @returns {T} */
 export function withItemLock(proj, id, fn, opts) {
   return withBacklogLock(join(cacheRoot(BANK), 'backlog', proj, id), itemRel(proj, id), fn, opts);
 }
+/** @template T @param {string} proj @param {() => T} fn @param {{ failOpenSetup?: boolean }} [opts] @returns {T} */
 export function withKeyLock(proj, fn, opts) {
   return withBacklogLock(join(cacheRoot(BANK), 'backlog', proj, '_key'), bdirRel(proj), fn, opts);
 }
+/** @param {string} proj @param {string} id @param {(content: string) => Record<string, any>} fn @param {{ failOpenSetup?: boolean }} [opts] @returns {Record<string, any>} */
 export function mutateItem(proj, id, fn, { failOpenSetup = false } = {}) {
   const path = itemPath(proj, id);
   return withItemLock(proj, id, () => {
@@ -316,7 +383,7 @@ export function mutateItem(proj, id, fn, { failOpenSetup = false } = {}) {
 }
 /** @param {string} proj @param {string} id @param {{ date?: string | Date, evidence?: string, branch?: string, checkOwner?: ((owner: string) => string | null | undefined) | null, failOpenLockSetup?: boolean }} [opts] */
 export function closeItem(proj, id, { date, evidence, branch = '', checkOwner = null, failOpenLockSetup = false } = {}) {
-  const src = itemPath(proj, id), dest = donePath(proj, id, date);
+  const src = itemPath(proj, id), dest = donePath(proj, id, /** @type {string} */ (date));
   return withItemLock(proj, id, () => {
     if (!existsSync(src)) return { ok: false, reason: 'missing' };
     const curOwner = ownerOf(proj, id);
@@ -327,29 +394,31 @@ export function closeItem(proj, id, { date, evidence, branch = '', checkOwner = 
     if (existsSync(dest)) return { ok: false, reason: 'exists' };
     const raw = readFileSync(src, 'utf8');
     const parsed = parse(raw), body = parsed?.body || '';
-    const kind = KINDS.includes(parsed?.fm?.kind) ? parsed.fm.kind : '';
+    const kind = KINDS.includes(parsed?.fm?.kind) ? parsed?.fm?.kind : '';
     const warn = causeWarning(id, kind, body);
     const openTodos = body.split(/\r?\n/).filter(l => OPEN_TODO.test(l)).length;
     const prev = branch || curOwner;
-    const next = markDoneContent(raw, evidence, prev);
+    const next = markDoneContent(raw, /** @type {string} */ (evidence), prev);
     const doneDir = dirname(dest);
     mkdirSync(doneDir, { recursive: true });
     const tmp = join(doneDir, `.tmp-${process.pid}-${randomUUID()}`);
     writeFileSync(tmp, next);
     try { linkSync(tmp, dest); }
-    catch (e) { if (e.code === 'EEXIST') return { ok: false, reason: 'exists' }; throw e; }
+    catch (e) { if (/** @type {{ code?: string } | undefined} */ (e)?.code === 'EEXIST') return { ok: false, reason: 'exists' }; throw e; }
     finally { try { unlinkSync(tmp); } catch {} }
     try { unlinkSync(src); }
-    catch (e) { if (e.code !== 'ENOENT') { try { unlinkSync(dest); } catch {} throw e; } }
+    catch (e) { if (/** @type {{ code?: string } | undefined} */ (e)?.code !== 'ENOENT') { try { unlinkSync(dest); } catch {} throw e; } }
     rmSync(claimPath(proj, id), { force: true });
     return { ok: true, dest, warn, branch: prev, openTodos };
   }, { failOpenSetup: failOpenLockSetup });
 }
+/** @param {string} id @param {string} kind @param {string} [body] */
 export const causeWarning = (id, kind, body = '') => {
   if (kind !== 'fix') return '';
   const miss = [/^Cause:[ \t]*\S/m.test(body) ? '' : 'Cause:', /^catchable:[ \t]*(yes|no)\b/m.test(body) ? '' : 'catchable: yes|no'].filter(Boolean);
   return miss.length ? `warn: ${id} is kind fix and closes without ${miss.join(' and ')}` : '';
 };
+/** @param {{ body?: string }} item */
 export const parentOf = item => {
   for (const l of headerLines(item.body || '')) {
     if (/^Todo:/.test(l)) return null;
@@ -358,6 +427,7 @@ export const parentOf = item => {
   }
   return null;
 };
+/** @param {string} proj @param {string} b */
 export const claimedItem = (proj, b) => {
   if (!b || b === '?' || b === 'HEAD') return null;
   const id = claimedBy(proj, b);
@@ -365,6 +435,7 @@ export const claimedItem = (proj, b) => {
   const body = load(itemPath(proj, id))?.body || '';
   return { id, title: body.split('\n').find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || id, intent: intentOf(body) };
 };
+/** @param {string} proj @param {string} id */
 export const itemIntent = (proj, id) => {
   let p = isOpen(proj, id) ? load(itemPath(proj, id)) : null;
   if (!p) {
@@ -374,10 +445,12 @@ export const itemIntent = (proj, id) => {
   }
   return p ? intentOf(p.body) : '';
 };
+/** @param {string} rel */
 export const backlogOf = rel => {
   const m = rel.match(/^work\/([^/]+)\/backlog\//);
   return m ? { proj: m[1], done: /^work\/[^/]+\/backlog\/done\//.test(rel) } : null;
 };
+/** @param {string} rel */
 export const backlogItemOf = rel => {
   const m = rel.match(/^work\/([^/]+)\/backlog\/(?:(done)\/)?([^/]+\.md)$/);
   if (!m) return null;
@@ -386,13 +459,17 @@ export const backlogItemOf = rel => {
   return file !== 'README.md' ? { proj, done: false } : null;
 };
 export const ID_MAX = 60;
+/** @param {string} t @param {number} [max] */
 export const slug = (t, max = ID_MAX) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, max).replace(/^-|-$/g, '');
 export const KINDS = ['fix', 'feat', 'chore', 'decision'];
 export const ITEM_ID = '[a-z0-9][a-z0-9-]*';
+/** @param {string} id */
 export const okId = id => new RegExp(`^${ITEM_ID}$`).test(id);
+/** @param {string} id */
 export const okNewId = id => id.length <= ID_MAX && okId(id);
 export const KEY_PREFIX_RE = /^[A-Z]{2,6}$/;
 export const ITEM_KEY_RE = /^([A-Za-z]{2,6})-(\d+)$/;
+/** @param {string} proj */
 function overviewKeyPrefix(proj) {
   const text = load2(overviewPath(proj));
   if (!text) return null;
@@ -404,6 +481,7 @@ function overviewKeyPrefix(proj) {
   }
   return null;
 }
+/** @param {string} proj */
 export function projectKeyPrefix(proj) {
   const ov = overviewKeyPrefix(proj);
   if (ov !== null) {
@@ -416,11 +494,14 @@ export function projectKeyPrefix(proj) {
   }
   return { ok: true, prefix: derived };
 }
+/** @param {string} proj */
 export function nextKeyNum(proj) {
   const d = bdir(proj);
   let max = 0;
+  /** @param {string} file */
   const scanKey = file => {
-    const m = typeof load(file)?.fm?.key === 'string' ? load(file).fm.key.trim().match(ITEM_KEY_RE) : null;
+    const k = load(file)?.fm?.key;
+    const m = typeof k === 'string' ? k.trim().match(ITEM_KEY_RE) : null;
     if (m) max = Math.max(max, Number(m[2]));
   };
   if (existsSync(d)) {
@@ -432,6 +513,7 @@ export function nextKeyNum(proj) {
   }
   return max + 1;
 }
+/** @param {string} proj @param {string} ref */
 export function resolveItemId(proj, ref) {
   if (okId(ref) && existsSync(itemPath(proj, ref))) return ref;
   const raw = String(ref || '').trim();
@@ -445,6 +527,7 @@ export function resolveItemId(proj, ref) {
   }
   return null;
 }
+/** @param {string} proj @param {string} prefix */
 export function backfillKeys(proj, prefix) {
   return withKeyLock(proj, () => {
     const d = bdir(proj);
@@ -467,6 +550,7 @@ export function backfillKeys(proj, prefix) {
     return assigned;
   });
 }
+/** @param {string} proj @param {{ status?: string, intent?: string, waitsOn?: string }} [opts] @param {((id: string) => boolean) | null} [isDone] */
 export function deriveLane(proj, { status = '', intent = '', waitsOn = '' } = {}, isDone = null) {
   if (DISPATCHER_LANES.has(status)) return status;
   if (!String(intent || '').trim()) return 'triage';
@@ -475,10 +559,12 @@ export function deriveLane(proj, { status = '', intent = '', waitsOn = '' } = {}
   if (okId(w) && !isOpen(proj, w) && (isDone || doneChecker(proj))(w)) return 'ready';
   return 'todo';
 }
+/** @param {string} line */
 const commentMs = line => {
   const m = line.match(/^- (\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}) /);
   return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() : NaN;
 };
+/** @param {Record<string, unknown> | null | undefined} fm @param {string} body */
 export const lastChangeMs = (fm, body) => {
   const stamps = [];
   const t = Date.parse(typeof fm?.touched === 'string' ? fm.touched : '');
@@ -491,30 +577,36 @@ export const lastChangeMs = (fm, body) => {
   if (d) stamps.push(new Date(+d[1], +d[2] - 1, +d[3]).getTime());
   return stamps.length ? Math.max(...stamps) : NaN;
 };
+/** @param {Record<string, unknown> | null | undefined} fm @param {string} body @param {number} [now] */
 export const idleDays = (fm, body, now = Date.now()) => {
   const ms = lastChangeMs(fm, body);
   return Number.isNaN(ms) ? null : Math.max(0, Math.floor((now - ms) / DAY_MS));
 };
+/** @param {number | null | undefined} days @param {number[]} [tiers] */
 export const idleTier = (days, tiers = [cfg('idle.amber_days'), cfg('idle.orange_days'), cfg('idle.red_days')]) => {
   if (days == null || days < tiers[0]) return '';
   return days >= tiers[2] ? 'red' : days >= tiers[1] ? 'orange' : 'amber';
 };
+/** @param {string} proj @param {{ states?: boolean }} [opts] @returns {BacklogItem[]} */
 export function items(proj, { states = true } = {}) {
   const d = bdir(proj);
   if (!existsSync(d)) return [];
-  const cache = states ? readSyncCache(BANK) : {}, wts = new Map();
+  /** @type {Record<string, SyncCacheEntry>} */
+  const cache = states ? readSyncCache(BANK) : {};
+  /** @type {Map<string, WorktreeInfo[] | null>} */
+  const wts = new Map();
   const fs = readdirSync(d);
   const open = fs.filter(x => x.endsWith('.md') && x !== 'README.md' && !isDir(join(d, x)));
   return open.map(f => {
     const id = f.slice(0, -3), p = load(join(d, f));
     const title = p?.body.split('\n').find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || id;
-    const todos = (p?.body || '').split('\n').map(l => l.match(OPEN_TODO)).filter(Boolean).map(m => m[1]);
+    const todos = /** @type {RegExpMatchArray[]} */ ((p?.body || '').split('\n').map(l => l.match(OPEN_TODO)).filter(Boolean)).map(m => m[1]);
     const owner = fs.includes(`${id}.claim`) ? (ownerOf(proj, id) || '?') : '';
     const body = p?.body || '';
     const link = fs.includes(`${id}.claim`) ? linkOf(proj, id) : null;
     const key = typeof p?.fm?.key === 'string' ? p.fm.key.trim() : '';
-    const kind = KINDS.includes(p?.fm?.kind) ? p.fm.kind : '';
-    const status = STATUSES.includes(p?.fm?.status) ? p.fm.status : '';
+    const kind = KINDS.includes(p?.fm?.kind) ? p?.fm?.kind : '';
+    const status = STATUSES.includes(p?.fm?.status) ? p?.fm?.status : '';
     const assignee = typeof p?.fm?.assignee === 'string' ? p.fm.assignee.trim() : '';
     const waitsOn = typeof p?.fm?.['waits-on'] === 'string' ? p.fm['waits-on'].trim() : '';
     const dispatch = typeof p?.fm?.dispatch === 'string' ? p.fm.dispatch.trim() : '';
@@ -529,13 +621,16 @@ export function items(proj, { states = true } = {}) {
 }
 const STATUS_ORDER = ['review', 'running', 'blocked', 'ready', 'todo', 'triage'];
 const STATE_ORDER = ['in review', 'in worktree', 'idle'];
+/** @param {{ status?: string, state?: string }} x */
 const statusRank = x => {
-  const i = STATUS_ORDER.indexOf(x.status);
+  const i = STATUS_ORDER.indexOf(x.status ?? '');
   if (i >= 0) return i;
-  const j = STATE_ORDER.indexOf(x.state);
+  const j = STATE_ORDER.indexOf(x.state ?? '');
   return STATUS_ORDER.length + (j < 0 ? STATE_ORDER.length : j);
 };
+/** @param {{ id: string, status?: string, state?: string }} x @param {{ id: string, status?: string, state?: string }} y */
 export const byTaken = (x, y) => statusRank(x) - statusRank(y) || x.id.localeCompare(y.id);
+/** @param {Partial<BacklogItem> & { id: string, title: string }} x */
 export const itemLine = x => {
   const showTitle = !x.key && slug(x.title) !== x.id;
   const tokens = [
@@ -558,6 +653,7 @@ export const itemLine = x => {
   return head + (showTitle ? `: ${clip(x.title, Math.max(10, 110 - head.length - 2 - tags.length))}` : '') + tags;
 };
 const UNCLAIMED_STATUSES = new Set(['triage', 'todo', 'ready']);
+/** @param {string} status @param {string} state @param {string} reason @param {boolean} done @param {{ wt?: WorktreeInfo | null, prState?: string | null, hasCheckout?: boolean }} [opts] */
 function driftReason(status, state, reason, done, { wt = null, prState = null, hasCheckout = false } = {}) {
   if (done) return status && status !== 'done' ? 'done' : '';
   if (status === 'done') return 'not in done/';
@@ -578,10 +674,11 @@ function driftReason(status, state, reason, done, { wt = null, prState = null, h
   if (state === 'open') return '';
   return state === 'idle' ? reason : state;
 }
+/** @param {{ status?: string, done?: boolean, [key: string]: unknown }} item @param {BacklogLink | null} link @param {SyncCacheEntry | null | undefined} cacheEntry @param {WorktreeInfo[] | null | undefined} worktrees */
 export const itemState = (item, link, cacheEntry, worktrees) => {
   const ce = link ? cacheEntry : null;
   const flags = [];
-  if (ce?.ghOk === false) { const t = Date.parse(ce.at); flags.push(`gh as of ${Number.isNaN(t) ? 'unknown' : ageText(Date.now() - t)}`); }
+  if (ce?.ghOk === false) { const t = Date.parse(ce.at ?? ''); flags.push(`gh as of ${Number.isNaN(t) ? 'unknown' : ageText(Date.now() - t)}`); }
   let state = 'open', reason = '';
   const hasCheckout = Boolean(link?.checkout && worktrees !== null);
   const wt = link ? worktrees?.find(w => !w.main && w.branch === link.branch) || null : null;

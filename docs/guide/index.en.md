@@ -1,46 +1,205 @@
-# Luna Bank Framework: behavior guide
+---
+hide:
+  - navigation
+  - toc
+---
 
-The guide helps you understand how the system behaves without reading code or spec.
-Each page opens with a quick look, then goes deeper into the behavior branches when you need them.
-Spec and protocol remain the source of official definitions; each page names its own sources.
+# Luna Bank Framework
 
-## Pick a page by question
+Shared memory for agents on Claude Code, opencode, and agy: each session leaves lessons behind, and the next session receives only what it needs.
+New here? Start at [Setup](setup.md).
+
+## How the system runs
+
+A four-stage loop; each stage has its own page.
+
+```mermaid
+flowchart LR
+  S["Work session<br/>agent + hook"]:::cli --> L["Logs and stubs<br/>work/&lt;project&gt;/log"]:::store
+  L --> C["Curate<br/>logs into knowledge"]:::feature
+  C --> K["Knowledge, rules, skills<br/>in the bank"]:::knowledge
+  K -->|"context at session start"| S
+```
+
+<div class="lb-overview" markdown>
+:material-map-outline:{ .lg } **System overview** · 10 interactive HTML diagrams: component map, session lifecycle, adapter parity, curate, guard engine...
+[View Overview :octicons-arrow-right-24:](overview.md){ .md-button }
+</div>
+
+## Follow what you need
 
 ### Getting Started
 
-| You want to know | Page |
-|---|---|
-| What does the bank store, and where? | [Memory Bank](memory-bank.md) |
+<div class="grid cards lb-cards" markdown>
+
+-   :material-cog-outline:{ .lg } **Setup**
+
+    ---
+
+    Run `bank setup`, link skills/commands/hooks into Claude Code, opencode, and agy, and uninstall cleanly.
+
+    [:octicons-arrow-right-24: Setup](setup.md)
+
+-   :material-database-outline:{ .lg } **Memory Bank**
+
+    ---
+
+    Five layers (`knowledge/`, `work/`, `rules/`, `skills/`, `guards/`) in a dedicated git repository.
+
+    [:octicons-arrow-right-24: Memory Bank](memory-bank.md)
+
+-   :material-monitor-dashboard:{ .lg } **Bank UI**
+
+    ---
+
+    Local web interface `bank ui`: dashboard, search, Kanban, Guards, trash, and serving `/guide/` plus `/overview/`.
+
+    [:octicons-arrow-right-24: Bank UI](ui.md)
+
+-   :material-map-outline:{ .lg } **Overview**
+
+    ---
+
+    10 interactive HTML diagrams mapping the system from components and session lifecycle to code structure.
+
+    [:octicons-arrow-right-24: Overview](overview.md)
+
+-   :material-slash-forward-box:{ .lg } **Commands and Skills**
+
+    ---
+
+    Catalog of framework slash commands and skills with what each one does.
+
+    [:octicons-arrow-right-24: Commands and Skills](commands-skills.md)
+
+</div>
 
 ### Memory
 
-| You want to know | Page |
-|---|---|
-| How do I find information in the bank, and what if the search fails? | [Search](search.md) |
-| How is the log turned into knowledge? | [Curate](curate.md) |
-| How does the system measure itself? | [Audit](audit.md) |
+<div class="grid cards lb-cards" markdown>
+
+-   :material-magnify:{ .lg } **Search**
+
+    ---
+
+    Search knowledge notes by keyword (FTS) and semantics; falls back to `fts-only` when embeddings fail.
+
+    [:octicons-arrow-right-24: Search](search.md)
+
+-   :material-recycle:{ .lg } **Curate**
+
+    ---
+
+    Turn session logs into notes, rules, and skills; `curate-bg` runs automatically after `8` settled logs.
+
+    [:octicons-arrow-right-24: Curate](curate.md)
+
+-   :material-chart-line:{ .lg } **Audit**
+
+    ---
+
+    54 measures from `audit/history.jsonl`, compared against thresholds you approve before reading numbers.
+
+    [:octicons-arrow-right-24: Audit](audit.md)
+
+</div>
 
 ### Session Automation
 
-| You want to know | Page |
-|---|---|
-| What does the agent receive at session start, and what do hooks do? | [Hooks](hooks.md) |
-| Which behaviors are checked automatically? | [Guards](guards.md) |
+<div class="grid cards lb-cards" markdown>
+
+-   :material-hook:{ .lg } **Hooks**
+
+    ---
+
+    Load context at session start, write stubs at exit, run git hooks, and compare CLI parity.
+
+    [:octicons-arrow-right-24: Hooks](hooks.md)
+
+-   :material-shield-check-outline:{ .lg } **Guards**
+
+    ---
+
+    Block (`block`) or inject guidance (`inject`) at the right session moment; fail open on errors.
+
+    [:octicons-arrow-right-24: Guards](guards.md)
+
+</div>
 
 ### Work and Orchestration
 
-| You want to know | Page |
-|---|---|
-| What is waiting on work, and how does the Kanban work? | [Backlog](backlog.md) |
-| How is work handed to other agents, and what do I wait for? | [Orchestration](orchestration.md) |
-| What playbooks, skills, and principles does pstack have, and how does it run with lead/dispatcher? | [pstack](pstack.md) |
+<div class="grid cards lb-cards" markdown>
+
+-   :material-view-column-outline:{ .lg } **Backlog**
+
+    ---
+
+    Track work spanning multiple sessions across explicit status lanes on Kanban.
+
+    [:octicons-arrow-right-24: Backlog](backlog.md)
+
+-   :material-account-group-outline:{ .lg } **Orchestration**
+
+    ---
+
+    Dispatch work to agents via Orca, each in its own worktree, with async mail and independent review.
+
+    [:octicons-arrow-right-24: Orchestration](orchestration.md)
+
+-   :material-layers-triple-outline:{ .lg } **pstack**
+
+    ---
+
+    Workflow plugin with 22 playbooks, 44 active skills, 24 passive principles, and 4 specialized agents.
+
+    [:octicons-arrow-right-24: pstack](pstack.md)
+
+</div>
 
 ### Quality
 
-| You want to know | Page |
-|---|---|
-| How does the system verify code, behavior, and prompts? | [Verification](verification.md) |
-| How is code under `bin/` organized into layers, and where do new commands go? | [Code Architecture](architecture.md) |
+<div class="grid cards lb-cards" markdown>
 
-Each topic has a tab in the header bar.
-When adding a page, add a row to this table and a line in `mkdocs.yml`.
+-   :material-check-decagram-outline:{ .lg } **Verification**
+
+    ---
+
+    Three verification tiers — static, dynamic, and formal (TLA+) — from file structure to runtime behavior.
+
+    [:octicons-arrow-right-24: Verification](verification.md)
+
+-   :material-graph-outline:{ .lg } **Code Architecture**
+
+    ---
+
+    One-way layers in `bin/` (`cmd`, `feature`, `entity`, `infra`, `source`) enforced by structure tests.
+
+    [:octicons-arrow-right-24: Code Architecture](architecture.md)
+
+</div>
+
+## First three commands
+
+=== "1. Setup"
+
+    ```bash
+    node bin/bank.mjs setup
+    ```
+
+    Link skills, commands, and hooks into CLIs and create the `bank` command.
+
+=== "2. Check"
+
+    ```bash
+    bank check
+    ```
+
+    Report bank structure issues and the context size the next session will load.
+
+=== "3. Open UI"
+
+    ```bash
+    bank ui
+    ```
+
+    Dashboard, Kanban, Guards, `/overview/`, and this guide at `/guide/`.

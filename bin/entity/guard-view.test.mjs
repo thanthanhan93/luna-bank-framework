@@ -7,8 +7,10 @@ import { today } from '../infra/time.mjs';
 import { eventsOf, findGuard, tally, byVersion } from './guard-view.mjs';
 
 const NOW = new Date('2026-11-02T10:00:00Z');
+/** @param {number} min */
 const at = min => new Date(NOW.getTime() + min * 60000);
 const bank = () => mkbank();
+/** @param {string} guard @param {string} kind @param {Record<string, unknown>} [extra] */
 const rec = (guard, kind, extra = {}) => ({ guard, version: 'v1', kind, ...extra });
 
 test('eventsOf: string, list, absent', () => {
@@ -30,9 +32,13 @@ test('findGuard: one match returns the guard; two scopes -> ambiguous with both 
   putGuard(b, 'global', 'both');
   putGuard(b, 'proj', 'both');
   const gs = readGuards(b);
-  assert.equal(findGuard(gs, 'one').guard.scope, 'global');
+  const one = findGuard(gs, 'one');
+  assert.ok(one.guard);
+  assert.equal(one.guard.scope, 'global');
   assert.deepEqual(findGuard(gs, 'both'), { error: 'ambiguous', scopes: ['global', 'proj'] });
-  assert.equal(findGuard(gs, 'both', 'proj').guard.scope, 'proj');
+  const bothProj = findGuard(gs, 'both', 'proj');
+  assert.ok(bothProj.guard);
+  assert.equal(bothProj.guard.scope, 'proj');
   assert.deepEqual(findGuard(gs, 'one', 'proj'), { error: 'unknown' });
 });
 
@@ -97,7 +103,9 @@ test('byVersion: one row per version in first-seen order, missing version is ?',
 test('putGuard defaults use today() for created', () => {
   const b = bank();
   putGuard(b, 'global', 'd');
-  assert.equal(readGuards(b)[0].fm.created, today());
+  const d = readGuards(b)[0];
+  assert.ok(d.fm);
+  assert.equal(d.fm.created, today());
 });
 
 test('eventsOf, tally, byVersion edge cases: empty event, non-string ts, and out-of-order/tie-break sorting', () => {

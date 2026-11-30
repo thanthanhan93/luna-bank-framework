@@ -6,8 +6,10 @@ import { hasMatch } from './guard-match.mjs';
 import { DATE_RE } from '../infra/time.mjs';
 
 const REQUIRED = ['id', 'behaviour', 'fact', 'source', 'created', 'event', 'effect'];
-const list = v => v == null || v === '' ? [] : [].concat(v).map(String);
+/** @param {unknown} v @returns {string[]} */
+const list = v => v == null || v === '' ? [] : /** @type {unknown[]} */ ([]).concat(v).map(String);
 
+/** @param {unknown} line */
 function checkWitnessLine(line) {
   const s = String(line ?? '').trim();
   if (!s) return 'empty';
@@ -17,6 +19,7 @@ function checkWitnessLine(line) {
   return 'not-witness';
 }
 
+/** @param {unknown} source @returns {string} */
 export function witnessProblem(source) {
   if (Array.isArray(source)) {
     if (!source.length) return 'source is empty';
@@ -35,8 +38,9 @@ export function witnessProblem(source) {
   return 'source must be a user order or a Lessons:/Failures: line with a user quote';
 }
 
+/** @param {string} rel @param {Record<string, unknown> | null | undefined} fm @param {unknown} body @param {boolean} [hasCheck] */
 export function guardProblems(rel, fm, body, hasCheck = false) {
-  const bad = [], warn = [], P = m => `${rel}: ${m}`;
+  const bad = [], warn = /** @type {string[]} */ ([]), P = /** @param {string} m */ m => `${rel}: ${m}`;
   if (!fm) return { bad: fieldProblems(rel, fm, REQUIRED), warn };
   bad.push(...fieldProblems(rel, fm, REQUIRED));
   if (fm.source != null && fm.source !== '') { const w = witnessProblem(fm.source); if (w) bad.push(P(`source is not a witness (${w})`)); }
@@ -49,6 +53,7 @@ export function guardProblems(rel, fm, body, hasCheck = false) {
   }
   if (fm.created && !DATE_RE.test(String(fm.created))) bad.push(P(`created '${fm.created}' must be YYYY-MM-DD`));
 
+  /** @param {string} key @param {string[]} known */
   const names = (key, known) => {
     const vs = list(fm[key]);
     if (Array.isArray(fm[key]) && vs.length === 0) bad.push(P(`${key} list is empty`));
@@ -69,7 +74,7 @@ export function guardProblems(rel, fm, body, hasCheck = false) {
 
   for (const event of events) {
     for (const effect of effects) {
-      if (!CELLS[event].includes(effect)) bad.push(P(`${event} ${effect} is not a routed cell`));
+      if (!/** @type {Record<string, string[]>} */ (CELLS)[event].includes(effect)) bad.push(P(`${event} ${effect} is not a routed cell`));
     }
   }
   for (const u of UNROUTED) if (events.includes(u.moment) && effects.includes(u.effect)) warn.push(P(`${u.moment} ${u.effect} is not routed on ${u.cli}`));
@@ -82,8 +87,10 @@ export function guardProblems(rel, fm, body, hasCheck = false) {
   return { bad, warn };
 }
 
+/** @typedef {{ id: string, scope: string }} GuardRef */
+/** @param {GuardRef[]} guards @param {GuardRef[]} bare @param {string[]} inScope */
 export function folderProblems(guards, bare, inScope) {
-  const bad = [], at = g => `guards/${g.scope}/${g.id}`;
+  const bad = [], at = /** @param {GuardRef} g */ g => `guards/${g.scope}/${g.id}`;
   for (const g of guards) {
     if (!inScope.includes(g.scope)) continue;
     const others = guards.filter(o => o.id === g.id && o.scope !== g.scope);

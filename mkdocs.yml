@@ -48,8 +48,10 @@ plugins:
           build: true
           nav_translations:
             Trang chủ: Home
+            Cài đặt: Setup
             Kiến trúc code: Code Architecture
             Bắt đầu: Getting Started
+            Commands và Skills: Commands and Skills
             Bộ nhớ: Memory
             Tự động trong session: Session Automation
             Công việc và điều phối: Work and Orchestration
@@ -78,10 +80,17 @@ markdown_extensions:
 extra_css:
   - stylesheets/extra.css
 
+extra_javascript:
+  - javascripts/mermaid-theme.js
+
 nav:
   - Bắt đầu:
       - Trang chủ: index.md
+      - Cài đặt: setup.md
       - Memory Bank: memory-bank.md
+      - Bank UI: ui.md
+      - Overview: overview.md
+      - Commands và Skills: commands-skills.md
   - Bộ nhớ:
       - Search: search.md
       - Curate: curate.md

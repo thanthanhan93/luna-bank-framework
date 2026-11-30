@@ -50,6 +50,7 @@ test('readGuards: reads scope, id, dir, fm, body and version of one guard', () =
   assert.equal(r[0].id, 'g-one');
   assert.equal(r[0].scope, 'global');
   assert.equal(r[0].dir, join(b, 'guards', 'global', 'g-one'));
+  assert.ok(r[0].fm);
   assert.equal(r[0].fm.event, 'before-tool');
   assert.equal(r[0].body, 'Message.\n');
   assert.equal(r[0].version, declVersion(raw));
@@ -68,7 +69,9 @@ test('readGuards: scopes then ids in name order, project scope included', () => 
 test('readGuards: event list parses as an array', () => {
   const b = tmp();
   put(b, G, decl().replace('event: before-tool', 'event: [before-tool, after-tool]'));
-  assert.deepEqual(readGuards(b)[0].fm.event, ['before-tool', 'after-tool']);
+  const fm = readGuards(b)[0].fm;
+  assert.ok(fm);
+  assert.deepEqual(fm.event, ['before-tool', 'after-tool']);
 });
 
 test('readGuards: message keeps quotes, newlines and unicode verbatim', () => {
@@ -82,6 +85,7 @@ test('readGuards: CRLF declaration parses and its body has no frontmatter', () =
   const b = tmp();
   put(b, G, decl().replace(/\n/g, '\r\n'));
   const g = readGuards(b)[0];
+  assert.ok(g.fm);
   assert.equal(g.fm.id, 'g-one');
   assert.ok(g.body.startsWith('Message.'));
 });
@@ -89,7 +93,9 @@ test('readGuards: CRLF declaration parses and its body has no frontmatter', () =
 test('readGuards: a nested map value reads as empty, not as a throw', () => {
   const b = tmp();
   put(b, G, decl('match:\n  tool: Bash\n'));
-  assert.equal(readGuards(b)[0].fm.match, '');
+  const fm = readGuards(b)[0].fm;
+  assert.ok(fm);
+  assert.equal(fm.match, '');
 });
 
 test('readGuards: hasCheck is true only when check.mjs exists in the guard folder', () => {
@@ -98,8 +104,11 @@ test('readGuards: hasCheck is true only when check.mjs exists in the guard folde
   put(b, 'guards/global/g-two/GUARD.md', decl());
   put(b, 'guards/global/g-one/check.mjs', 'export default () => true;\n');
   const r = readGuards(b);
-  assert.equal(r.find(g => g.id === 'g-one').hasCheck, true);
-  assert.equal(r.find(g => g.id === 'g-two').hasCheck, false);
+  const g1 = r.find(g => g.id === 'g-one');
+  const g2 = r.find(g => g.id === 'g-two');
+  assert.ok(g1 && g2);
+  assert.equal(g1.hasCheck, true);
+  assert.equal(g2.hasCheck, false);
 });
 
 test('readGuards: skips .removed at scope and id level, and skips .locks', () => {
@@ -144,9 +153,11 @@ test('readGuards: unreadable GUARD.md (a directory) gives error unreadable and d
   const r = readGuards(b);
   assert.equal(r.length, 2);
   const bad = r.find(g => g.id === 'g-dir');
+  const ok = r.find(g => g.id === 'g-one');
+  assert.ok(bad && ok);
   assert.equal(bad.error, 'unreadable');
   assert.equal(bad.fm, null);
-  assert.equal(r.find(g => g.id === 'g-one').error, undefined);
+  assert.equal(ok.error, undefined);
 });
 
 test('guardFoldersWithoutDecl: lists a folder with no GUARD.md, in scope order, hidden folders skipped', () => {

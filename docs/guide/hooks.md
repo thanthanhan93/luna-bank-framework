@@ -53,10 +53,6 @@ flowchart LR
     D --> B
     C -->|"Chưa"| B
     B --> E["Đóng phiên<br/>log-stub + sync --bg"]:::bg
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef guard fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
 ```
 
 ## Đầu phiên agent nhận gì?
@@ -73,11 +69,6 @@ flowchart TD
     D --> E
     E --> F["Agent nhận phần được bật<br/>và có dữ liệu"]:::context
     A --> G["Việc nền: skills-sync, log-sweep,<br/>backlog sync, audit, curate-bg"]:::bg
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef context fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef block fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 Sơ đồ mô tả các nhóm lệnh được đăng ký, không khẳng định thứ tự hoàn thành giữa các hook.
@@ -119,10 +110,6 @@ flowchart TD
     B -->|"rules (20.000 ký tự)"| C["Giữ rule nguyên vẹn<br/>liệt kê đường dẫn rule còn lại"]:::context
     B -->|"skills (cảnh báo 16.000 ký tự)"| D["Bỏ bớt mục cuối<br/>ghi số mục chưa liệt kê"]:::context
     B -->|"Subagent Claude Code (20.000 ký tự)"| E["Bỏ skills, giữ rules<br/>báo qua stderr"]:::guard
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef context fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef guard fill:#fff3e0,stroke:#ef6c00,color:#e65100
 ```
 
 | Phần | Ngưỡng mặc định | Khi chạm ngưỡng |
@@ -153,12 +140,6 @@ flowchart LR
     G -->|"Nhắc / hướng dẫn"| I["Đưa thêm vào context"]:::context
     G -->|"Vi phạm quy tắc"| B["Chặn kèm lý do"]:::block
     G -.->|"Guard lỗi / quá hạn"| F["Thường không chặn<br/>(guard khác vẫn có thể chặn)"]:::bg
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef guard fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef context fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef block fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 | Thời điểm | Guard | Điều bạn thấy |
@@ -197,10 +178,6 @@ flowchart TD
     B --> C["2. log-stub đóng dấu log thực<br/>closed, session, cwd"]:::bg
     C --> D["3. sync --bg đồng bộ bank"]:::bg
     X["Phiên dừng đột ngột"]:::block -.-> S["Lần mở sau: log-sweep<br/>7 ngày gần nhất, tối đa 20 phiên"]:::bg
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef block fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 Trên Claude Code, `SessionEnd` chạy lần lượt: `log-stub` ghi stub (có thể đã cập nhật trước đó khi nén) -> đóng dấu `closed:`, `session:`, `cwd:` lên log ghi bằng `Write`/`Edit` (log tìm qua Bash hoặc heading không được thêm `closed:`) -> `sync --bg` đồng bộ bank ở nền.
@@ -209,7 +186,9 @@ Trên Claude Code, `SessionEnd` chạy lần lượt: `log-stub` ghi stub (có t
 - **Khi phiên dừng đột ngột:** `log-sweep` ở lần mở sau ghi bù các phiên đủ điều kiện trong `7` ngày gần đây, tối đa `20` phiên mỗi lần (bỏ qua phiên còn sống hoặc đã đóng).
 - **Khi nào không có stub:** thiếu bank hoặc không xác định được project; phiên không có user text hợp lệ; `cwd` nằm trong thư mục tạm trong khi bank không nằm ở đó; hoặc phiên là worker được nhận diện.
 
-### Khác nhau gì giữa các CLI?
+### Khác nhau gì giữa các CLI? (CLI parity)
+
+Ba CLI dùng chung một tập lệnh bank nhưng khác nhau ở các sự kiện host cung cấp (chi tiết tại `docs/spec/memory/adapters.md`, `adapters/agy/README.md` và sơ đồ `/overview/04-adapter-parity.html`):
 
 | Chủ đề | Claude Code | opencode | agy |
 |---|---|---|---|
@@ -236,6 +215,18 @@ Trên Claude Code, `SessionEnd` chạy lần lượt: `log-stub` ghi stub (có t
     - **Việc nền không chạy hoặc lỗi:** phiên vẫn tiếp tục; kiểm tra thông báo curate/sync và chạy `bank check`.
 
     **Nguồn và phạm vi:** `docs/spec/memory/README.md` (định nghĩa context, log, stub, sync), `docs/spec/memory/adapters.md` (event, nhánh lỗi, parity), `docs/spec/memory/role-context.md` (context theo vai trò), `hooks/hooks.json`, `config/defaults.json`. Hành vi thực tế phụ thuộc phiên bản CLI, cấu hình và dữ liệu bank; trang này không khẳng định mọi nhánh đã được live probe.
+
+## Git hooks (`hooks/git/`)
+
+Ngoài hook của CLI, `bank setup` cài ba git hook trong `hooks/git/` vào thư mục git hooks dùng chung của checkout:
+
+| Git hook | Khi nào chạy | Việc thực hiện |
+|---|---|---|
+| `post-checkout` | Tạo worktree mới (`$1` là zero SHA) | Sao chép `graphify-out/` từ main checkout nếu `meta.json` khớp `HEAD`, hoặc chạy `graphify update`/`extract` và ghi dấu `graphify-out/meta.json`. |
+| `post-commit` | Sau mỗi `git commit` | Ghi nhận commit vào sổ theo dõi qua `bank ledger add --action commit` (fail-open). |
+| `post-merge` | Sau mỗi `git merge` | Ghi nhận merge qua `bank ledger add --action merge` (fail-open), rồi chạy `graphify extract` + `cluster-only` và cập nhật `graphify-out/meta.json`. |
+
+Khi đích chưa có file hoặc đã là symlink của framework, `bank setup` tạo symlink trực tiếp. Nếu đích là một file hook thật của công cụ khác, setup giữ nguyên nội dung cũ và nối thêm khối chuỗi được đánh dấu `bank-hook-chain-start` / `bank-hook-chain-end` (chạy hook của framework ở chế độ fail-open); nếu đích là symlink lạ, setup báo `conflict` để bạn xử lý trước khi chạy lại.
 
 ## Thuật ngữ
 

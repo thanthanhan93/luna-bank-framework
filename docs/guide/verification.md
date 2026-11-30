@@ -8,10 +8,6 @@
 flowchart LR
     S["1. Static\nĐọc code và text\nKhông chạy hành vi"]:::static --> D["2. Dynamic\nChạy code, hook, UI\nChạy prompt eval"]:::dynamic
     D --> F["3. Formal\nKiểm tra mọi trạng thái\nBằng mô hình TLA+"]:::formal
-
-    classDef static fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef dynamic fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef formal fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
 ```
 
 <div class="grid cards" markdown>
@@ -99,8 +95,6 @@ flowchart LR
     K --> D["Drive\nChạy CLI / hook / UI"]:::dynamic
     D --> E["Evidence\nLưu log & state đọc lại"]:::dynamic
     E --> C["cleanup\nXóa /tmp/bank-verify-*, giữ evidence"]:::dynamic
-
-    classDef dynamic fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
 ```
 
 ### Ví dụ: một phiên chạy `verify` trên `bank` CLI
@@ -177,9 +171,6 @@ Chi tiết tham số và cách đọc kết quả nằm trong `eval/README.md`.
 flowchart LR
     S["1. Static (không model)\nnode eval/static/static.mjs"]:::static --> P["2. Probe / Trigger (ít lượt)\nprobe.mjs hoặc trigger.mjs"]:::dynamic
     P --> A["3. A/B hoặc Live smoke\nSo với origin/main hoặc chạy sandbox"]:::dynamic
-
-    classDef static fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef dynamic fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
 ```
 
 ### Ví dụ: kiểm tra một câu chữ mới trong prompt

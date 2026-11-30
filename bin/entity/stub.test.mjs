@@ -61,6 +61,7 @@ test('stubSec / stubBody / stubText: golden stub text, no assistant final', () =
 });
 
 test('renderFiles: modified entries with t<k> L<n>, sub tagged without t<k>, reads plain, no intent', () => {
+  /** @param {string} t @param {number} n */
   const snip = (t, n) => t.slice(0, n);
   assert.equal(renderFiles([{ path: '/a.ts', t: 2, L: 41, sub: false }, { path: '/s.ts', t: null, L: null, sub: true }], ['/b.ts'], snip),
     'files modified:\n- /a.ts t2 L41\n- /s.ts (sub)\nfiles read:\n- /b.ts\n');
@@ -72,6 +73,7 @@ test('renderFiles: modified entries with t<k> L<n>, sub tagged without t<k>, rea
 });
 
 test('renderFiles: reads deduped, at most READ_MAX shown as first 8 + omitted marker + last 7', () => {
+  /** @param {string} t @param {number} n */
   const snip = (t, n) => t.slice(0, n);
   const out = renderFiles([], [...Array.from({ length: 30 }, (_, i) => `/r${i}`), '/r0'], snip).split('\n');
   assert.equal(READ_MAX, 15);
@@ -79,6 +81,7 @@ test('renderFiles: reads deduped, at most READ_MAX shown as first 8 + omitted ma
 });
 
 test('renderFiles: one 4 KB cap, modified entries first, first and last kept, (+k omitted)', () => {
+  /** @param {string} t @param {number} n */
   const snip = (t, n) => t.slice(0, n);
   const mod = Array.from({ length: 200 }, (_, i) => ({ path: `/repo/${'d'.repeat(70)}/f${i}.ts`, t: 1, L: i + 1, sub: false }));
   const out = renderFiles(mod, ['/r1.ts', '/r2.ts'], snip);
@@ -86,15 +89,18 @@ test('renderFiles: one 4 KB cap, modified entries first, first and last kept, (+
   assert.ok(Buffer.byteLength(out) <= FILES_CAP, `${Buffer.byteLength(out)} bytes`);
   assert.match(out, /^files modified:\n- \/repo\/d+\/f0\.ts t1 L1\n/);
   assert.match(out, /\/f199\.ts t1 L200\n(?:files read:\n(?:- .*\n)*)?$/);
-  const k = +out.match(/\(\+(\d+) omitted\)/)[1];
+  const m = out.match(/\(\+(\d+) omitted\)/);
+  assert.ok(m);
+  const k = +m[1];
   assert.equal(out.split('\n').filter(l => /\.ts t1 L/.test(l)).length, 200 - k, 'marker count matches the dropped entries');
-  const small = renderFiles(mod.slice(0, 3), Array.from({ length: 15 }, (_, i) => `/${'x'.repeat(400)}${i}`), (t, n) => t.slice(0, n));
+  const small = renderFiles(mod.slice(0, 3), Array.from({ length: 15 }, (_, i) => `/${'x'.repeat(400)}${i}`), snip);
   assert.ok(Buffer.byteLength(small) <= FILES_CAP);
   assert.equal(small.split('\n').filter(l => /\.ts t1 L/.test(l)).length, 3);
 });
 
 test('stubNoise / extractSignals: files modified, files read and item: lines are never signals and never lift a stub out of noise', () => {
   const extra = 'item: make-x\nfiles modified:\n- /r/a.ts t1 L3\nfiles read:\n- /r/b.ts\n';
+  /** @param {number} turns @param {number} tools */
   const mk = (turns, tools) => `# Log stub (SessionEnd): session left no log\n\nsession: s1\ntranscript: /t\ncwd: /w\nbranch: b\n${extra}user turns: ${turns}\ntool uses: ${tools}\nuser:\n- L1: hi\n\nCurator: triage\n`;
   assert.equal(stubNoise(mk(1, 0)), true);
   assert.equal(extractSignals(mk(1, 0)), '');
@@ -105,6 +111,7 @@ test('stubNoise / extractSignals: files modified, files read and item: lines are
 });
 
 test('renderFiles: one modified line per path, first t<k> L<n> kept, main entry beats (sub)', () => {
+  /** @param {string} t @param {number} n */
   const snip = (t, n) => t.slice(0, n);
   const m = [
     { path: '/a.ts', t: 1, L: 3, sub: false }, { path: '/b.ts', t: null, L: null, sub: true },
@@ -115,6 +122,7 @@ test('renderFiles: one modified line per path, first t<k> L<n> kept, main entry 
 });
 
 test('renderFiles: same path edited three times (t7, t8, t8) gives one line with the t7 pointer', () => {
+  /** @param {string} t @param {number} n */
   const snip = (t, n) => t.slice(0, n);
   const m = [{ path: '/a.ts', t: 7, L: 50, sub: false }, { path: '/a.ts', t: 8, L: 60, sub: false }, { path: '/a.ts', t: 8, L: 70, sub: false }];
   assert.equal(renderFiles(m, [], snip), 'files modified:\n- /a.ts t7 L50\n');

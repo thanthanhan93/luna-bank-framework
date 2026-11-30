@@ -97,12 +97,6 @@ flowchart TD
     C -->|"Standing, no skill trigger finds it"| R["rules/<br/>you approve"]:::rule
     C -->|"Needs event-based checks"| G["guards/"]:::guard
     C -->|"Does not qualify yet"| W2["Lessons: in the log (work/)"]:::work
-
-    classDef knowledge fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef work fill:#f1f5f9,stroke:#475569,color:#0f172a
-    classDef skill fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef rule fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef guard fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
 ```
 
 | Thing to store | Right place | Condition or other branch |
@@ -130,9 +124,6 @@ flowchart TD
     D -->|"Yes"| E{"Easy to find again in the repo?<br/>Pointers are exempt"}:::knowledge
     E -->|"Yes"| X
     E -->|"No"| K["Write to knowledge/"]:::knowledge
-
-    classDef knowledge fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef work fill:#f1f5f9,stroke:#475569,color:#0f172a
 ```
 
 ### Worked example: reading, writing and invalidating a knowledge note
@@ -179,11 +170,6 @@ flowchart LR
     WR -->|"Close session"| CL["Close log when you say session ends"]:::work
     CL --> CU["Curate archives log & stub<br/>+ proposes note/rule/skill"]:::skill
     WR -->|"Backlog item"| BL["todo → ready → running<br/>→ review / blocked → done"]:::store
-
-    classDef work fill:#f1f5f9,stroke:#475569,color:#0f172a
-    classDef rule fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef skill fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef store fill:#e0f2f1,stroke:#00695c,color:#004d40
 ```
 
 ### Worked example: what a session writes and leaves in `work/`

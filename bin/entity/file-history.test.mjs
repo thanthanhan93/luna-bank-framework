@@ -13,6 +13,7 @@ import { tmp, mkput } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
 
 const MOD = fileURLToPath(new URL('./file-history.mjs', import.meta.url));
+/** @param {string} bank @param {string} names @param {string} expr */
 const child = (bank, names, expr) => JSON.parse(spawnSync('node', ['--input-type=module', '-e',
   `import { ${names} } from ${JSON.stringify(MOD)}; console.log(JSON.stringify(${expr}))`],
   { env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
@@ -71,8 +72,8 @@ test('fileSessions: stubs touching the path, kind, file count with omitted, work
   put(bank, `work/p/log/${d}-0900-stub-aaaa1111.md`, `session: s1\nbranch: b-1\nfiles modified:\n- ${root}/.worktrees/b-1/bin/x.mjs t1 L2\n- ${root}/bin/y.mjs t1 L5\nfiles read:\n- ${root}/docs/map.md\n- (+3 omitted)\n`);
   put(bank, `work/p/log/${d}-0910-stub-bbbb2222.md`, `session: s2\nbranch: b-2\nfiles read:\n- ${root}/bin/x.mjs\n`);
   put(bank, `work/p/log/${d}-0920-stub-cccc3333.md`, `session: s3\nfiles read:\n- ${root}/bin/other.mjs\n`);
-  const r = child(bank, 'fileSessions', `fileSessions('p', 'bin/x.mjs', ${JSON.stringify(root)})`).sort((a, b) => a.f.localeCompare(b.f));
-  assert.deepEqual(r.map(e => [e.sid, e.kind, e.branch, e.nFiles]), [['s1', 'modified', 'b-1', 6], ['s2', 'read', 'b-2', 1]]);
+  const r = child(bank, 'fileSessions', `fileSessions('p', 'bin/x.mjs', ${JSON.stringify(root)})`).sort(/** @param {any} a @param {any} b */ (a, b) => a.f.localeCompare(b.f));
+  assert.deepEqual(r.map(/** @param {any} e */ e => [e.sid, e.kind, e.branch, e.nFiles]), [['s1', 'modified', 'b-1', 6], ['s2', 'read', 'b-2', 1]]);
 });
 
 test('fileSessions: path in both sections counts once, missing log dir, non-stub ignored, no session -> sid empty', () => {
@@ -81,11 +82,13 @@ test('fileSessions: path in both sections counts once, missing log dir, non-stub
   put(bank, `work/p/log/${d}-0900-stub-aaaa1111.md`, `files modified:\n- ${root}/bin/x.mjs t1 L2\nfiles read:\n- ${root}/.worktrees/b/bin/x.mjs\n- ${root}/bin/z.mjs\n`);
   put(bank, `work/p/log/${d}-0905-real.md`, `session: s9\nfiles read:\n- ${root}/bin/x.mjs\n`);
   const r = child(bank, 'fileSessions', `fileSessions('p', 'bin/x.mjs', ${JSON.stringify(root)})`);
-  assert.deepEqual(r.map(e => [e.sid, e.kind, e.nFiles]), [['', 'modified', 2]]);
+  assert.deepEqual(r.map(/** @param {any} e */ e => [e.sid, e.kind, e.nFiles]), [['', 'modified', 2]]);
 });
 
 const whyBank = () => {
-  const bank = tmp(), put = mkput(0), d = today(), L = n => `work/p/log/${d}-${n}`;
+  const bank = tmp(), put = mkput(0), d = today();
+  /** @param {string} n */
+  const L = n => `work/p/log/${d}-${n}`;
   put(bank, 'work/p/backlog/item-a.md', '# t\nIntent: from the item\nTodo:\n');
   put(bank, 'work/p/backlog/item-s1.md', '# t\nIntent: stub intent\nTodo:\n');
   put(bank, 'work/p/backlog/item-long.md', `# t\nIntent: ${'x'.repeat(150)}\nTodo:\n`);
@@ -102,7 +105,12 @@ const whyBank = () => {
   put(bank, L('0909-q.md'), 'session: s7\nDone:\n- y (backlog item-gone)\n');
   return bank;
 };
-const why = (bank, sid, name) => child(bank, 'whyOf', `whyOf('p', { sid: ${JSON.stringify(sid)}, text: ${JSON.stringify(readFileSync(join(bank, 'work/p/log', readdirSync(join(bank, 'work/p/log')).find(f => f.includes(name))), 'utf8'))} })`);
+/** @param {string} bank @param {string} sid @param {string} name */
+const why = (bank, sid, name) => {
+  const f = readdirSync(join(bank, 'work/p/log')).find(f => f.includes(name));
+  assert.ok(f);
+  return child(bank, 'whyOf', `whyOf('p', { sid: ${JSON.stringify(sid)}, text: ${JSON.stringify(readFileSync(join(bank, 'work/p/log', f), 'utf8'))} })`);
+};
 
 test('whyOf: stub item intent, else paired log tag item intent, else first user turn, else empty', () => {
   const bank = whyBank();
@@ -123,6 +131,7 @@ test('fileScore: modified +2, narrow session +2 (<=3) or +1 (<=8)', () => {
   assert.equal(fileScore({ kind: 'read', nFiles: 9 }), 0);
 });
 
+/** @param {number} _n @param {string} started @param {string} body */
 const stubAt = (_n, started, body) => `---\nstarted: ${started}\n---\n${body}`;
 const lineRe = /^ {2}\d\d-\d\d \d\d:\d\d {2}/;
 
@@ -148,7 +157,7 @@ test('fileLines: tie on score orders newest first; missing branch prints ?; empt
   assert.equal(lines.length, 2);
   assert.match(lines[0], /^ {2}\d\d-\d\d \d\d:\d\d {2}\? {2}read$/);
   assert.match(lines[1], / {2}old {2}read$/);
-  assert.ok(lines.every(l => l === l.trimEnd()));
+  assert.ok(lines.every(/** @param {string} l */ l => l === l.trimEnd()));
   assert.deepEqual(child(bank, 'fileLines', `fileLines('p', 'nope.md', '/r')`), []);
 });
 
@@ -161,7 +170,7 @@ test('fileLines: at most FILE_LINES_MAX lines, whole text under cap', () => {
   }
   const lines = child(bank, 'fileLines', `fileLines('p', 'bin/x.mjs', ${JSON.stringify(root)})`);
   assert.equal(lines.length, FILE_LINES_MAX);
-  assert.ok(lines.every(l => lineRe.test(l)));
+  assert.ok(lines.every(/** @param {string} l */ l => lineRe.test(l)));
   assert.equal(cap(lines.join('\n')), lines.join('\n'));
 });
 

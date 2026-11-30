@@ -5,10 +5,10 @@ import { KIND_TABLE, checkRow, sampleRow, missingPaths } from './audit-kinds.mjs
 test('guard row without common fields passes; missing guard is named', () => {
   const row = { platform: 'claude-code', effects: { block: 0, inject: 0 }, project: 'p', guard: 'g', kinds: { run: 0, fire: 0, error: 0, dispatcher: 0 }, results: { changed: 0, unchanged: 0, failed: 0 } };
   assert.deepEqual(checkRow('guard', row), []);
-  const v1 = { ...row };
+  const v1 = /** @type {Record<string, unknown>} */ ({ ...row });
   delete v1.platform; delete v1.effects;
   assert.deepEqual(checkRow('guard', v1, 1), [], 'a v1 row passes its own version');
-  const rest = { ...row };
+  const rest = /** @type {Record<string, unknown>} */ ({ ...row });
   delete rest.guard;
   const p = checkRow('guard', rest);
   assert.equal(p.length, 1);

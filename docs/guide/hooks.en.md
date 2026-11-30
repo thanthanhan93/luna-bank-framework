@@ -53,10 +53,6 @@ flowchart LR
     D --> B
     C -->|"Not yet"| B
     B --> E["Close session<br/>log-stub + sync --bg"]:::bg
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef guard fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
 ```
 
 ## What does the agent receive at session start?
@@ -73,11 +69,6 @@ flowchart TD
     D --> E
     E --> F["Agent receives enabled parts<br/>that have data"]:::context
     A --> G["Background: skills-sync, log-sweep,<br/>backlog sync, audit, curate-bg"]:::bg
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef context fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef block fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 The diagram shows registered command groups and does not claim a completion order between hooks.
@@ -119,10 +110,6 @@ flowchart TD
     B -->|"rules (20,000 chars)"| C["Keep rules whole<br/>list remaining rule paths"]:::context
     B -->|"skills (warns at 16,000 chars)"| D["Drop last entries<br/>note count of unlisted entries"]:::context
     B -->|"Claude Code subagent (20,000 chars)"| E["Drop skills, keep rules<br/>report on stderr"]:::guard
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef context fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef guard fill:#fff3e0,stroke:#ef6c00,color:#e65100
 ```
 
 | Part | Default threshold | At the threshold |
@@ -153,12 +140,6 @@ flowchart LR
     G -->|"Remind / guide"| I["Inject into context"]:::context
     G -->|"Rule violation"| B["Block with reason"]:::block
     G -.->|"Guard error / timeout"| F["Usually fails open<br/>(another guard can still block)"]:::bg
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef guard fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef context fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef block fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 | Moment | Guard | What you see |
@@ -197,10 +178,6 @@ flowchart TD
     B --> C["2. log-stub stamps real log<br/>closed, session, cwd"]:::bg
     C --> D["3. sync --bg syncs bank"]:::bg
     X["Session stops abruptly"]:::block -.-> S["Next open: log-sweep<br/>last 7 days, max 20 sessions"]:::bg
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef block fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 On Claude Code, `SessionEnd` runs in order: `log-stub` writes the stub (possibly updated earlier at compaction) -> stamps `closed:`, `session:`, `cwd:` on logs written via `Write`/`Edit` (logs found via Bash or by heading do not get `closed:`) -> `sync --bg` syncs the bank in the background.
@@ -209,7 +186,9 @@ Read more about storage layout in [memory bank](memory-bank.md).
 - **Abrupt stops:** `log-sweep` on the next session open backs up qualifying sessions from the last `7` days, up to `20` sessions per run (skipping live or already-closed sessions).
 - **When no stub is written:** missing bank or undetermined project; session has no valid user text; `cwd` is in a temporary directory while the bank is not; or the session is an identified worker.
 
-### What differs between CLIs?
+### What differs between CLIs? (CLI parity)
+
+All three CLIs share the same bank commands but differ in the host events they expose (details in `docs/spec/memory/adapters.md`, `adapters/agy/README.md`, and `/overview/04-adapter-parity.html`):
 
 | Topic | Claude Code | opencode | agy |
 |---|---|---|---|
@@ -236,6 +215,18 @@ Read more about storage layout in [memory bank](memory-bank.md).
     - **Background jobs fail or do not run:** the session continues; check curate/sync messages and run `bank check`.
 
     **Sources and scope:** `docs/spec/memory/README.md` (definitions of context, log, stub, sync), `docs/spec/memory/adapters.md` (events, failure branches, parity), `docs/spec/memory/role-context.md` (role-based context), `hooks/hooks.json`, `config/defaults.json`. Actual behavior depends on CLI version, configuration, and bank data; this page does not claim every branch has been live-probed.
+
+## Git hooks (`hooks/git/`)
+
+Beyond CLI hooks, `bank setup` installs three git hooks from `hooks/git/` into the checkout's shared git hooks directory:
+
+| Git hook | When it runs | What it does |
+|---|---|---|
+| `post-checkout` | Creating a new worktree (`$1` is zero SHA) | Copies `graphify-out/` from the main checkout when `meta.json` matches `HEAD`, or runs `graphify update`/`extract` and writes the `graphify-out/meta.json` stamp. |
+| `post-commit` | After every `git commit` | Records the commit in the ledger via `bank ledger add --action commit` (fail-open). |
+| `post-merge` | After every `git merge` | Records the merge via `bank ledger add --action merge` (fail-open), then runs `graphify extract` + `cluster-only` and updates `graphify-out/meta.json`. |
+
+When the destination is absent or already our symlink, `bank setup` creates a direct symlink. When the destination is a real foreign hook file, setup preserves its existing content and appends a marked chain block (`bank-hook-chain-start` / `bank-hook-chain-end`) invoking the framework hook fail-open; a foreign symlink is reported as `conflict` for you to resolve before rerunning.
 
 ## Glossary
 

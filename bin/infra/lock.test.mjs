@@ -8,6 +8,7 @@ import { takeLock, lockToken, lockPid, releaseLock, refreshLock, withLock, lockP
 import { BG_ENV, isBg, bgEnv } from './util.mjs';
 
 const H = 36e5;
+/** @param {string} c @param {number} ms */
 const age = (c, ms) => { const t = (Date.now() - ms) / 1000; utimesSync(join(c, 'bg.lock'), t, t); };
 
 test('lockPath returns dir/bg.lock and joins optional subpaths', () => {
@@ -45,8 +46,10 @@ test('lockToken: null when no lock; the owner uuid while held; null after releas
   const c = tmp();
   assert.equal(lockToken(c), null);
   takeLock(c);
-  assert.match(lockToken(c), /^[0-9a-f-]{36}$/);
-  releaseLock(c, lockToken(c));
+  const tok = lockToken(c);
+  assert.ok(tok);
+  assert.match(tok, /^[0-9a-f-]{36}$/);
+  releaseLock(c, tok);
   assert.equal(lockToken(c), null);
 });
 
