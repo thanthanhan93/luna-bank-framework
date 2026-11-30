@@ -101,7 +101,7 @@ export function perRunFindings(rows, pick) {
 export function guardFiresPerSession(rows, effect, period = rows['guard-sessions']?.[0]?.week) {
   const v2 = rows.guard.filter(r => r.platform !== undefined);
   if (!v2.length) return rows.guard.length ? [{ value: null, n: 0 }] : [];
-  const sessions = new Map((rows['guard-sessions'] ?? []).map(r => [r.platform, r.sessions]));
+  const sessions = new Map(rows['guard-sessions'].map(r => [r.platform, r.sessions]));
   const fires = new Map();
   for (const r of v2) { const id = `${r.guard}\t${r.platform}`; fires.set(id, (fires.get(id) ?? 0) + r.effects[effect]); }
   const guards = [...new Set(v2.map(r => r.guard))].sort();
