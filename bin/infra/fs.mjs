@@ -45,7 +45,7 @@ export const mdsDeep = (d, { soft = false } = {}) => filesDeep(d, { soft, keep: 
 export const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } };
 /** @param {string} d */
 export const dirs = d => existsSync(d) ? readdirSync(d).filter(f => isDir(join(d, f))) : [];
-/** @param {string} f */
+/** @param {string | URL} f */
 export const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
 /** @param {string} file */
 export const load = file => { try { return parse(readFileSync(file, 'utf8')); } catch (e) { const err = /** @type {NodeJS.ErrnoException} */ (e); console.error(`bank: skipped ${file}: ${err.code || err.message}`); return null; } };

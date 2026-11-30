@@ -11,7 +11,7 @@ export const lockPath = (dir, ...rest) => join(dir, LOCK_NAME, ...rest);
 /** @param {number} pid */
 function isPidDead(pid) {
   try { process.kill(pid, 0); return false; }
-  catch (e) { return /** @type {NodeJS.ErrnoException} */ (e).code === 'ESRCH'; }
+  catch (e) { return /** @type {NodeJS.ErrnoException} */ (e)?.code === 'ESRCH'; }
 }
 
 /** @param {string} dir @param {number} [now] @param {number} [pid] @param {number} [stale] */
@@ -20,7 +20,7 @@ export function takeLock(dir, now = Date.now(), pid = process.pid, stale = cfg('
   mkdirSync(dir, { recursive: true });
   for (let i = 0; i < 2; i++) {
     let made = false;
-    try { mkdirSync(lock); made = true; } catch (e) { if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'EEXIST') return false; }
+    try { mkdirSync(lock); made = true; } catch (e) { if (/** @type {NodeJS.ErrnoException} */ (e)?.code !== 'EEXIST') return false; }
     if (made) {
       try { writeFileSync(join(lock, 'owner'), randomUUID()); writeFileSync(join(lock, 'pid'), String(pid)); return true; }
       catch { rmSync(lock, { recursive: true, force: true }); return false; }
@@ -55,7 +55,7 @@ export function refreshLock(dir, token, now = Date.now(), pid = process.pid) {
     return true;
   } catch (e) {
     const err = /** @type {NodeJS.ErrnoException} */ (e);
-    if (err.code !== 'ENOENT') console.error(`bank: refreshLock: ${err.message}`);
+    if (err?.code !== 'ENOENT') console.error(`bank: refreshLock: ${err?.message}`);
     return false;
   }
 }

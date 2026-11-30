@@ -15,7 +15,7 @@ function load() {
     FILE = JSON.parse(readFileSync(new URL('../../config/defaults.json', import.meta.url), 'utf8'));
   } catch (e) {
     const err = /** @type {{ message?: string }} */ (e);
-    throw new Error(`bank: config/defaults.json missing or unparsable: ${oneLine(err.message ?? err)}`);
+    throw new Error(`bank: config/defaults.json missing or unparsable: ${oneLine(err?.message ?? err)}`);
   }
   return FILE;
 }

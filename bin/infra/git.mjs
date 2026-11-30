@@ -13,9 +13,9 @@ export const git = (...a) => {
   const o = typeof a.at(-1) === 'object' && a.at(-1) !== null && !Array.isArray(a.at(-1)) ? /** @type {{ cwd?: string, long?: boolean }} */ (a.pop()) : {};
   try { return execFileSync('git', /** @type {string[]} */ (a), { cwd: o.cwd || process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: o.long ? gitLongMs() : gitMs(), maxBuffer: 1 << 26 }).trim(); } catch { return ''; }
 };
-/** @param {string} cwd */
+/** @param {string} [cwd] */
 export const branch = (cwd) => { const b = git('symbolic-ref', '--short', '-q', 'HEAD', { cwd }); return b && !b.split('/').includes('..') ? b : ''; };
-/** @param {string} cwd */
+/** @param {string} [cwd] */
 export const project = cwd => {
   const g = git('rev-parse', '--path-format=absolute', '--git-common-dir', { cwd }); if (!g) return '';
   if (g.includes('/.git/modules/')) return basename(g);
@@ -28,7 +28,7 @@ export function resolveDir(cwd) {
   for (let d = dirname(cwd), p = ''; d !== p; p = d, d = dirname(d)) if (isDir(d) && project(d) !== '') return d;
   return '';
 }
-/** @param {string} cwd */
+/** @param {string} [cwd] */
 export const repoRoot = cwd => {
   const g = git('rev-parse', '--path-format=absolute', '--git-common-dir', { cwd }); if (!g) return '';
   return dirname(g);

@@ -6,14 +6,14 @@ import { join } from 'node:path';
 export const one = s => String(s).replace(/\s+/g, ' ').trim();
 /** @param {unknown} s */
 export const isUrlSource = s => /^(\w+:\/\/|www\.)/i.test(String(s).trim());
-/** @param {string} f */
+/** @param {string | URL} f */
 export const readJson = f => JSON.parse(readFileSync(f, 'utf8'));
-/** @param {string} f */
+/** @param {string | URL} f */
 export const tryJson = f => {
   try { return readJson(f); }
   catch (e) {
     const err = /** @type {NodeJS.ErrnoException} */ (e);
-    if (err.code !== 'ENOENT' && err.code !== 'ENOTDIR') console.error(`bank: ${f}: ${err.message}`);
+    if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') console.error(`bank: ${f}: ${err?.message}`);
     return null;
   }
 };
