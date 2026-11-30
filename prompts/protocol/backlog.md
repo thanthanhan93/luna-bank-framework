@@ -22,7 +22,7 @@ Todo:
 - [ ] next action               # open lines first; numbered 1..N in show
 - [x] finished line             # kept
 Plan: <path>                    # optional
-## Notes                        # optional; item context (work doc pointer, gotchas)
+## Notes                        # optional; item context (see Notes and Comments)
 ## Comments                     # append-only; written by backlog comment/assign/status
 - YYYY-MM-DD HH:MM <author>: <text>
 ```
@@ -37,7 +37,14 @@ Plan: <path>                    # optional
 - Todo: lines are steps done on the branch before merge, each naming its checkable result (`Tests: allowlist forms pass, narration fails`); never write merge or `backlog done` steps (if an open line carries one after its branch step finishes, drop that tail with `--replace` before ticking); a step that must run after merge becomes its own item before the PR opens.
 - Parent: a child item carries `Parent: <item id>` and its own `Plan:`; the parent closes as in Done.
 - Plan: names the plan's bank path, relative to `$MEMORY_BANK`; written after saving a plan and read when running the item.
-- Notes and Comments: `## Notes` holds item context (pointer to work doc, gotchas) updated during work; `## Comments` is append-only results and phase history.
+- Notes and Comments: `## Notes` holds item context updated during work, so a lead who never saw the defining session can act on it; `## Comments` is append-only results and phase history.
+  - Notes carry, when the defining session produced them:
+    - Evidence: what was checked, with source (`path:line`, command run).
+    - Settled: what the owner chose, and why.
+    - Rejected: each dropped option, with its reason.
+    - Scope: what the item covers and what it leaves out.
+    - Unconfirmed: each `inferred` claim the lead verifies before acting on it.
+    - Pointers: work doc, gotchas.
 - Commands: create, edit, rename, and move links and item files only through `backlog` commands, except `## Notes` for item context.
   - `show <id>`: bounded read view; displays `<key> <title>` (title alone when unkeyed).
   - `status <id> [<status>] [--intent <s>] [--waits-on <item|condition>] [--measure <id>] [--cause <path:line|PR n>] [--catchable yes|no] [--dispatch <id>] [--comment "<text>"] [--by <author>]`: run by the status mover (`kanban.md` Mover); the owner dragging a Kanban card in `bank ui` (`POST /api/backlog-status`) runs the same code to any status except `done`.
