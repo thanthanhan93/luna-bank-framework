@@ -2,6 +2,7 @@
 import { nullable, checkFields, sampleFields, schemaPaths } from './audit-schema.mjs';
 import { SIGNAL_KINDS, SIGNAL_RESULTS, SIGNAL_EFFECTS } from './guard-signal.mjs';
 
+/** @param {readonly string[]} names */
 const counts = names => Object.fromEntries(names.map(n => [n, 'number']));
 
 const GUARD_V1 = { project: 'string', guard: 'string', kinds: counts(SIGNAL_KINDS), results: counts(SIGNAL_RESULTS) };
@@ -17,60 +18,62 @@ const CURATE_RUN_V1 = {
 const CURATE_RUN_V2 = { ...CURATE_RUN_V1, findings: nullable({ bySeverity: 'object', byClass: 'object' }) };
 const BY_LAYER = nullable({ rule: 'number', skill: 'number' });
 
+/** @typedef {Record<string, any>} AuditRow */
+
 export const KIND_TABLE = Object.freeze({
   'curate-run': {
-    name: 'curate-run', v: 3, key: r => `${r.run}|${r.state}`,
+    name: 'curate-run', v: 3, key: /** @param {AuditRow} r */ r => `${r.run}|${r.state}`,
     fields: { 1: CURATE_RUN_V1, 2: CURATE_RUN_V2, 3: { ...CURATE_RUN_V2, source: 'string', declinedByKind: BY_LAYER, vetoedByKind: BY_LAYER, skippedByKind: BY_LAYER } },
   },
   'curate-end': {
-    name: 'curate-end', v: 1, key: r => `${r.run}|${r.endedAt}`,
+    name: 'curate-end', v: 1, key: /** @param {AuditRow} r */ r => `${r.run}|${r.endedAt}`,
     fields: { 1: { run: 'string', '?project': 'string|null', state: 'string', '?step': 'string|null', '?class': 'string|null', '?costUsd': 'number|null', '?costUnknown': 'number|null', '?durationMs': 'number|null', '?manual': 'boolean|null', endedAt: 'number' } },
   },
   'curate-role': {
-    name: 'curate-role', v: 1, key: r => `${r.run}|${r.role}|${r.attempt}`,
+    name: 'curate-role', v: 1, key: /** @param {AuditRow} r */ r => `${r.run}|${r.role}|${r.attempt}`,
     fields: { 1: { run: 'string', role: 'string', attempt: 'number', '?step': 'string|null', '?model': 'string|null', '?effort': 'string|null', ok: 'boolean', '?costUsd': 'number|null', '?durationMs': 'number|null' } },
   },
   'curate-units': {
-    name: 'curate-units', v: 1, key: r => r.run,
+    name: 'curate-units', v: 1, key: /** @param {AuditRow} r */ r => r.run,
     fields: { 1: { run: 'string', '?project': 'string|null', '?budget': 'number|null', '?units': 'number|null', '?batches': 'number|null' } },
   },
   'curate-finding': {
-    name: 'curate-finding', v: 1, key: r => `${r.run}|${r.seq}`,
+    name: 'curate-finding', v: 1, key: /** @param {AuditRow} r */ r => `${r.run}|${r.seq}`,
     fields: { 1: { run: 'string', seq: 'number', severity: 'string', '?step': 'string|null', '?role': 'string|null', '?attempt': 'number|null', '?class': 'string|null' } },
   },
   guard: {
-    name: 'guard', v: 2, key: r => (r.platform === undefined ? `${r.week}|${r.project}|${r.guard}` : `${r.week}|${r.platform}|${r.project}|${r.guard}`),
+    name: 'guard', v: 2, key: /** @param {AuditRow} r */ r => (r.platform === undefined ? `${r.week}|${r.project}|${r.guard}` : `${r.week}|${r.platform}|${r.project}|${r.guard}`),
     fields: { 1: GUARD_V1, 2: { ...GUARD_V1, platform: 'string', effects: counts(SIGNAL_EFFECTS) } },
   },
   'guard-sessions': {
-    name: 'guard-sessions', v: 1, key: r => `${r.week}|${r.platform}`,
+    name: 'guard-sessions', v: 1, key: /** @param {AuditRow} r */ r => `${r.week}|${r.platform}`,
     fields: { 1: { platform: 'string', sessions: 'number' } },
   },
   'context-size': {
-    name: 'context-size', v: 1, key: r => `${r.week}|${r.scope}`,
+    name: 'context-size', v: 1, key: /** @param {AuditRow} r */ r => `${r.week}|${r.scope}`,
     fields: { 1: { scope: 'string', rules: 'number', works: 'number', index: 'number', lines: 'number', skills: 'number', '?total': 'number', session: 'number', warn: 'number' } },
   },
   'session-cost': {
-    name: 'session-cost', v: 1, key: r => (r.platform === 'opencode' || r.platform === 'agy' ? `${r.platform}|${r.session}` : `${r.platform}|${r.session}|${r.agent}`),
+    name: 'session-cost', v: 1, key: /** @param {AuditRow} r */ r => (r.platform === 'opencode' || r.platform === 'agy' ? `${r.platform}|${r.session}` : `${r.platform}|${r.session}|${r.agent}`),
     fields: { 1: {
       platform: 'string', session: 'string', '?parent': 'string|null', agent: 'string|null', model: 'string|null', project: 'string|null', directory: 'string',
       cost: 'number|null', '?costEstimated': 'boolean', tokens: { in: 'number', out: 'number', cacheRead: 'number', cacheWrite: 'number' }, unmatched: 'number',
     } },
   },
   'skill-use': {
-    name: 'skill-use', v: 1, key: r => `${r.week}|${r.scope}/${r.skill}`,
+    name: 'skill-use', v: 1, key: /** @param {AuditRow} r */ r => `${r.week}|${r.scope}/${r.skill}`,
     fields: { 1: { scope: 'string', skill: 'string', loads: 'number', subLoads: 'number', sessions: 'number|null', misses: 'number|null' } },
   },
   'bank-use': {
-    name: 'bank-use', v: 1, key: r => `${r.platform}|${r.session}`,
+    name: 'bank-use', v: 1, key: /** @param {AuditRow} r */ r => `${r.platform}|${r.session}`,
     fields: { 1: { platform: 'string', session: 'string', project: 'string', searches: { calls: 'number', known: 'number', zero: 'number' }, reads: 'array' } },
   },
   snapshot: {
-    name: 'snapshot', v: 1, key: r => (r.partial ? `${r.week}|partial` : r.week),
+    name: 'snapshot', v: 1, key: /** @param {AuditRow} r */ r => (r.partial ? `${r.week}|partial` : r.week),
     fields: { 1: { '?partial': 'boolean' } },
   },
   'orca-run': {
-    name: 'orca-run', v: 1, key: r => `${r.project}|${r.item}|${r.handoffAt}`,
+    name: 'orca-run', v: 1, key: /** @param {AuditRow} r */ r => `${r.project}|${r.item}|${r.handoffAt}`,
     fields: { 1: {
       project: 'string', item: 'string', lead: 'string', cli: 'string',
       handoffAt: 'string', endedAt: 'string', end: 'string',
@@ -78,15 +81,15 @@ export const KIND_TABLE = Object.freeze({
     } },
   },
   'role-map-misses': {
-    name: 'role-map-misses', v: 1, key: r => `${r.ts}|${r.handle}|${r.source ?? ''}`,
+    name: 'role-map-misses', v: 1, key: /** @param {AuditRow} r */ r => `${r.ts}|${r.handle}|${r.source ?? ''}`,
     fields: { 1: { ts: 'string', handle: 'string', waitedMs: 'number', '?source': 'string|null' } },
   },
   'session-role': {
-    name: 'session-role', v: 1, key: r => `${r.session}|${r.role}`,
+    name: 'session-role', v: 1, key: /** @param {AuditRow} r */ r => `${r.session}|${r.role}`,
     fields: { 1: { session: 'string', role: 'string' } },
   },
   'rule-skill-stock': {
-    name: 'rule-skill-stock', v: 1, key: r => `${r.week}|${r.scope}`,
+    name: 'rule-skill-stock', v: 1, key: /** @param {AuditRow} r */ r => `${r.week}|${r.scope}`,
     fields: { 1: {
       scope: 'string',
       ruleCount: 'number',
@@ -98,6 +101,7 @@ export const KIND_TABLE = Object.freeze({
   },
 });
 
+/** @param {string} kind @param {unknown} row @param {number} [v] @param {Record<string, { name: string, v: number, key: (r: AuditRow) => string, fields: Record<number, Record<string, unknown>> }>} [table] @returns {string[]} */
 export function checkRow(kind, row, v, table = KIND_TABLE) {
   const k = Object.hasOwn(table, kind) ? table[kind] : null;
   if (!k) return [`unknown kind ${kind}`];
@@ -105,8 +109,10 @@ export function checkRow(kind, row, v, table = KIND_TABLE) {
   return schema ? checkFields(schema, row) : [`${kind}: no schema for v ${v}`];
 }
 
+/** @param {string} kind @param {Record<string, { fields: Record<number, Record<string, unknown>>, v: number }>} [table] */
 export const sampleRow = (kind, table = KIND_TABLE) => sampleFields(table[kind].fields[table[kind].v]);
 
+/** @param {string} kind @param {{ v: number }} row @param {Record<string, { fields: Record<number, Record<string, unknown>>, v: number }>} [table] */
 export function missingPaths(kind, row, table = KIND_TABLE) {
   const k = table[kind], have = new Set(schemaPaths(k.fields[row.v] ?? {}));
   return schemaPaths(k.fields[k.v]).filter(p => !have.has(p));

@@ -10,6 +10,7 @@ import { itemIntent } from './backlog.mjs';
 import { day, clock } from '../infra/time.mjs';
 import { cfg } from '../infra/config.mjs';
 
+/** @param {string} p @param {string} root @param {string} [home] */
 export function repoRel(p, root, home = homedir()) {
   if (!p) return p;
   let s = p.startsWith('~/') ? home.replace(/\/+$/, '') + p.slice(1) : p;
@@ -22,6 +23,7 @@ export function repoRel(p, root, home = homedir()) {
   return m && m[1] ? m[1] : s;
 }
 
+/** @param {string} p */
 function realish(p) {
   if (!p.startsWith('/')) return p;
   let d = p, tail = '';
@@ -31,9 +33,10 @@ function realish(p) {
   return p;
 }
 
+/** @param {string} p @param {string | string[]} roots @param {string} [home] */
 export function repoRelAny(p, roots, home = homedir()) {
   if (!p) return p;
-  const rs = [...new Set([].concat(roots).flatMap(r => [r, realish(r)]))];
+  const rs = [...new Set(/** @type {string[]} */ ([]).concat(roots).flatMap(r => [r, realish(r)]))];
   const first = repoRel(p, rs[0], home);
   if (!first.startsWith('/')) return first;
   const r = realish(p.startsWith('~/') ? home.replace(/\/+$/, '') + p.slice(1) : p);
@@ -41,6 +44,7 @@ export function repoRelAny(p, roots, home = homedir()) {
   return first;
 }
 
+/** @param {string} proj @param {string} rel @param {string | string[]} root */
 export function fileSessions(proj, rel, root) {
   const dir = join(BANK, 'work', proj, 'log');
   const files = [
@@ -56,6 +60,7 @@ export function fileSessions(proj, rel, root) {
   });
 }
 
+/** @param {string} proj @param {{ text: string, sid: string }} e */
 export function whyOf(proj, e) {
   const id0 = stubItem(e.text);
   let w = id0 ? itemIntent(proj, id0) : '';
@@ -76,8 +81,10 @@ export function whyOf(proj, e) {
   return clip(w || stubFirstUser(e.text), 100);
 }
 
+/** @param {{ kind: string, nFiles: number }} e */
 export const fileScore = e => (e.kind === 'modified' ? 2 : 0) + (e.nFiles <= 3 ? 2 : e.nFiles <= 8 ? 1 : 0);
 
+/** @param {string} proj @param {string} rel @param {string | string[]} root */
 export function fileLines(proj, rel, root) {
   return fileSessions(proj, rel, root)
     .sort((a, b) => fileScore(b) - fileScore(a) || b.openMs - a.openMs)
