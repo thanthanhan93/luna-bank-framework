@@ -8,6 +8,19 @@ import { gitLongMs } from '../infra/git.mjs';
 import { cfg } from '../infra/config.mjs';
 import { parseModels, renderSheet, readPstackVersion, versionProblems, DISPATCH_REL, PSTACK_MODELS_REL, PSTACK_VERSION_REL } from '../entity/pstack-models.mjs';
 
+/**
+ * @typedef {{
+ *   dry: boolean,
+ *   link: (dest: string, target: string) => void,
+ *   say: (st: string, p: string) => void,
+ *   section: (title: string) => void,
+ *   addConflict: () => void,
+ *   shortPath: (p: string) => string,
+ *   runClaude: (cmds: string[][], verb: string) => boolean,
+ * }} SetupCtx
+ */
+
+/** @param {SetupCtx} ctx */
 export function pstackStep(ctx) {
   ctx.link(join(HOME, '.agents', 'playbooks', 'bank.md'), join(ROOT, 'prompts', 'pstack', 'bank.md'));
   ctx.link(join(HOME, '.agents', 'playbooks', 'orca.md'), join(ROOT, 'prompts', 'pstack', 'orca.md'));
@@ -17,25 +30,31 @@ const claudeConfigDir = () => cfg('paths.claude_config_dir') || join(HOME, '.cla
 const PSTACK_REPO = 'michael-denyer/pstack-claude';
 const PSTACK_MKT = 'pstack-claude';
 const PSTACK_CLAUDE_URL = `https://github.com/${PSTACK_REPO}.git`;
+/** @param {unknown} x */
 const isPstackOcPlugin = x => typeof x === 'string' && /^github:michael-denyer\/pstack-claude(?:$|#)/.test(x);
+/** @param {any} mkt @param {string} ver */
 const isPinnedMarketplace = (mkt, ver) =>
   mkt?.source?.source === 'git' && mkt?.source?.url === PSTACK_CLAUDE_URL && mkt?.source?.ref === `v${ver}`;
 
+/** @param {string} p */
 function readJsonSafe(p) {
   try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; }
 }
 
+/** @param {string} claudeDir */
 function claudePstackEntry(claudeDir) {
   const j = readJsonSafe(join(claudeDir, 'plugins', 'installed_plugins.json'));
   const list = j?.plugins?.['pstack@pstack-claude'];
   return Array.isArray(list) ? list.find(x => x?.scope === 'user') || null : null;
 }
 
+/** @param {string} claudeDir */
 function claudePstackMarketplace(claudeDir) {
   const j = readJsonSafe(join(claudeDir, 'plugins', 'known_marketplaces.json'));
   return j?.[PSTACK_MKT] || null;
 }
 
+/** @param {string} geminiDir */
 function agyPstackVersion(geminiDir) {
   for (const rel of ['.antigravity-plugin/plugin.json', 'plugin.json']) {
     const v = readJsonSafe(join(geminiDir, 'config', 'plugins', 'pstack', rel))?.version;
@@ -44,10 +63,13 @@ function agyPstackVersion(geminiDir) {
   return '';
 }
 
+/** @param {string} dir */
 const checkScriptOf = dir => join(dir, 'skills', 'poteto-mode', 'scripts', 'check-playbooks.mjs');
+/** @param {string} dir */
 const hasCheckPlaybooks = dir => Boolean(dir) && existsSync(checkScriptOf(dir));
 const EXCLUDED_PLUGIN_STATE = new Set(['.in_use', '.git']);
 
+/** @param {string} mktRoot @param {string} mktPlugin @param {string} ver */
 function mktMatchesVer(mktRoot, mktPlugin, ver) {
   try { if (readFileSync(join(mktRoot, 'VERSION'), 'utf8').trim() === ver) return true; } catch {}
   for (const rel of ['.antigravity-plugin/plugin.json', '.claude-plugin/plugin.json', 'plugin.json']) {
@@ -56,6 +78,7 @@ function mktMatchesVer(mktRoot, mktPlugin, ver) {
   return false;
 }
 
+/** @param {string} claudeDir @param {string} geminiDir @param {string} ver */
 function findCheckPlaybooks(claudeDir, geminiDir, ver) {
   const inst = claudePstackEntry(claudeDir);
   if (inst?.version === ver && inst.installPath && hasCheckPlaybooks(inst.installPath)) {
@@ -68,6 +91,7 @@ function findCheckPlaybooks(claudeDir, geminiDir, ver) {
   return '';
 }
 
+/** @param {string} claudeDir @param {string} ver */
 function localPinnedPstackDir(claudeDir, ver) {
   const inst = claudePstackEntry(claudeDir);
   const mkt = claudePstackMarketplace(claudeDir);
@@ -82,6 +106,7 @@ function localPinnedPstackDir(claudeDir, ver) {
   return '';
 }
 
+/** @param {string} claudeDir @param {string} ver @param {SetupCtx} ctx */
 function preflightPstackSource(claudeDir, ver, ctx) {
   const local = localPinnedPstackDir(claudeDir, ver);
   if (local) return { pluginDir: local, tmpClone: '', clean: false };
@@ -98,6 +123,7 @@ function preflightPstackSource(claudeDir, ver, ctx) {
   return { pluginDir, tmpClone, clean: true };
 }
 
+/** @param {string} scriptPath @param {SetupCtx} ctx */
 function runCheckPlaybooks(scriptPath, ctx) {
   const pstackDir = join(ROOT, 'prompts', 'pstack');
   if (ctx.dry) { ctx.say('would run', `node ${ctx.shortPath(scriptPath || 'check-playbooks.mjs')} ${ctx.shortPath(pstackDir)}`); return true; }
@@ -138,6 +164,7 @@ function runCheckPlaybooks(scriptPath, ctx) {
   }
 }
 
+/** @param {string} claudeDir @param {string} ver @param {SetupCtx} ctx */
 function pstackClaudeStep(claudeDir, ver, ctx) {
   const inst = claudePstackEntry(claudeDir);
   const mkt = claudePstackMarketplace(claudeDir);
@@ -171,6 +198,7 @@ function pstackClaudeStep(claudeDir, ver, ctx) {
   return ctx.runClaude(cmds, inst ? 'updated' : 'installed');
 }
 
+/** @param {string} claudeDir @param {string} ver */
 function findAgyPstackSource(claudeDir, ver) {
   const mktRoot = join(claudeDir, 'plugins', 'marketplaces', 'pstack-claude');
   const mktPlugin = join(mktRoot, 'plugins', 'pstack');
@@ -180,6 +208,7 @@ function findAgyPstackSource(claudeDir, ver) {
   return '';
 }
 
+/** @param {string} srcDir */
 function stageCleanPluginDir(srcDir) {
   const stageRoot = mkdtempSync(join(tmpdir(), 'pstack-agy-'));
   const dest = join(stageRoot, 'pstack');
@@ -190,6 +219,14 @@ function stageCleanPluginDir(srcDir) {
   return { stageRoot, dest };
 }
 
+/**
+ * @param {string} claudeDir
+ * @param {string} geminiDir
+ * @param {string} ver
+ * @param {string} srcDir
+ * @param {boolean} isCleanClone
+ * @param {SetupCtx} ctx
+ */
 function pstackAgyStep(claudeDir, geminiDir, ver, srcDir = '', isCleanClone = false, ctx) {
   if (!existsSync(geminiDir)) return true;
   if (agyPstackVersion(geminiDir) === ver) { ctx.say('ok', `agy plugin pstack@${ver}`); return true; }
@@ -260,6 +297,7 @@ function pstackAgyStep(claudeDir, geminiDir, ver, srcDir = '', isCleanClone = fa
   }
 }
 
+/** @param {SetupCtx} ctx */
 export function pstackPinStep(ctx) {
   ctx.section('pstack');
   const probs = versionProblems(ROOT);
@@ -289,6 +327,7 @@ export function pstackPinStep(ctx) {
   }
 }
 
+/** @param {string} dest @param {string} content @param {SetupCtx} ctx */
 function syncSheet(dest, content, ctx) {
   let st = null;
   try { st = lstatSync(dest); } catch {}
@@ -305,6 +344,7 @@ function syncSheet(dest, content, ctx) {
   ctx.say('created', dest);
 }
 
+/** @param {string} ocJson @param {string} sheetPath @param {string} pstackRef @param {SetupCtx} ctx */
 function syncOpencodeJson(ocJson, sheetPath, pstackRef, ctx) {
   let st = null;
   try { st = lstatSync(ocJson); } catch {}
@@ -346,6 +386,7 @@ function syncOpencodeJson(ocJson, sheetPath, pstackRef, ctx) {
   ctx.say('updated', ocJson);
 }
 
+/** @param {string} pinnedVer @param {SetupCtx} ctx */
 export function pstackSheetsStep(pinnedVer, ctx) {
   const parsed = parseModels(readFileSync(join(ROOT, PSTACK_MODELS_REL), 'utf8'), readFileSync(join(ROOT, DISPATCH_REL), 'utf8'));
   syncSheet(join(claudeConfigDir(), 'pstack-models.md'), renderSheet(parsed, 'claude'), ctx);

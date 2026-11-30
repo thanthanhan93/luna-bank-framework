@@ -124,6 +124,7 @@ test('git hooks: post-checkout, post-commit and post-merge linked into the hooks
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*\.git-hooks/m);
 });
 
+/** @param {string} foreignLog */
 const FOREIGN_HOOK_BODY = foreignLog => `#!/bin/sh
 echo foreign >> ${foreignLog}
 `;
@@ -145,15 +146,20 @@ test('git hooks: foreign real post-commit is chained without conflict; one commi
   assert.match(r.stdout, /^updated .*post-commit$/m);
   let body = readFileSync(hook, 'utf8');
   assert.match(body, /echo foreign/);
-  assert.equal(body.match(/bank-hook-chain-start/g).length, 1);
+  const m1 = body.match(/bank-hook-chain-start/g);
+  assert.ok(m1);
+  assert.equal(m1.length, 1);
 
   const r2 = run(env, 'setup');
   assert.equal(r2.status, 0, r2.stdout + r2.stderr);
   assert.match(r2.stdout, /^ok .*post-commit$/m);
   body = readFileSync(hook, 'utf8');
-  assert.equal(body.match(/bank-hook-chain-start/g).length, 1);
+  const m2 = body.match(/bank-hook-chain-start/g);
+  assert.ok(m2);
+  assert.equal(m2.length, 1);
 
   writeFileSync(join(main, 'f.txt'), 'x\n');
+  /** @param {...string} a */
   const gitWithEnv = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: main, env, encoding: 'utf8' });
   assert.equal(gitWithEnv('add', '-A').status, 0);
   const c = gitWithEnv('commit', '-q', '-m', 'chained commit');
@@ -177,9 +183,12 @@ test('git hooks: setup re-appends a dropped chain block and leaves foreign conte
   const body = readFileSync(hook, 'utf8');
   assert.match(body, /echo foreign/);
   assert.equal(body.startsWith(stripped), true, 're-appended after the foreign content');
-  assert.equal(body.match(/bank-hook-chain-start/g).length, 1);
+  const m = body.match(/bank-hook-chain-start/g);
+  assert.ok(m);
+  assert.equal(m.length, 1);
 });
 
+/** @param {string} mode */
 const hookEnv = (mode, extra = {}, pathTail = BASE) => ({
   ...process.env,
   MEMORY_BANK: '/nonexistent/bank-test-memory-bank',
@@ -325,7 +334,7 @@ test('git graph hooks: copy, graphify, or hashing failure writes failed stamp wh
       // GNU cp can leave the copied dir with the source's 0o000 mode, so the
       // stamp is not possible there; assert it only where it was written.
       let m2 = null;
-      try { m2 = JSON.parse(readFileSync(join(wt2, 'graphify-out/meta.json'), 'utf8')); } catch (e) { if (e?.code !== 'EACCES' && e?.code !== 'ENOENT') throw e; }
+      try { m2 = JSON.parse(readFileSync(join(wt2, 'graphify-out/meta.json'), 'utf8')); } catch (e) { const err = /** @type {NodeJS.ErrnoException} */ (e); if (err?.code !== 'EACCES' && err?.code !== 'ENOENT') throw e; }
       if (m2) {
         assert.equal(m2.ok, false);
         assert.equal(m2.error, 'copy failed');
