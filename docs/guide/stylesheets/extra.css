@@ -72,11 +72,39 @@
   --guide-admon-note-border: #818cf8;
 }
 
-/* ---------- Layout: unified wide reading column (~1040px) + right TOC ---------- */
+/* ---------- Layout: reading column + left sidebar + right TOC ---------- */
 
 @media screen and (min-width: 76.25em) {
-  .md-sidebar--primary {
+  /* Keep navigation.tabs at the top while showing every section in the left sidebar. */
+  .md-nav--lifted > .md-nav__list > .md-nav__item,
+  .md-nav--lifted > .md-nav__list > .md-nav__item--active.md-nav__item--section {
+    display: block;
+    margin: 0 0 1rem;
+  }
+
+  .md-nav--lifted > .md-nav__list > .md-nav__item:last-child {
+    margin-bottom: 0;
+  }
+
+  .md-nav--lifted > .md-nav__list > .md-nav__item > .md-nav__link {
+    position: static;
+    font-weight: 700;
+    color: var(--md-default-fg-color--light);
+    pointer-events: none;
+  }
+
+  .md-nav--lifted > .md-nav__list > .md-nav__item > .md-nav__link .md-icon {
     display: none;
+  }
+
+  .md-nav--lifted > .md-nav__list > .md-nav__item > .md-nav {
+    display: block;
+    visibility: visible;
+    opacity: 1;
+  }
+
+  .md-nav--lifted > .md-nav__list > .md-nav__item > .md-nav > .md-nav__list > .md-nav__item {
+    padding: 0;
   }
 }
 
