@@ -30,7 +30,9 @@ test('setClosedFrontmatter / closedMs: closed stamp round trip', () => {
   assert.equal(closedMs(t), Date.parse('2026-10-24T10:00:00.000Z'));
   assert.equal(closedMs('body only\n'), 0);
   assert.equal(closedMs('---\nclosed: nope\n---\nb\n'), 0);
-  assert.equal(parse(setClosedFrontmatter(t, '2026-10-25T00:00:00.000Z')).fm.closed, '2026-10-25T00:00:00.000Z');
+  const parsed = parse(setClosedFrontmatter(t, '2026-10-25T00:00:00.000Z'));
+  assert.ok(parsed.fm);
+  assert.equal(parsed.fm.closed, '2026-10-25T00:00:00.000Z');
 });
 
 

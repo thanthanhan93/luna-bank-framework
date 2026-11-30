@@ -9,10 +9,13 @@ import { claimedBy } from './backlog.mjs';
 import { isProjectName } from './project.mjs';
 import { orcaTerminalHandle, readRoleEntry } from './role-map.mjs';
 
+/** @param {unknown} s */
 // eslint-disable-next-line no-control-regex -- strips ASCII control chars from ledger lines
 const cleanLine = s => String(s ?? '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
+/** @param {unknown} s */
 const cleanToken = s => cleanLine(s);
 
+/** @param {string} s @param {number} maxBytes */
 function clipUtf8(s, maxBytes) {
   if (Buffer.byteLength(s, 'utf8') <= maxBytes) return s;
   const suffix = '…';
@@ -29,6 +32,7 @@ export function detectCli(env = process.env) {
   return '?';
 }
 
+/** @param {string} cli @param {Record<string, string | undefined>} [env] */
 export function detectSession(cli, env = process.env) {
   if (cli === 'agy') return cleanToken(env?.ANTIGRAVITY_CONVERSATION_ID);
   if (cli === 'opencode') return cleanToken(env?.OPENCODE_SESSION_ID);
@@ -36,12 +40,18 @@ export function detectSession(cli, env = process.env) {
   return '';
 }
 
+/** @param {string} proj @param {string} [bank] */
 export const actionLedgerDir = (proj, bank = BANK) => join(bank, 'work', proj, 'ledger');
+/** @param {string} proj @param {Date | string | number} [now] @param {string} [bank] */
 export const actionLedgerFile = (proj, now = new Date(), bank = BANK) => {
   const when = now instanceof Date ? now : new Date(now);
   return join(actionLedgerDir(proj, bank), `${today(when).slice(0, 7)}.jsonl`);
 };
 
+/**
+ * @param {{ project?: string, action?: string, branch?: string, actor?: string, role?: string, cli?: string, session?: string, item?: string, detail?: string, meta?: Record<string, unknown> }} [event]
+ * @param {{ bank?: string, cwd?: string, env?: Record<string, string | undefined>, now?: Date | string | number }} [opts]
+ */
 export function appendAction(event = {}, { bank = BANK, cwd = process.cwd(), env = process.env, now = new Date() } = {}) {
   try {
     if (!bank || !existsSync(bank)) return null;
@@ -68,11 +78,13 @@ export function appendAction(event = {}, { bank = BANK, cwd = process.cwd(), env
     appendFileSync(file, JSON.stringify(row) + '\n', 'utf8');
     return row;
   } catch (e) {
-    console.error(`bank: action-ledger: ${e.message}`);
+    const err = /** @type {Error} */ (e);
+    console.error(`bank: action-ledger: ${err.message}`);
     return null;
   }
 }
 
+/** @param {string | number | Date | null | undefined} since @param {Date | number} [now] */
 export function parseSinceMs(since, now = new Date()) {
   if (since === undefined || since === null || since === '') return null;
   const raw = String(since).trim();
