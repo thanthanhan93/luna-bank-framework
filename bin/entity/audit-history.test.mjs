@@ -157,7 +157,7 @@ test('lastSnapshotAt: returns latest non-partial finite snapshot timestamp, skip
   assert.equal(errs.length, 3);
 });
 
-test('appendRows and migrateAudit handle missing trailing newline and empty history', () => {
+test('appendRows and migrateAudit handle missing trailing newline and empty history', t => {
   const b = tmp();
   put(b, HISTORY_REL, '');
   appendRows(b, [{ kind: 'snapshot', week: '2026-W40' }, { kind: 'snapshot', week: '2026-W41' }], NOW);
@@ -183,4 +183,15 @@ test('appendRows and migrateAudit handle missing trailing newline and empty hist
   const b4 = tmp();
   put(b4, `${OLD}/history.jsonl`, '');
   assert.equal(migrateAudit(b4).merged, 0);
+
+  const b5 = tmp(), errs = [];
+  t.mock.method(console, 'error', m => errs.push(m));
+  put(b5, `${OLD}/other.jsonl`, 'x\n');
+  assert.deepEqual(migrateAudit(b5), { moved: ['other.jsonl'], merged: 0 });
+  assert.equal(errs.length, 0);
+
+  const b6 = tmp();
+  put(b6, `${OLD}/history.jsonl`, '\n');
+  assert.equal(migrateAudit(b6).merged, 0);
+  assert.equal(readFileSync(join(b6, OLD, 'history.jsonl'), 'utf8'), '');
 });

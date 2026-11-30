@@ -246,4 +246,24 @@ test('recentData and recentLines: sorts projects (current first) and entries, fo
   assert.match(out, /curated, no close time\s+arch-noclose/);
   assert.match(out, /alpha:/);
   assert.match(out, /\d{2}-\d{2} \d{2}:\d{2} closed\s+cross-day/);
+
+  // exact boundary t === since is included (>= since, not > since)
+  const boundary = spawnSync(process.execPath, [
+    '--input-type=module', '-e',
+    `Date.now = () => ${now}; const { recentData } = await import(${JSON.stringify(mod)}); console.log(JSON.stringify(recentData(7)));`,
+  ], { cwd: repo, env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+  assert.equal(boundary.status, 0, boundary.stderr);
+  const boundaryData = JSON.parse(boundary.stdout);
+  assert.equal(boundaryData.some(d => d.proj === 'proj-me'), true);
+
+  // Add a log whose closed === now - 7 * DAY_MS (exact since boundary)
+  const exactSince = now - 7 * d1;
+  put(bank, `work/proj-me/log/${tag(new Date(exactSince))}-exact-since.md`, `---\nsession: s-edge\nclosed: ${new Date(exactSince).toISOString()}\n---\n`, 3600);
+  const boundary2 = spawnSync(process.execPath, [
+    '--input-type=module', '-e',
+    `Date.now = () => ${now}; const { recentData } = await import(${JSON.stringify(mod)}); console.log(JSON.stringify(recentData(7)));`,
+  ], { cwd: repo, env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+  assert.equal(boundary2.status, 0, boundary2.stderr);
+  const meEdge = JSON.parse(boundary2.stdout).find(d => d.proj === 'proj-me');
+  assert.equal(meEdge.entries.some(e => e.f.endsWith('-exact-since.md')), true);
 });
