@@ -199,7 +199,7 @@ export const rep = (d, name, o = {}) => {
     const src = existsSync(fIn) ? fIn : (existsSync(fFact) ? fFact : (existsSync(fDedupIn) ? fDedupIn : null));
     claims = src ? JSON.parse(readFileSync(src, 'utf8')).map(x => x.id) : [];
   }
-  const entry = { target: 'p/note-one', status: 'new', summary: 'adds note one', claims, ...o };
+  const entry = { target: 'p/note-one', status: 'updated', summary: 'adds note one', claims, ...o };
   let entries = [];
   if (existsSync(mf)) {
     try {

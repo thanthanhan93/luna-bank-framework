@@ -417,22 +417,26 @@ test('apply --yes: all approved creates no curate/decisions.jsonl', () => {
   assert.ok(!existsSync(join(b, 'curate', 'decisions.jsonl')));
 });
 
-test('apply --veto-notes: new note file removed, vetoed section in apply.json, unvetoed note in applied', () => {
-  const { b, id, d } = flow();
-  rep(d, 'note-one', { target: 'p/note-one', status: 'new', summary: 'adds note one', claims: ['x:1:1'] });
-  rep(d, 'note-two', { target: 'p/note-two', status: 'new', summary: 'adds note two', claims: ['x:2:1'] });
-  put(b, 'knowledge/p/note-one.md', 'writer output\n');
-  put(b, 'knowledge/p/note-two.md', 'writer output two\n');
+test('apply --veto-notes: vetoed note restored to startCommit, vetoed section in apply.json, unvetoed note in applied', () => {
+  const { b, id, d } = flow((/** @type {string} */ bb) => {
+    put(bb, 'knowledge/p/note-one.md', 'orig one\n');
+    put(bb, 'knowledge/p/note-two.md', 'orig two\n');
+    g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'notes');
+  });
+  rep(d, 'note-one', { target: 'p/note-one', status: 'updated', summary: 'adds note one', claims: ['x:1:1'] });
+  rep(d, 'note-two', { target: 'p/note-two', status: 'updated', summary: 'adds note two', claims: ['x:2:1'] });
+  writeFileSync(join(b, 'knowledge/p/note-one.md'), 'writer output\n');
+  writeFileSync(join(b, 'knowledge/p/note-two.md'), 'writer output two\n');
 
   const r = runT(b, 'curate', 'apply', '--run', id, '--veto-notes', 'p/note-one');
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.ok(!existsSync(join(b, 'knowledge/p/note-one.md')));
-  assert.ok(existsSync(join(b, 'knowledge/p/note-two.md')));
+  assert.equal(readFileSync(join(b, 'knowledge/p/note-one.md'), 'utf8'), 'orig one\n');
+  assert.equal(readFileSync(join(b, 'knowledge/p/note-two.md'), 'utf8'), 'writer output two\n');
   const aj = apNoSha(d);
   assert.deepEqual(aj, {
-    applied: [{ target: 'p/note-two', kind: 'note', status: 'new' }],
+    applied: [{ target: 'p/note-two', kind: 'note', status: 'updated' }],
     declined: [],
-    vetoed: [{ target: 'p/note-one', status: 'new' }],
+    vetoed: [{ target: 'p/note-one', status: 'updated' }],
   });
 });
 
@@ -702,10 +706,13 @@ test('apply --show: prints the from path of a move draft', () => {
 });
 
 test('apply --yes: missing decline reason changes nothing before exit 1, corrected retry succeeds', () => {
-  const { b, id, d } = flow();
+  const { b, id, d } = flow((/** @type {string} */ bb) => {
+    put(bb, 'knowledge/p/note-one.md', 'orig one\n');
+    g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'note');
+  });
   const t1 = 'rules/p/ok-one.md', t2 = 'rules/p/declined-two.md';
-  rep(d, 'note-one', { target: 'p/note-one', status: 'new', summary: 'adds note one', claims: ['x:1:1'] });
-  put(b, 'knowledge/p/note-one.md', 'writer output\n');
+  rep(d, 'note-one', { target: 'p/note-one', status: 'updated', summary: 'adds note one', claims: ['x:1:1'] });
+  writeFileSync(join(b, 'knowledge/p/note-one.md'), 'writer output\n');
   wDrafts(d, [
     { target: t1, summary: 's1', quote: 'q1' },
     { target: t2, summary: 's2', quote: 'q2' },
@@ -716,37 +723,41 @@ test('apply --yes: missing decline reason changes nothing before exit 1, correct
   const r1 = runT(b, 'curate', 'apply', '--run', id, '--yes', '1', '--veto-notes', 'p/note-one');
   assert.equal(r1.status, 1, r1.stdout + r1.stderr);
   assert.ok(!existsSync(join(b, t1)), 'rule written before validation');
-  assert.ok(existsSync(join(b, 'knowledge/p/note-one.md')), 'note vetoed before validation');
+  assert.equal(readFileSync(join(b, 'knowledge/p/note-one.md'), 'utf8'), 'writer output\n', 'note vetoed before validation');
   assert.ok(!existsSync(runFiles(d).apply));
   assert.ok(!existsSync(join(b, 'curate', 'decisions.jsonl')));
 
   const r2 = runT(b, 'curate', 'apply', '--run', id, '--yes', '1', '--veto-notes', 'p/note-one', '--decline-reasons', JSON.stringify({ 2: 'not wanted' }));
   assert.equal(r2.status, 0, r2.stdout + r2.stderr);
   assert.ok(existsSync(join(b, t1)));
-  assert.ok(!existsSync(join(b, 'knowledge/p/note-one.md')));
+  assert.equal(readFileSync(join(b, 'knowledge/p/note-one.md'), 'utf8'), 'orig one\n');
   assert.deepEqual(apNoSha(d), {
     applied: [{ target: t1, kind: 'rule', status: 'new' }],
     declined: [{ target: t2, reason: 'not wanted' }],
-    vetoed: [{ target: 'p/note-one', status: 'new' }],
+    vetoed: [{ target: 'p/note-one', status: 'updated' }],
   });
 });
 
 test('apply: a later call merges into apply.json, vetoed from the earlier call is kept', () => {
-  const { b, id, d } = flow();
+  const { b, id, d } = flow((/** @type {string} */ bb) => {
+    put(bb, 'knowledge/p/note-one.md', 'orig one\n');
+    put(bb, 'knowledge/p/note-two.md', 'orig two\n');
+    g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'notes');
+  });
   const t1 = 'rules/p/r1.md';
-  rep(d, 'note-one', { target: 'p/note-one', status: 'new', summary: 'adds note one', claims: ['x:1:1'] });
-  rep(d, 'note-two', { target: 'p/note-two', status: 'new', summary: 'adds note two', claims: ['x:2:1'] });
-  put(b, 'knowledge/p/note-one.md', 'one\n');
-  put(b, 'knowledge/p/note-two.md', 'two\n');
+  rep(d, 'note-one', { target: 'p/note-one', status: 'updated', summary: 'adds note one', claims: ['x:1:1'] });
+  rep(d, 'note-two', { target: 'p/note-two', status: 'updated', summary: 'adds note two', claims: ['x:2:1'] });
+  writeFileSync(join(b, 'knowledge/p/note-one.md'), 'one\n');
+  writeFileSync(join(b, 'knowledge/p/note-two.md'), 'two\n');
 
   const r1 = runT(b, 'curate', 'apply', '--run', id, '--veto-notes', 'p/note-one');
   assert.equal(r1.status, 0, r1.stdout + r1.stderr);
   const r2 = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none');
   assert.equal(r2.status, 0, r2.stdout + r2.stderr);
   assert.deepEqual(apNoSha(d), {
-    applied: [{ target: 'p/note-two', kind: 'note', status: 'new' }],
+    applied: [{ target: 'p/note-two', kind: 'note', status: 'updated' }],
     declined: [],
-    vetoed: [{ target: 'p/note-one', status: 'new' }],
+    vetoed: [{ target: 'p/note-one', status: 'updated' }],
   });
 
   wDrafts(d, [{ target: t1, summary: 's1', quote: 'q1' }]);
@@ -755,9 +766,9 @@ test('apply: a later call merges into apply.json, vetoed from the earlier call i
   const r3 = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none', '--decline-reasons', JSON.stringify({ 1: 'changed mind' }));
   assert.equal(r3.status, 0, r3.stdout + r3.stderr);
   assert.deepEqual(apNoSha(d), {
-    applied: [{ target: 'p/note-two', kind: 'note', status: 'new' }],
+    applied: [{ target: 'p/note-two', kind: 'note', status: 'updated' }],
     declined: [{ target: t1, reason: 'changed mind' }],
-    vetoed: [{ target: 'p/note-one', status: 'new' }],
+    vetoed: [{ target: 'p/note-one', status: 'updated' }],
   });
 });
 
@@ -790,7 +801,7 @@ function stagedNotes() {
     putIn(join(runFiles(d).stage, 'knowledge/demo/old.md'), 'staged old edit\n');
     mkdirSync(runFiles(d).dir + '/write', { recursive: true });
     putIn(runFiles(d).manifest, JSON.stringify([
-      { target: 'demo/fresh', status: 'new', summary: 'sf', claims: [`${A}:2:1`] },
+      { target: 'demo/fresh', status: 'updated', summary: 'sf', claims: [`${A}:2:1`] },
       { target: 'demo/old', status: 'updated', summary: 'so', claims: [`${B}:2:1`] },
     ]));
     stagedTmpl = f;
@@ -810,21 +821,21 @@ test('apply --yes: staged run promotes new and updated notes into the bank', () 
   assert.equal(readFileSync(join(b, 'knowledge/demo/old.md'), 'utf8'), 'staged old edit\n');
   const aj = applyJson(d);
   assert.deepEqual(aj.applied, [
-    { target: 'demo/fresh', kind: 'note', status: 'new' },
+    { target: 'demo/fresh', kind: 'note', status: 'updated' },
     { target: 'demo/old', kind: 'note', status: 'updated' },
   ]);
   assert.ok(!('refused' in aj));
 });
 
-test('apply --yes: staged new note refused when the bank file exists, its source log stays in log/', () => {
+test('apply --yes: staged updated note refused when the bank file appeared since startCommit, its source log stays in log/', () => {
   const { b, id, d, A, B } = stagedNotes();
   put(b, 'knowledge/demo/fresh.md', 'bank text\n');
   const r = yes0(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(readFileSync(join(b, 'knowledge/demo/fresh.md'), 'utf8'), 'bank text\n');
-  assert.match(r.stdout, /refused demo\/fresh: exists; units re-staged by a later run/);
+  assert.match(r.stdout, /refused demo\/fresh: target-changed; units re-staged by a later run/);
   const aj = applyJson(d);
-  assert.deepEqual(aj.refused, [{ target: 'demo/fresh', reason: 'exists' }]);
+  assert.deepEqual(aj.refused, [{ target: 'demo/fresh', reason: 'target-changed' }]);
   assert.deepEqual(aj.applied.map((/** @type {{ target: string }} */ a) => a.target), ['demo/old']);
   assert.deepEqual(readJson(runFiles(d).manifest).map((/** @type {{ target: string }} */ e) => e.target), ['demo/old']);
   assert.ok(!existsSync(join(runFiles(d).stage, 'knowledge/demo/fresh.md')));
@@ -861,7 +872,7 @@ test('apply --yes: staged manifest target escaping the bank is refused, nothing 
   const mf = runFiles(d).manifest;
   const esc = '../../esc-promote11';
   rmSync(join(b, '..', 'esc-promote11.md'), { force: true });
-  writeFileSync(mf, JSON.stringify([...readJson(mf), { target: esc, status: 'new', summary: 'x', claims: [] }]));
+  writeFileSync(mf, JSON.stringify([...readJson(mf), { target: esc, status: 'updated', summary: 'x', claims: [] }]));
   const r = yes0(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(!existsSync(join(b, '..', 'esc-promote11.md')), 'wrote outside the bank');
@@ -875,7 +886,7 @@ test('apply --veto-notes: staged new note veto exits 0, removes the staged file,
   assert.ok(!existsSync(join(runFiles(d).stage, 'knowledge/demo/fresh.md')));
   assert.ok(!existsSync(join(b, 'knowledge/demo/fresh.md')));
   const aj = applyJson(d);
-  assert.deepEqual(aj.vetoed, [{ target: 'demo/fresh', status: 'new' }]);
+  assert.deepEqual(aj.vetoed, [{ target: 'demo/fresh', status: 'updated' }]);
   assert.deepEqual(aj.applied.map((/** @type {{ target: string }} */ a) => a.target), ['demo/old']);
 });
 
@@ -886,7 +897,7 @@ test('apply --veto-notes: staged updated note veto leaves the bank note byte-ide
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(readFileSync(join(b, 'knowledge/demo/old.md'), 'utf8'), 'dirty uncommitted\n');
   assert.ok(!existsSync(join(runFiles(d).stage, 'knowledge/demo/old.md')));
-  assert.deepEqual(applyJson(d).vetoed, [{ target: 'demo/old', status: 'updated' }, { target: 'demo/fresh', status: 'new' }]);
+  assert.deepEqual(applyJson(d).vetoed, [{ target: 'demo/old', status: 'updated' }, { target: 'demo/fresh', status: 'updated' }]);
 });
 
 test('apply --veto-notes then separate --yes: staged vetoed note is not promoted in second call', () => {
@@ -898,7 +909,7 @@ test('apply --veto-notes then separate --yes: staged vetoed note is not promoted
   assert.equal(r2.status, 0, r2.stdout + r2.stderr);
   assert.ok(!existsSync(join(b, 'knowledge/demo/fresh.md')));
   const aj = applyJson(d);
-  assert.deepEqual(aj.vetoed, [{ target: 'demo/fresh', status: 'new' }]);
+  assert.deepEqual(aj.vetoed, [{ target: 'demo/fresh', status: 'updated' }]);
   assert.deepEqual(aj.applied.map((/** @type {{ target: string }} */ a) => a.target), ['demo/old']);
 });
 
@@ -1028,7 +1039,7 @@ test('findings: apply records a refused note and a dropped draft as dropped line
   const r = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.deepEqual(readFindings(d).filter(f => f.step === 'apply').map(f => [f.severity, f.step, f.target, f.message]).sort(), [
-    ['dropped', 'apply', 'demo/fresh', 'refused demo/fresh: exists'],
+    ['dropped', 'apply', 'demo/fresh', 'refused demo/fresh: target-changed'],
     ['dropped', 'apply', t1, `dropped ${t1}: target-changed`],
   ]);
 });

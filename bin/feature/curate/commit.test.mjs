@@ -133,20 +133,20 @@ test('commit: body from writer manifest and apply.json; no todo or dedup artifac
   putIn(runFiles(d).apply, JSON.stringify({
     applied: [
       { target: 'rules/p/ok.md', kind: 'rule', status: 'new' },
-      { target: 'p/note-one', kind: 'note', status: 'new' },
+      { target: 'p/note-one', kind: 'note', status: 'updated' },
     ],
     declined: [{ target: 'rules/p/no.md', reason: 'user declined' }],
-    vetoed: [{ target: 'p/skipped', status: 'new' }],
+    vetoed: [{ target: 'p/skipped', status: 'updated' }],
   }));
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   const { subject, body } = headCommit(b);
   assert.match(subject, /^curate: p: 1 knowledge, 1 rules, 5 logs$/m);
-  assert.match(body, /^new note-one: adds note one \(src: /m);
+  assert.match(body, /^updated note-one: adds note one \(src: /m);
   assert.match(body, /^skip thin: 1$/m);
   assert.match(body, /^applied: 1 rules \(new: 1\)$/m);
-  assert.match(body, /^applied: 1 notes \(new: 1\)$/m);
+  assert.match(body, /^applied: 1 notes \(updated: 1\)$/m);
   assert.match(body, /^declined rules\/p\/no\.md: user declined$/m);
-  assert.match(body, /^vetoed p\/skipped: new$/m);
+  assert.match(body, /^vetoed p\/skipped: updated$/m);
   assert.doesNotMatch(body, /^todo /m);
   assert.doesNotMatch(body, /todo-closed/);
   assert.doesNotMatch(body, /dedup/);
@@ -352,18 +352,18 @@ test('commit: vetoed new note absent from body lines and head knowledge count', 
   assert.equal(verify(b, id).status, 0);
   putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/sk.md', skip: 'no-evidence', reason: 'thin', claims: [] }]));
   putIn(runFiles(d).apply, JSON.stringify({
-    applied: [{ target: 'p/note-one', kind: 'note', status: 'new' }],
+    applied: [{ target: 'p/note-one', kind: 'note', status: 'updated' }],
     declined: [],
-    vetoed: [{ target: 'p/note-two', status: 'new' }],
+    vetoed: [{ target: 'p/note-two', status: 'updated' }],
   }));
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   const { subject, body } = headCommit(b);
   assert.match(subject, /^curate: p: 1 knowledge, 0 rules, 3 logs$/m);
   assert.equal(existsSync(join(b, 'work/p/log', A)), true);
   assert.equal(existsSync(join(b, 'work/p/log', '2026-01-01-0101-stub-aaaa1111.md')), true);
-  assert.match(body, /^new note-one: adds note one \(src: /m);
-  assert.doesNotMatch(body, /^new note-two:/m);
-  assert.match(body, /^vetoed p\/note-two: new$/m);
+  assert.match(body, /^updated note-one: adds note one \(src: /m);
+  assert.doesNotMatch(body, /^updated note-two:/m);
+  assert.match(body, /^vetoed p\/note-two: updated$/m);
 });
 
 test('commit: drops are not in the body (body from manifest + apply.json only)', () => {
@@ -494,7 +494,7 @@ test('skipDecisions: pure mapping', () => {
     { layer: 'note', target: 'knowledge/p/n-one.md', skip: 'thin', kind: 'skip', reason: 'covered elsewhere', summary: 'sn', claims: ['L:1:1'], src: 'L', run: 'r1', date: today() },
   ]);
   assert.equal(skipDecisions(R, [{ target: 'skills/global/x/SKILL.md', skip: 'not-rule', reason: 'r', claims: ['c1'] }], [], lg)[0].layer, 'skill');
-  assert.deepEqual(skipDecisions(R, [{ target: 'rules/p/x.md', src: 'a.md' }], [{ target: 'p/y', status: 'new' }], lg), []);
+  assert.deepEqual(skipDecisions(R, [{ target: 'rules/p/x.md', src: 'a.md' }], [{ target: 'p/y', status: 'updated' }], lg), []);
 });
 
 test('commit: prints the check output: a rules size warn and a frontmatter error', () => {

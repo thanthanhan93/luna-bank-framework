@@ -131,7 +131,7 @@ function holdUnresolvedReports(R, reports, o, unresolved, X) {
     let resolved = false;
     if (r.status === 'skip') {
       resolved = true;
-    } else if (r.status === 'new' || r.status === 'updated') {
+    } else if (r.status === 'updated') {
       if (refusedNotes.has(r.target) || vetoedNotes.has(r.target)) {
         resolved = false;
       } else if (appliedNotes.has(r.target)) {

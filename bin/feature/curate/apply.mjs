@@ -187,14 +187,12 @@ function promoteNotes(R, ctx, manifest, vetoTargets) {
       else if (existsSync(dest) && readFileSync(dest).equals(readFileSync(src))) {
         promoted.push(e);
         continue;
-      } else if (e.status === 'new') {
-        if (existsSync(dest)) reason = 'exists';
       } else if (changedSince(R, ctx, rel)) reason = 'target-changed';
     }
 
     if (!reason) {
       try {
-        (e.status === 'new' ? publishNew : replaceFile)(/** @type {string} */ (dest), readFileSync(/** @type {string} */ (src)), tmpDir(R));
+        replaceFile(/** @type {string} */ (dest), readFileSync(/** @type {string} */ (src)), tmpDir(R));
         promoted.push(e);
       } catch (err) {
         const error = /** @type {NodeJS.ErrnoException} */ (err);
@@ -364,14 +362,14 @@ function checkVetoes(R, ctx, o, manifest) {
   );
   for (const t of String(o['veto-notes']).split(',').map(s => s.trim()).filter(Boolean)) {
     const e = byTarget.get(t);
-    if (!e || (e.status !== 'new' && e.status !== 'updated')) {
+    if (!e || e.status !== 'updated') {
       console.error(`bank: curate apply: --veto-notes: no vetoable note "${t}" in writer manifest`);
       return { code: 1 };
     }
     found.push(e);
   }
   for (const e of found) {
-    if (R.staged || e.status !== 'updated') continue;
+    if (R.staged) continue;
     const rel = join('knowledge', `${e.target}.md`);
     if (ctx.git('log', '--oneline', `${R.startCommit}..HEAD`, '--', rel).trim()) {
       console.error(`bank: curate apply: veto refused: ${rel} changed after run start`);
@@ -455,7 +453,6 @@ function applyVetoes(R, ctx, found) {
   for (const e of found) {
     const rel = join('knowledge', `${e.target}.md`);
     if (R.staged) rmSync(join(noteRoot(R), rel), { force: true });
-    else if (e.status === 'new') rmSync(join(BANK, rel), { force: true });
     else ctx.git('checkout', R.startCommit, '--', rel);
     vetoed.push({ target: e.target, status: e.status });
   }
