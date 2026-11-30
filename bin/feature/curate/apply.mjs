@@ -17,16 +17,33 @@ import { recordDecisions, LAYER } from '../../entity/ledger.mjs';
 import { runFiles } from '../../entity/run.mjs';
 import { appendFinding } from '../../entity/findings.mjs';
 
+/**
+ * @typedef {{ dir: string, staged?: boolean, project: string, run?: number | string, startCommit: string }} ApplyRun
+ * @typedef {{ o: Record<string, unknown>, git: (...args: string[]) => string, has: (rel: string) => boolean }} ApplyCtx
+ * @typedef {{ target: string, skip?: string, reason?: string, from?: string, description?: string, quote?: string, match_command?: string, summary?: string, src?: string, claims?: string[], decline_hint?: string, declined_before?: { date: string, run: string, src: string, summary: string } }} DraftEntry
+ * @typedef {{ target: string, status: string, claims?: string[], summary?: string, reason?: string, skipped_before?: { date: string, reason: string } }} ManifestEntry
+ * @typedef {{ target: string, kind: string | null, status: string, sha256: string, appliedAt: number, content?: string, from?: string, fromSha?: string | null }} WriteEntry
+ * @typedef {{ target: string, kind?: string | null, status?: string, sha256?: string, from?: string, appliedAt?: number, shownAt?: number, reason?: string }} ApplyLogRow
+ */
+
+/** @param {ApplyRun} R */
 const F = R => runFiles(R.dir);
 import { today } from '../../infra/time.mjs';
 
+/** @param {ApplyRun} R */
 const noteRoot = R => R.staged ? F(R).stage : BANK;
+/** @param {ApplyRun} R */
 const tmpDir = R => F(R).tmp;
+/** @param {ApplyRun} R */
 const pendingFile = R => F(R).applyPending;
+/** @param {ApplyRun} R */
 const apFile = R => F(R).apply;
+/** @param {ApplyRun} R */
 const shownFile = R => F(R).shown;
+/** @param {string} rel */
 const bankSha = rel => { const f = join(BANK, rel); return existsSync(f) ? sha256(readFileSync(f)) : null; };
 
+/** @param {ApplyRun} R */
 function ownTargets(R) {
   const ap = existsSync(apFile(R)) ? readJson(apFile(R)) : {};
   const own = new Set();
@@ -34,7 +51,12 @@ function ownTargets(R) {
   return own;
 }
 
+/**
+ * @param {ApplyRun} R
+ * @param {WriteEntry[]} entries
+ */
 function finishMoves(R, entries) {
+  /** @type {{ from: string, target: string, reason: string, copy?: string }[]} */
   const kept = [];
   for (const e of entries) {
     if (!e.from) continue;
@@ -51,16 +73,25 @@ function finishMoves(R, entries) {
   return kept;
 }
 
+/** @param {ApplyRun} R */
 const shownAtOf = R => (existsSync(shownFile(R)) ? readJson(shownFile(R)).shownAt : undefined);
+/** @param {ApplyRun} R @param {number} appliedAt */
 const stamps = (R, appliedAt) => { const shownAt = shownAtOf(R); return { ...(shownAt ? { shownAt } : {}), appliedAt }; };
+/** @param {ApplyRun} R @param {WriteEntry} e */
 const appliedRow = (R, e) => ({ target: e.target, kind: e.kind, status: e.status, sha256: e.sha256, ...(e.from ? { from: e.from } : {}), ...stamps(R, e.appliedAt) });
 
+/**
+ * @param {ApplyRun} R
+ * @param {{ applied?: ApplyLogRow[], declined?: ApplyLogRow[], vetoed?: { target: string, status: string }[], refused?: { target: string, reason: string }[], fromKept?: { from: string, target: string, reason: string, copy?: string }[] }} opts
+ */
 function mergeApplyLog(R, { applied = [], declined = [], vetoed = [], refused = [], fromKept = [] }) {
   const prev = existsSync(apFile(R)) ? readJson(apFile(R)) : {};
   const vetoAll = new Map([...(prev.vetoed || []), ...vetoed].map(v => [v.target, v]));
   const decided = new Set([...applied, ...declined].map(x => x.target));
-  const firstStamps = (old, x) => { const o = (old || []).find(p => p.target === x.target); return o?.appliedAt ? { ...x, appliedAt: o.appliedAt, ...(o.shownAt ? { shownAt: o.shownAt } : {}) } : x; };
-  const mergeBy = (old, add) => new Map([...(old || []).filter(x => !decided.has(x.target)).map(x => [x.target, x]), ...add.map(x => [x.target, firstStamps(old, x)])]).values();
+  /** @param {ApplyLogRow[]} old @param {ApplyLogRow} x */
+  const firstStamps = (old, x) => { const o = (old || []).find((/** @type {ApplyLogRow} */ p) => p.target === x.target); return o?.appliedAt ? { ...x, appliedAt: o.appliedAt, ...(o.shownAt ? { shownAt: o.shownAt } : {}) } : x; };
+  /** @param {ApplyLogRow[]} old @param {ApplyLogRow[]} add */
+  const mergeBy = (old, add) => new Map([...(old || []).filter((/** @type {ApplyLogRow} */ x) => !decided.has(x.target)).map((/** @type {ApplyLogRow} */ x) => /** @type {[string, ApplyLogRow]} */ ([x.target, x])), ...add.map((/** @type {ApplyLogRow} */ x) => /** @type {[string, ApplyLogRow]} */ ([x.target, firstStamps(old, x)]))]).values();
   const allRefused = [...new Map([...(prev.refused || []), ...refused].map(r => [r.target, r])).values()];
   const allKept = [...new Map([...(prev.fromKept || []), ...fromKept].map(k => [k.from, k])).values()];
   writeReceipt(apFile(R), {
@@ -72,16 +103,22 @@ function mergeApplyLog(R, { applied = [], declined = [], vetoed = [], refused = 
   });
 }
 
+/** @param {ApplyRun} R */
 export function recoverApply(R) {
   if (!R.dir || !existsSync(pendingFile(R))) return;
   const j = readJson(pendingFile(R));
   if (!j || !Array.isArray(j.entries)) throw new Error('invalid apply journal');
-  const landed = j.entries.filter(e => bankSha(e.target) === e.sha256);
+  const landed = j.entries.filter((/** @type {WriteEntry} */ e) => bankSha(e.target) === e.sha256);
   const fromKept = finishMoves(R, landed);
-  if (landed.length) mergeApplyLog(R, { applied: landed.map(e => appliedRow(R, e)), fromKept });
+  if (landed.length) mergeApplyLog(R, { applied: landed.map((/** @type {WriteEntry} */ e) => appliedRow(R, e)), fromKept });
   rmSync(pendingFile(R));
 }
 
+/**
+ * @param {ApplyRun} R
+ * @param {ApplyCtx} ctx
+ * @param {string} rel
+ */
 function changedSince(R, ctx, rel) {
   let before = true;
   try { ctx.git('cat-file', '-e', `${R.startCommit}:${rel}`); } catch { before = false; }
@@ -90,6 +127,10 @@ function changedSince(R, ctx, rel) {
   try { ctx.git('diff', '--quiet', R.startCommit, '--', rel); return false; } catch { return true; }
 }
 
+/**
+ * @param {ApplyRun} R
+ * @param {ApplyCtx} ctx
+ */
 function reviewDrops(R, ctx) {
   if (!R.staged) return;
   const df = F(R).drafts;
@@ -97,9 +138,9 @@ function reviewDrops(R, ctx) {
   const drafts = readJson(df);
   const dropFile = F(R).dropped;
   const prevDrops = existsSync(dropFile) ? readJson(dropFile) : [];
-  const priorTargets = new Set((Array.isArray(prevDrops) ? prevDrops : []).map(d => d.target));
+  const priorTargets = new Set((Array.isArray(prevDrops) ? prevDrops : []).map((/** @type {{ target: string }} */ d) => d.target));
   const own = ownTargets(R);
-  const gone = drafts.filter(d => !d.skip && layerOf(d.target, R.project) && !own.has(d.target) && (priorTargets.has(d.target) || changedSince(R, ctx, d.target)));
+  const gone = drafts.filter((/** @type {DraftEntry} */ d) => !d.skip && layerOf(d.target, R.project) && !own.has(d.target) && (priorTargets.has(d.target) || changedSince(R, ctx, d.target)));
   if (!gone.length) return;
 
   const dropMap = new Map((Array.isArray(prevDrops) ? prevDrops : []).map(r => [r.target, r]));
@@ -109,7 +150,7 @@ function reviewDrops(R, ctx) {
     dropMap.set(d.target, { target: d.target, reason: 'target-changed', src: combinedSrc });
   }
   writeReceipt(dropFile, [...dropMap.values()]);
-  writeReceipt(df, drafts.filter(d => !gone.includes(d)));
+  writeReceipt(df, drafts.filter((/** @type {DraftEntry} */ d) => !gone.includes(d)));
   for (const d of gone) {
     const f = safePath(F(R).draftDir, d.target);
     if (f) rmSync(f, { force: true });
@@ -118,8 +159,17 @@ function reviewDrops(R, ctx) {
   }
 }
 
+/**
+ * @param {ApplyRun} R
+ * @param {ApplyCtx} ctx
+ * @param {ManifestEntry[]} manifest
+ * @param {Set<string>} vetoTargets
+ */
 function promoteNotes(R, ctx, manifest, vetoTargets) {
-  const promoted = [], refused = [];
+  /** @type {ManifestEntry[]} */
+  const promoted = [];
+  /** @type {{ target: string, reason: string }[]} */
+  const refused = [];
   const mf = F(R).manifest;
 
   const refFile = F(R).refused;
@@ -144,10 +194,11 @@ function promoteNotes(R, ctx, manifest, vetoTargets) {
 
     if (!reason) {
       try {
-        (e.status === 'new' ? publishNew : replaceFile)(dest, readFileSync(src), tmpDir(R));
+        (e.status === 'new' ? publishNew : replaceFile)(/** @type {string} */ (dest), readFileSync(/** @type {string} */ (src)), tmpDir(R));
         promoted.push(e);
       } catch (err) {
-        reason = err.code === 'EEXIST' ? 'exists' : 'write-failure';
+        const error = /** @type {NodeJS.ErrnoException} */ (err);
+        reason = error.code === 'EEXIST' ? 'exists' : 'write-failure';
       }
     }
 
@@ -159,7 +210,7 @@ function promoteNotes(R, ctx, manifest, vetoTargets) {
       refMap.set(e.target, entry);
       writeReceipt(refFile, [...refMap.values()]);
       if (src) rmSync(src, { force: true });
-      writeReceipt(mf, readJson(mf).filter(x => x?.target !== e.target));
+      writeReceipt(mf, readJson(mf).filter((/** @type {ManifestEntry} */ x) => x?.target !== e.target));
       console.log(`refused ${e.target}: ${reason}; units re-staged by a later run`);
       appendFinding(R.dir, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'apply', severity: 'dropped', message: `refused ${e.target}: ${reason}`, target: e.target })));
       refused.push({ target: e.target, reason });
@@ -169,14 +220,18 @@ function promoteNotes(R, ctx, manifest, vetoTargets) {
   return { promoted, refused };
 }
 
+/**
+ * @param {ApplyRun} R
+ * @param {ApplyCtx} ctx
+ */
 function showDrafts(R, ctx) {
   const { has } = ctx;
   reviewDrops(R, ctx);
   const draftsFile = F(R).drafts;
   const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
-  console.log(`DRAFTS ${drafts.filter(d => !d.skip).length}`);
+  console.log(`DRAFTS ${drafts.filter((/** @type {DraftEntry} */ d) => !d.skip).length}`);
   if (!existsSync(draftsFile)) return 0;
-  writeReceipt(shownFile(R), { targets: drafts.filter(d => !d.skip).map(d => d.target), shownAt: Date.now() });
+  writeReceipt(shownFile(R), { targets: drafts.filter((/** @type {DraftEntry} */ d) => !d.skip).map((/** @type {DraftEntry} */ d) => d.target), shownAt: Date.now() });
   const manifestFile = F(R).manifest;
   if (existsSync(manifestFile)) {
     const entries = readJson(manifestFile);
@@ -193,7 +248,7 @@ function showDrafts(R, ctx) {
     }
   }
   const lg = lessonGroups(R);
-  const skips = drafts.filter(d => d.skip);
+  const skips = drafts.filter((/** @type {DraftEntry} */ d) => d.skip);
   if (skips.length) {
     console.log(`SKIPPED ${skips.length}`);
     for (const d of skips) {
@@ -228,7 +283,7 @@ function showDrafts(R, ctx) {
         { encoding: 'utf8', timeout: gitMs() },
       );
     } catch (e) {
-      diffOut = e.stdout || '';
+      diffOut = /** @type {{ stdout?: string }} */ (e).stdout || '';
     }
     if (diffOut) {
       process.stdout.write(diffOut.endsWith('\n') ? diffOut : diffOut + '\n');
@@ -240,6 +295,10 @@ function showDrafts(R, ctx) {
 
 const USAGE = 'usage: bank curate apply --run <id> (--show | --yes <numbers|none> [--decline-reasons <json>] [--veto-notes <targets>])';
 
+/**
+ * @param {unknown} v
+ * @param {number} max
+ */
 function parseYes(v, max) {
   if (v === true) return null;
   const s = String(v).trim();
@@ -252,9 +311,14 @@ function parseYes(v, max) {
   return new Set(nums.filter(n => n >= 1));
 }
 
+/**
+ * @param {ApplyRun} R
+ * @param {string} draftsFile
+ */
 function loadDrafts(R, draftsFile) {
   const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
-  const nonSkip = drafts.filter(d => !d.skip);
+  /** @type {DraftEntry[]} */
+  const nonSkip = drafts.filter((/** @type {DraftEntry} */ d) => !d.skip);
   for (const d of nonSkip) {
     if (!d.target || !layerOf(d.target, R.project)) {
       console.error(
@@ -266,6 +330,7 @@ function loadDrafts(R, draftsFile) {
   return { nonSkip };
 }
 
+/** @param {Record<string, unknown>} o */
 function parseDeclineReasons(o) {
   if (o['decline-reasons'] === undefined) return { userReasons: null };
   try {
@@ -273,14 +338,21 @@ function parseDeclineReasons(o) {
     if (!userReasons || typeof userReasons !== 'object' || Array.isArray(userReasons)) {
       throw new Error('not an object');
     }
-    return { userReasons };
+    return { userReasons: /** @type {Record<string, unknown>} */ (userReasons) };
   } catch {
     console.error('bank: curate apply: --decline-reasons must be a JSON object {"<n>": "<reason>"}');
     return { code: 2 };
   }
 }
 
+/**
+ * @param {ApplyRun} R
+ * @param {ApplyCtx} ctx
+ * @param {Record<string, unknown>} o
+ * @param {ManifestEntry[]} manifest
+ */
 function checkVetoes(R, ctx, o, manifest) {
+  /** @type {ManifestEntry[]} */
   const found = [];
   if (o['veto-notes'] === undefined) return { found };
   if (o['veto-notes'] === true) {
@@ -309,6 +381,11 @@ function checkVetoes(R, ctx, o, manifest) {
   return { found };
 }
 
+/**
+ * @param {ApplyRun} R
+ * @param {Record<string, unknown>} o
+ * @param {DraftEntry[]} nonSkip
+ */
 function checkYes(R, o, nonSkip) {
   if (o.yes === undefined) return { chosen: null };
   const chosen = parseYes(o.yes, nonSkip.length);
@@ -324,8 +401,15 @@ function checkYes(R, o, nonSkip) {
   return { chosen };
 }
 
+/**
+ * @param {ApplyRun} R
+ * @param {DraftEntry[]} nonSkip
+ * @param {Set<number> | null | undefined} chosen
+ * @param {Record<string, unknown> | null | undefined} userReasons
+ */
 function buildPlan(R, nonSkip, chosen, userReasons) {
   const own = ownTargets(R);
+  /** @type {{ d: DraftEntry, accept: boolean, reason?: string }[]} */
   const plan = [];
   const noReason = [];
   if (chosen) {
@@ -360,7 +444,13 @@ function buildPlan(R, nonSkip, chosen, userReasons) {
   return { plan };
 }
 
+/**
+ * @param {ApplyRun} R
+ * @param {ApplyCtx} ctx
+ * @param {ManifestEntry[]} found
+ */
 function applyVetoes(R, ctx, found) {
+  /** @type {{ target: string, status: string }[]} */
   const vetoed = [];
   for (const e of found) {
     const rel = join('knowledge', `${e.target}.md`);
@@ -372,6 +462,10 @@ function applyVetoes(R, ctx, found) {
   return vetoed;
 }
 
+/**
+ * @param {ApplyRun} R
+ * @param {WriteEntry[]} writes
+ */
 function writeDrafts(R, writes) {
   if (!writes.length) return;
   writeReceipt(pendingFile(R), { entries: writes.map(w => { const e = { ...w }; delete e.content; return e; }) });
@@ -379,14 +473,21 @@ function writeDrafts(R, writes) {
     for (const w of writes) {
       try { (w.status === 'new' ? publishNew : replaceFile)(join(BANK, w.target), w.content, tmpDir(R)); }
       catch (e) {
-        if (e.code === 'EEXIST') throw new Error(`draft ${w.target}: target created by another writer after the check; rerun --show`);
+        if (/** @type {NodeJS.ErrnoException} */ (e).code === 'EEXIST') throw new Error(`draft ${w.target}: target created by another writer after the check; rerun --show`);
         throw e;
       }
     }
   } finally { recoverApply(R); }
 }
 
+/**
+ * @param {ApplyRun} R
+ * @param {{ d: DraftEntry, accept: boolean, reason?: string }[]} plan
+ * @param {Map<string, string[]>} lg
+ * @param {string} now
+ */
 function recordDeclines(R, plan, lg, now) {
+  /** @type {ApplyLogRow[]} */
   const declined = [];
   const declinedRows = [];
   for (const { d, accept, reason } of plan) {
@@ -404,14 +505,22 @@ function recordDeclines(R, plan, lg, now) {
       claims: d.claims || [],
     });
   }
-  if (declinedRows.length) recordDecisions(declinedRows);
+  if (declinedRows.length) recordDecisions(/** @type {Parameters<typeof recordDecisions>[0]} */ (declinedRows));
   return declined;
 }
 
+/**
+ * @param {ApplyRun} R
+ * @param {ApplyCtx} ctx
+ * @param {ManifestEntry[]} manifest
+ * @param {{ target: string, status: string }[]} vetoed
+ * @param {ApplyLogRow[]} declined
+ */
 function logApply(R, ctx, manifest, vetoed, declined) {
   const prevVetoed = existsSync(apFile(R)) ? readJson(apFile(R)).vetoed || [] : [];
   const vetoTargets = new Set([...prevVetoed, ...vetoed].map(v => v.target));
   let notes = Array.isArray(manifest) ? manifest : [];
+  /** @type {{ target: string, reason: string }[]} */
   let refused = [];
   if (R.staged) ({ promoted: notes, refused } = promoteNotes(R, ctx, manifest, vetoTargets));
   const noteRows = notes
@@ -420,6 +529,10 @@ function logApply(R, ctx, manifest, vetoed, declined) {
   mergeApplyLog(R, { applied: noteRows, declined, vetoed, refused });
 }
 
+/**
+ * @param {ApplyRun} R
+ * @param {ApplyCtx} ctx
+ */
 function applyChosen(R, ctx) {
   const { o } = ctx;
   reviewDrops(R, ctx);
@@ -434,22 +547,29 @@ function applyChosen(R, ctx) {
   const manifest = existsSync(manifestFile) ? readJson(manifestFile) : [];
   const vetoes = checkVetoes(R, ctx, o, manifest);
   if (vetoes.code) return vetoes.code;
-  const yes = checkYes(R, o, nonSkip);
+  const yes = checkYes(R, o, /** @type {DraftEntry[]} */ (nonSkip));
   if (yes.code) return yes.code;
   const now = today();
   const lg = lessonGroups(R);
-  const planned = buildPlan(R, nonSkip, yes.chosen, reasons.userReasons);
+  const planned = buildPlan(R, /** @type {DraftEntry[]} */ (nonSkip), yes.chosen, reasons.userReasons);
   if (planned.code) return planned.code;
-  const writes = planned.plan.filter(p => p.accept).map(({ d }) => draftWrite(R, ctx, d, now));
-  const vetoed = applyVetoes(R, ctx, vetoes.found);
+  const writes = /** @type {NonNullable<typeof planned.plan>} */ (planned.plan).filter(p => p.accept).map(({ d }) => draftWrite(R, ctx, d, now));
+  const vetoed = applyVetoes(R, ctx, /** @type {ManifestEntry[]} */ (vetoes.found));
   writeDrafts(R, writes);
-  const declined = recordDeclines(R, planned.plan, lg, now);
+  const declined = recordDeclines(R, /** @type {NonNullable<typeof planned.plan>} */ (planned.plan), lg, now);
   logApply(R, ctx, manifest, vetoed, declined);
   return 0;
 }
 
+/** @param {string} v */
 const quoteMatchCommand = v => (v.includes("'") ? `"${v}"` : `'${v}'`);
 
+/**
+ * @param {ApplyRun} R
+ * @param {ApplyCtx} ctx
+ * @param {DraftEntry} d
+ * @param {string} now
+ */
 function draftWrite(R, ctx, d, now) {
   const raw = readFileSync(F(R).draftFile(d.target), 'utf8');
   const dest = join(BANK, d.target);
@@ -468,6 +588,10 @@ function draftWrite(R, ctx, d, now) {
   return w;
 }
 
+/**
+ * @param {ApplyRun} R
+ * @param {ApplyCtx} ctx
+ */
 export function apply(R, ctx) {
   const { o } = ctx;
   if (o.show) {
