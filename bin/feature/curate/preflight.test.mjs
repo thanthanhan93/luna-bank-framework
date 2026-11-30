@@ -59,3 +59,9 @@ test('preflightWorstMs: one timeout per distinct role model with a router; 0 wit
 test('preflight: no router url or key -> null (the gate owns that refusal)', async () => {
   assert.equal(await preflight({ env: {}, fetchImpl: async () => { throw new Error('must not call'); } }), null);
 });
+
+test('preflight: backend=agy skips 9router check even with NINEROUTER_URL set and preflightWorstMs is 0', async () => {
+  const agyEnv = { ...env, BANK_CURATE_BACKEND: 'agy' };
+  assert.equal(preflightWorstMs(agyEnv), 0);
+  assert.equal(await preflight({ env: agyEnv, fetchImpl: async () => { throw new Error('must not call'); } }), null);
+});
