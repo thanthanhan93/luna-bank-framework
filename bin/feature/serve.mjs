@@ -352,10 +352,10 @@ const server = createServer(async (req, res) => {
       }
       case 'GET /api/guards': {
         const { rowsOf } = await import('./guard-list.mjs'), guards = readGuards(BANK);
-        let recs = [];
+        let recs = /** @type {ReturnType<typeof readSignals>} */ ([]);
         try { recs = readSignals(BANK); } catch {}
         const by = new Map(guards.map(g => [`${g.scope}/${g.id}`, g]));
-        return send(200, JSON.stringify(rowsOf(guards, recs).map(r => { const g = by.get(`${r.scope}/${r.id}`); return { ...r, fm: g.fm ?? {}, event: [g.fm?.event ?? []].flat().map(String), body: g.body }; })), 'application/json');
+        return send(200, JSON.stringify(rowsOf(guards, recs).map(r => { const g = /** @type {(typeof guards)[number]} */ (by.get(`${r.scope}/${r.id}`)); return { ...r, fm: g.fm ?? {}, event: [g.fm?.event ?? []].flat().map(String), body: g.body }; })), 'application/json');
       }
       case 'POST /api/backlog-status': {
         const it = backlogItemOf(q('p') ?? ''), to = q('status');

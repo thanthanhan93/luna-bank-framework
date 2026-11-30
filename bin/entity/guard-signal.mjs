@@ -10,38 +10,47 @@ import { cacheRoot, initCacheDir } from './cache.mjs';
 
 export const SIGNAL_KINDS = ['run', 'fire', 'error', 'dispatcher'];
 export const SIGNAL_EFFECTS = ['block', 'inject'];
+/** @param {string} stem */
 export const signalPlatform = stem => (signalStem(stem).sid.startsWith('ses') ? 'opencode' : 'claude-code');
 export const SIGNAL_RESULTS = ['changed', 'unchanged', 'failed'];
 export const DETAIL_MAX = 200;
+/** @param {unknown} sid */
 export const sidSafe = sid => String(sid ?? '').replace(/\W/g, '');
+/** @param {string} stem */
 export const signalStem = stem => ({ date: stem.slice(0, 10), sid: stem.slice(11) });
+/** @param {string} bank @param {unknown} [project] */
 export const signalDir = (bank, project) => join(cacheRoot(bank), 'guards', typeof project === 'string' && isProjectName(project) ? project : 'global');
 
+/** @param {unknown} s */
 const clip = s => { const c = String(s).slice(0, DETAIL_MAX); return /[\ud800-\udbff]$/.test(c) ? c.slice(0, -1) : c; };
 
+/** @param {unknown} rec */
 const shape = rec => {
   if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return null;
-  if (typeof rec.guard !== 'string' || !rec.guard) return null;
-  if (!SIGNAL_KINDS.includes(rec.kind)) return null;
-  if (rec.result !== undefined && !SIGNAL_RESULTS.includes(rec.result)) return null;
-  const r = { guard: rec.guard, version: String(rec.version ?? ''), kind: rec.kind };
-  if (rec.effect !== undefined) r.effect = String(rec.effect);
-  if (rec.result !== undefined) r.result = rec.result;
-  if (rec.agent_id !== undefined) r.agent_id = String(rec.agent_id);
-  if (rec.detail !== undefined) r.detail = clip(rec.detail);
+  const d = /** @type {Record<string, unknown>} */ (rec);
+  if (typeof d.guard !== 'string' || !d.guard) return null;
+  if (!SIGNAL_KINDS.includes(/** @type {string} */ (d.kind))) return null;
+  if (d.result !== undefined && !SIGNAL_RESULTS.includes(/** @type {string} */ (d.result))) return null;
+  /** @type {{ guard: string, version: string, kind: string, effect?: string, result?: string, agent_id?: string, detail?: string }} */
+  const r = { guard: d.guard, version: String(d.version ?? ''), kind: /** @type {string} */ (d.kind) };
+  if (d.effect !== undefined) r.effect = String(d.effect);
+  if (d.result !== undefined) r.result = /** @type {string} */ (d.result);
+  if (d.agent_id !== undefined) r.agent_id = String(d.agent_id);
+  if (d.detail !== undefined) r.detail = clip(d.detail);
   return r;
 };
 
+/** @param {string} bank @param {Date} now */
 function pruneSignals(bank, now) {
   const cutoff = today(new Date(now.getTime() - cfg('windows.signal_days') * DAY_MS));
   const root = join(cacheRoot(bank), 'guards');
   for (const p of dirs(root)) {
-    let files = []; try { files = readdirSync(join(root, p)); } catch {}
+    let files = /** @type {string[]} */ ([]); try { files = readdirSync(join(root, p)); } catch {}
     for (const f of files) if (f.endsWith('.jsonl') && DATE_RE.test(f.slice(0, 10)) && f.slice(0, 10) < cutoff) { try { rmSync(join(root, p, f), { force: true }); } catch {} }
   }
 }
 
-/** @param {Record<string, unknown>} rec @param {{ bank?: string, project?: string, sid?: string, now?: Date }} [opts] */
+/** @param {unknown} rec @param {{ bank?: string, project?: string, sid?: string, now?: Date }} [opts] */
 export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() } = {}) {
   const r = shape(rec);
   if (!r || !existsSync(bank)) return false;
@@ -56,8 +65,10 @@ export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() 
   } catch { return false; }
 }
 
+/** @param {string} [bank] @param {{ withProject?: boolean, withFile?: boolean, warn?: (m: string) => void }} [opts] */
 export function readSignals(bank = BANK, { withProject = false, withFile = false, warn = m => console.error(`bank: ${m}`) } = {}) {
-  const out = [];
+  const out = /** @type {Array<{ ts: string, guard: string, version: string, kind: string, effect?: string, result?: string, agent_id?: string, detail?: string, project?: string, file?: string }>} */ ([]);
+  /** @param {string} dir @param {string} project */
   const scan = (dir, project) => {
     let files; try { files = readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort(); } catch { return; }
     for (const f of files) {

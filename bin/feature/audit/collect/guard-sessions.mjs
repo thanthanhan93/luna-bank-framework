@@ -9,7 +9,7 @@ function sessionRows(bank, now) {
     if (!Number.isFinite(t)) continue;
     const week = isoWeek(new Date(t));
     if (week >= current) continue;
-    const platform = signalPlatform(r.file), id = `${week}|${platform}`;
+    const platform = signalPlatform(/** @type {string} */ (r.file)), id = `${week}|${platform}`;
     if (!groups.has(id)) groups.set(id, { week, platform, files: new Set() });
     groups.get(id).files.add(`${r.project}/${r.file}`);
   }
