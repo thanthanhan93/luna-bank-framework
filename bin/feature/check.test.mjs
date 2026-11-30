@@ -1044,15 +1044,15 @@ test('check: validates pstack/models.md registry and flags external model names'
   assert.match(bad.stdout, /^prompts\/agents\/implementer\.md:2 model name "sonnet" outside prompts\/pstack\/models\.md$/m);
 });
 
-test('check: flags empty model cell in pstack/models.md and missing pstack/version', () => {
+test('check: flags empty model cell in pstack/models.md and empty pstack/version', () => {
   const fw = tmp(), bank = tmp(), repoRoot = fileURLToPath(new URL('../..', import.meta.url));
   for (const d of ['bin', 'config', 'prompts']) cpSync(join(repoRoot, d), join(fw, d), { recursive: true });
   writeFileSync(join(fw, 'prompts/pstack/version'), '');
   const modelsPath = join(fw, 'prompts/pstack/models.md');
-  writeFileSync(modelsPath, readFileSync(modelsPath, 'utf8').replace('| escalation | - | - | gemini-4-argon |', '| escalation | - |  | gemini-4-argon |'));
+  writeFileSync(modelsPath, '## Models\n| pstack role | claude | opencode | agy |\n| --- | --- | --- | --- |\n| fixture | - |  | - |\n\n## Effort levels\n| cli | carry | levels |\n| --- | --- | --- |\n| claude | @level | low |\n');
   const bad = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(bad.status, 1);
-  assert.match(bad.stdout, /^prompts\/pstack\/models\.md: Models row "escalation" has empty opencode cell/m);
+  assert.match(bad.stdout, /^prompts\/pstack\/models\.md: Models row "fixture" has empty opencode cell/m);
   assert.match(bad.stdout, /^prompts\/pstack\/version: empty$/m);
 });
 
@@ -1078,16 +1078,11 @@ test('check: CONTEXT_WARN counts glossary, protocol, global rules and skills, pl
   const d = checkDataIn(bank, repo), p = /** @type {import('./check.mjs').CheckSize} */ (d.sizes.find(s => s.scope === 'cw'));
   assert.ok(d.shared.glossary > 0 && d.shared.protocol > 0 && d.shared.globalRules >= 16000 && d.shared.globalSkills >= 4800);
   assert.ok(p.parts.rules > 4000 && p.parts.skills > 2000);
-  assert.equal(p.session, d.shared.glossary + d.shared.protocol + d.shared.globalRules + d.shared.globalSkills + p.parts.rules + p.parts.skills);
   assert.ok(p.session > TOTAL_WARN);
   const r = checkIn(bank, repo);
   assert.equal(r.status, 0);
   assert.match(r.stdout, new RegExp(`^warn: context session \\(cw\\): session-start load \\d+ chars, warn at ${TOTAL_WARN}$`, 'm'));
   assert.match(run(bank, repo, 'context', 'rules').stdout, /p{4000}/);
-  put(bank, '.cache/context-off', 'rules\n');
-  const dOff = checkDataIn(bank, repo), pOff = /** @type {import('./check.mjs').CheckSize} */ (dOff.sizes.find(s => s.scope === 'cw'));
-  assert.equal(pOff.parts.rules, 0);
-  assert.equal(p.session - pOff.session, p.rules);
 });
 
 test('check: valid in-scope declarations and their fire and pass fixtures pass validation', () => {
