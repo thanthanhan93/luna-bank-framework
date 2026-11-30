@@ -12,7 +12,7 @@ const backlogEntity = await import('../entity/backlog.mjs');
 const { writeRoleEntry, roleMissLogPath } = await import('../entity/role-map.mjs');
 const { itemRel, bdirRel, backlogOf } = backlogEntity;
 
-async function bl(cwd, ...args) {
+async function bl(/** @type {string} */ cwd, /** @type {string[]} */ ...args) {
   const origCwd = process.cwd();
   const origLog = console.log, origErr = console.error, origWrite = process.stdout.write;
   let stdout = '', stderr = '';
@@ -37,8 +37,8 @@ async function bl(cwd, ...args) {
 
 
 const put = mkput(0);
-const setPrefix = (bank, proj, prefix = 'TT') => put(bank, `knowledge/${proj}/overview.md`, `---\nsource: test\ncreated: 2026-11-01\nsummary: x\n---\n## Aliases\nKey prefix: ${prefix}\n`);
-const stripTouched = s => s.replace(/^touched: .*\r?\n/m, '');
+const setPrefix = (/** @type {string} */ bank, /** @type {string} */ proj, prefix = 'TT') => put(bank, `knowledge/${proj}/overview.md`, `---\nsource: test\ncreated: 2026-11-01\nsummary: x\n---\n## Aliases\nKey prefix: ${prefix}\n`);
+const stripTouched = (/** @type {string} */ s) => s.replace(/^touched: .*\r?\n/m, '');
 
 test('backlog add: without --intent creates triage; with --intent creates ready (no assignee required); --waits-on creates todo', async () => {
   const bank = SHARED_BANK, repo = mkrepo('blint'), f = join(bank, 'work/blint/backlog/gate.md');
@@ -318,7 +318,7 @@ test('backlog list: parent and blocked comment print under the item; Todo text n
   put(bank, 'work/bl12/backlog/kid.md', '---\nstatus: blocked\nassignee: dispatcher\n---\n# Kid\nIntent: x\nParent: par\nTodo:\n- [ ] step\n## Comments\n- 2026-11-21 10:00 dispatcher: user picks\n');
   put(bank, 'work/bl12/backlog/orphan.md', '---\nstatus: ready\nassignee: claude\n---\n# Orphan\nIntent: x\nParent: gone\nTodo:\n- [ ] wait (blocked: false)\n- [ ] deploy when green\n');
   const out = (await bl(repo, 'list')).stdout.split('\n');
-  const at = id => out.findIndex(l => l.startsWith(`- ${id}`));
+  const at = (/** @type {string} */ id) => out.findIndex(l => l.startsWith(`- ${id}`));
   assert.equal(out[at('kid') + 1], '    parent: par (open)');
   assert.equal(out[at('kid') + 2], '    blocked: 2026-11-21 10:00 dispatcher: user picks');
   assert.equal(out[at('orphan') + 1], '    parent: gone (closed)');
@@ -496,7 +496,7 @@ test('backlog done --evidence: writes the Done: line, with the branch when linke
   assert.equal((await bl(wt, 'claim', 'linked-one', '--project', 'de1')).status, 0);
   assert.equal((await bl(wt, 'done', 'linked-one', '--evidence', 'docs/x.md', '--project', 'de1')).status, 0);
   assert.equal((await bl(repo, 'done', 'free-one', '--evidence', 'docs/y.md', '--project', 'de1')).status, 0);
-  const dir = join(bank, 'work/de1/backlog/done'), rd = p => readFileSync(join(dir, readdirSync(dir).find(n => n.startsWith(p))), 'utf8');
+  const dir = join(bank, 'work/de1/backlog/done'), rd = (/** @type {string} */ p) => readFileSync(join(dir, /** @type {string} */ (readdirSync(dir).find(n => n.startsWith(p)))), 'utf8');
   assert.match(rd('linked-one-'), /^Done: docs\/x\.md, branch feat-de$/m);
   assert.match(rd('free-one-'), /^Done: docs\/y\.md$/m);
 });
@@ -510,7 +510,7 @@ test('backlog done without --evidence moves the item and writes a Done: line', a
 test('backlog done --evidence: odd paths pass through; missing value exits 2 and moves nothing; first --evidence wins', async () => {
   const bank = SHARED_BANK, repo = mkrepo('de3');
   for (const id of ['sp', 'no', 'tw']) put(bank, `work/de3/backlog/${id}.md`, '# T\nIntent: x done\nTodo:\n');
-  const dir = join(bank, 'work/de3/backlog/done'), rd = p => readFileSync(join(dir, readdirSync(dir).find(n => n.startsWith(p))), 'utf8');
+  const dir = join(bank, 'work/de3/backlog/done'), rd = (/** @type {string} */ p) => readFileSync(join(dir, /** @type {string} */ (readdirSync(dir).find(n => n.startsWith(p)))), 'utf8');
   assert.equal((await bl(repo, 'done', 'sp', '--evidence', 'my docs/a, b.md', '--project', 'de3')).status, 0);
   assert.match(rd('sp-'), /^Done: my docs\/a, b\.md$/m);
   for (const argv of [['--evidence'], ['--evidence', '--force'], ['--evidence', '--docs/x.md']]) {
@@ -562,6 +562,7 @@ const syncSetup = () => {
   const bank = tmp();
   put(bank, 'work/p/backlog/a.md', '# a\n\nTodo:\n');
   put(bank, 'work/p/backlog/a.claim', `feat-s\ncheckout: ${syncRepoCd}\nlinked: 2026-11-01T00:00:00.000Z\n`);
+  /** @param {Record<string, string | undefined>} [extra] */
   const env = extra => ({ ...process.env, HOME: syncHome, MEMORY_BANK: bank, PATH: `${syncBin}:${BASE}`, GH_REPO: JSON.stringify({ defaultBranchRef: { name: 'main' } }), GH_PR: JSON.stringify([{ number: 7, state: 'MERGED', baseRefName: 'main', mergedAt: '2026-11-05T10:00:00Z' }]), ...extra });
   return { bank, home: syncHome, env };
 };
@@ -723,6 +724,7 @@ test('backlog show: bounded output (open todos, notes, latest 30 comments, 2KB c
   assert.match(r.stdout, /^## Comments\n3 older comments\n- 2026-11-21 10:03 a: c3/m);
   assert.doesNotMatch(r.stdout, /a: c2\b/);
   const last = r.stdout.trim().split('\n').at(-1);
+  assert.ok(last);
   assert.ok(Buffer.byteLength(last, 'utf8') <= 2048);
   assert.match(last, /… \[truncated\]$/);
 });
@@ -1217,7 +1219,7 @@ test('backlog status --intent and --waits-on: derives lane automatically and pre
   assert.doesNotMatch(readFileSync(wdFile, 'utf8'), /^waits-on:/m);
   assert.equal((await bl(repo, 'status', 'idea', 'ready', '--project', 'drv1')).status, 0);
   assert.equal((await bl(repo, 'assign', 'idea', 'antigravity', '--project', 'drv1')).status, 0);
-  for (const [lane, extra] of [['running', ['--dispatch', 'ctx_d1']], ['review', []], ['blocked', ['--comment', 'owner choice']]]) {
+  for (const [lane, extra] of /** @type {[string, string[]][]} */ ([['running', ['--dispatch', 'ctx_d1']], ['review', []], ['blocked', ['--comment', 'owner choice']]])) {
     assert.equal((await bl(repo, 'status', 'idea', lane, ...extra, '--project', 'drv1')).status, 0);
     const keep = await bl(repo, 'status', 'idea', '--intent', `intent in ${lane}`, '--project', 'drv1');
     assert.equal(keep.status, 0, keep.stderr);
@@ -1321,8 +1323,8 @@ test('backlog done: today\'s done file exists exits 2 with already marked done a
 
 test('backlog list: [idle <n>d] suffix from last status change, comment or Todo tick; thresholds from config env; done items never flagged', async () => {
   const bank = SHARED_BANK, repo = mkrepo('idle1');
-  const daysAgo = d => new Date(Date.now() - d * 864e5);
-  const clockStr = d => { const z = n => String(n).padStart(2, '0'); return `${z(d.getHours())}:${z(d.getMinutes())}`; };
+  const daysAgo = (/** @type {number} */ d) => new Date(Date.now() - d * 864e5);
+  const clockStr = (/** @type {Date} */ d) => { const z = (/** @type {number} */ n) => String(n).padStart(2, '0'); return `${z(d.getHours())}:${z(d.getMinutes())}`; };
   put(bank, 'work/idle1/backlog/touched-item.md', `---\ncreated: 2026-01-01\nkind: feat\nstatus: ready\ntouched: ${daysAgo(31).toISOString()}\n---\nIntent: finish touched\n# Touched\n- [ ] x\n`);
   const c = daysAgo(15.5);
   put(bank, 'work/idle1/backlog/comment-item.md', `---\ncreated: 2026-01-01\nkind: fix\nstatus: ready\n---\nIntent: finish comment\n# Comment\n## Comments\n- ${localToday(c)} ${clockStr(c)} dispatcher: note\n`);

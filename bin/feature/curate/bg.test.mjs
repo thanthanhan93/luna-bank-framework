@@ -20,8 +20,8 @@ const { lockToken, lockPid, takeLock } = await import('../../infra/lock.mjs');
 const cache = curateDir(bank), skipFile = join(cache, 'bg-skip.json'), lockDir = join(cache, 'bg.lock');
 const reset = () => { rmSync(cache, { recursive: true, force: true }); delete process.env.BANK_BG; };
 const env = { NINEROUTER_KEY: 'k', NINEROUTER_URL: 'http://r' };
-const okGate = (ping = async () => true) => o => gate({ ...o, which: () => true, env, ping });
-const refuse = reason => async () => ({ ok: false, reason });
+const okGate = (ping = async () => true) => (/** @type {Parameters<typeof gate>[0]} */ o) => gate({ ...o, which: () => true, env, ping });
+const refuse = (/** @type {string} */ reason) => async () => ({ ok: false, reason });
 /** @returns {typeof import('node:child_process').spawn & { calls: { cmd: string, argv: string[], opts: { detached?: boolean, env: Record<string, string | undefined> } }[] }} */
 const fakeSpawn = () => {
   /** @type {{ cmd: string, argv: string[], opts: { detached?: boolean, env: Record<string, string | undefined> } }[]} */
@@ -38,8 +38,10 @@ const fakeSpawn = () => {
   )));
   return f;
 };
-const capture = async fn => {
-  const out = [], e = console.error, l = console.log;
+const capture = async (/** @type {() => Promise<number>} */ fn) => {
+  /** @type {string[]} */
+  const out = [];
+  const e = console.error, l = console.log;
   console.error = (...a) => out.push(a.join(' ')); console.log = (...a) => out.push(a.join(' '));
   try { return { code: await fn(), out }; } finally { console.error = e; console.log = l; }
 };
@@ -88,7 +90,11 @@ test('passing gate spawns bg-run detached with log stdio and BANK_BG_LOCK=<lockT
 test('--bg-run with the right token runs the driver; wrong or missing token exits 0 and leaves the lock', async () => {
   reset();
   assert.ok(takeLock(cache));
-  const tok = lockToken(cache), calls = [], driver = async o => { calls.push(o); return 0; };
+  const tok = lockToken(cache);
+  assert.ok(tok);
+  /** @type {Record<string, unknown>[]} */
+  const calls = [];
+  const driver = async (/** @type {Record<string, unknown>} */ o) => { calls.push(o); return 0; };
   process.env.BANK_BG_LOCK = 'wrong';
   assert.equal(await curateBg(['--bg-run', '--project', 'demo'], { driver }), 0);
   delete process.env.BANK_BG_LOCK;
@@ -176,10 +182,12 @@ test('CLI: curate without a subcommand and no bank still exits 2 (needsBank kept
 
 test('no --project, non-git cwd: gate gets no project; the child spawns with the picked project', async () => {
   reset();
-  const sp = fakeSpawn(), seen = [], cwd = process.cwd();
+  const sp = fakeSpawn(), cwd = process.cwd();
+  /** @type {(string | undefined)[]} */
+  const seen = [];
   process.chdir(tmp());
   try {
-    const code = await curateBg(['--bg', '--quiet'], { gateImpl: async o => { seen.push(o.project); return { ok: true, project: 'we ird.name' }; }, spawnImpl: sp });
+    const code = await curateBg(['--bg', '--quiet'], { gateImpl: async (/** @type {{ project?: string }} */ o) => { seen.push(o.project); return { ok: true, project: 'we ird.name' }; }, spawnImpl: sp });
     assert.equal(code, 0);
   } finally { process.chdir(cwd); }
   assert.deepEqual(seen, [undefined]);
@@ -204,7 +212,7 @@ test('no --project with the real gate picks the project with the oldest settled 
 test('gate R1: an unclosed log whose session pid is live (even idle >2h) is held; a dead pid counts at once', async () => {
   reset();
   const home = tmp(), prevHome = process.env.HOME, prevClaudeDir = process.env.CLAUDE_CONFIG_DIR;
-  const lockOf = o => gate({ ...o, which: () => true, env, ping: async () => true });
+  const lockOf = (/** @type {Parameters<typeof gate>[0]} */ o) => gate({ ...o, which: () => true, env, ping: async () => true });
   try {
     process.env.HOME = home;
     delete process.env.CLAUDE_CONFIG_DIR;
@@ -231,7 +239,9 @@ test('gate R1: an unclosed log whose session pid is live (even idle >2h) is held
 });
 
 test('--bg-run without --project prints bg-run: no --project and exits 1', async () => {
-  const e = console.error, out = [];
+  const e = console.error;
+  /** @type {string[]} */
+  const out = [];
   console.error = (...a) => out.push(a.join(' '));
   try { assert.equal(await curateBg(['--bg-run'], { driver: async () => 0 }), 1); } finally { console.error = e; }
   assert.deepEqual(out, ['bg-run: no --project']);
@@ -239,16 +249,18 @@ test('--bg-run without --project prints bg-run: no --project and exits 1', async
 
 const { runChain } = await import('./bg.mjs');
 const { writeJson } = await import('../../infra/util.mjs');
-const mkready = (id, project, state = 'ready', files = ['a.md']) => {
+const mkready = (/** @type {string} */ id, /** @type {string} */ project, state = 'ready', files = ['a.md']) => {
   const d = join(cache, id); mkdirSync(d, { recursive: true });
   writeJson(join(d, 'units.json'), { project, units: files.map(f => ({ log: f, stub: null })), noise: [] });
   writeJson(runFiles(d).status, { project, state, at: Date.now() });
 };
 const { releaseLock } = await import('../../infra/lock.mjs');
-const chainFx = (outcomes, picks) => {
-  reset(); const ran = [];
-  const driver = async ({ project }) => { releaseLock(cache, lockToken(cache)); ran.push(project); const o = outcomes.shift() ?? 'ready'; if (o === 'ready') mkready(`r${ran.length}`, project); else if (o === 'failed') mkready(`r${ran.length}`, project, 'failed'); return o === 'failed' ? 1 : 0; };
-  const gateImpl = async ({ cacheDir }) => { const p = picks.shift(); if (!p) return { ok: false, reason: 'below-threshold' }; return takeLock(cacheDir) ? { ok: true, project: p } : { ok: false, reason: 'locked' }; };
+const chainFx = (/** @type {string[]} */ outcomes, /** @type {string[]} */ picks) => {
+  reset();
+  /** @type {string[]} */
+  const ran = [];
+  const driver = async (/** @type {{ project: string }} */ { project }) => { releaseLock(cache, lockToken(cache)); ran.push(project); const o = outcomes.shift() ?? 'ready'; if (o === 'ready') mkready(`r${ran.length}`, project); else if (o === 'failed') mkready(`r${ran.length}`, project, 'failed'); return o === 'failed' ? 1 : 0; };
+  const gateImpl = async (/** @type {{ cacheDir: string }} */ { cacheDir }) => { const p = picks.shift(); if (!p) return { ok: false, reason: 'below-threshold' }; return takeLock(cacheDir) ? { ok: true, project: p } : { ok: false, reason: 'locked' }; };
   return { ran, driver, gateImpl };
 };
 
@@ -275,9 +287,10 @@ test('chain with the real gate: stops when a ready run exists; a cooling project
   for (const p of ['a-1', 'b-2', 'c-3']) for (let i = 0; i < 8; i++) put(bank, `work/${p}/log/2025-0${'abc'.indexOf(p[0]) + 1}-${String(i + 1).padStart(2, '0')}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx\n`);
   mkready('old', 'b-2', 'failed');
   assert.ok(takeLock(cache));
+  /** @type {string[]} */
   const ran = [];
-  const driver = async ({ project }) => { releaseLock(cache, lockToken(cache)); ran.push(project); mkready(`r${ran.length}`, project, 'ready', readdirSync(join(bank, 'work', project, 'log'))); return 0; };
-  const gateImpl = o => gate({ ...o, which: () => true, env, ping: async () => true });
+  const driver = async (/** @type {{ project: string }} */ { project }) => { releaseLock(cache, lockToken(cache)); ran.push(project); mkready(`r${ran.length}`, project, 'ready', readdirSync(join(bank, 'work', project, 'log'))); return 0; };
+  const gateImpl = (/** @type {Parameters<typeof gate>[0]} */ o) => gate({ ...o, which: () => true, env, ping: async () => true });
   await runChain({ project: 'a-1', cacheDir: cache, run: driver, gateImpl });
   assert.deepEqual(ran, ['a-1']);
   reset(); rmSync(join(bank, 'work'), { recursive: true, force: true });
@@ -287,7 +300,7 @@ test('chain with the real gate: stops when a ready run exists; a cooling project
 test('chain: the first run in a chain is taken with the lock of the gate; a lock taken by another owner between runs survives and the chain stops (locked)', async () => {
   const f = chainFx([], ['b']);
   assert.ok(takeLock(cache));
-  const driver = async o => { const c = await f.driver(o); assert.ok(takeLock(cache)); return c; };
+  const driver = async (/** @type {{ project: string }} */ o) => { const c = await f.driver(o); assert.ok(takeLock(cache)); return c; };
   assert.equal(await runChain({ project: 'a', cacheDir: cache, run: driver, gateImpl: f.gateImpl }), 0);
   assert.deepEqual(f.ran, ['a']);
   assert.ok(existsSync(lockDir));
@@ -326,7 +339,10 @@ test('curateBg: --once is added to the child argv only for an explicit --project
 
 test('curateBg --bg-run --once: only the explicit project runs although others qualify', async () => {
   const f = chainFx([], ['bb', 'cc']);
-  assert.ok(takeLock(cache)); process.env.BANK_BG_LOCK = lockToken(cache);
+  assert.ok(takeLock(cache));
+  const tok = lockToken(cache);
+  assert.ok(tok);
+  process.env.BANK_BG_LOCK = tok;
   /** @type {string[]} */
   const ran = [];
   /** @type {(opts: Record<string, unknown>) => Promise<number>} */
@@ -339,7 +355,9 @@ test('curateBg --bg-run: refreshes lock pid from exited parent to live child pid
   reset();
   const dead = spawnSync('node', ['-e', ''], { stdio: 'ignore' }).pid;
   assert.ok(takeLock(cache, Date.now(), dead));
-  process.env.BANK_BG_LOCK = lockToken(cache);
+  const tok = lockToken(cache);
+  assert.ok(tok);
+  process.env.BANK_BG_LOCK = tok;
   let seenPid = null;
   const driver = async () => { seenPid = lockPid(cache); releaseLock(cache, lockToken(cache)); return 0; };
   try { assert.equal(await curateBg(['--bg-run', '--project', 'demo', '--once'], { driver }), 0); } finally { delete process.env.BANK_BG_LOCK; delete process.env.BANK_BG; }

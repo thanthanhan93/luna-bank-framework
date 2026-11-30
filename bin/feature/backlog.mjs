@@ -22,17 +22,40 @@ const TODO_USAGE = 'usage: bank backlog todo <id> (--add "<text>" | --done <n> |
 const TODO_FLAGS = new Set(['--done', '--add', '--replace']);
 const VALUE_FLAGS = ['--id', '--source', '--intent', '--kind', '--parent', '--evidence', '--assignee', '--waits-on', '--dispatch', '--comment', '--reason', '--by', '--done', '--add', '--branch', '--checkout', '--measure', '--cause', '--catchable'];
 const TWO_VALUE_FLAGS = ['--replace'];
-const badFlagVal = v => v === undefined || v.startsWith('--') || !String(v).trim();
+const badFlagVal = (/** @type {string | undefined} */ v) => v === undefined || v.startsWith('--') || !String(v).trim();
 // eslint-disable-next-line no-control-regex -- strips ASCII control chars from single-line fields
-const oneLine = s => String(s || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
+const oneLine = (/** @type {unknown} */ s) => String(s || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
 // eslint-disable-next-line no-control-regex -- rejects ASCII control chars in tokens
-const badToken = s => badFlagVal(s) || /[\x00-\x20\x7f]/.test(s);
-const isListWaitsOn = v => /^\[.*\]$/.test(String(v || '').trim());
+const badToken = (/** @type {string | undefined} */ s) => badFlagVal(s) || /[\x00-\x20\x7f]/.test(/** @type {string} */ (s));
+const isListWaitsOn = (/** @type {unknown} */ v) => /^\[.*\]$/.test(String(v || '').trim());
 
-const resolveAuthor = ({ hasFlag, flag }) => (hasFlag('--by') ? flag('--by').trim() : readRoleEntry(orcaTerminalHandle())?.role || 'user');
+const resolveAuthor = (/** @type {{ hasFlag: (k: string) => boolean, flag: (k: string) => string }} */ { hasFlag, flag }) => (hasFlag('--by') ? flag('--by').trim() : readRoleEntry(orcaTerminalHandle())?.role || 'user');
 
-function parseVerbArgs(args) {
-  const positional = [], seen = new Set(), single = new Map(), pairs = new Map();
+/**
+ * @typedef {{
+ *   proj: string,
+ *   d: string,
+ *   p: (id: string) => string,
+ *   c: (id: string) => string,
+ *   args: string[],
+ *   hasFlag: (k: string) => boolean,
+ *   flag: (k: string) => string,
+ *   flags: (k: string) => (string | undefined)[],
+ *   pairFlags: (k: string) => Array<[string | undefined, string | undefined]>,
+ *   seen: Set<string>,
+ *   positional: string[],
+ * }} BacklogCtx
+ */
+
+function parseVerbArgs(/** @type {string[]} */ args) {
+  /** @type {string[]} */
+  const positional = [];
+  /** @type {Set<string>} */
+  const seen = new Set();
+  /** @type {Map<string, (string | undefined)[]>} */
+  const single = new Map();
+  /** @type {Map<string, Array<[string | undefined, string | undefined]>>} */
+  const pairs = new Map();
   for (let i = 0; i < args.length; i++) {
     const k = args[i];
     if (!k.startsWith('--')) { positional.push(k); continue; }
@@ -40,7 +63,7 @@ function parseVerbArgs(args) {
     if (TWO_VALUE_FLAGS.includes(k)) {
       const a = args[i + 1], b = a !== undefined && !a.startsWith('--') ? args[i + 2] : undefined;
       if (!pairs.has(k)) pairs.set(k, []);
-      pairs.get(k).push([a, b]);
+      /** @type {Array<[string | undefined, string | undefined]>} */ (pairs.get(k)).push([a, b]);
       if (a !== undefined && !a.startsWith('--')) {
         i++;
         if (b !== undefined && !b.startsWith('--')) i++;
@@ -48,18 +71,18 @@ function parseVerbArgs(args) {
     } else if (VALUE_FLAGS.includes(k)) {
       const v = args[i + 1];
       if (!single.has(k)) single.set(k, []);
-      single.get(k).push(v);
+      /** @type {(string | undefined)[]} */ (single.get(k)).push(v);
       if (v !== undefined && !v.startsWith('--')) i++;
     }
   }
-  const hasFlag = k => seen.has(k);
-  const flag = k => (single.has(k) ? single.get(k)[0] : '');
-  const flags = k => single.get(k) ?? [];
-  const pairFlags = k => pairs.get(k) ?? [];
+  const hasFlag = (/** @type {string} */ k) => seen.has(k);
+  const flag = (/** @type {string} */ k) => (single.has(k) ? /** @type {string} */ (/** @type {(string | undefined)[]} */ (single.get(k))[0]) : '');
+  const flags = (/** @type {string} */ k) => single.get(k) ?? [];
+  const pairFlags = (/** @type {string} */ k) => pairs.get(k) ?? [];
   return { hasFlag, flag, flags, pairFlags, seen, positional };
 }
 
-function listCleanupLines(proj, all) {
+function listCleanupLines(/** @type {string} */ proj, /** @type {ReturnType<typeof items>} */ all) {
   const out = all.filter(x => x.state === 'idle').map(x => `idle link: ${x.id} [${x.reason}] ${x.owner} (backlog release ${x.id})`);
   for (const id of doneParents(proj)) out.push(`${id}: all children done`);
   const todoMax = cfg('backlog.done_todo_max_count');
@@ -70,7 +93,7 @@ function listCleanupLines(proj, all) {
   return out;
 }
 
-function listVerb(X) {
+function listVerb(/** @type {BacklogCtx} */ X) {
   const all = items(X.proj);
   all.sort(byTaken);
   const openIds = new Set(all.map(x => x.id));
@@ -82,6 +105,7 @@ function listVerb(X) {
       if (last) console.log(`    blocked: ${clip(last.replace(/^-\s*/, ''), 100)}`);
     }
   }
+  /** @type {string[]} */
   let cl = [];
   try { cl = listCleanupLines(X.proj, all); } catch {}
   if (cl.length) {
@@ -92,12 +116,12 @@ function listVerb(X) {
   return 0;
 }
 
-function showVerb(X, a) {
+function showVerb(/** @type {BacklogCtx} */ X, /** @type {string} */ a) {
   process.stdout.write(formatShow(readFileSync(X.p(a), 'utf8'), a));
   return 0;
 }
 
-async function validateMetaFlags(verb, { hasFlag, flag }) {
+async function validateMetaFlags(/** @type {string} */ verb, /** @type {{ hasFlag: (k: string) => boolean, flag: (k: string) => string }} */ { hasFlag, flag }) {
   let measure = '', cause = '', catchable = '';
   if (hasFlag('--measure')) {
     const raw = flag('--measure');
@@ -120,7 +144,7 @@ async function validateMetaFlags(verb, { hasFlag, flag }) {
   return { ok: true, measure, cause, catchable };
 }
 
-async function addVerb(X) {
+async function addVerb(/** @type {BacklogCtx} */ X) {
   const { proj, d, p, c, hasFlag, flag, positional } = X;
   const kind = flag('--kind');
   if (!KINDS.includes(kind)) { console.error(`${ADD_USAGE}`); return 2; }
@@ -172,7 +196,8 @@ async function addVerb(X) {
     try {
       writeFileSync(p(id), `---\n${fmLines.join('\n')}\n---\n${body}`, { flag: 'wx' });
     } catch (e) {
-      if (e.code === 'EEXIST') { console.error(`${id} exists; pick another --id`); return 2; }
+      const err = /** @type {NodeJS.ErrnoException} */ (e);
+      if (err.code === 'EEXIST') { console.error(`${id} exists; pick another --id`); return 2; }
       throw e;
     }
     return 0;
@@ -182,7 +207,7 @@ async function addVerb(X) {
   console.log(id); return 0;
 }
 
-async function statusVerb(X, a) {
+async function statusVerb(/** @type {BacklogCtx} */ X, /** @type {string} */ a) {
   const { proj, hasFlag, flag, positional } = X;
   const nextArg = positional[1];
   const isEditOnly = !nextArg && (hasFlag('--intent') || hasFlag('--waits-on') || hasFlag('--measure') || hasFlag('--cause') || hasFlag('--catchable'));
@@ -223,7 +248,7 @@ export function applyStatus(X, a, { isEditOnly, nextArg, author } = {}) {
 
   return mutateItem(proj, a, content => {
     const { fm, body } = parse(content);
-    const cur = STATUSES.includes(fm?.status) ? fm.status : '';
+    const cur = fm && STATUSES.includes(/** @type {string} */ (fm.status)) ? /** @type {string} */ (fm.status) : '';
     if (fm && Object.hasOwn(fm, 'waits-on') && typeof fm['waits-on'] !== 'string' && !(hasFlag('--waits-on') && (isEditOnly || nextArg === 'todo'))) {
       return { ok: false, code: 2, error: `bank: backlog status: ${a}: malformed waits-on (expected string, not a list)` };
     }
@@ -252,7 +277,7 @@ export function applyStatus(X, a, { isEditOnly, nextArg, author } = {}) {
 
     const next = isEditOnly
       ? deriveLane(proj, { status: cur, intent, waitsOn })
-      : (DISPATCHER_LANES.has(nextArg) || (!hasFlag('--intent') && !hasFlag('--waits-on') && nextArg === 'triage'))
+      : (DISPATCHER_LANES.has(/** @type {string} */ (nextArg)) || (!hasFlag('--intent') && !hasFlag('--waits-on') && nextArg === 'triage'))
         ? nextArg
         : deriveLane(proj, { status: '', intent, waitsOn });
 
@@ -260,7 +285,8 @@ export function applyStatus(X, a, { isEditOnly, nextArg, author } = {}) {
     if (hasFlag('--measure')) nextContent = setMeasure(nextContent, oneLine(flag('--measure')));
     if (hasFlag('--cause')) nextContent = setCause(nextContent, oneLine(flag('--cause')));
     if (hasFlag('--catchable')) nextContent = setCatchable(nextContent, oneLine(flag('--catchable')));
-    const kv = { status: next, 'waits-on': next === 'todo' ? waitsOn : null };
+    /** @type {Record<string, string | null>} */
+    const kv = { status: /** @type {string} */ (next), 'waits-on': next === 'todo' ? waitsOn : null };
     if (next === 'running' && dispatchId) kv.dispatch = dispatchId;
     nextContent = setFm(nextContent, kv);
     if (commentText) nextContent = appendComment(nextContent, formatComment(resolvedAuthor, commentText));
@@ -268,7 +294,7 @@ export function applyStatus(X, a, { isEditOnly, nextArg, author } = {}) {
   });
 }
 
-function assignVerb(X, a) {
+function assignVerb(/** @type {BacklogCtx} */ X, /** @type {string} */ a) {
   const { proj, hasFlag, flag, positional } = X;
   const agent = positional[1];
   if (badToken(agent)) { console.error('bank: backlog assign: missing or invalid <agent>'); return 2; }
@@ -293,7 +319,7 @@ function assignVerb(X, a) {
   return 0;
 }
 
-function commentVerb(X, a) {
+function commentVerb(/** @type {BacklogCtx} */ X, /** @type {string} */ a) {
   const { proj, hasFlag, flag, positional } = X;
   const text = positional.slice(1).join(' ').replace(/[\r\n]+/g, ' ').trim();
   if (!text) { console.error('bank: backlog comment: missing "<text>"'); return 2; }
@@ -308,11 +334,11 @@ function commentVerb(X, a) {
   return 0;
 }
 
-function parseTodoDone(doneRaw) {
+function parseTodoDone(/** @type {(string | undefined)[]} */ doneRaw) {
   const done = [];
   for (const v of doneRaw) {
     if (badFlagVal(v)) return { ok: false, error: 'bank: backlog todo: --done needs a 1-based open todo index' };
-    for (const s of v.split(',').map(x => x.trim())) {
+    for (const s of /** @type {string} */ (v).split(',').map(x => x.trim())) {
       if (!/^\d+$/.test(s)) return { ok: false, error: 'bank: backlog todo: --done needs a 1-based open todo index' };
       done.push(Number(s));
     }
@@ -320,23 +346,23 @@ function parseTodoDone(doneRaw) {
   return { ok: true, done };
 }
 
-function parseTodoReplace(replaceRaw) {
+function parseTodoReplace(/** @type {Array<[string | undefined, string | undefined]>} */ replaceRaw) {
   const replace = [];
   for (const [idxRaw, textRaw] of replaceRaw) {
-    if (badFlagVal(idxRaw) || !/^\d+$/.test(idxRaw.trim())) {
+    if (badFlagVal(idxRaw) || !/^\d+$/.test(/** @type {string} */ (idxRaw).trim())) {
       return { ok: false, error: 'bank: backlog todo: --replace needs a 1-based open todo index' };
     }
     if (badFlagVal(textRaw)) {
       return { ok: false, error: 'bank: backlog todo: --replace needs non-empty replacement text' };
     }
-    const text = textRaw.replace(/[\r\n]+/g, ' ').trim();
+    const text = /** @type {string} */ (textRaw).replace(/[\r\n]+/g, ' ').trim();
     if (!text) return { ok: false, error: 'bank: backlog todo: --replace needs non-empty replacement text' };
-    replace.push({ index: Number(idxRaw.trim()), text });
+    replace.push({ index: Number(/** @type {string} */ (idxRaw).trim()), text });
   }
   return { ok: true, replace };
 }
 
-function todoVerb(X, a) {
+function todoVerb(/** @type {BacklogCtx} */ X, /** @type {string} */ a) {
   const { proj, flags, pairFlags, seen, positional } = X;
   for (const f of seen) if (!TODO_FLAGS.has(f)) { console.error(`bank: backlog todo: unknown flag ${f}`); return 2; }
   if (positional.length > 1) { console.error(TODO_USAGE); return 2; }
@@ -345,7 +371,7 @@ function todoVerb(X, a) {
   const parsedDone = parseTodoDone(doneRaw);
   if (!parsedDone.ok) { console.error(parsedDone.error); return 2; }
   for (const v of addRaw) if (badFlagVal(v)) { console.error('bank: backlog todo: --add needs non-empty text'); return 2; }
-  const add = addRaw.map(v => v.replace(/[\r\n]+/g, ' ').trim());
+  const add = addRaw.map(v => /** @type {string} */ (v).replace(/[\r\n]+/g, ' ').trim());
   const parsedReplace = parseTodoReplace(replaceRaw);
   if (!parsedReplace.ok) { console.error(parsedReplace.error); return 2; }
   const res = mutateItem(proj, a, content => updateTodos(content, { done: parsedDone.done, add, replace: parsedReplace.replace }));
@@ -354,7 +380,7 @@ function todoVerb(X, a) {
   return 0;
 }
 
-function explicitClaimTarget(X, a) {
+function explicitClaimTarget(/** @type {BacklogCtx} */ X, /** @type {string} */ a) {
   const { hasFlag, flag } = X;
   if (!hasFlag('--branch') || !hasFlag('--checkout')) {
     console.error('bank: backlog claim: --branch and --checkout must be used together');
@@ -372,7 +398,7 @@ function explicitClaimTarget(X, a) {
   return { me, cd };
 }
 
-function currentClaimTarget(a) {
+function currentClaimTarget(/** @type {string} */ a) {
   const [gd, cd] = git('rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir').split('\n');
   if (gd && gd === cd) { console.error(`bank: backlog: ${a}: main checkout refused; git -C ${git('rev-parse', '--show-toplevel') || '.'} worktree add .worktrees/<branch> -b <branch>, then claim ${a} from there`); return { code: 1 }; }
   const me = claimKey();
@@ -380,7 +406,7 @@ function currentClaimTarget(a) {
   return { me, cd };
 }
 
-function claimVerb(X, a) {
+function claimVerb(/** @type {BacklogCtx} */ X, /** @type {string} */ a) {
   const { proj, d, p, c } = X;
   const target = X.hasFlag('--branch') || X.hasFlag('--checkout')
     ? explicitClaimTarget(X, a)
@@ -388,17 +414,18 @@ function claimVerb(X, a) {
   if (target.code) return target.code;
   const { me, cd } = target;
   const t = join(d, `.tmp-${process.pid}-${randomUUID()}`);
-  writeFileSync(t, linkText(me, cd));
+  writeFileSync(t, linkText(/** @type {string} */ (me), /** @type {string} */ (cd)));
   try {
     return withItemLock(proj, a, () => {
       try {
         linkSync(t, c(a));
         if (!existsSync(p(a))) { unlinkSync(c(a)); console.error(`bank: backlog: ${a} was just done`); return 2; }
-        appendAction({ project: proj, branch: me, item: a, action: 'backlog:claim', detail: me });
+        appendAction({ project: proj, branch: /** @type {string} */ (me), item: a, action: 'backlog:claim', detail: /** @type {string} */ (me) });
         console.log(`claimed ${a} by ${me}`);
         return 0;
       } catch (e) {
-        if (e.code !== 'EEXIST') throw e;
+        const err = /** @type {NodeJS.ErrnoException} */ (e);
+        if (err.code !== 'EEXIST') throw e;
         const owner = ownerOf(proj, a);
         if (owner === me) { console.log(`claimed ${a} by ${me}`); return 0; }
         console.log(`${a} taken by ${owner}`);
@@ -410,7 +437,7 @@ function claimVerb(X, a) {
   }
 }
 
-function releaseVerb(X, a) {
+function releaseVerb(/** @type {BacklogCtx} */ X, /** @type {string} */ a) {
   const { proj, c, args } = X;
   return withItemLock(proj, a, () => {
     const prev = ownerOf(proj, a);
@@ -421,7 +448,7 @@ function releaseVerb(X, a) {
   });
 }
 
-function dropVerb(X, a) {
+function dropVerb(/** @type {BacklogCtx} */ X, /** @type {string} */ a) {
   const { proj, p, c, args } = X;
   return withItemLock(proj, a, () => {
     if (!existsSync(p(a))) { console.error(`unknown item ${a}; run backlog list`); return 2; }
@@ -435,14 +462,14 @@ function dropVerb(X, a) {
   });
 }
 
-function doneVerb(X, a) {
+function doneVerb(/** @type {BacklogCtx} */ X, /** @type {string} */ a) {
   const { proj, d, args, flag } = X;
   const ev = flag('--evidence');
   if (args.includes('--evidence') && (!ev || ev.startsWith('--'))) { console.error('bank: backlog done: --evidence needs a path'); return 2; }
   const res = closeItem(proj, a, /** @type {Parameters<typeof closeItem>[2]} */ (/** @type {unknown} */ ({
     date: today(),
     evidence: ev || 'closed by hand',
-    checkOwner: args.includes('--force') ? null : cur => (cur && cur !== claimKey() ? `${a} taken by ${cur}; --force only if that branch is gone` : ''),
+    checkOwner: args.includes('--force') ? null : (/** @type {string | null} */ cur) => (cur && cur !== claimKey() ? `${a} taken by ${cur}; --force only if that branch is gone` : ''),
   })));
   if (!res.ok) {
     if (res.reason === 'taken') { console.log(res.message); return 1; }
@@ -451,25 +478,27 @@ function doneVerb(X, a) {
     return 2;
   }
   appendAction({ project: proj, item: a, action: 'backlog:done', detail: ev || 'closed by hand' });
-  console.log(`done ${a} -> ${relative(d, res.dest)}`);
+  console.log(`done ${a} -> ${relative(d, /** @type {string} */ (res.dest))}`);
   if (res.warn) console.error(res.warn);
   console.log(DONE_REMINDER);
   return 0;
 }
 
-function backfillKeysVerb(X) {
+function backfillKeysVerb(/** @type {BacklogCtx} */ X) {
   const kp = projectKeyPrefix(X.proj);
   if (!kp.ok) { console.error(kp.error); return 2; }
-  for (const { id, key } of backfillKeys(X.proj, kp.prefix)) console.log(`${id}: ${key}`);
+  for (const { id, key } of backfillKeys(X.proj, /** @type {string} */ (kp.prefix))) console.log(`${id}: ${key}`);
   return 0;
 }
 
+/** @type {Record<string, (X: BacklogCtx, a: string) => number>} */
 const TAKEN_VERBS = { release: releaseVerb, drop: dropVerb, done: doneVerb };
 
 /** @param {string} proj @param {string[]} argv */
 async function backlogCmd(proj, [verb, ...args]) {
   if (!proj || !isProjectName(proj)) { console.error('bank: backlog needs a project (git repo or --project <name>)'); return 2; }
-  const X = { proj, d: bdir(proj), p: id => itemPath(proj, id), c: id => claimPath(proj, id), args, ...parseVerbArgs(args) };
+  /** @type {BacklogCtx} */
+  const X = { proj, d: bdir(proj), p: (/** @type {string} */ id) => itemPath(proj, id), c: (/** @type {string} */ id) => claimPath(proj, id), args, ...parseVerbArgs(args) };
   const a = X.positional[0];
   if (verb === 'list') return listVerb(X);
   if (verb === 'backfill-keys') return backfillKeysVerb(X);
@@ -486,8 +515,8 @@ async function backlogCmd(proj, [verb, ...args]) {
   return Object.hasOwn(TAKEN_VERBS, verb) ? TAKEN_VERBS[verb](X, id) : 2;
 }
 
-export async function backlogMain(args = []) {
-  const allRest = args.filter(x => x !== undefined && x !== null);
+export async function backlogMain(/** @type {(string | null | undefined)[]} */ args = []) {
+  const allRest = /** @type {string[]} */ (args.filter(x => x !== undefined && x !== null));
   if (!existsSync(BANK)) {
     if (allRest[0] === 'sync' && allRest.includes('--bg')) return 0;
     console.error(NO_BANK);
@@ -500,10 +529,10 @@ export async function backlogMain(args = []) {
     return 2;
   }
   if (verb === 'sync') return await syncVerb(proj, allRest.includes('--bg'));
-  try { return await backlogCmd(proj, allRest); } catch (e) { console.error(`bank: backlog: ${e.message}`); return 2; }
+  try { return await backlogCmd(proj, allRest); } catch (e) { const err = /** @type {Error} */ (e); console.error(`bank: backlog: ${err.message}`); return 2; }
 }
 
-async function syncVerb(proj, bg) {
+async function syncVerb(/** @type {string} */ proj, /** @type {boolean} */ bg) {
   if (!proj || !isProjectName(proj)) { console.error('bank: backlog sync: no project'); return 0; }
   if (bg) {
     await spawnBankBg(['backlog', 'sync', '--project', proj], /** @type {Parameters<typeof spawnBankBg>[1]} */ (/** @type {unknown} */ ({ label: 'bank: backlog sync --bg', wait: true })));
@@ -512,6 +541,6 @@ async function syncVerb(proj, bg) {
   try {
     const { syncBacklog } = await import('./backlog-sync.mjs');
     for (const l of syncBacklog(proj).lines) console.log(l);
-  } catch (e) { console.error(`bank: backlog sync: ${e.message}`); }
+  } catch (e) { const err = /** @type {Error} */ (e); console.error(`bank: backlog sync: ${err.message}`); }
   return 0;
 }

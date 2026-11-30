@@ -8,8 +8,8 @@ import { items, linkOf, closeItem, okId, isOpen, doneChecker, mutateItem, derive
 import { appendAction } from '../entity/action-ledger.mjs';
 import { readSyncCache, writeSyncCache, syncKey } from '../entity/cache.mjs';
 
-export function syncBacklog(proj) {
-  const moved = [], lines = [], cache = readSyncCache(BANK), now = new Date().toISOString();
+export function syncBacklog(/** @type {string} */ proj) {
+  const moved = [], lines = [], cache = /** @type {Record<string, Record<string, unknown>>} */ (readSyncCache(BANK)), now = new Date().toISOString();
   for (const item of items(proj, { states: false })) {
     const id = item.id, key = syncKey(proj, id);
     try {
@@ -46,9 +46,9 @@ export function syncBacklog(proj) {
       const last = landing.sort((x, y) => y.number - x.number)[0];
       cache[key] = last ? { pr: last.number, prState: last.state, base: last.baseRefName, at: now, ghOk: true }
         : { pr: null, prState: null, base: res.prs[0]?.baseRefName || '', at: now, ghOk: true };
-    } catch (e) { console.error(`bank: backlog sync: ${id}: ${e.message}`); }
+    } catch (e) { const err = /** @type {Error} */ (e); console.error(`bank: backlog sync: ${id}: ${err.message}`); }
   }
-  try { writeSyncCache(BANK, cache); } catch (e) { console.error(`bank: backlog sync: cache: ${e.message}`); }
+  try { writeSyncCache(BANK, cache); } catch (e) { const err = /** @type {Error} */ (e); console.error(`bank: backlog sync: cache: ${err.message}`); }
   const isDone = doneChecker(proj);
   for (const item of items(proj, { states: false })) {
     if (item.status !== 'todo' || !item.waitsOn) continue;
@@ -64,7 +64,7 @@ export function syncBacklog(proj) {
         return { ok: true, changed: true, content: setFm(content, { status: next, 'waits-on': next === 'todo' ? waitsOn : null }), next, waitsOn };
       }, { failOpenSetup: true });
       if (res.ok && res.changed) lines.push(`${item.id}: todo -> ${res.next} (${res.waitsOn} done)`);
-    } catch (e) { console.error(`bank: backlog sync: ${item.id}: ${e.message}`); }
+    } catch (e) { const err = /** @type {Error} */ (e); console.error(`bank: backlog sync: ${item.id}: ${err.message}`); }
   }
   return { moved, lines };
 }

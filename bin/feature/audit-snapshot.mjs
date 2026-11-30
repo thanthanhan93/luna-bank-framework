@@ -9,7 +9,7 @@ import { appendRows, readHistory, lastSnapshotAt, lastEndedWeek, migrateAudit, H
 import { auditDir, initCacheDir } from '../entity/cache.mjs';
 import { orcaTerminalHandle, resolveHandleRole } from '../entity/role-map.mjs';
 
-const isDue = (bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
+const isDue = (/** @type {string} */ bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
 
 export function spawnJudgeBg({ week = lastEndedWeek(), spawnFn = spawn } = {}) {
   const c = spawnFn(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'audit', 'judge', '--week', week], { detached: true, stdio: 'ignore', env: process.env });
@@ -28,7 +28,7 @@ export async function maybeSpawnJudge({ bank = BANK, due = false, locked = false
   }
 }
 
-export function removeMeasureRows(bank) {
+export function removeMeasureRows(/** @type {string} */ bank) {
   const file = join(bank, HISTORY_REL);
   if (!existsSync(file)) return 0;
   const raw = readFileSync(file, 'utf8');
@@ -60,12 +60,14 @@ export async function snapshot(bank = BANK, now = Date.now()) {
     const collected = await collectRows({ bank, now, history });
     const written = appendRows(bank, collected.rows, new Date(now));
     written.push(...appendRows(bank, [{ kind: 'snapshot', ...(collected.failed.length && { partial: true }) }], new Date(now)));
+    /** @type {Record<string, number>} */
     const counts = {};
     for (const r of written) counts[r.kind] = (counts[r.kind] || 0) + 1;
     return { counts, failed: collected.failed.map(f => `${f.id}: ${f.error}`) };
   } finally { releaseLock(dir, token); }
 }
 
+/** @param {string[]} argv */
 export async function auditMain([sub, ...args]) {
   if (sub !== 'snapshot') { console.error('usage: bank.mjs audit snapshot [--due] [--bg] | audit report [--id x] [--all] [--json] [--offline] | audit report --pr <n> [--json] | audit judge [--week YYYY-Www] [--id J<n>] [--json]'); return 2; }
   const due = args.includes('--due'), bg = args.includes('--bg');
@@ -81,14 +83,14 @@ export async function auditMain([sub, ...args]) {
     } catch {}
     return 0;
   }
-  if (due && !isDue(BANK)) { console.log(`audit snapshot: not due (last ${new Date(lastSnapshotAt(BANK)).toISOString()})`); return 0; }
+  if (due && !isDue(BANK)) { console.log(`audit snapshot: not due (last ${new Date(/** @type {number} */ (lastSnapshotAt(BANK))).toISOString()})`); return 0; }
   try {
     const r = await snapshot(BANK);
     if (r.locked) { console.error('bank: audit snapshot: another snapshot holds the lock'); return 1; }
     const total = readHistory(BANK).length;
-    for (const f of r.failed) console.error(`bank: audit snapshot: measure skipped: ${f}`);
-    console.log(`audit snapshot: ${Object.entries(r.counts).map(([k, n]) => `${k} ${n}`).join(', ') || 'no new rows'} -> ${HISTORY_REL} (${total} rows)`);
+    for (const f of /** @type {string[]} */ (r.failed)) console.error(`bank: audit snapshot: measure skipped: ${f}`);
+    console.log(`audit snapshot: ${Object.entries(/** @type {Record<string, number>} */ (r.counts)).map(([k, n]) => `${k} ${n}`).join(', ') || 'no new rows'} -> ${HISTORY_REL} (${total} rows)`);
     await maybeSpawnJudge({ bank: BANK, due, locked: false });
     return 0;
-  } catch (e) { console.error(`bank: audit snapshot: ${e.message}`); return 1; }
+  } catch (e) { const err = /** @type {Error} */ (e); console.error(`bank: audit snapshot: ${err.message}`); return 1; }
 }

@@ -50,7 +50,7 @@ const setup = ({ link = true, item = '# a\n\n- [ ] merge step\n', cache, isolate
   if (cache) put(bank, '.cache/backlog-sync.json', JSON.stringify(cache));
   return { bank, repo: SHARED_REPO, home: SHARED_HOME, bin: SHARED_BIN, log, cd: SHARED_CD };
 };
-const envOf = (s, extra = {}) => ({
+const envOf = (/** @type {ReturnType<typeof setup>} */ s, extra = {}) => ({
   ...process.env,
   HOME: s.home,
   MEMORY_BANK: s.bank,
@@ -59,7 +59,7 @@ const envOf = (s, extra = {}) => ({
   GH_REPO: JSON.stringify({ defaultBranchRef: { name: 'main' } }),
   ...extra,
 });
-const sync = (s, extra = {}) => {
+const sync = (/** @type {ReturnType<typeof setup>} */ s, extra = {}) => {
   const vars = {
     PATH: `${s.bin}:${BASE}`,
     GH_LOG: s.log,
@@ -68,6 +68,7 @@ const sync = (s, extra = {}) => {
     GH_RC: undefined,
     ...extra,
   };
+  /** @type {Record<string, string | undefined>} */
   const saved = {};
   for (const [k, v] of Object.entries(vars)) {
     saved[k] = Object.hasOwn(process.env, k) ? process.env[k] : undefined;
@@ -82,10 +83,10 @@ const sync = (s, extra = {}) => {
     }
   }
 };
-const syncRaw = (s, extra = {}) => runInProc(RUNNER, ['p'], { env: envOf(s, extra), cwd: s.repo });
-const cacheOf = s => JSON.parse(readFileSync(join(s.bank, '.cache/backlog-sync.json'), 'utf8'));
-const bdir = s => join(s.bank, 'work/p/backlog');
-const pr = (number, state, base = 'main', mergedAt = null) => ({ number, state, baseRefName: base, mergedAt });
+const syncRaw = (/** @type {ReturnType<typeof setup>} */ s, extra = {}) => runInProc(RUNNER, ['p'], { env: envOf(s, extra), cwd: s.repo });
+const cacheOf = (/** @type {ReturnType<typeof setup>} */ s) => JSON.parse(readFileSync(join(s.bank, '.cache/backlog-sync.json'), 'utf8'));
+const bdir = (/** @type {ReturnType<typeof setup>} */ s) => join(s.bank, 'work/p/backlog');
+const pr = (/** @type {number} */ number, /** @type {string} */ state, base = 'main', /** @type {string | null} */ mergedAt = null) => ({ number, state, baseRefName: base, mergedAt });
 
 test('sync: a landing PR merged after link time moves the item to done/ with the Done line and drops link and cache entry', () => {
   const s = setup({ cache: { 'p/a': { pr: 7, prState: 'OPEN', base: 'main', at: 'x', ghOk: true } } });
