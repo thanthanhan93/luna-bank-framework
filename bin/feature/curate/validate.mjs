@@ -48,9 +48,7 @@ export function validate(R, ctx) {
     } else {
       for (const x of v.cands) {
         if (x.label === 'fact') {
-          let bucket = c.fact.get(x.scope);
-          if (!bucket) { bucket = []; c.fact.set(x.scope, bucket); }
-          bucket.push(x);
+          (c.fact.get(x.scope) || /** @type {Array<Record<string, unknown>>} */ (c.fact.set(x.scope, []).get(x.scope))).push(x);
         } else {
           c[/** @type {'lesson' | 'drop'} */ (x.label)].push(x);
         }

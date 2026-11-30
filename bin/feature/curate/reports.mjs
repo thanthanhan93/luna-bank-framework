@@ -16,10 +16,7 @@ import { WRITES } from './schema.mjs';
  * @param {Map<string, unknown>} lg
  * @param {string} target
  */
-export const groupSrc = (lg, target) => {
-  const items = /** @type {string[] | undefined} */ (lg.get(target));
-  return items?.[0] ? logOf(items[0]) : '?';
-};
+export const groupSrc = (lg, target) => /** @type {string[] | undefined} */ (lg.get(target))?.[0] ? logOf(/** @type {string[]} */ (lg.get(target))[0]) : '?';
 /** @param {{ target: string }} r */
 export const reportSlug = r => String(r.target).split('/').pop();
 /** @param {{ target: string }} r */

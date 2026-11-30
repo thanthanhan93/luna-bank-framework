@@ -23,8 +23,8 @@ export function validateBatch(obj, unitsInfo, proj, has) {
   /** @type {Array<Record<string, unknown>>} */
   const cands = [];
   const seen = new Map();
-  /** @type {(cls: string, message: string, src?: string) => void} */
-  const fail = (cls, message, src) => { errors.push({ class: cls, message, ...(src && { src }) }); };
+  /** @type {(cls: string, message: string, src?: string) => unknown} */
+  const fail = (cls, message, src) => errors.push({ class: cls, message, ...(src && { src }) });
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { errors: [{ class: CLASSES.format, message: '(batch): not a JSON object keyed by log file' }], cands };
   const logs = new Set(unitsInfo.map(u => u.log));
   for (const k of Object.keys(obj)) if (!logs.has(k)) fail(CLASSES.format, `${k}: key is not a unit of this batch`);
@@ -34,7 +34,7 @@ export function validateBatch(obj, unitsInfo, proj, has) {
     arr.forEach((c, i) => {
       /** @type {(m: string) => string} */
       const msg = m => `${u.log}: #${i + 1}: ${m}`;
-      if (!c || typeof c !== 'object' || Array.isArray(c)) { fail(CLASSES.format, msg('not an object')); return; }
+      if (!c || typeof c !== 'object' || Array.isArray(c)) return fail(CLASSES.format, msg('not an object'));
       const src = Number.isInteger(c.line) ? `${u.log}:${c.line}` : undefined;
       /** @type {string | null} */
       let invalid = null;

@@ -125,9 +125,8 @@ export function sliceMarkdownSections(content, headings) {
   /** @type {string[]} */
   const collected = [];
   for (const heading of headings) {
-    const sec = sections.get(heading);
-    if (sec !== undefined) {
-      collected.push(sec);
+    if (sections.has(heading)) {
+      collected.push(/** @type {string} */ (sections.get(heading)));
     }
   }
 

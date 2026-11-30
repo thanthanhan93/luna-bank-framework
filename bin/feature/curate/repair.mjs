@@ -82,7 +82,7 @@ function mergeDraftTargets(drafts) {
       continue;
     }
     const keep = out[i].skip === undefined || d.skip !== undefined ? out[i] : d;
-    out[i] = { ...keep, claims: [...new Set([...(out[i].claims || []), .../** @type {unknown[]} */ (d.claims)])] };
+    out[i] = { ...keep, claims: [...new Set([.../** @type {unknown[]} */ (out[i].claims), .../** @type {unknown[]} */ (d.claims)])] };
     merged.push(/** @type {string} */ (d.target));
   }
   return { drafts: out, merged };

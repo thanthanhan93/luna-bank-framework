@@ -113,10 +113,6 @@ function validateSetup() {
    * @param {string} log
    * @param {Record<string, unknown>} [o]
    */
-  /**
-   * @param {string} log
-   * @param {Record<string, unknown>} [o]
-   */
   const c = (log, o) => ({ log, line: 9, section: 's', claim: 'claim', label: 'fact', scope: 'p', ...o });
   return { b, id, d, A, B, C, c };
 }

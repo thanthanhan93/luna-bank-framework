@@ -51,7 +51,7 @@ export async function curateCmd(sub, args) {
       return gitBank(...a);
     } catch (e) {
       const err = /** @type {{ stderr?: string, message?: string }} */ (e);
-      throw new Error(`git ${a.find(x => !x.startsWith('--'))}: ${one(err.stderr || err.message || '')}`);
+      throw new Error(`git ${a.find(x => !x.startsWith('--'))}: ${one(err.stderr || err.message)}`);
     }
   };
   /** @param {string} rel */
