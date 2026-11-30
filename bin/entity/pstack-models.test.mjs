@@ -438,7 +438,7 @@ test('parseModels, renderSheet, modelNames, registryProblems edge cases', () => 
 
   // registryProblems: missing text, comma-separated suffix in agy/claude, regex metacharacter escaping, undefined effort cli
   assert.deepEqual(registryProblems('', tmp()), ['prompts/pstack/models.md: missing or empty']);
-  assert.deepEqual(registryProblems(123, tmp()), ['prompts/pstack/models.md: missing or empty']);
+  assert.deepEqual(registryProblems(/** @type {string} */ (/** @type {unknown} */ (123)), tmp()), ['prompts/pstack/models.md: missing or empty']);
   const d = tmp();
   put(d, 'prompts/agents/a.md', 'm.1+2\n');
   put(d, 'prompts/protocol/dispatch.md', '## Roles\n| role | file |\n| --- | --- |\n| implementer | prompts/agents/a.md |\n');
