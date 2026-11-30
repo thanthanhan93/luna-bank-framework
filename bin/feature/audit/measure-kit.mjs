@@ -5,6 +5,7 @@ export const PI_REMOVAL_WEEK = '2026-W47';
 export const PI_REMOVAL_MONTH = '2026-11';
 export const CLEAN_TYPES = ['merge', 'compress', 'demote', 'promote', 'remove'];
 
+/** @param {unknown} detail */
 export function parseCleanTokens(detail) {
   if (typeof detail !== 'string') return null;
   const before = detail.match(/\bbefore=(\d+)\b/);
@@ -14,23 +15,31 @@ export function parseCleanTokens(detail) {
 }
 export const ISO_WEEK_RE = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
 export const MONTH_RE = /^\d{4}-(?:0[1-9]|1[0-2])$/;
+/** @param {unknown} week */
 export const hasPreRemovalPiWeek = week => typeof week === 'string' && ISO_WEEK_RE.test(week) && week <= PI_REMOVAL_WEEK;
+/** @param {unknown} mo */
 const hasPreRemovalPiMonth = mo => typeof mo === 'string' && MONTH_RE.test(mo) && mo <= PI_REMOVAL_MONTH;
 
+/** @param {number} k @param {number} n */
 export const share = (k, n) => (n ? k / n : null);
 
-export const median = xs => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+/** @param {Array<number | null | undefined>} xs */
+export const median = xs => { if (!xs.length) return null; const s = /** @type {number[]} */ ([...xs]).sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
-export const percentile = (xs, p) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length, Math.ceil(p * s.length)) - 1]; };
+/** @param {Array<number | null | undefined>} xs @param {number} p */
+export const percentile = (xs, p) => { if (!xs.length) return null; const s = /** @type {number[]} */ ([...xs]).sort((a, b) => a - b); return s[Math.min(s.length, Math.ceil(p * s.length)) - 1]; };
 
+/** @param {string} iso */
 const month = iso => String(iso).slice(0, 7);
 
+/** @param {Array<{ date: string, k: number }>} items @param {string} unit */
 export const perMonth = (items, unit) => {
   const m = new Map();
   for (const { date, k } of items) { const g = m.get(month(date)) || { k: 0, n: 0 }; g.k += k; g.n++; m.set(month(date), g); }
   return [...m].sort().map(([mo, g]) => ({ suffix: mo, value: g.k, n: g.n, unit }));
 };
 
+/** @template {Record<string, unknown>} T @param {T[]} rows @param {string} field @returns {T[]} */
 export function latestPer(rows, field) {
   const last = new Map();
   for (const r of rows) {
@@ -40,6 +49,7 @@ export function latestPer(rows, field) {
   return [...last.values()];
 }
 
+/** @type {Record<string, (mine: Array<{ cost?: number | null, costEstimated?: boolean }>) => string[]>} */
 const SESSION_GAP = {
   'claude-code': mine => (mine.some(r => r.cost === null) ? ['router-db'] : []),
   opencode: mine => (mine.length ? [] : ['opencode-db']),
@@ -49,6 +59,7 @@ const SESSION_GAP = {
   ]),
 };
 
+/** @param {any[]} rows @param {(mine: any[], sessions: Set<any>) => number | null} pick @param {string} unit @param {unknown} [period] */
 export function perPlatformSessions(rows, pick, unit, period = rows[0]?.week) {
   const pi = hasPreRemovalPiWeek(period) ? ['pi'] : [];
   return Object.entries(SESSION_GAP).map(([pf, gapOf]) => {
@@ -57,6 +68,7 @@ export function perPlatformSessions(rows, pick, unit, period = rows[0]?.week) {
   });
 }
 
+/** @param {{ stubs?: Array<{ platform: string, writes: string[] }>, logs?: Array<{ date: string, text: string, platform: string, name: string }> }} tree @param {(text: string) => number} perLog @param {string} unit @param {string[]} missing */
 export function perLogMonth(tree, perLog, unit, missing) {
   const seen = new Map();
   for (const stub of tree?.stubs ?? []) if (stub.platform !== 'unknown') for (const name of stub.writes) seen.set(name, new Set([...(seen.get(name) ?? []), stub.platform]));
@@ -66,6 +78,7 @@ export function perLogMonth(tree, perLog, unit, missing) {
   return [...perMonth(items, unit), ...split].map(r => ({ ...r, missing: [...missing, ...(hasPreRemovalPiMonth(r.suffix.slice(0, 7)) ? ['pi'] : [])] }));
 }
 
+/** @template {Record<string, unknown>} T @param {T[]} rows @param {(mine: T[]) => number | null} pick @param {string} unit @param {{ n?: (mine: T[]) => number, period?: unknown }} [opts] */
 export const perPlatform = (rows, pick, unit, { n = r => r.length, period = rows[0]?.week } = {}) => {
   const pi = hasPreRemovalPiWeek(period) ? ['pi'] : [];
   return ['claude-code', 'opencode'].map(pf => {
@@ -74,15 +87,17 @@ export const perPlatform = (rows, pick, unit, { n = r => r.length, period = rows
   });
 };
 
+/** @param {Record<string, Array<Record<string, any>>>} rows @param {(f: any) => number} pick */
 export function perRunFindings(rows, pick) {
   const latest = new Map(latestPer(rows['curate-run'], 'run').map(r => [r.run, r]));
   const runs = [...new Set(rows['curate-end'].map(e => e.run))];
   if (!runs.length) return [];
   const have = runs.map(run => latest.get(run)?.findings).filter(Boolean);
   if (!have.length) return [];
-  return [{ value: have.reduce((a, f) => a + pick(f), 0) / have.length, n: have.length, missing: have.length < runs.length ? ['findings.jsonl'] : [] }];
+  return [{ value: have.reduce((/** @type {number} */ a, f) => a + pick(/** @type {Record<string, any>} */ (f)), 0) / have.length, n: have.length, missing: have.length < runs.length ? ['findings.jsonl'] : [] }];
 }
 
+/** @param {Record<string, Array<Record<string, any>>>} rows @param {string} effect @param {unknown} [period] */
 export function guardFiresPerSession(rows, effect, period = rows['guard-sessions']?.[0]?.week) {
   const v2 = rows.guard.filter(r => r.platform !== undefined);
   if (!v2.length) return rows.guard.length ? [{ value: null, n: 0 }] : [];

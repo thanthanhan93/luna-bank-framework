@@ -22,6 +22,7 @@ test('bank tree exposes current notes and logs', () => {
 
 test('bank tree dates curate writes from git history', () => {
   const bank = mkdtempSync(join(tmpdir(), 'audit-history-'));
+  /** @param {...string} args */
   const git = (...args) => execFileSync('git', args, { cwd: bank, stdio: 'ignore' });
   try {
     git('init', '-q');
@@ -42,22 +43,24 @@ test('bank tree dates curate writes from git history', () => {
 });
 
 test('offline skips measures requiring merged PRs', async () => {
-  const list = /** @type {Parameters<typeof runMeasures>[0]['list']} */ (/** @type {unknown} */ ([{ name: 'example', load: async () => ({ default: { id: 'example', inputs: { kinds: {}, forever: ['prs'] } } }) }]));
+  const list = /** @type {NonNullable<Parameters<typeof runMeasures>[0]>['list']} */ (/** @type {unknown} */ ([{ name: 'example', load: async () => ({ default: { id: 'example', inputs: { kinds: {}, forever: ['prs'] } } }) }]));
   const result = await runMeasures({ bank: tmpdir(), offline: true, list });
   assert.deepEqual(result.skippedMeasures, ['example']);
 });
 
 test('loader failure is reported for its measure without stopping other measures', async () => {
-  const unit = id => /** @type {Parameters<typeof runMeasures>[0]['list'][number]} */ (/** @type {unknown} */ ({ name: id, load: async () => ({ default: { id, unit: 'count', inputs: { kinds: {}, forever: ['prs'] }, window: { days: [0, 7] }, compute: () => [] } }) }));
-  const loaders = /** @type {Parameters<typeof runMeasures>[0]['loaders']} */ (/** @type {unknown} */ ({ prs: () => { throw new Error('merged PRs unavailable'); } }));
+  /** @param {string} id */
+  const unit = id => /** @type {NonNullable<NonNullable<Parameters<typeof runMeasures>[0]>['list']>[number]} */ (/** @type {unknown} */ ({ name: id, load: async () => ({ default: { id, unit: 'count', inputs: { kinds: {}, forever: ['prs'] }, window: { days: [0, 7] }, compute: () => [] } }) }));
+  const loaders = /** @type {NonNullable<Parameters<typeof runMeasures>[0]>['loaders']} */ (/** @type {unknown} */ ({ prs: () => { throw new Error('merged PRs unavailable'); } }));
   const result = await runMeasures({ bank: tmpdir(), list: [unit('a'), unit('b')], loaders });
-  assert.deepEqual(result.results.map(r => [r.id, r.error]), [['a', 'merged PRs unavailable'], ['b', 'merged PRs unavailable']]);
+  assert.deepEqual(result.results.map(r => [r.id, /** @type {{ error?: string }} */ (r).error]), [['a', 'merged PRs unavailable'], ['b', 'merged PRs unavailable']]);
 });
 
 test('a forever loader runs once per report run and every measure reads the same value', async () => {
-  const unit = id => /** @type {Parameters<typeof runMeasures>[0]['list'][number]} */ (/** @type {unknown} */ ({ name: id, load: async () => ({ default: { id, unit: 'count', inputs: { kinds: {}, forever: ['prs'] }, window: { days: [0, 7] }, compute: (_rows, { period, forever }) => [{ period, value: forever.prs.v, n: 1 }] } }) }));
+  /** @param {string} id */
+  const unit = id => /** @type {NonNullable<NonNullable<Parameters<typeof runMeasures>[0]>['list']>[number]} */ (/** @type {unknown} */ ({ name: id, load: async () => ({ default: { id, unit: 'count', inputs: { kinds: {}, forever: ['prs'] }, window: { days: [0, 7] }, compute: (/** @type {unknown} */ _rows, /** @type {{ period: string, forever: { prs: { v: number } } }} */ { period, forever }) => [{ period, value: forever.prs.v, n: 1 }] } }) }));
   let calls = 0;
-  const loaders = /** @type {Parameters<typeof runMeasures>[0]['loaders']} */ (/** @type {unknown} */ ({ prs: () => { calls++; return { v: calls }; } }));
+  const loaders = /** @type {NonNullable<Parameters<typeof runMeasures>[0]>['loaders']} */ (/** @type {unknown} */ ({ prs: () => { calls++; return { v: calls }; } }));
   const result = await runMeasures({ bank: tmpdir(), list: [unit('a'), unit('b')], loaders });
   assert.equal(calls, 1);
   assert.deepEqual(result.results.map(r => [r.id, r.value]), [['a', 1], ['b', 1]]);
@@ -86,6 +89,7 @@ test('repo loader reads the committed prompt tree filtered to *.md', () => {
 
 test('repo loader reads prompts/pstack/ and prompts/agents/ *.md files and excludes non-md files', () => {
   const repo = mkdtempSync(join(tmpdir(), 'audit-prompt-tree-'));
+  /** @param {...string} args */
   const git = (...args) => execFileSync('git', args, { cwd: repo, stdio: 'ignore' });
   try {
     git('init', '-q');
@@ -107,11 +111,13 @@ test('repo loader reads prompts/pstack/ and prompts/agents/ *.md files and exclu
 
 test('bank tree dates notes, logs and guards from their first and last commits', () => {
   const bank = mkdtempSync(join(tmpdir(), 'audit-dates-'));
+  /** @param {...string} args */
   const git = (...args) => execFileSync('git', args, { cwd: bank, stdio: 'ignore' });
   try {
     git('init', '-q'); git('config', 'user.name', 'Test'); git('config', 'user.email', 'test@example.invalid');
     const paths = ['knowledge/global/a.md', 'work/global/log/2026-01-01-1200-test.md', 'guards/global/example/GUARD.md'];
     for (const path of paths) { mkdirSync(join(bank, path, '..'), { recursive: true }); writeFileSync(join(bank, path), 'first'); }
+    /** @param {string} date */
     const commit = date => { git('add', '.'); execFileSync('git', ['commit', '-qm', date], { cwd: bank, env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } }); };
     commit('2026-01-02T12:00:00Z');
     for (const path of paths) writeFileSync(join(bank, path), 'second');
@@ -153,6 +159,7 @@ test('backlog-claims maps worktree directories and claimed branches to item ids'
   const bank = mkdtempSync(join(tmpdir(), 'audit-claims-bank-'));
   const repo = mkdtempSync(join(tmpdir(), 'audit-claims-repo-'));
   const wt = join(repo, '.worktrees', 'feat-alpha');
+  /** @param {string} cwd @param {...string} args */
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: 'ignore' });
   try {
     git(repo, 'init', '-q', '-b', 'main');

@@ -13,15 +13,19 @@ import { latestPer, hasPreRemovalPiWeek, perPlatform, perPlatformSessions, guard
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..', '..');
+/** @param {ReadonlyArray<{ name: string, load: () => Promise<{ default: Record<string, any> }> }>} list */
 const load = list => Promise.all(list.map(async entry => {
-  try { return { entry, unit: (await entry.load()).default }; } catch (e) { return { entry, unit: null, error: e.message }; }
+  try { return { entry, unit: (await entry.load()).default }; } catch (e) { const err = /** @type {Error} */ (e); return { entry, unit: null, error: err.message }; }
 }));
 const collectors = await load(COLLECTORS), measures = await load(MEASURES);
+/** @param {string} dir */
 const files = dir => readdirSync(join(HERE, dir)).filter(f => f.endsWith('.mjs') && !f.endsWith('.test.mjs')).map(f => f.slice(0, -4)).sort();
 
+/** @param {string[]} declared @param {string} p */
 const covers = (declared, p) => declared.some(a => a === p || a.startsWith(`${p}.`) || p.startsWith(`${a}.`));
 const COMMON = new Set(['week', 'at', 'v', 'kind', 'key']);
 
+/** @param {unknown} value @param {string[]} declared @param {string} [path] @returns {unknown} */
 const guarded = (value, declared, path = '') => {
   if (value === null || typeof value !== 'object') return value;
   return new Proxy(value, { get(t, k, r) {
@@ -34,8 +38,9 @@ const guarded = (value, declared, path = '') => {
   } });
 };
 
+/** @param {{ inputs: { kinds: Record<string, string[]> } }} unit @param {Record<string, unknown>} rows */
 const guardedRows = (unit, rows) => new Proxy(rows, { get(t, k) {
-  if (typeof k === 'symbol') return t[k];
+  if (typeof k === 'symbol') return /** @type {Record<symbol, unknown>} */ (t)[k];
   if (!Object.hasOwn(unit.inputs.kinds, k)) throw new Error(`read of undeclared kind ${k}`);
   return guarded(t[k], unit.inputs.kinds[k]);
 } });
@@ -54,17 +59,18 @@ for (const { entry, unit, error } of measures) {
     assert.equal(unit.id, entry.name);
     for (const [kind, fields] of Object.entries(unit.inputs.kinds)) {
       assert.ok(Object.hasOwn(KIND_TABLE, kind), `kind ${kind}`);
-      const have = new Set(schemaPaths(KIND_TABLE[kind].fields[KIND_TABLE[kind].v]));
+      const table = /** @type {Record<string, { v: number, fields: Record<number, Record<string, unknown>> }>} */ (KIND_TABLE);
+      const have = new Set(schemaPaths(table[kind].fields[table[kind].v]));
       for (const f of fields) assert.ok(have.has(f), `${kind}.${f} is not in the current schema`);
     }
     const sample = Object.fromEntries(Object.keys(unit.inputs.kinds).map(k => [k, [{ ...sampleRow(k), week: '2026-W45', at: '2026-11-10T00:00:00.000Z' }]]));
-    assert.doesNotThrow(() => unit.compute(guardedRows(unit, sample), { now: 0, forever: {} }));
+    assert.doesNotThrow(() => unit.compute(guardedRows(/** @type {{ inputs: { kinds: Record<string, string[]> } }} */ (unit), sample), { now: 0, forever: {} }));
   });
 
   test(`measure ${entry.name}: every golden case gives its expected results`, () => {
     assert.ok(unit, `measure ${entry.name} has no loadable file: ${error}`);
     assert.ok(unit.cases.length >= 1, 'at least one golden case');
-    for (const c of unit.cases) assert.deepEqual(runMeasure(unit, c.rows, { now: c.now, forever: c.forever }), c.expected.map(r => unit.current ? { ...r, current: true } : r));
+    for (const c of unit.cases) assert.deepEqual(runMeasure(/** @type {Parameters<typeof runMeasure>[0]} */ (unit), c.rows, { now: c.now, forever: c.forever }), c.expected.map(/** @param {Record<string, unknown>} r */ r => unit.current ? { ...r, current: true } : r));
   });
 }
 
@@ -139,23 +145,23 @@ test('pi removal cutoff: inclusive 2026-W47 / 2026-11 boundary and week/month sh
   assert.equal(hasPreRemovalPiWeek('2026-W47'), true);
   assert.equal(hasPreRemovalPiWeek('2026-W48'), false);
   for (const bad of ['', '2026-11', '2026', '2026-W00', '2026-W54', '2026-W5', '2026-W47-1', 'all', 'days-0-0', null, undefined, 2026]) {
-    assert.equal(hasPreRemovalPiWeek(bad), false, `rejects invalid week ${JSON.stringify(bad)}`);
+    assert.equal(hasPreRemovalPiWeek(/** @type {string} */ (bad)), false, `rejects invalid week ${JSON.stringify(bad)}`);
   }
 
   const sessRows = [{ platform: 'claude-code', session: 's1', cost: 1, week: '2026-W47' }];
-  assert.deepEqual(perPlatformSessions(sessRows, rs => rs.length, 'n', '2026-W47').map(r => r.missing), [['pi'], ['pi', 'opencode-db'], ['pi', 'agy-data']]);
-  assert.deepEqual(perPlatformSessions(sessRows, rs => rs.length, 'n', '2026-W48').map(r => r.missing), [[], ['opencode-db'], ['agy-data']]);
-  assert.deepEqual(perPlatformSessions(sessRows, rs => rs.length, 'n', '2026-11').map(r => r.missing), [[], ['opencode-db'], ['agy-data']], 'non-week period is never treated as pre-removal week');
+  assert.deepEqual(perPlatformSessions(sessRows, /** @param {unknown[]} rs */ rs => rs.length, 'n', '2026-W47').map(r => r.missing), [['pi'], ['pi', 'opencode-db'], ['pi', 'agy-data']]);
+  assert.deepEqual(perPlatformSessions(sessRows, /** @param {unknown[]} rs */ rs => rs.length, 'n', '2026-W48').map(r => r.missing), [[], ['opencode-db'], ['agy-data']]);
+  assert.deepEqual(perPlatformSessions(sessRows, /** @param {unknown[]} rs */ rs => rs.length, 'n', '2026-11').map(r => r.missing), [[], ['opencode-db'], ['agy-data']], 'non-week period is never treated as pre-removal week');
 
   const platRows = [{ platform: 'claude-code', week: '2026-W47' }];
-  assert.deepEqual(perPlatform(platRows, rs => rs.length, 'n', { period: '2026-W47' }).map(r => r.missing), [['pi'], ['pi', 'source']]);
-  assert.deepEqual(perPlatform(platRows, rs => rs.length, 'n', { period: '2026-W48' }).map(r => r.missing), [[], ['source']]);
-  assert.deepEqual(perPlatform(platRows, rs => rs.length, 'n', { period: '' }).map(r => r.missing), [[], ['source']]);
+  assert.deepEqual(perPlatform(platRows, /** @param {unknown[]} rs */ rs => rs.length, 'n', { period: '2026-W47' }).map(r => r.missing), [['pi'], ['pi', 'source']]);
+  assert.deepEqual(perPlatform(platRows, /** @param {unknown[]} rs */ rs => rs.length, 'n', { period: '2026-W48' }).map(r => r.missing), [[], ['source']]);
+  assert.deepEqual(perPlatform(platRows, /** @param {unknown[]} rs */ rs => rs.length, 'n', { period: '' }).map(r => r.missing), [[], ['source']]);
 
   const gRows = { guard: [{ v: 2, platform: 'claude-code', guard: 'gd', effects: { block: 1 } }], 'guard-sessions': [{ platform: 'claude-code', sessions: 2, week: '2026-W47' }, { platform: 'opencode', sessions: 1, week: '2026-W47' }] };
-  assert.deepEqual(guardFiresPerSession(gRows, 'block', '2026-W47').map(r => r.missing), [['eval-rule', 'pi-split'], ['eval-rule']]);
-  assert.deepEqual(guardFiresPerSession(gRows, 'block', '2026-W48').map(r => r.missing), [['eval-rule'], ['eval-rule']]);
-  assert.deepEqual(guardFiresPerSession(gRows, 'block', '2026-11').map(r => r.missing), [['eval-rule'], ['eval-rule']]);
+  assert.deepEqual(guardFiresPerSession(gRows, 'block', '2026-W47').map(r => /** @type {{ missing?: string[] }} */ (r).missing), [['eval-rule', 'pi-split'], ['eval-rule']]);
+  assert.deepEqual(guardFiresPerSession(gRows, 'block', '2026-W48').map(r => /** @type {{ missing?: string[] }} */ (r).missing), [['eval-rule'], ['eval-rule']]);
+  assert.deepEqual(guardFiresPerSession(gRows, 'block', '2026-11').map(r => /** @type {{ missing?: string[] }} */ (r).missing), [['eval-rule'], ['eval-rule']]);
 
   const tree = { logs: [{ name: 'a.md', date: '2026-11-30', platform: 'claude-code', text: 'x' }, { name: 'b.md', date: '2026-12-01', platform: 'claude-code', text: 'x' }, { name: 'c.md', date: 'bad-date', platform: 'claude-code', text: 'x' }], stubs: [] };
   const bySuffix = Object.fromEntries(perLogMonth(tree, () => 1, 'count', ['harm']).map(r => [r.suffix, r.missing]));
@@ -166,11 +172,11 @@ test('pi removal cutoff: inclusive 2026-W47 / 2026-11 boundary and week/month sh
 
 test('perPlatformSessions agy missing flags: cost-estimated and cost', () => {
   const est = [{ platform: 'agy', session: 'a1', cost: 2.5, costEstimated: true, week: '2026-W48' }];
-  assert.deepEqual(perPlatformSessions(est, rs => rs.reduce((a, r) => a + r.cost, 0), 'usd', '2026-W48')[2], {
+  assert.deepEqual(perPlatformSessions(est, /** @param {Array<{ cost: number }>} rs */ rs => rs.reduce((a, r) => a + r.cost, 0), 'usd', '2026-W48')[2], {
     suffix: 'agy', value: 2.5, n: 1, unit: 'usd', missing: ['cost-estimated'],
   });
   const unk = [{ platform: 'agy', session: 'a2', cost: null, costEstimated: true, week: '2026-W48' }];
-  assert.deepEqual(perPlatformSessions(unk, rs => (rs.some(r => r.cost === null) ? null : 0), 'usd', '2026-W48')[2], {
+  assert.deepEqual(perPlatformSessions(unk, /** @param {Array<{ cost: number | null }>} rs */ rs => (rs.some(r => r.cost === null) ? null : 0), 'usd', '2026-W48')[2], {
     suffix: 'agy', value: null, n: 1, unit: 'usd', missing: ['cost', 'cost-estimated'],
   });
 });

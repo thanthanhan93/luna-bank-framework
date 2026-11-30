@@ -8,11 +8,13 @@ import { runMeasure } from './measure-run.mjs';
 import { line, reportMain } from './report.mjs';
 import measure from './measure/orchestrate-prompt-bytes.mjs';
 
+/** @param {string} week @param {string} session @param {number} cost @param {string} [platform] */
 const scRow = (week, session, cost, platform = 'claude-code') => JSON.stringify({
   v: 1, kind: 'session-cost', key: `${platform}|${session}|main`, week, at: '2026-11-10T00:00:00.000Z',
   platform, session, agent: 'main', model: 'm', project: 'p', directory: '/p',
   cost, tokens: { in: 10, out: 1, cacheRead: 80, cacheWrite: 10 }, unmatched: 0,
 });
+/** @param {string} bank @param {string[]} lines */
 const writeHistory = (bank, lines) => {
   const file = join(bank, HISTORY_REL);
   mkdirSync(join(file, '..'), { recursive: true });
@@ -21,12 +23,14 @@ const writeHistory = (bank, lines) => {
 
 test('current tree measure marks its result and report line', () => {
   const [result] = runMeasure(measure, {}, { now: 0, forever: { repo: { promptTree: '100644 blob abc 42\tprompts/pstack/bank.md' } } });
-  assert.equal(result.current, true);
+  assert.equal(/** @type {{ current?: boolean }} */ (result).current, true);
   assert.match(line(result), /\(current\)$/);
 });
 
 test('JSON report names offline skipped measures', async () => {
-  const old = console.log, lines = [];
+  const old = console.log;
+  /** @type {unknown[]} */
+  const lines = [];
   console.log = x => lines.push(x);
   try {
     assert.equal(await reportMain(['--json', '--all', '--offline'], '/nonexistent'), 0);
@@ -87,7 +91,7 @@ test('audit report without a user-set bar shows each measure number with no pass
   const json = runT(b, 'audit', 'report', '--id', 'session-cost-usd-per-week', '--json');
   assert.equal(json.status, 0, json.stderr);
   const parsed = JSON.parse(json.stdout);
-  const row = parsed.results.find(r => r.id === 'session-cost-usd-per-week.claude-code');
+  const row = parsed.results.find(/** @param {{ id: string }} r */ r => r.id === 'session-cost-usd-per-week.claude-code');
   assert.equal(row.value, 6);
   assert.equal(row.n, 1);
   assert.equal(row.unit, 'usd');

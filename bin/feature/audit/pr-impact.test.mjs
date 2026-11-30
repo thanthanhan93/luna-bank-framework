@@ -9,27 +9,34 @@ import fixPrsMeasure from './measure/fix-prs-per-merged-pr.mjs';
 import correctsMeasure from './measure/corrects-lines-per-month.mjs';
 import { reportMain } from './report.mjs';
 
+/** @param {string} week @param {string} session @param {number | null} cost @param {string} [platform] @param {Record<string, unknown>} [extra] */
 const scRow = (week, session, cost, platform = 'claude-code', extra = {}) => JSON.stringify({
   v: 1, kind: 'session-cost', key: `${platform}|${session}|main`, week, at: '2026-11-10T00:00:00.000Z',
   platform, session, agent: 'main', model: 'm', project: 'p', directory: '/p',
   cost, tokens: { in: 10, out: 1, cacheRead: 80, cacheWrite: 10 }, unmatched: 0, ...extra,
 });
 
+/** @param {string} bank @param {string[]} lines */
 const writeHistory = (bank, lines) => {
   const file = join(bank, HISTORY_REL);
   mkdirSync(join(file, '..'), { recursive: true });
   writeFileSync(file, lines.join('\n') + '\n');
 };
 
+/** @param {string} bank @param {string} proj @param {string} month @param {Array<Record<string, unknown>>} rows */
 const writeLedger = (bank, proj, month, rows) => {
   const dir = join(bank, 'work', proj, 'ledger');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, `${month}.jsonl`), rows.map(r => JSON.stringify(r)).join('\n') + '\n');
 };
 
+/** @param {string[]} args @param {string} bank @param {Record<string, unknown>} [opts] */
 async function runReport(args, bank, opts) {
   const oldLog = console.log, oldErr = console.error;
-  const out = [], err = [];
+  /** @type {string[]} */
+  const out = [];
+  /** @type {string[]} */
+  const err = [];
   console.log = (...xs) => out.push(xs.join(' '));
   console.error = (...xs) => err.push(xs.join(' '));
   try {
@@ -86,6 +93,7 @@ test('full happy path: prints all fields, before/after series around merge, sess
     scRow('2026-W45', 'ses_o1', 1.5, 'opencode'),
   ]);
   const gh = {
+    /** @param {unknown} _cwd @param {number} n */
     prView: (_cwd, n) => (n === 100 ? pr : null),
     mergedPrs: () => [
       { number: 100, title: pr.title, mergedAt: pr.mergedAt },
@@ -187,6 +195,7 @@ test('two PRs merged in one week lists the other PR in same-period PRs and omits
   const prA = { number: 401, title: 'feat: first', headRefName: 'b-a', mergedAt: '2026-11-10T10:00:00Z', state: 'MERGED', files: [{ path: 'bin/a.mjs' }] };
   const prB = { number: 402, title: 'fix: second', headRefName: 'b-b', mergedAt: '2026-11-14T10:00:00Z', state: 'MERGED', files: [{ path: 'bin/b.mjs' }] };
   const gh = {
+    /** @param {unknown} _cwd @param {number} n */
     prView: (_cwd, n) => (n === 401 ? prA : null),
     mergedPrs: () => [
       { number: 401, title: prA.title, mergedAt: prA.mergedAt },
@@ -216,6 +225,7 @@ test('fix item with Cause: PR 642 cites PR 642 but not PR 64', async () => {
   put(bank, 'work/proj/backlog/done/fix-64-done-2026-11-12.md', '---\nkind: fix\n---\n# F2\nCause: PR #64\nTodo:\n');
   put(bank, 'work/proj/backlog/feat-not-fix.md', '---\nkind: feat\n---\n# F3\nCause: PR 64\nTodo:\n');
   const gh = {
+    /** @param {unknown} _cwd @param {number} n */
     prView: (_cwd, n) => ({ number: n, title: `pr ${n}`, headRefName: `br-${n}`, mergedAt: '2026-11-12T10:00:00Z', state: 'MERGED', files: [] }),
     mergedPrs: () => [],
   };

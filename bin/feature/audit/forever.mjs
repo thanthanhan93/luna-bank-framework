@@ -23,6 +23,7 @@ import { CURATE_COMMIT_PREFIX } from '../curate/commit.mjs';
 
 const PR_FIELDS = ['number', 'title', 'createdAt', 'mergedAt', 'files'];
 
+/** @param {{ bank: string }} opts */
 function bankTree({ bank }) {
   const notes = knowledgeFiles(bank).map(f => ({ rel: `knowledge/${f}`, scope: f.includes('/') ? f.split('/')[0] : 'root', fm: load(join(notesRoot(bank), f))?.fm ?? {} }));
   const logs = [], stubs = [];
@@ -41,6 +42,7 @@ function bankTree({ bank }) {
     const prior = dates.get(line);
     dates.set(line, { firstCommitDate: commitDate, lastCommitDate: prior?.lastCommitDate ?? commitDate });
   }
+  /** @template {Record<string, unknown>} T @param {T} entry @param {string} path */
   const dated = (entry, path) => ({ ...entry, ...(dates.get(path) ?? { firstCommitDate: null, lastCommitDate: null }) });
   const curateHistory = git('log', `--grep=^${CURATE_COMMIT_PREFIX}`, '--name-status', '--format=@%cI', { cwd: bank, long: true });
   const writes = new Map();
@@ -60,24 +62,27 @@ function repo({ repo = ROOT } = {}) {
   return { root: repo, promptTree, history: git('log', '--format=%cI%x09%s', { cwd: repo, long: true }) };
 }
 
+/** @param {string} bank */
 const prsCachePath = bank => join(auditDir(bank), 'gh-merged-prs.json');
 
 /** @param {{ bank?: string, now?: number, ttl?: number, fetch?: () => unknown[] | null }} [opts] */
 export function cachedPrs({ bank, now = Date.now(), ttl = cfg('gh.merged_prs_cache_ttl_ms'), fetch } = {}) {
-  const path = prsCachePath(bank), tmpPath = `${path}.tmp-${process.pid}`;
+  const b = /** @type {string} */ (bank);
+  const path = prsCachePath(b), tmpPath = `${path}.tmp-${process.pid}`;
   const read = () => { try { const c = JSON.parse(readFileSync(path, 'utf8')); return Array.isArray(c.prs) ? c : null; } catch { return null; } };
   const cached = read();
   if (cached && now - cached.at < ttl) return cached.prs;
   const rows = fetch ? fetch() : mergedPrs(ROOT, PR_FIELDS);
   if (Array.isArray(rows)) {
     try {
-      initCacheDir(bank);
-      mkdirSync(auditDir(bank), { recursive: true });
+      initCacheDir(b);
+      mkdirSync(auditDir(b), { recursive: true });
       writeFileSync(tmpPath, JSON.stringify({ at: now, prs: rows }));
       renameSync(tmpPath, path);
     } catch (e) {
       rmSync(tmpPath, { force: true });
-      console.error(`bank: cachedPrs: ${e.message}`);
+      const err = /** @type {Error} */ (e);
+      console.error(`bank: cachedPrs: ${err.message}`);
     }
   }
   return (Array.isArray(rows) || !cached) ? rows : cached.prs;
@@ -89,17 +94,21 @@ function prs({ repo = ROOT, bank = BANK, now = Date.now() } = {}) {
   return rows;
 }
 
+/** @param {{ bank: string }} opts */
 function judges({ bank }) {
+  /** @type {Record<string, Record<string, Array<{ id: string, label: string }>>>} */
   const weeks = {};
   let weekDirs;
   try { weekDirs = readdirSync(join(bank, AUDIT_DIR, 'judge'), { withFileTypes: true }); } catch { return { weeks: {} }; }
   for (const e of weekDirs) {
     if (!e.isDirectory() || !ISO_WEEK_RE.test(e.name)) continue;
-    const dir = judgeDir(bank, e.name), labels = {};
+    const dir = judgeDir(bank, e.name);
+    /** @type {Record<string, Array<{ id: string, label: string }>>} */
+    const labels = {};
     for (const f of readdirSync(dir).filter(f => f.endsWith('.jsonl'))) {
       const jf = join(dir, f);
       let raw = '';
-      try { raw = readFileSync(jf, 'utf8'); } catch (e) { console.error(`bank: ${jf}: ${e.message}`); continue; }
+      try { raw = readFileSync(jf, 'utf8'); } catch (e) { const err = /** @type {Error} */ (e); console.error(`bank: ${jf}: ${err.message}`); continue; }
       labels[f.slice(0, -6)] = parseJsonLines(raw, jf)
         .filter(o => o && typeof o.id === 'string' && typeof o.label === 'string')
         .map(o => ({ id: o.id, label: o.label }));
@@ -109,10 +118,12 @@ function judges({ bank }) {
   return { weeks };
 }
 
+/** @param {{ bank: string }} opts */
 function decisions({ bank }) {
-  try { return readLedger(bank); } catch (e) { if (e?.code === 'ENOENT') return []; throw e; }
+  try { return readLedger(bank); } catch (e) { const err = /** @type {NodeJS.ErrnoException} */ (e); if (err?.code === 'ENOENT') return []; throw e; }
 }
 
+/** @param {{ bank: string }} opts */
 function actionLedger({ bank }) {
   const out = [];
   for (const p of projectList(bank)) {
@@ -121,6 +132,7 @@ function actionLedger({ bank }) {
   return out;
 }
 
+/** @param {{ bank: string }} opts */
 function sessionRoles({ bank }) {
   const roles = new Map();
   for (const r of readHistory(bank)) {
@@ -133,10 +145,13 @@ function sessionRoles({ bank }) {
   return Object.fromEntries(roles);
 }
 
+/** @param {{ bank: string }} opts */
 function backlogClaims({ bank }) {
+  /** @type {Record<string, Record<string, string>>} */
   const claims = {};
   const checkouts = new Set();
   for (const proj of projectList(bank)) {
+    /** @type {Record<string, string>} */
     const projClaims = {};
     const done = listDoneIn(bank, proj).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
     for (const d of done) {
@@ -144,6 +159,7 @@ function backlogClaims({ bank }) {
       if (branch) projClaims[branch] = d.id;
     }
     const dir = bdir(proj, bank);
+    /** @type {string[]} */
     let ents = [];
     try { ents = readdirSync(dir); } catch {}
     const mdSet = new Set(ents.filter(f => f.endsWith('.md')).map(f => f.slice(0, -3)));
@@ -160,6 +176,7 @@ function backlogClaims({ bank }) {
     }
     if (Object.keys(projClaims).length) claims[proj] = projClaims;
   }
+  /** @type {Record<string, string>} */
   const branches = {};
   for (const gitDir of checkouts) {
     for (const wt of worktrees(gitDir) ?? []) {

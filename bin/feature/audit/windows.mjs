@@ -1,13 +1,19 @@
 // Windows (proposal "Windows"): a window decides the result key. `cut(window, rowsByKind, now)` returns [{period, rowsByKind}] oldest first; compute runs once per entry.
 import { DAY_MS } from '../../infra/config.mjs';
 
+/** @param {string} week */
 export function weekMonth(week) {
   const [y, w] = week.split('-W').map(Number);
   const jan4 = Date.UTC(y, 0, 4), dow = new Date(jan4).getUTCDay() || 7;
   return new Date(jan4 - (dow - 1) * DAY_MS + ((w - 1) * 7 + 3) * DAY_MS).toISOString().slice(0, 7);
 }
 
+/** @typedef {Record<string, unknown>} AuditRow */
+/** @typedef {Record<string, AuditRow[]>} RowsByKind */
+
+/** @param {RowsByKind} rowsByKind @param {(rows: AuditRow[]) => AuditRow[]} f @returns {RowsByKind} */
 const mapKinds = (rowsByKind, f) => Object.fromEntries(Object.entries(rowsByKind).map(([k, rows]) => [k, f(rows)]));
+/** @param {RowsByKind} rowsByKind @param {(r: AuditRow) => string | null} keyOf @returns {Array<{ period: string | null, rowsByKind: RowsByKind }>} */
 const groupBy = (rowsByKind, keyOf) => {
   const groups = new Map();
   for (const [kind, rows] of Object.entries(rowsByKind)) for (const r of rows) {
@@ -19,14 +25,22 @@ const groupBy = (rowsByKind, keyOf) => {
   return [...groups].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([period, rbk]) => ({ period, rowsByKind: rbk }));
 };
 
-const stamp = (r, by) => (by === 'at' ? Date.parse(r.at) : typeof r[by] === 'number' ? r[by] : Date.parse(r[by]));
+/** @param {AuditRow} r @param {string} by @returns {number} */
+const stamp = (r, by) => (by === 'at' ? Date.parse(/** @type {string} */ (r.at)) : typeof r[by] === 'number' ? /** @type {number} */ (r[by]) : Date.parse(/** @type {string} */ (r[by])));
 
+/**
+ * @param {string | { last?: number, group?: string, by?: string, of?: string, days?: [number, number] }} window
+ * @param {RowsByKind} rowsByKind
+ * @param {number} now
+ */
 export function cut(window, rowsByKind, now) {
-  if (window === 'week') return Object.keys(rowsByKind).length ? groupBy(rowsByKind, r => r.week ?? null) : [{ period: null, rowsByKind }];
-  if (window === 'month') return Object.keys(rowsByKind).length ? groupBy(rowsByKind, r => (r.week ? weekMonth(r.week) : null)) : [{ period: null, rowsByKind }];
+  if (window === 'week') return Object.keys(rowsByKind).length ? groupBy(rowsByKind, r => /** @type {string | null} */ (r.week ?? null)) : [{ period: null, rowsByKind }];
+  if (window === 'month') return Object.keys(rowsByKind).length ? groupBy(rowsByKind, r => (r.week ? weekMonth(/** @type {string} */ (r.week)) : null)) : [{ period: null, rowsByKind }];
   if (window === 'all') return [{ period: 'all', rowsByKind }];
-  if (window.last) {
-    const { last, group, by, of } = window;
+  const spec = /** @type {{ last?: number, group: string, by: string, of?: string, days?: [number, number] }} */ (window);
+  if (spec.last) {
+    const { last, group, by, of } = spec;
+    /** @param {AuditRow[]} rows */
     const newestN = rows => {
       const newest = new Map();
       for (const r of rows) if (!newest.has(r[group]) || stamp(r, by) >= stamp(newest.get(r[group]), by)) newest.set(r[group], r);
@@ -36,8 +50,8 @@ export function cut(window, rowsByKind, now) {
     const kept = new Set(newestN(rowsByKind[of] ?? []).map(r => r[group]));
     return [{ period: `last-${last}`, rowsByKind: mapKinds(rowsByKind, rows => rows.filter(r => kept.has(r[group]))) }];
   }
-  if (window.days) {
-    const [from, to] = window.days, by = window.by ?? 'at';
+  if (spec.days) {
+    const [from, to] = spec.days, by = spec.by ?? 'at';
     return [{ period: `days-${from}-${to}`, rowsByKind: mapKinds(rowsByKind, rows => rows.filter(r => { const t = stamp(r, by); return t >= now - to * DAY_MS && t <= now - from * DAY_MS; })) }];
   }
   throw new Error(`unknown window ${JSON.stringify(window)}`);
