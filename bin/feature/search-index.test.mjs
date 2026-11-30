@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { search, searchFull, indexAll, chunkNote } from './search.mjs';
 
 const put = mkput(0);
-const note = (summary, source = 'src/a.ts', body = 'body') => `---\nsource: ${source}\ncreated: 2026-01-01\nsummary: ${summary}\n---\n${body}\n`;
+const note = (/** @type {string} */ summary, source = 'src/a.ts', body = 'body') => `---\nsource: ${source}\ncreated: 2026-01-01\nsummary: ${summary}\n---\n${body}\n`;
 const mk = () => {
   const b = tmp();
   put(b, 'knowledge/global/pool.md', note('Database pool exhaustion', 'src/pool.ts', 'raise max connections'));
@@ -16,7 +16,7 @@ const mk = () => {
   put(b, 'knowledge/p/retry.md', note('Retry with backoff', 'src/retry.ts', 'exponential backoff jitter'));
   return b;
 };
-const stub = () => { const f = async ts => { f.n += ts.length; return ts.map(t => [/pool/i.test(t) ? 1 : 0, /backoff/i.test(t) ? 1 : 0, 0.1]); }; f.n = 0; return f; };
+const stub = () => { const f = async (/** @type {string[]} */ ts) => { f.n += ts.length; return ts.map(t => [/pool/i.test(t) ? 1 : 0, /backoff/i.test(t) ? 1 : 0, 0.1]); }; f.n = 0; return f; };
 
 test('incremental: unchanged not re-embedded, changed re-indexed, deleted removed', async () => {
   const b = mk(), e = stub();
@@ -87,7 +87,9 @@ test('symlinks: loop symlink bank yields each note once', async () => {
 
 test('read-only cache: chmod 500 .cache falls back to :memory:, stderr warning, results printed, exit 0', async () => {
   if (process.getuid && process.getuid() === 0) return;
-  const b = tmp(), w = [];
+  const b = tmp();
+  /** @type {string[]} */
+  const w = [];
   put(b, 'knowledge/p/a.md', note('A note', 's', 'hello world'));
   const cache = join(b, '.cache');
   mkdirSync(cache, { recursive: true });
@@ -104,7 +106,9 @@ test('read-only cache: chmod 500 .cache falls back to :memory:, stderr warning, 
 });
 
 test('corrupt bank.db (garbage bytes) rebuilds with warning', async () => {
-  const b = tmp(), w = [];
+  const b = tmp();
+  /** @type {string[]} */
+  const w = [];
   put(b, 'knowledge/p/a.md', note('Alpha', 's', 'content text'));
   mkdirSync(join(b, '.cache'), { recursive: true });
   writeFileSync(join(b, '.cache', 'bank.db'), 'NOT_SQLITE_GARBAGE_BYTES_12345');
@@ -115,7 +119,9 @@ test('corrupt bank.db (garbage bytes) rebuilds with warning', async () => {
 });
 
 test('old-schema db rebuilds with warning', async () => {
-  const b = tmp(), w = [];
+  const b = tmp();
+  /** @type {string[]} */
+  const w = [];
   put(b, 'knowledge/p/a.md', note('Alpha', 's', 'content text'));
   const { DatabaseSync } = await import('node:sqlite');
   mkdirSync(join(b, '.cache'), { recursive: true });
@@ -148,9 +154,11 @@ test('chunkNote: one 2500-char section without headings gives windows of [2000, 
 });
 
 test('embed budget: embed that never resolves, budgetMs 50 -> returns fts results quickly, next call embeds', async () => {
-  const b = tmp(), w = [];
+  const b = tmp();
+  /** @type {string[]} */
+  const w = [];
   put(b, 'knowledge/p/a.md', note('Alpha note', 's', 'alpha target'));
-  let resolveNever;
+  /** @type {((v: number[][]) => void) | undefined} */ let resolveNever;
   const hangingEmbed = () => new Promise(res => { resolveNever = res; });
   const t0 = Date.now();
   const res = await searchFull(b, 'alpha', { embed: hangingEmbed, budgetMs: 50, warn: m => w.push(m) });
@@ -170,24 +178,26 @@ test('concurrency: 6 parallel CLI processes (--index and --fts-only) on a fresh 
   for (let i = 0; i < 200; i++) put(b, `knowledge/p/n${i}.md`, note(`Note ${i}`, 's', `keyword term ${i % 10}`));
   const script = new URL('../bank.mjs', import.meta.url).pathname;
   const env = { ...process.env, MEMORY_BANK: b, OLLAMA_HOST: 'http://127.0.0.1:1' };
-  const go = args => new Promise(res => { const c = spawn('node', [script, 'search', ...args], { env }); let out = '', err = ''; c.stdout.on('data', d => out += d); c.stderr.on('data', d => err += d); c.on('close', code => res({ code, out, err })); });
+  const go = (/** @type {string[]} */ args) => new Promise(res => { const c = spawn('node', [script, 'search', ...args], { env }); let out = '', err = ''; c.stdout.on('data', d => out += d); c.stderr.on('data', d => err += d); c.on('close', code => res({ code, out, err })); });
   const rs = await Promise.all(['--index', '--fts-only', '--index', '--fts-only', '--index', '--fts-only', '--fts-only'].map(a => go(a === '--index' ? [a] : ['keyword', a])));
   for (const r of rs) assert.equal(r.code, 0, r.err);
   const db = new DatabaseSync(join(b, '.cache', 'bank.db'));
-  assert.equal(db.prepare('SELECT count(*) n FROM notes').get().n, 200);
-  assert.equal(db.prepare('SELECT count(*) n FROM (SELECT path FROM notes GROUP BY path HAVING count(*)>1)').get().n, 0);
-  assert.equal(db.prepare('SELECT count(*) n FROM (SELECT path, chunk FROM vecs GROUP BY path, chunk HAVING count(*)>1)').get().n, 0);
-  assert.equal(db.prepare('SELECT count(*) n FROM (SELECT path FROM fts GROUP BY path HAVING count(*)>1)').get().n, 0);
-  assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+  assert.equal(/** @type {{ n: number }} */ (db.prepare('SELECT count(*) n FROM notes').get()).n, 200);
+  assert.equal(/** @type {{ n: number }} */ (db.prepare('SELECT count(*) n FROM (SELECT path FROM notes GROUP BY path HAVING count(*)>1)').get()).n, 0);
+  assert.equal(/** @type {{ n: number }} */ (db.prepare('SELECT count(*) n FROM (SELECT path, chunk FROM vecs GROUP BY path, chunk HAVING count(*)>1)').get()).n, 0);
+  assert.equal(/** @type {{ n: number }} */ (db.prepare('SELECT count(*) n FROM (SELECT path FROM fts GROUP BY path HAVING count(*)>1)').get()).n, 0);
+  assert.equal(/** @type {{ integrity_check: string }} */ (db.prepare('PRAGMA integrity_check').get()).integrity_check, 'ok');
   db.close(); rmSync(b, { recursive: true });
 });
 
 test('mid-sync embed failure then retry: stops on error, retried next call', async () => {
-  const b = tmp(), w = [];
+  const b = tmp();
+  /** @type {string[]} */
+  const w = [];
   put(b, 'knowledge/p/a.md', note('A', 's', 'first'));
   put(b, 'knowledge/p/b.md', note('B', 's', 'second'));
   let calls = 0;
-  const failingEmbed = async ts => {
+  const failingEmbed = async (/** @type {string[]} */ ts) => {
     calls++;
     if (calls === 1) return ts.map(() => [1, 0]);
     throw new Error('mid-sync failure');

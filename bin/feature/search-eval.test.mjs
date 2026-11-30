@@ -18,8 +18,9 @@ test('evaluate: aggregates by kind, n/a runner, empty expected', async () => {
     { q: 'two', expected: ['b.md', 'c.md'], lang: 'vi', kind: 'paraphrase' },
     { q: 'none', expected: [], lang: 'en', kind: 'exact' },
   ];
+  /** @type {Record<string, string[]>} */
   const table = { one: ['a.md', 'z.md'], two: ['z.md', 'b.md'], none: ['z.md'] };
-  const { summary } = await evaluate(queries, { good: async q => table[q], sem: async () => null }, 2);
+  const { summary } = /** @type {{ summary: Record<string, any> }} */ (await evaluate(queries, { good: async (/** @type {string} */ q) => table[q], sem: async () => null }, 2));
   const all = summary.good.all;
   assert.equal(all.n, 2); assert.equal(all.recall, 0.75); assert.equal(all.hit1, 0.5); assert.equal(all.mrr, 0.75);
   assert.equal(all.answered, 1); assert.equal(summary.good['lang:vi'].recall, 0.5);
@@ -27,7 +28,7 @@ test('evaluate: aggregates by kind, n/a runner, empty expected', async () => {
 });
 
 test('searchRunner: noEmbed resets per query; only "embeddings unavailable" marks n/a', async () => {
-  const fake = async (_b, q, { warn }) => {
+  const fake = async (/** @type {string} */ _b, /** @type {string} */ q, /** @type {{ warn: (m: string) => void }} */ { warn }) => {
     if (q === 'down') warn('bank: search: embeddings unavailable (x); keyword only');
     if (q === 'busy') warn('bank: search: index busy (x); using existing index');
     return [{ path: `${q}.md` }];
@@ -42,7 +43,7 @@ test('searchRunner: noEmbed resets per query; only "embeddings unavailable" mark
 
 test('evaluate: any kind value (mixed) gets its own group; --queries repeats', async () => {
   const queries = [{ q: 'one', expected: ['a.md'], lang: 'en', kind: 'mixed' }, { q: 'two', expected: ['b.md'], lang: 'vi', kind: 'weird-kind' }];
-  const { summary } = await evaluate(queries, { r: async q => (q === 'one' ? ['a.md'] : ['x.md']) }, 1);
+  const { summary } = /** @type {{ summary: Record<string, any> }} */ (await evaluate(queries, { r: async (/** @type {string} */ q) => (q === 'one' ? ['a.md'] : ['x.md']) }, 1));
   assert.equal(summary.r['kind:mixed'].recall, 1); assert.equal(summary.r['kind:weird-kind'].recall, 0);
   assert.deepEqual(queryFiles(['--k', '5', '--queries', 'a.jsonl', '--queries', 'b.jsonl']), ['a.jsonl', 'b.jsonl']);
   assert.equal(queryFiles([]).length, 1);
