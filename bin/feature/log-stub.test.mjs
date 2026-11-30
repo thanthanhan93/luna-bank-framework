@@ -680,3 +680,23 @@ test('log-stub: worker role skips stub and marks session so later log-sweep skip
   assert.equal(swLead.status, 0);
   assert.equal(readdirSync(join(bank, 'work/ws-stub/log')).filter(f => f.includes('-stub-ls123456')).length, 1);
 });
+
+test('log-stub: BANK_BG=1 returns false and writes no stub; without BANK_BG writes stub', () => {
+  const bank = tmp(), repo = mkrepo('bg-stub'), dir = join(bank, 'work/bg-stub/log'), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('hi')));
+  const input = JSON.stringify({ session_id: 'bg123456-7890', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' });
+  const call = (/** @type {NodeJS.ProcessEnv} */ env) => spawnSync(process.execPath, ['--input-type=module', '-e',
+    `import(${JSON.stringify(new URL('./log-stub.mjs', import.meta.url).href)}).then(({ logStub }) => console.log(JSON.stringify(logStub(${JSON.stringify(input)}))));`],
+    { env, cwd: tmp(), encoding: 'utf8' });
+  const rBg = call({ ...process.env, MEMORY_BANK: bank, BANK_BG: '1' });
+  assert.equal(rBg.status, 0, rBg.stderr);
+  assert.equal(rBg.stdout.trim(), 'false');
+  assert.equal(existsSync(dir), false);
+
+  const envFg = { ...process.env, MEMORY_BANK: bank };
+  delete envFg.BANK_BG;
+  const rFg = call(envFg);
+  assert.equal(rFg.status, 0, rFg.stderr);
+  assert.equal(rFg.stdout.trim(), 'true');
+  assert.equal(readdirSync(dir).filter(f => f.includes('-stub-bg123456')).length, 1);
+});
