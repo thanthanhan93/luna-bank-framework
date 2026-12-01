@@ -13,7 +13,8 @@ After `explain`, `grep -n` then `Read` with offset/limit.
 
 ## Rules
 
-- Trace from `graphify affected "<name>"`, `graphify explain <path>::<name>` and `graphify path "A" "B"`, never guessed.
+- First commands when tracing callers or locating code: `graphify affected "<name>"`, `graphify explain <path>::<name>`, `graphify path "A" "B"` (before `query` or `grep`), never guessed.
+- `graphify query` is for broad natural-language questions about the corpus and is never the first command when tracing a specific caller.
 - Never grep or Read inside `graphify-out/`. Sole exception: the confidence-mix script below.
 
 ## Freshness
