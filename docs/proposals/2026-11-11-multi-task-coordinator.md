@@ -2,7 +2,7 @@
 
 - Map: [map.md](../wayfinder/multi-task-coordinator/map.md).
 - Authoritative user baseline: [00-coordinator-goal-and-boundaries.md](../wayfinder/multi-task-coordinator/tickets/00-coordinator-goal-and-boundaries.md).
-- Decision record: `$MEMORY_BANK/docs/reports/2026-11-11-coordinator-route-report.md#decision` (selected by two independent thinkers in auto mode).
+- Decision record: `$MEMORY_BANK/docs/luna-bank-framework/reports/2026-11-11-coordinator-route-report.md#decision` (selected by two independent thinkers in auto mode).
 
 ## Scope and authority notice
 
@@ -189,7 +189,7 @@ The runtime port must leave room for other CLIs or runtimes that can satisfy com
 
 #### Orca orchestration evidence and unresolved gaps
 
-CLI help for Orca 1.4.255 (`/Users/than.an/bank/docs/reports/2026-11-11-coordinator-route-report.md`) documents a headless server (`orca serve`, `ORCA_SERVE_RUNTIME=orcad`) and Run/Task/Worker/Mailbox verbs (`orca orchestration worker-start`, `ask`, `reply`, `send`, `worker-read`, `gate-create`) without requiring Orca UI, though live execution of `orca serve` without Orca.app running remains unverified.
+CLI help for Orca 1.4.255 (`/Users/than.an/bank/docs/luna-bank-framework/reports/2026-11-11-coordinator-route-report.md`) documents a headless server (`orca serve`, `ORCA_SERVE_RUNTIME=orcad`) and Run/Task/Worker/Mailbox verbs (`orca orchestration worker-start`, `ask`, `reply`, `send`, `worker-read`, `gate-create`) without requiring Orca UI, though live execution of `orca serve` without Orca.app running remains unverified.
 This differs from current `agent-skills/orchestration/orca-dispatch/SKILL.md`, which uses `orca terminal create`, `opencode --standalone`, and `tui-idle` screen reads.
 
 Adopting Orca orchestration as the primary adapter depends on validating these integration gaps before spec lock-in:

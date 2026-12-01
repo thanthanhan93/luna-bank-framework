@@ -1,7 +1,7 @@
 # Session audit criteria (for evaluating automated task sessions)
 
 Status: agreed direction, thresholds from the Oct 30-31 overnight audit
-(`docs/reports/2026-10-31-overnight-session-audit.md`), to be
+(`~/bank/docs/luna-bank-framework/reports/2026-10-31-overnight-session-audit.md`), to be
 recalibrated as audits accumulate. Backlog:
 `work/luna-bank-framework/backlog/discuss-session-audit-findings-orchestrate-cost-patterns-fla.md`.
 

@@ -4,7 +4,7 @@ Status: approved by the user 2026-11-01; glossary entry, protocol `## Guards` an
 Date: 2026-11-01.
 Amends: [ADR 0032](../adr/0032-memory-bank.md) (`docs/adr/0032-memory-bank.md`): a fifth bank layer `guards/<scope>/<id>/` beside rules, knowledge, work, skills.
 Backlog: `define-guard-hooks-that-enforce-rule-or-skill-instructions`.
-Source: wayfinder `docs/wayfinder/guard-definition/` (tickets 01-06, closed; map open until approval); evidence `docs/reports/2026-11-01-guard-definition-findings.md`.
+Source: wayfinder `docs/wayfinder/guard-definition/` (tickets 01-06, closed; map open until approval); evidence `~/bank/docs/luna-bank-framework/reports/2026-11-01-guard-definition-findings.md`.
 Scope: the definition and its management contract. Nothing is built here (see Planning items, Out of scope).
 
 ## Problem

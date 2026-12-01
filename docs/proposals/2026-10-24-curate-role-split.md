@@ -31,7 +31,7 @@ Step 4 instructs handling `CORRECTS` notes directly (`SKILL.md:57`).
 Step 7 directs log deletion without specifying a mechanical or verified method (`SKILL.md:100`).
 
 4. **Severe triage misses**:
-The audit of 20 logs in `~/bank/docs/reports/2026-10-23-curate-evidence-layer2-judgment-audit.md` revealed ~44 completely missed points and ~18 partial points.
+The audit of 20 logs in `~/bank/docs/luna-bank-framework/reports/2026-10-23-curate-evidence-layer2-judgment-audit.md` revealed ~44 completely missed points and ~18 partial points.
 Durable engineering facts and user pushback quotes were dropped as `dropped:one-off` or `dropped:routine-rule`.
 
 5. **Lack of test coverage and format drift**:

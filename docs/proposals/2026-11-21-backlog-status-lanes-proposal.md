@@ -1,7 +1,7 @@
 # Backlog status lanes: an explicit status per item for the dispatcher
 
 Source: owner discussion 2026-11-21 (backlog item `task-board-for-pstack-orca`).
-Evidence: `docs/reports/2026-11-21-beads-probe-report.md`.
+Evidence: `~/bank/docs/luna-bank-framework/reports/2026-11-21-beads-probe-report.md`.
 Spec owner: `protocol/backlog.md` (item format) and `protocol/glossary.md` (`Item status`); this proposal states the change, the spec edits restate nothing from here.
 
 ## Goal

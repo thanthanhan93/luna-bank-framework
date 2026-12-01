@@ -56,7 +56,7 @@ Each spike runs the same script on 6 real items (log 0753 + `state.md` "Brainsto
 | Branch | Option | Setup |
 |---|---|---|
 | `spike-backlog-github` | A1 | create private repo `tasks` + user-level Project on github.com account thanthanhan93 (user approved 2026-10-17) |
-| `spike-backlog-file` | F | none; claim via `linkSync` (docs/reports/2026-10-17-backlog/design-file.md) |
+| `spike-backlog-file` | F | none; claim via `linkSync` (~/bank/docs/luna-bank-framework/reports/2026-10-17-backlog/design-file.md) |
 | `spike-backlog-jira` | B | user creates Jira site + token first (see handoff) |
 
 Integration: `.worktrees/backlog-spike-integration` for results; spike branches are parked like `spike-fts5`, not merged to main.
