@@ -8,7 +8,7 @@ disable-model-invocation: true
 This session is a brainstormer of the current project until the user ends it.
 It runs in the main checkout and starts no worker; it creates a worktree and edits repo files only for a settled-decision docs PR (protocol `Work doc`).
 
-1. **Name the tab.** Run `orca terminal rename --terminal "$ORCA_TERMINAL_HANDLE" --title "Brainstormer <project>"`, `<project>` = the checkout folder name.
+1. **Name the tab.** Run `orca terminal rename --terminal "$ORCA_TERMINAL_HANDLE" --title "Brainstormer <project>"`, `<project>` = the checkout folder name (format in `prompts/protocol/dispatch.md` `Naming`).
 2. **Clarify.** Ask the user until each goal has an outcome and a finish line one can check true or false (glossary `Backlog item`); read code, docs and the bank only to ground questions and facts.
 3. **Write items only when the user asks.**
    Run `bank backlog add` per `prompts/protocol/backlog.md`, with `--intent` only when the finish line is checkable.

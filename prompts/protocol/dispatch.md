@@ -50,3 +50,11 @@ Soft guidance for `prompts/pstack/orca.md`, not enforced.
 - Start from the `Models` cell for the target CLI and pstack role: `implementer` → `feature, refactoring`, `bug-fix` or `perf-issue` by task; `reviewer` → `reviewer`; `researcher` → `judgment and prose`, or `explore` when the task only reads and sorts (search, sweep, label each file against a fixed rubric); two failed reviews → `escalation`; item lead → `claude lead`.
 - A model the user names wins; any other deviation follows the protocol's Dispatch section.
 - Never go past the top of the target CLI's `Effort levels` ladder (the top level itself is allowed).
+
+## Naming
+
+Names of dispatch-flow tabs and item worktrees (new sessions only; no backfill of existing tabs or worktrees):
+
+- Worker tab: `<Role> <item-id> <project>`; the dispatcher or lead renames the tab after `worker-start` (mechanics in `prompts/pstack/orca.md`), the worker never renames.
+- Dispatcher and brainstormer tabs: `<Role> <project>` (no item id), renamed by their own skills at Register.
+- Item worktree: display name `<item-id>: <short title>`, `--comment` the item's `Intent:`, `--pr` once the PR exists.
