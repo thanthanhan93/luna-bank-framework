@@ -175,12 +175,13 @@ function scopes(allScopes = false) {
   if (cur && !allScopes) for (const p of [...projects]) if (p !== cur) projects.delete(p);
   return { projects, skillScopes: ['global', ...projects] };
 }
-const guardsInScope = () => { const { skillScopes } = scopes(); return readGuards(BANK).filter(g => skillScopes.includes(g.scope)); };
+const guardsInScope = (sel = scopes().skillScopes) => readGuards(BANK).filter(g => sel.includes(g.scope));
 /** @typedef {{ scope: string, rules: number, index: number, lines: number, skills: number, session: number }} CheckSizeRow */
 /** @typedef {CheckSizeRow & { parts: { rules: number, index: number, skills: number } }} CheckSize */
 /** @typedef {{ bad: string[], warn: string[], sizes: CheckSize[], shared: { glossary: number, protocol: number, globalRules: number, globalSkills: number } }} CheckResult */
 
-export function checkData(allScopes = false) {
+/** @param {boolean} [allScopes] @param {string} [only] `'global'` or one project name: bad/warn for that scope only; sizes/shared always cover every scope */
+export function checkData(allScopes = false, only = '') {
   const bad = /** @type {string[]} */ ([]), warn = /** @type {string[]} */ ([]), sizes = /** @type {CheckSize[]} */ ([]), shared = /** @type {CheckResult['shared']} */ ({});
   if (!protocol()) bad.push('prompts/protocol/protocol.md: missing or empty');
   if (!glossary()) bad.push('prompts/protocol/glossary.md: missing or empty');
@@ -189,8 +190,9 @@ export function checkData(allScopes = false) {
   bad.push(...registryProblems(load2(join(FRAMEWORK_DIR, PSTACK_MODELS_REL)), FRAMEWORK_DIR));
   bad.push(...versionProblems(FRAMEWORK_DIR));
   const { projects, skillScopes } = scopes(allScopes);
+  const selP = only === 'global' ? new Set() : only ? new Set([only]) : projects, selS = only ? ['global', ...selP] : skillScopes;
   const noteWarnChars = cfg('knowledge.note_warn_chars');
-  for (const { dir: k, lint } of LAYERS.filter(l => l.lint)) for (const scope of ['global', ...projects]) for (const f of mds(join(BANK, k, scope)).filter(f => inRoot(join(BANK, k), join(BANK, k, scope, f)))) {
+  for (const { dir: k, lint } of LAYERS.filter(l => l.lint)) for (const scope of ['global', ...selP]) for (const f of mds(join(BANK, k, scope)).filter(f => inRoot(join(BANK, k), join(BANK, k, scope, f)))) {
     const rel = join(k, scope, f), p = load(join(BANK, rel));
     if (!p) { bad.push(`${rel}: unreadable`); continue; }
     const { fm, body, raw } = p;
@@ -199,18 +201,18 @@ export function checkData(allScopes = false) {
       warn.push(`warn: ${rel}: ${raw.length} chars, warn at ${noteWarnChars} (split into sub-subjects if multi-topic)`);
     }
   }
-  bad.push(...lintSkills(BANK, skillScopes));
-  for (const g of guardsInScope()) {
+  bad.push(...lintSkills(BANK, selS));
+  for (const g of guardsInScope(selS)) {
     const r = guardProblems(`guards/${g.scope}/${g.id}`, g.fm, g.body, g.hasCheck);
     bad.push(...r.bad); warn.push(...r.warn.map(w => `warn: ${w}`));
   }
-  bad.push(...folderProblems(readGuards(BANK), guardFoldersWithoutDecl(BANK), skillScopes));
-  warn.push(...dispatcherAbsence(BANK, guardsInScope(), projects).map(w => `warn: ${w}`));
+  bad.push(...folderProblems(readGuards(BANK), guardFoldersWithoutDecl(BANK), selS));
+  warn.push(...dispatcherAbsence(BANK, guardsInScope(selS), selP).map(w => `warn: ${w}`));
   const cd = cfg('paths.claude_config_dir') || join(homedir(), '.claude');
   warn.push(...permissionRuleWarns(hookFiles(cd, git('rev-parse', '--show-toplevel'))).map(w => `warn: ${w}`));
   warn.push(...pluginHookWarns(join(cd, 'plugins')).map(w => `warn: ${w}`));
   warn.push(...globalInstructionWarns(BANK));
-  for (const p of projects) {
+  for (const p of selP) {
     for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) {
       const pl = parse(load2(join(BANK, 'work', p, 'log', f)));
       warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
@@ -219,7 +221,7 @@ export function checkData(allScopes = false) {
   }
   const scan = (/** @type {string} */ rel, /** @type {string} */ text) => scanExempt(rel) || text.split('\n').forEach((l, i) => { for (const [name, re] of /** @type {Array<[string, RegExp]>} */ (SECRET_PATTERNS)) if (re.test(l)) bad.push(`${rel}:${i + 1}: possible secret (${name}); remove or rotate`); });
   for (const k of [...layerDirs(), WORK_DIR, DOCS_DIR]) for (const f of mdsDeep(join(BANK, k))) scan(join(k, f), load2(join(BANK, k, f)));
-  for (const g of guardsInScope()) {
+  for (const g of guardsInScope(selS)) {
     const rel = `guards/${g.scope}/${g.id}`, fx = join(g.dir, 'fixtures');
     if (existsSync(join(g.dir, 'check.mjs'))) scan(`${rel}/check.mjs`, load2(join(g.dir, 'check.mjs')));
     if (existsSync(fx)) for (const f of readdirSync(fx).filter(f => f.endsWith('.json')).sort()) scan(`${rel}/fixtures/${f}`, load2(join(fx, f)));
@@ -248,18 +250,18 @@ export function checkData(allScopes = false) {
   const gd = descChars('global');
   shared.globalSkills = gd;
   for (const p of ['', ...projects]) {
-    const tag = p || 'global';
+    const tag = p || 'global', selected = !only || tag === 'global' || only === tag;
     const pn = p ? ruleChars(p) : 0;
-    if (pn > rulesWarn) warn.push(`warn: rules/${p}: ${pn} chars, warn at ${rulesWarn}`);
+    if (selected && pn > rulesWarn) warn.push(`warn: rules/${p}: ${pn} chars, warn at ${rulesWarn}`);
     const r = rulesOutput(p), i = indexOutput(p), k = skillsOutput(p), out = { rules: r, skills: k };
-    for (const { context: name } of CONTEXT_LAYERS.filter(l => l.context !== 'index')) bound(`context ${name} (${tag})`, out[/** @type {keyof typeof out} */ (name)]);
+    if (selected) for (const { context: name } of CONTEXT_LAYERS.filter(l => l.context !== 'index')) bound(`context ${name} (${tag})`, out[/** @type {keyof typeof out} */ (name)]);
     const off = offSet(BANK), parts = { rules: p && !off.has('rules') ? r.length : 0, index: 0, skills: off.has('skills') ? 0 : k.length };
     const session = shared.glossary + shared.protocol + gn + gd + parts.rules + parts.skills;
-    if (session > contextWarn) warn.push(`warn: context session (${tag}): session-start load ${session} chars, warn at ${contextWarn}`);
+    if (selected && session > contextWarn) warn.push(`warn: context session (${tag}): session-start load ${session} chars, warn at ${contextWarn}`);
     sizes.push({ scope: tag, rules: r.length, index: i.length, lines: lines(i), skills: k.length, parts, session });
   }
-  warn.push(...skillsWarnings({ bank: BANK, scopes: skillScopes, overrides: readSkillOverrides() }).map(m => `warn: ${m}`));
-  warn.push(...staleRefs([...projects]));
+  warn.push(...skillsWarnings({ bank: BANK, scopes: selS, overrides: readSkillOverrides() }).map(m => `warn: ${m}`));
+  warn.push(...staleRefs([...selP]));
   return { bad, warn, sizes, shared };
 }
 /** @param {string} p */

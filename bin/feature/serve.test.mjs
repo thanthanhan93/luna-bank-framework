@@ -473,6 +473,30 @@ test('serve: /api/check returns checkData and /api/context reads and writes the 
   assert.equal((await post('name=index&set=off', {})).status, 403);
 });
 
+test('serve: /api/check filters bad/warn to the scope param, sizes stay all-scope', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'rules/global/r.md', 'RULE ONE\n');
+  put(bank, 'knowledge/p/bad-p.md', 'no frontmatter');
+  put(bank, 'knowledge/q/bad-q.md', 'no frontmatter');
+  put(bank, 'knowledge/global/big.md', `---\nsource: s\ncreated: 2026-01-01\nsummary: big\n---\n${'x'.repeat(10100)}\n`);
+  /** @param {string} [scope] */
+  const get = async scope => await (await fetch(`${base}/api/check${scope ? `?scope=${scope}` : ''}`)).json();
+
+  const p = await get('p'), gl = await get('global');
+  assert.ok(p.bad.some(/** @param {string} m */ m => m.includes('knowledge/p/bad-p.md')), 'project scope shows its own bad');
+  assert.ok(!p.bad.some(/** @param {string} m */ m => m.includes('knowledge/q/bad-q.md')), 'project scope hides other projects');
+  assert.ok(p.warn.some(/** @param {string} m */ m => m.includes('knowledge/global/big.md')), 'project scope keeps global warns');
+  assert.ok(gl.warn.some(/** @param {string} m */ m => m.includes('knowledge/global/big.md')), 'global scope shows global warns');
+  assert.ok(!gl.bad.some(/** @param {string} m */ m => m.includes('knowledge/p/')) && !gl.warn.some(/** @param {string} m */ m => m.includes('knowledge/p/')), 'global scope hides project messages');
+  assert.ok(p.sizes.some(/** @param {{ scope: string }} z */ z => z.scope === 'q') && gl.sizes.some(/** @param {{ scope: string }} z */ z => z.scope === 'p'), 'sizes still cover every scope');
+
+  const cli = spawnBank(['check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: mkrepo('p') });
+  const [head] = String(cli.stdout).split('\n');
+  const m = /** @type {RegExpMatchArray} */ (head.match(/bank check: (\d+) error, (\d+) warn/));
+  assert.ok(m, `CLI header: ${head}`);
+  assert.equal(+m[1], p.bad.length); assert.equal(+m[2], p.warn.length);
+});
+
 test('serve: /api/check row carries parts and session that move with the switches', async () => {
   const { bank, base } = useBank();
   put(bank, 'rules/global/r.md', 'RULE ONE\n');
@@ -1206,7 +1230,7 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
 
     pj.value = 'p'; /** @type {() => void} */ (pj.oninput)();
     await dom.settled();
-    assert.ok(/** @type {string[]} */ (dom.requests).includes('/api/check') && /** @type {string[]} */ (dom.requests).includes('/api/context'), 'project filter refreshes dashboard');
+    assert.ok(/** @type {string[]} */ (dom.requests).some(r => r.startsWith('/api/check')) && /** @type {string[]} */ (dom.requests).includes('/api/context'), 'project filter refreshes dashboard');
     pj.value = ''; /** @type {() => void} */ (pj.oninput)();
     await dom.settled();
 

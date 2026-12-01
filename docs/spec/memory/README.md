@@ -242,7 +242,7 @@ Other projects' rules are found with `rg` per `prompts/protocol/protocol.md` § 
 
 ### 10. Check
 
-**Trigger/Input**: `bank check`; `bank setup` end; `curate commit` (as warnings); `bank ui` check card. Scope: global plus the cwd project, or every project outside a git repo; `prompts/protocol/`; `prompts/pstack/`; Claude Code settings and plugin install.
+**Trigger/Input**: `bank check`; `bank setup` end; `curate commit` (as warnings); `bank ui` check card. Scope: global plus the cwd project, or every project outside a git repo; `prompts/protocol/`; `prompts/pstack/`; Claude Code settings and plugin install. The `bank ui` check card requests one scope (`scope` query param) and shows that scope's messages; guard fixtures stay CLI-only.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
@@ -263,6 +263,7 @@ Other projects' rules are found with `rg` per `prompts/protocol/protocol.md` § 
 | session-start load | whole load (glossary, protocol, rules, index, skills) over `CONTEXT_WARN` | warn only | - | test: bin/feature/check.test.mjs "check: CONTEXT_WARN counts glossary, protocol, global rules and skills, plus enabled project parts, warning only" |
 | knowledge refs | line numbers, missing paths, unknown commits | warn; an archived log source resolves | - | test: bin/feature/check.test.mjs "check: a source log that curate moved to log/archive/ resolves, a truly missing log still warns" |
 | `work/<p>/docs/` | loose file or folder naming no item or session | warn | - | test: bin/feature/check.test.mjs "check: work docs layout warns on loose files and unknown folders" |
+| `bank ui` check card | `scope` param: `global`, a bank project, or absent (cwd project, else global); unknown scope falls back | bad/warn for that scope only (global plus the scope), size table and shared sizes still cover every scope | - | test: bin/feature/serve.test.mjs "serve: /api/check filters bad/warn to the scope param, sizes stay all-scope" |
 | logs, guards, settings, plugin, skills | bad headings, no dispatcher record, permission counts, plugin missing, name clash, description budget, unreadable skills dir | warn | - | test: bin/feature/check.test.mjs "check: a missing luna-bank plugin install warns" |
 
 Not checked: other projects' files when run inside a repo.

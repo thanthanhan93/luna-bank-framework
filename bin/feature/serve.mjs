@@ -13,7 +13,7 @@ import { items, doneItems, backlogItemOf, itemRel, parentOf, KINDS as ITEM_KINDS
 import { parse } from '../infra/frontmatter.mjs';
 import { KINDS, bankFile } from '../entity/layers.mjs';
 import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, setOff } from '../entity/context-switch.mjs';
-import { isProjectName } from '../entity/project.mjs';
+import { isProjectName, projectList } from '../entity/project.mjs';
 import { readGuards } from '../entity/guard.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
@@ -270,8 +270,8 @@ const safe = rel => { try { const f = join(BANK, rel || ''), r = realpathSync(f)
 /** @param {string} f */
 const taken = f => { try { lstatSync(f); return true; } catch { return false; } };
 
-async function checkState() {
-  const { checkData } = await import('./check.mjs'), { bad, warn, sizes, shared } = checkData(true);
+async function checkState(scope = '') {
+  const { checkData } = await import('./check.mjs'), { bad, warn, sizes, shared } = checkData(true, scope || project(process.cwd()) || 'global');
   return { bad, warn, sizes, shared, scope: sizes.find(z => z.scope === project(process.cwd()))?.scope ?? 'global' };
 }
 async function contextState() {
@@ -377,7 +377,10 @@ const server = createServer(async (req, res) => {
         if (trashDir() === perBankTrash()) initCacheDir(BANK);
         move(f, join(trashDir(), String(Date.now()), relative(BANK, f))); console.log(`deleted ${relative(BANK, f)} → ${trashDir()}`); return send(204);
       }
-      case 'GET /api/check': return send(200, JSON.stringify(await checkState()), 'application/json');
+      case 'GET /api/check': {
+        const s = q('scope') || '';
+        return send(200, JSON.stringify(await checkState(s === 'global' || projectList(BANK).includes(s) ? s : '')), 'application/json');
+      }
       case 'GET /api/context': return send(200, JSON.stringify(await contextState()), 'application/json');
       case 'POST /api/context': {
         const n = q('name'), group = q('group') ?? 'main';
