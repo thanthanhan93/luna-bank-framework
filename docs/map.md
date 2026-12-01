@@ -96,6 +96,7 @@ Structure checks, HTML explainer diagrams (`docs/overview/`, including `12-retri
 ## Invariants and gotchas
 
 Lazy dynamic imports in `bin/cmd/`, `NO_BANK` ownership, `gitGuard()` rules, and Claude Code 10,000-char hook stdout cap / `context.total_warn_chars` → [Boundaries, Conventions, and Gotchas](map/conventions.md).
+A running `bank ui` Node ESM server keeps the modules it imported at start; merged code changes take effect only after restarting it.
 
 ## Docs map
 

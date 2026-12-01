@@ -174,6 +174,12 @@ Setup adds no global instructions link: repo and role-specific bank context must
 | copy, graphify or hashing | fails | writes a failed stamp when possible; git action is not blocked | graph can be stale; repair and rebuild | test: bin/feature/setup-sheets-hooks.test.mjs "git graph hooks: copy, graphify, or hashing failure writes failed stamp when possible and does not block git" |
 | copy, graphify or hashing | times out | writes a failed stamp when possible; git action is not blocked | graph can be stale; repair and rebuild | test: bin/feature/setup-sheets-hooks.test.mjs "git graph hooks: graphify timeout writes failed timeout stamp and does not block git" |
 
+## opencode
+
+The opencode plugin (`adapters/opencode/bank.js`) is symlinked to `~/.config/opencode/plugins/memory-bank.js` by `bank setup`, which also links repo and curate agents into `~/.config/opencode/agents/` and framework commands (including `curate`) into `~/.config/opencode/commands/<name>.md`.
+`git-guard` runs in `ctx.tool.hook("execute.before")` on shell/bash calls, which requires opencode 2.1.0+ (opencode 2.0.26 has no before-tool hook).
+On the `compaction` hook, the adapter clears cached session context and context-guard warnings before starting a stub.
+
 ## agy
 
 The agy adapter translates startup, invocation, tool and stop events to bank commands.

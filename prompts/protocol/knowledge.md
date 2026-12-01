@@ -19,6 +19,7 @@ invalid_at: YYYY-MM-DD          # only once the whole note is no longer true
 - Size & split: keep one coherent subject per note; when `bank check` warns that a note is too long or it spans distinct sub-subjects, split into sub-subject notes, never into loose single-fact notes.
 - Cross-project subjects: place a cross-project flow in its primary caller/owner project and link from other projects' `overview.md` `## Related`; place a platform-wide subject with no single caller in `global` (or its infra project).
 - Refs in a note body name the file and a heading or term, never a line number (`bank check` warns).
+- Tool-neutral framing: write subject and reference notes for any agent as an unbiased reference, with no comparison-against-luna-bank sections or framing.
 
 ## The knowledge test
 
