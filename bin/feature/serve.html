@@ -2935,7 +2935,7 @@ function checkCard(c, x, z, scope) {
     det.append(sum); for (const [m, k] of msgs) det.append(el('div', m.replace(/^warn: /, ''), 'hmsg' + (k ? ' ' + k : '')));
     card.append(det);
   }
-  card.append(el('div', 'Same data as `bank check`; warnings never fail it.', 'dash-card-hint'));
+  card.append(el('div', 'Same data as `bank check` for the selected scope; guard fixtures run only in the CLI; warnings never fail it.', 'dash-card-hint'));
   return card;
 }
 
@@ -2979,8 +2979,9 @@ function contextCard(x, onChange, z, scope) {
 function healthRow() {
   const row = el('div', null, 'health');
   const selScope = c => { const pj = $('pj').value; return c.sizes.some(z => z.scope === pj) ? pj : c.scope; };
-  const draw = (c, x) => { const sc = selScope(c), z = scopeRow(c, sc); row.replaceChildren(...(z ? [checkCard(c, x, z, sc), contextCard(x, async nx => draw(await (await api('/api/check')).json(), nx), z, sc)] : [])); };
-  Promise.all([api('/api/check'), api('/api/context')]).then(async ([a, b]) => { if (a.ok && b.ok) draw(await a.json(), await b.json()); }).catch(() => {});
+  const checkApi = () => api(`/api/check?scope=${encodeURIComponent($('pj').value)}`);
+  const draw = (c, x) => { const sc = selScope(c), z = scopeRow(c, sc); row.replaceChildren(...(z ? [checkCard(c, x, z, sc), contextCard(x, async nx => draw(await (await checkApi()).json(), nx), z, sc)] : [])); };
+  Promise.all([checkApi(), api('/api/context')]).then(async ([a, b]) => { if (a.ok && b.ok) draw(await a.json(), await b.json()); }).catch(() => {});
   return row;
 }
 
