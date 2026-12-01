@@ -10,15 +10,15 @@ Model names live only in the Models section; every other file points here.
 Model per pstack role and CLI.
 A cell holds one model, or a comma list for a panel (one entry per spawned subagent).
 A cell names the model only: the orchestrator picks the effort per unit at dispatch, starting from the `default effort` row (per-CLI carry and level ladder: Effort levels below).
-On agy the cell holds the base name; compose the exact full id `<base>-<level>` at dispatch (`agy models` lists the suffixed ids).
+On agy the cell holds the base name, or a `-<level>`-suffixed id to pin the level (e.g. `gemini-4-neon-low`); compose otherwise as `<base>-<level>` at dispatch, starting from the `default effort` row (`agy models` lists the suffixed ids).
 On opencode the cell holds a `provider/model` id; two interchangeable budget prefixes, `jet-executor` and `jet-planner` (`jet-planner` lists more models), full ids from `opencode models`.
 Cell `-` omits the line from that CLI's sheet.
 
 | pstack role | claude | opencode | agy |
 | --- | --- | --- | --- |
 | feature, refactoring | sonnet | jet-executor/glm-5p3-flash | gemini-4-hydrogen |
-| bug-fix | opus | jet-executor/glm-5p3 | gemini-4-neon |
-| perf-issue | opus | jet-executor/glm-5p3 | gemini-4-neon |
+| bug-fix | opus | jet-executor/glm-5p3 | gemini-4-hydrogen |
+| perf-issue | opus | jet-executor/glm-5p3 | gemini-4-hydrogen |
 | hillclimb | opus | jet-executor/glm-5p3 | gemini-4-neon |
 | judgment and prose | opus | jet-executor/glm-5p3 | gemini-4-neon |
 | strongest judgment | opus | jet-executor/glm-5p3 | gemini-4-neon |
@@ -28,7 +28,7 @@ Cell `-` omits the line from that CLI's sheet.
 | interrogate reviewers | opus, sonnet | jet-executor/glm-5p3, jet-executor/glm-5p3-flash | gemini-4-neon, gemini-4-hydrogen |
 | thermos reviewers | opus | jet-executor/glm-5p3 | gemini-4-neon |
 | no-comments reviewer | sonnet | jet-executor/glm-5p3-flash | gemini-4-hydrogen |
-| reviewer | opus | jet-executor/glm-5p3 | gemini-4-neon |
+| reviewer | opus | jet-executor/glm-5p3 | gemini-4-neon-low |
 | dumbee | sonnet | jet-executor/glm-5p3-flash | gemini-4-hydrogen |
 | explore | sonnet | jet-executor/glm-5p3-flash | gemini-4-hydrogen |
 | claude lead | role-lead | jet-planner/glm-5p3-flash | - |
