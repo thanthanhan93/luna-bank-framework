@@ -38,7 +38,7 @@ Soft guidance for `prompts/pstack/orca.md`, not enforced.
 
 ## Target CLI
 - User-named: the CLI the user names (`claude`; `opencode`; `agy` or antigravity), or the CLI whose `Models` column or model family holds a model the user names; a `provider/model` id runs on `opencode`.
-- Else, in a multi-CLI run (`/dispatcher`, an item lead, or the user asks for several CLIs): the role's column in the session's preset in `Presets` above (default `cheap`); for an `agy` cell, a task that writes the bank goes to `opencode`.
+- Else, in a multi-CLI run (`/dispatcher`, an item lead, or the user asks for several CLIs): the role's column in the session's preset in `Presets` above (default `cheap`);
 - Else, or a role with no `Presets` column above: this session's CLI.
 
 ## Route
