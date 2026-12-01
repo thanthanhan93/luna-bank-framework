@@ -166,50 +166,50 @@ function isDirectSymlink(dest, target) {
   } catch { return false; }
 }
 
+/** @param {string} dest @param {string} target true when dest is a symlink whose link text resolves to target, even when target no longer exists */
+function linksTo(dest, target) {
+  try {
+    const st = lstatSync(dest);
+    if (!st.isSymbolicLink()) return false;
+    const raw = resolve(dirname(dest), readlinkSync(dest));
+    if (raw === resolve(target)) return true;
+    let rawReal = '';
+    try { rawReal = realpathSync(raw); } catch { rawReal = join(realpathSync(dirname(raw)), basename(raw)); }
+    let targetReal = '';
+    try { targetReal = realpathSync(target); } catch { targetReal = join(realpathSync(dirname(target)), basename(target)); }
+    return rawReal === targetReal;
+  } catch { return false; }
+}
+
 function globalInstructionsStep() {
   section('Global Instructions');
+  const target = join(ROOT, 'prompts', 'global', 'CLAUDE.md');
+  if (!existsSync(target)) { say('skipped', 'global instructions', 'this checkout has no prompts/global/CLAUDE.md'); return; }
   const bankFile = join(BANK, 'config', 'CLAUDE.md');
-  let bankExists = existsSync(bankFile);
-  const missing = [];
-  for (const dest of [join(HOME, '.claude', 'CLAUDE.md'), join(HOME, '.gemini', 'GEMINI.md')]) {
+  const geminiMd = join(HOME, '.gemini', 'GEMINI.md');
+  for (const dest of [join(HOME, '.claude', 'CLAUDE.md'), geminiMd]) {
+    if (dest === geminiMd && !existsSync(join(HOME, '.gemini'))) { say('skipped', dest, '~/.gemini absent'); continue; }
     let st = null;
     try { st = lstatSync(dest); } catch {}
     if (!st) {
-      missing.push(dest);
+      if (DRY) { say('would create', dest, target); continue; }
+      mkdirSync(dirname(dest), { recursive: true });
+      symlinkSync(target, dest);
+      say('created', dest, target);
       continue;
     }
     if (st.isSymbolicLink()) {
-      if (bankExists && isDirectSymlink(dest, bankFile)) { say('ok', dest, bankFile); continue; }
-      conflicts++;
-      say('conflict', dest, bankFile);
-      continue;
+      if (isDirectSymlink(dest, target)) { say('ok', dest, target); continue; }
+      if (linksTo(dest, bankFile)) {
+        if (DRY) { say('would relink', dest, target); continue; }
+        unlinkSync(dest);
+        symlinkSync(target, dest);
+        say('relinked', dest, target);
+        continue;
+      }
     }
-    if (!st.isFile() || bankExists) {
-      conflicts++;
-      say('conflict', dest, bankFile);
-      continue;
-    }
-    if (DRY) {
-      say('would create', bankFile);
-      say('would relink', dest, bankFile);
-      bankExists = true;
-      continue;
-    }
-    const content = readFileSync(dest, 'utf8');
-    mkdirSync(dirname(bankFile), { recursive: true });
-    writeFileSync(bankFile, content);
-    bankExists = true;
-    say('created', bankFile);
-    unlinkSync(dest);
-    symlinkSync(bankFile, dest);
-    say('relinked', dest, bankFile);
-  }
-  for (const dest of missing) {
-    if (!bankExists) { say('skipped', dest, 'nothing to migrate'); continue; }
-    if (DRY) { say('would create', dest, bankFile); continue; }
-    mkdirSync(dirname(dest), { recursive: true });
-    symlinkSync(bankFile, dest);
-    say('created', dest, bankFile);
+    conflicts++;
+    say('conflict', dest, target);
   }
 }
 

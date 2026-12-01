@@ -151,19 +151,20 @@ function isDirectSymlink(dest, target) {
       basename(raw) === basename(target);
   } catch { return false; }
 }
-/** @param {string} bank */
-function globalInstructionWarns(bank, home = homedir()) {
-  const bankFile = join(bank, 'config', 'CLAUDE.md');
-  if (!existsSync(bankFile)) return [];
+/** @param {string} home @param {string} root */
+export function globalInstructionWarns(home = homedir(), root = FRAMEWORK_DIR) {
+  const target = join(root, 'prompts', 'global', 'CLAUDE.md');
+  if (!existsSync(target)) return [];
   const out = /** @type {string[]} */ ([]);
-  for (const [label, dest] of [
-    ['~/.claude/CLAUDE.md', join(home, '.claude', 'CLAUDE.md')],
-    ['~/.gemini/GEMINI.md', join(home, '.gemini', 'GEMINI.md')],
+  for (const [label, dest, homeDir] of [
+    ['~/.claude/CLAUDE.md', join(home, '.claude', 'CLAUDE.md'), ''],
+    ['~/.gemini/GEMINI.md', join(home, '.gemini', 'GEMINI.md'), join(home, '.gemini')],
   ]) {
+    if (homeDir && !existsSync(homeDir)) continue;
     let st = null;
     try { st = lstatSync(dest); } catch {}
     if (!st) out.push(`warn: ${label}: missing (fix: bank setup)`);
-    else if (!isDirectSymlink(dest, bankFile)) out.push(`warn: ${label}: not a direct symlink to ${bankFile} (fix: bank setup)`);
+    else if (!isDirectSymlink(dest, target)) out.push(`warn: ${label}: not a direct symlink to ${target} (fix: bank setup)`);
   }
   return out;
 }
@@ -211,7 +212,7 @@ export function checkData(allScopes = false, only = '') {
   const cd = cfg('paths.claude_config_dir') || join(homedir(), '.claude');
   warn.push(...permissionRuleWarns(hookFiles(cd, git('rev-parse', '--show-toplevel'))).map(w => `warn: ${w}`));
   warn.push(...pluginHookWarns(join(cd, 'plugins')).map(w => `warn: ${w}`));
-  warn.push(...globalInstructionWarns(BANK));
+  warn.push(...globalInstructionWarns());
   for (const p of selP) {
     for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) {
       const pl = parse(load2(join(BANK, 'work', p, 'log', f)));

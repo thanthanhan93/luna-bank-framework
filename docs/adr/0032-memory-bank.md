@@ -24,6 +24,8 @@ Current memory is per-repo or per-CLI and unbounded. Each CLI keeps its own auto
 - Logic in one CLI-neutral script `bin/bank.mjs` in the framework repo (`context rules`, `context index`, `check`; budgets are constants; `context` always exits 0). One thin adapter per CLI. Claude Code: symlink `~/.claude/rules/bank` for global rules; a `SessionStart` hook with two commands (rules + state + nudge, then INDEX) because each command's stdout is capped at 10,000 chars. Path-scoped rules were dropped, see [drop paths](../proposals/2026-10-25-drop-paths-rules.md). opencode next.
 
   > Update (2026-11-28): `SessionStart` in `hooks/hooks.json:3-59` now runs 3 hook groups (10 commands total) and no longer injects `state.md` or `INDEX`.
+
+  > Update (2026-12-01): global instructions moved into the framework: `bank setup` links `~/.claude/CLAUDE.md` and `~/.gemini/GEMINI.md` to `<repo>/prompts/global/CLAUDE.md` (`bin/feature/setup.mjs` `globalInstructionsStep`) and `bank check` warns when they point elsewhere (`bin/feature/check.mjs` `globalInstructionWarns`); the bank no longer holds `config/CLAUDE.md`.
 - Retrieval v1 by `rg` + a summarizing subagent. Next, gated on eval recall failing on real data or about 1000 notes: FTS5 index, then semantic search (shipped as `bank search`, [ADR 0036](0036-ollama-embeddings.md)).
 
 ## Rejected options
