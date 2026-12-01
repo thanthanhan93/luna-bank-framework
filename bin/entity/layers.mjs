@@ -1,10 +1,10 @@
 // Layers entity: the one owner of the bank's layer table (rules, knowledge, skills); check, context, setup and serve loop over it.
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
-import { realOrSelf } from '../infra/fs.mjs';
+import { realOrSelf, mdsDeep } from '../infra/fs.mjs';
 import { SKILLS_DIR, skillsHome } from './skill.mjs';
 import { ruleProblems } from './rule.mjs';
-import { noteProblems } from './note.mjs';
+import { noteProblems, knowledgeFiles } from './note.mjs';
 
 export const LAYERS = [
   { dir: 'rules', context: 'rules', lint: ruleProblems },
@@ -35,3 +35,12 @@ export const bankItemOf = (p, bank = BANK) => {
   if (!rel && (p.startsWith(dirname(skillsHome()) + '/') || p.includes('/.claude/skills/'))) rel = under(realOrSelf(p), realOrSelf(bank));
   return itemOfRel(rel);
 };
+
+/** Files bank search indexes: knowledge notes plus Markdown under bank docs/, bank-relative.
+ * @param {string} [bank] */
+export function searchSources(bank = BANK) {
+  return [
+    ...knowledgeFiles(bank).map(f => join('knowledge', f)),
+    ...mdsDeep(join(bank, DOCS_DIR)).map(f => join(DOCS_DIR, f)),
+  ];
+}

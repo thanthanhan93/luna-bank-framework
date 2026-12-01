@@ -35,6 +35,23 @@ test('incremental: unchanged not re-embedded, changed re-indexed, deleted remove
   rmSync(b, { recursive: true });
 });
 
+test('bank docs are searchable and removed from results when deleted', async () => {
+  const b = mk();
+  put(b, 'docs/p/x.md', '# Distinctive manual\n\nquokka reference\n');
+  put(b, 'docs/p/no-heading.md', 'quokka fallback\n');
+  put(b, 'docs/p/invalid.md', '---\ninvalid_at: retired\n---\n# Hidden\n\nquokka\n');
+  let hits = (await searchFull(b, 'quokka', { mode: 'fts' })).hits;
+  assert.deepEqual(hits.map(h => [h.path, h.summary]).sort(), [
+    ['docs/p/no-heading.md', 'no-heading.md'],
+    ['docs/p/x.md', 'Distinctive manual'],
+  ]);
+  assert.equal((await searchFull(b, 'backoff', { mode: 'fts' })).hits[0].path, 'knowledge/p/retry.md');
+  rmSync(join(b, 'docs/p/x.md'));
+  hits = (await searchFull(b, 'quokka', { mode: 'fts' })).hits;
+  assert.deepEqual(hits.map(h => h.path), ['docs/p/no-heading.md']);
+  rmSync(b, { recursive: true });
+});
+
 test('model change re-embeds all', async () => {
   const b = mk(), e = stub();
   await search(b, 'pool', { embed: e, model: 'm1' });

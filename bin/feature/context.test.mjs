@@ -125,8 +125,8 @@ test('overview quality protocol and knowledge.md template', () => {
   assert.ok(norm.length < SLICE_WARN, `protocol normalised length ${norm.length} >= ${SLICE_WARN} (raw ${o.length})`);
   assert.ok(o.includes(`${bank}/work/<project>/docs/`), 'protocol docs lookup must include bank work/<project>/docs/');
   assert.match(o, /rg -i <terms> docs\//);
-  assert.match(o, /or replace one there verified wrong/);
-  assert.match(o, /Pointer: add it to `knowledge\/<p>\/overview\.md`/);
+  assert.match(o, /A pointer verified wrong: replace it and fix every line/);
+  assert.match(o, /`knowledge\/<p>\/overview\.md`[\s\S]*edit the pointer in the same step as the change; p = the project it is about/);
   const gl = run(bank, repo, 'context', 'glossary').stdout;
   assert.match(gl, /^#### Pointer\n\nOne line in an overview note: an alias, a repo path, a docs location, an entry point, or a cross-project Related\./m);
   assert.match(gl, /^#### Explaining fact\n\nA knowledge note about how or why, a number, undocumented behaviour, or history\./m);
@@ -137,7 +137,7 @@ test('overview quality protocol and knowledge.md template', () => {
   }
   assert.match(km, /Aliases:.*Repo:.*Entry points:/);
   assert.doesNotMatch(km, /^- (Pointer|Explaining fact)\b/m, 'pointer/explaining-fact definitions live in glossary.md only');
-  assert.match(km, /pointers are exempt/);
+  assert.match(km, /A cheap source exists: add a pointer to it in the owner project's overview instead/);
   assert.match(gl, /Holds Purpose and pointers only/);
   assert.match(km, /pointer edit leaves `source` unchanged/);
   assert.match(km, /never add a duplicate heading/);
@@ -166,7 +166,7 @@ test('work doc write rule routes durable docs via knowledge search without requi
   const km = readFileSync(join(root, 'prompts/protocol/knowledge.md'), 'utf8');
   assert.match(km, /declared docless or taking no docs PRs \(in a knowledge note or overview\)/);
   const wr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-writer.md'), 'utf8');
-  assert.match(wr, /neither the overview nor any knowledge note \(check `index=`\) says the repo takes no docs or no docs PRs/);
+  assert.match(wr, /the fact's home is docs, per Where behaviour facts live; `note` names the repo path or bank `docs\/<p>\/`/);
   const ak = readFileSync(join(root, 'prompts/skills/audit/audit-knowledge/SKILL.md'), 'utf8');
   assert.match(ak, /`bank search <p> docs`.*owner decisions/);
   const cr = readFileSync(join(root, 'prompts/skills/audit/clean-rules/SKILL.md'), 'utf8');
@@ -273,12 +273,12 @@ test('curate-writer: single session, no overview writes, pointer skip, manifest 
   assert.match(rf, /Skipped before <date>: <reason>/, 'report block note lines gain the optional Skipped before line');
   assert.match(wr, /grep: \{hits, count, generic\}/, 'grep hits arrive attached per claim inside facts=');
   assert.match(wr, /states the fact itself/, 'in-repo reject only when a hit states the fact itself (word overlap is not enough)');
-  assert.match(wr, /`in-repo`[\s\S]*`dup-note`[\s\S]*`thin`[\s\S]*`pointer`/, 'skip reasons in-repo | dup-note | thin | pointer');
+  assert.match(wr, /`thin`[\s\S]*`in-repo`[\s\S]*`dup-note`[\s\S]*`pointer`/, 'skip reasons thin | in-repo | dup-note | pointer');
   assert.match(wr, /`unstable`[\s\S]*`procedure`/, 'skip reasons unstable | procedure');
   assert.match(wr, /all facts about one subject/, 'subject notes (knowledge clause 3)');
   assert.match(wr, /never the log path itself/, 'source from the Fact line, not the log');
   assert.match(wr, /write\/manifest\.json/, 'manifest output path');
-  assert.match(wr, /status.*new\|updated\|skip/, 'manifest statuses new | updated | skip');
+  assert.match(wr, /status.*updated\|skip/, 'manifest statuses updated | skip');
 });
 
 test('curate-drafter: reads decisions= slice, not the ledger', () => {

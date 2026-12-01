@@ -27,20 +27,28 @@
 ## Knowledge
 `knowledge/<scope>/<slug>.md`:
 - Read:
-  - `node "${BANK_BIN}" search <terms>` (VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: `rg -i <terms> "${MEMORY_BANK:-$HOME/bank}/knowledge"`). A changelog or upgrade you just read, or a tool behaving differently than expected: search notes for that tool + version before relying on or writing a fact about it.
-  - User names a project, repo, table, DAG or other entity: `node "${BANK_BIN}" search <name>` first; then read `knowledge/<p>/overview.md` if it exists; nothing found: say so and ask.
-  - Browse every note of global + this project: `node "${BANK_BIN}" search --index`.
-  - Task touches a system not in this repo: `rg -m1 '^summary:' "${MEMORY_BANK:-$HOME/bank}"/knowledge/*/overview.md`.
+  - `node "${BANK_BIN}" search <terms>` searches knowledge notes and bank docs (VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: `rg -i <terms> "${MEMORY_BANK:-$HOME/bank}"/knowledge "${MEMORY_BANK:-$HOME/bank}"/docs`). A changelog or upgrade you just read, or a tool behaving differently than expected: search for that tool + version before relying on or writing a fact about it.
+  - User names a project, repo, table, DAG or other entity: `node "${BANK_BIN}" search <name>` first; nothing found: say so and ask.
 - Write (first Read `${BANK_REF}/knowledge.md`):
-  - No overview note for this project: write one.
-  - You verified a fact (file, command output, doc, user) that passes the knowledge test: write it now (update existing or create new note) with exact entity names; reply with the path.
-  - Pointer: add it to `knowledge/<p>/overview.md`, p = the project it is about, or replace one there verified wrong.
-  - Entity that is not a project (table, dataset, DAG): its pointer goes in the owner project's overview; owner unknown: a normal note in `knowledge/<current project>/` with exact entity names.
+  - A probe, query or user answer gives a fact that passes the knowledge test: suggest it in one line (content + target note path) and write it when the user agrees; never hold up the task for it. A fact about a project we build: suggest the doc edit the same way.
+  - Updating a fact an existing note holds: edit that note now with exact entity names; reply with the path.
+  - Entity that is not a project (table, dataset, DAG) whose owner project is unknown: a normal note in `knowledge/<current project>/` with exact entity names.
   - Fails the knowledge test: log `Facts:` only.
 - Change:
   - Delete a note ("delete note X"): invalidate it; `rm` only when the user says to remove the file itself.
   - User says a note or rule is wrong or outdated, ordering no change: add a `CORRECTS` line (format in `log.md`) to the log's `Facts:`, source = the user's quote; leave the file. Re-check to find the truth, not to defend the note: user right → fix; note right → show the evidence and hold; both right at different scopes or versions → update the boundary.
   - You find a stale or wrong note or rule: tell the user; add a `CORRECTS` line, source = your evidence. Occasions to go looking: a task edited code or docs a note describes: check that note in the same PR (update it, or CORRECTS + invalidate; a repo-owned fact moves to repo docs); a debug landed a root cause: grep notes for the entity.
+
+### Overview note
+`knowledge/<p>/overview.md`, one per project: the project's map; sections in `${BANK_REF}/knowledge.md` "Overview note".
+- Read:
+  - Starting a task in this project: read its `## Docs` and `## Entry points` before searching or opening files.
+  - User names another project, or the task touches a system outside this repo: `node "${BANK_BIN}" search <name>`, then read that project's whole overview; no name yet: `rg -m1 '^summary:' "${MEMORY_BANK:-$HOME/bank}"/knowledge/*/overview.md`.
+- Write:
+  - No overview for this project: write one.
+  - The map changes (a new docs folder or doc, a new entry-point family, a repo or path move): edit the pointer in the same step as the change; p = the project it is about; a non-project entity's pointer goes in its owner project's overview.
+- Change:
+  - A pointer verified wrong: replace it and fix every line in that overview naming the old value.
 
 ## Skills
 `skills/<scope>/<name>/SKILL.md`:
@@ -62,7 +70,7 @@
 
 ### Log
 `log/`:
-- Read: asked what was done today / last time / earlier, about activity or task state, or given work that continues earlier work: run `node "${BANK_BIN}" recent` first (`--days N` for older; asked what changed in a file or why it is the way it is: `recent --file <path>` before `git log`; `search` covers `knowledge/` only). Chain: recent → log → transcript → knowledge.
+- Read: asked what was done today / last time / earlier, about activity or task state, or given work that continues earlier work: run `node "${BANK_BIN}" recent` first (`--days N` for older; asked what changed in a file or why it is the way it is: `recent --file <path>` before `git log`; `search` covers knowledge notes and bank docs only). Chain: recent → log → transcript → knowledge.
 - Write (first Read `${BANK_REF}/log.md`):
   - When a piece of work is finished (PR opened, PR merged, user approves), right after the user corrects a fact or settles a decision, after a bank-state change (backlog add/drop/done, any write, edit or delete under `knowledge/` or `rules/`), and at handoff (write `Handoff:` per `log.md`). Later: update that log, never a second one.
   - Close: the session's log file is closed with `node "${BANK_BIN}" log-close <logfile>` only when the user says close, finish or end session ("đóng", "kết thúc", "end session"); never on a merge or `backlog done` alone, since a session can merge several PRs.

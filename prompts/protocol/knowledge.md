@@ -22,18 +22,19 @@ invalid_at: YYYY-MM-DD          # only once the whole note is no longer true
 
 ## The knowledge test
 
-A fact joins a subject note iff all four hold:
+A fact joins a subject note iff all five hold:
 
-1. **External and stable.** Truth changes only by events outside our own activity: the external world or the user. It changes slowly enough to outlive the tasks that need it. No claim whose truth is a function of our current date, branch, data volume or code. Version pinning declares the boundary; snapshots are log material.
-2. **Re-checkable.** Each fact carries a `source:` any session can re-check, against the world or with the user, when an occasion arises.
-3. **One subject per note; declarative facts.** One subject (flow, entity or system) per note, tested by whether an agent reading only the note can describe the subject end to end; each fact states what is true (a procedure is a skill; resident behaviour is a rule).
-4. **Not cheaply recoverable.** Not found in the current repo with one search or one targeted blame; pointers are exempt.
+1. **Subject we do not build.** Another team's system or table, a tool, or a data source.
+2. **Learned, not read.** It came from a probe, a measurement, an incident or the user, and no cheap source holds it: the tool's docs or `--help`, repo docs, bank docs, an ADR, a wiki, a skill or a rule (cheap = one search or one help command). A cheap source exists: add a pointer to it in the owner project's overview instead (`global` has no overview: add nothing).
+3. **Stable.** Still true next month; truth changes only by events outside our own activity. Version pinning declares the boundary. Dated past events ("on D, X scored Y") of external systems are fixed facts and pass; snapshots (row counts, run results, present-tense "X passing") are log material.
+4. **Re-checkable.** Each fact carries a `source:` any session can re-check, against the world or with the user.
+5. **One subject per note; declarative facts.** An agent reading only the note can describe the subject end to end; each fact states what is true.
 
-Cheap first check: still true next month. Dated past events ("on D, X scored Y") of external systems are fixed facts and pass; test suite runs or evals of our own code and present-tense "X passing" are state snapshots → log.
+Rejected, with their home: our own code, design or decisions → docs (Where behaviour facts live); a procedure → skill; resident behaviour → rule; a user preference → rule or skill, routed per protocol Skills "Route the order".
 
 ## Where behaviour facts live
 
-Home = colocated with the actor that can make the fact false: repo docs for repos we document, code comments for line-level quirks, `knowledge/<B>/` or global for other people's systems, knowledge notes for user preferences. A repo declared docless or taking no docs PRs (in a knowledge note or overview) gets a commit-pinned bank note: pinning turns it into a dated claim ("at commit X, module Y does Z"). Two-actor facts: prefer the home this session can write to now. A preference that must change every action unprompted (e.g. reply language) is resident: CLAUDE.md or a rule; the rest are knowledge notes.
+Home = colocated with the actor that can make the fact false: repo docs for repos we build, code comments for line-level quirks, `knowledge/<B>/` or global for other people's systems. A repo declared docless or taking no docs PRs (in a knowledge note or overview) keeps its docs in bank `docs/<p>/` (layout: glossary Bank docs); `bank search` finds them. Two-actor facts: prefer the home this session can write to now. A user preference is never a knowledge note (knowledge test, Rejected).
 
 ## Overview note
 

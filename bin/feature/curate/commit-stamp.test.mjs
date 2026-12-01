@@ -67,7 +67,7 @@ test('commit: moves to archive, one commit, body has summary, OUTCOME lines and 
   assert.equal(+g(b, 'rev-list', '--count', 'HEAD'), n0 + 1);
   assert.match(g(b, 'log', '-1', '--format=%s'), /^curate: p: 1 knowledge, 0 rules, 5 logs$/m);
   const body = g(b, 'log', '-1', '--format=%b');
-  assert.match(body, /^new note-one: adds note one \(src: /m);
+  assert.match(body, /^updated note-one: adds note one \(src: /m);
   assert.match(body, new RegExp(`^- ${A.replace(/\./g, '\\.')} -> knowledge:note-one$`, 'm'));
   assert.match(body, new RegExp(`^- ${B.replace(/\./g, '\\.')} -> none$`, 'm'));
   assert.match(body, /^- 2026-01-01-0400-stub-dddd4444\.md -> noise$/m);
@@ -177,7 +177,7 @@ test('commit: rules decisions staged, declined recorded; check error in a file t
   putIn(runFiles(d).apply, JSON.stringify({
     applied: [
       { target: 'rules/p/ok.md', kind: 'rule', status: 'new' },
-      { target: 'p/note-one', kind: 'note', status: 'new' },
+      { target: 'p/note-one', kind: 'note', status: 'updated' },
     ],
     declined: [{ target: 'rules/p/no.md', reason: 'user declined' }],
     vetoed: [],
@@ -210,7 +210,7 @@ test('commit: outcome none and approved rules line', () => {
   putIn(runFiles(d).apply, JSON.stringify({
     applied: [
       { target: 'rules/p/ok.md', kind: 'rule', status: 'new' },
-      { target: 'p/note-one', kind: 'note', status: 'new' },
+      { target: 'p/note-one', kind: 'note', status: 'updated' },
     ],
     declined: [],
     vetoed: [],
