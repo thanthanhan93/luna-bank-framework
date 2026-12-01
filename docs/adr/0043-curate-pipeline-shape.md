@@ -6,7 +6,7 @@
   `wf/0N` = `docs/wayfinder/curate-simplify/0N-*.md`.
 
   > Update (2026-11-28): `docs/wayfinder/curate-simplify/` was removed in commit `e4608bcb` (also cited in lines 3 and 64-74 via `wf/0N`).
-  Bank docs under `~/bank/work/luna-bank-framework/docs/`: `bg-proposal` = `docs/proposals/2026-11-08-background-curate-cli-neutral-proposal.md`, `bg-report` = `docs/reports/2026-11-08-background-curate-cli-neutral-report.md`, `headless-report` = `docs/reports/2026-11-09-curate-headless-alternatives-report.md`, `ledger-plan` = `docs/reports/2026-10-30-curate-decision-ledger-plan.md`.
+  Bank docs under `~/bank/work/luna-bank-framework/docs/`: `bg-proposal` = `docs/proposals/2026-11-08-background-curate-cli-neutral-proposal.md`, `bg-report` = `~/bank/docs/luna-bank-framework/reports/2026-11-08-background-curate-cli-neutral-report.md`, `headless-report` = `~/bank/docs/luna-bank-framework/reports/2026-11-09-curate-headless-alternatives-report.md`, `ledger-plan` = `~/bank/docs/luna-bank-framework/reports/2026-10-30-curate-decision-ledger-plan.md`.
 - **Builds on:** [0032](0032-memory-bank.md) (one bank, RULES change only with user approval, amendment "background curate"), [0033](0033-curate-trace-and-signals.md) (trace and stub signals), [0035](0035-session-error-signals.md) (error text in signals), [0040](0040-rule-skill-boundary-retrieval-reachability.md) (rule/skill boundary the drafter applies).
 - **Spec:** [curator](../spec/memory/curator.md) owns steps, files, timeouts and failure paths; this ADR says why.
 

@@ -5,7 +5,7 @@ Repos read: `virtualcolleague` at bf2d0fc (2026-10-12), `vc-architecture-v1` at 
 Precedence: code (round 2 verification) wins over round-1 notes and over design docs.
 Path prefixes: `virtualcolleague/`, `vc-architecture-v1/`, `vc-dlc/` for VC repos; `luna:` for this repo; `~/bank/` for bank data.
 `vc:` below is short for `virtualcolleague/src/virtualcolleague/`.
-Extracted from `docs/reports/2026-10-20-virtualcolleague-memory.md` (worktree vc-memory-research).
+Extracted from `~/bank/docs/luna-bank-framework/reports/2026-10-20-virtualcolleague-memory.md` (worktree vc-memory-research).
 
 ## 3. VC memory system in detail
 

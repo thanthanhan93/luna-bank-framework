@@ -107,6 +107,6 @@ Per component, where its goal, spec, ADRs, map and measures live: `docs/project-
 | `docs/spec/memory/` | the bank spec: protocol, curator, adapters, eval | `<topic>.md` |
 | `docs/adr/` | accepted decisions | `<NNNN>-<slug>.md` |
 | `docs/proposals/` | discussion outcomes with decisions and rejected options | `<date>-<slug>.md` |
-| `docs/reports/` | spikes, options, critic output | loose `<date>-<topic>.<ext>` files plus topic folder `2026-10-17-backlog/`; planned layout in `docs/proposals/2026-10-19-docs-layout.md` |
+| `docs/research/` | evidence behind a proposal or ADR | `<topic>/` folder |
 | `docs/reference/` | external systems and architecture reference notes | `<topic>.md` or `<topic>.archify.md` |
 | `docs/overview/` | HTML explainer pages | `NN-<topic>.html` or `<topic>.html` |

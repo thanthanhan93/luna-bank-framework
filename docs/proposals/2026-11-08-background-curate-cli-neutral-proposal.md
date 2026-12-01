@@ -2,7 +2,7 @@
 
 Item: background-curate-outside-the-main-session.
 Evidence and decisions:
-- Bank report `docs/reports/2026-11-08-background-curate-cli-neutral-report.md`. R1-R4 hold the evidence; `## Decision update (round 2)` holds the final picks and supersedes `## Decision`.
+- Bank report `~/bank/docs/luna-bank-framework/reports/2026-11-08-background-curate-cli-neutral-report.md`. R1-R4 hold the evidence; `## Decision update (round 2)` holds the final picks and supersedes `## Decision`.
 - Wayfinder map `docs/wayfinder/bg-curate-cli-neutral/map.md` on branch `bg-curate-cli-neutral-1108`, with one resolved ticket per decision.
 
 Status: settled 2026-11-08. The user answered the review expiry and agreed the lock and review points; the rest was delegated to the two thinkers' agreed picks. Waiting for the user's go to build.

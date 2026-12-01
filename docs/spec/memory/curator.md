@@ -313,7 +313,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 - Proposals: `docs/proposals/2026-10-24-curate-role-split.md`, `docs/proposals/2026-10-28-curate-funnel.md`.
 - Map: `docs/map.md` /curate (commands, run dir files).
 - Timeouts and windows: `config/defaults.json` (`curate.*`, `timeouts.grep_ms`, `timeouts.router_ping_ms`, `windows.*`).
-- Failure audit: bank `docs/reports/2026-11-14-curate-failure-modes-audit.md` (row ids below).
+- Failure audit: bank `docs/luna-bank-framework/reports/2026-11-14-curate-failure-modes-audit.md` (row ids below).
 
 ## Open
 

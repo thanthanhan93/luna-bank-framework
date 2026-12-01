@@ -14,7 +14,7 @@ Two skills with a recorded purpose never loaded in any eval run.
 ## Evidence
 
 Eval: 12 scenarios (7 positive, 1 control, 3 negative) run with `claude -p`, an empty config, no hooks, `--max-turns 6`.
-Script: `docs/reports/2026-11-01-skill-trigger-eval-report.mjs.txt`.
+Script: `~/bank/docs/luna-bank-framework/reports/2026-11-01-skill-trigger-eval-report.mjs.txt`.
 
 | Skill | haiku | sonnet |
 |---|---|---|

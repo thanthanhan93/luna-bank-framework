@@ -3,7 +3,7 @@
 Date: 2026-11-06, revised 2026-11-08 · Status: accepted 2026-11-08 (decision record below; smoke in Evidence) · Map: `docs/wayfinder/orca-ops-dispatch/map.md`
 
 Revision 2026-11-08 aligns the proposal with the repo after the skill regroup (PR 315/316), the work-layer rework (ADR 0039), the guard engine (`subagent-start`, tool-cap guards) and the curate writer on sonnet (PR 336).
-Decision record for this revision: `/Users/than.an/bank/docs/reports/2026-11-08-orca-dispatch-realign-report.md` (`## Decision`).
+Decision record for this revision: `/Users/than.an/bank/docs/luna-bank-framework/reports/2026-11-08-orca-dispatch-realign-report.md` (`## Decision`).
 
 ## Intent
 

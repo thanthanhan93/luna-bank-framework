@@ -3,7 +3,7 @@
 Goal (user's words): "làm task này orchestrate-fixes-from-oct-31-audit-severity-threshold-revi phân tich và cải thiện hệ thống" - done when "bao h có pr".
 Backlog intent: each candidate fix (severity-threshold stop, telemetry channel, PreCompact log gate, flaky-timeout root fix) has a merged PR or a recorded rejection with its reason.
 
-Source: `~/bank/docs/reports/2026-10-31-overnight-session-audit.md` (candidate fixes L321-356, L424-432; tradeoffs L452-471; lessons L434-450) and criteria `docs/proposals/2026-10-31-session-audit-criteria-spec.md`.
+Source: `~/bank/docs/luna-bank-framework/reports/2026-10-31-overnight-session-audit.md` (candidate fixes L321-356, L424-432; tradeoffs L452-471; lessons L434-450) and criteria `docs/proposals/2026-10-31-session-audit-criteria-spec.md`.
 Editable targets in this repo: `agent-skills/orchestrate/SKILL.md`, `agents/critic.md`, hooks under `hooks/`, `bin/`.
 Fix 2 (flaky timeout) landed in PR #204.
 
@@ -34,7 +34,7 @@ Shipped, in `agent-skills/orchestrate/SKILL.md`:
 - Fix 10: target moved from `agents/critic.md` to step 5. The audit's 0/9 case was `code-review`'s Standards axis (audit L295), a skill outside this repo; `critic.md` already says Run and is not live on merge.
 - Fix 15: shipped narrower than audit L429: PR body and final report (step 6), not logs.
 
-Rejected for now (audit file `~/bank/docs/reports/2026-10-31-overnight-session-audit.md` line refs):
+Rejected for now (audit file `~/bank/docs/luna-bank-framework/reports/2026-10-31-overnight-session-audit.md` line refs):
 - **14 stacked-PR**: step 6's Stacked PR rule covers retargeting only, not sync direction; rejected for now because seen once (audit L448 waits for a second occurrence).
 - **16, 17, 12**: seen once, L448. Fix 12 also widens the security surface, L459.
 - **1 severity-threshold stop**: value low at current scope, L438, L463. Step 5 already treats only `[high]` as blocking and caps rounds.
