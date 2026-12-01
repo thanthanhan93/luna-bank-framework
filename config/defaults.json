@@ -23,7 +23,7 @@
   "clip_tools_chars": { "default": 3000, "env": "BANK_AUDIT_CLIP_TOOLS_CHARS" }
  },
  "knowledge": {
-  "note_warn_chars": { "default": 8000, "env": "BANK_NOTE_WARN_CHARS" }
+  "note_warn_chars": { "default": 10000, "env": "BANK_NOTE_WARN_CHARS" }
  },
  "context": {
   "warn_tokens": { "default": 185000, "env": "BANK_CTX_WARN_TOKENS" },
