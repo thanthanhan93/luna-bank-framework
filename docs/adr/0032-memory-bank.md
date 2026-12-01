@@ -49,3 +49,11 @@ Current memory is per-repo or per-CLI and unbounded. Each CLI keeps its own auto
 - They stage everything under `.cache/curate/<run>/`; nothing reaches `knowledge/`, `rules/` or `skills/` before review.
 - The user approves in one review (`/curate`), with no expiry on a ready run.
 - Design and evidence: `docs/proposals/2026-11-08-background-curate-cli-neutral-proposal.md` in the bank; spec: [curator](../spec/memory/curator.md).
+
+## Rationale kept from the decision record
+- External memory systems (agentmemory, mem0, Graphiti, Cognee, MCP memory): none adopted (zero dependencies, git as source of truth).
+- Capture starvation is the biggest risk, not retrieval quality; the old crewctl/.memory design is not the anchor ([0033](https://github.com/thanthanhan93/personal-agent-teams/blob/main/docs/adr/0033-fresh-start-supersedes-all-prior-adrs.md)).
+- Log capture: minimal fixes only (hooks from the checkout path, anchored regex, `/handoff` writes a log). Rejected: a nudge hook, always-stub, a headless summarizer. Log detection errs toward an extra stub.
+- The backlog CLI keeps few fixed verbs to prevent template drift across prompts ([0034](0034-backlog-replaces-state.md)).
+- An archive directory for curated logs is rejected: it duplicates git and pollutes `rg`; backlog items carry `source:` instead.
+- Rule files keep the optional `summary:` field although nothing reads it today (decision 2026-10-25): rules are getting long and a rules index would consume it. Do not drop it when trimming rule frontmatter.
