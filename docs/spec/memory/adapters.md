@@ -174,6 +174,16 @@ Setup adds no global instructions link: repo and role-specific bank context must
 | copy, graphify or hashing | fails | writes a failed stamp when possible; git action is not blocked | graph can be stale; repair and rebuild | test: bin/feature/setup-sheets-hooks.test.mjs "git graph hooks: copy, graphify, or hashing failure writes failed stamp when possible and does not block git" |
 | copy, graphify or hashing | times out | writes a failed stamp when possible; git action is not blocked | graph can be stale; repair and rebuild | test: bin/feature/setup-sheets-hooks.test.mjs "git graph hooks: graphify timeout writes failed timeout stamp and does not block git" |
 
+### 12. Turn end: questions sync
+
+**Trigger/Input**: Claude Code `Stop` or opencode main-session completed turn; `ORCA_TERMINAL_HANDLE`, reply text (`last_assistant_message`, `transcript_path`, or opencode session export) and bank.
+
+| Input | Condition | Observable result | On failure | Proven by |
+|---|---|---|---|---|
+| dispatcher reply | `ORCA_TERMINAL_HANDLE` matches `.cache/roles/<project>/dispatcher` | parses `Cần anh quyết:` block and syncs open questions into item `## Questions` or `work/<project>/questions.md` | - | test: bin/feature/questions-hook.test.mjs "questions-hook: dispatcher handle matches -> writes from last_assistant_message"; test: adapters/opencode/bank-sessions.test.mjs "opencode turn end: spawns detached questions-hook for main session and skips child sessions" |
+| non-dispatcher or missing handle | mismatch, missing file or empty env | no write, exits 0 | - | test: bin/feature/questions-hook.test.mjs "questions-hook: non-dispatcher, missing role file, or empty handle -> no write, exit 0" |
+| hook stdin | invalid JSON | logs error to stderr, no write, exits 0 | next turn retries | test: bin/feature/questions-hook.test.mjs "questions-hook: garbage stdin exits 0 with no write" |
+
 ## opencode
 
 The opencode plugin (`adapters/opencode/bank.js`) is symlinked to `~/.config/opencode/plugins/memory-bank.js` by `bank setup`, which also links repo and curate agents into `~/.config/opencode/agents/` and framework commands (including `curate`) into `~/.config/opencode/commands/<name>.md`.
@@ -209,6 +219,7 @@ One row per bank command a hook or adapter calls; cells are machine-parsed.
 | `ledger-hook` | done: PostToolUse (Agent, Bash), SubagentStop | done: execute.after (subagent, shell), session.inbox.enqueued (subagent) | done: PostToolUse (invoke_subagent, run_command), Stop (child) |
 | `log-stub` | done: SessionEnd, PreCompact | done: turn end, compaction, location.shutdown | done: Stop |
 | `log-sweep` | done: SessionStart | done: setup | done: SessionStart |
+| `questions-hook` | done: Stop | done: turn end (detached) | gap: Stop payload carries no transcript_path or last_assistant_message |
 | `skills-sync` | done: SessionStart | done: context hook | done: SessionStart |
 | `sync` | done: SessionEnd | done: location.shutdown | done: Stop (approximates SessionEnd) |
 

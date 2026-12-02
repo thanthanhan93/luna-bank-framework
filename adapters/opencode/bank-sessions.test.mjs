@@ -311,3 +311,15 @@ test('opencode subagent session.inbox.enqueued (completed and failed) calls ledg
   assert.equal(failPayload.session_id, 'ses_parent_fx');
   assert.equal(failPayload.status, 'failed');
 }));
+
+test('opencode turn end: spawns detached questions-hook for main session and skips child sessions', () => withMode('allow', async p => {
+  p.emit(ev('session.execution.succeeded', 'ses_child_q'));
+  p.emit(ev('session.execution.succeeded', REC_SID));
+  await pollUntil(() => p.allCalls().some(c => c.a[0] === 'log-stub'));
+  const qCalls = p.allCalls().filter(c => c.a[0] === 'questions-hook');
+  assert.equal(qCalls.length, 1, 'main-session turn end must spawn questions-hook once');
+  const parsed = JSON.parse(qCalls[0].input);
+  assert.equal(parsed.session_id, REC_SID);
+  assert.equal(parsed.hook_event_name, 'opencode');
+  assert.ok(typeof parsed.cwd === 'string' && parsed.cwd.length > 0);
+}));

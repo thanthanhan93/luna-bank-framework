@@ -1937,6 +1937,7 @@ table.fm tr:last-child td {
 .rail-btn { position: relative; width: 32px; height: 32px; border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--card-bg); color: var(--text); font-size: 15px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: border-color 0.12s var(--ease), background 0.12s var(--ease); }
 .rail-btn:hover { border-color: var(--primary-border); background: var(--hover); }
 .rail-badge { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-full); background: var(--primary); color: #fff; font-size: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; line-height: 1; border: 1.5px solid var(--side-bg); }
+.rail-badge.empty { display: none; }
 .rail-dot { position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--danger); border: 1.5px solid var(--side-bg); }
 .kanban-sidebar { display: none; width: 360px; flex-shrink: 0; background: var(--side-bg); border-left: 1px solid var(--border); flex-direction: column; min-height: 0; }
 .kanban.sidebar-open .kanban-sidebar { display: flex; }
@@ -1951,6 +1952,16 @@ table.fm tr:last-child td {
 .sb-close:hover { color: var(--text); border-color: var(--primary-border); }
 .sb-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: none; flex-direction: column; gap: 12px; }
 .sb-body.active { display: flex; }
+.q-proj-grp { display: flex; flex-direction: column; gap: 8px; }
+.q-proj-hdr { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--primary); display: flex; align-items: center; justify-content: space-between; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+.q-item-grp { display: flex; flex-direction: column; gap: 6px; }
+.q-item-hdr { font-size: 11px; font-weight: 600; color: var(--text-muted); font-family: var(--font-mono); }
+.q-card { padding: 8px 10px; border-radius: var(--radius-md); background: var(--card-bg); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; }
+.q-card-text { font-size: 12px; font-weight: 600; color: var(--text); line-height: 1.4; }
+.q-card-rec { font-size: 11.5px; color: var(--pill-work-text); line-height: 1.35; }
+.q-card-age { font-size: 10.5px; color: var(--text-faint); }
+.q-empty { padding: 24px 12px; text-align: center; color: var(--text-faint); font-size: 12px; }
+.sb-foot { padding: 9px 12px; border-top: 1px solid var(--border); background: var(--card-bg); font-size: 11px; color: var(--text-muted); flex-shrink: 0; }
 #kquota { display: flex; flex-direction: column; gap: 12px; }
 .qt-grp { display: flex; flex-direction: column; gap: 6px; }
 .qt-grp-hdr { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); display: flex; align-items: center; justify-content: space-between; }
@@ -2582,6 +2593,7 @@ function syncMeasures() {
 async function load() {
   const p = (async () => {
     S = await (await api('/api/state')).json();
+    questionsState.fetchedAt = 0;
     S.files = S.files.map(([dir, name, flags, rest]) => {
       const p = S.dirs[dir] + '/' + name;
       return { ...rest, p, tracked: !!(flags & 1), ...((flags & 6) ? { curated: !!(flags & 2) } : {}), dir: p.startsWith('skills/') ? p.split('/').slice(0, 2).join('/') : S.dirs[dir] };
@@ -3374,9 +3386,11 @@ async function moveCard(p, st) {
 }
 
 const QUOTA_CACHE_MS = 30000;
+const QUESTIONS_CACHE_MS = 30000;
 const QUOTA_CLI_LABELS = { agy: 'agy', claude: 'Claude Code', codex: 'Codex' };
 const QUOTA_CLI_ORDER = ['agy', 'claude', 'codex'];
 let quotaState = { data: null, error: null, fetchedAt: 0, inFlight: null };
+let questionsState = { data: null, error: null, fetchedAt: 0, inFlight: null };
 
 function hasHighQuota(data) {
   if (!data || !Array.isArray(data.rows)) return false;
@@ -3514,6 +3528,115 @@ function ensureQuotaLoaded() {
   return quotaState.inFlight;
 }
 
+function questionAge(at) {
+  if (!at) return '';
+  const ms = new Date(at.replace(' ', 'T')).getTime();
+  return Number.isFinite(ms) ? formatAge(Date.now() - ms) : at;
+}
+
+function buildQuestionItemGroups(list) {
+  const byItem = new Map();
+  for (const q of list) {
+    const k = q.item || '';
+    if (!byItem.has(k)) byItem.set(k, []);
+    byItem.get(k).push(q);
+  }
+  const groups = [...byItem.entries()].map(([item, qs]) => {
+    const sorted = qs.slice().sort((a, b) => a.at.localeCompare(b.at));
+    return { item, qs: sorted, oldest: sorted[0].at };
+  }).sort((a, b) => {
+    const cmp = a.oldest.localeCompare(b.oldest);
+    if (cmp !== 0) return cmp;
+    if (!a.item) return 1;
+    if (!b.item) return -1;
+    return a.item.localeCompare(b.item);
+  });
+  return groups.map(g => {
+    const first = g.qs[0];
+    const hdrText = !g.item ? 'không gắn item' : (first.key ? `${first.key} · ${first.title}` : g.item);
+    const grp = el('div', null, 'q-item-grp');
+    grp.append(el('div', hdrText, 'q-item-hdr'));
+    for (const q of g.qs) {
+      const card = el('div', null, 'q-card');
+      card.append(el('div', q.text, 'q-card-text'));
+      if (q.rec) card.append(el('div', q.rec, 'q-card-rec'));
+      card.append(el('div', questionAge(q.at), 'q-card-age'));
+      grp.append(card);
+    }
+    return grp;
+  });
+}
+
+function renderQuestions() {
+  const pj = $('pj').value;
+  const rows = Array.isArray(questionsState.data?.rows) ? questionsState.data.rows : [];
+  const filtered = pj ? rows.filter(r => r.proj === pj) : rows;
+  const count = filtered.length;
+  const railBadge = $('rail-q-count');
+  if (railBadge) {
+    railBadge.textContent = String(count);
+    railBadge.classList.toggle('empty', count === 0);
+  }
+  const sbBadge = $('sb-q-count');
+  if (sbBadge) sbBadge.textContent = String(count);
+  const box = $('sb-panel-questions');
+  if (!box) return;
+  if (questionsState.error) {
+    box.replaceChildren(el('div', questionsState.error, 'qt-err-msg'));
+    return;
+  }
+  if (!questionsState.data) {
+    box.replaceChildren(el('div', 'Loading questions...', 'q-empty'));
+    return;
+  }
+  if (!count) {
+    box.replaceChildren(el('div', 'Không có câu hỏi nào đang chờ.', 'q-empty'));
+    return;
+  }
+  if (!pj) {
+    const byProj = new Map();
+    for (const q of filtered) {
+      if (!byProj.has(q.proj)) byProj.set(q.proj, []);
+      byProj.get(q.proj).push(q);
+    }
+    const nodes = [];
+    for (const [proj, list] of byProj.entries()) {
+      const projGrp = el('div', null, 'q-proj-grp');
+      projGrp.append(el('div', `${proj} · ${list.length}`, 'q-proj-hdr'));
+      projGrp.append(...buildQuestionItemGroups(list));
+      nodes.push(projGrp);
+    }
+    box.replaceChildren(...nodes);
+    return;
+  }
+  box.replaceChildren(...buildQuestionItemGroups(filtered));
+}
+
+function ensureQuestionsLoaded() {
+  if (questionsState.inFlight) return questionsState.inFlight;
+  if (questionsState.fetchedAt && Date.now() - questionsState.fetchedAt < QUESTIONS_CACHE_MS) {
+    renderQuestions();
+    return Promise.resolve();
+  }
+  questionsState.inFlight = fetch('/api/questions')
+    .then(async res => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      questionsState.data = await res.json();
+      questionsState.error = null;
+      questionsState.fetchedAt = Date.now();
+    })
+    .catch(() => {
+      questionsState.data = null;
+      questionsState.error = 'Failed to load questions.';
+      questionsState.fetchedAt = Date.now();
+    })
+    .finally(() => {
+      questionsState.inFlight = null;
+      renderQuestions();
+    });
+  return questionsState.inFlight;
+}
+
 function kanbanSidebarEls(root) {
   const rail = el('aside', null, 'kanban-rail');
   rail.setAttribute('id', 'right-rail');
@@ -3554,13 +3677,15 @@ function kanbanSidebarEls(root) {
 
   const pQuestions = el('div', null, 'sb-body' + (kanbanState.sidebarTab !== 'quota' ? ' active' : ''));
   pQuestions.setAttribute('id', 'sb-panel-questions');
-  pQuestions.append(el('div', 'No pending questions.', 'dash-empty'));
   const pQuota = el('div', null, 'sb-body' + (kanbanState.sidebarTab === 'quota' ? ' active' : ''));
   pQuota.setAttribute('id', 'sb-panel-quota');
   const kquota = el('div');
   kquota.setAttribute('id', 'kquota');
   pQuota.append(kquota);
-  sb.append(sbHead, pQuestions, pQuota);
+  const footQ = el('div', 'Trả lời bằng cách nói chuyện với dispatcher.', 'sb-foot');
+  footQ.setAttribute('id', 'sb-foot-questions');
+  footQ.hidden = kanbanState.sidebarTab === 'quota';
+  sb.append(sbHead, pQuestions, pQuota, footQ);
 
   const setTab = tab => {
     kanbanState.sidebarTab = tab === 'quota' ? 'quota' : 'questions';
@@ -3569,7 +3694,9 @@ function kanbanSidebarEls(root) {
     tabQt.classList.toggle('on', kanbanState.sidebarTab === 'quota');
     pQuestions.classList.toggle('active', kanbanState.sidebarTab === 'questions');
     pQuota.classList.toggle('active', kanbanState.sidebarTab === 'quota');
+    footQ.hidden = kanbanState.sidebarTab === 'quota';
     if (kanbanState.sidebarTab === 'quota') ensureQuotaLoaded();
+    else ensureQuestionsLoaded();
   };
   qBtn.onclick = () => { kanbanState.sidebarOpen = true; kanbanState.sidebarTab = 'questions'; saveKanbanState(); kanbanView(); };
   qtBtn.onclick = () => { kanbanState.sidebarOpen = true; kanbanState.sidebarTab = 'quota'; saveKanbanState(); kanbanView(); };
@@ -3690,6 +3817,8 @@ function kanbanView() {
   $('r').replaceChildren(v);
   renderQuota();
   ensureQuotaLoaded();
+  renderQuestions();
+  ensureQuestionsLoaded();
 }
 
 function hashFile() {

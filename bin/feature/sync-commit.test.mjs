@@ -293,10 +293,11 @@ test('hooks.json: UserPromptSubmit runs context-check, then the guard dispatcher
   assert.deepEqual(hookNames(groups[1]), [claudeRun('prompt-submit')]);
 });
 
-test('hooks.json: Stop runs context-check only, no guard dispatcher', () => {
+test('hooks.json: Stop runs context-check and questions-hook, no guard dispatcher', () => {
   const groups = hooksOf('Stop');
-  assert.equal(groups.length, 1);
+  assert.equal(groups.length, 2);
   assert.deepEqual(hookNames(groups[0]), ['context-check']);
+  assert.deepEqual(hookNames(groups[1]), ['questions-hook']);
 });
 
 test('hooks.json: PreToolUse runs git-guard on Bash, agent-isolation on Agent, then the dispatcher on every tool', () => {

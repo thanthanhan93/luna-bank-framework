@@ -76,10 +76,14 @@ const verdictOf = out => { let r; try { r = JSON.parse(out); } catch { return { 
 const isErrorResult = e => Number.isFinite(e?.result?.metadata?.exit) && e.result.metadata.exit !== 0;
 
 // Detached fire-and-forget child, never awaited; a spawn failure is logged under `prefix` and never stops the caller. The prefix is a whole message ('bank: curate:'), never a bare command name: structure[hotpath] reads every quoted command name in this file as a hot command.
-const detach = (prefix, args, opts) => {
+const detach = (prefix, args, opts, input) => {
   try {
-    const c = spawn('node', args, { detached: true, stdio: 'ignore', ...opts });
+    const c = spawn('node', args, { detached: true, stdio: input !== undefined ? ['pipe', 'ignore', 'ignore'] : 'ignore', ...opts });
     c.on('error', e => console.error(prefix, e.message));
+    if (input !== undefined) {
+      c.stdin.on('error', () => {});
+      c.stdin.end(JSON.stringify(input));
+    }
     c.unref();
   } catch (e) { console.error(prefix, e.message); }
 };
@@ -328,6 +332,7 @@ function watchTurns(W) {
     if (e.type !== 'session.execution.succeeded') continue;
     const s = await W.session(sid);
     if (!s.child) {
+      detach('bank: questions:', [SCRIPT, 'questions-hook'], { cwd: s.dir }, { session_id: sid, cwd: s.dir, hook_event_name: 'opencode' });
       let res; try { res = JSON.parse(await bank(s.dir, { hook_event_name: 'opencode', session_id: sid, cwd: s.dir, tokens: W.lastTokens.get(sid) }, 'context-check')); } catch {}
       const extra = res?.hookSpecificOutput?.additionalContext;
       if (extra) W.guards.set(sid, extra); else W.guards.delete(sid);
