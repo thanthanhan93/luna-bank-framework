@@ -7,33 +7,71 @@ import { fileURLToPath } from 'node:url';
 import { tmp, mkbank, mkrepo, run, runT, put, SCRIPT } from './testkit.mjs';
 import { today } from './infra/time.mjs';
 
-const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context index | context skills | context glossary | context protocol | context agent <role> | context role [--session <id>] | context off|on [--subagent] [rules|index|skills ...] | context subagent --cli <claude|opencode> | context status | role-register --terminal <handle> --role <lead|reviewer|implementer|researcher|thinker|dumbee|comment-sicko|thermo-nuclear-reviewer|poteto-agent> [--item <id>] | log-stub < hook.json | log-sweep [--bg] | log-close <file> | context-check < hook.json | questions-hook < hook.json | git-guard < hook.json | agent-isolation < hook.json | guard run <moment> --cli <claude|opencode> < hook.json | guard list | guard show <id> | check | backlog list|show <id>|add --kind <kind> [--parent <id>] [--intent <s>]|status <id> <status>|assign <id> <agent>|comment <id> "<text>"|todo <id> (--add "<text>" | --done <n> | --replace <n> "<text>")|claim [--branch <b> --checkout <dir>]|release|drop|done|sync [--bg] [--project p] | handoff add <log-path> [focus]|remove <log-path>|list [--project p] | recent [--days N | --file <path>] | ledger [--item <id>] [--since <date|Nd>] [--actor <handle>] [--session <id>] [--project p] | ledger add --action <a> [--item <id>] [--detail <s>] [--branch <b>] [--cli <c>] [--session <id>] | ledger-hook --cli <claude|opencode|agy> < hook.json | curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--one-batch] [--skip-session <id>] | curate validate|verify|repair|grep|inputs|apply|commit --run <id> | curate runs [n] (last n run ends from the ledger: time, run, state, step, class, cost, duration) | curate ready (ready runs, oldest first: `<run> <project>` per line) | curate-bg [--quiet] [--project p] (background curate trigger; `curate --bg` is a manual alias) | curate-bg --off|--on (pause or resume background curate) | audit snapshot [--due] [--bg] (weekly rows into the audit history: curate runs, guard counts, context sizes) | audit report [--id x] [--all] [--json] [--offline] (audit measures computed from the history) | audit judge [--week YYYY-Www] [--id J<n>] [--json] (sample and judge up to 20 items per judge id via agy) | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | skills-sync | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]\n';
+import { COMMANDS } from './registry.mjs';
+
+const EXPECTED_SEARCH_HELP = [
+  'usage: bank search <subcommand> [flags]',
+  '  <terms...> [--k N] [--fts-only] [--sem-only] [--json]   search notes (bm25/cos; usage error exits 0, error exits 2)',
+  '  --index                                                 build full search index (no embed budget)',
+  '',
+].join('\n');
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const guardRun = (bank, args, input) => spawnSync('node', [SCRIPT, 'guard', 'run', ...args], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), input, encoding: 'utf8' });
 const signals = b => existsSync(join(b, '.cache', 'guards')) ? readdirSync(join(b, '.cache', 'guards'), { recursive: true }).filter(f => String(f).endsWith('.jsonl')) : [];
 const blockBank = () => { const b = mkbank(); const d = 'guards/global/no-rm/'; put(b, d + 'GUARD.md', `---\nid: no-rm\nbehaviour: never rm -rf\nfact: the shell command\nparent: user order\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: block\n---\nKhông chạy rm -rf "x"\nthứ hai é\n`); put(b, d + 'check.mjs', 'export default () => true;\n'); return b; };
 const PRE = JSON.stringify({ hook_event_name: 'PreToolUse', session_id: 'sess-0001', cwd: '/tmp', tool_name: 'Bash', tool_input: { command: 'rm -rf x' } });
-const GUARD_USAGE = 'usage: bank.mjs guard run <moment> --cli <claude|opencode> | list | show <id>\n';
 const STOP = JSON.stringify({ hook_event_name: 'Stop', session_id: 'sess-0001', cwd: '/tmp' });
 const staleBank = () => { const b = mkbank(); const d = 'guards/global/late-note/'; put(b, d + 'GUARD.md', `---\nid: late-note\nbehaviour: remind at turn end\nfact: the turn end\nsource: user order\ncreated: ${today()}\nevent: turn-end\neffect: inject\nmatch-tool: Bash\n---\nlater\n`); put(b, d + 'check.mjs', 'export default () => true;\n'); return b; };
 const silent = r => { assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.equal(r.stderr, ''); };
 
-test('bank.mjs --help and -h print exact USAGE to stdout and exit 0', () => {
+test('bank.mjs --help and -h print grouped top-level usage to stdout and exit 0', () => {
+  const first = runT(tmp(), '--help');
   for (const flag of ['--help', '-h']) {
     const r = runT(tmp(), flag);
     assert.equal(r.status, 0);
-    assert.equal(r.stdout, EXPECTED_USAGE);
     assert.equal(r.stderr, '');
+    assert.equal(r.stdout, first.stdout);
+  }
+  const out = first.stdout;
+  assert.ok(Buffer.byteLength(out, 'utf8') < 2537, `top-level help must be < 2537 bytes (got ${Buffer.byteLength(out, 'utf8')})`);
+  const headings = ['agent:', 'admin:', 'hooks (internal, read hook JSON on stdin):'];
+  let pos = -1;
+  for (const h of headings) {
+    const idx = out.indexOf(`\n${h}\n`);
+    assert.ok(idx > pos, `heading out of order or missing: ${h}`);
+    pos = idx;
+  }
+  const cmdLines = out.split('\n').filter(l => /^  [a-z]/.test(l));
+  assert.equal(cmdLines.length, COMMANDS.length);
+  for (const c of COMMANDS) {
+    assert.ok(cmdLines.some(l => l.startsWith(`  ${c.name} `) && l.includes(c.summary)), `missing or malformed line for ${c.name}`);
   }
 });
 
-test('bank.mjs unknown or missing command prints exact USAGE to stderr and exits 2', () => {
+test('bank.mjs <cmd> --help and -h print per-command help to stdout and exit 0', () => {
+  const searchHelp = runT(tmp(), 'search', '--help');
+  assert.equal(searchHelp.status, 0);
+  assert.equal(searchHelp.stderr, '');
+  assert.equal(searchHelp.stdout, EXPECTED_SEARCH_HELP);
+  for (const c of COMMANDS) {
+    for (const flag of ['--help', '-h']) {
+      const r = runT(tmp(), c.name, flag);
+      assert.equal(r.status, 0, `${c.name} ${flag}`);
+      assert.equal(r.stderr, '', `${c.name} ${flag}`);
+      assert.ok(r.stdout.length > 0, `${c.name} ${flag} empty stdout`);
+      assert.ok(r.stdout.includes(c.name), `${c.name} ${flag} missing command name`);
+    }
+  }
+});
+
+test('bank.mjs unknown or missing command prints grouped top-level usage to stderr and exits 2', () => {
+  const expected = runT(tmp(), '--help').stdout;
   for (const args of [[], ['nonexistent-cmd']]) {
     const r = runT(tmp(), ...args);
     assert.equal(r.status, 2);
     assert.equal(r.stdout, '');
-    assert.equal(r.stderr, EXPECTED_USAGE);
+    assert.equal(r.stderr, expected);
   }
 });
 
@@ -83,7 +121,7 @@ test('bank.mjs usage errors and happy paths for context, log-close, recent, back
 
   const lcBad = run(b, repo, 'log-close');
   assert.equal(lcBad.status, 0);
-  assert.equal(lcBad.stderr, 'usage: bank.mjs log-close <file>\n');
+  assert.equal(lcBad.stderr, runT(tmp(), 'log-close', '--help').stdout);
 
   const logFile = join(b, 'work/proj/log/2026-01-01-0100-x.md');
   const lcOk = run(b, repo, 'log-close', logFile);
@@ -170,11 +208,12 @@ test('bank guard run: missing bank is silent exit 0', () => {
 });
 
 test('bank guard: no sub or an unknown sub prints router usage to stderr and exits 2', () => {
+  const expected = runT(tmp(), 'guard', '--help').stdout;
   for (const args of [['guard'], ['guard', 'bogus'], ['guard', 'add'], ['guard', 'edit', 'x'], ['guard', 'remove', 'x']]) {
     const r = run(mkbank(), tmp(), ...args);
     assert.equal(r.status, 2);
     assert.equal(r.stdout, '');
-    assert.equal(r.stderr, GUARD_USAGE);
+    assert.equal(r.stderr, expected);
   }
 });
 
@@ -188,7 +227,11 @@ test('bank.mjs context-check runs the context hook; the alias context-guard runs
   const old = spawnSync('node', [SCRIPT, 'context-guard'], { env: { ...process.env, MEMORY_BANK: b }, cwd: tmp(), input: '', encoding: 'utf8' });
   assert.equal(old.status, 0);
   assert.equal(old.stdout, '');
-  assert.ok(!EXPECTED_USAGE.includes('context-guard'));
+  const topHelp = runT(tmp(), '--help');
+  assert.ok(!topHelp.stdout.includes('context-guard'));
+  const aliasHelp = runT(tmp(), 'context-guard', '--help');
+  assert.equal(aliasHelp.status, 0);
+  assert.equal(aliasHelp.stdout, runT(tmp(), 'context-check', '--help').stdout);
   assert.ok(existsSync(new URL('./cmd/context-check.mjs', import.meta.url)));
 });
 
