@@ -107,3 +107,42 @@ test('questions-hook: garbage stdin exits 0 with no write', () => {
   assert.equal(r.status, 0);
   assert.equal(existsSync(join(b, 'work/demo/questions.md')), false);
 });
+
+test('questions-hook: opencode fallback reads assistant content text blocks from export', () => {
+  const b = mkbank();
+  const repo = mkrepo('demo');
+  put(b, 'work/demo/backlog/first-item.md', itemMd);
+  put(b, '.cache/roles/demo/dispatcher', 'term-disp-1\n');
+
+  const bin = tmp();
+  const fixPath = join(bin, 'fix.json');
+  writeFileSync(fixPath, JSON.stringify({
+    messages: [
+      { type: 'user', time: { created: 1000 }, text: 'hi' },
+      {
+        type: 'assistant',
+        time: { created: 1100 },
+        content: [
+          { type: 'reasoning', text: 'thinking...' },
+          { type: 'text', text: 'Cần anh quyết:\n1. [DM-1] Chọn từ opencode?\n   Đề xuất: Chọn B' },
+        ],
+      },
+    ],
+  }));
+  writeFileSync(join(bin, 'opencode'), `#!/bin/sh\ncat "${fixPath}"\n`, { mode: 0o755 });
+
+  const payload = JSON.stringify({
+    hook_event_name: 'opencode',
+    session_id: 'ses_123456789012ocq12345',
+    cwd: repo,
+  });
+
+  const r = spawnBank(['questions-hook'], {
+    env: { ...process.env, MEMORY_BANK: b, ORCA_TERMINAL_HANDLE: 'term-disp-1', PATH: `${bin}:${process.env.PATH}` },
+    cwd: repo,
+    input: payload,
+  });
+  assert.equal(r.status, 0);
+  const updated = readFileSync(join(b, 'work/demo/backlog/first-item.md'), 'utf8');
+  assert.match(updated, /## Questions\n- \d{4}-\d{2}-\d{2} \d{2}:\d{2} \| Chọn từ opencode\? \| Đề xuất: Chọn B/);
+});

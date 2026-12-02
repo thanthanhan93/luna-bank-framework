@@ -19,6 +19,7 @@ function opencodeRecords(sid) {
     if (m.type === 'user' && m.text) rec('user', m.time?.created, { type: 'text', text: String(m.text) });
     if (m.type === 'assistant' && m.text) rec('assistant', m.time?.created, { type: 'text', text: String(m.text) });
     for (const c of Array.isArray(m.content) ? m.content : []) {
+      if (m.type === 'assistant' && c?.type === 'text' && typeof c.text === 'string') { rec('assistant', m.time?.created, { type: 'text', text: c.text }); continue; }
       if (c?.type !== 'tool') continue;
       const i = c.state?.input || {}, n = String(c.name).toLowerCase(), use = (name, input) => rec('assistant', c.time?.created, { type: 'tool_use', id: c.id, name, input });
       if (n === 'shell' || n === 'bash') use('Bash', { command: i.command });

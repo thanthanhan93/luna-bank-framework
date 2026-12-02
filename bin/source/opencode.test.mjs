@@ -361,3 +361,27 @@ test('opencode source: skill tool call maps to Skill and log-stub records bank s
   const t = readFileSync(join(dir, readdirSync(dir).find(n => /-stub-sk123456\.md$/.test(n))), 'utf8');
   assert.match(t, /bank items used:\n- skills\/global\/my-oc-skill: skill\n/);
 });
+
+test('opencode source: assistant content text blocks emit assistant text records; reasoning is skipped', () => {
+  const oc = fakeOpencode();
+  writeFileSync(oc.fixPath, JSON.stringify({ messages: [
+    { type: 'user', time: { created: 1000 }, text: 'ask' },
+    { type: 'assistant', time: { created: 1100 }, content: [
+      { type: 'reasoning', text: 'internal thought' },
+      { type: 'text', text: 'first reply' },
+      { type: 'tool', id: 't1', name: 'shell', state: { status: 'completed', input: { command: 'ls' } }, time: { completed: 1200 } },
+      { type: 'text', text: 'final reply' },
+    ] },
+  ] }));
+  const r = oc.withPath(() => read({}, 'ses_aaaaaaaa77777777'));
+  assert.deepEqual(
+    r.records.map(o => [o.type, o.message.content[0]]),
+    [
+      ['user', { type: 'text', text: 'ask' }],
+      ['assistant', { type: 'text', text: 'first reply' }],
+      ['assistant', { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'ls' } }],
+      ['assistant', { type: 'tool_result', tool_use_id: 't1', is_error: false, content: '' }],
+      ['assistant', { type: 'text', text: 'final reply' }],
+    ],
+  );
+});
