@@ -2795,3 +2795,118 @@ test('serve.html: hasHighQuota rounds usedPercent to match bar colour and ignore
     await dom?.settled().catch(() => {});
   }
 });
+
+test('serve: GET /api/questions returns rows from item ## Questions and work/<p>/questions.md across projects', async () => {
+  const { bank, base } = useBank();
+  const d1 = today(new Date(Date.now() - 2 * 86400000));
+  const d2 = today(new Date(Date.now() - 86400000));
+  put(bank, 'work/alpha/backlog/item-one.md', `---\ncreated: ${d1}\nstatus: running\nkey: ALP-1\n---\n# Item One\n\n## Questions\n- ${d1} 09:00 | First Q? | Đề xuất: Do A\n`);
+  put(bank, 'work/alpha/questions.md', `# Questions\n\n- ${d2} 10:00 | Unattached Q? | Đề xuất: Do B\n`);
+  put(bank, 'work/beta/backlog/item-two.md', `---\ncreated: ${d2}\nstatus: ready\n---\n# Item Two\n\n## Questions\n- ${d2} 11:00 | Beta Q? | Đề xuất: Do C\n`);
+
+  const res = await fetch(`${base}/api/questions`);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.ok(Array.isArray(body.rows));
+  assert.equal(body.rows.length, 3);
+  assert.deepEqual(body.rows[0], { proj: 'alpha', item: 'item-one', key: 'ALP-1', title: 'Item One', at: `${d1} 09:00`, text: 'First Q?', rec: 'Do A' });
+  assert.deepEqual(body.rows[1], { proj: 'alpha', item: '', key: '', title: '', at: `${d2} 10:00`, text: 'Unattached Q?', rec: 'Do B' });
+  assert.deepEqual(body.rows[2], { proj: 'beta', item: 'item-two', key: '', title: 'Item Two', at: `${d2} 11:00`, text: 'Beta Q?', rec: 'Do C' });
+});
+
+test('serve.html: kanban questions tab renders by project and item, respects #pj filter, badges, ordering, empty and error states', async () => {
+  const { bank, base } = useBank();
+  const dOld = today(new Date(Date.now() - 3 * 86400000));
+  const dMid = today(new Date(Date.now() - 2 * 86400000));
+  const dNew = today(new Date(Date.now() - 86400000));
+  put(bank, 'work/alpha/backlog/a-one.md', `---\ncreated: ${dOld}\nstatus: running\nkey: ALP-1\n---\n# Alpha One\n\n## Questions\n- ${dNew} 12:00 | Newer on a-one | Đề xuất: Rec 2\n- ${dOld} 08:00 | Older on a-one | Đề xuất: Rec 1\n`);
+  put(bank, 'work/alpha/backlog/a-two.md', `---\ncreated: ${dMid}\nstatus: ready\n---\n# Alpha Two\n\n## Questions\n- ${dMid} 09:00 | Mid on a-two | Đề xuất: Rec 3\n`);
+  put(bank, 'work/alpha/questions.md', `# Questions\n\n- ${dOld} 08:00 | Tied unattached | Đề xuất: Rec 0\n`);
+  put(bank, 'work/beta/backlog/b-one.md', `---\ncreated: ${dNew}\nstatus: blocked\nkey: BET-2\n---\n# Beta One\n\n## Questions\n- ${dNew} 14:00 | Beta question | Đề xuất: Rec B\n`);
+  put(bank, 'work/gamma/backlog/g-one.md', `---\ncreated: ${dNew}\nstatus: triage\n---\n# Gamma Empty\n`);
+
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    const railBadge = /** @type {DomNode} */ (dom.byId.get('rail-q-count'));
+    const sbBadge = /** @type {DomNode} */ (dom.byId.get('sb-q-count'));
+    assert.equal(railBadge.textContent, '5', 'rail badge shows total across projects while sidebar closed');
+    assert.equal(railBadge.classList.contains('empty'), false);
+    assert.equal(sbBadge.textContent, '5');
+
+    /** @type {DomNode} */ (dom.byId.get('rail-btn-questions')).click();
+    await dom.settled();
+
+    const panel = /** @type {DomNode} */ (dom.byId.get('sb-panel-questions'));
+    const projHdrs = panel.querySelectorAll('.q-proj-hdr').map(n => n.textAll().trim());
+    assert.deepEqual(projHdrs, ['alpha · 4', 'beta · 1']);
+    assert.equal(panel.querySelectorAll('button').length, 0, 'read-only: no buttons in questions panel');
+    assert.equal(panel.querySelectorAll('input').length, 0, 'read-only: no inputs in questions panel');
+    const foot = /** @type {DomNode} */ (dom.byId.get('sb-foot-questions'));
+    assert.ok(foot.textAll().includes('Trả lời bằng cách nói chuyện với dispatcher.'));
+
+    const pj = /** @type {DomNode} */ (dom.byId.get('pj'));
+    pj.value = 'alpha';
+    /** @type {() => void} */ (pj.oninput)();
+    await dom.settled();
+
+    const railBadge2 = /** @type {DomNode} */ (dom.byId.get('rail-q-count'));
+    const sbBadge2 = /** @type {DomNode} */ (dom.byId.get('sb-q-count'));
+    const panel2 = /** @type {DomNode} */ (dom.byId.get('sb-panel-questions'));
+    assert.equal(railBadge2.textContent, '4');
+    assert.equal(sbBadge2.textContent, '4');
+    assert.equal(panel2.querySelectorAll('.q-proj-hdr').length, 0, 'single project hides project headers');
+    const itemHdrs = panel2.querySelectorAll('.q-item-hdr').map(n => n.textAll().trim());
+    assert.deepEqual(itemHdrs, ['ALP-1 · Alpha One', 'không gắn item', 'a-two'], 'oldest first, unattached last on tie, fallback id');
+
+    const itemGroups = panel2.querySelectorAll('.q-item-grp');
+    const firstGroupTexts = itemGroups[0].querySelectorAll('.q-card-text').map(n => n.textAll().trim());
+    assert.deepEqual(firstGroupTexts, ['Older on a-one', 'Newer on a-one'], 'questions within group sorted oldest first');
+    assert.ok(itemGroups[0].querySelector('.q-card-rec')?.textAll().includes('Rec 1'));
+    assert.ok(/\d+[smhd]/.test(itemGroups[0].querySelector('.q-card-age')?.textAll() || ''), 'card shows age');
+
+    pj.value = 'gamma';
+    /** @type {() => void} */ (pj.oninput)();
+    await dom.settled();
+    const railBadge3 = /** @type {DomNode} */ (dom.byId.get('rail-q-count'));
+    const sbBadge3 = /** @type {DomNode} */ (dom.byId.get('sb-q-count'));
+    const panel3 = /** @type {DomNode} */ (dom.byId.get('sb-panel-questions'));
+    assert.equal(railBadge3.textContent, '0');
+    assert.equal(railBadge3.classList.contains('empty'), true);
+    assert.equal(sbBadge3.textContent, '0');
+    assert.ok(panel3.textAll().includes('Không có câu hỏi nào đang chờ.'));
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
+
+test('serve.html: kanban questions tab shows load error when /api/questions fails', async () => {
+  const { base } = useBank();
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    const origFetch = dom.ctx.fetch;
+    dom.ctx.fetch = /** @type {typeof origFetch} */ ((p, o) => {
+      if (p === '/api/questions') {
+        return Promise.resolve(/** @type {Awaited<ReturnType<typeof origFetch>>} */ (/** @type {unknown} */ ({ ok: false, status: 500, json: async () => ({ error: 'boom' }) })));
+      }
+      return origFetch(p, o);
+    });
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    /** @type {DomNode} */ (dom.byId.get('rail-btn-questions')).click();
+    await dom.settled();
+    const panel = /** @type {DomNode} */ (dom.byId.get('sb-panel-questions'));
+    assert.ok(panel.textAll().includes('Failed to load questions.'));
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});

@@ -15,6 +15,7 @@ import { KINDS, bankFile } from '../entity/layers.mjs';
 import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, setOff } from '../entity/context-switch.mjs';
 import { isProjectName, projectList } from '../entity/project.mjs';
 import { readGuards } from '../entity/guard.mjs';
+import { listQuestions } from '../entity/question.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
 import { cacheRoot, initCacheDir } from '../entity/cache.mjs';
@@ -380,6 +381,7 @@ const server = createServer(async (req, res) => {
         return send(200, JSON.stringify({ ...snapshot, dirs, files, curate }), 'application/json');
       }
       case 'GET /api/quota': return send(200, JSON.stringify(await readAllQuota()), 'application/json');
+      case 'GET /api/questions': return send(200, JSON.stringify({ rows: projectList(BANK).flatMap(p => listQuestions(p, { bank: BANK })) }), 'application/json');
       case 'GET /api/refs': { const refs = computeRefs(); return send(200, JSON.stringify({ v: refsCache.v, refs: Object.fromEntries(refs) }), 'application/json'); }
       case 'GET /api/tab': {
         const k = q('k') ?? '';
