@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, existsSync, symlinkSync, cpSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { lintLog, checkProtocolRefs, checkRoleSections, formatCheck } from './check.mjs';
+import { lintLog, checkProtocolRefs, checkRoleSections, formatCheck, globalInstructionWarns } from './check.mjs';
 import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
 import { cfgDefault } from '../infra/config.mjs';
 const SLICE_MAX = cfgDefault('context.slice_max_chars');
@@ -1112,24 +1112,20 @@ test('check: in-scope eligible session without dispatcher record warns', () => {
   assert.doesNotMatch(r.stdout, /guards\/q\//);
 });
 
-test('check: silent on global instructions when bank config/CLAUDE.md is absent', () => {
-  const bank = tmp(), home = tmp();
-  put(bank, 'knowledge/p/a.md', note('ok'));
-  const r = spawnBank(['check'], { env: { ...process.env, MEMORY_BANK: bank, HOME: home, CLAUDE_CONFIG_DIR: join(home, '.claude') }, cwd: tmp() });
-  assert.equal(r.status, 0, r.stdout);
-  assert.doesNotMatch(r.stdout, /CLAUDE\.md|GEMINI\.md/);
-});
-
 test('check: warns when global instruction links are missing or point elsewhere, passes when linked', () => {
   const bank = tmp(), home = tmp();
   put(bank, 'knowledge/p/a.md', note('ok'));
-  put(bank, 'config/CLAUDE.md', '# global\n');
   const env = { ...process.env, MEMORY_BANK: bank, HOME: home, CLAUDE_CONFIG_DIR: join(home, '.claude') };
 
   const missing = spawnBank(['check'], { env, cwd: tmp() });
   assert.equal(missing.status, 0, missing.stdout);
   assert.match(missing.stdout, /^warn: ~\/\.claude\/CLAUDE\.md: missing/m);
-  assert.match(missing.stdout, /^warn: ~\/\.gemini\/GEMINI\.md: missing/m);
+  assert.doesNotMatch(missing.stdout, /^warn: ~\/\.gemini\/GEMINI\.md/m);
+
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+  const missingGemini = spawnBank(['check'], { env, cwd: tmp() });
+  assert.equal(missingGemini.status, 0, missingGemini.stdout);
+  assert.match(missingGemini.stdout, /^warn: ~\/\.gemini\/GEMINI\.md: missing/m);
 
   const foreign = join(tmp(), 'foreign.md');
   writeFileSync(foreign, 'x\n');
@@ -1140,15 +1136,37 @@ test('check: warns when global instruction links are missing or point elsewhere,
 
   const wrong = spawnBank(['check'], { env, cwd: tmp() });
   assert.equal(wrong.status, 0, wrong.stdout);
-  assert.match(wrong.stdout, /^warn: ~\/\.claude\/CLAUDE\.md: /m);
-  assert.match(wrong.stdout, /^warn: ~\/\.gemini\/GEMINI\.md: /m);
+  assert.match(wrong.stdout, /^warn: ~\/\.claude\/CLAUDE\.md: not a direct symlink to .*prompts\/global\/CLAUDE\.md/m);
+  assert.match(wrong.stdout, /^warn: ~\/\.gemini\/GEMINI\.md: not a direct symlink to .*prompts\/global\/CLAUDE\.md/m);
 
   const home2 = tmp();
+  const target = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'prompts', 'global', 'CLAUDE.md');
   mkdirSync(join(home2, '.claude'), { recursive: true });
   mkdirSync(join(home2, '.gemini'), { recursive: true });
-  symlinkSync(join(bank, 'config/CLAUDE.md'), join(home2, '.claude/CLAUDE.md'));
-  symlinkSync(join(bank, 'config/CLAUDE.md'), join(home2, '.gemini/GEMINI.md'));
+  symlinkSync(target, join(home2, '.claude/CLAUDE.md'));
+  symlinkSync(target, join(home2, '.gemini/GEMINI.md'));
   const ok = spawnBank(['check'], { env: { ...process.env, MEMORY_BANK: bank, HOME: home2, CLAUDE_CONFIG_DIR: join(home2, '.claude') }, cwd: tmp() });
   assert.equal(ok.status, 0, ok.stdout);
   assert.doesNotMatch(ok.stdout, /CLAUDE\.md|GEMINI\.md/);
+});
+
+test('check: globalInstructionWarns unit — silent when the repo file is absent, gemini gated on ~/.gemini', () => {
+  const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const target = join(repoRoot, 'prompts', 'global', 'CLAUDE.md');
+  const home = tmp();
+
+  assert.deepEqual(globalInstructionWarns(home, tmp()), []);
+
+  mkdirSync(join(home, '.claude'), { recursive: true });
+  assert.deepEqual(globalInstructionWarns(home, repoRoot), ['warn: ~/.claude/CLAUDE.md: missing (fix: bank setup)']);
+
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+  assert.deepEqual(globalInstructionWarns(home, repoRoot), [
+    'warn: ~/.claude/CLAUDE.md: missing (fix: bank setup)',
+    'warn: ~/.gemini/GEMINI.md: missing (fix: bank setup)',
+  ]);
+
+  symlinkSync(target, join(home, '.claude/CLAUDE.md'));
+  symlinkSync(target, join(home, '.gemini/GEMINI.md'));
+  assert.deepEqual(globalInstructionWarns(home, repoRoot), []);
 });

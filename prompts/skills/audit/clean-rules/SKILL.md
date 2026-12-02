@@ -15,7 +15,7 @@ description: "The user asks to clean up, dedupe, compress or audit bank rules or
 
 ## Global against prompts
 
-- On the user's order, compare every rule in `rules/global/`, learned skill in `skills/global/`, the global `CLAUDE.md` (`config/CLAUDE.md` in the bank) and every file it references (`@` citations) with every prompt file under `prompts/` in this repo, except `prompts/archive/`. Do not compare external plugins or skills.
+- On the user's order, compare every rule in `rules/global/`, learned skill in `skills/global/`, the global `CLAUDE.md` (`prompts/global/CLAUDE.md` in this repo) and every file it references (`@` citations and `prompts/global/references/`) with every other prompt file under `prompts/` in this repo, except `prompts/archive/`. Do not compare external plugins or skills.
 - Inventory the global files before the sweep; reconcile the inventory against the files reviewed and report each file not read or not assessed.
 - First Read `docs/policies/prompt-standards.md`; open both sites in this run before tagging a finding.
 - Tag with `file:line` on both sides:
