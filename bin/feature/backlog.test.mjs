@@ -58,21 +58,21 @@ test('backlog add: without --intent creates triage; with --intent creates ready 
   assert.match(triTxt, /^status: triage$/m);
   assert.doesNotMatch(triTxt, /^Intent:/m);
 
-  const rdyNoAssignee = await bl(repo, 'add', '--kind', 'feat', 'Ready Plain', '--intent', 'rdy plain done', '--project', 'blint');
+  const rdyNoAssignee = await bl(repo, 'add', '--kind', 'feat', 'Ready Plain', '--id', 'ready-plain', '--intent', 'rdy plain done', '--project', 'blint');
   assert.equal(rdyNoAssignee.status, 0, rdyNoAssignee.stderr);
   const rdyPlainTxt = readFileSync(join(bank, 'work/blint/backlog/ready-plain.md'), 'utf8');
   assert.match(rdyPlainTxt, /^status: ready$/m);
   assert.doesNotMatch(rdyPlainTxt, /^assignee:/m);
 
-  const rdy = await bl(repo, 'add', '--kind', 'feat', 'Ready Task', '--intent', 'rdy done', '--assignee', 'antigravity', '--project', 'blint');
+  const rdy = await bl(repo, 'add', '--kind', 'feat', 'Ready Task', '--id', 'ready-task', '--intent', 'rdy done', '--assignee', 'antigravity', '--project', 'blint');
   assert.equal(rdy.status, 0);
   const rdyTxt = readFileSync(join(bank, 'work/blint/backlog/ready-task.md'), 'utf8');
   assert.match(rdyTxt, /^status: ready\nassignee: antigravity$/m);
 
-  const td = await bl(repo, 'add', '--kind', 'feat', 'Todo Task', '--intent', 'td done', '--waits-on', 'gate', '--project', 'blint');
+  const td = await bl(repo, 'add', '--kind', 'feat', 'Todo Task', '--id', 'todo-task', '--intent', 'td done', '--waits-on', 'gate', '--project', 'blint');
   assert.equal(td.status, 0);
   assert.match(readFileSync(join(bank, 'work/blint/backlog/todo-task.md'), 'utf8'), /^status: todo\nwaits-on: gate$/m);
-  const tdCond = await bl(repo, 'add', '--kind', 'feat', 'Cond Task', '--intent', 'cond done', '--waits-on', 'CI is green', '--assignee', 'claude', '--project', 'blint');
+  const tdCond = await bl(repo, 'add', '--kind', 'feat', 'Cond Task', '--id', 'cond-task', '--intent', 'cond done', '--waits-on', 'CI is green', '--assignee', 'claude', '--project', 'blint');
   assert.equal(tdCond.status, 0);
   assert.match(readFileSync(join(bank, 'work/blint/backlog/cond-task.md'), 'utf8'), /^status: todo\nassignee: claude\nwaits-on: CI is green$/m);
 
@@ -88,7 +88,7 @@ test('backlog add: without --intent creates triage; with --intent creates ready 
 test('backlog done: prints one log reminder after the done line', async () => {
   const bank = SHARED_BANK, repo = mkrepo('blrem');
   setPrefix(bank, 'blrem', 'BR');
-  assert.equal((await bl(repo, 'add', '--kind', 'fix', 'Rem', '--intent', 'x done')).stdout.trim(), 'rem');
+  assert.equal((await bl(repo, 'add', '--kind', 'fix', 'Rem', '--id', 'rem', '--intent', 'x done')).stdout.trim(), 'rem');
   const today = localToday();
   const dn = await bl(repo, 'done', 'rem');
   const sameDay = localToday() === today;
@@ -124,24 +124,26 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', async
   assert.equal((await bl(repo, 'claim', '../x')).status, 2);
   assert.equal((await bl(repo, 'add', '--kind', 'fix', 'Title', '--id', '../x', '--intent', 'x done')).status, 2);
   assert.equal((await bl(repo, 'add', '--kind', 'fix', 'T', '--project', '.', '--intent', 'x done')).status, 2);
-  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Đồng bộ hoá', '--intent', 'x done')).stdout.trim(), 'dong-bo-hoa');
+  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Đồng bộ hoá', '--intent', 'x done')).stdout.trim(), 'bl-1-dong-bo-hoa');
   put(bank, 'work/bl1/backlog/evil.claim', 'gone-branch\n');
-  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Evil\nTodo:\n- [ ] injected', '--intent', 'x done')).stdout.trim(), 'evil-todo-injected');
-  assert.doesNotMatch(readFileSync(join(bank, 'work/bl1/backlog/evil-todo-injected.md'), 'utf8'), /^- \[ \] injected/m);
-  await bl(repo, 'add', '--kind', 'feat', 'Evil', '--intent', 'x done');
+  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Evil\nTodo:\n- [ ] injected', '--intent', 'x done')).stdout.trim(), 'bl-2-evil-todo-injected');
+  assert.doesNotMatch(readFileSync(join(bank, 'work/bl1/backlog/bl-2-evil-todo-injected.md'), 'utf8'), /^- \[ \] injected/m);
+  await bl(repo, 'add', '--kind', 'feat', 'Evil', '--id', 'evil', '--intent', 'x done');
   assert.equal(existsSync(join(bank, 'work/bl1/backlog/evil.claim')), false);
 
-  const a = await bl(repo, 'add', '--kind', 'fix', 'Do X', '--intent', 'x done');
+  const a = await bl(repo, 'add', '--kind', 'fix', 'Do X', '--id', 'do-x', '--intent', 'x done');
   assert.equal(a.status, 0); assert.equal(a.stdout.trim(), 'do-x');
 
   const file = join(bank, 'work/bl1/backlog/do-x.md');
   const orig = readFileSync(file, 'utf8');
   assert.doesNotMatch(orig, /^source:/m);
-  const a2 = await bl(repo, 'add', '--kind', 'fix', 'Do X', '--intent', 'x done');
+  const a2 = await bl(repo, 'add', '--kind', 'fix', 'Do X', '--id', 'do-x', '--intent', 'x done');
   assert.equal(a2.status, 2); assert.match(a2.stderr, /exists/);
   assert.equal(readFileSync(file, 'utf8'), orig);
+  const a3 = await bl(repo, 'add', '--kind', 'fix', 'Do X', '--intent', 'x done');
+  assert.equal(a3.status, 0); assert.match(a3.stdout.trim(), /^bl-\d+-do-x$/);
 
-  assert.equal((await bl(repo, 'add', '--kind', 'fix', 'With Source', '--source', 'work/bl1/log/session.md', '--intent', 'x done')).status, 0);
+  assert.equal((await bl(repo, 'add', '--kind', 'fix', 'With Source', '--id', 'with-source', '--source', 'work/bl1/log/session.md', '--intent', 'x done')).status, 0);
   const srcFile = readFileSync(join(bank, 'work/bl1/backlog/with-source.md'), 'utf8');
   assert.match(srcFile, /^created: \d{4}-\d{2}-\d{2}\nkind: fix\nstatus: ready\nsource: work\/bl1\/log\/session\.md\n---/m);
 
@@ -151,11 +153,11 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', async
     env: { ...process.env, MEMORY_BANK: pagoBank, TZ: 'Pacific/Pago_Pago' },
     encoding: 'utf8',
   });
-  assert.equal(pagoProc.trim(), 'pago-task');
+  assert.equal(pagoProc.trim(), 'bp-1-pago-task');
   const pagoExpected = new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Pago_Pago' }).format(new Date());
-  const pagoContent = readFileSync(join(pagoBank, 'work/blpago/backlog/pago-task.md'), 'utf8');
+  const pagoContent = readFileSync(join(pagoBank, 'work/blpago/backlog/bp-1-pago-task.md'), 'utf8');
   assert.match(pagoContent, new RegExp(`^created: ${pagoExpected}$`, 'm'));
-  assert.equal((await bl(repo, 'add', '--kind', 'fix', 'Src Inject', '--source', 'work/bl1/log/session.md\ninjected: true', '--intent', 'x done')).status, 0);
+  assert.equal((await bl(repo, 'add', '--kind', 'fix', 'Src Inject', '--id', 'src-inject', '--source', 'work/bl1/log/session.md\ninjected: true', '--intent', 'x done')).status, 0);
   const injFile = readFileSync(join(bank, 'work/bl1/backlog/src-inject.md'), 'utf8');
   assert.doesNotMatch(injFile, /^injected:/m);
   assert.match(injFile, /^source: work\/bl1\/log\/session\.md injected: true\n---/m);
@@ -200,7 +202,7 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', async
   assert.equal(existsSync(join(bank, 'work/bl1/backlog/do-x.claim')), false);
   if (sameDay) assert.equal(existsSync(join(bank, 'work/bl1/backlog/done', `do-x-${today}.md`)), true);
 
-  await bl(repo, 'add', '--kind', 'fix', 'Sl', '--intent', 'x done'); put(bank, 'work/bl1/backlog/sl.claim', 'feat/x');
+  await bl(repo, 'add', '--kind', 'fix', 'Sl', '--id', 'sl', '--intent', 'x done'); put(bank, 'work/bl1/backlog/sl.claim', 'feat/x');
   assert.equal((await bl(repo, 'done', 'sl', '--force')).status, 0);
 
   put(bank, 'work/bl1/backlog/do-x.md', 're-created\n');
@@ -390,7 +392,7 @@ test('backlog add: --intent newline does not inject a line', async () => {
   const bank = SHARED_BANK, repo = mkrepo('bl13');
   setPrefix(bank, 'bl13', 'BT');
   assert.equal((await bl(repo, 'add', '--kind', 'chore', 'Intent Inject', '--intent', 'first line\nTodo:\n- [ ] injected')).status, 0);
-  const txt = readFileSync(join(bank, 'work/bl13/backlog/intent-inject.md'), 'utf8');
+  const txt = readFileSync(join(bank, 'work/bl13/backlog/bt-1-intent-inject.md'), 'utf8');
   assert.doesNotMatch(txt, /^- \[ \] injected/m);
   assert.match(txt, /^created: \d{4}-\d{2}-\d{2}\nkind: (fix|feat|chore)\nstatus: ready\n---\n# Intent Inject\nIntent: first line Todo: - \[ \] injected\nTodo:\n$/m);
 });
@@ -403,7 +405,7 @@ test('backlog add: title required, <=5 word title, --id override', async () => {
   const long = await bl(repo, 'add', '--kind', 'fix', 'One Two Three Four Five Six', '--project', 'bl14');
   assert.equal(long.status, 2); assert.match(long.stderr, /title too long: <=5 words; put the sentence in --intent/);
   const a = await bl(repo, 'add', '--kind', 'fix', 'Do X', '--intent', 'x done', '--project', 'bl14');
-  assert.equal(a.status, 0); assert.equal(a.stdout.trim(), 'do-x');
+  assert.equal(a.status, 0); assert.equal(a.stdout.trim(), 'bf-1-do-x');
   const b = await bl(repo, 'add', '--kind', 'feat', 'Override Me', '--id', 'custom-id', '--intent', 'x done', '--project', 'bl14');
   assert.equal(b.status, 0); assert.equal(b.stdout.trim(), 'custom-id');
   assert.equal(existsSync(join(bank, 'work/bl14/backlog/custom-id.md')), true);
@@ -427,7 +429,7 @@ test('backlog add: long title default id fits 60 chars, no trailing dash', async
   const r = await bl(repo, 'add', '--kind', 'feat', 'internationalization infrastructure modernization experimentation observability', '--intent', 'x done');
   assert.equal(r.status, 0, r.stderr);
   const id = r.stdout.trim();
-  assert.ok(id.length <= 60, id); assert.match(id, /^internationalization-infrastructure-.*[a-z0-9]$/);
+  assert.ok(id.length <= 60, id); assert.match(id, /^bs-1-internationalization-infrastructure-.*[a-z0-9]$/);
   assert.equal(existsSync(join(bank, `work/bl16/backlog/${id}.md`)), true);
 });
 
@@ -464,7 +466,7 @@ test('backlog layout: paths, open, done, claimedBy, backlogOf', async () => {
   assert.equal(backlogOf('knowledge/p/backlog/x.md'), null);
 });
 
-test('backlog add: --kind required, frontmatter kind, id is the plain slug, --parent writes Parent:', async () => {
+test('backlog add: --kind required, frontmatter kind, --parent writes Parent:', async () => {
   const bank = SHARED_BANK, repo = mkrepo('ak1');
   setPrefix(bank, 'ak1', 'AK');
   const noKind = await bl(repo, 'add', 'Do X', '--intent', 'x done', '--project', 'ak1');
@@ -474,11 +476,11 @@ test('backlog add: --kind required, frontmatter kind, id is the plain slug, --pa
   assert.equal((await bl(repo, 'add', 'Do X', '--kind', 'spec', '--intent', 'x done', '--project', 'ak1')).status, 2);
   assert.equal((await bl(repo, 'add', 'Do X', '--kind', '', '--intent', 'x done', '--project', 'ak1')).status, 2);
   assert.equal((await bl(repo, 'add', 'Do X', '--intent', 'x done', '--kind', '--project', 'ak1')).status, 2);
-  const ok = await bl(repo, 'add', 'Do X', '--kind', 'decision', '--intent', 'x done', '--project', 'ak1');
+  const ok = await bl(repo, 'add', 'Do X', '--kind', 'decision', '--id', 'do-x', '--intent', 'x done', '--project', 'ak1');
   assert.equal(ok.status, 0); assert.equal(ok.stdout.trim(), 'do-x');
   const t = readFileSync(join(bank, 'work/ak1/backlog/do-x.md'), 'utf8');
   assert.match(t, /^---\nkey: AK-1\ncreated: \d{4}-\d\d-\d\d\nkind: decision\nstatus: ready\n---\n# Do X\nIntent: x done\nTodo:\n$/);
-  const child = await bl(repo, 'add', 'Child Y', '--kind', 'feat', '--parent', 'do-x', '--intent', 'y done', '--project', 'ak1');
+  const child = await bl(repo, 'add', 'Child Y', '--kind', 'feat', '--id', 'child-y', '--parent', 'do-x', '--intent', 'y done', '--project', 'ak1');
   assert.equal(child.status, 0, child.stderr);
   assert.match(readFileSync(join(bank, 'work/ak1/backlog/child-y.md'), 'utf8'), /^# Child Y\nIntent: y done\nParent: do-x\nTodo:\n/m);
   assert.equal((await bl(repo, 'add', 'Z', '--kind', 'fix', '--parent', 'nope', '--intent', 'z done', '--project', 'ak1')).status, 2);
@@ -489,7 +491,7 @@ test('backlog add: --kind required, frontmatter kind, id is the plain slug, --pa
 test('backlog add: a title starting with a kind word keeps it in the slug', async () => {
   const repo = mkrepo('ak2');
   setPrefix(SHARED_BANK, 'ak2', 'AK');
-  assert.equal((await bl(repo, 'add', 'fix the thing', '--kind', 'fix', '--intent', 'x done')).stdout.trim(), 'fix-the-thing');
+  assert.equal((await bl(repo, 'add', 'fix the thing', '--kind', 'fix', '--intent', 'x done')).stdout.trim(), 'ak-1-fix-the-thing');
 });
 
 test('backlog done --evidence: writes the Done: line, with the branch when linked', async () => {
@@ -630,8 +632,8 @@ test('backlog status: validates transitions, assignee, waits-on, intent, blocked
   const bank = SHARED_BANK, repo = mkrepo('st1'), wt = join(tmp(), 'wt');
   setPrefix(bank, 'st1', 'ST');
   g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat-st');
-  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Blocker', '--project', 'st1')).status, 0);
-  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Main Task', '--project', 'st1')).status, 0);
+  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Blocker', '--id', 'blocker', '--project', 'st1')).status, 0);
+  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Main Task', '--id', 'main-task', '--project', 'st1')).status, 0);
   const f = join(bank, 'work/st1/backlog/main-task.md');
 
   assert.equal((await bl(repo, 'status', 'main-task', 'todo', '--waits-on', 'blocker', '--project', 'st1')).status, 2);
@@ -758,35 +760,36 @@ test('backlog claim --branch --checkout: delegated claim from main checkout, ide
   assert.match(conflict.stdout, /d taken by feat-dc/);
 });
 
-test('backlog claim: warns on a non-item branch name for both --branch and current-branch, silent for <id> and <key>-<id>', async () => {
+test('backlog claim: warns on any branch other than the item id for both --branch and current-branch, silent when the branch is the id', async () => {
   const bank = SHARED_BANK, repo = mkrepo('bn1'), wt = join(tmp(), 'wt-bn'), wtOther = join(tmp(), 'wt-other');
-  g(repo, 'worktree', 'add', '-q', wt, '-b', 'LBF-60-some-item');
+  g(repo, 'worktree', 'add', '-q', wt, '-b', 'some-item');
   g(repo, 'worktree', 'add', '-q', wtOther, '-b', 'other-branch');
   put(bank, 'work/bn1/backlog/some-item.md', '---\nkey: LBF-60\nstatus: ready\n---\n# Some item\nIntent: x\n');
   put(bank, 'work/bn1/backlog/plain-item.md', '---\nstatus: ready\n---\n# Plain\nIntent: x\n');
+  const warnRe = id => new RegExp(`^bank: backlog claim: warning: ${id}: branch '[^']+' is not '${id}'; item worktrees are named \\.worktrees/<id> on branch <id>$`, 'm');
 
   const warned = await bl(repo, 'claim', 'some-item', '--branch', 'totally-other', '--checkout', wt);
   assert.equal(warned.status, 0, warned.stderr);
   assert.equal(warned.stdout.trim(), 'claimed some-item by totally-other');
-  assert.match(warned.stderr, /^bank: backlog claim: warning: .*some-item.*LBF-60-some-item/);
+  assert.match(warned.stderr, warnRe('some-item'));
   assert.equal((await bl(repo, 'release', 'some-item', '--force')).status, 0);
 
   const curWarned = await bl(wtOther, 'claim', 'some-item');
   assert.equal(curWarned.status, 0, curWarned.stderr);
   assert.equal(curWarned.stdout.trim(), 'claimed some-item by other-branch');
-  assert.match(curWarned.stderr, /^bank: backlog claim: warning: .*some-item.*LBF-60-some-item/);
+  assert.match(curWarned.stderr, warnRe('some-item'));
   assert.equal((await bl(repo, 'release', 'some-item', '--force')).status, 0);
 
-  const keyed = await bl(repo, 'claim', 'some-item', '--branch', 'LBF-60-some-item', '--checkout', wt);
-  assert.equal(keyed.status, 0, keyed.stderr);
-  assert.equal(keyed.stdout.trim(), 'claimed some-item by LBF-60-some-item');
-  assert.equal(keyed.stderr, '');
+  const composition = await bl(repo, 'claim', 'some-item', '--branch', 'LBF-60-some-item', '--checkout', wt);
+  assert.equal(composition.status, 0, composition.stderr);
+  assert.equal(composition.stdout.trim(), 'claimed some-item by LBF-60-some-item');
+  assert.match(composition.stderr, warnRe('some-item'));
   assert.equal((await bl(repo, 'release', 'some-item', '--force')).status, 0);
 
-  const curKeyed = await bl(wt, 'claim', 'some-item');
-  assert.equal(curKeyed.status, 0, curKeyed.stderr);
-  assert.equal(curKeyed.stdout.trim(), 'claimed some-item by LBF-60-some-item');
-  assert.equal(curKeyed.stderr, '');
+  const exact = await bl(wt, 'claim', 'some-item');
+  assert.equal(exact.status, 0, exact.stderr);
+  assert.equal(exact.stdout.trim(), 'claimed some-item by some-item');
+  assert.equal(exact.stderr, '');
   assert.equal((await bl(repo, 'release', 'some-item', '--force')).status, 0);
 
   const plain = await bl(repo, 'claim', 'plain-item', '--branch', 'plain-item', '--checkout', wt);
@@ -1192,8 +1195,8 @@ test('backlog todo: rejects unknown or foreign flags without mutating item', asy
 test('backlog status --intent and --waits-on: derives lane automatically and preserves dispatcher-set lanes', async () => {
   const bank = SHARED_BANK, repo = mkrepo('drv1');
   setPrefix(bank, 'drv1', 'DR');
-  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Blocker', '--intent', 'b done', '--project', 'drv1')).status, 0);
-  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Idea', '--project', 'drv1')).status, 0);
+  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Blocker', '--id', 'blocker', '--intent', 'b done', '--project', 'drv1')).status, 0);
+  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Idea', '--id', 'idea', '--project', 'drv1')).status, 0);
   const f = join(bank, 'work/drv1/backlog/idea.md');
   assert.match(readFileSync(f, 'utf8'), /^status: triage$/m);
 
@@ -1203,7 +1206,7 @@ test('backlog status --intent and --waits-on: derives lane automatically and pre
   assert.match(readFileSync(f, 'utf8'), /^status: ready$/m);
   assert.match(readFileSync(f, 'utf8'), /^Intent: idea done$/m);
 
-  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Idea Two', '--project', 'drv1')).status, 0);
+  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Idea Two', '--id', 'idea-two', '--project', 'drv1')).status, 0);
   const r1b = await bl(repo, 'status', 'idea-two', 'triage', '--intent', 'two done', '--project', 'drv1');
   assert.equal(r1b.status, 0, r1b.stderr);
   assert.equal(r1b.stdout.trim(), 'idea-two: triage -> ready');
@@ -1246,10 +1249,10 @@ test('backlog status --intent and --waits-on: derives lane automatically and pre
   assert.match(readFileSync(f, 'utf8'), /^waits-on: CI is green$/m);
   assert.match(readFileSync(f, 'utf8'), /^Intent: triage intent cond$/m);
 
-  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Wait Done', '--intent', 'wd done', '--waits-on', 'blocker', '--project', 'drv1')).status, 0);
+  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Wait Done', '--id', 'wait-done', '--intent', 'wd done', '--waits-on', 'blocker', '--project', 'drv1')).status, 0);
   const wdFile = join(bank, 'work/drv1/backlog/wait-done.md');
 
-  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Bare', '--project', 'drv1')).status, 0);
+  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Bare', '--id', 'bare', '--project', 'drv1')).status, 0);
   assert.equal((await bl(repo, 'status', 'bare', '--waits-on', 'blocker', '--project', 'drv1')).status, 2);
 
   assert.equal((await bl(repo, 'done', 'blocker', '--project', 'drv1')).status, 0);
@@ -1330,7 +1333,7 @@ test('backlog release, drop, done: link held by another branch without --force p
   const wt1 = join(tmp(), 'wt1'), wt2 = join(tmp(), 'wt2');
   g(repo, 'worktree', 'add', '-q', wt1, '-b', 'feat-holder');
   g(repo, 'worktree', 'add', '-q', wt2, '-b', 'feat-other');
-  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Held Item', '--intent', 'done')).status, 0);
+  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Held Item', '--id', 'held-item', '--intent', 'done')).status, 0);
   assert.equal((await bl(wt1, 'claim', 'held-item')).status, 0);
   const itemFile = join(bank, 'work/blhold/backlog/held-item.md');
   const claimFile = join(bank, 'work/blhold/backlog/held-item.claim');
@@ -1347,7 +1350,7 @@ test('backlog release, drop, done: link held by another branch without --force p
 test('backlog done: today\'s done file exists exits 2 with already marked done and leaves item open', async () => {
   const bank = SHARED_BANK, repo = mkrepo('bldup');
   setPrefix(bank, 'bldup', 'BD');
-  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Dup Done', '--intent', 'done')).status, 0);
+  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Dup Done', '--id', 'dup-done', '--intent', 'done')).status, 0);
   const itemFile = join(bank, 'work/bldup/backlog/dup-done.md');
   const origItem = readFileSync(itemFile, 'utf8');
   const d0 = localToday();
@@ -1425,11 +1428,11 @@ test('backlog add and status: --measure, --cause and --catchable write header li
   assert.equal(emptyCause.status, 2);
   assert.equal(existsSync(join(bank, 'work/mcf1/backlog/empty-cause.md')), false);
 
-  const parent = await bl(repo, 'add', '--kind', 'feat', 'Parent Item', '--intent', 'parent done', '--project', 'mcf1');
+  const parent = await bl(repo, 'add', '--kind', 'feat', 'Parent Item', '--id', 'parent-item', '--intent', 'parent done', '--project', 'mcf1');
   assert.equal(parent.status, 0, parent.stderr);
 
   const ok = await bl(
-    repo, 'add', '--kind', 'fix', 'Good Item',
+    repo, 'add', '--kind', 'fix', 'Good Item', '--id', 'good-item',
     '--intent', 'fix it',
     '--parent', 'parent-item',
     '--measure', 'session-start-chars',
@@ -1442,7 +1445,7 @@ test('backlog add and status: --measure, --cause and --catchable write header li
   const txt = readFileSync(f, 'utf8');
   assert.match(txt, /# Good Item\nIntent: fix it\nParent: parent-item\nMeasure: session-start-chars\nCause: bin\/feature\/context\.mjs:10\ncatchable: yes\nTodo:\n/);
 
-  const plain = await bl(repo, 'add', '--kind', 'fix', 'Plain Item', '--intent', 'fix plain', '--project', 'mcf1');
+  const plain = await bl(repo, 'add', '--kind', 'fix', 'Plain Item', '--id', 'plain-item', '--intent', 'fix plain', '--project', 'mcf1');
   assert.equal(plain.status, 0, plain.stderr);
   const pf = join(bank, 'work/mcf1/backlog/plain-item.md');
 
@@ -1540,23 +1543,23 @@ test('backlog key: assignment, prefix collision, overview override, invalid pref
   const lbf = mkrepo('luna-bank-framework');
   const a1 = await bl(lbf, 'add', '--kind', 'feat', 'First Item', '--intent', 'done');
   assert.equal(a1.status, 0, a1.stderr);
-  assert.equal(a1.stdout.trim(), 'first-item');
-  assert.match(readFileSync(join(bank, 'work/luna-bank-framework/backlog/first-item.md'), 'utf8'), /^key: LBF-1$/m);
+  assert.equal(a1.stdout.trim(), 'lbf-1-first-item');
+  assert.match(readFileSync(join(bank, 'work/luna-bank-framework/backlog/lbf-1-first-item.md'), 'utf8'), /^key: LBF-1$/m);
 
   const a2 = await bl(lbf, 'add', '--kind', 'fix', 'Second Item', '--intent', 'done');
   assert.equal(a2.status, 0, a2.stderr);
-  assert.match(readFileSync(join(bank, 'work/luna-bank-framework/backlog/second-item.md'), 'utf8'), /^key: LBF-2$/m);
+  assert.match(readFileSync(join(bank, 'work/luna-bank-framework/backlog/lbf-2-second-item.md'), 'utf8'), /^key: LBF-2$/m);
 
   assert.equal((await bl(lbf, 'done', 'LBF-2', '--evidence', 'ok')).status, 0);
   const a3 = await bl(lbf, 'add', '--kind', 'chore', 'Third Item', '--intent', 'done');
   assert.equal(a3.status, 0, a3.stderr);
-  assert.match(readFileSync(join(bank, 'work/luna-bank-framework/backlog/third-item.md'), 'utf8'), /^key: LBF-3$/m);
+  assert.match(readFileSync(join(bank, 'work/luna-bank-framework/backlog/lbf-3-third-item.md'), 'utf8'), /^key: LBF-3$/m);
 
   const ab1 = mkrepo('alpha-beta'), ab2 = mkrepo('apple-banana');
   assert.equal((await bl(ab1, 'add', '--kind', 'feat', 'Alpha One', '--intent', 'done')).status, 0);
   assert.equal((await bl(ab2, 'add', '--kind', 'feat', 'Apple One', '--intent', 'done')).status, 0);
-  assert.match(readFileSync(join(bank, 'work/alpha-beta/backlog/alpha-one.md'), 'utf8'), /^key: AB-1$/m);
-  assert.match(readFileSync(join(bank, 'work/apple-banana/backlog/apple-one.md'), 'utf8'), /^key: AB-1$/m);
+  assert.match(readFileSync(join(bank, 'work/alpha-beta/backlog/ab-1-alpha-one.md'), 'utf8'), /^key: AB-1$/m);
+  assert.match(readFileSync(join(bank, 'work/apple-banana/backlog/ab-1-apple-one.md'), 'utf8'), /^key: AB-1$/m);
 
   const single = mkrepo('soloproj');
   const bad1 = await bl(single, 'add', '--kind', 'feat', 'Solo Item', '--intent', 'done');
@@ -1572,12 +1575,13 @@ test('backlog key: assignment, prefix collision, overview override, invalid pref
   put(bank, 'knowledge/soloproj/overview.md', '---\nsource: test\ncreated: 2026-11-01\nsummary: x\n---\n## Purpose\nx\n## Aliases\nKey prefix: SOLO\n');
   const ov = await bl(single, 'add', '--kind', 'feat', 'Solo Item', '--intent', 'done');
   assert.equal(ov.status, 0, ov.stderr);
-  assert.match(readFileSync(join(bank, 'work/soloproj/backlog/solo-item.md'), 'utf8'), /^key: SOLO-1$/m);
+  assert.equal(ov.stdout.trim(), 'solo-1-solo-item');
+  assert.match(readFileSync(join(bank, 'work/soloproj/backlog/solo-1-solo-item.md'), 'utf8'), /^key: SOLO-1$/m);
 
   put(bank, 'knowledge/alpha-beta/overview.md', '---\nsource: test\ncreated: 2026-11-01\nsummary: x\n---\n## Aliases\nKey prefix: ALPH\n');
   const ov2 = await bl(ab1, 'add', '--kind', 'feat', 'Alpha Two', '--intent', 'done');
   assert.equal(ov2.status, 0, ov2.stderr);
-  assert.match(readFileSync(join(bank, 'work/alpha-beta/backlog/alpha-two.md'), 'utf8'), /^key: ALPH-2$/m);
+  assert.match(readFileSync(join(bank, 'work/alpha-beta/backlog/alph-2-alpha-two.md'), 'utf8'), /^key: ALPH-2$/m);
 });
 
 test('backlog key: concurrent adds never get the same key number', async () => {
@@ -1585,21 +1589,25 @@ test('backlog key: concurrent adds never get the same key number', async () => {
   const outs = tmp();
   const cmds = [1, 2, 3, 4].map(i => `node '${SCRIPT}' backlog add --kind feat "Conc Key ${i}" --intent "done ${i}" --project conc-key >'${outs}/o${i}' 2>&1; echo $? >'${outs}/r${i}'`);
   execFileSync('sh', ['-c', cmds.map(c => `(${c}) &`).join(' ') + ' wait'], { cwd: repo, env: { ...process.env, MEMORY_BANK: bank } });
-  const keys = [];
-  for (let i = 1; i <= 4; i++) {
-    assert.equal(Number(readFileSync(join(outs, `r${i}`), 'utf8')), 0, readFileSync(join(outs, `o${i}`), 'utf8'));
-    const txt = readFileSync(join(bank, `work/conc-key/backlog/conc-key-${i}.md`), 'utf8');
+  const bd = join(bank, 'work/conc-key/backlog');
+  for (let i = 1; i <= 4; i++) assert.equal(Number(readFileSync(join(outs, `r${i}`), 'utf8')), 0, readFileSync(join(outs, `o${i}`), 'utf8'));
+  const files = readdirSync(bd).filter(f => /^ck-\d+-conc-key-\d+\.md$/.test(f)).sort();
+  assert.equal(files.length, 4, files.join(','));
+  const keys = files.map(f => {
+    const txt = readFileSync(join(bd, f), 'utf8');
     const m = txt.match(/^key: (CK-\d+)$/m);
-    assert.ok(m, `missing key in conc-key-${i}.md:\n${txt}`);
-    keys.push(m[1]);
-  }
+    assert.ok(m, `missing key in ${f}:\n${txt}`);
+    assert.ok(f.startsWith(`${m[1].toLowerCase()}-`), `id ${f} is not <key>-<slug> for ${m[1]}`);
+    return m[1];
+  });
   assert.deepEqual([...new Set(keys)].sort(), ['CK-1', 'CK-2', 'CK-3', 'CK-4']);
 });
 
-test('backlog key: case-insensitive lookup across all id verbs, unknown key fails, refs stay slug, display in list/show', async () => {
+test('backlog key: case-insensitive lookup across all id verbs, unknown key fails, refs by key, display in list/show', async () => {
   const bank = SHARED_BANK, repo = mkrepo('key-verbs'), wt = join(tmp(), 'wt-kv');
   assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Key Target', '--intent', 'ship', '--project', 'key-verbs')).status, 0);
   g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat-kv');
+  const id = 'kv-1-key-target';
 
   const unk = await bl(repo, 'show', 'kv-999', '--project', 'key-verbs');
   assert.equal(unk.status, 2);
@@ -1618,17 +1626,17 @@ test('backlog key: case-insensitive lookup across all id verbs, unknown key fail
   assert.equal((await bl(repo, 'comment', 'KV-1', 'via key', '--project', 'key-verbs')).status, 0);
   assert.equal((await bl(repo, 'todo', 'kv-1', '--add', 'step one', '--project', 'key-verbs')).status, 0);
   assert.equal((await bl(wt, 'claim', 'kv-1', '--project', 'key-verbs')).status, 0);
-  assert.equal(existsSync(join(bank, 'work/key-verbs/backlog/key-target.claim')), true);
+  assert.equal(existsSync(join(bank, `work/key-verbs/backlog/${id}.claim`)), true);
   assert.equal((await bl(wt, 'release', 'KV-1', '--project', 'key-verbs')).status, 0);
-  assert.equal(existsSync(join(bank, 'work/key-verbs/backlog/key-target.claim')), false);
+  assert.equal(existsSync(join(bank, `work/key-verbs/backlog/${id}.claim`)), false);
 
   assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Child Bad Parent', '--parent', 'KV-1', '--project', 'key-verbs')).status, 2);
-  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Child Slug Parent', '--parent', 'key-target', '--intent', 'done', '--project', 'key-verbs')).status, 0);
+  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Child Slug Parent', '--parent', id, '--intent', 'done', '--project', 'key-verbs')).status, 0);
   assert.equal((await bl(repo, 'done', 'kv-1', '--evidence', 'ok', '--project', 'key-verbs')).status, 0);
-  assert.equal(existsSync(join(bank, 'work/key-verbs/backlog/key-target.md')), false);
+  assert.equal(existsSync(join(bank, `work/key-verbs/backlog/${id}.md`)), false);
 
   assert.equal((await bl(repo, 'drop', 'kv-2', '--project', 'key-verbs')).status, 0);
-  assert.equal(existsSync(join(bank, 'work/key-verbs/backlog/child-slug-parent.md')), false);
+  assert.equal(existsSync(join(bank, 'work/key-verbs/backlog/kv-2-child-slug-parent.md')), false);
 });
 
 test('backlog backfill-keys: assigns in created order, skips done items, rerun is a no-op', async () => {

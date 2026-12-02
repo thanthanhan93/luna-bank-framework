@@ -12,8 +12,8 @@ Orca tells every worker "Do only this task, yourself: no subagents or helper wor
 ## Setup (user-invoked)
 - When invoked by a user (`/lead <id>`, no Task/Dispatch ID in kickoff):
   1. Run `git fetch`.
-  2. Create an exclusive worktree `.worktrees/<key>-<id>` on branch `<key>-<id>` off `origin/<default-branch>` (`<key>` from item frontmatter, used as stored; unkeyed item: `<id>`).
-  3. Claim the item with `bank backlog claim <id> --branch <key>-<id> --checkout <git-common-dir>`, and work inside `.worktrees/<key>-<id>`.
+  2. Create an exclusive worktree `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>` (the id is `<key>-<title slug>`, `backlog.md` `Id`).
+  3. Claim the item with `bank backlog claim <id> --branch <id> --checkout <git-common-dir>`, and work inside `.worktrees/<id>`.
 
 ## Dispatch and edits
 - Route each unit by the bank protocol's Dispatch section (`prompts/protocol/dispatch.md`).

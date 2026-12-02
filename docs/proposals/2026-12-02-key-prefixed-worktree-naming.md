@@ -3,6 +3,7 @@
 Date: 2026-12-02
 Owner: than.an
 Item: LBF-59 `key-prefixed-worktree-naming`
+Amended by: `docs/proposals/2026-12-02-key-prefixed-item-ids.md` (the id itself carries the key; the `<key>-<id>` composition here is replaced by prefixed ids)
 
 ## Choice
 

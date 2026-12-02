@@ -154,8 +154,8 @@ async function addVerb(/** @type {BacklogCtx} */ X) {
   const title = positional.join(' ').replace(/\s+/g, ' ').trim();
   if (!title) { console.error('bank: backlog add: missing <title> (an argument starting with -- is read as a flag)'); return 2; }
   if (slug(title).split('-').filter(Boolean).length > 5) { console.error('title too long: <=5 words; put the sentence in --intent'); return 2; }
-  const id = flag('--id') || slug(title, ID_MAX);
-  if (!okNewId(id)) { console.error(`bank: backlog: bad id '${id}' (give --id <a-z0-9->)`); return 2; }
+  const idOverride = flag('--id');
+  if (idOverride && !okNewId(idOverride)) { console.error(`bank: backlog: bad id '${idOverride}' (give --id <a-z0-9->)`); return 2; }
   const parent = flag('--parent');
   if (parent && !(okId(parent) && (isOpen(proj, parent) || doneChecker(proj)(parent)))) { console.error(`bank: backlog add: unknown --parent ${parent}; run backlog list`); return 2; }
   if (hasFlag('--intent') && badFlagVal(flag('--intent'))) { console.error('bank: backlog add: --intent needs a non-empty finish line'); return 2; }
@@ -168,7 +168,7 @@ async function addVerb(/** @type {BacklogCtx} */ X) {
   const assignee = hasFlag('--assignee') ? flag('--assignee').trim() : '';
   const waitsOn = hasFlag('--waits-on') ? oneLine(flag('--waits-on')) : '';
   if (waitsOn && !intent) { console.error('bank: backlog add: --waits-on requires --intent'); return 2; }
-  if (waitsOn && okId(waitsOn) && (waitsOn === id || (!isOpen(proj, waitsOn) && doneChecker(proj)(waitsOn)))) {
+  if (waitsOn && okId(waitsOn) && (waitsOn === (idOverride || '') || (!isOpen(proj, waitsOn) && doneChecker(proj)(waitsOn)))) {
     console.error(`bank: backlog add: waits-on '${waitsOn}' is invalid or already done`); return 2;
   }
   const kp = projectKeyPrefix(proj);
@@ -183,9 +183,12 @@ async function addVerb(/** @type {BacklogCtx} */ X) {
     ...(meta.catchable ? [`catchable: ${meta.catchable}`] : []),
     'Todo:\n',
   ].join('\n');
+  let id = '';
   const rc = withKeyLock(proj, () => {
-    if (existsSync(p(id))) { console.error(`${id} exists; pick another --id`); return 2; }
     const key = `${kp.prefix}-${nextKeyNum(proj)}`;
+    id = idOverride || slug(`${key}-${title}`, ID_MAX);
+    if (!okNewId(id)) { console.error(`bank: backlog: bad id '${id}' (give --id <a-z0-9->)`); return 2; }
+    if (existsSync(p(id))) { console.error(`${id} exists; pick another --id`); return 2; }
     const fmLines = [
       `key: ${key}`,
       `created: ${today()}`,
@@ -409,12 +412,9 @@ function currentClaimTarget(/** @type {string} */ a) {
   return { me, cd };
 }
 
-function warnItemBranchName(/** @type {string} */ p, /** @type {string} */ a, /** @type {string} */ b) {
-  const fm = existsSync(p) ? parse(readFileSync(p, 'utf8')).fm : null;
-  const key = typeof fm?.key === 'string' ? fm.key.trim() : '';
-  if (b === a || (key && b === `${key}-${a}`)) return;
-  const expected = key ? `'${a}' or '${key}-${a}'` : `'${a}'`;
-  console.error(`bank: backlog claim: warning: ${a}: branch '${b}' is not ${expected}; item worktrees are named .worktrees/<key>-<id> on branch <key>-<id> (item key, used as stored; .worktrees/<id> when unkeyed)`);
+function warnItemBranchName(/** @type {string} */ a, /** @type {string} */ b) {
+  if (b === a) return;
+  console.error(`bank: backlog claim: warning: ${a}: branch '${b}' is not '${a}'; item worktrees are named .worktrees/<id> on branch <id>`);
 }
 
 function claimVerb(/** @type {BacklogCtx} */ X, /** @type {string} */ a) {
@@ -424,7 +424,7 @@ function claimVerb(/** @type {BacklogCtx} */ X, /** @type {string} */ a) {
     : currentClaimTarget(a);
   if (target.code) return target.code;
   const { me, cd } = target;
-  warnItemBranchName(p(a), a, /** @type {string} */ (me));
+  warnItemBranchName(a, /** @type {string} */ (me));
   const t = join(d, `.tmp-${process.pid}-${randomUUID()}`);
   writeFileSync(t, linkText(/** @type {string} */ (me), /** @type {string} */ (cd)));
   try {
