@@ -17,6 +17,7 @@ Bank location, first match wins: `cfg('paths.memory_bank')` (env `MEMORY_BANK`),
 | port a change to agy | `adapters/agy/bank.mjs`, `adapters/agy/README.md` | `node --test adapters/` |
 | change a skill | `prompts/skills/<skill>/SKILL.md` | no automated check; review diff |
 | change the learned-skills layer (sync, lint, budget warning, project index, weekly use) | `bin/feature/skills-sync.mjs` (sync: global and per-checkout project links, git excludes), `bin/feature/skill-use.mjs` (audit `skill-use` rows), `bin/entity/skill.mjs` (paths, lint, `match-command`, budget warning, index line), `bin/feature/context.mjs` (`context skills`), `bin/cmd/skills-sync.mjs` | `node --test bin/` |
+| change the skill idle report (`bank audit skill-idle`) | `bin/feature/audit/skill-idle.mjs`, `bin/cmd/audit.mjs`, `config/defaults.json` (`windows.skill_idle_weeks`) | `node --test bin/feature/audit/skill-idle.test.mjs` |
 | run the eval | `eval/README.md`, `docs/spec/memory/eval.md`, `docs/reference/eval-pilot-design.md` | `node eval/ab/session/run.mjs --dry` |
 | add a doc | `docs/proposals/2026-10-19-docs-layout.md` | no automated check; review diff |
 | add or update a human doc (README, guide page) | `docs/policies/human-docs-standards.md` | `uvx --with mkdocs-material --with mkdocs-static-i18n mkdocs build --strict` |

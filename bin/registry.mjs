@@ -42,7 +42,7 @@ export const COMMANDS = [
     load: () => import('./cmd/curate.mjs'),
   },
   { name: 'curate-bg', help: ['curate-bg [--quiet] [--project p] (background curate trigger; `curate --bg` is a manual alias) | curate-bg --off|--on (pause or resume background curate)'], load: () => import('./cmd/curate-bg.mjs') },
-  { name: 'audit', help: ['audit snapshot [--due] [--bg] (weekly rows into the audit history: curate runs, guard counts, context sizes)', 'audit report [--id x] [--all] [--json] [--offline] (audit measures computed from the history)', 'audit judge [--week YYYY-Www] [--id J<n>] [--json] (sample and judge up to 20 items per judge id via agy)'], load: () => import('./cmd/audit.mjs') },
+  { name: 'audit', help: ['audit snapshot [--due] [--bg] (weekly rows into the audit history: curate runs, guard counts, context sizes)', 'audit report [--id x] [--all] [--json] [--offline] (audit measures computed from the history)', 'audit judge [--week YYYY-Www] [--id J<n>] [--json] (sample and judge up to 20 items per judge id via agy)', 'audit skill-idle [--weeks n] [--bank dir] [--json] (per-skill idle weeks, misses, and status from audit history)'], load: () => import('./cmd/audit.mjs') },
   {
     name: 'search',
     help: [
