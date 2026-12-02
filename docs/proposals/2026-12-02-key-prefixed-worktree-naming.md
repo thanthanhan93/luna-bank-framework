@@ -26,8 +26,8 @@ First worktree following this rule: `.worktrees/LBF-59-key-prefixed-worktree-nam
    The id stays the title slug.
    Ids index claim files, `done/` files, ledger entries and work docs; renaming them ripples everywhere, while the branch is created later, at dispatch time, when the key already exists.
 2. **Unkeyed items?** Worktree and branch stay `.worktrees/<id>`, matching the `show`/`list` "(title alone when unkeyed)" precedent.
-3. **Guard?** `bank backlog claim` prints a warning (does not fail) when `--branch` is neither `<id>` nor `<key>-<id>`.
-   This closes the gap that let today's `LBF-57`/`LBF-58` claims through: `claim --branch` accepted any name and `git-guard` only reminds about a missing claim.
+3. **Guard?** `bank backlog claim` prints a warning (does not fail) when the branch is neither `<id>` nor `<key>-<id>`, on both claim paths (`--branch` and an in-worktree claim): the naming rule governs the branch, not the claim form.
+   This closes the gap that let today's `LBF-57`/`LBF-58` claims through: `claim` accepted any branch name and `git-guard` only reminds about a missing claim.
    A failure would break legitimate legacy branches (`global-claude-md-in-framework`) still in flight.
 4. **In-flight worktrees `LBF-57` and `LBF-58`?** Leave them running; their leads are active.
    When each goes idle, rename in place: `bank backlog release <id> --force`, `git branch -m <key>-<id>`, `git worktree move`, `bank backlog claim <id> --branch <key>-<id> --checkout <git-common-dir>`, the exact sequence used for LBF-59.
@@ -39,7 +39,7 @@ First worktree following this rule: `.worktrees/LBF-59-key-prefixed-worktree-nam
 Prompts: `prompts/commands/lead/SKILL.md` step 2, `prompts/pstack/orca.md` Orca cross-CLI dispatch paragraph, `prompts/protocol/backlog.md` `claim` line (warning text).
 Spec: `docs/spec/orchestrate/README.md` item-worktree rows.
 Guides: `docs/guide/orchestration.md` and `docs/guide/orchestration.en.md` (worktree commands and the `new-top-level` warning).
-Code: `bin/feature/backlog.mjs` `claim` prints the naming warning on a non-matching `--branch`.
+Code: `bin/feature/backlog.mjs` `claim` prints the naming warning on a non-matching branch, on both claim paths (`--branch` and in-worktree).
 Tests: `bin/feature/backlog.test.mjs` covers warn-on-other-name and silence on both accepted shapes.
 
 ADR: not needed: the naming warn test in `bin/feature/backlog.test.mjs` pins the behavior, and every touched file is a reversible prompt, guide or single-warning code edit.
