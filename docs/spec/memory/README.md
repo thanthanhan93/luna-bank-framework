@@ -51,8 +51,8 @@ Which event runs which step is owned by [adapters](adapters.md); this file owns 
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| command | normal | the command runs; `--help` prints usage on stdout, exit 0 | - | test: bin/bank-cli.test.mjs "bank.mjs --help and -h print exact USAGE to stdout and exit 0" |
-| command | unknown or missing | usage on stderr, exit 2 | nothing runs | test: bin/bank-cli.test.mjs "bank.mjs unknown or missing command prints exact USAGE to stderr and exits 2" |
+| command | normal | the command runs; `--help` / `-h` prints grouped top-level usage on stdout (exit 0), and `<cmd> --help` / `-h` prints per-command help on stdout (exit 0) | - | test: bin/bank-cli.test.mjs "bank.mjs --help and -h print grouped top-level usage to stdout and exit 0", "bank.mjs <cmd> --help and -h print per-command help to stdout and exit 0" |
+| command | unknown or missing | grouped top-level usage on stderr, exit 2 | nothing runs | test: bin/bank-cli.test.mjs "bank.mjs unknown or missing command prints grouped top-level usage to stderr and exits 2" |
 | `config/defaults.json` | missing or unparsable | one stderr line naming the file, non-zero exit | nothing runs until the checkout is repaired | test: bin/bank-cli.test.mjs "bank context exits non-zero when config/defaults.json is missing" |
 | bank | missing | `NO_BANK` on stderr; exit code per command (stated per step) | none | test: bin/bank-cli.test.mjs "bank.mjs NO_BANK exit codes and byte-identical output per command" |
 | stdin of a hook command | a TTY | usage on stderr, exit 2 | none | test: bin/bank-cli.test.mjs "bank.mjs hook command with TTY stdin prints usage to stderr and exits 2" |
