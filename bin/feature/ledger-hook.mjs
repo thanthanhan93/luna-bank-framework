@@ -221,11 +221,11 @@ function dispatchItem(proj, bank, targetBranch, cwd, specText) {
   if (!proj) return '';
   /** @param {string | undefined} b */
   const byBranch = b => (b && b !== '?' && b !== 'HEAD' ? claimedBy(proj, b, bank) : '');
-  const direct = byBranch(targetBranch) || byBranch(branch(cwd) || undefined);
+  const direct = byBranch(targetBranch) || (project(cwd) === proj ? byBranch(branch(cwd) || undefined) : '');
   if (direct) return direct;
   let ids;
   try { ids = new Set(readdirSync(bdir(proj, bank)).filter(f => f.endsWith('.md') && f !== 'README.md').map(f => f.slice(0, -3))); } catch { return ''; }
-  const named = new Set((specText.match(/[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?/g) || []).filter(w => ids.has(w)));
+  const named = new Set((specText.match(/[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?/g) || []).map(w => w.replace(/\.md$/, '')).filter(w => ids.has(w)));
   return named.size === 1 ? [...named][0] : '';
 }
 
@@ -255,14 +255,17 @@ function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, 
   const targetDir = wtPath && existsSync(wtPath) ? wtPath : cwd;
   const br = branch(targetDir) || undefined;
   const proj = project(targetDir);
-  const item = dispatchItem(proj, bank, br || '', cwd, specText) || undefined;
+  const baseItem = dispatchItem(proj, bank, br || '', cwd, specText);
+  const needItemSpec = !baseItem && Boolean((specFile && specFile !== '-' && !specText) || specText.includes('$'));
   /** @type {Map<string, { terminal: string | null, spec: string }>} */
   const taskCache = new Map();
   for (const { dispatchId, terminal: parsedTerminal } of dispatches) {
     let role = baseRole;
     let terminal = parsedTerminal;
-    if (needSpec) {
+    let item = baseItem;
+    if (needSpec || needItemSpec) {
       const looked = lookupOrcaWorker(dispatchId, env, { needSpec: true, taskCache });
+      if (looked.spec && !item) item = dispatchItem(proj, bank, br || '', cwd, looked.spec);
       if (looked.spec) {
         const recovered = roleFromSpec(looked.spec);
         if (recovered !== '?') role = recovered;
