@@ -231,3 +231,44 @@ test('idleReport: too-new skill with match-command and misses > 0 is missed with
   assert.equal(row.label, 'description fix');
   assert.equal(row.misses, 2);
 });
+
+test('idleReport: idle skill with match-command and all misses null gets misses null and label null; measured 0 gets remove', () => {
+  const bank = tmp('skill-idle-null-misses-');
+  mkSkill(bank, 'global', 'idle-mc-null', { created: '2026-09-01', matchCommand: '^null' });
+  mkSkill(bank, 'global', 'idle-mc-zero', { created: '2026-09-01', matchCommand: '^zero' });
+
+  for (const w of ['2026-W40', '2026-W41', '2026-W42', '2026-W43']) {
+    addSession(bank, w, `s-${w}`);
+    addSkillUse(bank, w, 'global', 'idle-mc-null', { loads: 0, subLoads: 0, sessions: null, misses: null });
+    addSkillUse(bank, w, 'global', 'idle-mc-zero', { loads: 0, subLoads: 0, sessions: 1, misses: 0 });
+  }
+
+  const byName = Object.fromEntries(idleReport({ bank, weeks: 4 }).map(r => [r.skill, r]));
+
+  assert.equal(byName['idle-mc-null'].status, 'idle');
+  assert.equal(byName['idle-mc-null'].misses, null);
+  assert.equal(byName['idle-mc-null'].label, null);
+
+  assert.equal(byName['idle-mc-zero'].status, 'idle');
+  assert.equal(byName['idle-mc-zero'].misses, 0);
+  assert.equal(byName['idle-mc-zero'].label, 'remove');
+});
+
+test('idleReport: agy root session row does not count as an in-scope session', () => {
+  const bank = tmp('skill-idle-agy-');
+  mkSkill(bank, 'proj-agy', 'agy-proj-skill', { created: '2026-09-01' });
+  mkSkill(bank, 'global', 'agy-global-skill', { created: '2026-09-01' });
+
+  for (const w of ['2026-W40', '2026-W41', '2026-W42', '2026-W43']) {
+    addSession(bank, w, `agy-${w}`, { platform: 'agy', project: 'proj-agy', parent: null, agent: null });
+    addSkillUse(bank, w, 'proj-agy', 'agy-proj-skill', { loads: 0, subLoads: 0 });
+    addSkillUse(bank, w, 'global', 'agy-global-skill', { loads: 0, subLoads: 0 });
+  }
+
+  const byName = Object.fromEntries(idleReport({ bank, weeks: 4 }).map(r => [r.skill, r]));
+
+  assert.equal(byName['agy-proj-skill'].sessionWeeks, 0);
+  assert.equal(byName['agy-proj-skill'].status, 'no-session');
+  assert.equal(byName['agy-global-skill'].sessionWeeks, 0);
+  assert.equal(byName['agy-global-skill'].status, 'no-session');
+});

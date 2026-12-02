@@ -21,6 +21,7 @@ function indexRootSessions(rows) {
   const byProj = new Map();
   for (const r of rows) {
     if (r.kind !== 'session-cost' || !r.week) continue;
+    if (r.platform !== 'claude-code' && r.platform !== 'opencode') continue;
     if (!isRootRow(r)) continue;
     const id = `${r.platform}|${r.session}`;
     let wAll = all.get(r.week);
@@ -70,8 +71,8 @@ function classify(weeks, n, sessionWeeks, idleWeeks, misses, hasMatchCommand) {
   let label = /** @type {string | null} */ (null);
   if (status === 'idle') {
     if (!hasMatchCommand) label = 'add match-command';
-    else if ((misses ?? 0) > 0) label = 'description fix';
-    else label = 'remove';
+    else if (misses !== null && misses > 0) label = 'description fix';
+    else if (misses === 0) label = 'remove';
   } else if (status === 'missed') {
     label = 'description fix';
   }
@@ -109,11 +110,15 @@ export function idleReport({ bank = BANK, weeks = cfg('windows.skill_idle_weeks'
     let idleDone = false;
     let loads = 0;
     let missesSum = 0;
+    let hasMeasuredMisses = false;
 
     for (const [week, row] of entries) {
       const weekLoads = row.loads;
       loads += weekLoads;
-      if (row.misses !== null) missesSum += row.misses;
+      if (row.misses !== null) {
+        missesSum += row.misses;
+        hasMeasuredMisses = true;
+      }
       if (!hasInScopeSession(scope, week, sessions)) continue;
       sessionWeeks++;
       if (!idleDone) {
@@ -122,7 +127,7 @@ export function idleReport({ bank = BANK, weeks = cfg('windows.skill_idle_weeks'
       }
     }
 
-    const misses = hasMatchCommand ? missesSum : null;
+    const misses = hasMatchCommand && hasMeasuredMisses ? missesSum : null;
     const { status, label } = classify(entries.length, weeks, sessionWeeks, idleWeeks, misses, hasMatchCommand);
     out.push({
       scope,
