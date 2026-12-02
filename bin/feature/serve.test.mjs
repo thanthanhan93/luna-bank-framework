@@ -2197,3 +2197,142 @@ test('serve.html: kanban card displays <key> <title> when key is present and tit
     await dom?.settled().catch(() => {});
   }
 });
+
+test('serve: /api/state includes workers for running items with orca on PATH and omits without orca', async () => {
+  const bank = tmp('srv-wbank-');
+  const fakeBin = tmp('srv-worca-');
+  const orcaBin = join(fakeBin, 'orca');
+  writeFileSync(orcaBin, `#!/bin/sh
+if [ "$2" = "worker-list" ]; then
+  cat <<'EOF'
+{"result":{"workers":[
+  {"dispatchId":"d-lead","state":"running","liveness":"live","workspace":"local::/repo/.worktrees/LBF-50"},
+  {"dispatchId":"d-ok","state":"succeeded","liveness":"stopped","workspace":"local::/repo/.worktrees/LBF-50"},
+  {"dispatchId":"d-fail","state":"failed","liveness":"stopped","workspace":"local::/repo/.worktrees/LBF-50-fix"}
+]}}
+EOF
+  exit 0
+fi
+if [ "$2" = "worker-show" ]; then
+  case "$4" in
+    d-lead) echo '{"result":{"dispatch":{"depth":1,"creatorDispatchId":null}}}' ;;
+    d-ok|d-fail) echo '{"result":{"dispatch":{"depth":2,"creatorDispatchId":"d-lead"}}}' ;;
+  esac
+  exit 0
+fi
+exit 1
+`);
+  chmodSync(orcaBin, 0o755);
+  put(bank, 'work/p/backlog/run-item.md', '---\nkey: LBF-50\nkind: feat\nstatus: running\n---\n# Run Item\nIntent: ship\n');
+  put(bank, 'work/p/backlog/run-item.claim', 'LBF-50\ncheckout: /repo\nlinked: 2026-12-01T00:00:00.000Z\n');
+  put(bank, 'work/p/backlog/ready-item.md', '---\nkey: LBF-52\nkind: feat\nstatus: ready\n---\n# Ready Item\nIntent: wait\n');
+  put(bank, 'work/p/ledger/2026-12.jsonl', [
+    JSON.stringify({ t: '2026-12-01T10:00:00.000Z', action: 'dispatch', role: 'lead', meta: { dispatch_id: 'd-lead' } }),
+    JSON.stringify({ t: '2026-12-01T10:01:00.000Z', action: 'dispatch', role: 'researcher', meta: { dispatch_id: 'd-ok' } }),
+    JSON.stringify({ t: '2026-12-01T10:02:00.000Z', action: 'dispatch', role: 'implementer', meta: { dispatch_id: 'd-fail' } }),
+  ].join('\n') + '\n');
+
+  const withOrca = await startSrv(bank, {
+    BANK_TRASH: join(tmp(), 'trash'),
+    PATH: `${fakeBin}:${process.env.PATH}`,
+  });
+  try {
+    const s = unpackState(await (await fetch(withOrca.base + '/api/state')).json());
+    const runFile = s.files.find(f => f.p === 'work/p/backlog/run-item.md');
+    const readyFile = s.files.find(f => f.p === 'work/p/backlog/ready-item.md');
+    assert.ok(runFile?.workers, 'running item has workers field when orca is on PATH');
+    const w = /** @type {{ leads: Array<{ role: string, state: string, worktree: string, children: Array<{ role: string, state: string, worktree: string }> }>, flags: string[] }} */ (runFile.workers);
+    assert.equal(w.leads.length, 1);
+    assert.equal(w.leads[0].state, 'running');
+    assert.equal(w.leads[0].children.length, 2);
+    assert.deepEqual(w.flags, ['1 worker dead']);
+    assert.equal(readyFile?.workers, undefined, 'non-running item has no workers field');
+  } finally {
+    withOrca.srv.kill();
+  }
+
+  const noOrcaBin = tmp('srv-noorca-');
+  symlinkSync(process.execPath, join(noOrcaBin, 'node'));
+  const noOrca = await startSrv(bank, {
+    BANK_TRASH: join(tmp(), 'trash'),
+    PATH: noOrcaBin,
+  });
+  try {
+    const s = unpackState(await (await fetch(noOrca.base + '/api/state')).json());
+    const runFile = s.files.find(f => f.p === 'work/p/backlog/run-item.md');
+    assert.equal(runFile?.workers, undefined, 'running item omits workers when orca is absent');
+  } finally {
+    noOrca.srv.kill();
+  }
+});
+
+test('serve.html: kanbanCard renders collapsed worker summary, red on failed child, toggles list without opening card', async () => {
+  const bank = tmp('srv-whtml-');
+  const fakeBin = tmp('srv-worca2-');
+  const orcaBin = join(fakeBin, 'orca');
+  writeFileSync(orcaBin, `#!/bin/sh
+if [ "$2" = "worker-list" ]; then
+  cat <<'EOF'
+{"result":{"workers":[
+  {"dispatchId":"d-lead","state":"running","liveness":"live","workspace":"local::/repo/.worktrees/LBF-50"},
+  {"dispatchId":"d-ok","state":"succeeded","liveness":"stopped","workspace":"local::/repo/.worktrees/LBF-50"},
+  {"dispatchId":"d-fail","state":"failed","liveness":"stopped","workspace":"local::/repo/.worktrees/LBF-50-fix"}
+]}}
+EOF
+  exit 0
+fi
+if [ "$2" = "worker-show" ]; then
+  case "$4" in
+    d-lead) echo '{"result":{"dispatch":{"depth":1,"creatorDispatchId":null}}}' ;;
+    d-ok|d-fail) echo '{"result":{"dispatch":{"depth":2,"creatorDispatchId":"d-lead"}}}' ;;
+  esac
+  exit 0
+fi
+exit 1
+`);
+  chmodSync(orcaBin, 0o755);
+  put(bank, 'work/p/backlog/run-item.md', '---\nkey: LBF-50\nkind: feat\nstatus: running\n---\n# Run Item\nIntent: ship\n');
+  put(bank, 'work/p/backlog/run-item.claim', 'LBF-50\ncheckout: /repo\nlinked: 2026-12-01T00:00:00.000Z\n');
+  put(bank, 'work/p/ledger/2026-12.jsonl', [
+    JSON.stringify({ t: '2026-12-01T10:00:00.000Z', action: 'dispatch', role: 'lead', meta: { dispatch_id: 'd-lead' } }),
+    JSON.stringify({ t: '2026-12-01T10:01:00.000Z', action: 'dispatch', role: 'researcher', meta: { dispatch_id: 'd-ok' } }),
+    JSON.stringify({ t: '2026-12-01T10:02:00.000Z', action: 'dispatch', role: 'implementer', meta: { dispatch_id: 'd-fail' } }),
+  ].join('\n') + '\n');
+
+  const srv = await startSrv(bank, {
+    BANK_TRASH: join(tmp(), 'trash'),
+    PATH: `${fakeBin}:${process.env.PATH}`,
+  });
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, srv.base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    const card = /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/run-item.md'));
+    assert.ok(card, 'running card rendered');
+    const box = card.querySelector('.worker-box');
+    assert.ok(box, 'worker-box rendered');
+    assert.equal(box.classList.contains('open'), false, 'collapsed by default');
+    const summary = /** @type {DomNode} */ (box.querySelector('.worker-summary'));
+    assert.ok(summary.classList.contains('is-alert'), 'red class when a child failed');
+    assert.equal(summary.getAttribute('aria-expanded'), 'false');
+    assert.match(summary.textAll(), /lead ● running · 2 worker: 1 ✔ 1 ✖/);
+
+    const hashBefore = dom.location.hash;
+    summary.click();
+    assert.equal(box.classList.contains('open'), true, 'click expands worker-box');
+    assert.equal(summary.getAttribute('aria-expanded'), 'true');
+    assert.equal(dom.location.hash, hashBefore, 'clicking summary does not open card');
+
+    const rows = box.querySelectorAll('.worker-row');
+    assert.equal(rows.length, 2);
+    assert.equal(rows[0].querySelector('.worker-wt'), null, 'same worktree omitted');
+    assert.equal(/** @type {DomNode} */ (rows[1].querySelector('.worker-wt')).textAll(), '/repo/.worktrees/LBF-50-fix');
+  } finally {
+    await dom?.settled().catch(() => {});
+    srv.srv.kill();
+  }
+});

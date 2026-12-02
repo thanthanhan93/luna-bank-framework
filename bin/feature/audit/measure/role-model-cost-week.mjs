@@ -1,5 +1,6 @@
 // Measure role-model-cost-week: weekly session cost and counts by CLI, role group, model, item, and coverage.
 import { hasPreRemovalPiWeek, share } from '../measure-kit.mjs';
+import { worktreeBranch } from '../../../entity/backlog.mjs';
 
 /** @type {Record<string, string>} */
 const AGENT_ROLE_GROUP = {
@@ -46,11 +47,7 @@ function roleGroupOf(r, roleMap) {
 function resolveItem(r, backlogClaims) {
   const dir = r.directory || '';
   if (!dir) return '';
-  let branch = backlogClaims?.branches?.[dir] || '';
-  if (!branch) {
-    const m = /\/\.worktrees\/([^/]+)/.exec(dir);
-    if (m) branch = m[1];
-  }
+  const branch = backlogClaims?.branches?.[dir] || worktreeBranch(dir);
   if (!branch) return '';
   const claims = backlogClaims?.claims ?? {};
   if (r.project && claims[r.project]?.[branch]) return claims[r.project][branch];

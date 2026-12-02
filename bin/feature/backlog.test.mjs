@@ -7,6 +7,10 @@ import { SCRIPT, tmp, mkput, g, mkrepo, BASE, runEnv, spawnBank } from '../testk
 import { today as localToday } from '../infra/time.mjs';
 const SHARED_BANK = tmp('bl-bank-');
 process.env.MEMORY_BANK = SHARED_BANK;
+const ORCA_STUB = tmp('bl-orca-');
+writeFileSync(join(ORCA_STUB, 'orca'), '#!/bin/sh\nexit 1\n');
+chmodSync(join(ORCA_STUB, 'orca'), 0o755);
+process.env.PATH = `${ORCA_STUB}:${process.env.PATH}`;
 const { backlogMain } = await import('./backlog.mjs');
 const backlogEntity = await import('../entity/backlog.mjs');
 const { writeRoleEntry, roleMissLogPath } = await import('../entity/role-map.mjs');
@@ -563,7 +567,7 @@ const syncSetup = () => {
   put(bank, 'work/p/backlog/a.md', '# a\n\nTodo:\n');
   put(bank, 'work/p/backlog/a.claim', `feat-s\ncheckout: ${syncRepoCd}\nlinked: 2026-11-01T00:00:00.000Z\n`);
   /** @param {Record<string, string | undefined>} [extra] */
-  const env = extra => ({ ...process.env, HOME: syncHome, MEMORY_BANK: bank, PATH: `${syncBin}:${BASE}`, GH_REPO: JSON.stringify({ defaultBranchRef: { name: 'main' } }), GH_PR: JSON.stringify([{ number: 7, state: 'MERGED', baseRefName: 'main', mergedAt: '2026-11-05T10:00:00Z' }]), ...extra });
+  const env = extra => ({ ...process.env, HOME: syncHome, MEMORY_BANK: bank, PATH: `${ORCA_STUB}:${syncBin}:${BASE}`, GH_REPO: JSON.stringify({ defaultBranchRef: { name: 'main' } }), GH_PR: JSON.stringify([{ number: 7, state: 'MERGED', baseRefName: 'main', mergedAt: '2026-11-05T10:00:00Z' }]), ...extra });
   return { bank, home: syncHome, env };
 };
 
