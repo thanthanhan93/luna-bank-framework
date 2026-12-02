@@ -262,7 +262,7 @@ test('defaultOutputPath targets <bank>/work/luna-bank-framework/docs/audit-measu
   assert.equal(out, `/tmp/my-bank/work/luna-bank-framework/docs/audit-measures-dashboard/${expectedDate}-audit-measures-dashboard.html`);
 });
 
-test('generateDashboard renders 5 r5 tabs, all 56 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml', () => {
+test('generateDashboard renders 5 r5 tabs, all 57 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml', () => {
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-v2-'));
   try {
     buildFixtureBank(root);
@@ -275,7 +275,7 @@ test('generateDashboard renders 5 r5 tabs, all 56 measures once, numbered sectio
     assert.match(html, /--inbar:/, 'chart contrast variable --inbar present');
     assert.match(html, /svg text\{fill:var\(--ink\)\}/, 'global svg text fill prevents black-on-dark');
 
-    const tabExpectations = { overview: 10, curate: 13, orchestrate: 15, 'bank-memory': 18 };
+    const tabExpectations = { overview: 11, curate: 13, orchestrate: 15, 'bank-memory': 18 };
     for (const [tab, expected] of Object.entries(tabExpectations)) {
       const btn = html.match(new RegExp(`<button data-t="${tab}">[\\s\\S]*?<i class="bd"[^>]*>(\\d+)</i></button>`));
       assert.ok(btn, `tab button ${tab} exists`);
@@ -293,8 +293,8 @@ test('generateDashboard renders 5 r5 tabs, all 56 measures once, numbered sectio
     assert.match(guideHtml, /<div class="term-row"><strong>Rule<\/strong>: <span class="i18n-vi">[^\n]+<\/div>/, 'guide term rows are single-line');
 
     const allIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(allIds.length, 56, `expected 56 measures total, got ${allIds.length}`);
-    assert.equal(new Set(allIds).size, 56, 'no duplicate data-measure-id');
+    assert.equal(allIds.length, 57, `expected 57 measures total, got ${allIds.length}`);
+    assert.equal(new Set(allIds).size, 57, 'no duplicate data-measure-id');
     for (const m of MEASURES) {
       assert.ok(allIds.includes(m.name), `missing measure ${m.name}`);
     }
@@ -366,14 +366,40 @@ test('generateDashboard renders 5 r5 tabs, all 56 measures once, numbered sectio
   }
 });
 
-test('generateDashboard keeps all 56 measures rendered when --offline skips 3 gh measures', () => {
+test('overview renders tokens-by-role-week role and item tables with K/M suffix and passes verifyHtml', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-tbr-'));
+  try {
+    buildFixtureBank(root);
+    const reportData = {
+      results: [
+        { id: 'tokens-by-role-week.claude-code.lead', period: '2026-W47', value: 1_500_000, n: 2, unit: 'tokens', missing: [] },
+        { id: 'tokens-by-role-week.claude-code.implementer', period: '2026-W47', value: 42_500, n: 3, unit: 'tokens', missing: [] },
+        { id: 'tokens-by-role-week.item.LBF-53.lead', period: '2026-W47', value: 1_500_000, n: 2, unit: 'tokens', missing: [] },
+        { id: 'tokens-by-role-week.item.LBF-53.implementer', period: '2026-W47', value: 42_500, n: 3, unit: 'tokens', missing: [] },
+        { id: 'tokens-by-role-week.item.LBF-53.total', period: '2026-W47', value: 1_542_500, n: 4, unit: 'tokens', missing: [] },
+      ],
+      skipped: [],
+    };
+    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
+    const panel = html.match(/<div[^>]+data-measure-id="tokens-by-role-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(panel, /aria-label="fresh tokens by role"[\s\S]*?<td>claude-code<\/td><td>lead<\/td><td>1\.5M<\/td><td>2<\/td>/);
+    assert.match(panel, /aria-label="fresh tokens by role"[\s\S]*?<td>claude-code<\/td><td>implementer<\/td><td>42\.5K<\/td><td>3<\/td>/);
+    assert.match(panel, /aria-label="fresh tokens by item"[\s\S]*?<td[^>]*>LBF-53<\/td><td>1\.5M<\/td><td>42\.5K<\/td><td>-<\/td><td><b>1\.5M<\/b><\/td>/);
+    const v = verifyHtml(html, reportData, { now: NOW_MS });
+    assert.equal(v.ok, true, `verifyHtml failed: ${v.errors.join('; ')}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('generateDashboard keeps all 57 measures rendered when --offline skips 3 gh measures', () => {
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-off-'));
   try {
     buildFixtureBank(root);
     const reportData = buildFixtureReport({ offline: true });
     const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
     const measureIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(measureIds.length, 56, `expected 56 measures even offline, got ${measureIds.length}`);
+    assert.equal(measureIds.length, 57, `expected 57 measures even offline, got ${measureIds.length}`);
     const skippedIds = [...html.matchAll(/data-measure-id="([^"]+)"[^>]*data-skipped="true"/g)].map(m => m[1]);
     assert.deepEqual(skippedIds.sort(), ['curate-fix-prs-per-month', 'fix-prs-per-merged-pr', 'hq-no-rework-share-proxy']);
     const roleMapBlock = html.match(/<div[^>]+data-measure-id="role-map-misses-per-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
@@ -561,8 +587,8 @@ test('orchestrate tab renders unit-minutes and silent-exits tables per CLI and r
   }
 });
 
-test('tab badges equal 10, 13, 15, 18 across the 56 registered measures even when report has extra or missing rows', () => {
-  assert.equal(MEASURES.length, 56);
+test('tab badges equal 11, 13, 15, 18 across the 57 registered measures even when report has extra or missing rows', () => {
+  assert.equal(MEASURES.length, 57);
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-badges-'));
   try {
     buildFixtureBank(root);
@@ -574,7 +600,7 @@ test('tab badges equal 10, 13, 15, 18 across the 56 registered measures even whe
       skipped: [],
     };
     const { html } = generateDashboard({ bank: root, reportData: partialReport, offline: true, now: NOW_MS });
-    for (const [tab, expected] of Object.entries({ overview: 10, curate: 13, orchestrate: 15, 'bank-memory': 18 })) {
+    for (const [tab, expected] of Object.entries({ overview: 11, curate: 13, orchestrate: 15, 'bank-memory': 18 })) {
       const m = html.match(new RegExp(`<button data-t="${tab}">[\\s\\S]*?<i class="bd" title="(\\d+) chỉ số">(\\d+)</i></button>`));
       assert.ok(m, `badge for tab ${tab} exists`);
       assert.equal(Number(m[1]), expected, `title count for ${tab} matches ${expected}`);
@@ -599,6 +625,32 @@ test('cleanup-actions-per-month renders honest empty state when n=0', () => {
     const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
     const actBlock = html.match(/<div[^>]+data-measure-id="cleanup-actions-per-month"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
     assert.match(actBlock, /Chưa có sự kiện dọn dẹp nào \(n=0\)/);
+    const v = verifyHtml(html, reportData, { now: NOW_MS });
+    assert.equal(v.ok, true, `verifyHtml failed: ${v.errors.join('; ')}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('overview renders tokens-by-role-week role and item tables with K/M suffix and passes verifyHtml', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-tbr-'));
+  try {
+    buildFixtureBank(root);
+    const reportData = {
+      results: [
+        { id: 'tokens-by-role-week.claude-code.lead', period: '2026-W47', value: 1_500_000, n: 2, unit: 'tokens', missing: [] },
+        { id: 'tokens-by-role-week.claude-code.implementer', period: '2026-W47', value: 42_500, n: 3, unit: 'tokens', missing: [] },
+        { id: 'tokens-by-role-week.item.LBF-53.lead', period: '2026-W47', value: 1_500_000, n: 2, unit: 'tokens', missing: [] },
+        { id: 'tokens-by-role-week.item.LBF-53.implementer', period: '2026-W47', value: 42_500, n: 3, unit: 'tokens', missing: [] },
+        { id: 'tokens-by-role-week.item.LBF-53.total', period: '2026-W47', value: 1_542_500, n: 4, unit: 'tokens', missing: [] },
+      ],
+      skipped: [],
+    };
+    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
+    const panel = html.match(/<div[^>]+data-measure-id="tokens-by-role-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(panel, /aria-label="fresh tokens by role"[\s\S]*?<td>claude-code<\/td><td>lead<\/td><td>1\.5M<\/td><td>2<\/td>/);
+    assert.match(panel, /aria-label="fresh tokens by role"[\s\S]*?<td>claude-code<\/td><td>implementer<\/td><td>42\.5K<\/td><td>3<\/td>/);
+    assert.match(panel, /aria-label="fresh tokens by item"[\s\S]*?<td[^>]*>LBF-53<\/td><td>1\.5M<\/td><td>42\.5K<\/td><td>-<\/td><td><b>1\.5M<\/b><\/td>/);
     const v = verifyHtml(html, reportData, { now: NOW_MS });
     assert.equal(v.ok, true, `verifyHtml failed: ${v.errors.join('; ')}`);
   } finally {
@@ -701,6 +753,32 @@ test('overview renders role-model-cost-week per-CLI tables, coverage row, user l
     assert.match(panel, /50\.0%/);
     assert.match(panel, /<span data-shown-n>4<\/span>/);
     assert.match(panel, /per parent session/);
+    const v = verifyHtml(html, reportData, { now: NOW_MS });
+    assert.equal(v.ok, true, `verifyHtml failed: ${v.errors.join('; ')}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('overview renders tokens-by-role-week role and item tables with K/M suffix and passes verifyHtml', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-tbr-'));
+  try {
+    buildFixtureBank(root);
+    const reportData = {
+      results: [
+        { id: 'tokens-by-role-week.claude-code.lead', period: '2026-W47', value: 1_500_000, n: 2, unit: 'tokens', missing: [] },
+        { id: 'tokens-by-role-week.claude-code.implementer', period: '2026-W47', value: 42_500, n: 3, unit: 'tokens', missing: [] },
+        { id: 'tokens-by-role-week.item.LBF-53.lead', period: '2026-W47', value: 1_500_000, n: 2, unit: 'tokens', missing: [] },
+        { id: 'tokens-by-role-week.item.LBF-53.implementer', period: '2026-W47', value: 42_500, n: 3, unit: 'tokens', missing: [] },
+        { id: 'tokens-by-role-week.item.LBF-53.total', period: '2026-W47', value: 1_542_500, n: 4, unit: 'tokens', missing: [] },
+      ],
+      skipped: [],
+    };
+    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
+    const panel = html.match(/<div[^>]+data-measure-id="tokens-by-role-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(panel, /aria-label="fresh tokens by role"[\s\S]*?<td>claude-code<\/td><td>lead<\/td><td>1\.5M<\/td><td>2<\/td>/);
+    assert.match(panel, /aria-label="fresh tokens by role"[\s\S]*?<td>claude-code<\/td><td>implementer<\/td><td>42\.5K<\/td><td>3<\/td>/);
+    assert.match(panel, /aria-label="fresh tokens by item"[\s\S]*?<td[^>]*>LBF-53<\/td><td>1\.5M<\/td><td>42\.5K<\/td><td>-<\/td><td><b>1\.5M<\/b><\/td>/);
     const v = verifyHtml(html, reportData, { now: NOW_MS });
     assert.equal(v.ok, true, `verifyHtml failed: ${v.errors.join('; ')}`);
   } finally {

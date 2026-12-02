@@ -180,6 +180,47 @@ export function renderOverviewTab(views, curWeek) {
     : `<div class="note">${t('Chưa có dữ liệu role x model.', 'No role x model data yet.')}</div>`;
   const rmcPanel = `<div ${measureAttrs(rmc, 'panel')}>${renderPanelHead(rmc, '', { range: true })}${rmcBody}</div>`;
 
+  const fmtTokKM = v => {
+    if (v === null || v === undefined || !Number.isFinite(v)) return '-';
+    if (Math.abs(v) >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
+    if (Math.abs(v) >= 1_000) return `${(v / 1_000).toFixed(1)}K`;
+    return String(Math.round(v));
+  };
+  const tbr = byId.get('tokens-by-role-week');
+  const tbrPrefix = 'tokens-by-role-week.';
+  const tbrRoleRows = [];
+  const tbrItems = new Map();
+  for (const r of tbr.latestRows) {
+    if (!r.id.startsWith(tbrPrefix)) continue;
+    const rest = r.id.slice(tbrPrefix.length);
+    if (rest.startsWith('item.')) {
+      const itemRest = rest.slice('item.'.length);
+      const dot = itemRest.lastIndexOf('.');
+      if (dot < 0) continue;
+      const item = itemRest.slice(0, dot);
+      const col = itemRest.slice(dot + 1);
+      const entry = tbrItems.get(item) ?? { item, lead: null, implementer: null, reviewer: null, total: null };
+      entry[col] = r.value;
+      tbrItems.set(item, entry);
+    } else {
+      const dot = rest.indexOf('.');
+      if (dot < 0) continue;
+      tbrRoleRows.push({ cli: rest.slice(0, dot), group: rest.slice(dot + 1), value: r.value, n: r.n ?? 0 });
+    }
+  }
+  const tbrPeriod = esc(shortPeriod(tbr.latestPeriod, tbr.isRunning));
+  const tbrRoleTbl = tbrRoleRows.length
+    ? `<div class="tbl-wrap" style="margin-top:10px"><table class="crm" aria-label="fresh tokens by role"><thead><tr><th>CLI (${tbrPeriod})</th><th>role</th><th>${t('Token mới (fresh tokens)', 'Fresh tokens')}</th><th>n</th></tr></thead><tbody>${tbrRoleRows.map(r => `<tr><td>${esc(r.cli)}</td><td>${esc(r.group)}</td><td>${esc(fmtTokKM(r.value))}</td><td>${r.n}</td></tr>`).join('')}</tbody></table></div>`
+    : '';
+  const tbrItemList = [...tbrItems.values()].sort((a, b) => (b.total ?? 0) - (a.total ?? 0) || a.item.localeCompare(b.item));
+  const tbrItemTbl = tbrItemList.length
+    ? `<div class="tbl-wrap" style="margin-top:10px"><table class="crm" aria-label="fresh tokens by item"><thead><tr><th>${t('Item', 'Item')} (${tbrPeriod})</th><th>lead</th><th>implementer</th><th>reviewer</th><th>${t('Tổng', 'Total')}</th></tr></thead><tbody>${tbrItemList.map(g => `<tr><td style="text-align:left">${esc(g.item)}</td><td>${esc(fmtTokKM(g.lead))}</td><td>${esc(fmtTokKM(g.implementer))}</td><td>${esc(fmtTokKM(g.reviewer))}</td><td><b>${esc(fmtTokKM(g.total))}</b></td></tr>`).join('')}</tbody></table></div>`
+    : '';
+  const tbrBody = (tbrRoleTbl || tbrItemTbl)
+    ? `${tbrRoleTbl}${tbrItemTbl}`
+    : `<div class="note">${t('Chưa có dữ liệu token theo role.', 'No fresh tokens by role data yet.')}</div>`;
+  const tbrPanel = renderSnapPanel(tbr, tbrBody);
+
   const cbp = byId.get('cost-by-project');
   const projRows = [...cbp.latestRows].filter(r => r.value > 0).sort((a, b) => b.value - a.value).slice(0, 6);
   const projSum = projRows.reduce((s, r) => s + r.value, 0) || 1;
@@ -196,12 +237,13 @@ export function renderOverviewTab(views, curWeek) {
   </div>`;
 
   return `<section class="tab" id="overview">
-    <div class="thead"><div><h2 class="tt">${t('Tổng quan', 'Overview')}</h2><p class="tq">${t('Nhịp tuần của chi phí, số session, tỉ lệ hit cache, curate, guard và tốc độ tích lũy knowledge trong bank.', 'Weekly pulse of cost, session counts, cache hit share, curate, guards and knowledge accumulation in the bank.')}</p></div><div class="tm"><span class="chip">${t('6 KPI · 4 phân rã', '6 KPIs · 4 breakdowns')}</span></div></div>
+    <div class="thead"><div><h2 class="tt">${t('Tổng quan', 'Overview')}</h2><p class="tq">${t('Nhịp tuần của chi phí, số session, tỉ lệ hit cache, curate, guard và tốc độ tích lũy knowledge trong bank.', 'Weekly pulse of cost, session counts, cache hit share, curate, guards and knowledge accumulation in the bank.')}</p></div><div class="tm"><span class="chip">${t('6 KPI · 5 phân rã', '6 KPIs · 5 breakdowns')}</span></div></div>
     <div class="kpis">${kpis}</div>
     ${cliRolePanel}
     ${attnBox}
     <div class="two">${cbmPanel}${cbpPanel}</div>
     ${rmcPanel}
+    ${tbrPanel}
   </section>`;
 }
 
