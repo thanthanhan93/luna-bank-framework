@@ -2436,3 +2436,109 @@ test('serve: GET /api/quota returns 200 with { rows, errors } even when 9router 
     srv.srv.kill();
   }
 });
+
+test('serve.html: kanban quota tab renders grouped CLI blocks, bar colour thresholds 49/50/89/90, isolated row error, rail dot >=90, 30s cache, and fetch failure', async () => {
+  const { base } = useBank();
+  /** @type {Array<{ ok: boolean, status: number, json: () => Promise<unknown> }>} */
+  const responses = [
+    {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        rows: [
+          { cli: 'agy', name: 'agy-1', session: { usedPercent: 49, resetsAt: new Date(Date.now() + 3600000).toISOString() }, weekly: { usedPercent: 50, resetsAt: new Date(Date.now() + 86400000).toISOString() } },
+          { cli: 'agy', name: 'agy-2', session: { usedPercent: 89, resetsAt: null }, weekly: { usedPercent: 90, resetsAt: null } },
+          { cli: 'claude', name: 'Claude Main', session: { usedPercent: 20, resetsAt: null }, weekly: { usedPercent: 60, resetsAt: null } },
+          { cli: 'claude', name: 'Claude Backup', session: null, weekly: null, error: '9router unreadable' },
+          { cli: 'codex', name: 'Codex One', session: { usedPercent: 10, resetsAt: null }, weekly: { usedPercent: 5, resetsAt: null } },
+        ],
+        errors: {},
+      }),
+    },
+    {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        rows: [
+          { cli: 'agy', name: 'agy-1', session: { usedPercent: 49, resetsAt: null }, weekly: { usedPercent: 89, resetsAt: null } },
+        ],
+        errors: {},
+      }),
+    },
+    {
+      ok: false,
+      status: 500,
+      json: async () => ({ error: 'boom' }),
+    },
+  ];
+  let quotaCalls = 0;
+
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    const origFetch = dom.ctx.fetch;
+    dom.ctx.fetch = (/** @type {string} */ p, /** @type {RequestInit} */ o) => {
+      if (p === '/api/quota') {
+        const next = responses[Math.min(quotaCalls, responses.length - 1)];
+        quotaCalls++;
+        return Promise.resolve(next);
+      }
+      return origFetch(p, o);
+    };
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    assert.equal(quotaCalls, 1, 'fetches /api/quota once on Kanban load even while sidebar closed');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, false, 'rail dot red when any slot >= 90');
+
+    /** @type {DomNode} */ (dom.byId.get('rail-btn-quota')).click();
+    await dom.settled();
+    assert.equal(quotaCalls, 1, '30s cache avoids refetch when opening Quota tab immediately');
+
+    const kquota = /** @type {DomNode} */ (dom.byId.get('kquota'));
+    const groups = kquota.querySelectorAll('.qt-grp');
+    assert.equal(groups.length, 3, 'grouped into 3 CLI sections');
+    assert.ok(groups[0].querySelector('.qt-grp-hdr')?.textAll().includes('agy'));
+    assert.ok(groups[1].querySelector('.qt-grp-hdr')?.textAll().includes('Claude Code'));
+    assert.ok(groups[2].querySelector('.qt-grp-hdr')?.textAll().includes('Codex'));
+
+    const cards = kquota.querySelectorAll('.qt-card');
+    assert.equal(cards.length, 5, 'one compact block per account');
+    const agy1Bars = cards[0].querySelectorAll('.qt-bar');
+    assert.equal(agy1Bars[0].classList.contains('ok'), true, '49% is green (ok)');
+    assert.equal(agy1Bars[1].classList.contains('warn'), true, '50% is amber (warn)');
+    const agy2Bars = cards[1].querySelectorAll('.qt-bar');
+    assert.equal(agy2Bars[0].classList.contains('warn'), true, '89% is amber (warn)');
+    assert.equal(agy2Bars[1].classList.contains('full'), true, '90% is red (full)');
+
+    const errCard = cards[3];
+    assert.equal(errCard.classList.contains('qt-err'), true, 'error row marked qt-err');
+    assert.equal(errCard.querySelectorAll('.qt-bar').length, 0, 'error row has no bars');
+    assert.ok(errCard.textAll().includes('9router unreadable'), 'error row shows error text');
+    assert.equal(cards[4].querySelectorAll('.qt-bar').length, 2, 'other rows unaffected by error row');
+
+    const origNow = dom.ctx.Date.now;
+    let fakeNow = origNow() + 31000;
+    dom.ctx.Date.now = () => fakeNow;
+
+    /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="questions"]')).click();
+    /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="quota"]')).click();
+    await dom.settled();
+    assert.equal(quotaCalls, 2, 'refetches after 30s cache expiry');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, true, 'rail dot hides when all slots < 90');
+
+    fakeNow += 31000;
+    /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="questions"]')).click();
+    /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="quota"]')).click();
+    await dom.settled();
+    assert.equal(quotaCalls, 3, 'refetches on third expiry');
+    const kquotaAfterFail = /** @type {DomNode} */ (dom.byId.get('kquota'));
+    assert.equal(kquotaAfterFail.querySelectorAll('.qt-card').length, 0, 'no cards on whole-endpoint failure');
+    assert.ok(kquotaAfterFail.textAll().trim().length > 0, 'whole-endpoint failure shows one line in tab');
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
