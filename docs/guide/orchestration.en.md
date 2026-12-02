@@ -41,7 +41,7 @@
 
     ---
 
-    Each item gets an exclusive branch and worktree `.worktrees/<key>-<id>` (`<id>` when the item has no `key:`) off `origin/main`, linked to the item via `bank backlog claim`.
+    Each item gets an exclusive branch and worktree `.worktrees/<id>` off `origin/main`, linked to the item via `bank backlog claim`.
     The backlog item holds status (`ready`, `running`, `review`, `blocked`, `done`), Todo entries, and `DEFAULT:` comments.
 
 -   :material-robot-outline:{ .lg } **Workers, Reviewers & Brainstormer**
@@ -91,8 +91,8 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
     The dispatcher session creates the worktree off `origin/main` and records the link to the backlog item from the main checkout:
 
     ```sh
-    git worktree add .worktrees/<key>-<id> -b <key>-<id> origin/main
-    bank backlog claim <id> --branch <key>-<id> --checkout <git-common-dir>
+    git worktree add .worktrees/<id> -b <id> origin/main
+    bank backlog claim <id> --branch <id> --checkout <git-common-dir>
     ```
 
     An item without a `key:` uses `<id>` for both the branch and the worktree name.
@@ -335,7 +335,7 @@ flowchart TD
     Also, on timeout or `unverifiable` status, there is not enough evidence that the worker exited, so the dispatcher session does not reclaim or rerun on silence alone; after three failed starts in the same retry chain, retries are blocked automatically.
 
 !!! danger "Never use `new-top-level` or rebase an open PR branch"
-    Never use Orca `new-top-level` to create a workspace because it checks out at the repo root and leaves an empty folder behind; create the worktree first with `git worktree add .worktrees/<key>-<id> -b <key>-<id> origin/main` (`<id>` when the item has no `key:`).
+    Never use Orca `new-top-level` to create a workspace because it checks out at the repo root and leaves an empty folder behind; create the worktree first with `git worktree add .worktrees/<id> -b <id> origin/main`.
     Never rebase an open PR branch when `origin/main` moves ahead; always `git fetch` and merge `origin/main` in an Orca worker.
 
 ??? info "Interruption recovery reference and progress commands"

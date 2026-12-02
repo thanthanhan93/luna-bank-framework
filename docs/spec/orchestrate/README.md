@@ -12,7 +12,7 @@ Shared terms (item, item link, item status, log) are owned by `prompts/protocol/
 - **Dispatcher**: the lead of a multi-item run; the only writer of item status.
 - **Owner (of a unit)**: the in-session subagent or Orca worker that implements one unit; for a multi-item run, an Orca lead per item.
 - **Preset**: the session's choice of which CLI runs each role.
-- **Item worktree**: `.worktrees/<key>-<id>` on branch `<key>-<id>` from `origin/<default-branch>` (`<key>` from item frontmatter, used as stored; unkeyed item: `.worktrees/<id>` on branch `<id>`); it is the PR branch.
+- **Item worktree**: `.worktrees/<id>` on branch `<id>` from `origin/<default-branch>` (the id is `<key>-<title slug>`, `backlog.md` `Id`); it is the PR branch.
 - **Pstack**: the external pstack plugin, pinned by `prompts/pstack/version`; `poteto-mode` is its lead skill.
 
 ## Owners
@@ -57,7 +57,7 @@ Trigger/Input: a goal that outlives the session, or a ready item named by the us
 | `bank backlog add` | normal, with `--intent` | item created in lane `ready`; id printed | none | test: bin/feature/backlog.test.mjs "backlog add: without --intent creates triage; with --intent creates ready (no assignee required); --waits-on creates todo" |
 | `bank backlog add` | no `--intent` | item created in lane `triage`, no `Intent:` line | item waits in triage | test: bin/feature/backlog.test.mjs "backlog add: without --intent creates triage; with --intent creates ready (no assignee required); --waits-on creates todo" |
 | `bank backlog add` | `--waits-on` given | item created in lane `todo` | promoted to `ready` by `backlog sync` once its waits-on item is done | test: bin/feature/backlog.test.mjs "backlog add: without --intent creates triage; with --intent creates ready (no assignee required); --waits-on creates todo" |
-| `bank backlog add` | `--kind` missing or not a kind | exit 2, usage on stderr | no item written | test: bin/feature/backlog.test.mjs "backlog add: --kind required, frontmatter kind, id is the plain slug, --parent writes Parent:" |
+| `bank backlog add` | `--kind` missing or not a kind | exit 2, usage on stderr | no item written | test: bin/feature/backlog.test.mjs "backlog add: --kind required, frontmatter kind, --parent writes Parent:" |
 | queue | multi-item run | work list built from `ready` items | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
 
 ### 3. Worktree and claim
@@ -71,7 +71,7 @@ Trigger/Input: an item about to be worked.
 | `backlog claim` | detached HEAD or non-git cwd | exit 1 | no link written | test: bin/feature/backlog.test.mjs "backlog claim: detached HEAD and non-git cwd are refused, no link written" |
 | `backlog claim` | item linked to another branch | stdout `<id> taken by <branch>`, exit 1 | link unchanged | test: bin/feature/backlog.test.mjs "backlog: concurrent claimants, context output, sort, tags, cap, unavailable" |
 | `backlog claim --branch --checkout` | dispatcher claim from the main checkout | link written for the named branch; repeat is idempotent | conflict prints `taken by` | test: bin/feature/backlog.test.mjs "backlog claim --branch --checkout: delegated claim from main checkout, idempotent, conflict, validation" |
-| `backlog claim` | branch is neither `<id>` nor `<key>-<id>` (`<id>` when unkeyed) | link written, stdout and exit unchanged; warning on stderr naming expected branch names | none | test: bin/feature/backlog.test.mjs "backlog claim: warns on a non-item branch name for both --branch and current-branch, silent for <id> and <key>-<id>" |
+| `backlog claim` | branch is not `<id>` | link written, stdout and exit unchanged; warning on stderr naming the expected branch | none | test: bin/feature/backlog.test.mjs "backlog claim: warns on a non-item branch name for both --branch and current-branch, silent when the branch is the id" |
 | `git worktree add -b` | branch has no claim | reminder to add and claim an item | worktree created | test: bin/feature/git-guard.test.mjs "git-guard: worktree add reminds on unclaimed branch, silent when a claim matches; deny paths untouched" |
 | `git checkout`/`switch` | in the main checkout, away from main | denied | branch unchanged | test: bin/feature/git-guard.test.mjs "git-guard: blocks checkout/switch away from main in main checkout, allows in worktrees, file restore, self-switch; allows push on main and in worktree without gh stub" |
 
@@ -87,7 +87,7 @@ Trigger/Input: a unit of work ready to delegate.
 | effort choice | any dispatch | one `DEFAULT: effort <level> for <unit> - <reason>` backlog comment | none | prompt: `prompts/pstack/bank.md` § Bank bridge, `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
 | file-writing delegate | normal | exclusive `.worktrees/<branch>` named in the brief, spawned without `isolation` | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
 | Agent call | `isolation` set and the type is a framework role or Explore, or the brief names `.worktrees/` (Claude Code) | `isolation` stripped, other fields kept | none | test: bin/feature/agent-isolation.test.mjs "agent-isolation: strips isolation for read-only and implementer tiers even without an item path"; test: bin/feature/agent-isolation.test.mjs "agent-isolation: strips isolation when the brief names an item worktree, keeps every other field" |
-| multi-item run | one owner per ready item | Orca Claude lead per item in `.worktrees/<key>-<id>` (`<id>` when unkeyed), claimed by the dispatcher with `--branch --checkout` | a stuck or failed owner is replaced by a fresh Orca worker on the same worktree | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
+| multi-item run | one owner per ready item | Orca Claude lead per item in `.worktrees/<id>`, claimed by the dispatcher with `--branch --checkout` | a stuck or failed owner is replaced by a fresh Orca worker on the same worktree | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
 | status write | dispatcher | `running` with `assignee:` and `--dispatch` when an owner starts | owners only comment, never run `backlog status` | prompt: `prompts/pstack/bank.md` § Bank bridge; test: bin/feature/backlog.test.mjs "backlog status: validates transitions, assignee, waits-on, intent, blocked comment, dispatch; works on claimed items" |
 | `agy` worker | stops on quota | dispatcher switches account, restarts the unit, records a `DEFAULT:` comment | running workers keep the old account | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
 | subagent | Agent call from a subagent | blocked | the subagent does the work or reports back | none (bank guard `no-nested-subagent`) |

@@ -350,7 +350,7 @@ Xem [Orchestration](orchestration.md) để biết cơ chế Orca, bảng preset
     - Giữ bước subagent trong phiên khi CLI đích trùng CLI của phiên, và chỉ đổi sang `orca orchestration worker-start` khi `prompts/protocol/dispatch.md` (`Target CLI` và `Route`) định tuyến vai trò sang CLI khác.
     - Định tuyến bước truy vết code của `investigation` bằng vai trò `researcher` (`prompts/agents/researcher.md`, model `judgment and prose`).
     - Áp dụng cờ model/effort theo từng CLI, tự đổi account khi `agy` chạm quota, và kiểm tra qua `worker.startOptions.launch.effective` theo `prompts/pstack/orca.md` và `prompts/pstack/models.md` (chi tiết tại [Orchestration](orchestration.md)).
-    - Với `autopilot-full`, mỗi item ready được giao cho một Orca `/lead` riêng trong `.worktrees/<key>-<id>` (item không có `key:` dùng `<id>`) thay vì subagent nền (vì `no-nested-subagent`).
+    - Với `autopilot-full`, mỗi item ready được giao cho một Orca `/lead` riêng trong `.worktrees/<id>` thay vì subagent nền (vì `no-nested-subagent`).
 
 ### Định tuyến có điều kiện và preset (`prompts/protocol/dispatch.md`)
 
@@ -375,7 +375,7 @@ flowchart TD
 
 === "1. Khởi tạo worktree & claim"
 
-    `/lead <item-id>` (`prompts/commands/lead/SKILL.md`) tạo worktree `.worktrees/<key>-<id>` trên nhánh `<key>-<id>` (item không có `key:` dùng `<id>`) từ `origin/<default-branch>`, chạy `bank backlog claim` và gọi `poteto-mode`.
+    `/lead <item-id>` (`prompts/commands/lead/SKILL.md`) tạo worktree `.worktrees/<id>` trên nhánh `<id>` từ `origin/<default-branch>`, chạy `bank backlog claim` và gọi `poteto-mode`.
     Nếu item quá nhỏ không đáng gọi worker, `/lead` báo lại ngay thay vì tự sửa code.
 
 === "2. Giao `implementer` qua Orca"
@@ -440,14 +440,14 @@ Xem [Orchestration](orchestration.md) để biết định nghĩa đầy đủ c
 
     ---
 
-    Playbook của `/poteto-mode` tự lấy các item `ready` từ `bank backlog list`, mở một Orca `/lead` cho từng item tại `.worktrees/<key>-<id>` (`<id>` nếu không có `key:`) và tự chốt lựa chọn đảo ngược bằng comment `DEFAULT:`.
+    Playbook của `/poteto-mode` tự lấy các item `ready` từ `bank backlog list`, mở một Orca `/lead` cho từng item tại `.worktrees/<id>` và tự chốt lựa chọn đảo ngược bằng comment `DEFAULT:`.
     Dùng khi muốn xả hàng đợi tự động mà không cần mở phiên `/dispatcher` riêng.
 
 -   :material-account-tie:{ .lg } **`/lead <id>` trực tiếp**
 
     ---
 
-    Chạy một backlog item từ đầu đến cuối trong `.worktrees/<key>-<id>` (`<id>` nếu không có `key:`) và báo cáo thẳng cho bạn không qua dispatcher.
+    Chạy một backlog item từ đầu đến cuối trong `.worktrees/<id>` và báo cáo thẳng cho bạn không qua dispatcher.
     Dùng cho một item khó cần bạn theo dõi trực tiếp.
 
 </div>
