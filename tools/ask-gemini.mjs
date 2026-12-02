@@ -106,20 +106,26 @@ function extractNodeContent(text) {
   return '';
 }
 
+const RESPONSE_FEEDBACK_RE = /^button\b.*\b(?:Good response|Bad response|Copy response|Regenerate)\b/i;
+
 function findPromptHeadingIndex(nodes, prompt) {
   const normalizedPrompt = String(prompt || '').replace(/\s+/g, ' ').trim().toLowerCase();
-  const prefix = normalizedPrompt.slice(0, 40);
-  let lastIdx = -1;
+  if (!normalizedPrompt) return -1;
+  const prefix = normalizedPrompt.length >= 40 ? normalizedPrompt.slice(0, 40) : '';
+  let lastExactIdx = -1;
+  let lastPrefixIdx = -1;
   for (let i = 0; i < nodes.length; i++) {
     const clean = stripMeta(nodes[i].text);
     if (!clean.startsWith('heading ')) continue;
     const headingText = clean.slice('heading '.length).replace(/\s+/g, ' ').trim().toLowerCase();
     if (!headingText) continue;
-    if (headingText === normalizedPrompt || (prefix && headingText.startsWith(prefix))) {
-      lastIdx = i;
+    if (headingText === normalizedPrompt) {
+      lastExactIdx = i;
+    } else if (prefix && headingText.startsWith(prefix)) {
+      lastPrefixIdx = i;
     }
   }
-  return lastIdx;
+  return lastExactIdx !== -1 ? lastExactIdx : lastPrefixIdx;
 }
 
 function findScrollAncestorDepth(nodes, index) {
@@ -187,8 +193,26 @@ export function extractAccountName(nodes) {
   return '';
 }
 
-/** @param {ReturnType<typeof parseTree>} nodes @param {string} [accountName] */
-export function detectFailureState(nodes, accountName = '') {
+function collectQuotaScanNodes(nodes, prompt) {
+  if (!prompt) return nodes;
+  const headingIdx = findPromptHeadingIndex(nodes, prompt);
+  if (headingIdx === -1) return nodes;
+  const scrollDepth = findScrollAncestorDepth(nodes, headingIdx);
+  const baseDepth = nodes[headingIdx].depth;
+  const scoped = [];
+  for (let i = headingIdx + 1; i < nodes.length; i++) {
+    const node = nodes[i];
+    if (scrollDepth >= 0 ? node.depth <= scrollDepth : node.depth < baseDepth) break;
+    const clean = stripMeta(node.text);
+    if (clean.startsWith('scroll area') && /Value:\s*Ask Gemini/i.test(node.text)) break;
+    if (CONTROL_MATCHERS.input(node)) break;
+    scoped.push(node);
+  }
+  return scoped;
+}
+
+/** @param {ReturnType<typeof parseTree>} nodes @param {string} [accountName] @param {{ checkQuota?: boolean, prompt?: string }} [opts] */
+export function detectFailureState(nodes, accountName = '', { checkQuota = true, prompt = '' } = {}) {
   const hasInput = Boolean(findControl(nodes, 'input'));
   const hasAccount = Boolean(findControl(nodes, 'accountMenu'));
   const hasSignIn = Boolean(findControl(nodes, 'signIn'));
@@ -198,10 +222,19 @@ export function detectFailureState(nodes, accountName = '') {
       message: 'ask-gemini: Gemini app is not signed in; sign in to Gemini in the app window.',
     };
   }
+  if (!checkQuota || findControl(nodes, 'stop')) return null;
+
+  const scanNodes = collectQuotaScanNodes(nodes, prompt);
+  if (scanNodes.some((n) => RESPONSE_FEEDBACK_RE.test(stripMeta(n.text)))) {
+    return null;
+  }
+
   const account = accountName || extractAccountName(nodes) || 'unknown';
-  for (const node of nodes) {
+  for (const node of scanNodes) {
+    const clean = stripMeta(node.text);
+    if (clean.startsWith('heading ')) continue;
     const content = extractNodeContent(node.text);
-    if (!content) continue;
+    if (!content || content.length > 300) continue;
     if (QUOTA_PATTERNS.some((re) => re.test(content))) {
       return {
         code: EXIT.QUOTA_EXCEEDED,
@@ -396,7 +429,7 @@ async function runAskGemini(opts) {
   );
   let nodes = parseTree(initialRes?.snapshot?.treeText);
   let accountName = extractAccountName(nodes);
-  const initialFail = detectFailureState(nodes, accountName);
+  const initialFail = detectFailureState(nodes, accountName, { checkQuota: false });
   if (initialFail) throw new GeminiError(initialFail.code, initialFail.message);
 
   const newChat = findControl(nodes, 'newChat');
@@ -442,7 +475,7 @@ async function runAskGemini(opts) {
   let stableCount = 0;
 
   while (true) {
-    const fail = detectFailureState(nodes, accountName);
+    const fail = detectFailureState(nodes, accountName, { prompt: opts.prompt });
     if (fail) throw new GeminiError(fail.code, fail.message);
 
     if (isAnswerComplete(nodes, opts.prompt)) {

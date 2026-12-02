@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   affectedCurateRoles,
+  changedPromptFiles,
   checkCurateSliceValues,
   checkKeysInOwners,
   compareBankCheckWarns,
@@ -124,4 +129,30 @@ test('step 5 scopes protocol checks to changed lines inside sliced headings only
 test('runStatic --dry succeeds without running checks or claude', () => {
   const res = runStatic({ dry: true });
   assert.equal(res.ok, true);
+});
+
+test('changedPromptFiles ignores non-markdown scripts and symlinks under prompts/', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'static-prompts-test-'));
+  try {
+    const git = (args) => execFileSync('git', args, { cwd: repo, stdio: 'ignore' });
+    git(['init', '-b', 'main']);
+    git(['config', 'user.email', 'test@example.com']);
+    git(['config', 'user.name', 'Test']);
+    writeFileSync(join(repo, 'README.md'), 'base\n');
+    git(['add', 'README.md']);
+    git(['commit', '-m', 'base']);
+    git(['branch', 'origin/main']);
+
+    mkdirSync(join(repo, 'tools'), { recursive: true });
+    writeFileSync(join(repo, 'tools', 'helper.mjs'), 'export const BUNDLE_ID = "x";\n');
+    mkdirSync(join(repo, 'prompts', 'skills', 'demo', 'scripts'), { recursive: true });
+    writeFileSync(join(repo, 'prompts', 'skills', 'demo', 'SKILL.md'), '# Demo\n');
+    symlinkSync('../../../../tools/helper.mjs', join(repo, 'prompts', 'skills', 'demo', 'scripts', 'helper.mjs'));
+    git(['add', '.']);
+    git(['commit', '-m', 'add skill and script symlink']);
+
+    assert.deepEqual(changedPromptFiles(repo, 'origin/main'), ['prompts/skills/demo/SKILL.md']);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
 });

@@ -404,3 +404,120 @@ test('extractAnswer and isAnswerComplete handle table-row prompt/response layout
     'Evaluating a RAG system requires separating **retrieval quality** from **generation quality**. ## Practical Metrics | Metric | Meaning | |---|---| | **Context Recall** | Ground truth coverage. |',
   );
 });
+
+test('askGemini ignores quota-like text in stale chat before opening New chat', async () => {
+  const STALE_QUOTA_CHAT_TREE = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Old chat", App: Gemini.
+
+0 standard window Gemini — Old chat
+\t1 split group
+\t\t5 button New chat
+\t\t32 menu button Account and settings
+\t\t34 scroll area, Secondary Actions: scroll up, scroll down
+\t\t\t35 heading Old prompt
+\t\t\t36 text You’ve reached your usage limit for 4 Neon. Try again later or switch models.
+\t\t\t43 scroll area, Value: Ask Gemini, Secondary Actions: scroll up, scroll down
+\t\t\t\t44 text entry area (settable) Ask Gemini`;
+
+  const res = await askGemini({
+    prompt: 'Reply with PONG 42',
+    model: 'neon',
+    noLock: true,
+    pollMs: 1,
+    stablePolls: 1,
+    runner: async (args) => {
+      const cmd = args[1];
+      if (cmd === 'list-apps') return { ok: true, result: { apps: [{ bundleId: 'com.google.GeminiMacOS' }] } };
+      if (cmd === 'list-windows') return { ok: true, result: { windows: [{ id: 91768 }] } };
+      if (cmd === 'get-app-state') return { ok: true, result: { snapshot: { treeText: STALE_QUOTA_CHAT_TREE } } };
+      if (cmd === 'click' && args.includes('5')) return { ok: true, result: { snapshot: { treeText: NEW_CHAT_TREE } } };
+      if (cmd === 'set-value') return { ok: true, result: { snapshot: { treeText: TYPED_TREE } } };
+      if (cmd === 'click' && args.includes('94')) return { ok: true, result: { snapshot: { treeText: COMPLETED_TREE } } };
+      throw new Error(`unexpected: ${args.join(' ')}`);
+    },
+  });
+
+  assert.equal(res.exitCode, EXIT.OK);
+  assert.equal(res.stdout, 'Summary\nPONG 42\nKey\nValue');
+});
+
+test('askGemini does not false-positive QUOTA_EXCEEDED on prompts or normal answers mentioning rate limits', async () => {
+  const prompt = 'Explain HTTP 429 too many requests and quota exceeded handling';
+  const STREAMING_RATE_LIMIT_TREE = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Rate Limits", App: Gemini.
+
+0 standard window Gemini — Rate Limits
+\t1 split group
+\t\t5 button New chat
+\t\t32 menu button Account and settings
+\t\t34 scroll area, Secondary Actions: scroll up, scroll down
+\t\t\t35 heading ${prompt}
+\t\t\t36 text HTTP 429 Too Many Requests means the client hit an API usage limit or quota exceeded threshold.
+\t\t\t45 button 4 Neon, Choose model
+\t\t\t46 button Stop`;
+
+  const COMPLETED_RATE_LIMIT_TREE = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Rate Limits", App: Gemini.
+
+0 standard window Gemini — Rate Limits
+\t1 split group
+\t\t5 button New chat
+\t\t32 menu button Account and settings
+\t\t34 scroll area, Secondary Actions: scroll up, scroll down
+\t\t\t35 heading ${prompt}
+\t\t\t36 text HTTP 429 Too Many Requests means the client hit an API usage limit or quota exceeded threshold.
+\t\t\t41 button Copy response
+\t\t\t42 button Good response
+\t\t\t43 scroll area, Value: Ask Gemini, Secondary Actions: scroll up, scroll down
+\t\t\t\t44 text entry area (settable) Ask Gemini`;
+
+  let stateCalls = 0;
+  const res = await askGemini({
+    prompt,
+    model: 'neon',
+    noLock: true,
+    pollMs: 1,
+    stablePolls: 1,
+    runner: async (args) => {
+      const cmd = args[1];
+      if (cmd === 'list-apps') return { ok: true, result: { apps: [{ bundleId: 'com.google.GeminiMacOS' }] } };
+      if (cmd === 'list-windows') return { ok: true, result: { windows: [{ id: 91768 }] } };
+      if (cmd === 'get-app-state') {
+        stateCalls++;
+        if (stateCalls === 1) return { ok: true, result: { snapshot: { treeText: NEW_CHAT_TREE } } };
+        return { ok: true, result: { snapshot: { treeText: COMPLETED_RATE_LIMIT_TREE } } };
+      }
+      if (cmd === 'set-value') return { ok: true, result: { snapshot: { treeText: TYPED_TREE } } };
+      if (cmd === 'click' && args.includes('94')) return { ok: true, result: { snapshot: { treeText: STREAMING_RATE_LIMIT_TREE } } };
+      throw new Error(`unexpected: ${args.join(' ')}`);
+    },
+  });
+
+  assert.equal(res.exitCode, EXIT.OK);
+  assert.equal(
+    res.stdout,
+    'HTTP 429 Too Many Requests means the client hit an API usage limit or quota exceeded threshold.',
+  );
+});
+
+test('extractAnswer does not collide short prompt with answer subheadings starting with the prompt', () => {
+  const SHORT_PROMPT_COLLISION_TREE = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Summary", App: Gemini.
+
+0 standard window Gemini — Summary
+\t1 split group
+\t\t5 button New chat
+\t\t32 menu button Account and settings
+\t\t34 scroll area, Secondary Actions: scroll up, scroll down
+\t\t\t35 heading Summary
+\t\t\t36 text Intro paragraph
+\t\t\t37 heading Summary of key points
+\t\t\t38 text Bullet details
+\t\t\t41 button Good response`;
+
+  const nodes = parseTree(SHORT_PROMPT_COLLISION_TREE);
+  assert.equal(
+    extractAnswer(nodes, 'Summary'),
+    'Intro paragraph\nSummary of key points\nBullet details',
+  );
+});
