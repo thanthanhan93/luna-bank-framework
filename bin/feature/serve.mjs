@@ -276,11 +276,11 @@ function uiStateSnapshot() {
         if (ws && x.status === 'running') {
           const summary = ws.get(x.id) ?? { leads: [] };
           f.workers = {
-            leads: summary.leads.map(l => ({
+            leads: summary.leads.map(/** @param {{ role: string, state: string, worktree: string, children?: Array<{ role: string, state: string, worktree: string }> }} l */ l => ({
               role: l.role,
               state: l.state,
               worktree: l.worktree,
-              children: (l.children || []).map(c => ({ role: c.role, state: c.state, worktree: c.worktree })),
+              children: (l.children || []).map(/** @param {{ role: string, state: string, worktree: string }} c */ c => ({ role: c.role, state: c.state, worktree: c.worktree })),
             })),
             flags: workerFlags(summary, x.status),
           };

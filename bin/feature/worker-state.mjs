@@ -72,6 +72,7 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items } = {})
   }
   if (!workers.some(w => w.itemId)) return new Map();
 
+  /** @type {Record<string, { depth: number, creatorDispatchId: string | null }> | null} */
   let diskCache = null;
   let diskDirty = false;
   /** @param {any} w */
@@ -139,7 +140,7 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items } = {})
   return out;
 }
 
-/** @param {{ leads?: Array<{ state?: string, liveness?: string, children?: Array<{ state?: string, liveness?: string }> }> } | undefined} summary @param {string} status @returns {string[]} */
+/** @param {{ leads?: Array<{ state?: string, liveness?: string, children?: Array<{ state?: string, liveness?: string }> }> } | null | undefined} summary @param {string} status @returns {string[]} */
 export function workerFlags(summary, status) {
   if (status !== 'running' || !summary) return [];
   const leads = summary.leads || [];

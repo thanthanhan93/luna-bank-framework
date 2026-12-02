@@ -12,12 +12,14 @@ function makeBank() {
   return bank;
 }
 
+/** @param {string} bank @param {string} proj @param {string} id @param {string} branch @param {string} checkout */
 function writeClaim(bank, proj, id, branch, checkout) {
   const dir = join(bank, 'work', proj, 'backlog');
   writeFileSync(join(dir, `${id}.md`), `---\nstatus: running\n---\n# ${id}\n`);
   writeFileSync(join(dir, `${id}.claim`), `${branch}\ncheckout: ${checkout}\nlinked: 2026-12-01T00:00:00.000Z\n`);
 }
 
+/** @param {string} bank @param {string} proj @param {string} dispatchId @param {string} role */
 function writeDispatchLedger(bank, proj, dispatchId, role) {
   const dir = join(bank, 'work', proj, 'ledger');
   const row = {
@@ -37,7 +39,9 @@ test('workerStates: nested worktree joins to outer item, child joins to lead, mi
     const items = [
       { id: 'item-outer', owner: 'LBF-34', checkout: '/repo/.worktrees/LBF-34', status: 'running' },
     ];
+    /** @type {string[]} */
     const showCalls = [];
+    /** @param {string[]} args */
     const orca = args => {
       if (args[1] === 'worker-list') {
         return {
@@ -59,6 +63,7 @@ test('workerStates: nested worktree joins to outer item, child joins to lead, mi
 
     const map = workerStates('p', { bank, orca, items });
     assert.deepEqual(showCalls, ['d-lead', 'd-child', 'd-other']);
+    assert.ok(map instanceof Map);
     assert.equal(map.size, 1);
     const summary = map.get('item-outer');
     assert.equal(summary.leads.length, 1);
@@ -88,7 +93,7 @@ test('workerStates: null orca returns null and workerFlags returns []', () => {
   try {
     const map = workerStates('p', { bank, orca: () => null, items: [{ id: 'a', owner: 'LBF-1', checkout: '/repo', status: 'running' }] });
     assert.equal(map, null);
-    assert.deepEqual(workerFlags(map, 'running'), []);
+    assert.deepEqual(workerFlags(/** @type {any} */ (map), 'running'), []);
   } finally {
     rmSync(bank, { recursive: true, force: true });
   }
@@ -99,6 +104,7 @@ test('workerStates: sibling-worktree child attaches to its lead; unknown-creator
   try {
     writeClaim(bank, 'p', 'LBF-36', 'LBF-36', '/repo/.worktrees/LBF-36');
     const items = [{ id: 'LBF-36', owner: 'LBF-36', checkout: '/repo/.worktrees/LBF-36', status: 'running' }];
+    /** @param {string[]} args */
     const orca = args => {
       if (args[1] === 'worker-list') {
         return {
@@ -190,7 +196,9 @@ test('workerStates: terminal worker-show results are cached, live ones are re-re
   try {
     writeClaim(bank, 'p', 'item-1', 'LBF-1', '/repo/.worktrees/LBF-1');
     const items = [{ id: 'item-1', owner: 'LBF-1', checkout: '/repo/.worktrees/LBF-1', status: 'running' }];
+    /** @type {Record<string, number>} */
     const counts = { term: 0, live: 0 };
+    /** @param {string[]} args */
     const orca = args => {
       if (args[1] === 'worker-list') {
         return {

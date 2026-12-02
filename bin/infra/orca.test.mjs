@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { orcaJson } from './orca.mjs';
 
+/** @template T @param {string} scriptBody @param {(dir: string) => T} fn @returns {T} */
 function withFakeOrca(scriptBody, fn) {
   const dir = mkdtempSync(join(tmpdir(), 'orca-test-'));
   const bin = join(dir, 'orca');
