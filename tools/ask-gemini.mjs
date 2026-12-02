@@ -5,11 +5,8 @@ import { realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { cfg } from '../bin/infra/config.mjs';
 import { takeLock, releaseLock, refreshLock, lockPath, lockToken } from '../bin/infra/lock.mjs';
-
-const execFileAsync = promisify(execFile);
 
 const BUNDLE_ID = 'com.google.GeminiMacOS';
 
@@ -51,24 +48,61 @@ class GeminiError extends Error {
   }
 }
 
-/** @param {string} treeText */
-export function parseTree(treeText) {
-  const nodes = [];
+const TRUNCATION_MARKER_RE = /^(\t*)\.\.\.\s+\d+\s+more not shown\b/;
+const TRUNCATED_TREES = new WeakSet();
+const MAX_SUBTREE_EXPANSIONS = 12;
+
+function parseTreeEntries(treeText) {
+  const entries = [];
   for (const rawLine of String(treeText || '').split('\n')) {
     const match = rawLine.match(/^(\t*)(\d+)\s+(.*)$/);
-    if (!match) continue;
-    const depth = match[1].length;
-    const index = Number(match[2]);
-    const rest = match[3];
-    nodes.push({
-      index,
-      depth,
-      raw: rawLine,
-      text: rest,
-      selected: /\(selected\)/.test(rest),
-      settable: /\(settable\)/.test(rest),
-      disabled: /\(disabled\)/.test(rest),
-    });
+    if (match) {
+      const rest = match[3];
+      entries.push({
+        marker: false,
+        index: Number(match[2]),
+        depth: match[1].length,
+        raw: rawLine,
+        text: rest,
+        selected: /\(selected\)/.test(rest),
+        settable: /\(settable\)/.test(rest),
+        disabled: /\(disabled\)/.test(rest),
+      });
+      continue;
+    }
+    const markerMatch = rawLine.match(TRUNCATION_MARKER_RE);
+    if (markerMatch) {
+      entries.push({
+        marker: true,
+        index: -1,
+        depth: markerMatch[1].length,
+        raw: rawLine,
+        text: rawLine.trim(),
+        selected: false,
+        settable: false,
+        disabled: false,
+      });
+    }
+  }
+  return entries;
+}
+
+function isInsideSidebar(entries, pos) {
+  let depth = entries[pos].depth;
+  for (let i = pos - 1; i >= 0; i--) {
+    if (entries[i].marker || entries[i].depth >= depth) continue;
+    depth = entries[i].depth;
+    if (/^list\s+Sidebar\b/i.test(stripMeta(entries[i].text))) return true;
+  }
+  return false;
+}
+
+/** @param {string} treeText */
+export function parseTree(treeText) {
+  const entries = parseTreeEntries(treeText);
+  const nodes = entries.filter((e) => !e.marker);
+  if (entries.some((e, i) => e.marker && !isInsideSidebar(entries, i))) {
+    TRUNCATED_TREES.add(nodes);
   }
   return nodes;
 }
@@ -247,6 +281,7 @@ export function detectFailureState(nodes, accountName = '', { checkQuota = true,
 
 /** @param {ReturnType<typeof parseTree>} nodes @param {string} prompt */
 export function isAnswerComplete(nodes, prompt) {
+  if (TRUNCATED_TREES.has(nodes)) return false;
   if (findControl(nodes, 'stop')) return false;
   return extractAnswer(nodes, prompt).length > 0;
 }
@@ -291,20 +326,70 @@ function readLockOwner(lockDir) {
   }
 }
 
-async function defaultOrcaRunner(args) {
+/** @param {string[]} args @param {{ stdin?: string, timeoutMs?: number }} [opts] */
+async function defaultOrcaRunner(args, { stdin, timeoutMs = cfg('timeouts.gemini_orca_ms') } = {}) {
   const cmd = process.env.ORCA_CLI_COMMAND || 'orca';
-  const timeout = cfg('timeouts.orca_ms');
-  let stdout;
-  try {
-    ({ stdout } = await execFileAsync(cmd, args, { timeout, maxBuffer: 8 * 1024 * 1024 }));
-  } catch (err) {
-    const raw = String(err?.stdout || err?.stderr || err?.message || '').trim();
-    if (raw.startsWith('{')) {
-      return JSON.parse(raw);
+  const subcmd = args[0] === 'computer' && args[1] ? `orca computer ${args[1]}` : 'orca';
+  const oneLine = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  return await new Promise((resolve, reject) => {
+    const child = execFile(
+      cmd,
+      args,
+      { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 },
+      (err, stdout, stderr) => {
+        if (!err) {
+          try {
+            resolve(JSON.parse(stdout));
+          } catch (parseErr) {
+            const msg = parseErr instanceof Error ? parseErr.message : String(parseErr);
+            reject(new GeminiError(EXIT.ERROR, `ask-gemini: ${subcmd} returned invalid JSON: ${oneLine(msg)}`));
+          }
+          return;
+        }
+        const out = String(stdout || '').trim();
+        const rawErr = String(stderr || '').trim();
+        let jsonErr = '';
+        for (const candidate of [out, rawErr]) {
+          if (!candidate.startsWith('{')) continue;
+          try {
+            resolve(JSON.parse(candidate));
+            return;
+          } catch (parseErr) {
+            jsonErr = jsonErr || (parseErr instanceof Error ? parseErr.message : String(parseErr));
+          }
+        }
+        const errText = oneLine(rawErr);
+        if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+          reject(new GeminiError(EXIT.ERROR, `ask-gemini: ${subcmd} exceeded maxBuffer (${8 * 1024 * 1024} bytes).`));
+          return;
+        }
+        if (err.killed) {
+          const sig = err.signal ? ` (${err.signal})` : '';
+          const detail = errText ? `: ${errText}` : '';
+          reject(new GeminiError(EXIT.ERROR, `ask-gemini: ${subcmd} timed out after ${timeoutMs}ms and was killed${sig}${detail}.`));
+          return;
+        }
+        if (err.signal) {
+          const detail = errText ? `: ${errText}` : '';
+          reject(new GeminiError(EXIT.ERROR, `ask-gemini: ${subcmd} was killed by ${err.signal}${detail}.`));
+          return;
+        }
+        if (err.code === 'ENOENT') {
+          reject(new GeminiError(EXIT.ERROR, `ask-gemini: ${subcmd} executable "${cmd}" not found (ENOENT).`));
+          return;
+        }
+        const exitInfo = err.code != null ? ` (exit ${err.code})` : '';
+        const detail = errText || oneLine(jsonErr) || oneLine(out) || 'no error output';
+        reject(new GeminiError(EXIT.ERROR, `ask-gemini: ${subcmd} failed${exitInfo}: ${detail}`));
+      },
+    );
+    child.stdin?.on('error', () => {});
+    if (stdin !== undefined) {
+      child.stdin?.end(stdin);
+    } else {
+      child.stdin?.end();
     }
-    throw new GeminiError(EXIT.ERROR, `ask-gemini: orca command failed: ${raw}`);
-  }
-  return JSON.parse(stdout);
+  });
 }
 
 function assertOk(res, context) {
@@ -363,6 +448,174 @@ function findModelOption(nodes, wanted, pickerIndex, { requirePopover = false } 
   return nodes.find(matchesOption) ?? null;
 }
 
+function isDiffSnapshot(snapshot) {
+  if (!snapshot) return false;
+  if (snapshot.treeDiff) return true;
+  const text = String(snapshot.treeText || '');
+  if (parseTreeEntries(text).some((e) => !e.marker)) return false;
+  return /\bNo change in the accessibility tree\b/i.test(text) || /^(?:[~+]\t*\d+\s+|-\s*\d+(?:-\d+)?$)/m.test(text);
+}
+
+function findMarkerParentPos(entries, markerPos) {
+  const depth = entries[markerPos].depth;
+  for (let i = markerPos - 1; i >= 0; i--) {
+    if (!entries[i].marker && entries[i].depth < depth) return i;
+  }
+  return -1;
+}
+
+function spliceSubtree(entries, parentPos, subEntries) {
+  const parentDepth = entries[parentPos].depth;
+  const parentIndex = entries[parentPos].index;
+  const subRootPos = subEntries.findIndex((e) => !e.marker && e.index === parentIndex);
+  if (subRootPos === -1) return null;
+  const baseDepth = subEntries[subRootPos].depth;
+  const shifted = subEntries.slice(subRootPos).map((e) => ({
+    ...e,
+    depth: parentDepth + (e.depth - baseDepth),
+  }));
+  let end = parentPos + 1;
+  while (end < entries.length && entries[end].depth > parentDepth) end++;
+  return [...entries.slice(0, parentPos), ...shifted, ...entries.slice(end)];
+}
+
+function findScrollAncestorIndex(nodes, index) {
+  if (index < 0 || index >= nodes.length) return null;
+  let depth = nodes[index].depth;
+  for (let i = index - 1; i >= 0; i--) {
+    if (nodes[i].depth >= depth) continue;
+    depth = nodes[i].depth;
+    if (/^scroll area\b/.test(stripMeta(nodes[i].text))) {
+      return nodes[i].index;
+    }
+  }
+  return null;
+}
+
+function hasNeededControls(nodes, context) {
+  if (context === 'get-app-state') {
+    return Boolean(findControl(nodes, 'signIn') || (findControl(nodes, 'input') && findControl(nodes, 'newChat')));
+  }
+  if (context === 'open new chat' || context === 'select model') {
+    return Boolean(findControl(nodes, 'input') && findControl(nodes, 'modelPicker'));
+  }
+  if (context === 'set prompt') {
+    return Boolean(findControl(nodes, 'submit'));
+  }
+  return false;
+}
+
+function shouldIgnoreSidebar(entries, target, prompt) {
+  const nodes = entries.filter((e) => !e.marker);
+  if (target === 'answer') return findPromptHeadingIndex(nodes, prompt) !== -1;
+  return Boolean(findControl(nodes, 'input') || findControl(nodes, 'signIn'));
+}
+
+function findExpandableCandidates(entries, expanded) {
+  const candidates = [];
+  for (let i = 0; i < entries.length; i++) {
+    if (!entries[i].marker) continue;
+    if (isInsideSidebar(entries, i)) continue;
+    const parentPos = findMarkerParentPos(entries, i);
+    if (parentPos === -1) continue;
+    const parentIndex = entries[parentPos].index;
+    if (expanded.has(parentIndex)) continue;
+    candidates.push({ parentPos, parentIndex, parentDepth: entries[parentPos].depth, markerPos: i });
+  }
+  return candidates;
+}
+
+function pickShallowestCandidate(candidates) {
+  let best = candidates[0];
+  for (let i = 1; i < candidates.length; i++) {
+    if (candidates[i].parentDepth < best.parentDepth) best = candidates[i];
+  }
+  return best;
+}
+
+function pickExpansionTarget(entries, candidates, { target, prompt, needsScrollFallback, expanded }) {
+  const nodes = entries.filter((e) => !e.marker);
+  const headingIdx = prompt ? findPromptHeadingIndex(nodes, prompt) : -1;
+  const scrollIdx = headingIdx !== -1 ? findScrollAncestorIndex(nodes, headingIdx) : null;
+  const scrollPos = scrollIdx != null ? entries.findIndex((e) => !e.marker && e.index === scrollIdx) : -1;
+
+  if (target === 'answer' && needsScrollFallback && scrollIdx != null && scrollPos !== -1 && !expanded.has(scrollIdx)) {
+    const scrollDepth = entries[scrollPos].depth;
+    const shallower = candidates.filter((c) => c.parentDepth < scrollDepth);
+    if (shallower.length > 0) return pickShallowestCandidate(shallower);
+    return { parentPos: scrollPos, parentIndex: scrollIdx, parentDepth: scrollDepth, markerPos: -1, scrollIdx };
+  }
+
+  if (candidates.length > 0) {
+    if (target === 'answer' && scrollPos !== -1) {
+      const inScroll = candidates.filter((c) => c.markerPos >= scrollPos);
+      if (inScroll.length > 0) return { ...pickShallowestCandidate(inScroll), scrollIdx };
+    }
+    return { ...pickShallowestCandidate(candidates), scrollIdx };
+  }
+  return null;
+}
+
+async function resolveSnapshotTree(run, windowId, initialSnapshot, { prompt = '', target = 'answer', context = 'get-app-state' } = {}) {
+  let snapshot = initialSnapshot;
+  if (isDiffSnapshot(snapshot)) {
+    const fullRes = assertOk(
+      await run(['computer', 'get-app-state', '--app', BUNDLE_ID, ...windowArgs(windowId), '--no-screenshot', '--json']),
+      `${context} full tree`,
+    );
+    snapshot = fullRes?.snapshot;
+  }
+
+  let entries = parseTreeEntries(snapshot?.treeText);
+  const rootNode = entries.find((e) => !e.marker);
+  const expanded = new Set(rootNode ? [rootNode.index] : []);
+  const sawAnyMarkers = entries.some((e) => e.marker);
+  const maxDepthFlag = Boolean(snapshot?.truncation?.maxDepthReached);
+  let needsScrollFallback = target === 'answer' && (maxDepthFlag || (Boolean(snapshot?.truncation?.truncated) && !sawAnyMarkers));
+  let subtreeTruncated = false;
+
+  for (let step = 0; step < MAX_SUBTREE_EXPANSIONS; step++) {
+    const nodes = entries.filter((e) => !e.marker);
+    if (target === 'controls' && hasNeededControls(nodes, context)) break;
+    const candidates = findExpandableCandidates(entries, expanded);
+    const chosen = pickExpansionTarget(entries, candidates, { target, prompt, needsScrollFallback, expanded });
+    if (!chosen) break;
+
+    expanded.add(chosen.parentIndex);
+    const subRes = assertOk(
+      await run([
+        'computer', 'get-app-state', '--app', BUNDLE_ID, ...windowArgs(windowId),
+        '--element-index', String(chosen.parentIndex), '--no-screenshot', '--json',
+      ]),
+      `${context} subtree`,
+    );
+    const subSnap = subRes?.snapshot;
+    const subEntries = parseTreeEntries(subSnap?.treeText);
+    const nextEntries = spliceSubtree(entries, chosen.parentPos, subEntries);
+    if (!nextEntries) {
+      subtreeTruncated = true;
+      break;
+    }
+    entries = nextEntries;
+    if (subSnap?.truncation?.truncated || subSnap?.truncation?.maxDepthReached) {
+      if (findExpandableCandidates(subEntries, expanded).length === 0) {
+        subtreeTruncated = true;
+      } else if (chosen.markerPos === -1 || chosen.parentIndex === chosen.scrollIdx) {
+        needsScrollFallback = false;
+      }
+    } else if (chosen.markerPos === -1 || chosen.parentIndex === chosen.scrollIdx) {
+      needsScrollFallback = false;
+    }
+  }
+
+  const nodes = entries.filter((e) => !e.marker);
+  const ignoreSidebar = shouldIgnoreSidebar(entries, target, prompt);
+  const remainingNonSidebarMarkers = entries.some((e, i) => e.marker && !(ignoreSidebar && isInsideSidebar(entries, i)));
+  const truncated = remainingNonSidebarMarkers || subtreeTruncated || needsScrollFallback;
+  if (truncated) TRUNCATED_TREES.add(nodes);
+  return { nodes, truncated };
+}
+
 async function selectModel(run, windowId, modelKey, initialNodes) {
   const wanted = MODEL_LABELS[modelKey];
   let nodes = initialNodes;
@@ -373,10 +626,10 @@ async function selectModel(run, windowId, modelKey, initialNodes) {
   let option = findModelOption(nodes, wanted, picker.index, { requirePopover: true });
   if (!option) {
     const openRes = assertOk(
-      await run(['computer', 'click', '--app', BUNDLE_ID, ...windowArgs(windowId), '--element-index', String(picker.index), '--no-screenshot', '--json']),
+      await run(['computer', 'click', '--app', BUNDLE_ID, ...windowArgs(windowId), '--element-index', String(picker.index), '--no-screenshot', '--full-tree', '--json']),
       'open model picker',
     );
-    nodes = parseTree(openRes?.snapshot?.treeText);
+    ({ nodes } = await resolveSnapshotTree(run, windowId, openRes?.snapshot, { target: 'controls', context: 'open model picker' }));
     option = findModelOption(nodes, wanted, picker.index);
   }
   if (!option) {
@@ -389,17 +642,17 @@ async function selectModel(run, windowId, modelKey, initialNodes) {
     );
   }
   const pickRes = assertOk(
-    await run(['computer', 'click', '--app', BUNDLE_ID, ...windowArgs(windowId), '--element-index', String(option.index), '--no-screenshot', '--json']),
+    await run(['computer', 'click', '--app', BUNDLE_ID, ...windowArgs(windowId), '--element-index', String(option.index), '--no-screenshot', '--full-tree', '--json']),
     'select model',
   );
-  nodes = parseTree(pickRes?.snapshot?.treeText);
+  ({ nodes } = await resolveSnapshotTree(run, windowId, pickRes?.snapshot, { target: 'controls', context: 'select model' }));
   picker = findControl(nodes, 'modelPicker');
   if (!picker) {
     const stateRes = assertOk(
       await run(['computer', 'get-app-state', '--app', BUNDLE_ID, ...windowArgs(windowId), '--no-screenshot', '--json']),
       'verify model',
     );
-    nodes = parseTree(stateRes?.snapshot?.treeText);
+    ({ nodes } = await resolveSnapshotTree(run, windowId, stateRes?.snapshot, { target: 'controls', context: 'verify model' }));
     picker = findControl(nodes, 'modelPicker');
   }
   const current = picker ? stripMeta(picker.text) : 'unknown';
@@ -413,7 +666,7 @@ async function selectModel(run, windowId, modelKey, initialNodes) {
 }
 
 async function runAskGemini(opts) {
-  const run = opts.runner ?? defaultOrcaRunner;
+  const run = opts.runner ?? ((args, runOpts) => defaultOrcaRunner(args, { ...runOpts, timeoutMs: opts.orcaTimeoutMs ?? cfg('timeouts.gemini_orca_ms') }));
   const timeoutMs = opts.timeoutMs ?? cfg('timeouts.gemini_ms');
   const pollMs = opts.pollMs ?? cfg('timeouts.gemini_poll_ms');
   const stablePolls = opts.stablePolls ?? cfg('timeouts.gemini_stable_polls_count');
@@ -427,7 +680,7 @@ async function runAskGemini(opts) {
     await run(['computer', 'get-app-state', '--app', BUNDLE_ID, ...windowArgs(windowId), '--no-screenshot', '--json']),
     'get-app-state',
   );
-  let nodes = parseTree(initialRes?.snapshot?.treeText);
+  let { nodes } = await resolveSnapshotTree(run, windowId, initialRes?.snapshot, { target: 'controls', context: 'get-app-state' });
   let accountName = extractAccountName(nodes);
   const initialFail = detectFailureState(nodes, accountName, { checkQuota: false });
   if (initialFail) throw new GeminiError(initialFail.code, initialFail.message);
@@ -435,10 +688,10 @@ async function runAskGemini(opts) {
   const newChat = findControl(nodes, 'newChat');
   if (newChat && !newChat.selected) {
     const chatRes = assertOk(
-      await run(['computer', 'click', '--app', BUNDLE_ID, ...windowArgs(windowId), '--element-index', String(newChat.index), '--no-screenshot', '--json']),
+      await run(['computer', 'click', '--app', BUNDLE_ID, ...windowArgs(windowId), '--element-index', String(newChat.index), '--no-screenshot', '--full-tree', '--json']),
       'open new chat',
     );
-    nodes = parseTree(chatRes?.snapshot?.treeText);
+    ({ nodes } = await resolveSnapshotTree(run, windowId, chatRes?.snapshot, { target: 'controls', context: 'open new chat' }));
     accountName = accountName || extractAccountName(nodes);
   }
 
@@ -452,23 +705,32 @@ async function runAskGemini(opts) {
   }
 
   const setRes = assertOk(
-    await run([
-      'computer', 'set-value', '--app', BUNDLE_ID, ...windowArgs(windowId),
-      '--element-index', String(input.index), '--value', opts.prompt, '--no-screenshot', '--json',
-    ]),
+    await run(
+      [
+        'computer', 'set-value', '--app', BUNDLE_ID, ...windowArgs(windowId),
+        '--element-index', String(input.index), '--value-stdin', '--no-screenshot', '--full-tree', '--json',
+      ],
+      { stdin: opts.prompt },
+    ),
     'set prompt',
   );
-  nodes = parseTree(setRes?.snapshot?.treeText);
+  ({ nodes } = await resolveSnapshotTree(run, windowId, setRes?.snapshot, { target: 'controls', context: 'set prompt' }));
 
   const submit = findControl(nodes, 'submit');
   if (!submit) {
     throw new GeminiError(EXIT.ERROR, 'ask-gemini: Submit button did not appear after setting prompt.');
   }
   const submitRes = assertOk(
-    await run(['computer', 'click', '--app', BUNDLE_ID, ...windowArgs(windowId), '--element-index', String(submit.index), '--no-screenshot', '--json']),
+    await run(['computer', 'click', '--app', BUNDLE_ID, ...windowArgs(windowId), '--element-index', String(submit.index), '--no-screenshot', '--full-tree', '--json']),
     'submit prompt',
   );
-  nodes = parseTree(submitRes?.snapshot?.treeText);
+  let treeTruncated = false;
+  ({ nodes, truncated: treeTruncated } = await resolveSnapshotTree(
+    run,
+    windowId,
+    submitRes?.snapshot,
+    { prompt: opts.prompt, target: 'answer', context: 'submit prompt' },
+  ));
 
   const deadline = Date.now() + timeoutMs;
   let lastAnswer = '';
@@ -478,7 +740,15 @@ async function runAskGemini(opts) {
     const fail = detectFailureState(nodes, accountName, { prompt: opts.prompt });
     if (fail) throw new GeminiError(fail.code, fail.message);
 
-    if (isAnswerComplete(nodes, opts.prompt)) {
+    const hasStop = Boolean(findControl(nodes, 'stop'));
+    if (!hasStop && treeTruncated && extractAnswer(nodes, opts.prompt).length > 0) {
+      throw new GeminiError(
+        EXIT.ERROR,
+        'ask-gemini: Gemini accessibility snapshot was truncated (snapshot limit); unable to read the complete answer.',
+      );
+    }
+
+    if (!hasStop && !treeTruncated && isAnswerComplete(nodes, opts.prompt)) {
       const answer = extractAnswer(nodes, opts.prompt);
       if (answer === lastAnswer) {
         stableCount++;
@@ -495,6 +765,12 @@ async function runAskGemini(opts) {
     }
 
     if (Date.now() >= deadline) {
+      if (treeTruncated && !hasStop) {
+        throw new GeminiError(
+          EXIT.ERROR,
+          'ask-gemini: Gemini accessibility snapshot remained truncated (snapshot limit); unable to read the complete answer.',
+        );
+      }
       throw new GeminiError(EXIT.TIMED_OUT, `ask-gemini: timed out after ${timeoutMs}ms waiting for Gemini response.`);
     }
     await sleep(pollMs);
@@ -503,12 +779,20 @@ async function runAskGemini(opts) {
       await run(['computer', 'get-app-state', '--app', BUNDLE_ID, ...windowArgs(windowId), '--no-screenshot', '--json']),
       'poll response',
     );
-    nodes = parseTree(pollRes?.snapshot?.treeText);
+    ({ nodes, truncated: treeTruncated } = await resolveSnapshotTree(
+      run,
+      windowId,
+      pollRes?.snapshot,
+      { prompt: opts.prompt, target: 'answer', context: 'poll response' },
+    ));
   }
 }
 
 /** @param {Parameters<typeof runAskGemini>[0] & { noLock?: boolean, lockDir?: string, lockWaitMs?: number }} opts */
 export async function askGemini(opts) {
+  if (!String(opts?.prompt || '').trim()) {
+    return { exitCode: EXIT.USAGE, stdout: '', stderr: 'ask-gemini: missing prompt; pass as argument or stdin.' };
+  }
   try {
     const exec = () => runAskGemini(opts);
     return opts.noLock ? await exec() : await withGeminiLock({ lockDir: opts.lockDir, waitMs: opts.lockWaitMs }, exec);
@@ -522,19 +806,38 @@ export async function askGemini(opts) {
 
 function parseCliArgs(argv) {
   let model = 'neon';
-  let timeoutMs;
+  let rawTimeout;
   let noLock = false;
   const positional = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--help' || arg === '-h') return { help: true };
+    if (arg === '--') {
+      positional.push(...argv.slice(i + 1));
+      break;
+    }
+    if (arg === '--help' || arg === '-h') return { help: true, model, timeoutMs: undefined, noLock, prompt: '' };
     if (arg === '--no-lock') { noLock = true; continue; }
-    if (arg === '--model' && i + 1 < argv.length) { model = argv[++i]; continue; }
+    if (arg === '--model') {
+      if (i + 1 >= argv.length) throw new GeminiError(EXIT.USAGE, 'ask-gemini: --model requires a value.');
+      model = argv[++i];
+      continue;
+    }
     if (arg.startsWith('--model=')) { model = arg.slice('--model='.length); continue; }
-    if (arg === '--timeout' && i + 1 < argv.length) { timeoutMs = Number(argv[++i]); continue; }
-    if (arg.startsWith('--timeout=')) { timeoutMs = Number(arg.slice('--timeout='.length)); continue; }
+    if (arg === '--timeout') {
+      if (i + 1 >= argv.length) throw new GeminiError(EXIT.USAGE, 'ask-gemini: --timeout requires a value.');
+      rawTimeout = argv[++i];
+      continue;
+    }
+    if (arg.startsWith('--timeout=')) { rawTimeout = arg.slice('--timeout='.length); continue; }
     if (arg.startsWith('-')) throw new GeminiError(EXIT.USAGE, `ask-gemini: unknown option ${arg}`);
     positional.push(arg);
+  }
+  let timeoutMs;
+  if (rawTimeout !== undefined) {
+    timeoutMs = Number(rawTimeout);
+    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+      throw new GeminiError(EXIT.USAGE, `ask-gemini: invalid --timeout "${rawTimeout}"; expected positive milliseconds.`);
+    }
   }
   return { help: false, model, timeoutMs, noLock, prompt: positional.join(' ') };
 }
@@ -555,7 +858,7 @@ async function main() {
     process.exit(EXIT.USAGE);
   }
   if (parsed.help) {
-    process.stdout.write('Usage: ask-gemini [--model neon|hydrogen] [--timeout <ms>] [<prompt>]\n');
+    process.stdout.write('Usage: ask-gemini [--model neon|hydrogen] [--timeout <ms>] [--no-lock] [--] [<prompt>]\n');
     process.exit(EXIT.OK);
   }
   const prompt = (parsed.prompt || (await readStdin())).trim();
@@ -566,7 +869,7 @@ async function main() {
   const res = await askGemini({
     prompt,
     model: parsed.model,
-    timeoutMs: Number.isFinite(parsed.timeoutMs) && parsed.timeoutMs > 0 ? parsed.timeoutMs : undefined,
+    timeoutMs: parsed.timeoutMs,
     noLock: parsed.noLock,
   });
   if (res.stdout) process.stdout.write(`${res.stdout}\n`);

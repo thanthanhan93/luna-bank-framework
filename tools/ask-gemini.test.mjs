@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   EXIT,
   parseTree,
@@ -520,4 +522,703 @@ Window: "Gemini — Summary", App: Gemini.
     extractAnswer(nodes, 'Summary'),
     'Intro paragraph\nSummary of key points\nBullet details',
   );
+});
+
+const ASK_GEMINI_BIN = fileURLToPath(new URL('./ask-gemini.mjs', import.meta.url));
+
+function makeFakeOrca(dir, scriptBody) {
+  const scriptPath = join(dir, 'fake-orca.mjs');
+  writeFileSync(scriptPath, `#!/usr/bin/env node\n${scriptBody}`, 'utf8');
+  chmodSync(scriptPath, 0o755);
+  return scriptPath;
+}
+
+async function runAskGeminiCli(args, { env = {}, stdin } = {}) {
+  return await new Promise((resolve) => {
+    const child = execFile(
+      process.execPath,
+      [ASK_GEMINI_BIN, ...args],
+      { env: { ...process.env, ...env }, maxBuffer: 4 * 1024 * 1024 },
+      (err, stdout, stderr) => {
+        resolve({
+          exitCode: err ? (err.code ?? 1) : 0,
+          stdout,
+          stderr,
+        });
+      },
+    );
+    child.stdin?.on('error', () => {});
+    if (stdin !== undefined) child.stdin?.end(stdin);
+    else child.stdin?.end();
+  });
+}
+
+test('askGemini requests --full-tree on actions and falls back to get-app-state when treeDiff is returned', async () => {
+  const seenActions = [];
+  let forceDiffOnce = true;
+  let stateCalls = 0;
+
+  const res = await askGemini({
+    prompt: 'Reply with PONG 42',
+    model: 'hydrogen',
+    noLock: true,
+    pollMs: 1,
+    stablePolls: 1,
+    runner: async (args) => {
+      const cmd = args[1];
+      if (cmd === 'list-apps') return { ok: true, result: { apps: [{ bundleId: 'com.google.GeminiMacOS' }] } };
+      if (cmd === 'list-windows') return { ok: true, result: { windows: [{ id: 91768 }] } };
+      if (cmd === 'get-app-state') {
+        stateCalls++;
+        if (stateCalls === 1) {
+          const STALE_TREE = NEW_CHAT_TREE.replace('5 button (selected) New chat', '5 button New chat');
+          return { ok: true, result: { snapshot: { treeText: STALE_TREE } } };
+        }
+        if (stateCalls === 2) return { ok: true, result: { snapshot: { treeText: NEW_CHAT_TREE } } };
+        return { ok: true, result: { snapshot: { treeText: COMPLETED_TREE } } };
+      }
+      if (cmd === 'click' || cmd === 'set-value') {
+        seenActions.push(args);
+        if (!args.includes('--full-tree')) {
+          return { ok: true, result: { snapshot: { treeDiff: true, treeText: 'No change in the accessibility tree' } } };
+        }
+        if (cmd === 'click' && args.includes('5') && forceDiffOnce) {
+          forceDiffOnce = false;
+          return { ok: true, result: { snapshot: { treeDiff: true, treeText: '~\t\t5 button (selected) New chat' } } };
+        }
+        if (cmd === 'click' && args.includes('40')) {
+          return {
+            ok: true,
+            result: {
+              snapshot: {
+                treeText: `${NEW_CHAT_TREE}\n\t\t\t54 popover\n\t\t\t\t56 button Everyday help, 4 Hydrogen\n\t\t\t\t57 button Deeper analysis, 4 Neon`,
+              },
+            },
+          };
+        }
+        if (cmd === 'click' && args.includes('56')) {
+          return {
+            ok: true,
+            result: {
+              snapshot: {
+                treeText: NEW_CHAT_TREE.replace('40 button 4 Neon, Choose model', '40 button 4 Hydrogen, Choose model'),
+              },
+            },
+          };
+        }
+        if (cmd === 'set-value') return { ok: true, result: { snapshot: { treeText: TYPED_TREE } } };
+        if (cmd === 'click' && args.includes('94')) return { ok: true, result: { snapshot: { treeText: STREAMING_TREE } } };
+      }
+      throw new Error(`unexpected: ${args.join(' ')}`);
+    },
+  });
+
+  assert.equal(res.exitCode, EXIT.OK);
+  assert.equal(res.stdout, 'Summary\nPONG 42\nKey\nValue');
+  assert.ok(seenActions.length >= 4);
+  for (const args of seenActions) {
+    assert.ok(args.includes('--full-tree'), `expected --full-tree in: ${args.join(' ')}`);
+  }
+});
+
+test('isAnswerComplete rejects snapshots containing non-sidebar truncation markers', () => {
+  const TRUNCATED_RESPONSE_TREE = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Long", App: Gemini.
+
+0 standard window Gemini — Long
+\t1 split group
+\t\t5 button New chat
+\t\t32 menu button Account and settings
+\t\t34 scroll area, Secondary Actions: scroll up, scroll down
+\t\t\t35 heading Reply with PONG 42
+\t\t\t36 text Part 1
+\t\t\t... 40 more not shown (snapshot limit)`;
+
+  assert.equal(isAnswerComplete(parseTree(TRUNCATED_RESPONSE_TREE), 'Reply with PONG 42'), false);
+});
+
+test('askGemini expands truncated answer subtrees via --element-index and waits if Stop is revealed', async () => {
+  const TRUNCATED_POLL_1 = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Long", App: Gemini.
+
+0 standard window Gemini — Long
+\t1 split group
+\t\t5 button New chat
+\t\t32 menu button Account and settings
+\t\t34 scroll area, Secondary Actions: scroll up, scroll down
+\t\t\t35 heading Reply with PONG 42
+\t\t\t36 text Part 1
+\t\t\t... 40 more not shown (snapshot limit)`;
+
+  const SUBTREE_34_STREAMING = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Long", App: Gemini.
+Showing element 34 and its descendants.
+
+34 scroll area, Secondary Actions: scroll up, scroll down
+\t35 heading Reply with PONG 42
+\t36 text Part 1
+\t37 button Stop`;
+
+  const TRUNCATED_POLL_2 = TRUNCATED_POLL_1;
+  const SUBTREE_34_COMPLETE = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Long", App: Gemini.
+Showing element 34 and its descendants.
+
+34 scroll area, Secondary Actions: scroll up, scroll down
+\t35 heading Reply with PONG 42
+\t36 text Part 1
+\t37 text Part 2 (complete)
+\t38 button Good response`;
+
+  let pollReads = 0;
+  let subtreeReads = 0;
+  const res = await askGemini({
+    prompt: 'Reply with PONG 42',
+    model: 'neon',
+    noLock: true,
+    pollMs: 1,
+    stablePolls: 1,
+    runner: async (args) => {
+      const cmd = args[1];
+      if (cmd === 'list-apps') return { ok: true, result: { apps: [{ bundleId: 'com.google.GeminiMacOS' }] } };
+      if (cmd === 'list-windows') return { ok: true, result: { windows: [{ id: 91768 }] } };
+      if (cmd === 'get-app-state') {
+        const idxFlag = args.indexOf('--element-index');
+        if (idxFlag !== -1) {
+          assert.equal(args[idxFlag + 1], '34');
+          subtreeReads++;
+          if (subtreeReads === 1) {
+            return { ok: true, result: { snapshot: { treeText: SUBTREE_34_STREAMING, truncation: { truncated: false } } } };
+          }
+          return { ok: true, result: { snapshot: { treeText: SUBTREE_34_COMPLETE, truncation: { truncated: false } } } };
+        }
+        pollReads++;
+        if (pollReads === 1) return { ok: true, result: { snapshot: { treeText: NEW_CHAT_TREE } } };
+        return { ok: true, result: { snapshot: { treeText: TRUNCATED_POLL_2, truncation: { truncated: true, maxNodes: 1200 } } } };
+      }
+      if (cmd === 'set-value') return { ok: true, result: { snapshot: { treeText: TYPED_TREE } } };
+      if (cmd === 'click' && args.includes('94')) {
+        return { ok: true, result: { snapshot: { treeText: TRUNCATED_POLL_1, truncation: { truncated: true, maxNodes: 1200 } } } };
+      }
+      throw new Error(`unexpected: ${args.join(' ')}`);
+    },
+  });
+
+  assert.equal(res.exitCode, EXIT.OK);
+  assert.equal(res.stdout, 'Part 1\nPart 2 (complete)');
+  assert.equal(subtreeReads, 2);
+});
+
+test('askGemini refuses to return an incomplete answer when truncation cannot be resolved', async () => {
+  const TRUNCATED_STUCK = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Huge", App: Gemini.
+
+0 standard window Gemini — Huge
+\t1 split group
+\t\t5 button New chat
+\t\t32 menu button Account and settings
+\t\t34 scroll area, Secondary Actions: scroll up, scroll down
+\t\t\t35 heading Reply with PONG 42
+\t\t\t36 text Partial answer only
+\t\t\t... 900 more not shown (snapshot limit)`;
+
+  const SUBTREE_STUCK = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Huge", App: Gemini.
+Showing element 34 and its descendants.
+
+34 scroll area, Secondary Actions: scroll up, scroll down
+\t35 heading Reply with PONG 42
+\t36 text Partial answer only
+\t... 500 more not shown (snapshot limit)`;
+
+  let stateReads = 0;
+  const res = await askGemini({
+    prompt: 'Reply with PONG 42',
+    model: 'neon',
+    noLock: true,
+    pollMs: 1,
+    stablePolls: 2,
+    timeoutMs: 100,
+    runner: async (args) => {
+      const cmd = args[1];
+      if (cmd === 'list-apps') return { ok: true, result: { apps: [{ bundleId: 'com.google.GeminiMacOS' }] } };
+      if (cmd === 'list-windows') return { ok: true, result: { windows: [{ id: 91768 }] } };
+      if (cmd === 'get-app-state') {
+        if (args.includes('--element-index')) {
+          return { ok: true, result: { snapshot: { treeText: SUBTREE_STUCK, truncation: { truncated: true } } } };
+        }
+        stateReads++;
+        if (stateReads === 1) return { ok: true, result: { snapshot: { treeText: NEW_CHAT_TREE } } };
+        return { ok: true, result: { snapshot: { treeText: TRUNCATED_STUCK, truncation: { truncated: true } } } };
+      }
+      if (cmd === 'set-value') return { ok: true, result: { snapshot: { treeText: TYPED_TREE } } };
+      if (cmd === 'click' && args.includes('94')) {
+        return { ok: true, result: { snapshot: { treeText: TRUNCATED_STUCK, truncation: { truncated: true } } } };
+      }
+      throw new Error(`unexpected: ${args.join(' ')}`);
+    },
+  });
+
+  assert.notEqual(res.exitCode, EXIT.OK);
+  assert.equal(res.stdout, '');
+  assert.match(res.stderr, /truncat|snapshot limit/i);
+});
+
+test('askGemini ignores truncation strictly inside Sidebar when chat answer is complete', async () => {
+  const SIDEBAR_TRUNCATED_COMPLETE = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — PONG 42", App: Gemini.
+
+0 standard window Gemini — PONG 42
+\t1 split group
+\t\t5 button New chat
+\t\t6 scroll area, Secondary Actions: scroll up, scroll down
+\t\t\t7 list Sidebar
+\t\t\t\t8 outline row
+\t\t\t\t\t9 cell
+\t\t\t\t\t\t10 button Old chat
+\t\t\t\t... 200 more not shown (snapshot limit)
+\t\t32 menu button Account and settings
+\t\t34 scroll area, Secondary Actions: scroll up, scroll down
+\t\t\t35 heading Reply with PONG 42
+\t\t\t36 text Complete answer
+\t\t\t41 button Good response
+\t\t43 scroll area, Value: Ask Gemini, Secondary Actions: scroll up, scroll down
+\t\t\t44 text entry area (settable) Ask Gemini`;
+
+  let stateCalls = 0;
+  const res = await askGemini({
+    prompt: 'Reply with PONG 42',
+    model: 'neon',
+    noLock: true,
+    pollMs: 1,
+    stablePolls: 1,
+    runner: async (args) => {
+      const cmd = args[1];
+      if (cmd === 'list-apps') return { ok: true, result: { apps: [{ bundleId: 'com.google.GeminiMacOS' }] } };
+      if (cmd === 'list-windows') return { ok: true, result: { windows: [{ id: 91768 }] } };
+      if (cmd === 'get-app-state') {
+        stateCalls++;
+        if (stateCalls === 1) return { ok: true, result: { snapshot: { treeText: NEW_CHAT_TREE } } };
+        return { ok: true, result: { snapshot: { treeText: SIDEBAR_TRUNCATED_COMPLETE, truncation: { truncated: true } } } };
+      }
+      if (cmd === 'set-value') return { ok: true, result: { snapshot: { treeText: TYPED_TREE } } };
+      if (cmd === 'click' && args.includes('94')) {
+        return { ok: true, result: { snapshot: { treeText: SIDEBAR_TRUNCATED_COMPLETE, truncation: { truncated: true } } } };
+      }
+      throw new Error(`unexpected: ${args.join(' ')}`);
+    },
+  });
+
+  assert.equal(res.exitCode, EXIT.OK);
+  assert.equal(res.stdout, 'Complete answer');
+});
+
+function makeFakeOrcaSh(dir, name, scriptBody) {
+  const scriptPath = join(dir, name);
+  writeFileSync(scriptPath, `#!/bin/sh\n${scriptBody}`, 'utf8');
+  chmodSync(scriptPath, 0o755);
+  return scriptPath;
+}
+
+test('askGemini uses --value-stdin without exposing hyphen or sensitive prompts in argv', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ask-gemini-cli-stdin-'));
+  try {
+    const argvLog = join(dir, 'argv.json');
+    const promptState = join(dir, 'last-prompt.txt');
+    const fakeOrca = makeFakeOrca(dir, `
+      import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+      const args = process.argv.slice(2);
+      const stdinText = readFileSync(0, 'utf8');
+      appendFileSync(${JSON.stringify(argvLog)}, JSON.stringify({ args, stdinText }) + '\\n');
+      const cmd = args[1];
+      const emit = (result) => process.stdout.write(JSON.stringify({ ok: true, result }));
+      if (cmd === 'list-apps') emit({ apps: [{ bundleId: 'com.google.GeminiMacOS' }] });
+      else if (cmd === 'list-windows') emit({ windows: [{ id: 91768 }] });
+      else if (cmd === 'get-app-state') emit({ snapshot: { treeText: ${JSON.stringify(NEW_CHAT_TREE)} } });
+      else if (cmd === 'set-value') {
+        if (!args.includes('--value-stdin') || args.includes('--value')) process.exit(2);
+        writeFileSync(${JSON.stringify(promptState)}, stdinText.replace(/\\s+/g, ' '), 'utf8');
+        emit({ snapshot: { treeText: ${JSON.stringify(TYPED_TREE)} } });
+      } else if (cmd === 'click') {
+        const p = existsSync(${JSON.stringify(promptState)}) ? readFileSync(${JSON.stringify(promptState)}, 'utf8') : 'Reply with PONG 42';
+        emit({ snapshot: { treeText: ${JSON.stringify(COMPLETED_TREE)}.replace('35 heading Reply with PONG 42', '35 heading ' + p) } });
+      }
+    `);
+
+    const secretPrompt = '- sensitive token --help';
+    const res = await runAskGeminiCli(['--model', 'neon', '--timeout', '2000', '--no-lock', '--', secretPrompt], {
+      env: { ORCA_CLI_COMMAND: fakeOrca, BANK_ORCA_TIMEOUT_MS: '1', BANK_GEMINI_POLL_MS: '1', BANK_GEMINI_STABLE_POLLS_COUNT: '1' },
+    });
+
+    assert.equal(res.exitCode, EXIT.OK, `expected OK, got ${res.exitCode}: ${res.stderr}`);
+    assert.equal(res.stdout.trim(), 'Summary\nPONG 42\nKey\nValue');
+    const calls = readFileSync(argvLog, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    const setCall = calls.find((c) => c.args[1] === 'set-value');
+    assert.ok(setCall, 'expected set-value call');
+    assert.ok(setCall.args.includes('--value-stdin'));
+    assert.ok(!setCall.args.includes('--value'));
+    assert.ok(!setCall.args.includes(secretPrompt));
+    assert.equal(setCall.stdinText, secretPrompt);
+
+    const stdinPrompt = '- line one\n--json line two';
+    const stdinRes = await runAskGeminiCli(['--model', 'neon', '--timeout', '2000', '--no-lock'], {
+      stdin: stdinPrompt,
+      env: { ORCA_CLI_COMMAND: fakeOrca, BANK_ORCA_TIMEOUT_MS: '1', BANK_GEMINI_POLL_MS: '1', BANK_GEMINI_STABLE_POLLS_COUNT: '1' },
+    });
+    assert.equal(stdinRes.exitCode, EXIT.OK, `expected OK from stdin, got ${stdinRes.exitCode}: ${stdinRes.stderr}`);
+    const callsAfter = readFileSync(argvLog, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    const lastSetCall = callsAfter.filter((c) => c.args[1] === 'set-value').at(-1);
+    assert.equal(lastSetCall.stdinText, stdinPrompt);
+    assert.ok(!lastSetCall.args.includes('--value'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('askGemini reports clear timeout/killed diagnostics and does not leak prompt on set-value kill', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ask-gemini-cli-kill-'));
+  try {
+    const hangOrca = makeFakeOrcaSh(dir, 'hang-orca.sh', `
+      case "$2" in
+        list-apps) printf '%s' ${JSON.stringify(JSON.stringify({ ok: true, result: { apps: [{ bundleId: 'com.google.GeminiMacOS' }] } }))} ;;
+        list-windows) printf '%s' ${JSON.stringify(JSON.stringify({ ok: true, result: { windows: [{ id: 91768 }] } }))} ;;
+        get-app-state) printf '%s' ${JSON.stringify(JSON.stringify({ ok: true, result: { snapshot: { treeText: NEW_CHAT_TREE } } }))} ;;
+        set-value) exec sleep 10 ;;
+      esac
+    `);
+    const secret = 'TOP_SECRET_PROMPT_BODY';
+    const timedOut = await runAskGeminiCli(['--no-lock', '--timeout', '2000'], {
+      stdin: secret,
+      env: { ORCA_CLI_COMMAND: hangOrca, BANK_GEMINI_ORCA_TIMEOUT_MS: '250' },
+    });
+    assert.equal(timedOut.exitCode, EXIT.ERROR);
+    assert.match(timedOut.stderr, /orca computer set-value/i);
+    assert.match(timedOut.stderr, /timed out after 250ms/i);
+    assert.match(timedOut.stderr, /SIGTERM/);
+    assert.ok(!timedOut.stderr.includes(secret));
+
+    const sigkillOrca = makeFakeOrcaSh(dir, 'kill-orca.sh', `
+      if [ "$2" = "list-apps" ]; then
+        kill -KILL $$
+      fi
+    `);
+    const killed = await runAskGeminiCli(['--no-lock', '--timeout', '2000', 'hello'], {
+      env: { ORCA_CLI_COMMAND: sigkillOrca },
+    });
+    assert.equal(killed.exitCode, EXIT.ERROR);
+    assert.match(killed.stderr, /orca computer list-apps/i);
+    assert.match(killed.stderr, /SIGKILL/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('askGemini expands chat scroll area when truncation flag is set without markers and fails if still truncated', async () => {
+  const PARTIAL_NO_MARKER = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Long", App: Gemini.
+
+0 standard window Gemini — Long
+\t1 split group
+\t\t5 button New chat
+\t\t32 menu button Account and settings
+\t\t34 scroll area, Secondary Actions: scroll up, scroll down
+\t\t\t35 heading Reply with PONG 42
+\t\t\t36 text Part 1`;
+
+  const SUBTREE_FULL = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Long", App: Gemini.
+Showing element 34 and its descendants.
+
+34 scroll area, Secondary Actions: scroll up, scroll down
+\t35 heading Reply with PONG 42
+\t36 text Part 1
+\t37 text Part 2
+\t38 button Good response`;
+
+  let mode = 'resolve';
+  const runScenario = async () => askGemini({
+    prompt: 'Reply with PONG 42',
+    model: 'neon',
+    noLock: true,
+    pollMs: 1,
+    stablePolls: 1,
+    runner: async (args) => {
+      const cmd = args[1];
+      if (cmd === 'list-apps') return { ok: true, result: { apps: [{ bundleId: 'com.google.GeminiMacOS' }] } };
+      if (cmd === 'list-windows') return { ok: true, result: { windows: [{ id: 91768 }] } };
+      if (cmd === 'get-app-state') {
+        if (args.includes('--element-index')) {
+          assert.equal(args[args.indexOf('--element-index') + 1], '34');
+          if (mode === 'resolve') {
+            return { ok: true, result: { snapshot: { treeText: SUBTREE_FULL, truncation: { truncated: false } } } };
+          }
+          return { ok: true, result: { snapshot: { treeText: SUBTREE_FULL, truncation: { truncated: true, maxDepthReached: true } } } };
+        }
+        return { ok: true, result: { snapshot: { treeText: NEW_CHAT_TREE } } };
+      }
+      if (cmd === 'set-value') return { ok: true, result: { snapshot: { treeText: TYPED_TREE } } };
+      if (cmd === 'click' && args.includes('94')) {
+        return { ok: true, result: { snapshot: { treeText: PARTIAL_NO_MARKER, truncation: { truncated: true } } } };
+      }
+      throw new Error(`unexpected: ${args.join(' ')}`);
+    },
+  });
+
+  const resolved = await runScenario();
+  assert.equal(resolved.exitCode, EXIT.OK);
+  assert.equal(resolved.stdout, 'Part 1\nPart 2');
+
+  mode = 'stuck';
+  const stuck = await runScenario();
+  assert.equal(stuck.exitCode, EXIT.ERROR);
+  assert.equal(stuck.stdout, '');
+  assert.match(stuck.stderr, /truncat|snapshot limit/i);
+});
+
+test('askGemini expands chat scroll area when maxDepthReached is set alongside Sidebar truncation', async () => {
+  const SIDEBAR_AND_MAX_DEPTH = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Deep", App: Gemini.
+
+0 standard window Gemini — Deep
+\t1 split group
+\t\t5 button New chat
+\t\t6 scroll area, Secondary Actions: scroll up, scroll down
+\t\t\t7 list Sidebar
+\t\t\t\t8 outline row
+\t\t\t\t\t9 cell
+\t\t\t\t\t\t10 button Old chat
+\t\t\t\t... 200 more not shown (snapshot limit)
+\t\t32 menu button Account and settings
+\t\t34 scroll area, Secondary Actions: scroll up, scroll down
+\t\t\t35 heading Reply with PONG 42
+\t\t\t36 text Part 1`;
+
+  const SUBTREE_34_FULL = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Deep", App: Gemini.
+Showing element 34 and its descendants.
+
+34 scroll area, Secondary Actions: scroll up, scroll down
+\t35 heading Reply with PONG 42
+\t36 text Part 1
+\t37 text Part 2 (deep)
+\t38 button Good response`;
+
+  const res = await askGemini({
+    prompt: 'Reply with PONG 42',
+    model: 'neon',
+    noLock: true,
+    pollMs: 1,
+    stablePolls: 1,
+    runner: async (args) => {
+      const cmd = args[1];
+      if (cmd === 'list-apps') return { ok: true, result: { apps: [{ bundleId: 'com.google.GeminiMacOS' }] } };
+      if (cmd === 'list-windows') return { ok: true, result: { windows: [{ id: 91768 }] } };
+      if (cmd === 'get-app-state') {
+        if (args.includes('--element-index')) {
+          assert.equal(args[args.indexOf('--element-index') + 1], '34');
+          return { ok: true, result: { snapshot: { treeText: SUBTREE_34_FULL, truncation: { truncated: false, maxDepthReached: false } } } };
+        }
+        return { ok: true, result: { snapshot: { treeText: NEW_CHAT_TREE } } };
+      }
+      if (cmd === 'set-value') return { ok: true, result: { snapshot: { treeText: TYPED_TREE } } };
+      if (cmd === 'click' && args.includes('94')) {
+        return { ok: true, result: { snapshot: { treeText: SIDEBAR_AND_MAX_DEPTH, truncation: { truncated: true, maxDepthReached: true } } } };
+      }
+      throw new Error(`unexpected: ${args.join(' ')}`);
+    },
+  });
+
+  assert.equal(res.exitCode, EXIT.OK);
+  assert.equal(res.stdout, 'Part 1\nPart 2 (deep)');
+});
+
+test('askGemini expands outer truncated subtrees before inner ones so outer splices do not clobber inner expansions', async () => {
+  const NESTED_TRUNCATED = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Nested", App: Gemini.
+
+0 standard window Gemini — Nested
+\t1 split group
+\t\t5 button New chat
+\t\t32 menu button Account and settings
+\t\t34 scroll area, Secondary Actions: scroll up, scroll down
+\t\t\t35 heading Reply with PONG 42
+\t\t\t36 table row
+\t\t\t\t37 cell
+\t\t\t\t\t38 text Part 1
+\t\t\t\t\t... 30 more not shown (snapshot limit)
+\t\t\t... 20 more not shown (snapshot limit)`;
+
+  const SUBTREE_34 = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Nested", App: Gemini.
+Showing element 34 and its descendants.
+
+34 scroll area, Secondary Actions: scroll up, scroll down
+\t35 heading Reply with PONG 42
+\t36 table row
+\t\t37 cell
+\t\t\t38 text Part 1
+\t\t\t... 30 more not shown (snapshot limit)
+\t39 text Part 3
+\t40 button Good response`;
+
+  const SUBTREE_37 = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Nested", App: Gemini.
+Showing element 37 and its descendants.
+
+37 cell
+\t38 text Part 1
+\t41 text Part 2`;
+
+  const expandedOrder = [];
+  const res = await askGemini({
+    prompt: 'Reply with PONG 42',
+    model: 'neon',
+    noLock: true,
+    pollMs: 1,
+    stablePolls: 1,
+    runner: async (args) => {
+      const cmd = args[1];
+      if (cmd === 'list-apps') return { ok: true, result: { apps: [{ bundleId: 'com.google.GeminiMacOS' }] } };
+      if (cmd === 'list-windows') return { ok: true, result: { windows: [{ id: 91768 }] } };
+      if (cmd === 'get-app-state') {
+        const idxFlag = args.indexOf('--element-index');
+        if (idxFlag !== -1) {
+          const idx = args[idxFlag + 1];
+          expandedOrder.push(idx);
+          if (idx === '34') return { ok: true, result: { snapshot: { treeText: SUBTREE_34, truncation: { truncated: true } } } };
+          if (idx === '37') return { ok: true, result: { snapshot: { treeText: SUBTREE_37, truncation: { truncated: false } } } };
+        }
+        return { ok: true, result: { snapshot: { treeText: NEW_CHAT_TREE } } };
+      }
+      if (cmd === 'set-value') return { ok: true, result: { snapshot: { treeText: TYPED_TREE } } };
+      if (cmd === 'click' && args.includes('94')) {
+        return { ok: true, result: { snapshot: { treeText: NESTED_TRUNCATED, truncation: { truncated: true } } } };
+      }
+      throw new Error(`unexpected: ${args.join(' ')}`);
+    },
+  });
+
+  assert.equal(res.exitCode, EXIT.OK);
+  assert.equal(res.stdout, 'Part 1\nPart 2\nPart 3');
+  assert.deepEqual(expandedOrder, ['34', '37']);
+});
+
+test('askGemini falls back to get-app-state on diff-formatted treeText even when snapshot.treeDiff is omitted', async () => {
+  const STALE_TREE = NEW_CHAT_TREE.replace('5 button (selected) New chat', '5 button New chat');
+  let stateCalls = 0;
+
+  const res = await askGemini({
+    prompt: 'Reply with PONG 42',
+    model: 'neon',
+    noLock: true,
+    pollMs: 1,
+    stablePolls: 1,
+    runner: async (args) => {
+      const cmd = args[1];
+      if (cmd === 'list-apps') return { ok: true, result: { apps: [{ bundleId: 'com.google.GeminiMacOS' }] } };
+      if (cmd === 'list-windows') return { ok: true, result: { windows: [{ id: 91768 }] } };
+      if (cmd === 'get-app-state') {
+        stateCalls++;
+        if (stateCalls === 1) return { ok: true, result: { snapshot: { treeText: STALE_TREE } } };
+        if (stateCalls === 2) return { ok: true, result: { snapshot: { treeText: NEW_CHAT_TREE } } };
+        return { ok: true, result: { snapshot: { treeText: COMPLETED_TREE } } };
+      }
+      if (cmd === 'click' && args.includes('5')) {
+        return {
+          ok: true,
+          result: {
+            snapshot: {
+              treeText: 'App=com.google.GeminiMacOS (pid 91093)\nWindow: "Gemini — New chat", App: Gemini.\n\n~\t\t5 button (selected) New chat\nThe focused UI element is 5.',
+            },
+          },
+        };
+      }
+      if (cmd === 'set-value') return { ok: true, result: { snapshot: { treeText: TYPED_TREE } } };
+      if (cmd === 'click' && args.includes('94')) return { ok: true, result: { snapshot: { treeText: COMPLETED_TREE } } };
+      throw new Error(`unexpected: ${args.join(' ')}`);
+    },
+  });
+
+  assert.equal(res.exitCode, EXIT.OK);
+  assert.equal(res.stdout, 'Summary\nPONG 42\nKey\nValue');
+});
+
+test('askGemini fails when one expanded subtree hits unresolvable maxDepthReached even if a sibling resolves, and keeps CLI stderr single-line', async () => {
+  const TWO_BRANCH_TRUNCATED = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Two", App: Gemini.
+
+0 standard window Gemini — Two
+\t1 split group
+\t\t5 button New chat
+\t\t32 menu button Account and settings
+\t\t34 scroll area, Secondary Actions: scroll up, scroll down
+\t\t\t35 heading Reply with PONG 42
+\t\t\t36 table row
+\t\t\t\t37 text Part 1
+\t\t\t\t... 10 more not shown (snapshot limit)
+\t\t\t39 table row
+\t\t\t\t40 text Part 2
+\t\t\t\t... 10 more not shown (snapshot limit)`;
+
+  const SUBTREE_36_STILL_DEPTH_LIMITED = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Two", App: Gemini.
+Showing element 36 and its descendants.
+
+36 table row
+\t37 text Part 1`;
+
+  const SUBTREE_39_OK = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Two", App: Gemini.
+Showing element 39 and its descendants.
+
+39 table row
+\t40 text Part 2
+\t41 button Good response`;
+
+  const res = await askGemini({
+    prompt: 'Reply with PONG 42',
+    model: 'neon',
+    noLock: true,
+    pollMs: 1,
+    stablePolls: 1,
+    runner: async (args) => {
+      const cmd = args[1];
+      if (cmd === 'list-apps') return { ok: true, result: { apps: [{ bundleId: 'com.google.GeminiMacOS' }] } };
+      if (cmd === 'list-windows') return { ok: true, result: { windows: [{ id: 91768 }] } };
+      if (cmd === 'get-app-state') {
+        const idxFlag = args.indexOf('--element-index');
+        if (idxFlag !== -1) {
+          const idx = args[idxFlag + 1];
+          if (idx === '36') return { ok: true, result: { snapshot: { treeText: SUBTREE_36_STILL_DEPTH_LIMITED, truncation: { truncated: true, maxDepthReached: true } } } };
+          if (idx === '39') return { ok: true, result: { snapshot: { treeText: SUBTREE_39_OK, truncation: { truncated: false } } } };
+        }
+        return { ok: true, result: { snapshot: { treeText: NEW_CHAT_TREE } } };
+      }
+      if (cmd === 'set-value') return { ok: true, result: { snapshot: { treeText: TYPED_TREE } } };
+      if (cmd === 'click' && args.includes('94')) {
+        return { ok: true, result: { snapshot: { treeText: TWO_BRANCH_TRUNCATED, truncation: { truncated: true } } } };
+      }
+      throw new Error(`unexpected: ${args.join(' ')}`);
+    },
+  });
+
+  assert.equal(res.exitCode, EXIT.ERROR);
+  assert.equal(res.stdout, '');
+  assert.match(res.stderr, /truncat|snapshot limit/i);
+
+  const dir = mkdtempSync(join(tmpdir(), 'ask-gemini-cli-multiline-'));
+  try {
+    const multilineErrOrca = makeFakeOrcaSh(dir, 'err-orca.sh', `
+      printf 'first detail\\nsecond detail\\n' >&2
+      exit 3
+    `);
+    const cliRes = await runAskGeminiCli(['--no-lock', 'hello'], {
+      env: { ORCA_CLI_COMMAND: multilineErrOrca },
+    });
+    assert.equal(cliRes.exitCode, EXIT.ERROR);
+    assert.equal(cliRes.stderr.trim().split('\n').length, 1);
+    assert.match(cliRes.stderr, /orca computer list-apps failed \(exit 3\): first detail second detail/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
