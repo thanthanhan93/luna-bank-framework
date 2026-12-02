@@ -38,6 +38,8 @@ const MEASURES_META = [
 
   { id: 'orchestrate-handoff-to-merge-hours-median', tab: 'orchestrate', section: 1, q: 'Các task orchestrate có đang merge nhanh hơn không?', qEn: 'Are orchestrate tasks merging faster?', unitLabel: 'Trục X: tuần · Trục Y: trung vị giờ (handoff -> merge)', unitLabelEn: 'X-axis: weeks · Y-axis: median hours (handoff -> merge)', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'giờ', orca: true, mode: 'single' },
   { id: 'backlog-throughput-and-merge-time', tab: 'orchestrate', section: 1, q: 'Mỗi tuần có bao nhiêu backlog item đi từ dispatch tới merge?', qEn: 'How many backlog items go from dispatch to merge each week?', unitLabel: 'Trục X: tuần · Trục Y: số item (done, dispatch, merge) & thời gian trung vị', unitLabelEn: 'X-axis: weeks · Y-axis: item counts (done, dispatch, merge) & median time', good: 'up', goodLabel: 'tốt = số lượng tăng, thời gian giảm', goodLabelEn: 'good = count up, time down', unit: 'item', mode: 'backlog-throughput' },
+  { id: 'unit-minutes-by-role', tab: 'orchestrate', section: 1, q: 'Mỗi unit của từng role chạy bao nhiêu phút (dispatch tới unit:done)?', qEn: 'How many minutes does a unit of each role run (dispatch to unit:done)?', unitLabel: 'Bảng CLI x role: p50 và p95 phút', unitLabelEn: 'CLI x role table: p50 and p95 minutes', good: 'steady', goodLabel: 'chỉ để xem, không có ngưỡng', goodLabelEn: 'for reading only, no bar', unit: 'phút', mode: 'unit-minutes' },
+  { id: 'silent-exits-by-role', tab: 'orchestrate', section: 1, q: 'Bao nhiêu dispatch không bao giờ có unit:done?', qEn: 'How many dispatches never reach unit:done?', unitLabel: 'Bảng CLI x role: số dispatch im lặng / tổng dispatch', unitLabelEn: 'CLI x role table: silent dispatches / all dispatches', good: 'steady', goodLabel: 'chỉ để xem, không có ngưỡng', goodLabelEn: 'for reading only, no bar', unit: 'dispatch', mode: 'silent-exits' },
   { id: 'orchestrate-usd-per-run', tab: 'orchestrate', section: 2, q: 'Chi phí trung vị mỗi run orchestrate?', qEn: 'Median cost per orchestrate run?', unitLabel: 'USD / run', unitLabelEn: 'USD / run', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'USD', orca: true, mode: 'latest-suffix' },
   { id: 'subagent-cost-share', tab: 'orchestrate', section: 2, q: 'Tỉ trọng chi phí dành cho subagent?', qEn: 'Cost share going to subagents?', unitLabel: '% chi phí session', unitLabelEn: '% of session cost', good: 'steady', goodLabel: 'tốt = cân bằng', goodLabelEn: 'good = balanced', unit: '%', scale: 100, mode: 'subagent-share' },
   { id: 'orchestrate-prompt-bytes', tab: 'orchestrate', section: 2, q: 'Bộ file prompt orchestrate nặng bao nhiêu bytes hiện tại?', qEn: 'How many bytes do orchestrate prompt files weigh now?', unitLabel: 'bytes (ảnh chụp repo)', unitLabelEn: 'bytes (repo snapshot)', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'bytes', mode: 'single' },
@@ -463,6 +465,15 @@ function summarizePeriodValue(meta, rows, period) {
     const wSum = w.reduce((s, r) => s + r.n, 0);
     const val = wSum ? w.reduce((s, r) => s + r.value * r.n, 0) / wSum : shares[0].value;
     return { value: val, n: wSum || shares.length };
+  }
+  if (mode === 'unit-minutes') {
+    const p50 = valid.filter(r => r.id.endsWith('.p50'));
+    const top = [...p50].sort((a, b) => (b.n ?? 0) - (a.n ?? 0))[0];
+    return { value: top?.value ?? null, n: p50.reduce((s, r) => s + (r.n ?? 0), 0) };
+  }
+  if (mode === 'silent-exits') {
+    if (!valid.length) return { value: null, n: 0 };
+    return { value: valid.reduce((s, r) => s + r.value, 0), n: rows.reduce((s, r) => s + (r.n ?? 0), 0) };
   }
   if (mode === 'backlog-throughput') {
     const m = valid.find(r => r.id.endsWith('.merge'));
