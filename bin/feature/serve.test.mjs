@@ -959,7 +959,7 @@ test('serve.html: Kanban is a view-bar view (not in #kinds), shares /api/state s
  * @typedef {{
  *   tagName: string, id: string, _a: Map<string, string>, _ls: Map<string, Array<(ev: unknown) => void>>,
  *   children: DomNode[], style: Record<string, string>, value: string, checked: boolean, disabled: boolean,
- *   open: boolean, tabIndex: number, scrollTop: number, textContent: string, _cls: string, title: string,
+ *   open: boolean, hidden: boolean, tabIndex: number, scrollTop: number, textContent: string, _cls: string, title: string,
  *   href: string, _html?: string, onclick?: ((ev: unknown) => void) | null, oninput?: (() => void) | null, onchange?: (() => void) | null, className: string,
  *   classList: { _s: Set<string>, _set(c: string): void, add(...xs: string[]): void, remove(...xs: string[]): void, toggle(x: string, f?: boolean): boolean, contains(x: string): boolean },
  *   setAttribute(n: string, v: unknown): void, getAttribute(n: string): string | null,
@@ -980,7 +980,7 @@ function createDom(html, base) {
     /** @type {DomNode} */
     const e = {
       tagName: tag.toUpperCase(), id, _a: new Map(), _ls: new Map(), children: [], style: {},
-      value: '', checked: false, disabled: false, open: false, tabIndex: -1, scrollTop: 0,
+      value: '', checked: false, disabled: false, open: false, hidden: false, tabIndex: -1, scrollTop: 0,
       textContent: '', _cls: '', title: '', href: '',
       get className() { return this._cls; },
       set className(v) { this._cls = String(v || ''); this.classList._set(this._cls); },
@@ -1105,6 +1105,7 @@ function createDom(html, base) {
   /** @type {Map<string, Array<(ev: unknown) => void>>} */
   const docLs = new Map();
   const win = {
+    innerWidth: /** @type {number | undefined} */ (undefined),
     onhashchange: /** @type {(() => void) | null} */ (null),
     /** @param {string} t @param {(ev: unknown) => void} fn */
     addEventListener(t, fn) { /** @type {Array<(ev: unknown) => void>} */ (winLs.get(t) || winLs.set(t, []).get(t)).push(fn); },
@@ -2477,14 +2478,14 @@ test('serve.html: kanban quota tab renders grouped CLI blocks, bar colour thresh
   try {
     dom = createDom(SERVE_HTML, base);
     const origFetch = dom.ctx.fetch;
-    dom.ctx.fetch = (/** @type {string} */ p, /** @type {RequestInit} */ o) => {
+    dom.ctx.fetch = /** @type {typeof origFetch} */ ((p, o) => {
       if (p === '/api/quota') {
         const next = responses[Math.min(quotaCalls, responses.length - 1)];
         quotaCalls++;
-        return Promise.resolve(next);
+        return Promise.resolve(/** @type {Awaited<ReturnType<typeof origFetch>>} */ (/** @type {unknown} */ (next)));
       }
       return origFetch(p, o);
-    };
+    });
     SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
@@ -2573,14 +2574,14 @@ test('serve.html: renderQuota shows .qt-card.qt-err for missing-CLI errors along
   try {
     dom = createDom(SERVE_HTML, base);
     const origFetch = dom.ctx.fetch;
-    dom.ctx.fetch = (/** @type {string} */ p, /** @type {RequestInit} */ o) => {
+    dom.ctx.fetch = /** @type {typeof origFetch} */ ((p, o) => {
       if (p === '/api/quota') {
         const next = responses[Math.min(quotaCalls, responses.length - 1)];
         quotaCalls++;
-        return Promise.resolve(next);
+        return Promise.resolve(/** @type {Awaited<ReturnType<typeof origFetch>>} */ (/** @type {unknown} */ (next)));
       }
       return origFetch(p, o);
-    };
+    });
     SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
@@ -2636,14 +2637,14 @@ test('serve.html: kanbanView refreshes quota and rail dot after cache expiry whi
   try {
     dom = createDom(SERVE_HTML, base);
     const origFetch = dom.ctx.fetch;
-    dom.ctx.fetch = (/** @type {string} */ p, /** @type {RequestInit} */ o) => {
+    dom.ctx.fetch = /** @type {typeof origFetch} */ ((p, o) => {
       if (p === '/api/quota') {
         const next = responses[Math.min(quotaCalls, responses.length - 1)];
         quotaCalls++;
-        return Promise.resolve(next);
+        return Promise.resolve(/** @type {Awaited<ReturnType<typeof origFetch>>} */ (/** @type {unknown} */ (next)));
       }
       return origFetch(p, o);
-    };
+    });
     SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
@@ -2692,14 +2693,14 @@ test('serve.html: hasHighQuota rounds usedPercent to match bar colour and ignore
   try {
     dom = createDom(SERVE_HTML, base);
     const origFetch = dom.ctx.fetch;
-    dom.ctx.fetch = (/** @type {string} */ p, /** @type {RequestInit} */ o) => {
+    dom.ctx.fetch = /** @type {typeof origFetch} */ ((p, o) => {
       if (p === '/api/quota') {
         const next = responses[Math.min(quotaCalls, responses.length - 1)];
         quotaCalls++;
-        return Promise.resolve(next);
+        return Promise.resolve(/** @type {Awaited<ReturnType<typeof origFetch>>} */ (/** @type {unknown} */ (next)));
       }
       return origFetch(p, o);
-    };
+    });
     SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 

@@ -88,7 +88,7 @@ test('readRouterQuota maps active claude and codex connections and derives usedP
     fetch: async (url, init) => {
       seen.push({ url: String(url), token: String(init?.headers?.['x-9r-cli-token'] ?? '') });
       if (String(url).endsWith('/c-active')) {
-        return {
+        return /** @type {Response} */ (/** @type {unknown} */ ({
           ok: true,
           status: 200,
           json: async () => ({
@@ -97,9 +97,9 @@ test('readRouterQuota maps active claude and codex connections and derives usedP
               'weekly (7d)': { used: 71, total: 100, remaining: 29, resetAt: '2026-12-03T13:00:00.204Z' },
             },
           }),
-        };
+        }));
       }
-      return {
+      return /** @type {Response} */ (/** @type {unknown} */ ({
         ok: true,
         status: 200,
         json: async () => ({
@@ -108,7 +108,7 @@ test('readRouterQuota maps active claude and codex connections and derives usedP
             weekly: { used: 2, remaining: 98, resetAt: '2026-12-09T05:09:24.000Z' },
           },
         }),
-      };
+      }));
     },
   });
 
@@ -170,7 +170,7 @@ test('readAllQuota isolates failures: 9router failure keeps agy rows, orca failu
   const orcaFail = await readAllQuota({
     routerDir,
     exec: async () => { throw new Error('orca not found'); },
-    fetch: async () => ({
+    fetch: async () => /** @type {Response} */ (/** @type {unknown} */ ({
       ok: true,
       status: 200,
       json: async () => ({
@@ -179,7 +179,7 @@ test('readAllQuota isolates failures: 9router failure keeps agy rows, orca failu
           'weekly (7d)': { used: 20, total: 100, remaining: 80, resetAt: '2026-12-09T12:00:00Z' },
         },
       }),
-    }),
+    })),
   });
   assert.equal(orcaFail.rows.length, 1);
   assert.equal(orcaFail.rows[0].cli, 'claude');
