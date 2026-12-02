@@ -49,7 +49,7 @@
     ---
 
     Workers (`implementer`, `researcher`, `thinker`, `dumbee`) execute assigned tasks and report results or errors.
-    The reviewer is always independent of the writer; the Brainstormer clarifies a testable `Intent` before handing off to the dispatcher — creates no worktree, edits no repo file, starts no worker.
+    The reviewer is always independent of the writer; the Brainstormer clarifies a testable `Intent` before handing off to the dispatcher; when needed it may research, analyze, propose and call `researcher`, `thinker`, `reviewer` or `dumbee` — writes no code, starts no `implementer` or lead.
 
 </div>
 

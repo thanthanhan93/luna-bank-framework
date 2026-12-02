@@ -49,7 +49,7 @@
     ---
 
     Worker (`implementer`, `researcher`, `thinker`, `dumbee`) thực thi task và báo kết quả hoặc lỗi.
-    Reviewer luôn độc lập với người viết; Brainstormer làm rõ `Intent` kiểm tra được đúng/sai rồi mới chuyển cho dispatcher — không tạo worktree, không sửa file repo, không chạy worker.
+    Reviewer luôn độc lập với người viết; Brainstormer làm rõ `Intent` kiểm tra được đúng/sai rồi mới chuyển cho dispatcher; khi cần, nó có thể nghiên cứu, phân tích, đề xuất và gọi `researcher`, `thinker`, `reviewer`, `dumbee` — không viết code, không chạy `implementer` hay lead.
 
 </div>
 

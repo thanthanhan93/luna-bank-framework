@@ -11,7 +11,7 @@ Each folder under `prompts/commands/` is a command invoked via `/<name>` in a se
 
 | Command | Purpose |
 |---|---|
-| `/brainstormer` | Make this session the project's brainstormer: clarify goals with the user, write backlog items, and hand off to the dispatcher. |
+| `/brainstormer` | Make this session the project's brainstormer: clarify goals; when needed research, analyze, propose and call agents for review; write backlog items and hand off to the dispatcher; never implement. |
 | `/changelog` | Update `CHANGELOG.md` (and the `README.md` Features table if present) from commits merged to `main`. |
 | `/curate` | Curate session logs into knowledge notes, rules, or skills in the bank; runs only when explicitly invoked. |
 | `/define-concept` | Define a concept by necessary and sufficient conditions and place it in a MECE taxonomy with its neighbors. |

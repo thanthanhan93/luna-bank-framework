@@ -11,7 +11,7 @@ Mỗi thư mục dưới `prompts/commands/` là một lệnh có thể gọi b�
 
 | Lệnh | Mục đích |
 |---|---|
-| `/brainstormer` | Đặt phiên hiện tại làm brainstormer: làm rõ mục tiêu với người dùng, viết backlog item và bàn giao cho dispatcher. |
+| `/brainstormer` | Đặt phiên hiện tại làm brainstormer: làm rõ mục tiêu, khi cần thì nghiên cứu, phân tích, đề xuất, gọi agent review; viết backlog item và bàn giao cho dispatcher; không thực hiện. |
 | `/changelog` | Cập nhật `CHANGELOG.md` (và bảng Features trong `README.md` nếu có) từ các commit đã merge vào `main`. |
 | `/curate` | Xử lý log phiên thành knowledge note, rule hoặc skill trong bank; chỉ chạy khi người dùng gọi hoặc yêu cầu rõ ràng. |
 | `/define-concept` | Định nghĩa một khái niệm bằng điều kiện cần và đủ, đồng thời đặt vào phân loại MECE cùng các khái niệm lân cận. |
