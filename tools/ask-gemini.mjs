@@ -272,6 +272,33 @@ async function ensureGeminiWindow(run) {
 
 const windowArgs = (windowId) => (windowId != null ? ['--window-id', String(windowId)] : []);
 
+function findPopoverNodes(nodes) {
+  const result = [];
+  for (let i = 0; i < nodes.length; i++) {
+    if (!/^popover\b/.test(stripMeta(nodes[i].text))) continue;
+    const baseDepth = nodes[i].depth;
+    for (let j = i + 1; j < nodes.length; j++) {
+      if (nodes[j].depth <= baseDepth) break;
+      result.push(nodes[j]);
+    }
+  }
+  return result;
+}
+
+function findModelOption(nodes, wanted, pickerIndex, { requirePopover = false } = {}) {
+  const target = wanted.toLowerCase();
+  const matchesOption = (n) =>
+    n.index !== pickerIndex &&
+    /^button\b/.test(n.text) &&
+    !/\bChoose model\b/i.test(stripMeta(n.text)) &&
+    stripMeta(n.text).toLowerCase().includes(target);
+
+  const popoverMatch = findPopoverNodes(nodes).find(matchesOption);
+  if (popoverMatch) return popoverMatch;
+  if (requirePopover) return null;
+  return nodes.find(matchesOption) ?? null;
+}
+
 async function selectModel(run, windowId, modelKey, initialNodes) {
   const wanted = MODEL_LABELS[modelKey];
   let nodes = initialNodes;
@@ -279,14 +306,23 @@ async function selectModel(run, windowId, modelKey, initialNodes) {
   if (!picker) return nodes;
   if (stripMeta(picker.text).toLowerCase().includes(wanted.toLowerCase())) return nodes;
 
-  const openRes = assertOk(
-    await run(['computer', 'click', '--app', BUNDLE_ID, ...windowArgs(windowId), '--element-index', String(picker.index), '--no-screenshot', '--json']),
-    'open model picker',
-  );
-  nodes = parseTree(openRes?.snapshot?.treeText);
-  const option = nodes.find((n) => /^button\b/.test(n.text) && stripMeta(n.text).toLowerCase().includes(wanted.toLowerCase()));
+  let option = findModelOption(nodes, wanted, picker.index, { requirePopover: true });
+  if (!option) {
+    const openRes = assertOk(
+      await run(['computer', 'click', '--app', BUNDLE_ID, ...windowArgs(windowId), '--element-index', String(picker.index), '--no-screenshot', '--json']),
+      'open model picker',
+    );
+    nodes = parseTree(openRes?.snapshot?.treeText);
+    option = findModelOption(nodes, wanted, picker.index);
+  }
   if (!option) {
     throw new GeminiError(EXIT.MODEL_UNAVAILABLE, `ask-gemini: model "${wanted}" option not found in model picker.`);
+  }
+  if (option.disabled) {
+    throw new GeminiError(
+      EXIT.MODEL_UNAVAILABLE,
+      `ask-gemini: model "${wanted}" is unavailable or locked on this account (current: "${stripMeta(picker.text)}").`,
+    );
   }
   const pickRes = assertOk(
     await run(['computer', 'click', '--app', BUNDLE_ID, ...windowArgs(windowId), '--element-index', String(option.index), '--no-screenshot', '--json']),

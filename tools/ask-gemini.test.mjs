@@ -261,6 +261,75 @@ test('askGemini happy path switches model if needed, submits prompt, waits for s
   assert.ok(calls.some((a) => a.includes('click') && a.includes('94')), 'clicked Submit');
 });
 
+test('askGemini selects model directly when model picker popover is already open', async () => {
+  const OPEN_PICKER_TREE = `${NEW_CHAT_TREE.replace('40 button 4 Neon, Choose model, Secondary Actions: 4 Neon', '40 button 4 Hydrogen, Choose model, Secondary Actions: 4 Hydrogen')}\n\t\t\t54 popover\n\t\t\t\t56 button Everyday help, 4 Hydrogen\n\t\t\t\t57 button Deeper analysis, 4 Neon`;
+  const calls = [];
+  let stateCalls = 0;
+  const res = await askGemini({
+    prompt: 'Reply with PONG 42',
+    model: 'neon',
+    noLock: true,
+    pollMs: 1,
+    stablePolls: 1,
+    runner: async (args) => {
+      calls.push(args);
+      const cmd = args[1];
+      if (cmd === 'list-apps') return { ok: true, result: { apps: [{ bundleId: 'com.google.GeminiMacOS' }] } };
+      if (cmd === 'list-windows') return { ok: true, result: { windows: [{ id: 91768 }] } };
+      if (cmd === 'get-app-state') {
+        stateCalls++;
+        if (stateCalls === 1) return { ok: true, result: { snapshot: { treeText: OPEN_PICKER_TREE } } };
+        return { ok: true, result: { snapshot: { treeText: COMPLETED_TREE } } };
+      }
+      if (cmd === 'click' && args.includes('40')) {
+        return {
+          ok: true,
+          result: {
+            snapshot: {
+              treeText: NEW_CHAT_TREE.replace('40 button 4 Neon, Choose model', '40 button 4 Hydrogen, Choose model'),
+            },
+          },
+        };
+      }
+      if (cmd === 'click' && args.includes('57')) {
+        return { ok: true, result: { snapshot: { treeText: NEW_CHAT_TREE } } };
+      }
+      if (cmd === 'set-value') return { ok: true, result: { snapshot: { treeText: TYPED_TREE } } };
+      if (cmd === 'click' && args.includes('94')) return { ok: true, result: { snapshot: { treeText: COMPLETED_TREE } } };
+      throw new Error(`unexpected: ${args.join(' ')}`);
+    },
+  });
+
+  assert.equal(res.exitCode, EXIT.OK);
+  assert.equal(res.stdout, 'Summary\nPONG 42\nKey\nValue');
+  assert.ok(!calls.some((a) => a.includes('click') && a.includes('40')), 'did not toggle already-open model picker closed');
+  assert.ok(calls.some((a) => a.includes('click') && a.includes('57')), 'clicked Neon option directly');
+});
+
+test('askGemini fails with MODEL_UNAVAILABLE without clicking when open picker option is disabled', async () => {
+  const OPEN_DISABLED_TREE = `${NEW_CHAT_TREE.replace('40 button 4 Neon, Choose model, Secondary Actions: 4 Neon', '40 button 4 Hydrogen, Choose model, Secondary Actions: 4 Hydrogen')}\n\t\t\t54 popover\n\t\t\t\t56 button Everyday help, 4 Hydrogen\n\t\t\t\t57 button (disabled) Deeper analysis, 4 Neon`;
+  const calls = [];
+  const res = await askGemini({
+    prompt: 'Reply with PONG 42',
+    model: 'neon',
+    noLock: true,
+    pollMs: 1,
+    stablePolls: 1,
+    runner: async (args) => {
+      calls.push(args);
+      const cmd = args[1];
+      if (cmd === 'list-apps') return { ok: true, result: { apps: [{ bundleId: 'com.google.GeminiMacOS' }] } };
+      if (cmd === 'list-windows') return { ok: true, result: { windows: [{ id: 91768 }] } };
+      if (cmd === 'get-app-state') return { ok: true, result: { snapshot: { treeText: OPEN_DISABLED_TREE } } };
+      throw new Error(`unexpected: ${args.join(' ')}`);
+    },
+  });
+
+  assert.equal(res.exitCode, EXIT.MODEL_UNAVAILABLE);
+  assert.match(res.stderr, /unavailable or locked/i);
+  assert.ok(!calls.some((a) => a.includes('click')), 'did not click disabled option or toggle picker');
+});
+
 test('withGeminiLock serializes concurrent calls and fails fast with LOCK_BUSY when held past waitMs', async () => {
   const lockDir = mkdtempSync(join(tmpdir(), 'ask-gemini-lock-test-'));
   try {
