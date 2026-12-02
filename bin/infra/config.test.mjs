@@ -88,6 +88,8 @@ test('cfg: string key, non-empty env wins, empty falls back', () => {
   assert.equal(cfg('audit.judge_model', { BANK_AUDIT_JUDGE_MODEL: '' }), defaults.audit.judge_model.default);
   assert.equal(cfg('paths.agy_bin', { BANK_AGY_BIN: '/tmp/agy' }), '/tmp/agy');
   assert.equal(cfg('timeouts.agy_ms', { BANK_AGY_TIMEOUT_MS: '5000' }), 5000);
+  assert.equal(cfg('serve.worker_cache_ttl_ms', { BANK_SERVE_WORKER_CACHE_TTL_MS: '1000' }), 1000);
+  assert.equal(cfg('serve.worker_cache_ttl_ms', {}), defaults.serve.worker_cache_ttl_ms.default);
   assert.equal(cfg('curate.backend', { BANK_CURATE_BACKEND: 'agy' }), 'agy');
   assert.equal(cfg('curate.backend', { BANK_CURATE_BACKEND: '' }), defaults.curate.backend.default);
   assert.equal(cfg('curate.backend', {}), defaults.curate.backend.default);

@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "e6c3fd0021aaf5728c9b143e24b48d68d0b936ec"
+      "revision": "36dac47fdd8239780d32bf16b1a1e8312ac68383"
     },
     "legend": {
       "entries": {
@@ -697,6 +697,25 @@
       "sources": [
         {
           "path": "bin/feature/uninstall.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_worker_state_mjs",
+      "type": "backend",
+      "label": "worker-state.mjs",
+      "sublabel": "Worker-state feature: joins Orca…",
+      "pos": [
+        944,
+        454
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/worker-state.mjs"
         }
       ]
     },
@@ -3418,12 +3437,31 @@
       ]
     },
     {
+      "id": "bin_infra_orca_mjs",
+      "type": "security",
+      "label": "orca.mjs",
+      "sublabel": "Infra: the one owner of spawning…",
+      "pos": [
+        492,
+        2090
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/infra/orca.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_infra_roots_mjs",
       "type": "security",
       "label": "roots.mjs",
       "sublabel": "Infra: bank and framework…",
       "pos": [
-        492,
+        718,
         2090
       ],
       "size": [
@@ -3442,8 +3480,8 @@
       "label": "secrets.mjs",
       "sublabel": "secret-scan regexes",
       "pos": [
-        718,
-        2090
+        40,
+        2140
       ],
       "size": [
         214,
@@ -3461,7 +3499,7 @@
       "label": "shell-parse.mjs",
       "sublabel": "Shell command, heredoc, and flag…",
       "pos": [
-        40,
+        266,
         2140
       ],
       "size": [
@@ -3480,7 +3518,7 @@
       "label": "time.mjs",
       "sublabel": "Local date formatting helpers",
       "pos": [
-        266,
+        492,
         2140
       ],
       "size": [
@@ -3499,7 +3537,7 @@
       "label": "util.mjs",
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
-        492,
+        718,
         2140
       ],
       "size": [
@@ -3757,7 +3795,8 @@
         "bin_feature_skill_use_mjs",
         "bin_feature_skills_sync_mjs",
         "bin_feature_sync_mjs",
-        "bin_feature_uninstall_mjs"
+        "bin_feature_uninstall_mjs",
+        "bin_feature_worker_state_mjs"
       ],
       "pad": 12
     },
@@ -3922,6 +3961,7 @@
         "bin_infra_hook_mjs",
         "bin_infra_lock_mjs",
         "bin_infra_opencode_db_mjs",
+        "bin_infra_orca_mjs",
         "bin_infra_roots_mjs",
         "bin_infra_secrets_mjs",
         "bin_infra_shell_parse_mjs",

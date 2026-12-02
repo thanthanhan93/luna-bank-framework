@@ -93,12 +93,15 @@ function listCleanupLines(/** @type {string} */ proj, /** @type {ReturnType<type
   return out;
 }
 
-function listVerb(/** @type {BacklogCtx} */ X) {
+async function listVerb(/** @type {BacklogCtx} */ X) {
   const all = items(X.proj);
   all.sort(byTaken);
+  const { workerStates, workerFlags } = await import('./worker-state.mjs');
+  const ws = workerStates(X.proj, { items: all });
   const openIds = new Set(all.map(x => x.id));
   for (const x of all) {
-    console.log(itemLine(x));
+    const wf = ws ? workerFlags(ws.get(x.id) ?? { leads: [] }, x.status) : [];
+    console.log(itemLine(wf.length ? { ...x, flags: [...(x.flags || []), ...wf] } : x));
     if (x.parent) console.log(`    parent: ${x.parent} (${openIds.has(x.parent) ? 'open' : 'closed'})`);
     if (x.status === 'blocked') {
       const last = commentsOf(x.body).at(-1);

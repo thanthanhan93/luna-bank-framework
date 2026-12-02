@@ -14,6 +14,8 @@ import { cfg, DAY_MS } from '../infra/config.mjs';
 
 
 export const claimKey = () => branch() || null;
+/** @param {string} [dir] */
+export const worktreeBranch = dir => /\/\.worktrees\/([^/]+)/.exec(dir || '')?.[1] || '';
 
 /**
  * @typedef {{ pr?: number | null, prState?: string | null, base?: string, at?: string, ghOk?: boolean }} SyncCacheEntry
