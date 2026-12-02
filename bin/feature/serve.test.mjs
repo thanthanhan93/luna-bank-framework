@@ -1324,6 +1324,43 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
   }
 });
 
+test('serve.html: done parent card under backlog/done matches children without date suffix', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/backlog/done/parent-x-2026-11-20.md', '---\ncreated: 2026-11-01\nkind: feat\n---\n# Parent X\n');
+  put(bank, 'work/p/backlog/child-x-open.md', '---\ncreated: 2026-11-21\nkind: feat\nstatus: todo\n---\n# Child X Open\nParent: parent-x\n');
+  put(bank, 'work/p/backlog/done/child-x-done-2026-11-22.md', '---\ncreated: 2026-11-02\nkind: feat\n---\n# Child X Done\nParent: parent-x\n');
+
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    const parentCard = /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/done/parent-x-2026-11-20.md'));
+    assert.ok(parentCard, 'done parent card rendered');
+    assert.ok(parentCard.classList.contains('kcard-parent'), 'done parent card has kcard-parent class');
+    assert.equal(/** @type {DomNode} */ (parentCard.querySelector('.parent-badge'))?.textContent, 'PARENT');
+    const progChip = /** @type {DomNode} */ (parentCard.querySelector('.parent-prog-chip'));
+    assert.ok(progChip, 'done parent card has progress chip');
+    assert.equal(progChip.textContent, '1/2 done');
+    assert.equal(progChip.getAttribute('data-filter-parent'), 'parent-x');
+
+    /** @type {(ev: { stopPropagation: () => void }) => void} */ (progChip.onclick)({ stopPropagation() {} });
+    const parSel = /** @type {DomNode} */ (r.querySelector('.kb-par'));
+    assert.equal(parSel.value, 'parent-x', 'chip click sets parent filter to parent-x');
+    assert.deepEqual(
+      r.querySelectorAll('.kcard').map(c => c.title).sort(),
+      ['work/p/backlog/child-x-open.md', 'work/p/backlog/done/child-x-done-2026-11-22.md'],
+    );
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
+
 test('serve.html: restoreFilters resets stale kanban kind in localStorage to empty', async () => {
   const { bank, base } = useBank();
   put(bank, 'knowledge/p/note.md', '# Note\n');

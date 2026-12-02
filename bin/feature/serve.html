@@ -3305,7 +3305,7 @@ function workerBoxEl(lead) {
 
 function kanbanCard(f) {
   const st = itemStateOf(f), flags = f.flags || [];
-  const id = f.p.split('/').pop().replace(/\.md$/, ''), proj = sc(f);
+  const id = f.p.split('/').pop().replace(f.p.includes('/backlog/done/') ? /(?:-\d{4}-\d{2}-\d{2})?\.md$/ : /\.md$/, ''), proj = sc(f);
   const kids = S.files.filter(x => isBacklogItem(x) && sc(x) === proj && x.parent === id);
   const totalKids = kids.length, doneKids = kids.filter(x => itemStateOf(x) === 'done').length;
   let cls = 'kcard';
