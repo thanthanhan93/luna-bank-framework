@@ -960,7 +960,7 @@ test('serve.html: Kanban is a view-bar view (not in #kinds), shares /api/state s
  *   tagName: string, id: string, _a: Map<string, string>, _ls: Map<string, Array<(ev: unknown) => void>>,
  *   children: DomNode[], style: Record<string, string>, value: string, checked: boolean, disabled: boolean,
  *   open: boolean, hidden: boolean, tabIndex: number, scrollTop: number, textContent: string, _cls: string, title: string,
- *   href: string, _html?: string, onclick?: ((ev: unknown) => void) | null, oninput?: (() => void) | null, onchange?: (() => void) | null, className: string,
+ *   href: string, _html?: string, onclick?: ((ev: unknown) => void) | null, onkeydown?: ((ev: unknown) => void) | null, oninput?: (() => void) | null, onchange?: (() => void) | null, className: string,
  *   classList: { _s: Set<string>, _set(c: string): void, add(...xs: string[]): void, remove(...xs: string[]): void, toggle(x: string, f?: boolean): boolean, contains(x: string): boolean },
  *   setAttribute(n: string, v: unknown): void, getAttribute(n: string): string | null,
  *   append(...xs: unknown[]): void, replaceChildren(...xs: unknown[]): void,
@@ -2405,7 +2405,7 @@ exit 1
     workerList.onclick?.({ stopPropagation() { listClickStopped = true; } });
     assert.equal(listClickStopped, true, 'worker-list click stops propagation so row click does not open card');
     let listKeyStopped = false;
-    /** @type {((ev: { key: string, stopPropagation: () => void }) => void) | undefined} */ (workerList.onkeydown)?.({ key: 'Enter', stopPropagation() { listKeyStopped = true; } });
+    workerList.onkeydown?.({ key: 'Enter', stopPropagation() { listKeyStopped = true; } });
     assert.equal(listKeyStopped, true, 'worker-list Enter stops propagation');
   } finally {
     await dom?.settled().catch(() => {});
