@@ -32,6 +32,9 @@ function buildFixtureReport({ offline = false } = {}) {
     { id: 'orchestrate-handoff-to-merge-hours-median', period: '2026-W46', value: 6, n: 3, unit: 'hours', missing: [], row: 'orchestrate / Time' },
     { id: 'orchestrate-handoff-to-merge-hours-median', period: '2026-W47', value: 4.5, n: 2, unit: 'hours', missing: [], row: 'orchestrate / Time' },
     { id: 'orchestrate-prompt-bytes', period: 'days-0-0', value: 31274, n: 12, unit: 'bytes', missing: [], current: true, row: 'orchestrate / Lean process' },
+    { id: 'unit-minutes-by-role.agy.implementer.p50', period: '2026-W47', value: 4, n: 9, unit: 'minutes', missing: [], row: 'orchestrate / Time' },
+    { id: 'unit-minutes-by-role.agy.implementer.p95', period: '2026-W47', value: 11.5, n: 9, unit: 'minutes', missing: [], row: 'orchestrate / Time' },
+    { id: 'silent-exits-by-role.agy.implementer', period: '2026-W47', value: 3, n: 12, unit: 'dispatches', missing: [], row: 'orchestrate / Time' },
     { id: 'orchestrate-owner-turns-per-run', period: '2026-W47', value: 2, n: 4, unit: 'turns', missing: ['judge'], row: 'orchestrate / Autonomy' },
     { id: 'orchestrate-usd-per-run.2026-W46', period: 'all', value: 5, n: 2, unit: 'usd', missing: ['session-cost'], row: 'orchestrate / Lower cost at kept quality' },
     { id: 'orchestrate-usd-per-run.2026-W47', period: 'all', value: null, n: 0, unit: 'usd', missing: ['router-db'], row: 'orchestrate / Lower cost at kept quality' },
@@ -259,7 +262,7 @@ test('defaultOutputPath targets <bank>/work/luna-bank-framework/docs/audit-measu
   assert.equal(out, `/tmp/my-bank/work/luna-bank-framework/docs/audit-measures-dashboard/${expectedDate}-audit-measures-dashboard.html`);
 });
 
-test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml', () => {
+test('generateDashboard renders 5 r5 tabs, all 56 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml', () => {
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-v2-'));
   try {
     buildFixtureBank(root);
@@ -272,7 +275,7 @@ test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sectio
     assert.match(html, /--inbar:/, 'chart contrast variable --inbar present');
     assert.match(html, /svg text\{fill:var\(--ink\)\}/, 'global svg text fill prevents black-on-dark');
 
-    const tabExpectations = { overview: 10, curate: 13, orchestrate: 13, 'bank-memory': 18 };
+    const tabExpectations = { overview: 10, curate: 13, orchestrate: 15, 'bank-memory': 18 };
     for (const [tab, expected] of Object.entries(tabExpectations)) {
       const btn = html.match(new RegExp(`<button data-t="${tab}">[\\s\\S]*?<i class="bd"[^>]*>(\\d+)</i></button>`));
       assert.ok(btn, `tab button ${tab} exists`);
@@ -290,8 +293,8 @@ test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sectio
     assert.match(guideHtml, /<div class="term-row"><strong>Rule<\/strong>: <span class="i18n-vi">[^\n]+<\/div>/, 'guide term rows are single-line');
 
     const allIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(allIds.length, 54, `expected 54 measures total, got ${allIds.length}`);
-    assert.equal(new Set(allIds).size, 54, 'no duplicate data-measure-id');
+    assert.equal(allIds.length, 56, `expected 56 measures total, got ${allIds.length}`);
+    assert.equal(new Set(allIds).size, 56, 'no duplicate data-measure-id');
     for (const m of MEASURES) {
       assert.ok(allIds.includes(m.name), `missing measure ${m.name}`);
     }
@@ -363,14 +366,14 @@ test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sectio
   }
 });
 
-test('generateDashboard keeps all 53 measures rendered when --offline skips 3 gh measures', () => {
+test('generateDashboard keeps all 56 measures rendered when --offline skips 3 gh measures', () => {
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-off-'));
   try {
     buildFixtureBank(root);
     const reportData = buildFixtureReport({ offline: true });
     const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
     const measureIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(measureIds.length, 54, `expected 54 measures even offline, got ${measureIds.length}`);
+    assert.equal(measureIds.length, 56, `expected 56 measures even offline, got ${measureIds.length}`);
     const skippedIds = [...html.matchAll(/data-measure-id="([^"]+)"[^>]*data-skipped="true"/g)].map(m => m[1]);
     assert.deepEqual(skippedIds.sort(), ['curate-fix-prs-per-month', 'fix-prs-per-merged-pr', 'hq-no-rework-share-proxy']);
     const roleMapBlock = html.match(/<div[^>]+data-measure-id="role-map-misses-per-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
@@ -544,8 +547,22 @@ test('full-width trend panels use wide 1080 viewBox or .two split, never oversiz
   }
 });
 
-test('tab badges equal 10, 13, 13, 18 across the 54 registered measures even when report has extra or missing rows', () => {
-  assert.equal(MEASURES.length, 54);
+test('orchestrate tab renders unit-minutes and silent-exits tables per CLI and role', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-role-time-'));
+  try {
+    buildFixtureBank(root);
+    const { html } = generateDashboard(/** @type {Parameters<typeof generateDashboard>[0]} */ ({ bank: root, reportData: buildFixtureReport({ offline: false }), now: NOW_MS, prImpacts: buildFixturePrImpacts() }));
+    const orch = html.match(/<section[^>]+id="orchestrate"[\s\S]*?<\/section>/)[0];
+    assert.match(orch, /aria-label="unit-minutes-by-role"[\s\S]*?<td>agy<\/td><td>implementer<\/td><td>4\.0<\/td><td>11\.5<\/td><td>9<\/td>/);
+    assert.match(orch, /aria-label="silent-exits-by-role"[\s\S]*?<td>agy<\/td><td>implementer<\/td><td>3<\/td><td>12<\/td>/);
+    assert.match(orch, /5 groups · 15 measures/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('tab badges equal 10, 13, 15, 18 across the 56 registered measures even when report has extra or missing rows', () => {
+  assert.equal(MEASURES.length, 56);
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-badges-'));
   try {
     buildFixtureBank(root);
@@ -557,7 +574,7 @@ test('tab badges equal 10, 13, 13, 18 across the 54 registered measures even whe
       skipped: [],
     };
     const { html } = generateDashboard({ bank: root, reportData: partialReport, offline: true, now: NOW_MS });
-    for (const [tab, expected] of Object.entries({ overview: 10, curate: 13, orchestrate: 13, 'bank-memory': 18 })) {
+    for (const [tab, expected] of Object.entries({ overview: 10, curate: 13, orchestrate: 15, 'bank-memory': 18 })) {
       const m = html.match(new RegExp(`<button data-t="${tab}">[\\s\\S]*?<i class="bd" title="(\\d+) chỉ số">(\\d+)</i></button>`));
       assert.ok(m, `badge for tab ${tab} exists`);
       assert.equal(Number(m[1]), expected, `title count for ${tab} matches ${expected}`);
