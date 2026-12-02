@@ -758,24 +758,40 @@ test('backlog claim --branch --checkout: delegated claim from main checkout, ide
   assert.match(conflict.stdout, /d taken by feat-dc/);
 });
 
-test('backlog claim --branch: warns on a non-item branch name, silent for <id> and <key>-<id>', async () => {
-  const bank = SHARED_BANK, repo = mkrepo('bn1'), wt = join(tmp(), 'wt-bn');
+test('backlog claim: warns on a non-item branch name for both --branch and current-branch, silent for <id> and <key>-<id>', async () => {
+  const bank = SHARED_BANK, repo = mkrepo('bn1'), wt = join(tmp(), 'wt-bn'), wtOther = join(tmp(), 'wt-other');
   g(repo, 'worktree', 'add', '-q', wt, '-b', 'LBF-60-some-item');
+  g(repo, 'worktree', 'add', '-q', wtOther, '-b', 'other-branch');
   put(bank, 'work/bn1/backlog/some-item.md', '---\nkey: LBF-60\nstatus: ready\n---\n# Some item\nIntent: x\n');
   put(bank, 'work/bn1/backlog/plain-item.md', '---\nstatus: ready\n---\n# Plain\nIntent: x\n');
 
   const warned = await bl(repo, 'claim', 'some-item', '--branch', 'totally-other', '--checkout', wt);
   assert.equal(warned.status, 0, warned.stderr);
-  assert.match(warned.stderr, /warning: --branch 'totally-other' is neither 'some-item' nor 'LBF-60-some-item'/);
+  assert.equal(warned.stdout.trim(), 'claimed some-item by totally-other');
+  assert.match(warned.stderr, /^bank: backlog claim: warning: .*some-item.*LBF-60-some-item/);
+  assert.equal((await bl(repo, 'release', 'some-item', '--force')).status, 0);
+
+  const curWarned = await bl(wtOther, 'claim', 'some-item');
+  assert.equal(curWarned.status, 0, curWarned.stderr);
+  assert.equal(curWarned.stdout.trim(), 'claimed some-item by other-branch');
+  assert.match(curWarned.stderr, /^bank: backlog claim: warning: .*some-item.*LBF-60-some-item/);
   assert.equal((await bl(repo, 'release', 'some-item', '--force')).status, 0);
 
   const keyed = await bl(repo, 'claim', 'some-item', '--branch', 'LBF-60-some-item', '--checkout', wt);
   assert.equal(keyed.status, 0, keyed.stderr);
+  assert.equal(keyed.stdout.trim(), 'claimed some-item by LBF-60-some-item');
   assert.equal(keyed.stderr, '');
+  assert.equal((await bl(repo, 'release', 'some-item', '--force')).status, 0);
+
+  const curKeyed = await bl(wt, 'claim', 'some-item');
+  assert.equal(curKeyed.status, 0, curKeyed.stderr);
+  assert.equal(curKeyed.stdout.trim(), 'claimed some-item by LBF-60-some-item');
+  assert.equal(curKeyed.stderr, '');
   assert.equal((await bl(repo, 'release', 'some-item', '--force')).status, 0);
 
   const plain = await bl(repo, 'claim', 'plain-item', '--branch', 'plain-item', '--checkout', wt);
   assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(plain.stdout.trim(), 'claimed plain-item by plain-item');
   assert.equal(plain.stderr, '');
 });
 
