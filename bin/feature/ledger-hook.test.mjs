@@ -572,3 +572,55 @@ exit 1
     ['ctx_loop2', 'implementer', 'term_loop_2'],
   ]);
 });
+
+test('orca worker-start on an unclaimed branch takes the item from a single open item id named in the spec', (t) => {
+  const { bank, repo, proj, env } = makeSandbox(t);
+  const plain = join(repo, '..', 'wt-plain');
+  execFileSync('git', ['worktree', 'add', '-q', '-b', 'scratch', plain], { cwd: repo });
+  writeFileSync(join(bank, 'work', proj, 'backlog', 'other-item.md'), '# Other\n');
+  /** @param {string} spec @param {string} dispatchId */
+  const start = (spec, dispatchId) => runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'disp-item',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration worker-start --agent antigravity --worktree path:${plain} --spec "${spec}" --json` },
+    tool_response: JSON.stringify({ ok: true, result: { dispatchId, terminal: `term_${dispatchId}` } }),
+  }, { cwd: repo, env });
+  start('Read prompts/agents/implementer.md. Work on feat-ledger.', 'ctx_one');
+  start('Read prompts/agents/implementer.md. Work on feat-ledger and other-item.', 'ctx_two');
+  const rows = readActions({ project: proj, bank }).filter(r => r.action === 'dispatch');
+  assert.equal(rows.find(r => r.meta?.dispatch_id === 'ctx_one')?.item, 'feat-ledger');
+  assert.equal(rows.find(r => r.meta?.dispatch_id === 'ctx_two')?.item, '');
+});
+
+test('orca worker-start takes the item from the dispatcher branch and from a backlog path or recovered spec', (t) => {
+  const { root, bank, repo, wt, proj, env } = makeSandbox(t);
+  const plain = join(root, 'wt-plain2');
+  execFileSync('git', ['worktree', 'add', '-q', '-b', 'scratch2', plain], { cwd: repo });
+  /** @param {string} cwd @param {string} flags @param {string} dispatchId @param {NodeJS.ProcessEnv} [runEnv] */
+  const start = (cwd, flags, dispatchId, runEnv = env) => runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'disp-item2',
+    cwd,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration worker-start --agent antigravity --worktree path:${plain} ${flags} --json` },
+    tool_response: JSON.stringify({ ok: true, result: { dispatchId, terminal: `term_${dispatchId}` } }),
+  }, { cwd, env: runEnv });
+  start(wt, '--spec "Read prompts/agents/implementer.md."', 'ctx_cwd');
+  start(repo, '--spec "Read prompts/agents/implementer.md. See work/demo-proj/backlog/feat-ledger.md"', 'ctx_path');
+  const binDir = join(root, 'fake-bin2');
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(join(binDir, 'orca'), `#!/bin/sh
+if [ "$2" = "worker-show" ]; then
+  printf '{"ok":true,"result":{"dispatchId":"ctx_rec","terminal":"term_rec","spec":"Read prompts/agents/implementer.md. Item feat-ledger."}}\\n'
+  exit 0
+fi
+exit 1
+`, { mode: 0o755 });
+  start(repo, '--spec-file "$f"', 'ctx_rec', { ...env, PATH: `${binDir}:${process.env.PATH}` });
+  const rows = readActions({ project: proj, bank }).filter(r => r.action === 'dispatch');
+  assert.equal(rows.find(r => r.meta?.dispatch_id === 'ctx_cwd')?.item, 'feat-ledger');
+  assert.equal(rows.find(r => r.meta?.dispatch_id === 'ctx_path')?.item, 'feat-ledger');
+  assert.equal(rows.find(r => r.meta?.dispatch_id === 'ctx_rec')?.item, 'feat-ledger');
+});
