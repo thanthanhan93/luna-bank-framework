@@ -426,7 +426,7 @@ export function renderOrchestrateTab(views, curWeek) {
   const roleMapPanel = renderTrendOrTile(byId.get('role-map-misses-per-week'), curWeek, { kind: 'bar', wide: true });
 
   return `<section class="tab" id="orchestrate">
-    <div class="thead"><div><h2 class="tt">Orchestrate</h2><p class="tq">${t('Tốc độ bàn giao PR, chi phí mỗi run, tải điều hướng của owner, mức độ tự chủ, chất lượng đầu ra và định tuyến worker.', 'PR delivery speed, cost per run, owner steering load, autonomy, output quality and worker routing.')}</p></div><div class="tm"><span class="chip">${t('5 nhóm · 13 chỉ số', '5 groups · 13 measures')}</span></div></div>
+    <div class="thead"><div><h2 class="tt">Orchestrate</h2><p class="tq">${t('Tốc độ bàn giao PR, chi phí mỗi run, tải điều hướng của owner, mức độ tự chủ, chất lượng đầu ra và định tuyến worker.', 'PR delivery speed, cost per run, owner steering load, autonomy, output quality and worker routing.')}</p></div><div class="tm"><span class="chip">${t('5 nhóm · 15 chỉ số', '5 groups · 15 measures')}</span></div></div>
     <div class="grp"><span class="num">1</span><h3>${t('Tốc độ bàn giao & luồng backlog', 'Delivery speed & backlog flow')}</h3><span class="gd">${t('Thời gian từ handoff đến merge và thông lượng backlog mỗi tuần', 'Handoff-to-merge time and weekly backlog throughput')}</span></div>
     ${handoffPanel}${bklPanel}
     <div class="two">${unitMinPanel}${silentPanel}</div>

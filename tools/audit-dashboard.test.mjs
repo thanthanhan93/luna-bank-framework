@@ -32,6 +32,9 @@ function buildFixtureReport({ offline = false } = {}) {
     { id: 'orchestrate-handoff-to-merge-hours-median', period: '2026-W46', value: 6, n: 3, unit: 'hours', missing: [], row: 'orchestrate / Time' },
     { id: 'orchestrate-handoff-to-merge-hours-median', period: '2026-W47', value: 4.5, n: 2, unit: 'hours', missing: [], row: 'orchestrate / Time' },
     { id: 'orchestrate-prompt-bytes', period: 'days-0-0', value: 31274, n: 12, unit: 'bytes', missing: [], current: true, row: 'orchestrate / Lean process' },
+    { id: 'unit-minutes-by-role.agy.implementer.p50', period: '2026-W47', value: 4, n: 9, unit: 'minutes', missing: [], row: 'orchestrate / Time' },
+    { id: 'unit-minutes-by-role.agy.implementer.p95', period: '2026-W47', value: 11.5, n: 9, unit: 'minutes', missing: [], row: 'orchestrate / Time' },
+    { id: 'silent-exits-by-role.agy.implementer', period: '2026-W47', value: 3, n: 12, unit: 'dispatches', missing: [], row: 'orchestrate / Time' },
     { id: 'orchestrate-owner-turns-per-run', period: '2026-W47', value: 2, n: 4, unit: 'turns', missing: ['judge'], row: 'orchestrate / Autonomy' },
     { id: 'orchestrate-usd-per-run.2026-W46', period: 'all', value: 5, n: 2, unit: 'usd', missing: ['session-cost'], row: 'orchestrate / Lower cost at kept quality' },
     { id: 'orchestrate-usd-per-run.2026-W47', period: 'all', value: null, n: 0, unit: 'usd', missing: ['router-db'], row: 'orchestrate / Lower cost at kept quality' },
@@ -539,6 +542,20 @@ test('full-width trend panels use wide 1080 viewBox or .two split, never oversiz
 
     const failBlock = html.match(/<div[^>]+data-measure-id="curate-failed-run-share"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
     assert.equal([...failBlock.matchAll(/data-shown-val/g)].length, 1, 'renderSnapPanel emits data-shown-val once');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('orchestrate tab renders unit-minutes and silent-exits tables per CLI and role', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-role-time-'));
+  try {
+    buildFixtureBank(root);
+    const { html } = generateDashboard(/** @type {Parameters<typeof generateDashboard>[0]} */ ({ bank: root, reportData: buildFixtureReport({ offline: false }), now: NOW_MS, prImpacts: buildFixturePrImpacts() }));
+    const orch = html.match(/<section[^>]+id="orchestrate"[\s\S]*?<\/section>/)[0];
+    assert.match(orch, /aria-label="unit-minutes-by-role"[\s\S]*?<td>agy<\/td><td>implementer<\/td><td>4\.0<\/td><td>11\.5<\/td><td>9<\/td>/);
+    assert.match(orch, /aria-label="silent-exits-by-role"[\s\S]*?<td>agy<\/td><td>implementer<\/td><td>3<\/td><td>12<\/td>/);
+    assert.match(orch, /5 groups · 15 measures/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
