@@ -41,7 +41,7 @@
 
     ---
 
-    Mỗi item có một nhánh và worktree độc quyền `.worktrees/<id>` tách từ `origin/main`, gắn với item qua `bank backlog claim`.
+    Mỗi item có một nhánh và worktree độc quyền `.worktrees/<key>-<id>` (item không có `key:` dùng `<id>`) tách từ `origin/main`, gắn với item qua `bank backlog claim`.
     Backlog item giữ trạng thái (`ready`, `running`, `review`, `blocked`, `done`), Todo và comment `DEFAULT:`.
 
 -   :material-robot-outline:{ .lg } **Worker, Reviewer & Brainstormer**
@@ -91,9 +91,11 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
     Session điều phối tạo worktree từ `origin/main` và gắn liên kết với backlog item từ main checkout:
 
     ```sh
-    git worktree add .worktrees/<id> -b <id> origin/main
-    bank backlog claim <id> --branch <id> --checkout <git-common-dir>
+    git worktree add .worktrees/<key>-<id> -b <key>-<id> origin/main
+    bank backlog claim <id> --branch <key>-<id> --checkout <git-common-dir>
     ```
+
+    Item không có `key:` dùng `<id>` cho cả nhánh và tên worktree.
 
 === "2. Tạo run & worker-start"
 
@@ -333,7 +335,7 @@ flowchart TD
     Ngoài ra, khi gặp timeout hoặc trạng thái `unverifiable`, chưa đủ bằng chứng để kết luận worker đã thoát nên session điều phối không tự thu hồi hay chạy lại chỉ vì im lặng; sau 3 lần khởi động thất bại trong cùng chuỗi retry, retry tự động bị chặn.
 
 !!! danger "Tuyệt đối tránh `new-top-level` và rebase nhánh đang review"
-    Không dùng Orca `new-top-level` để tạo chỗ làm vì nó checkout ở root repo và để lại thư mục rỗng; hãy tạo worktree trước bằng `git worktree add .worktrees/<id> -b <id> origin/main`.
+    Không dùng Orca `new-top-level` để tạo chỗ làm vì nó checkout ở root repo và để lại thư mục rỗng; hãy tạo worktree trước bằng `git worktree add .worktrees/<key>-<id> -b <key>-<id> origin/main` (item không có `key:` dùng `<id>`).
     Không bao giờ rebase nhánh đang mở PR khi `origin/main` tiến lên; luôn dùng `git fetch` rồi merge `origin/main` trong một Orca worker.
 
 ??? info "Bảng tra cứu gián đoạn, khôi phục và lệnh xem tiến độ"
@@ -373,7 +375,7 @@ Dispatch
 :   Một lần giao task cho worker (`dispatchId`); một task có thể được giao lại nhiều lần nếu cần sửa hoặc thay worker.
 
 Worktree
-:   Bản checkout git riêng tại `.worktrees/<id>` giúp các worker sửa file song song không ghi đè lẫn nhau.
+:   Bản checkout git riêng tại `.worktrees/<branch>` giúp các worker sửa file song song không ghi đè lẫn nhau.
 
 Claim
 :   File liên kết `<id>.claim` nối backlog item với tên nhánh và `git-common-dir` để phát hiện trôi trạng thái (`[drift: ...]`).

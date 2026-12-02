@@ -350,7 +350,7 @@ See [Orchestration](orchestration.md) for Orca mechanics, presets, CLI flags, ac
     - Keeps bundled in-session subagent steps when the target CLI matches the session CLI, and swaps them for `orca orchestration worker-start` when `prompts/protocol/dispatch.md` (`Target CLI` and `Route`) routes a role to another CLI.
     - Routes `investigation` code tracing as `researcher` (`prompts/agents/researcher.md`, model `judgment and prose`).
     - Applies per-CLI model and effort flags, `agy` quota switching, and `worker.startOptions.launch.effective` attribution per `prompts/pstack/orca.md` and `prompts/pstack/models.md` (detailed in [Orchestration](orchestration.md)).
-    - In `autopilot-full`, dispatches one Orca `/lead` per ready item in `.worktrees/<id>` instead of background subagents (due to `no-nested-subagent`).
+    - In `autopilot-full`, dispatches one Orca `/lead` per ready item in `.worktrees/<key>-<id>` (`<id>` when unkeyed) instead of background subagents (due to `no-nested-subagent`).
 
 ### Conditional routing and presets (`prompts/protocol/dispatch.md`)
 
@@ -375,7 +375,7 @@ flowchart TD
 
 === "1. Worktree setup & claim"
 
-    `/lead <item-id>` (`prompts/commands/lead/SKILL.md`) creates `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>`, runs `bank backlog claim`, and invokes `poteto-mode`.
+    `/lead <item-id>` (`prompts/commands/lead/SKILL.md`) creates `.worktrees/<key>-<id>` on branch `<key>-<id>` (`<id>` when unkeyed) off `origin/<default-branch>`, runs `bank backlog claim`, and invokes `poteto-mode`.
     If the item is too small to justify a worker, `/lead` reports that instead of coding it.
 
 === "2. Dispatching `implementer` via Orca"
@@ -440,14 +440,14 @@ See [Orchestration](orchestration.md) for full definitions of Brainstormer (`pro
 
     ---
 
-    `/poteto-mode` playbook that reads `ready` items from `bank backlog list`, spawns one Orca `/lead` per item in `.worktrees/<id>`, and self-resolves reversible choices with `DEFAULT:` comments.
+    `/poteto-mode` playbook that reads `ready` items from `bank backlog list`, spawns one Orca `/lead` per item in `.worktrees/<key>-<id>` (`<id>` when unkeyed), and self-resolves reversible choices with `DEFAULT:` comments.
     Use for unattended batch drainage without a separate `/dispatcher` session.
 
 -   :material-account-tie:{ .lg } **`/lead <id>` directly**
 
     ---
 
-    Runs one backlog item end to end in `.worktrees/<id>` and reports directly to you with no dispatcher.
+    Runs one backlog item end to end in `.worktrees/<key>-<id>` (`<id>` when unkeyed) and reports directly to you with no dispatcher.
     Use for a single hard item you want to monitor yourself.
 
 </div>

@@ -409,6 +409,14 @@ function currentClaimTarget(/** @type {string} */ a) {
   return { me, cd };
 }
 
+function warnItemBranchName(/** @type {string} */ p, /** @type {string} */ a, /** @type {string} */ b) {
+  const fm = existsSync(p) ? parse(readFileSync(p, 'utf8')).fm : null;
+  const key = typeof fm?.key === 'string' ? fm.key.trim() : '';
+  if (b === a || (key && b === `${key}-${a}`)) return;
+  const expected = key ? `'${a}' or '${key}-${a}'` : `'${a}'`;
+  console.error(`bank: backlog claim: warning: ${a}: branch '${b}' is not ${expected}; item worktrees are named .worktrees/<key>-<id> on branch <key>-<id> (item key, used as stored; .worktrees/<id> when unkeyed)`);
+}
+
 function claimVerb(/** @type {BacklogCtx} */ X, /** @type {string} */ a) {
   const { proj, d, p, c } = X;
   const target = X.hasFlag('--branch') || X.hasFlag('--checkout')
@@ -416,6 +424,7 @@ function claimVerb(/** @type {BacklogCtx} */ X, /** @type {string} */ a) {
     : currentClaimTarget(a);
   if (target.code) return target.code;
   const { me, cd } = target;
+  warnItemBranchName(p(a), a, /** @type {string} */ (me));
   const t = join(d, `.tmp-${process.pid}-${randomUUID()}`);
   writeFileSync(t, linkText(/** @type {string} */ (me), /** @type {string} */ (cd)));
   try {
