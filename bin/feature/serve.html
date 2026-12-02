@@ -1929,8 +1929,48 @@ table.fm tr:last-child td {
 .trow .age { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
 .trow button { border: 1px solid var(--border); background: var(--card-bg); color: var(--text); border-radius: 6px; font: inherit; font-size: 12px; padding: 2px 10px; cursor: pointer; }
 .trow button:hover { border-color: var(--primary); color: var(--primary); }
-#r:has(> .kanban) { overflow: hidden; padding: 20px 24px; }
-.kanban { width: 100%; max-width: none; height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+#r:has(> .kanban) { overflow: hidden; padding: 0; }
+.kanban { width: 100%; max-width: none; height: 100%; min-height: 0; display: flex; flex-direction: row; }
+.kanban-main { flex: 1; min-width: 0; min-height: 0; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+.kanban-rail { width: 40px; flex-shrink: 0; background: var(--side-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; padding: 12px 4px; gap: 10px; }
+.kanban.sidebar-open .kanban-rail { display: none; }
+.rail-btn { position: relative; width: 32px; height: 32px; border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--card-bg); color: var(--text); font-size: 15px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: border-color 0.12s var(--ease), background 0.12s var(--ease); }
+.rail-btn:hover { border-color: var(--primary-border); background: var(--hover); }
+.rail-badge { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-full); background: var(--primary); color: #fff; font-size: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; line-height: 1; border: 1.5px solid var(--side-bg); }
+.rail-dot { position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--danger); border: 1.5px solid var(--side-bg); }
+.kanban-sidebar { display: none; width: 360px; flex-shrink: 0; background: var(--side-bg); border-left: 1px solid var(--border); flex-direction: column; min-height: 0; }
+.kanban.sidebar-open .kanban-sidebar { display: flex; }
+.sb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--card-bg); flex-shrink: 0; }
+.sb-tabs { display: flex; gap: 2px; background: var(--bg-subtle); padding: 3px; border-radius: 8px; border: 1px solid var(--border-subtle); }
+.sb-tabs button { border: 0; background: none; padding: 4px 12px; border-radius: 6px; color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.sb-tabs button:hover { color: var(--text); }
+.sb-tabs button.on { background: var(--card-bg); color: var(--text); box-shadow: var(--shadow-xs); }
+.sb-tab-count { font-size: 10px; padding: 0 5px; border-radius: var(--radius-full); background: var(--primary-light); color: var(--primary); }
+.sb-tab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
+.sb-close { border: 1px solid var(--border); background: var(--bg-subtle); color: var(--text-muted); width: 26px; height: 26px; border-radius: var(--radius-sm); cursor: pointer; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; }
+.sb-close:hover { color: var(--text); border-color: var(--primary-border); }
+.sb-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: none; flex-direction: column; gap: 12px; }
+.sb-body.active { display: flex; }
+#kquota { display: flex; flex-direction: column; gap: 12px; }
+.qt-grp { display: flex; flex-direction: column; gap: 6px; }
+.qt-grp-hdr { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); display: flex; align-items: center; justify-content: space-between; }
+.qt-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.qt-card.qt-err { border-color: var(--danger-border); background: var(--danger-bg); }
+.qt-acct-name { font-size: 12px; font-weight: 650; color: var(--text); display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.qt-err-msg { font-size: 11.5px; color: var(--danger); font-weight: 600; }
+.qt-win { display: flex; flex-direction: column; gap: 3px; }
+.qt-win-row { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+.qt-lbl { width: 32px; flex-shrink: 0; color: var(--text-muted); font-family: var(--font-mono); font-size: 10.5px; }
+.qt-pct { width: 34px; flex-shrink: 0; font-weight: 700; font-family: var(--font-mono); color: var(--text); }
+.qt-pct.ok { color: var(--state-done); }
+.qt-pct.warn { color: var(--state-parked); }
+.qt-pct.full { color: var(--danger); }
+.qt-reset { margin-left: auto; color: var(--text-faint); font-size: 10.5px; white-space: nowrap; }
+.qt-bar { height: 4px; border-radius: var(--radius-full); background: var(--bg-subtle); border: 1px solid var(--border-subtle); overflow: hidden; }
+.qt-bar > i { display: block; height: 100%; border-radius: var(--radius-full); background: var(--state-done); }
+.qt-bar.ok > i { background: var(--state-done); }
+.qt-bar.warn > i { background: var(--state-parked); }
+.qt-bar.full > i { background: var(--danger); }
 .kanban-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0; flex-wrap: wrap; }
 .kanban-head-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .kanban-head h2 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
@@ -2130,6 +2170,23 @@ table.fm td:first-child {
   }
   .kanban {
     height: auto;
+    flex-direction: column;
+  }
+  .kanban-main {
+    padding: 16px;
+    overflow: visible;
+  }
+  .kanban-rail {
+    width: 100%;
+    flex-direction: row;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    padding: 8px 16px;
+  }
+  .kanban-sidebar {
+    width: 100%;
+    border-left: 0;
+    border-top: 1px solid var(--border);
   }
   .kanban-board {
     flex: none;
@@ -2279,7 +2336,7 @@ const PKEY = b => 'bank-ui-panel:' + b;
 const KKEY = b => 'bank-ui-kanban:' + b;
 const DONE_DAYS = 14;
 let panelState = { collapsed: false, width: 300 }, panelBank = null, activeView = null;
-let kanbanState = { cols: {}, group: 'parent', parent: '', stale: false }, kanbanBank = null, showAllDone = false;
+let kanbanState = { cols: {}, group: 'parent', parent: '', stale: false, sidebarOpen: false, sidebarTab: 'questions' }, kanbanBank = null, showAllDone = false;
 const isAutoCollapseView = v => v === 'kanban' || v === 'trash';
 
 function saveKanbanState() {
@@ -2290,7 +2347,7 @@ function saveKanbanState() {
 function restoreKanbanState() {
   if (!S.bank || kanbanBank === S.bank) return;
   kanbanBank = S.bank;
-  kanbanState = { cols: {}, group: 'parent', parent: '', stale: false };
+  kanbanState = { cols: {}, group: 'parent', parent: '', stale: false, sidebarOpen: false, sidebarTab: 'questions' };
   let v; try { v = JSON.parse(localStorage.getItem(KKEY(S.bank)) || ''); } catch {}
   if (v && typeof v === 'object') {
     if (v.cols && typeof v.cols === 'object') {
@@ -2299,6 +2356,8 @@ function restoreKanbanState() {
     if (v.group === 'none' || v.group === 'parent') kanbanState.group = v.group;
     if (typeof v.parent === 'string') kanbanState.parent = v.parent;
     if (typeof v.stale === 'boolean') kanbanState.stale = v.stale;
+    if (typeof v.sidebarOpen === 'boolean') kanbanState.sidebarOpen = v.sidebarOpen;
+    if (v.sidebarTab === 'questions' || v.sidebarTab === 'quota') kanbanState.sidebarTab = v.sidebarTab;
   }
 }
 
@@ -3143,9 +3202,20 @@ function dash() {
   $('r').replaceChildren(d);
 }
 
-const isColRail = (st, count) => Object.prototype.hasOwnProperty.call(kanbanState.cols, st)
-  ? !!kanbanState.cols[st]
-  : (st === 'triage' || st === 'done' || count === 0);
+const isSidebarNarrow = () => !!kanbanState.sidebarOpen && typeof window.innerWidth === 'number' && window.innerWidth < 1600;
+const isColRail = (st, count) => {
+  if (isSidebarNarrow() && (st === 'triage' || st === 'done')) return true;
+  return Object.prototype.hasOwnProperty.call(kanbanState.cols, st)
+    ? !!kanbanState.cols[st]
+    : (st === 'triage' || st === 'done' || count === 0);
+};
+let lastSidebarNarrow = isSidebarNarrow();
+window.addEventListener?.('resize', () => {
+  const next = isSidebarNarrow();
+  if (next === lastSidebarNarrow) return;
+  lastSidebarNarrow = next;
+  if (location.hash === '#kanban' && kanbanState.sidebarOpen) kanbanView();
+});
 
 function isRecentDone(f) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f.doneDate || f.mtime || '');
@@ -3253,7 +3323,215 @@ async function moveCard(p, st) {
   load().then(() => { if (location.hash === '#kanban') kanbanView(); });
 }
 
+const QUOTA_CACHE_MS = 30000;
+const QUOTA_CLI_LABELS = { agy: 'agy', claude: 'Claude Code', codex: 'Codex' };
+const QUOTA_CLI_ORDER = ['agy', 'claude', 'codex'];
+let quotaState = { data: null, error: null, fetchedAt: 0, inFlight: null };
+
+function hasHighQuota(data) {
+  if (!data || !Array.isArray(data.rows)) return false;
+  const isHigh = slot => slot && Number.isFinite(slot.usedPercent) && Math.round(slot.usedPercent) >= 90;
+  return data.rows.some(r => !r.error && (isHigh(r.session) || isHigh(r.weekly)));
+}
+
+function formatQuotaReset(resetsAt) {
+  if (!resetsAt) return '';
+  const ms = new Date(resetsAt).getTime();
+  if (!Number.isFinite(ms)) return '';
+  const diff = ms - Date.now();
+  if (diff <= 0) return 'now';
+  if (diff < 3600000) return `in ${Math.max(1, Math.round(diff / 60000))}m`;
+  if (diff < 86400000) {
+    const h = Math.floor(diff / 3600000);
+    const m = Math.floor((diff % 3600000) / 60000);
+    return m ? `in ${h}h ${m}m` : `in ${h}h`;
+  }
+  const days = Math.floor(diff / 86400000);
+  const h = Math.floor((diff % 86400000) / 3600000);
+  return h ? `in ${days}d ${h}h` : `in ${days}d`;
+}
+
+function quotaBarRow(label, slot) {
+  const wrap = el('div', null, 'qt-win');
+  const row = el('div', null, 'qt-win-row');
+  row.append(el('span', label, 'qt-lbl'));
+  if (!slot || !Number.isFinite(slot.usedPercent)) {
+    row.append(el('span', '—', 'qt-pct'), el('span', '', 'qt-reset'));
+    const bar = el('div', null, 'qt-bar');
+    const fill = el('i');
+    fill.style.width = '0%';
+    bar.append(fill);
+    wrap.append(row, bar);
+    return wrap;
+  }
+  const pct = Math.max(0, Math.min(100, Math.round(slot.usedPercent)));
+  const cls = pct >= 90 ? 'full' : pct >= 50 ? 'warn' : 'ok';
+  row.append(el('span', `${pct}%`, 'qt-pct ' + cls), el('span', formatQuotaReset(slot.resetsAt), 'qt-reset'));
+  const bar = el('div', null, 'qt-bar ' + cls);
+  const fill = el('i');
+  fill.style.width = pct + '%';
+  bar.append(fill);
+  wrap.append(row, bar);
+  return wrap;
+}
+
+function quotaErrorCard(name, msg) {
+  const card = el('div', null, 'qt-card qt-err');
+  const nameRow = el('div', null, 'qt-acct-name');
+  nameRow.append(el('span', name));
+  card.append(nameRow, el('div', msg, 'qt-err-msg'));
+  return card;
+}
+
+function renderQuota() {
+  const high = hasHighQuota(quotaState.data);
+  const railDot = $('rail-quota-dot');
+  if (railDot) railDot.hidden = !high;
+  const tabDot = $('sb-quota-dot');
+  if (tabDot) tabDot.hidden = !high;
+  const box = $('kquota');
+  if (!box) return;
+  if (quotaState.error) {
+    box.replaceChildren(el('div', quotaState.error, 'qt-err-msg'));
+    return;
+  }
+  if (!quotaState.data) {
+    box.replaceChildren(el('div', 'Loading quota...', 'dash-empty'));
+    return;
+  }
+  const rows = Array.isArray(quotaState.data.rows) ? quotaState.data.rows : [];
+  const byCli = new Map();
+  for (const r of rows) {
+    const k = r.cli || 'other';
+    if (!byCli.has(k)) byCli.set(k, []);
+    byCli.get(k).push(r);
+  }
+  const clis = [...QUOTA_CLI_ORDER.filter(k => byCli.has(k)), ...[...byCli.keys()].filter(k => !QUOTA_CLI_ORDER.includes(k))];
+  if (!clis.length) {
+    const errList = Object.values(quotaState.data.errors || {}).filter(Boolean);
+    box.replaceChildren(el('div', errList.length ? errList.join(' · ') : 'No quota data.', errList.length ? 'qt-err-msg' : 'dash-empty'));
+    return;
+  }
+  const nodes = [];
+  for (const cli of clis) {
+    const list = byCli.get(cli);
+    const grp = el('div', null, 'qt-grp');
+    const hdr = el('div', null, 'qt-grp-hdr');
+    hdr.append(el('span', QUOTA_CLI_LABELS[cli] || cli), el('span', `${list.length}`));
+    grp.append(hdr);
+    for (const r of list) {
+      if (r.error) {
+        grp.append(quotaErrorCard(r.name || 'unknown', r.error));
+      } else {
+        const card = el('div', null, 'qt-card');
+        const nameRow = el('div', null, 'qt-acct-name');
+        nameRow.append(el('span', r.name || 'unknown'));
+        card.append(nameRow, quotaBarRow('5h', r.session), quotaBarRow('week', r.weekly));
+        grp.append(card);
+      }
+    }
+    nodes.push(grp);
+  }
+  const errors = quotaState.data.errors || {};
+  if (errors.agy && !byCli.has('agy')) nodes.push(quotaErrorCard('agy', errors.agy));
+  if (errors.router && !byCli.has('claude') && !byCli.has('codex')) nodes.push(quotaErrorCard('9router', errors.router));
+  box.replaceChildren(...nodes);
+}
+
+function ensureQuotaLoaded() {
+  if (quotaState.inFlight) return quotaState.inFlight;
+  if (quotaState.fetchedAt && Date.now() - quotaState.fetchedAt < QUOTA_CACHE_MS) {
+    renderQuota();
+    return Promise.resolve();
+  }
+  quotaState.inFlight = fetch('/api/quota')
+    .then(async res => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      quotaState.data = data;
+      quotaState.error = null;
+      quotaState.fetchedAt = Date.now();
+    })
+    .catch(() => {
+      quotaState.data = null;
+      quotaState.error = 'Failed to load quota.';
+      quotaState.fetchedAt = Date.now();
+    })
+    .finally(() => {
+      quotaState.inFlight = null;
+      renderQuota();
+    });
+  return quotaState.inFlight;
+}
+
+function kanbanSidebarEls(root) {
+  const rail = el('aside', null, 'kanban-rail');
+  rail.setAttribute('id', 'right-rail');
+  rail.setAttribute('aria-label', 'Sidebar rail');
+  const qBtn = el('button', null, 'rail-btn');
+  qBtn.type = 'button'; qBtn.setAttribute('id', 'rail-btn-questions'); qBtn.setAttribute('data-open-tab', 'questions'); qBtn.title = 'Pending questions';
+  const qBadge = el('span', '0', 'rail-badge');
+  qBadge.setAttribute('id', 'rail-q-count');
+  qBtn.append(el('span', '\u2753'), qBadge);
+  const qtBtn = el('button', null, 'rail-btn');
+  qtBtn.type = 'button'; qtBtn.setAttribute('id', 'rail-btn-quota'); qtBtn.setAttribute('data-open-tab', 'quota'); qtBtn.title = 'Account quota';
+  const qtDot = el('span', null, 'rail-dot');
+  qtDot.setAttribute('id', 'rail-quota-dot');
+  qtDot.hidden = true;
+  qtBtn.append(el('span', '\u25d4'), qtDot);
+  rail.append(qBtn, qtBtn);
+
+  const sb = el('aside', null, 'kanban-sidebar');
+  sb.setAttribute('id', 'right-sidebar');
+  sb.setAttribute('aria-label', 'Sidebar');
+  const sbHead = el('div', null, 'sb-head');
+  const tabs = el('div', null, 'sb-tabs');
+  const tabQ = el('button', null, kanbanState.sidebarTab !== 'quota' ? 'on' : '');
+  tabQ.type = 'button'; tabQ.setAttribute('data-sb-tab', 'questions');
+  const sbQCount = el('span', '0', 'sb-tab-count');
+  sbQCount.setAttribute('id', 'sb-q-count');
+  tabQ.append('Questions ', sbQCount);
+  const tabQt = el('button', null, kanbanState.sidebarTab === 'quota' ? 'on' : '');
+  tabQt.type = 'button'; tabQt.setAttribute('data-sb-tab', 'quota');
+  const sbQtDot = el('span', null, 'sb-tab-dot');
+  sbQtDot.setAttribute('id', 'sb-quota-dot');
+  sbQtDot.hidden = true;
+  tabQt.append('Quota ', sbQtDot);
+  tabs.append(tabQ, tabQt);
+  const closeBtn = el('button', '\u2715', 'sb-close');
+  closeBtn.type = 'button'; closeBtn.setAttribute('id', 'sb-close'); closeBtn.title = 'Close sidebar'; closeBtn.setAttribute('aria-label', 'Close sidebar');
+  sbHead.append(tabs, closeBtn);
+
+  const pQuestions = el('div', null, 'sb-body' + (kanbanState.sidebarTab !== 'quota' ? ' active' : ''));
+  pQuestions.setAttribute('id', 'sb-panel-questions');
+  pQuestions.append(el('div', 'No pending questions.', 'dash-empty'));
+  const pQuota = el('div', null, 'sb-body' + (kanbanState.sidebarTab === 'quota' ? ' active' : ''));
+  pQuota.setAttribute('id', 'sb-panel-quota');
+  const kquota = el('div');
+  kquota.setAttribute('id', 'kquota');
+  pQuota.append(kquota);
+  sb.append(sbHead, pQuestions, pQuota);
+
+  const setTab = tab => {
+    kanbanState.sidebarTab = tab === 'quota' ? 'quota' : 'questions';
+    saveKanbanState();
+    tabQ.classList.toggle('on', kanbanState.sidebarTab === 'questions');
+    tabQt.classList.toggle('on', kanbanState.sidebarTab === 'quota');
+    pQuestions.classList.toggle('active', kanbanState.sidebarTab === 'questions');
+    pQuota.classList.toggle('active', kanbanState.sidebarTab === 'quota');
+    if (kanbanState.sidebarTab === 'quota') ensureQuotaLoaded();
+  };
+  qBtn.onclick = () => { kanbanState.sidebarOpen = true; kanbanState.sidebarTab = 'questions'; saveKanbanState(); kanbanView(); };
+  qtBtn.onclick = () => { kanbanState.sidebarOpen = true; kanbanState.sidebarTab = 'quota'; saveKanbanState(); kanbanView(); };
+  tabQ.onclick = () => setTab('questions');
+  tabQt.onclick = () => setTab('quota');
+  closeBtn.onclick = () => { kanbanState.sidebarOpen = false; saveKanbanState(); kanbanView(); };
+  root.classList.toggle('sidebar-open', !!kanbanState.sidebarOpen);
+  return [rail, sb];
+}
+
 function kanbanView() {
+  lastSidebarNarrow = isSidebarNarrow();
   const pj = $('pj').value;
   const allItems = baseSort(filterFiles('kanban'));
   const parents = [...new Set(allItems.map(f => f.parent).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -3263,7 +3541,7 @@ function kanbanView() {
   const openCount = list.filter(f => itemStateOf(f) !== 'done').length;
   const blocked = list.filter(f => f.status === 'blocked').length;
 
-  const v = el('div', null, 'kanban'), head = el('div', null, 'kanban-head'), left = el('div', null, 'kanban-head-left');
+  const v = el('div', null, 'kanban'), main = el('div', null, 'kanban-main'), head = el('div', null, 'kanban-head'), left = el('div', null, 'kanban-head-left');
   const grpSel = el('select', null, 'kb-grp');
   grpSel.setAttribute('aria-label', 'Group cards');
   const grpParent = el('option', 'group by parent'); grpParent.value = 'parent';
@@ -3291,7 +3569,7 @@ function kanbanView() {
   left.append(el('h2', 'Kanban'), el('span', `${openCount} open`, 'badge'), pj ? chip(pj, pj === 'global' ? 'chip-global' : '') : chip('all projects'), grpSel, parSel, staleTog);
   head.append(left, x);
   const note = list.length ? [`${openCount} open`, blocked ? `${blocked} blocked` : ''].filter(Boolean).join(' · ') : 'No backlog items.';
-  v.append(head, el('div', note, 'hnote'));
+  main.append(head, el('div', note, 'hnote'));
 
   const board = el('div', null, 'kanban-board');
   for (const st of KANBAN_STATES) {
@@ -3357,8 +3635,11 @@ function kanbanView() {
     col.append(ch, body);
     board.append(col);
   }
-  v.append(board);
+  main.append(board);
+  v.append(main, ...kanbanSidebarEls(v));
   $('r').replaceChildren(v);
+  renderQuota();
+  ensureQuotaLoaded();
 }
 
 function hashFile() {

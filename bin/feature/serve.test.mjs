@@ -959,7 +959,7 @@ test('serve.html: Kanban is a view-bar view (not in #kinds), shares /api/state s
  * @typedef {{
  *   tagName: string, id: string, _a: Map<string, string>, _ls: Map<string, Array<(ev: unknown) => void>>,
  *   children: DomNode[], style: Record<string, string>, value: string, checked: boolean, disabled: boolean,
- *   open: boolean, tabIndex: number, scrollTop: number, textContent: string, _cls: string, title: string,
+ *   open: boolean, hidden: boolean, tabIndex: number, scrollTop: number, textContent: string, _cls: string, title: string,
  *   href: string, _html?: string, onclick?: ((ev: unknown) => void) | null, oninput?: (() => void) | null, onchange?: (() => void) | null, className: string,
  *   classList: { _s: Set<string>, _set(c: string): void, add(...xs: string[]): void, remove(...xs: string[]): void, toggle(x: string, f?: boolean): boolean, contains(x: string): boolean },
  *   setAttribute(n: string, v: unknown): void, getAttribute(n: string): string | null,
@@ -980,7 +980,7 @@ function createDom(html, base) {
     /** @type {DomNode} */
     const e = {
       tagName: tag.toUpperCase(), id, _a: new Map(), _ls: new Map(), children: [], style: {},
-      value: '', checked: false, disabled: false, open: false, tabIndex: -1, scrollTop: 0,
+      value: '', checked: false, disabled: false, open: false, hidden: false, tabIndex: -1, scrollTop: 0,
       textContent: '', _cls: '', title: '', href: '',
       get className() { return this._cls; },
       set className(v) { this._cls = String(v || ''); this.classList._set(this._cls); },
@@ -1105,6 +1105,7 @@ function createDom(html, base) {
   /** @type {Map<string, Array<(ev: unknown) => void>>} */
   const docLs = new Map();
   const win = {
+    innerWidth: /** @type {number | undefined} */ (undefined),
     onhashchange: /** @type {(() => void) | null} */ (null),
     /** @param {string} t @param {(ev: unknown) => void} fn */
     addEventListener(t, fn) { /** @type {Array<(ev: unknown) => void>} */ (winLs.get(t) || winLs.set(t, []).get(t)).push(fn); },
@@ -2334,5 +2335,388 @@ exit 1
   } finally {
     await dom?.settled().catch(() => {});
     srv.srv.kill();
+  }
+});
+test('serve.html: kanban right sidebar rail closed by default, opens on clicked tab, persists state, folds triage/done under 1600px without mutating cols', async () => {
+  const { bank, base } = useBank();
+  const recentDoneDate = today(new Date(Date.now() - 3 * 86400000));
+  put(bank, 'work/p/backlog/triage-a.md', '---\ncreated: 2026-11-20\nstatus: triage\n---\n# Triage A\n');
+  put(bank, `work/p/backlog/done/recent-one-${recentDoneDate}.md`, '---\ncreated: 2026-11-01\n---\n# Recent One\n');
+
+  let dom;
+  try {
+    const st = await stateOf(base);
+    dom = createDom(SERVE_HTML, base);
+    dom.win.innerWidth = 1700;
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    const kanban = /** @type {DomNode} */ (r.querySelector('.kanban'));
+    assert.ok(kanban, 'kanban root rendered');
+    assert.equal(kanban.classList.contains('sidebar-open'), false, 'sidebar closed by default');
+    const rail = /** @type {DomNode} */ (dom.byId.get('right-rail'));
+    assert.ok(rail, 'right rail present');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-q-count')).textContent, '0');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, true);
+    assert.ok(dom.byId.get('kquota'), 'kquota placeholder present');
+
+    /** @type {DomNode} */ (dom.byId.get('rail-btn-quota')).click();
+    assert.equal(/** @type {DomNode} */ (r.querySelector('.kanban')).classList.contains('sidebar-open'), true, 'clicking quota rail opens sidebar');
+    const quotaTab = /** @type {DomNode} */ (r.querySelector('button[data-sb-tab="quota"]'));
+    const qTab = /** @type {DomNode} */ (r.querySelector('button[data-sb-tab="questions"]'));
+    assert.equal(quotaTab.classList.contains('on'), true, 'quota tab active');
+    assert.equal(qTab.classList.contains('on'), false);
+
+    const saved = JSON.parse(/** @type {string} */ (dom.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank)));
+    assert.equal(saved.sidebarOpen, true);
+    assert.equal(saved.sidebarTab, 'quota');
+
+    const dom2 = createDom(SERVE_HTML, base);
+    dom2.win.innerWidth = 1700;
+    dom2.ctx.localStorage.setItem('bank-ui-kanban:' + st.bank, JSON.stringify(saved));
+    SERVE_SCRIPT.runInNewContext(dom2.ctx);
+    await dom2.settled();
+    dom2.location.hash = '#kanban';
+    await dom2.settled();
+    const r2 = /** @type {DomNode} */ (dom2.byId.get('r'));
+    assert.equal(/** @type {DomNode} */ (r2.querySelector('.kanban')).classList.contains('sidebar-open'), true, 'persisted sidebarOpen');
+    assert.equal(/** @type {DomNode} */ (r2.querySelector('button[data-sb-tab="quota"]')).classList.contains('on'), true, 'persisted sidebarTab');
+
+    /** @type {DomNode} */ (r2.querySelector('button[data-sb-tab="questions"]')).click();
+    const saved2 = JSON.parse(/** @type {string} */ (dom2.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank)));
+    assert.equal(saved2.sidebarTab, 'questions');
+
+    /** @type {DomNode} */ (dom2.byId.get('sb-close')).click();
+    assert.equal(/** @type {DomNode} */ (r2.querySelector('.kanban')).classList.contains('sidebar-open'), false, 'close button closes sidebar');
+    const saved3 = JSON.parse(/** @type {string} */ (dom2.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank)));
+    assert.equal(saved3.sidebarOpen, false);
+
+    /** @param {DomNode} root @param {string} s */
+    const colOf = (root, s) => /** @type {DomNode} */ (root.querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === s));
+    colOf(r, 'triage').click();
+    colOf(r, 'done').click();
+    assert.equal(colOf(r, 'triage').classList.contains('rail'), false, 'triage expanded by user');
+    assert.equal(colOf(r, 'done').classList.contains('rail'), false, 'done expanded by user');
+
+    dom.win.innerWidth = 1400;
+    dom.win.dispatchEvent(new dom.ctx.Event('resize'));
+    assert.equal(colOf(r, 'triage').classList.contains('rail'), true, 'triage folds when sidebar open and width < 1600');
+    assert.equal(colOf(r, 'done').classList.contains('rail'), true, 'done folds when sidebar open and width < 1600');
+
+    const savedNarrow = JSON.parse(/** @type {string} */ (dom.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank)));
+    assert.equal(savedNarrow.cols.triage, false, 'forced fold not written to cols');
+    assert.equal(savedNarrow.cols.done, false, 'forced fold not written to cols');
+
+    /** @type {DomNode} */ (dom.byId.get('sb-close')).click();
+    assert.equal(colOf(r, 'triage').classList.contains('rail'), false, 'closing sidebar restores triage');
+    assert.equal(colOf(r, 'done').classList.contains('rail'), false, 'closing sidebar restores done');
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
+
+test('serve: GET /api/quota returns 200 with { rows, errors } even when 9router and orca are absent', async () => {
+  const bank = tmp('srv-quota-bank-');
+  const emptyHome = tmp('srv-quota-home-');
+  const binDir = tmp('srv-quota-bin-');
+  symlinkSync(process.execPath, join(binDir, 'node'));
+  const srv = await startSrv(bank, { HOME: emptyHome, PATH: binDir });
+  try {
+    const res = await fetch(`${srv.base}/api/quota`);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.ok(Array.isArray(body.rows));
+    assert.equal(typeof body.errors, 'object');
+    assert.ok(body.errors.agy);
+    assert.ok(body.errors.router);
+  } finally {
+    srv.srv.kill();
+  }
+});
+
+test('serve.html: kanban quota tab renders grouped CLI blocks, bar colour thresholds 49/50/89/90, isolated row error, rail dot >=90, 30s cache, and fetch failure', async () => {
+  const { base } = useBank();
+  /** @type {Array<{ ok: boolean, status: number, json: () => Promise<unknown> }>} */
+  const responses = [
+    {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        rows: [
+          { cli: 'agy', name: 'agy-1', session: { usedPercent: 49, resetsAt: new Date(Date.now() + 3600000).toISOString() }, weekly: { usedPercent: 50, resetsAt: new Date(Date.now() + 86400000).toISOString() } },
+          { cli: 'agy', name: 'agy-2', session: { usedPercent: 89, resetsAt: null }, weekly: { usedPercent: 90, resetsAt: null } },
+          { cli: 'claude', name: 'Claude Main', session: { usedPercent: 20, resetsAt: null }, weekly: { usedPercent: 60, resetsAt: null } },
+          { cli: 'claude', name: 'Claude Backup', session: null, weekly: null, error: '9router unreadable' },
+          { cli: 'codex', name: 'Codex One', session: { usedPercent: 10, resetsAt: null }, weekly: { usedPercent: 5, resetsAt: null } },
+        ],
+        errors: {},
+      }),
+    },
+    {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        rows: [
+          { cli: 'agy', name: 'agy-1', session: { usedPercent: 49, resetsAt: null }, weekly: { usedPercent: 89, resetsAt: null } },
+        ],
+        errors: {},
+      }),
+    },
+    {
+      ok: false,
+      status: 500,
+      json: async () => ({ error: 'boom' }),
+    },
+  ];
+  let quotaCalls = 0;
+
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    const origFetch = dom.ctx.fetch;
+    dom.ctx.fetch = /** @type {typeof origFetch} */ ((p, o) => {
+      if (p === '/api/quota') {
+        const next = responses[Math.min(quotaCalls, responses.length - 1)];
+        quotaCalls++;
+        return Promise.resolve(/** @type {Awaited<ReturnType<typeof origFetch>>} */ (/** @type {unknown} */ (next)));
+      }
+      return origFetch(p, o);
+    });
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    assert.equal(quotaCalls, 1, 'fetches /api/quota once on Kanban load even while sidebar closed');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, false, 'rail dot red when any slot >= 90');
+
+    /** @type {DomNode} */ (dom.byId.get('rail-btn-quota')).click();
+    await dom.settled();
+    assert.equal(quotaCalls, 1, '30s cache avoids refetch when opening Quota tab immediately');
+
+    const kquota = /** @type {DomNode} */ (dom.byId.get('kquota'));
+    const groups = kquota.querySelectorAll('.qt-grp');
+    assert.equal(groups.length, 3, 'grouped into 3 CLI sections');
+    assert.ok(groups[0].querySelector('.qt-grp-hdr')?.textAll().includes('agy'));
+    assert.ok(groups[1].querySelector('.qt-grp-hdr')?.textAll().includes('Claude Code'));
+    assert.ok(groups[2].querySelector('.qt-grp-hdr')?.textAll().includes('Codex'));
+
+    const cards = kquota.querySelectorAll('.qt-card');
+    assert.equal(cards.length, 5, 'one compact block per account');
+    const agy1Bars = cards[0].querySelectorAll('.qt-bar');
+    assert.equal(agy1Bars[0].classList.contains('ok'), true, '49% is green (ok)');
+    assert.equal(agy1Bars[1].classList.contains('warn'), true, '50% is amber (warn)');
+    const agy2Bars = cards[1].querySelectorAll('.qt-bar');
+    assert.equal(agy2Bars[0].classList.contains('warn'), true, '89% is amber (warn)');
+    assert.equal(agy2Bars[1].classList.contains('full'), true, '90% is red (full)');
+
+    const errCard = cards[3];
+    assert.equal(errCard.classList.contains('qt-err'), true, 'error row marked qt-err');
+    assert.equal(errCard.querySelectorAll('.qt-bar').length, 0, 'error row has no bars');
+    assert.ok(errCard.textAll().includes('9router unreadable'), 'error row shows error text');
+    assert.equal(cards[4].querySelectorAll('.qt-bar').length, 2, 'other rows unaffected by error row');
+
+    const origNow = dom.ctx.Date.now;
+    let fakeNow = origNow() + 31000;
+    dom.ctx.Date.now = () => fakeNow;
+
+    /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="questions"]')).click();
+    /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="quota"]')).click();
+    await dom.settled();
+    assert.equal(quotaCalls, 2, 'refetches after 30s cache expiry');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, true, 'rail dot hides when all slots < 90');
+
+    fakeNow += 31000;
+    /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="questions"]')).click();
+    /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="quota"]')).click();
+    await dom.settled();
+    assert.equal(quotaCalls, 3, 'refetches on third expiry');
+    const kquotaAfterFail = /** @type {DomNode} */ (dom.byId.get('kquota'));
+    assert.equal(kquotaAfterFail.querySelectorAll('.qt-card').length, 0, 'no cards on whole-endpoint failure');
+    assert.ok(kquotaAfterFail.textAll().trim().length > 0, 'whole-endpoint failure shows one line in tab');
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
+
+test('serve.html: renderQuota shows .qt-card.qt-err for missing-CLI errors alongside working rows', async () => {
+  const { base } = useBank();
+  const responses = [
+    {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        rows: [
+          { cli: 'agy', name: 'agy-1', session: { usedPercent: 10, resetsAt: null }, weekly: { usedPercent: 20, resetsAt: null } },
+        ],
+        errors: { router: '9router unreadable' },
+      }),
+    },
+    {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        rows: [
+          { cli: 'claude', name: 'Claude Main', session: { usedPercent: 15, resetsAt: null }, weekly: { usedPercent: 25, resetsAt: null } },
+        ],
+        errors: { agy: 'agy unreadable' },
+      }),
+    },
+  ];
+  let quotaCalls = 0;
+
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    const origFetch = dom.ctx.fetch;
+    dom.ctx.fetch = /** @type {typeof origFetch} */ ((p, o) => {
+      if (p === '/api/quota') {
+        const next = responses[Math.min(quotaCalls, responses.length - 1)];
+        quotaCalls++;
+        return Promise.resolve(/** @type {Awaited<ReturnType<typeof origFetch>>} */ (/** @type {unknown} */ (next)));
+      }
+      return origFetch(p, o);
+    });
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    /** @type {DomNode} */ (dom.byId.get('rail-btn-quota')).click();
+    await dom.settled();
+
+    const kquota = /** @type {DomNode} */ (dom.byId.get('kquota'));
+    assert.equal(kquota.querySelectorAll('.qt-bar').length, 2, 'working agy row renders bars');
+    const routerErrCards = kquota.querySelectorAll('.qt-card').filter(c => c.classList.contains('qt-err'));
+    assert.equal(routerErrCards.length, 1, 'renders .qt-card.qt-err for errors.router when no claude/codex row');
+    assert.ok(routerErrCards[0].textAll().includes('9router unreadable'), 'router error card displays error text');
+
+    const origNow = dom.ctx.Date.now;
+    dom.ctx.Date.now = () => origNow() + 31000;
+    /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="questions"]')).click();
+    /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="quota"]')).click();
+    await dom.settled();
+
+    assert.equal(kquota.querySelectorAll('.qt-bar').length, 2, 'working claude row renders bars');
+    const agyErrCards = kquota.querySelectorAll('.qt-card').filter(c => c.classList.contains('qt-err'));
+    assert.equal(agyErrCards.length, 1, 'renders .qt-card.qt-err for errors.agy when no agy row');
+    assert.ok(agyErrCards[0].textAll().includes('agy unreadable'), 'agy error card displays error text');
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
+
+test('serve.html: kanbanView refreshes quota and rail dot after cache expiry while sidebar is closed', async () => {
+  const { base } = useBank();
+  const responses = [
+    {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        rows: [{ cli: 'agy', name: 'agy-1', session: { usedPercent: 10, resetsAt: null }, weekly: { usedPercent: 10, resetsAt: null } }],
+        errors: {},
+      }),
+    },
+    {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        rows: [{ cli: 'agy', name: 'agy-1', session: { usedPercent: 95, resetsAt: null }, weekly: { usedPercent: 10, resetsAt: null } }],
+        errors: {},
+      }),
+    },
+  ];
+  let quotaCalls = 0;
+
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    const origFetch = dom.ctx.fetch;
+    dom.ctx.fetch = /** @type {typeof origFetch} */ ((p, o) => {
+      if (p === '/api/quota') {
+        const next = responses[Math.min(quotaCalls, responses.length - 1)];
+        quotaCalls++;
+        return Promise.resolve(/** @type {Awaited<ReturnType<typeof origFetch>>} */ (/** @type {unknown} */ (next)));
+      }
+      return origFetch(p, o);
+    });
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    assert.equal(quotaCalls, 1, 'fetches on initial kanban load');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, true, 'rail dot initially hidden');
+
+    const origNow = dom.ctx.Date.now;
+    dom.ctx.Date.now = () => origNow() + 31000;
+    dom.location.hash = '';
+    await dom.settled();
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    assert.equal(quotaCalls, 2, 'refetches on kanbanView after cache expiry even with sidebar closed');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, false, 'rail dot updates to visible');
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
+
+test('serve.html: hasHighQuota rounds usedPercent to match bar colour and ignores error rows', async () => {
+  const { base } = useBank();
+  const responses = [
+    {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        rows: [{ cli: 'agy', name: 'agy-1', session: { usedPercent: 89.6, resetsAt: null }, weekly: { usedPercent: 10, resetsAt: null } }],
+        errors: {},
+      }),
+    },
+    {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        rows: [{ cli: 'agy', name: 'agy-bad', session: { usedPercent: 95, resetsAt: null }, weekly: null, error: 'agy unreadable' }],
+        errors: {},
+      }),
+    },
+  ];
+  let quotaCalls = 0;
+
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    const origFetch = dom.ctx.fetch;
+    dom.ctx.fetch = /** @type {typeof origFetch} */ ((p, o) => {
+      if (p === '/api/quota') {
+        const next = responses[Math.min(quotaCalls, responses.length - 1)];
+        quotaCalls++;
+        return Promise.resolve(/** @type {Awaited<ReturnType<typeof origFetch>>} */ (/** @type {unknown} */ (next)));
+      }
+      return origFetch(p, o);
+    });
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, false, '89.6% rounds to 90% and lights rail dot');
+
+    const origNow = dom.ctx.Date.now;
+    dom.ctx.Date.now = () => origNow() + 31000;
+    dom.location.hash = '';
+    await dom.settled();
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, true, 'error rows are ignored by hasHighQuota');
+  } finally {
+    await dom?.settled().catch(() => {});
   }
 });

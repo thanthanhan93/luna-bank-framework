@@ -20,6 +20,7 @@ import { SKILLS_DIR } from '../entity/skill.mjs';
 import { cacheRoot, initCacheDir } from '../entity/cache.mjs';
 import { snapshotBank, secretOf } from './sync.mjs';
 import { workerStates, workerFlags } from './worker-state.mjs';
+import { readAllQuota } from '../source/quota.mjs';
 import { execFile, spawn } from 'node:child_process';
 
 const BANK = realpathSync(BANK0);
@@ -378,6 +379,7 @@ const server = createServer(async (req, res) => {
         });
         return send(200, JSON.stringify({ ...snapshot, dirs, files, curate }), 'application/json');
       }
+      case 'GET /api/quota': return send(200, JSON.stringify(await readAllQuota()), 'application/json');
       case 'GET /api/refs': { const refs = computeRefs(); return send(200, JSON.stringify({ v: refsCache.v, refs: Object.fromEntries(refs) }), 'application/json'); }
       case 'GET /api/tab': {
         const k = q('k') ?? '';
