@@ -7,8 +7,8 @@ Amends: `docs/proposals/2026-12-02-key-prefixed-worktree-naming.md`
 
 ## Choice
 
-The backlog item id itself carries the key prefix: `backlog add` assigns the key (`<PREFIX>-<n>`, as stored, e.g. `LBF-62`) and derives the id as `<key>-<title-slug>`, capped by `ID_MAX` 60.
-There is no unkeyed naming case: every item gets a key on add (`backfill-keys` covers items that predate keys), so prompts name the worktree and branch `<id>` alone — the id already says `LBF-42-skill-idle-lifecycle-sweep`.
+The backlog item id itself carries the key prefix: `backlog add` assigns the key (`<PREFIX>-<n>`, stored as-is, e.g. `LBF-62`) and derives the id as `<key>-<title-slug>` lowercased through `slug()` (ids are `[a-z0-9][a-z0-9-]*`), so `LBF-62` + "Model effort eval sweep" lands as `lbf-62-model-effort-eval-sweep`; the id is capped by `ID_MAX` 60.
+There is no unkeyed naming case: every item gets a key on add (`backfill-keys` covers items that predate keys), so prompts name the worktree and branch `<id>` alone — the id already says `lbf-42-skill-idle-lifecycle-sweep`.
 `bank backlog claim` warns (does not fail) unless the branch equals the item id; the `<key>-<id>` composition check from LBF-59 is gone because a prefixed id makes it a double prefix.
 `--id` stays as the explicit user override — a chosen input, not a fallback.
 
@@ -21,9 +21,9 @@ There is no unkeyed naming case: every item gets a key on add (`backfill-keys` c
 
 ## Migration (done by hand in the bank, 2026-12-02)
 
-Open items renamed in `~/bank/work/luna-bank-framework/backlog/`:
-- `skill-idle-lifecycle-sweep` → `LBF-42-skill-idle-lifecycle-sweep` (no claim attached).
-- `model-effort-eval-sweep` → `LBF-62-model-effort-eval-sweep` (key assigned via `bank backlog backfill-keys`).
+Open items renamed in `~/bank/work/luna-bank-framework/backlog/` (lowercase ids: the id regex is `[a-z0-9-]`; keys stay uppercase in frontmatter):
+- `skill-idle-lifecycle-sweep` → `lbf-42-skill-idle-lifecycle-sweep` (no claim attached).
+- `model-effort-eval-sweep` → `lbf-62-model-effort-eval-sweep` (key assigned via `bank backlog backfill-keys`).
 Deferred, with reasons recorded on LBF-61:
 - `global-claude-md-in-framework` (LBF-44): PR #823 open from branch `global-claude-md-in-framework`; rename the item file and branch after the PR merges.
 - `personal-wiki-guide` (LBF-60): live lead on branch `LBF-60-wiki`; migrate when its run settles.
