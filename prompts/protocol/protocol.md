@@ -80,7 +80,7 @@
 ### Handoff registry
 `CURRENT_HANDOFF.md` (format: the registry header created by the command):
 - Read: when the user asks for pending handoffs, run `node "${BANK_BIN}" handoff list`, let the user choose, read that log's `Handoff:` section, then run `node "${BANK_BIN}" handoff remove <log path>`; never load the registry at session startup.
-- Write: at handoff, `/handoff` runs `node "${BANK_BIN}" handoff add`; nothing else writes it.
+- Write: only `/handoff` writes the registry.
 
 ### Backlog item
 `backlog/`:
