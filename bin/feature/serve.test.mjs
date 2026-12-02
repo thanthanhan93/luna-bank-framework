@@ -2542,3 +2542,180 @@ test('serve.html: kanban quota tab renders grouped CLI blocks, bar colour thresh
     await dom?.settled().catch(() => {});
   }
 });
+
+test('serve.html: renderQuota shows .qt-card.qt-err for missing-CLI errors alongside working rows', async () => {
+  const { base } = useBank();
+  const responses = [
+    {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        rows: [
+          { cli: 'agy', name: 'agy-1', session: { usedPercent: 10, resetsAt: null }, weekly: { usedPercent: 20, resetsAt: null } },
+        ],
+        errors: { router: '9router unreadable' },
+      }),
+    },
+    {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        rows: [
+          { cli: 'claude', name: 'Claude Main', session: { usedPercent: 15, resetsAt: null }, weekly: { usedPercent: 25, resetsAt: null } },
+        ],
+        errors: { agy: 'agy unreadable' },
+      }),
+    },
+  ];
+  let quotaCalls = 0;
+
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    const origFetch = dom.ctx.fetch;
+    dom.ctx.fetch = (/** @type {string} */ p, /** @type {RequestInit} */ o) => {
+      if (p === '/api/quota') {
+        const next = responses[Math.min(quotaCalls, responses.length - 1)];
+        quotaCalls++;
+        return Promise.resolve(next);
+      }
+      return origFetch(p, o);
+    };
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    /** @type {DomNode} */ (dom.byId.get('rail-btn-quota')).click();
+    await dom.settled();
+
+    const kquota = /** @type {DomNode} */ (dom.byId.get('kquota'));
+    assert.equal(kquota.querySelectorAll('.qt-bar').length, 2, 'working agy row renders bars');
+    const routerErrCards = kquota.querySelectorAll('.qt-card').filter(c => c.classList.contains('qt-err'));
+    assert.equal(routerErrCards.length, 1, 'renders .qt-card.qt-err for errors.router when no claude/codex row');
+    assert.ok(routerErrCards[0].textAll().includes('9router unreadable'), 'router error card displays error text');
+
+    const origNow = dom.ctx.Date.now;
+    dom.ctx.Date.now = () => origNow() + 31000;
+    /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="questions"]')).click();
+    /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="quota"]')).click();
+    await dom.settled();
+
+    assert.equal(kquota.querySelectorAll('.qt-bar').length, 2, 'working claude row renders bars');
+    const agyErrCards = kquota.querySelectorAll('.qt-card').filter(c => c.classList.contains('qt-err'));
+    assert.equal(agyErrCards.length, 1, 'renders .qt-card.qt-err for errors.agy when no agy row');
+    assert.ok(agyErrCards[0].textAll().includes('agy unreadable'), 'agy error card displays error text');
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
+
+test('serve.html: kanbanView refreshes quota and rail dot after cache expiry while sidebar is closed', async () => {
+  const { base } = useBank();
+  const responses = [
+    {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        rows: [{ cli: 'agy', name: 'agy-1', session: { usedPercent: 10, resetsAt: null }, weekly: { usedPercent: 10, resetsAt: null } }],
+        errors: {},
+      }),
+    },
+    {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        rows: [{ cli: 'agy', name: 'agy-1', session: { usedPercent: 95, resetsAt: null }, weekly: { usedPercent: 10, resetsAt: null } }],
+        errors: {},
+      }),
+    },
+  ];
+  let quotaCalls = 0;
+
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    const origFetch = dom.ctx.fetch;
+    dom.ctx.fetch = (/** @type {string} */ p, /** @type {RequestInit} */ o) => {
+      if (p === '/api/quota') {
+        const next = responses[Math.min(quotaCalls, responses.length - 1)];
+        quotaCalls++;
+        return Promise.resolve(next);
+      }
+      return origFetch(p, o);
+    };
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    assert.equal(quotaCalls, 1, 'fetches on initial kanban load');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, true, 'rail dot initially hidden');
+
+    const origNow = dom.ctx.Date.now;
+    dom.ctx.Date.now = () => origNow() + 31000;
+    dom.location.hash = '';
+    await dom.settled();
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    assert.equal(quotaCalls, 2, 'refetches on kanbanView after cache expiry even with sidebar closed');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, false, 'rail dot updates to visible');
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
+
+test('serve.html: hasHighQuota rounds usedPercent to match bar colour and ignores error rows', async () => {
+  const { base } = useBank();
+  const responses = [
+    {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        rows: [{ cli: 'agy', name: 'agy-1', session: { usedPercent: 89.6, resetsAt: null }, weekly: { usedPercent: 10, resetsAt: null } }],
+        errors: {},
+      }),
+    },
+    {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        rows: [{ cli: 'agy', name: 'agy-bad', session: { usedPercent: 95, resetsAt: null }, weekly: null, error: 'agy unreadable' }],
+        errors: {},
+      }),
+    },
+  ];
+  let quotaCalls = 0;
+
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    const origFetch = dom.ctx.fetch;
+    dom.ctx.fetch = (/** @type {string} */ p, /** @type {RequestInit} */ o) => {
+      if (p === '/api/quota') {
+        const next = responses[Math.min(quotaCalls, responses.length - 1)];
+        quotaCalls++;
+        return Promise.resolve(next);
+      }
+      return origFetch(p, o);
+    };
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, false, '89.6% rounds to 90% and lights rail dot');
+
+    const origNow = dom.ctx.Date.now;
+    dom.ctx.Date.now = () => origNow() + 31000;
+    dom.location.hash = '';
+    await dom.settled();
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, true, 'error rows are ignored by hasHighQuota');
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});

@@ -3330,7 +3330,8 @@ let quotaState = { data: null, error: null, fetchedAt: 0, inFlight: null };
 
 function hasHighQuota(data) {
   if (!data || !Array.isArray(data.rows)) return false;
-  return data.rows.some(r => (r.session && r.session.usedPercent >= 90) || (r.weekly && r.weekly.usedPercent >= 90));
+  const isHigh = slot => slot && Number.isFinite(slot.usedPercent) && Math.round(slot.usedPercent) >= 90;
+  return data.rows.some(r => !r.error && (isHigh(r.session) || isHigh(r.weekly)));
 }
 
 function formatQuotaReset(resetsAt) {
@@ -3374,6 +3375,14 @@ function quotaBarRow(label, slot) {
   return wrap;
 }
 
+function quotaErrorCard(name, msg) {
+  const card = el('div', null, 'qt-card qt-err');
+  const nameRow = el('div', null, 'qt-acct-name');
+  nameRow.append(el('span', name));
+  card.append(nameRow, el('div', msg, 'qt-err-msg'));
+  return card;
+}
+
 function renderQuota() {
   const high = hasHighQuota(quotaState.data);
   const railDot = $('rail-quota-dot');
@@ -3411,19 +3420,21 @@ function renderQuota() {
     hdr.append(el('span', QUOTA_CLI_LABELS[cli] || cli), el('span', `${list.length}`));
     grp.append(hdr);
     for (const r of list) {
-      const card = el('div', null, 'qt-card' + (r.error ? ' qt-err' : ''));
-      const nameRow = el('div', null, 'qt-acct-name');
-      nameRow.append(el('span', r.name || 'unknown'));
-      card.append(nameRow);
       if (r.error) {
-        card.append(el('div', r.error, 'qt-err-msg'));
+        grp.append(quotaErrorCard(r.name || 'unknown', r.error));
       } else {
-        card.append(quotaBarRow('5h', r.session), quotaBarRow('week', r.weekly));
+        const card = el('div', null, 'qt-card');
+        const nameRow = el('div', null, 'qt-acct-name');
+        nameRow.append(el('span', r.name || 'unknown'));
+        card.append(nameRow, quotaBarRow('5h', r.session), quotaBarRow('week', r.weekly));
+        grp.append(card);
       }
-      grp.append(card);
     }
     nodes.push(grp);
   }
+  const errors = quotaState.data.errors || {};
+  if (errors.agy && !byCli.has('agy')) nodes.push(quotaErrorCard('agy', errors.agy));
+  if (errors.router && !byCli.has('claude') && !byCli.has('codex')) nodes.push(quotaErrorCard('9router', errors.router));
   box.replaceChildren(...nodes);
 }
 
@@ -3628,7 +3639,7 @@ function kanbanView() {
   v.append(main, ...kanbanSidebarEls(v));
   $('r').replaceChildren(v);
   renderQuota();
-  if (!quotaState.fetchedAt || kanbanState.sidebarOpen) ensureQuotaLoaded();
+  ensureQuotaLoaded();
 }
 
 function hashFile() {
