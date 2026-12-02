@@ -389,6 +389,23 @@ export function renderOrchestrateTab(views, curWeek) {
   }))) : '';
   const bklPanel = renderTrendOrTile(bkl, curWeek, { kind: 'bar', wide: true, extraBody: bklBody });
 
+  const roleTable = (view, head, cell) => {
+    const byKey = new Map();
+    for (const r of view.latestRows) {
+      const [cli, role, stat] = r.id.slice(view.id.length + 1).split('.');
+      const g = byKey.get(`${cli}\t${role}`) ?? { cli, role, n: r.n ?? 0 };
+      g[stat ?? 'v'] = r.value;
+      byKey.set(`${cli}\t${role}`, g);
+    }
+    if (!byKey.size) return '';
+    const body = [...byKey.values()].map(g => `<tr><td>${esc(g.cli)}</td><td>${esc(g.role)}</td>${cell(g)}</tr>`).join('');
+    return `<div class="tbl-wrap" style="margin-top:10px"><table class="crm" aria-label="${esc(view.id)}"><thead><tr><th>CLI (${esc(shortPeriod(view.latestPeriod, view.isRunning))})</th><th>role</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  };
+  const fmtMin = v => (v === null || v === undefined || !Number.isFinite(v) ? '-' : v.toFixed(1));
+  const unitMinView = byId.get('unit-minutes-by-role');
+  const unitMinPanel = renderSnapPanel(unitMinView, roleTable(unitMinView, '<th>p50 min</th><th>p95 min</th><th>n</th>', g => `<td>${fmtMin(g.p50)}</td><td>${fmtMin(g.p95)}</td><td>${g.n}</td>`));
+  const silentView = byId.get('silent-exits-by-role');
+  const silentPanel = renderSnapPanel(silentView, roleTable(silentView, `<th>${t('im lặng', 'silent')}</th><th>${t('tổng dispatch', 'all dispatches')}</th>`, g => `<td>${g.v}</td><td>${g.n}</td>`));
   const usdRunPanel = renderSnapPanel(byId.get('orchestrate-usd-per-run'));
   const sub = byId.get('subagent-cost-share');
   const subPct = (sub.display.value ?? 0) * 100;
@@ -412,6 +429,7 @@ export function renderOrchestrateTab(views, curWeek) {
     <div class="thead"><div><h2 class="tt">Orchestrate</h2><p class="tq">${t('Tốc độ bàn giao PR, chi phí mỗi run, tải điều hướng của owner, mức độ tự chủ, chất lượng đầu ra và định tuyến worker.', 'PR delivery speed, cost per run, owner steering load, autonomy, output quality and worker routing.')}</p></div><div class="tm"><span class="chip">${t('5 nhóm · 13 chỉ số', '5 groups · 13 measures')}</span></div></div>
     <div class="grp"><span class="num">1</span><h3>${t('Tốc độ bàn giao & luồng backlog', 'Delivery speed & backlog flow')}</h3><span class="gd">${t('Thời gian từ handoff đến merge và thông lượng backlog mỗi tuần', 'Handoff-to-merge time and weekly backlog throughput')}</span></div>
     ${handoffPanel}${bklPanel}
+    <div class="two">${unitMinPanel}${silentPanel}</div>
     <div class="grp"><span class="num">2</span><h3>${t('Chi phí', 'Cost')}</h3><span class="gd">${t('Chi phí mỗi run, tỉ trọng subagent và dung lượng prompt orchestrate', 'Cost per run, subagent share and orchestrate prompt size')}</span></div>
     <div class="two">${usdRunPanel}${subPanel}</div>
     ${promptBytesPanel}
