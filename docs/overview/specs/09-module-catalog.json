@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "36dac47fdd8239780d32bf16b1a1e8312ac68383"
+      "revision": "f7d2f58515548605f1f014c24b0b2533f4d1c36d"
     },
     "legend": {
       "entries": {
@@ -3644,6 +3644,25 @@
           "path": "bin/source/opencode.mjs"
         }
       ]
+    },
+    {
+      "id": "bin_source_quota_mjs",
+      "type": "external",
+      "label": "quota.mjs",
+      "sublabel": "Account quota source: reads agy…",
+      "pos": [
+        968,
+        2240
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/source/quota.mjs"
+        }
+      ]
     }
   ],
   "boundaries": [
@@ -3978,7 +3997,8 @@
         "bin_source_agy_mjs",
         "bin_source_claude_mjs",
         "bin_source_opencode_usage_mjs",
-        "bin_source_opencode_mjs"
+        "bin_source_opencode_mjs",
+        "bin_source_quota_mjs"
       ],
       "pad": 12
     }

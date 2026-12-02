@@ -2417,3 +2417,22 @@ test('serve.html: kanban right sidebar rail closed by default, opens on clicked 
     await dom?.settled().catch(() => {});
   }
 });
+
+test('serve: GET /api/quota returns 200 with { rows, errors } even when 9router and orca are absent', async () => {
+  const bank = tmp('srv-quota-bank-');
+  const emptyHome = tmp('srv-quota-home-');
+  const binDir = tmp('srv-quota-bin-');
+  symlinkSync(process.execPath, join(binDir, 'node'));
+  const srv = await startSrv(bank, { HOME: emptyHome, PATH: binDir });
+  try {
+    const res = await fetch(`${srv.base}/api/quota`);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.ok(Array.isArray(body.rows));
+    assert.equal(typeof body.errors, 'object');
+    assert.ok(body.errors.agy);
+    assert.ok(body.errors.router);
+  } finally {
+    srv.srv.kill();
+  }
+});
