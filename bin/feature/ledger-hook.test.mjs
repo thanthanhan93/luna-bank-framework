@@ -572,3 +572,24 @@ exit 1
     ['ctx_loop2', 'implementer', 'term_loop_2'],
   ]);
 });
+
+test('orca worker-start on an unclaimed branch takes the item from a single open item id named in the spec', (t) => {
+  const { bank, repo, proj, env } = makeSandbox(t);
+  const plain = join(repo, '..', 'wt-plain');
+  execFileSync('git', ['worktree', 'add', '-q', '-b', 'scratch', plain], { cwd: repo });
+  writeFileSync(join(bank, 'work', proj, 'backlog', 'other-item.md'), '# Other\n');
+  /** @param {string} spec @param {string} dispatchId */
+  const start = (spec, dispatchId) => runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'disp-item',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration worker-start --agent antigravity --worktree path:${plain} --spec "${spec}" --json` },
+    tool_response: JSON.stringify({ ok: true, result: { dispatchId, terminal: `term_${dispatchId}` } }),
+  }, { cwd: repo, env });
+  start('Read prompts/agents/implementer.md. Work on feat-ledger.', 'ctx_one');
+  start('Read prompts/agents/implementer.md. Work on feat-ledger and other-item.', 'ctx_two');
+  const rows = readActions({ project: proj, bank }).filter(r => r.action === 'dispatch');
+  assert.equal(rows.find(r => r.meta?.dispatch_id === 'ctx_one')?.item, 'feat-ledger');
+  assert.equal(rows.find(r => r.meta?.dispatch_id === 'ctx_two')?.item, '');
+});

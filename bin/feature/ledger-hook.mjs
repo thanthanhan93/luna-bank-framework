@@ -1,12 +1,12 @@
 // Dispatch and outcome ledger hook (`bank ledger-hook`): records dispatch, unit:done, review and pr:open rows from canonical hook JSON. Used by: bin/cmd/ledger-hook.mjs.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { cfg } from '../infra/config.mjs';
 import { branch, project } from '../infra/git.mjs';
 import { appendAction } from '../entity/action-ledger.mjs';
-import { claimedBy } from '../entity/backlog.mjs';
+import { bdir, claimedBy } from '../entity/backlog.mjs';
 import { ROLES, isValidHandle, orcaTerminalHandle, readRoleEntry, roleMode, writeRoleEntry } from '../entity/role-map.mjs';
 import { hasFlag, readFlag, splitCommandSegments } from '../infra/shell-parse.mjs';
 
@@ -215,6 +215,20 @@ function lookupOrcaWorker(dispatchId, env, { needSpec = false, taskCache } = {})
   return { terminal, spec };
 }
 
+/** Item for a dispatch: claim of the target worktree branch, else of the dispatcher's own branch, else the one open item id named in the spec.
+ * @param {string} proj @param {string} bank @param {string} targetBranch @param {string} cwd @param {string} specText */
+function dispatchItem(proj, bank, targetBranch, cwd, specText) {
+  if (!proj) return '';
+  /** @param {string | undefined} b */
+  const byBranch = b => (b && b !== '?' && b !== 'HEAD' ? claimedBy(proj, b, bank) : '');
+  const direct = byBranch(targetBranch) || byBranch(branch(cwd) || undefined);
+  if (direct) return direct;
+  let ids;
+  try { ids = new Set(readdirSync(bdir(proj, bank)).filter(f => f.endsWith('.md') && f !== 'README.md').map(f => f.slice(0, -3))); } catch { return ''; }
+  const named = new Set((specText.match(/[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?/g) || []).filter(w => ids.has(w)));
+  return named.size === 1 ? [...named][0] : '';
+}
+
 /** @param {{ tokens: string[], heredocIdx: number, op?: string }} seg @param {{ heredocIdx: number } | null} prevSeg @param {string[]} heredocs @param {Record<string, any>} event @param {HookCtx} ctx @param {Array<{ dispatchId: string, terminal: string | null }>} dispatches */
 function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, cli }, dispatches) {
   if (!dispatches.length) return;
@@ -241,7 +255,7 @@ function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, 
   const targetDir = wtPath && existsSync(wtPath) ? wtPath : cwd;
   const br = branch(targetDir) || undefined;
   const proj = project(targetDir);
-  const item = proj && br && br !== '?' && br !== 'HEAD' ? claimedBy(proj, br, bank) : undefined;
+  const item = dispatchItem(proj, bank, br || '', cwd, specText) || undefined;
   /** @type {Map<string, { terminal: string | null, spec: string }>} */
   const taskCache = new Map();
   for (const { dispatchId, terminal: parsedTerminal } of dispatches) {
