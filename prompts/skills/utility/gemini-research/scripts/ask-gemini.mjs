@@ -1,0 +1,1 @@
+../../../../../tools/ask-gemini.mjs

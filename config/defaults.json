@@ -70,7 +70,12 @@
   "test_lock_poll_ms": { "default": 250, "env": "BANK_TEST_LOCK_POLL_MS" },
   "agy_ms": { "default": 130000, "env": "BANK_AGY_TIMEOUT_MS" },
   "harness_poll_ms": { "default": 60000, "env": "BANK_HARNESS_POLL_TIMEOUT_MS" },
-  "harness_poll_floor_ms": { "default": 15000, "env": "BANK_HARNESS_POLL_FLOOR_MS" }
+  "harness_poll_floor_ms": { "default": 15000, "env": "BANK_HARNESS_POLL_FLOOR_MS" },
+  "gemini_ms": { "default": 180000, "env": "BANK_GEMINI_TIMEOUT_MS" },
+  "gemini_orca_ms": { "default": 15000, "env": "BANK_GEMINI_ORCA_TIMEOUT_MS" },
+  "gemini_poll_ms": { "default": 1500, "env": "BANK_GEMINI_POLL_MS" },
+  "gemini_lock_wait_ms": { "default": 10000, "env": "BANK_GEMINI_LOCK_WAIT_MS" },
+  "gemini_stable_polls_count": { "default": 2, "env": "BANK_GEMINI_STABLE_POLLS_COUNT" }
  },
  "windows": {
   "slice_days": { "default": 90, "env": "BANK_SLICE_DAYS" },
