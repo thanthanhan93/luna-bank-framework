@@ -1139,6 +1139,13 @@ function createDom(html, base) {
     /** @param {string} p @param {RequestInit} [o] */
     fetch: (p, o) => {
       requests.push(p);
+      if (p === '/api/quota') {
+        return track(Promise.resolve({
+          ok: true, status: 200, headers: new globalThis.Headers(),
+          text: () => track(Promise.resolve('{"rows":[],"errors":{}}')),
+          json: () => track(Promise.resolve({ rows: [], errors: {} })),
+        }));
+      }
       return track(fetch(base + p, o).then(r => ({
         ok: r.ok, status: r.status, headers: r.headers,
         text: () => track(r.text()),
