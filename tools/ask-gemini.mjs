@@ -81,7 +81,7 @@ const stripMeta = (text) => text
 
 const CONTROL_MATCHERS = {
   newChat: (n) => /^button\b/.test(n.text) && /\bNew chat\b/i.test(stripMeta(n.text)),
-  input: (n) => /^text entry area\b/.test(n.text) && /\bAsk Gemini\b/i.test(stripMeta(n.text)),
+  input: (n) => n.settable && /^text entry area\b/.test(n.text) && /\bAsk Gemini\b/i.test(stripMeta(n.text)),
   modelPicker: (n) => /^button\b/.test(n.text) && /\bChoose model\b/i.test(stripMeta(n.text)),
   submit: (n) => /^button\b/.test(n.text) && /\bSubmit\b/i.test(stripMeta(n.text)),
   stop: (n) => /^button\b/.test(n.text) && /\bStop(?:\s+(?:generating|response))?\b/i.test(stripMeta(n.text)),
@@ -96,6 +96,8 @@ export function findControl(nodes, kind) {
   return nodes.find(match) ?? null;
 }
 
+const PRIVACY_FOOTER_RE = /^(?:Your privacy & Gemini|Gemini is AI and can make mistakes\b)/i;
+
 function extractNodeContent(text) {
   const clean = stripMeta(text);
   for (const prefix of ['heading ', 'text ', 'cell ']) {
@@ -105,13 +107,13 @@ function extractNodeContent(text) {
 }
 
 function findPromptHeadingIndex(nodes, prompt) {
-  const normalizedPrompt = String(prompt || '').trim().toLowerCase();
+  const normalizedPrompt = String(prompt || '').replace(/\s+/g, ' ').trim().toLowerCase();
   const prefix = normalizedPrompt.slice(0, 40);
   let lastIdx = -1;
   for (let i = 0; i < nodes.length; i++) {
     const clean = stripMeta(nodes[i].text);
     if (!clean.startsWith('heading ')) continue;
-    const headingText = clean.slice('heading '.length).trim().toLowerCase();
+    const headingText = clean.slice('heading '.length).replace(/\s+/g, ' ').trim().toLowerCase();
     if (!headingText) continue;
     if (headingText === normalizedPrompt || (prefix && headingText.startsWith(prefix))) {
       lastIdx = i;
@@ -120,22 +122,51 @@ function findPromptHeadingIndex(nodes, prompt) {
   return lastIdx;
 }
 
+function findScrollAncestorDepth(nodes, index) {
+  let depth = nodes[index].depth;
+  for (let i = index - 1; i >= 0; i--) {
+    if (nodes[i].depth >= depth) continue;
+    depth = nodes[i].depth;
+    if (/^scroll area\b/.test(stripMeta(nodes[i].text))) {
+      return nodes[i].depth;
+    }
+  }
+  return -1;
+}
+
 /** @param {ReturnType<typeof parseTree>} nodes @param {string} prompt */
 export function extractAnswer(nodes, prompt) {
   const headingIdx = findPromptHeadingIndex(nodes, prompt);
   if (headingIdx === -1) return '';
+  const scrollDepth = findScrollAncestorDepth(nodes, headingIdx);
   const baseDepth = nodes[headingIdx].depth;
   const lines = [];
   for (let i = headingIdx + 1; i < nodes.length; i++) {
     const node = nodes[i];
-    if (node.depth < baseDepth) break;
+    if (scrollDepth >= 0 ? node.depth <= scrollDepth : node.depth < baseDepth) break;
     const clean = stripMeta(node.text);
     if (clean.startsWith('scroll area') && /Value:\s*Ask Gemini/i.test(node.text)) break;
-    if (/^text entry area\b/.test(clean)) break;
+    if (CONTROL_MATCHERS.input(node)) break;
     const roleMatch = clean.match(/^(menu button|table row|text entry area|standard window|split group|scroll area|outline row|toolbar|popover|button|heading|text|cell|list|container|splitter)\b/);
     const role = roleMatch?.[1] ?? '';
     if (UI_STOP_ROLES.has(role)) continue;
+    if (role === 'container') {
+      const containerText = node.text.trim().slice('container'.length).trim();
+      if (PRIVACY_FOOTER_RE.test(containerText)) break;
+      if (containerText) {
+        lines.push(containerText);
+        while (i + 1 < nodes.length && nodes[i + 1].depth > node.depth) i++;
+      }
+      continue;
+    }
+    const hasChildren = i + 1 < nodes.length && nodes[i + 1].depth > node.depth;
+    if (role === 'cell' && hasChildren) {
+      const cellText = clean.slice('cell '.length).trim();
+      if (PRIVACY_FOOTER_RE.test(cellText)) break;
+      continue;
+    }
     const content = extractNodeContent(node.text);
+    if (PRIVACY_FOOTER_RE.test(content)) break;
     if (content) lines.push(content);
   }
   return lines.join('\n').trim();

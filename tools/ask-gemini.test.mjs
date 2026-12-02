@@ -360,3 +360,47 @@ test('withGeminiLock serializes concurrent calls and fails fast with LOCK_BUSY w
     rmSync(lockDir, { recursive: true, force: true });
   }
 });
+
+const TABLE_ROW_COMPLETED_TREE = `App=com.google.GeminiMacOS (pid 3141)
+Window: "Gemini — Evaluating RAG Systems", App: Gemini.
+
+0 standard window Gemini — Evaluating RAG Systems
+\t80 split group
+\t\t84 button New chat
+\t\t152 menu button Account and settings
+\t\t185 scroll area, Value: Ask Gemini, Secondary Actions: scroll up, scroll down
+\t\t\t186 text entry area (settable) Ask Gemini
+\t\t189 button Neon, Choose model, Secondary Actions: Neon
+\t\t222 button Use microphone (⌘D)
+\t\t191 scroll area, Secondary Actions: scroll up, scroll down
+\t\t\t192 table row
+\t\t\t\t193 cell
+\t\t\t\t\t223 heading Explain the main approaches to evaluating retrieval augmented generation systems, including practical metrics, limitations, and a worked example. Provide a detailed answer., Secondary Actions: show menu
+\t\t\t210 table row
+\t\t\t\t211 cell To take this further into implementation:
+\t\t\t\t\t224 container Evaluating a RAG system requires separating **retrieval quality** from **generation quality**. ## Practical Metrics | Metric | Meaning | |---|---| | **Context Recall** | Ground truth coverage. |
+\t\t\t\t\t\t225 text entry area Evaluating a RAG system requires separating retrieval quality from generation quality.
+\t\t\t\t\t\t227 text entry area ￼
+\t\t\t\t\t\t228 text entry area Metric Meaning Context Recall Ground truth coverage.
+\t\t\t\t\t\t229 button Copy table
+\t\t\t\t\t\t239 text To take this further into implementation:
+\t\t\t\t\t\t240 button Write a runnable Python evaluation script
+\t\t\t\t\t243 button Good response
+\t\t\t\t\t244 button Bad response
+\t\t\t\t\t245 button Regenerate
+\t\t\t\t\t246 button Copy response
+\t\t\t\t\t247 button More actions
+\t\t\t248 table row
+\t\t\t\t249 cell Your privacy & Gemini
+\t\t\t\t\t250 container Gemini is AI and can make mistakes, including about people. Your privacy & Gemini
+\t\t\t\t\t\t251 link [Your privacy & Gemini](https://support.google.com/gemini?p=privacy_help)`;
+
+test('extractAnswer and isAnswerComplete handle table-row prompt/response layout and container markdown', () => {
+  const prompt = 'Explain the main approaches to evaluating retrieval augmented generation systems, including practical metrics, limitations, and a worked example. Provide a detailed answer.';
+  const nodes = parseTree(TABLE_ROW_COMPLETED_TREE);
+  assert.equal(isAnswerComplete(nodes, prompt), true);
+  assert.equal(
+    extractAnswer(nodes, prompt),
+    'Evaluating a RAG system requires separating **retrieval quality** from **generation quality**. ## Practical Metrics | Metric | Meaning | |---|---| | **Context Recall** | Ground truth coverage. |',
+  );
+});
