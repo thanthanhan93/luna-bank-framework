@@ -23,6 +23,7 @@ Todo:
 - [x] finished line             # kept
 Plan: <path>                    # optional
 ## Notes                        # optional; item context (see Notes and Comments)
+## Questions                    # optional; open owner questions (see Questions)
 ## Comments                     # append-only; written by backlog comment/assign/status
 - YYYY-MM-DD HH:MM <author>: <text>
 ```
@@ -66,3 +67,6 @@ Plan: <path>                    # optional
   - `drop <id> [--force]`: deletes the item.
   - `list`: open items by status lane, displaying `<key> <title>` (title alone when unkeyed), with `parent:` and `blocked:` sub-lines, a `[idle <n>d]` suffix on rows idle `idle.amber_days` or more, and a `[drift: ...]` flag where `status:` disagrees with the link, the landing PR (head = linked branch, base = repo default branch; landed = merged after link time with no open landing PR) or the worktree (`no worktree`, `worktree missing`, `checkout missing`, `closed PR`, `in worktree`, `open PR`, `not in done/`, `done`), plus `gh as of <age>` when the last `gh` read failed, plus Orca worker flags (`[lead stopped]`, `[N worker dead]`, `[no live worker]`) on `running` items when Orca worker state is available; plus `Cleanup`: idle links, parents with all children done, and open Todo lines of items done within `windows.backlog_done_days`.
   - `sync`: closes items with merged landing PRs and promotes unblocked `todo` items (see Done).
+- Questions:
+  - Dispatcher reply block: header `Cần anh quyết:` (or without colon), numbered lines `N. [<item id or key>] <question>` (`[<item>]` optional; unresolvable or absent = unattached), indented continuation lines joining the question, and indented `Đề xuất: <recommendation>`; ends at the first non-blank line that is neither numbered nor indented; reprint every unanswered question in each block and never edit stored lists by hand.
+  - Storage: attached open questions live in `## Questions` (before `## Comments` if present, else appended), and unattached ones in `work/<project>/questions.md` under `# Questions`, each line `- YYYY-MM-DD HH:MM | <question> | Đề xuất: <recommendation>`; omitted questions and `done/` items leave the open list automatically.
