@@ -83,11 +83,9 @@ test('syncQuestions: add, keep time on normalized match, update rec, remove answ
   assert.match(qContent1, /- 2026-12-02 09:15 \| Câu hỏi vào done item\? \| Đề xuất: Không sửa done/);
   assert.match(qContent1, /- 2026-12-02 09:15 \| Câu hỏi chung\? \| Đề xuất: Phương án C/);
 
-  // No-block sync is a no-op
   syncQuestions(proj, [], { bank: b, now: new Date(2026, 11, 2, 10, 0) });
   assert.equal(readFileSync(join(b, `work/${proj}/backlog/item-one.md`), 'utf8'), oneAfter1);
 
-  // Second sync: item-one kept (different case/whitespace, updated rec), item-two removed (answered), new unattached added
   const t2 = new Date(2026, 11, 2, 11, 30);
   syncQuestions(proj, [
     { ref: 'DM-1', text: 'câu hỏi | số 1   chi tiết?', rec: 'Phương án A2' },

@@ -1,4 +1,4 @@
-// Backlog entity: the one owner of the backlog file layout (ADR 0034), item ids, claim keys and item parsing. Used by: bin/feature/backlog.mjs, bin/feature/context.mjs, bin/feature/curate/commit.mjs, bin/feature/git-guard.mjs, bin/feature/serve.mjs, bin/entity/ledger.mjs. Imports entity/cache.mjs (sync cache) and infra/git.mjs (worktrees).
+// Backlog entity: the one owner of the backlog file layout (ADR 0034), item ids, claim keys and item parsing. Used by: bin/feature/backlog.mjs, bin/feature/context.mjs, bin/feature/curate/commit.mjs, bin/feature/git-guard.mjs, bin/feature/serve.mjs, bin/entity/ledger.mjs, bin/entity/question.mjs. Imports entity/cache.mjs (sync cache) and infra/git.mjs (worktrees).
 import { existsSync, readdirSync, mkdirSync, writeFileSync, renameSync, rmSync, linkSync, unlinkSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -164,7 +164,7 @@ export function readProjectItems(proj, bank = BANK) {
   return [...byId.values()];
 }
 /** @param {string[]} lines @param {string} name */
-function sectionBounds(lines, name) {
+export function sectionBounds(lines, name) {
   const re = new RegExp(`^##\\s+${name}\\s*$`, 'i');
   const start = lines.findIndex(l => re.test(l.trim()));
   if (start < 0) return null;
@@ -347,11 +347,11 @@ export function writeAtomic(file, content) {
   try { renameSync(tmp, file); }
   catch (e) { try { unlinkSync(tmp); } catch {} throw e; }
 }
-/** @template T @param {string} dir @param {string} label @param {() => T} fn @param {{ failOpenSetup?: boolean }} [opts] @returns {T} */
-function withBacklogLock(dir, label, fn, { failOpenSetup = false } = {}) {
+/** @template T @param {string} dir @param {string} label @param {() => T} fn @param {{ failOpenSetup?: boolean, bank?: string }} [opts] @returns {T} */
+function withBacklogLock(dir, label, fn, { failOpenSetup = false, bank = BANK } = {}) {
   let setupOk = true;
   try {
-    initCacheDir(BANK);
+    initCacheDir(bank);
     mkdirSync(dir, { recursive: true });
   } catch (e) {
     if (!failOpenSetup) throw e;
@@ -365,17 +365,18 @@ function withBacklogLock(dir, label, fn, { failOpenSetup = false } = {}) {
     label,
   });
 }
-/** @template T @param {string} proj @param {string} id @param {() => T} fn @param {{ failOpenSetup?: boolean }} [opts] @returns {T} */
+/** @template T @param {string} proj @param {string} id @param {() => T} fn @param {{ failOpenSetup?: boolean, bank?: string }} [opts] @returns {T} */
 export function withItemLock(proj, id, fn, opts) {
-  return withBacklogLock(join(cacheRoot(BANK), 'backlog', proj, id), itemRel(proj, id), fn, opts);
+  const bank = opts?.bank ?? BANK;
+  return withBacklogLock(join(cacheRoot(bank), 'backlog', proj, id), itemRel(proj, id), fn, opts);
 }
 /** @template T @param {string} proj @param {() => T} fn @param {{ failOpenSetup?: boolean }} [opts] @returns {T} */
 export function withKeyLock(proj, fn, opts) {
   return withBacklogLock(join(cacheRoot(BANK), 'backlog', proj, '_key'), bdirRel(proj), fn, opts);
 }
-/** @param {string} proj @param {string} id @param {(content: string) => Record<string, any>} fn @param {{ failOpenSetup?: boolean }} [opts] @returns {Record<string, any>} */
-export function mutateItem(proj, id, fn, { failOpenSetup = false } = {}) {
-  const path = itemPath(proj, id);
+/** @param {string} proj @param {string} id @param {(content: string) => Record<string, any>} fn @param {{ failOpenSetup?: boolean, bank?: string }} [opts] @returns {Record<string, any>} */
+export function mutateItem(proj, id, fn, { failOpenSetup = false, bank = BANK } = {}) {
+  const path = itemPath(proj, id, bank);
   return withItemLock(proj, id, () => {
     if (!existsSync(path)) return { ok: false, code: 2, error: `unknown item ${id}; run backlog list` };
     const content = readFileSync(path, 'utf8');
@@ -383,7 +384,7 @@ export function mutateItem(proj, id, fn, { failOpenSetup = false } = {}) {
     if (!res.ok) return res;
     if (res.content !== undefined && res.content !== content) writeAtomic(path, setFm(res.content, { touched: new Date().toISOString() }));
     return res;
-  }, { failOpenSetup });
+  }, { failOpenSetup, bank });
 }
 /** @param {string} proj @param {string} id @param {{ date?: string | Date, evidence?: string, branch?: string, checkOwner?: ((owner: string) => string | null | undefined) | null, failOpenLockSetup?: boolean }} [opts] */
 export function closeItem(proj, id, { date, evidence, branch = '', checkOwner = null, failOpenLockSetup = false } = {}) {
@@ -517,12 +518,12 @@ export function nextKeyNum(proj) {
   }
   return max + 1;
 }
-/** @param {string} proj @param {string} ref */
-export function resolveItemId(proj, ref) {
-  if (okId(ref) && existsSync(itemPath(proj, ref))) return ref;
+/** @param {string} proj @param {string} ref @param {string} [bank] */
+export function resolveItemId(proj, ref, bank = BANK) {
+  if (okId(ref) && existsSync(itemPath(proj, ref, bank))) return ref;
   const raw = String(ref || '').trim();
   if (!ITEM_KEY_RE.test(raw)) return null;
-  const want = raw.toUpperCase(), d = bdir(proj);
+  const want = raw.toUpperCase(), d = bdir(proj, bank);
   if (!existsSync(d)) return null;
   for (const f of readdirSync(d).sort()) {
     if (!f.endsWith('.md') || f === 'README.md' || isDir(join(d, f))) continue;

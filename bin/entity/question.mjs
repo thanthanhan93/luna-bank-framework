@@ -1,14 +1,11 @@
 // Question entity: the one owner of the Questions format, parsing dispatcher reply blocks and syncing open questions into backlog items and work/<project>/questions.md. Used by: bin/feature/questions-hook.mjs.
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { isDir, load } from '../infra/fs.mjs';
-import { FM_RE, setFm } from '../infra/frontmatter.mjs';
+import { FM_RE } from '../infra/frontmatter.mjs';
 import { clock, today } from '../infra/time.mjs';
-import { withLock } from '../infra/lock.mjs';
-import { cfg } from '../infra/config.mjs';
-import { cacheRoot, initCacheDir } from './cache.mjs';
-import { ITEM_KEY_RE, bdir, itemPath, mutateItem, okId, resolveItemId, writeAtomic } from './backlog.mjs';
+import { bdir, mutateItem, resolveItemId, sectionBounds, writeAtomic } from './backlog.mjs';
 
 const HEADER_RE = /^Cần anh quyết:?$/;
 const NUMBERED_RE = /^(\d+)\.\s+(.*)$/;
@@ -76,18 +73,6 @@ export function parseBlock(text) {
 /** @param {string} proj @param {string} [bank] */
 export const questionsPath = (proj, bank = BANK) => join(bank, 'work', proj, 'questions.md');
 
-/** @param {string[]} lines @param {string} name */
-function sectionBounds(lines, name) {
-  const re = new RegExp(`^##\\s+${name}\\s*$`, 'i');
-  const start = lines.findIndex(l => re.test(l.trim()));
-  if (start < 0) return null;
-  let end = lines.length;
-  for (let i = start + 1; i < lines.length; i++) {
-    if (/^##\s+/.test(lines[i])) { end = i; break; }
-  }
-  return { start, end };
-}
-
 /** @param {string[]} lines */
 function parseStoredLines(lines) {
   /** @type {{ at: string, text: string, rec: string }[]} */
@@ -97,48 +82,6 @@ function parseStoredLines(lines) {
     if (m) out.push({ at: m[1], text: m[2].trim(), rec: m[3].trim() });
   }
   return out;
-}
-
-/** @param {string} proj @param {string} ref @param {string} bank */
-function resolveRef(proj, ref, bank) {
-  if (!ref) return '';
-  if (bank === BANK) return resolveItemId(proj, ref) || '';
-  if (okId(ref) && existsSync(itemPath(proj, ref, bank))) return ref;
-  const raw = String(ref).trim();
-  if (!ITEM_KEY_RE.test(raw)) return '';
-  const want = raw.toUpperCase();
-  const d = bdir(proj, bank);
-  if (!existsSync(d)) return '';
-  for (const f of readdirSync(d).sort()) {
-    if (!f.endsWith('.md') || f === 'README.md' || isDir(join(d, f))) continue;
-    const k = load(join(d, f))?.fm?.key;
-    if (typeof k === 'string' && k.trim().toUpperCase() === want) return f.slice(0, -3);
-  }
-  return '';
-}
-
-/** @param {string} proj @param {string} id @param {string} bank @param {(content: string) => Record<string, any>} fn */
-function mutateItemAt(proj, id, bank, fn) {
-  if (bank === BANK) return mutateItem(proj, id, fn);
-  const path = itemPath(proj, id, bank);
-  const lockDir = join(cacheRoot(bank), 'backlog', proj, id);
-  initCacheDir(bank);
-  mkdirSync(lockDir, { recursive: true });
-  return withLock(lockDir, () => {
-    if (!existsSync(path)) return { ok: false, code: 2, error: `unknown item ${id}` };
-    const content = readFileSync(path, 'utf8');
-    const res = fn(content);
-    if (!res.ok) return res;
-    if (res.content !== undefined && res.content !== content) {
-      writeAtomic(path, setFm(res.content, { touched: new Date().toISOString() }));
-    }
-    return res;
-  }, {
-    waitMs: cfg('timeouts.lock_wait_ms'),
-    staleMs: cfg('timeouts.lock_stale_ms'),
-    pollMs: cfg('timeouts.lock_poll_ms'),
-    label: `work/${proj}/backlog/${id}.md`,
-  });
 }
 
 /** @param {string} content @param {string[]} lines */
@@ -226,7 +169,7 @@ export function syncQuestions(proj, parsed, { bank = BANK, now = Date.now() } = 
     if (prevAt) updated++;
     else added++;
     const line = formatQuestionLine({ at: prevAt || nowAt, text, rec });
-    const itemId = resolveRef(proj, q.ref, bank);
+    const itemId = resolveItemId(proj, q.ref, bank);
     if (itemId) {
       const list = byItem.get(itemId) || [];
       list.push(line);
@@ -239,7 +182,7 @@ export function syncQuestions(proj, parsed, { bank = BANK, now = Date.now() } = 
   const targetIds = new Set([...itemsWithQuestions, ...byItem.keys()]);
   for (const id of targetIds) {
     const lines = byItem.get(id) || [];
-    mutateItemAt(proj, id, bank, content => ({ ok: true, content: setQuestionsSection(content, lines) }));
+    mutateItem(proj, id, content => ({ ok: true, content: setQuestionsSection(content, lines) }), { bank });
   }
 
   if (unattached.length) {
