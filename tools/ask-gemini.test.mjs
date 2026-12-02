@@ -889,11 +889,11 @@ test('askGemini reports clear timeout/killed diagnostics and does not leak promp
     const secret = 'TOP_SECRET_PROMPT_BODY';
     const timedOut = await runAskGeminiCli(['--no-lock', '--timeout', '2000'], {
       stdin: secret,
-      env: { ORCA_CLI_COMMAND: hangOrca, BANK_GEMINI_ORCA_TIMEOUT_MS: '250' },
+      env: { ORCA_CLI_COMMAND: hangOrca, BANK_GEMINI_ORCA_TIMEOUT_MS: '1500' },
     });
     assert.equal(timedOut.exitCode, EXIT.ERROR);
     assert.match(timedOut.stderr, /orca computer set-value/i);
-    assert.match(timedOut.stderr, /timed out after 250ms/i);
+    assert.match(timedOut.stderr, /timed out after 1500ms/i);
     assert.match(timedOut.stderr, /SIGTERM/);
     assert.ok(!timedOut.stderr.includes(secret));
 
@@ -1221,4 +1221,208 @@ Showing element 39 and its descendants.
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('askGemini rejects missing modelPicker when model is explicit and allows omitted model', async () => {
+  const NO_PICKER_TREE = NEW_CHAT_TREE.replace('\n\t\t\t40 button 4 Neon, Choose model, Secondary Actions: 4 Neon', '');
+  assert.equal(findControl(parseTree(NO_PICKER_TREE), 'modelPicker'), null);
+
+  for (const model of ['hydrogen', 'neon']) {
+    const calls = [];
+    let stateCalls = 0;
+    const res = await askGemini({
+      prompt: 'Reply with PONG 42',
+      model,
+      noLock: true,
+      pollMs: 1,
+      stablePolls: 1,
+      runner: async (args) => {
+        calls.push(args);
+        const cmd = args[1];
+        if (cmd === 'list-apps') return { ok: true, result: { apps: [{ bundleId: 'com.google.GeminiMacOS' }] } };
+        if (cmd === 'list-windows') return { ok: true, result: { windows: [{ id: 91768 }] } };
+        if (cmd === 'get-app-state') {
+          stateCalls++;
+          if (stateCalls === 1) return { ok: true, result: { snapshot: { treeText: NO_PICKER_TREE } } };
+          return { ok: true, result: { snapshot: { treeText: COMPLETED_TREE } } };
+        }
+        if (cmd === 'set-value') return { ok: true, result: { snapshot: { treeText: TYPED_TREE } } };
+        if (cmd === 'click' && args.includes('94')) return { ok: true, result: { snapshot: { treeText: COMPLETED_TREE } } };
+        throw new Error(`unexpected: ${args.join(' ')}`);
+      },
+    });
+    assert.equal(res.exitCode, EXIT.MODEL_UNAVAILABLE, `model=${model} should fail with MODEL_UNAVAILABLE`);
+    assert.match(res.stderr, /model picker/i);
+    assert.ok(!calls.some((a) => a[1] === 'set-value' || a[1] === 'click'), `model=${model} should not submit prompt`);
+  }
+
+  const emptyModelRes = await askGemini({
+    prompt: 'Reply with PONG 42',
+    model: '',
+    noLock: true,
+    runner: async (args) => {
+      throw new Error(`unexpected: ${args.join(' ')}`);
+    },
+  });
+  assert.equal(emptyModelRes.exitCode, EXIT.USAGE);
+
+  let omittedStateCalls = 0;
+  const omittedRes = await askGemini({
+    prompt: 'Reply with PONG 42',
+    noLock: true,
+    pollMs: 1,
+    stablePolls: 1,
+    runner: async (args) => {
+      const cmd = args[1];
+      if (cmd === 'list-apps') return { ok: true, result: { apps: [{ bundleId: 'com.google.GeminiMacOS' }] } };
+      if (cmd === 'list-windows') return { ok: true, result: { windows: [{ id: 91768 }] } };
+      if (cmd === 'get-app-state') {
+        omittedStateCalls++;
+        if (omittedStateCalls === 1) return { ok: true, result: { snapshot: { treeText: NO_PICKER_TREE } } };
+        return { ok: true, result: { snapshot: { treeText: COMPLETED_TREE } } };
+      }
+      if (cmd === 'set-value') return { ok: true, result: { snapshot: { treeText: TYPED_TREE } } };
+      if (cmd === 'click' && args.includes('94')) return { ok: true, result: { snapshot: { treeText: COMPLETED_TREE } } };
+      throw new Error(`unexpected: ${args.join(' ')}`);
+    },
+  });
+  assert.equal(omittedRes.exitCode, EXIT.OK);
+  assert.equal(omittedRes.stdout, 'Summary\nPONG 42\nKey\nValue');
+
+  const dir = mkdtempSync(join(tmpdir(), 'ask-gemini-cli-picker-'));
+  try {
+    const argvLog = join(dir, 'argv.log');
+    const fakeOrca = makeFakeOrca(dir, `
+      import { appendFileSync } from 'node:fs';
+      const args = process.argv.slice(2);
+      appendFileSync(${JSON.stringify(argvLog)}, args.join(' ') + '\\n');
+      const cmd = args[1];
+      const emit = (result) => process.stdout.write(JSON.stringify({ ok: true, result }));
+      if (cmd === 'list-apps') emit({ apps: [{ bundleId: 'com.google.GeminiMacOS' }] });
+      else if (cmd === 'list-windows') emit({ windows: [{ id: 91768 }] });
+      else if (cmd === 'get-app-state') emit({ snapshot: { treeText: ${JSON.stringify(NO_PICKER_TREE)} } });
+      else if (cmd === 'set-value') emit({ snapshot: { treeText: ${JSON.stringify(TYPED_TREE)} } });
+      else if (cmd === 'click') emit({ snapshot: { treeText: ${JSON.stringify(COMPLETED_TREE)} } });
+    `);
+
+    const cliExplicit = await runAskGeminiCli(['--no-lock', '--model', 'neon', 'Reply with PONG 42'], {
+      env: { ORCA_CLI_COMMAND: fakeOrca, BANK_GEMINI_POLL_MS: '1', BANK_GEMINI_STABLE_POLLS_COUNT: '1' },
+    });
+    assert.equal(cliExplicit.exitCode, EXIT.MODEL_UNAVAILABLE);
+    assert.match(cliExplicit.stderr, /model picker/i);
+    assert.ok(!readFileSync(argvLog, 'utf8').includes('set-value'));
+
+    const cliOmitted = await runAskGeminiCli(['--no-lock', 'Reply with PONG 42'], {
+      env: { ORCA_CLI_COMMAND: fakeOrca, BANK_GEMINI_POLL_MS: '1', BANK_GEMINI_STABLE_POLLS_COUNT: '1' },
+    });
+    assert.equal(cliOmitted.exitCode, EXIT.OK, `expected OK when --model omitted, got ${cliOmitted.exitCode}: ${cliOmitted.stderr}`);
+    assert.equal(cliOmitted.stdout.trim(), 'Summary\nPONG 42\nKey\nValue');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('askGemini expands truncated get-app-state subtree to find modelPicker when New chat is already selected', async () => {
+  const TRUNCATED_SELECTED_CHAT = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — New chat", App: Gemini.
+
+0 standard window Gemini — New chat
+\t1 split group
+\t\t5 button (selected) New chat
+\t\t32 menu button Account and settings
+\t\t34 scroll area, Secondary Actions: scroll up, scroll down
+\t\t\t35 text Hi Ya, what’s on your mind?
+\t\t\t36 scroll area, Value: Ask Gemini, Secondary Actions: scroll up, scroll down
+\t\t\t\t37 text entry area (settable) Ask Gemini
+\t\t\t... 4 more not shown (snapshot limit)`;
+
+  const SUBTREE_34_WITH_PICKER = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — New chat", App: Gemini.
+Showing element 34 and its descendants.
+
+34 scroll area, Secondary Actions: scroll up, scroll down
+\t35 text Hi Ya, what’s on your mind?
+\t36 scroll area, Value: Ask Gemini, Secondary Actions: scroll up, scroll down
+\t\t37 text entry area (settable) Ask Gemini
+\t40 button 4 Neon, Choose model, Secondary Actions: 4 Neon`;
+
+  let stateCalls = 0;
+  let expanded34 = false;
+  const res = await askGemini({
+    prompt: 'Reply with PONG 42',
+    model: 'hydrogen',
+    noLock: true,
+    pollMs: 1,
+    stablePolls: 1,
+    runner: async (args) => {
+      const cmd = args[1];
+      if (cmd === 'list-apps') return { ok: true, result: { apps: [{ bundleId: 'com.google.GeminiMacOS' }] } };
+      if (cmd === 'list-windows') return { ok: true, result: { windows: [{ id: 91768 }] } };
+      if (cmd === 'get-app-state') {
+        if (args.includes('--element-index')) {
+          assert.equal(args[args.indexOf('--element-index') + 1], '34');
+          expanded34 = true;
+          return { ok: true, result: { snapshot: { treeText: SUBTREE_34_WITH_PICKER, truncation: { truncated: false } } } };
+        }
+        stateCalls++;
+        if (stateCalls === 1) {
+          return { ok: true, result: { snapshot: { treeText: TRUNCATED_SELECTED_CHAT, truncation: { truncated: true } } } };
+        }
+        return { ok: true, result: { snapshot: { treeText: COMPLETED_TREE } } };
+      }
+      if (cmd === 'click' && args.includes('40')) {
+        return {
+          ok: true,
+          result: {
+            snapshot: {
+              treeText: `${NEW_CHAT_TREE}\n\t\t\t54 popover\n\t\t\t\t56 button Everyday help, 4 Hydrogen\n\t\t\t\t57 button Deeper analysis, 4 Neon`,
+            },
+          },
+        };
+      }
+      if (cmd === 'click' && args.includes('56')) {
+        return {
+          ok: true,
+          result: {
+            snapshot: {
+              treeText: NEW_CHAT_TREE.replace('40 button 4 Neon, Choose model', '40 button 4 Hydrogen, Choose model'),
+            },
+          },
+        };
+      }
+      if (cmd === 'set-value') return { ok: true, result: { snapshot: { treeText: TYPED_TREE } } };
+      if (cmd === 'click' && args.includes('94')) return { ok: true, result: { snapshot: { treeText: COMPLETED_TREE } } };
+      throw new Error(`unexpected: ${args.join(' ')}`);
+    },
+  });
+
+  assert.equal(res.exitCode, EXIT.OK);
+  assert.equal(res.stdout, 'Summary\nPONG 42\nKey\nValue');
+  assert.equal(expanded34, true);
+});
+
+test('askGemini reports quota or missing-input error before checking modelPicker when input is absent', async () => {
+  const NO_INPUT_QUOTA_TREE = `App=com.google.GeminiMacOS (pid 91093)
+Window: "Gemini — Research", App: Gemini.
+
+0 standard window Gemini — Research
+\t1 split group
+\t\t5 button (selected) New chat
+\t\t32 menu button Account and settings
+\t\t34 scroll area, Secondary Actions: scroll up, scroll down
+\t\t\t36 text You’ve reached your usage limit for 4 Neon. Try again later or switch models.`;
+
+  const res = await askGemini({
+    prompt: 'Reply with PONG 42',
+    model: 'hydrogen',
+    noLock: true,
+    runner: async (args) => {
+      const cmd = args[1];
+      if (cmd === 'list-apps') return { ok: true, result: { apps: [{ bundleId: 'com.google.GeminiMacOS' }] } };
+      if (cmd === 'list-windows') return { ok: true, result: { windows: [{ id: 91768 }] } };
+      if (cmd === 'get-app-state') return { ok: true, result: { snapshot: { treeText: NO_INPUT_QUOTA_TREE } } };
+      throw new Error(`unexpected: ${args.join(' ')}`);
+    },
+  });
+  assert.equal(res.exitCode, EXIT.QUOTA_EXCEEDED);
 });

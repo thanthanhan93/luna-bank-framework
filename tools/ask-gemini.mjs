@@ -494,9 +494,12 @@ function findScrollAncestorIndex(nodes, index) {
 
 function hasNeededControls(nodes, context) {
   if (context === 'get-app-state') {
-    return Boolean(findControl(nodes, 'signIn') || (findControl(nodes, 'input') && findControl(nodes, 'newChat')));
+    if (findControl(nodes, 'signIn')) return true;
+    const newChat = findControl(nodes, 'newChat');
+    if (!findControl(nodes, 'input') || !newChat) return false;
+    return !newChat.selected || Boolean(findControl(nodes, 'modelPicker'));
   }
-  if (context === 'open new chat' || context === 'select model') {
+  if (context === 'open new chat' || context === 'select model' || context === 'verify model') {
     return Boolean(findControl(nodes, 'input') && findControl(nodes, 'modelPicker'));
   }
   if (context === 'set prompt') {
@@ -616,11 +619,16 @@ async function resolveSnapshotTree(run, windowId, initialSnapshot, { prompt = ''
   return { nodes, truncated };
 }
 
-async function selectModel(run, windowId, modelKey, initialNodes) {
+async function selectModel(run, windowId, modelKey, initialNodes, { explicitModel = false } = {}) {
   const wanted = MODEL_LABELS[modelKey];
   let nodes = initialNodes;
   let picker = findControl(nodes, 'modelPicker');
-  if (!picker) return nodes;
+  if (!picker) {
+    if (explicitModel) {
+      throw new GeminiError(EXIT.MODEL_UNAVAILABLE, `ask-gemini: model picker not found in window; cannot select model "${wanted}".`);
+    }
+    return nodes;
+  }
   if (stripMeta(picker.text).toLowerCase().includes(wanted.toLowerCase())) return nodes;
 
   let option = findModelOption(nodes, wanted, picker.index, { requirePopover: true });
@@ -665,12 +673,21 @@ async function selectModel(run, windowId, modelKey, initialNodes) {
   return nodes;
 }
 
+function requireInput(nodes, accountName) {
+  const input = findControl(nodes, 'input');
+  if (input) return input;
+  const fail = detectFailureState(nodes, accountName);
+  if (fail) throw new GeminiError(fail.code, fail.message);
+  throw new GeminiError(EXIT.ERROR, 'ask-gemini: Ask Gemini input field not found in window.');
+}
+
 async function runAskGemini(opts) {
   const run = opts.runner ?? ((args, runOpts) => defaultOrcaRunner(args, { ...runOpts, timeoutMs: opts.orcaTimeoutMs ?? cfg('timeouts.gemini_orca_ms') }));
   const timeoutMs = opts.timeoutMs ?? cfg('timeouts.gemini_ms');
   const pollMs = opts.pollMs ?? cfg('timeouts.gemini_poll_ms');
   const stablePolls = opts.stablePolls ?? cfg('timeouts.gemini_stable_polls_count');
-  const modelKey = String(opts.model || 'neon').toLowerCase();
+  const explicitModel = opts.model !== undefined && opts.model !== null;
+  const modelKey = (explicitModel ? String(opts.model) : 'neon').trim().toLowerCase();
   if (!MODEL_LABELS[modelKey]) {
     throw new GeminiError(EXIT.USAGE, `ask-gemini: unsupported model "${opts.model}"; use neon or hydrogen.`);
   }
@@ -695,14 +712,9 @@ async function runAskGemini(opts) {
     accountName = accountName || extractAccountName(nodes);
   }
 
-  nodes = await selectModel(run, windowId, modelKey, nodes);
-
-  const input = findControl(nodes, 'input');
-  if (!input) {
-    const fail = detectFailureState(nodes, accountName);
-    if (fail) throw new GeminiError(fail.code, fail.message);
-    throw new GeminiError(EXIT.ERROR, 'ask-gemini: Ask Gemini input field not found in window.');
-  }
+  requireInput(nodes, accountName);
+  nodes = await selectModel(run, windowId, modelKey, nodes, { explicitModel });
+  const input = requireInput(nodes, accountName);
 
   const setRes = assertOk(
     await run(
@@ -805,7 +817,7 @@ export async function askGemini(opts) {
 }
 
 function parseCliArgs(argv) {
-  let model = 'neon';
+  let model;
   let rawTimeout;
   let noLock = false;
   const positional = [];
