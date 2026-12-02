@@ -19,6 +19,7 @@ import { readSignals } from '../entity/guard-signal.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
 import { cacheRoot, initCacheDir } from '../entity/cache.mjs';
 import { snapshotBank, secretOf } from './sync.mjs';
+import { workerStates, workerFlags } from './worker-state.mjs';
 import { execFile, spawn } from 'node:child_process';
 
 const BANK = realpathSync(BANK0);
@@ -246,12 +247,45 @@ function indexFiles() {
   return { files, meta };
 }
 
+/** @type {Map<string, { at: number, data: ReturnType<typeof workerStates> }>} */
+const workerCache = new Map();
+/** @param {string} proj @param {unknown[]} projItems */
+function cachedWorkerStates(proj, projItems) {
+  const ttl = cfg('serve.worker_cache_ttl_ms');
+  const hit = workerCache.get(proj);
+  if (hit && Date.now() - hit.at < ttl) return hit.data;
+  let data = null;
+  try {
+    data = workerStates(proj, { bank: BANK, items: /** @type {any[]} */ (projItems) });
+  } catch {
+    data = null;
+  }
+  workerCache.set(proj, { at: Date.now(), data });
+  return data;
+}
+
 function uiStateSnapshot() {
   const { files } = indexFiles();
   for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(/** @type {(x: string | undefined) => x is string} */ (/** @type {unknown} */ (Boolean))))) {
-    for (const x of /** @type {Array<{ id: string, todos?: string[], [k: string]: unknown }>} */ (items(p))) {
+    const projItems = /** @type {Array<{ id: string, status?: string, todos?: string[], [k: string]: unknown }>} */ (items(p));
+    const ws = projItems.some(x => x.status === 'running') ? cachedWorkerStates(p, projItems) : null;
+    for (const x of projItems) {
       const f = files.find(f => f.p === itemRel(p, x.id));
-      if (f && f.state !== 'done') Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: firstBlockedReason(x.todos) });
+      if (f && f.state !== 'done') {
+        Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: firstBlockedReason(x.todos) });
+        if (ws && x.status === 'running') {
+          const summary = ws.get(x.id) ?? { leads: [] };
+          f.workers = {
+            leads: summary.leads.map(l => ({
+              role: l.role,
+              state: l.state,
+              worktree: l.worktree,
+              children: (l.children || []).map(c => ({ role: c.role, state: c.state, worktree: c.worktree })),
+            })),
+            flags: workerFlags(summary, x.status),
+          };
+        }
+      }
     }
     for (const d of doneItems(p, Infinity)) {
       const f = files.find(f => f.p === `work/${p}/backlog/done/${d.id}-${d.date}.md`);

@@ -1968,6 +1968,19 @@ table.fm tr:last-child td {
 .kcard-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
 .kcard-chips .chip { flex-shrink: 1; min-width: 0; }
 .kcard-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--text-faint); }
+.worker-box { margin-top: 2px; border-top: 1px solid var(--border-subtle); padding-top: 6px; display: flex; flex-direction: column; gap: 5px; }
+.worker-summary { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; text-align: left; border: 1px solid var(--border-subtle); background: var(--bg); color: var(--text-muted); border-radius: var(--radius-sm); padding: 4px 7px; font: inherit; font-size: 11px; font-family: var(--font-mono); cursor: pointer; }
+.worker-summary:hover { border-color: var(--primary-border); background: var(--hover); }
+.worker-summary.is-alert { color: var(--danger); }
+.worker-list { display: none; flex-direction: column; gap: 4px; padding-left: 6px; border-left: 2px solid var(--border); }
+.worker-box.open .worker-list { display: flex; }
+.worker-row { display: flex; flex-direction: column; gap: 2px; font-size: 11px; padding: 3px 6px; border-radius: 4px; background: var(--bg); }
+.worker-row-main { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.worker-role { font-weight: 600; font-family: var(--font-mono); color: var(--text); }
+.worker-wt { font-size: 10px; font-family: var(--font-mono); color: var(--text-faint); overflow-wrap: anywhere; }
+.w-st-done { color: var(--state-done); }
+.w-st-run { color: var(--primary); }
+.w-st-fail { color: var(--danger); font-weight: 600; }
 .group-label { font-size: 11px; font-weight: 700; color: var(--text-muted); margin: 4px 2px 0; }
 .showall { border: 0; background: none; color: var(--primary); font: inherit; font-size: 12px; padding: 4px; cursor: pointer; text-align: left; }
 .showall:hover { text-decoration: underline; }
@@ -3142,6 +3155,49 @@ function isRecentDone(f) {
   return Date.UTC(+m[1], +m[2] - 1, +m[3]) >= todayMs - DONE_DAYS * 86400000;
 }
 
+const WORKER_LIVE_STATES = new Set(['live', 'ready', 'running']);
+const WORKER_FAIL_STATES = new Set(['failed', 'stopped']);
+const workerIcon = st => st === 'succeeded' ? '\u2714' : WORKER_FAIL_STATES.has(st) ? '\u2716' : '\u25cf';
+const workerStateCls = st => st === 'succeeded' ? 'w-st-done' : WORKER_FAIL_STATES.has(st) ? 'w-st-fail' : 'w-st-run';
+
+function workerBoxEl(lead) {
+  const children = lead.children || [];
+  const ok = children.filter(c => c.state === 'succeeded').length;
+  const live = children.filter(c => WORKER_LIVE_STATES.has(c.state)).length;
+  const fail = children.filter(c => WORKER_FAIL_STATES.has(c.state)).length;
+  const parts = [];
+  if (ok) parts.push(`${ok} \u2714`);
+  if (live) parts.push(`${live} \u25cf`);
+  if (fail) parts.push(`${fail} \u2716`);
+  const summaryText = `lead ${workerIcon(lead.state)} ${lead.state || ''} \u00b7 ${children.length} worker${parts.length ? ': ' + parts.join(' ') : ''}`;
+  const isAlert = WORKER_FAIL_STATES.has(lead.state) || fail > 0;
+  const box = el('div', null, 'worker-box');
+  box.setAttribute('data-worker-box', '');
+  const btn = el('button', null, 'worker-summary' + (isAlert ? ' is-alert' : ''));
+  btn.type = 'button';
+  btn.setAttribute('aria-expanded', 'false');
+  const chev = el('span', '\u25b8');
+  btn.append(el('span', summaryText), chev);
+  const list = el('div', null, 'worker-list');
+  for (const c of children) {
+    const row = el('div', null, 'worker-row');
+    const main = el('div', null, 'worker-row-main');
+    main.append(el('span', c.role || '?', 'worker-role'), el('span', `${workerIcon(c.state)} ${c.state || ''}`, workerStateCls(c.state)));
+    row.append(main);
+    if (c.worktree && c.worktree !== lead.worktree) row.append(el('div', c.worktree, 'worker-wt'));
+    list.append(row);
+  }
+  btn.onclick = e => {
+    e.stopPropagation();
+    const open = box.classList.toggle('open');
+    btn.setAttribute('aria-expanded', String(open));
+    chev.textContent = open ? '\u25be' : '\u25b8';
+  };
+  btn.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
+  box.append(btn, list);
+  return box;
+}
+
 function kanbanCard(f) {
   const st = itemStateOf(f), flags = f.flags || [];
   let cls = 'kcard';
@@ -3174,6 +3230,7 @@ function kanbanCard(f) {
   chips.append(...flagChips(f));
   card.append(chips);
   if (st === 'blocked' && f.blockedReason) card.append(el('div', '\u26d4 ' + f.blockedReason, 'why'));
+  if (f.workers?.leads?.length) for (const lead of f.workers.leads) card.append(workerBoxEl(lead));
   const meta = el('div', null, 'kcard-meta');
   meta.append(el('span', ($('s').value === 'modified' ? f.mtime : f.created) || '', 'f-date'));
   if (f.idleTier && st !== 'done') meta.append(chip(`idle ${f.idle}d`, 'chip-idle-' + f.idleTier));
