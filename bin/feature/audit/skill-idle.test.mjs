@@ -104,7 +104,7 @@ test('idleReport: missed, too-new, no-session, and no-match-command ok statuses'
   const byName = Object.fromEntries(idleReport({ bank, weeks: 4 }).map(r => [r.skill, r]));
 
   assert.equal(byName['missed-skill'].status, 'missed');
-  assert.equal(byName['missed-skill'].label, null);
+  assert.equal(byName['missed-skill'].label, 'description fix');
   assert.equal(byName['missed-skill'].idleWeeks, 0);
   assert.equal(byName['missed-skill'].misses, 1);
 
@@ -153,7 +153,7 @@ test('idleReport: load resets idle run, sessionless week neither counts nor brea
 
   for (const w of ['2026-W38', '2026-W39', '2026-W40', '2026-W41', '2026-W42', '2026-W43']) {
     if (w !== '2026-W41') addSession(bank, w, `s-${w}`);
-    addSkillUse(bank, w, 'global', 'reset-by-load', { loads: 0, subLoads: w === '2026-W40' ? 1 : 0 });
+    addSkillUse(bank, w, 'global', 'reset-by-load', { loads: w === '2026-W40' ? 1 : 0, subLoads: w === '2026-W40' ? 1 : 0 });
     addSkillUse(bank, w, 'global', 'skip-no-session', { loads: 0, subLoads: 0, sessions: 1, misses: 0 });
   }
 
@@ -189,4 +189,45 @@ test('CLI: bank audit skill-idle supports --bank and --weeks override', () => {
   const outOverride = JSON.parse(rOverride.stdout);
   assert.equal(outOverride[0].status, 'idle');
   assert.equal(outOverride[0].label, 'add match-command');
+});
+
+test('idleReport: opencode root with agent build counts, opencode child does not, claude-code main vs other', () => {
+  const bank = tmp('skill-idle-platform-');
+  mkSkill(bank, 'proj-opencode-root', 'oc-root-skill', { created: '2026-09-01' });
+  mkSkill(bank, 'proj-opencode-child', 'oc-child-skill', { created: '2026-09-01' });
+  mkSkill(bank, 'proj-cc-main', 'cc-main-skill', { created: '2026-09-01' });
+  mkSkill(bank, 'proj-cc-other', 'cc-other-skill', { created: '2026-09-01' });
+
+  for (const w of ['2026-W40', '2026-W41', '2026-W42', '2026-W43']) {
+    addSession(bank, w, `oc-r-${w}`, { platform: 'opencode', project: 'proj-opencode-root', parent: null, agent: 'build' });
+    addSession(bank, w, `oc-c-${w}`, { platform: 'opencode', project: 'proj-opencode-child', parent: `oc-r-${w}`, agent: 'build' });
+    addSession(bank, w, `cc-m-${w}`, { platform: 'claude-code', project: 'proj-cc-main', parent: null, agent: 'main' });
+    addSession(bank, w, `cc-o-${w}`, { platform: 'claude-code', project: 'proj-cc-other', parent: null, agent: 'reviewer' });
+    addSkillUse(bank, w, 'proj-opencode-root', 'oc-root-skill', { loads: 0, subLoads: 0 });
+    addSkillUse(bank, w, 'proj-opencode-child', 'oc-child-skill', { loads: 0, subLoads: 0 });
+    addSkillUse(bank, w, 'proj-cc-main', 'cc-main-skill', { loads: 0, subLoads: 0 });
+    addSkillUse(bank, w, 'proj-cc-other', 'cc-other-skill', { loads: 0, subLoads: 0 });
+  }
+
+  const byName = Object.fromEntries(idleReport({ bank, weeks: 4 }).map(r => [r.skill, r]));
+
+  assert.equal(byName['oc-root-skill'].sessionWeeks, 4);
+  assert.equal(byName['oc-child-skill'].sessionWeeks, 0);
+  assert.equal(byName['cc-main-skill'].sessionWeeks, 4);
+  assert.equal(byName['cc-other-skill'].sessionWeeks, 0);
+});
+
+test('idleReport: too-new skill with match-command and misses > 0 is missed with label description fix', () => {
+  const bank = tmp('skill-idle-too-new-missed-');
+  mkSkill(bank, 'global', 'new-missed', { created: '2026-10-15', matchCommand: '^nm' });
+
+  for (const w of ['2026-W42', '2026-W43']) {
+    addSession(bank, w, `s-${w}`);
+    addSkillUse(bank, w, 'global', 'new-missed', { loads: 0, subLoads: 0, sessions: 1, misses: w === '2026-W43' ? 2 : 0 });
+  }
+
+  const [row] = idleReport({ bank, weeks: 4 });
+  assert.equal(row.status, 'missed');
+  assert.equal(row.label, 'description fix');
+  assert.equal(row.misses, 2);
 });

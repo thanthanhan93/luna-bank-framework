@@ -7,6 +7,9 @@ import { learnedSkills, matchCommand } from '../../entity/skill.mjs';
 
 const USAGE = 'usage: bank.mjs audit skill-idle [--weeks <n>] [--bank <dir>] [--json]';
 
+/** @param {{ platform: string, agent?: string | null, parent?: string | null }} r */
+const isRootRow = r => (r.platform === 'claude-code' ? !r.agent || r.agent === 'main' : !r.parent);
+
 /**
  * @param {any[]} rows
  * @returns {{ all: Map<string, Set<string>>, byProj: Map<string, Map<string, Set<string>>> }}
@@ -18,7 +21,7 @@ function indexRootSessions(rows) {
   const byProj = new Map();
   for (const r of rows) {
     if (r.kind !== 'session-cost' || !r.week) continue;
-    if ((r.parent ?? null) !== null || (r.agent != null && r.agent !== 'main')) continue;
+    if (!isRootRow(r)) continue;
     const id = `${r.platform}|${r.session}`;
     let wAll = all.get(r.week);
     if (!wAll) { wAll = new Set(); all.set(r.week, wAll); }
@@ -59,16 +62,18 @@ function hasMatchCmd(fm) {
  */
 function classify(weeks, n, sessionWeeks, idleWeeks, misses, hasMatchCommand) {
   let status = 'ok';
-  if (weeks < n) status = 'too-new';
-  else if (sessionWeeks === 0) status = 'no-session';
-  else if (idleWeeks >= n) status = 'idle';
+  if (weeks >= n && sessionWeeks > 0 && idleWeeks >= n) status = 'idle';
   else if (misses !== null && misses > 0) status = 'missed';
+  else if (weeks < n) status = 'too-new';
+  else if (sessionWeeks === 0) status = 'no-session';
 
   let label = /** @type {string | null} */ (null);
   if (status === 'idle') {
     if (!hasMatchCommand) label = 'add match-command';
     else if ((misses ?? 0) > 0) label = 'description fix';
     else label = 'remove';
+  } else if (status === 'missed') {
+    label = 'description fix';
   }
   return { status, label };
 }
@@ -79,7 +84,7 @@ function classify(weeks, n, sessionWeeks, idleWeeks, misses, hasMatchCommand) {
 export function idleReport({ bank = BANK, weeks = cfg('windows.skill_idle_weeks') } = {}) {
   const history = readHistory(bank);
   const sessions = indexRootSessions(history);
-  /** @type {Map<string, Map<string, { loads: number, subLoads: number, misses: number | null }>>} */
+  /** @type {Map<string, Map<string, { loads: number, misses: number | null }>>} */
   const useBySkill = new Map();
   for (const r of history) {
     if (r.kind !== 'skill-use' || !r.week) continue;
@@ -88,7 +93,6 @@ export function idleReport({ bank = BANK, weeks = cfg('windows.skill_idle_weeks'
     if (!byWeek) { byWeek = new Map(); useBySkill.set(key, byWeek); }
     byWeek.set(r.week, {
       loads: r.loads ?? 0,
-      subLoads: r.subLoads ?? 0,
       misses: r.misses ?? null,
     });
   }
@@ -107,7 +111,7 @@ export function idleReport({ bank = BANK, weeks = cfg('windows.skill_idle_weeks'
     let missesSum = 0;
 
     for (const [week, row] of entries) {
-      const weekLoads = row.loads + row.subLoads;
+      const weekLoads = row.loads;
       loads += weekLoads;
       if (row.misses !== null) missesSum += row.misses;
       if (!hasInScopeSession(scope, week, sessions)) continue;
