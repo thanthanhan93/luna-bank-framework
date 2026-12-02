@@ -3,9 +3,9 @@ import { closeLogFile } from '../feature/log-close.mjs';
 export default {
   needsBank: false,
   stdin: false,
-  run([file]) {
+  run([file], ctx) {
     if (!file) {
-      console.error('usage: bank.mjs log-close <file>');
+      console.error(ctx.usage);
       return 0;
     }
     try {
