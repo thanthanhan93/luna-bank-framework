@@ -48,6 +48,14 @@ flowchart LR
 
     [:octicons-arrow-right-24: Memory Bank](memory-bank.md)
 
+-   :material-book-open-page-variant-outline:{ .lg } **Wiki**
+
+    ---
+
+    Personal knowledge base in the Karpathy LLM Wiki pattern at `~/bank/wiki`, separate from the five bank layers.
+
+    [:octicons-arrow-right-24: Wiki](wiki.md)
+
 -   :material-monitor-dashboard:{ .lg } **Bank UI**
 
     ---
