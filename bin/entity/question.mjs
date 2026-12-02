@@ -1,4 +1,4 @@
-// Question entity: the one owner of the Questions format, parsing dispatcher reply blocks and syncing open questions into backlog items and work/<project>/questions.md. Used by: bin/feature/questions-hook.mjs.
+// Question entity: the one owner of the Questions format, parsing dispatcher reply blocks and syncing open questions into backlog items and work/<project>/questions.md. Used by: bin/feature/questions-hook.mjs, bin/feature/serve.mjs.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';

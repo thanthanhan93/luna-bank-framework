@@ -2593,6 +2593,7 @@ function syncMeasures() {
 async function load() {
   const p = (async () => {
     S = await (await api('/api/state')).json();
+    questionsState.fetchedAt = 0;
     S.files = S.files.map(([dir, name, flags, rest]) => {
       const p = S.dirs[dir] + '/' + name;
       return { ...rest, p, tracked: !!(flags & 1), ...((flags & 6) ? { curated: !!(flags & 2) } : {}), dir: p.startsWith('skills/') ? p.split('/').slice(0, 2).join('/') : S.dirs[dir] };

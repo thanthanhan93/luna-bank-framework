@@ -2910,3 +2910,38 @@ test('serve.html: kanban questions tab shows load error when /api/questions fail
     await dom?.settled().catch(() => {});
   }
 });
+
+test('serve.html: focus reload invalidates questions cache and updates panel and badges', async () => {
+  const { bank, base } = useBank();
+  const dNew = today(new Date(Date.now() - 86400000));
+  put(bank, 'work/alpha/backlog/a-one.md', `---\ncreated: ${dNew}\nstatus: running\nkey: ALP-1\n---\n# Alpha One\n\n## Questions\n- ${dNew} 12:00 | Pending Q | Đề xuất: Rec 1\n`);
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    /** @type {DomNode} */ (dom.byId.get('rail-btn-questions')).click();
+    await dom.settled();
+
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-q-count')).textContent, '1');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('sb-q-count')).textContent, '1');
+    assert.ok(/** @type {DomNode} */ (dom.byId.get('sb-panel-questions')).textAll().includes('Pending Q'));
+
+    put(bank, 'work/alpha/backlog/a-one.md', `---\ncreated: ${dNew}\nstatus: running\nkey: ALP-1\n---\n# Alpha One\n`);
+    dom.win.dispatchEvent(new dom.ctx.Event('focus'));
+    await dom.settled();
+
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-q-count')).textContent, '0');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-q-count')).classList.contains('empty'), true);
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('sb-q-count')).textContent, '0');
+    const panel = /** @type {DomNode} */ (dom.byId.get('sb-panel-questions'));
+    assert.equal(panel.textAll().includes('Pending Q'), false);
+    assert.ok(panel.textAll().includes('Không có câu hỏi nào đang chờ.'));
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
