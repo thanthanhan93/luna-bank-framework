@@ -54,6 +54,7 @@ export const MEASURES = [
   { name: 'rule-skill-stock', load: () => import('./measure/rule-skill-stock.mjs') },
   { name: 'rule-skill-stock-flow', load: () => import('./measure/rule-skill-stock-flow.mjs') },
   { name: 'role-model-cost-week', load: () => import('./measure/role-model-cost-week.mjs') },
+  { name: 'tokens-by-role-week', load: () => import('./measure/tokens-by-role-week.mjs') },
   { name: 'unit-minutes-by-role', load: () => import('./measure/unit-minutes-by-role.mjs') },
   { name: 'silent-exits-by-role', load: () => import('./measure/silent-exits-by-role.mjs') },
 ];

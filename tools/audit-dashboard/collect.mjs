@@ -20,6 +20,7 @@ const MEASURES_META = [
   { id: 'sessions-per-cli-role-week', tab: 'overview', section: 'breakdown', q: 'CLI và role nào chạy nhiều session nhất trong tuần?', qEn: 'Which CLIs and roles run the most sessions per week?', unitLabel: 'Trái: session / tuần theo CLI · Phải: tuần hiện tại theo CLI x role', unitLabelEn: 'Left: sessions / week by CLI · Right: current week by CLI x role', good: 'steady', goodLabel: 'tốt = tỉ lệ ổn định', goodLabelEn: 'good = steady share', unit: 'session', mode: 'sum-all' },
   { id: 'cost-by-model', tab: 'overview', section: 'breakdown', q: 'Chi phí session mỗi tuần chia theo model ra sao?', qEn: 'How does weekly session cost split by model?', unitLabel: 'Trục X: tuần · Trục Y: USD ($)', unitLabelEn: 'X-axis: weeks · Y-axis: USD ($)', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'USD', mode: 'sum-all' },
   { id: 'role-model-cost-week', tab: 'overview', section: 'breakdown', q: 'Chi phí tuần theo nhóm role và model ra sao?', qEn: 'How does weekly cost split by role group and model?', unitLabel: 'Bảng theo CLI (role x model, $/session, item, độ phủ) & xu hướng theo role', unitLabelEn: 'Per-CLI tables (role x model, $/session, item, coverage) & trend by role', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'USD', mode: 'role-model-cost' },
+  { id: 'tokens-by-role-week', tab: 'overview', section: 'breakdown', q: 'Token mới (fresh tokens) mỗi tuần theo role và backlog item?', qEn: 'Weekly fresh tokens by role and backlog item?', unitLabel: 'Bảng CLI x role & bảng theo item (in + out + cacheWrite)', unitLabelEn: 'CLI x role & per-item tables (in + out + cacheWrite)', good: 'steady', goodLabel: 'chỉ để xem, không có ngưỡng', goodLabelEn: 'for reading only, no bar', unit: 'tokens', mode: 'tokens-by-role' },
   { id: 'cost-by-project', tab: 'overview', section: 'breakdown', q: 'Project nào tiêu tốn nhiều chi phí session nhất?', qEn: 'Which projects burn the most session cost?', unitLabel: 'Tổng chi phí theo project (USD)', unitLabelEn: 'Total cost by project (USD)', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'USD', mode: 'sum-all' },
 
   { id: 'curate-failed-run-share', tab: 'curate', section: 1, q: 'Tỉ lệ run curate thất bại?', qEn: 'Share of curate runs failing?', unitLabel: '% run fail', unitLabelEn: '% failed runs', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: '%', scale: 100, mode: 'main-breakdown' },
@@ -493,6 +494,11 @@ function summarizePeriodValue(meta, rows, period) {
     const covPerCli = rows.filter(r => r.id.startsWith(`${meta.id}.coverage.role.`));
     const rootN = cov?.n ?? (covPerCli.length ? covPerCli.reduce((s, r) => s + (r.n ?? 0), 0) : costRows.reduce((s, r) => s + (r.n ?? 0), 0));
     return { value: costRows.reduce((s, r) => s + r.value, 0), n: rootN };
+  }
+  if (mode === 'tokens-by-role') {
+    const roleRows = valid.filter(r => !r.id.startsWith(`${meta.id}.item.`));
+    if (!roleRows.length) return { value: null, n: 0 };
+    return { value: roleRows.reduce((s, r) => s + r.value, 0), n: roleRows.reduce((s, r) => s + (r.n ?? 0), 0) };
   }
   if (mode === 'start-composition') {
     const totals = new Map();
