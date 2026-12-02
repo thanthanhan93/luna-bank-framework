@@ -45,7 +45,7 @@ function stripWorkspacePrefix(workspace) {
 /** @param {string} proj @param {{ bank?: string, orca?: (args: string[]) => any, items?: any[] }} [opts] */
 export function workerStates(proj, { bank = BANK, orca = orcaJson, items } = {}) {
   const listRes = orca(['orchestration', 'worker-list']);
-  if (!listRes || !Array.isArray(listRes.workers)) return new Map();
+  if (!listRes || !Array.isArray(listRes.workers)) return null;
 
   const itemList = items ?? readBacklogItems(proj, { states: false });
   const byCheckout = new Map();
@@ -63,15 +63,14 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items } = {})
     return byCheckout.get(worktree) || '';
   };
 
-  const joined = [];
+  const workers = [];
   for (const w of listRes.workers) {
     if (!w?.dispatchId) continue;
     const worktree = stripWorkspacePrefix(w.workspace);
     const itemId = resolveItemId(worktree);
-    if (!itemId) continue;
-    joined.push({ ...w, worktree, itemId });
+    workers.push({ ...w, worktree, itemId });
   }
-  if (!joined.length) return new Map();
+  if (!workers.some(w => w.itemId)) return new Map();
 
   let diskCache = null;
   let diskDirty = false;
@@ -111,11 +110,12 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items } = {})
   const leadsById = new Map();
   const children = [];
 
-  for (const w of joined) {
+  for (const w of workers) {
     const show = fetchShow(w);
     if (!show) continue;
     const role = roleByDispatch.get(w.dispatchId) || '?';
     if (show.depth === 1) {
+      if (!w.itemId) continue;
       const lead = { dispatchId: w.dispatchId, role, state: w.state, liveness: w.liveness, worktree: w.worktree, children: [] };
       leadsById.set(w.dispatchId, lead);
       let entry = out.get(w.itemId);

@@ -100,7 +100,7 @@ async function listVerb(/** @type {BacklogCtx} */ X) {
   const ws = workerStates(X.proj, { items: all });
   const openIds = new Set(all.map(x => x.id));
   for (const x of all) {
-    const wf = workerFlags(ws.get(x.id), x.status);
+    const wf = ws ? workerFlags(ws.get(x.id) ?? { leads: [] }, x.status) : [];
     console.log(itemLine(wf.length ? { ...x, flags: [...(x.flags || []), ...wf] } : x));
     if (x.parent) console.log(`    parent: ${x.parent} (${openIds.has(x.parent) ? 'open' : 'closed'})`);
     if (x.status === 'blocked') {

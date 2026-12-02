@@ -58,7 +58,7 @@ test('workerStates: nested worktree joins to outer item, child joins to lead, mi
     };
 
     const map = workerStates('p', { bank, orca, items });
-    assert.deepEqual(showCalls, ['d-lead', 'd-child']);
+    assert.deepEqual(showCalls, ['d-lead', 'd-child', 'd-other']);
     assert.equal(map.size, 1);
     const summary = map.get('item-outer');
     assert.equal(summary.leads.length, 1);
@@ -83,12 +83,65 @@ test('workerStates: nested worktree joins to outer item, child joins to lead, mi
   }
 });
 
-test('workerStates: null orca returns empty Map and workerFlags returns []', () => {
+test('workerStates: null orca returns null and workerFlags returns []', () => {
   const bank = makeBank();
   try {
     const map = workerStates('p', { bank, orca: () => null, items: [{ id: 'a', owner: 'LBF-1', checkout: '/repo', status: 'running' }] });
+    assert.equal(map, null);
+    assert.deepEqual(workerFlags(map, 'running'), []);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('workerStates: sibling-worktree child attaches to its lead; unknown-creator child ignored', () => {
+  const bank = makeBank();
+  try {
+    writeClaim(bank, 'p', 'LBF-36', 'LBF-36', '/repo/.worktrees/LBF-36');
+    const items = [{ id: 'LBF-36', owner: 'LBF-36', checkout: '/repo/.worktrees/LBF-36', status: 'running' }];
+    const orca = args => {
+      if (args[1] === 'worker-list') {
+        return {
+          workers: [
+            { dispatchId: 'd-lead', state: 'running', liveness: 'live', workspace: 'ws1::/repo/.worktrees/LBF-36' },
+            { dispatchId: 'd-sib', state: 'running', liveness: 'live', workspace: 'ws1::/repo/.worktrees/LBF-36-impl' },
+            { dispatchId: 'd-orphan', state: 'failed', liveness: 'dead', workspace: 'ws2::/repo/.worktrees/ORPHAN' },
+          ],
+        };
+      }
+      if (args[1] === 'worker-show') {
+        const id = args[3];
+        if (id === 'd-lead') return { dispatch: { depth: 1, creatorDispatchId: null } };
+        if (id === 'd-sib') return { dispatch: { depth: 2, creatorDispatchId: 'd-lead' } };
+        if (id === 'd-orphan') return { dispatch: { depth: 2, creatorDispatchId: 'd-unknown' } };
+      }
+      return null;
+    };
+
+    const map = workerStates('p', { bank, orca, items });
+    assert.ok(map instanceof Map);
+    const summary = map.get('LBF-36');
+    assert.equal(summary.leads.length, 1);
+    assert.deepEqual(summary.leads[0].children, [
+      { dispatchId: 'd-sib', role: '?', state: 'running', liveness: 'live', worktree: '/repo/.worktrees/LBF-36-impl' },
+    ]);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('workerStates: Orca up + running item with no workers -> no live worker', () => {
+  const bank = makeBank();
+  try {
+    const map = workerStates('p', {
+      bank,
+      orca: args => (args[1] === 'worker-list' ? { workers: [] } : null),
+      items: [{ id: 'item-1', owner: 'LBF-1', checkout: '/repo/.worktrees/LBF-1', status: 'running' }],
+    });
+    assert.ok(map instanceof Map);
     assert.equal(map.size, 0);
-    assert.deepEqual(workerFlags(map.get('a'), 'running'), []);
+    assert.deepEqual(workerFlags(map.get('item-1') ?? { leads: [] }, 'running'), ['no live worker']);
+    assert.deepEqual(workerFlags({ leads: [] }, 'ready'), []);
   } finally {
     rmSync(bank, { recursive: true, force: true });
   }
