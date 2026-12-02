@@ -42,7 +42,7 @@ test('bank.mjs --help and -h print grouped top-level usage to stdout and exit 0'
     assert.ok(idx > pos, `heading out of order or missing: ${h}`);
     pos = idx;
   }
-  const cmdLines = out.split('\n').filter(l => /^  [a-z]/.test(l));
+  const cmdLines = out.split('\n').filter(l => /^ {2}[a-z]/.test(l));
   assert.equal(cmdLines.length, COMMANDS.length);
   for (const c of COMMANDS) {
     assert.ok(cmdLines.some(l => l.startsWith(`  ${c.name} `) && l.includes(c.summary)), `missing or malformed line for ${c.name}`);
