@@ -200,8 +200,8 @@ export const COMMANDS = [
   },
   {
     name: 'ledger-hook',
-    group: 'admin',
-    summary: 'record dispatch and outcome hook events',
+    group: 'hooks',
+    summary: 'record dispatch and outcome events in the ledger',
     help: ['--cli <claude|opencode|agy> < hook.json   record hook event to ledger'],
     load: () => import('./cmd/ledger-hook.mjs'),
   },
