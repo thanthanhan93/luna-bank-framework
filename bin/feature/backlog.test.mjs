@@ -758,6 +758,27 @@ test('backlog claim --branch --checkout: delegated claim from main checkout, ide
   assert.match(conflict.stdout, /d taken by feat-dc/);
 });
 
+test('backlog claim --branch: warns on a non-item branch name, silent for <id> and <key>-<id>', async () => {
+  const bank = SHARED_BANK, repo = mkrepo('bn1'), wt = join(tmp(), 'wt-bn');
+  g(repo, 'worktree', 'add', '-q', wt, '-b', 'LBF-60-some-item');
+  put(bank, 'work/bn1/backlog/some-item.md', '---\nkey: LBF-60\nstatus: ready\n---\n# Some item\nIntent: x\n');
+  put(bank, 'work/bn1/backlog/plain-item.md', '---\nstatus: ready\n---\n# Plain\nIntent: x\n');
+
+  const warned = await bl(repo, 'claim', 'some-item', '--branch', 'totally-other', '--checkout', wt);
+  assert.equal(warned.status, 0, warned.stderr);
+  assert.match(warned.stderr, /warning: --branch 'totally-other' is neither 'some-item' nor 'LBF-60-some-item'/);
+  assert.equal((await bl(repo, 'release', 'some-item', '--force')).status, 0);
+
+  const keyed = await bl(repo, 'claim', 'some-item', '--branch', 'LBF-60-some-item', '--checkout', wt);
+  assert.equal(keyed.status, 0, keyed.stderr);
+  assert.equal(keyed.stderr, '');
+  assert.equal((await bl(repo, 'release', 'some-item', '--force')).status, 0);
+
+  const plain = await bl(repo, 'claim', 'plain-item', '--branch', 'plain-item', '--checkout', wt);
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(plain.stderr, '');
+});
+
 test('backlog done: sets status done, clears waits-on, preserves Notes and Comments', async () => {
   const bank = SHARED_BANK, repo = mkrepo('dn1');
   put(bank, 'work/dn1/backlog/x.md', '---\ncreated: 2026-11-21\nkind: feat\nstatus: todo\nwaits-on: cond\n---\n# X\nIntent: ship\n## Notes\nhandoff\n## Comments\n- 2026-11-21 10:00 dispatcher: ok\n');

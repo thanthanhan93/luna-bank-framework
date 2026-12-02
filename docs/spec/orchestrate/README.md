@@ -12,7 +12,7 @@ Shared terms (item, item link, item status, log) are owned by `prompts/protocol/
 - **Dispatcher**: the lead of a multi-item run; the only writer of item status.
 - **Owner (of a unit)**: the in-session subagent or Orca worker that implements one unit; for a multi-item run, an Orca lead per item.
 - **Preset**: the session's choice of which CLI runs each role.
-- **Item worktree**: `.worktrees/<branch>` on its own branch from `origin/<default-branch>`; it is the PR branch.
+- **Item worktree**: `.worktrees/<key>-<id>` on branch `<key>-<id>` from `origin/<default-branch>` (`<key>` from item frontmatter, used as stored; unkeyed item: `.worktrees/<id>` on branch `<id>`); it is the PR branch.
 - **Pstack**: the external pstack plugin, pinned by `prompts/pstack/version`; `poteto-mode` is its lead skill.
 
 ## Owners
@@ -86,7 +86,7 @@ Trigger/Input: a unit of work ready to delegate.
 | effort choice | any dispatch | one `DEFAULT: effort <level> for <unit> - <reason>` backlog comment | none | prompt: `prompts/pstack/bank.md` § Bank bridge, `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
 | file-writing delegate | normal | exclusive `.worktrees/<branch>` named in the brief, spawned without `isolation` | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
 | Agent call | `isolation` set and the type is a framework role or Explore, or the brief names `.worktrees/` (Claude Code) | `isolation` stripped, other fields kept | none | test: bin/feature/agent-isolation.test.mjs "agent-isolation: strips isolation for read-only and implementer tiers even without an item path"; test: bin/feature/agent-isolation.test.mjs "agent-isolation: strips isolation when the brief names an item worktree, keeps every other field" |
-| multi-item run | one owner per ready item | Orca Claude lead per item in `.worktrees/<id>`, claimed by the dispatcher with `--branch --checkout` | a stuck or failed owner is replaced by a fresh Orca worker on the same worktree | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
+| multi-item run | one owner per ready item | Orca Claude lead per item in `.worktrees/<key>-<id>` (`<id>` when unkeyed), claimed by the dispatcher with `--branch --checkout` | a stuck or failed owner is replaced by a fresh Orca worker on the same worktree | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
 | status write | dispatcher | `running` with `assignee:` and `--dispatch` when an owner starts | owners only comment, never run `backlog status` | prompt: `prompts/pstack/bank.md` § Bank bridge; test: bin/feature/backlog.test.mjs "backlog status: validates transitions, assignee, waits-on, intent, blocked comment, dispatch; works on claimed items" |
 | `agy` worker | stops on quota | dispatcher switches account, restarts the unit, records a `DEFAULT:` comment | running workers keep the old account | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
 | subagent | Agent call from a subagent | blocked | the subagent does the work or reports back | none (bank guard `no-nested-subagent`) |
