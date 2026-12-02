@@ -2336,3 +2336,84 @@ exit 1
     srv.srv.kill();
   }
 });
+test('serve.html: kanban right sidebar rail closed by default, opens on clicked tab, persists state, folds triage/done under 1600px without mutating cols', async () => {
+  const { bank, base } = useBank();
+  const recentDoneDate = today(new Date(Date.now() - 3 * 86400000));
+  put(bank, 'work/p/backlog/triage-a.md', '---\ncreated: 2026-11-20\nstatus: triage\n---\n# Triage A\n');
+  put(bank, `work/p/backlog/done/recent-one-${recentDoneDate}.md`, '---\ncreated: 2026-11-01\n---\n# Recent One\n');
+
+  let dom;
+  try {
+    const st = await stateOf(base);
+    dom = createDom(SERVE_HTML, base);
+    dom.win.innerWidth = 1700;
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    const kanban = /** @type {DomNode} */ (r.querySelector('.kanban'));
+    assert.ok(kanban, 'kanban root rendered');
+    assert.equal(kanban.classList.contains('sidebar-open'), false, 'sidebar closed by default');
+    const rail = /** @type {DomNode} */ (dom.byId.get('right-rail'));
+    assert.ok(rail, 'right rail present');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-q-count')).textContent, '0');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, true);
+    assert.ok(dom.byId.get('kquota'), 'kquota placeholder present');
+
+    /** @type {DomNode} */ (dom.byId.get('rail-btn-quota')).click();
+    assert.equal(/** @type {DomNode} */ (r.querySelector('.kanban')).classList.contains('sidebar-open'), true, 'clicking quota rail opens sidebar');
+    const quotaTab = /** @type {DomNode} */ (r.querySelector('button[data-sb-tab="quota"]'));
+    const qTab = /** @type {DomNode} */ (r.querySelector('button[data-sb-tab="questions"]'));
+    assert.equal(quotaTab.classList.contains('on'), true, 'quota tab active');
+    assert.equal(qTab.classList.contains('on'), false);
+
+    const saved = JSON.parse(/** @type {string} */ (dom.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank)));
+    assert.equal(saved.sidebarOpen, true);
+    assert.equal(saved.sidebarTab, 'quota');
+
+    const dom2 = createDom(SERVE_HTML, base);
+    dom2.win.innerWidth = 1700;
+    dom2.ctx.localStorage.setItem('bank-ui-kanban:' + st.bank, JSON.stringify(saved));
+    SERVE_SCRIPT.runInNewContext(dom2.ctx);
+    await dom2.settled();
+    dom2.location.hash = '#kanban';
+    await dom2.settled();
+    const r2 = /** @type {DomNode} */ (dom2.byId.get('r'));
+    assert.equal(/** @type {DomNode} */ (r2.querySelector('.kanban')).classList.contains('sidebar-open'), true, 'persisted sidebarOpen');
+    assert.equal(/** @type {DomNode} */ (r2.querySelector('button[data-sb-tab="quota"]')).classList.contains('on'), true, 'persisted sidebarTab');
+
+    /** @type {DomNode} */ (r2.querySelector('button[data-sb-tab="questions"]')).click();
+    const saved2 = JSON.parse(/** @type {string} */ (dom2.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank)));
+    assert.equal(saved2.sidebarTab, 'questions');
+
+    /** @type {DomNode} */ (dom2.byId.get('sb-close')).click();
+    assert.equal(/** @type {DomNode} */ (r2.querySelector('.kanban')).classList.contains('sidebar-open'), false, 'close button closes sidebar');
+    const saved3 = JSON.parse(/** @type {string} */ (dom2.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank)));
+    assert.equal(saved3.sidebarOpen, false);
+
+    /** @param {DomNode} root @param {string} s */
+    const colOf = (root, s) => /** @type {DomNode} */ (root.querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === s));
+    colOf(r, 'triage').click();
+    colOf(r, 'done').click();
+    assert.equal(colOf(r, 'triage').classList.contains('rail'), false, 'triage expanded by user');
+    assert.equal(colOf(r, 'done').classList.contains('rail'), false, 'done expanded by user');
+
+    dom.win.innerWidth = 1400;
+    dom.win.dispatchEvent(new dom.ctx.Event('resize'));
+    assert.equal(colOf(r, 'triage').classList.contains('rail'), true, 'triage folds when sidebar open and width < 1600');
+    assert.equal(colOf(r, 'done').classList.contains('rail'), true, 'done folds when sidebar open and width < 1600');
+
+    const savedNarrow = JSON.parse(/** @type {string} */ (dom.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank)));
+    assert.equal(savedNarrow.cols.triage, false, 'forced fold not written to cols');
+    assert.equal(savedNarrow.cols.done, false, 'forced fold not written to cols');
+
+    /** @type {DomNode} */ (dom.byId.get('sb-close')).click();
+    assert.equal(colOf(r, 'triage').classList.contains('rail'), false, 'closing sidebar restores triage');
+    assert.equal(colOf(r, 'done').classList.contains('rail'), false, 'closing sidebar restores done');
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
