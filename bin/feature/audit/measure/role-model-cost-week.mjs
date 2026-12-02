@@ -32,7 +32,7 @@ const isRootRow = r => (r.platform === 'claude-code' ? !r.agent || r.agent === '
 
 // Claude role coverage is 0% in <=2026-W47 because role-map-worker-sessions started recording Claude UUIDs in 2026-W48; basename/sessionId join matches.
 /** @param {{ platform: string, session: string, agent?: string | null, parent?: string | null }} r @param {Record<string, string>} roleMap */
-function roleGroupOf(r, roleMap) {
+export function roleGroupOf(r, roleMap) {
   if (isRootRow(r)) {
     const reg = normalizeRole(roleMap[r.session]);
     if (reg) return reg;
@@ -44,7 +44,7 @@ function roleGroupOf(r, roleMap) {
 }
 
 /** @param {{ directory?: string, project?: string }} r @param {{ branches?: Record<string, string>, claims?: Record<string, Record<string, string>> }} backlogClaims */
-function resolveItem(r, backlogClaims) {
+export function resolveItem(r, backlogClaims) {
   const dir = r.directory || '';
   if (!dir) return '';
   const branch = backlogClaims?.branches?.[dir] || worktreeBranch(dir);
