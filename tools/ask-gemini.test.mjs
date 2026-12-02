@@ -350,7 +350,7 @@ test('withGeminiLock serializes concurrent calls and fails fast with LOCK_BUSY w
 
     await assert.rejects(
       () => withGeminiLock({ lockDir, waitMs: 30, pollMs: 5, staleMs: 60000 }, async () => 'second'),
-      (err) => err?.exitCode === EXIT.LOCK_BUSY && /another ask-gemini session/i.test(err.message),
+      (err) => err instanceof Error && 'exitCode' in err && err.exitCode === EXIT.LOCK_BUSY && /another ask-gemini session/i.test(err.message),
     );
 
     releaseFirst();
@@ -533,6 +533,10 @@ function makeFakeOrca(dir, scriptBody) {
   return scriptPath;
 }
 
+/**
+ * @param {string[]} args
+ * @param {{ env?: Record<string, string | undefined>, stdin?: string }} [opts]
+ */
 async function runAskGeminiCli(args, { env = {}, stdin } = {}) {
   return await new Promise((resolve) => {
     const child = execFile(
