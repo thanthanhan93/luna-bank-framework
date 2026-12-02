@@ -1997,7 +1997,40 @@ table.fm tr:last-child td {
 .kcard:hover { border-color: var(--primary-border); box-shadow: var(--shadow-xs); }
 .kcard:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
 .kcard-parked { border-left: 3px solid var(--state-parked); }
+.kcard-parent {
+  background: color-mix(in srgb, var(--primary) 11%, var(--card-bg));
+  border: 1px solid var(--primary-border);
+  border-left: 4px solid var(--primary);
+  box-shadow: var(--shadow-xs);
+}
 .kcard-blocked { border-left: 3px solid var(--state-blocked); }
+.kcard-parent-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.parent-badge {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--primary);
+  color: #fff;
+  text-transform: uppercase;
+}
+.parent-prog-chip {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  background: var(--primary-light);
+  border: 1px solid var(--primary-border);
+  color: var(--primary);
+  cursor: pointer;
+}
+.parent-prog-chip:hover { filter: brightness(1.15); }
 .kcard-done { opacity: 0.72; }
 .kcard.dragging { opacity: 0.4; }
 .kanban-col.drop { outline: 2px dashed var(--primary); outline-offset: -2px; }
@@ -3249,6 +3282,8 @@ function workerBoxEl(lead) {
   const chev = el('span', '\u25b8');
   btn.append(el('span', summaryText), chev);
   const list = el('div', null, 'worker-list');
+  list.onclick = e => e.stopPropagation();
+  list.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
   for (const c of children) {
     const row = el('div', null, 'worker-row');
     const main = el('div', null, 'worker-row-main');
@@ -3270,8 +3305,12 @@ function workerBoxEl(lead) {
 
 function kanbanCard(f) {
   const st = itemStateOf(f), flags = f.flags || [];
+  const id = f.p.split('/').pop().replace(f.p.includes('/backlog/done/') ? /(?:-\d{4}-\d{2}-\d{2})?\.md$/ : /\.md$/, ''), proj = sc(f);
+  const kids = S.files.filter(x => isBacklogItem(x) && sc(x) === proj && x.parent === id);
+  const totalKids = kids.length, doneKids = kids.filter(x => itemStateOf(x) === 'done').length;
   let cls = 'kcard';
   if (flags.some(x => x === 'parked' || x.startsWith('parked:'))) cls += ' kcard-parked';
+  if (totalKids > 0) cls += ' kcard-parent';
   if (st === 'blocked') cls += ' kcard-blocked';
   if (st === 'done') cls += ' kcard-done';
   const card = el('div', null, cls);
@@ -3283,6 +3322,17 @@ function kanbanCard(f) {
     card.ondragend = () => card.classList.remove('dragging');
   }
   card.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fromKanban = true; show(f.p); } };
+  if (totalKids > 0) {
+    const top = el('div', null, 'kcard-parent-top');
+    const prog = el('button', `${doneKids}/${totalKids} done`, 'parent-prog-chip');
+    prog.type = 'button';
+    prog.setAttribute('data-filter-parent', id);
+    prog.title = 'Filter by this parent';
+    prog.onclick = ev => { ev.stopPropagation(); kanbanState.parent = id; saveKanbanState(); kanbanView(); };
+    prog.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
+    top.append(el('span', 'PARENT', 'parent-badge'), prog);
+    card.append(top);
+  }
   if (f.parent) card.append(el('div', '\u21b3 ' + f.parent, 'par'));
   const cardTitle = f.key ? `${f.key} ${f.title || f.summary || rowName(f, false)}` : rowName(f, false);
   card.append(el('div', cardTitle, 'kcard-title'));

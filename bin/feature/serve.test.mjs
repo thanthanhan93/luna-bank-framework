@@ -960,7 +960,7 @@ test('serve.html: Kanban is a view-bar view (not in #kinds), shares /api/state s
  *   tagName: string, id: string, _a: Map<string, string>, _ls: Map<string, Array<(ev: unknown) => void>>,
  *   children: DomNode[], style: Record<string, string>, value: string, checked: boolean, disabled: boolean,
  *   open: boolean, hidden: boolean, tabIndex: number, scrollTop: number, textContent: string, _cls: string, title: string,
- *   href: string, _html?: string, onclick?: ((ev: unknown) => void) | null, oninput?: (() => void) | null, onchange?: (() => void) | null, className: string,
+ *   href: string, _html?: string, onclick?: ((ev: unknown) => void) | null, onkeydown?: ((ev: unknown) => void) | null, oninput?: (() => void) | null, onchange?: (() => void) | null, className: string,
  *   classList: { _s: Set<string>, _set(c: string): void, add(...xs: string[]): void, remove(...xs: string[]): void, toggle(x: string, f?: boolean): boolean, contains(x: string): boolean },
  *   setAttribute(n: string, v: unknown): void, getAttribute(n: string): string | null,
  *   append(...xs: unknown[]): void, replaceChildren(...xs: unknown[]): void,
@@ -1188,6 +1188,10 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
   put(bank, 'work/p/backlog/idle-item.claim', `feat/idle-item\ncheckout: ${common}\nlinked: 2026-11-18T00:00:00.000Z\n`);
   const recentDone = today();
   put(bank, `work/p/backlog/done/finished-${recentDone}.md`, '---\ncreated: 2026-10-01\nkind: feat\n---\n# Finished item\n');
+  put(bank, 'work/p/backlog/epic-one.md', '---\ncreated: 2026-11-17\nkind: feat\nstatus: todo\n---\n# Epic one\n');
+  put(bank, 'work/p/backlog/child-open.md', '---\ncreated: 2026-11-17\nkind: feat\nstatus: todo\n---\n# Child open\nParent: epic-one\n');
+  put(bank, `work/p/backlog/done/child-done-${recentDone}.md`, '---\ncreated: 2026-10-02\nkind: feat\n---\n# Child done\nParent: epic-one\n');
+  put(bank, 'work/p/knowledge/other-note.md', '---\ncreated: 2026-11-17\n---\n# Other note\nParent: epic-one\n');
   put(bank, 'work/q/backlog/other-proj.md', '---\ncreated: 2026-11-21\nstatus: todo\n---\n# Other proj\n- [ ] do\n');
   put(bank, 'work/q/backlog/legacy.md', '---\ncreated: 2026-11-21\nkind: chore\n---\n# Legacy\n');
   put(bank, '.cache/backlog-sync.json', JSON.stringify({
@@ -1245,11 +1249,11 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     /** @param {string} st */
     const colCards = st => /** @type {DomNode} */ (cols.find(c => c.getAttribute('data-state') === st)).querySelectorAll('.kcard');
     assert.deepEqual(colCards('triage').map(c => c.title), ['work/q/backlog/legacy.md']);
-    assert.deepEqual(colCards('todo').map(c => c.title), ['work/q/backlog/other-proj.md']);
+    assert.deepEqual(colCards('todo').map(c => c.title), ['work/p/backlog/child-open.md', 'work/q/backlog/other-proj.md', 'work/p/backlog/epic-one.md']);
     assert.deepEqual(colCards('running').map(c => c.title), ['work/p/backlog/wt-item.md']);
     assert.deepEqual(colCards('review').map(c => c.title), ['work/p/backlog/rev-item.md']);
     assert.deepEqual(colCards('ready').map(c => c.title), ['work/p/backlog/idle-item.md']);
-    assert.deepEqual(colCards('done').map(c => c.title), [`work/p/backlog/done/finished-${recentDone}.md`]);
+    assert.deepEqual(colCards('done').map(c => c.title), [`work/p/backlog/done/child-done-${recentDone}.md`, `work/p/backlog/done/finished-${recentDone}.md`]);
     for (const bad of ['README', 'extra', 'Undated']) assert.ok(!r.textAll().includes(bad), `non-item ${bad} excluded from kanban`);
 
     const openCard = /** @type {DomNode} */ (colCards('blocked').find(c => c.title.endsWith('open-item.md')));
@@ -1272,7 +1276,32 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     assert.equal(t.querySelectorAll('.f').length, 0, 'tree empty when uc is checked on backlog items');
     assert.equal(r.querySelectorAll('.kcard').length, 0, 'kanban empty when uc is checked');
     uc.checked = false; /** @type {() => void} */ (uc.oninput)();
-    assert.equal(r.querySelectorAll('.kcard').length, 5, 'kanban restored when uc unchecked');
+    assert.equal(r.querySelectorAll('.kcard').length, 8, 'kanban restored when uc unchecked');
+
+    const epicCard = /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/epic-one.md'));
+    assert.ok(epicCard.classList.contains('kcard-parent'), 'parent card has kcard-parent class');
+    assert.equal(/** @type {DomNode} */ (epicCard.querySelector('.parent-badge'))?.textContent, 'PARENT');
+    const progChip = /** @type {DomNode} */ (epicCard.querySelector('.parent-prog-chip'));
+    assert.ok(progChip, 'parent card has progress chip');
+    assert.equal(progChip.textContent, '1/2 done');
+    assert.equal(progChip.getAttribute('data-filter-parent'), 'epic-one');
+
+    const childOpenCard = /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/child-open.md'));
+    const childDoneCard = /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === `work/p/backlog/done/child-done-${recentDone}.md`));
+    assert.equal(childOpenCard.classList.contains('kcard-parent'), false, 'child card has no kcard-parent');
+    assert.equal(childDoneCard.classList.contains('kcard-parent'), false, 'done child card has no kcard-parent');
+    assert.match(childOpenCard.textAll(), /↳ epic-one/);
+    assert.match(childDoneCard.textAll(), /↳ epic-one/);
+
+    let chipStopped = false;
+    const hashBeforeChip = dom.location.hash;
+    /** @type {(ev: { stopPropagation: () => void }) => void} */ (progChip.onclick)({ stopPropagation() { chipStopped = true; } });
+    assert.equal(chipStopped, true, 'chip click stops propagation');
+    assert.equal(dom.location.hash, hashBeforeChip, 'chip click does not open item');
+    const parSel = /** @type {DomNode} */ (r.querySelector('.kb-par'));
+    assert.equal(parSel.value, 'epic-one', 'chip click sets parent filter');
+    assert.deepEqual(r.querySelectorAll('.kcard').map(c => c.title).sort(), [`work/p/backlog/done/child-done-${recentDone}.md`, 'work/p/backlog/child-open.md'].sort());
+    parSel.value = ''; /** @type {() => void} */ (parSel.onchange)();
 
     /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/open-item.md')).click();
     await dom.settled();
@@ -1290,6 +1319,44 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     assert.equal(dom.location.hash, '');
     assert.ok(r.querySelector('.dash'), 'dashboard rendered');
     assert.equal(/** @type {DomNode} */ (dom.byId.get('k')).value, '');
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
+
+test('serve.html: done parent card under backlog/done matches children without date suffix', async () => {
+  const { bank, base } = useBank();
+  const recentDone = today();
+  put(bank, `work/p/backlog/done/parent-x-${recentDone}.md`, '---\ncreated: 2026-11-01\nkind: feat\n---\n# Parent X\n');
+  put(bank, 'work/p/backlog/child-x-open.md', '---\ncreated: 2026-11-21\nkind: feat\nstatus: todo\n---\n# Child X Open\nParent: parent-x\n');
+  put(bank, `work/p/backlog/done/child-x-done-${recentDone}.md`, '---\ncreated: 2026-11-02\nkind: feat\n---\n# Child X Done\nParent: parent-x\n');
+
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    const parentCard = /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === `work/p/backlog/done/parent-x-${recentDone}.md`));
+    assert.ok(parentCard, 'done parent card rendered');
+    assert.ok(parentCard.classList.contains('kcard-parent'), 'done parent card has kcard-parent class');
+    assert.equal(/** @type {DomNode} */ (parentCard.querySelector('.parent-badge'))?.textContent, 'PARENT');
+    const progChip = /** @type {DomNode} */ (parentCard.querySelector('.parent-prog-chip'));
+    assert.ok(progChip, 'done parent card has progress chip');
+    assert.equal(progChip.textContent, '1/2 done');
+    assert.equal(progChip.getAttribute('data-filter-parent'), 'parent-x');
+
+    /** @type {(ev: { stopPropagation: () => void }) => void} */ (progChip.onclick)({ stopPropagation() {} });
+    const parSel = /** @type {DomNode} */ (r.querySelector('.kb-par'));
+    assert.equal(parSel.value, 'parent-x', 'chip click sets parent filter to parent-x');
+    assert.deepEqual(
+      r.querySelectorAll('.kcard').map(c => c.title).sort(),
+      ['work/p/backlog/child-x-open.md', `work/p/backlog/done/child-x-done-${recentDone}.md`],
+    );
   } finally {
     await dom?.settled().catch(() => {});
   }
@@ -2332,6 +2399,14 @@ exit 1
     assert.equal(rows.length, 2);
     assert.equal(rows[0].querySelector('.worker-wt'), null, 'same worktree omitted');
     assert.equal(/** @type {DomNode} */ (rows[1].querySelector('.worker-wt')).textAll(), '/repo/.worktrees/LBF-50-fix');
+
+    const workerList = /** @type {DomNode} */ (box.querySelector('.worker-list'));
+    let listClickStopped = false;
+    workerList.onclick?.({ stopPropagation() { listClickStopped = true; } });
+    assert.equal(listClickStopped, true, 'worker-list click stops propagation so row click does not open card');
+    let listKeyStopped = false;
+    workerList.onkeydown?.({ key: 'Enter', stopPropagation() { listKeyStopped = true; } });
+    assert.equal(listKeyStopped, true, 'worker-list Enter stops propagation');
   } finally {
     await dom?.settled().catch(() => {});
     srv.srv.kill();
