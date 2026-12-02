@@ -766,7 +766,7 @@ test('backlog claim: warns on any branch other than the item id for both --branc
   g(repo, 'worktree', 'add', '-q', wtOther, '-b', 'other-branch');
   put(bank, 'work/bn1/backlog/some-item.md', '---\nkey: LBF-60\nstatus: ready\n---\n# Some item\nIntent: x\n');
   put(bank, 'work/bn1/backlog/plain-item.md', '---\nstatus: ready\n---\n# Plain\nIntent: x\n');
-  const warnRe = id => new RegExp(`^bank: backlog claim: warning: ${id}: branch '[^']+' is not '${id}'; item worktrees are named \\.worktrees/<id> on branch <id>$`, 'm');
+  const warnRe = /** @param {string} id */ id => new RegExp(`^bank: backlog claim: warning: ${id}: branch '[^']+' is not '${id}'; item worktrees are named \\.worktrees/<id> on branch <id>$`, 'm');
 
   const warned = await bl(repo, 'claim', 'some-item', '--branch', 'totally-other', '--checkout', wt);
   assert.equal(warned.status, 0, warned.stderr);
