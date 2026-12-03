@@ -1,10 +1,9 @@
 // Dispatch and outcome ledger hook (`bank ledger-hook`): records dispatch, unit:done, review and pr:open rows from canonical hook JSON. Used by: bin/cmd/ledger-hook.mjs.
-import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
-import { cfg } from '../infra/config.mjs';
 import { branch, project } from '../infra/git.mjs';
+import { orcaCapture } from '../infra/orca.mjs';
 import { appendAction } from '../entity/action-ledger.mjs';
 import { bdir, claimedBy } from '../entity/backlog.mjs';
 import { ROLES, isValidHandle, orcaTerminalHandle, readRoleEntry, roleMode, writeRoleEntry } from '../entity/role-map.mjs';
@@ -170,20 +169,7 @@ function handleSubagentDispatch(event, { bank, cwd, env, cli }) {
 
 /** @param {string[]} args @param {NodeJS.ProcessEnv} env */
 function runOrcaJson(args, env) {
-  let raw = '';
-  try {
-    raw = execFileSync('orca', args, {
-      env,
-      encoding: 'utf8',
-      timeout: cfg('timeouts.orca_ms'),
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-  } catch {
-    return null;
-  }
-  let parsed = null;
-  try { parsed = JSON.parse(raw); } catch { return null; }
-  return parsed && typeof parsed === 'object' ? parsed.result ?? null : null;
+  return orcaCapture(args, { env });
 }
 
 /**
