@@ -913,3 +913,67 @@ test('resolveHandleRole: deterministic in-process poll hits after delayed entry 
   assert.equal(res.mode, 'worker');
   assert.ok(res.waitedMs > 0);
 });
+
+test('context rules, skills, index, subagent: session project list wins over cwd project and concatenates; absent list keeps cwd behaviour', async () => {
+  const { addSessionProject } = await import('../entity/session-projects.mjs');
+  const bank = tmp(), cwdRepo = mkrepo('cwdproj'), nonGit = tmp();
+  put(bank, 'rules/cwdproj/r.md', 'CWD RULE\n');
+  put(bank, 'rules/alpha/r.md', 'ALPHA RULE\n');
+  put(bank, 'rules/beta/r.md', 'BETA RULE\n');
+  put(bank, 'skills/cwdproj/cwd-sk/SKILL.md', '---\ndescription: cwd skill\n---\nbody\n');
+  put(bank, 'skills/alpha/alpha-sk/SKILL.md', '---\ndescription: alpha skill\n---\nbody\n');
+  put(bank, 'skills/beta/beta-sk/SKILL.md', '---\ndescription: beta skill\n---\nbody\n');
+  put(bank, 'knowledge/cwdproj/c.md', note('cwd note'));
+  put(bank, 'knowledge/alpha/a.md', note('alpha note'));
+  put(bank, 'knowledge/beta/b.md', note('beta note'));
+
+  addSessionProject('bot_sess_1', { name: 'alpha', path: '/repos/alpha' }, bank);
+  addSessionProject('bot_sess_1', { name: 'beta', path: '/repos/beta' }, bank);
+
+  const runWith = (args, cwd, extraEnv = {}) => spawnBank(args, {
+    env: { ...process.env, MEMORY_BANK: bank, ORCA_TERMINAL_HANDLE: '', ...extraEnv },
+    cwd,
+  });
+
+  const sessEnv = { ORCA_AGENT_SESSION_ID: 'bot_sess_1' };
+  for (const cwd of [cwdRepo, nonGit]) {
+    const r = runWith(['context', 'rules'], cwd, sessEnv);
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /ALPHA RULE/);
+    assert.match(r.stdout, /BETA RULE/);
+    assert.doesNotMatch(r.stdout, /CWD RULE/);
+
+    const s = runWith(['context', 'skills'], cwd, sessEnv);
+    assert.equal(s.status, 0);
+    assert.match(s.stdout, /alpha-sk/);
+    assert.match(s.stdout, /beta-sk/);
+    assert.doesNotMatch(s.stdout, /cwd-sk/);
+
+    const i = runWith(['context', 'index'], cwd, sessEnv);
+    assert.equal(i.status, 0);
+    assert.match(i.stdout, /## alpha/);
+    assert.match(i.stdout, /## beta/);
+    assert.doesNotMatch(i.stdout, /## cwdproj/);
+
+    const sub = runWith(['context', 'subagent', '--cli', 'claude'], cwd, sessEnv);
+    assert.equal(sub.status, 0);
+    const parsed = JSON.parse(sub.stdout).hookSpecificOutput.additionalContext;
+    assert.match(parsed, /ALPHA RULE/);
+    assert.match(parsed, /BETA RULE/);
+    assert.match(parsed, /alpha-sk/);
+    assert.match(parsed, /beta-sk/);
+    assert.doesNotMatch(parsed, /CWD RULE|cwd-sk/);
+  }
+
+  put(bank, 'rules/alpha/big.md', 'A'.repeat(350) + '\n');
+  put(bank, 'rules/beta/big.md', 'B'.repeat(350) + '\n');
+  const capped = runWith(['context', 'rules'], nonGit, { ...sessEnv, BANK_CTX_SLICE_MAX_CHARS: '700' });
+  assert.equal(capped.status, 0);
+  assert.ok(capped.stdout.length < 700, `expected < 700, got ${capped.stdout.length}`);
+  assert.match(capped.stdout, /Bank rules past the output cap/);
+
+  const fallback = runWith(['context', 'rules'], cwdRepo, { ORCA_AGENT_SESSION_ID: 'unregistered_sess' });
+  assert.equal(fallback.status, 0);
+  assert.match(fallback.stdout, /CWD RULE/);
+  assert.doesNotMatch(fallback.stdout, /ALPHA RULE/);
+});
