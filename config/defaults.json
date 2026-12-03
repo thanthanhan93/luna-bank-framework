@@ -104,8 +104,7 @@
   "trash_dir": { "default": "", "env": "BANK_TRASH" },
   "repo_root": { "default": "", "env": "BANK_REPO_ROOT" },
   "test_lock_dir": { "default": "", "env": "BANK_TEST_LOCK_DIR" },
-  "agy_bin": { "default": "agy", "env": "BANK_AGY_BIN" },
-  "orca_bots_dir": { "default": "", "env": "BANK_ORCA_BOTS_DIR" }
+  "agy_bin": { "default": "agy", "env": "BANK_AGY_BIN" }
  },
  "external": {
   "ollama_host": { "default": "http://127.0.0.1:11434", "env": "OLLAMA_HOST" },

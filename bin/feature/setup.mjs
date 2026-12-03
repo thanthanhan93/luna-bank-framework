@@ -17,7 +17,6 @@ import { LAYERS, WORK_DIR, DOCS_DIR } from '../entity/layers.mjs';
 import { AGY_HOOK_KEY, agyHooksFile, agyHookSpec } from '../entity/agy-hooks.mjs';
 import { check } from './check.mjs';
 import { pstackPinStep, pstackStep, pstackSheetsStep } from './setup-pstack.mjs';
-import { botsStep } from './setup-bots.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
 let conflicts = 0;
@@ -421,7 +420,6 @@ export async function setup() {
   pstackSheetsStep(pinnedVer, pstackCtx);
   opencodeStep(claude);
   agyHooksStep();
-  botsStep(pstackCtx);
   agySkillsStep(claude.skills);
   graphifyStep();
   gitHooksStep();
