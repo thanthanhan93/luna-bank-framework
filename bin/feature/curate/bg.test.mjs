@@ -388,28 +388,3 @@ test('gate: backend=agy skips claude binary and 9router key/ping checks; claude 
   const claudeFail = await gate({ project: 'demo', cacheDir: cache, which: () => false, env, ping: async () => true });
   assert.deepEqual(claudeFail, { ok: false, reason: 'no-claude' });
 });
-
-test('curateBg: reviewer bot home skips gate without handle; dispatcher bot home runs gate', async () => {
-  reset();
-  const home = tmp(), revCwd = join(home, '.orca', 'bots', 'reviewer'), dispCwd = join(home, '.orca', 'bots', 'dispatcher');
-  mkdirSync(revCwd, { recursive: true });
-  mkdirSync(dispCwd, { recursive: true });
-  const prevHome = process.env.HOME, prevHandle = process.env.ORCA_TERMINAL_HANDLE, prevCwd = process.cwd();
-  let gateCalls = 0;
-  const gateImpl = async () => { gateCalls++; return { ok: false, reason: 'below-threshold' }; };
-  process.env.HOME = home;
-  delete process.env.ORCA_TERMINAL_HANDLE;
-  try {
-    process.chdir(revCwd);
-    assert.equal(await curateBg(['--bg', '--quiet'], { gateImpl }), 0);
-    assert.equal(gateCalls, 0);
-
-    process.chdir(dispCwd);
-    assert.equal(await curateBg(['--bg', '--quiet'], { gateImpl }), 0);
-    assert.equal(gateCalls, 1);
-  } finally {
-    process.chdir(prevCwd);
-    if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
-    if (prevHandle === undefined) delete process.env.ORCA_TERMINAL_HANDLE; else process.env.ORCA_TERMINAL_HANDLE = prevHandle;
-  }
-});

@@ -1,9 +1,9 @@
 // Action ledger CLI (`bank ledger`): append and read per-project action history with optional PR join. Used by: bin/cmd/ledger.mjs.
 import { existsSync } from 'node:fs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
+import { project } from '../infra/git.mjs';
 import { prsByHead } from '../infra/gh.mjs';
 import { isProjectName } from '../entity/project.mjs';
-import { defaultProject } from '../entity/session-projects.mjs';
 import { appendAction, parseSinceMs, readActions } from '../entity/action-ledger.mjs';
 
 const USAGE = 'usage: bank.mjs ledger [--item <id>] [--since <date|Nd>] [--actor <handle>] [--session <id>] [--project p] | ledger add --action <a> [--item <id>] [--detail <s>] [--branch <b>] [--cli <c>] [--session <id>]';
@@ -83,13 +83,13 @@ export function formatLedgerLines(rows, { cwd = process.cwd(), lookupPrs = prsBy
   });
 }
 
-/** @param {string[]} args @param {{ bank?: string, cwd?: string, env?: NodeJS.ProcessEnv, lookupPrs?: typeof prsByHead }} [opts] */
-function readSubcommand(args, { bank = BANK, cwd = process.cwd(), env = process.env, lookupPrs = prsByHead } = {}) {
+/** @param {string[]} args @param {{ bank?: string, cwd?: string, lookupPrs?: typeof prsByHead }} [opts] */
+function readSubcommand(args, { bank = BANK, cwd = process.cwd(), lookupPrs = prsByHead } = {}) {
   if (!existsSync(bank)) { console.error(NO_BANK); return 2; }
   const parsed = parseFlags(args);
   if (!parsed.ok) { console.error(`bank: ledger: ${/** @type {{ ok: false, error: string }} */ (parsed).error}\n${USAGE}`); return 2; }
   const { item = '', since = '', actor = '', session = '', project: rawProj = '' } = parsed.flags;
-  const proj = rawProj || defaultProject(cwd, { bank, env });
+  const proj = rawProj || project(cwd);
   if (!proj || !isProjectName(proj)) {
     console.error('bank: ledger needs a project (git repo or --project <name>)');
     return 2;

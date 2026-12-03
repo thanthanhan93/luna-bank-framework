@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { tmp, mkbank, mkrepo, run, runT } from '../testkit.mjs';
-import { ROLES, readRoleEntry, roleMode } from '../entity/role-map.mjs';
+import { ROLES, readRoleEntry } from '../entity/role-map.mjs';
 
 test('role-register: registers every valid role and overwrites existing handle', () => {
   const bank = mkbank(), repo = mkrepo('rr');
@@ -14,7 +14,7 @@ test('role-register: registers every valid role and overwrites existing handle',
     const entry = readRoleEntry(h, bank);
     assert.ok(entry);
     assert.equal(entry.role, role);
-    assert.equal(entry.mode, roleMode(role));
+    assert.equal(entry.mode, role === 'lead' ? 'main' : 'worker');
   }
   const up = run(bank, repo, 'role-register', '--terminal', 'term_reviewer_1', '--role', 'lead');
   assert.equal(up.status, 0);

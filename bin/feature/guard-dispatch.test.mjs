@@ -655,39 +655,3 @@ T('role map: non-SessionStart dispatch marks registered session roles including 
   assert.equal(roles.get('ses-agy-lead'), 'lead');
   assert.equal(isWorkerSession('ses-agy-lead', bank), false);
 });
-
-T('role map: bot home cwd without handle gates reviewer bot as worker and leaves dispatcher bot as main', async () => {
-  const { readSessionRoles, isWorkerSession } = await import('../entity/role-map.mjs');
-  const bank = mkbank();
-  const home = tmp('bot-home-');
-  const revCwd = join(home, '.orca', 'bots', 'reviewer');
-  const dispCwd = join(home, '.orca', 'bots', 'dispatcher');
-  mkdirSync(revCwd, { recursive: true });
-  mkdirSync(dispCwd, { recursive: true });
-  addGuard(bank, 'sub-inj', { event: 'subagent-start', effect: 'inject' }, 'budget', 'export default e => ({ fire: !!e.agent_id, detail: String(e.agent_type || "") });');
-  addGuard(bank, 'no-nest', { event: 'before-tool', effect: 'block', 'match-tool': 'Agent' }, 'blocked', 'export default e => ({ fire: !!e.agent_id && e.top_level_worker !== true });');
-
-  const revStart = await withEnv({ HOME: home, ORCA_TERMINAL_HANDLE: undefined }, () =>
-    dispatch({ moment: 'subagent-start', cli: 'claude', event: { hook_event_name: 'SessionStart', session_id: 'ses-bot-rev', cwd: revCwd }, bank, now: NOW })
-  );
-  assert.match(revStart.reply?.hookSpecificOutput?.additionalContext || '', /sub-inj: budget\nreviewer/);
-  assert.equal(isWorkerSession('ses-bot-rev', bank), true);
-
-  const dispStart = await withEnv({ HOME: home, ORCA_TERMINAL_HANDLE: undefined }, () =>
-    dispatch({ moment: 'subagent-start', cli: 'claude', event: { hook_event_name: 'SessionStart', session_id: 'ses-bot-disp', cwd: dispCwd }, bank, now: NOW })
-  );
-  assert.equal(dispStart.reply, null);
-  assert.equal(isWorkerSession('ses-bot-disp', bank), false);
-
-  const revTool = await withEnv({ HOME: home, ORCA_TERMINAL_HANDLE: undefined }, () =>
-    dispatch({ moment: 'before-tool', cli: 'claude', event: ev({ session_id: 'ses-bot-rev-2', tool_name: 'Agent', cwd: revCwd }), bank, now: NOW })
-  );
-  assert.equal(revTool.reply, null);
-  assert.equal(readSessionRoles(bank).get('ses-bot-rev-2'), 'reviewer');
-
-  await withEnv({ HOME: home, ORCA_TERMINAL_HANDLE: undefined }, () =>
-    dispatch({ moment: 'before-tool', cli: 'claude', event: ev({ session_id: 'ses-bot-disp-2', tool_name: 'Agent', cwd: dispCwd }), bank, now: NOW })
-  );
-  assert.equal(readSessionRoles(bank).get('ses-bot-disp-2'), 'dispatcher');
-  assert.equal(isWorkerSession('ses-bot-disp-2', bank), false);
-});
