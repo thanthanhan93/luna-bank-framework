@@ -1,0 +1,16 @@
+{
+  "expect": "pass",
+  "env": {
+    "MEMORY_BANK": "fixtures/sample-bank",
+    "ORCA_TERMINAL_HANDLE": "term_dispatcher_fx"
+  },
+  "event": {
+    "hook_event_name": "PreToolUse",
+    "session_id": "fx-dnw-bank-2",
+    "cwd": "fixtures",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "node /x/bank.mjs agent start --agent claude --worktree current --spec \"/lead LBF-34\""
+    }
+  }
+}
