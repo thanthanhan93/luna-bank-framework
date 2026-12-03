@@ -59,7 +59,7 @@ test('commit: AD note (staged then deleted, never in HEAD) is skipped; run paths
 });
 
 test('curate restore: removed; unknown sub prints usage, exits 2', () => {
-  const r = run(tmp(), 'curate', 'restore', 'HEAD'); assert.equal(r.status, 2); assert.match(r.stderr, /usage: bank.mjs curate prep/);
+  const r = run(tmp(), 'curate', 'restore', 'HEAD'); assert.equal(r.status, 2); assert.match(r.stderr, /usage: bank curate <subcommand>/);
 });
 
 const ready = () => { const x = flow(); put(x.b, 'knowledge/p/note-one.md', KN(), 0); rep(x.d, 'w1', {}); return x; };

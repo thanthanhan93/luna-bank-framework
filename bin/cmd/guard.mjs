@@ -5,7 +5,6 @@ const SUBS = {
   list: () => import('../feature/guard-list.mjs'),
   show: () => import('../feature/guard-show.mjs'),
 };
-const USAGE = 'usage: bank.mjs guard run <moment> --cli <claude|opencode> | list | show <id>';
 
 const readHookJson = () => {
   try { return process.stdin.isTTY ? '' : readFileSync(0, 'utf8'); } catch { return ''; }
@@ -37,7 +36,7 @@ export default {
   async run([sub, ...rest], ctx) {
     if (sub === 'run') return guardRun(rest);
     if (!Object.hasOwn(SUBS, sub ?? '')) {
-      console.error(USAGE);
+      console.error(ctx.usage);
       return 2;
     }
     try {
