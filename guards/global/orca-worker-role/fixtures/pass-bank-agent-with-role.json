@@ -1,0 +1,12 @@
+{
+  "expect": "pass",
+  "event": {
+    "hook_event_name": "PreToolUse",
+    "session_id": "fx-wr-bank-2",
+    "cwd": "fixtures/sample-repo",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "bank agent start --agent claude --worktree current --spec \"Read prompts/agents/implementer.md and act as that role.\""
+    }
+  }
+}
