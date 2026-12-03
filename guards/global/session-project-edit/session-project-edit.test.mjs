@@ -49,6 +49,7 @@ test('fixtures pass via runFixtures', async () => {
 
 test('check.mjs: blocks outside registered projects, allows registered, bank, bots, and unregistered', async () => {
   const bank = tmp();
+  const home = tmp();
   const regDir = join(bank, '.cache', 'session-projects');
   mkdirSync(regDir, { recursive: true });
   writeFileSync(join(regDir, 'term_1.json'), JSON.stringify({
@@ -60,10 +61,17 @@ test('check.mjs: blocks outside registered projects, allows registered, bank, bo
     projects: [{ name: 'beta', path: '/repos/beta' }],
   }));
 
+  const botMemTarget = join(bank, 'work', 'global', 'bots', 'dispatcher', 'memory');
+  mkdirSync(botMemTarget, { recursive: true });
+  mkdirSync(join(home, '.orca', 'bots', 'Dispatcher'), { recursive: true });
+  symlinkSync(botMemTarget, join(home, '.orca', 'bots', 'Dispatcher', 'memory'));
+
+  const prevHome = process.env.HOME;
   const prevBank = process.env.MEMORY_BANK;
   const prevTerm = process.env.ORCA_TERMINAL_HANDLE;
   const prevSess = process.env.ORCA_AGENT_SESSION_ID;
   try {
+    process.env.HOME = home;
     process.env.MEMORY_BANK = bank;
 
     process.env.ORCA_TERMINAL_HANDLE = '';
@@ -77,12 +85,14 @@ test('check.mjs: blocks outside registered projects, allows registered, bank, bo
     assert.equal(await fires(editEv('Edit', '/repos/beta/b.mjs', '/repos/beta')), true);
     assert.equal(await fires(editEv('Write', join(bank, 'rules/global/r.md'), bank)), false);
     assert.equal(await fires(editEv('Edit', join(homedir(), '.orca/bots/Dispatcher/memory/m.md'), '/')), false);
+    assert.equal(await fires(editEv('Edit', join(homedir(), '.orca/bots/other/m.md'), '/')), false);
 
     process.env.ORCA_TERMINAL_HANDLE = '';
     process.env.ORCA_AGENT_SESSION_ID = 'sess_2';
     assert.equal(await fires(editEv('Write', 'b.mjs', '/repos/beta')), false);
     assert.equal(await fires(editEv('MultiEdit', '/repos/alpha/a.mjs', '/repos/alpha')), true);
   } finally {
+    if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
     if (prevBank === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = prevBank;
     if (prevTerm === undefined) delete process.env.ORCA_TERMINAL_HANDLE; else process.env.ORCA_TERMINAL_HANDLE = prevTerm;
     if (prevSess === undefined) delete process.env.ORCA_AGENT_SESSION_ID; else process.env.ORCA_AGENT_SESSION_ID = prevSess;
@@ -135,6 +145,45 @@ test('check.mjs: accepts keys with . and : and resolves new nested dir under sym
     assert.equal(await fires(editEv('Edit', '/repos/outside/x.mjs', '/repos/outside')), true);
     assert.equal(await fires(editEv('Write', join(linkProj, 'new-dir', 'sub', 'file.mjs'), linkProj)), false);
   } finally {
+    if (prevBank === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = prevBank;
+    if (prevTerm === undefined) delete process.env.ORCA_TERMINAL_HANDLE; else process.env.ORCA_TERMINAL_HANDLE = prevTerm;
+    if (prevSess === undefined) delete process.env.ORCA_AGENT_SESSION_ID; else process.env.ORCA_AGENT_SESSION_ID = prevSess;
+  }
+});
+
+test('check.mjs: allows bot memory symlink into temporary bank and blocks symlink resolving outside bank', async () => {
+  const bank = tmp();
+  const home = tmp();
+  const outside = tmp();
+  const regDir = join(bank, '.cache', 'session-projects');
+  mkdirSync(regDir, { recursive: true });
+  writeFileSync(join(regDir, 'term_bot.json'), JSON.stringify({
+    key: 'term_bot',
+    projects: [{ name: 'alpha', path: '/repos/alpha' }],
+  }));
+
+  const inBankTarget = join(bank, 'work', 'global', 'bots', 'dispatcher', 'memory');
+  mkdirSync(inBankTarget, { recursive: true });
+  mkdirSync(join(home, '.orca', 'bots', 'Dispatcher'), { recursive: true });
+  symlinkSync(inBankTarget, join(home, '.orca', 'bots', 'Dispatcher', 'memory'));
+
+  mkdirSync(join(home, '.orca', 'bots', 'Escape'), { recursive: true });
+  symlinkSync(outside, join(home, '.orca', 'bots', 'Escape', 'memory'));
+
+  const prevHome = process.env.HOME;
+  const prevBank = process.env.MEMORY_BANK;
+  const prevTerm = process.env.ORCA_TERMINAL_HANDLE;
+  const prevSess = process.env.ORCA_AGENT_SESSION_ID;
+  try {
+    process.env.HOME = home;
+    process.env.MEMORY_BANK = bank;
+    process.env.ORCA_TERMINAL_HANDLE = 'term_bot';
+    process.env.ORCA_AGENT_SESSION_ID = '';
+
+    assert.equal(await fires(editEv('Edit', join(homedir(), '.orca/bots/Dispatcher/memory/m.md'), '/')), false);
+    assert.equal(await fires(editEv('Edit', join(homedir(), '.orca/bots/Escape/memory/m.md'), '/')), true);
+  } finally {
+    if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
     if (prevBank === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = prevBank;
     if (prevTerm === undefined) delete process.env.ORCA_TERMINAL_HANDLE; else process.env.ORCA_TERMINAL_HANDLE = prevTerm;
     if (prevSess === undefined) delete process.env.ORCA_AGENT_SESSION_ID; else process.env.ORCA_AGENT_SESSION_ID = prevSess;
