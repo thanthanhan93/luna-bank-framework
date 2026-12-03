@@ -23,10 +23,11 @@ export function readSessionProjects(key, bank = BANK) {
   if (!file) return null;
   const v = tryJson(file);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  /** @type {{ name: string, path: string }[]} */
   const projects = Array.isArray(v.projects)
     ? v.projects
-        .filter(p => p && typeof p === 'object' && typeof p.name === 'string' && p.name && typeof p.path === 'string')
-        .map(p => ({ name: p.name, path: p.path }))
+        .filter((/** @type {any} */ p) => p && typeof p === 'object' && typeof p.name === 'string' && p.name && typeof p.path === 'string')
+        .map((/** @type {{ name: string, path: string }} */ p) => ({ name: p.name, path: p.path }))
     : [];
   return {
     key: typeof v.key === 'string' && v.key ? v.key : key,

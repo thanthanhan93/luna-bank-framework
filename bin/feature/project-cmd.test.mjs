@@ -6,8 +6,12 @@ import { mkbank, mkrepo, run, runT, tmp } from '../testkit.mjs';
 import { readSessionProjects } from '../entity/session-projects.mjs';
 import { projectMain } from './project-cmd.mjs';
 
+/** @param {() => number} fn */
 function capture(fn) {
-  const out = [], err = [];
+  /** @type {string[]} */
+  const out = [];
+  /** @type {string[]} */
+  const err = [];
   const origLog = console.log, origErr = console.error;
   console.log = (...a) => out.push(a.join(' '));
   console.error = (...a) => err.push(a.join(' '));

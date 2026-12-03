@@ -930,6 +930,7 @@ test('context rules, skills, index, subagent: session project list wins over cwd
   addSessionProject('bot_sess_1', { name: 'alpha', path: '/repos/alpha' }, bank);
   addSessionProject('bot_sess_1', { name: 'beta', path: '/repos/beta' }, bank);
 
+  /** @param {string[]} args @param {string} cwd @param {Record<string, string>} [extraEnv] */
   const runWith = (args, cwd, extraEnv = {}) => spawnBank(args, {
     env: { ...process.env, MEMORY_BANK: bank, ORCA_TERMINAL_HANDLE: '', ...extraEnv },
     cwd,
@@ -992,6 +993,7 @@ test('context and context role: bot home cwd trims Reviewer to rules+skills and 
   addSessionProject('bot_rev_1', { name: 'proj-bot', path: '/repos/proj-bot' }, bank);
   addSessionProject('bot_disp_1', { name: 'proj-bot', path: '/repos/proj-bot' }, bank);
 
+  /** @param {string[]} args @param {string} cwd @param {string} sid */
   const runBot = (args, cwd, sid) => spawnBank(args, {
     env: { ...process.env, MEMORY_BANK: bank, HOME: home, ORCA_TERMINAL_HANDLE: '', ORCA_AGENT_SESSION_ID: sid },
     cwd,

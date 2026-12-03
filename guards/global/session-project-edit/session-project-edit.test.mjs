@@ -24,6 +24,12 @@ const editEv = (toolName, filePath, cwd = '/repos/alpha') => ({
   tool_input: toolName === 'NotebookEdit' ? { notebook_path: filePath } : { file_path: filePath },
 });
 
+/** @param {Parameters<typeof check>[0]} ev */
+const fires = async (ev) => {
+  const res = await check(ev);
+  return Boolean(res && res.fire);
+};
+
 test('GUARD.md passes guardProblems lint with zero errors and warnings', () => {
   const raw = readFileSync(join(HERE, 'GUARD.md'), 'utf8');
   const { fm, body } = parse(raw);
@@ -62,20 +68,20 @@ test('check.mjs: blocks outside registered projects, allows registered, bank, bo
 
     process.env.ORCA_TERMINAL_HANDLE = '';
     process.env.ORCA_AGENT_SESSION_ID = '';
-    assert.equal(Boolean((await check(editEv('Edit', '/repos/other/x.mjs', '/repos/other')))?.fire ?? false), false);
+    assert.equal(await fires(editEv('Edit', '/repos/other/x.mjs', '/repos/other')), false);
 
     process.env.ORCA_TERMINAL_HANDLE = 'term_1';
     process.env.ORCA_AGENT_SESSION_ID = 'sess_2';
-    assert.equal(Boolean((await check(editEv('Edit', 'src/a.mjs', '/repos/alpha')))?.fire ?? false), false);
-    assert.equal(Boolean((await check(editEv('Edit', '/repos/alpha-extra/a.mjs', '/repos/alpha-extra')))?.fire ?? false), true);
-    assert.equal(Boolean((await check(editEv('Edit', '/repos/beta/b.mjs', '/repos/beta')))?.fire ?? false), true);
-    assert.equal(Boolean((await check(editEv('Write', join(bank, 'rules/global/r.md'), bank)))?.fire ?? false), false);
-    assert.equal(Boolean((await check(editEv('Edit', join(homedir(), '.orca/bots/Dispatcher/memory/m.md'), '/')))?.fire ?? false), false);
+    assert.equal(await fires(editEv('Edit', 'src/a.mjs', '/repos/alpha')), false);
+    assert.equal(await fires(editEv('Edit', '/repos/alpha-extra/a.mjs', '/repos/alpha-extra')), true);
+    assert.equal(await fires(editEv('Edit', '/repos/beta/b.mjs', '/repos/beta')), true);
+    assert.equal(await fires(editEv('Write', join(bank, 'rules/global/r.md'), bank)), false);
+    assert.equal(await fires(editEv('Edit', join(homedir(), '.orca/bots/Dispatcher/memory/m.md'), '/')), false);
 
     process.env.ORCA_TERMINAL_HANDLE = '';
     process.env.ORCA_AGENT_SESSION_ID = 'sess_2';
-    assert.equal(Boolean((await check(editEv('Write', 'b.mjs', '/repos/beta')))?.fire ?? false), false);
-    assert.equal(Boolean((await check(editEv('MultiEdit', '/repos/alpha/a.mjs', '/repos/alpha')))?.fire ?? false), true);
+    assert.equal(await fires(editEv('Write', 'b.mjs', '/repos/beta')), false);
+    assert.equal(await fires(editEv('MultiEdit', '/repos/alpha/a.mjs', '/repos/alpha')), true);
   } finally {
     if (prevBank === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = prevBank;
     if (prevTerm === undefined) delete process.env.ORCA_TERMINAL_HANDLE; else process.env.ORCA_TERMINAL_HANDLE = prevTerm;
@@ -126,8 +132,8 @@ test('check.mjs: accepts keys with . and : and resolves new nested dir under sym
     process.env.ORCA_TERMINAL_HANDLE = 'term:1.2';
     process.env.ORCA_AGENT_SESSION_ID = '';
 
-    assert.equal(Boolean((await check(editEv('Edit', '/repos/outside/x.mjs', '/repos/outside')))?.fire ?? false), true);
-    assert.equal(Boolean((await check(editEv('Write', join(linkProj, 'new-dir', 'sub', 'file.mjs'), linkProj)))?.fire ?? false), false);
+    assert.equal(await fires(editEv('Edit', '/repos/outside/x.mjs', '/repos/outside')), true);
+    assert.equal(await fires(editEv('Write', join(linkProj, 'new-dir', 'sub', 'file.mjs'), linkProj)), false);
   } finally {
     if (prevBank === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = prevBank;
     if (prevTerm === undefined) delete process.env.ORCA_TERMINAL_HANDLE; else process.env.ORCA_TERMINAL_HANDLE = prevTerm;
