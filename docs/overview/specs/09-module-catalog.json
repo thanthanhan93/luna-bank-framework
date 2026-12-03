@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "a006fbe4108d6e9e75b3cfb59d7c6347feb0a689"
+      "revision": "a24cc4d1d9b26176f0ada1bfe5cb0df867326f70"
     },
     "legend": {
       "entries": {
@@ -3513,13 +3513,32 @@
       ]
     },
     {
+      "id": "bin_infra_help_mjs",
+      "type": "security",
+      "label": "help.mjs",
+      "sublabel": "Help text formatter for top-level…",
+      "pos": [
+        718,
+        2190
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/infra/help.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_infra_hook_mjs",
       "type": "security",
       "label": "hook.mjs",
       "sublabel": "Hook output envelope: one owner of…",
       "pos": [
-        718,
-        2190
+        40,
+        2240
       ],
       "size": [
         214,
@@ -3537,7 +3556,7 @@
       "label": "lock.mjs",
       "sublabel": "Atomic mkdir lock: the global…",
       "pos": [
-        40,
+        266,
         2240
       ],
       "size": [
@@ -3556,7 +3575,7 @@
       "label": "opencode-db.mjs",
       "sublabel": "Path of opencode's own SQLite…",
       "pos": [
-        266,
+        492,
         2240
       ],
       "size": [
@@ -3575,7 +3594,7 @@
       "label": "orca.mjs",
       "sublabel": "Infra: the one owner of spawning…",
       "pos": [
-        492,
+        718,
         2240
       ],
       "size": [
@@ -3594,8 +3613,8 @@
       "label": "roots.mjs",
       "sublabel": "Infra: bank and framework…",
       "pos": [
-        718,
-        2240
+        40,
+        2290
       ],
       "size": [
         214,
@@ -3613,7 +3632,7 @@
       "label": "secrets.mjs",
       "sublabel": "secret-scan regexes",
       "pos": [
-        40,
+        266,
         2290
       ],
       "size": [
@@ -3632,7 +3651,7 @@
       "label": "shell-parse.mjs",
       "sublabel": "Shell command, heredoc, and flag…",
       "pos": [
-        266,
+        492,
         2290
       ],
       "size": [
@@ -3651,7 +3670,7 @@
       "label": "time.mjs",
       "sublabel": "Local date formatting helpers",
       "pos": [
-        492,
+        718,
         2290
       ],
       "size": [
@@ -3670,8 +3689,8 @@
       "label": "util.mjs",
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
-        718,
-        2290
+        40,
+        2340
       ],
       "size": [
         214,
@@ -4121,6 +4140,7 @@
         "bin_infra_fs_mjs",
         "bin_infra_gh_mjs",
         "bin_infra_git_mjs",
+        "bin_infra_help_mjs",
         "bin_infra_hook_mjs",
         "bin_infra_lock_mjs",
         "bin_infra_opencode_db_mjs",
