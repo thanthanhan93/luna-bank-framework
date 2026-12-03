@@ -14,6 +14,7 @@ const load = rel => import(pathToFileURL(join(FW, rel)).href);
 const { tmp } = await load('bin/testkit.mjs');
 const { parse } = await load('bin/infra/frontmatter.mjs');
 const { guardProblems } = await load('bin/entity/guard-lint.mjs');
+const { matchGuard } = await load('bin/entity/guard-match.mjs');
 const { runFixtures } = await load('bin/feature/guard-check.mjs');
 
 const mkBankWithDispatcher = (project, handle) => {
@@ -147,4 +148,20 @@ test('blocks bank agent start and node /x/bank.mjs agent start for direct implem
     assert.equal(check(bashEv('bank agent start --spec "/lead LBF-34"', workDir)).fire, false);
     assert.equal(check(bashEv('node /x/bank.mjs agent start --spec "Read prompts/agents/researcher.md"', workDir)).fire, false);
   });
+});
+
+test('GUARD.md match-command matches orca, bank, unquoted and quoted bank.mjs paths', () => {
+  const { fm } = parse(readFileSync(join(HERE, 'GUARD.md'), 'utf8'));
+  const workDir = tmp();
+  const shouldMatch = [
+    'orca orchestration worker-start --spec "x"',
+    'bank agent start --spec "x"',
+    'node /x/bank.mjs agent start --spec "x"',
+    'node "/x/bank.mjs" agent start --spec "x"',
+    "node '/x/bank.mjs' agent start --spec 'x'",
+  ];
+  for (const cmd of shouldMatch) {
+    assert.equal(matchGuard(fm, bashEv(cmd, workDir)), true, `expected match-command to match: ${cmd}`);
+  }
+  assert.equal(matchGuard(fm, bashEv('echo "node /x/bank.mjs agent start"', workDir)), false);
 });

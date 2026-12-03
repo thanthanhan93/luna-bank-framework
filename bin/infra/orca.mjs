@@ -31,8 +31,9 @@ export function orcaJson(args, { timeout = cfg('timeouts.orca_ms') } = {}) {
 }
 
 /** @param {string[]} args @param {{ env?: NodeJS.ProcessEnv, timeout?: number }} [opts] @returns {number} */
-export function orcaRun(args, { env = process.env, timeout = cfg('timeouts.orca_ms') } = {}) {
-  const res = spawnSync('orca', args, { env, stdio: 'inherit', timeout });
+export function orcaRun(args, { env = process.env, timeout } = {}) {
+  const spawnOpts = timeout === undefined ? { env, stdio: 'inherit' } : { env, stdio: 'inherit', timeout };
+  const res = spawnSync('orca', args, /** @type {import('node:child_process').SpawnSyncOptions} */ (spawnOpts));
   if (typeof res.status === 'number') return res.status;
   return /** @type {NodeJS.ErrnoException | undefined} */ (res.error)?.code === 'ENOENT' ? 127 : 1;
 }

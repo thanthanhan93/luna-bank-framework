@@ -1,4 +1,4 @@
-// Agent verb mapping (bank agent <verb> -> orca argv). Used by: bin/feature/agent.mjs.
+// Agent verb mapping (bank agent <verb> -> orca argv). Used by: bin/feature/agent.mjs, bin/feature/ledger-hook.mjs.
 
 /** @type {Record<string, readonly string[]>} */
 export const AGENT_VERBS = {

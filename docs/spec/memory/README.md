@@ -295,6 +295,16 @@ Not checked: other projects' files when run inside a repo.
 | port | in use | prints busy, opens that URL | old server keeps serving | test: bin/feature/serve.test.mjs "serve: port in use prints busy, opens that URL, and old server keeps serving" |
 | bank | missing | exits non-zero, no server | none | test: bin/feature/serve.test.mjs "serve: missing bank exits non-zero without starting a server" |
 
+### 12. Agent
+
+**Trigger/Input**: `bank agent <verb> [flags...]` (no bank required); verbs in `AGENT_VERBS` (`bin/entity/agent-verbs.mjs`).
+
+| Input | Condition | Observable result | On failure | Proven by |
+|---|---|---|---|---|
+| `<verb> [flags...]` | known verb | translates `<verb>` to `orca` subcommand argv and runs `orca` in the foreground with inherited stdio and no probe timeout, returning its exit code | `127` when `orca` is missing (`ENOENT`), `1` on other spawn errors | test: bin/feature/agent.test.mjs "agentMain maps verb, passes rest args unchanged to run, and returns run exit code"; bin/infra/orca.test.mjs "orcaRun: applies no default probe timeout even when BANK_ORCA_TIMEOUT_MS is tiny" |
+| `--help` / `-h` | normal | prints usage with supported verbs to stdout, exit 0 | - | test: bin/feature/agent.test.mjs "agentMain returns 0 and prints usage listing verbs to stdout on --help" |
+| empty or unknown verb | normal | prints usage with supported verbs to stderr, exit 2 | nothing runs | test: bin/feature/agent.test.mjs "agentMain returns 2 and prints usage listing verbs to stderr on no args or unknown verb" |
+
 ## Invariants
 
 | Invariant | Proven by |

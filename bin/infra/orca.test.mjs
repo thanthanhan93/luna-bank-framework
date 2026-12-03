@@ -68,6 +68,21 @@ test('orcaRun: runs orca with args and env, returns exit status, 127 when missin
   }
 });
 
+test('orcaRun: applies no default probe timeout even when BANK_ORCA_TIMEOUT_MS is tiny', () => {
+  const prev = process.env.BANK_ORCA_TIMEOUT_MS;
+  process.env.BANK_ORCA_TIMEOUT_MS = '50';
+  try {
+    const code = withFakeOrca(
+      'setTimeout(() => process.exit(0), 300);',
+      () => orcaRun(['orchestration', 'check', '--wait']),
+    );
+    assert.equal(code, 0);
+  } finally {
+    if (prev === undefined) delete process.env.BANK_ORCA_TIMEOUT_MS;
+    else process.env.BANK_ORCA_TIMEOUT_MS = prev;
+  }
+});
+
 test('orcaCapture: runs orca without appending --json and returns parsed .result or null', () => {
   const res = withFakeOrca(
     `const args = process.argv.slice(2);
