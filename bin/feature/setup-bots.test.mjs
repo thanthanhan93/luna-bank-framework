@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, lstat
 import { join } from 'node:path';
 import { tmp, run, claudeEnv, seedPinnedPstack } from './setup-helpers.mjs';
 
-const BOT_NAMES = ['dispatcher', 'brainstormer', 'reviewer'];
+const BOT_NAMES = /** @type {const} */ (['dispatcher', 'brainstormer', 'reviewer']);
 const DEFAULT_MEM = '# Memory\n\nOne line per fact, newest first. Longer notes go in memory/<topic>.md.\n';
 
 /** @param {string} botsDir @param {string} name @param {{ memory?: string, topicFile?: [string, string] }} [opts] */
