@@ -257,3 +257,22 @@ test('context-check: worker role skips turn nudge, lead still receives it', () =
     rmSync(join(tmpdir(), `bank-turns-${sidL}`), { force: true });
   }
 });
+
+test('context-check: reviewer bot skips turn nudge without handle; dispatcher bot receives it', () => {
+  const bank = tmp(), home = tmp(), revCwd = join(home, '.orca', 'bots', 'reviewer'), dispCwd = join(home, '.orca', 'bots', 'dispatcher');
+  mkdirSync(revCwd, { recursive: true });
+  mkdirSync(dispCwd, { recursive: true });
+  const sidRev = `ccbotrev${process.pid}`, sidDisp = `ccbotdisp${process.pid}`;
+  const envBase = { ...process.env, HOME: home, MEMORY_BANK: bank, BANK_TURN_NUDGE_TURNS: '2', ORCA_TERMINAL_HANDLE: '' };
+  try {
+    for (let i = 0; i < 2; i++) {
+      assert.equal(spawnBank(['context-check'], { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: sidRev, cwd: revCwd }), env: envBase }).stdout, '');
+    }
+    assert.equal(spawnBank(['context-check'], { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: sidDisp, cwd: dispCwd }), env: envBase }).stdout, '');
+    assert.equal(existsSync(join(tmpdir(), `bank-turns-${sidRev}`)), false);
+    assert.equal(existsSync(join(tmpdir(), `bank-turns-${sidDisp}`)), true);
+  } finally {
+    rmSync(join(tmpdir(), `bank-turns-${sidRev}`), { force: true });
+    rmSync(join(tmpdir(), `bank-turns-${sidDisp}`), { force: true });
+  }
+});

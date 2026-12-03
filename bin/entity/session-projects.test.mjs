@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mkbank } from '../testkit.mjs';
-import { sessionKey, sessionProjectsPath, readSessionProjects, addSessionProject, sessionProjects } from './session-projects.mjs';
+import { sessionKey, sessionProjectsPath, readSessionProjects, addSessionProject, sessionProjects, defaultProject } from './session-projects.mjs';
 
 test('sessionKey: prefers ORCA_TERMINAL_HANDLE over ORCA_AGENT_SESSION_ID and validates handle', () => {
   assert.equal(sessionKey({ ORCA_TERMINAL_HANDLE: ' term_1 ', ORCA_AGENT_SESSION_ID: 'sess_2' }), 'term_1');
@@ -55,4 +55,13 @@ test('sessionProjects: returns registered names when present, else falls back to
   addSessionProject('s1', { name: 'alpha', path: '/repos/alpha' }, bank);
   addSessionProject('s1', { name: 'beta', path: '/repos/beta' }, bank);
   assert.deepEqual(sessionProjects({ bank, env: { ORCA_AGENT_SESSION_ID: 's1' }, fallback: () => 'cwd-p' }), ['alpha', 'beta']);
+});
+
+test('defaultProject: returns cwd project when non-empty, else first registered session project, else empty', () => {
+  const bank = mkbank();
+  addSessionProject('s1', { name: 'alpha', path: '/repos/alpha' }, bank);
+  addSessionProject('s1', { name: 'beta', path: '/repos/beta' }, bank);
+  assert.equal(defaultProject('/repo', { bank, env: { ORCA_AGENT_SESSION_ID: 's1' }, fallback: () => 'cwd-p' }), 'cwd-p');
+  assert.equal(defaultProject('/bot', { bank, env: { ORCA_AGENT_SESSION_ID: 's1' }, fallback: () => '' }), 'alpha');
+  assert.equal(defaultProject('/bot', { bank, env: {}, fallback: () => '' }), '');
 });

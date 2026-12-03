@@ -3,7 +3,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
-const VALID_KEY_RE = /^[A-Za-z0-9_-]{1,128}$/;
+const VALID_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 
 function sessionKey(env = process.env) {
   const raw = String(env.ORCA_TERMINAL_HANDLE || '').trim() || String(env.ORCA_AGENT_SESSION_ID || '').trim();
@@ -11,17 +11,18 @@ function sessionKey(env = process.env) {
 }
 
 function canon(p) {
-  const abs = resolve(p);
-  try {
-    return realpathSync(abs);
-  } catch {
-    const parent = dirname(abs);
-    if (parent !== abs) {
-      try {
-        return join(realpathSync(parent), basename(abs));
-      } catch {}
+  let cur = resolve(p);
+  const tail = [];
+  while (true) {
+    try {
+      const real = realpathSync(cur);
+      return tail.length ? join(real, ...tail) : real;
+    } catch {
+      const parent = dirname(cur);
+      if (parent === cur) return resolve(p);
+      tail.unshift(basename(cur));
+      cur = parent;
     }
-    return abs;
   }
 }
 

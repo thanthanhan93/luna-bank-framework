@@ -1,4 +1,4 @@
-// Session projects entity: the one owner of per-session registered project lists under .cache. Used by: bin/feature/project-cmd.mjs, bin/feature/context.mjs.
+// Session projects entity: the one owner of per-session registered project lists under .cache. Used by: bin/feature/project-cmd.mjs, bin/feature/context.mjs, bin/feature/backlog.mjs, bin/feature/recent.mjs, bin/feature/handoff.mjs, bin/feature/ledger.mjs, bin/feature/skills-sync.mjs.
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
@@ -64,4 +64,14 @@ export function sessionProjects({ bank = BANK, env = process.env, fallback = pro
   }
   const p = fallback();
   return p ? [p] : [];
+}
+
+/** @param {string} [cwd] @param {{ bank?: string, env?: NodeJS.ProcessEnv, fallback?: (cwd?: string) => string }} [opts] @returns {string} */
+export function defaultProject(cwd = process.cwd(), { bank = BANK, env = process.env, fallback = project } = {}) {
+  const p = fallback(cwd);
+  if (p) return p;
+  const key = sessionKey(env);
+  if (!key) return '';
+  const data = readSessionProjects(key, bank);
+  return data?.projects[0]?.name || '';
 }

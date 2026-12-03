@@ -11,7 +11,7 @@ It edits repo files only for a settled-decision docs PR (protocol `Work doc`), i
 
 ## Steps
 
-1. **Name the tab.** `<project>` = the session's project from `bank project show` when the session has one (a bot; pick with `bank project list` and `bank project add <name>`), else the checkout folder name (`docs/proposals/2026-12-03-orca-role-bots.md`). When `ORCA_TERMINAL_HANDLE` is set, run `orca terminal rename --terminal "$ORCA_TERMINAL_HANDLE" --title "Brainstormer <project>"` (`prompts/protocol/dispatch.md` `Naming`).
+1. **Name the tab.** `<project>` = the session's project from `bank project show` when the session has one (a bot; pick with `bank project list` and `bank project add <name>`), else the checkout folder name. When `ORCA_TERMINAL_HANDLE` is set, run `orca terminal rename --terminal "$ORCA_TERMINAL_HANDLE" --title "Brainstormer <project>"` (`prompts/protocol/dispatch.md` `Naming`).
 2. **Clarify.** Ask the user until each goal has an outcome and a finish line one can check true or false (glossary `Backlog item`).
 3. **Write items only when the user asks.**
    Run `bank backlog add` per `prompts/protocol/backlog.md`, with `--intent` only when the finish line is checkable.

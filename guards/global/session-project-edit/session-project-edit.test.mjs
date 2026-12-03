@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -101,4 +101,36 @@ test('decide matches Edit, Write, MultiEdit, NotebookEdit and skips Read', async
   }
   const readRes = await decide(guard, editEv('Read', '/repos/other/x.mjs', '/repos/other'), { env });
   assert.equal(readRes.fire, false);
+});
+
+test('check.mjs: accepts keys with . and : and resolves new nested dir under symlinked project root', async () => {
+  const bank = tmp();
+  const regDir = join(bank, '.cache', 'session-projects');
+  mkdirSync(regDir, { recursive: true });
+  const root = tmp();
+  const realProj = join(root, 'real-proj');
+  const linkProj = join(root, 'link-proj');
+  mkdirSync(realProj, { recursive: true });
+  symlinkSync(realProj, linkProj);
+
+  writeFileSync(join(regDir, 'term:1.2.json'), JSON.stringify({
+    key: 'term:1.2',
+    projects: [{ name: 'real-proj', path: realProj }],
+  }));
+
+  const prevBank = process.env.MEMORY_BANK;
+  const prevTerm = process.env.ORCA_TERMINAL_HANDLE;
+  const prevSess = process.env.ORCA_AGENT_SESSION_ID;
+  try {
+    process.env.MEMORY_BANK = bank;
+    process.env.ORCA_TERMINAL_HANDLE = 'term:1.2';
+    process.env.ORCA_AGENT_SESSION_ID = '';
+
+    assert.equal(Boolean((await check(editEv('Edit', '/repos/outside/x.mjs', '/repos/outside')))?.fire ?? false), true);
+    assert.equal(Boolean((await check(editEv('Write', join(linkProj, 'new-dir', 'sub', 'file.mjs'), linkProj)))?.fire ?? false), false);
+  } finally {
+    if (prevBank === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = prevBank;
+    if (prevTerm === undefined) delete process.env.ORCA_TERMINAL_HANDLE; else process.env.ORCA_TERMINAL_HANDLE = prevTerm;
+    if (prevSess === undefined) delete process.env.ORCA_AGENT_SESSION_ID; else process.env.ORCA_AGENT_SESSION_ID = prevSess;
+  }
 });

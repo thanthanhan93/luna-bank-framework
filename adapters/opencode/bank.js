@@ -124,7 +124,7 @@ function newWorld(ctx) {
           } else if (process.env.ORCA_TERMINAL_HANDLE || process.env.ORCA_AGENT_SESSION_ID) {
             const r = await resolveRole(d, sid);
             const worker = r?.hit ? r.mode === 'worker' : (!process.env.ORCA_TERMINAL_HANDLE && dispatched());
-            s = { dir: d, child: worker, topLevel: worker, subagent: false, agent: worker ? (r.role || res.agent) : res.agent };
+            s = { dir: d, child: worker, topLevel: worker, subagent: false, agent: worker ? (r?.role || res.agent) : res.agent };
           } else {
             s = { dir: d, child: dispatched(), topLevel: dispatched(), subagent: false, agent: res.agent };
           }

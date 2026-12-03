@@ -3,7 +3,8 @@ import { existsSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { cap } from '../infra/fs.mjs';
-import { project, repoRoot } from '../infra/git.mjs';
+import { repoRoot } from '../infra/git.mjs';
+import { defaultProject } from '../entity/session-projects.mjs';
 import { repoRelAny, fileLines } from '../entity/file-history.mjs';
 import { recentLines } from '../entity/log-list.mjs';
 /** @param {number} days */
@@ -15,7 +16,7 @@ export function recent(days) {
 const cwdSpelling = () => { const pwd = process.env.PWD; try { if (pwd && realpathSync(pwd) === realpathSync(process.cwd())) return pwd; } catch {} return process.cwd(); };
 /** @param {string} path */
 function recentFile(path) {
-  const root = repoRoot(process.cwd()), proj = project(process.cwd());
+  const root = repoRoot(process.cwd()), proj = defaultProject(process.cwd());
   const rel = repoRelAny(path.startsWith('/') || path.startsWith('~/') ? path : resolve(cwdSpelling(), path), root);
   const lines = fileLines(proj, rel, root);
   console.log(cap([`recent --file ${rel} (${proj}; best first: modified, narrow sessions; local times):`, ...(lines.length ? lines : ['no sessions touched this file'])].join('\n')));
@@ -29,7 +30,7 @@ export function recentMain(args) {
   if (!ok || (fi >= 0 && a[1].startsWith('--'))) { console.error(USAGE); return 2; }
   if (!existsSync(BANK)) { console.error(NO_BANK); return 2; }
   if (fi >= 0) {
-    if (!project(process.cwd())) { console.error('bank: recent --file: not in a git repo'); return 1; }
+    if (!defaultProject(process.cwd())) { console.error('bank: recent --file: not in a git repo'); return 1; }
     try { recentFile(a[1]); } catch (e) { console.error(`bank: recent: ${/** @type {Error} */ (e).message}`); return 1; }
     return 0;
   }

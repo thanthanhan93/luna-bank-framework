@@ -413,3 +413,18 @@ test('bot home session: Reviewer bot gets subagent context + subagent-start guar
     });
   }, { dir: dispDir });
 });
+
+test('session: handles null resolveRole with BANK_DISPATCH=1 and ORCA_AGENT_SESSION_ID without crashing', async () => {
+  const b = mkbank(), repo = t();
+  putBank(b, 'guards/global/inj/GUARD.md', `---\nid: inj\nbehaviour: b\nfact: f\nsource: user order\ncreated: ${today()}\nevent: subagent-start\neffect: inject\n---\nrole guard\n`);
+  putBank(b, 'guards/global/inj/check.mjs', 'export default e => ({ fire: !!e.agent_id, detail: String(!!e.top_level_worker) });\n');
+
+  await withReal('context:subagent,guard:run:subagent-start', async p => {
+    await withEnv({ MEMORY_BANK: b, ORCA_TERMINAL_HANDLE: undefined, ORCA_AGENT_SESSION_ID: 'sess_null_role', BANK_DISPATCH: '1' }, async () => {
+      const e = { sessionID: 'ses_null_1', system: [] };
+      await p.hooks.context(e);
+      const text = e.system.map(x => x.text).join('\n');
+      assert.match(text, /inj: role guard\ntrue/);
+    });
+  }, { dir: repo });
+});
