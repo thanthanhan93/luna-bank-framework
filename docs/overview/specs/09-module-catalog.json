@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "6cf3daffb6c3418bffa8084c5981ad625e4be01e"
+      "revision": "a24cc4d1d9b26176f0ada1bfe5cb0df867326f70"
     },
     "legend": {
       "entries": {
@@ -2335,12 +2335,31 @@
       ]
     },
     {
+      "id": "bin_feature_audit_skill_idle_mjs",
+      "type": "backend",
+      "label": "skill-idle.mjs",
+      "sublabel": "Skill idle report: lists…",
+      "pos": [
+        718,
+        1390
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/audit/skill-idle.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_audit_windows_mjs",
       "type": "backend",
       "label": "windows.mjs",
       "sublabel": "Windows (proposal \"Windows\"): a…",
       "pos": [
-        718,
+        944,
         1390
       ],
       "size": [
@@ -2359,8 +2378,8 @@
       "label": "apply.mjs",
       "sublabel": "curate apply: inspect and apply…",
       "pos": [
-        944,
-        1390
+        40,
+        1440
       ],
       "size": [
         214,
@@ -2378,7 +2397,7 @@
       "label": "archive.mjs",
       "sublabel": "Curate archive move and archive…",
       "pos": [
-        40,
+        266,
         1440
       ],
       "size": [
@@ -2397,7 +2416,7 @@
       "label": "bg.mjs",
       "sublabel": "bank curate-bg entry (hooks and…",
       "pos": [
-        266,
+        492,
         1440
       ],
       "size": [
@@ -2416,7 +2435,7 @@
       "label": "commit.mjs",
       "sublabel": "curate commit: moves resolved logs…",
       "pos": [
-        492,
+        718,
         1440
       ],
       "size": [
@@ -2435,7 +2454,7 @@
       "label": "drive.mjs",
       "sublabel": "bank curate…",
       "pos": [
-        718,
+        944,
         1440
       ],
       "size": [
@@ -2454,8 +2473,8 @@
       "label": "driver.mjs",
       "sublabel": "Curate run driver: prep --stage,…",
       "pos": [
-        944,
-        1440
+        40,
+        1490
       ],
       "size": [
         214,
@@ -2473,7 +2492,7 @@
       "label": "drop.mjs",
       "sublabel": "curate verify --final: drop the…",
       "pos": [
-        40,
+        266,
         1490
       ],
       "size": [
@@ -2492,7 +2511,7 @@
       "label": "index.mjs",
       "sublabel": "Curate dispatcher; commands live…",
       "pos": [
-        266,
+        492,
         1490
       ],
       "size": [
@@ -2511,7 +2530,7 @@
       "label": "inputs.mjs",
       "sublabel": "curate inputs: write the run-dir…",
       "pos": [
-        492,
+        718,
         1490
       ],
       "size": [
@@ -2530,7 +2549,7 @@
       "label": "preflight.mjs",
       "sublabel": "Curate preflight: one short…",
       "pos": [
-        718,
+        944,
         1490
       ],
       "size": [
@@ -2549,8 +2568,8 @@
       "label": "prep.mjs",
       "sublabel": "curate prep: group settled session…",
       "pos": [
-        944,
-        1490
+        40,
+        1540
       ],
       "size": [
         214,
@@ -2568,7 +2587,7 @@
       "label": "publish.mjs",
       "sublabel": "Bank file writes for curate apply",
       "pos": [
-        40,
+        266,
         1540
       ],
       "size": [
@@ -2587,7 +2606,7 @@
       "label": "repair.mjs",
       "sublabel": "curate repair: fix pure mechanical…",
       "pos": [
-        266,
+        492,
         1540
       ],
       "size": [
@@ -2606,7 +2625,7 @@
       "label": "repo-grep.mjs",
       "sublabel": "Pre-step for curate funnel: grep…",
       "pos": [
-        492,
+        718,
         1540
       ],
       "size": [
@@ -2625,7 +2644,7 @@
       "label": "reports.mjs",
       "sublabel": "Curate run reports, group…",
       "pos": [
-        718,
+        944,
         1540
       ],
       "size": [
@@ -2644,8 +2663,8 @@
       "label": "role-prompt.mjs",
       "sublabel": "Role prompt slicing for curate…",
       "pos": [
-        944,
-        1540
+        40,
+        1590
       ],
       "size": [
         214,
@@ -2663,7 +2682,7 @@
       "label": "runner.mjs",
       "sublabel": "Curate role runner: spawns claude…",
       "pos": [
-        40,
+        266,
         1590
       ],
       "size": [
@@ -2682,7 +2701,7 @@
       "label": "schema.mjs",
       "sublabel": "Curate batch and report schemas…",
       "pos": [
-        266,
+        492,
         1590
       ],
       "size": [
@@ -2701,7 +2720,7 @@
       "label": "sections.mjs",
       "sublabel": "Log and markdown section slicing…",
       "pos": [
-        492,
+        718,
         1590
       ],
       "size": [
@@ -2720,7 +2739,7 @@
       "label": "target.mjs",
       "sublabel": "Skill and rule target parsing,…",
       "pos": [
-        718,
+        944,
         1590
       ],
       "size": [
@@ -2739,8 +2758,8 @@
       "label": "validate.mjs",
       "sublabel": "curate validate: checks batch…",
       "pos": [
-        944,
-        1590
+        40,
+        1640
       ],
       "size": [
         214,
@@ -2758,7 +2777,7 @@
       "label": "verify.mjs",
       "sublabel": "curate verify: check writer…",
       "pos": [
-        40,
+        266,
         1640
       ],
       "size": [
@@ -3898,6 +3917,7 @@
         "bin_feature_audit_measures_mjs",
         "bin_feature_audit_pr_impact_mjs",
         "bin_feature_audit_report_mjs",
+        "bin_feature_audit_skill_idle_mjs",
         "bin_feature_audit_windows_mjs",
         "bin_feature_backlog_sync_mjs",
         "bin_feature_backlog_mjs",
@@ -4044,6 +4064,7 @@
         "bin_feature_audit_measures_mjs",
         "bin_feature_audit_pr_impact_mjs",
         "bin_feature_audit_report_mjs",
+        "bin_feature_audit_skill_idle_mjs",
         "bin_feature_audit_windows_mjs",
         "bin_feature_curate_apply_mjs",
         "bin_feature_curate_archive_mjs",

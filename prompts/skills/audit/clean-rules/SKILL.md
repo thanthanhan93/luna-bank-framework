@@ -1,6 +1,6 @@
 ---
 name: clean-rules
-description: "The user asks to clean up, dedupe, compress or audit bank rules or learned skills (rules/<scope>/, skills/<scope>/), or to compare global rules with framework prompts. Use to run the sweep, findings report and batch application with user approval."
+description: "The user asks to clean up, dedupe, compress or audit bank rules or learned skills (rules/<scope>/, skills/<scope>/), find idle, unused or stale skills, or compare global rules with prompts. Use to run the sweep, report and apply with user approval."
 ---
 ## Sweep
 
@@ -12,6 +12,7 @@ description: "The user asks to clean up, dedupe, compress or audit bank rules or
 - Apply the File boundaries tests in `prompts/protocol/rule-skill.md` to every suspected duplicate: the same entity with a different trigger or outcome is not a duplicate.
 - When `bank check` warns that a rules scope is over its size warning, sweep that scope and order the findings by chars saved: turn into a check, duplicate, compress, demote, then fold.
 - Report a learned skill whose moment sits inside a framework skill's flow (e.g. a PR check inside /pr) as a fold candidate: fold it by a PR into that framework skill, then remove the bank copy.
+- Tag an idle finding for learned skills under bank `skills/<scope>/` only: run `bank audit skill-idle`; for each `status` `idle` skill, tag a finding with its `label`, evidence (`idleWeeks`, `misses`, `loads`, and `bank audit skill-idle`), the rewritten `description` per the Description section of `prompts/protocol/rule-skill.md` for `description fix`, or the proposed `match-command` regex (or `remove` when no command cue exists) for `add match-command`. List `status` `missed` skills as `description fix` candidates with `misses` as evidence; report only `idle` and `missed` statuses.
 
 ## Global against prompts
 
@@ -33,6 +34,8 @@ description: "The user asks to clean up, dedupe, compress or audit bank rules or
 ## Apply
 
 - Apply approved findings in batches: uncontroversial ones first, owner choices after; never edit bank rules without an explicit go-ahead.
-- After applying each approved finding, run `bank ledger add --action clean:<type> --detail "before=<tok> after=<tok>"` where `<type>` is `merge`, `compress`, `demote`, `promote` (including folds), or `remove` and `<tok>` are the rule/skill token counts before and after the edit (for a merge, `before` is the sum of the merged copies and `after` is the surviving file; for a removal, `after` is `0`).
+- After applying each approved finding, run `bank ledger add --action clean:<type> --detail "before=<tok> after=<tok>"` where `<type>` is `merge`, `compress`, `demote`, `promote` (including folds), or `remove` and `<tok>` are the rule/skill token counts before and after the edit (for a merge, `before` is the sum of the merged copies and `after` is the surviving file; for a removal, `after` is `0`; for a `description` or `match-command` edit, `before` and `after` are the `description` token counts).
+- Delete the skill folder `skills/<scope>/<name>/` by literal path for an approved idle `remove`, then log `clean:remove` per the ledger bullet above.
+- Rewrite the `description` line per the Description section of `prompts/protocol/rule-skill.md` (and `match-command` when labelled `add match-command`) for an approved `description fix` or `add match-command`, then log `clean:compress` per the ledger bullet above.
 - A rule or learned skill whose fold or edit the user drops on review: the user judged it unneeded, so delete the bank copy too.
 - After each batch, update the claimed backlog item's Todo through `backlog todo` per `prompts/protocol/backlog.md` and update the session log.

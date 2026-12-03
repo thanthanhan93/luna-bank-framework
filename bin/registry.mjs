@@ -1,5 +1,6 @@
 // Command registry: one owner of command names, groups, summaries, help lines and order. Each entry loads its descriptor `{needsBank, stdin, run}` from bin/cmd/ by dynamic import, so importing this file loads no command and a hot command never pulls a cold module.
 export const COMMANDS = [
+
   {
     name: 'search',
     group: 'agent',
@@ -144,6 +145,7 @@ export const COMMANDS = [
       'snapshot [--due] [--bg]                          record weekly audit row',
       'report [--id <x>] [--all] [--json] [--offline]   compute audit measures',
       'judge [--week YYYY-Www] [--id J<n>] [--json]     sample and judge items',
+      'skill-idle [--weeks n] [--bank dir] [--json]     per-skill idle weeks, misses and status from audit history',
     ],
     load: () => import('./cmd/audit.mjs'),
   },
