@@ -15,8 +15,8 @@ import { tmp, mkput, run, spawnBank, mkrepo, note, g, mkEnv, runEnv, stub } from
 import { today } from '../infra/time.mjs';
 
 process.env.HOME = tmp(); delete process.env.CLAUDE_CONFIG_DIR;
-// Fixtures use fixed 2026-11 dates; keep them inside the signal retention window whatever today is.
-process.env.BANK_SIGNAL_DAYS = '36500';
+const SIGNAL_DAYS_FOR_FIXED_DATE_FIXTURES = '36500';
+process.env.BANK_SIGNAL_DAYS = SIGNAL_DAYS_FOR_FIXED_DATE_FIXTURES;
 
 const FM = '---\nsource: s\ncreated: 2026-01-01\n---\n';
 const put = mkput(0);
