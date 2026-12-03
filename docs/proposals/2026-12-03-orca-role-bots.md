@@ -21,9 +21,9 @@ The terminal commands (`/dispatcher`, `/brainstormer`) stay as an entry point an
 
 - **The Reviewer bot reviews directly:** it reads the worktree and writes the review itself.
 - **The lead calls it on its worktree:** at the step where the lead starts a reviewer worker today, it calls the Reviewer bot instead, before the PR opens:
-  `orca automations create --bot Reviewer --once --by <now> --agent <cli> --model <id> --runs-in new --prompt "<brief>"`.
-- **Brief:** the worktree path, the item's `Intent`, and the lead's address for the reply; never the lead's conclusions.
-- **Model from the preset:** `--agent` and `--model` come from the session preset's reviewer column (`prompts/protocol/dispatch.md` Presets) and the reviewer row of `prompts/pstack/models.md`, so every preset keeps working.
+  `orca automations create --name <name> --bot Reviewer --once --by <now> --agent <cli> --model <id> [--effort <level>] --runs-in new --prompt "<brief>"`.
+- **Brief:** the worktree path, the `<base-sha>..<head-sha>` range under review (as `prompts/agents/reviewer.md` requires), the item's `Intent`, and the lead's address for the reply; never the lead's conclusions.
+- **Model from the preset:** `--agent`, `--model` and `--effort` come from the session preset's reviewer column (`prompts/protocol/dispatch.md` Presets) and the reviewer row of `prompts/pstack/models.md`, so every preset keeps working.
 - **Independent per review:** `--runs-in new` gives each review a fresh chat.
 - **Standards per project:** the bot reads the project's repo `docs/policies/` and bank `rules/<project>/` and `knowledge/<project>/`.
 - **PR-event trigger optional:** a GitHub automation (`github.pr_opened`, `github.pr_pushed`) is possible but is not the main path.
@@ -38,23 +38,33 @@ The terminal commands (`/dispatcher`, `/brainstormer`) stay as an entry point an
 
 ## Session identity
 
-- **Chat id when there is no terminal:** role-map and dispatcher registration key on `ORCA_AGENT_SESSION_ID` when `ORCA_TERMINAL_HANDLE` is empty.
-- **Why:** today both key on the terminal handle, so a bot gets no role and receives the full main context, against the worker-role target in `docs/spec/memory/role-context.md` (Target).
+- **Today:** role-map is written on `PostToolUse` of `orchestration worker-start`, which returns a terminal handle, and read at `SessionStart` only when `ORCA_TERMINAL_HANDLE` is set (`adapters/agy/bank.mjs:111`).
+  A bot run has no terminal handle, and `automations create` returns no session id before the run starts, so role-map is never written for it: a bot gets no role and receives the full main context, against the worker-role target in `docs/spec/memory/role-context.md` (Target).
+- **Bot role from the bot home:** a bot is one function, so its role is its bot.
+  At `SessionStart`, a session whose cwd is `~/.orca/bots/<name>` takes its role from the bot name (Reviewer → `reviewer`, Dispatcher → `dispatcher`, Brainstormer → `brainstormer`); no pre-launch registration is needed.
+- **Session key for per-session state:** the session project list keys on `ORCA_AGENT_SESSION_ID` when `ORCA_TERMINAL_HANDLE` is empty.
+- **Addressing bots:** a bot is reached as `bot:<name>`, never by a terminal handle; dispatcher registration in `.cache/roles/<project>/dispatcher` and the brainstormer handoff (`prompts/commands/brainstormer/SKILL.md`, `--to <terminal>`) take `bot:Dispatcher` when the dispatcher is a bot.
 
 ## Adapter layer
 
 - **Prompts call bank, bank calls Orca:** prompts use neutral bank commands and one adapter maps them to Orca, so Orca can be replaced.
-- **Today:** Orca calls in code sit in `bin/infra/orca.mjs`; 7 prompt files call the Orca CLI directly.
-- **Minimum command set, from the verbs prompts use today:**
+- **Today:** code spawns `orca` in three places: `bin/infra/orca.mjs`, `bin/feature/ledger-hook.mjs:175` and `bin/source/quota.mjs:47`; 7 prompt files call the Orca CLI directly.
+  The adapter becomes the one owner of all of them.
+- **Command set, from every Orca verb prompts and code use today plus the bot additions:**
 
   | Capability | Orca today |
   |---|---|
+  | Open a run | `orchestration run-create` |
   | Start a worker by role, CLI, model and worktree | `orchestration worker-start` |
   | Send and receive results (`worker_done`, handoff) | `orchestration send`, `check`, `inbox` |
-  | List workers and their state | `orchestration worker-list` |
-  | Name a tab or chat | `terminal rename` |
-  | List projects | `repo list` |
+  | List workers and read one | `orchestration worker-list`, `worker-show` |
+  | Find and name a tab or chat | `terminal list`, `terminal rename` |
+  | Set worktree lineage and display name | `worktree set` |
+  | Read and switch CLI accounts (quota) | `account list`, `account select` |
+  | List projects, matched to bank projects by path | `repo list` |
   | Run a bot once on a chosen CLI and model | `automations create --bot --once` |
+
+  `terminal list` is retired where it only served terminal-handle discovery for a bot dispatcher (`bot:<name>` replaces it).
 
 ## Memory
 
@@ -76,7 +86,7 @@ The terminal commands (`/dispatcher`, `/brainstormer`) stay as an entry point an
 | Lead-style review call | Reviewer bot on Sonnet read a repo worktree and mailed the result to the caller's terminal; the reported HEAD stat matched `git show --stat HEAD` |
 | Reviewer on `agy` (reviewer CLI of `cheap` and `cross-family`) | `--agent antigravity --model gemini-4-neon-medium` ran on Gemini 4 Neon (Medium), read the repo HEAD (`396b9005`, matched `origin/main`) and mailed it back |
 
-Bank context on an `agy` bot run was not checked; `docs/spec/memory/role-context.md` records an injection timeout under Orca launches (P13).
+The `agy` injection timeout recorded as P13 in `docs/spec/memory/role-context.md` needs `ORCA_TERMINAL_HANDLE` set (`adapters/agy/bank.mjs:111` waits on role-map only then); a bot run has it empty, so the `agy` Reviewer run received glossary, protocol and rules at `SessionStart` (reported by the bot's own review run, 2026-12-03).
 
 ## Rejected
 
@@ -87,9 +97,10 @@ Bank context on an `agy` bot run was not checked; `docs/spec/memory/role-context
 
 ## Build items
 
-In order; item 1 blocks the rest.
+LBF-69 and LBF-70 run in parallel; LBF-71 waits on LBF-69; LBF-72 waits on LBF-69, LBF-70 and LBF-71.
 
-1. LBF-69 Session project list and identity: project list with guard, and session identity on `ORCA_AGENT_SESSION_ID`.
-2. LBF-70 Bank agent adapter layer.
-3. LBF-71 Bot shells from bank setup: `SOUL.md` and `AGENTS.md` generated from the shared behaviour files, with bot `MEMORY.md` stored in the bank.
-4. LBF-72 Lead calls Reviewer bot: on its worktree with the preset's model, replacing the reviewer worker.
+1. LBF-69 Session project list and identity: project list with path matching and guard, bot role from the bot home, session key on `ORCA_AGENT_SESSION_ID`, bot addressing as `bot:<name>`.
+2. LBF-70 Bank agent adapter layer: every Orca call in prompts and code goes through bank.
+3. LBF-71 Bot shells from bank setup: `SOUL.md` generated from the shared behaviour files and bot `MEMORY.md` stored in the bank.
+   Orca owns `AGENTS.md`, `CLAUDE.md` and `bot.json` and replaces edits to them (`~/.orca/bots/<name>/AGENTS.md`, line 9), so `bank setup` writes neither.
+4. LBF-72 Lead calls Reviewer bot: on its worktree with the preset's model, through the adapter, replacing the reviewer worker.
