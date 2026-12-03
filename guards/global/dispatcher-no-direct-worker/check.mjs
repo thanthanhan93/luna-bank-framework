@@ -12,6 +12,16 @@ const LEAD_SLASH_RE = /^[ \t]*\/lead[ \t]+[a-z0-9][a-z0-9_-]*/im;
 const ENV_ASSIGN_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const SHELL_CLAUSE_PREFIXES = new Set(['do', 'then', 'else']);
 
+function normalizeAgentStart(tokens) {
+  if ((tokens[0] === 'bank' || /(?:^|\/)bank(?:\.mjs)?$/.test(tokens[0] || '')) && tokens[1] === 'agent' && tokens[2] === 'start') {
+    return ['orca', 'orchestration', 'worker-start', ...tokens.slice(3)];
+  }
+  if ((tokens[0] === 'node' || (tokens[0] || '').endsWith('/node')) && /(?:^|\/)bank\.mjs$/.test(tokens[1] || '') && tokens[2] === 'agent' && tokens[3] === 'start') {
+    return ['orca', 'orchestration', 'worker-start', ...tokens.slice(4)];
+  }
+  return tokens;
+}
+
 function extractHeredocs(cmd) {
   const lines = String(cmd ?? '').split(/\r?\n/);
   const out = [];
@@ -206,7 +216,7 @@ export default function check(event) {
 
   for (let i = 0; i < segments.length; i++) {
     const seg = segments[i];
-    const { tokens } = seg;
+    const tokens = normalizeAgentStart(seg.tokens);
     if (tokens[0] === 'cd' && tokens[1] && !tokens[1].startsWith('-')) {
       cwd = cwd ? resolve(cwd, tokens[1]) : tokens[1];
       continue;
