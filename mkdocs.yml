@@ -1,6 +1,7 @@
 site_name: Luna Bank Framework — Hướng dẫn
 docs_dir: docs/guide
 site_dir: site
+site_url: http://localhost/guide/
 
 theme:
   name: material

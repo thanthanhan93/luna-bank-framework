@@ -2207,6 +2207,12 @@ test('serve: /guide/<subpage>/ serves <subpage>/index.html while asset dirs with
     assert.equal(en.status, 200);
     assert.equal(await en.text(), '<h1>en backlog</h1>');
 
+    const noSlash = await fetch(base + '/guide/en/backlog', { redirect: 'manual' });
+    assert.equal(noSlash.status, 301, 'a page dir without trailing slash redirects so relative theme assets resolve');
+    assert.equal(noSlash.headers.get('location'), '/guide/en/backlog/');
+    const enHome = await fetch(base + '/guide/en', { redirect: 'manual' });
+    assert.equal(enHome.headers.get('location'), '/guide/en/');
+
     const assetDir = await fetch(base + '/guide/assets/');
     assert.equal(assetDir.status, 404, 'asset directory without index.html 404s');
 

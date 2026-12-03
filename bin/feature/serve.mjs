@@ -48,15 +48,17 @@ const guideBuild = () => /** @type {Promise<void>} */ (new Promise((ok, no) => e
 /**
  * @param {string} root
  * @param {string} relPath
- * @param {(code: number, body?: string | Buffer, type?: string) => unknown} send
+ * @param {(code: number, body?: string | Buffer, type?: string, headers?: Record<string, string>) => unknown} send
  * @param {string} [fallback]
+ * @param {string} [urlPrefix] public URL of root, used to redirect a directory request to its trailing-slash form
  */
-const serveStatic = (root, relPath, send, fallback = '') => {
+const serveStatic = (root, relPath, send, fallback = '', urlPrefix = '') => {
   try {
     const resolvedRoot = realpathSync(root);
     let f = realpathSync(join(resolvedRoot, decodeURIComponent(relPath) || fallback));
     if (lstatSync(f).isDirectory()) {
       if (!fallback) return send(404, 'not found');
+      if (relPath && !relPath.endsWith('/')) return send(301, '', 'text/plain; charset=utf-8', { location: `${urlPrefix}${relPath}/` });
       f = realpathSync(join(f, fallback));
     }
     if (!inRoot(resolvedRoot, f) || !lstatSync(f).isFile()) return send(404, 'not found');
@@ -65,7 +67,7 @@ const serveStatic = (root, relPath, send, fallback = '') => {
 };
 /**
  * @param {string} pathname
- * @param {(code: number, body?: string | Buffer, type?: string) => unknown} send
+ * @param {(code: number, body?: string | Buffer, type?: string, headers?: Record<string, string>) => unknown} send
  */
 const guide = async (pathname, send) => {
   const root = join(repoRoot(), 'site');
@@ -80,11 +82,11 @@ const guide = async (pathname, send) => {
     p.on('close', code => { guideBuilding = false; if (code) console.log(`bank ui: guide rebuild failed (exit ${code}); run: ${GUIDE_BUILD_HINT}`); });
     p.unref();
   }
-  return serveStatic(root, pathname.replace(/^\/guide\/?/, ''), send, 'index.html');
+  return serveStatic(root, pathname.replace(/^\/guide\/?/, ''), send, 'index.html', '/guide/');
 };
 /**
  * @param {string} pathname
- * @param {(code: number, body?: string | Buffer, type?: string) => unknown} send
+ * @param {(code: number, body?: string | Buffer, type?: string, headers?: Record<string, string>) => unknown} send
  */
 const overview = (pathname, send) => serveStatic(join(repoRoot(), 'docs', 'overview'), pathname.replace(/^\/overview\/?/, ''), send);
 
@@ -354,8 +356,8 @@ const server = createServer(async (req, res) => {
   /** @param {string} k */
   const q = k => u.searchParams.get(k);
   const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
-  /** @param {number} code @param {string | Buffer} [body] @param {string} [type] */
-  const send = (code, body = '', type = 'text/plain; charset=utf-8') => { res.writeHead(code, { 'content-type': type, 'x-frame-options': 'DENY' }); res.end(body); };
+  /** @param {number} code @param {string | Buffer} [body] @param {string} [type] @param {Record<string, string>} [headers] */
+  const send = (code, body = '', type = 'text/plain; charset=utf-8', headers = {}) => { res.writeHead(code, { 'content-type': type, 'x-frame-options': 'DENY', ...headers }); res.end(body); };
   if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(/** @type {string} */ (req.headers.host))) return send(403, 'bad host');
   if (req.method !== 'GET' && req.headers['x-bank'] !== '1') return send(403, 'missing x-bank header');
   if (req.method === 'GET' && (u.pathname === '/guide' || u.pathname.startsWith('/guide/'))) return guide(u.pathname, send);
