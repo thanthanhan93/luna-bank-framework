@@ -135,3 +135,16 @@ test('fails open on malformed events', () => {
     assert.equal(check(e).fire, false);
   }
 });
+
+test('blocks bank agent start and node /x/bank.mjs agent start for direct implementer/reviewer', () => {
+  const handle = 'term_disp_123';
+  const bank = mkBankWithDispatcher('proj-a', handle);
+  const workDir = tmp();
+  withEnv({ MEMORY_BANK: bank, ORCA_TERMINAL_HANDLE: handle }, () => {
+    assert.equal(check(bashEv('bank agent start --spec "Read prompts/agents/implementer.md and act."', workDir)).fire, true);
+    assert.equal(check(bashEv('node /x/bank.mjs agent start --spec "Read prompts/agents/reviewer.md and act."', workDir)).fire, true);
+    assert.equal(check(bashEv('if true; then FOO=1 bank agent start --spec "Read prompts/agents/implementer.md"; fi', workDir)).fire, true);
+    assert.equal(check(bashEv('bank agent start --spec "/lead LBF-34"', workDir)).fire, false);
+    assert.equal(check(bashEv('node /x/bank.mjs agent start --spec "Read prompts/agents/researcher.md"', workDir)).fire, false);
+  });
+});

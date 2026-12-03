@@ -124,3 +124,21 @@ test('fails open on malformed events', () => {
     assert.equal(check(e).fire, false);
   }
 });
+
+test('accepts bank agent start and node /x/bank.mjs agent start with same verdicts as orca form', () => {
+  const repo = mkAgentsRepo();
+  const cases = [
+    ['bank agent start --spec "No role line here"', true],
+    ['bank agent start --spec "Read prompts/agents/implementer.md and act."', false],
+    ['FOO=1 bank agent start --agent claude --spec "No role"', true],
+    ['if true; then bank agent start --spec "Read prompts/agents/reviewer.md"; fi', false],
+    ['node /x/bank.mjs agent start --spec "No role line here"', true],
+    ['node /x/bank.mjs agent start --spec "Read prompts/agents/implementer.md and act."', false],
+    ['FOO=1 node /x/bank.mjs agent start --spec "No role"', true],
+    ['bank agent start --task task_abc123 --agent claude', false],
+    ['echo "bank agent start --spec foo"', false],
+  ];
+  for (const [cmd, expectFire] of /** @type {Array<[string, boolean]>} */ (cases)) {
+    assert.equal(check(bashEv(cmd, repo)).fire, expectFire, cmd);
+  }
+});

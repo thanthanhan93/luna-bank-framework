@@ -7,7 +7,7 @@ created: 2026-11-30
 event: before-tool
 effect: block
 match-tool: Bash
-match-command: (?:^|[\n;|&])\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*orca\s+orchestration\s+worker-start\b
+match-command: (?:^|[\n;|&])\s*(?:(?:do|then|else)\s+)*(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*(?:orca\s+orchestration\s+worker-start|(?:node\s+\S*bank\.mjs|\S*bank(?:\.mjs)?)\s+agent\s+start)\b
 ---
 Blocked: the project's dispatcher must start implementer or reviewer orca workers only through an item lead, never directly.
 Fix: start one lead per item (`/lead <item-id>` spec, or `--task <id>`), and let that lead start implementer/reviewer workers.
