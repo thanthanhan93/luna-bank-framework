@@ -31,8 +31,9 @@ function syncSoul(soulPath, content, ctx) {
 /** @param {string} dest @param {string} target @param {BotSetupCtx} ctx */
 function syncMemoryFile(dest, target, ctx) {
   const st = lstatSync(dest, { throwIfNoEntry: false });
+  if (st?.isSymbolicLink()) return ctx.link(dest, target, false);
   const bankExists = existsSync(target);
-  if (st && !st.isSymbolicLink()) {
+  if (st) {
     if (bankExists || !st.isFile()) { ctx.addConflict(); return ctx.say('conflict', dest, target); }
     if (ctx.dry) { ctx.say('would create', target); return ctx.say('would create', dest, target); }
     mkdirSync(dirname(target), { recursive: true });
@@ -53,8 +54,9 @@ function syncMemoryFile(dest, target, ctx) {
 /** @param {string} dest @param {string} target @param {BotSetupCtx} ctx */
 function syncMemoryDir(dest, target, ctx) {
   const st = lstatSync(dest, { throwIfNoEntry: false });
+  if (st?.isSymbolicLink()) return ctx.link(dest, target, true);
   const bankExists = existsSync(target);
-  if (st && !st.isSymbolicLink()) {
+  if (st) {
     if (bankExists || !st.isDirectory()) { ctx.addConflict(); return ctx.say('conflict', dest, target); }
     if (ctx.dry) { ctx.say('would create', target); return ctx.say('would create', dest, target); }
     mkdirSync(target, { recursive: true });

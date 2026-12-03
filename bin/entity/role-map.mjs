@@ -6,6 +6,7 @@ import { BANK } from '../infra/roots.mjs';
 import { cfg } from '../infra/config.mjs';
 import { tryJson, writeJson } from '../infra/util.mjs';
 import { cacheRoot, initCacheDir } from './cache.mjs';
+import { BOTS } from './bot.mjs';
 
 export const ROLE_MODES = /** @type {Record<string, 'main' | 'worker'>} */ ({
   lead: 'main',
@@ -104,11 +105,7 @@ export async function resolveHandleRole(handle, {
   return { hit: false, role: null, mode: 'main', waitedMs };
 }
 
-const BOT_ROLES = /** @type {Record<string, string>} */ ({
-  reviewer: 'reviewer',
-  dispatcher: 'dispatcher',
-  brainstormer: 'brainstormer',
-});
+const BOT_NAMES = new Set(BOTS.map(b => b.name));
 
 /** @param {string} cwd @param {string} [home] */
 export function botRoleFromCwd(cwd, home = homedir()) {
@@ -116,7 +113,7 @@ export function botRoleFromCwd(cwd, home = homedir()) {
   const rel = relative(resolve(home, '.orca', 'bots'), resolve(cwd));
   if (!rel || rel.startsWith('..') || isAbsolute(rel)) return null;
   const name = rel.split(sep)[0].toLowerCase();
-  return Object.hasOwn(BOT_ROLES, name) ? BOT_ROLES[name] : null;
+  return BOT_NAMES.has(name) ? name : null;
 }
 
 /** @param {{ handle?: string, cwd?: string, home?: string, bank?: string, waitMs?: number, pollMs?: number, poll?: boolean, logMiss?: boolean, source?: string }} [opts] */

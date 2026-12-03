@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, lstatSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, lstatSync, symlinkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, run, claudeEnv, seedPinnedPstack } from './setup-helpers.mjs';
 
@@ -138,4 +138,19 @@ test('real MEMORY.md plus existing different bank copy reports conflict, exits 1
   assert.equal(lstatSync(join(botsDir, 'brainstormer', 'MEMORY.md')).isSymbolicLink(), false);
   assert.equal(readFileSync(join(botsDir, 'brainstormer', 'MEMORY.md'), 'utf8'), botText);
   assert.equal(readFileSync(bankMem, 'utf8'), bankText);
+});
+
+test('foreign symlink at bot MEMORY.md with absent bank copy reports conflict and exits 1 under --dry', () => {
+  const home = tmp(), botsDir = tmp(), foreign = join(tmp(), 'elsewhere.md');
+  seedPinnedPstack(home);
+  seedBot(botsDir, 'reviewer');
+  writeFileSync(foreign, 'foreign\n');
+  const botMem = join(botsDir, 'reviewer', 'MEMORY.md');
+  unlinkSync(botMem);
+  symlinkSync(foreign, botMem);
+  const env = claudeEnv(home, { extra: { BANK_ORCA_BOTS_DIR: botsDir } });
+
+  const r = run(env, 'setup', '--dry');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^conflict .*MEMORY\.md/m);
 });
