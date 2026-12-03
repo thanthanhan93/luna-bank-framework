@@ -14,7 +14,6 @@ const load = rel => import(pathToFileURL(join(FW, rel)).href);
 const { tmp } = await load('bin/testkit.mjs');
 const { parse } = await load('bin/infra/frontmatter.mjs');
 const { guardProblems } = await load('bin/entity/guard-lint.mjs');
-const { matchGuard } = await load('bin/entity/guard-match.mjs');
 const { runFixtures } = await load('bin/feature/guard-check.mjs');
 
 const mkAgentsRepo = (roles = ['implementer', 'reviewer', 'researcher']) => {
@@ -124,38 +123,4 @@ test('fails open on malformed events', () => {
   for (const e of [null, undefined, {}, 'x', 7, { tool_name: 'Read', tool_input: {} }]) {
     assert.equal(check(e).fire, false);
   }
-});
-
-test('accepts bank agent start and node /x/bank.mjs agent start with same verdicts as orca form', () => {
-  const repo = mkAgentsRepo();
-  const cases = [
-    ['bank agent start --spec "No role line here"', true],
-    ['bank agent start --spec "Read prompts/agents/implementer.md and act."', false],
-    ['FOO=1 bank agent start --agent claude --spec "No role"', true],
-    ['if true; then bank agent start --spec "Read prompts/agents/reviewer.md"; fi', false],
-    ['node /x/bank.mjs agent start --spec "No role line here"', true],
-    ['node /x/bank.mjs agent start --spec "Read prompts/agents/implementer.md and act."', false],
-    ['FOO=1 node /x/bank.mjs agent start --spec "No role"', true],
-    ['bank agent start --task task_abc123 --agent claude', false],
-    ['echo "bank agent start --spec foo"', false],
-  ];
-  for (const [cmd, expectFire] of /** @type {Array<[string, boolean]>} */ (cases)) {
-    assert.equal(check(bashEv(cmd, repo)).fire, expectFire, cmd);
-  }
-});
-
-test('GUARD.md match-command matches orca, bank, unquoted and quoted bank.mjs paths', () => {
-  const { fm } = parse(readFileSync(join(HERE, 'GUARD.md'), 'utf8'));
-  const repo = mkAgentsRepo();
-  const shouldMatch = [
-    'orca orchestration worker-start --spec "x"',
-    'bank agent start --spec "x"',
-    'node /x/bank.mjs agent start --spec "x"',
-    'node "/x/bank.mjs" agent start --spec "x"',
-    "node '/x/bank.mjs' agent start --spec 'x'",
-  ];
-  for (const cmd of shouldMatch) {
-    assert.equal(matchGuard(fm, bashEv(cmd, repo)), true, `expected match-command to match: ${cmd}`);
-  }
-  assert.equal(matchGuard(fm, bashEv('echo "node /x/bank.mjs agent start"', repo)), false);
 });

@@ -1,7 +1,7 @@
 # Headless CLI runs
 
 Every run: a sandbox bank in `MEMORY_BANK`, a bounded time and cost, and output parsed by script.
-To start a worker, use `bank agent start`; these commands are for direct smokes, probes and evals only.
+To start a worker, use `orca orchestration worker-start`; these commands are for direct smokes, probes and evals only.
 
 ## Claude
 - Pass a 9router tier alias: `--model role-fast`, never a bare model name (`haiku`) or a vendor id.
@@ -9,7 +9,7 @@ To start a worker, use `bank agent start`; these commands are for direct smokes,
 - For a run that calls tools, add `--dangerously-skip-permissions`, in a sandbox only: an empty `CLAUDE_CONFIG_DIR` has no allow list, so every tool call is denied.
 - Bound cost with `--max-budget-usd <cap>`; for a transcript, add `--output-format stream-json --verbose`.
 - When the run must see `orca` fail, run it under `sandbox-exec` with the profile `(version 1) (allow default) (deny process-exec (subpath "/Applications/Orca.app"))`: a PATH shim loses to claude's shell snapshot.
-- After the run, `bank agent list` shows no stray worker.
+- After the run, `orca orchestration worker-list` shows no stray worker.
 
 ## OpenCode
 - Add `< /dev/null` to every `opencode run`: without it the run waits on stdin and prints nothing.
