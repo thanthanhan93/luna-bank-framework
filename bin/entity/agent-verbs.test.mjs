@@ -18,7 +18,7 @@ test('agentArgv maps every bank agent verb to its orca argv and passes rest thro
     'account-list': ['account', 'list'],
     'account-select': ['account', 'select'],
     projects: ['repo', 'list'],
-    'bot-run': ['automations', 'create'],
+    'bot-run': ['automations', 'create', '--once'],
   };
   assert.deepEqual(Object.keys(AGENT_VERBS), Object.keys(expected));
   for (const [verb, prefix] of Object.entries(expected)) {

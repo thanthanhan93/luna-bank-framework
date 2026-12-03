@@ -97,7 +97,7 @@ export const COMMANDS = [
       'account-list [flags...]     list CLI accounts',
       'account-select [flags...]   select a CLI account',
       'projects [flags...]         list repos/projects',
-      'bot-run [flags...]          run a bot once',
+      'bot-run [flags...]          run a bot once (automations create --once; needs --name, --bot, --by, --prompt)',
     ],
     load: () => import('./cmd/agent.mjs'),
   },

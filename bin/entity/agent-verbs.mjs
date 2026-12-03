@@ -16,7 +16,7 @@ export const AGENT_VERBS = {
   'account-list': ['account', 'list'],
   'account-select': ['account', 'select'],
   projects: ['repo', 'list'],
-  'bot-run': ['automations', 'create'],
+  'bot-run': ['automations', 'create', '--once'],
 };
 
 /**
