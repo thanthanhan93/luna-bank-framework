@@ -1,0 +1,17 @@
+{
+  "expect": "pass",
+  "env": {
+    "MEMORY_BANK": "fixtures/sample-bank",
+    "ORCA_TERMINAL_HANDLE": "",
+    "ORCA_AGENT_SESSION_ID": "sess_fx_1"
+  },
+  "event": {
+    "hook_event_name": "PreToolUse",
+    "session_id": "fx-spe-4",
+    "cwd": "fixtures/sample-bank",
+    "tool_name": "Edit",
+    "tool_input": {
+      "file_path": "rules/global/r.md"
+    }
+  }
+}

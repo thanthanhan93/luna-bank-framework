@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BANK, NO_BANK, ROOT } from '../infra/roots.mjs';
 import { cfg } from '../infra/config.mjs';
-import { project } from '../infra/git.mjs';
+import { sessionProjects } from '../entity/session-projects.mjs';
 import { dirs, load, load2, clip, cap } from '../infra/fs.mjs';
 import { SKILLS_DIR, skillsDir, skillFile, skillIndexLine, fullDesc } from '../entity/skill.mjs';
 import { rulesOf } from '../entity/rule.mjs';
@@ -14,7 +14,7 @@ import { indexItems } from '../entity/note.mjs';
 import { CLIS } from '../entity/guard.mjs';
 import { curateDir, BG_SKIP_FILE } from '../entity/cache.mjs';
 import { noticeRun, readyRuns, READY_NOTICE_TAIL, STATES } from '../entity/run-state.mjs';
-import { orcaTerminalHandle, resolveHandleRole, markWorkerSession } from '../entity/role-map.mjs';
+import { orcaTerminalHandle, resolveSessionRole, markWorkerSession } from '../entity/role-map.mjs';
 import { readJson } from '../infra/util.mjs';
 
 export const PROTOCOL = new URL('../../prompts/protocol/protocol.md', import.meta.url);
@@ -29,9 +29,10 @@ export const glossaryOutput = () => (glossary() || `bank: glossary.md missing at
 export const protocolOutput = () => (protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`) + '\n';
 const RULES_HEAD = '# Bank rules: lessons that apply to this work; follow them\n\n';
 const RULES_PAST_CAP = '\n\n# Bank rules past the output cap: Read each file now and follow it\n';
-/** @param {string} proj @param {boolean} [global] @param {number} [max] */
+/** @param {string | string[]} proj @param {boolean} [global] @param {number} [max] */
 export function rulesOutput(proj, global = false, max = Infinity) {
-  const rs = /** @type {Array<[string, { body: string }]>} */ ([...(global ? rulesOf('global') : []), ...(proj ? rulesOf(proj) : [])]).map(([rel, p]) => [join(BANK, rel), p.body.trim()]).filter(([, b]) => b);
+  const projs = Array.isArray(proj) ? proj : proj ? [proj] : [];
+  const rs = /** @type {Array<[string, { body: string }]>} */ ([...(global ? rulesOf('global') : []), ...projs.flatMap(p => (p ? rulesOf(p) : []))]).map(([rel, p]) => [join(BANK, rel), p.body.trim()]).filter(([, b]) => b);
   if (!rs.length) return '\n';
   /** @param {number} k */
   const out = k => RULES_HEAD + rs.slice(0, k).map(r => r[1]).join('\n\n') + (k < rs.length ? RULES_PAST_CAP + rs.slice(k).map(([f]) => `- ${f}`).join('\n') : '') + '\n';
@@ -59,10 +60,11 @@ export function curateNoticeLine(proj, now = Date.now()) {
   } catch { return ''; }
 }
 
-/** @param {string} proj */
+/** @param {string | string[]} proj */
 export function indexRows(proj) {
+  const projs = Array.isArray(proj) ? proj : proj ? [proj] : [];
   const groups = [];
-  for (const scope of [...new Set([proj, 'global'].filter(Boolean))]) {
+  for (const scope of [...new Set([...projs, 'global'].filter(Boolean))]) {
     const items = indexItems(scope);
     if (items.length) groups.push([scope, items]);
   }
@@ -70,15 +72,16 @@ export function indexRows(proj) {
 }
 export const INDEX_HEADER = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node "${BANK_BIN}" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${BANK}/knowledge")`;
 
-/** @param {string} proj */
+/** @param {string | string[]} proj */
 export function indexOutput(proj) {
   const { all } = indexRows(proj);
   if (!all.length) return '';
   return [INDEX_HEADER, ...all].join('\n') + '\n';
 }
 
-/** @param {string} proj */
+/** @param {string | string[]} proj @returns {string} */
 export function skillsOutput(proj) {
+  if (Array.isArray(proj)) return proj.map(p => skillsOutput(p)).filter(Boolean).join('\n');
   if (!proj) return '';
   const root = skillsDir(proj), items = [];
   for (const name of dirs(root).sort()) {
@@ -127,7 +130,7 @@ function subagentMain(args) {
   if (!args.includes('--cli') || !CLIS.includes(cli)) { console.error(`usage: bank context subagent --cli <${CLIS.join('|')}>`); return 0; }
   if (!existsSync(BANK)) return 0;
   try {
-    const p = project(), claude = cli === 'claude', off = offSet(BANK, 'subagent'), sliceMax = cfg('context.slice_max_chars');
+    const p = sessionProjects(), claude = cli === 'claude', off = offSet(BANK, 'subagent'), sliceMax = cfg('context.slice_max_chars');
     const rules = off.has('rules') ? '' : (claude ? rulesOutput(p, false, sliceMax) : rulesOutput(p, true)).trim(), skills = off.has('skills') ? '' : skillsOutput(p).trim();
     let text = [rules, skills].filter(Boolean).join('\n\n');
     if (!text) return 0;
@@ -147,7 +150,7 @@ async function roleMain(args) {
     process.stdout.write(JSON.stringify({ hit: false, role: null, mode: 'main' }) + '\n');
     return 0;
   }
-  const r = await resolveHandleRole(orcaTerminalHandle(), { bank: BANK, source: 'opencode' });
+  const r = await resolveSessionRole({ handle: orcaTerminalHandle(), cwd: process.cwd(), bank: BANK, source: 'opencode' });
   if (r.hit && r.role && sid) markWorkerSession(sid, BANK, r.role);
   process.stdout.write(JSON.stringify({ hit: r.hit, role: r.role, mode: r.mode }) + '\n');
   return 0;
@@ -177,14 +180,14 @@ export async function contextMain([sub, ...rest]) {
   }
   if (sub === 'rules' && !existsSync(BANK)) { console.error(NO_BANK); return 0; } // stderr: Claude Code adds hook stdout to the model context, and with no bank nothing should reach the model
   if (!existsSync(BANK)) return 0;
-  const roleInfo = await resolveHandleRole(orcaTerminalHandle(), { bank: BANK, source: `context ${sub}` });
+  const roleInfo = await resolveSessionRole({ handle: orcaTerminalHandle(), cwd: process.cwd(), bank: BANK, source: `context ${sub}` });
   if (roleInfo.mode === 'worker') {
     if (!/** @type {readonly string[]} */ (SUBAGENT_SWITCHABLE).includes(sub) || isOff(BANK, /** @type {'rules' | 'skills'} */ (sub), 'subagent')) return 0;
   } else if (isOff(BANK, sub)) {
     return 0;
   }
   try {
-    const p = project();
+    const p = sessionProjects();
     if (sub === 'rules') {
       process.stdout.write(rest.includes('--global') ? rulesOutput(p, true) : rulesOutput(p, false, cfg('context.slice_max_chars')));
     } else if (sub === 'glossary') process.stdout.write(cap(glossaryOutput()));

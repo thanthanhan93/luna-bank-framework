@@ -7,12 +7,12 @@ disable-model-invocation: true
 
 This session is the dispatcher of the current project until the user ends it.
 
-1. **Register.** `<project>` = the checkout folder name. Run, in this order:
-   `orca terminal rename --terminal "$ORCA_TERMINAL_HANDLE" --title "Dispatcher <project>"` (names the tab for the user, format in `prompts/protocol/dispatch.md` `Naming`);
-   `B="${MEMORY_BANK:-$HOME/bank}"; mkdir -p "$B/.cache/roles/<project>" && printf '%s\n' "$ORCA_TERMINAL_HANDLE" > "$B/.cache/roles/<project>/dispatcher"`; brainstormers read your handle from this file, since `orca terminal list` does not show the renamed title.
-   `ORCA_TERMINAL_HANDLE` empty: tell the user this session is not in Orca and brainstormers cannot reach it.
+1. **Register.** `<project>` = each project from `bank project show` when the session has one (a bot; pick with `bank project list` and `bank project add <name>`), else the checkout folder name. Run for each `<project>`:
+   - `ORCA_TERMINAL_HANDLE` set: `orca terminal rename --terminal "$ORCA_TERMINAL_HANDLE" --title "Dispatcher <project>"` (`prompts/protocol/dispatch.md` `Naming`), then `B="${MEMORY_BANK:-$HOME/bank}"; mkdir -p "$B/.cache/roles/<project>" && printf '%s\n' "$ORCA_TERMINAL_HANDLE" > "$B/.cache/roles/<project>/dispatcher"` (brainstormers read your address from this file, since `orca terminal list` does not show the renamed title).
+   - `ORCA_TERMINAL_HANDLE` empty and cwd is a bot home `~/.orca/bots/<name>`: skip the terminal rename and write `bot:<name>` (from the bot home folder name) to `"${MEMORY_BANK:-$HOME/bank}/.cache/roles/<project>/dispatcher"`.
+   - `ORCA_TERMINAL_HANDLE` empty elsewhere: tell the user this session is not in Orca and brainstormers cannot reach it.
 2. **Pick the preset.** Use the default preset of `prompts/protocol/dispatch.md` `Presets`; switch only when the user names another preset or model (in the arguments or later). Every code and review unit runs on that preset.
-3. **Take tasks** only from the user or from a message another session sends you (`orca orchestration`, e.g. a brainstormer's `--type handoff`); never pick an item from the backlog on your own. Before each take, re-run the Register handle write so `.cache/roles/<project>/dispatcher` holds your current `$ORCA_TERMINAL_HANDLE`. Read a named item with `bank backlog show <id>` before dispatching it.
+3. **Take tasks** only from the user or from a message another session sends you (`orca orchestration`, e.g. a brainstormer's `--type handoff`); never pick an item from the backlog on your own. Before each take, re-run the Register write so `.cache/roles/<project>/dispatcher` holds your current address. Read a named item with `bank backlog show <id>` before dispatching it.
 4. **Dispatch.** Start one lead per item you take or create, each in its own Orca session, on the picked preset's `lead` column in `prompts/protocol/dispatch.md` `Presets`, per `prompts/pstack/orca.md`:
    - Never start an implementer or reviewer worker directly (`orca orchestration worker-start` whose spec names `prompts/agents/implementer.md` or `prompts/agents/reviewer.md`): every code and review unit starts under an item lead; a dispatcher that starts implementers directly has become the lead.
    - Never start a second lead for an item that has one; follow-ups and stuck-or-failed replacement follow `prompts/pstack/orca.md`.

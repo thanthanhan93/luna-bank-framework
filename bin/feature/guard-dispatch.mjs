@@ -6,7 +6,7 @@ import { readGuards, CELLS, CLIS, MOMENT_OF } from '../entity/guard.mjs';
 import { cacheRoot } from '../entity/cache.mjs';
 import { appendSignal } from '../entity/guard-signal.mjs';
 import { matchGuard, matchError } from '../entity/guard-match.mjs';
-import { orcaTerminalHandle, readRoleEntry, resolveHandleRole, markWorkerSession } from '../entity/role-map.mjs';
+import { orcaTerminalHandle, resolveSessionRole, markWorkerSession } from '../entity/role-map.mjs';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -153,19 +153,20 @@ export async function dispatch({ moment, cli, event, bank = BANK, now = new Date
   let ev = event, waitedMs = 0;
   if (!ev.agent_id) {
     const handle = orcaTerminalHandle();
+    const cwd = typeof ev.cwd === 'string' && ev.cwd ? ev.cwd : process.cwd();
     if (ev.hook_event_name === 'SessionStart') {
-      if (!handle || m !== 'subagent-start') return none();
+      if (m !== 'subagent-start') return none();
       const waitBudget = Math.max(0, cfg('timeouts.guard_dispatch_ms') - cfg('timeouts.guard_check_ms'));
-      const roleInfo = await resolveHandleRole(handle, { bank, waitMs: Math.min(cfg('timeouts.role_map_wait_ms'), waitBudget), source: 'guard subagent-start' });
+      const roleInfo = await resolveSessionRole({ handle, cwd, bank, waitMs: Math.min(cfg('timeouts.role_map_wait_ms'), waitBudget), source: 'guard subagent-start' });
       waitedMs = roleInfo.waitedMs || 0;
       if (roleInfo.hit && roleInfo.role) markWorkerSession(/** @type {string} */ (ev.session_id), bank, roleInfo.role);
       if (!roleInfo.hit || roleInfo.mode !== 'worker') return none();
-      ev = { ...ev, agent_id: String(ev.session_id || handle), agent_type: roleInfo.role, top_level_worker: true };
-    } else if (handle) {
-      const entry = readRoleEntry(handle, bank);
-      if (entry?.role) markWorkerSession(/** @type {string} */ (ev.session_id), bank, entry.role);
-      if (entry?.mode === 'worker') {
-        ev = { ...ev, agent_id: String(ev.session_id || handle), agent_type: entry.role, top_level_worker: true };
+      ev = { ...ev, agent_id: String(ev.session_id || handle || `bot:${roleInfo.role}`), agent_type: roleInfo.role, top_level_worker: true };
+    } else {
+      const roleInfo = await resolveSessionRole({ handle, cwd, bank, poll: false, logMiss: false });
+      if (roleInfo.hit && roleInfo.role) markWorkerSession(/** @type {string} */ (ev.session_id), bank, roleInfo.role);
+      if (roleInfo.hit && roleInfo.mode === 'worker') {
+        ev = { ...ev, agent_id: String(ev.session_id || handle || `bot:${roleInfo.role}`), agent_type: roleInfo.role, top_level_worker: true };
       }
     }
   }

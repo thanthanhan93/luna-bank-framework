@@ -380,3 +380,51 @@ test('role map: ORCA_TERMINAL_HANDLE splits lead from worker role and fails open
     assert.match(readFileSync(join(b, '.cache/role-map-misses.jsonl'), 'utf8'), /term_oc_miss/);
   }, { dir: rDir });
 });
+
+test('bot home session: Reviewer bot gets subagent context + subagent-start guard; Dispatcher bot gets main set', async () => {
+  const b = mkbank(), home = t();
+  const revDir = join(home, '.orca', 'bots', 'Reviewer');
+  const dispDir = join(home, '.orca', 'bots', 'Dispatcher');
+  mkdirSync(revDir, { recursive: true });
+  mkdirSync(dispDir, { recursive: true });
+  putBank(b, 'rules/global/g.md', '---\nsource: x\ncreated: 2026-01-01\n---\nOC BOT GLOBAL\n');
+  putBank(b, 'guards/global/inj/GUARD.md', `---\nid: inj\nbehaviour: b\nfact: f\nsource: user order\ncreated: ${today()}\nevent: subagent-start\neffect: inject\n---\nrole guard\n`);
+  putBank(b, 'guards/global/inj/check.mjs', 'export default e => ({ fire: !!e.agent_id, detail: String(e.agent_type || "") + ":" + String(!!e.top_level_worker) });\n');
+
+  await withReal('context:role,context:glossary,context:protocol,context:rules,context:skills,context:subagent,guard:run:subagent-start', async p => {
+    await withEnv({ MEMORY_BANK: b, HOME: home, ORCA_TERMINAL_HANDLE: undefined, ORCA_AGENT_SESSION_ID: 'bot_oc_rev', BANK_DISPATCH: undefined }, async () => {
+      const e = { sessionID: 'ses_bot_rev1', system: [] };
+      await p.hooks.context(e);
+      const text = e.system.map(x => x.text).join('\n');
+      assert.doesNotMatch(text, /# Bank glossary|# Memory bank protocol/);
+      assert.match(text, /OC BOT GLOBAL/);
+      assert.match(text, /inj: role guard\nreviewer:true/);
+    });
+  }, { dir: revDir });
+
+  await withReal('context:role,context:glossary,context:protocol,context:rules,context:skills,context:subagent,guard:run:subagent-start', async p => {
+    await withEnv({ MEMORY_BANK: b, HOME: home, ORCA_TERMINAL_HANDLE: undefined, ORCA_AGENT_SESSION_ID: 'bot_oc_disp', BANK_DISPATCH: undefined }, async () => {
+      const e = { sessionID: 'ses_bot_disp1', system: [] };
+      await p.hooks.context(e);
+      const text = e.system.map(x => x.text).join('\n');
+      assert.match(text, /# Bank glossary/);
+      assert.match(text, /# Memory bank protocol/);
+      assert.doesNotMatch(text, /role guard/);
+    });
+  }, { dir: dispDir });
+});
+
+test('session: handles null resolveRole with BANK_DISPATCH=1 and ORCA_AGENT_SESSION_ID without crashing', async () => {
+  const b = mkbank(), repo = t();
+  putBank(b, 'guards/global/inj/GUARD.md', `---\nid: inj\nbehaviour: b\nfact: f\nsource: user order\ncreated: ${today()}\nevent: subagent-start\neffect: inject\n---\nrole guard\n`);
+  putBank(b, 'guards/global/inj/check.mjs', 'export default e => ({ fire: !!e.agent_id, detail: String(!!e.top_level_worker) });\n');
+
+  await withReal('context:subagent,guard:run:subagent-start', async p => {
+    await withEnv({ MEMORY_BANK: b, ORCA_TERMINAL_HANDLE: undefined, ORCA_AGENT_SESSION_ID: 'sess_null_role', BANK_DISPATCH: '1' }, async () => {
+      const e = { sessionID: 'ses_null_1', system: [] };
+      await p.hooks.context(e);
+      const text = e.system.map(x => x.text).join('\n');
+      assert.match(text, /inj: role guard\ntrue/);
+    });
+  }, { dir: repo });
+});

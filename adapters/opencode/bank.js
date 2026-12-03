@@ -28,7 +28,7 @@ const dispatched = () => process.env.BANK_DISPATCH === '1';
 const bank = (cwd, input, ...a) => {
   const c0 = adapterCfg();
   if (c0 === null) return Promise.resolve('');
-  const extraWait = a[0] === 'context' && a[1] === 'role' && process.env.ORCA_AGENT_LAUNCH ? (Number(process.env.BANK_ROLE_MAP_WAIT_MS) || c0.roleWaitMs) : 0;
+  const extraWait = a[0] === 'context' && a[1] === 'role' && process.env.ORCA_TERMINAL_HANDLE && process.env.ORCA_AGENT_LAUNCH ? (Number(process.env.BANK_ROLE_MAP_WAIT_MS) || c0.roleWaitMs) : 0;
   const timeout = (Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || c0.adapterMs) + extraWait;
   return new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); });
 };
@@ -99,7 +99,7 @@ function newWorld(ctx) {
   // A guard's failure notice goes to stderr only, never into the session: opencode has no user-only channel (no toast API; a synthetic message is read by the model, probed 2026-11-14 on 2.2.6), and the owner chose audit-only (signals) over a notice the model reads.
   W.tell = text => console.error('bank: guard:', text);
   const resolveRole = async (cwd, sid) => {
-    if (!process.env.ORCA_TERMINAL_HANDLE) return null;
+    if (!process.env.ORCA_TERMINAL_HANDLE && !process.env.ORCA_AGENT_SESSION_ID) return null;
     try {
       const out = await bank(cwd, undefined, 'context', 'role', '--session', sid);
       return out ? JSON.parse(out) : null;
@@ -121,10 +121,10 @@ function newWorld(ctx) {
           let s;
           if (res.parentID) {
             s = { dir: d, child: true, topLevel: false, subagent: true, agent: res.agent };
-          } else if (process.env.ORCA_TERMINAL_HANDLE) {
+          } else if (process.env.ORCA_TERMINAL_HANDLE || process.env.ORCA_AGENT_SESSION_ID) {
             const r = await resolveRole(d, sid);
-            const worker = Boolean(r?.hit && r.mode === 'worker');
-            s = { dir: d, child: worker, topLevel: worker, subagent: false, agent: worker ? (r.role || res.agent) : res.agent };
+            const worker = r?.hit ? r.mode === 'worker' : (!process.env.ORCA_TERMINAL_HANDLE && dispatched());
+            s = { dir: d, child: worker, topLevel: worker, subagent: false, agent: worker ? (r?.role || res.agent) : res.agent };
           } else {
             s = { dir: d, child: dispatched(), topLevel: dispatched(), subagent: false, agent: res.agent };
           }
