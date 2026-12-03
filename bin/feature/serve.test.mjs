@@ -2194,6 +2194,7 @@ test('serve: /guide/<subpage>/ serves <subpage>/index.html while asset dirs with
   mkdirSync(join(repo, 'site', 'assets'), { recursive: true });
   writeFileSync(join(repo, 'site', 'index.html'), '<h1>guide</h1>');
   writeFileSync(join(repo, 'site', 'backlog', 'index.html'), '<h1>backlog</h1>');
+  writeFileSync(join(repo, 'site', 'en', 'index.html'), '<h1>en guide</h1>');
   writeFileSync(join(repo, 'site', 'en', 'backlog', 'index.html'), '<h1>en backlog</h1>');
   writeFileSync(join(repo, 'site', 'assets', 'app.css'), 'body{}');
   const { srv, base } = await startSrv(bank, { BANK_REPO_ROOT: repo, BANK_TRASH: join(tmp(), 'trash') });
@@ -2206,6 +2207,14 @@ test('serve: /guide/<subpage>/ serves <subpage>/index.html while asset dirs with
     const en = await fetch(base + '/guide/en/backlog/');
     assert.equal(en.status, 200);
     assert.equal(await en.text(), '<h1>en backlog</h1>');
+
+    const noSlash = await fetch(base + '/guide/en/backlog', { redirect: 'manual' });
+    assert.equal(noSlash.status, 301, 'a page dir without trailing slash redirects so relative theme assets resolve');
+    assert.equal(noSlash.headers.get('location'), '/guide/en/backlog/');
+    const outside = await fetch(base + '/guide/..%2f', { redirect: 'manual' });
+    assert.equal(outside.status, 404, 'a directory outside the site root never redirects');
+    const enHome = await fetch(base + '/guide/en', { redirect: 'manual' });
+    assert.equal(enHome.headers.get('location'), '/guide/en/');
 
     const assetDir = await fetch(base + '/guide/assets/');
     assert.equal(assetDir.status, 404, 'asset directory without index.html 404s');
