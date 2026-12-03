@@ -66,12 +66,17 @@ export function sessionProjects({ bank = BANK, env = process.env, fallback = pro
   return p ? [p] : [];
 }
 
-/** @param {string} [cwd] @param {{ bank?: string, env?: NodeJS.ProcessEnv, fallback?: (cwd?: string) => string }} [opts] @returns {string} */
-export function defaultProject(cwd = process.cwd(), { bank = BANK, env = process.env, fallback = project } = {}) {
+/** @param {string} [cwd] @param {{ bank?: string, env?: NodeJS.ProcessEnv, fallback?: (cwd?: string) => string }} [opts] @returns {{ name: string, path: string, fromSession: boolean }} */
+export function defaultProjectTarget(cwd = process.cwd(), { bank = BANK, env = process.env, fallback = project } = {}) {
   const p = fallback(cwd);
-  if (p) return p;
+  if (p) return { name: p, path: cwd, fromSession: false };
   const key = sessionKey(env);
-  if (!key) return '';
-  const data = readSessionProjects(key, bank);
-  return data?.projects[0]?.name || '';
+  if (!key) return { name: '', path: '', fromSession: false };
+  const first = readSessionProjects(key, bank)?.projects[0];
+  return first ? { name: first.name, path: first.path, fromSession: true } : { name: '', path: '', fromSession: false };
+}
+
+/** @param {string} [cwd] @param {{ bank?: string, env?: NodeJS.ProcessEnv, fallback?: (cwd?: string) => string }} [opts] @returns {string} */
+export function defaultProject(cwd = process.cwd(), opts = {}) {
+  return defaultProjectTarget(cwd, opts).name;
 }
