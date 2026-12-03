@@ -10,7 +10,7 @@ import { isBg, bgEnv, writeJson } from '../../infra/util.mjs';
 import { curateDir, BG_SKIP_FILE, BG_LOG_FILE, BG_OFF_FILE } from '../../entity/cache.mjs';
 import { settledLogDates, readSessionPids } from '../../entity/log-list.mjs';
 import { STATES, openRuns, readyRuns, recentFailure, pruneRuns, infraBreaker } from '../../entity/run-state.mjs';
-import { orcaTerminalHandle, resolveHandleRole } from '../../entity/role-map.mjs';
+import { resolveSessionRole } from '../../entity/role-map.mjs';
 
 
 export const GATE_SKIP_NOTICE = ['off', 'no-claude', 'no-key', 'no-router', 'breaker'];
@@ -149,7 +149,7 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
     return await runChain({ project, cacheDir, run, once: o.once === true });
   }
   if (isBg()) return 0;
-  if ((await resolveHandleRole(orcaTerminalHandle(), { bank: BANK, logMiss: false, source: 'curate-bg' })).mode === 'worker') return 0;
+  if ((await resolveSessionRole({ bank: BANK, logMiss: false, source: 'curate-bg' })).mode === 'worker') return 0;
   const gateFn = gateImpl || gate;
   const skipFile = join(cacheDir, BG_SKIP_FILE);
   const g = await gateFn({ project: /** @type {string | undefined} */ (o.project) || undefined, cacheDir });

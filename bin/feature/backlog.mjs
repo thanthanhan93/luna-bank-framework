@@ -3,12 +3,13 @@ import { existsSync, mkdirSync, writeFileSync, rmSync, linkSync, unlinkSync, rea
 import { join, relative } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { clip } from '../infra/fs.mjs';
-import { git, project } from '../infra/git.mjs';
+import { git } from '../infra/git.mjs';
 import { parse, setFm } from '../infra/frontmatter.mjs';
 import { today } from '../infra/time.mjs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { cfg } from '../infra/config.mjs';
 import { isProjectName } from '../entity/project.mjs';
+import { defaultProject } from '../entity/session-projects.mjs';
 import { appendAction } from '../entity/action-ledger.mjs';
 import { orcaTerminalHandle, readRoleEntry } from '../entity/role-map.mjs';
 import { spawnBankBg } from '../infra/bg.mjs';
@@ -534,7 +535,7 @@ export async function backlogMain(/** @type {(string | null | undefined)[]} */ a
     console.error(NO_BANK);
     return 2;
   }
-  const i = allRest.indexOf('--project'), proj = i >= 0 ? allRest.splice(i, 2)[1] : project();
+  const i = allRest.indexOf('--project'), proj = i >= 0 ? allRest.splice(i, 2)[1] : defaultProject();
   const verb = allRest[0];
   if (!verb || !VERBS.includes(verb)) {
     console.error(`usage: bank backlog <${VERBS.join('|')}> [args]; add: bank backlog add "<title>" --kind <fix|feat|chore|decision> [--parent <id>]; sync [--bg]`);

@@ -3,8 +3,9 @@ import { existsSync, lstatSync, readFileSync, readlinkSync, readdirSync, realpat
 import { join, dirname, resolve } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { dirs } from '../infra/fs.mjs';
-import { git, project } from '../infra/git.mjs';
+import { git } from '../infra/git.mjs';
 import { skillsHome, skillsDir, skillFile, isOurs, projectSkillsHome } from '../entity/skill.mjs';
+import { defaultProjectTarget } from '../entity/session-projects.mjs';
 
 /** @param {string} p */
 const rp = p => { try { return realpathSync(p); } catch { return ''; } };
@@ -60,8 +61,8 @@ const syncProjectPass = (bank, cwd) => {
   /** @type {{ lines: string[], linked: boolean }} */
   const none = { lines: [], linked: false };
   if (!cwd) return none;
-  const name = project(cwd); if (!name) return none;
-  const checkout = git('rev-parse', '--show-toplevel', { cwd }); if (!checkout) return none;
+  const { name, path } = defaultProjectTarget(cwd, { bank }); if (!name) return none;
+  const checkout = git('rev-parse', '--show-toplevel', { cwd: path || cwd }); if (!checkout) return none;
   const pdest = projectSkillsHome(checkout);
   const lines = syncProjectSkills(bank, name, pdest);
   const pdir = skillsDir(name, bank);
