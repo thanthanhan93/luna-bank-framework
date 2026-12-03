@@ -342,7 +342,7 @@ test('pstack/orca.md: specifies agy quota recovery procedure without literal mod
   }
 });
 
-test('LBF-72: lead review routes through bank agent bot-run to Reviewer bot with preset CLI/model/effort and brief fields', () => {
+test('LBF-72: lead review routes through bank agent bot-run to Reviewer bot with future --by and single owner for brief fields', () => {
   const orca = readFileSync(join(ROOT, 'prompts', 'pstack', 'orca.md'), 'utf8');
   for (const needle of [
     'bank agent bot-run',
@@ -356,20 +356,25 @@ test('LBF-72: lead review routes through bank agent bot-run to Reviewer bot with
     '--prompt',
     'prompts/commands/lead/SKILL.md',
     'reviewer',
-    '<base-sha>..<head-sha>',
-    'Intent',
+    'future',
+    '60000',
   ]) {
     assert.ok(orca.includes(needle), `pstack/orca.md missing "${needle}"`);
   }
+  assert.ok(!orca.includes('current ISO timestamp'), 'pstack/orca.md must not document current ISO timestamp for --by');
+  assert.ok(!orca.includes('<base-sha>..<head-sha>'), 'pstack/orca.md must cite lead/SKILL.md for brief fields instead of duplicating them');
+  assert.ok(!orca.includes('item `Intent`'), 'pstack/orca.md must cite lead/SKILL.md for brief fields instead of duplicating them');
 
   const lead = readFileSync(join(ROOT, 'prompts', 'commands', 'lead', 'SKILL.md'), 'utf8');
   for (const needle of [
     'bank agent bot-run',
     'Reviewer bot',
     'prompts/pstack/orca.md',
+    'worktree path',
     '<base-sha>..<head-sha>',
     'Intent',
     'reply address',
+    'never your conclusions',
   ]) {
     assert.ok(lead.includes(needle), `commands/lead/SKILL.md missing "${needle}"`);
   }
