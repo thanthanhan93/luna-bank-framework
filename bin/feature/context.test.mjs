@@ -977,3 +977,47 @@ test('context rules, skills, index, subagent: session project list wins over cwd
   assert.match(fallback.stdout, /CWD RULE/);
   assert.doesNotMatch(fallback.stdout, /ALPHA RULE/);
 });
+
+test('context and context role: bot home cwd trims Reviewer to rules+skills and keeps Dispatcher full', async () => {
+  const { addSessionProject } = await import('../entity/session-projects.mjs');
+  const bank = tmp(), home = tmp();
+  const revCwd = join(home, '.orca', 'bots', 'Reviewer');
+  const dispCwd = join(home, '.orca', 'bots', 'Dispatcher');
+  mkdirSync(revCwd, { recursive: true });
+  mkdirSync(dispCwd, { recursive: true });
+
+  put(bank, 'rules/proj-bot/r.md', 'BOT PROJ RULE\n');
+  put(bank, 'skills/proj-bot/sk/SKILL.md', '---\ndescription: bot skill\n---\nbody\n');
+  put(bank, 'knowledge/proj-bot/k.md', note('bot note'));
+  addSessionProject('bot_rev_1', { name: 'proj-bot', path: '/repos/proj-bot' }, bank);
+  addSessionProject('bot_disp_1', { name: 'proj-bot', path: '/repos/proj-bot' }, bank);
+
+  const runBot = (args, cwd, sid) => spawnBank(args, {
+    env: { ...process.env, MEMORY_BANK: bank, HOME: home, ORCA_TERMINAL_HANDLE: '', ORCA_AGENT_SESSION_ID: sid },
+    cwd,
+  });
+
+  const revRole = runBot(['context', 'role', '--session', 'ses_bot_rev'], revCwd, 'bot_rev_1');
+  assert.equal(revRole.status, 0, revRole.stderr);
+  assert.deepEqual(JSON.parse(revRole.stdout), { hit: true, role: 'reviewer', mode: 'worker' });
+  assert.match(readFileSync(join(bank, '.cache/role-map-worker-sessions'), 'utf8'), /^ses_bot_rev\treviewer$/m);
+
+  for (const sub of ['glossary', 'protocol', 'index']) {
+    const out = runBot(['context', sub], revCwd, 'bot_rev_1');
+    assert.equal(out.status, 0);
+    assert.equal(out.stdout, '', `${sub} must be empty for Reviewer bot`);
+  }
+  const revRules = runBot(['context', 'rules'], revCwd, 'bot_rev_1');
+  assert.equal(revRules.status, 0);
+  assert.match(revRules.stdout, /BOT PROJ RULE/);
+  const revSkills = runBot(['context', 'skills'], revCwd, 'bot_rev_1');
+  assert.equal(revSkills.status, 0);
+  assert.match(revSkills.stdout, /bot skill/);
+
+  const dispRole = runBot(['context', 'role', '--session', 'ses_bot_disp'], dispCwd, 'bot_disp_1');
+  assert.equal(dispRole.status, 0, dispRole.stderr);
+  assert.deepEqual(JSON.parse(dispRole.stdout), { hit: true, role: 'dispatcher', mode: 'main' });
+  assert.match(runBot(['context', 'glossary'], dispCwd, 'bot_disp_1').stdout, /# Bank glossary/);
+  assert.match(runBot(['context', 'protocol'], dispCwd, 'bot_disp_1').stdout, /# Memory bank protocol/);
+  assert.match(runBot(['context', 'index'], dispCwd, 'bot_disp_1').stdout, /## proj-bot/);
+});

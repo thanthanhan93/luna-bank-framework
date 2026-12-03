@@ -14,7 +14,7 @@ import { indexItems } from '../entity/note.mjs';
 import { CLIS } from '../entity/guard.mjs';
 import { curateDir, BG_SKIP_FILE } from '../entity/cache.mjs';
 import { noticeRun, readyRuns, READY_NOTICE_TAIL, STATES } from '../entity/run-state.mjs';
-import { orcaTerminalHandle, resolveHandleRole, markWorkerSession } from '../entity/role-map.mjs';
+import { orcaTerminalHandle, resolveSessionRole, markWorkerSession } from '../entity/role-map.mjs';
 import { readJson } from '../infra/util.mjs';
 
 export const PROTOCOL = new URL('../../prompts/protocol/protocol.md', import.meta.url);
@@ -150,7 +150,7 @@ async function roleMain(args) {
     process.stdout.write(JSON.stringify({ hit: false, role: null, mode: 'main' }) + '\n');
     return 0;
   }
-  const r = await resolveHandleRole(orcaTerminalHandle(), { bank: BANK, source: 'opencode' });
+  const r = await resolveSessionRole({ handle: orcaTerminalHandle(), cwd: process.cwd(), bank: BANK, source: 'opencode' });
   if (r.hit && r.role && sid) markWorkerSession(sid, BANK, r.role);
   process.stdout.write(JSON.stringify({ hit: r.hit, role: r.role, mode: r.mode }) + '\n');
   return 0;
@@ -180,7 +180,7 @@ export async function contextMain([sub, ...rest]) {
   }
   if (sub === 'rules' && !existsSync(BANK)) { console.error(NO_BANK); return 0; } // stderr: Claude Code adds hook stdout to the model context, and with no bank nothing should reach the model
   if (!existsSync(BANK)) return 0;
-  const roleInfo = await resolveHandleRole(orcaTerminalHandle(), { bank: BANK, source: `context ${sub}` });
+  const roleInfo = await resolveSessionRole({ handle: orcaTerminalHandle(), cwd: process.cwd(), bank: BANK, source: `context ${sub}` });
   if (roleInfo.mode === 'worker') {
     if (!/** @type {readonly string[]} */ (SUBAGENT_SWITCHABLE).includes(sub) || isOff(BANK, /** @type {'rules' | 'skills'} */ (sub), 'subagent')) return 0;
   } else if (isOff(BANK, sub)) {
