@@ -58,8 +58,9 @@ const serveStatic = (root, relPath, send, fallback = '', urlPrefix = '') => {
     let f = realpathSync(join(resolvedRoot, decodeURIComponent(relPath) || fallback));
     if (lstatSync(f).isDirectory()) {
       if (!fallback) return send(404, 'not found');
-      if (relPath && !relPath.endsWith('/') && inRoot(resolvedRoot, f)) return send(301, '', 'text/plain; charset=utf-8', { location: `${urlPrefix}${relPath}/` });
       f = realpathSync(join(f, fallback));
+      if (!inRoot(resolvedRoot, f)) return send(404, 'not found');
+      if (relPath && !relPath.endsWith('/')) return send(301, '', 'text/plain; charset=utf-8', { location: `${urlPrefix}${relPath}/` });
     }
     if (!inRoot(resolvedRoot, f) || !lstatSync(f).isFile()) return send(404, 'not found');
     return send(200, readFileSync(f), GUIDE_TYPES[extname(f).toLowerCase()] ?? 'application/octet-stream');
