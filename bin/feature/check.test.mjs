@@ -15,6 +15,8 @@ import { tmp, mkput, run, spawnBank, mkrepo, note, g, mkEnv, runEnv, stub } from
 import { today } from '../infra/time.mjs';
 
 process.env.HOME = tmp(); delete process.env.CLAUDE_CONFIG_DIR;
+// Fixtures use fixed 2026-11 dates; keep them inside the signal retention window whatever today is.
+process.env.BANK_SIGNAL_DAYS = '36500';
 
 const FM = '---\nsource: s\ncreated: 2026-01-01\n---\n';
 const put = mkput(0);
@@ -760,7 +762,7 @@ test('check: a session older than the signal retention window is not reported', 
   guard(bank, 'global', 'g1', gtext({ created: daysAgo(60) }));
   sess(bank, 'p', `${daysAgo(40)}-0900-a`, 'abcd1234-ffff');
   sess(bank, 'p', `${daysAgo(2)}-0900-b`, 'ffff0000-2');
-  const r = run(bank, tmp(), 'check');
+  const r = spawnBank(['check'], { env: { ...process.env, MEMORY_BANK: bank, BANK_SIGNAL_DAYS: '30' }, cwd: tmp() });
   assert.match(r.stdout, new RegExp(`no dispatcher record in 1 session\\(s\\) since ${daysAgo(60)} \\(latest ffff0000\\)`));
 });
 
