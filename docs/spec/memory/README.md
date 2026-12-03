@@ -306,6 +306,17 @@ Not checked: other projects' files when run inside a repo.
 | `--help` / `-h` | normal | prints usage with supported verbs to stdout, exit 0 | - | test: bin/feature/agent.test.mjs "agentMain returns 0 and prints usage listing verbs to stdout on --help" |
 | empty or unknown verb | normal | prints usage with supported verbs to stderr, exit 2 | nothing runs | test: bin/feature/agent.test.mjs "agentMain returns 2 and prints usage listing verbs to stderr on no args or unknown verb" |
 
+### 13. Session projects
+
+**Trigger/Input**: `bank project list|add <bank-project>|show`; `ORCA_TERMINAL_HANDLE` or `ORCA_AGENT_SESSION_ID`; `orca repo list`; `guards/global/session-project-edit/`.
+
+| Input | Condition | Observable result | On failure | Proven by |
+|---|---|---|---|---|
+| `list` | normal | prints `<name>\t<path>\t(orca: <displayName>)` for each `orca repo list` entry whose path matches a bank project | prints nothing and exits 0 when `orca` fails | test: bin/feature/project-cmd.test.mjs "project list: matches orca repos to bank projects by path, ignoring displayName mismatch", "project list: prints nothing and exits 0 when orca fails" |
+| `add <name>` | matched project and session key present | registers `{ name, path }` in `bank:.cache/session-projects/<key>.json` (`key` = `ORCA_TERMINAL_HANDLE`, else `ORCA_AGENT_SESSION_ID`) and prints `added <name>\t<path>` | unknown project or missing session key exits 2 | test: bin/feature/project-cmd.test.mjs "project add and show: registers matched project for sessionKey and prints it on show", "project add: rejects unknown project and missing session key with exit 2" |
+| `show` | normal | prints `<name>\t<path>` per registered project (empty when unregistered or no session key), exits 0 | - | test: bin/feature/project-cmd.test.mjs "project add and show: registers matched project for sessionKey and prints it on show" |
+| `session-project-edit` guard | `Edit`, `Write`, `MultiEdit`, `NotebookEdit` before-tool | blocks edits outside the session's registered project paths, exempting the bank dir and `~/.orca/bots`; unregistered sessions pass | fails open when unregistered or session key absent | test: guards/global/session-project-edit/session-project-edit.test.mjs "check.mjs: blocks outside registered projects, allows registered, bank, bots, and unregistered" |
+
 ## Invariants
 
 | Invariant | Proven by |
@@ -330,16 +341,6 @@ Not checked: other projects' files when run inside a repo.
 
 ## Open
 
-### 13. Session projects
-
-**Trigger/Input**: `bank project list|add <bank-project>|show`; `ORCA_TERMINAL_HANDLE` or `ORCA_AGENT_SESSION_ID`; `orca repo list`; `guards/global/session-project-edit/`.
-
-| Input | Condition | Observable result | On failure | Proven by |
-|---|---|---|---|---|
-| `list` | normal | prints `<name>\t<path>\t(orca: <displayName>)` for each `orca repo list` entry whose path matches a bank project | prints nothing and exits 0 when `orca` fails | test: bin/feature/project-cmd.test.mjs "project list: matches orca repos to bank projects by path, ignoring displayName mismatch", "project list: prints nothing and exits 0 when orca fails" |
-| `add <name>` | matched project and session key present | registers `{ name, path }` in `bank:.cache/session-projects/<key>.json` (`key` = `ORCA_TERMINAL_HANDLE`, else `ORCA_AGENT_SESSION_ID`) and prints `added <name>\t<path>` | unknown project or missing session key exits 2 | test: bin/feature/project-cmd.test.mjs "project add and show: registers matched project for sessionKey and prints it on show", "project add: rejects unknown project and missing session key with exit 2" |
-| `show` | normal | prints `<name>\t<path>` per registered project (empty when unregistered or no session key), exits 0 | - | test: bin/feature/project-cmd.test.mjs "project add and show: registers matched project for sessionKey and prints it on show" |
-| `session-project-edit` guard | `Edit`, `Write`, `MultiEdit`, `NotebookEdit` before-tool | blocks edits outside the session's registered project paths, exempting the bank dir and `~/.orca/bots`; unregistered sessions pass | fails open when unregistered or session key absent | test: guards/global/session-project-edit/session-project-edit.test.mjs "check.mjs: blocks outside registered projects, allows registered, bank, bots, and unregistered" |
 ### Code versus intent
 
 - `bin/bank.mjs:7-11`: a missing `config/defaults.json` exits 1 from every command, including hook commands that otherwise always exit 0 (invariant above); a broken checkout blocks hooks that must fail open.
