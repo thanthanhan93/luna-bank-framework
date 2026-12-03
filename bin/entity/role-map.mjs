@@ -1,17 +1,13 @@
 // Role map entity: the one owner of Orca terminal-handle -> role registration, polling lookup, miss logging and worker-session tracking under .cache.
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { cfg } from '../infra/config.mjs';
 import { tryJson, writeJson } from '../infra/util.mjs';
 import { cacheRoot, initCacheDir } from './cache.mjs';
-import { BOTS } from './bot.mjs';
 
 export const ROLE_MODES = /** @type {Record<string, 'main' | 'worker'>} */ ({
   lead: 'main',
-  dispatcher: 'main',
-  brainstormer: 'main',
   reviewer: 'worker',
   implementer: 'worker',
   researcher: 'worker',
@@ -103,35 +99,6 @@ export async function resolveHandleRole(handle, {
   const waitedMs = Date.now() - start;
   if (logMiss) recordRoleMiss({ handle, waitedMs, source, bank });
   return { hit: false, role: null, mode: 'main', waitedMs };
-}
-
-const BOT_NAMES = new Set(BOTS.map(b => b.name));
-
-/** @param {string} cwd @param {string} [home] */
-export function botRoleFromCwd(cwd, home = homedir()) {
-  if (!cwd || typeof cwd !== 'string' || !home || typeof home !== 'string') return null;
-  const rel = relative(resolve(home, '.orca', 'bots'), resolve(cwd));
-  if (!rel || rel.startsWith('..') || isAbsolute(rel)) return null;
-  const name = rel.split(sep)[0].toLowerCase();
-  return BOT_NAMES.has(name) ? name : null;
-}
-
-/** @param {{ handle?: string, cwd?: string, home?: string, bank?: string, waitMs?: number, pollMs?: number, poll?: boolean, logMiss?: boolean, source?: string }} [opts] */
-export async function resolveSessionRole({
-  handle = orcaTerminalHandle(),
-  cwd = process.cwd(),
-  home = homedir(),
-  bank = BANK,
-  waitMs = cfg('timeouts.role_map_wait_ms'),
-  pollMs = cfg('timeouts.role_map_poll_ms'),
-  poll = isOrcaLaunch(),
-  logMiss = true,
-  source = '',
-} = {}) {
-  if (handle) return resolveHandleRole(handle, { bank, waitMs, pollMs, poll, logMiss, source });
-  const role = botRoleFromCwd(cwd, home);
-  const mode = role ? /** @type {'main' | 'worker'} */ (roleMode(role) ?? 'main') : 'main';
-  return role ? { hit: true, role, mode, waitedMs: 0 } : { hit: false, role: null, mode: 'main', waitedMs: 0 };
 }
 
 const SID_RE = /^[A-Za-z0-9_.:-]{4,128}$/;

@@ -29,4 +29,4 @@ Who moves a backlog item through its statuses, and when. Item format and command
   - If a change exists only uncommitted or on an unmerged branch, commit it and open a PR; keep the item open until it merges.
 
 ## Reconcile
-- On each state check (`bank agent list` or `check`, or a user state question), compare `backlog list` lanes with open PRs (`gh-axi pr list`): set `review` on every `running` item whose PR is open, and `running` on every `ready` item that has a link and an active owner.
+- On each state check (`orca orchestration worker-list` or `check`, or a user state question), compare `backlog list` lanes with open PRs (`gh-axi pr list`): set `review` on every `running` item whose PR is open, and `running` on every `ready` item that has a link and an active owner.

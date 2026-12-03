@@ -72,8 +72,7 @@ Every sub exits 0. Every block except `rules` is cut under `OUT_MAX` with a trun
 | `index` | rows pass `INDEX_MAX` | global folds to one line with count and slugs; if the project alone still passes, every scope folds | agent sees counts; `check` warns | test: bin/feature/context.test.mjs "index: boundary at 119/120/121 total lines (header + rows): 119 and 120 list every row, 121 collapses" |
 | `skills` | normal | one line per project learned skill: name, description, absolute path | - | test: bin/feature/context.test.mjs "context skills lists project skills with name, description, absolute path" |
 | `skills` | over `SKILLS_MAX` lines or `OUT_WARN` chars | last line `- (+n more not listed)` | unlisted skills unseen | test: bin/feature/context.test.mjs "context skills over the cap ends with a not-listed count line" |
-| any sub | session has registered projects in `.cache/session-projects/<key>.json` | `rules`, `index`, `skills` and `context subagent` load for every registered project instead of cwd project alone | - | test: bin/feature/context.test.mjs "context rules, skills, index, subagent: session project list wins over cwd project and concatenates; absent list keeps cwd behaviour" |
-| any sub | cwd not in a git repo and no registered session projects | `rules`, `skills` nothing; `index` global only | global content only | test: bin/feature/context.test.mjs "index: skips invalid_at, includes global + project only" |
+| any sub | cwd not in a git repo | `rules`, `skills` nothing; `index` global only | global content only | test: bin/feature/context.test.mjs "index: skips invalid_at, includes global + project only" |
 | any sub | bank missing | `rules`: `NO_BANK` on stderr, empty stdout; others print nothing | no bank text reaches the model | test: bin/feature/context.test.mjs "missing bank: rules warns once, index silent, exit 0" |
 | any sub | switched off | prints nothing | absent until `context on` and next start | test: bin/feature/context.test.mjs "context off/on/status: switch gates rules, index, skills; glossary and protocol stay on" |
 | a rule, note or skill file | unreadable | stderr names it; it is left out | others print | test: bin/feature/context.test.mjs "bad file is skipped, rest still printed" |
@@ -295,27 +294,6 @@ Not checked: other projects' files when run inside a repo.
 | `GET /guide/` | normal | serves the built mkdocs guide from `site/` with per-extension content types; the header Guide button opens it in a new tab; 404 `guide site not built (run mkdocs build)` when unbuilt, 404 on traversal outside the site root | - | test: bin/feature/serve.test.mjs "serve: /guide/ serves the built mkdocs site, 404 when unbuilt and on traversal" |
 | port | in use | prints busy, opens that URL | old server keeps serving | test: bin/feature/serve.test.mjs "serve: port in use prints busy, opens that URL, and old server keeps serving" |
 | bank | missing | exits non-zero, no server | none | test: bin/feature/serve.test.mjs "serve: missing bank exits non-zero without starting a server" |
-
-### 12. Agent
-
-**Trigger/Input**: `bank agent <verb> [flags...]` (no bank required); verbs in `AGENT_VERBS` (`bin/entity/agent-verbs.mjs`).
-
-| Input | Condition | Observable result | On failure | Proven by |
-|---|---|---|---|---|
-| `<verb> [flags...]` | known verb | translates `<verb>` to `orca` subcommand argv and runs `orca` in the foreground with inherited stdio and no probe timeout, returning its exit code | `127` when `orca` is missing (`ENOENT`), `1` on other spawn errors | test: bin/feature/agent.test.mjs "agentMain maps verb, passes rest args unchanged to run, and returns run exit code"; bin/infra/orca.test.mjs "orcaRun: applies no default probe timeout even when BANK_ORCA_TIMEOUT_MS is tiny" |
-| `--help` / `-h` | normal | prints usage with supported verbs to stdout, exit 0 | - | test: bin/feature/agent.test.mjs "agentMain returns 0 and prints usage listing verbs to stdout on --help" |
-| empty or unknown verb | normal | prints usage with supported verbs to stderr, exit 2 | nothing runs | test: bin/feature/agent.test.mjs "agentMain returns 2 and prints usage listing verbs to stderr on no args or unknown verb" |
-
-### 13. Session projects
-
-**Trigger/Input**: `bank project list|add <bank-project>|show`; `ORCA_TERMINAL_HANDLE` or `ORCA_AGENT_SESSION_ID`; `orca repo list`; `guards/global/session-project-edit/`.
-
-| Input | Condition | Observable result | On failure | Proven by |
-|---|---|---|---|---|
-| `list` | normal | prints `<name>\t<path>\t(orca: <displayName>)` for each `orca repo list` entry whose path matches a bank project | prints nothing and exits 0 when `orca` fails | test: bin/feature/project-cmd.test.mjs "project list: matches orca repos to bank projects by path, ignoring displayName mismatch", "project list: prints nothing and exits 0 when orca fails" |
-| `add <name>` | matched project and session key present | registers `{ name, path }` in `bank:.cache/session-projects/<key>.json` (`key` = `ORCA_TERMINAL_HANDLE`, else `ORCA_AGENT_SESSION_ID`) and prints `added <name>\t<path>` | unknown project or missing session key exits 2 | test: bin/feature/project-cmd.test.mjs "project add and show: registers matched project for sessionKey and prints it on show", "project add: rejects unknown project and missing session key with exit 2" |
-| `show` | normal | prints `<name>\t<path>` per registered project (empty when unregistered or no session key), exits 0 | - | test: bin/feature/project-cmd.test.mjs "project add and show: registers matched project for sessionKey and prints it on show" |
-| `session-project-edit` guard | `Edit`, `Write`, `MultiEdit`, `NotebookEdit` before-tool | blocks edits outside the session's registered project paths, exempting the bank dir and `~/.orca/bots`; unregistered sessions pass | fails open when unregistered or session key absent | test: guards/global/session-project-edit/session-project-edit.test.mjs "check.mjs: blocks outside registered projects, allows registered, bank, bots, and unregistered" |
 
 ## Invariants
 

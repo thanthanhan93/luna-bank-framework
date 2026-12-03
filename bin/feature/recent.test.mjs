@@ -5,8 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { today } from '../infra/time.mjs';
-import { tmp, mkput, g, run, mkrepo, spawnBank, SCRIPT } from '../testkit.mjs';
-import { addSessionProject } from '../entity/session-projects.mjs';
+import { tmp, mkput, g, run, mkrepo, SCRIPT } from '../testkit.mjs';
 
 
 const put = mkput(0);
@@ -230,45 +229,4 @@ test('recent: empty bank prints no sessions logged and recent --file prints no s
   assert.equal(r2.status, 0);
   assert.equal(r2.stderr, '');
   assert.match(r2.stdout, /^no sessions touched this file$/m);
-});
-
-test('recent --file: bot-home cwd resolves relative and worktree paths via first registered session project; checkout cwd unchanged', () => {
-  const bank = mkbank(), repo = mkrepo('cur'), other = mkrepo('other'), home = tmp();
-  const botCwd = join(home, '.orca', 'bots', 'Reviewer');
-  mkdirSync(botCwd, { recursive: true });
-  fileStub(bank, today(), `${repo}/.worktrees/gone-1107/docs/proposals/x.md`);
-  addSessionProject('bot_rec_1', { name: 'cur', path: repo }, bank);
-  const botRun = (/** @type {string[]} */ ...a) => spawnBank(a, {
-    env: { ...process.env, MEMORY_BANK: bank, HOME: home, ORCA_TERMINAL_HANDLE: '', ORCA_AGENT_SESSION_ID: 'bot_rec_1' },
-    cwd: botCwd,
-  });
-
-  const rel = botRun('recent', '--file', 'docs/proposals/x.md');
-  assert.equal(rel.status, 0, rel.stderr);
-  assert.match(rel.stdout, /^recent --file docs\/proposals\/x\.md \(cur; /m);
-  assert.match(rel.stdout, /modified {2}ship the thing/);
-
-  const wt = botRun('recent', '--file', `${repo}/.worktrees/gone-1107/docs/proposals/x.md`);
-  assert.equal(wt.status, 0, wt.stderr);
-  assert.match(wt.stdout, /^recent --file docs\/proposals\/x\.md \(cur; /m);
-  assert.match(wt.stdout, /modified {2}ship the thing/);
-
-  const activeWt = join(repo, '.worktrees', 'active-wt');
-  g(repo, 'worktree', 'add', '-q', '-b', 'active-wt', activeWt);
-  addSessionProject('bot_rec_wt', { name: 'cur', path: activeWt }, bank);
-  const fromWtReg = spawnBank(['recent', '--file', 'docs/proposals/x.md'], {
-    env: { ...process.env, MEMORY_BANK: bank, HOME: home, ORCA_TERMINAL_HANDLE: '', ORCA_AGENT_SESSION_ID: 'bot_rec_wt' },
-    cwd: botCwd,
-  });
-  assert.equal(fromWtReg.status, 0, fromWtReg.stderr);
-  assert.match(fromWtReg.stdout, /^recent --file docs\/proposals\/x\.md \(cur; /m);
-  assert.match(fromWtReg.stdout, /modified {2}ship the thing/);
-
-  const checkout = spawnBank(['recent', '--file', 'docs/proposals/x.md'], {
-    env: { ...process.env, MEMORY_BANK: bank, HOME: home, ORCA_TERMINAL_HANDLE: '', ORCA_AGENT_SESSION_ID: 'bot_rec_1' },
-    cwd: other,
-  });
-  assert.equal(checkout.status, 0, checkout.stderr);
-  assert.match(checkout.stdout, /^recent --file docs\/proposals\/x\.md \(other; /m);
-  assert.match(checkout.stdout, /no sessions touched this file/);
 });

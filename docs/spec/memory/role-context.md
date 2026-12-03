@@ -13,17 +13,16 @@ Roles:
 - **brainstormer**: a main session the user opens and runs `/brainstormer` in (`prompts/commands/brainstormer/SKILL.md`).
 - **lead**: a session Orca dispatches to own one backlog item to a merge-ready PR (`prompts/commands/lead/SKILL.md`).
 - **worker roles**: reviewer, implementer, researcher, the `prompts/agents/*.md` subagent definitions.
-  A worker role runs in one of two channels: an **in-session subagent** (Claude Code Task spawn, opencode subagent spawn) or an **Orca-dispatched top-level session** (`orca orchestration worker-start` / `bank agent start`, which passes no role flag; the role travels in the spec text, so the session is role-blind to the host).
+  A worker role runs in one of two channels: an **in-session subagent** (Claude Code Task spawn, opencode subagent spawn) or an **Orca-dispatched top-level session** (`orca orchestration worker-start`, which passes no role flag; the role travels in the spec text, so the session is role-blind to the host).
 
 Channels and markers:
 
-- **Claude Code main session**: `SessionStart` hooks inject the main set; when `ORCA_TERMINAL_HANDLE` is set, `SessionStart` checks `bank:.cache/role-map/<handle>.json` (written by `bank ledger-hook` on `PostToolUse` of `orca orchestration worker-start` or `bank agent start` from the spec role line, with `orca orchestration worker-show` fallback when the output omits the terminal; `bank role-register` stays as the manual command), polling up to `BANK_ROLE_MAP_WAIT_MS` (default 5 s) when `ORCA_AGENT_LAUNCH` is set and reading immediately without polling for interactive tabs: `lead` or unregistered handles keep the full main set (`lead` still records its session role in `.cache/role-map-worker-sessions` for audit counts without skipping stubs), while worker roles (`reviewer`, `implementer`, `researcher`, `thinker`, `dumbee`) omit `glossary`, `protocol`, `index`, `works`, stubs, `curate-bg`, `audit snapshot`, and `context-check` nudges, inject `subagent-start` at `SessionStart`, mark `session_id` as a worker session for `log-sweep`, and carry `top_level_worker: true` in guard events.
+- **Claude Code main session**: `SessionStart` hooks inject the main set; when `ORCA_TERMINAL_HANDLE` is set, `SessionStart` checks `bank:.cache/role-map/<handle>.json` (written by `bank ledger-hook` on `PostToolUse` of `orca orchestration worker-start` from the spec role line, with `orca orchestration worker-show` fallback when the output omits the terminal; `bank role-register` stays as the manual command), polling up to `BANK_ROLE_MAP_WAIT_MS` (default 5 s) when `ORCA_AGENT_LAUNCH` is set and reading immediately without polling for interactive tabs: `lead` or unregistered handles keep the full main set (`lead` still records its session role in `.cache/role-map-worker-sessions` for audit counts without skipping stubs), while worker roles (`reviewer`, `implementer`, `researcher`, `thinker`, `dumbee`) omit `glossary`, `protocol`, `index`, `works`, stubs, `curate-bg`, `audit snapshot`, and `context-check` nudges, inject `subagent-start` at `SessionStart`, mark `session_id` as a worker session for `log-sweep`, and carry `top_level_worker: true` in guard events.
 - **Claude Code subagent**: `SubagentStart` runs `context subagent --cli claude` and `guard run subagent-start`; the harness also loads `~/.claude/rules/bank` (symlink to `bank:rules/global/`) and the skills dir for subagents.
 - **opencode main session**: the plugin context hook joins glossary, protocol, rules `--global`, skills, INDEX, works (`adapters/opencode/bank.js:135-137`).
 - **opencode child session**: `parentID` set, `ORCA_TERMINAL_HANDLE` mapped to a worker role via `context role` (overrides `BANK_DISPATCH=1`; `lead` keeps main context), or the process marked `BANK_DISPATCH=1` without `ORCA_TERMINAL_HANDLE` (`adapters/opencode/bank.js`); it gets `context subagent --cli opencode` and `subagent-start` only.
   The env markers reach the plugin only when opencode runs the plugin in-process (`--standalone`); a plain `opencode run` attaches to the shared background service, whose process does not see the variable (probes P4, P5).
 - **agy**: adapter `adapters/agy/bank.mjs` is installed by `bank setup` as the `luna-bank` entry in `~/.gemini/config/hooks.json`; the probes P11 (before the adapter) and P12, P13 (with it) below show what reaches a session.
-- **bot session**: a session whose `ORCA_TERMINAL_HANDLE` is empty and whose `cwd` is `~/.orca/bots/<Name>` takes its role from the bot home (`Reviewer` → `reviewer`, `Dispatcher` → `dispatcher`, `Brainstormer` → `brainstormer`) at `SessionStart` with no pre-launch registration or role-map polling; when `ORCA_TERMINAL_HANDLE` is set, its role-map entry still takes precedence.
 
 Context parts: glossary, protocol, INDEX, works, rules project, rules global, skills project, skills global, guards; loaded by the commands owned by [adapters](adapters.md) steps 2 and 4.
 
@@ -45,10 +44,9 @@ Cell marks:
 
 ## Target (owner decision, 2026-11-24)
 
-- A session the user opens (dispatcher, brainstormer), a Dispatcher or Brainstormer bot, and a dispatched lead keep the **full main set**: the six main parts as switched.
+- A session the user opens (dispatcher, brainstormer) and a dispatched lead keep the **full main set**: the six main parts as switched.
   INDEX is off for every main session today under the `index-off-trial` owner trial; the keep-or-delete decision is that item's, not this file's.
-- Worker roles (reviewer, implementer, researcher) and a Reviewer bot get the **subagent group only**: rules and skills plus the subagent-start guard; no glossary, protocol, INDEX or works.
-- A bot session resolves its role from its bot home (`~/.orca/bots/<Name>`) at `SessionStart` across Claude Code, opencode and agy when `ORCA_TERMINAL_HANDLE` is empty, without waiting on the role-map poll.
+- Worker roles (reviewer, implementer, researcher) get the **subagent group only**: rules and skills plus the subagent-start guard; no glossary, protocol, INDEX or works.
 - Worker roles write no session log or stub; results travel via `worker_done` and `backlog comment`.
   Worker roles may spawn subagents (`no-nested-subagent` exempts `top_level_worker: true`).
 - On agy the delivery mechanism exists (the `SessionStart` hook injects the main set); it has no role marker, so every agy session gets the main set, and under an Orca launch the injection is lost to a timeout (P13).

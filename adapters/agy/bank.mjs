@@ -108,7 +108,7 @@ const HANDLERS = {
       return inject(ctx ? [ctx] : []);
     }
     writeSessionPid(input.conversationId, input.cwd);
-    const role = (process.env.ORCA_TERMINAL_HANDLE || process.env.ORCA_AGENT_SESSION_ID) ? parse(await run('context', 'role', '--session', input.conversationId)) : null;
+    const role = process.env.ORCA_TERMINAL_HANDLE ? parse(await run('context', 'role', '--session', input.conversationId)) : null;
     const worker = role?.mode === 'worker';
     const ctxNames = worker ? ['rules', 'skills'] : ['glossary', 'protocol', 'index', 'rules', 'skills'];
     const parts = await Promise.all(ctxNames.map(name => run('context', name, ...(name === 'rules' ? ['--global'] : []))));
@@ -163,7 +163,7 @@ async function main() {
   if (!handler || c0 === null) return;
   const ev = canonicalEvent(input);
   const run = (...argv) => {
-    const extraWait = process.env.ORCA_TERMINAL_HANDLE && process.env.ORCA_AGENT_LAUNCH && ROLE_POLL_CMDS.has(argv[0]) ? (Number(process.env.BANK_ROLE_MAP_WAIT_MS) || c0.roleWaitMs) : 0;
+    const extraWait = process.env.ORCA_AGENT_LAUNCH && ROLE_POLL_CMDS.has(argv[0]) ? (Number(process.env.BANK_ROLE_MAP_WAIT_MS) || c0.roleWaitMs) : 0;
     const timeout = (Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || c0.adapterMs) + extraWait;
     return new Promise(ok => {
       const c = execFile(process.execPath, [script, ...argv], { cwd: input.cwd || process.cwd(), timeout }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); });

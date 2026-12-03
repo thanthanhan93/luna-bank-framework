@@ -1661,26 +1661,3 @@ test('backlog backfill-keys: assigns in created order, skips done items, rerun i
   assert.equal(readFileSync(join(bank, 'work/backfill-proj/backlog/item-a.md'), 'utf8'), snapA);
   assert.equal(readFileSync(join(bank, 'work/backfill-proj/backlog/item-b.md'), 'utf8'), snapB);
 });
-
-test('backlog list: defaults project from session list when cwd is not a git repo; unchanged inside a checkout', async () => {
-  const bank = SHARED_BANK, repo = mkrepo('sess-bl-a'), other = mkrepo('sess-bl-b'), botHome = tmp('bot-home-');
-  put(bank, 'work/sess-bl-a/backlog/item-a.md', '---\nkind: feat\nstatus: ready\n---\n# Item A\nIntent: a\n');
-  put(bank, 'work/sess-bl-b/backlog/item-b.md', '---\nkind: feat\nstatus: ready\n---\n# Item B\nIntent: b\n');
-  const { addSessionProject } = await import('../entity/session-projects.mjs');
-  addSessionProject('sess_bl_1', { name: 'sess-bl-a', path: repo }, bank);
-  const prevSid = process.env.ORCA_AGENT_SESSION_ID, prevHandle = process.env.ORCA_TERMINAL_HANDLE;
-  process.env.ORCA_AGENT_SESSION_ID = 'sess_bl_1';
-  delete process.env.ORCA_TERMINAL_HANDLE;
-  try {
-    const rBot = await bl(botHome, 'list');
-    assert.equal(rBot.status, 0, rBot.stderr);
-    assert.match(rBot.stdout, /item-a/);
-    const rCheckout = await bl(other, 'list');
-    assert.equal(rCheckout.status, 0, rCheckout.stderr);
-    assert.match(rCheckout.stdout, /item-b/);
-    assert.doesNotMatch(rCheckout.stdout, /item-a/);
-  } finally {
-    if (prevSid === undefined) delete process.env.ORCA_AGENT_SESSION_ID; else process.env.ORCA_AGENT_SESSION_ID = prevSid;
-    if (prevHandle === undefined) delete process.env.ORCA_TERMINAL_HANDLE; else process.env.ORCA_TERMINAL_HANDLE = prevHandle;
-  }
-});
