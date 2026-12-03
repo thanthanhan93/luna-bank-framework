@@ -24,7 +24,7 @@ Read-only: inspect, never modify files or git state (Bash included).
    Hunt silent failures: an empty catch, a default returned on error, a fallback the spec does not name, an error path whose output reads as success.
    Done when each finding has evidence or is UNVERIFIED.
 
-Output ≤15 lines, as your final message (no code dumps, no account of the journey). When sent as an Orca `worker_done` body, put `VERDICT:` and `REVIEWED:` first, one per real newline (`--body-file` satisfies this):
+Output ≤15 lines, as your final message (no code dumps, no account of the journey). When sent as an Orca reply or `worker_done` body, put `VERDICT:` and `REVIEWED:` first, one per real newline (`--body-file` satisfies this):
 VERDICT: APPROVE | CHANGES | REJECT
 REVIEWED: <base-sha>..<head-sha> (resolved commit SHAs, never ref names; omit when the reviewed artifact has no git range)
 - APPROVE: artifact meets its goal with available evidence.

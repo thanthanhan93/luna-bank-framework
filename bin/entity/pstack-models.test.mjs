@@ -342,6 +342,43 @@ test('pstack/orca.md: specifies agy quota recovery procedure without literal mod
   }
 });
 
+test('LBF-72: lead review routes through bank agent bot-run to Reviewer bot with preset CLI/model/effort and brief fields', () => {
+  const orca = readFileSync(join(ROOT, 'prompts', 'pstack', 'orca.md'), 'utf8');
+  for (const needle of [
+    'bank agent bot-run',
+    '--bot Reviewer',
+    '--once',
+    '--by',
+    '--agent',
+    '--model',
+    '--effort',
+    '--runs-in new',
+    '--prompt',
+    'prompts/commands/lead/SKILL.md',
+    'reviewer',
+    '<base-sha>..<head-sha>',
+    'Intent',
+  ]) {
+    assert.ok(orca.includes(needle), `pstack/orca.md missing "${needle}"`);
+  }
+
+  const lead = readFileSync(join(ROOT, 'prompts', 'commands', 'lead', 'SKILL.md'), 'utf8');
+  for (const needle of [
+    'bank agent bot-run',
+    'Reviewer bot',
+    'prompts/pstack/orca.md',
+    '<base-sha>..<head-sha>',
+    'Intent',
+    'reply address',
+  ]) {
+    assert.ok(lead.includes(needle), `commands/lead/SKILL.md missing "${needle}"`);
+  }
+
+  const dispatch = readFileSync(join(ROOT, 'prompts', 'protocol', 'dispatch.md'), 'utf8');
+  assert.ok(dispatch.includes('bank agent bot-run'), 'protocol/dispatch.md missing bank agent bot-run');
+  assert.ok(dispatch.includes('Reviewer bot'), 'protocol/dispatch.md missing Reviewer bot');
+});
+
 test('pstack/bank.md: Rebase Replace payloads are identical and the Open-PRs-ready site points to protocol/kanban.md', () => {
   const bank = readFileSync(join(ROOT, 'prompts', 'pstack', 'bank.md'), 'utf8');
   const rebasePayloads = [...bank.matchAll(/^- \*\*Replace\*\* "Rebase into [^"]+" with: (.+)$/gm)].map(m => m[1]);
