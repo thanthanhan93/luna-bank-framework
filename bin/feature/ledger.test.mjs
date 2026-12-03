@@ -202,3 +202,27 @@ test('git hooks post-commit and post-merge record commit and merge in action led
   assert.equal(merges[0].actor, 'term_cl');
   assert.match(merges[0].detail, /^[0-9a-f]+ merge feat-ledger$/);
 });
+
+test('ledger: defaults project from session list when cwd is not a git repo; unchanged inside a checkout', async t => {
+  const { root, bank, repo, proj } = makeEnvSandbox(t, 'sess-led-a');
+  const other = join(root, 'sess-led-b');
+  mkdirSync(other, { recursive: true });
+  execFileSync('git', ['init', '-b', 'main'], { cwd: other, stdio: 'ignore' });
+  const botHome = join(root, 'bot-home');
+  mkdirSync(botHome, { recursive: true });
+
+  const { addSessionProject } = await import('../entity/session-projects.mjs');
+  const { appendAction } = await import('../entity/action-ledger.mjs');
+  addSessionProject('sess_led_1', { name: proj, path: repo }, bank);
+  appendAction({ cli: 'claude', actor: 'term_1', role: 'lead', item: 'i-1', action: 'claim' }, { bank, cwd: repo });
+  appendAction({ cli: 'claude', actor: 'term_2', role: 'lead', item: 'i-2', action: 'claim' }, { bank, cwd: other });
+
+  const rBot = spawnSync('node', [BIN, 'ledger'], { cwd: botHome, env: cleanCliEnv(bank, { ORCA_AGENT_SESSION_ID: 'sess_led_1' }), encoding: 'utf8' });
+  assert.equal(rBot.status, 0, rBot.stderr);
+  assert.match(rBot.stdout, /i-1/);
+
+  const rCheckout = spawnSync('node', [BIN, 'ledger'], { cwd: other, env: cleanCliEnv(bank, { ORCA_AGENT_SESSION_ID: 'sess_led_1' }), encoding: 'utf8' });
+  assert.equal(rCheckout.status, 0, rCheckout.stderr);
+  assert.match(rCheckout.stdout, /i-2/);
+  assert.doesNotMatch(rCheckout.stdout, /i-1/);
+});

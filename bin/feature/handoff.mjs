@@ -3,11 +3,11 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
-import { project } from '../infra/git.mjs';
 import { cfg } from '../infra/config.mjs';
 import { withLock } from '../infra/lock.mjs';
 import { cacheRoot, initCacheDir } from '../entity/cache.mjs';
 import { isProjectName } from '../entity/project.mjs';
+import { defaultProject } from '../entity/session-projects.mjs';
 import { appendAction } from '../entity/action-ledger.mjs';
 
 const REGISTRY_FILE = 'CURRENT_HANDOFF.md';
@@ -141,7 +141,7 @@ export async function handoffMain(args = []) {
       return 2;
     }
   } else {
-    proj = project();
+    proj = defaultProject();
   }
   if (!existsSync(BANK)) {
     console.error(NO_BANK);
