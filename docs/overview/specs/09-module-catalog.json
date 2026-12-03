@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "a24cc4d1d9b26176f0ada1bfe5cb0df867326f70"
+      "revision": "a12c9d69f2a81661b7fb8961675bb012271a498d"
     },
     "legend": {
       "entries": {
@@ -35,7 +35,7 @@
     {
       "id": "cmd",
       "type": "frontend",
-      "label": "25 command descriptors",
+      "label": "26 command descriptors",
       "sublabel": "one per bank command; loads feature/<x>.mjs lazily",
       "pos": [
         40,
@@ -492,12 +492,31 @@
       ]
     },
     {
+      "id": "bin_feature_project_cmd_mjs",
+      "type": "backend",
+      "label": "project-cmd.mjs",
+      "sublabel": "Manage per-session project list…",
+      "pos": [
+        718,
+        354
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/project-cmd.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_prompt_commands_mjs",
       "type": "backend",
       "label": "prompt-commands.mjs",
       "sublabel": "Validates bank CLI command…",
       "pos": [
-        718,
+        944,
         354
       ],
       "size": [
@@ -516,8 +535,8 @@
       "label": "questions-hook.mjs",
       "sublabel": "Questions hook (Claude Stop,…",
       "pos": [
-        944,
-        354
+        40,
+        404
       ],
       "size": [
         214,
@@ -535,7 +554,7 @@
       "label": "recent.mjs",
       "sublabel": "bank recent: session timeline…",
       "pos": [
-        40,
+        266,
         404
       ],
       "size": [
@@ -554,7 +573,7 @@
       "label": "role-register.mjs",
       "sublabel": "Register an Orca terminal handle's…",
       "pos": [
-        266,
+        492,
         404
       ],
       "size": [
@@ -573,7 +592,7 @@
       "label": "search.mjs",
       "sublabel": "bank search: FTS5 (BM25) + ollama…",
       "pos": [
-        492,
+        718,
         404
       ],
       "size": [
@@ -592,7 +611,7 @@
       "label": "serve.mjs",
       "sublabel": "Bank browser: bank ui [port]…",
       "pos": [
-        718,
+        944,
         404
       ],
       "size": [
@@ -611,8 +630,8 @@
       "label": "setup-helpers.mjs",
       "sublabel": "Shared helpers for…",
       "pos": [
-        944,
-        404
+        40,
+        454
       ],
       "size": [
         214,
@@ -630,7 +649,7 @@
       "label": "setup-pstack.mjs",
       "sublabel": "Pstack plugin pinning, playbook…",
       "pos": [
-        40,
+        266,
         454
       ],
       "size": [
@@ -649,7 +668,7 @@
       "label": "setup.mjs",
       "sublabel": "bank setup [--dry]: idempotent…",
       "pos": [
-        266,
+        492,
         454
       ],
       "size": [
@@ -668,7 +687,7 @@
       "label": "skill-use.mjs",
       "sublabel": "Learned-skill use per week for the…",
       "pos": [
-        492,
+        718,
         454
       ],
       "size": [
@@ -687,7 +706,7 @@
       "label": "skills-sync.mjs",
       "sublabel": "Domain module: learned-skill link…",
       "pos": [
-        718,
+        944,
         454
       ],
       "size": [
@@ -706,8 +725,8 @@
       "label": "sync.mjs",
       "sublabel": "Commit and push the bank repo,…",
       "pos": [
-        944,
-        454
+        40,
+        504
       ],
       "size": [
         214,
@@ -725,7 +744,7 @@
       "label": "uninstall.mjs",
       "sublabel": "bank uninstall [--dry]: reverse of…",
       "pos": [
-        40,
+        266,
         504
       ],
       "size": [
@@ -744,7 +763,7 @@
       "label": "worker-state.mjs",
       "sublabel": "Worker-state feature: joins Orca…",
       "pos": [
-        266,
+        492,
         504
       ],
       "size": [
@@ -3342,13 +3361,32 @@
       ]
     },
     {
+      "id": "bin_entity_session_projects_mjs",
+      "type": "cloud",
+      "label": "session-projects.mjs",
+      "sublabel": "Session projects entity: the one…",
+      "pos": [
+        944,
+        1990
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/entity/session-projects.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_entity_skill_mjs",
       "type": "cloud",
       "label": "skill.mjs",
       "sublabel": "owns learned skills…",
       "pos": [
-        944,
-        1990
+        40,
+        2040
       ],
       "size": [
         214,
@@ -3366,7 +3404,7 @@
       "label": "stub.mjs",
       "sublabel": "owns log stub file format - name,…",
       "pos": [
-        40,
+        266,
         2040
       ],
       "size": [
@@ -3960,6 +3998,7 @@
         "bin_feature_log_close_mjs",
         "bin_feature_log_stub_mjs",
         "bin_feature_log_sweep_mjs",
+        "bin_feature_project_cmd_mjs",
         "bin_feature_prompt_commands_mjs",
         "bin_feature_questions_hook_mjs",
         "bin_feature_recent_mjs",
@@ -4124,6 +4163,7 @@
         "bin_entity_rule_mjs",
         "bin_entity_run_state_mjs",
         "bin_entity_run_mjs",
+        "bin_entity_session_projects_mjs",
         "bin_entity_skill_mjs",
         "bin_entity_stub_mjs"
       ],

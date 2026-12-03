@@ -1,0 +1,49 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { mkbank } from '../testkit.mjs';
+import { sessionKey, sessionProjectsPath, readSessionProjects, addSessionProject } from './session-projects.mjs';
+
+test('sessionKey: prefers ORCA_TERMINAL_HANDLE over ORCA_AGENT_SESSION_ID and validates handle', () => {
+  assert.equal(sessionKey({ ORCA_TERMINAL_HANDLE: ' term_1 ', ORCA_AGENT_SESSION_ID: 'sess_2' }), 'term_1');
+  assert.equal(sessionKey({ ORCA_TERMINAL_HANDLE: '   ', ORCA_AGENT_SESSION_ID: ' sess_2 ' }), 'sess_2');
+  assert.equal(sessionKey({ ORCA_AGENT_SESSION_ID: 'sess_2' }), 'sess_2');
+  assert.equal(sessionKey({}), '');
+  assert.equal(sessionKey({ ORCA_TERMINAL_HANDLE: '../escape', ORCA_AGENT_SESSION_ID: 'sess_2' }), '');
+  assert.equal(sessionKey({ ORCA_AGENT_SESSION_ID: '../escape' }), '');
+});
+
+test('sessionProjectsPath: builds path under .cache/session-projects and rejects invalid keys', () => {
+  assert.equal(sessionProjectsPath('term_1', '/b').endsWith('/.cache/session-projects/term_1.json'), true);
+  assert.equal(sessionProjectsPath('../bad', '/b'), '');
+  assert.equal(sessionProjectsPath('', '/b'), '');
+});
+
+test('readSessionProjects and addSessionProject: persists list, ensures cache gitignore, and is idempotent by name', () => {
+  const bank = mkbank();
+  assert.equal(readSessionProjects('sess_1', bank), null);
+
+  addSessionProject('sess_1', { name: 'alpha', path: '/repos/alpha' }, bank);
+  assert.equal(readFileSync(join(bank, '.cache/.gitignore'), 'utf8'), '*\n');
+
+  const first = readSessionProjects('sess_1', bank);
+  assert.ok(first);
+  assert.equal(first.key, 'sess_1');
+  assert.deepEqual(first.projects, [{ name: 'alpha', path: '/repos/alpha' }]);
+  assert.ok(first.updatedAt);
+
+  addSessionProject('sess_1', { name: 'alpha', path: '/repos/alpha' }, bank);
+  assert.deepEqual(readSessionProjects('sess_1', bank)?.projects, [{ name: 'alpha', path: '/repos/alpha' }]);
+
+  addSessionProject('sess_1', { name: 'beta', path: '/repos/beta' }, bank);
+  assert.deepEqual(readSessionProjects('sess_1', bank)?.projects, [
+    { name: 'alpha', path: '/repos/alpha' },
+    { name: 'beta', path: '/repos/beta' },
+  ]);
+
+  assert.throws(() => addSessionProject('../bad', { name: 'alpha', path: '/repos/alpha' }, bank));
+
+  writeFileSync(sessionProjectsPath('corrupt', bank), '{bad json');
+  assert.equal(readSessionProjects('corrupt', bank), null);
+});
