@@ -473,3 +473,78 @@ test('audit snapshot: BANK_BG=1 exits 0 without writing audit/history.jsonl; wit
   assert.equal(rFg.status, 0, rFg.stderr);
   assert.equal(existsSync(join(b, HISTORY_REL)), true);
 });
+
+test('audit snapshot --bg: reviewer bot home skips without handle; dispatcher bot home spawns', async () => {
+  const { auditMain } = await import('./audit-snapshot.mjs');
+  const b = mkBank();
+  const home = tmp(), revCwd = join(home, '.orca', 'bots', 'reviewer'), dispCwd = join(home, '.orca', 'bots', 'dispatcher');
+  mkdirSync(revCwd, { recursive: true });
+  mkdirSync(dispCwd, { recursive: true });
+  let spawns = 0;
+  const stubSpawn = () => { spawns++; return { on() {}, unref() {} }; };
+  const prevHome = process.env.HOME, prevHandle = process.env.ORCA_TERMINAL_HANDLE, prevBank = process.env.MEMORY_BANK, prevCwd = process.cwd();
+  process.env.HOME = home;
+  process.env.MEMORY_BANK = b;
+  delete process.env.ORCA_TERMINAL_HANDLE;
+  try {
+    process.chdir(revCwd);
+    assert.equal(await auditMain(['snapshot', '--due', '--bg'], { bank: b, spawnFn: /** @type {any} */ (stubSpawn) }), 0);
+    assert.equal(spawns, 0);
+
+    process.chdir(dispCwd);
+    assert.equal(await auditMain(['snapshot', '--due', '--bg'], { bank: b, spawnFn: /** @type {any} */ (stubSpawn) }), 0);
+    assert.equal(spawns, 1);
+  } finally {
+    process.chdir(prevCwd);
+    if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
+    if (prevHandle === undefined) delete process.env.ORCA_TERMINAL_HANDLE; else process.env.ORCA_TERMINAL_HANDLE = prevHandle;
+    if (prevBank === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = prevBank;
+  }
+});
+
+test('audit snapshot: Reviewer bot cwd direct non-bg maybeSpawnJudge and auditMain do not spawn; Dispatcher bot spawns; worker handle skips', async () => {
+  const { maybeSpawnJudge, auditMain } = await import('./audit-snapshot.mjs');
+  const { writeRoleEntry } = await import('../entity/role-map.mjs');
+  const bRev = mkBank(), bDisp = mkBank();
+  const home = tmp(), revCwd = join(home, '.orca', 'bots', 'Reviewer'), dispCwd = join(home, '.orca', 'bots', 'Dispatcher');
+  mkdirSync(revCwd, { recursive: true });
+  mkdirSync(dispCwd, { recursive: true });
+  let spawns = 0;
+  const stubSpawn = /** @type {NonNullable<Parameters<typeof maybeSpawnJudge>[0]>['spawnFn']} */ (/** @type {unknown} */ (() => {
+    spawns++;
+    return { on() {}, unref() {} };
+  }));
+  const prevHome = process.env.HOME, prevHandle = process.env.ORCA_TERMINAL_HANDLE, prevBank = process.env.MEMORY_BANK, prevCwd = process.cwd();
+  process.env.HOME = home;
+  process.env.MEMORY_BANK = bRev;
+  delete process.env.ORCA_TERMINAL_HANDLE;
+  try {
+    process.chdir(revCwd);
+    const revDirect = await maybeSpawnJudge({ bank: bRev, due: true, locked: false, week: '2026-W47', spawnFn: stubSpawn });
+    assert.deepEqual(revDirect, { spawned: false, reason: 'worker' });
+    assert.equal(spawns, 0);
+
+    assert.equal(await auditMain(['snapshot', '--due'], { bank: bRev, spawnFn: stubSpawn }), 0);
+    assert.equal(spawns, 0);
+
+    process.chdir(dispCwd);
+    const dispDirect = await maybeSpawnJudge({ bank: bDisp, due: true, locked: false, week: '2026-W47', spawnFn: stubSpawn });
+    assert.deepEqual(dispDirect, { spawned: true, week: '2026-W47' });
+    assert.equal(spawns, 1);
+
+    assert.equal(await auditMain(['snapshot', '--due'], { bank: bDisp, spawnFn: stubSpawn }), 0);
+    assert.equal(spawns, 2);
+
+    process.chdir(prevCwd);
+    writeRoleEntry('term_worker_judge', 'reviewer', { bank: bRev });
+    process.env.ORCA_TERMINAL_HANDLE = 'term_worker_judge';
+    const handleWorker = await maybeSpawnJudge({ bank: bRev, due: true, locked: false, week: '2026-W47', spawnFn: stubSpawn });
+    assert.deepEqual(handleWorker, { spawned: false, reason: 'worker' });
+    assert.equal(spawns, 2);
+  } finally {
+    process.chdir(prevCwd);
+    if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
+    if (prevHandle === undefined) delete process.env.ORCA_TERMINAL_HANDLE; else process.env.ORCA_TERMINAL_HANDLE = prevHandle;
+    if (prevBank === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = prevBank;
+  }
+});

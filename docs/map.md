@@ -28,7 +28,7 @@ Node CLI (`bin/bank.mjs` dispatch via `bin/registry.mjs` and `bin/cmd/`, plus la
 Data is Markdown files in a separate git repo, the bank; this repo holds code, adapters, skills and eval only.
 Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 
-- `SessionStart`: 3 hook groups (`context glossary` + `context protocol` + `guard run subagent-start`, `context rules` + `context skills`, and `skills-sync`/`log-sweep --bg`/`backlog sync --bg`/`audit snapshot --due --bg`/`curate-bg`); role-gated via `ORCA_TERMINAL_HANDLE` → [Hooks and Sessions](map/hooks-and-sessions.md).
+- `SessionStart`: 3 hook groups (`context glossary` + `context protocol` + `guard run subagent-start`, `context rules` + `context skills`, and `skills-sync`/`log-sweep --bg`/`backlog sync --bg`/`audit snapshot --due --bg`/`curate-bg`); role-gated via `ORCA_TERMINAL_HANDLE` or bot home `~/.orca/bots/<Name>` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `UserPromptSubmit` and `Stop`: `context-check` token warning and 10th-turn `turnNudge()`, plus `guard run` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `SubagentStart`: `guard run subagent-start` and `context subagent` (project rules + skills) → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `PreCompact`: `log-stub`, `context-check` (clears marker, prints `COMPACT_NOTE`), and `guard run pre-compact` → [Hooks and Sessions](map/hooks-and-sessions.md).
@@ -39,6 +39,7 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 - /log, /handoff, /overview: agent writes to `bank:work/<p>/log/*.md` and `bank:knowledge/<p>/overview.md` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `bank handoff add|remove|list`: atomic `CURRENT_HANDOFF.md` pending-handoff registry edits.
 - `bank ledger [add]`: append-only per-project action ledger (`bin/entity/action-ledger.mjs`, `bin/feature/ledger.mjs`, `bin/cmd/ledger.mjs`); read filters `--item`, `--since`, `--actor` and joins PRs on commits via `bin/infra/gh.mjs`.
+- `bank project list|add <name>|show`: manages per-session registered project lists in `bank:.cache/session-projects/<key>.json` (keyed on `ORCA_TERMINAL_HANDLE`, else `ORCA_AGENT_SESSION_ID`), matched from `orca repo list` by path (`bin/cmd/project.mjs`, `bin/feature/project-cmd.mjs`, `bin/entity/session-projects.mjs`); read by `context.mjs` and the `session-project-edit` guard.
 - `bank agent <verb> [flags...]`: neutral agent-control adapter (`bin/entity/agent-verbs.mjs`, `bin/feature/agent.mjs`, `bin/cmd/agent.mjs`) routing verbs to `orca` via `orcaRun` in `bin/infra/orca.mjs`.
 - /curate: `prep` → `curate-extractor` → `validate` → `grep`/`inputs` → `curate-writer` & `curate-drafter` → `verify` → `apply` → `commit` (run dir `bank:.cache/curate/<run>/`) → [Curate](map/curate.md).
 - Backlog: `add`, `status`, `assign`, `comment`, `todo`, `show`, `claim`, `done`, `sync [--bg]` → [Backlog and Orchestration](map/backlog-and-orchestrate.md).
