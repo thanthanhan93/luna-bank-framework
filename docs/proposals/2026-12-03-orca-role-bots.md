@@ -81,7 +81,7 @@ Rule (owner 2026-12-03): what does not change at run time belongs to the framewo
 
 - **Bank is the only memory:** rules, skills and knowledge stay in the bank; each role gets its part at load time through the role filter in `docs/spec/memory/role-context.md`.
 - **No per-bot split of rules and skills yet:** on 2026-12-03, 1 of 40 bank rules names lead and 1 names reviewer.
-- **Bot memory in the bank:** each bot's `MEMORY.md` is stored in the bank and linked into `~/.orca/bots/<name>/`, so `bank sync` carries it to another machine; it holds pointers, not lessons.
+- **Bot memory in the bank:** each bot's `MEMORY.md` and `memory/` folder are stored in the bank and linked into `~/.orca/bots/<name>/`, so `bank sync` carries them to another machine; they hold pointers, not lessons.
 
 ## Evidence (smoke tests, 2026-12-03)
 
@@ -112,6 +112,6 @@ LBF-69 and LBF-70 run in parallel; LBF-71 waits on LBF-69; LBF-72 waits on LBF-6
 
 1. LBF-69 Session project list and identity: project list with path matching and guard, bot role from the bot home, session key on `ORCA_AGENT_SESSION_ID`, bot addressing as `bot:<name>`.
 2. LBF-70 Bank agent adapter layer: every Orca call in prompts and code goes through bank.
-3. LBF-71 Bot shells from bank setup: `SOUL.md` generated from the shared behaviour files and bot `MEMORY.md` stored in the bank.
-   Orca owns `AGENTS.md`, `CLAUDE.md` and `bot.json` and replaces edits to them (`~/.orca/bots/<name>/AGENTS.md`, line 9), so `bank setup` writes neither.
+3. LBF-71 Bot shells from bank setup: `SOUL.md` generated from the shared behaviour files and bot `MEMORY.md` and `memory/` stored in the bank.
+   Orca owns `AGENTS.md`, `CLAUDE.md` and `bot.json` and replaces edits to them (`~/.orca/bots/<name>/AGENTS.md`, line 9), so `bank setup` writes none of them.
 4. LBF-72 Lead calls Reviewer bot: on its worktree with the preset's model, through the adapter, replacing the reviewer worker.
