@@ -124,7 +124,7 @@ function newWorld(ctx) {
           } else if (process.env.ORCA_TERMINAL_HANDLE || process.env.ORCA_AGENT_SESSION_ID) {
             const r = await resolveRole(d, sid);
             const worker = r?.hit ? r.mode === 'worker' : (!process.env.ORCA_TERMINAL_HANDLE && dispatched());
-            s = { dir: d, child: worker, topLevel: worker, subagent: false, agent: worker ? (r?.role || res.agent) : res.agent };
+            s = { dir: d, child: worker, topLevel: worker, subagent: false, agent: worker ? (r?.role || res.agent) : res.agent, context: Array.isArray(r?.context) ? r.context : null };
           } else {
             s = { dir: d, child: dispatched(), topLevel: dispatched(), subagent: false, agent: res.agent };
           }
@@ -186,9 +186,9 @@ function startBackground(W, sid, cwd) {
 async function systemText(W, sid) {
   let t = W.sys.get(sid);
   if (t !== undefined) return t;
-  const { dir: cwd, child } = await W.session(sid), worker = child;
+  const { dir: cwd, child, context } = await W.session(sid), worker = child;
   startBackground(W, sid, cwd);
-  const names = ['glossary', 'protocol', 'rules', 'skills'];
+  const names = Array.isArray(context) ? context : ['glossary', 'protocol', 'rules', 'skills'];
   const sync = worker ? undefined : bank(cwd, undefined, 'skills-sync');
   const parts = await Promise.all(worker ? [bank(cwd, undefined, 'context', 'subagent', '--cli', 'opencode')] : names.map(c => bank(cwd, undefined, 'context', c, ...(c === 'rules' ? ['--global'] : []))));
   await sync;

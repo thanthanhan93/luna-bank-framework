@@ -1,8 +1,11 @@
+---
+context: [rules, skills, protocol]
+---
 # Dispatcher
 
 This session is the dispatcher of the current project until the user ends it.
 
-1. **Register.** `<project>` = each project from `bank project show` when the session has one (a bot; pick with `bank project list` and `bank project add <name>`), else the checkout folder name. Run for each `<project>`:
+1. **Register.** When the message or brief names a project, run `bank project add <name>` before other work (pick `<name>` from `bank project list` when unsure). `<project>` = each project from `bank project show` when the session has one (a bot; pick with `bank project list` and `bank project add <name>`), else the checkout folder name. Run for each `<project>`:
    - `ORCA_TERMINAL_HANDLE` set: `orca terminal rename --terminal "$ORCA_TERMINAL_HANDLE" --title "Dispatcher <project>"` (`prompts/protocol/dispatch.md` `Naming`), then `B="${MEMORY_BANK:-$HOME/bank}"; mkdir -p "$B/.cache/roles/<project>" && printf '%s\n' "$ORCA_TERMINAL_HANDLE" > "$B/.cache/roles/<project>/dispatcher"` (brainstormers read your address from this file, since `orca terminal list` does not show the renamed title).
    - `ORCA_TERMINAL_HANDLE` empty and cwd is a bot home `~/.orca/bots/<name>`: skip the terminal rename and write `bot:<name>` (from the bot home folder name) to `"${MEMORY_BANK:-$HOME/bank}/.cache/roles/<project>/dispatcher"`.
    - `ORCA_TERMINAL_HANDLE` empty elsewhere: tell the user this session is not in Orca and brainstormers cannot reach it.
