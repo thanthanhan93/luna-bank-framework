@@ -6,8 +6,8 @@ import { bodyOf } from '../infra/frontmatter.mjs';
 import { BANK, HOME, ROOT } from '../infra/roots.mjs';
 
 export const BOTS = [
-  { name: 'dispatcher', title: 'Dispatcher', behaviour: 'prompts/commands/dispatcher/SKILL.md' },
-  { name: 'brainstormer', title: 'Brainstormer', behaviour: 'prompts/commands/brainstormer/SKILL.md' },
+  { name: 'dispatcher', title: 'Dispatcher', behaviour: 'prompts/bots/dispatcher.md' },
+  { name: 'brainstormer', title: 'Brainstormer', behaviour: 'prompts/bots/brainstormer.md' },
   { name: 'reviewer', title: 'Reviewer', behaviour: 'prompts/agents/reviewer.md' },
 ];
 
