@@ -46,3 +46,11 @@ test('orcaJson: returns null on non-zero exit, invalid JSON, or missing binary',
     process.env.PATH = prev;
   }
 });
+
+test('orcaJson: forwards optional env to orca process', () => {
+  const res = withFakeOrca(
+    `process.stdout.write(JSON.stringify({ ok: true, result: { val: process.env.ORCA_TEST_ENV || null } }));`,
+    () => orcaJson(['orchestration', 'worker-list'], { env: { ...process.env, ORCA_TEST_ENV: 'from-opt' } }),
+  );
+  assert.deepEqual(res, { val: 'from-opt' });
+});

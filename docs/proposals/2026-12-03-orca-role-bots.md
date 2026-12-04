@@ -45,27 +45,6 @@ The terminal commands (`/dispatcher`, `/brainstormer`) stay as an entry point an
 - **Session key for per-session state:** the session project list keys on `ORCA_AGENT_SESSION_ID` when `ORCA_TERMINAL_HANDLE` is empty.
 - **Addressing bots:** a bot is reached as `bot:<name>`, never by a terminal handle; dispatcher registration in `.cache/roles/<project>/dispatcher` and the brainstormer handoff (`prompts/commands/brainstormer/SKILL.md`, `--to <terminal>`) take `bot:Dispatcher` when the dispatcher is a bot.
 
-## Adapter layer
-
-- **Prompts call bank, bank calls Orca:** prompts use neutral bank commands and one adapter maps them to Orca, so Orca can be replaced.
-- **Today:** code spawns `orca` in three places: `bin/infra/orca.mjs`, `bin/feature/ledger-hook.mjs:175` and `bin/source/quota.mjs:47`; 7 prompt files call the Orca CLI directly.
-  The adapter becomes the one owner of all of them.
-- **Command set, from every Orca verb prompts and code use today plus the bot additions:**
-
-  | Capability | Orca today |
-  |---|---|
-  | Open a run | `orchestration run-create` |
-  | Start a worker by role, CLI, model and worktree | `orchestration worker-start` |
-  | Send and receive results (`worker_done`, handoff) | `orchestration send`, `check`, `inbox` |
-  | List workers and read one | `orchestration worker-list`, `worker-show` |
-  | Find and name a tab or chat | `terminal list`, `terminal rename` |
-  | Set worktree lineage and display name | `worktree set` |
-  | Read and switch CLI accounts (quota) | `account list`, `account select` |
-  | List projects, matched to bank projects by path | `repo list` |
-  | Run a bot once on a chosen CLI and model | `automations create --bot --once` |
-
-  `terminal list` is retired where it only served terminal-handle discovery for a bot dispatcher (`bot:<name>` replaces it).
-
 ## Bot folder ownership
 
 Rule (owner 2026-12-03): what does not change at run time belongs to the framework; what the bot or its runs update belongs to the bank.
@@ -105,13 +84,13 @@ The `agy` injection timeout recorded as P13 in `docs/spec/memory/role-context.md
 - **A Reviewer bot that only starts reviewer workers:** the lead already does that, so the bot adds nothing.
 - **Bank deriving the project from the current directory in a bot:** the bot folder is not a git repo.
 - **Bot-private memory holding lessons:** curate cannot see it and other roles cannot reuse it.
+- **Bank agent adapter layer:** the 16-entry alias table (`agent-verbs.mjs`: `send` → `orchestration send`, `tabs` → `terminal list`, ...) passes Orca's flags through so prompts still depend on Orca's flags, semantics and output and swapping Orca would still need prompt edits; agents lose CLI discovery via `orca --help`; the diff was 36 files, +681/-145.
 
 ## Build items
 
-LBF-69 and LBF-70 run in parallel; LBF-71 waits on LBF-69; LBF-72 waits on LBF-69, LBF-70 and LBF-71.
+LBF-71 waits on LBF-69; LBF-72 waits on LBF-69 and LBF-71.
 
 1. LBF-69 Session project list and identity: project list with path matching and guard, bot role from the bot home, session key on `ORCA_AGENT_SESSION_ID`, bot addressing as `bot:<name>`.
-2. LBF-70 Bank agent adapter layer: every Orca call in prompts and code goes through bank.
-3. LBF-71 Bot shells from bank setup: `SOUL.md` generated from the shared behaviour files and bot `MEMORY.md` and `memory/` stored in the bank.
+2. LBF-71 Bot shells from bank setup: `SOUL.md` generated from the shared behaviour files and bot `MEMORY.md` and `memory/` stored in the bank.
    Orca owns `AGENTS.md`, `CLAUDE.md` and `bot.json` and replaces edits to them (`~/.orca/bots/<name>/AGENTS.md`, line 9), so `bank setup` writes none of them.
-4. LBF-72 Lead calls Reviewer bot: on its worktree with the preset's model, through the adapter, replacing the reviewer worker.
+3. LBF-72 Lead calls Reviewer bot: on its worktree with the preset's model, replacing the reviewer worker.
