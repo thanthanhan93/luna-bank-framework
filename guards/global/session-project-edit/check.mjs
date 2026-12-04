@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 const VALID_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 
 function sessionKey(env = process.env) {
-  const raw = String(env.ORCA_TERMINAL_HANDLE || '').trim() || String(env.ORCA_AGENT_SESSION_ID || '').trim();
+  const raw = String(env.ORCA_AGENT_SESSION_ID || '').trim();
   return VALID_KEY_RE.test(raw) ? raw : '';
 }
 
