@@ -1312,12 +1312,12 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
 
     /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/open-item.md')).click();
     await dom.settled();
-    assert.equal(dom.location.hash, '#work/p/backlog/open-item.md');
-    assert.ok(r.querySelector('.doc'), 'item doc rendered');
-    const cls = /** @type {DomNode} */ (/** @type {DomNode} */ (r.querySelector('.doc-bar')).children.find(b => b.textContent === '✕'));
-    assert.equal(cls.title, 'Back to kanban');
-    cls.click();
+    assert.equal(dom.location.hash, '#kanban', 'card click keeps kanban board active');
+    const drawer = /** @type {DomNode} */ (dom.byId.get('kb-drawer'));
+    assert.ok(drawer && drawer.classList.contains('open'), 'drawer opens on card click');
+    /** @type {DomNode} */ (drawer.querySelector('.drawer-close')).click();
     await dom.settled();
+    assert.equal(drawer.classList.contains('open'), false, 'close button closes drawer');
     assert.equal(dom.location.hash, '#kanban');
     assert.equal(r.querySelectorAll('.kanban-col').length, 7);
 
@@ -1326,6 +1326,149 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     assert.equal(dom.location.hash, '');
     assert.ok(r.querySelector('.dash'), 'dashboard rendered');
     assert.equal(/** @type {DomNode} */ (dom.byId.get('k')).value, '');
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
+
+test('serve.html: kanban drawer renders sections, timeline controls, owner order pin, breadcrumb, children, and closes on Esc', async () => {
+  const { bank, base } = useBank();
+  const recentDone = today();
+  put(bank, 'knowledge/p/note.md', '---\ncreated: 2026-11-20\n---\n# Note\nPlain knowledge note\n');
+  put(bank, 'work/p/backlog/epic-parent.md', [
+    '---',
+    'key: LBF-68',
+    'created: 2026-12-03',
+    'kind: feat',
+    'status: ready',
+    '---',
+    '# Orca role bots',
+    'Intent: Run role bots across projects per LBF-72',
+    '',
+    '## Notes',
+    '- Design note on `prompts/bots/`',
+    '',
+    '## Comments',
+  ].join('\n'));
+  put(bank, `work/p/backlog/done/child-done-${recentDone}.md`, [
+    '---',
+    'key: LBF-69',
+    'created: 2026-12-03',
+    'kind: feat',
+    '---',
+    '# Done child',
+    'Parent: epic-parent',
+  ].join('\n'));
+  put(bank, 'work/p/backlog/child-item.md', [
+    '---',
+    'key: LBF-72',
+    'created: 2026-12-04',
+    'kind: feat',
+    'status: running',
+    'assignee: claude-lead',
+    'pr: 845',
+    'dispatch: ctx_84b5530faf66',
+    '---',
+    '# Lead calls Reviewer bot',
+    'Intent: Call Reviewer bot directly on worktree; see LBF-68',
+    'Parent: epic-parent',
+    'Todo:',
+    '- [ ] First long todo step that definitely exceeds twenty four characters in its opening sentence; more details follow after semicolon; Tests: served-HTML test',
+    '- [x] Second completed step; result: green',
+    '',
+    '## Notes',
+    '- Note one with `code`',
+    '### Subheading',
+    '- Note two',
+    '',
+    '## Comments',
+    '- 2026-12-03 14:25 dispatcher: assignee claude-lead',
+    '- 2026-12-03 18:58 claude-lead: PR #845 opened; full suite green',
+    '- 2026-12-03 19:00 dispatcher: Owner order 2026-12-03: HOLD merge',
+    '- 2026-12-05 00:18 brainstormer: Owner order 2026-12-05: back to todo',
+    '- 2026-12-05 00:25 user: work the Reviewer part now on PR 845 and ctx_84b5530faf66 for LBF-68',
+  ].join('\n'));
+
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    const card = /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/child-item.md'));
+    card.click();
+    await dom.settled();
+
+    const drawer = /** @type {DomNode} */ (dom.byId.get('kb-drawer'));
+    assert.ok(drawer.classList.contains('open'), 'drawer open');
+    assert.equal(drawer.getAttribute('aria-hidden'), 'false');
+    assert.ok(card.classList.contains('active'), 'clicked card marked active');
+    assert.equal(dom.location.hash, '#kanban', 'hash remains #kanban');
+
+    const dText = drawer.textAll();
+    assert.match(dText, /LBF-72/);
+    assert.match(dText, /Lead calls Reviewer bot/);
+    assert.match(dText, /ctx_84b5530faf66/);
+    assert.ok(drawer.querySelector('.intent-box'), 'intent box rendered');
+    assert.match(/** @type {DomNode} */ (drawer.querySelector('.intent-box')).textAll(), /Call Reviewer bot directly/);
+
+    assert.equal(/** @type {DomNode} */ (drawer.querySelector('.todo-prog')).textAll().trim(), '1/2');
+    const todoItems = drawer.querySelectorAll('.todo-item');
+    assert.equal(todoItems.length, 2);
+    assert.ok(todoItems[1].classList.contains('done'));
+    assert.match(/** @type {DomNode} */ (todoItems[0].querySelector('.todo-tests')).textAll(), /Tests: served-HTML test/);
+    assert.equal(/** @type {DomNode} */ (todoItems[0].querySelector('.todo-more')).textContent, 'more');
+    todoItems[0].click();
+    assert.equal(/** @type {DomNode} */ (drawer.querySelectorAll('.todo-item')[0].querySelector('.todo-more')).textContent, 'less');
+
+    const pin = /** @type {DomNode} */ (drawer.querySelector('.owner-pin'));
+    assert.ok(pin, 'owner order pinned');
+    assert.match(pin.textAll(), /work the Reviewer part now/, 'latest flip-flop owner order is pinned');
+    assert.doesNotMatch(pin.textAll(), /HOLD merge/);
+
+    assert.equal(drawer.querySelectorAll('.day-group').length, 2, 'two day groups');
+    assert.equal(/** @type {DomNode} */ (drawer.querySelector('.day-hdr')).textContent, '2026-12-05', 'newest day first');
+    const rowsNewest = drawer.querySelectorAll('.c-row');
+    assert.ok(rowsNewest[0].classList.contains('is-order'));
+    assert.ok(rowsNewest[3].classList.contains('is-result'));
+    assert.ok(rowsNewest[4].classList.contains('is-event'));
+    assert.ok(rowsNewest[0].querySelector('.role-user'), 'author role class applied');
+    assert.ok(rowsNewest[0].querySelector('.chip-pr'), 'PR ref rendered as chip');
+    assert.ok(rowsNewest[0].querySelector('.chip-ctx'), 'ctx ref rendered as chip');
+    assert.ok(rowsNewest[0].querySelector('.chip-ref'), 'LBF ref rendered as clickable chip');
+
+    /** @type {DomNode} */ (drawer.querySelectorAll('.btn').find(b => b.id === 'toggleOrderBtn')).click();
+    assert.equal(/** @type {DomNode} */ (drawer.querySelector('.day-hdr')).textContent, '2026-12-03', 'oldest day first after toggle');
+
+    const dispBtn = /** @type {DomNode} */ (drawer.querySelectorAll('.f-btn').find(b => b.getAttribute('data-filter-author') === 'dispatcher'));
+    dispBtn.click();
+    assert.equal(drawer.querySelectorAll('.c-row').length, 2, 'author filter narrows comments');
+
+    const notesBox = /** @type {DomNode} */ (drawer.querySelector('.notes-box'));
+    assert.equal(notesBox.open, false, 'notes collapsed by default');
+    assert.match(notesBox.textAll(), /Subheading/);
+
+    const crumbBtn = /** @type {DomNode} */ (drawer.querySelector('.breadcrumb')).querySelector('button');
+    crumbBtn.click();
+    await dom.settled();
+    assert.match(/** @type {DomNode} */ (drawer.querySelector('.drawer-title')).textContent, /Orca role bots/);
+    assert.equal(/** @type {DomNode} */ (drawer.querySelector('.parent-prog-chip')).textContent, '1/2 done');
+    const childRows = drawer.querySelectorAll('.child-row');
+    assert.equal(childRows.length, 2);
+    assert.ok(childRows.some(c => c.classList.contains('is-done')));
+
+    dom.ctx.document.dispatchEvent({ type: 'keydown', key: 'Escape' });
+    assert.equal(drawer.classList.contains('open'), false, 'Escape closes drawer');
+    assert.equal(drawer.getAttribute('aria-hidden'), 'true');
+    assert.equal(r.querySelectorAll('.kanban-col').length, 7, 'board still visible');
+
+    /** @type {{ show: (p: string) => Promise<void> }} */ (/** @type {unknown} */ (dom.ctx)).show('knowledge/p/note.md');
+    await dom.settled();
+    assert.ok(r.querySelector('.doc'), 'non-kanban files still use show()');
   } finally {
     await dom?.settled().catch(() => {});
   }
@@ -1506,7 +1649,7 @@ test('serve.html: kanban delete redirects back to #kanban and focus reload is th
     const r = /** @type {DomNode} */ (dom.byId.get('r'));
     dom.location.hash = '#kanban';
     await dom.settled();
-    /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/del-item.md')).click();
+    /** @type {{ show: (p: string, o?: { fromKanban?: boolean }) => Promise<void> }} */ (/** @type {unknown} */ (dom.ctx)).show('work/p/backlog/del-item.md', { fromKanban: true });
     await dom.settled();
     assert.equal(dom.location.hash, '#work/p/backlog/del-item.md');
 
