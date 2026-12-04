@@ -342,10 +342,10 @@ test('pstack/orca.md: specifies agy quota recovery procedure without literal mod
   }
 });
 
-test('LBF-72: lead review routes through bank agent bot-run to Reviewer bot with future --by and single owner for brief fields', () => {
+test('LBF-72: lead review routes through orca automations create to Reviewer bot with future --by and single owner for brief fields', () => {
   const orca = readFileSync(join(ROOT, 'prompts', 'pstack', 'orca.md'), 'utf8');
   for (const needle of [
-    'bank agent bot-run',
+    'orca automations create',
     '--bot Reviewer',
     '--once',
     '--by',
@@ -367,7 +367,7 @@ test('LBF-72: lead review routes through bank agent bot-run to Reviewer bot with
 
   const lead = readFileSync(join(ROOT, 'prompts', 'commands', 'lead', 'SKILL.md'), 'utf8');
   for (const needle of [
-    'bank agent bot-run',
+    'orca automations create',
     'Reviewer bot',
     'prompts/pstack/orca.md',
     'worktree path',
@@ -380,7 +380,7 @@ test('LBF-72: lead review routes through bank agent bot-run to Reviewer bot with
   }
 
   const dispatch = readFileSync(join(ROOT, 'prompts', 'protocol', 'dispatch.md'), 'utf8');
-  assert.ok(dispatch.includes('bank agent bot-run'), 'protocol/dispatch.md missing bank agent bot-run');
+  assert.ok(dispatch.includes('orca automations create'), 'protocol/dispatch.md missing orca automations create');
   assert.ok(dispatch.includes('Reviewer bot'), 'protocol/dispatch.md missing Reviewer bot');
 });
 

@@ -45,7 +45,7 @@ Soft guidance for `prompts/pstack/orca.md`, not enforced.
 - Target is this session's CLI: in-session subagent.
 - Target is another CLI: Orca worker via the `orchestration` skill, even where a playbook says subagent; never a bare CLI run from a shell (`opencode run`, `agy`).
 - Item lead: its own Orca session in the item worktree, one per item, CLI from the `lead` column.
-- Item lead review: Reviewer bot (`bot:Reviewer`) via `bank agent bot-run`, CLI from the `reviewer` column.
+- Item lead review: Reviewer bot (`bot:Reviewer`) via `orca automations create`, CLI from the `reviewer` column.
 
 ## Model
 - Start from the `Models` cell for the target CLI and pstack role: `implementer` → `feature, refactoring`, `bug-fix` or `perf-issue` by task; `reviewer` → `reviewer`; `researcher` → `judgment and prose`, or `explore` when the task only reads and sorts (search, sweep, label each file against a fixed rubric); two failed reviews → `escalation`; item lead → `claude lead`.
