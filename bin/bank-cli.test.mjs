@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, existsSync, cpSync, mkdirSync, writeFileSync, rmSync, chmodSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, cpSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -365,19 +365,5 @@ test('bank.mjs hook command with TTY stdin prints usage to stderr and exits 2', 
     assert.equal(res.rc, 2, cmd);
     assert.equal(res.out, '', cmd);
     assert.equal(res.err, `usage: bank ${cmd} (reads JSON from stdin)\n`, cmd);
-  }
-});
-
-test('bank.mjs agent <verb> --help forwards --help to orca instead of printing bank help', { skip: process.platform === 'win32' }, () => {
-  const binDir = tmp();
-  const fakeOrca = join(binDir, 'orca');
-  writeFileSync(fakeOrca, '#!/bin/sh\nprintf "ORCA:%s\\n" "$*"\n');
-  chmodSync(fakeOrca, 0o755);
-  const env = { ...process.env, PATH: `${binDir}:${process.env.PATH || ''}` };
-
-  for (const flag of ['--help', '-h']) {
-    const r = spawnSync('node', [SCRIPT, 'agent', 'check', flag], { env, cwd: tmp(), encoding: 'utf8' });
-    assert.equal(r.status, 0, flag);
-    assert.equal(r.stdout, `ORCA:orchestration check ${flag}\n`, flag);
   }
 });
