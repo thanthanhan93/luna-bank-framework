@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "e319ae035e0d03c2d9085d02165db585c37d8e2b"
+      "revision": "f209c125d989c24b8212d9d9069917dda568cf0c"
     },
     "legend": {
       "entries": {
@@ -625,12 +625,31 @@
       ]
     },
     {
+      "id": "bin_feature_setup_bots_mjs",
+      "type": "backend",
+      "label": "setup-bots.mjs",
+      "sublabel": "Orca role-bot SOUL.md generation…",
+      "pos": [
+        40,
+        454
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/setup-bots.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_setup_helpers_mjs",
       "type": "backend",
       "label": "setup-helpers.mjs",
       "sublabel": "Shared helpers for…",
       "pos": [
-        40,
+        266,
         454
       ],
       "size": [
@@ -649,7 +668,7 @@
       "label": "setup-pstack.mjs",
       "sublabel": "Pstack plugin pinning, playbook…",
       "pos": [
-        266,
+        492,
         454
       ],
       "size": [
@@ -668,7 +687,7 @@
       "label": "setup.mjs",
       "sublabel": "bank setup [--dry]: idempotent…",
       "pos": [
-        492,
+        718,
         454
       ],
       "size": [
@@ -687,7 +706,7 @@
       "label": "skill-use.mjs",
       "sublabel": "Learned-skill use per week for the…",
       "pos": [
-        718,
+        944,
         454
       ],
       "size": [
@@ -706,8 +725,8 @@
       "label": "skills-sync.mjs",
       "sublabel": "Domain module: learned-skill link…",
       "pos": [
-        944,
-        454
+        40,
+        504
       ],
       "size": [
         214,
@@ -725,7 +744,7 @@
       "label": "sync.mjs",
       "sublabel": "Commit and push the bank repo,…",
       "pos": [
-        40,
+        266,
         504
       ],
       "size": [
@@ -744,7 +763,7 @@
       "label": "uninstall.mjs",
       "sublabel": "bank uninstall [--dry]: reverse of…",
       "pos": [
-        266,
+        492,
         504
       ],
       "size": [
@@ -763,7 +782,7 @@
       "label": "worker-state.mjs",
       "sublabel": "Worker-state feature: joins Orca…",
       "pos": [
-        492,
+        718,
         504
       ],
       "size": [
@@ -2924,12 +2943,31 @@
       ]
     },
     {
+      "id": "bin_entity_bot_mjs",
+      "type": "cloud",
+      "label": "bot.mjs",
+      "sublabel": "Orca role-bot table, SOUL.md…",
+      "pos": [
+        266,
+        1790
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/entity/bot.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_entity_cache_mjs",
       "type": "cloud",
       "label": "cache.mjs",
       "sublabel": "owns bank's .cache root…",
       "pos": [
-        266,
+        492,
         1790
       ],
       "size": [
@@ -2948,7 +2986,7 @@
       "label": "context-switch.mjs",
       "sublabel": "Context switch entity: the one…",
       "pos": [
-        492,
+        718,
         1790
       ],
       "size": [
@@ -2967,7 +3005,7 @@
       "label": "curate-apply.mjs",
       "sublabel": "Curate apply.json entity: the one…",
       "pos": [
-        718,
+        944,
         1790
       ],
       "size": [
@@ -2986,8 +3024,8 @@
       "label": "dependency-skill.mjs",
       "sublabel": "Dependency skill entity:…",
       "pos": [
-        944,
-        1790
+        40,
+        1840
       ],
       "size": [
         214,
@@ -3005,7 +3043,7 @@
       "label": "file-history.mjs",
       "sublabel": "File-history entity: path…",
       "pos": [
-        40,
+        266,
         1840
       ],
       "size": [
@@ -3024,7 +3062,7 @@
       "label": "findings.mjs",
       "sublabel": "owns a curate run's…",
       "pos": [
-        266,
+        492,
         1840
       ],
       "size": [
@@ -3043,7 +3081,7 @@
       "label": "guard-lint.mjs",
       "sublabel": "Guard lint: the one owner of the…",
       "pos": [
-        492,
+        718,
         1840
       ],
       "size": [
@@ -3062,7 +3100,7 @@
       "label": "guard-match.mjs",
       "sublabel": "Guard match prefilter: owns the…",
       "pos": [
-        718,
+        944,
         1840
       ],
       "size": [
@@ -3081,8 +3119,8 @@
       "label": "guard-signal.mjs",
       "sublabel": "Guard signal entity: the one owner…",
       "pos": [
-        944,
-        1840
+        40,
+        1890
       ],
       "size": [
         214,
@@ -3100,7 +3138,7 @@
       "label": "guard-view.mjs",
       "sublabel": "Guard view entity: the one owner…",
       "pos": [
-        40,
+        266,
         1890
       ],
       "size": [
@@ -3119,7 +3157,7 @@
       "label": "guard.mjs",
       "sublabel": "owns guards/<scope>/<id>/GUARD.md…",
       "pos": [
-        266,
+        492,
         1890
       ],
       "size": [
@@ -3138,7 +3176,7 @@
       "label": "layers.mjs",
       "sublabel": "owns bank's layer table (rules,…",
       "pos": [
-        492,
+        718,
         1890
       ],
       "size": [
@@ -3157,7 +3195,7 @@
       "label": "ledger.mjs",
       "sublabel": "owns curate decision ledger (line…",
       "pos": [
-        718,
+        944,
         1890
       ],
       "size": [
@@ -3176,8 +3214,8 @@
       "label": "log-list.mjs",
       "sublabel": "Session log listing and state, one…",
       "pos": [
-        944,
-        1890
+        40,
+        1940
       ],
       "size": [
         214,
@@ -3195,7 +3233,7 @@
       "label": "log.mjs",
       "sublabel": "owns session log file format -…",
       "pos": [
-        40,
+        266,
         1940
       ],
       "size": [
@@ -3214,7 +3252,7 @@
       "label": "note.mjs",
       "sublabel": "owns knowledge/<scope>/<slug>.md…",
       "pos": [
-        266,
+        492,
         1940
       ],
       "size": [
@@ -3233,7 +3271,7 @@
       "label": "project.mjs",
       "sublabel": "owns project-name format…",
       "pos": [
-        492,
+        718,
         1940
       ],
       "size": [
@@ -3252,7 +3290,7 @@
       "label": "pstack-models.mjs",
       "sublabel": "owns prompts/pstack/models.md and…",
       "pos": [
-        718,
+        944,
         1940
       ],
       "size": [
@@ -3271,8 +3309,8 @@
       "label": "question.mjs",
       "sublabel": "owns Questions format, parsing…",
       "pos": [
-        944,
-        1940
+        40,
+        1990
       ],
       "size": [
         214,
@@ -3290,7 +3328,7 @@
       "label": "role-map.mjs",
       "sublabel": "Role map entity: the one owner of…",
       "pos": [
-        40,
+        266,
         1990
       ],
       "size": [
@@ -3309,7 +3347,7 @@
       "label": "rule.mjs",
       "sublabel": "owns rules/<scope>/<slug>.md…",
       "pos": [
-        266,
+        492,
         1990
       ],
       "size": [
@@ -3328,7 +3366,7 @@
       "label": "run-state.mjs",
       "sublabel": "owns a curate run's status.json,…",
       "pos": [
-        492,
+        718,
         1990
       ],
       "size": [
@@ -3347,7 +3385,7 @@
       "label": "run.mjs",
       "sublabel": "owns a curate run's id format, its…",
       "pos": [
-        718,
+        944,
         1990
       ],
       "size": [
@@ -3366,8 +3404,8 @@
       "label": "session-projects.mjs",
       "sublabel": "Session projects entity: the one…",
       "pos": [
-        944,
-        1990
+        40,
+        2040
       ],
       "size": [
         214,
@@ -3385,7 +3423,7 @@
       "label": "skill.mjs",
       "sublabel": "owns learned skills…",
       "pos": [
-        40,
+        266,
         2040
       ],
       "size": [
@@ -3404,7 +3442,7 @@
       "label": "stub.mjs",
       "sublabel": "owns log stub file format - name,…",
       "pos": [
-        266,
+        492,
         2040
       ],
       "size": [
@@ -4005,6 +4043,7 @@
         "bin_feature_role_register_mjs",
         "bin_feature_search_mjs",
         "bin_feature_serve_mjs",
+        "bin_feature_setup_bots_mjs",
         "bin_feature_setup_helpers_mjs",
         "bin_feature_setup_pstack_mjs",
         "bin_feature_setup_mjs",
@@ -4140,6 +4179,7 @@
         "bin_entity_audit_kinds_mjs",
         "bin_entity_audit_schema_mjs",
         "bin_entity_backlog_mjs",
+        "bin_entity_bot_mjs",
         "bin_entity_cache_mjs",
         "bin_entity_context_switch_mjs",
         "bin_entity_curate_apply_mjs",
