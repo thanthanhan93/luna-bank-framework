@@ -22,7 +22,7 @@ if (!listed) {
   console.error(formatTopHelp(COMMANDS));
   process.exit(2);
 }
-if (args.includes('--help') || args.includes('-h')) {
+if (args[0] === '--help' || args[0] === '-h' || (listed.name !== 'agent' && (args.includes('--help') || args.includes('-h')))) {
   console.log(formatCmdHelp(listed));
   process.exit(0);
 }

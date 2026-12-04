@@ -1,0 +1,16 @@
+{
+  "expect": "fire",
+  "env": {
+    "MEMORY_BANK": "fixtures/sample-bank",
+    "ORCA_TERMINAL_HANDLE": "term_dispatcher_fx"
+  },
+  "event": {
+    "hook_event_name": "PreToolUse",
+    "session_id": "fx-dnw-bank-1",
+    "cwd": "fixtures",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "bank agent start --agent claude --worktree current --spec \"Read prompts/agents/implementer.md and act as that role.\""
+    }
+  }
+}
