@@ -913,3 +913,113 @@ test('resolveHandleRole: deterministic in-process poll hits after delayed entry 
   assert.equal(res.mode, 'worker');
   assert.ok(res.waitedMs > 0);
 });
+
+test('context rules, skills, index, subagent: session project list wins over cwd project and concatenates; absent list keeps cwd behaviour', async () => {
+  const { addSessionProject } = await import('../entity/session-projects.mjs');
+  const bank = tmp(), cwdRepo = mkrepo('cwdproj'), nonGit = tmp();
+  put(bank, 'rules/cwdproj/r.md', 'CWD RULE\n');
+  put(bank, 'rules/alpha/r.md', 'ALPHA RULE\n');
+  put(bank, 'rules/beta/r.md', 'BETA RULE\n');
+  put(bank, 'skills/cwdproj/cwd-sk/SKILL.md', '---\ndescription: cwd skill\n---\nbody\n');
+  put(bank, 'skills/alpha/alpha-sk/SKILL.md', '---\ndescription: alpha skill\n---\nbody\n');
+  put(bank, 'skills/beta/beta-sk/SKILL.md', '---\ndescription: beta skill\n---\nbody\n');
+  put(bank, 'knowledge/cwdproj/c.md', note('cwd note'));
+  put(bank, 'knowledge/alpha/a.md', note('alpha note'));
+  put(bank, 'knowledge/beta/b.md', note('beta note'));
+
+  addSessionProject('bot_sess_1', { name: 'alpha', path: '/repos/alpha' }, bank);
+  addSessionProject('bot_sess_1', { name: 'beta', path: '/repos/beta' }, bank);
+
+  /** @param {string[]} args @param {string} cwd @param {Record<string, string>} [extraEnv] */
+  const runWith = (args, cwd, extraEnv = {}) => spawnBank(args, {
+    env: { ...process.env, MEMORY_BANK: bank, ORCA_TERMINAL_HANDLE: '', ...extraEnv },
+    cwd,
+  });
+
+  const sessEnv = { ORCA_AGENT_SESSION_ID: 'bot_sess_1' };
+  for (const cwd of [cwdRepo, nonGit]) {
+    const r = runWith(['context', 'rules'], cwd, sessEnv);
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /ALPHA RULE/);
+    assert.match(r.stdout, /BETA RULE/);
+    assert.doesNotMatch(r.stdout, /CWD RULE/);
+
+    const s = runWith(['context', 'skills'], cwd, sessEnv);
+    assert.equal(s.status, 0);
+    assert.match(s.stdout, /alpha-sk/);
+    assert.match(s.stdout, /beta-sk/);
+    assert.doesNotMatch(s.stdout, /cwd-sk/);
+
+    const i = runWith(['context', 'index'], cwd, sessEnv);
+    assert.equal(i.status, 0);
+    assert.match(i.stdout, /## alpha/);
+    assert.match(i.stdout, /## beta/);
+    assert.doesNotMatch(i.stdout, /## cwdproj/);
+
+    const sub = runWith(['context', 'subagent', '--cli', 'claude'], cwd, sessEnv);
+    assert.equal(sub.status, 0);
+    const parsed = JSON.parse(sub.stdout).hookSpecificOutput.additionalContext;
+    assert.match(parsed, /ALPHA RULE/);
+    assert.match(parsed, /BETA RULE/);
+    assert.match(parsed, /alpha-sk/);
+    assert.match(parsed, /beta-sk/);
+    assert.doesNotMatch(parsed, /CWD RULE|cwd-sk/);
+  }
+
+  put(bank, 'rules/alpha/big.md', 'A'.repeat(350) + '\n');
+  put(bank, 'rules/beta/big.md', 'B'.repeat(350) + '\n');
+  const capped = runWith(['context', 'rules'], nonGit, { ...sessEnv, BANK_CTX_SLICE_MAX_CHARS: '700' });
+  assert.equal(capped.status, 0);
+  assert.ok(capped.stdout.length < 700, `expected < 700, got ${capped.stdout.length}`);
+  assert.match(capped.stdout, /Bank rules past the output cap/);
+
+  const fallback = runWith(['context', 'rules'], cwdRepo, { ORCA_AGENT_SESSION_ID: 'unregistered_sess' });
+  assert.equal(fallback.status, 0);
+  assert.match(fallback.stdout, /CWD RULE/);
+  assert.doesNotMatch(fallback.stdout, /ALPHA RULE/);
+});
+
+test('context and context role: bot home cwd trims Reviewer to rules+skills and keeps Dispatcher full', async () => {
+  const { addSessionProject } = await import('../entity/session-projects.mjs');
+  const bank = tmp(), home = tmp();
+  const revCwd = join(home, '.orca', 'bots', 'Reviewer');
+  const dispCwd = join(home, '.orca', 'bots', 'Dispatcher');
+  mkdirSync(revCwd, { recursive: true });
+  mkdirSync(dispCwd, { recursive: true });
+
+  put(bank, 'rules/proj-bot/r.md', 'BOT PROJ RULE\n');
+  put(bank, 'skills/proj-bot/sk/SKILL.md', '---\ndescription: bot skill\n---\nbody\n');
+  put(bank, 'knowledge/proj-bot/k.md', note('bot note'));
+  addSessionProject('bot_rev_1', { name: 'proj-bot', path: '/repos/proj-bot' }, bank);
+  addSessionProject('bot_disp_1', { name: 'proj-bot', path: '/repos/proj-bot' }, bank);
+
+  /** @param {string[]} args @param {string} cwd @param {string} sid */
+  const runBot = (args, cwd, sid) => spawnBank(args, {
+    env: { ...process.env, MEMORY_BANK: bank, HOME: home, ORCA_TERMINAL_HANDLE: '', ORCA_AGENT_SESSION_ID: sid },
+    cwd,
+  });
+
+  const revRole = runBot(['context', 'role', '--session', 'ses_bot_rev'], revCwd, 'bot_rev_1');
+  assert.equal(revRole.status, 0, revRole.stderr);
+  assert.deepEqual(JSON.parse(revRole.stdout), { hit: true, role: 'reviewer', mode: 'worker' });
+  assert.match(readFileSync(join(bank, '.cache/role-map-worker-sessions'), 'utf8'), /^ses_bot_rev\treviewer$/m);
+
+  for (const sub of ['glossary', 'protocol', 'index']) {
+    const out = runBot(['context', sub], revCwd, 'bot_rev_1');
+    assert.equal(out.status, 0);
+    assert.equal(out.stdout, '', `${sub} must be empty for Reviewer bot`);
+  }
+  const revRules = runBot(['context', 'rules'], revCwd, 'bot_rev_1');
+  assert.equal(revRules.status, 0);
+  assert.match(revRules.stdout, /BOT PROJ RULE/);
+  const revSkills = runBot(['context', 'skills'], revCwd, 'bot_rev_1');
+  assert.equal(revSkills.status, 0);
+  assert.match(revSkills.stdout, /bot skill/);
+
+  const dispRole = runBot(['context', 'role', '--session', 'ses_bot_disp'], dispCwd, 'bot_disp_1');
+  assert.equal(dispRole.status, 0, dispRole.stderr);
+  assert.deepEqual(JSON.parse(dispRole.stdout), { hit: true, role: 'dispatcher', mode: 'main' });
+  assert.match(runBot(['context', 'glossary'], dispCwd, 'bot_disp_1').stdout, /# Bank glossary/);
+  assert.match(runBot(['context', 'protocol'], dispCwd, 'bot_disp_1').stdout, /# Memory bank protocol/);
+  assert.match(runBot(['context', 'index'], dispCwd, 'bot_disp_1').stdout, /## proj-bot/);
+});

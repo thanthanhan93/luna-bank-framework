@@ -79,6 +79,17 @@ export const COMMANDS = [
     load: () => import('./cmd/check.mjs'),
   },
   {
+    name: 'project',
+    group: 'agent',
+    summary: 'list, add, or show session projects',
+    help: [
+      'list                  list Orca repos matching bank projects',
+      'add <bank-project>    register a project for this session',
+      'show                  show projects registered for this session',
+    ],
+    load: () => import('./cmd/project.mjs'),
+  },
+  {
     name: 'setup',
     group: 'admin',
     summary: 'install bank hooks, skills, and config',
