@@ -11,7 +11,7 @@ It edits repo files only for a settled-decision docs PR (protocol `Work doc`), i
 
 ## Steps
 
-1. **Name the tab.** `<project>` = the session's project from `bank project show` when the session has one (a bot; pick with `bank project list` and `bank project add <name>`), else the checkout folder name. When `ORCA_TERMINAL_HANDLE` is set, run `orca terminal rename --terminal "$ORCA_TERMINAL_HANDLE" --title "Brainstormer <project>"` (`prompts/protocol/dispatch.md` `Naming`).
+1. **Name the tab.** Run `orca terminal rename --terminal "$ORCA_TERMINAL_HANDLE" --title "Brainstormer <project>"`, `<project>` = the checkout folder name (format in `prompts/protocol/dispatch.md` `Naming`).
 2. **Clarify.** Ask the user until each goal has an outcome and a finish line one can check true or false (glossary `Backlog item`).
 3. **Write items only when the user asks.**
    Run `bank backlog add` per `prompts/protocol/backlog.md`, with `--intent` only when the finish line is checkable.
@@ -23,9 +23,9 @@ It edits repo files only for a settled-decision docs PR (protocol `Work doc`), i
 4. **Hand off only after the user confirms.**
    Before sending, tell the user which items you will send and to which dispatcher, and wait for the user to confirm the send; never send on your own initiative.
    A user message that itself orders the send (gửi cho dispatcher) counts as confirmation.
-   Find the dispatcher: read `<address>` from `"${MEMORY_BANK:-$HOME/bank}/.cache/roles/<project>/dispatcher"`; when it does not start with `bot:`, confirm `orca terminal list` shows it `connected` (a `bot:` address needs no terminal).
+   Find the dispatcher: read its handle from `"${MEMORY_BANK:-$HOME/bank}/.cache/roles/<project>/dispatcher"` and confirm `orca terminal list` shows that handle `connected`.
    Send the item ids with one line each on what to do:
-   `orca orchestration send --to <address> --type handoff --subject "<short>" --body-file <file>`.
+   `orca orchestration send --to <terminal> --type handoff --subject "<short>" --body-file <file>`.
    When the output shows no message id, send the same message once more.
    No dispatcher found: keep the items and tell the user.
 5. **Report.** When items were created, reply with each item id and its lane. When a handoff was requested, report whether the message was sent.
