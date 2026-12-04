@@ -19,7 +19,7 @@ Registry: each framework role and the file that defines it.
 | thermo-nuclear-reviewer | prompts/agents/thermo-nuclear-reviewer.md |
 | poteto-agent | prompts/agents/poteto-agent.md |
 
-- Every `bank agent start` spec must include `Read .../prompts/agents/<role>.md` naming a role from the table above, except an item lead, whose spawn spec is owned by `prompts/pstack/orca.md`.
+- Every `orca orchestration worker-start` spec must include `Read .../prompts/agents/<role>.md` naming a role from the table above, except an item lead, whose spawn spec is owned by `prompts/pstack/orca.md`.
 - The `orca-worker-role` guard blocks a role-less spec; the ledger hook writes the `.cache/role-map/<handle>.json` entry from that line.
 - Never run `bank role-register` from a prompt; it is a manual command only.
 

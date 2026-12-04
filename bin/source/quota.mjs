@@ -1,16 +1,18 @@
 // Account quota source: reads agy quota via `orca account list --json` and Claude/Codex quota via 9Router. Used by: bin/feature/serve.mjs.
 import { createHash } from 'node:crypto';
+import { execFile } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { cfg } from '../infra/config.mjs';
-import { orcaExec } from '../infra/orca.mjs';
 
 const ROUTER_ORIGIN = 'http://127.0.0.1:20128';
 const AGY_SESSION_MINUTES = 300;
 const AGY_WEEKLY_MINUTES = 10080;
 
-const defaultExec = orcaExec;
+const defaultExec = (cmd, args, opts) => new Promise((ok, no) => {
+  execFile(cmd, args, opts, (err, stdout) => (err ? no(err) : ok(String(stdout))));
+});
 
 const defaultReadFile = path => readFileSync(path, 'utf8');
 
@@ -35,14 +37,14 @@ function toAgySlot(slot, usage, windowMinutes) {
 
 /**
  * Reads antigravity account quotas from `orca account list --json`.
- * @param {{ exec?: (args: string[], opts: { timeout: number }) => Promise<string>, timeoutMs?: number }} [deps]
+ * @param {{ exec?: (cmd: string, args: string[], opts: { timeout: number }) => Promise<string>, timeoutMs?: number }} [deps]
  */
 export async function readAgyQuota(deps = {}) {
   const exec = deps.exec ?? defaultExec;
   const timeoutMs = deps.timeoutMs ?? cfg('timeouts.quota_ms');
   let raw;
   try {
-    raw = await exec(['account', 'list', '--json'], { timeout: timeoutMs });
+    raw = await exec('orca', ['account', 'list', '--json'], { timeout: timeoutMs });
   } catch {
     return { rows: [], error: 'orca unavailable' };
   }

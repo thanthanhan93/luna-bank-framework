@@ -1,13 +1,13 @@
 // Dispatch and outcome ledger hook (`bank ledger-hook`): records dispatch, unit:done, review and pr:open rows from canonical hook JSON. Used by: bin/cmd/ledger-hook.mjs.
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
+import { cfg } from '../infra/config.mjs';
 import { branch, project } from '../infra/git.mjs';
-import { orcaCapture } from '../infra/orca.mjs';
 import { appendAction } from '../entity/action-ledger.mjs';
 import { bdir, claimedBy } from '../entity/backlog.mjs';
 import { ROLES, isValidHandle, orcaTerminalHandle, readRoleEntry, roleMode, writeRoleEntry } from '../entity/role-map.mjs';
-import { AGENT_VERBS } from '../entity/agent-verbs.mjs';
 import { hasFlag, readFlag, splitCommandSegments } from '../infra/shell-parse.mjs';
 
 const REVIEWER_ROLES = new Set(['reviewer', 'thermo-nuclear-reviewer', 'thermo-nuclear-code-quality-review-subagent', 'thermo-nuclear-review-subagent']);
@@ -170,7 +170,20 @@ function handleSubagentDispatch(event, { bank, cwd, env, cli }) {
 
 /** @param {string[]} args @param {NodeJS.ProcessEnv} env */
 function runOrcaJson(args, env) {
-  return orcaCapture(args, { env });
+  let raw = '';
+  try {
+    raw = execFileSync('orca', args, {
+      env,
+      encoding: 'utf8',
+      timeout: cfg('timeouts.orca_ms'),
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return null;
+  }
+  let parsed = null;
+  try { parsed = JSON.parse(raw); } catch { return null; }
+  return parsed && typeof parsed === 'object' ? parsed.result ?? null : null;
 }
 
 /**
@@ -399,17 +412,6 @@ function handleSubagentStop(event, { bank, cwd, env, cli }) {
   }
 }
 
-/** @param {string[]} tokens */
-function normalizeAgentTokens(tokens) {
-  if ((tokens[0] === 'bank' || /(?:^|\/)bank(?:\.mjs)?$/.test(tokens[0] || '')) && tokens[1] === 'agent' && Object.hasOwn(AGENT_VERBS, tokens[2] || '')) {
-    return ['orca', ...AGENT_VERBS[tokens[2]], ...tokens.slice(3)];
-  }
-  if ((tokens[0] === 'node' || (tokens[0] || '').endsWith('/node')) && /(?:^|\/)bank\.mjs$/.test(tokens[1] || '') && tokens[2] === 'agent' && Object.hasOwn(AGENT_VERBS, tokens[3] || '')) {
-    return ['orca', ...AGENT_VERBS[tokens[3]], ...tokens.slice(4)];
-  }
-  return tokens;
-}
-
 /**
  * @param {Record<string, unknown>} event
  * @param {{ cli?: string, bank?: string, env?: NodeJS.ProcessEnv }} [opts]
@@ -429,7 +431,7 @@ export function processLedgerHook(event, { cli: cliArg, bank = BANK, env = proce
         let tokens = seg.tokens;
         while (tokens.length && SHELL_CLAUSE_PREFIXES.has(tokens[0])) tokens = tokens.slice(1);
         while (tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[0])) tokens = tokens.slice(1);
-        return { ...seg, tokens: normalizeAgentTokens(tokens) };
+        return { ...seg, tokens };
       });
       const workerStartCount = normalized.filter(s => s.tokens[0] === 'orca' && s.tokens[1] === 'orchestration' && s.tokens[2] === 'worker-start').length;
       const startOutputs = workerStartCount > 0 ? parseOrcaWorkerStartOutputs(event.tool_response) : [];

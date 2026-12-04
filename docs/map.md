@@ -39,7 +39,6 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 - /log, /handoff, /overview: agent writes to `bank:work/<p>/log/*.md` and `bank:knowledge/<p>/overview.md` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `bank handoff add|remove|list`: atomic `CURRENT_HANDOFF.md` pending-handoff registry edits.
 - `bank ledger [add]`: append-only per-project action ledger (`bin/entity/action-ledger.mjs`, `bin/feature/ledger.mjs`, `bin/cmd/ledger.mjs`); read filters `--item`, `--since`, `--actor` and joins PRs on commits via `bin/infra/gh.mjs`.
-- `bank agent <verb> [flags...]`: neutral agent-control adapter (`bin/entity/agent-verbs.mjs`, `bin/feature/agent.mjs`, `bin/cmd/agent.mjs`) routing verbs to `orca` via `orcaRun` in `bin/infra/orca.mjs`.
 - /curate: `prep` → `curate-extractor` → `validate` → `grep`/`inputs` → `curate-writer` & `curate-drafter` → `verify` → `apply` → `commit` (run dir `bank:.cache/curate/<run>/`) → [Curate](map/curate.md).
 - Backlog: `add`, `status`, `assign`, `comment`, `todo`, `show`, `claim`, `done`, `sync [--bg]` → [Backlog and Orchestration](map/backlog-and-orchestrate.md).
 - `bank setup`: bank skeleton, symlinks, `pstack` pin/playbooks/sheets, `graphify`, git hooks → [Hooks and Sessions](map/hooks-and-sessions.md).
