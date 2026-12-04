@@ -34,8 +34,16 @@ test('fresh run writes SOUL.md from behaviour files, links MEMORY.md and memory/
   assert.match(r.stdout, /\[Orca bots\]/);
 
   const distinctive = {
-    dispatcher: ['# Dispatcher', 'This session is the dispatcher of the current project until the user ends it.'],
-    brainstormer: ['# Brainstormer', 'This session is a brainstormer of the current project until the user ends it.'],
+    dispatcher: [
+      '# Dispatcher',
+      'This session is the dispatcher of the current project until the user ends it.',
+      'ORCA_TERMINAL_HANDLE` empty and cwd is a bot home `~/.orca/bots/<name>`',
+    ],
+    brainstormer: [
+      '# Brainstormer',
+      'This session is a brainstormer of the current project until the user ends it.',
+      'when it does not start with `bot:`, confirm `orca terminal list` shows it `connected`',
+    ],
     reviewer: ['# Reviewer', 'You evaluate whether one settled artifact meets the goal under its chosen approach.'],
   };
 

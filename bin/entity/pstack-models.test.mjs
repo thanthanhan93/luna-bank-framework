@@ -330,11 +330,11 @@ test('versionProblems: validates missing, empty, invalid, and valid pstack/versi
 test('pstack/orca.md: specifies agy quota recovery procedure without literal model names', () => {
   const orca = readFileSync(join(ROOT, 'prompts', 'pstack', 'orca.md'), 'utf8');
   for (const needle of [
-    'bank agent account-list --json',
+    'orca account list --json',
     'result.antigravity.accounts[].usage',
     'session.usedPercent',
     'weekly.usedPercent',
-    'bank agent account-select --agent antigravity --account <id>',
+    'orca account select --agent antigravity --account <id>',
     'result.antigravity.activeAccountId',
     'DEFAULT: switched agy account',
   ]) {

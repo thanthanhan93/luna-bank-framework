@@ -39,7 +39,7 @@ export function projectMain(args = [], { bank = BANK, env = process.env, orcaRes
   if (sub === 'add' && rest.length === 1 && rest[0]) {
     const key = sessionKey(env);
     if (!key) {
-      console.error('bank: project add: no session key (ORCA_TERMINAL_HANDLE or ORCA_AGENT_SESSION_ID)');
+      console.error('bank: project add: no session key (ORCA_AGENT_SESSION_ID)');
       return 2;
     }
     const target = rest[0];

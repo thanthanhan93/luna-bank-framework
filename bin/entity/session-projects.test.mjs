@@ -5,12 +5,13 @@ import { join } from 'node:path';
 import { mkbank } from '../testkit.mjs';
 import { sessionKey, sessionProjectsPath, readSessionProjects, addSessionProject, sessionProjects, defaultProject, defaultProjectTarget } from './session-projects.mjs';
 
-test('sessionKey: prefers ORCA_TERMINAL_HANDLE over ORCA_AGENT_SESSION_ID and validates handle', () => {
-  assert.equal(sessionKey({ ORCA_TERMINAL_HANDLE: ' term_1 ', ORCA_AGENT_SESSION_ID: 'sess_2' }), 'term_1');
-  assert.equal(sessionKey({ ORCA_TERMINAL_HANDLE: '   ', ORCA_AGENT_SESSION_ID: ' sess_2 ' }), 'sess_2');
+test('sessionKey: keys on ORCA_AGENT_SESSION_ID (ignores ORCA_TERMINAL_HANDLE) and validates handle', () => {
+  assert.equal(sessionKey({ ORCA_TERMINAL_HANDLE: ' term_1 ', ORCA_AGENT_SESSION_ID: ' sess_2 ' }), 'sess_2');
+  assert.equal(sessionKey({ ORCA_TERMINAL_HANDLE: 'term_1', ORCA_AGENT_SESSION_ID: '   ' }), '');
+  assert.equal(sessionKey({ ORCA_TERMINAL_HANDLE: 'term_1' }), '');
   assert.equal(sessionKey({ ORCA_AGENT_SESSION_ID: 'sess_2' }), 'sess_2');
   assert.equal(sessionKey({}), '');
-  assert.equal(sessionKey({ ORCA_TERMINAL_HANDLE: '../escape', ORCA_AGENT_SESSION_ID: 'sess_2' }), '');
+  assert.equal(sessionKey({ ORCA_TERMINAL_HANDLE: '../escape', ORCA_AGENT_SESSION_ID: 'sess_2' }), 'sess_2');
   assert.equal(sessionKey({ ORCA_AGENT_SESSION_ID: '../escape' }), '');
 });
 
@@ -73,4 +74,16 @@ test('defaultProjectTarget: returns cwd target when in repo, else first register
   assert.deepEqual(defaultProjectTarget('/repo', { bank, env: { ORCA_AGENT_SESSION_ID: 's1' }, fallback: () => 'cwd-p' }), { name: 'cwd-p', path: '/repo', fromSession: false });
   assert.deepEqual(defaultProjectTarget('/bot', { bank, env: { ORCA_AGENT_SESSION_ID: 's1' }, fallback: () => '' }), { name: 'alpha', path: '/repos/alpha', fromSession: true });
   assert.deepEqual(defaultProjectTarget('/bot', { bank, env: {}, fallback: () => '' }), { name: '', path: '', fromSession: false });
+});
+
+test('sessionProjects: two distinct ORCA_AGENT_SESSION_IDs sharing ORCA_TERMINAL_HANDLE register as two distinct sessions', () => {
+  const bank = mkbank();
+  const envA = { ORCA_TERMINAL_HANDLE: 'term_shared', ORCA_AGENT_SESSION_ID: 'sess_a' };
+  const envB = { ORCA_TERMINAL_HANDLE: 'term_shared', ORCA_AGENT_SESSION_ID: 'sess_b' };
+
+  addSessionProject(sessionKey(envA), { name: 'alpha', path: '/repos/alpha' }, bank);
+  addSessionProject(sessionKey(envB), { name: 'beta', path: '/repos/beta' }, bank);
+
+  assert.deepEqual(sessionProjects({ bank, env: envA, fallback: () => '' }), ['alpha']);
+  assert.deepEqual(sessionProjects({ bank, env: envB, fallback: () => '' }), ['beta']);
 });

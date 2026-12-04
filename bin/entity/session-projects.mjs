@@ -8,7 +8,7 @@ import { isValidHandle } from './role-map.mjs';
 
 /** @param {NodeJS.ProcessEnv} [env] */
 export const sessionKey = (env = process.env) => {
-  const raw = String(env.ORCA_TERMINAL_HANDLE || '').trim() || String(env.ORCA_AGENT_SESSION_ID || '').trim();
+  const raw = String(env.ORCA_AGENT_SESSION_ID || '').trim();
   return isValidHandle(raw) ? raw : '';
 };
 
