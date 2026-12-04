@@ -42,7 +42,7 @@ The terminal commands (`/dispatcher`, `/brainstormer`) stay as an entry point an
   A bot run has no terminal handle, and `automations create` returns no session id before the run starts, so role-map is never written for it: a bot gets no role and receives the full main context, against the worker-role target in `docs/spec/memory/role-context.md` (Target).
 - **Bot role from the bot home:** a bot is one function, so its role is its bot.
   At `SessionStart`, a session whose cwd is `~/.orca/bots/<name>` takes its role from the bot name (Reviewer → `reviewer`, Dispatcher → `dispatcher`, Brainstormer → `brainstormer`); no pre-launch registration is needed.
-- **Session key for per-session state:** the session project list keys on `ORCA_AGENT_SESSION_ID` when `ORCA_TERMINAL_HANDLE` is empty.
+- **Session key for per-session state:** the session project list keys on `ORCA_AGENT_SESSION_ID`; the terminal handle is recorded as metadata, never as identity.
 - **Addressing bots:** a bot is reached as `bot:<name>`, never by a terminal handle; dispatcher registration in `.cache/roles/<project>/dispatcher` and the brainstormer handoff (`prompts/commands/brainstormer/SKILL.md`, `--to <terminal>`) take `bot:Dispatcher` when the dispatcher is a bot.
 
 ## Bot folder ownership
