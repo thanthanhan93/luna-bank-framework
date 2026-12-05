@@ -152,6 +152,7 @@ test('answer: moves open to settled with comment, handles X skip and blocks late
     rec: 'A',
   }, { bank: b, session: 'ses-1' });
   assert.equal(blockedAsk.ok, false);
+  if (blockedAsk.ok !== false || !blockedAsk.skipped) assert.fail('expected blockedAsk to return skipped questions');
   assert.equal(blockedAsk.skipped.length, 1);
   assert.equal(blockedAsk.skipped[0].n, 2);
 
@@ -244,7 +245,9 @@ test('answerQuestion: UI source calls sendFn with dispatcher role address, respe
     { item: 'DM-1', text: 'Q3?', options: [{ key: 'A', text: 'Yes' }, { key: 'B', text: 'No' }], rec: 'A' },
   ], { bank: b, session: 'ses-ui' });
 
+  /** @type {Array<{ to: string, subject: string, body: string }>} */
   const calls = [];
+  /** @param {{ to: string, subject: string, body: string }} msg */
   const sendFn = msg => { calls.push(msg); return { ok: true }; };
 
   const missingRole = answerQuestion(proj, 1, 'A', { source: 'ui', send: true, bank: b, sendFn });

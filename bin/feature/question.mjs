@@ -27,7 +27,7 @@ export const QUESTION_USAGE = [
   '  list [--status open|skipped|settled|all] [--json]',
 ].join('\n');
 
-/** @param {string[]} args @param {number} i @param {string} flag @param {{ allowEmpty?: boolean }} [opts] */
+/** @param {string[]} args @param {number} i @param {string} flag @param {{ allowEmpty?: boolean }} [opts] @returns {{ ok: true, val: string } | { ok: false, error: string }} */
 function takeVal(args, i, flag, { allowEmpty = false } = {}) {
   const v = args[i + 1];
   if (v === undefined || v.startsWith('--') || (!allowEmpty && !v.trim())) {
@@ -36,7 +36,7 @@ function takeVal(args, i, flag, { allowEmpty = false } = {}) {
   return { ok: true, val: v };
 }
 
-/** @param {string[]} args */
+/** @param {string[]} args @returns {{ ok: true, groups: Array<{ item: string, text: string, options: string[], rec: string }>, session: string } | { ok: false, error: string }} */
 function parseAskArgs(args) {
   let defaultItem = '';
   let session = '';
@@ -46,30 +46,30 @@ function parseAskArgs(args) {
     const a = args[i];
     if (a === '--item') {
       const v = takeVal(args, i, a, { allowEmpty: true });
-      if (!v.ok) return v;
+      if (v.ok === false) return v;
       const cur = groups.at(-1);
       if (!cur || (cur.options.length >= 2 && cur.rec)) defaultItem = String(v.val).trim();
       else cur.item = String(v.val).trim();
       i++;
     } else if (a === '--session') {
       const v = takeVal(args, i, a);
-      if (!v.ok) return v;
+      if (v.ok === false) return v;
       session = String(v.val).trim();
       i++;
     } else if (a === '--q') {
       const v = takeVal(args, i, a);
-      if (!v.ok) return v;
+      if (v.ok === false) return v;
       groups.push({ item: defaultItem, text: String(v.val), options: [], rec: '' });
       i++;
     } else if (a === '--opt') {
       const v = takeVal(args, i, a);
-      if (!v.ok) return v;
+      if (v.ok === false) return v;
       if (!groups.length) return { ok: false, error: 'bank: question ask: --opt must follow --q' };
       /** @type {{ options: string[] }} */ (groups.at(-1)).options.push(String(v.val));
       i++;
     } else if (a === '--rec') {
       const v = takeVal(args, i, a);
-      if (!v.ok) return v;
+      if (v.ok === false) return v;
       if (!groups.length) return { ok: false, error: 'bank: question ask: --rec must follow --q' };
       /** @type {{ rec: string }} */ (groups.at(-1)).rec = String(v.val);
       i++;
@@ -99,10 +99,10 @@ function resolveAskSession(proj, explicit, bank, env) {
 /** @param {string} proj @param {string[]} args @param {{ bank: string, env: NodeJS.ProcessEnv, now: number | Date }} opts */
 function askVerb(proj, args, { bank, env, now }) {
   const parsed = parseAskArgs(args);
-  if (!parsed.ok) { console.error(parsed.error); return 2; }
-  const session = resolveAskSession(proj, /** @type {string} */ (parsed.session), bank, env);
+  if (parsed.ok === false) { console.error(parsed.error); return 2; }
+  const session = resolveAskSession(proj, parsed.session, bank, env);
   const res = ask(proj, parsed.groups, { bank, session, now });
-  if (!res.ok) {
+  if (res.ok === false) {
     if (Array.isArray(res.skipped) && res.skipped.length) {
       for (const s of res.skipped) console.error(formatCompactQuestion({ ...s, item: res.item, key: res.key }));
       console.error(`bank: question ask: ${res.error} (run: bank question unskip ${res.item})`);
@@ -126,7 +126,7 @@ function answerVerb(proj, args, { bank, send, now }) {
     const a = args[i];
     if (a === '--source') {
       const v = takeVal(args, i, a);
-      if (!v.ok) { console.error(v.error); return 2; }
+      if (v.ok === false) { console.error(v.error); return 2; }
       if (v.val !== 'ui' && v.val !== 'chat') { console.error(`bank: question answer: invalid --source ${v.val}`); return 2; }
       source = v.val;
       i++;
@@ -134,7 +134,7 @@ function answerVerb(proj, args, { bank, send, now }) {
       noSend = true;
     } else if (a === '--by') {
       const v = takeVal(args, i, a);
-      if (!v.ok) { console.error(v.error); return 2; }
+      if (v.ok === false) { console.error(v.error); return 2; }
       by = String(v.val);
       i++;
     } else if (a.startsWith('--')) {
@@ -151,7 +151,7 @@ function answerVerb(proj, args, { bank, send, now }) {
     return 2;
   }
   const res = answer(proj, n, rawAns, { bank, source, by, now });
-  if (!res.ok) { console.error(`bank: question answer: ${res.error}`); return 2; }
+  if (res.ok === false) { console.error(`bank: question answer: ${res.error}`); return 2; }
 
   let sendNote = '';
   if (source === 'ui' && !noSend) {
@@ -175,7 +175,7 @@ function withdrawVerb(proj, args, { bank, now }) {
   const n = parseNum(args[0]);
   if (!n || args.length !== 1) { console.error('usage: bank question withdraw <n>'); return 2; }
   const res = withdraw(proj, n, { bank, now });
-  if (!res.ok) { console.error(`bank: question withdraw: ${res.error}`); return 2; }
+  if (res.ok === false) { console.error(`bank: question withdraw: ${res.error}`); return 2; }
   console.log(`withdrew #${n} (dispatcher bỏ)`);
   return 0;
 }
@@ -189,7 +189,7 @@ function unskipVerb(proj, args, { bank, env }) {
     const a = args[i];
     if (a === '--session') {
       const v = takeVal(args, i, a);
-      if (!v.ok) { console.error(v.error); return 2; }
+      if (v.ok === false) { console.error(v.error); return 2; }
       session = String(v.val).trim();
       i++;
     } else if (a.startsWith('--')) {
@@ -202,7 +202,7 @@ function unskipVerb(proj, args, { bank, env }) {
   const ref = String(pos[0] || '').trim();
   if (!ref || pos.length !== 1) { console.error('usage: bank question unskip <id|key> [--session <id>]'); return 2; }
   const res = unskip(proj, ref, { bank, session: resolveAskSession(proj, session, bank, env) });
-  if (!res.ok) { console.error(`bank: question unskip: ${res.error}`); return 2; }
+  if (res.ok === false) { console.error(`bank: question unskip: ${res.error}`); return 2; }
   if (!res.reopened.length) console.log(`no skipped questions on ${res.item}`);
   else for (const q of res.reopened) console.log(formatCompactQuestion({ ...q, item: res.item, key: res.key }));
   return 0;
@@ -218,7 +218,7 @@ function listVerb(proj, args, { bank }) {
       asJson = true;
     } else if (a === '--status') {
       const v = takeVal(args, i, a);
-      if (!v.ok) { console.error(v.error); return 2; }
+      if (v.ok === false) { console.error(v.error); return 2; }
       status = String(v.val);
       i++;
     } else {

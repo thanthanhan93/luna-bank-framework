@@ -42,6 +42,15 @@ const CHAT_TEXT_RE = /^(\d+):\s+(\S.*)$/;
  * @typedef {{ n: number, at: string, rec: string, session: string, text: string, options: QuestionOption[], status: 'open' | 'skipped' | 'settled', settledAt?: string, source?: string, answer?: string }} StoredQuestion
  * @typedef {{ proj: string, item: string, key: string, title: string, n: number, at: string, rec: string, session: string, text: string, options: QuestionOption[], status: 'open' | 'skipped' | 'settled', settledAt?: string, source?: string, answer?: string }} QuestionRecord
  * @typedef {{ proj: string, item: string, key: string, title: string, n: number, at: string, text: string, opts: QuestionOption[], rec: string }} ListedQuestion
+ * @typedef {{ item: string, key: string, title: string, text: string, options: QuestionOption[], rec: string }} ValidatedAskInput
+ * @typedef {{ ok: true, data: ValidatedAskInput } | { ok: false, error: string }} ValidateAskResult
+ * @typedef {{ ok: true, questions: QuestionRecord[] } | { ok: false, error: string, item?: string, key?: string, skipped?: StoredQuestion[] }} AskResult
+ * @typedef {{ ok: true, status: 'skipped' | 'settled', answer: string, source: 'ui' | 'chat', comment?: string } | { ok: false, error: string }} AnswerTransformResult
+ * @typedef {{ ok: true, status: 'skipped' | 'settled', answer: string, source: 'ui' | 'chat', comment?: string, item: string, key: string, title: string, text: string } | { ok: false, error: string }} AnswerResult
+ * @typedef {{ ok: true, status: 'skipped' | 'settled', answer: string, source: 'ui' | 'chat', comment?: string, item: string, key: string, title: string, text: string, sent: boolean, to: string, sendReason?: string } | { ok: false, error: string }} AnswerQuestionResult
+ * @typedef {{ ok: true, status: 'settled', source: string, comment?: string } | { ok: false, error: string }} WithdrawTransformResult
+ * @typedef {{ ok: true, status: 'settled', source: string, comment?: string, item: string, key: string, title: string, text: string } | { ok: false, error: string }} WithdrawResult
+ * @typedef {{ ok: true, item: string, key: string, reopened: StoredQuestion[] } | { ok: false, error: string }} UnskipResult
  */
 
 /** @param {string} s */
@@ -257,7 +266,7 @@ function parseOptionInput(opt) {
   return { ok: false, error: 'invalid option' };
 }
 
-/** @param {any} raw @param {string} proj @param {string} bank */
+/** @param {any} raw @param {string} proj @param {string} bank @returns {ValidateAskResult} */
 function validateAskInput(raw, proj, bank) {
   if (!raw || typeof raw !== 'object') return { ok: false, error: 'question payload required' };
   const text = sanitizeHeader(raw.text || raw.q);
@@ -269,7 +278,7 @@ function validateAskInput(raw, proj, bank) {
   const seenKeys = new Set();
   for (const o of rawOpts) {
     const parsed = parseOptionInput(o);
-    if (!parsed.ok) return { ok: false, error: parsed.error };
+    if (parsed.ok === false) return { ok: false, error: parsed.error };
     if (seenKeys.has(parsed.opt.key)) return { ok: false, error: `duplicate option '${parsed.opt.key}'` };
     seenKeys.add(parsed.opt.key);
     options.push(parsed.opt);
@@ -306,19 +315,20 @@ export function formatCompactQuestion(q) {
   return `#${q.n}${ref} ${q.text} — ${opts}`;
 }
 
-/** @param {string} proj @param {any} input @param {{ bank?: string, session?: string, now?: number | Date }} [opts] */
+/** @param {string} proj @param {any} input @param {{ bank?: string, session?: string, now?: number | Date }} [opts] @returns {AskResult} */
 export function ask(proj, input, { bank = BANK, session = '', now = Date.now() } = {}) {
   if (!proj) return { ok: false, error: 'project required' };
   const listIn = Array.isArray(input) ? input : [input];
   if (!listIn.length) return { ok: false, error: 'at least one question is required' };
+  /** @type {ValidatedAskInput[]} */
   const validated = [];
   for (const item of listIn) {
     const v = validateAskInput(item, proj, bank);
-    if (!v.ok) return v;
+    if (v.ok === false) return { ok: false, error: v.error };
     validated.push(v.data);
   }
 
-  return withQuestionsLock(proj, bank, () => {
+  return withQuestionsLock(proj, bank, /** @returns {AskResult} */ () => {
     for (const q of validated) {
       if (!q.item) continue;
       const p = load(join(bdir(proj, bank), `${q.item}.md`));
@@ -409,7 +419,14 @@ function locateQuestion(proj, n, bank) {
   return null;
 }
 
-/** @param {string} proj @param {number} n @param {(secs: { open: StoredQuestion[], skipped: StoredQuestion[], settled: StoredQuestion[] }, entry: StoredQuestion, content: string) => { ok: boolean, content?: string, error?: string, comment?: string }} transform @param {{ bank?: string, now?: number | Date, by?: string }} opts */
+/**
+ * @template {{ comment?: string }} T
+ * @param {string} proj
+ * @param {number} n
+ * @param {(secs: { open: StoredQuestion[], skipped: StoredQuestion[], settled: StoredQuestion[] }, entry: StoredQuestion, content: string) => ({ ok: true } & T) | { ok: false, error: string }} transform
+ * @param {{ bank?: string, now?: number | Date, by?: string }} [opts]
+ * @returns {({ ok: true } & T & { item: string, key: string, title: string, text: string }) | { ok: false, error: string }}
+ */
 function moveOpenQuestion(proj, n, transform, { bank = BANK, now = Date.now(), by = 'user' } = {}) {
   if (!proj) return { ok: false, error: 'project required' };
   const num = Number(n);
@@ -422,25 +439,25 @@ function moveOpenQuestion(proj, n, transform, { bank = BANK, now = Date.now(), b
     if (found.status !== 'open') return { ok: false, error: `question #${num} is already ${found.status}` };
 
     if (found.item) {
-      /** @type {Record<string, any>} */
-      let outcome = { ok: false };
+      /** @type {{ result: ({ ok: true } & T) | null }} */
+      const box = { result: null };
       const mRes = mutateItem(proj, found.item, content => {
         const secs = parseBodySections(content.replace(FM_RE, ''));
         const idx = secs.open.findIndex(q => q.n === num);
         if (idx < 0) return { ok: false, error: `question #${num} not open in ${found.item}` };
         const [entry] = secs.open.splice(idx, 1);
         const tr = transform(secs, entry, content);
-        if (!tr.ok) return tr;
+        if (tr.ok === false) return tr;
         let next = setQuestionSections(content, secs, { isItem: true });
         if (tr.comment) {
           const d = now instanceof Date ? now : new Date(now);
           next = appendComment(next, formatComment(author, tr.comment, d));
         }
-        outcome = { ok: true, ...tr, content: undefined };
+        box.result = tr;
         return { ok: true, content: next };
       }, { bank });
-      if (!mRes.ok) return { ok: false, error: mRes.error || 'failed to update item' };
-      return { ok: true, ...outcome, item: found.item, key: found.key, title: found.title, text: found.entry.text };
+      if (!mRes.ok || !box.result) return { ok: false, error: mRes.error || 'failed to update item' };
+      return { ...box.result, item: found.item, key: found.key, title: found.title, text: found.entry.text };
     }
 
     const raw = readFileSync(found.path, 'utf8');
@@ -449,13 +466,13 @@ function moveOpenQuestion(proj, n, transform, { bank = BANK, now = Date.now(), b
     if (idx < 0) return { ok: false, error: `question #${num} not open` };
     const [entry] = secs.open.splice(idx, 1);
     const tr = transform(secs, entry, raw);
-    if (!tr.ok) return tr;
+    if (tr.ok === false) return { ok: false, error: tr.error };
     writeAtomic(found.path, setQuestionSections(raw, secs, { isItem: false }));
-    return { ok: true, ...tr, item: '', key: '', title: '', text: found.entry.text };
+    return { ...tr, item: '', key: '', title: '', text: found.entry.text };
   });
 }
 
-/** @param {string} proj @param {number} n @param {string} rawAnswer @param {{ bank?: string, source?: string, by?: string, now?: number | Date }} [opts] */
+/** @param {string} proj @param {number} n @param {string} rawAnswer @param {{ bank?: string, source?: string, by?: string, now?: number | Date }} [opts] @returns {AnswerResult} */
 export function answer(proj, n, rawAnswer, { bank = BANK, source = 'chat', by = 'user', now = Date.now() } = {}) {
   const ans = sanitizeLine(rawAnswer);
   if (!ans) return { ok: false, error: 'answer required' };
@@ -463,7 +480,7 @@ export function answer(proj, n, rawAnswer, { bank = BANK, source = 'chat', by = 
   if (!cleanSource) return { ok: false, error: `invalid --source '${source}'; use ui or chat` };
   const at = formatAt(now);
 
-  return moveOpenQuestion(proj, n, (secs, entry) => {
+  return moveOpenQuestion(proj, n, /** @returns {AnswerTransformResult} */ (secs, entry) => {
     if (ans.toUpperCase() === 'X') {
       secs.skipped.push({ ...entry, status: 'skipped' });
       return {
@@ -503,10 +520,10 @@ export function answer(proj, n, rawAnswer, { bank = BANK, source = 'chat', by = 
   }, { bank, now, by });
 }
 
-/** @param {string} proj @param {number} n @param {string} rawAnswer @param {{ source?: string, send?: boolean, by?: string, bank?: string, now?: number | Date, sendFn?: (msg: { to: string, subject: string, body: string }) => any }} [opts] */
+/** @param {string} proj @param {number} n @param {string} rawAnswer @param {{ source?: string, send?: boolean, by?: string, bank?: string, now?: number | Date, sendFn?: (msg: { to: string, subject: string, body: string }) => any }} [opts] @returns {AnswerQuestionResult} */
 export function answerQuestion(proj, n, rawAnswer, { source = 'chat', send = false, by = 'user', bank = BANK, now = Date.now(), sendFn = orcaSend } = {}) {
   const res = answer(proj, n, rawAnswer, { bank, source, by, now });
-  if (!res.ok) return res;
+  if (res.ok === false) return res;
   let sent = false;
   let to = '';
   let sendReason = '';
@@ -534,10 +551,10 @@ export function answerQuestion(proj, n, rawAnswer, { source = 'chat', send = fal
 
 export { ask as askQuestions, withdraw as withdrawQuestion, unskip as unskipItem };
 
-/** @param {string} proj @param {number} n @param {{ bank?: string, now?: number | Date }} [opts] */
+/** @param {string} proj @param {number} n @param {{ bank?: string, now?: number | Date }} [opts] @returns {WithdrawResult} */
 export function withdraw(proj, n, { bank = BANK, now = Date.now() } = {}) {
   const at = formatAt(now);
-  return moveOpenQuestion(proj, n, (secs, entry) => {
+  return moveOpenQuestion(proj, n, /** @returns {WithdrawTransformResult} */ (secs, entry) => {
     secs.settled.push({
       ...entry,
       status: 'settled',
@@ -549,14 +566,14 @@ export function withdraw(proj, n, { bank = BANK, now = Date.now() } = {}) {
   }, { bank, now });
 }
 
-/** @param {string} proj @param {string} itemRef @param {{ bank?: string, session?: string }} [opts] */
+/** @param {string} proj @param {string} itemRef @param {{ bank?: string, session?: string }} [opts] @returns {UnskipResult} */
 export function unskip(proj, itemRef, { bank = BANK, session = '' } = {}) {
   if (!proj) return { ok: false, error: 'project required' };
   const itemId = resolveItemId(proj, itemRef, bank);
   if (!itemId) return { ok: false, error: `unknown open item '${itemRef}'` };
   const cleanSid = sanitizeLine(session).replace(/\s+/g, '_');
 
-  return withQuestionsLock(proj, bank, () => {
+  return withQuestionsLock(proj, bank, /** @returns {UnskipResult} */ () => {
     /** @type {StoredQuestion[]} */
     let reopened = [];
     const mRes = mutateItem(proj, itemId, content => {
