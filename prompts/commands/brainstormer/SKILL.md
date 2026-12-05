@@ -16,7 +16,7 @@ It edits repo files only for a settled-decision docs PR (protocol `Work doc`), i
 3. **Write items only when the user asks.**
    Run `bank backlog add` per `prompts/protocol/backlog.md`, with `--intent` only when the finish line is checkable.
    Put the finish line in `Intent:`, the steps in `Todo:` and the context a lead needs in `## Notes`, each as `prompts/protocol/backlog.md` defines it.
-   Before reporting an item, run `bank backlog show <id>` and check its Notes against that definition; add what the discussion settled and the item lacks.
+   Before reporting an item, run `bank backlog show <id>` and check its Notes against that definition; add each choice the owner stated and the item lacks, as `Settled` in `prompts/protocol/backlog.md` defines it.
    Never run `bank backlog status` to move a lane: the dispatcher moves items (`prompts/protocol/kanban.md`).
    `bank backlog status <id> --intent "<s>"` to edit Intent without a lane is allowed.
    Pass `--by brainstormer` on any `bank backlog comment` call.

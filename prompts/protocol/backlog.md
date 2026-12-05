@@ -41,7 +41,8 @@ Plan: <path>                    # optional
 - Notes and Comments: `## Notes` holds item context updated during work, so a lead who never saw the defining session can act on it; `## Comments` is append-only results and phase history.
   - Notes carry, when the defining session produced them:
     - Evidence: what was checked, with source (`path:line`, command run).
-    - Settled: what the owner chose, and why.
+    - Settled: each choice an owner message states, with that message quoted, and why; the same holds for an `Owner` comment line.
+      - An owner question is not a choice: answer it, ask the owner to confirm, and write no Settled or Owner line until the owner's reply states the choice.
     - Rejected: each dropped option, with its reason.
     - Scope: what the item covers and what it leaves out.
     - Unconfirmed: each `inferred` claim the lead verifies before acting on it.
