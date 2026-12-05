@@ -80,7 +80,6 @@
 import { el, esc } from '/ui/core/api.mjs';
 import { render } from '/ui/core/markdown.mjs';
 import { chip, KANBAN_STATES, itemStateOf, flagChips } from '/ui/core/chips.mjs';
-import { firstSentence, parseTodo, parseComment, parseItemMarkdown } from '/ui/core/item.mjs';
 import { ui } from '/ui/core/state.mjs';
 import { sc, itemIdOf, isBacklogItem, rowName } from '/ui/core/files.mjs';
 import { formatAge } from '/ui/core/time.mjs';
@@ -90,6 +89,7 @@ import { openGuards, init as initGuards } from '/ui/views/guards.mjs';
 import { trashView, init as initTrash } from '/ui/views/trash.mjs';
 import { kb } from '/ui/core/kanban-state.mjs';
 import { renderQuota, ensureQuotaLoaded, renderQuestions, ensureQuestionsLoaded, kanbanSidebarEls, init as initSidebar } from '/ui/views/kanban/sidebar.mjs';
+import { openDrawer, closeDrawer, moveCard, blockedPromptEl, init as initDrawer } from '/ui/views/kanban/drawer.mjs';
 const $ = id => ui.$(id), qp = s => ui.qp(s), api = (path, method = 'GET') => ui.api(path, method);
 const TKEY = 'bank-ui-theme', THEMES = ['indigo', 'light', 'dark', 'terminal'];
 function applyTheme(t) {
@@ -195,7 +195,7 @@ function setActiveView(view) {
   if (view !== prev) {
     setSide(isAutoCollapseView(view) ? true : panelState.collapsed);
   }
-  if (view !== 'kanban' && drawerPath) closeDrawer();
+  if (view !== 'kanban' && kb.drawerPath) closeDrawer();
 }
 
 function renderStatus() {
@@ -420,7 +420,6 @@ const WORKER_LIVE_STATES = new Set(['live', 'ready', 'running']);
 const WORKER_FAIL_STATES = new Set(['failed', 'stopped']);
 const workerIcon = st => st === 'succeeded' ? '\u2714' : WORKER_FAIL_STATES.has(st) ? '\u2716' : '\u25cf';
 const openWorkerBoxes = new Set();
-let pendingBlockedPrompt = null;
 
 function pad2(n) { return String(n).padStart(2, '0'); }
 
@@ -592,7 +591,7 @@ function kanbanCard(f) {
   if (isParent) cls += ' kcard-parent';
   if (st === 'blocked') cls += ' kcard-blocked';
   if (st === 'done') cls += ' kcard-done';
-  if (drawerPath === f.p) cls += ' active';
+  if (kb.drawerPath === f.p) cls += ' active';
   const card = el('div', null, cls);
   card.title = f.p; card.tabIndex = 0; card.setAttribute('role', 'button');
   card.onclick = () => openDrawer(f.p);
@@ -688,364 +687,6 @@ function kanbanCard(f) {
   return card;
 }
 
-let drawerPath = null, drawerParsed = null, commentOrder = 'newest', authorFilter = 'all';
-const expandedTodos = new Set();
-
-function appendChips(parent, text, proj) {
-  const re = /`([^`]+)`|\b(PR\s*#?\d+)\b|\b(LBF-\d+)\b|\b(ctx_[a-z0-9]+)\b/g;
-  let last = 0, m;
-  while ((m = re.exec(text)) !== null) {
-    if (m.index > last) parent.append(text.slice(last, m.index));
-    if (m[1] !== undefined) {
-      parent.append(el('code', m[1]));
-    } else if (m[2] !== undefined) {
-      parent.append(chip(m[2], 'chip-pr'));
-    } else if (m[3] !== undefined) {
-      const key = m[3];
-      const target = ui.S.files.find(x => isBacklogItem(x) && sc(x) === proj && x.key === key) || ui.S.files.find(x => isBacklogItem(x) && x.key === key);
-      if (target) {
-        const b = el('button', key, 'chip chip-ref');
-        b.type = 'button';
-        b.onclick = e => { e.stopPropagation(); openDrawer(target.p); };
-        parent.append(b);
-      } else {
-        parent.append(chip(key, 'chip-ctx'));
-      }
-    } else if (m[4] !== undefined) {
-      parent.append(chip(m[4], 'chip-ctx'));
-    }
-    last = re.lastIndex;
-  }
-  if (last < text.length) parent.append(text.slice(last));
-}
-
-function syncCardActive() {
-  const r = $('r');
-  if (!r) return;
-  for (const c of r.querySelectorAll('.kcard')) c.classList.toggle('active', c.title === drawerPath);
-}
-
-function closeDrawer() {
-  drawerPath = null;
-  drawerParsed = null;
-  const d = $('kb-drawer'), bd = $('kb-backdrop');
-  if (d) { d.classList.remove('open'); d.setAttribute('aria-hidden', 'true'); d.replaceChildren(); }
-  if (bd) bd.classList.remove('open');
-  syncCardActive();
-}
-
-async function openDrawer(p) {
-  drawerPath = p;
-  drawerParsed = null;
-  authorFilter = 'all';
-  const d = $('kb-drawer'), bd = $('kb-backdrop');
-  if (d) { d.classList.add('open'); d.setAttribute('aria-hidden', 'false'); }
-  if (bd) bd.classList.add('open');
-  syncCardActive();
-  try {
-    const res = await api('/api/file?p=' + qp(p));
-    if (!res.ok) {
-      const msg = await res.text().catch(() => '');
-      throw new Error(msg.trim() || `HTTP ${res.status}`);
-    }
-    const text = await res.text();
-    if (drawerPath !== p) return;
-    drawerParsed = parseItemMarkdown(text);
-    renderDrawer();
-  } catch (err) {
-    if (drawerPath !== p) return;
-    renderDrawerError(err instanceof Error ? err.message : String(err));
-  }
-}
-
-function drawerHead(f, p) {
-  const proj = sc(f);
-  const st = itemStateOf(f);
-  const fm = p?.fm || {};
-  const key = f.key || fm.key || '';
-  const kind = f.kind || fm.kind || '';
-  const assignee = f.assignee || fm.assignee || '';
-  const pr = typeof f.pr === 'number' ? f.pr : (fm.pr && /^\d+$/.test(fm.pr) ? Number(fm.pr) : null);
-  const dispatch = fm.dispatch || '';
-  const parentId = f.parent || p?.parent || '';
-  const parentFile = parentId ? (ui.S.files.find(x => isBacklogItem(x) && sc(x) === proj && itemIdOf(x) === parentId) || ui.S.files.find(x => isBacklogItem(x) && itemIdOf(x) === parentId)) : null;
-
-  const head = el('div', null, 'drawer-head');
-  const headTop = el('div', null, 'drawer-head-top');
-  const keyRow = el('div', null, 'drawer-key-row');
-  if (key) keyRow.append(el('span', key, 'item-key'));
-  keyRow.append(chip(st, 'chip-' + st.replace(/ /g, '-')));
-  if (kind) keyRow.append(chip(kind, 'chip-t chip-t-' + kind));
-  if (assignee) keyRow.append(chip('@' + assignee, 'chip-assignee'));
-  if (pr !== null) keyRow.append(chip('PR ' + pr, 'chip-pr'));
-  if (dispatch) keyRow.append(chip(dispatch, 'chip-ctx'));
-  const closeBtn = el('button', '✕', 'drawer-close');
-  closeBtn.id = 'closeDrawerBtn';
-  closeBtn.type = 'button';
-  closeBtn.title = 'Close (Esc)';
-  closeBtn.onclick = closeDrawer;
-  headTop.append(keyRow, closeBtn);
-  head.append(headTop, el('h3', f.title || p?.title || rowName(f, false), 'drawer-title'));
-  if (parentId) {
-    const crumb = el('div', null, 'breadcrumb');
-    crumb.append(el('span', 'Parent:'));
-    if (parentFile) {
-      const pLabel = parentFile.key ? `${parentFile.key} · ${parentFile.title || itemIdOf(parentFile)}` : (parentFile.title || parentId);
-      const pb = el('button', pLabel);
-      pb.type = 'button';
-      pb.onclick = e => { e.stopPropagation(); openDrawer(parentFile.p); };
-      crumb.append(pb);
-    } else {
-      crumb.append(el('span', parentId));
-    }
-    head.append(crumb);
-  }
-  return head;
-}
-
-function renderDrawerError(msg) {
-  const d = $('kb-drawer');
-  if (!d || !drawerPath) return;
-  const f = ui.S.files.find(x => x.p === drawerPath);
-  const head = f ? drawerHead(f, null) : (() => {
-    const h = el('div', null, 'drawer-head');
-    const top = el('div', null, 'drawer-head-top');
-    const closeBtn = el('button', '✕', 'drawer-close');
-    closeBtn.id = 'closeDrawerBtn'; closeBtn.type = 'button'; closeBtn.title = 'Close (Esc)';
-    closeBtn.onclick = closeDrawer;
-    top.append(el('span', drawerPath, 'item-key'), closeBtn);
-    h.append(top);
-    return h;
-  })();
-  const body = el('div', null, 'drawer-body');
-  body.append(el('div', `Failed to load item${msg ? ': ' + msg : '.'}`, 'drawer-error'));
-  d.replaceChildren(head, body);
-}
-
-function renderDrawer() {
-  const d = $('kb-drawer');
-  if (!d || !drawerPath || !drawerParsed) return;
-  const f = ui.S.files.find(x => x.p === drawerPath);
-  if (!f) { closeDrawer(); return; }
-
-  const p = drawerParsed;
-  const proj = sc(f);
-  const id = itemIdOf(f);
-  const kids = ui.S.files.filter(x => isBacklogItem(x) && sc(x) === proj && x.parent === id);
-  const doneKids = kids.filter(k => itemStateOf(k) === 'done').length;
-
-  const head = drawerHead(f, p);
-
-  const body = el('div', null, 'drawer-body');
-  if (p.intent) {
-    const ibox = el('div', null, 'intent-box');
-    ibox.append(el('span', 'Intent', 'intent-lbl'));
-    const idiv = el('div');
-    appendChips(idiv, p.intent, proj);
-    ibox.append(idiv);
-    body.append(ibox);
-  }
-
-  if (kids.length) {
-    const sec = el('div', null, 'sec');
-    const sh = el('div', null, 'sec-head');
-    sh.append(el('h4', 'Children', 'sec-title'), el('span', `${doneKids}/${kids.length} done`, 'parent-prog-chip'));
-    const clist = el('div', null, 'children-list');
-    for (const k of kids) {
-      const kst = itemStateOf(k);
-      const isDone = kst === 'done';
-      const row = el('div', null, 'child-row' + (isDone ? ' is-done' : ''));
-      const left = el('div', null, 'child-row-left');
-      if (k.key) left.append(el('span', k.key, 'child-key'));
-      left.append(el('span', k.title || itemIdOf(k)));
-      row.append(left, chip(kst, 'chip-' + kst.replace(/ /g, '-')));
-      if (!isDone) row.onclick = e => { e.stopPropagation(); openDrawer(k.p); };
-      clist.append(row);
-    }
-    sec.append(sh, clist);
-    body.append(sec);
-  }
-
-  if (p.todos.length) {
-    const doneTodos = p.todos.filter(t => t.done).length;
-    const pct = Math.round((doneTodos / p.todos.length) * 100);
-    const sec = el('div', null, 'sec');
-    const sh = el('div', null, 'sec-head');
-    const prog = el('div', null, 'todo-prog');
-    const bar = el('span', null, 'todo-bar');
-    const fill = el('i');
-    fill.style.width = pct + '%';
-    bar.append(fill);
-    prog.append(el('span', `${doneTodos}/${p.todos.length}`), bar);
-    sh.append(el('h4', 'Todo', 'sec-title'), prog);
-    const tlist = el('div', null, 'todo-list');
-    p.todos.forEach((t, idx) => {
-      const pt = parseTodo(t.text);
-      const tk = `${drawerPath}:${idx}`;
-      const isExp = expandedTodos.has(tk);
-      const itemEl = el('div', null, 'todo-item' + (t.done ? ' done' : ''));
-      itemEl.setAttribute('data-todo-key', tk);
-      itemEl.onclick = () => {
-        if (expandedTodos.has(tk)) expandedTodos.delete(tk); else expandedTodos.add(tk);
-        renderDrawer();
-      };
-      const tbody = el('div', null, 'todo-body');
-      const ttxt = el('div', null, 'todo-text');
-      appendChips(ttxt, isExp ? pt.main : pt.short, proj);
-      if (pt.hasMore) ttxt.append(el('span', isExp ? 'less' : 'more', 'todo-more'));
-      tbody.append(ttxt);
-      if (pt.tests) tbody.append(el('span', pt.tests, 'todo-tests'));
-      itemEl.append(el('span', t.done ? '✓' : '', 'todo-box'), tbody);
-      tlist.append(itemEl);
-    });
-    sec.append(sh, tlist);
-    body.append(sec);
-  }
-
-  const parsedComments = p.comments.map((c, i) => parseComment(c, i));
-  if (parsedComments.length) {
-    const orders = parsedComments.filter(c => c.isOrder);
-    const latestOrder = orders.length ? orders[orders.length - 1] : null;
-    const authors = ['all', ...new Set(parsedComments.map(c => c.role))];
-    let filtered = parsedComments.filter(c => authorFilter === 'all' || c.role === authorFilter);
-    if (commentOrder === 'newest') filtered = [...filtered].reverse();
-
-    const groups = [];
-    for (const c of filtered) {
-      let g = groups.find(x => x.date === c.date);
-      if (!g) { g = { date: c.date, items: [] }; groups.push(g); }
-      g.items.push(c);
-    }
-
-    const sec = el('div', null, 'sec');
-    const sh = el('div', null, 'sec-head');
-    const obtn = el('button', commentOrder === 'newest' ? 'Newest first ↓' : 'Oldest first ↑', 'btn btn-sm');
-    obtn.id = 'toggleOrderBtn';
-    obtn.type = 'button';
-    obtn.onclick = () => { commentOrder = commentOrder === 'newest' ? 'oldest' : 'newest'; renderDrawer(); };
-    sh.append(el('h4', `Comments (${parsedComments.length})`, 'sec-title'), obtn);
-    sec.append(sh);
-
-    if (latestOrder) {
-      const pin = el('div', null, 'owner-pin');
-      const phdr = el('div', null, 'owner-pin-hdr');
-      phdr.append(el('span', 'Current owner order'), el('span', `${latestOrder.date}${latestOrder.time ? ' ' + latestOrder.time : ''} · ${latestOrder.author}`));
-      const pbody = el('div', null, 'owner-pin-body');
-      appendChips(pbody, latestOrder.text, proj);
-      pin.append(phdr, pbody);
-      sec.append(pin);
-    }
-
-    const ctrl = el('div', null, 'c-controls');
-    const flt = el('div', null, 'c-filters');
-    for (const a of authors) {
-      const fb = el('button', a, 'f-btn' + (authorFilter === a ? ' on' : ''));
-      fb.type = 'button';
-      fb.setAttribute('data-filter-author', a);
-      fb.onclick = () => { authorFilter = a; renderDrawer(); };
-      flt.append(fb);
-    }
-    ctrl.append(flt);
-    sec.append(ctrl);
-
-    const tl = el('div', null, 'timeline');
-    for (const g of groups) {
-      const dg = el('div', null, 'day-group');
-      dg.append(el('div', g.date, 'day-hdr'));
-      for (const c of g.items) {
-        const row = el('div', null, 'c-row' + (c.isEvent ? ' is-event' : '') + (c.isResult ? ' is-result' : '') + (c.isOrder ? ' is-order' : ''));
-        const meta = el('div', null, 'c-meta');
-        if (c.time) meta.append(el('span', c.time, 'c-time'));
-        meta.append(el('span', c.author, 'c-author role-' + c.role));
-        if (c.isOrder) meta.append(el('span', 'Owner order', 'c-kind-tag tag-order'));
-        if (c.isResult) meta.append(el('span', 'Result', 'c-kind-tag tag-result'));
-        const cbody = el('div');
-        appendChips(cbody, c.text, proj);
-        row.append(meta, cbody);
-        dg.append(row);
-      }
-      tl.append(dg);
-    }
-    sec.append(tl);
-    body.append(sec);
-  }
-
-  if (p.notes.length) {
-    const det = el('details', null, 'notes-box');
-    const sum = el('summary');
-    const hint = el('span', 'click to expand');
-    hint.style.fontSize = '11px'; hint.style.fontWeight = '500'; hint.style.textTransform = 'none';
-    sum.append(el('span', `Notes (${p.notes.length})`), hint);
-    const nc = el('div', null, 'notes-content');
-    const ul = el('ul');
-    for (const n of p.notes) {
-      if (n.startsWith('### ')) {
-        ul.append(el('li', n.slice(4), 'notes-sub'));
-      } else {
-        const li = el('li');
-        appendChips(li, n, proj);
-        ul.append(li);
-      }
-    }
-    nc.append(ul);
-    det.append(sum, nc);
-    body.append(det);
-  }
-
-  d.replaceChildren(head, body);
-}
-
-const kbBackdrop = $('kb-backdrop');
-if (kbBackdrop) kbBackdrop.onclick = closeDrawer;
-document.addEventListener?.('keydown', e => { if (e.key === 'Escape' && drawerPath) closeDrawer(); });
-
-async function moveCard(p, st, { comment = '', promptBlocked = true } = {}) {
-  const f = ui.S.files.find(x => x.p === p);
-  if (!f || itemStateOf(f) === st) return;
-  if (st === 'blocked' && promptBlocked) {
-    pendingBlockedPrompt = { p };
-    if (kanbanState.cols.blocked !== false) { kanbanState.cols.blocked = false; saveKanbanState(); }
-    if (location.hash === '#kanban') kanbanView();
-    return;
-  }
-  const c = String(comment || '').trim();
-  const url = '/api/backlog-status?p=' + encodeURIComponent(p) + '&status=' + st + (c ? '&comment=' + encodeURIComponent(c) : '');
-  const res = await api(url, 'POST');
-  if (!res.ok) { alert('move failed: ' + await res.text()); return; }
-  f.status = st;
-  if (st === 'blocked' && c) f.blockedReason = c;
-  if (location.hash === '#kanban') kanbanView();
-  load().then(() => { if (location.hash === '#kanban') kanbanView(); });
-}
-
-function blockedPromptEl(p) {
-  const wrap = el('div', null, 'drag-prompt');
-  wrap.onclick = e => e.stopPropagation();
-  wrap.append(el('span', 'Why blocked? (optional)', 'drag-prompt-lbl'));
-  const input = el('input');
-  input.type = 'text';
-  input.placeholder = 'e.g. waiting on API key';
-  const btns = el('div', null, 'drag-prompt-btns');
-  const skipBtn = el('button', 'Skip', 'btn drag-skip');
-  skipBtn.type = 'button';
-  const saveBtn = el('button', 'Save', 'btn btn-accent drag-save');
-  saveBtn.type = 'button';
-  const submit = val => {
-    pendingBlockedPrompt = null;
-    if (location.hash === '#kanban') kanbanView();
-    moveCard(p, 'blocked', { comment: val, promptBlocked: false });
-  };
-  skipBtn.onclick = () => submit('');
-  saveBtn.onclick = () => submit(input.value);
-  input.onkeydown = e => {
-    if (e.key === 'Enter') { e.preventDefault(); submit(input.value); }
-    else if (e.key === 'Escape') { e.preventDefault(); pendingBlockedPrompt = null; kanbanView(); }
-  };
-  btns.append(skipBtn, saveBtn);
-  wrap.append(input, btns);
-  return { wrap, input };
-}
-
 function kanbanView() {
   lastSidebarNarrow = isSidebarNarrow();
   const pj = $('pj').value;
@@ -1135,18 +776,18 @@ function kanbanView() {
     ch.append(el('span', null, 'kanban-col-dot'), el('span', st), el('span', badgeText, 'badge'), colX);
 
     const body = el('div', null, 'kanban-list');
-    if (st === 'blocked' && pendingBlockedPrompt) {
-      const target = ui.S.files.find(x => x.p === pendingBlockedPrompt.p);
+    if (st === 'blocked' && kb.pendingBlockedPrompt) {
+      const target = ui.S.files.find(x => x.p === kb.pendingBlockedPrompt.p);
       if (target && itemStateOf(target) !== 'blocked') {
-        const { wrap, input } = blockedPromptEl(pendingBlockedPrompt.p);
+        const { wrap, input } = blockedPromptEl(kb.pendingBlockedPrompt.p);
         body.append(wrap);
         focusPromptInput = input;
       } else {
-        pendingBlockedPrompt = null;
+        kb.pendingBlockedPrompt = null;
       }
     }
     if (!visibleItems.length) {
-      if (!(st === 'done' && colItems.length > 0) && !(st === 'blocked' && pendingBlockedPrompt)) body.append(el('div', 'none', 'dash-empty'));
+      if (!(st === 'done' && colItems.length > 0) && !(st === 'blocked' && kb.pendingBlockedPrompt)) body.append(el('div', 'none', 'dash-empty'));
     } else if (st === 'done') {
       if (kanbanState.group === 'parent') {
         for (const g of groupDoneItems(visibleItems, openIds)) {
@@ -1345,5 +986,6 @@ initDash({ selectKindTab });
 initGuards({ home });
 initTrash({ load });
 initSidebar({ kanbanView, saveKanbanState, getKanbanState: () => kanbanState, now: () => Date.now() });
+initDrawer({ kanbanView, saveKanbanState, getKanbanState: () => kanbanState, load });
 load();
 </script>

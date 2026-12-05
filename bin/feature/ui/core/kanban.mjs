@@ -1,10 +1,15 @@
-// Bank UI pure kanban quota and question helpers. Used by: bin/feature/ui/views/kanban/sidebar.mjs.
+// Bank UI pure kanban helpers for sidebar and drawer. Used by: bin/feature/ui/views/kanban/sidebar.mjs, bin/feature/ui/views/kanban/drawer.mjs.
 import { formatAge } from './time.mjs';
+import { parseComment } from './item.mjs';
 
 /** @typedef {import('./kanban-state.mjs').QuotaData} QuotaData */
 /** @typedef {import('./kanban-state.mjs').QuotaSlot} QuotaSlot */
 /** @typedef {import('./kanban-state.mjs').QuestionRow} QuestionRow */
+/** @typedef {import('./item.mjs').ParsedComment} ParsedComment */
 /** @typedef {{ item: string, hdrText: string, qs: QuestionRow[], oldest: string }} QuestionItemGroup */
+/** @typedef {{ kind: 'text' | 'code' | 'pr' | 'ref' | 'ctx', value: string }} ChipToken */
+/** @typedef {{ date: string, items: ParsedComment[] }} CommentDayGroup */
+/** @typedef {{ totalCount: number, latestOrder: ParsedComment | null, authors: string[], groups: CommentDayGroup[] }} DrawerCommentsView */
 
 export const QUOTA_CACHE_MS = 30000;
 export const QUESTIONS_CACHE_MS = 30000;
@@ -87,4 +92,52 @@ export function buildQuestionItemGroups(list) {
     if (!b.item) return -1;
     return a.item.localeCompare(b.item);
   });
+}
+
+/**
+ * @param {string} text
+ * @returns {ChipToken[]}
+ */
+export function tokenizeChipText(text) {
+  const re = /`([^`]+)`|\b(PR\s*#?\d+)\b|\b(LBF-\d+)\b|\b(ctx_[a-z0-9]+)\b/g;
+  /** @type {ChipToken[]} */
+  const tokens = [];
+  let last = 0;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) tokens.push({ kind: 'text', value: text.slice(last, m.index) });
+    if (m[1] !== undefined) tokens.push({ kind: 'code', value: m[1] });
+    else if (m[2] !== undefined) tokens.push({ kind: 'pr', value: m[2] });
+    else if (m[3] !== undefined) tokens.push({ kind: 'ref', value: m[3] });
+    else if (m[4] !== undefined) tokens.push({ kind: 'ctx', value: m[4] });
+    last = re.lastIndex;
+  }
+  if (last < text.length) tokens.push({ kind: 'text', value: text.slice(last) });
+  return tokens;
+}
+
+/**
+ * @param {string[]} comments
+ * @param {string} [authorFilter]
+ * @param {'newest' | 'oldest'} [commentOrder]
+ * @returns {DrawerCommentsView}
+ */
+export function groupDrawerComments(comments, authorFilter = 'all', commentOrder = 'newest') {
+  const parsedComments = comments.map((c, i) => parseComment(c, i));
+  const orders = parsedComments.filter((c) => c.isOrder);
+  const latestOrder = orders.length ? orders[orders.length - 1] : null;
+  const authors = ['all', ...new Set(parsedComments.map((c) => c.role))];
+  let filtered = parsedComments.filter((c) => authorFilter === 'all' || c.role === authorFilter);
+  if (commentOrder === 'newest') filtered = [...filtered].reverse();
+  /** @type {CommentDayGroup[]} */
+  const groups = [];
+  for (const c of filtered) {
+    let g = groups.find((x) => x.date === c.date);
+    if (!g) {
+      g = { date: c.date, items: [] };
+      groups.push(g);
+    }
+    g.items.push(c);
+  }
+  return { totalCount: parsedComments.length, latestOrder, authors, groups };
 }

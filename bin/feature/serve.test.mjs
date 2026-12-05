@@ -25,6 +25,7 @@ import * as uiTrashView from './ui/views/trash.mjs';
 import * as uiKanbanState from './ui/core/kanban-state.mjs';
 import * as uiKanbanCore from './ui/core/kanban.mjs';
 import * as uiKanbanSidebar from './ui/views/kanban/sidebar.mjs';
+import * as uiKanbanDrawer from './ui/views/kanban/drawer.mjs';
 import { ask } from '../entity/question.mjs';
 
 let putAge = 0;
@@ -40,7 +41,7 @@ const SERVE_HTML = readFileSync(new URL('./serve.html', import.meta.url), 'utf8'
 const SERVE_CSS = () => [...SERVE_HTML.matchAll(/<link\s+rel=stylesheet\s+href="(\/ui\/styles\/[^"]+)"/g)]
   .map(([, href]) => readFileSync(new URL(`.${href}`, import.meta.url), 'utf8'))
   .join('\n');
-const CORE_EXPORTS = { ...uiApi, ...uiMarkdown, ...uiChips, ...uiItem, ...uiState, ...uiFilesCore, ...uiFilesView, initFiles: uiFilesView.init, ...uiDashboardCore, ...uiDashboardView, initDash: uiDashboardView.init, ...uiGuardsCore, ...uiGuardsView, initGuards: uiGuardsView.init, ...uiTime, ...uiTrashCore, ...uiTrashView, initTrash: uiTrashView.init, ...uiKanbanState, ...uiKanbanCore, ...uiKanbanSidebar, initSidebar: uiKanbanSidebar.init };
+const CORE_EXPORTS = { ...uiApi, ...uiMarkdown, ...uiChips, ...uiItem, ...uiState, ...uiFilesCore, ...uiFilesView, initFiles: uiFilesView.init, ...uiDashboardCore, ...uiDashboardView, initDash: uiDashboardView.init, ...uiGuardsCore, ...uiGuardsView, initGuards: uiGuardsView.init, ...uiTime, ...uiTrashCore, ...uiTrashView, initTrash: uiTrashView.init, ...uiKanbanState, ...uiKanbanCore, ...uiKanbanSidebar, initSidebar: uiKanbanSidebar.init, ...uiKanbanDrawer, initDrawer: uiKanbanDrawer.init };
 /** @param {string} html */
 const extractScript = (html) => {
   const start = html.indexOf('<script type=module>');
@@ -63,11 +64,18 @@ const withCore = (ctx) => {
   const { kb } = uiKanbanState;
   kb.quotaState = { data: null, error: null, fetchedAt: 0, inFlight: null };
   kb.questionsState = { data: null, error: null, fetchedAt: 0, inFlight: null };
+  kb.drawerPath = null;
+  kb.drawerParsed = null;
+  kb.commentOrder = 'newest';
+  kb.authorFilter = 'all';
+  kb.expandedTodos = new Set();
+  kb.pendingBlockedPrompt = null;
   uiKanbanSidebar.init({});
   if (ctx.document) {
     /** @type {Record<string, unknown>} */ (globalThis).document = ctx.document;
     ui.$ = (id) => /** @type {{ getElementById: (id: string) => unknown }} */ (ctx.document).getElementById(id);
   }
+  uiKanbanDrawer.init({});
   if (ctx.fetch) {
     ui.api = (path, method = 'GET') => /** @type {(p: string, o?: RequestInit) => Promise<Response>} */ (ctx.fetch)(path, { method, headers: method === 'GET' ? {} : { 'x-bank': '1' } });
   }

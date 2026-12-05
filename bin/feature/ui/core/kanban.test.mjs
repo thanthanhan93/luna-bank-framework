@@ -6,6 +6,8 @@ import {
   formatQuotaReset,
   questionAge,
   buildQuestionItemGroups,
+  tokenizeChipText,
+  groupDrawerComments,
 } from './kanban.mjs';
 
 test('hasHighQuota detects >=90% rounded slots and ignores error rows', () => {
@@ -50,4 +52,41 @@ test('buildQuestionItemGroups groups by item, sorts oldest-first within and acro
   ]);
   assert.deepEqual(groups.map((g) => g.hdrText), ['ALP-1 · Alpha One', 'không gắn item', 'a-two']);
   assert.deepEqual(groups[0].qs.map((q) => q.text), ['Older', 'Newer']);
+});
+
+test('tokenizeChipText splits inline code, PR refs, LBF keys, ctx ids, and plain text in order', () => {
+  assert.deepEqual(
+    tokenizeChipText('See `bin/x.mjs` on PR #845 and ctx_84b5530faf66 for LBF-68.'),
+    [
+      { kind: 'text', value: 'See ' },
+      { kind: 'code', value: 'bin/x.mjs' },
+      { kind: 'text', value: ' on ' },
+      { kind: 'pr', value: 'PR #845' },
+      { kind: 'text', value: ' and ' },
+      { kind: 'ctx', value: 'ctx_84b5530faf66' },
+      { kind: 'text', value: ' for ' },
+      { kind: 'ref', value: 'LBF-68' },
+      { kind: 'text', value: '.' },
+    ],
+  );
+  assert.deepEqual(tokenizeChipText('plain text'), [{ kind: 'text', value: 'plain text' }]);
+});
+
+test('groupDrawerComments extracts latest owner order, authors, ordering, and day groups', () => {
+  const comments = [
+    '- 2026-12-03 14:25 dispatcher: assignee claude-lead',
+    '- 2026-12-03 19:00 dispatcher: Owner order 2026-12-03: HOLD merge',
+    '- 2026-12-05 00:25 user: work the Reviewer part now',
+  ];
+  const newestAll = groupDrawerComments(comments, 'all', 'newest');
+  assert.equal(newestAll.totalCount, 3);
+  assert.equal(newestAll.latestOrder?.text, 'work the Reviewer part now');
+  assert.deepEqual(newestAll.authors, ['all', 'dispatcher', 'user']);
+  assert.deepEqual(newestAll.groups.map((g) => g.date), ['2026-12-05', '2026-12-03']);
+  assert.equal(newestAll.groups[1].items[0].time, '19:00');
+
+  const oldestDisp = groupDrawerComments(comments, 'dispatcher', 'oldest');
+  assert.equal(oldestDisp.totalCount, 3);
+  assert.deepEqual(oldestDisp.groups.map((g) => g.date), ['2026-12-03']);
+  assert.deepEqual(oldestDisp.groups[0].items.map((c) => c.time), ['14:25', '19:00']);
 });

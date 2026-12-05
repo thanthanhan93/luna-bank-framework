@@ -1,5 +1,6 @@
-// Bank UI kanban shared mutable state. Used by: bin/feature/serve.html, bin/feature/ui/views/kanban/sidebar.mjs.
+// Bank UI kanban shared mutable state. Used by: bin/feature/serve.html, bin/feature/ui/views/kanban/sidebar.mjs, bin/feature/ui/views/kanban/drawer.mjs.
 
+/** @typedef {import('./item.mjs').ParsedItemMarkdown} ParsedItemMarkdown */
 /**
  * @typedef {{ usedPercent?: number | null, resetsAt?: string | null }} QuotaSlot
  * @typedef {{ cli?: string, name?: string, error?: string, session?: QuotaSlot | null, weekly?: QuotaSlot | null }} QuotaRow
@@ -10,8 +11,25 @@
  * @typedef {{ data: QuestionsData | null, error: string | null, fetchedAt: number, inFlight: Promise<void> | null }} QuestionsState
  */
 
-/** @type {{ quotaState: QuotaState, questionsState: QuestionsState }} */
+/**
+ * @type {{
+ *   quotaState: QuotaState,
+ *   questionsState: QuestionsState,
+ *   drawerPath: string | null,
+ *   drawerParsed: ParsedItemMarkdown | null,
+ *   commentOrder: 'newest' | 'oldest',
+ *   authorFilter: string,
+ *   expandedTodos: Set<string>,
+ *   pendingBlockedPrompt: { p: string } | null,
+ * }}
+ */
 export const kb = {
   quotaState: { data: null, error: null, fetchedAt: 0, inFlight: null },
   questionsState: { data: null, error: null, fetchedAt: 0, inFlight: null },
+  drawerPath: null,
+  drawerParsed: null,
+  commentOrder: 'newest',
+  authorFilter: 'all',
+  expandedTodos: new Set(),
+  pendingBlockedPrompt: null,
 };

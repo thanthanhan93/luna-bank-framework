@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "27dad2b3d0bd555f5e9294520a1d24c73fc1a6cd"
+      "revision": "397150cdd18b77a99454e99d48ade9516a36cf03"
     },
     "legend": {
       "entries": {
@@ -2984,7 +2984,7 @@
       "id": "bin_feature_ui_core_kanban_mjs",
       "type": "backend",
       "label": "kanban.mjs",
-      "sublabel": "Bank UI pure kanban quota and…",
+      "sublabel": "Bank UI pure kanban helpers for…",
       "pos": [
         944,
         1690
@@ -3133,12 +3133,31 @@
       ]
     },
     {
+      "id": "bin_feature_ui_views_kanban_drawer_mjs",
+      "type": "backend",
+      "label": "drawer.mjs",
+      "sublabel": "Bank UI kanban item drawer and…",
+      "pos": [
+        492,
+        1790
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/ui/views/kanban/drawer.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_ui_views_kanban_sidebar_mjs",
       "type": "backend",
       "label": "sidebar.mjs",
       "sublabel": "Bank UI kanban right sidebar…",
       "pos": [
-        492,
+        718,
         1790
       ],
       "size": [
@@ -3157,7 +3176,7 @@
       "label": "trash.mjs",
       "sublabel": "Bank UI trash view renderer and…",
       "pos": [
-        718,
+        944,
         1790
       ],
       "size": [
@@ -4408,6 +4427,7 @@
         "bin_feature_ui_views_dashboard_mjs",
         "bin_feature_ui_views_files_mjs",
         "bin_feature_ui_views_guards_mjs",
+        "bin_feature_ui_views_kanban_drawer_mjs",
         "bin_feature_ui_views_kanban_sidebar_mjs",
         "bin_feature_ui_views_trash_mjs",
         "bin_feature_uninstall_mjs",
@@ -4541,6 +4561,7 @@
         "bin_feature_ui_views_dashboard_mjs",
         "bin_feature_ui_views_files_mjs",
         "bin_feature_ui_views_guards_mjs",
+        "bin_feature_ui_views_kanban_drawer_mjs",
         "bin_feature_ui_views_kanban_sidebar_mjs",
         "bin_feature_ui_views_trash_mjs"
       ],
