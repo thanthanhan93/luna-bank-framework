@@ -1098,6 +1098,14 @@ function createDom(html, base) {
       barToggles.append(lbl);
     }
   }
+  const hdr = byId.get('hdr');
+  const h1M = hdr && bodyHtml.match(/<header\b[^>]*>[\s\S]*?<h1\b([^>]*)>([\s\S]*?)<\/h1>/);
+  if (hdr && h1M) {
+    const idM = h1M[1].match(/\bid=(?:"([^"]+)"|([a-zA-Z0-9_-]+))/);
+    const h1 = (idM && byId.get(idM[1] || idM[2])) || mk('h1');
+    h1.textContent = h1M[2].replace(/<[^>]+>/g, '').trim();
+    hdr.append(h1);
+  }
   const views = /** @type {DomNode} */ (byId.get('views'));
   for (const m of /** @type {RegExpMatchArray} */ (html.match(/<nav[\s\S]*?<\/nav>/))[0].matchAll(/<button[^>]*data-view="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)) {
     const b = mk('button'); b.setAttribute('data-view', m[1]); b.textContent = m[2].replace(/<[^>]+>/g, '').trim(); views.append(b);
@@ -3694,4 +3702,43 @@ test('serve: / and every module import in serve.html resolve with 200 and text/j
   };
   await collect(modMatch[1], `${base}/`);
   assert.ok(seen.size >= 4, 'at least 4 core modules imported');
+});
+
+test('serve.html: clicking header h1 returns from kanban to dashboard', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/backlog/item.md', '---\nkey: LBF-84\ncreated: 2026-12-05\nkind: feat\nstatus: ready\n---\n# Item\nIntent: test\n');
+
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    assert.ok(r.querySelector('.dash'), 'initial dashboard rendered');
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    assert.ok(r.querySelector('.kanban'), 'navigated to kanban view');
+    assert.equal(r.querySelector('.dash'), null, 'dashboard hidden on kanban');
+
+    const h1 = /** @type {DomNode} */ (dom.byId.get('hdr')?.querySelector('h1'));
+    assert.ok(h1, 'header h1 exists');
+    h1.click();
+    await dom.settled();
+
+    assert.equal(dom.location.hash, '', 'clicking header h1 clears hash');
+    assert.ok(r.querySelector('.dash'), 'clicking header h1 returns to dashboard');
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
+
+test('serve: served serve.html markup has no inline on<event>= attributes', async () => {
+  const { base } = useBank();
+  const res = await fetch(`${base}/`);
+  assert.equal(res.status, 200);
+  const servedHtml = await res.text();
+  const markup = servedHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+  assert.equal(/ on[a-z]+=/i.test(markup), false, 'served serve.html markup has no inline on<event>= attributes');
 });

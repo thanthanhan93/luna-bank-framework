@@ -10,7 +10,7 @@
 <link rel=stylesheet href="/ui/styles/responsive.css">
 <header id=hdr>
   <div class=brand>
-    <h1 style="cursor:pointer" title="Back to dashboard" onclick=home()>Memory bank</h1>
+    <h1 id=home style="cursor:pointer" title="Back to dashboard">Memory bank</h1>
     <span id=bpath></span>
   </div>
   <nav class="views" id="views" aria-label="View">
@@ -2144,6 +2144,7 @@ async function openGuards() {
 function home() { if ($('k').value === 'kanban') selectKindTab('', { nav: false }); if (location.hash) location.hash = ''; else hashFile(); }
 window.onhashchange = hashFile;
 
+if ($('home')) $('home').onclick = home;
 $('guide-btn').onclick = () => window.open('/guide/', '_blank', 'noopener');
 
 if ($('views')) {
