@@ -76,9 +76,13 @@
 </div>
 <div class="drawer-backdrop" id="kb-backdrop"></div>
 <aside class="drawer" id="kb-drawer" aria-hidden="true"></aside>
-<script>
+<script type=module>
+import { el, esc } from '/ui/core/api.mjs';
+import { render } from '/ui/core/markdown.mjs';
+import { chip, KANBAN_STATES, itemStateOf, flagChips, stateChips } from '/ui/core/chips.mjs';
+import { firstSentence, parseTodo, parseComment, parseItemMarkdown } from '/ui/core/item.mjs';
 const $ = id => document.getElementById(id), qp = encodeURIComponent;
-const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
+const knownPaths = () => new Set(S.files.map(f => f.p));
 const api = (path, method = 'GET') => fetch(path, { method, headers: method === 'GET' ? {} : { 'x-bank': '1' } });
 const TKEY = 'bank-ui-theme', THEMES = ['indigo', 'light', 'dark', 'terminal'];
 function applyTheme(t) {
@@ -393,21 +397,8 @@ async function fetchRefs() {
 }
 
 const sc = f => f.p.split('/')[1];
-const chip = (txt, cls) => el('span', txt, 'chip ' + (cls || ''));
-const KANBAN_STATES = ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done'];
 const itemIdOf = f => f.p.split('/').pop().replace(f.p.includes('/backlog/done/') ? /(?:-\d{4}-\d{2}-\d{2})?\.md$/ : /\.md$/, '');
 const isBacklogItem = f => /^work\/[^/]+\/backlog\//.test(f.p) && f.state !== undefined;
-const itemStateOf = f => KANBAN_STATES.includes(f.status) ? f.status : 'triage';
-const flagChips = f => (f.flags || []).map(x => chip(x, x.startsWith('gh as of') ? 'chip-gh-stale' : 'chip-' + x.split(':')[0]));
-const stateChips = f => {
-  const st = f.status || (f.state === 'done' ? 'done' : 'open');
-  const chips = [chip(st + (typeof f.pr === 'number' && st !== 'done' ? ' PR ' + f.pr : ''), 'chip-' + st)];
-  if (f.assignee) chips.push(chip('@' + f.assignee, 'chip-assignee'));
-  if (f.waitsOn) chips.push(chip('waits-on: ' + f.waitsOn, 'chip-waits-on'));
-  if (f.drift) chips.push(chip('drift: ' + f.drift, 'chip-drift'));
-  for (const x of f.flags || []) chips.push(chip(x, x.startsWith('gh as of') ? 'chip-gh-stale' : 'chip-' + x.split(':')[0]));
-  return chips;
-};
 const isOpenWork = f => ['running', 'review', 'blocked', 'ready'].includes(f.status) || (!f.status && ['in review', 'in worktree', 'idle'].includes(f.state)) || !!f.drift;
 const scopeChip = f => chip(sc(f), sc(f) === 'global' ? 'chip-global' : '');
 function group(title, rows, key, filtering, head) {
@@ -728,7 +719,7 @@ async function show(p, opts) {
     const msg = el('div', null, 'empty'); msg.append(el('p', `Deleted ${p}. Restore it from Trash.`, 'm'));
     r.replaceChildren(msg); load();
   };
-  const body = el('div', null, 'doc-body'); if (raw || !md) body.append(el('pre', text)); else body.innerHTML = render(text);
+  const body = el('div', null, 'doc-body'); if (raw || !md) body.append(el('pre', text)); else body.innerHTML = render(text, knownPaths());
   const bar = el('div', null, 'doc-bar'); bar.append(del);
   if (md) bar.append(tog);
   if (p.endsWith('.html')) { const o = el('a', 'Open in browser', 'btn'); o.href = '/api/open?p=' + qp(p); o.target = '_blank'; o.rel = 'noopener'; bar.append(o); }
@@ -1290,95 +1281,6 @@ function kanbanCard(f) {
 
 let drawerPath = null, drawerParsed = null, commentOrder = 'newest', authorFilter = 'all';
 const expandedTodos = new Set();
-
-function firstSentence(text) {
-  if (!text) return '';
-  const m = text.match(/^(.+?[.!?])(?:\s|$)/);
-  if (m && m[1].length >= 24) return m[1];
-  const semi = text.indexOf('; ');
-  if (semi > 24 && semi < 140) return text.slice(0, semi);
-  return text.length > 130 ? text.slice(0, 127) + '…' : text;
-}
-
-function parseTodo(rawText) {
-  const m = rawText.match(/^(.*?)(?:;\s*|\s+)(Tests:\s*.+|result:\s*.+)$/i);
-  const main = m ? m[1].trim() : rawText;
-  const tests = m ? m[2].trim() : '';
-  const short = firstSentence(main);
-  return { main, short, hasMore: short.length < main.length, tests };
-}
-
-function parseComment(rawLine, idx) {
-  const s = rawLine.replace(/^-\s*/, '').trim();
-  let date = 'undated', time = '', author = 'note', text = s;
-  let m = s.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})\s+([^:]+):\s*(.*)$/);
-  if (m) {
-    date = m[1]; time = m[2]; author = m[3].trim(); text = m[4].trim();
-  } else {
-    m = s.match(/^([A-Za-z0-9_-]+)\s+(\d{4}-\d{2}-\d{2}):\s*(.*)$/);
-    if (m) {
-      author = m[1].trim().toLowerCase(); date = m[2]; text = m[3].trim();
-    }
-  }
-  const role = author.toLowerCase().replace(/\s+/g, '-');
-  const isOrder = role === 'owner' || role === 'user' || /^owner order/i.test(text);
-  const isEvent = !isOrder && (
-    /^assignee\s+/i.test(text) ||
-    /^lead (re-)?dispatched/i.test(text) ||
-    /^lead dispatch starting/i.test(text) ||
-    /^moved to /i.test(text)
-  );
-  const isResult = !isOrder && !isEvent && /\b(PR\s*#?\d+\s+open(ed)?|APPROVE|tests?\s+green|full suite (passed|green))\b/i.test(text);
-  return { idx, date, time, author, role, text, isOrder, isEvent, isResult };
-}
-
-function parseItemMarkdown(text) {
-  const fm = {};
-  let body = text;
-  const fmMatch = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-  if (fmMatch) {
-    for (const l of fmMatch[1].split(/\r?\n/)) {
-      const kv = l.match(/^([\w-]+):\s*(.*)$/);
-      if (kv) fm[kv[1]] = kv[2].trim();
-    }
-    body = text.slice(fmMatch[0].length);
-  }
-  let title = '', intent = '', parent = '', sec = 'head', inTodo = false;
-  const todos = [], notes = [], comments = [];
-  for (const line of body.split(/\r?\n/)) {
-    const h2 = line.match(/^##\s+(.+)$/);
-    if (h2) {
-      const name = h2[1].trim().toLowerCase();
-      sec = name === 'notes' ? 'notes' : name === 'comments' ? 'comments' : 'other';
-      inTodo = false;
-      continue;
-    }
-    if (sec === 'head') {
-      if (!title) {
-        const h1 = line.match(/^#\s+(.+)$/);
-        if (h1) { title = h1[1].trim(); continue; }
-      }
-      if (/^Todo:[ \t]*$/i.test(line.trim())) { inTodo = true; continue; }
-      if (inTodo) {
-        const tm = line.match(/^\s*(?:[-*]|\d+[.)])\s+\[([ xX])\]\s+(.*)$/);
-        if (tm) { todos.push({ done: tm[1].toLowerCase() === 'x', text: tm[2].trim() }); continue; }
-        if (line.trim()) inTodo = false;
-      }
-      const im = line.match(/^Intent:\s*(.+)$/i);
-      if (im) { intent = im[1].trim(); continue; }
-      const pm = line.match(/^Parent:\s*(.+)$/i);
-      if (pm) { parent = pm[1].trim(); continue; }
-    } else if (sec === 'notes') {
-      const tr = line.trim();
-      if (!tr) continue;
-      notes.push(tr.startsWith('### ') ? tr : tr.replace(/^[-*]\s+/, ''));
-    } else if (sec === 'comments') {
-      const tr = line.trim();
-      if (tr) comments.push(tr);
-    }
-  }
-  return { fm, title, intent, parent, todos, notes, comments };
-}
 
 function appendChips(parent, text, proj) {
   const re = /`([^`]+)`|\b(PR\s*#?\d+)\b|\b(LBF-\d+)\b|\b(ctx_[a-z0-9]+)\b/g;
@@ -2310,40 +2212,6 @@ if (window.addEventListener) {
   window.addEventListener('focus', reloadOnFocus);
 }
 if (typeof setInterval === 'function') setInterval(renderStatus, 10000);
-
-const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const PATH_RE = /\b(?:rules|knowledge|work|skills|guards)\/[\w.\/-]*[\w]/g;
-const linkPaths = s => { const known = new Set(S.files.map(f => f.p)); return s.replace(PATH_RE, m => known.has(m) ? `<a href="#${encodeURI(m)}">${m}</a>` : m); };
-const inline = s => linkPaths(esc(s)).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-  .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target=_blank rel=noopener>$1</a>');
-function render(t) {
-  let out = '', code = null, list = false;
-  const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-  if (m) {
-    out += '<table class=fm>' + m[1].split('\n').map(l => { const k = l.match(/^([\w-]+):\s*(.*)$/); return `<tr><td>${k ? esc(k[1]) : ''}</td><td>${inline(k ? k[2] : l)}</td></tr>`; }).join('') + '</table>';
-    t = t.slice(m[0].length);
-  }
-  for (const l of t.split('\n')) {
-    if (code !== null) { if (/^```/.test(l)) { out += `<pre>${esc(code)}</pre>`; code = null; } else code += l + '\n'; continue; }
-    const li = l.match(/^\s*(?:[-*]|\d+\.)\s+(.*)/), h = l.match(/^(#{1,6})\s+(.*)/);
-    if (list && !li) { out += '</ul>'; list = false; }
-    if (/^```/.test(l)) code = '';
-    else if (li) {
-      if (!list) { out += '<ul>'; list = true; }
-      const txt = li[1];
-      if (/^\[ \] /.test(txt)) {
-        out += `<li class="td td-open"><span class=cb>☐</span><span class=tt>${inline(txt.slice(4))}</span></li>`;
-      } else if (/^\[[xX]\] /.test(txt)) {
-        out += `<li class="td td-done"><span class=cb>☑</span><span class=tt>${inline(txt.slice(4))}</span></li>`;
-      } else {
-        out += `<li>${inline(txt)}</li>`;
-      }
-    }
-    else if (h) { const n = Math.min(h[1].length + 1, 6); out += `<h${n}>${inline(h[2])}</h${n}>`; }
-    else if (l.trim()) out += `<p>${inline(l)}</p>`;
-  }
-  return out + (code !== null ? `<pre>${esc(code)}</pre>` : '') + (list ? '</ul>' : '');
-}
 
 async function doSem() {
   const q = $('q').value.trim(); if (!q) return;
