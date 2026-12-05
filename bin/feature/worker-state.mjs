@@ -11,7 +11,7 @@ import { readActions } from '../entity/action-ledger.mjs';
 const TERMINAL_STATES = new Set(['succeeded', 'failed', 'stopped']);
 const SHOW_CACHE_FILE = 'orca-worker-show.json';
 
-/** @typedef {{ depth: number, creatorDispatchId: string | null, retryOfDispatchId: string | null, dispatchedAt: string | null, completedAt: string | null }} ShowInfo */
+/** @typedef {{ depth: number, creatorDispatchId: string | null, retryOfDispatchId: string | null, followUpOf?: string | null, dispatchedAt: string | null, completedAt: string | null }} ShowInfo */
 /** @type {Map<string, ShowInfo>} */
 const showMemCache = new Map();
 
@@ -94,6 +94,7 @@ function buildWorkerNode(w, show, meta, nowMs) {
     completedAt,
     runMs,
     retryOfDispatchId: show.retryOfDispatchId ?? null,
+    followUpOf: show.followUpOf ?? null,
     _startMs: startMs,
   };
 }
@@ -103,13 +104,16 @@ function orderLeadRows(lead, childNodes) {
   const all = [lead, ...childNodes];
   const byId = new Map(all.map(n => [n.dispatchId, n]));
 
+  /** @param {ReturnType<typeof buildWorkerNode>} n @returns {string} */
+  const parentOf = n => n.retryOfDispatchId || n.followUpOf || '';
+
   /** @param {string} id */
   const rootOriginalOf = id => {
     let cur = byId.get(id);
     const seen = new Set([id]);
-    while (cur?.retryOfDispatchId && byId.has(cur.retryOfDispatchId) && !seen.has(cur.retryOfDispatchId)) {
-      seen.add(cur.retryOfDispatchId);
-      cur = byId.get(cur.retryOfDispatchId);
+    while (cur && parentOf(cur) && byId.has(parentOf(cur)) && !seen.has(parentOf(cur))) {
+      seen.add(parentOf(cur));
+      cur = byId.get(parentOf(cur));
     }
     return cur && cur.dispatchId !== id ? cur.dispatchId : null;
   };
@@ -125,7 +129,7 @@ function orderLeadRows(lead, childNodes) {
   const retriesByRoot = new Map();
   const topLevel = [];
   for (const node of all) {
-    const rootId = node.retryOfDispatchId ? rootOriginalOf(node.dispatchId) : null;
+    const rootId = parentOf(node) ? rootOriginalOf(node.dispatchId) : null;
     if (rootId) {
       let list = retriesByRoot.get(rootId);
       if (!list) retriesByRoot.set(rootId, list = []);
@@ -198,7 +202,7 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
       if (showMemCache.has(memKey)) return showMemCache.get(memKey);
       if (!diskCache) diskCache = readShowDiskCache(bank);
       const cached = diskCache[w.dispatchId];
-      if (cached && Object.hasOwn(cached, 'dispatchedAt')) {
+      if (cached && Object.hasOwn(cached, 'dispatchedAt') && Object.hasOwn(cached, 'followUpOf')) {
         showMemCache.set(memKey, cached);
         return cached;
       }
@@ -211,6 +215,7 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
       depth: d.depth,
       creatorDispatchId: d.creatorDispatchId ?? null,
       retryOfDispatchId: d.retryOfDispatchId ?? null,
+      followUpOf: d.followUpOf ?? null,
       dispatchedAt: d.dispatchedAt ?? null,
       completedAt: d.completedAt ?? null,
     };
@@ -239,27 +244,60 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
   const out = new Map();
   const leadsById = new Map();
   const children = [];
+  /** @type {Array<{ w: any, show: ShowInfo }>} */
+  const depthOne = [];
 
   for (const w of workers) {
     const show = fetchShow(w);
     if (!show) continue;
-    const node = buildWorkerNode(w, show, metaByDispatch.get(w.dispatchId), now);
-    if (show.depth === 1) {
-      if (!w.itemId) continue;
+    if (show.depth === 1) depthOne.push({ w, show });
+    else if (show.depth > 1) children.push({ creatorDispatchId: show.creatorDispatchId, node: buildWorkerNode(w, show, metaByDispatch.get(w.dispatchId), now) });
+  }
+
+  if (diskDirty && diskCache) writeShowDiskCache(bank, diskCache);
+
+  const depthOneById = new Map(depthOne.map(d => [d.w.dispatchId, d]));
+  /** Root of a followUpOf chain: the first link whose parent is not a depth-1 dispatch here. @param {string} id */
+  const chainRootOf = id => {
+    let cur = id;
+    const seen = new Set([cur]);
+    for (;;) {
+      const parent = depthOneById.get(cur)?.show.followUpOf;
+      if (!parent || !depthOneById.has(parent) || seen.has(parent)) return cur;
+      seen.add(parent);
+      cur = parent;
+    }
+  };
+  /** @type {Map<string, string>} */
+  const rootByMember = new Map(depthOne.map(d => [d.w.dispatchId, chainRootOf(d.w.dispatchId)]));
+
+  for (const { w, show } of depthOne) {
+    const rootId = rootByMember.get(w.dispatchId) || w.dispatchId;
+    const rootW = depthOneById.get(rootId)?.w ?? w;
+    if (!rootW.itemId) continue;
+    const meta = metaByDispatch.get(rootId) ?? metaByDispatch.get(w.dispatchId);
+    const node = buildWorkerNode(w, show, meta, now);
+    if (rootId === w.dispatchId) {
       const lead = { ...node, _children: /** @type {ReturnType<typeof buildWorkerNode>[]} */ ([]) };
       leadsById.set(w.dispatchId, lead);
       let entry = out.get(w.itemId);
       if (!entry) out.set(w.itemId, entry = { leads: [] });
       entry.leads.push(lead);
-    } else if (show.depth > 1) {
-      children.push({ creatorDispatchId: show.creatorDispatchId, node });
     }
   }
-
-  if (diskDirty && diskCache) writeShowDiskCache(bank, diskCache);
+  for (const { w, show } of depthOne) {
+    const rootId = rootByMember.get(w.dispatchId) || w.dispatchId;
+    if (rootId === w.dispatchId) continue;
+    const lead = leadsById.get(rootId);
+    if (!lead) continue;
+    const meta = metaByDispatch.get(rootId) ?? metaByDispatch.get(w.dispatchId);
+    const node = buildWorkerNode(w, show, meta, now);
+    node.followUpOf = rootId;
+    lead._children.push(node);
+  }
 
   for (const { creatorDispatchId, node } of children) {
-    const lead = creatorDispatchId ? leadsById.get(creatorDispatchId) : null;
+    const lead = creatorDispatchId ? leadsById.get(rootByMember.get(creatorDispatchId) || creatorDispatchId) : null;
     if (lead) lead._children.push(node);
   }
 
