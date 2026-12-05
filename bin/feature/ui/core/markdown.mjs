@@ -1,4 +1,4 @@
-// Bank UI markdown renderer and path linker. Used by: bin/feature/serve.html.
+// Bank UI markdown renderer and path linker. Used by: bin/feature/ui/views/files.mjs.
 import { esc } from './api.mjs';
 
 export const PATH_RE = /\b(?:rules|knowledge|work|skills|guards)\/[\w./-]*[\w]/g;
