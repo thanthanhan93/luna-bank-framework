@@ -141,8 +141,13 @@ function newWorld(ctx) {
   W.session = (sid, { writePid = true } = {}) => {
     const cached = W.sessions.get(sid);
     if (cached) {
-      if (writePid && !cached.subagent) recordSessionPid(sid, cached.dir);
-      return Promise.resolve(cached);
+      if (isServer() && !cached.subagent && readSessionHandle(sid) !== (cached.handle || '')) {
+        W.sessions.delete(sid);
+        W.sys.delete(sid);
+      } else {
+        if (writePid && !cached.subagent) recordSessionPid(sid, cached.dir);
+        return Promise.resolve(cached);
+      }
     }
     const pending = W.pendingSessions.get(sid);
     if (pending) return pending;
@@ -151,15 +156,16 @@ function newWorld(ctx) {
         const res = await ctx.session.get({ sessionID: sid }), d = res?.location?.directory;
         dump('session.get', res);
         if (d) {
+          const handle = isServer() ? readSessionHandle(sid) : '';
           let s;
           if (res.parentID) {
             s = { dir: d, child: true, topLevel: false, subagent: true, agent: res.agent };
-          } else if (sessionHandle(sid) || process.env.ORCA_AGENT_SESSION_ID) {
+          } else if (handle || (!isServer() && sessionHandle(sid)) || process.env.ORCA_AGENT_SESSION_ID) {
             const r = await resolveRole(d, sid);
             const worker = r?.hit ? r.mode === 'worker' : (!sessionHandle(sid) && dispatched());
-            s = { dir: d, child: worker, topLevel: worker, subagent: false, agent: worker ? (r?.role || res.agent) : res.agent, context: Array.isArray(r?.context) ? r.context : null };
+            s = { dir: d, child: worker, topLevel: worker, subagent: false, agent: worker ? (r?.role || res.agent) : res.agent, context: Array.isArray(r?.context) ? r.context : null, ...(isServer() ? { handle } : {}) };
           } else {
-            s = { dir: d, child: dispatched(), topLevel: dispatched(), subagent: false, agent: res.agent };
+            s = { dir: d, child: dispatched(), topLevel: dispatched(), subagent: false, agent: res.agent, ...(isServer() ? { handle: '' } : {}) };
           }
           W.sessions.set(sid, s);
           if (writePid && !s.subagent) recordSessionPid(sid, s.dir);
@@ -224,7 +230,15 @@ function startBackground(W, sid, cwd) {
 
 async function systemText(W, sid) {
   let t = W.sys.get(sid);
-  if (t !== undefined) return t;
+  if (t !== undefined) {
+    const cached = W.sessions.get(sid);
+    if (isServer() && !cached?.subagent && readSessionHandle(sid) !== (cached?.handle || '')) {
+      W.sessions.delete(sid);
+      W.sys.delete(sid);
+    } else {
+      return t;
+    }
+  }
   const { dir: cwd, child, context } = await W.session(sid), worker = child;
   startBackground(W, sid, cwd);
   const names = Array.isArray(context) ? context : ['glossary', 'protocol', 'rules', 'skills'];

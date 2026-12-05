@@ -13,7 +13,7 @@ import { REC_SID, ev, withEnv, pollUntil, createHarness } from './harness.mjs';
 /** @param {string} dir @param {string} id */
 const findStub = (dir, id) => (existsSync(dir) ? readdirSync(dir).find(f => isStub(f) && stubId(f) === id) : undefined);
 
-const { t, repo, bank, put, withReal, withCustom, spawnReal } = createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank: true });
+const { t, repo, bank, put, withReal, withStubEnv, withCustom, spawnReal } = createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank: true });
 
 let defaultSysPromise = null;
 const getDefaultSys = () => (defaultSysPromise ??= withReal('context', async p => {
@@ -432,6 +432,42 @@ test('role map under opencode serve: role comes from the session-handle map, nev
         assert.match(unmapped, /# Memory bank protocol/);
       });
     }, { dir: rDir });
+  } finally { process.argv = argv; }
+});
+
+test('role map under opencode serve: map file written after first W.session (session.created or context) invalidates cache and resolves worker role', async () => {
+  const b = mkbank(), rDir = mkrepo('oc-serve-late');
+  putBank(b, 'rules/global/g.md', '---\nsource: x\ncreated: 2026-01-01\n---\nOC LATE RULE\n');
+  assert.equal(spawnReal(b, rDir, ['role-register', '--terminal', 'term_late_rev', '--role', 'reviewer']).status, 0);
+  const argv = process.argv;
+  process.argv = [...argv, 'serve', '--service'];
+  try {
+    await withReal('context:role,context:glossary,context:protocol,context:subagent', async p => {
+      await withEnv({ MEMORY_BANK: b, ORCA_TERMINAL_HANDLE: undefined, BANK_DISPATCH: undefined, ORCA_AGENT_LAUNCH: undefined }, async () => {
+        const first = await p.system('ses_srv_late_ctx');
+        assert.match(first, /# Bank glossary/);
+        assert.match(first, /# Memory bank protocol/);
+
+        writeSessionHandle('ses_srv_late_ctx', 'term_late_rev', { bank: b });
+        const second = await p.system('ses_srv_late_ctx');
+        assert.doesNotMatch(second, /# Bank glossary|# Memory bank protocol/);
+        assert.match(second, /OC LATE RULE/);
+      });
+    }, { dir: rDir });
+
+    await withStubEnv('context:role,context:glossary,context:protocol,context:subagent', async p => {
+      const envBank = process.env.MEMORY_BANK;
+      putBank(envBank, 'rules/global/g.md', '---\nsource: x\ncreated: 2026-01-01\n---\nOC LATE STREAM RULE\n');
+      assert.equal(spawnReal(envBank, p.r, ['role-register', '--terminal', 'term_late_rev2', '--role', 'reviewer']).status, 0);
+      p.emit(ev('session.created', 'ses_srv_late_evt'));
+      const pidFile = join(envBank, '.cache/opencode-sessions', `${process.pid}.json`);
+      await pollUntil(() => existsSync(pidFile) && JSON.parse(readFileSync(pidFile, 'utf8')).sessionId === 'ses_srv_late_evt');
+
+      writeSessionHandle('ses_srv_late_evt', 'term_late_rev2', { bank: envBank });
+      const out = await p.system('ses_srv_late_evt');
+      assert.doesNotMatch(out, /# Bank glossary|# Memory bank protocol/);
+      assert.match(out, /OC LATE STREAM RULE/);
+    });
   } finally { process.argv = argv; }
 });
 
