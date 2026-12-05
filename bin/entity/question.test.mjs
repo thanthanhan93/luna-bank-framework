@@ -1,9 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mkbank, put } from '../testkit.mjs';
-import { parseBlock, syncQuestions, listQuestions } from './question.mjs';
+import {
+  ask,
+  answer,
+  answerQuestion,
+  withdraw,
+  unskip,
+  list,
+  listQuestions,
+  closeSession,
+  closeSessionFromHook,
+  parseChatAnswers,
+  formatCompactQuestion,
+} from './question.mjs';
 
 const itemContent = ({ key = '', title = 'Item Title', withComments = true } = {}) => [
   '---',
@@ -20,119 +32,241 @@ const itemContent = ({ key = '', title = 'Item Title', withComments = true } = {
   '',
 ].join('\n');
 
-test('parseBlock: parses refs, keys, continuation lines, header without colon, block end, and no block', () => {
-  const reply = [
-    'Đã xử lý xong phần chuẩn bị.',
-    '',
-    'Cần anh quyết:',
-    '1. [LBF-51] Có nên giữ cache cũ hay',
-    '   xoá luôn khi migrate?',
-    '   Đề xuất: Xoá luôn khi migrate',
-    '',
-    '2. [fix-auth] Có cần thêm flag --force không?',
-    '   Đề xuất: Không cần',
-    '3. Đặt tên command là gì?',
-    '   Đề xuất: questions-hook',
-    'Ngoài ra em đã chạy test xong.',
-    '4. Không thuộc block này',
-  ].join('\n');
-
-  assert.deepEqual(parseBlock(reply), [
-    { ref: 'LBF-51', text: 'Có nên giữ cache cũ hay xoá luôn khi migrate?', rec: 'Xoá luôn khi migrate' },
-    { ref: 'fix-auth', text: 'Có cần thêm flag --force không?', rec: 'Không cần' },
-    { ref: '', text: 'Đặt tên command là gì?', rec: 'questions-hook' },
-  ]);
-
-  assert.deepEqual(parseBlock('Cần anh quyết\n1. Câu hỏi không dấu hai chấm\n   Đề xuất: Chọn A'), [
-    { ref: '', text: 'Câu hỏi không dấu hai chấm', rec: 'Chọn A' },
-  ]);
-
-  assert.deepEqual(parseBlock('Chỉ là trả lời bình thường, không có câu hỏi.'), []);
-});
-
-test('syncQuestions: add, keep time on normalized match, update rec, remove answered, unattached, done untouched, no-block no-op', () => {
+test('ask: rejects missing options, missing rec, invalid rec, or unknown item', () => {
   const b = mkbank();
   const proj = 'demo';
-  put(b, `work/${proj}/backlog/item-one.md`, itemContent({ key: 'DM-1', title: 'Item One', withComments: true }));
-  put(b, `work/${proj}/backlog/item-two.md`, itemContent({ key: 'DM-2', title: 'Item Two', withComments: false }));
-  const doneFile = `work/${proj}/backlog/done/item-done-2026-12-01.md`;
-  const doneBefore = itemContent({ key: 'DM-9', title: 'Done Item', withComments: true });
-  put(b, doneFile, doneBefore);
+  put(b, `work/${proj}/backlog/item-one.md`, itemContent({ key: 'DM-1', title: 'Item One' }));
 
-  const t1 = new Date(2026, 11, 2, 9, 15);
-  syncQuestions(proj, [
-    { ref: 'DM-1', text: 'Câu hỏi | số 1\nchi tiết?', rec: 'Phương án A' },
-    { ref: 'item-two', text: 'Câu hỏi số 2?', rec: 'Phương án B' },
-    { ref: 'DM-9', text: 'Câu hỏi vào done item?', rec: 'Không sửa done' },
-    { ref: '', text: 'Câu hỏi chung?', rec: 'Phương án C' },
-  ], { bank: b, now: t1 });
+  const noOpts = ask(proj, { item: 'DM-1', text: 'Pick one?', options: [{ key: 'A', text: 'Only A' }], rec: 'A' }, { bank: b });
+  assert.equal(noOpts.ok, false);
+  assert.match(noOpts.error, /2 options|at least two/i);
 
-  const oneAfter1 = readFileSync(join(b, `work/${proj}/backlog/item-one.md`), 'utf8');
-  assert.match(oneAfter1, /## Questions\n- 2026-12-02 09:15 \| Câu hỏi \/ số 1 chi tiết\? \| Đề xuất: Phương án A\n\n?## Comments/);
-  assert.ok(oneAfter1.indexOf('## Questions') < oneAfter1.indexOf('## Comments'));
+  const noRec = ask(proj, { item: 'DM-1', text: 'Pick one?', options: [{ key: 'A', text: 'Opt A' }, { key: 'B', text: 'Opt B' }], rec: '' }, { bank: b });
+  assert.equal(noRec.ok, false);
+  assert.match(noRec.error, /--rec|recommended/i);
 
-  const twoAfter1 = readFileSync(join(b, `work/${proj}/backlog/item-two.md`), 'utf8');
-  assert.match(twoAfter1, /## Questions\n- 2026-12-02 09:15 \| Câu hỏi số 2\? \| Đề xuất: Phương án B/);
+  const badRec = ask(proj, { item: 'DM-1', text: 'Pick one?', options: [{ key: 'A', text: 'Opt A' }, { key: 'B', text: 'Opt B' }], rec: 'C' }, { bank: b });
+  assert.equal(badRec.ok, false);
 
-  assert.equal(readFileSync(join(b, doneFile), 'utf8'), doneBefore);
-
-  const qFile = join(b, `work/${proj}/questions.md`);
-  assert.equal(existsSync(qFile), true);
-  const qContent1 = readFileSync(qFile, 'utf8');
-  assert.match(qContent1, /^# Questions\n/);
-  assert.match(qContent1, /- 2026-12-02 09:15 \| Câu hỏi vào done item\? \| Đề xuất: Không sửa done/);
-  assert.match(qContent1, /- 2026-12-02 09:15 \| Câu hỏi chung\? \| Đề xuất: Phương án C/);
-
-  syncQuestions(proj, [], { bank: b, now: new Date(2026, 11, 2, 10, 0) });
-  assert.equal(readFileSync(join(b, `work/${proj}/backlog/item-one.md`), 'utf8'), oneAfter1);
-
-  const t2 = new Date(2026, 11, 2, 11, 30);
-  syncQuestions(proj, [
-    { ref: 'DM-1', text: 'câu hỏi | số 1   chi tiết?', rec: 'Phương án A2' },
-    { ref: '', text: 'Câu hỏi mới?', rec: 'Phương án D' },
-  ], { bank: b, now: t2 });
-
-  const oneAfter2 = readFileSync(join(b, `work/${proj}/backlog/item-one.md`), 'utf8');
-  assert.match(oneAfter2, /- 2026-12-02 09:15 \| Câu hỏi \/ số 1 chi tiết\? \| Đề xuất: Phương án A2|- 2026-12-02 09:15 \| câu hỏi \/ số 1 chi tiết\? \| Đề xuất: Phương án A2/);
-  assert.doesNotMatch(oneAfter2, /Phương án A\n/);
-
-  const twoAfter2 = readFileSync(join(b, `work/${proj}/backlog/item-two.md`), 'utf8');
-  assert.doesNotMatch(twoAfter2, /## Questions/);
-
-  const qContent2 = readFileSync(qFile, 'utf8');
-  assert.doesNotMatch(qContent2, /Câu hỏi chung/);
-  assert.match(qContent2, /- 2026-12-02 11:30 \| Câu hỏi mới\? \| Đề xuất: Phương án D/);
+  const badItem = ask(proj, { item: 'DM-99', text: 'Pick one?', options: [{ key: 'A', text: 'Opt A' }, { key: 'B', text: 'Opt B' }], rec: 'A' }, { bank: b });
+  assert.equal(badItem.ok, false);
 });
 
-test('listQuestions: returns item and unattached questions sorted oldest first', () => {
+test('ask: appends with monotonic per-project numbers across items, done, and unattached, and formats compact lines', () => {
   const b = mkbank();
   const proj = 'demo';
-  put(b, `work/${proj}/backlog/item-a.md`, itemContent({ key: 'DM-1', title: 'Alpha' }));
-  put(b, `work/${proj}/backlog/done/item-z-2026-12-01.md`, [
+  put(b, `work/${proj}/backlog/item-one.md`, itemContent({ key: 'DM-1', title: 'Item One' }));
+  put(b, `work/${proj}/backlog/done/item-old-2026-12-01.md`, [
     '---',
     'created: 2026-12-01',
     'key: DM-9',
     'kind: feat',
     'status: done',
     '---',
-    '# Done Alpha',
-    '## Questions',
-    '- 2026-12-01 08:00 | Old done q | Đề xuất: Ignored',
+    '# Old Done',
+    '',
+    '## Settled',
+    '- #4 | 2026-12-01 08:00 | settled:2026-12-01 08:10 | source:chat | rec:A | session:ses-0 | Earlier done?',
+    '  - A: Yes',
+    '  - B: No',
+    '  - answer: A',
     '',
   ].join('\n'));
 
-  syncQuestions(proj, [
-    { ref: '', text: 'Second unattached', rec: 'R2' },
-  ], { bank: b, now: new Date(2026, 11, 2, 10, 0) });
+  const t1 = new Date(2026, 11, 5, 9, 0);
+  const r1 = ask(proj, [
+    {
+      item: 'DM-1',
+      text: 'Sửa guard handle?',
+      options: [
+        { key: 'A', text: 'Bỏ guard — không cần ORCA_TERMINAL_HANDLE' },
+        { key: 'B', text: 'Session id — đọc từ payload' },
+      ],
+      rec: 'A',
+    },
+    {
+      text: 'Unattached question?',
+      options: [
+        { key: 'A', text: 'Do X — fast' },
+        { key: 'B', text: 'Do Y — safe' },
+      ],
+      rec: 'B',
+    },
+  ], { bank: b, session: 'ses-1', now: t1 });
 
-  syncQuestions(proj, [
-    { ref: 'DM-1', text: 'Second attached', rec: 'R1' },
-    { ref: '', text: 'Second unattached', rec: 'R2' },
-  ], { bank: b, now: new Date(2026, 11, 2, 11, 0) });
+  assert.equal(r1.ok, true);
+  assert.equal(r1.questions.length, 2);
+  assert.equal(r1.questions[0].n, 5);
+  assert.equal(r1.questions[1].n, 6);
+  assert.equal(formatCompactQuestion(r1.questions[0]), '#5 [DM-1] Sửa guard handle? — A. Bỏ guard ★ / B. Session id');
+  assert.equal(formatCompactQuestion(r1.questions[1]), '#6 Unattached question? — A. Do X / B. Do Y ★');
 
-  const list = listQuestions(proj, { bank: b });
-  assert.deepEqual(list, [
-    { proj, item: '', key: '', title: '', at: '2026-12-02 10:00', text: 'Second unattached', rec: 'R2' },
-    { proj, item: 'item-a', key: 'DM-1', title: 'Alpha', at: '2026-12-02 11:00', text: 'Second attached', rec: 'R1' },
+  const r2 = ask(proj, {
+    item: 'item-one',
+    text: 'Second on item-one?',
+    options: [{ key: 'A', text: 'One' }, { key: 'B', text: 'Two' }],
+    rec: 'A',
+  }, { bank: b, session: 'ses-1', now: new Date(2026, 11, 5, 9, 5) });
+  assert.equal(r2.ok, true);
+  assert.equal(r2.questions[0].n, 7);
+
+  const itemMd = readFileSync(join(b, `work/${proj}/backlog/item-one.md`), 'utf8');
+  assert.match(itemMd, /## Questions/);
+  assert.match(itemMd, /#5 \|/);
+  assert.match(itemMd, /#7 \|/);
+  assert.ok(itemMd.indexOf('## Questions') < itemMd.indexOf('## Comments'));
+  assert.equal(list(proj, { bank: b }).length, 3);
+  assert.equal(listQuestions(proj, { bank: b }).length, 3);
+});
+
+test('answer: moves open to settled with comment, handles X skip and blocks later ask until unskip', () => {
+  const b = mkbank();
+  const proj = 'demo';
+  put(b, `work/${proj}/backlog/item-one.md`, itemContent({ key: 'DM-1', title: 'Item One' }));
+
+  const rAsk = ask(proj, [
+    { item: 'DM-1', text: 'First?', options: [{ key: 'A', text: 'Yes — fast' }, { key: 'B', text: 'No' }], rec: 'A' },
+    { item: 'DM-1', text: 'Second?', options: [{ key: 'A', text: 'Keep' }, { key: 'B', text: 'Drop' }], rec: 'B' },
+  ], { bank: b, session: 'ses-1', now: new Date(2026, 11, 5, 10, 0) });
+  assert.equal(rAsk.ok, true);
+
+  const ans1 = answer(proj, 1, 'a', { bank: b, source: 'chat', now: new Date(2026, 11, 5, 10, 5) });
+  assert.equal(ans1.ok, true);
+  assert.equal(ans1.status, 'settled');
+  assert.equal(ans1.answer, 'A');
+
+  const itemAfterAns = readFileSync(join(b, `work/${proj}/backlog/item-one.md`), 'utf8');
+  assert.match(itemAfterAns, /## Settled[\s\S]*#1[\s\S]*source:chat[\s\S]*answer: A/);
+  assert.match(itemAfterAns, /## Comments[\s\S]*2026-12-05 10:05 user:.*#1/);
+
+  const skip2 = answer(proj, 2, 'X', { bank: b, source: 'ui', now: new Date(2026, 11, 5, 10, 6) });
+  assert.equal(skip2.ok, true);
+  assert.equal(skip2.status, 'skipped');
+  assert.equal(list(proj, { bank: b, status: 'open' }).length, 0);
+  assert.equal(list(proj, { bank: b, status: 'skipped' }).length, 1);
+
+  const blockedAsk = ask(proj, {
+    item: 'DM-1',
+    text: 'New Q on skipped item?',
+    options: [{ key: 'A', text: 'A' }, { key: 'B', text: 'B' }],
+    rec: 'A',
+  }, { bank: b, session: 'ses-1' });
+  assert.equal(blockedAsk.ok, false);
+  assert.equal(blockedAsk.skipped.length, 1);
+  assert.equal(blockedAsk.skipped[0].n, 2);
+
+  const un = unskip(proj, 'DM-1', { bank: b, session: 'ses-2' });
+  assert.equal(un.ok, true);
+  assert.equal(un.reopened.length, 1);
+  assert.equal(un.reopened[0].n, 2);
+  assert.equal(list(proj, { bank: b, status: 'open' }).length, 1);
+  assert.equal(list(proj, { bank: b, status: 'skipped' }).length, 0);
+
+  const afterUnskip = ask(proj, {
+    item: 'DM-1',
+    text: 'Allowed now?',
+    options: [{ key: 'A', text: 'A' }, { key: 'B', text: 'B' }],
+    rec: 'A',
+  }, { bank: b, session: 'ses-2' });
+  assert.equal(afterUnskip.ok, true);
+  assert.equal(afterUnskip.questions[0].n, 3);
+});
+
+test('withdraw: moves open question to settled as dispatcher bỏ', () => {
+  const b = mkbank();
+  const proj = 'demo';
+  put(b, `work/${proj}/backlog/item-one.md`, itemContent({ key: 'DM-1', title: 'Item One' }));
+
+  ask(proj, { item: 'DM-1', text: 'Drop me?', options: [{ key: 'A', text: 'A' }, { key: 'B', text: 'B' }], rec: 'A' }, { bank: b, session: 'ses-1' });
+  const w = withdraw(proj, 1, { bank: b, now: new Date(2026, 11, 5, 11, 0) });
+  assert.equal(w.ok, true);
+  assert.equal(list(proj, { bank: b, status: 'open' }).length, 0);
+  const settled = list(proj, { bank: b, status: 'settled' });
+  assert.equal(settled.length, 1);
+  assert.equal(settled[0].source, 'dispatcher bỏ');
+});
+
+test('parseChatAnswers: parses <n><letter>, <n>: text, <n>X and ignores prose', () => {
+  assert.deepEqual(parseChatAnswers('12A'), [{ n: 12, answer: 'A' }]);
+  assert.deepEqual(parseChatAnswers('12a\n13: dùng Redis\n14x'), [
+    { n: 12, answer: 'A' },
+    { n: 13, answer: 'dùng Redis' },
+    { n: 14, answer: 'X' },
   ]);
+  assert.deepEqual(parseChatAnswers('Cứ làm theo đề xuất đi em.'), []);
+  assert.deepEqual(parseChatAnswers('12:00 chiều họp nhé, câu 12A hợp lý.'), []);
+  assert.deepEqual(parseChatAnswers('12 apples on the table'), []);
+  assert.deepEqual(parseChatAnswers(''), []);
+});
+
+test('closeSession and closeSessionFromHook: closes only that session open questions as session đóng and keeps skipped', () => {
+  const b = mkbank();
+  const proj = 'demo';
+  put(b, `work/${proj}/backlog/item-one.md`, itemContent({ key: 'DM-1', title: 'Item One' }));
+
+  ask(proj, [
+    { item: 'DM-1', text: 'Open s1?', options: [{ key: 'A', text: 'A' }, { key: 'B', text: 'B' }], rec: 'A' },
+    { item: 'DM-1', text: 'Skip s1?', options: [{ key: 'A', text: 'A' }, { key: 'B', text: 'B' }], rec: 'A' },
+  ], { bank: b, session: 'ses-1' });
+  answer(proj, 2, 'X', { bank: b, source: 'chat' });
+
+  ask(proj, { text: 'Open s2?', options: [{ key: 'A', text: 'A' }, { key: 'B', text: 'B' }], rec: 'B' }, { bank: b, session: 'ses-2' });
+
+  const closed = closeSessionFromHook(JSON.stringify({ session_id: 'ses-1', hook_event_name: 'SessionEnd' }), { bank: b });
+  assert.equal(closed.closed, 1);
+
+  const open = list(proj, { bank: b, status: 'open' });
+  assert.equal(open.length, 1);
+  assert.equal(open[0].n, 3);
+  assert.equal(open[0].session, 'ses-2');
+
+  const skipped = list(proj, { bank: b, status: 'skipped' });
+  assert.equal(skipped.length, 1);
+  assert.equal(skipped[0].n, 2);
+
+  const settled = list(proj, { bank: b, status: 'settled' });
+  assert.equal(settled.length, 1);
+  assert.equal(settled[0].n, 1);
+  assert.equal(settled[0].source, 'session đóng');
+
+  const badHook = closeSessionFromHook('not json', { bank: b });
+  assert.equal(badHook.closed, 0);
+  assert.equal(closeSession('', { bank: b }).closed, 0);
+});
+
+test('answerQuestion: UI source calls sendFn with dispatcher role address, respects send=false, and closeSession(proj, sid) works', () => {
+  const b = mkbank();
+  const proj = 'demo';
+  put(b, `work/${proj}/backlog/item-one.md`, itemContent({ key: 'DM-1', title: 'Item One' }));
+  ask(proj, [
+    { item: 'DM-1', text: 'Q1?', options: [{ key: 'A', text: 'Yes' }, { key: 'B', text: 'No' }], rec: 'A' },
+    { item: 'DM-1', text: 'Q2?', options: [{ key: 'A', text: 'Yes' }, { key: 'B', text: 'No' }], rec: 'A' },
+    { item: 'DM-1', text: 'Q3?', options: [{ key: 'A', text: 'Yes' }, { key: 'B', text: 'No' }], rec: 'A' },
+  ], { bank: b, session: 'ses-ui' });
+
+  const calls = [];
+  const sendFn = msg => { calls.push(msg); return { ok: true }; };
+
+  const missingRole = answerQuestion(proj, 1, 'A', { source: 'ui', send: true, bank: b, sendFn });
+  assert.equal(missingRole.ok, true);
+  assert.equal(missingRole.sent, false);
+  assert.equal(calls.length, 0);
+
+  put(b, `.cache/roles/${proj}/dispatcher`, 'term-disp-ui\n');
+  const noSend = answerQuestion(proj, 2, 'B', { source: 'ui', send: false, bank: b, sendFn });
+  assert.equal(noSend.ok, true);
+  assert.equal(noSend.sent, false);
+  assert.equal(calls.length, 0);
+
+  const sent = answerQuestion(proj, 3, 'A', { source: 'ui', send: true, bank: b, sendFn });
+  assert.equal(sent.ok, true);
+  assert.equal(sent.sent, true);
+  assert.equal(sent.to, 'term-disp-ui');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].to, 'term-disp-ui');
+
+  ask(proj, { item: 'DM-1', text: 'Q4?', options: [{ key: 'A', text: 'Yes' }, { key: 'B', text: 'No' }], rec: 'A' }, { bank: b, session: 'ses-ui' });
+  const closed = closeSession(proj, 'ses-ui', { bank: b });
+  assert.equal(closed.closed, 1);
+  assert.equal(list(proj, { bank: b, status: 'open' }).length, 0);
 });
