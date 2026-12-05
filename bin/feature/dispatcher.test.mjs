@@ -144,8 +144,7 @@ test('dispatcher register (opencode-shaped): mints per-registration id without s
   ));
   assert.equal(rSameTabSameMinute.code, 0);
   const sidC = readDispatcherSession(proj, b)?.sessionId;
-  assert.equal(sidC, `reg-term-oc-b-${t0 + 5010}`);
-  assert.notEqual(sidC, sidB);
+  assert.equal(sidC, sidB);
 
   const botHome = join(tmp(), '.orca', 'bots', 'Dispatcher');
   const rLocal = await captureLogs(() => dispatcherMain(
@@ -159,4 +158,52 @@ test('dispatcher register (opencode-shaped): mints per-registration id without s
   const unskipped = await captureLogs(() => questionMain(['unskip', 'DM-1', '--project', proj], { bank: b, env: {} }));
   assert.equal(unskipped.code, 0);
   assert.equal(list(proj, { bank: b, status: 'open' })[0].session, sidLocal);
+});
+
+test('dispatcher register (no session env): same address reuses session id and keeps open questions; different address closes open as session đóng and keeps skipped', async () => {
+  const b = mkbank();
+  const proj = 'demo';
+  put(b, `work/${proj}/backlog/item-one.md`, itemContent({ key: 'DM-1', title: 'Item One' }));
+
+  const t0 = 1733385600000;
+  const r1 = await captureLogs(() => dispatcherMain(
+    ['register', '--project', proj],
+    { bank: b, env: { ORCA_TERMINAL_HANDLE: 'term_b' }, cwd: tmp(), now: t0 },
+  ));
+  assert.equal(r1.code, 0);
+  const sid1 = readDispatcherSession(proj, b)?.sessionId;
+  assert.equal(sid1, `reg-term_b-${t0}`);
+
+  const asked = await captureLogs(() => questionMain([
+    'ask', '--project', proj, '--item', 'DM-1',
+    '--q', 'Open on term_b?', '--opt', 'A:Yes', '--opt', 'B:No', '--rec', 'A',
+    '--q', 'Skipped on term_b?', '--opt', 'A:Yes', '--opt', 'B:No', '--rec', 'A',
+  ], { bank: b, env: {}, now: t0 + 100 }));
+  assert.equal(asked.code, 0);
+  await captureLogs(() => questionMain(['answer', '2', 'X', '--project', proj], { bank: b, env: {} }));
+
+  const r2 = await captureLogs(() => dispatcherMain(
+    ['register', '--project', proj],
+    { bank: b, env: { ORCA_TERMINAL_HANDLE: 'term_b' }, cwd: tmp(), now: t0 + 5000 },
+  ));
+  assert.equal(r2.code, 0);
+  assert.equal(readDispatcherSession(proj, b)?.sessionId, sid1);
+  assert.doesNotMatch(r2.out, /closed/);
+  assert.equal(list(proj, { bank: b, status: 'open' }).length, 1);
+  assert.equal(list(proj, { bank: b, status: 'skipped' }).length, 1);
+
+  const r3 = await captureLogs(() => dispatcherMain(
+    ['register', '--project', proj],
+    { bank: b, env: { ORCA_TERMINAL_HANDLE: 'term_c' }, cwd: tmp(), now: t0 + 9000 },
+  ));
+  assert.equal(r3.code, 0);
+  const sid3 = readDispatcherSession(proj, b)?.sessionId;
+  assert.equal(sid3, `reg-term_c-${t0 + 9000}`);
+  assert.notEqual(sid3, sid1);
+  assert.match(r3.out, /closed 1 open question\(s\)/);
+  assert.equal(list(proj, { bank: b, status: 'open' }).length, 0);
+  assert.equal(list(proj, { bank: b, status: 'skipped' }).length, 1);
+  const settled = list(proj, { bank: b, status: 'settled' });
+  assert.equal(settled.length, 1);
+  assert.equal(settled[0].source, 'session đóng');
 });

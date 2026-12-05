@@ -62,9 +62,11 @@ export function dispatcherMain(args = [], { bank = BANK, env = process.env, cwd 
     console.error('bank: dispatcher register: not in Orca (ORCA_TERMINAL_HANDLE empty) and not in a bot home');
     return 2;
   }
-  const epochMs = Number(now);
-  const sessionId = (parsed.session || sessionIdFromEnv(env) || `reg-${handle || 'local'}-${Number.isFinite(epochMs) ? epochMs : Date.now()}`).trim();
   const prev = readDispatcherSession(proj, bank);
+  const explicitSession = (parsed.session || '').trim() || sessionIdFromEnv(env);
+  const epochMs = Number(now);
+  const reusedSession = !explicitSession && prev?.address === address ? prev.sessionId : '';
+  const sessionId = explicitSession || reusedSession || `reg-${handle || 'local'}-${Number.isFinite(epochMs) ? epochMs : Date.now()}`;
   let closedCount = 0;
   if (prev?.sessionId && prev.sessionId !== sessionId) {
     closedCount = closeSession(prev.sessionId, { bank, proj, now }).closed;
