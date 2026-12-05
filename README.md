@@ -123,7 +123,7 @@ In a git repo, start a session in either CLI and ask "what memory bank rules do 
 Browse/delete bank files: `bank ui` opens http://127.0.0.1:4777 (localhost only).
 Delete moves files to `~/.cache/bank-ui-trash` (Restore in the page).
 The UI never commits: commit in `~/bank` yourself, then run `bank check`.
-Page: `bin/feature/serve.html`, edit and reload.
+Page: `bin/feature/serve.html`, styles in `bin/feature/ui/styles/`, edit and reload.
 
 ## 4. Daily use
 
