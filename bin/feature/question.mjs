@@ -5,9 +5,10 @@ import { project } from '../infra/git.mjs';
 import { orcaSend } from '../infra/orca.mjs';
 import { isProjectName, projectList } from '../entity/project.mjs';
 import { sessionProjects, defaultProject } from '../entity/session-projects.mjs';
-import { readDispatcherRole, readDispatcherSession, sessionIdFromEnv } from '../entity/role-map.mjs';
+import { readDispatcherSession, sessionIdFromEnv } from '../entity/role-map.mjs';
 import {
   answer,
+  answerQuestion,
   ask,
   closeSessionFromHook,
   formatCompactQuestion,
@@ -150,22 +151,11 @@ function answerVerb(proj, args, { bank, send, now }) {
     console.error('usage: bank question answer <n> <A|B|C|X|"text"> [--source ui|chat] [--no-send]');
     return 2;
   }
-  const res = answer(proj, n, rawAns, { bank, source, by, now });
+  const res = answerQuestion(proj, n, rawAns, { bank, source, by, now, send: !noSend, sendFn: send });
   if (res.ok === false) { console.error(`bank: question answer: ${res.error}`); return 2; }
-
   let sendNote = '';
-  if (source === 'ui' && !noSend) {
-    const addr = readDispatcherRole(proj, bank);
-    if (!addr) {
-      sendNote = '; not sent (no dispatcher role file)';
-    } else {
-      const ref = res.key || res.item ? ` [${res.key || res.item}]` : '';
-      const subject = res.status === 'skipped' ? `Skip #${n}${ref}` : `Answer #${n}${ref}`;
-      const body = `${n}${res.answer === 'X' ? 'X' : `: ${res.answer}`}\n${res.text}`;
-      const out = send({ to: addr, subject, body });
-      sendNote = out && out.ok === false ? `; not sent (${out.error || 'send failed'})` : `; sent to ${addr}`;
-    }
-  }
+  if (res.sent) sendNote = `; sent to ${res.to}`;
+  else if (res.sendReason && res.sendReason !== '--no-send') sendNote = `; not sent (${res.sendReason})`;
   console.log(`${res.status} #${n} -> ${res.answer} (${source})${sendNote}`);
   return 0;
 }

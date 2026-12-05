@@ -533,11 +533,12 @@ export function answerQuestion(proj, n, rawAnswer, { source = 'chat', send = fal
       sendReason = 'no dispatcher role file';
     } else {
       to = addr;
-      const body = `${n}: ${res.answer}`;
-      const subject = res.status === 'skipped' ? `Skip #${n}` : `Answer #${n}`;
+      const ref = res.key || res.item ? ` [${res.key || res.item}]` : '';
+      const subject = res.status === 'skipped' ? `Skip #${n}${ref}` : `Answer #${n}${ref}`;
+      const body = `${n}${res.answer === 'X' ? 'X' : `: ${res.answer}`}\n${res.text}`;
       try {
         const out = sendFn({ to: addr, subject, body });
-        if (out && out.ok === false) sendReason = out.error || 'orca send failed';
+        if (out && out.ok === false) sendReason = out.error || 'send failed';
         else sent = true;
       } catch (e) {
         sendReason = e instanceof Error ? e.message : String(e);
