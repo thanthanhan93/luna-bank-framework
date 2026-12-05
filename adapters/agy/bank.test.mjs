@@ -218,12 +218,15 @@ test('PostToolUse invoke_subagent and child Stop record dispatch and unit:done l
   assert.match(led.stdout, /agy\s+f11d454f\s+\?\s+\?\s+-\s+unit:done\s+child=f11d454f/);
 });
 
-test('bot home SessionStart: Reviewer bot gets subagent group and writes no stub; Dispatcher bot gets main set', async () => {
+test('bot home SessionStart: Reviewer bot gets subagent group and writes no stub; Dispatcher/Brainstormer bots get context: list; checkout keeps main set', async () => {
   const bank = fresh(), tr = writeTranscript(p1Records);
   const revCwd = join(home, '.orca', 'bots', 'Reviewer');
   const dispCwd = join(home, '.orca', 'bots', 'Dispatcher');
+  const brainCwd = join(home, '.orca', 'bots', 'Brainstormer');
+  const repo = mkrepo('agy-bot-checkout');
   mkdirSync(revCwd, { recursive: true });
   mkdirSync(dispCwd, { recursive: true });
+  mkdirSync(brainCwd, { recursive: true });
   mkdirSync(join(bank, 'rules/global'), { recursive: true });
   writeFileSync(join(bank, 'rules/global/g.md'), '---\nsource: x\ncreated: 2026-01-01\n---\nAGY BOT GLOBAL\n');
 
@@ -250,7 +253,28 @@ test('bot home SessionStart: Reviewer bot gets subagent group and writes no stub
     ORCA_AGENT_SESSION_ID: 'bot_agy_disp_1',
   }));
   const dispTexts = dispOut.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
-  assert.match(dispTexts, /# Bank glossary/);
+  assert.doesNotMatch(dispTexts, /# Bank glossary|# INDEX:/);
   assert.match(dispTexts, /# Memory bank protocol/);
   assert.match(dispTexts, /AGY BOT GLOBAL/);
+
+  const brainEv = { ...fixture('SessionStart-p3-worker', brainCwd), transcriptPath: tr };
+  const brainOut = JSON.parse(await invoke(bank, brainEv, {
+    ORCA_TERMINAL_HANDLE: undefined,
+    ORCA_AGENT_SESSION_ID: 'bot_agy_brain_1',
+  }));
+  const brainTexts = brainOut.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
+  assert.match(brainTexts, /# Bank glossary/);
+  assert.match(brainTexts, /# Memory bank protocol/);
+  assert.match(brainTexts, /AGY BOT GLOBAL/);
+  assert.doesNotMatch(brainTexts, /# INDEX:/);
+
+  const repoEv = { ...fixture('SessionStart-p3-worker', repo), transcriptPath: tr };
+  const repoOut = JSON.parse(await invoke(bank, repoEv, {
+    ORCA_TERMINAL_HANDLE: undefined,
+    ORCA_AGENT_SESSION_ID: 'bot_agy_repo_1',
+  }));
+  const repoTexts = repoOut.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
+  assert.match(repoTexts, /# Bank glossary/);
+  assert.match(repoTexts, /# Memory bank protocol/);
+  assert.match(repoTexts, /AGY BOT GLOBAL/);
 });

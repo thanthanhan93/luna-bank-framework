@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mkbank, mkrepo, run, runT, tmp } from '../testkit.mjs';
 import { readSessionProjects } from '../entity/session-projects.mjs';
 import { projectMain } from './project-cmd.mjs';
+import { rulesOutput, skillsOutput } from './context.mjs';
 
 /** @param {() => number} fn */
 function capture(fn) {
@@ -103,4 +104,26 @@ test('project CLI: wiring, bad subcommand, and missing bank', () => {
   const nb = runT(missing, 'project', 'show');
   assert.equal(nb.status, 2);
   assert.match(nb.stderr, /^bank: no bank at /);
+});
+
+test('project add: prints project rules and skills blocks following the added line', () => {
+  const bank = mkbank();
+  mkdirSync(join(bank, 'knowledge/proj-ctx'), { recursive: true });
+  mkdirSync(join(bank, 'rules/proj-ctx'), { recursive: true });
+  mkdirSync(join(bank, 'skills/proj-ctx/my-skill'), { recursive: true });
+  writeFileSync(join(bank, 'rules/proj-ctx/r1.md'), '---\nsource: s\ncreated: 2026-01-01\n---\nPROJ CTX RULE\n');
+  writeFileSync(join(bank, 'skills/proj-ctx/my-skill/SKILL.md'), '---\ndescription: proj ctx skill\n---\nbody\n');
+  const repo = mkrepo('proj-ctx');
+  const orcaResult = { repos: [{ displayName: 'proj-ctx', path: repo }] };
+  const env = { ORCA_AGENT_SESSION_ID: 'sess-ctx-1' };
+
+  const addRes = capture(() => projectMain(['add', 'proj-ctx'], { bank, env, orcaResult }));
+  assert.equal(addRes.code, 0, addRes.stderr);
+
+  const expectedRules = rulesOutput('proj-ctx', false, Infinity, bank).trim();
+  const expectedSkills = skillsOutput('proj-ctx', bank).trim();
+  const lines = addRes.stdout.split('\n');
+  assert.equal(lines[0], `added proj-ctx\t${repo}`);
+  const rest = lines.slice(1).join('\n').trim();
+  assert.equal(rest, `${expectedRules}\n\n${expectedSkills}`);
 });

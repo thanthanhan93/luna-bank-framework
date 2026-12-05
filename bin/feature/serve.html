@@ -87,6 +87,12 @@
   --part-rules: #fda4af;
   --part-index: #34d399;
   --part-skills: #fcd34d;
+
+  --role-dispatcher: #38bdf8;
+  --role-lead: #a78bfa;
+  --role-brainstormer: #fbbf24;
+  --role-owner: #34d399;
+  --role-ui: #94a3b8;
 }
 
 [data-theme=light] {
@@ -157,6 +163,12 @@
   --part-rules: #fb7185;
   --part-index: #059669;
   --part-skills: #f59e0b;
+
+  --role-dispatcher: #0284c7;
+  --role-lead: #7c3aed;
+  --role-brainstormer: #b45309;
+  --role-owner: #059669;
+  --role-ui: #64748b;
 }
 
 [data-theme=dark] {
@@ -231,6 +243,12 @@
   --part-rules: #fda4af;
   --part-index: #34d399;
   --part-skills: #fcd34d;
+
+  --role-dispatcher: #38bdf8;
+  --role-lead: #a78bfa;
+  --role-brainstormer: #fbbf24;
+  --role-owner: #34d399;
+  --role-ui: #9a9aa6;
 }
 
 [data-theme=terminal] {
@@ -309,6 +327,12 @@
   --part-rules: #ff8a80;
   --part-index: #a6e3a1;
   --part-skills: #ffd166;
+
+  --role-dispatcher: #8be9fd;
+  --role-lead: #bd93f9;
+  --role-brainstormer: #ffbd2e;
+  --role-owner: #39d353;
+  --role-ui: #7fb87a;
 }
 
 html, body {
@@ -491,7 +515,7 @@ nav.views button.on {
   border-radius: 10px;
   padding: 6px;
   box-shadow: 0 6px 20px #0003;
-  z-index: 20;
+  z-index: 50;
   min-width: 170px;
 }
 
@@ -2043,6 +2067,7 @@ table.fm tr:last-child td {
 }
 .parent-prog-chip:hover { filter: brightness(1.15); }
 .kcard-done { opacity: 0.72; }
+.kcard.active { border-color: var(--selected-border); background: var(--selected); box-shadow: var(--shadow-focus); }
 .kcard.dragging { opacity: 0.4; }
 .kanban-col.drop { outline: 2px dashed var(--primary); outline-offset: -2px; }
 .kcard .par { font-size: 11px; color: var(--text-muted); }
@@ -2063,6 +2088,132 @@ table.fm tr:last-child td {
 .worker-role { font-weight: 600; font-family: var(--font-mono); color: var(--text); }
 .worker-wt { font-size: 10px; font-family: var(--font-mono); color: var(--text-faint); overflow-wrap: anywhere; }
 .w-st-done { color: var(--state-done); }
+
+.chip-pr { background: var(--pill-docs-bg); color: var(--pill-docs-text); border-color: color-mix(in srgb, var(--pill-docs-text) 30%, transparent); font-family: var(--font-mono); }
+.chip-ref { background: var(--primary-light); color: var(--primary); border-color: var(--primary-border); font-family: var(--font-mono); cursor: pointer; }
+.chip-ref:hover { filter: brightness(1.15); }
+.chip-ctx { background: var(--bg-subtle); color: var(--text-muted); border-color: var(--border); font-family: var(--font-mono); }
+
+.drawer-backdrop {
+  position: fixed; inset: 52px 0 0 0; background: rgba(0, 0, 0, 0.35);
+  opacity: 0; pointer-events: none; transition: opacity 0.18s var(--ease); z-index: 30;
+}
+.drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+.drawer {
+  position: fixed; top: 52px; right: 0; bottom: 0; width: min(620px, 92vw);
+  background: var(--bg); border-left: 1px solid var(--border); box-shadow: var(--shadow-md);
+  transform: translateX(100%); transition: transform 0.22s var(--ease); z-index: 40;
+  display: flex; flex-direction: column; min-height: 0;
+}
+.drawer.open { transform: translateX(0); }
+.drawer-head {
+  padding: 14px 18px; border-bottom: 1px solid var(--border); background: var(--side-bg);
+  display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
+}
+.drawer-head-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.drawer-key-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.item-key { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--primary); }
+.drawer-close {
+  border: 1px solid var(--border); background: var(--card-bg); color: var(--text-muted);
+  width: 28px; height: 28px; border-radius: var(--radius-sm); cursor: pointer; font-size: 14px;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.drawer-close:hover { color: var(--text); border-color: var(--primary-border); }
+.drawer-title { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.015em; line-height: 1.3; }
+.breadcrumb { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); font-family: var(--font-mono); }
+.breadcrumb button { border: 0; background: none; padding: 0; font: inherit; color: var(--primary); cursor: pointer; text-decoration: underline; }
+.drawer-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 18px 28px; display: flex; flex-direction: column; gap: 16px; }
+.intent-box {
+  background: var(--primary-light); border: 1px solid var(--primary-border); border-left: 4px solid var(--primary);
+  border-radius: var(--radius-md); padding: 10px 12px; font-size: 13px; line-height: 1.5; color: var(--text);
+}
+.intent-lbl { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--primary); margin-bottom: 4px; display: block; }
+.sec { display: flex; flex-direction: column; gap: 8px; }
+.sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--border-subtle); padding-bottom: 6px; }
+.sec-title { margin: 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+.children-list { display: flex; flex-direction: column; gap: 4px; }
+.child-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 10px; border-radius: var(--radius-sm); background: var(--bg-subtle); border: 1px solid var(--border-subtle);
+  font-size: 12.5px; cursor: pointer;
+}
+.child-row:hover { border-color: var(--primary-border); background: var(--hover); }
+.child-row.is-done { opacity: 0.68; cursor: default; }
+.child-row-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.child-key { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--primary); flex-shrink: 0; }
+.todo-prog { display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-family: var(--font-mono); color: var(--text-muted); }
+.todo-bar { width: 90px; height: 6px; border-radius: var(--radius-full); background: var(--bg-subtle); border: 1px solid var(--border-subtle); overflow: hidden; }
+.todo-bar > i { display: block; height: 100%; background: var(--state-done); }
+.todo-list { display: flex; flex-direction: column; gap: 6px; }
+.todo-item {
+  display: flex; align-items: flex-start; gap: 8px; padding: 7px 10px; border-radius: var(--radius-md);
+  background: var(--card-bg); border: 1px solid var(--border-subtle); font-size: 12.5px; line-height: 1.45;
+  cursor: pointer; transition: border-color 0.12s var(--ease);
+}
+.todo-item:hover { border-color: var(--primary-border); }
+.todo-item.done { opacity: 0.68; }
+.todo-box {
+  width: 15px; height: 15px; border-radius: 4px; border: 1.5px solid var(--border); flex-shrink: 0; margin-top: 2px;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800;
+}
+.todo-item.done .todo-box { background: var(--state-done); border-color: var(--state-done); color: #090d16; }
+.todo-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.todo-text { color: var(--text); overflow-wrap: anywhere; }
+.todo-more { font-size: 11px; color: var(--primary); font-weight: 600; margin-left: 4px; }
+.todo-tests {
+  align-self: flex-start; font-size: 11px; font-family: var(--font-mono); padding: 2px 7px; border-radius: var(--radius-sm);
+  background: var(--bg-subtle); border: 1px solid var(--border); color: var(--text-muted); overflow-wrap: anywhere;
+}
+.owner-pin {
+  background: var(--warn-bg); border: 1px solid var(--warn-border); border-left: 4px solid var(--state-parked);
+  border-radius: var(--radius-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px;
+}
+.owner-pin-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--warn-text); }
+.owner-pin-body { font-size: 12.5px; line-height: 1.45; color: var(--text); }
+.c-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.c-filters { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.f-btn {
+  font: inherit; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: var(--radius-full);
+  border: 1px solid var(--border); background: var(--bg-subtle); color: var(--text-muted); cursor: pointer;
+}
+.f-btn:hover { border-color: var(--primary-border); color: var(--text); }
+.f-btn.on { background: var(--primary-light); color: var(--primary); border-color: var(--primary-border); }
+.timeline { display: flex; flex-direction: column; gap: 12px; }
+.day-group { display: flex; flex-direction: column; gap: 6px; }
+.day-hdr { font-size: 11px; font-weight: 700; font-family: var(--font-mono); color: var(--text-faint); display: flex; align-items: center; gap: 8px; }
+.day-hdr::after { content: ""; flex: 1; height: 1px; background: var(--border-subtle); }
+.c-row {
+  position: relative; padding: 7px 10px 7px 12px; border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle); background: var(--card-bg);
+  display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; line-height: 1.45;
+}
+.c-row.is-event { padding: 4px 8px; background: transparent; border-color: transparent; font-size: 11.5px; color: var(--text-muted); }
+.c-row.is-result { border-color: var(--primary-border); background: color-mix(in srgb, var(--primary) 6%, var(--card-bg)); border-left: 3px solid var(--state-done); }
+.c-row.is-order { border-color: var(--warn-border); background: color-mix(in srgb, var(--warn-bg) 55%, var(--card-bg)); border-left: 3px solid var(--state-parked); }
+.c-meta { display: flex; align-items: center; gap: 7px; font-size: 11px; flex-wrap: wrap; }
+.c-time { font-family: var(--font-mono); color: var(--text-faint); font-size: 10.5px; }
+.c-author { font-weight: 700; font-family: var(--font-mono); font-size: 11px; }
+.role-dispatcher { color: var(--role-dispatcher); }
+.role-claude-lead, .role-lead { color: var(--role-lead); }
+.role-brainstormer { color: var(--role-brainstormer); }
+.role-owner, .role-user { color: var(--role-owner); }
+.role-bank-ui { color: var(--role-ui); }
+.c-kind-tag { font-size: 9.5px; font-weight: 700; text-transform: uppercase; padding: 1px 5px; border-radius: 4px; }
+.tag-result { background: var(--pill-work-bg); color: var(--pill-work-text); }
+.tag-order { background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--warn-border); }
+details.notes-box { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-subtle); overflow: hidden; flex-shrink: 0; }
+details.notes-box summary {
+  position: static; background: transparent; border-radius: 0;
+  padding: 9px 12px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+  color: var(--text-muted); cursor: pointer; user-select: none; display: flex; align-items: center; justify-content: space-between;
+}
+details.notes-box summary::before { content: none; display: none; }
+details.notes-box summary:hover { color: var(--text); background: var(--hover); }
+.notes-content { padding: 10px 14px; border-top: 1px solid var(--border-subtle); font-size: 12.5px; line-height: 1.5; display: flex; flex-direction: column; gap: 6px; background: var(--card-bg); }
+.notes-content ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
+.notes-sub { font-weight: 700; font-size: 12px; color: var(--primary); margin-top: 6px; list-style: none; margin-left: -14px; }
+.drawer code { font-family: var(--font-mono); font-size: 11.5px; background: var(--code-bg); padding: 1px 4px; border-radius: 4px; border: 1px solid var(--code-border); }
+.drawer-error { padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--danger-border); background: var(--danger-bg); color: var(--danger); font-size: 13px; line-height: 1.45; }
 .w-st-run { color: var(--primary); }
 .w-st-fail { color: var(--danger); font-weight: 600; }
 .group-label { font-size: 11px; font-weight: 700; color: var(--text-muted); margin: 4px 2px 0; }
@@ -2333,6 +2484,8 @@ table.fm td:first-child {
   </aside>
   <main id=r><div class=empty><p class=m>Pick a file on the left to read it.</p></div></main>
 </div>
+<div class="drawer-backdrop" id="kb-backdrop"></div>
+<aside class="drawer" id="kb-drawer" aria-hidden="true"></aside>
 <script>
 const $ = id => document.getElementById(id), qp = encodeURIComponent;
 const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
@@ -2442,6 +2595,7 @@ function setActiveView(view) {
   if (view !== prev) {
     setSide(isAutoCollapseView(view) ? true : panelState.collapsed);
   }
+  if (view !== 'kanban' && drawerPath) closeDrawer();
 }
 
 function formatAge(ms) {
@@ -2651,6 +2805,7 @@ async function fetchRefs() {
 const sc = f => f.p.split('/')[1];
 const chip = (txt, cls) => el('span', txt, 'chip ' + (cls || ''));
 const KANBAN_STATES = ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done'];
+const itemIdOf = f => f.p.split('/').pop().replace(f.p.includes('/backlog/done/') ? /(?:-\d{4}-\d{2}-\d{2})?\.md$/ : /\.md$/, '');
 const isBacklogItem = f => /^work\/[^/]+\/backlog\//.test(f.p) && f.state !== undefined;
 const itemStateOf = f => KANBAN_STATES.includes(f.status) ? f.status : 'triage';
 const flagChips = f => (f.flags || []).map(x => chip(x, x.startsWith('gh as of') ? 'chip-gh-stale' : 'chip-' + x.split(':')[0]));
@@ -2958,7 +3113,8 @@ function buildRefs(f) {
   return det;
 }
 
-async function show(p) {
+async function show(p, opts) {
+  if (opts?.fromKanban) fromKanban = true;
   const f = S.files.find(x => x.p === p); if (!f) return;
   cur = p; opened.add(topDir(f)); opened.add(f.dir);
   setActiveView('files');
@@ -3317,7 +3473,7 @@ function workerBoxEl(lead) {
 
 function kanbanCard(f) {
   const st = itemStateOf(f), flags = f.flags || [];
-  const id = f.p.split('/').pop().replace(f.p.includes('/backlog/done/') ? /(?:-\d{4}-\d{2}-\d{2})?\.md$/ : /\.md$/, ''), proj = sc(f);
+  const id = itemIdOf(f), proj = sc(f);
   const kids = S.files.filter(x => isBacklogItem(x) && sc(x) === proj && x.parent === id);
   const totalKids = kids.length, doneKids = kids.filter(x => itemStateOf(x) === 'done').length;
   let cls = 'kcard';
@@ -3325,15 +3481,16 @@ function kanbanCard(f) {
   if (totalKids > 0) cls += ' kcard-parent';
   if (st === 'blocked') cls += ' kcard-blocked';
   if (st === 'done') cls += ' kcard-done';
+  if (drawerPath === f.p) cls += ' active';
   const card = el('div', null, cls);
   card.title = f.p; card.tabIndex = 0; card.setAttribute('role', 'button');
-  card.onclick = () => { fromKanban = true; show(f.p); };
+  card.onclick = () => openDrawer(f.p);
   if (st !== 'done') {
     card.draggable = true;
     card.ondragstart = e => { e.dataTransfer.setData('text/plain', f.p); e.dataTransfer.effectAllowed = 'move'; card.classList.add('dragging'); };
     card.ondragend = () => card.classList.remove('dragging');
   }
-  card.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fromKanban = true; show(f.p); } };
+  card.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDrawer(f.p); } };
   if (totalKids > 0) {
     const top = el('div', null, 'kcard-parent-top');
     const prog = el('button', `${doneKids}/${totalKids} done`, 'parent-prog-chip');
@@ -3374,6 +3531,406 @@ function kanbanCard(f) {
   card.append(meta);
   return card;
 }
+
+let drawerPath = null, drawerParsed = null, commentOrder = 'newest', authorFilter = 'all';
+const expandedTodos = new Set();
+
+function firstSentence(text) {
+  if (!text) return '';
+  const m = text.match(/^(.+?[.!?])(?:\s|$)/);
+  if (m && m[1].length >= 24) return m[1];
+  const semi = text.indexOf('; ');
+  if (semi > 24 && semi < 140) return text.slice(0, semi);
+  return text.length > 130 ? text.slice(0, 127) + '…' : text;
+}
+
+function parseTodo(rawText) {
+  const m = rawText.match(/^(.*?)(?:;\s*|\s+)(Tests:\s*.+|result:\s*.+)$/i);
+  const main = m ? m[1].trim() : rawText;
+  const tests = m ? m[2].trim() : '';
+  const short = firstSentence(main);
+  return { main, short, hasMore: short.length < main.length, tests };
+}
+
+function parseComment(rawLine, idx) {
+  const s = rawLine.replace(/^-\s*/, '').trim();
+  let date = 'undated', time = '', author = 'note', text = s;
+  let m = s.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})\s+([^:]+):\s*(.*)$/);
+  if (m) {
+    date = m[1]; time = m[2]; author = m[3].trim(); text = m[4].trim();
+  } else {
+    m = s.match(/^([A-Za-z0-9_-]+)\s+(\d{4}-\d{2}-\d{2}):\s*(.*)$/);
+    if (m) {
+      author = m[1].trim().toLowerCase(); date = m[2]; text = m[3].trim();
+    }
+  }
+  const role = author.toLowerCase().replace(/\s+/g, '-');
+  const isOrder = role === 'owner' || role === 'user' || /^owner order/i.test(text);
+  const isEvent = !isOrder && (
+    /^assignee\s+/i.test(text) ||
+    /^lead (re-)?dispatched/i.test(text) ||
+    /^lead dispatch starting/i.test(text) ||
+    /^moved to /i.test(text)
+  );
+  const isResult = !isOrder && !isEvent && /\b(PR\s*#?\d+\s+open(ed)?|APPROVE|tests?\s+green|full suite (passed|green))\b/i.test(text);
+  return { idx, date, time, author, role, text, isOrder, isEvent, isResult };
+}
+
+function parseItemMarkdown(text) {
+  const fm = {};
+  let body = text;
+  const fmMatch = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  if (fmMatch) {
+    for (const l of fmMatch[1].split(/\r?\n/)) {
+      const kv = l.match(/^([\w-]+):\s*(.*)$/);
+      if (kv) fm[kv[1]] = kv[2].trim();
+    }
+    body = text.slice(fmMatch[0].length);
+  }
+  let title = '', intent = '', parent = '', sec = 'head', inTodo = false;
+  const todos = [], notes = [], comments = [];
+  for (const line of body.split(/\r?\n/)) {
+    const h2 = line.match(/^##\s+(.+)$/);
+    if (h2) {
+      const name = h2[1].trim().toLowerCase();
+      sec = name === 'notes' ? 'notes' : name === 'comments' ? 'comments' : 'other';
+      inTodo = false;
+      continue;
+    }
+    if (sec === 'head') {
+      if (!title) {
+        const h1 = line.match(/^#\s+(.+)$/);
+        if (h1) { title = h1[1].trim(); continue; }
+      }
+      if (/^Todo:[ \t]*$/i.test(line.trim())) { inTodo = true; continue; }
+      if (inTodo) {
+        const tm = line.match(/^\s*(?:[-*]|\d+[.)])\s+\[([ xX])\]\s+(.*)$/);
+        if (tm) { todos.push({ done: tm[1].toLowerCase() === 'x', text: tm[2].trim() }); continue; }
+        if (line.trim()) inTodo = false;
+      }
+      const im = line.match(/^Intent:\s*(.+)$/i);
+      if (im) { intent = im[1].trim(); continue; }
+      const pm = line.match(/^Parent:\s*(.+)$/i);
+      if (pm) { parent = pm[1].trim(); continue; }
+    } else if (sec === 'notes') {
+      const tr = line.trim();
+      if (!tr) continue;
+      notes.push(tr.startsWith('### ') ? tr : tr.replace(/^[-*]\s+/, ''));
+    } else if (sec === 'comments') {
+      const tr = line.trim();
+      if (tr) comments.push(tr);
+    }
+  }
+  return { fm, title, intent, parent, todos, notes, comments };
+}
+
+function appendChips(parent, text, proj) {
+  const re = /`([^`]+)`|\b(PR\s*#?\d+)\b|\b(LBF-\d+)\b|\b(ctx_[a-z0-9]+)\b/g;
+  let last = 0, m;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) parent.append(text.slice(last, m.index));
+    if (m[1] !== undefined) {
+      parent.append(el('code', m[1]));
+    } else if (m[2] !== undefined) {
+      parent.append(chip(m[2], 'chip-pr'));
+    } else if (m[3] !== undefined) {
+      const key = m[3];
+      const target = S.files.find(x => isBacklogItem(x) && sc(x) === proj && x.key === key) || S.files.find(x => isBacklogItem(x) && x.key === key);
+      if (target) {
+        const b = el('button', key, 'chip chip-ref');
+        b.type = 'button';
+        b.onclick = e => { e.stopPropagation(); openDrawer(target.p); };
+        parent.append(b);
+      } else {
+        parent.append(chip(key, 'chip-ctx'));
+      }
+    } else if (m[4] !== undefined) {
+      parent.append(chip(m[4], 'chip-ctx'));
+    }
+    last = re.lastIndex;
+  }
+  if (last < text.length) parent.append(text.slice(last));
+}
+
+function syncCardActive() {
+  const r = $('r');
+  if (!r) return;
+  for (const c of r.querySelectorAll('.kcard')) c.classList.toggle('active', c.title === drawerPath);
+}
+
+function closeDrawer() {
+  drawerPath = null;
+  drawerParsed = null;
+  const d = $('kb-drawer'), bd = $('kb-backdrop');
+  if (d) { d.classList.remove('open'); d.setAttribute('aria-hidden', 'true'); d.replaceChildren(); }
+  if (bd) bd.classList.remove('open');
+  syncCardActive();
+}
+
+async function openDrawer(p) {
+  drawerPath = p;
+  drawerParsed = null;
+  authorFilter = 'all';
+  const d = $('kb-drawer'), bd = $('kb-backdrop');
+  if (d) { d.classList.add('open'); d.setAttribute('aria-hidden', 'false'); }
+  if (bd) bd.classList.add('open');
+  syncCardActive();
+  try {
+    const res = await api('/api/file?p=' + qp(p));
+    if (!res.ok) {
+      const msg = await res.text().catch(() => '');
+      throw new Error(msg.trim() || `HTTP ${res.status}`);
+    }
+    const text = await res.text();
+    if (drawerPath !== p) return;
+    drawerParsed = parseItemMarkdown(text);
+    renderDrawer();
+  } catch (err) {
+    if (drawerPath !== p) return;
+    renderDrawerError(err instanceof Error ? err.message : String(err));
+  }
+}
+
+function drawerHead(f, p) {
+  const proj = sc(f);
+  const st = itemStateOf(f);
+  const fm = p?.fm || {};
+  const key = f.key || fm.key || '';
+  const kind = f.kind || fm.kind || '';
+  const assignee = f.assignee || fm.assignee || '';
+  const pr = typeof f.pr === 'number' ? f.pr : (fm.pr && /^\d+$/.test(fm.pr) ? Number(fm.pr) : null);
+  const dispatch = fm.dispatch || '';
+  const parentId = f.parent || p?.parent || '';
+  const parentFile = parentId ? (S.files.find(x => isBacklogItem(x) && sc(x) === proj && itemIdOf(x) === parentId) || S.files.find(x => isBacklogItem(x) && itemIdOf(x) === parentId)) : null;
+
+  const head = el('div', null, 'drawer-head');
+  const headTop = el('div', null, 'drawer-head-top');
+  const keyRow = el('div', null, 'drawer-key-row');
+  if (key) keyRow.append(el('span', key, 'item-key'));
+  keyRow.append(chip(st, 'chip-' + st.replace(/ /g, '-')));
+  if (kind) keyRow.append(chip(kind, 'chip-t chip-t-' + kind));
+  if (assignee) keyRow.append(chip('@' + assignee, 'chip-assignee'));
+  if (pr !== null) keyRow.append(chip('PR ' + pr, 'chip-pr'));
+  if (dispatch) keyRow.append(chip(dispatch, 'chip-ctx'));
+  const closeBtn = el('button', '✕', 'drawer-close');
+  closeBtn.id = 'closeDrawerBtn';
+  closeBtn.type = 'button';
+  closeBtn.title = 'Close (Esc)';
+  closeBtn.onclick = closeDrawer;
+  headTop.append(keyRow, closeBtn);
+  head.append(headTop, el('h3', f.title || p?.title || rowName(f, false), 'drawer-title'));
+  if (parentId) {
+    const crumb = el('div', null, 'breadcrumb');
+    crumb.append(el('span', 'Parent:'));
+    if (parentFile) {
+      const pLabel = parentFile.key ? `${parentFile.key} · ${parentFile.title || itemIdOf(parentFile)}` : (parentFile.title || parentId);
+      const pb = el('button', pLabel);
+      pb.type = 'button';
+      pb.onclick = e => { e.stopPropagation(); openDrawer(parentFile.p); };
+      crumb.append(pb);
+    } else {
+      crumb.append(el('span', parentId));
+    }
+    head.append(crumb);
+  }
+  return head;
+}
+
+function renderDrawerError(msg) {
+  const d = $('kb-drawer');
+  if (!d || !drawerPath) return;
+  const f = S.files.find(x => x.p === drawerPath);
+  const head = f ? drawerHead(f, null) : (() => {
+    const h = el('div', null, 'drawer-head');
+    const top = el('div', null, 'drawer-head-top');
+    const closeBtn = el('button', '✕', 'drawer-close');
+    closeBtn.id = 'closeDrawerBtn'; closeBtn.type = 'button'; closeBtn.title = 'Close (Esc)';
+    closeBtn.onclick = closeDrawer;
+    top.append(el('span', drawerPath, 'item-key'), closeBtn);
+    h.append(top);
+    return h;
+  })();
+  const body = el('div', null, 'drawer-body');
+  body.append(el('div', `Failed to load item${msg ? ': ' + msg : '.'}`, 'drawer-error'));
+  d.replaceChildren(head, body);
+}
+
+function renderDrawer() {
+  const d = $('kb-drawer');
+  if (!d || !drawerPath || !drawerParsed) return;
+  const f = S.files.find(x => x.p === drawerPath);
+  if (!f) { closeDrawer(); return; }
+
+  const p = drawerParsed;
+  const proj = sc(f);
+  const id = itemIdOf(f);
+  const kids = S.files.filter(x => isBacklogItem(x) && sc(x) === proj && x.parent === id);
+  const doneKids = kids.filter(k => itemStateOf(k) === 'done').length;
+
+  const head = drawerHead(f, p);
+
+  const body = el('div', null, 'drawer-body');
+  if (p.intent) {
+    const ibox = el('div', null, 'intent-box');
+    ibox.append(el('span', 'Intent', 'intent-lbl'));
+    const idiv = el('div');
+    appendChips(idiv, p.intent, proj);
+    ibox.append(idiv);
+    body.append(ibox);
+  }
+
+  if (kids.length) {
+    const sec = el('div', null, 'sec');
+    const sh = el('div', null, 'sec-head');
+    sh.append(el('h4', 'Children', 'sec-title'), el('span', `${doneKids}/${kids.length} done`, 'parent-prog-chip'));
+    const clist = el('div', null, 'children-list');
+    for (const k of kids) {
+      const kst = itemStateOf(k);
+      const isDone = kst === 'done';
+      const row = el('div', null, 'child-row' + (isDone ? ' is-done' : ''));
+      const left = el('div', null, 'child-row-left');
+      if (k.key) left.append(el('span', k.key, 'child-key'));
+      left.append(el('span', k.title || itemIdOf(k)));
+      row.append(left, chip(kst, 'chip-' + kst.replace(/ /g, '-')));
+      if (!isDone) row.onclick = e => { e.stopPropagation(); openDrawer(k.p); };
+      clist.append(row);
+    }
+    sec.append(sh, clist);
+    body.append(sec);
+  }
+
+  if (p.todos.length) {
+    const doneTodos = p.todos.filter(t => t.done).length;
+    const pct = Math.round((doneTodos / p.todos.length) * 100);
+    const sec = el('div', null, 'sec');
+    const sh = el('div', null, 'sec-head');
+    const prog = el('div', null, 'todo-prog');
+    const bar = el('span', null, 'todo-bar');
+    const fill = el('i');
+    fill.style.width = pct + '%';
+    bar.append(fill);
+    prog.append(el('span', `${doneTodos}/${p.todos.length}`), bar);
+    sh.append(el('h4', 'Todo', 'sec-title'), prog);
+    const tlist = el('div', null, 'todo-list');
+    p.todos.forEach((t, idx) => {
+      const pt = parseTodo(t.text);
+      const tk = `${drawerPath}:${idx}`;
+      const isExp = expandedTodos.has(tk);
+      const itemEl = el('div', null, 'todo-item' + (t.done ? ' done' : ''));
+      itemEl.setAttribute('data-todo-key', tk);
+      itemEl.onclick = () => {
+        if (expandedTodos.has(tk)) expandedTodos.delete(tk); else expandedTodos.add(tk);
+        renderDrawer();
+      };
+      const tbody = el('div', null, 'todo-body');
+      const ttxt = el('div', null, 'todo-text');
+      appendChips(ttxt, isExp ? pt.main : pt.short, proj);
+      if (pt.hasMore) ttxt.append(el('span', isExp ? 'less' : 'more', 'todo-more'));
+      tbody.append(ttxt);
+      if (pt.tests) tbody.append(el('span', pt.tests, 'todo-tests'));
+      itemEl.append(el('span', t.done ? '✓' : '', 'todo-box'), tbody);
+      tlist.append(itemEl);
+    });
+    sec.append(sh, tlist);
+    body.append(sec);
+  }
+
+  const parsedComments = p.comments.map((c, i) => parseComment(c, i));
+  if (parsedComments.length) {
+    const orders = parsedComments.filter(c => c.isOrder);
+    const latestOrder = orders.length ? orders[orders.length - 1] : null;
+    const authors = ['all', ...new Set(parsedComments.map(c => c.role))];
+    let filtered = parsedComments.filter(c => authorFilter === 'all' || c.role === authorFilter);
+    if (commentOrder === 'newest') filtered = [...filtered].reverse();
+
+    const groups = [];
+    for (const c of filtered) {
+      let g = groups.find(x => x.date === c.date);
+      if (!g) { g = { date: c.date, items: [] }; groups.push(g); }
+      g.items.push(c);
+    }
+
+    const sec = el('div', null, 'sec');
+    const sh = el('div', null, 'sec-head');
+    const obtn = el('button', commentOrder === 'newest' ? 'Newest first ↓' : 'Oldest first ↑', 'btn btn-sm');
+    obtn.id = 'toggleOrderBtn';
+    obtn.type = 'button';
+    obtn.onclick = () => { commentOrder = commentOrder === 'newest' ? 'oldest' : 'newest'; renderDrawer(); };
+    sh.append(el('h4', `Comments (${parsedComments.length})`, 'sec-title'), obtn);
+    sec.append(sh);
+
+    if (latestOrder) {
+      const pin = el('div', null, 'owner-pin');
+      const phdr = el('div', null, 'owner-pin-hdr');
+      phdr.append(el('span', 'Current owner order'), el('span', `${latestOrder.date}${latestOrder.time ? ' ' + latestOrder.time : ''} · ${latestOrder.author}`));
+      const pbody = el('div', null, 'owner-pin-body');
+      appendChips(pbody, latestOrder.text, proj);
+      pin.append(phdr, pbody);
+      sec.append(pin);
+    }
+
+    const ctrl = el('div', null, 'c-controls');
+    const flt = el('div', null, 'c-filters');
+    for (const a of authors) {
+      const fb = el('button', a, 'f-btn' + (authorFilter === a ? ' on' : ''));
+      fb.type = 'button';
+      fb.setAttribute('data-filter-author', a);
+      fb.onclick = () => { authorFilter = a; renderDrawer(); };
+      flt.append(fb);
+    }
+    ctrl.append(flt);
+    sec.append(ctrl);
+
+    const tl = el('div', null, 'timeline');
+    for (const g of groups) {
+      const dg = el('div', null, 'day-group');
+      dg.append(el('div', g.date, 'day-hdr'));
+      for (const c of g.items) {
+        const row = el('div', null, 'c-row' + (c.isEvent ? ' is-event' : '') + (c.isResult ? ' is-result' : '') + (c.isOrder ? ' is-order' : ''));
+        const meta = el('div', null, 'c-meta');
+        if (c.time) meta.append(el('span', c.time, 'c-time'));
+        meta.append(el('span', c.author, 'c-author role-' + c.role));
+        if (c.isOrder) meta.append(el('span', 'Owner order', 'c-kind-tag tag-order'));
+        if (c.isResult) meta.append(el('span', 'Result', 'c-kind-tag tag-result'));
+        const cbody = el('div');
+        appendChips(cbody, c.text, proj);
+        row.append(meta, cbody);
+        dg.append(row);
+      }
+      tl.append(dg);
+    }
+    sec.append(tl);
+    body.append(sec);
+  }
+
+  if (p.notes.length) {
+    const det = el('details', null, 'notes-box');
+    const sum = el('summary');
+    const hint = el('span', 'click to expand');
+    hint.style.fontSize = '11px'; hint.style.fontWeight = '500'; hint.style.textTransform = 'none';
+    sum.append(el('span', `Notes (${p.notes.length})`), hint);
+    const nc = el('div', null, 'notes-content');
+    const ul = el('ul');
+    for (const n of p.notes) {
+      if (n.startsWith('### ')) {
+        ul.append(el('li', n.slice(4), 'notes-sub'));
+      } else {
+        const li = el('li');
+        appendChips(li, n, proj);
+        ul.append(li);
+      }
+    }
+    nc.append(ul);
+    det.append(sum, nc);
+    body.append(det);
+  }
+
+  d.replaceChildren(head, body);
+}
+
+const kbBackdrop = $('kb-backdrop');
+if (kbBackdrop) kbBackdrop.onclick = closeDrawer;
+document.addEventListener?.('keydown', e => { if (e.key === 'Escape' && drawerPath) closeDrawer(); });
 
 async function moveCard(p, st) {
   const f = S.files.find(x => x.p === p);

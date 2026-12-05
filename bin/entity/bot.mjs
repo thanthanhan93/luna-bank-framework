@@ -1,8 +1,8 @@
-// Orca role-bot table, SOUL.md rendering, and bank memory paths. Used by: bin/feature/setup-bots.mjs, bin/entity/role-map.mjs.
+// Orca role-bot table, SOUL.md rendering, context list, and bank memory paths. Used by: bin/feature/setup-bots.mjs, bin/entity/role-map.mjs, bin/feature/context.mjs.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cfg } from '../infra/config.mjs';
-import { bodyOf } from '../infra/frontmatter.mjs';
+import { bodyOf, parse } from '../infra/frontmatter.mjs';
 import { BANK, HOME, ROOT } from '../infra/roots.mjs';
 
 export const BOTS = [
@@ -27,4 +27,15 @@ export function renderSoul(name) {
   if (!bot) throw new Error(`unknown bot: ${name}`);
   const raw = readFileSync(join(ROOT, bot.behaviour), 'utf8');
   return `# ${bot.title}\n\n${bodyOf(raw).trim()}\n`;
+}
+
+/** @param {string} name @returns {string[] | null} */
+export function botContext(name) {
+  const bot = BOTS.find(b => b.name === name);
+  if (!bot) return null;
+  const { fm } = parse(readFileSync(join(ROOT, bot.behaviour), 'utf8'));
+  if (!fm || !Object.hasOwn(fm, 'context')) return null;
+  if (Array.isArray(fm.context)) return fm.context.map((/** @type {unknown} */ s) => String(s).trim()).filter(Boolean);
+  if (typeof fm.context === 'string') return fm.context.split(',').map(s => s.trim()).filter(Boolean);
+  return null;
 }

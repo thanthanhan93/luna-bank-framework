@@ -33,6 +33,7 @@ The terminal commands (`/dispatcher`, `/brainstormer`) stay backward compatible 
 - **Declared at start, extendable:** the user names the chat's projects when it opens and adds a project when the work touches it.
 - **Picked by approximate name:** the bot shows the project list from `orca repo list`, matched to bank projects by path, not by Orca name (Orca repo `cd-morpheus` points at folder `da-etl-catalogue-discovery`).
 - **Kept in bank `.cache`:** the session registers its projects through a bank command, so a guard can read the list.
+- **Project context from `bank project add`:** `bank project add <name>` prints `<name>`'s rules and skills right after registering so every CLI shows them; if compaction drops them, the bot runs `bank project show` and adds again.
 - **Guard:** an edit outside the listed projects is blocked, and the guard suggests the command that adds the project for the user to approve.
 - **Bank takes the project from the session:** bank commands and start hooks read the session's project list; the current directory alone gives no project in a bot, which starts in `~/.orca/bots/<name>` (`bin/infra/git.mjs:19-23`).
 
@@ -59,6 +60,7 @@ Rule (owner 2026-12-03): what does not change at run time belongs to the framewo
 ## Memory
 
 - **Bank is the only memory:** rules, skills and knowledge stay in the bank; each role gets its part at load time through the role filter in `docs/spec/memory/role-context.md`.
+- **`context:` list per bot:** each bot behaviour file (`prompts/bots/dispatcher.md`, `prompts/bots/brainstormer.md`) declares a `context:` frontmatter list naming the bank parts its `SessionStart` hook injects (Dispatcher: `rules, skills, protocol`; Brainstormer: `rules, skills, protocol, glossary`); `bank setup` strips the frontmatter when rendering `SOUL.md`. Sessions in a checkout, Orca workers, and the Reviewer bot keep their existing behaviour.
 - **No per-bot split of rules and skills yet:** on 2026-12-03, 1 of 40 bank rules names lead and 1 names reviewer.
 - **Bot memory in the bank:** each bot's `MEMORY.md` and `memory/` folder are stored in the bank and linked into `~/.orca/bots/<name>/`, so `bank sync` carries them to another machine; they hold pointers, not lessons.
 
@@ -86,6 +88,10 @@ The `agy` injection timeout recorded as P13 in `docs/spec/memory/role-context.md
 - **Bot-private memory holding lessons:** curate cannot see it and other roles cannot reuse it.
 - **Bank agent adapter layer:** the 16-entry alias table (`agent-verbs.mjs`: `send` → `orchestration send`, `tabs` → `terminal list`, ...) passes Orca's flags through so prompts still depend on Orca's flags, semantics and output and swapping Orca would still need prompt edits; agents lose CLI discovery via `orca --help`; the diff was 36 files, +681/-145.
 - **Shared behaviour files for bots and session commands:** session commands `/dispatcher` and `/brainstormer` stay project-scoped from a checkout and terminal tab, while bots are global (project via `bank project`, `bot:<name>` addressing, no terminal handle); keeping both in one file leaks bot branches into session commands.
+- **`--project X` on every bank command instead of registration:** the bot must repeat the name each call and can forget it after compaction; nothing guards a wrong name.
+- **Guessing the project from the first message with a hook:** names are ambiguous (Orca repo `cd-morpheus` is folder `da-etl-catalogue-discovery`) and a message can mention a project the bot does not work on.
+- **Preloading bank rules into the bot folder:** copies go stale between `bank setup` runs.
+- **Per-bot folders of rules and skills now:** almost nothing is role-specific yet; revisit with LBF-80 data.
 
 ## Build items
 

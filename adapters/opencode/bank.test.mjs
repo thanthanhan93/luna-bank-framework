@@ -1,12 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { tmp, mkbank, mkput, mkrepo, put as putBank, spawnBank } from '../../bin/testkit.mjs';
+import { isStub, stubId } from '../../bin/entity/stub.mjs';
 import { today } from '../../bin/infra/time.mjs';
 import { REC_SID, ev, withEnv, pollUntil, createHarness } from './harness.mjs';
+
+/** @param {string} dir @param {string} id */
+const findStub = (dir, id) => (existsSync(dir) ? readdirSync(dir).find(f => isStub(f) && stubId(f) === id) : undefined);
 
 const { t, repo, bank, put, withReal, withCustom, spawnReal } = createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank: true });
 
@@ -200,10 +204,24 @@ test('plugin setup spawns log-sweep --bg: an idle transcript under HOME gets a s
     await plugin.setup({ location: { directory: r }, session: { hook() {}, get: async () => ({ location: { directory: r } }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe: async function* () {} } });
   });
   const d = join(b, 'work/px/log');
-  await pollUntil(() => existsSync(d) && readdirSync(d).some(f => f.includes('-stub-sweep123')));
-  const f = readdirSync(d).find(x => x.includes('-stub-sweep123'));
+  const f = await pollUntil(() => findStub(d, 'sweep123'));
   assert.ok(f, 'sweep wrote the stub');
   assert.match(readFileSync(join(d, f), 'utf8'), /^closed: 2026-01-01T00:10:00.000Z$/m);
+});
+
+test('findStub: ignores transient .tmp stub file until atomic rename completes', async () => {
+  const d = join(t(), 'work/px/log');
+  mkdirSync(d, { recursive: true });
+  const name = '2026-01-01-0000-stub-reg12345.md';
+  const tmpFile = join(d, `.${name}.99999.tmp`);
+  writeFileSync(tmpFile, 'partial');
+  assert.equal(findStub(d, 'reg12345'), undefined);
+  let polls = 0;
+  const f = await pollUntil(() => {
+    if (++polls === 2) renameSync(tmpFile, join(d, name));
+    return findStub(d, 'reg12345');
+  });
+  assert.equal(f, name);
 });
 
 test('config: broken or missing defaults.json spawns nothing and logs one error', async () => {
@@ -381,12 +399,14 @@ test('role map: ORCA_TERMINAL_HANDLE splits lead from worker role and fails open
   }, { dir: rDir });
 });
 
-test('bot home session: Reviewer bot gets subagent context + subagent-start guard; Dispatcher bot gets main set', async () => {
-  const b = mkbank(), home = t();
+test('bot home session: Reviewer bot gets subagent context + guard; Dispatcher/Brainstormer bots get context: list; checkout keeps main set', async () => {
+  const b = mkbank(), home = t(), repo = t();
   const revDir = join(home, '.orca', 'bots', 'Reviewer');
   const dispDir = join(home, '.orca', 'bots', 'Dispatcher');
+  const brainDir = join(home, '.orca', 'bots', 'Brainstormer');
   mkdirSync(revDir, { recursive: true });
   mkdirSync(dispDir, { recursive: true });
+  mkdirSync(brainDir, { recursive: true });
   putBank(b, 'rules/global/g.md', '---\nsource: x\ncreated: 2026-01-01\n---\nOC BOT GLOBAL\n');
   putBank(b, 'guards/global/inj/GUARD.md', `---\nid: inj\nbehaviour: b\nfact: f\nsource: user order\ncreated: ${today()}\nevent: subagent-start\neffect: inject\n---\nrole guard\n`);
   putBank(b, 'guards/global/inj/check.mjs', 'export default e => ({ fire: !!e.agent_id, detail: String(e.agent_type || "") + ":" + String(!!e.top_level_worker) });\n');
@@ -407,11 +427,35 @@ test('bot home session: Reviewer bot gets subagent context + subagent-start guar
       const e = { sessionID: 'ses_bot_disp1', system: [] };
       await p.hooks.context(e);
       const text = e.system.map(x => x.text).join('\n');
-      assert.match(text, /# Bank glossary/);
+      assert.doesNotMatch(text, /# Bank glossary/);
       assert.match(text, /# Memory bank protocol/);
+      assert.match(text, /OC BOT GLOBAL/);
       assert.doesNotMatch(text, /role guard/);
     });
   }, { dir: dispDir });
+
+  await withReal('context:role,context:glossary,context:protocol,context:rules,context:skills,context:subagent,guard:run:subagent-start', async p => {
+    await withEnv({ MEMORY_BANK: b, HOME: home, ORCA_TERMINAL_HANDLE: undefined, ORCA_AGENT_SESSION_ID: 'bot_oc_brain', BANK_DISPATCH: undefined }, async () => {
+      const e = { sessionID: 'ses_bot_brain1', system: [] };
+      await p.hooks.context(e);
+      const text = e.system.map(x => x.text).join('\n');
+      assert.match(text, /# Bank glossary/);
+      assert.match(text, /# Memory bank protocol/);
+      assert.match(text, /OC BOT GLOBAL/);
+      assert.doesNotMatch(text, /role guard/);
+    });
+  }, { dir: brainDir });
+
+  await withReal('context:role,context:glossary,context:protocol,context:rules,context:skills,context:subagent,guard:run:subagent-start', async p => {
+    await withEnv({ MEMORY_BANK: b, HOME: home, ORCA_TERMINAL_HANDLE: undefined, ORCA_AGENT_SESSION_ID: 'bot_oc_repo', BANK_DISPATCH: undefined }, async () => {
+      const e = { sessionID: 'ses_bot_repo1', system: [] };
+      await p.hooks.context(e);
+      const text = e.system.map(x => x.text).join('\n');
+      assert.match(text, /# Bank glossary/);
+      assert.match(text, /# Memory bank protocol/);
+      assert.match(text, /OC BOT GLOBAL/);
+    });
+  }, { dir: repo });
 });
 
 test('session: handles null resolveRole with BANK_DISPATCH=1 and ORCA_AGENT_SESSION_ID without crashing', async () => {
