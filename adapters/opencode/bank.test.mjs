@@ -403,7 +403,7 @@ test('role map under opencode serve: role comes from the session handle in its p
   const b = mkbank(), rDir = mkrepo('oc-serve-role');
   putBank(b, 'rules/global/g.md', '---\nsource: x\ncreated: 2026-01-01\n---\nOC SERVE RULE\n');
   assert.equal(spawnReal(b, rDir, ['role-register', '--terminal', 'term_oc_srv_rev', '--role', 'reviewer']).status, 0);
-  assert.equal(spawnReal(b, rDir, ['role-register', '--terminal', 'term_oc_srv_stale', '--role', 'lead']).status, 0);
+  assert.equal(spawnReal(b, rDir, ['role-register', '--terminal', 'term_oc_srv_stale', '--role', 'reviewer']).status, 0);
   const argv = process.argv;
   process.argv = [...argv, 'serve', '--service'];
   try {
