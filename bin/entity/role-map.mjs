@@ -181,7 +181,7 @@ export const dispatcherRolePath = (proj, bank = BANK) => join(cacheRoot(bank), '
 export const dispatcherSessionPath = (proj, bank = BANK) => join(cacheRoot(bank), 'roles', proj, 'dispatcher-session.json');
 
 /** @param {NodeJS.ProcessEnv} [env] */
-export const sessionIdFromEnv = (env = process.env) => String(env.CLAUDE_CODE_SESSION_ID || env.ORCA_AGENT_SESSION_ID || env.CLAUDE_SESSION_ID || '').trim();
+export const sessionIdFromEnv = (env = process.env) => String(env.CLAUDE_CODE_SESSION_ID || '').trim();
 
 /** @param {string} proj @param {string} [bank] */
 export function readDispatcherRole(proj, bank = BANK) {

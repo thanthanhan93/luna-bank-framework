@@ -6,6 +6,7 @@ import { mkbank, put, tmp } from '../testkit.mjs';
 import { readDispatcherRole, readDispatcherSession } from '../entity/role-map.mjs';
 import { ask, answer, list } from '../entity/question.mjs';
 import { dispatcherMain } from './dispatcher.mjs';
+import { questionMain } from './question.mjs';
 
 const itemContent = ({ key = '', title = 'Item Title' } = {}) => [
   '---',
@@ -94,4 +95,66 @@ test('dispatcher register: uses bot:<name> in bot home and rejects outside Orca/
     { bank: b, env: {}, cwd: tmp(), home },
   ));
   assert.equal(fail.code, 2);
+});
+
+test('dispatcher register (opencode-shaped): mints per-registration id without session env, ignores ORCA_AGENT_SESSION_ID, and closes prior open questions while keeping skipped', async () => {
+  const b = mkbank();
+  const proj = 'demo';
+  put(b, `work/${proj}/backlog/item-one.md`, itemContent({ key: 'DM-1', title: 'Item One' }));
+
+  const t0 = 1733385600000;
+  const rA = await captureLogs(() => dispatcherMain(
+    ['register', '--project', proj],
+    { bank: b, env: { ORCA_TERMINAL_HANDLE: 'term-oc-a' }, cwd: tmp(), now: t0 },
+  ));
+  assert.equal(rA.code, 0);
+  const sidA = readDispatcherSession(proj, b)?.sessionId;
+  assert.equal(sidA, `reg-term-oc-a-${t0}`);
+
+  const asked = await captureLogs(() => questionMain([
+    'ask', '--project', proj, '--item', 'DM-1',
+    '--q', 'Open in oc A?', '--opt', 'A:Yes', '--opt', 'B:No', '--rec', 'A',
+    '--q', 'Skipped in oc A?', '--opt', 'A:Yes', '--opt', 'B:No', '--rec', 'A',
+  ], { bank: b, env: {}, now: t0 + 100 }));
+  assert.equal(asked.code, 0);
+  assert.equal(list(proj, { bank: b, status: 'open' })[0].session, sidA);
+
+  await captureLogs(() => questionMain(['answer', '2', 'X', '--project', proj], { bank: b, env: {} }));
+
+  const rB = await captureLogs(() => dispatcherMain(
+    ['register', '--project', proj],
+    { bank: b, env: { ORCA_TERMINAL_HANDLE: 'term-oc-b' }, cwd: tmp(), now: t0 + 5000 },
+  ));
+  assert.equal(rB.code, 0);
+  const sidB = readDispatcherSession(proj, b)?.sessionId;
+  assert.equal(sidB, `reg-term-oc-b-${t0 + 5000}`);
+  assert.notEqual(sidB, sidA);
+
+  assert.equal(list(proj, { bank: b, status: 'open' }).length, 0);
+  assert.equal(list(proj, { bank: b, status: 'skipped' }).length, 1);
+  const settled = list(proj, { bank: b, status: 'settled' });
+  assert.equal(settled.length, 1);
+  assert.equal(settled[0].source, 'session đóng');
+
+  const rSameTabSameMinute = await captureLogs(() => dispatcherMain(
+    ['register', '--project', proj],
+    { bank: b, env: { ORCA_TERMINAL_HANDLE: 'term-oc-b', ORCA_AGENT_SESSION_ID: 'shared-oc-server', CLAUDE_SESSION_ID: 'legacy-claude-id' }, cwd: tmp(), now: t0 + 5010 },
+  ));
+  assert.equal(rSameTabSameMinute.code, 0);
+  const sidC = readDispatcherSession(proj, b)?.sessionId;
+  assert.equal(sidC, `reg-term-oc-b-${t0 + 5010}`);
+  assert.notEqual(sidC, sidB);
+
+  const botHome = join(tmp(), '.orca', 'bots', 'Dispatcher');
+  const rLocal = await captureLogs(() => dispatcherMain(
+    ['register', '--project', proj],
+    { bank: b, env: { ORCA_AGENT_SESSION_ID: 'shared-oc-server' }, cwd: botHome, home: join(botHome, '..', '..', '..'), now: t0 + 5020 },
+  ));
+  assert.equal(rLocal.code, 0);
+  const sidLocal = readDispatcherSession(proj, b)?.sessionId;
+  assert.equal(sidLocal, `reg-local-${t0 + 5020}`);
+
+  const unskipped = await captureLogs(() => questionMain(['unskip', 'DM-1', '--project', proj], { bank: b, env: {} }));
+  assert.equal(unskipped.code, 0);
+  assert.equal(list(proj, { bank: b, status: 'open' })[0].session, sidLocal);
 });

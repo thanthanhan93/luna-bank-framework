@@ -55,13 +55,15 @@ export function dispatcherMain(args = [], { bank = BANK, env = process.env, cwd 
     console.error('bank: dispatcher register needs a valid project (--project <name> or git repo)');
     return 2;
   }
+  const handle = orcaTerminalHandle(env);
   const bot = botRoleFromCwd(cwd, home);
-  const address = (parsed.address || orcaTerminalHandle(env) || (bot ? `bot:${bot}` : '')).trim();
+  const address = (parsed.address || handle || (bot ? `bot:${bot}` : '')).trim();
   if (!address) {
     console.error('bank: dispatcher register: not in Orca (ORCA_TERMINAL_HANDLE empty) and not in a bot home');
     return 2;
   }
-  const sessionId = (parsed.session || sessionIdFromEnv(env)).trim();
+  const epochMs = Number(now);
+  const sessionId = (parsed.session || sessionIdFromEnv(env) || `reg-${handle || 'local'}-${Number.isFinite(epochMs) ? epochMs : Date.now()}`).trim();
   const prev = readDispatcherSession(proj, bank);
   let closedCount = 0;
   if (prev?.sessionId && prev.sessionId !== sessionId) {
