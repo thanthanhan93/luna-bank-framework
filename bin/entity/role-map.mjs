@@ -135,6 +135,30 @@ export async function resolveSessionRole({
 }
 
 const SID_RE = /^[A-Za-z0-9_.:-]{4,128}$/;
+
+/** @param {string} [bank] */
+export const sessionHandleDir = (bank = BANK) => join(cacheRoot(bank), 'opencode-session-handles');
+/** @param {string} sid @param {string} [bank] */
+export const sessionHandlePath = (sid, bank = BANK) => (typeof sid === 'string' && SID_RE.test(sid) ? join(sessionHandleDir(bank), `${sid}.json`) : '');
+
+/** @param {string} sid @param {string} handle @param {{ bank?: string, now?: number }} [opts] */
+export function writeSessionHandle(sid, handle, { bank = BANK, now = Date.now() } = {}) {
+  if (typeof sid !== 'string' || !SID_RE.test(sid)) throw new Error(`invalid session id: ${String(sid || '')}`);
+  if (!isValidHandle(handle)) throw new Error(`invalid terminal handle: ${String(handle || '')}`);
+  initCacheDir(bank);
+  const entry = { sessionId: sid, handle, writtenAt: new Date(now).toISOString() };
+  writeJson(sessionHandlePath(sid, bank), entry);
+  return entry;
+}
+
+/** @param {string} sid @param {string} [bank] */
+export function readSessionHandle(sid, bank = BANK) {
+  const file = sessionHandlePath(sid, bank);
+  if (!file) return '';
+  const v = tryJson(file);
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return '';
+  return isValidHandle(v.handle) ? v.handle : '';
+}
 /** @param {unknown} role */
 const isSessionWorkerRole = role => role === 'worker' || isWorkerRole(role);
 

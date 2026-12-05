@@ -21,7 +21,8 @@ Channels and markers:
 - **Claude Code subagent**: `SubagentStart` runs `context subagent --cli claude` and `guard run subagent-start`; the harness also loads `~/.claude/rules/bank` (symlink to `bank:rules/global/`) and the skills dir for subagents.
 - **opencode main session**: the plugin context hook joins glossary, protocol, rules `--global`, skills, INDEX, works (`adapters/opencode/bank.js:135-137`).
 - **opencode child session**: `parentID` set, `ORCA_TERMINAL_HANDLE` mapped to a worker role via `context role` (overrides `BANK_DISPATCH=1`; `lead` keeps main context), or the process marked `BANK_DISPATCH=1` without `ORCA_TERMINAL_HANDLE` (`adapters/opencode/bank.js`); it gets `context subagent --cli opencode` and `subagent-start` only.
-  The env markers reach the plugin only when opencode runs the plugin in-process (`--standalone`); a plain `opencode run` attaches to the shared background service, whose process does not see the variable (probes P4, P5).
+  Under `opencode serve`, the `bank-session-handle` TUI plugin (`adapters/opencode/session-handle/tui.js`) binds only the non-child session shown by its tab (`ctx.ui.router.current().sessionID`, checked on events and a short interval tick) to `ORCA_TERMINAL_HANDLE` in `bank:.cache/opencode-session-handles/<sid>.json`, creating the file once and never overwriting an existing one; both `adapters/opencode/bank.js` and `bank context role --session <sid>` read that map instead of the server process env.
+  Other env markers (`BANK_DISPATCH=1`) reach the plugin only when opencode runs in-process (`--standalone`); a plain `opencode run` attaches to the shared background service without inheriting the caller's env (probes P4, P5).
 - **agy**: adapter `adapters/agy/bank.mjs` is installed by `bank setup` as the `luna-bank` entry in `~/.gemini/config/hooks.json`; the probes P11 (before the adapter) and P12, P13 (with it) below show what reaches a session.
 - **bot session**: a session whose `ORCA_TERMINAL_HANDLE` is empty and whose `cwd` is `~/.orca/bots/<Name>` takes its role from the bot home (`Reviewer` → `reviewer`, `Dispatcher` → `dispatcher`, `Brainstormer` → `brainstormer`) at `SessionStart` with no pre-launch registration or role-map polling; when `ORCA_TERMINAL_HANDLE` is set, its role-map entry still takes precedence.
 
@@ -129,6 +130,7 @@ The dispatcher and brainstormer columns hold the user-session channel (P3); the 
 | guards | moments routed [P9 signals] OK | OK | OK | main moments, not subagent-start only (`bank.js:147` fires it for children only) [P8 channel] over | subagent-start guard runs (`bank.js:145-155`, test-proven); live fire unprobed |
 
 A lead launched the old way (marker set, `--standalone`) would land in the marked-worker column and lose the main set; `worker-sessions-get-subagent-context` owns splitting lead from worker there.
+Under `opencode serve`, each session resolves its terminal handle from `bank:.cache/opencode-session-handles/<sid>.json` written by `bank-session-handle`, overriding any server env handle; sessions without a map file keep the main set.
 
 ### opencode — child sessions (worker roles as in-session subagents)
 
@@ -166,7 +168,7 @@ The `cheap` preset (default) routes implementer, reviewer, thinker and researche
 
 ### Code versus intent
 
-- `ORCA_TERMINAL_HANDLE` / `BANK_DISPATCH=1` on a plain non-standalone `opencode run` does not reach the plugin: the shared background service runs the adapter, not the launched process (P4 vs P5). Orca dispatches launch `opencode --standalone` which carries `ORCA_TERMINAL_HANDLE`.
+- `BANK_DISPATCH=1` on a plain non-standalone `opencode run` does not reach the plugin: the shared background service runs the adapter, not the launched process (P4 vs P5). Under `opencode serve`, the TUI plugin `bank-session-handle` binds each session id to its tab's `ORCA_TERMINAL_HANDLE` in `bank:.cache/opencode-session-handles/<sid>.json`, while `opencode --standalone` still carries `ORCA_TERMINAL_HANDLE` directly.
 
 ### Undecided
 

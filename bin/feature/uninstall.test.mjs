@@ -31,6 +31,38 @@ test('setup then uninstall removes only the agy luna-bank hook entry; orca-statu
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { 'orca-status': other });
 });
 
+test('setup then uninstall removes bank-session-handle link and ./bank-session-handle from cli.json; other keys and plugins stay, dry run changes nothing', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const oc = join(home, '.config/opencode');
+  const cliJson = join(oc, 'cli.json');
+  const handleLink = join(oc, 'bank-session-handle');
+  mkdirSync(oc, { recursive: true });
+  const initial = { $schema: 'https://opencode.ai/v2/cli.json', plugins: ['./statusline', { package: 'other' }], theme: { name: 'matrix' } };
+  writeFileSync(cliJson, JSON.stringify(initial, null, 2) + '\n');
+
+  const env = mk(home, {}, `${sd}:${BASE}`);
+  assert.equal(run(env, 'setup').status, 0);
+  assert.ok(lstatSync(handleLink).isSymbolicLink());
+  assert.deepEqual(JSON.parse(readFileSync(cliJson, 'utf8')).plugins, ['./statusline', { package: 'other' }, './bank-session-handle']);
+
+  const installed = readFileSync(cliJson, 'utf8');
+  const dry = run(env, 'uninstall', '--dry');
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /^would remove .*bank-session-handle$/m);
+  assert.match(dry.stdout, /^would remove .*cli\.json \.\/bank-session-handle$/m);
+  assert.ok(lstatSync(handleLink).isSymbolicLink());
+  assert.equal(readFileSync(cliJson, 'utf8'), installed);
+
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.throws(() => lstatSync(handleLink));
+  assert.deepEqual(JSON.parse(readFileSync(cliJson, 'utf8')), initial);
+
+  const r2 = run(env, 'uninstall');
+  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.doesNotMatch(r2.stdout, /bank-session-handle/);
+});
+
 test('setup then uninstall removes symlinks and runs plugin uninstall; bank data kept', () => {
   const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt');
   stubClaude(sd, log);
