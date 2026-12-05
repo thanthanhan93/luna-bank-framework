@@ -186,7 +186,7 @@ export async function contextMain([sub, ...rest]) {
   const botCtx = !handle && roleInfo.hit && roleInfo.role && botRoleFromCwd(process.cwd()) === roleInfo.role ? botContext(roleInfo.role) : null;
   if (botCtx && !botCtx.includes(sub)) return 0;
   if (roleInfo.mode === 'worker') {
-    if (!/** @type {readonly string[]} */ (SUBAGENT_SWITCHABLE).includes(sub) || isOff(BANK, /** @type {'rules' | 'skills'} */ (sub), 'subagent')) return 0;
+    if ((!botCtx && !/** @type {readonly string[]} */ (SUBAGENT_SWITCHABLE).includes(sub)) || isOff(BANK, /** @type {'rules' | 'skills'} */ (sub), 'subagent')) return 0;
   } else if (isOff(BANK, sub)) return 0;
   try {
     const p = sessionProjects();

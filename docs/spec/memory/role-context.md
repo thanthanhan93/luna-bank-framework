@@ -47,8 +47,8 @@ Cell marks:
 
 - A session the user opens (dispatcher, brainstormer) and a dispatched lead keep the **full main set**: the six main parts as switched.
   INDEX is off for every main session today under the `index-off-trial` owner trial; the keep-or-delete decision is that item's, not this file's.
-- A Dispatcher or Brainstormer bot receives only the bank parts named in its behaviour file's `context:` frontmatter (`rules, skills, protocol` for Dispatcher; `rules, skills, protocol, glossary` for Brainstormer), and receives project rules and skills when it runs `bank project add <name>`.
-- Worker roles (reviewer, implementer, researcher) and a Reviewer bot get the **subagent group only**: rules and skills plus the subagent-start guard; no glossary, protocol, INDEX or works.
+- A Dispatcher, Brainstormer, or Reviewer bot receives only the bank parts named in its behaviour file's `context:` frontmatter (`rules, skills, protocol` for Dispatcher; `rules, skills, protocol, glossary` for Brainstormer; `rules, skills` for Reviewer), and receives project rules and skills when it runs `bank project add <name>`.
+- Worker roles (reviewer, implementer, researcher) get the **subagent group only**: rules and skills plus the subagent-start guard; no glossary, protocol, INDEX or works. A Reviewer bot runs with worker mode guards and session logging, while its `context:` frontmatter controls which bank context parts are delivered.
 - A bot session resolves its role from its bot home (`~/.orca/bots/<Name>`) at `SessionStart` across Claude Code, opencode and agy when `ORCA_TERMINAL_HANDLE` is empty, without waiting on the role-map poll.
 - Worker roles write no session log or stub; results travel via `worker_done` and `backlog comment`.
   Worker roles may spawn subagents (`no-nested-subagent` exempts `top_level_worker: true`).

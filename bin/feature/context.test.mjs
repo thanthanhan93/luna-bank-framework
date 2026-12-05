@@ -1040,3 +1040,51 @@ test('context and context role: bot home cwd trims Reviewer to rules+skills, Dis
   assert.match(runBot(['context', 'glossary'], repo, '').stdout, /# Bank glossary/);
   assert.match(runBot(['context', 'index'], repo, '').stdout, /## proj-bot/);
 });
+
+test('context: expanded Reviewer bot context list delivers named parts, preserves switches and worker cap', async () => {
+  const { addSessionProject } = await import('../entity/session-projects.mjs');
+  const fw = tmp(), bank = tmp(), home = tmp(), repo = mkrepo('proj-rev-exp');
+  cpSync(new URL('..', import.meta.url).pathname, join(fw, 'bin'), { recursive: true });
+  cpSync(new URL('../../config', import.meta.url).pathname, join(fw, 'config'), { recursive: true });
+  cpSync(new URL('../../prompts', import.meta.url).pathname, join(fw, 'prompts'), { recursive: true });
+  const revMd = join(fw, 'prompts/agents/reviewer.md');
+  writeFileSync(revMd, readFileSync(revMd, 'utf8').replace('context: [rules, skills]', 'context: [rules, skills, protocol, index]'));
+
+  const revCwd = join(home, '.orca', 'bots', 'Reviewer');
+  mkdirSync(revCwd, { recursive: true });
+  put(bank, 'rules/proj-rev-exp/r.md', 'EXP REV RULE\n');
+  put(bank, 'skills/proj-rev-exp/sk/SKILL.md', '---\ndescription: exp rev skill\n---\nbody\n');
+  put(bank, 'knowledge/proj-rev-exp/k.md', note('EXP REV NOTE'));
+  addSessionProject('bot_rev_exp', { name: 'proj-rev-exp', path: repo }, bank);
+
+  /** @param {string[]} args @param {string} cwd @param {Record<string, string>} [extraEnv] */
+  const runFw = (args, cwd, extraEnv = {}) => spawnSync('node', [join(fw, 'bin/bank.mjs'), ...args], {
+    env: { ...process.env, MEMORY_BANK: bank, HOME: home, ORCA_TERMINAL_HANDLE: '', ORCA_AGENT_SESSION_ID: 'bot_rev_exp', ...extraEnv },
+    cwd,
+    encoding: 'utf8',
+  });
+
+  const role = runFw(['context', 'role'], revCwd);
+  assert.equal(role.status, 0, role.stderr);
+  assert.deepEqual(JSON.parse(role.stdout), { hit: true, role: 'reviewer', mode: 'worker', context: ['rules', 'skills', 'protocol', 'index'] });
+
+  assert.match(runFw(['context', 'protocol'], revCwd).stdout, /# Memory bank protocol/);
+  assert.match(runFw(['context', 'index'], revCwd).stdout, /EXP REV NOTE/);
+  assert.match(runFw(['context', 'rules'], revCwd).stdout, /EXP REV RULE/);
+  assert.match(runFw(['context', 'skills'], revCwd).stdout, /exp rev skill/);
+  assert.equal(runFw(['context', 'glossary'], revCwd).stdout, '');
+
+  assert.equal(runFw(['context', 'off', 'rules'], revCwd).status, 0);
+  assert.match(runFw(['context', 'rules'], revCwd).stdout, /EXP REV RULE/);
+  assert.equal(runFw(['context', 'on', 'rules'], revCwd).status, 0);
+  assert.equal(runFw(['context', 'off', '--subagent', 'rules'], revCwd).status, 0);
+  assert.equal(runFw(['context', 'rules'], revCwd).stdout, '');
+  assert.equal(runFw(['context', 'on', '--subagent', 'rules'], revCwd).status, 0);
+
+  assert.equal(runFw(['role-register', '--terminal', 'term_rev_worker', '--role', 'reviewer'], repo).status, 0);
+  for (const sub of ['glossary', 'protocol', 'index']) {
+    assert.equal(runFw(['context', sub], repo, { ORCA_TERMINAL_HANDLE: 'term_rev_worker' }).stdout, '', `dispatched worker must omit ${sub}`);
+  }
+  assert.match(runFw(['context', 'rules'], repo, { ORCA_TERMINAL_HANDLE: 'term_rev_worker' }).stdout, /EXP REV RULE/);
+  assert.match(runFw(['context', 'skills'], repo, { ORCA_TERMINAL_HANDLE: 'term_rev_worker' }).stdout, /exp rev skill/);
+});
