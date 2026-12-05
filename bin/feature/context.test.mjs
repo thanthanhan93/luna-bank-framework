@@ -899,6 +899,28 @@ test('context role: resolves handle with delayed registration and marks worker s
   assert.deepEqual(JSON.parse(miss.stdout), { hit: false, role: null, mode: 'main' });
 });
 
+test('context role --session: session-handle map wins over ORCA_TERMINAL_HANDLE env', async () => {
+  const { writeSessionHandle } = await import('../entity/role-map.mjs');
+  const bank = tmp(), repo = mkrepo('role-sess-map');
+  run(bank, repo, 'role-register', '--terminal', 'term_env_lead', '--role', 'lead');
+  run(bank, repo, 'role-register', '--terminal', 'term_map_rev', '--role', 'reviewer');
+  writeSessionHandle('ses_map_wins', 'term_map_rev', { bank });
+
+  const mapped = spawnBank(['context', 'role', '--session', 'ses_map_wins'], {
+    env: { ...process.env, MEMORY_BANK: bank, ORCA_TERMINAL_HANDLE: 'term_env_lead' },
+    cwd: repo,
+  });
+  assert.equal(mapped.status, 0, mapped.stderr);
+  assert.deepEqual(JSON.parse(mapped.stdout), { hit: true, role: 'reviewer', mode: 'worker' });
+
+  const unmapped = spawnBank(['context', 'role', '--session', 'ses_no_map'], {
+    env: { ...process.env, MEMORY_BANK: bank, ORCA_TERMINAL_HANDLE: 'term_env_lead' },
+    cwd: repo,
+  });
+  assert.equal(unmapped.status, 0, unmapped.stderr);
+  assert.deepEqual(JSON.parse(unmapped.stdout), { hit: true, role: 'lead', mode: 'main' });
+});
+
 test('resolveHandleRole: deterministic in-process poll hits after delayed entry write', async (t) => {
   const { resolveHandleRole } = await import('../entity/role-map.mjs');
   const bank = tmp();

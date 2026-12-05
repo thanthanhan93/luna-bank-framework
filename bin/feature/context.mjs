@@ -14,7 +14,7 @@ import { indexItems } from '../entity/note.mjs';
 import { CLIS } from '../entity/guard.mjs';
 import { curateDir, BG_SKIP_FILE } from '../entity/cache.mjs';
 import { noticeRun, readyRuns, READY_NOTICE_TAIL, STATES } from '../entity/run-state.mjs';
-import { orcaTerminalHandle, resolveSessionRole, markWorkerSession, botRoleFromCwd } from '../entity/role-map.mjs';
+import { orcaTerminalHandle, readSessionHandle, resolveSessionRole, markWorkerSession, botRoleFromCwd } from '../entity/role-map.mjs';
 import { botContext } from '../entity/bot.mjs';
 import { readJson } from '../infra/util.mjs';
 
@@ -146,12 +146,12 @@ function subagentMain(args) {
 
 /** @param {string[]} args */
 async function roleMain(args) {
-  const si = args.indexOf('--session'), sid = si >= 0 ? args[si + 1] : '';
+  const si = args.indexOf('--session'), sid = si >= 0 ? (args[si + 1] || '') : '';
   if (!existsSync(BANK)) {
     process.stdout.write(JSON.stringify({ hit: false, role: null, mode: 'main' }) + '\n');
     return 0;
   }
-  const handle = orcaTerminalHandle(), r = await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: 'opencode' });
+  const handle = (sid ? readSessionHandle(sid, BANK) : '') || orcaTerminalHandle(), r = await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: 'opencode' });
   if (r.hit && r.role && sid) markWorkerSession(sid, BANK, r.role);
   const botCtx = !handle && r.hit && r.role && r.mode !== 'worker' && botRoleFromCwd(process.cwd()) === r.role ? botContext(r.role) : null;
   process.stdout.write(JSON.stringify({ hit: r.hit, role: r.role, mode: r.mode, ...(botCtx ? { context: botCtx } : {}) }) + '\n');
