@@ -141,12 +141,23 @@ test('blocks implementer/reviewer worker-start unless --worktree path:<p> is an 
   ]);
   const lookupWorktree = dir => worktrees.get(dir) ?? { notFound: true };
 
+  const callerBlockCases = [
+    ['p == caller', `orca orchestration worker-start --worktree path:${caller} --spec "Read prompts/agents/implementer.md"`],
+    ['p == . (caller)', 'orca orchestration worker-start --worktree path:. --spec "Read prompts/agents/reviewer.md"'],
+  ];
+
+  for (const [label, cmd] of callerBlockCases) {
+    const r = check(bashEv(cmd, caller), { lookupWorktree });
+    assert.equal(r.fire, true, `expected block for ${label}`);
+    assert.ok(r.detail.length < 200, `expected detail < 200 chars for ${label}, got ${r.detail.length}`);
+    assert.match(r.detail, /child worktree/i, `expected child worktree instruction in detail for ${label}`);
+    assert.doesNotMatch(r.detail, /orca worktree set/, `did not expect orca worktree set on caller path for ${label}`);
+  }
+
   const blockCases = [
     ['no --worktree (implementer)', 'orca orchestration worker-start --spec "Read prompts/agents/implementer.md"'],
     ['--worktree current (implementer)', 'orca orchestration worker-start --worktree current --spec "Read prompts/agents/implementer.md"'],
     ['--worktree current (reviewer)', 'orca orchestration worker-start --worktree current --spec "Read prompts/agents/reviewer.md"'],
-    ['p == caller', `orca orchestration worker-start --worktree path:${caller} --spec "Read prompts/agents/implementer.md"`],
-    ['p == . (caller)', 'orca orchestration worker-start --worktree path:. --spec "Read prompts/agents/reviewer.md"'],
     ['wrong parent', `orca orchestration worker-start --worktree path:${sibling} --spec "Read prompts/agents/implementer.md"`],
     ['no parent', `orca orchestration worker-start --worktree path:${orphan} --spec "Read prompts/agents/reviewer.md"`],
   ];
@@ -154,8 +165,19 @@ test('blocks implementer/reviewer worker-start unless --worktree path:<p> is an 
   for (const [label, cmd] of blockCases) {
     const r = check(bashEv(cmd, caller), { lookupWorktree });
     assert.equal(r.fire, true, `expected block for ${label}`);
-    assert.match(r.detail, /orca worktree set --worktree path:.* --parent-worktree current/, `expected fix command in detail for ${label}`);
+    assert.ok(r.detail.length < 200, `expected detail < 200 chars for ${label}, got ${r.detail.length}`);
+    assert.match(r.detail, /orca worktree set --worktree path:<p> --parent-worktree current/, `expected fix command in detail for ${label}`);
   }
+
+  const longSegment = 'a'.repeat(80);
+  const longSibling = join(tmp(), longSegment, 'nested', longSegment, 'child-wt');
+  const longBlock = check(
+    bashEv(`orca orchestration worker-start --worktree path:${longSibling} --spec "Read prompts/agents/reviewer.md"`, caller),
+    { lookupWorktree },
+  );
+  assert.equal(longBlock.fire, true, 'expected block for realistic long non-child path');
+  assert.ok(longBlock.detail.length < 200, `expected detail < 200 chars for long path, got ${longBlock.detail.length}`);
+  assert.match(longBlock.detail, /orca worktree set --worktree path:<p> --parent-worktree current/);
 
   const passChildImpl = check(
     bashEv(`orca orchestration worker-start --worktree path:${child} --spec "Read prompts/agents/implementer.md"`, caller),
@@ -180,4 +202,28 @@ test('blocks implementer/reviewer worker-start unless --worktree path:<p> is an 
     { lookupWorktree },
   );
   assert.equal(passLead.fire, false, 'lead spawn with --worktree current should pass');
+
+  const passLeadSkill = check(
+    bashEv('orca orchestration worker-start --worktree current --spec "Read prompts/commands/lead/SKILL.md and act as item lead."', caller),
+    { lookupWorktree },
+  );
+  assert.equal(passLeadSkill.fire, false, 'pure lead SKILL.md spawn with --worktree current should pass');
+
+  const blockRevWithLead = check(
+    bashEv('orca orchestration worker-start --worktree current --spec "Read prompts/agents/reviewer.md and prompts/commands/lead/SKILL.md"', caller),
+    { lookupWorktree },
+  );
+  assert.equal(blockRevWithLead.fire, true, 'reviewer + lead SKILL.md with --worktree current must block');
+
+  const blockImplWithLeadSlash = check(
+    bashEv('orca orchestration worker-start --worktree current --spec "Read prompts/agents/implementer.md\n/lead lbf-93"', caller),
+    { lookupWorktree },
+  );
+  assert.equal(blockImplWithLeadSlash.fire, true, 'implementer + /lead with --worktree current must block');
+
+  const passRevWithLeadChild = check(
+    bashEv(`orca orchestration worker-start --worktree path:${child} --spec "Read prompts/agents/reviewer.md and prompts/commands/lead/SKILL.md"`, caller),
+    { lookupWorktree },
+  );
+  assert.equal(passRevWithLeadChild.fire, false, 'reviewer + lead SKILL.md with child worktree should pass');
 });

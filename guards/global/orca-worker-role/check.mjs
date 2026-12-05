@@ -187,13 +187,13 @@ function resolveSpec(seg, prevSeg, heredocs, cwd) {
 
 function evaluateSpec(specText, roles) {
   const text = String(specText ?? '');
-  if (LEAD_CMD_RE.test(text) || LEAD_SLASH_RE.test(text)) return { fire: false, scoped: false };
   const matches = [...text.matchAll(ROLE_LINE_RE)];
+  const valid = matches.map(m => m[1].toLowerCase()).filter(r => roles.has(r));
+  if (valid.length > 0) return { fire: false, scoped: valid.some(r => WORKTREE_SCOPED_ROLES.has(r)) };
+  if (LEAD_CMD_RE.test(text) || LEAD_SLASH_RE.test(text)) return { fire: false, scoped: false };
   if (matches.length === 0) {
     return { fire: true, detail: 'missing prompts/agents/<role>.md reference in worker-start spec' };
   }
-  const valid = matches.map(m => m[1].toLowerCase()).filter(r => roles.has(r));
-  if (valid.length > 0) return { fire: false, scoped: valid.some(r => WORKTREE_SCOPED_ROLES.has(r)) };
   return { fire: true, detail: 'unlisted role in worker-start spec (not in prompts/agents/*.md)' };
 }
 
@@ -253,7 +253,7 @@ function evaluateWorktree(rawWt, cwd, deps) {
   if (wtDir === normalizePath(callerDir)) {
     return {
       fire: true,
-      detail: `cannot use caller worktree; run: orca worktree set --worktree path:${rawPath} --parent-worktree current`,
+      detail: 'cannot use caller worktree; create a child worktree and pass --worktree path:<p>',
     };
   }
   const lookup = typeof deps?.lookupWorktree === 'function' ? deps.lookupWorktree : defaultLookupWorktree;
@@ -264,7 +264,7 @@ function evaluateWorktree(rawWt, cwd, deps) {
   if (targetWt.notFound || !targetWt.parentWorktreeId || targetWt.parentWorktreeId !== callerWt.id) {
     return {
       fire: true,
-      detail: `worktree is not a child of caller; run: orca worktree set --worktree path:${rawPath} --parent-worktree current`,
+      detail: 'worktree is not a child of caller; run: orca worktree set --worktree path:<p> --parent-worktree current',
     };
   }
   return { fire: false };
