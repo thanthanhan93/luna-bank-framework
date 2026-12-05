@@ -104,10 +104,10 @@ test('items: parses title, todos, owner without Todo-text inference; skips READM
   const [list, none] = JSON.parse(r.stdout.trim());
   assert.deepEqual(none, []);
   assert.deepEqual(list, [
-    { id: 'a', title: 'Item A', todos: ['first', 'second'], owner: 'feat-a', intent: '', parent: null, idle: 0, idleTier: '' },
-    { id: 'b', title: 'B', todos: ['wait (blocked: review)'], owner: '', intent: '', parent: null, idle: null, idleTier: '' },
-    { id: 'c', title: 'C', todos: ['later when ready'], owner: '', intent: '', parent: null, idle: null, idleTier: '' },
-    { id: 'd', title: 'd', todos: [], owner: '?', intent: '', parent: null, idle: null, idleTier: '' },
+    { id: 'a', title: 'Item A', todos: ['first', 'second'], todoDone: 1, todoTotal: 3, owner: 'feat-a', intent: '', parent: null, idle: 0, idleTier: '' },
+    { id: 'b', title: 'B', todos: ['wait (blocked: review)'], todoDone: 0, todoTotal: 1, owner: '', intent: '', parent: null, idle: null, idleTier: '' },
+    { id: 'c', title: 'C', todos: ['later when ready'], todoDone: 0, todoTotal: 1, owner: '', intent: '', parent: null, idle: null, idleTier: '' },
+    { id: 'd', title: 'd', todos: [], todoDone: 0, todoTotal: 0, owner: '?', intent: '', parent: null, idle: null, idleTier: '' },
   ]);
 });
 
@@ -1129,4 +1129,28 @@ test('doneFinishedAt & groupDoneItems: newest finish first, group by parent fini
       { key: 'solo-old', parentOpen: false, finishedAt: '2026-12-02', ids: ['solo-old'] },
     ],
   );
+});
+
+test('donePr & items todoDone/todoTotal: extracts PR from Done line and counts checked/total todos', async () => {
+  const mod = await import('./backlog.mjs');
+  assert.equal(typeof mod.donePr, 'function');
+  assert.equal(mod.donePr('# T\nDone: PR 858 merged 2026-12-05, branch b\n'), 858);
+  assert.equal(mod.donePr('# T\nDone: first\nDone: PR #42 merged\n'), 42);
+  assert.equal(mod.donePr('# T\nDone: closed by hand\n'), null);
+
+  const bank = tmp();
+  put(bank, 'work/p/backlog/counts.md', '---\ncreated: 2026-12-05\nstatus: running\n---\n# Counts\nTodo:\n- [x] one\n- [X] two\n- [ ] three\n');
+  put(bank, 'work/p/backlog/empty.md', '---\ncreated: 2026-12-05\nstatus: triage\n---\n# Empty\n');
+  const res = spawnSync(process.execPath, ['-e', `
+    import('./bin/entity/backlog.mjs').then(m => {
+      const list = m.items('p', { states: false });
+      console.log(JSON.stringify(list.map(x => ({ id: x.id, todoDone: x.todoDone, todoTotal: x.todoTotal }))));
+    });
+  `], { env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stderr);
+  const parsed = JSON.parse(res.stdout.trim());
+  const counts = parsed.find((/** @type {any} */ x) => x.id === 'counts');
+  const empty = parsed.find((/** @type {any} */ x) => x.id === 'empty');
+  assert.deepEqual(counts, { id: 'counts', todoDone: 2, todoTotal: 3 });
+  assert.deepEqual(empty, { id: 'empty', todoDone: 0, todoTotal: 0 });
 });

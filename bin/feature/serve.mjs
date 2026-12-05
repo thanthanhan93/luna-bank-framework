@@ -9,7 +9,7 @@ import { inRoot } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { gitBank, project } from '../infra/git.mjs';
 import { filesDeep } from '../infra/fs.mjs';
-import { items, doneItems, backlogItemOf, doneDateOf, itemRel, parentOf, commentsOf, commentText, doneFinishedAt, KINDS as ITEM_KINDS, STATUSES as ITEM_STATUSES, okId, isOpen } from '../entity/backlog.mjs';
+import { items, doneItems, backlogItemOf, doneDateOf, donePr, itemRel, parentOf, commentsOf, commentText, doneFinishedAt, KINDS as ITEM_KINDS, STATUSES as ITEM_STATUSES, okId, isOpen } from '../entity/backlog.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { KINDS, bankFile } from '../entity/layers.mjs';
 import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, setOff } from '../entity/context-switch.mjs';
@@ -252,6 +252,8 @@ function indexFiles() {
       entry.status = 'done'; entry.state = 'done'; entry.doneDate = entry.mtime;
       entry.parent = parentOf({ body }) || '';
       entry.title = body.split(/\r?\n/).find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || '';
+      const pr = donePr(body);
+      if (pr !== null) entry.pr = pr;
       const doneDate = doneDateOf(p);
       if (doneDate) {
         const fin = doneFinishedAt(doneDate, typeof fm?.touched === 'string' ? fm.touched : '');
@@ -292,7 +294,7 @@ function uiStateSnapshot() {
     for (const x of projItems) {
       const f = files.find(f => f.p === itemRel(p, x.id));
       if (f && f.state !== 'done') {
-        Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: resolveBlockedReason(x) });
+        Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: resolveBlockedReason(x), todoDone: x.todoDone, todoTotal: x.todoTotal });
         if (ws && x.status === 'running') {
           const summary = ws.get(x.id) ?? { leads: [] };
           f.workers = {

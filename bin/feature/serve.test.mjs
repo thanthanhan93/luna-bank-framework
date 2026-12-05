@@ -2450,17 +2450,23 @@ test('serve: POST /api/backlog-status moves a card through the backlog status co
   assert.equal(td.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: todo$/m); assert.match(readFileSync(file, 'utf8'), /^waits-on: /m);
 });
 
-test('serve: /api/state exposes finishedAt and finishedDateOnly for done items', async () => {
+test('serve: /api/state exposes finishedAt, finishedDateOnly, and pr for done items, plus todoDone/todoTotal for open items', async () => {
   const { bank, base } = useBank();
-  put(bank, 'work/p/backlog/done/exact-2026-12-05.md', '---\ncreated: 2026-12-01\ntouched: 2026-12-05T12:30:00.000Z\n---\n# Exact\n');
-  put(bank, 'work/p/backlog/done/drift-2026-12-03.md', '---\ncreated: 2026-12-01\ntouched: 2026-12-05T12:30:00.000Z\n---\n# Drift\n');
+  put(bank, 'work/p/backlog/open-todos.md', '---\ncreated: 2026-12-05\nstatus: running\n---\n# Open Todos\nTodo:\n- [x] a\n- [ ] b\n- [X] c\n');
+  put(bank, 'work/p/backlog/done/exact-2026-12-05.md', '---\ncreated: 2026-12-01\ntouched: 2026-12-05T12:30:00.000Z\n---\n# Exact\nDone: PR 858 merged 2026-12-05, branch b\n');
+  put(bank, 'work/p/backlog/done/drift-2026-12-03.md', '---\ncreated: 2026-12-01\ntouched: 2026-12-05T12:30:00.000Z\n---\n# Drift\nDone: closed by hand\n');
   const files = (await stateOf(base)).files;
+  const open = /** @type {UnpackedFile} */ (files.find(x => x.p === 'work/p/backlog/open-todos.md'));
   const exact = /** @type {UnpackedFile} */ (files.find(x => x.p === 'work/p/backlog/done/exact-2026-12-05.md'));
   const drift = /** @type {UnpackedFile} */ (files.find(x => x.p === 'work/p/backlog/done/drift-2026-12-03.md'));
+  assert.equal(open.todoDone, 2);
+  assert.equal(open.todoTotal, 3);
   assert.equal(exact.finishedAt, '2026-12-05T12:30:00.000Z');
   assert.equal(exact.finishedDateOnly, false);
+  assert.equal(exact.pr, 858);
   assert.equal(drift.finishedAt, '2026-12-03');
   assert.equal(drift.finishedDateOnly, true);
+  assert.equal(drift.pr, undefined);
 });
 
 test('serve: /api/state carries idle age and tier for open items only; Kanban idle chip beside the date with a stale only filter', async () => {
