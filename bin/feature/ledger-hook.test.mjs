@@ -624,3 +624,29 @@ exit 1
   assert.equal(rows.find(r => r.meta?.dispatch_id === 'ctx_path')?.item, 'feat-ledger');
   assert.equal(rows.find(r => r.meta?.dispatch_id === 'ctx_rec')?.item, 'feat-ledger');
 });
+
+test('orca worker-start with filtered output recovers dispatch_id from worker-list and writes the dispatch row', (t) => {
+  const { root, bank, repo, wt, proj, env } = makeSandbox(t);
+  const binDir = join(root, 'fake-bin-recover');
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(join(binDir, 'orca'), `#!/bin/sh
+if [ "$1" = "orchestration" ] && [ "$2" = "worker-list" ]; then
+  printf '{"ok":true,"result":{"workers":[{"dispatchId":"ctx_other","state":"ready","workspace":"w::/elsewhere"},{"dispatchId":"ctx_new","state":"ready","terminal":"term_new_1","workspace":"w::${wt}"},{"dispatchId":"ctx_old","state":"succeeded","workspace":"w::${wt}"}]}}\\n'
+  exit 0
+fi
+exit 1
+`, { mode: 0o755 });
+  const r = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'disp-recover-1',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration worker-start --agent claude --model sonnet --worktree path:${wt} --spec "Read prompts/agents/implementer.md" --json | grep -c xyz` },
+    tool_response: '0',
+  }, { cwd: repo, env: { ...env, PATH: `${binDir}:${env.PATH}` } });
+  assert.equal(r.status, 0);
+  const rows = readActions({ project: proj, bank }).filter(x => x.action === 'dispatch');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].meta.dispatch_id, 'ctx_new');
+  assert.equal(rows[0].meta.target_cli, 'claude');
+});

@@ -292,3 +292,51 @@ test('workerStates: orders rows by dispatch time, nests retries under original, 
     rmSync(bank, { recursive: true, force: true });
   }
 });
+
+test('workerStates: followUpOf chain collapses into the root lead, child of a follow-up attaches to root, follow-ups inherit root role/cli', () => {
+  const bank = makeBank();
+  try {
+    writeClaim(bank, 'p', 'LBF-84', 'LBF-84', '/repo/.worktrees/LBF-84');
+    const ledgerRows = [
+      { t: '2026-12-05T05:00:00.000Z', action: 'dispatch', role: 'lead', cli: 'claude', meta: { dispatch_id: 'd-lead', target_cli: 'claude', model: 'role-lead' } },
+    ];
+    writeFileSync(join(bank, 'work', 'p', 'ledger', '2026-12.jsonl'), ledgerRows.map(r => JSON.stringify(r)).join('\n') + '\n');
+    const items = [{ id: 'LBF-84', owner: 'LBF-84', checkout: '/repo/.worktrees/LBF-84', status: 'running' }];
+    const ws = 'w::/repo/.worktrees/LBF-84';
+    /** @param {string[]} args */
+    const orca = args => {
+      if (args[1] === 'worker-list') {
+        return {
+          workers: ['d-child2', 'd-fu2', 'd-fu1', 'd-lead'].map(id => ({
+            dispatchId: id, state: id === 'd-fu2' ? 'running' : 'succeeded', liveness: id === 'd-fu2' ? 'live' : 'exited', workspace: ws,
+          })),
+        };
+      }
+      if (args[1] === 'worker-show') {
+        const d = {
+          'd-lead': { depth: 1, creatorDispatchId: null, followUpOf: null, dispatchedAt: '2026-12-05 05:00:00' },
+          'd-fu1': { depth: 1, creatorDispatchId: null, followUpOf: 'd-lead', dispatchedAt: '2026-12-05 05:10:00' },
+          'd-fu2': { depth: 1, creatorDispatchId: null, followUpOf: 'd-fu1', dispatchedAt: '2026-12-05 05:20:00' },
+          'd-child2': { depth: 2, creatorDispatchId: 'd-fu2', followUpOf: null, dispatchedAt: '2026-12-05 05:21:00' },
+        }[args[3]];
+        return d ? { dispatch: d } : null;
+      }
+      return null;
+    };
+    const summary = workerStates('p', { bank, orca, items, now: Date.parse('2026-12-05T05:30:00.000Z') })?.get('LBF-84');
+    assert.equal(summary.leads.length, 1);
+    const lead = summary.leads[0];
+    assert.equal(lead.dispatchId, 'd-lead');
+    assert.deepEqual(lead.rows.map((/** @type {any} */ r) => r.dispatchId), ['d-lead', 'd-fu1', 'd-fu2', 'd-child2'].sort((a, b) => ['d-lead', 'd-fu1', 'd-fu2', 'd-child2'].indexOf(a) - ['d-lead', 'd-fu1', 'd-fu2', 'd-child2'].indexOf(b)));
+    for (const id of ['d-fu1', 'd-fu2']) {
+      const r = lead.rows.find((/** @type {any} */ x) => x.dispatchId === id);
+      assert.equal(r.cli, 'claude');
+      assert.equal(r.role, 'lead');
+      assert.equal(r.model, 'role-lead');
+      assert.equal(r.isRetry, true);
+    }
+    assert.equal(lead.liveMs, 600000);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
