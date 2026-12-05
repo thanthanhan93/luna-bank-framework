@@ -22,6 +22,9 @@ import * as uiGuardsView from './ui/views/guards.mjs';
 import * as uiTime from './ui/core/time.mjs';
 import * as uiTrashCore from './ui/core/trash.mjs';
 import * as uiTrashView from './ui/views/trash.mjs';
+import * as uiKanbanState from './ui/core/kanban-state.mjs';
+import * as uiKanbanCore from './ui/core/kanban.mjs';
+import * as uiKanbanSidebar from './ui/views/kanban/sidebar.mjs';
 import { ask } from '../entity/question.mjs';
 
 let putAge = 0;
@@ -37,7 +40,7 @@ const SERVE_HTML = readFileSync(new URL('./serve.html', import.meta.url), 'utf8'
 const SERVE_CSS = () => [...SERVE_HTML.matchAll(/<link\s+rel=stylesheet\s+href="(\/ui\/styles\/[^"]+)"/g)]
   .map(([, href]) => readFileSync(new URL(`.${href}`, import.meta.url), 'utf8'))
   .join('\n');
-const CORE_EXPORTS = { ...uiApi, ...uiMarkdown, ...uiChips, ...uiItem, ...uiState, ...uiFilesCore, ...uiFilesView, initFiles: uiFilesView.init, ...uiDashboardCore, ...uiDashboardView, initDash: uiDashboardView.init, ...uiGuardsCore, ...uiGuardsView, initGuards: uiGuardsView.init, ...uiTime, ...uiTrashCore, ...uiTrashView, initTrash: uiTrashView.init };
+const CORE_EXPORTS = { ...uiApi, ...uiMarkdown, ...uiChips, ...uiItem, ...uiState, ...uiFilesCore, ...uiFilesView, initFiles: uiFilesView.init, ...uiDashboardCore, ...uiDashboardView, initDash: uiDashboardView.init, ...uiGuardsCore, ...uiGuardsView, initGuards: uiGuardsView.init, ...uiTime, ...uiTrashCore, ...uiTrashView, initTrash: uiTrashView.init, ...uiKanbanState, ...uiKanbanCore, ...uiKanbanSidebar, initSidebar: uiKanbanSidebar.init };
 /** @param {string} html */
 const extractScript = (html) => {
   const start = html.indexOf('<script type=module>');
@@ -57,6 +60,10 @@ const withCore = (ctx) => {
   ui.opened = new Set(['#open']);
   uiFilesView.init({});
   uiDashboardView.init({});
+  const { kb } = uiKanbanState;
+  kb.quotaState = { data: null, error: null, fetchedAt: 0, inFlight: null };
+  kb.questionsState = { data: null, error: null, fetchedAt: 0, inFlight: null };
+  uiKanbanSidebar.init({});
   if (ctx.document) {
     /** @type {Record<string, unknown>} */ (globalThis).document = ctx.document;
     ui.$ = (id) => /** @type {{ getElementById: (id: string) => unknown }} */ (ctx.document).getElementById(id);
