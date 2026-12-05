@@ -3604,7 +3604,7 @@ function parseItemMarkdown(text) {
       }
       if (/^Todo:[ \t]*$/i.test(line.trim())) { inTodo = true; continue; }
       if (inTodo) {
-        const tm = line.match(/^\s*-\s+\[([ xX])\]\s+(.*)$/);
+        const tm = line.match(/^\s*(?:[-*]|\d+[.)])\s+\[([ xX])\]\s+(.*)$/);
         if (tm) { todos.push({ done: tm[1].toLowerCase() === 'x', text: tm[2].trim() }); continue; }
         if (line.trim()) inTodo = false;
       }

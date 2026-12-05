@@ -1578,6 +1578,58 @@ test('serve.html: kanban drawer shows error state instead of empty drawer when /
   }
 });
 
+test('serve.html: kanban drawer renders numbered Todo checklists', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/backlog/numbered-todo.md', [
+    '---',
+    'key: LBF-64',
+    'created: 2026-12-02',
+    'kind: feat',
+    'status: blocked',
+    '---',
+    '# retrieval-rerun',
+    'Intent: Rebuild index and rerun retrieval methods A-D',
+    'Todo:',
+    '1. [ ] Count real ingested sources in ~/bank/wiki/pages/sources/; proceed only when >= 30',
+    '2. [x] Reinstall qmd models and rebuild the index',
+    '3. [X] Rerun methods A-D with a fresh question set',
+    '4. [ ] Refresh the winner table in plan doc 13b',
+    '## Notes',
+    '- Trigger note',
+  ].join('\n'));
+
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    const card = /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/numbered-todo.md'));
+    card.click();
+    await dom.settled();
+
+    const drawer = /** @type {DomNode} */ (dom.byId.get('kb-drawer'));
+    assert.ok(drawer.classList.contains('open'), 'drawer open');
+    const prog = /** @type {DomNode} */ (drawer.querySelector('.todo-prog'));
+    assert.ok(prog, 'todo progress header rendered');
+    assert.equal(prog.textAll().trim(), '2/4');
+    const todoItems = drawer.querySelectorAll('.todo-item');
+    assert.equal(todoItems.length, 4);
+    assert.equal(todoItems[0].classList.contains('done'), false);
+    assert.equal(todoItems[1].classList.contains('done'), true);
+    assert.equal(todoItems[2].classList.contains('done'), true);
+    assert.equal(todoItems[3].classList.contains('done'), false);
+    assert.match(/** @type {DomNode} */ (todoItems[0].querySelector('.todo-text')).textAll(), /^Count real ingested sources/);
+    assert.match(/** @type {DomNode} */ (todoItems[3].querySelector('.todo-text')).textAll(), /^Refresh the winner table/);
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
+
 test('serve.html: drawer notes summary resets global summary, drawer code is styled, and theme-pop layers above drawer', () => {
   const notesSummary = SERVE_HTML.match(/details\.notes-box summary\s*\{([^}]*)\}/)?.[1] || '';
   assert.match(notesSummary, /position:\s*static/, 'notes summary overrides global sticky positioning');
