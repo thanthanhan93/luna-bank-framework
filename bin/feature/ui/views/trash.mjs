@@ -1,4 +1,4 @@
-// Bank UI trash view renderer and restore/purge actions. Used by: bin/feature/serve.html.
+// Bank UI trash view renderer and restore/purge actions. Used by: bin/feature/ui/main.mjs.
 import { el } from '../core/api.mjs';
 import { ui } from '../core/state.mjs';
 import { formatAge } from '../core/time.mjs';

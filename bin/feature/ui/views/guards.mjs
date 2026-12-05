@@ -1,4 +1,4 @@
-// Bank UI guards view and data loader. Used by: bin/feature/serve.html.
+// Bank UI guards view and data loader. Used by: bin/feature/ui/main.mjs.
 import { el } from '../core/api.mjs';
 import { chip } from '../core/chips.mjs';
 import { ui } from '../core/state.mjs';

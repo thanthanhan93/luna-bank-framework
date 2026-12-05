@@ -1,4 +1,4 @@
-// Bank UI status and flag chip helpers. Used by: bin/feature/serve.html, bin/feature/ui/views/files.mjs, bin/feature/ui/views/dashboard.mjs.
+// Bank UI status and flag chip helpers. Used by: bin/feature/ui/core/kanban.mjs, bin/feature/ui/views/files.mjs, bin/feature/ui/views/dashboard.mjs, bin/feature/ui/views/guards.mjs, bin/feature/ui/views/kanban/board.mjs, bin/feature/ui/views/kanban/card.mjs, bin/feature/ui/views/kanban/drawer.mjs.
 import { el } from './api.mjs';
 
 /**

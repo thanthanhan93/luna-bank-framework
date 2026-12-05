@@ -43,7 +43,7 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 - /curate: `prep` → `curate-extractor` → `validate` → `grep`/`inputs` → `curate-writer` & `curate-drafter` → `verify` → `apply` → `commit` (run dir `bank:.cache/curate/<run>/`) → [Curate](map/curate.md).
 - Backlog: `add`, `status`, `assign`, `comment`, `todo`, `show`, `claim`, `done`, `sync [--bg]` → [Backlog and Orchestration](map/backlog-and-orchestrate.md).
 - `bank setup`: bank skeleton, symlinks, `pstack` pin/playbooks/sheets, Orca bot `SOUL.md` from behaviour files and bot memory in bank `work/global/bots/<name>/` (`bin/feature/setup-bots.mjs`, `bin/entity/bot.mjs`), `graphify`, git hooks → [Hooks and Sessions](map/hooks-and-sessions.md).
-- `bank ui`: local web UI (`bin/feature/serve.mjs` + `bin/feature/serve.html`), Kanban, search, Bank check, Session context, Guards, trash → [Bank UI](map/bank-ui.md).
+- `bank ui`: local web UI (`bin/feature/serve.mjs` + `bin/feature/ui/index.html`, `bin/feature/ui/main.mjs`, `ui/core/`, `ui/views/`, `ui/styles/`), Kanban, search, Bank check, Session context, Guards, trash → [Bank UI](map/bank-ui.md).
 - opencode: `adapters/opencode/bank.js` spawns `bin/bank.mjs` per event → [Hooks and Sessions](map/hooks-and-sessions.md).
 
 ## Data and storage layout

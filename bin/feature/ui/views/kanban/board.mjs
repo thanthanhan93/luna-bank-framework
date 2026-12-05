@@ -1,4 +1,4 @@
-// Bank UI kanban board view, state persistence, and responsive rail layout. Used by: bin/feature/serve.html.
+// Bank UI kanban board view, state persistence, and responsive rail layout. Used by: bin/feature/ui/main.mjs.
 import { el } from '../../core/api.mjs';
 import { chip, KANBAN_STATES, itemStateOf } from '../../core/chips.mjs';
 import { itemIdOf, isBacklogItem } from '../../core/files.mjs';

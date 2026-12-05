@@ -1,99 +1,31 @@
-<!doctype html><html lang=en data-theme=indigo><meta charset=utf-8><title>Memory bank</title>
-<link rel=stylesheet href="/ui/styles/themes.css">
-<link rel=stylesheet href="/ui/styles/base.css">
-<link rel=stylesheet href="/ui/styles/controls.css">
-<link rel=stylesheet href="/ui/styles/files.css">
-<link rel=stylesheet href="/ui/styles/doc.css">
-<link rel=stylesheet href="/ui/styles/dashboard.css">
-<link rel=stylesheet href="/ui/styles/guards.css">
-<link rel=stylesheet href="/ui/styles/kanban.css">
-<link rel=stylesheet href="/ui/styles/responsive.css">
-<header id=hdr>
-  <div class=brand>
-    <h1 id=home style="cursor:pointer" title="Back to dashboard">Memory bank</h1>
-    <span id=bpath></span>
-  </div>
-  <nav class="views" id="views" aria-label="View">
-    <button type="button" data-view="dash">Dashboard</button>
-    <button type="button" data-view="files">Files</button>
-    <button type="button" data-view="kanban">Kanban</button>
-    <button type="button" data-view="guards">Guards</button>
-    <button type="button" data-view="trash">Trash<span id="trash-cnt" class="chip" style="display:none"></span></button>
-    <button type="button" id="measures-btn" style="display:none" title="Audit measures dashboard (opens in a new tab)">Measures</button>
-    <button type="button" id="guide-btn" title="Behavior guide (opens in a new tab)">Guide</button>
-  </nav>
-  <div class="status" id="status-chip" title="Replaces Refresh, dirty and ahead badges. Auto-reloads on tab focus.">
-    <span class="dot" id="status-dot"></span>
-    <span id="status-text">loading...</span>
-    <button type="button" id="status-commit">Commit</button>
-  </div>
-  <div class="theme-wrap">
-    <button type="button" id="theme-btn" title="Theme" aria-label="Theme">◐</button>
-    <div id="theme-pop" class="theme-pop">
-      <button type="button" data-theme="indigo"><span class="sw"><i style="background:#090d16"></i><i style="background:#818cf8"></i></span>Indigo</button>
-      <button type="button" data-theme="light"><span class="sw"><i style="background:#f7f7f8"></i><i style="background:#3b5bdb"></i></span>Light</button>
-      <button type="button" data-theme="dark"><span class="sw"><i style="background:#16161a"></i><i style="background:#6c8cff"></i></span>Dark</button>
-      <button type="button" data-theme="terminal"><span class="sw"><i style="background:#0b0f0b"></i><i style="background:#39d353"></i></span>Terminal</button>
-    </div>
-  </div>
-</header>
-<div id=app>
-  <aside id=l>
-    <div class="panel-head">
-      <button type="button" class="panel-toggle" id="tog" title="Collapse / expand panel ([)">⟨</button>
-      <span class="panel-title">Files</span>
-    </div>
-    <div class="panel-body">
-      <div id=bar>
-        <div id=bar-search>
-          <input id=q placeholder="Filter files, or press Enter for semantic search" autofocus aria-label="Filter path or summary">
-          <button id=sem class=btn title="Semantic search over knowledge/ (meaning-based, not just keywords). Enter also runs it.">Search</button>
-        </div>
-        <div id=kinds class="kinds" aria-label="Filter by kind">
-          <input type="hidden" id="k" value="">
-          <button type="button" class="on" data-val="">All</button>
-          <button type="button" data-val="rules">Rules</button>
-          <button type="button" data-val="skills">Skills</button>
-          <button type="button" data-val="knowledge">Knowledge</button>
-          <button type="button" data-val="docs">Docs</button>
-          <button type="button" data-val="work">Work</button>
-        </div>
-        <div id=bar-filters>
-          <label class=filter-field for=pj><span class=filter-label>Project</span><select id=pj aria-label="Filter by project"><option value="">◎ all projects</option></select></label>
-          <label class=filter-field for=s><span class=filter-label>Sort</span><select id=s aria-label="Sort files"><option value=name>name</option><option value=created selected>created</option><option value=modified>modified</option></select></label>
-        </div>
-        <div id=bar-toggles>
-          <label class=switch-toggle><input type=checkbox id=hd><span class=switch-track aria-hidden=true></span><span>hide dead</span></label>
-          <label class=switch-toggle><input type=checkbox id=uc><span class=switch-track aria-hidden=true></span><span>uncurated only</span></label>
-        </div>
-      </div>
-      <div id=warn role=status></div>
-      <div id=t></div>
-    </div>
-    <div id="l-resize" class="resize-handle" title="Drag to resize"></div>
-  </aside>
-  <main id=r><div class=empty><p class=m>Pick a file on the left to read it.</p></div></main>
-</div>
-<div class="drawer-backdrop" id="kb-backdrop"></div>
-<aside class="drawer" id="kb-drawer" aria-hidden="true"></aside>
-<script type=module>
-import { el } from '/ui/core/api.mjs';
-import { ui } from '/ui/core/state.mjs';
-import { sc } from '/ui/core/files.mjs';
-import { formatAge } from '/ui/core/time.mjs';
-import { draw, buildRefs, show, init as initFiles } from '/ui/views/files.mjs';
-import { dash, init as initDash } from '/ui/views/dashboard.mjs';
-import { openGuards, init as initGuards } from '/ui/views/guards.mjs';
-import { trashView, init as initTrash } from '/ui/views/trash.mjs';
-import { kb } from '/ui/core/kanban-state.mjs';
-import { closeDrawer } from '/ui/views/kanban/drawer.mjs';
-import { kanbanView, restoreKanbanState, init as initBoard } from '/ui/views/kanban/board.mjs';
-const $ = id => ui.$(id), qp = s => ui.qp(s), api = (path, method = 'GET') => ui.api(path, method);
-const TKEY = 'bank-ui-theme', THEMES = ['indigo', 'light', 'dark', 'terminal'];
+// Bank UI page entrypoint: wires views, navigation, status, and load lifecycle. Used by: bin/feature/ui/index.html.
+import { el } from './core/api.mjs';
+import { ui } from './core/state.mjs';
+import { sc } from './core/files.mjs';
+import { formatAge } from './core/time.mjs';
+import { draw, buildRefs, show, init as initFiles } from './views/files.mjs';
+import { dash, init as initDash } from './views/dashboard.mjs';
+import { openGuards, init as initGuards } from './views/guards.mjs';
+import { trashView, init as initTrash } from './views/trash.mjs';
+import { kb } from './core/kanban-state.mjs';
+import { closeDrawer } from './views/kanban/drawer.mjs';
+import { kanbanView, restoreKanbanState, init as initBoard } from './views/kanban/board.mjs';
+
+/** @param {string} id */
+const $ = (id) => ui.$(id);
+/** @param {string | number | boolean} s */
+const qp = (s) => ui.qp(s);
+/** @param {string} path @param {string} [method] */
+const api = (path, method = 'GET') => ui.api(path, method);
+
+const TKEY = 'bank-ui-theme';
+const THEMES = ['indigo', 'light', 'dark', 'terminal'];
+
+/** @param {string | null} t @returns {string} */
 function applyTheme(t) {
-  const theme = THEMES.includes(t) ? t : 'indigo';
+  const theme = t && THEMES.includes(t) ? t : 'indigo';
   if (document.documentElement) {
-    if (!document.documentElement.dataset) document.documentElement.dataset = {};
+    if (!document.documentElement.dataset) /** @type {any} */ (document.documentElement).dataset = {};
     document.documentElement.dataset.theme = theme;
   }
   const pop = $('theme-pop');
@@ -104,14 +36,18 @@ function applyTheme(t) {
   }
   return theme;
 }
+
 {
   let savedTheme = null;
   try { savedTheme = localStorage.getItem(TKEY); } catch {}
   applyTheme(savedTheme);
-  const btn = $('theme-btn'), pop = $('theme-pop');
+  const btn = $('theme-btn');
+  const pop = $('theme-pop');
   if (btn && pop) {
-    btn.onclick = e => { e?.stopPropagation?.(); pop.classList.toggle('open'); };
-    pop.onclick = e => { e?.stopPropagation?.(); };
+    /** @param {Event} [e] */
+    btn.onclick = (e) => { e?.stopPropagation?.(); pop.classList.toggle('open'); };
+    /** @param {Event} [e] */
+    pop.onclick = (e) => { e?.stopPropagation?.(); };
     for (const b of pop.querySelectorAll('button')) {
       b.onclick = () => {
         const t = applyTheme(b.getAttribute('data-theme'));
@@ -124,15 +60,31 @@ function applyTheme(t) {
     }
   }
 }
-let commitMsg = null, committing = false, lastLoadedAt = 0, loadInFlight = null;
 
-const FKEY = b => 'bank-ui-filters:' + b;
-const PKEY = b => 'bank-ui-panel:' + b;
-let panelState = { collapsed: false, width: 300 }, panelBank = null, activeView = null;
-const isAutoCollapseView = v => v === 'kanban' || v === 'trash';
+/** @type {{ text: string, isErr: boolean } | null} */
+let commitMsg = null;
+let committing = false;
+let lastLoadedAt = 0;
+/** @type {Promise<void> | null} */
+let loadInFlight = null;
 
+/** @param {string} b */
+const FKEY = (b) => 'bank-ui-filters:' + b;
+/** @param {string} b */
+const PKEY = (b) => 'bank-ui-panel:' + b;
+
+const panelState = { collapsed: false, width: 300 };
+/** @type {string | null} */
+let panelBank = null;
+/** @type {string | null} */
+let activeView = null;
+/** @param {string | null} v */
+const isAutoCollapseView = (v) => v === 'kanban' || v === 'trash';
+
+/** @param {boolean} c */
 function setSide(c) {
-  const l = $('l'), tog = $('tog');
+  const l = $('l');
+  const tog = $('tog');
   if (!l || !tog) return;
   l.classList.toggle('collapsed', !!c);
   tog.textContent = c ? '⟩' : '⟨';
@@ -146,16 +98,24 @@ function savePanelState() {
 function restorePanelState() {
   if (!ui.S.bank || panelBank === ui.S.bank) return;
   panelBank = ui.S.bank;
-  let v; try { v = JSON.parse(localStorage.getItem(PKEY(ui.S.bank)) || ''); } catch {}
+  let raw = '';
+  try { raw = localStorage.getItem(PKEY(ui.S.bank)) || ''; } catch {}
+  /** @type {unknown} */
+  let v;
+  if (raw) {
+    try { v = JSON.parse(raw); } catch (e) { console.error(e); }
+  }
   if (v && typeof v === 'object') {
-    panelState.collapsed = !!v.collapsed;
-    if (typeof v.width === 'number' && v.width >= 200 && v.width <= 520) panelState.width = v.width;
+    const rec = /** @type {{ collapsed?: unknown, width?: unknown }} */ (v);
+    panelState.collapsed = !!rec.collapsed;
+    if (typeof rec.width === 'number' && rec.width >= 200 && rec.width <= 520) panelState.width = rec.width;
   }
   const l = $('l');
   if (l && l.style) l.style.width = panelState.width + 'px';
   setSide(panelState.collapsed);
 }
 
+/** @param {string} view */
 function setActiveView(view) {
   const prev = activeView;
   activeView = view;
@@ -172,7 +132,9 @@ function setActiveView(view) {
 }
 
 function renderStatus() {
-  const chipEl = $('status-chip'), txt = $('status-text'), cbtn = $('status-commit');
+  const chipEl = $('status-chip');
+  const txt = $('status-text');
+  const cbtn = $('status-commit');
   if (!chipEl || !txt) return;
   const dirty = ui.S.dirty || 0;
   const aheadTxt = ui.S.ahead == null ? 'no upstream' : `${ui.S.ahead} unpushed`;
@@ -185,23 +147,42 @@ function renderStatus() {
   chipEl.classList.toggle('err', !!(commitMsg && commitMsg.isErr));
   if (cbtn) cbtn.disabled = !dirty || committing;
 }
+
 function saveFilters() {
   if (!ui.S.bank) return;
-  try { localStorage.setItem(FKEY(ui.S.bank), JSON.stringify({ q: $('q').value, k: $('k').value, pj: $('pj').value, s: $('s').value, hd: $('hd').checked, uc: $('uc').checked })); } catch {}
+  try {
+    localStorage.setItem(
+      FKEY(ui.S.bank),
+      JSON.stringify({ q: $('q').value, k: $('k').value, pj: $('pj').value, s: $('s').value, hd: $('hd').checked, uc: $('uc').checked }),
+    );
+  } catch {}
 }
+
 function restoreFilters() {
-  let v; try { v = JSON.parse(localStorage.getItem(FKEY(ui.S.bank)) || ''); } catch {}
+  let raw = '';
+  try { raw = localStorage.getItem(FKEY(ui.S.bank || '')) || ''; } catch {}
+  /** @type {unknown} */
+  let v;
+  if (raw) {
+    try { v = JSON.parse(raw); } catch (e) { console.error(e); }
+  }
   if (!v || typeof v !== 'object') return;
-  $('q').value = v.q || ''; $('pj').value = v.pj || ''; $('s').value = v.s || 'created';
-  $('hd').checked = !!v.hd; $('uc').checked = !!v.uc;
-  selectKindTab(v.k === 'kanban' ? '' : (v.k || ''), { nav: false });
+  const rec = /** @type {{ q?: string, k?: string, pj?: string, s?: string, hd?: boolean, uc?: boolean }} */ (v);
+  $('q').value = rec.q || '';
+  $('pj').value = rec.pj || '';
+  $('s').value = rec.s || 'created';
+  $('hd').checked = !!rec.hd;
+  $('uc').checked = !!rec.uc;
+  selectKindTab(rec.k === 'kanban' ? '' : (rec.k || ''), { nav: false });
   syncPj();
 }
 
+/** @param {string} val */
 async function loadTab(val) {
   const snapshot = ui.S;
   const response = await api('/api/tab?k=' + encodeURIComponent(val));
   if (!response.ok) throw new Error('Tab request failed: ' + response.status);
+  /** @type {Record<string, [string, string, number, string]>} */
   const meta = await response.json();
   if (ui.S !== snapshot) return;
   for (const f of ui.S.files) {
@@ -212,9 +193,10 @@ async function loadTab(val) {
   if (location.hash === '#kanban') kanbanView();
 }
 
+/** @param {string} val @param {{ nav?: boolean }} [opts] */
 function selectKindTab(val, { nav = true } = {}) {
-  const tabs = $('kinds').querySelectorAll('button[data-val]');
-  tabs.forEach(t => {
+  const kindTabs = $('kinds').querySelectorAll('button[data-val]');
+  kindTabs.forEach((/** @type {Element} */ t) => {
     const active = t.getAttribute('data-val') === val;
     t.classList.toggle('on', active);
     t.setAttribute('aria-pressed', active ? 'true' : 'false');
@@ -234,7 +216,8 @@ async function doCommit() {
   const n = ui.S.dirty;
   if (!confirm(`Commit ${n} uncommitted change(s) in ${ui.S.bank} as a local snapshot?\nNothing is pushed.`)) return;
   committing = true;
-  const btn = $('commit-btn'), sbtn = $('status-commit');
+  const btn = $('commit-btn');
+  const sbtn = $('status-commit');
   if (btn) { btn.disabled = true; btn.textContent = 'Committing...'; }
   if (sbtn) { sbtn.disabled = true; sbtn.textContent = 'Committing...'; }
   try {
@@ -253,7 +236,7 @@ async function doCommit() {
       commitMsg = { text: errs, isErr: true };
     }
   } catch (e) {
-    commitMsg = { text: 'Commit error: ' + e.message, isErr: true };
+    commitMsg = { text: 'Commit error: ' + (e instanceof Error ? e.message : String(e)), isErr: true };
   } finally {
     committing = false;
     if (sbtn) sbtn.textContent = 'Commit';
@@ -261,9 +244,12 @@ async function doCommit() {
   load();
 }
 
+/** @param {string} p @param {number} [max] */
 function shortPath(p, max = 48) {
   if (!p || p.length <= max) return p;
-  const keep = max - 1, head = Math.ceil(keep / 2), tail = Math.floor(keep / 2);
+  const keep = max - 1;
+  const head = Math.ceil(keep / 2);
+  const tail = Math.floor(keep / 2);
   return p.slice(0, head) + '…' + p.slice(-tail);
 }
 
@@ -271,7 +257,8 @@ function renderWarn() {
   const w = $('warn');
   w.replaceChildren();
   if (ui.S.held && ui.S.held.length) {
-    const h = el('div', null, null); h.id = 'warn-held';
+    const h = el('div', null);
+    h.id = 'warn-held';
     h.append(el('div', 'Held back (possible secret) — not committed or synced', 'warn-held-label'));
     for (const f of ui.S.held) {
       const row = el('div', shortPath(f.p), 'warn-held-file');
@@ -281,9 +268,11 @@ function renderWarn() {
     w.append(h);
   }
   if (ui.S.dirty) {
-    const b = el('div', null, null); b.id = 'warn-body';
+    const b = el('div', null);
+    b.id = 'warn-body';
     b.append(el('span', '⚠️'), el('span', `${ui.S.dirty} uncommitted change(s) in ${ui.S.bank}. Review changes with git -C ${ui.S.bank} status, or commit a local snapshot here.`));
-    const act = el('div', null, null); act.id = 'warn-actions';
+    const act = el('div', null);
+    act.id = 'warn-actions';
     const cbtn = el('button', `Commit ${ui.S.dirty} change${ui.S.dirty === 1 ? '' : 's'}`, 'btn btn-accent');
     cbtn.id = 'commit-btn';
     cbtn.onclick = doCommit;
@@ -300,8 +289,8 @@ function renderWarn() {
 function syncMeasures() {
   const b = $('measures-btn');
   if (!b) return;
-  const dash = ui.S.files.filter(f => /^work\/[^/]+\/docs\/audit-measures-dashboard\/[^/]+\.html$/.test(f.p));
-  const last = dash.length ? dash.reduce((a, x) => x.p.split('/').pop() > a.p.split('/').pop() ? x : a) : null;
+  const dashFiles = ui.S.files.filter((f) => /^work\/[^/]+\/docs\/audit-measures-dashboard\/[^/]+\.html$/.test(f.p));
+  const last = dashFiles.length ? dashFiles.reduce((a, x) => ((x.p.split('/').pop() || '') > (a.p.split('/').pop() || '') ? x : a)) : null;
   if (!last) { b.style.display = 'none'; b.onclick = null; return; }
   b.style.display = '';
   b.onclick = () => window.open('/api/dashboard?project=' + qp(last.p.split('/')[1]), '_blank', 'noopener');
@@ -309,14 +298,22 @@ function syncMeasures() {
 
 async function load() {
   const p = (async () => {
-    ui.S = await (await api('/api/state')).json();
+    /** @type {any} */
+    const raw = await (await api('/api/state')).json();
+    ui.S = raw;
     kb.questionsState.fetchedAt = 0;
-    ui.S.files = ui.S.files.map(([dir, name, flags, rest]) => {
-      const p = ui.S.dirs[dir] + '/' + name;
-      return { ...rest, p, tracked: !!(flags & 1), ...((flags & 6) ? { curated: !!(flags & 2) } : {}), dir: p.startsWith('skills/') ? p.split('/').slice(0, 2).join('/') : ui.S.dirs[dir] };
+    ui.S.files = raw.files.map((/** @type {[number, string, number, Record<string, unknown>?]} */ [dir, name, flags, rest]) => {
+      const path = raw.dirs[dir] + '/' + name;
+      return /** @type {import('./core/files.mjs').UiFile} */ ({
+        ...rest,
+        p: path,
+        tracked: !!(flags & 1),
+        ...((flags & 6) ? { curated: !!(flags & 2) } : {}),
+        dir: path.startsWith('skills/') ? path.split('/').slice(0, 2).join('/') : raw.dirs[dir],
+      });
     });
     lastLoadedAt = Date.now();
-    $('bpath').textContent = ui.S.bank;
+    $('bpath').textContent = ui.S.bank || '';
     renderStatus();
     syncMeasures();
     const tc = $('trash-cnt');
@@ -330,11 +327,16 @@ async function load() {
     } else {
       $('warn').style.display = 'none';
     }
-    const pj = $('pj'), prev = pj.value;
+    const pj = $('pj');
+    const prev = pj.value;
     const projs = [...new Set(ui.S.files.map(sc).filter(Boolean))].sort((a, b) => a.localeCompare(b));
     pj.replaceChildren(el('option', '◎ all projects', ''));
     pj.firstChild.value = '';
-    for (const pr of projs.sort((a, b) => (b === 'global') - (a === 'global'))) { const opt = el('option', (pr === 'global' ? '🌐 ' : '📁 ') + pr); opt.value = pr; pj.append(opt); }
+    for (const pr of projs.sort((a, b) => Number(b === 'global') - Number(a === 'global'))) {
+      const opt = /** @type {HTMLOptionElement} */ (el('option', (pr === 'global' ? '🌐 ' : '📁 ') + pr));
+      opt.value = pr;
+      pj.append(opt);
+    }
     if (projs.includes(prev)) pj.value = prev; else pj.value = '';
     syncPj();
     restorePanelState();
@@ -351,40 +353,52 @@ async function load() {
 
 async function fetchRefs() {
   try {
-    const r = await (await api('/api/refs')).json(), byPath = new Map(ui.S.files.map(f => [f.p, f]));
-    for (const [p, refs] of Object.entries(r.refs)) { const f = byPath.get(p); if (f) f.refs = refs; }
+    const r = await (await api('/api/refs')).json();
+    const byPath = new Map(ui.S.files.map((f) => [f.p, f]));
+    for (const [p, refs] of Object.entries(r.refs)) { const f = byPath.get(p); if (f) f.refs = /** @type {string[]} */ (refs); }
     draw();
     if (location.hash === '#kanban') kanbanView();
     if (ui.cur && location.hash === '#' + encodeURI(ui.cur)) {
-      const doc = $('r').querySelector('.doc'), f = byPath.get(ui.cur);
+      const doc = $('r').querySelector('.doc');
+      const f = byPath.get(ui.cur);
       if (doc && f) {
         const old = doc.querySelector('.refs') || doc.querySelector('.doc-refs');
-        if (old) doc.replaceChildren(...[...doc.children].map(c => c === old ? buildRefs(f) : c));
+        if (old) doc.replaceChildren(...[...doc.children].map((/** @type {Element} */ c) => (c === old ? buildRefs(f) : c)));
       }
     }
   } catch {}
 }
 
-
 function hashFile() {
-  let p = ''; try { p = decodeURIComponent(location.hash.slice(1)); } catch {}
+  let p = '';
+  try { p = decodeURIComponent(location.hash.slice(1)); } catch {}
   if (p === 'guards') { ui.cur = null; setActiveView('guards'); draw(); openGuards(); }
   else if (p === 'kanban') { setActiveView('kanban'); ui.cur = null; draw(); kanbanView(); loadTab('kanban').catch(console.error); $('r').scrollTop = 0; }
   else if (p === 'trash') { ui.cur = null; setActiveView('trash'); draw(); trashView(); $('r').scrollTop = 0; }
   else if (p === 'files') {
-    ui.cur = null; setActiveView('files'); draw();
-    const emp = el('div', null, 'empty'); emp.append(el('p', 'Pick a file on the left to read it.', 'm'));
-    $('r').replaceChildren(emp); $('r').scrollTop = 0;
+    ui.cur = null;
+    setActiveView('files');
+    draw();
+    const emp = el('div', null, 'empty');
+    emp.append(el('p', 'Pick a file on the left to read it.', 'm'));
+    $('r').replaceChildren(emp);
+    $('r').scrollTop = 0;
   }
-  else if (p && p !== ui.cur && ui.S.files.some(f => f.p === p)) show(p);
+  else if (p && p !== ui.cur && ui.S.files.some((f) => f.p === p)) show(p);
   else if (!p) {
     if ($('k').value === 'kanban') selectKindTab('', { nav: false });
-    ui.cur = null; setActiveView('dash'); draw();
+    ui.cur = null;
+    setActiveView('dash');
+    draw();
     if (ui.S.files.length) dash(); else $('r').replaceChildren(el('div', 'No files in bank.', 'm empty-msg'));
     $('r').scrollTop = 0;
   }
 }
-function home() { if ($('k').value === 'kanban') selectKindTab('', { nav: false }); if (location.hash) location.hash = ''; else hashFile(); }
+
+function home() {
+  if ($('k').value === 'kanban') selectKindTab('', { nav: false });
+  if (location.hash) location.hash = ''; else hashFile();
+}
 window.onhashchange = hashFile;
 
 if ($('home')) $('home').onclick = home;
@@ -396,7 +410,7 @@ if ($('views')) {
       const v = b.getAttribute('data-view');
       if (v === 'dash') home();
       else if (v === 'files') {
-        if (ui.cur && ui.S.files.some(f => f.p === ui.cur)) {
+        if (ui.cur && ui.S.files.some((f) => f.p === ui.cur)) {
           if (location.hash !== '#' + encodeURI(ui.cur)) location.hash = '#' + encodeURI(ui.cur);
           else setActiveView('files');
         } else location.hash = '#files';
@@ -419,11 +433,14 @@ if ($('tog')) {
   };
 }
 if ($('l-resize') && document.addEventListener) {
-  $('l-resize').onmousedown = ev => {
+  /** @param {MouseEvent} ev */
+  $('l-resize').onmousedown = (ev) => {
     ev.preventDefault();
-    const l = $('l'), h = $('l-resize');
+    const l = $('l');
+    const h = $('l-resize');
     h.classList.add('dragging');
-    const onMove = e => {
+    /** @param {MouseEvent} e */
+    const onMove = (e) => {
       const w = Math.min(520, Math.max(200, e.clientX));
       panelState.width = w;
       l.style.width = w + 'px';
@@ -438,6 +455,7 @@ if ($('l-resize') && document.addEventListener) {
     document.addEventListener('mouseup', onUp);
   };
 }
+
 async function reloadOnFocus() {
   if (loadInFlight) return;
   try {
@@ -458,21 +476,25 @@ if (window.addEventListener) {
 if (typeof setInterval === 'function') setInterval(renderStatus, 10000);
 
 async function doSem() {
-  const q = $('q').value.trim(); if (!q) return;
+  const q = $('q').value.trim();
+  if (!q) return;
   ui.semHits = null;
-  const t = $('t'); t.replaceChildren(el('p', 'searching...', 'm empty-msg'));
+  const t = $('t');
+  t.replaceChildren(el('p', 'searching...', 'm empty-msg'));
   try {
     await load();
     const res = await api('/api/search?q=' + qp(q));
     ui.semHits = await res.json();
   } catch (e) {
-    ui.semHits = { status: 'Search error: ' + e.message, hits: [] };
+    ui.semHits = { status: 'Search error: ' + (e instanceof Error ? e.message : String(e)), hits: [] };
   }
   draw();
 }
 $('sem').onclick = doSem;
-$('q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); doSem(); } };
+/** @param {KeyboardEvent} e */
+$('q').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); doSem(); } };
 
+/** @param {{ refreshDash?: boolean }} [opts] */
 function syncView({ refreshDash = false } = {}) {
   ui.semHits = null;
   draw();
@@ -483,20 +505,23 @@ function syncView({ refreshDash = false } = {}) {
 $('s').onchange = () => syncView();
 
 function syncPj() { $('pj').classList.toggle('on', !!$('pj').value); }
-for (const id of ['q', 'k', 'pj', 'hd', 'uc']) $(id).oninput = () => { if (id === 'pj') syncPj(); syncView({ refreshDash: id === 'pj' }); };
+for (const id of ['q', 'k', 'pj', 'hd', 'uc']) {
+  $(id).oninput = () => { if (id === 'pj') syncPj(); syncView({ refreshDash: id === 'pj' }); };
+}
 
 const tabs = $('kinds').querySelectorAll('button[data-val]');
-tabs.forEach((tab, idx) => {
-  tab.onclick = () => selectKindTab(tab.getAttribute('data-val'));
-  tab.onkeydown = e => {
+tabs.forEach((/** @type {HTMLElement} */ tab, /** @type {number} */ idx) => {
+  tab.onclick = () => selectKindTab(tab.getAttribute('data-val') || '');
+  /** @param {KeyboardEvent} e */
+  tab.onkeydown = (e) => {
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      const next = tabs[(idx + 1) % tabs.length];
+      const next = /** @type {HTMLElement} */ (tabs[(idx + 1) % tabs.length]);
       next.focus();
       next.click();
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      const prev = tabs[(idx - 1 + tabs.length) % tabs.length];
+      const prev = /** @type {HTMLElement} */ (tabs[(idx - 1 + tabs.length) % tabs.length]);
       prev.focus();
       prev.click();
     }
@@ -509,4 +534,3 @@ initGuards({ home });
 initTrash({ load });
 initBoard({ home, load, now: () => Date.now() });
 load();
-</script>
