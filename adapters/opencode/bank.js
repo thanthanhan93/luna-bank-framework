@@ -190,7 +190,7 @@ async function systemText(W, sid) {
   startBackground(W, sid, cwd);
   const names = Array.isArray(context) ? context : ['glossary', 'protocol', 'rules', 'skills'];
   const sync = worker ? undefined : bank(cwd, undefined, 'skills-sync');
-  const parts = await Promise.all(worker ? [bank(cwd, undefined, 'context', 'subagent', '--cli', 'opencode')] : names.map(c => bank(cwd, undefined, 'context', c, ...(c === 'rules' ? ['--global'] : []))));
+  const parts = await Promise.all(worker && !Array.isArray(context) ? [bank(cwd, undefined, 'context', 'subagent', '--cli', 'opencode')] : names.map(c => bank(cwd, undefined, 'context', c, ...(c === 'rules' ? ['--global'] : []))));
   await sync;
   t = parts.filter(Boolean).join('\n\n');
   if (W.sessions.has(sid)) W.sys.set(sid, t);

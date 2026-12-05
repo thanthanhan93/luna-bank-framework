@@ -153,7 +153,7 @@ async function roleMain(args) {
   }
   const handle = orcaTerminalHandle(), r = await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: 'opencode' });
   if (r.hit && r.role && sid) markWorkerSession(sid, BANK, r.role);
-  const botCtx = !handle && r.hit && r.role && r.mode !== 'worker' && botRoleFromCwd(process.cwd()) === r.role ? botContext(r.role) : null;
+  const botCtx = !handle && r.hit && r.role && botRoleFromCwd(process.cwd()) === r.role ? botContext(r.role) : null;
   process.stdout.write(JSON.stringify({ hit: r.hit, role: r.role, mode: r.mode, ...(botCtx ? { context: botCtx } : {}) }) + '\n');
   return 0;
 }
@@ -183,13 +183,11 @@ export async function contextMain([sub, ...rest]) {
   if (sub === 'rules' && !existsSync(BANK)) { console.error(NO_BANK); return 0; } // stderr: Claude Code adds hook stdout to the model context, and with no bank nothing should reach the model
   if (!existsSync(BANK)) return 0;
   const handle = orcaTerminalHandle(), roleInfo = await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: `context ${sub}` });
+  const botCtx = !handle && roleInfo.hit && roleInfo.role && botRoleFromCwd(process.cwd()) === roleInfo.role ? botContext(roleInfo.role) : null;
+  if (botCtx && !botCtx.includes(sub)) return 0;
   if (roleInfo.mode === 'worker') {
     if (!/** @type {readonly string[]} */ (SUBAGENT_SWITCHABLE).includes(sub) || isOff(BANK, /** @type {'rules' | 'skills'} */ (sub), 'subagent')) return 0;
-  } else {
-    const botCtx = !handle && roleInfo.hit && roleInfo.role && botRoleFromCwd(process.cwd()) === roleInfo.role ? botContext(roleInfo.role) : null;
-    if (botCtx && !botCtx.includes(sub)) return 0;
-    if (isOff(BANK, sub)) return 0;
-  }
+  } else if (isOff(BANK, sub)) return 0;
   try {
     const p = sessionProjects();
     if (sub === 'rules') {

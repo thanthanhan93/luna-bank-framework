@@ -1004,7 +1004,7 @@ test('context and context role: bot home cwd trims Reviewer to rules+skills, Dis
 
   const revRole = runBot(['context', 'role', '--session', 'ses_bot_rev'], revCwd, 'bot_rev_1');
   assert.equal(revRole.status, 0, revRole.stderr);
-  assert.deepEqual(JSON.parse(revRole.stdout), { hit: true, role: 'reviewer', mode: 'worker' });
+  assert.deepEqual(JSON.parse(revRole.stdout), { hit: true, role: 'reviewer', mode: 'worker', context: ['rules', 'skills'] });
   assert.match(readFileSync(join(bank, '.cache/role-map-worker-sessions'), 'utf8'), /^ses_bot_rev\treviewer$/m);
 
   for (const sub of ['glossary', 'protocol', 'index']) {

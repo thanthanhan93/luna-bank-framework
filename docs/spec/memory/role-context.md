@@ -23,7 +23,7 @@ Channels and markers:
 - **opencode child session**: `parentID` set, `ORCA_TERMINAL_HANDLE` mapped to a worker role via `context role` (overrides `BANK_DISPATCH=1`; `lead` keeps main context), or the process marked `BANK_DISPATCH=1` without `ORCA_TERMINAL_HANDLE` (`adapters/opencode/bank.js`); it gets `context subagent --cli opencode` and `subagent-start` only.
   The env markers reach the plugin only when opencode runs the plugin in-process (`--standalone`); a plain `opencode run` attaches to the shared background service, whose process does not see the variable (probes P4, P5).
 - **agy**: adapter `adapters/agy/bank.mjs` is installed by `bank setup` as the `luna-bank` entry in `~/.gemini/config/hooks.json`; the probes P11 (before the adapter) and P12, P13 (with it) below show what reaches a session.
-- **bot session**: a session whose `ORCA_TERMINAL_HANDLE` is empty and whose `cwd` is `~/.orca/bots/<Name>` takes its role from the bot home (`Reviewer` → `reviewer`, `Dispatcher` → `dispatcher`, `Brainstormer` → `brainstormer`) at `SessionStart` with no pre-launch registration or role-map polling; when `ORCA_TERMINAL_HANDLE` is set, its role-map entry still takes precedence.
+- **bot session**: a session whose `ORCA_TERMINAL_HANDLE` is empty and whose `cwd` is `~/.orca/bots/<Name>` takes its role from the bot home (`Reviewer` → `reviewer`, `Dispatcher` → `dispatcher`, `Brainstormer` → `brainstormer`) at `SessionStart` and applies the bot's `context:` list; when `ORCA_TERMINAL_HANDLE` is set, its role-map entry still takes precedence.
 
 Context parts: glossary, protocol, INDEX, works, rules project, rules global, skills project, skills global, guards; loaded by the commands owned by [adapters](adapters.md) steps 2 and 4.
 
