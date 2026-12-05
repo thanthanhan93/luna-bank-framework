@@ -9,7 +9,7 @@
     "cwd": "/tmp",
     "tool_name": "Bash",
     "tool_input": {
-      "command": "orca orchestration worker-start --agent claude --worktree current --spec \"Read ~/.config/luna-bank/framework/prompts/agents/implementer.md and act as that role.\""
+      "command": "orca orchestration worker-start --agent claude --worktree current --spec \"Read ~/.config/luna-bank/framework/prompts/agents/researcher.md and act as that role.\""
     }
   }
 }

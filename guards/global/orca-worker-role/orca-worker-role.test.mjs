@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -49,13 +50,13 @@ test('fixtures pass via runFixtures', async () => {
 
 test('blocks worker-start with missing or unlisted role across --spec, --spec-file, and heredoc', () => {
   const repo = mkAgentsRepo();
-  writeFileSync(join(repo, 'good.md'), 'Read prompts/agents/implementer.md\nDo work.\n');
+  writeFileSync(join(repo, 'good.md'), 'Read prompts/agents/researcher.md\nDo work.\n');
   writeFileSync(join(repo, 'bad.md'), 'Do work without role.\n');
   writeFileSync(join(repo, 'ghost.md'), 'Read prompts/agents/phantom.md\nDo work.\n');
 
   const cases = [
-    ['orca orchestration worker-start --spec "Read prompts/agents/implementer.md and act."', false],
-    ['orca orchestration worker-start --spec="Read /abs/prompts/agents/reviewer.md"', false],
+    ['orca orchestration worker-start --spec "Read prompts/agents/researcher.md and act."', false],
+    ['orca orchestration worker-start --spec="Read /abs/prompts/agents/researcher.md"', false],
     ['orca orchestration worker-start --spec "No role line here"', true],
     ['orca orchestration worker-start --spec "Read prompts/agents/phantom.md"', true],
     ['orca orchestration worker-start --spec-file good.md', false],
@@ -73,7 +74,7 @@ test('blocks worker-start with missing or unlisted role across --spec, --spec-fi
     ["orca orchestration worker-start --agent claude --spec-file - <<-EOF\n\tRead prompts/commands/lead/SKILL.md\nEOF", false],
     ["orca orchestration worker-start --agent claude --spec-file - <<-EOF\n\tRead prompts/agents/lead.md\nEOF", true],
     ["orca orchestration worker-start \\\n  --agent claude \\\n  --spec-file - <<'EOF'\nNo role here\nEOF", true],
-    ["cat <<'EOF' | orca orchestration worker-start --agent claude --spec-file -\nRead prompts/agents/implementer.md\nEOF", false],
+    ["cat <<'EOF' | orca orchestration worker-start --agent claude --spec-file -\nRead prompts/agents/researcher.md\nEOF", false],
     ["cat <<'EOF' | orca orchestration worker-start --agent claude --spec-file -\nNo role in piped heredoc\nEOF", true],
     ['orca orchestration worker-start --task task_abc123 --agent claude', false],
     ['orca orchestration worker-start --retry-of ctx_abc123 --agent claude', false],
@@ -95,11 +96,11 @@ test('blocks worker-start with missing or unlisted role across --spec, --spec-fi
 });
 
 test('resolves prompts/agents from nested cwd, cd prefix, and BANK_FRAMEWORK fallback; fails open when none exist', () => {
-  const repo = mkAgentsRepo(['implementer']);
+  const repo = mkAgentsRepo(['researcher']);
   const sub = join(repo, 'nested', 'dir');
   mkdirSync(sub, { recursive: true });
   assert.equal(check(bashEv('orca orchestration worker-start --spec "no role"', sub)).fire, true);
-  assert.equal(check(bashEv('orca orchestration worker-start --spec "Read prompts/agents/implementer.md"', sub)).fire, false);
+  assert.equal(check(bashEv('orca orchestration worker-start --spec "Read prompts/agents/researcher.md"', sub)).fire, false);
 
   const other = tmp();
   const emptyFw = tmp();
@@ -108,7 +109,7 @@ test('resolves prompts/agents from nested cwd, cd prefix, and BANK_FRAMEWORK fal
     process.env.BANK_FRAMEWORK = repo;
     assert.equal(check(bashEv(`cd ${repo} && orca orchestration worker-start --spec "no role"`, other)).fire, true);
     assert.equal(check(bashEv('orca orchestration worker-start --spec "no role"', other)).fire, true);
-    assert.equal(check(bashEv('orca orchestration worker-start --spec "Read ~/.config/luna-bank/framework/prompts/agents/implementer.md"', other)).fire, false);
+    assert.equal(check(bashEv('orca orchestration worker-start --spec "Read ~/.config/luna-bank/framework/prompts/agents/researcher.md"', other)).fire, false);
     assert.equal(check(bashEv('orca orchestration worker-start --spec "Read ~/.config/luna-bank/framework/prompts/agents/phantom.md"', other)).fire, true);
 
     process.env.BANK_FRAMEWORK = emptyFw;
@@ -123,4 +124,60 @@ test('fails open on malformed events', () => {
   for (const e of [null, undefined, {}, 'x', 7, { tool_name: 'Read', tool_input: {} }]) {
     assert.equal(check(e).fire, false);
   }
+});
+
+test('blocks implementer/reviewer worker-start unless --worktree path:<p> is an Orca child of caller', () => {
+  const caller = mkAgentsRepo(['implementer', 'reviewer', 'researcher']);
+  execFileSync('git', ['init', '-q'], { cwd: caller });
+  const child = tmp();
+  const sibling = tmp();
+  const orphan = tmp();
+
+  const worktrees = new Map([
+    [caller, { id: 'repo::caller', parentWorktreeId: null }],
+    [child, { id: 'repo::child', parentWorktreeId: 'repo::caller' }],
+    [sibling, { id: 'repo::sibling', parentWorktreeId: 'repo::other' }],
+    [orphan, { id: 'repo::orphan', parentWorktreeId: null }],
+  ]);
+  const lookupWorktree = dir => worktrees.get(dir) ?? { notFound: true };
+
+  const blockCases = [
+    ['no --worktree (implementer)', 'orca orchestration worker-start --spec "Read prompts/agents/implementer.md"'],
+    ['--worktree current (implementer)', 'orca orchestration worker-start --worktree current --spec "Read prompts/agents/implementer.md"'],
+    ['--worktree current (reviewer)', 'orca orchestration worker-start --worktree current --spec "Read prompts/agents/reviewer.md"'],
+    ['p == caller', `orca orchestration worker-start --worktree path:${caller} --spec "Read prompts/agents/implementer.md"`],
+    ['p == . (caller)', 'orca orchestration worker-start --worktree path:. --spec "Read prompts/agents/reviewer.md"'],
+    ['wrong parent', `orca orchestration worker-start --worktree path:${sibling} --spec "Read prompts/agents/implementer.md"`],
+    ['no parent', `orca orchestration worker-start --worktree path:${orphan} --spec "Read prompts/agents/reviewer.md"`],
+  ];
+
+  for (const [label, cmd] of blockCases) {
+    const r = check(bashEv(cmd, caller), { lookupWorktree });
+    assert.equal(r.fire, true, `expected block for ${label}`);
+    assert.match(r.detail, /orca worktree set --worktree path:.* --parent-worktree current/, `expected fix command in detail for ${label}`);
+  }
+
+  const passChildImpl = check(
+    bashEv(`orca orchestration worker-start --worktree path:${child} --spec "Read prompts/agents/implementer.md"`, caller),
+    { lookupWorktree },
+  );
+  assert.equal(passChildImpl.fire, false, 'child worktree implementer should pass');
+
+  const passChildRev = check(
+    bashEv(`orca orchestration worker-start --worktree path:${child} --spec "Read prompts/agents/reviewer.md"`, caller),
+    { lookupWorktree },
+  );
+  assert.equal(passChildRev.fire, false, 'child worktree reviewer should pass');
+
+  const passOtherRole = check(
+    bashEv('orca orchestration worker-start --worktree current --spec "Read prompts/agents/researcher.md"', caller),
+    { lookupWorktree },
+  );
+  assert.equal(passOtherRole.fire, false, 'researcher with --worktree current should pass');
+
+  const passLead = check(
+    bashEv('orca orchestration worker-start --worktree current --spec "/lead lbf-93"', caller),
+    { lookupWorktree },
+  );
+  assert.equal(passLead.fire, false, 'lead spawn with --worktree current should pass');
 });
