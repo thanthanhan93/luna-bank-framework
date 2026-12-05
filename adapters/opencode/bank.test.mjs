@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { tmp, mkbank, mkput, mkrepo, put as putBank, spawnBank } from '../../bin/testkit.mjs';
 import { isStub, stubId } from '../../bin/entity/stub.mjs';
+import { writeSessionHandle } from '../../bin/entity/role-map.mjs';
 import { today } from '../../bin/infra/time.mjs';
 import { REC_SID, ev, withEnv, pollUntil, createHarness } from './harness.mjs';
 
@@ -399,11 +400,14 @@ test('role map: ORCA_TERMINAL_HANDLE splits lead from worker role and fails open
   }, { dir: rDir });
 });
 
-test('role map under opencode serve: role comes from the session handle in its prompt, not the server env handle', async () => {
+test('role map under opencode serve: role comes from the session-handle map, never server env or prompt text; missing map keeps main', async () => {
   const b = mkbank(), rDir = mkrepo('oc-serve-role');
   putBank(b, 'rules/global/g.md', '---\nsource: x\ncreated: 2026-01-01\n---\nOC SERVE RULE\n');
   assert.equal(spawnReal(b, rDir, ['role-register', '--terminal', 'term_oc_srv_rev', '--role', 'reviewer']).status, 0);
+  assert.equal(spawnReal(b, rDir, ['role-register', '--terminal', 'term_oc_srv_lead', '--role', 'lead']).status, 0);
   assert.equal(spawnReal(b, rDir, ['role-register', '--terminal', 'term_oc_srv_stale', '--role', 'reviewer']).status, 0);
+  writeSessionHandle('ses_srv_rev1', 'term_oc_srv_rev', { bank: b });
+  writeSessionHandle('ses_srv_lead1', 'term_oc_srv_lead', { bank: b });
   const argv = process.argv;
   process.argv = [...argv, 'serve', '--service'];
   try {
@@ -415,12 +419,17 @@ test('role map under opencode serve: role comes from the session handle in its p
           await p.hooks.context(e);
           return e.system.map(x => x.text).join('\n');
         };
-        const worker = await turn('ses_srv_rev1', 'orca orchestration send --from term_oc_srv_rev --type worker_done');
+        const worker = await turn('ses_srv_rev1', 'hello');
         assert.doesNotMatch(worker, /# Bank glossary|# Memory bank protocol/);
         assert.match(worker, /OC SERVE RULE/);
-        const main = await turn('ses_srv_main1', 'hello');
-        assert.match(main, /# Bank glossary/);
-        assert.match(main, /# Memory bank protocol/);
+
+        const lead = await turn('ses_srv_lead1', 'hello');
+        assert.match(lead, /# Bank glossary/);
+        assert.match(lead, /# Memory bank protocol/);
+
+        const unmapped = await turn('ses_srv_main1', 'orca orchestration send --from term_oc_srv_rev --type worker_done');
+        assert.match(unmapped, /# Bank glossary/);
+        assert.match(unmapped, /# Memory bank protocol/);
       });
     }, { dir: rDir });
   } finally { process.argv = argv; }
@@ -498,4 +507,48 @@ test('session: handles null resolveRole with BANK_DISPATCH=1 and ORCA_AGENT_SESS
       assert.match(text, /inj: role guard\ntrue/);
     });
   }, { dir: repo });
+});
+
+test('opencode serve detached spawns: background jobs carry session handle and drop ORCA_AGENT_SESSION_ID; log-sweep and END drop both', async () => {
+  const b = mkbank(), log = join(t(), 'srv-detach.log');
+  writeSessionHandle('ses_srv_bg1', 'term_srv_sess1', { bank: b });
+  const script = `
+    import { appendFileSync } from 'node:fs';
+    const a = process.argv.slice(2);
+    appendFileSync(${JSON.stringify(log)}, JSON.stringify({
+      a,
+      handle: process.env.ORCA_TERMINAL_HANDLE ?? null,
+      agentSid: process.env.ORCA_AGENT_SESSION_ID ?? null,
+    }) + '\\n');
+    if (a[0] === 'context' && a[1] === 'role') {
+      process.stdout.write(JSON.stringify({ hit: true, role: 'lead', mode: 'main' }));
+    }
+  `;
+  const argv = process.argv;
+  process.argv = [...argv, 'serve', '--service'];
+  try {
+    await withEnv({ MEMORY_BANK: b, ORCA_TERMINAL_HANDLE: 'term_srv_stale', ORCA_AGENT_SESSION_ID: 'agent_srv_stale' }, async () => {
+      await withCustom(script, async p => {
+        await p.hooks.context({ sessionID: 'ses_srv_bg1', system: [] });
+        p.emit(ev('session.execution.succeeded', 'ses_srv_bg1'));
+        p.emit({ type: 'location.shutdown', data: {} });
+        const entries = await pollUntil(() => {
+          if (!existsSync(log)) return null;
+          const rows = readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l));
+          const cmds = new Set(rows.map(r => r.a[0]));
+          return ['log-sweep', 'backlog', 'curate-bg', 'audit', 'sync'].every(c => cmds.has(c)) ? rows : null;
+        });
+        assert.ok(entries, 'expected log-sweep, backlog, curate-bg, audit and sync spawns');
+        const byCmd = cmd => entries.find(r => r.a[0] === cmd);
+        for (const cmd of ['backlog', 'curate-bg', 'audit']) {
+          assert.equal(byCmd(cmd).handle, 'term_srv_sess1', `${cmd} handle`);
+          assert.equal(byCmd(cmd).agentSid, null, `${cmd} agentSid deleted`);
+        }
+        for (const cmd of ['log-sweep', 'sync']) {
+          assert.equal(byCmd(cmd).handle, null, `${cmd} handle cleared`);
+          assert.equal(byCmd(cmd).agentSid, null, `${cmd} agentSid cleared`);
+        }
+      });
+    });
+  } finally { process.argv = argv; }
 });
