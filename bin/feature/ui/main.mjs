@@ -249,7 +249,7 @@ function renderWarn() {
   const w = $('warn');
   w.replaceChildren();
   if (ui.S.held && ui.S.held.length) {
-    const h = el('div', null, null);
+    const h = el('div', null);
     h.id = 'warn-held';
     h.append(el('div', 'Held back (possible secret) — not committed or synced', 'warn-held-label'));
     for (const f of ui.S.held) {
@@ -260,10 +260,10 @@ function renderWarn() {
     w.append(h);
   }
   if (ui.S.dirty) {
-    const b = el('div', null, null);
+    const b = el('div', null);
     b.id = 'warn-body';
     b.append(el('span', '⚠️'), el('span', `${ui.S.dirty} uncommitted change(s) in ${ui.S.bank}. Review changes with git -C ${ui.S.bank} status, or commit a local snapshot here.`));
-    const act = el('div', null, null);
+    const act = el('div', null);
     act.id = 'warn-actions';
     const cbtn = el('button', `Commit ${ui.S.dirty} change${ui.S.dirty === 1 ? '' : 's'}`, 'btn btn-accent');
     cbtn.id = 'commit-btn';

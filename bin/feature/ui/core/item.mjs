@@ -1,4 +1,4 @@
-// Bank UI backlog item markdown parser. Used by: bin/feature/serve.html.
+// Bank UI backlog item markdown parser. Used by: bin/feature/ui/core/kanban.mjs, bin/feature/ui/views/kanban/drawer.mjs.
 
 /** @typedef {{ main: string, short: string, hasMore: boolean, tests: string }} ParsedTodo */
 /** @typedef {{ idx: number, date: string, time: string, author: string, role: string, text: string, isOrder: boolean, isEvent: boolean, isResult: boolean }} ParsedComment */

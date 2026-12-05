@@ -1,4 +1,4 @@
-// Bank UI kanban shared mutable state. Used by: bin/feature/serve.html, bin/feature/ui/views/kanban/sidebar.mjs, bin/feature/ui/views/kanban/drawer.mjs, bin/feature/ui/views/kanban/card.mjs, bin/feature/ui/views/kanban/worker-box.mjs, bin/feature/ui/views/kanban/board.mjs.
+// Bank UI kanban shared mutable state. Used by: bin/feature/ui/main.mjs, bin/feature/ui/views/kanban/sidebar.mjs, bin/feature/ui/views/kanban/drawer.mjs, bin/feature/ui/views/kanban/card.mjs, bin/feature/ui/views/kanban/worker-box.mjs, bin/feature/ui/views/kanban/board.mjs.
 
 /** @typedef {import('./item.mjs').ParsedItemMarkdown} ParsedItemMarkdown */
 /**

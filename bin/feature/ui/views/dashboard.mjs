@@ -1,4 +1,4 @@
-// Bank UI dashboard view, check card, and context switches. Used by: bin/feature/serve.html.
+// Bank UI dashboard view, check card, and context switches. Used by: bin/feature/ui/main.mjs.
 import { el } from '../core/api.mjs';
 import { chip, stateChips } from '../core/chips.mjs';
 import { sc, isOpenWork, rowName, workType, sumOf } from '../core/files.mjs';

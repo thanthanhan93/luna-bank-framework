@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "71d5b9c2510e1e0b3cbe41e1a58d3fa83144dca9"
+      "revision": "b8d3c13642c9be303d325d7d26b945762b9fdf98"
     },
     "legend": {
       "entries": {
@@ -3076,13 +3076,32 @@
       ]
     },
     {
+      "id": "bin_feature_ui_main_mjs",
+      "type": "backend",
+      "label": "main.mjs",
+      "sublabel": "Bank UI page entrypoint: wires…",
+      "pos": [
+        944,
+        1740
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/ui/main.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_ui_views_dashboard_mjs",
       "type": "backend",
       "label": "dashboard.mjs",
       "sublabel": "Bank UI dashboard view, check…",
       "pos": [
-        944,
-        1740
+        40,
+        1790
       ],
       "size": [
         214,
@@ -3100,7 +3119,7 @@
       "label": "files.mjs",
       "sublabel": "Bank UI files tree and document…",
       "pos": [
-        40,
+        266,
         1790
       ],
       "size": [
@@ -3119,7 +3138,7 @@
       "label": "guards.mjs",
       "sublabel": "Bank UI guards view and data loader",
       "pos": [
-        266,
+        492,
         1790
       ],
       "size": [
@@ -3138,7 +3157,7 @@
       "label": "board.mjs",
       "sublabel": "Bank UI kanban board view, state…",
       "pos": [
-        492,
+        718,
         1790
       ],
       "size": [
@@ -3157,7 +3176,7 @@
       "label": "card.mjs",
       "sublabel": "Bank UI kanban board card element",
       "pos": [
-        718,
+        944,
         1790
       ],
       "size": [
@@ -3176,8 +3195,8 @@
       "label": "drawer.mjs",
       "sublabel": "Bank UI kanban item drawer and…",
       "pos": [
-        944,
-        1790
+        40,
+        1840
       ],
       "size": [
         214,
@@ -3195,7 +3214,7 @@
       "label": "sidebar.mjs",
       "sublabel": "Bank UI kanban right sidebar…",
       "pos": [
-        40,
+        266,
         1840
       ],
       "size": [
@@ -3214,7 +3233,7 @@
       "label": "worker-box.mjs",
       "sublabel": "Bank UI kanban worker-box and…",
       "pos": [
-        266,
+        492,
         1840
       ],
       "size": [
@@ -3233,7 +3252,7 @@
       "label": "trash.mjs",
       "sublabel": "Bank UI trash view renderer and…",
       "pos": [
-        492,
+        718,
         1840
       ],
       "size": [
@@ -4481,6 +4500,7 @@
         "bin_feature_ui_core_state_mjs",
         "bin_feature_ui_core_time_mjs",
         "bin_feature_ui_core_trash_mjs",
+        "bin_feature_ui_main_mjs",
         "bin_feature_ui_views_dashboard_mjs",
         "bin_feature_ui_views_files_mjs",
         "bin_feature_ui_views_guards_mjs",
@@ -4618,6 +4638,7 @@
         "bin_feature_ui_core_state_mjs",
         "bin_feature_ui_core_time_mjs",
         "bin_feature_ui_core_trash_mjs",
+        "bin_feature_ui_main_mjs",
         "bin_feature_ui_views_dashboard_mjs",
         "bin_feature_ui_views_files_mjs",
         "bin_feature_ui_views_guards_mjs",
