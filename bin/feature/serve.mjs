@@ -3,6 +3,7 @@
 import { createServer } from 'node:http';
 import { readFileSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSync, rmSync, copyFileSync, readdirSync, cpSync } from 'node:fs';
 import { join, dirname, sep, basename, relative, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { BANK as BANK0, ROOT } from '../infra/roots.mjs';
 import { inRoot } from '../infra/roots.mjs';
@@ -90,6 +91,11 @@ const guide = async (pathname, send) => {
  * @param {(code: number, body?: string | Buffer, type?: string, headers?: Record<string, string>) => unknown} send
  */
 const overview = (pathname, send) => serveStatic(join(repoRoot(), 'docs', 'overview'), pathname.replace(/^\/overview\/?/, ''), send);
+/**
+ * @param {string} pathname
+ * @param {(code: number, body?: string | Buffer, type?: string, headers?: Record<string, string>) => unknown} send
+ */
+const ui = (pathname, send) => serveStatic(join(dirname(fileURLToPath(import.meta.url)), 'ui'), pathname.replace(/^\/ui\/?/, ''), send);
 
 /** @param {...string} a */
 const git = (...a) => { try { return gitBank(...a); } catch { return ''; } };
@@ -400,6 +406,7 @@ const server = createServer(async (req, res) => {
   if (req.method !== 'GET' && req.headers['x-bank'] !== '1') return send(403, 'missing x-bank header');
   if (req.method === 'GET' && (u.pathname === '/guide' || u.pathname.startsWith('/guide/'))) return guide(u.pathname, send);
   if (req.method === 'GET' && (u.pathname === '/overview' || u.pathname.startsWith('/overview/'))) return overview(u.pathname, send);
+  if (req.method === 'GET' && (u.pathname === '/ui' || u.pathname.startsWith('/ui/'))) return ui(u.pathname, send);
   try {
     switch (`${req.method} ${u.pathname}`) {
       case 'GET /': return send(200, readFileSync(new URL('./serve.html', import.meta.url)), 'text/html; charset=utf-8');
