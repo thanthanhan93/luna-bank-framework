@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { tmp } from '../../../bin/testkit.mjs';
 import { readSessionHandle, sessionHandlePath, writeSessionHandle } from '../../../bin/entity/role-map.mjs';
 import { pollUntil, withEnv } from '../harness.mjs';
-import plugin from './tui.js';
+import * as mod from './tui.js';
+const plugin = /** @type {{ id: string, setup: (ctx: any) => () => void }} */ (/** @type {unknown} */ (mod.default));
 
 const fakeCtx = (initialRoute = { type: 'home' }, extraData = {}) => {
   const listeners = [];
@@ -15,15 +16,15 @@ const fakeCtx = (initialRoute = { type: 'home' }, extraData = {}) => {
     ctx: {
       ui: { router: { current: () => route } },
       data: {
-        listen(cb) {
+        listen(/** @type {(ev: any) => void} */ cb) {
           listeners.push(cb);
           return () => { unsubscribed = true; };
         },
         ...extraData,
       },
     },
-    setRoute(next) { route = next; },
-    emit(ev) { for (const cb of listeners) cb(ev); },
+    setRoute(/** @type {any} */ next) { route = next; },
+    emit(/** @type {any} */ ev) { for (const cb of listeners) cb(ev); },
     get listenerCount() { return listeners.length; },
     get unsubscribed() { return unsubscribed; },
   };
@@ -104,7 +105,7 @@ test('tui plugin: never overwrites an existing map file and skips child sessions
 
   await withEnv({ MEMORY_BANK: bank, ORCA_TERMINAL_HANDLE: 'term_other_tab' }, async () => {
     const f = fakeCtx({ type: 'session', sessionID: 'ses_existing' }, {
-      root: sid => (sid === 'ses_child_route' ? 'ses_parent_route' : sid),
+      root: (/** @type {string} */ sid) => (sid === 'ses_child_route' ? 'ses_parent_route' : sid),
     });
     const dispose = plugin.setup(f.ctx);
     f.emit({ details: { type: 'session.execution.started', data: { sessionID: 'ses_existing' } } });
