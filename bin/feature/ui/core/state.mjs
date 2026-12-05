@@ -1,4 +1,4 @@
-// Bank UI shared mutable state and DOM/API helpers. Used by: bin/feature/serve.html, bin/feature/ui/views/files.mjs.
+// Bank UI shared mutable state and DOM/API helpers. Used by: bin/feature/serve.html, bin/feature/ui/views/files.mjs, bin/feature/ui/views/dashboard.mjs.
 
 /** @typedef {import('./files.mjs').UiFile} UiFile */
 /**
