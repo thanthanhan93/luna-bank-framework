@@ -106,7 +106,8 @@ function newWorld(ctx) {
     const handle = sessionHandle(sid);
     if (!handle && !process.env.ORCA_AGENT_SESSION_ID) return null;
     try {
-      const { ORCA_TERMINAL_HANDLE: _inherited, ...rest } = process.env;
+      const rest = { ...process.env };
+      delete rest.ORCA_TERMINAL_HANDLE;
       const out = await bankEnv(isServer() ? { ...rest, ...(handle ? { ORCA_TERMINAL_HANDLE: handle } : {}) } : undefined, cwd, undefined, 'context', 'role', '--session', sid);
       return out ? JSON.parse(out) : null;
     } catch { return null; }
