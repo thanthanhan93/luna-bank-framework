@@ -273,7 +273,7 @@ If an item is too small or `orca orchestration worker-start` fails, the lead ask
     | 6 | Implementer, then reviewer | Implementer writes test and code; independent reviewer checks SHA range. | `running` |
     | 7 | Lead | Merges `origin/main` into branch, opens PR, writes session log, sends `worker_done`. | `running`, then `review` |
     | 8 | Dispatcher session | Reads `worker_done`, sets `review` in that same turn and only after the PR exists, reconciles `bank backlog list` with `gh-axi pr list`. | `review` |
-    | 9 | Dispatcher session | Reports merge-ready PRs; items waiting on your choice or approval are set to `blocked` with a reason. | `blocked` |
+    | 9 | Dispatcher session | Reports merge-ready PRs; items waiting on your merge approval stay in `review`; items waiting on your plan approval or choice are set to `todo` with `waits-on: owner`; an item stopped by an obstacle is set to `blocked` with the obstacle. | `review` |
     | 10 | You | Approve and merge each PR; `backlog sync` closes the item. | `done` |
 
     ```mermaid
@@ -281,8 +281,8 @@ If an item is too small or `orca orchestration worker-start` fails, the lead ask
         [*] --> ready: brainstormer writes the item
         ready --> running: dispatcher claims, hands to lead
         running --> review: PR opened
-        running --> blocked: waiting on your decision
-        review --> blocked: waiting on your approval
+        running --> blocked: hit an obstacle
+        review --> blocked: hit an obstacle
         review --> done: PR merged, backlog sync
         done --> [*]
     ```

@@ -45,8 +45,8 @@
 flowchart TD
     input["Create item<br/>triage · todo · ready"]:::input --> work["Take the work<br/>running"]:::work
     work --> review["Open PR<br/>review"]:::review
-    work -. "Waiting on you" .-> blocked["Waiting on a decision<br/>blocked"]:::blocked
-    review -. "Waiting on you" .-> blocked
+    work -. "Hit an obstacle" .-> blocked["Stopped by an obstacle<br/>blocked"]:::blocked
+    review -. "Hit an obstacle" .-> blocked
     blocked -. "Resume" .-> work
     review --> done["Complete<br/>done"]:::done
 ```
@@ -101,8 +101,9 @@ Before opening a PR, mark the finished Todo steps done on the branch.
 After the PR opens or is updated, the mover moves to `review` with `bank backlog status <id> review`.
 When reconciling status, the dispatcher also moves `running` items with an open PR to `review`, or `ready` items that have a link and an assignee to `running`.
 
-If your approval of a plan, a merge, or an option is needed, the mover moves the item to `blocked` and states the request with `bank backlog status <id> blocked --comment "<what you need to do>"`.
-`blocked` is only the lane waiting on your decision; an item waiting on another item to complete sits in `todo` with `waits-on:`.
+If an obstacle stops the item from finishing (CI broken upstream, missing data), the mover moves it to `blocked` and names the obstacle with `bank backlog status <id> blocked --comment "<the obstacle>"`.
+Waiting on you is not `blocked`: a PR waiting for your merge approval sits in `review`; a plan waiting for your approval or an option waiting for your choice sits in `todo` with `waits-on: owner`.
+An item waiting on another item or a condition also sits in `todo` with `waits-on:`.
 Once you have answered, the mover updates the lane per the remaining work.
 
 There are two paths to close an item:
@@ -176,8 +177,9 @@ Sync also sweeps `todo` items waiting on a closed item id, removes `waits-on:` a
 
 ## When do you need to step in?
 
-- **A `blocked` item.** Read the request in the last comment of `backlog list`, decide or approve, then let the mover change the lane.
-  Dragging a card to `blocked` in the UI writes a generic comment; it does not replace describing the specific decision in the item.
+- **An item waiting on you.** A PR in `review` needs your merge approval; a `todo` item with `waits-on: owner` needs your plan approval or choice. Decide, then let the mover change the lane.
+- **A `blocked` item.** Read the obstacle in the last comment of `backlog list`; the item resumes only when the obstacle is removed.
+  Dragging a card to `blocked` in the UI writes a generic comment; it does not replace describing the specific obstacle in the item.
 - **`waits-on:` is a textual condition.** After the condition is met, the mover edits the item; sync only auto-unlocks when the value is a closed item id.
 - **`[drift: ...]`.** The status recorded in the item does not match the stored link, worktree or PR result.
   Investigate the cases below; do not treat the flag as proof a PR has merged.

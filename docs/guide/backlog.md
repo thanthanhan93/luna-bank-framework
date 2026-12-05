@@ -45,8 +45,8 @@
 flowchart TD
     input["Tạo mục<br/>triage · todo · ready"]:::input --> work["Nhận việc<br/>running"]:::work
     work --> review["Mở PR<br/>review"]:::review
-    work -. "Chờ bạn" .-> blocked["Chờ quyết định<br/>blocked"]:::blocked
-    review -. "Chờ bạn" .-> blocked
+    work -. "Gặp trở ngại" .-> blocked["Bị chặn bởi trở ngại<br/>blocked"]:::blocked
+    review -. "Gặp trở ngại" .-> blocked
     blocked -. "Tiếp tục" .-> work
     review --> done["Hoàn tất<br/>done"]:::done
 ```
@@ -101,9 +101,9 @@ Trước khi mở PR, đánh dấu xong những bước Todo đã hoàn thành t
 Sau khi PR mở hoặc được cập nhật, mover chuyển sang `review` bằng `bank backlog status <id> review`.
 Khi đối chiếu trạng thái, dispatcher cũng chuyển mục `running` có PR mở sang `review`, hoặc `ready` đã có link và người nhận sang `running`.
 
-Nếu cần bạn duyệt kế hoạch, duyệt merge, hoặc chọn phương án, mover chuyển mục sang `blocked` và nói rõ yêu cầu bằng `bank backlog status <id> blocked --comment "<việc cần bạn làm>"`.
-`blocked` chỉ là làn chờ quyết định của bạn; một mục chờ mục khác hoàn thành nằm ở `todo` với `waits-on:`.
-Khi bạn đã trả lời, mover cập nhật làn theo công việc còn lại.
+Nếu một trở ngại chặn mục không thể hoàn tất (CI hỏng ở upstream, thiếu dữ liệu), mover chuyển mục sang `blocked` và nêu trở ngại bằng `bank backlog status <id> blocked --comment "<trở ngại>"`.
+Việc chờ bạn nằm ngoài `blocked`: PR cần bạn duyệt merge ở `review`; kế hoạch cần bạn duyệt hoặc phương án cần bạn chọn nằm ở `todo` với `waits-on: owner`.
+Một mục chờ mục khác hoặc một điều kiện cũng nằm ở `todo` với `waits-on:`.
 
 Có hai đường đóng mục:
 
@@ -176,8 +176,9 @@ Sync còn quét các mục `todo` chờ một mã mục đã đóng, xóa `waits
 
 ## Khi nào bạn cần can thiệp?
 
-- **Mục `blocked`.** Đọc yêu cầu trong bình luận cuối của `backlog list`, quyết định hoặc duyệt rồi để mover chuyển làn.
-  Kéo thẻ sang `blocked` trong UI tự ghi bình luận chung, không thay cho mô tả quyết định cụ thể trong mục.
+- **Mục chờ bạn.** PR ở `review` cần bạn duyệt merge; mục `todo` có `waits-on: owner` cần bạn duyệt kế hoạch hoặc chọn phương án. Quyết định rồi để mover chuyển làn.
+- **Mục `blocked`.** Đọc trở ngại trong bình luận cuối của `backlog list`; mục chỉ tiếp tục khi trở ngại được gỡ.
+  Kéo thẻ sang `blocked` trong UI tự ghi bình luận chung, không thay cho mô tả trở ngại cụ thể trong mục.
 - **`waits-on:` là điều kiện bằng chữ.** Sau khi điều kiện được đáp ứng, mover sửa mục; sync chỉ tự mở khóa khi giá trị là mã mục đã đóng.
 - **`[drift: ...]`.** Trạng thái ghi trong mục không khớp với link, worktree hoặc kết quả PR đã lưu.
   Tra bảng dưới đây và đừng coi cờ là bằng chứng PR đã merge.

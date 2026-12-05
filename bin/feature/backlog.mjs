@@ -249,7 +249,7 @@ export function applyStatus(X, a, { isEditOnly, nextArg, author } = {}) {
   const { proj, hasFlag, flag } = X;
   const newIntent = hasFlag('--intent') ? oneLine(flag('--intent')) : '';
   const commentText = hasFlag('--comment') ? flag('--comment').trim() : '';
-  if (!isEditOnly && nextArg === 'blocked' && !commentText) return { ok: false, code: 2, error: `bank: backlog status: ${a}: blocked requires --comment "<what owner must do>"` };
+  if (!isEditOnly && nextArg === 'blocked' && !commentText) return { ok: false, code: 2, error: `bank: backlog status: ${a}: blocked requires --comment "<the obstacle>"` };
   const resolvedAuthor = author || resolveAuthor(X);
   const dispatchId = hasFlag('--dispatch') ? flag('--dispatch').trim() : '';
 
