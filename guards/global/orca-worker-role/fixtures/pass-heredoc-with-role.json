@@ -6,7 +6,7 @@
     "cwd": "fixtures/sample-repo",
     "tool_name": "Bash",
     "tool_input": {
-      "command": "orca orchestration worker-start --agent claude --worktree current --spec-file - <<'EOF'\nRead /repo/prompts/agents/reviewer.md and act as that role.\nReview the diff.\nEOF"
+      "command": "orca orchestration worker-start --agent claude --worktree current --spec-file - <<'EOF'\nRead /repo/prompts/agents/researcher.md and act as that role.\nResearch the diff.\nEOF"
     }
   }
 }
