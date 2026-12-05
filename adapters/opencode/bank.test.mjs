@@ -1,12 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { tmp, mkbank, mkput, mkrepo, put as putBank, spawnBank } from '../../bin/testkit.mjs';
+import { isStub, stubId } from '../../bin/entity/stub.mjs';
 import { today } from '../../bin/infra/time.mjs';
 import { REC_SID, ev, withEnv, pollUntil, createHarness } from './harness.mjs';
+
+/** @param {string} dir @param {string} id */
+const findStub = (dir, id) => (existsSync(dir) ? readdirSync(dir).find(f => isStub(f) && stubId(f) === id) : undefined);
 
 const { t, repo, bank, put, withReal, withCustom, spawnReal } = createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank: true });
 
@@ -200,10 +204,24 @@ test('plugin setup spawns log-sweep --bg: an idle transcript under HOME gets a s
     await plugin.setup({ location: { directory: r }, session: { hook() {}, get: async () => ({ location: { directory: r } }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe: async function* () {} } });
   });
   const d = join(b, 'work/px/log');
-  await pollUntil(() => existsSync(d) && readdirSync(d).some(f => f.includes('-stub-sweep123')));
-  const f = readdirSync(d).find(x => x.includes('-stub-sweep123'));
+  const f = await pollUntil(() => findStub(d, 'sweep123'));
   assert.ok(f, 'sweep wrote the stub');
   assert.match(readFileSync(join(d, f), 'utf8'), /^closed: 2026-01-01T00:10:00.000Z$/m);
+});
+
+test('findStub: ignores transient .tmp stub file until atomic rename completes', async () => {
+  const d = join(t(), 'work/px/log');
+  mkdirSync(d, { recursive: true });
+  const name = '2026-01-01-0000-stub-reg12345.md';
+  const tmpFile = join(d, `.${name}.99999.tmp`);
+  writeFileSync(tmpFile, 'partial');
+  assert.equal(findStub(d, 'reg12345'), undefined);
+  let polls = 0;
+  const f = await pollUntil(() => {
+    if (++polls === 2) renameSync(tmpFile, join(d, name));
+    return findStub(d, 'reg12345');
+  });
+  assert.equal(f, name);
 });
 
 test('config: broken or missing defaults.json spawns nothing and logs one error', async () => {
