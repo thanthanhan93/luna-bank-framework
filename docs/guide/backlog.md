@@ -104,6 +104,7 @@ Khi đối chiếu trạng thái, dispatcher cũng chuyển mục `running` có 
 Nếu một trở ngại chặn mục không thể hoàn tất (CI hỏng ở upstream, thiếu dữ liệu), mover chuyển mục sang `blocked` và nêu trở ngại bằng `bank backlog status <id> blocked --comment "<trở ngại>"`.
 Việc chờ bạn nằm ngoài `blocked`: PR cần bạn duyệt merge ở `review`; kế hoạch cần bạn duyệt hoặc phương án cần bạn chọn nằm ở `todo` với `waits-on: owner`.
 Một mục chờ mục khác hoặc một điều kiện cũng nằm ở `todo` với `waits-on:`.
+Khi bạn đã trả lời, mover cập nhật làn theo công việc còn lại.
 
 Có hai đường đóng mục:
 
@@ -234,7 +235,7 @@ Thẻ `done` không kéo được.
 - **Kéo thẻ sang cột khác.** UI gọi cùng quy tắc `backlog status` của CLI; chỉ chuyển thẻ sau khi máy chủ chấp nhận.
   Không kéo vào `done`; dùng `backlog done` hoặc chờ sync sau merge.
   Nếu chuyển `todo` mà chưa có `waits-on:`, UI điền điều kiện chữ `owner moved it to todo in bank ui`.
-  Nếu chuyển `blocked`, UI ghi `moved to blocked in bank ui`; cần ghi rõ yêu cầu cho bạn trong mục.
+  Nếu chuyển `blocked`, UI ghi `moved to blocked in bank ui`; cần ghi rõ trở ngại trong mục.
   Khi luật từ chối, UI báo lỗi và giữ thẻ ở cột cũ.
 - **Bộ lọc đầu bảng.** Chọn dự án, nhóm theo mục cha hoặc bỏ nhóm, lọc một mục cha, hay bật **stale only** để chỉ xem thẻ có nhãn `idle`.
   UI lưu cách thu cột và các tùy chọn nhóm, mục cha, stale trong trình duyệt theo từng bank.

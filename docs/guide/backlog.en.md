@@ -235,7 +235,7 @@ Cards in `done` cannot be dragged.
 - **Drag a card to another column.** The UI calls the same `backlog status` rules as the CLI; the card only moves after the server accepts.
   Do not drag into `done`; use `backlog done` or wait for the post-merge sync.
   If moved to `todo` without `waits-on:`, the UI fills the textual condition `owner moved it to todo in bank ui`.
-  If moved to `blocked`, the UI records `moved to blocked in bank ui`; state the request to you explicitly in the item.
+  If moved to `blocked`, the UI records `moved to blocked in bank ui`; name the obstacle explicitly in the item.
   When a rule rejects the move, the UI shows the error and keeps the card in the old column.
 - **Filters at the top of the board.** Pick a project, group by parent or ungroup, filter one parent, or turn on **stale only** to see only cards with the `idle` label.
   The UI stores column collapse and the group, parent and stale options in the browser per bank.
