@@ -25,7 +25,6 @@ const adapterCfg = () => {
 const adapterMs = () => adapterCfg()?.adapterMs ?? null;
 // Async (never execFileSync: opencode awaits hooks, a sync call blocks every session). `input` (optional) goes to stdin as JSON. Errors: log, return ''.
 const dispatched = () => process.env.BANK_DISPATCH === '1';
-// `opencode serve` hosts every tab's plugin in one process whose ORCA_TERMINAL_HANDLE is the starting tab's, so there a session's own handle is the `--from <handle>` of its dispatch prompt (none: main role).
 const isServer = () => process.argv.includes('serve');
 const HANDLE_IN_PROMPT = /--from\s+(term_[A-Za-z0-9_.:-]+)/;
 const bank = (cwd, input, ...a) => bankEnv(undefined, cwd, input, ...a);
