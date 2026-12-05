@@ -15,6 +15,9 @@ import * as uiItem from './ui/core/item.mjs';
 import * as uiState from './ui/core/state.mjs';
 import * as uiFilesCore from './ui/core/files.mjs';
 import * as uiFilesView from './ui/views/files.mjs';
+import * as uiTime from './ui/core/time.mjs';
+import * as uiTrashCore from './ui/core/trash.mjs';
+import * as uiTrashView from './ui/views/trash.mjs';
 import { ask } from '../entity/question.mjs';
 
 let putAge = 0;
@@ -30,7 +33,7 @@ const SERVE_HTML = readFileSync(new URL('./serve.html', import.meta.url), 'utf8'
 const SERVE_CSS = () => [...SERVE_HTML.matchAll(/<link\s+rel=stylesheet\s+href="(\/ui\/styles\/[^"]+)"/g)]
   .map(([, href]) => readFileSync(new URL(`.${href}`, import.meta.url), 'utf8'))
   .join('\n');
-const CORE_EXPORTS = { ...uiApi, ...uiMarkdown, ...uiChips, ...uiItem, ...uiState, ...uiFilesCore, ...uiFilesView, initFiles: uiFilesView.init };
+const CORE_EXPORTS = { ...uiApi, ...uiMarkdown, ...uiChips, ...uiItem, ...uiState, ...uiFilesCore, ...uiFilesView, initFiles: uiFilesView.init, ...uiTime, ...uiTrashCore, ...uiTrashView, initTrash: uiTrashView.init };
 /** @param {string} html */
 const extractScript = (html) => {
   const start = html.indexOf('<script type=module>');
@@ -59,6 +62,10 @@ const withCore = (ctx) => {
   if (ctx.confirm) /** @type {Record<string, unknown>} */ (globalThis).confirm = ctx.confirm;
   if (ctx.alert) /** @type {Record<string, unknown>} */ (globalThis).alert = ctx.alert;
   Object.assign(ctx, CORE_EXPORTS);
+  if (ctx.Date && typeof /** @type {{ now?: unknown }} */ (ctx.Date).now === 'function') {
+    const fakeDate = /** @type {{ now: () => number }} */ (ctx.Date);
+    /** @type {Record<string, unknown>} */ (ctx).trashView = () => uiTrashView.trashView(fakeDate.now());
+  }
   Object.defineProperty(ctx, 'S', {
     get: () => ui.S,
     set: (v) => { ui.S = /** @type {typeof ui.S} */ (v); },

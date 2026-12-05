@@ -83,7 +83,9 @@ import { chip, KANBAN_STATES, itemStateOf, flagChips, stateChips } from '/ui/cor
 import { firstSentence, parseTodo, parseComment, parseItemMarkdown } from '/ui/core/item.mjs';
 import { ui } from '/ui/core/state.mjs';
 import { sc, itemIdOf, isBacklogItem, isOpenWork, rowName, workType, sumOf } from '/ui/core/files.mjs';
+import { formatAge } from '/ui/core/time.mjs';
 import { scopeChip, baseSort, filterFiles, draw, buildRefs, show, init as initFiles } from '/ui/views/files.mjs';
+import { trashView, init as initTrash } from '/ui/views/trash.mjs';
 const $ = id => ui.$(id), qp = s => ui.qp(s), api = (path, method = 'GET') => ui.api(path, method);
 const TKEY = 'bank-ui-theme', THEMES = ['indigo', 'light', 'dark', 'terminal'];
 function applyTheme(t) {
@@ -190,16 +192,6 @@ function setActiveView(view) {
     setSide(isAutoCollapseView(view) ? true : panelState.collapsed);
   }
   if (view !== 'kanban' && drawerPath) closeDrawer();
-}
-
-function formatAge(ms) {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  if (s < 60) return s + 's';
-  const m = Math.floor(s / 60);
-  if (m < 60) return m + 'm';
-  const h = Math.floor(m / 60);
-  if (h < 24) return h + 'h';
-  return Math.floor(h / 24) + 'd';
 }
 
 function renderStatus() {
@@ -394,69 +386,6 @@ async function fetchRefs() {
       }
     }
   } catch {}
-}
-
-function trashView() {
-  const v = el('div', null, 'trash-view');
-  const card = el('div', null, 'card');
-  const h2 = el('h2', 'Trash ');
-  h2.append(el('span', 'this bank', 'chip'));
-  card.append(h2);
-  const maxDays = Number(ui.S.trashMaxAgeDays);
-  if (Number.isFinite(maxDays)) {
-    card.append(el('p', `Files purge automatically ${maxDays} days after delete (trash.max_age_days). Restore puts the file back at its path.`, 'm trash-meta'));
-  }
-  if (!ui.S.trash || !ui.S.trash.length) {
-    card.append(el('p', 'Trash is empty.', 'm empty-msg'));
-    v.append(card);
-    $('r').replaceChildren(v);
-    return;
-  }
-  const groups = new Map();
-  for (const x of ui.S.trash) {
-    const kind = x.p.split('/')[0] || 'other';
-    if (!groups.has(kind)) groups.set(kind, []);
-    groups.get(kind).push(x);
-  }
-  const order = ['rules', 'knowledge', 'work', 'docs', 'skills'];
-  const kinds = [...groups.keys()].sort((a, b) => {
-    const ia = order.indexOf(a), ib = order.indexOf(b);
-    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b);
-  });
-  for (const kind of kinds) {
-    const items = groups.get(kind);
-    const grp = el('div', null, 'trash-grp');
-    const hdr = el('div', null, 'h');
-    const pbtn = el('button', `Purge ${items.length} now`, 'btn btn-sm btn-danger');
-    pbtn.type = 'button';
-    pbtn.onclick = async () => {
-      const res = await api(`/api/purge?kind=${qp(kind)}`, 'POST');
-      if (!res.ok) alert('purge failed: ' + await res.text());
-      load();
-    };
-    hdr.append(el('span', kind), el('span', String(items.length), 'chip'), pbtn);
-    grp.append(hdr);
-    for (const x of items) {
-      const rowEl = el('div', null, 'trow');
-      const now = Date.now();
-      const ageTxt = `deleted ${formatAge(now - +x.id)} ago`;
-      const purgeTxt = Number.isFinite(maxDays) ? ` · purges in ${formatAge(+x.id + maxDays * 864e5 - now)}` : '';
-      const ageEl = el('span', ageTxt + purgeTxt, 'age');
-      ageEl.title = new Date(+x.id).toLocaleString();
-      const btn = el('button', 'Restore', 'btn btn-sm');
-      btn.onclick = async e => {
-        e.stopPropagation();
-        const res = await api(`/api/restore?id=${x.id}&p=${qp(x.p)}`, 'POST');
-        if (!res.ok) alert('restore failed: ' + await res.text());
-        load();
-      };
-      rowEl.append(el('span', x.p, 'p'), ageEl, btn);
-      grp.append(rowEl);
-    }
-    card.append(grp);
-  }
-  v.append(card);
-  $('r').replaceChildren(v);
 }
 
 function dashItem(f, extra) {
@@ -1991,5 +1920,6 @@ tabs.forEach((tab, idx) => {
 });
 
 initFiles({ setActiveView, home, load });
+initTrash({ load });
 load();
 </script>
