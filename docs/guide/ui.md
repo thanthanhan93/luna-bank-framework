@@ -3,7 +3,7 @@
 !!! abstract "Tóm tắt trong 10 giây"
     `bank ui` mở trang web cục bộ tại `http://127.0.0.1:4777` để duyệt file trong bank, kiểm tra sức khỏe context, theo dõi Kanban backlog, xem cấu hình Guards và mở tài liệu hướng dẫn.
     Giao diện chỉ cho phép commit cục bộ trong bank (không push) và đưa file bị xóa vào thùng rác để khôi phục khi cần.
-    Nguồn chính thức: `docs/map/bank-ui.md`, `bin/feature/serve.mjs` và `bin/feature/serve.html`.
+    Nguồn chính thức: `docs/map/bank-ui.md`, `bin/feature/serve.mjs` và `bin/feature/ui/`.
 
 ## Mở giao diện
 

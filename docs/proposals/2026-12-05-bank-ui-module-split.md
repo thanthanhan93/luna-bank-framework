@@ -63,3 +63,5 @@ Measured with a probe module on 2026-12-05: plain tsc, check-added-comments, the
 - **No new dependency:** no stylelint, no jsdom; browser behaviour stays with the `bank-ui` verify feature.
 
 ADR: not needed: not hard to reverse (a build step can wrap the same modules later) and not surprising: the no-dependency constraint behind 1A is already settled in `docs/adr/0032-memory-bank.md` and `docs/adr/0036-ollama-embeddings.md`, and the size cap, strict types and browser lint are enforced by tests and CI.
+
+Status: done 2026-12-05 (LBF-84), see docs/map/bank-ui.md for the layout as built.

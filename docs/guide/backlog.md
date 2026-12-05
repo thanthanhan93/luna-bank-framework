@@ -310,6 +310,6 @@ Idle
 - Luật trạng thái, drift, idle, đóng mục: `bin/entity/backlog.mjs:316-349`, `bin/entity/backlog.mjs:392-520`.
 - Luật đổi làn, claim, release, drop, done, sync: `bin/feature/backlog.mjs:201-254`, `bin/feature/backlog.mjs:344-494`.
 - Kiểm tra PR và mở khóa mục phụ thuộc: `bin/feature/backlog-sync.mjs:11-69`.
-- Thẻ, cột và thao tác Kanban: `bin/feature/serve.html:3160-3331`.
-- API chuyển thẻ: `bin/feature/serve.mjs:309-319`.
+- Thẻ, cột và thao tác Kanban: `bin/feature/ui/views/kanban/` (`board.mjs`, `card.mjs`, `drawer.mjs`, `sidebar.mjs`, `worker-box.mjs`) và `bin/feature/ui/core/kanban.mjs`.
+- API chuyển thẻ: `bin/feature/serve.mjs:489-501`.
 - Ngưỡng idle và các lệnh kiểm: `config/defaults.json`, `bin/feature/backlog.mjs`.

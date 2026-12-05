@@ -13,7 +13,7 @@ Maintained source for verifying user-facing behavior of `luna-bank-framework` ac
 ## Driving conventions
 
 - Run CLI and hook commands from `REPO=/tmp/bank-verify-$RUN_ID/repo` against the checkout's `bin/bank.mjs` (`BANK_BIN="$PWD/bin/bank.mjs"` captured before `cd "$REPO"`).
-- Prefer stable DOM IDs, `data-*` attributes, and ARIA labels from `bin/feature/serve.html` over CSS classes or positions.
+- Prefer stable DOM IDs, `data-*` attributes, and ARIA labels from `bin/feature/ui/index.html` and `bin/feature/ui/views/` over CSS classes or positions.
 - Always include `-H "Host: 127.0.0.1:$PORT"` and `-H "x-bank: 1"` on non-GET `bank ui` requests.
 - Run `.claude/skills/verify/scripts/verify.mjs cleanup --run-id "$RUN_ID"` when done; never delete `/tmp/bank-verify-evidence-$RUN_ID/`.
 

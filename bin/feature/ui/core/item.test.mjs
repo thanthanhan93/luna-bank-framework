@@ -4,7 +4,7 @@ import { firstSentence, parseTodo, parseComment, parseItemMarkdown } from './ite
 
 test('firstSentence splits at sentence boundary >= 24 chars, semicolon, or truncates at 130', () => {
   assert.equal(firstSentence(''), '');
-  assert.equal(firstSentence('Extract pure UI modules from serve.html. Then wire tests.'), 'Extract pure UI modules from serve.html.');
+  assert.equal(firstSentence('Extract pure UI modules from legacy page. Then wire tests.'), 'Extract pure UI modules from legacy page.');
   assert.equal(firstSentence('Keep the existing vm harness; inject module exports into ctx'), 'Keep the existing vm harness');
   const long = 'a'.repeat(140);
   assert.equal(firstSentence(long), `${'a'.repeat(127)}…`);
@@ -56,7 +56,7 @@ test('parseItemMarkdown extracts frontmatter, title, intent, parent, todos, note
     'status: running',
     '---',
     '# Bank UI module split',
-    'Intent: split serve.html into native ES modules',
+    'Intent: split UI page into native ES modules',
     'Parent: LBF-80',
     'Todo:',
     '- [x] PR1: CSS split',
@@ -71,7 +71,7 @@ test('parseItemMarkdown extracts frontmatter, title, intent, parent, todos, note
   assert.deepEqual(parseItemMarkdown(md), {
     fm: { key: 'LBF-84', status: 'running' },
     title: 'Bank UI module split',
-    intent: 'split serve.html into native ES modules',
+    intent: 'split UI page into native ES modules',
     parent: 'LBF-80',
     todos: [
       { done: true, text: 'PR1: CSS split' },

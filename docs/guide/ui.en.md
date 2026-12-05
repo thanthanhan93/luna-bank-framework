@@ -3,7 +3,7 @@
 !!! abstract "10-second summary"
     `bank ui` opens a local web app at `http://127.0.0.1:4777` to browse bank files, inspect context health, manage the backlog Kanban, view Guards, and open documentation.
     The UI only creates local snapshot commits in the bank (never pushes) and moves deleted files to trash for recovery.
-    Authoritative sources: `docs/map/bank-ui.md`, `bin/feature/serve.mjs`, and `bin/feature/serve.html`.
+    Authoritative sources: `docs/map/bank-ui.md`, `bin/feature/serve.mjs`, and `bin/feature/ui/`.
 
 ## Opening the UI
 

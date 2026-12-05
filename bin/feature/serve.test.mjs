@@ -268,7 +268,7 @@ test('serve: /api/dashboard serves the newest generated dashboard html per proje
   assert.equal((await fetch(base + '/api/dashboard')).status, 400);
 });
 
-test('serve.html: Measures header button opens /api/dashboard for the newest dashboard project in a new tab and hides without one', async () => {
+test('ui: Measures header button opens /api/dashboard for the newest dashboard project in a new tab and hides without one', async () => {
   /** @param {string} tag @param {string} [id] */
   const makeNode = (tag, id = '') => {
     const node = {
@@ -681,7 +681,7 @@ test('serve: backlog files carry frontmatter kind; unknown kind, legacy fix- id 
   assert.equal(byP['work/p/docs/x/2026-01-01-y-plan.md'].kind, undefined);
 });
 
-test('serve.html: workType supports draft and preserves historical doc types', async () => {
+test('ui: workType supports draft and preserves historical doc types', async () => {
   assert.match(SERVE_CSS(), /\.chip-t-draft \{/);
   const { workType } = uiFilesCore;
   for (const t of ['plan', 'draft', 'proposal', 'spec', 'report', 'design', 'eval', 'audit']) {
@@ -800,7 +800,7 @@ test('serve: /api/state reports closed PR drift on review with worktree, no drif
   assert.equal(byId('run-nowt').pr, 16);
 });
 
-test('serve.html: dashboard Open work displays drift chips alongside status chips', async () => {
+test('ui: dashboard Open work displays drift chips alongside status chips', async () => {
   /** @param {string} tag @param {string} [id] */
   const makeNode = (tag, id = '') => {
     const node = {
@@ -943,7 +943,7 @@ const fnSrc = (html, name) => {
   return html.slice(at, end === -1 ? html.length : end);
 };
 
-test('serve.html: #guards routes to the guards view grouped by moment with closed declarations, not on dashboard or tabs', async () => {
+test('ui: #guards routes to the guards view grouped by moment with closed declarations, not on dashboard or tabs', async () => {
   const { bank, base } = useBank();
   putGuard(bank, 'global', 'g-blk', { fm: { event: 'before-tool', effect: 'block', behaviour: 'block rm' }, body: 'stop rm' });
   putGuard(bank, 'p', 'g-inj', { fm: { event: 'prompt-submit', effect: 'inject', behaviour: 'inject hint' }, body: 'remember hint' });
@@ -980,7 +980,7 @@ test('serve.html: #guards routes to the guards view grouped by moment with close
   }
 });
 
-test('serve.html: Subagents is one compact row, switches keep their aria-labels', async () => {
+test('ui: Subagents is one compact row, switches keep their aria-labels', async () => {
   const { bank, base } = useBank();
   put(bank, 'rules/global/r.md', 'rule one\n');
   let dom;
@@ -1047,7 +1047,7 @@ test('serve: delete refuses a log or stub in work/<p>/log/, allows other files a
   for (const p of [old, 'work/p/state.md']) assert.equal((await del(p)).status, 204, p);
 });
 
-test('serve.html: Kanban is a view-bar view (not in #kinds), shares /api/state state/flags model, and allows wrapped chips', () => {
+test('ui: Kanban is a view-bar view (not in #kinds), shares /api/state state/flags model, and allows wrapped chips', () => {
   const html = serveHtml();
   const hdr = html.slice(html.indexOf('<header id=hdr>'), html.indexOf('</header>'));
   const tabs = html.slice(html.indexOf('id=kinds'), html.indexOf('</div>', html.indexOf('id=kinds')));
@@ -1318,7 +1318,7 @@ function createDom(html, base) {
   return dom;
 }
 
-test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excludes non-items, and avoids dashboard fetch on search keystrokes', async () => {
+test('ui: Kanban tab renders explicit status lanes, flags, filters, excludes non-items, and avoids dashboard fetch on search keystrokes', async () => {
   const { bank, base } = useBank(), repo = mkrepo('repo', 'main'), wt = join(tmp(), 'wt-one');
   g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat/wt-item');
   const common = g(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir').trim();
@@ -1473,7 +1473,7 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
   }
 });
 
-test('serve.html: kanban drawer renders sections, timeline controls, owner order pin, breadcrumb, children, and closes on Esc', async () => {
+test('ui: kanban drawer renders sections, timeline controls, owner order pin, breadcrumb, children, and closes on Esc', async () => {
   const { bank, base } = useBank();
   const recentDone = today();
   put(bank, 'knowledge/p/note.md', '---\ncreated: 2026-11-20\n---\n# Note\nPlain knowledge note\n');
@@ -1617,7 +1617,7 @@ test('serve.html: kanban drawer renders sections, timeline controls, owner order
   }
 });
 
-test('serve.html: kanban drawer shows done item titles (not slugs) in breadcrumb and children', async () => {
+test('ui: kanban drawer shows done item titles (not slugs) in breadcrumb and children', async () => {
   const { bank, base } = useBank();
   const recentDone = today();
   put(bank, `work/p/backlog/done/done-epic-${recentDone}.md`, [
@@ -1683,7 +1683,7 @@ test('serve.html: kanban drawer shows done item titles (not slugs) in breadcrumb
   }
 });
 
-test('serve.html: kanban drawer shows error state instead of empty drawer when /api/file fails', async () => {
+test('ui: kanban drawer shows error state instead of empty drawer when /api/file fails', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/backlog/broken-item.md', '---\nkey: LBF-99\nkind: fix\nstatus: ready\n---\n# Broken Item\n');
 
@@ -1722,7 +1722,7 @@ test('serve.html: kanban drawer shows error state instead of empty drawer when /
   }
 });
 
-test('serve.html: kanban drawer renders numbered Todo checklists', async () => {
+test('ui: kanban drawer renders numbered Todo checklists', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/backlog/numbered-todo.md', [
     '---',
@@ -1774,7 +1774,7 @@ test('serve.html: kanban drawer renders numbered Todo checklists', async () => {
   }
 });
 
-test('serve.html: drawer notes summary resets global summary, drawer code is styled, and theme-pop layers above drawer', () => {
+test('ui: drawer notes summary resets global summary, drawer code is styled, and theme-pop layers above drawer', () => {
   const css = SERVE_CSS();
   const notesSummary = css.match(/details\.notes-box summary\s*\{([^}]*)\}/)?.[1] || '';
   assert.match(notesSummary, /position:\s*static/, 'notes summary overrides global sticky positioning');
@@ -1791,7 +1791,7 @@ test('serve.html: drawer notes summary resets global summary, drawer code is sty
   assert.ok(zOf('\\.theme-pop') > zOf('\\.drawer-backdrop'), 'theme-pop z-index is higher than drawer-backdrop');
 });
 
-test('serve.html: drawer notes-box disables flex-shrink inside overflowing flex-column drawer-body', () => {
+test('ui: drawer notes-box disables flex-shrink inside overflowing flex-column drawer-body', () => {
   const css = SERVE_CSS();
   const drawerBody = css.match(/\.drawer-body\s*\{([^}]*)\}/)?.[1] || '';
   assert.match(drawerBody, /flex-direction:\s*column/, 'drawer-body is a flex column');
@@ -1800,7 +1800,7 @@ test('serve.html: drawer notes-box disables flex-shrink inside overflowing flex-
   assert.match(notesBox, /flex-shrink:\s*0/, 'notes-box must not shrink to 2px border height when drawer-body overflows');
 });
 
-test('serve.html: done parent card under backlog/done matches children without date suffix', async () => {
+test('ui: done parent card under backlog/done matches children without date suffix', async () => {
   const { bank, base } = useBank();
   const recentDone = today();
   put(bank, `work/p/backlog/done/parent-x-${recentDone}.md`, '---\ncreated: 2026-11-01\nkind: feat\n---\n# Parent X\n');
@@ -1838,7 +1838,7 @@ test('serve.html: done parent card under backlog/done matches children without d
   }
 });
 
-test('serve.html: restoreFilters resets stale kanban kind in localStorage to empty', async () => {
+test('ui: restoreFilters resets stale kanban kind in localStorage to empty', async () => {
   const { bank, base } = useBank();
   put(bank, 'knowledge/p/note.md', '# Note\n');
   put(bank, 'work/p/backlog/item.md', '---\ncreated: 2026-11-20\nstatus: todo\n---\n# Item\n');
@@ -1865,7 +1865,7 @@ test('serve.html: restoreFilters resets stale kanban kind in localStorage to emp
   }
 });
 
-test('serve.html: status-commit disables when clean or in-flight and status chip mirrors commitMsg', async () => {
+test('ui: status-commit disables when clean or in-flight and status chip mirrors commitMsg', async () => {
   const { bank, base } = useGitBank();
   let dom;
   try {
@@ -1913,7 +1913,7 @@ test('serve.html: status-commit disables when clean or in-flight and status chip
   }
 });
 
-test('serve.html: left panel auto-collapses on kanban/trash without persisting toggle and keeps state on same-view reload', async () => {
+test('ui: left panel auto-collapses on kanban/trash without persisting toggle and keeps state on same-view reload', async () => {
   const { bank, base } = useBank();
   put(bank, 'knowledge/p/note.md', '# Note\n');
   let dom;
@@ -1963,7 +1963,7 @@ test('serve.html: left panel auto-collapses on kanban/trash without persisting t
   }
 });
 
-test('serve.html: kanban delete redirects back to #kanban and focus reload is throttled', async () => {
+test('ui: kanban delete redirects back to #kanban and focus reload is throttled', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/backlog/del-item.md', '---\ncreated: 2026-11-20\nstatus: todo\n---\n# Del item\n');
   let dom;
@@ -2101,7 +2101,7 @@ test('serve: POST /api/purge purges by kind, validates kind and x-bank header', 
   assert.ok(!existsSync(join(trash, id2)));
   assert.ok(existsSync(join(trash, id3, 'rules/p/r.md')));
 });
-test('serve.html: doc view renders folded Referenced-by card below body with grouped limits, show-all, stub hiding, and empty fallback', async () => {
+test('ui: doc view renders folded Referenced-by card below body with grouped limits, show-all, stub hiding, and empty fallback', async () => {
   const { bank, base } = useBank();
   put(bank, 'knowledge/p/target.md', '# Target\nBody paragraph\n');
   put(bank, 'knowledge/p/lonely.md', '# Lonely\nNo refs here\n');
@@ -2172,7 +2172,7 @@ test('serve.html: doc view renders folded Referenced-by card below body with gro
     await dom?.dispose();
   }
 });
-test('serve.html: kanban rails default, X collapses, rail click expands, choices persist per bank in localStorage, blocked reason, parent grouping/filter, done 14d window + showall, conditional chips', async () => {
+test('ui: kanban rails default, X collapses, rail click expands, choices persist per bank in localStorage, blocked reason, parent grouping/filter, done 14d window + showall, conditional chips', async () => {
   const { bank, base } = useBank();
   const recentDoneDate = today(new Date(Date.now() - 3 * 86400000));
   const oldDoneDate = today(new Date(Date.now() - 30 * 86400000));
@@ -2277,7 +2277,7 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     await dom?.dispose();
   }
 });
-test('serve.html: trash view shows age/purge countdown, max age meta line, and Purge-now button per kind', async () => {
+test('ui: trash view shows age/purge countdown, max age meta line, and Purge-now button per kind', async () => {
   const { bank, base } = useBank();
   put(bank, 'knowledge/p/k.md', 'k\n');
   put(bank, 'rules/p/r.md', 'r\n');
@@ -2317,7 +2317,7 @@ test('serve.html: trash view shows age/purge countdown, max age meta line, and P
     await dom?.dispose();
   }
 });
-test('serve.html: theme picker defaults to indigo, switches and persists via localStorage, and toggles popover on button and outside click', async () => {
+test('ui: theme picker defaults to indigo, switches and persists via localStorage, and toggles popover on button and outside click', async () => {
   const { bank, base } = useBank();
   put(bank, 'knowledge/p/note.md', '# Note\n');
   let dom, dom2;
@@ -2388,7 +2388,7 @@ test('serve: /api/state excludes held secret files from dirty and clears dirty w
   assert.deepEqual(st.held, [{ p: secretPath, secret: 'github token' }]);
 });
 
-test('serve.html: held-back banner renders middle-ellipsis short name with full path in title and clears dirty banner when dirty is 0', async () => {
+test('ui: held-back banner renders middle-ellipsis short name with full path in title and clears dirty banner when dirty is 0', async () => {
   const { bank, base } = useGitBank();
   const longPath = 'knowledge/very-long-project-scope-name/nested-directory-segment/sub-segment/secret-token-notes.md';
   put(bank, 'knowledge/p/normal.md', '# Normal\n');
@@ -2434,7 +2434,7 @@ test('serve.html: held-back banner renders middle-ellipsis short name with full 
   }
 });
 
-test('serve.html: Files panel groups controls with segmented kind tabs in order, labelled Project/Sort dropdowns, and working switch toggles', async () => {
+test('ui: Files panel groups controls with segmented kind tabs in order, labelled Project/Sort dropdowns, and working switch toggles', async () => {
   const { bank, base } = useBank();
   put(bank, 'rules/global/r1.md', '# Rule 1\n');
   put(bank, 'skills/global/s1/SKILL.md', '---\nname: s1\ndescription: Skill one\n---\n');
@@ -2809,7 +2809,7 @@ test('serve: POST /api/dashboard/regenerate generates a dashboard file and /api/
   } finally { srv.kill(); }
 });
 
-test('serve.html: kanban card displays <key> <title> when key is present and title/slug alone without key', async () => {
+test('ui: kanban card displays <key> <title> when key is present and title/slug alone without key', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/backlog/keyed-item.md', '---\nkey: PK-42\nkind: feat\nstatus: ready\n---\n# Keyed Item\nIntent: ship\n');
   put(bank, 'work/p/backlog/plain-item.md', '---\nkind: fix\nstatus: ready\n---\n# Plain Item\nIntent: fix\n');
@@ -2900,7 +2900,7 @@ exit 1
   }
 });
 
-test('serve.html: kanbanCard renders flat V3 worker header, numbered rows with indented retry, model popover, local start HH:MM, toggles without opening card', async () => {
+test('ui: kanbanCard renders flat V3 worker header, numbered rows with indented retry, model popover, local start HH:MM, toggles without opening card', async () => {
   const bank = tmp('srv-whtml-');
   const fakeBin = tmp('srv-worca2-');
   const orcaBin = join(fakeBin, 'orca');
@@ -3003,7 +3003,7 @@ exit 1
     srv.srv.kill();
   }
 });
-test('serve.html: kanban right sidebar rail closed by default, opens on clicked tab, persists state, folds triage/done under 1600px without mutating cols', async () => {
+test('ui: kanban right sidebar rail closed by default, opens on clicked tab, persists state, folds triage/done under 1600px without mutating cols', async () => {
   const { bank, base } = useBank();
   const recentDoneDate = today(new Date(Date.now() - 3 * 86400000));
   put(bank, 'work/p/backlog/triage-a.md', '---\ncreated: 2026-11-20\nstatus: triage\n---\n# Triage A\n');
@@ -3105,7 +3105,7 @@ test('serve: GET /api/quota returns 200 with { rows, errors } even when 9router 
   }
 });
 
-test('serve.html: kanban quota tab renders grouped CLI blocks, bar colour thresholds 49/50/89/90, isolated row error, rail dot >=90, 30s cache, and fetch failure', async () => {
+test('ui: kanban quota tab renders grouped CLI blocks, bar colour thresholds 49/50/89/90, isolated row error, rail dot >=90, 30s cache, and fetch failure', async () => {
   const { base } = useBank();
   /** @type {Array<{ ok: boolean, status: number, json: () => Promise<unknown> }>} */
   const responses = [
@@ -3211,7 +3211,7 @@ test('serve.html: kanban quota tab renders grouped CLI blocks, bar colour thresh
   }
 });
 
-test('serve.html: renderQuota shows .qt-card.qt-err for missing-CLI errors alongside working rows', async () => {
+test('ui: renderQuota shows .qt-card.qt-err for missing-CLI errors alongside working rows', async () => {
   const { base } = useBank();
   const responses = [
     {
@@ -3278,7 +3278,7 @@ test('serve.html: renderQuota shows .qt-card.qt-err for missing-CLI errors along
   }
 });
 
-test('serve.html: kanbanView refreshes quota and rail dot after cache expiry while sidebar is closed', async () => {
+test('ui: kanbanView refreshes quota and rail dot after cache expiry while sidebar is closed', async () => {
   const { base } = useBank();
   const responses = [
     {
@@ -3334,7 +3334,7 @@ test('serve.html: kanbanView refreshes quota and rail dot after cache expiry whi
   }
 });
 
-test('serve.html: hasHighQuota rounds usedPercent to match bar colour and ignores error rows', async () => {
+test('ui: hasHighQuota rounds usedPercent to match bar colour and ignores error rows', async () => {
   const { base } = useBank();
   const responses = [
     {
@@ -3426,7 +3426,7 @@ test('serve: GET /api/questions formats rec as "<LETTER>. <label>" and exposes r
   assert.deepEqual(body.rows[0].opts, [{ key: 'A', text: 'Ship today' }, { key: 'B', text: 'Wait' }]);
 });
 
-test('serve.html: kanban questions tab renders by project and item, respects #pj filter, badges, ordering, empty and error states', async () => {
+test('ui: kanban questions tab renders by project and item, respects #pj filter, badges, ordering, empty and error states', async () => {
   const { bank, base } = useBank();
   const dOld = today(new Date(Date.now() - 3 * 86400000));
   const dMid = today(new Date(Date.now() - 2 * 86400000));
@@ -3498,7 +3498,7 @@ test('serve.html: kanban questions tab renders by project and item, respects #pj
   }
 });
 
-test('serve.html: kanban questions tab shows load error when /api/questions fails', async () => {
+test('ui: kanban questions tab shows load error when /api/questions fails', async () => {
   const { base } = useBank();
   let dom;
   try {
@@ -3523,7 +3523,7 @@ test('serve.html: kanban questions tab shows load error when /api/questions fail
   }
 });
 
-test('serve.html: focus reload invalidates questions cache and updates panel and badges', async () => {
+test('ui: focus reload invalidates questions cache and updates panel and badges', async () => {
   const { bank, base } = useBank();
   const dNew = today(new Date(Date.now() - 86400000));
   put(bank, 'work/alpha/backlog/a-one.md', `---\ncreated: ${dNew}\nstatus: running\nkey: ALP-1\n---\n# Alpha One\n\n## Questions\n- #1 | ${dNew} 12:00 | rec:A | session:- | Pending Q\n  - A: Rec 1\n  - B: No\n`);
@@ -3558,7 +3558,7 @@ test('serve.html: focus reload invalidates questions cache and updates panel and
   }
 });
 
-test('serve.html: V3 kanban card layout, flat waits-on/blocked lines, board gh-warn header, and absent legacy fields', async () => {
+test('ui: V3 kanban card layout, flat waits-on/blocked lines, board gh-warn header, and absent legacy fields', async () => {
   const { bank, base } = useBank();
   const repo = mkrepo('repo', 'main');
   const common = g(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir').trim();
@@ -3666,7 +3666,7 @@ test('serve.html: V3 kanban card layout, flat waits-on/blocked lines, board gh-w
   }
 });
 
-test('serve.html: dragging card to Blocked opens optional Why blocked prompt (Save sends comment, Skip omits comment)', async () => {
+test('ui: dragging card to Blocked opens optional Why blocked prompt (Save sends comment, Skip omits comment)', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/backlog/drag-one.md', '---\nkey: LBF-92\ncreated: 2026-12-05\nkind: feat\nstatus: ready\n---\n# Drag One\nIntent: ship one\n');
   put(bank, 'work/p/backlog/drag-two.md', '---\nkey: LBF-93\ncreated: 2026-12-05\nkind: fix\nstatus: ready\n---\n# Drag Two\nIntent: fix two\n');
@@ -3720,7 +3720,7 @@ test('serve.html: dragging card to Blocked opens optional Why blocked prompt (Sa
   }
 });
 
-test('serve.html: dragging card onto empty Blocked column un-rails it so prompt is visible', async () => {
+test('ui: dragging card onto empty Blocked column un-rails it so prompt is visible', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/backlog/drag-empty.md', '---\nkey: LBF-94\ncreated: 2026-12-05\nkind: feat\nstatus: ready\n---\n# Drag Empty\nIntent: unblock\n');
 
@@ -3751,7 +3751,7 @@ test('serve.html: dragging card onto empty Blocked column un-rails it so prompt 
   }
 });
 
-test('serve.html: Done column mirrors groupDoneItems ordering/grouping, shows parent open, finish local MM-DD HH:MM and muted PR', async () => {
+test('ui: Done column mirrors groupDoneItems ordering/grouping, shows parent open, finish local MM-DD HH:MM and muted PR', async () => {
   const { bank, base } = useBank();
   const dToday = today();
   const dYest = today(new Date(Date.now() - 864e5));
@@ -3812,7 +3812,7 @@ test('serve.html: Done column mirrors groupDoneItems ordering/grouping, shows pa
   }
 });
 
-test('serve: / and every module import in serve.html resolve with 200 and text/javascript', async () => {
+test('serve: / and every module import in ui/index.html resolve with 200 and text/javascript', async () => {
   const { base } = useBank();
   const rootRes = await fetch(`${base}/`);
   assert.equal(rootRes.status, 200);
@@ -3841,7 +3841,7 @@ test('serve: / and every module import in serve.html resolve with 200 and text/j
   assert.ok(seen.size >= 4, 'at least 4 core modules imported');
 });
 
-test('serve.html: clicking header h1 returns from kanban to dashboard', async () => {
+test('ui: clicking header h1 returns from kanban to dashboard', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/backlog/item.md', '---\nkey: LBF-84\ncreated: 2026-12-05\nkind: feat\nstatus: ready\n---\n# Item\nIntent: test\n');
 
@@ -3871,11 +3871,11 @@ test('serve.html: clicking header h1 returns from kanban to dashboard', async ()
   }
 });
 
-test('serve: served serve.html markup has no inline on<event>= attributes', async () => {
+test('serve: served ui/index.html markup has no inline on<event>= attributes', async () => {
   const { base } = useBank();
   const res = await fetch(`${base}/`);
   assert.equal(res.status, 200);
   const servedHtml = await res.text();
   const markup = servedHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
-  assert.equal(/ on[a-z]+=/i.test(markup), false, 'served serve.html markup has no inline on<event>= attributes');
+  assert.equal(/ on[a-z]+=/i.test(markup), false, 'served ui/index.html markup has no inline on<event>= attributes');
 });
