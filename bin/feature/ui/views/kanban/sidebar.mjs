@@ -223,7 +223,7 @@ function questionCard(q) {
   const tiles = el('div', null, 'q-tiles');
   for (const o of q.opts || []) {
     const t = el('button', null, 'q-tile' + (o.key === cur ? ' sel' : '') + (o.key === rec ? ' rec' : ''));
-    t.type = 'button';
+    t.setAttribute('type', 'button');
     const [label, ...cons] = o.text.split(' — ');
     const tx = el('span', null, 'q-tile-tx');
     tx.append(el('b', label), ...(cons.length ? [el('small', cons.join(' — '))] : []));
@@ -235,14 +235,14 @@ function questionCard(q) {
   card.append(tiles);
   const acts = el('div', null, 'q-acts');
   const other = el('button', 'Khác…', 'q-other');
-  other.type = 'button';
+  other.setAttribute('type', 'button');
   other.onclick = () => { qui.free[qkey(q)] = !qui.free[qkey(q)]; renderQuestions(); };
   const skip = el('button', '⤼ Bỏ qua', 'q-skip');
-  skip.type = 'button';
+  skip.setAttribute('type', 'button');
   skip.title = 'Dispatcher không hỏi lại cho đến khi owner nhắc ticket';
   skip.onclick = () => { void submitAnswer(q, 'X'); };
   const ok = el('button', cur === rec ? `★ Chốt đề xuất (${cur})` : `Chốt ${cur}`, 'q-settle');
-  ok.type = 'button';
+  ok.setAttribute('type', 'button');
   ok.onclick = () => { void submitAnswer(q, cur); };
   acts.append(other, skip, ok);
   card.append(acts);
@@ -251,7 +251,7 @@ function questionCard(q) {
     const inp = document.createElement('input');
     inp.placeholder = 'Câu trả lời của bạn…';
     const send = el('button', 'Gửi', 'q-free-send');
-    send.type = 'button';
+    send.setAttribute('type', 'button');
     send.onclick = () => { const v = inp.value.trim(); if (v) void submitAnswer(q, v); };
     free.append(inp, send);
     card.append(free);
@@ -288,7 +288,7 @@ function questionTimeline() {
     l2.append(el('span', skipped ? 'Bỏ qua' : (opt ? `${d.answer}. ${opt.text}` : d.answer || '—'), 'q-ev-ans'), el('span', d.source || (skipped ? 'ui' : ''), 'q-src'), el('span', d.settledAt || d.at, 'q-card-age'));
     if (skipped && d.item) {
       const a = el('button', 'Mở lại', 'q-reopen');
-      a.type = 'button';
+      a.setAttribute('type', 'button');
       a.onclick = () => { void reopen(d); };
       l2.append(a);
     }
@@ -399,12 +399,12 @@ export function kanbanSidebarEls(root) {
   rail.setAttribute('id', 'right-rail');
   rail.setAttribute('aria-label', 'Sidebar rail');
   const qBtn = /** @type {HTMLButtonElement} */ (el('button', null, 'rail-btn'));
-  qBtn.type = 'button'; qBtn.setAttribute('id', 'rail-btn-questions'); qBtn.setAttribute('data-open-tab', 'questions'); qBtn.title = 'Pending questions';
+  qBtn.setAttribute('type', 'button'); qBtn.setAttribute('id', 'rail-btn-questions'); qBtn.setAttribute('data-open-tab', 'questions'); qBtn.title = 'Pending questions';
   const qBadge = el('span', '0', 'rail-badge');
   qBadge.setAttribute('id', 'rail-q-count');
   qBtn.append(el('span', '\u2753'), qBadge);
   const qtBtn = /** @type {HTMLButtonElement} */ (el('button', null, 'rail-btn'));
-  qtBtn.type = 'button'; qtBtn.setAttribute('id', 'rail-btn-quota'); qtBtn.setAttribute('data-open-tab', 'quota'); qtBtn.title = 'Account quota';
+  qtBtn.setAttribute('type', 'button'); qtBtn.setAttribute('id', 'rail-btn-quota'); qtBtn.setAttribute('data-open-tab', 'quota'); qtBtn.title = 'Account quota';
   const qtDot = el('span', null, 'rail-dot');
   qtDot.setAttribute('id', 'rail-quota-dot');
   qtDot.hidden = true;
@@ -417,19 +417,19 @@ export function kanbanSidebarEls(root) {
   const sbHead = el('div', null, 'sb-head');
   const tabs = el('div', null, 'sb-tabs');
   const tabQ = /** @type {HTMLButtonElement} */ (el('button', null, kanbanState.sidebarTab !== 'quota' ? 'on' : ''));
-  tabQ.type = 'button'; tabQ.setAttribute('data-sb-tab', 'questions');
+  tabQ.setAttribute('type', 'button'); tabQ.setAttribute('data-sb-tab', 'questions');
   const sbQCount = el('span', '0', 'sb-tab-count');
   sbQCount.setAttribute('id', 'sb-q-count');
   tabQ.append('Questions ', sbQCount);
   const tabQt = /** @type {HTMLButtonElement} */ (el('button', null, kanbanState.sidebarTab === 'quota' ? 'on' : ''));
-  tabQt.type = 'button'; tabQt.setAttribute('data-sb-tab', 'quota');
+  tabQt.setAttribute('type', 'button'); tabQt.setAttribute('data-sb-tab', 'quota');
   const sbQtDot = el('span', null, 'sb-tab-dot');
   sbQtDot.setAttribute('id', 'sb-quota-dot');
   sbQtDot.hidden = true;
   tabQt.append('Quota ', sbQtDot);
   tabs.append(tabQ, tabQt);
   const closeBtn = /** @type {HTMLButtonElement} */ (el('button', '\u2715', 'sb-close'));
-  closeBtn.type = 'button'; closeBtn.setAttribute('id', 'sb-close'); closeBtn.title = 'Close sidebar'; closeBtn.setAttribute('aria-label', 'Close sidebar');
+  closeBtn.setAttribute('type', 'button'); closeBtn.setAttribute('id', 'sb-close'); closeBtn.title = 'Close sidebar'; closeBtn.setAttribute('aria-label', 'Close sidebar');
   sbHead.append(tabs, closeBtn);
 
   const pQuestions = el('div', null, 'sb-body' + (kanbanState.sidebarTab !== 'quota' ? ' active' : ''));
