@@ -515,7 +515,7 @@ nav.views button.on {
   border-radius: 10px;
   padding: 6px;
   box-shadow: 0 6px 20px #0003;
-  z-index: 20;
+  z-index: 50;
   min-width: 170px;
 }
 
@@ -2203,13 +2203,17 @@ table.fm tr:last-child td {
 .tag-order { background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--warn-border); }
 details.notes-box { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-subtle); overflow: hidden; }
 details.notes-box summary {
+  position: static; background: transparent; border-radius: 0;
   padding: 9px 12px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
   color: var(--text-muted); cursor: pointer; user-select: none; display: flex; align-items: center; justify-content: space-between;
 }
+details.notes-box summary::before { content: none; display: none; }
 details.notes-box summary:hover { color: var(--text); background: var(--hover); }
 .notes-content { padding: 10px 14px; border-top: 1px solid var(--border-subtle); font-size: 12.5px; line-height: 1.5; display: flex; flex-direction: column; gap: 6px; background: var(--card-bg); }
 .notes-content ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
 .notes-sub { font-weight: 700; font-size: 12px; color: var(--primary); margin-top: 6px; list-style: none; margin-left: -14px; }
+.drawer code { font-family: var(--font-mono); font-size: 11.5px; background: var(--code-bg); padding: 1px 4px; border-radius: 4px; border: 1px solid var(--code-border); }
+.drawer-error { padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--danger-border); background: var(--danger-bg); color: var(--danger); font-size: 13px; line-height: 1.45; }
 .w-st-run { color: var(--primary); }
 .w-st-fail { color: var(--danger); font-weight: 600; }
 .group-label { font-size: 11px; font-weight: 700; color: var(--text-muted); margin: 4px 2px 0; }
@@ -3665,36 +3669,39 @@ function closeDrawer() {
 
 async function openDrawer(p) {
   drawerPath = p;
+  drawerParsed = null;
   authorFilter = 'all';
   const d = $('kb-drawer'), bd = $('kb-backdrop');
   if (d) { d.classList.add('open'); d.setAttribute('aria-hidden', 'false'); }
   if (bd) bd.classList.add('open');
   syncCardActive();
-  const text = await (await api('/api/file?p=' + qp(p))).text();
-  if (drawerPath !== p) return;
-  drawerParsed = parseItemMarkdown(text);
-  renderDrawer();
+  try {
+    const res = await api('/api/file?p=' + qp(p));
+    if (!res.ok) {
+      const msg = await res.text().catch(() => '');
+      throw new Error(msg.trim() || `HTTP ${res.status}`);
+    }
+    const text = await res.text();
+    if (drawerPath !== p) return;
+    drawerParsed = parseItemMarkdown(text);
+    renderDrawer();
+  } catch (err) {
+    if (drawerPath !== p) return;
+    renderDrawerError(err instanceof Error ? err.message : String(err));
+  }
 }
 
-function renderDrawer() {
-  const d = $('kb-drawer');
-  if (!d || !drawerPath || !drawerParsed) return;
-  const f = S.files.find(x => x.p === drawerPath);
-  if (!f) { closeDrawer(); return; }
-
-  const p = drawerParsed;
+function drawerHead(f, p) {
   const proj = sc(f);
-  const id = itemIdOf(f);
   const st = itemStateOf(f);
-  const key = f.key || p.fm.key || '';
-  const kind = f.kind || p.fm.kind || '';
-  const assignee = f.assignee || p.fm.assignee || '';
-  const pr = typeof f.pr === 'number' ? f.pr : (p.fm.pr && /^\d+$/.test(p.fm.pr) ? Number(p.fm.pr) : null);
-  const dispatch = p.fm.dispatch || '';
-  const parentId = f.parent || p.parent || '';
+  const fm = p?.fm || {};
+  const key = f.key || fm.key || '';
+  const kind = f.kind || fm.kind || '';
+  const assignee = f.assignee || fm.assignee || '';
+  const pr = typeof f.pr === 'number' ? f.pr : (fm.pr && /^\d+$/.test(fm.pr) ? Number(fm.pr) : null);
+  const dispatch = fm.dispatch || '';
+  const parentId = f.parent || p?.parent || '';
   const parentFile = parentId ? (S.files.find(x => isBacklogItem(x) && sc(x) === proj && itemIdOf(x) === parentId) || S.files.find(x => isBacklogItem(x) && itemIdOf(x) === parentId)) : null;
-  const kids = S.files.filter(x => isBacklogItem(x) && sc(x) === proj && x.parent === id);
-  const doneKids = kids.filter(k => itemStateOf(k) === 'done').length;
 
   const head = el('div', null, 'drawer-head');
   const headTop = el('div', null, 'drawer-head-top');
@@ -3711,7 +3718,7 @@ function renderDrawer() {
   closeBtn.title = 'Close (Esc)';
   closeBtn.onclick = closeDrawer;
   headTop.append(keyRow, closeBtn);
-  head.append(headTop, el('h3', f.title || p.title || rowName(f, false), 'drawer-title'));
+  head.append(headTop, el('h3', f.title || p?.title || rowName(f, false), 'drawer-title'));
   if (parentId) {
     const crumb = el('div', null, 'breadcrumb');
     crumb.append(el('span', 'Parent:'));
@@ -3726,6 +3733,41 @@ function renderDrawer() {
     }
     head.append(crumb);
   }
+  return head;
+}
+
+function renderDrawerError(msg) {
+  const d = $('kb-drawer');
+  if (!d || !drawerPath) return;
+  const f = S.files.find(x => x.p === drawerPath);
+  const head = f ? drawerHead(f, null) : (() => {
+    const h = el('div', null, 'drawer-head');
+    const top = el('div', null, 'drawer-head-top');
+    const closeBtn = el('button', '✕', 'drawer-close');
+    closeBtn.id = 'closeDrawerBtn'; closeBtn.type = 'button'; closeBtn.title = 'Close (Esc)';
+    closeBtn.onclick = closeDrawer;
+    top.append(el('span', drawerPath, 'item-key'), closeBtn);
+    h.append(top);
+    return h;
+  })();
+  const body = el('div', null, 'drawer-body');
+  body.append(el('div', `Failed to load item${msg ? ': ' + msg : '.'}`, 'drawer-error'));
+  d.replaceChildren(head, body);
+}
+
+function renderDrawer() {
+  const d = $('kb-drawer');
+  if (!d || !drawerPath || !drawerParsed) return;
+  const f = S.files.find(x => x.p === drawerPath);
+  if (!f) { closeDrawer(); return; }
+
+  const p = drawerParsed;
+  const proj = sc(f);
+  const id = itemIdOf(f);
+  const kids = S.files.filter(x => isBacklogItem(x) && sc(x) === proj && x.parent === id);
+  const doneKids = kids.filter(k => itemStateOf(k) === 'done').length;
+
+  const head = drawerHead(f, p);
 
   const body = el('div', null, 'drawer-body');
   if (p.intent) {

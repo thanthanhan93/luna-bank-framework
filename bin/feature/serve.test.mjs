@@ -1474,6 +1474,125 @@ test('serve.html: kanban drawer renders sections, timeline controls, owner order
   }
 });
 
+test('serve.html: kanban drawer shows done item titles (not slugs) in breadcrumb and children', async () => {
+  const { bank, base } = useBank();
+  const recentDone = today();
+  put(bank, `work/p/backlog/done/done-epic-${recentDone}.md`, [
+    '---',
+    'key: LBF-60',
+    'created: 2026-12-03',
+    'kind: feat',
+    '---',
+    '# Done Epic Title',
+    'summary: sluggy-summary-should-not-be-used',
+  ].join('\n'));
+  put(bank, `work/p/backlog/done/done-kid-${recentDone}.md`, [
+    '---',
+    'key: LBF-61',
+    'created: 2026-12-03',
+    'kind: feat',
+    '---',
+    '# Done Child Title',
+    'Parent: done-epic',
+  ].join('\n'));
+  put(bank, 'work/p/backlog/open-kid.md', [
+    '---',
+    'key: LBF-62',
+    'created: 2026-12-04',
+    'kind: feat',
+    'status: ready',
+    '---',
+    '# Open Child Title',
+    'Parent: done-epic',
+  ].join('\n'));
+
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    const openCard = /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/open-kid.md'));
+    openCard.click();
+    await dom.settled();
+
+    const drawer = /** @type {DomNode} */ (dom.byId.get('kb-drawer'));
+    const crumbText = /** @type {DomNode} */ (drawer.querySelector('.breadcrumb')).textAll();
+    assert.match(crumbText, /LBF-60 · Done Epic Title/, 'done parent breadcrumb uses title');
+    assert.doesNotMatch(crumbText, /done-epic/, 'done parent breadcrumb does not fall back to slug');
+
+    const crumbBtn = /** @type {DomNode} */ (drawer.querySelector('.breadcrumb')).querySelector('button');
+    crumbBtn.click();
+    await dom.settled();
+    assert.match(/** @type {DomNode} */ (drawer.querySelector('.drawer-title')).textContent, /Done Epic Title/);
+
+    const doneChildRow = drawer.querySelectorAll('.child-row').find(c => c.classList.contains('is-done'));
+    assert.ok(doneChildRow, 'done child row rendered');
+    assert.match(doneChildRow.textAll(), /Done Child Title/, 'done child row displays title');
+    assert.doesNotMatch(doneChildRow.textAll(), /done-kid/, 'done child row does not display slug');
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
+
+test('serve.html: kanban drawer shows error state instead of empty drawer when /api/file fails', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/backlog/broken-item.md', '---\nkey: LBF-99\nkind: fix\nstatus: ready\n---\n# Broken Item\n');
+
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    const origFetch = dom.ctx.fetch;
+    dom.ctx.fetch = /** @type {typeof origFetch} */ ((p, o) => {
+      if (String(p).startsWith('/api/file?')) {
+        return Promise.resolve(/** @type {Awaited<ReturnType<typeof origFetch>>} */ (/** @type {unknown} */ ({ ok: false, status: 500, text: async () => 'boom' })));
+      }
+      return origFetch(p, o);
+    });
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    const card = /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/broken-item.md'));
+    card.click();
+    await dom.settled();
+
+    const drawer = /** @type {DomNode} */ (dom.byId.get('kb-drawer'));
+    assert.ok(drawer.classList.contains('open'), 'drawer opens');
+    const errEl = drawer.querySelector('.drawer-error');
+    assert.ok(errEl, 'drawer renders error element on failed /api/file');
+    assert.match(errEl.textAll(), /Failed to load/i);
+    const closeBtn = /** @type {DomNode} */ (drawer.querySelector('.drawer-close'));
+    assert.ok(closeBtn, 'close button still available on error');
+    closeBtn.click();
+    assert.equal(drawer.classList.contains('open'), false, 'close button closes error drawer');
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
+
+test('serve.html: drawer notes summary resets global summary, drawer code is styled, and theme-pop layers above drawer', () => {
+  const notesSummary = SERVE_HTML.match(/details\.notes-box summary\s*\{([^}]*)\}/)?.[1] || '';
+  assert.match(notesSummary, /position:\s*static/, 'notes summary overrides global sticky positioning');
+  assert.match(notesSummary, /background:\s*transparent/, 'notes summary overrides global side-bg');
+  assert.match(SERVE_HTML, /details\.notes-box summary::before\s*\{[^}]*content:\s*none/, 'notes summary disables global chevron pseudo-element');
+  assert.match(SERVE_HTML, /\.drawer code\s*\{[^}]*--code-bg/, 'drawer inline code has code-bg styling');
+
+  const zOf = sel => {
+    const m = SERVE_HTML.match(new RegExp(sel + '\\s*\\{[^}]*z-index:\\s*(\\d+)'));
+    return m ? Number(m[1]) : -1;
+  };
+  assert.ok(zOf('\\.theme-pop') > zOf('\\.drawer'), 'theme-pop z-index is higher than drawer');
+  assert.ok(zOf('\\.theme-pop') > zOf('\\.drawer-backdrop'), 'theme-pop z-index is higher than drawer-backdrop');
+});
+
 test('serve.html: done parent card under backlog/done matches children without date suffix', async () => {
   const { bank, base } = useBank();
   const recentDone = today();
