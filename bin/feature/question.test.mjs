@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { mkbank, put } from '../testkit.mjs';
+import { mkbank, mkrepo, put, spawnBank, tmp } from '../testkit.mjs';
 import { writeDispatcherRegistration } from '../entity/role-map.mjs';
 import { list } from '../entity/question.mjs';
 import { questionMain } from './question.mjs';
@@ -140,4 +140,86 @@ test('questionMain withdraw and list --json work end to end', async () => {
   const parsed = JSON.parse(listed.out);
   assert.equal(parsed.rows.length, 1);
   assert.equal(parsed.rows[0].n, 2);
+});
+
+test('SessionEnd hook (question-close): closes asking session open questions, keeps skipped, exits 0 on garbage/missing bank', () => {
+  const b = mkbank();
+  const r = mkrepo('qclose');
+  const proj = 'qclose';
+  put(b, `work/${proj}/backlog/item-one.md`, itemContent({ key: 'QC-1', title: 'Close One' }));
+
+  questionMain([
+    'ask', '--project', proj, '--item', 'QC-1', '--session', 'ses-close-1',
+    '--q', 'Close me?', '--opt', 'A:Yes', '--opt', 'B:No', '--rec', 'A',
+    '--q', 'Skip me?', '--opt', 'A:Yes', '--opt', 'B:No', '--rec', 'A',
+  ], { bank: b, env: {} });
+  questionMain(['answer', '2', 'X', '--project', proj], { bank: b, env: {} });
+  questionMain([
+    'ask', '--project', proj, '--session', 'ses-other',
+    '--q', 'Stay open?', '--opt', 'A:Yes', '--opt', 'B:No', '--rec', 'A',
+  ], { bank: b, env: {} });
+
+  const env = { ...process.env, MEMORY_BANK: b };
+  const res = spawnBank(['question-close'], { env, cwd: r, input: JSON.stringify({ session_id: 'ses-close-1', hook_event_name: 'SessionEnd' }) });
+  assert.equal(res.status, 0);
+
+  const open = list(proj, { bank: b, status: 'open' });
+  assert.equal(open.length, 1);
+  assert.equal(open[0].n, 3);
+  const skipped = list(proj, { bank: b, status: 'skipped' });
+  assert.equal(skipped.length, 1);
+  assert.equal(skipped[0].n, 2);
+  const settled = list(proj, { bank: b, status: 'settled' });
+  assert.equal(settled.length, 1);
+  assert.equal(settled[0].n, 1);
+  assert.equal(settled[0].source, 'session đóng');
+
+  assert.equal(spawnBank(['question-close'], { env, cwd: r, input: '{bad json' }).status, 0);
+  assert.equal(spawnBank(['question-close'], { env: { ...process.env, MEMORY_BANK: join(tmp(), 'missing') }, cwd: r, input: JSON.stringify({ session_id: 'ses-close-1' }) }).status, 0);
+});
+
+test('UserPromptSubmit hook (question-chat): prose closes nothing; 1A, 2: text, 3X settle/skip without failing prompt', () => {
+  const b = mkbank();
+  const r = mkrepo('qchat');
+  const proj = 'qchat';
+  put(b, `work/${proj}/backlog/item-one.md`, itemContent({ key: 'QT-1', title: 'Chat One' }));
+
+  questionMain([
+    'ask', '--project', proj, '--item', 'QT-1', '--session', 'ses-chat-1',
+    '--q', 'First?', '--opt', 'A:Go', '--opt', 'B:Stop', '--rec', 'A',
+    '--q', 'Second?', '--opt', 'A:One', '--opt', 'B:Two', '--rec', 'B',
+    '--q', 'Third?', '--opt', 'A:Yes', '--opt', 'B:No', '--rec', 'A',
+  ], { bank: b, env: {} });
+
+  const env = { ...process.env, MEMORY_BANK: b };
+  const prose = spawnBank(['question-chat'], {
+    env,
+    cwd: r,
+    input: JSON.stringify({ session_id: 'ses-chat-1', cwd: r, hook_event_name: 'UserPromptSubmit', prompt: 'Please check 1A and 2: hello in the docs' }),
+  });
+  assert.equal(prose.status, 0);
+  assert.equal(prose.stdout, '');
+  assert.equal(list(proj, { bank: b, status: 'open' }).length, 3, 'prose must close nothing');
+
+  const ans = spawnBank(['question-chat'], {
+    env,
+    cwd: r,
+    input: JSON.stringify({ session_id: 'ses-chat-1', cwd: r, hook_event_name: 'UserPromptSubmit', prompt: '1A\n2: custom choice\n3X' }),
+  });
+  assert.equal(ans.status, 0);
+  assert.equal(ans.stdout, '');
+
+  assert.equal(list(proj, { bank: b, status: 'open' }).length, 0);
+  assert.equal(list(proj, { bank: b, status: 'skipped' }).map(q => q.n).join(','), '3');
+  const settled = list(proj, { bank: b, status: 'settled' });
+  assert.equal(settled.length, 2);
+  assert.deepEqual(settled.map(q => [q.n, q.answer, q.source]), [[1, 'A', 'chat'], [2, 'custom choice', 'chat']]);
+
+  const itemMd = readFileSync(join(b, `work/${proj}/backlog/item-one.md`), 'utf8');
+  assert.match(itemMd, /user: #1 \(A · Go\)/);
+  assert.match(itemMd, /user: #2 \(custom choice\)/);
+  assert.match(itemMd, /user: skipped #3/);
+
+  assert.equal(spawnBank(['question-chat'], { env, cwd: r, input: '{not json' }).status, 0);
+  assert.equal(spawnBank(['question-chat'], { env: { ...process.env, MEMORY_BANK: join(tmp(), 'missing') }, cwd: r, input: JSON.stringify({ prompt: '99A', cwd: r }) }).status, 0);
 });

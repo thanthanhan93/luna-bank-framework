@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "692d3833868af3c3bd0fc9de2d288a8a5fbb7ec7"
+      "revision": "7a1a563907f57a584b502205474bd3bdb9777c14"
     },
     "legend": {
       "entries": {
@@ -35,7 +35,7 @@
     {
       "id": "cmd",
       "type": "frontend",
-      "label": "27 command descriptors",
+      "label": "29 command descriptors",
       "sublabel": "one per bank command; loads feature/<x>.mjs lazily",
       "pos": [
         40,
@@ -552,7 +552,7 @@
       "id": "bin_feature_question_mjs",
       "type": "backend",
       "label": "question.mjs",
-      "sublabel": "Question CLI feature (bank…",
+      "sublabel": "Question CLI feature (bank question…",
       "pos": [
         266,
         404

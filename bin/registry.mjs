@@ -266,5 +266,19 @@ export const COMMANDS = [
     help: ['< hook.json   check agent worktree isolation'],
     load: () => import('./cmd/agent-isolation.mjs'),
   },
+  {
+    name: 'question-close',
+    group: 'hooks',
+    summary: 'close open dispatcher questions when session ends',
+    help: ['< hook.json   close open questions for the ended session'],
+    load: () => import('./cmd/question-close.mjs'),
+  },
+  {
+    name: 'question-chat',
+    group: 'hooks',
+    summary: 'parse chat question answers from user prompt',
+    help: ['< hook.json   record chat answers from UserPromptSubmit'],
+    load: () => import('./cmd/question-chat.mjs'),
+  },
 ];
 export const ALIASES = { 'context-guard': 'context-check' };

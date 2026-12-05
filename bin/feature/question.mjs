@@ -1,15 +1,18 @@
-// Question CLI feature (`bank question ask|answer|withdraw|unskip|list`). Used by: bin/cmd/question.mjs.
+// Question CLI feature (`bank question ask|answer|withdraw|unskip|list`) and hook handlers (`question-close`, `question-chat`). Used by: bin/cmd/question.mjs, bin/cmd/question-close.mjs, bin/cmd/question-chat.mjs.
 import { existsSync } from 'node:fs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
+import { project } from '../infra/git.mjs';
 import { orcaSend } from '../infra/orca.mjs';
-import { isProjectName } from '../entity/project.mjs';
-import { defaultProject } from '../entity/session-projects.mjs';
+import { isProjectName, projectList } from '../entity/project.mjs';
+import { sessionProjects, defaultProject } from '../entity/session-projects.mjs';
 import { readDispatcherRole, readDispatcherSession, sessionIdFromEnv } from '../entity/role-map.mjs';
 import {
   answer,
   ask,
+  closeSessionFromHook,
   formatCompactQuestion,
   list,
+  parseChatAnswers,
   unskip,
   withdraw,
 } from '../entity/question.mjs';
@@ -266,4 +269,60 @@ export function questionMain(args = [], { bank = BANK, env = process.env, cwd = 
   if (verb === 'withdraw') return withdrawVerb(proj, tail, { bank, now });
   if (verb === 'unskip') return unskipVerb(proj, tail, { bank, env });
   return listVerb(proj, tail, { bank });
+}
+
+/**
+ * SessionEnd hook entry point for closing open questions owned by the ended session.
+ * @param {string} rawStdin
+ * @param {{ bank?: string, now?: number | Date }} [opts]
+ */
+export function closeSessionHook(rawStdin, { bank = BANK, now = Date.now() } = {}) {
+  return closeSessionFromHook(rawStdin, { bank, now });
+}
+
+/**
+ * UserPromptSubmit hook entry point for recording chat-syntax question answers (`12A`, `12: text`, `12X`).
+ * @param {string} rawStdin
+ * @param {{ bank?: string, env?: NodeJS.ProcessEnv, cwd?: string, now?: number | Date }} [opts]
+ */
+export function chatAnswerHook(rawStdin, { bank = BANK, env = process.env, cwd = process.cwd(), now = Date.now() } = {}) {
+  /** @type {{ answered: Array<Record<string, unknown>> }} */
+  const out = { answered: [] };
+  try {
+    const raw = String(rawStdin || '').trim();
+    if (!raw) return out;
+    const h = JSON.parse(raw);
+    if (!h || typeof h !== 'object' || Array.isArray(h)) return out;
+    const prompt = typeof h.prompt === 'string' ? h.prompt : '';
+    const parsed = parseChatAnswers(prompt);
+    if (!parsed.length || !existsSync(bank)) return out;
+
+    const hookCwd = typeof h.cwd === 'string' && h.cwd.trim() ? h.cwd.trim() : cwd;
+    const sid = typeof h.session_id === 'string' ? h.session_id.trim() : '';
+    /** @type {string[]} */
+    const candidates = [];
+    /** @param {string} p */
+    const pushProj = p => { if (p && isProjectName(p) && !candidates.includes(p)) candidates.push(p); };
+    pushProj(project(hookCwd));
+    for (const p of sessionProjects({ bank, env, fallback: () => '' })) pushProj(p);
+    if (!candidates.length && sid) {
+      for (const p of projectList(bank)) {
+        if (readDispatcherSession(p, bank)?.sessionId === sid) pushProj(p);
+      }
+    }
+    if (!candidates.length) return out;
+
+    for (const { n, answer: rawAns } of parsed) {
+      for (const proj of candidates) {
+        const res = answer(proj, n, rawAns, { bank, source: 'chat', by: 'user', now });
+        if (res.ok) {
+          out.answered.push({ proj, n, ...res });
+          break;
+        }
+      }
+    }
+  } catch (e) {
+    console.error(`bank: question-chat: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  return out;
 }

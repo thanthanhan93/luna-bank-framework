@@ -3231,18 +3231,18 @@ test('serve: GET /api/questions returns rows from item ## Questions and work/<p>
   const { bank, base } = useBank();
   const d1 = today(new Date(Date.now() - 2 * 86400000));
   const d2 = today(new Date(Date.now() - 86400000));
-  put(bank, 'work/alpha/backlog/item-one.md', `---\ncreated: ${d1}\nstatus: running\nkey: ALP-1\n---\n# Item One\n\n## Questions\n- ${d1} 09:00 | First Q? | Đề xuất: Do A\n`);
-  put(bank, 'work/alpha/questions.md', `# Questions\n\n- ${d2} 10:00 | Unattached Q? | Đề xuất: Do B\n`);
-  put(bank, 'work/beta/backlog/item-two.md', `---\ncreated: ${d2}\nstatus: ready\n---\n# Item Two\n\n## Questions\n- ${d2} 11:00 | Beta Q? | Đề xuất: Do C\n`);
+  put(bank, 'work/alpha/backlog/item-one.md', `---\ncreated: ${d1}\nstatus: running\nkey: ALP-1\n---\n# Item One\n\n## Questions\n- #1 | ${d1} 09:00 | rec:A | session:- | First Q?\n  - A: Do A\n  - B: No\n`);
+  put(bank, 'work/alpha/questions.md', `# Questions\n\n## Questions\n- #2 | ${d2} 10:00 | rec:A | session:- | Unattached Q?\n  - A: Do B\n  - B: No\n`);
+  put(bank, 'work/beta/backlog/item-two.md', `---\ncreated: ${d2}\nstatus: ready\n---\n# Item Two\n\n## Questions\n- #3 | ${d2} 11:00 | rec:A | session:- | Beta Q?\n  - A: Do C\n  - B: No\n`);
 
   const res = await fetch(`${base}/api/questions`);
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.ok(Array.isArray(body.rows));
   assert.equal(body.rows.length, 3);
-  assert.deepEqual(body.rows[0], { proj: 'alpha', item: 'item-one', key: 'ALP-1', title: 'Item One', at: `${d1} 09:00`, text: 'First Q?', rec: 'Do A' });
-  assert.deepEqual(body.rows[1], { proj: 'alpha', item: '', key: '', title: '', at: `${d2} 10:00`, text: 'Unattached Q?', rec: 'Do B' });
-  assert.deepEqual(body.rows[2], { proj: 'beta', item: 'item-two', key: '', title: 'Item Two', at: `${d2} 11:00`, text: 'Beta Q?', rec: 'Do C' });
+  assert.deepEqual(body.rows[0], { proj: 'alpha', item: 'item-one', key: 'ALP-1', title: 'Item One', n: 1, at: `${d1} 09:00`, text: 'First Q?', opts: [{ key: 'A', text: 'Do A' }, { key: 'B', text: 'No' }], rec: 'A' });
+  assert.deepEqual(body.rows[1], { proj: 'alpha', item: '', key: '', title: '', n: 2, at: `${d2} 10:00`, text: 'Unattached Q?', opts: [{ key: 'A', text: 'Do B' }, { key: 'B', text: 'No' }], rec: 'A' });
+  assert.deepEqual(body.rows[2], { proj: 'beta', item: 'item-two', key: '', title: 'Item Two', n: 3, at: `${d2} 11:00`, text: 'Beta Q?', opts: [{ key: 'A', text: 'Do C' }, { key: 'B', text: 'No' }], rec: 'A' });
 });
 
 test('serve.html: kanban questions tab renders by project and item, respects #pj filter, badges, ordering, empty and error states', async () => {
@@ -3250,10 +3250,10 @@ test('serve.html: kanban questions tab renders by project and item, respects #pj
   const dOld = today(new Date(Date.now() - 3 * 86400000));
   const dMid = today(new Date(Date.now() - 2 * 86400000));
   const dNew = today(new Date(Date.now() - 86400000));
-  put(bank, 'work/alpha/backlog/a-one.md', `---\ncreated: ${dOld}\nstatus: running\nkey: ALP-1\n---\n# Alpha One\n\n## Questions\n- ${dNew} 12:00 | Newer on a-one | Đề xuất: Rec 2\n- ${dOld} 08:00 | Older on a-one | Đề xuất: Rec 1\n`);
-  put(bank, 'work/alpha/backlog/a-two.md', `---\ncreated: ${dMid}\nstatus: ready\n---\n# Alpha Two\n\n## Questions\n- ${dMid} 09:00 | Mid on a-two | Đề xuất: Rec 3\n`);
-  put(bank, 'work/alpha/questions.md', `# Questions\n\n- ${dOld} 08:00 | Tied unattached | Đề xuất: Rec 0\n`);
-  put(bank, 'work/beta/backlog/b-one.md', `---\ncreated: ${dNew}\nstatus: blocked\nkey: BET-2\n---\n# Beta One\n\n## Questions\n- ${dNew} 14:00 | Beta question | Đề xuất: Rec B\n`);
+  put(bank, 'work/alpha/backlog/a-one.md', `---\ncreated: ${dOld}\nstatus: running\nkey: ALP-1\n---\n# Alpha One\n\n## Questions\n- #2 | ${dNew} 12:00 | rec:A | session:- | Newer on a-one\n  - A: Rec 2\n  - B: No\n- #1 | ${dOld} 08:00 | rec:A | session:- | Older on a-one\n  - A: Rec 1\n  - B: No\n`);
+  put(bank, 'work/alpha/backlog/a-two.md', `---\ncreated: ${dMid}\nstatus: ready\n---\n# Alpha Two\n\n## Questions\n- #4 | ${dMid} 09:00 | rec:A | session:- | Mid on a-two\n  - A: Rec 3\n  - B: No\n`);
+  put(bank, 'work/alpha/questions.md', `# Questions\n\n## Questions\n- #3 | ${dOld} 08:00 | rec:A | session:- | Tied unattached\n  - A: Rec 0\n  - B: No\n`);
+  put(bank, 'work/beta/backlog/b-one.md', `---\ncreated: ${dNew}\nstatus: blocked\nkey: BET-2\n---\n# Beta One\n\n## Questions\n- #5 | ${dNew} 14:00 | rec:A | session:- | Beta question\n  - A: Rec B\n  - B: No\n`);
   put(bank, 'work/gamma/backlog/g-one.md', `---\ncreated: ${dNew}\nstatus: triage\n---\n# Gamma Empty\n`);
 
   let dom;
@@ -3299,7 +3299,7 @@ test('serve.html: kanban questions tab renders by project and item, respects #pj
     const itemGroups = panel2.querySelectorAll('.q-item-grp');
     const firstGroupTexts = itemGroups[0].querySelectorAll('.q-card-text').map(n => n.textAll().trim());
     assert.deepEqual(firstGroupTexts, ['Older on a-one', 'Newer on a-one'], 'questions within group sorted oldest first');
-    assert.ok(itemGroups[0].querySelector('.q-card-rec')?.textAll().includes('Rec 1'));
+    assert.ok(itemGroups[0].querySelector('.q-card-rec')?.textAll().includes('A'));
     assert.ok(/\d+[smhd]/.test(itemGroups[0].querySelector('.q-card-age')?.textAll() || ''), 'card shows age');
 
     pj.value = 'gamma';
@@ -3345,7 +3345,7 @@ test('serve.html: kanban questions tab shows load error when /api/questions fail
 test('serve.html: focus reload invalidates questions cache and updates panel and badges', async () => {
   const { bank, base } = useBank();
   const dNew = today(new Date(Date.now() - 86400000));
-  put(bank, 'work/alpha/backlog/a-one.md', `---\ncreated: ${dNew}\nstatus: running\nkey: ALP-1\n---\n# Alpha One\n\n## Questions\n- ${dNew} 12:00 | Pending Q | Đề xuất: Rec 1\n`);
+  put(bank, 'work/alpha/backlog/a-one.md', `---\ncreated: ${dNew}\nstatus: running\nkey: ALP-1\n---\n# Alpha One\n\n## Questions\n- #1 | ${dNew} 12:00 | rec:A | session:- | Pending Q\n  - A: Rec 1\n  - B: No\n`);
   let dom;
   try {
     dom = createDom(SERVE_HTML, base);

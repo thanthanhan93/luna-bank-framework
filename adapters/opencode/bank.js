@@ -229,7 +229,11 @@ async function hookPrompt(W) {
       if (typeof text !== 'string' || !text) return;
       dump('hook.prompt', { sessionID: e.sessionID, prompt: e.prompt });
       const s = await W.session(e.sessionID);
-      const v = verdictOf(await bank(s.dir, { hook_event_name: 'UserPromptSubmit', session_id: e.sessionID, cwd: s.dir, prompt: text }, 'guard', 'run', 'prompt-submit', '--cli', 'opencode'));
+      const [guardOut] = await Promise.all([
+        bank(s.dir, { hook_event_name: 'UserPromptSubmit', session_id: e.sessionID, cwd: s.dir, prompt: text }, 'guard', 'run', 'prompt-submit', '--cli', 'opencode'),
+        !s.child ? bank(s.dir, { hook_event_name: 'UserPromptSubmit', session_id: e.sessionID, cwd: s.dir, prompt: text }, 'question-chat') : '',
+      ]);
+      const v = verdictOf(guardOut);
       if (v.systemMessage) W.tell(v.systemMessage);
       if (v.kind === 'block') { blocked = new Error(v.text); throw blocked; }
       if (v.context) e.prompt.text = text + '\n\n' + v.context;
@@ -332,7 +336,6 @@ function watchTurns(W) {
     if (e.type !== 'session.execution.succeeded') continue;
     const s = await W.session(sid);
     if (!s.child) {
-      detach('bank: questions:', [SCRIPT, 'questions-hook'], { cwd: s.dir }, { session_id: sid, cwd: s.dir, hook_event_name: 'opencode' });
       let res; try { res = JSON.parse(await bank(s.dir, { hook_event_name: 'opencode', session_id: sid, cwd: s.dir, tokens: W.lastTokens.get(sid) }, 'context-check')); } catch {}
       const extra = res?.hookSpecificOutput?.additionalContext;
       if (extra) W.guards.set(sid, extra); else W.guards.delete(sid);
