@@ -26,12 +26,12 @@ const adapterMs = () => adapterCfg()?.adapterMs ?? null;
 // Async (never execFileSync: opencode awaits hooks, a sync call blocks every session). `input` (optional) goes to stdin as JSON. Errors: log, return ''.
 const dispatched = () => process.env.BANK_DISPATCH === '1';
 const isServer = () => process.argv.includes('serve');
-const HANDLE_IN_PROMPT = /--from\s+(term_[A-Za-z0-9_.:-]+)/;
 const bank = (cwd, input, ...a) => bankEnv(serverEnv(''), cwd, input, ...a);
 const serverEnv = handle => {
   if (!isServer()) return undefined;
   const env = { ...process.env };
   delete env.ORCA_TERMINAL_HANDLE;
+  delete env.ORCA_AGENT_SESSION_ID;
   if (handle) env.ORCA_TERMINAL_HANDLE = handle;
   return env;
 };
@@ -54,6 +54,27 @@ const bankRoot = () => {
   try { return realpathSync(join(homedir(), '.config', 'luna-bank', 'bank')); } catch {}
   return join(homedir(), 'bank');
 };
+
+const HANDLE_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
+const SID_RE = /^[A-Za-z0-9_.:-]{4,128}$/;
+const readSessionHandle = (sid, bankDir = bankRoot()) => {
+  if (typeof sid !== 'string' || !SID_RE.test(sid) || !bankDir) return '';
+  const file = join(bankDir, '.cache', 'opencode-session-handles', `${sid}.json`);
+  let raw;
+  try { raw = readFileSync(file, 'utf8'); } catch (e) {
+    const err = /** @type {NodeJS.ErrnoException} */ (e);
+    if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') console.error('bank: session-handle:', err?.message);
+    return '';
+  }
+  try {
+    const v = JSON.parse(raw);
+    return v && typeof v === 'object' && !Array.isArray(v) && typeof v.handle === 'string' && HANDLE_RE.test(v.handle) ? v.handle : '';
+  } catch (e) {
+    console.error('bank: session-handle:', e instanceof Error ? e.message : e);
+    return '';
+  }
+};
+const sessionHandle = sid => (isServer() ? readSessionHandle(sid) : process.env.ORCA_TERMINAL_HANDLE);
 
 // opencode exposes no session id on argv or open files; write one file per pid under <bank>/.cache/opencode-sessions/<pid>.json.
 let pidSeq = 0;
@@ -99,7 +120,7 @@ const detach = (prefix, args, opts, input) => {
 };
 
 function newWorld(ctx) {
-  const W = { ctx, sessions: new Map(), handles: new Map(), pendingSessions: new Map(), sys: new Map(), guards: new Map(), lastTokens: new Map(), verdicts: new Map(), subStarted: new Set(), bgStarted: new Set(), stubbed: new Set(), lastPid: null };
+  const W = { ctx, sessions: new Map(), pendingSessions: new Map(), sys: new Map(), guards: new Map(), lastTokens: new Map(), verdicts: new Map(), subStarted: new Set(), bgStarted: new Set(), stubbed: new Set(), lastPid: null };
   const recordSessionPid = (sid, cwd) => {
     const bankDir = bankRoot();
     if (!sid || !cwd || !bankDir) return;
@@ -117,13 +138,6 @@ function newWorld(ctx) {
     } catch { return null; }
   };
   W.bank = (sid, cwd, input, ...a) => bankEnv(serverEnv(sessionHandle(sid)), cwd, input, ...a);
-  const sessionHandle = sid => isServer() ? W.handles.get(sid) || '' : process.env.ORCA_TERMINAL_HANDLE;
-  W.setHandle = (sid, text) => {
-    const h = isServer() && !W.handles.has(sid) && HANDLE_IN_PROMPT.exec(text)?.[1];
-    if (!h) return;
-    W.handles.set(sid, h);
-    W.sessions.delete(sid); W.sys.delete(sid);
-  };
   W.session = (sid, { writePid = true } = {}) => {
     const cached = W.sessions.get(sid);
     if (cached) {
@@ -191,15 +205,20 @@ function newWorld(ctx) {
 }
 
 function startSweep() {
-  if (adapterMs() !== null) detach('bank: log-sweep:', [SCRIPT, 'log-sweep', '--bg']);
+  if (adapterMs() === null) return;
+  const env = serverEnv('');
+  detach('bank: log-sweep:', [SCRIPT, 'log-sweep', '--bg'], env ? { env } : undefined);
 }
 
 function startBackground(W, sid, cwd) {
-  if (cwd && W.sessions.has(sid) && adapterMs() !== null) detach('bank: backlog sync:', [SCRIPT, 'backlog', 'sync', '--bg'], { cwd });
-  if (cwd && W.sessions.has(sid) && !W.sessions.get(sid).child && !W.bgStarted.has(sid) && adapterMs() !== null) {
+  if (!cwd || !W.sessions.has(sid) || adapterMs() === null) return;
+  const env = serverEnv(sessionHandle(sid));
+  const opts = env ? { cwd, env } : { cwd };
+  detach('bank: backlog sync:', [SCRIPT, 'backlog', 'sync', '--bg'], opts);
+  if (!W.sessions.get(sid).child && !W.bgStarted.has(sid)) {
     W.bgStarted.add(sid);
-    detach('bank: curate:', [SCRIPT, 'curate-bg', '--quiet'], { cwd });
-    detach('bank: audit:', [SCRIPT, 'audit', 'snapshot', '--due', '--bg'], { cwd });
+    detach('bank: curate:', [SCRIPT, 'curate-bg', '--quiet'], opts);
+    detach('bank: audit:', [SCRIPT, 'audit', 'snapshot', '--due', '--bg'], opts);
   }
 }
 
@@ -247,7 +266,6 @@ async function hookPrompt(W) {
     try {
       const text = e.prompt?.text;
       if (typeof text !== 'string' || !text) return;
-      W.setHandle(e.sessionID, text);
       dump('hook.prompt', { sessionID: e.sessionID, prompt: e.prompt });
       const s = await W.session(e.sessionID);
       const [guardOut] = await Promise.all([
