@@ -399,6 +399,33 @@ test('role map: ORCA_TERMINAL_HANDLE splits lead from worker role and fails open
   }, { dir: rDir });
 });
 
+test('role map under opencode serve: role comes from the session handle in its prompt, not the server env handle', async () => {
+  const b = mkbank(), rDir = mkrepo('oc-serve-role');
+  putBank(b, 'rules/global/g.md', '---\nsource: x\ncreated: 2026-01-01\n---\nOC SERVE RULE\n');
+  assert.equal(spawnReal(b, rDir, ['role-register', '--terminal', 'term_oc_srv_rev', '--role', 'reviewer']).status, 0);
+  assert.equal(spawnReal(b, rDir, ['role-register', '--terminal', 'term_oc_srv_stale', '--role', 'lead']).status, 0);
+  const argv = process.argv;
+  process.argv = [...argv, 'serve', '--service'];
+  try {
+    await withReal('context:role,context:glossary,context:protocol,context:subagent', async p => {
+      await withEnv({ MEMORY_BANK: b, ORCA_TERMINAL_HANDLE: 'term_oc_srv_stale', BANK_DISPATCH: undefined, ORCA_AGENT_LAUNCH: undefined }, async () => {
+        const turn = async (sid, text) => {
+          if (text) await p.hooks.prompt({ sessionID: sid, messageID: 'm1', prompt: { text }, metadata: {}, delivery: 'immediate' });
+          const e = { sessionID: sid, system: [] };
+          await p.hooks.context(e);
+          return e.system.map(x => x.text).join('\n');
+        };
+        const worker = await turn('ses_srv_rev1', 'orca orchestration send --from term_oc_srv_rev --type worker_done');
+        assert.doesNotMatch(worker, /# Bank glossary|# Memory bank protocol/);
+        assert.match(worker, /OC SERVE RULE/);
+        const main = await turn('ses_srv_main1', 'hello');
+        assert.match(main, /# Bank glossary/);
+        assert.match(main, /# Memory bank protocol/);
+      });
+    }, { dir: rDir });
+  } finally { process.argv = argv; }
+});
+
 test('bot home session: Reviewer bot gets subagent context + guard; Dispatcher/Brainstormer bots get context: list; checkout keeps main set', async () => {
   const b = mkbank(), home = t(), repo = t();
   const revDir = join(home, '.orca', 'bots', 'Reviewer');

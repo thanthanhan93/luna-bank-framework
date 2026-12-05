@@ -25,12 +25,16 @@ const adapterCfg = () => {
 const adapterMs = () => adapterCfg()?.adapterMs ?? null;
 // Async (never execFileSync: opencode awaits hooks, a sync call blocks every session). `input` (optional) goes to stdin as JSON. Errors: log, return ''.
 const dispatched = () => process.env.BANK_DISPATCH === '1';
-const bank = (cwd, input, ...a) => {
+// `opencode serve` hosts every tab's plugin in one process whose ORCA_TERMINAL_HANDLE is the starting tab's, so there a session's own handle is the `--from <handle>` of its dispatch prompt (none: main role).
+const isServer = () => process.argv.includes('serve');
+const HANDLE_IN_PROMPT = /--from\s+(term_[A-Za-z0-9_.:-]+)/;
+const bank = (cwd, input, ...a) => bankEnv(undefined, cwd, input, ...a);
+const bankEnv = (env, cwd, input, ...a) => {
   const c0 = adapterCfg();
   if (c0 === null) return Promise.resolve('');
-  const extraWait = a[0] === 'context' && a[1] === 'role' && process.env.ORCA_TERMINAL_HANDLE && process.env.ORCA_AGENT_LAUNCH ? (Number(process.env.BANK_ROLE_MAP_WAIT_MS) || c0.roleWaitMs) : 0;
+  const extraWait = a[0] === 'context' && a[1] === 'role' && (env ? env.ORCA_TERMINAL_HANDLE : process.env.ORCA_TERMINAL_HANDLE) && process.env.ORCA_AGENT_LAUNCH ? (Number(process.env.BANK_ROLE_MAP_WAIT_MS) || c0.roleWaitMs) : 0;
   const timeout = (Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || c0.adapterMs) + extraWait;
-  return new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); });
+  return new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout, ...(env ? { env } : {}) }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); });
 };
 
 const dumpTo = process.env.BANK_DUMP_EVENTS;
@@ -89,7 +93,7 @@ const detach = (prefix, args, opts, input) => {
 };
 
 function newWorld(ctx) {
-  const W = { ctx, sessions: new Map(), pendingSessions: new Map(), sys: new Map(), guards: new Map(), lastTokens: new Map(), verdicts: new Map(), subStarted: new Set(), bgStarted: new Set(), stubbed: new Set(), lastPid: null };
+  const W = { ctx, sessions: new Map(), handles: new Map(), pendingSessions: new Map(), sys: new Map(), guards: new Map(), lastTokens: new Map(), verdicts: new Map(), subStarted: new Set(), bgStarted: new Set(), stubbed: new Set(), lastPid: null };
   const recordSessionPid = (sid, cwd) => {
     const bankDir = bankRoot();
     if (!sid || !cwd || !bankDir) return;
@@ -99,11 +103,20 @@ function newWorld(ctx) {
   // A guard's failure notice goes to stderr only, never into the session: opencode has no user-only channel (no toast API; a synthetic message is read by the model, probed 2026-11-14 on 2.2.6), and the owner chose audit-only (signals) over a notice the model reads.
   W.tell = text => console.error('bank: guard:', text);
   const resolveRole = async (cwd, sid) => {
-    if (!process.env.ORCA_TERMINAL_HANDLE && !process.env.ORCA_AGENT_SESSION_ID) return null;
+    const handle = sessionHandle(sid);
+    if (!handle && !process.env.ORCA_AGENT_SESSION_ID) return null;
     try {
-      const out = await bank(cwd, undefined, 'context', 'role', '--session', sid);
+      const { ORCA_TERMINAL_HANDLE: _inherited, ...rest } = process.env;
+      const out = await bankEnv(isServer() ? { ...rest, ...(handle ? { ORCA_TERMINAL_HANDLE: handle } : {}) } : undefined, cwd, undefined, 'context', 'role', '--session', sid);
       return out ? JSON.parse(out) : null;
     } catch { return null; }
+  };
+  const sessionHandle = sid => isServer() ? W.handles.get(sid) || '' : process.env.ORCA_TERMINAL_HANDLE;
+  W.setHandle = (sid, text) => {
+    const h = isServer() && !W.handles.has(sid) && HANDLE_IN_PROMPT.exec(text)?.[1];
+    if (!h) return;
+    W.handles.set(sid, h);
+    W.sessions.delete(sid); W.sys.delete(sid);
   };
   W.session = (sid, { writePid = true } = {}) => {
     const cached = W.sessions.get(sid);
@@ -121,9 +134,9 @@ function newWorld(ctx) {
           let s;
           if (res.parentID) {
             s = { dir: d, child: true, topLevel: false, subagent: true, agent: res.agent };
-          } else if (process.env.ORCA_TERMINAL_HANDLE || process.env.ORCA_AGENT_SESSION_ID) {
+          } else if (sessionHandle(sid) || process.env.ORCA_AGENT_SESSION_ID) {
             const r = await resolveRole(d, sid);
-            const worker = r?.hit ? r.mode === 'worker' : (!process.env.ORCA_TERMINAL_HANDLE && dispatched());
+            const worker = r?.hit ? r.mode === 'worker' : (!sessionHandle(sid) && dispatched());
             s = { dir: d, child: worker, topLevel: worker, subagent: false, agent: worker ? (r?.role || res.agent) : res.agent, context: Array.isArray(r?.context) ? r.context : null };
           } else {
             s = { dir: d, child: dispatched(), topLevel: dispatched(), subagent: false, agent: res.agent };
@@ -227,6 +240,7 @@ async function hookPrompt(W) {
     try {
       const text = e.prompt?.text;
       if (typeof text !== 'string' || !text) return;
+      W.setHandle(e.sessionID, text);
       dump('hook.prompt', { sessionID: e.sessionID, prompt: e.prompt });
       const s = await W.session(e.sessionID);
       const v = verdictOf(await bank(s.dir, { hook_event_name: 'UserPromptSubmit', session_id: e.sessionID, cwd: s.dir, prompt: text }, 'guard', 'run', 'prompt-submit', '--cli', 'opencode'));
