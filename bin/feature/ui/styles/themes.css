@@ -1,0 +1,335 @@
+*, *:before, *:after { box-sizing: border-box; }
+:root {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Inter", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 9999px;
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
+  --shadow-focus: 0 0 0 3px rgba(99, 102, 241, 0.22);
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-theme=indigo] {
+  color-scheme: dark;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -2px rgba(0, 0, 0, 0.4);
+  --shadow-focus: 0 0 0 3px rgba(99, 102, 241, 0.35);
+
+  --bg: #090d16;
+  --bg-subtle: #111827;
+  --side-bg: #0d121f;
+  --card-bg: #111827;
+  --border: #1f2937;
+  --border-subtle: #182234;
+
+  --text: #f1f5f9;
+  --text-muted: #94a3b8;
+  --text-faint: #64748b;
+
+  --primary: #818cf8;
+  --primary-hover: #6366f1;
+  --primary-light: #1e1e38;
+  --primary-border: #312e81;
+
+  --hover: #162032;
+  --selected: #1a2236;
+  --selected-border: #818cf8;
+  --focus: #818cf8;
+
+  --danger: #ef4444;
+  --danger-hover: #dc2626;
+  --danger-bg: #291419;
+  --danger-border: #451a20;
+
+  --warn-bg: #221d10;
+  --warn-border: #4a3e1a;
+  --warn-text: #fde047;
+
+  --pill-rules-bg: #291419;
+  --pill-rules-text: #f87171;
+  --pill-knowledge-bg: #1e1e38;
+  --pill-knowledge-text: #a5b4fc;
+  --pill-work-bg: #0e291e;
+  --pill-work-text: #6ee7b7;
+  --pill-skills-bg: #271e0b;
+  --pill-skills-text: #fbbf24;
+  --pill-docs-bg: #0c2233;
+  --pill-docs-text: #7dd3fc;
+
+  --code-bg: #111827;
+  --code-border: #1f2937;
+
+  --state-taken: #818cf8;
+  --state-blocked: #f87171;
+  --state-parked: #fbbf24;
+  --state-done: #34d399;
+  --state-open: #818cf8;
+
+  --curated-bg: #0e291e;
+  --curated-text: #6ee7b7;
+  --uncurated-bg: #ea580c;
+  --uncurated-text: #ffffff;
+
+  --overview: #fbbf24;
+  --overview-bg: #2a210d;
+
+  --part-protocol: #818cf8;
+  --part-glossary: #22d3ee;
+  --part-global-rules: #e11d48;
+  --part-global-skills: #d97706;
+  --part-rules: #fda4af;
+  --part-index: #34d399;
+  --part-skills: #fcd34d;
+
+  --role-dispatcher: #38bdf8;
+  --role-lead: #a78bfa;
+  --role-brainstormer: #fbbf24;
+  --role-owner: #34d399;
+  --role-ui: #94a3b8;
+}
+
+[data-theme=light] {
+  color-scheme: light;
+
+  --bg: #ffffff;
+  --bg-subtle: #f8fafc;
+  --side-bg: #f8fafc;
+  --card-bg: #ffffff;
+  --border: #e2e8f0;
+  --border-subtle: #edf2f7;
+
+  --text: #0f172a;
+  --text-muted: #64748b;
+  --text-faint: #94a3b8;
+
+  --primary: #4f46e5;
+  --primary-hover: #4338ca;
+  --primary-light: #eef2ff;
+  --primary-border: #c7d2fe;
+
+  --hover: #f1f5f9;
+  --selected: #eef2ff;
+  --selected-border: #4f46e5;
+  --focus: #4f46e5;
+
+  --danger: #dc2626;
+  --danger-hover: #b91c1c;
+  --danger-bg: #fef2f2;
+  --danger-border: #fecaca;
+
+  --warn-bg: #fefce8;
+  --warn-border: #fef08a;
+  --warn-text: #854d0e;
+
+  --pill-rules-bg: #fef2f2;
+  --pill-rules-text: #dc2626;
+  --pill-knowledge-bg: #eef2ff;
+  --pill-knowledge-text: #4f46e5;
+  --pill-work-bg: #ecfdf5;
+  --pill-work-text: #059669;
+  --pill-skills-bg: #fffbeb;
+  --pill-skills-text: #b45309;
+  --pill-docs-bg: #f0f9ff;
+  --pill-docs-text: #0369a1;
+
+  --code-bg: #f8fafc;
+  --code-border: #e2e8f0;
+
+  --state-taken: #4f46e5;
+  --state-blocked: #dc2626;
+  --state-parked: #b45309;
+  --state-done: #059669;
+  --state-open: #4f46e5;
+
+  --curated-bg: #ecfdf5;
+  --curated-text: #059669;
+  --uncurated-bg: #c2410c;
+  --uncurated-text: #ffffff;
+
+  --overview: #b45309;
+  --overview-bg: #fef3c7;
+
+  --part-protocol: #4f46e5;
+  --part-glossary: #0891b2;
+  --part-global-rules: #be123c;
+  --part-global-skills: #b45309;
+  --part-rules: #fb7185;
+  --part-index: #059669;
+  --part-skills: #f59e0b;
+
+  --role-dispatcher: #0284c7;
+  --role-lead: #7c3aed;
+  --role-brainstormer: #b45309;
+  --role-owner: #059669;
+  --role-ui: #64748b;
+}
+
+[data-theme=dark] {
+  color-scheme: dark;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -2px rgba(0, 0, 0, 0.4);
+  --shadow-focus: 0 0 0 3px rgba(108, 140, 255, 0.35);
+
+  --bg: #16161a;
+  --bg-subtle: #1a1a20;
+  --side-bg: #1a1a20;
+  --card-bg: #1f1f25;
+  --border: #2e2e36;
+  --border-subtle: #26262e;
+
+  --text: #e6e6ea;
+  --text-muted: #9a9aa6;
+  --text-faint: #62626e;
+
+  --primary: #6c8cff;
+  --primary-hover: #5677f0;
+  --primary-light: #20273d;
+  --primary-border: #334375;
+
+  --hover: #26304d;
+  --selected: #232b42;
+  --selected-border: #6c8cff;
+  --focus: #6c8cff;
+
+  --danger: #ef4444;
+  --danger-hover: #dc2626;
+  --danger-bg: #2c181d;
+  --danger-border: #4c222a;
+
+  --warn-bg: #262115;
+  --warn-border: #4a3f1f;
+  --warn-text: #fde047;
+
+  --pill-rules-bg: #2c181d;
+  --pill-rules-text: #f87171;
+  --pill-knowledge-bg: #20273d;
+  --pill-knowledge-text: #9db4ff;
+  --pill-work-bg: #142a22;
+  --pill-work-text: #6ee7b7;
+  --pill-skills-bg: #282113;
+  --pill-skills-text: #fbbf24;
+  --pill-docs-bg: #142433;
+  --pill-docs-text: #7dd3fc;
+
+  --code-bg: #2a2a33;
+  --code-border: #2e2e36;
+
+  --state-taken: #6c8cff;
+  --state-blocked: #f87171;
+  --state-parked: #fbbf24;
+  --state-done: #34d399;
+  --state-open: #6c8cff;
+
+  --curated-bg: #142a22;
+  --curated-text: #6ee7b7;
+  --uncurated-bg: #ea580c;
+  --uncurated-text: #ffffff;
+
+  --overview: #fbbf24;
+  --overview-bg: #2a2213;
+
+  --part-protocol: #6c8cff;
+  --part-glossary: #22d3ee;
+  --part-global-rules: #e11d48;
+  --part-global-skills: #d97706;
+  --part-rules: #fda4af;
+  --part-index: #34d399;
+  --part-skills: #fcd34d;
+
+  --role-dispatcher: #38bdf8;
+  --role-lead: #a78bfa;
+  --role-brainstormer: #fbbf24;
+  --role-owner: #34d399;
+  --role-ui: #9a9aa6;
+}
+
+[data-theme=terminal] {
+  color-scheme: dark;
+  --font-sans: var(--font-mono);
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.6), 0 2px 4px -2px rgba(0, 0, 0, 0.45);
+  --shadow-focus: 0 0 0 3px rgba(57, 211, 83, 0.32);
+
+  --bg: #0b0f0b;
+  --bg-subtle: #0e140e;
+  --side-bg: #0e140e;
+  --card-bg: #111711;
+  --border: #1f3a1f;
+  --border-subtle: #162a16;
+
+  --text: #c8f7c5;
+  --text-muted: #7fb87a;
+  --text-faint: #4a6e47;
+
+  --primary: #39d353;
+  --primary-hover: #2eb846;
+  --primary-light: #16241a;
+  --primary-border: #24522a;
+
+  --hover: #16301a;
+  --selected: #162a18;
+  --selected-border: #39d353;
+  --focus: #39d353;
+
+  --danger: #ff5f56;
+  --danger-hover: #e0443e;
+  --danger-bg: #261414;
+  --danger-border: #522121;
+
+  --warn-bg: #231e0e;
+  --warn-border: #4d4016;
+  --warn-text: #ffbd2e;
+
+  --pill-rules-bg: #261414;
+  --pill-rules-text: #ff5f56;
+  --pill-knowledge-bg: #122429;
+  --pill-knowledge-text: #8be9fd;
+  --pill-work-bg: #16241a;
+  --pill-work-text: #39d353;
+  --pill-skills-bg: #231e0e;
+  --pill-skills-text: #ffbd2e;
+  --pill-docs-bg: #122429;
+  --pill-docs-text: #8be9fd;
+
+  --code-bg: #16241a;
+  --code-border: #1f3a1f;
+
+  --state-taken: #39d353;
+  --state-blocked: #ff5f56;
+  --state-parked: #ffbd2e;
+  --state-done: #39d353;
+  --state-open: #8be9fd;
+
+  --curated-bg: #16241a;
+  --curated-text: #a6e3a1;
+  --uncurated-bg: #ea580c;
+  --uncurated-text: #ffffff;
+
+  --overview: #ffbd2e;
+  --overview-bg: #231e0e;
+
+  --part-protocol: #39d353;
+  --part-glossary: #8be9fd;
+  --part-global-rules: #ff5f56;
+  --part-global-skills: #ffbd2e;
+  --part-rules: #ff8a80;
+  --part-index: #a6e3a1;
+  --part-skills: #ffd166;
+
+  --role-dispatcher: #8be9fd;
+  --role-lead: #bd93f9;
+  --role-brainstormer: #ffbd2e;
+  --role-owner: #39d353;
+  --role-ui: #7fb87a;
+}
+
