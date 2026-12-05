@@ -1,4 +1,4 @@
-// Infra: the one owner of spawning `orca`. Used by: bin/feature/worker-state.mjs, bin/feature/ledger-hook.mjs. Imports only node builtins and infra.
+// Infra: the one owner of spawning `orca`. Used by: bin/feature/worker-state.mjs, bin/feature/ledger-hook.mjs, bin/feature/question.mjs. Imports only node builtins and infra.
 import { execFileSync } from 'node:child_process';
 import { cfg } from './config.mjs';
 
@@ -23,4 +23,24 @@ export function orcaJson(args, { timeout = cfg('timeouts.orca_ms'), env } = {}) 
     return null;
   }
   return parsed && typeof parsed === 'object' && 'result' in parsed ? parsed.result : null;
+}
+
+/** @param {{ to: string, subject: string, body: string, type?: string, timeout?: number, env?: NodeJS.ProcessEnv }} opts @returns {{ ok: boolean, error?: string }} */
+export function orcaSend({ to, subject, body, type = 'status', timeout = cfg('timeouts.orca_ms'), env }) {
+  let res = /** @type {{ ok: boolean, error?: string }} */ ({ ok: false, error: 'orca orchestration send failed' });
+  try {
+    execFileSync('orca', ['orchestration', 'send', '--to', to, '--type', type, '--subject', subject, '--body', body], {
+      ...(env !== undefined ? { env } : {}),
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout,
+      maxBuffer: 1 << 28,
+    });
+    res = { ok: true };
+  } catch (e) {
+    const err = /** @type {{ stderr?: string, message?: string }} */ (e);
+    const detail = String(err?.stderr || err?.message || '').trim();
+    res = { ok: false, error: detail || 'orca orchestration send failed' };
+  }
+  return res;
 }
