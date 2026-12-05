@@ -8,6 +8,15 @@ import {
   buildQuestionItemGroups,
   tokenizeChipText,
   groupDrawerComments,
+  isRecentDone,
+  workerIcon,
+  pad2,
+  formatLocalHHMM,
+  formatDoneFinish,
+  finishSortMs,
+  groupDoneItems,
+  ghStaleAge,
+  workerRowResult,
 } from './kanban.mjs';
 
 test('hasHighQuota detects >=90% rounded slots and ignores error rows', () => {
@@ -89,4 +98,78 @@ test('groupDrawerComments extracts latest owner order, authors, ordering, and da
   assert.equal(oldestDisp.totalCount, 3);
   assert.deepEqual(oldestDisp.groups.map((g) => g.date), ['2026-12-03']);
   assert.deepEqual(oldestDisp.groups[0].items.map((c) => c.time), ['14:25', '19:00']);
+});
+
+test('isRecentDone keeps items within 14 days via doneDate or mtime and rejects older or invalid dates', () => {
+  const dToday = today();
+  const d14 = today(new Date(Date.now() - 14 * 864e5));
+  const d15 = today(new Date(Date.now() - 15 * 864e5));
+  assert.equal(isRecentDone({ doneDate: dToday }), true);
+  assert.equal(isRecentDone({ mtime: d14 }), true);
+  assert.equal(isRecentDone({ doneDate: d15 }), false);
+  assert.equal(isRecentDone({ doneDate: 'bad', mtime: dToday }), false);
+  assert.equal(isRecentDone({}), false);
+});
+
+test('workerIcon and workerRowResult map worker states to display icon, label, and class', () => {
+  assert.equal(workerIcon('succeeded'), '\u2714');
+  assert.equal(workerIcon('failed'), '\u2716');
+  assert.equal(workerIcon('stopped'), '\u2716');
+  assert.equal(workerIcon('running'), '\u25cf');
+
+  assert.deepEqual(workerRowResult({ state: 'succeeded' }), { text: '\u2713 ok', cls: 'w-ok' });
+  assert.deepEqual(workerRowResult({ state: 'failed' }), { text: '\u2717 failed', cls: 'w-fail' });
+  assert.deepEqual(workerRowResult({ state: 'stopped' }), { text: '\u2717 stopped', cls: 'w-fail' });
+  assert.deepEqual(workerRowResult({ state: 'live' }), { text: '\u25cf live', cls: 'w-run' });
+  assert.deepEqual(workerRowResult({}), { text: '\u25cf running', cls: 'w-run' });
+});
+
+test('pad2, formatLocalHHMM, formatDoneFinish, and finishSortMs format local times and sort timestamps', () => {
+  assert.equal(pad2(3), '03');
+  assert.equal(pad2(12), '12');
+
+  const iso = '2026-12-05T08:07:00.000Z';
+  const d = new Date(iso);
+  const expectedHHMM = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  const expectedMMDD = `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  assert.equal(formatLocalHHMM(iso), expectedHHMM);
+  assert.equal(formatLocalHHMM(''), '');
+  assert.equal(formatLocalHHMM('not-a-date'), '');
+
+  assert.deepEqual(formatDoneFinish(null), { short: '', mmdd: '' });
+  assert.deepEqual(formatDoneFinish({ finishedAt: '2026-12-03', finishedDateOnly: true }), { short: '12-03', mmdd: '12-03' });
+  assert.deepEqual(formatDoneFinish({ finishedAt: '2026-12-03T10:00:00.000Z', finishedDateOnly: true }), { short: '12-03', mmdd: '12-03' });
+  assert.deepEqual(formatDoneFinish({ finishedAt: iso, finishedDateOnly: false }), { short: `${expectedMMDD} ${expectedHHMM}`, mmdd: expectedMMDD });
+  assert.deepEqual(formatDoneFinish({ finishedAt: '2026-12-05-ish' }), { short: '12-05', mmdd: '12-05' });
+
+  assert.equal(finishSortMs({ finishedAt: iso, finishedDateOnly: false }), Date.parse(iso));
+  assert.equal(finishSortMs({ finishedAt: '2026-12-03', finishedDateOnly: true }), new Date(2026, 11, 3).getTime());
+  assert.equal(finishSortMs({}), 0);
+});
+
+test('groupDoneItems groups by parent finish, uses newest child when parent is open, and sorts groups newest first', () => {
+  const grouped = groupDoneItems([
+    { id: 'c1', parent: 'p-open', finishedAt: '2026-12-05T04:00:00.000Z', finishedDateOnly: false },
+    { id: 'c2', parent: 'p-open', finishedAt: '2026-12-05T06:00:00.000Z', finishedDateOnly: false },
+    { id: 'solo', parent: '', finishedAt: '2026-12-05T05:00:00.000Z', finishedDateOnly: false },
+    { id: 'c3', parent: 'p-closed', finishedAt: '2026-12-04T10:00:00.000Z', finishedDateOnly: false },
+    { id: 'p-closed', parent: '', finishedAt: '2026-12-05T07:00:00.000Z', finishedDateOnly: false },
+    { p: 'work/p/backlog/done/from-path-2026-12-01.md', finishedAt: '2026-12-01', finishedDateOnly: true },
+  ], new Set(['p-open']));
+  assert.deepEqual(
+    grouped.map((g) => ({ key: g.key, parentOpen: g.parentOpen, ids: g.items.map((x) => x.id ?? x.p) })),
+    [
+      { key: 'p-closed', parentOpen: false, ids: ['p-closed'] },
+      { key: 'p-closed', parentOpen: false, ids: ['c3'] },
+      { key: 'p-open', parentOpen: true, ids: ['c2', 'c1'] },
+      { key: 'solo', parentOpen: false, ids: ['solo'] },
+      { key: 'from-path', parentOpen: false, ids: ['work/p/backlog/done/from-path-2026-12-01.md'] },
+    ],
+  );
+});
+
+test('ghStaleAge prefers concrete age over unknown and returns empty string when absent', () => {
+  assert.equal(ghStaleAge([{ flags: [] }, { flags: ['other'] }]), '');
+  assert.equal(ghStaleAge([{ flags: ['gh as of unknown'] }]), 'unknown');
+  assert.equal(ghStaleAge([{ flags: ['gh as of unknown'] }, { flags: ['gh as of 2h'] }]), '2h');
 });

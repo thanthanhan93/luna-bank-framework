@@ -81,15 +81,18 @@ import { el, esc } from '/ui/core/api.mjs';
 import { render } from '/ui/core/markdown.mjs';
 import { chip, KANBAN_STATES, itemStateOf, flagChips } from '/ui/core/chips.mjs';
 import { ui } from '/ui/core/state.mjs';
-import { sc, itemIdOf, isBacklogItem, rowName } from '/ui/core/files.mjs';
+import { sc, itemIdOf, isBacklogItem } from '/ui/core/files.mjs';
 import { formatAge } from '/ui/core/time.mjs';
 import { baseSort, filterFiles, draw, buildRefs, show, init as initFiles } from '/ui/views/files.mjs';
 import { dash, init as initDash } from '/ui/views/dashboard.mjs';
 import { openGuards, init as initGuards } from '/ui/views/guards.mjs';
 import { trashView, init as initTrash } from '/ui/views/trash.mjs';
 import { kb } from '/ui/core/kanban-state.mjs';
+import { DONE_DAYS, isRecentDone, finishSortMs, formatDoneFinish, groupDoneItems, ghStaleAge } from '/ui/core/kanban.mjs';
 import { renderQuota, ensureQuotaLoaded, renderQuestions, ensureQuestionsLoaded, kanbanSidebarEls, init as initSidebar } from '/ui/views/kanban/sidebar.mjs';
 import { openDrawer, closeDrawer, moveCard, blockedPromptEl, init as initDrawer } from '/ui/views/kanban/drawer.mjs';
+import { popEl } from '/ui/views/kanban/worker-box.mjs';
+import { kanbanCard, init as initCard } from '/ui/views/kanban/card.mjs';
 const $ = id => ui.$(id), qp = s => ui.qp(s), api = (path, method = 'GET') => ui.api(path, method);
 const TKEY = 'bank-ui-theme', THEMES = ['indigo', 'light', 'dark', 'terminal'];
 function applyTheme(t) {
@@ -131,7 +134,6 @@ let commitMsg = null, committing = false, lastLoadedAt = 0, loadInFlight = null;
 const FKEY = b => 'bank-ui-filters:' + b;
 const PKEY = b => 'bank-ui-panel:' + b;
 const KKEY = b => 'bank-ui-kanban:' + b;
-const DONE_DAYS = 14;
 let panelState = { collapsed: false, width: 300 }, panelBank = null, activeView = null;
 let kanbanState = { cols: {}, group: 'parent', parent: '', stale: false, sidebarOpen: false, sidebarTab: 'questions' }, kanbanBank = null, showAllDone = false;
 const isAutoCollapseView = v => v === 'kanban' || v === 'trash';
@@ -407,285 +409,6 @@ window.addEventListener?.('resize', () => {
   lastSidebarNarrow = next;
   if (location.hash === '#kanban' && kanbanState.sidebarOpen) kanbanView();
 });
-
-function isRecentDone(f) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f.doneDate || f.mtime || '');
-  if (!m) return false;
-  const n = new Date(Date.now());
-  const todayMs = Date.UTC(n.getFullYear(), n.getMonth(), n.getDate());
-  return Date.UTC(+m[1], +m[2] - 1, +m[3]) >= todayMs - DONE_DAYS * 86400000;
-}
-
-const WORKER_LIVE_STATES = new Set(['live', 'ready', 'running']);
-const WORKER_FAIL_STATES = new Set(['failed', 'stopped']);
-const workerIcon = st => st === 'succeeded' ? '\u2714' : WORKER_FAIL_STATES.has(st) ? '\u2716' : '\u25cf';
-const openWorkerBoxes = new Set();
-
-function pad2(n) { return String(n).padStart(2, '0'); }
-
-function formatLocalHHMM(iso) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-}
-
-function formatDoneFinish(item) {
-  const raw = String(item?.finishedAt || '');
-  if (!raw) return { short: '', mmdd: '' };
-  if (item.finishedDateOnly || /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-    const mmdd = /^\d{4}-(\d{2}-\d{2})/.exec(raw)?.[1] || raw.slice(5, 10);
-    return { short: mmdd, mmdd };
-  }
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime())) return { short: raw.slice(5, 10), mmdd: raw.slice(5, 10) };
-  const mmdd = `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-  return { short: `${mmdd} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`, mmdd };
-}
-
-function finishSortMs(item) {
-  if (!item?.finishedDateOnly && item?.finishedAt) {
-    const ms = Date.parse(item.finishedAt);
-    if (!Number.isNaN(ms)) return ms;
-  }
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(item?.finishedAt || ''));
-  return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : 0;
-}
-
-function groupDoneItems(doneList, openIds = []) {
-  const openSet = openIds instanceof Set ? openIds : new Set(openIds);
-  const idOf = it => (it?.id != null ? String(it.id) : (it?.p ? itemIdOf(it) : ''));
-  const sorted = [...doneList].sort((a, b) => finishSortMs(b) - finishSortMs(a) || idOf(a).localeCompare(idOf(b)));
-  const doneById = new Map(sorted.map(it => [idOf(it), it]));
-  const groups = [];
-  const byParent = new Map();
-
-  for (const it of sorted) {
-    const parent = it.parent || '';
-    if (parent) {
-      let g = byParent.get(parent);
-      if (!g) {
-        const parentOpen = openSet.has(parent);
-        const finSrc = (!parentOpen && doneById.get(parent)) || it;
-        g = {
-          key: parent,
-          parent,
-          parentOpen,
-          finishedAt: finSrc.finishedAt || '',
-          finishedDateOnly: Boolean(finSrc.finishedDateOnly),
-          items: [],
-        };
-        byParent.set(parent, g);
-        groups.push(g);
-      }
-      g.items.push(it);
-    } else {
-      groups.push({
-        key: idOf(it),
-        parent: '',
-        parentOpen: false,
-        finishedAt: it.finishedAt || '',
-        finishedDateOnly: Boolean(it.finishedDateOnly),
-        items: [it],
-      });
-    }
-  }
-
-  return groups.sort((a, b) => finishSortMs(b) - finishSortMs(a) || a.key.localeCompare(b.key));
-}
-
-function ghStaleAge(list) {
-  let fallback = '';
-  for (const f of list) {
-    for (const fl of f.flags || []) {
-      const m = /^gh as of (.+)$/.exec(String(fl));
-      if (!m) continue;
-      if (m[1] !== 'unknown') return m[1];
-      fallback = 'unknown';
-    }
-  }
-  return fallback;
-}
-
-function popEl(lbl, body, cls = 'pop pop-down') {
-  const pop = el('span', null, cls);
-  pop.append(el('span', lbl, 'pop-lbl'));
-  if (typeof body === 'string') pop.append(body);
-  else pop.append(body);
-  return pop;
-}
-
-function workerRowResult(r) {
-  if (r.state === 'succeeded') return { text: '\u2713 ok', cls: 'w-ok' };
-  if (r.state === 'failed') return { text: '\u2717 failed', cls: 'w-fail' };
-  if (r.state === 'stopped') return { text: '\u2717 stopped', cls: 'w-fail' };
-  return { text: `\u25cf ${r.state || 'running'}`, cls: 'w-run' };
-}
-
-function workerBoxEl(lead, cardKey = '') {
-  const rows = lead.rows || lead.children || [];
-  const cliRole = [lead.cli, lead.role].filter(x => x && x !== '?').join(' ') || lead.role || 'lead';
-  const countTxt = `${lead.n ?? rows.length}/${lead.m ?? rows.length}`;
-  const liveTxt = lead.liveMs != null ? `live ${formatAge(lead.liveMs)}` : '';
-  const summaryText = [`${cliRole} ${workerIcon(lead.state)} ${lead.state || ''}`.trim(), countTxt, liveTxt].filter(Boolean).join(' \u00b7 ');
-  const isAlert = typeof lead.red === 'boolean' ? lead.red : (WORKER_FAIL_STATES.has(lead.state) || rows.some(r => WORKER_FAIL_STATES.has(r.state)));
-  const boxKey = `${cardKey}\0${lead.dispatchId || cliRole}`;
-  const isOpen = openWorkerBoxes.has(boxKey);
-  const box = el('div', null, 'wbox' + (isOpen ? ' open' : ''));
-  box.setAttribute('data-worker-box', '');
-  const btn = el('button', null, 'wbox-hdr' + (isAlert ? ' is-alert' : ''));
-  btn.type = 'button';
-  btn.title = summaryText;
-  btn.setAttribute('aria-expanded', String(isOpen));
-  const chev = el('span', isOpen ? '\u25be' : '\u25b8');
-  btn.append(el('span', summaryText, 'wbox-hdr-txt'), chev);
-  const list = el('div', null, 'wbox-rows');
-  list.onclick = e => e.stopPropagation();
-  list.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
-  for (const r of rows) {
-    const row = el('div', null, 'wrow' + (r.isRetry ? ' is-retry' : '') + (WORKER_FAIL_STATES.has(r.state) ? ' is-fail' : ''));
-    const l1 = el('div', null, 'wrow-l1');
-    const l1Left = el('span', null, 'wrow-l1-left');
-    if (r.num) l1Left.append(el('span', r.num, 'w-num'));
-    l1Left.append(el('span', r.cli || '?', 'w-cli'), el('span', r.role || '?', 'w-role'));
-    const res = workerRowResult(r);
-    l1.append(l1Left, el('span', res.text, res.cls));
-
-    const l2 = el('div', null, 'wrow-l2');
-    const modelShort = r.modelShort || r.model || '\u2014';
-    if (r.model) {
-      const mWrap = el('span', null, 'w-model has-pop');
-      mWrap.tabIndex = 0;
-      mWrap.append(el('span', modelShort, 'w-model-txt'), popEl('Full model', el('code', r.model), 'pop pop-down'));
-      l2.append(mWrap);
-    } else {
-      l2.append(el('span', modelShort, 'w-model'));
-    }
-    const startHHMM = formatLocalHHMM(r.startedAt);
-    const dur = r.runMs != null
-      ? ((WORKER_LIVE_STATES.has(r.state) && r.liveness === 'live') ? `running ${formatAge(r.runMs)}` : formatAge(r.runMs))
-      : '';
-    l2.append(el('span', [startHHMM, dur].filter(Boolean).join(' \u00b7 '), 'w-t'));
-    row.append(l1, l2);
-    list.append(row);
-  }
-  btn.onclick = e => {
-    e.stopPropagation();
-    const open = box.classList.toggle('open');
-    if (open) openWorkerBoxes.add(boxKey); else openWorkerBoxes.delete(boxKey);
-    btn.setAttribute('aria-expanded', String(open));
-    chev.textContent = open ? '\u25be' : '\u25b8';
-  };
-  btn.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
-  box.append(btn, list);
-  return box;
-}
-
-function kanbanCard(f) {
-  const st = itemStateOf(f);
-  const id = itemIdOf(f), proj = sc(f);
-  const kids = ui.S.files.filter(x => isBacklogItem(x) && sc(x) === proj && x.parent === id);
-  const totalKids = kids.length, doneKids = kids.filter(x => itemStateOf(x) === 'done').length;
-  const isParent = totalKids > 0;
-  let cls = 'kcard';
-  if (isParent) cls += ' kcard-parent';
-  if (st === 'blocked') cls += ' kcard-blocked';
-  if (st === 'done') cls += ' kcard-done';
-  if (kb.drawerPath === f.p) cls += ' active';
-  const card = el('div', null, cls);
-  card.title = f.p; card.tabIndex = 0; card.setAttribute('role', 'button');
-  card.onclick = () => openDrawer(f.p);
-  if (st !== 'done') {
-    card.draggable = true;
-    card.ondragstart = e => { e.dataTransfer.setData('text/plain', f.p); e.dataTransfer.effectAllowed = 'move'; card.classList.add('dragging'); };
-    card.ondragend = () => card.classList.remove('dragging');
-  }
-  card.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDrawer(f.p); } };
-
-  const body = el('div', null, 'd-body');
-  const top = el('div', null, 'd-top');
-  const topLeft = el('div', null, 'd-top-left');
-  if (isParent) {
-    const pRow = el('div');
-    const prog = el('button', `${doneKids}/${totalKids} done`, 'parent-prog-chip');
-    prog.type = 'button';
-    prog.setAttribute('data-filter-parent', id);
-    prog.title = 'Filter by this parent';
-    prog.onclick = ev => { ev.stopPropagation(); kanbanState.parent = id; saveKanbanState(); kanbanView(); };
-    prog.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
-    pRow.append(el('span', 'PARENT', 'parent-badge'), ' ', prog);
-    topLeft.append(pRow);
-  } else if (f.key) {
-    topLeft.append(el('span', f.key, 'card-key'));
-  }
-  if (kanbanState.group !== 'parent' && f.parent) {
-    topLeft.append(el('div', '\u21b3 ' + f.parent, 'par'));
-  }
-
-  const topRight = el('div', null, 'd-top-right');
-  if (st === 'done') {
-    if (typeof f.pr === 'number') topRight.append(el('span', `PR ${f.pr}`, 'done-pr-muted'));
-    const fin = formatDoneFinish(f);
-    if (fin.short) topRight.append(el('span', fin.short, 'done-time'));
-  } else if (typeof f.pr === 'number' && f.drift) {
-    const prChip = el('span', null, 'chip chip-pr chip-pr-drift has-pop');
-    prChip.tabIndex = 0;
-    prChip.append(el('span', `PR ${f.pr}`), el('span', '\u26a0', 'drift-mark'), popEl('Drift warning', f.drift, 'pop pop-right pop-down'));
-    topRight.append(prChip);
-  } else if (typeof f.pr === 'number') {
-    topRight.append(chip(`PR ${f.pr}`, 'chip-pr'));
-  } else if (f.drift) {
-    const driftChip = el('span', null, 'chip chip-drift chip-pr-drift has-pop');
-    driftChip.tabIndex = 0;
-    driftChip.append(el('span', '\u26a0 drift', 'drift-mark'), popEl('Drift warning', f.drift, 'pop pop-right pop-down'));
-    topRight.append(driftChip);
-  }
-  top.append(topLeft, topRight);
-  body.append(top);
-
-  const rawTitle = f.title || rowName(f, false);
-  const titleTxt = isParent && f.key ? `${f.key} ${rawTitle}` : rawTitle;
-  body.append(el('div', titleTxt, 'kcard-title'));
-
-  if (st !== 'done' && typeof f.todoTotal === 'number' && f.todoTotal > 0) {
-    const doneN = f.todoDone || 0;
-    const pct = Math.round((doneN / f.todoTotal) * 100);
-    const bar = el('div', null, 'todo-mini');
-    const track = el('span', null, 'todo-track');
-    const fill = el('i');
-    fill.style.width = `${pct}%`;
-    track.append(fill);
-    bar.append(el('span', `todo ${doneN}/${f.todoTotal}`), track);
-    body.append(bar);
-  }
-
-  if (st === 'blocked' && f.blockedReason) {
-    const blk = el('div', null, 'blocked-flat has-pop');
-    blk.tabIndex = 0;
-    blk.append(el('span', `\u26d4 ${f.blockedReason}`, 'flat-clamp'), popEl('Blocked reason', f.blockedReason, 'pop pop-down'));
-    body.append(blk);
-  }
-  if (st !== 'done' && f.waitsOn) {
-    const wt = el('div', null, 'waits-flat has-pop');
-    wt.tabIndex = 0;
-    wt.append(el('span', `\u23f8 ${f.waitsOn}`, 'flat-clamp'), popEl('Waits on', f.waitsOn, 'pop pop-down'));
-    body.append(wt);
-  }
-
-  const foot = el('div', null, 'd-foot');
-  const footRow = el('div', null, 'd-foot-row');
-  if (f.kind) footRow.append(chip(f.kind, `kind-tag kind-${f.kind}`));
-  if (st !== 'done' && f.assignee) footRow.append(chip('@' + f.assignee, 'chip-assignee'));
-  if (st !== 'done' && f.idleTier) footRow.append(chip(`idle ${f.idle}d`, 'chip-idle-' + f.idleTier));
-  if (footRow.children.length) foot.append(footRow);
-  foot.append(el('div', proj, 'd-scope-line'));
-
-  card.append(body, foot);
-  if (st !== 'done' && f.workers?.leads?.length) {
-    for (const lead of f.workers.leads) card.append(workerBoxEl(lead, f.p));
-  }
-  return card;
-}
 
 function kanbanView() {
   lastSidebarNarrow = isSidebarNarrow();
@@ -987,5 +710,6 @@ initGuards({ home });
 initTrash({ load });
 initSidebar({ kanbanView, saveKanbanState, getKanbanState: () => kanbanState, now: () => Date.now() });
 initDrawer({ kanbanView, saveKanbanState, getKanbanState: () => kanbanState, load });
+initCard({ kanbanView, saveKanbanState, getKanbanState: () => kanbanState });
 load();
 </script>

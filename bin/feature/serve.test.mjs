@@ -26,6 +26,8 @@ import * as uiKanbanState from './ui/core/kanban-state.mjs';
 import * as uiKanbanCore from './ui/core/kanban.mjs';
 import * as uiKanbanSidebar from './ui/views/kanban/sidebar.mjs';
 import * as uiKanbanDrawer from './ui/views/kanban/drawer.mjs';
+import * as uiKanbanWorkerBox from './ui/views/kanban/worker-box.mjs';
+import * as uiKanbanCard from './ui/views/kanban/card.mjs';
 import { ask } from '../entity/question.mjs';
 
 let putAge = 0;
@@ -41,7 +43,7 @@ const SERVE_HTML = readFileSync(new URL('./serve.html', import.meta.url), 'utf8'
 const SERVE_CSS = () => [...SERVE_HTML.matchAll(/<link\s+rel=stylesheet\s+href="(\/ui\/styles\/[^"]+)"/g)]
   .map(([, href]) => readFileSync(new URL(`.${href}`, import.meta.url), 'utf8'))
   .join('\n');
-const CORE_EXPORTS = { ...uiApi, ...uiMarkdown, ...uiChips, ...uiItem, ...uiState, ...uiFilesCore, ...uiFilesView, initFiles: uiFilesView.init, ...uiDashboardCore, ...uiDashboardView, initDash: uiDashboardView.init, ...uiGuardsCore, ...uiGuardsView, initGuards: uiGuardsView.init, ...uiTime, ...uiTrashCore, ...uiTrashView, initTrash: uiTrashView.init, ...uiKanbanState, ...uiKanbanCore, ...uiKanbanSidebar, initSidebar: uiKanbanSidebar.init, ...uiKanbanDrawer, initDrawer: uiKanbanDrawer.init };
+const CORE_EXPORTS = { ...uiApi, ...uiMarkdown, ...uiChips, ...uiItem, ...uiState, ...uiFilesCore, ...uiFilesView, initFiles: uiFilesView.init, ...uiDashboardCore, ...uiDashboardView, initDash: uiDashboardView.init, ...uiGuardsCore, ...uiGuardsView, initGuards: uiGuardsView.init, ...uiTime, ...uiTrashCore, ...uiTrashView, initTrash: uiTrashView.init, ...uiKanbanState, ...uiKanbanCore, ...uiKanbanSidebar, initSidebar: uiKanbanSidebar.init, ...uiKanbanDrawer, initDrawer: uiKanbanDrawer.init, ...uiKanbanWorkerBox, ...uiKanbanCard, initCard: uiKanbanCard.init };
 /** @param {string} html */
 const extractScript = (html) => {
   const start = html.indexOf('<script type=module>');
@@ -69,6 +71,7 @@ const withCore = (ctx) => {
   kb.commentOrder = 'newest';
   kb.authorFilter = 'all';
   kb.expandedTodos = new Set();
+  kb.openWorkerBoxes = new Set();
   kb.pendingBlockedPrompt = null;
   uiKanbanSidebar.init({});
   if (ctx.document) {
@@ -76,6 +79,7 @@ const withCore = (ctx) => {
     ui.$ = (id) => /** @type {{ getElementById: (id: string) => unknown }} */ (ctx.document).getElementById(id);
   }
   uiKanbanDrawer.init({});
+  uiKanbanCard.init({});
   if (ctx.fetch) {
     ui.api = (path, method = 'GET') => /** @type {(p: string, o?: RequestInit) => Promise<Response>} */ (ctx.fetch)(path, { method, headers: method === 'GET' ? {} : { 'x-bank': '1' } });
   }

@@ -1,4 +1,4 @@
-// Bank UI kanban shared mutable state. Used by: bin/feature/serve.html, bin/feature/ui/views/kanban/sidebar.mjs, bin/feature/ui/views/kanban/drawer.mjs.
+// Bank UI kanban shared mutable state. Used by: bin/feature/serve.html, bin/feature/ui/views/kanban/sidebar.mjs, bin/feature/ui/views/kanban/drawer.mjs, bin/feature/ui/views/kanban/card.mjs, bin/feature/ui/views/kanban/worker-box.mjs.
 
 /** @typedef {import('./item.mjs').ParsedItemMarkdown} ParsedItemMarkdown */
 /**
@@ -20,6 +20,7 @@
  *   commentOrder: 'newest' | 'oldest',
  *   authorFilter: string,
  *   expandedTodos: Set<string>,
+ *   openWorkerBoxes: Set<string>,
  *   pendingBlockedPrompt: { p: string } | null,
  * }}
  */
@@ -31,5 +32,6 @@ export const kb = {
   commentOrder: 'newest',
   authorFilter: 'all',
   expandedTodos: new Set(),
+  openWorkerBoxes: new Set(),
   pendingBlockedPrompt: null,
 };

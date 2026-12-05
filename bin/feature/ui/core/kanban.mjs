@@ -1,7 +1,9 @@
-// Bank UI pure kanban helpers for sidebar and drawer. Used by: bin/feature/ui/views/kanban/sidebar.mjs, bin/feature/ui/views/kanban/drawer.mjs.
+// Bank UI pure kanban helpers for board, card, sidebar, and drawer. Used by: bin/feature/serve.html, bin/feature/ui/views/kanban/sidebar.mjs, bin/feature/ui/views/kanban/drawer.mjs, bin/feature/ui/views/kanban/card.mjs, bin/feature/ui/views/kanban/worker-box.mjs.
 import { formatAge } from './time.mjs';
+import { itemIdOf } from './files.mjs';
 import { parseComment } from './item.mjs';
 
+/** @typedef {import('./files.mjs').UiFile} UiFile */
 /** @typedef {import('./kanban-state.mjs').QuotaData} QuotaData */
 /** @typedef {import('./kanban-state.mjs').QuotaSlot} QuotaSlot */
 /** @typedef {import('./kanban-state.mjs').QuestionRow} QuestionRow */
@@ -10,9 +12,18 @@ import { parseComment } from './item.mjs';
 /** @typedef {{ kind: 'text' | 'code' | 'pr' | 'ref' | 'ctx', value: string }} ChipToken */
 /** @typedef {{ date: string, items: ParsedComment[] }} CommentDayGroup */
 /** @typedef {{ totalCount: number, latestOrder: ParsedComment | null, authors: string[], groups: CommentDayGroup[] }} DrawerCommentsView */
+/** @typedef {{ id?: string | number, p?: string, parent?: string, finishedAt?: string, finishedDateOnly?: boolean }} DoneItemLike */
+/**
+ * @template {DoneItemLike} T
+ * @typedef {{ key: string, parent: string, parentOpen: boolean, finishedAt: string, finishedDateOnly: boolean, items: T[] }} DoneGroup
+ */
 
+export const DONE_DAYS = 14;
 export const QUOTA_CACHE_MS = 30000;
 export const QUESTIONS_CACHE_MS = 30000;
+
+export const WORKER_LIVE_STATES = new Set(['live', 'ready', 'running']);
+export const WORKER_FAIL_STATES = new Set(['failed', 'stopped']);
 
 /** @type {Record<string, string>} */
 export const QUOTA_CLI_LABELS = { agy: 'agy', claude: 'Claude Code', codex: 'Codex' };
@@ -140,4 +151,150 @@ export function groupDrawerComments(comments, authorFilter = 'all', commentOrder
     g.items.push(c);
   }
   return { totalCount: parsedComments.length, latestOrder, authors, groups };
+}
+
+/**
+ * @param {Pick<UiFile, 'doneDate' | 'mtime'>} f
+ * @returns {boolean}
+ */
+export function isRecentDone(f) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f.doneDate || f.mtime || '');
+  if (!m) return false;
+  const n = new Date(Date.now());
+  const todayMs = Date.UTC(n.getFullYear(), n.getMonth(), n.getDate());
+  return Date.UTC(+m[1], +m[2] - 1, +m[3]) >= todayMs - DONE_DAYS * 86400000;
+}
+
+/**
+ * @param {string | null | undefined} st
+ * @returns {string}
+ */
+export const workerIcon = (st) => (st === 'succeeded' ? '\u2714' : WORKER_FAIL_STATES.has(st ?? '') ? '\u2716' : '\u25cf');
+
+/**
+ * @param {number} n
+ * @returns {string}
+ */
+export function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+/**
+ * @param {string | null | undefined} iso
+ * @returns {string}
+ */
+export function formatLocalHHMM(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+/**
+ * @param {{ finishedAt?: string, finishedDateOnly?: boolean } | null | undefined} item
+ * @returns {{ short: string, mmdd: string }}
+ */
+export function formatDoneFinish(item) {
+  const raw = String(item?.finishedAt || '');
+  if (!raw) return { short: '', mmdd: '' };
+  if (item?.finishedDateOnly || /^(\d{4})-(\d{2})-(\d{2})$/.test(raw)) {
+    const mmdd = /^\d{4}-(\d{2}-\d{2})/.exec(raw)?.[1] || raw.slice(5, 10);
+    return { short: mmdd, mmdd };
+  }
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return { short: raw.slice(5, 10), mmdd: raw.slice(5, 10) };
+  const mmdd = `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  return { short: `${mmdd} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`, mmdd };
+}
+
+/**
+ * @param {{ finishedAt?: string, finishedDateOnly?: boolean } | null | undefined} item
+ * @returns {number}
+ */
+export function finishSortMs(item) {
+  if (!item?.finishedDateOnly && item?.finishedAt) {
+    const ms = Date.parse(item.finishedAt);
+    if (!Number.isNaN(ms)) return ms;
+  }
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(item?.finishedAt || ''));
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : 0;
+}
+
+/**
+ * @template {DoneItemLike} T
+ * @param {T[]} doneList
+ * @param {Iterable<string>} [openIds]
+ * @returns {DoneGroup<T>[]}
+ */
+export function groupDoneItems(doneList, openIds = []) {
+  const openSet = openIds instanceof Set ? openIds : new Set(openIds);
+  /** @param {DoneItemLike | null | undefined} it */
+  const idOf = (it) => (it?.id != null ? String(it.id) : (it?.p ? itemIdOf({ p: it.p }) : ''));
+  const sorted = [...doneList].sort((a, b) => finishSortMs(b) - finishSortMs(a) || idOf(a).localeCompare(idOf(b)));
+  const doneById = new Map(sorted.map((it) => [idOf(it), it]));
+  /** @type {DoneGroup<T>[]} */
+  const groups = [];
+  /** @type {Map<string, DoneGroup<T>>} */
+  const byParent = new Map();
+
+  for (const it of sorted) {
+    const parent = it.parent || '';
+    if (parent) {
+      let g = byParent.get(parent);
+      if (!g) {
+        const parentOpen = openSet.has(parent);
+        const finSrc = (!parentOpen && doneById.get(parent)) || it;
+        g = {
+          key: parent,
+          parent,
+          parentOpen,
+          finishedAt: finSrc.finishedAt || '',
+          finishedDateOnly: Boolean(finSrc.finishedDateOnly),
+          items: [],
+        };
+        byParent.set(parent, g);
+        groups.push(g);
+      }
+      g.items.push(it);
+    } else {
+      groups.push({
+        key: idOf(it),
+        parent: '',
+        parentOpen: false,
+        finishedAt: it.finishedAt || '',
+        finishedDateOnly: Boolean(it.finishedDateOnly),
+        items: [it],
+      });
+    }
+  }
+
+  return groups.sort((a, b) => finishSortMs(b) - finishSortMs(a) || a.key.localeCompare(b.key));
+}
+
+/**
+ * @param {Array<Pick<UiFile, 'flags'>>} list
+ * @returns {string}
+ */
+export function ghStaleAge(list) {
+  let fallback = '';
+  for (const f of list) {
+    for (const fl of f.flags || []) {
+      const m = /^gh as of (.+)$/.exec(String(fl));
+      if (!m) continue;
+      if (m[1] !== 'unknown') return m[1];
+      fallback = 'unknown';
+    }
+  }
+  return fallback;
+}
+
+/**
+ * @param {{ state?: string }} r
+ * @returns {{ text: string, cls: string }}
+ */
+export function workerRowResult(r) {
+  if (r.state === 'succeeded') return { text: '\u2713 ok', cls: 'w-ok' };
+  if (r.state === 'failed') return { text: '\u2717 failed', cls: 'w-fail' };
+  if (r.state === 'stopped') return { text: '\u2717 stopped', cls: 'w-fail' };
+  return { text: `\u25cf ${r.state || 'running'}`, cls: 'w-run' };
 }

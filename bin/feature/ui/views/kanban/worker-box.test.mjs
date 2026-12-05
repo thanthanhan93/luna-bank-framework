@@ -1,0 +1,131 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+/** @param {string} tag */
+const mkNode = (tag) => {
+  const attrs = new Map();
+  const classes = new Set();
+  /** @type {Record<string, any>} */
+  const node = {
+    tagName: tag.toUpperCase(),
+    _cls: '',
+    get className() { return node._cls; },
+    set className(v) {
+      node._cls = String(v || '');
+      classes.clear();
+      for (const c of node._cls.split(/\s+/).filter(Boolean)) classes.add(c);
+    },
+    textContent: '',
+    title: '',
+    type: '',
+    tabIndex: -1,
+    children: [],
+    classList: {
+      /** @param {string} c */ contains: (c) => classes.has(c),
+      /** @param {string} c @param {boolean} [f] */ toggle: (c, f) => {
+        const on = f === undefined ? !classes.has(c) : !!f;
+        if (on) classes.add(c);
+        else classes.delete(c);
+        node._cls = [...classes].join(' ');
+        return on;
+      },
+    },
+    /** @param {string} k @param {unknown} v */ setAttribute: (k, v) => { attrs.set(k, String(v)); },
+    /** @param {string} k */ getAttribute: (k) => attrs.get(k) ?? null,
+    /** @param {...unknown} xs */ append: (...xs) => {
+      for (const x of xs) if (x != null && x !== false) node.children.push(typeof x === 'string' ? { textContent: x, children: [] } : x);
+    },
+    click: () => { node.onclick?.({ stopPropagation() {} }); },
+    /** @param {string} sel */ querySelectorAll: (sel) => {
+      /** @param {any} n @param {string} part */
+      const matchPart = (n, part) => {
+        if (!n.tagName) return false;
+        if (part.startsWith('.')) return part.slice(1).split('.').every((c) => n.classList?.contains(c));
+        return n.tagName.toLowerCase() === part.toLowerCase();
+      };
+      /** @type {any[]} */
+      const out = [];
+      /** @param {any} n */
+      const walk = (n) => {
+        for (const c of n.children || []) {
+          if (matchPart(c, sel)) out.push(c);
+          walk(c);
+        }
+      };
+      walk(node);
+      return out;
+    },
+    /** @param {string} sel */ querySelector: (sel) => node.querySelectorAll(sel)[0] || null,
+    textAll: () => (node.textContent || '') + node.children.map((/** @type {any} */ c) => (c.textAll ? c.textAll() : c.textContent || '')).join(' '),
+  };
+  return node;
+};
+
+/** @type {Record<string, unknown>} */ (globalThis).document = { createElement: mkNode };
+
+const { kb } = await import('../../core/kanban-state.mjs');
+const { formatLocalHHMM } = await import('../../core/kanban.mjs');
+const { popEl, workerBoxEl } = await import('./worker-box.mjs');
+
+test('popEl builds popover with label and string or element body', () => {
+  const strPop = /** @type {any} */ (popEl('Blocked reason', 'missing key', 'pop pop-down'));
+  assert.equal(strPop.className, 'pop pop-down');
+  assert.equal(strPop.querySelector('.pop-lbl')?.textContent, 'Blocked reason');
+  assert.match(strPop.textAll(), /missing key/);
+
+  const codeEl = mkNode('code');
+  codeEl.textContent = 'gemini-4-hydrogen-medium';
+  const elPop = /** @type {any} */ (popEl('Full model', /** @type {any} */ (codeEl)));
+  assert.equal(elPop.querySelector('code')?.textContent, 'gemini-4-hydrogen-medium');
+});
+
+test('workerBoxEl renders collapsed summary, alert state, retry indentation, local time, and persists open state in kb', () => {
+  kb.openWorkerBoxes = new Set();
+  const startedAt = '2026-12-01T10:01:00.000Z';
+  const lead = {
+    cli: 'claude',
+    role: 'lead',
+    state: 'running',
+    n: 2,
+    m: 3,
+    liveMs: 120_000,
+    dispatchId: 'd-lead',
+    rows: [
+      { num: '1.', cli: 'agy', role: 'researcher', state: 'succeeded', model: 'gemini-4-hydrogen-medium', modelShort: 'hydrogen-med', startedAt, runMs: 60_000 },
+      { num: '2.', cli: 'agy', role: 'implementer', state: 'failed', startedAt, runMs: 90_000 },
+      { num: '2b', cli: 'agy', role: 'implementer', state: 'running', liveness: 'live', isRetry: true, startedAt, runMs: 30_000 },
+    ],
+  };
+
+  const box = /** @type {any} */ (workerBoxEl(lead, 'work/p/backlog/run.md'));
+  assert.equal(box.classList.contains('open'), false);
+  const hdr = box.querySelector('.wbox-hdr');
+  assert.equal(hdr.classList.contains('is-alert'), true, 'failed child marks box alert');
+  assert.equal(hdr.getAttribute('aria-expanded'), 'false');
+  assert.match(hdr.textAll(), /claude lead ● running · 2\/3 · live 2m/);
+
+  let hdrStopped = false;
+  hdr.onclick({ stopPropagation() { hdrStopped = true; } });
+  assert.equal(hdrStopped, true);
+  assert.equal(box.classList.contains('open'), true);
+  assert.equal(hdr.getAttribute('aria-expanded'), 'true');
+  assert.equal(kb.openWorkerBoxes.has('work/p/backlog/run.md\0d-lead'), true);
+
+  const rerendered = /** @type {any} */ (workerBoxEl(lead, 'work/p/backlog/run.md'));
+  assert.equal(rerendered.classList.contains('open'), true, 're-render preserves open state from kb.openWorkerBoxes');
+
+  const rows = box.querySelectorAll('.wrow');
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].querySelector('.w-ok')?.textContent, '✓ ok');
+  assert.match(rows[0].querySelector('.w-model')?.querySelector('.pop')?.textAll() || '', /gemini-4-hydrogen-medium/);
+  assert.equal(rows[0].querySelector('.w-t')?.textContent, `${formatLocalHHMM(startedAt)} · 1m`);
+  assert.equal(rows[1].classList.contains('is-fail'), true);
+  assert.equal(rows[1].querySelector('.w-model')?.textContent, '—');
+  assert.equal(rows[2].classList.contains('is-retry'), true);
+  assert.match(rows[2].querySelector('.w-t')?.textContent || '', /running 30s/);
+
+  const list = box.querySelector('.wbox-rows');
+  let listKeyStopped = false;
+  list.onkeydown({ key: 'Enter', stopPropagation() { listKeyStopped = true; } });
+  assert.equal(listKeyStopped, true);
+});

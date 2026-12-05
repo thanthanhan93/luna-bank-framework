@@ -11,5 +11,7 @@ test('kb initializes quotaState, questionsState, and drawer state defaults', () 
   assert.equal(kb.authorFilter, 'all');
   assert.equal(kb.expandedTodos instanceof Set, true);
   assert.equal(kb.expandedTodos.size, 0);
+  assert.equal(kb.openWorkerBoxes instanceof Set, true);
+  assert.equal(kb.openWorkerBoxes.size, 0);
   assert.equal(kb.pendingBlockedPrompt, null);
 });
