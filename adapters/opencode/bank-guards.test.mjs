@@ -230,7 +230,7 @@ test('no guard call for an UNROUTED opencode moment: compaction and turn end spa
 
 test('prompt submit: runs prompt-submit guard on both CLIs and context-check on Claude Code', async () => {
   const hooksJson = JSON.parse(readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8')).hooks;
-  assert.deepEqual(hooksJson.UserPromptSubmit.flatMap(g => g.hooks.map(h => h.command.split('bank.mjs" ')[1])), ['context-check', 'guard run prompt-submit --cli claude']);
+  assert.deepEqual(hooksJson.UserPromptSubmit.flatMap(g => g.hooks.map(h => h.command.split('bank.mjs" ')[1])), ['context-check', 'question-chat', 'guard run prompt-submit --cli claude']);
   const b = t(), r = mkrepo('psboth'), tr = join(t(), 'tr.jsonl');
   writeFileSync(tr, JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: 189990, cache_creation_input_tokens: 0 } } }) + '\n');
   mkput(0)(b, 'guards/global/pg/GUARD.md', '---\nid: pg\nbehaviour: p\nfact: p\nparent: p\nsource: user\ncreated: 2026-11-01\nevent: prompt-submit\neffect: inject\n---\nprompt note\n');

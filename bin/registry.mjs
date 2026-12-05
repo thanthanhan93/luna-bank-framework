@@ -90,6 +90,26 @@ export const COMMANDS = [
     load: () => import('./cmd/project.mjs'),
   },
   {
+    name: 'question',
+    group: 'agent',
+    summary: 'ask, answer, withdraw, unskip, or list questions',
+    help: [
+      'ask [--item <id|key>] --q "<text>" --opt "A:<label>" --opt "B:<label>" --rec <A>   ask question(s)',
+      'answer <n> <A|B|X|"text"> [--source ui|chat] [--no-send]                            answer or skip',
+      'withdraw <n>                                                                        withdraw open question',
+      'unskip <item>                                                                       reopen skipped questions',
+      'list [--status open|skipped|settled|all] [--json]                                   list questions',
+    ],
+    load: () => import('./cmd/question.mjs'),
+  },
+  {
+    name: 'dispatcher',
+    group: 'agent',
+    summary: 'register current dispatcher role and session',
+    help: ['register [--project <p>] [--session <id>] [--address <addr>]   write dispatcher role and close prior session'],
+    load: () => import('./cmd/dispatcher.mjs'),
+  },
+  {
     name: 'setup',
     group: 'admin',
     summary: 'install bank hooks, skills, and config',
@@ -233,13 +253,6 @@ export const COMMANDS = [
     load: () => import('./cmd/context-check.mjs'),
   },
   {
-    name: 'questions-hook',
-    group: 'hooks',
-    summary: 'handle question hook events',
-    help: ['< hook.json   process question hook event'],
-    load: () => import('./cmd/questions-hook.mjs'),
-  },
-  {
     name: 'git-guard',
     group: 'hooks',
     summary: 'guard git commands against bank rules',
@@ -252,6 +265,20 @@ export const COMMANDS = [
     summary: 'enforce agent worktree isolation',
     help: ['< hook.json   check agent worktree isolation'],
     load: () => import('./cmd/agent-isolation.mjs'),
+  },
+  {
+    name: 'question-close',
+    group: 'hooks',
+    summary: 'close open dispatcher questions when session ends',
+    help: ['< hook.json   close open questions for the ended session'],
+    load: () => import('./cmd/question-close.mjs'),
+  },
+  {
+    name: 'question-chat',
+    group: 'hooks',
+    summary: 'parse chat question answers from user prompt',
+    help: ['< hook.json   record chat answers from UserPromptSubmit'],
+    load: () => import('./cmd/question-chat.mjs'),
   },
 ];
 export const ALIASES = { 'context-guard': 'context-check' };

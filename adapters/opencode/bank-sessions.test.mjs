@@ -205,10 +205,11 @@ test('compaction: Claude Code runs stub, context-check and pre-compact guard; op
   });
 });
 
-test('session end: Claude runs stub then sync --bg; opencode writes turn stubs and shutdown runs end stubs then sync --bg', async () => {
+test('session end: Claude runs stub then sync --bg plus question-close; opencode writes turn stubs and shutdown runs end stubs then sync --bg', async () => {
   const hooksJson = JSON.parse(readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8')).hooks;
   assert.equal(hooksJson.SessionEnd.length, 1);
   assert.match(hooksJson.SessionEnd[0].hooks[0].command, /log-stub;\s*node .* sync --bg/);
+  assert.match(hooksJson.SessionEnd[0].hooks[1].command, /question-close/);
   await withEnv({ STUB_LOG_STUB: 'slow' }, () => withMode('allow', async p => {
     p.emit(ev('session.execution.succeeded', REC_SID));
     await pollUntil(() => p.allCalls().some(c => c.a[0] === 'log-stub-done'));
@@ -312,14 +313,18 @@ test('opencode subagent session.inbox.enqueued (completed and failed) calls ledg
   assert.equal(failPayload.status, 'failed');
 }));
 
-test('opencode turn end: spawns detached questions-hook for main session and skips child sessions', () => withMode('allow', async p => {
-  p.emit(ev('session.execution.succeeded', 'ses_child_q'));
+test('opencode prompt hook: spawns question-chat for main session and skips child sessions', () => withMode('allow', async p => {
+  await p.hooks.prompt({ sessionID: 'ses_child_q', prompt: { text: '12A' } });
+  await p.hooks.prompt({ sessionID: REC_SID, prompt: { text: '12A' } });
+  const chatCalls = p.allCalls().filter(c => c.a[0] === 'question-chat');
+  assert.equal(chatCalls.length, 1, 'main-session prompt must spawn question-chat once');
+  const parsed = JSON.parse(chatCalls[0].input);
+  assert.equal(parsed.session_id, REC_SID);
+  assert.equal(parsed.hook_event_name, 'UserPromptSubmit');
+  assert.equal(parsed.prompt, '12A');
+  assert.ok(typeof parsed.cwd === 'string' && parsed.cwd.length > 0);
+
   p.emit(ev('session.execution.succeeded', REC_SID));
   await pollUntil(() => p.allCalls().some(c => c.a[0] === 'log-stub'));
-  const qCalls = p.allCalls().filter(c => c.a[0] === 'questions-hook');
-  assert.equal(qCalls.length, 1, 'main-session turn end must spawn questions-hook once');
-  const parsed = JSON.parse(qCalls[0].input);
-  assert.equal(parsed.session_id, REC_SID);
-  assert.equal(parsed.hook_event_name, 'opencode');
-  assert.ok(typeof parsed.cwd === 'string' && parsed.cwd.length > 0);
+  assert.equal(p.allCalls().filter(c => c.a[0] === 'questions-hook').length, 0);
 }));

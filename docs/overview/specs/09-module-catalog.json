@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "d38ef26aeafe28143b0d35be97de7e695dc20272"
+      "revision": "7a1a563907f57a584b502205474bd3bdb9777c14"
     },
     "legend": {
       "entries": {
@@ -35,7 +35,7 @@
     {
       "id": "cmd",
       "type": "frontend",
-      "label": "26 command descriptors",
+      "label": "29 command descriptors",
       "sublabel": "one per bank command; loads feature/<x>.mjs lazily",
       "pos": [
         40,
@@ -245,12 +245,31 @@
       ]
     },
     {
+      "id": "bin_feature_dispatcher_mjs",
+      "type": "backend",
+      "label": "dispatcher.mjs",
+      "sublabel": "Dispatcher registration feature…",
+      "pos": [
+        40,
+        254
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/dispatcher.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_git_guard_mjs",
       "type": "backend",
       "label": "git-guard.mjs",
       "sublabel": "Git guard run as a PreToolUse hook",
       "pos": [
-        40,
+        266,
         254
       ],
       "size": [
@@ -269,7 +288,7 @@
       "label": "guard-check.mjs",
       "sublabel": "Guard check decision: match…",
       "pos": [
-        266,
+        492,
         254
       ],
       "size": [
@@ -288,7 +307,7 @@
       "label": "guard-dispatch.mjs",
       "sublabel": "Guard dispatcher: runs the guards…",
       "pos": [
-        492,
+        718,
         254
       ],
       "size": [
@@ -307,7 +326,7 @@
       "label": "guard-limits.mjs",
       "sublabel": "Guard dispatcher limits:…",
       "pos": [
-        718,
+        944,
         254
       ],
       "size": [
@@ -326,8 +345,8 @@
       "label": "guard-list.mjs",
       "sublabel": "Guard list: prints one row per…",
       "pos": [
-        944,
-        254
+        40,
+        304
       ],
       "size": [
         214,
@@ -345,7 +364,7 @@
       "label": "guard-reply.mjs",
       "sublabel": "Reply composer: turns the fires of…",
       "pos": [
-        40,
+        266,
         304
       ],
       "size": [
@@ -364,7 +383,7 @@
       "label": "guard-show.mjs",
       "sublabel": "Guard show: prints the full block…",
       "pos": [
-        266,
+        492,
         304
       ],
       "size": [
@@ -383,7 +402,7 @@
       "label": "handoff.mjs",
       "sublabel": "handoffCmd: atomic add|remove|list…",
       "pos": [
-        492,
+        718,
         304
       ],
       "size": [
@@ -402,7 +421,7 @@
       "label": "ledger-hook.mjs",
       "sublabel": "Dispatch and outcome ledger hook…",
       "pos": [
-        718,
+        944,
         304
       ],
       "size": [
@@ -421,8 +440,8 @@
       "label": "ledger.mjs",
       "sublabel": "Action ledger CLI (bank ledger):…",
       "pos": [
-        944,
-        304
+        40,
+        354
       ],
       "size": [
         214,
@@ -440,7 +459,7 @@
       "label": "log-close.mjs",
       "sublabel": "log-close: stamp a closed time on…",
       "pos": [
-        40,
+        266,
         354
       ],
       "size": [
@@ -459,7 +478,7 @@
       "label": "log-stub.mjs",
       "sublabel": "SessionEnd/PreCompact log-stub…",
       "pos": [
-        266,
+        492,
         354
       ],
       "size": [
@@ -478,7 +497,7 @@
       "label": "log-sweep.mjs",
       "sublabel": "Sweep: records sessions whose end…",
       "pos": [
-        492,
+        718,
         354
       ],
       "size": [
@@ -497,7 +516,7 @@
       "label": "project-cmd.mjs",
       "sublabel": "Manage per-session project list…",
       "pos": [
-        718,
+        944,
         354
       ],
       "size": [
@@ -516,8 +535,8 @@
       "label": "prompt-commands.mjs",
       "sublabel": "Validates bank CLI command…",
       "pos": [
-        944,
-        354
+        40,
+        404
       ],
       "size": [
         214,
@@ -530,12 +549,12 @@
       ]
     },
     {
-      "id": "bin_feature_questions_hook_mjs",
+      "id": "bin_feature_question_mjs",
       "type": "backend",
-      "label": "questions-hook.mjs",
-      "sublabel": "Questions hook (Claude Stop,…",
+      "label": "question.mjs",
+      "sublabel": "Question CLI feature (bank question…",
       "pos": [
-        40,
+        266,
         404
       ],
       "size": [
@@ -544,7 +563,7 @@
       ],
       "sources": [
         {
-          "path": "bin/feature/questions-hook.mjs"
+          "path": "bin/feature/question.mjs"
         }
       ]
     },
@@ -554,7 +573,7 @@
       "label": "recent.mjs",
       "sublabel": "bank recent: session timeline…",
       "pos": [
-        266,
+        492,
         404
       ],
       "size": [
@@ -573,7 +592,7 @@
       "label": "role-register.mjs",
       "sublabel": "Register an Orca terminal handle's…",
       "pos": [
-        492,
+        718,
         404
       ],
       "size": [
@@ -592,7 +611,7 @@
       "label": "search.mjs",
       "sublabel": "bank search: FTS5 (BM25) + ollama…",
       "pos": [
-        718,
+        944,
         404
       ],
       "size": [
@@ -611,8 +630,8 @@
       "label": "serve.mjs",
       "sublabel": "Bank browser: bank ui [port]…",
       "pos": [
-        944,
-        404
+        40,
+        454
       ],
       "size": [
         214,
@@ -630,7 +649,7 @@
       "label": "setup-bots.mjs",
       "sublabel": "Orca role-bot SOUL.md generation…",
       "pos": [
-        40,
+        266,
         454
       ],
       "size": [
@@ -649,7 +668,7 @@
       "label": "setup-helpers.mjs",
       "sublabel": "Shared helpers for…",
       "pos": [
-        266,
+        492,
         454
       ],
       "size": [
@@ -668,7 +687,7 @@
       "label": "setup-pstack.mjs",
       "sublabel": "Pstack plugin pinning, playbook…",
       "pos": [
-        492,
+        718,
         454
       ],
       "size": [
@@ -687,7 +706,7 @@
       "label": "setup.mjs",
       "sublabel": "bank setup [--dry]: idempotent…",
       "pos": [
-        718,
+        944,
         454
       ],
       "size": [
@@ -706,8 +725,8 @@
       "label": "skill-use.mjs",
       "sublabel": "Learned-skill use per week for the…",
       "pos": [
-        944,
-        454
+        40,
+        504
       ],
       "size": [
         214,
@@ -725,7 +744,7 @@
       "label": "skills-sync.mjs",
       "sublabel": "Domain module: learned-skill link…",
       "pos": [
-        40,
+        266,
         504
       ],
       "size": [
@@ -744,7 +763,7 @@
       "label": "sync.mjs",
       "sublabel": "Commit and push the bank repo,…",
       "pos": [
-        266,
+        492,
         504
       ],
       "size": [
@@ -763,7 +782,7 @@
       "label": "uninstall.mjs",
       "sublabel": "bank uninstall [--dry]: reverse of…",
       "pos": [
-        492,
+        718,
         504
       ],
       "size": [
@@ -782,7 +801,7 @@
       "label": "worker-state.mjs",
       "sublabel": "Worker-state feature: joins Orca…",
       "pos": [
-        718,
+        944,
         504
       ],
       "size": [
@@ -3383,7 +3402,7 @@
       "id": "bin_entity_question_mjs",
       "type": "cloud",
       "label": "question.mjs",
-      "sublabel": "owns Questions format, parsing…",
+      "sublabel": "owns Questions/Skipped/Settled…",
       "pos": [
         40,
         2040
@@ -4099,6 +4118,7 @@
         "bin_feature_curate_validate_mjs",
         "bin_feature_curate_verify_mjs",
         "bin_feature_dependency_install_mjs",
+        "bin_feature_dispatcher_mjs",
         "bin_feature_git_guard_mjs",
         "bin_feature_guard_check_mjs",
         "bin_feature_guard_dispatch_mjs",
@@ -4114,7 +4134,7 @@
         "bin_feature_log_sweep_mjs",
         "bin_feature_project_cmd_mjs",
         "bin_feature_prompt_commands_mjs",
-        "bin_feature_questions_hook_mjs",
+        "bin_feature_question_mjs",
         "bin_feature_recent_mjs",
         "bin_feature_role_register_mjs",
         "bin_feature_search_mjs",

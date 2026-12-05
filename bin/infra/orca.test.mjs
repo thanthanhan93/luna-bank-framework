@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { orcaJson } from './orca.mjs';
+import { orcaJson, orcaSend } from './orca.mjs';
 
 const SPAWN_TIMEOUT_MS = 60_000;
 
@@ -63,4 +63,24 @@ test('orcaJson: returns null when orca outlives the injected timeout', () => {
     () => orcaJson(['orchestration', 'worker-list'], { timeout: 200 }),
   );
   assert.equal(res, null);
+});
+
+test('orcaSend: invokes orca orchestration send with --to, --type, --subject, --body', () => {
+  const tmpFile = mkdtempSync(join(tmpdir(), 'orca-send-'));
+  const out = join(tmpFile, 'args.json');
+  try {
+    const ok = withFakeOrca(
+      `const fs = require('node:fs'); fs.writeFileSync(${JSON.stringify(out)}, JSON.stringify(process.argv.slice(2)));`,
+      () => orcaSend({ to: 'term-disp-1', subject: 'Answer #12', body: '12A', timeout: SPAWN_TIMEOUT_MS }),
+    );
+    assert.deepEqual(ok, { ok: true });
+    const args = JSON.parse(readFileSync(out, 'utf8'));
+    assert.deepEqual(args, ['orchestration', 'send', '--to', 'term-disp-1', '--type', 'status', '--subject', 'Answer #12', '--body', '12A']);
+
+    const fail = withFakeOrca('process.stderr.write("boom"); process.exit(1);', () => orcaSend({ to: 'term-disp-1', subject: 's', body: 'b', timeout: SPAWN_TIMEOUT_MS }));
+    assert.equal(fail.ok, false);
+    assert.match(fail.error || '', /boom|failed/);
+  } finally {
+    rmSync(tmpFile, { recursive: true, force: true });
+  }
 });
