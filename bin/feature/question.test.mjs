@@ -23,7 +23,9 @@ const itemContent = ({ key = '', title = 'Item Title' } = {}) => [
 
 /** @param {() => Promise<number> | number} fn */
 async function captureLogs(fn) {
+  /** @type {string[]} */
   const out = [];
+  /** @type {string[]} */
   const err = [];
   const origLog = console.log;
   const origErr = console.error;
@@ -87,7 +89,9 @@ test('questionMain answer: UI source sends via stubbed sender using role file, m
     '--q', 'Chat only?', '--opt', 'A:One', '--opt', 'B:Two', '--rec', 'A',
   ], { bank: b, env: {} }));
 
+  /** @type {{ to: string, subject: string, body: string }[]} */
   const sent = [];
+  /** @param {{ to: string, subject: string, body: string }} msg */
   const stubSend = msg => { sent.push(msg); return { ok: true }; };
 
   const noRole = await captureLogs(() => questionMain([

@@ -431,7 +431,7 @@ const server = createServer(async (req, res) => {
       case 'GET /api/questions': {
         const rows = projectList(BANK).flatMap(p => listQuestions(p, { bank: BANK })).map(row => {
           const opt = row.opts.find(o => o.key === row.rec);
-          return { ...row, rec: `${row.rec}. ${opt.text}`, recLetter: row.rec };
+          return { ...row, rec: opt ? `${row.rec}. ${opt.text}` : row.rec, recLetter: row.rec };
         });
         return send(200, JSON.stringify({ rows }), 'application/json');
       }

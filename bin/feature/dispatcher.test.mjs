@@ -22,7 +22,9 @@ const itemContent = ({ key = '', title = 'Item Title' } = {}) => [
 
 /** @param {() => Promise<number> | number} fn */
 async function captureLogs(fn) {
+  /** @type {string[]} */
   const out = [];
+  /** @type {string[]} */
   const err = [];
   const origLog = console.log;
   const origErr = console.error;
