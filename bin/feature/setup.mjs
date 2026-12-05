@@ -298,12 +298,37 @@ function removeDanglingAgentLinks(dest, liveNames) {
   }
 }
 
+const OPENCODE_SESSION_HANDLE_PLUGIN = './bank-session-handle';
+
+/** @param {string} cliJson */
+function syncOpencodeCliJson(cliJson) {
+  let st = null;
+  try { st = lstatSync(cliJson); } catch {}
+  if (!st) return;
+  if (st.isSymbolicLink() || !st.isFile()) { conflicts++; say('conflict', cliJson); return; }
+  let obj;
+  try { obj = JSON.parse(readFileSync(cliJson, 'utf8')); } catch { conflicts++; say('conflict', cliJson); return; }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj) || ('plugins' in obj && !Array.isArray(obj.plugins))) {
+    conflicts++;
+    say('conflict', cliJson);
+    return;
+  }
+  const plugins = obj.plugins || [];
+  if (plugins.includes(OPENCODE_SESSION_HANDLE_PLUGIN)) { say('ok', cliJson); return; }
+  if (DRY) { say('would update', cliJson); return; }
+  obj.plugins = [...plugins, OPENCODE_SESSION_HANDLE_PLUGIN];
+  try { writeFileSync(cliJson, JSON.stringify(obj, null, 2) + '\n'); say('updated', cliJson); }
+  catch (e) { const err = /** @type {Error} */ (e); say('failed', cliJson); console.error('bank: opencode cli.json:', err.message); conflicts++; }
+}
+
 /** @param {{ agents: Array<[string, string]> }} opts */
 function opencodeStep({ agents }) {
   const oc = join(HOME, '.config', 'opencode');
   if (!existsSync(oc)) return;
   section('OpenCode');
   link(join(oc, 'plugins', 'memory-bank.js'), join(ROOT, 'adapters', 'opencode', 'bank.js'));
+  link(join(oc, 'bank-session-handle'), join(ROOT, 'adapters', 'opencode', 'session-handle'), true);
+  syncOpencodeCliJson(join(oc, 'cli.json'));
   const repoAgents = readdirSync(join(ROOT, 'prompts', 'agents')).filter(f => f.endsWith('.md'));
   for (const f of repoAgents) link(join(oc, 'agents', f), join(ROOT, 'prompts', 'agents', f));
   for (const [d, f] of agents) link(join(oc, 'agents', f), join(d, f));
