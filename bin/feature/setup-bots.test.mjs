@@ -52,6 +52,7 @@ test('fresh run writes SOUL.md from behaviour files, links MEMORY.md and memory/
     const soul = readFileSync(join(dir, 'SOUL.md'), 'utf8');
     for (const line of distinctive[name]) assert.ok(soul.includes(line), `${name} SOUL.md missing ${line}`);
     assert.doesNotMatch(soul, /^---/m);
+    assert.doesNotMatch(soul, /^context:/m);
     assert.doesNotMatch(soul, /disable-model-invocation/);
     assert.ok(soul.endsWith('\n') && !soul.endsWith('\n\n'), `${name} SOUL.md must end with single newline`);
 
