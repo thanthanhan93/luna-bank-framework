@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { orcaJson } from './orca.mjs';
 
-// The tests below spawn a real node process as fake orca; the production orca_ms default is not under test, so success paths inject a timeout that load cannot reach.
 const SPAWN_TIMEOUT_MS = 60_000;
 
 /** @template T @param {string} scriptBody @param {(dir: string) => T} fn @returns {T} */
