@@ -1123,7 +1123,7 @@ function createDom(html, base) {
     visibilityState: 'visible',
     /** @param {string} t @param {(ev: unknown) => void} fn */
     addEventListener(t, fn) { /** @type {Array<(ev: unknown) => void>} */ (docLs.get(t) || docLs.set(t, []).get(t)).push(fn); },
-    /** @param {{ type: string }} ev */
+    /** @param {{ type: string, key?: string }} ev */
     dispatchEvent(ev) { for (const fn of docLs.get(ev.type) || []) fn(ev); },
   };
   let nowOffset = 0;
@@ -1453,6 +1453,7 @@ test('serve.html: kanban drawer renders sections, timeline controls, owner order
     assert.match(notesBox.textAll(), /Subheading/);
 
     const crumbBtn = /** @type {DomNode} */ (drawer.querySelector('.breadcrumb')).querySelector('button');
+    assert.ok(crumbBtn, 'breadcrumb button rendered');
     crumbBtn.click();
     await dom.settled();
     assert.match(/** @type {DomNode} */ (drawer.querySelector('.drawer-title')).textContent, /Orca role bots/);
@@ -1526,6 +1527,7 @@ test('serve.html: kanban drawer shows done item titles (not slugs) in breadcrumb
     assert.doesNotMatch(crumbText, /done-epic/, 'done parent breadcrumb does not fall back to slug');
 
     const crumbBtn = /** @type {DomNode} */ (drawer.querySelector('.breadcrumb')).querySelector('button');
+    assert.ok(crumbBtn, 'breadcrumb button rendered');
     crumbBtn.click();
     await dom.settled();
     assert.match(/** @type {DomNode} */ (drawer.querySelector('.drawer-title')).textContent, /Done Epic Title/);
@@ -1637,6 +1639,7 @@ test('serve.html: drawer notes summary resets global summary, drawer code is sty
   assert.match(SERVE_HTML, /details\.notes-box summary::before\s*\{[^}]*content:\s*none/, 'notes summary disables global chevron pseudo-element');
   assert.match(SERVE_HTML, /\.drawer code\s*\{[^}]*--code-bg/, 'drawer inline code has code-bg styling');
 
+  /** @param {string} sel */
   const zOf = sel => {
     const m = SERVE_HTML.match(new RegExp(sel + '\\s*\\{[^}]*z-index:\\s*(\\d+)'));
     return m ? Number(m[1]) : -1;
