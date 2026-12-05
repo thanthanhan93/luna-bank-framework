@@ -665,11 +665,13 @@ test('backlog status: validates transitions, assignee, waits-on, intent, blocked
   assert.match(readFileSync(f, 'utf8'), /^assignee: antigravity$/m);
   assert.match(readFileSync(f, 'utf8'), /^dispatch: ctx_abc$/m);
   assert.equal((await bl(repo, 'status', 'main-task', 'review', '--project', 'st1')).status, 0);
-  assert.equal((await bl(repo, 'status', 'main-task', 'blocked', '--project', 'st1')).status, 2);
-  assert.equal((await bl(repo, 'status', 'main-task', 'blocked', '--comment', 'owner approves merge', '--project', 'st1')).status, 0);
+  const noObstacle = await bl(repo, 'status', 'main-task', 'blocked', '--project', 'st1');
+  assert.equal(noObstacle.status, 2);
+  assert.match(noObstacle.stderr, /blocked requires --comment "<the obstacle>"/);
+  assert.equal((await bl(repo, 'status', 'main-task', 'blocked', '--comment', 'CI broken upstream', '--project', 'st1')).status, 0);
   const blkTxt = readFileSync(f, 'utf8');
   assert.match(blkTxt, /^status: blocked$/m);
-  assert.match(blkTxt, /^- \d{4}-\d{2}-\d{2} \d{2}:\d{2} user: owner approves merge$/m);
+  assert.match(blkTxt, /^- \d{4}-\d{2}-\d{2} \d{2}:\d{2} user: CI broken upstream$/m);
 
   assert.equal((await bl(repo, 'status', 'main-task', 'ready', '--waits-on', 'x', '--project', 'st1')).status, 2);
   assert.equal((await bl(repo, 'status', 'main-task', 'review', '--dispatch', 'ctx_2', '--project', 'st1')).status, 2);
@@ -1263,7 +1265,7 @@ test('backlog status --intent and --waits-on: derives lane automatically and pre
   assert.doesNotMatch(readFileSync(wdFile, 'utf8'), /^waits-on:/m);
   assert.equal((await bl(repo, 'status', 'idea', 'ready', '--project', 'drv1')).status, 0);
   assert.equal((await bl(repo, 'assign', 'idea', 'antigravity', '--project', 'drv1')).status, 0);
-  for (const [lane, extra] of /** @type {[string, string[]][]} */ ([['running', ['--dispatch', 'ctx_d1']], ['review', []], ['blocked', ['--comment', 'owner choice']]])) {
+  for (const [lane, extra] of /** @type {[string, string[]][]} */ ([['running', ['--dispatch', 'ctx_d1']], ['review', []], ['blocked', ['--comment', 'CI broken upstream']]])) {
     assert.equal((await bl(repo, 'status', 'idea', lane, ...extra, '--project', 'drv1')).status, 0);
     const keep = await bl(repo, 'status', 'idea', '--intent', `intent in ${lane}`, '--project', 'drv1');
     assert.equal(keep.status, 0, keep.stderr);
@@ -1395,7 +1397,7 @@ test('backlog list: [idle <n>d] suffix from last status change, comment or Todo 
   assert.equal(raised.status, 0, raised.stderr);
   assert.doesNotMatch(raised.stdout, /\[idle /);
 
-  assert.equal((await bl(repo, 'status', 'touched-item', 'blocked', '--comment', 'owner must decide')).status, 0);
+  assert.equal((await bl(repo, 'status', 'touched-item', 'blocked', '--comment', 'CI broken upstream')).status, 0);
   const after = await bl(repo, 'list');
   const blockedRow = after.stdout.split('\n').find(l => l.includes('touched-item'));
   assert.ok(blockedRow, 'moved item listed');

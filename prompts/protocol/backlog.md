@@ -51,7 +51,7 @@ Plan: <path>                    # optional
   - `status <id> [<status>] [--intent <s>] [--waits-on <item|condition>] [--measure <id>] [--cause <path:line|PR n>] [--catchable yes|no] [--dispatch <id>] [--comment "<text>"] [--by <author>]`: run by the status mover (`kanban.md` Mover); the owner dragging a Kanban card in `bank ui` (`POST /api/backlog-status`) runs the same code to any status except `done`.
     - `--by` defaults to the session role from the role-map, else `user`; any mover without a role-map entry (including the dispatcher) passes `--by <agent>`.
     - `<status>` is optional when editing `--intent`, `--waits-on`, `--measure`, `--cause`, or `--catchable`; pre-dispatch lane derives as in Add, while `running`/`review`/`blocked` are mover-set and `done` comes from Done.
-    - `blocked` requires `--comment`; `running` requires `assignee:`.
+    - `blocked` requires `--comment` naming the obstacle; `running` requires `assignee:`.
     - `--waits-on` is valid only for `todo` or pre-dispatch edit; `--dispatch` only for `running`.
     - Refuses `done`, non-`triage` without `Intent:`, `todo` without `waits-on:` or naming self/done item, and `ready`/`running` while `waits-on:` names an open item.
   - `assign <id> <agent> [--reason "<text>" | --comment "<text>"] [--by <author>]`

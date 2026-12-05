@@ -205,7 +205,7 @@ flowchart LR
     | Work doc | `work/<project>/docs/<item-id hoặc date-slug>/<date>-<slug>-<type>.<ext>` | Tài liệu tạm như `plan`, `draft`, `eval`, `audit`; tài liệu bền vững không đặt ở đây. |
     | Ledger | `work/<project>/ledger/<YYYY-MM>.jsonl` | Sổ hành động chỉ nối thêm, dùng để xem lịch sử của item và công việc. |
 
-    Backlog phân biệt 7 trạng thái: `triage` (chưa thành task), `todo` (đang chờ), `ready` (có thể làm), `running` (đang làm), `review` (đang kiểm tra), `blocked` (đang chờ owner) và `done` (đã hoàn tất).
+    Backlog phân biệt 7 trạng thái: `triage` (chưa thành task), `todo` (đang chờ), `ready` (có thể làm), `running` (đang làm), `review` (đang kiểm tra), `blocked` (bị chặn bởi trở ngại) và `done` (đã hoàn tất).
 
 ## Rules, Skills và Guards khác nhau thế nào?
 
