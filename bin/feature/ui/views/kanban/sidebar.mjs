@@ -169,6 +169,7 @@ export function ensureQuotaLoaded() {
   return kb.quotaState.inFlight;
 }
 
+/** @type {ReturnType<typeof setInterval> | null} */
 let pollTimer = null;
 let badgeSig = '';
 let focusHooked = false;
