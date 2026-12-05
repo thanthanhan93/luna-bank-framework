@@ -3,19 +3,20 @@
 import { createServer } from 'node:http';
 import { readFileSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSync, rmSync, copyFileSync, readdirSync, cpSync } from 'node:fs';
 import { join, dirname, sep, basename, relative, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { BANK as BANK0, ROOT } from '../infra/roots.mjs';
 import { inRoot } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { gitBank, project } from '../infra/git.mjs';
 import { filesDeep } from '../infra/fs.mjs';
-import { items, doneItems, backlogItemOf, itemRel, parentOf, KINDS as ITEM_KINDS, STATUSES as ITEM_STATUSES, okId, isOpen } from '../entity/backlog.mjs';
+import { items, doneItems, backlogItemOf, doneDateOf, donePr, itemRel, parentOf, commentsOf, commentText, doneFinishedAt, KINDS as ITEM_KINDS, STATUSES as ITEM_STATUSES, okId, isOpen } from '../entity/backlog.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { KINDS, bankFile } from '../entity/layers.mjs';
 import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, setOff } from '../entity/context-switch.mjs';
 import { isProjectName, projectList } from '../entity/project.mjs';
 import { readGuards } from '../entity/guard.mjs';
-import { listQuestions } from '../entity/question.mjs';
+import { listQuestions, list as listAllQuestions, answerQuestion, unskip as unskipQuestions } from '../entity/question.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
 import { cacheRoot, initCacheDir } from '../entity/cache.mjs';
@@ -31,7 +32,7 @@ const args = process.argv.slice(2), PORT = +(args.find(a => /^\d+$/.test(a)) ?? 
 
 const repoRoot = () => cfg('paths.repo_root') || ROOT;
 /** @type {Record<string, string>} */
-const GUIDE_TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.xml': 'application/xml', '.ico': 'image/x-icon' };
+const GUIDE_TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.xml': 'application/xml', '.ico': 'image/x-icon' };
 const GUIDE_BUILD_CMD = 'uvx';
 const GUIDE_BUILD_ARGS = ['--with', 'mkdocs-material', '--with', 'mkdocs-static-i18n', 'mkdocs', 'build'];
 const GUIDE_BUILD_HINT = 'uvx --with mkdocs-material --with mkdocs-static-i18n mkdocs build';
@@ -90,6 +91,11 @@ const guide = async (pathname, send) => {
  * @param {(code: number, body?: string | Buffer, type?: string, headers?: Record<string, string>) => unknown} send
  */
 const overview = (pathname, send) => serveStatic(join(repoRoot(), 'docs', 'overview'), pathname.replace(/^\/overview\/?/, ''), send);
+/**
+ * @param {string} pathname
+ * @param {(code: number, body?: string | Buffer, type?: string, headers?: Record<string, string>) => unknown} send
+ */
+const ui = (pathname, send) => serveStatic(join(dirname(fileURLToPath(import.meta.url)), 'ui'), pathname.replace(/^\/ui\/?/, ''), send);
 
 /** @param {...string} a */
 const git = (...a) => { try { return gitBank(...a); } catch { return ''; } };
@@ -190,6 +196,21 @@ function firstBlockedReason(todos = []) {
   return '';
 }
 
+const NON_BLOCKED_COMMENT_RE = /^(?:assignee\s+\S+(?:\s+->\s+\S+)?(?::[\s\S]*)?|DEFAULT:[\s\S]*)$/i;
+
+/** @param {{ todos?: string[], status?: string, body?: string }} item */
+function resolveBlockedReason(item) {
+  const fromTodo = firstBlockedReason(item.todos);
+  if (fromTodo) return fromTodo;
+  if (item.status !== 'blocked') return '';
+  const comments = commentsOf(item.body || '');
+  for (let i = comments.length - 1; i >= 0; i--) {
+    const txt = commentText(comments[i]);
+    if (txt && !NON_BLOCKED_COMMENT_RE.test(txt)) return txt;
+  }
+  return '';
+}
+
 function statusCounts() {
   const ents = git('status', '--porcelain', '-z', '-uall').split('\0').filter(Boolean);
   const held = [], seen = new Set();
@@ -244,6 +265,14 @@ function indexFiles() {
       entry.status = 'done'; entry.state = 'done'; entry.doneDate = entry.mtime;
       entry.parent = parentOf({ body }) || '';
       entry.title = body.split(/\r?\n/).find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || '';
+      const pr = donePr(body);
+      if (pr !== null) entry.pr = pr;
+      const doneDate = doneDateOf(p);
+      if (doneDate) {
+        const fin = doneFinishedAt(doneDate, typeof fm?.touched === 'string' ? fm.touched : '');
+        entry.finishedAt = fin.finishedAt;
+        entry.finishedDateOnly = fin.dateOnly;
+      }
     }
     files.push(entry);
   }
@@ -278,15 +307,28 @@ function uiStateSnapshot() {
     for (const x of projItems) {
       const f = files.find(f => f.p === itemRel(p, x.id));
       if (f && f.state !== 'done') {
-        Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: firstBlockedReason(x.todos) });
+        Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: resolveBlockedReason(x), todoDone: x.todoDone, todoTotal: x.todoTotal });
         if (ws && x.status === 'running') {
           const summary = ws.get(x.id) ?? { leads: [] };
           f.workers = {
-            leads: summary.leads.map(/** @param {{ role: string, state: string, worktree: string, children?: Array<{ role: string, state: string, worktree: string }> }} l */ l => ({
+            leads: summary.leads.map(/** @param {any} l */ l => ({
+              dispatchId: l.dispatchId,
+              cli: l.cli,
               role: l.role,
               state: l.state,
+              liveness: l.liveness,
               worktree: l.worktree,
-              children: (l.children || []).map(/** @param {{ role: string, state: string, worktree: string }} c */ c => ({ role: c.role, state: c.state, worktree: c.worktree })),
+              model: l.model,
+              modelShort: l.modelShort,
+              startedAt: l.startedAt,
+              completedAt: l.completedAt,
+              runMs: l.runMs,
+              n: l.n,
+              m: l.m,
+              liveMs: l.liveMs,
+              red: l.red,
+              rows: l.rows,
+              children: l.children,
             })),
             flags: workerFlags(summary, x.status),
           };
@@ -364,9 +406,10 @@ const server = createServer(async (req, res) => {
   if (req.method !== 'GET' && req.headers['x-bank'] !== '1') return send(403, 'missing x-bank header');
   if (req.method === 'GET' && (u.pathname === '/guide' || u.pathname.startsWith('/guide/'))) return guide(u.pathname, send);
   if (req.method === 'GET' && (u.pathname === '/overview' || u.pathname.startsWith('/overview/'))) return overview(u.pathname, send);
+  if (req.method === 'GET' && (u.pathname === '/ui' || u.pathname.startsWith('/ui/'))) return ui(u.pathname, send);
   try {
     switch (`${req.method} ${u.pathname}`) {
-      case 'GET /': return send(200, readFileSync(new URL('./serve.html', import.meta.url)), 'text/html; charset=utf-8');
+      case 'GET /': return send(200, readFileSync(new URL('./ui/index.html', import.meta.url)), 'text/html; charset=utf-8');
       case 'GET /api/state': {
         let curate = '';
         try { curate = (await import('./context.mjs')).curateNoticeLine(project(process.cwd())); } catch { }
@@ -385,7 +428,30 @@ const server = createServer(async (req, res) => {
         return send(200, JSON.stringify({ ...snapshot, dirs, files, curate }), 'application/json');
       }
       case 'GET /api/quota': return send(200, JSON.stringify(await readAllQuota()), 'application/json');
-      case 'GET /api/questions': return send(200, JSON.stringify({ rows: projectList(BANK).flatMap(p => listQuestions(p, { bank: BANK })) }), 'application/json');
+      case 'GET /api/questions': {
+        const rows = projectList(BANK).flatMap(p => listQuestions(p, { bank: BANK })).map(row => {
+          const opt = row.opts.find(o => o.key === row.rec);
+          return { ...row, rec: opt ? `${row.rec}. ${opt.text}` : row.rec, recLetter: row.rec };
+        });
+        return send(200, JSON.stringify({ rows }), 'application/json');
+      }
+      case 'GET /api/questions/done': {
+        const rows = projectList(BANK).flatMap(p => [...listAllQuestions(p, { bank: BANK, status: 'settled' }), ...listAllQuestions(p, { bank: BANK, status: 'skipped' })]);
+        return send(200, JSON.stringify({ rows }), 'application/json');
+      }
+      case 'POST /api/questions/answer': {
+        const proj = q('proj') ?? '', n = Number(q('n')), ans = q('answer') ?? '';
+        if (!isProjectName(proj) || !projectList(BANK).includes(proj)) return send(404, 'unknown project');
+        if (!Number.isInteger(n) || n < 1 || !ans.trim()) return send(400, 'n and answer required');
+        const r = answerQuestion(proj, n, ans, { source: 'ui', send: true, by: 'user', bank: BANK });
+        return r.ok === false ? send(409, r.error) : send(200, JSON.stringify(r), 'application/json');
+      }
+      case 'POST /api/questions/unskip': {
+        const proj = q('proj') ?? '', item = q('item') ?? '';
+        if (!isProjectName(proj) || !projectList(BANK).includes(proj)) return send(404, 'unknown project');
+        const r = unskipQuestions(proj, item, { bank: BANK });
+        return r.ok === false ? send(409, r.error) : send(200, JSON.stringify(r), 'application/json');
+      }
       case 'GET /api/refs': { const refs = computeRefs(); return send(200, JSON.stringify({ v: refsCache.v, refs: Object.fromEntries(refs) }), 'application/json'); }
       case 'GET /api/tab': {
         const k = q('k') ?? '';
@@ -443,8 +509,9 @@ const server = createServer(async (req, res) => {
         if (!ITEM_STATUSES.includes(/** @type {string} */ (to)) || to === 'done') return send(400, `status must be one of ${ITEM_STATUSES.filter(s => s !== 'done').join('|')} (done: use backlog done)`);
         const pStr = /** @type {string} */ (q('p'));
         const id = basename(pStr, '.md');
+        const comment = (q('comment') ?? '').replace(/[\r\n]+/g, ' ').trim();
         /** @type {Record<string, string>} */
-        const flags = to === 'blocked' ? { '--comment': 'moved to blocked in bank ui', '--by': 'bank ui' } : { '--by': 'bank ui' };
+        const flags = to === 'blocked' ? { '--comment': comment || 'moved to blocked in bank ui', '--by': 'bank ui' } : { '--by': 'bank ui' };
         if (!okId(id) || !isOpen(it.proj, id)) return send(404, 'unknown item');
         const { applyStatus } = await import('./backlog.mjs');
         if (to === 'todo' && !String(parse(readFileSync(join(BANK, pStr), 'utf8'))?.fm?.['waits-on'] ?? '').trim()) flags['--waits-on'] = 'owner moved it to todo in bank ui';

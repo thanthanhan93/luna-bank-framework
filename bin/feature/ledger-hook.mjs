@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { branch, project } from '../infra/git.mjs';
 import { orcaJson } from '../infra/orca.mjs';
-import { appendAction } from '../entity/action-ledger.mjs';
+import { appendAction, readActions } from '../entity/action-ledger.mjs';
 import { bdir, claimedBy } from '../entity/backlog.mjs';
 import { ROLES, isValidHandle, orcaTerminalHandle, readRoleEntry, roleMode, writeRoleEntry } from '../entity/role-map.mjs';
 import { hasFlag, readFlag, splitCommandSegments } from '../infra/shell-parse.mjs';
@@ -210,10 +210,31 @@ function dispatchItem(proj, bank, targetBranch, cwd, specText) {
   return named.size === 1 ? [...named][0] : '';
 }
 
+/** Dispatch id of a worker-start whose output was filtered: the newest live-or-ready dispatch in the target worktree with no ledger dispatch row yet.
+ * @param {string} wtPath @param {string} proj @param {string} bank @param {NodeJS.ProcessEnv} env
+ * @returns {Array<{ dispatchId: string, terminal: string | null }>} */
+function recoverDispatches(wtPath, proj, bank, env) {
+  if (!wtPath || !existsSync(wtPath)) return [];
+  const list = orcaJson(['orchestration', 'worker-list'], { env });
+  if (!list || !Array.isArray(list.workers)) return [];
+  const recorded = new Set();
+  for (const row of readActions({ project: proj, bank })) {
+    if (row.action === 'dispatch' && row.meta?.dispatch_id) recorded.add(row.meta.dispatch_id);
+  }
+  for (const w of list.workers) {
+    const ws = typeof w?.workspace === 'string' ? w.workspace.replace(/^.*?::/, '') : '';
+    if (!w?.dispatchId || ws !== wtPath || recorded.has(w.dispatchId)) continue;
+    if (w.state !== 'ready' && w.state !== 'running') continue;
+    const terminal = typeof w.terminal === 'string' ? w.terminal : null;
+    return [{ dispatchId: w.dispatchId, terminal }];
+  }
+  return [];
+}
+
 /** @param {{ tokens: string[], heredocIdx: number, op?: string }} seg @param {{ heredocIdx: number } | null} prevSeg @param {string[]} heredocs @param {Record<string, any>} event @param {HookCtx} ctx @param {Array<{ dispatchId: string, terminal: string | null }>} dispatches */
 function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, cli }, dispatches) {
-  if (!dispatches.length) return;
   const { tokens } = seg;
+  if (!dispatches.length && (hasFlag(tokens, '--help') || hasFlag(tokens, '--dry-run') || !readFlag(tokens, '--worktree'))) return;
   const rawAgent = readFlag(tokens, '--agent');
   const targetCli = CLI_MAP[/** @type {keyof typeof CLI_MAP} */ (rawAgent.toLowerCase())] || rawAgent || cli;
   const model = readFlag(tokens, '--model') || null;
@@ -236,6 +257,8 @@ function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, 
   const targetDir = wtPath && existsSync(wtPath) ? wtPath : cwd;
   const br = branch(targetDir) || undefined;
   const proj = project(targetDir);
+  if (!dispatches.length) dispatches = recoverDispatches(wtPath, proj, bank, env);
+  if (!dispatches.length) return;
   const baseItem = dispatchItem(proj, bank, br || '', cwd, specText);
   const needItemSpec = !baseItem && Boolean((specFile && specFile !== '-' && !specText) || specText.includes('$'));
   /** @type {Map<string, { terminal: string | null, spec: string }>} */

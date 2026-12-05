@@ -9,7 +9,7 @@ import { overviewPath } from './note.mjs';
 import { isDir, load2, load, clip } from '../infra/fs.mjs';
 import { FM_RE, parse, setFm } from '../infra/frontmatter.mjs';
 import { withLock } from '../infra/lock.mjs';
-import { ageText, today, clock } from '../infra/time.mjs';
+import { ageText, today, clock, DATE_RE } from '../infra/time.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 
 
@@ -21,7 +21,7 @@ export const worktreeBranch = dir => /\/\.worktrees\/([^/]+)/.exec(dir || '')?.[
  * @typedef {{ pr?: number | null, prState?: string | null, base?: string, at?: string, ghOk?: boolean }} SyncCacheEntry
  * @typedef {{ branch: string, checkout: string, linked: string }} BacklogLink
  * @typedef {{ path: string, branch: string, main: boolean, commitMs: number }} WorktreeInfo
- * @typedef {{ id: string, key?: string, title: string, todos: string[], owner: string, intent: string, parent: string | null, body: string, kind: string, status: string, assignee: string, waitsOn: string, dispatch: string, idle: number | null, idleTier: string, checkout: string, linked: string, done?: boolean, state?: string, reason?: string, flags?: string[], drift?: string, pr?: number | null, cachedAt?: string }} BacklogItem
+ * @typedef {{ id: string, key?: string, title: string, todos: string[], todoDone: number, todoTotal: number, owner: string, intent: string, parent: string | null, body: string, kind: string, status: string, assignee: string, waitsOn: string, dispatch: string, idle: number | null, idleTier: string, checkout: string, linked: string, done?: boolean, state?: string, reason?: string, flags?: string[], drift?: string, pr?: number | null, cachedAt?: string }} BacklogItem
  */
 
 /** @param {string} proj @param {string} [bank] */
@@ -40,6 +40,7 @@ export const bdirRel = proj => `work/${proj}/backlog/`;
 export const isOpen = (proj, id) => existsSync(itemPath(proj, id));
 const DONE_NAME = /^(.+)-(\d{4})-(\d{2})-(\d{2})\.md$/;
 const DONE_BRANCH = /, branch (\S+)\s*$/;
+const DONE_PR = /\bPR\s*#?(\d+)\b/i;
 const OPEN_TODO = /^\s*-\s*\[ \]\s*(.*)$/;
 const DONE_TODO = /^\s*-\s*\[[xX]\]\s*(.*)$/;
 export const STATUSES = ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done'];
@@ -99,10 +100,82 @@ export const linkText = (branch, checkout, iso = new Date().toISOString()) => `$
 /** @param {string} evidence @param {string} [branch] */
 export const doneLine = (evidence, branch = '') => `Done: ${evidence}${branch ? `, branch ${branch}` : ''}`;
 /** @param {string} [text] */
-export const doneBranch = text => {
-  const done = String(text || '').split(/\r?\n/).filter(l => l.startsWith('Done:')).at(-1) || '';
-  return done.match(DONE_BRANCH)?.[1] || '';
+const lastDoneLine = text => String(text || '').split(/\r?\n/).filter(l => l.startsWith('Done:')).at(-1) || '';
+/** @param {string} [text] */
+export const doneBranch = text => lastDoneLine(text).match(DONE_BRANCH)?.[1] || '';
+/** @param {string} [text] @returns {number | null} */
+export const donePr = text => {
+  const m = lastDoneLine(text).match(DONE_PR);
+  return m ? Number(m[1]) : null;
 };
+
+/** @param {string} date @param {string} [touched] @returns {{ finishedAt: string, dateOnly: boolean }} */
+export function doneFinishedAt(date, touched = '') {
+  const ms = typeof touched === 'string' && touched.trim() ? Date.parse(touched.trim()) : NaN;
+  if (!Number.isNaN(ms) && today(new Date(ms)) === date) {
+    return { finishedAt: new Date(ms).toISOString(), dateOnly: false };
+  }
+  return { finishedAt: date, dateOnly: true };
+}
+
+/** @param {{ finishedAt?: string, finishedDateOnly?: boolean }} item */
+function finishSortMs(item) {
+  if (!item.finishedDateOnly && item.finishedAt) {
+    const ms = Date.parse(item.finishedAt);
+    if (!Number.isNaN(ms)) return ms;
+  }
+  const m = String(item.finishedAt || '').slice(0, 10).match(DATE_RE);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : 0;
+}
+
+/**
+ * @template {{ id: string, parent?: string, finishedAt?: string, finishedDateOnly?: boolean }} T
+ * @param {T[]} doneList
+ * @param {Set<string> | Iterable<string>} [openIds]
+ * @returns {Array<{ key: string, parent: string, parentOpen: boolean, finishedAt: string, finishedDateOnly: boolean, items: T[] }>}
+ */
+export function groupDoneItems(doneList, openIds = []) {
+  const openSet = openIds instanceof Set ? openIds : new Set(openIds);
+  const sorted = [...doneList].sort((a, b) => finishSortMs(b) - finishSortMs(a) || String(a.id || '').localeCompare(String(b.id || '')));
+  const doneById = new Map(sorted.map(it => [it.id, it]));
+  /** @type {Array<{ key: string, parent: string, parentOpen: boolean, finishedAt: string, finishedDateOnly: boolean, items: T[] }>} */
+  const groups = [];
+  /** @type {Map<string, (typeof groups)[number]>} */
+  const byParent = new Map();
+
+  for (const it of sorted) {
+    const parent = it.parent || '';
+    if (parent) {
+      let g = byParent.get(parent);
+      if (!g) {
+        const parentOpen = openSet.has(parent);
+        const finSrc = (!parentOpen && doneById.get(parent)) || it;
+        g = {
+          key: parent,
+          parent,
+          parentOpen,
+          finishedAt: finSrc.finishedAt || '',
+          finishedDateOnly: Boolean(finSrc.finishedDateOnly),
+          items: [],
+        };
+        byParent.set(parent, g);
+        groups.push(g);
+      }
+      g.items.push(it);
+    } else {
+      groups.push({
+        key: it.id,
+        parent: '',
+        parentOpen: false,
+        finishedAt: it.finishedAt || '',
+        finishedDateOnly: Boolean(it.finishedDateOnly),
+        items: [it],
+      });
+    }
+  }
+
+  return groups.sort((a, b) => finishSortMs(b) - finishSortMs(a) || a.key.localeCompare(b.key));
+}
 /** @param {string} proj @param {string} id @param {string} [bank] */
 export const ownerOf = (proj, id, bank = BANK) => load2(claimPath(proj, id, bank)).split('\n')[0].trim();
 /** @param {string} proj @param {string} id @returns {BacklogLink | null} */
@@ -190,6 +263,8 @@ export function commentsOf(body = '') {
   }
   return out;
 }
+/** @param {string} line */
+export const commentText = line => String(line || '').replace(/^-\s+\S+\s+\d{2}:\d{2}\s+[^:]+:\s*/, '').trim();
 /** @param {string} author @param {string} text @param {Date} [d] */
 export const formatComment = (author, text, d = new Date()) => `- ${today(d)} ${clock(d)} ${author}: ${String(text).replace(/[\r\n]+/g, ' ').trim()}`;
 /** @param {string} content @param {string} line */
@@ -463,6 +538,11 @@ export const backlogItemOf = rel => {
   if (done) return DONE_NAME.test(file) ? { proj, done: true } : null;
   return file !== 'README.md' ? { proj, done: false } : null;
 };
+/** @param {string} rel */
+export const doneDateOf = rel => {
+  const m = rel.match(/^work\/[^/]+\/backlog\/done\/([^/]+\.md)$/)?.[1].match(DONE_NAME);
+  return m ? `${m[2]}-${m[3]}-${m[4]}` : '';
+};
 export const ID_MAX = 60;
 /** @param {string} t @param {number} [max] */
 export const slug = (t, max = ID_MAX) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, max).replace(/^-|-$/g, '');
@@ -605,7 +685,10 @@ export function items(proj, { states = true } = {}) {
   return open.map(f => {
     const id = f.slice(0, -3), p = load(join(d, f));
     const title = p?.body.split('\n').find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || id;
-    const todos = /** @type {RegExpMatchArray[]} */ ((p?.body || '').split('\n').map(l => l.match(OPEN_TODO)).filter(Boolean)).map(m => m[1]);
+    const lines = (p?.body || '').split(/\r?\n/);
+    const todos = /** @type {RegExpMatchArray[]} */ (lines.map(l => l.match(OPEN_TODO)).filter(Boolean)).map(m => m[1]);
+    const todoDone = lines.filter(l => DONE_TODO.test(l)).length;
+    const todoTotal = todos.length + todoDone;
     const owner = fs.includes(`${id}.claim`) ? (ownerOf(proj, id) || '?') : '';
     const body = p?.body || '';
     const link = fs.includes(`${id}.claim`) ? linkOf(proj, id) : null;
@@ -616,7 +699,7 @@ export function items(proj, { states = true } = {}) {
     const waitsOn = typeof p?.fm?.['waits-on'] === 'string' ? p.fm['waits-on'].trim() : '';
     const dispatch = typeof p?.fm?.dispatch === 'string' ? p.fm.dispatch.trim() : '';
     const idle = idleDays(p?.fm, body);
-    const item = { id, ...(key ? { key } : {}), title, todos, owner, intent: intentOf(body), parent: parentOf({ body }), body, kind, status, assignee, waitsOn, dispatch, idle, idleTier: idleTier(idle), checkout: link?.checkout || '', linked: link?.linked || '' };
+    const item = { id, ...(key ? { key } : {}), title, todos, todoDone, todoTotal, owner, intent: intentOf(body), parent: parentOf({ body }), body, kind, status, assignee, waitsOn, dispatch, idle, idleTier: idleTier(idle), checkout: link?.checkout || '', linked: link?.linked || '' };
     if (!states) return item;
     const ce = link ? cache[syncKey(proj, id)] : undefined;
     if (link?.checkout && !wts.has(link.checkout)) wts.set(link.checkout, worktrees(link.checkout));

@@ -29,7 +29,7 @@ export const tmp = (prefix = 'bank-t-') => { const d = realpathSync(mkdtempSync(
 after(() => { for (const d of made) try { rmSync(d, { recursive: true, force: true }); } catch {} });
 export const mkput = defAge => (root, rel, s, age = defAge) => { const f = join(root, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, s); const t = Date.now() / 1000 - age; utimesSync(f, t, t); };
 export const put = mkput(2 * 3600);
-export const g = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' });
+export const g = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', ...a], { cwd, encoding: 'utf8' });
 import { runInProc } from '../tools/inproc.mjs';
 export const run = (bank, cwd, ...a) => spawnBank(a, { env: { ...process.env, MEMORY_BANK: bank }, cwd });
 export const runT = (bank, ...a) => run(bank, tmp(), ...a);

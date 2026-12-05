@@ -273,7 +273,7 @@ Nếu item quá nhỏ hoặc `orca orchestration worker-start` thất bại, lea
     | 6 | Implementer rồi reviewer | Implementer viết test và code; reviewer độc lập kiểm tra SHA range. | `running` |
     | 7 | Lead | Merge `origin/main` vào branch, mở PR, ghi session log, gửi `worker_done`. | `running` rồi `review` |
     | 8 | Session điều phối | Đọc `worker_done`, đặt `review` ngay trong turn đó và chỉ sau khi PR tồn tại, đối chiếu `bank backlog list` với `gh-axi pr list`. | `review` |
-    | 9 | Session điều phối | Báo PR sẵn sàng merge; mục chờ bạn chọn hoặc duyệt thì đặt `blocked` kèm lý do. | `blocked` |
+    | 9 | Session điều phối | Báo PR sẵn sàng merge; mục chờ bạn duyệt merge ở lại `review`; mục chờ bạn duyệt kế hoạch hoặc chọn thì đặt `todo` với `waits-on: owner`; trở ngại chặn mục thì đặt `blocked` kèm trở ngại. | `review` |
     | 10 | Bạn | Duyệt và merge từng PR; `backlog sync` đóng item. | `done` |
 
     ```mermaid
@@ -281,8 +281,8 @@ Nếu item quá nhỏ hoặc `orca orchestration worker-start` thất bại, lea
         [*] --> ready: brainstormer viết item
         ready --> running: dispatcher claim, giao lead
         running --> review: PR đã mở
-        running --> blocked: chờ bạn quyết định
-        review --> blocked: chờ bạn duyệt
+        running --> blocked: gặp trở ngại
+        review --> blocked: gặp trở ngại
         review --> done: PR merge, backlog sync
         done --> [*]
     ```

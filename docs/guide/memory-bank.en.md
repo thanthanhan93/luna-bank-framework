@@ -205,7 +205,7 @@ flowchart LR
     | Work doc | `work/<project>/docs/<item-id or date-slug>/<date>-<slug>-<type>.<ext>` | Temporary documents such as `plan`, `draft`, `eval`, `audit`; durable documents are not placed here. |
     | Ledger | `work/<project>/ledger/<YYYY-MM>.jsonl` | An append-only action ledger used to review the history of items and work. |
 
-    The backlog distinguishes seven statuses: `triage` (not yet a task), `todo` (waiting), `ready` (ready for work), `running` (in progress), `review` (under review), `blocked` (waiting on the owner), and `done` (completed).
+    The backlog distinguishes seven statuses: `triage` (not yet a task), `todo` (waiting), `ready` (ready for work), `running` (in progress), `review` (under review), `blocked` (stopped by an obstacle), and `done` (completed).
 
 ## How do Rules, Skills and Guards differ?
 

@@ -25,12 +25,22 @@ const adapterCfg = () => {
 const adapterMs = () => adapterCfg()?.adapterMs ?? null;
 // Async (never execFileSync: opencode awaits hooks, a sync call blocks every session). `input` (optional) goes to stdin as JSON. Errors: log, return ''.
 const dispatched = () => process.env.BANK_DISPATCH === '1';
-const bank = (cwd, input, ...a) => {
+const isServer = () => process.argv.includes('serve');
+const bank = (cwd, input, ...a) => bankEnv(serverEnv(''), cwd, input, ...a);
+const serverEnv = handle => {
+  if (!isServer()) return undefined;
+  const env = { ...process.env };
+  delete env.ORCA_TERMINAL_HANDLE;
+  delete env.ORCA_AGENT_SESSION_ID;
+  if (handle) env.ORCA_TERMINAL_HANDLE = handle;
+  return env;
+};
+const bankEnv = (env, cwd, input, ...a) => {
   const c0 = adapterCfg();
   if (c0 === null) return Promise.resolve('');
-  const extraWait = a[0] === 'context' && a[1] === 'role' && process.env.ORCA_TERMINAL_HANDLE && process.env.ORCA_AGENT_LAUNCH ? (Number(process.env.BANK_ROLE_MAP_WAIT_MS) || c0.roleWaitMs) : 0;
+  const extraWait = a[0] === 'context' && a[1] === 'role' && (env ? env.ORCA_TERMINAL_HANDLE : process.env.ORCA_TERMINAL_HANDLE) && process.env.ORCA_AGENT_LAUNCH ? (Number(process.env.BANK_ROLE_MAP_WAIT_MS) || c0.roleWaitMs) : 0;
   const timeout = (Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || c0.adapterMs) + extraWait;
-  return new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); });
+  return new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout, ...(env ? { env } : {}) }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); });
 };
 
 const dumpTo = process.env.BANK_DUMP_EVENTS;
@@ -44,6 +54,27 @@ const bankRoot = () => {
   try { return realpathSync(join(homedir(), '.config', 'luna-bank', 'bank')); } catch {}
   return join(homedir(), 'bank');
 };
+
+const HANDLE_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
+const SID_RE = /^[A-Za-z0-9_.:-]{4,128}$/;
+const readSessionHandle = (sid, bankDir = bankRoot()) => {
+  if (typeof sid !== 'string' || !SID_RE.test(sid) || !bankDir) return '';
+  const file = join(bankDir, '.cache', 'opencode-session-handles', `${sid}.json`);
+  let raw;
+  try { raw = readFileSync(file, 'utf8'); } catch (e) {
+    const err = /** @type {NodeJS.ErrnoException} */ (e);
+    if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') console.error('bank: session-handle:', err?.message);
+    return '';
+  }
+  try {
+    const v = JSON.parse(raw);
+    return v && typeof v === 'object' && !Array.isArray(v) && typeof v.handle === 'string' && HANDLE_RE.test(v.handle) ? v.handle : '';
+  } catch (e) {
+    console.error('bank: session-handle:', e instanceof Error ? e.message : e);
+    return '';
+  }
+};
+const sessionHandle = sid => (isServer() ? readSessionHandle(sid) : process.env.ORCA_TERMINAL_HANDLE);
 
 // opencode exposes no session id on argv or open files; write one file per pid under <bank>/.cache/opencode-sessions/<pid>.json.
 let pidSeq = 0;
@@ -99,17 +130,24 @@ function newWorld(ctx) {
   // A guard's failure notice goes to stderr only, never into the session: opencode has no user-only channel (no toast API; a synthetic message is read by the model, probed 2026-11-14 on 2.2.6), and the owner chose audit-only (signals) over a notice the model reads.
   W.tell = text => console.error('bank: guard:', text);
   const resolveRole = async (cwd, sid) => {
-    if (!process.env.ORCA_TERMINAL_HANDLE && !process.env.ORCA_AGENT_SESSION_ID) return null;
+    const handle = sessionHandle(sid);
+    if (!handle && !process.env.ORCA_AGENT_SESSION_ID) return null;
     try {
-      const out = await bank(cwd, undefined, 'context', 'role', '--session', sid);
+      const out = await W.bank(sid, cwd, undefined, 'context', 'role', '--session', sid);
       return out ? JSON.parse(out) : null;
     } catch { return null; }
   };
+  W.bank = (sid, cwd, input, ...a) => bankEnv(serverEnv(sessionHandle(sid)), cwd, input, ...a);
   W.session = (sid, { writePid = true } = {}) => {
     const cached = W.sessions.get(sid);
     if (cached) {
-      if (writePid && !cached.subagent) recordSessionPid(sid, cached.dir);
-      return Promise.resolve(cached);
+      if (isServer() && !cached.subagent && readSessionHandle(sid) !== (cached.handle || '')) {
+        W.sessions.delete(sid);
+        W.sys.delete(sid);
+      } else {
+        if (writePid && !cached.subagent) recordSessionPid(sid, cached.dir);
+        return Promise.resolve(cached);
+      }
     }
     const pending = W.pendingSessions.get(sid);
     if (pending) return pending;
@@ -118,15 +156,16 @@ function newWorld(ctx) {
         const res = await ctx.session.get({ sessionID: sid }), d = res?.location?.directory;
         dump('session.get', res);
         if (d) {
+          const handle = isServer() ? readSessionHandle(sid) : '';
           let s;
           if (res.parentID) {
             s = { dir: d, child: true, topLevel: false, subagent: true, agent: res.agent };
-          } else if (process.env.ORCA_TERMINAL_HANDLE || process.env.ORCA_AGENT_SESSION_ID) {
+          } else if (handle || (!isServer() && sessionHandle(sid)) || process.env.ORCA_AGENT_SESSION_ID) {
             const r = await resolveRole(d, sid);
-            const worker = r?.hit ? r.mode === 'worker' : (!process.env.ORCA_TERMINAL_HANDLE && dispatched());
-            s = { dir: d, child: worker, topLevel: worker, subagent: false, agent: worker ? (r?.role || res.agent) : res.agent, context: Array.isArray(r?.context) ? r.context : null };
+            const worker = r?.hit ? r.mode === 'worker' : (!sessionHandle(sid) && dispatched());
+            s = { dir: d, child: worker, topLevel: worker, subagent: false, agent: worker ? (r?.role || res.agent) : res.agent, context: Array.isArray(r?.context) ? r.context : null, ...(isServer() ? { handle } : {}) };
           } else {
-            s = { dir: d, child: dispatched(), topLevel: dispatched(), subagent: false, agent: res.agent };
+            s = { dir: d, child: dispatched(), topLevel: dispatched(), subagent: false, agent: res.agent, ...(isServer() ? { handle: '' } : {}) };
           }
           W.sessions.set(sid, s);
           if (writePid && !s.subagent) recordSessionPid(sid, s.dir);
@@ -146,7 +185,8 @@ function newWorld(ctx) {
       const s = await W.session(sid);
       if (s.child) return;
       W.stubbed.add(sid);
-      const c = spawn('node', [SCRIPT, 'log-stub'], { detached: true, stdio: ['pipe', 'ignore', 'ignore'] });
+      const env = serverEnv(sessionHandle(sid));
+      const c = spawn('node', [SCRIPT, 'log-stub'], { detached: true, stdio: ['pipe', 'ignore', 'ignore'], ...(env ? { env } : {}) });
       c.on('error', err => console.error('bank: log-stub:', err.message));
       c.stdin.on('error', () => {});
       c.stdin.end(JSON.stringify({ session_id: sid, cwd: s.dir, hook_event_name: ev }));
@@ -162,7 +202,7 @@ function newWorld(ctx) {
     const inputs = [];
     for (const sid of ids) try { const s = await W.session(sid, { writePid: false }); if (!s.child) inputs.push(JSON.stringify({ session_id: sid, cwd: s.dir, hook_event_name: 'opencode SessionEnd' })); } catch (e) { console.error('bank: log-stub:', e.message); }
     try {
-      const c = spawn('node', ['-e', END, SCRIPT, String(Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || adapterMs()), ...inputs], { detached: true, stdio: 'ignore' });
+      const c = spawn('node', ['-e', END, SCRIPT, String(Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || adapterMs()), ...inputs], { detached: true, stdio: 'ignore', ...(serverEnv('') ? { env: serverEnv('') } : {}) });
       c.on('error', err => console.error('bank: sync:', err.message));
       c.unref();
     } catch (err) { console.error('bank: sync:', err.message); }
@@ -171,26 +211,39 @@ function newWorld(ctx) {
 }
 
 function startSweep() {
-  if (adapterMs() !== null) detach('bank: log-sweep:', [SCRIPT, 'log-sweep', '--bg']);
+  if (adapterMs() === null) return;
+  const env = serverEnv('');
+  detach('bank: log-sweep:', [SCRIPT, 'log-sweep', '--bg'], env ? { env } : undefined);
 }
 
 function startBackground(W, sid, cwd) {
-  if (cwd && W.sessions.has(sid) && adapterMs() !== null) detach('bank: backlog sync:', [SCRIPT, 'backlog', 'sync', '--bg'], { cwd });
-  if (cwd && W.sessions.has(sid) && !W.sessions.get(sid).child && !W.bgStarted.has(sid) && adapterMs() !== null) {
+  if (!cwd || !W.sessions.has(sid) || adapterMs() === null) return;
+  const env = serverEnv(sessionHandle(sid));
+  const opts = env ? { cwd, env } : { cwd };
+  detach('bank: backlog sync:', [SCRIPT, 'backlog', 'sync', '--bg'], opts);
+  if (!W.sessions.get(sid).child && !W.bgStarted.has(sid)) {
     W.bgStarted.add(sid);
-    detach('bank: curate:', [SCRIPT, 'curate-bg', '--quiet'], { cwd });
-    detach('bank: audit:', [SCRIPT, 'audit', 'snapshot', '--due', '--bg'], { cwd });
+    detach('bank: curate:', [SCRIPT, 'curate-bg', '--quiet'], opts);
+    detach('bank: audit:', [SCRIPT, 'audit', 'snapshot', '--due', '--bg'], opts);
   }
 }
 
 async function systemText(W, sid) {
   let t = W.sys.get(sid);
-  if (t !== undefined) return t;
+  if (t !== undefined) {
+    const cached = W.sessions.get(sid);
+    if (isServer() && !cached?.subagent && readSessionHandle(sid) !== (cached?.handle || '')) {
+      W.sessions.delete(sid);
+      W.sys.delete(sid);
+    } else {
+      return t;
+    }
+  }
   const { dir: cwd, child, context } = await W.session(sid), worker = child;
   startBackground(W, sid, cwd);
   const names = Array.isArray(context) ? context : ['glossary', 'protocol', 'rules', 'skills'];
-  const sync = worker ? undefined : bank(cwd, undefined, 'skills-sync');
-  const parts = await Promise.all(worker && !Array.isArray(context) ? [bank(cwd, undefined, 'context', 'subagent', '--cli', 'opencode')] : names.map(c => bank(cwd, undefined, 'context', c, ...(c === 'rules' ? ['--global'] : []))));
+  const sync = worker ? undefined : W.bank(sid, cwd, undefined, 'skills-sync');
+  const parts = await Promise.all(worker && !Array.isArray(context) ? [W.bank(sid, cwd, undefined, 'context', 'subagent', '--cli', 'opencode')] : names.map(c => W.bank(sid, cwd, undefined, 'context', c, ...(c === 'rules' ? ['--global'] : []))));
   await sync;
   t = parts.filter(Boolean).join('\n\n');
   if (W.sessions.has(sid)) W.sys.set(sid, t);
@@ -202,7 +255,7 @@ async function subagentStart(W, e) {
     const s = await W.session(e.sessionID);
     if (s.child && !W.subStarted.has(e.sessionID)) {
       W.subStarted.add(e.sessionID);
-      const v = verdictOf(await bank(s.dir, { hook_event_name: 'SubagentStart', session_id: e.sessionID, cwd: s.dir, ...W.who(e.sessionID, s) }, 'guard', 'run', 'subagent-start', '--cli', 'opencode'));
+      const v = verdictOf(await W.bank(e.sessionID, s.dir, { hook_event_name: 'SubagentStart', session_id: e.sessionID, cwd: s.dir, ...W.who(e.sessionID, s) }, 'guard', 'run', 'subagent-start', '--cli', 'opencode'));
       if (v.systemMessage) W.tell(v.systemMessage);
       if (v.context) e.system.push({ type: 'text', text: v.context });
     }
@@ -229,7 +282,11 @@ async function hookPrompt(W) {
       if (typeof text !== 'string' || !text) return;
       dump('hook.prompt', { sessionID: e.sessionID, prompt: e.prompt });
       const s = await W.session(e.sessionID);
-      const v = verdictOf(await bank(s.dir, { hook_event_name: 'UserPromptSubmit', session_id: e.sessionID, cwd: s.dir, prompt: text }, 'guard', 'run', 'prompt-submit', '--cli', 'opencode'));
+      const [guardOut] = await Promise.all([
+        W.bank(e.sessionID, s.dir, { hook_event_name: 'UserPromptSubmit', session_id: e.sessionID, cwd: s.dir, prompt: text }, 'guard', 'run', 'prompt-submit', '--cli', 'opencode'),
+        !s.child ? W.bank(e.sessionID, s.dir, { hook_event_name: 'UserPromptSubmit', session_id: e.sessionID, cwd: s.dir, prompt: text }, 'question-chat') : '',
+      ]);
+      const v = verdictOf(guardOut);
       if (v.systemMessage) W.tell(v.systemMessage);
       if (v.kind === 'block') { blocked = new Error(v.text); throw blocked; }
       if (v.context) e.prompt.text = text + '\n\n' + v.context;
@@ -249,7 +306,7 @@ async function hookBeforeTool(W) {
       W.verdicts.delete(e.sessionID);
       const [gitOut, guardOut] = await Promise.all([
         tool === 'Bash' ? bank(undefined, { tool_name: 'Bash', tool_input: { command: input.command }, cwd }, 'git-guard') : '',
-        bank(cwd, { hook_event_name: 'PreToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input), ...W.who(e.sessionID, s) }, 'guard', 'run', 'before-tool', '--cli', 'opencode'),
+        W.bank(e.sessionID, cwd, { hook_event_name: 'PreToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input), ...W.who(e.sessionID, s) }, 'guard', 'run', 'before-tool', '--cli', 'opencode'),
       ]);
       let d; try { d = JSON.parse(gitOut)?.hookSpecificOutput; } catch {}
       if (d?.permissionDecision === 'deny') { blocked = new Error(d.permissionDecisionReason ?? 'git-guard: denied'); throw blocked; }
@@ -275,8 +332,8 @@ async function hookAfterTool(W) {
       const payload = { hook_event_name: 'PostToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input), tool_response, ...W.who(e.sessionID, s) };
       const ledgerResp = e.tool === 'subagent' ? { ...(e.result?.output && typeof e.result.output === 'object' ? e.result.output : {}), ...(e.result?.metadata && typeof e.result.metadata === 'object' ? e.result.metadata : {}) } : tool_response;
       const [guardOut] = await Promise.all([
-        bank(cwd, payload, 'guard', 'run', 'after-tool', '--cli', 'opencode'),
-        tool === 'Bash' || e.tool === 'subagent' ? bank(cwd, { ...payload, tool_response: ledgerResp }, 'ledger-hook', '--cli', 'opencode') : '',
+        W.bank(e.sessionID, cwd, payload, 'guard', 'run', 'after-tool', '--cli', 'opencode'),
+        tool === 'Bash' || e.tool === 'subagent' ? W.bank(e.sessionID, cwd, { ...payload, tool_response: ledgerResp }, 'ledger-hook', '--cli', 'opencode') : '',
       ]);
       const v = verdictOf(guardOut);
       if (v.systemMessage) W.tell(v.systemMessage);
@@ -324,7 +381,7 @@ function watchTurns(W) {
       const p = e.data?.item?.payload, m = p?.metadata;
       if (m?.source === 'subagent' && (m.state === 'completed' || m.state === 'failed')) {
         const s = await W.session(sid);
-        await bank(s.dir, { hook_event_name: 'SubagentStop', session_id: sid, cwd: s.dir, agent_id: m.childID, agent_type: m.agent, status: m.state, last_assistant_message: p?.text ?? '' }, 'ledger-hook', '--cli', 'opencode');
+        await W.bank(sid, s.dir, { hook_event_name: 'SubagentStop', session_id: sid, cwd: s.dir, agent_id: m.childID, agent_type: m.agent, status: m.state, last_assistant_message: p?.text ?? '' }, 'ledger-hook', '--cli', 'opencode');
       }
       continue;
     }
@@ -332,8 +389,7 @@ function watchTurns(W) {
     if (e.type !== 'session.execution.succeeded') continue;
     const s = await W.session(sid);
     if (!s.child) {
-      detach('bank: questions:', [SCRIPT, 'questions-hook'], { cwd: s.dir }, { session_id: sid, cwd: s.dir, hook_event_name: 'opencode' });
-      let res; try { res = JSON.parse(await bank(s.dir, { hook_event_name: 'opencode', session_id: sid, cwd: s.dir, tokens: W.lastTokens.get(sid) }, 'context-check')); } catch {}
+      let res; try { res = JSON.parse(await W.bank(sid, s.dir, { hook_event_name: 'opencode', session_id: sid, cwd: s.dir, tokens: W.lastTokens.get(sid) }, 'context-check')); } catch {}
       const extra = res?.hookSpecificOutput?.additionalContext;
       if (extra) W.guards.set(sid, extra); else W.guards.delete(sid);
     }

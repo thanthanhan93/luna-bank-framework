@@ -1,5 +1,6 @@
 // PreToolUse Bash guard: blocks `orca orchestration worker-start` when its resolved spec carries no `prompts/agents/<role>.md` line whose role exists in `prompts/agents/*.md` (or `/lead <item-id>` / `prompts/commands/lead/SKILL.md`). Used by: guard dispatcher.
-import { readdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
@@ -10,6 +11,8 @@ const ROLE_LINE_RE = /prompts\/agents\/([a-z0-9-]+)\.md/gi;
 const LEAD_CMD_RE = /prompts\/commands\/lead\/SKILL\.md/i;
 const LEAD_SLASH_RE = /^[ \t]*\/lead[ \t]+[a-z0-9][a-z0-9_-]*/im;
 const ENV_ASSIGN_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
+const WORKTREE_SCOPED_ROLES = new Set(['implementer', 'reviewer']);
+const PROBE_TIMEOUT_MS = 5000;
 
 function extractHeredocs(cmd) {
   const lines = String(cmd ?? '').split(/\r?\n/);
@@ -184,18 +187,90 @@ function resolveSpec(seg, prevSeg, heredocs, cwd) {
 
 function evaluateSpec(specText, roles) {
   const text = String(specText ?? '');
-  if (LEAD_CMD_RE.test(text) || LEAD_SLASH_RE.test(text)) return { fire: false };
   const matches = [...text.matchAll(ROLE_LINE_RE)];
+  const valid = matches.map(m => m[1].toLowerCase()).filter(r => roles.has(r));
+  if (valid.length > 0) return { fire: false, scoped: valid.some(r => WORKTREE_SCOPED_ROLES.has(r)) };
+  if (LEAD_CMD_RE.test(text) || LEAD_SLASH_RE.test(text)) return { fire: false, scoped: false };
   if (matches.length === 0) {
     return { fire: true, detail: 'missing prompts/agents/<role>.md reference in worker-start spec' };
-  }
-  for (const m of matches) {
-    if (roles.has(m[1].toLowerCase())) return { fire: false };
   }
   return { fire: true, detail: 'unlisted role in worker-start spec (not in prompts/agents/*.md)' };
 }
 
-export default function check(event) {
+function normalizePath(p) {
+  const abs = resolve(p);
+  try { return realpathSync(abs); } catch { return abs; }
+}
+
+function defaultGitTopLevel(cwd) {
+  try {
+    const out = execFileSync('git', ['-C', cwd || '.', 'rev-parse', '--show-toplevel'], {
+      encoding: 'utf8',
+      timeout: PROBE_TIMEOUT_MS,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    return out ? normalizePath(out) : '';
+  } catch {
+    return '';
+  }
+}
+
+function defaultLookupWorktree(absPath) {
+  let raw = '';
+  try {
+    raw = execFileSync('orca', ['worktree', 'show', '--worktree', `path:${absPath}`, '--json'], {
+      encoding: 'utf8',
+      timeout: PROBE_TIMEOUT_MS,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch (err) {
+    if (err?.code === 'ENOENT' || err?.killed) return null;
+    raw = typeof err?.stdout === 'string' ? err.stdout : '';
+  }
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed?.ok && parsed?.result?.worktree) return parsed.result.worktree;
+    if (parsed && parsed.ok === false) return { notFound: true };
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function evaluateWorktree(rawWt, cwd, deps) {
+  if (!rawWt || !rawWt.startsWith('path:') || !rawWt.slice(5)) {
+    return {
+      fire: true,
+      detail: 'implementer/reviewer requires --worktree path:<p>; run: orca worktree set --worktree path:<p> --parent-worktree current',
+    };
+  }
+  const rawPath = rawWt.slice(5);
+  const wtDir = normalizePath(resolve(cwd || '.', rawPath));
+  const gitTop = typeof deps?.gitTopLevel === 'function' ? deps.gitTopLevel : defaultGitTopLevel;
+  const callerDir = gitTop(cwd || '.');
+  if (!callerDir) return { fire: false };
+  if (wtDir === normalizePath(callerDir)) {
+    return {
+      fire: true,
+      detail: 'cannot use caller worktree; create a child worktree and pass --worktree path:<p>',
+    };
+  }
+  const lookup = typeof deps?.lookupWorktree === 'function' ? deps.lookupWorktree : defaultLookupWorktree;
+  const callerWt = lookup(normalizePath(callerDir));
+  if (!callerWt || callerWt.notFound) return { fire: false };
+  const targetWt = lookup(wtDir);
+  if (!targetWt) return { fire: false };
+  if (targetWt.notFound || !targetWt.parentWorktreeId || targetWt.parentWorktreeId !== callerWt.id) {
+    return {
+      fire: true,
+      detail: 'worktree is not a child of caller; run: orca worktree set --worktree path:<p> --parent-worktree current',
+    };
+  }
+  return { fire: false };
+}
+
+export default function check(event, deps = {}) {
   const e = event && typeof event === 'object' ? event : null;
   if (!e || e.tool_name !== 'Bash') return { fire: false };
   const cmd = typeof e.tool_input?.command === 'string' ? e.tool_input.command : '';
@@ -226,6 +301,10 @@ export default function check(event) {
 
     const verdict = evaluateSpec(spec.text, roles);
     if (verdict.fire) return verdict;
+    if (verdict.scoped) {
+      const wtVerdict = evaluateWorktree(rawWt, cwd, deps);
+      if (wtVerdict.fire) return wtVerdict;
+    }
   }
 
   return { fire: false };

@@ -330,3 +330,44 @@ test('global instructions: 2-hop symlink chain reports conflict and leaves link 
   assert.match(r.stdout, /^conflict ~\/\.gemini\/GEMINI\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
   assert.equal(readlinkSync(geminiMd), claudeMd);
 });
+
+test('opencode setup: links bank-session-handle and idempotently registers ./bank-session-handle in cli.json when present', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const ocDir = join(home, '.config/opencode');
+  const cliJson = join(ocDir, 'cli.json');
+  const linkPath = join(ocDir, 'bank-session-handle');
+  mkdirSync(ocDir, { recursive: true });
+  const env = claudeEnv(home);
+
+  const noCli = run(env, 'setup');
+  assert.equal(noCli.status, 0, noCli.stdout + noCli.stderr);
+  assert.ok(lstatSync(linkPath).isSymbolicLink());
+  assert.equal(realpathSync(linkPath), realpathSync(join(ROOT_DIR, 'adapters/opencode/session-handle')));
+  assert.equal(existsSync(cliJson), false, 'must not create cli.json when absent');
+
+  const initial = { $schema: 'https://opencode.ai/v2/cli.json', plugins: ['./statusline'], theme: { name: 'matrix' } };
+  writeFileSync(cliJson, JSON.stringify(initial, null, 2) + '\n');
+
+  const dry = run(env, 'setup', '--dry');
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /^would update ~\/\.config\/opencode\/cli\.json$/m);
+  assert.deepEqual(JSON.parse(readFileSync(cliJson, 'utf8')), initial);
+
+  const first = run(env, 'setup');
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  assert.match(first.stdout, /^updated ~\/\.config\/opencode\/cli\.json$/m);
+  const updated = JSON.parse(readFileSync(cliJson, 'utf8'));
+  assert.deepEqual(updated, { ...initial, plugins: ['./statusline', './bank-session-handle'] });
+
+  const before = readFileSync(cliJson, 'utf8');
+  const second = run(env, 'setup');
+  assert.equal(second.status, 0, second.stdout + second.stderr);
+  assert.match(second.stdout, /^ok ~\/\.config\/opencode\/cli\.json$/m);
+  assert.equal(readFileSync(cliJson, 'utf8'), before);
+
+  writeFileSync(cliJson, '{bad');
+  const bad = run(env, 'setup');
+  assert.equal(bad.status, 1, bad.stdout + bad.stderr);
+  assert.match(bad.stdout, /^conflict ~\/\.config\/opencode\/cli\.json$/m);
+  assert.equal(readFileSync(cliJson, 'utf8'), '{bad');
+});

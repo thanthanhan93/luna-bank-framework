@@ -56,10 +56,30 @@ function removeClaudeLinks(bankTarget) {
   removeLink(join(HOME, '.claude', 'rules', 'bank'), bankTarget);
 }
 
+const OPENCODE_SESSION_HANDLE_PLUGIN = './bank-session-handle';
+
+/** @param {string} oc */
+function removeOpencodeCliPlugin(oc) {
+  const file = join(oc, 'cli.json');
+  const cfg = tryJson(file);
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg) || !Array.isArray(cfg.plugins)) return;
+  if (!cfg.plugins.includes(OPENCODE_SESSION_HANDLE_PLUGIN)) return;
+  if (DRY) return say('would remove', `${file} ${OPENCODE_SESSION_HANDLE_PLUGIN}`);
+  cfg.plugins = cfg.plugins.filter((/** @type {unknown} */ p) => p !== OPENCODE_SESSION_HANDLE_PLUGIN);
+  try {
+    writeFileSync(file, JSON.stringify(cfg, null, 2) + '\n');
+    say('removed', `${file} ${OPENCODE_SESSION_HANDLE_PLUGIN}`);
+  } catch (e) {
+    console.error(`bank uninstall: failed to update ${file}: ${/** @type {Error} */ (e).message}`);
+  }
+}
+
 function removeOpencodeLinks() {
   const oc = join(HOME, '.config', 'opencode');
   if (!existsSync(oc)) return;
   removeLink(join(oc, 'plugins', 'memory-bank.js'), ROOT);
+  removeLink(join(oc, 'bank-session-handle'), ROOT);
+  removeOpencodeCliPlugin(oc);
   const ocAgents = join(oc, 'agents');
   if (existsSync(ocAgents)) {
     for (const f of readdirSync(ocAgents)) removeLink(join(ocAgents, f), ROOT);

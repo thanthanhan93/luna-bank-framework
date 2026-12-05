@@ -1,0 +1,79 @@
+<!doctype html><html lang=en data-theme=indigo><meta charset=utf-8><title>Memory bank</title>
+<link rel=stylesheet href="/ui/styles/themes.css">
+<link rel=stylesheet href="/ui/styles/base.css">
+<link rel=stylesheet href="/ui/styles/controls.css">
+<link rel=stylesheet href="/ui/styles/files.css">
+<link rel=stylesheet href="/ui/styles/doc.css">
+<link rel=stylesheet href="/ui/styles/dashboard.css">
+<link rel=stylesheet href="/ui/styles/guards.css">
+<link rel=stylesheet href="/ui/styles/kanban.css">
+<link rel=stylesheet href="/ui/styles/responsive.css">
+<header id=hdr>
+  <div class=brand>
+    <h1 id=home style="cursor:pointer" title="Back to dashboard">Memory bank</h1>
+    <span id=bpath></span>
+  </div>
+  <nav class="views" id="views" aria-label="View">
+    <button type="button" data-view="dash">Dashboard</button>
+    <button type="button" data-view="files">Files</button>
+    <button type="button" data-view="kanban">Kanban</button>
+    <button type="button" data-view="guards">Guards</button>
+    <button type="button" data-view="trash">Trash<span id="trash-cnt" class="chip" style="display:none"></span></button>
+    <button type="button" id="measures-btn" style="display:none" title="Audit measures dashboard (opens in a new tab)">Measures</button>
+    <button type="button" id="guide-btn" title="Behavior guide (opens in a new tab)">Guide</button>
+  </nav>
+  <div class="status" id="status-chip" title="Replaces Refresh, dirty and ahead badges. Auto-reloads on tab focus.">
+    <span class="dot" id="status-dot"></span>
+    <span id="status-text">loading...</span>
+    <button type="button" id="status-commit">Commit</button>
+  </div>
+  <div class="theme-wrap">
+    <button type="button" id="theme-btn" title="Theme" aria-label="Theme">◐</button>
+    <div id="theme-pop" class="theme-pop">
+      <button type="button" data-theme="indigo"><span class="sw"><i style="background:#090d16"></i><i style="background:#818cf8"></i></span>Indigo</button>
+      <button type="button" data-theme="light"><span class="sw"><i style="background:#f7f7f8"></i><i style="background:#3b5bdb"></i></span>Light</button>
+      <button type="button" data-theme="dark"><span class="sw"><i style="background:#16161a"></i><i style="background:#6c8cff"></i></span>Dark</button>
+      <button type="button" data-theme="terminal"><span class="sw"><i style="background:#0b0f0b"></i><i style="background:#39d353"></i></span>Terminal</button>
+    </div>
+  </div>
+</header>
+<div id=app>
+  <aside id=l>
+    <div class="panel-head">
+      <button type="button" class="panel-toggle" id="tog" title="Collapse / expand panel ([)">⟨</button>
+      <span class="panel-title">Files</span>
+    </div>
+    <div class="panel-body">
+      <div id=bar>
+        <div id=bar-search>
+          <input id=q placeholder="Filter files, or press Enter for semantic search" autofocus aria-label="Filter path or summary">
+          <button id=sem class=btn title="Semantic search over knowledge/ (meaning-based, not just keywords). Enter also runs it.">Search</button>
+        </div>
+        <div id=kinds class="kinds" aria-label="Filter by kind">
+          <input type="hidden" id="k" value="">
+          <button type="button" class="on" data-val="">All</button>
+          <button type="button" data-val="rules">Rules</button>
+          <button type="button" data-val="skills">Skills</button>
+          <button type="button" data-val="knowledge">Knowledge</button>
+          <button type="button" data-val="docs">Docs</button>
+          <button type="button" data-val="work">Work</button>
+        </div>
+        <div id=bar-filters>
+          <label class=filter-field for=pj><span class=filter-label>Project</span><select id=pj aria-label="Filter by project"><option value="">◎ all projects</option></select></label>
+          <label class=filter-field for=s><span class=filter-label>Sort</span><select id=s aria-label="Sort files"><option value=name>name</option><option value=created selected>created</option><option value=modified>modified</option></select></label>
+        </div>
+        <div id=bar-toggles>
+          <label class=switch-toggle><input type=checkbox id=hd><span class=switch-track aria-hidden=true></span><span>hide dead</span></label>
+          <label class=switch-toggle><input type=checkbox id=uc><span class=switch-track aria-hidden=true></span><span>uncurated only</span></label>
+        </div>
+      </div>
+      <div id=warn role=status></div>
+      <div id=t></div>
+    </div>
+    <div id="l-resize" class="resize-handle" title="Drag to resize"></div>
+  </aside>
+  <main id=r><div class=empty><p class=m>Pick a file on the left to read it.</p></div></main>
+</div>
+<div class="drawer-backdrop" id="kb-backdrop"></div>
+<aside class="drawer" id="kb-drawer" aria-hidden="true"></aside>
+<script type=module src="/ui/main.mjs"></script>

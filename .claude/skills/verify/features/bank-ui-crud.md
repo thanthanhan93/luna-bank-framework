@@ -1,6 +1,6 @@
 # Bank UI CRUD
 
-Bank UI CRUD covers the local `bank ui` web server (`bin/feature/serve.mjs` and `bin/feature/serve.html`): state inspection, security headers, backlog status updates, file deletion to trash, restore, and bank snapshot commits.
+Bank UI CRUD covers the local `bank ui` web server (`bin/feature/serve.mjs` and `bin/feature/ui/`): state inspection, security headers, backlog status updates, file deletion to trash, restore, and bank snapshot commits.
 
 ## Sub-features
 
@@ -13,7 +13,7 @@ Bank UI CRUD covers the local `bank ui` web server (`bin/feature/serve.mjs` and 
 ## How to get to it (user POV)
 
 - Start `node bin/bank.mjs ui [port] [--no-open]` and open `http://127.0.0.1:<PORT>/` in a browser.
-- Key DOM selectors in `bin/feature/serve.html`:
+- Key DOM selectors in `bin/feature/ui/index.html`:
   - Navigation tabs in `#views`: `button[data-view="dash"]`, `button[data-view="files"]`, `button[data-view="kanban"]`, `button[data-view="guards"]`, `button[data-view="trash"]`.
   - Status & commit: `#status-chip`, `#status-text`, `#status-commit` (`Commit` button).
   - Search & filters: `#q` (`aria-label="Filter path or summary"`), `#sem` (`Search` button), `#kinds button[data-val="..."]`, `#pj` (`Filter by project`), `#s` (`Sort files`), `#hd` (`hide dead`), `#uc` (`uncurated only`).

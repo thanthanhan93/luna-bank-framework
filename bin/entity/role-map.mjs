@@ -1,7 +1,7 @@
 // Role map entity: the one owner of Orca terminal-handle -> role registration, polling lookup, miss logging and worker-session tracking under .cache.
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { cfg } from '../infra/config.mjs';
 import { tryJson, writeJson } from '../infra/util.mjs';
@@ -135,6 +135,30 @@ export async function resolveSessionRole({
 }
 
 const SID_RE = /^[A-Za-z0-9_.:-]{4,128}$/;
+
+/** @param {string} [bank] */
+export const sessionHandleDir = (bank = BANK) => join(cacheRoot(bank), 'opencode-session-handles');
+/** @param {string} sid @param {string} [bank] */
+export const sessionHandlePath = (sid, bank = BANK) => (typeof sid === 'string' && SID_RE.test(sid) ? join(sessionHandleDir(bank), `${sid}.json`) : '');
+
+/** @param {string} sid @param {string} handle @param {{ bank?: string, now?: number }} [opts] */
+export function writeSessionHandle(sid, handle, { bank = BANK, now = Date.now() } = {}) {
+  if (typeof sid !== 'string' || !SID_RE.test(sid)) throw new Error(`invalid session id: ${String(sid || '')}`);
+  if (!isValidHandle(handle)) throw new Error(`invalid terminal handle: ${String(handle || '')}`);
+  initCacheDir(bank);
+  const entry = { sessionId: sid, handle, writtenAt: new Date(now).toISOString() };
+  writeJson(sessionHandlePath(sid, bank), entry);
+  return entry;
+}
+
+/** @param {string} sid @param {string} [bank] */
+export function readSessionHandle(sid, bank = BANK) {
+  const file = sessionHandlePath(sid, bank);
+  if (!file) return '';
+  const v = tryJson(file);
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return '';
+  return isValidHandle(v.handle) ? v.handle : '';
+}
 /** @param {unknown} role */
 const isSessionWorkerRole = role => role === 'worker' || isWorkerRole(role);
 
@@ -172,4 +196,49 @@ export function markWorkerSession(sid, bank = BANK, role = '') {
 export function isWorkerSession(sid, bank = BANK) {
   if (typeof sid !== 'string' || !SID_RE.test(sid)) return false;
   return isSessionWorkerRole(readSessionRoles(bank).get(sid));
+}
+
+/** @param {string} proj @param {string} [bank] */
+export const dispatcherRolePath = (proj, bank = BANK) => join(cacheRoot(bank), 'roles', proj, 'dispatcher');
+
+/** @param {string} proj @param {string} [bank] */
+export const dispatcherSessionPath = (proj, bank = BANK) => join(cacheRoot(bank), 'roles', proj, 'dispatcher-session.json');
+
+/** @param {NodeJS.ProcessEnv} [env] */
+export const sessionIdFromEnv = (env = process.env) => String(env.CLAUDE_CODE_SESSION_ID || '').trim();
+
+/** @param {string} proj @param {string} [bank] */
+export function readDispatcherRole(proj, bank = BANK) {
+  if (!proj) return '';
+  const file = dispatcherRolePath(proj, bank);
+  if (!existsSync(file)) return '';
+  const first = readFileSync(file, 'utf8').split(/\r?\n/)[0]?.trim() || '';
+  return first;
+}
+
+/** @param {string} proj @param {string} [bank] */
+export function readDispatcherSession(proj, bank = BANK) {
+  if (!proj) return null;
+  const v = tryJson(dispatcherSessionPath(proj, bank));
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  return {
+    sessionId: typeof v.sessionId === 'string' ? v.sessionId.trim() : '',
+    address: typeof v.address === 'string' ? v.address.trim() : '',
+    registeredAt: typeof v.registeredAt === 'string' ? v.registeredAt : '',
+  };
+}
+
+/** @param {string} proj @param {{ address: string, sessionId?: string, bank?: string, now?: number }} opts */
+export function writeDispatcherRegistration(proj, { address, sessionId = '', bank = BANK, now = Date.now() }) {
+  if (!proj || typeof proj !== 'string') throw new Error('project name required');
+  const cleanAddr = String(address || '').trim();
+  if (!cleanAddr) throw new Error('dispatcher address required');
+  const cleanSid = String(sessionId || '').trim();
+  initCacheDir(bank);
+  const roleFile = dispatcherRolePath(proj, bank);
+  mkdirSync(dirname(roleFile), { recursive: true });
+  writeFileSync(roleFile, `${cleanAddr}\n`);
+  const rec = { sessionId: cleanSid, address: cleanAddr, registeredAt: new Date(now).toISOString() };
+  writeJson(dispatcherSessionPath(proj, bank), rec);
+  return rec;
 }

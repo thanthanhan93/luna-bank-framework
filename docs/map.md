@@ -29,13 +29,13 @@ Data is Markdown files in a separate git repo, the bank; this repo holds code, a
 Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 
 - `SessionStart`: 3 hook groups (`context glossary` + `context protocol` + `guard run subagent-start`, `context rules` + `context skills`, and `skills-sync`/`log-sweep --bg`/`backlog sync --bg`/`audit snapshot --due --bg`/`curate-bg`); role-gated via `ORCA_TERMINAL_HANDLE` or bot home `~/.orca/bots/<Name>` → [Hooks and Sessions](map/hooks-and-sessions.md).
-- `UserPromptSubmit` and `Stop`: `context-check` token warning and 10th-turn `turnNudge()`, plus `guard run` → [Hooks and Sessions](map/hooks-and-sessions.md).
+- `UserPromptSubmit` and `Stop`: `context-check` token warning and 10th-turn `turnNudge()`, `question-chat` chat-answer parser (`UserPromptSubmit`), plus `guard run` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `SubagentStart`: `guard run subagent-start` and `context subagent` (project rules + skills) → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `PreCompact`: `log-stub`, `context-check` (clears marker, prints `COMPACT_NOTE`), and `guard run pre-compact` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `PreToolUse`: `git-guard` (JSON `permissionDecision: deny` or worktree claim reminder) and `guard run before-tool` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `PostToolUse`: `ledger-hook` (`dispatch`/`unit:done`/`review`/`pr:open` on `Agent|Bash`) and `guard run after-tool` (declared guards, e.g. `pull-main` nudge) → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `SubagentStop`: `ledger-hook` (`unit:done`/`review` ledger rows) → [Hooks and Sessions](map/hooks-and-sessions.md).
-- `SessionEnd`: `log-stub` (writes `-stub-<sid8>.md` with signals, turns, files, bank items) then `sync --bg` → [Hooks and Sessions](map/hooks-and-sessions.md).
+- `SessionEnd`: `log-stub` (writes `-stub-<sid8>.md` with signals, turns, files, bank items) then `sync --bg`, plus `question-close` (settles open questions of the ended session as `session đóng`) → [Hooks and Sessions](map/hooks-and-sessions.md).
 - /log, /handoff, /overview: agent writes to `bank:work/<p>/log/*.md` and `bank:knowledge/<p>/overview.md` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `bank handoff add|remove|list`: atomic `CURRENT_HANDOFF.md` pending-handoff registry edits.
 - `bank ledger [add]`: append-only per-project action ledger (`bin/entity/action-ledger.mjs`, `bin/feature/ledger.mjs`, `bin/cmd/ledger.mjs`); read filters `--item`, `--since`, `--actor` and joins PRs on commits via `bin/infra/gh.mjs`.
@@ -43,7 +43,7 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 - /curate: `prep` → `curate-extractor` → `validate` → `grep`/`inputs` → `curate-writer` & `curate-drafter` → `verify` → `apply` → `commit` (run dir `bank:.cache/curate/<run>/`) → [Curate](map/curate.md).
 - Backlog: `add`, `status`, `assign`, `comment`, `todo`, `show`, `claim`, `done`, `sync [--bg]` → [Backlog and Orchestration](map/backlog-and-orchestrate.md).
 - `bank setup`: bank skeleton, symlinks, `pstack` pin/playbooks/sheets, Orca bot `SOUL.md` from behaviour files and bot memory in bank `work/global/bots/<name>/` (`bin/feature/setup-bots.mjs`, `bin/entity/bot.mjs`), `graphify`, git hooks → [Hooks and Sessions](map/hooks-and-sessions.md).
-- `bank ui`: local web UI (`bin/feature/serve.mjs` + `bin/feature/serve.html`), Kanban, search, Bank check, Session context, Guards, trash → [Bank UI](map/bank-ui.md).
+- `bank ui`: local web UI (`bin/feature/serve.mjs` + `bin/feature/ui/index.html`, `bin/feature/ui/main.mjs`, `ui/core/`, `ui/views/`, `ui/styles/`), Kanban, search, Bank check, Session context, Guards, trash → [Bank UI](map/bank-ui.md).
 - opencode: `adapters/opencode/bank.js` spawns `bin/bank.mjs` per event → [Hooks and Sessions](map/hooks-and-sessions.md).
 
 ## Data and storage layout

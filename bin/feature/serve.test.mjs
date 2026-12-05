@@ -5,10 +5,21 @@ import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { request } from 'node:http';
 import { once } from 'node:events';
-import vm from 'node:vm';
-import { runInNewContext } from 'node:vm';
 import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, spawnBank } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
+import * as uiState from './ui/core/state.mjs';
+import * as uiFilesCore from './ui/core/files.mjs';
+import * as uiFilesView from './ui/views/files.mjs';
+import * as uiDashboardView from './ui/views/dashboard.mjs';
+import * as uiGuardsView from './ui/views/guards.mjs';
+import * as uiTrashView from './ui/views/trash.mjs';
+import * as uiKanbanState from './ui/core/kanban-state.mjs';
+import * as uiKanbanCore from './ui/core/kanban.mjs';
+import * as uiKanbanSidebar from './ui/views/kanban/sidebar.mjs';
+import * as uiKanbanDrawer from './ui/views/kanban/drawer.mjs';
+import * as uiKanbanCard from './ui/views/kanban/card.mjs';
+import * as uiKanbanBoard from './ui/views/kanban/board.mjs';
+import { ask } from '../entity/question.mjs';
 
 let putAge = 0;
 /** @param {string} root @param {string} rel @param {string} s @param {number} [age] */
@@ -19,8 +30,74 @@ const put = (root, rel, s, age = putAge) => mkput(age)(root, rel, s);
 const unpackState = s => ({ ...s, files: s.files.map(([dir, name, flags, rest]) => ({ ...rest, p: s.dirs[dir] + "/" + name, tracked: !!(flags & 1), ...((flags & 6) ? { curated: !!(flags & 2) } : {}) })) });
 
 const SCRIPT = new URL('./serve.mjs', import.meta.url).pathname;
-const SERVE_HTML = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
-const SERVE_SCRIPT = new vm.Script(SERVE_HTML.slice(SERVE_HTML.indexOf('<script>') + 8, SERVE_HTML.lastIndexOf('</script>')));
+const INDEX_HTML = readFileSync(new URL('./ui/index.html', import.meta.url), 'utf8');
+const MAIN_SRC = () => readFileSync(new URL('./ui/main.mjs', import.meta.url), 'utf8');
+const SERVE_CSS = () => [...INDEX_HTML.matchAll(/<link\s+rel=stylesheet\s+href="(\/ui\/styles\/[^"]+)"/g)]
+  .map(([, href]) => readFileSync(new URL(`.${href}`, import.meta.url), 'utf8'))
+  .join('\n');
+const REAL_FETCH = globalThis.fetch;
+const REAL_DATE = globalThis.Date;
+const GLOBAL_KEYS = ['document', 'window', 'localStorage', 'location', 'history', 'fetch', 'confirm', 'alert', 'Date', 'Event', 'setInterval'];
+/** @type {Map<string, PropertyDescriptor | undefined>} */
+const BASELINE_GLOBALS = new Map(GLOBAL_KEYS.map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+const restoreGlobals = () => {
+  for (const [k, desc] of BASELINE_GLOBALS) {
+    if (desc) Object.defineProperty(globalThis, k, desc);
+    else Reflect.deleteProperty(globalThis, k);
+  }
+};
+const resetUiState = () => {
+  const { ui } = uiState;
+  ui.S = { files: [], trash: [], kinds: [] };
+  ui.cur = null;
+  ui.raw = false;
+  ui.semHits = null;
+  ui.fromTree = false;
+  ui.fromDash = false;
+  ui.fromKanban = false;
+  ui.opened = new Set(['#open']);
+  ui.$ = (id) => /** @type {any} */ (globalThis).document.getElementById(id);
+  ui.api = (path, method = 'GET') => fetch(path, { method, headers: method === 'GET' ? {} : { 'x-bank': '1' } });
+  uiFilesView.init({});
+  uiDashboardView.init({});
+  uiGuardsView.init({});
+  uiTrashView.init({});
+  const { kb } = uiKanbanState;
+  kb.quotaState = { data: null, error: null, fetchedAt: 0, inFlight: null };
+  kb.questionsState = { data: null, error: null, fetchedAt: 0, inFlight: null };
+  kb.drawerPath = null;
+  kb.drawerParsed = null;
+  kb.commentOrder = 'newest';
+  kb.authorFilter = 'all';
+  kb.expandedTodos = new Set();
+  kb.openWorkerBoxes = new Set();
+  kb.pendingBlockedPrompt = null;
+  kb.kanbanState = { cols: {}, group: 'parent', parent: '', stale: false, sidebarOpen: false, sidebarTab: 'questions' };
+  kb.kanbanBank = null;
+  kb.showAllDone = false;
+  kb.lastSidebarNarrow = false;
+  uiKanbanSidebar.init({});
+  uiKanbanBoard.init({});
+  uiKanbanDrawer.init({});
+  uiKanbanCard.init({});
+};
+let runSeq = 0;
+/** @param {Record<string, unknown>} env */
+const runPage = async (env) => {
+  const g = /** @type {Record<string, unknown>} */ (globalThis);
+  for (const [k, v] of Object.entries(env)) {
+    if (v !== undefined) g[k] = v;
+  }
+  resetUiState();
+  g.setInterval = () => 0;
+  try {
+    await import(new URL(`./ui/main.mjs?run=${++runSeq}`, import.meta.url).href);
+  } finally {
+    const desc = BASELINE_GLOBALS.get('setInterval');
+    if (desc) Object.defineProperty(globalThis, 'setInterval', desc);
+    else Reflect.deleteProperty(globalThis, 'setInterval');
+  }
+};
 /** @param {number} port @param {string} path @param {string} host */
 const raw = (port, path, host) => new Promise((ok, no) => request({ port, path, headers: { host } }, r => { r.resume(); ok(r.statusCode); }).on('error', no).end());
 
@@ -191,9 +268,7 @@ test('serve: /api/dashboard serves the newest generated dashboard html per proje
   assert.equal((await fetch(base + '/api/dashboard')).status, 400);
 });
 
-test('serve.html: Measures header button opens /api/dashboard for the newest dashboard project in a new tab and hides without one', () => {
-  const html = serveHtml();
-  const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>')).replace(/\bload\(\);\s*$/, '');
+test('ui: Measures header button opens /api/dashboard for the newest dashboard project in a new tab and hides without one', async () => {
   /** @param {string} tag @param {string} [id] */
   const makeNode = (tag, id = '') => {
     const node = {
@@ -204,16 +279,19 @@ test('serve.html: Measures header button opens /api/dashboard for the newest das
       value: '',
       checked: false,
       style: /** @type {Record<string, string>} */ ({}),
-      children: [],
+      children: /** @type {unknown[]} */ ([]),
       attrs: /** @type {Record<string, string>} */ ({}),
       onclick: /** @type {(() => void) | null} */ (null),
+      get firstChild() { return node.children[0] || null; },
       classList: { toggle() {}, add() {}, remove() {} },
       /** @param {string} k @param {unknown} v */
       setAttribute(k, v) { node.attrs[k] = String(v); },
       /** @param {string} k */
       getAttribute(k) { return node.attrs[k] ?? null; },
-      append() {},
-      replaceChildren() {},
+      /** @param {...unknown} xs */
+      append(...xs) { for (const x of xs) if (x != null && x !== false) node.children.push(x); },
+      /** @param {...unknown} xs */
+      replaceChildren(...xs) { node.children = []; node.append(...xs); },
       querySelectorAll() { return []; },
       querySelector() { return null; },
       dispatchEvent() {},
@@ -222,45 +300,75 @@ test('serve.html: Measures header button opens /api/dashboard for the newest das
   };
   const btn = makeNode('button', 'measures-btn');
   const ids = new Map([['measures-btn', btn]]);
-  const ctx = vm.createContext({
+  /** @type {{ bank: string, dirs: string[], files: Array<[number, string, number]>, trash: unknown[], kinds: unknown[] }} */
+  let statePayload = { bank: '/bank', dirs: ['knowledge/p'], files: [[0, 'note.md', 0]], trash: [], kinds: [] };
+  const pending = new Set();
+  /** @template T @param {Promise<T>} p @returns {Promise<T>} */
+  const track = p => { const w = Promise.resolve(p).finally(() => pending.delete(w)); pending.add(w); return p; };
+  const settle = async () => {
+    for (let i = 0; i < 30; i++) {
+      await new Promise(r => setImmediate(r));
+      if (!pending.size) { await new Promise(r => setImmediate(r)); if (!pending.size) return; }
+      await Promise.allSettled([...pending]);
+    }
+  };
+  /** @type {{ open?: (u: string, t: string, rel: string) => void }} */
+  const win = {};
+  const env = {
     document: {
+      documentElement: { dataset: /** @type {Record<string, string>} */ ({}) },
       /** @param {string} id */
       getElementById: id => ids.get(id) || makeNode('div', id),
       /** @param {string} tag */
       createElement: tag => makeNode(tag),
     },
-    window: {},
+    window: win,
     location: { hash: '' },
     localStorage: { getItem: () => null, setItem() {} },
-    fetch: async () => ({ ok: false, json: async () => ({ files: [], trash: [], kinds: [] }) }),
+    /** @param {string} u */
+    fetch: u => track(Promise.resolve({
+      ok: true,
+      json: () => track(Promise.resolve(
+        u === '/api/state' ? statePayload : u === '/api/refs' ? { refs: {} } : {}
+      )),
+    })),
     Event: class Event {
       /** @param {string} t */
       constructor(t) { this.type = t; }
     },
-    encodeURIComponent,
-    Set, Map, Array, Object, String, Number, Boolean, RegExp, JSON, Date, Math,
-  });
-  vm.runInContext(script, ctx);
+  };
+  try {
+    await runPage(env);
+    await settle();
+    assert.equal(btn.style.display, 'none');
+    assert.equal(btn.onclick, null);
 
-  vm.runInContext(`S = { files: [{ p: 'knowledge/p/note.md' }] }; syncMeasures();`, ctx);
-  assert.equal(btn.style.display, 'none');
-  assert.equal(btn.onclick, null);
-
-  /** @type {unknown[]} */
-  const opened = [];
-  /** @param {string} u @param {string} t @param {string} rel */
-  ctx.window.open = (u, t, rel) => opened.push([u, t, rel]);
-  vm.runInContext(`S = { files: [
-    { p: 'knowledge/p/note.md' },
-    { p: 'work/a/docs/audit-measures-dashboard/2026-11-20-audit-measures-dashboard.html' },
-    { p: 'work/p/docs/audit-measures-dashboard/2026-11-26-audit-measures-dashboard.html' },
-    { p: 'work/p/docs/audit-measures-dashboard/2026-11-26-not-a-dashboard.html' },
-  ] }; syncMeasures();`, ctx);
-  assert.equal(btn.style.display, '');
-  assert.equal(typeof btn.onclick, 'function');
-  assert.ok(btn.onclick);
-  /** @type {() => void} */ (btn.onclick)();
-  assert.deepEqual(opened, [['/api/dashboard?project=p', '_blank', 'noopener']]);
+    /** @type {unknown[]} */
+    const opened = [];
+    win.open = (u, t, rel) => opened.push([u, t, rel]);
+    statePayload = {
+      bank: '/bank',
+      dirs: ['knowledge/p', 'work/a/docs/audit-measures-dashboard', 'work/p/docs/audit-measures-dashboard'],
+      files: [
+        [0, 'note.md', 0],
+        [1, '2026-11-20-audit-measures-dashboard.html', 0],
+        [2, '2026-11-26-audit-measures-dashboard.html', 0],
+        [2, '2026-11-26-not-a-dashboard.html', 0],
+      ],
+      trash: [],
+      kinds: [],
+    };
+    await runPage(env);
+    await settle();
+    assert.equal(btn.style.display, '');
+    assert.equal(typeof btn.onclick, 'function');
+    assert.ok(btn.onclick);
+    /** @type {() => void} */ (btn.onclick)();
+    assert.deepEqual(opened, [['/api/dashboard?project=p', '_blank', 'noopener']]);
+  } finally {
+    await settle().catch(() => {});
+    restoreGlobals();
+  }
 });
 
 test('serve: state flags curated/dead/done', async () => {
@@ -573,10 +681,9 @@ test('serve: backlog files carry frontmatter kind; unknown kind, legacy fix- id 
   assert.equal(byP['work/p/docs/x/2026-01-01-y-plan.md'].kind, undefined);
 });
 
-test('serve.html: workType supports draft and preserves historical doc types', () => {
-  const html = serveHtml();
-  assert.match(html, /\.chip-t-draft \{/);
-  const workType = runInNewContext(`(${fnSrc(html, 'workType')}\n})`, {});
+test('ui: workType supports draft and preserves historical doc types', async () => {
+  assert.match(SERVE_CSS(), /\.chip-t-draft \{/);
+  const { workType } = uiFilesCore;
   for (const t of ['plan', 'draft', 'proposal', 'spec', 'report', 'design', 'eval', 'audit']) {
     assert.equal(workType(`work/p/docs/x/2026-11-22-y-${t}.md`), t, t);
   }
@@ -587,7 +694,6 @@ test('serve.html: workType supports draft and preserves historical doc types', (
   assert.equal(workType('work/p/backlog/item.md'), 'backlog');
   assert.equal(workType('docs/p/proposals/2026-11-22-x-proposal.md'), '');
 
-  const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>')).replace(/\bload\(\);\s*$/, '');
   /** @param {string} tag @param {string} [id] */
   const makeNode = (tag, id = '') => {
     const node = {
@@ -628,42 +734,44 @@ test('serve.html: workType supports draft and preserves historical doc types', (
     ids.set(id, makeNode('div', id));
   }
   ids.get('s').value = 'created';
-  const ctx = vm.createContext({
-    document: {
-      /** @param {string} id */
-      getElementById: id => ids.get(id) || makeNode('div', id),
-      /** @param {string} tag */
-      createElement: tag => makeNode(tag),
-    },
-    window: {},
-    location: { hash: '' },
-    localStorage: { getItem: () => null, setItem() {} },
-    fetch: async () => ({ ok: false, json: async () => ({ files: [], trash: [], kinds: [] }) }),
-    Event: class Event {
-      /** @param {string} t */
-      constructor(t) { this.type = t; }
-    },
-    encodeURIComponent,
-    Set, Map, Array, Object, String, Number, Boolean, RegExp, JSON, Date, Math,
-  });
-  vm.runInContext(script, ctx);
-  vm.runInContext(`S = ${JSON.stringify({ bank: '/bank', curate: '', files: [] })};`, ctx);
-  const rows = vm.runInContext(`[
-    row({ p: 'work/p/docs/x/2026-11-22-y-draft.md', dir: 'work/p/docs/x', summary: '', created: '2026-11-22', mtime: '2026-11-22' }, false),
-    row({ p: 'work/p/docs/x/2026-11-22-y-proposal.md', dir: 'work/p/docs/x', summary: '', created: '2026-11-22', mtime: '2026-11-22' }, false),
-  ]`, ctx);
-  /** @param {any} n @param {(n: any) => boolean} pred @param {any[]} [out] */
-  const walk = (n, pred, out = []) => {
-    if (pred(n)) out.push(n);
-    for (const c of n.children || []) walk(c, pred, out);
-    return out;
-  };
-  const chipTexts = Array.from(rows).flatMap(r => walk(r, n => typeof n.className === 'string' && n.className.split(/\s+/).includes('chip-t')))
-    .map(c => [c.className, c.textContent]);
-  assert.deepEqual(chipTexts, [
-    ['chip chip-t chip-t-draft', 'draft'],
-    ['chip chip-t chip-t-proposal', 'proposal'],
-  ]);
+  try {
+    await runPage({
+      document: {
+        documentElement: { dataset: /** @type {Record<string, string>} */ ({}) },
+        /** @param {string} id */
+        getElementById: id => ids.get(id) || makeNode('div', id),
+        /** @param {string} tag */
+        createElement: tag => makeNode(tag),
+      },
+      window: {},
+      location: { hash: '' },
+      localStorage: { getItem: () => null, setItem() {} },
+      fetch: () => new Promise(() => {}),
+      Event: class Event {
+        /** @param {string} t */
+        constructor(t) { this.type = t; }
+      },
+    });
+    uiState.ui.S = { bank: '/bank', curate: '', files: [], trash: [], kinds: [] };
+    const rows = [
+      uiFilesView.row(/** @type {any} */ ({ p: 'work/p/docs/x/2026-11-22-y-draft.md', dir: 'work/p/docs/x', summary: '', created: '2026-11-22', mtime: '2026-11-22' }), false),
+      uiFilesView.row(/** @type {any} */ ({ p: 'work/p/docs/x/2026-11-22-y-proposal.md', dir: 'work/p/docs/x', summary: '', created: '2026-11-22', mtime: '2026-11-22' }), false),
+    ];
+    /** @param {any} n @param {(n: any) => boolean} pred @param {any[]} [out] */
+    const walk = (n, pred, out = []) => {
+      if (pred(n)) out.push(n);
+      for (const c of n.children || []) walk(c, pred, out);
+      return out;
+    };
+    const chipTexts = Array.from(rows).flatMap(r => walk(r, n => typeof n.className === 'string' && n.className.split(/\s+/).includes('chip-t')))
+      .map(c => [c.className, c.textContent]);
+    assert.deepEqual(chipTexts, [
+      ['chip chip-t chip-t-draft', 'draft'],
+      ['chip chip-t chip-t-proposal', 'proposal'],
+    ]);
+  } finally {
+    restoreGlobals();
+  }
 });
 
 test('serve: /api/state reports closed PR drift on review with worktree, no drift on running review-fix loop, and worktree missing drift', async () => {
@@ -692,9 +800,7 @@ test('serve: /api/state reports closed PR drift on review with worktree, no drif
   assert.equal(byId('run-nowt').pr, 16);
 });
 
-test('serve.html: dashboard Open work displays drift chips alongside status chips', () => {
-  const html = serveHtml();
-  const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>')).replace(/\bload\(\);\s*$/, '');
+test('ui: dashboard Open work displays drift chips alongside status chips', async () => {
   /** @param {string} tag @param {string} [id] */
   const makeNode = (tag, id = '') => {
     const node = {
@@ -727,70 +833,75 @@ test('serve.html: dashboard Open work displays drift chips alongside status chip
   for (const id of ['q', 'k', 'pj', 's', 'hd', 'uc', 'bpath', 'cnt', 'dirty', 'ahead', 'warn', 't', 'r', 'kinds', 'guardsBtn', 'refreshBtn']) {
     ids.set(id, makeNode('div', id));
   }
-  const ctx = vm.createContext({
-    document: {
-      /** @param {string} id */
-      getElementById: id => ids.get(id) || makeNode('div', id),
-      /** @param {string} tag */
-      createElement: tag => makeNode(tag),
-    },
-    window: {},
-    location: { hash: '' },
-    localStorage: { getItem: () => null, setItem() {} },
-    fetch: async () => ({ ok: false, json: async () => ({ files: [], trash: [], kinds: [] }) }),
-    Event: class Event {
-      /** @param {string} t */
-      constructor(t) { this.type = t; }
-    },
-    encodeURIComponent,
-    Set, Map, Array, Object, String, Number, Boolean, RegExp, JSON, Date, Math,
-  });
-  vm.runInContext(script, ctx);
-  vm.runInContext(`S = ${JSON.stringify({
-    bank: '/bank',
-    curate: '',
-    files: [
-      { p: 'work/p/backlog/rev-closed.md', status: 'review', assignee: 'claude', drift: 'closed PR', pr: 12, created: '2026-11-21', mtime: '2026-11-21' },
-      { p: 'work/p/backlog/run-nowt.md', status: 'running', assignee: 'opencode', drift: 'worktree missing', pr: 16, created: '2026-11-20', mtime: '2026-11-20' },
-      { p: 'work/p/backlog/todo-wt.md', status: 'todo', waitsOn: 'other', drift: 'in worktree', created: '2026-11-19', mtime: '2026-11-19' },
-      { p: 'work/p/backlog/run-fix.md', status: 'running', assignee: 'antigravity', drift: '', pr: 15, created: '2026-11-18', mtime: '2026-11-18' },
-    ],
-  })}; dash();`, ctx);
-  /** @param {Record<string, unknown>} n @param {(n: Record<string, unknown>) => boolean} pred @param {Record<string, unknown>[]} [out] */
-  const walk = (n, pred, out = []) => {
-    if (pred(n)) out.push(n);
-    for (const c of /** @type {Record<string, unknown>[]} */ (n.children) || []) walk(c, pred, out);
-    return out;
-  };
-  const items = walk(/** @type {Record<string, unknown>} */ (ids.get('r')), n => typeof n.className === 'string' && n.className.split(' ').includes('dash-item'));
-  /** @param {string} p */
-  const itemByPath = p => /** @type {Record<string, unknown>} */ (items.find(i => /** @type {Record<string, string>} */ (i.attrs)['aria-label'] === p));
-  /** @param {string} p */
-  const chipsOf = p => walk(itemByPath(p), n => typeof n.className === 'string' && n.className.split(' ').includes('chip')).map(c => [c.className, c.textContent]);
+  try {
+    await runPage({
+      document: {
+        documentElement: { dataset: /** @type {Record<string, string>} */ ({}) },
+        /** @param {string} id */
+        getElementById: id => ids.get(id) || makeNode('div', id),
+        /** @param {string} tag */
+        createElement: tag => makeNode(tag),
+      },
+      window: {},
+      location: { hash: '' },
+      localStorage: { getItem: () => null, setItem() {} },
+      fetch: () => new Promise(() => {}),
+      Event: class Event {
+        /** @param {string} t */
+        constructor(t) { this.type = t; }
+      },
+    });
+    uiState.ui.S = /** @type {any} */ ({
+      bank: '/bank',
+      curate: '',
+      trash: [],
+      kinds: [],
+      files: [
+        { p: 'work/p/backlog/rev-closed.md', status: 'review', assignee: 'claude', drift: 'closed PR', pr: 12, created: '2026-11-21', mtime: '2026-11-21' },
+        { p: 'work/p/backlog/run-nowt.md', status: 'running', assignee: 'opencode', drift: 'worktree missing', pr: 16, created: '2026-11-20', mtime: '2026-11-20' },
+        { p: 'work/p/backlog/todo-wt.md', status: 'todo', waitsOn: 'other', drift: 'in worktree', created: '2026-11-19', mtime: '2026-11-19' },
+        { p: 'work/p/backlog/run-fix.md', status: 'running', assignee: 'antigravity', drift: '', pr: 15, created: '2026-11-18', mtime: '2026-11-18' },
+      ],
+    });
+    uiDashboardView.dash();
+    /** @param {Record<string, unknown>} n @param {(n: Record<string, unknown>) => boolean} pred @param {Record<string, unknown>[]} [out] */
+    const walk = (n, pred, out = []) => {
+      if (pred(n)) out.push(n);
+      for (const c of /** @type {Record<string, unknown>[]} */ (n.children) || []) walk(c, pred, out);
+      return out;
+    };
+    const items = walk(/** @type {Record<string, unknown>} */ (ids.get('r')), n => typeof n.className === 'string' && n.className.split(' ').includes('dash-item'));
+    /** @param {string} p */
+    const itemByPath = p => /** @type {Record<string, unknown>} */ (items.find(i => /** @type {Record<string, string>} */ (i.attrs)['aria-label'] === p));
+    /** @param {string} p */
+    const chipsOf = p => walk(itemByPath(p), n => typeof n.className === 'string' && n.className.split(' ').includes('chip')).map(c => [c.className, c.textContent]);
 
-  assert.deepEqual(chipsOf('work/p/backlog/rev-closed.md'), [
-    ['chip ', 'p'],
-    ['chip chip-review', 'review PR 12'],
-    ['chip chip-assignee', '@claude'],
-    ['chip chip-drift', 'drift: closed PR'],
-  ]);
-  assert.deepEqual(chipsOf('work/p/backlog/run-nowt.md'), [
-    ['chip ', 'p'],
-    ['chip chip-running', 'running PR 16'],
-    ['chip chip-assignee', '@opencode'],
-    ['chip chip-drift', 'drift: worktree missing'],
-  ]);
-  assert.deepEqual(chipsOf('work/p/backlog/todo-wt.md'), [
-    ['chip ', 'p'],
-    ['chip chip-todo', 'todo'],
-    ['chip chip-waits-on', 'waits-on: other'],
-    ['chip chip-drift', 'drift: in worktree'],
-  ]);
-  assert.deepEqual(chipsOf('work/p/backlog/run-fix.md'), [
-    ['chip ', 'p'],
-    ['chip chip-running', 'running PR 15'],
-    ['chip chip-assignee', '@antigravity'],
-  ]);
+    assert.deepEqual(chipsOf('work/p/backlog/rev-closed.md'), [
+      ['chip ', 'p'],
+      ['chip chip-review', 'review PR 12'],
+      ['chip chip-assignee', '@claude'],
+      ['chip chip-drift', 'drift: closed PR'],
+    ]);
+    assert.deepEqual(chipsOf('work/p/backlog/run-nowt.md'), [
+      ['chip ', 'p'],
+      ['chip chip-running', 'running PR 16'],
+      ['chip chip-assignee', '@opencode'],
+      ['chip chip-drift', 'drift: worktree missing'],
+    ]);
+    assert.deepEqual(chipsOf('work/p/backlog/todo-wt.md'), [
+      ['chip ', 'p'],
+      ['chip chip-todo', 'todo'],
+      ['chip chip-waits-on', 'waits-on: other'],
+      ['chip chip-drift', 'drift: in worktree'],
+    ]);
+    assert.deepEqual(chipsOf('work/p/backlog/run-fix.md'), [
+      ['chip ', 'p'],
+      ['chip chip-running', 'running PR 15'],
+      ['chip chip-assignee', '@antigravity'],
+    ]);
+  } finally {
+    restoreGlobals();
+  }
 });
 
 test('serve: GET /api/guards lists guards with counts, fm and body; read-only', async () => {
@@ -823,18 +934,23 @@ test('serve: GET /api/guards lists guards with counts, fm and body; read-only', 
   assert.equal(solo.runs, 0); assert.equal(solo.fires, 0); assert.equal(solo.errors, 0); assert.equal(solo.last, '-');
 });
 
-const serveHtml = () => SERVE_HTML;
+const serveHtml = () => INDEX_HTML;
 /** @param {string} html @param {string} name */
-const fnSrc = (html, name) => { const at = html.indexOf(`function ${name}`); assert.ok(at > 0, `${name} exists`); return html.slice(at, html.indexOf('\n}\n', at)); };
+const fnSrc = (html, name) => {
+  const at = html.indexOf(`function ${name}`);
+  assert.ok(at > 0, `${name} exists`);
+  const end = html.indexOf('\n}\n', at);
+  return html.slice(at, end === -1 ? html.length : end);
+};
 
-test('serve.html: #guards routes to the guards view grouped by moment with closed declarations, not on dashboard or tabs', async () => {
+test('ui: #guards routes to the guards view grouped by moment with closed declarations, not on dashboard or tabs', async () => {
   const { bank, base } = useBank();
   putGuard(bank, 'global', 'g-blk', { fm: { event: 'before-tool', effect: 'block', behaviour: 'block rm' }, body: 'stop rm' });
   putGuard(bank, 'p', 'g-inj', { fm: { event: 'prompt-submit', effect: 'inject', behaviour: 'inject hint' }, body: 'remember hint' });
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
 
     const viewsEl = dom.byId.get('views');
@@ -860,17 +976,17 @@ test('serve.html: #guards routes to the guards view grouped by moment with close
     assert.equal(decls.length, 2);
     for (const d of decls) assert.equal(d.open, false, 'declaration closed by default');
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
-test('serve.html: Subagents is one compact row, switches keep their aria-labels', async () => {
+test('ui: Subagents is one compact row, switches keep their aria-labels', async () => {
   const { bank, base } = useBank();
   put(bank, 'rules/global/r.md', 'rule one\n');
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
 
     const r = dom.byId.get('r');
@@ -895,7 +1011,7 @@ test('serve.html: Subagents is one compact row, switches keep their aria-labels'
     assert.deepEqual(updatedSub.map(b => b.getAttribute('aria-checked')), ['true', 'false']);
     assert.equal(r.querySelectorAll('.sub-sw')[1].classList.contains('off'), true);
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
@@ -931,26 +1047,28 @@ test('serve: delete refuses a log or stub in work/<p>/log/, allows other files a
   for (const p of [old, 'work/p/state.md']) assert.equal((await del(p)).status, 204, p);
 });
 
-test('serve.html: Kanban is a view-bar view (not in #kinds), shares /api/state state/flags model, and allows wrapped chips', () => {
+test('ui: Kanban is a view-bar view (not in #kinds), shares /api/state state/flags model, and allows wrapped chips', () => {
   const html = serveHtml();
   const hdr = html.slice(html.indexOf('<header id=hdr>'), html.indexOf('</header>'));
   const tabs = html.slice(html.indexOf('id=kinds'), html.indexOf('</div>', html.indexOf('id=kinds')));
   assert.match(hdr, /<button[^>]*data-view="kanban"[^>]*>\s*Kanban\s*<\/button>/);
   assert.doesNotMatch(tabs, /data-val="kanban"/);
-  assert.match(html, /KANBAN_STATES\s*=\s*\[\s*'triage',\s*'todo',\s*'ready',\s*'running',\s*'review',\s*'blocked',\s*'done'\s*\]/);
-  const fn = fnSrc(html, 'kanbanView');
+  const boardSrc = readFileSync(new URL('./ui/views/kanban/board.mjs', import.meta.url), 'utf8');
+  assert.match(boardSrc, /import\s*\{[^}]*\bKANBAN_STATES\b[^}]*\}\s*from\s*'\.\.\/\.\.\/core\/chips\.mjs'/);
+  const fn = fnSrc(boardSrc, 'kanbanView');
   assert.doesNotMatch(fn, /innerHTML/);
   assert.match(fn, /filterFiles\('kanban'\)/);
   assert.doesNotMatch(fn, /fetch\(|api\(['"]\/api\/(?!state)/);
-  assert.match(fnSrc(html, 'hashFile'), /p === 'kanban'[\s\S]*kanbanView\(/);
-  const chipCss = (html.match(/\.chip\s*\{([^}]*)\}/) || [])[1];
+  assert.match(fnSrc(MAIN_SRC(), 'hashFile'), /p === 'kanban'[\s\S]*kanbanView\(/);
+  const css = SERVE_CSS();
+  const chipCss = (css.match(/\.chip\s*\{([^}]*)\}/) || [])[1];
   assert.ok(chipCss, '.chip rule');
   assert.doesNotMatch(chipCss, /(?:^|[\s;])height:/);
   assert.match(chipCss, /min-height:\s*18px/);
   assert.match(chipCss, /max-width:\s*100%/);
   assert.match(chipCss, /overflow-wrap:\s*anywhere/);
-  assert.match(html, /\.kcard-chips\s*\{[^}]*min-width:\s*0/);
-  const narrowCss = html.slice(html.indexOf('@media (max-width: 800px)'), html.indexOf('@media (prefers-reduced-motion: reduce)'));
+  assert.match(css, /\.d-body\s*\{[^}]*min-width:\s*0/);
+  const narrowCss = css.slice(css.indexOf('@media (max-width: 800px)'), css.indexOf('@media (prefers-reduced-motion: reduce)'));
   assert.match(narrowCss, /#r:has\(>\s*\.kanban\)\s*\{[^}]*align-items:\s*flex-start/);
   assert.match(narrowCss, /\.kanban-board\s*\{[^}]*flex:\s*none/);
 });
@@ -960,7 +1078,7 @@ test('serve.html: Kanban is a view-bar view (not in #kinds), shares /api/state s
  *   tagName: string, id: string, _a: Map<string, string>, _ls: Map<string, Array<(ev: unknown) => void>>,
  *   children: DomNode[], style: Record<string, string>, value: string, checked: boolean, disabled: boolean,
  *   open: boolean, hidden: boolean, tabIndex: number, scrollTop: number, textContent: string, _cls: string, title: string,
- *   href: string, _html?: string, onclick?: ((ev: unknown) => void) | null, onkeydown?: ((ev: unknown) => void) | null, oninput?: (() => void) | null, onchange?: (() => void) | null, className: string,
+ *   href: string, _html?: string, onclick?: ((ev: unknown) => void) | null, onkeydown?: ((ev: unknown) => void) | null, oninput?: (() => void) | null, onchange?: (() => void) | null, ondrop?: ((ev: unknown) => void) | null, className: string,
  *   classList: { _s: Set<string>, _set(c: string): void, add(...xs: string[]): void, remove(...xs: string[]): void, toggle(x: string, f?: boolean): boolean, contains(x: string): boolean },
  *   setAttribute(n: string, v: unknown): void, getAttribute(n: string): string | null,
  *   append(...xs: unknown[]): void, replaceChildren(...xs: unknown[]): void,
@@ -1033,7 +1151,8 @@ function createDom(html, base) {
     if (id) byId.set(id, e);
     return e;
   };
-  const bodyHtml = html.slice(0, html.indexOf('<script>'));
+  const scriptAt = html.indexOf('<script type=module');
+  const bodyHtml = scriptAt === -1 ? html : html.slice(0, scriptAt);
   for (const m of bodyHtml.matchAll(/<([a-zA-Z0-9]+)\b([^>]*\bid=(?:"([^"]+)"|([a-zA-Z0-9_-]+))[^>]*)>/g)) {
     const node = mk(m[1], m[3] || m[4]);
     const al = m[2].match(/\baria-label="([^"]*)"/);
@@ -1076,6 +1195,14 @@ function createDom(html, base) {
       if (target) lbl.append(target);
       barToggles.append(lbl);
     }
+  }
+  const hdr = byId.get('hdr');
+  const h1M = hdr && bodyHtml.match(/<header\b[^>]*>[\s\S]*?<h1\b([^>]*)>([\s\S]*?)<\/h1>/);
+  if (hdr && h1M) {
+    const idM = h1M[1].match(/\bid=(?:"([^"]+)"|([a-zA-Z0-9_-]+))/);
+    const h1 = (idM && byId.get(idM[1] || idM[2])) || mk('h1');
+    h1.textContent = h1M[2].replace(/<[^>]+>/g, '').trim();
+    hdr.append(h1);
   }
   const views = /** @type {DomNode} */ (byId.get('views'));
   for (const m of /** @type {RegExpMatchArray} */ (html.match(/<nav[\s\S]*?<\/nav>/))[0].matchAll(/<button[^>]*data-view="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)) {
@@ -1127,37 +1254,33 @@ function createDom(html, base) {
     dispatchEvent(ev) { for (const fn of docLs.get(ev.type) || []) fn(ev); },
   };
   let nowOffset = 0;
-  const FakeDate = class extends Date { static now() { return Date.now() + nowOffset; } };
-  const ctx = {
-    document: doc, window: win, location,
-    localStorage: {
-      /** @param {string} k */
-      getItem: k => storage.get(k) ?? null,
-      /** @param {string} k @param {unknown} v */
-      setItem: (k, v) => storage.set(k, String(v)),
-    },
-    /** @param {string} p @param {RequestInit} [o] */
-    fetch: (p, o) => {
-      requests.push(p);
-      if (p === '/api/quota') {
-        return track(Promise.resolve({
-          ok: true, status: 200, headers: new globalThis.Headers(),
-          text: () => track(Promise.resolve('{"rows":[],"errors":{}}')),
-          json: () => track(Promise.resolve({ rows: [], errors: {} })),
-        }));
-      }
-      return track(fetch(base + p, o).then(r => ({
-        ok: r.ok, status: r.status, headers: r.headers,
-        text: () => track(r.text()),
-        json: () => track(r.json()),
-      })));
-    },
-    Event: class {
-      /** @param {string} type */
-      constructor(type) { this.type = type; }
-    },
-    confirm: () => true, alert: () => {},
-    encodeURIComponent, decodeURIComponent, encodeURI, URL, Map, Set, Array, Object, String, Number, Boolean, Date: FakeDate, JSON, Math, RegExp, Promise, Error,
+  const FakeDate = class extends REAL_DATE { static now() { return REAL_DATE.now() + nowOffset; } };
+  const FakeEvent = class {
+    /** @param {string} type */
+    constructor(type) { this.type = type; }
+  };
+  const localStorage = {
+    /** @param {string} k */
+    getItem: k => storage.get(k) ?? null,
+    /** @param {string} k @param {unknown} v */
+    setItem: (k, v) => storage.set(k, String(v)),
+  };
+  /** @param {string} p @param {RequestInit} [o] */
+  const defaultFetch = (p, o) => {
+    if (typeof p === 'string' && /^https?:\/\//.test(p)) return REAL_FETCH(p, o);
+    requests.push(p);
+    if (p === '/api/quota') {
+      return track(Promise.resolve({
+        ok: true, status: 200, headers: new globalThis.Headers(),
+        text: () => track(Promise.resolve('{"rows":[],"errors":{}}')),
+        json: () => track(Promise.resolve({ rows: [], errors: {} })),
+      }));
+    }
+    return track(REAL_FETCH(base + p, o).then(r => ({
+      ok: r.ok, status: r.status, headers: r.headers,
+      text: () => track(r.text()),
+      json: () => track(r.json()),
+    })));
   };
   const settled = async () => {
     for (let i = 0; i < 50; i++) {
@@ -1170,14 +1293,32 @@ function createDom(html, base) {
     }
     throw new Error(`pending async work did not settle (${pending.size} remaining)`);
   };
-  return {
-    ctx, byId, win, location, requests, settled,
+  const dom = {
+    byId, win, document: doc, location, localStorage, fetch: defaultFetch, Date: FakeDate, Event: FakeEvent, requests, settled,
     /** @param {number} ms */
     advanceMs: ms => { nowOffset += ms; },
+    async run() {
+      await runPage({
+        document: doc,
+        window: win,
+        location,
+        localStorage,
+        fetch: dom.fetch,
+        confirm: () => true,
+        alert: () => {},
+        Date: dom.Date,
+        Event: dom.Event,
+      });
+    },
+    async dispose() {
+      await settled().catch(() => {});
+      restoreGlobals();
+    },
   };
+  return dom;
 }
 
-test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excludes non-items, and avoids dashboard fetch on search keystrokes', async () => {
+test('ui: Kanban tab renders explicit status lanes, flags, filters, excludes non-items, and avoids dashboard fetch on search keystrokes', async () => {
   const { bank, base } = useBank(), repo = mkrepo('repo', 'main'), wt = join(tmp(), 'wt-one');
   g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat/wt-item');
   const common = g(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir').trim();
@@ -1208,8 +1349,8 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
 
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
 
     const r = /** @type {DomNode} */ (dom.byId.get('r')), t = /** @type {DomNode} */ (dom.byId.get('t'));
@@ -1266,10 +1407,11 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     const openCard = /** @type {DomNode} */ (colCards('blocked').find(c => c.title.endsWith('open-item.md')));
     assert.equal(openCard.getAttribute('aria-label'), null, 'card omits aria-label so details stay exposed');
     const openText = openCard.textAll();
-    assert.match(openText, /waits-on: dep/);
+    assert.match(openText, /⏸ dep/);
     assert.match(colCards('review')[0].textAll(), /PR 42/);
     assert.match(colCards('ready')[0].textAll(), /worktree missing/);
-    assert.match(colCards('ready')[0].textAll(), /gh as of/);
+    assert.equal(colCards('ready')[0].textAll().includes('gh as of'), false);
+    assert.ok(r.querySelector('.gh-warn'), 'board header shows gh sync warning once');
 
     pj.value = 'p'; /** @type {() => void} */ (pj.oninput)();
     assert.deepEqual(r.querySelectorAll('.kanban-col')[5].querySelectorAll('.kcard').map(c => c.title), ['work/p/backlog/open-item.md']);
@@ -1297,8 +1439,8 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     const childDoneCard = /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === `work/p/backlog/done/child-done-${recentDone}.md`));
     assert.equal(childOpenCard.classList.contains('kcard-parent'), false, 'child card has no kcard-parent');
     assert.equal(childDoneCard.classList.contains('kcard-parent'), false, 'done child card has no kcard-parent');
-    assert.match(childOpenCard.textAll(), /↳ epic-one/);
-    assert.match(childDoneCard.textAll(), /↳ epic-one/);
+    assert.equal(childOpenCard.querySelector('.par'), null, '↳ parent omitted while grouping is on');
+    assert.equal(childDoneCard.querySelector('.par'), null, '↳ parent omitted on done card while grouping is on');
 
     let chipStopped = false;
     const hashBeforeChip = dom.location.hash;
@@ -1321,17 +1463,17 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     assert.equal(dom.location.hash, '#kanban');
     assert.equal(r.querySelectorAll('.kanban-col').length, 7);
 
-    /** @type {{ home: () => void }} */ (/** @type {unknown} */ (dom.ctx)).home();
+    /** @type {DomNode} */ (dom.byId.get('home')).click();
     await dom.settled();
     assert.equal(dom.location.hash, '');
     assert.ok(r.querySelector('.dash'), 'dashboard rendered');
     assert.equal(/** @type {DomNode} */ (dom.byId.get('k')).value, '');
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
-test('serve.html: kanban drawer renders sections, timeline controls, owner order pin, breadcrumb, children, and closes on Esc', async () => {
+test('ui: kanban drawer renders sections, timeline controls, owner order pin, breadcrumb, children, and closes on Esc', async () => {
   const { bank, base } = useBank();
   const recentDone = today();
   put(bank, 'knowledge/p/note.md', '---\ncreated: 2026-11-20\n---\n# Note\nPlain knowledge note\n');
@@ -1391,8 +1533,8 @@ test('serve.html: kanban drawer renders sections, timeline controls, owner order
 
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
 
     const r = /** @type {DomNode} */ (dom.byId.get('r'));
@@ -1462,20 +1604,20 @@ test('serve.html: kanban drawer renders sections, timeline controls, owner order
     assert.equal(childRows.length, 2);
     assert.ok(childRows.some(c => c.classList.contains('is-done')));
 
-    dom.ctx.document.dispatchEvent({ type: 'keydown', key: 'Escape' });
+    dom.document.dispatchEvent({ type: 'keydown', key: 'Escape' });
     assert.equal(drawer.classList.contains('open'), false, 'Escape closes drawer');
     assert.equal(drawer.getAttribute('aria-hidden'), 'true');
     assert.equal(r.querySelectorAll('.kanban-col').length, 7, 'board still visible');
 
-    /** @type {{ show: (p: string) => Promise<void> }} */ (/** @type {unknown} */ (dom.ctx)).show('knowledge/p/note.md');
+    uiFilesView.show('knowledge/p/note.md');
     await dom.settled();
     assert.ok(r.querySelector('.doc'), 'non-kanban files still use show()');
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
-test('serve.html: kanban drawer shows done item titles (not slugs) in breadcrumb and children', async () => {
+test('ui: kanban drawer shows done item titles (not slugs) in breadcrumb and children', async () => {
   const { bank, base } = useBank();
   const recentDone = today();
   put(bank, `work/p/backlog/done/done-epic-${recentDone}.md`, [
@@ -1509,8 +1651,8 @@ test('serve.html: kanban drawer shows done item titles (not slugs) in breadcrumb
 
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
 
     const r = /** @type {DomNode} */ (dom.byId.get('r'));
@@ -1537,25 +1679,25 @@ test('serve.html: kanban drawer shows done item titles (not slugs) in breadcrumb
     assert.match(doneChildRow.textAll(), /Done Child Title/, 'done child row displays title');
     assert.doesNotMatch(doneChildRow.textAll(), /done-kid/, 'done child row does not display slug');
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
-test('serve.html: kanban drawer shows error state instead of empty drawer when /api/file fails', async () => {
+test('ui: kanban drawer shows error state instead of empty drawer when /api/file fails', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/backlog/broken-item.md', '---\nkey: LBF-99\nkind: fix\nstatus: ready\n---\n# Broken Item\n');
 
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    const origFetch = dom.ctx.fetch;
-    dom.ctx.fetch = /** @type {typeof origFetch} */ ((p, o) => {
+    dom = createDom(INDEX_HTML, base);
+    const origFetch = dom.fetch;
+    dom.fetch = /** @type {typeof origFetch} */ ((p, o) => {
       if (String(p).startsWith('/api/file?')) {
         return Promise.resolve(/** @type {Awaited<ReturnType<typeof origFetch>>} */ (/** @type {unknown} */ ({ ok: false, status: 500, text: async () => 'boom' })));
       }
       return origFetch(p, o);
     });
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.run();
     await dom.settled();
 
     const r = /** @type {DomNode} */ (dom.byId.get('r'));
@@ -1576,11 +1718,11 @@ test('serve.html: kanban drawer shows error state instead of empty drawer when /
     closeBtn.click();
     assert.equal(drawer.classList.contains('open'), false, 'close button closes error drawer');
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
-test('serve.html: kanban drawer renders numbered Todo checklists', async () => {
+test('ui: kanban drawer renders numbered Todo checklists', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/backlog/numbered-todo.md', [
     '---',
@@ -1602,8 +1744,8 @@ test('serve.html: kanban drawer renders numbered Todo checklists', async () => {
 
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
 
     const r = /** @type {DomNode} */ (dom.byId.get('r'));
@@ -1628,35 +1770,37 @@ test('serve.html: kanban drawer renders numbered Todo checklists', async () => {
     assert.match(/** @type {DomNode} */ (todoItems[0].querySelector('.todo-text')).textAll(), /^Count real ingested sources/);
     assert.match(/** @type {DomNode} */ (todoItems[3].querySelector('.todo-text')).textAll(), /^Refresh the winner table/);
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
-test('serve.html: drawer notes summary resets global summary, drawer code is styled, and theme-pop layers above drawer', () => {
-  const notesSummary = SERVE_HTML.match(/details\.notes-box summary\s*\{([^}]*)\}/)?.[1] || '';
+test('ui: drawer notes summary resets global summary, drawer code is styled, and theme-pop layers above drawer', () => {
+  const css = SERVE_CSS();
+  const notesSummary = css.match(/details\.notes-box summary\s*\{([^}]*)\}/)?.[1] || '';
   assert.match(notesSummary, /position:\s*static/, 'notes summary overrides global sticky positioning');
   assert.match(notesSummary, /background:\s*transparent/, 'notes summary overrides global side-bg');
-  assert.match(SERVE_HTML, /details\.notes-box summary::before\s*\{[^}]*content:\s*none/, 'notes summary disables global chevron pseudo-element');
-  assert.match(SERVE_HTML, /\.drawer code\s*\{[^}]*--code-bg/, 'drawer inline code has code-bg styling');
+  assert.match(css, /details\.notes-box summary::before\s*\{[^}]*content:\s*none/, 'notes summary disables global chevron pseudo-element');
+  assert.match(css, /\.drawer code\s*\{[^}]*--code-bg/, 'drawer inline code has code-bg styling');
 
   /** @param {string} sel */
   const zOf = sel => {
-    const m = SERVE_HTML.match(new RegExp(sel + '\\s*\\{[^}]*z-index:\\s*(\\d+)'));
+    const m = css.match(new RegExp(sel + '\\s*\\{[^}]*z-index:\\s*(\\d+)'));
     return m ? Number(m[1]) : -1;
   };
   assert.ok(zOf('\\.theme-pop') > zOf('\\.drawer'), 'theme-pop z-index is higher than drawer');
   assert.ok(zOf('\\.theme-pop') > zOf('\\.drawer-backdrop'), 'theme-pop z-index is higher than drawer-backdrop');
 });
 
-test('serve.html: drawer notes-box disables flex-shrink inside overflowing flex-column drawer-body', () => {
-  const drawerBody = SERVE_HTML.match(/\.drawer-body\s*\{([^}]*)\}/)?.[1] || '';
+test('ui: drawer notes-box disables flex-shrink inside overflowing flex-column drawer-body', () => {
+  const css = SERVE_CSS();
+  const drawerBody = css.match(/\.drawer-body\s*\{([^}]*)\}/)?.[1] || '';
   assert.match(drawerBody, /flex-direction:\s*column/, 'drawer-body is a flex column');
   assert.match(drawerBody, /overflow-y:\s*auto/, 'drawer-body scrolls vertically on overflow');
-  const notesBox = SERVE_HTML.match(/details\.notes-box\s*\{([^}]*)\}/)?.[1] || '';
+  const notesBox = css.match(/details\.notes-box\s*\{([^}]*)\}/)?.[1] || '';
   assert.match(notesBox, /flex-shrink:\s*0/, 'notes-box must not shrink to 2px border height when drawer-body overflows');
 });
 
-test('serve.html: done parent card under backlog/done matches children without date suffix', async () => {
+test('ui: done parent card under backlog/done matches children without date suffix', async () => {
   const { bank, base } = useBank();
   const recentDone = today();
   put(bank, `work/p/backlog/done/parent-x-${recentDone}.md`, '---\ncreated: 2026-11-01\nkind: feat\n---\n# Parent X\n');
@@ -1665,8 +1809,8 @@ test('serve.html: done parent card under backlog/done matches children without d
 
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
 
     dom.location.hash = '#kanban';
@@ -1690,20 +1834,20 @@ test('serve.html: done parent card under backlog/done matches children without d
       ['work/p/backlog/child-x-open.md', `work/p/backlog/done/child-x-done-${recentDone}.md`],
     );
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
-test('serve.html: restoreFilters resets stale kanban kind in localStorage to empty', async () => {
+test('ui: restoreFilters resets stale kanban kind in localStorage to empty', async () => {
   const { bank, base } = useBank();
   put(bank, 'knowledge/p/note.md', '# Note\n');
   put(bank, 'work/p/backlog/item.md', '---\ncreated: 2026-11-20\nstatus: todo\n---\n# Item\n');
   let dom;
   try {
     const st = await stateOf(base);
-    dom = createDom(SERVE_HTML, base);
-    dom.ctx.localStorage.setItem('bank-ui-filters:' + st.bank, JSON.stringify({ q: 'Note', k: 'kanban', pj: '', s: 'modified', hd: true, uc: false }));
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    dom.localStorage.setItem('bank-ui-filters:' + st.bank, JSON.stringify({ q: 'Note', k: 'kanban', pj: '', s: 'modified', hd: true, uc: false }));
+    await dom.run();
     await dom.settled();
 
     assert.equal(/** @type {DomNode} */ (dom.byId.get('k')).value, '');
@@ -1715,18 +1859,18 @@ test('serve.html: restoreFilters resets stale kanban kind in localStorage to emp
     assert.equal(allChip.getAttribute('aria-pressed'), 'true');
     assert.equal(/** @type {DomNode} */ (dom.byId.get('kinds')).querySelectorAll('button[data-val]').find(b => b.getAttribute('data-val') === 'kanban'), undefined);
     assert.ok(/** @type {DomNode} */ (dom.byId.get('t')).querySelectorAll('.f').some(f => f.title === 'knowledge/p/note.md'));
-    assert.equal(JSON.parse(/** @type {string} */ (dom.ctx.localStorage.getItem('bank-ui-filters:' + st.bank))).k, '');
+    assert.equal(JSON.parse(/** @type {string} */ (dom.localStorage.getItem('bank-ui-filters:' + st.bank))).k, '');
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
-test('serve.html: status-commit disables when clean or in-flight and status chip mirrors commitMsg', async () => {
+test('ui: status-commit disables when clean or in-flight and status chip mirrors commitMsg', async () => {
   const { bank, base } = useGitBank();
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
 
     const chip = /** @type {DomNode} */ (dom.byId.get('status-chip'));
@@ -1745,7 +1889,7 @@ test('serve.html: status-commit disables when clean or in-flight and status chip
 
     put(bank, 'knowledge/p/new.md', '# New\n');
     dom.advanceMs(2500);
-    dom.win.dispatchEvent(new dom.ctx.Event('focus'));
+    dom.win.dispatchEvent(new dom.Event('focus'));
     await dom.settled();
     assert.equal(btn.disabled, false, 'enabled when dirty');
     assert.match(txt.textContent, /^1 uncommitted/);
@@ -1765,18 +1909,18 @@ test('serve.html: status-commit disables when clean or in-flight and status chip
     assert.match(txt.textContent, /^Committed\. · 0 uncommitted/);
     assert.equal(chip.title, 'Committed.');
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
-test('serve.html: left panel auto-collapses on kanban/trash without persisting toggle and keeps state on same-view reload', async () => {
+test('ui: left panel auto-collapses on kanban/trash without persisting toggle and keeps state on same-view reload', async () => {
   const { bank, base } = useBank();
   put(bank, 'knowledge/p/note.md', '# Note\n');
   let dom;
   try {
     const st = await stateOf(base);
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
 
     const side = /** @type {DomNode} */ (dom.byId.get('l')), tog = /** @type {DomNode} */ (dom.byId.get('tog'));
@@ -1789,7 +1933,7 @@ test('serve.html: left panel auto-collapses on kanban/trash without persisting t
     tog.click();
     assert.equal(side.classList.contains('collapsed'), false, 'temporarily expanded on kanban');
     dom.advanceMs(2500);
-    dom.win.dispatchEvent(new dom.ctx.Event('focus'));
+    dom.win.dispatchEvent(new dom.Event('focus'));
     await dom.settled();
     assert.equal(side.classList.contains('collapsed'), false, 'same-view reload preserves temporary toggle');
 
@@ -1803,7 +1947,7 @@ test('serve.html: left panel auto-collapses on kanban/trash without persisting t
     await dom.settled();
     tog.click();
     assert.equal(side.classList.contains('collapsed'), true, 'collapsed on files');
-    assert.equal(JSON.parse(/** @type {string} */ (dom.ctx.localStorage.getItem('bank-ui-panel:' + st.bank))).collapsed, true);
+    assert.equal(JSON.parse(/** @type {string} */ (dom.localStorage.getItem('bank-ui-panel:' + st.bank))).collapsed, true);
 
     dom.location.hash = '#trash';
     await dom.settled();
@@ -1815,23 +1959,23 @@ test('serve.html: left panel auto-collapses on kanban/trash without persisting t
     await dom.settled();
     assert.equal(side.classList.contains('collapsed'), true, 'files keeps persisted collapsed state');
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
-test('serve.html: kanban delete redirects back to #kanban and focus reload is throttled', async () => {
+test('ui: kanban delete redirects back to #kanban and focus reload is throttled', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/backlog/del-item.md', '---\ncreated: 2026-11-20\nstatus: todo\n---\n# Del item\n');
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
 
     const r = /** @type {DomNode} */ (dom.byId.get('r'));
     dom.location.hash = '#kanban';
     await dom.settled();
-    /** @type {{ show: (p: string, o?: { fromKanban?: boolean }) => Promise<void> }} */ (/** @type {unknown} */ (dom.ctx)).show('work/p/backlog/del-item.md', { fromKanban: true });
+    uiFilesView.show('work/p/backlog/del-item.md', { fromKanban: true });
     await dom.settled();
     assert.equal(dom.location.hash, '#work/p/backlog/del-item.md');
 
@@ -1842,23 +1986,23 @@ test('serve.html: kanban delete redirects back to #kanban and focus reload is th
     assert.equal(r.querySelectorAll('.kcard').length, 0);
 
     dom.requests.length = 0;
-    dom.ctx.document.visibilityState = 'hidden';
-    dom.ctx.document.dispatchEvent(new dom.ctx.Event('visibilitychange'));
+    dom.document.visibilityState = 'hidden';
+    dom.document.dispatchEvent(new dom.Event('visibilitychange'));
     await dom.settled();
     assert.deepEqual(dom.requests, [], 'no reload when document is hidden');
 
-    dom.ctx.document.visibilityState = 'visible';
-    dom.ctx.document.dispatchEvent(new dom.ctx.Event('visibilitychange'));
-    dom.win.dispatchEvent(new dom.ctx.Event('focus'));
+    dom.document.visibilityState = 'visible';
+    dom.document.dispatchEvent(new dom.Event('visibilitychange'));
+    dom.win.dispatchEvent(new dom.Event('focus'));
     await dom.settled();
     assert.equal(dom.requests.filter(p => p === '/api/state').length, 0, 'unchanged focus does not reload');
     put(bank, 'knowledge/p/changed.md', 'changed\n');
     dom.requests.length = 0;
-    dom.win.dispatchEvent(new dom.ctx.Event('focus'));
+    dom.win.dispatchEvent(new dom.Event('focus'));
     await dom.settled();
     assert.equal(dom.requests.filter(p => p === '/api/state').length, 1, 'changed bank reloads on focus');
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
@@ -1957,7 +2101,7 @@ test('serve: POST /api/purge purges by kind, validates kind and x-bank header', 
   assert.ok(!existsSync(join(trash, id2)));
   assert.ok(existsSync(join(trash, id3, 'rules/p/r.md')));
 });
-test('serve.html: doc view renders folded Referenced-by card below body with grouped limits, show-all, stub hiding, and empty fallback', async () => {
+test('ui: doc view renders folded Referenced-by card below body with grouped limits, show-all, stub hiding, and empty fallback', async () => {
   const { bank, base } = useBank();
   put(bank, 'knowledge/p/target.md', '# Target\nBody paragraph\n');
   put(bank, 'knowledge/p/lonely.md', '# Lonely\nNo refs here\n');
@@ -1972,8 +2116,8 @@ test('serve.html: doc view renders folded Referenced-by card below body with gro
   put(bank, 'work/p/log/archive/2026-11-04-0900-stub-bbbbbbbb.md', 'refs p/target\n');
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
 
     dom.location.hash = '#knowledge/p/target.md';
@@ -2025,10 +2169,10 @@ test('serve.html: doc view renders folded Referenced-by card below body with gro
     assert.equal(lonelyDoc.querySelector('.refs'), null);
     assert.match(lonelyDoc.children[lRefsIdx].textAll(), /Referenced by: none/);
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
-test('serve.html: kanban rails default, X collapses, rail click expands, choices persist per bank in localStorage, blocked reason, parent grouping/filter, done 14d window + showall, conditional chips', async () => {
+test('ui: kanban rails default, X collapses, rail click expands, choices persist per bank in localStorage, blocked reason, parent grouping/filter, done 14d window + showall, conditional chips', async () => {
   const { bank, base } = useBank();
   const recentDoneDate = today(new Date(Date.now() - 3 * 86400000));
   const oldDoneDate = today(new Date(Date.now() - 30 * 86400000));
@@ -2052,8 +2196,8 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     assert.equal(byP['work/p/backlog/done/recent-one-' + recentDoneDate + '.md'].doneDate, recentDoneDate);
     assert.equal(byP['work/p/backlog/done/old-one-' + oldDoneDate + '.md'].doneDate, oldDoneDate);
     
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
 
     dom.location.hash = '#kanban';
@@ -2074,21 +2218,9 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     assert.equal(colOf('todo').classList.contains('rail'), true, 'X collapses todo to rail');
     colOf('triage').click();
     assert.equal(colOf('triage').classList.contains('rail'), false, 'clicking rail expands triage');
-    const saved = JSON.parse(/** @type {string} */ (dom.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank)));
+    const saved = JSON.parse(/** @type {string} */ (dom.localStorage.getItem('bank-ui-kanban:' + st.bank)));
     assert.equal(saved.cols.todo, true);
     assert.equal(saved.cols.triage, false);
-
-    const dom2 = createDom(SERVE_HTML, base);
-    dom2.ctx.localStorage.setItem('bank-ui-kanban:' + st.bank, JSON.stringify(saved));
-    SERVE_SCRIPT.runInNewContext(dom2.ctx);
-    await dom2.settled();
-    dom2.location.hash = '#kanban';
-    await dom2.settled();
-    /** @param {string} s */
-    const colOf2 = s => /** @type {DomNode} */ (/** @type {DomNode} */ (dom2.byId.get('r')).querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === s));
-    assert.equal(colOf2('todo').classList.contains('rail'), true, 'persisted collapsed todo');
-    assert.equal(colOf2('triage').classList.contains('rail'), false, 'persisted expanded triage');
-    await dom2.settled();
 
     const doneCardsInitial = colOf('done').querySelectorAll('.kcard').map(c => c.title);
     assert.deepEqual(doneCardsInitial, [`work/p/backlog/done/recent-one-${recentDoneDate}.md`]);
@@ -2100,14 +2232,14 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     assert.ok(doneCardsAll.includes(`work/p/backlog/done/old-one-${oldDoneDate}.md`));
 
     const blkCard = colOf('blocked').querySelectorAll('.kcard')[0];
-    assert.match(/** @type {DomNode} */ (blkCard.querySelector('.why')).textContent, /user approval/);
+    assert.match(/** @type {DomNode} */ (blkCard.querySelector('.blocked-flat')).textAll(), /user approval/);
     const staleCard = /** @type {DomNode} */ (colOf('ready').querySelectorAll('.kcard').find(c => c.title.endsWith('ready-stale.md')));
-    assert.equal(staleCard.querySelector('.why'), null, 'non-blocked card omits .why');
+    assert.equal(staleCard.querySelector('.blocked-flat'), null, 'non-blocked card omits .blocked-flat');
 
     const todoCard = colOf('todo').querySelectorAll('.kcard')[0];
     assert.ok(todoCard.querySelector('.chip-assignee'), 'todo card has assignee chip');
-    assert.equal(todoCard.querySelector('.chip-waits-on'), null, 'todo card omits waits-on chip');
-    assert.ok(blkCard.querySelector('.chip-waits-on'), 'blk card has waits-on chip');
+    assert.equal(todoCard.querySelector('.waits-flat'), null, 'todo card omits waits-flat');
+    assert.ok(blkCard.querySelector('.waits-flat'), 'blk card has waits-flat');
     assert.equal(blkCard.querySelector('.chip-assignee'), null, 'blk card omits assignee chip');
     assert.equal(staleCard.querySelector('.chip-assignee'), null, 'stale card omits assignee chip');
     assert.equal(staleCard.querySelector('.chip-waits-on'), null, 'stale card omits waits-on chip');
@@ -2129,11 +2261,23 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     const visibleTitles = r.querySelectorAll('.kcard').map(c => c.title);
     assert.ok(visibleTitles.every(t => t.includes('p1') || t.includes('blk-1') || t.includes('recent-one')));
     assert.equal(visibleTitles.some(t => t.includes('run-b')), false);
+
+    const dom2 = createDom(INDEX_HTML, base);
+    dom2.localStorage.setItem('bank-ui-kanban:' + st.bank, JSON.stringify(saved));
+    await dom2.run();
+    await dom2.settled();
+    dom2.location.hash = '#kanban';
+    await dom2.settled();
+    /** @param {string} s */
+    const colOf2 = s => /** @type {DomNode} */ (/** @type {DomNode} */ (dom2.byId.get('r')).querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === s));
+    assert.equal(colOf2('todo').classList.contains('rail'), true, 'persisted collapsed todo');
+    assert.equal(colOf2('triage').classList.contains('rail'), false, 'persisted expanded triage');
+    await dom2.settled();
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
-test('serve.html: trash view shows age/purge countdown, max age meta line, and Purge-now button per kind', async () => {
+test('ui: trash view shows age/purge countdown, max age meta line, and Purge-now button per kind', async () => {
   const { bank, base } = useBank();
   put(bank, 'knowledge/p/k.md', 'k\n');
   put(bank, 'rules/p/r.md', 'r\n');
@@ -2142,8 +2286,8 @@ test('serve.html: trash view shows age/purge countdown, max age meta line, and P
     await fetch(`${base}/api/file?p=knowledge/p/k.md`, { method: 'DELETE', headers: { 'x-bank': '1' } });
     await fetch(`${base}/api/file?p=rules/p/r.md`, { method: 'DELETE', headers: { 'x-bank': '1' } });
 
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
 
     dom.advanceMs(3 * 864e5);
@@ -2170,19 +2314,19 @@ test('serve.html: trash view shows age/purge countdown, max age meta line, and P
     assert.equal(r.querySelectorAll('.trash-grp').length, 1, 'purged kind removed after reload');
     assert.ok(/** @type {DomNode} */ (r.querySelector('.trash-grp')).textAll().includes('rules/p/r.md'), 'other kind intact');
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
-test('serve.html: theme picker defaults to indigo, switches and persists via localStorage, and toggles popover on button and outside click', async () => {
+test('ui: theme picker defaults to indigo, switches and persists via localStorage, and toggles popover on button and outside click', async () => {
   const { bank, base } = useBank();
   put(bank, 'knowledge/p/note.md', '# Note\n');
   let dom, dom2;
   try {
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
 
-    const docEl = /** @type {{ dataset: Record<string, string> }} */ (dom.ctx.document.documentElement);
+    const docEl = /** @type {{ dataset: Record<string, string> }} */ (dom.document.documentElement);
     assert.equal(docEl.dataset.theme, 'indigo', 'default theme is indigo when nothing is stored');
 
     const btn = dom.byId.get('theme-btn'), pop = dom.byId.get('theme-pop');
@@ -2200,27 +2344,27 @@ test('serve.html: theme picker defaults to indigo, switches and persists via loc
 
     btn.click();
     assert.equal(pop.classList.contains('open'), true);
-    dom.ctx.document.dispatchEvent(new dom.ctx.Event('click'));
+    dom.document.dispatchEvent(new dom.Event('click'));
     assert.equal(pop.classList.contains('open'), false, 'outside click closes popover');
 
     btn.click();
     const terminalEntry = /** @type {DomNode} */ (entries.find(b => b.getAttribute('data-theme') === 'terminal'));
     terminalEntry.click();
     assert.equal(docEl.dataset.theme, 'terminal');
-    assert.equal(dom.ctx.localStorage.getItem('bank-ui-theme'), 'terminal');
+    assert.equal(dom.localStorage.getItem('bank-ui-theme'), 'terminal');
     assert.equal(terminalEntry.classList.contains('on'), true);
     assert.equal(/** @type {DomNode} */ (entries.find(b => b.getAttribute('data-theme') === 'indigo')).classList.contains('on'), false);
     assert.equal(pop.classList.contains('open'), false, 'clicking entry closes popover');
 
-    dom2 = createDom(SERVE_HTML, base);
-    dom2.ctx.localStorage.setItem('bank-ui-theme', 'dark');
-    SERVE_SCRIPT.runInNewContext(dom2.ctx);
+    dom2 = createDom(INDEX_HTML, base);
+    dom2.localStorage.setItem('bank-ui-theme', 'dark');
+    await dom2.run();
     await dom2.settled();
-    assert.equal(/** @type {{ dataset: Record<string, string> }} */ (dom2.ctx.document.documentElement).dataset.theme, 'dark', 'stored theme applied on load');
+    assert.equal(/** @type {{ dataset: Record<string, string> }} */ (dom2.document.documentElement).dataset.theme, 'dark', 'stored theme applied on load');
     assert.equal(/** @type {DomNode} */ (/** @type {DomNode} */ (dom2.byId.get('theme-pop')).querySelectorAll('button').find(b => b.getAttribute('data-theme') === 'dark')).classList.contains('on'), true);
   } finally {
-    await dom?.settled().catch(() => {});
-    await dom2?.settled().catch(() => {});
+    await dom?.dispose();
+    await dom2?.dispose();
   }
 });
 
@@ -2244,7 +2388,7 @@ test('serve: /api/state excludes held secret files from dirty and clears dirty w
   assert.deepEqual(st.held, [{ p: secretPath, secret: 'github token' }]);
 });
 
-test('serve.html: held-back banner renders middle-ellipsis short name with full path in title and clears dirty banner when dirty is 0', async () => {
+test('ui: held-back banner renders middle-ellipsis short name with full path in title and clears dirty banner when dirty is 0', async () => {
   const { bank, base } = useGitBank();
   const longPath = 'knowledge/very-long-project-scope-name/nested-directory-segment/sub-segment/secret-token-notes.md';
   put(bank, 'knowledge/p/normal.md', '# Normal\n');
@@ -2256,8 +2400,8 @@ test('serve.html: held-back banner renders middle-ellipsis short name with full 
 
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
 
     const warn = /** @type {DomNode} */ (dom.byId.get('warn'));
@@ -2277,7 +2421,7 @@ test('serve.html: held-back banner renders middle-ellipsis short name with full 
 
     g(bank, 'checkout', '--', 'knowledge/p/normal.md');
     dom.advanceMs(2500);
-    dom.win.dispatchEvent(new dom.ctx.Event('focus'));
+    dom.win.dispatchEvent(new dom.Event('focus'));
     await dom.settled();
 
     assert.equal(warn.style.display, 'flex');
@@ -2286,11 +2430,11 @@ test('serve.html: held-back banner renders middle-ellipsis short name with full 
     assert.match(/** @type {DomNode} */ (dom.byId.get('status-text')).textContent, /^0 uncommitted/);
     assert.equal(/** @type {DomNode} */ (dom.byId.get('status-commit')).disabled, true);
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
-test('serve.html: Files panel groups controls with segmented kind tabs in order, labelled Project/Sort dropdowns, and working switch toggles', async () => {
+test('ui: Files panel groups controls with segmented kind tabs in order, labelled Project/Sort dropdowns, and working switch toggles', async () => {
   const { bank, base } = useBank();
   put(bank, 'rules/global/r1.md', '# Rule 1\n');
   put(bank, 'skills/global/s1/SKILL.md', '---\nname: s1\ndescription: Skill one\n---\n');
@@ -2301,8 +2445,8 @@ test('serve.html: Files panel groups controls with segmented kind tabs in order,
   put(bank, 'work/p/log/uncurated.md', 'Uncurated log\n');
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
 
     const kinds = /** @type {DomNode} */ (dom.byId.get('kinds'));
@@ -2357,7 +2501,7 @@ test('serve.html: Files panel groups controls with segmented kind tabs in order,
     uc.checked = false; /** @type {() => void} */ (uc.oninput)();
     assert.ok(visiblePaths().includes('work/p/log/archive/curated.md'), 'curated files restored when #uc unchecked');
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
@@ -2441,8 +2585,68 @@ test('serve: POST /api/backlog-status moves a card through the backlog status co
   assert.equal(/** @type {UnpackedFile} */ ((await stateOf(base)).files.find(x => x.p === f)).status, 'review');
   const bl = await post(f, 'blocked');
   assert.equal(bl.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: blocked$/m);
+  assert.equal(/** @type {UnpackedFile} */ ((await stateOf(base)).files.find(x => x.p === f)).blockedReason, 'moved to blocked in bank ui');
+  const blReason = await fetch(`${base}/api/backlog-status?p=${encodeURIComponent(f)}&status=blocked&comment=${encodeURIComponent('waiting on API key')}`, { method: 'POST', headers: { 'x-bank': '1' } });
+  assert.equal(blReason.status, 200);
+  assert.match(readFileSync(file, 'utf8'), /bank ui: waiting on API key/);
+  assert.equal(/** @type {UnpackedFile} */ ((await stateOf(base)).files.find(x => x.p === f)).blockedReason, 'waiting on API key');
   const td = await post(f, 'todo');
   assert.equal(td.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: todo$/m); assert.match(readFileSync(file, 'utf8'), /^waits-on: /m);
+});
+
+test('serve: blockedReason ignores later assignee and DEFAULT comments and picks the latest obstacle comment', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/backlog/blk-assign.md', [
+    '---',
+    'created: 2026-12-05',
+    'kind: feat',
+    'status: blocked',
+    '---',
+    '# Blk Assign',
+    'Intent: ship it',
+    '## Comments',
+    '- 2026-12-05 10:00 dispatcher: waiting on API key',
+    '- 2026-12-05 10:05 dispatcher: assignee claude -> codex',
+    '- 2026-12-05 10:06 dispatcher: DEFAULT: switched agy account',
+    '',
+  ].join('\n'));
+  put(bank, 'work/p/backlog/blk-only-assign.md', [
+    '---',
+    'created: 2026-12-05',
+    'kind: feat',
+    'status: blocked',
+    '---',
+    '# Blk Only Assign',
+    'Intent: ship it',
+    '## Comments',
+    '- 2026-12-05 10:05 dispatcher: assignee claude',
+    '',
+  ].join('\n'));
+  const files = (await stateOf(base)).files;
+  const withReason = /** @type {UnpackedFile} */ (files.find(x => x.p === 'work/p/backlog/blk-assign.md'));
+  const onlyAssign = /** @type {UnpackedFile} */ (files.find(x => x.p === 'work/p/backlog/blk-only-assign.md'));
+  assert.equal(withReason.blockedReason, 'waiting on API key');
+  assert.equal(onlyAssign.blockedReason, '');
+});
+
+test('serve: /api/state exposes finishedAt, finishedDateOnly, and pr for done items, plus todoDone/todoTotal for open items', async () => {
+  const { bank, base } = useBank();
+  const touchedSameDay = new Date(2026, 11, 5, 12, 30, 0).toISOString();
+  put(bank, 'work/p/backlog/open-todos.md', '---\ncreated: 2026-12-05\nstatus: running\n---\n# Open Todos\nTodo:\n- [x] a\n- [ ] b\n- [X] c\n');
+  put(bank, 'work/p/backlog/done/exact-2026-12-05.md', `---\ncreated: 2026-12-01\ntouched: ${touchedSameDay}\n---\n# Exact\nDone: PR 858 merged 2026-12-05, branch b\n`);
+  put(bank, 'work/p/backlog/done/drift-2026-12-03.md', `---\ncreated: 2026-12-01\ntouched: ${touchedSameDay}\n---\n# Drift\nDone: closed by hand\n`);
+  const files = (await stateOf(base)).files;
+  const open = /** @type {UnpackedFile} */ (files.find(x => x.p === 'work/p/backlog/open-todos.md'));
+  const exact = /** @type {UnpackedFile} */ (files.find(x => x.p === 'work/p/backlog/done/exact-2026-12-05.md'));
+  const drift = /** @type {UnpackedFile} */ (files.find(x => x.p === 'work/p/backlog/done/drift-2026-12-03.md'));
+  assert.equal(open.todoDone, 2);
+  assert.equal(open.todoTotal, 3);
+  assert.equal(exact.finishedAt, touchedSameDay);
+  assert.equal(exact.finishedDateOnly, false);
+  assert.equal(exact.pr, 858);
+  assert.equal(drift.finishedAt, '2026-12-03');
+  assert.equal(drift.finishedDateOnly, true);
+  assert.equal(drift.pr, undefined);
 });
 
 test('serve: /api/state carries idle age and tier for open items only; Kanban idle chip beside the date with a stale only filter', async () => {
@@ -2464,8 +2668,8 @@ test('serve: /api/state carries idle age and tier for open items only; Kanban id
     assert.equal('idle' in done, false, 'done item carries no idle');
     assert.equal('idleTier' in done, false, 'done item carries no idleTier');
 
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
     dom.location.hash = '#kanban';
     await dom.settled();
@@ -2474,12 +2678,14 @@ test('serve: /api/state carries idle age and tier for open items only; Kanban id
     const cardOf = name => /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title.endsWith(name)));
     const staleCard = cardOf('stale-item.md');
     assert.ok(staleCard, 'stale card rendered');
-    const meta = staleCard.querySelector('.kcard-meta');
-    const tierChip = meta && meta.querySelectorAll('.chip-idle-red')[0];
-    assert.ok(tierChip, 'idle chip is in the meta row with the red tier class');
+    const foot = staleCard.querySelector('.d-foot');
+    const tierChip = foot && foot.querySelectorAll('.chip-idle-red')[0];
+    assert.ok(tierChip, 'idle chip is in the footer row with the red tier class');
     assert.match(tierChip.textAll(), /idle 40d/);
-    assert.equal(cardOf('fresh-item.md').querySelectorAll('.chip-idle-red, .chip-idle-orange, .chip-idle-amber').length, 0, 'fresh card has no idle chip');
-    assert.equal(cardOf(`closed-${todayStr}.md`).querySelectorAll('.chip-idle-red, .chip-idle-orange, .chip-idle-amber').length, 0, 'done card has no idle chip');
+    for (const cls of ['.chip-idle-red', '.chip-idle-orange', '.chip-idle-amber']) {
+      assert.equal(cardOf('fresh-item.md').querySelectorAll(cls).length, 0, 'fresh card has no idle chip');
+      assert.equal(cardOf(`closed-${todayStr}.md`).querySelectorAll(cls).length, 0, 'done card has no idle chip');
+    }
 
     const cb = r.querySelector('.kb-stale')?.querySelector('input');
     assert.ok(cb, 'stale only toggle on the kanban head');
@@ -2490,7 +2696,7 @@ test('serve: /api/state carries idle age and tier for open items only; Kanban id
     await dom.settled();
     assert.equal(r.querySelectorAll('.kcard').length, 3, 'stale only off restores every card');
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
@@ -2566,6 +2772,23 @@ test('serve: /overview/ serves docs/overview/*.html and blocks traversal', async
   } finally { srv.kill(); }
 });
 
+test('serve: /ui/ serves ui/styles/*.css with text/css, every <link href> in / returns 200, and blocks traversal', async () => {
+  const baseRes = await fetch(`${sharedBase}/ui/styles/base.css`);
+  assert.equal(baseRes.status, 200);
+  assert.match(/** @type {string} */ (baseRes.headers.get('content-type')), /text\/css/);
+
+  const html = await (await fetch(`${sharedBase}/`)).text();
+  const hrefs = [...html.matchAll(/<link\s+rel=stylesheet\s+href="([^"]+)"/g)].map(([, h]) => h);
+  assert.ok(hrefs.length > 0, 'served / contains stylesheet links');
+  for (const href of hrefs) {
+    const r = await fetch(`${sharedBase}${href}`);
+    assert.equal(r.status, 200, `${href} returns 200`);
+    assert.match(/** @type {string} */ (r.headers.get('content-type')), /text\/css/, `${href} has text/css content-type`);
+  }
+
+  assert.equal(await raw(sharedPort, '/ui/../serve.mjs', `127.0.0.1:${sharedPort}`), 404, 'traversal outside bin/feature/ui 404s');
+});
+
 test('serve: POST /api/dashboard/regenerate generates a dashboard file and /api/dashboard serves it', async () => {
   const bank = tmp('srv-rbank-');
   const { srv, base } = await startSrv(bank, { BANK_TRASH: join(tmp(), 'trash') });
@@ -2586,24 +2809,26 @@ test('serve: POST /api/dashboard/regenerate generates a dashboard file and /api/
   } finally { srv.kill(); }
 });
 
-test('serve.html: kanban card displays <key> <title> when key is present and title/slug alone without key', async () => {
+test('ui: kanban card displays <key> <title> when key is present and title/slug alone without key', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/backlog/keyed-item.md', '---\nkey: PK-42\nkind: feat\nstatus: ready\n---\n# Keyed Item\nIntent: ship\n');
   put(bank, 'work/p/backlog/plain-item.md', '---\nkind: fix\nstatus: ready\n---\n# Plain Item\nIntent: fix\n');
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
     dom.location.hash = '#kanban';
     await dom.settled();
     const r = /** @type {DomNode} */ (dom.byId.get('r'));
     /** @param {string} name */
     const cardOf = name => /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === `work/p/backlog/${name}`));
-    assert.equal(/** @type {DomNode} */ (cardOf('keyed-item.md').querySelector('.kcard-title')).textAll(), 'PK-42 Keyed Item');
-    assert.equal(/** @type {DomNode} */ (cardOf('plain-item.md').querySelector('.kcard-title')).textAll(), 'plain-item');
+    assert.equal(/** @type {DomNode} */ (cardOf('keyed-item.md').querySelector('.card-key')).textContent, 'PK-42');
+    assert.equal(/** @type {DomNode} */ (cardOf('keyed-item.md').querySelector('.kcard-title')).textAll(), 'Keyed Item');
+    assert.equal(cardOf('plain-item.md').querySelector('.card-key'), null);
+    assert.equal(/** @type {DomNode} */ (cardOf('plain-item.md').querySelector('.kcard-title')).textAll(), 'Plain Item');
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
@@ -2675,25 +2900,33 @@ exit 1
   }
 });
 
-test('serve.html: kanbanCard renders collapsed worker summary, red on failed child, toggles list without opening card', async () => {
+test('ui: kanbanCard renders flat V3 worker header, numbered rows with indented retry, model popover, local start HH:MM, toggles without opening card', async () => {
   const bank = tmp('srv-whtml-');
   const fakeBin = tmp('srv-worca2-');
   const orcaBin = join(fakeBin, 'orca');
+  const t0 = '2026-12-01T10:00:00.000Z';
+  const t1 = '2026-12-01T10:01:00.000Z';
+  const t2 = '2026-12-01T10:02:00.000Z';
+  const t2End = '2026-12-01T10:04:00.000Z';
+  const t3 = '2026-12-01T10:05:00.000Z';
   writeFileSync(orcaBin, `#!/bin/sh
 if [ "$2" = "worker-list" ]; then
   cat <<'EOF'
 {"result":{"workers":[
   {"dispatchId":"d-lead","state":"running","liveness":"live","workspace":"local::/repo/.worktrees/LBF-50"},
   {"dispatchId":"d-ok","state":"succeeded","liveness":"stopped","workspace":"local::/repo/.worktrees/LBF-50"},
-  {"dispatchId":"d-fail","state":"failed","liveness":"stopped","workspace":"local::/repo/.worktrees/LBF-50-fix"}
+  {"dispatchId":"d-fail","state":"failed","liveness":"stopped","workspace":"local::/repo/.worktrees/LBF-50-fix"},
+  {"dispatchId":"d-retry","state":"succeeded","liveness":"stopped","workspace":"local::/repo/.worktrees/LBF-50-fix"}
 ]}}
 EOF
   exit 0
 fi
 if [ "$2" = "worker-show" ]; then
   case "$4" in
-    d-lead) echo '{"result":{"dispatch":{"depth":1,"creatorDispatchId":null}}}' ;;
-    d-ok|d-fail) echo '{"result":{"dispatch":{"depth":2,"creatorDispatchId":"d-lead"}}}' ;;
+    d-lead) echo '{"result":{"dispatch":{"depth":1,"creatorDispatchId":null,"retryOfDispatchId":null,"dispatchedAt":"${t0}","completedAt":null}}}' ;;
+    d-ok) echo '{"result":{"dispatch":{"depth":2,"creatorDispatchId":"d-lead","retryOfDispatchId":null,"dispatchedAt":"${t1}","completedAt":"${t2}"}}}' ;;
+    d-fail) echo '{"result":{"dispatch":{"depth":2,"creatorDispatchId":"d-lead","retryOfDispatchId":null,"dispatchedAt":"${t2}","completedAt":"${t2End}"}}}' ;;
+    d-retry) echo '{"result":{"dispatch":{"depth":2,"creatorDispatchId":"d-lead","retryOfDispatchId":"d-fail","dispatchedAt":"${t3}","completedAt":"2026-12-01T10:08:00.000Z"}}}' ;;
   esac
   exit 0
 fi
@@ -2703,9 +2936,10 @@ exit 1
   put(bank, 'work/p/backlog/run-item.md', '---\nkey: LBF-50\nkind: feat\nstatus: running\n---\n# Run Item\nIntent: ship\n');
   put(bank, 'work/p/backlog/run-item.claim', 'LBF-50\ncheckout: /repo\nlinked: 2026-12-01T00:00:00.000Z\n');
   put(bank, 'work/p/ledger/2026-12.jsonl', [
-    JSON.stringify({ t: '2026-12-01T10:00:00.000Z', action: 'dispatch', role: 'lead', meta: { dispatch_id: 'd-lead' } }),
-    JSON.stringify({ t: '2026-12-01T10:01:00.000Z', action: 'dispatch', role: 'researcher', meta: { dispatch_id: 'd-ok' } }),
-    JSON.stringify({ t: '2026-12-01T10:02:00.000Z', action: 'dispatch', role: 'implementer', meta: { dispatch_id: 'd-fail' } }),
+    JSON.stringify({ t: t0, action: 'dispatch', role: 'lead', meta: { dispatch_id: 'd-lead', target_cli: 'claude', model: 'role-lead' } }),
+    JSON.stringify({ t: t1, action: 'dispatch', role: 'researcher', meta: { dispatch_id: 'd-ok', target_cli: 'agy', model: 'gemini-4-hydrogen-medium' } }),
+    JSON.stringify({ t: t2, action: 'dispatch', role: 'implementer', meta: { dispatch_id: 'd-fail', target_cli: 'agy', model: 'gemini-4-neon-medium' } }),
+    JSON.stringify({ t: t3, action: 'dispatch', role: 'implementer', meta: { dispatch_id: 'd-retry', target_cli: 'agy', model: 'gemini-4-neon-medium' } }),
   ].join('\n') + '\n');
 
   const srv = await startSrv(bank, {
@@ -2714,46 +2948,62 @@ exit 1
   });
   let dom;
   try {
-    dom = createDom(SERVE_HTML, srv.base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, srv.base);
+    await dom.run();
     await dom.settled();
     dom.location.hash = '#kanban';
     await dom.settled();
     const r = /** @type {DomNode} */ (dom.byId.get('r'));
     const card = /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/run-item.md'));
     assert.ok(card, 'running card rendered');
-    const box = card.querySelector('.worker-box');
-    assert.ok(box, 'worker-box rendered');
+    const box = card.querySelector('.wbox');
+    assert.ok(box, 'wbox rendered');
     assert.equal(box.classList.contains('open'), false, 'collapsed by default');
-    const summary = /** @type {DomNode} */ (box.querySelector('.worker-summary'));
-    assert.ok(summary.classList.contains('is-alert'), 'red class when a child failed');
+    const summary = /** @type {DomNode} */ (box.querySelector('.wbox-hdr'));
+    assert.ok(summary.classList.contains('is-alert'), 'red class per lead.red');
+    assert.ok(summary.querySelector('.wbox-hdr-txt'), 'header text uses nowrap/ellipsis span');
     assert.equal(summary.getAttribute('aria-expanded'), 'false');
-    assert.match(summary.textAll(), /lead ● running · 2 worker: 1 ✔ 1 ✖/);
+    assert.match(summary.textAll(), /claude lead ● running · 3\/4 · live /);
 
     const hashBefore = dom.location.hash;
     summary.click();
-    assert.equal(box.classList.contains('open'), true, 'click expands worker-box');
+    assert.equal(box.classList.contains('open'), true, 'click expands wbox');
     assert.equal(summary.getAttribute('aria-expanded'), 'true');
     assert.equal(dom.location.hash, hashBefore, 'clicking summary does not open card');
 
-    const rows = box.querySelectorAll('.worker-row');
-    assert.equal(rows.length, 2);
-    assert.equal(rows[0].querySelector('.worker-wt'), null, 'same worktree omitted');
-    assert.equal(/** @type {DomNode} */ (rows[1].querySelector('.worker-wt')).textAll(), '/repo/.worktrees/LBF-50-fix');
+    const rows = box.querySelectorAll('.wrow');
+    assert.equal(rows.length, 4, 'lead + ok + fail + retry rows');
+    assert.equal(rows[0].querySelector('.w-num')?.textContent, '1.');
+    assert.equal(rows[1].querySelector('.w-num')?.textContent, '2.');
+    assert.equal(rows[2].querySelector('.w-num')?.textContent, '3.');
+    assert.equal(rows[3].querySelector('.w-num')?.textContent, '3b');
+    assert.equal(rows[3].classList.contains('is-retry'), true, 'retry row indented');
+    assert.equal(rows[2].classList.contains('is-fail'), true, 'failed row marked is-fail');
+    assert.equal(rows[1].querySelector('.w-cli')?.textContent, 'agy');
+    assert.equal(rows[1].querySelector('.w-role')?.textContent, 'researcher');
+    assert.equal(rows[1].querySelector('.w-ok')?.textContent, '✓ ok');
+    assert.equal(rows[2].querySelector('.w-fail')?.textContent, '✗ failed');
+    assert.match(rows[1].querySelector('.w-model-txt')?.textContent || '', /hydrogen-med/);
+    assert.match(rows[1].querySelector('.w-model')?.querySelector('.pop')?.textAll() || '', /gemini-4-hydrogen-medium/);
+    const pad2 = (/** @type {number} */ n) => String(n).padStart(2, '0');
+    const d1 = new Date(t1);
+    const expectedLocal = `${pad2(d1.getHours())}:${pad2(d1.getMinutes())}`;
+    assert.ok(rows[1].querySelector('.w-t')?.textContent.includes(expectedLocal), 'row shows local start HH:MM');
+    assert.ok(rows[1].querySelector('.w-t')?.textContent.includes('1m'), 'row shows run time');
 
-    const workerList = /** @type {DomNode} */ (box.querySelector('.worker-list'));
+    const workerList = /** @type {DomNode} */ (box.querySelector('.wbox-rows'));
     let listClickStopped = false;
     workerList.onclick?.({ stopPropagation() { listClickStopped = true; } });
-    assert.equal(listClickStopped, true, 'worker-list click stops propagation so row click does not open card');
+    assert.equal(listClickStopped, true, 'wbox-rows click stops propagation so row click does not open card');
     let listKeyStopped = false;
     workerList.onkeydown?.({ key: 'Enter', stopPropagation() { listKeyStopped = true; } });
-    assert.equal(listKeyStopped, true, 'worker-list Enter stops propagation');
+    assert.equal(listKeyStopped, true, 'wbox-rows Enter stops propagation');
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
     srv.srv.kill();
   }
 });
-test('serve.html: kanban right sidebar rail closed by default, opens on clicked tab, persists state, folds triage/done under 1600px without mutating cols', async () => {
+test('ui: kanban right sidebar rail closed by default, opens on clicked tab, persists state, folds triage/done under 1600px without mutating cols', async () => {
   const { bank, base } = useBank();
   const recentDoneDate = today(new Date(Date.now() - 3 * 86400000));
   put(bank, 'work/p/backlog/triage-a.md', '---\ncreated: 2026-11-20\nstatus: triage\n---\n# Triage A\n');
@@ -2762,9 +3012,9 @@ test('serve.html: kanban right sidebar rail closed by default, opens on clicked 
   let dom;
   try {
     const st = await stateOf(base);
-    dom = createDom(SERVE_HTML, base);
+    dom = createDom(INDEX_HTML, base);
     dom.win.innerWidth = 1700;
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.run();
     await dom.settled();
 
     dom.location.hash = '#kanban';
@@ -2787,29 +3037,9 @@ test('serve.html: kanban right sidebar rail closed by default, opens on clicked 
     assert.equal(quotaTab.classList.contains('on'), true, 'quota tab active');
     assert.equal(qTab.classList.contains('on'), false);
 
-    const saved = JSON.parse(/** @type {string} */ (dom.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank)));
+    const saved = JSON.parse(/** @type {string} */ (dom.localStorage.getItem('bank-ui-kanban:' + st.bank)));
     assert.equal(saved.sidebarOpen, true);
     assert.equal(saved.sidebarTab, 'quota');
-
-    const dom2 = createDom(SERVE_HTML, base);
-    dom2.win.innerWidth = 1700;
-    dom2.ctx.localStorage.setItem('bank-ui-kanban:' + st.bank, JSON.stringify(saved));
-    SERVE_SCRIPT.runInNewContext(dom2.ctx);
-    await dom2.settled();
-    dom2.location.hash = '#kanban';
-    await dom2.settled();
-    const r2 = /** @type {DomNode} */ (dom2.byId.get('r'));
-    assert.equal(/** @type {DomNode} */ (r2.querySelector('.kanban')).classList.contains('sidebar-open'), true, 'persisted sidebarOpen');
-    assert.equal(/** @type {DomNode} */ (r2.querySelector('button[data-sb-tab="quota"]')).classList.contains('on'), true, 'persisted sidebarTab');
-
-    /** @type {DomNode} */ (r2.querySelector('button[data-sb-tab="questions"]')).click();
-    const saved2 = JSON.parse(/** @type {string} */ (dom2.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank)));
-    assert.equal(saved2.sidebarTab, 'questions');
-
-    /** @type {DomNode} */ (dom2.byId.get('sb-close')).click();
-    assert.equal(/** @type {DomNode} */ (r2.querySelector('.kanban')).classList.contains('sidebar-open'), false, 'close button closes sidebar');
-    const saved3 = JSON.parse(/** @type {string} */ (dom2.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank)));
-    assert.equal(saved3.sidebarOpen, false);
 
     /** @param {DomNode} root @param {string} s */
     const colOf = (root, s) => /** @type {DomNode} */ (root.querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === s));
@@ -2819,19 +3049,40 @@ test('serve.html: kanban right sidebar rail closed by default, opens on clicked 
     assert.equal(colOf(r, 'done').classList.contains('rail'), false, 'done expanded by user');
 
     dom.win.innerWidth = 1400;
-    dom.win.dispatchEvent(new dom.ctx.Event('resize'));
+    dom.win.dispatchEvent(new dom.Event('resize'));
     assert.equal(colOf(r, 'triage').classList.contains('rail'), true, 'triage folds when sidebar open and width < 1600');
     assert.equal(colOf(r, 'done').classList.contains('rail'), true, 'done folds when sidebar open and width < 1600');
 
-    const savedNarrow = JSON.parse(/** @type {string} */ (dom.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank)));
+    const savedNarrow = JSON.parse(/** @type {string} */ (dom.localStorage.getItem('bank-ui-kanban:' + st.bank)));
     assert.equal(savedNarrow.cols.triage, false, 'forced fold not written to cols');
     assert.equal(savedNarrow.cols.done, false, 'forced fold not written to cols');
 
     /** @type {DomNode} */ (dom.byId.get('sb-close')).click();
     assert.equal(colOf(r, 'triage').classList.contains('rail'), false, 'closing sidebar restores triage');
     assert.equal(colOf(r, 'done').classList.contains('rail'), false, 'closing sidebar restores done');
+
+    const dom2 = createDom(INDEX_HTML, base);
+    dom2.win.innerWidth = 1700;
+    dom2.localStorage.setItem('bank-ui-kanban:' + st.bank, JSON.stringify(saved));
+    await dom2.run();
+    await dom2.settled();
+    dom2.location.hash = '#kanban';
+    await dom2.settled();
+    const r2 = /** @type {DomNode} */ (dom2.byId.get('r'));
+    assert.equal(/** @type {DomNode} */ (r2.querySelector('.kanban')).classList.contains('sidebar-open'), true, 'persisted sidebarOpen');
+    assert.equal(/** @type {DomNode} */ (r2.querySelector('button[data-sb-tab="quota"]')).classList.contains('on'), true, 'persisted sidebarTab');
+
+    /** @type {DomNode} */ (r2.querySelector('button[data-sb-tab="questions"]')).click();
+    const saved2 = JSON.parse(/** @type {string} */ (dom2.localStorage.getItem('bank-ui-kanban:' + st.bank)));
+    assert.equal(saved2.sidebarTab, 'questions');
+
+    /** @type {DomNode} */ (dom2.byId.get('sb-close')).click();
+    assert.equal(/** @type {DomNode} */ (r2.querySelector('.kanban')).classList.contains('sidebar-open'), false, 'close button closes sidebar');
+    const saved3 = JSON.parse(/** @type {string} */ (dom2.localStorage.getItem('bank-ui-kanban:' + st.bank)));
+    assert.equal(saved3.sidebarOpen, false);
+    await dom2.settled();
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
@@ -2854,7 +3105,7 @@ test('serve: GET /api/quota returns 200 with { rows, errors } even when 9router 
   }
 });
 
-test('serve.html: kanban quota tab renders grouped CLI blocks, bar colour thresholds 49/50/89/90, isolated row error, rail dot >=90, 30s cache, and fetch failure', async () => {
+test('ui: kanban quota tab renders grouped CLI blocks, bar colour thresholds 49/50/89/90, isolated row error, rail dot >=90, 30s cache, and fetch failure', async () => {
   const { base } = useBank();
   /** @type {Array<{ ok: boolean, status: number, json: () => Promise<unknown> }>} */
   const responses = [
@@ -2892,9 +3143,9 @@ test('serve.html: kanban quota tab renders grouped CLI blocks, bar colour thresh
 
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    const origFetch = dom.ctx.fetch;
-    dom.ctx.fetch = /** @type {typeof origFetch} */ ((p, o) => {
+    dom = createDom(INDEX_HTML, base);
+    const origFetch = dom.fetch;
+    dom.fetch = /** @type {typeof origFetch} */ ((p, o) => {
       if (p === '/api/quota') {
         const next = responses[Math.min(quotaCalls, responses.length - 1)];
         quotaCalls++;
@@ -2902,7 +3153,7 @@ test('serve.html: kanban quota tab renders grouped CLI blocks, bar colour thresh
       }
       return origFetch(p, o);
     });
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.run();
     await dom.settled();
 
     dom.location.hash = '#kanban';
@@ -2937,9 +3188,9 @@ test('serve.html: kanban quota tab renders grouped CLI blocks, bar colour thresh
     assert.ok(errCard.textAll().includes('9router unreadable'), 'error row shows error text');
     assert.equal(cards[4].querySelectorAll('.qt-bar').length, 2, 'other rows unaffected by error row');
 
-    const origNow = dom.ctx.Date.now;
+    const origNow = dom.Date.now;
     let fakeNow = origNow() + 31000;
-    dom.ctx.Date.now = () => fakeNow;
+    dom.Date.now = () => fakeNow;
 
     /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="questions"]')).click();
     /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="quota"]')).click();
@@ -2956,11 +3207,11 @@ test('serve.html: kanban quota tab renders grouped CLI blocks, bar colour thresh
     assert.equal(kquotaAfterFail.querySelectorAll('.qt-card').length, 0, 'no cards on whole-endpoint failure');
     assert.ok(kquotaAfterFail.textAll().trim().length > 0, 'whole-endpoint failure shows one line in tab');
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
-test('serve.html: renderQuota shows .qt-card.qt-err for missing-CLI errors alongside working rows', async () => {
+test('ui: renderQuota shows .qt-card.qt-err for missing-CLI errors alongside working rows', async () => {
   const { base } = useBank();
   const responses = [
     {
@@ -2988,9 +3239,9 @@ test('serve.html: renderQuota shows .qt-card.qt-err for missing-CLI errors along
 
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    const origFetch = dom.ctx.fetch;
-    dom.ctx.fetch = /** @type {typeof origFetch} */ ((p, o) => {
+    dom = createDom(INDEX_HTML, base);
+    const origFetch = dom.fetch;
+    dom.fetch = /** @type {typeof origFetch} */ ((p, o) => {
       if (p === '/api/quota') {
         const next = responses[Math.min(quotaCalls, responses.length - 1)];
         quotaCalls++;
@@ -2998,7 +3249,7 @@ test('serve.html: renderQuota shows .qt-card.qt-err for missing-CLI errors along
       }
       return origFetch(p, o);
     });
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.run();
     await dom.settled();
 
     dom.location.hash = '#kanban';
@@ -3012,8 +3263,8 @@ test('serve.html: renderQuota shows .qt-card.qt-err for missing-CLI errors along
     assert.equal(routerErrCards.length, 1, 'renders .qt-card.qt-err for errors.router when no claude/codex row');
     assert.ok(routerErrCards[0].textAll().includes('9router unreadable'), 'router error card displays error text');
 
-    const origNow = dom.ctx.Date.now;
-    dom.ctx.Date.now = () => origNow() + 31000;
+    const origNow = dom.Date.now;
+    dom.Date.now = () => origNow() + 31000;
     /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="questions"]')).click();
     /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="quota"]')).click();
     await dom.settled();
@@ -3023,11 +3274,11 @@ test('serve.html: renderQuota shows .qt-card.qt-err for missing-CLI errors along
     assert.equal(agyErrCards.length, 1, 'renders .qt-card.qt-err for errors.agy when no agy row');
     assert.ok(agyErrCards[0].textAll().includes('agy unreadable'), 'agy error card displays error text');
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
-test('serve.html: kanbanView refreshes quota and rail dot after cache expiry while sidebar is closed', async () => {
+test('ui: kanbanView refreshes quota and rail dot after cache expiry while sidebar is closed', async () => {
   const { base } = useBank();
   const responses = [
     {
@@ -3051,9 +3302,9 @@ test('serve.html: kanbanView refreshes quota and rail dot after cache expiry whi
 
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    const origFetch = dom.ctx.fetch;
-    dom.ctx.fetch = /** @type {typeof origFetch} */ ((p, o) => {
+    dom = createDom(INDEX_HTML, base);
+    const origFetch = dom.fetch;
+    dom.fetch = /** @type {typeof origFetch} */ ((p, o) => {
       if (p === '/api/quota') {
         const next = responses[Math.min(quotaCalls, responses.length - 1)];
         quotaCalls++;
@@ -3061,7 +3312,7 @@ test('serve.html: kanbanView refreshes quota and rail dot after cache expiry whi
       }
       return origFetch(p, o);
     });
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.run();
     await dom.settled();
 
     dom.location.hash = '#kanban';
@@ -3069,8 +3320,8 @@ test('serve.html: kanbanView refreshes quota and rail dot after cache expiry whi
     assert.equal(quotaCalls, 1, 'fetches on initial kanban load');
     assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, true, 'rail dot initially hidden');
 
-    const origNow = dom.ctx.Date.now;
-    dom.ctx.Date.now = () => origNow() + 31000;
+    const origNow = dom.Date.now;
+    dom.Date.now = () => origNow() + 31000;
     dom.location.hash = '';
     await dom.settled();
     dom.location.hash = '#kanban';
@@ -3079,11 +3330,11 @@ test('serve.html: kanbanView refreshes quota and rail dot after cache expiry whi
     assert.equal(quotaCalls, 2, 'refetches on kanbanView after cache expiry even with sidebar closed');
     assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, false, 'rail dot updates to visible');
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
-test('serve.html: hasHighQuota rounds usedPercent to match bar colour and ignores error rows', async () => {
+test('ui: hasHighQuota rounds usedPercent to match bar colour and ignores error rows', async () => {
   const { base } = useBank();
   const responses = [
     {
@@ -3107,9 +3358,9 @@ test('serve.html: hasHighQuota rounds usedPercent to match bar colour and ignore
 
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    const origFetch = dom.ctx.fetch;
-    dom.ctx.fetch = /** @type {typeof origFetch} */ ((p, o) => {
+    dom = createDom(INDEX_HTML, base);
+    const origFetch = dom.fetch;
+    dom.fetch = /** @type {typeof origFetch} */ ((p, o) => {
       if (p === '/api/quota') {
         const next = responses[Math.min(quotaCalls, responses.length - 1)];
         quotaCalls++;
@@ -3117,15 +3368,15 @@ test('serve.html: hasHighQuota rounds usedPercent to match bar colour and ignore
       }
       return origFetch(p, o);
     });
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.run();
     await dom.settled();
 
     dom.location.hash = '#kanban';
     await dom.settled();
     assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, false, '89.6% rounds to 90% and lights rail dot');
 
-    const origNow = dom.ctx.Date.now;
-    dom.ctx.Date.now = () => origNow() + 31000;
+    const origNow = dom.Date.now;
+    dom.Date.now = () => origNow() + 31000;
     dom.location.hash = '';
     await dom.settled();
     dom.location.hash = '#kanban';
@@ -3133,7 +3384,7 @@ test('serve.html: hasHighQuota rounds usedPercent to match bar colour and ignore
 
     assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, true, 'error rows are ignored by hasHighQuota');
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
@@ -3141,35 +3392,55 @@ test('serve: GET /api/questions returns rows from item ## Questions and work/<p>
   const { bank, base } = useBank();
   const d1 = today(new Date(Date.now() - 2 * 86400000));
   const d2 = today(new Date(Date.now() - 86400000));
-  put(bank, 'work/alpha/backlog/item-one.md', `---\ncreated: ${d1}\nstatus: running\nkey: ALP-1\n---\n# Item One\n\n## Questions\n- ${d1} 09:00 | First Q? | Đề xuất: Do A\n`);
-  put(bank, 'work/alpha/questions.md', `# Questions\n\n- ${d2} 10:00 | Unattached Q? | Đề xuất: Do B\n`);
-  put(bank, 'work/beta/backlog/item-two.md', `---\ncreated: ${d2}\nstatus: ready\n---\n# Item Two\n\n## Questions\n- ${d2} 11:00 | Beta Q? | Đề xuất: Do C\n`);
+  put(bank, 'work/alpha/backlog/item-one.md', `---\ncreated: ${d1}\nstatus: running\nkey: ALP-1\n---\n# Item One\n\n## Questions\n- #1 | ${d1} 09:00 | rec:A | session:- | First Q?\n  - A: Do A\n  - B: No\n`);
+  put(bank, 'work/alpha/questions.md', `# Questions\n\n## Questions\n- #2 | ${d2} 10:00 | rec:A | session:- | Unattached Q?\n  - A: Do B\n  - B: No\n`);
+  put(bank, 'work/beta/backlog/item-two.md', `---\ncreated: ${d2}\nstatus: ready\n---\n# Item Two\n\n## Questions\n- #3 | ${d2} 11:00 | rec:A | session:- | Beta Q?\n  - A: Do C\n  - B: No\n`);
 
   const res = await fetch(`${base}/api/questions`);
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.ok(Array.isArray(body.rows));
   assert.equal(body.rows.length, 3);
-  assert.deepEqual(body.rows[0], { proj: 'alpha', item: 'item-one', key: 'ALP-1', title: 'Item One', at: `${d1} 09:00`, text: 'First Q?', rec: 'Do A' });
-  assert.deepEqual(body.rows[1], { proj: 'alpha', item: '', key: '', title: '', at: `${d2} 10:00`, text: 'Unattached Q?', rec: 'Do B' });
-  assert.deepEqual(body.rows[2], { proj: 'beta', item: 'item-two', key: '', title: 'Item Two', at: `${d2} 11:00`, text: 'Beta Q?', rec: 'Do C' });
+  assert.deepEqual(body.rows[0], { proj: 'alpha', item: 'item-one', key: 'ALP-1', title: 'Item One', n: 1, at: `${d1} 09:00`, text: 'First Q?', opts: [{ key: 'A', text: 'Do A' }, { key: 'B', text: 'No' }], rec: 'A. Do A', recLetter: 'A' });
+  assert.deepEqual(body.rows[1], { proj: 'alpha', item: '', key: '', title: '', n: 2, at: `${d2} 10:00`, text: 'Unattached Q?', opts: [{ key: 'A', text: 'Do B' }, { key: 'B', text: 'No' }], rec: 'A. Do B', recLetter: 'A' });
+  assert.deepEqual(body.rows[2], { proj: 'beta', item: 'item-two', key: '', title: 'Item Two', n: 3, at: `${d2} 11:00`, text: 'Beta Q?', opts: [{ key: 'A', text: 'Do C' }, { key: 'B', text: 'No' }], rec: 'A. Do C', recLetter: 'A' });
 });
 
-test('serve.html: kanban questions tab renders by project and item, respects #pj filter, badges, ordering, empty and error states', async () => {
+test('serve: GET /api/questions formats rec as "<LETTER>. <label>" and exposes recLetter', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/alpha/backlog/item-one.md', `---\ncreated: ${today()}\nstatus: running\nkey: ALP-1\n---\n# Item One\n`);
+  const seeded = ask('alpha', {
+    item: 'ALP-1',
+    text: 'Ship now?',
+    options: [{ key: 'A', text: 'Ship today' }, { key: 'B', text: 'Wait' }],
+    rec: 'A',
+  }, { bank });
+  assert.equal(seeded.ok, true);
+
+  const res = await fetch(`${base}/api/questions`);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.rows.length, 1);
+  assert.equal(body.rows[0].rec, 'A. Ship today');
+  assert.equal(body.rows[0].recLetter, 'A');
+  assert.deepEqual(body.rows[0].opts, [{ key: 'A', text: 'Ship today' }, { key: 'B', text: 'Wait' }]);
+});
+
+test('ui: kanban questions tab renders by project and item, respects #pj filter, badges, ordering, empty and error states', async () => {
   const { bank, base } = useBank();
   const dOld = today(new Date(Date.now() - 3 * 86400000));
   const dMid = today(new Date(Date.now() - 2 * 86400000));
   const dNew = today(new Date(Date.now() - 86400000));
-  put(bank, 'work/alpha/backlog/a-one.md', `---\ncreated: ${dOld}\nstatus: running\nkey: ALP-1\n---\n# Alpha One\n\n## Questions\n- ${dNew} 12:00 | Newer on a-one | Đề xuất: Rec 2\n- ${dOld} 08:00 | Older on a-one | Đề xuất: Rec 1\n`);
-  put(bank, 'work/alpha/backlog/a-two.md', `---\ncreated: ${dMid}\nstatus: ready\n---\n# Alpha Two\n\n## Questions\n- ${dMid} 09:00 | Mid on a-two | Đề xuất: Rec 3\n`);
-  put(bank, 'work/alpha/questions.md', `# Questions\n\n- ${dOld} 08:00 | Tied unattached | Đề xuất: Rec 0\n`);
-  put(bank, 'work/beta/backlog/b-one.md', `---\ncreated: ${dNew}\nstatus: blocked\nkey: BET-2\n---\n# Beta One\n\n## Questions\n- ${dNew} 14:00 | Beta question | Đề xuất: Rec B\n`);
+  put(bank, 'work/alpha/backlog/a-one.md', `---\ncreated: ${dOld}\nstatus: running\nkey: ALP-1\n---\n# Alpha One\n\n## Questions\n- #2 | ${dNew} 12:00 | rec:A | session:- | Newer on a-one\n  - A: Rec 2\n  - B: No\n- #1 | ${dOld} 08:00 | rec:A | session:- | Older on a-one\n  - A: Rec 1\n  - B: No\n`);
+  put(bank, 'work/alpha/backlog/a-two.md', `---\ncreated: ${dMid}\nstatus: ready\n---\n# Alpha Two\n\n## Questions\n- #4 | ${dMid} 09:00 | rec:A | session:- | Mid on a-two\n  - A: Rec 3\n  - B: No\n`);
+  put(bank, 'work/alpha/questions.md', `# Questions\n\n## Questions\n- #3 | ${dOld} 08:00 | rec:A | session:- | Tied unattached\n  - A: Rec 0\n  - B: No\n`);
+  put(bank, 'work/beta/backlog/b-one.md', `---\ncreated: ${dNew}\nstatus: blocked\nkey: BET-2\n---\n# Beta One\n\n## Questions\n- #5 | ${dNew} 14:00 | rec:A | session:- | Beta question\n  - A: Rec B\n  - B: No\n`);
   put(bank, 'work/gamma/backlog/g-one.md', `---\ncreated: ${dNew}\nstatus: triage\n---\n# Gamma Empty\n`);
 
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
 
     dom.location.hash = '#kanban';
@@ -3187,10 +3458,10 @@ test('serve.html: kanban questions tab renders by project and item, respects #pj
     const panel = /** @type {DomNode} */ (dom.byId.get('sb-panel-questions'));
     const projHdrs = panel.querySelectorAll('.q-proj-hdr').map(n => n.textAll().trim());
     assert.deepEqual(projHdrs, ['alpha · 4', 'beta · 1']);
-    assert.equal(panel.querySelectorAll('button').length, 0, 'read-only: no buttons in questions panel');
-    assert.equal(panel.querySelectorAll('input').length, 0, 'read-only: no inputs in questions panel');
+    assert.ok(panel.querySelectorAll('.q-settle').length >= 1, 'focused card has a settle button');
+    assert.equal(panel.querySelectorAll('input').length, 0, 'free-answer input stays hidden until requested');
     const foot = /** @type {DomNode} */ (dom.byId.get('sb-foot-questions'));
-    assert.ok(foot.textAll().includes('Trả lời bằng cách nói chuyện với dispatcher.'));
+    assert.ok(foot.textAll().includes('Trả lời tại đây hoặc trong chat'));
 
     const pj = /** @type {DomNode} */ (dom.byId.get('pj'));
     pj.value = 'alpha';
@@ -3204,12 +3475,13 @@ test('serve.html: kanban questions tab renders by project and item, respects #pj
     assert.equal(sbBadge2.textContent, '4');
     assert.equal(panel2.querySelectorAll('.q-proj-hdr').length, 0, 'single project hides project headers');
     const itemHdrs = panel2.querySelectorAll('.q-item-hdr').map(n => n.textAll().trim());
-    assert.deepEqual(itemHdrs, ['ALP-1 · Alpha One', 'không gắn item', 'a-two'], 'oldest first, unattached last on tie, fallback id');
+    assert.deepEqual(itemHdrs, ['ALP-1 · Alpha One · 2', 'không gắn item · 1', 'a-two · 1'], 'oldest first, unattached last on tie, fallback id');
 
     const itemGroups = panel2.querySelectorAll('.q-item-grp');
-    const firstGroupTexts = itemGroups[0].querySelectorAll('.q-card-text').map(n => n.textAll().trim());
-    assert.deepEqual(firstGroupTexts, ['Older on a-one', 'Newer on a-one'], 'questions within group sorted oldest first');
-    assert.ok(itemGroups[0].querySelector('.q-card-rec')?.textAll().includes('Rec 1'));
+    const focusedText = itemGroups[0].querySelectorAll('.q-card-text').map(n => n.textAll().trim());
+    const otherRows = itemGroups[0].querySelectorAll('.q-row-text').map(n => n.textAll().trim());
+    assert.deepEqual([...focusedText, ...otherRows], ['Older on a-one', 'Newer on a-one'], 'oldest is the focused card, the rest collapse to rows');
+    assert.ok(itemGroups[0].querySelector('.q-tile-rec')?.textAll().includes('đề xuất'));
     assert.ok(/\d+[smhd]/.test(itemGroups[0].querySelector('.q-card-age')?.textAll() || ''), 'card shows age');
 
     pj.value = 'gamma';
@@ -3223,23 +3495,23 @@ test('serve.html: kanban questions tab renders by project and item, respects #pj
     assert.equal(sbBadge3.textContent, '0');
     assert.ok(panel3.textAll().includes('Không có câu hỏi nào đang chờ.'));
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
-test('serve.html: kanban questions tab shows load error when /api/questions fails', async () => {
+test('ui: kanban questions tab shows load error when /api/questions fails', async () => {
   const { base } = useBank();
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    const origFetch = dom.ctx.fetch;
-    dom.ctx.fetch = /** @type {typeof origFetch} */ ((p, o) => {
+    dom = createDom(INDEX_HTML, base);
+    const origFetch = dom.fetch;
+    dom.fetch = /** @type {typeof origFetch} */ ((p, o) => {
       if (p === '/api/questions') {
         return Promise.resolve(/** @type {Awaited<ReturnType<typeof origFetch>>} */ (/** @type {unknown} */ ({ ok: false, status: 500, json: async () => ({ error: 'boom' }) })));
       }
       return origFetch(p, o);
     });
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.run();
     await dom.settled();
     dom.location.hash = '#kanban';
     await dom.settled();
@@ -3248,18 +3520,18 @@ test('serve.html: kanban questions tab shows load error when /api/questions fail
     const panel = /** @type {DomNode} */ (dom.byId.get('sb-panel-questions'));
     assert.ok(panel.textAll().includes('Failed to load questions.'));
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
 });
 
-test('serve.html: focus reload invalidates questions cache and updates panel and badges', async () => {
+test('ui: focus reload invalidates questions cache and updates panel and badges', async () => {
   const { bank, base } = useBank();
   const dNew = today(new Date(Date.now() - 86400000));
-  put(bank, 'work/alpha/backlog/a-one.md', `---\ncreated: ${dNew}\nstatus: running\nkey: ALP-1\n---\n# Alpha One\n\n## Questions\n- ${dNew} 12:00 | Pending Q | Đề xuất: Rec 1\n`);
+  put(bank, 'work/alpha/backlog/a-one.md', `---\ncreated: ${dNew}\nstatus: running\nkey: ALP-1\n---\n# Alpha One\n\n## Questions\n- #1 | ${dNew} 12:00 | rec:A | session:- | Pending Q\n  - A: Rec 1\n  - B: No\n`);
   let dom;
   try {
-    dom = createDom(SERVE_HTML, base);
-    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
     await dom.settled();
 
     dom.location.hash = '#kanban';
@@ -3273,7 +3545,7 @@ test('serve.html: focus reload invalidates questions cache and updates panel and
     assert.ok(/** @type {DomNode} */ (dom.byId.get('sb-panel-questions')).textAll().includes('Pending Q'));
 
     put(bank, 'work/alpha/backlog/a-one.md', `---\ncreated: ${dNew}\nstatus: running\nkey: ALP-1\n---\n# Alpha One\n`);
-    dom.win.dispatchEvent(new dom.ctx.Event('focus'));
+    dom.win.dispatchEvent(new dom.Event('focus'));
     await dom.settled();
 
     assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-q-count')).textContent, '0');
@@ -3283,6 +3555,328 @@ test('serve.html: focus reload invalidates questions cache and updates panel and
     assert.equal(panel.textAll().includes('Pending Q'), false);
     assert.ok(panel.textAll().includes('Không có câu hỏi nào đang chờ.'));
   } finally {
-    await dom?.settled().catch(() => {});
+    await dom?.dispose();
   }
+});
+
+test('ui: V3 kanban card layout, flat waits-on/blocked lines, board gh-warn header, and absent legacy fields', async () => {
+  const { bank, base } = useBank();
+  const repo = mkrepo('repo', 'main');
+  const common = g(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir').trim();
+  const oldDate = today(new Date(Date.now() - 20 * 864e5));
+
+  put(bank, 'work/p/backlog/rich-card.md', [
+    '---',
+    'key: LBF-90',
+    `created: ${oldDate}`,
+    'kind: feat',
+    'status: review',
+    'assignee: claude-lead',
+    'waits-on: waiting on upstream review from team',
+    '---',
+    '# Rich Card Title',
+    'Intent: ship V3 card',
+    'Parent: epic-root',
+    'Todo:',
+    '- [x] first step',
+    '- [ ] second step',
+  ].join('\n'));
+  put(bank, 'work/p/backlog/rich-card.claim', `feat/rich-card\ncheckout: ${common}\nlinked: 2026-11-20T00:00:00.000Z\n`);
+  put(bank, 'work/p/backlog/blk-card.md', [
+    '---',
+    'key: LBF-91',
+    `created: ${today()}`,
+    'kind: fix',
+    'status: blocked',
+    '---',
+    '# Blocked Card',
+    '## Comments',
+    '- 2026-12-05 05:00 bank ui: waiting for API key',
+  ].join('\n'));
+  put(bank, 'work/p/backlog/epic-root.md', '---\nkey: LBF-10\nkind: feat\nstatus: ready\n---\n# Epic Root\n');
+  put(bank, 'work/p/knowledge/ref-note.md', '# Ref Note\nSee work/p/backlog/rich-card.md\n');
+  put(bank, '.cache/backlog-sync.json', JSON.stringify({
+    'p/rich-card': { pr: 888, prState: 'CLOSED', ghOk: false, at: new Date(Date.now() - 2 * 3600 * 1000).toISOString() },
+  }));
+
+  let dom;
+  try {
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
+    await dom.settled();
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    const ghWarns = r.querySelectorAll('.gh-warn');
+    assert.equal(ghWarns.length, 1, 'board header shows gh-warn once');
+    assert.match(ghWarns[0].textAll(), /⚠ PR status 2h\d* old \(GitHub sync failed\)/);
+    assert.ok(ghWarns[0].querySelector('.pop')?.textAll().includes('GitHub sync'));
+
+    const card = /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/rich-card.md'));
+    assert.ok(card, 'rich card rendered');
+    assert.ok(card.querySelector('.d-body'), 'has V2-D body');
+    assert.ok(card.querySelector('.d-foot'), 'has V2-D hairline footer');
+    assert.equal(card.querySelector('.card-key')?.textContent, 'LBF-90');
+    assert.equal(card.querySelector('.kcard-title')?.textContent, 'Rich Card Title');
+
+    const prChip = card.querySelector('.chip-pr-drift');
+    assert.ok(prChip, 'PR + drift chip in top right');
+    assert.match(prChip.textAll(), /PR 888/);
+    assert.match(prChip.textAll(), /⚠/);
+    assert.match(prChip.querySelector('.pop')?.textAll() || '', /closed PR/);
+
+    const todoMini = card.querySelector('.todo-mini');
+    assert.ok(todoMini, 'todo bar rendered');
+    assert.match(todoMini.textAll(), /todo 1\/2/);
+
+    const waitsFlat = card.querySelector('.waits-flat');
+    assert.ok(waitsFlat, 'flat waits-on line rendered');
+    assert.match(waitsFlat.textAll(), /⏸ waiting on upstream review/);
+    assert.match(waitsFlat.querySelector('.pop')?.textAll() || '', /waiting on upstream review from team/);
+
+    const foot = /** @type {DomNode} */ (card.querySelector('.d-foot'));
+    assert.ok(foot.querySelector('.kind-feat'), 'kind colour tag in footer');
+    assert.ok(foot.querySelector('.chip-assignee'), 'assignee chip kept in footer');
+    assert.ok(foot.querySelector('.chip-idle-orange'), 'idle tier chip in footer');
+    assert.equal(foot.querySelector('.d-scope-line')?.textContent, 'p', 'scope on own muted line');
+
+    assert.equal(card.querySelector('.par'), null, '↳ parent omitted when grouping is on');
+    assert.equal(card.querySelector('.kcard-sum'), null, 'summary dropped');
+    assert.equal(card.querySelector('.kcard-meta'), null, 'legacy meta/date row dropped');
+    assert.equal(card.querySelector('.f-date'), null, 'date dropped');
+    assert.equal(card.querySelector('.ref-badge'), null, 'ref badge dropped');
+    assert.equal(card.querySelector('.chip-waits-on'), null, 'waits-on chip dropped');
+    assert.equal(card.querySelector('.chip-drift'), null, 'per-card drift chip dropped');
+    assert.equal(card.querySelector('.chip-gh-stale'), null, 'per-card gh-stale chip dropped');
+    assert.equal(card.textAll().includes('gh as of'), false, 'no per-card gh as of text');
+
+    const blkCard = /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/blk-card.md'));
+    const blkFlat = blkCard.querySelector('.blocked-flat');
+    assert.ok(blkFlat, 'flat blocked reason rendered from comment');
+    assert.match(blkFlat.textAll(), /⛔ waiting for API key/);
+    assert.match(blkFlat.querySelector('.pop')?.textAll() || '', /waiting for API key/);
+    assert.equal(blkCard.querySelector('.why'), null, 'old .why box replaced by .blocked-flat');
+
+    const grpSel = /** @type {DomNode} */ (r.querySelector('.kb-grp'));
+    grpSel.value = 'none'; /** @type {() => void} */ (grpSel.onchange)();
+    const cardUngrouped = /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/rich-card.md'));
+    assert.equal(cardUngrouped.querySelector('.par')?.textContent, '↳ epic-root', '↳ parent shown when grouping is off');
+  } finally {
+    await dom?.dispose();
+  }
+});
+
+test('ui: dragging card to Blocked opens optional Why blocked prompt (Save sends comment, Skip omits comment)', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/backlog/drag-one.md', '---\nkey: LBF-92\ncreated: 2026-12-05\nkind: feat\nstatus: ready\n---\n# Drag One\nIntent: ship one\n');
+  put(bank, 'work/p/backlog/drag-two.md', '---\nkey: LBF-93\ncreated: 2026-12-05\nkind: fix\nstatus: ready\n---\n# Drag Two\nIntent: fix two\n');
+
+  let dom;
+  try {
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
+    await dom.settled();
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    const blkCol = () => /** @type {DomNode} */ (r.querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === 'blocked'));
+    /** @param {string} p */
+    const dropPath = p => {
+      const col = blkCol();
+      col.ondrop?.({
+        preventDefault() {},
+        dataTransfer: { getData: () => p },
+      });
+    };
+
+    dom.requests.length = 0;
+    dropPath('work/p/backlog/drag-one.md');
+    assert.equal(dom.requests.length, 0, 'dropping onto blocked does not POST until Save or Skip');
+    const prompt1 = blkCol().querySelector('.drag-prompt');
+    assert.ok(prompt1, 'drag-prompt rendered in blocked column');
+    const input1 = /** @type {DomNode} */ (prompt1.querySelector('input'));
+    input1.value = 'waiting on design signoff';
+    /** @type {DomNode} */ (prompt1.querySelector('.drag-save')).click();
+    await dom.settled();
+
+    assert.ok(dom.requests.some(u => u.includes('/api/backlog-status?') && u.includes('status=blocked') && u.includes('comment=waiting%20on%20design%20signoff')), 'Save sends comment query param');
+    assert.equal(blkCol().querySelector('.drag-prompt'), null, 'prompt closes after Save');
+    const moved1 = /** @type {DomNode} */ (blkCol().querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/drag-one.md'));
+    assert.match(moved1?.querySelector('.blocked-flat')?.textAll() || '', /waiting on design signoff/);
+
+    dom.requests.length = 0;
+    dropPath('work/p/backlog/drag-two.md');
+    const prompt2 = blkCol().querySelector('.drag-prompt');
+    assert.ok(prompt2, 'second drag-prompt rendered');
+    /** @type {DomNode} */ (prompt2.querySelector('.drag-skip')).click();
+    await dom.settled();
+
+    const post2 = dom.requests.find(u => u.includes('/api/backlog-status?') && u.includes('drag-two'));
+    assert.ok(post2, 'Skip posts status=blocked');
+    assert.equal(post2.includes('comment='), false, 'Skip omits comment param');
+  } finally {
+    await dom?.dispose();
+  }
+});
+
+test('ui: dragging card onto empty Blocked column un-rails it so prompt is visible', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/backlog/drag-empty.md', '---\nkey: LBF-94\ncreated: 2026-12-05\nkind: feat\nstatus: ready\n---\n# Drag Empty\nIntent: unblock\n');
+
+  let dom;
+  try {
+    const st = await stateOf(base);
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
+    await dom.settled();
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    const blkCol = () => /** @type {DomNode} */ (r.querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === 'blocked'));
+    assert.equal(blkCol().classList.contains('rail'), true, 'empty blocked column starts railed when cols.blocked is unset');
+
+    blkCol().ondrop?.({
+      preventDefault() {},
+      dataTransfer: { getData: () => 'work/p/backlog/drag-empty.md' },
+    });
+
+    assert.equal(blkCol().classList.contains('rail'), false, 'dropping onto empty blocked column un-rails it');
+    assert.ok(blkCol().querySelector('.drag-prompt'), 'Why blocked prompt is rendered inside un-railed column');
+    const saved = JSON.parse(/** @type {string} */ (dom.localStorage.getItem('bank-ui-kanban:' + st.bank)));
+    assert.equal(saved.cols.blocked, false, 'cols.blocked persisted as false');
+  } finally {
+    await dom?.dispose();
+  }
+});
+
+test('ui: Done column mirrors groupDoneItems ordering/grouping, shows parent open, finish local MM-DD HH:MM and muted PR', async () => {
+  const { bank, base } = useBank();
+  const dToday = today();
+  const dYest = today(new Date(Date.now() - 864e5));
+  const tOpenChild = new Date(Date.now() - 3600 * 1000).toISOString();
+  const tSolo = new Date(Date.now() - 7200 * 1000).toISOString();
+  put(bank, 'work/p/backlog/open-parent.md', '---\nkey: P-1\nkind: feat\nstatus: ready\n---\n# Open Parent\n');
+  put(bank, `work/p/backlog/done/child-open-par-${dToday}.md`, `---\nkey: C-1\nkind: feat\ntouched: ${tOpenChild}\n---\n# Child Of Open\nParent: open-parent\nDone: PR 501 merged\n`);
+  put(bank, `work/p/backlog/done/solo-recent-${dToday}.md`, `---\nkey: S-1\nkind: fix\ntouched: ${tSolo}\n---\n# Solo Recent\nDone: closed by hand\n`);
+  put(bank, `work/p/backlog/done/solo-dateonly-${dYest}.md`, `---\nkey: S-2\nkind: chore\ntouched: ${tSolo}\n---\n# Solo Date Only\nDone: PR 400 merged\n`);
+
+  let dom;
+  try {
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
+    await dom.settled();
+
+    const fn = uiKanbanCore.groupDoneItems;
+    assert.equal(typeof fn, 'function', 'groupDoneItems extracted as callable function');
+    const grouped = fn([
+      { id: 'c1', parent: 'p-open', finishedAt: '2026-12-05T04:00:00.000Z', finishedDateOnly: false },
+      { id: 'c2', parent: 'p-open', finishedAt: '2026-12-05T06:00:00.000Z', finishedDateOnly: false },
+      { id: 'solo', parent: '', finishedAt: '2026-12-05T05:00:00.000Z', finishedDateOnly: false },
+      { id: 'c3', parent: 'p-closed', finishedAt: '2026-12-04T10:00:00.000Z', finishedDateOnly: false },
+      { id: 'p-closed', parent: '', finishedAt: '2026-12-05T07:00:00.000Z', finishedDateOnly: false },
+    ], new Set(['p-open']));
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(grouped.map(g => ({ key: g.key, parentOpen: g.parentOpen, ids: g.items.map(x => x.id) })))),
+      [
+        { key: 'p-closed', parentOpen: false, ids: ['p-closed'] },
+        { key: 'p-closed', parentOpen: false, ids: ['c3'] },
+        { key: 'p-open', parentOpen: true, ids: ['c2', 'c1'] },
+        { key: 'solo', parentOpen: false, ids: ['solo'] },
+      ],
+    );
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    const doneCol = /** @type {DomNode} */ (r.querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === 'done'));
+    const hdrs = doneCol.querySelectorAll('.done-grp-hdr');
+    assert.equal(hdrs.length, 3, '3 done groups (open-parent, solo-recent, solo-dateonly)');
+    assert.match(hdrs[0].textAll(), /open-parent/);
+    assert.match(hdrs[0].textAll(), /parent open/);
+
+    const cards = doneCol.querySelectorAll('.kcard');
+    assert.deepEqual(cards.map(c => c.title), [
+      `work/p/backlog/done/child-open-par-${dToday}.md`,
+      `work/p/backlog/done/solo-recent-${dToday}.md`,
+      `work/p/backlog/done/solo-dateonly-${dYest}.md`,
+    ]);
+    assert.equal(cards[0].querySelector('.done-pr-muted')?.textContent, 'PR 501');
+    assert.match(cards[0].querySelector('.done-time')?.textContent || '', /^\d{2}-\d{2} \d{2}:\d{2}$/);
+    assert.equal(cards[1].querySelector('.done-pr-muted'), null);
+    assert.match(cards[2].querySelector('.done-time')?.textContent || '', /^\d{2}-\d{2}$/, 'dateOnly omits HH:MM');
+    assert.equal(cards[2].querySelector('.done-pr-muted')?.textContent, 'PR 400');
+  } finally {
+    await dom?.dispose();
+  }
+});
+
+test('serve: / and every module import in ui/index.html resolve with 200 and text/javascript', async () => {
+  const { base } = useBank();
+  const rootRes = await fetch(`${base}/`);
+  assert.equal(rootRes.status, 200);
+  const html = await rootRes.text();
+  const modMatch = html.match(/<script\s+type=module\s+src="([^"]+)"/);
+  assert.ok(modMatch, 'ui/index.html has <script type=module src>');
+  const entryUrl = new URL(modMatch[1], `${base}/`).pathname;
+  const entryRes = await fetch(`${base}${entryUrl}`);
+  assert.equal(entryRes.status, 200, `${entryUrl} returns 200`);
+  assert.match(entryRes.headers.get('content-type') || '', /^text\/javascript\b/, `${entryUrl} has text/javascript MIME type`);
+  const seen = new Set([entryUrl]);
+  /** @param {string} src @param {string} fromUrl */
+  const collect = async (src, fromUrl) => {
+    const imports = [...src.matchAll(/^\s*import\s+[^;]*?\s+from\s+['"]([^'"]+)['"]\s*;/gm)].map(m => m[1]);
+    for (const spec of imports) {
+      const url = new URL(spec, fromUrl).pathname;
+      if (seen.has(url)) continue;
+      seen.add(url);
+      const res = await fetch(`${base}${url}`);
+      assert.equal(res.status, 200, `${url} returns 200`);
+      assert.match(res.headers.get('content-type') || '', /^text\/javascript\b/, `${url} has text/javascript MIME type`);
+      await collect(await res.text(), `${base}${url}`);
+    }
+  };
+  await collect(await entryRes.text(), `${base}${entryUrl}`);
+  assert.ok(seen.size >= 4, 'at least 4 core modules imported');
+});
+
+test('ui: clicking header h1 returns from kanban to dashboard', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/backlog/item.md', '---\nkey: LBF-84\ncreated: 2026-12-05\nkind: feat\nstatus: ready\n---\n# Item\nIntent: test\n');
+
+  let dom;
+  try {
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
+    await dom.settled();
+
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    assert.ok(r.querySelector('.dash'), 'initial dashboard rendered');
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    assert.ok(r.querySelector('.kanban'), 'navigated to kanban view');
+    assert.equal(r.querySelector('.dash'), null, 'dashboard hidden on kanban');
+
+    const h1 = /** @type {DomNode} */ (dom.byId.get('hdr')?.querySelector('h1'));
+    assert.ok(h1, 'header h1 exists');
+    h1.click();
+    await dom.settled();
+
+    assert.equal(dom.location.hash, '', 'clicking header h1 clears hash');
+    assert.ok(r.querySelector('.dash'), 'clicking header h1 returns to dashboard');
+  } finally {
+    await dom?.dispose();
+  }
+});
+
+test('serve: served ui/index.html markup has no inline on<event>= attributes', async () => {
+  const { base } = useBank();
+  const res = await fetch(`${base}/`);
+  assert.equal(res.status, 200);
+  const servedHtml = await res.text();
+  const markup = servedHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+  assert.equal(/ on[a-z]+=/i.test(markup), false, 'served ui/index.html markup has no inline on<event>= attributes');
 });

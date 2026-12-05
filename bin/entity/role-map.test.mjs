@@ -11,6 +11,7 @@ import {
   writeRoleEntry, readRoleEntry, recordRoleMiss, resolveHandleRole,
   botRoleFromCwd, resolveSessionRole,
   markWorkerSession, isWorkerSession, readSessionRoles,
+  sessionHandleDir, sessionHandlePath, writeSessionHandle, readSessionHandle,
 } from './role-map.mjs';
 
 test('ROLES covers every role in protocol/dispatch.md Roles table', () => {
@@ -288,4 +289,39 @@ test('resolveSessionRole: handle entry beats cwd, empty handle falls back to bot
   assert.equal(handleWins.hit, true);
   assert.equal(handleWins.role, 'lead');
   assert.equal(handleWins.mode, 'main');
+});
+
+test('sessionHandleDir, sessionHandlePath, writeSessionHandle, readSessionHandle: atomic write, cache gitignore, and validation', () => {
+  const bank = mkbank();
+  assert.equal(sessionHandleDir('/b').endsWith('/.cache/opencode-session-handles'), true);
+  assert.equal(sessionHandlePath('ses_abc123', '/b').endsWith('/.cache/opencode-session-handles/ses_abc123.json'), true);
+  assert.equal(sessionHandlePath('../escape', '/b'), '');
+  assert.equal(sessionHandlePath('bad', '/b'), '');
+
+  const rec = writeSessionHandle('ses_abc123', 'term_handle-1', { bank, now: 1700000000000 });
+  assert.equal(rec.handle, 'term_handle-1');
+  assert.equal(readFileSync(join(bank, '.cache/.gitignore'), 'utf8'), '*\n');
+  assert.deepEqual(readdirSync(sessionHandleDir(bank)).filter(f => f.includes('.tmp')), []);
+  assert.equal(readSessionHandle('ses_abc123', bank), 'term_handle-1');
+
+  writeSessionHandle('ses_abc123', 'term_handle-2', { bank });
+  assert.equal(readSessionHandle('ses_abc123', bank), 'term_handle-2');
+
+  assert.equal(readSessionHandle('ses_missing', bank), '');
+  assert.equal(readSessionHandle('../escape', bank), '');
+  assert.equal(readSessionHandle('', bank), '');
+
+  writeFileSync(sessionHandlePath('ses_corrupt', bank), '{bad json');
+  assert.equal(readSessionHandle('ses_corrupt', bank), '');
+  writeFileSync(sessionHandlePath('ses_badh', bank), JSON.stringify({ handle: '../bad' }));
+  assert.equal(readSessionHandle('ses_badh', bank), '');
+  writeFileSync(sessionHandlePath('ses_emptyh', bank), JSON.stringify({ handle: '' }));
+  assert.equal(readSessionHandle('ses_emptyh', bank), '');
+  writeFileSync(sessionHandlePath('ses_arr', bank), '[]');
+  assert.equal(readSessionHandle('ses_arr', bank), '');
+
+  assert.throws(() => writeSessionHandle('../bad', 'term_1', { bank }), /invalid session id/);
+  assert.throws(() => writeSessionHandle('abc', 'term_1', { bank }), /invalid session id/);
+  assert.throws(() => writeSessionHandle('ses_ok1', '', { bank }), /invalid terminal handle/);
+  assert.throws(() => writeSessionHandle('ses_ok1', '../bad', { bank }), /invalid terminal handle/);
 });
