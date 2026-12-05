@@ -20,6 +20,9 @@ const unpackState = s => ({ ...s, files: s.files.map(([dir, name, flags, rest]) 
 
 const SCRIPT = new URL('./serve.mjs', import.meta.url).pathname;
 const SERVE_HTML = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+const SERVE_CSS = () => [...SERVE_HTML.matchAll(/<link\s+rel=stylesheet\s+href="(\/ui\/styles\/[^"]+)"/g)]
+  .map(([, href]) => readFileSync(new URL(`.${href}`, import.meta.url), 'utf8'))
+  .join('\n');
 const SERVE_SCRIPT = new vm.Script(SERVE_HTML.slice(SERVE_HTML.indexOf('<script>') + 8, SERVE_HTML.lastIndexOf('</script>')));
 /** @param {number} port @param {string} path @param {string} host */
 const raw = (port, path, host) => new Promise((ok, no) => request({ port, path, headers: { host } }, r => { r.resume(); ok(r.statusCode); }).on('error', no).end());
@@ -575,7 +578,7 @@ test('serve: backlog files carry frontmatter kind; unknown kind, legacy fix- id 
 
 test('serve.html: workType supports draft and preserves historical doc types', () => {
   const html = serveHtml();
-  assert.match(html, /\.chip-t-draft \{/);
+  assert.match(SERVE_CSS(), /\.chip-t-draft \{/);
   const workType = runInNewContext(`(${fnSrc(html, 'workType')}\n})`, {});
   for (const t of ['plan', 'draft', 'proposal', 'spec', 'report', 'design', 'eval', 'audit']) {
     assert.equal(workType(`work/p/docs/x/2026-11-22-y-${t}.md`), t, t);
@@ -943,14 +946,15 @@ test('serve.html: Kanban is a view-bar view (not in #kinds), shares /api/state s
   assert.match(fn, /filterFiles\('kanban'\)/);
   assert.doesNotMatch(fn, /fetch\(|api\(['"]\/api\/(?!state)/);
   assert.match(fnSrc(html, 'hashFile'), /p === 'kanban'[\s\S]*kanbanView\(/);
-  const chipCss = (html.match(/\.chip\s*\{([^}]*)\}/) || [])[1];
+  const css = SERVE_CSS();
+  const chipCss = (css.match(/\.chip\s*\{([^}]*)\}/) || [])[1];
   assert.ok(chipCss, '.chip rule');
   assert.doesNotMatch(chipCss, /(?:^|[\s;])height:/);
   assert.match(chipCss, /min-height:\s*18px/);
   assert.match(chipCss, /max-width:\s*100%/);
   assert.match(chipCss, /overflow-wrap:\s*anywhere/);
-  assert.match(html, /\.d-body\s*\{[^}]*min-width:\s*0/);
-  const narrowCss = html.slice(html.indexOf('@media (max-width: 800px)'), html.indexOf('@media (prefers-reduced-motion: reduce)'));
+  assert.match(css, /\.d-body\s*\{[^}]*min-width:\s*0/);
+  const narrowCss = css.slice(css.indexOf('@media (max-width: 800px)'), css.indexOf('@media (prefers-reduced-motion: reduce)'));
   assert.match(narrowCss, /#r:has\(>\s*\.kanban\)\s*\{[^}]*align-items:\s*flex-start/);
   assert.match(narrowCss, /\.kanban-board\s*\{[^}]*flex:\s*none/);
 });
@@ -1634,15 +1638,16 @@ test('serve.html: kanban drawer renders numbered Todo checklists', async () => {
 });
 
 test('serve.html: drawer notes summary resets global summary, drawer code is styled, and theme-pop layers above drawer', () => {
-  const notesSummary = SERVE_HTML.match(/details\.notes-box summary\s*\{([^}]*)\}/)?.[1] || '';
+  const css = SERVE_CSS();
+  const notesSummary = css.match(/details\.notes-box summary\s*\{([^}]*)\}/)?.[1] || '';
   assert.match(notesSummary, /position:\s*static/, 'notes summary overrides global sticky positioning');
   assert.match(notesSummary, /background:\s*transparent/, 'notes summary overrides global side-bg');
-  assert.match(SERVE_HTML, /details\.notes-box summary::before\s*\{[^}]*content:\s*none/, 'notes summary disables global chevron pseudo-element');
-  assert.match(SERVE_HTML, /\.drawer code\s*\{[^}]*--code-bg/, 'drawer inline code has code-bg styling');
+  assert.match(css, /details\.notes-box summary::before\s*\{[^}]*content:\s*none/, 'notes summary disables global chevron pseudo-element');
+  assert.match(css, /\.drawer code\s*\{[^}]*--code-bg/, 'drawer inline code has code-bg styling');
 
   /** @param {string} sel */
   const zOf = sel => {
-    const m = SERVE_HTML.match(new RegExp(sel + '\\s*\\{[^}]*z-index:\\s*(\\d+)'));
+    const m = css.match(new RegExp(sel + '\\s*\\{[^}]*z-index:\\s*(\\d+)'));
     return m ? Number(m[1]) : -1;
   };
   assert.ok(zOf('\\.theme-pop') > zOf('\\.drawer'), 'theme-pop z-index is higher than drawer');
@@ -1650,10 +1655,11 @@ test('serve.html: drawer notes summary resets global summary, drawer code is sty
 });
 
 test('serve.html: drawer notes-box disables flex-shrink inside overflowing flex-column drawer-body', () => {
-  const drawerBody = SERVE_HTML.match(/\.drawer-body\s*\{([^}]*)\}/)?.[1] || '';
+  const css = SERVE_CSS();
+  const drawerBody = css.match(/\.drawer-body\s*\{([^}]*)\}/)?.[1] || '';
   assert.match(drawerBody, /flex-direction:\s*column/, 'drawer-body is a flex column');
   assert.match(drawerBody, /overflow-y:\s*auto/, 'drawer-body scrolls vertically on overflow');
-  const notesBox = SERVE_HTML.match(/details\.notes-box\s*\{([^}]*)\}/)?.[1] || '';
+  const notesBox = css.match(/details\.notes-box\s*\{([^}]*)\}/)?.[1] || '';
   assert.match(notesBox, /flex-shrink:\s*0/, 'notes-box must not shrink to 2px border height when drawer-body overflows');
 });
 
@@ -2627,6 +2633,23 @@ test('serve: /overview/ serves docs/overview/*.html and blocks traversal', async
     assert.equal((await fetch(base + '/overview/missing.html')).status, 404);
     assert.equal(await raw(port, '/overview/../../bin/feature/serve.mjs', `127.0.0.1:${port}`), 404, 'traversal outside docs/overview 404s');
   } finally { srv.kill(); }
+});
+
+test('serve: /ui/ serves ui/styles/*.css with text/css, every <link href> in / returns 200, and blocks traversal', async () => {
+  const baseRes = await fetch(`${sharedBase}/ui/styles/base.css`);
+  assert.equal(baseRes.status, 200);
+  assert.match(/** @type {string} */ (baseRes.headers.get('content-type')), /text\/css/);
+
+  const html = await (await fetch(`${sharedBase}/`)).text();
+  const hrefs = [...html.matchAll(/<link\s+rel=stylesheet\s+href="([^"]+)"/g)].map(([, h]) => h);
+  assert.ok(hrefs.length > 0, 'served / contains stylesheet links');
+  for (const href of hrefs) {
+    const r = await fetch(`${sharedBase}${href}`);
+    assert.equal(r.status, 200, `${href} returns 200`);
+    assert.match(/** @type {string} */ (r.headers.get('content-type')), /text\/css/, `${href} has text/css content-type`);
+  }
+
+  assert.equal(await raw(sharedPort, '/ui/../serve.mjs', `127.0.0.1:${sharedPort}`), 404, 'traversal outside bin/feature/ui 404s');
 });
 
 test('serve: POST /api/dashboard/regenerate generates a dashboard file and /api/dashboard serves it', async () => {
