@@ -409,7 +409,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'GET' && (u.pathname === '/ui' || u.pathname.startsWith('/ui/'))) return ui(u.pathname, send);
   try {
     switch (`${req.method} ${u.pathname}`) {
-      case 'GET /': return send(200, readFileSync(new URL('./serve.html', import.meta.url)), 'text/html; charset=utf-8');
+      case 'GET /': return send(200, readFileSync(new URL('./ui/index.html', import.meta.url)), 'text/html; charset=utf-8');
       case 'GET /api/state': {
         let curate = '';
         try { curate = (await import('./context.mjs')).curateNoticeLine(project(process.cwd())); } catch { }
