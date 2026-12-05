@@ -9,7 +9,7 @@ import { inRoot } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { gitBank, project } from '../infra/git.mjs';
 import { filesDeep } from '../infra/fs.mjs';
-import { items, doneItems, backlogItemOf, itemRel, parentOf, KINDS as ITEM_KINDS, STATUSES as ITEM_STATUSES, okId, isOpen } from '../entity/backlog.mjs';
+import { items, doneItems, backlogItemOf, doneDateOf, donePr, itemRel, parentOf, commentsOf, commentText, doneFinishedAt, KINDS as ITEM_KINDS, STATUSES as ITEM_STATUSES, okId, isOpen } from '../entity/backlog.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { KINDS, bankFile } from '../entity/layers.mjs';
 import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, setOff } from '../entity/context-switch.mjs';
@@ -190,6 +190,21 @@ function firstBlockedReason(todos = []) {
   return '';
 }
 
+const NON_BLOCKED_COMMENT_RE = /^(?:assignee\s+\S+(?:\s+->\s+\S+)?(?::[\s\S]*)?|DEFAULT:[\s\S]*)$/i;
+
+/** @param {{ todos?: string[], status?: string, body?: string }} item */
+function resolveBlockedReason(item) {
+  const fromTodo = firstBlockedReason(item.todos);
+  if (fromTodo) return fromTodo;
+  if (item.status !== 'blocked') return '';
+  const comments = commentsOf(item.body || '');
+  for (let i = comments.length - 1; i >= 0; i--) {
+    const txt = commentText(comments[i]);
+    if (txt && !NON_BLOCKED_COMMENT_RE.test(txt)) return txt;
+  }
+  return '';
+}
+
 function statusCounts() {
   const ents = git('status', '--porcelain', '-z', '-uall').split('\0').filter(Boolean);
   const held = [], seen = new Set();
@@ -244,6 +259,14 @@ function indexFiles() {
       entry.status = 'done'; entry.state = 'done'; entry.doneDate = entry.mtime;
       entry.parent = parentOf({ body }) || '';
       entry.title = body.split(/\r?\n/).find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || '';
+      const pr = donePr(body);
+      if (pr !== null) entry.pr = pr;
+      const doneDate = doneDateOf(p);
+      if (doneDate) {
+        const fin = doneFinishedAt(doneDate, typeof fm?.touched === 'string' ? fm.touched : '');
+        entry.finishedAt = fin.finishedAt;
+        entry.finishedDateOnly = fin.dateOnly;
+      }
     }
     files.push(entry);
   }
@@ -278,15 +301,28 @@ function uiStateSnapshot() {
     for (const x of projItems) {
       const f = files.find(f => f.p === itemRel(p, x.id));
       if (f && f.state !== 'done') {
-        Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: firstBlockedReason(x.todos) });
+        Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: resolveBlockedReason(x), todoDone: x.todoDone, todoTotal: x.todoTotal });
         if (ws && x.status === 'running') {
           const summary = ws.get(x.id) ?? { leads: [] };
           f.workers = {
-            leads: summary.leads.map(/** @param {{ role: string, state: string, worktree: string, children?: Array<{ role: string, state: string, worktree: string }> }} l */ l => ({
+            leads: summary.leads.map(/** @param {any} l */ l => ({
+              dispatchId: l.dispatchId,
+              cli: l.cli,
               role: l.role,
               state: l.state,
+              liveness: l.liveness,
               worktree: l.worktree,
-              children: (l.children || []).map(/** @param {{ role: string, state: string, worktree: string }} c */ c => ({ role: c.role, state: c.state, worktree: c.worktree })),
+              model: l.model,
+              modelShort: l.modelShort,
+              startedAt: l.startedAt,
+              completedAt: l.completedAt,
+              runMs: l.runMs,
+              n: l.n,
+              m: l.m,
+              liveMs: l.liveMs,
+              red: l.red,
+              rows: l.rows,
+              children: l.children,
             })),
             flags: workerFlags(summary, x.status),
           };
@@ -443,8 +479,9 @@ const server = createServer(async (req, res) => {
         if (!ITEM_STATUSES.includes(/** @type {string} */ (to)) || to === 'done') return send(400, `status must be one of ${ITEM_STATUSES.filter(s => s !== 'done').join('|')} (done: use backlog done)`);
         const pStr = /** @type {string} */ (q('p'));
         const id = basename(pStr, '.md');
+        const comment = (q('comment') ?? '').replace(/[\r\n]+/g, ' ').trim();
         /** @type {Record<string, string>} */
-        const flags = to === 'blocked' ? { '--comment': 'moved to blocked in bank ui', '--by': 'bank ui' } : { '--by': 'bank ui' };
+        const flags = to === 'blocked' ? { '--comment': comment || 'moved to blocked in bank ui', '--by': 'bank ui' } : { '--by': 'bank ui' };
         if (!okId(id) || !isOpen(it.proj, id)) return send(404, 'unknown item');
         const { applyStatus } = await import('./backlog.mjs');
         if (to === 'todo' && !String(parse(readFileSync(join(BANK, pStr), 'utf8'))?.fm?.['waits-on'] ?? '').trim()) flags['--waits-on'] = 'owner moved it to todo in bank ui';

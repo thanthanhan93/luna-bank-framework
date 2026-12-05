@@ -67,22 +67,18 @@ test('workerStates: nested worktree joins to outer item, child joins to lead, mi
     assert.equal(map.size, 1);
     const summary = map.get('item-outer');
     assert.equal(summary.leads.length, 1);
-    assert.deepEqual(summary.leads[0], {
-      dispatchId: 'd-lead',
-      role: 'implementer',
-      state: 'running',
-      liveness: 'live',
-      worktree: '/repo/.worktrees/LBF-34/.worktrees/LBF-34-fix',
-      children: [
-        {
-          dispatchId: 'd-child',
-          role: '?',
-          state: 'failed',
-          liveness: 'dead',
-          worktree: '/repo/.worktrees/LBF-34/.worktrees/LBF-34-fix',
-        },
-      ],
-    });
+    assert.equal(summary.leads[0].dispatchId, 'd-lead');
+    assert.equal(summary.leads[0].role, 'implementer');
+    assert.equal(summary.leads[0].state, 'running');
+    assert.equal(summary.leads[0].liveness, 'live');
+    assert.equal(summary.leads[0].worktree, '/repo/.worktrees/LBF-34/.worktrees/LBF-34-fix');
+    assert.equal(summary.leads[0].red, true);
+    assert.equal(summary.leads[0].n, 1);
+    assert.equal(summary.leads[0].m, 2);
+    assert.deepEqual(
+      summary.leads[0].children.map((/** @type {any} */ c) => ({ dispatchId: c.dispatchId, role: c.role, state: c.state, liveness: c.liveness, worktree: c.worktree })),
+      [{ dispatchId: 'd-child', role: '?', state: 'failed', liveness: 'dead', worktree: '/repo/.worktrees/LBF-34/.worktrees/LBF-34-fix' }],
+    );
   } finally {
     rmSync(bank, { recursive: true, force: true });
   }
@@ -128,9 +124,10 @@ test('workerStates: sibling-worktree child attaches to its lead; unknown-creator
     assert.ok(map instanceof Map);
     const summary = map.get('LBF-36');
     assert.equal(summary.leads.length, 1);
-    assert.deepEqual(summary.leads[0].children, [
-      { dispatchId: 'd-sib', role: '?', state: 'running', liveness: 'live', worktree: '/repo/.worktrees/LBF-36-impl' },
-    ]);
+    assert.deepEqual(
+      summary.leads[0].children.map((/** @type {any} */ c) => ({ dispatchId: c.dispatchId, role: c.role, state: c.state, liveness: c.liveness, worktree: c.worktree })),
+      [{ dispatchId: 'd-sib', role: '?', state: 'running', liveness: 'live', worktree: '/repo/.worktrees/LBF-36-impl' }],
+    );
   } finally {
     rmSync(bank, { recursive: true, force: true });
   }
@@ -221,6 +218,76 @@ test('workerStates: terminal worker-show results are cached, live ones are re-re
     assert.equal(counts.term, 1);
     assert.equal(counts.live, 2);
     assert.ok(existsSync(join(bank, '.cache', '.gitignore')));
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('workerStates: orders rows by dispatch time, nests retries under original, and populates cli, model, timing, n/m, red', () => {
+  const bank = makeBank();
+  try {
+    writeClaim(bank, 'p', 'LBF-85', 'LBF-85', '/repo/.worktrees/LBF-85');
+    const ledgerRows = [
+      { t: '2026-12-05T05:00:00.000Z', action: 'dispatch', role: 'lead', cli: 'claude', meta: { dispatch_id: 'd-lead', target_cli: 'claude', model: 'role-lead' } },
+      { t: '2026-12-05T05:02:00.000Z', action: 'dispatch', role: 'implementer', cli: 'claude', meta: { dispatch_id: 'd-impl1', target_cli: 'agy', model: 'gemini-4-hydrogen-medium' } },
+      { t: '2026-12-05T05:05:00.000Z', action: 'dispatch', role: 'implementer', cli: 'claude', meta: { dispatch_id: 'd-retry', target_cli: 'agy', model: 'gemini-4-hydrogen-medium' } },
+      { t: '2026-12-05T05:10:00.000Z', action: 'dispatch', role: 'reviewer', cli: 'claude', meta: { dispatch_id: 'd-rev', target_cli: 'agy', model: 'gemini-4-neon-medium' } },
+    ];
+    writeFileSync(join(bank, 'work', 'p', 'ledger', '2026-12.jsonl'), ledgerRows.map(r => JSON.stringify(r)).join('\n') + '\n');
+    const items = [{ id: 'LBF-85', owner: 'LBF-85', checkout: '/repo/.worktrees/LBF-85', status: 'running' }];
+    const now = Date.parse('2026-12-05T05:22:00.000Z');
+    /** @param {string[]} args */
+    const orca = args => {
+      if (args[1] === 'worker-list') {
+        return {
+          workers: [
+            { dispatchId: 'd-rev', state: 'running', liveness: 'live', workspace: 'w::/repo/.worktrees/LBF-85' },
+            { dispatchId: 'd-retry', state: 'succeeded', liveness: 'dead', workspace: 'w::/repo/.worktrees/LBF-85' },
+            { dispatchId: 'd-lead', state: 'ready', liveness: 'live', workspace: 'w::/repo/.worktrees/LBF-85' },
+            { dispatchId: 'd-impl1', state: 'failed', liveness: 'dead', workspace: 'w::/repo/.worktrees/LBF-85' },
+          ],
+        };
+      }
+      if (args[1] === 'worker-show') {
+        const id = args[3];
+        if (id === 'd-lead') return { dispatch: { depth: 1, creatorDispatchId: null, retryOfDispatchId: null, dispatchedAt: '2026-12-05 05:00:00', completedAt: null } };
+        if (id === 'd-impl1') return { dispatch: { depth: 2, creatorDispatchId: 'd-lead', retryOfDispatchId: null, dispatchedAt: '2026-12-05 05:02:00', completedAt: '2026-12-05 05:04:00' } };
+        if (id === 'd-retry') return { dispatch: { depth: 2, creatorDispatchId: 'd-lead', retryOfDispatchId: 'd-impl1', dispatchedAt: '2026-12-05 05:05:00', completedAt: '2026-12-05 05:09:00' } };
+        if (id === 'd-rev') return { dispatch: { depth: 2, creatorDispatchId: 'd-lead', retryOfDispatchId: null, dispatchedAt: '2026-12-05 05:10:00', completedAt: null } };
+      }
+      return null;
+    };
+
+    const map = workerStates('p', { bank, orca, items, now });
+    assert.ok(map instanceof Map);
+    const lead = /** @type {any} */ (map.get('LBF-85')?.leads[0]);
+    assert.equal(lead.cli, 'claude');
+    assert.equal(lead.role, 'lead');
+    assert.equal(lead.red, true);
+    assert.equal(lead.n, 3);
+    assert.equal(lead.m, 4);
+    assert.equal(lead.liveMs, 22 * 60_000);
+    assert.deepEqual(
+      lead.rows.map((/** @type {any} */ r) => ({
+        num: r.num,
+        id: r.dispatchId,
+        cli: r.cli,
+        role: r.role,
+        state: r.state,
+        model: r.model,
+        modelShort: r.modelShort,
+        startedAt: r.startedAt,
+        runMs: r.runMs,
+        isRetry: Boolean(r.isRetry),
+        retryOf: r.retryOfDispatchId ?? null,
+      })),
+      [
+        { num: '1.', id: 'd-lead', cli: 'claude', role: 'lead', state: 'ready', model: 'role-lead', modelShort: 'role-lead', startedAt: '2026-12-05T05:00:00.000Z', runMs: 22 * 60_000, isRetry: false, retryOf: null },
+        { num: '2.', id: 'd-impl1', cli: 'agy', role: 'implementer', state: 'failed', model: 'gemini-4-hydrogen-medium', modelShort: 'hydrogen-med', startedAt: '2026-12-05T05:02:00.000Z', runMs: 2 * 60_000, isRetry: false, retryOf: null },
+        { num: '2b', id: 'd-retry', cli: 'agy', role: 'implementer', state: 'succeeded', model: 'gemini-4-hydrogen-medium', modelShort: 'hydrogen-med', startedAt: '2026-12-05T05:05:00.000Z', runMs: 4 * 60_000, isRetry: true, retryOf: 'd-impl1' },
+        { num: '3.', id: 'd-rev', cli: 'agy', role: 'reviewer', state: 'running', model: 'gemini-4-neon-medium', modelShort: 'neon-med', startedAt: '2026-12-05T05:10:00.000Z', runMs: 12 * 60_000, isRetry: false, retryOf: null },
+      ],
+    );
   } finally {
     rmSync(bank, { recursive: true, force: true });
   }
