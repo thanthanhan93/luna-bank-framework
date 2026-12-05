@@ -219,6 +219,24 @@ test('renderQuestions and ensureQuestionsLoaded filter by #pj, update badges, ca
   assert.match(byId.get('sb-panel-questions').textAll(), /Failed to load questions\./);
 });
 
+test('questions focus survives a tile click when several projects are shown', async () => {
+  mountSidebar({ sidebarOpen: true, sidebarTab: 'questions' }, { now: () => 1_700_000_000_000 });
+  const d1 = today();
+  const mk = (/** @type {string} */ proj, /** @type {number} */ n) => ({ proj, n, item: `${proj}-i`, key: '', title: '', at: `${d1} 0${n}:00`, text: `Q ${proj}${n}`, recLetter: 'A', rec: 'A', opts: [{ key: 'A', text: 'Yes' }, { key: 'B', text: 'No' }] });
+  ui.api = async (/** @type {string} */ path) => /** @type {Response} */ (/** @type {unknown} */ ({ ok: true, json: async () => (path.includes('done') ? { rows: [] } : { rows: [mk('alpha', 1), mk('alpha', 2), mk('beta', 1)] }) }));
+  kb.questionsState = { data: null, error: null, fetchedAt: 0, inFlight: null };
+  pjNode.value = '';
+  await ensureQuestionsLoaded();
+  const panel = byId.get('sb-panel-questions');
+  assert.equal(panel.querySelectorAll('.q-card').length, 1);
+  assert.match(panel.textAll(), /Q alpha1/);
+  panel.querySelectorAll('.q-row')[0].onclick();
+  assert.match(panel.querySelectorAll('.q-card')[0].textAll(), /Q alpha2/);
+  panel.querySelectorAll('.q-tile')[1].onclick();
+  assert.equal(panel.querySelectorAll('.q-card').length, 1);
+  assert.match(panel.querySelectorAll('.q-card')[0].textAll(), /Q alpha2/);
+});
+
 test('kanbanSidebarEls wires rail buttons, tabs, and close button through callbacks', () => {
   const st = { sidebarOpen: false, sidebarTab: 'questions' };
   const { root, rail, sb, getSaved, getRendered } = mountSidebar(st);

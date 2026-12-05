@@ -175,7 +175,7 @@ let badgeSig = '';
 let focusHooked = false;
 
 /** Focused question key `proj#n` and per-question selected option letter. */
-const qui = { focus: '', sel: /** @type {Record<string, string>} */ ({}), free: /** @type {Record<string, boolean>} */ ({}), done: /** @type {any[]} */ ([]) };
+const qui = { focus: '', sel: /** @type {Record<string, string>} */ ({}), free: /** @type {Record<string, boolean>} */ ({}), draft: /** @type {Record<string, string>} */ ({}), err: /** @type {Record<string, string>} */ ({}), busy: false, done: /** @type {any[]} */ ([]) };
 const qkey = (/** @type {QuestionRow} */ q) => `${q.proj}#${q.n}`;
 
 /**
@@ -184,12 +184,22 @@ const qkey = (/** @type {QuestionRow} */ q) => `${q.proj}#${q.n}`;
  * @returns {Promise<void>}
  */
 export async function submitAnswer(q, answer) {
-  const res = await ui.api(`/api/questions/answer?proj=${encodeURIComponent(q.proj)}&n=${q.n}&answer=${encodeURIComponent(answer)}`, 'POST');
+  if (qui.busy) return;
+  qui.busy = true;
+  let res;
+  try {
+    res = await ui.api(`/api/questions/answer?proj=${encodeURIComponent(q.proj)}&n=${q.n}&answer=${encodeURIComponent(answer)}`, 'POST');
+  } finally {
+    qui.busy = false;
+  }
   if (!res.ok) {
-    kb.questionsState.error = `Answer failed: ${await res.text()}`;
-    renderQuestions();
+    qui.err[qkey(q)] = `Answer failed: ${await res.text()}`;
+    kb.questionsState.fetchedAt = 0;
+    await ensureQuestionsLoaded();
     return;
   }
+  delete qui.err[qkey(q)];
+  delete qui.draft[qkey(q)];
   qui.focus = '';
   kb.questionsState.fetchedAt = 0;
   await ensureQuestionsLoaded();
@@ -247,10 +257,13 @@ function questionCard(q) {
   ok.onclick = () => { void submitAnswer(q, cur); };
   acts.append(other, skip, ok);
   card.append(acts);
+  if (qui.err[qkey(q)]) card.append(el('div', qui.err[qkey(q)], 'qt-err-msg'));
   if (qui.free[qkey(q)]) {
     const free = el('div', null, 'q-free');
     const inp = document.createElement('input');
     inp.placeholder = 'Câu trả lời của bạn…';
+    inp.value = qui.draft[qkey(q)] || '';
+    inp.oninput = () => { qui.draft[qkey(q)] = inp.value; };
     const send = el('button', 'Gửi', 'q-free-send');
     send.setAttribute('type', 'button');
     send.onclick = () => { const v = inp.value.trim(); if (v) void submitAnswer(q, v); };
@@ -265,7 +278,6 @@ function questionCard(q) {
  * @returns {HTMLElement[]}
  */
 function questionItemGroupsEls(list) {
-  if (!list.some((q) => qkey(q) === qui.focus)) qui.focus = qkey(list[0]);
   return buildQuestionItemGroups(list).map((g) => {
     const grp = el('div', null, 'q-item-grp');
     grp.append(el('div', `${g.hdrText} · ${g.qs.length}`, 'q-item-hdr'));
@@ -324,9 +336,11 @@ export function renderQuestions() {
     return;
   }
   if (!count) {
-    box.replaceChildren(el('div', 'Không có câu hỏi nào đang chờ.', 'q-empty'));
+    const tl0 = questionTimeline();
+    box.replaceChildren(el('div', 'Không có câu hỏi nào đang chờ.', 'q-empty'), ...(tl0 ? [tl0] : []));
     return;
   }
+  if (!filtered.some((q) => qkey(q) === qui.focus)) qui.focus = qkey(filtered[0]);
   if (!pj) {
     /** @type {Map<string, QuestionRow[]>} */
     const byProj = new Map();
