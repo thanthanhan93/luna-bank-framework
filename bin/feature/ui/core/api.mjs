@@ -1,4 +1,4 @@
-// Bank UI DOM and HTML-escaping helpers. Used by: bin/feature/serve.html, bin/feature/ui/core/chips.mjs, bin/feature/ui/core/markdown.mjs.
+// Bank UI DOM and HTML-escaping helpers. Used by: bin/feature/serve.html, bin/feature/ui/core/chips.mjs, bin/feature/ui/core/markdown.mjs, bin/feature/ui/views/files.mjs.
 
 /** @type {Record<string, string>} */
 const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };

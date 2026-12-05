@@ -6,13 +6,15 @@ import { spawn, spawnSync } from 'node:child_process';
 import { request } from 'node:http';
 import { once } from 'node:events';
 import vm from 'node:vm';
-import { runInNewContext } from 'node:vm';
 import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, spawnBank } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
 import * as uiApi from './ui/core/api.mjs';
 import * as uiMarkdown from './ui/core/markdown.mjs';
 import * as uiChips from './ui/core/chips.mjs';
 import * as uiItem from './ui/core/item.mjs';
+import * as uiState from './ui/core/state.mjs';
+import * as uiFilesCore from './ui/core/files.mjs';
+import * as uiFilesView from './ui/views/files.mjs';
 import { ask } from '../entity/question.mjs';
 
 let putAge = 0;
@@ -28,7 +30,7 @@ const SERVE_HTML = readFileSync(new URL('./serve.html', import.meta.url), 'utf8'
 const SERVE_CSS = () => [...SERVE_HTML.matchAll(/<link\s+rel=stylesheet\s+href="(\/ui\/styles\/[^"]+)"/g)]
   .map(([, href]) => readFileSync(new URL(`.${href}`, import.meta.url), 'utf8'))
   .join('\n');
-const CORE_EXPORTS = { ...uiApi, ...uiMarkdown, ...uiChips, ...uiItem };
+const CORE_EXPORTS = { ...uiApi, ...uiMarkdown, ...uiChips, ...uiItem, ...uiState, ...uiFilesCore, ...uiFilesView, initFiles: uiFilesView.init };
 /** @param {string} html */
 const extractScript = (html) => {
   const start = html.indexOf('<script type=module>');
@@ -37,8 +39,32 @@ const extractScript = (html) => {
 };
 /** @template {Record<string, unknown>} T @param {T} ctx @returns {T} */
 const withCore = (ctx) => {
+  const { ui } = uiState;
+  ui.S = { files: [], trash: [], kinds: [] };
+  ui.cur = null;
+  ui.raw = false;
+  ui.semHits = null;
+  ui.fromTree = false;
+  ui.fromDash = false;
+  ui.fromKanban = false;
+  ui.opened = new Set(['#open']);
+  if (ctx.document) {
+    /** @type {Record<string, unknown>} */ (globalThis).document = ctx.document;
+    ui.$ = (id) => /** @type {{ getElementById: (id: string) => unknown }} */ (ctx.document).getElementById(id);
+  }
+  if (ctx.fetch) {
+    ui.api = (path, method = 'GET') => /** @type {(p: string, o?: RequestInit) => Promise<Response>} */ (ctx.fetch)(path, { method, headers: method === 'GET' ? {} : { 'x-bank': '1' } });
+  }
+  if (ctx.location) /** @type {Record<string, unknown>} */ (globalThis).location = ctx.location;
+  if (ctx.confirm) /** @type {Record<string, unknown>} */ (globalThis).confirm = ctx.confirm;
+  if (ctx.alert) /** @type {Record<string, unknown>} */ (globalThis).alert = ctx.alert;
   Object.assign(ctx, CORE_EXPORTS);
-  if (ctx.document) /** @type {Record<string, unknown>} */ (globalThis).document = ctx.document;
+  Object.defineProperty(ctx, 'S', {
+    get: () => ui.S,
+    set: (v) => { ui.S = /** @type {typeof ui.S} */ (v); },
+    enumerable: true,
+    configurable: true,
+  });
   return ctx;
 };
 const SERVE_SCRIPT = new vm.Script(extractScript(SERVE_HTML));
@@ -597,7 +623,7 @@ test('serve: backlog files carry frontmatter kind; unknown kind, legacy fix- id 
 test('serve.html: workType supports draft and preserves historical doc types', () => {
   const html = serveHtml();
   assert.match(SERVE_CSS(), /\.chip-t-draft \{/);
-  const workType = runInNewContext(`(${fnSrc(html, 'workType')}\n})`, {});
+  const { workType } = uiFilesCore;
   for (const t of ['plan', 'draft', 'proposal', 'spec', 'report', 'design', 'eval', 'audit']) {
     assert.equal(workType(`work/p/docs/x/2026-11-22-y-${t}.md`), t, t);
   }
@@ -2111,18 +2137,6 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     assert.equal(saved.cols.todo, true);
     assert.equal(saved.cols.triage, false);
 
-    const dom2 = createDom(SERVE_HTML, base);
-    dom2.ctx.localStorage.setItem('bank-ui-kanban:' + st.bank, JSON.stringify(saved));
-    SERVE_SCRIPT.runInNewContext(dom2.ctx);
-    await dom2.settled();
-    dom2.location.hash = '#kanban';
-    await dom2.settled();
-    /** @param {string} s */
-    const colOf2 = s => /** @type {DomNode} */ (/** @type {DomNode} */ (dom2.byId.get('r')).querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === s));
-    assert.equal(colOf2('todo').classList.contains('rail'), true, 'persisted collapsed todo');
-    assert.equal(colOf2('triage').classList.contains('rail'), false, 'persisted expanded triage');
-    await dom2.settled();
-
     const doneCardsInitial = colOf('done').querySelectorAll('.kcard').map(c => c.title);
     assert.deepEqual(doneCardsInitial, [`work/p/backlog/done/recent-one-${recentDoneDate}.md`]);
     const showAllBtn = colOf('done').querySelector('.showall');
@@ -2162,6 +2176,18 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     const visibleTitles = r.querySelectorAll('.kcard').map(c => c.title);
     assert.ok(visibleTitles.every(t => t.includes('p1') || t.includes('blk-1') || t.includes('recent-one')));
     assert.equal(visibleTitles.some(t => t.includes('run-b')), false);
+
+    const dom2 = createDom(SERVE_HTML, base);
+    dom2.ctx.localStorage.setItem('bank-ui-kanban:' + st.bank, JSON.stringify(saved));
+    SERVE_SCRIPT.runInNewContext(dom2.ctx);
+    await dom2.settled();
+    dom2.location.hash = '#kanban';
+    await dom2.settled();
+    /** @param {string} s */
+    const colOf2 = s => /** @type {DomNode} */ (/** @type {DomNode} */ (dom2.byId.get('r')).querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === s));
+    assert.equal(colOf2('todo').classList.contains('rail'), true, 'persisted collapsed todo');
+    assert.equal(colOf2('triage').classList.contains('rail'), false, 'persisted expanded triage');
+    await dom2.settled();
   } finally {
     await dom?.settled().catch(() => {});
   }
@@ -2930,26 +2956,6 @@ test('serve.html: kanban right sidebar rail closed by default, opens on clicked 
     assert.equal(saved.sidebarOpen, true);
     assert.equal(saved.sidebarTab, 'quota');
 
-    const dom2 = createDom(SERVE_HTML, base);
-    dom2.win.innerWidth = 1700;
-    dom2.ctx.localStorage.setItem('bank-ui-kanban:' + st.bank, JSON.stringify(saved));
-    SERVE_SCRIPT.runInNewContext(dom2.ctx);
-    await dom2.settled();
-    dom2.location.hash = '#kanban';
-    await dom2.settled();
-    const r2 = /** @type {DomNode} */ (dom2.byId.get('r'));
-    assert.equal(/** @type {DomNode} */ (r2.querySelector('.kanban')).classList.contains('sidebar-open'), true, 'persisted sidebarOpen');
-    assert.equal(/** @type {DomNode} */ (r2.querySelector('button[data-sb-tab="quota"]')).classList.contains('on'), true, 'persisted sidebarTab');
-
-    /** @type {DomNode} */ (r2.querySelector('button[data-sb-tab="questions"]')).click();
-    const saved2 = JSON.parse(/** @type {string} */ (dom2.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank)));
-    assert.equal(saved2.sidebarTab, 'questions');
-
-    /** @type {DomNode} */ (dom2.byId.get('sb-close')).click();
-    assert.equal(/** @type {DomNode} */ (r2.querySelector('.kanban')).classList.contains('sidebar-open'), false, 'close button closes sidebar');
-    const saved3 = JSON.parse(/** @type {string} */ (dom2.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank)));
-    assert.equal(saved3.sidebarOpen, false);
-
     /** @param {DomNode} root @param {string} s */
     const colOf = (root, s) => /** @type {DomNode} */ (root.querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === s));
     colOf(r, 'triage').click();
@@ -2969,6 +2975,27 @@ test('serve.html: kanban right sidebar rail closed by default, opens on clicked 
     /** @type {DomNode} */ (dom.byId.get('sb-close')).click();
     assert.equal(colOf(r, 'triage').classList.contains('rail'), false, 'closing sidebar restores triage');
     assert.equal(colOf(r, 'done').classList.contains('rail'), false, 'closing sidebar restores done');
+
+    const dom2 = createDom(SERVE_HTML, base);
+    dom2.win.innerWidth = 1700;
+    dom2.ctx.localStorage.setItem('bank-ui-kanban:' + st.bank, JSON.stringify(saved));
+    SERVE_SCRIPT.runInNewContext(dom2.ctx);
+    await dom2.settled();
+    dom2.location.hash = '#kanban';
+    await dom2.settled();
+    const r2 = /** @type {DomNode} */ (dom2.byId.get('r'));
+    assert.equal(/** @type {DomNode} */ (r2.querySelector('.kanban')).classList.contains('sidebar-open'), true, 'persisted sidebarOpen');
+    assert.equal(/** @type {DomNode} */ (r2.querySelector('button[data-sb-tab="quota"]')).classList.contains('on'), true, 'persisted sidebarTab');
+
+    /** @type {DomNode} */ (r2.querySelector('button[data-sb-tab="questions"]')).click();
+    const saved2 = JSON.parse(/** @type {string} */ (dom2.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank)));
+    assert.equal(saved2.sidebarTab, 'questions');
+
+    /** @type {DomNode} */ (dom2.byId.get('sb-close')).click();
+    assert.equal(/** @type {DomNode} */ (r2.querySelector('.kanban')).classList.contains('sidebar-open'), false, 'close button closes sidebar');
+    const saved3 = JSON.parse(/** @type {string} */ (dom2.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank)));
+    assert.equal(saved3.sidebarOpen, false);
+    await dom2.settled();
   } finally {
     await dom?.settled().catch(() => {});
   }

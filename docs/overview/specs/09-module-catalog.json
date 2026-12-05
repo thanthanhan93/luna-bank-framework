@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "7a1a563907f57a584b502205474bd3bdb9777c14"
+      "revision": "cfdd04172d8282eed344a56335f71859bf6093af"
     },
     "legend": {
       "entries": {
@@ -2886,13 +2886,32 @@
       ]
     },
     {
+      "id": "bin_feature_ui_core_files_mjs",
+      "type": "backend",
+      "label": "files.mjs",
+      "sublabel": "Bank UI pure file-metadata helpers",
+      "pos": [
+        944,
+        1640
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/ui/core/files.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_ui_core_item_mjs",
       "type": "backend",
       "label": "item.mjs",
       "sublabel": "Bank UI backlog item markdown parser",
       "pos": [
-        944,
-        1640
+        40,
+        1690
       ],
       "size": [
         214,
@@ -2910,7 +2929,7 @@
       "label": "markdown.mjs",
       "sublabel": "Bank UI markdown renderer and path…",
       "pos": [
-        40,
+        266,
         1690
       ],
       "size": [
@@ -2920,6 +2939,44 @@
       "sources": [
         {
           "path": "bin/feature/ui/core/markdown.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_ui_core_state_mjs",
+      "type": "backend",
+      "label": "state.mjs",
+      "sublabel": "Bank UI shared mutable state and…",
+      "pos": [
+        492,
+        1690
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/ui/core/state.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_ui_views_files_mjs",
+      "type": "backend",
+      "label": "files.mjs",
+      "sublabel": "Bank UI files tree and document…",
+      "pos": [
+        718,
+        1690
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/ui/views/files.mjs"
         }
       ]
     },
@@ -4148,8 +4205,11 @@
         "bin_feature_sync_mjs",
         "bin_feature_ui_core_api_mjs",
         "bin_feature_ui_core_chips_mjs",
+        "bin_feature_ui_core_files_mjs",
         "bin_feature_ui_core_item_mjs",
         "bin_feature_ui_core_markdown_mjs",
+        "bin_feature_ui_core_state_mjs",
+        "bin_feature_ui_views_files_mjs",
         "bin_feature_uninstall_mjs",
         "bin_feature_worker_state_mjs"
       ],
@@ -4268,8 +4328,11 @@
         "bin_feature_curate_verify_mjs",
         "bin_feature_ui_core_api_mjs",
         "bin_feature_ui_core_chips_mjs",
+        "bin_feature_ui_core_files_mjs",
         "bin_feature_ui_core_item_mjs",
-        "bin_feature_ui_core_markdown_mjs"
+        "bin_feature_ui_core_markdown_mjs",
+        "bin_feature_ui_core_state_mjs",
+        "bin_feature_ui_views_files_mjs"
       ],
       "pad": 12
     },
