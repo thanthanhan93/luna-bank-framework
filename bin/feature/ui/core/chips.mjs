@@ -1,4 +1,4 @@
-// Bank UI status and flag chip helpers. Used by: bin/feature/serve.html, bin/feature/ui/views/files.mjs.
+// Bank UI status and flag chip helpers. Used by: bin/feature/serve.html, bin/feature/ui/views/files.mjs, bin/feature/ui/views/dashboard.mjs.
 import { el } from './api.mjs';
 
 /**
