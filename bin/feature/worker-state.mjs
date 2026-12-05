@@ -138,7 +138,7 @@ function orderLeadRows(lead, childNodes) {
 
   /** @param {ReturnType<typeof buildWorkerNode>} n */
   const stripInternal = n => {
-    const copy = { ...n };
+    const copy = /** @type {Omit<ReturnType<typeof buildWorkerNode>, '_startMs'> & { _startMs?: number | null }} */ ({ ...n });
     delete copy._startMs;
     return copy;
   };
