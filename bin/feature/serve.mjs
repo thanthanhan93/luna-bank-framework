@@ -233,7 +233,7 @@ function indexFiles() {
     /** @param {unknown} v */
     const str = v => [].concat(/** @type {never[]} */ (v ?? '')).join(' ');
     const skill = k === SKILLS_DIR;
-    /** @type {{ p: string, summary?: string, created?: string, mtime?: string, lines?: number, tracked: boolean, curated?: boolean, dead?: boolean, kind?: string, key?: string, status?: string, state?: string, doneDate?: string, parent?: string, [k: string]: unknown }} */
+    /** @type {{ p: string, summary?: string, title?: string, created?: string, mtime?: string, lines?: number, tracked: boolean, curated?: boolean, dead?: boolean, kind?: string, key?: string, status?: string, state?: string, doneDate?: string, parent?: string, [k: string]: unknown }} */
     const entry = { p, summary: str(fm?.summary ?? (skill ? fm?.description : '')) || (body.split('\n').find(l => l.trim())?.trim().replace(/^#+\s+/, '') || '').slice(0, 120), created: str(fm?.created), mtime: st.mtime.toISOString().slice(0, 10), lines: t.split('\n').length, tracked: tracked.has(p) };
     if (/^work\/[^/]+\/log\//.test(p)) entry.curated = /^work\/[^/]+\/log\/archive\//.test(p);
     if (fm && 'invalid_at' in fm) entry.dead = true;
@@ -243,6 +243,7 @@ function indexFiles() {
     if (bl?.done) {
       entry.status = 'done'; entry.state = 'done'; entry.doneDate = entry.mtime;
       entry.parent = parentOf({ body }) || '';
+      entry.title = body.split(/\r?\n/).find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || '';
     }
     files.push(entry);
   }
