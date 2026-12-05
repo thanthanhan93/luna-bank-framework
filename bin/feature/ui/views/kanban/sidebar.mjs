@@ -327,6 +327,7 @@ export function renderQuestions() {
   if (sbBadge) sbBadge.textContent = String(count);
   const box = /** @type {HTMLElement | null} */ (ui.$('sb-panel-questions'));
   if (!box) return;
+  if (typeof document !== 'undefined' && document.activeElement?.closest?.('.q-free')) return;
   if (kb.questionsState.error) {
     box.replaceChildren(el('div', kb.questionsState.error, 'qt-err-msg'));
     return;
