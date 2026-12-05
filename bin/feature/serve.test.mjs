@@ -15,6 +15,8 @@ import * as uiItem from './ui/core/item.mjs';
 import * as uiState from './ui/core/state.mjs';
 import * as uiFilesCore from './ui/core/files.mjs';
 import * as uiFilesView from './ui/views/files.mjs';
+import * as uiDashboardCore from './ui/core/dashboard.mjs';
+import * as uiDashboardView from './ui/views/dashboard.mjs';
 import { ask } from '../entity/question.mjs';
 
 let putAge = 0;
@@ -30,7 +32,7 @@ const SERVE_HTML = readFileSync(new URL('./serve.html', import.meta.url), 'utf8'
 const SERVE_CSS = () => [...SERVE_HTML.matchAll(/<link\s+rel=stylesheet\s+href="(\/ui\/styles\/[^"]+)"/g)]
   .map(([, href]) => readFileSync(new URL(`.${href}`, import.meta.url), 'utf8'))
   .join('\n');
-const CORE_EXPORTS = { ...uiApi, ...uiMarkdown, ...uiChips, ...uiItem, ...uiState, ...uiFilesCore, ...uiFilesView, initFiles: uiFilesView.init };
+const CORE_EXPORTS = { ...uiApi, ...uiMarkdown, ...uiChips, ...uiItem, ...uiState, ...uiFilesCore, ...uiFilesView, initFiles: uiFilesView.init, ...uiDashboardCore, ...uiDashboardView, initDash: uiDashboardView.init };
 /** @param {string} html */
 const extractScript = (html) => {
   const start = html.indexOf('<script type=module>');
@@ -48,6 +50,8 @@ const withCore = (ctx) => {
   ui.fromDash = false;
   ui.fromKanban = false;
   ui.opened = new Set(['#open']);
+  uiFilesView.init({});
+  uiDashboardView.init({});
   if (ctx.document) {
     /** @type {Record<string, unknown>} */ (globalThis).document = ctx.document;
     ui.$ = (id) => /** @type {{ getElementById: (id: string) => unknown }} */ (ctx.document).getElementById(id);
