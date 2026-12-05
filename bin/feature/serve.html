@@ -85,6 +85,7 @@ import { ui } from '/ui/core/state.mjs';
 import { sc, itemIdOf, isBacklogItem, rowName } from '/ui/core/files.mjs';
 import { baseSort, filterFiles, draw, buildRefs, show, init as initFiles } from '/ui/views/files.mjs';
 import { dash, init as initDash } from '/ui/views/dashboard.mjs';
+import { openGuards, init as initGuards } from '/ui/views/guards.mjs';
 const $ = id => ui.$(id), qp = s => ui.qp(s), api = (path, method = 'GET') => ui.api(path, method);
 const TKEY = 'bank-ui-theme', THEMES = ['indigo', 'light', 'dark', 'terminal'];
 function applyTheme(t) {
@@ -460,37 +461,6 @@ function trashView() {
   $('r').replaceChildren(v);
 }
 
-const MOMENTS = ['prompt-submit', 'before-tool', 'after-tool', 'pre-compact', 'subagent-start'];
-const MOMENT_LABEL = { 'before-tool': 'before a tool call runs', 'after-tool': 'after a tool call finished', 'prompt-submit': 'when the user sends a prompt', 'pre-compact': 'before the context is compacted', 'subagent-start': 'when a subagent starts' };
-function guardsView(rows) {
-  const v = el('div', null, 'gview'), head = el('div', null, 'gview-head'), x = el('button', '\u2715', 'btn');
-  x.title = 'Back to dashboard'; x.setAttribute('aria-label', 'Back to dashboard'); x.onclick = home;
-  head.append(el('h2', 'Guards'), x);
-  const nb = rows.filter(r => r.effect === 'block').length, ni = rows.filter(r => r.effect === 'inject').length;
-  v.append(head, el('div', rows.length ? `${rows.length} guard${rows.length === 1 ? '' : 's'}: ${nb} block, ${ni} inject` : 'No guards.', 'hnote'));
-  if (rows.length) v.append(el('div', 'Read-only. Counts come from guard signals; edit guards under guards/ by hand.', 'hnote'));
-  const known = r => (r.event ?? []).some(e => MOMENTS.includes(e));
-  for (const m of [...MOMENTS, null]) {
-    const here = m ? rows.filter(r => (r.event ?? []).includes(m)) : rows.filter(r => !known(r));
-    if (!here.length) continue;
-    const sec = el('div', m ?? 'other', 'gview-sec'); sec.append(el('span', `: ${m ? MOMENT_LABEL[m] : 'no known moment declared'}`));
-    v.append(sec);
-    for (const r of here) {
-      const eff = r.effect === 'block' || r.effect === 'inject' ? r.effect : 'other', fm = r.fm ?? {};
-      const box = el('div', null, `gbox gbox-${eff}`), top = el('div', null, 'gtop');
-      top.append(el('strong', r.id), chip(r.effect, `chip-eff-${eff}`));
-      if (r.scope !== 'global') top.append(chip(r.scope, 'chip-t'));
-      top.append(el('span', `runs ${r.runs} \u00b7 fires ${r.fires} \u00b7 errors ${r.errors} \u00b7 last ${r.last}`, 'gnum'));
-      box.append(top, el('div', String(fm.behaviour ?? r.behaviour), 'gbeh'));
-      const lines = Object.entries(fm).filter(([k]) => !['id', 'behaviour', 'effect', 'event'].includes(k)).map(([k, val]) => `${k}: ${Array.isArray(val) ? val.join(', ') : val}`);
-      if (r.body) lines.push('', r.body);
-      const det = el('details');
-      det.append(el('summary', 'Declaration'), el('div', lines.join('\n'), 'gdecl'));
-      box.append(det); v.append(box);
-    }
-  }
-  return v;
-}
 
 const isSidebarNarrow = () => !!kanbanState.sidebarOpen && typeof window.innerWidth === 'number' && window.innerWidth < 1600;
 const isColRail = (st, count) => {
@@ -1642,13 +1612,6 @@ function hashFile() {
     $('r').scrollTop = 0;
   }
 }
-async function openGuards() {
-  $('r').replaceChildren(el('div', 'Loading guards...', 'm empty-msg')); $('r').scrollTop = 0;
-  try {
-    const res = await api('/api/guards'); if (location.hash !== '#guards') return;
-    $('r').replaceChildren(res.ok ? guardsView(await res.json()) : el('div', 'Could not load guards.', 'm empty-msg'));
-  } catch { if (location.hash === '#guards') $('r').replaceChildren(el('div', 'Could not load guards.', 'm empty-msg')); }
-}
 function home() { if ($('k').value === 'kanban') selectKindTab('', { nav: false }); if (location.hash) location.hash = ''; else hashFile(); }
 window.onhashchange = hashFile;
 
@@ -1770,5 +1733,6 @@ tabs.forEach((tab, idx) => {
 
 initFiles({ setActiveView, home, load });
 initDash({ selectKindTab });
+initGuards({ home });
 load();
 </script>
