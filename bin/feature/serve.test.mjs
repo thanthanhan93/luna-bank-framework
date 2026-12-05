@@ -1645,6 +1645,14 @@ test('serve.html: drawer notes summary resets global summary, drawer code is sty
   assert.ok(zOf('\\.theme-pop') > zOf('\\.drawer-backdrop'), 'theme-pop z-index is higher than drawer-backdrop');
 });
 
+test('serve.html: drawer notes-box disables flex-shrink inside overflowing flex-column drawer-body', () => {
+  const drawerBody = SERVE_HTML.match(/\.drawer-body\s*\{([^}]*)\}/)?.[1] || '';
+  assert.match(drawerBody, /flex-direction:\s*column/, 'drawer-body is a flex column');
+  assert.match(drawerBody, /overflow-y:\s*auto/, 'drawer-body scrolls vertically on overflow');
+  const notesBox = SERVE_HTML.match(/details\.notes-box\s*\{([^}]*)\}/)?.[1] || '';
+  assert.match(notesBox, /flex-shrink:\s*0/, 'notes-box must not shrink to 2px border height when drawer-body overflows');
+});
+
 test('serve.html: done parent card under backlog/done matches children without date suffix', async () => {
   const { bank, base } = useBank();
   const recentDone = today();
