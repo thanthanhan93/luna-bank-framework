@@ -1,4 +1,4 @@
-// Bank UI pure file-metadata helpers. Used by: bin/feature/serve.html, bin/feature/ui/views/files.mjs.
+// Bank UI pure file-metadata helpers. Used by: bin/feature/serve.html, bin/feature/ui/views/files.mjs, bin/feature/ui/views/dashboard.mjs.
 
 /**
  * @typedef {{

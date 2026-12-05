@@ -1,4 +1,4 @@
-// Bank UI files tree and document viewer. Used by: bin/feature/serve.html.
+// Bank UI files tree and document viewer. Used by: bin/feature/serve.html, bin/feature/ui/views/dashboard.mjs.
 import { el } from '../core/api.mjs';
 import { render } from '../core/markdown.mjs';
 import { chip, stateChips } from '../core/chips.mjs';

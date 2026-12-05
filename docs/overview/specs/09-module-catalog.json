@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "5b1759b4d6ea975084cb57ba430df0b1d56f92fa"
+      "revision": "eb40922c4b35ac67255f6803461adb501505d8d1"
     },
     "legend": {
       "entries": {
@@ -2886,13 +2886,32 @@
       ]
     },
     {
+      "id": "bin_feature_ui_core_dashboard_mjs",
+      "type": "backend",
+      "label": "dashboard.mjs",
+      "sublabel": "Bank UI pure dashboard check and…",
+      "pos": [
+        944,
+        1640
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/ui/core/dashboard.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_ui_core_files_mjs",
       "type": "backend",
       "label": "files.mjs",
       "sublabel": "Bank UI pure file-metadata helpers",
       "pos": [
-        944,
-        1640
+        40,
+        1690
       ],
       "size": [
         214,
@@ -2910,7 +2929,7 @@
       "label": "guards.mjs",
       "sublabel": "Bank UI pure guard metadata and…",
       "pos": [
-        40,
+        266,
         1690
       ],
       "size": [
@@ -2929,7 +2948,7 @@
       "label": "item.mjs",
       "sublabel": "Bank UI backlog item markdown parser",
       "pos": [
-        266,
+        492,
         1690
       ],
       "size": [
@@ -2948,7 +2967,7 @@
       "label": "markdown.mjs",
       "sublabel": "Bank UI markdown renderer and path…",
       "pos": [
-        492,
+        718,
         1690
       ],
       "size": [
@@ -2967,7 +2986,7 @@
       "label": "state.mjs",
       "sublabel": "Bank UI shared mutable state and…",
       "pos": [
-        718,
+        944,
         1690
       ],
       "size": [
@@ -2981,13 +3000,32 @@
       ]
     },
     {
+      "id": "bin_feature_ui_views_dashboard_mjs",
+      "type": "backend",
+      "label": "dashboard.mjs",
+      "sublabel": "Bank UI dashboard view, check…",
+      "pos": [
+        40,
+        1740
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/ui/views/dashboard.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_ui_views_files_mjs",
       "type": "backend",
       "label": "files.mjs",
       "sublabel": "Bank UI files tree and document…",
       "pos": [
-        944,
-        1690
+        266,
+        1740
       ],
       "size": [
         214,
@@ -3005,7 +3043,7 @@
       "label": "guards.mjs",
       "sublabel": "Bank UI guards view and data loader",
       "pos": [
-        40,
+        492,
         1740
       ],
       "size": [
@@ -4243,11 +4281,13 @@
         "bin_feature_sync_mjs",
         "bin_feature_ui_core_api_mjs",
         "bin_feature_ui_core_chips_mjs",
+        "bin_feature_ui_core_dashboard_mjs",
         "bin_feature_ui_core_files_mjs",
         "bin_feature_ui_core_guards_mjs",
         "bin_feature_ui_core_item_mjs",
         "bin_feature_ui_core_markdown_mjs",
         "bin_feature_ui_core_state_mjs",
+        "bin_feature_ui_views_dashboard_mjs",
         "bin_feature_ui_views_files_mjs",
         "bin_feature_ui_views_guards_mjs",
         "bin_feature_uninstall_mjs",
@@ -4368,11 +4408,13 @@
         "bin_feature_curate_verify_mjs",
         "bin_feature_ui_core_api_mjs",
         "bin_feature_ui_core_chips_mjs",
+        "bin_feature_ui_core_dashboard_mjs",
         "bin_feature_ui_core_files_mjs",
         "bin_feature_ui_core_guards_mjs",
         "bin_feature_ui_core_item_mjs",
         "bin_feature_ui_core_markdown_mjs",
         "bin_feature_ui_core_state_mjs",
+        "bin_feature_ui_views_dashboard_mjs",
         "bin_feature_ui_views_files_mjs",
         "bin_feature_ui_views_guards_mjs"
       ],
