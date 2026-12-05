@@ -44,6 +44,44 @@
 .q-card-text { font-size: 12px; font-weight: 600; color: var(--text); line-height: 1.4; }
 .q-card-rec { font-size: 11.5px; color: var(--pill-work-text); line-height: 1.35; }
 .q-card-age { font-size: 10.5px; color: var(--text-faint); }
+.kanban-sidebar { --go: var(--pill-work-text); --go-bg: var(--pill-work-bg); --on-go: var(--bg); }
+.q-card.q-focus { border-color: var(--primary); gap: 10px; padding: 12px; }
+.q-card-head { display: flex; align-items: center; gap: 8px; }
+.q-card-head .q-card-age { margin-left: auto; }
+.q-num { font-weight: 700; color: var(--text-faint); min-width: 16px; }
+.q-chip { font: 600 11px var(--font-mono); border-radius: var(--radius-sm); padding: 2px 6px; background: var(--primary-light); color: var(--primary); white-space: nowrap; }
+.q-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card-bg); cursor: pointer; }
+.q-row:hover { background: var(--hover); }
+.q-row-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+.q-tiles { display: grid; gap: 8px; }
+.q-tile { display: flex; align-items: center; gap: 10px; text-align: left; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 7px 10px; color: var(--text); cursor: pointer; font: inherit; }
+.q-tile:hover { background: var(--hover); }
+.q-tile-l { font-size: 11px; font-weight: 700; width: 20px; height: 20px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg); color: var(--text-muted); }
+.q-tile-tx { display: flex; flex-direction: column; min-width: 0; }
+.q-tile-tx b { font-size: 12.5px; }
+.q-tile-tx small { color: var(--text-muted); font-size: 11.5px; margin-top: 2px; }
+.q-tile-rec { margin-left: auto; color: var(--warn-text); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.q-tile.sel { background: var(--go-bg); border-color: var(--go); }
+.q-tile.sel .q-tile-l { background: var(--go); border-color: var(--go); color: var(--on-go); }
+.q-acts { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.q-other { margin-right: auto; background: none; border: 0; color: var(--primary); font-size: 12px; cursor: pointer; }
+.q-skip { background: none; border: 0; color: var(--danger); font-size: 12px; font-weight: 600; padding: 4px 8px; border-radius: var(--radius-md); cursor: pointer; }
+.q-skip:hover { background: var(--danger-bg); }
+.q-settle { background: var(--go); color: var(--on-go); border: 0; border-radius: var(--radius-md); padding: 5px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.q-free { display: flex; gap: 6px; }
+.q-free input { flex: 1; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 7px 10px; color: var(--text); font: inherit; }
+.q-free-send, .q-reopen { background: none; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 4px 10px; color: var(--text-muted); cursor: pointer; font: inherit; }
+.q-reopen { border: 0; color: var(--primary); padding: 0 4px; }
+.q-tl { border-top: 1px solid var(--border); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.q-tl h4 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+.q-ev { display: flex; flex-direction: column; gap: 2px; }
+.q-ev-l1, .q-ev-l2 { display: flex; align-items: center; gap: 6px; }
+.q-ev-q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 12px; }
+.q-ev-l2 { font-size: 11.5px; color: var(--text-faint); }
+.q-ev-ans { font-weight: 700; color: var(--text); }
+.q-ev.skipped .q-ev-ans { color: var(--text-faint); }
+.q-src { font-size: 10.5px; font-weight: 700; border: 1px solid var(--border); border-radius: var(--radius-full); padding: 1px 7px; color: var(--text-muted); }
+.kcard-qbadge { border: 0; background: var(--primary); color: var(--bg); font-weight: 700; font-size: 11px; border-radius: var(--radius-full); padding: 2px 8px; cursor: pointer; }
 .q-empty { padding: 24px 12px; text-align: center; color: var(--text-faint); font-size: 12px; }
 .sb-foot { padding: 9px 12px; border-top: 1px solid var(--border); background: var(--card-bg); font-size: 11px; color: var(--text-muted); flex-shrink: 0; }
 #kquota { display: flex; flex-direction: column; gap: 12px; }

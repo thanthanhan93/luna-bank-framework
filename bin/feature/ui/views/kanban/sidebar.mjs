@@ -169,23 +169,133 @@ export function ensureQuotaLoaded() {
   return kb.quotaState.inFlight;
 }
 
+let pollTimer = null;
+let badgeSig = '';
+let focusHooked = false;
+
+/** Focused question key `proj#n` and per-question selected option letter. */
+const qui = { focus: '', sel: /** @type {Record<string, string>} */ ({}), free: /** @type {Record<string, boolean>} */ ({}), done: /** @type {any[]} */ ([]) };
+const qkey = (/** @type {QuestionRow} */ q) => `${q.proj}#${q.n}`;
+
+/**
+ * @param {QuestionRow} q
+ * @param {string} answer
+ * @returns {Promise<void>}
+ */
+export async function submitAnswer(q, answer) {
+  const res = await ui.api(`/api/questions/answer?proj=${encodeURIComponent(q.proj)}&n=${q.n}&answer=${encodeURIComponent(answer)}`, 'POST');
+  if (!res.ok) {
+    kb.questionsState.error = `Answer failed: ${await res.text()}`;
+    renderQuestions();
+    return;
+  }
+  qui.focus = '';
+  kb.questionsState.fetchedAt = 0;
+  await ensureQuestionsLoaded();
+}
+
+/** @param {{ proj: string, item: string }} d @returns {Promise<void>} */
+async function reopen(d) {
+  await ui.api(`/api/questions/unskip?proj=${encodeURIComponent(d.proj)}&item=${encodeURIComponent(d.item)}`, 'POST');
+  kb.questionsState.fetchedAt = 0;
+  await ensureQuestionsLoaded();
+}
+
+/** @param {QuestionRow} q @returns {HTMLElement} */
+function questionRow(q) {
+  const r = el('div', null, 'q-row');
+  r.tabIndex = 0;
+  r.append(el('span', String(q.n), 'q-num'), el('span', q.key || q.item || '—', 'q-chip'), el('span', q.text, 'q-row-text'), el('span', questionAge(q.at, now()), 'q-card-age'));
+  const open = () => { qui.focus = qkey(q); renderQuestions(); };
+  r.onclick = open;
+  r.onkeydown = (e) => { if (e.key === 'Enter') open(); };
+  return r;
+}
+
+/** @param {QuestionRow} q @returns {HTMLElement} */
+function questionCard(q) {
+  const card = el('div', null, 'q-card q-focus');
+  const rec = q.recLetter || '';
+  const cur = qui.sel[qkey(q)] || rec;
+  const head = el('div', null, 'q-card-head');
+  head.append(el('span', String(q.n), 'q-num'), el('span', q.key || q.item || 'không gắn item', 'q-chip'), el('span', questionAge(q.at, now()), 'q-card-age'));
+  card.append(head, el('div', q.text, 'q-card-text'));
+  const tiles = el('div', null, 'q-tiles');
+  for (const o of q.opts || []) {
+    const t = el('button', null, 'q-tile' + (o.key === cur ? ' sel' : '') + (o.key === rec ? ' rec' : ''));
+    t.type = 'button';
+    const [label, ...cons] = o.text.split(' — ');
+    const tx = el('span', null, 'q-tile-tx');
+    tx.append(el('b', label), ...(cons.length ? [el('small', cons.join(' — '))] : []));
+    t.append(el('span', o.key, 'q-tile-l'), tx);
+    if (o.key === rec) t.append(el('span', '★ đề xuất', 'q-tile-rec'));
+    t.onclick = () => { qui.sel[qkey(q)] = o.key; qui.free[qkey(q)] = false; renderQuestions(); };
+    tiles.append(t);
+  }
+  card.append(tiles);
+  const acts = el('div', null, 'q-acts');
+  const other = el('button', 'Khác…', 'q-other');
+  other.type = 'button';
+  other.onclick = () => { qui.free[qkey(q)] = !qui.free[qkey(q)]; renderQuestions(); };
+  const skip = el('button', '⤼ Bỏ qua', 'q-skip');
+  skip.type = 'button';
+  skip.title = 'Dispatcher không hỏi lại cho đến khi owner nhắc ticket';
+  skip.onclick = () => { void submitAnswer(q, 'X'); };
+  const ok = el('button', cur === rec ? `★ Chốt đề xuất (${cur})` : `Chốt ${cur}`, 'q-settle');
+  ok.type = 'button';
+  ok.onclick = () => { void submitAnswer(q, cur); };
+  acts.append(other, skip, ok);
+  card.append(acts);
+  if (qui.free[qkey(q)]) {
+    const free = el('div', null, 'q-free');
+    const inp = document.createElement('input');
+    inp.placeholder = 'Câu trả lời của bạn…';
+    const send = el('button', 'Gửi', 'q-free-send');
+    send.type = 'button';
+    send.onclick = () => { const v = inp.value.trim(); if (v) void submitAnswer(q, v); };
+    free.append(inp, send);
+    card.append(free);
+  }
+  return card;
+}
+
 /**
  * @param {QuestionRow[]} list
  * @returns {HTMLElement[]}
  */
 function questionItemGroupsEls(list) {
+  if (!list.some((q) => qkey(q) === qui.focus)) qui.focus = qkey(list[0]);
   return buildQuestionItemGroups(list).map((g) => {
     const grp = el('div', null, 'q-item-grp');
-    grp.append(el('div', g.hdrText, 'q-item-hdr'));
-    for (const q of g.qs) {
-      const card = el('div', null, 'q-card');
-      card.append(el('div', q.text, 'q-card-text'));
-      if (q.rec) card.append(el('div', q.rec, 'q-card-rec'));
-      card.append(el('div', questionAge(q.at, now()), 'q-card-age'));
-      grp.append(card);
-    }
+    grp.append(el('div', `${g.hdrText} · ${g.qs.length}`, 'q-item-hdr'));
+    for (const q of g.qs) grp.append(qkey(q) === qui.focus ? questionCard(q) : questionRow(q));
     return grp;
   });
+}
+
+/** @returns {HTMLElement | null} */
+function questionTimeline() {
+  if (!qui.done.length) return null;
+  const box = el('div', null, 'q-tl');
+  box.append(el('h4', 'Đã chốt'));
+  for (const d of qui.done.slice(0, 20)) {
+    const skipped = d.status === 'skipped';
+    const ev = el('div', null, 'q-ev' + (skipped ? ' skipped' : ''));
+    const l1 = el('div', null, 'q-ev-l1');
+    l1.append(el('span', d.key || d.item || '—', 'q-chip'), el('span', d.text, 'q-ev-q'));
+    const l2 = el('div', null, 'q-ev-l2');
+    const opt = (d.options || []).find((/** @type {{ key: string }} */ o) => o.key === d.answer);
+    l2.append(el('span', skipped ? 'Bỏ qua' : (opt ? `${d.answer}. ${opt.text}` : d.answer || '—'), 'q-ev-ans'), el('span', d.source || (skipped ? 'ui' : ''), 'q-src'), el('span', d.settledAt || d.at, 'q-card-age'));
+    if (skipped && d.item) {
+      const a = el('button', 'Mở lại', 'q-reopen');
+      a.type = 'button';
+      a.onclick = () => { void reopen(d); };
+      l2.append(a);
+    }
+    ev.append(l1, l2);
+    box.append(ev);
+  }
+  return box;
 }
 
 /** @returns {void} */
@@ -235,14 +345,21 @@ export function renderQuestions() {
       projGrp.append(...questionItemGroupsEls(list));
       nodes.push(projGrp);
     }
-    box.replaceChildren(...nodes);
+    const tl = questionTimeline();
+    box.replaceChildren(...nodes, ...(tl ? [tl] : []));
     return;
   }
-  box.replaceChildren(...questionItemGroupsEls(filtered));
+  const tl = questionTimeline();
+  box.replaceChildren(...questionItemGroupsEls(filtered), ...(tl ? [tl] : []));
 }
 
 /** @returns {Promise<void>} */
 export function ensureQuestionsLoaded() {
+  if (!pollTimer && typeof setInterval === 'function') pollTimer = setInterval(() => { kb.questionsState.fetchedAt = 0; if (ui.$('sb-panel-questions')) void ensureQuestionsLoaded(); }, QUESTIONS_CACHE_MS);
+  if (!focusHooked && typeof window !== 'undefined' && window.addEventListener) {
+    focusHooked = true;
+    window.addEventListener('focus', () => { kb.questionsState.fetchedAt = 0; if (ui.$('sb-panel-questions')) void ensureQuestionsLoaded(); });
+  }
   if (kb.questionsState.inFlight) return kb.questionsState.inFlight;
   if (kb.questionsState.fetchedAt && now() - kb.questionsState.fetchedAt < QUESTIONS_CACHE_MS) {
     renderQuestions();
@@ -252,6 +369,8 @@ export function ensureQuestionsLoaded() {
     .then(async (res) => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       kb.questionsState.data = await res.json();
+      const dres = await ui.api('/api/questions/done');
+      qui.done = dres.ok ? (await dres.json()).rows.sort((/** @type {any} */ a, /** @type {any} */ b) => String(b.settledAt || b.at).localeCompare(String(a.settledAt || a.at))) : [];
       kb.questionsState.error = null;
       kb.questionsState.fetchedAt = now();
     })
@@ -263,6 +382,8 @@ export function ensureQuestionsLoaded() {
     .finally(() => {
       kb.questionsState.inFlight = null;
       renderQuestions();
+      const sig = (kb.questionsState.data?.rows || []).map((r) => `${r.proj}#${r.n}`).join(',');
+      if (sig !== badgeSig) { badgeSig = sig; cb.kanbanView?.(); }
     });
   return kb.questionsState.inFlight;
 }
@@ -317,7 +438,7 @@ export function kanbanSidebarEls(root) {
   const kquota = el('div');
   kquota.setAttribute('id', 'kquota');
   pQuota.append(kquota);
-  const footQ = el('div', 'Trả lời bằng cách nói chuyện với dispatcher.', 'sb-foot');
+  const footQ = el('div', 'Trả lời tại đây hoặc trong chat: 1A chọn A · 1: <text> khác · 1X bỏ qua', 'sb-foot');
   footQ.setAttribute('id', 'sb-foot-questions');
   footQ.hidden = kanbanState.sidebarTab === 'quota';
   sb.append(sbHead, pQuestions, pQuota, footQ);

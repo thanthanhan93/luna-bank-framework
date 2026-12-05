@@ -16,7 +16,7 @@ import { KINDS, bankFile } from '../entity/layers.mjs';
 import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, setOff } from '../entity/context-switch.mjs';
 import { isProjectName, projectList } from '../entity/project.mjs';
 import { readGuards } from '../entity/guard.mjs';
-import { listQuestions } from '../entity/question.mjs';
+import { listQuestions, list as listAllQuestions, answerQuestion, unskip as unskipQuestions } from '../entity/question.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
 import { cacheRoot, initCacheDir } from '../entity/cache.mjs';
@@ -434,6 +434,23 @@ const server = createServer(async (req, res) => {
           return { ...row, rec: opt ? `${row.rec}. ${opt.text}` : row.rec, recLetter: row.rec };
         });
         return send(200, JSON.stringify({ rows }), 'application/json');
+      }
+      case 'GET /api/questions/done': {
+        const rows = projectList(BANK).flatMap(p => [...listAllQuestions(p, { bank: BANK, status: 'settled' }), ...listAllQuestions(p, { bank: BANK, status: 'skipped' })]);
+        return send(200, JSON.stringify({ rows }), 'application/json');
+      }
+      case 'POST /api/questions/answer': {
+        const proj = q('proj') ?? '', n = Number(q('n')), ans = q('answer') ?? '';
+        if (!isProjectName(proj) || !projectList(BANK).includes(proj)) return send(404, 'unknown project');
+        if (!Number.isInteger(n) || n < 1 || !ans.trim()) return send(400, 'n and answer required');
+        const r = answerQuestion(proj, n, ans, { source: 'ui', send: true, by: 'user', bank: BANK });
+        return r.ok === false ? send(409, r.error) : send(200, JSON.stringify(r), 'application/json');
+      }
+      case 'POST /api/questions/unskip': {
+        const proj = q('proj') ?? '', item = q('item') ?? '';
+        if (!isProjectName(proj) || !projectList(BANK).includes(proj)) return send(404, 'unknown project');
+        const r = unskipQuestions(proj, item, { bank: BANK });
+        return r.ok === false ? send(409, r.error) : send(200, JSON.stringify(r), 'application/json');
       }
       case 'GET /api/refs': { const refs = computeRefs(); return send(200, JSON.stringify({ v: refsCache.v, refs: Object.fromEntries(refs) }), 'application/json'); }
       case 'GET /api/tab': {

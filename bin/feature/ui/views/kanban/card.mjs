@@ -103,6 +103,14 @@ export function kanbanCard(f) {
     driftChip.append(el('span', '\u26a0 drift', 'drift-mark'), popEl('Drift warning', f.drift, 'pop pop-right pop-down'));
     topRight.append(driftChip);
   }
+  const qn = (kb.questionsState.data?.rows || []).filter((r) => r.proj === proj && r.item === id).length;
+  if (qn && st !== 'done') {
+    const qb = /** @type {HTMLButtonElement} */ (el('button', `? ${qn}`, 'kcard-qbadge'));
+    qb.type = 'button';
+    qb.title = 'Open questions';
+    qb.onclick = (ev) => { ev.stopPropagation(); openDrawer(f.p); };
+    topRight.append(qb);
+  }
   top.append(topLeft, topRight);
   body.append(top);
 
