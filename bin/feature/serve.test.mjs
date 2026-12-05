@@ -3458,10 +3458,10 @@ test('ui: kanban questions tab renders by project and item, respects #pj filter,
     const panel = /** @type {DomNode} */ (dom.byId.get('sb-panel-questions'));
     const projHdrs = panel.querySelectorAll('.q-proj-hdr').map(n => n.textAll().trim());
     assert.deepEqual(projHdrs, ['alpha · 4', 'beta · 1']);
-    assert.equal(panel.querySelectorAll('button').length, 0, 'read-only: no buttons in questions panel');
-    assert.equal(panel.querySelectorAll('input').length, 0, 'read-only: no inputs in questions panel');
+    assert.ok(panel.querySelectorAll('.q-settle').length >= 1, 'focused card has a settle button');
+    assert.equal(panel.querySelectorAll('input').length, 0, 'free-answer input stays hidden until requested');
     const foot = /** @type {DomNode} */ (dom.byId.get('sb-foot-questions'));
-    assert.ok(foot.textAll().includes('Trả lời bằng cách nói chuyện với dispatcher.'));
+    assert.ok(foot.textAll().includes('Trả lời tại đây hoặc trong chat'));
 
     const pj = /** @type {DomNode} */ (dom.byId.get('pj'));
     pj.value = 'alpha';
@@ -3475,12 +3475,13 @@ test('ui: kanban questions tab renders by project and item, respects #pj filter,
     assert.equal(sbBadge2.textContent, '4');
     assert.equal(panel2.querySelectorAll('.q-proj-hdr').length, 0, 'single project hides project headers');
     const itemHdrs = panel2.querySelectorAll('.q-item-hdr').map(n => n.textAll().trim());
-    assert.deepEqual(itemHdrs, ['ALP-1 · Alpha One', 'không gắn item', 'a-two'], 'oldest first, unattached last on tie, fallback id');
+    assert.deepEqual(itemHdrs, ['ALP-1 · Alpha One · 2', 'không gắn item · 1', 'a-two · 1'], 'oldest first, unattached last on tie, fallback id');
 
     const itemGroups = panel2.querySelectorAll('.q-item-grp');
-    const firstGroupTexts = itemGroups[0].querySelectorAll('.q-card-text').map(n => n.textAll().trim());
-    assert.deepEqual(firstGroupTexts, ['Older on a-one', 'Newer on a-one'], 'questions within group sorted oldest first');
-    assert.ok(itemGroups[0].querySelector('.q-card-rec')?.textAll().includes('A'));
+    const focusedText = itemGroups[0].querySelectorAll('.q-card-text').map(n => n.textAll().trim());
+    const otherRows = itemGroups[0].querySelectorAll('.q-row-text').map(n => n.textAll().trim());
+    assert.deepEqual([...focusedText, ...otherRows], ['Older on a-one', 'Newer on a-one'], 'oldest is the focused card, the rest collapse to rows');
+    assert.ok(itemGroups[0].querySelector('.q-tile-rec')?.textAll().includes('đề xuất'));
     assert.ok(/\d+[smhd]/.test(itemGroups[0].querySelector('.q-card-age')?.textAll() || ''), 'card shows age');
 
     pj.value = 'gamma';
