@@ -2451,18 +2451,54 @@ test('serve: POST /api/backlog-status moves a card through the backlog status co
   assert.equal(td.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: todo$/m); assert.match(readFileSync(file, 'utf8'), /^waits-on: /m);
 });
 
+test('serve: blockedReason ignores later assignee and DEFAULT comments and picks the latest obstacle comment', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/backlog/blk-assign.md', [
+    '---',
+    'created: 2026-12-05',
+    'kind: feat',
+    'status: blocked',
+    '---',
+    '# Blk Assign',
+    'Intent: ship it',
+    '## Comments',
+    '- 2026-12-05 10:00 dispatcher: waiting on API key',
+    '- 2026-12-05 10:05 dispatcher: assignee claude -> codex',
+    '- 2026-12-05 10:06 dispatcher: DEFAULT: switched agy account',
+    '',
+  ].join('\n'));
+  put(bank, 'work/p/backlog/blk-only-assign.md', [
+    '---',
+    'created: 2026-12-05',
+    'kind: feat',
+    'status: blocked',
+    '---',
+    '# Blk Only Assign',
+    'Intent: ship it',
+    '## Comments',
+    '- 2026-12-05 10:05 dispatcher: assignee claude',
+    '',
+  ].join('\n'));
+  const files = (await stateOf(base)).files;
+  const withReason = /** @type {UnpackedFile} */ (files.find(x => x.p === 'work/p/backlog/blk-assign.md'));
+  const onlyAssign = /** @type {UnpackedFile} */ (files.find(x => x.p === 'work/p/backlog/blk-only-assign.md'));
+  assert.equal(withReason.blockedReason, 'waiting on API key');
+  assert.equal(onlyAssign.blockedReason, '');
+});
+
 test('serve: /api/state exposes finishedAt, finishedDateOnly, and pr for done items, plus todoDone/todoTotal for open items', async () => {
   const { bank, base } = useBank();
+  const touchedSameDay = new Date(2026, 11, 5, 12, 30, 0).toISOString();
   put(bank, 'work/p/backlog/open-todos.md', '---\ncreated: 2026-12-05\nstatus: running\n---\n# Open Todos\nTodo:\n- [x] a\n- [ ] b\n- [X] c\n');
-  put(bank, 'work/p/backlog/done/exact-2026-12-05.md', '---\ncreated: 2026-12-01\ntouched: 2026-12-05T12:30:00.000Z\n---\n# Exact\nDone: PR 858 merged 2026-12-05, branch b\n');
-  put(bank, 'work/p/backlog/done/drift-2026-12-03.md', '---\ncreated: 2026-12-01\ntouched: 2026-12-05T12:30:00.000Z\n---\n# Drift\nDone: closed by hand\n');
+  put(bank, 'work/p/backlog/done/exact-2026-12-05.md', `---\ncreated: 2026-12-01\ntouched: ${touchedSameDay}\n---\n# Exact\nDone: PR 858 merged 2026-12-05, branch b\n`);
+  put(bank, 'work/p/backlog/done/drift-2026-12-03.md', `---\ncreated: 2026-12-01\ntouched: ${touchedSameDay}\n---\n# Drift\nDone: closed by hand\n`);
   const files = (await stateOf(base)).files;
   const open = /** @type {UnpackedFile} */ (files.find(x => x.p === 'work/p/backlog/open-todos.md'));
   const exact = /** @type {UnpackedFile} */ (files.find(x => x.p === 'work/p/backlog/done/exact-2026-12-05.md'));
   const drift = /** @type {UnpackedFile} */ (files.find(x => x.p === 'work/p/backlog/done/drift-2026-12-03.md'));
   assert.equal(open.todoDone, 2);
   assert.equal(open.todoTotal, 3);
-  assert.equal(exact.finishedAt, '2026-12-05T12:30:00.000Z');
+  assert.equal(exact.finishedAt, touchedSameDay);
   assert.equal(exact.finishedDateOnly, false);
   assert.equal(exact.pr, 858);
   assert.equal(drift.finishedAt, '2026-12-03');
@@ -3498,6 +3534,37 @@ test('serve.html: dragging card to Blocked opens optional Why blocked prompt (Sa
     const post2 = dom.requests.find(u => u.includes('/api/backlog-status?') && u.includes('drag-two'));
     assert.ok(post2, 'Skip posts status=blocked');
     assert.equal(post2.includes('comment='), false, 'Skip omits comment param');
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
+
+test('serve.html: dragging card onto empty Blocked column un-rails it so prompt is visible', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/backlog/drag-empty.md', '---\nkey: LBF-94\ncreated: 2026-12-05\nkind: feat\nstatus: ready\n---\n# Drag Empty\nIntent: unblock\n');
+
+  let dom;
+  try {
+    const st = await stateOf(base);
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    const blkCol = () => /** @type {DomNode} */ (r.querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === 'blocked'));
+    assert.equal(blkCol().classList.contains('rail'), true, 'empty blocked column starts railed when cols.blocked is unset');
+
+    blkCol().ondrop?.({
+      preventDefault() {},
+      dataTransfer: { getData: () => 'work/p/backlog/drag-empty.md' },
+    });
+
+    assert.equal(blkCol().classList.contains('rail'), false, 'dropping onto empty blocked column un-rails it');
+    assert.ok(blkCol().querySelector('.drag-prompt'), 'Why blocked prompt is rendered inside un-railed column');
+    const saved = JSON.parse(/** @type {string} */ (dom.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank)));
+    assert.equal(saved.cols.blocked, false, 'cols.blocked persisted as false');
   } finally {
     await dom?.settled().catch(() => {});
   }

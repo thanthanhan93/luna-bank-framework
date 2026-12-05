@@ -190,12 +190,19 @@ function firstBlockedReason(todos = []) {
   return '';
 }
 
+const NON_BLOCKED_COMMENT_RE = /^(?:assignee\s+\S+(?:\s+->\s+\S+)?(?::[\s\S]*)?|DEFAULT:[\s\S]*)$/i;
+
 /** @param {{ todos?: string[], status?: string, body?: string }} item */
 function resolveBlockedReason(item) {
   const fromTodo = firstBlockedReason(item.todos);
   if (fromTodo) return fromTodo;
   if (item.status !== 'blocked') return '';
-  return commentText(commentsOf(item.body || '').at(-1) || '');
+  const comments = commentsOf(item.body || '');
+  for (let i = comments.length - 1; i >= 0; i--) {
+    const txt = commentText(comments[i]);
+    if (txt && !NON_BLOCKED_COMMENT_RE.test(txt)) return txt;
+  }
+  return '';
 }
 
 function statusCounts() {

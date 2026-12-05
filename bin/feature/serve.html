@@ -4141,7 +4141,7 @@ async function moveCard(p, st, { comment = '', promptBlocked = true } = {}) {
   if (!f || itemStateOf(f) === st) return;
   if (st === 'blocked' && promptBlocked) {
     pendingBlockedPrompt = { p };
-    if (kanbanState.cols.blocked) { kanbanState.cols.blocked = false; saveKanbanState(); }
+    if (kanbanState.cols.blocked !== false) { kanbanState.cols.blocked = false; saveKanbanState(); }
     if (location.hash === '#kanban') kanbanView();
     return;
   }

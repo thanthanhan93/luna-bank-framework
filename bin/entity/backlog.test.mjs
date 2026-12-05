@@ -1101,10 +1101,11 @@ test('doneFinishedAt & groupDoneItems: newest finish first, group by parent fini
   assert.equal(typeof mod.doneFinishedAt, 'function');
   assert.equal(typeof mod.groupDoneItems, 'function');
 
-  const sameDay = mod.doneFinishedAt('2026-12-05', '2026-12-05T12:30:00.000Z');
-  assert.deepEqual(sameDay, { finishedAt: '2026-12-05T12:30:00.000Z', dateOnly: false });
+  const touchedSameDay = new Date(2026, 11, 5, 12, 30, 0).toISOString();
+  const sameDay = mod.doneFinishedAt('2026-12-05', touchedSameDay);
+  assert.deepEqual(sameDay, { finishedAt: touchedSameDay, dateOnly: false });
 
-  const drifted = mod.doneFinishedAt('2026-12-03', '2026-12-05T12:30:00.000Z');
+  const drifted = mod.doneFinishedAt('2026-12-03', touchedSameDay);
   assert.deepEqual(drifted, { finishedAt: '2026-12-03', dateOnly: true });
 
   const missing = mod.doneFinishedAt('2026-12-03', '');
