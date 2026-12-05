@@ -643,7 +643,7 @@ exit 1
     tool_name: 'Bash',
     tool_input: { command: `orca orchestration worker-start --agent claude --model sonnet --worktree path:${wt} --spec "Read prompts/agents/implementer.md" --json | grep -c xyz` },
     tool_response: '0',
-  }, { cwd: repo, env: { ...env, PATH: `${binDir}:${env.PATH}` } });
+  }, { cwd: repo, env: { ...env, PATH: `${binDir}:${process.env.PATH}` } });
   assert.equal(r.status, 0);
   const rows = readActions({ project: proj, bank }).filter(x => x.action === 'dispatch');
   assert.equal(rows.length, 1);
