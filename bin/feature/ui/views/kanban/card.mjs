@@ -1,4 +1,4 @@
-// Bank UI kanban board card element. Used by: bin/feature/serve.html.
+// Bank UI kanban board card element. Used by: bin/feature/ui/views/kanban/board.mjs.
 import { el } from '../../core/api.mjs';
 import { chip, itemStateOf } from '../../core/chips.mjs';
 import { sc, itemIdOf, isBacklogItem, rowName } from '../../core/files.mjs';

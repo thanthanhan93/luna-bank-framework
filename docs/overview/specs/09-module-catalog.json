@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "ca35225fd9806c7ca71bac8e3323fb2866fba354"
+      "revision": "4d60e653cf75d7f5db61adb920f3f043cf773fb9"
     },
     "legend": {
       "entries": {
@@ -3133,12 +3133,31 @@
       ]
     },
     {
+      "id": "bin_feature_ui_views_kanban_board_mjs",
+      "type": "backend",
+      "label": "board.mjs",
+      "sublabel": "Bank UI kanban board view, state…",
+      "pos": [
+        492,
+        1790
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/ui/views/kanban/board.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_ui_views_kanban_card_mjs",
       "type": "backend",
       "label": "card.mjs",
       "sublabel": "Bank UI kanban board card element",
       "pos": [
-        492,
+        718,
         1790
       ],
       "size": [
@@ -3157,7 +3176,7 @@
       "label": "drawer.mjs",
       "sublabel": "Bank UI kanban item drawer and…",
       "pos": [
-        718,
+        944,
         1790
       ],
       "size": [
@@ -3176,8 +3195,8 @@
       "label": "sidebar.mjs",
       "sublabel": "Bank UI kanban right sidebar…",
       "pos": [
-        944,
-        1790
+        40,
+        1840
       ],
       "size": [
         214,
@@ -3195,7 +3214,7 @@
       "label": "worker-box.mjs",
       "sublabel": "Bank UI kanban worker-box and…",
       "pos": [
-        40,
+        266,
         1840
       ],
       "size": [
@@ -3214,7 +3233,7 @@
       "label": "trash.mjs",
       "sublabel": "Bank UI trash view renderer and…",
       "pos": [
-        266,
+        492,
         1840
       ],
       "size": [
@@ -4465,6 +4484,7 @@
         "bin_feature_ui_views_dashboard_mjs",
         "bin_feature_ui_views_files_mjs",
         "bin_feature_ui_views_guards_mjs",
+        "bin_feature_ui_views_kanban_board_mjs",
         "bin_feature_ui_views_kanban_card_mjs",
         "bin_feature_ui_views_kanban_drawer_mjs",
         "bin_feature_ui_views_kanban_sidebar_mjs",
@@ -4601,6 +4621,7 @@
         "bin_feature_ui_views_dashboard_mjs",
         "bin_feature_ui_views_files_mjs",
         "bin_feature_ui_views_guards_mjs",
+        "bin_feature_ui_views_kanban_board_mjs",
         "bin_feature_ui_views_kanban_card_mjs",
         "bin_feature_ui_views_kanban_drawer_mjs",
         "bin_feature_ui_views_kanban_sidebar_mjs",

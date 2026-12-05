@@ -1,4 +1,4 @@
-// Bank UI kanban right sidebar (questions and quota panels). Used by: bin/feature/serve.html.
+// Bank UI kanban right sidebar (questions and quota panels). Used by: bin/feature/ui/views/kanban/board.mjs.
 import { el } from '../../core/api.mjs';
 import { ui } from '../../core/state.mjs';
 import { kb } from '../../core/kanban-state.mjs';

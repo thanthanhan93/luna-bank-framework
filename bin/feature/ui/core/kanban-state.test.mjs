@@ -14,4 +14,8 @@ test('kb initializes quotaState, questionsState, and drawer state defaults', () 
   assert.equal(kb.openWorkerBoxes instanceof Set, true);
   assert.equal(kb.openWorkerBoxes.size, 0);
   assert.equal(kb.pendingBlockedPrompt, null);
+  assert.deepEqual(kb.kanbanState, { cols: {}, group: 'parent', parent: '', stale: false, sidebarOpen: false, sidebarTab: 'questions' });
+  assert.equal(kb.kanbanBank, null);
+  assert.equal(kb.showAllDone, false);
+  assert.equal(kb.lastSidebarNarrow, false);
 });

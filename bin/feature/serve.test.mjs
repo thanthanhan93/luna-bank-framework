@@ -28,6 +28,7 @@ import * as uiKanbanSidebar from './ui/views/kanban/sidebar.mjs';
 import * as uiKanbanDrawer from './ui/views/kanban/drawer.mjs';
 import * as uiKanbanWorkerBox from './ui/views/kanban/worker-box.mjs';
 import * as uiKanbanCard from './ui/views/kanban/card.mjs';
+import * as uiKanbanBoard from './ui/views/kanban/board.mjs';
 import { ask } from '../entity/question.mjs';
 
 let putAge = 0;
@@ -43,7 +44,7 @@ const SERVE_HTML = readFileSync(new URL('./serve.html', import.meta.url), 'utf8'
 const SERVE_CSS = () => [...SERVE_HTML.matchAll(/<link\s+rel=stylesheet\s+href="(\/ui\/styles\/[^"]+)"/g)]
   .map(([, href]) => readFileSync(new URL(`.${href}`, import.meta.url), 'utf8'))
   .join('\n');
-const CORE_EXPORTS = { ...uiApi, ...uiMarkdown, ...uiChips, ...uiItem, ...uiState, ...uiFilesCore, ...uiFilesView, initFiles: uiFilesView.init, ...uiDashboardCore, ...uiDashboardView, initDash: uiDashboardView.init, ...uiGuardsCore, ...uiGuardsView, initGuards: uiGuardsView.init, ...uiTime, ...uiTrashCore, ...uiTrashView, initTrash: uiTrashView.init, ...uiKanbanState, ...uiKanbanCore, ...uiKanbanSidebar, initSidebar: uiKanbanSidebar.init, ...uiKanbanDrawer, initDrawer: uiKanbanDrawer.init, ...uiKanbanWorkerBox, ...uiKanbanCard, initCard: uiKanbanCard.init };
+const CORE_EXPORTS = { ...uiApi, ...uiMarkdown, ...uiChips, ...uiItem, ...uiState, ...uiFilesCore, ...uiFilesView, initFiles: uiFilesView.init, ...uiDashboardCore, ...uiDashboardView, initDash: uiDashboardView.init, ...uiGuardsCore, ...uiGuardsView, initGuards: uiGuardsView.init, ...uiTime, ...uiTrashCore, ...uiTrashView, initTrash: uiTrashView.init, ...uiKanbanState, ...uiKanbanCore, ...uiKanbanSidebar, initSidebar: uiKanbanSidebar.init, ...uiKanbanDrawer, initDrawer: uiKanbanDrawer.init, ...uiKanbanWorkerBox, ...uiKanbanCard, initCard: uiKanbanCard.init, ...uiKanbanBoard, initBoard: uiKanbanBoard.init };
 /** @param {string} html */
 const extractScript = (html) => {
   const start = html.indexOf('<script type=module>');
@@ -73,11 +74,18 @@ const withCore = (ctx) => {
   kb.expandedTodos = new Set();
   kb.openWorkerBoxes = new Set();
   kb.pendingBlockedPrompt = null;
+  kb.kanbanState = { cols: {}, group: 'parent', parent: '', stale: false, sidebarOpen: false, sidebarTab: 'questions' };
+  kb.kanbanBank = null;
+  kb.showAllDone = false;
+  kb.lastSidebarNarrow = false;
   uiKanbanSidebar.init({});
   if (ctx.document) {
     /** @type {Record<string, unknown>} */ (globalThis).document = ctx.document;
     ui.$ = (id) => /** @type {{ getElementById: (id: string) => unknown }} */ (ctx.document).getElementById(id);
   }
+  uiKanbanBoard.init({});
+  if (ctx.window) /** @type {Record<string, unknown>} */ (globalThis).window = ctx.window;
+  if (ctx.localStorage) /** @type {Record<string, unknown>} */ (globalThis).localStorage = ctx.localStorage;
   uiKanbanDrawer.init({});
   uiKanbanCard.init({});
   if (ctx.fetch) {
@@ -904,7 +912,12 @@ test('serve: GET /api/guards lists guards with counts, fm and body; read-only', 
 
 const serveHtml = () => SERVE_HTML;
 /** @param {string} html @param {string} name */
-const fnSrc = (html, name) => { const at = html.indexOf(`function ${name}`); assert.ok(at > 0, `${name} exists`); return html.slice(at, html.indexOf('\n}\n', at)); };
+const fnSrc = (html, name) => {
+  const at = html.indexOf(`function ${name}`);
+  assert.ok(at > 0, `${name} exists`);
+  const end = html.indexOf('\n}\n', at);
+  return html.slice(at, end === -1 ? html.length : end);
+};
 
 test('serve.html: #guards routes to the guards view grouped by moment with closed declarations, not on dashboard or tabs', async () => {
   const { bank, base } = useBank();
@@ -1016,8 +1029,9 @@ test('serve.html: Kanban is a view-bar view (not in #kinds), shares /api/state s
   const tabs = html.slice(html.indexOf('id=kinds'), html.indexOf('</div>', html.indexOf('id=kinds')));
   assert.match(hdr, /<button[^>]*data-view="kanban"[^>]*>\s*Kanban\s*<\/button>/);
   assert.doesNotMatch(tabs, /data-val="kanban"/);
-  assert.match(html, /import\s*\{[^}]*\bKANBAN_STATES\b[^}]*\}\s*from\s*'\/ui\/core\/chips\.mjs'/);
-  const fn = fnSrc(html, 'kanbanView');
+  const boardSrc = readFileSync(new URL('./ui/views/kanban/board.mjs', import.meta.url), 'utf8');
+  assert.match(boardSrc, /import\s*\{[^}]*\bKANBAN_STATES\b[^}]*\}\s*from\s*'\.\.\/\.\.\/core\/chips\.mjs'/);
+  const fn = fnSrc(boardSrc, 'kanbanView');
   assert.doesNotMatch(fn, /innerHTML/);
   assert.match(fn, /filterFiles\('kanban'\)/);
   assert.doesNotMatch(fn, /fetch\(|api\(['"]\/api\/(?!state)/);

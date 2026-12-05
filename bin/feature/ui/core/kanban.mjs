@@ -1,5 +1,6 @@
-// Bank UI pure kanban helpers for board, card, sidebar, and drawer. Used by: bin/feature/serve.html, bin/feature/ui/views/kanban/sidebar.mjs, bin/feature/ui/views/kanban/drawer.mjs, bin/feature/ui/views/kanban/card.mjs, bin/feature/ui/views/kanban/worker-box.mjs.
+// Bank UI pure kanban helpers for board, card, sidebar, and drawer. Used by: bin/feature/ui/views/kanban/sidebar.mjs, bin/feature/ui/views/kanban/drawer.mjs, bin/feature/ui/views/kanban/card.mjs, bin/feature/ui/views/kanban/worker-box.mjs, bin/feature/ui/views/kanban/board.mjs.
 import { formatAge } from './time.mjs';
+import { KANBAN_STATES } from './chips.mjs';
 import { itemIdOf } from './files.mjs';
 import { parseComment } from './item.mjs';
 
@@ -7,6 +8,7 @@ import { parseComment } from './item.mjs';
 /** @typedef {import('./kanban-state.mjs').QuotaData} QuotaData */
 /** @typedef {import('./kanban-state.mjs').QuotaSlot} QuotaSlot */
 /** @typedef {import('./kanban-state.mjs').QuestionRow} QuestionRow */
+/** @typedef {import('./kanban-state.mjs').KanbanState} KanbanState */
 /** @typedef {import('./item.mjs').ParsedComment} ParsedComment */
 /** @typedef {{ item: string, hdrText: string, qs: QuestionRow[], oldest: string }} QuestionItemGroup */
 /** @typedef {{ kind: 'text' | 'code' | 'pr' | 'ref' | 'ctx', value: string }} ChipToken */
@@ -297,4 +299,86 @@ export function workerRowResult(r) {
   if (r.state === 'failed') return { text: '\u2717 failed', cls: 'w-fail' };
   if (r.state === 'stopped') return { text: '\u2717 stopped', cls: 'w-fail' };
   return { text: `\u25cf ${r.state || 'running'}`, cls: 'w-run' };
+}
+
+export const SIDEBAR_NARROW_WIDTH = 1600;
+
+/**
+ * @param {string} bank
+ * @returns {string}
+ */
+export const kanbanStorageKey = (bank) => 'bank-ui-kanban:' + bank;
+
+/**
+ * @returns {KanbanState}
+ */
+export const defaultKanbanState = () => ({
+  cols: {},
+  group: 'parent',
+  parent: '',
+  stale: false,
+  sidebarOpen: false,
+  sidebarTab: 'questions',
+});
+
+/**
+ * @param {KanbanState} state
+ * @returns {string}
+ */
+export function serializeKanbanState(state) {
+  return JSON.stringify(state);
+}
+
+/**
+ * @param {string | null | undefined} raw
+ * @returns {KanbanState}
+ */
+export function parseKanbanState(raw) {
+  const state = defaultKanbanState();
+  if (!raw) return state;
+  /** @type {unknown} */
+  let v;
+  try {
+    v = JSON.parse(raw);
+  } catch (err) {
+    console.error(err);
+  }
+  if (v && typeof v === 'object') {
+    const obj = /** @type {Record<string, unknown>} */ (v);
+    if (obj.cols && typeof obj.cols === 'object') {
+      const cols = /** @type {Record<string, unknown>} */ (obj.cols);
+      for (const st of KANBAN_STATES) {
+        if (typeof cols[st] === 'boolean') state.cols[st] = /** @type {boolean} */ (cols[st]);
+      }
+    }
+    if (obj.group === 'none' || obj.group === 'parent') state.group = obj.group;
+    if (typeof obj.parent === 'string') state.parent = obj.parent;
+    if (typeof obj.stale === 'boolean') state.stale = obj.stale;
+    if (typeof obj.sidebarOpen === 'boolean') state.sidebarOpen = obj.sidebarOpen;
+    if (obj.sidebarTab === 'questions' || obj.sidebarTab === 'quota') state.sidebarTab = obj.sidebarTab;
+  }
+  return state;
+}
+
+/**
+ * @param {boolean | undefined} sidebarOpen
+ * @param {unknown} innerWidth
+ * @returns {boolean}
+ */
+export function shouldNarrowSidebar(sidebarOpen, innerWidth) {
+  return !!sidebarOpen && typeof innerWidth === 'number' && innerWidth < SIDEBAR_NARROW_WIDTH;
+}
+
+/**
+ * @param {string} st
+ * @param {number} count
+ * @param {Record<string, boolean>} [cols]
+ * @param {boolean} [sidebarNarrow]
+ * @returns {boolean}
+ */
+export function isColRail(st, count, cols = {}, sidebarNarrow = false) {
+  if (sidebarNarrow && (st === 'triage' || st === 'done')) return true;
+  return Object.prototype.hasOwnProperty.call(cols, st)
+    ? !!cols[st]
+    : (st === 'triage' || st === 'done' || count === 0);
 }

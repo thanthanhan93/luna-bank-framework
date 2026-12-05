@@ -17,6 +17,12 @@ import {
   groupDoneItems,
   ghStaleAge,
   workerRowResult,
+  kanbanStorageKey,
+  defaultKanbanState,
+  serializeKanbanState,
+  parseKanbanState,
+  shouldNarrowSidebar,
+  isColRail,
 } from './kanban.mjs';
 
 test('hasHighQuota detects >=90% rounded slots and ignores error rows', () => {
@@ -172,4 +178,62 @@ test('ghStaleAge prefers concrete age over unknown and returns empty string when
   assert.equal(ghStaleAge([{ flags: [] }, { flags: ['other'] }]), '');
   assert.equal(ghStaleAge([{ flags: ['gh as of unknown'] }]), 'unknown');
   assert.equal(ghStaleAge([{ flags: ['gh as of unknown'] }, { flags: ['gh as of 2h'] }]), '2h');
+});
+
+test('kanbanStorageKey, serializeKanbanState, and parseKanbanState round-trip valid fields and drop invalid values', () => {
+  assert.equal(kanbanStorageKey('/tmp/bank'), 'bank-ui-kanban:/tmp/bank');
+  const defaults = defaultKanbanState();
+  assert.deepEqual(defaults, { cols: {}, group: 'parent', parent: '', stale: false, sidebarOpen: false, sidebarTab: 'questions' });
+  assert.deepEqual(parseKanbanState(null), defaults);
+  assert.deepEqual(parseKanbanState('{bad json'), defaults);
+
+  const custom = {
+    cols: { triage: false, done: true, bogus: true, ready: 'yes' },
+    group: 'none',
+    parent: 'LBF-10',
+    stale: true,
+    sidebarOpen: true,
+    sidebarTab: 'quota',
+  };
+  assert.deepEqual(parseKanbanState(JSON.stringify(custom)), {
+    cols: { triage: false, done: true },
+    group: 'none',
+    parent: 'LBF-10',
+    stale: true,
+    sidebarOpen: true,
+    sidebarTab: 'quota',
+  });
+  const roundTripped = parseKanbanState(serializeKanbanState({
+    cols: { todo: true },
+    group: 'parent',
+    parent: 'alpha',
+    stale: false,
+    sidebarOpen: true,
+    sidebarTab: 'quota',
+  }));
+  assert.deepEqual(roundTripped, {
+    cols: { todo: true },
+    group: 'parent',
+    parent: 'alpha',
+    stale: false,
+    sidebarOpen: true,
+    sidebarTab: 'quota',
+  });
+});
+
+test('shouldNarrowSidebar and isColRail handle narrow sidebar folding and explicit vs default rail states', () => {
+  assert.equal(shouldNarrowSidebar(false, 1200), false);
+  assert.equal(shouldNarrowSidebar(true, undefined), false);
+  assert.equal(shouldNarrowSidebar(true, 1600), false);
+  assert.equal(shouldNarrowSidebar(true, 1599), true);
+
+  assert.equal(isColRail('triage', 3, {}, false), true);
+  assert.equal(isColRail('done', 2, {}, false), true);
+  assert.equal(isColRail('ready', 0, {}, false), true);
+  assert.equal(isColRail('ready', 2, {}, false), false);
+  assert.equal(isColRail('triage', 3, { triage: false }, false), false);
+  assert.equal(isColRail('ready', 2, { ready: true }, false), true);
+  assert.equal(isColRail('triage', 3, { triage: false }, true), true);
+  assert.equal(isColRail('done', 3, { done: false }, true), true);
+  assert.equal(isColRail('ready', 3, { ready: false }, true), false);
 });

@@ -1,4 +1,4 @@
-// Bank UI kanban item drawer and card status transitions. Used by: bin/feature/serve.html.
+// Bank UI kanban item drawer and card status transitions. Used by: bin/feature/serve.html, bin/feature/ui/views/kanban/card.mjs, bin/feature/ui/views/kanban/board.mjs.
 import { el } from '../../core/api.mjs';
 import { chip, itemStateOf } from '../../core/chips.mjs';
 import { parseTodo, parseItemMarkdown } from '../../core/item.mjs';

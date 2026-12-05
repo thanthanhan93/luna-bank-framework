@@ -1,4 +1,4 @@
-// Bank UI kanban worker-box and popover elements. Used by: bin/feature/serve.html, bin/feature/ui/views/kanban/card.mjs.
+// Bank UI kanban worker-box and popover elements. Used by: bin/feature/ui/views/kanban/card.mjs, bin/feature/ui/views/kanban/board.mjs.
 import { el } from '../../core/api.mjs';
 import { formatAge } from '../../core/time.mjs';
 import { kb } from '../../core/kanban-state.mjs';

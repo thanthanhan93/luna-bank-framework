@@ -1,4 +1,4 @@
-// Bank UI kanban shared mutable state. Used by: bin/feature/serve.html, bin/feature/ui/views/kanban/sidebar.mjs, bin/feature/ui/views/kanban/drawer.mjs, bin/feature/ui/views/kanban/card.mjs, bin/feature/ui/views/kanban/worker-box.mjs.
+// Bank UI kanban shared mutable state. Used by: bin/feature/serve.html, bin/feature/ui/views/kanban/sidebar.mjs, bin/feature/ui/views/kanban/drawer.mjs, bin/feature/ui/views/kanban/card.mjs, bin/feature/ui/views/kanban/worker-box.mjs, bin/feature/ui/views/kanban/board.mjs.
 
 /** @typedef {import('./item.mjs').ParsedItemMarkdown} ParsedItemMarkdown */
 /**
@@ -9,6 +9,14 @@
  * @typedef {{ proj: string, item?: string, key?: string, title?: string, n?: number, at: string, text: string, rec?: string, recLetter?: string, opts?: Array<{ key: string, text: string }> }} QuestionRow
  * @typedef {{ rows?: QuestionRow[] }} QuestionsData
  * @typedef {{ data: QuestionsData | null, error: string | null, fetchedAt: number, inFlight: Promise<void> | null }} QuestionsState
+ * @typedef {{
+ *   cols: Record<string, boolean>,
+ *   group: 'parent' | 'none',
+ *   parent: string,
+ *   stale: boolean,
+ *   sidebarOpen: boolean,
+ *   sidebarTab: 'questions' | 'quota',
+ * }} KanbanState
  */
 
 /**
@@ -22,6 +30,10 @@
  *   expandedTodos: Set<string>,
  *   openWorkerBoxes: Set<string>,
  *   pendingBlockedPrompt: { p: string } | null,
+ *   kanbanState: KanbanState,
+ *   kanbanBank: string | null,
+ *   showAllDone: boolean,
+ *   lastSidebarNarrow: boolean,
  * }}
  */
 export const kb = {
@@ -34,4 +46,8 @@ export const kb = {
   expandedTodos: new Set(),
   openWorkerBoxes: new Set(),
   pendingBlockedPrompt: null,
+  kanbanState: { cols: {}, group: 'parent', parent: '', stale: false, sidebarOpen: false, sidebarTab: 'questions' },
+  kanbanBank: null,
+  showAllDone: false,
+  lastSidebarNarrow: false,
 };

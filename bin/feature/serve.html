@@ -77,22 +77,17 @@
 <div class="drawer-backdrop" id="kb-backdrop"></div>
 <aside class="drawer" id="kb-drawer" aria-hidden="true"></aside>
 <script type=module>
-import { el, esc } from '/ui/core/api.mjs';
-import { render } from '/ui/core/markdown.mjs';
-import { chip, KANBAN_STATES, itemStateOf, flagChips } from '/ui/core/chips.mjs';
+import { el } from '/ui/core/api.mjs';
 import { ui } from '/ui/core/state.mjs';
-import { sc, itemIdOf, isBacklogItem } from '/ui/core/files.mjs';
+import { sc } from '/ui/core/files.mjs';
 import { formatAge } from '/ui/core/time.mjs';
-import { baseSort, filterFiles, draw, buildRefs, show, init as initFiles } from '/ui/views/files.mjs';
+import { draw, buildRefs, show, init as initFiles } from '/ui/views/files.mjs';
 import { dash, init as initDash } from '/ui/views/dashboard.mjs';
 import { openGuards, init as initGuards } from '/ui/views/guards.mjs';
 import { trashView, init as initTrash } from '/ui/views/trash.mjs';
 import { kb } from '/ui/core/kanban-state.mjs';
-import { DONE_DAYS, isRecentDone, finishSortMs, formatDoneFinish, groupDoneItems, ghStaleAge } from '/ui/core/kanban.mjs';
-import { renderQuota, ensureQuotaLoaded, renderQuestions, ensureQuestionsLoaded, kanbanSidebarEls, init as initSidebar } from '/ui/views/kanban/sidebar.mjs';
-import { openDrawer, closeDrawer, moveCard, blockedPromptEl, init as initDrawer } from '/ui/views/kanban/drawer.mjs';
-import { popEl } from '/ui/views/kanban/worker-box.mjs';
-import { kanbanCard, init as initCard } from '/ui/views/kanban/card.mjs';
+import { closeDrawer } from '/ui/views/kanban/drawer.mjs';
+import { kanbanView, restoreKanbanState, init as initBoard } from '/ui/views/kanban/board.mjs';
 const $ = id => ui.$(id), qp = s => ui.qp(s), api = (path, method = 'GET') => ui.api(path, method);
 const TKEY = 'bank-ui-theme', THEMES = ['indigo', 'light', 'dark', 'terminal'];
 function applyTheme(t) {
@@ -133,32 +128,8 @@ let commitMsg = null, committing = false, lastLoadedAt = 0, loadInFlight = null;
 
 const FKEY = b => 'bank-ui-filters:' + b;
 const PKEY = b => 'bank-ui-panel:' + b;
-const KKEY = b => 'bank-ui-kanban:' + b;
 let panelState = { collapsed: false, width: 300 }, panelBank = null, activeView = null;
-let kanbanState = { cols: {}, group: 'parent', parent: '', stale: false, sidebarOpen: false, sidebarTab: 'questions' }, kanbanBank = null, showAllDone = false;
 const isAutoCollapseView = v => v === 'kanban' || v === 'trash';
-
-function saveKanbanState() {
-  if (!ui.S.bank) return;
-  try { localStorage.setItem(KKEY(ui.S.bank), JSON.stringify(kanbanState)); } catch {}
-}
-
-function restoreKanbanState() {
-  if (!ui.S.bank || kanbanBank === ui.S.bank) return;
-  kanbanBank = ui.S.bank;
-  kanbanState = { cols: {}, group: 'parent', parent: '', stale: false, sidebarOpen: false, sidebarTab: 'questions' };
-  let v; try { v = JSON.parse(localStorage.getItem(KKEY(ui.S.bank)) || ''); } catch {}
-  if (v && typeof v === 'object') {
-    if (v.cols && typeof v.cols === 'object') {
-      for (const st of KANBAN_STATES) if (typeof v.cols[st] === 'boolean') kanbanState.cols[st] = v.cols[st];
-    }
-    if (v.group === 'none' || v.group === 'parent') kanbanState.group = v.group;
-    if (typeof v.parent === 'string') kanbanState.parent = v.parent;
-    if (typeof v.stale === 'boolean') kanbanState.stale = v.stale;
-    if (typeof v.sidebarOpen === 'boolean') kanbanState.sidebarOpen = v.sidebarOpen;
-    if (v.sidebarTab === 'questions' || v.sidebarTab === 'quota') kanbanState.sidebarTab = v.sidebarTab;
-  }
-}
 
 function setSide(c) {
   const l = $('l'), tog = $('tog');
@@ -395,178 +366,6 @@ async function fetchRefs() {
 }
 
 
-const isSidebarNarrow = () => !!kanbanState.sidebarOpen && typeof window.innerWidth === 'number' && window.innerWidth < 1600;
-const isColRail = (st, count) => {
-  if (isSidebarNarrow() && (st === 'triage' || st === 'done')) return true;
-  return Object.prototype.hasOwnProperty.call(kanbanState.cols, st)
-    ? !!kanbanState.cols[st]
-    : (st === 'triage' || st === 'done' || count === 0);
-};
-let lastSidebarNarrow = isSidebarNarrow();
-window.addEventListener?.('resize', () => {
-  const next = isSidebarNarrow();
-  if (next === lastSidebarNarrow) return;
-  lastSidebarNarrow = next;
-  if (location.hash === '#kanban' && kanbanState.sidebarOpen) kanbanView();
-});
-
-function kanbanView() {
-  lastSidebarNarrow = isSidebarNarrow();
-  const pj = $('pj').value;
-  const allItems = baseSort(filterFiles('kanban'));
-  const parents = [...new Set(allItems.map(f => f.parent).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  const activeParent = parents.includes(kanbanState.parent) ? kanbanState.parent : '';
-  const scoped = activeParent ? allItems.filter(f => f.parent === activeParent) : allItems;
-  const list = kanbanState.stale ? scoped.filter(f => f.idleTier) : scoped;
-  const openCount = list.filter(f => itemStateOf(f) !== 'done').length;
-  const blocked = list.filter(f => f.status === 'blocked').length;
-
-  const openIds = new Set(ui.S.files.filter(x => isBacklogItem(x) && itemStateOf(x) !== 'done').map(itemIdOf));
-  const ghAge = ghStaleAge(allItems);
-
-  const v = el('div', null, 'kanban'), main = el('div', null, 'kanban-main'), head = el('div', null, 'kanban-head'), left = el('div', null, 'kanban-head-left'), right = el('div', null, 'kanban-head-right');
-  const grpSel = el('select', null, 'kb-grp');
-  grpSel.setAttribute('aria-label', 'Group cards');
-  const grpParent = el('option', 'group by parent'); grpParent.value = 'parent';
-  const grpNone = el('option', 'no grouping'); grpNone.value = 'none';
-  grpSel.append(grpParent, grpNone);
-  grpSel.value = kanbanState.group;
-  grpSel.onchange = () => { kanbanState.group = grpSel.value === 'none' ? 'none' : 'parent'; saveKanbanState(); kanbanView(); };
-
-  const parSel = el('select', null, 'kb-par' + (activeParent ? ' on' : ''));
-  parSel.setAttribute('aria-label', 'Filter by parent');
-  const parAll = el('option', 'parent: all'); parAll.value = '';
-  parSel.append(parAll);
-  for (const p of parents) { const opt = el('option', p); opt.value = p; parSel.append(opt); }
-  parSel.value = activeParent;
-  parSel.onchange = () => { kanbanState.parent = parSel.value; saveKanbanState(); kanbanView(); };
-
-  const x = el('button', '\u2715', 'btn');
-  x.title = 'Back to dashboard'; x.setAttribute('aria-label', 'Back to dashboard'); x.onclick = home;
-  const staleCb = el('input'); staleCb.type = 'checkbox';
-  const staleTog = el('label', '', 'kb-stale');
-  staleTog.append(staleCb, 'stale only');
-  staleCb.checked = !!kanbanState.stale;
-  staleTog.onclick = ev => ev.stopPropagation();
-  staleCb.onchange = () => { kanbanState.stale = staleCb.checked; saveKanbanState(); kanbanView(); };
-  left.append(el('h2', 'Kanban'), el('span', `${openCount} open`, 'badge'), pj ? chip(pj, pj === 'global' ? 'chip-global' : '') : chip('all projects'), grpSel, parSel, staleTog);
-  if (ghAge) {
-    const gw = el('span', null, 'gh-warn has-pop');
-    gw.tabIndex = 0;
-    gw.append(el('span', `\u26a0 PR status ${ghAge} old (GitHub sync failed)`), popEl('GitHub sync stale', `PR open/merged/checks badges are cached from ${ghAge} ago because the last GitHub sync failed.`, 'pop pop-right pop-down'));
-    right.append(gw);
-  }
-  right.append(x);
-  head.append(left, right);
-  const note = list.length ? [`${openCount} open`, blocked ? `${blocked} blocked` : ''].filter(Boolean).join(' · ') : 'No backlog items.';
-  main.append(head, el('div', note, 'hnote'));
-
-  let focusPromptInput = null;
-  const board = el('div', null, 'kanban-board');
-  for (const st of KANBAN_STATES) {
-    const colItems = list.filter(f => itemStateOf(f) === st);
-    const recentItems = st === 'done' ? colItems.filter(isRecentDone) : colItems;
-    const visibleItems = st === 'done' && !showAllDone ? recentItems : colItems;
-    const rail = isColRail(st, visibleItems.length);
-    const col = el('section', null, 'kanban-col' + (rail ? ' rail' : ''));
-    col.setAttribute('data-state', st);
-    col.setAttribute('aria-label', st);
-    col.ondragover = e => { e.preventDefault(); col.classList.add('drop'); };
-    col.ondragleave = e => { if (!col.contains(e.relatedTarget)) col.classList.remove('drop'); };
-    col.ondrop = e => { e.preventDefault(); col.classList.remove('drop'); moveCard(e.dataTransfer.getData('text/plain'), st); };
-    if (rail) col.title = visibleItems.length === 0 && !Object.prototype.hasOwnProperty.call(kanbanState.cols, st) ? 'Empty: auto-rail' : 'Click to expand';
-    col.onclick = () => {
-      if (!col.classList.contains('rail')) return;
-      kanbanState.cols[st] = false;
-      saveKanbanState();
-      col.classList.remove('rail');
-      col.title = '';
-    };
-
-    const ch = el('div', null, 'kanban-col-head');
-    const badgeText = st === 'done' && !showAllDone && colItems.length > recentItems.length
-      ? `${recentItems.length} / ${DONE_DAYS}d`
-      : String(visibleItems.length);
-    const colX = el('button', '\u2715', 'x');
-    colX.type = 'button'; colX.title = 'Collapse column'; colX.setAttribute('aria-label', 'Collapse ' + st);
-    colX.onclick = ev => {
-      ev.stopPropagation();
-      kanbanState.cols[st] = true;
-      saveKanbanState();
-      col.classList.add('rail');
-      col.title = 'Click to expand';
-    };
-    ch.append(el('span', null, 'kanban-col-dot'), el('span', st), el('span', badgeText, 'badge'), colX);
-
-    const body = el('div', null, 'kanban-list');
-    if (st === 'blocked' && kb.pendingBlockedPrompt) {
-      const target = ui.S.files.find(x => x.p === kb.pendingBlockedPrompt.p);
-      if (target && itemStateOf(target) !== 'blocked') {
-        const { wrap, input } = blockedPromptEl(kb.pendingBlockedPrompt.p);
-        body.append(wrap);
-        focusPromptInput = input;
-      } else {
-        kb.pendingBlockedPrompt = null;
-      }
-    }
-    if (!visibleItems.length) {
-      if (!(st === 'done' && colItems.length > 0) && !(st === 'blocked' && kb.pendingBlockedPrompt)) body.append(el('div', 'none', 'dash-empty'));
-    } else if (st === 'done') {
-      if (kanbanState.group === 'parent') {
-        for (const g of groupDoneItems(visibleItems, openIds)) {
-          const hdr = el('div', null, 'done-grp-hdr');
-          const lbl = g.parent ? `\u25be ${g.parent} (${g.items.length})` : `\u25be ${g.items[0]?.key || g.key} (no parent)`;
-          const lblEl = el('span', lbl);
-          lblEl.title = lbl;
-          hdr.append(lblEl);
-          const { mmdd } = formatDoneFinish(g);
-          if (g.parent && g.parentOpen) {
-            hdr.append(el('span', mmdd ? `latest ${mmdd}, parent open` : 'parent open', 'done-grp-meta done-grp-open'));
-          } else if (mmdd) {
-            hdr.append(el('span', `done ${mmdd}`, 'done-grp-meta'));
-          }
-          body.append(hdr);
-          for (const f of g.items) body.append(kanbanCard(f));
-        }
-      } else {
-        const sortedDone = [...visibleItems].sort((a, b) => finishSortMs(b) - finishSortMs(a) || itemIdOf(a).localeCompare(itemIdOf(b)));
-        for (const f of sortedDone) body.append(kanbanCard(f));
-      }
-    } else if (kanbanState.group === 'parent') {
-      const groups = new Map();
-      for (const f of visibleItems) {
-        const k = f.parent || '';
-        if (!groups.has(k)) groups.set(k, []);
-        groups.get(k).push(f);
-      }
-      const keys = [...groups.keys()].sort((a, b) => !a ? 1 : !b ? -1 : a.localeCompare(b));
-      for (const k of keys) {
-        const items = groups.get(k);
-        body.append(el('div', `\u25be ${k || 'no parent'} (${items.length})`, 'group-label'));
-        for (const f of items) body.append(kanbanCard(f));
-      }
-    } else {
-      for (const f of visibleItems) body.append(kanbanCard(f));
-    }
-    if (st === 'done' && colItems.length > recentItems.length) {
-      const btn = el('button', showAllDone ? `show last ${DONE_DAYS}d (${recentItems.length})` : `show all ${colItems.length} done`, 'showall');
-      btn.type = 'button';
-      btn.onclick = ev => { ev.stopPropagation(); showAllDone = !showAllDone; kanbanView(); };
-      body.append(btn);
-    }
-    col.append(ch, body);
-    board.append(col);
-  }
-  main.append(board);
-  v.append(main, ...kanbanSidebarEls(v));
-  $('r').replaceChildren(v);
-  if (focusPromptInput) focusPromptInput.focus();
-  renderQuota();
-  ensureQuotaLoaded();
-  renderQuestions();
-  ensureQuestionsLoaded();
-}
-
 function hashFile() {
   let p = ''; try { p = decodeURIComponent(location.hash.slice(1)); } catch {}
   if (p === 'guards') { ui.cur = null; setActiveView('guards'); draw(); openGuards(); }
@@ -708,8 +507,6 @@ initFiles({ setActiveView, home, load });
 initDash({ selectKindTab });
 initGuards({ home });
 initTrash({ load });
-initSidebar({ kanbanView, saveKanbanState, getKanbanState: () => kanbanState, now: () => Date.now() });
-initDrawer({ kanbanView, saveKanbanState, getKanbanState: () => kanbanState, load });
-initCard({ kanbanView, saveKanbanState, getKanbanState: () => kanbanState });
+initBoard({ home, load, now: () => Date.now() });
 load();
 </script>
