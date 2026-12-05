@@ -32,7 +32,7 @@ const args = process.argv.slice(2), PORT = +(args.find(a => /^\d+$/.test(a)) ?? 
 
 const repoRoot = () => cfg('paths.repo_root') || ROOT;
 /** @type {Record<string, string>} */
-const GUIDE_TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.xml': 'application/xml', '.ico': 'image/x-icon' };
+const GUIDE_TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.xml': 'application/xml', '.ico': 'image/x-icon' };
 const GUIDE_BUILD_CMD = 'uvx';
 const GUIDE_BUILD_ARGS = ['--with', 'mkdocs-material', '--with', 'mkdocs-static-i18n', 'mkdocs', 'build'];
 const GUIDE_BUILD_HINT = 'uvx --with mkdocs-material --with mkdocs-static-i18n mkdocs build';

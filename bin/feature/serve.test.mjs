@@ -9,6 +9,10 @@ import vm from 'node:vm';
 import { runInNewContext } from 'node:vm';
 import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, spawnBank } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
+import * as uiApi from './ui/core/api.mjs';
+import * as uiMarkdown from './ui/core/markdown.mjs';
+import * as uiChips from './ui/core/chips.mjs';
+import * as uiItem from './ui/core/item.mjs';
 import { ask } from '../entity/question.mjs';
 
 let putAge = 0;
@@ -24,7 +28,20 @@ const SERVE_HTML = readFileSync(new URL('./serve.html', import.meta.url), 'utf8'
 const SERVE_CSS = () => [...SERVE_HTML.matchAll(/<link\s+rel=stylesheet\s+href="(\/ui\/styles\/[^"]+)"/g)]
   .map(([, href]) => readFileSync(new URL(`.${href}`, import.meta.url), 'utf8'))
   .join('\n');
-const SERVE_SCRIPT = new vm.Script(SERVE_HTML.slice(SERVE_HTML.indexOf('<script>') + 8, SERVE_HTML.lastIndexOf('</script>')));
+const CORE_EXPORTS = { ...uiApi, ...uiMarkdown, ...uiChips, ...uiItem };
+/** @param {string} html */
+const extractScript = (html) => {
+  const start = html.indexOf('<script type=module>');
+  const body = html.slice(start + '<script type=module>'.length, html.lastIndexOf('</script>'));
+  return `'use strict';\n${body.replace(/^\s*import\s+[^;]*;\s*$/gm, '')}`;
+};
+/** @template {Record<string, unknown>} T @param {T} ctx @returns {T} */
+const withCore = (ctx) => {
+  Object.assign(ctx, CORE_EXPORTS);
+  if (ctx.document) /** @type {Record<string, unknown>} */ (globalThis).document = ctx.document;
+  return ctx;
+};
+const SERVE_SCRIPT = new vm.Script(extractScript(SERVE_HTML));
 /** @param {number} port @param {string} path @param {string} host */
 const raw = (port, path, host) => new Promise((ok, no) => request({ port, path, headers: { host } }, r => { r.resume(); ok(r.statusCode); }).on('error', no).end());
 
@@ -197,7 +214,7 @@ test('serve: /api/dashboard serves the newest generated dashboard html per proje
 
 test('serve.html: Measures header button opens /api/dashboard for the newest dashboard project in a new tab and hides without one', () => {
   const html = serveHtml();
-  const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>')).replace(/\bload\(\);\s*$/, '');
+  const script = extractScript(html).replace(/\bload\(\);\s*$/, '');
   /** @param {string} tag @param {string} [id] */
   const makeNode = (tag, id = '') => {
     const node = {
@@ -226,7 +243,7 @@ test('serve.html: Measures header button opens /api/dashboard for the newest das
   };
   const btn = makeNode('button', 'measures-btn');
   const ids = new Map([['measures-btn', btn]]);
-  const ctx = vm.createContext({
+  const ctx = vm.createContext(withCore({
     document: {
       /** @param {string} id */
       getElementById: id => ids.get(id) || makeNode('div', id),
@@ -243,7 +260,7 @@ test('serve.html: Measures header button opens /api/dashboard for the newest das
     },
     encodeURIComponent,
     Set, Map, Array, Object, String, Number, Boolean, RegExp, JSON, Date, Math,
-  });
+  }));
   vm.runInContext(script, ctx);
 
   vm.runInContext(`S = { files: [{ p: 'knowledge/p/note.md' }] }; syncMeasures();`, ctx);
@@ -591,7 +608,7 @@ test('serve.html: workType supports draft and preserves historical doc types', (
   assert.equal(workType('work/p/backlog/item.md'), 'backlog');
   assert.equal(workType('docs/p/proposals/2026-11-22-x-proposal.md'), '');
 
-  const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>')).replace(/\bload\(\);\s*$/, '');
+  const script = extractScript(html).replace(/\bload\(\);\s*$/, '');
   /** @param {string} tag @param {string} [id] */
   const makeNode = (tag, id = '') => {
     const node = {
@@ -632,7 +649,7 @@ test('serve.html: workType supports draft and preserves historical doc types', (
     ids.set(id, makeNode('div', id));
   }
   ids.get('s').value = 'created';
-  const ctx = vm.createContext({
+  const ctx = vm.createContext(withCore({
     document: {
       /** @param {string} id */
       getElementById: id => ids.get(id) || makeNode('div', id),
@@ -649,7 +666,7 @@ test('serve.html: workType supports draft and preserves historical doc types', (
     },
     encodeURIComponent,
     Set, Map, Array, Object, String, Number, Boolean, RegExp, JSON, Date, Math,
-  });
+  }));
   vm.runInContext(script, ctx);
   vm.runInContext(`S = ${JSON.stringify({ bank: '/bank', curate: '', files: [] })};`, ctx);
   const rows = vm.runInContext(`[
@@ -698,7 +715,7 @@ test('serve: /api/state reports closed PR drift on review with worktree, no drif
 
 test('serve.html: dashboard Open work displays drift chips alongside status chips', () => {
   const html = serveHtml();
-  const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>')).replace(/\bload\(\);\s*$/, '');
+  const script = extractScript(html).replace(/\bload\(\);\s*$/, '');
   /** @param {string} tag @param {string} [id] */
   const makeNode = (tag, id = '') => {
     const node = {
@@ -731,7 +748,7 @@ test('serve.html: dashboard Open work displays drift chips alongside status chip
   for (const id of ['q', 'k', 'pj', 's', 'hd', 'uc', 'bpath', 'cnt', 'dirty', 'ahead', 'warn', 't', 'r', 'kinds', 'guardsBtn', 'refreshBtn']) {
     ids.set(id, makeNode('div', id));
   }
-  const ctx = vm.createContext({
+  const ctx = vm.createContext(withCore({
     document: {
       /** @param {string} id */
       getElementById: id => ids.get(id) || makeNode('div', id),
@@ -748,7 +765,7 @@ test('serve.html: dashboard Open work displays drift chips alongside status chip
     },
     encodeURIComponent,
     Set, Map, Array, Object, String, Number, Boolean, RegExp, JSON, Date, Math,
-  });
+  }));
   vm.runInContext(script, ctx);
   vm.runInContext(`S = ${JSON.stringify({
     bank: '/bank',
@@ -941,7 +958,7 @@ test('serve.html: Kanban is a view-bar view (not in #kinds), shares /api/state s
   const tabs = html.slice(html.indexOf('id=kinds'), html.indexOf('</div>', html.indexOf('id=kinds')));
   assert.match(hdr, /<button[^>]*data-view="kanban"[^>]*>\s*Kanban\s*<\/button>/);
   assert.doesNotMatch(tabs, /data-val="kanban"/);
-  assert.match(html, /KANBAN_STATES\s*=\s*\[\s*'triage',\s*'todo',\s*'ready',\s*'running',\s*'review',\s*'blocked',\s*'done'\s*\]/);
+  assert.match(html, /import\s*\{[^}]*\bKANBAN_STATES\b[^}]*\}\s*from\s*'\/ui\/core\/chips\.mjs'/);
   const fn = fnSrc(html, 'kanbanView');
   assert.doesNotMatch(fn, /innerHTML/);
   assert.match(fn, /filterFiles\('kanban'\)/);
@@ -1038,7 +1055,7 @@ function createDom(html, base) {
     if (id) byId.set(id, e);
     return e;
   };
-  const bodyHtml = html.slice(0, html.indexOf('<script>'));
+  const bodyHtml = html.slice(0, html.indexOf('<script type=module>'));
   for (const m of bodyHtml.matchAll(/<([a-zA-Z0-9]+)\b([^>]*\bid=(?:"([^"]+)"|([a-zA-Z0-9_-]+))[^>]*)>/g)) {
     const node = mk(m[1], m[3] || m[4]);
     const al = m[2].match(/\baria-label="([^"]*)"/);
@@ -1081,6 +1098,14 @@ function createDom(html, base) {
       if (target) lbl.append(target);
       barToggles.append(lbl);
     }
+  }
+  const hdr = byId.get('hdr');
+  const h1M = hdr && bodyHtml.match(/<header\b[^>]*>[\s\S]*?<h1\b([^>]*)>([\s\S]*?)<\/h1>/);
+  if (hdr && h1M) {
+    const idM = h1M[1].match(/\bid=(?:"([^"]+)"|([a-zA-Z0-9_-]+))/);
+    const h1 = (idM && byId.get(idM[1] || idM[2])) || mk('h1');
+    h1.textContent = h1M[2].replace(/<[^>]+>/g, '').trim();
+    hdr.append(h1);
   }
   const views = /** @type {DomNode} */ (byId.get('views'));
   for (const m of /** @type {RegExpMatchArray} */ (html.match(/<nav[\s\S]*?<\/nav>/))[0].matchAll(/<button[^>]*data-view="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)) {
@@ -1133,7 +1158,7 @@ function createDom(html, base) {
   };
   let nowOffset = 0;
   const FakeDate = class extends Date { static now() { return Date.now() + nowOffset; } };
-  const ctx = {
+  const ctx = withCore({
     document: doc, window: win, location,
     localStorage: {
       /** @param {string} k */
@@ -1163,7 +1188,7 @@ function createDom(html, base) {
     },
     confirm: () => true, alert: () => {},
     encodeURIComponent, decodeURIComponent, encodeURI, URL, Map, Set, Array, Object, String, Number, Boolean, Date: FakeDate, JSON, Math, RegExp, Promise, Error,
-  };
+  });
   const settled = async () => {
     for (let i = 0; i < 50; i++) {
       await new Promise(r => setImmediate(r));
@@ -3673,4 +3698,68 @@ test('serve.html: Done column mirrors groupDoneItems ordering/grouping, shows pa
   } finally {
     await dom?.settled().catch(() => {});
   }
+});
+
+test('serve: / and every module import in serve.html resolve with 200 and text/javascript', async () => {
+  const { base } = useBank();
+  const rootRes = await fetch(`${base}/`);
+  assert.equal(rootRes.status, 200);
+  const html = await rootRes.text();
+  const modMatch = html.match(/<script\s+type=module>([\s\S]*?)<\/script>/);
+  assert.ok(modMatch, 'serve.html has <script type=module>');
+  const seen = new Set();
+  /** @param {string} src @param {string} fromUrl */
+  const collect = async (src, fromUrl) => {
+    const imports = [...src.matchAll(/^\s*import\s+[^;]*?\s+from\s+['"]([^'"]+)['"]\s*;/gm)].map(m => m[1]);
+    for (const spec of imports) {
+      const url = new URL(spec, fromUrl).pathname;
+      if (seen.has(url)) continue;
+      seen.add(url);
+      const res = await fetch(`${base}${url}`);
+      assert.equal(res.status, 200, `${url} returns 200`);
+      assert.match(res.headers.get('content-type') || '', /^text\/javascript\b/, `${url} has text/javascript MIME type`);
+      await collect(await res.text(), `${base}${url}`);
+    }
+  };
+  await collect(modMatch[1], `${base}/`);
+  assert.ok(seen.size >= 4, 'at least 4 core modules imported');
+});
+
+test('serve.html: clicking header h1 returns from kanban to dashboard', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/backlog/item.md', '---\nkey: LBF-84\ncreated: 2026-12-05\nkind: feat\nstatus: ready\n---\n# Item\nIntent: test\n');
+
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    assert.ok(r.querySelector('.dash'), 'initial dashboard rendered');
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    assert.ok(r.querySelector('.kanban'), 'navigated to kanban view');
+    assert.equal(r.querySelector('.dash'), null, 'dashboard hidden on kanban');
+
+    const h1 = /** @type {DomNode} */ (dom.byId.get('hdr')?.querySelector('h1'));
+    assert.ok(h1, 'header h1 exists');
+    h1.click();
+    await dom.settled();
+
+    assert.equal(dom.location.hash, '', 'clicking header h1 clears hash');
+    assert.ok(r.querySelector('.dash'), 'clicking header h1 returns to dashboard');
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
+
+test('serve: served serve.html markup has no inline on<event>= attributes', async () => {
+  const { base } = useBank();
+  const res = await fetch(`${base}/`);
+  assert.equal(res.status, 200);
+  const servedHtml = await res.text();
+  const markup = servedHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+  assert.equal(/ on[a-z]+=/i.test(markup), false, 'served serve.html markup has no inline on<event>= attributes');
 });

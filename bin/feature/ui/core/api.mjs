@@ -1,0 +1,23 @@
+// Bank UI DOM and HTML-escaping helpers. Used by: bin/feature/serve.html, bin/feature/ui/core/chips.mjs, bin/feature/ui/core/markdown.mjs.
+
+/** @type {Record<string, string>} */
+const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+/**
+ * @param {string} tag
+ * @param {string | null} [txt]
+ * @param {string} [cls]
+ * @returns {HTMLElement}
+ */
+export const el = (tag, txt, cls) => {
+  const e = document.createElement(tag);
+  if (txt != null) e.textContent = txt;
+  if (cls) e.className = cls;
+  return e;
+};
+
+/**
+ * @param {string} s
+ * @returns {string}
+ */
+export const esc = (s) => s.replace(/[&<>"']/g, (c) => ESC_MAP[c]);
