@@ -65,7 +65,7 @@ function removeOpencodeCliPlugin(oc) {
   if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg) || !Array.isArray(cfg.plugins)) return;
   if (!cfg.plugins.includes(OPENCODE_SESSION_HANDLE_PLUGIN)) return;
   if (DRY) return say('would remove', `${file} ${OPENCODE_SESSION_HANDLE_PLUGIN}`);
-  cfg.plugins = cfg.plugins.filter(p => p !== OPENCODE_SESSION_HANDLE_PLUGIN);
+  cfg.plugins = cfg.plugins.filter((/** @type {unknown} */ p) => p !== OPENCODE_SESSION_HANDLE_PLUGIN);
   try {
     writeFileSync(file, JSON.stringify(cfg, null, 2) + '\n');
     say('removed', `${file} ${OPENCODE_SESSION_HANDLE_PLUGIN}`);
