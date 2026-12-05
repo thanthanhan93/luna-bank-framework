@@ -98,9 +98,13 @@ function savePanelState() {
 function restorePanelState() {
   if (!ui.S.bank || panelBank === ui.S.bank) return;
   panelBank = ui.S.bank;
+  let raw = '';
+  try { raw = localStorage.getItem(PKEY(ui.S.bank)) || ''; } catch {}
   /** @type {unknown} */
   let v;
-  try { v = JSON.parse(localStorage.getItem(PKEY(ui.S.bank)) || ''); } catch {}
+  if (raw) {
+    try { v = JSON.parse(raw); } catch (e) { console.error(e); }
+  }
   if (v && typeof v === 'object') {
     const rec = /** @type {{ collapsed?: unknown, width?: unknown }} */ (v);
     panelState.collapsed = !!rec.collapsed;
@@ -155,9 +159,13 @@ function saveFilters() {
 }
 
 function restoreFilters() {
+  let raw = '';
+  try { raw = localStorage.getItem(FKEY(ui.S.bank || '')) || ''; } catch {}
   /** @type {unknown} */
   let v;
-  try { v = JSON.parse(localStorage.getItem(FKEY(ui.S.bank || '')) || ''); } catch {}
+  if (raw) {
+    try { v = JSON.parse(raw); } catch (e) { console.error(e); }
+  }
   if (!v || typeof v !== 'object') return;
   const rec = /** @type {{ q?: string, k?: string, pj?: string, s?: string, hd?: boolean, uc?: boolean }} */ (v);
   $('q').value = rec.q || '';
