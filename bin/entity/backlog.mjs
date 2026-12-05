@@ -9,7 +9,7 @@ import { overviewPath } from './note.mjs';
 import { isDir, load2, load, clip } from '../infra/fs.mjs';
 import { FM_RE, parse, setFm } from '../infra/frontmatter.mjs';
 import { withLock } from '../infra/lock.mjs';
-import { ageText, today, clock } from '../infra/time.mjs';
+import { ageText, today, clock, DATE_RE } from '../infra/time.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 
 
@@ -103,6 +103,74 @@ export const doneBranch = text => {
   const done = String(text || '').split(/\r?\n/).filter(l => l.startsWith('Done:')).at(-1) || '';
   return done.match(DONE_BRANCH)?.[1] || '';
 };
+
+/** @param {string} date @param {string} [touched] @returns {{ finishedAt: string, dateOnly: boolean }} */
+export function doneFinishedAt(date, touched = '') {
+  const ms = typeof touched === 'string' && touched.trim() ? Date.parse(touched.trim()) : NaN;
+  if (!Number.isNaN(ms) && today(new Date(ms)) === date) {
+    return { finishedAt: new Date(ms).toISOString(), dateOnly: false };
+  }
+  return { finishedAt: date, dateOnly: true };
+}
+
+/** @param {{ finishedAt?: string, finishedDateOnly?: boolean }} item */
+function finishSortMs(item) {
+  if (!item.finishedDateOnly && item.finishedAt) {
+    const ms = Date.parse(item.finishedAt);
+    if (!Number.isNaN(ms)) return ms;
+  }
+  const m = String(item.finishedAt || '').slice(0, 10).match(DATE_RE);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : 0;
+}
+
+/**
+ * @template {{ id: string, parent?: string, finishedAt?: string, finishedDateOnly?: boolean }} T
+ * @param {T[]} doneList
+ * @param {Set<string> | Iterable<string>} [openIds]
+ * @returns {Array<{ key: string, parent: string, parentOpen: boolean, finishedAt: string, finishedDateOnly: boolean, items: T[] }>}
+ */
+export function groupDoneItems(doneList, openIds = []) {
+  const openSet = openIds instanceof Set ? openIds : new Set(openIds);
+  const sorted = [...doneList].sort((a, b) => finishSortMs(b) - finishSortMs(a) || String(a.id || '').localeCompare(String(b.id || '')));
+  const doneById = new Map(sorted.map(it => [it.id, it]));
+  /** @type {Array<{ key: string, parent: string, parentOpen: boolean, finishedAt: string, finishedDateOnly: boolean, items: T[] }>} */
+  const groups = [];
+  /** @type {Map<string, (typeof groups)[number]>} */
+  const byParent = new Map();
+
+  for (const it of sorted) {
+    const parent = it.parent || '';
+    if (parent) {
+      let g = byParent.get(parent);
+      if (!g) {
+        const parentOpen = openSet.has(parent);
+        const finSrc = (!parentOpen && doneById.get(parent)) || it;
+        g = {
+          key: parent,
+          parent,
+          parentOpen,
+          finishedAt: finSrc.finishedAt || '',
+          finishedDateOnly: Boolean(finSrc.finishedDateOnly),
+          items: [],
+        };
+        byParent.set(parent, g);
+        groups.push(g);
+      }
+      g.items.push(it);
+    } else {
+      groups.push({
+        key: it.id,
+        parent: '',
+        parentOpen: false,
+        finishedAt: it.finishedAt || '',
+        finishedDateOnly: Boolean(it.finishedDateOnly),
+        items: [it],
+      });
+    }
+  }
+
+  return groups.sort((a, b) => finishSortMs(b) - finishSortMs(a) || a.key.localeCompare(b.key));
+}
 /** @param {string} proj @param {string} id @param {string} [bank] */
 export const ownerOf = (proj, id, bank = BANK) => load2(claimPath(proj, id, bank)).split('\n')[0].trim();
 /** @param {string} proj @param {string} id @returns {BacklogLink | null} */
@@ -190,6 +258,8 @@ export function commentsOf(body = '') {
   }
   return out;
 }
+/** @param {string} line */
+export const commentText = line => String(line || '').replace(/^-\s+\S+\s+\d{2}:\d{2}\s+[^:]+:\s*/, '').trim();
 /** @param {string} author @param {string} text @param {Date} [d] */
 export const formatComment = (author, text, d = new Date()) => `- ${today(d)} ${clock(d)} ${author}: ${String(text).replace(/[\r\n]+/g, ' ').trim()}`;
 /** @param {string} content @param {string} line */
@@ -462,6 +532,11 @@ export const backlogItemOf = rel => {
   const [, proj, done, file] = m;
   if (done) return DONE_NAME.test(file) ? { proj, done: true } : null;
   return file !== 'README.md' ? { proj, done: false } : null;
+};
+/** @param {string} rel */
+export const doneDateOf = rel => {
+  const m = rel.match(/^work\/[^/]+\/backlog\/done\/([^/]+\.md)$/)?.[1].match(DONE_NAME);
+  return m ? `${m[2]}-${m[3]}-${m[4]}` : '';
 };
 export const ID_MAX = 60;
 /** @param {string} t @param {number} [max] */

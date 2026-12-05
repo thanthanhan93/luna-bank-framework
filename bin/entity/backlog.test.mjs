@@ -1095,3 +1095,38 @@ test('formatShow: clipBytes with max < 15 clips to max without suffix or infinit
   const commentDoc = '# T\n## Comments\n- 1234567890\n';
   assert.equal(formatShow(commentDoc, 'id', { maxCommentBytes: 5 }), '# T\n## Comments\n- 123\n');
 });
+
+test('doneFinishedAt & groupDoneItems: newest finish first, group by parent finish, open parent uses newest child, no-parent one group each', async () => {
+  const mod = await import('./backlog.mjs');
+  assert.equal(typeof mod.doneFinishedAt, 'function');
+  assert.equal(typeof mod.groupDoneItems, 'function');
+
+  const sameDay = mod.doneFinishedAt('2026-12-05', '2026-12-05T12:30:00.000Z');
+  assert.deepEqual(sameDay, { finishedAt: '2026-12-05T12:30:00.000Z', dateOnly: false });
+
+  const drifted = mod.doneFinishedAt('2026-12-03', '2026-12-05T12:30:00.000Z');
+  assert.deepEqual(drifted, { finishedAt: '2026-12-03', dateOnly: true });
+
+  const missing = mod.doneFinishedAt('2026-12-03', '');
+  assert.deepEqual(missing, { finishedAt: '2026-12-03', dateOnly: true });
+
+  const items = [
+    { id: 'c1', parent: 'p-open', finishedAt: '2026-12-05T04:00:00.000Z', finishedDateOnly: false },
+    { id: 'c2', parent: 'p-open', finishedAt: '2026-12-05T06:00:00.000Z', finishedDateOnly: false },
+    { id: 'solo-mid', parent: '', finishedAt: '2026-12-05T05:00:00.000Z', finishedDateOnly: false },
+    { id: 'c3', parent: 'p-closed', finishedAt: '2026-12-04T10:00:00.000Z', finishedDateOnly: false },
+    { id: 'p-closed', parent: '', finishedAt: '2026-12-05T07:00:00.000Z', finishedDateOnly: false },
+    { id: 'solo-old', parent: '', finishedAt: '2026-12-02', finishedDateOnly: true },
+  ];
+  const groups = mod.groupDoneItems(items, new Set(['p-open']));
+  assert.deepEqual(
+    groups.map((/** @type {any} */ g) => ({ key: g.key, parentOpen: g.parentOpen, finishedAt: g.finishedAt, ids: g.items.map((/** @type {any} */ x) => x.id) })),
+    [
+      { key: 'p-closed', parentOpen: false, finishedAt: '2026-12-05T07:00:00.000Z', ids: ['p-closed'] },
+      { key: 'p-closed', parentOpen: false, finishedAt: '2026-12-05T07:00:00.000Z', ids: ['c3'] },
+      { key: 'p-open', parentOpen: true, finishedAt: '2026-12-05T06:00:00.000Z', ids: ['c2', 'c1'] },
+      { key: 'solo-mid', parentOpen: false, finishedAt: '2026-12-05T05:00:00.000Z', ids: ['solo-mid'] },
+      { key: 'solo-old', parentOpen: false, finishedAt: '2026-12-02', ids: ['solo-old'] },
+    ],
+  );
+});

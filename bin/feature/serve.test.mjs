@@ -2441,8 +2441,26 @@ test('serve: POST /api/backlog-status moves a card through the backlog status co
   assert.equal(/** @type {UnpackedFile} */ ((await stateOf(base)).files.find(x => x.p === f)).status, 'review');
   const bl = await post(f, 'blocked');
   assert.equal(bl.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: blocked$/m);
+  assert.equal(/** @type {UnpackedFile} */ ((await stateOf(base)).files.find(x => x.p === f)).blockedReason, 'moved to blocked in bank ui');
+  const blReason = await fetch(`${base}/api/backlog-status?p=${encodeURIComponent(f)}&status=blocked&comment=${encodeURIComponent('waiting on API key')}`, { method: 'POST', headers: { 'x-bank': '1' } });
+  assert.equal(blReason.status, 200);
+  assert.match(readFileSync(file, 'utf8'), /bank ui: waiting on API key/);
+  assert.equal(/** @type {UnpackedFile} */ ((await stateOf(base)).files.find(x => x.p === f)).blockedReason, 'waiting on API key');
   const td = await post(f, 'todo');
   assert.equal(td.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: todo$/m); assert.match(readFileSync(file, 'utf8'), /^waits-on: /m);
+});
+
+test('serve: /api/state exposes finishedAt and finishedDateOnly for done items', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/backlog/done/exact-2026-12-05.md', '---\ncreated: 2026-12-01\ntouched: 2026-12-05T12:30:00.000Z\n---\n# Exact\n');
+  put(bank, 'work/p/backlog/done/drift-2026-12-03.md', '---\ncreated: 2026-12-01\ntouched: 2026-12-05T12:30:00.000Z\n---\n# Drift\n');
+  const files = (await stateOf(base)).files;
+  const exact = /** @type {UnpackedFile} */ (files.find(x => x.p === 'work/p/backlog/done/exact-2026-12-05.md'));
+  const drift = /** @type {UnpackedFile} */ (files.find(x => x.p === 'work/p/backlog/done/drift-2026-12-03.md'));
+  assert.equal(exact.finishedAt, '2026-12-05T12:30:00.000Z');
+  assert.equal(exact.finishedDateOnly, false);
+  assert.equal(drift.finishedAt, '2026-12-03');
+  assert.equal(drift.finishedDateOnly, true);
 });
 
 test('serve: /api/state carries idle age and tier for open items only; Kanban idle chip beside the date with a stale only filter', async () => {
