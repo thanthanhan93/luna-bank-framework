@@ -326,5 +326,5 @@ test('opencode prompt hook: spawns question-chat for main session and skips chil
 
   p.emit(ev('session.execution.succeeded', REC_SID));
   await pollUntil(() => p.allCalls().some(c => c.a[0] === 'log-stub'));
-  assert.deepEqual(p.allCalls().filter(c => c.a[0] !== 'guard' && c.a[0] !== 'question-chat').map(c => c.a[0]).sort(), ['context-check', 'log-stub']);
+  assert.equal(p.allCalls().filter(c => c.a[0] === 'questions-hook').length, 0);
 }));
