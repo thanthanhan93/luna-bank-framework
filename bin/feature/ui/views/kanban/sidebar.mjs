@@ -356,6 +356,7 @@ export function renderQuestions() {
 /** @returns {Promise<void>} */
 export function ensureQuestionsLoaded() {
   if (!pollTimer && typeof setInterval === 'function') pollTimer = setInterval(() => { kb.questionsState.fetchedAt = 0; if (ui.$('sb-panel-questions')) void ensureQuestionsLoaded(); }, QUESTIONS_CACHE_MS);
+  pollTimer?.unref?.();
   if (!focusHooked && typeof window !== 'undefined' && window.addEventListener) {
     focusHooked = true;
     window.addEventListener('focus', () => { kb.questionsState.fetchedAt = 0; if (ui.$('sb-panel-questions')) void ensureQuestionsLoaded(); });

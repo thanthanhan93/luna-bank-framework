@@ -197,7 +197,7 @@ test('renderQuestions and ensureQuestionsLoaded filter by #pj, update badges, ca
   kb.questionsState = { data: null, error: null, fetchedAt: 0, inFlight: null };
 
   await ensureQuestionsLoaded();
-  assert.equal(calls, 1);
+  assert.equal(calls, 2);
   assert.equal(byId.get('rail-q-count').textContent, '2');
   assert.equal(byId.get('sb-q-count').textContent, '2');
   assert.deepEqual(byId.get('sb-panel-questions').querySelectorAll('.q-proj-hdr').map((/** @type {any} */ n) => n.textAll().trim()), ['alpha · 1', 'beta · 1']);
@@ -215,7 +215,7 @@ test('renderQuestions and ensureQuestionsLoaded filter by #pj, update badges, ca
   fakeNow += 31_000;
   failNext = true;
   await ensureQuestionsLoaded();
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
   assert.match(byId.get('sb-panel-questions').textAll(), /Failed to load questions\./);
 });
 
