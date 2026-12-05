@@ -2008,13 +2008,14 @@ table.fm tr:last-child td {
 .qt-bar.full > i { background: var(--danger); }
 .kanban-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0; flex-wrap: wrap; }
 .kanban-head-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kanban-head-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .kanban-head h2 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
 .kanban-board { flex: 1; min-height: 0; display: flex; flex-wrap: nowrap; gap: 10px; overflow-x: auto; align-items: stretch; }
-.kanban-col { flex: 1 1 0; min-width: 115px; display: flex; flex-direction: column; min-height: 0; max-height: 100%; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.kanban-col { flex: 1 1 0; min-width: 115px; display: flex; flex-direction: column; min-height: 0; max-height: 100%; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: visible; }
 .kanban-col.rail { flex: 0 0 52px; min-width: 52px; cursor: pointer; align-items: center; padding-top: 10px; }
 .kanban-col.rail .kanban-col-head { writing-mode: vertical-rl; transform: rotate(180deg); border: 0; background: none; padding: 6px 0; }
 .kanban-col.rail .kanban-list, .kanban-col.rail .x { display: none; }
-.kanban-col-head { display: flex; align-items: center; gap: 7px; padding: 10px 12px; border-bottom: 1px solid var(--border-subtle); background: var(--card-bg); font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); flex-shrink: 0; }
+.kanban-col-head { display: flex; align-items: center; gap: 7px; padding: 10px 12px; border-bottom: 1px solid var(--border-subtle); background: var(--card-bg); border-radius: var(--radius-lg) var(--radius-lg) 0 0; font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); flex-shrink: 0; }
 .kanban-col-head .badge { margin-left: auto; }
 .kanban-col-head .x { border: 0; background: none; color: var(--text-faint); cursor: pointer; padding: 0 2px; font: inherit; line-height: 1; }
 .kanban-col-head .x:hover { color: var(--text); }
@@ -2028,10 +2029,9 @@ table.fm tr:last-child td {
 .kanban-col[data-state="blocked"] .kanban-col-dot { background: var(--state-blocked); }
 .kanban-col[data-state="done"] .kanban-col-dot { background: var(--state-done); }
 .kanban-list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
-.kcard { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 11px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; user-select: none; min-width: 0; transition: border-color 0.12s var(--ease), box-shadow 0.12s var(--ease); }
-.kcard:hover { border-color: var(--primary-border); box-shadow: var(--shadow-xs); }
+.kcard { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0; display: flex; flex-direction: column; gap: 0; cursor: pointer; user-select: none; min-width: 0; position: relative; transition: border-color 0.12s var(--ease), box-shadow 0.12s var(--ease); }
+.kcard:hover, .kcard:focus-within { border-color: var(--primary-border); box-shadow: var(--shadow-xs); z-index: 20; }
 .kcard:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
-.kcard-parked { border-left: 3px solid var(--state-parked); }
 .kcard-parent {
   background: color-mix(in srgb, var(--primary) 11%, var(--card-bg));
   border: 1px solid var(--primary-border);
@@ -2039,12 +2039,11 @@ table.fm tr:last-child td {
   box-shadow: var(--shadow-xs);
 }
 .kcard-blocked { border-left: 3px solid var(--state-blocked); }
-.kcard-parent-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
+.d-body { padding: 9px 10px 7px; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.d-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; min-width: 0; }
+.d-top-left { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.d-top-right { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; }
+.card-key { font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; color: var(--primary); }
 .parent-badge {
   font-size: 9.5px;
   font-weight: 800;
@@ -2056,9 +2055,9 @@ table.fm tr:last-child td {
   text-transform: uppercase;
 }
 .parent-prog-chip {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
-  padding: 2px 7px;
+  padding: 1.5px 6px;
   border-radius: var(--radius-full);
   background: var(--primary-light);
   border: 1px solid var(--primary-border);
@@ -2066,28 +2065,66 @@ table.fm tr:last-child td {
   cursor: pointer;
 }
 .parent-prog-chip:hover { filter: brightness(1.15); }
-.kcard-done { opacity: 0.72; }
+.kcard-done { opacity: 0.85; }
 .kcard.active { border-color: var(--selected-border); background: var(--selected); box-shadow: var(--shadow-focus); }
 .kcard.dragging { opacity: 0.4; }
 .kanban-col.drop { outline: 2px dashed var(--primary); outline-offset: -2px; }
-.kcard .par { font-size: 11px; color: var(--text-muted); }
-.kcard-title { font-size: 12.5px; font-weight: 600; color: var(--text); line-height: 1.35; overflow-wrap: anywhere; }
-.kcard-sum { font-size: 11.5px; color: var(--text-muted); line-height: 1.35; overflow-wrap: anywhere; }
-.kcard .why { font-size: 12px; color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); border-left: 3px solid var(--danger); padding: 3px 6px; border-radius: 3px; line-height: 1.35; overflow-wrap: anywhere; }
-.kcard-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
-.kcard-chips .chip { flex-shrink: 1; min-width: 0; }
-.kcard-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--text-faint); }
-.worker-box { margin-top: 2px; border-top: 1px solid var(--border-subtle); padding-top: 6px; display: flex; flex-direction: column; gap: 5px; }
-.worker-summary { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; text-align: left; border: 1px solid var(--border-subtle); background: var(--bg); color: var(--text-muted); border-radius: var(--radius-sm); padding: 4px 7px; font: inherit; font-size: 11px; font-family: var(--font-mono); cursor: pointer; }
-.worker-summary:hover { border-color: var(--primary-border); background: var(--hover); }
-.worker-summary.is-alert { color: var(--danger); }
-.worker-list { display: none; flex-direction: column; gap: 4px; padding-left: 6px; border-left: 2px solid var(--border); }
-.worker-box.open .worker-list { display: flex; }
-.worker-row { display: flex; flex-direction: column; gap: 2px; font-size: 11px; padding: 3px 6px; border-radius: 4px; background: var(--bg); }
-.worker-row-main { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.worker-role { font-weight: 600; font-family: var(--font-mono); color: var(--text); }
-.worker-wt { font-size: 10px; font-family: var(--font-mono); color: var(--text-faint); overflow-wrap: anywhere; }
-.w-st-done { color: var(--state-done); }
+.kcard .par { font-size: 10.5px; color: var(--text-muted); font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kcard-title { font-size: 12px; font-weight: 600; color: var(--text); line-height: 1.32; overflow-wrap: anywhere; }
+.todo-mini { display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-family: var(--font-mono); color: var(--text-muted); }
+.todo-track { flex: 1; height: 4px; border-radius: var(--radius-full); background: var(--bg-subtle); border: 1px solid var(--border-subtle); overflow: hidden; }
+.todo-track > i { display: block; height: 100%; background: var(--state-done); }
+.blocked-flat { font-size: 11.5px; color: var(--danger); line-height: 1.35; }
+.waits-flat { font-size: 11.5px; color: var(--warn-text); line-height: 1.35; }
+.flat-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.d-foot { padding: 6px 10px; border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 4px; }
+.d-foot-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.d-scope-line { font-size: 10px; color: var(--text-faint); font-family: var(--font-mono); text-align: right; line-height: 1.1; }
+.kind-tag { text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
+.kind-feat { background: color-mix(in srgb, #6366f1 18%, var(--card-bg)); color: var(--primary); border-color: var(--primary-border); }
+.kind-decision { background: var(--warn-bg); color: var(--warn-text); border-color: var(--warn-border); }
+.kind-fix { background: var(--danger-bg); color: var(--danger); border-color: var(--danger-border); }
+.kind-chore { background: var(--pill-docs-bg); color: var(--pill-docs-text); border-color: color-mix(in srgb, var(--pill-docs-text) 35%, transparent); }
+.chip-pr-drift { border-color: var(--warn-border); }
+.drift-mark { color: var(--warn-text); font-weight: 800; }
+.wbox { border-top: 1px solid var(--border-subtle); padding: 5px 10px 7px; display: flex; flex-direction: column; gap: 4px; }
+.wbox-hdr { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; min-width: 0; text-align: left; border: 0; background: transparent; color: var(--text-muted); padding: 2px 0; font: inherit; font-size: 10.5px; font-family: var(--font-mono); cursor: pointer; }
+.wbox-hdr:hover { color: var(--text); }
+.wbox-hdr.is-alert { color: var(--danger); font-weight: 700; }
+.wbox-hdr-txt { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wbox-rows { display: none; flex-direction: column; gap: 3px; padding-top: 2px; }
+.wbox.open .wbox-rows { display: flex; }
+.wrow { display: flex; flex-direction: column; gap: 1px; font-family: var(--font-mono); font-size: 9.5px; line-height: 1.3; padding: 3px 0; border-top: 1px dashed var(--border-subtle); }
+.wrow.is-retry { padding-left: 10px; border-left: 2px solid var(--warn-text); }
+.wrow.is-fail { opacity: 0.78; }
+.wrow-l1 { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
+.wrow-l1-left { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.wrow-l2 { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding-left: 16px; color: var(--text-muted); font-size: 9px; min-width: 0; }
+.w-num { color: var(--text-faint); font-weight: 700; }
+.w-cli { font-weight: 700; color: var(--text); }
+.w-role { color: var(--primary); }
+.w-model { color: var(--text-muted); min-width: 0; }
+.w-model-txt { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.w-t { color: var(--text-faint); white-space: nowrap; flex-shrink: 0; }
+.w-ok { color: var(--state-done); white-space: nowrap; }
+.w-fail { color: var(--danger); font-weight: 700; white-space: nowrap; }
+.w-run { color: var(--primary); font-weight: 700; white-space: nowrap; }
+.gh-warn { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--warn-text); background: var(--warn-bg); border: 1px solid var(--warn-border); padding: 3px 10px; border-radius: var(--radius-full); cursor: help; }
+.has-pop { position: relative; cursor: help; outline: none; }
+.pop { display: none; position: absolute; left: 0; top: calc(100% + 6px); bottom: auto; z-index: 80; min-width: 180px; max-width: 260px; background: var(--side-bg); color: var(--text); border: 1px solid var(--primary-border); border-radius: var(--radius-md); padding: 6px 9px; font-family: var(--font-sans); font-size: 11px; font-weight: 500; line-height: 1.4; white-space: normal; box-shadow: var(--shadow-md); pointer-events: none; }
+.pop-right { left: auto; right: 0; }
+.pop-down { top: calc(100% + 6px); bottom: auto; }
+.pop-lbl { display: block; font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--primary); margin-bottom: 2px; }
+.has-pop:hover > .pop, .has-pop:focus > .pop, .has-pop:focus-within > .pop { display: block; }
+.drag-prompt { background: var(--card-bg); border: 1px solid var(--primary-border); border-radius: var(--radius-md); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; }
+.drag-prompt-lbl { font-weight: 700; font-size: 11px; color: var(--text); }
+.drag-prompt input { width: 100%; font: inherit; font-size: 11.5px; padding: 5px 7px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-subtle); color: var(--text); }
+.drag-prompt-btns { display: flex; gap: 6px; justify-content: flex-end; }
+.done-grp-hdr { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; font-weight: 700; color: var(--text-muted); margin: 5px 2px 1px; font-family: var(--font-mono); }
+.done-grp-meta { font-size: 10px; font-weight: 600; color: var(--text-faint); white-space: nowrap; }
+.done-grp-open { color: var(--warn-text); }
+.done-time { font-family: var(--font-mono); font-size: 10px; font-weight: 700; color: var(--pill-work-text); background: var(--pill-work-bg); padding: 2px 6px; border-radius: var(--radius-sm); white-space: nowrap; }
+.done-pr-muted { font-family: var(--font-mono); font-size: 10px; color: var(--text-faint); white-space: nowrap; }
 
 .chip-pr { background: var(--pill-docs-bg); color: var(--pill-docs-text); border-color: color-mix(in srgb, var(--pill-docs-text) 30%, transparent); font-family: var(--font-mono); }
 .chip-ref { background: var(--primary-light); color: var(--primary); border-color: var(--primary-border); font-family: var(--font-mono); cursor: pointer; }
@@ -3429,40 +3466,161 @@ function isRecentDone(f) {
 const WORKER_LIVE_STATES = new Set(['live', 'ready', 'running']);
 const WORKER_FAIL_STATES = new Set(['failed', 'stopped']);
 const workerIcon = st => st === 'succeeded' ? '\u2714' : WORKER_FAIL_STATES.has(st) ? '\u2716' : '\u25cf';
-const workerStateCls = st => st === 'succeeded' ? 'w-st-done' : WORKER_FAIL_STATES.has(st) ? 'w-st-fail' : 'w-st-run';
+const openWorkerBoxes = new Set();
+let pendingBlockedPrompt = null;
 
-function workerBoxEl(lead) {
-  const children = lead.children || [];
-  const ok = children.filter(c => c.state === 'succeeded').length;
-  const live = children.filter(c => WORKER_LIVE_STATES.has(c.state)).length;
-  const fail = children.filter(c => WORKER_FAIL_STATES.has(c.state)).length;
-  const parts = [];
-  if (ok) parts.push(`${ok} \u2714`);
-  if (live) parts.push(`${live} \u25cf`);
-  if (fail) parts.push(`${fail} \u2716`);
-  const summaryText = `lead ${workerIcon(lead.state)} ${lead.state || ''} \u00b7 ${children.length} worker${parts.length ? ': ' + parts.join(' ') : ''}`;
-  const isAlert = WORKER_FAIL_STATES.has(lead.state) || fail > 0;
-  const box = el('div', null, 'worker-box');
+function pad2(n) { return String(n).padStart(2, '0'); }
+
+function formatLocalHHMM(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+function formatDoneFinish(item) {
+  const raw = String(item?.finishedAt || '');
+  if (!raw) return { short: '', mmdd: '' };
+  if (item.finishedDateOnly || /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const mmdd = /^\d{4}-(\d{2}-\d{2})/.exec(raw)?.[1] || raw.slice(5, 10);
+    return { short: mmdd, mmdd };
+  }
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return { short: raw.slice(5, 10), mmdd: raw.slice(5, 10) };
+  const mmdd = `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  return { short: `${mmdd} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`, mmdd };
+}
+
+function finishSortMs(item) {
+  if (!item?.finishedDateOnly && item?.finishedAt) {
+    const ms = Date.parse(item.finishedAt);
+    if (!Number.isNaN(ms)) return ms;
+  }
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(item?.finishedAt || ''));
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : 0;
+}
+
+function groupDoneItems(doneList, openIds = []) {
+  const openSet = openIds instanceof Set ? openIds : new Set(openIds);
+  const idOf = it => (it?.id != null ? String(it.id) : (it?.p ? itemIdOf(it) : ''));
+  const sorted = [...doneList].sort((a, b) => finishSortMs(b) - finishSortMs(a) || idOf(a).localeCompare(idOf(b)));
+  const doneById = new Map(sorted.map(it => [idOf(it), it]));
+  const groups = [];
+  const byParent = new Map();
+
+  for (const it of sorted) {
+    const parent = it.parent || '';
+    if (parent) {
+      let g = byParent.get(parent);
+      if (!g) {
+        const parentOpen = openSet.has(parent);
+        const finSrc = (!parentOpen && doneById.get(parent)) || it;
+        g = {
+          key: parent,
+          parent,
+          parentOpen,
+          finishedAt: finSrc.finishedAt || '',
+          finishedDateOnly: Boolean(finSrc.finishedDateOnly),
+          items: [],
+        };
+        byParent.set(parent, g);
+        groups.push(g);
+      }
+      g.items.push(it);
+    } else {
+      groups.push({
+        key: idOf(it),
+        parent: '',
+        parentOpen: false,
+        finishedAt: it.finishedAt || '',
+        finishedDateOnly: Boolean(it.finishedDateOnly),
+        items: [it],
+      });
+    }
+  }
+
+  return groups.sort((a, b) => finishSortMs(b) - finishSortMs(a) || a.key.localeCompare(b.key));
+}
+
+function ghStaleAge(list) {
+  let fallback = '';
+  for (const f of list) {
+    for (const fl of f.flags || []) {
+      const m = /^gh as of (.+)$/.exec(String(fl));
+      if (!m) continue;
+      if (m[1] !== 'unknown') return m[1];
+      fallback = 'unknown';
+    }
+  }
+  return fallback;
+}
+
+function popEl(lbl, body, cls = 'pop pop-down') {
+  const pop = el('span', null, cls);
+  pop.append(el('span', lbl, 'pop-lbl'));
+  if (typeof body === 'string') pop.append(body);
+  else pop.append(body);
+  return pop;
+}
+
+function workerRowResult(r) {
+  if (r.state === 'succeeded') return { text: '\u2713 ok', cls: 'w-ok' };
+  if (r.state === 'failed') return { text: '\u2717 failed', cls: 'w-fail' };
+  if (r.state === 'stopped') return { text: '\u2717 stopped', cls: 'w-fail' };
+  return { text: `\u25cf ${r.state || 'running'}`, cls: 'w-run' };
+}
+
+function workerBoxEl(lead, cardKey = '') {
+  const rows = lead.rows || lead.children || [];
+  const cliRole = [lead.cli, lead.role].filter(x => x && x !== '?').join(' ') || lead.role || 'lead';
+  const countTxt = `${lead.n ?? rows.length}/${lead.m ?? rows.length}`;
+  const liveTxt = lead.liveMs != null ? `live ${formatAge(lead.liveMs)}` : '';
+  const summaryText = [`${cliRole} ${workerIcon(lead.state)} ${lead.state || ''}`.trim(), countTxt, liveTxt].filter(Boolean).join(' \u00b7 ');
+  const isAlert = typeof lead.red === 'boolean' ? lead.red : (WORKER_FAIL_STATES.has(lead.state) || rows.some(r => WORKER_FAIL_STATES.has(r.state)));
+  const boxKey = `${cardKey}\0${lead.dispatchId || cliRole}`;
+  const isOpen = openWorkerBoxes.has(boxKey);
+  const box = el('div', null, 'wbox' + (isOpen ? ' open' : ''));
   box.setAttribute('data-worker-box', '');
-  const btn = el('button', null, 'worker-summary' + (isAlert ? ' is-alert' : ''));
+  const btn = el('button', null, 'wbox-hdr' + (isAlert ? ' is-alert' : ''));
   btn.type = 'button';
-  btn.setAttribute('aria-expanded', 'false');
-  const chev = el('span', '\u25b8');
-  btn.append(el('span', summaryText), chev);
-  const list = el('div', null, 'worker-list');
+  btn.title = summaryText;
+  btn.setAttribute('aria-expanded', String(isOpen));
+  const chev = el('span', isOpen ? '\u25be' : '\u25b8');
+  btn.append(el('span', summaryText, 'wbox-hdr-txt'), chev);
+  const list = el('div', null, 'wbox-rows');
   list.onclick = e => e.stopPropagation();
   list.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
-  for (const c of children) {
-    const row = el('div', null, 'worker-row');
-    const main = el('div', null, 'worker-row-main');
-    main.append(el('span', c.role || '?', 'worker-role'), el('span', `${workerIcon(c.state)} ${c.state || ''}`, workerStateCls(c.state)));
-    row.append(main);
-    if (c.worktree && c.worktree !== lead.worktree) row.append(el('div', c.worktree, 'worker-wt'));
+  for (const r of rows) {
+    const row = el('div', null, 'wrow' + (r.isRetry ? ' is-retry' : '') + (WORKER_FAIL_STATES.has(r.state) ? ' is-fail' : ''));
+    const l1 = el('div', null, 'wrow-l1');
+    const l1Left = el('span', null, 'wrow-l1-left');
+    if (r.num) l1Left.append(el('span', r.num, 'w-num'));
+    l1Left.append(el('span', r.cli || '?', 'w-cli'), el('span', r.role || '?', 'w-role'));
+    const res = workerRowResult(r);
+    l1.append(l1Left, el('span', res.text, res.cls));
+
+    const l2 = el('div', null, 'wrow-l2');
+    const modelShort = r.modelShort || r.model || '\u2014';
+    if (r.model) {
+      const mWrap = el('span', null, 'w-model has-pop');
+      mWrap.tabIndex = 0;
+      mWrap.append(el('span', modelShort, 'w-model-txt'), popEl('Full model', el('code', r.model), 'pop pop-down'));
+      l2.append(mWrap);
+    } else {
+      l2.append(el('span', modelShort, 'w-model'));
+    }
+    const startHHMM = formatLocalHHMM(r.startedAt);
+    const dur = r.runMs != null
+      ? ((WORKER_LIVE_STATES.has(r.state) && r.liveness === 'live') ? `running ${formatAge(r.runMs)}` : formatAge(r.runMs))
+      : '';
+    l2.append(el('span', [startHHMM, dur].filter(Boolean).join(' \u00b7 '), 'w-t'));
+    row.append(l1, l2);
     list.append(row);
   }
   btn.onclick = e => {
     e.stopPropagation();
     const open = box.classList.toggle('open');
+    if (open) openWorkerBoxes.add(boxKey); else openWorkerBoxes.delete(boxKey);
     btn.setAttribute('aria-expanded', String(open));
     chev.textContent = open ? '\u25be' : '\u25b8';
   };
@@ -3472,13 +3630,13 @@ function workerBoxEl(lead) {
 }
 
 function kanbanCard(f) {
-  const st = itemStateOf(f), flags = f.flags || [];
+  const st = itemStateOf(f);
   const id = itemIdOf(f), proj = sc(f);
   const kids = S.files.filter(x => isBacklogItem(x) && sc(x) === proj && x.parent === id);
   const totalKids = kids.length, doneKids = kids.filter(x => itemStateOf(x) === 'done').length;
+  const isParent = totalKids > 0;
   let cls = 'kcard';
-  if (flags.some(x => x === 'parked' || x.startsWith('parked:'))) cls += ' kcard-parked';
-  if (totalKids > 0) cls += ' kcard-parent';
+  if (isParent) cls += ' kcard-parent';
   if (st === 'blocked') cls += ' kcard-blocked';
   if (st === 'done') cls += ' kcard-done';
   if (drawerPath === f.p) cls += ' active';
@@ -3491,44 +3649,89 @@ function kanbanCard(f) {
     card.ondragend = () => card.classList.remove('dragging');
   }
   card.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDrawer(f.p); } };
-  if (totalKids > 0) {
-    const top = el('div', null, 'kcard-parent-top');
+
+  const body = el('div', null, 'd-body');
+  const top = el('div', null, 'd-top');
+  const topLeft = el('div', null, 'd-top-left');
+  if (isParent) {
+    const pRow = el('div');
     const prog = el('button', `${doneKids}/${totalKids} done`, 'parent-prog-chip');
     prog.type = 'button';
     prog.setAttribute('data-filter-parent', id);
     prog.title = 'Filter by this parent';
     prog.onclick = ev => { ev.stopPropagation(); kanbanState.parent = id; saveKanbanState(); kanbanView(); };
     prog.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
-    top.append(el('span', 'PARENT', 'parent-badge'), prog);
-    card.append(top);
+    pRow.append(el('span', 'PARENT', 'parent-badge'), ' ', prog);
+    topLeft.append(pRow);
+  } else if (f.key) {
+    topLeft.append(el('span', f.key, 'card-key'));
   }
-  if (f.parent) card.append(el('div', '\u21b3 ' + f.parent, 'par'));
-  const cardTitle = f.key ? `${f.key} ${f.title || f.summary || rowName(f, false)}` : rowName(f, false);
-  card.append(el('div', cardTitle, 'kcard-title'));
-  if (!f.key && sumOf(f)) card.append(el('div', f.summary, 'kcard-sum'));
-  const chips = el('div', null, 'kcard-chips');
-  chips.append(scopeChip(f));
-  if (f.kind) chips.append(chip(f.kind, 'chip-t chip-t-' + f.kind));
-  if (f.reason || typeof f.pr === 'number') {
-    const detail = [f.reason, typeof f.pr === 'number' ? 'PR ' + f.pr : ''].filter(Boolean).join(' · ');
-    chips.append(chip(detail, 'chip-' + st.replace(/ /g, '-')));
+  if (kanbanState.group !== 'parent' && f.parent) {
+    topLeft.append(el('div', '\u21b3 ' + f.parent, 'par'));
   }
-  if (f.assignee) chips.append(chip('@' + f.assignee, 'chip-assignee'));
-  if (f.waitsOn) chips.append(chip('waits-on: ' + f.waitsOn, 'chip-waits-on'));
-  if (f.drift) chips.append(chip('drift: ' + f.drift, 'chip-drift'));
-  chips.append(...flagChips(f));
-  card.append(chips);
-  if (st === 'blocked' && f.blockedReason) card.append(el('div', '\u26d4 ' + f.blockedReason, 'why'));
-  if (f.workers?.leads?.length) for (const lead of f.workers.leads) card.append(workerBoxEl(lead));
-  const meta = el('div', null, 'kcard-meta');
-  meta.append(el('span', ($('s').value === 'modified' ? f.mtime : f.created) || '', 'f-date'));
-  if (f.idleTier && st !== 'done') meta.append(chip(`idle ${f.idle}d`, 'chip-idle-' + f.idleTier));
-  if (f.refs?.length) {
-    const ref = el('span', '↩ ' + f.refs.length, 'badge ref-badge');
-    ref.title = `referenced by ${f.refs.length} file${f.refs.length === 1 ? '' : 's'}`;
-    meta.append(ref);
+
+  const topRight = el('div', null, 'd-top-right');
+  if (st === 'done') {
+    if (typeof f.pr === 'number') topRight.append(el('span', `PR ${f.pr}`, 'done-pr-muted'));
+    const fin = formatDoneFinish(f);
+    if (fin.short) topRight.append(el('span', fin.short, 'done-time'));
+  } else if (typeof f.pr === 'number' && f.drift) {
+    const prChip = el('span', null, 'chip chip-pr chip-pr-drift has-pop');
+    prChip.tabIndex = 0;
+    prChip.append(el('span', `PR ${f.pr}`), el('span', '\u26a0', 'drift-mark'), popEl('Drift warning', f.drift, 'pop pop-right pop-down'));
+    topRight.append(prChip);
+  } else if (typeof f.pr === 'number') {
+    topRight.append(chip(`PR ${f.pr}`, 'chip-pr'));
+  } else if (f.drift) {
+    const driftChip = el('span', null, 'chip chip-drift chip-pr-drift has-pop');
+    driftChip.tabIndex = 0;
+    driftChip.append(el('span', '\u26a0 drift', 'drift-mark'), popEl('Drift warning', f.drift, 'pop pop-right pop-down'));
+    topRight.append(driftChip);
   }
-  card.append(meta);
+  top.append(topLeft, topRight);
+  body.append(top);
+
+  const rawTitle = f.title || rowName(f, false);
+  const titleTxt = isParent && f.key ? `${f.key} ${rawTitle}` : rawTitle;
+  body.append(el('div', titleTxt, 'kcard-title'));
+
+  if (st !== 'done' && typeof f.todoTotal === 'number' && f.todoTotal > 0) {
+    const doneN = f.todoDone || 0;
+    const pct = Math.round((doneN / f.todoTotal) * 100);
+    const bar = el('div', null, 'todo-mini');
+    const track = el('span', null, 'todo-track');
+    const fill = el('i');
+    fill.style.width = `${pct}%`;
+    track.append(fill);
+    bar.append(el('span', `todo ${doneN}/${f.todoTotal}`), track);
+    body.append(bar);
+  }
+
+  if (st === 'blocked' && f.blockedReason) {
+    const blk = el('div', null, 'blocked-flat has-pop');
+    blk.tabIndex = 0;
+    blk.append(el('span', `\u26d4 ${f.blockedReason}`, 'flat-clamp'), popEl('Blocked reason', f.blockedReason, 'pop pop-down'));
+    body.append(blk);
+  }
+  if (st !== 'done' && f.waitsOn) {
+    const wt = el('div', null, 'waits-flat has-pop');
+    wt.tabIndex = 0;
+    wt.append(el('span', `\u23f8 ${f.waitsOn}`, 'flat-clamp'), popEl('Waits on', f.waitsOn, 'pop pop-down'));
+    body.append(wt);
+  }
+
+  const foot = el('div', null, 'd-foot');
+  const footRow = el('div', null, 'd-foot-row');
+  if (f.kind) footRow.append(chip(f.kind, `kind-tag kind-${f.kind}`));
+  if (st !== 'done' && f.assignee) footRow.append(chip('@' + f.assignee, 'chip-assignee'));
+  if (st !== 'done' && f.idleTier) footRow.append(chip(`idle ${f.idle}d`, 'chip-idle-' + f.idleTier));
+  if (footRow.children.length) foot.append(footRow);
+  foot.append(el('div', proj, 'd-scope-line'));
+
+  card.append(body, foot);
+  if (st !== 'done' && f.workers?.leads?.length) {
+    for (const lead of f.workers.leads) card.append(workerBoxEl(lead, f.p));
+  }
   return card;
 }
 
@@ -3932,14 +4135,51 @@ const kbBackdrop = $('kb-backdrop');
 if (kbBackdrop) kbBackdrop.onclick = closeDrawer;
 document.addEventListener?.('keydown', e => { if (e.key === 'Escape' && drawerPath) closeDrawer(); });
 
-async function moveCard(p, st) {
+async function moveCard(p, st, { comment = '', promptBlocked = true } = {}) {
   const f = S.files.find(x => x.p === p);
   if (!f || itemStateOf(f) === st) return;
-  const res = await api('/api/backlog-status?p=' + encodeURIComponent(p) + '&status=' + st, 'POST');
+  if (st === 'blocked' && promptBlocked) {
+    pendingBlockedPrompt = { p };
+    if (kanbanState.cols.blocked) { kanbanState.cols.blocked = false; saveKanbanState(); }
+    if (location.hash === '#kanban') kanbanView();
+    return;
+  }
+  const c = String(comment || '').trim();
+  const url = '/api/backlog-status?p=' + encodeURIComponent(p) + '&status=' + st + (c ? '&comment=' + encodeURIComponent(c) : '');
+  const res = await api(url, 'POST');
   if (!res.ok) { alert('move failed: ' + await res.text()); return; }
   f.status = st;
+  if (st === 'blocked' && c) f.blockedReason = c;
   if (location.hash === '#kanban') kanbanView();
   load().then(() => { if (location.hash === '#kanban') kanbanView(); });
+}
+
+function blockedPromptEl(p) {
+  const wrap = el('div', null, 'drag-prompt');
+  wrap.onclick = e => e.stopPropagation();
+  wrap.append(el('span', 'Why blocked? (optional)', 'drag-prompt-lbl'));
+  const input = el('input');
+  input.type = 'text';
+  input.placeholder = 'e.g. waiting on API key';
+  const btns = el('div', null, 'drag-prompt-btns');
+  const skipBtn = el('button', 'Skip', 'btn drag-skip');
+  skipBtn.type = 'button';
+  const saveBtn = el('button', 'Save', 'btn btn-accent drag-save');
+  saveBtn.type = 'button';
+  const submit = val => {
+    pendingBlockedPrompt = null;
+    if (location.hash === '#kanban') kanbanView();
+    moveCard(p, 'blocked', { comment: val, promptBlocked: false });
+  };
+  skipBtn.onclick = () => submit('');
+  saveBtn.onclick = () => submit(input.value);
+  input.onkeydown = e => {
+    if (e.key === 'Enter') { e.preventDefault(); submit(input.value); }
+    else if (e.key === 'Escape') { e.preventDefault(); pendingBlockedPrompt = null; kanbanView(); }
+  };
+  btns.append(skipBtn, saveBtn);
+  wrap.append(input, btns);
+  return { wrap, input };
 }
 
 const QUOTA_CACHE_MS = 30000;
@@ -4275,7 +4515,10 @@ function kanbanView() {
   const openCount = list.filter(f => itemStateOf(f) !== 'done').length;
   const blocked = list.filter(f => f.status === 'blocked').length;
 
-  const v = el('div', null, 'kanban'), main = el('div', null, 'kanban-main'), head = el('div', null, 'kanban-head'), left = el('div', null, 'kanban-head-left');
+  const openIds = new Set(S.files.filter(x => isBacklogItem(x) && itemStateOf(x) !== 'done').map(itemIdOf));
+  const ghAge = ghStaleAge(allItems);
+
+  const v = el('div', null, 'kanban'), main = el('div', null, 'kanban-main'), head = el('div', null, 'kanban-head'), left = el('div', null, 'kanban-head-left'), right = el('div', null, 'kanban-head-right');
   const grpSel = el('select', null, 'kb-grp');
   grpSel.setAttribute('aria-label', 'Group cards');
   const grpParent = el('option', 'group by parent'); grpParent.value = 'parent';
@@ -4301,10 +4544,18 @@ function kanbanView() {
   staleTog.onclick = ev => ev.stopPropagation();
   staleCb.onchange = () => { kanbanState.stale = staleCb.checked; saveKanbanState(); kanbanView(); };
   left.append(el('h2', 'Kanban'), el('span', `${openCount} open`, 'badge'), pj ? chip(pj, pj === 'global' ? 'chip-global' : '') : chip('all projects'), grpSel, parSel, staleTog);
-  head.append(left, x);
+  if (ghAge) {
+    const gw = el('span', null, 'gh-warn has-pop');
+    gw.tabIndex = 0;
+    gw.append(el('span', `\u26a0 PR status ${ghAge} old (GitHub sync failed)`), popEl('GitHub sync stale', `PR open/merged/checks badges are cached from ${ghAge} ago because the last GitHub sync failed.`, 'pop pop-right pop-down'));
+    right.append(gw);
+  }
+  right.append(x);
+  head.append(left, right);
   const note = list.length ? [`${openCount} open`, blocked ? `${blocked} blocked` : ''].filter(Boolean).join(' · ') : 'No backlog items.';
   main.append(head, el('div', note, 'hnote'));
 
+  let focusPromptInput = null;
   const board = el('div', null, 'kanban-board');
   for (const st of KANBAN_STATES) {
     const colItems = list.filter(f => itemStateOf(f) === st);
@@ -4342,8 +4593,37 @@ function kanbanView() {
     ch.append(el('span', null, 'kanban-col-dot'), el('span', st), el('span', badgeText, 'badge'), colX);
 
     const body = el('div', null, 'kanban-list');
+    if (st === 'blocked' && pendingBlockedPrompt) {
+      const target = S.files.find(x => x.p === pendingBlockedPrompt.p);
+      if (target && itemStateOf(target) !== 'blocked') {
+        const { wrap, input } = blockedPromptEl(pendingBlockedPrompt.p);
+        body.append(wrap);
+        focusPromptInput = input;
+      } else {
+        pendingBlockedPrompt = null;
+      }
+    }
     if (!visibleItems.length) {
-      if (!(st === 'done' && colItems.length > 0)) body.append(el('div', 'none', 'dash-empty'));
+      if (!(st === 'done' && colItems.length > 0) && !(st === 'blocked' && pendingBlockedPrompt)) body.append(el('div', 'none', 'dash-empty'));
+    } else if (st === 'done') {
+      if (kanbanState.group === 'parent') {
+        for (const g of groupDoneItems(visibleItems, openIds)) {
+          const hdr = el('div', null, 'done-grp-hdr');
+          const lbl = g.parent ? `\u25be ${g.parent} (${g.items.length})` : `\u25be ${g.items[0]?.key || g.key} (no parent)`;
+          hdr.append(el('span', lbl));
+          const { mmdd } = formatDoneFinish(g);
+          if (g.parent && g.parentOpen) {
+            hdr.append(el('span', mmdd ? `latest ${mmdd}, parent open` : 'parent open', 'done-grp-meta done-grp-open'));
+          } else if (mmdd) {
+            hdr.append(el('span', `done ${mmdd}`, 'done-grp-meta'));
+          }
+          body.append(hdr);
+          for (const f of g.items) body.append(kanbanCard(f));
+        }
+      } else {
+        const sortedDone = [...visibleItems].sort((a, b) => finishSortMs(b) - finishSortMs(a) || itemIdOf(a).localeCompare(itemIdOf(b)));
+        for (const f of sortedDone) body.append(kanbanCard(f));
+      }
     } else if (kanbanState.group === 'parent') {
       const groups = new Map();
       for (const f of visibleItems) {
@@ -4372,6 +4652,7 @@ function kanbanView() {
   main.append(board);
   v.append(main, ...kanbanSidebarEls(v));
   $('r').replaceChildren(v);
+  if (focusPromptInput) focusPromptInput.focus();
   renderQuota();
   ensureQuotaLoaded();
   renderQuestions();
