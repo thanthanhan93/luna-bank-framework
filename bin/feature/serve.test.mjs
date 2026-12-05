@@ -9,6 +9,7 @@ import vm from 'node:vm';
 import { runInNewContext } from 'node:vm';
 import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, spawnBank } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
+import { ask } from '../entity/question.mjs';
 
 let putAge = 0;
 /** @param {string} root @param {string} rel @param {string} s @param {number} [age] */
@@ -3263,9 +3264,29 @@ test('serve: GET /api/questions returns rows from item ## Questions and work/<p>
   const body = await res.json();
   assert.ok(Array.isArray(body.rows));
   assert.equal(body.rows.length, 3);
-  assert.deepEqual(body.rows[0], { proj: 'alpha', item: 'item-one', key: 'ALP-1', title: 'Item One', n: 1, at: `${d1} 09:00`, text: 'First Q?', opts: [{ key: 'A', text: 'Do A' }, { key: 'B', text: 'No' }], rec: 'A' });
-  assert.deepEqual(body.rows[1], { proj: 'alpha', item: '', key: '', title: '', n: 2, at: `${d2} 10:00`, text: 'Unattached Q?', opts: [{ key: 'A', text: 'Do B' }, { key: 'B', text: 'No' }], rec: 'A' });
-  assert.deepEqual(body.rows[2], { proj: 'beta', item: 'item-two', key: '', title: 'Item Two', n: 3, at: `${d2} 11:00`, text: 'Beta Q?', opts: [{ key: 'A', text: 'Do C' }, { key: 'B', text: 'No' }], rec: 'A' });
+  assert.deepEqual(body.rows[0], { proj: 'alpha', item: 'item-one', key: 'ALP-1', title: 'Item One', n: 1, at: `${d1} 09:00`, text: 'First Q?', opts: [{ key: 'A', text: 'Do A' }, { key: 'B', text: 'No' }], rec: 'A. Do A', recLetter: 'A' });
+  assert.deepEqual(body.rows[1], { proj: 'alpha', item: '', key: '', title: '', n: 2, at: `${d2} 10:00`, text: 'Unattached Q?', opts: [{ key: 'A', text: 'Do B' }, { key: 'B', text: 'No' }], rec: 'A. Do B', recLetter: 'A' });
+  assert.deepEqual(body.rows[2], { proj: 'beta', item: 'item-two', key: '', title: 'Item Two', n: 3, at: `${d2} 11:00`, text: 'Beta Q?', opts: [{ key: 'A', text: 'Do C' }, { key: 'B', text: 'No' }], rec: 'A. Do C', recLetter: 'A' });
+});
+
+test('serve: GET /api/questions formats rec as "<LETTER>. <label>" and exposes recLetter', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/alpha/backlog/item-one.md', `---\ncreated: ${today()}\nstatus: running\nkey: ALP-1\n---\n# Item One\n`);
+  const seeded = ask('alpha', {
+    item: 'ALP-1',
+    text: 'Ship now?',
+    options: [{ key: 'A', text: 'Ship today' }, { key: 'B', text: 'Wait' }],
+    rec: 'A',
+  }, { bank });
+  assert.equal(seeded.ok, true);
+
+  const res = await fetch(`${base}/api/questions`);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.rows.length, 1);
+  assert.equal(body.rows[0].rec, 'A. Ship today');
+  assert.equal(body.rows[0].recLetter, 'A');
+  assert.deepEqual(body.rows[0].opts, [{ key: 'A', text: 'Ship today' }, { key: 'B', text: 'Wait' }]);
 });
 
 test('serve.html: kanban questions tab renders by project and item, respects #pj filter, badges, ordering, empty and error states', async () => {

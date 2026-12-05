@@ -428,7 +428,13 @@ const server = createServer(async (req, res) => {
         return send(200, JSON.stringify({ ...snapshot, dirs, files, curate }), 'application/json');
       }
       case 'GET /api/quota': return send(200, JSON.stringify(await readAllQuota()), 'application/json');
-      case 'GET /api/questions': return send(200, JSON.stringify({ rows: projectList(BANK).flatMap(p => listQuestions(p, { bank: BANK })) }), 'application/json');
+      case 'GET /api/questions': {
+        const rows = projectList(BANK).flatMap(p => listQuestions(p, { bank: BANK })).map(row => {
+          const opt = row.opts.find(o => o.key === row.rec);
+          return { ...row, rec: `${row.rec}. ${opt.text}`, recLetter: row.rec };
+        });
+        return send(200, JSON.stringify({ rows }), 'application/json');
+      }
       case 'GET /api/refs': { const refs = computeRefs(); return send(200, JSON.stringify({ v: refsCache.v, refs: Object.fromEntries(refs) }), 'application/json'); }
       case 'GET /api/tab': {
         const k = q('k') ?? '';
