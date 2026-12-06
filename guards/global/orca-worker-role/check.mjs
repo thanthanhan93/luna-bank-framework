@@ -239,10 +239,11 @@ function defaultLookupWorktree(absPath) {
 }
 
 function evaluateWorktree(rawWt, cwd, deps) {
+  if (rawWt === 'current') return { fire: false };
   if (!rawWt || !rawWt.startsWith('path:') || !rawWt.slice(5)) {
     return {
       fire: true,
-      detail: 'implementer/reviewer requires --worktree path:<p>; run: orca worktree set --worktree path:<p> --parent-worktree current',
+      detail: 'implementer/reviewer requires --worktree current or --worktree path:<p> (caller or Orca child)',
     };
   }
   const rawPath = rawWt.slice(5);
@@ -250,12 +251,7 @@ function evaluateWorktree(rawWt, cwd, deps) {
   const gitTop = typeof deps?.gitTopLevel === 'function' ? deps.gitTopLevel : defaultGitTopLevel;
   const callerDir = gitTop(cwd || '.');
   if (!callerDir) return { fire: false };
-  if (wtDir === normalizePath(callerDir)) {
-    return {
-      fire: true,
-      detail: 'cannot use caller worktree; create a child worktree and pass --worktree path:<p>',
-    };
-  }
+  if (wtDir === normalizePath(callerDir)) return { fire: false };
   const lookup = typeof deps?.lookupWorktree === 'function' ? deps.lookupWorktree : defaultLookupWorktree;
   const callerWt = lookup(normalizePath(callerDir));
   if (!callerWt || callerWt.notFound) return { fire: false };
@@ -264,7 +260,7 @@ function evaluateWorktree(rawWt, cwd, deps) {
   if (targetWt.notFound || !targetWt.parentWorktreeId || targetWt.parentWorktreeId !== callerWt.id) {
     return {
       fire: true,
-      detail: 'worktree is not a child of caller; run: orca worktree set --worktree path:<p> --parent-worktree current',
+      detail: 'worktree is not caller or its Orca child; use --worktree current or run: orca worktree set --worktree path:<p> --parent-worktree current',
     };
   }
   return { fire: false };
