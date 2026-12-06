@@ -1,11 +1,12 @@
 // `bank uninstall [--dry]`: reverse of `bank setup`. `uninstall()` returns the exit code.
-import { existsSync, lstatSync, readdirSync, readlinkSync, realpathSync, unlinkSync, rmdirSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readlinkSync, realpathSync, rmSync, unlinkSync, rmdirSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { BANK, HOME, CFG, ROOT } from '../infra/roots.mjs';
 import { tryJson } from '../infra/util.mjs';
 import { skillsHome, isOurs, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR } from '../entity/skill.mjs';
 import { AGY_HOOK_KEY, agyHooksFile } from '../entity/agy-hooks.mjs';
+import { pluginSourceDir } from './setup-plugin.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
 
@@ -113,6 +114,14 @@ function removeAgyLinks() {
   }
 }
 
+function removePluginSource() {
+  const dir = pluginSourceDir();
+  if (!existsSync(dir)) return;
+  if (DRY) return say('would remove', dir);
+  rmSync(dir, { recursive: true, force: true });
+  say('removed', dir);
+}
+
 function removeEmptyConfigDir() {
   if (DRY || !existsSync(CFG)) return;
   try {
@@ -154,6 +163,7 @@ export function uninstall() {
   removeOpencodeLinks();
   removeAgyHooks();
   removeAgyLinks();
+  removePluginSource();
   removeEmptyConfigDir();
   return removePlugin() ? 1 : 0;
 }

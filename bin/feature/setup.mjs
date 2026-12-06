@@ -18,6 +18,7 @@ import { AGY_HOOK_KEY, agyHooksFile, agyHookSpec } from '../entity/agy-hooks.mjs
 import { check } from './check.mjs';
 import { pstackPinStep, pstackStep, pstackSheetsStep } from './setup-pstack.mjs';
 import { botsStep } from './setup-bots.mjs';
+import { pluginStep } from './setup-plugin.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
 let conflicts = 0;
@@ -271,16 +272,6 @@ function runClaude(list, ok) {
   return true;
 }
 
-function pluginStep() {
-  const cmds = [['plugin', 'marketplace', 'add', ROOT], ['plugin', 'install', 'luna-bank@luna-bank']];
-  const updates = [['plugin', 'marketplace', 'update', 'luna-bank'], ['plugin', 'update', 'luna-bank@luna-bank']];
-  const list = spawnSync('claude', ['plugin', 'list'], { encoding: 'utf8' });
-  if (/** @type {NodeJS.ErrnoException | undefined} */ (list.error)?.code === 'ENOENT') { console.log('claude not found; run:'); for (const c of cmds) console.log(`  claude ${c.join(' ')}`); }
-  else if (list.error || list.status !== 0) { console.log('bank setup: claude plugin list failed'); conflicts++; }
-  else if (/luna-bank/.test(list.stdout || '')) { say('ok', 'plugin luna-bank'); runClaude(updates, 'updated'); }
-  else runClaude(cmds);
-}
-
 /** @param {string} dest @param {Set<string>} liveNames */
 function removeDanglingAgentLinks(dest, liveNames) {
   if (!existsSync(dest)) return;
@@ -439,8 +430,8 @@ export async function setup() {
   globalInstructionsStep();
   const claude = claudeLinks();
   if (!claude) return 1;
-  pluginStep();
   const pstackCtx = { dry: DRY, say, section, shortPath, link, runClaude, addConflict: () => { conflicts++; } };
+  pluginStep(pstackCtx);
   const pinnedVer = pstackPinStep(pstackCtx);
   if (pinnedVer) pstackStep(pstackCtx);
   pstackSheetsStep(pinnedVer, pstackCtx);
