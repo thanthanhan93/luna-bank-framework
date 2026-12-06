@@ -104,6 +104,31 @@ test('backlog done: prints one log reminder after the done line', async () => {
   }
 });
 
+test('backlog done: a parent with an open child refuses and lists it; --force closes; a parent whose children are all done closes', async () => {
+  const bank = SHARED_BANK, repo = mkrepo('blpar');
+  setPrefix(bank, 'blpar', 'BP');
+  await bl(repo, 'add', 'Goal', '--kind', 'feat', '--id', 'goal', '--intent', 'goal done', '--project', 'blpar');
+  await bl(repo, 'add', 'Kid One', '--kind', 'feat', '--id', 'kid-one', '--parent', 'goal', '--intent', 'k1 done', '--project', 'blpar');
+  await bl(repo, 'add', 'Kid Two', '--kind', 'feat', '--id', 'kid-two', '--parent', 'goal', '--intent', 'k2 done', '--project', 'blpar');
+  const refused = await bl(repo, 'done', 'goal', '--evidence', 'ok', '--project', 'blpar');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stdout, /^goal has open children: kid-one, kid-two; close them first or --force$/m);
+  assert.equal(existsSync(join(bank, 'work/blpar/backlog/goal.md')), true);
+  assert.equal((await bl(repo, 'done', 'kid-one', '--evidence', 'ok', '--project', 'blpar')).status, 0);
+  const refused2 = await bl(repo, 'done', 'goal', '--evidence', 'ok', '--project', 'blpar');
+  assert.equal(refused2.status, 1);
+  assert.match(refused2.stdout, /^goal has open children: kid-two; close them first or --force$/m);
+  const forced = await bl(repo, 'done', 'goal', '--force', '--project', 'blpar');
+  assert.equal(forced.status, 0, forced.stdout + forced.stderr);
+  assert.equal(existsSync(join(bank, 'work/blpar/backlog/done', `goal-${localToday()}.md`)), true);
+
+  await bl(repo, 'add', 'Goal Two', '--kind', 'feat', '--id', 'goal-two', '--intent', 'g2 done', '--project', 'blpar');
+  await bl(repo, 'add', 'Kid Three', '--kind', 'feat', '--id', 'kid-three', '--parent', 'goal-two', '--intent', 'k3 done', '--project', 'blpar');
+  assert.equal((await bl(repo, 'done', 'kid-three', '--evidence', 'ok', '--project', 'blpar')).status, 0);
+  const ok = await bl(repo, 'done', 'goal-two', '--evidence', 'ok', '--project', 'blpar');
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+});
+
 test('backlog rename: removed verb exits 2 with usage; item, claim and logs untouched', async () => {
   const bank = SHARED_BANK, repo = mkrepo('blren'), bd = join(bank, 'work/blren/backlog');
   put(bank, 'work/blren/backlog/old-topic.md', '# Old topic\nIntent: x done\nTodo:\n');
@@ -1634,11 +1659,10 @@ test('backlog key: case-insensitive lookup across all id verbs, unknown key fail
 
   assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Child Bad Parent', '--parent', 'KV-1', '--project', 'key-verbs')).status, 2);
   assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Child Slug Parent', '--parent', id, '--intent', 'done', '--project', 'key-verbs')).status, 0);
-  assert.equal((await bl(repo, 'done', 'kv-1', '--evidence', 'ok', '--project', 'key-verbs')).status, 0);
-  assert.equal(existsSync(join(bank, `work/key-verbs/backlog/${id}.md`)), false);
-
   assert.equal((await bl(repo, 'drop', 'kv-2', '--project', 'key-verbs')).status, 0);
   assert.equal(existsSync(join(bank, 'work/key-verbs/backlog/kv-2-child-slug-parent.md')), false);
+  assert.equal((await bl(repo, 'done', 'kv-1', '--evidence', 'ok', '--project', 'key-verbs')).status, 0);
+  assert.equal(existsSync(join(bank, `work/key-verbs/backlog/${id}.md`)), false);
 });
 
 test('backlog backfill-keys: assigns in created order, skips done items, rerun is a no-op', async () => {

@@ -255,7 +255,7 @@ Cards in `done` cannot be dragged.
 | `status` | No direct transition to `done`; leaving `triage` needs `Intent:`; entering `running` needs `assignee:`; entering `blocked` needs `--comment`; entering `todo` needs a valid `waits-on:`. |
 | `status ready/running` | No transition while `waits-on:` still points to an open item. `--dispatch` is only for `running`; `--waits-on` is only for `todo` or edits before dispatch. |
 | `claim` | No claim from the main checkout or detached HEAD; `--branch` and `--checkout` go together and the checkout must be an existing git checkout. |
-| `claim/release/drop/done` | When another branch holds the link, the command does not overwrite; use `--force` only when the holding branch is gone. |
+| `claim/release/drop/done` | When another branch holds the link, the command does not overwrite; use `--force` only when the holding branch is gone. `done` adds: a parent with an open child is refused with the list; `--force` overrides. |
 | `done` | Does not overwrite an existing `done/<id>-<date>.md` file. |
 | `todo` | Indices are the ordinals of open Todo lines from `show`; do not use `--done` and `--replace` on the same line. |
 
