@@ -636,6 +636,82 @@ T('role map: SessionStart runs subagent-start only for worker roles, marks regis
   assert.equal(nestedAgent.reply.hookSpecificOutput.permissionDecision, 'deny');
 });
 
+T('role map: main-role sessions are uncapped while their subagents and workers remain capped', async () => {
+  const { writeRoleEntry } = await import('../entity/role-map.mjs');
+  const bank = mkbank();
+  const load = /** @param {string} name */ name => readFileSync(new URL(`../../guards/global/${name}/check.mjs`, import.meta.url), 'utf8');
+  addGuard(bank, 'tool-cap-block', { event: 'before-tool', effect: 'block' }, 'read budget spent', load('tool-cap-block'));
+  addGuard(bank, 'tool-cap-warn', { event: 'after-tool', effect: 'inject' }, 'read budget warning', load('tool-cap-warn'));
+  addGuard(bank, 'tool-call-inject', { event: 'subagent-start', effect: 'inject' }, 'read budget', load('tool-call-inject'));
+  for (const role of ['lead', 'dispatcher', 'brainstormer', 'reviewer']) writeRoleEntry('term-' + role, role, { bank });
+  await withEnv({ BANK_TOOL_CAP_TABLE: '{"reviewer":1,"lead":1,"dispatcher":1,"brainstormer":1}' }, async () => {
+    for (const cli of ['claude', 'opencode', 'agy']) {
+      for (const role of ['lead', 'dispatcher', 'brainstormer']) {
+        await withEnv({ ORCA_TERMINAL_HANDLE: 'term-' + role }, async () => {
+          const sid = `session-${cli}-${role}`;
+          const startEv = { session_id: sid, cwd: tmp(), hook_event_name: 'SessionStart' };
+          const readEv = ev({ session_id: sid, tool_name: 'Read' });
+          const afterEv = ev({ session_id: sid, hook_event_name: 'PostToolUse', tool_name: 'Read' });
+          assert.equal((await dispatch({ moment: 'subagent-start', cli, event: startEv, bank, now: NOW })).reply, null);
+          assert.equal((await dispatch({ moment: 'before-tool', cli, event: readEv, bank, now: NOW })).reply, null);
+          assert.equal((await dispatch({ moment: 'after-tool', cli, event: afterEv, bank, now: NOW })).reply, null);
+
+          const child = { agent_id: `child-${cli}-${role}`, agent_type: role };
+          const childStart = await dispatch({ moment: 'subagent-start', cli, event: { ...startEv, hook_event_name: 'SubagentStart', ...child }, bank, now: NOW });
+          assert.match(childStart.reply?.hookSpecificOutput?.additionalContext || '', /Budget: 1 /);
+          assert.ok(denied((await dispatch({ moment: 'before-tool', cli, event: { ...readEv, ...child }, bank, now: NOW })).reply));
+          const childWarn = await dispatch({ moment: 'after-tool', cli, event: { ...afterEv, ...child }, bank, now: NOW });
+          assert.match(childWarn.reply?.hookSpecificOutput?.additionalContext || '', /read call 1\/1/);
+        });
+      }
+      await withEnv({ ORCA_TERMINAL_HANDLE: 'term-reviewer' }, async () => {
+        const sid = `session-${cli}-reviewer`;
+        const revStart = await dispatch({ moment: 'subagent-start', cli, event: { session_id: sid, cwd: tmp(), hook_event_name: 'SessionStart' }, bank, now: NOW });
+        assert.match(revStart.reply?.hookSpecificOutput?.additionalContext || '', /Budget: 1 /);
+        assert.ok(denied((await dispatch({ moment: 'before-tool', cli, event: ev({ session_id: sid, tool_name: 'Read' }), bank, now: NOW })).reply));
+        const revWarn = await dispatch({ moment: 'after-tool', cli, event: ev({ session_id: sid, hook_event_name: 'PostToolUse', tool_name: 'Read' }), bank, now: NOW });
+        assert.match(revWarn.reply?.hookSpecificOutput?.additionalContext || '', /read call 1\/1/);
+      });
+    }
+  });
+});
+
+T('role map: every worker role and prompt-defined agent gets its explicit default budget without env override', async () => {
+  const { writeRoleEntry } = await import('../entity/role-map.mjs');
+  const bank = mkbank();
+  const load = /** @param {string} name */ name => readFileSync(new URL(`../../guards/global/${name}/check.mjs`, import.meta.url), 'utf8');
+  addGuard(bank, 'tool-call-inject', { event: 'subagent-start', effect: 'inject' }, 'read budget', load('tool-call-inject'));
+  const workerCaps = {
+    reviewer: 50,
+    implementer: 60,
+    researcher: 50,
+    thinker: 50,
+    dumbee: 50,
+    'comment-sicko': 50,
+    'thermo-nuclear-reviewer': 50,
+    'poteto-agent': 80,
+  };
+  await withEnv({ BANK_TOOL_CAP_TABLE: undefined }, async () => {
+    for (const [role, cap] of Object.entries(workerCaps)) {
+      writeRoleEntry('term-cap-' + role, role, { bank });
+      await withEnv({ ORCA_TERMINAL_HANDLE: 'term-cap-' + role }, async () => {
+        const res = await dispatch({ moment: 'subagent-start', cli: 'claude', event: { session_id: `sid-${role}`, cwd: tmp(), hook_event_name: 'SessionStart' }, bank, now: NOW });
+        assert.match(res.reply?.hookSpecificOutput?.additionalContext || '', new RegExp(`Budget: ${cap} tool calls`), role);
+      });
+    }
+    const subagentCaps = [
+      ['curate-extractor', 60], ['curate-drafter', 60], ['curate-writer', 100],
+      ['luna-bank:dumbee', 50], ['pstack:comment-sicko', 50], ['pstack:poteto-agent', 80],
+      ['pstack:thermo-nuclear-review-subagent', 50], ['pstack:thermo-nuclear-code-quality-review-subagent', 50],
+      ['external:unknown', 60],
+    ];
+    for (const [type, cap] of /** @type {Array<[string, number]>} */ (subagentCaps)) {
+      const res = await dispatch({ moment: 'subagent-start', cli: 'claude', event: { session_id: 'sid-sub', cwd: tmp(), hook_event_name: 'SubagentStart', agent_id: `ag-${type}`, agent_type: type }, bank, now: NOW });
+      assert.match(res.reply?.hookSpecificOutput?.additionalContext || '', new RegExp(`Budget: ${cap} tool calls`), type);
+    }
+  });
+});
+
 T('role map: non-SessionStart dispatch marks registered session roles including lead without SessionStart', async () => {
   const { writeRoleEntry, readSessionRoles, isWorkerSession } = await import('../entity/role-map.mjs');
   const bank = mkbank();

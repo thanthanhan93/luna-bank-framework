@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import { readJson } from './infra/util.mjs';
+import { parse as parseFrontmatter } from './infra/frontmatter.mjs';
+import { ROLE_MODES } from './entity/role-map.mjs';
 import { COMMANDS } from './registry.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
@@ -176,7 +178,7 @@ const layerOf = path => {
   return isDesignSource(path) ? 'unplaced' : null;
 };
 const STRICT = new Set((process.env.BANK_STRUCTURE_STRICT || '').split(',').filter(Boolean));
-const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'layers', 'timeouts', 'envnames', 'adapter-defaults', 'swallow', 'git-timeout', 'guard-parity']);
+const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'layers', 'timeouts', 'envnames', 'adapter-defaults', 'swallow', 'git-timeout', 'guard-parity', 'agent-caps']);
 const NON_STRICT = {};
 const isStrict = rule => STRICT.has('1') || STRICT.has(rule) || FAIL_MODE.has(rule);
 const report = (t, rule, violations, strict = isStrict(rule)) => {
@@ -1014,4 +1016,104 @@ test('structure[guard-parity]: the rule fails by default (FAIL_MODE) and checkGu
   assert.deepEqual(checkGuardParity([{ dir: 'guards/global/x', files: ['GUARD.md'] }]), ['guards/global/x: missing *.test.mjs']);
   assert.deepEqual(checkGuardParity([{ dir: 'guards/global/x', files: ['x.test.mjs'] }]), ['guards/global/x: missing GUARD.md']);
   assert.throws(() => report({ diagnostic() {} }, 'guard-parity', ['guards/global/x: missing *.test.mjs']), /structure\[guard-parity\]: 1 violation\(s\)/);
+});
+
+const TOOL_CAP_GUARDS = [
+  'guards/global/tool-cap-block/check.mjs',
+  'guards/global/tool-cap-warn/check.mjs',
+  'guards/global/tool-call-inject/check.mjs',
+];
+
+const promptAgentDefs = () => {
+  const out = [];
+  const walk = rel => {
+    const abs = resolve(root, rel);
+    if (!existsSync(abs)) return;
+    for (const entry of readdirSync(abs, { withFileTypes: true })) {
+      const child = `${rel}/${entry.name}`;
+      if (child === 'prompts/archive') continue;
+      if (entry.isDirectory()) walk(child);
+      else if (entry.name.endsWith('.md') && rel.endsWith('/agents')) {
+        const { fm } = parseFrontmatter(readFileSync(resolve(root, child), 'utf8'));
+        const name = typeof fm?.name === 'string' ? fm.name.trim() : '';
+        out.push({ file: child, name });
+      }
+    }
+  };
+  walk('prompts');
+  return out.sort((a, b) => a.file.localeCompare(b.file));
+};
+
+const parseCapGuard = text => {
+  const capsMatch = text.match(/const\s+CAPS\s*=\s*\{([\s\S]*?)\};/);
+  const defMatch = text.match(/const\s+DEFAULT_CAP\s*=\s*(\d+)\s*;/);
+  if (!capsMatch || !defMatch) return null;
+  const caps = {};
+  for (const m of capsMatch[1].matchAll(/(?:'([^']+)'|"([^"]+)"|([A-Za-z0-9_-]+))\s*:\s*(-?\d+)/g)) {
+    const key = m[1] ?? m[2] ?? m[3];
+    caps[key] = Number(m[4]);
+  }
+  return { caps, defaultCap: Number(defMatch[1]) };
+};
+
+const checkAgentCaps = ({ promptAgents, workerRoles, guardSources }) => {
+  const bad = [];
+  const required = new Set(workerRoles);
+  for (const { file, name } of promptAgents) {
+    if (!name) bad.push(`${file}: missing frontmatter name`);
+    else required.add(name);
+  }
+  const parsed = [];
+  for (const [path, text] of guardSources) {
+    const spec = parseCapGuard(text);
+    if (!spec || !Number.isInteger(spec.defaultCap) || spec.defaultCap <= 0) {
+      bad.push(`${path}: unreadable CAPS or DEFAULT_CAP`);
+      continue;
+    }
+    parsed.push([path, spec]);
+    for (const name of [...required].sort()) {
+      const cap = spec.caps[name];
+      if (!Object.hasOwn(spec.caps, name) || !Number.isInteger(cap) || cap <= 0) {
+        bad.push(`${path}: missing explicit cap for agent "${name}"`);
+      }
+    }
+  }
+  if (parsed.length > 1) {
+    const [basePath, base] = parsed[0];
+    for (const [path, spec] of parsed.slice(1)) {
+      if (spec.defaultCap !== base.defaultCap) {
+        bad.push(`${path}: DEFAULT_CAP (${spec.defaultCap}) differs from ${basePath} (${base.defaultCap})`);
+      }
+      const keys = new Set([...Object.keys(base.caps), ...Object.keys(spec.caps)]);
+      for (const k of [...keys].sort()) {
+        if (spec.caps[k] !== base.caps[k]) {
+          bad.push(`${path}: CAPS["${k}"] (${spec.caps[k]}) differs from ${basePath} (${base.caps[k]})`);
+        }
+      }
+    }
+  }
+  return bad;
+};
+
+test('structure[agent-caps]: every prompt-defined agent and worker role has an explicit, consistent cap across tool-cap guards', t => {
+  const workerRoles = Object.entries(ROLE_MODES).filter(([, m]) => m === 'worker').map(([r]) => r);
+  const guardSources = TOOL_CAP_GUARDS.map(p => [p, readFileSync(resolve(root, p), 'utf8')]);
+  report(t, 'agent-caps', checkAgentCaps({ promptAgents: promptAgentDefs(), workerRoles, guardSources }));
+});
+
+test('structure[agent-caps]: the rule fails by default (FAIL_MODE) and checkAgentCaps flags omissions and cross-guard drift', () => {
+  assert.ok(FAIL_MODE.has('agent-caps'), 'agent-caps must be in FAIL_MODE');
+  const g1 = "const CAPS = { a: 50, b: 60 };\nconst DEFAULT_CAP = 60;\n";
+  const g2 = "const CAPS = { a: 50, b: 60 };\nconst DEFAULT_CAP = 60;\n";
+  const gDrift = "const CAPS = { a: 50 };\nconst DEFAULT_CAP = 60;\n";
+  assert.deepEqual(checkAgentCaps({ promptAgents: [{ file: 'prompts/agents/a.md', name: 'a' }], workerRoles: ['b'], guardSources: [['g1', g1], ['g2', g2]] }), []);
+  assert.deepEqual(
+    checkAgentCaps({ promptAgents: [{ file: 'prompts/agents/new-agent.md', name: 'new-agent' }], workerRoles: [], guardSources: [['g1', g1]] }),
+    ['g1: missing explicit cap for agent "new-agent"'],
+  );
+  assert.deepEqual(
+    checkAgentCaps({ promptAgents: [{ file: 'prompts/agents/a.md', name: 'a' }], workerRoles: [], guardSources: [['g1', g1], ['g2', gDrift]] }),
+    ['g2: CAPS["b"] (undefined) differs from g1 (60)'],
+  );
+  assert.throws(() => report({ diagnostic() {} }, 'agent-caps', ['g1: missing explicit cap for agent "new-agent"']), /structure\[agent-caps\]: 1 violation\(s\)/);
 });
