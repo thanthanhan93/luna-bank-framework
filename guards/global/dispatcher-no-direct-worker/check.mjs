@@ -1,4 +1,4 @@
-// PreToolUse Bash guard: blocks a registered dispatcher from starting implementer or reviewer workers directly via orca orchestration worker-start. Used by: guard dispatcher.
+// PreToolUse Bash guard: blocks a registered dispatcher from starting implementer workers directly via orca orchestration worker-start. Used by: guard dispatcher.
 import { readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 const DOUBLE_QUOTE_ESCAPES = new Set(['"', '\\', '$', '`', '\n', '\r']);
 const HEREDOC_RE = /^(-?)[ \t]*(?:'([^']+)'|"([^"]+)"|\\([^\s;&|<>]+)|([A-Za-z_][A-Za-z0-9_-]*))/;
 const HEREDOC_TOKEN_RE = /^__HEREDOC_(\d+)__$/;
-const DIRECT_WORKER_ROLE_RE = /prompts\/agents\/(implementer|reviewer)\.md/i;
+const DIRECT_WORKER_ROLE_RE = /prompts\/agents\/implementer\.md/i;
 const LEAD_CMD_RE = /prompts\/commands\/lead\/SKILL\.md/i;
 const LEAD_SLASH_RE = /^[ \t]*\/lead[ \t]+[a-z0-9][a-z0-9_-]*/im;
 const ENV_ASSIGN_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
@@ -218,7 +218,7 @@ export default function check(event) {
     if (!spec.readable) continue;
 
     if (isDirectWorkerSpec(spec.text)) {
-      return { fire: true, detail: 'dispatcher cannot start implementer or reviewer workers directly' };
+      return { fire: true, detail: 'dispatcher cannot start implementer workers directly' };
     }
   }
 

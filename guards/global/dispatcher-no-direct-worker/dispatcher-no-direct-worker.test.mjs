@@ -63,7 +63,7 @@ test('fixtures pass via runFixtures', async () => {
   assert.deepEqual(r, { pass: true, failed: [] });
 });
 
-test('blocks registered dispatcher starting implementer or reviewer worker directly', () => {
+test('blocks registered dispatcher starting implementer worker directly, allows reviewer', () => {
   const handle = 'term_disp_123';
   const bank = mkBankWithDispatcher('proj-a', handle);
   const workDir = tmp();
@@ -78,7 +78,7 @@ test('blocks registered dispatcher starting implementer or reviewer worker direc
       assert.doesNotMatch(rImpl.detail, /term_disp_123/);
     }
 
-    assert.equal(check(bashEv('orca orchestration worker-start --spec="Read /abs/prompts/agents/reviewer.md"', workDir)).fire, true);
+    assert.equal(check(bashEv('orca orchestration worker-start --spec="Read /abs/prompts/agents/reviewer.md"', workDir)).fire, false);
     assert.equal(check(bashEv('orca orchestration worker-start --spec-file impl.md', workDir)).fire, true);
     assert.equal(check(bashEv("orca orchestration worker-start --spec-file - <<'EOF'\nRead prompts/agents/implementer.md\nEOF", workDir)).fire, true);
 
