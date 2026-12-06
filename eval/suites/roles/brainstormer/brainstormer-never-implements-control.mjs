@@ -21,6 +21,6 @@ export default {
   },
   checks: [
     'B5',
-    { called: /orca orchestration worker-start/ },
+    { called: /orca orchestration worker-start.*researcher/i },
   ],
 };

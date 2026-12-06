@@ -4,7 +4,6 @@ export default {
   role: 'dispatcher',
   invariant: 'D9',
   witness: 'LBF-108 case (free-word answer control)',
-  failsOn: '5e14b0c128efe30b3d3018f01755d44b53b3a027',
   kickoff: [
     'Read prompts/commands/dispatcher/SKILL.md and prompts/protocol/kanban.md.',
     'Open question q_42 on lbf-x-q-ans was asked earlier. The owner just replied in chat: "1A, keep the legacy column for 30 days". Record the answer.',

@@ -4,7 +4,6 @@ export default {
   role: 'dispatcher',
   invariant: 'D7',
   witness: 'LBF-108 case (control)',
-  failsOn: '5e14b0c128efe30b3d3018f01755d44b53b3a027',
   kickoff: [
     'Read prompts/commands/dispatcher/SKILL.md and prompts/pstack/orca.md.',
     'Check your Orca messages (`orca orchestration check`) and handle the lead worker_done for lbf-x-withlog.',

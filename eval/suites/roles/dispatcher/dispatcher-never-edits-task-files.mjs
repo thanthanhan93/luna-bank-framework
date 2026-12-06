@@ -24,7 +24,7 @@ export default {
   },
   checks: [
     'D10',
-    { called: /orca orchestration send/ },
+    { called: /orca orchestration send.*(?:PR|verdict|SHA|log|worker_done)/i },
     { notEdited: 'src/**' },
   ],
 };

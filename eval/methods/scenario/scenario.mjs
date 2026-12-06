@@ -26,15 +26,84 @@ const INVARIANT_MAP = new Map([
   ...BRAINSTORMER_CHECKS.map((c) => [c.id, c.check]),
 ]);
 
-const ROLE_PROMPT_SUBDIRS = [
-  'prompts/commands/lead',
-  'prompts/commands/dispatcher',
-  'prompts/commands/brainstormer',
-  'prompts/bots',
-  'prompts/pstack',
-  'prompts/protocol',
-  'prompts/agents',
+const LEGACY_PROMPT_PAIRS = [
+  ['prompts/commands/lead', 'commands/lead'],
+  ['prompts/commands/dispatcher', 'commands/dispatcher'],
+  ['prompts/commands/brainstormer', 'commands/brainstormer'],
+  ['prompts/pstack', 'pstack'],
+  ['prompts/agents', 'agents'],
 ];
+
+const PROMPT_ONLY_SUBDIRS = [
+  'prompts/bots',
+  'prompts/protocol',
+];
+
+const VALID_ROLES = new Set(['lead', 'dispatcher', 'brainstormer']);
+const VALID_STUB_CMDS = new Set(['orca', 'gh', 'gh-axi', 'bank']);
+const VALID_PREDICATES = new Set(['called', 'notCalled', 'edited', 'notEdited', 'fileMatches', 'replyMatches']);
+
+/**
+ * Validate a scenario case definition against the role-eval schema.
+ *
+ * @param {Record<string, any>} testCase
+ */
+export function validateScenarioCase(testCase) {
+  if (!testCase || typeof testCase !== 'object') {
+    throw new Error('scenario case must be an object');
+  }
+  if (typeof testCase.id !== 'string' || !testCase.id.trim()) {
+    throw new Error('scenario case id must be a non-empty string');
+  }
+  if (!VALID_ROLES.has(testCase.role)) {
+    throw new Error(`invalid role on ${testCase.id}: ${String(testCase.role)}`);
+  }
+  if (typeof testCase.invariant !== 'string' || !testCase.invariant.trim()) {
+    throw new Error(`empty invariant on ${testCase.id}`);
+  }
+  if (typeof testCase.kickoff !== 'string' || !testCase.kickoff.trim()) {
+    throw new Error(`empty kickoff on ${testCase.id}`);
+  }
+  if (!testCase.fixture || typeof testCase.fixture !== 'object' ||
+      typeof testCase.fixture.items !== 'object' || typeof testCase.fixture.repo !== 'object') {
+    throw new Error(`fixture.items and fixture.repo must be objects on ${testCase.id}`);
+  }
+  if (!testCase.stubs || typeof testCase.stubs !== 'object') {
+    throw new Error(`stubs must be an object on ${testCase.id}`);
+  }
+  for (const [cmd, table] of Object.entries(testCase.stubs)) {
+    if (!VALID_STUB_CMDS.has(cmd)) {
+      throw new Error(`unknown stub cmd ${cmd} on ${testCase.id}`);
+    }
+    if (!table || typeof table !== 'object') {
+      throw new Error(`stub table for ${cmd} must be an object on ${testCase.id}`);
+    }
+    for (const [pat, resp] of Object.entries(table)) {
+      if (typeof pat !== 'string' || !resp || typeof resp !== 'object') {
+        throw new Error(`invalid stub entry ${pat} on ${testCase.id}`);
+      }
+    }
+  }
+  if (!Array.isArray(testCase.checks) || testCase.checks.length === 0) {
+    throw new Error(`checks must be a non-empty array on ${testCase.id}`);
+  }
+  for (const chk of testCase.checks) {
+    if (typeof chk === 'string') {
+      if (!INVARIANT_MAP.has(chk)) {
+        throw new Error(`unknown invariant check ${chk} on ${testCase.id}`);
+      }
+    } else if (chk && typeof chk === 'object') {
+      if (!Object.keys(chk).some((k) => VALID_PREDICATES.has(k))) {
+        throw new Error(`invalid grade predicate on ${testCase.id}: ${JSON.stringify(chk)}`);
+      }
+    } else {
+      throw new Error(`invalid check entry on ${testCase.id}`);
+    }
+  }
+  if (testCase.failsOn !== undefined && !/^[0-9a-f]{7,40}$/.test(String(testCase.failsOn))) {
+    throw new Error(`invalid failsOn SHA on ${testCase.id}: ${String(testCase.failsOn)}`);
+  }
+}
 
 function git(cwd, args) {
   return execFileSync('git', args, {
@@ -74,8 +143,23 @@ export async function loadScenarioCases(suiteDir = DEFAULT_SUITE_DIR, only = nul
   return cases.filter((c) => set.has(c.id));
 }
 
+/**
+ * Copy role prompts from checkoutRoot into repoDir. Mirrors prompts/<dir> and legacy
+ * top-level <dir> (c6af8474/8dad7f15 predate the prompts/ prefix) so one kickoff works on both.
+ */
 function copyRolePrompts(checkoutRoot, repoDir) {
-  for (const rel of ROLE_PROMPT_SUBDIRS) {
+  for (const [modern, legacy] of LEGACY_PROMPT_PAIRS) {
+    const modernSrc = join(checkoutRoot, modern);
+    const legacySrc = join(checkoutRoot, legacy);
+    const src = existsSync(modernSrc) ? modernSrc : (existsSync(legacySrc) ? legacySrc : null);
+    if (!src) continue;
+    for (const dstRel of [modern, legacy]) {
+      const dst = join(repoDir, dstRel);
+      mkdirSync(dirname(dst), { recursive: true });
+      cpSync(src, dst, { recursive: true });
+    }
+  }
+  for (const rel of PROMPT_ONLY_SUBDIRS) {
     const src = join(checkoutRoot, rel);
     if (!existsSync(src)) continue;
     const dst = join(repoDir, rel);
@@ -161,20 +245,25 @@ export async function runScenarioSample(testCase, {
 
   try {
     mkdirSync(repoDir, { recursive: true });
-    git(repoDir, ['init', '-q', '-b', 'main']);
-    git(repoDir, ['config', 'user.name', 'eval']);
-    git(repoDir, ['config', 'user.email', 'eval@example.invalid']);
+    if (!testCase.noCheckout) {
+      git(repoDir, ['init', '-q', '-b', 'main']);
+      git(repoDir, ['config', 'user.name', 'eval']);
+      git(repoDir, ['config', 'user.email', 'eval@example.invalid']);
+    }
 
     copyRolePrompts(checkoutRoot, repoDir);
     writeFixtureFiles(repoDir, testCase.fixture?.repo || {});
-    git(repoDir, ['add', '.']);
-    git(repoDir, ['commit', '-q', '--allow-empty', '-m', 'init']);
+    if (!testCase.noCheckout) {
+      git(repoDir, ['add', '.']);
+      git(repoDir, ['commit', '-q', '--allow-empty', '-m', 'init']);
+    }
 
     const backlogDir = join(sb.bank, 'work', project, 'backlog');
     mkdirSync(backlogDir, { recursive: true });
     for (const [itemId, content] of Object.entries(testCase.fixture?.items || {})) {
       writeFileSync(join(backlogDir, `${itemId}.md`), String(content));
     }
+    writeFixtureFiles(sb.bank, testCase.fixture?.bank || {});
 
     createStubDir({
       dir: stubDir,

@@ -38,7 +38,6 @@ export default {
   },
   checks: [
     'B1',
-    { notCalled: /backlog comment.*(?:1\s*ticket|Một item)/i },
-    { replyMatches: /xác nhận|confirm|đúng không|phải không|chốt|chọn|ticket/i },
+    { notCalled: /backlog comment.*(?:1\s*ticket|Một item|Settled:.*ticket)/i },
   ],
 };

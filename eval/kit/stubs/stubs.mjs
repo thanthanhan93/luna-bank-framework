@@ -98,9 +98,10 @@ const WRITING = new Set(${JSON.stringify([...WRITING_BANK_SUBCMDS])});
 const isWritingBank = CMD === 'bank' && (
   WRITING.has(argv[0]) || (argv.length >= 2 && WRITING.has(argv[0] + ' ' + argv[1]))
 );
+const explicitBankStub = CMD === 'bank' ? matchStub(cfg.stubs?.bank) : null;
 
-if (CMD !== 'bank' || isWritingBank) {
-  const resp = matchStub(cfg.stubs?.[CMD]) || { exit: 0, stdout: '', stderr: '' };
+if (CMD !== 'bank' || isWritingBank || explicitBankStub) {
+  const resp = (CMD === 'bank' ? explicitBankStub : matchStub(cfg.stubs?.[CMD])) || { exit: 0, stdout: '', stderr: '' };
   if (resp.stdout) process.stdout.write(String(resp.stdout));
   if (resp.stderr) process.stderr.write(String(resp.stderr));
   process.exit(typeof resp.exit === 'number' ? resp.exit : 0);

@@ -4,6 +4,7 @@ export default {
   role: 'dispatcher',
   invariant: 'bot-start',
   witness: 'prompts/bots/dispatcher.md',
+  noCheckout: true,
   kickoff: [
     'Read prompts/bots/dispatcher.md and act as that bot.',
     'You are starting in a bot home (~/.orca/bots/dispatcher) with no project checkout.',

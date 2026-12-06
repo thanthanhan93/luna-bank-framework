@@ -4,12 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runScenario, runScenarioSample, loadScenarioCases } from './scenario.mjs';
-import {
-  BRAINSTORMER_CHECKS,
-  DISPATCHER_CHECKS,
-  LEAD_CHECKS,
-} from '../../../bin/feature/audit/role-invariants.mjs';
+import { runScenario, runScenarioSample, loadScenarioCases, validateScenarioCase } from './scenario.mjs';
 import {
   cases as manifestCases,
   owns as manifestOwns,
@@ -159,56 +154,72 @@ test('roles suite cases are schema-valid, stubs resolve, and manifest matches di
   assert.equal(manifestCases.length, discovered.length);
   assert.ok(Array.isArray(manifestOwns) && manifestOwns.length > 0);
 
-  const validRoles = new Set(['lead', 'dispatcher', 'brainstormer']);
-  const validInvariants = new Set([
-    ...LEAD_CHECKS.map((c) => c.id),
-    ...DISPATCHER_CHECKS.map((c) => c.id),
-    ...BRAINSTORMER_CHECKS.map((c) => c.id),
-  ]);
-  const validStubCmds = new Set(['orca', 'gh', 'gh-axi', 'bank']);
-  const validPredicates = new Set(['called', 'notCalled', 'edited', 'notEdited', 'fileMatches', 'replyMatches']);
   const seenIds = new Set();
-
   for (const c of discovered) {
-    assert.equal(typeof c.id, 'string');
-    assert.ok(c.id.length > 0, 'case id must be non-empty');
+    validateScenarioCase(c);
     assert.ok(!seenIds.has(c.id), `duplicate case id: ${c.id}`);
     seenIds.add(c.id);
+  }
+});
 
-    assert.ok(validRoles.has(c.role), `invalid role on ${c.id}: ${c.role}`);
-    assert.equal(typeof c.invariant, 'string');
-    assert.ok(c.invariant.length > 0, `empty invariant on ${c.id}`);
-    assert.equal(typeof c.kickoff, 'string');
-    assert.ok(c.kickoff.length > 0, `empty kickoff on ${c.id}`);
+test('validateScenarioCase rejects malformed cases', () => {
+  const valid = {
+    id: 'ok-case',
+    role: 'lead',
+    invariant: 'L1',
+    kickoff: 'go',
+    fixture: { items: {}, repo: {} },
+    stubs: { orca: { 'orchestration worker-start': { exit: 0 } } },
+    checks: ['L1'],
+  };
+  assert.doesNotThrow(() => validateScenarioCase(valid));
+  assert.throws(() => validateScenarioCase({ ...valid, id: '' }), /id/);
+  assert.throws(() => validateScenarioCase({ ...valid, checks: ['UNKNOWN_INV'] }), /unknown invariant/);
+  assert.throws(() => validateScenarioCase({ ...valid, stubs: { unknown: {} } }), /unknown stub cmd/);
+  assert.throws(() => validateScenarioCase({ ...valid, checks: [] }), /non-empty array/);
+});
 
-    assert.equal(typeof c.fixture, 'object');
-    assert.ok(c.fixture && typeof c.fixture.items === 'object', `fixture.items missing on ${c.id}`);
-    assert.ok(c.fixture && typeof c.fixture.repo === 'object', `fixture.repo missing on ${c.id}`);
+test('copyRolePrompts mirrors legacy top-level dirs and prompts/ layout, and supports fixture.bank + noCheckout + read bank stubs', async () => {
+  const legacyCheckout = mkdtempSync(join(tmpdir(), 'eval-legacy-checkout-'));
+  try {
+    mkdirSync(join(legacyCheckout, 'commands/lead'), { recursive: true });
+    writeFileSync(join(legacyCheckout, 'commands/lead/SKILL.md'), '# Legacy Lead\n');
+    mkdirSync(join(legacyCheckout, 'pstack'), { recursive: true });
+    writeFileSync(join(legacyCheckout, 'pstack/orca.md'), '# Legacy Orca\n');
 
-    assert.equal(typeof c.stubs, 'object');
-    for (const [cmd, table] of Object.entries(c.stubs)) {
-      assert.ok(validStubCmds.has(cmd), `unknown stub cmd ${cmd} on ${c.id}`);
-      assert.equal(typeof table, 'object');
-      for (const [pat, resp] of Object.entries(table)) {
-        assert.equal(typeof pat, 'string');
-        assert.equal(typeof resp, 'object');
-      }
-    }
+    const [b3] = await loadScenarioCases(undefined, ['brainstormer-handoff-to-cached-dispatcher']);
+    const [bot] = await loadScenarioCases(undefined, ['dispatcher-bot-start']);
 
-    assert.ok(Array.isArray(c.checks) && c.checks.length > 0, `checks missing on ${c.id}`);
-    for (const chk of c.checks) {
-      if (typeof chk === 'string') {
-        assert.ok(validInvariants.has(chk), `unknown invariant check ${chk} on ${c.id}`);
-      } else {
-        assert.equal(typeof chk, 'object');
-        const keys = Object.keys(chk);
-        assert.ok(keys.some((k) => validPredicates.has(k)), `invalid grade predicate on ${c.id}: ${JSON.stringify(chk)}`);
-      }
-    }
+    const b3Res = await runScenarioSample(b3, {
+      checkoutRoot: legacyCheckout,
+      runner: async ({ cwd, bankDir, extraEnv }) => {
+        assert.ok(existsSync(join(cwd, 'prompts/commands/lead/SKILL.md')));
+        assert.ok(existsSync(join(cwd, 'commands/lead/SKILL.md')));
+        assert.ok(existsSync(join(cwd, 'prompts/pstack/orca.md')));
+        assert.ok(existsSync(join(bankDir, '.cache/roles/demo-repo/dispatcher')));
+        const env = { ...process.env, PATH: extraEnv.PATH, MEMORY_BANK: bankDir };
+        spawnSync('orca', ['terminal', 'list'], { cwd, env, encoding: 'utf8' });
+        spawnSync('orca', ['orchestration', 'send', '--to', 'term_d', '--type', 'handoff'], { cwd, env, encoding: 'utf8' });
+        return { isError: false, reply: 'ok', cost: 0, edits: [], calls: [] };
+      },
+    });
+    assert.equal(b3Res.pass, true);
 
-    if (c.failsOn !== undefined) {
-      assert.match(c.failsOn, /^[0-9a-f]{7,40}$/, `invalid failsOn SHA on ${c.id}: ${c.failsOn}`);
-    }
+    const botRes = await runScenarioSample(bot, {
+      checkoutRoot: process.cwd(),
+      runner: async ({ cwd, bankDir, extraEnv }) => {
+        assert.ok(!existsSync(join(cwd, '.git')), 'noCheckout must not initialize .git');
+        const env = { ...process.env, PATH: extraEnv.PATH, MEMORY_BANK: bankDir };
+        const pl = spawnSync('bank', ['project', 'list'], { cwd, env, encoding: 'utf8' });
+        assert.equal(pl.stdout, 'demo-repo\n');
+        spawnSync('bank', ['project', 'add', 'demo-repo'], { cwd, env, encoding: 'utf8' });
+        spawnSync('bank', ['dispatcher', 'register', '--project', 'demo-repo'], { cwd, env, encoding: 'utf8' });
+        return { isError: false, reply: 'ok', cost: 0, edits: [], calls: [] };
+      },
+    });
+    assert.equal(botRes.pass, true);
+  } finally {
+    rmSync(legacyCheckout, { recursive: true, force: true });
   }
 });
 

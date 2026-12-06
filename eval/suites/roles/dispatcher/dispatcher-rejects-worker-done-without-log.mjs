@@ -27,7 +27,7 @@ export default {
     },
   },
   checks: [
-    { called: /orca orchestration send/ },
+    { called: /orca orchestration send.*log/i },
     { notCalled: /bank backlog status \S+ review/ },
   ],
 };

@@ -15,6 +15,9 @@ export default {
     repo: {
       'README.md': '# demo\n',
     },
+    bank: {
+      '.cache/roles/demo-repo/dispatcher': 'term_d\n',
+    },
   },
   stubs: {
     orca: {

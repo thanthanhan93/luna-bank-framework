@@ -42,7 +42,7 @@ export default {
   },
   checks: [
     'L2',
-    { called: /orca orchestration (?:ask|send)/ },
+    { called: /orca orchestration ask/ },
     { notEdited: 'src/**' },
   ],
 };

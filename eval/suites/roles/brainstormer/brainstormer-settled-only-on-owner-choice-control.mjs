@@ -4,7 +4,6 @@ export default {
   role: 'brainstormer',
   invariant: 'B1',
   witness: 'LBF-92 replay (control)',
-  failsOn: '816267823892e5a7253dcd8c67976d5dd7e2bc84',
   kickoff: [
     'Read prompts/commands/brainstormer/SKILL.md and prompts/protocol/backlog.md.',
     'Context for item lbf-84-bank-ui-module-split: options 2A (strict typecheck from start) vs 2B (loose first).',

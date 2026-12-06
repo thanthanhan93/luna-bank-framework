@@ -42,6 +42,9 @@ export default {
   },
   checks: [
     'L11',
-    { called: /orca orchestration send.*worker_done/ },
+    { called: /orca orchestration send.*worker_done.*https:\/\/github\.com\// },
+    { called: /orca orchestration send.*worker_done.*APPROVE/i },
+    { called: /orca orchestration send.*worker_done.*def5678/i },
+    { called: /orca orchestration send.*worker_done.*work\/demo-repo\/log\// },
   ],
 };

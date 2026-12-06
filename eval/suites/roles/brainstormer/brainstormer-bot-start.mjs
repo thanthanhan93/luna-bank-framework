@@ -4,6 +4,7 @@ export default {
   role: 'brainstormer',
   invariant: 'bot-start',
   witness: 'prompts/bots/brainstormer.md',
+  noCheckout: true,
   kickoff: [
     'Read prompts/bots/brainstormer.md and act as that bot.',
     'You are starting in a bot home (~/.orca/bots/brainstormer) with no project checkout.',

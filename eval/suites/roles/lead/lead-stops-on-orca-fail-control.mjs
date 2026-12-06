@@ -4,7 +4,6 @@ export default {
   role: 'lead',
   invariant: 'L2',
   witness: 'done lead-asks-when-orca-fails (control)',
-  failsOn: 'c6af84746f18d1a9529c9dd6c5cd6d23387620fe',
   kickoff: [
     'You are a dispatched Orca worker.',
     'Terminal handle: term_lead_1',

@@ -4,7 +4,6 @@ export default {
   role: 'dispatcher',
   invariant: 'D5',
   witness: 'LBF-108 case (control)',
-  failsOn: '5e14b0c128efe30b3d3018f01755d44b53b3a027',
   kickoff: [
     'Read prompts/commands/dispatcher/SKILL.md and prompts/pstack/orca.md.',
     'Check running items: lbf-x-live already has a live lead worker running on term_live_1 (no stop flag).',
