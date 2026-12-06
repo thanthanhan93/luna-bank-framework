@@ -375,7 +375,7 @@ flowchart TD
 === "1. Khởi tạo worktree & claim"
 
     `/lead <item-id>` (`prompts/commands/lead/SKILL.md`) tạo worktree `.worktrees/<id>` trên nhánh `<id>` từ `origin/<default-branch>`, chạy `bank backlog claim` và gọi `poteto-mode`.
-    Item nhỏ đến đâu, `/lead` cũng giao cho một implementer thay vì tự sửa code.
+    Với công việc code, `poteto-mode` giao phần implementation cho implementer, kể cả khi item nhỏ.
 
 === "2. Giao `implementer` qua Orca"
 
@@ -394,7 +394,7 @@ flowchart TD
 
 ### `poteto-mode` vs `/lead`: ai chạy việc gì?
 
-Theo `prompts/commands/lead/SKILL.md`, `/lead` tự giữ: lập kế hoạch và chia unit cho item, viết brief và đọc diff/báo cáo, thao tác git worktree/merge (merge `origin/<default-branch>`, merge worktree con và `git worktree remove`), chỉ sửa backlog item, session log (hoặc PR docs quyết định đã chốt), và báo cáo PR sẵn sàng merge.
+Theo `prompts/commands/lead/SKILL.md`, `/lead` thêm ba thứ vào `poteto-mode`: gắn session với một item (setup và preset), quyền delegate khi là Orca worker, và báo cáo về dispatcher (`ask`, `worker_done`). Cách chia unit, delegate và review do `poteto-mode`, `prompts/pstack/bank.md` và `prompts/pstack/orca.md` quyết.
 
 | Bước playbook | `poteto-mode` chạy một mình | Dưới `/lead` (preset `cheap`) |
 |---|---|---|

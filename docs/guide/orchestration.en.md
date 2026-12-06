@@ -35,7 +35,7 @@
     ---
 
     Each backlog item has one **lead** in its own Orca session that splits units, starts helper workers, and waits for all of them to settle before sending `worker_done`.
-    The lead only edits the backlog item, session log, settled-decision docs PRs, and branch merges; it never codes product units.
+    The lead runs its item through `poteto-mode`, which delegates code to implementers; the lead reports to the dispatcher.
 
 -   :material-folder-multiple-outline:{ .lg } **Worktrees & Backlog items**
 
@@ -249,7 +249,7 @@ If `orca orchestration worker-start` fails, the lead asks the dispatcher session
 === "1. Lead receives the item"
 
     The lead's spec starts with `Read <worker-md> before anything else.`, then `/lead <id>` (`<worker-md>` must be an existing absolute path; `prompts/commands/lead/SKILL.md` owns the lead workflow).
-    The lead may only edit the backlog item, its session log, settled-decision docs PRs, and git merges of child branches or the default branch into the item branch plus removing child worktrees.
+    The lead follows `poteto-mode` and its bank and Orca extensions to split, delegate and review the work.
 
 === "2. Dispatch helpers & reply"
 

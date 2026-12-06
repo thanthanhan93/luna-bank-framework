@@ -35,7 +35,7 @@
     ---
 
     Mỗi backlog item có một **lead** chạy trên session Orca riêng để chia unit, gọi helper worker và chờ tất cả lắng xuống trước khi gửi `worker_done`.
-    Lead chỉ sửa backlog item, session log, docs PR đã chốt và thao tác merge nhánh; không tự code sản phẩm.
+    Lead chạy item qua `poteto-mode`, nơi giao code cho implementer; lead báo cáo về dispatcher.
 
 -   :material-folder-multiple-outline:{ .lg } **Worktree & Backlog item**
 
@@ -249,7 +249,7 @@ Nếu `orca orchestration worker-start` thất bại, lead gửi `ask` lên sess
 === "1. Lead nhận item"
 
     Spec của lead mở đầu bằng `Read <worker-md> before anything else.` rồi `/lead <id>` (`<worker-md>` là đường dẫn tuyệt đối tồn tại thật; `prompts/commands/lead/SKILL.md` giữ quy trình của lead).
-    Lead chỉ được sửa backlog item, session log, docs PR đã chốt và thực hiện thao tác git merge nhánh con / nhánh mặc định vào nhánh item rồi xóa worktree con.
+    Lead theo `poteto-mode` cùng các extension bank và Orca để chia, giao và review công việc.
 
 === "2. Giao helper & kiểm tra"
 

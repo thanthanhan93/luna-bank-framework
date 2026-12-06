@@ -375,7 +375,7 @@ flowchart TD
 === "1. Worktree setup & claim"
 
     `/lead <item-id>` (`prompts/commands/lead/SKILL.md`) creates `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>`, runs `bank backlog claim`, and invokes `poteto-mode`.
-    However small the item, `/lead` hands it to an implementer instead of coding it.
+    For code work, `poteto-mode` delegates implementation to an implementer, even for a small item.
 
 === "2. Dispatching `implementer` via Orca"
 
@@ -394,7 +394,7 @@ flowchart TD
 
 ### `poteto-mode` vs `/lead`: who runs what
 
-Per `prompts/commands/lead/SKILL.md`, `/lead` keeps for itself: planning and splitting the item into units, writing briefs and reviewing diffs, git worktree/merge operations (`origin/<default-branch>` and child worktree merges plus `git worktree remove`), editing only the backlog item and session log (or a settled-decision docs PR, never task code), and reporting the merge-ready PR.
+Per `prompts/commands/lead/SKILL.md`, `/lead` adds three things to `poteto-mode`: binding the session to one item (setup and preset), the right to delegate as an Orca worker, and reporting to the dispatcher (`ask`, `worker_done`). How units are split, delegated and reviewed stays with `poteto-mode`, `prompts/pstack/bank.md` and `prompts/pstack/orca.md`.
 
 | Playbook step | `poteto-mode` alone | Under `/lead` (`cheap` preset) |
 |---|---|---|

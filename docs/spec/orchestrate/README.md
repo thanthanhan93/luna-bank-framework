@@ -114,7 +114,7 @@ Trigger/Input: an implementer diff.
 | diff | normal | an independent reviewer that did not write it returns `VERDICT: APPROVE \| CHANGES \| REJECT` and `REVIEWED: <base-sha>..<head-sha>` (`prompts/agents/reviewer.md:28-29`) after implementer `COMMIT: <sha>` / `TESTS: pass \| fail` (`prompts/agents/implementer.md:34-35`), before `worker_done` or PR | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch; `prompts/agents/reviewer.md:28-29`; `prompts/agents/implementer.md:34-35` |
 | diff | `prompts/protocol/dispatch.md` routes `reviewer` to another CLI | Orca reviewer worker with `prompts/agents/reviewer.md` and the `reviewer` row | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch; `prompts/protocol/dispatch.md` |
 | unit | fails review twice | implementer re-run via Orca on the `escalation` row | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
-| unit | a blocking finding survives the escalation round | lead stops the unit and reports it blocked with the finding and evidence; the owner chooses another round, a narrower PR, or closing | none | prompt: `prompts/commands/lead/SKILL.md` § Dispatch and edits |
+| unit | a blocking finding survives the escalation round | lead stops the unit and reports it blocked with the finding and evidence; the owner chooses another round, a narrower PR, or closing | none | prompt: `prompts/pstack/orca.md` § Review and escalation, `prompts/commands/lead/SKILL.md` § Report to the dispatcher |
 | review gate | no independent reviewer can run | `BLOCKED: independent review` in the todolist; merge-ready stays closed | report names which reviewers ran and which are missing | prompt: pstack poteto-mode `SKILL.md` § Subagents |
 | ledger hook | `dispatch`, `unit:done`, `review`, or `pr:open` event | `appendAction()` records the row with parsed report fields in `meta` to the monthly action ledger | none | code: `bin/feature/ledger-hook.mjs:145-281` |
 
@@ -139,7 +139,7 @@ Trigger/Input: a merge-ready PR.
 |---|---|---|---|---|
 | PR | normal | owner asked before each merge; one approval covers one PR; worktree removed after merge | none | prompt: `prompts/pstack/bank.md` § Bank bridge; `CLAUDE.md` § Orchestration |
 | PR | no owner approval | not merged | PR stays open | prompt: `prompts/pstack/bank.md` § Bank bridge |
-| reversible choice | during the run | default picked, `DEFAULT: <choice> - owner to confirm` comment; all listed once in the final report | none | prompt: `prompts/commands/dispatcher/SKILL.md` steps 8-9, `prompts/commands/lead/SKILL.md` § Dispatch and edits |
+| reversible choice | during the run | default picked, `DEFAULT: <choice> - owner to confirm` comment; all listed once in the final report | none | prompt: `prompts/commands/dispatcher/SKILL.md` steps 8-9, `prompts/commands/lead/SKILL.md` § Report to the dispatcher |
 | merged PR | `backlog sync` runs | linked item moved to `done/` | an open PR keeps the item open | test: bin/feature/backlog-sync.test.mjs "sync: a landing PR merged after link time moves the item to done/ with the Done line and drops link and cache entry"; test: bin/feature/backlog-sync.test.mjs "sync: an open landing PR keeps the item and caches OPEN with the PR number, even beside an older merged one" |
 
 ### 9. Handoff
