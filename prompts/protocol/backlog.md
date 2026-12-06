@@ -46,7 +46,7 @@ Plan: <path>                    # optional
     - Scope: what the item covers and what it leaves out.
     - Unconfirmed: each `inferred` claim the lead verifies before acting on it.
     - Pointers: work doc, gotchas.
-- Commands: create, edit, rename, and move links and item files only through `backlog` commands, except `## Notes` for item context.
+- Commands (which edits go through them: protocol `Backlog item` Change):
   - `show <id>`: bounded read view; displays `<key> <title>` (title alone when unkeyed).
   - `status <id> [<status>] [--intent <s>] [--waits-on <item|condition>] [--measure <id>] [--cause <path:line|PR n>] [--catchable yes|no] [--dispatch <id>] [--comment "<text>"] [--by <author>]`: run by the status mover (`kanban.md` Mover); the owner dragging a Kanban card in `bank ui` (`POST /api/backlog-status`) runs the same code to any status except `done`.
     - `--by` defaults to the session role from the role-map, else `user`; any mover without a role-map entry (including the dispatcher) passes `--by <agent>`.

@@ -70,6 +70,5 @@ Rules:
 - `source` lists the files read when the overview is created or after an `Overview rewrite`; a pointer edit leaves `source` unchanged.
 - Never index the project's other notes in the overview (`bank search` finds them).
 - Session pointer edit (add or replace a verified-wrong pointer):
-  Put the line under its section (create the heading if absent, leave the rest of a legacy overview as is).
-  On replace, also fix every line in that overview naming the old value (Purpose included).
+  Put the line under its section (create the heading if absent, leave the rest of a legacy overview as is); on replace, also follow protocol `Overview note` Change.
   When the other project has no overview and its checkout exists, create it from README (folder = its bank project name).

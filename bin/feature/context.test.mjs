@@ -125,7 +125,7 @@ test('overview quality protocol and knowledge.md template', () => {
   assert.ok(norm.length < SLICE_WARN, `protocol normalised length ${norm.length} >= ${SLICE_WARN} (raw ${o.length})`);
   assert.ok(o.includes(`${bank}/work/<project>/docs/`), 'protocol docs lookup must include bank work/<project>/docs/');
   assert.match(o, /rg -i <terms> docs\//);
-  assert.match(o, /A pointer verified wrong: replace it and fix every line/);
+  assert.match(o, /A pointer verified wrong: replace it and fix every line in that overview naming the old value \(Purpose included\)\./);
   assert.match(o, /`knowledge\/<p>\/overview\.md`[\s\S]*edit the pointer in the same step as the change; p = the project it is about/);
   const gl = run(bank, repo, 'context', 'glossary').stdout;
   assert.match(gl, /^#### Pointer\n\nOne line in an overview note: an alias, a repo path, a docs location, an entry point, or a cross-project Related\./m);
@@ -141,7 +141,7 @@ test('overview quality protocol and knowledge.md template', () => {
   assert.match(gl, /Holds Purpose and pointers only/);
   assert.match(km, /pointer edit leaves `source` unchanged/);
   assert.match(km, /never add a duplicate heading/);
-  assert.match(km, /every line.*old value/);
+  assert.match(km, /follow protocol `Overview note` Change/);
   const lg = readFileSync(fileURLToPath(new URL('../../prompts/protocol/log.md', import.meta.url)), 'utf8');
   assert.match(lg, /CORRECTS <path>: <wrong> -> <right> \(<source>\)/);
   assert.match(lg, /\(bank: <path>\)/);
@@ -153,8 +153,8 @@ test('work doc write rule routes durable docs via knowledge search without requi
   const workDoc = proto.slice(proto.indexOf('### Work doc'));
   const iAsk = workDoc.indexOf('needed after the PR merges?');
   const iYes = workDoc.indexOf('Yes (proposal, report, spec, ADR)');
-  const iWork = workDoc.indexOf('work/<p>/docs/<item-id>/');
-  assert.ok(iAsk >= 0 && iYes > iAsk && iWork > iYes, 'protocol asks post-merge need and routes durable docs before work/<p>/docs/');
+  const iWork = workDoc.indexOf('a glossary `Work doc`');
+  assert.ok(iAsk >= 0 && iYes > iAsk && iWork > iYes, 'protocol asks post-merge need and routes durable docs before glossary Work doc');
   assert.match(workDoc, /`bank search <p> docs`.*owner decisions.*no overview needed/);
   assert.match(workDoc, /repo `docs\/` when it accepts docs PRs, else bank `docs\/<p>\/`/);
   assert.doesNotMatch(workDoc, /overview\.md/);

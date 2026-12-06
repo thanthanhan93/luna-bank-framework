@@ -309,8 +309,10 @@ test('protocol: glossary.md headings follow original layering without tables', (
     { heading: '## Layers', terms: [] },
     { heading: '### Rules: `rules/<scope>/`', prefix: '### Rules: ', level: '####', terms: ['Rule', 'Lesson'] },
     { heading: '### Knowledge: `knowledge/<scope>/`', prefix: '### Knowledge: ', level: '####', terms: ['Knowledge note', 'Explaining fact', 'Overview note', 'Pointer', 'INDEX', 'Invalidate'] },
-    { heading: '### Work: `work/<project>/`', prefix: '### Work: ', level: '####', terms: ['Log', 'Fact', 'Stub', 'Backlog item', 'Item link', 'Item status', 'Work doc'] },
-    { heading: '### Skills: `skills/<scope>/`', prefix: '### Skills: ', level: '####', terms: ['Learned skill'] },
+    { heading: '### Work: `work/<project>/`', prefix: '### Work: ', level: '####', terms: ['Log', 'Fact', 'Stub', 'Backlog item', 'Item link', 'Item status', 'Owner question', 'Work doc'] },
+    { heading: '### Skills: `skills/<scope>/`', prefix: '### Skills: ', level: '####', terms: ['Learned skill', 'Skill: outside the bank'] },
+    { heading: '### Guards: `guards/<scope>/`', prefix: '### Guards: ', level: '####', terms: ['Guard'] },
+    { heading: '## Orchestration', level: '###', terms: ['Dispatcher', 'Item lead', 'Worker', 'Role', 'Preset', 'Status mover'] },
     { heading: '## Shared fields', level: '###', terms: ['Slug', '`summary:`', '`source:` on a rule'] },
     { heading: '## Writers', level: '###', terms: ['Overview rewrite'] },
   ];
@@ -480,7 +482,10 @@ test(`check warns, never fails, when the whole session-start load passes ${TOTAL
 
 test('check: the ceiling counts glossary and protocol, not only rules and skills', () => {
   const bank = tmp(), repo = mkrepo('p');
-  put(bank, 'rules/global/g.md', FM + 'x'.repeat(TOTAL_WARN - 20000));
+  const sh = checkIn(bank, repo).stdout.match(/glossary (\d+), protocol (\d+)/);
+  assert.ok(sh);
+  const load = +sh[1] + +sh[2];
+  put(bank, 'rules/global/g.md', FM + 'x'.repeat(TOTAL_WARN - load - 1000));
   put(bank, 'rules/p/r.md', FM + 'r'.repeat(7000));
   const r = checkIn(bank, repo), p = +r.stdout.match(new RegExp(`^  p +\\d+ +\\d+ +\\d+ +\\d+ +(\\d+) \\/ ${TOTAL_WARN} `, 'm'))[1];
   assert.ok(p > TOTAL_WARN, `session ${p}`);

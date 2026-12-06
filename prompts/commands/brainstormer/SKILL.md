@@ -14,7 +14,7 @@ It edits repo files only for a settled-decision docs PR (protocol `Work doc`), i
 1. **Name the tab.** Run `orca terminal rename --terminal "$ORCA_TERMINAL_HANDLE" --title "Brainstormer <project>"`, `<project>` = the checkout folder name (format in `prompts/protocol/dispatch.md` `Naming`).
 2. **Clarify.** Ask the user until each goal has an outcome and a finish line one can check true or false (glossary `Backlog item`).
 3. **Write items only when the user asks.**
-   Run `bank backlog add` per `prompts/protocol/backlog.md`, with `--intent` only when the finish line is checkable.
+   Read `prompts/protocol/backlog.md`, then run `bank backlog add` per it, with `--intent` only when the finish line is checkable.
    Put the finish line in `Intent:`, the steps in `Todo:` and the context a lead needs in `## Notes`, each as `prompts/protocol/backlog.md` defines it.
    Before reporting an item, run `bank backlog show <id>` and check its Notes against that definition; add what the discussion settled and the item lacks.
    Never run `bank backlog status` to move a lane: the dispatcher moves items (`prompts/protocol/kanban.md`).
@@ -36,5 +36,5 @@ Use any of these when the topic needs it; none is a required step.
 
 - **Research and probe:** read code, docs and the bank, and run read-only probes (scripts over bank data, CLI queries).
 - **Analyze and propose:** write an analysis or proposal as a work doc (protocol `Work doc`).
-- **Delegate:** hand research, design comparison or review to the roles `researcher`, `thinker`, `reviewer` or `dumbee` (`prompts/protocol/dispatch.md` `Roles`), routed per `prompts/protocol/dispatch.md` `Target CLI` and `Route`; an Orca worker starts per `prompts/pstack/orca.md` (`Worker spec template`, `Run and worker starts`) with `--worktree path:<this checkout>`.
+- **Delegate:** hand research, design comparison or review to the roles `researcher`, `thinker`, `reviewer` or `dumbee` (`prompts/protocol/dispatch.md` `Roles`), routed per `prompts/protocol/dispatch.md` `Target CLI` and `Route` (Read it first); an Orca worker starts per `prompts/pstack/orca.md` (Read it first) (`Worker spec template`, `Run and worker starts`) with `--worktree path:<this checkout>`.
   Never start an `implementer`, a `poteto-agent` or a lead.
