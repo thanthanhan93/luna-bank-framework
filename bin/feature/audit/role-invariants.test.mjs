@@ -340,6 +340,42 @@ test('D6 parses JSON orchestration check messages without collapsing batches or 
   assert.equal(checkD8(d8Session).length, 1);
 });
 
+test('D11 passes when a prior owner turn approves that PR number and fires when unapproved or only mentioned', () => {
+  const approved = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd11-ok',
+    transcriptPath: null,
+    ownerTurns: [
+      { text: 'PR 879 đc merge khi ready', at: null },
+      { text: 'ok cho merge 893 > 894', at: null },
+    ],
+    toolCalls: [
+      { ...bashCall('gh-axi pr merge 879 --merge'), afterTurn: 1 },
+      { ...bashCall('gh-axi pr merge 893 --merge'), afterTurn: 2 },
+    ],
+  };
+  assert.deepEqual(checkD11(approved), []);
+
+  const unapproved = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd11-bad',
+    transcriptPath: null,
+    ownerTurns: [
+      { text: '893 CI failed', at: null },
+      { text: 'trừ 814 còn lại verify xong thì đc merge', at: null },
+      { text: 'ok merge 900', at: null },
+    ],
+    toolCalls: [
+      { ...bashCall('gh-axi pr merge 893 --merge'), afterTurn: 1 },
+      { ...bashCall('gh-axi pr merge 814 --merge'), afterTurn: 2 },
+      { ...bashCall('gh-axi pr merge 900 --merge'), afterTurn: 2 },
+    ],
+  };
+  assert.equal(checkD11(unapproved).length, 3);
+});
+
 test('B1 handles Unicode choice words and Edit diff without false fire', () => {
   for (const choice of ['đồng ý?', 'chọn phương án 2A?', 'approve option B?']) {
     const pass = {

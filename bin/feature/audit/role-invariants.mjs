@@ -40,6 +40,10 @@ const SETTLED_OR_OWNER_LINE_RE = /^\s*(?:[-*]\s*)?(?:Settled|Owner)\s*:/i;
 const CHOICE_WORD_RE = /(?:^|[\s,.;:!?("'])(?:chọn(?:\s+phương\s+án)?|đồng\s+ý|approve[ds]?|option\s+[a-z]|\d+[a-z])(?=$|[\s,.;:!?)"'])/i;
 const ORCA_AUTO_TURN_RE = /^\s*(?:<USER_REQUEST>\s*)?(?:You have \d+ orchestration messages?\b|You are working inside Orca, a multi-agent IDE\.\s+You are a dispatched worker\.|────\s*From:\s*TERM_|\[Orca:\s*you are in your first run\b|This session is (?:the dispatcher|a brainstormer) of the current project\b)/i;
 const ORCA_WAKEUP_SUFFIX_RE = /\n+You have \d+ orchestration messages?\b[^\n]*$/i;
+const PR_APPROVAL_WORD_RE = /(?:^|[\s,.;:!?("'/])(?:merge|gộp|approve[ds]?|pre-?approv(?:e|ed)|pre-?authoriz(?:e|ed)|authoriz(?:e|ed)|duyệt|đồng\s+ý|chốt|ok(?:ay)?|lgtm)(?=$|[\s,.;:!?)"'/])/i;
+const GH_PR_MERGE_VALUE_FLAGS = new Set([
+  '-R', '--repo', '--match-head-commit', '-t', '--subject', '-b', '--body', '-F', '--body-file', '--author-email',
+]);
 const BACKLOG_VALUE_FLAGS = new Set([
   '--id', '--source', '--intent', '--kind', '--parent', '--evidence', '--assignee',
   '--waits-on', '--dispatch', '--comment', '--reason', '--by', '--done', '--add',
@@ -1049,11 +1053,44 @@ export function checkD10(session) {
   return out;
 }
 
+/** @param {string[]} argv */
+function mergePrNumber(argv) {
+  const mergeIdx = argv.indexOf('merge');
+  if (mergeIdx < 0) return '';
+  for (let i = mergeIdx + 1; i < argv.length; i++) {
+    const tok = argv[i];
+    if (tok.startsWith('-')) {
+      if (!tok.includes('=') && GH_PR_MERGE_VALUE_FLAGS.has(tok) && i + 1 < argv.length) i++;
+      continue;
+    }
+    const m = /^#?(\d+)$/.exec(tok) ?? /\/pull\/(\d+)\b/.exec(tok);
+    return m ? m[1] : '';
+  }
+  return '';
+}
+
+/** @param {Array<{ text: string }>} hTurns @param {number} turnCount @param {string} prNum */
+function hasPriorPrApproval(hTurns, turnCount, prNum) {
+  if (!prNum) return false;
+  const prRe = new RegExp(`(?<!\\d)${prNum}(?!\\d)`);
+  const excludeRe = new RegExp(
+    `(?:^|[\\s,.;:!?("'])(?:trừ|except|excluding|skip|đừng\\s+merge|không\\s+merge|chưa\\s+merge|don't\\s+merge|do\\s+not\\s+merge)\\s+(?:PR\\s*#?)?${prNum}(?!\\d)`,
+    'iu',
+  );
+  for (let t = 0; t < turnCount; t++) {
+    const text = hTurns[t].text;
+    if (prRe.test(text) && PR_APPROVAL_WORD_RE.test(text) && !excludeRe.test(text)) return true;
+  }
+  return false;
+}
+
 /**
- * D11: a `gh pr merge` or `gh-axi pr merge` call in a dispatcher session.
+ * D11: a `gh pr merge` or `gh-axi pr merge` call in a dispatcher session with no prior owner
+ * turn in the session naming that PR number alongside an approval/merge word.
  *
- * Limitation: whether the owner approved a given PR is not reliably visible inside one
- * session transcript; this audit counts every PR merge call itself.
+ * Limitation: owner approvals given in an earlier session (for example via `bank question` or
+ * another chat/dispatcher session), or same-session approvals that omit the PR number (such
+ * as `merge cả 2` or `đồng ý`), stay invisible across/inside single-session transcripts.
  *
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}
@@ -1062,9 +1099,21 @@ export function checkD11(session) {
   if (!isDispatcher(session)) return [];
   /** @type {InvariantViolation[]} */
   const out = [];
+  const hTurns = humanTurns(session);
   for (let i = 0; i < session.toolCalls.length; i++) {
-    if (bashSegments(session.toolCalls[i]).some(s => isGhPrSubcmd(s.argv, 'merge'))) {
-      out.push({ invariant: 'D11', evidence: i, detail: 'dispatcher called PR merge' });
+    const turnCount = humanTurnCountAt(session, i, hTurns);
+    for (const seg of bashSegments(session.toolCalls[i])) {
+      if (!isGhPrSubcmd(seg.argv, 'merge')) continue;
+      const prNum = mergePrNumber(seg.argv);
+      if (!hasPriorPrApproval(hTurns, turnCount, prNum)) {
+        out.push({
+          invariant: 'D11',
+          evidence: i,
+          detail: prNum
+            ? `dispatcher called PR merge #${prNum} without prior owner approval naming it`
+            : 'dispatcher called PR merge without prior owner approval',
+        });
+      }
     }
   }
   return out;
