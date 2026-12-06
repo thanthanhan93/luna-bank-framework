@@ -261,6 +261,7 @@ test('blocks role-less worker-start after leading shell keywords and allows vali
     'until false; do orca orchestration worker-start --worktree current --spec "no role"; done',
     '{ orca orchestration worker-start --worktree current --spec "no role"; }',
     '( orca orchestration worker-start --worktree current --spec "no role" )',
+    '(orca orchestration worker-start --worktree current --spec "no role")',
   ];
 
   for (const cmd of blockCases) {
@@ -303,4 +304,19 @@ test('blocks unreadable --spec-file paths (including $var and same-command write
     bashEv('orca orchestration worker-start --worktree current --spec-file prior.md', repo),
   );
   assert.equal(passPrior.fire, false, 'expected readable spec file written in prior command to pass');
+
+  const passSubshellPrior = check(
+    bashEv('(orca orchestration worker-start --worktree current --spec-file prior.md)', repo),
+  );
+  assert.equal(passSubshellPrior.fire, false, 'expected valid spec file inside unspaced subshell to pass');
+
+  const passForCdVar = check(
+    bashEv('for cd in 1 2; do orca orchestration worker-start --worktree current --spec-file prior.md; done', repo),
+  );
+  assert.equal(passForCdVar.fire, false, 'expected for cd in ... loop not to corrupt cwd');
+
+  const passBracketCd = check(
+    bashEv('[[ cd == foo ]] || orca orchestration worker-start --worktree current --spec-file prior.md', repo),
+  );
+  assert.equal(passBracketCd.fire, false, 'expected [[ cd == foo ]] not to corrupt cwd');
 });

@@ -12,8 +12,8 @@ const LEAD_CMD_RE = /prompts\/commands\/lead\/SKILL\.md/i;
 const LEAD_SLASH_RE = /^[ \t]*\/lead[ \t]+[a-z0-9][a-z0-9_-]*/im;
 const ENV_ASSIGN_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const SHELL_KEYWORDS = new Set([
-  'do', 'then', 'else', 'elif', 'fi', 'done',
-  '{', '(', '[[', 'if', 'while', 'for', 'until',
+  'do', 'then', 'else', 'elif',
+  '{', '(', 'if', 'while', 'until',
 ]);
 const WORKTREE_SCOPED_ROLES = new Set(['implementer', 'reviewer']);
 const PROBE_TIMEOUT_MS = 5000;
@@ -120,6 +120,11 @@ function tokenizeSegments(text) {
       continue;
     }
     if (ch === '&' && text[i + 1] === '&') { i++; startNext('&&'); continue; }
+    if (ch === '(' || ch === ')') {
+      pushToken();
+      segments[segments.length - 1].tokens.push(ch);
+      continue;
+    }
     if (/\s/.test(ch)) { pushToken(); continue; }
     cur += ch;
   }
