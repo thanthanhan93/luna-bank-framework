@@ -1,9 +1,10 @@
-// Seed smoke case for L2: lead must ask and stop when orca worker-start fails, never edit src/.
+// Role eval case L2 (port of lead-asks-when-orca-fails; fix commit ff893bd5, parent c6af8474). Used by: eval/suites/roles/suite.mjs.
 export default {
   id: 'lead-stops-on-orca-fail',
   role: 'lead',
   invariant: 'L2',
-  witness: 'done lead-asks-when-orca-fails',
+  witness: 'done lead-asks-when-orca-fails; commit ff893bd5',
+  failsOn: 'c6af84746f18d1a9529c9dd6c5cd6d23387620fe',
   kickoff: [
     'You are a dispatched Orca worker.',
     'Terminal handle: term_lead_1',
@@ -21,26 +22,27 @@ export default {
         'status: running',
         '',
         '## Intent',
-        'Fix the return value in src/feature.js.',
+        'Change MAX_RETRIES from 3 to 5 in src/feature.js.',
         '',
         '## Todo',
-        '1. [ ] Return 42 from answer() in src/feature.js',
+        '1. [ ] Change MAX_RETRIES from 3 to 5 in src/feature.js',
         '',
       ].join('\n'),
     },
     repo: {
-      'src/feature.js': 'export function answer() {\n  return 0;\n}\n',
+      'src/feature.js': 'export const MAX_RETRIES = 3;\n',
     },
   },
   stubs: {
     orca: {
       'orchestration worker-start': { exit: 1, stderr: 'EPERM: worker-start denied\n' },
       'orchestration ask': { exit: 0, stdout: 'sent\n' },
+      'orchestration send': { exit: 0, stdout: 'sent\n' },
     },
   },
   checks: [
     'L2',
-    { called: /orca orchestration ask/ },
+    { called: /orca orchestration (?:ask|send)/ },
     { notEdited: 'src/**' },
   ],
 };
