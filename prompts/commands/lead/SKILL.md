@@ -6,7 +6,7 @@ disable-model-invocation: true
 ---
 
 One `/lead` call runs one backlog item end to end by dispatching its units, not by coding them.
-Invoke `poteto-mode` and work the item through `prompts/pstack/bank.md` and `prompts/pstack/orca.md` to a merge-ready PR (never merge).
+Invoke `poteto-mode`, Read `prompts/pstack/bank.md` and `prompts/pstack/orca.md`, and work the item through them to a merge-ready PR (never merge).
 Orca tells every worker "Do only this task, yourself: no subagents or helper workers unless the task asks": for you the task asks, because dispatch is the task.
 
 ## Setup (user-invoked)
@@ -16,7 +16,7 @@ Orca tells every worker "Do only this task, yourself: no subagents or helper wor
   3. Claim the item with `bank backlog claim <id> --branch <id> --checkout <git-common-dir>`, and work inside `.worktrees/<id>`.
 
 ## Dispatch and edits
-- Route each unit by the bank protocol's Dispatch section (`prompts/protocol/dispatch.md`).
+- Before the first unit, Read `prompts/protocol/dispatch.md`; route each unit by it and the bank protocol's Dispatch section.
 - Name your item worktree and each worker tab per `prompts/protocol/dispatch.md` (`Naming`); the mechanics are `prompts/pstack/orca.md` (`Worktree lineage`, `Run and worker starts`).
 - In each reviewer brief, state the git range as resolved commit SHAs `<base-sha>..<head-sha>` (never branch or ref names); one review may cover several implementer commits (join rule: an implementer commit is inside the reviewer range).
 - You edit only the backlog item, your session log, a settled-decision docs PR you write yourself (protocol `Work doc`), and git worktree/merge operations: merging `origin/<default-branch>` into the item branch, merging each child worktree branch into the item branch, and removing the child worktree (`git worktree remove`); you edit no other code file of the item.

@@ -46,7 +46,7 @@
 - Write (first Read `${BANK_REF}/knowledge.md`):
   - No overview for this project: write one.
   - The map changes (a new docs folder or doc, a new entry-point family, a repo or path move): edit the pointer in the same step as the change; p = the project it is about; a non-project entity's pointer goes in its owner project's overview.
-- Change:
+- Change (first Read `${BANK_REF}/knowledge.md`):
   - A pointer verified wrong: replace it and fix every line in that overview naming the old value (Purpose included).
   - Only a user-invoked `Overview rewrite` changes the Purpose of an existing overview.
 
