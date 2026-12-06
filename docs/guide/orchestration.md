@@ -144,13 +144,15 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
     - `opencode`: `--agent opencode --model <provider/model>` (không `--effort`, không `#variant` mặc định; thang qua `#variant`: `low`, `high`, `max`).
     - `agy`: `--agent antigravity --model <base>-<level>` (`agy models` liệt kê id đầy đủ; thang: `low`, `medium`, `high`, `xhigh`).
 
-    **Đổi account `agy` tự động khi hết quota hoặc lỗi đổi account:**
+    **Đổi account `agy` khi hết quota hoặc lỗi đổi account (`prompts/pstack/orca.md`):**
 
-    1. Chạy `orca account list --json`, kiểm tra `session.usedPercent` (5 giờ) và `weekly.usedPercent`.
-    2. Chọn account có mức 5 giờ thấp nhất, mức tuần dưới 90 và khác account vừa chạm giới hạn.
-    3. Chạy `orca account select --agent antigravity --account <id>`, rồi list lại để xác nhận `activeAccountId`.
-    4. Khởi động lại đúng unit trên `agy`, cùng model và worktree (worker đang chạy giữ account cũ).
-    5. Ghi một comment item `DEFAULT: switched agy account ...` để bạn xác nhận ở báo cáo cuối.
+    Chỉ dispatcher mới đổi account `agy` (`orca account select` áp dụng toàn host và dùng chung cho mọi lead). Lead gặp quota gửi `ask` tới dispatcher rồi khởi động lại unit sau khi nhận trả lời; lead do bạn tự gọi hoặc brainstormer thì báo cho bạn thay vì tự đổi.
+
+    1. **Dispatcher:** chạy `orca account list --json`, kiểm tra `session.usedPercent` (5 giờ) và `weekly.usedPercent`.
+    2. **Dispatcher:** chọn account có mức 5 giờ thấp nhất, mức tuần dưới 90 và khác account vừa chạm giới hạn.
+    3. **Dispatcher:** chạy `orca account select --agent antigravity --account <id>`, rồi list lại để xác nhận `activeAccountId`.
+    4. **Dispatcher:** ghi một comment item `DEFAULT: switched agy account ...` để bạn xác nhận ở báo cáo cuối, rồi trả lời lead.
+    5. **Lead:** khởi động lại đúng unit trên `agy`, cùng model và worktree (worker đang chạy giữ account cũ).
 
 !!! danger "Không `worker-start` khi `run-create` lỗi và không dùng `send` cho việc nối tiếp trên Claude"
     Nếu `orca orchestration run-create` thất bại mà vẫn gọi `worker-start`, hệ thống sẽ sinh worker trùng lặp.
@@ -348,11 +350,12 @@ flowchart TD
     | Worker dừng mà không báo xong | Orca gửi escalation; session điều phối kiểm tra trạng thái trước khi hướng dẫn tiếp, thử lại hoặc báo bạn. |
     | Timeout hoặc trạng thái `unverifiable` | Không tự thu hồi hay chạy lại chỉ vì im lặng vì chưa đủ bằng chứng worker đã thoát. |
     | Worker không khởi động được | Đọc giai đoạn lỗi và hướng dẫn recovery trước khi thử tiếp; 3 lần lỗi liên tiếp trong chuỗi retry sẽ tự chặn retry. |
-    | `agy` hết quota hoặc lỗi đổi account | Đổi sang account đủ điều kiện theo quy trình 5 bước và khởi động lại cùng unit trên cùng worktree. |
+    | `agy` hết quota hoặc lỗi đổi account | Lead do dispatcher mở gửi `ask` tới dispatcher để đổi account toàn host (`prompts/pstack/orca.md`) và ghi `DEFAULT:`, rồi lead chạy lại unit. Lead tự gọi hoặc brainstormer báo cho bạn. |
     | Review không đạt | Sửa và review lại; fail 2 lần chuyển sang model escalation (`gemini-4-argon`). |
+    | Lỗi chặn còn sau vòng escalation | Lead dừng unit và báo bị chặn kèm phát hiện và bằng chứng (`ask` tới dispatcher, hoặc trực tiếp cho bạn nếu bạn tự gọi); bạn chọn chạy thêm vòng, thu hẹp PR hay đóng. |
     | Việc theo sau trên worktree có sẵn | Khởi động một worker `agy` mới; không dùng `send` trên dispatch Claude. |
     | `run-create` lỗi | Dừng ngay, không gọi `worker-start` vì sẽ sinh worker trùng. |
-    | Lead kẹt hoặc hỏng | Thay bằng Orca worker mới trên cùng worktree; theo dõi owner qua `dispatchId`, `taskId` và đường dẫn worktree. |
+    | Lead kẹt hoặc hỏng | Dispatcher đọc cờ worker trong `bank backlog list` ở mỗi lượt check (`prompts/commands/dispatcher/SKILL.md` bước 4-5) và thay bằng Orca lead mới trên cùng worktree (theo dõi qua `dispatchId`, `taskId`, đường dẫn worktree). |
     | Lead báo item quá nhỏ hoặc `worker-start` lỗi | Lead gửi `ask` rồi dừng, không tự code. |
     | Thư mục rỗng sót ở root repo | Do dùng `new-top-level`; xóa tay và tạo worktree trước cho lần sau. |
     | `origin/main` đi tiếp trước khi merge | Merge `origin/main` vào branch trong một Orca worker, không rebase. |
