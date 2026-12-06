@@ -10,7 +10,7 @@ Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/
 | `prompts/protocol/{knowledge,log,backlog,guard}.md` | the format of one bank file type; for guard.md also the guard effect rules and CLI usage | when to write that file (`protocol.md` owns it) |
 | `prompts/protocol/kanban.md` | who moves a backlog item through its statuses and when (start to done) | item format and command flags (`backlog.md`); status definitions (glossary `Item status`) |
 | `prompts/protocol/rule-skill.md` | how to name, write, and format a rule or skill body (and skill `description`) | when to write rules or skills, or rule membership conditions (`protocol.md` owns them) |
-| `prompts/protocol/dispatch.md` | target CLI per delegate, subagent vs Orca worker, framework role → `Models` row | when to read it (`protocol.md` owns it); model names (`prompts/pstack/models.md`); Orca flags (`prompts/pstack/orca.md`) |
+| `prompts/protocol/dispatch.md` | target CLI per delegate, subagent vs Orca worker, framework role → `Models` row | when to read it (`protocol.md` and the dispatching skills own it); model names (`prompts/pstack/models.md`); Orca flags (`prompts/pstack/orca.md`) |
 | `prompts/skills/<category>/<skill>/SKILL.md`, `prompts/commands/<cmd>/SKILL.md` | steps the invoking agent runs: commands, what to show, what to ask, when to halt | how a spawned agent judges; script internals |
 | `prompts/skills/<category>/<skill>/references/`, `prompts/commands/<cmd>/references/` | terms and formats only that skill or command uses; the procedure of one conditional path | bank terms (the glossary owns them) |
 | `prompts/commands/curate/agents/*.md`, `prompts/agents/*.md` | how one role judges, and its output schema | definitions owned elsewhere; orchestrator steps |
@@ -28,6 +28,8 @@ Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/
 - A product prompt never cites a bank skill (`$MEMORY_BANK/skills/`) by name or path: the bank changes per user and curate rewrites it; system and framework skills may be cited. A bank skill whose steps a prompt needs moves into that prompt.
 - Never state how or when a file is loaded, linked or built (session start, INDEX, symlinks); state only what the reader does or tells the user.
 - An instruction needed at one moment goes in the prompt the reader loads then (its skill or command), never in an always-loaded file.
+- `protocol.md` and `glossary.md` hold only what any session may need; a moment only one skill or command reaches (dispatcher, lead, brainstormer) is owned by that skill, and the protocol does not repeat its trigger.
+- A step that needs a reference file's content says `Read <file>` at that step or earlier in the same section; naming the file ("per `X`", "format in `X`") loads nothing. Moving content into a reference file: give every moment that uses it a `Read` before the move lands.
 - A reader misread a line: rewrite that line in its owner file; never add a sentence in another file.
 - Add a sentence only if it changes what the reader does; rationale and history stay out (they go to the log or proposal).
 - Adding to `prompts/protocol/protocol.md` or `prompts/protocol/glossary.md`: run `node bin/bank.mjs check`: the session-start load stays under the context limit (no `warn: context session` line).
