@@ -512,7 +512,7 @@ export const parentOf = item => {
   return null;
 };
 /** @param {string} proj @param {string} id @returns {string[]} ids of open items whose Parent: names id */
-export const openChildren = (proj, id) => items(proj, { states: false }).filter(it => parentOf(it) === id).map(it => it.id);
+export const openChildren = (proj, id) => items(proj, { states: false }).filter(it => it.id !== id && it.parent === id).map(it => it.id).sort();
 /** @param {string} proj @param {string} b */
 export const claimedItem = (proj, b) => {
   if (!b || b === '?' || b === 'HEAD') return null;

@@ -487,7 +487,7 @@ function doneVerb(/** @type {BacklogCtx} */ X, /** @type {string} */ a) {
   })));
   if (!res.ok) {
     if (res.reason === 'taken') { console.log(res.message); return 1; }
-    if (res.reason === 'children') { console.log(`${a} has open children: ${res.children.join(', ')}; close them first or --force`); return 1; }
+    if (res.reason === 'children') { console.log(`${a} has open children: ${(res.children ?? []).join(', ')}; close them first or --force`); return 1; }
     if (res.reason === 'exists') { console.error(`${a} already marked done`); return 2; }
     console.error(`unknown item ${a}; run backlog list`);
     return 2;

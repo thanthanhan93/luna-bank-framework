@@ -40,7 +40,7 @@ export function syncBacklog(/** @type {string} */ proj) {
           lines.push(`moved ${id}: PR ${merged.number} merged ${date}, ${res.openTodos} open Todo lines left`);
           if (res.warn) lines.push(res.warn);
         } else if (res.reason === 'children') {
-          lines.push(`not moved ${id}: PR ${merged.number} merged ${date}; open children: ${res.children.join(', ')}`);
+          lines.push(`not moved ${id}: PR ${merged.number} merged ${date}; open children: ${(res.children ?? []).join(', ')}`);
         }
         delete cache[key];
         continue;
