@@ -1,5 +1,4 @@
-// prompt-refs contract: every `prompts/...` string literal in code must resolve against the repo root,
-// so renaming or deleting a prompt file fails here naming each referencing file. Used by: node --test bin/
+// prompt-refs contract: every `prompts/...` string literal in code must resolve against the repo root, so renaming or deleting a prompt file fails here naming each referencing file. Used by: node --test bin/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
