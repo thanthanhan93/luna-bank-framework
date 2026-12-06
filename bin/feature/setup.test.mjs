@@ -417,9 +417,9 @@ test('concurrent bank setup removes archived skill links and dangling agent link
   for (const r of runs) assert.equal(r.code, 0, r.out);
 
   for (let i = 0; i < 15; i++) {
-    assert.equal(existsSync(join(claudeSkills, `gone-skill-${i}`)), false);
-    assert.equal(existsSync(join(agySkills, `gone-skill-${i}`)), false);
-    assert.equal(existsSync(join(ocAgents, `gone-agent-${i}.md`)), false);
+    assert.throws(() => lstatSync(join(claudeSkills, `gone-skill-${i}`)), { code: 'ENOENT' });
+    assert.throws(() => lstatSync(join(agySkills, `gone-skill-${i}`)), { code: 'ENOENT' });
+    assert.throws(() => lstatSync(join(ocAgents, `gone-agent-${i}.md`)), { code: 'ENOENT' });
   }
   assert.equal(realpathSync(claudeForeign), realpathSync(foreignTarget));
   assert.equal(readFileSync(claudeUserFile, 'utf8'), 'user-skill-data');
@@ -461,17 +461,24 @@ test('concurrent bank setup relinks stale framework skills and legacy global ins
   }
 });
 
-test('concurrent bank setup never overwrites a user file at a managed link path', async () => {
+test('concurrent bank setup never overwrites a user file or directory at a managed link path', async () => {
   const home = tmp(); seedPinnedPstack(home);
   const claudeMd = join(home, '.claude', 'CLAUDE.md');
   mkdirSync(dirname(claudeMd), { recursive: true });
   writeFileSync(claudeMd, 'my custom claude instructions\n');
+  const [firstSkill] = frameworkSkills()[0];
+  const userSkillDir = join(home, '.claude', 'skills', firstSkill);
+  mkdirSync(userSkillDir, { recursive: true });
+  writeFileSync(join(userSkillDir, 'keep.txt'), 'user-dir-data');
 
   const runs = await runConcurrentSetup(claudeEnv(home), 4);
   for (const r of runs) {
     assert.equal(r.code, 1, r.out);
     assert.match(r.out, /^conflict ~\/\.claude\/CLAUDE\.md/m, r.out);
+    assert.match(r.out, new RegExp(`^conflict ~/\\.claude/skills/${firstSkill}`, 'm'), r.out);
   }
   assert.equal(lstatSync(claudeMd).isSymbolicLink(), false);
   assert.equal(readFileSync(claudeMd, 'utf8'), 'my custom claude instructions\n');
+  assert.equal(lstatSync(userSkillDir).isDirectory(), true);
+  assert.equal(readFileSync(join(userSkillDir, 'keep.txt'), 'utf8'), 'user-dir-data');
 });

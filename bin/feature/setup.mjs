@@ -1,6 +1,5 @@
 // `bank setup [--dry]`: idempotent new-machine setup (symlinks, bank skeleton, plugin, pstack pin & sheets, git hooks — a foreign real hook file gets a marked chain block, never a clobber). Never overwrites; prints `ok|created|conflict <path> -> <target>`.
-import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, lstatSync, readdirSync, readlinkSync, realpathSync, renameSync, symlinkSync, unlinkSync, appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, lstatSync, readdirSync, readlinkSync, realpathSync, symlinkSync, unlinkSync, appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { color } from '../infra/color.mjs';
@@ -8,6 +7,7 @@ import { BANK, HOME, CFG, ROOT } from '../infra/roots.mjs';
 import { underDir } from '../infra/fs.mjs';
 import { git, gitMs } from '../infra/git.mjs';
 import { cfg } from '../infra/config.mjs';
+import { lockPath, lockToken, releaseLock, takeLock } from '../infra/lock.mjs';
 import { rulesDir } from '../entity/rule.mjs';
 import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR, frameworkSkills, skillsHome } from '../entity/skill.mjs';
 
@@ -106,67 +106,13 @@ const say = (st, p, t = '') => {
   console.log(`${badge} ${shortP}${shortTarget}`);
 };
 
-/** @template T @param {() => T} fn @returns {T} */
-function retrySymlinkRead(fn) {
-  for (let i = 0; i < 8; i++) {
-    try { return fn(); } catch (e) {
-      if (/** @type {NodeJS.ErrnoException} */ (e)?.code !== 'EINVAL' || i === 7) throw e;
-    }
-  }
-  throw new Error('unreachable');
-}
-
 /** @param {string} path @param {import('node:fs').Stats} st */
 function staleFrameworkLink(path, st) {
   if (!st.isSymbolicLink() || existsSync(path)) return false;
   try {
-    const t = resolve(dirname(path), retrySymlinkRead(() => readlinkSync(path)));
+    const t = resolve(dirname(path), readlinkSync(path));
     return underDir(t, FRAMEWORK_SKILLS_DIR) || underDir(t, FRAMEWORK_COMMANDS_DIR) || LEGACY_PROMPTS_DIRS.some(d => underDir(t, d));
   } catch { return false; }
-}
-
-/** @param {string} path @param {string} target */
-function isSameSymlink(path, target) {
-  let same = false;
-  try {
-    const st = lstatSync(path);
-    same = st.isSymbolicLink() && retrySymlinkRead(() => realpathSync(path)) === realpathSync(target);
-  } catch {}
-  return same;
-}
-
-/** @param {string} path @param {string} target @param {'created' | 'relinked'} verb @param {{ isDir?: boolean, isSame?: () => boolean }} [opts] */
-function createSymlink(path, target, verb, { isDir = false, isSame = () => isSameSymlink(path, target) } = {}) {
-  try {
-    symlinkSync(target, path, process.platform === 'win32' && isDir ? 'junction' : undefined);
-    say(verb, path, target);
-  } catch (e) {
-    if (/** @type {NodeJS.ErrnoException} */ (e)?.code !== 'EEXIST') throw e;
-    if (isSame()) { say('ok', path, target); return; }
-    conflicts++;
-    say('conflict', path, target);
-  }
-}
-
-/** @param {string} path */
-function unlinkIfExists(path) {
-  try { unlinkSync(path); return true; } catch (e) {
-    if (/** @type {NodeJS.ErrnoException} */ (e)?.code === 'ENOENT') return false;
-    throw e;
-  }
-}
-
-/** @param {string} path @param {string} target @param {'relinked'} verb @param {{ isDir?: boolean }} [opts] */
-function replaceSymlink(path, target, verb, { isDir = false } = {}) {
-  const tmpPath = join(dirname(path), `.${basename(path)}.${process.pid}.${randomUUID()}.tmp`);
-  try {
-    symlinkSync(target, tmpPath, process.platform === 'win32' && isDir ? 'junction' : undefined);
-    renameSync(tmpPath, path);
-    say(verb, path, target);
-  } catch (e) {
-    unlinkIfExists(tmpPath);
-    throw e;
-  }
 }
 
 /** @param {string} path @param {string} target @param {boolean} [isDir] */
@@ -174,17 +120,21 @@ function link(path, target, isDir = false) {
   let st = null;
   try { st = lstatSync(path); } catch {}
   if (st) {
-    if (isSameSymlink(path, target)) return say('ok', path, target);
+    let same = false;
+    try { same = st.isSymbolicLink() && realpathSync(path) === realpathSync(target); } catch {}
+    if (same) return say('ok', path, target);
     if (staleFrameworkLink(path, st)) {
       if (DRY) return say('would relink', path, target);
-      return replaceSymlink(path, target, 'relinked', { isDir });
+      unlinkSync(path);
+      symlinkSync(target, path, process.platform === 'win32' && isDir ? 'junction' : undefined);
+      return say('relinked', path, target);
     }
-    if (isSameSymlink(path, target)) return say('ok', path, target);
     conflicts++; return say('conflict', path, target);
   }
   if (DRY) return say('would create', path, target);
   mkdirSync(dirname(path), { recursive: true });
-  createSymlink(path, target, 'created', { isDir });
+  symlinkSync(target, path, process.platform === 'win32' && isDir ? 'junction' : undefined);
+  say('created', path, target);
 }
 
 function bankSkeleton() {
@@ -212,8 +162,8 @@ function isDirectSymlink(dest, target) {
   try {
     const st = lstatSync(dest);
     if (!st.isSymbolicLink()) return false;
-    const raw = resolve(dirname(dest), retrySymlinkRead(() => readlinkSync(dest)));
-    return retrySymlinkRead(() => realpathSync(dest)) === realpathSync(target) &&
+    const raw = resolve(dirname(dest), readlinkSync(dest));
+    return realpathSync(dest) === realpathSync(target) &&
       realpathSync(dirname(raw)) === realpathSync(dirname(target)) &&
       basename(raw) === basename(target);
   } catch { return false; }
@@ -224,7 +174,7 @@ function linksTo(dest, target) {
   try {
     const st = lstatSync(dest);
     if (!st.isSymbolicLink()) return false;
-    const raw = resolve(dirname(dest), retrySymlinkRead(() => readlinkSync(dest)));
+    const raw = resolve(dirname(dest), readlinkSync(dest));
     if (raw === resolve(target)) return true;
     let rawReal = '';
     try { rawReal = realpathSync(raw); } catch { rawReal = join(realpathSync(dirname(raw)), basename(raw)); }
@@ -247,17 +197,19 @@ function globalInstructionsStep() {
     if (!st) {
       if (DRY) { say('would create', dest, target); continue; }
       mkdirSync(dirname(dest), { recursive: true });
-      createSymlink(dest, target, 'created', { isSame: () => isDirectSymlink(dest, target) });
+      symlinkSync(target, dest);
+      say('created', dest, target);
       continue;
     }
     if (st.isSymbolicLink()) {
       if (isDirectSymlink(dest, target)) { say('ok', dest, target); continue; }
       if (linksTo(dest, bankFile)) {
         if (DRY) { say('would relink', dest, target); continue; }
-        replaceSymlink(dest, target, 'relinked');
+        unlinkSync(dest);
+        symlinkSync(target, dest);
+        say('relinked', dest, target);
         continue;
       }
-      if (isDirectSymlink(dest, target)) { say('ok', dest, target); continue; }
     }
     conflicts++;
     say('conflict', dest, target);
@@ -272,11 +224,12 @@ function removeArchivedSkillLinks(dest, liveSkills) {
     const p = join(dest, name);
     let st; try { st = lstatSync(p); } catch { continue; }
     if (!st.isSymbolicLink()) continue;
-    let target; try { target = resolve(dirname(p), retrySymlinkRead(() => readlinkSync(p))); } catch { continue; }
+    let target; try { target = resolve(dirname(p), readlinkSync(p)); } catch { continue; }
     const ours = ((underDir(target, FRAMEWORK_SKILLS_DIR) || underDir(target, FRAMEWORK_COMMANDS_DIR) || LEGACY_PROMPTS_DIRS.some(d => underDir(target, d))) && !existsSync(p)) || underDir(target, ARCHIVE_SKILLS_DIR);
     if (!ours) continue;
     if (DRY) { say('would remove', p); continue; }
-    if (unlinkIfExists(p)) say('removed', p);
+    unlinkSync(p);
+    say('removed', p);
   }
 }
 
@@ -329,10 +282,11 @@ function removeDanglingAgentLinks(dest, liveNames) {
     const p = join(dest, name);
     let st; try { st = lstatSync(p); } catch { continue; }
     if (!st.isSymbolicLink() || existsSync(p)) continue;
-    let target; try { target = resolve(dirname(p), retrySymlinkRead(() => readlinkSync(p))); } catch { continue; }
+    let target; try { target = resolve(dirname(p), readlinkSync(p)); } catch { continue; }
     if (!LEGACY_PROMPTS_DIRS.some(d => underDir(target, d)) && !underDir(target, agentsDir) && !underDir(target, FRAMEWORK_SKILLS_DIR) && !underDir(target, FRAMEWORK_COMMANDS_DIR)) continue;
     if (DRY) { say('would remove', p); continue; }
-    if (unlinkIfExists(p)) say('removed', p);
+    unlinkSync(p);
+    say('removed', p);
   }
 }
 
@@ -471,7 +425,22 @@ function agyHooksStep() {
   catch (e) { const err = /** @type {Error} */ (e); say('failed', file); console.error('bank: agy hooks:', err.message); conflicts++; }
 }
 
-export async function setup() {
+/** @template T @param {() => Promise<T>} fn @returns {Promise<T>} */
+async function withSetupLock(fn) {
+  const dir = join(CFG, 'setup-lock');
+  const waitMs = cfg('timeouts.lock_wait_ms');
+  const staleMs = cfg('timeouts.lock_stale_ms');
+  const pollMs = cfg('timeouts.lock_poll_ms');
+  const until = Date.now() + waitMs;
+  while (!takeLock(dir, Date.now(), process.pid, staleMs)) {
+    if (Date.now() > until) throw new Error(`bank setup: lock held by another writer (${lockPath(dir)})`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pollMs);
+  }
+  const token = lockToken(dir);
+  try { return await fn(); } finally { releaseLock(dir, token); }
+}
+
+async function runSetup() {
   bankSkeleton();
   configAndCliLinks();
   globalInstructionsStep();
@@ -492,4 +461,9 @@ export async function setup() {
   if (existsSync(BANK)) console.log();
   const bad = existsSync(BANK) ? check() : 0;
   return conflicts || bad || depFailed ? 1 : 0;
+}
+
+export async function setup() {
+  if (DRY) return runSetup();
+  return withSetupLock(runSetup);
 }
