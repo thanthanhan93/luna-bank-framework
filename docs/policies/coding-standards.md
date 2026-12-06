@@ -26,7 +26,7 @@ Scope: `bin/`, `adapters/`, `hooks/`, `tools/`, `eval/`, `guards/`. Reviewers an
 - Timeouts and git probes: give any timeout, sleep or poll an env override from the start (fixed short values flake under CPU load); code that probes git takes a generous timeout from `gitMs()` in `bin/infra/git.mjs` (a fail-open timeout under load silently drops project rules) (`structure[git-timeout]`).
 
 ## Contracts & checks
-- Prompt path contract: every `prompts/...` string literal in `bin/`, `hooks/`, `adapters/`, `guards/`, `eval/`, `tools/` resolves against the repo root (a placeholder like `prompts/agents/<role>.md` resolves when parent dir and at least one matching entry exist). The contract test `bin/prompt-refs.test.mjs` fails naming each referencing file and line. Renaming, moving or deleting a prompt file: fix every reported reference in the same commit (`structure[prompt-refs]`).
+- Prompt path contract: every `prompts/...` string literal in `bin/`, `hooks/`, `adapters/`, `guards/`, `eval/`, `tools/` resolves against the repo root (a placeholder like `prompts/agents/<role>.md` resolves when parent dir and at least one matching entry exist). The contract test `bin/prompt-refs.test.mjs` fails naming each referencing file and line (`structure[prompt-refs]`). The rename/move/delete workflow lives in `docs/policies/prompt-standards.md` ("Testing prompt changes").
 - A behaviour change updates its spec in `docs/spec/` in the same PR; a fixed "Code versus intent" item leaves Open.
 - Lint: CI step `Lint` in `.github/workflows/ci.yml` runs pinned `npx eslint@9.39.5` over `bin adapters tools eval guards` and fails on any error; the rule set is the six rules in `eslint.config.mjs`.
 - Guards: author and change guards in `guards/<scope>/<id>/` via PR, never in `<bank>/guards/<scope>/` directly; deploy after merge by copying the folder into `<bank>/guards/<scope>/` and running `bank check`, diffing `bank guard list` before and after to verify behaviour-neutrality. Keep the repo copy (its `*.test.mjs` parity probes run via `TEST_ROOTS`) (`structure[guard-parity]`).
@@ -45,7 +45,6 @@ Scope: `bin/`, `adapters/`, `hooks/`, `tools/`, `eval/`, `guards/`. Reviewers an
 - Fixtures: when a fixture cites evidence, stage the evidence in the fixture (unstaged citations select for parroting).
 
 ## Design philosophy
-- Small change (default): a bug fix or small adjustment uses the smallest change that solves the problem; no new design branches.
 - Redesign from first principles: when a new requirement makes a foundational assumption false, do not bolt it on. Redesign as if the requirement had been there from the start, propagate through every reference (types, docs, examples, rationale), and deliver as small incremental diffs.
 - Boundary: an assumption is false when the requirement forces edits across several modules, or when one invariant ends up with more than one owner (see "Ownership & invariants"). Then redesign; otherwise small change.
 - Review: reject a diff that adds a dependency edge or a private copy of an invariant only to avoid touching the existing design.
