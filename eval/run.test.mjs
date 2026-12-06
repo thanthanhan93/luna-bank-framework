@@ -177,6 +177,34 @@ test('fails-on checks out failsOn SHA and requires the case to fail', async () =
   assert.equal(failWhenPass.exitCode, 1);
 });
 
+test('fails-on rejects non-1 non-0 status (null spawn error and exit 2) as infra failure', async () => {
+  const suite = {
+    name: 'synthetic',
+    method: 'eval/suites/memory-protocol/run.mjs',
+    cli: 'claude',
+    owns: ['prompts/protocol/**'],
+    cases: [{ id: 'c1', failsOn: 'deadbeef' }],
+  };
+  const checkout = (_root, ref) => ({ path: `/tmp/co-${ref}`, remove: () => {} });
+
+  for (const badStatus of [null, 2]) {
+    const errs = [];
+    const res = await runEval({
+      argv: ['synthetic', '--mode', 'fails-on'],
+      suites: [suite],
+      checkout,
+      spawn: () => badStatus,
+      error: (m) => errs.push(m),
+    });
+    assert.equal(res.ok, false);
+    assert.equal(res.exitCode, 1);
+    assert.match(errs[0], /c1/);
+    assert.match(errs[0], /deadbeef/);
+    assert.match(errs[0], new RegExp(String(badStatus)));
+    assert.match(errs[0], /infra failure/i);
+  }
+});
+
 test('runEval rejects unsupported --cli for model-based suites', async () => {
   const errs = [];
   const res = await runEval({

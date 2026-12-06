@@ -142,7 +142,7 @@ flowchart LR
 
 **Prompt eval** thuộc tầng kiểm tra động vì test code thông thường không đo được liệu một câu chữ mới trong `prompts/` hay `rules/` có làm agent hành xử tốt hơn hoặc ít nhất không tệ đi hay không.
 
-Quy trình chọn phương pháp nằm trong `prompts/skills/evaluation/evaluate-prompt-change/SKILL.md` và bảng tối thiểu trong `docs/policies/prompt-standards.md`: chạy phương pháp rẻ nhất trước, đủ các hàng khớp với loại thay đổi.
+Chính sách kiểm tra chia làm hai tầng (`docs/policies/prompt-standards.md`, `prompts/skills/evaluation/evaluate-prompt-change/SKILL.md`): tầng **check** (`tools/check-prompts.mjs`, `bin/prompt-refs.test.mjs`, `bank check`, `check-playbooks`) chạy tự động trên CI không tốn token; tầng **eval** chỉ chạy khi dòng Todo của item nêu rõ phương pháp và suite hoặc khi owner yêu cầu.
 
 | Phương pháp | Câu hỏi trả lời | Dùng model? | Harness / lệnh |
 |---|---|---|---|
@@ -160,10 +160,12 @@ Khi chạy headless cho các phương pháp dùng model, runner mặc định l�
 ??? info "Chi tiết cô lập `agy` smoke"
     Nếu gán `HOME` sang thư mục tạm, `agy` sẽ báo `"Please sign in"`. Vì vậy runner chỉ ghi đè `MEMORY_BANK=<sandbox bank>` và bỏ `ORCA_TERMINAL_HANDLE`, `ORCA_AGENT_LAUNCH` trừ khi bài thử cần start worker.
 
-Hai bộ eval có sẵn trong `eval/`:
+Bốn bộ eval có sẵn trong `eval/suites/` (đều chạy qua `node eval/run.mjs <suite>`):
 
-- **Session A/B eval**: chạy kiểm tra không tốn model bằng `node eval/run.mjs memory-protocol --dry`, sau đó chạy thật với `node eval/run.mjs memory-protocol --jobs 4` (so sánh cũ/mới bằng `--mode compare`, chi tiết trong `eval/suites/memory-protocol/README.md`).
-- **Search eval**: chạy `node eval/run.mjs search` để chấm các chế độ tìm kiếm của `bin/feature/search.mjs` (chi tiết `--queries` trong `eval/suites/search/README.md`).
+- **Memory protocol eval** (`memory-protocol`): chạy kiểm tra không tốn model bằng `node eval/run.mjs memory-protocol --dry`, sau đó chạy thật với `node eval/run.mjs memory-protocol --jobs 4` (so sánh cũ/mới bằng `--mode compare`, chi tiết trong `eval/suites/memory-protocol/README.md`).
+- **Search eval** (`search`): chạy `node eval/run.mjs search` để chấm các chế độ tìm kiếm của `bin/feature/search.mjs` (chi tiết `--queries` trong `eval/suites/search/README.md`).
+- **Curate eval** (`curate`): chạy role eval của curate với `node eval/run.mjs curate` hoặc sandbox `eval/suites/curate/sandbox.sh` (chi tiết trong `eval/suites/curate/README.md`).
+- **Skill evals** (`skills/`): chạy probe/trigger cho từng skill, ví dụ `node eval/run.mjs skills/evaluate-prompt-change`.
 
 Chi tiết tham số và cách đọc kết quả nằm trong `eval/README.md`.
 

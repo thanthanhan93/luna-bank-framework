@@ -151,7 +151,7 @@ export function buildInvocations(suite, opts) {
 
 const defaultSpawn = (scriptPath, argv, cwd) => {
   const res = spawnSync(process.execPath, [scriptPath, ...argv], { cwd, stdio: 'inherit' });
-  return res.status ?? 1;
+  return res.error ? null : res.status;
 };
 
 export async function runEval({
@@ -208,9 +208,15 @@ export async function runEval({
         for (const inv of buildInvocations(suite, { ...opts, mode: 'baseline', only: [c.id] })) {
           invocations.push({ ...inv, ref: c.failsOn });
           const status = spawn(resolve(co.path, inv.script), inv.argv, co.path);
-          if (!opts.dry && status === 0) {
-            error(`fails-on check failed: ${c.id} passed on ${c.failsOn}`);
-            return { ok: false, exitCode: 1, invocations };
+          if (!opts.dry) {
+            if (status === 0) {
+              error(`fails-on check failed: ${c.id} passed on ${c.failsOn}`);
+              return { ok: false, exitCode: 1, invocations };
+            }
+            if (status !== 1) {
+              error(`fails-on infra failure (not a valid fail): ${c.id} on ${c.failsOn} exited with status ${status}`);
+              return { ok: false, exitCode: 1, invocations };
+            }
           }
         }
       } finally {
@@ -223,7 +229,7 @@ export async function runEval({
   const invocations = buildInvocations(suite, opts);
   for (const inv of invocations) {
     const status = spawn(resolve(repoRoot, inv.script), inv.argv, repoRoot);
-    if (status !== 0) return { ok: false, exitCode: status, invocations };
+    if (status !== 0) return { ok: false, exitCode: status ?? 1, invocations };
   }
   return { ok: true, exitCode: 0, invocations };
 }

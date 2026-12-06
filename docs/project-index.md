@@ -29,7 +29,7 @@ How parts are checked is not a part: audits in `docs/spec/audit/README.md`; eval
 
 - **Goal:** `docs/goals.md` "bank-memory".
 - **Measure:** defined per success line in `docs/spec/audit/README.md` "Piece 2"; recorded today: rule eval pass rate (`eval/suites/memory-protocol/run.mjs`) and search recall@k, hit@1, MRR (`eval/suites/search/search.mjs`).
-- **Baseline:** partial, rule eval 77/81 on 2026-10-24 (`eval/README.md` "Baseline"); no search eval baseline recorded.
+- **Baseline:** partial, rule eval 77/81 on 2026-10-24 (`eval/suites/memory-protocol/README.md`); no search eval baseline recorded.
 - **Bar:** missing.
 
 ### Component: bank
