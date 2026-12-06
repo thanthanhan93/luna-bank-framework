@@ -18,7 +18,7 @@ Shared terms (item, item link, item status, log) are owned by `prompts/protocol/
 ## Owners
 
 - pstack `skills/poteto-mode/SKILL.md` (lead behaviour, playbook match, subagents, review gate, autonomy) and its `playbooks/*.md`.
-- `prompts/pstack/bank.md` "Bank bridge": step patches pointing bundled playbook steps to the bank protocol (worktrees, merge not rebase, Todo ticks, one PR per approval, session-log handoff).
+- `prompts/pstack/bank.md` "Bank bridge": step patches pointing bundled playbook steps to the bank protocol (worktrees, merge not rebase, item statuses, PR `## Asked vs delivered`, one PR per approval, session-log handoff).
 - `prompts/pstack/orca.md` "Orca cross-CLI dispatch": Orca mechanics any role runs the same way (flags per CLI, worker spec, run and worker starts, review then escalation, `agy` account switch) and step patches routing a bundled delegate to an Orca worker.
 - `prompts/commands/dispatcher/SKILL.md`, `prompts/commands/lead/SKILL.md`, `prompts/commands/brainstormer/SKILL.md`: each command role's steps (lead start and replacement, owner questions, `agy` account switch owner).
 - `prompts/protocol/dispatch.md`: roles, presets, target CLI, route, and model start point.
