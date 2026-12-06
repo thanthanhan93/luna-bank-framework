@@ -1,5 +1,6 @@
 // Old-ref worktree checkout and git show helper. Used by: eval/probe/probe.mjs, eval/trigger/trigger.mjs.
 import { existsSync, mkdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
@@ -12,7 +13,7 @@ function localMmdd(date = new Date()) {
 export function createOldCheckout(repoRoot = process.cwd(), ref = 'origin/main', { mmdd = localMmdd() } = {}) {
   const worktreesDir = join(repoRoot, '.worktrees');
   mkdirSync(worktreesDir, { recursive: true });
-  const relPath = `.worktrees/fw-old-${mmdd}`;
+  const relPath = `.worktrees/fw-old-${mmdd}-${randomUUID().slice(0, 8)}`;
   const absPath = join(repoRoot, relPath);
 
   const timeout = Number(process.env.BANK_GIT_TIMEOUT_MS) || 15000;
