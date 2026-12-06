@@ -125,7 +125,7 @@ test('overview quality protocol and knowledge.md template', () => {
   assert.ok(norm.length < SLICE_WARN, `protocol normalised length ${norm.length} >= ${SLICE_WARN} (raw ${o.length})`);
   assert.ok(o.includes(`${bank}/work/<project>/docs/`), 'protocol docs lookup must include bank work/<project>/docs/');
   assert.match(o, /rg -i <terms> docs\//);
-  assert.match(o, /A pointer verified wrong: replace it per `knowledge\.md` Session pointer edit/);
+  assert.match(o, /A pointer verified wrong: replace it and fix every line in that overview naming the old value \(Purpose included\)\./);
   assert.match(o, /`knowledge\/<p>\/overview\.md`[\s\S]*edit the pointer in the same step as the change; p = the project it is about/);
   const gl = run(bank, repo, 'context', 'glossary').stdout;
   assert.match(gl, /^#### Pointer\n\nOne line in an overview note: an alias, a repo path, a docs location, an entry point, or a cross-project Related\./m);
@@ -141,7 +141,7 @@ test('overview quality protocol and knowledge.md template', () => {
   assert.match(gl, /Holds Purpose and pointers only/);
   assert.match(km, /pointer edit leaves `source` unchanged/);
   assert.match(km, /never add a duplicate heading/);
-  assert.match(km, /every line.*old value/);
+  assert.match(km, /follow protocol `Overview note` Change/);
   const lg = readFileSync(fileURLToPath(new URL('../../prompts/protocol/log.md', import.meta.url)), 'utf8');
   assert.match(lg, /CORRECTS <path>: <wrong> -> <right> \(<source>\)/);
   assert.match(lg, /\(bank: <path>\)/);
