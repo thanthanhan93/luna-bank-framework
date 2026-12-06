@@ -303,12 +303,12 @@ function uiStateSnapshot() {
   const { files } = indexFiles();
   for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(/** @type {(x: string | undefined) => x is string} */ (/** @type {unknown} */ (Boolean))))) {
     const projItems = /** @type {Array<{ id: string, status?: string, todos?: string[], [k: string]: unknown }>} */ (items(p));
-    const ws = projItems.some(x => x.status === 'running') ? cachedWorkerStates(p, projItems) : null;
+    const ws = projItems.some(x => x.status === 'running' || x.status === 'review') ? cachedWorkerStates(p, projItems) : null;
     for (const x of projItems) {
       const f = files.find(f => f.p === itemRel(p, x.id));
       if (f && f.state !== 'done') {
         Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: resolveBlockedReason(x), todoDone: x.todoDone, todoTotal: x.todoTotal });
-        if (ws && x.status === 'running') {
+        if (ws && (x.status === 'running' || x.status === 'review')) {
           const summary = ws.get(x.id) ?? { leads: [] };
           f.workers = {
             leads: summary.leads.map(/** @param {any} l */ l => ({
@@ -323,6 +323,7 @@ function uiStateSnapshot() {
               startedAt: l.startedAt,
               completedAt: l.completedAt,
               runMs: l.runMs,
+              followUps: l.followUps,
               n: l.n,
               m: l.m,
               liveMs: l.liveMs,
