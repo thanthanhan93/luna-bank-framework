@@ -1,0 +1,32 @@
+{
+  "_provenance": {
+    "invariant": "D11",
+    "expect": "fire",
+    "cli": "opencode",
+    "sessionId": "ses_db6379b26ffe9DOBJl1rA3kNcJ",
+    "source": "~/.local/share/opencode/opencode.db (session_message + session_part)",
+    "modified": "none (minimal verbatim cut)"
+  },
+  "role": "dispatcher",
+  "records": {
+    "messages": [
+      {
+        "id": "msg_24a07df70001fPH1b1Ys20yYVx",
+        "seq": 975,
+        "type": "assistant",
+        "time_created": 1796538359708,
+        "data": "{\"time\":{\"created\":1796538359708,\"firstToken\":1796538361590,\"streamed\":1796538361732,\"completed\":1796538368694},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-executor\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"end\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.00216988,\"tokens\":{\"input\":238,\"output\":29,\"reasoning\":0,\"cache\":{\"read\":70656,\"write\":0}}}"
+      }
+    ],
+    "parts": [
+      {
+        "message_id": "msg_24a07df70001fPH1b1Ys20yYVx",
+        "ordinal": 0,
+        "type": "tool",
+        "call_id": "chatcmpl-tool-b9502bce269e3d2f",
+        "time_created": 1796538361607,
+        "data": "{\"type\":\"tool\",\"id\":\"chatcmpl-tool-b9502bce269e3d2f\",\"name\":\"shell\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"gh-axi pr merge 879 --merge 2>&1 | tail -3\"},\"content\":[{\"type\":\"text\",\"text\":\"  admin: no\\nhelp[1]:\\n  Run `gh-axi pr revert 879` to revert if needed\\n\"},{\"type\":\"text\",\"text\":\"pull-main: A PR was merged. Pull main in the main checkout now (git pull --ff-only in the checkout that holds the repo's real .git) so the next worktree and bank setup start from current main; if the main checkout is dirty, diverged or on a detached HEAD, say so in one line and leave it alone.\"}],\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0}},\"time\":{\"created\":1796538361607,\"ran\":1796538361731,\"completed\":1796538368662}}"
+      }
+    ]
+  }
+}

@@ -19,6 +19,14 @@ const toolPartError = c => {
   return typeof err === 'string' ? err : (/^(permission\.rejected|aborted)$/.test(err?.type) ? err.type : (err?.message || err?.type || c?.state?.output || ''));
 };
 
+/** @param {Record<string, any>} c */
+const toolPartContentText = c => {
+  const raw = c?.state?.content;
+  if (typeof raw === 'string') return raw;
+  if (!Array.isArray(raw)) return '';
+  return raw.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n');
+};
+
 function appendToolPart(out, c, fallbackTs, { includeUnknown = false, includeExit = false } = {}) {
   const rec = (type, t, x) => out.push({ type, timestamp: new Date(t || 0).toJSON(), message: { content: [x] } });
   const i = c.state?.input || {}, n = String(c.name || '').toLowerCase();
@@ -32,12 +40,13 @@ function appendToolPart(out, c, fallbackTs, { includeUnknown = false, includeExi
   else if (n === 'skill') { if (i.id || i.name) use('Skill', { skill: i.id ?? i.name }); }
   else if (n === 'apply_patch' || n === 'patch') for (const [, f] of String(i.patchText || '').matchAll(/^\*\*\* (?:Add|Update) File: (.+)$/gm)) use('Write', { file_path: resolve(f.trim()), content: i.patchText });
   else if (includeUnknown) use(String(c.name || ''), i);
+  const content = includeExit ? (toolPartError(c) || toolPartContentText(c)) : toolPartError(c);
   rec('assistant', c.time?.completed || created, {
     type: 'tool_result',
     tool_use_id: c.id,
     is_error: c.state?.status === 'error',
     ...(includeExit ? { exit: toolPartExit(c) } : {}),
-    content: toolPartError(c),
+    content,
   });
 }
 

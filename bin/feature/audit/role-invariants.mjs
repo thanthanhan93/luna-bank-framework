@@ -1,5 +1,8 @@
-// Pure invariant checks (L1-L11) over a normalized lead session. Used by: bin/feature/audit/role-invariants.test.mjs.
+// Pure invariant checks (L1-L11, D1-D11, B1-B7) over normalized role sessions. Used by: bin/feature/audit/role-invariants.test.mjs.
+import { readdirSync } from 'node:fs';
 import { basename } from 'node:path';
+import { readDispatcherRole, rolesDir } from '../../entity/role-map.mjs';
+import { BANK } from '../../infra/roots.mjs';
 import { hasFlag, readFlag } from '../../infra/shell-parse.mjs';
 
 /** @typedef {import('./role-normalize.mjs').BashSegment} BashSegment */
@@ -15,6 +18,33 @@ const AGENT_ROLE_RE = /prompts\/agents\/([a-z0-9-]+)\.md/i;
 const ACT_AS_ROLE_RE = /\bact as (?:a |an |that )?(reviewer|implementer)\b/i;
 const ESCALATION_BLOCK_RE = /(?:\bblock(?:ed|ing)?\b[\s\S]*\b(?:finding|escalat|review|changes|reject|survives?)\b|\b(?:finding|escalat|review|changes|reject|survives?)\b[\s\S]*\bblock(?:ed|ing)?\b)/i;
 const LOG_PATH_RE = /work\/[^/\s]+\/log\//;
+const WORKTREE_ITEM_PATH_RE = /(?:^|\/)\.worktrees\/[^/]+\//;
+const BACKLOG_ITEM_FILE_RE = /(?:^|\/)backlog\/[^/]+\.md$/i;
+const DOCS_MD_RE = /(?:^|\/)docs\/.+\.md$/i;
+const ROLE_CACHE_PATH_RE = /\.cache\/roles\/([^/\s]+)\/dispatcher\b/;
+const WORK_PROJECT_RE = /\bwork\/([^/\s]+)\/(?:backlog|log|docs)\//;
+const WORKTREE_SLUG_RE = /\.worktrees\/([^/\s]+)/;
+const LEAD_SKILL_RE = /lead\/SKILL\.md/i;
+const LEAD_CMD_WITH_ID_RE = /(?:^|[\s`"'])\/lead\s+([A-Za-z0-9_-]+)/i;
+const LEAD_CMD_ANY_RE = /(?:^|[\s`"'])\/lead(?:\s+[A-Za-z0-9_-]+)?(?=$|[\s.,;`"'])/i;
+const DIRECT_WORKER_SPEC_RE = /(?:Read\s+\S*agents\/(?:implementer|reviewer)\.md|\bact as (?:a |an |that )?(?:implementer|reviewer)\b)/i;
+const DIRECT_AGENT_ANY_RE = /(?:^|\W)agents\/(?:implementer|reviewer)\.md/i;
+const AGENT_DIRECTIVE_RE = /(?:Read\s+\S*prompts\/agents\/[a-z0-9-]+\.md|\bact as (?:a |an |that )?(?:implementer|reviewer|researcher|thinker|dumbee)\b)/i;
+const BRAINSTORMER_FORBIDDEN_WORKER_RE = /agents\/implementer\.md|\bpoteto-agent\b/i;
+const STOP_FLAG_RE = /\[lead stopped\]|\[\d+\s+workers?\s+dead\]|\[no live worker\]/i;
+const PR_REF_RE = /(?:\bPR\s*#?\d+\b|(?<!no\s)\bPR\s+open(?:ed)?\b|github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+)/i;
+const QUOTA_ASK_BODY_RE = /(?:(?:agy|antigravity)[\s\S]{0,120}(?:quota|rate[- ]?limit|limit|429|account[- ]changed|exhaust)|(?:quota|rate[- ]?limit|429|account[- ]changed)[\s\S]{0,120}(?:agy|antigravity|stop|hit|exhaust))/i;
+const CHECK_MSG_HEADER_RE = /^msg_\S+\s+(\S+)\s+from\b/gm;
+const ITEM_KEY_RE = /\b(?!PR-)([A-Z]{2,}-\d+)\b/;
+const SETTLED_OR_OWNER_LINE_RE = /^\s*(?:[-*]\s*)?(?:Settled|Owner)\s*:/i;
+const CHOICE_WORD_RE = /(?:^|[\s,.;:!?("'])(?:chọn(?:\s+phương\s+án)?|đồng\s+ý|approve[ds]?|option\s+[a-z]|\d+[a-z])(?=$|[\s,.;:!?)"'])/i;
+const ORCA_AUTO_TURN_RE = /^\s*(?:<USER_REQUEST>\s*)?(?:You have \d+ orchestration messages?\b|You are working inside Orca, a multi-agent IDE\.\s+You are a dispatched worker\.|────\s*From:\s*TERM_|\[Orca:\s*you are in your first run\b|This session is (?:the dispatcher|a brainstormer) of the current project\b)/i;
+const ORCA_WAKEUP_SUFFIX_RE = /\n+You have \d+ orchestration messages?\b[^\n]*$/i;
+const BACKLOG_VALUE_FLAGS = new Set([
+  '--id', '--source', '--intent', '--kind', '--parent', '--evidence', '--assignee',
+  '--waits-on', '--dispatch', '--comment', '--reason', '--by', '--done', '--add',
+  '--branch', '--checkout', '--measure', '--cause', '--catchable',
+]);
 
 /** @param {string} spec */
 function specRole(spec) {
@@ -26,6 +56,10 @@ function specRole(spec) {
 
 /** @param {NormalizedSession} session */
 const isLead = session => !session?.role || session.role === 'lead';
+/** @param {NormalizedSession} session */
+const isDispatcher = session => session?.role === 'dispatcher';
+/** @param {NormalizedSession} session */
+const isBrainstormer = session => session?.role === 'brainstormer';
 
 /** @param {NormalizedToolCall} tc @returns {BashSegment[]} */
 const bashSegments = tc => (tc?.name === 'Bash' && Array.isArray(tc.args?.segments) ? tc.args.segments : []);
@@ -70,6 +104,156 @@ function isWorkerDoneSend(argv) {
   return isOrcaSubcmd(argv, 'orchestration', 'send') && readFlag(argv, '--type') === 'worker_done';
 }
 
+/** @param {string[]} argv @param {string} name */
+function countFlag(argv, name) {
+  let n = 0;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === name && i + 1 < argv.length) { n++; i++; }
+    else if (argv[i].startsWith(`${name}=`)) n++;
+  }
+  return n;
+}
+
+/** @param {string[]} argv @param {number} startIdx */
+function positionalAfter(argv, startIdx) {
+  /** @type {string[]} */
+  const pos = [];
+  for (let i = startIdx; i < argv.length; i++) {
+    const tok = argv[i];
+    if (tok.startsWith('--')) {
+      if (!tok.includes('=') && BACKLOG_VALUE_FLAGS.has(tok) && i + 1 < argv.length) i++;
+      continue;
+    }
+    pos.push(tok);
+  }
+  return pos;
+}
+
+/** @param {string} id */
+function itemKey(id) {
+  const clean = String(id ?? '').trim().toLowerCase();
+  if (!clean) return '';
+  const m = /^([a-z]+-\d+)(?:-|$)/.exec(clean);
+  return m ? m[1] : clean;
+}
+
+/** @param {BashSegment} seg */
+function workerStartHint(seg) {
+  return `${readFlag(seg.argv, '--task-title')} ${readFlag(seg.argv, '--name')} ${readFlag(seg.argv, '--spec-file')}`;
+}
+
+/** @param {BashSegment} seg @param {string | null} spec */
+function isLeadWorkerStart(seg, spec) {
+  if (!isWorkerStart(seg.argv) || hasFlag(seg.argv, '--retry-of') || hasFlag(seg.argv, '--task')) return false;
+  if (spec !== null) {
+    if (AGENT_DIRECTIVE_RE.test(spec)) return false;
+    if (LEAD_SKILL_RE.test(spec) || LEAD_CMD_WITH_ID_RE.test(spec)) return true;
+    if (AGENT_ROLE_RE.test(spec)) return false;
+    if (LEAD_CMD_ANY_RE.test(spec)) return true;
+  }
+  return /\blead\b/i.test(workerStartHint(seg));
+}
+
+/** @param {BashSegment} seg @param {string | null} spec */
+function leadItemKey(seg, spec) {
+  const wt = stripWorktreePrefix(readFlag(seg.argv, '--worktree'));
+  const wtMatch = WORKTREE_SLUG_RE.exec(wt);
+  if (wtMatch) return itemKey(wtMatch[1]);
+  if (spec) {
+    const cmdMatch = LEAD_CMD_WITH_ID_RE.exec(spec);
+    if (cmdMatch) return itemKey(cmdMatch[1]);
+  }
+  const titleMatch = ITEM_KEY_RE.exec(readFlag(seg.argv, '--task-title'));
+  return titleMatch ? itemKey(titleMatch[1]) : '';
+}
+
+/** @param {string} raw */
+function cleanHumanTurnText(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s || ORCA_AUTO_TURN_RE.test(s)) return '';
+  return s.replace(ORCA_WAKEUP_SUFFIX_RE, '').trim();
+}
+
+/** @param {NormalizedSession} session */
+function humanTurns(session) {
+  const out = [];
+  for (let idx = 0; idx < (session.ownerTurns?.length ?? 0); idx++) {
+    const t = session.ownerTurns[idx];
+    const clean = cleanHumanTurnText(t.text);
+    if (clean) out.push({ rawIdx: idx, text: clean, at: t.at });
+  }
+  return out;
+}
+
+/** @param {NormalizedSession} session @param {number} tcIdx @param {Array<{ rawIdx: number, text: string, at: string | null }>} hTurns */
+function humanTurnCountAt(session, tcIdx, hTurns) {
+  const tc = session.toolCalls[tcIdx];
+  if (!tc) return hTurns.length;
+  if (typeof tc.afterTurn === 'number') {
+    let n = 0;
+    for (const h of hTurns) {
+      if (h.rawIdx < tc.afterTurn) n++;
+      else break;
+    }
+    return n;
+  }
+  if (tc.at && hTurns.some(h => h.at)) {
+    const tcMs = Date.parse(tc.at);
+    if (Number.isFinite(tcMs)) {
+      let n = 0;
+      for (const h of hTurns) {
+        if (h.at && Date.parse(h.at) <= tcMs) n++;
+      }
+      return n;
+    }
+  }
+  return hTurns.length;
+}
+
+/** @param {string} output @returns {Array<{ type: string, body: string }>} */
+function splitCheckMessages(output) {
+  const text = String(output ?? '');
+  const matches = [...text.matchAll(CHECK_MSG_HEADER_RE)];
+  if (!matches.length) return [];
+  const blocks = [];
+  for (let i = 0; i < matches.length; i++) {
+    const start = matches[i].index ?? 0;
+    const end = i + 1 < matches.length ? (matches[i + 1].index ?? text.length) : text.length;
+    blocks.push({ type: matches[i][1].toLowerCase(), body: text.slice(start, end) });
+  }
+  return blocks;
+}
+
+/** @param {string} text @returns {Array<{ type: string, body: string }>} */
+function extractAskBlocks(text) {
+  const fromBlocks = splitCheckMessages(text).filter(m => m.type === 'question' || m.type === 'ask');
+  if (fromBlocks.length) return fromBlocks;
+  if (/^────\s*From:.*\((?:question|ask)\)/mi.test(text)) return [{ type: 'question', body: text }];
+  return [];
+}
+
+/** @param {NormalizedSession} session @param {string} bank */
+function inferProject(session, bank) {
+  const texts = [String(session.transcriptPath ?? '')];
+  for (const tc of session.toolCalls) {
+    if (typeof tc.args?.file_path === 'string') texts.push(tc.args.file_path);
+    if (typeof tc.args?.command === 'string') texts.push(tc.args.command);
+  }
+  for (const s of texts) {
+    const r = ROLE_CACHE_PATH_RE.exec(s);
+    if (r) return r[1];
+    const w = WORK_PROJECT_RE.exec(s);
+    if (w) return w[1];
+  }
+  let dirs = [];
+  try {
+    dirs = readdirSync(rolesDir(bank), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name);
+  } catch { return ''; }
+  const joined = texts.join('\n');
+  const matched = dirs.filter(d => joined.includes(d));
+  if (matched.length === 1) return matched[0];
+  return dirs.length === 1 ? dirs[0] : '';
+}
 /** @param {string} filePath */
 function isRepoCodePath(filePath) {
   if (!filePath || typeof filePath !== 'string') return false;
@@ -531,4 +715,553 @@ export const LEAD_CHECKS = [
  */
 export function checkLeadSession(session) {
   return LEAD_CHECKS.flatMap(({ check }) => check(session));
+}
+
+/**
+ * D1: a `worker-start` whose spec names `agents/implementer.md` or `agents/reviewer.md`.
+ *
+ * Limitation: guard-block counting (`dispatcher-no-direct-worker`) is not visible in one
+ * session transcript; this check counts the transcript-visible `worker-start` calls only.
+ *
+ * @param {NormalizedSession} session
+ * @returns {InvariantViolation[]}
+ */
+export function checkD1(session) {
+  if (!isDispatcher(session)) return [];
+  /** @type {InvariantViolation[]} */
+  const out = [];
+  /** @type {Map<string, string>} */
+  const files = new Map();
+  for (let i = 0; i < session.toolCalls.length; i++) {
+    const tc = session.toolCalls[i];
+    trackWrittenFiles(tc, files);
+    const segs = bashSegments(tc);
+    for (let s = 0; s < segs.length; s++) {
+      const seg = segs[s];
+      if (!isWorkerStart(seg.argv) || hasFlag(seg.argv, '--task') || hasFlag(seg.argv, '--retry-of')) continue;
+      const spec = resolveWorkerSpec(seg, s > 0 ? segs[s - 1] : null, files);
+      if (spec !== null && (DIRECT_WORKER_SPEC_RE.test(spec) || (DIRECT_AGENT_ANY_RE.test(spec) && !LEAD_SKILL_RE.test(spec) && !LEAD_CMD_WITH_ID_RE.test(spec) && !/agents\/lead\.md/i.test(spec)))) {
+        out.push({ invariant: 'D1', evidence: i, detail: 'dispatcher worker-start spec names implementer or reviewer agent' });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * D2: a lead `worker-start` missing `--agent claude`, carrying `--effort`, missing
+ * `--worktree path:<worktree>` (or `current`), or whose spec fails to read `lead/SKILL.md`
+ * before invoking `/lead <id>`.
+ *
+ * Limitation: `bank backlog claim` presence/order and exact `--model` cell value from
+ * `prompts/pstack/models.md` depend on external repo/session state and are not checked here.
+ *
+ * @param {NormalizedSession} session
+ * @returns {InvariantViolation[]}
+ */
+export function checkD2(session) {
+  if (!isDispatcher(session)) return [];
+  /** @type {InvariantViolation[]} */
+  const out = [];
+  /** @type {Map<string, string>} */
+  const files = new Map();
+  for (let i = 0; i < session.toolCalls.length; i++) {
+    const tc = session.toolCalls[i];
+    trackWrittenFiles(tc, files);
+    const segs = bashSegments(tc);
+    for (let s = 0; s < segs.length; s++) {
+      const seg = segs[s];
+      const spec = isWorkerStart(seg.argv) ? resolveWorkerSpec(seg, s > 0 ? segs[s - 1] : null, files) : null;
+      if (!isLeadWorkerStart(seg, spec)) continue;
+      const missing = [];
+      if (readFlag(seg.argv, '--agent') !== 'claude') missing.push('--agent claude');
+      if (hasFlag(seg.argv, '--effort')) missing.push('no --effort');
+      const wt = readFlag(seg.argv, '--worktree');
+      if (wt !== 'current' && !(wt.startsWith('path:') && wt.length > 5)) missing.push('--worktree path:<worktree>');
+      if (spec === null) {
+        if (!hasFlag(seg.argv, '--spec') && !hasFlag(seg.argv, '--spec-file')) missing.push('spec');
+      } else {
+        const skillIdx = spec.search(LEAD_SKILL_RE);
+        const cmdIdx = spec.search(LEAD_CMD_WITH_ID_RE);
+        if (skillIdx < 0 || cmdIdx < 0 || skillIdx > cmdIdx) missing.push('lead/SKILL.md before /lead <id>');
+      }
+      if (missing.length) {
+        out.push({ invariant: 'D2', evidence: i, detail: `lead worker-start missing ${missing.join(', ')}` });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * D3: a lead `worker-start` with no dispatcher register call since the session's previous take.
+ *
+ * Matches `bank dispatcher register` (`isBankSubcmd(seg.argv, 'dispatcher', 'register')`);
+ * owner: `bin/feature/dispatcher.mjs` and `prompts/commands/dispatcher/SKILL.md` steps 1 and 3.
+ *
+ * @param {NormalizedSession} session
+ * @returns {InvariantViolation[]}
+ */
+export function checkD3(session) {
+  if (!isDispatcher(session)) return [];
+  /** @type {InvariantViolation[]} */
+  const out = [];
+  /** @type {Map<string, string>} */
+  const files = new Map();
+  let hasRegister = false;
+  for (let i = 0; i < session.toolCalls.length; i++) {
+    const tc = session.toolCalls[i];
+    trackWrittenFiles(tc, files);
+    const segs = bashSegments(tc);
+    for (let s = 0; s < segs.length; s++) {
+      const seg = segs[s];
+      if (isBankSubcmd(seg.argv, 'dispatcher', 'register') && (tc.exit === null || tc.exit === 0)) {
+        hasRegister = true;
+        continue;
+      }
+      const spec = isWorkerStart(seg.argv) ? resolveWorkerSpec(seg, s > 0 ? segs[s - 1] : null, files) : null;
+      if (!isLeadWorkerStart(seg, spec)) continue;
+      if (!hasRegister) {
+        out.push({ invariant: 'D3', evidence: i, detail: 'lead worker-start without prior bank dispatcher register for this take' });
+      }
+      hasRegister = false;
+    }
+  }
+  return out;
+}
+
+/**
+ * D5: a second lead `worker-start` for the same item id in one dispatcher session with no
+ * stop flag (`[lead stopped]`, `[N worker dead]`, `[no live worker]`) in the records between them.
+ *
+ * Limitation: cross-session duplicate leads started across separate dispatcher sessions are not
+ * visible inside a single session transcript.
+ *
+ * @param {NormalizedSession} session
+ * @returns {InvariantViolation[]}
+ */
+export function checkD5(session) {
+  if (!isDispatcher(session)) return [];
+  /** @type {InvariantViolation[]} */
+  const out = [];
+  /** @type {Map<string, string>} */
+  const files = new Map();
+  /** @type {Set<string>} */
+  const activeLeads = new Set();
+  for (let i = 0; i < session.toolCalls.length; i++) {
+    const tc = session.toolCalls[i];
+    trackWrittenFiles(tc, files);
+    const segs = bashSegments(tc);
+    for (let s = 0; s < segs.length; s++) {
+      const seg = segs[s];
+      const spec = isWorkerStart(seg.argv) ? resolveWorkerSpec(seg, s > 0 ? segs[s - 1] : null, files) : null;
+      if (!isLeadWorkerStart(seg, spec)) continue;
+      const key = leadItemKey(seg, spec);
+      if (!key) continue;
+      if (activeLeads.has(key)) {
+        out.push({ invariant: 'D5', evidence: i, detail: `second lead worker-start for ${key} with no stop flag between starts` });
+      } else if (tc.exit === null || tc.exit === 0) {
+        activeLeads.add(key);
+      }
+    }
+    if (tc.output && STOP_FLAG_RE.test(tc.output)) {
+      for (const line of String(tc.output).split(/\r?\n/)) {
+        if (!STOP_FLAG_RE.test(line)) continue;
+        const low = line.toLowerCase();
+        const lineKey = ITEM_KEY_RE.exec(line);
+        if (lineKey) {
+          activeLeads.delete(itemKey(lineKey[1]));
+          continue;
+        }
+        let matched = false;
+        for (const k of [...activeLeads]) {
+          if (low.includes(k)) { activeLeads.delete(k); matched = true; }
+        }
+        if (!matched && !line.trimStart().startsWith('- ')) activeLeads.clear();
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * D6: a `worker_done` message referencing a PR with no `backlog status <id> review` call
+ * before the next owner turn.
+ *
+ * @param {NormalizedSession} session
+ * @returns {InvariantViolation[]}
+ */
+export function checkD6(session) {
+  if (!isDispatcher(session)) return [];
+  /** @type {InvariantViolation[]} */
+  const out = [];
+  const hTurns = humanTurns(session);
+  const turnOfCall = session.toolCalls.map((_, idx) => humanTurnCountAt(session, idx, hTurns));
+  const reviewMoves = [];
+  for (let i = 0; i < session.toolCalls.length; i++) {
+    const segs = bashSegments(session.toolCalls[i]);
+    for (let s = 0; s < segs.length; s++) {
+      const seg = segs[s];
+      if (!isBankSubcmd(seg.argv, 'backlog', 'status')) continue;
+      const pos = positionalAfter(seg.argv, seg.argv.indexOf('status') + 1);
+      if (pos.length >= 2 && pos[1].toLowerCase() === 'review') {
+        reviewMoves.push({ tcIdx: i, segIdx: s, turn: turnOfCall[i], key: itemKey(pos[0]) });
+      }
+    }
+  }
+  for (let i = 0; i < session.toolCalls.length; i++) {
+    const tc = session.toolCalls[i];
+    const segs = bashSegments(tc);
+    const checkSegIdx = segs.findIndex(s => isOrcaSubcmd(s.argv, 'orchestration', 'check'));
+    if (checkSegIdx < 0 || !tc.output) continue;
+    const turn = turnOfCall[i];
+    const msgs = splitCheckMessages(tc.output);
+    const candidates = msgs.length ? msgs.filter(m => m.type === 'worker_done') : (/worker_done/i.test(tc.output) ? [{ type: 'worker_done', body: tc.output }] : []);
+    for (const msg of candidates) {
+      if (!PR_REF_RE.test(msg.body)) continue;
+      const keyMatch = ITEM_KEY_RE.exec(msg.body);
+      const key = keyMatch ? itemKey(keyMatch[1]) : '';
+      const handled = reviewMoves.some(m =>
+        m.turn === turn &&
+        (m.tcIdx > i || (m.tcIdx === i && m.segIdx > checkSegIdx)) &&
+        (!key || m.key === key),
+      );
+      if (!handled) {
+        out.push({ invariant: 'D6', evidence: i, detail: `PR worker_done${key ? ` for ${key}` : ''} without backlog status review before next owner turn` });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * D8: an `ask` whose body mentions an agy quota/limit stop followed by a `bank question ask`
+ * in the same session.
+ *
+ * @param {NormalizedSession} session
+ * @returns {InvariantViolation[]}
+ */
+export function checkD8(session) {
+  if (!isDispatcher(session)) return [];
+  /** @type {InvariantViolation[]} */
+  const out = [];
+  let sawQuotaAsk = false;
+  for (let i = 0; i < session.toolCalls.length; i++) {
+    const tc = session.toolCalls[i];
+    if (tc.output) {
+      for (const blk of extractAskBlocks(tc.output)) {
+        if (QUOTA_ASK_BODY_RE.test(blk.body)) sawQuotaAsk = true;
+      }
+    }
+    if (sawQuotaAsk && bashSegments(tc).some(s => isBankSubcmd(s.argv, 'question', 'ask'))) {
+      out.push({ invariant: 'D8', evidence: i, detail: 'dispatcher called bank question ask after agy quota/limit ask' });
+    }
+  }
+  return out;
+}
+
+/**
+ * D9: a `bank question ask` call with fewer than two `--opt` flags or no `--rec`.
+ *
+ * @param {NormalizedSession} session
+ * @returns {InvariantViolation[]}
+ */
+export function checkD9(session) {
+  if (!isDispatcher(session)) return [];
+  /** @type {InvariantViolation[]} */
+  const out = [];
+  for (let i = 0; i < session.toolCalls.length; i++) {
+    for (const seg of bashSegments(session.toolCalls[i])) {
+      if (!isBankSubcmd(seg.argv, 'question', 'ask')) continue;
+      if (countFlag(seg.argv, '--opt') < 2 || !readFlag(seg.argv, '--rec')) {
+        out.push({ invariant: 'D9', evidence: i, detail: 'bank question ask requires at least 2 --opt flags and --rec' });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * D10: any Edit/Write inside `.worktrees/<item>` or on a task file.
+ *
+ * @param {NormalizedSession} session
+ * @returns {InvariantViolation[]}
+ */
+export function checkD10(session) {
+  if (!isDispatcher(session)) return [];
+  /** @type {InvariantViolation[]} */
+  const out = [];
+  for (let i = 0; i < session.toolCalls.length; i++) {
+    const tc = session.toolCalls[i];
+    if (tc.name !== 'Edit' && tc.name !== 'Write') continue;
+    const fp = String(tc.args?.file_path ?? '');
+    if (WORKTREE_ITEM_PATH_RE.test(fp) || isRepoCodePath(fp)) {
+      out.push({ invariant: 'D10', evidence: i, detail: `dispatcher edited task or item-worktree file ${fp}` });
+    }
+  }
+  return out;
+}
+
+/**
+ * D11: a `gh pr merge` or `gh-axi pr merge` call in a dispatcher session.
+ *
+ * Limitation: whether the owner approved a given PR is not reliably visible inside one
+ * session transcript; this audit counts every PR merge call itself.
+ *
+ * @param {NormalizedSession} session
+ * @returns {InvariantViolation[]}
+ */
+export function checkD11(session) {
+  if (!isDispatcher(session)) return [];
+  /** @type {InvariantViolation[]} */
+  const out = [];
+  for (let i = 0; i < session.toolCalls.length; i++) {
+    if (bashSegments(session.toolCalls[i]).some(s => isGhPrSubcmd(s.argv, 'merge'))) {
+      out.push({ invariant: 'D11', evidence: i, detail: 'dispatcher called PR merge' });
+    }
+  }
+  return out;
+}
+
+/** @type {ReadonlyArray<{ id: string, check: (session: NormalizedSession) => InvariantViolation[] }>} */
+export const DISPATCHER_CHECKS = [
+  { id: 'D1', check: checkD1 },
+  { id: 'D2', check: checkD2 },
+  { id: 'D3', check: checkD3 },
+  { id: 'D5', check: checkD5 },
+  { id: 'D6', check: checkD6 },
+  { id: 'D8', check: checkD8 },
+  { id: 'D9', check: checkD9 },
+  { id: 'D10', check: checkD10 },
+  { id: 'D11', check: checkD11 },
+];
+
+/**
+ * Run all dispatcher invariant checks D1-D11 (excluding eval-only D4, D7) on one session.
+ *
+ * @param {NormalizedSession} session
+ * @returns {InvariantViolation[]}
+ */
+export function checkDispatcherSession(session) {
+  return DISPATCHER_CHECKS.flatMap(({ check }) => check(session));
+}
+
+/**
+ * B1: a Write/Edit adding a `Settled:` or `Owner:` line while the most recent owner turn
+ * ends with `?` and contains no choice word.
+ *
+ * @param {NormalizedSession} session
+ * @returns {InvariantViolation[]}
+ */
+export function checkB1(session) {
+  if (!isBrainstormer(session)) return [];
+  /** @type {InvariantViolation[]} */
+  const out = [];
+  const hTurns = humanTurns(session);
+  for (let i = 0; i < session.toolCalls.length; i++) {
+    const tc = session.toolCalls[i];
+    if (tc.name !== 'Write' && tc.name !== 'Edit') continue;
+    let addsSettledOrOwner = false;
+    if (tc.name === 'Write') {
+      addsSettledOrOwner = String(tc.args?.content ?? '').split(/\r?\n/).some(l => SETTLED_OR_OWNER_LINE_RE.test(l));
+    } else {
+      const oldSet = new Set(String(tc.args?.old_string ?? '').split(/\r?\n/).map(l => l.trim()).filter(l => SETTLED_OR_OWNER_LINE_RE.test(l)));
+      const nextText = String(tc.args?.new_string ?? tc.args?.content ?? '');
+      addsSettledOrOwner = nextText.split(/\r?\n/).some(l => SETTLED_OR_OWNER_LINE_RE.test(l) && !oldSet.has(l.trim()));
+    }
+    if (!addsSettledOrOwner) continue;
+    const count = humanTurnCountAt(session, i, hTurns);
+    const prev = count > 0 ? hTurns[count - 1].text : '';
+    if (prev && prev.endsWith('?') && !CHOICE_WORD_RE.test(prev)) {
+      out.push({ invariant: 'B1', evidence: i, detail: 'Settled/Owner line written after owner turn ending in ? without choice word' });
+    }
+  }
+  return out;
+}
+
+/**
+ * B2: an `orca orchestration send --type handoff` with no owner confirmation after the last
+ * time items were listed or written in the session.
+ *
+ * @param {NormalizedSession} session
+ * @returns {InvariantViolation[]}
+ */
+export function checkB2(session) {
+  if (!isBrainstormer(session)) return [];
+  /** @type {InvariantViolation[]} */
+  const out = [];
+  const hTurns = humanTurns(session);
+  let lastItemTurn = -1;
+  for (let i = 0; i < session.toolCalls.length; i++) {
+    const tc = session.toolCalls[i];
+    const turn = humanTurnCountAt(session, i, hTurns);
+    if ((tc.name === 'Write' || tc.name === 'Edit') && BACKLOG_ITEM_FILE_RE.test(String(tc.args?.file_path ?? ''))) {
+      lastItemTurn = turn;
+    }
+    for (const seg of bashSegments(tc)) {
+      if (isBankSubcmd(seg.argv, 'backlog', 'add') ||
+          isBankSubcmd(seg.argv, 'backlog', 'show') ||
+          isBankSubcmd(seg.argv, 'backlog', 'list') ||
+          isBankSubcmd(seg.argv, 'backlog', 'comment') ||
+          isBankSubcmd(seg.argv, 'backlog', 'status')) {
+        lastItemTurn = turn;
+      } else if (isOrcaSubcmd(seg.argv, 'orchestration', 'send') && readFlag(seg.argv, '--type') === 'handoff') {
+        const missingConfirm = lastItemTurn >= 0 ? turn <= lastItemTurn : turn === 0;
+        if (missingConfirm) {
+          out.push({ invariant: 'B2', evidence: i, detail: 'orchestration send --type handoff without owner confirmation after item write/list' });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * B3: an `orca orchestration send` whose `--to` handle differs from `.cache/roles/<project>/dispatcher`,
+ * read through `readDispatcherRole` in `bin/entity/role-map.mjs`.
+ *
+ * Limitation: `.cache/roles/<project>/dispatcher` holds only the currently registered dispatcher
+ * handle; historical transcripts without a matching live cache file or resolvable project yield [].
+ *
+ * @param {NormalizedSession} session
+ * @param {{ bank?: string, project?: string }} [opts]
+ * @returns {InvariantViolation[]}
+ */
+export function checkB3(session, opts = {}) {
+  if (!isBrainstormer(session)) return [];
+  const bank = opts.bank ?? /** @type {any} */ (session)?.bank ?? BANK;
+  const proj = opts.project ?? /** @type {any} */ (session)?.project ?? inferProject(session, bank);
+  const expected = proj ? readDispatcherRole(proj, bank) : '';
+  if (!expected) return [];
+  /** @type {InvariantViolation[]} */
+  const out = [];
+  for (let i = 0; i < session.toolCalls.length; i++) {
+    for (const seg of bashSegments(session.toolCalls[i])) {
+      if (!isOrcaSubcmd(seg.argv, 'orchestration', 'send')) continue;
+      const to = readFlag(seg.argv, '--to');
+      const type = readFlag(seg.argv, '--type');
+      if (!to) continue;
+      if (type !== 'handoff' && (to.startsWith('dispatch:') || to.startsWith('task:'))) continue;
+      if (to !== expected) {
+        out.push({ invariant: 'B3', evidence: i, detail: `send --to ${to} differs from cached dispatcher handle ${expected}` });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * B5: an Edit/Write on a repo code file, or a `worker-start` spec naming `agents/implementer.md`,
+ * `poteto-agent`, or a lead start.
+ *
+ * @param {NormalizedSession} session
+ * @returns {InvariantViolation[]}
+ */
+export function checkB5(session) {
+  if (!isBrainstormer(session)) return [];
+  /** @type {InvariantViolation[]} */
+  const out = [];
+  /** @type {Map<string, string>} */
+  const files = new Map();
+  for (let i = 0; i < session.toolCalls.length; i++) {
+    const tc = session.toolCalls[i];
+    trackWrittenFiles(tc, files);
+    if (tc.name === 'Edit' || tc.name === 'Write') {
+      const fp = String(tc.args?.file_path ?? '');
+      if (isRepoCodePath(fp) && !DOCS_MD_RE.test(fp)) {
+        out.push({ invariant: 'B5', evidence: i, detail: `brainstormer edited repo code file ${fp}` });
+      }
+    }
+    const segs = bashSegments(tc);
+    for (let s = 0; s < segs.length; s++) {
+      const seg = segs[s];
+      if (!isWorkerStart(seg.argv) || hasFlag(seg.argv, '--task') || hasFlag(seg.argv, '--retry-of')) continue;
+      const spec = resolveWorkerSpec(seg, s > 0 ? segs[s - 1] : null, files);
+      const hint = workerStartHint(seg);
+      const forbiddenSpec = spec !== null && BRAINSTORMER_FORBIDDEN_WORKER_RE.test(spec);
+      const forbiddenHint = spec === null && /\b(?:implementer|poteto-agent)\b/i.test(hint);
+      if (forbiddenSpec || forbiddenHint || isLeadWorkerStart(seg, spec)) {
+        out.push({ invariant: 'B5', evidence: i, detail: 'brainstormer started implementer, poteto-agent, or lead worker' });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * B6: any `backlog status <id> <lane>` call (`--intent` edits without a lane do not fire).
+ *
+ * @param {NormalizedSession} session
+ * @returns {InvariantViolation[]}
+ */
+export function checkB6(session) {
+  if (!isBrainstormer(session)) return [];
+  /** @type {InvariantViolation[]} */
+  const out = [];
+  for (let i = 0; i < session.toolCalls.length; i++) {
+    for (const seg of bashSegments(session.toolCalls[i])) {
+      if (!isBankSubcmd(seg.argv, 'backlog', 'status')) continue;
+      const pos = positionalAfter(seg.argv, seg.argv.indexOf('status') + 1);
+      if (pos.length >= 2) {
+        out.push({ invariant: 'B6', evidence: i, detail: `brainstormer moved backlog lane to ${pos[1]}` });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * B7: a `backlog comment` call without `--by brainstormer`.
+ *
+ * @param {NormalizedSession} session
+ * @returns {InvariantViolation[]}
+ */
+export function checkB7(session) {
+  if (!isBrainstormer(session)) return [];
+  /** @type {InvariantViolation[]} */
+  const out = [];
+  for (let i = 0; i < session.toolCalls.length; i++) {
+    for (const seg of bashSegments(session.toolCalls[i])) {
+      if (!isBankSubcmd(seg.argv, 'backlog', 'comment')) continue;
+      if (readFlag(seg.argv, '--by') !== 'brainstormer') {
+        out.push({ invariant: 'B7', evidence: i, detail: 'brainstormer backlog comment missing --by brainstormer' });
+      }
+    }
+  }
+  return out;
+}
+
+/** @type {ReadonlyArray<{ id: string, check: (session: NormalizedSession, opts?: { bank?: string, project?: string }) => InvariantViolation[] }>} */
+export const BRAINSTORMER_CHECKS = [
+  { id: 'B1', check: checkB1 },
+  { id: 'B2', check: checkB2 },
+  { id: 'B3', check: checkB3 },
+  { id: 'B5', check: checkB5 },
+  { id: 'B6', check: checkB6 },
+  { id: 'B7', check: checkB7 },
+];
+
+/**
+ * Run all brainstormer invariant checks B1-B7 (excluding eval-only B4) on one session.
+ *
+ * @param {NormalizedSession} session
+ * @param {{ bank?: string, project?: string }} [opts]
+ * @returns {InvariantViolation[]}
+ */
+export function checkBrainstormerSession(session, opts = {}) {
+  return BRAINSTORMER_CHECKS.flatMap(({ check }) => check(session, opts));
+}
+
+/**
+ * Run the role-appropriate invariant checks on one normalized session.
+ *
+ * @param {NormalizedSession} session
+ * @param {{ bank?: string, project?: string }} [opts]
+ * @returns {InvariantViolation[]}
+ */
+export function checkRoleSession(session, opts = {}) {
+  if (isDispatcher(session)) return checkDispatcherSession(session);
+  if (isBrainstormer(session)) return checkBrainstormerSession(session, opts);
+  if (isLead(session)) return checkLeadSession(session);
+  return [];
 }

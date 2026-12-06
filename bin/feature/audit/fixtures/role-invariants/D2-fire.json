@@ -1,0 +1,47 @@
+{
+  "_provenance": {
+    "invariant": "D2",
+    "expect": "fire",
+    "cli": "opencode",
+    "sessionId": "ses_dbcaa5411ffelIysfiJClOVe94",
+    "source": "~/.local/share/opencode/opencode.db (session_message + session_part)",
+    "modified": "none (minimal verbatim cut)"
+  },
+  "role": "dispatcher",
+  "records": {
+    "messages": [
+      {
+        "id": "msg_2435b02f1001oN0tdqN0M7fJ0H",
+        "seq": 232,
+        "type": "assistant",
+        "time_created": 1796426367752,
+        "data": "{\"time\":{\"created\":1796426367752,\"firstToken\":1796426368817,\"streamed\":1796426374620,\"completed\":1796426374873},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-executor\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"bb4bc27a7e3f9900f5884ffd573a5b2427fa434f\",\"end\":\"bb4bc27a7e3f9900f5884ffd573a5b2427fa434f\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.0026304399999999995,\"tokens\":{\"input\":216,\"output\":585,\"reasoning\":1013,\"cache\":{\"read\":59968,\"write\":0}}}"
+      },
+      {
+        "id": "msg_2435b1edf001OGMjO8RdiKvBHs",
+        "seq": 244,
+        "type": "assistant",
+        "time_created": 1796426374900,
+        "data": "{\"time\":{\"created\":1796426374900,\"firstToken\":1796426375937,\"streamed\":1796426376217,\"completed\":1796426380812},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-executor\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"bb4bc27a7e3f9900f5884ffd573a5b2427fa434f\",\"end\":\"bb4bc27a7e3f9900f5884ffd573a5b2427fa434f\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.00210305,\"tokens\":{\"input\":1645,\"output\":103,\"reasoning\":0,\"cache\":{\"read\":60160,\"write\":0}}}"
+      }
+    ],
+    "parts": [
+      {
+        "message_id": "msg_2435b02f1001oN0tdqN0M7fJ0H",
+        "ordinal": 2,
+        "type": "tool",
+        "call_id": "chatcmpl-tool-92b421c430a261ae",
+        "time_created": 1796426372702,
+        "data": "{\"type\":\"tool\",\"id\":\"chatcmpl-tool-92b421c430a261ae\",\"name\":\"write\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"/Users/than.an/workspace/luna-bank-framework/.worktrees/lbf-82-bot-context-list/.lead-spec.md\",\"content\":\"Read /Users/than.an/.claude/plugins/cache/pstack-claude/pstack/0.9.155/skills/poteto-mode/worker.md before anything else.\\n\\n/lead LBF-82\\n\\nItem: LBF-82 Bot context list (kind feat, parent LBF-68-orca-role-bots; owner order 2026-12-05 via brainstormer handoff: do now).\\nWorktree: /Users/than.an/workspace/luna-bank-framework/.worktrees/lbf-82-bot-context-list on branch lbf-82-bot-context-list, off origin/main e3f438d6. The item is already claimed and linked to this worktree: do not create another worktree or re-claim.\\nPreset: cheap. You are the item lead (claude, role-lead); implementer/reviewer/thinker/researcher units route to agy per prompts/protocol/dispatch.md.\\n\\nScope (owner 2026-12-05): Dispatcher and Brainstormer bots only. context: frontmatter in prompts/bots/dispatcher.md and prompts/bots/brainstormer.md read by the SessionStart hook for a bot cwd; bank project add X prints X's rules and skills after registering; proposal docs/proposals/2026-12-03-orca-role-bots.md updated to the v2 plan; live smoke of one Dispatcher bot chat and one Brainstormer bot chat quoted in the PR. Must NOT touch prompts/agents/reviewer.md or any Reviewer handling: every Reviewer change belongs to parked PR 845 (LBF-72), which stays open; do not rebase or update it.\\n\\nDesign: plan at bank:work/luna-bank-framework/docs/lbf-68-orca-role-bots/2026-12-04-orca-bots-v2-plan.md (Design > Context; Rejected). Owner gave go 2026-12-05. Read the item Notes (bank backlog show LBF-82) for current-main evidence (ROLE_MODES in bin/entity/role-map.mjs, resolveSessionRole), scope guards and the keep-unchanged rule for prompts/commands/ (git diff 599ea400 origin/main -- prompts/commands/ must stay empty).\\n\\nDispatcher for ask/reply: terminal term_e81232a1-1131-48ac-813e-0359f3338ebd.\\nFinish line: PR open and merge-ready (never merge; owner merges), reported via worker_done with the session log path per prompts/protocol/log.md.\\n\"},\"content\":[{\"type\":\"text\",\"text\":\"Created file successfully: .worktrees/lbf-82-bot-context-list/.lead-spec.md\"}],\"metadata\":{\"truncated\":false}},\"time\":{\"created\":1796426372702,\"ran\":1796426374619,\"completed\":1796426374860}}"
+      },
+      {
+        "message_id": "msg_2435b1edf001OGMjO8RdiKvBHs",
+        "ordinal": 0,
+        "type": "tool",
+        "call_id": "chatcmpl-tool-8dae0aa280e00c7f",
+        "time_created": 1796426375938,
+        "data": "{\"type\":\"tool\",\"id\":\"chatcmpl-tool-8dae0aa280e00c7f\",\"name\":\"shell\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"orca orchestration worker-start --run run_e69d7e092801 --spec-file /Users/than.an/workspace/luna-bank-framework/.worktrees/lbf-82-bot-context-list/.lead-spec.md --agent claude --model role-lead --worktree path:/Users/than.an/workspace/luna-bank-framework/.worktrees/lbf-82-bot-context-list --task-title \\\"LBF-82 lead: bot context list\\\"\"},\"content\":[{\"type\":\"text\",\"text\":\"dispatchId=ctx_aeacbca30397 taskId=task_abc5e7011b70 runId=run_e69d7e092801 state=ready agent=claude model=role-lead mode=terminal terminal=term_d489c28a-2c7a-4aac-a63d-81b1fa83c337 workspace=7da0331e-7bc8-4567-a166-302ce179b05d::/Users/than.an/workspace/luna-bank-framework/.worktrees/lbf-82-bot-context-list\\nNext: Orca wakes you when workers report; end your turn when you're done.\\n\"}],\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0}},\"time\":{\"created\":1796426375938,\"ran\":1796426376217,\"completed\":1796426380798}}"
+      }
+    ]
+  }
+}

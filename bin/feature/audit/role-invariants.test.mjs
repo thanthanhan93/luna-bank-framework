@@ -4,9 +4,13 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { tmp } from '../../testkit.mjs';
+import { writeDispatcherRegistration } from '../../entity/role-map.mjs';
 import { normalizeSession, parseBashArgv } from './role-normalize.mjs';
 import {
   checkLeadSession,
+  checkDispatcherSession,
+  checkBrainstormerSession,
+  checkRoleSession,
   checkL1,
   checkL2,
   checkL3,
@@ -18,6 +22,21 @@ import {
   checkL9,
   checkL10,
   checkL11,
+  checkD1,
+  checkD2,
+  checkD3,
+  checkD5,
+  checkD6,
+  checkD8,
+  checkD9,
+  checkD10,
+  checkD11,
+  checkB1,
+  checkB2,
+  checkB3,
+  checkB5,
+  checkB6,
+  checkB7,
 } from './role-invariants.mjs';
 
 const FIX_DIR = new URL('./fixtures/role-invariants/', import.meta.url);
@@ -25,16 +44,24 @@ const FIX_DIR = new URL('./fixtures/role-invariants/', import.meta.url);
 const readFix = name => JSON.parse(readFileSync(new URL(name, FIX_DIR), 'utf8'));
 
 /** @param {string} name */
-function normalizeFixture(name) {
+function loadFixture(name) {
   const fix = readFix(name);
   assert.ok(fix._provenance?.sessionId, `${name} missing _provenance.sessionId`);
   assert.ok(fix._provenance?.source, `${name} missing _provenance.source`);
   const cli = fix._provenance.cli;
   const sid = fix._provenance.sessionId;
+  /** @type {{ bank?: string, project?: string }} */
+  const opts = {};
+  if (fix.bank?.dispatcherHandle && fix.bank?.project) {
+    const bankDir = tmp('inv-bank-');
+    writeDispatcherRegistration(fix.bank.project, { address: fix.bank.dispatcherHandle, bank: bankDir });
+    opts.bank = bankDir;
+    opts.project = fix.bank.project;
+  }
   if (cli === 'claude' || cli === 'agy') {
     const trPath = join(tmp('inv-'), `${name}.jsonl`);
     writeFileSync(trPath, fix.records.map((/** @type {Record<string, any>} */ r) => JSON.stringify(r)).join('\n') + '\n');
-    return normalizeSession({ cli, role: fix.role, sessionId: sid, transcriptPath: trPath });
+    return { session: normalizeSession({ cli, role: fix.role, sessionId: sid, transcriptPath: trPath }), opts };
   }
   const dbPath = join(tmp('inv-oc-'), `${name}.db`);
   const db = new DatabaseSync(dbPath);
@@ -49,11 +76,11 @@ function normalizeFixture(name) {
   const insPart = db.prepare('INSERT INTO session_part (message_id, session_id, ordinal, type, call_id, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
   for (const p of fix.records.parts) insPart.run(p.message_id, sid, p.ordinal, p.type, p.call_id ?? null, p.time_created, p.time_created, p.data);
   db.close();
-  return normalizeSession({ cli: 'opencode', role: fix.role, sessionId: sid, transcriptPath: dbPath });
+  return { session: normalizeSession({ cli: 'opencode', role: fix.role, sessionId: sid, transcriptPath: dbPath }), opts };
 }
 
-/** @type {Record<string, (s: import('./role-normalize.mjs').NormalizedSession) => import('./role-invariants.mjs').InvariantViolation[]>} */
-const CHECK_BY_ID = {
+/** @type {Record<string, (s: import('./role-normalize.mjs').NormalizedSession, opts?: { bank?: string, project?: string }) => import('./role-invariants.mjs').InvariantViolation[]>} */
+const LEAD_CHECK_BY_ID = {
   L1: checkL1,
   L2: checkL2,
   L3: checkL3,
@@ -67,11 +94,36 @@ const CHECK_BY_ID = {
   L11: checkL11,
 };
 
+/** @type {Record<string, (s: import('./role-normalize.mjs').NormalizedSession, opts?: { bank?: string, project?: string }) => import('./role-invariants.mjs').InvariantViolation[]>} */
+const DISPATCHER_CHECK_BY_ID = {
+  D1: checkD1,
+  D2: checkD2,
+  D3: checkD3,
+  D5: checkD5,
+  D6: checkD6,
+  D8: checkD8,
+  D9: checkD9,
+  D10: checkD10,
+  D11: checkD11,
+};
+
+/** @type {Record<string, (s: import('./role-normalize.mjs').NormalizedSession, opts?: { bank?: string, project?: string }) => import('./role-invariants.mjs').InvariantViolation[]>} */
+const BRAINSTORMER_CHECK_BY_ID = {
+  B1: checkB1,
+  B2: checkB2,
+  B3: checkB3,
+  B5: checkB5,
+  B6: checkB6,
+  B7: checkB7,
+};
+
+const ALL_CHECK_BY_ID = { ...LEAD_CHECK_BY_ID, ...DISPATCHER_CHECK_BY_ID, ...BRAINSTORMER_CHECK_BY_ID };
+
 test('checkLeadSession runs all lead checks L1-L11 and reports each violation id', () => {
-  for (const id of Object.keys(CHECK_BY_ID)) {
-    const fireSession = normalizeFixture(`${id}-fire.json`);
-    assert.ok(fireSession, `${id}-fire.json failed to normalize`);
-    const out = checkLeadSession(fireSession);
+  for (const id of Object.keys(LEAD_CHECK_BY_ID)) {
+    const { session } = loadFixture(`${id}-fire.json`);
+    assert.ok(session, `${id}-fire.json failed to normalize`);
+    const out = checkLeadSession(session);
     assert.ok(out.some(v => v.invariant === id), `checkLeadSession(${id}-fire.json) missing ${id}`);
   }
   const cleanLead = mkSession([
@@ -84,12 +136,44 @@ test('checkLeadSession runs all lead checks L1-L11 and reports each violation id
   assert.deepEqual(checkLeadSession(mkSession([], 'implementer')), []);
 });
 
-for (const id of Object.keys(CHECK_BY_ID)) {
+test('checkDispatcherSession runs all dispatcher checks D1-D11 and reports each violation id', () => {
+  for (const id of Object.keys(DISPATCHER_CHECK_BY_ID)) {
+    const { session } = loadFixture(`${id}-fire.json`);
+    assert.ok(session, `${id}-fire.json failed to normalize`);
+    const out = checkDispatcherSession(session);
+    assert.ok(out.some(v => v.invariant === id), `checkDispatcherSession(${id}-fire.json) missing ${id}`);
+  }
+  const cleanDispatcher = mkSession([
+    bashCall('bank dispatcher register --project demo'),
+    bashCall('orca orchestration worker-start --agent claude --model role-lead --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md first.\n/lead lbf-1"'),
+  ], 'dispatcher');
+  assert.deepEqual(checkDispatcherSession(cleanDispatcher), []);
+  assert.deepEqual(checkDispatcherSession(mkSession([], 'lead')), []);
+});
+
+test('checkBrainstormerSession and checkRoleSession run all brainstormer checks B1-B7', () => {
+  for (const id of Object.keys(BRAINSTORMER_CHECK_BY_ID)) {
+    const { session, opts } = loadFixture(`${id}-fire.json`);
+    assert.ok(session, `${id}-fire.json failed to normalize`);
+    const out = checkBrainstormerSession(session, opts);
+    assert.ok(out.some(v => v.invariant === id), `checkBrainstormerSession(${id}-fire.json) missing ${id}`);
+    assert.ok(checkRoleSession(session, opts).some(v => v.invariant === id));
+  }
+  const cleanBrain = mkSession([
+    bashCall('bank backlog status lbf-1 --intent "Checkable" --by brainstormer'),
+    bashCall('bank backlog comment lbf-1 "note" --by brainstormer'),
+    bashCall('orca orchestration worker-start --worktree current --spec "Read prompts/agents/researcher.md"'),
+  ], 'brainstormer');
+  assert.deepEqual(checkBrainstormerSession(cleanBrain), []);
+  assert.deepEqual(checkBrainstormerSession(mkSession([], 'dispatcher')), []);
+});
+
+for (const id of Object.keys(ALL_CHECK_BY_ID)) {
   test(`${id}: fire fixture triggers ${id} and pass fixture returns empty`, () => {
-    const check = CHECK_BY_ID[id];
-    const fireSession = normalizeFixture(`${id}-fire.json`);
-    assert.ok(fireSession, `${id}-fire.json failed to normalize`);
-    const fireOut = check(fireSession);
+    const check = ALL_CHECK_BY_ID[id];
+    const fire = loadFixture(`${id}-fire.json`);
+    assert.ok(fire.session, `${id}-fire.json failed to normalize`);
+    const fireOut = check(fire.session, fire.opts);
     assert.ok(fireOut.length >= 1, `${id}-fire.json expected violation(s), got []`);
     for (const v of fireOut) {
       assert.equal(v.invariant, id);
@@ -97,9 +181,9 @@ for (const id of Object.keys(CHECK_BY_ID)) {
       assert.ok(v.detail && typeof v.detail === 'string');
     }
 
-    const passSession = normalizeFixture(`${id}-pass.json`);
-    assert.ok(passSession, `${id}-pass.json failed to normalize`);
-    assert.deepEqual(check(passSession), []);
+    const pass = loadFixture(`${id}-pass.json`);
+    assert.ok(pass.session, `${id}-pass.json failed to normalize`);
+    assert.deepEqual(check(pass.session, pass.opts), []);
   });
 }
 
@@ -170,4 +254,82 @@ test('L11 reads --body-file written earlier in the same session', () => {
     bashCall('orca orchestration send --type worker_done --body-file /tmp/done.txt'),
   ]);
   assert.deepEqual(checkL11(withBodyFile), []);
+});
+
+test('D1 allows a lead spec mentioning prompts/agents/reviewer.md in scope and flags Read prompts/agents/implementer.md', () => {
+  const leadScope = mkSession([
+    bashCall('orca orchestration worker-start --agent claude --worktree path:/repo/.worktrees/lbf-109 --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-109\nScope: prompts/agents/reviewer.md"'),
+  ], 'dispatcher');
+  assert.deepEqual(checkD1(leadScope), []);
+  const directImpl = mkSession([
+    bashCall('orca orchestration worker-start --agent antigravity --worktree current --spec "Read prompts/agents/implementer.md"'),
+  ], 'dispatcher');
+  assert.equal(checkD1(directImpl).length, 1);
+});
+
+test('D2 flags --effort and ignores --retry-of retries', () => {
+  const withEffort = mkSession([
+    bashCall('orca orchestration worker-start --agent claude --effort high --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"'),
+  ], 'dispatcher');
+  assert.equal(checkD2(withEffort).length, 1);
+  const retry = mkSession([
+    bashCall('orca orchestration worker-start --agent claude --worktree path:/repo/.worktrees/lbf-1 --task task_1 --retry-of ctx_1'),
+  ], 'dispatcher');
+  assert.deepEqual(checkD2(retry), []);
+});
+
+test('D5 resets active lead on [lead stopped], [1 worker dead], or [no live worker]', () => {
+  for (const flag of ['[lead stopped]', '[1 worker dead]', '[no live worker]']) {
+    const s = mkSession([
+      bashCall('orca orchestration worker-start --agent claude --worktree path:/repo/.worktrees/lbf-10 --spec "Read lead/SKILL.md\n/lead lbf-10"'),
+      { ...bashCall('bank backlog list'), output: `- LBF-10 title [running] ${flag}` },
+      bashCall('orca orchestration worker-start --agent claude --worktree path:/repo/.worktrees/lbf-10 --spec "Read lead/SKILL.md\n/lead lbf-10"'),
+    ], 'dispatcher');
+    assert.deepEqual(checkD5(s), [], `expected ${flag} to allow replacement lead`);
+  }
+});
+
+test('B1 handles Unicode choice words and Edit diff without false fire', () => {
+  for (const choice of ['đồng ý?', 'chọn phương án 2A?', 'approve option B?']) {
+    const pass = {
+      cli: 'opencode',
+      role: 'brainstormer',
+      sessionId: 'b1-u',
+      transcriptPath: null,
+      ownerTurns: [{ text: choice, at: null }],
+      toolCalls: [{ name: 'Write', args: { file_path: '/bank/work/p/backlog/x.md', content: 'Owner: confirmed\n' }, exit: 0, at: null, afterTurn: 1 }],
+    };
+    assert.deepEqual(checkB1(pass), [], `expected choice "${choice}" to pass B1`);
+  }
+  const unrelatedEdit = {
+    cli: 'opencode',
+    role: 'brainstormer',
+    sessionId: 'b1-e',
+    transcriptPath: null,
+    ownerTurns: [{ text: 'chỉ 1 item thôi pk?', at: null }],
+    toolCalls: [{ name: 'Edit', args: { file_path: '/bank/work/p/backlog/x.md', old_string: 'Settled: A\nScope: old', new_string: 'Settled: A\nScope: new' }, exit: 0, at: null, afterTurn: 1 }],
+  };
+  assert.deepEqual(checkB1(unrelatedEdit), []);
+});
+
+test('B5 flags poteto-agent and lead worker-start and allows researcher + docs proposals', () => {
+  const s = mkSession([
+    bashCall('orca orchestration worker-start --worktree current --spec "Invoke poteto-agent"'),
+    bashCall('orca orchestration worker-start --agent claude --worktree path:/repo/.worktrees/lbf-1 --spec "Read lead/SKILL.md\n/lead lbf-1"'),
+    { name: 'Write', args: { file_path: '/repo/docs/proposals/2026-12-06-p.md', content: '# P\n' }, exit: 0, at: null },
+    bashCall('orca orchestration worker-start --worktree current --spec "Read prompts/agents/researcher.md"'),
+  ], 'brainstormer');
+  const out = checkB5(s);
+  assert.equal(out.length, 2);
+  assert.deepEqual(out.map(v => v.evidence), [0, 1]);
+});
+
+test('B6 allows --intent edits and flags lane moves', () => {
+  const s = mkSession([
+    bashCall('bank backlog status lbf-1 --intent "ready to ship" --by brainstormer'),
+    bashCall('bank backlog status lbf-1 ready --by brainstormer'),
+  ], 'brainstormer');
+  const out = checkB6(s);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].evidence, 1);
 });

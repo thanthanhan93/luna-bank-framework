@@ -1,0 +1,54 @@
+{
+  "_provenance": {
+    "invariant": "D6",
+    "expect": "pass",
+    "cli": "opencode",
+    "sessionId": "ses_db6379b26ffe9DOBJl1rA3kNcJ",
+    "source": "~/.local/share/opencode/opencode.db (session_message + session_part)",
+    "modified": "none (minimal verbatim cut)"
+  },
+  "role": "dispatcher",
+  "records": {
+    "messages": [
+      {
+        "id": "msg_249f9bf3a0018FREYxsiv5tn1q",
+        "seq": 767,
+        "type": "user",
+        "time_created": 1796537434047,
+        "data": "{\"time\":{\"created\":1796537434047},\"text\":\"A\",\"files\":[],\"agents\":[]}"
+      },
+      {
+        "id": "msg_24a013213001MV9ZDqK9aTjS4I",
+        "seq": 813,
+        "type": "assistant",
+        "time_created": 1796537922094,
+        "data": "{\"time\":{\"created\":1796537922094,\"firstToken\":1796537923998,\"streamed\":1796537924237,\"completed\":1796537924684},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-executor\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"end\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.0019373099999999998,\"tokens\":{\"input\":207,\"output\":57,\"reasoning\":0,\"cache\":{\"read\":62592,\"write\":0}}}"
+      },
+      {
+        "id": "msg_24a0177b0001KqA2si8Q133RYc",
+        "seq": 877,
+        "type": "assistant",
+        "time_created": 1796537939908,
+        "data": "{\"time\":{\"created\":1796537939908,\"firstToken\":1796537941916,\"streamed\":1796537942055,\"completed\":1796537942913},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-executor\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"end\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.00199251,\"tokens\":{\"input\":103,\"output\":45,\"reasoning\":0,\"cache\":{\"read\":65152,\"write\":0}}}"
+      }
+    ],
+    "parts": [
+      {
+        "message_id": "msg_24a013213001MV9ZDqK9aTjS4I",
+        "ordinal": 0,
+        "type": "tool",
+        "call_id": "chatcmpl-tool-81f8605e78eeeeaf",
+        "time_created": 1796537923999,
+        "data": "{\"type\":\"tool\",\"id\":\"chatcmpl-tool-81f8605e78eeeeaf\",\"name\":\"shell\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"orca orchestration check --run run_e98817f7d988 --terminal term_8eaed8de-8057-481e-b8b2-8650f9290fcd\"},\"content\":[{\"type\":\"text\",\"text\":\"msg_0ae0d88faab1 worker_done from term_29381bd3-ec0a-44e3-81d1-cd83ceb4757a\\n  LBF-101 PR opened\\n  Implemented shared ticket worktrees and opened PR https://github.com/thanthanhan93/luna-bank-framework/pull/879 at head 2266845740426eea64187331ac6ddafa92f81a9a. Independent review approved and full local suite, CI gates, isolated guard and live Orca dispatch passed; GitHub CI has not reported yet. Owner approval, GitHub CI, post-merge installed guard deployment and live hook verification remain; session log is /Users/than.an/bank/work/luna-bank-framework/log/2026-12-06-0718-lbf-101-share-worktree.md.\\n  payload: taskId=task_c383b229727c dispatchId=ctx_cee8946f91fb outcome=succeeded\\nTo give this worker more work: orca orchestration send --to dispatch:ctx_cee8946f91fb --subject \\\"...\\\" --body \\\"...\\\"\\n\"}],\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0}},\"time\":{\"created\":1796537923999,\"ran\":1796537924237,\"completed\":1796537924669}}"
+      },
+      {
+        "message_id": "msg_24a0177b0001KqA2si8Q133RYc",
+        "ordinal": 0,
+        "type": "tool",
+        "call_id": "chatcmpl-tool-a56ec818a35dcd77",
+        "time_created": 1796537941916,
+        "data": "{\"type\":\"tool\",\"id\":\"chatcmpl-tool-a56ec818a35dcd77\",\"name\":\"shell\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"bank backlog status lbf-101-share-ticket-worktree review --by dispatcher 2>&1 | tail -1; bank backlog list 2>&1 | head -10\"},\"content\":[{\"type\":\"text\",\"text\":\"lbf-101-share-ticket-worktree: review -> review\\n- LBF-101 Share ticket worktree [fix] [review] @dispatcher-lead-claude lbf-101-share-ticket-worktree PR 879\\n- LBF-72 Lead calls Reviewer bot [feat] [review] @claude-lead lbf-72-lead-calls-reviewer-bot PR 845\\n    parent: lbf-68-orca-role-bots (open)\\n- LBF-100 Plugin ca… [fix] [running] [no live worker] @dispatcher-lead-claude lbf-100-plugin-cache-excludes-worktrees\\n- LBF-102 Protocol c… [chore] [running] [no live worker] @lead-claude lbf-102-protocol-cleanup-dedupe-glossary\\n- LBF-98 Worker state UI demo [chore] [running] [no live worker] @claude-lead lbf-98-worker-state-demo\\n- LBF-64 retrieval-rerun [feat] [blocked]\\n    blocked: 2026-12-03 06:12 bank ui: moved to blocked in bank ui\\n- LBF-67 skill-idle-live-sweep [feat] [blocked]\\n    blocked: 2026-12-03 06:12 bank ui: moved to blocked in bank ui\\n\"}],\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0}},\"time\":{\"created\":1796537941916,\"ran\":1796537942055,\"completed\":1796537942899}}"
+      }
+    ]
+  }
+}

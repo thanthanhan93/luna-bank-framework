@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "94db78a45ca6e75571b64aeefde2c5354bc1cf49"
+      "revision": "617c71c5b8c98ea1454fe83b7170a9eec5fcc433"
     },
     "legend": {
       "entries": {
@@ -2395,7 +2395,7 @@
       "id": "bin_feature_audit_role_invariants_mjs",
       "type": "backend",
       "label": "role-invariants.mjs",
-      "sublabel": "Pure invariant checks (L1-L11)…",
+      "sublabel": "Pure invariant checks (L1-L11,…",
       "pos": [
         718,
         1390

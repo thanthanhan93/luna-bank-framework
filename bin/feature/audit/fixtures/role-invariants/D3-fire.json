@@ -1,0 +1,39 @@
+{
+  "_provenance": {
+    "invariant": "D3",
+    "expect": "fire",
+    "cli": "opencode",
+    "sessionId": "ses_dc03f6b50ffeytwJFceQokbOli",
+    "source": "~/.local/share/opencode/opencode.db (session_message + session_part)",
+    "modified": "none (minimal verbatim cut)"
+  },
+  "role": "dispatcher",
+  "records": {
+    "messages": [
+      {
+        "id": "msg_23fc0c9f3001CnJZFVrc3lFRRx",
+        "seq": 13,
+        "type": "user",
+        "time_created": 1796365929086,
+        "data": "{\"time\":{\"created\":1796365929086},\"text\":\"This session is the dispatcher of the current project until the user ends it.\\n\\n1. **Register.** `<project>` = the checkout folder name. Run, in this order:\\n   `orca terminal rename --terminal \\\"$ORCA_TERMINAL_HANDLE\\\" --title \\\"Dispatcher <project>\\\"` (names the tab for the user, format in `prompts/protocol/dispatch.md` `Naming`);\\n   `B=\\\"${MEMORY_BANK:-$HOME/bank}\\\"; mkdir -p \\\"$B/.cache/roles/<project>\\\" && printf '%s\\\\n' \\\"$ORCA_TERMINAL_HANDLE\\\" > \\\"$B/.cache/roles/<project>/dispatcher\\\"`; brainstormers read your handle from this file, since `orca terminal list` does not show the renamed title.\\n   `ORCA_TERMINAL_HANDLE` empty: tell the user this session is not in Orca and brainstormers cannot reach it.\\n2. **Pick the preset.** Use the default preset of `prompts/protocol/dispatch.md` `Presets`; switch only when the user names another preset or model (in the arguments or later). Every code and review unit runs on that preset.\\n3. **Take tasks** only from the user or from a message another session sends you (`orca orchestration`, e.g. a brainstormer's `--type handoff`); never pick an item from the backlog on your own. Before each take, re-run the Register handle write so `.cache/roles/<project>/dispatcher` holds your current `$ORCA_TERMINAL_HANDLE`. Read a named item with `bank backlog show <id>` before dispatching it.\\n4. **Dispatch.** Start one lead per item you take or create, each in its own Orca session, on the picked preset's `lead` column in `prompts/protocol/dispatch.md` `Presets`, per `prompts/pstack/orca.md`:\\n   - Never start an implementer or reviewer worker directly (`orca orchestration worker-start` whose spec names `prompts/agents/implementer.md` or `prompts/agents/reviewer.md`): every code and review unit starts under an item lead; a dispatcher that starts implementers directly has become the lead.\\n   - Never start a second lead for an item that has one; follow-ups and stuck-or-failed replacement follow `prompts/pstack/orca.md`.\\n   - After each `orca orchestration worker-start`, rename the worker tab per `prompts/protocol/dispatch.md` (`Naming`) and `prompts/pstack/orca.md` (`Run and worker starts`); the worker never renames its own tab.\\n   - Move each item through its statuses per `prompts/protocol/kanban.md`; you are its status mover. Pass `--by dispatcher` on every `bank backlog status`, `assign`, and `comment` call.\\n5. **Settle each worker_done.** On every PR-opening or PR-updating `worker_done` and on each orchestration check, run `prompts/protocol/kanban.md` Review and Reconcile in that same turn; this step is not skippable or deferrable.\\n6. **Answer the user.** Reply to state questions (item status, PR, running workers, what is blocked) in a few lines from `bank backlog`, `gh-axi pr`, `orca orchestration worker-list` and session logs, naming each item as `<key> <title>` (title alone when unkeyed). A question that needs reading code goes to a `dumbee` subagent.\\n7. **Edit only what the user orders outside task work:** bank rules, skills, knowledge, backlog items. Never edit files in a task's scope or inside an item worktree; any repo change goes to a lead, except a settled-decision docs PR (protocol `Work doc`).\\n8. **Report.** When a dispatch batch settles, send the user one status (naming each item as `<key> <title>`, title alone when unkeyed) and hand over merge-ready PRs per `prompts/pstack/orca.md` and `prompts/pstack/bank.md`.\\n9. **Ask the owner.** When asking the owner to decide, write a `Cần anh quyết:` block per `prompts/protocol/backlog.md` `Questions`, reprinting every unanswered question each time; never edit the stored question lists by hand.\\n\\ndùng preset cheap \",\"files\":[],\"agents\":[]}"
+      },
+      {
+        "id": "msg_24142d8920017lBTtE24pkfCW3",
+        "seq": 406,
+        "type": "assistant",
+        "time_created": 1796391229606,
+        "data": "{\"time\":{\"created\":1796391229606,\"firstToken\":1796391235475,\"streamed\":1796391236545,\"completed\":1796391242222},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-executor\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"bb4bc27a7e3f9900f5884ffd573a5b2427fa434f\",\"end\":\"bb4bc27a7e3f9900f5884ffd573a5b2427fa434f\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.00188748,\"tokens\":{\"input\":184,\"output\":134,\"reasoning\":76,\"cache\":{\"read\":58496,\"write\":0}}}"
+      }
+    ],
+    "parts": [
+      {
+        "message_id": "msg_24142d8920017lBTtE24pkfCW3",
+        "ordinal": 2,
+        "type": "tool",
+        "call_id": "chatcmpl-tool-8bb076fa116376bd",
+        "time_created": 1796391236008,
+        "data": "{\"type\":\"tool\",\"id\":\"chatcmpl-tool-8bb076fa116376bd\",\"name\":\"shell\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"orca orchestration worker-start --agent claude --model role-lead --worktree path:/Users/than.an/workspace/luna-bank-framework/.worktrees/lbf-81-orchestration-demo-ticket --spec \\\"Read /Users/than.an/.claude/plugins/cache/pstack-claude/pstack/0.9.155/skills/poteto-mode/worker.md before anything else.\\n/lead lbf-81-orchestration-demo-ticket\\\" 2>&1 | head -25\"},\"content\":[{\"type\":\"text\",\"text\":\"dispatchId=ctx_1f7bbc698d4b taskId=task_6945e228dd02 runId=run_2d1e3032746b state=ready agent=claude model=role-lead mode=terminal terminal=term_92ff5eb2-039a-428a-80fd-d4ff737f5fc7 workspace=7da0331e-7bc8-4567-a166-302ce179b05d::/Users/than.an/workspace/luna-bank-framework/.worktrees/lbf-81-orchestration-demo-ticket\\nNext: Orca wakes you when workers report; end your turn when you're done.\\n\"},{\"type\":\"text\",\"text\":\"skill-nudge: A learned skill matches this command and was not loaded in this session. Read its SKILL.md before continuing or re-running the workflow.\\nLoad start-orca-workers (skills/global/start-orca-workers/SKILL.md)\"}],\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0}},\"time\":{\"created\":1796391236008,\"ran\":1796391236544,\"completed\":1796391242202}}"
+      }
+    ]
+  }
+}
