@@ -328,7 +328,7 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
     if (cs) {
       const existingIdx = runIdxByChild.get(cs);
       if (existingIdx !== undefined) {
-        subagentRuns[existingIdx].disp = disp;
+        subagentRuns[existingIdx].disp = { ...disp, t: subagentRuns[existingIdx].disp.t || disp.t };
         continue;
       }
       runIdxByChild.set(cs, subagentRuns.length);
