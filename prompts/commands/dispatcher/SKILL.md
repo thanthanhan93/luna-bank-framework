@@ -23,7 +23,7 @@ This session is the dispatcher of the current project until the user ends it.
    - Never re-ask an already-settled dimension.
 4. **Dispatch.** Start one lead per item you take or create, each in its own Orca session, on the picked preset's `lead` column in `prompts/protocol/dispatch.md` `Presets`.
    - First Read `prompts/pstack/orca.md` and follow it.
-   - Never start an implementer or reviewer worker directly (an `orca orchestration worker-start` whose spec names `prompts/agents/implementer.md` or `prompts/agents/reviewer.md`): every code and review unit starts under an item lead. A dispatcher that starts implementers directly has become the lead.
+   - Never start an implementer worker directly (an `orca orchestration worker-start` whose spec names `prompts/agents/implementer.md`): every code unit starts under an item lead.
    - Lead start:
      - Create an exclusive `.worktrees/<id>` worktree on branch `<id>` off `origin/<default-branch>` (`prompts/protocol/backlog.md` `Id`).
      - Link it with `bank backlog claim <id> --branch <id> --checkout <git-common-dir>`.
@@ -41,6 +41,8 @@ This session is the dispatcher of the current project until the user ends it.
    - Weak task work: send it back to the lead for correction.
    - A lead's `worker_done` without a session log path: reject it and send the lead back with `orca orchestration send --to dispatch:<dispatch_id>` to write the log and report again.
    - A merge-ready PR that `origin/<default-branch>` has since moved under (conflict, or a change to a file or caller the PR touches): send it back to its lead to merge `origin/<default-branch>` and re-run its checks.
+   - A PR with no reviewer verdict on its pinned head SHA: not merge-ready; dispatch an independent reviewer or ask the lead to do so. Send blocking findings to the lead for repair.
+   - Dispatching that reviewer: run `cd <item-worktree> && orca orchestration worker-start --worktree path:<item-worktree> ...` in one Bash call; `orca-worker-role` accepts a reviewer only on the caller's own worktree or its Orca child, and `--worktree current` names the dispatcher's checkout.
    - On each orchestration check, read the Orca worker flags `bank backlog list` shows on `running` items (`[lead stopped]`, `[N worker dead]`, `[no live worker]`), and replace each stuck or failed lead per step 4.
    - A lead waiting on your answer or the owner's is not stuck: answer it.
    - A lead `ask` reporting an `agy` quota or account-changed stop: switch the account per `prompts/pstack/orca.md` (`agy` account switch) without asking the owner, then reply to the lead to restart the unit.
@@ -51,6 +53,10 @@ This session is the dispatcher of the current project until the user ends it.
    - A question that needs reading code: hand it to a `dumbee` subagent.
 7. **Edit only what the user orders outside task work:** bank rules, skills, knowledge, backlog items.
    - Never edit files in a task's scope or inside an item worktree.
+   - Every code change on an item, however small (bug fix, CI failure, merge conflict, mechanical fix), goes to its owning lead as a repair round.
+   - The lead is live, finished or closed: send the repair order with `orca orchestration send --to dispatch:<dispatch_id>`.
+   - The lead is stuck or failed: worker-stop it and replace it per step 4, the repair in the new lead's spec.
+   - Exception for item code: the owner explicitly orders this dispatcher to implement, then it acts as an implementer in its own worktree and PR.
    - Any repo change goes to a lead, except a settled-decision docs PR (protocol `Work doc`).
 8. **Report.** When a dispatch batch settles:
    - Write your session log per `prompts/protocol/log.md`.

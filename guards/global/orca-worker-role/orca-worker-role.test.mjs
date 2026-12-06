@@ -363,3 +363,19 @@ test('handles command substitutions and subshell-scoped cd without bypass or cwd
   );
   assert.equal(passEnvCmdSub.fire, false, 'env assignment with command substitution and valid role must pass');
 });
+
+test('reviewer on an item worktree with no Orca parent passes only when started from inside that worktree', () => {
+  const dispatcherCheckout = mkAgentsRepo();
+  execFileSync('git', ['init', '-q'], { cwd: dispatcherCheckout });
+  const itemWorktree = mkAgentsRepo();
+  execFileSync('git', ['init', '-q'], { cwd: itemWorktree });
+  const worktrees = new Map([
+    [dispatcherCheckout, { id: 'repo::main', parentWorktreeId: null }],
+    [itemWorktree, { id: 'repo::item', parentWorktreeId: null }],
+  ]);
+  const lookupWorktree = dir => worktrees.get(dir) ?? { notFound: true };
+  const start = `orca orchestration worker-start --worktree path:${itemWorktree} --spec "Read prompts/agents/reviewer.md"`;
+
+  assert.equal(check(bashEv(start, dispatcherCheckout), { lookupWorktree }).fire, true);
+  assert.equal(check(bashEv(`cd ${itemWorktree} && ${start}`, dispatcherCheckout), { lookupWorktree }).fire, false);
+});
