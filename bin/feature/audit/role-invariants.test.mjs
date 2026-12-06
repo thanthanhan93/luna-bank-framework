@@ -289,6 +289,57 @@ test('D5 resets active lead on [lead stopped], [1 worker dead], or [no live work
   }
 });
 
+test('D6 parses JSON orchestration check messages without collapsing batches or misfiring on escalation', () => {
+  const escJson = JSON.stringify({
+    ok: true,
+    result: {
+      messages: [{
+        id: 'msg_1',
+        type: 'escalation',
+        subject: 'Worker stopped without reporting',
+        body: 'Ended without sending worker_done on PR #706.',
+      }],
+    },
+  });
+  const escSession = mkSession([
+    { ...bashCall('orca orchestration check --json'), output: escJson },
+  ], 'dispatcher');
+  assert.deepEqual(checkD6(escSession), []);
+
+  const batchJson = JSON.stringify({
+    ok: true,
+    result: {
+      messages: [
+        { id: 'msg_2', type: 'worker_done', subject: 'LBF-1 PR #10 open', body: 'PR #10 ready' },
+        { id: 'msg_3', type: 'worker_done', subject: 'LBF-2 PR #11 open', body: 'PR #11 ready' },
+      ],
+    },
+  });
+  const batchSession = mkSession([
+    { ...bashCall('orca orchestration check --json'), output: `[graphify] note\n${batchJson}\n` },
+    bashCall('bank backlog status lbf-1 review --by dispatcher'),
+  ], 'dispatcher');
+  const out = checkD6(batchSession);
+  assert.equal(out.length, 1);
+  assert.match(out[0].detail, /lbf-2/);
+
+  const quotaAskJson = JSON.stringify({
+    ok: true,
+    result: {
+      messages: [{
+        id: 'msg_4',
+        type: 'question',
+        body: 'Blocked: worker-start --agent antigravity fails with The native Antigravity account changed.',
+      }],
+    },
+  });
+  const d8Session = mkSession([
+    { ...bashCall('orca orchestration check --json'), output: quotaAskJson },
+    bashCall('bank question ask --q "Switch?" --opt "A:Yes" --opt "B:No" --rec A'),
+  ], 'dispatcher');
+  assert.equal(checkD8(d8Session).length, 1);
+});
+
 test('B1 handles Unicode choice words and Edit diff without false fire', () => {
   for (const choice of ['đồng ý?', 'chọn phương án 2A?', 'approve option B?']) {
     const pass = {

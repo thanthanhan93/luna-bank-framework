@@ -210,11 +210,56 @@ function humanTurnCountAt(session, tcIdx, hTurns) {
   return hTurns.length;
 }
 
-/** @param {string} output @returns {Array<{ type: string, body: string }>} */
+/** @param {string} raw @returns {Record<string, any> | null} */
+function probeJsonObject(raw) {
+  let parsed = null;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    if (!(err instanceof SyntaxError)) throw err;
+  }
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+}
+
+/** @param {unknown[]} msgs @returns {Array<{ type: string, body: string }>} */
+function mapJsonCheckMessages(msgs) {
+  return msgs
+    .filter((/** @type {unknown} */ m) => Boolean(m && typeof m === 'object'))
+    .map((/** @type {any} */ m) => ({
+      type: String(m.type ?? '').toLowerCase(),
+      body: [m.subject, m.body].filter(v => typeof v === 'string' && v).join('\n'),
+    }));
+}
+
+/** @param {string} text @returns {Array<{ type: string, body: string }> | null} */
+function parseJsonCheckMessages(text) {
+  const trimmed = text.trim();
+  if (trimmed.startsWith('{')) {
+    const whole = probeJsonObject(trimmed);
+    if (Array.isArray(whole?.result?.messages)) return mapJsonCheckMessages(whole.result.messages);
+  }
+  /** @type {Array<{ type: string, body: string }>} */
+  const collected = [];
+  let sawJson = false;
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line.startsWith('{') || !line.includes('"messages"')) continue;
+    const obj = probeJsonObject(line);
+    if (Array.isArray(obj?.result?.messages)) {
+      sawJson = true;
+      collected.push(...mapJsonCheckMessages(obj.result.messages));
+    }
+  }
+  return sawJson ? collected : null;
+}
+
+/** @param {string} output @returns {Array<{ type: string, body: string }> | null} */
 function splitCheckMessages(output) {
   const text = String(output ?? '');
+  const jsonMsgs = parseJsonCheckMessages(text);
+  if (jsonMsgs !== null) return jsonMsgs;
   const matches = [...text.matchAll(CHECK_MSG_HEADER_RE)];
-  if (!matches.length) return [];
+  if (!matches.length) return null;
   const blocks = [];
   for (let i = 0; i < matches.length; i++) {
     const start = matches[i].index ?? 0;
@@ -226,7 +271,7 @@ function splitCheckMessages(output) {
 
 /** @param {string} text @returns {Array<{ type: string, body: string }>} */
 function extractAskBlocks(text) {
-  const fromBlocks = splitCheckMessages(text).filter(m => m.type === 'question' || m.type === 'ask');
+  const fromBlocks = (splitCheckMessages(text) ?? []).filter(m => m.type === 'question' || m.type === 'ask');
   if (fromBlocks.length) return fromBlocks;
   if (/^────\s*From:.*\((?:question|ask)\)/mi.test(text)) return [{ type: 'question', body: text }];
   return [];
@@ -916,7 +961,9 @@ export function checkD6(session) {
     if (checkSegIdx < 0 || !tc.output) continue;
     const turn = turnOfCall[i];
     const msgs = splitCheckMessages(tc.output);
-    const candidates = msgs.length ? msgs.filter(m => m.type === 'worker_done') : (/worker_done/i.test(tc.output) ? [{ type: 'worker_done', body: tc.output }] : []);
+    const candidates = msgs !== null
+      ? msgs.filter(m => m.type === 'worker_done')
+      : (/worker_done/i.test(tc.output) ? [{ type: 'worker_done', body: tc.output }] : []);
     for (const msg of candidates) {
       if (!PR_REF_RE.test(msg.body)) continue;
       const keyMatch = ITEM_KEY_RE.exec(msg.body);
