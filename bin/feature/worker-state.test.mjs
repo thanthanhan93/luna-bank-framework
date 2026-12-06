@@ -340,3 +340,170 @@ test('workerStates: followUpOf chain collapses into the root lead, child of a fo
     rmSync(bank, { recursive: true, force: true });
   }
 });
+
+test('workerStates: orphan subagent dispatch with terminal parent lead renders stopped, not live', () => {
+  const bank = makeBank();
+  try {
+    writeClaim(bank, 'p', 'LBF-112', 'LBF-112', '/repo/.worktrees/LBF-112');
+    const ledgerRows = [
+      { t: '2026-12-06T10:00:00.000Z', action: 'dispatch', role: 'lead', cli: 'claude', session: 'ses-parent-1', meta: { dispatch_id: 'd-lead', target_cli: 'claude', terminal: 'term_lead_1', model: 'role-lead' } },
+      { t: '2026-12-06T10:01:00.000Z', action: 'dispatch', role: 'implementer', cli: 'claude', session: 'ses-parent-1', actor: 'term_lead_1', meta: { via: 'subagent', child_session: 'child-orphan-1', dispatch_id: null, model: 'sonnet' } },
+    ];
+    writeFileSync(join(bank, 'work', 'p', 'ledger', '2026-12.jsonl'), ledgerRows.map(r => JSON.stringify(r)).join('\n') + '\n');
+    const items = [{ id: 'LBF-112', owner: 'LBF-112', checkout: '/repo/.worktrees/LBF-112', status: 'running' }];
+    /** @param {string[]} args */
+    const orca = args => {
+      if (args[1] === 'worker-list') {
+        return { workers: [{ dispatchId: 'd-lead', state: 'stopped', liveness: 'exited', workspace: 'w::/repo/.worktrees/LBF-112' }] };
+      }
+      if (args[1] === 'worker-show') {
+        return { dispatch: { depth: 1, creatorDispatchId: null, dispatchedAt: '2026-12-06 10:00:00', completedAt: '2026-12-06 10:05:00' } };
+      }
+      return null;
+    };
+
+    const summary = workerStates('p', { bank, orca, items, now: Date.parse('2026-12-06T10:10:00.000Z') })?.get('LBF-112');
+    assert.ok(summary);
+    assert.equal(summary.leads.length, 1);
+    const sub = summary.leads[0].rows.find((/** @type {any} */ r) => r.isSubagent);
+    assert.ok(sub);
+    assert.equal(sub.state, 'stopped');
+    assert.equal(sub.liveness, 'dead');
+    assert.equal(sub.runMs, null);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('workerStates: lead with 1 depth-2 Orca worker, 1 implementer subagent and 1 Explore subagent numbers all rows in one flat sequence', () => {
+  const bank = makeBank();
+  try {
+    writeClaim(bank, 'p', 'LBF-112', 'LBF-112', '/repo/.worktrees/LBF-112');
+    const ledgerRows = [
+      { t: '2026-12-06T10:00:00.000Z', action: 'dispatch', role: 'lead', cli: 'claude', session: 'ses-lead-1', meta: { dispatch_id: 'd-lead', target_cli: 'claude', terminal: 'term_lead_1', model: 'role-lead' } },
+      { t: '2026-12-06T10:01:00.000Z', action: 'dispatch', role: 'reviewer', cli: 'claude', session: 'ses-lead-1', meta: { dispatch_id: 'd-orca-2', target_cli: 'agy', model: 'gemini-4-neon-medium' } },
+      { t: '2026-12-06T10:02:00.000Z', action: 'dispatch', role: 'implementer', cli: 'claude', session: 'ses-lead-1', actor: 'term_lead_1', meta: { via: 'subagent', child_session: 'sub-1', dispatch_id: null, model: 'sonnet' } },
+      { t: '2026-12-06T10:03:00.000Z', action: 'unit:done', role: 'implementer', cli: 'claude', session: 'ses-lead-1', actor: 'term_lead_1', meta: { via: 'subagent', child_session: 'sub-1', dispatch_id: null, status: 'stopped' } },
+      { t: '2026-12-06T10:04:00.000Z', action: 'dispatch', role: 'explore', cli: 'claude', session: 'ses-lead-1', actor: 'term_lead_1', meta: { via: 'subagent', child_session: 'sub-2', dispatch_id: null, model: 'haiku' } },
+    ];
+    writeFileSync(join(bank, 'work', 'p', 'ledger', '2026-12.jsonl'), ledgerRows.map(r => JSON.stringify(r)).join('\n') + '\n');
+    const items = [{ id: 'LBF-112', owner: 'LBF-112', checkout: '/repo/.worktrees/LBF-112', status: 'running' }];
+    /** @param {string[]} args */
+    const orca = args => {
+      if (args[1] === 'worker-list') {
+        return {
+          workers: [
+            { dispatchId: 'd-lead', state: 'running', liveness: 'live', workspace: 'w::/repo/.worktrees/LBF-112' },
+            { dispatchId: 'd-orca-2', state: 'succeeded', liveness: 'exited', workspace: 'w::/repo/.worktrees/LBF-112' },
+          ],
+        };
+      }
+      if (args[1] === 'worker-show') {
+        if (args[3] === 'd-lead') return { dispatch: { depth: 1, creatorDispatchId: null, dispatchedAt: '2026-12-06 10:00:00' } };
+        if (args[3] === 'd-orca-2') return { dispatch: { depth: 2, creatorDispatchId: 'd-lead', dispatchedAt: '2026-12-06 10:01:00', completedAt: '2026-12-06 10:01:30' } };
+      }
+      return null;
+    };
+
+    const summary = workerStates('p', { bank, orca, items, now: Date.parse('2026-12-06T10:05:00.000Z') })?.get('LBF-112');
+    assert.ok(summary);
+    const lead = summary.leads[0];
+    assert.equal(lead.children.length, 3);
+    assert.equal(lead.rows.length, 4);
+    assert.deepEqual(
+      lead.rows.map((/** @type {any} */ r) => ({ num: r.num, role: r.role, state: r.state, isSubagent: Boolean(r.isSubagent) })),
+      [
+        { num: '1.', role: 'lead', state: 'running', isSubagent: false },
+        { num: '2.', role: 'reviewer', state: 'succeeded', isSubagent: false },
+        { num: '3.', role: 'implementer', state: 'succeeded', isSubagent: true },
+        { num: '4.', role: 'explore', state: 'running', isSubagent: true },
+      ],
+    );
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('workerStates: distinct dispatcher session is not joined to lead; failed done renders failed; missing lead drops subagent; concurrent subagent not closed by legacy fallback; enriched dispatch supersedes SubagentStart', () => {
+  const bank = makeBank();
+  try {
+    writeClaim(bank, 'p', 'LBF-112', 'LBF-112', '/repo/.worktrees/LBF-112');
+    const ledgerRows = [
+      { t: '2026-12-06T10:00:00.000Z', action: 'dispatch', role: 'lead', cli: 'claude', session: 'ses-dispatcher', actor: 'term_dispatcher', meta: { dispatch_id: 'd-lead', target_cli: 'claude', terminal: 'term_lead_own', model: 'role-lead' } },
+      { t: '2026-12-06T10:00:30.000Z', action: 'dispatch', role: 'explore', cli: 'claude', session: 'ses-dispatcher', actor: 'term_dispatcher', meta: { via: 'subagent', child_session: 'sub-disp-1', dispatch_id: null, model: 'haiku' } },
+      { t: '2026-12-06T10:00:45.000Z', action: 'dispatch', role: 'researcher', cli: 'claude', session: 'ses-missing', actor: 'term_missing_lead', meta: { via: 'subagent', child_session: 'sub-missing-1', dispatch_id: null, model: 'haiku' } },
+      { t: '2026-12-06T10:01:00.000Z', action: 'dispatch', role: 'subagent', cli: 'claude', session: 'ses-lead-own', actor: 'term_lead_own', meta: { via: 'subagent', child_session: 'sub-1', dispatch_id: null, model: null } },
+      { t: '2026-12-06T10:01:05.000Z', action: 'dispatch', role: 'implementer', cli: 'claude', session: 'ses-lead-own', actor: 'term_lead_own', meta: { via: 'subagent', child_session: 'sub-1', dispatch_id: null, model: 'sonnet' } },
+      { t: '2026-12-06T10:02:00.000Z', action: 'unit:done', role: 'implementer', cli: 'claude', session: 'ses-lead-own', actor: 'term_lead_own', meta: { via: 'subagent', child_session: 'sub-1', dispatch_id: null, status: 'failed' } },
+      { t: '2026-12-06T10:03:00.000Z', action: 'dispatch', role: 'reviewer', cli: 'claude', session: 'ses-lead-own', actor: 'term_lead_own', meta: { via: 'subagent', child_session: 'sub-2', dispatch_id: null, model: 'opus' } },
+      { t: '2026-12-06T10:03:30.000Z', action: 'unit:done', role: '?', cli: 'claude', session: 'ses-lead-own', actor: 'term_lead_own', meta: { via: 'subagent', child_session: null, dispatch_id: null, status: 'stopped' } },
+    ];
+    writeFileSync(join(bank, 'work', 'p', 'ledger', '2026-12.jsonl'), ledgerRows.map(r => JSON.stringify(r)).join('\n') + '\n');
+    const items = [{ id: 'LBF-112', owner: 'LBF-112', checkout: '/repo/.worktrees/LBF-112', status: 'running' }];
+    /** @param {string[]} args */
+    const orca = args => {
+      if (args[1] === 'worker-list') {
+        return {
+          workers: [{ dispatchId: 'd-lead', state: 'running', liveness: 'live', terminal: 'term_lead_own', workspace: 'w::/repo/.worktrees/LBF-112' }],
+        };
+      }
+      if (args[1] === 'worker-show') {
+        return { dispatch: { depth: 1, creatorDispatchId: null, dispatchedAt: '2026-12-06 10:00:00' } };
+      }
+      return null;
+    };
+
+    const summary = workerStates('p', { bank, orca, items, now: Date.parse('2026-12-06T10:05:00.000Z') })?.get('LBF-112');
+    assert.ok(summary);
+    const lead = summary.leads[0];
+    assert.deepEqual(
+      lead.rows.map((/** @type {any} */ r) => ({ num: r.num, role: r.role, model: r.model, state: r.state, isSubagent: Boolean(r.isSubagent) })),
+      [
+        { num: '1.', role: 'lead', model: 'role-lead', state: 'running', isSubagent: false },
+        { num: '2.', role: 'implementer', model: 'sonnet', state: 'failed', isSubagent: true },
+        { num: '3.', role: 'reviewer', model: 'opus', state: 'running', isSubagent: true },
+      ],
+    );
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('workerStates: enriched subagent dispatch preserves SubagentStart timestamp', () => {
+  const bank = makeBank();
+  try {
+    writeClaim(bank, 'p', 'LBF-112', 'LBF-112', '/repo/.worktrees/LBF-112');
+    const t0 = '2026-12-06T10:01:00.000Z';
+    const t2 = '2026-12-06T10:01:45.000Z';
+    const t1 = '2026-12-06T10:01:46.000Z';
+    const ledgerRows = [
+      { t: '2026-12-06T10:00:00.000Z', action: 'dispatch', role: 'lead', cli: 'claude', session: 'ses-dispatcher', actor: 'term_dispatcher', meta: { dispatch_id: 'd-lead', target_cli: 'claude', terminal: 'term_lead_own', model: 'role-lead' } },
+      { t: t0, action: 'dispatch', role: 'subagent', cli: 'claude', session: 'ses-lead-own', actor: 'term_lead_own', meta: { via: 'subagent', child_session: 'sub-sync', dispatch_id: null, model: null } },
+      { t: t2, action: 'unit:done', role: 'implementer', cli: 'claude', session: 'ses-lead-own', actor: 'term_lead_own', meta: { via: 'subagent', child_session: 'sub-sync', dispatch_id: null, status: 'stopped' } },
+      { t: t1, action: 'dispatch', role: 'implementer', cli: 'claude', session: 'ses-lead-own', actor: 'term_lead_own', meta: { via: 'subagent', child_session: 'sub-sync', dispatch_id: null, model: 'sonnet' } },
+    ];
+    writeFileSync(join(bank, 'work', 'p', 'ledger', '2026-12.jsonl'), ledgerRows.map(r => JSON.stringify(r)).join('\n') + '\n');
+    const items = [{ id: 'LBF-112', owner: 'LBF-112', checkout: '/repo/.worktrees/LBF-112', status: 'running' }];
+    /** @param {string[]} args */
+    const orca = args => {
+      if (args[1] === 'worker-list') {
+        return {
+          workers: [{ dispatchId: 'd-lead', state: 'running', liveness: 'live', terminal: 'term_lead_own', workspace: 'w::/repo/.worktrees/LBF-112' }],
+        };
+      }
+      if (args[1] === 'worker-show') {
+        return { dispatch: { depth: 1, creatorDispatchId: null, dispatchedAt: '2026-12-06 10:00:00' } };
+      }
+      return null;
+    };
+
+    const summary = workerStates('p', { bank, orca, items, now: Date.parse('2026-12-06T10:05:00.000Z') })?.get('LBF-112');
+    assert.ok(summary);
+    const subRow = summary.leads[0].rows.find((/** @type {any} */ r) => r.isSubagent);
+    assert.ok(subRow);
+    assert.equal(subRow.startedAt, t0);
+    assert.equal(subRow.runMs, Date.parse(t2) - Date.parse(t0));
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});

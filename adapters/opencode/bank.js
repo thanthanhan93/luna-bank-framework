@@ -331,6 +331,10 @@ async function hookAfterTool(W) {
       const tool_response = e.result.content.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n');
       const payload = { hook_event_name: 'PostToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input), tool_response, ...W.who(e.sessionID, s) };
       const ledgerResp = e.tool === 'subagent' ? { ...(e.result?.output && typeof e.result.output === 'object' ? e.result.output : {}), ...(e.result?.metadata && typeof e.result.metadata === 'object' ? e.result.metadata : {}) } : tool_response;
+      if (e.tool === 'subagent' && !ledgerResp.sessionID) {
+        const sidMatch = tool_response.match(/sessionID:\s*(ses_[A-Za-z0-9]+)/);
+        if (sidMatch) ledgerResp.sessionID = sidMatch[1];
+      }
       const [guardOut] = await Promise.all([
         W.bank(e.sessionID, cwd, payload, 'guard', 'run', 'after-tool', '--cli', 'opencode'),
         tool === 'Bash' || e.tool === 'subagent' ? W.bank(e.sessionID, cwd, { ...payload, tool_response: ledgerResp }, 'ledger-hook', '--cli', 'opencode') : '',

@@ -250,7 +250,7 @@ test('opencode lookup failure: skips backlog sync, curate-bg and audit snapshot 
 test('subagent start: injects subagent context and runs subagent-start guard (once per child on opencode)', async () => {
   const hooksJson = JSON.parse(readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8')).hooks;
   const subCmds = hooksJson.SubagentStart.flatMap(g => g.hooks.map(h => h.command.split('bank.mjs" ')[1]));
-  assert.deepEqual(subCmds, ['context subagent --cli claude', 'guard run subagent-start --cli claude']);
+  assert.deepEqual(subCmds, ['context subagent --cli claude', 'ledger-hook --cli=claude', 'guard run subagent-start --cli claude']);
   const b = t(), r = mkrepo('subboth');
   mkput(0)(b, 'rules/subboth/r.md', '---\nsource: x\ncreated: 2026-01-01\n---\nSUB RULE\n');
   mkput(0)(b, 'guards/global/sg/GUARD.md', '---\nid: sg\nbehaviour: sub\nfact: sub\nparent: p\nsource: user\ncreated: 2026-11-01\nevent: subagent-start\neffect: inject\n---\nsub inject\n');

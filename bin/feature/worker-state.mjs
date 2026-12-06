@@ -228,8 +228,10 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
     return info;
   };
 
-  /** @type {Map<string, { role: string, cli: string, model: string, t: string }>} */
+  /** @type {Map<string, { role: string, cli: string, model: string, t: string, terminal: string }>} */
   const metaByDispatch = new Map();
+  const subagentDispatches = [];
+  const subagentDones = [];
   for (const row of readActions({ project: proj, bank })) {
     if (row.action === 'dispatch' && row.meta?.dispatch_id) {
       metaByDispatch.set(row.meta.dispatch_id, {
@@ -237,7 +239,11 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
         cli: String(row.meta.target_cli || row.cli || '?'),
         model: String(row.meta.model || ''),
         t: String(row.t || ''),
+        terminal: String(row.meta.terminal || ''),
       });
+    } else if (row.meta?.via === 'subagent') {
+      if (row.action === 'dispatch') subagentDispatches.push(row);
+      else if (row.action === 'unit:done') subagentDones.push(row);
     }
   }
 
@@ -299,6 +305,98 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
   for (const { creatorDispatchId, node } of children) {
     const lead = creatorDispatchId ? leadsById.get(rootByMember.get(creatorDispatchId) || creatorDispatchId) : null;
     if (lead) lead._children.push(node);
+  }
+
+  /** @type {Map<string, any>} */
+  const leadByTerminal = new Map();
+  for (const { w } of depthOne) {
+    const rootId = rootByMember.get(w.dispatchId) || w.dispatchId;
+    const lead = leadsById.get(rootId);
+    if (!lead) continue;
+    const meta = metaByDispatch.get(w.dispatchId);
+    const term = (typeof w.terminal === 'string' && w.terminal) || meta?.terminal || '';
+    if (term && !leadByTerminal.has(term)) leadByTerminal.set(term, lead);
+  }
+
+  /** @type {Array<{ disp: any, idx: number, done: any }>} */
+  const subagentRuns = [];
+  /** @type {Map<string, number>} */
+  const runIdxByChild = new Map();
+  for (let idx = 0; idx < subagentDispatches.length; idx++) {
+    const disp = subagentDispatches[idx];
+    const cs = disp.meta?.child_session;
+    if (cs) {
+      const existingIdx = runIdxByChild.get(cs);
+      if (existingIdx !== undefined) {
+        subagentRuns[existingIdx].disp = { ...disp, t: subagentRuns[existingIdx].disp.t || disp.t };
+        continue;
+      }
+      runIdxByChild.set(cs, subagentRuns.length);
+    }
+    subagentRuns.push({ disp, idx, done: null });
+  }
+  for (const done of subagentDones) {
+    const cs = done.meta?.child_session;
+    let match;
+    if (cs) {
+      for (let i = subagentRuns.length - 1; i >= 0; i--) {
+        const r = subagentRuns[i];
+        if (!r.done && r.disp.meta?.child_session === cs) { match = r; break; }
+      }
+    }
+    if (!match && done.actor && done.actor !== '?') {
+      for (let i = subagentRuns.length - 1; i >= 0; i--) {
+        const r = subagentRuns[i];
+        if (!r.done && !r.disp.meta?.child_session && r.disp.cli === done.cli && r.disp.actor === done.actor) { match = r; break; }
+      }
+    }
+    if (match) match.done = done;
+  }
+
+  for (const { disp, idx, done } of subagentRuns) {
+    const actor = disp.actor && disp.actor !== '?' ? String(disp.actor) : '';
+    const lead = actor ? (leadByTerminal.get(actor) || null) : null;
+    if (!lead) continue;
+    const startMs = parseTimestampMs(disp.t);
+    const completedMs = done ? parseTimestampMs(done.t) : null;
+    const leadLive = !TERMINAL_STATES.has(lead.state) && lead.liveness === 'live';
+    let state;
+    let liveness;
+    if (done) {
+      const doneStatus = String(done.meta?.status || 'stopped');
+      state = doneStatus === 'failed' ? 'failed' : 'succeeded';
+      liveness = 'dead';
+    } else if (leadLive) {
+      state = 'running';
+      liveness = 'live';
+    } else {
+      state = 'stopped';
+      liveness = 'dead';
+    }
+    const model = String(disp.meta?.model || '');
+    const role = String(done?.role && done.role !== '?' ? done.role : (disp.role || '?'));
+    const runMs = startMs === null
+      ? null
+      : completedMs !== null
+        ? Math.max(0, completedMs - startMs)
+        : (liveness === 'live' ? Math.max(0, now - startMs) : null);
+    lead._children.push({
+      dispatchId: `sub:${disp.meta?.child_session || idx}:${disp.t || ''}`,
+      cli: String(disp.cli || '?'),
+      role,
+      state,
+      liveness,
+      worktree: lead.worktree,
+      model,
+      modelShort: shortenModel(model),
+      startedAt: startMs !== null ? new Date(startMs).toISOString() : '',
+      completedAt: completedMs !== null ? new Date(completedMs).toISOString() : null,
+      runMs,
+      retryOfDispatchId: null,
+      followUpOf: null,
+      isSubagent: true,
+      _startMs: startMs,
+    });
   }
 
   for (const entry of out.values()) {
