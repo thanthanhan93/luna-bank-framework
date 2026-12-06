@@ -24,7 +24,7 @@ const CAPS = {
   'thermo-nuclear-review-subagent': 50,
   'thermo-nuclear-code-quality-review-subagent': 50,
 };
-const DEFAULT_CAP = 60;
+const DEFAULT_CAP = 120;
 const isRead = event => ['Read', 'Grep'].includes(event.tool_name) || (event.tool_name === 'Bash' && /(?:^|[\s;&|()])(?:cat|grep|rg)(?=[\s;|&()]|$)/.test(event.tool_input?.command || ''));
 const valid = n => Number.isInteger(n) && n > 0;
 

@@ -703,7 +703,7 @@ T('role map: every worker role and prompt-defined agent gets its explicit defaul
       ['curate-extractor', 60], ['curate-drafter', 60], ['curate-writer', 100],
       ['luna-bank:dumbee', 50], ['pstack:comment-sicko', 50], ['pstack:poteto-agent', 80],
       ['pstack:thermo-nuclear-review-subagent', 50], ['pstack:thermo-nuclear-code-quality-review-subagent', 50],
-      ['external:unknown', 60],
+      ['external:unknown', 120],
     ];
     for (const [type, cap] of /** @type {Array<[string, number]>} */ (subagentCaps)) {
       const res = await dispatch({ moment: 'subagent-start', cli: 'claude', event: { session_id: 'sid-sub', cwd: tmp(), hook_event_name: 'SubagentStart', agent_id: `ag-${type}`, agent_type: type }, bank, now: NOW });

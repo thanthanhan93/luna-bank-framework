@@ -21,7 +21,7 @@ const CAPS = {
   'thermo-nuclear-review-subagent': 50,
   'thermo-nuclear-code-quality-review-subagent': 50,
 };
-const DEFAULT_CAP = 60;
+const DEFAULT_CAP = 120;
 const valid = n => Number.isInteger(n) && n > 0;
 
 const capFor = type => {

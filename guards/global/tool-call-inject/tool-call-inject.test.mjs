@@ -43,9 +43,9 @@ test('cap table: each type gets its own budget, same as tool-cap-block', async (
   for (const [type, cap] of Object.entries(want)) assert.match((await run(ev('a', type))).detail, new RegExp(`Budget: ${cap} tool calls`), type);
 });
 
-test('unknown type: default 60; env table overrides', async () => {
-  assert.match((await run(ev('a', 'mystery'))).detail, /Budget: 60 /);
-  assert.match((await run(ev('a', 'external:mystery'))).detail, /Budget: 60 /);
+test('unknown type: default 120; env table overrides', async () => {
+  assert.match((await run(ev('a', 'mystery'))).detail, /Budget: 120 /);
+  assert.match((await run(ev('a', 'external:mystery'))).detail, /Budget: 120 /);
   assert.match((await run(ev('a', 'mystery'), '{"mystery":9}')).detail, /Budget: 9 /);
 });
 

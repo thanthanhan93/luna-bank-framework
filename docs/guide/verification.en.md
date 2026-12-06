@@ -142,15 +142,15 @@ flowchart LR
 
 **Prompt eval** belongs to the dynamic layer because ordinary unit tests cannot tell whether reworded text in `prompts/` or `rules/` makes an agent behave better, or at least no worse.
 
-The selection flow lives in `prompts/skills/evaluation/evaluate-prompt-change/SKILL.md` and the minimum policy table in `docs/policies/prompt-standards.md`: run the cheapest method first, covering every row that matches the change.
+The policy splits into two layers (`docs/policies/prompt-standards.md`, `prompts/skills/evaluation/evaluate-prompt-change/SKILL.md`): the **check** layer (`tools/check-prompts.mjs`, `bin/prompt-refs.test.mjs`, `bank check`, `check-playbooks`) runs in CI on every PR with no tokens; the **eval** layer runs only when the item's Todo line names the method and suite or the owner asks.
 
 | Method | Question answered | Uses model? | Harness / command |
 |---|---|---|---|
-| **Static** | Do all cited keys, paths, and slice values resolve | No | `node eval/static/static.mjs` |
-| **Probe** | Does an agent reading only the changed text get it right | Yes (few calls) | `eval/probe/probe.mjs` |
-| **A/B** | Compares old (`origin/main`) and new text on the same cases | Yes | `eval/ab/session/run.mjs`, `eval/ab/curate-roles/` |
-| **Trigger** | Does a skill `description` load when it should and not otherwise | Yes | `eval/trigger/trigger.mjs` |
-| **Live smoke** | Does the real flow run end to end on new code in a sandbox | Yes | Dedicated sandbox (e.g. `eval/smoke/curate/setup.sh`) |
+| **Static** | Do all cited keys, paths, and slice values resolve | No | `node tools/check-prompts.mjs origin/main` |
+| **Probe** | Does an agent reading only the changed text get it right | Yes (few calls) | `node eval/run.mjs <suite> --only <ids>` |
+| **A/B** | Compares old (`origin/main`) and new text on the same cases | Yes | `node eval/run.mjs <suite> --mode compare` |
+| **Trigger** | Does a skill `description` load when it should and not otherwise | Yes | `node eval/run.mjs skills/<skill>` |
+| **Live smoke** | Does the real flow run end to end on new code in a sandbox | Yes | Dedicated sandbox (e.g. `eval/suites/curate/sandbox.sh`) |
 
 For headless model methods, the default runner is `agy -p` due to its larger budget; use `claude -p` when budget allows and the prompt's real reader is Claude (`prompts/skills/evaluation/evaluate-prompt-change/references/headless-cli.md`).
 
@@ -160,16 +160,18 @@ For headless model methods, the default runner is `agy -p` due to its larger bud
 ??? info "Details on `agy` smoke isolation"
     Setting `HOME` to a sandbox fails with `"Please sign in"`. The runner overrides only `MEMORY_BANK=<sandbox bank>` and unsets `ORCA_TERMINAL_HANDLE` and `ORCA_AGENT_LAUNCH` unless the run must start workers.
 
-Two built-in suites live under `eval/`:
+Four built-in suites live under `eval/suites/` (all run via `node eval/run.mjs <suite>`):
 
-- **Session A/B eval**: run the model-free self-check with `node eval/ab/session/run.mjs --dry`, then run live with `--model sonnet --jobs 4` (control `--no-bank`).
-- **Search eval**: run `node eval/ab/search/search.mjs` to score `bin/feature/search.mjs` search modes (add `--queries eval/ab/search/search-queries-entity.jsonl` to test entity recall).
+- **Memory protocol eval** (`memory-protocol`): run the model-free self-check with `node eval/run.mjs memory-protocol --dry`, then run live with `node eval/run.mjs memory-protocol --jobs 4` (compare old/new with `--mode compare`; see `eval/suites/memory-protocol/README.md`).
+- **Search eval** (`search`): run `node eval/run.mjs search` to score `bin/feature/search.mjs` search modes (see `eval/suites/search/README.md` for `--queries`).
+- **Curate eval** (`curate`): run the curate role eval with `node eval/run.mjs curate` or sandbox `eval/suites/curate/sandbox.sh` (see `eval/suites/curate/README.md`).
+- **Skill evals** (`skills/`): run per-skill probe or trigger suites, such as `node eval/run.mjs skills/evaluate-prompt-change`.
 
 Full harness flags and output formats are documented in `eval/README.md`.
 
 ```mermaid
 flowchart LR
-    S["1. Static (no model)\nnode eval/static/static.mjs"]:::static --> P["2. Probe / Trigger (few calls)\nprobe.mjs or trigger.mjs"]:::dynamic
+    S["1. Static (no model)\nnode tools/check-prompts.mjs origin/main"]:::static --> P["2. Probe / Trigger (few calls)\nnode eval/run.mjs <suite>"]:::dynamic
     P --> A["3. A/B or Live smoke\nCompare vs origin/main or sandbox"]:::dynamic
 ```
 
@@ -180,7 +182,7 @@ flowchart LR
     Check without a model that every cited key and path resolves:
 
     ```sh
-    node eval/static/static.mjs
+    node tools/check-prompts.mjs origin/main
     ```
 
 === "2. Probe (model)"
@@ -188,10 +190,10 @@ flowchart LR
     Run 3 trials on an agent reading only the changed text and check its tool calls and final state:
 
     ```sh
-    node eval/probe/probe.mjs --cases <file> --repeat 3
+    node eval/run.mjs skills/evaluate-prompt-change --only q1 --repeat 3
     ```
 
-    `probe.mjs` runs `claude -p` on each case.
+    `eval/run.mjs` runs `claude -p` on each case via `probe.mjs`.
 
 ## Formal verification
 

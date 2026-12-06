@@ -1,4 +1,4 @@
-// Per-sample isolated bank, git remote, CLAUDE_CONFIG_DIR, and env allowlist. Used by: eval/probe/probe.mjs, eval/trigger/trigger.mjs, eval/env.mjs, eval/ab/.
+// Per-sample isolated bank, git remote, CLAUDE_CONFIG_DIR, and env allowlist. Used by: eval/methods/probe/probe.mjs, eval/methods/trigger/trigger.mjs, eval/suites/.
 import {
   cpSync,
   existsSync,

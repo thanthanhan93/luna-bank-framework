@@ -71,7 +71,7 @@ test('cap table by type, no env', async () => {
     ['thermo-nuclear-reviewer', 50], ['luna-bank:thermo-nuclear-reviewer', 50],
     ['thermo-nuclear-review-subagent', 50], ['pstack:thermo-nuclear-review-subagent', 50],
     ['thermo-nuclear-code-quality-review-subagent', 50], ['pstack:thermo-nuclear-code-quality-review-subagent', 50],
-    ['zzz-unknown', 60], ['external:mystery', 60], [undefined, 60],
+    ['zzz-unknown', 120], ['external:mystery', 120], [undefined, 120],
   ];
   for (const [type, cap] of /** @type {Array<[string | undefined, number]>} */ (types)) {
     const dir = tmp(), id = 'cap-' + String(type).replace(/\W/g, '');
