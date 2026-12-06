@@ -130,7 +130,7 @@ test('checkLeadSession runs all lead checks L1-L11 and reports each violation id
     { name: 'Read', args: { file_path: '/repo/prompts/commands/lead/SKILL.md' }, exit: 0, at: null },
     bashCall('orca orchestration worker-start --worktree current --spec "Read prompts/agents/implementer.md"'),
     bashCall('node bin/bank.mjs backlog todo item-1 --done 1'),
-    bashCall('orca orchestration send --type worker_done --body "PR #1 head abc1234 log: work/p/log/2026-12-06.md"'),
+    bashCall('orca orchestration send --type worker_done --body "PR #1 head abc1234 log: work/p/log/session.md"'),
   ]);
   assert.deepEqual(checkLeadSession(cleanLead), []);
   assert.deepEqual(checkLeadSession(mkSession([], 'implementer')), []);
@@ -195,7 +195,7 @@ const mkSession = (toolCalls, role = 'lead') => ({ cli: 'claude', role, sessionI
 test('L1 allows bank/tmp/worktree-scratch files and skips non-lead roles', () => {
   const allowed = mkSession([
     { name: 'Write', args: { file_path: '/tmp/spec.md', content: 'x' }, exit: 0, at: null },
-    { name: 'Write', args: { file_path: '/Users/u/bank/work/proj/log/2026-12-06-a.md', content: 'x' }, exit: 0, at: null },
+    { name: 'Write', args: { file_path: '/Users/u/bank/work/proj/log/session-a.md', content: 'x' }, exit: 0, at: null },
     { name: 'Write', args: { file_path: '/Users/u/bank/work/proj/backlog/item.md', content: 'x' }, exit: 0, at: null },
     { name: 'Edit', args: { file_path: '/repo/.worktrees/item/.audit/todo.md' }, exit: 0, at: null },
   ]);
@@ -250,7 +250,7 @@ test('L10 fires when backlog todo runs without --done or only after worker_done,
 
 test('L11 reads --body-file written earlier in the same session', () => {
   const withBodyFile = mkSession([
-    { name: 'Write', args: { file_path: '/tmp/done.txt', content: 'PR #1 merged? No, open. Log: work/p/log/2026-12-06.md' }, exit: 0, at: null },
+    { name: 'Write', args: { file_path: '/tmp/done.txt', content: 'PR #1 merged? No, open. Log: work/p/log/session.md' }, exit: 0, at: null },
     bashCall('orca orchestration send --type worker_done --body-file /tmp/done.txt'),
   ]);
   assert.deepEqual(checkL11(withBodyFile), []);
@@ -465,7 +465,7 @@ test('B5 flags poteto-agent and lead worker-start and allows researcher + docs p
   const s = mkSession([
     bashCall('orca orchestration worker-start --worktree current --spec "Invoke poteto-agent"'),
     bashCall('orca orchestration worker-start --agent claude --worktree path:/repo/.worktrees/lbf-1 --spec "Read lead/SKILL.md\n/lead lbf-1"'),
-    { name: 'Write', args: { file_path: '/repo/docs/proposals/2026-12-06-p.md', content: '# P\n' }, exit: 0, at: null },
+    { name: 'Write', args: { file_path: '/repo/docs/proposals/p.md', content: '# P\n' }, exit: 0, at: null },
     bashCall('orca orchestration worker-start --worktree current --spec "Read prompts/agents/researcher.md"'),
   ], 'brainstormer');
   const out = checkB5(s);
