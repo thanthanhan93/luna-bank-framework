@@ -798,8 +798,8 @@ export function checkD1(session) {
 }
 
 /**
- * D2: a lead `worker-start` missing `--agent claude`, carrying `--effort`, missing
- * `--worktree path:<worktree>` (or `current`), or whose spec fails to read `lead/SKILL.md`
+ * D2: a lead `worker-start` missing `--agent claude`, missing a non-empty `--model`, carrying
+ * `--effort`, missing `--worktree path:<worktree>`, or whose spec fails to read `lead/SKILL.md`
  * before invoking `/lead <id>`.
  *
  * Limitation: `bank backlog claim` presence/order and exact `--model` cell value from
@@ -824,9 +824,11 @@ export function checkD2(session) {
       if (!isLeadWorkerStart(seg, spec)) continue;
       const missing = [];
       if (readFlag(seg.argv, '--agent') !== 'claude') missing.push('--agent claude');
+      const model = readFlag(seg.argv, '--model').trim();
+      if (!model || model.startsWith('-')) missing.push('--model');
       if (hasFlag(seg.argv, '--effort')) missing.push('no --effort');
       const wt = readFlag(seg.argv, '--worktree');
-      if (wt !== 'current' && !(wt.startsWith('path:') && wt.length > 5)) missing.push('--worktree path:<worktree>');
+      if (!(wt.startsWith('path:') && wt.length > 5)) missing.push('--worktree path:<worktree>');
       if (spec === null) {
         if (!hasFlag(seg.argv, '--spec') && !hasFlag(seg.argv, '--spec-file')) missing.push('spec');
       } else {

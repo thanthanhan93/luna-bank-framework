@@ -267,11 +267,29 @@ test('D1 allows a lead spec mentioning prompts/agents/reviewer.md in scope and f
   assert.equal(checkD1(directImpl).length, 1);
 });
 
-test('D2 flags --effort and ignores --retry-of retries', () => {
+test('D2 flags --effort, --worktree current, and missing/empty --model while ignoring --retry-of retries', () => {
   const withEffort = mkSession([
-    bashCall('orca orchestration worker-start --agent claude --effort high --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"'),
+    bashCall('orca orchestration worker-start --agent claude --model role-lead --effort high --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"'),
   ], 'dispatcher');
   assert.equal(checkD2(withEffort).length, 1);
+  const withCurrent = mkSession([
+    bashCall('orca orchestration worker-start --agent claude --model role-lead --worktree current --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"'),
+  ], 'dispatcher');
+  assert.equal(checkD2(withCurrent).length, 1);
+  assert.match(checkD2(withCurrent)[0].detail, /--worktree path:<worktree>/);
+  const missingModel = mkSession([
+    bashCall('orca orchestration worker-start --agent claude --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"'),
+  ], 'dispatcher');
+  assert.equal(checkD2(missingModel).length, 1);
+  assert.match(checkD2(missingModel)[0].detail, /--model/);
+  const emptyModel = mkSession([
+    bashCall('orca orchestration worker-start --agent claude --model "" --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"'),
+  ], 'dispatcher');
+  assert.equal(checkD2(emptyModel).length, 1);
+  const valid = mkSession([
+    bashCall('orca orchestration worker-start --agent claude --model role-lead --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"'),
+  ], 'dispatcher');
+  assert.deepEqual(checkD2(valid), []);
   const retry = mkSession([
     bashCall('orca orchestration worker-start --agent claude --worktree path:/repo/.worktrees/lbf-1 --task task_1 --retry-of ctx_1'),
   ], 'dispatcher');
