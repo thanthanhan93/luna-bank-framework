@@ -55,6 +55,7 @@
   "fetch_skill_ms": { "default": 5000, "env": "BANK_FETCH_SKILL_TIMEOUT_MS" },
   "sweep_lock_stale_ms": { "default": 600000, "env": "BANK_SWEEP_LOCK_STALE_MS" },
   "lock_wait_ms": { "default": 10000, "env": "BANK_LOCK_WAIT_MS" },
+  "setup_lock_wait_ms": { "default": 120000, "env": "BANK_SETUP_LOCK_WAIT_MS" },
   "lock_stale_ms": { "default": 60000, "env": "BANK_LOCK_STALE_MS" },
   "lock_poll_ms": { "default": 20, "env": "BANK_LOCK_POLL_MS" },
   "sqlite_busy_ms": { "default": 5000, "env": "BANK_SQLITE_BUSY_MS" },

@@ -1,5 +1,5 @@
 // `bank setup [--dry]`: idempotent new-machine setup (symlinks, bank skeleton, plugin, pstack pin & sheets, git hooks — a foreign real hook file gets a marked chain block, never a clobber). Never overwrites; prints `ok|created|conflict <path> -> <target>`.
-import { existsSync, mkdirSync, lstatSync, readdirSync, readlinkSync, realpathSync, symlinkSync, unlinkSync, appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, lstatSync, readdirSync, readlinkSync, realpathSync, rmdirSync, symlinkSync, unlinkSync, appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { color } from '../infra/color.mjs';
@@ -7,6 +7,7 @@ import { BANK, HOME, CFG, ROOT } from '../infra/roots.mjs';
 import { underDir } from '../infra/fs.mjs';
 import { git, gitMs } from '../infra/git.mjs';
 import { cfg } from '../infra/config.mjs';
+import { lockPath, lockToken, releaseLock, takeLock } from '../infra/lock.mjs';
 import { rulesDir } from '../entity/rule.mjs';
 import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR, frameworkSkills, skillsHome } from '../entity/skill.mjs';
 
@@ -18,6 +19,7 @@ import { AGY_HOOK_KEY, agyHooksFile, agyHookSpec } from '../entity/agy-hooks.mjs
 import { check } from './check.mjs';
 import { pstackPinStep, pstackStep, pstackSheetsStep } from './setup-pstack.mjs';
 import { botsStep } from './setup-bots.mjs';
+import { pluginStep } from './setup-plugin.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
 let conflicts = 0;
@@ -271,16 +273,6 @@ function runClaude(list, ok) {
   return true;
 }
 
-function pluginStep() {
-  const cmds = [['plugin', 'marketplace', 'add', ROOT], ['plugin', 'install', 'luna-bank@luna-bank']];
-  const updates = [['plugin', 'marketplace', 'update', 'luna-bank'], ['plugin', 'update', 'luna-bank@luna-bank']];
-  const list = spawnSync('claude', ['plugin', 'list'], { encoding: 'utf8' });
-  if (/** @type {NodeJS.ErrnoException | undefined} */ (list.error)?.code === 'ENOENT') { console.log('claude not found; run:'); for (const c of cmds) console.log(`  claude ${c.join(' ')}`); }
-  else if (list.error || list.status !== 0) { console.log('bank setup: claude plugin list failed'); conflicts++; }
-  else if (/luna-bank/.test(list.stdout || '')) { say('ok', 'plugin luna-bank'); runClaude(updates, 'updated'); }
-  else runClaude(cmds);
-}
-
 /** @param {string} dest @param {Set<string>} liveNames */
 function removeDanglingAgentLinks(dest, liveNames) {
   if (!existsSync(dest)) return;
@@ -433,14 +425,35 @@ function agyHooksStep() {
   catch (e) { const err = /** @type {Error} */ (e); say('failed', file); console.error('bank: agy hooks:', err.message); conflicts++; }
 }
 
-export async function setup() {
+/** @param {string} [cfgDir] */
+export const setupLockDir = (cfgDir = CFG) => join(cfgDir, 'setup-lock');
+
+/** @template T @param {() => Promise<T>} fn @returns {Promise<T>} */
+async function withSetupLock(fn) {
+  const dir = setupLockDir();
+  const waitMs = cfg('timeouts.setup_lock_wait_ms');
+  const staleMs = cfg('timeouts.lock_stale_ms');
+  const pollMs = cfg('timeouts.lock_poll_ms');
+  const until = Date.now() + waitMs;
+  while (!takeLock(dir, Date.now(), process.pid, staleMs)) {
+    if (Date.now() > until) throw new Error(`bank setup: lock held by another writer (${lockPath(dir)})`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pollMs);
+  }
+  const token = lockToken(dir);
+  try { return await fn(); } finally {
+    releaseLock(dir, token);
+    try { rmdirSync(dir); } catch {}
+  }
+}
+
+async function runSetup() {
   bankSkeleton();
   configAndCliLinks();
   globalInstructionsStep();
   const claude = claudeLinks();
   if (!claude) return 1;
-  pluginStep();
   const pstackCtx = { dry: DRY, say, section, shortPath, link, runClaude, addConflict: () => { conflicts++; } };
+  pluginStep(pstackCtx);
   const pinnedVer = pstackPinStep(pstackCtx);
   if (pinnedVer) pstackStep(pstackCtx);
   pstackSheetsStep(pinnedVer, pstackCtx);
@@ -454,4 +467,9 @@ export async function setup() {
   if (existsSync(BANK)) console.log();
   const bad = existsSync(BANK) ? check() : 0;
   return conflicts || bad || depFailed ? 1 : 0;
+}
+
+export async function setup() {
+  if (DRY) return runSetup();
+  return withSetupLock(runSetup);
 }
