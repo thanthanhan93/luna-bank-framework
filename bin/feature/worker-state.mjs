@@ -374,7 +374,7 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
   }
   if (diskDirty && diskCache) writeShowDiskCache(bank, diskCache);
 
-  const { sessions } = foldFollowUpChains(records, metaByDispatch, now);
+  const { sessions, rootByMember } = foldFollowUpChains(records, metaByDispatch, now);
   const out = new Map();
   /** @type {Map<string, SessionNode & { _children: SessionNode[] }>} */
   const leadsById = new Map();
@@ -409,7 +409,7 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
 
   /** @type {Map<string, any>} */
   const leadByTerminal = new Map();
-  for (const { w } of depthOne) {
+  for (const { w } of records) {
     const rootId = rootByMember.get(w.dispatchId) || w.dispatchId;
     const lead = leadsById.get(rootId);
     if (!lead) continue;
