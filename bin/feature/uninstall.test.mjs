@@ -341,3 +341,29 @@ test('uninstall preserves plugin-source and exits 1 when claude plugin marketpla
   assert.match(r.stderr, /bank uninstall: claude plugin marketplace list failed/);
   assert.equal(existsSync(stageDir), true);
 });
+
+test('uninstall removes empty setup-lock and CFG when empty, but preserves non-empty setup-lock', () => {
+  const home = tmp(), sd = join(tmp(), 's');
+  stubClaude(sd, join(tmp(), 'l.txt'));
+  const cfgDir = join(home, '.config', 'luna-bank');
+  const lockDir = join(cfgDir, 'setup-lock');
+  const env = mk(home, {}, `${sd}:${BASE}`);
+
+  assert.equal(run(env, 'setup').status, 0);
+  const r1 = run(env, 'uninstall');
+  assert.equal(r1.status, 0, r1.stdout + r1.stderr);
+  assert.equal(existsSync(lockDir), false);
+  assert.equal(existsSync(cfgDir), false);
+
+  mkdirSync(lockDir, { recursive: true });
+  const r2 = run(env, 'uninstall');
+  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.equal(existsSync(lockDir), false);
+  assert.equal(existsSync(cfgDir), false);
+
+  mkdirSync(join(lockDir, 'bg.lock'), { recursive: true });
+  const r3 = run(env, 'uninstall');
+  assert.equal(r3.status, 0, r3.stdout + r3.stderr);
+  assert.equal(existsSync(join(lockDir, 'bg.lock')), true);
+  assert.equal(existsSync(cfgDir), true);
+});

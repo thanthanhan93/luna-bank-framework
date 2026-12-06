@@ -56,7 +56,7 @@ function computePluginVersion(dir, manifestRaw) {
 /** @template T @param {string} dir @param {() => T} fn @returns {T} */
 function withPluginLock(dir, fn) {
   return withLock(dir, fn, {
-    waitMs: cfg('timeouts.lock_wait_ms'),
+    waitMs: cfg('timeouts.setup_lock_wait_ms'),
     staleMs: cfg('timeouts.lock_stale_ms'),
     pollMs: cfg('timeouts.lock_poll_ms'),
     label: 'plugin setup',

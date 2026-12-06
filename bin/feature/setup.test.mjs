@@ -482,3 +482,70 @@ test('concurrent bank setup never overwrites a user file or directory at a manag
   assert.equal(lstatSync(userSkillDir).isDirectory(), true);
   assert.equal(readFileSync(join(userSkillDir, 'keep.txt'), 'utf8'), 'user-dir-data');
 });
+
+/** @param {string} lockDir @param {number | null} releaseAfterMs */
+function holdLockInChild(lockDir, releaseAfterMs) {
+  const lockModUrl = new URL('../infra/lock.mjs', import.meta.url).href;
+  const code = `
+    import { takeLock, lockToken, releaseLock } from ${JSON.stringify(lockModUrl)};
+    const dir = ${JSON.stringify(lockDir)};
+    if (!takeLock(dir, Date.now(), process.pid, 60000)) process.exit(2);
+    const token = lockToken(dir);
+    process.stdout.write('LOCKED\\n');
+    const done = () => { releaseLock(dir, token); process.exit(0); };
+    if (${JSON.stringify(releaseAfterMs)} === null) {
+      process.stdin.resume();
+      process.stdin.on('end', done);
+    } else {
+      setTimeout(done, ${JSON.stringify(releaseAfterMs)});
+    }
+  `;
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '', err = '';
+    child.stderr.on('data', d => { err += String(d); });
+    child.stdout.on('data', d => {
+      out += String(d);
+      if (out.includes('LOCKED\n')) {
+        const exited = new Promise(res => child.on('close', res));
+        resolve({ release: () => { child.stdin.end(); return exited; }, exited });
+      }
+    });
+    child.on('close', code => {
+      if (!out.includes('LOCKED\n')) reject(new Error(`lock holder exited ${code}: ${err}`));
+    });
+  });
+}
+
+test('bank setup waits past BANK_LOCK_WAIT_MS using setup lock wait timeout and removes empty setup-lock', async () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const lockDir = join(home, '.config', 'luna-bank', 'setup-lock');
+  const holder = await holdLockInChild(lockDir, 250);
+  const env = claudeEnv(home, { extra: { BANK_LOCK_WAIT_MS: '50' } });
+  const r = await new Promise((resolve) => {
+    const child = spawn(process.execPath, [SCRIPT, 'setup'], { env });
+    let out = '';
+    child.stdout.on('data', d => { out += String(d); });
+    child.stderr.on('data', d => { out += String(d); });
+    child.on('close', code => resolve({ code, out }));
+  });
+  await holder.exited;
+  assert.equal(r.code, 0, r.out);
+  assert.equal(existsSync(lockDir), false);
+
+  const blocker = await holdLockInChild(lockDir, null);
+  try {
+    const failEnv = claudeEnv(home, { extra: { BANK_SETUP_LOCK_WAIT_MS: '50' } });
+    const rFail = await new Promise((resolve) => {
+      const child = spawn(process.execPath, [SCRIPT, 'setup'], { env: failEnv });
+      let out = '';
+      child.stdout.on('data', d => { out += String(d); });
+      child.stderr.on('data', d => { out += String(d); });
+      child.on('close', code => resolve({ code, out }));
+    });
+    assert.notEqual(rFail.code, 0, rFail.out);
+    assert.match(rFail.out, /bank setup: lock held by another writer/);
+  } finally {
+    await blocker.release();
+  }
+});

@@ -242,3 +242,62 @@ test('concurrent bank setup runs serialize plugin stage, claude update, and cach
   assert.equal(existsSync(join(cacheRoot, 'v-active')), true);
   assert.equal(existsSync(join(cacheRoot, 'v-old-1')), false);
 });
+
+test('stagePluginSource waits past BANK_LOCK_WAIT_MS using setup lock wait timeout', async () => {
+  const repo = seedFixtureRepo();
+  const stageRoot = tmp();
+  const stageDir = join(stageRoot, 'plugin-source');
+  const lockModUrl = new URL('../infra/lock.mjs', import.meta.url).href;
+  const modUrl = new URL('./setup-plugin.mjs', import.meta.url).href;
+  const runStage = (extraEnv) => new Promise((resolve) => {
+    const code = `import { stagePluginSource } from ${JSON.stringify(modUrl)}; stagePluginSource(${JSON.stringify(repo)}, ${JSON.stringify(stageDir)});`;
+    const child = spawn(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, ...extraEnv } });
+    let stderr = '';
+    child.stderr.on('data', d => { stderr += String(d); });
+    child.on('close', code => resolve({ code, stderr }));
+  });
+  const startHolder = (releaseAfterMs) => new Promise((resolve, reject) => {
+    const code = `
+      import { takeLock, lockToken, releaseLock } from ${JSON.stringify(lockModUrl)};
+      const dir = ${JSON.stringify(stageRoot)};
+      if (!takeLock(dir, Date.now(), process.pid, 60000)) process.exit(2);
+      const token = lockToken(dir);
+      process.stdout.write('LOCKED\\n');
+      const done = () => { releaseLock(dir, token); process.exit(0); };
+      if (${JSON.stringify(releaseAfterMs)} === null) {
+        process.stdin.resume();
+        process.stdin.on('end', done);
+      } else {
+        setTimeout(done, ${JSON.stringify(releaseAfterMs)});
+      }
+    `;
+    const child = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '', err = '';
+    child.stderr.on('data', d => { err += String(d); });
+    child.stdout.on('data', d => {
+      out += String(d);
+      if (out.includes('LOCKED\n')) {
+        const exited = new Promise(res => child.on('close', res));
+        resolve({ release: () => { child.stdin.end(); return exited; }, exited });
+      }
+    });
+    child.on('close', code => {
+      if (!out.includes('LOCKED\n')) reject(new Error(`lock holder exited ${code}: ${err}`));
+    });
+  });
+
+  const holder = await startHolder(250);
+  const okRes = await runStage({ BANK_LOCK_WAIT_MS: '50' });
+  await holder.exited;
+  assert.equal(okRes.code, 0, okRes.stderr);
+  assert.equal(existsSync(join(stageDir, '.claude-plugin', 'plugin.json')), true);
+
+  const blocker = await startHolder(null);
+  try {
+    const failRes = await runStage({ BANK_SETUP_LOCK_WAIT_MS: '50' });
+    assert.notEqual(failRes.code, 0, failRes.stderr);
+    assert.match(failRes.stderr, /plugin setup: lock held by another writer/);
+  } finally {
+    await blocker.release();
+  }
+});

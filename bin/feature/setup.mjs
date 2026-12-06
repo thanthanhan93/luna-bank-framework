@@ -1,5 +1,5 @@
 // `bank setup [--dry]`: idempotent new-machine setup (symlinks, bank skeleton, plugin, pstack pin & sheets, git hooks — a foreign real hook file gets a marked chain block, never a clobber). Never overwrites; prints `ok|created|conflict <path> -> <target>`.
-import { existsSync, mkdirSync, lstatSync, readdirSync, readlinkSync, realpathSync, symlinkSync, unlinkSync, appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, lstatSync, readdirSync, readlinkSync, realpathSync, rmdirSync, symlinkSync, unlinkSync, appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { color } from '../infra/color.mjs';
@@ -425,10 +425,13 @@ function agyHooksStep() {
   catch (e) { const err = /** @type {Error} */ (e); say('failed', file); console.error('bank: agy hooks:', err.message); conflicts++; }
 }
 
+/** @param {string} [cfgDir] */
+export const setupLockDir = (cfgDir = CFG) => join(cfgDir, 'setup-lock');
+
 /** @template T @param {() => Promise<T>} fn @returns {Promise<T>} */
 async function withSetupLock(fn) {
-  const dir = join(CFG, 'setup-lock');
-  const waitMs = cfg('timeouts.lock_wait_ms');
+  const dir = setupLockDir();
+  const waitMs = cfg('timeouts.setup_lock_wait_ms');
   const staleMs = cfg('timeouts.lock_stale_ms');
   const pollMs = cfg('timeouts.lock_poll_ms');
   const until = Date.now() + waitMs;
@@ -437,7 +440,10 @@ async function withSetupLock(fn) {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pollMs);
   }
   const token = lockToken(dir);
-  try { return await fn(); } finally { releaseLock(dir, token); }
+  try { return await fn(); } finally {
+    releaseLock(dir, token);
+    try { rmdirSync(dir); } catch {}
+  }
 }
 
 async function runSetup() {

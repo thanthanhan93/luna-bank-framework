@@ -7,6 +7,7 @@ import { tryJson } from '../infra/util.mjs';
 import { skillsHome, isOurs, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR } from '../entity/skill.mjs';
 import { AGY_HOOK_KEY, agyHooksFile } from '../entity/agy-hooks.mjs';
 import { pluginSourceDir } from './setup-plugin.mjs';
+import { setupLockDir } from './setup.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
 
@@ -124,6 +125,10 @@ function removePluginSource() {
 
 function removeEmptyConfigDir() {
   if (DRY || !existsSync(CFG)) return;
+  try {
+    const lockDir = setupLockDir();
+    if (existsSync(lockDir) && readdirSync(lockDir).length === 0) rmdirSync(lockDir);
+  } catch {}
   try {
     if (readdirSync(CFG).length === 0) rmdirSync(CFG);
   } catch {}
