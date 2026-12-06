@@ -446,11 +446,11 @@ export function checkL9(session) {
 }
 
 /**
- * L10: a `worker_done` send with no preceding `backlog todo` in the same session.
+ * L10: a `worker_done` send with no preceding `backlog todo --done` in the same session.
  *
  * Limitation: transcript-only audit cannot observe whether the item's finished Todo line was
  * already ticked prior to this session or left unticked on disk; it flags `worker_done` sends
- * that lack a preceding `bank backlog todo` command in the normalized session.
+ * that lack a preceding `bank backlog todo --done` command in the normalized session.
  *
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}
@@ -462,9 +462,9 @@ export function checkL10(session) {
   let sawTodo = false;
   for (let i = 0; i < session.toolCalls.length; i++) {
     for (const seg of bashSegments(session.toolCalls[i])) {
-      if (isBankSubcmd(seg.argv, 'backlog', 'todo')) sawTodo = true;
+      if (isBankSubcmd(seg.argv, 'backlog', 'todo') && hasFlag(seg.argv, '--done')) sawTodo = true;
       else if (isWorkerDoneSend(seg.argv) && !sawTodo) {
-        out.push({ invariant: 'L10', evidence: i, detail: 'worker_done send with no preceding backlog todo in session' });
+        out.push({ invariant: 'L10', evidence: i, detail: 'worker_done send with no preceding backlog todo --done in session' });
       }
     }
   }

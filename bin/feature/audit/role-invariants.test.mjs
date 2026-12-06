@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { tmp } from '../../testkit.mjs';
 import { normalizeSession, parseBashArgv } from './role-normalize.mjs';
 import {
-  LEAD_CHECKS,
+  checkLeadSession,
   checkL1,
   checkL2,
   checkL3,
@@ -67,9 +67,21 @@ const CHECK_BY_ID = {
   L11: checkL11,
 };
 
-test('LEAD_CHECKS registry exports L1-L11 in order', () => {
-  assert.deepEqual(LEAD_CHECKS.map(c => c.id), ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11']);
-  for (const entry of LEAD_CHECKS) assert.equal(entry.check, CHECK_BY_ID[entry.id]);
+test('checkLeadSession runs all lead checks L1-L11 and reports each violation id', () => {
+  for (const id of Object.keys(CHECK_BY_ID)) {
+    const fireSession = normalizeFixture(`${id}-fire.json`);
+    assert.ok(fireSession, `${id}-fire.json failed to normalize`);
+    const out = checkLeadSession(fireSession);
+    assert.ok(out.some(v => v.invariant === id), `checkLeadSession(${id}-fire.json) missing ${id}`);
+  }
+  const cleanLead = mkSession([
+    { name: 'Read', args: { file_path: '/repo/prompts/commands/lead/SKILL.md' }, exit: 0, at: null },
+    bashCall('orca orchestration worker-start --worktree current --spec "Read prompts/agents/implementer.md"'),
+    bashCall('node bin/bank.mjs backlog todo item-1 --done 1'),
+    bashCall('orca orchestration send --type worker_done --body "PR #1 head abc1234 log: work/p/log/2026-12-06.md"'),
+  ]);
+  assert.deepEqual(checkLeadSession(cleanLead), []);
+  assert.deepEqual(checkLeadSession(mkSession([], 'implementer')), []);
 });
 
 for (const id of Object.keys(CHECK_BY_ID)) {
@@ -132,12 +144,19 @@ test('L6 fires on 4th implementer round after escalation BLOCK and ignores --ret
   assert.equal(out[0].evidence, 5);
 });
 
-test('L10 fires when backlog todo runs only after worker_done and passes when chained before it', () => {
+test('L10 fires when backlog todo runs without --done or only after worker_done, and passes when --done is chained before it', () => {
   const after = mkSession([
     bashCall('orca orchestration send --type worker_done --body "done work/p/log/a.md"'),
     bashCall('node bin/bank.mjs backlog todo item-1 --done 1'),
   ]);
   assert.equal(checkL10(after).length, 1);
+
+  const nonTick = mkSession([
+    bashCall('node bin/bank.mjs backlog todo item-1 --add "extra step"'),
+    bashCall('node bin/bank.mjs backlog todo item-1 --replace 1 "updated"'),
+    bashCall('orca orchestration send --type worker_done --body "done work/p/log/a.md"'),
+  ]);
+  assert.equal(checkL10(nonTick).length, 1);
 
   const chained = mkSession([
     bashCall('node bin/bank.mjs backlog todo item-1 --done 1 && orca orchestration send --type worker_done --body "done work/p/log/a.md"'),
