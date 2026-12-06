@@ -134,22 +134,30 @@ function removePlugin() {
   /** @param {...string} a */
   const claude = (...a) => spawnSync('claude', a, { encoding: 'utf8' });
   const list = claude('plugin', 'list');
-  if (list.error) {
+  if (/** @type {NodeJS.ErrnoException | undefined} */ (list.error)?.code === 'ENOENT') {
     console.log('claude not found; run:');
     console.log('  claude plugin uninstall luna-bank@luna-bank');
     console.log('  claude plugin marketplace remove luna-bank');
-    return pluginFail;
+    return { failed: 0, confirmed: false };
+  }
+  if (list.error || list.status !== 0) {
+    console.error('bank uninstall: claude plugin list failed');
+    return { failed: 1, confirmed: false };
   }
   const mkts = claude('plugin', 'marketplace', 'list');
+  if (mkts.error || mkts.status !== 0) {
+    console.error('bank uninstall: claude plugin marketplace list failed');
+    return { failed: 1, confirmed: false };
+  }
   const pCmds = [];
   if (/luna-bank@luna-bank/.test(list.stdout || '')) pCmds.push(['plugin', 'uninstall', 'luna-bank@luna-bank']);
   if (/\bluna-bank\b/.test(mkts.stdout || '')) pCmds.push(['plugin', 'marketplace', 'remove', 'luna-bank']);
   for (const c of pCmds) {
     if (DRY) { say('would run', `claude ${c.join(' ')}`); continue; }
     const r = spawnSync('claude', c, { stdio: 'inherit' });
-    if (r.status) { console.error(`bank uninstall: claude ${c.join(' ')} failed`); pluginFail++; }
+    if (r.error || r.status !== 0) { console.error(`bank uninstall: claude ${c.join(' ')} failed`); pluginFail++; }
   }
-  return pluginFail;
+  return { failed: pluginFail, confirmed: pluginFail === 0 };
 }
 
 export function uninstall() {
@@ -163,10 +171,8 @@ export function uninstall() {
   removeOpencodeLinks();
   removeAgyHooks();
   removeAgyLinks();
-  const pluginFail = removePlugin();
-  if (!pluginFail) {
-    removePluginSource();
-    removeEmptyConfigDir();
-  }
-  return pluginFail ? 1 : 0;
+  const { failed, confirmed } = removePlugin();
+  if (confirmed) removePluginSource();
+  removeEmptyConfigDir();
+  return failed ? 1 : 0;
 }

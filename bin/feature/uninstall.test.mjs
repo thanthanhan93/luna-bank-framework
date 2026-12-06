@@ -279,3 +279,65 @@ test('uninstall keeps plugin-source intact until claude plugin removal succeeds,
   assert.equal(rOk.status, 0, rOk.stdout + rOk.stderr);
   assert.equal(existsSync(stageDir), false);
 });
+
+test('uninstall preserves plugin-source when claude is unavailable', () => {
+  const home = tmp(), sd = join(tmp(), 's'), emptyPath = tmp();
+  stubClaude(sd, join(tmp(), 'l.txt'));
+  const stageDir = join(home, '.config', 'luna-bank', 'plugin-source');
+
+  assert.equal(run(mk(home, {}, `${sd}:${BASE}`), 'setup').status, 0);
+  assert.equal(existsSync(stageDir), true);
+
+  const r = run(mk(home, {}, emptyPath), 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /claude not found; run:/);
+  assert.equal(existsSync(stageDir), true);
+});
+
+test('uninstall preserves plugin-source and exits 1 when claude plugin list fails', () => {
+  const home = tmp(), sd = join(tmp(), 's');
+  mkdirSync(sd, { recursive: true });
+  const stageDir = join(home, '.config', 'luna-bank', 'plugin-source');
+  const f = join(sd, 'claude');
+  writeFileSync(f, [
+    '#!/bin/sh',
+    '[ "$STUB_FAIL_LIST" = "1" ] && [ "$1 $2" = "plugin list" ] && exit 1',
+    '[ "$1 $2" = "plugin list" ] && echo "luna-bank@luna-bank" && exit 0',
+    '[ "$1 $2 $3" = "plugin marketplace list" ] && echo "luna-bank" && exit 0',
+    'exit 0',
+  ].join('\n') + '\n');
+  chmodSync(f, 0o755);
+
+  const env = mk(home, {}, `${sd}:${BASE}`);
+  assert.equal(run(env, 'setup').status, 0);
+  assert.equal(existsSync(stageDir), true);
+
+  const r = run({ ...env, STUB_FAIL_LIST: '1' }, 'uninstall');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /bank uninstall: claude plugin list failed/);
+  assert.equal(existsSync(stageDir), true);
+});
+
+test('uninstall preserves plugin-source and exits 1 when claude plugin marketplace list fails', () => {
+  const home = tmp(), sd = join(tmp(), 's');
+  mkdirSync(sd, { recursive: true });
+  const stageDir = join(home, '.config', 'luna-bank', 'plugin-source');
+  const f = join(sd, 'claude');
+  writeFileSync(f, [
+    '#!/bin/sh',
+    '[ "$STUB_FAIL_MKTS" = "1" ] && [ "$1 $2 $3" = "plugin marketplace list" ] && exit 1',
+    '[ "$1 $2" = "plugin list" ] && echo "other-plugin" && exit 0',
+    '[ "$1 $2 $3" = "plugin marketplace list" ] && echo "luna-bank" && exit 0',
+    'exit 0',
+  ].join('\n') + '\n');
+  chmodSync(f, 0o755);
+
+  const env = mk(home, {}, `${sd}:${BASE}`);
+  assert.equal(run(env, 'setup').status, 0);
+  assert.equal(existsSync(stageDir), true);
+
+  const r = run({ ...env, STUB_FAIL_MKTS: '1' }, 'uninstall');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /bank uninstall: claude plugin marketplace list failed/);
+  assert.equal(existsSync(stageDir), true);
+});
