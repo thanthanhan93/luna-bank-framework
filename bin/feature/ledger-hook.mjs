@@ -414,7 +414,10 @@ function matchSubagentDispatch(rows, { cli, actor, childSession }) {
     if (r.action === 'dispatch' && r.meta?.via === 'subagent') {
       if (!r.meta?.child_session) unmatched.push(r);
     } else if (r.action === 'unit:done' && r.meta?.via === 'subagent' && !r.meta?.child_session && r.actor && r.actor !== '?') {
-      const idx = unmatched.findLastIndex(d => d.cli === r.cli && d.actor === r.actor);
+      let idx = -1;
+      for (let i = unmatched.length - 1; i >= 0; i--) {
+        if (unmatched[i].cli === r.cli && unmatched[i].actor === r.actor) { idx = i; break; }
+      }
       if (idx !== -1) unmatched.splice(idx, 1);
     }
   }

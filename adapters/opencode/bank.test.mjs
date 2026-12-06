@@ -593,7 +593,7 @@ test('opencode subagent execute.after and session.inbox.enqueued record dispatch
   const b = mkbank(), r = mkrepo('oc-sub-ledger');
   const afterFx = JSON.parse(readFileSync(new URL('./fixtures/hook.tool.execute.after-subagent.json', import.meta.url), 'utf8')).data;
   const inboxFx = JSON.parse(readFileSync(new URL('./fixtures/event.session.inbox.enqueued-subagent.json', import.meta.url), 'utf8')).data;
-  const { default: plugin } = await import('./bank.js');
+  const { default: plugin } = /** @type {{ default: { setup: (ctx: Record<string, unknown>) => Promise<void> } }} */ (/** @type {unknown} */ (await import('./bank.js')));
   const tools = {};
   let pushEv;
   const queue = [];

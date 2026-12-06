@@ -337,9 +337,18 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
   }
   for (const done of subagentDones) {
     const cs = done.meta?.child_session;
-    let match = cs ? subagentRuns.findLast(r => !r.done && r.disp.meta?.child_session === cs) : undefined;
+    let match;
+    if (cs) {
+      for (let i = subagentRuns.length - 1; i >= 0; i--) {
+        const r = subagentRuns[i];
+        if (!r.done && r.disp.meta?.child_session === cs) { match = r; break; }
+      }
+    }
     if (!match && done.actor && done.actor !== '?') {
-      match = subagentRuns.findLast(r => !r.done && !r.disp.meta?.child_session && r.disp.cli === done.cli && r.disp.actor === done.actor);
+      for (let i = subagentRuns.length - 1; i >= 0; i--) {
+        const r = subagentRuns[i];
+        if (!r.done && !r.disp.meta?.child_session && r.disp.cli === done.cli && r.disp.actor === done.actor) { match = r; break; }
+      }
     }
     if (match) match.done = done;
   }
