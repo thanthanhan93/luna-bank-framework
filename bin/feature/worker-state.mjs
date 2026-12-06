@@ -65,106 +65,222 @@ export function shortenModel(model = '') {
 }
 
 /**
- * @param {any} w
- * @param {ShowInfo} show
- * @param {{ role: string, cli: string, model: string, t: string } | undefined} meta
- * @param {number} nowMs
+ * @typedef {{
+ *   dispatchId: string,
+ *   cli: string,
+ *   role: string,
+ *   state: string,
+ *   liveness: string,
+ *   worktree: string,
+ *   model: string,
+ *   modelShort: string,
+ *   startedAt: string,
+ *   completedAt: string | null,
+ *   runMs: number | null,
+ *   retryOfDispatchId: string | null,
+ *   followUpOf: string | null,
+ *   followUps: number,
+ *   _startMs: number | null,
+ *   _depth: number,
+ *   _itemId: string,
+ *   _creatorRootId: string | null,
+ *   _retryOfRootId: string | null,
+ * }} SessionNode
  */
-function buildWorkerNode(w, show, meta, nowMs) {
-  const startMs = parseTimestampMs(show.dispatchedAt) ?? parseTimestampMs(meta?.t);
-  const completedMs = parseTimestampMs(show.completedAt);
-  const startedAt = startMs !== null ? new Date(startMs).toISOString() : '';
-  const completedAt = completedMs !== null ? new Date(completedMs).toISOString() : null;
-  const runMs = startMs === null
-    ? null
-    : completedMs !== null
-      ? Math.max(0, completedMs - startMs)
-      : (!TERMINAL_STATES.has(w.state) ? Math.max(0, nowMs - startMs) : null);
-  const model = meta?.model || '';
-  return {
-    dispatchId: w.dispatchId,
-    cli: meta?.cli || '?',
-    role: meta?.role || '?',
-    state: w.state,
-    liveness: w.liveness,
-    worktree: w.worktree,
-    model,
-    modelShort: shortenModel(model),
-    startedAt,
-    completedAt,
-    runMs,
-    retryOfDispatchId: show.retryOfDispatchId ?? null,
-    followUpOf: show.followUpOf ?? null,
-    _startMs: startMs,
-  };
+
+/** @param {(args: string[]) => any} orca @returns {any[] | null} */
+function listAllWorkers(orca) {
+  const out = [];
+  const seenIds = new Set();
+  const seenCursors = new Set();
+  /** @type {string | null} */
+  let cursor = null;
+  for (;;) {
+    const args = cursor ? ['orchestration', 'worker-list', '--cursor', cursor] : ['orchestration', 'worker-list'];
+    const res = orca(args);
+    if (!res || !Array.isArray(res.workers)) {
+      if (!cursor) return null;
+      break;
+    }
+    for (const w of res.workers) {
+      if (!w?.dispatchId || seenIds.has(w.dispatchId)) continue;
+      seenIds.add(w.dispatchId);
+      out.push(w);
+    }
+    const next = typeof res.nextCursor === 'string' && res.nextCursor ? res.nextCursor : null;
+    if (!next || seenCursors.has(next)) break;
+    seenCursors.add(next);
+    cursor = next;
+  }
+  return out;
 }
 
-/** @param {ReturnType<typeof buildWorkerNode>} lead @param {ReturnType<typeof buildWorkerNode>[]} childNodes */
+/**
+ * @param {Array<{ w: any, show: ShowInfo }>} records
+ * @param {Map<string, { role: string, cli: string, model: string, t: string }>} metaByDispatch
+ * @param {number} nowMs
+ * @returns {{ sessions: Map<string, SessionNode>, rootByMember: Map<string, string> }}
+ */
+function foldFollowUpChains(records, metaByDispatch, nowMs) {
+  const byId = new Map(records.map(r => [r.w.dispatchId, r]));
+  /** @param {string} id */
+  const chainRootOf = id => {
+    let cur = id;
+    const seen = new Set([cur]);
+    for (;;) {
+      const parent = byId.get(cur)?.show.followUpOf;
+      if (!parent || !byId.has(parent) || seen.has(parent)) return cur;
+      seen.add(parent);
+      cur = parent;
+    }
+  };
+
+  /** @type {Map<string, string>} */
+  const rootByMember = new Map();
+  /** @type {Map<string, Array<{ w: any, show: ShowInfo }>>} */
+  const chains = new Map();
+  for (const rec of records) {
+    const rootId = chainRootOf(rec.w.dispatchId);
+    rootByMember.set(rec.w.dispatchId, rootId);
+    let list = chains.get(rootId);
+    if (!list) chains.set(rootId, list = []);
+    list.push(rec);
+  }
+
+  /** @type {Map<string, SessionNode>} */
+  const sessions = new Map();
+  for (const [rootId, members] of chains) {
+    members.sort((a, b) => {
+      if (a.w.dispatchId === rootId) return -1;
+      if (b.w.dispatchId === rootId) return 1;
+      const am = parseTimestampMs(a.show.dispatchedAt) ?? parseTimestampMs(metaByDispatch.get(a.w.dispatchId)?.t) ?? Number.MAX_SAFE_INTEGER;
+      const bm = parseTimestampMs(b.show.dispatchedAt) ?? parseTimestampMs(metaByDispatch.get(b.w.dispatchId)?.t) ?? Number.MAX_SAFE_INTEGER;
+      return am - bm || a.w.dispatchId.localeCompare(b.w.dispatchId);
+    });
+    const root = members[0];
+    const latest = members[members.length - 1];
+    const meta = metaByDispatch.get(rootId) ?? members.map(m => metaByDispatch.get(m.w.dispatchId)).find(Boolean);
+    const firstStartMs = parseTimestampMs(root.show.dispatchedAt) ?? parseTimestampMs(meta?.t);
+    const latestCompletedMs = parseTimestampMs(latest.show.completedAt);
+    const startedAt = firstStartMs !== null ? new Date(firstStartMs).toISOString() : '';
+    const completedAt = latestCompletedMs !== null ? new Date(latestCompletedMs).toISOString() : null;
+    const runMs = firstStartMs === null
+      ? null
+      : latestCompletedMs !== null
+        ? Math.max(0, latestCompletedMs - firstStartMs)
+        : (!TERMINAL_STATES.has(latest.w.state) ? Math.max(0, nowMs - firstStartMs) : null);
+    const model = meta?.model || '';
+    const creatorRaw = root.show.creatorDispatchId ?? null;
+    const retryRaw = root.show.retryOfDispatchId ?? null;
+    sessions.set(rootId, {
+      dispatchId: rootId,
+      cli: meta?.cli || '?',
+      role: meta?.role || '?',
+      state: latest.w.state,
+      liveness: latest.w.liveness,
+      worktree: root.w.worktree,
+      model,
+      modelShort: shortenModel(model),
+      startedAt,
+      completedAt,
+      runMs,
+      retryOfDispatchId: retryRaw,
+      followUpOf: null,
+      followUps: members.length - 1,
+      _startMs: firstStartMs,
+      _depth: root.show.depth,
+      _itemId: root.w.itemId,
+      _creatorRootId: creatorRaw ? (rootByMember.get(creatorRaw) || creatorRaw) : null,
+      _retryOfRootId: retryRaw ? (rootByMember.get(retryRaw) || retryRaw) : null,
+    });
+  }
+  return { sessions, rootByMember };
+}
+
+/** @param {SessionNode} n */
+function stripInternal(n) {
+  const copy = /** @type {Record<string, any>} */ ({ ...n });
+  delete copy._startMs;
+  delete copy._depth;
+  delete copy._itemId;
+  delete copy._creatorRootId;
+  delete copy._retryOfRootId;
+  delete copy._children;
+  return copy;
+}
+
+/** @param {SessionNode} lead @param {SessionNode[]} childNodes */
 function orderLeadRows(lead, childNodes) {
   const all = [lead, ...childNodes];
   const byId = new Map(all.map(n => [n.dispatchId, n]));
 
-  /** @param {ReturnType<typeof buildWorkerNode>} n @returns {string} */
-  const parentOf = n => n.retryOfDispatchId || n.followUpOf || '';
-
   /** @param {string} id */
-  const rootOriginalOf = id => {
+  const retryRootOf = id => {
     let cur = byId.get(id);
     const seen = new Set([id]);
-    while (cur && parentOf(cur) && byId.has(parentOf(cur)) && !seen.has(parentOf(cur))) {
-      seen.add(parentOf(cur));
-      cur = byId.get(parentOf(cur));
+    while (cur && cur._retryOfRootId && byId.has(cur._retryOfRootId) && !seen.has(cur._retryOfRootId)) {
+      seen.add(cur._retryOfRootId);
+      cur = byId.get(cur._retryOfRootId);
     }
     return cur && cur.dispatchId !== id ? cur.dispatchId : null;
   };
 
-  /** @param {ReturnType<typeof buildWorkerNode>} a @param {ReturnType<typeof buildWorkerNode>} b */
+  /** @param {SessionNode} a @param {SessionNode} b */
   const byStart = (a, b) => {
     const am = a._startMs ?? Number.MAX_SAFE_INTEGER;
     const bm = b._startMs ?? Number.MAX_SAFE_INTEGER;
     return am - bm || a.dispatchId.localeCompare(b.dispatchId);
   };
 
-  /** @type {Map<string, ReturnType<typeof buildWorkerNode>[]>} */
+  /** @type {Map<string, SessionNode[]>} */
   const retriesByRoot = new Map();
-  const topLevel = [];
+  /** @type {Map<string, SessionNode[]>} */
+  const childrenByParent = new Map();
   for (const node of all) {
-    const rootId = parentOf(node) ? rootOriginalOf(node.dispatchId) : null;
-    if (rootId) {
-      let list = retriesByRoot.get(rootId);
-      if (!list) retriesByRoot.set(rootId, list = []);
+    if (node.dispatchId === lead.dispatchId) continue;
+    const retryRoot = node._retryOfRootId ? retryRootOf(node.dispatchId) : null;
+    if (retryRoot) {
+      let list = retriesByRoot.get(retryRoot);
+      if (!list) retriesByRoot.set(retryRoot, list = []);
       list.push(node);
-    } else {
-      topLevel.push(node);
+      continue;
     }
+    const parentId = node._creatorRootId && byId.has(node._creatorRootId) ? node._creatorRootId : lead.dispatchId;
+    let list = childrenByParent.get(parentId);
+    if (!list) childrenByParent.set(parentId, list = []);
+    list.push(node);
   }
-  topLevel.sort(byStart);
 
-  /** @param {ReturnType<typeof buildWorkerNode>} n */
-  const stripInternal = n => {
-    const copy = /** @type {Omit<ReturnType<typeof buildWorkerNode>, '_startMs'> & { _startMs?: number | null }} */ ({ ...n });
-    delete copy._startMs;
-    return copy;
+  /** @type {any[]} */
+  const rows = [];
+  /** @param {SessionNode} node @param {string} prefix @param {string} num @param {boolean} isRetry @param {boolean} isBoxRoot */
+  const visit = (node, prefix, num, isRetry, isBoxRoot) => {
+    rows.push({ ...stripInternal(node), num, isRetry });
+    const retries = (retriesByRoot.get(node.dispatchId) || []).sort(byStart);
+    for (let j = 0; j < retries.length; j++) {
+      const retryPrefix = `${prefix}${String.fromCharCode(98 + j)}`;
+      visit(retries[j], retryPrefix, retryPrefix, true, false);
+    }
+    const kids = (childrenByParent.get(node.dispatchId) || []).sort(byStart);
+    for (let k = 0; k < kids.length; k++) {
+      if (isBoxRoot) {
+        const childPrefix = String(k + 2);
+        visit(kids[k], childPrefix, `${childPrefix}.`, false, false);
+      } else {
+        const childPrefix = `${prefix}.${k + 1}`;
+        visit(kids[k], childPrefix, childPrefix, false, false);
+      }
+    }
   };
 
-  const rows = [];
-  for (let i = 0; i < topLevel.length; i++) {
-    const orig = topLevel[i];
-    const baseNum = i + 1;
-    rows.push({ ...stripInternal(orig), num: `${baseNum}.`, isRetry: false });
-    const retries = (retriesByRoot.get(orig.dispatchId) || []).sort(byStart);
-    for (let j = 0; j < retries.length; j++) {
-      const letter = String.fromCharCode(98 + j);
-      rows.push({ ...stripInternal(retries[j]), num: `${baseNum}${letter}`, isRetry: true });
-    }
-  }
+  visit(lead, '1', '1.', false, true);
   return rows;
 }
 
 /** @param {string} proj @param {{ bank?: string, orca?: (args: string[]) => any, items?: any[], now?: number }} [opts] */
 export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = Date.now() } = {}) {
-  const listRes = orca(['orchestration', 'worker-list']);
-  if (!listRes || !Array.isArray(listRes.workers)) return null;
+  const rawWorkers = listAllWorkers(orca);
+  if (!rawWorkers) return null;
 
   const itemList = items ?? readBacklogItems(proj, { states: false });
   const byCheckout = new Map();
@@ -182,12 +298,14 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
     return byCheckout.get(worktree) || '';
   };
 
+  const owners = [...byOwner.keys()];
   const workers = [];
-  for (const w of listRes.workers) {
-    if (!w?.dispatchId) continue;
+  for (const w of rawWorkers) {
     const worktree = stripWorkspacePrefix(w.workspace);
+    const branch = worktree ? worktreeBranch(worktree) : '';
     const itemId = resolveItemId(worktree);
-    workers.push({ ...w, worktree, itemId });
+    const isSibling = Boolean(branch && owners.some(o => branch.startsWith(`${o}-`)));
+    workers.push({ ...w, worktree, itemId, _candidate: Boolean(itemId || !TERMINAL_STATES.has(w.state) || isSibling) });
   }
   if (!workers.some(w => w.itemId)) return new Map();
 
@@ -247,69 +365,51 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
     }
   }
 
-  const out = new Map();
-  const leadsById = new Map();
-  const children = [];
   /** @type {Array<{ w: any, show: ShowInfo }>} */
-  const depthOne = [];
-
+  const records = [];
   for (const w of workers) {
+    if (!w._candidate) continue;
     const show = fetchShow(w);
-    if (!show) continue;
-    if (show.depth === 1) depthOne.push({ w, show });
-    else if (show.depth > 1) children.push({ creatorDispatchId: show.creatorDispatchId, node: buildWorkerNode(w, show, metaByDispatch.get(w.dispatchId), now) });
+    if (show) records.push({ w, show });
   }
-
   if (diskDirty && diskCache) writeShowDiskCache(bank, diskCache);
 
-  const depthOneById = new Map(depthOne.map(d => [d.w.dispatchId, d]));
-  /** Root of a followUpOf chain: the first link whose parent is not a depth-1 dispatch here. @param {string} id */
-  const chainRootOf = id => {
-    let cur = id;
-    const seen = new Set([cur]);
-    for (;;) {
-      const parent = depthOneById.get(cur)?.show.followUpOf;
-      if (!parent || !depthOneById.has(parent) || seen.has(parent)) return cur;
-      seen.add(parent);
-      cur = parent;
-    }
-  };
-  /** @type {Map<string, string>} */
-  const rootByMember = new Map(depthOne.map(d => [d.w.dispatchId, chainRootOf(d.w.dispatchId)]));
+  const { sessions, rootByMember } = foldFollowUpChains(records, metaByDispatch, now);
+  const out = new Map();
+  /** @type {Map<string, SessionNode & { _children: SessionNode[] }>} */
+  const leadsById = new Map();
 
-  for (const { w, show } of depthOne) {
-    const rootId = rootByMember.get(w.dispatchId) || w.dispatchId;
-    const rootW = depthOneById.get(rootId)?.w ?? w;
-    if (!rootW.itemId) continue;
-    const meta = metaByDispatch.get(rootId) ?? metaByDispatch.get(w.dispatchId);
-    const node = buildWorkerNode(w, show, meta, now);
-    if (rootId === w.dispatchId) {
-      const lead = { ...node, _children: /** @type {ReturnType<typeof buildWorkerNode>[]} */ ([]) };
-      leadsById.set(w.dispatchId, lead);
-      let entry = out.get(w.itemId);
-      if (!entry) out.set(w.itemId, entry = { leads: [] });
+  for (const session of sessions.values()) {
+    if (session._depth === 1 && session._itemId) {
+      const lead = { ...session, _children: /** @type {SessionNode[]} */ ([]) };
+      leadsById.set(session.dispatchId, lead);
+      let entry = out.get(session._itemId);
+      if (!entry) out.set(session._itemId, entry = { leads: [] });
       entry.leads.push(lead);
     }
   }
-  for (const { w, show } of depthOne) {
-    const rootId = rootByMember.get(w.dispatchId) || w.dispatchId;
-    if (rootId === w.dispatchId) continue;
-    const lead = leadsById.get(rootId);
-    if (!lead) continue;
-    const meta = metaByDispatch.get(rootId) ?? metaByDispatch.get(w.dispatchId);
-    const node = buildWorkerNode(w, show, meta, now);
-    node.followUpOf = rootId;
-    lead._children.push(node);
-  }
 
-  for (const { creatorDispatchId, node } of children) {
-    const lead = creatorDispatchId ? leadsById.get(rootByMember.get(creatorDispatchId) || creatorDispatchId) : null;
-    if (lead) lead._children.push(node);
+  /** @param {SessionNode} session */
+  const boxLeadOf = session => {
+    let cur = session._creatorRootId;
+    const seen = new Set([session.dispatchId]);
+    while (cur && !seen.has(cur)) {
+      if (leadsById.has(cur)) return leadsById.get(cur);
+      seen.add(cur);
+      cur = sessions.get(cur)?._creatorRootId ?? null;
+    }
+    return null;
+  };
+
+  for (const session of sessions.values()) {
+    if (session._depth <= 1) continue;
+    const lead = boxLeadOf(session);
+    if (lead) lead._children.push(session);
   }
 
   /** @type {Map<string, any>} */
   const leadByTerminal = new Map();
-  for (const { w } of depthOne) {
+  for (const { w } of records) {
     const rootId = rootByMember.get(w.dispatchId) || w.dispatchId;
     const lead = leadsById.get(rootId);
     if (!lead) continue;
@@ -401,11 +501,8 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
 
   for (const entry of out.values()) {
     entry.leads = entry.leads.map((/** @type {any} */ lead) => {
-      const childNodes = lead._children;
-      const rows = orderLeadRows(lead, childNodes);
-      const leadBase = { ...lead };
-      delete leadBase._children;
-      delete leadBase._startMs;
+      const rows = orderLeadRows(lead, lead._children);
+      const leadBase = stripInternal(lead);
       const orderedChildren = rows.filter(r => r.dispatchId !== lead.dispatchId);
       const n = rows.filter(r => r.state !== 'failed' && r.state !== 'stopped').length;
       const m = rows.length;
@@ -415,7 +512,7 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
       const red = leadBase.state === 'stopped'
         || leadBase.state === 'failed'
         || orderedChildren.some(c => c.state === 'failed' || c.state === 'stopped')
-        || !anyLive;
+        || (!anyLive && leadBase.state !== 'succeeded');
       return { ...leadBase, n, m, liveMs, red, rows, children: orderedChildren };
     });
   }
