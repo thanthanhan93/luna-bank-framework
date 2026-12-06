@@ -76,18 +76,23 @@ function extractHeredocs(cmd) {
 }
 
 function tokenizeSegments(text) {
-  const segments = [{ tokens: [], op: '' }];
+  const segments = [{ tokens: [], op: '', openSubshells: 0, closeSubshells: 0 }];
   let cur = '';
   let quote = '';
   let esc = false;
+  const parenStack = [];
 
   const pushToken = () => {
     if (cur) { segments[segments.length - 1].tokens.push(cur); cur = ''; }
   };
   const startNext = op => {
     pushToken();
-    if (segments[segments.length - 1].tokens.length) segments.push({ tokens: [], op });
-    else segments[segments.length - 1].op = op;
+    const last = segments[segments.length - 1];
+    if (last.tokens.length || last.closeSubshells > 0) {
+      segments.push({ tokens: [], op, openSubshells: 0, closeSubshells: 0 });
+    } else {
+      last.op = op;
+    }
   };
 
   for (let i = 0; i < text.length; i++) {
@@ -120,9 +125,23 @@ function tokenizeSegments(text) {
       continue;
     }
     if (ch === '&' && text[i + 1] === '&') { i++; startNext('&&'); continue; }
-    if (ch === '(' || ch === ')') {
-      pushToken();
-      segments[segments.length - 1].tokens.push(ch);
+    if (ch === '(') {
+      if (cur === '') {
+        parenStack.push('subshell');
+        segments[segments.length - 1].openSubshells++;
+      } else {
+        parenStack.push('other');
+        cur += ch;
+      }
+      continue;
+    }
+    if (ch === ')') {
+      if (parenStack.pop() === 'subshell') {
+        pushToken();
+        segments[segments.length - 1].closeSubshells++;
+      } else {
+        cur += ch;
+      }
       continue;
     }
     if (/\s/.test(ch)) { pushToken(); continue; }
@@ -131,7 +150,7 @@ function tokenizeSegments(text) {
   pushToken();
 
   return segments
-    .filter(s => s.tokens.length > 0)
+    .filter(s => s.tokens.length > 0 || s.openSubshells > 0 || s.closeSubshells > 0)
     .map(s => {
       let heredocIdx = -1;
       const filtered = [];
@@ -142,9 +161,15 @@ function tokenizeSegments(text) {
       }
       let k = 0;
       while (k < filtered.length && ENV_ASSIGN_RE.test(filtered[k])) k++;
-      return { tokens: filtered.slice(k), op: s.op, heredocIdx };
+      return {
+        tokens: filtered.slice(k),
+        op: s.op,
+        heredocIdx,
+        openSubshells: s.openSubshells,
+        closeSubshells: s.closeSubshells,
+      };
     })
-    .filter(s => s.tokens.length > 0);
+    .filter(s => s.tokens.length > 0 || s.openSubshells > 0 || s.closeSubshells > 0);
 }
 
 function readFlag(tokens, name) {
@@ -284,41 +309,50 @@ export default function check(event, deps = {}) {
   const { text, heredocs } = extractHeredocs(cmd);
   const segments = tokenizeSegments(text);
   let cwd = typeof e.cwd === 'string' && e.cwd ? e.cwd : '';
+  const cwdStack = [];
 
   for (let i = 0; i < segments.length; i++) {
     const seg = segments[i];
-    const { tokens } = seg;
-    let start = 0;
-    while (start < tokens.length && (SHELL_KEYWORDS.has(tokens[start]) || ENV_ASSIGN_RE.test(tokens[start]))) {
-      start++;
-    }
-    const cmdTokens = start > 0 ? tokens.slice(start) : tokens;
-    if (cmdTokens[0] === 'cd' && cmdTokens[1] && !cmdTokens[1].startsWith('-')) {
-      cwd = cwd ? resolve(cwd, cmdTokens[1]) : cmdTokens[1];
-      continue;
-    }
-    if (cmdTokens[0] !== 'orca' || cmdTokens[1] !== 'orchestration' || cmdTokens[2] !== 'worker-start') continue;
-    if (hasFlag(cmdTokens, '--task') || hasFlag(cmdTokens, '--retry-of') || hasFlag(cmdTokens, '--help') || hasFlag(cmdTokens, '-h')) continue;
+    for (let k = 0; k < seg.openSubshells; k++) cwdStack.push(cwd);
 
-    const rawWt = readFlag(cmdTokens, '--worktree');
-    const wtDir = rawWt && rawWt.startsWith('path:') ? resolve(cwd || '.', rawWt.slice(5)) : '';
-    const frameworkDir = process.env.BANK_FRAMEWORK || join(homedir(), '.config', 'luna-bank', 'framework');
-    const roles = readRolesAt(cwd) || readRolesAt(wtDir) || readRolesAt(frameworkDir);
-    if (!roles) continue;
+    try {
+      const { tokens } = seg;
+      let start = 0;
+      while (start < tokens.length && (SHELL_KEYWORDS.has(tokens[start]) || ENV_ASSIGN_RE.test(tokens[start]))) {
+        start++;
+      }
+      const cmdTokens = start > 0 ? tokens.slice(start) : tokens;
+      if (cmdTokens[0] === 'cd' && cmdTokens[1] && !cmdTokens[1].startsWith('-')) {
+        cwd = cwd ? resolve(cwd, cmdTokens[1]) : cmdTokens[1];
+        continue;
+      }
+      if (cmdTokens[0] !== 'orca' || cmdTokens[1] !== 'orchestration' || cmdTokens[2] !== 'worker-start') continue;
+      if (hasFlag(cmdTokens, '--task') || hasFlag(cmdTokens, '--retry-of') || hasFlag(cmdTokens, '--help') || hasFlag(cmdTokens, '-h')) continue;
 
-    const spec = resolveSpec({ ...seg, tokens: cmdTokens }, i > 0 ? segments[i - 1] : null, heredocs, cwd);
-    if (!spec.readable) {
-      return {
-        fire: true,
-        detail: 'unreadable --spec-file; write the spec file in a prior command, no shell variables in the path',
-      };
-    }
+      const rawWt = readFlag(cmdTokens, '--worktree');
+      const wtDir = rawWt && rawWt.startsWith('path:') ? resolve(cwd || '.', rawWt.slice(5)) : '';
+      const frameworkDir = process.env.BANK_FRAMEWORK || join(homedir(), '.config', 'luna-bank', 'framework');
+      const roles = readRolesAt(cwd) || readRolesAt(wtDir) || readRolesAt(frameworkDir);
+      if (!roles) continue;
 
-    const verdict = evaluateSpec(spec.text, roles);
-    if (verdict.fire) return verdict;
-    if (verdict.scoped) {
-      const wtVerdict = evaluateWorktree(rawWt, cwd, deps);
-      if (wtVerdict.fire) return wtVerdict;
+      const spec = resolveSpec({ ...seg, tokens: cmdTokens }, i > 0 ? segments[i - 1] : null, heredocs, cwd);
+      if (!spec.readable) {
+        return {
+          fire: true,
+          detail: 'unreadable --spec-file; write the spec file in a prior command, no shell variables in the path',
+        };
+      }
+
+      const verdict = evaluateSpec(spec.text, roles);
+      if (verdict.fire) return verdict;
+      if (verdict.scoped) {
+        const wtVerdict = evaluateWorktree(rawWt, cwd, deps);
+        if (wtVerdict.fire) return wtVerdict;
+      }
+    } finally {
+      for (let k = 0; k < seg.closeSubshells; k++) {
+        if (cwdStack.length > 0) cwd = cwdStack.pop();
+      }
     }
   }
 

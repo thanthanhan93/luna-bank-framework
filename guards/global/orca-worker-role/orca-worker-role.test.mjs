@@ -320,3 +320,46 @@ test('blocks unreadable --spec-file paths (including $var and same-command write
   );
   assert.equal(passBracketCd.fire, false, 'expected [[ cd == foo ]] not to corrupt cwd');
 });
+
+test('handles command substitutions and subshell-scoped cd without bypass or cwd leak', () => {
+  const repo = mkAgentsRepo(['implementer', 'reviewer', 'researcher']);
+  writeFileSync(join(repo, 'prior.md'), 'Read prompts/agents/researcher.md\nDo work.\n');
+  const other = tmp();
+
+  const fireCases = [
+    'FOO=$(id) orca orchestration worker-start --worktree current --spec "no role"',
+    'orca orchestration worker-start --worktree current --spec $(printf "no role" --help)',
+    '(orca orchestration worker-start --worktree current --spec $(printf "no role" --help))',
+    '(cd /tmp); orca orchestration worker-start --worktree current --spec "no role"',
+  ];
+
+  for (const cmd of fireCases) {
+    const r = check(bashEv(cmd, repo));
+    assert.equal(r.fire, true, `expected block for: ${cmd}`);
+  }
+
+  const passSubshellCd = check(
+    bashEv('(cd /tmp); orca orchestration worker-start --worktree current --spec-file prior.md', repo),
+  );
+  assert.equal(passSubshellCd.fire, false, 'subshell cd must not leak cwd to following command');
+
+  const passMultilineSubshellCd = check(
+    bashEv('(\n  cd /tmp\n)\norca orchestration worker-start --worktree current --spec-file prior.md', repo),
+  );
+  assert.equal(passMultilineSubshellCd.fire, false, 'multiline subshell cd must not leak cwd');
+
+  const passNestedSubshellCd = check(
+    bashEv('((cd /tmp); cd /var); orca orchestration worker-start --worktree current --spec-file prior.md', repo),
+  );
+  assert.equal(passNestedSubshellCd.fire, false, 'nested subshell cd must not leak cwd');
+
+  const passTopLevelCd = check(
+    bashEv(`cd ${repo} && orca orchestration worker-start --worktree current --spec-file prior.md`, other),
+  );
+  assert.equal(passTopLevelCd.fire, false, 'top-level cd prefix must still resolve spec-file');
+
+  const passEnvCmdSub = check(
+    bashEv('FOO=$(id) orca orchestration worker-start --worktree current --spec "Read prompts/agents/researcher.md"', repo),
+  );
+  assert.equal(passEnvCmdSub.fire, false, 'env assignment with command substitution and valid role must pass');
+});
