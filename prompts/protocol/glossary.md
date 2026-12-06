@@ -150,7 +150,7 @@ The session that runs a project's backlog: takes tasks, starts one item lead per
 
 ### Item lead
 
-The session that runs one backlog item to a merge-ready PR from the item's worktree by dispatching workers; never merges. Steps: `prompts/commands/lead/SKILL.md`.
+The session that runs one backlog item to a merge-ready PR from the item's worktree by dispatching its units to delegates; never merges. Steps: `prompts/commands/lead/SKILL.md`.
 
 ### Worker
 
@@ -162,7 +162,7 @@ The job a delegate does (implementer, reviewer, ...), defined by one file in `pr
 
 ### Preset
 
-A named choice of CLI per role, one per session, default `cheap`. Table: `dispatch.md` Presets.
+A named choice of CLI per role, one per session. Table: `dispatch.md` Presets.
 
 ### Status mover
 
