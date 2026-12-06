@@ -240,7 +240,7 @@ function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, 
   const model = readFlag(tokens, '--model') || null;
   const effort = readFlag(tokens, '--effort') || null;
   const rawWt = readFlag(tokens, '--worktree');
-  const wtPath = rawWt ? resolve(cwd, rawWt.replace(/^path:/, '')) : '';
+  const wtPath = rawWt === 'current' ? resolve(cwd) : (rawWt ? resolve(cwd, rawWt.replace(/^path:/, '')) : '');
   const specFile = readFlag(tokens, '--spec-file');
   let specText = readFlag(tokens, '--spec');
   if (!specText && specFile) {

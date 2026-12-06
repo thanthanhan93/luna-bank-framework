@@ -10,7 +10,7 @@ The owner's rules and the project's `CLAUDE.md` still take precedence over pstac
 Route each delegate and pick its model per the bank protocol's Dispatch section.
 Before the final reply of every run, write or update the session log per `prompts/protocol/log.md`, whether or not a PR opened; this needs no go-ahead.
 
-- **Replace** "Give every file-writing delegate its own worktree** (spawn it with `isolation: "worktree"`, or hand it an exclusive branch)" with: Give every file-writing delegate an exclusive worktree at `.worktrees/<branch>` on its own branch, name that path in the brief, and spawn without `isolation`
+- **Replace** "Give every file-writing delegate its own worktree** (spawn it with `isolation: "worktree"`, or hand it an exclusive branch)" with: Share the item worktree at `.worktrees/<branch>` across the lead, a single implementer, and reviewers (name that path in the brief and spawn without `isolation`); create separate child worktrees at `.worktrees/<branch>` only for parallel file-writing implementations of the same item
 - **Replace** "Work from a git worktree off trunk" with: Work from the item worktree at `.worktrees/<branch>`, branched from the remote default branch (`origin/<default-branch>`, e.g. `origin/HEAD`) after `git fetch`; start the backlog item per `prompts/protocol/kanban.md` Steps
 - **Replace** "Rebase into small, landable commits." with: Commit liberally. Before opening a PR, `git fetch` and merge the remote default branch (`origin/<default-branch>`) into the branch; never rebase a pushed branch.
 - **Replace** "Rebase into small, ordered commits." with: Commit liberally. Before opening a PR, `git fetch` and merge the remote default branch (`origin/<default-branch>`) into the branch; never rebase a pushed branch.
