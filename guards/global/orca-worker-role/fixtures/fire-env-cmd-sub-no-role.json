@@ -1,0 +1,12 @@
+{
+  "expect": "fire",
+  "event": {
+    "hook_event_name": "PreToolUse",
+    "session_id": "fx-wr-lbf99-env-cmdsub-fire",
+    "cwd": "fixtures/sample-repo",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "FOO=$(id) orca orchestration worker-start --worktree current --spec \"no role\""
+    }
+  }
+}

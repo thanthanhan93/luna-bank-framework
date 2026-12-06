@@ -7,7 +7,7 @@ created: 2026-11-28
 event: before-tool
 effect: block
 match-tool: Bash
-match-command: (?:^|[\n;|&])\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*orca\s+orchestration\s+worker-start\b
+match-command: (?:^|[\n;|&])\s*(?:(?:do|then|else|elif|if|while|until|\{)\s+|\(\s*|[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*orca\s+orchestration\s+worker-start\b
 ---
 Blocked: `orca orchestration worker-start` spec must carry a `Read .../prompts/agents/<role>.md` line whose `<role>` exists in `prompts/agents/*.md` (e.g. `implementer`, `reviewer`, `researcher`), or `/lead <item-id>` (or `Read .../prompts/commands/lead/SKILL.md`) for an item lead. For `implementer` and `reviewer`, `--worktree` must be `current`, `path:<caller>` (shared ticket worktree), or `path:<p>` naming an Orca child worktree of the caller (for parallel implementations).
 Fix: add `Read <repo>/prompts/agents/<role>.md and act as that role.` (or `/lead <item-id>` for an item lead) to the `--spec` or `--spec-file` body, or pass `--task <id>` / `--retry-of <id>` when no spec is sent. For `implementer`/`reviewer`, pass `--worktree current` (or `--worktree path:<caller>`) to share the ticket worktree, or create a child worktree for parallel implementations and run `orca worktree set --worktree path:<p> --parent-worktree current`.
