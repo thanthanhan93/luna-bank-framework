@@ -482,7 +482,10 @@ test(`check warns, never fails, when the whole session-start load passes ${TOTAL
 
 test('check: the ceiling counts glossary and protocol, not only rules and skills', () => {
   const bank = tmp(), repo = mkrepo('p');
-  put(bank, 'rules/global/g.md', FM + 'x'.repeat(TOTAL_WARN - 20000));
+  const sh = checkIn(bank, repo).stdout.match(/glossary (\d+), protocol (\d+)/);
+  assert.ok(sh);
+  const load = +sh[1] + +sh[2];
+  put(bank, 'rules/global/g.md', FM + 'x'.repeat(TOTAL_WARN - load - 1000));
   put(bank, 'rules/p/r.md', FM + 'r'.repeat(7000));
   const r = checkIn(bank, repo), p = +r.stdout.match(new RegExp(`^  p +\\d+ +\\d+ +\\d+ +\\d+ +(\\d+) \\/ ${TOTAL_WARN} `, 'm'))[1];
   assert.ok(p > TOTAL_WARN, `session ${p}`);
