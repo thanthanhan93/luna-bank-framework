@@ -650,3 +650,56 @@ exit 1
   assert.equal(rows[0].meta.dispatch_id, 'ctx_new');
   assert.equal(rows[0].meta.target_cli, 'claude');
 });
+
+test('orca worker-start with --worktree current and filtered output recovers dispatch_id from worker-list', (t) => {
+  const { root, bank, wt, proj, env } = makeSandbox(t);
+  const binDir = join(root, 'fake-bin-recover-current');
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(join(binDir, 'orca'), `#!/bin/sh
+if [ "$1" = "orchestration" ] && [ "$2" = "worker-list" ]; then
+  printf '{"ok":true,"result":{"workers":[{"dispatchId":"ctx_other","state":"ready","workspace":"w::/elsewhere"},{"dispatchId":"ctx_cur_1","state":"ready","terminal":"term_cur_1","workspace":"w::${wt}"}]}}\\n'
+  exit 0
+fi
+exit 1
+`, { mode: 0o755 });
+  const r = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'disp-recover-current-1',
+    cwd: wt,
+    tool_name: 'Bash',
+    tool_input: { command: 'orca orchestration worker-start --agent claude --model sonnet --worktree current --spec "Read prompts/agents/implementer.md" --json | grep -c xyz' },
+    tool_response: '0',
+  }, { cwd: wt, env: { ...env, PATH: `${binDir}:${process.env.PATH}` } });
+  assert.equal(r.status, 0);
+  const rows = readActions({ project: proj, bank }).filter(x => x.action === 'dispatch');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].meta.dispatch_id, 'ctx_cur_1');
+  assert.equal(rows[0].actor, 'term_cur_1');
+  assert.equal(rows[0].branch, 'feat-ledger');
+  assert.equal(rows[0].item, 'feat-ledger');
+  assert.equal(rows[0].role, 'implementer');
+  assert.equal(readRoleEntry('term_cur_1', bank)?.role, 'implementer');
+});
+
+test('orca worker-start with --worktree current resolves to cwd even when a current subdirectory exists', (t) => {
+  const { bank, wt, proj, env } = makeSandbox(t);
+  const nested = join(wt, 'current');
+  mkdirSync(nested, { recursive: true });
+  execFileSync('git', ['init', '-q', '-b', 'nested-branch'], { cwd: nested });
+  const r = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'disp-current-direct-1',
+    cwd: wt,
+    tool_name: 'Bash',
+    tool_input: { command: 'orca orchestration worker-start --agent claude --model sonnet --worktree current --spec "Read prompts/agents/reviewer.md" --json' },
+    tool_response: JSON.stringify({ ok: true, result: { dispatchId: 'ctx_cur_direct', terminal: 'term_cur_2' } }),
+  }, { cwd: wt, env });
+  assert.equal(r.status, 0);
+  const rows = readActions({ project: proj, bank }).filter(x => x.action === 'dispatch');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].meta.dispatch_id, 'ctx_cur_direct');
+  assert.equal(rows[0].branch, 'feat-ledger');
+  assert.equal(rows[0].item, 'feat-ledger');
+  assert.equal(rows[0].role, 'reviewer');
+  assert.equal(readRoleEntry('term_cur_2', bank)?.role, 'reviewer');
+});
