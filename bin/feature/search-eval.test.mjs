@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { evaluate, score, searchRunner, queryFiles } from '../../eval/ab/search/search.mjs';
+import { evaluate, score, searchRunner, queryFiles } from '../../eval/suites/search/search.mjs';
 import { tmp } from '../testkit.mjs';
 
 test('score: recall, hit@1, mrr', () => {
@@ -49,7 +49,7 @@ test('evaluate: any kind value (mixed) gets its own group; --queries repeats', a
   assert.equal(queryFiles([]).length, 1);
 });
 
-test('eval/ab/search default bank resolves via ~/.config/luna-bank/bank symlink when MEMORY_BANK unset', () => {
+test('eval/suites/search default bank resolves via ~/.config/luna-bank/bank symlink when MEMORY_BANK unset', () => {
   const home = tmp('eval-home-');
   const target = join(home, 'my-other-bank');
   mkdirSync(target);
@@ -58,6 +58,6 @@ test('eval/ab/search default bank resolves via ~/.config/luna-bank/bank symlink 
   /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, HOME: home };
   delete env.MEMORY_BANK;
-  const r = spawnSync('node', ['-e', "import('../../eval/ab/search/search.mjs').then(m => console.log(m.defaultBank ? m.defaultBank() : 'no defaultBank'))"], { env, cwd: new URL('.', import.meta.url).pathname, encoding: 'utf8' });
+  const r = spawnSync('node', ['-e', "import('../../eval/suites/search/search.mjs').then(m => console.log(m.defaultBank ? m.defaultBank() : 'no defaultBank'))"], { env, cwd: new URL('.', import.meta.url).pathname, encoding: 'utf8' });
   assert.equal(r.stdout.trim(), target);
 });

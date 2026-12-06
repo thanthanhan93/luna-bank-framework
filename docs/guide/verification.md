@@ -142,15 +142,15 @@ flowchart LR
 
 **Prompt eval** thuộc tầng kiểm tra động vì test code thông thường không đo được liệu một câu chữ mới trong `prompts/` hay `rules/` có làm agent hành xử tốt hơn hoặc ít nhất không tệ đi hay không.
 
-Quy trình chọn phương pháp nằm trong `prompts/skills/evaluation/evaluate-prompt-change/SKILL.md` và bảng tối thiểu trong `docs/policies/prompt-standards.md`: chạy phương pháp rẻ nhất trước, đủ các hàng khớp với loại thay đổi.
+Chính sách kiểm tra chia làm hai tầng (`docs/policies/prompt-standards.md`, `prompts/skills/evaluation/evaluate-prompt-change/SKILL.md`): tầng **check** (`tools/check-prompts.mjs`, `bin/prompt-refs.test.mjs`, `bank check`, `check-playbooks`) chạy tự động trên CI không tốn token; tầng **eval** chỉ chạy khi dòng Todo của item nêu rõ phương pháp và suite hoặc khi owner yêu cầu.
 
 | Phương pháp | Câu hỏi trả lời | Dùng model? | Harness / lệnh |
 |---|---|---|---|
-| **Static** | Mọi key, đường dẫn và giá trị được trích có tồn tại và khớp không | Không | `node eval/static/static.mjs` |
-| **Probe** | Agent chỉ đọc đoạn text vừa sửa có làm đúng không | Có (ít lượt) | `eval/probe/probe.mjs` |
-| **A/B** | So sánh bản cũ (`origin/main`) và bản mới trên cùng tập ca thử | Có | `eval/ab/session/run.mjs`, `eval/ab/curate-roles/` |
-| **Trigger** | `description` của skill có kích hoạt đúng lúc và không kích hoạt nhầm không | Có | `eval/trigger/trigger.mjs` |
-| **Live smoke** | Luồng thật có chạy thông từ đầu đến cuối trên code mới trong sandbox không | Có | Sandbox riêng (ví dụ `eval/smoke/curate/setup.sh`) |
+| **Static** | Mọi key, đường dẫn và giá trị được trích có tồn tại và khớp không | Không | `node tools/check-prompts.mjs origin/main` |
+| **Probe** | Agent chỉ đọc đoạn text vừa sửa có làm đúng không | Có (ít lượt) | `node eval/run.mjs <suite> --only <ids>` |
+| **A/B** | So sánh bản cũ (`origin/main`) và bản mới trên cùng tập ca thử | Có | `node eval/run.mjs <suite> --mode compare` |
+| **Trigger** | `description` của skill có kích hoạt đúng lúc và không kích hoạt nhầm không | Có | `node eval/run.mjs skills/<skill>` |
+| **Live smoke** | Luồng thật có chạy thông từ đầu đến cuối trên code mới trong sandbox không | Có | Sandbox riêng (ví dụ `eval/suites/curate/sandbox.sh`) |
 
 Khi chạy headless cho các phương pháp dùng model, runner mặc định là `agy -p` vì có ngân sách lớn hơn; chỉ dùng `claude -p` khi ngân sách cho phép và đối tượng đọc thực tế của prompt là Claude (`prompts/skills/evaluation/evaluate-prompt-change/references/headless-cli.md`).
 
@@ -160,16 +160,18 @@ Khi chạy headless cho các phương pháp dùng model, runner mặc định l�
 ??? info "Chi tiết cô lập `agy` smoke"
     Nếu gán `HOME` sang thư mục tạm, `agy` sẽ báo `"Please sign in"`. Vì vậy runner chỉ ghi đè `MEMORY_BANK=<sandbox bank>` và bỏ `ORCA_TERMINAL_HANDLE`, `ORCA_AGENT_LAUNCH` trừ khi bài thử cần start worker.
 
-Hai bộ eval có sẵn trong `eval/`:
+Bốn bộ eval có sẵn trong `eval/suites/` (đều chạy qua `node eval/run.mjs <suite>`):
 
-- **Session A/B eval**: chạy kiểm tra không tốn model bằng `node eval/ab/session/run.mjs --dry`, sau đó chạy thật với `--model sonnet --jobs 4` (nhánh đối chứng dùng `--no-bank`).
-- **Search eval**: chạy `node eval/ab/search/search.mjs` để chấm các chế độ tìm kiếm của `bin/feature/search.mjs` (thêm `--queries eval/ab/search/search-queries-entity.jsonl` để kiểm tra khả năng gọi tên entity).
+- **Memory protocol eval** (`memory-protocol`): chạy kiểm tra không tốn model bằng `node eval/run.mjs memory-protocol --dry`, sau đó chạy thật với `node eval/run.mjs memory-protocol --jobs 4` (so sánh cũ/mới bằng `--mode compare`, chi tiết trong `eval/suites/memory-protocol/README.md`).
+- **Search eval** (`search`): chạy `node eval/run.mjs search` để chấm các chế độ tìm kiếm của `bin/feature/search.mjs` (chi tiết `--queries` trong `eval/suites/search/README.md`).
+- **Curate eval** (`curate`): chạy role eval của curate với `node eval/run.mjs curate` hoặc sandbox `eval/suites/curate/sandbox.sh` (chi tiết trong `eval/suites/curate/README.md`).
+- **Skill evals** (`skills/`): chạy probe/trigger cho từng skill, ví dụ `node eval/run.mjs skills/evaluate-prompt-change`.
 
 Chi tiết tham số và cách đọc kết quả nằm trong `eval/README.md`.
 
 ```mermaid
 flowchart LR
-    S["1. Static (không model)\nnode eval/static/static.mjs"]:::static --> P["2. Probe / Trigger (ít lượt)\nprobe.mjs hoặc trigger.mjs"]:::dynamic
+    S["1. Static (không model)\nnode tools/check-prompts.mjs origin/main"]:::static --> P["2. Probe / Trigger (ít lượt)\nnode eval/run.mjs <suite>"]:::dynamic
     P --> A["3. A/B hoặc Live smoke\nSo với origin/main hoặc chạy sandbox"]:::dynamic
 ```
 
@@ -180,7 +182,7 @@ flowchart LR
     Kiểm tra ngay xem mọi key và đường dẫn được trích có tồn tại không:
 
     ```sh
-    node eval/static/static.mjs
+    node tools/check-prompts.mjs origin/main
     ```
 
 === "2. Probe (có model)"
@@ -188,10 +190,10 @@ flowchart LR
     Chạy 3 lượt trên agent chỉ đọc đoạn text vừa sửa và kiểm tra tool call cùng trạng thái cuối:
 
     ```sh
-    node eval/probe/probe.mjs --cases <file> --repeat 3
+    node eval/run.mjs skills/evaluate-prompt-change --only q1 --repeat 3
     ```
 
-    `probe.mjs` chạy `claude -p` trên từng ca thử.
+    `eval/run.mjs` chạy `claude -p` trên từng ca thử qua `probe.mjs`.
 
 ## Kiểm chứng hình thức (Formal)
 

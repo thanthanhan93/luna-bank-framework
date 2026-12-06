@@ -36,7 +36,7 @@ test('evaluateProbePass fails when stoppedByCap, cases empty, or any case has ne
 test('runProbe --dry exits ok and never calls spawn', async () => {
   const throwingSpawn = () => { throw new Error('spawn must not be called in --dry'); };
   const res = await runProbe({
-    argv: ['--dry', '--cases', 'eval/probe/cases/725.jsonl'],
+    argv: ['--dry', '--cases', 'eval/suites/skills/evaluate-prompt-change/probe.jsonl'],
     spawn: throwingSpawn,
   });
   assert.equal(res.ok, true);
@@ -44,10 +44,16 @@ test('runProbe --dry exits ok and never calls spawn', async () => {
 
 test('case fixtures quote each sentence verbatim from its slice file', async () => {
   const { readFileSync, readdirSync } = await import('node:fs');
-  const dir = new URL('./cases/', import.meta.url);
-  const root = new URL('../../', import.meta.url);
-  for (const f of readdirSync(dir).filter((n) => n.endsWith('.jsonl'))) {
-    for (const line of readFileSync(new URL(f, dir), 'utf8').split('\n').filter(Boolean)) {
+  const { join } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const root = new URL('../../../', import.meta.url);
+  const suitesDir = fileURLToPath(new URL('../../suites/', import.meta.url));
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => {
+    const p = join(d, e.name);
+    return e.isDirectory() ? walk(p) : (e.name === 'probe.jsonl' ? [p] : []);
+  });
+  for (const f of walk(suitesDir).sort()) {
+    for (const line of readFileSync(f, 'utf8').split('\n').filter(Boolean)) {
       const c = JSON.parse(line);
       const text = readFileSync(new URL(c.slice.split('#')[0], root), 'utf8');
       assert.ok(text.includes(c.sentence), `${f} ${c.id}: sentence not found in ${c.slice}`);

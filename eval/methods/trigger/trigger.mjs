@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// Trigger eval harness: tests whether a skill's description loads it on cues and not on near misses. Used by: CLI, eval/trigger/trigger.test.mjs.
+// Trigger eval harness: tests whether a skill's description loads it on cues and not on near misses. Used by: CLI, eval/methods/trigger/trigger.test.mjs.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { readOldFile } from '../kit/checkout.mjs';
-import { buildClaudeArgs, runClaude } from '../kit/claude.mjs';
-import { parseArgs, pool } from '../kit/pool.mjs';
-import { formatReportTable, summarizeCases, writeReport } from '../kit/report.mjs';
-import { createSandbox } from '../kit/sandbox.mjs';
+import { readOldFile } from '../../kit/checkout.mjs';
+import { buildClaudeArgs, runClaude } from '../../kit/claude.mjs';
+import { parseArgs, pool } from '../../kit/pool.mjs';
+import { formatReportTable, summarizeCases, writeReport } from '../../kit/report.mjs';
+import { createSandbox } from '../../kit/sandbox.mjs';
 
 const DEFAULT_SKILL_DIR = 'prompts/skills/evaluation/evaluate-prompt-change';
 
@@ -68,13 +68,21 @@ export function evaluateTriggerPass(cases, results, { hasOld = false, stoppedByC
   return active.every((r) => r.pass);
 }
 
+function findSuiteFiles(dir, filename) {
+  if (!existsSync(dir)) return [];
+  const out = [];
+  for (const ent of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, ent.name);
+    if (ent.isDirectory()) out.push(...findSuiteFiles(p, filename));
+    else if (ent.isFile() && ent.name === filename) out.push(p);
+  }
+  return out.sort();
+}
+
 export function loadTriggerCases(casesPath, only = null) {
   const files = casesPath
     ? [casesPath]
-    : readdirSync(join(process.cwd(), 'eval/trigger/cases'))
-        .filter((f) => f.endsWith('.jsonl'))
-        .sort()
-        .map((f) => join(process.cwd(), 'eval/trigger/cases', f));
+    : findSuiteFiles(join(process.cwd(), 'eval/suites'), 'trigger.jsonl');
 
   const cases = [];
   for (const f of files) {

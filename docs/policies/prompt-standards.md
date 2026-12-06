@@ -47,27 +47,32 @@ Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/
 - Adding to `prompts/protocol/protocol.md` or `prompts/protocol/glossary.md`: run `node bin/bank.mjs check`: the session-start load stays under the context limit (no `warn: context session` line).
 
 ## Testing prompt changes
-Applies to any edit of text an agent reads (`prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/bots/`, `prompts/agents/`, `rules/`, hook output in `bin/feature/context.mjs`). Question answered: is the new text better, or at least not worse, than the old. Renaming, moving or deleting a prompt file is a path change, not a wording change: run `node --test bin/prompt-refs.test.mjs` and fix every reported reference in the same commit (owner rule: `docs/policies/coding-standards.md`, `structure[prompt-refs]`).
+Applies to any edit of text an agent reads (`prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/bots/`, `prompts/agents/`, `rules/`, hook output in `bin/feature/context.mjs`).
+Question answered: is the new text better, or at least not worse, than the old.
+Renaming, moving or deleting a prompt file is a path change, not a wording change: run `node --test bin/prompt-refs.test.mjs` and fix every reported reference in the same commit (owner rule: `docs/policies/coding-standards.md`, `structure[prompt-refs]`).
+
+Two layers:
+- **Check** (CI, no tokens): `tools/check-prompts.mjs` on the diff, `bin/prompt-refs.test.mjs`, `bank check`, `check-playbooks`. Runs on every PR without asking.
+- **Eval** (`probe`, `trigger`, `rank`, `compare`, `fails-on`): runs only when the item's Todo line names the method and suite, or the owner asks; Probe included, no eval runs by default. Map: `eval/README.md`; single entry: `eval/run.mjs`.
 
 Methods, their steps and commands: `prompts/skills/evaluation/evaluate-prompt-change/`.
 
-Minimum per change; when several rows apply, run each:
+When an eval is named on the item's Todo line or asked by the owner, pick by change kind:
 
-| Change | Minimum |
+| Change | Method |
 |-|-|
-| Wording, a pointer, a cited key or number | Static, then Probe on each changed sentence |
-| How a role judges (`prompts/agents/`, curate agents) | A/B on the role's fixture cases |
-| Steps of a skill, command or bot | A/B replaying an input that failed or reaches the changed step |
-| A skill `description` | Trigger |
+| Wording, a pointer, a cited key or number | `probe` on the named suite/cases |
+| How a role judges (`prompts/agents/`, curate agents) | `compare` on the role's suite |
+| Steps of a skill, command or bot | `compare` replaying an input that failed or reaches the changed step |
+| A skill `description` | `trigger` |
+| Search ranking | `rank` |
+| Bug fix regression check | `fails-on` on the case's `failsOn` SHA |
 | Hook output, an adapter, a pipeline step | Live smoke |
-| A change claimed behaviour-neutral (move, refactor, port) | A/B on corner inputs |
 
-- Write the check before running it: for a fix, see it fail on the old text; for a behaviour-neutral change, old and new give the same result. A check that never failed proves nothing.
+- Write the check before running it: for a fix, see it fail on the old text (`fails-on`); for a behaviour-neutral change, old and new give the same result. A check that never failed proves nothing.
 - Check final state and tool calls, never the agent's words. Script before judge.
 - Compare old against new: same cases, harness and model; only the text differs; old = `origin/main`; at least 3 runs per text for a model method.
 - Classify every fail before editing again: definition (text wrong), check (question wrong), infra (timeout, model error: rerun), flaky.
 - Isolation: run every model method on a sandbox bank and an empty `CLAUDE_CONFIG_DIR`, never on the real bank or the user's CLI config.
-- A green suite and a reviewer APPROVE do not test a prompt change; the minimum above does.
-- Report each method run with its command, head SHA and result, and each minimum method not run; a head that only got a merge or rebase was not re-run.
+- A green suite and a reviewer APPROVE do not replace an eval when one is named; report each method run with its command, head SHA and result, and any named method not run (a head that only got a merge or rebase was not re-run).
 - A method that cannot run is reported as not run, never replaced by reasoning.
-- Static runs without asking; a method that calls a model runs only after the user approves the plan; a minimum method the user declines is reported as not run.

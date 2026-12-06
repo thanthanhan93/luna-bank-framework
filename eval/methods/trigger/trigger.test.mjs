@@ -70,7 +70,7 @@ test('evaluateTriggerPass enforces new-skill and edited-description rules', () =
 test('runTrigger --dry exits ok and never calls spawn', async () => {
   const throwingSpawn = () => { throw new Error('spawn must not be called in --dry'); };
   const res = await runTrigger({
-    argv: ['--dry', '--skill', 'prompts/skills/evaluation/evaluate-prompt-change', '--cases', 'eval/trigger/cases/725.jsonl'],
+    argv: ['--dry', '--skill', 'prompts/skills/evaluation/evaluate-prompt-change', '--cases', 'eval/suites/skills/evaluate-prompt-change/trigger.jsonl'],
     spawn: throwingSpawn,
   });
   assert.equal(res.ok, true);

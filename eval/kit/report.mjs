@@ -1,4 +1,4 @@
-// Case aggregation, flaky detection, summary table, and JSON report writer. Used by: eval/probe/probe.mjs, eval/trigger/trigger.mjs.
+// Case aggregation, flaky detection, summary table, and JSON report writer. Used by: eval/methods/probe/probe.mjs, eval/methods/trigger/trigger.mjs.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 

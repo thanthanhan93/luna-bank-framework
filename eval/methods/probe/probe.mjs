@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// Probe eval harness: tests whether an agent reading only a changed section answers and quotes accurately. Used by: CLI, eval/probe/probe.test.mjs.
+// Probe eval harness: tests whether an agent reading only a changed section answers and quotes accurately. Used by: CLI, eval/methods/probe/probe.test.mjs.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { readOldFile } from '../kit/checkout.mjs';
-import { buildClaudeArgs, runClaude } from '../kit/claude.mjs';
-import { parseArgs, pool } from '../kit/pool.mjs';
-import { formatReportTable, summarizeCases, writeReport } from '../kit/report.mjs';
-import { createSandbox } from '../kit/sandbox.mjs';
+import { readOldFile } from '../../kit/checkout.mjs';
+import { buildClaudeArgs, runClaude } from '../../kit/claude.mjs';
+import { parseArgs, pool } from '../../kit/pool.mjs';
+import { formatReportTable, summarizeCases, writeReport } from '../../kit/report.mjs';
+import { createSandbox } from '../../kit/sandbox.mjs';
 
 export function sliceMarkdown(text, heading) {
   if (!heading) return text;
@@ -47,13 +47,21 @@ export function loadSlice(sliceSpec, { repoRoot = process.cwd(), oldRef = null }
   return sliceMarkdown(raw, heading);
 }
 
+function findSuiteFiles(dir, filename) {
+  if (!existsSync(dir)) return [];
+  const out = [];
+  for (const ent of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, ent.name);
+    if (ent.isDirectory()) out.push(...findSuiteFiles(p, filename));
+    else if (ent.isFile() && ent.name === filename) out.push(p);
+  }
+  return out.sort();
+}
+
 export function loadCases(casesPath, only = null) {
   const files = casesPath
     ? [casesPath]
-    : readdirSync(join(process.cwd(), 'eval/probe/cases'))
-        .filter((f) => f.endsWith('.jsonl'))
-        .sort()
-        .map((f) => join(process.cwd(), 'eval/probe/cases', f));
+    : findSuiteFiles(join(process.cwd(), 'eval/suites'), 'probe.jsonl');
 
   const cases = [];
   for (const f of files) {
