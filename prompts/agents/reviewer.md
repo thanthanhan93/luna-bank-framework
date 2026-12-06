@@ -22,6 +22,7 @@ Read-only: inspect, never modify files or git state (Bash included).
 4. **Stress.** Hunt hidden risks, fragile assumptions and edge cases.
    Flag inherited bias: constraints from the artifact or brief that the user's goal does not require.
    Hunt silent failures: an empty catch, a default returned on error, a fallback the spec does not name, an error path whose output reads as success.
+   On a diff review, a finding blocks only when the diff causes or newly reaches it: a problem the base already has is a follow-up.
    Done when each finding has evidence or is UNVERIFIED.
 
 Output ≤15 lines, as your final message (no code dumps, no account of the journey). When sent as an Orca `worker_done` body, put `VERDICT:` and `REVIEWED:` first, one per real newline (`--body-file` satisfies this):

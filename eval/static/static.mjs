@@ -8,7 +8,7 @@ import { ROLE_SECTIONS } from '../../bin/feature/curate/role-prompt.mjs';
 import { createOldCheckout } from '../kit/checkout.mjs';
 import { parseArgs } from '../kit/pool.mjs';
 
-const KEY_RE = /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b|config\/[A-Za-z0-9_./-]+|\b[a-z]+\.[a-z]+_[a-z0-9_]+\b/g;
+const KEY_RE = /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b|(?<!\.)config\/[A-Za-z0-9_./-]+|\b[a-z]+\.[a-z]+_[a-z0-9_]+\b/g;
 const POINTER_RE = /`((?:prompts|docs|bin|adapters|hooks|eval|config|references)\/[A-Za-z0-9_./-]+(?:#[^`\n]+)?)`/g;
 
 export function extractCitedKeys(text) {

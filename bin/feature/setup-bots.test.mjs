@@ -37,12 +37,12 @@ test('fresh run writes SOUL.md from behaviour files, links MEMORY.md and memory/
     dispatcher: [
       '# Dispatcher',
       'This session is the dispatcher of the current project until the user ends it.',
-      'ORCA_TERMINAL_HANDLE` empty and cwd is a bot home `~/.orca/bots/<name>`',
+      'Read `~/.config/luna-bank/framework/prompts/commands/dispatcher/SKILL.md`',
     ],
     brainstormer: [
       '# Brainstormer',
       'This session is a brainstormer of the current project until the user ends it.',
-      'when it does not start with `bot:`, confirm `orca terminal list` shows it `connected`',
+      'Read `~/.config/luna-bank/framework/prompts/commands/brainstormer/SKILL.md`',
     ],
     reviewer: ['# Reviewer', 'You evaluate whether one settled artifact meets the goal under its chosen approach.'],
   };

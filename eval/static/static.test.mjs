@@ -25,6 +25,11 @@ test('extractCitedKeys extracts env/constant, config paths, and dotted config ke
   );
 });
 
+test('extractCitedKeys skips a config/ match inside a home path (~/.config/...)', () => {
+  const text = 'Read `~/.config/luna-bank/framework/prompts/commands/dispatcher/SKILL.md` and run its steps.';
+  assert.deepEqual(extractCitedKeys(text), []);
+});
+
 test('checkKeysInOwners reports missing keys with owner + key and no line numbers', () => {
   const defaultsJson = {
     timeouts: {
