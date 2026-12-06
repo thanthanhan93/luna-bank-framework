@@ -23,8 +23,8 @@ It edits repo files only for a settled-decision docs PR (protocol `Work doc`), i
 4. **Hand off only after the user confirms.**
    - Before sending, tell the user which items you will send and to which dispatcher, and wait for the user to confirm the send; never send on your own initiative.
    - A user message that itself orders the send (gửi cho dispatcher) counts as confirmation.
-   - Find the dispatcher: read its handle from `"${MEMORY_BANK:-$HOME/bank}/.cache/roles/<project>/dispatcher"` and confirm `orca terminal list` shows that handle `connected`.
-   - Send the item ids with one line each on what to do: `orca orchestration send --to <terminal> --type handoff --subject "<short>" --body-file <file>`.
+   - Find the dispatcher: read `<address>` from `"${MEMORY_BANK:-$HOME/bank}/.cache/roles/<project>/dispatcher"`; when it does not start with `bot:`, confirm `orca terminal list` shows it `connected` (a `bot:` address needs no terminal).
+   - Send the item ids with one line each on what to do: `orca orchestration send --to <address> --type handoff --subject "<short>" --body-file <file>`.
    - When the output shows no message id, send the same message once more.
    - No dispatcher found: keep the items and tell the user.
 5. **Report.**

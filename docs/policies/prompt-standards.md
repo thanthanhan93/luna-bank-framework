@@ -13,7 +13,7 @@ Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/
 | `prompts/protocol/dispatch.md` | target CLI per delegate, subagent vs Orca worker, framework role → `Models` row | when to read it (`protocol.md` and the dispatching skills own it); model names (`prompts/pstack/models.md`); Orca flags (`prompts/pstack/orca.md`) |
 | `prompts/skills/<category>/<skill>/SKILL.md`, `prompts/commands/<cmd>/SKILL.md` | steps the invoking agent runs: commands, what to show, what to ask, when to halt | how a spawned agent judges; script internals |
 | `prompts/skills/<category>/<skill>/references/`, `prompts/commands/<cmd>/references/` | terms and formats only that skill or command uses; the procedure of one conditional path | bank terms (the glossary owns them) |
-| `prompts/bots/{dispatcher,brainstormer}.md` | the bot copy of that command's steps (`bin/entity/bot.mjs`), plus bot-only setup | a step the command lacks |
+| `prompts/bots/{dispatcher,brainstormer}.md` | bot-only setup for the bot `bin/entity/bot.mjs` renders, plus a load of that command's `SKILL.md` steps | a step of the command |
 | `prompts/commands/curate/agents/*.md`, `prompts/agents/*.md` | how one role judges, and its output schema | definitions owned elsewhere; orchestrator steps |
 
 ## Layout
@@ -27,7 +27,7 @@ Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/
 
 ### Ownership
 - Each term, condition, enum or format has one owner file; others point to it, never paraphrase it. A parenthesised summary of an owner's content is a paraphrase: name the owner instead. A spawned agent that cannot receive the owner's section holds a verbatim copy. Changing one: grep its old wording across `prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/bots/`, `prompts/agents/` and fix each hit in the same commit.
-- Editing a step of `prompts/commands/dispatcher/SKILL.md` or `prompts/commands/brainstormer/SKILL.md`: make the same edit in its `prompts/bots/` copy in the same commit.
+- Editing a step of `prompts/commands/dispatcher/SKILL.md` or `prompts/commands/brainstormer/SKILL.md`: edit the command file alone; its `prompts/bots/` file loads the steps and holds no copy.
 - A sentence that fits two rows is two sentences, one in each file.
 - A reader misread a line: rewrite that line in its owner file; never add a sentence in another file.
 

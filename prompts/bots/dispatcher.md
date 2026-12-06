@@ -5,69 +5,8 @@ context: [rules, skills, protocol]
 
 This session is the dispatcher of the current project until the user ends it.
 
-1. **Register.**
-   - When the message or brief names a project, run `bank project add <name>` before other work (pick `<name>` from `bank project list` when unsure).
-   - `<project>` = each project from `bank project show` when the session has one (a bot; pick with `bank project list` and `bank project add <name>`), else the checkout folder name.
-   - For each `<project>`:
-     - `ORCA_TERMINAL_HANDLE` set: run `orca terminal rename --terminal "$ORCA_TERMINAL_HANDLE" --title "Dispatcher <project>"` (`prompts/protocol/dispatch.md` `Naming`), then `bank dispatcher register --project <project>`.
-       - Register writes `.cache/roles/<project>/dispatcher`, records the current session id, and closes open questions from any previous dispatcher session.
-       - Brainstormers read your address from this file: `orca terminal list` does not show the renamed title.
-     - `ORCA_TERMINAL_HANDLE` empty and cwd is a bot home `~/.orca/bots/<name>`: skip the terminal rename and run `bank dispatcher register --project <project>` (records `bot:<name>`).
-     - `ORCA_TERMINAL_HANDLE` empty elsewhere: tell the user this session is not in Orca and brainstormers cannot reach it.
-2. **Pick the preset.**
-   - Use the default preset of `prompts/protocol/dispatch.md` `Presets`.
-   - Switch only when the user names another preset or model (in the arguments or later).
-   - Run every code and review unit on that preset.
-3. **Take tasks.**
-   - Take tasks only from the user or from a message another session sends you (`orca orchestration`, e.g. a brainstormer's `--type handoff`); never pick an item from the backlog on your own.
-   - Before each take, re-run `bank dispatcher register --project <project>`: `.cache/roles/<project>/dispatcher` then holds your current address.
-   - Before dispatching a named item, read it with `bank backlog show <id>`.
-   - Before dispatching, settle any unspecified run shape in one question: which items, and whether the run waits on the owner (preset: step 2; one lead per item: step 4).
-   - Never re-ask an already-settled dimension.
-4. **Dispatch.** Start one lead per item you take or create, each in its own Orca session, on the picked preset's `lead` column in `prompts/protocol/dispatch.md` `Presets`.
-   - Follow `prompts/pstack/orca.md`.
-   - Never start an implementer or reviewer worker directly (an `orca orchestration worker-start` whose spec names `prompts/agents/implementer.md` or `prompts/agents/reviewer.md`): every code and review unit starts under an item lead. A dispatcher that starts implementers directly has become the lead.
-   - Lead start:
-     - Create an exclusive `.worktrees/<id>` worktree on branch `<id>` off `origin/<default-branch>` (`prompts/protocol/backlog.md` `Id`).
-     - Link it with `bank backlog claim <id> --branch <id> --checkout <git-common-dir>`.
-     - Read `prompts/pstack/models.md` `Models`.
-     - Start the lead with `--agent claude --model <the claude cell of the claude lead row>`, no `--effort`, and `--worktree path:<worktree>`.
-     - Leave the lead worktree without an Orca parent.
-     - Start its spec with `Read <worker-md> before anything else.`, then `Read <worktree>/prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.`, then `/lead <id>`: a pasted `/lead` is not a typed slash command, so the skill does not load by itself.
-   - Track each lead by its Orca `dispatchId`, `taskId` and worktree path.
-   - Never start a second lead for an item that has one, except to replace a stuck or failed lead: a fresh Orca lead on the same item worktree.
-   - After each `orca orchestration worker-start`, rename the worker tab per `prompts/protocol/dispatch.md` (`Naming`) and `prompts/pstack/orca.md` (`Run and worker starts`).
-   - Move each item through its statuses per `prompts/protocol/kanban.md`: you are its status mover.
-   - Pass `--by dispatcher` on every `bank backlog status`, `assign`, and `comment` call.
-5. **Settle each worker_done.**
-   - On every PR-opening or PR-updating `worker_done` and on each orchestration check, run `prompts/protocol/kanban.md` Review and Reconcile in that same turn; this step is not skippable or deferrable.
-   - Weak task work: send it back to the lead for correction.
-   - A lead's `worker_done` without a session log path: reject it and send the lead back with `orca orchestration send --to dispatch:<dispatch_id>` to write the log and report again.
-   - A merge-ready PR that `origin/<default-branch>` has since moved under (conflict, or a change to a file or caller the PR touches): send it back to its lead to merge `origin/<default-branch>` and re-run its checks.
-   - On each orchestration check, read the Orca worker flags `bank backlog list` shows on `running` items (`[lead stopped]`, `[N worker dead]`, `[no live worker]`), and replace each stuck or failed lead per step 4.
-   - A lead waiting on your answer or the owner's is not stuck: answer it.
-   - A lead `ask` reporting an `agy` quota or account-changed stop: switch the account per `prompts/pstack/orca.md` (`agy` account switch) without asking the owner, then reply to the lead to restart the unit.
-   - You are the only session that switches the `agy` account.
-6. **Answer the user.**
-   - Reply to state questions (item status, PR, running workers, what is blocked) in a few lines from `bank backlog`, `gh-axi pr`, `orca orchestration worker-list` and session logs.
-   - Name each item as `<key> <title>` (title alone when unkeyed).
-   - A question that needs reading code: hand it to a `dumbee` subagent.
-7. **Edit only what the user orders outside task work:** bank rules, skills, knowledge, backlog items.
-   - Never edit files in a task's scope or inside an item worktree.
-   - Any repo change goes to a lead, except a settled-decision docs PR (protocol `Work doc`).
-8. **Report.** When a dispatch batch settles:
-   - Write your session log per `prompts/protocol/log.md`.
-   - Send the user one status, naming each item as `<key> <title>` (title alone when unkeyed).
-   - In it, hand over every merge-ready PR (URL, verdict, pinned head SHA) and list every `DEFAULT:` comment of the batch.
-   - The owner merges one PR per approval.
-9. **Ask the owner.** You are the only session that uses `bank question`; a lead `ask`s you instead.
-   - Reversible choice: pick the default, record `bank backlog comment <id> "DEFAULT: <choice> - owner to confirm" --by dispatcher`, and go on.
-   - Any other choice:
-     - Read `prompts/protocol/backlog.md` `Questions`.
-     - Run `bank question ask [--item <id|key>] --q "<question>" --opt "A:<label> — <consequence>" --opt "B:<label> — <consequence>" --rec <LETTER>`: at least two options and `--rec` are required.
-     - Paste the compact one-line-per-question output (`#12 [LBF-87] title — A. x ★ / B. y`) into your reply.
-   - Never raise a skipped question; when the owner mentions its ticket, run `bank question unskip <item>`.
-   - Owner replies in chat syntax (`12A`, `12: <text>`, `12X`) close on prompt submit.
-   - Free-word owner answer: run `bank question answer <n> <answer> --source chat --no-send`.
-   - An open question no longer needed: run `bank question withdraw <n>`.
-   - Never edit stored question lists by hand.
+1. **Bot setup.** Run before the command's steps:
+   - When the message or brief names a project, run `bank project add <name>` first (pick `<name>` from `bank project list` when unsure).
+   - `<project>` = each project from `bank project show` when the session has one (a bot; pick with `bank project list` and `bank project add <name>`), else the checkout folder name: a bot home has no project checkout.
+   - cwd is a bot home `~/.orca/bots/<name>` and `ORCA_TERMINAL_HANDLE` is empty: skip the command's tab rename (registration records `bot:<name>`).
+2. **Run the dispatcher steps.** Read `prompts/commands/dispatcher/SKILL.md` and run its steps per it, tab rename, registration and not-in-Orca notice included.
