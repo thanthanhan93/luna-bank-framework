@@ -82,7 +82,7 @@ A `Facts:` line in a log, with its source.
 
 #### Handoff registry
 
-`work/<project>/CURRENT_HANDOFF.md`. Index of session logs with an unconsumed `Handoff:` section, one `- <log path> - <focus>` line per pending handoff.
+`work/<project>/CURRENT_HANDOFF.md`. Index of session logs with an unconsumed `Handoff:` section, one line per pending handoff.
 
 #### Backlog item
 
@@ -96,12 +96,14 @@ A `Facts:` line in a log, with its source.
 
 Explicit `status:` frontmatter lane (or `done` under `backlog/done/`):
 1. **triage:** a raw idea, not yet a task.
-2. **todo:** waits on another item, a condition or the owner (`waits-on:`; `waits-on: owner` for plan approval or an owner choice).
+2. **todo:** waits on another item, a condition or the owner (`waits-on:`).
 3. **ready:** has `Intent:` and nothing to wait on; can run now.
 4. **running:** an agent's lane (may carry `dispatch:`); hands off.
-5. **review:** a reviewer checks the plan or PR; a PR waiting on the owner's merge approval stays here.
+5. **review:** a reviewer or the owner checks the plan or PR.
 6. **blocked:** an obstacle stops the item from finishing (CI broken upstream, missing data).
 7. **done:** finished; item file is in `backlog/done/`.
+
+Which lane an owner wait takes: `kanban.md` Owner wait.
 
 #### Work doc
 
@@ -115,11 +117,11 @@ Explicit `status:` frontmatter lane (or `done` under `backlog/done/`):
 
 #### Learned skill
 
-`skills/<scope>/<name>/SKILL.md`. A skill the bank holds. Frontmatter: `name` (= folder), `description` (trigger line and index line, at most 250 chars), `source`, `created`, optional `match-command` (regex over a shell command at which the skill should already be loaded).
+`skills/<scope>/<name>/SKILL.md`. A skill the bank holds; frontmatter: `rule-skill.md` Frontmatter.
 
-### Skill: outside the bank
+#### Skill: outside the bank
 
-Content plus a trigger `description` naming the moment it applies. Outside the bank: system skills (`~/.agents/skills/`) and framework skills (the repo skills folder). Bank writes never edit them.
+Content plus a trigger `description` naming the moment it applies, held outside the bank: system skills (`~/.agents/skills/`) and framework skills (the repo skills folder).
 
 ### Guards: `guards/<scope>/`
 
@@ -133,6 +135,34 @@ A check that keeps one expected behaviour holding without relying on the agent t
 Witness: `Lessons:` or `Failures:` lines with a user quote (`CORRECTS` lines are not witnesses), or a user order.
 
 Avoid: script, trigger, enforcement hook, hard/soft.
+
+## Orchestration
+
+Framework paths below are relative to the framework repo.
+
+### Dispatcher
+
+The session that runs a project's backlog: takes tasks, starts one item lead per item, reports state; never works task code. Steps: `prompts/commands/dispatcher/SKILL.md`.
+
+### Item lead
+
+The session that runs one backlog item to a merge-ready PR from the item's worktree by dispatching workers; never merges. Steps: `prompts/commands/lead/SKILL.md`.
+
+### Worker
+
+An Orca agent session a dispatcher or item lead starts for one unit of work, acting as one role. Orca mechanics: `prompts/pstack/orca.md`.
+
+### Role
+
+The job a delegate does (implementer, reviewer, ...), defined by one file in `prompts/agents/`. Registry: `dispatch.md` Roles.
+
+### Preset
+
+A named choice of CLI per role, one per session, default `cheap`. Table: `dispatch.md` Presets.
+
+### Status mover
+
+The one session that runs `backlog status` on an item. Who: `kanban.md` Mover.
 
 ## Shared fields
 
@@ -152,4 +182,4 @@ A witness to the trigger: a recorded miss, `user <YYYY-MM-DD> "<quote>"`, `file:
 
 ### Overview rewrite
 
-A user-invoked rewrite of an overview note that splits explaining facts out into separate notes. Only a user-invoked rewrite changes the Purpose of an existing overview.
+A user-invoked rewrite of an overview note that splits explaining facts out into separate notes.

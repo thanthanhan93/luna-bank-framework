@@ -16,7 +16,7 @@ Who moves a backlog item through its statuses, and when. Item format and command
 - Running: right after the claim, the mover runs `backlog assign <id> <agent>`, then `backlog status <id> running`; when an Orca worker owns the item, record its dispatch id on the item (`backlog.md` `status`) once `worker-start` returns it.
 - Todo:
   - After each log write, before opening the item's PR, before reporting a unit done, and before turning away from an unfinished item, update the linked item's Todo through `backlog todo`.
-  - Before each `backlog todo --done` call, run `backlog show <id>`; indices renumber after every call.
+  - Before each `backlog todo --done` call, run `backlog show <id>` (`backlog.md` Commands `todo`).
 - Review:
   - Before opening the PR, tick finished Todo lines; after it opens, tick any line the opening finished.
   - After the PR opens, the mover runs `backlog status <id> review`.
