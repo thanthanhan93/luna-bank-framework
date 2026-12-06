@@ -19,6 +19,7 @@ Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/
 ## Layout
 - `protocol.md`: one section per entity, named by its glossary term and nested as in the glossary (`## Work` holds `### Log`, ...); a policy for every bank file goes in `## Bank`.
 - Inside a protocol section, every line is a bullet; action lines start `Read:`, `Write:` or `Change:`, in that order, with sub-bullets under the label; definition lines start with what they define (`Belongs:`, `File:`, `Format:`). No heading per verb.
+- In a skill, command or bot step: a bold step title, then one bullet per instruction. Each bullet opens with its condition, then the verb; a reason follows after `:`, one clause at most. A step with several branches nests one sub-bullet per branch.
 - One format per kind of line across a file: the same kind of line is never a bullet in one section and prose in another.
 - A user's typical wording sits in parentheses beside the condition it triggers (`no moment ("từ giờ") → rule`); no example table restating a rule.
 
