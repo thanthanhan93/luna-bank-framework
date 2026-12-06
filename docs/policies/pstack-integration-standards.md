@@ -12,19 +12,6 @@ Read this standard before changing a pstack extension, its installation, or an o
 6. If the change targets a rule outside playbook steps, verify that an extension can reach it before writing a prompt override.
 7. If no supported extension point reaches the behavior, propose a pstack change or a tested adapter and state its maintenance cost.
 
-## What each pstack file holds
-
-Layer owners: `docs/adr/0046-protocol-owns-orchestration.md` (`Decision` table).
-
-| File | Holds |
-|-|-|
-| `prompts/pstack/bank.md` | step patches that point a bundled playbook step to the bank protocol |
-| `prompts/pstack/orca.md` | Orca mechanics any role runs the same way (flags per CLI, worker spec, run and worker starts, account switch steps) and step patches that route a bundled delegate to an Orca worker |
-| `prompts/pstack/models.md` | model data per pstack role and CLI, effort ladders |
-
-- A step one command role runs (dispatcher, lead, brainstormer) lives in its `prompts/commands/<role>/SKILL.md`; an orca mechanic names no role.
-- A patch extends only a playbook a bank session runs; a playbook a command replaces is left out of `extends:`.
-
 ## Keep extensions reviewable
 
 - Explain why the chosen extension point is reached in the target run; a valid anchor alone does not prove the extension loads.
@@ -32,6 +19,8 @@ Layer owners: `docs/adr/0046-protocol-owns-orchestration.md` (`Decision` table).
 - When a new instruction replaces old behavior, remove or replace the competing instruction.
 - When two systems track the same work, name the authoritative state and the rule for resolving differences.
 - Keep the reason for a structural choice in an ADR, not in the extension prompt.
+- Put a step one command role runs (dispatcher, lead, brainstormer) in its `prompts/commands/<role>/SKILL.md`; an Orca mechanic in `prompts/pstack/orca.md` names no role.
+- Extend only a playbook a bank session runs; leave a playbook a command replaces out of `extends:`.
 
 ## Verify behavior
 
