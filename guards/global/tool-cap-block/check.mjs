@@ -5,7 +5,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const CAPS = { critic: 50, 'luna-bank:critic': 50, researcher: 50, Explore: 50, implementer: 60, 'general-purpose': 80, 'curate-drafter': 60, 'curate-writer': 100, 'pstack:poteto-agent': 80, reviewer: 50, thinker: 50 };
-const DEFAULT_CAP = 60;
+const DEFAULT_CAP = 120;
 const isRead = event => ['Read', 'Grep'].includes(event.tool_name) || (event.tool_name === 'Bash' && /(?:^|[\s;&|()])(?:cat|grep|rg)(?=[\s;|&()]|$)/.test(event.tool_input?.command || ''));
 const valid = n => Number.isInteger(n) && n > 0;
 
