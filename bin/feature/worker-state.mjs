@@ -414,7 +414,7 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
       const red = leadBase.state === 'stopped'
         || leadBase.state === 'failed'
         || orderedChildren.some(c => c.state === 'failed' || c.state === 'stopped')
-        || !anyLive;
+        || (!anyLive && leadBase.state !== 'succeeded');
       return { ...leadBase, n, m, liveMs, red, rows, children: orderedChildren };
     });
   }

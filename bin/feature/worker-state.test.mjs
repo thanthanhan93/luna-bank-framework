@@ -460,3 +460,37 @@ test('workerStates: 3-level tree numbers 1., 2., 2.1, 2.1.1, 2.2, 3. and separat
     rmSync(bank, { recursive: true, force: true });
   }
 });
+
+test('workerStates: succeeded review lead with no live workers is not red', () => {
+  const bank = makeBank();
+  try {
+    writeClaim(bank, 'p', 'LBF-113', 'LBF-113', '/repo/.worktrees/LBF-113');
+    const items = [{ id: 'LBF-113', owner: 'LBF-113', checkout: '/repo/.worktrees/LBF-113', status: 'review' }];
+    const ws = 'w::/repo/.worktrees/LBF-113';
+    /** @param {string[]} args */
+    const orca = args => {
+      if (args[1] === 'worker-list') {
+        return {
+          workers: [
+            { dispatchId: 'd-lead', state: 'succeeded', liveness: 'exited', workspace: ws },
+            { dispatchId: 'd-child', state: 'succeeded', liveness: 'exited', workspace: ws },
+          ],
+        };
+      }
+      if (args[1] === 'worker-show') {
+        const d = {
+          'd-lead': { depth: 1, creatorDispatchId: null, dispatchedAt: '2026-12-05 05:00:00' },
+          'd-child': { depth: 2, creatorDispatchId: 'd-lead', dispatchedAt: '2026-12-05 05:01:00' },
+        }[args[3]];
+        return d ? { dispatch: d } : null;
+      }
+      return null;
+    };
+
+    const summary = workerStates('p', { bank, orca, items })?.get('LBF-113');
+    assert.equal(summary.leads.length, 1);
+    assert.equal(summary.leads[0].red, false);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
