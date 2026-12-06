@@ -198,6 +198,8 @@
 .wrow.is-fail { opacity: 0.78; }
 .wrow-l1 { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
 .wrow-l1-left { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.wrow-l1-right { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+.fu-sym { font-size: 9px; font-weight: 700; color: var(--primary); background: var(--primary-light); border: 1px solid var(--primary-border); padding: 0 4px; border-radius: var(--radius-full); cursor: help; white-space: nowrap; }
 .wrow-l2 { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding-left: 16px; color: var(--text-muted); font-size: 9px; min-width: 0; }
 .w-num { color: var(--text-faint); font-weight: 700; }
 .w-cli { font-weight: 700; color: var(--text); }
