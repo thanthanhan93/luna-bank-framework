@@ -985,9 +985,14 @@ export function checkD6(session) {
   return out;
 }
 
+/** @param {string[]} argv */
+function isOrchestrationReply(argv) {
+  return isOrcaSubcmd(argv, 'orchestration', 'reply') || isOrcaSubcmd(argv, 'orchestration', 'send');
+}
+
 /**
  * D8: an `ask` whose body mentions an agy quota/limit stop followed by a `bank question ask`
- * in the same session.
+ * before `orca account select`, an orchestration reply/send, or the next human/owner turn.
  *
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}
@@ -996,16 +1001,25 @@ export function checkD8(session) {
   if (!isDispatcher(session)) return [];
   /** @type {InvariantViolation[]} */
   const out = [];
+  const hTurns = humanTurns(session);
+  const turnOfCall = session.toolCalls.map((_, idx) => humanTurnCountAt(session, idx, hTurns));
   let sawQuotaAsk = false;
+  let quotaAskTurn = -1;
   for (let i = 0; i < session.toolCalls.length; i++) {
     const tc = session.toolCalls[i];
-    if (tc.output) {
-      for (const blk of extractAskBlocks(tc.output)) {
-        if (QUOTA_ASK_BODY_RE.test(blk.body)) sawQuotaAsk = true;
+    if (sawQuotaAsk && turnOfCall[i] !== quotaAskTurn) sawQuotaAsk = false;
+    for (const seg of bashSegments(tc)) {
+      if (isOrcaSubcmd(seg.argv, 'account', 'select') || isOrchestrationReply(seg.argv)) {
+        sawQuotaAsk = false;
+        continue;
+      }
+      if (sawQuotaAsk && isBankSubcmd(seg.argv, 'question', 'ask')) {
+        out.push({ invariant: 'D8', evidence: i, detail: 'dispatcher called bank question ask after agy quota/limit ask' });
       }
     }
-    if (sawQuotaAsk && bashSegments(tc).some(s => isBankSubcmd(s.argv, 'question', 'ask'))) {
-      out.push({ invariant: 'D8', evidence: i, detail: 'dispatcher called bank question ask after agy quota/limit ask' });
+    if (tc.output && extractAskBlocks(tc.output).some(blk => QUOTA_ASK_BODY_RE.test(blk.body))) {
+      sawQuotaAsk = true;
+      quotaAskTurn = turnOfCall[i];
     }
   }
   return out;

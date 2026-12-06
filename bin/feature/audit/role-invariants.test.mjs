@@ -340,6 +340,50 @@ test('D6 parses JSON orchestration check messages without collapsing batches or 
   assert.equal(checkD8(d8Session).length, 1);
 });
 
+test('D8 resets quota-ask latch on account select, orchestration reply/send, or next owner turn', () => {
+  const quotaOut = JSON.stringify({
+    ok: true,
+    result: {
+      messages: [{ id: 'msg_q1', type: 'question', body: 'agy quota limit hit on lead' }],
+    },
+  });
+  const askCmd = 'bank question ask --q "Merge?" --opt "A:Yes" --opt "B:No" --rec A';
+
+  const afterSelect = mkSession([
+    { ...bashCall('orca orchestration check --json'), output: quotaOut },
+    bashCall('orca account select --agent antigravity --account acc_2'),
+    bashCall(askCmd),
+  ], 'dispatcher');
+  assert.deepEqual(checkD8(afterSelect), []);
+
+  const afterReply = mkSession([
+    { ...bashCall('orca orchestration check --json'), output: quotaOut },
+    bashCall('orca orchestration reply --id msg_q1 --body "switched"'),
+    bashCall(askCmd),
+  ], 'dispatcher');
+  assert.deepEqual(checkD8(afterReply), []);
+
+  const afterSend = mkSession([
+    { ...bashCall('orca orchestration check --json'), output: quotaOut },
+    bashCall('orca orchestration send --to dispatch:ctx_1 --subject "Restart" --body "ok"'),
+    bashCall(askCmd),
+  ], 'dispatcher');
+  assert.deepEqual(checkD8(afterSend), []);
+
+  const afterTurn = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd8-turn',
+    transcriptPath: null,
+    ownerTurns: [{ text: 'next order', at: null }],
+    toolCalls: [
+      { ...bashCall('orca orchestration check --json'), output: quotaOut, afterTurn: 0 },
+      { ...bashCall(askCmd), afterTurn: 1 },
+    ],
+  };
+  assert.deepEqual(checkD8(afterTurn), []);
+});
+
 test('D11 passes when a prior owner turn approves that PR number and fires when unapproved or only mentioned', () => {
   const approved = {
     cli: 'opencode',
