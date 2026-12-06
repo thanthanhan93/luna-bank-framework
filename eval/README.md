@@ -11,6 +11,7 @@ Static prompt checks run in CI outside `eval/` via `node tools/check-prompts.mjs
 | `search` | Search ranking (`fts`, `sem`, `hybrid`) vs `rg` baseline | `rank` (`eval/suites/search/search.mjs`) | model-free | `node eval/run.mjs search` |
 | `curate` | Curate extractor, writer, and drafter roles (18 cases) | wrapped runner (`eval/suites/curate/run.mjs`) | `claude` | `node eval/run.mjs curate` |
 | `roles` | Lead, dispatcher, and brainstormer invariant scenarios | `scenario` (`eval/methods/scenario/scenario.mjs`) | `agy` | `node eval/run.mjs roles` |
+| `agents` | Reviewer and implementer role invariants (scope discipline, report format, verdict format) | `scenario` (`eval/methods/scenario/scenario.mjs`) | `agy` | `node eval/run.mjs agents` |
 | `skills/evaluate-prompt-change` | Skill `description` trigger and policy probe cases | `trigger` + `probe` | `claude` | `node eval/run.mjs skills/evaluate-prompt-change` |
 
 Per-suite purpose, case details, direct harness flags, and baselines live in each suite's `README.md` under `eval/suites/<suite>/`.

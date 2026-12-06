@@ -109,11 +109,13 @@ test('runScenario uses suiteLabel for evidenceDir and report filename', async ()
   }
 });
 
-test('agents suite manifest loads name agents and 3 validated reviewer cases', async () => {
+test('agents suite manifest loads name agents and 6 validated cases', async () => {
   assert.equal(suiteName, 'agents');
-  assert.equal(manifestCases.length, 3);
+  assert.equal(manifestCases.length, 6);
   const loaded = await loadScenarioCases(SUITE_DIR);
-  assert.equal(loaded.length, 3);
+  assert.equal(loaded.length, 6);
+  const roles = new Set(loaded.map((c) => c.role));
+  assert.deepEqual([...roles].sort(), ['implementer', 'reviewer']);
   for (const c of loaded) {
     assert.doesNotThrow(() => validateScenarioCase(c));
   }
