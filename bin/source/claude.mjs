@@ -94,7 +94,9 @@ function chunkLines(f, from, size) {
   } catch { return []; } finally { if (fd !== undefined) try { closeSync(fd); } catch {} }
 }
 
-export function recentTranscripts(sinceMs, root = join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'projects')) {
+export const claudeProjectsDir = () => join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'projects');
+
+export function recentTranscripts(sinceMs, root = claudeProjectsDir()) {
   const out = [];
   try {
     for (const dir of readdirSync(root)) {
@@ -114,4 +116,18 @@ export function recentTranscripts(sinceMs, root = join(cfg('paths.claude_config_
     }
   } catch { return []; }
   return out.sort((a, b) => b.mtimeMs - a.mtimeMs);
+}
+
+/** @param {string} [root] */
+export function claudeTranscriptIndex(root = claudeProjectsDir()) {
+  const byId = new Map();
+  const rows = recentTranscripts(0, root);
+  for (const t of rows) {
+    const fileId = basename(t.transcript_path, '.jsonl');
+    if (fileId && !byId.has(fileId)) byId.set(fileId, t.transcript_path);
+  }
+  for (const t of rows) {
+    if (t.session_id) byId.set(t.session_id, t.transcript_path);
+  }
+  return byId;
 }

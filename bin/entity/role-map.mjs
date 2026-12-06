@@ -198,11 +198,14 @@ export function isWorkerSession(sid, bank = BANK) {
   return isSessionWorkerRole(readSessionRoles(bank).get(sid));
 }
 
-/** @param {string} proj @param {string} [bank] */
-export const dispatcherRolePath = (proj, bank = BANK) => join(cacheRoot(bank), 'roles', proj, 'dispatcher');
+/** @param {string} [bank] */
+export const rolesDir = (bank = BANK) => join(cacheRoot(bank), 'roles');
 
 /** @param {string} proj @param {string} [bank] */
-export const dispatcherSessionPath = (proj, bank = BANK) => join(cacheRoot(bank), 'roles', proj, 'dispatcher-session.json');
+export const dispatcherRolePath = (proj, bank = BANK) => join(rolesDir(bank), proj, 'dispatcher');
+
+/** @param {string} proj @param {string} [bank] */
+export const dispatcherSessionPath = (proj, bank = BANK) => join(rolesDir(bank), proj, 'dispatcher-session.json');
 
 /** @param {NodeJS.ProcessEnv} [env] */
 export const sessionIdFromEnv = (env = process.env) => String(env.CLAUDE_CODE_SESSION_ID || '').trim();

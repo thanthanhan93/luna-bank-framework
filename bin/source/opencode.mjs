@@ -125,3 +125,28 @@ export function userMessagesBySession(sessionIds, db = opencodeDbPath()) {
   } catch {} finally { try { h?.close(); } catch {} }
   return out;
 }
+
+/** @param {string} [db] */
+export function opencodeSessionIndex(db = opencodeDbPath()) {
+  const ids = new Set();
+  const titled = new Map();
+  if (!db || !existsSync(db)) return { dbPath: db, ids, titled: [] };
+  let h;
+  try {
+    h = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(db, { readOnly: true });
+    for (const t of Object.keys(SESSION_TABLES)) {
+      let rows = [];
+      try { rows = h.prepare(`SELECT id, title FROM ${t} WHERE parent_id IS NULL`).all(); } catch { continue; }
+      for (const r of rows) {
+        if (typeof r.id !== 'string' || !r.id) continue;
+        ids.add(r.id);
+        if (typeof r.title === 'string' && r.title) titled.set(r.id, r.title);
+      }
+    }
+  } catch {} finally { try { h?.close(); } catch {} }
+  return {
+    dbPath: db,
+    ids,
+    titled: [...titled.entries()].map(([sessionId, title]) => ({ sessionId, title })),
+  };
+}
