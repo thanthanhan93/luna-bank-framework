@@ -18,7 +18,7 @@ Shared terms (item, item link, item status, log) are owned by `prompts/protocol/
 ## Owners
 
 - pstack `skills/poteto-mode/SKILL.md` (lead behaviour, playbook match, subagents, review gate, autonomy) and its `playbooks/*.md`.
-- `prompts/pstack/bank.md` "Bank bridge": worktrees, merge not rebase, Todo ticks, one PR per approval, session-log handoff, dispatcher-only status, `DEFAULT:` comments.
+- `prompts/pstack/bank.md` "Bank bridge": worktrees, merge not rebase, Todo ticks, one PR per approval, session-log handoff.
 - `prompts/pstack/orca.md` "Orca cross-CLI dispatch": Orca workers and leads, review then escalation, backlog `review` gate.
 - `prompts/protocol/dispatch.md`: roles, presets, target CLI, route, and model start point.
 - `prompts/pstack/models.md`: model per role and CLI, `default effort`, `Effort levels`; `docs/adr/0045-orchestrator-picks-per-unit-effort.md` for the per-unit effort decision.
@@ -138,7 +138,7 @@ Trigger/Input: a merge-ready PR.
 |---|---|---|---|---|
 | PR | normal | owner asked before each merge; one approval covers one PR; worktree removed after merge | none | prompt: `prompts/pstack/bank.md` § Bank bridge; `CLAUDE.md` § Orchestration |
 | PR | no owner approval | not merged | PR stays open | prompt: `prompts/pstack/bank.md` § Bank bridge |
-| reversible choice | during the run | default picked, `DEFAULT: <choice> - owner to confirm` comment; all listed once in the final report | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
+| reversible choice | during the run | default picked, `DEFAULT: <choice> - owner to confirm` comment; all listed once in the final report | none | prompt: `prompts/commands/dispatcher/SKILL.md` steps 8-9, `prompts/commands/lead/SKILL.md` § Dispatch and edits |
 | merged PR | `backlog sync` runs | linked item moved to `done/` | an open PR keeps the item open | test: bin/feature/backlog-sync.test.mjs "sync: a landing PR merged after link time moves the item to done/ with the Done line and drops link and cache entry"; test: bin/feature/backlog-sync.test.mjs "sync: an open landing PR keeps the item and caches OPEN with the PR number, even beside an older merged one" |
 
 ### 9. Handoff
