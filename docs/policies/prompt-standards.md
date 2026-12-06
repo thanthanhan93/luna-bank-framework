@@ -1,5 +1,5 @@
 # Prompt standards
-Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/agents/`.
+Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/bots/`, `prompts/agents/`.
 
 ## File roles
 
@@ -13,18 +13,21 @@ Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/
 | `prompts/protocol/dispatch.md` | target CLI per delegate, subagent vs Orca worker, framework role → `Models` row | when to read it (`protocol.md` and the dispatching skills own it); model names (`prompts/pstack/models.md`); Orca flags (`prompts/pstack/orca.md`) |
 | `prompts/skills/<category>/<skill>/SKILL.md`, `prompts/commands/<cmd>/SKILL.md` | steps the invoking agent runs: commands, what to show, what to ask, when to halt | how a spawned agent judges; script internals |
 | `prompts/skills/<category>/<skill>/references/`, `prompts/commands/<cmd>/references/` | terms and formats only that skill or command uses; the procedure of one conditional path | bank terms (the glossary owns them) |
+| `prompts/bots/{dispatcher,brainstormer}.md` | the bot copy of that command's steps (`bin/entity/bot.mjs`), plus bot-only setup | a step the command lacks |
 | `prompts/commands/curate/agents/*.md`, `prompts/agents/*.md` | how one role judges, and its output schema | definitions owned elsewhere; orchestrator steps |
 
 ## Layout
 - `protocol.md`: one section per entity, named by its glossary term and nested as in the glossary (`## Work` holds `### Log`, ...); a policy for every bank file goes in `## Bank`.
 - Inside a protocol section, every line is a bullet; action lines start `Read:`, `Write:` or `Change:`, in that order, with sub-bullets under the label; definition lines start with what they define (`Belongs:`, `File:`, `Format:`). No heading per verb.
+- In a skill, command or bot step: a bold step title, then one bullet per instruction. Each bullet opens with its condition, then the verb; a reason follows after `:`, one clause at most. A step with several branches nests one sub-bullet per branch.
 - One format per kind of line across a file: the same kind of line is never a bullet in one section and prose in another.
 - A user's typical wording sits in parentheses beside the condition it triggers (`no moment ("từ giờ") → rule`); no example table restating a rule.
 
 ## Rules
 
 ### Ownership
-- Each term, condition, enum or format has one owner file; others point to it, never paraphrase it. A parenthesised summary of an owner's content is a paraphrase: name the owner instead. A spawned agent that cannot receive the owner's section holds a verbatim copy. Changing one: grep its old wording across `prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/agents/` and fix each hit in the same commit.
+- Each term, condition, enum or format has one owner file; others point to it, never paraphrase it. A parenthesised summary of an owner's content is a paraphrase: name the owner instead. A spawned agent that cannot receive the owner's section holds a verbatim copy. Changing one: grep its old wording across `prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/bots/`, `prompts/agents/` and fix each hit in the same commit.
+- Editing a step of `prompts/commands/dispatcher/SKILL.md` or `prompts/commands/brainstormer/SKILL.md`: make the same edit in its `prompts/bots/` copy in the same commit.
 - A sentence that fits two rows is two sentences, one in each file.
 - A reader misread a line: rewrite that line in its owner file; never add a sentence in another file.
 
@@ -44,7 +47,7 @@ Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/
 - Adding to `prompts/protocol/protocol.md` or `prompts/protocol/glossary.md`: run `node bin/bank.mjs check`: the session-start load stays under the context limit (no `warn: context session` line).
 
 ## Testing prompt changes
-Applies to any edit of text an agent reads (`prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/agents/`, `rules/`, hook output in `bin/feature/context.mjs`). Question answered: is the new text better, or at least not worse, than the old. Renaming, moving or deleting a prompt file is a path change, not a wording change: run `node --test bin/prompt-refs.test.mjs` and fix every reported reference in the same commit (owner rule: `docs/policies/coding-standards.md`, `structure[prompt-refs]`).
+Applies to any edit of text an agent reads (`prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/bots/`, `prompts/agents/`, `rules/`, hook output in `bin/feature/context.mjs`). Question answered: is the new text better, or at least not worse, than the old. Renaming, moving or deleting a prompt file is a path change, not a wording change: run `node --test bin/prompt-refs.test.mjs` and fix every reported reference in the same commit (owner rule: `docs/policies/coding-standards.md`, `structure[prompt-refs]`).
 
 Methods, their steps and commands: `prompts/skills/evaluation/evaluate-prompt-change/`.
 
@@ -54,7 +57,7 @@ Minimum per change; when several rows apply, run each:
 |-|-|
 | Wording, a pointer, a cited key or number | Static, then Probe on each changed sentence |
 | How a role judges (`prompts/agents/`, curate agents) | A/B on the role's fixture cases |
-| Steps of a skill or command | A/B replaying an input that failed or reaches the changed step |
+| Steps of a skill, command or bot | A/B replaying an input that failed or reaches the changed step |
 | A skill `description` | Trigger |
 | Hook output, an adapter, a pipeline step | Live smoke |
 | A change claimed behaviour-neutral (move, refactor, port) | A/B on corner inputs |

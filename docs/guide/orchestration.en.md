@@ -35,7 +35,7 @@
     ---
 
     Each backlog item has one **lead** in its own Orca session that splits units, starts helper workers, and waits for all of them to settle before sending `worker_done`.
-    The lead only edits the backlog item, session log, settled-decision docs PRs, and branch merges; it never codes product units.
+    The lead runs its item through `poteto-mode`, which delegates code to implementers; the lead reports to the dispatcher.
 
 -   :material-folder-multiple-outline:{ .lg } **Worktrees & Backlog items**
 
@@ -144,13 +144,15 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
     - `opencode`: `--agent opencode --model <provider/model>` (no `--effort`, no default `#variant`; ladder via `#variant`: `low`, `high`, `max`).
     - `agy`: `--agent antigravity --model <base>-<level>` (`agy models` lists full ids; ladder: `low`, `medium`, `high`, `xhigh`).
 
-    **Automatic `agy` account switch on quota or account-switch error:**
+    **`agy` account switch on quota or account-changed error (`prompts/pstack/orca.md`):**
 
-    1. Run `orca account list --json` and inspect `session.usedPercent` (5h) and `weekly.usedPercent`.
-    2. Pick the account with the lowest 5-hour usage, weekly usage below 90, and not the account that hit the limit.
-    3. Run `orca account select --agent antigravity --account <id>`, then list again to confirm `activeAccountId`.
-    4. Restart the same unit on `agy` with the same model and worktree (running workers keep the old account).
-    5. Record one item comment `DEFAULT: switched agy account ...` for your confirmation in the final report.
+    Only the dispatcher switches the `agy` account (`orca account select` is host-wide and shared by every lead). A lead that hits quota asks the dispatcher and restarts the unit after it replies; a user-invoked lead or brainstormer tells the user instead of switching.
+
+    1. **Dispatcher:** run `orca account list --json` and inspect `session.usedPercent` (5h) and `weekly.usedPercent`.
+    2. **Dispatcher:** pick the account with the lowest 5-hour usage, weekly usage below 90, and not the account that hit the limit.
+    3. **Dispatcher:** run `orca account select --agent antigravity --account <id>`, then list again to confirm `activeAccountId`.
+    4. **Dispatcher:** record one item comment `DEFAULT: switched agy account ...` for your confirmation in the final report, then reply to the lead.
+    5. **Lead:** restart the same unit on `agy` with the same model and worktree (running workers keep the old account).
 
 !!! danger "Never `worker-start` if `run-create` fails, and never use `send` for Claude follow-ups"
     If `orca orchestration run-create` fails and you still call `worker-start`, the system produces duplicate workers.
@@ -242,12 +244,12 @@ flowchart TD
 ```
 
 The lead must wait until **every helper worker has settled** (`worker_done`, failed start, stop, or abandon) before sending its own `worker_done` to the dispatcher session, and must name any helper that failed.
-If an item is too small or `orca orchestration worker-start` fails, the lead asks the dispatcher session via `ask` and stops, never coding the unit itself.
+If `orca orchestration worker-start` fails, the lead asks the dispatcher session via `ask` and stops, never coding the unit itself.
 
 === "1. Lead receives the item"
 
     The lead's spec starts with `Read <worker-md> before anything else.`, then `/lead <id>` (`<worker-md>` must be an existing absolute path; `prompts/commands/lead/SKILL.md` owns the lead workflow).
-    The lead may only edit the backlog item, its session log, settled-decision docs PRs, and git merges of child branches or the default branch into the item branch plus removing child worktrees.
+    The lead follows `poteto-mode` and its bank and Orca extensions to split, delegate and review the work.
 
 === "2. Dispatch helpers & reply"
 
@@ -348,12 +350,13 @@ flowchart TD
     | Worker stops without reporting done | Orca sends an escalation; dispatcher checks status before guiding, retrying, or reporting to you. |
     | Timeout or `unverifiable` status | Not enough evidence to conclude the worker exited; dispatcher does not reclaim or rerun on silence alone. |
     | Worker cannot start | Dispatcher reads the failing stage and recovery guidance before retrying; 3 failed starts in a retry chain auto-block retries. |
-    | `agy` out of quota or account-switch error | Switch to an eligible account using the 5-step flow and restart the same unit on the same worktree. |
+    | `agy` out of quota or account-switch error | Dispatcher-spawned lead asks the dispatcher, which switches the host-wide account (`prompts/pstack/orca.md`) and records `DEFAULT:`; the lead then restarts the unit. User-invoked lead or brainstormer tells the user. |
     | Review fails | Fix and re-review; two failures move implementation to the escalation model (`gemini-4-argon`). |
+    | Blocking finding survives escalation | Lead stops the unit and reports it blocked with the finding and evidence (`ask` to dispatcher, or to you if user-invoked); you choose another round, a narrower PR, or closing it. |
     | Follow-up on an existing worktree | Start a new `agy` worker; never use `send` on a Claude dispatch. |
     | `run-create` fails | Stop immediately; do not `worker-start` because that duplicates workers. |
-    | Lead is stuck or failed | Replace with a fresh Orca worker on the same worktree; track owner via `dispatchId`, `taskId`, and worktree path. |
-    | Lead reports item too small or `worker-start` fails | Lead sends `ask` and stops; never codes the unit. |
+    | Lead is stuck or failed | Dispatcher reads worker flags in `bank backlog list` on each check (`prompts/commands/dispatcher/SKILL.md` steps 4-5) and replaces with a fresh Orca lead on the same worktree (tracked by `dispatchId`, `taskId`, worktree path). |
+    | `worker-start` fails under a lead | Lead sends `ask` and stops; never codes the unit. |
     | Empty folder left at repo root | Caused by `new-top-level`; delete by hand and create the worktree first next time. |
     | `origin/main` moves before merge | Merge `origin/main` into the branch in an Orca worker, never rebase. |
 

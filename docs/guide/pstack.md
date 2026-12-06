@@ -334,8 +334,8 @@ Xem [Orchestration](orchestration.md) để biết cơ chế Orca, bảng preset
 
 ### Hai lớp mở rộng: `bank.md` và `orca.md`
 
-- **`prompts/pstack/bank.md`** mở rộng **8** playbook (`feature`, `bug-fix`, `refactoring`, `opening-a-pr`, `shipping`, `pause-safely`, `session-pickup`, `autopilot-full`) để đặt worktree ở `.worktrees/<branch>`, ghi backlog/session log và giữ quy tắc PR của repo.
-- **`prompts/pstack/orca.md`** mở rộng **6** playbook (`feature`, `bug-fix`, `refactoring`, `perf-issue`, `investigation`, `autopilot-full`) để định tuyến role sang Orca worker khi khác CLI, tự đổi account `agy` khi chạm quota và quy định `autopilot-full` mở `/lead` qua Orca.
+- **`prompts/pstack/bank.md`** mở rộng **7** playbook (`feature`, `bug-fix`, `refactoring`, `opening-a-pr`, `shipping`, `pause-safely`, `session-pickup`) để đặt worktree ở `.worktrees/<branch>`, ghi backlog/session log và giữ quy tắc PR của repo.
+- **`prompts/pstack/orca.md`** mở rộng **5** playbook (`feature`, `bug-fix`, `refactoring`, `perf-issue`, `investigation`) để định tuyến role sang Orca worker khi khác CLI và tự đổi account `agy` khi chạm quota.
 
 ??? info "Các thay thế cụ thể trong `bank.md` và `orca.md`"
     **`prompts/pstack/bank.md`**:
@@ -343,14 +343,13 @@ Xem [Orchestration](orchestration.md) để biết cơ chế Orca, bảng preset
     - Chuyển worktree sang `.worktrees/<branch>` off `origin/<default-branch>` thay vì `isolation: "worktree"`.
     - Bỏ rebase nhánh đã push; thay bằng commit thoải mái rồi merge `origin/<default-branch>` trước khi mở PR.
     - Bắt buộc cập nhật trạng thái backlog (`prompts/protocol/kanban.md`), ghi session log (`prompts/protocol/log.md`), thêm bảng `## Asked vs delivered` vào PR body, và hỏi duyệt từng PR trước khi merge (xóa worktree sau khi merge).
-    - Lưu handoff trong session log (`Handoff:`) thay vì cơ chế resume checkpoint riêng của pstack; trên hàng đợi autopilot, mọi lựa chọn đảo ngược được tự chốt kèm comment `DEFAULT:`.
+    - Lưu handoff trong session log (`Handoff:`) thay vì cơ chế resume checkpoint riêng của pstack.
 
     **`prompts/pstack/orca.md`**:
 
     - Giữ bước subagent trong phiên khi CLI đích trùng CLI của phiên, và chỉ đổi sang `orca orchestration worker-start` khi `prompts/protocol/dispatch.md` (`Target CLI` và `Route`) định tuyến vai trò sang CLI khác.
     - Định tuyến bước truy vết code của `investigation` bằng vai trò `researcher` (`prompts/agents/researcher.md`, model `judgment and prose`).
     - Áp dụng cờ model/effort theo từng CLI, tự đổi account khi `agy` chạm quota, và kiểm tra qua `worker.startOptions.launch.effective` theo `prompts/pstack/orca.md` và `prompts/pstack/models.md` (chi tiết tại [Orchestration](orchestration.md)).
-    - Với `autopilot-full`, mỗi item ready được giao cho một Orca `/lead` riêng trong `.worktrees/<id>` thay vì subagent nền (vì `no-nested-subagent`).
 
 ### Định tuyến có điều kiện và preset (`prompts/protocol/dispatch.md`)
 
@@ -376,7 +375,7 @@ flowchart TD
 === "1. Khởi tạo worktree & claim"
 
     `/lead <item-id>` (`prompts/commands/lead/SKILL.md`) tạo worktree `.worktrees/<id>` trên nhánh `<id>` từ `origin/<default-branch>`, chạy `bank backlog claim` và gọi `poteto-mode`.
-    Nếu item quá nhỏ không đáng gọi worker, `/lead` báo lại ngay thay vì tự sửa code.
+    Với công việc code, `poteto-mode` giao phần implementation cho implementer, kể cả khi item nhỏ.
 
 === "2. Giao `implementer` qua Orca"
 
@@ -395,7 +394,7 @@ flowchart TD
 
 ### `poteto-mode` vs `/lead`: ai chạy việc gì?
 
-Theo `prompts/commands/lead/SKILL.md`, `/lead` tự giữ: lập kế hoạch và chia unit cho item, viết brief và đọc diff/báo cáo, thao tác git worktree/merge (merge `origin/<default-branch>`, merge worktree con và `git worktree remove`), chỉ sửa backlog item, session log (hoặc PR docs quyết định đã chốt), và báo cáo PR sẵn sàng merge.
+Theo `prompts/commands/lead/SKILL.md`, `/lead` thêm ba thứ vào `poteto-mode`: gắn session với một item (setup và preset), quyền delegate khi là Orca worker, và báo cáo về dispatcher (`ask`, `worker_done`). Cách chia unit, delegate và review do `poteto-mode`, `prompts/pstack/bank.md` và `prompts/pstack/orca.md` quyết.
 
 | Bước playbook | `poteto-mode` chạy một mình | Dưới `/lead` (preset `cheap`) |
 |---|---|---|
@@ -405,10 +404,8 @@ Theo `prompts/commands/lead/SKILL.md`, `/lead` tự giữ: lập kế hoạch v�
 | `no-comments`, `/thermos` | Subagent trong phiên | Luôn chạy tại chỗ trong phiên Claude (`prompts/pstack/orca.md`) |
 | `investigation` (truy vết code) | Subagent trong phiên trên CLI hiện tại | `researcher` (`prompts/agents/researcher.md`, `judgment and prose` → worker Orca `agy` ở preset `cheap`) |
 | `arena` | Subagent của skill `arena` trong phiên | Chạy trên CLI của phiên (`claude`) qua subagent `arena` (không có cột trong `Presets` của `dispatch.md`) |
-| Follow-up cơ học (merge nhánh mặc định, chạy lại check) | Xử lý trong phiên hoặc qua subagent | Worker Orca `agy` mới (hàng `feature, refactoring`); không dùng `orca orchestration send` trên dispatch Claude |
+| Follow-up cơ học (như chạy lại check) | Xử lý trong phiên hoặc qua subagent | Worker Orca `agy` mới (hàng `feature, refactoring`); không dùng `orca orchestration send` trên dispatch Claude |
 | `opening-a-pr` / `shipping` | Commit, rebase (hoặc merge theo `bank.md`), mở PR, land khi được duyệt | Lead merge `origin/<default-branch>` (không rebase), mở PR, ghi log, gửi `worker_done`; không tự merge |
-
-`autopilot-full` mở một Orca `/lead` cho mỗi item `ready`, ở bất kỳ phiên nào.
 
 ### Vai trò của repo vs agent của pstack (`prompts/agents/`)
 
@@ -423,9 +420,10 @@ Theo `prompts/commands/lead/SKILL.md`, `/lead` tự giữ: lập kế hoạch v�
 | `comment-sicko` | Spec mỏng | Trỏ sang `pstack:comment-sicko` (`agents/comment-sicko.md`) cho `no-comments` |
 | `thermo-nuclear-reviewer` | Spec mỏng | Trỏ sang `pstack:thermo-nuclear-review-subagent` và `pstack:thermo-nuclear-code-quality-review-subagent` cho `/thermos` |
 
-### Khi nào dùng `/dispatcher` vs `autopilot-full` vs `/lead`
+### Khi nào dùng `/dispatcher` vs `/lead`
 
 Xem [Orchestration](orchestration.md) để biết định nghĩa đầy đủ của Brainstormer (`prompts/commands/brainstormer/SKILL.md`), Dispatcher (`prompts/commands/dispatcher/SKILL.md`) và Lead (`prompts/commands/lead/SKILL.md`).
+Trong dự án có bank, `autopilot-full` không được `bank.md` hay `orca.md` mở rộng và chạy nguyên bản không có patch của bank, nên công việc nhiều item chạy qua `/dispatcher`.
 
 <div class="grid cards" markdown>
 
@@ -435,13 +433,6 @@ Xem [Orchestration](orchestration.md) để biết định nghĩa đầy đủ c
 
     Phiên điều phối dài hạn cho dự án: nhận item từ bạn hoặc `/brainstormer`, mở một Orca `/lead` cho mỗi item, chuyển lane kanban (`--by dispatcher`) và gom các PR sẵn sàng merge chờ bạn duyệt.
     Dùng khi chạy hàng đợi dự án hoặc nhận bàn giao từ `/brainstormer`.
-
--   :material-fast-forward:{ .lg } **`"full autopilot on this queue"` (`autopilot-full`)**
-
-    ---
-
-    Playbook của `/poteto-mode` tự lấy các item `ready` từ `bank backlog list`, mở một Orca `/lead` cho từng item tại `.worktrees/<id>` và tự chốt lựa chọn đảo ngược bằng comment `DEFAULT:`.
-    Dùng khi muốn xả hàng đợi tự động mà không cần mở phiên `/dispatcher` riêng.
 
 -   :material-account-tie:{ .lg } **`/lead <id>` trực tiếp**
 

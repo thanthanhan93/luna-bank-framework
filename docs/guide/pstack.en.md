@@ -334,8 +334,8 @@ See [Orchestration](orchestration.md) for Orca mechanics, presets, CLI flags, ac
 
 ### Two extension layers: `bank.md` and `orca.md`
 
-- **`prompts/pstack/bank.md`** extends **8** playbooks (`feature`, `bug-fix`, `refactoring`, `opening-a-pr`, `shipping`, `pause-safely`, `session-pickup`, `autopilot-full`) to place worktrees at `.worktrees/<branch>`, update backlog/session logs, and enforce repo PR rules.
-- **`prompts/pstack/orca.md`** extends **6** playbooks (`feature`, `bug-fix`, `refactoring`, `perf-issue`, `investigation`, `autopilot-full`) to route cross-CLI roles to Orca workers, handle `agy` quota switching, and dispatch `/lead` via Orca in `autopilot-full`.
+- **`prompts/pstack/bank.md`** extends **7** playbooks (`feature`, `bug-fix`, `refactoring`, `opening-a-pr`, `shipping`, `pause-safely`, `session-pickup`) to place worktrees at `.worktrees/<branch>`, update backlog/session logs, and enforce repo PR rules.
+- **`prompts/pstack/orca.md`** extends **5** playbooks (`feature`, `bug-fix`, `refactoring`, `perf-issue`, `investigation`) to route cross-CLI roles to Orca workers and handle `agy` quota switching.
 
 ??? info "Specific overrides in `bank.md` and `orca.md`"
     **`prompts/pstack/bank.md`**:
@@ -343,14 +343,13 @@ See [Orchestration](orchestration.md) for Orca mechanics, presets, CLI flags, ac
     - Places worktrees at `.worktrees/<branch>` off `origin/<default-branch>` instead of `isolation: "worktree"`.
     - Replaces rebasing pushed branches with liberal commits and merging `origin/<default-branch>` before opening a PR.
     - Enforces backlog status updates (`prompts/protocol/kanban.md`), session logs (`prompts/protocol/log.md`), an `## Asked vs delivered` table in PR bodies, and one-PR-per-approval merges (removing the worktree after merge).
-    - Stores handoffs in the session log's `Handoff:` section instead of pstack's resume checkpoint directory; in autopilot queues, reversible choices are self-resolved with a `DEFAULT:` backlog comment.
+    - Stores handoffs in the session log's `Handoff:` section instead of pstack's resume checkpoint directory.
 
     **`prompts/pstack/orca.md`**:
 
     - Keeps bundled in-session subagent steps when the target CLI matches the session CLI, and swaps them for `orca orchestration worker-start` when `prompts/protocol/dispatch.md` (`Target CLI` and `Route`) routes a role to another CLI.
     - Routes `investigation` code tracing as `researcher` (`prompts/agents/researcher.md`, model `judgment and prose`).
     - Applies per-CLI model and effort flags, `agy` quota switching, and `worker.startOptions.launch.effective` attribution per `prompts/pstack/orca.md` and `prompts/pstack/models.md` (detailed in [Orchestration](orchestration.md)).
-    - In `autopilot-full`, dispatches one Orca `/lead` per ready item in `.worktrees/<id>` instead of background subagents (due to `no-nested-subagent`).
 
 ### Conditional routing and presets (`prompts/protocol/dispatch.md`)
 
@@ -376,7 +375,7 @@ flowchart TD
 === "1. Worktree setup & claim"
 
     `/lead <item-id>` (`prompts/commands/lead/SKILL.md`) creates `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>`, runs `bank backlog claim`, and invokes `poteto-mode`.
-    If the item is too small to justify a worker, `/lead` reports that instead of coding it.
+    For code work, `poteto-mode` delegates implementation to an implementer, even for a small item.
 
 === "2. Dispatching `implementer` via Orca"
 
@@ -395,7 +394,7 @@ flowchart TD
 
 ### `poteto-mode` vs `/lead`: who runs what
 
-Per `prompts/commands/lead/SKILL.md`, `/lead` keeps for itself: planning and splitting the item into units, writing briefs and reviewing diffs, git worktree/merge operations (`origin/<default-branch>` and child worktree merges plus `git worktree remove`), editing only the backlog item and session log (or a settled-decision docs PR, never task code), and reporting the merge-ready PR.
+Per `prompts/commands/lead/SKILL.md`, `/lead` adds three things to `poteto-mode`: binding the session to one item (setup and preset), the right to delegate as an Orca worker, and reporting to the dispatcher (`ask`, `worker_done`). How units are split, delegated and reviewed stays with `poteto-mode`, `prompts/pstack/bank.md` and `prompts/pstack/orca.md`.
 
 | Playbook step | `poteto-mode` alone | Under `/lead` (`cheap` preset) |
 |---|---|---|
@@ -405,10 +404,8 @@ Per `prompts/commands/lead/SKILL.md`, `/lead` keeps for itself: planning and spl
 | `no-comments`, `/thermos` | In-session subagents | Always stays in-session Claude (`prompts/pstack/orca.md`) |
 | `investigation` (code trace) | In-session subagent on current CLI | `researcher` (`prompts/agents/researcher.md`, `judgment and prose` → `agy` Orca worker under `cheap`) |
 | `arena` | In-session `arena` subagents | Runs on session's CLI (`claude`) via `arena` subagents (no `Presets` column in `dispatch.md`) |
-| Mechanical follow-ups (merge default branch, rerun checks) | Handled in-session or via subagent | Fresh `agy` Orca worker (`feature, refactoring` row); never `orca orchestration send` on Claude dispatches |
+| Mechanical follow-ups (e.g. rerun checks) | Handled in-session or via subagent | Fresh `agy` Orca worker (`feature, refactoring` row); never `orca orchestration send` on Claude dispatches |
 | `opening-a-pr` / `shipping` | Commit, rebase (or merge under `bank.md`), open PR, land when approved | Lead merges `origin/<default-branch>` (no rebase), opens PR, logs session, sends `worker_done`; never merges |
-
-`autopilot-full` spawns one Orca `/lead` per ready item, in any session.
 
 ### Repo roles vs pstack agents (`prompts/agents/`)
 
@@ -423,9 +420,10 @@ Per `prompts/commands/lead/SKILL.md`, `/lead` keeps for itself: planning and spl
 | `comment-sicko` | Thin spec | Points to `pstack:comment-sicko` (`agents/comment-sicko.md`) for `no-comments` |
 | `thermo-nuclear-reviewer` | Thin spec | Points to `pstack:thermo-nuclear-review-subagent` and `pstack:thermo-nuclear-code-quality-review-subagent` for `/thermos` |
 
-### When to use `/dispatcher` vs `autopilot-full` vs `/lead`
+### When to use `/dispatcher` vs `/lead`
 
 See [Orchestration](orchestration.md) for full definitions of Brainstormer (`prompts/commands/brainstormer/SKILL.md`), Dispatcher (`prompts/commands/dispatcher/SKILL.md`), and Lead (`prompts/commands/lead/SKILL.md`).
+In a bank project, `autopilot-full` is not extended by `bank.md` or `orca.md` and runs unpatched, so multi-item work runs through `/dispatcher`.
 
 <div class="grid cards" markdown>
 
@@ -435,13 +433,6 @@ See [Orchestration](orchestration.md) for full definitions of Brainstormer (`pro
 
     Long-lived project coordinator that receives items from you or `/brainstormer`, spawns one Orca `/lead` per item, updates kanban lanes (`--by dispatcher`), and batches merge-ready PRs for your approval.
     Use when managing a project queue or handing off from `/brainstormer`.
-
--   :material-fast-forward:{ .lg } **`"full autopilot on this queue"` (`autopilot-full`)**
-
-    ---
-
-    `/poteto-mode` playbook that reads `ready` items from `bank backlog list`, spawns one Orca `/lead` per item in `.worktrees/<id>`, and self-resolves reversible choices with `DEFAULT:` comments.
-    Use for unattended batch drainage without a separate `/dispatcher` session.
 
 -   :material-account-tie:{ .lg } **`/lead <id>` directly**
 

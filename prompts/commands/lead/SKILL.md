@@ -5,26 +5,32 @@ argument-hint: "<item-id>"
 disable-model-invocation: true
 ---
 
-One `/lead` call runs one backlog item end to end by dispatching its units, not by coding them.
-Invoke `poteto-mode`, Read `prompts/pstack/bank.md` and `prompts/pstack/orca.md`, and work the item through them to a merge-ready PR (never merge).
+One `/lead` call binds this session to one backlog item and runs it to a merge-ready PR (never merge).
+Invoke `poteto-mode`, Read `prompts/pstack/bank.md` and `prompts/pstack/orca.md`, and work the item through them; they decide how the item's units are split, delegated and reviewed.
 Orca tells every worker "Do only this task, yourself: no subagents or helper workers unless the task asks": for you the task asks, because dispatch is the task.
 
-## Setup (user-invoked)
+## Setup
 - When invoked by a user (`/lead <id>`, no Task/Dispatch ID in kickoff):
   1. Run `git fetch`.
   2. Create an exclusive worktree `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>` (the id is `<key>-<title slug>`, `backlog.md` `Id`).
   3. Claim the item with `bank backlog claim <id> --branch <id> --checkout <git-common-dir>`, and work inside `.worktrees/<id>`.
+- Read `prompts/protocol/dispatch.md` and name the item worktree per its `Naming`.
+- Before the first unit, route each unit by its `Target CLI`, `Route` and `Model`: this is a multi-CLI run.
 
-## Dispatch and edits
-- Before the first unit, Read `prompts/protocol/dispatch.md`; route each unit by it and the bank protocol's Dispatch section.
-- Name your item worktree and each worker tab per `prompts/protocol/dispatch.md` (`Naming`); follow `prompts/pstack/orca.md` (`Worktree`, `Worktree lineage`, `Run and worker starts`).
-- In each reviewer brief, state the git range as resolved commit SHAs `<base-sha>..<head-sha>` (never branch or ref names); one review may cover several implementer commits (join rule: an implementer commit is inside the reviewer range).
-- You edit only the backlog item, your session log, a settled-decision docs PR you write yourself (protocol `Work doc`), and git worktree/merge operations: merging `origin/<default-branch>` into the item branch, merging each child worktree branch into the item branch, and removing the child worktree (`git worktree remove`); you edit no other code file of the item.
-- When the item is too small to justify a worker, report that (via `ask` when dispatcher-spawned, or directly to the user) instead of coding it.
-- When `orca orchestration worker-start` fails, report that (via `ask` when dispatcher-spawned, or directly to the user) and stop; never code the unit.
+## Report to the dispatcher
+Dispatcher-spawned: report each case below with `ask` and wait for the reply. User-invoked: ask the user instead.
+- `orca orchestration worker-start` fails: report it and stop; never code the unit.
+- A choice the owner must make:
+  - Reversible: pick the default, record `bank backlog comment <id> "DEFAULT: <choice> - owner to confirm"`, and go on.
+  - Otherwise: report it and wait.
+  - Never run `bank question ask`.
+- An `agy` worker stops on a quota limit or an account-changed error:
+  - Report it.
+  - After the reply, restart the same unit on the same model and worktree.
+  - Never switch the `agy` account yourself: the account is shared by every session on the Orca host.
+- A unit blocked after its fix rounds (`prompts/pstack/orca.md` `Review and escalation`): report it with the finding and its evidence.
 - Never end a turn while a suite still runs in the background.
-- Never merge a PR.
 
 ## Completion
-- **Dispatcher-spawned** (kickoff carries a Task/Dispatch ID): write a session log per `prompts/protocol/log.md` and send `worker_done` with the log path.
+- **Dispatcher-spawned** (kickoff carries a Task/Dispatch ID): write a session log per `prompts/protocol/log.md` and send `worker_done` with the PR URL, the reviewer verdict, the pinned head SHA and the log path.
 - **User-invoked**: report the result to the user and stay open.
