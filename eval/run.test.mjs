@@ -13,7 +13,7 @@ test('discoverSuites finds all 4 suites with required manifest fields', async ()
   const suites = await discoverSuites();
   assert.deepEqual(
     suites.map((s) => s.name).sort(),
-    ['curate', 'memory-protocol', 'search', 'skills/evaluate-prompt-change'],
+    ['curate', 'memory-protocol', 'roles', 'search', 'skills/evaluate-prompt-change'],
   );
   for (const s of suites) {
     assert.ok(s.method, `${s.name}: missing method`);
@@ -158,7 +158,8 @@ test('fails-on checks out failsOn SHA and requires the case to fail', async () =
     checkout,
     spawn: (script, argv, cwd) => {
       assert.equal(cwd, '/tmp/co-deadbeef');
-      assert.equal(script, '/tmp/co-deadbeef/eval/suites/memory-protocol/run.mjs');
+      assert.ok(script.endsWith('/eval/suites/memory-protocol/run.mjs'));
+      assert.equal(script.startsWith('/tmp/co-deadbeef'), false);
       assert.deepEqual(argv, ['--only', 'c1']);
       return 1;
     },
@@ -213,5 +214,48 @@ test('runEval rejects unsupported --cli for model-based suites', async () => {
   });
   assert.equal(res.ok, false);
   assert.equal(res.exitCode, 2);
+  assert.match(errs[0], /not implemented yet/);
+});
+
+test('fails-on reports infra failure when harness script does not exist', async () => {
+  const suite = {
+    name: 'synthetic',
+    method: 'eval/does-not-exist.mjs',
+    cli: 'agy',
+    owns: ['prompts/**'],
+    cases: [{ id: 'c1', failsOn: 'deadbeef' }],
+  };
+  const errs = [];
+  let spawned = false;
+  const res = await runEval({
+    argv: ['synthetic', '--mode', 'fails-on'],
+    suites: [suite],
+    checkout: (_root, ref) => ({ path: `/tmp/co-${ref}`, relPath: '', remove: () => {} }),
+    spawn: () => { spawned = true; return 1; },
+    error: (m) => errs.push(m),
+  });
+  assert.equal(res.ok, false);
+  assert.equal(res.exitCode, 1);
+  assert.equal(spawned, false);
+  assert.match(errs[0], /missing script/i);
+});
+
+test('runEval accepts roles suite on default agy CLI and rejects unsupported --cli', async () => {
+  const calls = [];
+  const okRes = await runEval({
+    argv: ['roles', '--dry'],
+    spawn: (script, argv) => { calls.push({ script, argv }); return 0; },
+  });
+  assert.equal(okRes.ok, true);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].script.endsWith('/eval/methods/scenario/scenario.mjs'));
+
+  const errs = [];
+  const badRes = await runEval({
+    argv: ['roles', '--cli', 'claude'],
+    error: (m) => errs.push(m),
+  });
+  assert.equal(badRes.ok, false);
+  assert.equal(badRes.exitCode, 2);
   assert.match(errs[0], /not implemented yet/);
 });

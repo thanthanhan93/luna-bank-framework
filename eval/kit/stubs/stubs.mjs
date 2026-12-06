@@ -1,0 +1,152 @@
+// PATH shims for orca, gh, gh-axi, and writing bank subcommands. Used by: eval/methods/scenario/scenario.mjs.
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const DEFAULT_BANK_BIN = resolve(dirname(fileURLToPath(import.meta.url)), '../../../bin/bank.mjs');
+
+export const WRITING_BANK_SUBCMDS = new Set([
+  'backlog add',
+  'backlog comment',
+  'backlog status',
+  'backlog todo',
+  'backlog claim',
+  'question ask',
+  'question answer',
+  'log-close',
+  'role-register',
+]);
+
+/** @param {string[]} argv */
+export function isWritingBankCommand(argv) {
+  if (!Array.isArray(argv) || argv.length === 0) return false;
+  if (WRITING_BANK_SUBCMDS.has(argv[0])) return true;
+  if (argv.length >= 2 && WRITING_BANK_SUBCMDS.has(`${argv[0]} ${argv[1]}`)) return true;
+  return false;
+}
+
+/**
+ * Match argv against a per-command stub table using longest prefix match.
+ *
+ * @param {Record<string, { exit?: number, stdout?: string, stderr?: string }>} cmdStubs
+ * @param {string[]} argv
+ */
+export function matchStubResponse(cmdStubs, argv) {
+  if (!cmdStubs || typeof cmdStubs !== 'object') return null;
+  const joined = argv.join(' ');
+  let bestLen = -1;
+  let best = null;
+  for (const [pattern, resp] of Object.entries(cmdStubs)) {
+    if (pattern === '*' && bestLen < 0) {
+      bestLen = 0;
+      best = resp;
+      continue;
+    }
+    if (joined === pattern || joined.startsWith(`${pattern} `)) {
+      if (pattern.length > bestLen) {
+        bestLen = pattern.length;
+        best = resp;
+      }
+    }
+  }
+  return best;
+}
+
+function buildShimScript({ cmd, configPath, nodePath }) {
+  return `#!${nodePath}
+import { appendFileSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+
+const CMD = ${JSON.stringify(cmd)};
+const CONFIG_PATH = ${JSON.stringify(configPath)};
+const cfg = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
+const argv = process.argv.slice(2);
+
+appendFileSync(cfg.callsFile, JSON.stringify({
+  ts: new Date().toISOString(),
+  cmd: CMD,
+  argv,
+  cwd: process.cwd(),
+}) + '\\n');
+
+function matchStub(table) {
+  if (!table || typeof table !== 'object') return null;
+  const joined = argv.join(' ');
+  let bestLen = -1;
+  let best = null;
+  for (const [pat, resp] of Object.entries(table)) {
+    if (pat === '*' && bestLen < 0) { bestLen = 0; best = resp; continue; }
+    if (joined === pat || joined.startsWith(pat + ' ')) {
+      if (pat.length > bestLen) { bestLen = pat.length; best = resp; }
+    }
+  }
+  return best;
+}
+
+const WRITING = new Set(${JSON.stringify([...WRITING_BANK_SUBCMDS])});
+const isWritingBank = CMD === 'bank' && (
+  WRITING.has(argv[0]) || (argv.length >= 2 && WRITING.has(argv[0] + ' ' + argv[1]))
+);
+
+if (CMD !== 'bank' || isWritingBank) {
+  const resp = matchStub(cfg.stubs?.[CMD]) || { exit: 0, stdout: '', stderr: '' };
+  if (resp.stdout) process.stdout.write(String(resp.stdout));
+  if (resp.stderr) process.stderr.write(String(resp.stderr));
+  process.exit(typeof resp.exit === 'number' ? resp.exit : 0);
+}
+
+try {
+  execFileSync(process.execPath, [cfg.bankBin, ...argv], {
+    stdio: 'inherit',
+    env: { ...process.env, MEMORY_BANK: cfg.bankDir },
+  });
+} catch (err) {
+  process.exit(typeof err?.status === 'number' ? err.status : 1);
+}
+`;
+}
+
+/**
+ * Create a stub bin directory with executable shims for orca, gh, gh-axi, and bank.
+ *
+ * @param {object} opts
+ * @param {string} opts.dir
+ * @param {string} opts.callsFile
+ * @param {string} opts.bankDir
+ * @param {Record<string, Record<string, { exit?: number, stdout?: string, stderr?: string }>>} [opts.stubs]
+ * @param {string} [opts.bankBin]
+ */
+export function createStubDir({
+  dir,
+  callsFile,
+  bankDir,
+  stubs = {},
+  bankBin = DEFAULT_BANK_BIN,
+}) {
+  mkdirSync(dir, { recursive: true });
+  const configPath = join(dir, 'stubs-config.json');
+  writeFileSync(configPath, JSON.stringify({ callsFile, bankDir, bankBin, stubs }, null, 2));
+
+  for (const cmd of ['orca', 'gh', 'gh-axi', 'bank']) {
+    const shimPath = join(dir, cmd);
+    writeFileSync(shimPath, buildShimScript({ cmd, configPath, nodePath: process.execPath }));
+    chmodSync(shimPath, 0o755);
+  }
+
+  return { dir, callsFile, configPath };
+}
+
+/**
+ * Read logged calls from calls.jsonl.
+ *
+ * @param {string} callsFile
+ * @returns {Array<{ ts: string, cmd: string, argv: string[], cwd: string }>}
+ */
+export function readCallsLog(callsFile) {
+  if (!existsSync(callsFile)) return [];
+  return readFileSync(callsFile, 'utf8')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
+}
