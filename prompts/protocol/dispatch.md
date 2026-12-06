@@ -19,7 +19,7 @@ Registry: each framework role and the file that defines it.
 | thermo-nuclear-reviewer | prompts/agents/thermo-nuclear-reviewer.md |
 | poteto-agent | prompts/agents/poteto-agent.md |
 
-- Every `orca orchestration worker-start` spec must include `Read .../prompts/agents/<role>.md` naming a role from the table above, except an item lead, whose spawn spec is owned by `prompts/pstack/orca.md`.
+- Every `orca orchestration worker-start` spec must include `Read .../prompts/agents/<role>.md` naming a role from the table above, except an item lead, whose spawn spec is owned by `prompts/commands/dispatcher/SKILL.md` (step 4).
 - Never run `bank role-register` from a prompt; it is a manual command only.
 
 ## Presets

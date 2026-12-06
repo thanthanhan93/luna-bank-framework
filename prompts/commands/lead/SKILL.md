@@ -28,5 +28,5 @@ Orca tells every worker "Do only this task, yourself: no subagents or helper wor
 - Never merge a PR.
 
 ## Completion
-- **Dispatcher-spawned** (kickoff carries a Task/Dispatch ID): write a session log per `prompts/protocol/log.md` and send `worker_done` with the log path.
+- **Dispatcher-spawned** (kickoff carries a Task/Dispatch ID): write a session log per `prompts/protocol/log.md` and send `worker_done` with the PR URL, the reviewer verdict, the pinned head SHA and the log path.
 - **User-invoked**: report the result to the user and stay open.
