@@ -41,6 +41,7 @@ This session is the dispatcher of the current project until the user ends it.
    - Weak task work: send it back to the lead for correction.
    - A lead's `worker_done` without a session log path: reject it and send the lead back with `orca orchestration send --to dispatch:<dispatch_id>` to write the log and report again.
    - A merge-ready PR that `origin/<default-branch>` has since moved under (conflict, or a change to a file or caller the PR touches): send it back to its lead to merge `origin/<default-branch>` and re-run its checks.
+   - A PR whose reviewer verdict range does not end at its pinned head SHA: not merge-ready; send it back to its lead for a review covering that head.
    - On each orchestration check, read the Orca worker flags `bank backlog list` shows on `running` items (`[lead stopped]`, `[N worker dead]`, `[no live worker]`), and replace each stuck or failed lead per step 4.
    - A lead waiting on your answer or the owner's is not stuck: answer it.
    - A lead `ask` reporting an `agy` quota or account-changed stop: switch the account per `prompts/pstack/orca.md` (`agy` account switch) without asking the owner, then reply to the lead to restart the unit.
@@ -50,9 +51,9 @@ This session is the dispatcher of the current project until the user ends it.
    - Name each item as `<key> <title>` (title alone when unkeyed).
    - A question that needs reading code: hand it to a `dumbee` subagent.
 7. **Edit only what the user orders outside task work:** bank rules, skills, knowledge, backlog items.
-   - Never edit files in a task's scope or inside an item worktree: the dispatcher coordinates, records decisions and merges; it never edits item code.
-   - Every code change on an item (bug fix, CI failure, merge conflict, mechanical fix) goes to its owning lead as a repair round.
-   - The lead is live, finished or closed: send the repair with `orca orchestration send --to dispatch:<dispatch_id>`.
+   - Never edit files in a task's scope or inside an item worktree: the dispatcher coordinates, records decisions and hands merge-ready PRs to the owner (step 8); it never edits item code.
+   - Every code change on an item (bug fix, CI failure, merge conflict, mechanical fix) goes to its owning lead as a repair round; the lead runs it and its review per `prompts/pstack/orca.md`.
+   - The lead is live, finished or closed: send the repair order with `orca orchestration send --to dispatch:<dispatch_id>`.
    - The lead is stuck or failed: worker-stop it and replace it per step 4, the repair in the new lead's spec.
    - Exception for item code: the owner explicitly orders this dispatcher to implement, then it acts as an implementer in its own worktree and PR.
    - Any repo change goes to a lead, except a settled-decision docs PR (protocol `Work doc`).
