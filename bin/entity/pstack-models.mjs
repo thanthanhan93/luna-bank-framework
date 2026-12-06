@@ -6,6 +6,7 @@ import { mds, safePath } from '../infra/fs.mjs';
 export const PSTACK_MODELS_REL = join('prompts', 'pstack', 'models.md');
 export const DISPATCH_REL = join('prompts', 'protocol', 'dispatch.md');
 export const PSTACK_VERSION_REL = join('prompts', 'pstack', 'version');
+const PLUGIN_MANIFEST_REL = join('.claude-plugin', 'plugin.json');
 
 const CLIS = ['claude', 'opencode', 'agy'];
 const CLI_SET = new Set(CLIS);
@@ -178,13 +179,60 @@ export function modelNames(models) {
   return names;
 }
 
+/** @param {string} frameworkDir @param {{ role: string, file: string }[]} roles @param {boolean} hasDispatch */
+function agentRegistryProblems(frameworkDir, roles, hasDispatch) {
+  const bad = [];
+  const roleFiles = new Set(roles.map(r => r.file).filter(Boolean));
+  if (hasDispatch) {
+    for (const f of mds(join(frameworkDir, 'prompts', 'agents'))) {
+      const rel = `prompts/agents/${f}`;
+      if (!roleFiles.has(rel)) bad.push(`${rel}: not listed in prompts/protocol/dispatch.md Roles`);
+    }
+  }
+  const pluginPath = join(frameworkDir, PLUGIN_MANIFEST_REL);
+  if (!existsSync(pluginPath)) return bad;
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(pluginPath, 'utf8'));
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    bad.push(`.claude-plugin/plugin.json: invalid JSON (${msg})`);
+    return bad;
+  }
+  if (!manifest || !Array.isArray(manifest.agents)) {
+    bad.push('.claude-plugin/plugin.json: missing or invalid "agents" array');
+    return bad;
+  }
+  const pluginAgents = new Set();
+  for (const entry of manifest.agents) {
+    if (typeof entry !== 'string' || !entry.trim()) {
+      bad.push(`.claude-plugin/plugin.json: invalid agents entry ${JSON.stringify(entry)}`);
+      continue;
+    }
+    const norm = entry.trim().replace(/^\.\//, '');
+    pluginAgents.add(norm);
+    if (hasDispatch && !roleFiles.has(norm)) {
+      bad.push(`.claude-plugin/plugin.json: agents entry "${entry}" not listed in prompts/protocol/dispatch.md Roles`);
+    }
+  }
+  if (hasDispatch) {
+    for (const file of roleFiles) {
+      if (!pluginAgents.has(file)) {
+        bad.push(`.claude-plugin/plugin.json: agents missing "${file}" (listed in prompts/protocol/dispatch.md Roles)`);
+      }
+    }
+  }
+  return bad;
+}
+
 /** @param {string} text @param {string} frameworkDir */
 export function registryProblems(text, frameworkDir) {
   if (typeof text !== 'string' || !text.trim()) return ['prompts/pstack/models.md: missing or empty'];
   const bad = [];
   const dispatchPath = join(frameworkDir, DISPATCH_REL);
   const dispatchText = existsSync(dispatchPath) ? readFileSync(dispatchPath, 'utf8') : '';
-  if (!dispatchText.trim()) bad.push('prompts/protocol/dispatch.md: missing or empty');
+  const hasDispatch = Boolean(dispatchText.trim());
+  if (!hasDispatch) bad.push('prompts/protocol/dispatch.md: missing or empty');
   const { roles, presets, models, effort } = parseModels(text, dispatchText);
 
   const roleSet = new Set(['lead']);
@@ -193,6 +241,7 @@ export function registryProblems(text, frameworkDir) {
     const full = safePath(frameworkDir, file);
     if (!full || !existsSync(full)) bad.push(`prompts/protocol/dispatch.md: role "${role}" file "${file}" missing`);
   }
+  bad.push(...agentRegistryProblems(frameworkDir, roles, hasDispatch));
 
   for (const { preset, cells } of presets) {
     for (const [role, cli] of Object.entries(cells)) {
