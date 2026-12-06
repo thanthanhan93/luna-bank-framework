@@ -340,3 +340,37 @@ test('workerStates: followUpOf chain collapses into the root lead, child of a fo
     rmSync(bank, { recursive: true, force: true });
   }
 });
+
+test('workerStates: orphan subagent dispatch with terminal parent lead renders stopped, not live', () => {
+  const bank = makeBank();
+  try {
+    writeClaim(bank, 'p', 'LBF-112', 'LBF-112', '/repo/.worktrees/LBF-112');
+    const ledgerRows = [
+      { t: '2026-12-06T10:00:00.000Z', action: 'dispatch', role: 'lead', cli: 'claude', session: 'ses-parent-1', meta: { dispatch_id: 'd-lead', target_cli: 'claude', terminal: 'term_lead_1', model: 'role-lead' } },
+      { t: '2026-12-06T10:01:00.000Z', action: 'dispatch', role: 'implementer', cli: 'claude', session: 'ses-parent-1', actor: 'term_lead_1', meta: { via: 'subagent', child_session: 'child-orphan-1', dispatch_id: null, model: 'sonnet' } },
+    ];
+    writeFileSync(join(bank, 'work', 'p', 'ledger', '2026-12.jsonl'), ledgerRows.map(r => JSON.stringify(r)).join('\n') + '\n');
+    const items = [{ id: 'LBF-112', owner: 'LBF-112', checkout: '/repo/.worktrees/LBF-112', status: 'running' }];
+    /** @param {string[]} args */
+    const orca = args => {
+      if (args[1] === 'worker-list') {
+        return { workers: [{ dispatchId: 'd-lead', state: 'stopped', liveness: 'exited', workspace: 'w::/repo/.worktrees/LBF-112' }] };
+      }
+      if (args[1] === 'worker-show') {
+        return { dispatch: { depth: 1, creatorDispatchId: null, dispatchedAt: '2026-12-06 10:00:00', completedAt: '2026-12-06 10:05:00' } };
+      }
+      return null;
+    };
+
+    const summary = workerStates('p', { bank, orca, items, now: Date.parse('2026-12-06T10:10:00.000Z') })?.get('LBF-112');
+    assert.ok(summary);
+    assert.equal(summary.leads.length, 1);
+    const sub = summary.leads[0].rows.find((/** @type {any} */ r) => r.isSubagent);
+    assert.ok(sub);
+    assert.equal(sub.state, 'stopped');
+    assert.equal(sub.liveness, 'dead');
+    assert.equal(sub.runMs, null);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
