@@ -309,7 +309,7 @@ test('protocol: glossary.md headings follow original layering without tables', (
     { heading: '## Layers', terms: [] },
     { heading: '### Rules: `rules/<scope>/`', prefix: '### Rules: ', level: '####', terms: ['Rule', 'Lesson'] },
     { heading: '### Knowledge: `knowledge/<scope>/`', prefix: '### Knowledge: ', level: '####', terms: ['Knowledge note', 'Explaining fact', 'Overview note', 'Pointer', 'INDEX', 'Invalidate'] },
-    { heading: '### Work: `work/<project>/`', prefix: '### Work: ', level: '####', terms: ['Log', 'Fact', 'Stub', 'Backlog item', 'Item link', 'Item status', 'Work doc'] },
+    { heading: '### Work: `work/<project>/`', prefix: '### Work: ', level: '####', terms: ['Log', 'Fact', 'Stub', 'Backlog item', 'Item link', 'Item status', 'Owner question', 'Work doc'] },
     { heading: '### Skills: `skills/<scope>/`', prefix: '### Skills: ', level: '####', terms: ['Learned skill', 'Skill: outside the bank'] },
     { heading: '### Guards: `guards/<scope>/`', prefix: '### Guards: ', level: '####', terms: ['Guard'] },
     { heading: '## Orchestration', level: '###', terms: ['Dispatcher', 'Item lead', 'Worker', 'Role', 'Preset', 'Status mover'] },
