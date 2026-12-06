@@ -231,7 +231,7 @@ test('concurrent bank setup runs serialize plugin stage, claude update, and cach
   chmodSync(claudeBin, 0o755);
   const env = mk(home, {}, `${binDir}:${BASE}`);
 
-  const runs = await Promise.all([0, 1].map(() => new Promise((resolve) => {
+  const runs = await Promise.all([0, 1, 2, 3].map(() => new Promise((resolve) => {
     const child = spawn(process.execPath, [SCRIPT, 'setup'], { env });
     let out = '';
     if (child.stdout) child.stdout.on('data', d => { out += String(d); });

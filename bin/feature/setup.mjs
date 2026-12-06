@@ -114,26 +114,52 @@ function staleFrameworkLink(path, st) {
   } catch { return false; }
 }
 
+/** @param {string} path @param {string} target */
+function isSameSymlink(path, target) {
+  let same = false;
+  try {
+    const st = lstatSync(path);
+    same = st.isSymbolicLink() && realpathSync(path) === realpathSync(target);
+  } catch {}
+  return same;
+}
+
+/** @param {string} path @param {string} target @param {'created' | 'relinked'} verb @param {{ isDir?: boolean, isSame?: () => boolean }} [opts] */
+function createSymlink(path, target, verb, { isDir = false, isSame = () => isSameSymlink(path, target) } = {}) {
+  try {
+    symlinkSync(target, path, process.platform === 'win32' && isDir ? 'junction' : undefined);
+    say(verb, path, target);
+  } catch (e) {
+    if (/** @type {NodeJS.ErrnoException} */ (e)?.code !== 'EEXIST') throw e;
+    if (isSame()) { say('ok', path, target); return; }
+    conflicts++;
+    say('conflict', path, target);
+  }
+}
+
+/** @param {string} path */
+function unlinkIfExists(path) {
+  try { unlinkSync(path); } catch (e) {
+    if (/** @type {NodeJS.ErrnoException} */ (e)?.code !== 'ENOENT') throw e;
+  }
+}
+
 /** @param {string} path @param {string} target @param {boolean} [isDir] */
 function link(path, target, isDir = false) {
   let st = null;
   try { st = lstatSync(path); } catch {}
   if (st) {
-    let same = false;
-    try { same = st.isSymbolicLink() && realpathSync(path) === realpathSync(target); } catch {}
-    if (same) return say('ok', path, target);
+    if (isSameSymlink(path, target)) return say('ok', path, target);
     if (staleFrameworkLink(path, st)) {
       if (DRY) return say('would relink', path, target);
-      unlinkSync(path);
-      symlinkSync(target, path, process.platform === 'win32' && isDir ? 'junction' : undefined);
-      return say('relinked', path, target);
+      unlinkIfExists(path);
+      return createSymlink(path, target, 'relinked', { isDir });
     }
     conflicts++; return say('conflict', path, target);
   }
   if (DRY) return say('would create', path, target);
   mkdirSync(dirname(path), { recursive: true });
-  symlinkSync(target, path, process.platform === 'win32' && isDir ? 'junction' : undefined);
-  say('created', path, target);
+  createSymlink(path, target, 'created', { isDir });
 }
 
 function bankSkeleton() {
@@ -196,17 +222,15 @@ function globalInstructionsStep() {
     if (!st) {
       if (DRY) { say('would create', dest, target); continue; }
       mkdirSync(dirname(dest), { recursive: true });
-      symlinkSync(target, dest);
-      say('created', dest, target);
+      createSymlink(dest, target, 'created', { isSame: () => isDirectSymlink(dest, target) });
       continue;
     }
     if (st.isSymbolicLink()) {
       if (isDirectSymlink(dest, target)) { say('ok', dest, target); continue; }
       if (linksTo(dest, bankFile)) {
         if (DRY) { say('would relink', dest, target); continue; }
-        unlinkSync(dest);
-        symlinkSync(target, dest);
-        say('relinked', dest, target);
+        unlinkIfExists(dest);
+        createSymlink(dest, target, 'relinked', { isSame: () => isDirectSymlink(dest, target) });
         continue;
       }
     }
