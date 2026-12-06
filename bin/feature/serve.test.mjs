@@ -2842,14 +2842,15 @@ if [ "$2" = "worker-list" ]; then
 {"result":{"workers":[
   {"dispatchId":"d-lead","state":"running","liveness":"live","workspace":"local::/repo/.worktrees/LBF-50"},
   {"dispatchId":"d-ok","state":"succeeded","liveness":"stopped","workspace":"local::/repo/.worktrees/LBF-50"},
-  {"dispatchId":"d-fail","state":"failed","liveness":"stopped","workspace":"local::/repo/.worktrees/LBF-50-fix"}
+  {"dispatchId":"d-fail","state":"failed","liveness":"stopped","workspace":"local::/repo/.worktrees/LBF-50-fix"},
+  {"dispatchId":"d-rev","state":"running","liveness":"live","workspace":"local::/repo/.worktrees/LBF-51"}
 ]}}
 EOF
   exit 0
 fi
 if [ "$2" = "worker-show" ]; then
   case "$4" in
-    d-lead) echo '{"result":{"dispatch":{"depth":1,"creatorDispatchId":null}}}' ;;
+    d-lead|d-rev) echo '{"result":{"dispatch":{"depth":1,"creatorDispatchId":null}}}' ;;
     d-ok|d-fail) echo '{"result":{"dispatch":{"depth":2,"creatorDispatchId":"d-lead"}}}' ;;
   esac
   exit 0
@@ -2859,11 +2860,14 @@ exit 1
   chmodSync(orcaBin, 0o755);
   put(bank, 'work/p/backlog/run-item.md', '---\nkey: LBF-50\nkind: feat\nstatus: running\n---\n# Run Item\nIntent: ship\n');
   put(bank, 'work/p/backlog/run-item.claim', 'LBF-50\ncheckout: /repo\nlinked: 2026-12-01T00:00:00.000Z\n');
+  put(bank, 'work/p/backlog/rev-item.md', '---\nkey: LBF-51\nkind: feat\nstatus: review\n---\n# Review Item\nIntent: check\n');
+  put(bank, 'work/p/backlog/rev-item.claim', 'LBF-51\ncheckout: /repo\nlinked: 2026-12-01T00:00:00.000Z\n');
   put(bank, 'work/p/backlog/ready-item.md', '---\nkey: LBF-52\nkind: feat\nstatus: ready\n---\n# Ready Item\nIntent: wait\n');
   put(bank, 'work/p/ledger/2026-12.jsonl', [
     JSON.stringify({ t: '2026-12-01T10:00:00.000Z', action: 'dispatch', role: 'lead', meta: { dispatch_id: 'd-lead' } }),
     JSON.stringify({ t: '2026-12-01T10:01:00.000Z', action: 'dispatch', role: 'researcher', meta: { dispatch_id: 'd-ok' } }),
     JSON.stringify({ t: '2026-12-01T10:02:00.000Z', action: 'dispatch', role: 'implementer', meta: { dispatch_id: 'd-fail' } }),
+    JSON.stringify({ t: '2026-12-01T10:03:00.000Z', action: 'dispatch', role: 'reviewer', meta: { dispatch_id: 'd-rev' } }),
   ].join('\n') + '\n');
 
   const withOrca = await startSrv(bank, {
@@ -2873,6 +2877,7 @@ exit 1
   try {
     const s = unpackState(await (await fetch(withOrca.base + '/api/state')).json());
     const runFile = s.files.find(f => f.p === 'work/p/backlog/run-item.md');
+    const revFile = s.files.find(f => f.p === 'work/p/backlog/rev-item.md');
     const readyFile = s.files.find(f => f.p === 'work/p/backlog/ready-item.md');
     assert.ok(runFile?.workers, 'running item has workers field when orca is on PATH');
     const w = /** @type {{ leads: Array<{ role: string, state: string, worktree: string, children: Array<{ role: string, state: string, worktree: string }> }>, flags: string[] }} */ (runFile.workers);
@@ -2880,7 +2885,12 @@ exit 1
     assert.equal(w.leads[0].state, 'running');
     assert.equal(w.leads[0].children.length, 2);
     assert.deepEqual(w.flags, ['1 worker dead']);
-    assert.equal(readyFile?.workers, undefined, 'non-running item has no workers field');
+    assert.ok(revFile?.workers, 'review item with a dispatch gets workers field');
+    const rw = /** @type {{ leads: Array<{ role: string, state: string }>, flags: string[] }} */ (revFile.workers);
+    assert.equal(rw.leads.length, 1);
+    assert.equal(rw.leads[0].role, 'reviewer');
+    assert.deepEqual(rw.flags, [], 'workerFlags still returns [] off running');
+    assert.equal(readyFile?.workers, undefined, 'ready item has no workers field');
   } finally {
     withOrca.srv.kill();
   }
@@ -2897,6 +2907,43 @@ exit 1
     assert.equal(runFile?.workers, undefined, 'running item omits workers when orca is absent');
   } finally {
     noOrca.srv.kill();
+  }
+});
+
+test('serve: /api/state attaches workers to review items even when project has no running item', async () => {
+  const bank = tmp('srv-revonly-');
+  const fakeBin = tmp('srv-revorca-');
+  const orcaBin = join(fakeBin, 'orca');
+  writeFileSync(orcaBin, `#!/bin/sh
+if [ "$2" = "worker-list" ]; then
+  echo '{"result":{"workers":[{"dispatchId":"d-rev1","state":"succeeded","liveness":"exited","workspace":"local::/repo/.worktrees/LBF-72"}]}}'
+  exit 0
+fi
+if [ "$2" = "worker-show" ]; then
+  echo '{"result":{"dispatch":{"depth":1,"creatorDispatchId":null}}}'
+  exit 0
+fi
+exit 1
+`);
+  chmodSync(orcaBin, 0o755);
+  put(bank, 'work/p/backlog/rev-only.md', '---\nkey: LBF-72\nkind: feat\nstatus: review\n---\n# Review Only\nIntent: verify\n');
+  put(bank, 'work/p/backlog/rev-only.claim', 'LBF-72\ncheckout: /repo\nlinked: 2026-12-01T00:00:00.000Z\n');
+  put(bank, 'work/p/ledger/2026-12.jsonl', JSON.stringify({ t: '2026-12-01T10:00:00.000Z', action: 'dispatch', role: 'lead', meta: { dispatch_id: 'd-rev1' } }) + '\n');
+
+  const srv = await startSrv(bank, {
+    BANK_TRASH: join(tmp(), 'trash'),
+    PATH: `${fakeBin}:${process.env.PATH}`,
+  });
+  try {
+    const s = unpackState(await (await fetch(srv.base + '/api/state')).json());
+    const revFile = s.files.find(f => f.p === 'work/p/backlog/rev-only.md');
+    assert.ok(revFile?.workers, 'review-only project still fetches workers');
+    const w = /** @type {{ leads: Array<{ dispatchId: string, role: string }>, flags: string[] }} */ (revFile.workers);
+    assert.equal(w.leads.length, 1);
+    assert.equal(w.leads[0].dispatchId, 'd-rev1');
+    assert.deepEqual(w.flags, []);
+  } finally {
+    srv.srv.kill();
   }
 });
 

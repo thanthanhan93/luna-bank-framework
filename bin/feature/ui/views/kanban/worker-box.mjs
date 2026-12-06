@@ -22,6 +22,7 @@ import {
  *   startedAt?: string,
  *   runMs?: number,
  *   liveness?: string,
+ *   followUps?: number,
  * }} WorkerRow
  */
 /**
@@ -85,7 +86,14 @@ export function workerBoxEl(lead, cardKey = '') {
     if (r.num) l1Left.append(el('span', r.num, 'w-num'));
     l1Left.append(el('span', r.cli || '?', 'w-cli'), el('span', r.role || '?', 'w-role'));
     const res = workerRowResult(r);
-    l1.append(l1Left, el('span', res.text, res.cls));
+    const l1Right = el('span', null, 'wrow-l1-right');
+    if (r.followUps && r.followUps > 0) {
+      const fu = el('span', `\u21bb${r.followUps}`, 'fu-sym');
+      fu.title = `${r.followUps} follow-up ${r.followUps === 1 ? 'turn' : 'turns'} (excluding first turn)`;
+      l1Right.append(fu);
+    }
+    l1Right.append(el('span', res.text, res.cls));
+    l1.append(l1Left, l1Right);
 
     const l2 = el('div', null, 'wrow-l2');
     const modelShort = r.modelShort || r.model || '\u2014';
