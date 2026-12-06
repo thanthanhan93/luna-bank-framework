@@ -88,6 +88,10 @@ A `Facts:` line in a log, with its source.
 
 `work/<project>/backlog/<id>.md`. One topic of open work; outside triage, its Intent states a finish line one can check true or false. Todo lists the actions toward it; it has a `kind` (`backlog.md`).
 
+#### Item parent
+
+A backlog item whose Intent is one goal split into child items, each landing its own PR; children name it in `Parent:`. When to use: `backlog.md` Parent.
+
 #### Item link
 
 `work/<project>/backlog/<id>.claim`. Names the owner branch and its checkout. Format: `backlog.md`.
