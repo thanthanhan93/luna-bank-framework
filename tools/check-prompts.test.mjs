@@ -95,7 +95,7 @@ test('compareBankCheckWarns detects newly introduced warn lines', () => {
 test('checkPrompts flags new bank check warnings vs old checkout and passes when unchanged', () => {
   const dir = initRepo({ 'prompts/a.md': '# A\n' });
   let removed = false;
-  const makeOldCheckout = () => ({ path: '/fake/old', remove() { removed = true; } });
+  const makeOldCheckout = () => ({ path: '/fake/old', relPath: '', remove() { removed = true; } });
   const failRes = checkPrompts({
     repoRoot: dir,
     baseRef: 'main',

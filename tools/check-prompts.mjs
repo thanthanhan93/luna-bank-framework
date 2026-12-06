@@ -451,6 +451,15 @@ function parseCliArgs(argv) {
   return { baseRef, dry, oldWording };
 }
 
+/**
+ * @param {object} [opts]
+ * @param {string} [opts.repoRoot]
+ * @param {string} [opts.baseRef]
+ * @param {boolean} [opts.dry]
+ * @param {string[]} [opts.oldWording]
+ * @param {(repoRoot: string) => string} [opts.runBankCheck]
+ * @param {(repoRoot: string, ref: string) => { path: string, relPath: string, remove(): void }} [opts.makeOldCheckout]
+ */
 export function checkPrompts({
   repoRoot = process.cwd(),
   baseRef = 'origin/main',

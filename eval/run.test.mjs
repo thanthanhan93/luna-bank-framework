@@ -150,7 +150,7 @@ test('fails-on checks out failsOn SHA and requires the case to fail', async () =
     cases: [{ id: 'c1', failsOn: 'deadbeef' }],
   };
   let removed = false;
-  const checkout = (_root, ref) => ({ path: `/tmp/co-${ref}`, remove: () => { removed = true; } });
+  const checkout = (_root, ref) => ({ path: `/tmp/co-${ref}`, relPath: '', remove: () => { removed = true; } });
 
   const passWhenFail = await runEval({
     argv: ['synthetic', '--mode', 'fails-on'],
@@ -185,7 +185,7 @@ test('fails-on rejects non-1 non-0 status (null spawn error and exit 2) as infra
     owns: ['prompts/protocol/**'],
     cases: [{ id: 'c1', failsOn: 'deadbeef' }],
   };
-  const checkout = (_root, ref) => ({ path: `/tmp/co-${ref}`, remove: () => {} });
+  const checkout = (_root, ref) => ({ path: `/tmp/co-${ref}`, relPath: '', remove: () => {} });
 
   for (const badStatus of [null, 2]) {
     const errs = [];
