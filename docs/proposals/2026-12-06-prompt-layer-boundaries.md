@@ -2,7 +2,7 @@
 
 Date: 2026-12-06
 Owner: than.an
-Source: user 2026-12-06 "đồng ý 1B, 2A, 3B, 4A, 5A"; revised the same day: 3B to 3A ("mình sẽ so sánh giữa autopilot với dispatcher xem là mình thiếu ý gì để mình bỏ vào"), quota owner to the dispatcher ("nên có một nơi để thay đổi là ở đây sẽ là dispatcher")
+Source: user 2026-12-06 "đồng ý 1B, 2A, 3B, 4A, 5A"; revised the same day: 2A to 2B ("bản Question nó chỉ dành cho Dispatcher nói chuyện với lại User thôi. Khi nào mà nó đủ General thì mình sẽ mang qua Protocol sau"), 3B to 3A ("mình sẽ so sánh giữa autopilot với dispatcher xem là mình thiếu ý gì để mình bỏ vào"), quota owner to the dispatcher ("nên có một nơi để thay đổi là ở đây sẽ là dispatcher")
 Discussion plan: bank work doc `work/luna-bank-framework/docs/2026-12-06-prompt-layer-boundaries/2026-12-06-prompt-layer-boundaries-plan.md`
 
 ## Problem
@@ -16,7 +16,7 @@ The same behavior is stated in two or three files (`prompts/pstack/bank.md`, `pr
 | # | Question | Chosen | Rejected |
 | --- | --- | --- | --- |
 | 1 | Scope | **1B:** clarify owners, then migrate every overlap | 1A owners only; 1C 1B plus a structure test |
-| 2 | Owner-question policy | **2A:** protocol owns when to record `DEFAULT:` versus wait via `bank question ask`; a command keeps only its own steps | 2B dispatcher command owns it |
+| 2 | Owner-question policy | **2B (revised from 2A):** the dispatcher owns `DEFAULT:` versus `bank question ask`, as the one session that talks to the owner; a lead records `DEFAULT:` or `ask`s the dispatcher; the policy moves to protocol once a session outside the dispatch flow needs it | 2A protocol owns it (only the dispatcher and its leads reach the moment, `prompt-standards.md` Placement) |
 | 3 | `autopilot-full` patches in `bank.md`/`orca.md` | **3A:** drop `autopilot-full` from `extends:` and delete its patches; the dispatcher replaces it; mechanisms worth keeping are added to `dispatcher/SKILL.md` after a comparison | 3B `/dispatcher` runs `poteto-mode` `autopilot-full` (two orchestrators, three bundled steps conflict with bank rules) |
 | 4 | agy quota recovery | **Dispatcher only switches:** `orca account select` sets the account for the whole Orca host, shared by every lead; a lead that hits quota asks the dispatcher and restarts the unit after; with no dispatcher (user-invoked lead, brainstormer) the session asks the owner; switch commands and thresholds stay in `orca.md` as mechanics | 4A the session that started the worker switches (leads flip the shared account against each other); 4B each command holds its own steps |
 | 5 | Where pstack files' holds/never-holds live | **5A:** `docs/policies/pstack-integration-standards.md`, pointing to ADR 0046 Adapter row | 5B rows in prompt-standards "File roles" |
@@ -25,7 +25,7 @@ The same behavior is stated in two or three files (`prompts/pstack/bank.md`, `pr
 
 1. `pstack-integration-standards.md`: state what `bank.md`, `orca.md`, `models.md` hold; command-role behavior never lives there; cite ADR 0046, whose Adapter row "Never owns" cell adds command-role behavior.
 2. Move dispatcher and lead behavior out of `bank.md`/`orca.md` into the commands (lead spawn spec, lead log before `worker_done`, dispatcher rejects a report without log path).
-3. Merge rules with two owners: log before `worker_done`, merging `origin/main` (`lead/SKILL.md` versus `orca.md`), owner questions (2A), tab and worktree naming (`dispatch.md` Naming), effort syntax (`models.md`), `<key> <title>` format (`backlog.md`).
+3. Merge rules with two owners: log before `worker_done`, merging `origin/main` (`lead/SKILL.md` versus `orca.md`), owner questions (2B), tab and worktree naming (`dispatch.md` Naming), effort syntax (`models.md`), `<key> <title>` format (`backlog.md`).
 4. Remove `autopilot-full` from `extends:` in `bank.md` and `orca.md` and delete their `autopilot-full` patches; move any rule still needed into `dispatcher/SKILL.md` or protocol.
 5. Compare bundled `autopilot-full` with `dispatcher/SKILL.md` and `lead/SKILL.md`; list mechanisms the dispatcher lacks (stuck-agent detection, hourly audit tick, two fix-forward ceiling, independent verify) and the owner picks which to add.
 6. Quota: "who switches" moves to `dispatcher/SKILL.md`; `lead/SKILL.md` gets "on agy quota, `ask` the dispatcher, wait, restart the unit"; `brainstormer/SKILL.md` and a user-invoked lead ask the owner; `orca.md` keeps the switch steps with no role named.

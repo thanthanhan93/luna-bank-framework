@@ -89,7 +89,6 @@
   - Resuming in a worktree: run `node "${BANK_BIN}" backlog list`, match the current branch to its item, then run `node "${BANK_BIN}" backlog show <id>`.
 - Write:
   - Starting file work, opening or landing its PR, or stopping with a finish line unmet: Read `${BANK_REF}/kanban.md` and follow its steps; format and flags: Read `${BANK_REF}/backlog.md`.
-  - A choice the owner must make while the owner is not in the session's chat (a dispatcher or a session it started): when the choice is reversible, pick the default, record `backlog comment <id> "DEFAULT: <choice> - owner to confirm"` and go on; else the dispatcher asks through `bank question ask` (Read `${BANK_REF}/backlog.md` Questions) and waits, and a session it started sends `orca orchestration ask` to the dispatcher and waits.
 - Change: through backlog commands (`backlog.md`), except `## Notes` (item context; never edited at handoff); status changes per `kanban.md`. Delete on user order: `backlog drop <id>`.
 
 ### Work doc
