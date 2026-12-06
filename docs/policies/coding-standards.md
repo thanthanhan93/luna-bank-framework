@@ -1,36 +1,36 @@
 # Coding standards
 Scope: `bin/`, `adapters/`, `hooks/`, `tools/`, `eval/`, `guards/`. Reviewers and implementers check code against this file.
 
-## Rules for new code (apply now)
+## Global
 - Stack: Node.js ≥22.5 (`node:path` `matchesGlob`), ESM `.mjs`; external tools the bank uses are an ADR decision.
+- Enforcement: a rule a machine can check gets a structure test in `bin/map.test.mjs`, named in parentheses at the end of the rule; a rule with no named test is a review item. When code breaks a rule, fix the code or change the rule by decision; never rewrite a rule to describe the code.
+
+## Structure
+
+### Ownership & invariants
 - One owner per invariant: a bank file format, path or regex (run id, project name, `.cache` root, stub marker, layer list) lives in exactly one module; everyone else imports it. No private copies (copies cause drift and shotgun surgery) (`structure[owners]`, `structure[layers]`).
-- An environment assumption is an invariant: a tunable threshold, timeout, time window or default path/host/model is a key in `config/defaults.json`, overridable by env and read through `cfg()` (`bin/infra/config.mjs`). A literal scattered in code is a private copy (`structure[timeouts]`, `structure[envnames]`).
-- Timeouts and git probes: give any timeout, sleep or poll an env override from the start (fixed short values flake under CPU load); code that probes git takes a generous timeout from `gitMs()` in `bin/infra/git.mjs` (a fail-open timeout under load silently drops project rules) (`structure[git-timeout]`).
 - A shared mechanism has one owner too: reading, writing, parsing or spawning for a stored format goes through that format's owner. A swallowed error is a decision: the fallback is set before the `try` (fail-open for probes, cleanup and hook paths); an error that silently changes a stored-data result (a failed parse or write) is reported (`structure[swallow]`).
+
+### Module & function shape
 - Placement test: an answer that changes when a file format changes belongs in an entity module; one that changes when a flow changes belongs in a feature module.
 - A module has one reason to change: a new function joins a module only if it shares the flow or format of its exports (placement test). Size is a signal to re-run the test, not a rule.
 - A function does one step of its flow: a body made of several independent steps (a list of checks, several phases) splits into named functions, one per step, so a change to one step cannot touch another. Review item: a machine cannot judge a step.
-- Enforcement: a rule a machine can check gets a structure test in `bin/map.test.mjs`, named in parentheses at the end of the rule; a rule with no named test is a review item. When code breaks a rule, fix the code or change the rule by decision; never rewrite a rule to describe the code.
-- Prompt path contract: every `prompts/...` string literal in `bin/`, `hooks/`, `adapters/`, `guards/`, `eval/`, `tools/` resolves against the repo root (a placeholder like `prompts/agents/<role>.md` resolves when parent dir and at least one matching entry exist). The contract test `bin/prompt-refs.test.mjs` fails naming each referencing file and line. Renaming, moving or deleting a prompt file: fix every reported reference in the same commit (`structure[prompt-refs]`).
+
+### Imports & layering
 - Imports go one way, no cycles, never upward: `bin/bank.mjs`/`bin/cmd/` (entry) → `feature/` → `entity/` → `infra/`; `source/` (CLI transcript readers) sits at the edge, below `feature/` and above `infra/` only (`structure[imports]`).
 - A `bin/cmd/` file is a thin descriptor that imports only `feature/`; `bin/registry.mjs` owns command names, help lines and the descriptor shape; a new command is one descriptor + one domain module (`structure[cmd-thin]`).
 - Loading the command registry loads no command, and a hot command's import closure reaches no cold module (`structure[hotpath]`, `structure[hotpath-registry]`).
+
+## Environment & config
+- An environment assumption is an invariant: a tunable threshold, timeout, time window or default path/host/model is a key in `config/defaults.json`, overridable by env and read through `cfg()` (`bin/infra/config.mjs`). A literal scattered in code is a private copy (`structure[timeouts]`, `structure[envnames]`).
+- Timeouts and git probes: give any timeout, sleep or poll an env override from the start (fixed short values flake under CPU load); code that probes git takes a generous timeout from `gitMs()` in `bin/infra/git.mjs` (a fail-open timeout under load silently drops project rules) (`structure[git-timeout]`).
+
+## Contracts & checks
+- Prompt path contract: every `prompts/...` string literal in `bin/`, `hooks/`, `adapters/`, `guards/`, `eval/`, `tools/` resolves against the repo root (a placeholder like `prompts/agents/<role>.md` resolves when parent dir and at least one matching entry exist). The contract test `bin/prompt-refs.test.mjs` fails naming each referencing file and line (`structure[prompt-refs]`). The rename/move/delete workflow lives in `docs/policies/prompt-standards.md` ("Testing prompt changes").
 - A behaviour change updates its spec in `docs/spec/` in the same PR; a fixed "Code versus intent" item leaves Open.
-- Hook and adapter standards (hot path, process boundary, recorded payloads): see `docs/policies/hook-standards.md`.
 - Lint: CI step `Lint` in `.github/workflows/ci.yml` runs pinned `npx eslint@9.39.5` over `bin adapters tools eval guards` and fails on any error; the rule set is the six rules in `eslint.config.mjs`.
 - Guards: author and change guards in `guards/<scope>/<id>/` via PR, never in `<bank>/guards/<scope>/` directly; deploy after merge by copying the folder into `<bank>/guards/<scope>/` and running `bank check`, diffing `bank guard list` before and after to verify behaviour-neutrality. Keep the repo copy (its `*.test.mjs` parity probes run via `TEST_ROOTS`) (`structure[guard-parity]`).
-
-## Architecture (as built)
-Layers are folders under `bin/` (`cmd/`, `feature/`, `entity/`, `infra/`, `source/`); the import test reads folder names.
-One `LAYERS` table (`entity/layers.mjs`) replaces hand-copied `rules`/`knowledge`/`skills` arrays; `curate-inputs` is the one exception.
-Structure tests in `bin/map.test.mjs` plus contract tests on recorded adapter fixtures enforce it.
-Migration order and open questions: `docs/proposals/2026-10-31-code-architecture.md`.
-
-## Design philosophy
-- Small change (default): a bug fix or small adjustment uses the smallest change that solves the problem; no new design branches.
-- Redesign from first principles: when a new requirement makes a foundational assumption false, do not bolt it on. Redesign as if the requirement had been there from the start, propagate through every reference (types, docs, examples, rationale), and deliver as small incremental diffs.
-- Boundary: an assumption is false when the requirement forces edits across several modules, or when one invariant ends up with more than one owner (see "Rules for new code"). Then redesign; otherwise small change.
-- Review: reject a diff that adds a dependency edge or a private copy of an invariant only to avoid touching the existing design.
+- Hook and adapter standards (hot path, process boundary, recorded payloads): see `docs/policies/hook-standards.md`.
 
 ## Comments
 - Keep only: external dependency, platform or protocol rules with their source; the module's first-line role comment with its `Used by:` text (`tools/module-catalog.mjs` reads it); public API doc comments; legal headers, `prettier-ignore`, and issue/RFC links.
@@ -43,3 +43,14 @@ Migration order and open questions: `docs/proposals/2026-10-31-code-architecture
 - Dynamic dates: compare dates using `today()` from `bin/infra/time.mjs`, never a UTC `toISOString()` slice (production writes local dates, so UTC-sliced expectations fail between UTC and local midnight).
 - Timeouts: no bare sleeps or wall-clock asserts; use `BANK_GIT_TIMEOUT_MS` or `BANK_ADAPTER_TIMEOUT_MS` from `bin/testkit.mjs`.
 - Fixtures: when a fixture cites evidence, stage the evidence in the fixture (unstaged citations select for parroting).
+
+## Design philosophy
+- Redesign from first principles: when a new requirement makes a foundational assumption false, do not bolt it on. Redesign as if the requirement had been there from the start, propagate through every reference (types, docs, examples, rationale), and deliver as small incremental diffs.
+- Boundary: an assumption is false when the requirement forces edits across several modules, or when one invariant ends up with more than one owner (see "Ownership & invariants"). Then redesign; otherwise small change.
+- Review: reject a diff that adds a dependency edge or a private copy of an invariant only to avoid touching the existing design.
+
+## Architecture (as built)
+Layers are folders under `bin/` (`cmd/`, `feature/`, `entity/`, `infra/`, `source/`); the import test reads folder names.
+One `LAYERS` table (`entity/layers.mjs`) replaces hand-copied `rules`/`knowledge`/`skills` arrays; `curate-inputs` is the one exception.
+Structure tests in `bin/map.test.mjs` plus contract tests on recorded adapter fixtures enforce it.
+Migration order and open questions: `docs/proposals/2026-10-31-code-architecture.md`.

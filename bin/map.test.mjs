@@ -164,7 +164,7 @@ test('design rules: one owner per invariant', () => {
     if (!(found.length === 1 && found[0].startsWith(`${owner}:`)))
       bad.push(`invariant '${invariant}' must live only in ${owner}, found in: ${found.join(', ') || 'nowhere (owner lost it)'}`);
   }
-  assert.ok(!bad.length, `violates docs/policies/coding-standards.md "Rules for new code" (one owner per invariant):\n${bad.join('\n')}`);
+  assert.ok(!bad.length, `violates docs/policies/coding-standards.md "Ownership & invariants" (one owner per invariant):\n${bad.join('\n')}`);
 });
 
 const LAYER_DIRS = ['cmd', 'feature', 'entity', 'infra', 'source'];

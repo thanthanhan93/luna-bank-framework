@@ -22,16 +22,24 @@ Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/
 - A user's typical wording sits in parentheses beside the condition it triggers (`no moment ("từ giờ") → rule`); no example table restating a rule.
 
 ## Rules
-- A sentence that fits two rows is two sentences, one in each file.
+
+### Ownership
 - Each term, condition, enum or format has one owner file; others point to it, never paraphrase it. A parenthesised summary of an owner's content is a paraphrase: name the owner instead. A spawned agent that cannot receive the owner's section holds a verbatim copy. Changing one: grep its old wording across `prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/agents/` and fix each hit in the same commit.
-- An agent file names the owner sections it receives, never restates them; adding a section updates that list in the same commit.
-- A product prompt never cites a bank skill (`$MEMORY_BANK/skills/`) by name or path: the bank changes per user and curate rewrites it; system and framework skills may be cited. A bank skill whose steps a prompt needs moves into that prompt.
-- Never state how or when a file is loaded, linked or built (session start, INDEX, symlinks); state only what the reader does or tells the user.
-- An instruction needed at one moment goes in the prompt the reader loads then (its skill or command), never in an always-loaded file.
-- A `CLAUDE.md` line that restates a skill's trigger `description` is deleted and none is added: the skill already fires, and the line can create false exemptions.
-- `protocol.md` and `glossary.md` hold only what any session may need; a moment only one skill or command reaches (dispatcher, lead, brainstormer) is owned by that skill, and the protocol does not repeat its trigger.
-- A step that needs a reference file's content says `Read <file>` at that step or earlier in the same section; naming the file ("per `X`", "format in `X`") loads nothing. Moving content into a reference file: give every moment that uses it a `Read` before the move lands.
+- A sentence that fits two rows is two sentences, one in each file.
 - A reader misread a line: rewrite that line in its owner file; never add a sentence in another file.
+
+### Placement
+- An instruction needed at one moment goes in the prompt the reader loads then (its skill or command), never in an always-loaded file.
+- `protocol.md` and `glossary.md` hold only what any session may need; a moment only one skill or command reaches (dispatcher, lead, brainstormer) is owned by that skill, and the protocol does not repeat its trigger.
+- Never state how or when a file is loaded, linked or built (session start, INDEX, symlinks); state only what the reader does or tells the user.
+- A `CLAUDE.md` line that restates a skill's trigger `description` is deleted and none is added: the skill already fires, and the line can create false exemptions.
+- A product prompt never cites a bank skill (`$MEMORY_BANK/skills/`) by name or path: the bank changes per user and curate rewrites it; system and framework skills may be cited. A bank skill whose steps a prompt needs moves into that prompt.
+
+### References
+- An agent file names the owner sections it receives, never restates them; adding a section updates that list in the same commit.
+- A step that needs a reference file's content says `Read <file>` at that step or earlier in the same section; naming the file ("per `X`", "format in `X`") loads nothing. Moving content into a reference file: give every moment that uses it a `Read` before the move lands.
+
+### Editing
 - Add a sentence only if it changes what the reader does; rationale and history stay out (they go to the log or proposal).
 - Adding to `prompts/protocol/protocol.md` or `prompts/protocol/glossary.md`: run `node bin/bank.mjs check`: the session-start load stays under the context limit (no `warn: context session` line).
 
