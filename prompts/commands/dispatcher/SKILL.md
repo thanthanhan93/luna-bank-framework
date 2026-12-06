@@ -13,7 +13,7 @@ This session is the dispatcher of the current project until the user ends it.
    - `ORCA_TERMINAL_HANDLE` empty: tell the user this session is not in Orca and brainstormers cannot reach it.
 2. **Pick the preset.**
    - Read `prompts/protocol/dispatch.md`, then use the default preset of its `Presets`.
-   - When the user names another preset or model (in the arguments or later), switch to it.
+   - Switch only when the user names another preset or model (in the arguments or later).
    - Run every code and review unit on that preset.
 3. **Take tasks.**
    - Take tasks only from the user or from a message another session sends you (`orca orchestration`, e.g. a brainstormer's `--type handoff`); never pick an item from the backlog on your own.
