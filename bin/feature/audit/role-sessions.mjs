@@ -40,6 +40,7 @@ function resolveTranscript(sid, idx) {
 
 /** @param {string} bank */
 function readOpencodeHandleLinks(bank) {
+  /** @type {{ sid: string, handle: string }[]} */
   const links = [];
   const dir = sessionHandleDir(bank);
   let files = [];
@@ -95,6 +96,7 @@ export function mapRoleSessions(bank = BANK, { claudeRoot = claudeProjectsDir(),
     if (entry) add(entry.role, sid, 'session-handles', 'opencode');
   }
 
+  /** @type {string[]} */
   let projects = [];
   try {
     projects = readdirSync(rolesDir(bank), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name);

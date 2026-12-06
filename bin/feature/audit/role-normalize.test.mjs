@@ -113,7 +113,7 @@ test('normalizeSession: opencode db reads session_message + session_part with ex
   assert.equal(got.toolCalls[1].name, 'Bash');
   assert.equal(got.toolCalls[1].exit, 0);
   assert.equal(got.toolCalls[1].afterTurn, 1);
-  assert.match(got.toolCalls[1].output, /updated todo: lbf-116-fix-sidebar-test-timer/);
+  assert.match(got.toolCalls[1].output ?? '', /updated todo: lbf-116-fix-sidebar-test-timer/);
   assert.equal(got.toolCalls[1].args.segments[0].argv[0], 'node');
   assert.equal(got.toolCalls[2].name, 'Bash');
   assert.equal(got.toolCalls[2].args.argv[0], 'orca');

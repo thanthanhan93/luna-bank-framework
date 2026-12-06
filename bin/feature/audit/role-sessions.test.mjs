@@ -7,6 +7,7 @@ import { tmp } from '../../testkit.mjs';
 import { writeDispatcherRegistration, writeRoleEntry, writeSessionHandle } from '../../entity/role-map.mjs';
 import { mapRoleSessions } from './role-sessions.mjs';
 
+/** @param {string} dbPath @param {Array<{ id: string, parentId?: string | null, dir?: string, title?: string }>} rows */
 function makeOpencodeDb(dbPath, rows) {
   const db = new DatabaseSync(dbPath);
   db.exec(`
@@ -27,6 +28,7 @@ function makeOpencodeDb(dbPath, rows) {
   db.close();
 }
 
+/** @param {string} agyRoot @param {Array<{ id: string, parent?: string, title?: string, agentName?: string }>} rows */
 function makeAgyDb(agyRoot, rows) {
   mkdirSync(join(agyRoot, 'brain'), { recursive: true });
   const db = new DatabaseSync(join(agyRoot, 'conversation_summaries.db'));

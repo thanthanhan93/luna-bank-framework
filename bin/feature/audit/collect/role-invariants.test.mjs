@@ -7,6 +7,7 @@ import { tmp } from '../../../testkit.mjs';
 import { writeDispatcherRegistration, writeRoleEntry, writeSessionHandle } from '../../../entity/role-map.mjs';
 import collector from './role-invariants.mjs';
 
+/** @param {string} agyRoot @param {Array<{ id: string, parent?: string, title?: string, agentName?: string }>} rows */
 function makeAgyDb(agyRoot, rows) {
   mkdirSync(join(agyRoot, 'brain'), { recursive: true });
   const db = new DatabaseSync(join(agyRoot, 'conversation_summaries.db'));
