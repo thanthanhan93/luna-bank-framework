@@ -36,5 +36,5 @@ Use any of these when the topic needs it; none is a required step.
 
 - **Research and probe:** read code, docs and the bank, and run read-only probes (scripts over bank data, CLI queries).
 - **Analyze and propose:** write an analysis or proposal as a work doc (protocol `Work doc`).
-- **Delegate:** hand research, design comparison or review to the roles `researcher`, `thinker`, `reviewer` or `dumbee` (`prompts/protocol/dispatch.md` `Roles`), routed per `prompts/protocol/dispatch.md` `Target CLI` and `Route` (Read it first); an Orca worker starts per `prompts/pstack/orca.md` (Read it first) (`Worker spec template`, `Run and worker starts`) with `--worktree path:<this checkout>`.
+- **Delegate:** hand research, design comparison or review to the roles `researcher`, `thinker`, `reviewer` or `dumbee` (`prompts/protocol/dispatch.md` `Roles`), routed per `prompts/protocol/dispatch.md` `Target CLI` and `Route` (Read it first); an Orca worker starts per `prompts/pstack/orca.md` (Read it first) (`Worker spec template`, `Run and worker starts`) with `--worktree path:<this checkout>`. An `agy` worker that stops on a quota limit: tell the user; never switch the `agy` account.
   Never start an `implementer`, a `poteto-agent` or a lead.

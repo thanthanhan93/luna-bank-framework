@@ -20,7 +20,7 @@ Orchestration decisions have one owner, the bank protocol; every other layer eit
 | Layer | Files | Owns | Never owns |
 |-|-|-|-|
 | pstack | the plugin, pinned by `prompts/pstack/version` | playbook flow and its quality | bank-specific routing; we never fork it or edit its skills |
-| Adapter | `prompts/pstack/bank.md`, `prompts/pstack/orca.md` | replacing a pstack step's wording (`Replace`/`In`) so the step points to the protocol; Orca mechanics (flags per CLI, worker spec, role registration, quota) | any routing or model decision |
+| Adapter | `prompts/pstack/bank.md`, `prompts/pstack/orca.md` | replacing a pstack step's wording (`Replace`/`In`) so the step points to the protocol; Orca mechanics (flags per CLI, worker spec, role registration, quota) | any routing or model decision; a command role's steps (dispatcher, lead, brainstormer: `prompts/commands/`) |
 | Model data | `prompts/pstack/models.md`, rendered into the pstack sheets by `bank setup` | model per pstack role and CLI, effort ladders, `default effort`, `session hook` | rules for choosing |
 | Protocol | `prompts/protocol/protocol.md` `## Dispatch` plus a dispatch reference in `${BANK_REF}` | presets, the role registry, target CLI, subagent or Orca session, starting model, the evidence a deviation needs | model data |
 | Role | `prompts/agents/*.md` | how one role works and judges | orchestration steps; a dispatching role (lead) points to the protocol |
