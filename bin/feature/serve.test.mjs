@@ -41,6 +41,7 @@ const GLOBAL_KEYS = ['document', 'window', 'localStorage', 'location', 'history'
 /** @type {Map<string, PropertyDescriptor | undefined>} */
 const BASELINE_GLOBALS = new Map(GLOBAL_KEYS.map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
 const restoreGlobals = () => {
+  uiKanbanSidebar.stopQuestionsPoll();
   for (const [k, desc] of BASELINE_GLOBALS) {
     if (desc) Object.defineProperty(globalThis, k, desc);
     else Reflect.deleteProperty(globalThis, k);
@@ -3879,4 +3880,40 @@ test('serve: served ui/index.html markup has no inline on<event>= attributes', a
   const servedHtml = await res.text();
   const markup = servedHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
   assert.equal(/ on[a-z]+=/i.test(markup), false, 'served ui/index.html markup has no inline on<event>= attributes');
+});
+
+test('ui: kanban sidebar poll timer is cleared on DOM cleanup', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/backlog/item.md', '---\nkey: LBF-116\ncreated: 2026-12-05\nkind: fix\nstatus: ready\n---\n# Item\nIntent: test\n');
+
+  const active = new Set();
+  const origSetInterval = globalThis.setInterval;
+  const origClearInterval = globalThis.clearInterval;
+  let dom;
+  try {
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
+    await dom.settled();
+
+    /** @type {any} */ (globalThis).setInterval = () => {
+      const handle = { unref() {} };
+      active.add(handle);
+      return handle;
+    };
+    /** @type {any} */ (globalThis).clearInterval = (/** @type {unknown} */ handle) => {
+      active.delete(handle);
+    };
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    assert.equal(active.size, 1, 'kanban sidebar schedules a poll interval');
+
+    await dom.dispose();
+    dom = undefined;
+    assert.equal(active.size, 0, 'DOM cleanup clears the kanban sidebar poll interval');
+  } finally {
+    globalThis.setInterval = origSetInterval;
+    globalThis.clearInterval = origClearInterval;
+    await dom?.dispose();
+  }
 });
