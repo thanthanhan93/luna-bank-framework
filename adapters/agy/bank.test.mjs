@@ -215,7 +215,7 @@ test('PostToolUse invoke_subagent and child Stop record dispatch and unit:done l
   const led = spawnBank(['ledger', '--project', 'agy-ledger'], { env: { ...baseEnv, MEMORY_BANK: bank }, cwd: repo });
   assert.equal(led.status, 0, led.stderr);
   assert.match(led.stdout, /agy\s+d603e46f\s+\?\s+research\s+-\s+dispatch\s+via=subagent role=research model=flash_lite/);
-  assert.match(led.stdout, /agy\s+f11d454f\s+\?\s+research\s+-\s+unit:done\s+child=f11d454f/);
+  assert.match(led.stdout, /agy\s+f11d454f\s+\?\s+\?\s+-\s+unit:done\s+child=f11d454f/);
 });
 
 test('bot home SessionStart: Reviewer bot gets subagent group and writes no stub; Dispatcher/Brainstormer bots get context: list; checkout keeps main set', async () => {

@@ -228,7 +228,7 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
     return info;
   };
 
-  /** @type {Map<string, { role: string, cli: string, model: string, t: string, terminal: string, session: string }>} */
+  /** @type {Map<string, { role: string, cli: string, model: string, t: string, terminal: string }>} */
   const metaByDispatch = new Map();
   const subagentDispatches = [];
   const subagentDones = [];
@@ -239,8 +239,7 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
         cli: String(row.meta.target_cli || row.cli || '?'),
         model: String(row.meta.model || ''),
         t: String(row.t || ''),
-        terminal: String(row.meta.terminal || (row.actor && row.actor !== '?' ? row.actor : '') || ''),
-        session: String(row.session || ''),
+        terminal: String(row.meta.terminal || ''),
       });
     } else if (row.meta?.via === 'subagent') {
       if (row.action === 'dispatch') subagentDispatches.push(row);
@@ -310,31 +309,44 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
 
   /** @type {Map<string, any>} */
   const leadByTerminal = new Map();
-  /** @type {Map<string, any>} */
-  const leadBySession = new Map();
   for (const { w } of depthOne) {
     const rootId = rootByMember.get(w.dispatchId) || w.dispatchId;
     const lead = leadsById.get(rootId);
     if (!lead) continue;
     const meta = metaByDispatch.get(w.dispatchId);
-    const term = meta?.terminal || (typeof w.terminal === 'string' ? w.terminal : '');
+    const term = (typeof w.terminal === 'string' && w.terminal) || meta?.terminal || '';
     if (term && !leadByTerminal.has(term)) leadByTerminal.set(term, lead);
-    if (meta?.session && !leadBySession.has(meta.session)) leadBySession.set(meta.session, lead);
   }
 
-  const subagentRuns = subagentDispatches.map((disp, idx) => ({ disp, idx, done: /** @type {any} */ (null) }));
+  /** @type {Array<{ disp: any, idx: number, done: any }>} */
+  const subagentRuns = [];
+  /** @type {Map<string, number>} */
+  const runIdxByChild = new Map();
+  for (let idx = 0; idx < subagentDispatches.length; idx++) {
+    const disp = subagentDispatches[idx];
+    const cs = disp.meta?.child_session;
+    if (cs) {
+      const existingIdx = runIdxByChild.get(cs);
+      if (existingIdx !== undefined) {
+        subagentRuns[existingIdx].disp = disp;
+        continue;
+      }
+      runIdxByChild.set(cs, subagentRuns.length);
+    }
+    subagentRuns.push({ disp, idx, done: null });
+  }
   for (const done of subagentDones) {
     const cs = done.meta?.child_session;
     let match = cs ? subagentRuns.findLast(r => !r.done && r.disp.meta?.child_session === cs) : undefined;
-    if (!match) {
-      match = subagentRuns.findLast(r => !r.done && r.disp.cli === done.cli && r.disp.actor === done.actor);
+    if (!match && done.actor && done.actor !== '?') {
+      match = subagentRuns.findLast(r => !r.done && !r.disp.meta?.child_session && r.disp.cli === done.cli && r.disp.actor === done.actor);
     }
     if (match) match.done = done;
   }
 
   for (const { disp, idx, done } of subagentRuns) {
     const actor = disp.actor && disp.actor !== '?' ? String(disp.actor) : '';
-    const lead = (actor && leadByTerminal.get(actor)) || (disp.session && leadBySession.get(disp.session)) || null;
+    const lead = actor ? (leadByTerminal.get(actor) || null) : null;
     if (!lead) continue;
     const startMs = parseTimestampMs(disp.t);
     const completedMs = done ? parseTimestampMs(done.t) : null;

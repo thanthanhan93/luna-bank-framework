@@ -704,15 +704,14 @@ test('orca worker-start with --worktree current resolves to cwd even when a curr
   assert.equal(readRoleEntry('term_cur_2', bank)?.role, 'reviewer');
 });
 
-test('claude SubagentStart records dispatch, PostToolUse skips duplicate, and SubagentStop inherits role and item', (t) => {
+test('claude SubagentStart records dispatch, PostToolUse appends enriched dispatch, and SubagentStop inherits enriched role and item', (t) => {
   const { bank, wt, proj, env } = makeSandbox(t);
   assert.equal(runHook('claude', {
     hook_event_name: 'SubagentStart',
     session_id: 'parent-ss-1',
     cwd: wt,
     agent_id: 'child-ss-1',
-    agent_type: 'implementer',
-    model: 'sonnet',
+    agent_type: 'general-purpose',
   }, { cwd: wt, env }).status, 0);
 
   assert.equal(runHook('claude', {
@@ -720,8 +719,8 @@ test('claude SubagentStart records dispatch, PostToolUse skips duplicate, and Su
     session_id: 'parent-ss-1',
     cwd: wt,
     tool_name: 'Agent',
-    tool_input: { subagent_type: 'implementer', model: 'sonnet', prompt: 'do work' },
-    tool_response: { agentId: 'child-ss-1', status: 'completed' },
+    tool_input: { subagent_type: 'general-purpose', model: 'sonnet', effort: 'high', prompt: 'Read prompts/agents/implementer.md' },
+    tool_response: { agentId: 'child-ss-1', resolvedModel: 'claude-sonnet-4-6', status: 'completed' },
   }, { cwd: wt, env }).status, 0);
 
   execFileSync('git', ['checkout', '-q', '-b', 'unclaimed-branch'], { cwd: wt });
@@ -735,17 +734,51 @@ test('claude SubagentStart records dispatch, PostToolUse skips duplicate, and Su
   }, { cwd: wt, env }).status, 0);
 
   const rows = readActions({ project: proj, bank });
-  assert.equal(rows.length, 2);
+  assert.equal(rows.length, 3);
   assert.equal(rows[0].action, 'dispatch');
-  assert.equal(rows[0].session, 'parent-ss-1');
-  assert.equal(rows[0].role, 'implementer');
-  assert.equal(rows[0].item, 'feat-ledger');
+  assert.equal(rows[0].role, 'subagent');
+  assert.equal(rows[0].meta.model, null);
   assert.equal(rows[0].meta.child_session, 'child-ss-1');
 
-  assert.equal(rows[1].action, 'unit:done');
+  assert.equal(rows[1].action, 'dispatch');
   assert.equal(rows[1].session, 'parent-ss-1');
   assert.equal(rows[1].role, 'implementer');
   assert.equal(rows[1].item, 'feat-ledger');
   assert.equal(rows[1].meta.child_session, 'child-ss-1');
-  assert.equal(rows[1].meta.status, 'stopped');
+  assert.equal(rows[1].meta.model, 'sonnet');
+  assert.equal(rows[1].meta.resolved_model, 'claude-sonnet-4-6');
+  assert.equal(rows[1].meta.effort, 'high');
+
+  assert.equal(rows[2].action, 'unit:done');
+  assert.equal(rows[2].session, 'parent-ss-1');
+  assert.equal(rows[2].role, 'implementer');
+  assert.equal(rows[2].item, 'feat-ledger');
+  assert.equal(rows[2].meta.child_session, 'child-ss-1');
+  assert.equal(rows[2].meta.status, 'stopped');
+});
+
+test('matchSubagentDispatch legacy fallback ignores child_session dispatches and ? actors', (t) => {
+  const { bank, wt, proj, env } = makeSandbox(t);
+  assert.equal(runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'parent-conc-1',
+    cwd: wt,
+    tool_name: 'Agent',
+    tool_input: { subagent_type: 'implementer', model: 'sonnet', prompt: 'do work' },
+    tool_response: { agentId: 'child-with-id', status: 'async_launched' },
+  }, { cwd: wt, env: { ...env, ORCA_TERMINAL_HANDLE: 'term_conc_1' } }).status, 0);
+
+  assert.equal(runHook('claude', {
+    hook_event_name: 'SubagentStop',
+    session_id: 'parent-conc-1',
+    cwd: wt,
+    agent_id: '',
+    agent_type: '',
+    last_assistant_message: 'Done',
+  }, { cwd: wt, env: { ...env, ORCA_TERMINAL_HANDLE: 'term_conc_1' } }).status, 0);
+
+  const rows = readActions({ project: proj, bank });
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].action, 'unit:done');
+  assert.equal(rows[1].role, '?');
 });

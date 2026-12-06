@@ -166,13 +166,6 @@ function handleSubagentDispatch(event, { bank, cwd, env, cli }) {
   const input = event.tool_input ?? {};
   const resp = event.tool_response && typeof event.tool_response === 'object' ? event.tool_response : {};
   const childSession = resp.agentId ?? resp.sessionID ?? resp.metadata?.sessionID ?? resp.output?.sessionID ?? null;
-  if (childSession) {
-    const proj = project(cwd);
-    if (proj) {
-      const existing = readActions({ project: proj, session: event.session_id || '', bank });
-      if (existing.some(r => r.action === 'dispatch' && r.meta?.via === 'subagent' && r.meta?.child_session === childSession)) return;
-    }
-  }
   const rawType = input.subagent_type ?? input.type_name ?? input.agent ?? input.role ?? '';
   let role = normalizeRole(rawType);
   if (role === '?' || role === 'subagent') {
@@ -414,15 +407,14 @@ function matchSubagentDispatch(rows, { cli, actor, childSession }) {
       if (r.action === 'dispatch' && r.meta?.via === 'subagent' && r.meta?.child_session === childSession) return r;
     }
   }
+  if (!actor || actor === '?') return null;
   /** @type {Array<Record<string, any>>} */
   const unmatched = [];
   for (const r of rows) {
     if (r.action === 'dispatch' && r.meta?.via === 'subagent') {
-      unmatched.push(r);
-    } else if (r.action === 'unit:done' && r.meta?.via === 'subagent') {
-      const cs = r.meta?.child_session;
-      let idx = cs ? unmatched.findLastIndex(d => d.meta?.child_session === cs) : -1;
-      if (idx === -1) idx = unmatched.findLastIndex(d => d.cli === r.cli && d.actor === r.actor);
+      if (!r.meta?.child_session) unmatched.push(r);
+    } else if (r.action === 'unit:done' && r.meta?.via === 'subagent' && !r.meta?.child_session && r.actor && r.actor !== '?') {
+      const idx = unmatched.findLastIndex(d => d.cli === r.cli && d.actor === r.actor);
       if (idx !== -1) unmatched.splice(idx, 1);
     }
   }
