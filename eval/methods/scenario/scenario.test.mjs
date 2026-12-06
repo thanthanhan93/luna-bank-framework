@@ -307,3 +307,52 @@ test('D6 case (dispatcher-moves-pr-to-review) passes with status review and fail
   assert.equal(failRes.pass, false);
   assert.ok(failRes.violations.some((v) => v.invariant === 'D6'));
 });
+
+test('runScenario records a failed sample and finishes remaining cases when one sample throws', async () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'eval-scen-err-'));
+  try {
+    const suiteDir = join(tmp, 'suite');
+    const resultsDir = join(tmp, 'results');
+    mkdirSync(join(suiteDir, 'lead'), { recursive: true });
+    writeFileSync(join(suiteDir, 'lead', 'c1.mjs'), `export default {
+      id: 'c1-throws',
+      role: 'lead',
+      invariant: 'L2',
+      kickoff: 'go1',
+      fixture: { items: {}, repo: {} },
+      stubs: {},
+      checks: [{ replyMatches: /ok/ }],
+    };\n`);
+    writeFileSync(join(suiteDir, 'lead', 'c2.mjs'), `export default {
+      id: 'c2-passes',
+      role: 'lead',
+      invariant: 'L2',
+      kickoff: 'go2',
+      fixture: { items: {}, repo: {} },
+      stubs: {},
+      checks: [{ replyMatches: /ok/ }],
+    };\n`);
+
+    const res = await runScenario({
+      argv: ['--jobs', '1'],
+      suiteDir,
+      checkoutRoot: process.cwd(),
+      resultsBaseDir: resultsDir,
+      runner: async ({ prompt }) => {
+        if (prompt === 'go1') throw new Error('boom in sample 1');
+        return { isError: false, reply: 'ok', cost: null, costUnknown: true, usage: { input_tokens: 10, output_tokens: 5 }, edits: [], calls: [] };
+      },
+    });
+
+    assert.equal(res.ok, false);
+    assert.equal(res.results.length, 2);
+    assert.equal(res.results[0].id, 'c1-throws');
+    assert.equal(res.results[0].pass, false);
+    assert.equal(res.results[0].isError, true);
+    assert.equal(res.results[1].id, 'c2-passes');
+    assert.equal(res.results[1].pass, true);
+    assert.ok(existsSync(res.reportFile));
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});

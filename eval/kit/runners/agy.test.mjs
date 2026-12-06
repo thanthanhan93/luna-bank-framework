@@ -67,6 +67,36 @@ test('parseAgyStream marks missing result or non-SUCCESS status as isError', () 
   assert.equal(parseAgyStream(JSON.stringify({ event: 'result', result: { status: 'ERROR', response: 'fail' } })).isError, true);
 });
 
+test('parseAgyStream surfaces usage tokens and marks costUnknown when no USD cost is present', () => {
+  const fixture = JSON.stringify({
+    event: 'result',
+    result: {
+      conversation_id: 'conv-usage',
+      status: 'SUCCESS',
+      response: 'ok',
+      usage: {
+        input_tokens: 25927,
+        output_tokens: 254,
+        thinking_tokens: 102,
+        cache_read_tokens: 21580,
+        total_tokens: 26181,
+      },
+    },
+  });
+
+  const parsed = parseAgyStream(fixture);
+  assert.equal(parsed.isError, false);
+  assert.equal(parsed.cost, null);
+  assert.equal(parsed.costUnknown, true);
+  assert.deepEqual(parsed.usage, {
+    input_tokens: 25927,
+    output_tokens: 254,
+    thinking_tokens: 102,
+    cache_read_tokens: 21580,
+    total_tokens: 26181,
+  });
+});
+
 test('agyEnvAllowlist keeps real HOME, sets MEMORY_BANK, and drops ORCA_* vars', () => {
   const env = agyEnvAllowlist({
     baseEnv: {
