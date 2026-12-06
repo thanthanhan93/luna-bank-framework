@@ -1,5 +1,5 @@
 eval/results/
-eval/ab/*/results/
+eval/suites/*/results/
 .env
 .DS_Store
 

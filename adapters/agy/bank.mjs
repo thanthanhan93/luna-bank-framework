@@ -75,6 +75,22 @@ function hasUserInput(input) {
 
 const isChild = input => input.lastUserInput === '' && !hasUserInput(input);
 
+function readChildSummary(conversationId) {
+  const dbPath = join(agyDir(), 'conversation_summaries.db');
+  if (!conversationId || !existsSync(dbPath)) return null;
+  let db;
+  try {
+    const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+    db = new DatabaseSync(dbPath, { readOnly: true });
+    const row = db.prepare('SELECT parent_conversation_id, agent_name FROM conversation_summaries WHERE conversation_id = ?').get(conversationId);
+    if (!row) return null;
+    return {
+      parent: typeof row.parent_conversation_id === 'string' && row.parent_conversation_id ? row.parent_conversation_id : null,
+      agent: typeof row.agent_name === 'string' && row.agent_name ? row.agent_name : null,
+    };
+  } catch { return null; } finally { try { db?.close(); } catch {} }
+}
+
 const TOOLS = { run_command: 'Bash', read_file: 'Read', write_file: 'Write', edit_file: 'Edit', invoke_subagent: 'Agent' };
 const snake = k => k.replace(/[A-Z]/g, (c, i) => (i ? '_' : '') + c.toLowerCase());
 const RENAME = { command_line: 'command', path: 'file_path', replacement: 'new_string', target: 'old_string' };
@@ -141,8 +157,13 @@ const HANDLERS = {
     }
     return {};
   },
-  async Stop({ run, input }) {
+  async Stop({ run, ev, input }) {
     if (isChild(input)) {
+      const info = readChildSummary(input.conversationId);
+      ev.hook_event_name = 'SubagentStop';
+      ev.agent_id = input.conversationId;
+      if (info?.parent) ev.session_id = info.parent;
+      if (info?.agent) ev.agent_type = info.agent;
       await run('ledger-hook', '--cli', 'agy');
       return null;
     }

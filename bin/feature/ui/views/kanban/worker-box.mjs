@@ -13,6 +13,7 @@ import {
 /**
  * @typedef {{
  *   isRetry?: boolean,
+ *   isSubagent?: boolean,
  *   state?: string,
  *   num?: string,
  *   cli?: string,
@@ -80,11 +81,12 @@ export function workerBoxEl(lead, cardKey = '') {
   list.onclick = (e) => e.stopPropagation();
   list.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
   for (const r of rows) {
-    const row = el('div', null, 'wrow' + (r.isRetry ? ' is-retry' : '') + (WORKER_FAIL_STATES.has(r.state ?? '') ? ' is-fail' : ''));
+    const row = el('div', null, 'wrow' + (r.isRetry ? ' is-retry' : '') + (r.isSubagent ? ' is-subagent' : '') + (WORKER_FAIL_STATES.has(r.state ?? '') ? ' is-fail' : ''));
     const l1 = el('div', null, 'wrow-l1');
     const l1Left = el('span', null, 'wrow-l1-left');
     if (r.num) l1Left.append(el('span', r.num, 'w-num'));
     l1Left.append(el('span', r.cli || '?', 'w-cli'), el('span', r.role || '?', 'w-role'));
+    if (r.isSubagent) l1Left.append(el('span', 'in-session', 'w-sub'));
     const res = workerRowResult(r);
     const l1Right = el('span', null, 'wrow-l1-right');
     if (r.followUps && r.followUps > 0) {

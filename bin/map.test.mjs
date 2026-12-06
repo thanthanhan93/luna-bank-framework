@@ -80,7 +80,7 @@ const walkFiles = (dir, accept) => {
   const out = [];
   for (const e of readdirSync(resolve(root, dir), { withFileTypes: true })) {
     const rel = `${dir}/${e.name}`;
-    if (e.isDirectory()) out.push(...walkFiles(rel, accept));
+    if (e.isDirectory() && e.name !== 'fixtures') out.push(...walkFiles(rel, accept));
     else if (accept(rel, e.name)) out.push(rel);
   }
   return out;

@@ -6,18 +6,18 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const CASES = [
-  { test: 'bin/infra/frontmatter.test.mjs', broken: 'eval/fixtures/broken-parsers/frontmatter-parse.mjs' },
-  { test: 'bin/infra/frontmatter.test.mjs', broken: 'eval/fixtures/broken-parsers/frontmatter-setfm.mjs' },
-  { test: 'bin/infra/frontmatter.test.mjs', broken: 'eval/fixtures/broken-parsers/frontmatter-body.mjs' },
-  { test: 'bin/infra/shell-parse.test.mjs', broken: 'eval/fixtures/broken-parsers/shell-parse-argv.mjs' },
-  { test: 'bin/infra/shell-parse.test.mjs', broken: 'eval/fixtures/broken-parsers/shell-parse-flags.mjs' },
-  { test: 'bin/infra/shell-parse.test.mjs', broken: 'eval/fixtures/broken-parsers/shell-parse-heredoc.mjs' },
-  { test: 'bin/infra/shell-parse.test.mjs', broken: 'eval/fixtures/broken-parsers/shell-parse-ops.mjs' },
-  { test: 'bin/entity/run.test.mjs', broken: 'eval/fixtures/broken-parsers/run-project.mjs' },
-  { test: 'bin/entity/run.test.mjs', broken: 'eval/fixtures/broken-parsers/run-re.mjs' },
-  { test: 'bin/entity/run.test.mjs', broken: 'eval/fixtures/broken-parsers/run-date.mjs' },
-  { test: 'bin/entity/backlog.test.mjs', broken: 'eval/fixtures/broken-parsers/backlog-slug-idem.mjs' },
-  { test: 'bin/entity/backlog.test.mjs', broken: 'eval/fixtures/broken-parsers/backlog-slug-len.mjs' },
+  { test: 'bin/infra/frontmatter.test.mjs', broken: 'tools/fixtures/broken-parsers/frontmatter-parse.mjs' },
+  { test: 'bin/infra/frontmatter.test.mjs', broken: 'tools/fixtures/broken-parsers/frontmatter-setfm.mjs' },
+  { test: 'bin/infra/frontmatter.test.mjs', broken: 'tools/fixtures/broken-parsers/frontmatter-body.mjs' },
+  { test: 'bin/infra/shell-parse.test.mjs', broken: 'tools/fixtures/broken-parsers/shell-parse-argv.mjs' },
+  { test: 'bin/infra/shell-parse.test.mjs', broken: 'tools/fixtures/broken-parsers/shell-parse-flags.mjs' },
+  { test: 'bin/infra/shell-parse.test.mjs', broken: 'tools/fixtures/broken-parsers/shell-parse-heredoc.mjs' },
+  { test: 'bin/infra/shell-parse.test.mjs', broken: 'tools/fixtures/broken-parsers/shell-parse-ops.mjs' },
+  { test: 'bin/entity/run.test.mjs', broken: 'tools/fixtures/broken-parsers/run-project.mjs' },
+  { test: 'bin/entity/run.test.mjs', broken: 'tools/fixtures/broken-parsers/run-re.mjs' },
+  { test: 'bin/entity/run.test.mjs', broken: 'tools/fixtures/broken-parsers/run-date.mjs' },
+  { test: 'bin/entity/backlog.test.mjs', broken: 'tools/fixtures/broken-parsers/backlog-slug-idem.mjs' },
+  { test: 'bin/entity/backlog.test.mjs', broken: 'tools/fixtures/broken-parsers/backlog-slug-len.mjs' },
 ];
 
 const EXPECTED_PROPS = [

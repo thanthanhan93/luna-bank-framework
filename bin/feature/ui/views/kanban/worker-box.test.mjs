@@ -168,3 +168,26 @@ test('workerBoxEl renders follow-up mark ↻N beside result (hidden at 0) and fl
   assert.match(fu2.title, /1 follow-up turn/i);
   assert.equal(rows[2].classList.contains('is-retry'), false);
 });
+
+test('workerBoxEl renders is-subagent class and in-session mark only on subagent rows', () => {
+  kb.openWorkerBoxes = new Set();
+  const startedAt = '2026-12-06T10:00:00.000Z';
+  const lead = {
+    cli: 'claude',
+    role: 'lead',
+    state: 'running',
+    dispatchId: 'd-sub-mark',
+    rows: [
+      { num: '1.', cli: 'claude', role: 'lead', state: 'running', liveness: 'live', startedAt, runMs: 60_000 },
+      { num: '2.', cli: 'claude', role: 'explore', state: 'succeeded', isSubagent: true, startedAt, runMs: 15_000 },
+    ],
+  };
+
+  const box = /** @type {any} */ (workerBoxEl(lead, 'work/p/backlog/sub.md'));
+  const rows = box.querySelectorAll('.wrow');
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].classList.contains('is-subagent'), false);
+  assert.equal(rows[0].querySelector('.w-sub'), null);
+  assert.equal(rows[1].classList.contains('is-subagent'), true);
+  assert.equal(rows[1].querySelector('.w-sub')?.textContent, 'in-session');
+});
