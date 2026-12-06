@@ -2,7 +2,7 @@
 // The cap table is duplicated from tool-cap-block and tool-cap-warn on purpose (a guard folder is copied alone); each test pins it.
 // Imports node: builtins only.
 const CAPS = { critic: 50, 'luna-bank:critic': 50, researcher: 50, Explore: 50, implementer: 60, 'general-purpose': 80, 'curate-drafter': 60, 'curate-writer': 100 };
-const DEFAULT_CAP = 60;
+const DEFAULT_CAP = 120;
 const valid = n => Number.isInteger(n) && n > 0;
 
 const capFor = type => {
