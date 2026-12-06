@@ -57,4 +57,5 @@ export const MEASURES = [
   { name: 'tokens-by-role-week', load: () => import('./measure/tokens-by-role-week.mjs') },
   { name: 'unit-minutes-by-role', load: () => import('./measure/unit-minutes-by-role.mjs') },
   { name: 'silent-exits-by-role', load: () => import('./measure/silent-exits-by-role.mjs') },
+  { name: 'role-invariants', load: () => import('./measure/role-invariants.mjs') },
 ];

@@ -1,5 +1,5 @@
 // agy session source for the log stub and log-sweep: conversation_summaries.db and brain transcript JSONL -> normalized records. Used by: bin/feature/log-stub.mjs, bin/feature/log-sweep.mjs
-import { closeSync, copyFileSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, statSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +7,7 @@ import { cfg } from '../infra/config.mjs';
 
 const AGY_SESSION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/;
 const CHUNK = 64 * 1024;
-const agyDir = () => cfg('paths.agy_dir') || join(homedir(), '.gemini', 'antigravity-cli');
+export const agyDir = () => cfg('paths.agy_dir') || join(homedir(), '.gemini', 'antigravity-cli');
 
 export const SWEEP_EVENT = 'agy sweep';
 export const idOf = sid => String(sid).slice(0, 8);
@@ -117,8 +117,10 @@ function normalizeTranscript(raw) {
       const callId = pendingIds.shift();
       const isError = step.status === 'ERROR' || Boolean(step.error);
       const content = step.error ? String(step.error) : String(step.content ?? '');
+      const exitMatch = /\bCommand exited with code (\d+)\b/.exec(content);
+      const exit = exitMatch ? Number(exitMatch[1]) : (isError ? 1 : step.status === 'DONE' ? 0 : null);
       if (callId || isError) {
-        records.push({ type: 'assistant', timestamp, _l, message: { content: [{ type: 'tool_result', ...(callId ? { tool_use_id: callId } : {}), is_error: isError, content }] } });
+        records.push({ type: 'assistant', timestamp, _l, message: { content: [{ type: 'tool_result', ...(callId ? { tool_use_id: callId } : {}), is_error: isError, exit, content }] } });
       } else if (timestamp) {
         records.push({ type: 'system', timestamp, _l });
       }
@@ -200,4 +202,57 @@ export function recentSessions(sinceMs, dir = agyDir()) {
     } catch {}
   }
   return out.sort((a, b) => b.mtimeMs - a.mtimeMs);
+}
+
+function logsTranscriptFull(logsDir) {
+  const full = join(logsDir, 'transcript_full.jsonl');
+  if (existsSync(full)) return full;
+  const short = join(logsDir, 'transcript.jsonl');
+  return existsSync(short) ? short : '';
+}
+
+function readSummaryMetaSync(dbPath) {
+  const copyDir = mkdtempSync(join(tmpdir(), 'agy-meta-'));
+  const copyDb = join(copyDir, 'conversation_summaries.db');
+  let h;
+  try {
+    copyFileSync(dbPath, copyDb);
+    for (const suffix of ['-wal', '-shm']) {
+      if (existsSync(dbPath + suffix)) copyFileSync(dbPath + suffix, copyDb + suffix);
+    }
+    h = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(copyDb, { readOnly: true });
+    try {
+      return h.prepare('SELECT conversation_id, parent_conversation_id, title, agent_name FROM conversation_summaries').all();
+    } catch {
+      return h.prepare('SELECT conversation_id, parent_conversation_id FROM conversation_summaries').all();
+    }
+  } catch { return []; } finally {
+    try { h?.close(); } catch {}
+    try { rmSync(copyDir, { recursive: true, force: true }); } catch {}
+  }
+}
+
+/** @param {string} [dir] */
+export function agySessionIndex(dir = agyDir()) {
+  const transcripts = new Map();
+  const titled = [];
+  if (!dir || !existsSync(dir)) return { transcripts, titled };
+  const brainDir = join(dir, 'brain');
+  try {
+    for (const entry of readdirSync(brainDir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !AGY_SESSION_ID_RE.test(entry.name)) continue;
+      const f = logsTranscriptFull(join(brainDir, entry.name, '.system_generated', 'logs'));
+      if (f) transcripts.set(entry.name, f);
+    }
+  } catch {}
+  const dbPath = join(dir, 'conversation_summaries.db');
+  if (existsSync(dbPath)) {
+    for (const r of readSummaryMetaSync(dbPath)) {
+      if (r.parent_conversation_id || typeof r.conversation_id !== 'string' || !AGY_SESSION_ID_RE.test(r.conversation_id)) continue;
+      const title = typeof r.title === 'string' ? r.title : '';
+      const agentName = typeof r.agent_name === 'string' ? r.agent_name : '';
+      if (title || agentName) titled.push({ sessionId: r.conversation_id, title, agentName });
+    }
+  }
+  return { transcripts, titled };
 }

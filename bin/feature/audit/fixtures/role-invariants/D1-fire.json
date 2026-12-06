@@ -1,0 +1,55 @@
+{
+  "_provenance": {
+    "invariant": "D1",
+    "expect": "fire",
+    "cli": "opencode",
+    "sessionId": "ses_dde2b8f52ffeXQ64Gbd84Jw5vP",
+    "source": "~/.local/share/opencode/opencode.db (session_message + session_part)",
+    "modified": "none (minimal verbatim cut)"
+  },
+  "role": "dispatcher",
+  "records": {
+    "messages": [
+      {
+        "id": "msg_2284e2bcb001lh2LnzBvv23ptL",
+        "seq": 5313,
+        "type": "assistant",
+        "time_created": 1795972541423,
+        "data": "{\"time\":{\"created\":1795972541423,\"firstToken\":1795972543066,\"streamed\":1795972546702,\"completed\":1795972547030},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-planner\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"c15954cb818e0c42d41ab3f1d17dda975bc2f3dc\",\"end\":\"c15954cb818e0c42d41ab3f1d17dda975bc2f3dc\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.0055908699999999995,\"tokens\":{\"input\":599,\"output\":803,\"reasoning\":0,\"cache\":{\"read\":169984,\"write\":0}}}"
+      },
+      {
+        "id": "msg_2284e41e7001IdRXvZ8tJ9NFXL",
+        "seq": 5325,
+        "type": "assistant",
+        "time_created": 1795972547090,
+        "data": "{\"time\":{\"created\":1795972547090,\"firstToken\":1795972549012,\"streamed\":1795972549451,\"completed\":1795972555636},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-planner\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"c15954cb818e0c42d41ab3f1d17dda975bc2f3dc\",\"end\":\"c15954cb818e0c42d41ab3f1d17dda975bc2f3dc\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.00531115,\"tokens\":{\"input\":929,\"output\":110,\"reasoning\":0,\"cache\":{\"read\":170560,\"write\":0}}}"
+      }
+    ],
+    "parts": [
+      {
+        "message_id": "msg_2284e2bcb001lh2LnzBvv23ptL",
+        "ordinal": 0,
+        "type": "tool",
+        "call_id": "chatcmpl-tool-802df558f73f8fe0",
+        "time_created": 1795972543066,
+        "data": "{\"type\":\"tool\",\"id\":\"chatcmpl-tool-802df558f73f8fe0\",\"name\":\"write\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"content\":\"Read /Users/than.an/.claude/plugins/cache/pstack-claude/pstack/0.9.155/skills/poteto-mode/worker.md before anything else.\\nRead /Users/than.an/workspace/luna-bank-framework/.worktrees/agy-subagent-bank-context/prompts/agents/implementer.md and act as that role.\\n\\nWork item agy-subagent-bank-context in this worktree (branch agy-subagent-bank-context off origin/main 177779cd). The item's Intent and ## Notes are the brief — read them with `bank backlog show agy-subagent-bank-context` and follow them exactly. Summary: adapters/agy invoke_subagent children get no bank context (adapter skips child SessionStart/Stop); fix so an agy child receives bank global rules, project rules and project skills (matching opencode's subagent group), while children keep skipping curate-bg/log-sweep/backlog-sync side effects. Done check: rerun the p5 probe (subagent asked for both sandbox markers) and it answers both; adapter test covers the child SessionStart fixture adapters/agy/fixtures/SessionStart-p4-child.json; hooks guide rows updated.\\n\\nFLOW NOTE (owner order 2026-11-29): the dispatcher runs the flow and the review — you implement only. Do NOT open the PR yourself unless your role instructions require it; report your commits + head SHA via worker_done and the dispatcher opens the PR and runs the independent review.\\n\\nOWNER ORDERS: NEVER merge; the owner merges. Do NOT move the item to done.\\n\",\"path\":\"/private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/opencode/spec-agy-subagent-bank-context.md\"},\"content\":[{\"type\":\"text\",\"text\":\"Created file successfully: /private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/opencode/spec-agy-subagent-bank-context.md\"}],\"metadata\":{\"truncated\":false}},\"time\":{\"created\":1795972543066,\"ran\":1795972546699,\"completed\":1795972547013}}"
+      },
+      {
+        "message_id": "msg_2284e2bcb001lh2LnzBvv23ptL",
+        "ordinal": 1,
+        "type": "tool",
+        "call_id": "chatcmpl-tool-8c92ede0d79ee642",
+        "time_created": 1795972544735,
+        "data": "{\"type\":\"tool\",\"id\":\"chatcmpl-tool-8c92ede0d79ee642\",\"name\":\"write\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"content\":\"Read /Users/than.an/.claude/plugins/cache/pstack-claude/pstack/0.9.155/skills/poteto-mode/worker.md before anything else.\\nRead /Users/than.an/workspace/luna-bank-framework/.worktrees/agy-headless-eval-recipe/prompts/agents/implementer.md and act as that role.\\n\\nWork item agy-headless-eval-recipe in this worktree (branch agy-headless-eval-recipe off origin/main 177779cd). The item's Intent and ## Notes are the brief — read them with `bank backlog show agy-headless-eval-recipe` and follow them exactly. Summary: add an `## agy` section to prompts/skills/evaluation/evaluate-prompt-change/references/headless-cli.md (recipe proven by the lead at /tmp/agy-sbx, agy 1.5.20: real HOME, sandbox MEMORY_BANK only, stream-json parse, unset ORCA_* unless workers needed, BANK_DUMP_EVENTS) naming agy -p and claude -p as peer runners chosen by budget (agy default, larger budget); state the known gaps (invoke_subagent children get no bank context until agy-subagent-bank-context lands; no PreCompact); update SKILL.md method rows that name only claude -p for model methods (Probe, Trigger, Live smoke).\\n\\nFLOW NOTE (owner order 2026-11-29): the dispatcher runs the flow and the review — you implement only. Do NOT open the PR yourself unless your role instructions require it; report your commits + head SHA via worker_done and the dispatcher opens the PR and runs the independent review. The owner reads this PR alone.\\n\\nOWNER ORDERS: NEVER merge; the owner merges. Do NOT move the item to done.\\n\",\"path\":\"/private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/opencode/spec-agy-headless-eval-recipe.md\"},\"content\":[{\"type\":\"text\",\"text\":\"Created file successfully: /private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/opencode/spec-agy-headless-eval-recipe.md\"}],\"metadata\":{\"truncated\":false}},\"time\":{\"created\":1795972544735,\"ran\":1795972546701,\"completed\":1795972547014}}"
+      },
+      {
+        "message_id": "msg_2284e41e7001IdRXvZ8tJ9NFXL",
+        "ordinal": 0,
+        "type": "tool",
+        "call_id": "chatcmpl-tool-b0b3b8969cb92f6a",
+        "time_created": 1795972549013,
+        "data": "{\"type\":\"tool\",\"id\":\"chatcmpl-tool-b0b3b8969cb92f6a\",\"name\":\"shell\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"orca orchestration worker-start --run run_7ace91ff8c5b --spec-file /private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/opencode/spec-agy-subagent-bank-context.md --agent antigravity --model gemini-4-neon-medium --worktree path:/Users/than.an/workspace/luna-bank-framework/.worktrees/agy-subagent-bank-context --json\"},\"content\":[{\"type\":\"text\",\"text\":\"{\\\"ok\\\":true,\\\"result\\\":{\\\"dispatchId\\\":\\\"ctx_e9c5d24a84ae\\\",\\\"taskId\\\":\\\"task_ae1117afadfd\\\",\\\"runId\\\":\\\"run_7ace91ff8c5b\\\",\\\"state\\\":\\\"ready\\\",\\\"agent\\\":\\\"antigravity\\\",\\\"model\\\":\\\"gemini-4-neon-medium\\\",\\\"mode\\\":\\\"terminal\\\",\\\"terminal\\\":\\\"term_d2838548-9629-4a08-9586-9023d5c15203\\\",\\\"workspace\\\":\\\"7da0331e-7bc8-4567-a166-302ce179b05d::/Users/than.an/workspace/luna-bank-framework/.worktrees/agy-subagent-bank-context\\\",\\\"next\\\":\\\"Orca wakes you when workers report; end your turn when you're done.\\\"}}\\n\"}],\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0}},\"time\":{\"created\":1795972549013,\"ran\":1795972549450,\"completed\":1795972555622}}"
+      }
+    ]
+  }
+}

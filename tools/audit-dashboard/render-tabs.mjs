@@ -466,9 +466,35 @@ export function renderOrchestrateTab(views, curWeek) {
   const noReworkPanel = renderSnapPanel(noRework, noRework.display.value !== null ? renderSBar([{ pct: nrPct, color: 'var(--c4)', label: `${nrPct.toFixed(1)}%` }, { pct: 100 - nrPct, color: 'var(--c3)', label: `${(100 - nrPct).toFixed(1)}%` }], []) : '');
   const fixPrsMergedPanel = renderTrendOrTile(byId.get('fix-prs-per-merged-pr'), curWeek, { kind: 'bar', wide: true });
   const roleMapPanel = renderTrendOrTile(byId.get('role-map-misses-per-week'), curWeek, { kind: 'bar', wide: true });
+  const riView = byId.get('role-invariants');
+  const riPrefix = `${riView.id}.`;
+  const riCheckedPrefix = `${riPrefix}checked.`;
+  const riCheckedRows = riView.latestRows
+    .filter(r => r.id.startsWith(riCheckedPrefix))
+    .map(r => {
+      const rest = r.id.slice(riCheckedPrefix.length);
+      const dot = rest.indexOf('.');
+      return { role: rest.slice(0, dot), cli: rest.slice(dot + 1), count: r.value ?? 0 };
+    });
+  const riViolationRows = riView.latestRows
+    .filter(r => r.id.startsWith(riPrefix) && !r.id.startsWith(riCheckedPrefix))
+    .map(r => {
+      const rest = r.id.slice(riPrefix.length);
+      const dot = rest.indexOf('.');
+      const sessions = Array.isArray(r.covers?.sessions) ? r.covers.sessions : [];
+      return { role: rest.slice(0, dot), invariant: rest.slice(dot + 1), count: r.value ?? 0, sessions };
+    });
+  const riPeriod = esc(shortPeriod(riView.latestPeriod, riView.isRunning));
+  const riCheckedNote = riCheckedRows.length
+    ? `<div class="note">${t('Đã kiểm tra', 'Checked')} (${riPeriod}): ${riCheckedRows.map(c => `<b>${esc(c.role)}</b>/${esc(c.cli)}: ${c.count}`).join(' · ')}</div>`
+    : '';
+  const riTable = riViolationRows.length
+    ? `<div class="tbl-wrap" style="margin-top:10px"><table class="crm" aria-label="role-invariants"><thead><tr><th>Role (${riPeriod})</th><th>Invariant</th><th>${t('Vi phạm', 'Violations')}</th><th style="text-align:left">Sessions</th></tr></thead><tbody>${riViolationRows.map(v => `<tr><td>${esc(v.role)}</td><td><code>${esc(v.invariant)}</code></td><td><b>${v.count}</b></td><td style="text-align:left">${v.sessions.length ? v.sessions.map(s => `<code>${esc(s)}</code>`).join(' ') : '-'}</td></tr>`).join('')}</tbody></table></div>`
+    : (riCheckedRows.length ? `<div class="note">${t('Không có vi phạm invariant nào trong kỳ này.', 'No invariant violations in this period.')}</div>` : '');
+  const roleInvariantsPanel = renderTrendOrTile(riView, curWeek, { kind: 'bar', wide: true, extraBody: `${riCheckedNote}${riTable}` });
 
   return `<section class="tab" id="orchestrate">
-    <div class="thead"><div><h2 class="tt">Orchestrate</h2><p class="tq">${t('Tốc độ bàn giao PR, chi phí mỗi run, tải điều hướng của owner, mức độ tự chủ, chất lượng đầu ra và định tuyến worker.', 'PR delivery speed, cost per run, owner steering load, autonomy, output quality and worker routing.')}</p></div><div class="tm"><span class="chip">${t('5 nhóm · 15 chỉ số', '5 groups · 15 measures')}</span></div></div>
+    <div class="thead"><div><h2 class="tt">Orchestrate</h2><p class="tq">${t('Tốc độ bàn giao PR, chi phí mỗi run, tải điều hướng của owner, mức độ tự chủ, chất lượng đầu ra và định tuyến worker.', 'PR delivery speed, cost per run, owner steering load, autonomy, output quality and worker routing.')}</p></div><div class="tm"><span class="chip">${t('5 nhóm · 16 chỉ số', '5 groups · 16 measures')}</span></div></div>
     <div class="grp"><span class="num">1</span><h3>${t('Tốc độ bàn giao & luồng backlog', 'Delivery speed & backlog flow')}</h3><span class="gd">${t('Thời gian từ handoff đến merge và thông lượng backlog mỗi tuần', 'Handoff-to-merge time and weekly backlog throughput')}</span></div>
     ${handoffPanel}${bklPanel}
     <div class="two">${unitMinPanel}${silentPanel}</div>
@@ -481,8 +507,9 @@ export function renderOrchestrateTab(views, curWeek) {
     <div class="grp"><span class="num">4</span><h3>${t('Chất lượng đầu ra', 'Output quality')}</h3><span class="gd">${t('PR có phần xác minh đầy đủ, merge sạch không phải sửa lại và tỉ lệ fix PR', 'PRs with complete verified bodies, clean merges without rework and fix-PR ratio')}</span></div>
     <div class="two">${verifiedPanel}${noReworkPanel}</div>
     ${fixPrsMergedPanel}
-    <div class="grp"><span class="num">5</span><h3>${t('Định tuyến worker', 'Worker routing')}</h3><span class="gd">${t('Số lần lệch role-map và thời gian worker phải chờ', 'Role-map miss count and how long workers wait')}</span></div>
+    <div class="grp"><span class="num">5</span><h3>${t('Định tuyến worker & tuân thủ role', 'Worker routing & role invariants')}</h3><span class="gd">${t('Số lần lệch role-map, thời gian worker phải chờ và vi phạm invariant theo role', 'Role-map miss count, worker wait time and per-role invariant violations')}</span></div>
     ${roleMapPanel}
+    ${roleInvariantsPanel}
   </section>`;
 }
 

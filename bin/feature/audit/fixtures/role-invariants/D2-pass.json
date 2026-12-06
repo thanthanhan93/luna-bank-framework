@@ -1,0 +1,47 @@
+{
+  "_provenance": {
+    "invariant": "D2",
+    "expect": "pass",
+    "cli": "opencode",
+    "sessionId": "ses_db6379b26ffe9DOBJl1rA3kNcJ",
+    "source": "~/.local/share/opencode/opencode.db (session_message + session_part)",
+    "modified": "none (minimal verbatim cut)"
+  },
+  "role": "dispatcher",
+  "records": {
+    "messages": [
+      {
+        "id": "msg_249d320d2001MFWTzXLjl7XfwC",
+        "seq": 304,
+        "type": "assistant",
+        "time_created": 1796534903010,
+        "data": "{\"time\":{\"created\":1796534903010,\"firstToken\":1796534903761,\"streamed\":1796534904681,\"completed\":1796534904917},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-executor\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"end\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.00154499,\"tokens\":{\"input\":863,\"output\":289,\"reasoning\":0,\"cache\":{\"read\":42368,\"write\":0}}}"
+      },
+      {
+        "id": "msg_249d3285b001jR6MEplMZn4o2j",
+        "seq": 312,
+        "type": "assistant",
+        "time_created": 1796534904940,
+        "data": "{\"time\":{\"created\":1796534904940,\"firstToken\":1796534906542,\"streamed\":1796534906911,\"completed\":1796534910864},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-executor\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"end\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.0014149999999999998,\"tokens\":{\"input\":370,\"output\":127,\"reasoning\":0,\"cache\":{\"read\":43200,\"write\":0}}}"
+      }
+    ],
+    "parts": [
+      {
+        "message_id": "msg_249d320d2001MFWTzXLjl7XfwC",
+        "ordinal": 0,
+        "type": "tool",
+        "call_id": "chatcmpl-tool-8657f7a1b840ae96",
+        "time_created": 1796534903761,
+        "data": "{\"type\":\"tool\",\"id\":\"chatcmpl-tool-8657f7a1b840ae96\",\"name\":\"write\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"content\":\"Read /Users/than.an/.claude/plugins/cache/pstack-claude/pstack/0.9.155/skills/poteto-mode/worker.md before anything else.\\n\\nRead /Users/than.an/workspace/luna-bank-framework/.worktrees/lbf-100-plugin-cache-excludes-worktrees/prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.\\n\\n/lead lbf-100-plugin-cache-excludes-worktrees\\n\\nItem: LBF-100 Plugin cache excludes worktrees (id lbf-100-plugin-cache-excludes-worktrees), worktree /Users/than.an/workspace/luna-bank-framework/.worktrees/lbf-100-plugin-cache-excludes-worktrees on branch lbf-100-plugin-cache-excludes-worktrees. Finish line (item Intent): after bank setup, the newest ~/.claude/plugins/cache/luna-bank/luna-bank/<ver>/ holds no .worktrees directory, and only the active cache version remains. Scope, evidence and cautions are in the item Notes — read them with `bank backlog show lbf-100-plugin-cache-excludes-worktrees` before planning.\\n\",\"path\":\"/private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/opencode/lbf-100-lead-spec.txt\"},\"content\":[{\"type\":\"text\",\"text\":\"Created file successfully: /private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/opencode/lbf-100-lead-spec.txt\"}],\"metadata\":{\"truncated\":false}},\"time\":{\"created\":1796534903761,\"ran\":1796534904680,\"completed\":1796534904905}}"
+      },
+      {
+        "message_id": "msg_249d3285b001jR6MEplMZn4o2j",
+        "ordinal": 0,
+        "type": "tool",
+        "call_id": "chatcmpl-tool-b3deef51a9dec32d",
+        "time_created": 1796534906543,
+        "data": "{\"type\":\"tool\",\"id\":\"chatcmpl-tool-b3deef51a9dec32d\",\"name\":\"shell\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"orca orchestration worker-start --run run_caff7b2fdf57 --agent claude --model jet-planner/glm-5p3-flash --worktree path:/Users/than.an/workspace/luna-bank-framework/.worktrees/lbf-100-plugin-cache-excludes-worktrees --task-title \\\"Lead LBF-100 plugin cache excludes worktrees\\\" --spec-file /private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/opencode/lbf-100-lead-spec.txt --json\"},\"content\":[{\"type\":\"text\",\"text\":\"{\\\"ok\\\":true,\\\"result\\\":{\\\"dispatchId\\\":\\\"ctx_6c0ebdb48c3f\\\",\\\"taskId\\\":\\\"task_fe6509d688b8\\\",\\\"runId\\\":\\\"run_caff7b2fdf57\\\",\\\"state\\\":\\\"ready\\\",\\\"agent\\\":\\\"claude\\\",\\\"model\\\":\\\"jet-planner/glm-5p3-flash\\\",\\\"mode\\\":\\\"terminal\\\",\\\"terminal\\\":\\\"term_5fd8a23a-d884-49c1-9f6c-a5b80fc2f782\\\",\\\"workspace\\\":\\\"7da0331e-7bc8-4567-a166-302ce179b05d::/Users/than.an/workspace/luna-bank-framework/.worktrees/lbf-100-plugin-cache-excludes-worktrees\\\",\\\"next\\\":\\\"Orca wakes you when workers report; end your turn when you're done.\\\"}}\\n\"}],\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0}},\"time\":{\"created\":1796534906543,\"ran\":1796534906910,\"completed\":1796534910847}}"
+      }
+    ]
+  }
+}

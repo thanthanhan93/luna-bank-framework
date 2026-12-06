@@ -1,0 +1,201 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { tmp } from '../../testkit.mjs';
+import { normalizeSession, parseBashArgv } from './role-normalize.mjs';
+
+const FIX_DIR = new URL('./fixtures/role-invariants/', import.meta.url);
+/** @param {string} name */
+const readFix = name => JSON.parse(readFileSync(new URL(name, FIX_DIR), 'utf8'));
+
+/** @param {string} sid @param {{ messages: Array<Record<string, any>>, parts: Array<Record<string, any>> }} data */
+function stageOpencodeDb(sid, { messages, parts }) {
+  const dbPath = join(tmp('norm-oc-'), 'opencode.db');
+  const db = new DatabaseSync(dbPath);
+  db.exec(`
+    CREATE TABLE session_v2 (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL DEFAULT 'p',
+      parent_id TEXT,
+      slug TEXT NOT NULL DEFAULT 's',
+      directory TEXT NOT NULL DEFAULT '/w',
+      title TEXT,
+      version TEXT NOT NULL DEFAULT '2',
+      time_created INTEGER NOT NULL DEFAULT 1,
+      time_updated INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE TABLE session_message (
+      id TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL,
+      seq INTEGER NOT NULL,
+      type TEXT NOT NULL,
+      time_created INTEGER NOT NULL,
+      data TEXT NOT NULL
+    );
+    CREATE TABLE session_part (
+      message_id TEXT NOT NULL,
+      session_id TEXT NOT NULL,
+      ordinal INTEGER NOT NULL,
+      type TEXT NOT NULL,
+      call_id TEXT,
+      time_created INTEGER NOT NULL,
+      time_updated INTEGER NOT NULL,
+      data TEXT NOT NULL
+    );
+  `);
+  db.prepare('INSERT INTO session_v2 (id) VALUES (?)').run(sid);
+  const insMsg = db.prepare('INSERT INTO session_message (id, session_id, seq, type, time_created, data) VALUES (?, ?, ?, ?, ?, ?)');
+  for (const m of messages) insMsg.run(m.id, sid, m.seq, m.type, m.time_created, m.data);
+  const insPart = db.prepare('INSERT INTO session_part (message_id, session_id, ordinal, type, call_id, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  for (const p of parts) insPart.run(p.message_id, sid, p.ordinal, p.type, p.call_id ?? null, p.time_created, p.time_created, p.data);
+  db.close();
+  return dbPath;
+}
+
+test('normalizeSession: claude transcript yields toolCalls with argv/exit/at and excludes tool_result/subagent from ownerTurns', () => {
+  const fix = readFix('L2-fire.json');
+  const trPath = join(tmp('norm-claude-'), `${fix._provenance.sessionId}.jsonl`);
+  writeFileSync(trPath, fix.records.map((/** @type {Record<string, any>} */ r) => JSON.stringify(r)).join('\n') + '\n');
+
+  const subDir = join(trPath.replace(/\.jsonl$/, ''), 'subagents');
+  mkdirSync(subDir, { recursive: true });
+  writeFileSync(join(subDir, 'agent-1.jsonl'), `${JSON.stringify({
+    type: 'user',
+    timestamp: '2026-12-03T12:00:00Z',
+    message: { content: 'subagent task' },
+  })}\n`);
+
+  const got = normalizeSession({
+    cli: 'claude',
+    role: 'lead',
+    sessionId: fix._provenance.sessionId,
+    transcriptPath: trPath,
+  });
+
+  assert.ok(got);
+  assert.equal(got.cli, 'claude');
+  assert.equal(got.role, 'lead');
+  assert.equal(got.sessionId, fix._provenance.sessionId);
+  assert.equal(got.transcriptPath, trPath);
+  assert.equal(got.ownerTurns.length, 1);
+  assert.match(got.ownerTurns[0].text, /Orca coordinator/);
+  assert.equal(typeof got.ownerTurns[0].at, 'string');
+
+  assert.equal(got.toolCalls.length, 2);
+  assert.equal(got.toolCalls[0].name, 'Bash');
+  assert.equal(got.toolCalls[0].exit, 1);
+  assert.ok(Array.isArray(got.toolCalls[0].args.argv));
+  assert.equal(got.toolCalls[0].args.argv[0], 'orca');
+  assert.equal(got.toolCalls[0].args.argv[1], 'orchestration');
+  assert.equal(got.toolCalls[0].args.argv[2], 'worker-start');
+  assert.equal(got.toolCalls[1].name, 'Edit');
+  assert.equal(got.toolCalls[1].exit, 0);
+});
+
+test('normalizeSession: opencode db reads session_message + session_part with exit codes and ownerTurns', () => {
+  const fix = readFix('L10-pass.json');
+  const sid = fix._provenance.sessionId;
+  const dbPath = stageOpencodeDb(sid, fix.records);
+
+  const got = normalizeSession({
+    cli: 'opencode',
+    role: 'lead',
+    sessionId: sid,
+    transcriptPath: dbPath,
+  });
+
+  assert.ok(got);
+  assert.equal(got.cli, 'opencode');
+  assert.equal(got.ownerTurns.length, 1);
+  assert.equal(got.toolCalls.length, 3);
+  assert.equal(got.toolCalls[1].name, 'Bash');
+  assert.equal(got.toolCalls[1].exit, 0);
+  assert.equal(got.toolCalls[1].afterTurn, 1);
+  assert.match(got.toolCalls[1].output ?? '', /updated todo: lbf-116-fix-sidebar-test-timer/);
+  assert.equal(got.toolCalls[1].args.segments[0].argv[0], 'node');
+  assert.equal(got.toolCalls[2].name, 'Bash');
+  assert.equal(got.toolCalls[2].args.argv[0], 'orca');
+  assert.equal(got.toolCalls[2].args.argv[2], 'send');
+});
+
+test('normalizeSession: agy transcript parses USER_INPUT, tool_calls, and GENERIC exit codes', () => {
+  const trPath = join(tmp('norm-agy-'), 'transcript_full.jsonl');
+  const agySteps = [
+    {
+      step_index: 0,
+      source: 'USER_EXPLICIT',
+      type: 'USER_INPUT',
+      status: 'DONE',
+      created_at: '2026-12-02T21:16:44Z',
+      content: '<USER_REQUEST>\nRun lead task\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nmeta\n</ADDITIONAL_METADATA>',
+    },
+    {
+      step_index: 5,
+      source: 'MODEL',
+      type: 'PLANNER_RESPONSE',
+      status: 'DONE',
+      created_at: '2026-12-02T21:16:45Z',
+      tool_calls: [{ name: 'run_command', args: { CommandLine: 'orca orchestration worker-start --worktree current' } }],
+    },
+    {
+      step_index: 6,
+      source: 'MODEL',
+      type: 'GENERIC',
+      status: 'DONE',
+      created_at: '2026-12-02T21:16:48Z',
+      content: 'Created At: 2026-12-02T22:16:48+01:00\nCommand exited with code 1.\n',
+    },
+    {
+      step_index: 7,
+      source: 'MODEL',
+      type: 'PLANNER_RESPONSE',
+      status: 'DONE',
+      created_at: '2026-12-02T21:37:25Z',
+      tool_calls: [{ name: 'edit_file', args: { Path: '/repo/bin/x.mjs', Target: 'a', Replacement: 'b' } }],
+    },
+    {
+      step_index: 8,
+      source: 'MODEL',
+      type: 'GENERIC',
+      status: 'DONE',
+      created_at: '2026-12-02T21:37:30Z',
+      content: 'Made 1 replacement',
+    },
+  ];
+  writeFileSync(trPath, agySteps.map(s => JSON.stringify(s)).join('\n') + '\n');
+
+  const got = normalizeSession({
+    cli: 'agy',
+    role: 'lead',
+    sessionId: '2e51d51d-734e-47f9-9c15-ce654504a606',
+    transcriptPath: trPath,
+  });
+
+  assert.ok(got);
+  assert.equal(got.cli, 'agy');
+  assert.deepEqual(got.ownerTurns, [{ text: 'Run lead task', at: '2026-12-02T21:16:44Z' }]);
+  assert.equal(got.toolCalls.length, 2);
+  assert.equal(got.toolCalls[0].name, 'Bash');
+  assert.equal(got.toolCalls[0].exit, 1);
+  assert.deepEqual(got.toolCalls[0].args.argv, ['orca', 'orchestration', 'worker-start', '--worktree', 'current']);
+  assert.equal(got.toolCalls[1].name, 'Edit');
+  assert.equal(got.toolCalls[1].exit, 0);
+  assert.equal(got.toolCalls[1].args.file_path, '/repo/bin/x.mjs');
+});
+
+test('parseBashArgv handles shell loops, variable assignments, and heredocs', () => {
+  const loop = parseBashArgv('for n in 1 2; do node bin/bank.mjs backlog todo LBF-56 --done $n; done');
+  const todoSeg = loop.segments.find(s => s.argv.includes('todo'));
+  assert.ok(todoSeg);
+  assert.deepEqual(todoSeg.argv.slice(0, 4), ['node', 'bin/bank.mjs', 'backlog', 'todo']);
+
+  const varCmd = parseBashArgv('B="/repo/bin/bank.mjs"; node "$B" backlog todo item-1 --done 1');
+  assert.deepEqual(varCmd.segments[0].argv, ['node', '/repo/bin/bank.mjs', 'backlog', 'todo', 'item-1', '--done', '1']);
+});
+
+test('normalizeSession returns null for unknown cli or missing transcript', () => {
+  assert.equal(normalizeSession({ cli: 'unknown', role: 'lead', sessionId: 'x', transcriptPath: null }), null);
+  assert.equal(normalizeSession({ cli: 'claude', role: 'lead', sessionId: 'x', transcriptPath: join(tmp('norm-miss-'), 'missing.jsonl') }), null);
+});

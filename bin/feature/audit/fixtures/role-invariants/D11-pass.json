@@ -1,0 +1,32 @@
+{
+  "_provenance": {
+    "invariant": "D11",
+    "expect": "pass",
+    "cli": "opencode",
+    "sessionId": "ses_db6379b26ffe9DOBJl1rA3kNcJ",
+    "source": "~/.local/share/opencode/opencode.db (session_message + session_part)",
+    "modified": "none (minimal verbatim cut)"
+  },
+  "role": "dispatcher",
+  "records": {
+    "messages": [
+      {
+        "id": "msg_24a3ea2de001gY1KEyE1k6ol3H",
+        "seq": 1240,
+        "type": "assistant",
+        "time_created": 1796541948662,
+        "data": "{\"time\":{\"created\":1796541948662,\"firstToken\":1796541951352,\"streamed\":1796541951502,\"completed\":1796541952701},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-executor\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"e6c015869fd7e103dd8281439cfa3ad10bcf62c4\",\"end\":\"e6c015869fd7e103dd8281439cfa3ad10bcf62c4\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.00243298,\"tokens\":{\"input\":308,\"output\":35,\"reasoning\":0,\"cache\":{\"read\":78976,\"write\":0}}}"
+      }
+    ],
+    "parts": [
+      {
+        "message_id": "msg_24a3ea2de001gY1KEyE1k6ol3H",
+        "ordinal": 0,
+        "type": "tool",
+        "call_id": "chatcmpl-tool-8dcb24e46653f34e",
+        "time_created": 1796541951353,
+        "data": "{\"type\":\"tool\",\"id\":\"chatcmpl-tool-8dcb24e46653f34e\",\"name\":\"shell\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"gh-axi pr view 880 2>&1 | grep -E \\\"state|checks|merge_state\\\"\"},\"content\":[{\"type\":\"text\",\"text\":\"  state: open\\n  checks: \\\"1 passed, 0 failed, 1 total\\\"\\n  merge_state: clean\\n\"}],\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0}},\"time\":{\"created\":1796541951353,\"ran\":1796541951501,\"completed\":1796541952686}}"
+      }
+    ]
+  }
+}

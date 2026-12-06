@@ -6,6 +6,50 @@ import { execFileSync } from 'node:child_process';
 import { cfg } from '../infra/config.mjs';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
 
+const toolPartExit = c => {
+  const exit = c?.state?.metadata?.exit;
+  if (typeof exit === 'number' && Number.isFinite(exit)) return exit;
+  if (c?.state?.status === 'error') return 1;
+  if (c?.state?.status === 'completed') return 0;
+  return null;
+};
+
+const toolPartError = c => {
+  const err = c?.state?.error;
+  return typeof err === 'string' ? err : (/^(permission\.rejected|aborted)$/.test(err?.type) ? err.type : (err?.message || err?.type || c?.state?.output || ''));
+};
+
+/** @param {Record<string, any>} c */
+const toolPartContentText = c => {
+  const raw = c?.state?.content;
+  if (typeof raw === 'string') return raw;
+  if (!Array.isArray(raw)) return '';
+  return raw.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n');
+};
+
+function appendToolPart(out, c, fallbackTs, { includeUnknown = false, includeExit = false } = {}) {
+  const rec = (type, t, x) => out.push({ type, timestamp: new Date(t || 0).toJSON(), message: { content: [x] } });
+  const i = c.state?.input || {}, n = String(c.name || '').toLowerCase();
+  const created = c.time?.created || fallbackTs;
+  const use = (name, input) => rec('assistant', created, { type: 'tool_use', id: c.id, name, input });
+  const abs = p => (p ? resolve(String(p)) : '');
+  if (n === 'shell' || n === 'bash') use('Bash', { command: i.command });
+  else if (n === 'write') use('Write', { file_path: abs(i.path || i.filePath), content: i.content });
+  else if (n === 'edit') use('Edit', { file_path: abs(i.path || i.filePath), ...(i.content !== undefined ? { content: i.content } : {}), ...(i.oldString ?? i.old_string ? { old_string: i.oldString ?? i.old_string } : {}), ...(i.newString ?? i.new_string ? { new_string: i.newString ?? i.new_string } : {}) });
+  else if (n === 'read') { if (i.path || i.filePath) use('Read', { file_path: abs(i.path || i.filePath) }); }
+  else if (n === 'skill') { if (i.id || i.name) use('Skill', { skill: i.id ?? i.name }); }
+  else if (n === 'apply_patch' || n === 'patch') for (const [, f] of String(i.patchText || '').matchAll(/^\*\*\* (?:Add|Update) File: (.+)$/gm)) use('Write', { file_path: resolve(f.trim()), content: i.patchText });
+  else if (includeUnknown) use(String(c.name || ''), i);
+  const content = includeExit ? (toolPartError(c) || toolPartContentText(c)) : toolPartError(c);
+  rec('assistant', c.time?.completed || created, {
+    type: 'tool_result',
+    tool_use_id: c.id,
+    is_error: c.state?.status === 'error',
+    ...(includeExit ? { exit: toolPartExit(c) } : {}),
+    content,
+  });
+}
+
 // Export goes to a file: piped, it is cut at ~300-450KB.
 function opencodeRecords(sid) {
   const tmp = join(tmpdir(), `bank-export-${process.pid}-${sid}.json`), out = [];
@@ -20,18 +64,67 @@ function opencodeRecords(sid) {
     if (m.type === 'assistant' && m.text) rec('assistant', m.time?.created, { type: 'text', text: String(m.text) });
     for (const c of Array.isArray(m.content) ? m.content : []) {
       if (m.type === 'assistant' && c?.type === 'text' && typeof c.text === 'string') { rec('assistant', m.time?.created, { type: 'text', text: c.text }); continue; }
-      if (c?.type !== 'tool') continue;
-      const i = c.state?.input || {}, n = String(c.name).toLowerCase(), use = (name, input) => rec('assistant', c.time?.created, { type: 'tool_use', id: c.id, name, input });
-      if (n === 'shell' || n === 'bash') use('Bash', { command: i.command });
-      else if (n === 'write' || n === 'edit') use(n === 'write' ? 'Write' : 'Edit', { file_path: resolve(String(i.path || i.filePath || '')), content: i.content });
-      else if (n === 'read') { if (i.path || i.filePath) use('Read', { file_path: resolve(String(i.path || i.filePath)) }); }
-      else if (n === 'skill') { if (i.id || i.name) use('Skill', { skill: i.id ?? i.name }); }
-      else if (n === 'apply_patch' || n === 'patch') for (const [, f] of String(i.patchText || '').matchAll(/^\*\*\* (?:Add|Update) File: (.+)$/gm)) use('Write', { file_path: resolve(f.trim()), content: i.patchText });
-      const err = c.state?.error, errText = typeof err === 'string' ? err : (/^(permission\.rejected|aborted)$/.test(err?.type) ? err.type : (err?.message || err?.type || c.state?.output || ''));
-      rec('assistant', c.time?.completed, { type: 'tool_result', tool_use_id: c.id, is_error: c.state?.status === 'error', content: errText });
+      if (c?.type === 'tool') appendToolPart(out, c, m.time?.created);
     }
   }
   return out;
+}
+
+/**
+ * Read one OpenCode session directly from `opencode.db` (`session_message` + `session_part`).
+ *
+ * @param {string} sid
+ * @param {string} [db]
+ * @returns {{ records: Array<Record<string, any>> | null, id8: string, pointer: string, signalEveryRun: boolean }}
+ */
+export function readDb(sid, db = opencodeDbPath()) {
+  const base = { id8: idOf(sid), pointer: db, signalEveryRun: true };
+  if (!sid || !db || !existsSync(db)) return { records: null, ...base };
+  let h;
+  try {
+    h = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(db, { readOnly: true });
+    let exists = false;
+    for (const t of Object.keys(SESSION_TABLES)) {
+      try {
+        if (h.prepare(`SELECT 1 FROM ${t} WHERE id = ?`).get(sid)) { exists = true; break; }
+      } catch {}
+    }
+    const msgs = h.prepare('SELECT id, seq, type, time_created, data FROM session_message WHERE session_id = ? ORDER BY seq').all(sid);
+    if (!exists && !msgs.length) return { records: null, ...base };
+    /** @type {Map<string, Array<Record<string, any>>>} */
+    const partsByMsg = new Map();
+    try {
+      for (const p of h.prepare('SELECT message_id, data FROM session_part WHERE session_id = ? ORDER BY time_created, ordinal').all(sid)) {
+        let parsed;
+        try { parsed = JSON.parse(/** @type {string} */ (p.data)); } catch { continue; }
+        const list = partsByMsg.get(/** @type {string} */ (p.message_id)) ?? [];
+        list.push(parsed);
+        partsByMsg.set(/** @type {string} */ (p.message_id), list);
+      }
+    } catch {}
+    /** @type {Array<Record<string, any>>} */
+    const out = [];
+    const rec = (type, t, x) => out.push({ type, timestamp: new Date(t || 0).toJSON(), message: { content: [x] } });
+    for (const m of msgs) {
+      let d;
+      try { d = JSON.parse(/** @type {string} */ (m.data)); } catch { continue; }
+      const ts = Number.isFinite(m.time_created) ? m.time_created : d?.time?.created;
+      if (m.type === 'user' && d?.text) rec('user', ts, { type: 'text', text: String(d.text) });
+      if (m.type === 'assistant') {
+        if (d?.text) rec('assistant', ts, { type: 'text', text: String(d.text) });
+        const parts = partsByMsg.get(/** @type {string} */ (m.id)) ?? (Array.isArray(d?.content) ? d.content : []);
+        for (const c of parts) {
+          if (c?.type === 'text' && typeof c.text === 'string') rec('assistant', ts, { type: 'text', text: c.text });
+          else if (c?.type === 'tool') appendToolPart(out, c, ts, { includeUnknown: true, includeExit: true });
+        }
+      }
+    }
+    return { records: out.map((o, i) => ({ ...o, _l: i + 1 })), ...base };
+  } catch {
+    return { records: null, ...base };
+  } finally {
+    try { h?.close(); } catch {}
+  }
 }
 
 export function applies(h, sid) { return !h.transcript_path && String(sid).startsWith('ses_'); }
@@ -124,4 +217,29 @@ export function userMessagesBySession(sessionIds, db = opencodeDbPath()) {
     }
   } catch {} finally { try { h?.close(); } catch {} }
   return out;
+}
+
+/** @param {string} [db] */
+export function opencodeSessionIndex(db = opencodeDbPath()) {
+  const ids = new Set();
+  const titled = new Map();
+  if (!db || !existsSync(db)) return { dbPath: db, ids, titled: [] };
+  let h;
+  try {
+    h = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(db, { readOnly: true });
+    for (const t of Object.keys(SESSION_TABLES)) {
+      let rows = [];
+      try { rows = h.prepare(`SELECT id, title FROM ${t} WHERE parent_id IS NULL`).all(); } catch { continue; }
+      for (const r of rows) {
+        if (typeof r.id !== 'string' || !r.id) continue;
+        ids.add(r.id);
+        if (typeof r.title === 'string' && r.title) titled.set(r.id, r.title);
+      }
+    }
+  } catch {} finally { try { h?.close(); } catch {} }
+  return {
+    dbPath: db,
+    ids,
+    titled: [...titled.entries()].map(([sessionId, title]) => ({ sessionId, title })),
+  };
 }

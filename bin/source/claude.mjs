@@ -83,6 +83,23 @@ export function toolCalls(path) {
 export const SWEEP_EVENT = 'sweep';
 export const idOf = sid => sid.slice(0, 8);
 
+/**
+ * Derive numeric exit code from a Claude `tool_result` block and its parent record.
+ *
+ * @param {{ is_error?: boolean, content?: unknown }} block
+ * @param {{ toolUseResult?: unknown }} [record]
+ * @returns {number}
+ */
+export function toolExit(block, record) {
+  const raw = typeof block?.content === 'string'
+    ? block.content
+    : (Array.isArray(block?.content) ? block.content.map(b => b?.text ?? '').join('\n') : '');
+  const extra = typeof record?.toolUseResult === 'string' ? record.toolUseResult : '';
+  const m = /\bExit code (\d+)\b/.exec(`${raw}\n${extra}`);
+  if (m) return Number(m[1]);
+  return block?.is_error ? 1 : 0;
+}
+
 const CHUNK = 64 * 1024;
 function chunkLines(f, from, size) {
   let fd;
@@ -94,7 +111,9 @@ function chunkLines(f, from, size) {
   } catch { return []; } finally { if (fd !== undefined) try { closeSync(fd); } catch {} }
 }
 
-export function recentTranscripts(sinceMs, root = join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'projects')) {
+export const claudeProjectsDir = () => join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'projects');
+
+export function recentTranscripts(sinceMs, root = claudeProjectsDir()) {
   const out = [];
   try {
     for (const dir of readdirSync(root)) {
@@ -114,4 +133,18 @@ export function recentTranscripts(sinceMs, root = join(cfg('paths.claude_config_
     }
   } catch { return []; }
   return out.sort((a, b) => b.mtimeMs - a.mtimeMs);
+}
+
+/** @param {string} [root] */
+export function claudeTranscriptIndex(root = claudeProjectsDir()) {
+  const byId = new Map();
+  const rows = recentTranscripts(0, root);
+  for (const t of rows) {
+    const fileId = basename(t.transcript_path, '.jsonl');
+    if (fileId && !byId.has(fileId)) byId.set(fileId, t.transcript_path);
+  }
+  for (const t of rows) {
+    if (t.session_id) byId.set(t.session_id, t.transcript_path);
+  }
+  return byId;
 }

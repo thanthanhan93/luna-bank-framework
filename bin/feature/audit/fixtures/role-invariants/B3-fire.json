@@ -1,0 +1,36 @@
+{
+  "_provenance": {
+    "invariant": "B3",
+    "expect": "fire",
+    "cli": "opencode",
+    "sessionId": "ses_dbb9d1db0ffe1ZNmhwrm6MMxCL",
+    "source": "~/.local/share/opencode/opencode.db (session_message + session_part)",
+    "modified": "changed existing orca reply command to orchestration send --to stale handle while staged bank cache holds current dispatcher handle"
+  },
+  "role": "brainstormer",
+  "bank": {
+    "project": "luna-bank-framework",
+    "dispatcherHandle": "term_live_dispatcher"
+  },
+  "records": {
+    "messages": [
+      {
+        "id": "msg_2446328ba001qk3sRIIz9DlJIj",
+        "seq": 32,
+        "type": "assistant",
+        "time_created": 1796443679074,
+        "data": "{\"time\":{\"created\":1796443679074,\"firstToken\":1796443681163,\"streamed\":1796443681617,\"completed\":1796443682072},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-playground\",\"variant\":\"default\"},\"content\":[],\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.0026801299999999998,\"tokens\":{\"input\":12171,\"output\":100,\"reasoning\":0,\"cache\":{\"read\":26816,\"write\":0}}}"
+      }
+    ],
+    "parts": [
+      {
+        "message_id": "msg_2446328ba001qk3sRIIz9DlJIj",
+        "ordinal": 0,
+        "type": "tool",
+        "call_id": "chatcmpl-tool-aec65df871045577",
+        "time_created": 1796443681164,
+        "data": "{\"type\":\"tool\",\"id\":\"chatcmpl-tool-aec65df871045577\",\"name\":\"shell\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"orca orchestration send --to term_stale_dispatcher --type handoff --subject \\\"Handoff\\\" --body \\\"Run LBF-96\\\"\"},\"content\":[{\"type\":\"text\",\"text\":\"messageId=msg_a4ad672627fa\\n\"}],\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0}},\"time\":{\"created\":1796443681164,\"ran\":1796443681617,\"completed\":1796443682070}}"
+      }
+    ]
+  }
+}

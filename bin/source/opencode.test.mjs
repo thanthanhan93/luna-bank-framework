@@ -385,3 +385,24 @@ test('opencode source: assistant content text blocks emit assistant text records
     ],
   );
 });
+
+test('opencode readDb preserves tool state.content text in tool_result.content', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { readDb } = await import('./opencode.mjs');
+  const sid = 'ses_readdb00000001';
+  const dbPath = join(tmp(), 'opencode-readdb.db');
+  const db = new DatabaseSync(dbPath);
+  db.exec(`
+    CREATE TABLE session_v2 (id TEXT PRIMARY KEY);
+    CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, seq INTEGER NOT NULL, type TEXT NOT NULL, time_created INTEGER NOT NULL, data TEXT NOT NULL);
+    CREATE TABLE session_part (message_id TEXT NOT NULL, session_id TEXT NOT NULL, ordinal INTEGER NOT NULL, type TEXT NOT NULL, call_id TEXT, time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, data TEXT NOT NULL);
+  `);
+  db.prepare('INSERT INTO session_v2 (id) VALUES (?)').run(sid);
+  db.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?)').run('m1', sid, 1, 'assistant', 1100, JSON.stringify({ time: { created: 1100 } }));
+  db.prepare('INSERT INTO session_part VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run('m1', sid, 1, 'tool', 'c1', 1100, 1150, JSON.stringify({ type: 'tool', id: 'c1', name: 'shell', state: { status: 'completed', input: { command: 'orca orchestration check' }, content: [{ type: 'text', text: 'msg_1 worker_done PR #10' }] } }));
+  db.close();
+  const got = readDb(sid, dbPath);
+  assert.ok(got.records);
+  const res = got.records.find(r => r.message?.content?.[0]?.type === 'tool_result');
+  assert.equal(res?.message?.content?.[0]?.content, 'msg_1 worker_done PR #10');
+});

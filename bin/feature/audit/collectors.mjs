@@ -15,4 +15,5 @@ export const COLLECTORS = [
   { name: 'role-map-misses', load: () => import('./collect/role-map-misses.mjs') },
   { name: 'session-role', load: () => import('./collect/session-role.mjs') },
   { name: 'rule-skill-stock', load: () => import('./collect/rule-skill-stock.mjs') },
+  { name: 'role-invariants', load: () => import('./collect/role-invariants.mjs') },
 ];
