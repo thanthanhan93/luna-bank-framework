@@ -83,6 +83,23 @@ export function toolCalls(path) {
 export const SWEEP_EVENT = 'sweep';
 export const idOf = sid => sid.slice(0, 8);
 
+/**
+ * Derive numeric exit code from a Claude `tool_result` block and its parent record.
+ *
+ * @param {{ is_error?: boolean, content?: unknown }} block
+ * @param {{ toolUseResult?: unknown }} [record]
+ * @returns {number}
+ */
+export function toolExit(block, record) {
+  const raw = typeof block?.content === 'string'
+    ? block.content
+    : (Array.isArray(block?.content) ? block.content.map(b => b?.text ?? '').join('\n') : '');
+  const extra = typeof record?.toolUseResult === 'string' ? record.toolUseResult : '';
+  const m = /\bExit code (\d+)\b/.exec(`${raw}\n${extra}`);
+  if (m) return Number(m[1]);
+  return block?.is_error ? 1 : 0;
+}
+
 const CHUNK = 64 * 1024;
 function chunkLines(f, from, size) {
   let fd;

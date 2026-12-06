@@ -117,8 +117,10 @@ function normalizeTranscript(raw) {
       const callId = pendingIds.shift();
       const isError = step.status === 'ERROR' || Boolean(step.error);
       const content = step.error ? String(step.error) : String(step.content ?? '');
+      const exitMatch = /\bCommand exited with code (\d+)\b/.exec(content);
+      const exit = exitMatch ? Number(exitMatch[1]) : (isError ? 1 : step.status === 'DONE' ? 0 : null);
       if (callId || isError) {
-        records.push({ type: 'assistant', timestamp, _l, message: { content: [{ type: 'tool_result', ...(callId ? { tool_use_id: callId } : {}), is_error: isError, content }] } });
+        records.push({ type: 'assistant', timestamp, _l, message: { content: [{ type: 'tool_result', ...(callId ? { tool_use_id: callId } : {}), is_error: isError, exit, content }] } });
       } else if (timestamp) {
         records.push({ type: 'system', timestamp, _l });
       }
