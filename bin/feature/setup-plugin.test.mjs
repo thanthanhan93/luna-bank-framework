@@ -249,6 +249,7 @@ test('stagePluginSource waits past BANK_LOCK_WAIT_MS using setup lock wait timeo
   const stageDir = join(stageRoot, 'plugin-source');
   const lockModUrl = new URL('../infra/lock.mjs', import.meta.url).href;
   const modUrl = new URL('./setup-plugin.mjs', import.meta.url).href;
+  /** @param {Record<string, string>} extraEnv */
   const runStage = (extraEnv) => new Promise((resolve) => {
     const code = `import { stagePluginSource } from ${JSON.stringify(modUrl)}; stagePluginSource(${JSON.stringify(repo)}, ${JSON.stringify(stageDir)});`;
     const child = spawn(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, ...extraEnv } });
@@ -256,6 +257,7 @@ test('stagePluginSource waits past BANK_LOCK_WAIT_MS using setup lock wait timeo
     child.stderr.on('data', d => { stderr += String(d); });
     child.on('close', code => resolve({ code, stderr }));
   });
+  /** @param {number | null} releaseAfterMs */
   const startHolder = (releaseAfterMs) => new Promise((resolve, reject) => {
     const code = `
       import { takeLock, lockToken, releaseLock } from ${JSON.stringify(lockModUrl)};
