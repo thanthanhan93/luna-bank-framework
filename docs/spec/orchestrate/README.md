@@ -25,7 +25,7 @@ Shared terms (item, item link, item status, log) are owned by `prompts/protocol/
 - `prompts/pstack/models.md`: model per role and CLI, `default effort`, `Effort levels`; `docs/adr/0045-orchestrator-picks-per-unit-effort.md` for the per-unit effort decision.
 - `prompts/protocol/protocol.md` "Dispatch" (subagent vs Orca worker, model start point; `docs/adr/0046-protocol-owns-orchestration.md`), "Backlog item" and "Log"; `prompts/protocol/backlog.md` (lanes, verbs, link); `prompts/protocol/log.md` "Handoff".
 - `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/thinker.md`, `prompts/agents/researcher.md`, `prompts/agents/dumbee.md`: role contracts.
-- Bank guards `tool-cap-block`, `no-nested-subagent`, `auto-mode-override` in `$MEMORY_BANK/guards/global/`: owned and run by the guard engine (`docs/spec/memory/guards.md`), not tested in this repo.
+- Bank guards `tool-cap-block`, `tool-cap-warn`, `tool-call-inject`, `no-nested-subagent`, `auto-mode-override`: maintained under `guards/global/` and run by the guard engine (`docs/spec/memory/guards.md`).
 
 ## Interfaces
 
@@ -92,7 +92,9 @@ Trigger/Input: a unit of work ready to delegate.
 | status write | dispatcher | `running` with `assignee:` and `--dispatch` when an owner starts | owners only comment, never run `backlog status` | prompt: `prompts/pstack/bank.md` § Bank bridge; test: bin/feature/backlog.test.mjs "backlog status: validates transitions, assignee, waits-on, intent, blocked comment, dispatch; works on claimed items" |
 | `agy` worker | stops on quota | the lead asks the dispatcher; the dispatcher switches the host-wide account, records a `DEFAULT:` comment, and the lead restarts the unit; with no dispatcher the session asks the user | running workers keep the old account | prompt: `prompts/commands/dispatcher/SKILL.md` step 5, `prompts/commands/lead/SKILL.md`, `prompts/pstack/orca.md` § `agy` account switch |
 | subagent | Agent call from a subagent | blocked | the subagent does the work or reports back | none (bank guard `no-nested-subagent`) |
-| subagent | tool-call budget spent | further calls blocked | report lists what is done and what remains; remainder goes to a fresh subagent | none (bank guard `tool-cap-block`) |
+| dispatcher, brainstormer or lead | top-level session (classified as `main` in `role-map`) | no read-cap warning or block and no budget injection | none | test: bin/feature/guard-dispatch.test.mjs "role map: main-role sessions are uncapped while their subagents and workers remain capped" |
+| worker or subagent | prompt-defined agent (`prompts/agents/*.md`, `prompts/commands/curate/agents/*.md`) or namespaced alias | explicit read-call cap applied consistently across `tool-call-inject`, `tool-cap-warn`, and `tool-cap-block`; unknown external agents fall back to default cap `120` | none | test: bin/map.test.mjs "structure[agent-caps]: every prompt-defined agent and worker role has an explicit, consistent cap across tool-cap guards"; test: bin/feature/guard-dispatch.test.mjs "role map: every worker role and prompt-defined agent gets its explicit default budget without env override" |
+| worker or subagent | read-call budget spent | further read calls blocked; subagents of all roles remain capped | report lists what is done and what remains; remainder goes to a fresh subagent | test: guards/global/tool-cap-block/tool-cap-block.test.mjs "sequence: every attempt counted, block holds after the cap, agents are separate" |
 
 ### 5. Implement
 
