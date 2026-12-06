@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Tool: diff-only static prompt checks (keys, pointers, curate slices, bank commands, old wording). Used by: CI (.github/workflows/ci.yml), tools/check-prompts.test.mjs.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gitMs } from '../bin/infra/git.mjs';
+import { createOldCheckout } from '../eval/kit/checkout.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const BIN_DIR = join(REPO_ROOT, 'bin');
@@ -117,6 +119,36 @@ export function extractPointers(text) {
     if (!out.includes(m[1])) out.push(m[1]);
   }
   return out;
+}
+
+export function compareBankCheckWarns(newOutput, oldOutput) {
+  const warns = (s) => new Set(
+    String(s || '')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l.startsWith('warn:')),
+  );
+  const oldWarns = warns(oldOutput);
+  const added = [];
+  for (const w of warns(newOutput)) {
+    if (!oldWarns.has(w)) added.push(w);
+  }
+  return added;
+}
+
+function defaultRunBankCheck(dir) {
+  const bankFallback = existsSync(join(homedir(), 'bank')) ? null : mkdtempSync(join(tmpdir(), 'chk-prompts-bank-'));
+  try {
+    const env = bankFallback ? { MEMORY_BANK: bankFallback, ...process.env } : process.env;
+    return execFileSync('node', [join(dir, 'bin/bank.mjs'), 'check'], {
+      cwd: dir,
+      env,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } finally {
+    if (bankFallback) rmSync(bankFallback, { recursive: true, force: true });
+  }
 }
 
 function collectDefaultsEnvKeys(defaultsJson) {
@@ -424,6 +456,8 @@ export function checkPrompts({
   baseRef = 'origin/main',
   dry = false,
   oldWording = [],
+  runBankCheck,
+  makeOldCheckout,
 } = {}) {
   const changed = changedPromptFiles(repoRoot, baseRef);
   const roles = affectedCurateRoles(changed);
@@ -431,15 +465,41 @@ export function checkPrompts({
   if (dry) {
     process.stdout.write('check-prompts --dry plan:\n');
     process.stdout.write(`  changed prompts: ${changed.length ? changed.join(', ') : '(none)'}\n`);
-    process.stdout.write('  1. extract cited keys and verify in owners (config/defaults.json, bin/, adapters/, hooks/)\n');
-    process.stdout.write('  2. resolve path/heading pointers\n');
-    process.stdout.write(`  3. curate slice check for roles: ${roles.length ? roles.join(', ') : '(none)'}\n`);
-    process.stdout.write('  4. validate bank CLI commands against bin/registry.mjs\n');
-    process.stdout.write(`  5. old-wording grep: ${oldWording.length ? oldWording.join(', ') : '(none)'}\n`);
+    process.stdout.write('  1. bank check vs origin/main\n');
+    process.stdout.write('  2. extract cited keys and verify in owners (config/defaults.json, bin/, adapters/, hooks/)\n');
+    process.stdout.write('  3. resolve path/heading pointers\n');
+    process.stdout.write(`  4. curate slice check for roles: ${roles.length ? roles.join(', ') : '(none)'}\n`);
+    process.stdout.write('  5. validate bank CLI commands against bin/registry.mjs\n');
+    process.stdout.write(`  6. old-wording grep: ${oldWording.length ? oldWording.join(', ') : '(none)'}\n`);
     return { ok: true, findings: [] };
   }
 
   const findings = [];
+  if (runBankCheck || existsSync(join(repoRoot, 'bin/bank.mjs'))) {
+    const execBank = runBankCheck ?? defaultRunBankCheck;
+    const oldCoFactory = makeOldCheckout ?? createOldCheckout;
+    let newCheckOut = '';
+    try {
+      newCheckOut = execBank(repoRoot);
+    } catch (err) {
+      findings.push(`bank check failed: ${err.stdout || err.message}`);
+    }
+    if (newCheckOut) {
+      let oldCheckOut = '';
+      let oldCo = null;
+      try {
+        oldCo = oldCoFactory(repoRoot, baseRef);
+        oldCheckOut = execBank(oldCo.path);
+      } catch {
+      } finally {
+        try { oldCo?.remove(); } catch {}
+      }
+      const norm = (s, root) => String(s || '').replaceAll(root, '<REPO>');
+      for (const w of compareBankCheckWarns(norm(newCheckOut, repoRoot), norm(oldCheckOut, oldCo?.path ?? repoRoot))) {
+        findings.push(`new bank check warning: ${w}`);
+      }
+    }
+  }
   const defaultsPath = join(repoRoot, 'config/defaults.json');
   const defaultsJson = existsSync(defaultsPath) ? JSON.parse(readFileSync(defaultsPath, 'utf8')) : {};
   const promptFilesForCommands = [];

@@ -12,6 +12,7 @@ import {
   checkCurateSliceValues,
   checkKeysInOwners,
   checkPrompts,
+  compareBankCheckWarns,
   extractCitedKeys,
   extractPointers,
   findInvalid,
@@ -83,6 +84,36 @@ test('checkKeysInOwners reports missing keys with owner + key and no line number
     { owner: 'config/defaults.json', key: 'timeouts.missing_ms' },
     { owner: 'config/nonexistent.json', key: 'config/nonexistent.json' },
   ]);
+});
+
+test('compareBankCheckWarns detects newly introduced warn lines', () => {
+  const oldOut = 'warn: existing\nok';
+  const newOut = 'warn: existing\nwarn: brand new\nok';
+  assert.deepEqual(compareBankCheckWarns(newOut, oldOut), ['warn: brand new']);
+});
+
+test('checkPrompts flags new bank check warnings vs old checkout and passes when unchanged', () => {
+  const dir = initRepo({ 'prompts/a.md': '# A\n' });
+  let removed = false;
+  const makeOldCheckout = () => ({ path: '/fake/old', remove() { removed = true; } });
+  const failRes = checkPrompts({
+    repoRoot: dir,
+    baseRef: 'main',
+    runBankCheck: (p) => (p === dir ? 'warn: existing\nwarn: context session over limit\n' : 'warn: existing\n'),
+    makeOldCheckout,
+  });
+  assert.equal(removed, true);
+  assert.equal(failRes.ok, false);
+  assert.deepEqual(failRes.findings, ['new bank check warning: warn: context session over limit']);
+
+  const passRes = checkPrompts({
+    repoRoot: dir,
+    baseRef: 'main',
+    runBankCheck: (p) => `warn: ~/.claude/CLAUDE.md: not a direct symlink to ${p}/prompts/global/CLAUDE.md\nwarn: existing\n`,
+    makeOldCheckout,
+  });
+  assert.equal(passRes.ok, true);
+  assert.deepEqual(passRes.findings, []);
 });
 
 test('extractPointers and resolvePointer validate real repo files and headings', () => {
