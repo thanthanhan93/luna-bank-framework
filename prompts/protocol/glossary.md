@@ -105,6 +105,10 @@ Explicit `status:` frontmatter lane (or `done` under `backlog/done/`):
 
 Which lane an owner wait takes: `kanban.md` Owner wait.
 
+#### Owner question
+
+A question that waits on the owner's choice, with lettered options and a recommended one; held on its backlog item, or in `work/<project>/questions.md` when attached to no item. Commands and storage: `backlog.md` Questions.
+
 #### Work doc
 
 `work/<project>/docs/<item-id or date-slug>/<date>-<slug>-<type>.<ext>`. A disposable plan or temporary output in the bank for one project, in the folder of its backlog item or session. `<date>` is YYYY-MM-DD; `<type>` is `plan|draft|eval|audit` (never durable `proposal`, `report`, `spec`, `adr`); slug: ~5 words; `<ext>`: any kind (`.md`, `.html`, `.json`, `.mjs.txt`).
