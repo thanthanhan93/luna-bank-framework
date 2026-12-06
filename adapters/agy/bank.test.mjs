@@ -215,7 +215,7 @@ test('PostToolUse invoke_subagent and child Stop record dispatch and unit:done l
   const led = spawnBank(['ledger', '--project', 'agy-ledger'], { env: { ...baseEnv, MEMORY_BANK: bank }, cwd: repo });
   assert.equal(led.status, 0, led.stderr);
   assert.match(led.stdout, /agy\s+d603e46f\s+\?\s+research\s+-\s+dispatch\s+via=subagent role=research model=flash_lite/);
-  assert.match(led.stdout, /agy\s+f11d454f\s+\?\s+\?\s+-\s+unit:done\s+child=f11d454f/);
+  assert.match(led.stdout, /agy\s+f11d454f\s+\?\s+research\s+-\s+unit:done\s+child=f11d454f/);
 });
 
 test('bot home SessionStart: Reviewer bot gets subagent group and writes no stub; Dispatcher/Brainstormer bots get context: list; checkout keeps main set', async () => {
@@ -277,4 +277,23 @@ test('bot home SessionStart: Reviewer bot gets subagent group and writes no stub
   assert.match(repoTexts, /# Bank glossary/);
   assert.match(repoTexts, /# Memory bank protocol/);
   assert.match(repoTexts, /AGY BOT GLOBAL/);
+});
+
+test('agy child Stop resolves parent conversation_id and agent_name from conversation_summaries.db', async () => {
+  const bank = fresh(), repo = mkrepo('agy-parent-link'), tr = writeTranscript(p1Records.slice(1));
+  const agyDir = tmp('agy-db-');
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+  const db = new DatabaseSync(join(agyDir, 'conversation_summaries.db'));
+  db.exec('CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, parent_conversation_id TEXT, agent_name TEXT)');
+  const stopEv = { ...fixture('Stop-p4-child', repo), transcriptPath: tr };
+  db.prepare('INSERT INTO conversation_summaries (conversation_id, parent_conversation_id, agent_name) VALUES (?, ?, ?)').run(stopEv.conversationId, 'd603e46f-6907-4515-8114-09732b5a9394', 'research');
+  db.close();
+
+  assert.equal(await invoke(bank, { ...fixture('PostToolUse-invoke_subagent', repo) }, { BANK_AGY_DIR: agyDir }), '{}');
+  assert.equal(await invoke(bank, stopEv, { BANK_AGY_DIR: agyDir }), '');
+
+  const led = spawnBank(['ledger', '--project', 'agy-parent-link'], { env: { ...baseEnv, MEMORY_BANK: bank }, cwd: repo });
+  assert.equal(led.status, 0, led.stderr);
+  assert.match(led.stdout, /agy\s+d603e46f\s+\?\s+research\s+-\s+dispatch\s+via=subagent role=research/);
+  assert.match(led.stdout, /agy\s+d603e46f\s+\?\s+research\s+-\s+unit:done\s+child=f11d454f/);
 });

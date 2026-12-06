@@ -588,3 +588,38 @@ test('opencode serve detached spawns: background jobs carry session handle and d
     });
   } finally { process.argv = argv; }
 });
+
+test('opencode subagent execute.after and session.inbox.enqueued record dispatch and unit:done with parent session, child_session and role', async () => {
+  const b = mkbank(), r = mkrepo('oc-sub-ledger');
+  const afterFx = JSON.parse(readFileSync(new URL('./fixtures/hook.tool.execute.after-subagent.json', import.meta.url), 'utf8')).data;
+  const inboxFx = JSON.parse(readFileSync(new URL('./fixtures/event.session.inbox.enqueued-subagent.json', import.meta.url), 'utf8')).data;
+  const { default: plugin } = await import('./bank.js');
+  const tools = {};
+  let pushEv;
+  const queue = [];
+  const emit = e => { if (pushEv) { const fn = pushEv; pushEv = null; fn({ value: e, done: false }); } else queue.push(e); };
+  const subscribe = async function* () {
+    for (;;) yield queue.length ? queue.shift() : await new Promise(ok => { pushEv = x => ok(x.value); });
+  };
+  await withEnv({ MEMORY_BANK: b }, async () => {
+    await plugin.setup({
+      location: { directory: r },
+      session: { hook() {}, get: async () => ({ location: { directory: r } }) },
+      tool: { hook: (n, f) => { tools[n] = f; } },
+      permission: { hook() {} },
+      event: { subscribe },
+    });
+    await tools['execute.after']({
+      ...afterFx,
+      input: { ...afterFx.input, prompt: 'Read prompts/agents/implementer.md' },
+    });
+    emit(inboxFx);
+    const rows = await pollUntil(() => {
+      const res = spawnBank(['ledger', '--project', 'oc-sub-ledger'], { env: { ...process.env, MEMORY_BANK: b }, cwd: r });
+      return res.status === 0 && /unit:done/.test(res.stdout) ? res.stdout : null;
+    });
+    assert.ok(rows, 'expected dispatch and unit:done rows in opencode ledger');
+    assert.match(rows, /opencode\s+ses_ddd7\s+\?\s+implementer\s+-\s+dispatch\s+via=subagent role=implementer.*child=ses_ddd750006ffeOPbQnoBMBJAnDD/);
+    assert.match(rows, /opencode\s+ses_ddd7\s+\?\s+implementer\s+-\s+unit:done\s+child=ses_ddd750006ffeOPbQnoBMBJAnDD role=implementer status=completed/);
+  });
+});

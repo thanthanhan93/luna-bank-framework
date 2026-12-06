@@ -703,3 +703,49 @@ test('orca worker-start with --worktree current resolves to cwd even when a curr
   assert.equal(rows[0].role, 'reviewer');
   assert.equal(readRoleEntry('term_cur_2', bank)?.role, 'reviewer');
 });
+
+test('claude SubagentStart records dispatch, PostToolUse skips duplicate, and SubagentStop inherits role and item', (t) => {
+  const { bank, wt, proj, env } = makeSandbox(t);
+  assert.equal(runHook('claude', {
+    hook_event_name: 'SubagentStart',
+    session_id: 'parent-ss-1',
+    cwd: wt,
+    agent_id: 'child-ss-1',
+    agent_type: 'implementer',
+    model: 'sonnet',
+  }, { cwd: wt, env }).status, 0);
+
+  assert.equal(runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'parent-ss-1',
+    cwd: wt,
+    tool_name: 'Agent',
+    tool_input: { subagent_type: 'implementer', model: 'sonnet', prompt: 'do work' },
+    tool_response: { agentId: 'child-ss-1', status: 'completed' },
+  }, { cwd: wt, env }).status, 0);
+
+  execFileSync('git', ['checkout', '-q', '-b', 'unclaimed-branch'], { cwd: wt });
+  assert.equal(runHook('claude', {
+    hook_event_name: 'SubagentStop',
+    session_id: 'parent-ss-1',
+    cwd: wt,
+    agent_id: 'child-ss-1',
+    agent_type: 'general-purpose',
+    last_assistant_message: 'Done.\nCOMMIT: abc1234\nTESTS: pass',
+  }, { cwd: wt, env }).status, 0);
+
+  const rows = readActions({ project: proj, bank });
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].action, 'dispatch');
+  assert.equal(rows[0].session, 'parent-ss-1');
+  assert.equal(rows[0].role, 'implementer');
+  assert.equal(rows[0].item, 'feat-ledger');
+  assert.equal(rows[0].meta.child_session, 'child-ss-1');
+
+  assert.equal(rows[1].action, 'unit:done');
+  assert.equal(rows[1].session, 'parent-ss-1');
+  assert.equal(rows[1].role, 'implementer');
+  assert.equal(rows[1].item, 'feat-ledger');
+  assert.equal(rows[1].meta.child_session, 'child-ss-1');
+  assert.equal(rows[1].meta.status, 'stopped');
+});

@@ -139,9 +139,40 @@ function parseOrcaWorkerStartOutputs(resp) {
 }
 
 /** @param {Record<string, any>} event @param {HookCtx} ctx */
+function handleSubagentStart(event, { bank, cwd, env, cli }) {
+  const childSession = event.agent_id || null;
+  let role = normalizeRole(event.agent_type);
+  if (role === '?' || role === 'subagent') {
+    const fromPrompt = roleFromSpec(event.prompt);
+    if (fromPrompt !== '?') role = fromPrompt;
+  }
+  const model = event.model ? String(event.model) : null;
+  const detail = `via=subagent role=${role} model=${model || '-'} effort=- child=${childSession || '-'}`;
+  appendAction(
+    {
+      action: 'dispatch',
+      cli,
+      session: event.session_id || '',
+      role,
+      detail,
+      meta: { via: 'subagent', model, effort: null, child_session: childSession, dispatch_id: null },
+    },
+    { bank, cwd, env },
+  );
+}
+
+/** @param {Record<string, any>} event @param {HookCtx} ctx */
 function handleSubagentDispatch(event, { bank, cwd, env, cli }) {
   const input = event.tool_input ?? {};
   const resp = event.tool_response && typeof event.tool_response === 'object' ? event.tool_response : {};
+  const childSession = resp.agentId ?? resp.sessionID ?? resp.metadata?.sessionID ?? resp.output?.sessionID ?? null;
+  if (childSession) {
+    const proj = project(cwd);
+    if (proj) {
+      const existing = readActions({ project: proj, session: event.session_id || '', bank });
+      if (existing.some(r => r.action === 'dispatch' && r.meta?.via === 'subagent' && r.meta?.child_session === childSession)) return;
+    }
+  }
   const rawType = input.subagent_type ?? input.type_name ?? input.agent ?? input.role ?? '';
   let role = normalizeRole(rawType);
   if (role === '?' || role === 'subagent') {
@@ -152,7 +183,6 @@ function handleSubagentDispatch(event, { bank, cwd, env, cli }) {
   const resolvedModel = resp.resolvedModel ? String(resp.resolvedModel) : null;
   const model = requestedModel || resolvedModel || null;
   const effort = input.effort ? String(input.effort) : null;
-  const childSession = resp.agentId ?? resp.sessionID ?? resp.metadata?.sessionID ?? resp.output?.sessionID ?? null;
   const detail = `via=subagent role=${role} model=${model || '-'} effort=${effort || '-'} child=${childSession || '-'}`;
   appendAction(
     {
@@ -376,10 +406,43 @@ function handlePrOpen(tokens, event, { bank, cwd, env, cli }) {
   );
 }
 
+/** @param {Array<Record<string, any>>} rows @param {{ cli: string, actor: string, childSession: string | null }} target */
+function matchSubagentDispatch(rows, { cli, actor, childSession }) {
+  if (childSession) {
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const r = rows[i];
+      if (r.action === 'dispatch' && r.meta?.via === 'subagent' && r.meta?.child_session === childSession) return r;
+    }
+  }
+  /** @type {Array<Record<string, any>>} */
+  const unmatched = [];
+  for (const r of rows) {
+    if (r.action === 'dispatch' && r.meta?.via === 'subagent') {
+      unmatched.push(r);
+    } else if (r.action === 'unit:done' && r.meta?.via === 'subagent') {
+      const cs = r.meta?.child_session;
+      let idx = cs ? unmatched.findLastIndex(d => d.meta?.child_session === cs) : -1;
+      if (idx === -1) idx = unmatched.findLastIndex(d => d.cli === r.cli && d.actor === r.actor);
+      if (idx !== -1) unmatched.splice(idx, 1);
+    }
+  }
+  for (let i = unmatched.length - 1; i >= 0; i--) {
+    if (unmatched[i].cli === cli && unmatched[i].actor === actor) return unmatched[i];
+  }
+  return null;
+}
+
 /** @param {Record<string, any>} event @param {HookCtx} ctx */
 function handleSubagentStop(event, { bank, cwd, env, cli }) {
   const childSession = event.agent_id || event.session_id || null;
-  const role = normalizeRole(event.agent_type);
+  const proj = project(cwd);
+  const actor = String(event.actor || orcaTerminalHandle(env) || '?');
+  const matched = proj ? matchSubagentDispatch(readActions({ project: proj, bank }), { cli, actor, childSession }) : null;
+  let role = normalizeRole(event.agent_type);
+  if (matched?.role && matched.role !== '?' && (role === '?' || role === 'subagent')) role = matched.role;
+  const br = branch(cwd) || '';
+  const claimed = proj && br && br !== '?' && br !== 'HEAD' ? claimedBy(proj, br, bank) : '';
+  const item = claimed || matched?.item || undefined;
   const status = event.status ? String(event.status) : 'stopped';
   const report = parseReportFields(event.last_assistant_message);
   appendAction(
@@ -388,6 +451,7 @@ function handleSubagentStop(event, { bank, cwd, env, cli }) {
       cli,
       session: event.session_id || '',
       role,
+      ...(item !== undefined ? { item } : {}),
       detail: `child=${childSession || '-'} role=${role} status=${status}${report.commit ? ` commit=${report.commit}` : ''}`,
       meta: { via: 'subagent', child_session: childSession, dispatch_id: null, status, commit: report.commit, tests: report.tests },
     },
@@ -400,6 +464,7 @@ function handleSubagentStop(event, { bank, cwd, env, cli }) {
         cli,
         session: event.session_id || '',
         role,
+        ...(item !== undefined ? { item } : {}),
         detail: `child=${childSession || '-'} verdict=${report.verdict || '-'} range=${report.range || '-'}`,
         meta: {
           via: 'subagent',
@@ -459,6 +524,7 @@ export function processLedgerHook(event, { cli: cliArg, bank = BANK, env = proce
     }
     return;
   }
+  if (hook === 'SubagentStart') return handleSubagentStart(event, { bank, cwd, env, cli });
   if (hook === 'SubagentStop' || (hook === 'Stop' && cli === 'agy')) return handleSubagentStop(event, { bank, cwd, env, cli });
 }
 
