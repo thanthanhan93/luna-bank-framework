@@ -1,4 +1,4 @@
-// Headless claude -p runner and stream-json parser. Used by: eval/probe/probe.mjs, eval/trigger/trigger.mjs, eval/ab/.
+// Headless claude -p runner and stream-json parser. Used by: eval/methods/probe/probe.mjs, eval/methods/trigger/trigger.mjs, eval/suites/.
 import { spawn as nodeSpawn } from 'node:child_process';
 import { envAllowlist } from './sandbox.mjs';
 

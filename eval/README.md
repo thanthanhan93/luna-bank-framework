@@ -1,17 +1,17 @@
 # Memory-bank eval
 
-34 questions (33 live + 1 dry-only), 35 live runs and 36 dry runs with the 2 leakage positive controls (spec: docs/spec/memory/eval.md) in `eval/ab/session/questions.mjs`; harness `eval/ab/session/run.mjs` (Node, zero deps, needs `claude` CLI).
+34 questions (33 live + 1 dry-only), 35 live runs and 36 dry runs with the 2 leakage positive controls (spec: docs/spec/memory/eval.md) in `eval/suites/memory-protocol/questions.mjs`; harness `eval/suites/memory-protocol/run.mjs` (Node, zero deps, needs `claude` CLI).
 
-- Dry self-check (no claude calls, must pass): `node eval/ab/session/run.mjs --dry`
-- Real run: `node eval/ab/session/run.mjs [--only id,id] [--model sonnet] [--jobs 4] [--rules-pad N] [--old] [--new]` (`--rules-pad` writes `rules/<project>/zz-pad-*.md` until the project has N plain-rule lines; above ~10000 chars the Claude Code hook output is cut by `cap()`, pads sort last as `zz-pad-*`)
+- Dry self-check (no claude calls, must pass): `node eval/suites/memory-protocol/run.mjs --dry`
+- Real run: `node eval/suites/memory-protocol/run.mjs [--only id,id] [--model sonnet] [--jobs 4] [--rules-pad N] [--old] [--new]` (`--rules-pad` writes `rules/<project>/zz-pad-*.md` until the project has N plain-rule lines; above ~10000 chars the Claude Code hook output is cut by `cap()`, pads sort last as `zz-pad-*`)
 - Each question gets a temp fixture bank, a git repo named after the project, and an isolated `CLAUDE_CONFIG_DIR` with a SessionStart hook (`bank.mjs context protocol|rules|index`) and `rules/bank` symlinked to the fixture's `rules/global`.
-- Output: table, per-group totals, JSON in `eval/ab/session/results/` (gitignored). Each live result record also carries the `claude -p` result fields `duration_ms`, `duration_api_ms`, `num_turns`, `total_cost_usd` and `usage` (`input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`), from `resultStats()` in `eval/ab/session/stats.mjs`; a run with no result event carries none, and the judge call is not counted.
+- Output: table, per-group totals, JSON in `eval/suites/memory-protocol/results/` (gitignored). Each live result record also carries the `claude -p` result fields `duration_ms`, `duration_api_ms`, `num_turns`, `total_cost_usd` and `usage` (`input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`), from `resultStats()` in `eval/suites/memory-protocol/stats.mjs`; a run with no result event carries none, and the judge call is not counted.
 - `check` is a script, or `'judge'` (haiku grades with the question's `judge` rubric).
-- Designing a pilot for a model, batch-size, context-split or prompt-change choice: `docs/reference/eval-pilot-design.md` (curate smoke sandbox: `eval/smoke/curate/setup.sh`).
-- Curate extractor, writer and drafter roles on fixture cases (16 cases): `eval/ab/curate-roles/` (README there).
+- Designing a pilot for a model, batch-size, context-split or prompt-change choice: `docs/reference/eval-pilot-design.md` (curate smoke sandbox: `eval/suites/curate/sandbox.sh`).
+- Curate extractor, writer and drafter roles on fixture cases (16 cases): `eval/suites/curate/` (README there).
 
 Budget tuning: run the rule + leakage questions at each budget and compare pass rates:
-`for n in 200 400 800; do node eval/ab/session/run.mjs --only rule-1,rule-2,rule-3,rule-4,leak-1,leak-2 --rules-pad $n; done`
+`for n in 200 400 800; do node eval/suites/memory-protocol/run.mjs --only rule-1,rule-2,rule-3,rule-4,leak-1,leak-2 --rules-pad $n; done`
 With the eval pad shape, 50/100/200 stay under OUT_WARN (max ~8.6KB at 200), so `cap()` cuts nothing; it starts cutting at ~400.
 Pick the smallest N whose pass rates hold. (`bank.mjs check` warns on padded banks over 10000 body chars; the real run does not call it.)
 Baseline 2026-10-24 (sonnet `--repeat 3`, protocol as of PR #94): 77/81, mean 95.1% sd 2.1%.
@@ -32,14 +32,14 @@ Variance: `--repeat N` prints per-question k/N, mean ± sample sd of per-run pas
 
 ## Search eval
 
-`node eval/ab/search/search.mjs [--k 5] [--bank DIR] [--queries FILE]... (repeatable: runs all files together) [--json [FILE]] [--fails] [--old] [--new]` scores `bin/search.mjs` modes (fts, sem, hybrid) against an rg baseline (query words >=3 chars, files ranked by words matched) on `eval/ab/search/search-queries.jsonl` (`q`, `expected` paths, `lang`, `kind`).
+`node eval/suites/search/search.mjs [--k 5] [--bank DIR] [--queries FILE]... (repeatable: runs all files together) [--json [FILE]] [--fails] [--old] [--new]` scores `bin/search.mjs` modes (fts, sem, hybrid) against an rg baseline (query words >=3 chars, files ranked by words matched) on `eval/suites/search/search-queries.jsonl` (`q`, `expected` paths, `lang`, `kind`).
 Metrics: recall@k, hit@1, MRR over queries with expected notes; queries with `expected: []` only count results returned. Broken down by kind and lang. sem/hybrid show `n/a (no embeddings)` for queries where ollama was unreachable (per query; only the "embeddings unavailable" warning counts). `--fails` lists hybrid misses. Test: `bin/feature/search-eval.test.mjs`.
-`eval/ab/search/search-queries-entity.jsonl` (`kind: entity`, `origin: overview`): entity-recall queries (alias, remote repo, dataset or DAG name) that must rank the project `knowledge/<p>/overview.md` in the top k; run with `--queries eval/ab/search/search-queries-entity.jsonl`.
+`eval/suites/search/search-queries-entity.jsonl` (`kind: entity`, `origin: overview`): entity-recall queries (alias, remote repo, dataset or DAG name) that must rank the project `knowledge/<p>/overview.md` in the top k; run with `--queries eval/suites/search/search-queries-entity.jsonl`.
 
 ## Prompt eval harnesses
 
 | Method | Harness | Command |
 |-|-|-|
 | Static | `eval/static/static.mjs` | `node eval/static/static.mjs [--dry] [--old-wording term,...]` |
-| Probe | `eval/probe/probe.mjs` | `node eval/probe/probe.mjs [--cases file] [--old] [--repeat N] [--model role-fast] [--cap usd] [--jobs N] [--dry]` |
-| Trigger | `eval/trigger/trigger.mjs` | `node eval/trigger/trigger.mjs --skill <dir> [--cases file] [--old] [--repeat N] [--model role-fast] [--cap usd] [--jobs N] [--dry]` |
+| Probe | `eval/methods/probe/probe.mjs` | `node eval/methods/probe/probe.mjs [--cases file] [--old] [--repeat N] [--model role-fast] [--cap usd] [--jobs N] [--dry]` |
+| Trigger | `eval/methods/trigger/trigger.mjs` | `node eval/methods/trigger/trigger.mjs --skill <dir> [--cases file] [--old] [--repeat N] [--model role-fast] [--cap usd] [--jobs N] [--dry]` |

@@ -3,9 +3,9 @@
 Pick the case source by the change; run only the cases the change touches.
 
 ## Fixture suites
-- Session behaviour (recall, rules, leakage, writes): `node eval/ab/session/run.mjs --only <ids> --repeat 3 --model sonnet --old --new`. Dry check: `node eval/ab/session/run.mjs --dry`.
-- Curate roles: `node eval/ab/curate-roles/run.mjs --only <cases> --models sonnet --repeat 3 --old --new` (or `--framework <old checkout>`). Dry check: `--dry`.
-- Search ranking (no model): `node eval/ab/search/search.mjs --old --new`.
+- Session behaviour (recall, rules, leakage, writes): `node eval/suites/memory-protocol/run.mjs --only <ids> --repeat 3 --model sonnet --old --new`. Dry check: `node eval/suites/memory-protocol/run.mjs --dry`.
+- Curate roles: `node eval/suites/curate/run.mjs --only <cases> --models sonnet --repeat 3 --old --new` (or `--framework <old checkout>`). Dry check: `--dry`.
+- Search ranking (no model): `node eval/suites/search/search.mjs --old --new`.
 
 ## Replay a failed input
 For a skill or command whose steps changed:

@@ -1,4 +1,4 @@
-// Old-ref worktree checkout and git show helper. Used by: eval/probe/probe.mjs, eval/trigger/trigger.mjs.
+// Old-ref worktree checkout and git show helper. Used by: eval/methods/probe/probe.mjs, eval/methods/trigger/trigger.mjs.
 import { existsSync, mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';

@@ -1,7 +1,7 @@
 # Probe
 
 Asks whether an agent that reads only the changed text acts on it right.
-Run via `node eval/probe/probe.mjs [--cases <file.jsonl>] [--old] [--repeat 3] [--model role-fast] [--cap <usd>]`.
+Run via `node eval/methods/probe/probe.mjs [--cases <file.jsonl>] [--old] [--repeat 3] [--model role-fast] [--cap <usd>]`.
 
 1. Pick the changed sentences a reader could misread, at least one per changed table row or step; per sentence, write one question its text decides, and the expected answer (or `not determinable` when the text gives no value).
 2. Build the input: the owner section that holds the sentence (the whole policy section, or the whole `SKILL.md` or reference file), nothing else.

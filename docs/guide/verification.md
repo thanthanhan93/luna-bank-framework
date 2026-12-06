@@ -147,10 +147,10 @@ Quy trình chọn phương pháp nằm trong `prompts/skills/evaluation/evaluate
 | Phương pháp | Câu hỏi trả lời | Dùng model? | Harness / lệnh |
 |---|---|---|---|
 | **Static** | Mọi key, đường dẫn và giá trị được trích có tồn tại và khớp không | Không | `node eval/static/static.mjs` |
-| **Probe** | Agent chỉ đọc đoạn text vừa sửa có làm đúng không | Có (ít lượt) | `eval/probe/probe.mjs` |
-| **A/B** | So sánh bản cũ (`origin/main`) và bản mới trên cùng tập ca thử | Có | `eval/ab/session/run.mjs`, `eval/ab/curate-roles/` |
-| **Trigger** | `description` của skill có kích hoạt đúng lúc và không kích hoạt nhầm không | Có | `eval/trigger/trigger.mjs` |
-| **Live smoke** | Luồng thật có chạy thông từ đầu đến cuối trên code mới trong sandbox không | Có | Sandbox riêng (ví dụ `eval/smoke/curate/setup.sh`) |
+| **Probe** | Agent chỉ đọc đoạn text vừa sửa có làm đúng không | Có (ít lượt) | `eval/methods/probe/probe.mjs` |
+| **A/B** | So sánh bản cũ (`origin/main`) và bản mới trên cùng tập ca thử | Có | `eval/suites/memory-protocol/run.mjs`, `eval/suites/curate/` |
+| **Trigger** | `description` của skill có kích hoạt đúng lúc và không kích hoạt nhầm không | Có | `eval/methods/trigger/trigger.mjs` |
+| **Live smoke** | Luồng thật có chạy thông từ đầu đến cuối trên code mới trong sandbox không | Có | Sandbox riêng (ví dụ `eval/suites/curate/sandbox.sh`) |
 
 Khi chạy headless cho các phương pháp dùng model, runner mặc định là `agy -p` vì có ngân sách lớn hơn; chỉ dùng `claude -p` khi ngân sách cho phép và đối tượng đọc thực tế của prompt là Claude (`prompts/skills/evaluation/evaluate-prompt-change/references/headless-cli.md`).
 
@@ -162,8 +162,8 @@ Khi chạy headless cho các phương pháp dùng model, runner mặc định l�
 
 Hai bộ eval có sẵn trong `eval/`:
 
-- **Session A/B eval**: chạy kiểm tra không tốn model bằng `node eval/ab/session/run.mjs --dry`, sau đó chạy thật với `--model sonnet --jobs 4` (nhánh đối chứng dùng `--no-bank`).
-- **Search eval**: chạy `node eval/ab/search/search.mjs` để chấm các chế độ tìm kiếm của `bin/feature/search.mjs` (thêm `--queries eval/ab/search/search-queries-entity.jsonl` để kiểm tra khả năng gọi tên entity).
+- **Session A/B eval**: chạy kiểm tra không tốn model bằng `node eval/suites/memory-protocol/run.mjs --dry`, sau đó chạy thật với `--model sonnet --jobs 4` (nhánh đối chứng dùng `--no-bank`).
+- **Search eval**: chạy `node eval/suites/search/search.mjs` để chấm các chế độ tìm kiếm của `bin/feature/search.mjs` (thêm `--queries eval/suites/search/search-queries-entity.jsonl` để kiểm tra khả năng gọi tên entity).
 
 Chi tiết tham số và cách đọc kết quả nằm trong `eval/README.md`.
 
@@ -188,7 +188,7 @@ flowchart LR
     Chạy 3 lượt trên agent chỉ đọc đoạn text vừa sửa và kiểm tra tool call cùng trạng thái cuối:
 
     ```sh
-    node eval/probe/probe.mjs --cases <file> --repeat 3
+    node eval/methods/probe/probe.mjs --cases <file> --repeat 3
     ```
 
     `probe.mjs` chạy `claude -p` trên từng ca thử.

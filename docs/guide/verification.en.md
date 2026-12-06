@@ -147,10 +147,10 @@ The selection flow lives in `prompts/skills/evaluation/evaluate-prompt-change/SK
 | Method | Question answered | Uses model? | Harness / command |
 |---|---|---|---|
 | **Static** | Do all cited keys, paths, and slice values resolve | No | `node eval/static/static.mjs` |
-| **Probe** | Does an agent reading only the changed text get it right | Yes (few calls) | `eval/probe/probe.mjs` |
-| **A/B** | Compares old (`origin/main`) and new text on the same cases | Yes | `eval/ab/session/run.mjs`, `eval/ab/curate-roles/` |
-| **Trigger** | Does a skill `description` load when it should and not otherwise | Yes | `eval/trigger/trigger.mjs` |
-| **Live smoke** | Does the real flow run end to end on new code in a sandbox | Yes | Dedicated sandbox (e.g. `eval/smoke/curate/setup.sh`) |
+| **Probe** | Does an agent reading only the changed text get it right | Yes (few calls) | `eval/methods/probe/probe.mjs` |
+| **A/B** | Compares old (`origin/main`) and new text on the same cases | Yes | `eval/suites/memory-protocol/run.mjs`, `eval/suites/curate/` |
+| **Trigger** | Does a skill `description` load when it should and not otherwise | Yes | `eval/methods/trigger/trigger.mjs` |
+| **Live smoke** | Does the real flow run end to end on new code in a sandbox | Yes | Dedicated sandbox (e.g. `eval/suites/curate/sandbox.sh`) |
 
 For headless model methods, the default runner is `agy -p` due to its larger budget; use `claude -p` when budget allows and the prompt's real reader is Claude (`prompts/skills/evaluation/evaluate-prompt-change/references/headless-cli.md`).
 
@@ -162,8 +162,8 @@ For headless model methods, the default runner is `agy -p` due to its larger bud
 
 Two built-in suites live under `eval/`:
 
-- **Session A/B eval**: run the model-free self-check with `node eval/ab/session/run.mjs --dry`, then run live with `--model sonnet --jobs 4` (control `--no-bank`).
-- **Search eval**: run `node eval/ab/search/search.mjs` to score `bin/feature/search.mjs` search modes (add `--queries eval/ab/search/search-queries-entity.jsonl` to test entity recall).
+- **Session A/B eval**: run the model-free self-check with `node eval/suites/memory-protocol/run.mjs --dry`, then run live with `--model sonnet --jobs 4` (control `--no-bank`).
+- **Search eval**: run `node eval/suites/search/search.mjs` to score `bin/feature/search.mjs` search modes (add `--queries eval/suites/search/search-queries-entity.jsonl` to test entity recall).
 
 Full harness flags and output formats are documented in `eval/README.md`.
 
@@ -188,7 +188,7 @@ flowchart LR
     Run 3 trials on an agent reading only the changed text and check its tool calls and final state:
 
     ```sh
-    node eval/probe/probe.mjs --cases <file> --repeat 3
+    node eval/methods/probe/probe.mjs --cases <file> --repeat 3
     ```
 
     `probe.mjs` runs `claude -p` on each case.

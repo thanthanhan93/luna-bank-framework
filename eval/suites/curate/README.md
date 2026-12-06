@@ -7,8 +7,8 @@ Pilot: curate extractor, writer and drafter agents (`curate-extractor`, `curate-
 Runner config: `AGENTS` in `run.mjs` maps each agent kind to its system file, task prompt and output reader.
 
 ## Usage
-- Dry (no model): `node eval/ab/curate-roles/run.mjs --dry` lists the planned calls and checks each case's `good` passes and `bad` fails.
-- Live: `node eval/ab/curate-roles/run.mjs` (defaults: `--models` = the sorted distinct `ROLES[*].model` aliases of `bin/feature/curate/runner.mjs` (now `haiku,sonnet`), `--repeat 2 --jobs 4 --cap 15`; 18 cases x 2 models x 2 repeats = 72 planned calls).
+- Dry (no model): `node eval/suites/curate/run.mjs --dry` lists the planned calls and checks each case's `good` passes and `bad` fails.
+- Live: `node eval/suites/curate/run.mjs` (defaults: `--models` = the sorted distinct `ROLES[*].model` aliases of `bin/feature/curate/runner.mjs` (now `haiku,sonnet`), `--repeat 2 --jobs 4 --cap 15`; 18 cases x 2 models x 2 repeats = 72 planned calls).
 - Old vs new text: `--old --new` (or `--framework <checkout>`) builds the role slices (`bank context agent <role>`, appended to the task prompt as the driver does) and the agents dir from `origin/main` or another checkout.
 - Flags: `--only w-dup,w-vi`, `--agents-dir <dir>` (default `prompts/commands/curate/agents`, files `curate-writer.md`, `curate-extractor.md`, `curate-drafter.md`).
 

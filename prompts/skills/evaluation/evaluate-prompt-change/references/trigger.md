@@ -1,7 +1,7 @@
 # Trigger
 
 Asks whether the `description` loads the skill at its cues and not elsewhere.
-Run via `node eval/trigger/trigger.mjs --skill <dir> [--cases <file.jsonl>] [--old] [--repeat 3] [--model role-fast] [--cap <usd>]`.
+Run via `node eval/methods/trigger/trigger.mjs --skill <dir> [--cases <file.jsonl>] [--old] [--repeat 3] [--model role-fast] [--cap <usd>]`.
 
 1. Write 3+ prompts per cue in the description that should load the skill, and 3+ near misses that should not (same topic, no cue).
 2. Build a sandbox `CLAUDE_CONFIG_DIR`: copy the skill under test into `skills/<name>/` and symlink every other entry of `~/.claude/skills/` beside it, so the skill competes with the real list.
