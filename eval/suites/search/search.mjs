@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Bank search eval: rg baseline vs fts / sem / hybrid on eval/ab/search/search-queries.jsonl. Usage: see eval/README.md
+// Bank search eval: rg baseline vs fts / sem / hybrid on eval/suites/search/search-queries.jsonl. Usage: see eval/README.md
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -107,7 +107,7 @@ async function runCheckout({ repoRoot, queries, bank, k, argv, label = null, jso
   const mk = mode => searchRunner(search, bank, k, mode);
   const runners = { fts: mk('fts'), sem: mk('sem'), hybrid: mk('hybrid') };
   const rg = rgBaseline(bank, k);
-  if (rg) runners.rg = rg; else console.error('eval/ab/search: rg not found; baseline skipped');
+  if (rg) runners.rg = rg; else console.error('eval/suites/search: rg not found; baseline skipped');
   const order = Object.keys(runners).sort((a, b) => ['rg', 'fts', 'sem', 'hybrid'].indexOf(a) - ['rg', 'fts', 'sem', 'hybrid'].indexOf(b));
   const { perQuery, summary } = await evaluate(queries, Object.fromEntries(order.map(n => [n, runners[n]])), k);
   const groups = Object.keys(summary[order[0]]);

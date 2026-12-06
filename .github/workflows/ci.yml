@@ -41,6 +41,9 @@ jobs:
       - name: Check added comments
         run: node tools/check-added-comments.mjs origin/${{ github.base_ref }}
 
+      - name: "Check prompts"
+        run: node tools/check-prompts.mjs origin/${{ github.base_ref }}
+
       - uses: astral-sh/setup-uv@v5
 
       - name: Run tests
