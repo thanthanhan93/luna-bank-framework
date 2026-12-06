@@ -82,9 +82,9 @@ Question counts per group, live and dry run counts: `eval/README.md` and `eval/s
 
 ## Reference
 
-- Run commands, baselines and past results: `eval/README.md`.
+- Run commands and suites map: `eval/README.md`; baselines and past results: `eval/suites/memory-protocol/README.md`.
 - Pilot design: `docs/reference/eval-pilot-design.md`; curate role cases: `eval/suites/curate/`.
-- Search eval: `eval/README.md` § Search eval.
+- Search eval: `eval/suites/search/README.md`.
 
 ## Open
 

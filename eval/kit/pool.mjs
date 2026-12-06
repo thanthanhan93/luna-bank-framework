@@ -1,4 +1,4 @@
-// Bounded-concurrency worker pool with cost cap and shared eval CLI arg parser. Used by: eval/methods/probe/probe.mjs, eval/methods/trigger/trigger.mjs, eval/static/static.mjs.
+// Bounded-concurrency worker pool with cost cap and shared eval CLI arg parser. Used by: eval/methods/probe/probe.mjs, eval/methods/trigger/trigger.mjs.
 
 export function parseArgs(argv = [], defaults = {}) {
   const valueOf = (name, fallback) => {
