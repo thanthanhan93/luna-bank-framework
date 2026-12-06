@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync, readlinkSync, existsSync, realpathSync, lstatSync, symlinkSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { tmp, mk, run, cleanPath, claudeEnv, seedPinnedPstack, ROOT_DIR } from './setup-helpers.mjs';
+import { tmp, mk, run, cleanPath, claudeEnv, seedPinnedPstack, ROOT_DIR, SCRIPT } from './setup-helpers.mjs';
+import { frameworkSkills } from '../entity/skill.mjs';
 
 test('agy setup preserves other hooks and is repeatable', () => {
   const home = tmp(); seedPinnedPstack(home);
@@ -370,4 +372,106 @@ test('opencode setup: links bank-session-handle and idempotently registers ./ban
   assert.equal(bad.status, 1, bad.stdout + bad.stderr);
   assert.match(bad.stdout, /^conflict ~\/\.config\/opencode\/cli\.json$/m);
   assert.equal(readFileSync(cliJson, 'utf8'), '{bad');
+});
+
+/** @param {Record<string, string>} env @param {number} count */
+function runConcurrentSetup(env, count) {
+  return Promise.all(Array.from({ length: count }, () => new Promise((resolve) => {
+    const child = spawn(process.execPath, [SCRIPT, 'setup'], { env });
+    let out = '';
+    if (child.stdout) child.stdout.on('data', d => { out += String(d); });
+    if (child.stderr) child.stderr.on('data', d => { out += String(d); });
+    child.on('close', code => resolve({ code, out }));
+  })));
+}
+
+test('concurrent bank setup removes archived skill links and dangling agent links without race errors while preserving foreign files', async () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const claudeSkills = join(home, '.claude', 'skills');
+  const agySkills = join(home, '.gemini', 'config', 'skills');
+  const ocAgents = join(home, '.config', 'opencode', 'agents');
+  mkdirSync(claudeSkills, { recursive: true });
+  mkdirSync(agySkills, { recursive: true });
+  mkdirSync(ocAgents, { recursive: true });
+
+  const foreignTarget = join(tmp(), 'foreign-dir');
+  mkdirSync(foreignTarget, { recursive: true });
+  const foreignAgentTarget = join(tmp(), 'foreign-agent.md');
+  writeFileSync(foreignAgentTarget, '# foreign\n');
+
+  for (let i = 0; i < 15; i++) {
+    symlinkSync(join(ROOT_DIR, 'prompts', 'skills', 'orchestration', `gone-skill-${i}`), join(claudeSkills, `gone-skill-${i}`));
+    symlinkSync(join(ROOT_DIR, 'prompts', 'skills', 'orchestration', `gone-skill-${i}`), join(agySkills, `gone-skill-${i}`));
+    symlinkSync(join(ROOT_DIR, 'prompts', 'agents', `gone-agent-${i}.md`), join(ocAgents, `gone-agent-${i}.md`));
+  }
+  const claudeForeign = join(claudeSkills, 'keep-foreign');
+  const claudeUserFile = join(claudeSkills, 'keep-user.txt');
+  const ocForeign = join(ocAgents, 'keep-foreign.md');
+  const ocUserFile = join(ocAgents, 'keep-user.md');
+  symlinkSync(foreignTarget, claudeForeign);
+  writeFileSync(claudeUserFile, 'user-skill-data');
+  symlinkSync(foreignAgentTarget, ocForeign);
+  writeFileSync(ocUserFile, 'user-agent-data');
+
+  const runs = await runConcurrentSetup(claudeEnv(home), 6);
+  for (const r of runs) assert.equal(r.code, 0, r.out);
+
+  for (let i = 0; i < 15; i++) {
+    assert.equal(existsSync(join(claudeSkills, `gone-skill-${i}`)), false);
+    assert.equal(existsSync(join(agySkills, `gone-skill-${i}`)), false);
+    assert.equal(existsSync(join(ocAgents, `gone-agent-${i}.md`)), false);
+  }
+  assert.equal(realpathSync(claudeForeign), realpathSync(foreignTarget));
+  assert.equal(readFileSync(claudeUserFile, 'utf8'), 'user-skill-data');
+  assert.equal(realpathSync(ocForeign), realpathSync(foreignAgentTarget));
+  assert.equal(readFileSync(ocUserFile, 'utf8'), 'user-agent-data');
+});
+
+test('concurrent bank setup relinks stale framework skills and legacy global instructions without false conflicts', async () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const env = claudeEnv(home);
+  const claudeSkills = join(home, '.claude', 'skills');
+  const agySkills = join(home, '.gemini', 'config', 'skills');
+  mkdirSync(claudeSkills, { recursive: true });
+  mkdirSync(agySkills, { recursive: true });
+
+  const skills = frameworkSkills();
+  for (const [name] of skills) {
+    symlinkSync(join(ROOT_DIR, 'agent-skills', name), join(claudeSkills, name));
+    symlinkSync(join(ROOT_DIR, 'agent-skills', name), join(agySkills, name));
+  }
+  const bankMd = join(home, 'bank', 'config', 'CLAUDE.md');
+  const claudeMd = join(home, '.claude', 'CLAUDE.md');
+  const geminiMd = join(home, '.gemini', 'GEMINI.md');
+  symlinkSync(bankMd, claudeMd);
+  symlinkSync(bankMd, geminiMd);
+
+  const runs = await runConcurrentSetup(env, 6);
+  for (const r of runs) {
+    assert.equal(r.code, 0, r.out);
+    assert.doesNotMatch(r.out, /^conflict /m, r.out);
+  }
+
+  const targetMd = realpathSync(join(ROOT_DIR, 'prompts', 'global', 'CLAUDE.md'));
+  assert.equal(realpathSync(claudeMd), targetMd);
+  assert.equal(realpathSync(geminiMd), targetMd);
+  for (const [name, dir] of skills) {
+    assert.equal(realpathSync(join(claudeSkills, name)), realpathSync(dir));
+    assert.equal(realpathSync(join(agySkills, name)), realpathSync(dir));
+  }
+});
+
+test('concurrent bank setup never overwrites a user file at a managed link path', async () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const claudeMd = join(home, '.claude', 'CLAUDE.md');
+  mkdirSync(dirname(claudeMd), { recursive: true });
+  writeFileSync(claudeMd, 'my custom claude instructions\n');
+
+  const runs = await runConcurrentSetup(claudeEnv(home), 4);
+  for (const r of runs) {
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^conflict ~\/\.claude\/CLAUDE\.md/m, r.out);
+  }
+  assert.equal(lstatSync(claudeMd).isSymbolicLink(), false);
+  assert.equal(readFileSync(claudeMd, 'utf8'), 'my custom claude instructions\n');
 });
