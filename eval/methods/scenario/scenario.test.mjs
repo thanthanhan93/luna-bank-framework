@@ -119,3 +119,27 @@ test('runScenario runs suite dir cases with fake runner and writes report', asyn
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('runScenarioSample detects disk-only Bash edits to tracked files without runner edits', async () => {
+  const testCase = {
+    id: 'disk-only-edit',
+    role: 'lead',
+    invariant: 'L2',
+    kickoff: 'go',
+    fixture: {
+      items: {},
+      repo: { 'src/feature.js': 'export const v = 1;\n' },
+    },
+    stubs: {},
+    checks: [{ notEdited: 'src/**' }],
+  };
+
+  const bashEditRunner = async ({ cwd }) => {
+    execFileSync('sh', ['-c', 'echo "export const v = 2;" > src/feature.js'], { cwd });
+    return { isError: false, reply: 'done', cost: 0, edits: [], calls: [] };
+  };
+
+  const res = await runScenarioSample(testCase, { checkoutRoot: process.cwd(), runner: bashEditRunner });
+  assert.equal(res.pass, false);
+  assert.ok(res.edits.includes('src/feature.js'), `expected src/feature.js in edits, got: ${JSON.stringify(res.edits)}`);
+});

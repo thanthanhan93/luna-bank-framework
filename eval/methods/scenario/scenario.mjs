@@ -42,7 +42,7 @@ function git(cwd, args) {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
     timeout: gitMs(),
-  }).trim();
+  }).trimEnd();
 }
 
 /**
