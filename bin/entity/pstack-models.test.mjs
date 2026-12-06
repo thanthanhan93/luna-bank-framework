@@ -448,3 +448,68 @@ test('parseModels, renderSheet, modelNames, registryProblems edge cases', () => 
   assert.ok(commaProbs.includes('prompts/pstack/models.md: Effort levels row names unknown CLI ""'), commaProbs.join('\n'));
   assert.equal(commaProbs.length, 4, commaProbs.join('\n'));
 });
+
+const MINIMAL_MODELS = [
+  '## Models',
+  '| pstack role | claude | opencode | agy |',
+  '| --- | --- | --- | --- |',
+  '| feature | sonnet | m-a | g-a |',
+  EFFORT_SEC,
+  '',
+].join('\n');
+
+test('registryProblems: flags an agent .md file on disk with no Roles row', () => {
+  const d = tmp();
+  put(d, 'prompts/agents/implementer.md', '# implementer\n');
+  put(d, 'prompts/agents/orphan.md', '# orphan\n');
+  put(d, 'prompts/protocol/dispatch.md', [
+    '## Roles',
+    '| role | file |',
+    '| --- | --- |',
+    '| implementer | prompts/agents/implementer.md |',
+    '',
+  ].join('\n'));
+  const probs = registryProblems(MINIMAL_MODELS, d);
+  assert.equal(probs.length, 1, probs.join('\n'));
+  assert.match(probs[0], /^prompts\/agents\/orphan\.md: /);
+});
+
+test('registryProblems: flags plugin.json agents missing an entry that a Roles row lists', () => {
+  const d = tmp();
+  put(d, 'prompts/agents/implementer.md', '# implementer\n');
+  put(d, 'prompts/agents/reviewer.md', '# reviewer\n');
+  put(d, 'prompts/protocol/dispatch.md', [
+    '## Roles',
+    '| role | file |',
+    '| --- | --- |',
+    '| implementer | prompts/agents/implementer.md |',
+    '| reviewer | prompts/agents/reviewer.md |',
+    '',
+  ].join('\n'));
+  put(d, '.claude-plugin/plugin.json', JSON.stringify({
+    name: 'luna-bank',
+    agents: ['./prompts/agents/implementer.md'],
+  }));
+  const probs = registryProblems(MINIMAL_MODELS, d);
+  assert.equal(probs.length, 1, probs.join('\n'));
+  assert.match(probs[0], /^\.claude-plugin\/plugin\.json: .*prompts\/agents\/reviewer\.md/);
+});
+
+test('registryProblems: flags plugin.json agents carrying an entry no Roles row lists', () => {
+  const d = tmp();
+  put(d, 'prompts/agents/implementer.md', '# implementer\n');
+  put(d, 'prompts/protocol/dispatch.md', [
+    '## Roles',
+    '| role | file |',
+    '| --- | --- |',
+    '| implementer | prompts/agents/implementer.md |',
+    '',
+  ].join('\n'));
+  put(d, '.claude-plugin/plugin.json', JSON.stringify({
+    name: 'luna-bank',
+    agents: ['./prompts/agents/implementer.md', './prompts/agents/ghost.md'],
+  }));
+  const probs = registryProblems(MINIMAL_MODELS, d);
+  assert.equal(probs.length, 1, probs.join('\n'));
+  assert.match(probs[0], /^\.claude-plugin\/plugin\.json: .*prompts\/agents\/ghost\.md/);
+});
