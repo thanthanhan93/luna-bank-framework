@@ -15,8 +15,8 @@ export function newest(results, all) {
   return results.filter(r => r.period === null || r.period === top.get(r.base));
 }
 
-/** @param {{ id: unknown, period?: unknown, error?: unknown, value?: unknown, n?: unknown, unit?: unknown, missing: unknown[], current?: unknown }} r */
-export const line = r => `${r.id}  ${r.period ?? '-'}  ${r.error ? `error: ${r.error}` : `${r.value === null ? 'null' : r.value}  n=${r.n}  ${r.unit}`}${r.missing.length ? `  missing: ${r.missing.join(',')}` : ''}${r.current ? '  (current)' : ''}`;
+/** @param {{ id: unknown, period?: unknown, error?: unknown, value?: unknown, n?: unknown, unit?: unknown, missing: unknown[], current?: unknown, covers?: { sessions?: unknown[] } }} r */
+export const line = r => `${r.id}  ${r.period ?? '-'}  ${r.error ? `error: ${r.error}` : `${r.value === null ? 'null' : r.value}  n=${r.n}  ${r.unit}`}${r.missing.length ? `  missing: ${r.missing.join(',')}` : ''}${Array.isArray(r.covers?.sessions) && r.covers.sessions.length ? `  sessions: ${r.covers.sessions.join(',')}` : ''}${r.current ? '  (current)' : ''}`;
 
 /**
  * @param {{ bank?: string, now?: number, id?: string | null, all?: boolean, offline?: boolean }} opts

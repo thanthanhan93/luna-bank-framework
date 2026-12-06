@@ -99,6 +99,18 @@ export const KIND_TABLE = Object.freeze({
       skillBodyTokens: 'number',
     } },
   },
+  'role-invariants': {
+    name: 'role-invariants', v: 1,
+    key: /** @param {AuditRow} r */ r => (r.invariant ? `${r.role}|${r.cli}|${r.session}|${r.invariant}|${r.evidence ?? 0}` : `${r.role}|${r.cli}|${r.session}|checked`),
+    fields: { 1: {
+      role: 'string',
+      cli: 'string',
+      session: 'string',
+      '?checked': 'boolean',
+      '?invariant': 'string|null',
+      '?evidence': 'number|null',
+    } },
+  },
 });
 
 /** @param {string} kind @param {unknown} row @param {number} [v] @param {Record<string, { name: string, v: number, key: (r: AuditRow) => string, fields: Record<number, Record<string, unknown>> }>} [table] @returns {string[]} */

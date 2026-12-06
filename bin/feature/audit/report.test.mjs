@@ -97,3 +97,24 @@ test('audit report without a user-set bar shows each measure number with no pass
   assert.equal(row.unit, 'usd');
   for (const field of ['verdict', 'pass', 'fail', 'bar']) assert.equal(field in row, false);
 });
+
+test('audit report surfaces covers.sessions in text output and JSON for role-invariants', () => {
+  const b = tmp();
+  const checked = JSON.stringify({
+    v: 1, kind: 'role-invariants', key: 'lead|claude|s1|checked', week: '2026-W48', at: '2026-11-26T00:00:00.000Z',
+    role: 'lead', cli: 'claude', session: 's1', checked: true,
+  });
+  const hit = JSON.stringify({
+    v: 1, kind: 'role-invariants', key: 'lead|claude|s1|L1|0', week: '2026-W48', at: '2026-11-26T00:00:00.000Z',
+    role: 'lead', cli: 'claude', session: 's1', invariant: 'L1', evidence: 0,
+  });
+  writeHistory(b, [checked, hit]);
+  const text = runT(b, 'audit', 'report', '--id', 'role-invariants');
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /role-invariants\.lead\.L1\s+2026-W48\s+1\s+n=1\s+violations\s+sessions: s1/);
+  const json = runT(b, 'audit', 'report', '--id', 'role-invariants', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  const parsed = JSON.parse(json.stdout);
+  const row = parsed.results.find(/** @param {{ id: string }} r */ r => r.id === 'role-invariants.lead.L1');
+  assert.deepEqual(row.covers, { sessions: ['s1'] });
+});

@@ -52,6 +52,7 @@ const MEASURES_META = [
   { id: 'hq-no-rework-share-proxy', tab: 'orchestrate', section: 4, q: 'Tỉ lệ PR merge xong không phải mở PR sửa lại (rework)?', qEn: 'Share of merged PRs needing no rework PR?', unitLabel: '% PR đã merge không phát sinh rework trong 14 ngày', unitLabelEn: '% of merged PRs with no rework within 14 days', good: 'up', goodLabel: 'tốt = tăng', goodLabelEn: 'good = up', unit: '%', scale: 100, gh: true, mode: 'single' },
   { id: 'fix-prs-per-merged-pr', tab: 'orchestrate', section: 4, q: 'Tỉ lệ fix PR trên mỗi PR đã merge?', qEn: 'Fix PRs per merged PR?', unitLabel: 'tỉ lệ / tháng', unitLabelEn: 'ratio / month', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'tỉ lệ', gh: true, mode: 'single' },
   { id: 'role-map-misses-per-week', tab: 'orchestrate', section: 5, q: 'Role-map bị miss bao nhiêu lần và worker chờ bao lâu?', qEn: 'How often do role-map misses happen and how long do workers wait?', unitLabel: 'Trục X: tuần · Trục Y: số lần miss & trung vị thời gian chờ (ms)', unitLabelEn: 'X-axis: weeks · Y-axis: miss count & median wait (ms)', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'lần', mode: 'single' },
+  { id: 'role-invariants', tab: 'orchestrate', section: 5, q: 'Các phiên lead, dispatcher và brainstormer vi phạm bao nhiêu invariant mỗi tuần?', qEn: 'How many role-invariant violations occur per week across lead, dispatcher and brainstormer sessions?', unitLabel: 'số lần vi phạm / tuần (kèm session checked & session ID)', unitLabelEn: 'violations / week (with checked sessions & session IDs)', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'vi phạm', mode: 'role-invariants' },
 
   { id: 'knowledge-notes-invalidated-per-week', tab: 'bank-memory', section: 1, q: 'Knowledge có đang tăng nhanh hơn tốc độ cũ/hủy không?', qEn: 'Is knowledge growing faster than invalidation?', unitLabel: 'Trục X: tuần · Trục Y: số note', unitLabelEn: 'X-axis: weeks · Y-axis: note count', good: 'down', goodLabel: 'tốt = tạo mới > hủy', goodLabelEn: 'good = created > invalidated', unit: 'note', mode: 'sum-scopes' },
   { id: 'knowledge-notes-unread-90d', tab: 'bank-memory', section: 1, q: 'Bao nhiêu note đang hoạt động chưa từng được đọc trong 90 ngày?', qEn: 'How many active notes were never read in 90 days?', unitLabel: 'Số note & % tổng note đang hoạt động', unitLabelEn: 'Note count & % of active notes', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'note', mode: 'list-platforms' },
@@ -544,6 +545,14 @@ function summarizePeriodValue(meta, rows, period) {
     if (!valid.length) return { value: null, n: totalN };
     const top = [...valid].sort((a, b) => b.value - a.value)[0];
     return { value: top.value, n: top.n ?? totalN };
+  }
+  if (mode === 'role-invariants') {
+    const checked = valid.filter(r => r.id.startsWith(`${meta.id}.checked.`));
+    const violations = valid.filter(r => !r.id.startsWith(`${meta.id}.checked.`));
+    if (!checked.length && !violations.length) return { value: null, n: 0 };
+    const violSum = violations.reduce((s, r) => s + r.value, 0);
+    const checkedSum = checked.reduce((s, r) => s + r.value, 0);
+    return { value: violSum, n: checked.length ? checkedSum : totalN };
   }
   const r = rows[0];
   return { value: r?.value ?? null, n: r?.n ?? 0 };

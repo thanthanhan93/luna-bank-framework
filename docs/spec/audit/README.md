@@ -75,9 +75,9 @@ Shared terms are in `prompts/protocol/glossary.md`.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| dashboard | normal | write the static HTML: per-topic measure cells read from `bank audit report --all --json` (each cell echoes id, period, value, n, missing badges), curate cache panels, a change-impact panel when `prImpacts` is passed, and orchestrate rows that are missing shown as missing; no pass or fail verdicts | - | test: tools/audit-dashboard.test.mjs "generateDashboard renders 5 r5 tabs, all 57 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml" |
-| measure | skipped by `--offline` | the cell still renders, marked skipped; the page banner names the skipped measures | - | test: tools/audit-dashboard.test.mjs "generateDashboard keeps all 57 measures rendered when --offline skips 3 gh measures" |
-| one `report --pr <n>` | fails for one PR | that PR renders an error note with the reason; the other PRs and the page still generate | - | test: tools/audit-dashboard.test.mjs "generateDashboard renders 5 r5 tabs, all 57 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml" |
+| dashboard | normal | write the static HTML: per-topic measure cells read from `bank audit report --all --json` (each cell echoes id, period, value, n, missing badges), curate cache panels, a change-impact panel when `prImpacts` is passed, and orchestrate rows that are missing shown as missing; no pass or fail verdicts | - | test: tools/audit-dashboard.test.mjs "generateDashboard renders 5 r5 tabs, all 58 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml" |
+| measure | skipped by `--offline` | the cell still renders, marked skipped; the page banner names the skipped measures | - | test: tools/audit-dashboard.test.mjs "generateDashboard keeps all 58 measures rendered when --offline skips 3 gh measures" |
+| one `report --pr <n>` | fails for one PR | that PR renders an error note with the reason; the other PRs and the page still generate | - | test: tools/audit-dashboard.test.mjs "generateDashboard renders 5 r5 tabs, all 58 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml" |
 | `--verify <file>` | a cell echo or visible value differs from the report JSON | exit 1 and name the mismatched measure | - | test: tools/audit-dashboard.test.mjs "CLI generates HTML and --verify passes on match and exits non-zero on cell mismatch" |
 
 ## Invariants
