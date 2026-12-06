@@ -247,3 +247,60 @@ test('allows shared lead worktree for implementer and parallel reviewers, isolat
   );
   assert.equal(passRevWithLeadChild.fire, false, 'reviewer + lead SKILL.md with child worktree should pass');
 });
+
+test('blocks role-less worker-start after leading shell keywords and allows valid role in loops', () => {
+  const repo = mkAgentsRepo(['implementer', 'reviewer', 'researcher']);
+  const other = tmp();
+
+  const blockCases = [
+    'for n in 1 2; do orca orchestration worker-start --worktree current --spec "no role"; done',
+    'for n in 1 2; do FOO=1 orca orchestration worker-start --worktree current --spec "no role"; done',
+    'if true; then orca orchestration worker-start --worktree current --spec "no role"; fi',
+    'if false; then echo ok; else orca orchestration worker-start --worktree current --spec "no role"; fi',
+    'while true; do orca orchestration worker-start --worktree current --spec "no role"; done',
+    'until false; do orca orchestration worker-start --worktree current --spec "no role"; done',
+    '{ orca orchestration worker-start --worktree current --spec "no role"; }',
+    '( orca orchestration worker-start --worktree current --spec "no role" )',
+  ];
+
+  for (const cmd of blockCases) {
+    const r = check(bashEv(cmd, repo));
+    assert.equal(r.fire, true, `expected block for: ${cmd}`);
+    assert.ok(r.detail && r.detail.length <= 200);
+  }
+
+  const cdInLoop = check(
+    bashEv(`for d in 1; do cd ${repo} && orca orchestration worker-start --worktree current --spec "no role"; done`, other),
+  );
+  assert.equal(cdInLoop.fire, true, 'expected cd prefix inside for/do loop to resolve roles and block');
+
+  const validInLoop = check(
+    bashEv('for n in 1 2; do orca orchestration worker-start --worktree current --spec "Read prompts/agents/researcher.md\nSlice $n"; done', repo),
+  );
+  assert.equal(validInLoop.fire, false, 'expected valid role inside for/do loop to pass');
+});
+
+test('blocks unreadable --spec-file paths (including $var and same-command writes) and allows prior-written valid spec files', () => {
+  const repo = mkAgentsRepo(['implementer', 'reviewer', 'researcher']);
+  writeFileSync(join(repo, 'prior.md'), 'Read prompts/agents/researcher.md\nDo work.\n');
+
+  const blockCases = [
+    'orca orchestration worker-start --worktree current --spec-file /tmp/lbf98-child-$n.txt',
+    'orca orchestration worker-start --worktree current --spec-file nonexistent-spec.md',
+    'printf "no role" > same-cmd.md && orca orchestration worker-start --worktree current --spec-file same-cmd.md',
+    'for n in 1 2; do orca orchestration worker-start --spec-file /tmp/lbf98-child-$n.txt --worktree current; done',
+  ];
+
+  for (const cmd of blockCases) {
+    const r = check(bashEv(cmd, repo));
+    assert.equal(r.fire, true, `expected block for unreadable spec-file: ${cmd}`);
+    assert.ok(r.detail && r.detail.length <= 200, `detail must be <= 200 chars: ${r.detail}`);
+    assert.match(r.detail, /prior command/i);
+    assert.match(r.detail, /shell variables/i);
+  }
+
+  const passPrior = check(
+    bashEv('orca orchestration worker-start --worktree current --spec-file prior.md', repo),
+  );
+  assert.equal(passPrior.fire, false, 'expected readable spec file written in prior command to pass');
+});

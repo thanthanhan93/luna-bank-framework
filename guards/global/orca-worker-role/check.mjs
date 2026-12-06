@@ -11,6 +11,10 @@ const ROLE_LINE_RE = /prompts\/agents\/([a-z0-9-]+)\.md/gi;
 const LEAD_CMD_RE = /prompts\/commands\/lead\/SKILL\.md/i;
 const LEAD_SLASH_RE = /^[ \t]*\/lead[ \t]+[a-z0-9][a-z0-9_-]*/im;
 const ENV_ASSIGN_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
+const SHELL_KEYWORDS = new Set([
+  'do', 'then', 'else', 'elif', 'fi', 'done',
+  '{', '(', '[[', 'if', 'while', 'for', 'until',
+]);
 const WORKTREE_SCOPED_ROLES = new Set(['implementer', 'reviewer']);
 const PROBE_TIMEOUT_MS = 5000;
 
@@ -279,21 +283,31 @@ export default function check(event, deps = {}) {
   for (let i = 0; i < segments.length; i++) {
     const seg = segments[i];
     const { tokens } = seg;
-    if (tokens[0] === 'cd' && tokens[1] && !tokens[1].startsWith('-')) {
-      cwd = cwd ? resolve(cwd, tokens[1]) : tokens[1];
+    let start = 0;
+    while (start < tokens.length && (SHELL_KEYWORDS.has(tokens[start]) || ENV_ASSIGN_RE.test(tokens[start]))) {
+      start++;
+    }
+    const cmdTokens = start > 0 ? tokens.slice(start) : tokens;
+    if (cmdTokens[0] === 'cd' && cmdTokens[1] && !cmdTokens[1].startsWith('-')) {
+      cwd = cwd ? resolve(cwd, cmdTokens[1]) : cmdTokens[1];
       continue;
     }
-    if (tokens[0] !== 'orca' || tokens[1] !== 'orchestration' || tokens[2] !== 'worker-start') continue;
-    if (hasFlag(tokens, '--task') || hasFlag(tokens, '--retry-of') || hasFlag(tokens, '--help') || hasFlag(tokens, '-h')) continue;
+    if (cmdTokens[0] !== 'orca' || cmdTokens[1] !== 'orchestration' || cmdTokens[2] !== 'worker-start') continue;
+    if (hasFlag(cmdTokens, '--task') || hasFlag(cmdTokens, '--retry-of') || hasFlag(cmdTokens, '--help') || hasFlag(cmdTokens, '-h')) continue;
 
-    const rawWt = readFlag(tokens, '--worktree');
+    const rawWt = readFlag(cmdTokens, '--worktree');
     const wtDir = rawWt && rawWt.startsWith('path:') ? resolve(cwd || '.', rawWt.slice(5)) : '';
     const frameworkDir = process.env.BANK_FRAMEWORK || join(homedir(), '.config', 'luna-bank', 'framework');
     const roles = readRolesAt(cwd) || readRolesAt(wtDir) || readRolesAt(frameworkDir);
     if (!roles) continue;
 
-    const spec = resolveSpec(seg, i > 0 ? segments[i - 1] : null, heredocs, cwd);
-    if (!spec.readable) continue;
+    const spec = resolveSpec({ ...seg, tokens: cmdTokens }, i > 0 ? segments[i - 1] : null, heredocs, cwd);
+    if (!spec.readable) {
+      return {
+        fire: true,
+        detail: 'unreadable --spec-file; write the spec file in a prior command, no shell variables in the path',
+      };
+    }
 
     const verdict = evaluateSpec(spec.text, roles);
     if (verdict.fire) return verdict;
