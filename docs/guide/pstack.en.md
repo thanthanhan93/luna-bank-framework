@@ -375,7 +375,7 @@ flowchart TD
 === "1. Worktree setup & claim"
 
     `/lead <item-id>` (`prompts/commands/lead/SKILL.md`) creates `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>`, runs `bank backlog claim`, and invokes `poteto-mode`.
-    If the item is too small to justify a worker, `/lead` reports that instead of coding it.
+    However small the item, `/lead` hands it to an implementer instead of coding it.
 
 === "2. Dispatching `implementer` via Orca"
 

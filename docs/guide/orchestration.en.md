@@ -244,7 +244,7 @@ flowchart TD
 ```
 
 The lead must wait until **every helper worker has settled** (`worker_done`, failed start, stop, or abandon) before sending its own `worker_done` to the dispatcher session, and must name any helper that failed.
-If an item is too small or `orca orchestration worker-start` fails, the lead asks the dispatcher session via `ask` and stops, never coding the unit itself.
+If `orca orchestration worker-start` fails, the lead asks the dispatcher session via `ask` and stops, never coding the unit itself.
 
 === "1. Lead receives the item"
 
@@ -356,7 +356,7 @@ flowchart TD
     | Follow-up on an existing worktree | Start a new `agy` worker; never use `send` on a Claude dispatch. |
     | `run-create` fails | Stop immediately; do not `worker-start` because that duplicates workers. |
     | Lead is stuck or failed | Dispatcher reads worker flags in `bank backlog list` on each check (`prompts/commands/dispatcher/SKILL.md` steps 4-5) and replaces with a fresh Orca lead on the same worktree (tracked by `dispatchId`, `taskId`, worktree path). |
-    | Lead reports item too small or `worker-start` fails | Lead sends `ask` and stops; never codes the unit. |
+    | `worker-start` fails under a lead | Lead sends `ask` and stops; never codes the unit. |
     | Empty folder left at repo root | Caused by `new-top-level`; delete by hand and create the worktree first next time. |
     | `origin/main` moves before merge | Merge `origin/main` into the branch in an Orca worker, never rebase. |
 

@@ -375,7 +375,7 @@ flowchart TD
 === "1. Khởi tạo worktree & claim"
 
     `/lead <item-id>` (`prompts/commands/lead/SKILL.md`) tạo worktree `.worktrees/<id>` trên nhánh `<id>` từ `origin/<default-branch>`, chạy `bank backlog claim` và gọi `poteto-mode`.
-    Nếu item quá nhỏ không đáng gọi worker, `/lead` báo lại ngay thay vì tự sửa code.
+    Item nhỏ đến đâu, `/lead` cũng giao cho một implementer thay vì tự sửa code.
 
 === "2. Giao `implementer` qua Orca"
 

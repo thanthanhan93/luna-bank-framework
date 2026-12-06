@@ -24,7 +24,7 @@ Orca tells every worker "Do only this task, yourself: no subagents or helper wor
   - a settled-decision docs PR you write yourself (protocol `Work doc`);
   - git worktree and merge operations: merging `origin/<default-branch>` into the item branch, merging each child worktree branch into the item branch, and removing the child worktree (`git worktree remove`).
 - You edit no other code file of the item.
-- When the item is too small to justify a worker, report that (via `ask` when dispatcher-spawned, or directly to the user) instead of coding it.
+- You decide how to split and route the item's units, whatever its size; a small item still goes to one implementer.
 - When `orca orchestration worker-start` fails, report that (via `ask` when dispatcher-spawned, or directly to the user) and stop; never code the unit.
 - A choice the owner must make:
   - Reversible: pick the default, record `bank backlog comment <id> "DEFAULT: <choice> - owner to confirm"`, and go on.

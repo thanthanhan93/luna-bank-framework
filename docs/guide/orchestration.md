@@ -244,7 +244,7 @@ flowchart TD
 ```
 
 Lead phải đợi **mọi helper worker đã settle** (`worker_done`, khởi động thất bại, dừng hoặc abandon) trước khi gửi `worker_done` của mình lên session điều phối, và phải nêu rõ tên các helper thất bại nếu có.
-Nếu item quá nhỏ hoặc `orca orchestration worker-start` thất bại, lead gửi `ask` lên session điều phối rồi dừng, tuyệt đối không tự code thay unit.
+Nếu `orca orchestration worker-start` thất bại, lead gửi `ask` lên session điều phối rồi dừng, tuyệt đối không tự code thay unit.
 
 === "1. Lead nhận item"
 
@@ -356,7 +356,7 @@ flowchart TD
     | Việc theo sau trên worktree có sẵn | Khởi động một worker `agy` mới; không dùng `send` trên dispatch Claude. |
     | `run-create` lỗi | Dừng ngay, không gọi `worker-start` vì sẽ sinh worker trùng. |
     | Lead kẹt hoặc hỏng | Dispatcher đọc cờ worker trong `bank backlog list` ở mỗi lượt check (`prompts/commands/dispatcher/SKILL.md` bước 4-5) và thay bằng Orca lead mới trên cùng worktree (theo dõi qua `dispatchId`, `taskId`, đường dẫn worktree). |
-    | Lead báo item quá nhỏ hoặc `worker-start` lỗi | Lead gửi `ask` rồi dừng, không tự code. |
+    | `worker-start` lỗi dưới lead | Lead gửi `ask` rồi dừng, không tự code. |
     | Thư mục rỗng sót ở root repo | Do dùng `new-top-level`; xóa tay và tạo worktree trước cho lần sau. |
     | `origin/main` đi tiếp trước khi merge | Merge `origin/main` vào branch trong một Orca worker, không rebase. |
 
