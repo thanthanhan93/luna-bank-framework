@@ -15,7 +15,8 @@ Bank location, first match wins: `cfg('paths.memory_bank')` (env `MEMORY_BANK`),
 | recall what was done recently | `bin/feature/recent.mjs` (`recent()`) | `node bin/bank.mjs recent` |
 | port a change to opencode | `adapters/opencode/bank.js`, `docs/spec/memory/adapters.md` | `node --test adapters/` |
 | port a change to agy | `adapters/agy/bank.mjs`, `adapters/agy/README.md` | `node --test adapters/` |
-| change a skill | `prompts/skills/<skill>/SKILL.md` | no automated check; review diff |
+| change a skill | `prompts/skills/<skill>/SKILL.md` | `node --test bin/prompt-refs.test.mjs` when the file is renamed or deleted; wording has no automated check; review diff |
+| rename or delete a prompt file | `bin/prompt-refs.test.mjs` (owner rule: `docs/policies/coding-standards.md` `structure[prompt-refs]`) | `node --test bin/prompt-refs.test.mjs` |
 | change the learned-skills layer (sync, lint, budget warning, project index, weekly use) | `bin/feature/skills-sync.mjs` (sync: global and per-checkout project links, git excludes), `bin/feature/skill-use.mjs` (audit `skill-use` rows), `bin/entity/skill.mjs` (paths, lint, `match-command`, budget warning, index line), `bin/feature/context.mjs` (`context skills`), `bin/cmd/skills-sync.mjs` | `node --test bin/` |
 | change the skill idle report (`bank audit skill-idle`) | `bin/feature/audit/skill-idle.mjs`, `bin/cmd/audit.mjs`, `config/defaults.json` (`windows.skill_idle_weeks`) | `node --test bin/feature/audit/skill-idle.test.mjs` |
 | run the eval | `eval/README.md`, `docs/spec/memory/eval.md`, `docs/reference/eval-pilot-design.md` | `node eval/ab/session/run.mjs --dry` |
