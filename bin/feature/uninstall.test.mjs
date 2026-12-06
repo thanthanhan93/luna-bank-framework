@@ -250,3 +250,32 @@ test('--dry previews the pstack bank playbook removal and leaves the link', () =
   assert.match(r.stdout, /would remove .*\.agents\/playbooks\/bank\.md/);
   assert.ok(lstatSync(playbook).isSymbolicLink());
 });
+
+test('uninstall keeps plugin-source intact until claude plugin removal succeeds, and preserves it on failure', () => {
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt');
+  mkdirSync(sd, { recursive: true });
+  const stageDir = join(home, '.config', 'luna-bank', 'plugin-source');
+  const f = join(sd, 'claude');
+  writeFileSync(f, [
+    '#!/bin/sh',
+    `echo "$@" >> ${log}`,
+    '[ "$1 $2" = "plugin list" ] && echo "luna-bank@luna-bank" && exit 0',
+    '[ "$1 $2 $3" = "plugin marketplace list" ] && echo "luna-bank" && exit 0',
+    '[ "$1 $2" = "plugin uninstall" ] || [ "$1 $2 $3" = "plugin marketplace remove" ] && [ ! -d "$STUB_EXPECT_STAGE" ] && echo "missing-stage-dir" >&2 && exit 1',
+    '[ "$STUB_FAIL_UNINSTALL" = "1" ] && [ "$1 $2" = "plugin uninstall" ] && exit 1',
+    'exit 0',
+  ].join('\n') + '\n');
+  chmodSync(f, 0o755);
+
+  const env = mk(home, { STUB_EXPECT_STAGE: stageDir }, `${sd}:${BASE}`);
+  assert.equal(run(env, 'setup').status, 0);
+  assert.equal(existsSync(stageDir), true);
+
+  const rFail = run({ ...env, STUB_FAIL_UNINSTALL: '1' }, 'uninstall');
+  assert.equal(rFail.status, 1, rFail.stdout + rFail.stderr);
+  assert.equal(existsSync(stageDir), true);
+
+  const rOk = run(env, 'uninstall');
+  assert.equal(rOk.status, 0, rOk.stdout + rOk.stderr);
+  assert.equal(existsSync(stageDir), false);
+});

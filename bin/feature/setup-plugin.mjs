@@ -1,10 +1,11 @@
 // Luna-bank Claude plugin source staging, marketplace migration, and cache pruning for setup. Used by: bin/feature/setup.mjs, bin/feature/uninstall.mjs.
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { CFG, HOME, ROOT } from '../infra/roots.mjs';
 import { cfg } from '../infra/config.mjs';
+import { withLock } from '../infra/lock.mjs';
 import { readJson, tryJson } from '../infra/util.mjs';
 
 const PLUGIN_KEY = 'luna-bank@luna-bank';
@@ -52,39 +53,87 @@ function computePluginVersion(dir, manifestRaw) {
   return hash.digest('hex').slice(0, 12);
 }
 
+/** @template T @param {string} dir @param {() => T} fn @returns {T} */
+function withPluginLock(dir, fn) {
+  return withLock(dir, fn, {
+    waitMs: cfg('timeouts.lock_wait_ms'),
+    staleMs: cfg('timeouts.lock_stale_ms'),
+    pollMs: cfg('timeouts.lock_poll_ms'),
+    label: 'plugin setup',
+  });
+}
+
+/** @param {string} tmpDir @param {{ commands?: unknown, agents?: unknown }} manifest */
+function assertManifestInputs(tmpDir, manifest) {
+  if (typeof manifest.commands === 'string' && !existsSync(join(tmpDir, manifest.commands))) {
+    throw new Error(`bank setup: missing required plugin commands path: ${manifest.commands}`);
+  }
+  if (Array.isArray(manifest.agents)) {
+    for (const agentRel of manifest.agents) {
+      if (typeof agentRel === 'string' && !existsSync(join(tmpDir, agentRel))) {
+        throw new Error(`bank setup: missing required plugin agent: ${agentRel}`);
+      }
+    }
+  }
+}
+
 /** @param {string} repoRoot @param {string} stageDir */
-export function stagePluginSource(repoRoot, stageDir) {
+function stagePluginSourceUnlocked(repoRoot, stageDir) {
   mkdirSync(dirname(stageDir), { recursive: true });
-  const tmpDir = `${stageDir}.${process.pid}.tmp`;
+  const token = `${process.pid}.${randomUUID()}`;
+  const tmpDir = `${stageDir}.${token}.tmp`;
+  const backupDir = `${stageDir}.${token}.old`;
   rmSync(tmpDir, { recursive: true, force: true });
   mkdirSync(tmpDir, { recursive: true });
   try {
     for (const rel of PLUGIN_FILES) {
       const src = join(repoRoot, rel);
+      if (!existsSync(src)) throw new Error(`bank setup: missing required plugin file: ${rel}`);
       const dest = join(tmpDir, rel);
       mkdirSync(dirname(dest), { recursive: true });
       cpSync(src, dest);
     }
     for (const rel of PLUGIN_DIRS) {
       const src = join(repoRoot, rel);
-      if (!existsSync(src)) continue;
+      if (!existsSync(src)) throw new Error(`bank setup: missing required plugin directory: ${rel}`);
       const dest = join(tmpDir, rel);
       mkdirSync(dirname(dest), { recursive: true });
       cpSync(src, dest, { recursive: true });
     }
     const manifestSrc = join(repoRoot, PLUGIN_MANIFEST_REL);
+    if (!existsSync(manifestSrc)) throw new Error(`bank setup: missing required plugin manifest: ${PLUGIN_MANIFEST_REL}`);
     const manifestRaw = readFileSync(manifestSrc);
-    const version = computePluginVersion(tmpDir, manifestRaw);
     const manifest = readJson(manifestSrc);
+    assertManifestInputs(tmpDir, manifest);
+    const version = computePluginVersion(tmpDir, manifestRaw);
     manifest.version = version;
     writeFileSync(join(tmpDir, PLUGIN_MANIFEST_REL), JSON.stringify(manifest, null, 2) + '\n');
-    rmSync(stageDir, { recursive: true, force: true });
-    renameSync(tmpDir, stageDir);
+    let backedUp = false;
+    if (existsSync(stageDir)) {
+      renameSync(stageDir, backupDir);
+      backedUp = true;
+    }
+    try {
+      renameSync(tmpDir, stageDir);
+    } catch (swapErr) {
+      if (backedUp && !existsSync(stageDir) && existsSync(backupDir)) {
+        try { renameSync(backupDir, stageDir); } catch (restoreErr) {
+          console.error(`bank setup: failed to restore ${stageDir}: ${/** @type {Error} */ (restoreErr).message}`);
+        }
+      }
+      throw swapErr;
+    }
+    if (backedUp) rmSync(backupDir, { recursive: true, force: true });
     return version;
   } catch (e) {
     rmSync(tmpDir, { recursive: true, force: true });
     throw e;
   }
+}
+
+/** @param {string} repoRoot @param {string} stageDir */
+export function stagePluginSource(repoRoot, stageDir) {
+  return withPluginLock(dirname(stageDir), () => stagePluginSourceUnlocked(repoRoot, stageDir));
 }
 
 /** @param {string} claudeDir @param {string} stageDir */
@@ -119,7 +168,12 @@ export function prunePluginCache(claudeDir, ctx) {
     }
   }
   if (activeVersions.size === 0 && activePaths.size === 0) return;
-  const children = readdirSync(cacheRoot);
+  /** @type {string[]} */
+  let children = [];
+  try { children = readdirSync(cacheRoot); } catch (e) {
+    if (/** @type {NodeJS.ErrnoException} */ (e)?.code === 'ENOENT') return;
+    throw e;
+  }
   const hasActiveChild = children.some(name => activeVersions.has(name) || activePaths.has(safeRealpath(join(cacheRoot, name))));
   if (!hasActiveChild) return;
   for (const name of children) {
@@ -140,11 +194,11 @@ export function prunePluginCache(claudeDir, ctx) {
  *   runClaude: (cmds: string[][], ok?: string) => boolean,
  *   addConflict: () => void,
  * }} ctx
+ * @param {string} stageDir
+ * @param {string} claudeDir
  */
-export function pluginStep(ctx) {
-  const stageDir = pluginSourceDir();
-  const claudeDir = cfg('paths.claude_config_dir') || join(HOME, '.claude');
-  if (!ctx.dry) stagePluginSource(ROOT, stageDir);
+function runPluginStep(ctx, stageDir, claudeDir) {
+  if (!ctx.dry) stagePluginSourceUnlocked(ROOT, stageDir);
   const addCmds = [['plugin', 'marketplace', 'add', stageDir], ['plugin', 'install', PLUGIN_KEY]];
   const updateCmds = [['plugin', 'marketplace', 'update', MARKETPLACE_NAME], ['plugin', 'update', PLUGIN_KEY]];
   const list = spawnSync('claude', ['plugin', 'list'], { encoding: 'utf8' });
@@ -170,4 +224,19 @@ export function pluginStep(ctx) {
     ok = ctx.runClaude(addCmds);
   }
   if (ok) prunePluginCache(claudeDir, ctx);
+}
+
+/**
+ * @param {{
+ *   dry: boolean,
+ *   say: (st: string, p: string, t?: string) => void,
+ *   runClaude: (cmds: string[][], ok?: string) => boolean,
+ *   addConflict: () => void,
+ * }} ctx
+ */
+export function pluginStep(ctx) {
+  const stageDir = pluginSourceDir();
+  const claudeDir = cfg('paths.claude_config_dir') || join(HOME, '.claude');
+  if (ctx.dry) { runPluginStep(ctx, stageDir, claudeDir); return; }
+  withPluginLock(dirname(stageDir), () => runPluginStep(ctx, stageDir, claudeDir));
 }

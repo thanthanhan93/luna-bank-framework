@@ -163,7 +163,10 @@ export function uninstall() {
   removeOpencodeLinks();
   removeAgyHooks();
   removeAgyLinks();
-  removePluginSource();
-  removeEmptyConfigDir();
-  return removePlugin() ? 1 : 0;
+  const pluginFail = removePlugin();
+  if (!pluginFail) {
+    removePluginSource();
+    removeEmptyConfigDir();
+  }
+  return pluginFail ? 1 : 0;
 }

@@ -1,8 +1,36 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp, run, claudeEnv, seedPinnedPstack, ROOT_DIR } from './setup-helpers.mjs';
+import { spawn } from 'node:child_process';
+import { tmp, run, mk, BASE, SCRIPT, claudeEnv, seedPinnedPstack, ROOT_DIR } from './setup-helpers.mjs';
+import { stagePluginSource } from './setup-plugin.mjs';
+
+/** @param {string} [root] */
+function seedFixtureRepo(root = tmp()) {
+  mkdirSync(join(root, '.claude-plugin'), { recursive: true });
+  mkdirSync(join(root, 'hooks'), { recursive: true });
+  mkdirSync(join(root, 'prompts', 'commands', 'curate'), { recursive: true });
+  mkdirSync(join(root, 'prompts', 'agents'), { recursive: true });
+  mkdirSync(join(root, '.worktrees', 'feat-a', 'hooks'), { recursive: true });
+  mkdirSync(join(root, '.git'), { recursive: true });
+  writeFileSync(join(root, '.claude-plugin', 'marketplace.json'), JSON.stringify({
+    name: 'luna-bank',
+    plugins: [{ name: 'luna-bank', source: './' }],
+  }, null, 2));
+  writeFileSync(join(root, '.claude-plugin', 'plugin.json'), JSON.stringify({
+    name: 'luna-bank',
+    commands: './prompts/commands/',
+    agents: ['./prompts/agents/implementer.md'],
+  }, null, 2));
+  writeFileSync(join(root, 'hooks', 'hooks.json'), '{"hooks":[]}\n');
+  writeFileSync(join(root, 'prompts', 'commands', 'curate', 'SKILL.md'), '# curate\n');
+  writeFileSync(join(root, 'prompts', 'agents', 'implementer.md'), '# implementer\n');
+  writeFileSync(join(root, '.worktrees', 'feat-a', 'hooks', 'hooks.json'), '{"stale":true}\n');
+  writeFileSync(join(root, '.worktrees', 'feat-a', 'extra.txt'), 'worktree-file\n');
+  writeFileSync(join(root, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+  return root;
+}
 
 /** @param {string} home @param {string} activeVer @param {string[]} versions */
 function seedLunaCache(home, activeVer, versions) {
@@ -125,4 +153,92 @@ test('plugin setup --dry leaves staging dir and old cache versions untouched', (
   assert.equal(existsSync(join(cacheRoot, 'v-old-1')), true);
   assert.equal(existsSync(join(cacheRoot, 'v-active')), true);
   assert.match(r.stdout, /would remove .*v-old-1/);
+});
+
+test('stagePluginSource excludes real .worktrees/.git and updates version only on plugin input changes', () => {
+  const repo = seedFixtureRepo();
+  const stageDir = join(tmp(), 'plugin-source');
+  const v1 = stagePluginSource(repo, stageDir);
+  assert.match(v1, /^[0-9a-f]{12}$/);
+  assert.equal(existsSync(join(stageDir, '.worktrees')), false);
+  assert.equal(existsSync(join(stageDir, '.git')), false);
+  assert.equal(existsSync(join(stageDir, 'prompts', 'agents', 'implementer.md')), true);
+  assert.equal(JSON.parse(readFileSync(join(stageDir, '.claude-plugin', 'plugin.json'), 'utf8')).version, v1);
+
+  writeFileSync(join(repo, '.worktrees', 'feat-a', 'extra.txt'), 'changed-worktree-content\n');
+  const v2 = stagePluginSource(repo, stageDir);
+  assert.equal(v2, v1);
+
+  writeFileSync(join(repo, 'hooks', 'hooks.json'), '{"hooks":["changed"]}\n');
+  const v3 = stagePluginSource(repo, stageDir);
+  assert.notEqual(v3, v1);
+  assert.equal(JSON.parse(readFileSync(join(stageDir, '.claude-plugin', 'plugin.json'), 'utf8')).version, v3);
+});
+
+test('stagePluginSource fails loudly when required plugin directories or manifest inputs are missing', () => {
+  const repoMissingDir = seedFixtureRepo();
+  rmSync(join(repoMissingDir, 'prompts', 'agents'), { recursive: true, force: true });
+  const stageDir1 = join(tmp(), 'plugin-source');
+  assert.throws(() => stagePluginSource(repoMissingDir, stageDir1), /prompts\/agents/);
+  assert.equal(existsSync(stageDir1), false);
+
+  const repoMissingAgent = seedFixtureRepo();
+  rmSync(join(repoMissingAgent, 'prompts', 'agents', 'implementer.md'));
+  const stageDir2 = join(tmp(), 'plugin-source');
+  stagePluginSource(seedFixtureRepo(), stageDir2);
+  assert.throws(() => stagePluginSource(repoMissingAgent, stageDir2), /implementer\.md/);
+  assert.equal(existsSync(join(stageDir2, '.claude-plugin', 'plugin.json')), true);
+});
+
+test('concurrent stagePluginSource calls serialize without race errors', async () => {
+  const repo = seedFixtureRepo();
+  const stageDir = join(tmp(), 'plugin-source');
+  const modUrl = new URL('./setup-plugin.mjs', import.meta.url).href;
+  const workerCode = `
+    import { stagePluginSource } from ${JSON.stringify(modUrl)};
+    for (let i = 0; i < 10; i++) stagePluginSource(${JSON.stringify(repo)}, ${JSON.stringify(stageDir)});
+  `;
+  const results = await Promise.all(Array.from({ length: 6 }, () => new Promise((resolve) => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', workerCode]);
+    let stderr = '';
+    if (child.stderr) child.stderr.on('data', d => { stderr += String(d); });
+    child.on('close', code => resolve({ code, stderr }));
+  })));
+  for (const r of results) assert.equal(r.code, 0, r.stderr);
+  assert.equal(existsSync(join(stageDir, '.claude-plugin', 'plugin.json')), true);
+  assert.equal(existsSync(join(stageDir, '.worktrees')), false);
+});
+
+test('concurrent bank setup runs serialize plugin stage, claude update, and cache prune', async () => {
+  const home = tmp(), binDir = join(tmp(), 'bin'), inflight = join(tmp(), 'inflight');
+  mkdirSync(binDir, { recursive: true });
+  seedPinnedPstack(home);
+  const stageDir = join(home, '.config', 'luna-bank', 'plugin-source');
+  seedLunaMarketplace(home, stageDir);
+  const cacheRoot = seedLunaCache(home, 'v-active', ['v-active', 'v-old-1']);
+  const claudeBin = join(binDir, 'claude');
+  writeFileSync(claudeBin, [
+    '#!/bin/sh',
+    'if [ "$1 $2" = "plugin list" ]; then echo "luna-bank@luna-bank"; exit 0; fi',
+    'if [ "$1 $2" = "plugin update" ]; then',
+    `  mkdir "${inflight}" 2>/dev/null || { echo "concurrent-plugin-update" >&2; exit 1; }`,
+    `  [ -f "${stageDir}/.claude-plugin/plugin.json" ] || { rmdir "${inflight}"; echo "missing-stage" >&2; exit 1; }`,
+    '  sleep 0.1',
+    `  rmdir "${inflight}"`,
+    'fi',
+    'exit 0',
+  ].join('\n') + '\n');
+  chmodSync(claudeBin, 0o755);
+  const env = mk(home, {}, `${binDir}:${BASE}`);
+
+  const runs = await Promise.all([0, 1].map(() => new Promise((resolve) => {
+    const child = spawn(process.execPath, [SCRIPT, 'setup'], { env });
+    let out = '';
+    if (child.stdout) child.stdout.on('data', d => { out += String(d); });
+    if (child.stderr) child.stderr.on('data', d => { out += String(d); });
+    child.on('close', code => resolve({ code, out }));
+  })));
+  for (const r of runs) assert.equal(r.code, 0, r.out);
+  assert.equal(existsSync(join(cacheRoot, 'v-active')), true);
+  assert.equal(existsSync(join(cacheRoot, 'v-old-1')), false);
 });
