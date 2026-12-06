@@ -32,6 +32,7 @@ let cb = {};
  * @param {SidebarCallbacks} callbacks
  */
 export function init(callbacks) {
+  stopQuestionsPoll();
   cb = callbacks;
 }
 
@@ -173,6 +174,12 @@ export function ensureQuotaLoaded() {
 let pollTimer = null;
 let badgeSig = '';
 let focusHooked = false;
+
+/** @returns {void} */
+export function stopQuestionsPoll() {
+  if (pollTimer && typeof clearInterval === 'function') clearInterval(pollTimer);
+  pollTimer = null;
+}
 
 /** Focused question key `proj#n` and per-question selected option letter. */
 const qui = { focus: '', sel: /** @type {Record<string, string>} */ ({}), free: /** @type {Record<string, boolean>} */ ({}), draft: /** @type {Record<string, string>} */ ({}), err: /** @type {Record<string, string>} */ ({}), busy: false, done: /** @type {any[]} */ ([]) };

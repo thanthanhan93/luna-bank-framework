@@ -130,6 +130,45 @@ test('workerBoxEl renders collapsed summary, alert state, retry indentation, loc
   assert.equal(listKeyStopped, true);
 });
 
+test('workerBoxEl renders follow-up mark ↻N beside result (hidden at 0) and flush-left nested numbering', () => {
+  kb.openWorkerBoxes = new Set();
+  const startedAt = '2026-12-01T10:01:00.000Z';
+  const lead = {
+    cli: 'claude',
+    role: 'lead',
+    state: 'running',
+    n: 3,
+    m: 3,
+    liveMs: 120_000,
+    dispatchId: 'd-lead-fu',
+    rows: [
+      { num: '1.', cli: 'claude', role: 'lead', state: 'running', liveness: 'live', followUps: 2, startedAt, runMs: 120_000 },
+      { num: '2.', cli: 'agy', role: 'implementer', state: 'succeeded', followUps: 0, startedAt, runMs: 60_000 },
+      { num: '2.1', cli: 'codex', role: 'tester', state: 'succeeded', followUps: 1, startedAt, runMs: 30_000 },
+    ],
+  };
+
+  const box = /** @type {any} */ (workerBoxEl(lead, 'work/p/backlog/fu.md'));
+  const rows = box.querySelectorAll('.wrow');
+  assert.equal(rows.length, 3);
+
+  const fu0 = rows[0].querySelector('.fu-sym');
+  assert.ok(fu0, 'lead row with 2 follow-ups shows .fu-sym');
+  assert.equal(fu0.textContent, '\u21bb2');
+  assert.match(fu0.title, /2 follow-up turns/i);
+  assert.equal(rows[0].classList.contains('is-retry'), false);
+
+  assert.equal(rows[1].querySelector('.fu-sym'), null, 'row with 0 follow-ups hides .fu-sym');
+  assert.equal(rows[1].classList.contains('is-retry'), false);
+
+  assert.equal(rows[2].querySelector('.w-num')?.textContent, '2.1');
+  const fu2 = rows[2].querySelector('.fu-sym');
+  assert.ok(fu2, 'nested child row with 1 follow-up shows .fu-sym');
+  assert.equal(fu2.textContent, '\u21bb1');
+  assert.match(fu2.title, /1 follow-up turn/i);
+  assert.equal(rows[2].classList.contains('is-retry'), false);
+});
+
 test('workerBoxEl renders is-subagent class and in-session mark only on subagent rows', () => {
   kb.openWorkerBoxes = new Set();
   const startedAt = '2026-12-06T10:00:00.000Z';

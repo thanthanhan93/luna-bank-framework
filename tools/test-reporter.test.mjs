@@ -107,3 +107,14 @@ test('test-reporter: does not print duplicate subtest failed lines for suite who
   assert.match(r.stdout, /inner fail/);
   assert.doesNotMatch(r.stdout, /subtest failed/);
 });
+
+test('test-reporter: prints diagnostic cause for post-run async failure', () => {
+  const d = tmp('rep-async-');
+  const asyncFail = join(d, 'async-fail.test.mjs');
+  writeFileSync(asyncFail, "import { test } from 'node:test'; test('passes then throws async', () => { setTimeout(() => { throw new Error('post-run timer boom'); }, 10); });\n");
+  const r = spawnSync('node', ['--test', `--test-reporter=${REPORTER}`, asyncFail], { encoding: 'utf8', env: cleanEnv() });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /Failed tests:/);
+  assert.match(r.stdout, /async-fail\.test\.mjs/);
+  assert.match(r.stdout, /post-run timer boom/);
+});

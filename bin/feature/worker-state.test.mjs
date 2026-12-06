@@ -293,12 +293,13 @@ test('workerStates: orders rows by dispatch time, nests retries under original, 
   }
 });
 
-test('workerStates: followUpOf chain collapses into the root lead, child of a follow-up attaches to root, follow-ups inherit root role/cli', () => {
+test('workerStates: followUpOf chain folds into one row with followUps count at lead and child depth, keeping root identity and latest state', () => {
   const bank = makeBank();
   try {
     writeClaim(bank, 'p', 'LBF-84', 'LBF-84', '/repo/.worktrees/LBF-84');
     const ledgerRows = [
       { t: '2026-12-05T05:00:00.000Z', action: 'dispatch', role: 'lead', cli: 'claude', meta: { dispatch_id: 'd-lead', target_cli: 'claude', model: 'role-lead' } },
+      { t: '2026-12-05T05:21:00.000Z', action: 'dispatch', role: 'implementer', cli: 'agy', meta: { dispatch_id: 'd-child2', target_cli: 'agy', model: 'gemini-4-hydrogen-medium' } },
     ];
     writeFileSync(join(bank, 'work', 'p', 'ledger', '2026-12.jsonl'), ledgerRows.map(r => JSON.stringify(r)).join('\n') + '\n');
     const items = [{ id: 'LBF-84', owner: 'LBF-84', checkout: '/repo/.worktrees/LBF-84', status: 'running' }];
@@ -307,17 +308,21 @@ test('workerStates: followUpOf chain collapses into the root lead, child of a fo
     const orca = args => {
       if (args[1] === 'worker-list') {
         return {
-          workers: ['d-child2', 'd-fu2', 'd-fu1', 'd-lead'].map(id => ({
-            dispatchId: id, state: id === 'd-fu2' ? 'running' : 'succeeded', liveness: id === 'd-fu2' ? 'live' : 'exited', workspace: ws,
+          workers: ['d-child2-fu1', 'd-child2', 'd-fu2', 'd-fu1', 'd-lead'].map(id => ({
+            dispatchId: id,
+            state: id === 'd-fu2' ? 'running' : 'succeeded',
+            liveness: id === 'd-fu2' ? 'live' : 'exited',
+            workspace: ws,
           })),
         };
       }
       if (args[1] === 'worker-show') {
         const d = {
-          'd-lead': { depth: 1, creatorDispatchId: null, followUpOf: null, dispatchedAt: '2026-12-05 05:00:00' },
-          'd-fu1': { depth: 1, creatorDispatchId: null, followUpOf: 'd-lead', dispatchedAt: '2026-12-05 05:10:00' },
-          'd-fu2': { depth: 1, creatorDispatchId: null, followUpOf: 'd-fu1', dispatchedAt: '2026-12-05 05:20:00' },
-          'd-child2': { depth: 2, creatorDispatchId: 'd-fu2', followUpOf: null, dispatchedAt: '2026-12-05 05:21:00' },
+          'd-lead': { depth: 1, creatorDispatchId: null, followUpOf: null, dispatchedAt: '2026-12-05 05:00:00', completedAt: '2026-12-05 05:05:00' },
+          'd-fu1': { depth: 1, creatorDispatchId: null, followUpOf: 'd-lead', dispatchedAt: '2026-12-05 05:10:00', completedAt: '2026-12-05 05:15:00' },
+          'd-fu2': { depth: 1, creatorDispatchId: null, followUpOf: 'd-fu1', dispatchedAt: '2026-12-05 05:20:00', completedAt: null },
+          'd-child2': { depth: 2, creatorDispatchId: 'd-fu2', followUpOf: null, dispatchedAt: '2026-12-05 05:21:00', completedAt: '2026-12-05 05:23:00' },
+          'd-child2-fu1': { depth: 2, creatorDispatchId: 'd-fu2', followUpOf: 'd-child2', dispatchedAt: '2026-12-05 05:24:00', completedAt: '2026-12-05 05:26:00' },
         }[args[3]];
         return d ? { dispatch: d } : null;
       }
@@ -327,15 +332,164 @@ test('workerStates: followUpOf chain collapses into the root lead, child of a fo
     assert.equal(summary.leads.length, 1);
     const lead = summary.leads[0];
     assert.equal(lead.dispatchId, 'd-lead');
-    assert.deepEqual(lead.rows.map((/** @type {any} */ r) => r.dispatchId), ['d-lead', 'd-fu1', 'd-fu2', 'd-child2'].sort((a, b) => ['d-lead', 'd-fu1', 'd-fu2', 'd-child2'].indexOf(a) - ['d-lead', 'd-fu1', 'd-fu2', 'd-child2'].indexOf(b)));
-    for (const id of ['d-fu1', 'd-fu2']) {
-      const r = lead.rows.find((/** @type {any} */ x) => x.dispatchId === id);
-      assert.equal(r.cli, 'claude');
-      assert.equal(r.role, 'lead');
-      assert.equal(r.model, 'role-lead');
-      assert.equal(r.isRetry, true);
-    }
-    assert.equal(lead.liveMs, 600000);
+    assert.equal(lead.state, 'running');
+    assert.equal(lead.liveness, 'live');
+    assert.equal(lead.followUps, 2);
+    assert.equal(lead.n, 2);
+    assert.equal(lead.m, 2);
+    assert.deepEqual(
+      lead.rows.map((/** @type {any} */ r) => ({ num: r.num, id: r.dispatchId, role: r.role, cli: r.cli, state: r.state, followUps: r.followUps, isRetry: Boolean(r.isRetry) })),
+      [
+        { num: '1.', id: 'd-lead', role: 'lead', cli: 'claude', state: 'running', followUps: 2, isRetry: false },
+        { num: '2.', id: 'd-child2', role: 'implementer', cli: 'agy', state: 'succeeded', followUps: 1, isRetry: false },
+      ],
+    );
+    assert.equal(lead.rows[1].runMs, 5 * 60_000);
+    assert.equal(lead.liveMs, 30 * 60_000);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('workerStates: follows nextCursor pages so a lead past the first 100 rows still appears', () => {
+  const bank = makeBank();
+  try {
+    writeClaim(bank, 'p', 'LBF-99', 'LBF-99', '/repo/.worktrees/LBF-99');
+    writeDispatchLedger(bank, 'p', 'd-lead-p2', 'lead');
+    const items = [{ id: 'LBF-99', owner: 'LBF-99', checkout: '/repo/.worktrees/LBF-99', status: 'running' }];
+    const page1Workers = Array.from({ length: 100 }, (_, i) => ({
+      dispatchId: `d-other-${i}`,
+      state: 'succeeded',
+      liveness: 'exited',
+      workspace: 'w::/repo/.worktrees/OTHER',
+    }));
+    /** @type {string[][]} */
+    const listCalls = [];
+    /** @param {string[]} args */
+    const orca = args => {
+      if (args[1] === 'worker-list') {
+        listCalls.push(args);
+        const curIdx = args.indexOf('--cursor');
+        if (curIdx < 0) return { workers: page1Workers, nextCursor: 'cur-page-2' };
+        if (args[curIdx + 1] === 'cur-page-2') {
+          return {
+            workers: [
+              { dispatchId: 'd-lead-p2', state: 'running', liveness: 'live', workspace: 'w::/repo/.worktrees/LBF-99' },
+              { dispatchId: 'd-child-p2', state: 'succeeded', liveness: 'exited', workspace: 'w::/repo/.worktrees/LBF-99' },
+            ],
+            nextCursor: null,
+          };
+        }
+        return { workers: [] };
+      }
+      if (args[1] === 'worker-show') {
+        const id = args[3];
+        if (id === 'd-lead-p2') return { dispatch: { depth: 1, creatorDispatchId: null, dispatchedAt: '2026-12-05 05:00:00' } };
+        if (id === 'd-child-p2') return { dispatch: { depth: 2, creatorDispatchId: 'd-lead-p2', dispatchedAt: '2026-12-05 05:02:00' } };
+        return { dispatch: { depth: 1, creatorDispatchId: null, dispatchedAt: '2026-12-05 04:00:00' } };
+      }
+      return null;
+    };
+
+    const map = workerStates('p', { bank, orca, items });
+    assert.equal(listCalls.length, 2);
+    assert.deepEqual(listCalls[1], ['orchestration', 'worker-list', '--cursor', 'cur-page-2']);
+    const summary = map?.get('LBF-99');
+    assert.ok(summary, 'lead on page 2 is found');
+    assert.equal(summary.leads.length, 1);
+    assert.equal(summary.leads[0].dispatchId, 'd-lead-p2');
+    assert.deepEqual(summary.leads[0].rows.map((/** @type {any} */ r) => r.dispatchId), ['d-lead-p2', 'd-child-p2']);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('workerStates: 3-level tree numbers 1., 2., 2.1, 2.1.1, 2.2, 3. and separate depth-1 reviewer gets its own box starting at 1.', () => {
+  const bank = makeBank();
+  try {
+    writeClaim(bank, 'p', 'LBF-113', 'LBF-113', '/repo/.worktrees/LBF-113');
+    const items = [{ id: 'LBF-113', owner: 'LBF-113', checkout: '/repo/.worktrees/LBF-113', status: 'review' }];
+    const ws = 'w::/repo/.worktrees/LBF-113';
+    /** @param {string[]} args */
+    const orca = args => {
+      if (args[1] === 'worker-list') {
+        return {
+          workers: ['d-rev-box', 'd-grandchild2', 'd-great', 'd-grandchild1', 'd-child2', 'd-child1', 'd-lead'].map(id => ({
+            dispatchId: id,
+            state: id === 'd-rev-box' ? 'running' : 'succeeded',
+            liveness: id === 'd-rev-box' ? 'live' : 'exited',
+            workspace: ws,
+          })),
+        };
+      }
+      if (args[1] === 'worker-show') {
+        const d = {
+          'd-lead': { depth: 1, creatorDispatchId: null, dispatchedAt: '2026-12-05 05:00:00' },
+          'd-child1': { depth: 2, creatorDispatchId: 'd-lead', dispatchedAt: '2026-12-05 05:01:00' },
+          'd-grandchild1': { depth: 3, creatorDispatchId: 'd-child1', dispatchedAt: '2026-12-05 05:02:00' },
+          'd-great': { depth: 4, creatorDispatchId: 'd-grandchild1', dispatchedAt: '2026-12-05 05:03:00' },
+          'd-grandchild2': { depth: 3, creatorDispatchId: 'd-child1', dispatchedAt: '2026-12-05 05:04:00' },
+          'd-child2': { depth: 2, creatorDispatchId: 'd-lead', dispatchedAt: '2026-12-05 05:05:00' },
+          'd-rev-box': { depth: 1, creatorDispatchId: null, dispatchedAt: '2026-12-05 05:10:00' },
+        }[args[3]];
+        return d ? { dispatch: d } : null;
+      }
+      return null;
+    };
+
+    const summary = workerStates('p', { bank, orca, items })?.get('LBF-113');
+    assert.equal(summary.leads.length, 2);
+    const leadBox = summary.leads.find((/** @type {any} */ l) => l.dispatchId === 'd-lead');
+    const revBox = summary.leads.find((/** @type {any} */ l) => l.dispatchId === 'd-rev-box');
+    assert.deepEqual(
+      leadBox.rows.map((/** @type {any} */ r) => [r.num, r.dispatchId]),
+      [
+        ['1.', 'd-lead'],
+        ['2.', 'd-child1'],
+        ['2.1', 'd-grandchild1'],
+        ['2.1.1', 'd-great'],
+        ['2.2', 'd-grandchild2'],
+        ['3.', 'd-child2'],
+      ],
+    );
+    assert.deepEqual(
+      revBox.rows.map((/** @type {any} */ r) => [r.num, r.dispatchId]),
+      [['1.', 'd-rev-box']],
+    );
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('workerStates: succeeded review lead with no live workers is not red', () => {
+  const bank = makeBank();
+  try {
+    writeClaim(bank, 'p', 'LBF-113', 'LBF-113', '/repo/.worktrees/LBF-113');
+    const items = [{ id: 'LBF-113', owner: 'LBF-113', checkout: '/repo/.worktrees/LBF-113', status: 'review' }];
+    const ws = 'w::/repo/.worktrees/LBF-113';
+    /** @param {string[]} args */
+    const orca = args => {
+      if (args[1] === 'worker-list') {
+        return {
+          workers: [
+            { dispatchId: 'd-lead', state: 'succeeded', liveness: 'exited', workspace: ws },
+            { dispatchId: 'd-child', state: 'succeeded', liveness: 'exited', workspace: ws },
+          ],
+        };
+      }
+      if (args[1] === 'worker-show') {
+        const d = {
+          'd-lead': { depth: 1, creatorDispatchId: null, dispatchedAt: '2026-12-05 05:00:00' },
+          'd-child': { depth: 2, creatorDispatchId: 'd-lead', dispatchedAt: '2026-12-05 05:01:00' },
+        }[args[3]];
+        return d ? { dispatch: d } : null;
+      }
+      return null;
+    };
+
+    const summary = workerStates('p', { bank, orca, items })?.get('LBF-113');
+    assert.equal(summary.leads.length, 1);
+    assert.equal(summary.leads[0].red, false);
   } finally {
     rmSync(bank, { recursive: true, force: true });
   }
