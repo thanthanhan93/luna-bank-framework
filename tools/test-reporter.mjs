@@ -21,12 +21,22 @@ export default async function* testReporter(source) {
   const fileComplete = new Map();
   const fileFallback = new Map();
   const stderrByFile = new Map();
+  const diagByFile = new Map();
 
   for await (const event of source) {
     const { type, data } = event;
     if (type === 'test:stderr' && data?.message) {
-      const f = data.file || data.entryFile;
+      const f = data.entryFile || data.file;
       if (f) stderrByFile.set(f, (stderrByFile.get(f) ?? '') + data.message);
+      continue;
+    }
+    if (type === 'test:diagnostic' && data?.message) {
+      const f = data.entryFile || data.file;
+      if (f) {
+        const list = diagByFile.get(f) ?? [];
+        list.push(data.message);
+        diagByFile.set(f, list);
+      }
       continue;
     }
     if (type === 'test:complete' && data?.nesting === 0 && data?.file && data?.name === data?.file) {
@@ -45,8 +55,16 @@ export default async function* testReporter(source) {
       }
       if (type === 'test:fail' && data.details?.error && data.details.error.failureType !== 'subtestsFailed') {
         if (data.name === data.file) {
+          const hasRealError = data.details.error.cause && typeof data.details.error.cause !== 'string';
           const stderr = stderrByFile.get(data.file)?.trim();
-          failures.push({ name: formatFileLabel(data.file), file: data.file, line: data.line, error: stderr || data.details.error });
+          const diag = diagByFile.get(data.file)?.join('\n').trim();
+          const detail = [stderr, diag].filter(Boolean).join('\n');
+          failures.push({
+            name: formatFileLabel(data.file),
+            file: data.file,
+            line: data.line,
+            error: hasRealError ? data.details.error : (detail || data.details.error),
+          });
         } else {
           failures.push({ name: data.name, file: data.file, line: data.line, error: data.details.error });
         }
