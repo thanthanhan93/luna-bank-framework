@@ -131,6 +131,7 @@ export function aggregateLiveCost(data, win, unit) {
   let totalIn = 0;
   let totalCacheRead = 0;
   let runningCount = 0;
+  let hasRunningUsd = false;
   let runningUsd = 0;
   let runningTokens = 0;
   let minRunningStart = Infinity;
@@ -155,7 +156,10 @@ export function aggregateLiveCost(data, win, unit) {
     }
     if (r.running) {
       runningCount += 1;
-      runningUsd += r.usd ?? 0;
+      if (r.usd != null) {
+        runningUsd += r.usd;
+        hasRunningUsd = true;
+      }
       runningTokens += tok;
       if (r.startedMs > 0 && r.startedMs < minRunningStart) minRunningStart = r.startedMs;
     }
@@ -179,7 +183,7 @@ export function aggregateLiveCost(data, win, unit) {
   const activeHours = runningCount > 0 && minRunningStart < Infinity
     ? Math.max(1 / 60, (now - minRunningStart) / 3600000)
     : 0;
-  const burnRateUsd = activeHours > 0 ? runningUsd / activeHours : 0;
+  const burnRateUsd = runningCount > 0 ? (hasRunningUsd ? (activeHours > 0 ? runningUsd / activeHours : 0) : null) : 0;
   const burnRateTok = activeHours > 0 ? runningTokens / activeHours : 0;
 
   /** @type {string[]} */

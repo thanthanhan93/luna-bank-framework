@@ -22,7 +22,6 @@ import { claudeProjectsDir, recentTranscripts } from '../source/claude.mjs';
 import { sessionUsage as opencodeSessionUsage } from '../source/opencode-usage.mjs';
 import { join9, loadRows } from '../../tools/session-analysis/router.mjs';
 import { agentFiles } from '../../tools/session-analysis/session-analysis.mjs';
-import { calls as extractCalls } from '../../tools/session-analysis/signals.mjs';
 
 /** @typedef {'claude' | 'opencode' | 'agy'} LiveCli */
 /** @typedef {'today' | '7d'} LiveCostWindow */
@@ -235,9 +234,11 @@ function readCallsIncremental(file, fileCache) {
       }
     }
 
-    for (const c of extractCalls(records)) {
-      const key = `${c.ts || ''}:${c.model || ''}:${c.usage?.output_tokens ?? ''}:${c.usage?.input_tokens ?? ''}`;
-      entry.byMsgId.set(key, c);
+    for (const r of records) {
+      const e = /** @type {{ type?: string, uuid?: string, timestamp?: string, message?: { id?: string, model?: string, usage?: { input_tokens?: number, output_tokens?: number, cache_read_input_tokens?: number, cache_creation_input_tokens?: number } } }} */ (r);
+      if (e?.type !== 'assistant' || !e.message?.usage) continue;
+      const key = String(e.message.id || e.uuid || `${e.timestamp || ''}:${e.message.model || ''}`);
+      entry.byMsgId.set(key, { ts: e.timestamp, model: e.message.model, usage: e.message.usage });
     }
     entry.offset += advance;
   }

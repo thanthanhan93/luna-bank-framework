@@ -351,6 +351,7 @@ test('live:cost renders KPI strip, burn chart with running day hollow/dashed, CL
     const burnViz = root.querySelector('[data-v="live-burn"]');
     assert.match(burnViz.innerHTML, /stroke-dasharray="2 2"/);
     assert.match(grid.innerHTML, /Helps you:/);
+    assert.match(grid.innerHTML, /Grain: Rollup by window/);
     assert.match(grid.innerHTML, /<details class="det"><summary>Item × role breakdown \(2\)<\/summary>/);
     assert.doesNotMatch(grid.innerHTML, /<details class="det" open/);
     assert.match(grid.innerHTML, /unassigned/);
@@ -377,6 +378,30 @@ test('live:cost renders KPI strip, burn chart with running day hollow/dashed, CL
     const grid7 = byId.get('r').children[0].querySelector('.mon-grid');
     assert.match(grid7.innerHTML, /Daily spend \(USD\)/);
     assert.match(grid7.innerHTML, /Cost \(7 days\)/);
+
+    setLiveCostData({
+      now,
+      missing: ['router-db'],
+      rows: [
+        {
+          session: 's4',
+          cli: 'claude',
+          role: 'implementer',
+          item: 'lbf-138',
+          model: 'claude-sonnet-4-5',
+          tokens: { in: 500, out: 100, cacheRead: 0, cacheWrite: 0, total: 600 },
+          usd: null,
+          startedMs: now - 300000,
+          updatedMs: now - 60000,
+          running: true,
+        },
+      ],
+    }, 'today');
+    getDashState().win = 'today';
+    dash();
+    const gridNoUsd = byId.get('r').children[0].querySelector('.mon-grid');
+    assert.match(gridNoUsd.innerHTML, /<span class="kl">Burn rate<\/span><span class="kv">–<\/span>/);
+    assert.match(gridNoUsd.innerHTML, /partial \(no router DB\)/);
   } finally {
     resetLiveCostData();
     ui.api = origApi;

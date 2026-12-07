@@ -112,6 +112,16 @@ test('createLiveCostReader reads claude, opencode, agy incrementally with attrib
     assert.ok(cl2);
     assert.equal(cl2.tokens.total, 180 + 310);
     assert.ok(Math.abs((cl2.usd ?? 0) - 0.65) < 1e-9);
+
+    appendFileSync(
+      claudeFile,
+      JSON.stringify({ type: 'assistant', sessionId: 'cl-1', cwd: repo, timestamp: t2, message: { id: 'm2', model: 'claude-sonnet-4-5', usage: { input_tokens: 200, output_tokens: 150, cache_read_input_tokens: 30, cache_creation_input_tokens: 0 } } }) + '\n',
+    );
+    const res3 = await reader.read({ bank, win: 'today', now, claudeRoot, routerDb, opencodeDb, agyDir, runningWindowMs: 900000 });
+    const cl3 = res3.rows.find((r) => r.session === 'cl-1');
+    assert.ok(cl3);
+    assert.equal(cl3.tokens.out, 50 + 150);
+    assert.equal(cl3.tokens.total, 180 + 380);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -69,7 +69,7 @@ function renderLiveCost({ state, drawQueue }) {
       id: 'live-cost-status',
       t: 'Live session cost',
       span: 12,
-      help: 'track live session spend and tokens across claude, opencode and agy.',
+      help: 'track live session spend and tokens across claude, opencode and agy. Grain: Rollup by window.',
       html: `<div class="row"><span class="grow mute">${esc(msg)}</span></div>`,
     }, queue, { lens: state.lens });
     return { say: msg, html: kpis + pHtml };
@@ -82,7 +82,7 @@ function renderLiveCost({ state, drawQueue }) {
   const kpis = kpiStrip([
     {
       l: 'Burn rate',
-      v: agg.runningCount > 0 ? `${fmtVal(agg.burnRate)}/h` : fmtVal(0) + '/h',
+      v: agg.burnRate == null ? '–' : (agg.runningCount > 0 ? `${fmtVal(agg.burnRate)}/h` : fmtVal(0) + '/h'),
       sub: `${agg.runningCount} running`,
     },
     {
@@ -113,7 +113,7 @@ function renderLiveCost({ state, drawQueue }) {
     t: win === '7d' ? `Daily spend (${unit === 'usd' ? 'USD' : 'tokens'})` : `Hourly spend (${unit === 'usd' ? 'USD' : 'tokens'})`,
     span: 8,
     tools: unitSeg,
-    help: 'spot a runaway session early; the running period is drawn hollow and dashed and never graded.',
+    help: 'spot a runaway session early; the running period is drawn hollow and dashed and never graded. Grain: Rollup by window.',
     draw: (w) => barChart(w, {
       x: agg.series.labels,
       run: agg.series.run,
@@ -129,7 +129,7 @@ function renderLiveCost({ state, drawQueue }) {
     t: 'Cost by CLI',
     span: 4,
     tools: unitSeg,
-    help: 'compare spend across claude, opencode and agy using fixed CLI colours.',
+    help: 'compare spend across claude, opencode and agy using fixed CLI colours. Grain: Rollup by window.',
     leg: cliLegend(),
     draw: (w) => barChart(w, {
       x: [...CLIS],
