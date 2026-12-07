@@ -29,6 +29,19 @@ const put = (root, rel, s, age = putAge) => mkput(age)(root, rel, s);
 /** @param {{ dirs: string[], files: Array<[number, string, number, Record<string, unknown>?]>, trash: Array<{ id: string, p: string }>, [k: string]: unknown }} s @returns {UnpackedState} */
 const unpackState = s => ({ ...s, files: s.files.map(([dir, name, flags, rest]) => ({ ...rest, p: s.dirs[dir] + "/" + name, tracked: !!(flags & 1), ...((flags & 6) ? { curated: !!(flags & 2) } : {}) })) });
 
+/** @param {string} base @param {(s: UnpackedState) => boolean} ready @returns {Promise<UnpackedState>} */
+async function stateWhen(base, ready) {
+  let s = unpackState(await (await fetch(base + '/api/state')).json());
+  for (let i = 0; i < 200 && !ready(s); i++) {
+    await new Promise(r => setTimeout(r, 25));
+    s = unpackState(await (await fetch(base + '/api/state')).json());
+  }
+  return s;
+}
+
+/** @param {UnpackedState} s */
+const anyWorkers = s => s.files.some(f => f.workers);
+
 const SCRIPT = new URL('./serve.mjs', import.meta.url).pathname;
 const INDEX_HTML = readFileSync(new URL('./ui/index.html', import.meta.url), 'utf8');
 const MAIN_SRC = () => readFileSync(new URL('./ui/main.mjs', import.meta.url), 'utf8');
@@ -2876,7 +2889,9 @@ exit 1
     PATH: `${fakeBin}:${process.env.PATH}`,
   });
   try {
-    const s = unpackState(await (await fetch(withOrca.base + '/api/state')).json());
+    const cold = unpackState(await (await fetch(withOrca.base + '/api/state')).json());
+    assert.equal(anyWorkers(cold), false, 'cold request returns without waiting for orca');
+    const s = await stateWhen(withOrca.base, anyWorkers);
     const runFile = s.files.find(f => f.p === 'work/p/backlog/run-item.md');
     const revFile = s.files.find(f => f.p === 'work/p/backlog/rev-item.md');
     const readyFile = s.files.find(f => f.p === 'work/p/backlog/ready-item.md');
@@ -2936,7 +2951,7 @@ exit 1
     PATH: `${fakeBin}:${process.env.PATH}`,
   });
   try {
-    const s = unpackState(await (await fetch(srv.base + '/api/state')).json());
+    const s = await stateWhen(srv.base, anyWorkers);
     const revFile = s.files.find(f => f.p === 'work/p/backlog/rev-only.md');
     assert.ok(revFile?.workers, 'review-only project still fetches workers');
     const w = /** @type {{ leads: Array<{ dispatchId: string, role: string }>, flags: string[] }} */ (revFile.workers);
@@ -2996,6 +3011,7 @@ exit 1
   });
   let dom;
   try {
+    await stateWhen(srv.base, anyWorkers);
     dom = createDom(INDEX_HTML, srv.base);
     await dom.run();
     await dom.settled();

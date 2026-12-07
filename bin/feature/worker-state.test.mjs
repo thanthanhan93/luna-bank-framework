@@ -5,6 +5,137 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { workerStates, workerFlags } from './worker-state.mjs';
 
+const STOP_ENV = 'BANK_BACKLOG_WORKER_LIST_STOP_PAGES_COUNT';
+
+/** @template T @param {string} n @param {() => Promise<T>} fn @returns {Promise<T>} */
+async function withStopPages(n, fn) {
+  const prev = process.env[STOP_ENV];
+  process.env[STOP_ENV] = n;
+  try {
+    return await fn();
+  } finally {
+    if (prev === undefined) delete process.env[STOP_ENV];
+    else process.env[STOP_ENV] = prev;
+  }
+}
+
+/** @param {Array<Array<{ id: string, state?: string, ws: string }>>} pages */
+function pagedOrca(pages) {
+  const listCalls = /** @type {string[][]} */ ([]);
+  /** @param {string[]} args */
+  const orca = args => {
+    if (args[1] === 'worker-list') {
+      listCalls.push(args);
+      const ci = args.indexOf('--cursor');
+      const idx = ci < 0 ? 0 : Number(args[ci + 1]);
+      const page = pages[idx] || [];
+      return {
+        workers: page.map(w => ({ dispatchId: w.id, state: w.state || 'succeeded', liveness: w.state === 'running' ? 'live' : 'exited', workspace: `w::${w.ws}` })),
+        nextCursor: idx + 1 < pages.length ? String(idx + 1) : null,
+      };
+    }
+    if (args[1] === 'worker-show') return { dispatch: { depth: 1, creatorDispatchId: null, dispatchedAt: '2026-12-05 04:00:00' } };
+    return null;
+  };
+  return { orca, listCalls };
+}
+
+const OTHER = '/repo/.worktrees/OTHER';
+const WT99 = '/repo/.worktrees/LBF-99';
+const WT98 = '/repo/.worktrees/LBF-98';
+
+test('workerStates: paging stops after N consecutive pages with no open-item worker; large N scans everything', async () => {
+  const bank = makeBank();
+  try {
+    const items = [{ id: 'LBF-99', owner: 'LBF-99', checkout: WT99, status: 'running' }];
+    const pages = [
+      [{ id: 'o1', ws: OTHER }],
+      [{ id: 'o2', ws: OTHER }],
+      [{ id: 'old-retry', ws: WT99 }],
+    ];
+    const early = pagedOrca(pages);
+    const stopped = await withStopPages('2', () => workerStates('p', { bank, orca: early.orca, items }));
+    assert.equal(early.listCalls.length, 2);
+    assert.equal(stopped?.get('LBF-99'), undefined);
+
+    const full = pagedOrca(pages);
+    const all = await withStopPages('50', () => workerStates('p', { bank, orca: full.orca, items }));
+    assert.equal(full.listCalls.length, 3);
+    assert.deepEqual(all?.get('LBF-99')?.leads.map((/** @type {any} */ l) => l.dispatchId), ['old-retry']);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('workerStates: workers of a blocked item do not reset the stop counter', async () => {
+  const bank = makeBank();
+  try {
+    const items = [
+      { id: 'LBF-99', owner: 'LBF-99', checkout: WT99, status: 'running' },
+      { id: 'LBF-98', owner: 'LBF-98', checkout: WT98, status: 'blocked' },
+    ];
+    const pages = [
+      [{ id: 'b1', ws: WT98 }],
+      [{ id: 'b2', ws: WT98 }],
+      [{ id: 'r1', ws: WT99 }],
+    ];
+    const early = pagedOrca(pages);
+    const stopped = await withStopPages('2', () => workerStates('p', { bank, orca: early.orca, items }));
+    assert.equal(early.listCalls.length, 2);
+    assert.equal(stopped?.get('LBF-99'), undefined);
+    assert.ok(stopped?.get('LBF-98'));
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('workerStates: an open-item page resets the counter', async () => {
+  const bank = makeBank();
+  try {
+    const items = [{ id: 'LBF-99', owner: 'LBF-99', checkout: WT99, status: 'review' }];
+    const pages = [
+      [{ id: 'o1', ws: OTHER }],
+      [{ id: 'r1', ws: WT99 }],
+      [{ id: 'o2', ws: OTHER }],
+      [{ id: 'r2', ws: WT99 }],
+    ];
+    const run = pagedOrca(pages);
+    const map = await withStopPages('2', () => workerStates('p', { bank, orca: run.orca, items }));
+    assert.equal(run.listCalls.length, 4);
+    assert.deepEqual(map?.get('LBF-99')?.leads.map((/** @type {any} */ l) => l.dispatchId).sort(), ['r1', 'r2']);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('workerStates: early stop equals a full scan when open-item workers sit in the first pages', async () => {
+  const bank = makeBank();
+  try {
+    const NOW = Date.parse('2026-12-06T00:00:00.000Z');
+    const items = [
+      { id: 'LBF-99', owner: 'LBF-99', checkout: WT99, status: 'running' },
+      { id: 'LBF-98', owner: 'LBF-98', checkout: WT98, status: 'review' },
+    ];
+    const pages = [
+      [{ id: 'a1', state: 'running', ws: WT99 }, { id: 'o1', ws: OTHER }],
+      [{ id: 'a2', ws: WT98 }],
+      [{ id: 'o2', ws: OTHER }],
+      [{ id: 'o3', ws: OTHER }],
+      [{ id: 'o4', ws: OTHER }],
+      [{ id: 'o5', ws: OTHER }],
+    ];
+    const early = pagedOrca(pages);
+    const full = pagedOrca(pages);
+    const a = await withStopPages('2', () => workerStates('p', { bank, orca: early.orca, items, now: NOW }));
+    const b = await withStopPages('50', () => workerStates('p', { bank, orca: full.orca, items, now: NOW }));
+    assert.ok(early.listCalls.length < full.listCalls.length);
+    assert.ok(a?.size);
+    assert.deepEqual(a, b);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
 function makeBank() {
   const bank = mkdtempSync(join(tmpdir(), 'ws-bank-'));
   mkdirSync(join(bank, 'work', 'p', 'backlog'), { recursive: true });
@@ -31,7 +162,7 @@ function writeDispatchLedger(bank, proj, dispatchId, role) {
   writeFileSync(join(dir, '2026-12.jsonl'), JSON.stringify(row) + '\n');
 }
 
-test('workerStates: nested worktree joins to outer item, child joins to lead, missing role -> ?', () => {
+test('workerStates: nested worktree joins to outer item, child joins to lead, missing role -> ?', async () => {
   const bank = makeBank();
   try {
     writeClaim(bank, 'p', 'item-outer', 'LBF-34', '/repo/.worktrees/LBF-34');
@@ -61,7 +192,7 @@ test('workerStates: nested worktree joins to outer item, child joins to lead, mi
       return null;
     };
 
-    const map = workerStates('p', { bank, orca, items });
+    const map = await workerStates('p', { bank, orca, items });
     assert.deepEqual(showCalls, ['d-lead', 'd-child', 'd-other']);
     assert.ok(map instanceof Map);
     assert.equal(map.size, 1);
@@ -84,10 +215,10 @@ test('workerStates: nested worktree joins to outer item, child joins to lead, mi
   }
 });
 
-test('workerStates: null orca returns null and workerFlags returns []', () => {
+test('workerStates: null orca returns null and workerFlags returns []', async () => {
   const bank = makeBank();
   try {
-    const map = workerStates('p', { bank, orca: () => null, items: [{ id: 'a', owner: 'LBF-1', checkout: '/repo', status: 'running' }] });
+    const map = await workerStates('p', { bank, orca: () => null, items: [{ id: 'a', owner: 'LBF-1', checkout: '/repo', status: 'running' }] });
     assert.equal(map, null);
     assert.deepEqual(workerFlags(/** @type {any} */ (map), 'running'), []);
   } finally {
@@ -95,7 +226,7 @@ test('workerStates: null orca returns null and workerFlags returns []', () => {
   }
 });
 
-test('workerStates: sibling-worktree child attaches to its lead; unknown-creator child ignored', () => {
+test('workerStates: sibling-worktree child attaches to its lead; unknown-creator child ignored', async () => {
   const bank = makeBank();
   try {
     writeClaim(bank, 'p', 'LBF-36', 'LBF-36', '/repo/.worktrees/LBF-36');
@@ -120,7 +251,7 @@ test('workerStates: sibling-worktree child attaches to its lead; unknown-creator
       return null;
     };
 
-    const map = workerStates('p', { bank, orca, items });
+    const map = await workerStates('p', { bank, orca, items });
     assert.ok(map instanceof Map);
     const summary = map.get('LBF-36');
     assert.equal(summary.leads.length, 1);
@@ -133,10 +264,10 @@ test('workerStates: sibling-worktree child attaches to its lead; unknown-creator
   }
 });
 
-test('workerStates: Orca up + running item with no workers -> no live worker', () => {
+test('workerStates: Orca up + running item with no workers -> no live worker', async () => {
   const bank = makeBank();
   try {
-    const map = workerStates('p', {
+    const map = await workerStates('p', {
       bank,
       orca: args => (args[1] === 'worker-list' ? { workers: [] } : null),
       items: [{ id: 'item-1', owner: 'LBF-1', checkout: '/repo/.worktrees/LBF-1', status: 'running' }],
@@ -188,7 +319,7 @@ test('workerFlags: fires lead stopped, N worker dead, no live worker only for ru
   assert.deepEqual(workerFlags(allBad, 'running'), ['lead stopped', '1 worker dead', 'no live worker']);
 });
 
-test('workerStates: terminal worker-show results are cached, live ones are re-read', () => {
+test('workerStates: terminal worker-show results are cached, live ones are re-read', async () => {
   const bank = makeBank();
   try {
     writeClaim(bank, 'p', 'item-1', 'LBF-1', '/repo/.worktrees/LBF-1');
@@ -213,8 +344,8 @@ test('workerStates: terminal worker-show results are cached, live ones are re-re
       return null;
     };
 
-    workerStates('p', { bank, orca, items });
-    workerStates('p', { bank, orca, items });
+    await workerStates('p', { bank, orca, items });
+    await workerStates('p', { bank, orca, items });
     assert.equal(counts.term, 1);
     assert.equal(counts.live, 2);
     assert.ok(existsSync(join(bank, '.cache', '.gitignore')));
@@ -223,7 +354,7 @@ test('workerStates: terminal worker-show results are cached, live ones are re-re
   }
 });
 
-test('workerStates: orders rows by dispatch time, nests retries under original, and populates cli, model, timing, n/m, red', () => {
+test('workerStates: orders rows by dispatch time, nests retries under original, and populates cli, model, timing, n/m, red', async () => {
   const bank = makeBank();
   try {
     writeClaim(bank, 'p', 'LBF-85', 'LBF-85', '/repo/.worktrees/LBF-85');
@@ -258,7 +389,7 @@ test('workerStates: orders rows by dispatch time, nests retries under original, 
       return null;
     };
 
-    const map = workerStates('p', { bank, orca, items, now });
+    const map = await workerStates('p', { bank, orca, items, now });
     assert.ok(map instanceof Map);
     const lead = /** @type {any} */ (map.get('LBF-85')?.leads[0]);
     assert.equal(lead.cli, 'claude');
@@ -293,7 +424,7 @@ test('workerStates: orders rows by dispatch time, nests retries under original, 
   }
 });
 
-test('workerStates: followUpOf chain folds into one row with followUps count at lead and child depth, keeping root identity and latest state', () => {
+test('workerStates: followUpOf chain folds into one row with followUps count at lead and child depth, keeping root identity and latest state', async () => {
   const bank = makeBank();
   try {
     writeClaim(bank, 'p', 'LBF-84', 'LBF-84', '/repo/.worktrees/LBF-84');
@@ -328,7 +459,7 @@ test('workerStates: followUpOf chain folds into one row with followUps count at 
       }
       return null;
     };
-    const summary = workerStates('p', { bank, orca, items, now: Date.parse('2026-12-05T05:30:00.000Z') })?.get('LBF-84');
+    const summary = (await workerStates('p', { bank, orca, items, now: Date.parse('2026-12-05T05:30:00.000Z') }))?.get('LBF-84');
     assert.equal(summary.leads.length, 1);
     const lead = summary.leads[0];
     assert.equal(lead.dispatchId, 'd-lead');
@@ -351,7 +482,7 @@ test('workerStates: followUpOf chain folds into one row with followUps count at 
   }
 });
 
-test('workerStates: follows nextCursor pages so a lead past the first 100 rows still appears', () => {
+test('workerStates: follows nextCursor pages so a lead past the first 100 rows still appears', async () => {
   const bank = makeBank();
   try {
     writeClaim(bank, 'p', 'LBF-99', 'LBF-99', '/repo/.worktrees/LBF-99');
@@ -391,7 +522,7 @@ test('workerStates: follows nextCursor pages so a lead past the first 100 rows s
       return null;
     };
 
-    const map = workerStates('p', { bank, orca, items });
+    const map = await workerStates('p', { bank, orca, items });
     assert.equal(listCalls.length, 2);
     assert.deepEqual(listCalls[1], ['orchestration', 'worker-list', '--cursor', 'cur-page-2']);
     const summary = map?.get('LBF-99');
@@ -404,7 +535,7 @@ test('workerStates: follows nextCursor pages so a lead past the first 100 rows s
   }
 });
 
-test('workerStates: 3-level tree numbers 1., 2., 2.1, 2.1.1, 2.2, 3. and separate depth-1 reviewer gets its own box starting at 1.', () => {
+test('workerStates: 3-level tree numbers 1., 2., 2.1, 2.1.1, 2.2, 3. and separate depth-1 reviewer gets its own box starting at 1.', async () => {
   const bank = makeBank();
   try {
     writeClaim(bank, 'p', 'LBF-113', 'LBF-113', '/repo/.worktrees/LBF-113');
@@ -437,7 +568,7 @@ test('workerStates: 3-level tree numbers 1., 2., 2.1, 2.1.1, 2.2, 3. and separat
       return null;
     };
 
-    const summary = workerStates('p', { bank, orca, items })?.get('LBF-113');
+    const summary = (await workerStates('p', { bank, orca, items }))?.get('LBF-113');
     assert.equal(summary.leads.length, 2);
     const leadBox = summary.leads.find((/** @type {any} */ l) => l.dispatchId === 'd-lead');
     const revBox = summary.leads.find((/** @type {any} */ l) => l.dispatchId === 'd-rev-box');
@@ -461,7 +592,7 @@ test('workerStates: 3-level tree numbers 1., 2., 2.1, 2.1.1, 2.2, 3. and separat
   }
 });
 
-test('workerStates: succeeded review lead with no live workers is not red', () => {
+test('workerStates: succeeded review lead with no live workers is not red', async () => {
   const bank = makeBank();
   try {
     writeClaim(bank, 'p', 'LBF-113', 'LBF-113', '/repo/.worktrees/LBF-113');
@@ -487,7 +618,7 @@ test('workerStates: succeeded review lead with no live workers is not red', () =
       return null;
     };
 
-    const summary = workerStates('p', { bank, orca, items })?.get('LBF-113');
+    const summary = (await workerStates('p', { bank, orca, items }))?.get('LBF-113');
     assert.equal(summary.leads.length, 1);
     assert.equal(summary.leads[0].red, false);
   } finally {
@@ -495,7 +626,7 @@ test('workerStates: succeeded review lead with no live workers is not red', () =
   }
 });
 
-test('workerStates: orphan subagent dispatch with terminal parent lead renders stopped, not live', () => {
+test('workerStates: orphan subagent dispatch with terminal parent lead renders stopped, not live', async () => {
   const bank = makeBank();
   try {
     writeClaim(bank, 'p', 'LBF-112', 'LBF-112', '/repo/.worktrees/LBF-112');
@@ -516,7 +647,7 @@ test('workerStates: orphan subagent dispatch with terminal parent lead renders s
       return null;
     };
 
-    const summary = workerStates('p', { bank, orca, items, now: Date.parse('2026-12-06T10:10:00.000Z') })?.get('LBF-112');
+    const summary = (await workerStates('p', { bank, orca, items, now: Date.parse('2026-12-06T10:10:00.000Z') }))?.get('LBF-112');
     assert.ok(summary);
     assert.equal(summary.leads.length, 1);
     const sub = summary.leads[0].rows.find((/** @type {any} */ r) => r.isSubagent);
@@ -529,7 +660,7 @@ test('workerStates: orphan subagent dispatch with terminal parent lead renders s
   }
 });
 
-test('workerStates: lead with 1 depth-2 Orca worker, 1 implementer subagent and 1 Explore subagent numbers all rows in one flat sequence', () => {
+test('workerStates: lead with 1 depth-2 Orca worker, 1 implementer subagent and 1 Explore subagent numbers all rows in one flat sequence', async () => {
   const bank = makeBank();
   try {
     writeClaim(bank, 'p', 'LBF-112', 'LBF-112', '/repo/.worktrees/LBF-112');
@@ -559,7 +690,7 @@ test('workerStates: lead with 1 depth-2 Orca worker, 1 implementer subagent and 
       return null;
     };
 
-    const summary = workerStates('p', { bank, orca, items, now: Date.parse('2026-12-06T10:05:00.000Z') })?.get('LBF-112');
+    const summary = (await workerStates('p', { bank, orca, items, now: Date.parse('2026-12-06T10:05:00.000Z') }))?.get('LBF-112');
     assert.ok(summary);
     const lead = summary.leads[0];
     assert.equal(lead.children.length, 3);
@@ -578,7 +709,7 @@ test('workerStates: lead with 1 depth-2 Orca worker, 1 implementer subagent and 
   }
 });
 
-test('workerStates: distinct dispatcher session is not joined to lead; failed done renders failed; missing lead drops subagent; concurrent subagent not closed by legacy fallback; enriched dispatch supersedes SubagentStart', () => {
+test('workerStates: distinct dispatcher session is not joined to lead; failed done renders failed; missing lead drops subagent; concurrent subagent not closed by legacy fallback; enriched dispatch supersedes SubagentStart', async () => {
   const bank = makeBank();
   try {
     writeClaim(bank, 'p', 'LBF-112', 'LBF-112', '/repo/.worktrees/LBF-112');
@@ -607,7 +738,7 @@ test('workerStates: distinct dispatcher session is not joined to lead; failed do
       return null;
     };
 
-    const summary = workerStates('p', { bank, orca, items, now: Date.parse('2026-12-06T10:05:00.000Z') })?.get('LBF-112');
+    const summary = (await workerStates('p', { bank, orca, items, now: Date.parse('2026-12-06T10:05:00.000Z') }))?.get('LBF-112');
     assert.ok(summary);
     const lead = summary.leads[0];
     assert.deepEqual(
@@ -623,7 +754,7 @@ test('workerStates: distinct dispatcher session is not joined to lead; failed do
   }
 });
 
-test('workerStates: enriched subagent dispatch preserves SubagentStart timestamp', () => {
+test('workerStates: enriched subagent dispatch preserves SubagentStart timestamp', async () => {
   const bank = makeBank();
   try {
     writeClaim(bank, 'p', 'LBF-112', 'LBF-112', '/repo/.worktrees/LBF-112');
@@ -651,7 +782,7 @@ test('workerStates: enriched subagent dispatch preserves SubagentStart timestamp
       return null;
     };
 
-    const summary = workerStates('p', { bank, orca, items, now: Date.parse('2026-12-06T10:05:00.000Z') })?.get('LBF-112');
+    const summary = (await workerStates('p', { bank, orca, items, now: Date.parse('2026-12-06T10:05:00.000Z') }))?.get('LBF-112');
     assert.ok(summary);
     const subRow = summary.leads[0].rows.find((/** @type {any} */ r) => r.isSubagent);
     assert.ok(subRow);

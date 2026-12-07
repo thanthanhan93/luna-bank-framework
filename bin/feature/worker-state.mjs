@@ -2,7 +2,8 @@
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
-import { orcaJson } from '../infra/orca.mjs';
+import { cfg } from '../infra/config.mjs';
+import { orcaJsonAsync } from '../infra/orca.mjs';
 import { DATE_RE } from '../infra/time.mjs';
 import { cacheRoot, initCacheDir } from '../entity/cache.mjs';
 import { items as readBacklogItems, claimedBy, worktreeBranch } from '../entity/backlog.mjs';
@@ -88,25 +89,30 @@ export function shortenModel(model = '') {
  * }} SessionNode
  */
 
-/** @param {(args: string[]) => any} orca @returns {any[] | null} */
-function listAllWorkers(orca) {
+/** @param {(args: string[]) => any} orca @param {(w: any) => boolean} isOpenWorker @param {number} stopPages @returns {Promise<any[] | null>} */
+async function listAllWorkers(orca, isOpenWorker, stopPages) {
   const out = [];
   const seenIds = new Set();
   const seenCursors = new Set();
   /** @type {string | null} */
   let cursor = null;
+  let pagesWithoutOpen = 0;
   for (;;) {
     const args = cursor ? ['orchestration', 'worker-list', '--cursor', cursor] : ['orchestration', 'worker-list'];
-    const res = orca(args);
+    const res = await orca(args);
     if (!res || !Array.isArray(res.workers)) {
       if (!cursor) return null;
       break;
     }
+    let pageHasOpen = false;
     for (const w of res.workers) {
       if (!w?.dispatchId || seenIds.has(w.dispatchId)) continue;
       seenIds.add(w.dispatchId);
       out.push(w);
+      if (isOpenWorker(w)) pageHasOpen = true;
     }
+    pagesWithoutOpen = pageHasOpen ? 0 : pagesWithoutOpen + 1;
+    if (pagesWithoutOpen >= stopPages) break;
     const next = typeof res.nextCursor === 'string' && res.nextCursor ? res.nextCursor : null;
     if (!next || seenCursors.has(next)) break;
     seenCursors.add(next);
@@ -278,16 +284,16 @@ function orderLeadRows(lead, childNodes) {
 }
 
 /** @param {string} proj @param {{ bank?: string, orca?: (args: string[]) => any, items?: any[], now?: number }} [opts] */
-export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = Date.now() } = {}) {
-  const rawWorkers = listAllWorkers(orca);
-  if (!rawWorkers) return null;
-
+export async function workerStates(proj, { bank = BANK, orca = orcaJsonAsync, items, now = Date.now() } = {}) {
   const itemList = items ?? readBacklogItems(proj, { states: false });
   const byCheckout = new Map();
   const byOwner = new Map();
+  /** @type {Map<string, string>} */
+  const statusById = new Map();
   for (const it of itemList) {
     if (it.checkout) byCheckout.set(it.checkout, it.id);
     if (it.owner) byOwner.set(it.owner, it.id);
+    statusById.set(it.id, it.status);
   }
 
   /** @param {string} worktree */
@@ -297,6 +303,15 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
     if (branch) return byOwner.get(branch) || claimedBy(proj, branch, bank) || '';
     return byCheckout.get(worktree) || '';
   };
+
+  /** @param {any} w */
+  const belongsToOpenItem = w => {
+    const status = statusById.get(resolveItemId(stripWorkspacePrefix(w.workspace)));
+    return status === 'running' || status === 'review';
+  };
+
+  const rawWorkers = await listAllWorkers(orca, belongsToOpenItem, cfg('backlog.worker_list_stop_pages_count'));
+  if (!rawWorkers) return null;
 
   const owners = [...byOwner.keys()];
   const workers = [];
@@ -313,7 +328,7 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
   let diskCache = null;
   let diskDirty = false;
   /** @param {any} w */
-  const fetchShow = w => {
+  const fetchShow = async w => {
     const terminal = TERMINAL_STATES.has(w.state);
     const memKey = `${bank}\0${w.dispatchId}`;
     if (terminal) {
@@ -325,7 +340,7 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
         return cached;
       }
     }
-    const res = orca(['orchestration', 'worker-show', '--dispatch', w.dispatchId, '--full']);
+    const res = await orca(['orchestration', 'worker-show', '--dispatch', w.dispatchId, '--full']);
     const d = res?.dispatch;
     if (!d) return null;
     /** @type {ShowInfo} */
@@ -369,7 +384,7 @@ export function workerStates(proj, { bank = BANK, orca = orcaJson, items, now = 
   const records = [];
   for (const w of workers) {
     if (!w._candidate) continue;
-    const show = fetchShow(w);
+    const show = await fetchShow(w);
     if (show) records.push({ w, show });
   }
   if (diskDirty && diskCache) writeShowDiskCache(bank, diskCache);

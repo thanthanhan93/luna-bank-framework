@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { orcaJson, orcaSend } from './orca.mjs';
+import { orcaJson, orcaJsonAsync, orcaSend } from './orca.mjs';
 
 const SPAWN_TIMEOUT_MS = 60_000;
 
@@ -63,6 +63,25 @@ test('orcaJson: returns null when orca outlives the injected timeout', () => {
     () => orcaJson(['orchestration', 'worker-list'], { timeout: 200 }),
   );
   assert.equal(res, null);
+});
+
+test('orcaJsonAsync: resolves parsed .result, and null on exit failure or invalid JSON', async () => {
+  const prev = process.env.PATH;
+  const dir = mkdtempSync(join(tmpdir(), 'orca-test-'));
+  const bin = join(dir, 'orca');
+  try {
+    process.env.PATH = `${dir}:${prev || ''}`;
+    writeFileSync(bin, `#!/usr/bin/env node\nprocess.stdout.write(JSON.stringify({ ok: true, result: { echo: process.argv.slice(2) } }));`);
+    chmodSync(bin, 0o755);
+    assert.deepEqual(await orcaJsonAsync(['orchestration', 'worker-list'], { timeout: SPAWN_TIMEOUT_MS }), { echo: ['orchestration', 'worker-list', '--json'] });
+    writeFileSync(bin, '#!/usr/bin/env node\nprocess.exit(1);');
+    assert.equal(await orcaJsonAsync(['x'], { timeout: SPAWN_TIMEOUT_MS }), null);
+    writeFileSync(bin, '#!/usr/bin/env node\nprocess.stdout.write("not json");');
+    assert.equal(await orcaJsonAsync(['x'], { timeout: SPAWN_TIMEOUT_MS }), null);
+  } finally {
+    process.env.PATH = prev;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('orcaSend: invokes orca orchestration send with --to, --type, --subject, --body', () => {
