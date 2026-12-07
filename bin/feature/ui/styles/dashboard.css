@@ -341,3 +341,25 @@
 .mon-shell .dash-ws .dash-stats, .mon-shell .dash-ws .health, .mon-shell .dash-ws .dash-sections { width: 100%; }
 #mon-tip { position: fixed; z-index: 60; pointer-events: none; background: var(--ink); color: var(--page); font-size: 12.5px; padding: 6px 9px; border-radius: 6px; max-width: 320px; box-shadow: 0 4px 18px rgba(0, 0, 0, .25); line-height: 1.35; }
 #mon-tip[hidden] { display: none; }
+.mon-shell .cli-name { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.mon-shell table.mx-table { border-collapse: separate; border-spacing: 4px; font-size: 12px; }
+.mon-shell .mx-table th, .mon-shell .mx-table td { border-bottom: 0; padding: 5px 6px; }
+.mon-shell .mx-cell { border-radius: 6px; border: 1px solid var(--line); white-space: nowrap; vertical-align: middle; cursor: default; }
+.mon-shell .mx-ok { background: color-mix(in srgb, var(--good) 14%, transparent); border-color: color-mix(in srgb, var(--good) 40%, transparent); }
+.mon-shell .mx-watch { background: color-mix(in srgb, var(--warn) 16%, transparent); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.mon-shell .mx-act { background: color-mix(in srgb, var(--crit) 16%, transparent); border-color: color-mix(in srgb, var(--crit) 50%, transparent); color: var(--bad-ink); }
+.mon-shell .mx-gh { color: var(--ink-3); }
+.mon-shell .mx-na { color: var(--ink-3); border-style: dashed; }
+.mon-shell .mx-val { font-weight: 600; }
+.mon-shell .mx-traces { display: inline-flex; gap: 2px; margin-left: 5px; }
+.mon-shell .mx-tr { font-style: normal; font-family: var(--font-mono); font-size: 10.5px; padding: 0 3px; border-radius: 3px; }
+.mon-shell .mx-tr.landed { background: var(--panel-2); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+.mon-shell .mx-tr.miss { color: var(--ink-3); border: 1px dashed var(--ghost); }
+.mon-shell .mx-legend { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 8px; font-size: 12px; color: var(--ink-2); }
+.mon-shell .mx-leg-item { padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line); }
+.mon-shell .mx-leg-traces { margin-left: auto; font-family: var(--font-mono); }
+.mon-shell .err-cli-counts { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.mon-shell .err-cli-pill { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); font-size: 13px; }
+.mon-shell .err-cli-num { font-variant-numeric: tabular-nums; }
+.mon-shell .err-cli { width: 96px; flex: none; }
+.mon-shell .err-ev { width: 120px; flex: none; font-family: var(--font-mono); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

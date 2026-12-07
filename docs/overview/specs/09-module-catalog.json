@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "ba3bf1115da74688f6b2198315a0ebe14591473f"
+      "revision": "32da7485012244de65be22df5ce204f8bcad85f6"
     },
     "legend": {
       "entries": {
@@ -55,12 +55,31 @@
       ]
     },
     {
+      "id": "bin_feature_adapter_status_mjs",
+      "type": "backend",
+      "label": "adapter-status.mjs",
+      "sublabel": "Adapter monitoring status:…",
+      "pos": [
+        40,
+        154
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/adapter-status.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_agent_isolation_mjs",
       "type": "backend",
       "label": "agent-isolation.mjs",
       "sublabel": "Strip the Agent tool's isolation…",
       "pos": [
-        40,
+        266,
         154
       ],
       "size": [
@@ -79,7 +98,7 @@
       "label": "audit-bank-scan.mjs",
       "sublabel": "Reads Claude Code transcripts and…",
       "pos": [
-        266,
+        492,
         154
       ],
       "size": [
@@ -98,7 +117,7 @@
       "label": "audit-session-cost.mjs",
       "sublabel": "Audit history rows of kind…",
       "pos": [
-        492,
+        718,
         154
       ],
       "size": [
@@ -117,7 +136,7 @@
       "label": "audit-session-telemetry.mjs",
       "sublabel": "Audit history rows for…",
       "pos": [
-        718,
+        944,
         154
       ],
       "size": [
@@ -136,8 +155,8 @@
       "label": "audit-snapshot.mjs",
       "sublabel": "bank audit snapshot [--due]…",
       "pos": [
-        944,
-        154
+        40,
+        204
       ],
       "size": [
         214,
@@ -155,7 +174,7 @@
       "label": "backlog-sync.mjs",
       "sublabel": "Backlog sync: the only caller of…",
       "pos": [
-        40,
+        266,
         204
       ],
       "size": [
@@ -174,7 +193,7 @@
       "label": "backlog.mjs",
       "sublabel": "backlogCmd: the backlog…",
       "pos": [
-        266,
+        492,
         204
       ],
       "size": [
@@ -193,7 +212,7 @@
       "label": "check.mjs",
       "sublabel": "Bank lint (bank check):…",
       "pos": [
-        492,
+        718,
         204
       ],
       "size": [
@@ -212,7 +231,7 @@
       "label": "context-check.mjs",
       "sublabel": "Context-size check run as a hook…",
       "pos": [
-        718,
+        944,
         204
       ],
       "size": [
@@ -231,8 +250,8 @@
       "label": "context.mjs",
       "sublabel": "Session-start context output…",
       "pos": [
-        944,
-        204
+        40,
+        254
       ],
       "size": [
         214,
@@ -250,7 +269,7 @@
       "label": "dependency-install.mjs",
       "sublabel": "Downloads, validates and installs…",
       "pos": [
-        40,
+        266,
         254
       ],
       "size": [
@@ -269,7 +288,7 @@
       "label": "dispatcher.mjs",
       "sublabel": "Dispatcher registration feature…",
       "pos": [
-        266,
+        492,
         254
       ],
       "size": [
@@ -288,7 +307,7 @@
       "label": "git-guard.mjs",
       "sublabel": "Git guard run as a PreToolUse hook",
       "pos": [
-        492,
+        718,
         254
       ],
       "size": [
@@ -307,7 +326,7 @@
       "label": "guard-check.mjs",
       "sublabel": "Guard check decision: match…",
       "pos": [
-        718,
+        944,
         254
       ],
       "size": [
@@ -326,8 +345,8 @@
       "label": "guard-dispatch.mjs",
       "sublabel": "Guard dispatcher: runs the guards…",
       "pos": [
-        944,
-        254
+        40,
+        304
       ],
       "size": [
         214,
@@ -345,7 +364,7 @@
       "label": "guard-limits.mjs",
       "sublabel": "Guard dispatcher limits:…",
       "pos": [
-        40,
+        266,
         304
       ],
       "size": [
@@ -364,7 +383,7 @@
       "label": "guard-list.mjs",
       "sublabel": "Guard list: prints one row per…",
       "pos": [
-        266,
+        492,
         304
       ],
       "size": [
@@ -383,7 +402,7 @@
       "label": "guard-reply.mjs",
       "sublabel": "Reply composer: turns the fires of…",
       "pos": [
-        492,
+        718,
         304
       ],
       "size": [
@@ -402,7 +421,7 @@
       "label": "guard-show.mjs",
       "sublabel": "Guard show: prints the full block…",
       "pos": [
-        718,
+        944,
         304
       ],
       "size": [
@@ -421,8 +440,8 @@
       "label": "handoff.mjs",
       "sublabel": "handoffCmd: atomic add|remove|list…",
       "pos": [
-        944,
-        304
+        40,
+        354
       ],
       "size": [
         214,
@@ -440,7 +459,7 @@
       "label": "ledger-hook.mjs",
       "sublabel": "Dispatch and outcome ledger hook…",
       "pos": [
-        40,
+        266,
         354
       ],
       "size": [
@@ -459,7 +478,7 @@
       "label": "ledger.mjs",
       "sublabel": "Action ledger CLI (bank ledger):…",
       "pos": [
-        266,
+        492,
         354
       ],
       "size": [
@@ -478,7 +497,7 @@
       "label": "live-session-cost.mjs",
       "sublabel": "Live per-session token and USD…",
       "pos": [
-        492,
+        718,
         354
       ],
       "size": [
@@ -497,7 +516,7 @@
       "label": "log-close.mjs",
       "sublabel": "log-close: stamp a closed time on…",
       "pos": [
-        718,
+        944,
         354
       ],
       "size": [
@@ -516,8 +535,8 @@
       "label": "log-stub.mjs",
       "sublabel": "SessionEnd/PreCompact log-stub…",
       "pos": [
-        944,
-        354
+        40,
+        404
       ],
       "size": [
         214,
@@ -535,7 +554,7 @@
       "label": "log-sweep.mjs",
       "sublabel": "Sweep: records sessions whose end…",
       "pos": [
-        40,
+        266,
         404
       ],
       "size": [
@@ -554,7 +573,7 @@
       "label": "project-cmd.mjs",
       "sublabel": "Manage per-session project list…",
       "pos": [
-        266,
+        492,
         404
       ],
       "size": [
@@ -573,7 +592,7 @@
       "label": "question.mjs",
       "sublabel": "Question CLI feature (bank question…",
       "pos": [
-        492,
+        718,
         404
       ],
       "size": [
@@ -592,7 +611,7 @@
       "label": "recent.mjs",
       "sublabel": "bank recent: session timeline…",
       "pos": [
-        718,
+        944,
         404
       ],
       "size": [
@@ -611,8 +630,8 @@
       "label": "role-register.mjs",
       "sublabel": "Register an Orca terminal handle's…",
       "pos": [
-        944,
-        404
+        40,
+        454
       ],
       "size": [
         214,
@@ -630,7 +649,7 @@
       "label": "search.mjs",
       "sublabel": "bank search: FTS5 (BM25) + ollama…",
       "pos": [
-        40,
+        266,
         454
       ],
       "size": [
@@ -649,7 +668,7 @@
       "label": "serve.mjs",
       "sublabel": "Bank browser: bank ui [port]…",
       "pos": [
-        266,
+        492,
         454
       ],
       "size": [
@@ -668,7 +687,7 @@
       "label": "setup-bots.mjs",
       "sublabel": "Orca role-bot SOUL.md generation…",
       "pos": [
-        492,
+        718,
         454
       ],
       "size": [
@@ -687,7 +706,7 @@
       "label": "setup-helpers.mjs",
       "sublabel": "Shared helpers for…",
       "pos": [
-        718,
+        944,
         454
       ],
       "size": [
@@ -706,8 +725,8 @@
       "label": "setup-plugin.mjs",
       "sublabel": "Luna-bank Claude plugin source…",
       "pos": [
-        944,
-        454
+        40,
+        504
       ],
       "size": [
         214,
@@ -725,7 +744,7 @@
       "label": "setup-pstack.mjs",
       "sublabel": "Pstack plugin pinning, playbook…",
       "pos": [
-        40,
+        266,
         504
       ],
       "size": [
@@ -744,7 +763,7 @@
       "label": "setup.mjs",
       "sublabel": "bank setup [--dry]: idempotent…",
       "pos": [
-        266,
+        492,
         504
       ],
       "size": [
@@ -763,7 +782,7 @@
       "label": "skill-use.mjs",
       "sublabel": "Learned-skill use per week for the…",
       "pos": [
-        492,
+        718,
         504
       ],
       "size": [
@@ -782,7 +801,7 @@
       "label": "skills-sync.mjs",
       "sublabel": "Domain module: learned-skill link…",
       "pos": [
-        718,
+        944,
         504
       ],
       "size": [
@@ -801,8 +820,8 @@
       "label": "sync.mjs",
       "sublabel": "Commit and push the bank repo,…",
       "pos": [
-        944,
-        504
+        40,
+        554
       ],
       "size": [
         214,
@@ -820,7 +839,7 @@
       "label": "uninstall.mjs",
       "sublabel": "bank uninstall [--dry]: reverse of…",
       "pos": [
-        40,
+        266,
         554
       ],
       "size": [
@@ -839,7 +858,7 @@
       "label": "worker-state.mjs",
       "sublabel": "Worker-state feature: joins Orca…",
       "pos": [
-        266,
+        492,
         554
       ],
       "size": [
@@ -3228,12 +3247,31 @@
       ]
     },
     {
+      "id": "bin_feature_ui_core_adapters_mjs",
+      "type": "backend",
+      "label": "adapters.mjs",
+      "sublabel": "Bank UI adapter monitoring…",
+      "pos": [
+        40,
+        1890
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/ui/core/adapters.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_ui_core_api_mjs",
       "type": "backend",
       "label": "api.mjs",
       "sublabel": "Bank UI DOM and HTML-escaping…",
       "pos": [
-        40,
+        266,
         1890
       ],
       "size": [
@@ -3252,7 +3290,7 @@
       "label": "charts.mjs",
       "sublabel": "Bank UI chart engine, entity…",
       "pos": [
-        266,
+        492,
         1890
       ],
       "size": [
@@ -3271,7 +3309,7 @@
       "label": "chips.mjs",
       "sublabel": "Bank UI status and flag chip helpers",
       "pos": [
-        492,
+        718,
         1890
       ],
       "size": [
@@ -3290,7 +3328,7 @@
       "label": "dashboard-shell.mjs",
       "sublabel": "Bank UI dashboard shell state,…",
       "pos": [
-        718,
+        944,
         1890
       ],
       "size": [
@@ -3309,8 +3347,8 @@
       "label": "dashboard.mjs",
       "sublabel": "Bank UI pure dashboard check,…",
       "pos": [
-        944,
-        1890
+        40,
+        1940
       ],
       "size": [
         214,
@@ -3328,7 +3366,7 @@
       "label": "files.mjs",
       "sublabel": "Bank UI pure file-metadata helpers",
       "pos": [
-        40,
+        266,
         1940
       ],
       "size": [
@@ -3347,7 +3385,7 @@
       "label": "guards.mjs",
       "sublabel": "Bank UI pure guard metadata and…",
       "pos": [
-        266,
+        492,
         1940
       ],
       "size": [
@@ -3366,7 +3404,7 @@
       "label": "item.mjs",
       "sublabel": "Bank UI backlog item markdown parser",
       "pos": [
-        492,
+        718,
         1940
       ],
       "size": [
@@ -3385,7 +3423,7 @@
       "label": "kanban-state.mjs",
       "sublabel": "Bank UI kanban shared mutable state",
       "pos": [
-        718,
+        944,
         1940
       ],
       "size": [
@@ -3404,8 +3442,8 @@
       "label": "kanban.mjs",
       "sublabel": "Bank UI pure kanban helpers for…",
       "pos": [
-        944,
-        1940
+        40,
+        1990
       ],
       "size": [
         214,
@@ -3423,7 +3461,7 @@
       "label": "markdown.mjs",
       "sublabel": "Bank UI markdown renderer and path…",
       "pos": [
-        40,
+        266,
         1990
       ],
       "size": [
@@ -3442,7 +3480,7 @@
       "label": "state.mjs",
       "sublabel": "Bank UI shared mutable state and…",
       "pos": [
-        266,
+        492,
         1990
       ],
       "size": [
@@ -3461,7 +3499,7 @@
       "label": "time.mjs",
       "sublabel": "Bank UI pure time-formatting helpers",
       "pos": [
-        492,
+        718,
         1990
       ],
       "size": [
@@ -3480,7 +3518,7 @@
       "label": "trash.mjs",
       "sublabel": "Bank UI pure trash-entry grouping…",
       "pos": [
-        718,
+        944,
         1990
       ],
       "size": [
@@ -3499,8 +3537,8 @@
       "label": "main.mjs",
       "sublabel": "Bank UI page entrypoint: wires…",
       "pos": [
-        944,
-        1990
+        40,
+        2040
       ],
       "size": [
         214,
@@ -3518,7 +3556,7 @@
       "label": "dashboard.mjs",
       "sublabel": "Bank UI dashboard shell, check…",
       "pos": [
-        40,
+        266,
         2040
       ],
       "size": [
@@ -3537,7 +3575,7 @@
       "label": "files.mjs",
       "sublabel": "Bank UI files tree and document…",
       "pos": [
-        266,
+        492,
         2040
       ],
       "size": [
@@ -3556,7 +3594,7 @@
       "label": "guards.mjs",
       "sublabel": "Bank UI guards view and data loader",
       "pos": [
-        492,
+        718,
         2040
       ],
       "size": [
@@ -3575,7 +3613,7 @@
       "label": "board.mjs",
       "sublabel": "Bank UI kanban board view, state…",
       "pos": [
-        718,
+        944,
         2040
       ],
       "size": [
@@ -3594,8 +3632,8 @@
       "label": "card.mjs",
       "sublabel": "Bank UI kanban board card element",
       "pos": [
-        944,
-        2040
+        40,
+        2090
       ],
       "size": [
         214,
@@ -3613,7 +3651,7 @@
       "label": "drawer.mjs",
       "sublabel": "Bank UI kanban item drawer and…",
       "pos": [
-        40,
+        266,
         2090
       ],
       "size": [
@@ -3632,7 +3670,7 @@
       "label": "sidebar.mjs",
       "sublabel": "Bank UI kanban right sidebar…",
       "pos": [
-        266,
+        492,
         2090
       ],
       "size": [
@@ -3651,7 +3689,7 @@
       "label": "worker-box.mjs",
       "sublabel": "Bank UI kanban worker-box and…",
       "pos": [
-        492,
+        718,
         2090
       ],
       "size": [
@@ -3670,7 +3708,7 @@
       "label": "live-cost.mjs",
       "sublabel": "Live session cost dashboard screen",
       "pos": [
-        718,
+        944,
         2090
       ],
       "size": [
@@ -3689,8 +3727,8 @@
       "label": "live-quota.mjs",
       "sublabel": "Live account quota dashboard screen",
       "pos": [
-        944,
-        2090
+        40,
+        2140
       ],
       "size": [
         214,
@@ -3703,12 +3741,31 @@
       ]
     },
     {
+      "id": "bin_feature_ui_views_live_reliability_mjs",
+      "type": "backend",
+      "label": "live-reliability.mjs",
+      "sublabel": "Live reliability dashboard screen:…",
+      "pos": [
+        266,
+        2140
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/ui/views/live-reliability.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_ui_views_trash_mjs",
       "type": "backend",
       "label": "trash.mjs",
       "sublabel": "Bank UI trash view renderer and…",
       "pos": [
-        40,
+        492,
         2140
       ],
       "size": [
@@ -4818,6 +4875,7 @@
       "kind": "region",
       "label": "feature/ - use cases (each bank command)",
       "wraps": [
+        "bin_feature_adapter_status_mjs",
         "bin_feature_agent_isolation_mjs",
         "bin_feature_audit_bank_scan_mjs",
         "bin_feature_audit_session_cost_mjs",
@@ -4983,6 +5041,7 @@
         "bin_feature_skill_use_mjs",
         "bin_feature_skills_sync_mjs",
         "bin_feature_sync_mjs",
+        "bin_feature_ui_core_adapters_mjs",
         "bin_feature_ui_core_api_mjs",
         "bin_feature_ui_core_charts_mjs",
         "bin_feature_ui_core_chips_mjs",
@@ -5008,6 +5067,7 @@
         "bin_feature_ui_views_kanban_worker_box_mjs",
         "bin_feature_ui_views_live_cost_mjs",
         "bin_feature_ui_views_live_quota_mjs",
+        "bin_feature_ui_views_live_reliability_mjs",
         "bin_feature_ui_views_trash_mjs",
         "bin_feature_uninstall_mjs",
         "bin_feature_worker_state_mjs"
@@ -5143,6 +5203,7 @@
         "bin_feature_curate_target_mjs",
         "bin_feature_curate_validate_mjs",
         "bin_feature_curate_verify_mjs",
+        "bin_feature_ui_core_adapters_mjs",
         "bin_feature_ui_core_api_mjs",
         "bin_feature_ui_core_charts_mjs",
         "bin_feature_ui_core_chips_mjs",
@@ -5168,6 +5229,7 @@
         "bin_feature_ui_views_kanban_worker_box_mjs",
         "bin_feature_ui_views_live_cost_mjs",
         "bin_feature_ui_views_live_quota_mjs",
+        "bin_feature_ui_views_live_reliability_mjs",
         "bin_feature_ui_views_trash_mjs"
       ],
       "pad": 12

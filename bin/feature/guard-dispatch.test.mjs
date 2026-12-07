@@ -768,3 +768,29 @@ T('role map: bot home cwd without handle gates reviewer bot as worker and leaves
   assert.equal(readSessionRoles(bank).get('ses-bot-disp-2'), 'dispatcher');
   assert.equal(isWorkerSession('ses-bot-disp-2', bank), false);
 });
+
+T('dispatch: records cli and event moment on guard signals', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'no-rm', BLOCK);
+  await go(bank, { args: { cli: 'opencode' } });
+  const recs = readSignals(bank).filter(x => x.guard !== '-');
+  assert.ok(recs.length >= 2);
+  for (const r of recs) {
+    assert.equal(r.cli, 'opencode');
+    assert.equal(r.event, 'before-tool');
+  }
+});
+
+T('recordSignal: writes adapter error signal with cli and event and rejects unknown cli', async () => {
+  const bank = mkbank();
+  const { recordSignal } = await import('./guard-dispatch.mjs');
+  assert.equal(recordSignal({ cli: 'bogus', event: 'PreToolUse', detail: 'bad', bank, now: NOW }), false);
+  assert.equal(recordSignal({ cli: 'agy', event: 'PreToolUse', detail: 'adapter timeout', sid: 'conv-1', bank, now: NOW }), true);
+  const recs = readSignals(bank);
+  assert.equal(recs.length, 1);
+  assert.equal(recs[0].guard, '-');
+  assert.equal(recs[0].kind, 'error');
+  assert.equal(recs[0].cli, 'agy');
+  assert.equal(recs[0].event, 'PreToolUse');
+  assert.equal(recs[0].detail, 'adapter timeout');
+});

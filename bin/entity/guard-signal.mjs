@@ -5,6 +5,7 @@ import { BANK } from '../infra/roots.mjs';
 import { today, DATE_RE } from '../infra/time.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { dirs } from '../infra/fs.mjs';
+import { CLIS } from './guard.mjs';
 import { isProjectName } from './project.mjs';
 import { cacheRoot, initCacheDir } from './cache.mjs';
 
@@ -31,8 +32,11 @@ const shape = rec => {
   if (typeof d.guard !== 'string' || !d.guard) return null;
   if (!SIGNAL_KINDS.includes(/** @type {string} */ (d.kind))) return null;
   if (d.result !== undefined && !SIGNAL_RESULTS.includes(/** @type {string} */ (d.result))) return null;
-  /** @type {{ guard: string, version: string, kind: string, effect?: string, result?: string, agent_id?: string, detail?: string }} */
+  if (d.cli !== undefined && !CLIS.includes(/** @type {string} */ (d.cli))) return null;
+  /** @type {{ guard: string, version: string, kind: string, cli?: string, event?: string, effect?: string, result?: string, agent_id?: string, detail?: string }} */
   const r = { guard: d.guard, version: String(d.version ?? ''), kind: /** @type {string} */ (d.kind) };
+  if (d.cli !== undefined) r.cli = String(d.cli);
+  if (typeof d.event === 'string' && d.event) r.event = d.event;
   if (d.effect !== undefined) r.effect = String(d.effect);
   if (d.result !== undefined) r.result = /** @type {string} */ (d.result);
   if (d.agent_id !== undefined) r.agent_id = String(d.agent_id);
@@ -67,7 +71,7 @@ export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() 
 
 /** @param {string} [bank] @param {{ withProject?: boolean, withFile?: boolean, warn?: (m: string) => void }} [opts] */
 export function readSignals(bank = BANK, { withProject = false, withFile = false, warn = m => console.error(`bank: ${m}`) } = {}) {
-  const out = /** @type {Array<{ ts: string, guard: string, version: string, kind: string, effect?: string, result?: string, agent_id?: string, detail?: string, project?: string, file?: string }>} */ ([]);
+  const out = /** @type {Array<{ ts: string, guard: string, version: string, kind: string, cli?: string, event?: string, effect?: string, result?: string, agent_id?: string, detail?: string, project?: string, file?: string }>} */ ([]);
   /** @param {string} dir @param {string} project */
   const scan = (dir, project) => {
     let files; try { files = readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort(); } catch { return; }
