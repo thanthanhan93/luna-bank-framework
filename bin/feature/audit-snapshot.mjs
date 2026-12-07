@@ -6,7 +6,7 @@ import { BANK, ROOT } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { isBg } from '../infra/util.mjs';
 import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
-import { appendRows, readHistory, lastSnapshotAt, migrateAudit, HISTORY_REL } from '../entity/audit-history.mjs';
+import { appendRows, readHistory, lastSnapshotAt, migrateAudit, migrateRoleInvariantKeys, HISTORY_REL } from '../entity/audit-history.mjs';
 import { auditDir, initCacheDir } from '../entity/cache.mjs';
 import { resolveSessionRole } from '../entity/role-map.mjs';
 
@@ -39,6 +39,7 @@ export async function snapshot(bank = BANK, now = Date.now()) {
   try {
     migrateAudit(bank);
     removeMeasureRows(bank);
+    migrateRoleInvariantKeys(bank);
     const history = readHistory(bank);
     const { collectRows } = await import('./audit/collect-run.mjs');
     const collected = await collectRows({ bank, now, history });

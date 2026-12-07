@@ -91,9 +91,41 @@ nav.views button.on {
   border-radius: 999px;
   padding: 3px 4px 3px 12px;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
   background: var(--card-bg);
   white-space: nowrap;
+}
+
+.status + .status {
+  margin-left: 0;
+}
+
+.status.freshness {
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.status.freshness:hover {
+  border-color: var(--primary-border);
+  color: var(--text);
+}
+
+.status.freshness.stale {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.status.freshness.stale .dot {
+  background: var(--state-parked);
+}
+
+.status.freshness.running .dot {
+  background: var(--primary);
 }
 
 .status .dot {

@@ -5,6 +5,10 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { tmp } from '../../../testkit.mjs';
 import { writeDispatcherRegistration, writeRoleEntry, writeSessionHandle } from '../../../entity/role-map.mjs';
+import { HISTORY_REL, appendRows, migrateRoleInvariantKeys, readHistory } from '../../../entity/audit-history.mjs';
+import { KIND_TABLE } from '../../../entity/audit-kinds.mjs';
+import roleInvariantsMeasure from '../measure/role-invariants.mjs';
+import { runMeasure } from '../measure-run.mjs';
 import collector from './role-invariants.mjs';
 
 /** @param {string} agyRoot @param {Array<{ id: string, parent?: string, title?: string, agentName?: string }>} rows */
@@ -71,9 +75,20 @@ test('role-invariants collector walks mapped transcripts, normalizes, runs role 
     '55555555-5555-4555-8555-555555555555\tlead',
   ].join('\n') + '\n');
 
-  const rows = collector.collect({
+  const openWeekRows = collector.collect({
     bank,
     now: Date.parse('2026-11-26T12:00:00.000Z'),
+    claudeRoot,
+    opencodeDb,
+    agyRoot,
+  });
+  assert.deepEqual(openWeekRows, [
+    { kind: 'role-invariants', week: '2026-W47', role: 'brainstormer', cli: 'agy', session: agySid, checked: true },
+  ]);
+
+  const rows = collector.collect({
+    bank,
+    now: Date.parse('2026-12-03T12:00:00.000Z'),
     claudeRoot,
     opencodeDb,
     agyRoot,
@@ -84,16 +99,42 @@ test('role-invariants collector walks mapped transcripts, normalizes, runs role 
     { kind: 'role-invariants', week: '2026-W48', role: 'lead', cli: 'claude', session: claudeSid, checked: true },
     { kind: 'role-invariants', week: '2026-W48', role: 'lead', cli: 'claude', session: claudeSid, invariant: 'L1', evidence: 0 },
   ]);
+  assert.equal(KIND_TABLE['role-invariants'].key(rows[0]), `2026-W47|brainstormer|agy|${agySid}|checked`);
+  assert.equal(KIND_TABLE['role-invariants'].key(rows[2]), `2026-W48|lead|claude|${claudeSid}|L1|0`);
 
   const rerun = collector.collect({
     bank,
-    now: Date.parse('2026-11-26T12:00:00.000Z'),
+    now: Date.parse('2026-12-03T12:00:00.000Z'),
     history: rows,
     claudeRoot,
     opencodeDb,
     agyRoot,
   });
   assert.deepEqual(rerun, []);
+
+  const legacyRows = rows.map(r => ({
+    v: 1,
+    ...r,
+    key: r.invariant ? `${r.role}|${r.cli}|${r.session}|${r.invariant}|${r.evidence ?? 0}` : `${r.role}|${r.cli}|${r.session}|checked`,
+    at: '2026-11-26T12:00:00.000Z',
+  }));
+  mkdirSync(join(bank, 'audit'), { recursive: true });
+  writeFileSync(join(bank, HISTORY_REL), legacyRows.map(r => JSON.stringify(r)).join('\n') + '\n');
+  assert.equal(migrateRoleInvariantKeys(bank), 3);
+  const migratedHistory = readHistory(bank);
+  const afterMigration = collector.collect({
+    bank,
+    now: Date.parse('2026-12-03T12:00:00.000Z'),
+    history: migratedHistory,
+    claudeRoot,
+    opencodeDb,
+    agyRoot,
+  });
+  assert.deepEqual(afterMigration, []);
+  assert.deepEqual(appendRows(bank, afterMigration, new Date('2026-12-03T12:00:00.000Z')), []);
+  const measured = runMeasure(/** @type {Parameters<typeof runMeasure>[0]} */ (/** @type {unknown} */ (roleInvariantsMeasure)), { 'role-invariants': readHistory(bank) }, { now: Date.parse('2026-12-03T12:00:00.000Z') });
+  const l1 = measured.find(m => m.id === 'role-invariants.lead.L1');
+  assert.equal(l1?.value, 1);
 });
 
 test('role-invariants collector runs dispatcher and brainstormer checks with bank context', () => {
@@ -147,7 +188,7 @@ test('role-invariants collector runs dispatcher and brainstormer checks with ban
 
   const rows = collector.collect({
     bank,
-    now: Date.parse('2026-11-26T12:00:00.000Z'),
+    now: Date.parse('2026-12-03T12:00:00.000Z'),
     mapSessions: () => sessions,
     normalize: entry => normalized.get(entry.sessionId) ?? null,
   });

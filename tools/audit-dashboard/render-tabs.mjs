@@ -180,47 +180,6 @@ export function renderOverviewTab(views, curWeek) {
     : `<div class="note">${t('Chưa có dữ liệu role x model.', 'No role x model data yet.')}</div>`;
   const rmcPanel = `<div ${measureAttrs(rmc, 'panel')}>${renderPanelHead(rmc, '', { range: true })}${rmcBody}</div>`;
 
-  const fmtTokKM = v => {
-    if (v === null || v === undefined || !Number.isFinite(v)) return '-';
-    if (Math.abs(v) >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
-    if (Math.abs(v) >= 1_000) return `${(v / 1_000).toFixed(1)}K`;
-    return String(Math.round(v));
-  };
-  const tbr = byId.get('tokens-by-role-week');
-  const tbrPrefix = 'tokens-by-role-week.';
-  const tbrRoleRows = [];
-  const tbrItems = new Map();
-  for (const r of tbr.latestRows) {
-    if (!r.id.startsWith(tbrPrefix)) continue;
-    const rest = r.id.slice(tbrPrefix.length);
-    if (rest.startsWith('item.')) {
-      const itemRest = rest.slice('item.'.length);
-      const dot = itemRest.lastIndexOf('.');
-      if (dot < 0) continue;
-      const item = itemRest.slice(0, dot);
-      const col = itemRest.slice(dot + 1);
-      const entry = tbrItems.get(item) ?? { item, lead: null, implementer: null, reviewer: null, total: null };
-      entry[col] = r.value;
-      tbrItems.set(item, entry);
-    } else {
-      const dot = rest.indexOf('.');
-      if (dot < 0) continue;
-      tbrRoleRows.push({ cli: rest.slice(0, dot), group: rest.slice(dot + 1), value: r.value, n: r.n ?? 0 });
-    }
-  }
-  const tbrPeriod = esc(shortPeriod(tbr.latestPeriod, tbr.isRunning));
-  const tbrRoleTbl = tbrRoleRows.length
-    ? `<div class="tbl-wrap" style="margin-top:10px"><table class="crm" aria-label="fresh tokens by role"><thead><tr><th>CLI (${tbrPeriod})</th><th>role</th><th>${t('Token mới (fresh tokens)', 'Fresh tokens')}</th><th>n</th></tr></thead><tbody>${tbrRoleRows.map(r => `<tr><td>${esc(r.cli)}</td><td>${esc(r.group)}</td><td>${esc(fmtTokKM(r.value))}</td><td>${r.n}</td></tr>`).join('')}</tbody></table></div>`
-    : '';
-  const tbrItemList = [...tbrItems.values()].sort((a, b) => (b.total ?? 0) - (a.total ?? 0) || a.item.localeCompare(b.item));
-  const tbrItemTbl = tbrItemList.length
-    ? `<div class="tbl-wrap" style="margin-top:10px"><table class="crm" aria-label="fresh tokens by item"><thead><tr><th>${t('Item', 'Item')} (${tbrPeriod})</th><th>lead</th><th>implementer</th><th>reviewer</th><th>${t('Tổng', 'Total')}</th></tr></thead><tbody>${tbrItemList.map(g => `<tr><td style="text-align:left">${esc(g.item)}</td><td>${esc(fmtTokKM(g.lead))}</td><td>${esc(fmtTokKM(g.implementer))}</td><td>${esc(fmtTokKM(g.reviewer))}</td><td><b>${esc(fmtTokKM(g.total))}</b></td></tr>`).join('')}</tbody></table></div>`
-    : '';
-  const tbrBody = (tbrRoleTbl || tbrItemTbl)
-    ? `${tbrRoleTbl}${tbrItemTbl}`
-    : `<div class="note">${t('Chưa có dữ liệu token theo role.', 'No fresh tokens by role data yet.')}</div>`;
-  const tbrPanel = renderSnapPanel(tbr, tbrBody);
-
   const cbp = byId.get('cost-by-project');
   const projRows = [...cbp.latestRows].filter(r => r.value > 0).sort((a, b) => b.value - a.value).slice(0, 6);
   const projSum = projRows.reduce((s, r) => s + r.value, 0) || 1;
@@ -246,14 +205,13 @@ export function renderOverviewTab(views, curWeek) {
   const cbcPanel = `<div ${measureAttrs(cbc, 'panel')}>${renderPanelHead(cbc, '', { range: true })}${cbcBody}</div>`;
 
   return `<section class="tab" id="overview">
-    <div class="thead"><div><h2 class="tt">${t('Tổng quan', 'Overview')}</h2><p class="tq">${t('Nhịp tuần của chi phí, số session, tỉ lệ hit cache, curate, guard và tốc độ tích lũy knowledge trong bank.', 'Weekly pulse of cost, session counts, cache hit share, curate, guards and knowledge accumulation in the bank.')}</p></div><div class="tm"><span class="chip">${t('6 KPI · 6 phân rã', '6 KPIs · 6 breakdowns')}</span></div></div>
+    <div class="thead"><div><h2 class="tt">${t('Tổng quan', 'Overview')}</h2><p class="tq">${t('Nhịp tuần của chi phí, số session, tỉ lệ hit cache, curate, guard và tốc độ tích lũy knowledge trong bank.', 'Weekly pulse of cost, session counts, cache hit share, curate, guards and knowledge accumulation in the bank.')}</p></div><div class="tm"><span class="chip">${t('6 KPI · 5 phân rã', '6 KPIs · 5 breakdowns')}</span></div></div>
     <div class="kpis">${kpis}</div>
     ${cliRolePanel}
     ${attnBox}
     <div class="two">${cbmPanel}${cbpPanel}</div>
     ${cbcPanel}
     ${rmcPanel}
-    ${tbrPanel}
   </section>`;
 }
 
@@ -284,7 +242,7 @@ export function renderCurateTab(views, curWeek, curate) {
   const failPanel = renderSnapPanel(fail, renderSBar(failSegs, failLeg));
 
   const dropPanel = renderSnapPanel(byId.get('curate-dropped-items-per-run'));
-  const omisPanel = renderSnapPanel(byId.get('curate-omissions-per-run'));
+  const omisPanel = renderTrendOrTile(byId.get('curate-omissions-per-run'), curWeek, { kind: 'line' });
   const fixPrsPanel = renderTrendOrTile(byId.get('curate-fix-prs-per-month'), curWeek, { kind: 'bar' });
 
   const dur = byId.get('curate-duration-and-manual-share');
@@ -324,7 +282,7 @@ export function renderCurateTab(views, curWeek, curate) {
     return { label: esc(role), pct: (r.value / roleCostMax) * 100, color: PALETTE[i % PALETTE.length], val: `$${r.value.toFixed(2)}`, sub: failR ? `${(failR.value * 100).toFixed(1)}% fail` : '' };
   })) : `<div class="note">${t('Chưa có dữ liệu role curate.', 'No curate role data yet.')}</div>`);
 
-  const usdPerKeptPanel = renderSnapPanel(byId.get('curate-usd-per-kept-item'));
+  const usdPerKeptPanel = renderTrendOrTile(byId.get('curate-usd-per-kept-item'), curWeek, { kind: 'line' });
 
   const notesAccepted = curate.notesNew + curate.notesUpdated;
   const notesDrafted = notesAccepted + curate.notesSkip;
@@ -393,7 +351,7 @@ export function renderCurateTab(views, curWeek, curate) {
 
   const acc = byId.get('curate-accept-share');
   const accRows = acc.latestRows.filter(r => r.value !== null);
-  const accPanel = renderSnapPanel(acc, accRows.length ? renderHBars(accRows.map((r, i) => ({ label: esc(r.id.slice(`${acc.id}.`.length)), pct: r.value * 100, color: PALETTE[i % PALETTE.length], val: `${(r.value * 100).toFixed(1)}%`, sub: `n=${r.n}` }))) : '');
+  const accPanel = renderTrendOrTile(acc, curWeek, { kind: 'line', extraBody: accRows.length ? renderHBars(accRows.map((r, i) => ({ label: esc(r.id.slice(`${acc.id}.`.length)), pct: r.value * 100, color: PALETTE[i % PALETTE.length], val: `${(r.value * 100).toFixed(1)}%`, sub: `n=${r.n}` }))) : '' });
 
   const accItems = byId.get('curate-accepted-items-per-run');
   const medRows = accItems.latestRows.filter(r => r.id.includes('.median.') && r.value !== null);
@@ -404,29 +362,25 @@ export function renderCurateTab(views, curWeek, curate) {
     return { label: esc(layer), pct: (r.value / medMax) * 100, color: PALETTE[i % PALETTE.length], val: String(r.value), sub: p90 ? `p90: ${p90.value}` : '' };
   })) : '');
 
-  const findKind = byId.get('curate-finding-share-by-kind');
-  const fkRows = findKind.latestRows.filter(r => r.value !== null);
-  const findKindPanel = renderSnapPanel(findKind, fkRows.length ? renderSBar(fkRows.map((r, i) => ({ pct: r.value * 100, color: PALETTE[i % PALETTE.length], label: `${(r.value * 100).toFixed(0)}%` })), fkRows.map((r, i) => ({ color: PALETTE[i % PALETTE.length], label: esc(r.id.slice(`${findKind.id}.`.length)), val: `${(r.value * 100).toFixed(1)}%` }))) : `<div class="note">${t('Chưa có dữ liệu findings.', 'No findings data yet.')}</div>`);
-
   const dec = byId.get('curate-decline-reasons-by-layer');
   const decShares = dec.latestRows.filter(r => r.id.includes('.declined-share.') && r.value !== null);
   const decReasons = dec.latestRows.filter(r => r.id.includes('.reason.') && r.value > 0).sort((a, b) => b.value - a.value).slice(0, 5);
   const decPanel = renderSnapPanel(dec, `${decShares.length ? renderHBars(decShares.map((r, i) => ({ label: esc(r.id.split('.declined-share.')[1]), pct: r.value * 100, color: PALETTE[(i + 2) % PALETTE.length], val: `${(r.value * 100).toFixed(0)}%`, sub: `n=${r.n}` }))) : ''}${decReasons.length ? `<div class="note">${t('Lý do phổ biến: ', 'Top reasons: ')}${decReasons.map(r => `<code>${esc(r.id.split('.reason.')[1])}</code> (${r.value})`).join(', ')}</div>` : ''}`);
 
   return `<section class="tab" id="curate">
-    <div class="thead"><div><h2 class="tt">Curate</h2><p class="tq">${t('Pipeline tự động rút fact, lesson, rule và skill từ session để đưa vào bank - theo dõi độ ổn định, chi phí (gồm retry), phễu nội dung, scope và độ bền.', 'Automated pipeline pulling facts, lessons, rules and skills from sessions into the bank - tracking reliability, cost (incl. retries), content funnels, scope and durability.')}</p></div><div class="tm"><span class="wmeta">${t('Toàn bộ', 'All time')} <span class="wn">· n=${curate.totalRuns} run</span></span><span class="chip">${t('4 nhóm · 13 chỉ số', '4 groups · 13 measures')}</span></div></div>
+    <div class="thead"><div><h2 class="tt">Curate</h2><p class="tq">${t('Pipeline tự động rút fact, lesson, rule và skill từ session để đưa vào bank - theo dõi độ ổn định, chi phí (gồm retry), phễu nội dung, scope và độ bền.', 'Automated pipeline pulling facts, lessons, rules and skills from sessions into the bank - tracking reliability, cost (incl. retries), content funnels, scope and durability.')}</p></div><div class="tm"><span class="wmeta">${t('Toàn bộ', 'All time')} <span class="wn">· n=${curate.totalRuns} run</span></span><span class="chip">${t('4 nhóm · 12 chỉ số', '4 groups · 12 measures')}</span></div></div>
     <div class="grp"><span class="num">1</span><h3>${t('Độ ổn định & chất lượng run', 'Run reliability & quality')}</h3><span class="gd">${t('Tỉ lệ fail, mục bị bỏ, lỗi bỏ sót, fix PR và thời lượng chạy', 'Fail share, dropped items, omissions, fix PRs and run duration')}</span></div>
     <div class="three">${failPanel}${dropPanel}${omisPanel}</div>
     <div class="two">${fixPrsPanel}${durPanel}</div>
-    <div class="grp"><span class="num">2</span><h3>${t('Chi phí & phân bổ theo role', 'Cost & per-role breakdown')}</h3><span class="gd">${t('Chi phí tuần, tiền lãng phí do retry, chi phí/timeout theo role và giá mỗi mục giữ lại', 'Weekly cost, retry waste, per-role cost/timeout and cost per kept item')}</span></div>
+    <div class="grp"><span class="num">2</span><h3>${t('Chi phí & phân bổ theo role', 'Cost & per-role breakdown')}</h3><span class="gd">${t('Tiền mất do run fail, tiền lãng phí do retry, chi phí/timeout theo role và giá mỗi mục giữ lại', 'Money lost on failed runs, retry waste, per-role cost/timeout and cost per kept item')}</span></div>
     <div class="two">${usdBurnedPanel}${retryPanel}</div>
     <div class="two">${roleCostPanel}${usdPerKeptPanel}</div>
     <div class="grp"><span class="num">3</span><h3>${t('Luồng nội dung & scope', 'Content funnels & scope')}</h3><span class="gd">${t('Phễu claim -> nháp -> chấp nhận tách riêng 2 luồng và phân bổ scope project vs global', 'Claim -> draft -> accepted funnels split into two flows plus project vs global scope split')}</span></div>
     <div class="two">${knowledgeFunnel}${skillRuleFunnel}</div>
     ${scopePanel}
-    <div class="grp"><span class="num">4</span><h3>${t('Kết quả, độ bền (Survives) & chất lượng nháp', 'Outcomes, survival (Survives) & draft quality')}</h3><span class="gd">${t('Note curate có sống lâu không, tỉ lệ chấp nhận, findings tự bắt và lý do từ chối', 'How long curate notes survive, accept share, self-caught findings and decline reasons')}</span></div>
+    <div class="grp"><span class="num">4</span><h3>${t('Kết quả, độ bền (Survives) & chất lượng nháp', 'Outcomes, survival (Survives) & draft quality')}</h3><span class="gd">${t('Note curate có sống lâu không, tỉ lệ chấp nhận và lý do từ chối', 'How long curate notes survive, accept share and decline reasons')}</span></div>
     <div class="two">${invPanel}${accPanel}</div>
-    <div class="three">${accItemsPanel}${findKindPanel}${decPanel}</div>
+    <div class="two">${accItemsPanel}${decPanel}</div>
   </section>`;
 }
 
@@ -497,11 +451,7 @@ export function renderOrchestrateTab(views, curWeek) {
   const compactionsPanel = renderSnapPanel(compView, compBody);
 
   const ownerTurnsPanel = renderTrendOrTile(byId.get('orchestrate-owner-turns-per-run'), curWeek, { kind: 'line' });
-  const autonomyPanel = renderTrendOrTile(byId.get('autonomy-turn-class-share'), curWeek, { kind: 'bar' });
-  const unwantedPanel = renderTrendOrTile(byId.get('unwanted-stop-or-workaround-share'), curWeek, { kind: 'line' });
-  const runKindPanel = renderTrendOrTile(byId.get('consistency-run-kind-share'), curWeek, { kind: 'bar' });
 
-  const verifiedPanel = renderTrendOrTile(byId.get('verified-body-complete'), curWeek, { kind: 'bar' });
   const noRework = byId.get('hq-no-rework-share-proxy');
   const nrPct = (noRework.display.value ?? 0) * 100;
   const noReworkPanel = renderSnapPanel(noRework, noRework.display.value !== null ? renderSBar([{ pct: nrPct, color: 'var(--c4)', label: `${nrPct.toFixed(1)}%` }, { pct: 100 - nrPct, color: 'var(--c3)', label: `${(100 - nrPct).toFixed(1)}%` }], []) : '');
@@ -558,7 +508,7 @@ export function renderOrchestrateTab(views, curWeek) {
   const adapterFixPanel = renderTrendOrTile(byId.get('adapter-fix-commit-rate'), curWeek, { kind: 'line' });
 
   return `<section class="tab" id="orchestrate">
-    <div class="thead"><div><h2 class="tt">Orchestrate</h2><p class="tq">${t('Tốc độ bàn giao PR, chi phí mỗi run, tải điều hướng của owner, mức độ tự chủ, chất lượng đầu ra và định tuyến worker.', 'PR delivery speed, cost per run, owner steering load, autonomy, output quality and worker routing.')}</p></div><div class="tm"><span class="chip">${t('5 nhóm · 22 chỉ số', '5 groups · 22 measures')}</span></div></div>
+    <div class="thead"><div><h2 class="tt">Orchestrate</h2><p class="tq">${t('Tốc độ bàn giao PR, chi phí mỗi run, tải điều hướng của owner, chất lượng đầu ra và định tuyến worker.', 'PR delivery speed, cost per run, owner steering load, output quality and worker routing.')}</p></div><div class="tm"><span class="chip">${t('5 nhóm · 18 chỉ số', '5 groups · 18 measures')}</span></div></div>
     <div class="grp"><span class="num">1</span><h3>${t('Tốc độ bàn giao & luồng backlog', 'Delivery speed & backlog flow')}</h3><span class="gd">${t('Thời gian từ handoff đến merge và thông lượng backlog mỗi tuần', 'Handoff-to-merge time and weekly backlog throughput')}</span></div>
     ${handoffPanel}${bklPanel}
     <div class="two">${unitMinPanel}${silentPanel}</div>
@@ -566,13 +516,12 @@ export function renderOrchestrateTab(views, curWeek) {
     <div class="two">${usdRunPanel}${subPanel}</div>
     <div class="two">${costPerPrPanel}${promptBytesPanel}</div>
     <div class="two">${idlePanel}${compactionsPanel}</div>
-    <div class="grp"><span class="num">3</span><h3>${t('Tải điều hướng của owner & mức độ tự chủ', 'Owner steering load & autonomy')}</h3><span class="gd">${t('Số lượt owner phải điều hướng, tỉ lệ lượt tự chủ, dừng ngoài ý muốn và cơ cấu loại run', 'Owner turns needed, autonomy share, unwanted stops and run-kind mix')}</span></div>
-    <div class="two">${ownerTurnsPanel}${autonomyPanel}</div>
-    <div class="two">${unwantedPanel}${runKindPanel}</div>
-    <div class="grp"><span class="num">4</span><h3>${t('Chất lượng đầu ra', 'Output quality')}</h3><span class="gd">${t('PR có phần xác minh đầy đủ, duyệt review lượt đầu, merge sạch và tỉ lệ fix PR', 'PRs with complete verified bodies, first-pass review approval, clean merges and fix-PR ratio')}</span></div>
-    <div class="two">${verifiedPanel}${noReworkPanel}</div>
-    <div class="two">${reviewFirstPassPanel}${fixPrsMergedPanel}</div>
-    <div class="grp"><span class="num">5</span><h3>${t('Định tuyến worker & độ tin cậy', 'Worker routing & reliability')}</h3><span class="gd">${t('Số lần lệch role-map, vi phạm invariant, độ trễ hook và tỉ lệ commit sửa adapter', 'Role-map misses, invariant violations, hook latency and adapter fix-commit rate')}</span></div>
+    <div class="grp"><span class="num">3</span><h3>${t('Tải điều hướng của owner', 'Owner steering load')}</h3><span class="gd">${t('Số lượt owner phải điều hướng mỗi run', 'Owner turns needed per run')}</span></div>
+    ${ownerTurnsPanel}
+    <div class="grp"><span class="num">4</span><h3>${t('Chất lượng đầu ra', 'Output quality')}</h3><span class="gd">${t('Duyệt review lượt đầu, merge sạch không phải sửa lại và tỉ lệ fix PR', 'First-pass review approval, clean merges without rework and fix-PR ratio')}</span></div>
+    <div class="two">${reviewFirstPassPanel}${noReworkPanel}</div>
+    ${fixPrsMergedPanel}
+    <div class="grp"><span class="num">5</span><h3>${t('Định tuyến worker & độ tin cậy', 'Worker routing & reliability')}</h3><span class="gd">${t('Số lần lệch role-map, vi phạm invariant theo role, độ trễ hook và tỉ lệ commit sửa adapter', 'Role-map misses, per-role invariant violations, hook latency and adapter fix-commit rate')}</span></div>
     ${roleMapPanel}
     ${roleInvariantsPanel}
     <div class="two">${hookLatencyPanel}${adapterFixPanel}</div>
@@ -586,9 +535,6 @@ export function renderBankMemoryTab(views, curWeek, curMonth) {
   const unPct = unread.display.n ? ((unread.display.value ?? 0) / unread.display.n) * 100 : 0;
   const unreadPanel = renderSnapPanel(unread, unread.display.value !== null ? renderSBar([{ pct: unPct, color: 'var(--c3)', label: t(`${unPct.toFixed(1)}% chưa đọc`, `${unPct.toFixed(1)}% unread`) }, { pct: 100 - unPct, color: 'var(--c4)', label: t(`${(100 - unPct).toFixed(1)}% đã đọc`, `${(100 - unPct).toFixed(1)}% read`) }], []) : '');
   const readPanel = renderTrendOrTile(byId.get('knowledge-read-count'), curWeek, { kind: 'bar' });
-  const defects = byId.get('knowledge-summary-defects-share');
-  const defPct = (defects.display.value ?? 0) * 100;
-  const defectsPanel = renderSnapPanel(defects, defects.display.value !== null ? renderSBar([{ pct: defPct, color: 'var(--c3)', label: `${defPct.toFixed(1)}%` }, { pct: 100 - defPct, color: 'var(--c4)', label: t(`${(100 - defPct).toFixed(1)}% đạt chuẩn`, `${(100 - defPct).toFixed(1)}% up to standard`) }], []) : '');
 
   const searchCallsPanel = renderTrendOrTile(byId.get('bank-search-calls-per-session'), curWeek, { kind: 'line' });
   const searchZeroPanel = renderTrendOrTile(byId.get('bank-search-zero-hit-share'), curWeek, { kind: 'line' });
@@ -671,13 +617,6 @@ export function renderBankMemoryTab(views, curWeek, curMonth) {
   const cleanupBatchPanel = renderSnapPanel(cleanupBatch, `${batchBars}${batchNote}`);
 
   const guardInjPanel = renderTrendOrTile(byId.get('guard-inject-fires-per-session'), curWeek, { kind: 'line' });
-  const guardTop = byId.get('guard-pass-fail-and-top-5');
-  const top5Rows = guardTop.latestRows.filter(r => r.id.includes('.top.')).sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 5);
-  const top5Max = Math.max(...top5Rows.map(r => r.value ?? 0), 1);
-  const guardTopPanel = renderSnapPanel(guardTop, top5Rows.length ? renderHBars(top5Rows.map((r, i) => ({ label: esc(r.id.split('.top.')[1]), pct: ((r.value ?? 0) / top5Max) * 100, color: PALETTE[i % PALETTE.length], val: String(r.value ?? 0), sub: esc(r.unit) }))) : '');
-
-  const correctsPanel = renderTrendOrTile(byId.get('corrects-lines-per-month'), curWeek, { kind: 'bar' });
-  const mistakesPanel = renderTrendOrTile(byId.get('recorded-mistakes'), curWeek, { kind: 'bar' });
   const toolErr = byId.get('tool-errors-per-session');
   const topErrs = toolErr.latestRows.filter(r => r.id.includes('.top.')).sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 6);
   const topErrMax = Math.max(...topErrs.map(r => r.value ?? 0), 1);
@@ -740,10 +679,10 @@ export function renderBankMemoryTab(views, curWeek, curMonth) {
     : renderEarlyTile(flow, curMonth);
 
   return `<section class="tab" id="bank-memory">
-    <div class="thead"><div><h2 class="tt">Bank memory</h2><p class="tq">${t('Tăng trưởng knowledge, tồn đọng chưa đọc, truy xuất (search), phình context đầu session, skill, bảo trì rule/skill, guard và lỗi tool.', 'Knowledge growth, unread backlog, retrieval (search), session-start context bloat, skills, rule/skill maintenance, guards and tool errors.')}</p></div><div class="tm"><span class="chip">${t('7 nhóm · 18 chỉ số', '7 groups · 18 measures')}</span></div></div>
-    <div class="grp"><span class="num">1</span><h3>${t('Kho knowledge & chất lượng', 'Knowledge store & quality')}</h3><span class="gd">${t('Tạo mới vs hủy, tồn đọng 90 ngày chưa đọc, lượt đọc và lỗi summary', 'Created vs invalidated, 90-day unread backlog, read counts and summary defects')}</span></div>
+    <div class="thead"><div><h2 class="tt">Bank memory</h2><p class="tq">${t('Tăng trưởng knowledge, tồn đọng chưa đọc, truy xuất (search), phình context đầu session, skill, bảo trì rule/skill, guard và lỗi tool.', 'Knowledge growth, unread backlog, retrieval (search), session-start context bloat, skills, rule/skill maintenance, guards and tool errors.')}</p></div><div class="tm"><span class="chip">${t('7 nhóm · 14 chỉ số', '7 groups · 14 measures')}</span></div></div>
+    <div class="grp"><span class="num">1</span><h3>${t('Kho knowledge', 'Knowledge store')}</h3><span class="gd">${t('Tạo mới vs hủy, tồn đọng 90 ngày chưa đọc và lượt đọc', 'Created vs invalidated, 90-day unread backlog and read counts')}</span></div>
     <div class="two">${invPanel}${unreadPanel}</div>
-    <div class="two">${readPanel}${defectsPanel}</div>
+    ${readPanel}
     <div class="grp"><span class="num">2</span><h3>${t('Truy xuất (Retrieval)', 'Retrieval')}</h3><span class="gd">${t('Tần suất agent gọi bank search và tỉ lệ trả về 0 kết quả', 'How often agents call bank search and the zero-hit share')}</span></div>
     <div class="two">${searchCallsPanel}${searchZeroPanel}</div>
     <div class="grp"><span class="num">3</span><h3>${t('Context lúc mở session', 'Session-start context')}</h3><span class="gd">${t('Dung lượng context inject đầu session so với ngưỡng 12k ký tự và cơ cấu thành phần', 'Session-start injected context vs the 12k-char threshold and its composition')}</span></div>
@@ -753,10 +692,9 @@ export function renderBankMemoryTab(views, curWeek, curMonth) {
     <div class="grp"><span class="num">5</span><h3>${t('Bảo trì rule & learned skill', 'Rule & learned-skill maintenance')}</h3><span class="gd">${t('Tồn kho số lượng & token theo scope, thao tác dọn dẹp, token tiết kiệm mỗi đợt và tăng trưởng vs dọn dẹp', 'Count & token stock by scope, cleanup actions, tokens saved per batch and growth vs cleanup')}</span></div>
     <div class="two">${stockPanel}${cleanupActPanel}</div>
     <div class="two">${cleanupBatchPanel}${flowPanel}</div>
-    <div class="grp"><span class="num">6</span><h3>${t('Guards', 'Guards')}</h3><span class="gd">${t('Tần suất kích hoạt guard inject, tỉ lệ pass/fail và top 5 guard kích hoạt nhiều nhất', 'Guard-inject frequency, pass/fail share and the top 5 most-fired guards')}</span></div>
-    <div class="two">${guardInjPanel}${guardTopPanel}</div>
-    <div class="grp"><span class="num">7</span><h3>${t('Lỗi & sửa sai', 'Errors & corrections')}</h3><span class="gd">${t('Dòng sửa sai (CORRECTS), lỗi ghi nhận theo tháng và lỗi tool theo session', 'CORRECTS lines, mistakes recorded per month and tool errors per session')}</span></div>
-    <div class="two">${correctsPanel}${mistakesPanel}</div>
+    <div class="grp"><span class="num">6</span><h3>${t('Guards', 'Guards')}</h3><span class="gd">${t('Tần suất kích hoạt guard inject', 'Guard-inject frequency')}</span></div>
+    ${guardInjPanel}
+    <div class="grp"><span class="num">7</span><h3>${t('Lỗi tool', 'Tool errors')}</h3><span class="gd">${t('Lỗi tool theo session', 'Tool errors per session')}</span></div>
     ${toolErrPanel}
   </section>`;
 }

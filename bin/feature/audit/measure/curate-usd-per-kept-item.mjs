@@ -12,13 +12,14 @@ function compute(rows) {
   return [{ value: kept ? cost / kept : null, n: runs.length, missing: ['note-survivors'] }];
 }
 
-/** @param {string} name @param {string} at @param {number | null} costUsd @param {number[]} applied */
-const run = (name, at, costUsd, applied) => ({ v: 3, kind: 'curate-run', week: '2026-W45', at, run: name, state: 'ready', source: 'dir', costUsd,
+/** @param {string} name @param {string} at @param {number | null} costUsd @param {number[]} applied @param {string} [week] */
+const run = (name, at, costUsd, applied, week = '2026-W45') => ({ v: 3, kind: 'curate-run', week, at, run: name, state: 'ready', source: 'dir', costUsd,
   appliedByKind: { rule: applied[0], skill: applied[1], note: applied[2] } });
 const ROWS = { 'curate-run': [
   run('r1', '2026-11-10T00:00:00.000Z', 1.5, [1, 0, 4]),
   run('r2', '2026-11-11T00:00:00.000Z', 1, [0, 1, 2]),
   run('r3', '2026-11-12T00:00:00.000Z', null, [2, 0, 0]),
+  run('r5', '2026-11-17T00:00:00.000Z', 3, [2, 1, 0], '2026-W46'),
 ] };
 const NOKEPT = { 'curate-run': [run('r4', '2026-11-10T00:00:00.000Z', 2, [0, 0, 3])] };
 const U = 'usd/item';
@@ -27,9 +28,12 @@ export default {
   id: 'curate-usd-per-kept-item',
   row: 'curate / Cost per kept item',
   inputs: { kinds: { 'curate-run': ['run', 'costUsd', 'appliedByKind'] } },
-  window: 'all',
+  window: 'week',
   unit: U,
   compute,
-  cases: [{ rows: ROWS, now: 0, expected: [{ id: 'curate-usd-per-kept-item', period: 'all', value: 1.25, n: 2, unit: U, missing: ['note-survivors'] }] },
-    { rows: NOKEPT, now: 0, expected: [{ id: 'curate-usd-per-kept-item', period: 'all', value: null, n: 1, unit: U, missing: ['note-survivors'] }] }],
+  cases: [{ rows: ROWS, now: 0, expected: [
+    { id: 'curate-usd-per-kept-item', period: '2026-W45', value: 1.25, n: 2, unit: U, missing: ['note-survivors'] },
+    { id: 'curate-usd-per-kept-item', period: '2026-W46', value: 1, n: 1, unit: U, missing: ['note-survivors'] },
+  ] },
+    { rows: NOKEPT, now: 0, expected: [{ id: 'curate-usd-per-kept-item', period: '2026-W45', value: null, n: 1, unit: U, missing: ['note-survivors'] }] }],
 };

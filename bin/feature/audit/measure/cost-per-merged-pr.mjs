@@ -1,13 +1,16 @@
 // Measure cost-per-merged-pr: weekly total session USD divided by real PR merges in the action ledger.
 import { isoWeek } from '../../../entity/audit-history.mjs';
+import { parsePrMerge } from '../../../entity/action-ledger.mjs';
 import { hasPreRemovalPiWeek } from '../measure-kit.mjs';
 
 /** @param {{ action?: string, detail?: string, meta?: { pr?: unknown } }} e */
 function mergedPrNumber(e) {
   if (e?.action !== 'merge') return null;
   if (e.meta?.pr != null && Number.isFinite(Number(e.meta.pr))) return String(Number(e.meta.pr));
+  const fromLedger = parsePrMerge(e.detail);
+  if (fromLedger !== null) return String(fromLedger);
   const detail = String(e.detail || '');
-  const m = detail.match(/^PR (\d+) merged\b/) || detail.match(/\bMerge pull request #(\d+)\b/) || detail.match(/^[0-9a-f]+\s+.*\(#(\d+)\)$/);
+  const m = detail.match(/\bMerge pull request #(\d+)\b/) || detail.match(/^[0-9a-f]+\s+.*\(#(\d+)\)$/);
   return m ? m[1] : null;
 }
 

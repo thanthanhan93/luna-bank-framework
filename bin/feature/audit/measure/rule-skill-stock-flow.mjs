@@ -4,18 +4,21 @@ import { weekMonth } from '../windows.mjs';
 /** @param {{ ruleTokens: number, skillDescTokens: number, skillBodyTokens: number }} r */
 const rowTokens = r => r.ruleTokens + r.skillDescTokens + r.skillBodyTokens;
 
-/** @param {{ 'rule-skill-stock': { week: string, scope: string, ruleTokens: number, skillDescTokens: number, skillBodyTokens: number }[] }} rows */
+/** @param {{ 'rule-skill-stock': { week: string, scope: string, ruleTokens: number, skillDescTokens: number, skillBodyTokens: number, at?: string }[] }} rows */
 function compute(rows) {
-  const byScope = /** @type {Map<string, { week: string, scope: string, ruleTokens: number, skillDescTokens: number, skillBodyTokens: number }[]>} */ (new Map());
+  /** @type {Map<string, Map<string, { week: string, scope: string, ruleTokens: number, skillDescTokens: number, skillBodyTokens: number, at?: string }>>} */
+  const byScopeWeek = new Map();
   for (const r of rows['rule-skill-stock']) {
-    if (!byScope.has(r.scope)) byScope.set(r.scope, []);
-    /** @type {{ week: string, scope: string, ruleTokens: number, skillDescTokens: number, skillBodyTokens: number }[]} */ (byScope.get(r.scope)).push(r);
+    let byWeek = byScopeWeek.get(r.scope);
+    if (!byWeek) byScopeWeek.set(r.scope, byWeek = new Map());
+    const prev = byWeek.get(r.week);
+    if (!prev || String(r.at ?? '') >= String(prev.at ?? '')) byWeek.set(r.week, r);
   }
-  if (!byScope.size) return [];
+  if (!byScopeWeek.size) return [];
 
   const byMonth = /** @type {Map<string, { scopes: Map<string, { added: number, removed: number, n: number }>, total: { added: number, removed: number, n: number } }>} */ (new Map());
-  for (const [scope, list] of byScope) {
-    const sorted = [...list].sort((a, b) => a.week.localeCompare(b.week));
+  for (const [scope, byWeek] of byScopeWeek) {
+    const sorted = [...byWeek.values()].sort((a, b) => a.week.localeCompare(b.week));
     for (let i = 1; i < sorted.length; i++) {
       const delta = rowTokens(sorted[i]) - rowTokens(sorted[i - 1]);
       const mo = weekMonth(sorted[i].week);

@@ -1,5 +1,6 @@
 // Audit history entity: the one owner of the history file `audit/history.jsonl` (audit spec R6), its week key and the row append/read.
-import { appendFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { appendFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { WORK_DIR, AUDIT_DIR } from './layers.mjs';
 import { KIND_TABLE, checkRow } from './audit-kinds.mjs';
@@ -93,7 +94,7 @@ export function appendRows(bank, rows, now = new Date()) {
     if (!Object.hasOwn(KIND_TABLE, kind)) throw new Error(`audit history: unknown kind ${kind}`);
     const problems = checkRow(kind, JSON.parse(JSON.stringify(f)));
     if (problems.length) throw new Error(`audit history: ${kind}: ${problems[0]}`);
-    const week = w ?? isoWeek(now), key = table[kind].key({ ...f, week });
+    const week = w ?? isoWeek(now), key = table[kind].key({ ...f, week, at });
     const id = `${kind}\n${key}`;
     if (seen.has(id)) continue;
     seen.add(id);
@@ -105,6 +106,56 @@ export function appendRows(bank, rows, now = new Date()) {
   const lead = existsSync(file) && !endsWithNewline(file) ? '\n' : '';
   appendFileSync(file, lead + out.map(r => JSON.stringify(r)).join('\n') + '\n');
   return out;
+}
+
+/**
+ * @param {string} file
+ * @param {string} content
+ * @param {{ writeFn?: typeof writeFileSync, renameFn?: typeof renameSync, unlinkFn?: typeof unlinkSync }} [ops]
+ */
+function writeAtomic(file, content, { writeFn = writeFileSync, renameFn = renameSync, unlinkFn = unlinkSync } = {}) {
+  const dir = dirname(file);
+  mkdirSync(dir, { recursive: true });
+  const tmp = join(dir, `.tmp-${process.pid}-${randomUUID()}`);
+  try {
+    writeFn(tmp, content);
+    renameFn(tmp, file);
+  } catch (e) {
+    try { unlinkFn(tmp); } catch {}
+    throw e;
+  }
+}
+
+/**
+ * @param {string} bank
+ * @param {{ writeFn?: typeof writeFileSync, renameFn?: typeof renameSync, unlinkFn?: typeof unlinkSync }} [ops]
+ */
+export function migrateRoleInvariantKeys(bank, ops = {}) {
+  const file = historyPath(bank);
+  if (!existsSync(file)) return 0;
+  const raw = readFileSync(file, 'utf8');
+  if (!raw.includes('"role-invariants"')) return 0;
+  let changed = 0;
+  const seen = new Set();
+  const keep = [];
+  for (const l of raw.split('\n')) {
+    if (!l.trim()) continue;
+    let o = null;
+    try { o = JSON.parse(l); } catch (e) { console.error(`bank: ${file}: malformed line kept: ${/** @type {Error} */ (e).message}`); }
+    if (o && typeof o === 'object' && o.kind === 'role-invariants' && typeof o.week === 'string' && o.week) {
+      const canonical = KIND_TABLE['role-invariants'].key(o);
+      if (seen.has(canonical)) { changed++; continue; }
+      seen.add(canonical);
+      if (o.key !== canonical) {
+        changed++;
+        keep.push(JSON.stringify({ ...o, key: canonical }));
+        continue;
+      }
+    }
+    keep.push(l);
+  }
+  if (changed > 0) writeAtomic(file, keep.join('\n') + (keep.length ? '\n' : ''), ops);
+  return changed;
 }
 
 /** @param {string} bank */

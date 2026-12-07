@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 export function summarizeCases(samples = []) {
   const byId = new Map();
+  const rowMeta = new Map();
 
   for (const s of samples) {
     const id = s.id ?? 'unknown';
@@ -18,9 +19,16 @@ export function summarizeCases(samples = []) {
         cost: 0,
         skipped: 0,
       });
+      rowMeta.set(id, { hasKnownCost: false, hasUnknownCost: false });
     }
     const row = byId.get(id);
-    if (typeof s.cost === 'number') row.cost += s.cost;
+    const meta = rowMeta.get(id);
+    if (s.costUnknown || typeof s.cost !== 'number' || !Number.isFinite(s.cost)) {
+      if (!s.skipped) meta.hasUnknownCost = true;
+    } else {
+      meta.hasKnownCost = true;
+      row.cost += s.cost;
+    }
     if (s.skipped) {
       row.skipped += 1;
       continue;
@@ -39,9 +47,18 @@ export function summarizeCases(samples = []) {
   }
 
   const cases = [];
-  let totalCost = 0;
+  let knownTotal = 0;
+  let anyKnownCost = false;
+  let anyUnknownCost = false;
   for (const row of byId.values()) {
-    totalCost += row.cost;
+    const meta = rowMeta.get(row.id);
+    if (meta.hasKnownCost) {
+      anyKnownCost = true;
+      knownTotal += row.cost;
+    } else if (meta.hasUnknownCost) {
+      anyUnknownCost = true;
+      row.cost = null;
+    }
     const newFlaky = row.newTotal > 1 && row.newPass > 0 && row.newPass < row.newTotal;
     const oldFlaky = row.oldTotal > 1 && row.oldPass > 0 && row.oldPass < row.oldTotal;
     cases.push({
@@ -50,6 +67,7 @@ export function summarizeCases(samples = []) {
     });
   }
 
+  const totalCost = !anyKnownCost && anyUnknownCost ? null : knownTotal;
   return { cases, totalCost };
 }
 
@@ -59,10 +77,11 @@ export function formatReportTable(summary) {
   for (const c of summary.cases) {
     const oldStr = c.noControl ? 'no control' : (c.oldTotal ? `${c.oldPass}/${c.oldTotal}` : '-');
     const newStr = c.newTotal ? `${c.newPass}/${c.newTotal}` : '-';
-    const costStr = `$${c.cost.toFixed(4)}`;
+    const costStr = typeof c.cost === 'number' ? `$${c.cost.toFixed(4)}` : 'unknown';
     lines.push(`${c.id} | ${oldStr} | ${newStr} | ${costStr} | ${c.flaky ? 'yes' : 'no'}`);
   }
-  lines.push(`total_cost: $${summary.totalCost.toFixed(4)}`);
+  const totalStr = typeof summary.totalCost === 'number' ? `$${summary.totalCost.toFixed(4)}` : 'unknown';
+  lines.push(`total_cost: ${totalStr}`);
   return lines.join('\n');
 }
 

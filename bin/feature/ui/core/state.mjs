@@ -8,6 +8,7 @@
  *   dirty?: number,
  *   ahead?: number | null,
  *   stamp?: string,
+ *   freshness?: import('./dashboard.mjs').FreshnessPayload,
  *   trashMaxAgeDays?: number,
  *   held?: Array<{ p: string, secret?: string }>,
  *   dirs?: string[],

@@ -1,0 +1,20 @@
+// Suite manifest for agent role evals (reviewer, implementer). Used by: eval/run.mjs.
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadScenarioCases } from '../../methods/scenario/scenario.mjs';
+
+const dir = dirname(fileURLToPath(import.meta.url));
+
+export const name = 'agents';
+export const method = 'eval/suites/agents/run.mjs';
+export const cli = 'agy';
+export const owns = [
+  'prompts/agents/reviewer.md',
+  'prompts/agents/implementer.md',
+];
+export const cases = (await loadScenarioCases(dir)).map((c) => ({
+  id: c.id,
+  role: c.role,
+  invariant: c.invariant,
+  ...(c.failsOn ? { failsOn: c.failsOn } : {}),
+}));
