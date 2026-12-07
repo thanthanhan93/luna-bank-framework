@@ -1,17 +1,17 @@
 // Audit overview dashboard screen (Report card, Biggest wins/regressions, Did my last changes help?). Used by: bin/feature/ui/views/dashboard.mjs.
 import { esc } from '../core/api.mjs';
 import { ensureAuditMeasuresLoaded } from '../core/audit-cache.mjs';
-import { AUDIT_KPIS, REPORT_CARD_MEASURES, buildKpiItem } from '../core/audit-catalog.mjs';
-import { extractSeries, computeKpi, judgeMeasure } from '../core/audit-data.mjs';
+import { AUDIT_KPIS, REPORT_CARD_MEASURES, buildKpiItem, extractMeasureSeries } from '../core/audit-catalog.mjs';
+import { computeKpi, judgeMeasure } from '../core/audit-data.mjs';
 import {
   kpiStrip, panel, legend, spark, stb, niceMax, PRKIND, F, fmtU,
 } from '../core/charts.mjs';
 import { TOPICS, periodLabel, registerScreen, vsPreviousLabel } from '../core/dashboard-shell.mjs';
 
 const CHANGE_ROWS = /** @type {const} */ ([
-  ['Session cost', 'session-cost-usd-per-week', 'sum', F.usd],
-  ['Guard blocks / session', 'guard-block-fires-per-session', 'mean', F.n],
-  ['Role-invariant violations', 'role-invariants', 'sum', F.n],
+  ['Session cost', 'session-cost-usd-per-week', 'sum', 'sum-suffix', F.usd],
+  ['Guard blocks / session', 'guard-block-fires-per-session', 'mean', 'guard-fires', F.n],
+  ['Role-invariant violations', 'role-invariants', 'sum', 'violations', F.n],
 ]);
 
 /**
@@ -55,8 +55,8 @@ function drawChanges(w, prs, results, per) {
     s += `<rect class="hit prtick" x="${tx[pi] - 4.5}" y="0" width="9" height="40" fill="transparent" style="cursor:pointer" data-pr="${esc(label)}" data-tip="${esc(label + '. Click to pin.')}"/>`;
   });
 
-  CHANGE_ROWS.forEach(([label, measureId, agg, fmt], j) => {
-    const shaped = extractSeries(results, measureId, { per, agg });
+  CHANGE_ROWS.forEach(([label, measureId, agg, aggMode, fmt], j) => {
+    const shaped = extractMeasureSeries(results, { measureId, agg, aggMode }, per);
     const pts = shaped.periods
       .map((p, idx) => ({ p, v: shaped.values[idx] }))
       .filter((x) => x.v != null);
@@ -115,13 +115,13 @@ function renderAuditOverview({ state, drawQueue }) {
   const per = state.per;
   const kpis = kpiStrip(AUDIT_KPIS.overview.map((d) => buildKpiItem(results, d, per)), vsPreviousLabel(state));
 
-  /** @type {Array<{ def: (typeof REPORT_CARD_MEASURES)[number], series: ReturnType<typeof extractSeries>, judgment: ReturnType<typeof judgeMeasure> }>} */
+  /** @type {Array<{ def: (typeof REPORT_CARD_MEASURES)[number], series: ReturnType<typeof extractMeasureSeries>, judgment: ReturnType<typeof judgeMeasure> }>} */
   const allJudged = [];
 
   const rowsHtml = TOPICS.slice(1).map(([t, nm]) => {
     const defs = REPORT_CARD_MEASURES.filter((m) => m.topic === t);
     const items = defs.map((def) => {
-      const series = extractSeries(results, def.measureId, { per, agg: def.agg, suffix: def.suffix });
+      const series = extractMeasureSeries(results, def, per);
       const kpi = computeKpi(series);
       const judgment = judgeMeasure({ ...kpi, good: def.good, allMissing: series.allMissing, isNonPeriod: series.isNonPeriod });
       allJudged.push({ def, series, judgment });

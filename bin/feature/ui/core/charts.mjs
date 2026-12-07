@@ -66,6 +66,8 @@ export const F = {
   /** @param {number | null | undefined} v */
   m: (v) => (v == null ? '–' : (v < 1 ? Math.round(v * 60) + 's' : Math.round(v) + 'm')),
   /** @param {number | null | undefined} v */
+  ms: (v) => (v == null ? '–' : v >= 1000 ? (v / 1000).toFixed(1) + 's' : Math.round(v) + 'ms'),
+  /** @param {number | null | undefined} v */
   tok: (v) => (v == null ? '–' : v >= 1e9 ? (v / 1e9).toFixed(1).replace('.0', '') + 'B' : v >= 1e6 ? (v / 1e6).toFixed(1).replace('.0', '') + 'M' : v >= 1000 ? Math.round(v / 1000) + 'k' : String(Math.round(v))),
 };
 
@@ -74,7 +76,7 @@ export const F = {
  * @param {number | null | undefined} v
  * @returns {string}
  */
-export const fmtU = (u, v) => (u === 'usd' ? F.usd(v) : u === 'pct' ? F.pct(v) : u === 'h' ? F.h(v) : u === 'm' ? F.m(v) : u === 'tok' ? F.tok(v) : F.n(v));
+export const fmtU = (u, v) => (u === 'usd' ? F.usd(v) : u === 'pct' ? F.pct(v) : u === 'h' ? F.h(v) : u === 'm' ? F.m(v) : u === 'ms' ? F.ms(v) : u === 'tok' ? F.tok(v) : F.n(v));
 
 export const CLIS = ['claude', 'opencode', 'agy'];
 export const ROLES = ['lead', 'dispatcher', 'implementer', 'reviewer'];
@@ -168,6 +170,7 @@ export const GAPS = {
   G5: 'G5: live tool calls and tool errors',
   G7: 'G7: context-window fill and compactions per session',
   G8: 'G8: account quota usage',
+  G9: 'G9: hook latency for opencode and agy',
   G10: 'G10: local test run results',
   G12: 'G12: Orca runtime errors',
   collector: 'New collector: adapters write each error or hook heartbeat as a signal row with cli and event',

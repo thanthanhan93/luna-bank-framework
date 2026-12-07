@@ -4,6 +4,7 @@ import { isoWeekUtc } from './audit-rules.mjs';
 const ISO_WEEK_RE = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
 const MONTH_RE = /^\d{4}-(?:0[1-9]|1[0-2])$/;
 const ID_MONTH_RE = /^(.+?)\.(\d{4}-(?:0[1-9]|1[0-2]))(?:\.(.+))?$/;
+const ID_WEEK_TAIL_RE = /^(.+?)\.(\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3]))$/;
 
 /**
  * @typedef {{ id?: string, period?: string | null, value?: number | null, n?: number, unit?: string, missing?: string[], error?: string }} MeasureRow
@@ -76,6 +77,8 @@ export function parseRowPeriod(row) {
   if (MONTH_RE.test(period)) return { baseId: id, period, kind: /** @type {const} */ ('month') };
   const m = id.match(ID_MONTH_RE);
   if (m) return { baseId: m[3] ? `${m[1]}.${m[3]}` : m[1], period: m[2], kind: /** @type {const} */ ('month') };
+  const w = id.match(ID_WEEK_TAIL_RE);
+  if (w) return { baseId: w[1], period: period || w[2], kind: /** @type {const} */ ('non-period') };
   return { baseId: id, period, kind: /** @type {const} */ ('non-period') };
 }
 
@@ -286,3 +289,87 @@ export function judgeMeasure(opts) {
 }
 
 export { isoWeekUtc };
+
+/**
+ * @param {Array<{ period: string, value: number | null, n: number | null }>} weekRows
+ * @param {{ per?: 'day' | 'week' | 'month', agg?: 'sum' | 'mean', nowWeek?: string, nowMonth?: string, unit?: string | null, missingFields?: string[], allMissing?: boolean }} opts
+ * @returns {ShapedSeries}
+ */
+export function shapeWeekRows(weekRows, opts = {}) {
+  const per = opts.per || 'week';
+  const agg = opts.agg || 'mean';
+  const nowWeek = opts.nowWeek || isoWeekUtc();
+  const nowMonth = opts.nowMonth || currentMonthUtc();
+  const unit = opts.unit ?? null;
+  const missingFields = opts.missingFields ?? [];
+  const allMissing = opts.allMissing ?? false;
+  if (!weekRows.length) {
+    return { kind: 'week', periods: [], run: [], values: [], counts: [], unit, missingFields, allMissing, storedWeekly: false, isNonPeriod: false };
+  }
+  if (per === 'month') {
+    const byMonth = /** @type {Map<string, Array<{ value: number, n: number | null }>>} */ (new Map());
+    let minM = '';
+    let maxM = '';
+    for (const r of weekRows) {
+      const m = isoWeekToMonth(r.period);
+      if (!minM || m < minM) minM = m;
+      if (!maxM || m > maxM) maxM = m;
+      if (r.value == null) continue;
+      let list = byMonth.get(m);
+      if (!list) byMonth.set(m, list = []);
+      list.push({ value: r.value, n: r.n });
+    }
+    const periods = minM && maxM ? expandRange(minM, maxM, nextMonth) : [];
+    const values = [];
+    const counts = [];
+    for (const m of periods) {
+      const list = byMonth.get(m);
+      if (!list || !list.length) { values.push(null); counts.push(null); continue; }
+      let totalN = 0;
+      let hasN = false;
+      if (agg === 'sum') {
+        let sum = 0;
+        for (const item of list) {
+          sum += item.value;
+          if (item.n != null) { totalN += item.n; hasN = true; }
+        }
+        values.push(sum);
+        counts.push(hasN ? totalN : null);
+      } else {
+        let wSum = 0;
+        let wTotal = 0;
+        for (const item of list) {
+          const w = item.n != null && item.n > 0 ? item.n : 1;
+          wSum += item.value * w;
+          wTotal += w;
+          if (item.n != null) { totalN += item.n; hasN = true; }
+        }
+        values.push(wTotal > 0 ? wSum / wTotal : null);
+        counts.push(hasN ? totalN : null);
+      }
+    }
+    return { kind: 'month', periods, run: periods.map((p) => p === nowMonth), values, counts, unit, missingFields, allMissing, storedWeekly: false, isNonPeriod: false };
+  }
+  const byWeek = /** @type {Map<string, { val: number | null, n: number | null }>} */ (new Map());
+  let minW = '';
+  let maxW = '';
+  for (const r of weekRows) {
+    if (!minW || r.period < minW) minW = r.period;
+    if (!maxW || r.period > maxW) maxW = r.period;
+    byWeek.set(r.period, { val: r.value, n: r.n });
+  }
+  const periods = expandRange(minW, maxW, nextIsoWeek);
+  return {
+    kind: 'week',
+    periods,
+    run: periods.map((p) => p === nowWeek),
+    values: periods.map((p) => byWeek.get(p)?.val ?? null),
+    counts: periods.map((p) => byWeek.get(p)?.n ?? null),
+    unit,
+    missingFields,
+    allMissing,
+    storedWeekly: per === 'day',
+    isNonPeriod: false,
+  };
+}
+

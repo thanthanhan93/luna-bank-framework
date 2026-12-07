@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DROPPED_MEASURES, KEPT_MEASURE_IDS } from '../../audit/measures.mjs';
-import { AUDIT_PANELS, PENDING_TOPICS, renderCatalogTopic } from './audit-catalog.mjs';
+import { AUDIT_KPIS, AUDIT_PANELS, PENDING_TOPICS, renderCatalogTopic } from './audit-catalog.mjs';
 import { createShellState } from './dashboard-shell.mjs';
 
 const UI_DIR = join(fileURLToPath(new URL('..', import.meta.url)));
@@ -23,6 +23,7 @@ function walkMjs(dir) {
 test('contract: every kept measure id is in AUDIT_PANELS, audit-rules, or PENDING_TOPICS; no dropped id in ui/', () => {
   const covered = new Set([
     ...AUDIT_PANELS.map((p) => p.measureId),
+    ...Object.values(AUDIT_KPIS).flat().map((k) => k.measureId),
     'reviewer-findings-by-kind',
     ...PENDING_TOPICS,
   ]);

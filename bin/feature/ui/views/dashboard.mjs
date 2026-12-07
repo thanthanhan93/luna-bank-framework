@@ -17,6 +17,9 @@ import './live-quota.mjs';
 import './live-reliability.mjs';
 import './audit-overview.mjs';
 import './audit-tasks.mjs';
+import './audit-workers.mjs';
+import './audit-cost.mjs';
+import './audit-reliability.mjs';
 
 /** @typedef {import('../core/files.mjs').UiFile} UiFile */
 /** @typedef {import('../core/dashboard.mjs').AlwaysPart} AlwaysPart */
