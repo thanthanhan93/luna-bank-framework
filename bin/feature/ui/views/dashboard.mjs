@@ -10,6 +10,7 @@ import {
   createShellState, formatDashHash, vsPreviousLabel, getScreen,
 } from '../core/dashboard-shell.mjs';
 import { scopeChip, draw, show } from './files.mjs';
+import { setLiveCostData, resetLiveCostData, setLiveCostRefresh } from './live-cost.mjs';
 
 /** @typedef {import('../core/files.mjs').UiFile} UiFile */
 /** @typedef {import('../core/dashboard.mjs').AlwaysPart} AlwaysPart */
@@ -274,6 +275,12 @@ function defaultShellScreen(state, drawQueue) {
   return { say: `${topicRow[1]} shell ready (${lensTag}).`, html: kpis + pHtml };
 }
 
+setLiveCostRefresh(() => {
+  if (shellState.lens === 'live' && shellState.topic === 'cost' && ui.$('r')) dash();
+});
+
+export { setLiveCostData, resetLiveCostData };
+
 function bindTooltip() {
   if (tipBound || !document.body || !document.addEventListener) return;
   tipBound = true;
@@ -324,7 +331,7 @@ function renderCharts(root, drawQueue) {
   /** @param {import('../core/charts.mjs').PanelSpec} spec @param {Element} box */
   const drawBox = (spec, box) => {
     if (!spec.draw) return;
-    const w = Math.max(240, Math.floor(box.clientWidth || 560));
+    const w = Math.max(120, Math.floor(box.clientWidth || 560));
     if (lastW.get(spec.id) === w) return;
     lastW.set(spec.id, w);
     box.innerHTML = spec.draw(w);
@@ -380,7 +387,9 @@ export function dash() {
   winSeg.id = 'mon-wins';
   winSeg.setAttribute('role', 'group');
   winSeg.setAttribute('aria-label', shellState.lens === 'live' ? 'Window' : 'Period');
-  const choices = shellState.lens === 'live' ? LIVE_WINDOWS : AUDIT_PERIODS;
+  const isLiveCost = shellState.lens === 'live' && shellState.topic === 'cost';
+  if (isLiveCost && shellState.win !== 'today' && shellState.win !== '7d') shellState.win = 'today';
+  const choices = isLiveCost ? LIVE_WINDOWS.slice(0, 2) : (shellState.lens === 'live' ? LIVE_WINDOWS : AUDIT_PERIODS);
   for (const [k, label] of choices) {
     const active = (shellState.lens === 'live' ? shellState.win : shellState.per) === k;
     const b = el('button', label);
@@ -442,6 +451,15 @@ export function dash() {
       const on = !pn.classList.contains('showtbl');
       pn.classList.toggle('showtbl', on);
       tb.setAttribute('aria-pressed', String(on));
+    };
+  }
+  for (const cu of grid.querySelectorAll?.('button[data-cu]') || []) {
+    /** @type {HTMLButtonElement} */ (cu).onclick = () => {
+      const next = cu.getAttribute('data-cu') === 'tok' ? 'tok' : 'usd';
+      if (shellState.costUnit !== next) {
+        shellState.costUnit = next;
+        dash();
+      }
     };
   }
 

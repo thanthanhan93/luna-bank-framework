@@ -23,6 +23,7 @@ import { cacheRoot, initCacheDir } from '../entity/cache.mjs';
 import { snapshotBank, secretOf } from './sync.mjs';
 import { workerStates, workerFlags } from './worker-state.mjs';
 import { readAllQuota } from '../source/quota.mjs';
+import { readLiveSessionCost } from './live-session-cost.mjs';
 import { execFile, spawn } from 'node:child_process';
 
 const BANK = realpathSync(BANK0);
@@ -437,6 +438,11 @@ const server = createServer(async (req, res) => {
         return send(200, JSON.stringify({ ...snapshot, dirs, files, curate }), 'application/json');
       }
       case 'GET /api/quota': return send(200, JSON.stringify(await readAllQuota()), 'application/json');
+      case 'GET /api/live-cost': {
+        const win = q('win') === '7d' ? '7d' : 'today';
+        const data = await readLiveSessionCost({ bank: BANK, win });
+        return send(200, JSON.stringify(data), 'application/json');
+      }
       case 'GET /api/questions': {
         const rows = projectList(BANK).flatMap(p => listQuestions(p, { bank: BANK })).map(row => {
           const opt = row.opts.find(o => o.key === row.rec);
