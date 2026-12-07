@@ -20,10 +20,15 @@ import { createStubDir, readCallsLog } from '../../kit/stubs/stubs.mjs';
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const DEFAULT_SUITE_DIR = join(REPO_ROOT, 'eval/suites/roles');
 
+/** @typedef {import('../../../bin/feature/audit/role-normalize.mjs').NormalizedSession} NormalizedSession */
+/** @typedef {import('../../../bin/feature/audit/role-invariants.mjs').InvariantViolation} InvariantViolation */
+/** @typedef {(session: NormalizedSession, opts?: { bank?: string, project?: string }) => InvariantViolation[]} RoleCheck */
+
+/** @type {Map<string, RoleCheck>} */
 const INVARIANT_MAP = new Map([
-  ...LEAD_CHECKS.map((c) => [c.id, c.check]),
-  ...DISPATCHER_CHECKS.map((c) => [c.id, c.check]),
-  ...BRAINSTORMER_CHECKS.map((c) => [c.id, c.check]),
+  ...LEAD_CHECKS.map((c) => /** @type {[string, RoleCheck]} */ ([c.id, c.check])),
+  ...DISPATCHER_CHECKS.map((c) => /** @type {[string, RoleCheck]} */ ([c.id, c.check])),
+  ...BRAINSTORMER_CHECKS.map((c) => /** @type {[string, RoleCheck]} */ ([c.id, c.check])),
 ]);
 
 const LEGACY_PROMPT_PAIRS = [
