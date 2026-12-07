@@ -31,6 +31,7 @@ test('role-register: accepts --item without writing a duplicate dispatch ledger 
   const led = run(bank, repo, 'ledger', '--item', 'my-item');
   assert.equal(led.status, 0, led.stderr);
   assert.equal(led.stdout.trim(), 'no ledger events');
+  assert.equal(readRoleEntry('term_impl_2', bank)?.item, 'my-item');
 });
 
 test('role-register: rejects bad arguments and missing bank with exit 2', () => {

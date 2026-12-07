@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { writeRoleEntry } from './role-map.mjs';
+import { markWorkerSession, writeDispatcherRegistration, writeRoleEntry, writeSessionHandle } from './role-map.mjs';
 import { linkText } from './backlog.mjs';
 import { today } from '../infra/time.mjs';
 import { cfgDefault } from '../infra/config.mjs';
@@ -289,4 +289,39 @@ test('appendAction: role falls back to ?, branch HEAD/? never claims, bad JSONL 
   } finally {
     rmSync(bank, { recursive: true, force: true });
   }
+});
+
+test('appendAction resolves role from session-handle, worker-sessions, dispatcher-session, and item from role-map on unclaimed branch', (t) => {
+  const { bank, repo, proj } = makeSandbox(t);
+  writeRoleEntry('term_oc_1', 'implementer', { bank, item: 'feat-one' });
+  writeSessionHandle('ses_oc_1', 'term_oc_1', { bank });
+  markWorkerSession('ses_ws_1', bank, 'reviewer');
+  markWorkerSession('ses_ws_generic', bank, 'worker');
+  writeDispatcherRegistration(proj, { address: 'term_disp', sessionId: 'ses_disp_1', bank });
+
+  const ocRow = appendAction(
+    { action: 'commit', branch: 'main', detail: 'oc commit' },
+    { bank, cwd: repo, env: cleanEnv({ OPENCODE: '1', OPENCODE_SESSION_ID: 'ses_oc_1' }) },
+  );
+  assert.equal(ocRow?.actor, 'term_oc_1');
+  assert.equal(ocRow?.role, 'implementer');
+  assert.equal(ocRow?.item, 'feat-one');
+
+  const wsRow = appendAction(
+    { action: 'commit', branch: 'main', detail: 'ws commit' },
+    { bank, cwd: repo, env: cleanEnv({ CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'ses_ws_1' }) },
+  );
+  assert.equal(wsRow?.role, 'reviewer');
+
+  const genericRow = appendAction(
+    { action: 'commit', branch: 'main', detail: 'generic' },
+    { bank, cwd: repo, env: cleanEnv({ CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'ses_ws_generic' }) },
+  );
+  assert.equal(genericRow?.role, '?');
+
+  const dispRow = appendAction(
+    { action: 'backlog:status', branch: 'main', detail: 'ready -> running' },
+    { bank, cwd: repo, env: cleanEnv({ CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'ses_disp_1' }) },
+  );
+  assert.equal(dispRow?.role, 'dispatcher');
 });

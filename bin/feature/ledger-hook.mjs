@@ -147,6 +147,9 @@ function handleSubagentStart(event, { bank, cwd, env, cli }) {
     if (fromPrompt !== '?') role = fromPrompt;
   }
   const model = event.model ? String(event.model) : null;
+  const proj = project(cwd);
+  const br = branch(cwd) || '';
+  const item = proj ? dispatchItem(proj, bank, br, cwd, String(event.prompt ?? '')) : '';
   const detail = `via=subagent role=${role} model=${model || '-'} effort=- child=${childSession || '-'}`;
   appendAction(
     {
@@ -154,6 +157,7 @@ function handleSubagentStart(event, { bank, cwd, env, cli }) {
       cli,
       session: event.session_id || '',
       role,
+      ...(item ? { item } : {}),
       detail,
       meta: { via: 'subagent', model, effort: null, child_session: childSession, dispatch_id: null },
     },
@@ -176,6 +180,9 @@ function handleSubagentDispatch(event, { bank, cwd, env, cli }) {
   const resolvedModel = resp.resolvedModel ? String(resp.resolvedModel) : null;
   const model = requestedModel || resolvedModel || null;
   const effort = input.effort ? String(input.effort) : null;
+  const proj = project(cwd);
+  const br = branch(cwd) || '';
+  const item = proj ? dispatchItem(proj, bank, br, cwd, String(input.prompt ?? '')) : '';
   const detail = `via=subagent role=${role} model=${model || '-'} effort=${effort || '-'} child=${childSession || '-'}`;
   appendAction(
     {
@@ -183,6 +190,7 @@ function handleSubagentDispatch(event, { bank, cwd, env, cli }) {
       cli,
       session: event.session_id || '',
       role,
+      ...(item ? { item } : {}),
       detail,
       meta: { via: 'subagent', model, ...(resolvedModel ? { resolved_model: resolvedModel } : {}), effort, child_session: childSession, dispatch_id: null },
     },
@@ -229,8 +237,18 @@ function dispatchItem(proj, bank, targetBranch, cwd, specText) {
   if (direct) return direct;
   let ids;
   try { ids = new Set(readdirSync(bdir(proj, bank)).filter(f => f.endsWith('.md') && f !== 'README.md').map(f => f.slice(0, -3))); } catch { return ''; }
-  const named = new Set((specText.match(/[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?/g) || []).map(w => w.replace(/\.md$/, '')).filter(w => ids.has(w)));
-  return named.size === 1 ? [...named][0] : '';
+  const tokens = (specText.match(/[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?/g) || []).map(w => w.replace(/\.md$/, ''));
+  const named = new Set(tokens.filter(w => ids.has(w)));
+  if (named.size === 1) return [...named][0];
+  if (named.size > 1) return '';
+  const keyMatched = new Set();
+  for (const t of tokens) {
+    if (!/^[A-Za-z]+-\d+$/.test(t)) continue;
+    const low = t.toLowerCase();
+    const hits = [...ids].filter(id => id === low || id.startsWith(`${low}-`));
+    if (hits.length === 1) keyMatched.add(hits[0]);
+  }
+  return keyMatched.size === 1 ? [...keyMatched][0] : '';
 }
 
 /** Dispatch id of a worker-start whose output was filtered: the newest live-or-ready dispatch in the target worktree with no ledger dispatch row yet.
@@ -304,7 +322,7 @@ function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, 
     const knownRole = Boolean(roleMode(role));
     if (knownRole && !terminal) terminal = lookupOrcaWorker(dispatchId, env, { needSpec: false, taskCache }).terminal;
     if (knownRole && terminal && isValidHandle(terminal)) {
-      try { writeRoleEntry(terminal, role, { bank }); } catch {}
+      try { writeRoleEntry(terminal, role, { bank, ...(item ? { item } : {}) }); } catch {}
     }
     const detail = `via=orca role=${role} cli=${targetCli} model=${model || '-'} effort=${effort || '-'} dispatch=${dispatchId}`;
     appendAction(
@@ -340,7 +358,32 @@ function handleOrcaWorkerDone(tokens, event, { bank, cwd, env, cli }) {
   const dispatchId = readFlag(tokens, '--dispatch-id') || null;
   const taskId = readFlag(tokens, '--task-id') || null;
   const handle = from || orcaTerminalHandle(env);
-  const role = (handle && readRoleEntry(handle, bank)?.role) || undefined;
+  const roleEntry = handle ? readRoleEntry(handle, bank) : null;
+  let role = roleEntry?.role || undefined;
+  const proj = project(cwd);
+  const br = branch(cwd) || '';
+  let item = (proj && br && br !== '?' && br !== 'HEAD' ? claimedBy(proj, br, bank) : '') || roleEntry?.item || '';
+  if ((!role || !item) && dispatchId && proj) {
+    const rows = readActions({ project: proj, bank });
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const r = rows[i];
+      if (r.action === 'dispatch' && r.meta?.dispatch_id === dispatchId) {
+        if (!role && r.role && r.role !== '?') role = r.role;
+        if (!item && r.item) item = r.item;
+        break;
+      }
+    }
+  }
+  if ((!role || !item) && dispatchId) {
+    const looked = lookupOrcaWorker(dispatchId, env, { needSpec: true });
+    if (looked.spec) {
+      if (!role) {
+        const recovered = roleFromSpec(looked.spec);
+        if (recovered !== '?') role = recovered;
+      }
+      if (!item && proj) item = dispatchItem(proj, bank, br, cwd, looked.spec);
+    }
+  }
   const report = parseReportFields(`${subject}\n${body}`);
   const detail = `dispatch=${dispatchId || '-'} role=${role || '?'} status=${outcome}${report.commit ? ` commit=${report.commit}` : ''}`;
   appendAction(
@@ -350,6 +393,7 @@ function handleOrcaWorkerDone(tokens, event, { bank, cwd, env, cli }) {
       session: event.session_id || '',
       ...(from ? { actor: from } : {}),
       ...(role ? { role } : {}),
+      ...(item ? { item } : {}),
       detail,
       meta: { via: 'orca', child_session: event.session_id || null, dispatch_id: dispatchId, task_id: taskId, status: outcome, commit: report.commit, tests: report.tests },
     },
@@ -363,6 +407,7 @@ function handleOrcaWorkerDone(tokens, event, { bank, cwd, env, cli }) {
         session: event.session_id || '',
         ...(from ? { actor: from } : {}),
         role,
+        ...(item ? { item } : {}),
         detail: `dispatch=${dispatchId || '-'} verdict=${report.verdict || '-'} range=${report.range || '-'}`,
         meta: {
           via: 'orca',
