@@ -25,6 +25,12 @@ test('scanTelemetry extracts session-idle, compactions, hook-latency for ended w
   const bank = tmp();
   const projDir = join(tmp(), 'repo');
   const ocDb = join(tmp(), 'opencode.db');
+  const catalogPath = join(tmp(), 'model-catalog.json');
+  writeFileSync(catalogPath, JSON.stringify({
+    prices: {
+      'opencode:claude-sonnet-4': { input: 3, output: 15, cached: 0.3, cache_creation: 3.75 },
+    },
+  }));
 
   writeClaudeTranscript(root, projDir, 'sid-ended', [
     { type: 'attachment', timestamp: '2026-12-03T10:00:00.000Z', attachment: { type: 'hook_success', hookEvent: 'SessionStart', command: 'node bin/bank.mjs context protocol', durationMs: 1200 } },
@@ -40,12 +46,15 @@ test('scanTelemetry extracts session-idle, compactions, hook-latency for ended w
   ]);
 
   const db = new DatabaseSync(ocDb);
-  db.exec('CREATE TABLE session (id TEXT PRIMARY KEY, parent_id TEXT, directory TEXT, time_updated INTEGER); CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, data TEXT); CREATE TABLE part (id TEXT PRIMARY KEY, session_id TEXT, data TEXT);');
-  db.prepare('INSERT INTO session VALUES (?, ?, ?, ?)').run('oc-1', null, projDir, Date.parse('2026-12-03T11:00:00.000Z'));
-  db.prepare('INSERT INTO message VALUES (?, ?, ?)').run('msg-1', 'oc-1', JSON.stringify({ agent: 'lead', mode: 'compaction' }));
+  db.exec('CREATE TABLE session_v2 (id TEXT PRIMARY KEY, parent_id TEXT, directory TEXT, agent TEXT, time_created INTEGER, time_updated INTEGER); CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, data TEXT);');
+  const endedMs = Date.parse('2026-12-03T11:00:00.000Z');
+  db.prepare('INSERT INTO session_v2 VALUES (?, ?, ?, ?, ?, ?)').run('oc-1', null, projDir, 'lead', endedMs - 1000, endedMs);
+  db.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?)').run('m-u1', 'oc-1', 'user', 1, endedMs, '{}');
+  db.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?)').run('m-c1', 'oc-1', 'compaction', 2, endedMs + 100, JSON.stringify({ status: 'completed', reason: 'manual' }));
+  db.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?)').run('m-c2', 'oc-1', 'compaction', 3, endedMs + 200, JSON.stringify({ status: 'failed', reason: 'error' }));
   db.close();
 
-  const res = scanTelemetry({ bank, now: NOW, root, opencodeDb: ocDb });
+  const res = scanTelemetry({ bank, now: NOW, root, opencodeDb: ocDb, modelCatalog: catalogPath });
 
   assert.equal(res.idleRows.length, 1);
   assert.equal(res.idleRows[0].week, '2026-W49');
@@ -54,6 +63,7 @@ test('scanTelemetry extracts session-idle, compactions, hook-latency for ended w
   assert.equal(res.idleRows[0].idleMs, 10 * 60_000);
   assert.equal(res.idleRows[0].rewriteTokens, 25000);
   assert.equal(res.idleRows[0].totalCacheWrite, 27500);
+  assert.equal(res.idleRows[0].rewriteUsd, (25000 * 3.75) / 1e6);
 
   assert.equal(res.compactionRows.length, 2);
   const claudeComp = res.compactionRows.find(r => r.platform === 'claude-code');
@@ -71,4 +81,37 @@ test('scanTelemetry extracts session-idle, compactions, hook-latency for ended w
   assert.equal(sessionIdleCollector.kind, 'session-idle');
   assert.equal(compactionsCollector.kind, 'compactions');
   assert.equal(hookLatencyCollector.kind, 'hook-latency');
+});
+
+test('scanTelemetry computes idle gaps per transcript file rather than combining distinct files with the same agentType', () => {
+  const root = tmp();
+  const bank = tmp();
+  const projDir = join(tmp(), 'repo');
+  const ocDb = join(tmp(), 'missing.db');
+  const catalogPath = join(tmp(), 'missing-catalog.json');
+
+  writeClaudeTranscript(root, projDir, 'sid-multi', [
+    { type: 'assistant', timestamp: '2026-12-03T10:00:00.000Z', message: { id: 'm1', model: 'claude-sonnet-4', usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 100 } } },
+  ]);
+  const subDir = join(root, 'proj', 'sid-multi', 'subagents');
+  mkdirSync(subDir, { recursive: true });
+  for (const [id, t1, t2] of [
+    ['a1', '2026-12-03T10:01:00.000Z', '2026-12-03T10:02:00.000Z'],
+    ['a2', '2026-12-03T10:30:00.000Z', '2026-12-03T10:31:00.000Z'],
+  ]) {
+    writeFileSync(join(subDir, `agent-${id}.meta.json`), JSON.stringify({ agentType: 'luna-bank:implementer', model: 'claude-sonnet-4' }));
+    writeFileSync(join(subDir, `agent-${id}.jsonl`), [
+      { cwd: projDir, sessionId: 'sid-multi', type: 'assistant', timestamp: t1, message: { id: `${id}-1`, model: 'claude-sonnet-4', usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 5000 } } },
+      { cwd: projDir, sessionId: 'sid-multi', type: 'assistant', timestamp: t2, message: { id: `${id}-2`, model: 'claude-sonnet-4', usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 5000, cache_creation_input_tokens: 500 } } },
+    ].map(l => JSON.stringify(l)).join('\n') + '\n');
+  }
+
+  const res = scanTelemetry({ bank, now: NOW, root, opencodeDb: ocDb, modelCatalog: catalogPath });
+  const impl = res.idleRows.find(r => r.agent === 'luna-bank:implementer');
+  assert.ok(impl);
+  assert.equal(impl.turns, 4);
+  assert.equal(impl.idleGaps, 0);
+  assert.equal(impl.idleMs, 0);
+  assert.equal(impl.rewriteTokens, 0);
+  assert.equal(impl.rewriteUsd, 0);
 });

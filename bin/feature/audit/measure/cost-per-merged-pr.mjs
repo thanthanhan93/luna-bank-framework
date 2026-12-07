@@ -3,17 +3,31 @@ import { isoWeek } from '../../../entity/audit-history.mjs';
 import { hasPreRemovalPiWeek } from '../measure-kit.mjs';
 
 /** @param {{ action?: string, detail?: string, meta?: { pr?: unknown } }} e */
-const isPrMerge = e => e?.action === 'merge' && (Boolean(e.meta?.pr) || /^PR \d+ merged/.test(e.detail || ''));
+function mergedPrNumber(e) {
+  if (e?.action !== 'merge') return null;
+  if (e.meta?.pr != null && Number.isFinite(Number(e.meta.pr))) return String(Number(e.meta.pr));
+  const detail = String(e.detail || '');
+  const m = detail.match(/^PR (\d+) merged\b/) || detail.match(/\bMerge pull request #(\d+)\b/) || detail.match(/^[0-9a-f]+\s+.*\(#(\d+)\)$/);
+  return m ? m[1] : null;
+}
 
 /** @param {{ 'session-cost': Array<{ cost: number | null, costEstimated?: boolean }> }} rows @param {{ period: string, forever?: Record<string, any> }} ctx */
 function compute(rows, { period, forever }) {
   const all = rows['session-cost'] ?? [];
   const events = forever?.['action-ledger'] ?? [];
-  let merges = 0;
+  const earliestByPr = /** @type {Map<string, number>} */ (new Map());
   for (const e of events) {
-    if (!isPrMerge(e)) continue;
+    const pr = mergedPrNumber(e);
+    if (!pr) continue;
     const ms = Date.parse(e.t);
-    if (Number.isFinite(ms) && isoWeek(new Date(ms)) === period) merges++;
+    if (!Number.isFinite(ms)) continue;
+    const key = `${e.project ?? ''}\0${pr}`;
+    const prev = earliestByPr.get(key);
+    if (prev === undefined || ms < prev) earliestByPr.set(key, ms);
+  }
+  let merges = 0;
+  for (const ms of earliestByPr.values()) {
+    if (isoWeek(new Date(ms)) === period) merges++;
   }
   const known = all.filter(r => r.cost !== null);
   const pi = hasPreRemovalPiWeek(period) ? ['pi'] : [];
@@ -45,13 +59,16 @@ export default {
     },
     forever: {
       'action-ledger': [
-        { t: '2026-12-03T10:00:00Z', action: 'merge', detail: 'PR 100 merged 2026-12-03' },
-        { t: '2026-12-03T11:00:00Z', action: 'merge', detail: "abc Merge remote-tracking branch 'origin/main'" },
-        { t: '2026-12-04T10:00:00Z', action: 'merge', meta: { pr: 101 } },
+        { project: 'p1', t: '2026-12-03T10:00:00Z', action: 'merge', detail: 'PR 100 merged 2026-12-03' },
+        { project: 'p1', t: '2026-12-03T10:05:00Z', action: 'merge', detail: '1111aaaa Merge pull request #100 from org/feat-100' },
+        { project: 'p1', t: '2026-12-03T11:00:00Z', action: 'merge', detail: "abc Merge remote-tracking branch 'origin/main'" },
+        { project: 'p1', t: '2026-12-04T10:00:00Z', action: 'merge', meta: { pr: 101 } },
+        { project: 'p1', t: '2026-12-04T11:00:00Z', action: 'merge', detail: '2222bbbb Merge pull request #102 from org/feat-102' },
+        { project: 'p2', t: '2026-12-04T12:00:00Z', action: 'merge', detail: '3333cccc Merge pull request #102 from other/feat-102' },
       ],
     },
     expected: [
-      { id: 'cost-per-merged-pr', period: '2026-W49', value: 7.5, n: 2, unit: 'usd', missing: [] },
+      { id: 'cost-per-merged-pr', period: '2026-W49', value: 3.75, n: 4, unit: 'usd', missing: [] },
     ],
   }],
 };

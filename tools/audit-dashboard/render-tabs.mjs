@@ -477,8 +477,9 @@ export function renderOrchestrateTab(views, curWeek) {
     g[stat] = r.value;
     idleRoles.set(role, g);
   }
+  const fmtUsdIdle = v => (v === null || v === undefined || !Number.isFinite(v) ? '-' : `$${v >= 100 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2)}`);
   const idleBody = idleRoles.size
-    ? `<div class="tbl-wrap" style="margin-top:10px"><table class="crm" aria-label="idle-time-and-cache-rewrite"><thead><tr><th>Role (${esc(shortPeriod(idleView.latestPeriod, idleView.isRunning))})</th><th>${t('Phút chờ', 'Idle min')}</th><th>${t('Token rewrite', 'Rewrite tok')}</th><th>n</th></tr></thead><tbody>${[...idleRoles.values()].map(g => `<tr><td>${esc(g.role)}</td><td>${fmtMin(g['idle-minutes'])}</td><td>${g['rewrite-tokens'] ?? '-'}</td><td>${g.n}</td></tr>`).join('')}</tbody></table></div>`
+    ? `<div class="tbl-wrap" style="margin-top:10px"><table class="crm" aria-label="idle-time-and-cache-rewrite"><thead><tr><th>Role (${esc(shortPeriod(idleView.latestPeriod, idleView.isRunning))})</th><th>${t('Phút chờ', 'Idle min')}</th><th>${t('Token rewrite', 'Rewrite tok')}</th><th>${t('Chi phí rewrite', 'Rewrite USD')}</th><th>n</th></tr></thead><tbody>${[...idleRoles.values()].map(g => `<tr><td>${esc(g.role)}</td><td>${fmtMin(g['idle-minutes'])}</td><td>${g['rewrite-tokens'] ?? '-'}</td><td>${fmtUsdIdle(g['rewrite-usd'])}</td><td>${g.n}</td></tr>`).join('')}</tbody></table></div>`
     : '';
   const idlePanel = renderSnapPanel(idleView, idleBody);
 

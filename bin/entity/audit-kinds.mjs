@@ -118,7 +118,7 @@ export const KIND_TABLE = Object.freeze({
       platform: 'string', session: 'string', agent: 'string|null',
       model: 'string|null', project: 'string|null', directory: 'string',
       turns: 'number', idleGaps: 'number', idleMs: 'number',
-      rewriteTokens: 'number', totalCacheWrite: 'number',
+      rewriteTokens: 'number', '?rewriteUsd': 'number|null', totalCacheWrite: 'number',
     } },
   },
   compactions: {

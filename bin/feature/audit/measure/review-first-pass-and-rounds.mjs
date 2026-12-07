@@ -2,16 +2,37 @@
 import { isoWeek } from '../../../entity/audit-history.mjs';
 import { median, percentile, share } from '../measure-kit.mjs';
 
+/** @param {unknown} b */
+const usableBranch = b => typeof b === 'string' && b !== '' && b !== 'main' && b !== 'HEAD' && b !== '?';
+
 /** @param {Record<string, unknown>} _rows @param {{ forever?: Record<string, any> }} ctx */
 function compute(_rows, { forever }) {
   const events = forever?.['action-ledger'] ?? [];
   if (!events.length) return [];
+  const claims = forever?.['backlog-claims']?.claims ?? {};
+  const byDispatchId = /** @type {Map<string, { item?: string, branch?: string }>} */ (new Map());
+  const byChild = /** @type {Map<string, { item?: string, branch?: string }>} */ (new Map());
+  for (const e of events) {
+    if (e?.action !== 'dispatch') continue;
+    const p = e.project ?? '';
+    if (e.meta?.dispatch_id) byDispatchId.set(`${p}\0${e.meta.dispatch_id}`, e);
+    if (e.meta?.child_session) byChild.set(`${p}\0${e.meta.child_session}`, e);
+  }
   const byItem = /** @type {Map<string, Array<{ ms: number, verdict: string }>>} */ (new Map());
   for (const e of events) {
-    if (e?.action !== 'review' || !e.meta?.verdict || !e.item || e.item === '?') continue;
+    if (e?.action !== 'review' || !e.meta?.verdict) continue;
     const ms = Date.parse(e.t);
     if (!Number.isFinite(ms)) continue;
-    const key = `${e.project ?? ''}\0${e.item}`;
+    const p = e.project ?? '';
+    const d = (e.meta?.dispatch_id ? byDispatchId.get(`${p}\0${e.meta.dispatch_id}`) : null)
+      ?? (e.meta?.child_session ? byChild.get(`${p}\0${e.meta.child_session}`) : null);
+    let item = e.item && e.item !== '?' ? e.item : (d?.item && d.item !== '?' ? d.item : '');
+    if (!item) {
+      const br = usableBranch(e.branch) ? e.branch : (usableBranch(d?.branch) ? d.branch : '');
+      if (br) item = claims[p]?.[br] || `branch:${br}`;
+    }
+    if (!item) continue;
+    const key = `${p}\0${item}`;
     const list = byItem.get(key);
     if (list) list.push({ ms, verdict: String(e.meta.verdict) });
     else byItem.set(key, [{ ms, verdict: String(e.meta.verdict) }]);
@@ -40,7 +61,7 @@ function compute(_rows, { forever }) {
 export default {
   id: 'review-first-pass-and-rounds',
   row: 'orchestrate / High quality',
-  inputs: { kinds: {}, forever: ['action-ledger'] },
+  inputs: { kinds: {}, forever: ['action-ledger', 'backlog-claims'] },
   window: 'week',
   unit: 'share',
   compute,
@@ -52,12 +73,18 @@ export default {
         { project: 'p', t: '2026-11-25T10:00:00.000Z', action: 'review', item: 'a', meta: { verdict: 'APPROVE' } },
         { project: 'p', t: '2026-11-25T11:00:00.000Z', action: 'review', item: 'b', meta: { verdict: 'CHANGES' } },
         { project: 'p', t: '2026-11-25T12:00:00.000Z', action: 'review', item: 'b', meta: { verdict: 'APPROVE' } },
+        { project: 'p', t: '2026-11-25T13:00:00.000Z', action: 'dispatch', item: 'c', branch: 'main', meta: { dispatch_id: 'd-c' } },
+        { project: 'p', t: '2026-11-25T13:10:00.000Z', action: 'review', item: '', branch: 'main', meta: { dispatch_id: 'd-c', verdict: 'APPROVE' } },
+        { project: 'p', t: '2026-11-25T14:00:00.000Z', action: 'review', item: '', branch: 'feat-d', meta: { verdict: 'CHANGES' } },
+        { project: 'p', t: '2026-11-25T14:10:00.000Z', action: 'review', item: 'd', branch: 'feat-d', meta: { verdict: 'APPROVE' } },
+        { project: 'p', t: '2026-11-25T15:00:00.000Z', action: 'review', item: '', branch: 'main', meta: { verdict: 'APPROVE' } },
       ],
+      'backlog-claims': { claims: { p: { 'feat-d': 'd' } }, branches: {} },
     },
     expected: [
-      { id: 'review-first-pass-and-rounds.first-pass-approval', period: '2026-W48', value: 0.5, n: 2, unit: 'share', missing: [] },
-      { id: 'review-first-pass-and-rounds.rounds-median', period: '2026-W48', value: 1.5, n: 2, unit: 'rounds', missing: [] },
-      { id: 'review-first-pass-and-rounds.rounds-p95', period: '2026-W48', value: 2, n: 2, unit: 'rounds', missing: [] },
+      { id: 'review-first-pass-and-rounds.first-pass-approval', period: '2026-W48', value: 0.5, n: 4, unit: 'share', missing: [] },
+      { id: 'review-first-pass-and-rounds.rounds-median', period: '2026-W48', value: 1.5, n: 4, unit: 'rounds', missing: [] },
+      { id: 'review-first-pass-and-rounds.rounds-p95', period: '2026-W48', value: 2, n: 4, unit: 'rounds', missing: [] },
     ],
   }],
 };
