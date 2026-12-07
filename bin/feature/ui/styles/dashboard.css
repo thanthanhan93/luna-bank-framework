@@ -383,7 +383,6 @@
 .mon-shell .rb.live { animation: mon-blink 1.6s ease-in-out infinite; }
 .mon-shell .rb.fade { opacity: .35; }
 @keyframes mon-blink { 50% { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) { .mon-shell .rb.live { animation: none; } }
 .mon-shell .vx { font-weight: 800; font-size: 13px; line-height: 1; color: var(--bad-ink); }
 .mon-shell .vok { font-weight: 800; font-size: 13px; line-height: 1; color: var(--good-ink); }
 .mon-shell .ci { font-size: 10.5px; font-weight: 700; border-radius: 4px; padding: 0 4px; white-space: nowrap; }
