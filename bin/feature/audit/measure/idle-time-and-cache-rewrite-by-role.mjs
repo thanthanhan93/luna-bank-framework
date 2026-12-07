@@ -1,0 +1,57 @@
+// Measure idle-time-and-cache-rewrite-by-role: idle minutes (>=5m turn gaps) and next cache_creation_input_tokens by role.
+import { hasPreRemovalPiWeek } from '../measure-kit.mjs';
+import { roleGroupOf } from './role-model-cost-week.mjs';
+
+/** @param {Record<string, any>} rows @param {{ period: string, forever?: Record<string, any> }} ctx */
+function compute(rows, { period, forever }) {
+  const all = rows['session-idle'] ?? [];
+  if (!all.length) return [];
+  const roleMap = forever?.['session-roles'] ?? {};
+  const pi = hasPreRemovalPiWeek(period) ? ['pi'] : [];
+  const missing = [...pi, 'opencode', 'agy'];
+  const byRole = /** @type {Map<string, { idleMs: number, rewriteTokens: number, sessions: Set<string> }>} */ (new Map());
+
+  for (const r of all) {
+    const role = roleGroupOf({ platform: r.platform, session: r.session, agent: r.agent, parent: null }, roleMap);
+    let g = byRole.get(role);
+    if (!g) byRole.set(role, g = { idleMs: 0, rewriteTokens: 0, sessions: new Set() });
+    g.idleMs += r.idleMs || 0;
+    g.rewriteTokens += r.rewriteTokens || 0;
+    g.sessions.add(r.session);
+  }
+
+  const out = [];
+  for (const [role, g] of [...byRole].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const n = g.sessions.size;
+    out.push(
+      { suffix: `${role}.idle-minutes`, value: Math.round((g.idleMs / 60_000) * 10) / 10, n, unit: 'minutes', missing },
+      { suffix: `${role}.rewrite-tokens`, value: g.rewriteTokens, n, unit: 'tokens', missing },
+    );
+  }
+  return out;
+}
+
+export default {
+  id: 'idle-time-and-cache-rewrite-by-role',
+  row: 'orchestrate / Lower cost at kept quality',
+  inputs: { kinds: { 'session-idle': ['platform', 'session', 'agent', 'idleGaps', 'idleMs', 'rewriteTokens'] }, forever: ['session-roles'] },
+  window: 'week',
+  unit: 'minutes',
+  compute,
+  cases: [{
+    now: 0,
+    rows: {
+      'session-idle': [
+        { v: 1, kind: 'session-idle', week: '2026-W49', at: '2026-12-03T00:00:00Z', platform: 'claude-code', session: 's1', agent: 'main', idleGaps: 2, idleMs: 900_000, rewriteTokens: 30000 },
+        { v: 1, kind: 'session-idle', week: '2026-W49', at: '2026-12-03T00:00:00Z', platform: 'claude-code', session: 's1', agent: 'luna-bank:implementer', idleGaps: 1, idleMs: 360_000, rewriteTokens: 12000 },
+      ],
+    },
+    forever: { 'session-roles': { s1: 'lead' } },
+    expected: [
+      { id: 'idle-time-and-cache-rewrite-by-role.implementer.idle-minutes', period: '2026-W49', value: 6, n: 1, unit: 'minutes', missing: ['opencode', 'agy'] },
+      { id: 'idle-time-and-cache-rewrite-by-role.implementer.rewrite-tokens', period: '2026-W49', value: 12000, n: 1, unit: 'tokens', missing: ['opencode', 'agy'] },
+      { id: 'idle-time-and-cache-rewrite-by-role.lead.idle-minutes', period: '2026-W49', value: 15, n: 1, unit: 'minutes', missing: ['opencode', 'agy'] },
+      { id: 'idle-time-and-cache-rewrite-by-role.lead.rewrite-tokens', period: '2026-W49', value: 30000, n: 1, unit: 'tokens', missing: ['opencode', 'agy'] },
+    ],
+  }],
+};

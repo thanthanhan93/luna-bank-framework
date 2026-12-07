@@ -59,7 +59,12 @@ function bankTree({ bank }) {
 function repo({ repo = ROOT } = {}) {
   const raw = git('ls-tree', '-r', '-l', 'HEAD', 'prompts/pstack/', 'prompts/agents/', { cwd: repo });
   const promptTree = raw.split('\n').filter(l => l.endsWith('.md')).join('\n');
-  return { root: repo, promptTree, history: git('log', '--format=%cI%x09%s', { cwd: repo, long: true }) };
+  return {
+    root: repo,
+    promptTree,
+    history: git('log', '--format=%cI%x09%s', { cwd: repo, long: true }),
+    adapterHistory: git('log', '--no-merges', '--format=%cI%x09%s', '--', 'adapters/', { cwd: repo, long: true }),
+  };
 }
 
 /** @param {string} bank */

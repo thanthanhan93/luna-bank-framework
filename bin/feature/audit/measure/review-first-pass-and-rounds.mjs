@@ -1,0 +1,63 @@
+// Measure review-first-pass-and-rounds: first-pass approval share and review rounds per item from ledger verdicts.
+import { isoWeek } from '../../../entity/audit-history.mjs';
+import { median, percentile, share } from '../measure-kit.mjs';
+
+/** @param {Record<string, unknown>} _rows @param {{ forever?: Record<string, any> }} ctx */
+function compute(_rows, { forever }) {
+  const events = forever?.['action-ledger'] ?? [];
+  if (!events.length) return [];
+  const byItem = /** @type {Map<string, Array<{ ms: number, verdict: string }>>} */ (new Map());
+  for (const e of events) {
+    if (e?.action !== 'review' || !e.meta?.verdict || !e.item || e.item === '?') continue;
+    const ms = Date.parse(e.t);
+    if (!Number.isFinite(ms)) continue;
+    const key = `${e.project ?? ''}\0${e.item}`;
+    const list = byItem.get(key);
+    if (list) list.push({ ms, verdict: String(e.meta.verdict) });
+    else byItem.set(key, [{ ms, verdict: String(e.meta.verdict) }]);
+  }
+  const byWeek = /** @type {Map<string, { firstPass: number, rounds: number[] }>} */ (new Map());
+  for (const list of byItem.values()) {
+    list.sort((a, b) => a.ms - b.ms);
+    const w = isoWeek(new Date(list[0].ms));
+    let g = byWeek.get(w);
+    if (!g) byWeek.set(w, g = { firstPass: 0, rounds: [] });
+    if (list[0].verdict === 'APPROVE') g.firstPass++;
+    g.rounds.push(list.length);
+  }
+  const out = [];
+  for (const [week, g] of [...byWeek].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    const n = g.rounds.length;
+    out.push(
+      { period: week, suffix: 'first-pass-approval', value: share(g.firstPass, n), n, unit: 'share' },
+      { period: week, suffix: 'rounds-median', value: median(g.rounds), n, unit: 'rounds' },
+      { period: week, suffix: 'rounds-p95', value: percentile(g.rounds, 0.95), n, unit: 'rounds' },
+    );
+  }
+  return out;
+}
+
+export default {
+  id: 'review-first-pass-and-rounds',
+  row: 'orchestrate / High quality',
+  inputs: { kinds: {}, forever: ['action-ledger'] },
+  window: 'week',
+  unit: 'share',
+  compute,
+  cases: [{
+    now: 0,
+    rows: {},
+    forever: {
+      'action-ledger': [
+        { project: 'p', t: '2026-11-25T10:00:00.000Z', action: 'review', item: 'a', meta: { verdict: 'APPROVE' } },
+        { project: 'p', t: '2026-11-25T11:00:00.000Z', action: 'review', item: 'b', meta: { verdict: 'CHANGES' } },
+        { project: 'p', t: '2026-11-25T12:00:00.000Z', action: 'review', item: 'b', meta: { verdict: 'APPROVE' } },
+      ],
+    },
+    expected: [
+      { id: 'review-first-pass-and-rounds.first-pass-approval', period: '2026-W48', value: 0.5, n: 2, unit: 'share', missing: [] },
+      { id: 'review-first-pass-and-rounds.rounds-median', period: '2026-W48', value: 1.5, n: 2, unit: 'rounds', missing: [] },
+      { id: 'review-first-pass-and-rounds.rounds-p95', period: '2026-W48', value: 2, n: 2, unit: 'rounds', missing: [] },
+    ],
+  }],
+};
