@@ -308,7 +308,7 @@ function cachedWorkerStates(proj, projItems) {
 
 function uiStateSnapshot() {
   const { files } = indexFiles();
-  const syncCache = readSyncCache(BANK);
+  const syncCache = /** @type {Record<string, import('../entity/backlog.mjs').SyncCacheEntry>} */ (readSyncCache(BANK));
   for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(/** @type {(x: string | undefined) => x is string} */ (/** @type {unknown} */ (Boolean))))) {
     const projItems = /** @type {Array<{ id: string, status?: string, todos?: string[], [k: string]: unknown }>} */ (items(p));
     const ws = projItems.some(x => x.status === 'running' || x.status === 'review') ? cachedWorkerStates(p, projItems) : null;

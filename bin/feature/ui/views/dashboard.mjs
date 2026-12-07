@@ -298,11 +298,12 @@ function formatPushToGreen(pushAt, greenAt) {
  */
 function tasksLiveScreen({ state, drawQueue }) {
   const pjv = ui.$('pj')?.value || '';
+  /** @param {UiFile} f @returns {number} */
+  const ciRank = (f) => { const row = f.ci?.state ? CI_DISPLAY[f.ci.state] : undefined; return row ? row[2] : 4; };
   const openPrs = ui.S.files
     .filter((f) => (!pjv || sc(f) === pjv) && f.pr != null && f.state !== 'done' && !f.doneDate && (f.state === 'in review' || f.ci != null))
     .sort((a, b) => {
-      const ra = (a.ci?.state && CI_DISPLAY[a.ci.state]?.[2]) ?? 4;
-      const rb = (b.ci?.state && CI_DISPLAY[b.ci.state]?.[2]) ?? 4;
+      const ra = ciRank(a), rb = ciRank(b);
       return ra !== rb ? ra - rb : (a.pr || 0) - (b.pr || 0);
     });
 
@@ -363,7 +364,7 @@ function tasksLiveScreen({ state, drawQueue }) {
   return { say, html: kpis + pHtml };
 }
 
-registerScreen('live', 'tasks', tasksLiveScreen);
+registerScreen('live', 'tasks', /** @type {import('../core/dashboard-shell.mjs').ScreenRenderer} */ (tasksLiveScreen));
 
 function bindTooltip() {
   if (tipBound || !document.body || !document.addEventListener) return;
