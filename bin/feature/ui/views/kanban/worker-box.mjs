@@ -12,6 +12,7 @@ import {
 
 /**
  * @typedef {{
+ *   dispatchId?: string,
  *   isRetry?: boolean,
  *   isSubagent?: boolean,
  *   state?: string,
