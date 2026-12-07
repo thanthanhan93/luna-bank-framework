@@ -43,7 +43,9 @@ import {
  * }} WorkerLead
  */
 
+/** @type {Record<string, string>} */
 const CLI_CLASSES = { claude: 'cli-claude', opencode: 'cli-opencode', agy: 'cli-agy' };
+/** @type {Record<string, string>} */
 const ROLE_CLASSES = { lead: 'role-lead', implementer: 'role-implementer', reviewer: 'role-reviewer', researcher: 'role-researcher', dumbee: 'role-dumbee' };
 
 /** @param {string | undefined} cli */

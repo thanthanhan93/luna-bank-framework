@@ -483,6 +483,7 @@ fi
 exit 1
 `, { mode: 0o755 });
   const retryEnv = { ...env, PATH: `${binDir}:${/** @type {NodeJS.ProcessEnv} */ (env).PATH || ''}` };
+  /** @param {string} task @param {string} retryOf @param {string} dispatchId */
   const start = (task, retryOf, dispatchId) => runHook('claude', {
     hook_event_name: 'PostToolUse',
     session_id: 'disp-retry-role',
