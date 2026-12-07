@@ -11,7 +11,7 @@ const VAR_REF_RE = /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/
 
 /** @typedef {{ argv: string[], heredoc: string | null, op: string }} BashSegment */
 /** @typedef {{ name: string, args: Record<string, any>, exit: number | null, at: string | null, output?: string, afterTurn?: number }} NormalizedToolCall */
-/** @typedef {{ text: string, at: string | null }} NormalizedOwnerTurn */
+/** @typedef {{ text: string, at: string | null, assistantPrompt?: string }} NormalizedOwnerTurn */
 /** @typedef {{ cli: string, role: string | null, sessionId: string, transcriptPath: string | null, toolCalls: NormalizedToolCall[], ownerTurns: NormalizedOwnerTurn[] }} NormalizedSession */
 
 /** @param {string} raw */
@@ -101,6 +101,7 @@ export function normalizeRecords(entry, records) {
   const ownerTurns = [];
   /** @type {Map<string, number>} */
   const byToolId = new Map();
+  let pendingAssistant = '';
 
   for (const o of records) {
     if (!o || o._sub) continue;
@@ -124,9 +125,15 @@ export function normalizeRecords(entry, records) {
       }
     }
 
-    if (o.type === 'user' && !o.isMeta && !o._noise && !hasToolResult(content)) {
+    if (o.type === 'assistant' && !o.isMeta && !o._noise) {
+      const aText = extractText(content);
+      if (aText.trim()) pendingAssistant = pendingAssistant ? `${pendingAssistant}\n${aText}` : aText;
+    } else if (o.type === 'user' && !o.isMeta && !o._noise && !hasToolResult(content)) {
       const text = extractText(content);
-      if (text.trim()) ownerTurns.push({ text, at });
+      if (text.trim()) {
+        ownerTurns.push(pendingAssistant ? { text, at, assistantPrompt: pendingAssistant } : { text, at });
+        pendingAssistant = '';
+      }
     }
   }
 

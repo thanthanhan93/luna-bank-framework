@@ -528,7 +528,7 @@ function summarizePeriodValue(meta, rows, period) {
     const checked = valid.filter(r => r.id.startsWith(`${meta.id}.checked.`));
     const violations = valid.filter(r => !r.id.startsWith(`${meta.id}.checked.`));
     if (!checked.length && !violations.length) return { value: null, n: 0 };
-    const violSum = violations.reduce((s, r) => s + r.value, 0);
+    const violSum = violations.filter(r => r.covers?.reportCard === true).reduce((s, r) => s + r.value, 0);
     const checkedSum = checked.reduce((s, r) => s + r.value, 0);
     return { value: violSum, n: checked.length ? checkedSum : totalN };
   }
