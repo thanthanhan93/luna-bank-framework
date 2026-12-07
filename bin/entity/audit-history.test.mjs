@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
 import { HISTORY_REL, appendRows, readHistory, migrateAudit, migrateRoleInvariantKeys, shiftWeek, judgeDir, isoWeek, lastEndedWeek, weekBounds, lastSnapshotAt } from './audit-history.mjs';
@@ -227,4 +227,25 @@ test('migrateRoleInvariantKeys rewrites legacy unprefixed keys, dedupes duplicat
     { kind: 'role-invariants', week: '2026-W48', role: 'lead', cli: 'claude', session: 's1', invariant: 'L1', evidence: 0 },
   ], NOW);
   assert.deepEqual(appended, []);
+  assert.deepEqual(readdirSync(join(b, AUDIT_DIR)).filter(f => f.startsWith('.tmp-')), []);
+});
+
+test('migrateRoleInvariantKeys replaces history atomically and cleans up temp file on write or rename failure', () => {
+  const legacy = JSON.stringify({ v: 1, kind: 'role-invariants', key: 'lead|claude|s1|checked', week: '2026-W48', at: '2026-11-26T00:00:00.000Z', role: 'lead', cli: 'claude', session: 's1', checked: true }) + '\n';
+
+  const bWrite = tmp();
+  put(bWrite, HISTORY_REL, legacy);
+  assert.throws(() => migrateRoleInvariantKeys(bWrite, {
+    writeFn: (p, data) => { writeFileSync(p, String(data).slice(0, 10)); throw new Error('disk full'); },
+  }), /disk full/);
+  assert.equal(readFileSync(join(bWrite, HISTORY_REL), 'utf8'), legacy);
+  assert.deepEqual(readdirSync(join(bWrite, AUDIT_DIR)).filter(f => f.startsWith('.tmp-')), []);
+
+  const bRename = tmp();
+  put(bRename, HISTORY_REL, legacy);
+  assert.throws(() => migrateRoleInvariantKeys(bRename, {
+    renameFn: () => { throw new Error('rename failed'); },
+  }), /rename failed/);
+  assert.equal(readFileSync(join(bRename, HISTORY_REL), 'utf8'), legacy);
+  assert.deepEqual(readdirSync(join(bRename, AUDIT_DIR)).filter(f => f.startsWith('.tmp-')), []);
 });

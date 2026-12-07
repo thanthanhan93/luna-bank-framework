@@ -1,5 +1,6 @@
 // Audit history entity: the one owner of the history file `audit/history.jsonl` (audit spec R6), its week key and the row append/read.
-import { appendFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { appendFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { WORK_DIR, AUDIT_DIR } from './layers.mjs';
 import { KIND_TABLE, checkRow } from './audit-kinds.mjs';
@@ -107,8 +108,29 @@ export function appendRows(bank, rows, now = new Date()) {
   return out;
 }
 
-/** @param {string} bank */
-export function migrateRoleInvariantKeys(bank) {
+/**
+ * @param {string} file
+ * @param {string} content
+ * @param {{ writeFn?: typeof writeFileSync, renameFn?: typeof renameSync, unlinkFn?: typeof unlinkSync }} [ops]
+ */
+function writeAtomic(file, content, { writeFn = writeFileSync, renameFn = renameSync, unlinkFn = unlinkSync } = {}) {
+  const dir = dirname(file);
+  mkdirSync(dir, { recursive: true });
+  const tmp = join(dir, `.tmp-${process.pid}-${randomUUID()}`);
+  try {
+    writeFn(tmp, content);
+    renameFn(tmp, file);
+  } catch (e) {
+    try { unlinkFn(tmp); } catch {}
+    throw e;
+  }
+}
+
+/**
+ * @param {string} bank
+ * @param {{ writeFn?: typeof writeFileSync, renameFn?: typeof renameSync, unlinkFn?: typeof unlinkSync }} [ops]
+ */
+export function migrateRoleInvariantKeys(bank, ops = {}) {
   const file = historyPath(bank);
   if (!existsSync(file)) return 0;
   const raw = readFileSync(file, 'utf8');
@@ -132,7 +154,7 @@ export function migrateRoleInvariantKeys(bank) {
     }
     keep.push(l);
   }
-  if (changed > 0) writeFileSync(file, keep.join('\n') + (keep.length ? '\n' : ''));
+  if (changed > 0) writeAtomic(file, keep.join('\n') + (keep.length ? '\n' : ''), ops);
   return changed;
 }
 
