@@ -45,6 +45,7 @@ Git-tracked (`bank:`) vs machine-local (`bank:.cache/`, self-gitignored) split s
 | `bank:.cache/curate/bg.log`, `bg-skip.json`, `bg-off` | `bin/feature/curate/bg.mjs`, `bin/feature/curate/drive.mjs` | `bg.mjs`, `context.mjs` (`bg-skip.json` notice) | none (background curate control & log) |
 | `bank:.cache/sweep-seen` | `bin/feature/log-sweep.mjs` | `bin/feature/log-sweep.mjs` | none (dedup marker for swept transcripts) |
 | `bank:.cache/backlog-sync.json` | `writeSyncCache()` (`bin/entity/cache.mjs`) from `bin/feature/backlog-sync.mjs` | `readSyncCache()` (`bin/feature/backlog-sync.mjs`) | none (GitHub PR/branch sync cache) |
+| `bank:.cache/orca-dispatch-errors.json` | `collect()` (`bin/feature/audit/collect/orca-dispatch-error.mjs`) | `bin/feature/audit/collect/orca-dispatch-error.mjs` | none (terminal `orca worker-show` error cache; served via `/api/orca-errors`) |
 | `bank:.cache/context-off`, `.cache/context-off-subagent` | `bin/entity/context-switch.mjs` (`bank context off\|on`) | `bin/entity/context-switch.mjs` | none (context injection toggle flags) |
 
 ## File naming
