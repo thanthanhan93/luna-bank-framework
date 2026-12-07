@@ -102,7 +102,11 @@ test('workerBoxEl renders collapsed summary, alert state, retry indentation, loc
   const hdr = box.querySelector('.wbox-hdr');
   assert.equal(hdr.classList.contains('is-alert'), true, 'failed child marks box alert');
   assert.equal(hdr.getAttribute('aria-expanded'), 'false');
-  assert.match(hdr.textAll(), /claude lead ● running · 2\/3 · live 2m/);
+  assert.match(hdr.textAll().replace(/\s+/g, ' '), /claude lead ● running · 2\/3 · live 2m/);
+  const hdrCli = hdr.querySelector('.w-cli');
+  const hdrRole = hdr.querySelector('.w-role');
+  assert.equal(hdrCli.classList.contains('cli-claude'), true, 'header cli gets cli colour class');
+  assert.equal(hdrRole.classList.contains('role-lead'), true, 'header role gets role colour class');
 
   let hdrStopped = false;
   hdr.onclick({ stopPropagation() { hdrStopped = true; } });
@@ -116,6 +120,9 @@ test('workerBoxEl renders collapsed summary, alert state, retry indentation, loc
 
   const rows = box.querySelectorAll('.wrow');
   assert.equal(rows.length, 3);
+  assert.equal(rows[0].querySelector('.w-cli').classList.contains('cli-agy'), true, 'row cli gets cli colour class');
+  assert.equal(rows[0].querySelector('.w-role').classList.contains('role-researcher'), true, 'row role gets role colour class');
+  assert.equal(rows[1].querySelector('.w-role').classList.contains('role-implementer'), true);
   assert.equal(rows[0].querySelector('.w-ok')?.textContent, '✓ ok');
   assert.match(rows[0].querySelector('.w-model')?.querySelector('.pop')?.textAll() || '', /gemini-4-hydrogen-medium/);
   assert.equal(rows[0].querySelector('.w-t')?.textContent, `${formatLocalHHMM(startedAt)} · 1m`);
@@ -190,4 +197,30 @@ test('workerBoxEl renders is-subagent class and in-session mark only on subagent
   assert.equal(rows[0].querySelector('.w-sub'), null);
   assert.equal(rows[1].classList.contains('is-subagent'), true);
   assert.equal(rows[1].querySelector('.w-sub')?.textContent, 'in-session');
+});
+
+test('workerBoxEl shows the yellow retry pill only on a retried lead box header, with tooltip naming the old dispatch', () => {
+  kb.openWorkerBoxes = new Set();
+  const startedAt = '2026-12-07T10:00:00.000Z';
+  const lead = {
+    cli: 'opencode',
+    role: 'lead',
+    state: 'failed',
+    dispatchId: 'ctx_retry_new',
+    retryOfDispatchId: 'ctx_c9a8fe85f080',
+    n: 1,
+    m: 1,
+    rows: [
+      { num: '1.', cli: 'opencode', role: 'lead', state: 'failed', isRetry: true, startedAt, runMs: 30_000 },
+    ],
+  };
+
+  const box = /** @type {any} */ (workerBoxEl(lead, 'work/p/backlog/retry.md'));
+  const pill = box.querySelector('.wbox-hdr-txt').querySelector('.retry-sym');
+  assert.ok(pill, 'retried lead box header shows .retry-sym');
+  assert.equal(pill.textContent, 'retry');
+  assert.equal(pill.title, 'retry c\u1ee7a ctx_c9a8fe85f080');
+
+  const plain = /** @type {any} */ (workerBoxEl({ ...lead, retryOfDispatchId: null }, 'work/p/backlog/fresh.md'));
+  assert.equal(plain.querySelector('.wbox-hdr-txt').querySelector('.retry-sym'), null, 'fresh lead box has no retry pill');
 });

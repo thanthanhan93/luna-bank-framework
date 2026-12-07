@@ -3011,7 +3011,7 @@ exit 1
     assert.ok(summary.classList.contains('is-alert'), 'red class per lead.red');
     assert.ok(summary.querySelector('.wbox-hdr-txt'), 'header text uses nowrap/ellipsis span');
     assert.equal(summary.getAttribute('aria-expanded'), 'false');
-    assert.match(summary.textAll(), /claude lead ● running · 3\/4 · live /);
+    assert.match(summary.textAll().replace(/\s+/g, ' '), /claude lead ● running · 3\/4 · live /);
 
     const hashBefore = dom.location.hash;
     summary.click();

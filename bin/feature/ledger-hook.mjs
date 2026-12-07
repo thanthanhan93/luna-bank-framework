@@ -40,11 +40,11 @@ function normalizeRole(raw) {
 }
 
 /** @param {unknown} specText */
-function roleFromSpec(specText) {
+export function roleFromSpec(specText) {
   const s = String(specText ?? '');
+  if (/prompts\/commands\/lead\/SKILL\.md/i.test(s) || /^[ \t]*\/lead[ \t]+[a-z0-9][a-z0-9_-]*/im.test(s)) return 'lead';
   const m = s.match(/prompts\/agents\/([a-z0-9-]+)\.md/i);
   if (m) return normalizeRole(m[1]);
-  if (/prompts\/commands\/lead\/SKILL\.md/i.test(s) || /^[ \t]*\/lead[ \t]+[a-z0-9][a-z0-9_-]*/im.test(s)) return 'lead';
   return '?';
 }
 
@@ -196,7 +196,7 @@ function handleSubagentDispatch(event, { bank, cwd, env, cli }) {
  * @param {{ needSpec?: boolean, taskCache?: Map<string, { terminal: string | null, spec: string }> }} [opts]
  * @returns {{ terminal: string | null, spec: string }}
  */
-function lookupOrcaWorker(dispatchId, env, { needSpec = false, taskCache } = {}) {
+export function lookupOrcaWorker(dispatchId, env, { needSpec = false, taskCache } = {}) {
   if (!dispatchId) return { terminal: null, spec: '' };
   const cached = taskCache?.get(dispatchId);
   if (cached && (!needSpec || cached.spec)) return cached;
@@ -276,7 +276,9 @@ function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, 
     }
   }
   const baseRole = roleFromSpec(specText);
-  const needSpec = baseRole === '?' && Boolean((specFile && specFile !== '-' && !specText) || specText.includes('$'));
+  const specOnCommand = Boolean(specText) || Boolean(specFile);
+  const specUnresolved = Boolean((specFile && specFile !== '-' && !specText) || specText.includes('$'));
+  const needSpec = baseRole === '?' && (!specOnCommand || specUnresolved);
   const targetDir = wtPath && existsSync(wtPath) ? wtPath : cwd;
   const br = branch(targetDir) || undefined;
   const proj = project(targetDir);
