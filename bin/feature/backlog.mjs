@@ -98,7 +98,7 @@ async function listVerb(/** @type {BacklogCtx} */ X) {
   const all = items(X.proj);
   all.sort(byTaken);
   const { workerStates, workerFlags } = await import('./worker-state.mjs');
-  const ws = workerStates(X.proj, { items: all });
+  const ws = await workerStates(X.proj, { items: all });
   const openIds = new Set(all.map(x => x.id));
   for (const x of all) {
     const wf = ws ? workerFlags(ws.get(x.id) ?? { leads: [] }, x.status) : [];

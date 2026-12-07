@@ -23,7 +23,8 @@ async function bl(/** @type {string} */ cwd, /** @type {string[]} */ ...args) {
   console.log = (...a) => { stdout += a.map(String).join(' ') + '\n'; };
   console.error = (...a) => { stderr += a.map(String).join(' ') + '\n'; };
   process.stdout.write = /** @type {typeof process.stdout.write} */ ((chunk, enc, cb) => {
-    stdout += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString();
+    if (typeof chunk !== 'string') return origWrite.call(process.stdout, chunk, /** @type {any} */ (enc), /** @type {any} */ (cb));
+    stdout += chunk;
     if (typeof enc === 'function') /** @type {(err?: Error) => void} */ (enc)(); else cb?.();
     return true;
   });
