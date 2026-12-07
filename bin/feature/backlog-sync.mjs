@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { BANK } from '../infra/roots.mjs';
 import { today } from '../infra/time.mjs';
-import { prsByHead, defaultBranch } from '../infra/gh.mjs';
+import { prsByHead, defaultBranch, prCi } from '../infra/gh.mjs';
 import { parse, setFm } from '../infra/frontmatter.mjs';
 import { items, linkOf, closeItem, okId, isOpen, doneChecker, mutateItem, deriveLane, intentOf } from '../entity/backlog.mjs';
 import { appendAction } from '../entity/action-ledger.mjs';
@@ -25,7 +25,12 @@ export function syncBacklog(/** @type {string} */ proj) {
       const landing = res.prs.filter(p => p.baseRefName === def.name), open = landing.find(p => p.state === 'OPEN');
       const linked = Date.parse(link.linked);
       const merged = landing.filter(p => p.state === 'MERGED' && Date.parse(p.mergedAt) > linked).sort((x, y) => Date.parse(y.mergedAt) - Date.parse(x.mergedAt))[0];
-      if (open) { cache[key] = { pr: open.number, prState: 'OPEN', base: open.baseRefName, at: now, ghOk: true }; continue; }
+      if (open) {
+        const ciRes = prCi(link.checkout, open.number);
+        const ci = ciRes.ok ? { state: ciRes.state, pushAt: ciRes.pushAt, greenAt: ciRes.greenAt, at: now } : undefined;
+        cache[key] = { pr: open.number, prState: 'OPEN', base: open.baseRefName, at: now, ghOk: true, ...(ci ? { ci } : {}) };
+        continue;
+      }
       if (merged) {
         const date = merged.mergedAt.slice(0, 10);
         const res = closeItem(proj, id, /** @type {Parameters<typeof closeItem>[2]} */ (/** @type {unknown} */ ({

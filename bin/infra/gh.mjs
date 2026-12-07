@@ -47,3 +47,47 @@ export const prView = (cwd, number, fields = ['number', 'title', 'headRefName', 
   const j = ghJson(cwd, ['pr', 'view', String(n), '--json', fields.join(',')]);
   return j && typeof j === 'object' && !Array.isArray(j) ? j : null;
 };
+
+/** @typedef {'no-run' | 'failed' | 'pending' | 'green'} CiState */
+
+/** @param {Array<{ status?: string | null, conclusion?: string | null }>} rollup @returns {CiState} */
+const classifyChecks = (rollup) => {
+  if (!rollup.length || rollup.every(c => c.conclusion === 'STARTUP_FAILURE')) return 'no-run';
+  if (rollup.some(c => c.conclusion === 'FAILURE' || c.conclusion === 'TIMED_OUT')) return 'failed';
+  if (rollup.some(c => c.status === 'QUEUED' || c.status === 'IN_PROGRESS' || (c.status && c.status !== 'COMPLETED'))) return 'pending';
+  if (rollup.every(c => c.status === 'COMPLETED' && c.conclusion === 'SUCCESS')) return 'green';
+  return 'failed';
+};
+
+/** @param {string} cwd @param {number} number */
+export const prCi = (cwd, number) => {
+  const n = Number(number);
+  if (!Number.isInteger(n) || n < 1) return { ok: false };
+  const j = ghJson(cwd, ['pr', 'view', String(n), '--json', 'statusCheckRollup,headRefOid,commits']);
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return { ok: false };
+  /** @type {Array<{ name?: string, status?: string | null, conclusion?: string | null, completedAt?: string | null }>} */
+  const rollup = Array.isArray(j.statusCheckRollup) ? j.statusCheckRollup : [];
+  /** @type {Array<{ committedDate?: string | null }>} */
+  const commits = Array.isArray(j.commits) ? j.commits : [];
+  const state = classifyChecks(rollup);
+  const headSha = typeof j.headRefOid === 'string' && j.headRefOid ? j.headRefOid : null;
+  const pushAt = commits.length && typeof commits[commits.length - 1]?.committedDate === 'string'
+    ? /** @type {string} */ (commits[commits.length - 1].committedDate)
+    : null;
+  let greenAt = /** @type {string | null} */ (null);
+  if (state === 'green') {
+    let bestMs = -Infinity;
+    for (const c of rollup) {
+      if (c.conclusion !== 'SUCCESS' || typeof c.completedAt !== 'string') continue;
+      const ms = Date.parse(c.completedAt);
+      if (Number.isFinite(ms) && ms > bestMs) { bestMs = ms; greenAt = c.completedAt; }
+    }
+  }
+  const checks = rollup.map(c => ({
+    name: c.name ?? '',
+    status: c.status ?? null,
+    conclusion: c.conclusion ?? null,
+    completedAt: c.completedAt ?? null,
+  }));
+  return { ok: true, state, checks, headSha, pushAt, greenAt };
+};

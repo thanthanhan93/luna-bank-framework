@@ -237,6 +237,36 @@ test('dashboard shell renders 8-topic rail, Live|Audit lens switch preserving to
   assert.deepEqual(auditPers, ['Daily', 'Weekly', 'Monthly']);
 });
 
+test('tasks live screen lists open PRs with icon+word CI state, distinct no-run vs failed, grain, Helps-you popover, and push-to-green', () => {
+  ui.S = {
+    bank: '/bank',
+    files: [
+      { p: 'work/p/backlog/a.md', dir: 'work/p/backlog', key: 'LBF-1', title: 'Green PR', state: 'in review', pr: 101, ci: { state: 'green', pushAt: '2026-12-07T10:00:00Z', greenAt: '2026-12-07T10:04:00Z', at: '2026-12-07T10:04:05Z' } },
+      { p: 'work/p/backlog/b.md', dir: 'work/p/backlog', key: 'LBF-2', title: 'Failed PR', state: 'in review', pr: 102, ci: { state: 'failed', pushAt: '2026-12-07T10:00:00Z', greenAt: null, at: '2026-12-07T10:02:00Z' } },
+      { p: 'work/p/backlog/c.md', dir: 'work/p/backlog', key: 'LBF-3', title: 'No run PR', state: 'in review', pr: 103, ci: { state: 'no-run', pushAt: '2026-12-07T10:00:00Z', greenAt: null, at: '2026-12-07T10:01:00Z' } },
+      { p: 'work/p/backlog/d.md', dir: 'work/p/backlog', key: 'LBF-4', title: 'Pending PR', state: 'in review', pr: 104, ci: { state: 'pending', pushAt: '2026-12-07T10:00:00Z', greenAt: null, at: '2026-12-07T10:01:00Z' } },
+      { p: 'work/p/backlog/done/e-2026-12-07.md', dir: 'work/p/backlog/done', key: 'LBF-5', title: 'Done PR', state: 'done', doneDate: '2026-12-07', pr: 105 },
+    ],
+    trash: [],
+    kinds: ['work'],
+  };
+  byId.get('pj').value = '';
+  setDashRoute('live', 'tasks');
+  dash();
+
+  const root = byId.get('r').children[0];
+  const html = root.querySelector('.mon-grid')?.innerHTML || '';
+  assert.match(html, /id="p-tasks-live-ci"/);
+  assert.match(html, /data-tip="Helps you: /);
+  assert.match(html, /Grain: State/);
+  assert.match(html, /<span class="stb st-ok">✓ green<\/span>/);
+  assert.match(html, /<span class="stb st-act">✖ failed<\/span>/);
+  assert.match(html, /<span class="stb st-none">○ no run<\/span>/);
+  assert.match(html, /<span class="stb st-watch">▲ pending<\/span>/);
+  assert.match(html, /4m/);
+  assert.doesNotMatch(html, /#105/);
+});
+
 test('dash redraws chart panels when container resizes and disconnects previous observer on rerender', () => {
   /** @type {Array<{ cb: () => void, observed: unknown[], disconnected: boolean }>} */
   const observers = [];

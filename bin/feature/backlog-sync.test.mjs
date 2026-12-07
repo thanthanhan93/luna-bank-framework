@@ -16,7 +16,7 @@ const fakeGh = () => {
   writeFileSync(join(bin, 'gh'), [
     '#!/bin/sh',
     'echo "$PWD $@" >> "$GH_LOG"',
-    'if [ "$1" = pr ]; then printf "%s" "$GH_PR"; else printf "%s" "$GH_REPO"; fi',
+    'if [ "$1" = pr ] && [ "$2" = view ] && [ -n "$GH_PR_VIEW" ]; then printf "%s" "$GH_PR_VIEW"; elif [ "$1" = pr ]; then printf "%s" "$GH_PR"; else printf "%s" "$GH_REPO"; fi',
     'exit "${GH_RC:-0}"',
     '',
   ].join('\n'));
@@ -65,6 +65,7 @@ const sync = (/** @type {ReturnType<typeof setup>} */ s, extra = {}) => {
     GH_LOG: s.log,
     GH_REPO: JSON.stringify({ defaultBranchRef: { name: 'main' } }),
     GH_PR: undefined,
+    GH_PR_VIEW: undefined,
     GH_RC: undefined,
     ...extra,
   };
@@ -354,4 +355,30 @@ test('sync: writes one merge ledger line on merged PR and none when no merge', (
   assert.equal(merges[0].item, 'a');
   assert.equal(merges[0].branch, 'feat-s');
   assert.equal(merges[0].detail, 'PR 7 merged 2026-11-05');
+});
+
+test('sync: writes ci status on OPEN PR cache entry and omits ci when prCi fails', () => {
+  const s = setup();
+  const viewGreen = JSON.stringify({
+    headRefOid: 'deadbeef',
+    commits: [{ committedDate: '2026-12-07T10:00:00Z' }],
+    statusCheckRollup: [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS', completedAt: '2026-12-07T10:03:00Z' }],
+  });
+  sync(s, { GH_PR: JSON.stringify([pr(9, 'OPEN')]), GH_PR_VIEW: viewGreen });
+  const e = cacheOf(s)['p/a'];
+  assert.equal(e.pr, 9);
+  assert.equal(e.prState, 'OPEN');
+  assert.equal(e.ghOk, true);
+  assert.equal(e.ci.state, 'green');
+  assert.equal(e.ci.pushAt, '2026-12-07T10:00:00Z');
+  assert.equal(e.ci.greenAt, '2026-12-07T10:03:00Z');
+  assert.equal(typeof e.ci.at, 'string');
+
+  const s2 = setup();
+  sync(s2, { GH_PR: JSON.stringify([pr(9, 'OPEN')]), GH_PR_VIEW: 'not-json' });
+  const e2 = cacheOf(s2)['p/a'];
+  assert.equal(e2.pr, 9);
+  assert.equal(e2.prState, 'OPEN');
+  assert.equal(e2.ghOk, true);
+  assert.equal('ci' in e2, false);
 });
