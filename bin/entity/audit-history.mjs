@@ -108,6 +108,35 @@ export function appendRows(bank, rows, now = new Date()) {
 }
 
 /** @param {string} bank */
+export function migrateRoleInvariantKeys(bank) {
+  const file = historyPath(bank);
+  if (!existsSync(file)) return 0;
+  const raw = readFileSync(file, 'utf8');
+  if (!raw.includes('"role-invariants"')) return 0;
+  let changed = 0;
+  const seen = new Set();
+  const keep = [];
+  for (const l of raw.split('\n')) {
+    if (!l.trim()) continue;
+    let o = null;
+    try { o = JSON.parse(l); } catch (e) { console.error(`bank: ${file}: malformed line kept: ${/** @type {Error} */ (e).message}`); }
+    if (o && typeof o === 'object' && o.kind === 'role-invariants' && typeof o.week === 'string' && o.week) {
+      const canonical = KIND_TABLE['role-invariants'].key(o);
+      if (seen.has(canonical)) { changed++; continue; }
+      seen.add(canonical);
+      if (o.key !== canonical) {
+        changed++;
+        keep.push(JSON.stringify({ ...o, key: canonical }));
+        continue;
+      }
+    }
+    keep.push(l);
+  }
+  if (changed > 0) writeFileSync(file, keep.join('\n') + (keep.length ? '\n' : ''));
+  return changed;
+}
+
+/** @param {string} bank */
 export function migrateAudit(bank) {
   const res = { moved: /** @type {string[]} */ ([]), merged: 0 };
   try {

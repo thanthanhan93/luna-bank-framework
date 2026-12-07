@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { tmp } from '../../../testkit.mjs';
 import { writeDispatcherRegistration, writeRoleEntry, writeSessionHandle } from '../../../entity/role-map.mjs';
+import { HISTORY_REL, appendRows, migrateRoleInvariantKeys, readHistory } from '../../../entity/audit-history.mjs';
 import { KIND_TABLE } from '../../../entity/audit-kinds.mjs';
+import roleInvariantsMeasure from '../measure/role-invariants.mjs';
+import { runMeasure } from '../measure-run.mjs';
 import collector from './role-invariants.mjs';
 
 /** @param {string} agyRoot @param {Array<{ id: string, parent?: string, title?: string, agentName?: string }>} rows */
@@ -108,6 +111,30 @@ test('role-invariants collector walks mapped transcripts, normalizes, runs role 
     agyRoot,
   });
   assert.deepEqual(rerun, []);
+
+  const legacyRows = rows.map(r => ({
+    v: 1,
+    ...r,
+    key: r.invariant ? `${r.role}|${r.cli}|${r.session}|${r.invariant}|${r.evidence ?? 0}` : `${r.role}|${r.cli}|${r.session}|checked`,
+    at: '2026-11-26T12:00:00.000Z',
+  }));
+  mkdirSync(join(bank, 'audit'), { recursive: true });
+  writeFileSync(join(bank, HISTORY_REL), legacyRows.map(r => JSON.stringify(r)).join('\n') + '\n');
+  assert.equal(migrateRoleInvariantKeys(bank), 3);
+  const migratedHistory = readHistory(bank);
+  const afterMigration = collector.collect({
+    bank,
+    now: Date.parse('2026-12-03T12:00:00.000Z'),
+    history: migratedHistory,
+    claudeRoot,
+    opencodeDb,
+    agyRoot,
+  });
+  assert.deepEqual(afterMigration, []);
+  assert.deepEqual(appendRows(bank, afterMigration, new Date('2026-12-03T12:00:00.000Z')), []);
+  const measured = runMeasure(roleInvariantsMeasure, { 'role-invariants': readHistory(bank) }, { now: Date.parse('2026-12-03T12:00:00.000Z') });
+  const l1 = measured.find(m => m.id === 'role-invariants.lead.L1');
+  assert.equal(l1?.value, 1);
 });
 
 test('role-invariants collector runs dispatcher and brainstormer checks with bank context', () => {
