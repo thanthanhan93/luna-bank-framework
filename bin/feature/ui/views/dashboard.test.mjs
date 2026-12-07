@@ -104,7 +104,7 @@ byId.get('s').value = 'created';
 
 const { ui } = await import('../core/state.mjs');
 const { registerScreen } = await import('../core/dashboard-shell.mjs');
-const { dashItem, checkCard, contextCard, healthRow, dash, init, setDashRoute, getDashState } = await import('./dashboard.mjs');
+const { dashItem, checkCard, contextCard, healthRow, dash, init, setDashRoute, getDashState, setLiveCostData, resetLiveCostData } = await import('./dashboard.mjs');
 
 test('dash renders stats, cards, sections, and triggers injected selectKindTab and input events', async () => {
   ui.S = {
@@ -283,4 +283,127 @@ test('dash redraws chart panels when container resizes and disconnects previous 
   dash();
   assert.equal(observers[0].disconnected, true);
   assert.equal(observers.length, 2);
+});
+
+test('live:cost renders KPI strip, burn chart with running day hollow/dashed, CLI columns, collapsed item x role table, and Today/7d windows', async () => {
+  const now = Date.parse('2026-12-07T15:30:00.000Z');
+  const origApi = ui.api;
+  /** @type {string[]} */
+  const calls = [];
+  ui.api = async (path) => {
+    calls.push(path);
+    return /** @type {Response} */ (/** @type {unknown} */ ({
+      ok: true,
+      json: async () => ({
+        win: path.includes('win=7d') ? '7d' : 'today',
+        now,
+        runningWindowMs: 900000,
+        missing: [],
+        rows: [
+          {
+            session: 's1',
+            cli: 'claude',
+            role: 'implementer',
+            item: 'lbf-138',
+            model: 'claude-sonnet-4-5',
+            tokens: { in: 1000, out: 200, cacheRead: 500, cacheWrite: 0, total: 1700 },
+            usd: 1.5,
+            startedMs: now - 1800000,
+            updatedMs: now - 60000,
+            running: true,
+          },
+          {
+            session: 's2',
+            cli: 'opencode',
+            role: 'unassigned',
+            item: 'unassigned',
+            model: 'openai/gpt-5',
+            tokens: { in: 400, out: 100, cacheRead: 0, cacheWrite: 0, total: 500 },
+            usd: 0.25,
+            startedMs: now - 7200000,
+            updatedMs: now - 3600000,
+            running: false,
+          },
+        ],
+      }),
+    }));
+  };
+
+  try {
+    resetLiveCostData();
+    setDashRoute('live', 'cost');
+    dash();
+    assert.deepEqual(calls, ['/api/live-cost?win=today']);
+    await new Promise((r) => setTimeout(r, 0));
+
+    const root = byId.get('r').children[0];
+    const wins = root.querySelectorAll('button[data-win]').map((/** @type {any} */ b) => b.getAttribute('data-win'));
+    assert.deepEqual(wins, ['today', '7d']);
+
+    const grid = root.querySelector('.mon-grid');
+    assert.match(grid.innerHTML, /Burn rate/);
+    assert.match(grid.innerHTML, /Cost today/);
+    assert.match(grid.innerHTML, /Tokens today/);
+    assert.match(grid.innerHTML, /Cost by CLI/);
+    assert.match(grid.innerHTML, /var\(--c1\)/);
+    assert.match(grid.innerHTML, /var\(--c2\)/);
+    assert.match(grid.innerHTML, /var\(--c3\)/);
+    const burnViz = root.querySelector('[data-v="live-burn"]');
+    assert.match(burnViz.innerHTML, /stroke-dasharray="2 2"/);
+    assert.match(grid.innerHTML, /Helps you:/);
+    assert.match(grid.innerHTML, /Grain: Rollup by window/);
+    assert.match(grid.innerHTML, /<details class="det"><summary>Item × role breakdown \(2\)<\/summary>/);
+    assert.doesNotMatch(grid.innerHTML, /<details class="det" open/);
+    assert.match(grid.innerHTML, /unassigned/);
+
+    setLiveCostData({
+      now,
+      rows: [
+        {
+          session: 's3',
+          cli: 'agy',
+          role: 'lead',
+          item: 'lbf-138',
+          model: 'gemini-4-hydrogen-medium',
+          tokens: { in: 800, out: 100, cacheRead: 100, cacheWrite: 0, total: 1000 },
+          usd: 0.4,
+          startedMs: now - 300000,
+          updatedMs: now - 60000,
+          running: true,
+        },
+      ],
+    }, '7d');
+    getDashState().win = '7d';
+    dash();
+    const grid7 = byId.get('r').children[0].querySelector('.mon-grid');
+    assert.match(grid7.innerHTML, /Daily spend \(USD\)/);
+    assert.match(grid7.innerHTML, /Cost \(7 days\)/);
+
+    setLiveCostData({
+      now,
+      missing: ['router-db'],
+      rows: [
+        {
+          session: 's4',
+          cli: 'claude',
+          role: 'implementer',
+          item: 'lbf-138',
+          model: 'claude-sonnet-4-5',
+          tokens: { in: 500, out: 100, cacheRead: 0, cacheWrite: 0, total: 600 },
+          usd: null,
+          startedMs: now - 300000,
+          updatedMs: now - 60000,
+          running: true,
+        },
+      ],
+    }, 'today');
+    getDashState().win = 'today';
+    dash();
+    const gridNoUsd = byId.get('r').children[0].querySelector('.mon-grid');
+    assert.match(gridNoUsd.innerHTML, /<span class="kl">Burn rate<\/span><span class="kv">–<\/span>/);
+    assert.match(gridNoUsd.innerHTML, /partial \(no router DB\)/);
+  } finally {
+    resetLiveCostData();
+    ui.api = origApi;
+  }
 });
