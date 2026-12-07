@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** @ts-expect-error ESM .js file loaded by opencode */
+const ROOT = fileURLToPath(new URL('../..', 'file://' + realpathSync(fileURLToPath(import.meta.url))));
+/** @ts-expect-error ESM .js file loaded by opencode */
 const SCRIPT = fileURLToPath(new URL('../../bin/bank.mjs', 'file://' + realpathSync(fileURLToPath(import.meta.url))));
 /** @ts-expect-error ESM .js file loaded by opencode */
 const CONFIG_PATH = fileURLToPath(new URL('../../config/defaults.json', 'file://' + realpathSync(fileURLToPath(import.meta.url))));
@@ -50,7 +52,10 @@ const reportError = (cwd, prefix, detail, { event, sid } = {}) => {
     if (event) args.push('--event', event);
     if (sid) args.push('--sid', sid);
     const env = serverEnv('');
-    const c = spawn('node', args, { ...(cwd ? { cwd } : {}), ...(env ? { env } : {}), detached: true, stdio: 'ignore' });
+    let hasProcessCwd = false;
+    try { hasProcessCwd = existsSync(process.cwd()); } catch {}
+    const spawnCwd = cwd && existsSync(cwd) ? cwd : (hasProcessCwd ? undefined : ROOT);
+    const c = spawn('node', args, { ...(spawnCwd ? { cwd: spawnCwd } : {}), ...(env ? { env } : {}), detached: true, stdio: 'ignore' });
     c.on('error', () => {});
     c.unref();
   } catch {}

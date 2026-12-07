@@ -279,3 +279,28 @@ test('opencode marked worker: uses child context and sends agent_id, with top_le
   assert.equal(childExec.agent_id, 'ses_child_a');
   assert.equal('top_level_worker' in childExec, false);
 });
+
+test('reportError: missing session dir still records opencode error signal in MEMORY_BANK', async () => {
+  const bank = t();
+  const gone = join(t(), 'gone');
+  const hooks = {};
+  const errs = [], prev = console.error;
+  console.error = (...a) => errs.push(a.join(' '));
+  try {
+    await withEnv({ MEMORY_BANK: bank }, async () => {
+      const { default: plugin } = /** @type {{ default: { setup: (ctx: Record<string, unknown>) => Promise<void> } }} */ (/** @type {unknown} */ (await import('./bank.js')));
+      await plugin.setup({
+        location: { directory: gone },
+        session: { hook: (n, f) => { hooks[n] = f; }, get: async () => ({ location: { directory: gone } }) },
+        tool: { hook() {} },
+        permission: { hook() {} },
+        event: { subscribe: async function* () {} },
+      });
+      await hooks.context({ sessionID: 'ses_gone_sig', system: [] });
+      const { readSignals } = await import('../../bin/entity/guard-signal.mjs');
+      await pollUntil(() => readSignals(bank).some(r => r.cli === 'opencode' && r.kind === 'error' && r.guard === '-'));
+      const sigs = readSignals(bank).filter(r => r.cli === 'opencode' && r.kind === 'error' && r.guard === '-');
+      assert.ok(sigs.length >= 1, 'expected opencode error signal to land despite missing cwd');
+    });
+  } finally { console.error = prev; }
+});

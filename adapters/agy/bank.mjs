@@ -39,7 +39,10 @@ const reportError = (cwd, prefix, detail, { event, sid } = {}) => {
     const args = [script, 'guard', 'signal', '--cli', 'agy', '--kind', 'error', '--detail', `${prefix} ${msg}`.trim()];
     if (event) args.push('--event', event);
     if (sid) args.push('--sid', sid);
-    const c = spawn(process.execPath, args, { ...(cwd ? { cwd } : {}), detached: true, stdio: 'ignore' });
+    let hasProcessCwd = false;
+    try { hasProcessCwd = existsSync(process.cwd()); } catch {}
+    const spawnCwd = cwd && existsSync(cwd) ? cwd : (hasProcessCwd ? undefined : root);
+    const c = spawn(process.execPath, args, { ...(spawnCwd ? { cwd: spawnCwd } : {}), detached: true, stdio: 'ignore' });
     c.on('error', () => {});
     c.unref();
   } catch {}

@@ -32,9 +32,9 @@ const MOMENT_TO_EVENT = {
 
 /** @type {Record<string, Record<string, string[] | null>>} */
 const EXPECTED_TRACES = {
-  SessionStart: { claude: ['guard'], opencode: ['guard'], agy: ['guard'] },
+  SessionStart: { claude: [], opencode: [], agy: [] },
   UserPromptSubmit: { claude: ['guard'], opencode: ['guard'], agy: ['guard'] },
-  PreToolUse: { claude: ['guard', 'ledger'], opencode: ['guard', 'ledger'], agy: ['guard', 'ledger'] },
+  PreToolUse: { claude: ['guard'], opencode: ['guard'], agy: ['guard'] },
   PostToolUse: { claude: ['guard', 'ledger'], opencode: ['guard', 'ledger'], agy: ['guard', 'ledger'] },
   SubagentStart: { claude: ['guard', 'ledger'], opencode: ['guard'], agy: null },
   SubagentStop: { claude: ['ledger'], opencode: ['ledger'], agy: ['ledger'] },
@@ -53,7 +53,7 @@ const newer = (a, b) => (!a ? b : !b ? a : a > b ? a : b);
 function cliFromTranscript(transcriptLine) {
   if (transcriptLine.includes('opencode session export')) return 'opencode';
   if (transcriptLine.includes('antigravity-cli') || /\bagy\b/.test(transcriptLine)) return 'agy';
-  if (transcriptLine.includes('.claude')) return 'claude';
+  if (transcriptLine.includes('.claude') || transcriptLine.includes('claude-profiles')) return 'claude';
   return '';
 }
 
@@ -120,16 +120,16 @@ function collectLedger(bank, traceTs) {
     try { rows = readActions({ project: proj, bank }); } catch { continue; }
     for (const row of rows) {
       if (!CLIS.includes(row.cli) || typeof row.t !== 'string') continue;
+      const via = row.meta?.via ?? (typeof row.detail === 'string' && row.detail.includes('via=orca') ? 'orca' : (typeof row.detail === 'string' && row.detail.includes('via=subagent') ? 'subagent' : ''));
       const evs = [];
       if (row.action === 'dispatch') {
+        if (via === 'orca') continue;
         evs.push('PostToolUse');
-        if (typeof row.detail === 'string' && row.detail.includes('via=orca')) evs.push('PreToolUse');
+        if (via === 'subagent') evs.push('SubagentStart');
       } else if (row.action === 'pr:open') {
         evs.push('PostToolUse');
-      } else if (row.action === 'subagent:start') {
-        evs.push('SubagentStart');
       } else if (row.action === 'unit:done' || row.action === 'review') {
-        evs.push('SubagentStop');
+        evs.push(via === 'orca' ? 'PostToolUse' : 'SubagentStop');
       }
       for (const ev of evs) {
         const key = `${row.cli}|${ev}|ledger`;
@@ -147,26 +147,28 @@ function collectStubs(bank, traceTs) {
   const workDir = join(bank, 'work');
   for (const proj of dirs(workDir)) {
     const logDir = join(workDir, proj, 'log');
-    if (!existsSync(logDir)) continue;
-    for (const f of mds(logDir)) {
-      if (!isStub(f)) continue;
-      const full = join(logDir, f);
-      let text = '';
-      try { text = readFileSync(full, 'utf8').slice(0, 1024); } catch { continue; }
-      const evMatch = text.match(/^# Log stub \(([^)]+)\):/m);
-      const trMatch = text.match(/^transcript:\s*(.+)$/m);
-      if (!evMatch || !trMatch) continue;
-      const ev = stubHookEvent(evMatch[1]);
-      const cli = cliFromTranscript(trMatch[1]);
-      if (!ev || !cli) continue;
-      const closedMatch = text.match(/^closed:\s*(.+)$/m);
-      const startedMatch = text.match(/^started:\s*(.+)$/m);
-      let ts = (closedMatch?.[1] ?? startedMatch?.[1] ?? '').trim();
-      if (!ts || Number.isNaN(Date.parse(ts))) {
-        try { ts = statSync(full).mtime.toISOString(); } catch { continue; }
+    for (const dir of [logDir, join(logDir, 'archive')]) {
+      if (!existsSync(dir)) continue;
+      for (const f of mds(dir)) {
+        if (!isStub(f)) continue;
+        const full = join(dir, f);
+        let text = '';
+        try { text = readFileSync(full, 'utf8').slice(0, 1024); } catch { continue; }
+        const evMatch = text.match(/^# Log stub \(([^)]+)\):/m);
+        const trMatch = text.match(/^transcript:\s*(.+)$/m);
+        if (!evMatch || !trMatch) continue;
+        const ev = stubHookEvent(evMatch[1]);
+        const cli = cliFromTranscript(trMatch[1]);
+        if (!ev || !cli) continue;
+        const closedMatch = text.match(/^closed:\s*(.+)$/m);
+        const startedMatch = text.match(/^started:\s*(.+)$/m);
+        let ts = (closedMatch?.[1] ?? startedMatch?.[1] ?? '').trim();
+        if (!ts || Number.isNaN(Date.parse(ts))) {
+          try { ts = statSync(full).mtime.toISOString(); } catch { continue; }
+        }
+        const key = `${cli}|${ev}|stub`;
+        traceTs.set(key, newer(traceTs.get(key) ?? '', ts));
       }
-      const key = `${cli}|${ev}|stub`;
-      traceTs.set(key, newer(traceTs.get(key) ?? '', ts));
     }
   }
 }

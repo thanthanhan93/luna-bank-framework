@@ -367,3 +367,23 @@ test('bank.mjs hook command with TTY stdin prints usage to stderr and exits 2', 
     assert.equal(res.err, `usage: bank ${cmd} (reads JSON from stdin)\n`, cmd);
   }
 });
+
+test('bank guard signal records adapter error signal end-to-end and surfaces in adapterStatus', async () => {
+  const b = mkbank();
+  const r = run(b, b, 'guard', 'signal', '--cli', 'agy', '--kind', 'error', '--event', 'PreToolUse', '--sid', 'conv-e2e', '--detail', 'bank: timeout');
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, '');
+  const { readSignals } = await import('./entity/guard-signal.mjs');
+  const recs = readSignals(b);
+  assert.equal(recs.length, 1);
+  assert.equal(recs[0].cli, 'agy');
+  assert.equal(recs[0].kind, 'error');
+  assert.equal(recs[0].guard, '-');
+  assert.equal(recs[0].event, 'PreToolUse');
+  assert.equal(recs[0].detail, 'bank: timeout');
+  const { adapterStatus } = await import('./feature/adapter-status.mjs');
+  const st = adapterStatus(b, { now: new Date(Date.parse(recs[0].ts) + 1000) });
+  assert.equal(st.errors.total, 1);
+  assert.equal(st.errors.byCli.agy, 1);
+  assert.equal(st.errors.recent[0].detail, 'bank: timeout');
+});
