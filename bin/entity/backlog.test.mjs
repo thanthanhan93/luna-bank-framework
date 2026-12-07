@@ -827,6 +827,10 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   put(b3, 'work/p/backlog/h.md', '# H\n');
   put(b3, 'work/p/backlog/h.claim', 'HEAD\n');
   put(b3, 'work/p/backlog/unclaimed.md', '# Unclaimed\n');
+  put(b3, 'work/p/backlog/par.md', '# Par\nIntent: goal\n');
+  put(b3, 'work/p/backlog/kid.md', '# Kid\nIntent: k\nParent: par\n');
+  put(b3, 'work/p/backlog/par2.md', '# Par2\nIntent: goal2\n');
+  put(b3, 'work/p/backlog/kid2.md', '# Kid2\nIntent: k2\nParent: par2\n');
   put(b3, 'work/p/backlog/done/d1-2026-11-01.md', '# D1\nIntent: old-int\n');
   put(b3, 'work/p/backlog/done/d1-2026-11-02.md', '# D1\nIntent: new-int\n');
   const mScript = `
@@ -845,8 +849,13 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
     const cExists = closeItem('p', 'already', { date: '2026-11-20', evidence: 'ev' });
     const cOk = closeItem('p', 'a', { date: '2026-11-20', evidence: 'PR 1' });
     const cUnclaimed = closeItem('p', 'unclaimed', { date: '2026-11-20', evidence: 'PR 2' });
+    const cChildren = closeItem('p', 'par', { date: '2026-11-20', evidence: 'ev' });
+    const cChildrenForce = closeItem('p', 'par', { date: '2026-11-20', evidence: 'ev', force: true });
+    const kid2Closed = closeItem('p', 'kid2', { date: '2026-11-20', evidence: 'ev' });
+    const cChildrenDone = closeItem('p', 'par2', { date: '2026-11-20', evidence: 'ev' });
     console.log(JSON.stringify({
       mMissing, mSame, sameRaw, mNoContent, lockHeld, mEdit, lockDirExists, cMissing, cTaken, cExists, cOk, cUnclaimed,
+      cChildren, cChildrenForce, kid2Closed, cChildrenDone,
       ciEmpty: claimedItem('p', ''), ciQ: claimedItem('p', '?'), ciHead: claimedItem('p', 'HEAD'),
       ciNone: claimedItem('p', 'nope'), ciNh: claimedItem('p', 'br-nh'),
       ciTitled: claimedItem('p', 'br-titled'), ciEh: claimedItem('p', 'br-eh'),
@@ -873,6 +882,10 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   assert.equal(resM.cOk.openTodos, 1);
   assert.match(resM.cOk.warn, /^warn: a is kind fix/);
   assert.equal(resM.cUnclaimed.ok, true);
+  assert.deepEqual(resM.cChildren, { ok: false, reason: 'children', children: ['kid'] });
+  assert.equal(resM.cChildrenForce.ok, true);
+  assert.equal(resM.kid2Closed.ok, true);
+  assert.equal(resM.cChildrenDone.ok, true);
   assert.equal(resM.ciEmpty, null);
   assert.equal(resM.ciQ, null);
   assert.equal(resM.ciHead, null);
