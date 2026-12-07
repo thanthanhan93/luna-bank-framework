@@ -4,10 +4,10 @@ import { chip, stateChips } from '../core/chips.mjs';
 import { sc, isOpenWork, rowName, workType, sumOf } from '../core/files.mjs';
 import { ui } from '../core/state.mjs';
 import { fmt, CTX_LIMIT, CTX_SUB, PARTS, partChars, scopeRow, sumParts, freshnessState, needsYouLines } from '../core/dashboard.mjs';
-import { kpiStrip, panel, lineChart, barChart, segBars, stb, scrollBox, F } from '../core/charts.mjs';
+import { kpiStrip, panel, lineChart, barChart, segBars, F } from '../core/charts.mjs';
 import {
   TOPICS, LIVE_WINDOWS, AUDIT_PERIODS,
-  createShellState, formatDashHash, vsPreviousLabel, getScreen, registerScreen,
+  createShellState, formatDashHash, vsPreviousLabel, getScreen,
 } from '../core/dashboard-shell.mjs';
 import { scopeChip, draw, show } from './files.mjs';
 import { setLiveCostData, resetLiveCostData, setLiveCostRefresh } from './live-cost.mjs';
@@ -15,6 +15,7 @@ import { setAuditRulesData, resetAuditRulesData, setAuditRulesRefresh, setAuditR
 import './live-quota.mjs';
 import { setLiveReliabilityRefresh } from './live-reliability.mjs';
 import { setAuditReliabilityRefresh } from './audit-reliability.mjs';
+import { setLiveTasksRefresh } from './live-tasks.mjs';
 
 /** @typedef {import('../core/files.mjs').UiFile} UiFile */
 /** @typedef {import('../core/dashboard.mjs').AlwaysPart} AlwaysPart */
@@ -357,99 +358,11 @@ setAuditRulesRefresh(() => {
   if (shellState.lens === 'audit' && shellState.topic === 'rules' && ui.$('r')) dash();
 });
 
+setLiveTasksRefresh(() => {
+  if (shellState.lens === 'live' && shellState.topic === 'tasks' && ui.$('r')) dash();
+});
+
 export { setLiveCostData, resetLiveCostData, setAuditRulesData, resetAuditRulesData };
-
-/** @type {Record<string, ['ok' | 'watch' | 'act' | 'none', string, number]>} */
-const CI_DISPLAY = {
-  failed: ['act', 'failed', 0],
-  pending: ['watch', 'pending', 1],
-  'no-run': ['none', 'no run', 2],
-  green: ['ok', 'green', 3],
-};
-
-/** @param {string | null | undefined} pushAt @param {string | null | undefined} greenAt */
-function formatPushToGreen(pushAt, greenAt) {
-  if (!pushAt || !greenAt) return '–';
-  const ms = Date.parse(greenAt) - Date.parse(pushAt);
-  if (!Number.isFinite(ms) || ms < 0) return '–';
-  if (ms < 60_000) return `${Math.round(ms / 1000)}s`;
-  if (ms < 3_600_000) return `${Math.round(ms / 60_000)}m`;
-  return `${(ms / 3_600_000).toFixed(1)}h`;
-}
-
-/**
- * @param {{ state: import('../core/dashboard-shell.mjs').DashShellState, drawQueue: import('../core/charts.mjs').PanelSpec[] }} ctx
- * @returns {{ say: string, html: string }}
- */
-function tasksLiveScreen({ state, drawQueue }) {
-  const pjv = ui.$('pj')?.value || '';
-  /** @param {UiFile} f @returns {number} */
-  const ciRank = (f) => { const row = f.ci?.state ? CI_DISPLAY[f.ci.state] : undefined; return row ? row[2] : 4; };
-  const openPrs = ui.S.files
-    .filter((f) => (!pjv || sc(f) === pjv) && f.pr != null && f.state !== 'done' && !f.doneDate && (f.state === 'in review' || f.ci != null))
-    .sort((a, b) => {
-      const ra = ciRank(a), rb = ciRank(b);
-      return ra !== rb ? ra - rb : (a.pr || 0) - (b.pr || 0);
-    });
-
-  const counts = { green: 0, failed: 0, pending: 0, noRun: 0 };
-  for (const f of openPrs) {
-    const s = f.ci?.state;
-    if (s === 'green') counts.green++;
-    else if (s === 'failed') counts.failed++;
-    else if (s === 'pending') counts.pending++;
-    else if (s === 'no-run') counts.noRun++;
-  }
-
-  const vs = vsPreviousLabel(state);
-  const kpis = kpiStrip([
-    { l: 'Open PRs', cur: openPrs.length, prev: null, f: F.n },
-    { l: 'Green', cur: counts.green, prev: null, f: F.n },
-    { l: 'Pending', cur: counts.pending, prev: null, f: F.n },
-    { l: 'Failed', cur: counts.failed, prev: null, f: F.n },
-    { l: 'No run', cur: counts.noRun, prev: null, f: F.n },
-  ], vs);
-
-  const tableRows = [['Item', 'PR', 'Title', 'CI', 'Push to green']];
-  const rowsHtml = openPrs.length
-    ? openPrs.map((f) => {
-      const st = f.ci?.state;
-      const [tone, word] = (st && CI_DISPLAY[st]) || ['none', 'unknown'];
-      const p2g = st === 'green' ? formatPushToGreen(f.ci?.pushAt, f.ci?.greenAt) : '–';
-      const itemLabel = f.key || rowName(f, false);
-      const title = f.title || rowName(f, false);
-      tableRows.push([itemLabel, `#${f.pr}`, title, word, p2g]);
-      return `<div class="row"><span style="width:100px;flex:none;font-family:var(--font-mono)">${esc(itemLabel)}</span><span style="width:64px;flex:none;font-family:var(--font-mono)">#${esc(String(f.pr))}</span><span class="grow">${esc(title)}</span><span style="width:100px;flex:none">${stb(tone, word)}</span><span style="width:96px;text-align:right;flex:none;font-variant-numeric:tabular-nums">${esc(p2g)}</span></div>`;
-    }).join('')
-    : '<div class="row"><span class="mute">No open PRs in backlog sync cache.</span></div>';
-
-  const bodyHtml = openPrs.length
-    ? scrollBox([
-      ['Item', 'width:100px;flex:none'],
-      ['PR', 'width:64px;flex:none'],
-      ['Title', 'flex:1'],
-      ['CI', 'width:100px;flex:none'],
-      ['Push → green', 'width:96px;text-align:right;flex:none'],
-    ], rowsHtml, 320)
-    : rowsHtml;
-
-  const pHtml = panel({
-    id: 'tasks-live-ci',
-    t: 'Open PR CI status',
-    span: 12,
-    help: 'spot failed, pending, or unrun CI on open PRs and track push-to-green time.',
-    tools: '<span class="mute">Grain: State</span>',
-    html: bodyHtml,
-    table: tableRows,
-  }, drawQueue, { lens: state.lens });
-
-  const say = openPrs.length
-    ? `${openPrs.length} open PR${openPrs.length === 1 ? '' : 's'}: ${counts.green} green, ${counts.pending} pending, ${counts.failed} failed, ${counts.noRun} no run.`
-    : 'No open PRs.';
-  return { say, html: kpis + pHtml };
-}
-
-registerScreen('live', 'tasks', /** @type {import('../core/dashboard-shell.mjs').ScreenRenderer} */ (tasksLiveScreen));
 
 function bindTooltip() {
   if (tipBound || !document.body || !document.addEventListener) return;
@@ -557,9 +470,9 @@ export function dash() {
   winSeg.id = 'mon-wins';
   winSeg.setAttribute('role', 'group');
   winSeg.setAttribute('aria-label', shellState.lens === 'live' ? 'Window' : 'Period');
-  const isLiveCost = shellState.lens === 'live' && shellState.topic === 'cost';
-  if (isLiveCost && shellState.win !== 'today' && shellState.win !== '7d') shellState.win = 'today';
-  const choices = isLiveCost ? LIVE_WINDOWS.slice(0, 2) : (shellState.lens === 'live' ? LIVE_WINDOWS : AUDIT_PERIODS);
+  const shortLiveWin = shellState.lens === 'live' && (shellState.topic === 'cost' || shellState.topic === 'tasks');
+  if (shortLiveWin && shellState.win !== 'today' && shellState.win !== '7d') shellState.win = 'today';
+  const choices = shortLiveWin ? LIVE_WINDOWS.slice(0, 2) : (shellState.lens === 'live' ? LIVE_WINDOWS : AUDIT_PERIODS);
   for (const [k, label] of choices) {
     const active = (shellState.lens === 'live' ? shellState.win : shellState.per) === k;
     const b = el('button', label);

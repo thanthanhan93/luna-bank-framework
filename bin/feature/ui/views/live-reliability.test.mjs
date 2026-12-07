@@ -122,6 +122,9 @@ test('live reliability screen loads /api/adapters and /api/orca-errors and shows
   assert.match(out.html, /Errors by kind/);
   assert.match(out.html, /Helps you: see which /);
   assert.match(out.html, /Orca error/);
+  assert.match(out.html, /▲/);
+  assert.match(out.html, /✚/);
+  assert.match(out.html, /★/);
   assert.match(out.html, /tmux spawn failed/);
   assert.match(out.html, /ready timeout/);
   assert.match(out.html, /class="scrollbox"/);
