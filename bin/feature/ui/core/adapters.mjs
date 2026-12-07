@@ -1,11 +1,6 @@
-// Bank UI adapter monitoring helpers: formats CLI x hook-event matrix cells and adapter error summaries. Used by: bin/feature/ui/views/dashboard.mjs.
+// Bank UI adapter monitoring helpers: formats CLI x hook-event matrix cells and adapter error summaries. Used by: bin/feature/ui/views/live-reliability.mjs.
 
-/** @type {Record<string, string>} */
-export const CLI_COLORS = {
-  claude: '#818cf8',
-  opencode: '#10b981',
-  agy: '#f59e0b',
-};
+/** @typedef {{ status: string, lastTs: string, expected: string[], landed: Record<string, boolean> }} MatrixCell */
 
 /** @type {Record<string, string>} */
 export const TRACE_LABELS = {
@@ -57,7 +52,7 @@ export function statusIcon(status) {
 }
 
 /**
- * @param {{ status: string, lastTs: string, expected: string[], landed: Record<string, boolean> }} cell
+ * @param {MatrixCell} cell
  * @param {number} [nowMs]
  */
 export function cellLabel(cell, nowMs = Date.now()) {
@@ -71,7 +66,7 @@ export function cellLabel(cell, nowMs = Date.now()) {
 /**
  * @param {string} cli
  * @param {string} ev
- * @param {{ status: string, lastTs: string, expected: string[], landed: Record<string, boolean> }} cell
+ * @param {MatrixCell} cell
  * @param {number} [nowMs]
  */
 export function cellTooltip(cli, ev, cell, nowMs = Date.now()) {

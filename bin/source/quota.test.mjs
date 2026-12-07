@@ -60,12 +60,16 @@ test('readAgyQuota maps accounts using session/weekly and falls back to buckets 
   assert.deepEqual(res.rows, [
     {
       cli: 'agy',
+      id: 'a1',
+      active: false,
       name: 'user1@example.com',
       session: { usedPercent: 32, resetsAt: 1796218622000 },
       weekly: { usedPercent: 10, resetsAt: 1796714502000 },
     },
     {
       cli: 'agy',
+      id: 'a2',
+      active: false,
       name: 'user2@example.com',
       session: { usedPercent: 45, resetsAt: 2000 },
       weekly: { usedPercent: 20, resetsAt: 3000 },
@@ -156,6 +160,8 @@ test('readAllQuota isolates failures: 9router failure keeps agy rows, orca failu
   assert.equal(agyOk.rows.length, 2);
   assert.deepEqual(agyOk.rows[0], {
     cli: 'agy',
+    id: '',
+    active: false,
     name: 'agy@example.com',
     session: { usedPercent: 12, resetsAt: 500 },
     weekly: { usedPercent: 3, resetsAt: 900 },
@@ -206,4 +212,35 @@ test('readRouterQuota never leaks token in returned values or error messages', a
   const serialized = JSON.stringify(res);
   assert.equal(serialized.includes(capturedToken), false, 'token must not appear in returned payload');
   assert.equal(res.rows[0].error, '9router unreadable');
+});
+
+test('readAgyQuota sets 8-char id and active flag matching result.antigravity.activeAccountId', async () => {
+  const res = await readAgyQuota({
+    exec: async () => JSON.stringify({
+      ok: true,
+      result: {
+        antigravity: {
+          activeAccountId: 'acct-1234567890',
+          accounts: [
+            {
+              id: 'acct-1234567890',
+              email: 'active@example.com',
+              usage: { session: { usedPercent: 80, resetsAt: 1000 }, weekly: { usedPercent: 25, resetsAt: 2000 } },
+            },
+            {
+              id: 'acct-9999999999',
+              email: 'standby@example.com',
+              usage: null,
+            },
+          ],
+        },
+      },
+    }),
+  });
+
+  assert.equal(res.error, undefined);
+  assert.equal(res.rows[0].id, 'acct-123');
+  assert.equal(res.rows[0].active, true);
+  assert.equal(res.rows[1].id, 'acct-999');
+  assert.equal(res.rows[1].active, false);
 });

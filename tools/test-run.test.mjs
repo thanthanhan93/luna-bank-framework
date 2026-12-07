@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, existsSync, chmodSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, chmodSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../bin/testkit.mjs';
 import { takeLock, lockToken, releaseLock } from '../bin/infra/lock.mjs';
@@ -60,6 +60,7 @@ test('test-run: waits when lock held by live holder, prints once, and fails on m
       cwd: repo,
       encoding: 'utf8',
       env: cleanEnv({
+        MEMORY_BANK: join(repo, '.no-bank'),
         BANK_TEST_LOCK_DIR: lockDir,
         BANK_TEST_LOCK_WAIT_MS: '80',
         BANK_TEST_LOCK_POLL_MS: '20',
@@ -85,7 +86,7 @@ test('test-run: --no-lock bypasses held lock', () => {
     const r = spawnSync('node', [RUNNER, '--no-lock'], {
       cwd: repo,
       encoding: 'utf8',
-      env: cleanEnv({ BANK_TEST_LOCK_DIR: lockDir }),
+      env: cleanEnv({ MEMORY_BANK: join(repo, '.no-bank'), BANK_TEST_LOCK_DIR: lockDir }),
     });
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /File timings/);
@@ -104,7 +105,7 @@ test('test-run: --changed runs only covering tests without taking lock, and skip
     const docsRun = spawnSync('node', [RUNNER, '--changed', '--base', 'HEAD'], {
       cwd: repo,
       encoding: 'utf8',
-      env: cleanEnv({ BANK_TEST_LOCK_DIR: lockDir }),
+      env: cleanEnv({ MEMORY_BANK: join(repo, '.no-bank'), BANK_TEST_LOCK_DIR: lockDir }),
     });
     assert.equal(docsRun.status, 0, docsRun.stderr);
     assert.match(docsRun.stdout, /nothing to run/);
@@ -113,7 +114,7 @@ test('test-run: --changed runs only covering tests without taking lock, and skip
     const codeRun = spawnSync('node', [RUNNER, '--changed', '--base', 'HEAD'], {
       cwd: repo,
       encoding: 'utf8',
-      env: cleanEnv({ BANK_TEST_LOCK_DIR: lockDir }),
+      env: cleanEnv({ MEMORY_BANK: join(repo, '.no-bank'), BANK_TEST_LOCK_DIR: lockDir }),
     });
     assert.equal(codeRun.status, 0, codeRun.stderr);
     assert.match(codeRun.stdout, /running 1 test file/);
@@ -150,6 +151,7 @@ test('test-run: on SIGTERM, holds lock until child process exits', async () => {
     cwd: repo,
     stdio: 'ignore',
     env: cleanEnv({
+      MEMORY_BANK: join(repo, '.no-bank'),
       BANK_TEST_LOCK_DIR: lockDir,
       PATH: `${shimDir}:${process.env.PATH}`,
     }),
@@ -176,4 +178,58 @@ test('test-run: on SIGTERM, holds lock until child process exits', async () => {
   } finally {
     runner.kill('SIGKILL');
   }
+});
+
+test('test-run: writes condensed test-result record under temp MEMORY_BANK and preserves exit code', () => {
+  const lockDir = tmp('tr-cap-lock-');
+  const bank = tmp('tr-cap-bank-');
+  const repo = mkTestRepo();
+  writeFileSync(join(repo, 'bin/b.test.mjs'), "import { test } from 'node:test'; import assert from 'node:assert/strict'; test('ok', () => {}); test('boom', () => assert.equal(1, 2));\n");
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '-A'], { cwd: repo });
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'add b'], { cwd: repo });
+
+  const r = spawnSync('node', [RUNNER, '--no-lock'], {
+    cwd: repo,
+    encoding: 'utf8',
+    env: cleanEnv({ MEMORY_BANK: bank, BANK_TEST_LOCK_DIR: lockDir }),
+  });
+  assert.equal(r.status, 1, r.stderr);
+  const projDir = join(bank, '.cache', 'test-results');
+  const projects = readdirSync(projDir);
+  assert.equal(projects.length, 1);
+  const files = readdirSync(join(projDir, projects[0]));
+  assert.equal(files.length, 1);
+  const rec = JSON.parse(readFileSync(join(projDir, projects[0], files[0]), 'utf8'));
+  assert.equal(rec.mode, 'full');
+  assert.equal(rec.exit, 1);
+  assert.equal(rec.branch, 'main');
+  assert.equal(rec.dirty, false);
+  assert.match(rec.head, /^[0-9a-f]{40}$/);
+  assert.deepEqual(rec.files, {
+    'bin/a.test.mjs': { pass: 1, fail: 0 },
+    'bin/b.test.mjs': { pass: 1, fail: 1 },
+  });
+  assert.deepEqual(rec.failed, [{ file: 'bin/b.test.mjs', name: 'boom' }]);
+});
+
+test('test-run: skips write when bank does not exist and capture error does not change exit code', () => {
+  const lockDir = tmp('tr-nobank-lock-');
+  const repo = mkTestRepo();
+  const missingBank = join(tmp('tr-missing-'), 'nope');
+  const r1 = spawnSync('node', [RUNNER, '--no-lock'], {
+    cwd: repo,
+    encoding: 'utf8',
+    env: cleanEnv({ MEMORY_BANK: missingBank, BANK_TEST_LOCK_DIR: lockDir }),
+  });
+  assert.equal(r1.status, 0, r1.stderr);
+  assert.equal(existsSync(missingBank), false);
+
+  const badBank = tmp('tr-badbank-');
+  writeFileSync(join(badBank, '.cache'), 'not-a-dir');
+  const r2 = spawnSync('node', [RUNNER, '--no-lock'], {
+    cwd: repo,
+    encoding: 'utf8',
+    env: cleanEnv({ MEMORY_BANK: badBank, BANK_TEST_LOCK_DIR: lockDir }),
+  });
+  assert.equal(r2.status, 0, 'capture error must not change passing exit code');
 });

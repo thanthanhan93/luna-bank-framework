@@ -1,0 +1,73 @@
+// Collector for kind `test-run-week`: one row per ended ISO week and project from cached test-run results.
+import { isoWeek } from '../../../entity/audit-history.mjs';
+import { readTestResults } from '../../../entity/test-result.mjs';
+
+/**
+ * @param {string} bank
+ * @param {number | Date} now
+ */
+function testRunWeekRows(bank, now) {
+  const current = isoWeek(new Date(now));
+  /** @type {Map<string, { week: string, project: string, records: ReturnType<typeof readTestResults> }>} */
+  const groups = new Map();
+  for (const r of readTestResults(bank)) {
+    const t = Date.parse(r.ts);
+    if (!Number.isFinite(t)) continue;
+    const week = isoWeek(new Date(t));
+    if (week >= current) continue;
+    const project = r.project || 'unknown';
+    const id = `${week}|${project}`;
+    let g = groups.get(id);
+    if (!g) groups.set(id, g = { week, project, records: [] });
+    g.records.push(r);
+  }
+
+  const out = [];
+  for (const g of groups.values()) {
+    let failedRuns = 0;
+    /** @type {Map<string, { file: string, name: string }>} */
+    const failingTests = new Map();
+    for (const r of g.records) {
+      const failed = Array.isArray(r.failed) ? r.failed : [];
+      if (r.exit !== 0 || failed.length > 0) failedRuns++;
+      for (const f of failed) {
+        if (!f?.file || !f?.name) continue;
+        const k = `${f.file}\0${f.name}`;
+        if (!failingTests.has(k)) failingTests.set(k, { file: f.file, name: f.name });
+      }
+    }
+
+    const tests = [];
+    for (const [k, { file, name }] of failingTests) {
+      let fails = 0;
+      let passes = 0;
+      /** @type {Map<string, { fail: boolean, pass: boolean }>} */
+      const byHead = new Map();
+      for (const r of g.records) {
+        const failedSet = new Set((r.failed ?? []).map(f => `${f.file}\0${f.name}`));
+        const didFail = failedSet.has(k);
+        const fileRan = Boolean(r.files && Object.hasOwn(r.files, file));
+        if (didFail) fails++;
+        else if (fileRan) passes++;
+        if (!r.dirty && r.head && (didFail || fileRan)) {
+          let h = byHead.get(r.head);
+          if (!h) byHead.set(r.head, h = { fail: false, pass: false });
+          if (didFail) h.fail = true;
+          else if (fileRan) h.pass = true;
+        }
+      }
+      let flakyHeads = 0;
+      for (const h of byHead.values()) if (h.fail && h.pass) flakyHeads++;
+      tests.push({ file, name, fails, passes, flakyHeads });
+    }
+    tests.sort((a, b) => b.fails - a.fails || a.file.localeCompare(b.file) || a.name.localeCompare(b.name));
+    out.push({ kind: 'test-run-week', week: g.week, project: g.project, runs: g.records.length, failedRuns, tests });
+  }
+  return out;
+}
+
+export default {
+  kind: 'test-run-week',
+  /** @param {{ bank: string, now: number | Date }} ctx */
+  collect({ bank, now }) { return testRunWeekRows(bank, now); },
+};

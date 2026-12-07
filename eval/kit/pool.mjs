@@ -27,17 +27,20 @@ export function parseArgs(argv = [], defaults = {}) {
   };
 }
 
-export async function pool(items, jobs, fn, { cap = null } = {}) {
+export async function pool(items, jobs, fn, { cap = null, warn = console.warn } = {}) {
   const list = Array.from(items);
   const results = new Array(list.length);
-  if (list.length === 0) return { results, totalCost: 0, stoppedByCap: false };
+  if (list.length === 0) return { results, totalCost: 0, stoppedByCap: false, costUnknown: false };
 
   const workerCount = Math.min(Math.max(1, jobs || 1), list.length);
   let next = 0;
-  let totalCost = 0;
+  let knownCost = 0;
+  let hasKnownCost = false;
+  let costUnknown = false;
+  let warnedUnknown = false;
   let stoppedByCap = false;
 
-  const isCapReached = () => cap !== null && cap !== undefined && Number.isFinite(cap) && totalCost >= cap;
+  const isCapReached = () => cap !== null && cap !== undefined && Number.isFinite(cap) && (!costUnknown || hasKnownCost) && knownCost >= cap;
 
   async function worker() {
     while (true) {
@@ -49,8 +52,16 @@ export async function pool(items, jobs, fn, { cap = null } = {}) {
       if (i >= list.length) return;
       const res = await fn(list[i], i);
       results[i] = res;
-      const cost = typeof res?.cost === 'number' ? res.cost : 0;
-      totalCost += cost;
+      if (res?.costUnknown || typeof res?.cost !== 'number' || !Number.isFinite(res.cost)) {
+        costUnknown = true;
+        if (!warnedUnknown) {
+          warnedUnknown = true;
+          warn('warning: cost unknown for one or more samples; skipping cap accounting and excluding unknown samples from totalCost');
+        }
+      } else {
+        hasKnownCost = true;
+        knownCost += res.cost;
+      }
       if (isCapReached()) stoppedByCap = true;
     }
   }
@@ -63,5 +74,6 @@ export async function pool(items, jobs, fn, { cap = null } = {}) {
     }
   }
 
-  return { results, totalCost, stoppedByCap };
+  const totalCost = costUnknown && !hasKnownCost ? null : knownCost;
+  return { results, totalCost, stoppedByCap, costUnknown };
 }

@@ -34,8 +34,9 @@ Shared terms are in `prompts/protocol/glossary.md`.
 |---|---|---|---|---|
 | source records | normal | append collected source rows and a snapshot marker; repeat collection does not append duplicate rows | - | test: bin/feature/audit-snapshot.test.mjs "audit snapshot: a run dir with only apply.json, drafts.json and committed.txt still yields a row; a rerun adds nothing" |
 | `--due` | last snapshot is fresh | print not due, exit 0; history unchanged | retry when due | test: bin/feature/audit-snapshot.test.mjs "audit snapshot --due: skips when the last snapshot is fresh, runs when it is older than audit.snapshot_days" |
-| `--due --bg` | snapshot due and `audit.bg_snapshot` is `on` | start a detached snapshot, exit 0 | background errors are not shown to the session | test: bin/feature/audit-snapshot.test.mjs "audit snapshot --due --bg: a due bank starts a detached child that writes rows" |
-| `--bg` | `audit.bg_snapshot` is `off` (default) | exit 0, no snapshot starts, history unchanged; a foreground snapshot still runs | - | test: bin/feature/audit-snapshot.test.mjs "audit snapshot --due --bg: audit.bg_snapshot off starts no snapshot; a foreground snapshot still runs" |
+| `--due --bg` | snapshot due and `audit.bg_snapshot` is `on` (default; daily via `audit.snapshot_days`) | start a detached snapshot with no model from SessionStart hooks (`hooks/hooks.json`, `adapters/opencode/bank.js`, `adapters/agy/bank.mjs`), exit 0 | background errors are not shown to the session | test: bin/feature/audit-snapshot.test.mjs "audit snapshot --due --bg: a due bank starts a detached child that writes rows" |
+| `--bg` | `audit.bg_snapshot` is `off` | exit 0, no snapshot starts, history unchanged; a foreground snapshot still runs | - | test: bin/feature/audit-snapshot.test.mjs "audit snapshot --due --bg: audit.bg_snapshot defaults on (daily); off starts no snapshot while foreground still runs" |
+| daily repeat | snapshots on consecutive days in the same week | `snapshot`, `context-size` and `rule-skill-stock` key by day so daily runs record fresh rows; `role-invariants` skips the open week so no partial mid-session row is frozen | - | test: bin/feature/audit/collect/role-invariants.test.mjs "role-invariants collector walks mapped transcripts, normalizes, runs role checks, and skips history duplicates" |
 | bank | missing | foreground prints an error and exits 1; background exits 0 silently | no snapshot; restore the bank and retry | test: bin/feature/audit-snapshot.test.mjs "audit snapshot: missing bank errors and exits 1 in foreground, exits 0 silently under --bg" |
 | snapshot lock | held | foreground reports the lock and exits 1 | no second snapshot; retry after the lock clears | test: bin/feature/audit-snapshot.test.mjs "audit snapshot: a held lock refuses a second snapshot; no bank exits 0 under --bg" |
 | one collector | fails | other collectors continue; snapshot marker records a partial run; foreground reports the failure and exits 0 | failed source is missing; retry collection | test: bin/feature/audit-snapshot.test.mjs "audit snapshot: one failing collector lets others continue, marks snapshot partial, reports failure on stderr and exits 0" |
@@ -76,9 +77,9 @@ Shared terms are in `prompts/protocol/glossary.md`.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| dashboard | normal | write the static HTML: per-topic measure cells read from `bank audit report --all --json` (each cell echoes id, period, value, n, missing badges), curate cache panels, a change-impact panel when `prImpacts` is passed, and orchestrate rows that are missing shown as missing; no pass or fail verdicts | - | test: tools/audit-dashboard.test.mjs "generateDashboard renders 5 r5 tabs, all 58 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml" |
-| measure | skipped by `--offline` | the cell still renders, marked skipped; the page banner names the skipped measures | - | test: tools/audit-dashboard.test.mjs "generateDashboard keeps all 58 measures rendered when --offline skips 3 gh measures" |
-| one `report --pr <n>` | fails for one PR | that PR renders an error note with the reason; the other PRs and the page still generate | - | test: tools/audit-dashboard.test.mjs "generateDashboard renders 5 r5 tabs, all 58 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml" |
+| dashboard | normal | write the static HTML: per-topic measure cells read from `bank audit report --all --json` (each cell echoes id, period, value, n, missing badges), curate cache panels, a change-impact panel when `prImpacts` is passed, and orchestrate rows that are missing shown as missing; no pass or fail verdicts | - | test: tools/audit-dashboard.test.mjs "generateDashboard renders 5 r5 tabs, all 57 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml" |
+| measure | skipped by `--offline` | the cell still renders, marked skipped; the page banner names the skipped measures | - | test: tools/audit-dashboard.test.mjs "generateDashboard keeps all 57 measures rendered when --offline skips 3 gh measures" |
+| one `report --pr <n>` | fails for one PR | that PR renders an error note with the reason; the other PRs and the page still generate | - | test: tools/audit-dashboard.test.mjs "generateDashboard renders 5 r5 tabs, all 57 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml" |
 | `--verify <file>` | a cell echo or visible value differs from the report JSON | exit 1 and name the mismatched measure | - | test: tools/audit-dashboard.test.mjs "CLI generates HTML and --verify passes on match and exits non-zero on cell mismatch" |
 
 ## Invariants
@@ -89,6 +90,7 @@ Shared terms are in `prompts/protocol/glossary.md`.
 | A torn history line does not prevent reading the next complete row. | test: bin/feature/audit-snapshot.test.mjs "audit history: a torn last line is skipped by the reader and does not swallow the next row" |
 | A measure without a user-set bar has no pass or fail verdict. | test: bin/feature/audit/report.test.mjs "audit report without a user-set bar shows each measure number with no pass or fail verdict" |
 | Dashboard cells echo the report JSON they were built from. | test: tools/audit-dashboard.test.mjs "CLI generates HTML and --verify passes on match and exits non-zero on cell mismatch" |
+| Test-run week collector counts flakes only on the same clean commit head. | test: bin/feature/audit/collect/test-run-week.test.mjs "test-run-week: aggregates ended weeks, skips current week, and detects flakyHeads only on same clean head" |
 
 ## Reference
 
@@ -105,4 +107,4 @@ Shared terms are in `prompts/protocol/glossary.md`.
 ### Undecided
 
 - Instruments spec settled 2026-11-27 (owner reviewed it). Bars remain unset: out of scope, owner decision.
-- Cron is the only trigger for `audit snapshot` and `audit judge` (owner 2026-12-07; snapshot first, judge reads its rows). A snapshot never starts `audit judge`. Hook removal and the cron host are open (LBF-121 Todo 4 and Todo 2, owner Q1).
+- Background triggers settled 2026-12-07 (LBF-124): `audit snapshot --due --bg` (daily, no model, `audit.bg_snapshot` default `on`) and `curate-bg --quiet` keep their SessionStart hook triggers on every CLI; no cron or Orca automation; `bank ui` shows last snapshot and curate run in the freshness chip, raises a Needs-you line when either is older than its period, and offers Run now (`POST /api/run-bg`). A snapshot never starts `audit judge`.

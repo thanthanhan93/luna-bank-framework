@@ -215,6 +215,8 @@ Mỗi measure trả lời một câu hỏi cụ thể; mở từng nhóm dưới
     | `corrects-lines-per-month` | Mỗi tháng ghi nhận bao nhiêu dòng sửa sai (CORRECTS)? |
     | `recorded-mistakes` | Mỗi tháng ghi nhận bao nhiêu lỗi (recorded mistakes)? |
     | `tool-errors-per-session` | Mỗi session phát sinh bao nhiêu lỗi tool và lỗi nào nhiều nhất? |
+    | `failing-tests-per-week` | Mỗi tuần có bao nhiêu test fail và test nào fail nhiều nhất? |
+    | `flaky-tests-per-week` | Mỗi tuần có bao nhiêu test flaky (cùng commit lúc pass lúc fail)? |
 
 ### Ví dụ cách đọc kèm giới hạn
 

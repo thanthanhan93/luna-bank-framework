@@ -176,7 +176,7 @@ test('measure with only current rows or non-dated periods prints no dated series
   assert.match(cur.stdout, /^target measure: knowledge-summary-defects-share$/m);
   assert.match(cur.stdout, /^\s*no dated series$/m);
 
-  put(bank, 'work/proj/backlog/cur-item.md', '---\nkind: feat\n---\n# Cur\nMeasure: curate-accept-share\nTodo:\n');
+  put(bank, 'work/proj/backlog/cur-item.md', '---\nkind: feat\n---\n# Cur\nMeasure: curate-accepted-items-per-run\nTodo:\n');
   writeHistory(bank, [JSON.stringify({
     v: 3, kind: 'curate-run', key: 'r1|committed', week: '2026-W45', at: '2026-11-10T00:00:00.000Z',
     run: 'r1', project: 'proj', state: 'committed', source: 'dir', step: null, class: null,

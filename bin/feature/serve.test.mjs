@@ -3980,3 +3980,136 @@ test('ui: kanban sidebar poll timer is cleared on DOM cleanup', async () => {
     await dom?.dispose();
   }
 });
+
+test('serve: GET /api/live-cost returns live per-session cost JSON for today and 7d windows', async () => {
+  const bank = tmp('srv-livecost-');
+  const srv = await startSrv(bank, {
+    BANK_TRASH: join(tmp(), 'trash'),
+    BANK_CLAUDE_CONFIG_DIR: join(tmp('no-claude-'), 'claude'),
+    BANK_OPENCODE_DB: join(tmp('no-oc-'), 'opencode.db'),
+    BANK_AGY_DIR: join(tmp('no-agy-'), 'agy'),
+  });
+  try {
+    const rToday = await fetch(`${srv.base}/api/live-cost?win=today`);
+    assert.equal(rToday.status, 200);
+    const dToday = await rToday.json();
+    assert.equal(dToday.win, 'today');
+    assert.ok(Array.isArray(dToday.rows));
+    assert.ok(Array.isArray(dToday.missing));
+    assert.equal(typeof dToday.now, 'number');
+
+    const r7d = await fetch(`${srv.base}/api/live-cost?win=7d`);
+    assert.equal(r7d.status, 200);
+    const d7d = await r7d.json();
+    assert.equal(d7d.win, '7d');
+  } finally {
+    srv.srv.kill();
+  }
+});
+
+test('api & ui: freshness chip, Needs-you card, and POST /api/run-bg', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'knowledge/p/note.md', '---\nsummary: s\n---\nbody\n');
+  const oldSnapAt = new Date(Date.now() - 3 * 86_400_000).toISOString();
+  put(bank, 'audit/history.jsonl', JSON.stringify({ v: 1, kind: 'snapshot', key: '2026-W48|2026-11-26', week: '2026-W48', at: oldSnapAt }) + '\n');
+  put(bank, '.cache/curate/runs.jsonl', JSON.stringify({ run: '20261120-000000-p', state: 'reviewed', at: Date.now() - 10 * 86_400_000 }) + '\n');
+
+  const stateRes = await fetch(`${base}/api/state`);
+  assert.equal(stateRes.status, 200);
+  const state = await stateRes.json();
+  assert.equal(state.freshness.snapshot.lastAt, Date.parse(oldSnapAt));
+  assert.equal(typeof state.freshness.curate.lastAt, 'number');
+  assert.ok(state.freshness.snapshot.periodMs > 0);
+  assert.ok(state.freshness.curate.periodMs > 0);
+
+  const noHdr = await fetch(`${base}/api/run-bg?kind=snapshot`, { method: 'POST' });
+  assert.equal(noHdr.status, 403);
+  const badKind = await fetch(`${base}/api/run-bg?kind=nope`, { method: 'POST', headers: { 'x-bank': '1' } });
+  assert.equal(badKind.status, 400);
+
+  const dom = createDom(INDEX_HTML, base);
+  try {
+    await dom.run();
+    await dom.settled();
+    const chip = dom.document.getElementById('freshness-chip');
+    const chipTxt = dom.document.getElementById('freshness-text');
+    assert.ok(chip);
+    assert.ok(chipTxt);
+    assert.ok(chip.classList.contains('stale'));
+    assert.match(chipTxt.textContent, /snap 3d ago/);
+    assert.match(chipTxt.textContent, /curate 10d ago/);
+
+    const ny = dom.document.getElementById('r')?.querySelector('.needs-you');
+    assert.ok(ny, 'Needs-you card rendered for stale runs');
+    const nyTexts = ny.querySelectorAll('.needs-you-text').map(n => n.textContent).join(' | ');
+    assert.match(nyTexts, /Audit snapshot is 3d old/);
+    assert.match(nyTexts, /Background curate is 10d old/);
+    const runBtns = ny.querySelectorAll('.needs-you-run');
+    assert.equal(runBtns.length, 2);
+
+    const runRes = await fetch(`${base}/api/run-bg?kind=curate`, { method: 'POST', headers: { 'x-bank': '1' } });
+    assert.equal(runRes.status, 409);
+    const body = await runRes.json();
+    assert.equal(body.ok, false);
+    assert.equal(body.kind, 'curate');
+    assert.equal(body.started, false);
+    assert.equal(body.skipped, true);
+    assert.ok(typeof body.reason === 'string' && body.reason.length > 0);
+    assert.ok(typeof body.message === 'string' && body.message.length > 0);
+
+    const curateBtn = /** @type {any} */ (runBtns.find(b => b.getAttribute('data-run-kind') === 'curate'));
+    assert.ok(curateBtn);
+    await curateBtn.onclick();
+    assert.equal(curateBtn.disabled, false);
+    assert.equal(curateBtn.textContent, 'Run now');
+    assert.equal(chip.classList.contains('stale'), true);
+    const statusText = ny.querySelectorAll('.needs-you-status').map(n => n.textContent).join(' | ');
+    assert.match(statusText, new RegExp(body.message.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  } finally {
+    await dom.dispose();
+  }
+});
+
+test('api: orphaned locks and stale running records do not suppress Needs-you or freshness', async () => {
+  const { bank, base } = useBank();
+  const now = Date.now();
+  const oldSnapAt = new Date(now - 3 * 86_400_000).toISOString();
+  const oldCurateAt = now - 10 * 86_400_000;
+  const staleRunAt = now - 4 * 3_600_000;
+  const deadPid = spawnSync(process.execPath, ['-e', ''], { stdio: 'ignore' }).pid;
+
+  put(bank, 'audit/history.jsonl', JSON.stringify({ v: 1, kind: 'snapshot', key: '2026-W48|2026-11-26', week: '2026-W48', at: oldSnapAt }) + '\n');
+  put(bank, '.cache/audit/bg.lock/owner', 'dead-snap');
+  put(bank, '.cache/audit/bg.lock/pid', String(deadPid));
+  put(bank, '.cache/curate/runs.jsonl', JSON.stringify({ run: '20261120-000000-p', state: 'reviewed', at: oldCurateAt }) + '\n');
+  put(bank, '.cache/curate/bg.lock/owner', 'dead-curate');
+  put(bank, '.cache/curate/bg.lock/pid', String(deadPid));
+  put(bank, '.cache/curate/20261125-000000-p/status.json', JSON.stringify({ state: 'running', project: 'p', at: staleRunAt }));
+  put(bank, '.cache/curate/20261125-000000-p/units.json', JSON.stringify({ project: 'p', units: [] }));
+
+  const state = await (await fetch(`${base}/api/state`)).json();
+  assert.equal(state.freshness.snapshot.running, false);
+  assert.equal(state.freshness.curate.running, false);
+  assert.equal(state.freshness.curate.lastAt, oldCurateAt);
+
+  put(bank, '.cache/curate/20261125-000000-p/status.json', JSON.stringify({ state: 'running', project: 'p', at: now - 60_000 }));
+  const deadRecentState = await (await fetch(`${base}/api/state`)).json();
+  assert.equal(deadRecentState.freshness.curate.running, false);
+
+  rmSync(join(bank, '.cache/curate/bg.lock'), { recursive: true, force: true });
+  const noLockState = await (await fetch(`${base}/api/state`)).json();
+  assert.equal(noLockState.freshness.curate.running, false);
+
+  put(bank, '.cache/audit/bg.lock/pid', String(process.pid));
+  put(bank, '.cache/curate/bg.lock/owner', 'live-curate');
+  put(bank, '.cache/curate/bg.lock/pid', String(process.pid));
+  const liveState = await (await fetch(`${base}/api/state`)).json();
+  assert.equal(liveState.freshness.snapshot.running, true);
+  assert.equal(liveState.freshness.curate.running, true);
+
+  const lockedSnap = await fetch(`${base}/api/run-bg?kind=snapshot`, { method: 'POST', headers: { 'x-bank': '1' } });
+  assert.equal(lockedSnap.status, 409);
+  const lockedBody = await lockedSnap.json();
+  assert.equal(lockedBody.started, false);
+  assert.equal(lockedBody.reason, 'locked');
+});

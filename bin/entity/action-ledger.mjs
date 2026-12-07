@@ -48,6 +48,17 @@ export const actionLedgerFile = (proj, now = new Date(), bank = BANK) => {
   return join(actionLedgerDir(proj, bank), `${today(when).slice(0, 7)}.jsonl`);
 };
 
+const PR_MERGE_RE = /^PR\s+(\d+)\b/i;
+
+/** @param {unknown} detail */
+export function parsePrMerge(detail) {
+  const m = String(detail ?? '').trim().match(PR_MERGE_RE);
+  return m ? Number(m[1]) : null;
+}
+
+/** @param {Record<string, unknown>} e */
+export const isPrMerge = e => e?.action === 'merge' && parsePrMerge(e.detail) !== null;
+
 /**
  * @param {{ project?: string, action?: string, branch?: string, actor?: string, role?: string, cli?: string, session?: string, item?: string, detail?: string, meta?: Record<string, unknown> }} [event]
  * @param {{ bank?: string, cwd?: string, env?: Record<string, string | undefined>, now?: Date | string | number }} [opts]

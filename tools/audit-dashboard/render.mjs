@@ -221,9 +221,9 @@ ${offlineBan}<header class="top"><div class="inner">
 <div class="tabs" id="tabs"><div class="inner">
   <div class="seg" id="seg"><span class="ind" id="ind"></span>
     <button data-t="overview">${t('Tổng quan', 'Overview')}<i class="bd" title="11 chỉ số">11</i></button>
-    <button data-t="curate">Curate<i class="bd" title="13 chỉ số">13</i></button>
-    <button data-t="orchestrate">Orchestrate<i class="bd" title="16 chỉ số">16</i></button>
-    <button data-t="bank-memory">Bank memory<i class="bd" title="18 chỉ số">18</i></button>
+    <button data-t="curate">Curate<i class="bd" title="12 chỉ số">12</i></button>
+    <button data-t="orchestrate">Orchestrate<i class="bd" title="18 chỉ số">18</i></button>
+    <button data-t="bank-memory">Bank memory<i class="bd" title="16 chỉ số">16</i></button>
     <button data-t="guide">${t('Hướng dẫn & Thuật ngữ', 'Guide & Glossary')}</button>
   </div>
 </div></div>
