@@ -1,10 +1,5 @@
 #!/usr/bin/env node
-// One-off LBF-123 backfill: dispatch rows for Orca retry workers were recorded with role "?"
-// (and one lead as "reviewer"). The action ledger is append-only, so each correction appends a
-// new dispatch row for the same dispatch id; readers take the last row per dispatch id.
-// Role derivation mirrors roleFromSpec in bin/feature/ledger-hook.mjs (lead markers before
-// prompts/agents/<role>.md) read from the worker's live Orca task spec.
-// Usage: node tools/backfill-lbf-123-roles.mjs [--apply]
+// One-off LBF-123 backfill: appends correction dispatch rows (the ledger is append-only; readers take the last row per dispatch id) for the 6 role:"?" Orca retry rows and ctx_db7d465ebdae reviewer->lead, each role read from the dispatch's live Orca task spec, mirroring roleFromSpec in bin/feature/ledger-hook.mjs. Usage: node tools/backfill-lbf-123-roles.mjs [--apply]
 import { readdirSync, appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
