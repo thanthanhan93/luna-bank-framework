@@ -19,6 +19,7 @@ import { setAuditReliabilityRefresh } from './audit-reliability.mjs';
 import { setLiveTasksRefresh } from './live-tasks.mjs';
 import { setLiveOverviewRefresh } from './live-overview.mjs';
 import { setLiveRulesRefresh } from './live-rules.mjs';
+import { setLiveBankRefresh } from './live-bank.mjs';
 
 /** @typedef {import('../core/files.mjs').UiFile} UiFile */
 /** @typedef {import('../core/dashboard.mjs').AlwaysPart} AlwaysPart */
@@ -379,6 +380,10 @@ setLiveOverviewRefresh(() => {
 
 setLiveRulesRefresh(() => {
   if (shellState.lens === 'live' && shellState.topic === 'rules' && ui.$('r')) dash();
+});
+
+setLiveBankRefresh(() => {
+  if (shellState.lens === 'live' && shellState.topic === 'bank' && ui.$('r')) dash();
 });
 
 export { setLiveCostData, resetLiveCostData, setAuditRulesData, resetAuditRulesData };

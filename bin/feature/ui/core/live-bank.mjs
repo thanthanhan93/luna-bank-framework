@@ -1,0 +1,136 @@
+// Pure shaper for Live Bank screen: bank sync, leftover cleanup items, session-start context, and log stubs by CLI. Used by: bin/feature/ui/views/live-bank.mjs.
+import { CTX_LIMIT, scopeRow } from './dashboard.mjs';
+import { CLIS } from './charts.mjs';
+
+/** @typedef {import('./dashboard.mjs').CheckData} CheckData */
+/** @typedef {{ sha: string, at: string, msg: string }} BankCommit */
+/** @typedef {{ path: string, status: string }} DirtyFile */
+/** @typedef {{ project: string, kind: string, name: string, detail: string, tone: 'act' | 'watch' }} LeftoverItem */
+/**
+ * @typedef {{
+ *   win: string,
+ *   now: number,
+ *   sync: {
+ *     ahead: number | null,
+ *     hasUpstream: boolean,
+ *     dirty: number,
+ *     commits: BankCommit[],
+ *     pushed: BankCommit[],
+ *     dirtyFiles: DirtyFile[],
+ *   },
+ *   leftovers: LeftoverItem[],
+ *   stubs: {
+ *     byCli: Record<string, number>,
+ *     unknown: number,
+ *     logsTotal: number,
+ *     stubsTotal: number,
+ *   },
+ * }} LiveBankPayload
+ */
+
+/**
+ * @param {string} iso
+ * @param {number} now
+ */
+export function ageShort(iso, now) {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return '';
+  const mins = Math.max(0, Math.round((now - ms) / 60_000));
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m`;
+  const h = Math.floor(mins / 60);
+  if (h < 24) {
+    const rem = mins % 60;
+    return rem ? `${h}h ${rem}m` : `${h}h`;
+  }
+  return `${Math.round(h / 24)}d`;
+}
+
+/**
+ * @param {CheckData | null | undefined} checkData
+ * @param {string} pjv
+ */
+function pickContextSize(checkData, pjv) {
+  const sizes = Array.isArray(checkData?.sizes) ? checkData.sizes : [];
+  if (!sizes.length) return null;
+  if (pjv) {
+    const row = scopeRow(/** @type {CheckData} */ (checkData), pjv);
+    if (row) return row;
+  }
+  return [...sizes].sort((a, b) => b.session - a.session)[0];
+}
+
+/**
+ * @param {{
+ *   apiData?: LiveBankPayload | null,
+ *   checkData?: CheckData | null,
+ *   stateDirty?: number,
+ *   stateAhead?: number | null,
+ *   pjv?: string,
+ *   now?: number,
+ * }} [input]
+ */
+export function shapeLiveBank({
+  apiData = null,
+  checkData = null,
+  stateDirty = 0,
+  stateAhead = null,
+  pjv = '',
+  now = Date.now(),
+} = {}) {
+  const sync = apiData?.sync || {
+    ahead: stateAhead,
+    hasUpstream: stateAhead != null,
+    dirty: stateDirty,
+    commits: [],
+    pushed: [],
+    dirtyFiles: [],
+  };
+
+  const ahead = sync.ahead;
+  const dirty = sync.dirty;
+  const commits = Array.isArray(sync.commits) ? sync.commits : [];
+  const pushed = Array.isArray(sync.pushed) ? sync.pushed : [];
+  const dirtyFiles = Array.isArray(sync.dirtyFiles) ? sync.dirtyFiles : [];
+
+  const allLeftovers = Array.isArray(apiData?.leftovers) ? apiData.leftovers : [];
+  const leftovers = (pjv ? allLeftovers.filter((l) => l.project === pjv) : allLeftovers)
+    .slice()
+    .sort((a, b) => (a.tone === b.tone ? 0 : a.tone === 'act' ? -1 : 1));
+
+  const ctx = pickContextSize(checkData, pjv);
+  const ctxChars = ctx ? ctx.session : null;
+  const ctxScope = ctx ? ctx.scope : '';
+  const ctxOver = ctxChars != null && ctxChars > CTX_LIMIT;
+
+  const stubsByCli = apiData?.stubs?.byCli || {};
+  const cliRows = CLIS.map((cli) => ({
+    cli,
+    stubs: Number(stubsByCli[cli] || 0),
+  }));
+  const stubsTotal = Number(apiData?.stubs?.stubsTotal ?? cliRows.reduce((s, r) => s + r.stubs, 0));
+  const logsTotal = Number(apiData?.stubs?.logsTotal ?? 0);
+  const unknownStubs = Number(apiData?.stubs?.unknown ?? 0);
+
+  const kindCounts = /** @type {Record<string, number>} */ ({});
+  for (const l of leftovers) kindCounts[l.kind] = (kindCounts[l.kind] || 0) + 1;
+  const leftoverSub = Object.entries(kindCounts).map(([k, n]) => `${n} ${k}`).join(', ') || 'clean';
+
+  const parts = [];
+  if (ahead != null && ahead > 0) parts.push(`${ahead} commit${ahead === 1 ? '' : 's'} not pushed`);
+  else if (ahead === 0) parts.push('bank pushed');
+  if (dirty > 0) parts.push(`${dirty} dirty file${dirty === 1 ? '' : 's'}`);
+  if (leftovers.length > 0) parts.push(`${leftovers.length} leftover${leftovers.length === 1 ? '' : 's'} to tidy`);
+  else if (apiData) parts.push('no leftovers');
+  if (ctxChars != null) parts.push(`context ${(ctxChars / 1000).toFixed(1)}k (${ctxScope})`);
+  const say = parts.length ? `${parts.join(', ')}.` : 'Reading bank state…';
+
+  return {
+    sync: { ahead, hasUpstream: sync.hasUpstream, dirty, commits, pushed, dirtyFiles },
+    leftovers,
+    leftoverSub,
+    ctx: { chars: ctxChars, scope: ctxScope, over: ctxOver, limit: CTX_LIMIT },
+    stubs: { cliRows, stubsTotal, logsTotal, unknown: unknownStubs },
+    say,
+  };
+}

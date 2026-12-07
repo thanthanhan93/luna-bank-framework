@@ -32,6 +32,7 @@ import { readLiveTasks } from './live-tasks.mjs';
 import { readLiveWorkers } from './live-workers.mjs';
 import { readLiveOverview } from './live-overview.mjs';
 import { readLiveRules } from './live-rules.mjs';
+import { readLiveBank } from './live-bank.mjs';
 import { runMeasures } from './audit/measure-run.mjs';
 import { MEASURES } from './audit/measures.mjs';
 import { execFile, spawn } from 'node:child_process';
@@ -491,6 +492,11 @@ const server = createServer(async (req, res) => {
         const rawWin = q('win');
         const win = rawWin === '7d' || rawWin === '2w' || rawWin === '1m' ? rawWin : 'today';
         return send(200, JSON.stringify(readLiveRules({ bank: BANK, win })), 'application/json');
+      }
+      case 'GET /api/live-bank': {
+        const rawWin = q('win');
+        const win = rawWin === '7d' || rawWin === '2w' || rawWin === '1m' ? rawWin : 'today';
+        return send(200, JSON.stringify(readLiveBank({ bank: BANK, win })), 'application/json');
       }
       case 'GET /api/audit-measure': {
         const id = q('id') ?? '';
