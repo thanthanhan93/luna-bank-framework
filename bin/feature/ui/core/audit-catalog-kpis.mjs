@@ -1,48 +1,12 @@
-// Audit KPI, report-card, and pending-topic catalog definitions. Used by: bin/feature/ui/core/audit-catalog.mjs.
-
-/**
- * Kept measure ids belonging to U3-U4 topics (removed as each unit adds rows to AUDIT_PANELS).
- * @type {ReadonlyArray<string>}
- */
-export const PENDING_TOPICS = [
-  // Bank (14)
-  'session-start-chars',
-  'session-start-composition',
-  'orchestrate-prompt-bytes',
-  'rule-skill-stock',
-  'cleanup-actions-per-month',
-  'cleanup-tokens-saved-per-batch',
-  'rule-skill-stock-flow',
-  'knowledge-read-count',
-  'bank-search-calls-per-session',
-  'bank-search-zero-hit-share',
-  'skill-miss-share',
-  'knowledge-notes-unread-90d',
-  'knowledge-notes-created-per-week',
-  'knowledge-notes-invalidated-per-week',
-  // Curate (13)
-  'curate-success-share',
-  'curate-failed-run-share',
-  'curate-dropped-items-per-run',
-  'curate-omissions-per-run',
-  'curate-fix-prs-per-month',
-  'curate-duration-and-manual-share',
-  'curate-usd-burned',
-  'curate-role-cost-and-timeouts',
-  'curate-usd-per-kept-item',
-  'curate-written-invalidated-share',
-  'curate-accept-share',
-  'curate-accepted-items-per-run',
-  'curate-decline-reasons-by-layer',
-];
+// Audit KPI and report-card catalog definitions. Used by: bin/feature/ui/core/audit-catalog.mjs.
 
 /**
  * @typedef {{
  *   label: string,
  *   measureId: string,
  *   suffix?: string,
- *   agg: 'sum' | 'mean',
- *   aggMode?: 'exact' | 'sum-suffix' | 'mean-suffix' | 'violations' | 'guard-fires',
+ *   agg: 'sum' | 'mean' | 'max',
+ *   aggMode?: 'exact' | 'sum-suffix' | 'mean-suffix' | 'max-suffix' | 'stock-total' | 'violations' | 'guard-fires',
  *   good: 'up' | 'down' | 'flat',
  *   unit: 'n' | 'usd' | 'pct' | 'h' | 'm' | 'ms' | 'tok',
  *   nograde?: boolean,
@@ -95,45 +59,56 @@ export const AUDIT_KPIS = {
     { label: 'Failing tests', measureId: 'failing-tests-per-week', agg: 'sum', good: 'down', unit: 'n', gap: 'G10' },
     { label: 'Flaky tests', measureId: 'flaky-tests-per-week', agg: 'sum', good: 'down', unit: 'n', gap: 'G10' },
   ],
+  bank: [
+    { label: 'Session-start context', measureId: 'session-start-chars', agg: 'max', aggMode: 'max-suffix', good: 'down', unit: 'n' },
+    { label: 'Orchestrate prompt size', measureId: 'orchestrate-prompt-bytes', agg: 'mean', good: 'down', unit: 'n', nograde: true },
+    { label: 'Rule and skill stock', measureId: 'rule-skill-stock', agg: 'sum', aggMode: 'stock-total', good: 'down', unit: 'tok' },
+    { label: 'Added this month', measureId: 'rule-skill-stock-flow', suffix: 'total.added', agg: 'sum', good: 'down', unit: 'tok' },
+    { label: 'Searches with no hit', measureId: 'bank-search-zero-hit-share', agg: 'mean', aggMode: 'mean-suffix', good: 'down', unit: 'pct' },
+    { label: 'Skills missed', measureId: 'skill-miss-share', agg: 'mean', good: 'down', unit: 'pct' },
+    { label: 'Knowledge reads', measureId: 'knowledge-read-count', agg: 'sum', aggMode: 'sum-suffix', good: 'up', unit: 'n' },
+  ],
+  curate: [
+    { label: 'Curate runs that succeed', measureId: 'curate-success-share', agg: 'mean', good: 'up', unit: 'pct' },
+    { label: 'Failed runs', measureId: 'curate-failed-run-share', agg: 'mean', good: 'down', unit: 'pct', nograde: true },
+    { label: 'Run time, median', measureId: 'curate-duration-and-manual-share', suffix: 'duration-median', agg: 'mean', good: 'down', unit: 'ms' },
+    { label: 'USD per kept item', measureId: 'curate-usd-per-kept-item', agg: 'mean', good: 'down', unit: 'usd' },
+    { label: 'Kept share', measureId: 'curate-accept-share', agg: 'mean', aggMode: 'mean-suffix', good: 'up', unit: 'pct' },
+    { label: 'Accepted per run', measureId: 'curate-accepted-items-per-run', agg: 'sum', aggMode: 'sum-suffix', good: 'up', unit: 'n', nograde: true },
+    { label: 'Curate notes invalidated', measureId: 'curate-written-invalidated-share', agg: 'mean', good: 'down', unit: 'pct' },
+  ],
 };
 
 
 /** @type {ReadonlyArray<{ topic: string, label: string, measureId: string, suffix?: string, agg: 'sum' | 'mean', aggMode?: 'exact' | 'sum-suffix' | 'mean-suffix' | 'violations' | 'guard-fires', good: 'up' | 'down' | 'flat', unit: 'n' | 'usd' | 'pct' | 'h' | 'm' | 'ms' | 'tok' }>} */
 export const REPORT_CARD_MEASURES = [
-  // Tasks
   { topic: 'tasks', label: 'PRs merged', measureId: 'backlog-throughput-and-merge-time', suffix: 'merge', agg: 'sum', good: 'up', unit: 'n' },
   { topic: 'tasks', label: 'Handoff to merge', measureId: 'orchestrate-handoff-to-merge-hours-median', agg: 'mean', good: 'down', unit: 'h' },
   { topic: 'tasks', label: 'Right first time', measureId: 'review-first-pass-and-rounds', suffix: 'first-pass-approval', agg: 'mean', good: 'up', unit: 'pct' },
   { topic: 'tasks', label: 'Review rounds', measureId: 'review-first-pass-and-rounds', suffix: 'rounds-median', agg: 'mean', good: 'down', unit: 'n' },
   { topic: 'tasks', label: 'Fix PRs per merge', measureId: 'fix-prs-per-merged-pr', agg: 'mean', good: 'down', unit: 'n' },
   { topic: 'tasks', label: 'Owner turns per run', measureId: 'orchestrate-owner-turns-per-run', agg: 'mean', good: 'down', unit: 'n' },
-  // Workers
   { topic: 'workers', label: 'Sessions per week', measureId: 'sessions-per-week', agg: 'sum', aggMode: 'sum-suffix', good: 'flat', unit: 'n' },
   { topic: 'workers', label: 'Silent exits', measureId: 'silent-exits-by-role', agg: 'sum', aggMode: 'sum-suffix', good: 'down', unit: 'n' },
   { topic: 'workers', label: 'Compactions per session', measureId: 'compactions-by-role', agg: 'mean', aggMode: 'mean-suffix', good: 'down', unit: 'n' },
-  // Cost
   { topic: 'cost', label: 'Session cost', measureId: 'session-cost-usd-per-week', agg: 'sum', aggMode: 'sum-suffix', good: 'down', unit: 'usd' },
   { topic: 'cost', label: 'Cost per merged PR', measureId: 'cost-per-merged-pr', agg: 'mean', good: 'down', unit: 'usd' },
   { topic: 'cost', label: 'Cache hit share', measureId: 'session-cache-hit-share', agg: 'mean', aggMode: 'mean-suffix', good: 'up', unit: 'pct' },
   { topic: 'cost', label: 'Cost per orchestrate run', measureId: 'orchestrate-usd-per-run', agg: 'mean', good: 'down', unit: 'usd' },
-  // Rules
   { topic: 'rules', label: 'Role-invariant violations', measureId: 'role-invariants', agg: 'sum', aggMode: 'violations', good: 'down', unit: 'n' },
   { topic: 'rules', label: 'Guard blocks per session', measureId: 'guard-block-fires-per-session', agg: 'mean', aggMode: 'guard-fires', good: 'down', unit: 'n' },
   { topic: 'rules', label: 'Reviewer findings per PR', measureId: 'reviewer-findings-by-kind', agg: 'mean', good: 'down', unit: 'n' },
-  // Reliability
   { topic: 'reliability', label: 'Tool errors per session', measureId: 'tool-errors-per-session', agg: 'mean', good: 'down', unit: 'n' },
   { topic: 'reliability', label: 'Role-map misses', measureId: 'role-map-misses-per-week', agg: 'sum', good: 'down', unit: 'n' },
   { topic: 'reliability', label: 'Adapter fix commit rate', measureId: 'adapter-fix-commit-rate', agg: 'mean', good: 'down', unit: 'pct' },
   { topic: 'reliability', label: 'Failing tests', measureId: 'failing-tests-per-week', agg: 'sum', good: 'down', unit: 'n' },
   { topic: 'reliability', label: 'Flaky tests', measureId: 'flaky-tests-per-week', agg: 'sum', good: 'down', unit: 'n' },
-  // Bank
   { topic: 'bank', label: 'Session-start chars', measureId: 'session-start-chars', agg: 'mean', good: 'down', unit: 'n' },
   { topic: 'bank', label: 'Orchestrate prompt bytes', measureId: 'orchestrate-prompt-bytes', agg: 'mean', good: 'down', unit: 'n' },
   { topic: 'bank', label: 'Knowledge reads', measureId: 'knowledge-read-count', agg: 'sum', good: 'up', unit: 'n' },
   { topic: 'bank', label: 'Bank search zero-hit', measureId: 'bank-search-zero-hit-share', agg: 'mean', good: 'down', unit: 'pct' },
   { topic: 'bank', label: 'Skill miss share', measureId: 'skill-miss-share', agg: 'mean', good: 'down', unit: 'pct' },
   { topic: 'bank', label: 'Notes created', measureId: 'knowledge-notes-created-per-week', agg: 'sum', good: 'up', unit: 'n' },
-  // Curate
   { topic: 'curate', label: 'Curate success share', measureId: 'curate-success-share', agg: 'mean', good: 'up', unit: 'pct' },
   { topic: 'curate', label: 'Curate failed share', measureId: 'curate-failed-run-share', agg: 'mean', good: 'down', unit: 'pct' },
   { topic: 'curate', label: 'USD burned on failed runs', measureId: 'curate-usd-burned', agg: 'sum', good: 'down', unit: 'usd' },

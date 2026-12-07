@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createShellState, getScreen } from '../core/dashboard-shell.mjs';
-import { setAuditMeasuresData, resetAuditMeasuresData } from '../core/audit-cache.mjs';
+import { setAuditMeasuresData, resetAuditMeasuresData, setAuditCurateData, resetAuditCurateData } from '../core/audit-cache.mjs';
 import { setAuditRulesData, resetAuditRulesData } from './audit-rules.mjs';
 import './audit-workers.mjs';
 import './audit-cost.mjs';
 import './audit-reliability.mjs';
+import './audit-bank.mjs';
+import './audit-curate.mjs';
 
 test('audit/workers, audit/cost, audit/rules, and audit/reliability screens render KPIs, charts, and gap tags', () => {
   const results = [
@@ -79,5 +81,112 @@ test('audit/workers, audit/cost, audit/rules, and audit/reliability screens rend
   } finally {
     resetAuditMeasuresData();
     resetAuditRulesData();
+    resetAuditCurateData();
+  }
+});
+
+test('audit/bank and audit/curate render all topic panels, restored curate-cache breakdowns, and empty dashed states', () => {
+  const results = [
+    { id: 'session-start-chars.repo', period: '2026-W48', value: 24500, n: 1 },
+    { id: 'session-start-composition.repo.rules', period: '2026-W48', value: 6000 },
+    { id: 'session-start-composition.repo.index', period: '2026-W48', value: 9000 },
+    { id: 'session-start-composition.repo.skills', period: '2026-W48', value: 500 },
+    { id: 'orchestrate-prompt-bytes', period: 'days-0-0', value: 27661, n: 11 },
+    { id: 'rule-skill-stock.total.rule-tokens', period: '2026-W48', value: 13000 },
+    { id: 'rule-skill-stock.total.skill-desc-tokens', period: '2026-W48', value: 4000 },
+    { id: 'rule-skill-stock.total.skill-body-tokens', period: '2026-W48', value: 8000 },
+    { id: 'cleanup-tokens-saved-per-batch.batch-2026-11-20', period: '2026-11', value: 380 },
+    { id: 'cleanup-actions-per-month.clean-merge-count', period: '2026-11', value: 3 },
+    { id: 'rule-skill-stock-flow.total.added', period: '2026-11', value: 1423, n: 9 },
+    { id: 'rule-skill-stock-flow.total.removed', period: '2026-11', value: 210, n: 9 },
+    { id: 'knowledge-read-count.claude-code', period: '2026-W48', value: 25, n: 100 },
+    { id: 'bank-search-calls-per-session.claude-code', period: '2026-W48', value: 0.2, n: 100 },
+    { id: 'bank-search-zero-hit-share.claude-code', period: '2026-W48', value: 0.06, n: 16 },
+    { id: 'skill-miss-share', period: '2026-W48', value: 0.1, n: 10 },
+    { id: 'skill-miss-share.never-loaded.global/foo-skill', period: 'all', value: 1 },
+    { id: 'knowledge-notes-unread-90d.claude-code', period: 'all', value: 114, n: 182 },
+    { id: 'knowledge-notes-created-per-week.global', period: '2026-W48', value: 4, n: 4 },
+    { id: 'knowledge-notes-invalidated-per-week.global', period: '2026-W48', value: 1, n: 1 },
+    { id: 'curate-success-share', period: '2026-W48', value: 0.85, n: 10 },
+    { id: 'curate-failed-run-share', period: 'last-30', value: 0.033, n: 30 },
+    { id: 'curate-failed-run-share.class.timeout', period: 'last-30', value: 0.033, n: 30 },
+    { id: 'curate-dropped-items-per-run', period: 'last-30', value: 0.07, n: 30 },
+    { id: 'curate-omissions-per-run', period: '2026-W48', value: 12, n: 10 },
+    { id: 'curate-fix-prs-per-month.2026-11', period: 'days-0-0', value: 30, n: 100 },
+    { id: 'curate-duration-and-manual-share.duration-median', period: '2026-W48', value: 300000, n: 10 },
+    { id: 'curate-duration-and-manual-share.manual-share', period: '2026-W48', value: 0.4, n: 10 },
+    { id: 'curate-usd-burned', period: '2026-W48', value: 1.5, n: 2, unit: 'usd' },
+    { id: 'curate-role-cost-and-timeouts.avg-cost.extractor', period: '2026-W48', value: 0.21, n: 10 },
+    { id: 'curate-role-cost-and-timeouts.fail-share.extractor', period: '2026-W48', value: 0.1, n: 10 },
+    { id: 'curate-usd-per-kept-item', period: '2026-W48', value: 0.35, n: 10, unit: 'usd' },
+    { id: 'curate-written-invalidated-share.2026-11', period: 'days-0-0', value: 0.46, n: 200 },
+    { id: 'curate-accept-share.rule', period: '2026-W48', value: 0.2, n: 10 },
+    { id: 'curate-accept-share.skill', period: '2026-W48', value: 0.5, n: 10 },
+    { id: 'curate-accepted-items-per-run.median.note', period: 'all', value: 1, n: 88 },
+    { id: 'curate-accepted-items-per-run.p90.note', period: 'all', value: 9, n: 88 },
+    { id: 'curate-decline-reasons-by-layer.declined-share.note', period: '2026-W48', value: 0.48, n: 20 },
+    { id: 'curate-decline-reasons-by-layer.reason.note.dup-note', period: '2026-W48', value: 6, n: 20 },
+  ];
+
+  /** @type {import('../core/audit-cache.mjs').AuditCuratePayload} */
+  const curateCache = {
+    totalRuns: 10, okRuns: 9, failRuns: 1, manualRuns: 4, totalCost: 12, failedCost: 1.5,
+    roleCalls: 30, totalRoleCost: 10, retryCalls: 3, retryCost: 2.5,
+    roleStats: [['extractor', { role: 'extractor', calls: 10, ok: 9, cost: 4 }]],
+    retryByRole: [['extractor', 2]],
+    retryCostByRole: [['extractor', 2.0]],
+    claimsFact: 100, claimsLesson: 80, notesNew: 20, notesUpdated: 5, notesSkip: 15,
+    draftsTotal: 40, draftsSkill: 30, draftsRule: 10,
+    appliedCount: 25, appliedSkill: 20, appliedRule: 5,
+    scopeCounts: {
+      note: { project: 10, global: 15 },
+      skill: { project: 8, global: 12 },
+      rule: { project: 2, global: 3 },
+    },
+  };
+
+  try {
+    setAuditMeasuresData({ results, prs: [] });
+    setAuditCurateData(curateCache);
+    const state = createShellState();
+    state.lens = 'audit';
+    state.per = 'week';
+
+    state.topic = 'bank';
+    const bOut = getScreen('audit', 'bank')?.({ state, drawQueue: [] });
+    assert.ok(bOut);
+    assert.match(bOut.html, /Orchestrate prompt size/);
+    assert.match(bOut.html, /p-a-ssc/);
+    assert.match(bOut.html, /p-a-ssmax/);
+    assert.match(bOut.html, /p-a-stock/);
+    assert.match(bOut.html, /p-a-cleanup/);
+    assert.match(bOut.html, /p-a-addrem/);
+    assert.match(bOut.html, /p-a-never/);
+    assert.match(bOut.html, /global\/foo-skill/);
+    assert.match(bOut.html, /p-a-unread/);
+    assert.match(bOut.html, /unitdots/);
+
+    state.topic = 'curate';
+    const cOut = getScreen('audit', 'curate')?.({ state, drawQueue: [] });
+    assert.ok(cOut);
+    assert.match(cOut.html, /USD per kept item/);
+    assert.match(cOut.html, /USD lost on failed runs/);
+    assert.match(cOut.html, /p-a-fail/);
+    assert.match(cOut.html, /p-a-dur/);
+    assert.match(cOut.html, /p-a-retry/);
+    assert.match(cOut.html, /p-a-funnel/);
+    assert.match(cOut.html, /p-a-scope/);
+    assert.match(cOut.html, /p-a-kept/);
+    assert.match(cOut.html, /hatch/);
+
+    setAuditCurateData({ ...curateCache, totalRuns: 0, roleCalls: 0, claimsFact: 0, claimsLesson: 0, appliedCount: 0, notesNew: 0, notesUpdated: 0 });
+    const cEmpty = getScreen('audit', 'curate')?.({ state, drawQueue: [] });
+    assert.ok(cEmpty);
+    assert.match(cEmpty.html, /ghosted/);
+    assert.match(cEmpty.html, /needs collector/);
+  } finally {
+    resetAuditMeasuresData();
+    resetAuditRulesData();
+    resetAuditCurateData();
   }
 });

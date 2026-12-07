@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DROPPED_MEASURES, KEPT_MEASURE_IDS } from '../../audit/measures.mjs';
-import { AUDIT_KPIS, AUDIT_PANELS, PENDING_TOPICS, renderCatalogTopic } from './audit-catalog.mjs';
+import { AUDIT_KPIS, AUDIT_PANELS, renderCatalogTopic } from './audit-catalog.mjs';
 import { createShellState } from './dashboard-shell.mjs';
 
 const UI_DIR = join(fileURLToPath(new URL('..', import.meta.url)));
@@ -20,19 +20,15 @@ function walkMjs(dir) {
   return out;
 }
 
-test('contract: every kept measure id is in AUDIT_PANELS, audit-rules, or PENDING_TOPICS; no dropped id in ui/', () => {
+test('contract: every kept measure id is in AUDIT_PANELS, AUDIT_KPIS, or audit-rules; no dropped id in ui/', () => {
   const covered = new Set([
     ...AUDIT_PANELS.map((p) => p.measureId),
     ...Object.values(AUDIT_KPIS).flat().map((k) => k.measureId),
     'reviewer-findings-by-kind',
-    ...PENDING_TOPICS,
   ]);
+  assert.equal(KEPT_MEASURE_IDS.length, 58);
   for (const id of KEPT_MEASURE_IDS) {
-    assert.ok(covered.has(id), `kept measure missing from catalog/PENDING_TOPICS: ${id}`);
-  }
-  assert.equal(new Set(PENDING_TOPICS).size, PENDING_TOPICS.length, 'duplicate id in PENDING_TOPICS');
-  for (const id of PENDING_TOPICS) {
-    assert.ok(!AUDIT_PANELS.some((p) => p.measureId === id), `pending id already in AUDIT_PANELS: ${id}`);
+    assert.ok(covered.has(id), `kept measure missing from catalog: ${id}`);
   }
 
   for (const file of walkMjs(UI_DIR)) {

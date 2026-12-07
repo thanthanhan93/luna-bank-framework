@@ -1,26 +1,8 @@
 // Audit panel catalog definitions for all audit topics. Used by: bin/feature/ui/core/audit-catalog.mjs.
 
-/**
- * @typedef {{
- *   id: string,
- *   topic: string,
- *   title: string,
- *   help: string,
- *   span: number,
- *   form: 'line' | 'bar' | 'stacked-bar' | 'band-minis' | 'band' | 'guards-stacked',
- *   measureId: string,
- *   extraMeasureId?: string,
- *   series?: ReadonlyArray<{ suffix?: string, label: string, color?: string }>,
- *   split?: 'none' | 'cli' | 'role' | 'cli-role' | 'model' | 'project',
- *   filterMode?: 'violations' | 'precision',
- *   good: 'up' | 'down' | 'flat',
- *   agg: 'sum' | 'mean',
- *   unit: 'n' | 'usd' | 'pct' | 'h' | 'm' | 'ms' | 'tok',
- *   now?: string,
- *   gap?: string,
- *   cap?: number,
- * }} AuditPanelDef
- */
+import { AUDIT_PANELS_MORE } from './audit-catalog-panels-more.mjs';
+
+/** @typedef {import('./audit-catalog-panels-more.mjs').AuditPanelDef} AuditPanelDef */
 
 /** @type {ReadonlyArray<AuditPanelDef>} */
 export const AUDIT_PANELS = [
@@ -461,5 +443,5 @@ export const AUDIT_PANELS = [
     unit: 'n',
     gap: 'G10',
   },
+  ...AUDIT_PANELS_MORE,
 ];
-

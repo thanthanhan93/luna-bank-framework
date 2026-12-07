@@ -9,6 +9,15 @@ import {
   classifyModel,
   classifyCli,
   classifyRole,
+  shapeSessionStartComposition,
+  shapeRuleSkillStock,
+  shapeCleanupBatches,
+  shapeCleanupActions,
+  shapeNeverLoadedSkills,
+  shapeUnreadNotes90d,
+  shapeCurateRoleCost,
+  shapeCurateAcceptedPerRun,
+  shapeCurateDeclineByLayer,
 } from './audit-shaping.mjs';
 
 test('extractSeries shapes weekly, daily (stored weekly), and monthly (sum and n-weighted mean)', () => {
@@ -165,7 +174,6 @@ test('shapeGuardFires computes fires per session weighted by distinct platform s
     { id: 'guard-block-fires-per-session.tool-cap-block.opencode', period: '2026-W48', value: 0.5, n: 20 },
   ];
   const shaped = shapeGuardFires(rows, 'guard-block-fires-per-session', { per: 'week', nowWeek: '2026-W49' });
-  // (0.2*100 + 0.1*100 + 0.5*20) / (100 + 20) = 40 / 120 = 1/3
   assert.deepEqual(shaped.periods, ['2026-W48']);
   assert.ok(Math.abs((shaped.values[0] ?? 0) - 1 / 3) < 1e-9);
   assert.deepEqual(shaped.counts, [120]);
@@ -184,4 +192,115 @@ test('extractBandSeries extracts p50 and p95 bands by group', () => {
   }, { per: 'week', nowWeek: '2026-W49' });
   assert.deepEqual(lead.periods, ['2026-W48']);
   assert.deepEqual(lead.bands.get('claude'), { p50: [13.7], p95: [27.0] });
+});
+
+test('aggregateSuffixSeries with agg=max picks largest scope per week', () => {
+  const rows = [
+    { id: 'session-start-chars.global', period: '2026-W48', value: 12000, n: 1 },
+    { id: 'session-start-chars.repo', period: '2026-W48', value: 39658, n: 1 },
+  ];
+  const shaped = aggregateSuffixSeries(rows, 'session-start-chars', { per: 'week', agg: 'max', nowWeek: '2026-W49' });
+  assert.deepEqual(shaped.periods, ['2026-W48']);
+  assert.deepEqual(shaped.values, [39658]);
+});
+
+test('shapeSessionStartComposition picks largest scope parts per period', () => {
+  const rows = [
+    { id: 'session-start-composition.global.rules', period: '2026-W48', value: 2000 },
+    { id: 'session-start-composition.global.index', period: '2026-W48', value: 3000 },
+    { id: 'session-start-composition.global.skills', period: '2026-W48', value: 500 },
+    { id: 'session-start-composition.repo.rules', period: '2026-W48', value: 5000 },
+    { id: 'session-start-composition.repo.index', period: '2026-W48', value: 9000 },
+    { id: 'session-start-composition.repo.skills', period: '2026-W48', value: 400 },
+  ];
+  const shaped = shapeSessionStartComposition(rows, { per: 'week', nowWeek: '2026-W49' });
+  assert.deepEqual(shaped.periods, ['2026-W48']);
+  assert.deepEqual(shaped.rules, [5000]);
+  assert.deepEqual(shaped.index, [9000]);
+  assert.deepEqual(shaped.skills, [400]);
+});
+
+test('shapeRuleSkillStock extracts layer tokens and per-scope breakdown', () => {
+  const rows = [
+    { id: 'rule-skill-stock.total.rule-tokens', period: '2026-W48', value: 12000 },
+    { id: 'rule-skill-stock.total.skill-desc-tokens', period: '2026-W48', value: 3000 },
+    { id: 'rule-skill-stock.total.skill-body-tokens', period: '2026-W48', value: 7000 },
+    { id: 'rule-skill-stock.global.rule-count', period: '2026-W48', value: 41 },
+    { id: 'rule-skill-stock.global.skill-count', period: '2026-W48', value: 23 },
+    { id: 'rule-skill-stock.global.rule-tokens', period: '2026-W48', value: 6000 },
+    { id: 'rule-skill-stock.global.skill-desc-tokens', period: '2026-W48', value: 1500 },
+    { id: 'rule-skill-stock.global.skill-body-tokens', period: '2026-W48', value: 4300 },
+  ];
+  const shaped = shapeRuleSkillStock(rows, { per: 'week', nowWeek: '2026-W49' });
+  assert.deepEqual(shaped.periods, ['2026-W48']);
+  assert.deepEqual(shaped.ruleTokens, [12000]);
+  assert.deepEqual(shaped.skillTokens, [10000]);
+  assert.deepEqual(shaped.scopeRows, [{ scope: 'global', rules: 41, skills: 23, tokens: 11800 }]);
+});
+
+test('shapeCleanupBatches and shapeCleanupActions shape monthly cleanup data', () => {
+  const batchRows = [
+    { id: 'cleanup-tokens-saved-per-batch.batches', period: '2026-11', value: 2 },
+    { id: 'cleanup-tokens-saved-per-batch.batch-2026-11-20', period: '2026-11', value: 380 },
+    { id: 'cleanup-tokens-saved-per-batch.batch-2026-11-21', period: '2026-11', value: 248 },
+  ];
+  assert.deepEqual(shapeCleanupBatches(batchRows).batches, [
+    { label: '2026-11-20', tokens: 380 },
+    { label: '2026-11-21', tokens: 248 },
+  ]);
+
+  const actRows = [
+    { id: 'cleanup-actions-per-month.clean-merge-count', period: '2026-11', value: 3 },
+    { id: 'cleanup-actions-per-month.clean-merge-tokens', period: '2026-11', value: 210 },
+    { id: 'cleanup-actions-per-month.clean-demote-count', period: '2026-11', value: 2 },
+  ];
+  const acts = shapeCleanupActions(actRows, { nowMonth: '2026-12' });
+  assert.deepEqual(acts.periods, ['2026-11']);
+  assert.deepEqual(acts.kinds.find((k) => k.kind === 'merge')?.counts, [3]);
+  assert.deepEqual(acts.kinds.find((k) => k.kind === 'demote')?.counts, [2]);
+});
+
+test('shapeNeverLoadedSkills and shapeUnreadNotes90d extract bank memory lists', () => {
+  const neverRows = [
+    { id: 'skill-miss-share.never-loaded.global/foo', period: 'all', value: 1 },
+    { id: 'skill-miss-share.never-loaded.repo/bar', period: 'all', value: 1 },
+  ];
+  assert.deepEqual(shapeNeverLoadedSkills(neverRows), ['global/foo', 'repo/bar']);
+
+  const unreadRows = [
+    { id: 'knowledge-notes-unread-90d.claude-code', period: 'all', value: 114, n: 182, missing: ['pi'] },
+    { id: 'knowledge-notes-unread-90d.opencode', period: 'all', value: 128, n: 182, missing: ['pi'] },
+  ];
+  assert.deepEqual(shapeUnreadNotes90d(unreadRows), { unread: 114, total: 182, read: 68, missingFields: ['pi'] });
+});
+
+test('curate shaping helpers extract role cost, accepted per run, and decline reasons by layer', () => {
+  const roleRows = [
+    { id: 'curate-role-cost-and-timeouts.avg-cost.extractor', period: '2026-W48', value: 0.21, n: 10 },
+    { id: 'curate-role-cost-and-timeouts.fail-share.extractor', period: '2026-W48', value: 0.1, n: 10 },
+    { id: 'curate-role-cost-and-timeouts.duration-median.extractor', period: '2026-W48', value: 45000, n: 10 },
+  ];
+  assert.deepEqual(shapeCurateRoleCost(roleRows), [
+    { role: 'extractor', avgCost: 0.21, failShare: 0.1, durationMs: 45000, n: 10 },
+  ]);
+
+  const accRows = [
+    { id: 'curate-accepted-items-per-run.median.note', period: 'all', value: 1, n: 88 },
+    { id: 'curate-accepted-items-per-run.p90.note', period: 'all', value: 9, n: 88 },
+    { id: 'curate-accepted-items-per-run.median.skill', period: 'all', value: 2, n: 88 },
+    { id: 'curate-accepted-items-per-run.p90.skill', period: 'all', value: 4, n: 88 },
+  ];
+  assert.deepEqual(shapeCurateAcceptedPerRun(accRows), [
+    { layer: 'note', median: 1, p90: 9, n: 88 },
+    { layer: 'skill', median: 2, p90: 4, n: 88 },
+  ]);
+
+  const decRows = [
+    { id: 'curate-decline-reasons-by-layer.declined-share.note', period: '2026-W48', value: 0.48, n: 20 },
+    { id: 'curate-decline-reasons-by-layer.reason.note.dup-note', period: '2026-W48', value: 6, n: 20 },
+    { id: 'curate-decline-reasons-by-layer.reason.note.thin', period: '2026-W48', value: 3, n: 20 },
+  ];
+  assert.deepEqual(shapeCurateDeclineByLayer(decRows), [
+    { layer: 'note', keptShare: 0.52, declinedShare: 0.48, topReasons: [{ reason: 'dup-note', count: 6 }, { reason: 'thin', count: 3 }] },
+  ]);
 });

@@ -6,24 +6,46 @@ import {
 import { vsPreviousLabel } from "./dashboard-shell.mjs";
 import { extractSeries, computeKpi } from "./audit-data.mjs";
 import {
-  aggregateSuffixSeries, groupSeriesBySuffix, shapeGuardFires, extractBandSeries, classifyCli, classifyRole, classifyModel,
+  aggregateSuffixSeries, groupSeriesBySuffix, shapeGuardFires, extractBandSeries,
+  shapeRuleSkillStock, classifyCli, classifyRole, classifyModel,
 } from "./audit-shaping.mjs";
-import { PENDING_TOPICS, AUDIT_KPIS, REPORT_CARD_MEASURES } from "./audit-catalog-kpis.mjs";
+import { AUDIT_KPIS, REPORT_CARD_MEASURES } from "./audit-catalog-kpis.mjs";
 import { AUDIT_PANELS } from "./audit-catalog-panels.mjs";
 
-export { PENDING_TOPICS, AUDIT_KPIS, REPORT_CARD_MEASURES, AUDIT_PANELS };
+export { AUDIT_KPIS, REPORT_CARD_MEASURES, AUDIT_PANELS };
 
 /** @typedef {import("./audit-catalog-kpis.mjs").AuditKpiDef} AuditKpiDef */
 /** @typedef {import("./audit-catalog-panels.mjs").AuditPanelDef} AuditPanelDef */
 
 /**
  * @param {import('./audit-data.mjs').MeasureRow[]} results
- * @param {{ measureId: string, suffix?: string, agg: 'sum' | 'mean', aggMode?: string }} def
+ * @param {{ measureId: string, suffix?: string, agg: 'sum' | 'mean' | 'max', aggMode?: string }} def
  * @param {'day' | 'week' | 'month'} per
  */
 export function extractMeasureSeries(results, def, per) {
   if (def.aggMode === 'sum-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'sum' });
   if (def.aggMode === 'mean-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'mean' });
+  if (def.aggMode === 'max-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'max' });
+  if (def.aggMode === 'stock-total') {
+    const s = shapeRuleSkillStock(results, { per });
+    const values = s.periods.map((_, i) => {
+      const r = s.ruleTokens[i];
+      const k = s.skillTokens[i];
+      return r == null && k == null ? null : (r ?? 0) + (k ?? 0);
+    });
+    return {
+      kind: /** @type {'week' | 'month'} */ (per === 'month' ? 'month' : 'week'),
+      periods: s.periods,
+      run: s.run,
+      values,
+      counts: values.map(() => null),
+      unit: 'tok',
+      missingFields: [],
+      allMissing: s.allMissing,
+      storedWeekly: s.storedWeekly,
+      isNonPeriod: false,
+    };
+  }
   if (def.aggMode === 'violations') {
     return aggregateSuffixSeries(results, def.measureId, {
       per,
@@ -32,7 +54,7 @@ export function extractMeasureSeries(results, def, per) {
     });
   }
   if (def.aggMode === 'guard-fires') return shapeGuardFires(results, def.measureId, { per });
-  return extractSeries(results, def.measureId, { per, agg: def.agg, suffix: def.suffix });
+  return extractSeries(results, def.measureId, { per, agg: def.agg === 'max' ? 'mean' : def.agg, suffix: def.suffix });
 }
 
 /**
@@ -179,7 +201,15 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
   let isNonPeriod = false;
   let legHtml = /** @type {string | undefined} */ (undefined);
 
-  if (def.form === 'band') {
+  if (def.aggMode === 'max-suffix' || def.aggMode === 'sum-suffix' || def.aggMode === 'mean-suffix') {
+    const shaped = extractMeasureSeries(results, def, per);
+    periods = shaped.periods;
+    run = shaped.run;
+    allMissing = shaped.allMissing;
+    storedWeekly = shaped.storedWeekly;
+    isNonPeriod = shaped.isNonPeriod;
+    chartSeries = [{ name: def.title, c: allMissing ? 'var(--ghost)' : 'var(--seq-3)', v: shaped.values }];
+  } else if (def.form === 'band') {
     const shaped = extractBandSeries(results, def.measureId, (s) => {
       const dot = s.lastIndexOf('.');
       if (dot < 0) return null;
@@ -300,7 +330,7 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
   }
 
   if (!chartSeries.length && def.filterMode !== 'precision') {
-    const shaped = extractSeries(results, def.measureId, { per, agg: def.agg });
+    const shaped = extractSeries(results, def.measureId, { per, agg: def.agg === 'max' ? 'mean' : def.agg });
     periods = shaped.periods;
     run = shaped.run;
     allMissing = shaped.allMissing;

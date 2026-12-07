@@ -85,7 +85,7 @@ export function parseRowPeriod(row) {
 /**
  * @param {MeasureRow[] | null | undefined} results
  * @param {string} measureId
- * @param {{ per?: 'day' | 'week' | 'month', agg?: 'sum' | 'mean', suffix?: string, nowWeek?: string, nowMonth?: string }} [opts]
+ * @param {{ per?: 'day' | 'week' | 'month', agg?: 'sum' | 'mean' | 'max', suffix?: string, nowWeek?: string, nowMonth?: string }} [opts]
  * @returns {ShapedSeries}
  */
 export function extractSeries(results, measureId, opts = {}) {
@@ -292,7 +292,7 @@ export { isoWeekUtc };
 
 /**
  * @param {Array<{ period: string, value: number | null, n: number | null }>} weekRows
- * @param {{ per?: 'day' | 'week' | 'month', agg?: 'sum' | 'mean', nowWeek?: string, nowMonth?: string, unit?: string | null, missingFields?: string[], allMissing?: boolean }} opts
+ * @param {{ per?: 'day' | 'week' | 'month', agg?: 'sum' | 'mean' | 'max', nowWeek?: string, nowMonth?: string, unit?: string | null, missingFields?: string[], allMissing?: boolean }} opts
  * @returns {ShapedSeries}
  */
 export function shapeWeekRows(weekRows, opts = {}) {
