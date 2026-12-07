@@ -793,3 +793,37 @@ test('overview renders tokens-by-role-week role and item tables with K/M suffix 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('role-invariants groups by covers.topic (including new invariants) and gates Report card / live counts by precision', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-ri-topics-'));
+  try {
+    buildFixtureBank(root);
+    const reportData = {
+      results: [
+        { id: 'role-invariants.checked.lead.claude', period: '2026-W47', value: 3, n: 3, unit: 'sessions', missing: [] },
+        { id: 'role-invariants.checked.dispatcher.opencode', period: '2026-W47', value: 2, n: 2, unit: 'sessions', missing: [] },
+        { id: 'role-invariants.lead.L1', period: '2026-W47', value: 2, n: 2, unit: 'violations', missing: [], covers: { sessions: ['s1'], topic: 'worktree', live: true, reportCard: true, precision: { tp: 10, n: 10, rate: 1 } } },
+        { id: 'role-invariants.dispatcher.D11', period: '2026-W47', value: 1, n: 1, unit: 'violations', missing: [], covers: { sessions: ['s2'], topic: 'merge', live: true, reportCard: true, precision: { tp: 6, n: 6, rate: 1 } } },
+        { id: 'role-invariants.lead.L4', period: '2026-W47', value: 2, n: 2, unit: 'violations', missing: [], covers: { sessions: ['s3'], topic: 'handoff', live: false, reportCard: false } },
+        { id: 'role-invariants.lead.L99', period: '2026-W47', value: 1, n: 1, unit: 'violations', missing: [], covers: { sessions: ['s4'], topic: 'review', live: false, reportCard: false } },
+      ],
+      skipped: [],
+    };
+    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
+    const panel = html.match(/<div[^>]+data-measure-id="role-invariants"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(panel, /data-shown-val>3<\/span>/);
+    assert.match(panel, /data-ri-report-card>3<\/b>/);
+    assert.match(panel, /data-ri-weekly-only>3<\/b>/);
+    assert.match(html, /\.badge\.ok\{/);
+    assert.match(html, /\.badge\.mute\{/);
+    assert.match(html, /tr\.topic-hdr\s+td\{/);
+    assert.match(panel, /data-topic-group="worktree"[\s\S]*?data-invariant="L1"[\s\S]*?data-ri-gate="live">live \(10\/10\)/);
+    assert.match(panel, /data-topic-group="merge"[\s\S]*?data-invariant="D11"[\s\S]*?data-ri-gate="live">live \(6\/6\)/);
+    assert.match(panel, /data-topic-group="review"[\s\S]*?data-invariant="L99"[\s\S]*?data-ri-gate="weekly-only">weekly-only/);
+    assert.match(panel, /data-topic-group="handoff"[\s\S]*?data-invariant="L4"[\s\S]*?data-ri-gate="weekly-only">weekly-only/);
+    const v = verifyHtml(html, reportData, { now: NOW_MS });
+    assert.equal(v.ok, true, `verifyHtml failed: ${v.errors.join('; ')}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { tmp } from '../../testkit.mjs';
-import { normalizeSession, parseBashArgv } from './role-normalize.mjs';
+import { normalizeRecords, normalizeSession, parseBashArgv } from './role-normalize.mjs';
 
 const FIX_DIR = new URL('./fixtures/role-invariants/', import.meta.url);
 /** @param {string} name */
@@ -198,4 +198,16 @@ test('parseBashArgv handles shell loops, variable assignments, and heredocs', ()
 test('normalizeSession returns null for unknown cli or missing transcript', () => {
   assert.equal(normalizeSession({ cli: 'unknown', role: 'lead', sessionId: 'x', transcriptPath: null }), null);
   assert.equal(normalizeSession({ cli: 'claude', role: 'lead', sessionId: 'x', transcriptPath: join(tmp('norm-miss-'), 'missing.jsonl') }), null);
+});
+
+test('normalizeRecords attaches preceding assistantPrompt to ownerTurns when present', () => {
+  const got = normalizeRecords({ cli: 'opencode', role: 'dispatcher', sessionId: 's-ap' }, [
+    { type: 'user', timestamp: '2026-12-02T00:00:00Z', message: { content: [{ type: 'text', text: 'trừ 814' }] } },
+    { type: 'assistant', timestamp: '2026-12-02T00:00:01Z', message: { content: [{ type: 'text', text: 'LBF-37 → có PR: #814' }] } },
+    { type: 'user', timestamp: '2026-12-02T00:00:02Z', message: { content: [{ type: 'text', text: 'đồng ý' }] } },
+  ]);
+  assert.deepEqual(got.ownerTurns, [
+    { text: 'trừ 814', at: '2026-12-02T00:00:00Z' },
+    { text: 'đồng ý', at: '2026-12-02T00:00:02Z', assistantPrompt: 'LBF-37 → có PR: #814' },
+  ]);
 });

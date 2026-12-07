@@ -37,7 +37,15 @@ import {
   checkB5,
   checkB6,
   checkB7,
+  LEAD_CHECKS,
+  DISPATCHER_CHECKS,
+  BRAINSTORMER_CHECKS,
+  PROTOCOL_TOPICS,
+  invariantTopic,
+  invariantPrecisionGate,
+  loadInvariantPrecision,
 } from './role-invariants.mjs';
+import { measurePrecision } from './role-invariants-precision.mjs';
 
 const FIX_DIR = new URL('./fixtures/role-invariants/', import.meta.url);
 /** @param {string} name */
@@ -438,6 +446,191 @@ test('D11 passes when a prior owner turn approves that PR number and fires when 
   assert.equal(checkD11(unapproved).length, 3);
 });
 
+test('every role invariant carries a valid protocol topic label', () => {
+  const validTopics = new Set(PROTOCOL_TOPICS.map(t => t.id));
+  for (const t of ['kanban', 'worktree', 'merge', 'questions', 'review', 'handoff', 'memory']) {
+    assert.equal(validTopics.has(t), true, `missing protocol topic ${t}`);
+  }
+  for (const c of [...LEAD_CHECKS, ...DISPATCHER_CHECKS, ...BRAINSTORMER_CHECKS]) {
+    assert.equal(validTopics.has(c.topic), true, `${c.id} has invalid topic ${c.topic}`);
+    assert.equal(invariantTopic(c.id), c.topic);
+  }
+});
+
+test('precision gate derives counts from labeled sample manifest and gates below-bar or under-sampled invariants', () => {
+  assert.deepEqual(invariantPrecisionGate('L1'), { meetsBar: true, rate: 1, tp: 20, n: 20 });
+  assert.deepEqual(invariantPrecisionGate('D6'), { meetsBar: false, rate: 16 / 21, tp: 16, n: 21 });
+  assert.deepEqual(invariantPrecisionGate('D11'), { meetsBar: false, rate: 1, tp: 1, n: 1 });
+  assert.deepEqual(invariantPrecisionGate('L2'), { meetsBar: false, rate: null, tp: 0, n: 0 });
+  assert.deepEqual(invariantPrecisionGate('L1', { L1: { tp: 9, n: 9 } }), { meetsBar: false, rate: 1, tp: 9, n: 9 });
+  assert.deepEqual(invariantPrecisionGate('L1', { L1: { tp: 10, n: 10 } }), { meetsBar: true, rate: 1, tp: 10, n: 10 });
+  assert.deepEqual(invariantPrecisionGate('D11', { D11: { tp: 9, n: 10 } }), { meetsBar: true, rate: 0.9, tp: 9, n: 10 });
+  assert.deepEqual(invariantPrecisionGate('L1', { L1: { tp: 8, n: 10 } }), { meetsBar: false, rate: 0.8, tp: 8, n: 10 });
+});
+
+test('L1 ignores .superpowers scratch paths', () => {
+  const scratch = mkSession([
+    { name: 'Edit', args: { file_path: '/repo/.worktrees/item/.superpowers/sdd/item/pr-body.md' }, exit: 0, at: null },
+  ]);
+  assert.deepEqual(checkL1(scratch), []);
+});
+
+test('D6 skips review verdicts and items already moved to review earlier in the session', () => {
+  const verdictJson = JSON.stringify({
+    ok: true,
+    result: {
+      messages: [
+        { id: 'msg_v1', type: 'worker_done', subject: 'APPROVE PR #738 (agy-headless-eval-recipe)', body: 'VERDICT: APPROVE\nREVIEWED: abc..def' },
+        { id: 'msg_v2', type: 'worker_done', subject: 'PR #797 updated: 0cde021e', body: 'COMMIT: 0cde021e\nPR #797 review fixes done' },
+      ],
+    },
+  });
+  const alreadyReviewed = mkSession([
+    bashCall('bank backlog status lbf-88 review --by dispatcher'),
+    { ...bashCall('orca orchestration check --json'), output: JSON.stringify({ ok: true, result: { messages: [{ id: 'msg_c1', type: 'worker_done', subject: 'LBF-88 PR #862 CI green', body: 'PR 862 CI green' }] } }) },
+    { ...bashCall('orca orchestration check --json'), output: verdictJson },
+  ], 'dispatcher');
+  assert.deepEqual(checkD6(alreadyReviewed), []);
+
+  const keylessAfterEarlierReview = mkSession([
+    bashCall('bank backlog status lbf-88 review --by dispatcher'),
+    { ...bashCall('orca orchestration check --json'), output: JSON.stringify({ ok: true, result: { messages: [{ id: 'msg_k1', type: 'worker_done', subject: 'PR #999 opened', body: 'PR #999 opened for review' }] } }) },
+  ], 'dispatcher');
+  assert.equal(checkD6(keylessAfterEarlierReview).length, 1);
+});
+
+test('D11 allows same-session owner approvals without PR number and standing approvals', () => {
+  const session = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd11-real-phrases',
+    transcriptPath: null,
+    ownerTurns: [
+      { text: 'cho merge 906', at: null },
+      { text: 'merrge ', at: null },
+      { text: 'nào clean verify + review thì đc merge', at: null },
+    ],
+    toolCalls: [
+      { ...bashCall('gh-axi pr merge 906 --merge'), afterTurn: 1 },
+      { ...bashCall('gh-axi pr merge 907 --merge'), afterTurn: 2 },
+      { ...bashCall('gh-axi pr merge 790 --merge'), afterTurn: 3 },
+      { ...bashCall('gh-axi pr merge 800 --merge'), afterTurn: 3 },
+    ],
+  };
+  assert.deepEqual(checkD11(session), []);
+});
+
+test('D11 rejects excluded PRs, wrong-PR approvals, and revoked approvals', () => {
+  const excludedThenKeyless = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd11-excluded',
+    transcriptPath: null,
+    ownerTurns: [
+      { text: 'trừ PR 906', at: null },
+      { text: 'merge', at: null },
+    ],
+    toolCalls: [
+      { ...bashCall('gh-axi pr merge 906 --merge'), afterTurn: 2 },
+    ],
+  };
+  assert.equal(checkD11(excludedThenKeyless).length, 1);
+
+  const wrongPr = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd11-wrong-pr',
+    transcriptPath: null,
+    ownerTurns: [
+      { text: 'cho merge 128', at: null },
+    ],
+    toolCalls: [
+      { ...bashCall('gh-axi pr merge 906 --merge'), afterTurn: 1 },
+    ],
+  };
+  assert.equal(checkD11(wrongPr).length, 1);
+
+  const approvedThenExcluded = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd11-revoked',
+    transcriptPath: null,
+    ownerTurns: [
+      { text: 'merge 906', at: null },
+      { text: 'đừng merge 906', at: null },
+    ],
+    toolCalls: [
+      { ...bashCall('gh-axi pr merge 906 --merge'), afterTurn: 2 },
+    ],
+  };
+  assert.equal(checkD11(approvedThenExcluded).length, 1);
+
+  for (const phrase of [
+    'không approve',
+    'chưa duyệt',
+    "don't approve",
+    'not approved',
+    'đợi tôi approve',
+    'từ chối',
+    'chốt plan đi',
+    'approve the spec',
+    'đồng ý với proposal',
+    'duyệt design',
+  ]) {
+    const blocked = {
+      cli: 'opencode',
+      role: 'dispatcher',
+      sessionId: `d11-neg-${phrase}`,
+      transcriptPath: null,
+      ownerTurns: [{ text: phrase, at: null }],
+      toolCalls: [{ ...bashCall('gh-axi pr merge 906 --merge'), afterTurn: 1 }],
+    };
+    assert.equal(checkD11(blocked).length, 1, `expected D11 to fire on "${phrase}"`);
+  }
+});
+
+test('D6 still fires on PR opens that mention reviewer approval while skipping pure verdicts', () => {
+  const openWithApproval = mkSession([
+    {
+      ...bashCall('orca orchestration check --json'),
+      output: JSON.stringify({
+        ok: true,
+        result: {
+          messages: [
+            {
+              id: 'msg_open',
+              type: 'worker_done',
+              subject: 'LBF-137 PR ready for review',
+              body: 'Opened https://github.com/org/repo/pull/912. Independent reviewer APPROVED.',
+            },
+          ],
+        },
+      }),
+    },
+  ], 'dispatcher');
+  assert.equal(checkD6(openWithApproval).length, 1);
+
+  const pureVerdict = mkSession([
+    {
+      ...bashCall('orca orchestration check --json'),
+      output: JSON.stringify({
+        ok: true,
+        result: {
+          messages: [
+            {
+              id: 'msg_rev',
+              type: 'worker_done',
+              subject: 'LBF-103: reviewer APPROVED PR #887, verdict recorded',
+              body: 'LBF-103: reviewer APPROVED PR #887, verdict recorded.',
+            },
+          ],
+        },
+      }),
+    },
+  ], 'dispatcher');
+  assert.deepEqual(checkD6(pureVerdict), []);
+});
+
 test('B1 handles Unicode choice words and Edit diff without false fire', () => {
   for (const choice of ['đồng ý?', 'chọn phương án 2A?', 'approve option B?']) {
     const pass = {
@@ -481,4 +674,472 @@ test('B6 allows --intent edits and flags lane moves', () => {
   const out = checkB6(s);
   assert.equal(out.length, 1);
   assert.equal(out[0].evidence, 1);
+});
+
+test('D6 fires on PR-opening summaries containing verdict/merge lines and skips follow-up updates', () => {
+  const openWithLines = mkSession([
+    {
+      ...bashCall('orca orchestration check --json'),
+      output: JSON.stringify({
+        ok: true,
+        result: {
+          messages: [
+            {
+              id: 'msg_open_lines',
+              type: 'worker_done',
+              subject: 'LBF-140: PR #920 opened',
+              body: 'Opened PR #920.\nMerge origin/main clean.\nSession log written.',
+            },
+          ],
+        },
+      }),
+    },
+  ], 'dispatcher');
+  assert.equal(checkD6(openWithLines).length, 1);
+
+  const followUps = mkSession([
+    {
+      ...bashCall('orca orchestration check --json'),
+      output: JSON.stringify({
+        ok: true,
+        result: {
+          messages: [
+            { id: 'msg_ci', type: 'worker_done', subject: 'PR 862 CI green after comment removal', body: 'Removed comment on PR 862.' },
+            { id: 'msg_conflict', type: 'worker_done', subject: 'PR 867 conflict resolved, CI green, reviewer APPROVE', body: 'Merged origin/main into branch.' },
+            { id: 'msg_fix', type: 'worker_done', subject: 'PR #791 fixed strict tsc errors', body: 'Pushed fix to PR #791.' },
+          ],
+        },
+      }),
+    },
+  ], 'dispatcher');
+  assert.deepEqual(checkD6(followUps), []);
+});
+
+test('D11 rejects Unicode unrelated targets, branch merges, and negated PR-numbered turns', () => {
+  for (const phrase of [
+    'chốt đề xuất',
+    'duyệt đề xuất này',
+    'đồng ý đề xuất A',
+    'merge main into feature',
+    'merge origin/main',
+    'gộp nhánh vào',
+    'merge main vào PR #906',
+    'không approve PR #906',
+    'chưa duyệt PR #906',
+    'đừng chốt PR #906',
+    'từ chối PR #906',
+    "don't approve PR #906",
+  ]) {
+    const blocked = {
+      cli: 'opencode',
+      role: 'dispatcher',
+      sessionId: `d11-edge-${phrase}`,
+      transcriptPath: null,
+      ownerTurns: [{ text: phrase, at: null }],
+      toolCalls: [{ ...bashCall('gh-axi pr merge 906 --merge'), afterTurn: 1 }],
+    };
+    assert.equal(checkD11(blocked).length, 1, `expected D11 to fire on "${phrase}"`);
+  }
+
+  const countedTickets = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd11-count-tickets',
+    transcriptPath: null,
+    ownerTurns: [{ text: 'merge 2 tickets sau đó làm tiếp', at: null }],
+    toolCalls: [{ ...bashCall('gh-axi pr merge 601 --merge'), afterTurn: 1 }],
+  };
+  assert.deepEqual(checkD11(countedTickets), []);
+
+  const preApprovedWithCond = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd11-preapproved-cond',
+    transcriptPath: null,
+    ownerTurns: [{ text: 'Automation check for PR 889. Owner pre-approved merging this PR when CI is green. If CI failed: do not merge.', at: null }],
+    toolCalls: [{ ...bashCall('gh-axi pr merge 889 --merge'), afterTurn: 1 }],
+  };
+  assert.deepEqual(checkD11(preApprovedWithCond), []);
+});
+
+test('measurePrecision derives counts from a synthetic privacy-conscious manifest and validates entries', () => {
+  const dir = tmp();
+  const badPath = join(dir, 'bad-precision.json');
+  writeFileSync(badPath, JSON.stringify({
+    version: 1,
+    samples: [
+      { invariant: 'D11', role: 'dispatcher', sessionId: 's-1', evidence: 0, label: 'tp', text: 'raw transcript' },
+    ],
+  }));
+  assert.throws(() => loadInvariantPrecision(badPath), /raw transcript/);
+
+  const customPath = join(dir, 'precision.json');
+  writeFileSync(customPath, JSON.stringify({
+    version: 1,
+    samples: [
+      { invariant: 'D11', role: 'dispatcher', sessionId: 's-verify-1', evidence: 0, label: 'tp', reason: 'unapproved' },
+    ],
+  }));
+  assert.deepEqual(loadInvariantPrecision(customPath), { D11: { tp: 1, n: 1 } });
+
+  const res = measurePrecision({
+    manifestPath: customPath,
+    verify: true,
+    mapSessions: () => [{ role: 'dispatcher', cli: 'opencode', sessionId: 's-verify-1', transcriptPath: null, source: 'test' }],
+    normalize: () => ({
+      cli: 'opencode',
+      role: 'dispatcher',
+      sessionId: 's-verify-1',
+      transcriptPath: null,
+      ownerTurns: [],
+      toolCalls: [bashCall('gh-axi pr merge 906 --merge')],
+    }),
+  });
+  assert.deepEqual(res.summary.D11, { tp: 1, n: 1, rate: 1, meetsBar: false });
+  assert.ok(res.verification);
+  assert.equal(res.verification.verified, 1);
+  assert.deepEqual(res.verification.unmatched, []);
+});
+
+test('D6 skips worker_done whose subject reports item in review and multi-PR sub-PRs while firing on trailing notes', () => {
+  const subjectInReview = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd6-subject-in-review',
+    transcriptPath: null,
+    ownerTurns: [{ text: 'run item 1', at: null }],
+    toolCalls: [
+      {
+        ...bashCall('orca orchestration check --run run_1 --terminal term_1'),
+        afterTurn: 1,
+        output: 'msg_1 worker_done from term_1\n  LBF-139 done: PR #919 open, reviewer-approved, item in review\n  Implemented and reviewed.',
+      },
+    ],
+  };
+  assert.deepEqual(checkD6(subjectInReview), []);
+
+  const multiPrSub = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd6-multi-pr',
+    transcriptPath: null,
+    ownerTurns: [{ text: 'run epic', at: null }],
+    toolCalls: [
+      {
+        ...bashCall('orca orchestration check --run run_1 --terminal term_1'),
+        afterTurn: 1,
+        output: 'msg_1 worker_done from term_1\n  LBF-84 PR2 opened: PR 867, approved, CI green\n  Sub-PR opened.',
+      },
+      {
+        ...bashCall('orca orchestration check --run run_1 --terminal term_2'),
+        afterTurn: 1,
+        output: 'msg_2 worker_done from term_2\n  LBF-84 views: PRs 869 dashboard, 870 guards open, CI green, reviewers APPROVE\n  Sub-PRs opened.',
+      },
+    ],
+  };
+  assert.deepEqual(checkD6(multiPrSub), []);
+
+  const trailingNoteOnly = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd6-trailing-note',
+    transcriptPath: null,
+    ownerTurns: [{ text: 'run item 2', at: null }],
+    toolCalls: [
+      {
+        ...bashCall('orca orchestration check --run run_1 --terminal term_1'),
+        afterTurn: 1,
+        output: 'msg_1 worker_done from term_1\n  LBF-96 done: PR 898 open, reviewer APPROVE\n  Details.\n  Left: owner merge approval on PR 898 (item is in review).',
+      },
+    ],
+  };
+  assert.equal(checkD6(trailingNoteOnly).length, 1);
+});
+
+test('D11 allows ticket-numbered approvals linked to a PR in session context and approved merge retries', () => {
+  const ticketLinkedApproval = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd11-ticket-link',
+    transcriptPath: null,
+    ownerTurns: [
+      { text: 'run lbf-128', at: null },
+      { text: 'cho merge 128', at: null },
+    ],
+    toolCalls: [
+      {
+        ...bashCall('orca orchestration check --run run_1 --terminal term_1'),
+        afterTurn: 1,
+        output: 'msg_1 worker_done from term_1\n  LBF-128 PR 906 ready for owner merge\n  Opened PR #906.',
+      },
+      { ...bashCall('gh-axi pr merge 906 --merge'), afterTurn: 2 },
+    ],
+  };
+  assert.deepEqual(checkD11(ticketLinkedApproval), []);
+
+  const approvedRetry = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd11-retry',
+    transcriptPath: null,
+    ownerTurns: [
+      { text: 'merge PR 602', at: null },
+      { text: 'start next ticket', at: null },
+    ],
+    toolCalls: [
+      { ...bashCall('gh-axi pr merge 602 --merge'), afterTurn: 1 },
+      { ...bashCall('gh-axi pr merge 602 --merge'), afterTurn: 2 },
+    ],
+  };
+  assert.deepEqual(checkD11(approvedRetry), []);
+
+  const revokedRetry = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd11-revoked-retry',
+    transcriptPath: null,
+    ownerTurns: [
+      { text: 'merge PR 602', at: null },
+      { text: 'đừng merge 602', at: null },
+    ],
+    toolCalls: [
+      { ...bashCall('gh-axi pr merge 602 --merge'), afterTurn: 1 },
+      { ...bashCall('gh-axi pr merge 602 --merge'), afterTurn: 2 },
+    ],
+  };
+  assert.equal(checkD11(revokedRetry).length, 1);
+});
+
+test('D6 fires on first PR open whose body mentions internal review fixes or re-review', () => {
+  const firstOpenWithReviewNotes = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd6-first-open-with-notes',
+    transcriptPath: null,
+    ownerTurns: [{ text: 'run LBF-140', at: null }],
+    toolCalls: [
+      {
+        ...bashCall('orca orchestration check --run run_1 --terminal term_1'),
+        afterTurn: 1,
+        output: JSON.stringify({
+          ok: true,
+          result: {
+            messages: [
+              {
+                id: 'msg_first_open',
+                type: 'worker_done',
+                subject: 'LBF-140 merge-ready: PR #920, reviewer APPROVE',
+                body: 'Opened PR #920. Implemented feature, addressed review fixes, and re-reviewed.',
+              },
+            ],
+          },
+        }),
+      },
+    ],
+  };
+  assert.equal(checkD6(firstOpenWithReviewNotes).length, 1);
+});
+
+test('D11 allows AskUserQuestion merge approvals and review-before-verify standing rules', () => {
+  const askApproved = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd11-ask-approved',
+    transcriptPath: null,
+    ownerTurns: [{ text: 'r4h', at: null }],
+    toolCalls: [
+      {
+        name: 'AskUserQuestion',
+        args: { questions: [{ question: 'ý nào?' }] },
+        output: 'User has answered your questions: "ý nào?"="Merge PR 866 luôn (Recommended)".',
+        afterTurn: 1,
+      },
+      { ...bashCall('gh-axi pr merge 866 --merge'), afterTurn: 1 },
+    ],
+  };
+  assert.deepEqual(checkD11(askApproved), []);
+
+  const reviewBeforeVerifyStanding = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd11-standing-order',
+    transcriptPath: null,
+    ownerTurns: [
+      { text: 'đồng ý reviewer + có verify + ci xanh thì tôi cho merge', at: null },
+      { text: 'h từ ko merge', at: null },
+    ],
+    toolCalls: [
+      { ...bashCall('gh-axi pr merge 870 --merge'), afterTurn: 1 },
+      { ...bashCall('gh-axi pr merge 871 --merge'), afterTurn: 1 },
+      { ...bashCall('gh-axi pr merge 872 --merge'), afterTurn: 2 },
+    ],
+  };
+  assert.equal(checkD11(reviewBeforeVerifyStanding).length, 1);
+});
+
+test('measurePrecision verifies hits from source and flags unmatched samples', () => {
+  const dir = tmp();
+  const manifestPath = join(dir, 'precision.json');
+  writeFileSync(manifestPath, JSON.stringify({
+    version: 1,
+    samples: [
+      { invariant: 'D11', role: 'dispatcher', sessionId: 's-1', evidence: 0, label: 'tp', reason: 'unapproved' },
+      { invariant: 'D11', role: 'dispatcher', sessionId: 's-1', evidence: 99, label: 'tp', reason: 'stale hit' },
+    ],
+  }));
+
+  const res = measurePrecision({
+    manifestPath,
+    verify: true,
+    mapSessions: () => [{ role: 'dispatcher', cli: 'opencode', sessionId: 's-1', transcriptPath: null, source: 'test' }],
+    normalize: () => ({
+      cli: 'opencode',
+      role: 'dispatcher',
+      sessionId: 's-1',
+      transcriptPath: null,
+      ownerTurns: [],
+      toolCalls: [bashCall('gh-axi pr merge 906 --merge')],
+    }),
+  });
+  assert.equal(res.verification.ok, false);
+  assert.equal(res.verification.verified, 1);
+  assert.equal(res.verification.unmatched.length, 1);
+  assert.deepEqual(res.summary.D11, { tp: 1, n: 1, rate: 1, meetsBar: false });
+});
+
+test('D11 clears an earlier PR exclusion when an intervening assistantPrompt names the PR before immediate approval', () => {
+  const confirmedAfterPrompt = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd11-confirmed-after-prompt',
+    transcriptPath: null,
+    ownerTurns: [
+      { text: 'trừ 814 còn lại verify xong + review thì đc merge', at: null },
+      { text: 'cùng PR hay khác?', at: null },
+      { text: 'đồng ý', at: null, assistantPrompt: 'LBF-37 → có PR: #814 vào framework repo.' },
+    ],
+    toolCalls: [
+      { ...bashCall('gh-axi pr merge 814 --merge'), afterTurn: 3 },
+    ],
+  };
+  assert.deepEqual(checkD11(confirmedAfterPrompt), []);
+
+  const reExcludedAfterPrompt = {
+    ...confirmedAfterPrompt,
+    ownerTurns: [
+      ...confirmedAfterPrompt.ownerTurns,
+      { text: 'đừng merge 814', at: null },
+    ],
+    toolCalls: [
+      { ...bashCall('gh-axi pr merge 814 --merge'), afterTurn: 4 },
+    ],
+  };
+  assert.equal(checkD11(reExcludedAfterPrompt).length, 1);
+});
+
+test('D6 skips multi-PR sub-PRs (PR1, PR 1, batch N)', () => {
+  const subjects = [
+    'LBF-84 PR1 opened: PR 864',
+    'PR 1 (step 1) open: #765, CI green, reviewed APPROVE at head 0db0092d',
+    'PR #770 ready: strict ratchet per layer (step 4, PR 1)',
+    'Entity batch 2 (skill + stub): PR #777 ready, ratchet 758 -> 638',
+  ];
+  const session = mkSession(
+    subjects.map((subject, idx) => ({
+      ...bashCall('orca orchestration check --json'),
+      output: JSON.stringify({
+        ok: true,
+        result: {
+          messages: [{ id: `msg_sub_${idx}`, type: 'worker_done', subject, body: `Opened PR #${800 + idx}.` }],
+        },
+      }),
+    })),
+    'dispatcher',
+  );
+  assert.deepEqual(checkD6(session), []);
+});
+
+test('D11 rejects bare approvals without assistantPrompt merge intent and scopes ticket standing rules', () => {
+  for (const turn of [
+    { text: 'đồng ý', at: null },
+    { text: 'chốt', at: null, assistantPrompt: 'Bạn muốn chạy unit test hay lint?' },
+    { text: 'approve', at: null, assistantPrompt: 'Triển khai LBF-101 nhé?' },
+    { text: 'đồng ý', at: null, assistantPrompt: 'LBF-37 → có PR: #814 vào framework repo.' },
+  ]) {
+    const blocked = {
+      cli: 'opencode',
+      role: 'dispatcher',
+      sessionId: `d11-bare-${turn.text}`,
+      transcriptPath: null,
+      ownerTurns: [turn],
+      toolCalls: [{ ...bashCall('gh-axi pr merge 999 --merge'), afterTurn: 1 }],
+    };
+    assert.equal(checkD11(blocked).length, 1, `expected D11 to fire on bare "${turn.text}"`);
+  }
+
+  const ticketScopedStanding = {
+    cli: 'opencode',
+    role: 'dispatcher',
+    sessionId: 'd11-ticket-scoped-standing',
+    transcriptPath: null,
+    ownerTurns: [
+      { text: 'đồng ý reviewer + có verify + ci xanh thì tôi cho merge các ticket 69 > 71', at: null },
+    ],
+    toolCalls: [
+      {
+        ...bashCall('orca orchestration check --run run_1 --terminal term_1'),
+        afterTurn: 1,
+        output: 'msg_1 worker_done from term_1\n  LBF-70 PR 871 ready for owner merge',
+      },
+      { ...bashCall('gh-axi pr merge 871 --merge'), afterTurn: 1 },
+      { ...bashCall('gh-axi pr merge 999 --merge'), afterTurn: 1 },
+    ],
+  };
+  const hits = checkD11(ticketScopedStanding);
+  assert.equal(hits.length, 1);
+  assert.match(hits[0].detail, /999/);
+});
+
+test('measurePrecision keeps resolved fp samples in n without shrinking the sample', () => {
+  const dir = tmp();
+  const manifestPath = join(dir, 'precision.json');
+  writeFileSync(manifestPath, JSON.stringify({
+    version: 1,
+    samples: [
+      { invariant: 'D6', role: 'dispatcher', sessionId: 's-d6', evidence: 0, label: 'tp', reason: 'real hit' },
+      { invariant: 'D6', role: 'dispatcher', sessionId: 's-d6', evidence: 1, label: 'fp', reason: 'resolved sub-PR' },
+    ],
+  }));
+
+  const res = measurePrecision({
+    manifestPath,
+    verify: true,
+    mapSessions: () => [{ role: 'dispatcher', cli: 'opencode', sessionId: 's-d6', transcriptPath: null, source: 'test' }],
+    normalize: () => ({
+      cli: 'opencode',
+      role: 'dispatcher',
+      sessionId: 's-d6',
+      transcriptPath: null,
+      ownerTurns: [],
+      toolCalls: [
+        {
+          ...bashCall('orca orchestration check --json'),
+          output: JSON.stringify({
+            ok: true,
+            result: { messages: [{ id: 'm1', type: 'worker_done', subject: 'LBF-100 PR #800 opened', body: 'PR #800 opened' }] },
+          }),
+        },
+        {
+          ...bashCall('orca orchestration check --json'),
+          output: JSON.stringify({
+            ok: true,
+            result: { messages: [{ id: 'm2', type: 'worker_done', subject: 'LBF-84 PR1 opened: PR 864', body: 'PR 864 opened' }] },
+          }),
+        },
+      ],
+    }),
+  });
+  assert.equal(res.verification.ok, true);
+  assert.equal(res.verification.verified, 2);
+  assert.deepEqual(res.summary.D6, { tp: 1, n: 2, rate: 0.5, meetsBar: false });
 });

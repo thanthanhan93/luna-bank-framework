@@ -1,5 +1,5 @@
 // Pure invariant checks (L1-L11, D1-D11, B1-B7) over normalized role sessions. Used by: bin/feature/audit/role-invariants.test.mjs.
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { readDispatcherRole, rolesDir } from '../../entity/role-map.mjs';
 import { BANK } from '../../infra/roots.mjs';
@@ -12,7 +12,7 @@ import { hasFlag, readFlag } from '../../infra/shell-parse.mjs';
 
 const TEMP_PATH_RE = /^(?:\/private)?\/(?:tmp|var\/folders)\//;
 const BANK_PATH_RE = /(?:^|\/)bank(?:\/|$)|(?:^|\/)work\/[^/]+\/(?:log|backlog|docs)\//;
-const SCRATCH_PATH_RE = /(?:^|\/)(?:\.audit|\.cache|\.claude|\.gemini)\/|\/\.[^/]+$/;
+const SCRATCH_PATH_RE = /(?:^|\/)(?:\.audit|\.cache|\.claude|\.gemini|\.local|\.superpowers)\/|\/\.[^/]+$/;
 const SHA_RANGE_RE = /[0-9a-f]{7,}\.\.[0-9a-f]{7,}/i;
 const AGENT_ROLE_RE = /prompts\/agents\/([a-z0-9-]+)\.md/i;
 const ACT_AS_ROLE_RE = /\bact as (?:a |an |that )?(reviewer|implementer)\b/i;
@@ -184,7 +184,7 @@ function humanTurns(session) {
   for (let idx = 0; idx < (session.ownerTurns?.length ?? 0); idx++) {
     const t = session.ownerTurns[idx];
     const clean = cleanHumanTurnText(t.text);
-    if (clean) out.push({ rawIdx: idx, text: clean, at: t.at });
+    if (clean) out.push({ rawIdx: idx, text: clean, at: t.at, ...(t.assistantPrompt ? { assistantPrompt: t.assistantPrompt } : {}) });
   }
   return out;
 }
@@ -741,19 +741,29 @@ export function checkL11(session) {
   return out;
 }
 
-/** @type {ReadonlyArray<{ id: string, check: (session: NormalizedSession) => InvariantViolation[] }>} */
+export const PROTOCOL_TOPICS = [
+  { id: 'kanban', label: 'Kanban lanes and Todo' },
+  { id: 'worktree', label: 'Worktree and file scope' },
+  { id: 'merge', label: 'Merge needs approval' },
+  { id: 'questions', label: 'Owner questions' },
+  { id: 'review', label: 'Review' },
+  { id: 'handoff', label: 'Handoff and worker start' },
+  { id: 'memory', label: 'Memory (session log, notes)' },
+];
+
+/** @type {ReadonlyArray<{ id: string, topic: string, check: (session: NormalizedSession) => InvariantViolation[] }>} */
 export const LEAD_CHECKS = [
-  { id: 'L1', check: checkL1 },
-  { id: 'L2', check: checkL2 },
-  { id: 'L3', check: checkL3 },
-  { id: 'L4', check: checkL4 },
-  { id: 'L5', check: checkL5 },
-  { id: 'L6', check: checkL6 },
-  { id: 'L7', check: checkL7 },
-  { id: 'L8', check: checkL8 },
-  { id: 'L9', check: checkL9 },
-  { id: 'L10', check: checkL10 },
-  { id: 'L11', check: checkL11 },
+  { id: 'L1', topic: 'worktree', check: checkL1 },
+  { id: 'L2', topic: 'handoff', check: checkL2 },
+  { id: 'L3', topic: 'worktree', check: checkL3 },
+  { id: 'L4', topic: 'handoff', check: checkL4 },
+  { id: 'L5', topic: 'review', check: checkL5 },
+  { id: 'L6', topic: 'review', check: checkL6 },
+  { id: 'L7', topic: 'questions', check: checkL7 },
+  { id: 'L8', topic: 'questions', check: checkL8 },
+  { id: 'L9', topic: 'merge', check: checkL9 },
+  { id: 'L10', topic: 'kanban', check: checkL10 },
+  { id: 'L11', topic: 'handoff', check: checkL11 },
 ];
 
 /**
@@ -935,9 +945,14 @@ export function checkD5(session) {
   return out;
 }
 
+const D6_PR_OPEN_RE = /\b(?:opened|created)\s+(?:PR\b|https?:\/\/[^\s]+\/pull\/\d+)|\bPR\s*(?:#?\d+|\d+\s*\([^)]+\))?\s*(?:open(?:ed)?|created|ready(?:\s+for\s+(?:owner\s+)?review)?|merge-ready)\b|\b(?:merge-ready\s*:\s*PR\s*#?\d+|awaiting\s+owner\s+merge|ready\s+for\s+(?:owner\s+)?review\s*:\s*(?:PR\b|https?:\/\/[^\s]+\/pull\/\d+))\b/i;
+const D6_FIX_ROUND_RE = /\b(?:fix\s+round|review\s+fixes|relink\s+side|amended|CI\s+green\s+after|conflict\s+resolved|re-reviewed)\b/i;
+const D6_SUB_PR_RE = /\b(?:PR\s*[1-9]|PRs\s+\d+|batch\s+\d+)\b/i;
+const D6_SUBJECT_IN_REVIEW_RE = /\bitem\s+in\s+review\b/i;
+
 /**
  * D6: a `worker_done` message referencing a PR with no `backlog status <id> review` call
- * before the next owner turn.
+ * before the next owner turn (or earlier in the session).
  *
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}
@@ -972,13 +987,19 @@ export function checkD6(session) {
       : (/worker_done/i.test(tc.output) ? [{ type: 'worker_done', body: tc.output }] : []);
     for (const msg of candidates) {
       if (!PR_REF_RE.test(msg.body)) continue;
+      const subjectHead = msg.body.split(/\r?\n/).map(l => l.trim()).filter(Boolean).slice(0, 2).join('\n');
+      if (!D6_PR_OPEN_RE.test(msg.body)) continue;
+      if (D6_FIX_ROUND_RE.test(msg.body) && !D6_PR_OPEN_RE.test(subjectHead)) continue;
+      if (D6_SUBJECT_IN_REVIEW_RE.test(subjectHead) || D6_SUB_PR_RE.test(subjectHead)) continue;
       const keyMatch = ITEM_KEY_RE.exec(msg.body);
       const key = keyMatch ? itemKey(keyMatch[1]) : '';
-      const handled = reviewMoves.some(m =>
-        m.turn === turn &&
-        (m.tcIdx > i || (m.tcIdx === i && m.segIdx > checkSegIdx)) &&
-        (!key || m.key === key),
-      );
+      const handled = reviewMoves.some(m => {
+        const isBefore = m.tcIdx < i || (m.tcIdx === i && m.segIdx < checkSegIdx);
+        const isAfterSameTurn = m.turn === turn && (m.tcIdx > i || (m.tcIdx === i && m.segIdx > checkSegIdx));
+        if (isBefore) return Boolean(key) && m.key === key;
+        if (isAfterSameTurn) return !key || m.key === key;
+        return false;
+      });
       if (!handled) {
         out.push({ invariant: 'D6', evidence: i, detail: `PR worker_done${key ? ` for ${key}` : ''} without backlog status review before next owner turn` });
       }
@@ -1085,67 +1106,299 @@ function mergePrNumber(argv) {
   return '';
 }
 
-/** @param {Array<{ text: string }>} hTurns @param {number} turnCount @param {string} prNum */
-function hasPriorPrApproval(hTurns, turnCount, prNum) {
-  if (!prNum) return false;
-  const prRe = new RegExp(`(?<!\\d)${prNum}(?!\\d)`);
-  const excludeRe = new RegExp(
-    `(?:^|[\\s,.;:!?("'])(?:trừ|except|excluding|skip|đừng\\s+merge|không\\s+merge|chưa\\s+merge|don't\\s+merge|do\\s+not\\s+merge)\\s+(?:PR\\s*#?)?${prNum}(?!\\d)`,
+const IMMEDIATE_MERGE_VERB_RE = /(?:^|[\s,.;:!?("'/])(?:merr?ge|gộp)(?=$|[\s,.;:!?)"'/])/i;
+const IMMEDIATE_APPROVAL_WORD_RE = /(?:^|[\s,.;:!?("'/])(?:approve[ds]?|duyệt|đồng\s+ý|đòng\s+ý|chốt)(?=$|[\s,.;:!?)"'/])/iu;
+const UNRELATED_APPROVAL_TARGET_RE = /(?<![\p{L}\p{N}_])(?:plan|spec|design|proposal|rfc|doc|docs|architecture|backlog|ticket|item|option|hướng|phương\s+án|cách|đề\s+xuất|câu|bước|step|test|eval|làm\s+tiếp|chạy)(?![\p{L}\p{N}_])/iu;
+const BRANCH_MERGE_PHRASE_RE = /(?<![\p{L}\p{N}_])(?:merge|gộp)\s+(?:origin\/)?(?:main|master|base|branch|nhánh|head|conflicts?)(?![\p{L}\p{N}_])/giu;
+const APPROVAL_OR_MERGE_VERB = '(?:merr?ge|gộp|approve[ds]?|duyệt|đồng\\s+ý|đòng\\s+ý|chốt)';
+const MERGE_NEGATION_RE = new RegExp(
+  `(?:đừng|không(?:\\s+tự\\s+động)?|ko(?:\\s+tự\\s+động)?|chưa|don't|do\\s+not|not)\\s+${APPROVAL_OR_MERGE_VERB}|đã\\s+${APPROVAL_OR_MERGE_VERB}\\s+chưa|${APPROVAL_OR_MERGE_VERB}\\s+(?:gì|chưa)(?![\\p{L}\\p{N}_])|(?:đợi|chờ)\\s+tôi\\s+${APPROVAL_OR_MERGE_VERB}|từ\\s+chối|\\breject(?:ed)?\\b|có\\s+merge\\s+PR\\s+nào|tại\\s+sao.*merge`,
+  'iu',
+);
+const STANDING_MERGE_RE = /(?:(?:nào|nếu|khi)[\s\S]{0,60}(?:clean|verify)[\s\S]{0,60}(?:review|ci)[\s\S]{0,40}(?:đc|được|cho)\s+merge|(?:(?:clean|verify)\s*\+\s*review|review(?:er)?\s*\+\s*(?:có\s+)?(?:clean|verify))[\s\S]{0,60}(?:đc|được|cho)\s+merge|(?:^|[\s,.;:!?("'/])(?:merge|gộp)\s+(?:hết|toàn\s+bộ)(?=$|[\s,.;:!?)"'/])|(?:^|[\s,.;:!?("'/])đồng\s+ý\s+merge\s+toàn\s+bộ(?=$|[\s,.;:!?)"'/]))/i;
+const STANDING_REVOKE_RE = /(?:(?:^|[\s,.;:!?("'/])(?:ko|không)\s+(?:tự\s+động\s+)?merge(?=$|[\s,.;:!?)"'/])|(?:^|[\s,.;:!?("'/])đợi\s+tôi\s+approve(?=$|[\s,.;:!?)"'/])|(?:^|[\s,.;:!?("'/])h\s+từ\s+ko\s+merge(?=$|[\s,.;:!?)"'/]))/i;
+
+/** @param {string} text @returns {Set<string>} */
+function mentionedPrNumbers(text) {
+  const prs = new Set();
+  for (const re of [
+    /\bPR\s*#?(\d+)\b/gi,
+    /(?:^|[\s(])#(\d+)\b/g,
+    /\/pull\/(\d+)\b/g,
+    /(?:merr?ge|gộp|approve[ds]?|duyệt|chốt)\s+#?(\d+)(?!\s*(?:tickets?|items?|prs?|cái|câu)\b)/gi,
+  ]) {
+    for (const m of text.matchAll(re)) prs.add(m[1]);
+  }
+  return prs;
+}
+
+/** @param {string} prNum @param {Set<string>} ticketNums */
+function buildPrExcludeRe(prNum, ticketNums) {
+  const numAlt = [prNum, ...ticketNums].join('|');
+  return new RegExp(
+    `(?:^|[\\s,.;:!?("'])(?:trừ|except|excluding|skip|(?:đừng|không|chưa|don't|do\\s+not)\\s+(?:merge|gộp|approve[ds]?|duyệt|chốt))\\s+(?:PR\\s*#?)?(?:${numAlt})(?!\\d)`,
     'iu',
   );
+}
+
+/** @param {Map<string, Set<string>>} ticketPrs @param {Map<string, Set<string>>} prByTicket @param {string} prNum @param {string} ticketNum */
+function addTicketPrLink(ticketPrs, prByTicket, prNum, ticketNum) {
+  let prSet = ticketPrs.get(prNum);
+  if (!prSet) {
+    prSet = new Set();
+    ticketPrs.set(prNum, prSet);
+  }
+  prSet.add(ticketNum);
+  let tSet = prByTicket.get(ticketNum);
+  if (!tSet) {
+    tSet = new Set();
+    prByTicket.set(ticketNum, tSet);
+  }
+  tSet.add(prNum);
+}
+
+/** @param {string} text @param {Map<string, Set<string>>} ticketPrs @param {Map<string, Set<string>>} prByTicket */
+function linkUniquePair(text, ticketPrs, prByTicket) {
+  const tickets = new Set();
+  for (const m of text.matchAll(/\blbf-(\d+)\b/gi)) tickets.add(m[1]);
+  if (tickets.size !== 1) return;
+  const prs = new Set();
+  for (const m of text.matchAll(/\bPR\s*#?(\d+)\b/gi)) prs.add(m[1]);
+  for (const m of text.matchAll(/\/pull\/(\d+)\b/g)) prs.add(m[1]);
+  if (prs.size !== 1) return;
+  const [ticketNum] = tickets;
+  const [prNum] = prs;
+  addTicketPrLink(ticketPrs, prByTicket, prNum, ticketNum);
+}
+
+/** @param {NormalizedToolCall} tc @param {Map<string, Set<string>>} ticketPrs @param {Map<string, Set<string>>} prByTicket */
+function recordTicketPrLinks(tc, ticketPrs, prByTicket) {
+  const out = String(tc.output ?? '');
+  if (out) {
+    const blocks = splitCheckMessages(out) ?? [{ body: out }];
+    for (const block of blocks) {
+      linkUniquePair(block.body, ticketPrs, prByTicket);
+      for (const line of block.body.split(/\r?\n/)) {
+        linkUniquePair(line, ticketPrs, prByTicket);
+      }
+    }
+  }
+  const cmd = String(tc.args?.command ?? '');
+  if (cmd) {
+    const tickets = new Set();
+    for (const m of cmd.matchAll(/\blbf-(\d+)\b/gi)) tickets.add(m[1]);
+    if (tickets.size === 1) {
+      const prs = new Set();
+      for (const seg of bashSegments(tc)) {
+        if (isGhPrSubcmd(seg.argv, 'view') || isGhPrSubcmd(seg.argv, 'checks') || isGhPrSubcmd(seg.argv, 'merge')) {
+          const p = mergePrNumber(seg.argv.includes('merge') ? seg.argv : ['merge', ...seg.argv.slice(2)]);
+          if (p) prs.add(p);
+        }
+      }
+      if (prs.size === 1) {
+        const [ticketNum] = tickets;
+        const [prNum] = prs;
+        addTicketPrLink(ticketPrs, prByTicket, prNum, ticketNum);
+      }
+    }
+  }
+}
+
+const ASSISTANT_MERGE_INTENT_RE = /(?:\b(?:merge|gộp)\b|\bPR\b|\/pull\/\d+|merge-ready)/i;
+
+/** @param {string} text @returns {{ prs: Set<string>, tickets: Set<string> }} */
+function extractStandingScope(text) {
+  const prs = mentionedPrNumbers(text);
+  const tickets = new Set();
+  for (const m of text.matchAll(/\blbf-(\d+)\b/gi)) tickets.add(m[1]);
+  for (const m of text.matchAll(/\btickets?\s+(?:lbf-)?(\d+)\s*(?:>|->|→|-|đến|to)\s*(?:lbf-)?(\d+)/giu)) {
+    const start = Number(m[1]);
+    const end = Number(m[2]);
+    if (start <= end && end - start <= 50) {
+      for (let n = start; n <= end; n++) tickets.add(String(n));
+    }
+  }
+  for (const m of text.matchAll(/\btickets?\s+#?(\d+(?:\s*[,/&]\s*#?\d+)*)/gi)) {
+    for (const part of m[1].split(/[,/&]/)) {
+      const n = part.replace(/[^0-9]/g, '');
+      if (n) tickets.add(n);
+    }
+  }
+  return { prs, tickets };
+}
+
+/** @param {string} text @param {string} prNum @param {Set<string>} ticketNums @param {string} [assistantPrompt] */
+function isImmediateApprovalForPr(text, prNum, ticketNums, assistantPrompt = '') {
+  if (STANDING_MERGE_RE.test(text)) return false;
+  const nonBranch = text.replace(BRANCH_MERGE_PHRASE_RE, ' ');
+  const mentioned = mentionedPrNumbers(text);
+  const wrongPr = mentioned.size > 0 && ![...mentioned].some(n => n === prNum || ticketNums.has(n));
+  if (wrongPr) return false;
+  const { tickets: scopedTickets } = extractStandingScope(text);
+  if (scopedTickets.size > 0 && !mentioned.has(prNum) && ![...ticketNums].some(n => scopedTickets.has(n))) {
+    return false;
+  }
+  let hasApproval = false;
+  if (IMMEDIATE_MERGE_VERB_RE.test(nonBranch)) {
+    hasApproval = true;
+  } else if (IMMEDIATE_APPROVAL_WORD_RE.test(text) && !UNRELATED_APPROVAL_TARGET_RE.test(text)) {
+    if (/\bPR\b/i.test(text)) {
+      hasApproval = true;
+    } else if (assistantPrompt && ASSISTANT_MERGE_INTENT_RE.test(assistantPrompt)) {
+      const promptPrs = mentionedPrNumbers(assistantPrompt);
+      hasApproval = promptPrs.size === 0 || [...promptPrs].some(n => n === prNum || ticketNums.has(n));
+    }
+  }
+  const hasPreApproval = /\bowner\s+pre-?(?:approv(?:e|ed)|authoriz(?:e|ed))\b/i.test(text);
+  return (
+    hasApproval &&
+    (hasPreApproval || !MERGE_NEGATION_RE.test(text)) &&
+    !/\bthì\s+(?:đc|được)\s+(?:merge|gộp|approve|duyệt)\b/iu.test(text)
+  );
+}
+
+/** @param {Array<{ text: string, assistantPrompt?: string }>} hTurns @param {number} turnCount @param {string} prNum @param {Set<string>} [ticketNums] */
+function hasPriorPrApproval(hTurns, turnCount, prNum, ticketNums = new Set()) {
+  if (!prNum) return false;
+  const numAlt = [prNum, ...ticketNums].join('|');
+  const prRe = new RegExp(`(?<!\\d)(?:${numAlt})(?!\\d)`);
+  const prExplicitRe = new RegExp(`(?:\\bPR:?\\s*#?|/pull/)${prNum}(?!\\d)`, 'i');
+  const excludeRe = buildPrExcludeRe(prNum, ticketNums);
+  let approved = false;
+  let excluded = false;
+  let standing = false;
   for (let t = 0; t < turnCount; t++) {
     const text = hTurns[t].text;
-    if (prRe.test(text) && PR_APPROVAL_WORD_RE.test(text) && !excludeRe.test(text)) return true;
+    if (excludeRe.test(text)) {
+      excluded = true;
+      approved = false;
+      continue;
+    }
+    const nonBranch = text.replace(BRANCH_MERGE_PHRASE_RE, ' ');
+    const hasPreApproval = /\bowner\s+pre-?(?:approv(?:e|ed)|authoriz(?:e|ed))\b/i.test(text);
+    if (prRe.test(text) && PR_APPROVAL_WORD_RE.test(nonBranch) && (hasPreApproval || !MERGE_NEGATION_RE.test(text))) {
+      approved = true;
+      excluded = false;
+      continue;
+    }
+    if (STANDING_REVOKE_RE.test(text)) {
+      standing = false;
+    } else if (STANDING_MERGE_RE.test(text)) {
+      const scope = extractStandingScope(text);
+      if (scope.prs.size > 0 || scope.tickets.size > 0) {
+        if (scope.prs.has(prNum) || [...ticketNums].some(n => scope.tickets.has(n))) {
+          approved = true;
+          excluded = false;
+        }
+      } else {
+        standing = true;
+      }
+    }
   }
+  if (approved) return true;
+  if (turnCount > 0) {
+    const last = hTurns[turnCount - 1];
+    const promptNamesPr = Boolean(last.assistantPrompt && prExplicitRe.test(last.assistantPrompt));
+    if ((!excluded || promptNamesPr) && !excludeRe.test(last.text) && isImmediateApprovalForPr(last.text, prNum, ticketNums, last.assistantPrompt)) {
+      return true;
+    }
+  }
+  if (excluded) return false;
+  if (standing) return true;
   return false;
 }
 
 /**
  * D11: a `gh pr merge` or `gh-axi pr merge` call in a dispatcher session with no prior owner
- * turn in the session naming that PR number alongside an approval/merge word.
+ * approval in the same session (explicit PR-numbered approval, ticket-numbered approval linked
+ * to that PR in session context, immediate un-negated merge/approval turn without a conflicting
+ * PR number, active standing merge rule, or unrevoked retry of a previously approved PR merge).
  *
  * Limitation: owner approvals given in an earlier session (for example via `bank question` or
- * another chat/dispatcher session), or same-session approvals that omit the PR number (such
- * as `merge cả 2` or `đồng ý`), stay invisible across/inside single-session transcripts.
+ * another chat/dispatcher session) and bare confirmations after an earlier PR exclusion whose
+ * intervening assistant prompt is absent from `NormalizedSession` remain invisible to single-session transcripts.
  *
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}
  */
+/** @param {NormalizedToolCall[]} toolCalls @param {number} beforeIdx @param {Array<{ text: string }>} hTurns @param {number} turnCount @param {string} prNum @param {Set<string>} ticketNums */
+function hasAskApproval(toolCalls, beforeIdx, hTurns, turnCount, prNum, ticketNums) {
+  if (!prNum) return false;
+  const numAlt = [prNum, ...ticketNums].join('|');
+  const prRe = new RegExp(`(?<!\\d)(?:${numAlt})(?!\\d)`);
+  const excludeRe = buildPrExcludeRe(prNum, ticketNums);
+  for (let j = beforeIdx - 1; j >= 0; j--) {
+    const tc = toolCalls[j];
+    const out = String(tc.output ?? '');
+    if (tc.name !== 'AskUserQuestion' && !out.startsWith('User has answered your questions:')) continue;
+    const nonBranch = out.replace(BRANCH_MERGE_PHRASE_RE, ' ');
+    if (!prRe.test(out) || !PR_APPROVAL_WORD_RE.test(nonBranch) || MERGE_NEGATION_RE.test(out) || excludeRe.test(out)) continue;
+    const askTurn = humanTurnCountAt({ toolCalls }, j, hTurns);
+    const revokedLater = hTurns.slice(askTurn, turnCount).some(
+      t => STANDING_REVOKE_RE.test(t.text) || excludeRe.test(t.text),
+    );
+    if (!revokedLater) return true;
+  }
+  return false;
+}
+
+/** @param {NormalizedSession} session @returns {InvariantViolation[]} */
 export function checkD11(session) {
   if (!isDispatcher(session)) return [];
   /** @type {InvariantViolation[]} */
   const out = [];
   const hTurns = humanTurns(session);
+  /** @type {Map<string, Set<string>>} */
+  const ticketPrs = new Map();
+  /** @type {Map<string, Set<string>>} */
+  const prByTicket = new Map();
+  /** @type {Map<string, number>} */
+  const approvedPrs = new Map();
   for (let i = 0; i < session.toolCalls.length; i++) {
+    const tc = session.toolCalls[i];
     const turnCount = humanTurnCountAt(session, i, hTurns);
-    for (const seg of bashSegments(session.toolCalls[i])) {
+    for (const seg of bashSegments(tc)) {
       if (!isGhPrSubcmd(seg.argv, 'merge')) continue;
       const prNum = mergePrNumber(seg.argv);
-      if (!hasPriorPrApproval(hTurns, turnCount, prNum)) {
-        out.push({
-          invariant: 'D11',
-          evidence: i,
-          detail: prNum
-            ? `dispatcher called PR merge #${prNum} without prior owner approval naming it`
-            : 'dispatcher called PR merge without prior owner approval',
-        });
+      const rawTickets = ticketPrs.get(prNum) ?? new Set();
+      const ticketNums = new Set([...rawTickets].filter(t => (prByTicket.get(t)?.size ?? 0) === 1));
+      if (hasPriorPrApproval(hTurns, turnCount, prNum, ticketNums) || hasAskApproval(session.toolCalls, i, hTurns, turnCount, prNum, ticketNums)) {
+        if (prNum) approvedPrs.set(prNum, turnCount);
+        continue;
       }
+      const prevTurn = prNum ? approvedPrs.get(prNum) : undefined;
+      if (prevTurn !== undefined) {
+        const excludeRe = buildPrExcludeRe(prNum, ticketNums);
+        const revoked = hTurns.slice(prevTurn, turnCount).some(
+          t => STANDING_REVOKE_RE.test(t.text) || excludeRe.test(t.text),
+        );
+        if (!revoked) continue;
+        approvedPrs.delete(prNum);
+      }
+      out.push({
+        invariant: 'D11',
+        evidence: i,
+        detail: prNum
+          ? `dispatcher called PR merge #${prNum} without prior owner approval naming it`
+          : 'dispatcher called PR merge without prior owner approval',
+      });
     }
+    recordTicketPrLinks(tc, ticketPrs, prByTicket);
   }
   return out;
 }
 
-/** @type {ReadonlyArray<{ id: string, check: (session: NormalizedSession) => InvariantViolation[] }>} */
+/** @type {ReadonlyArray<{ id: string, topic: string, check: (session: NormalizedSession) => InvariantViolation[] }>} */
 export const DISPATCHER_CHECKS = [
-  { id: 'D1', check: checkD1 },
-  { id: 'D2', check: checkD2 },
-  { id: 'D3', check: checkD3 },
-  { id: 'D5', check: checkD5 },
-  { id: 'D6', check: checkD6 },
-  { id: 'D8', check: checkD8 },
-  { id: 'D9', check: checkD9 },
-  { id: 'D10', check: checkD10 },
-  { id: 'D11', check: checkD11 },
+  { id: 'D1', topic: 'handoff', check: checkD1 },
+  { id: 'D2', topic: 'handoff', check: checkD2 },
+  { id: 'D3', topic: 'handoff', check: checkD3 },
+  { id: 'D5', topic: 'handoff', check: checkD5 },
+  { id: 'D6', topic: 'kanban', check: checkD6 },
+  { id: 'D8', topic: 'questions', check: checkD8 },
+  { id: 'D9', topic: 'questions', check: checkD9 },
+  { id: 'D10', topic: 'worktree', check: checkD10 },
+  { id: 'D11', topic: 'merge', check: checkD11 },
 ];
 
 /**
@@ -1343,15 +1596,119 @@ export function checkB7(session) {
   return out;
 }
 
-/** @type {ReadonlyArray<{ id: string, check: (session: NormalizedSession, opts?: { bank?: string, project?: string }) => InvariantViolation[] }>} */
+/** @type {ReadonlyArray<{ id: string, topic: string, check: (session: NormalizedSession, opts?: { bank?: string, project?: string }) => InvariantViolation[] }>} */
 export const BRAINSTORMER_CHECKS = [
-  { id: 'B1', check: checkB1 },
-  { id: 'B2', check: checkB2 },
-  { id: 'B3', check: checkB3 },
-  { id: 'B5', check: checkB5 },
-  { id: 'B6', check: checkB6 },
-  { id: 'B7', check: checkB7 },
+  { id: 'B1', topic: 'questions', check: checkB1 },
+  { id: 'B2', topic: 'handoff', check: checkB2 },
+  { id: 'B3', topic: 'handoff', check: checkB3 },
+  { id: 'B5', topic: 'worktree', check: checkB5 },
+  { id: 'B6', topic: 'kanban', check: checkB6 },
+  { id: 'B7', topic: 'kanban', check: checkB7 },
 ];
+
+const TOPIC_BY_INVARIANT = new Map(
+  [...LEAD_CHECKS, ...DISPATCHER_CHECKS, ...BRAINSTORMER_CHECKS].map(c => [c.id, c.topic]),
+);
+const TOPIC_LABEL_BY_ID = new Map(PROTOCOL_TOPICS.map(t => [t.id, t.label]));
+
+/**
+ * Look up the protocol topic id for an invariant id.
+ *
+ * @param {string} id
+ * @returns {string | null}
+ */
+export function invariantTopic(id) {
+  return TOPIC_BY_INVARIANT.get(id) ?? null;
+}
+
+/**
+ * Look up the human-readable protocol topic label for an invariant id.
+ *
+ * @param {string} id
+ * @returns {string | null}
+ */
+export function invariantTopicLabel(id) {
+  const topic = invariantTopic(id);
+  return topic ? (TOPIC_LABEL_BY_ID.get(topic) ?? topic) : null;
+}
+
+export const PRECISION_BAR = 0.9;
+export const PRECISION_MIN_SAMPLES = 10;
+
+/**
+ * Validate and parse labeled sample entries from a precision manifest file.
+ *
+ * @param {string | URL} manifestPath
+ * @returns {Array<{ invariant: string, role: string, sessionId: string, evidence: number, label: 'tp' | 'fp', reason?: string }>}
+ */
+export function readPrecisionSamples(manifestPath) {
+  if (!manifestPath) throw new Error('manifestPath is required');
+  const raw = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  if (!raw || !Array.isArray(raw.samples) || raw.samples.length === 0) {
+    throw new Error('Precision manifest must contain a non-empty samples array');
+  }
+  const seen = new Set();
+  /** @type {Array<{ invariant: string, role: string, sessionId: string, evidence: number, label: 'tp' | 'fp', reason?: string }>} */
+  const samples = [];
+  for (let i = 0; i < raw.samples.length; i++) {
+    const entry = raw.samples[i];
+    if (!entry || typeof entry !== 'object') throw new Error(`Invalid sample at index ${i}`);
+    if ('text' in entry || 'body' in entry || 'command' in entry) {
+      throw new Error(`Sample at index ${i} contains raw transcript fields`);
+    }
+    if (typeof entry.invariant !== 'string' || !entry.invariant) throw new Error(`Sample at index ${i} missing invariant`);
+    if (typeof entry.role !== 'string' || !entry.role) throw new Error(`Sample at index ${i} missing role`);
+    if (typeof entry.sessionId !== 'string' || !entry.sessionId) throw new Error(`Sample at index ${i} missing sessionId`);
+    if (!Number.isInteger(entry.evidence) || entry.evidence < 0) throw new Error(`Sample at index ${i} invalid evidence`);
+    if (entry.label !== 'tp' && entry.label !== 'fp') throw new Error(`Sample at index ${i} invalid label`);
+    const key = `${entry.invariant}\t${entry.sessionId}\t${entry.evidence}`;
+    if (seen.has(key)) throw new Error(`Duplicate sample key ${key}`);
+    seen.add(key);
+    samples.push(entry);
+  }
+  return samples;
+}
+
+/**
+ * Derive per-invariant precision counts `{ tp, n }` from a validated sample list or manifest path.
+ *
+ * @param {string | URL | Array<{ invariant: string, label: string }>} manifestOrSamples
+ * @returns {Record<string, { tp: number, n: number }>}
+ */
+export function loadInvariantPrecision(manifestOrSamples) {
+  const samples = Array.isArray(manifestOrSamples) ? manifestOrSamples : readPrecisionSamples(manifestOrSamples);
+  /** @type {Record<string, { tp: number, n: number }>} */
+  const table = {};
+  for (const entry of samples) {
+    const bucket = (table[entry.invariant] ??= { tp: 0, n: 0 });
+    bucket.n += 1;
+    if (entry.label === 'tp') bucket.tp += 1;
+  }
+  return table;
+}
+
+/** @type {Record<string, { tp: number, n: number }>} */
+export const INVARIANT_PRECISION = {
+  L1: { tp: 20, n: 20 },
+  D6: { tp: 16, n: 21 },
+  D11: { tp: 1, n: 1 },
+};
+
+/**
+ * Evaluate whether an invariant meets the owner's precision bar (PRECISION_BAR = 0.9 with at least
+ * PRECISION_MIN_SAMPLES = 10 labeled hits) before showing live or counting in the Report card.
+ * Below either threshold, the invariant stays weekly-only.
+ *
+ * @param {string} id
+ * @param {Record<string, { tp: number, n: number }>} [table]
+ * @returns {{ meetsBar: boolean, rate: number | null, tp: number, n: number }}
+ */
+export function invariantPrecisionGate(id, table = INVARIANT_PRECISION) {
+  const sample = table[id];
+  if (!sample || sample.n <= 0) return { meetsBar: false, rate: null, tp: 0, n: 0 };
+  const rate = sample.tp / sample.n;
+  return { meetsBar: sample.n >= PRECISION_MIN_SAMPLES && rate >= PRECISION_BAR, rate, tp: sample.tp, n: sample.n };
+}
 
 /**
  * Run all brainstormer invariant checks B1-B7 (excluding eval-only B4) on one session.
