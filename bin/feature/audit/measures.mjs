@@ -58,4 +58,6 @@ export const MEASURES = [
   { name: 'unit-minutes-by-role', load: () => import('./measure/unit-minutes-by-role.mjs') },
   { name: 'silent-exits-by-role', load: () => import('./measure/silent-exits-by-role.mjs') },
   { name: 'role-invariants', load: () => import('./measure/role-invariants.mjs') },
+  { name: 'failing-tests-per-week', load: () => import('./measure/failing-tests-per-week.mjs') },
+  { name: 'flaky-tests-per-week', load: () => import('./measure/flaky-tests-per-week.mjs') },
 ];

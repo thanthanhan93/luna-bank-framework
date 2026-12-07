@@ -114,6 +114,15 @@ export const KIND_TABLE = Object.freeze({
       '?evidence': 'number|null',
     } },
   },
+  'test-run-week': {
+    name: 'test-run-week', v: 1, key: /** @param {AuditRow} r */ r => `${r.week}|${r.project}`,
+    fields: { 1: {
+      project: 'string',
+      runs: 'number',
+      failedRuns: 'number',
+      tests: 'array',
+    } },
+  },
 });
 
 /** @param {string} kind @param {unknown} row @param {number} [v] @param {Record<string, { name: string, v: number, key: (r: AuditRow) => string, fields: Record<number, Record<string, unknown>> }>} [table] @returns {string[]} */

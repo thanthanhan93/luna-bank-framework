@@ -265,7 +265,7 @@ test('defaultOutputPath targets <bank>/work/luna-bank-framework/docs/audit-measu
   assert.equal(out, `/tmp/my-bank/work/luna-bank-framework/docs/audit-measures-dashboard/${expectedDate}-audit-measures-dashboard.html`);
 });
 
-test('generateDashboard renders 5 r5 tabs, all 48 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml', () => {
+test('generateDashboard renders 5 r5 tabs, all 50 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml', () => {
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-v2-'));
   try {
     buildFixtureBank(root);
@@ -278,7 +278,7 @@ test('generateDashboard renders 5 r5 tabs, all 48 measures once, numbered sectio
     assert.match(html, /--inbar:/, 'chart contrast variable --inbar present');
     assert.match(html, /svg text\{fill:var\(--ink\)\}/, 'global svg text fill prevents black-on-dark');
 
-    const tabExpectations = { overview: 10, curate: 12, orchestrate: 12, 'bank-memory': 14 };
+    const tabExpectations = { overview: 10, curate: 12, orchestrate: 12, 'bank-memory': 16 };
     for (const [tab, expected] of Object.entries(tabExpectations)) {
       const btn = html.match(new RegExp(`<button data-t="${tab}">[\\s\\S]*?<i class="bd"[^>]*>(\\d+)</i></button>`));
       assert.ok(btn, `tab button ${tab} exists`);
@@ -296,8 +296,8 @@ test('generateDashboard renders 5 r5 tabs, all 48 measures once, numbered sectio
     assert.match(guideHtml, /<div class="term-row"><strong>Rule<\/strong>: <span class="i18n-vi">[^\n]+<\/div>/, 'guide term rows are single-line');
 
     const allIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(allIds.length, 48, `expected 48 measures total, got ${allIds.length}`);
-    assert.equal(new Set(allIds).size, 48, 'no duplicate data-measure-id');
+    assert.equal(allIds.length, 50, `expected 50 measures total, got ${allIds.length}`);
+    assert.equal(new Set(allIds).size, 50, 'no duplicate data-measure-id');
     for (const dropped of [
       'verified-body-complete', 'consistency-run-kind-share', 'unwanted-stop-or-workaround-share', 'autonomy-turn-class-share',
       'tokens-by-role-week', 'knowledge-summary-defects-share', 'curate-finding-share-by-kind',
@@ -390,14 +390,14 @@ test('generateDashboard renders 5 r5 tabs, all 48 measures once, numbered sectio
 });
 
 
-test('generateDashboard keeps all 48 measures rendered when --offline skips 3 gh measures', () => {
+test('generateDashboard keeps all 50 measures rendered when --offline skips 3 gh measures', () => {
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-off-'));
   try {
     buildFixtureBank(root);
     const reportData = buildFixtureReport({ offline: true });
     const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
     const measureIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(measureIds.length, 48, `expected 48 measures even offline, got ${measureIds.length}`);
+    assert.equal(measureIds.length, 50, `expected 50 measures even offline, got ${measureIds.length}`);
     const skippedIds = [...html.matchAll(/data-measure-id="([^"]+)"[^>]*data-skipped="true"/g)].map(m => m[1]);
     assert.deepEqual(skippedIds.sort(), ['curate-fix-prs-per-month', 'fix-prs-per-merged-pr', 'hq-no-rework-share-proxy']);
     const roleMapBlock = html.match(/<div[^>]+data-measure-id="role-map-misses-per-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
@@ -555,6 +555,14 @@ test('full-width trend panels use wide 1080 viewBox or .two split, never oversiz
       { id: 'tool-errors-per-session', period: '2026-W46', value: 1.5, n: 50, unit: 'errors/session', missing: [], row: 'bank-memory / No repeated mistakes' },
       { id: 'tool-errors-per-session', period: '2026-W47', value: 1.0, n: 50, unit: 'errors/session', missing: [], row: 'bank-memory / No repeated mistakes' },
       { id: 'tool-errors-per-session.top.other', period: '2026-W47', value: 10, n: 20, unit: 'errors', missing: [], row: 'bank-memory / No repeated mistakes' },
+      { id: 'failing-tests-per-week', period: '2026-W45', value: 2, n: 10, unit: 'tests', missing: [], row: 'orchestrate / No bugs from the process' },
+      { id: 'failing-tests-per-week', period: '2026-W46', value: 1, n: 10, unit: 'tests', missing: [], row: 'orchestrate / No bugs from the process' },
+      { id: 'failing-tests-per-week', period: '2026-W47', value: 1, n: 10, unit: 'tests', missing: [], row: 'orchestrate / No bugs from the process' },
+      { id: 'failing-tests-per-week.top.bin/a.test.mjs::t1', period: '2026-W47', value: 3, n: 10, unit: 'fails', missing: [], row: 'orchestrate / No bugs from the process' },
+      { id: 'flaky-tests-per-week', period: '2026-W45', value: 1, n: 10, unit: 'tests', missing: [], row: 'orchestrate / No bugs from the process' },
+      { id: 'flaky-tests-per-week', period: '2026-W46', value: 1, n: 10, unit: 'tests', missing: [], row: 'orchestrate / No bugs from the process' },
+      { id: 'flaky-tests-per-week', period: '2026-W47', value: 1, n: 10, unit: 'tests', missing: [], row: 'orchestrate / No bugs from the process' },
+      { id: 'flaky-tests-per-week.top.bin/a.test.mjs::t1', period: '2026-W47', value: 2, n: 10, unit: 'heads', missing: [], row: 'orchestrate / No bugs from the process' },
     );
     const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
 
@@ -563,6 +571,12 @@ test('full-width trend panels use wide 1080 viewBox or .two split, never oversiz
 
     const toolBlock = html.match(/<div[^>]+data-measure-id="tool-errors-per-session"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
     assert.match(toolBlock, /<div class="two"><svg class="chart" width="520"/, 'tool-errors-per-session with top errors uses .two split');
+
+    const failTestBlock = html.match(/<div[^>]+data-measure-id="failing-tests-per-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(failTestBlock, /<div class="two"><svg class="chart" width="520"/, 'failing-tests-per-week with top tests uses .two split');
+
+    const flakyTestBlock = html.match(/<div[^>]+data-measure-id="flaky-tests-per-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(flakyTestBlock, /<div class="two"><svg class="chart" width="520"/, 'flaky-tests-per-week with top tests uses .two split');
 
     const failBlock = html.match(/<div[^>]+data-measure-id="curate-failed-run-share"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
     assert.equal([...failBlock.matchAll(/data-shown-val/g)].length, 1, 'renderSnapPanel emits data-shown-val once');
@@ -585,8 +599,8 @@ test('orchestrate tab renders unit-minutes and silent-exits tables per CLI and r
   }
 });
 
-test('tab badges equal 10, 12, 12, 14 across the 48 dashboard measures even when report has extra or missing rows', () => {
-  assert.equal(MEASURES.length, 58);
+test('tab badges equal 10, 12, 12, 16 across the 50 dashboard measures even when report has extra or missing rows', () => {
+  assert.equal(MEASURES.length, 60);
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-badges-'));
   try {
     buildFixtureBank(root);
@@ -598,7 +612,7 @@ test('tab badges equal 10, 12, 12, 14 across the 48 dashboard measures even when
       skipped: [],
     };
     const { html } = generateDashboard({ bank: root, reportData: partialReport, offline: true, now: NOW_MS });
-    for (const [tab, expected] of Object.entries({ overview: 10, curate: 12, orchestrate: 12, 'bank-memory': 14 })) {
+    for (const [tab, expected] of Object.entries({ overview: 10, curate: 12, orchestrate: 12, 'bank-memory': 16 })) {
       const m = html.match(new RegExp(`<button data-t="${tab}">[\\s\\S]*?<i class="bd" title="(\\d+) chỉ số">(\\d+)</i></button>`));
       assert.ok(m, `badge for tab ${tab} exists`);
       assert.equal(Number(m[1]), expected, `title count for ${tab} matches ${expected}`);
