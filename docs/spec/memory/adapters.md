@@ -110,7 +110,7 @@ Setup links global instructions: `~/.claude/CLAUDE.md` and `~/.gemini/GEMINI.md`
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| tool call | normal | runs before-tool guard; Bash also runs git guard; Claude Code Agent calls run isolation check | - | test: adapters/opencode/bank-guards.test.mjs "before tool: runs before-tool guard, git-guard on Bash/shell, and agent-isolation on Claude Agent calls" |
+| tool call | normal | runs before-tool guard; Bash also runs git guard and `ledger-hook` (writes role-map spawning marker on `orca orchestration worker-start`); Claude Code Agent calls run isolation check | - | test: adapters/opencode/bank-guards.test.mjs "before tool: runs before-tool guard, git-guard on Bash/shell, and agent-isolation on Claude Agent calls"; test: adapters/opencode/bank-guards.test.mjs "opencode shell execute.before (unrecorded hook.tool.execute.before) calls ledger-hook with PreToolUse; edit does not"; test: adapters/agy/bank.test.mjs "PreToolUse run_command spawns ledger-hook and writes spawning marker for worker-start; write_file does not" |
 | opencode before-tool guard | block | throws reason and caches the verdict; a matching permission evaluation sets deny | - | test: adapters/opencode/bank-guards.test.mjs "guard deny path: permission.evaluate sets deny for the matching call when the throw was swallowed" |
 | opencode git guard | denies | throws git guard reason before applying the other guard reply | - | test: adapters/opencode/bank-guards.test.mjs "opencode git guard: deny throws git-guard reason before applying before-tool guard reply" |
 | git guard lookup or guard call | error | no denial from that failed call | tool proceeds unless another check denies it | test: adapters/opencode/bank-guards.test.mjs "before tool: git-guard or guard error produces no denial and allows other checks to decide" |
@@ -219,7 +219,7 @@ One row per bank command a hook or adapter calls; cells are machine-parsed.
 | `curate-bg` | done: SessionStart | done: context hook | done: SessionStart |
 | `git-guard` | done: PreToolUse (Bash) | done: execute.before | done: PreToolUse (run_command) |
 | `guard run` | done: UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, SubagentStart | done: prompt, execute.before, execute.after, context (pre-compact unrouted) | done: PreInvocation (invocation 0), PreToolUse, PostToolUse (no inject channel); no PreCompact or SubagentStart |
-| `ledger-hook` | done: PostToolUse (Agent, Bash), SubagentStop | done: execute.after (subagent, shell), session.inbox.enqueued (subagent) | done: PostToolUse (invoke_subagent, run_command), Stop (child) |
+| `ledger-hook` | done: PreToolUse (Bash), PostToolUse (Agent, Bash), SubagentStop | done: execute.before (shell), execute.after (subagent, shell), session.inbox.enqueued (subagent) | done: PreToolUse (run_command), PostToolUse (invoke_subagent, run_command), Stop (child) |
 | `log-stub` | done: SessionEnd, PreCompact | done: turn end, compaction, location.shutdown | done: Stop |
 | `log-sweep` | done: SessionStart | done: setup | done: SessionStart |
 | `question-chat` | done: UserPromptSubmit | done: prompt | gap: PreInvocation parses no chat answers |

@@ -1,4 +1,4 @@
-// Role map entity: the one owner of Orca terminal-handle -> role registration, polling lookup, miss logging and worker-session tracking under .cache.
+// Role map entity: the one owner of Orca terminal-handle -> role registration, spawning marker, polling lookup, miss logging and worker-session tracking under .cache.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -37,7 +37,23 @@ export const roleMapDir = (bank = BANK) => join(cacheRoot(bank), 'role-map');
 /** @param {string} handle @param {string} [bank] */
 export const roleEntryPath = (handle, bank = BANK) => (isValidHandle(handle) ? join(roleMapDir(bank), `${handle}.json`) : '');
 export const roleMissLogPath = (bank = BANK) => join(cacheRoot(bank), 'role-map-misses.jsonl');
+export const spawningMarkerPath = (bank = BANK) => join(cacheRoot(bank), 'role-map-spawning');
 export const workerSessionsPath = (bank = BANK) => join(cacheRoot(bank), 'role-map-worker-sessions');
+
+/** @param {{ bank?: string, now?: number }} [opts] */
+export function writeSpawningMarker({ bank = BANK, now = Date.now() } = {}) {
+  initCacheDir(bank);
+  writeFileSync(spawningMarkerPath(bank), `${new Date(now).toISOString()}\n`);
+}
+
+/** @param {{ bank?: string, now?: number, windowMs?: number }} [opts] */
+export function spawningMarkerFresh({ bank = BANK, now = Date.now(), windowMs = cfg('timeouts.role_map_spawning_ms') } = {}) {
+  let raw = '';
+  try { raw = readFileSync(spawningMarkerPath(bank), 'utf8').trim(); } catch {}
+  if (!raw) return false;
+  const t = Date.parse(raw);
+  return Number.isFinite(t) && now - t < Math.max(0, Number(windowMs) || 0);
+}
 
 /** @param {string} handle @param {string} role @param {{ bank?: string, now?: number }} [opts] */
 export function writeRoleEntry(handle, role, { bank = BANK, now = Date.now() } = {}) {
@@ -74,11 +90,12 @@ export function recordRoleMiss({ handle, waitedMs = 0, source = '', bank = BANK,
 /** @param {number} ms */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-/** @param {string} handle @param {{ bank?: string, waitMs?: number, pollMs?: number, poll?: boolean, logMiss?: boolean, source?: string }} [opts] */
+/** @param {string} handle @param {{ bank?: string, waitMs?: number, pollMs?: number, spawningMs?: number, poll?: boolean, logMiss?: boolean, source?: string }} [opts] */
 export async function resolveHandleRole(handle, {
   bank = BANK,
   waitMs = cfg('timeouts.role_map_wait_ms'),
   pollMs = cfg('timeouts.role_map_poll_ms'),
+  spawningMs = cfg('timeouts.role_map_spawning_ms'),
   poll = isOrcaLaunch(),
   logMiss = true,
   source = '',
@@ -91,6 +108,9 @@ export async function resolveHandleRole(handle, {
   const first = readRoleEntry(handle, bank);
   if (first) return { hit: true, ...first, waitedMs: 0 };
   if (!poll) return { hit: false, role: null, mode: 'main', waitedMs: 0 };
+  if (!spawningMarkerFresh({ bank, now: Date.now(), windowMs: spawningMs })) {
+    return { hit: false, role: null, mode: 'main', waitedMs: 0 };
+  }
   const start = Date.now();
   const deadline = start + Math.max(0, Number(waitMs) || 0);
   const stepMs = Math.max(1, Number(pollMs) || 1);

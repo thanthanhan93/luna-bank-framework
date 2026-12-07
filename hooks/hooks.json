@@ -199,6 +199,11 @@
           {
             "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" git-guard"
+          },
+          {
+            "type": "command",
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" ledger-hook --cli=claude",
+            "timeout": 5
           }
         ]
       },

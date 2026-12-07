@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT } from '../infra/roots.mjs';
@@ -824,4 +824,31 @@ test('matchSubagentDispatch legacy fallback ignores child_session dispatches and
   assert.equal(rows.length, 2);
   assert.equal(rows[1].action, 'unit:done');
   assert.equal(rows[1].role, '?');
+});
+
+test('PreToolUse Bash writes spawning marker only for real orca orchestration worker-start', (t) => {
+  const { bank, wt, env } = makeSandbox(t);
+  const marker = join(bank, '.cache', 'role-map-spawning');
+
+  const ignored = [
+    { tool_name: 'Agent', tool_input: { prompt: 'orca orchestration worker-start' } },
+    { tool_name: 'Bash', tool_input: { command: 'ls -la' } },
+    { tool_name: 'Bash', tool_input: { command: 'orca orchestration worker-start --help' } },
+    { tool_name: 'Bash', tool_input: { command: 'orca orchestration worker-start --dry-run --agent claude --worktree current' } },
+  ];
+  for (const ev of ignored) {
+    assert.equal(runHook('claude', { hook_event_name: 'PreToolUse', session_id: 'pre-ign', cwd: wt, ...ev }, { cwd: wt, env }).status, 0);
+    assert.equal(existsSync(marker), false, `should not write marker for ${JSON.stringify(ev)}`);
+  }
+
+  const r = runHook('claude', {
+    hook_event_name: 'PreToolUse',
+    session_id: 'pre-ws',
+    cwd: wt,
+    tool_name: 'Bash',
+    tool_input: { command: 'FOO=1 orca orchestration worker-start --agent claude --worktree current --spec "Read prompts/agents/implementer.md"' },
+  }, { cwd: wt, env });
+  assert.equal(r.status, 0);
+  assert.equal(existsSync(marker), true);
+  assert.ok(Number.isFinite(Date.parse(readFileSync(marker, 'utf8').trim())));
 });
