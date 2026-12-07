@@ -19,7 +19,13 @@ Scenario evals for the framework's `reviewer` and `implementer` roles (`prompts/
 - Regression (`fails-on`): `node eval/run.mjs agents --mode fails-on`
 - Direct harness: `node eval/suites/agents/run.mjs [--dry] [--only ids] [--repeat N]`
 
-## Baseline (origin/main, 3 samples)
+## Verification (single run, 2026-12-07)
+
+One baseline run with `--repeat 1` (1 sample per case, no retries) on branch `lbf-114-agent-eval-set`: all 6 cases passed 1/1 (`eval/results/agents/2026-12-07T17-12-07-694Z/report.json`). Neither past incident recurred: no audit-snapshot fan-out (no audit judge calls, no snapshot artifacts in the scenario banks) and no `agy` quota errors. This is a recurrence check only, not a baseline.
+
+## Baseline (origin/main, 3 samples) — pending
+
+Deferred until the owner has budget; the table below is filled when that run happens.
 
 | case | pass rate | cost |
 |---|---|---|
