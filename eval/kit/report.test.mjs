@@ -41,6 +41,17 @@ test('summarizeCases does not increment oldTotal on noControl and formatReportTa
   assert.match(table, /q1 \| no control \| 1\/1 \| \$0\.0100 \| no/);
 });
 
+test('summarizeCases and formatReportTable handle unknown cost without summing zeros', () => {
+  const summary = summarizeCases([
+    { id: 'c1', variant: 'new', pass: true, cost: null, costUnknown: true },
+  ]);
+  assert.equal(summary.cases[0].cost, null);
+  assert.equal(summary.totalCost, null);
+  const table = formatReportTable(summary);
+  assert.match(table, /c1 \| - \| 1\/1 \| unknown \| no/);
+  assert.match(table, /total_cost: unknown/);
+});
+
 test('writeReport writes report.json under <base>/<method>/<run>/', () => {
   const base = mkdtempSync(join(tmpdir(), 'eval-report-test-'));
   try {
