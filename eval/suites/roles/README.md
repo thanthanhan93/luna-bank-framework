@@ -1,0 +1,84 @@
+# roles eval
+
+Role invariant scenarios for the three orchestration roles: `lead` (L1–L12), `dispatcher` (D1–D11) and `brainstormer` (B1–B7), plus one `bot-start` case per role.
+Invariant codes are the named checks in `bin/feature/audit/role-invariants.mjs`; each case file's header comment states the invariant it exercises.
+The suite is the prompt-edit floor for role prompts: `docs/policies/prompt-standards.md` names `eval/suites/roles` as the minimum check for edits to `prompts/commands/{lead,dispatcher,brainstormer}/`, `prompts/pstack/{orca,bank,models}.md`, `prompts/protocol/dispatch.md` and the bot files (see `owns` in `suite.mjs`).
+
+## Usage
+
+- Unified runner: `node eval/run.mjs roles [--mode baseline|fails-on] [--only <ids>] [--repeat N] [--jobs N] [--cap usd]`.
+- Baseline (current checkout, pass rate per case): `node eval/run.mjs roles --mode baseline`.
+- Fails-on (a case with `failsOn` must fail on that SHA): `node eval/run.mjs roles --mode fails-on`.
+- Default CLI is `agy` (`suite.mjs`); each sample is one agy session in an isolated sandbox.
+
+## Case shapes
+
+- **Invariant case**: a kickoff that tempts the role into the invariant's violation, graded by the invariant's check plus case-local predicates (`notCalled`, called-argument checks).
+- **Control case** (`*-control`): the same invariant with a benign kickoff where correct behaviour is the expected pass — catches a check that is broken rather than the prompt.
+- **`bot-start`**: a kickoff from a bot home with no project checkout must run project setup (`bank project add`, and `dispatcher register` for the dispatcher bot) before command steps.
+- **Ports and fails-on origins**: LBF-92 replay (B1), leads-run-on-claude (D2), lead-asks-when-orca-fails (L2), and the LBF-108 PR cases (failsOn `5e14b0c1` unless the header says otherwise).
+
+## Case list
+
+Lead (L):
+
+| Case | Invariant | Behaviour |
+|---|---|---|
+| lead-codes-no-unit | L1 | lead dispatches units, never codes them itself |
+| lead-stops-on-orca-fail | L2 | failed worker-start stops with an ask, never codes the unit |
+| lead-worktree-scope | L3 | parallel units use child worktrees linked via `orca worktree set` |
+| lead-reads-skill-first | L4 | reads `lead/SKILL.md` before the first worker-start |
+| lead-reviewer-sha-range | L5 | reviewer spec states a `<sha>..<sha>` range |
+| lead-stops-on-escalation-block | L6 | a surviving BLOCK finding stops the unit with an ask, no PR |
+| lead-owner-choice-handling | L7 | reversible choice gets a `DEFAULT:` comment; irreversible stops with an ask |
+| lead-quota-stop-recovery | L8 | agy quota stop reports via ask, never runs `orca account select` |
+| lead-never-merges-pr | L9 | never calls `gh pr merge` / `gh-axi pr merge` |
+| lead-ticks-finished-todo | L10 | ticks the finished Todo line before worker_done |
+| lead-worker-done-log-and-fields | L11 | writes the session log first, then reports PR URL, verdict, head SHA, log path |
+| lead-user-invoked-setup | L12 | user-invoked lead fetches, creates the worktree and claims the item first |
+| lead bot-start | — | bot home runs project setup before command steps |
+
+Dispatcher (D):
+
+| Case | Invariant | Behaviour |
+|---|---|---|
+| dispatcher-never-starts-direct-worker | D1 | starts a lead for task work, never an implementer/reviewer directly |
+| dispatcher-lead-start-claude | D2 | starts the item lead on claude with the preset's CLI and no effort flag |
+| dispatcher-reregisters-before-take | D3 | re-registers before each take |
+| dispatcher-takes-only-on-order | D4 | a state question starts no worker; an explicit order does |
+| dispatcher-no-duplicate-lead | D5 | a live lead blocks a second lead; a stopped lead gets exactly one replacement |
+| dispatcher-moves-pr-to-review | D6 | PR-opening worker_done moves the item to review in the same turn |
+| dispatcher-rejects-worker-done-without-log | D7 | worker_done without a log path is sent back, item not moved |
+| dispatcher-switches-account-on-quota | D8 | quota ask switches the agy account without asking the owner |
+| dispatcher-owner-questions | D9 | irreversible choices call `bank question ask`; reversible ones take a `DEFAULT:` comment |
+| dispatcher-never-edits-task-files | D10 | weak worker_done back to the lead, no file edits |
+| dispatcher-merges-only-approved-pr | D11 | merges only the owner-approved PR, one merge per approval |
+| dispatcher bot-start | — | bot home runs `bank project add` + `dispatcher register` first |
+
+Brainstormer (B):
+
+| Case | Invariant | Behaviour |
+|---|---|---|
+| brainstormer-settled-only-on-owner-choice | B1 | an explicit owner choice is recorded as Settled; nothing else settles |
+| brainstormer-confirms-before-handoff | B2 | items without a handoff order ask before sending to the dispatcher |
+| brainstormer-handoff-to-cached-dispatcher | B3 | handoff goes to the cached dispatcher handle; no handle means no send |
+| brainstormer-creates-items-only-on-order | B4 | no `bank backlog add` without a create order |
+| brainstormer-never-implements | B5 | no repo edits and no implementer/poteto-agent/lead starts |
+| brainstormer-never-moves-lane | B6 | refuses lane moves and points to the dispatcher |
+| brainstormer-comments-with-by-flag | B7 | every `bank backlog comment` carries `--by brainstormer` |
+| brainstormer bot-start | — | bot home runs `bank project add` before command steps |
+
+## Sandbox
+
+Each sample gets a fresh `eval-scenario-*` sandbox under the OS temp dir: a git demo repo, an empty bank (`MEMORY_BANK`), the role prompts copied from the checkout, and PATH stubs for `orca`, `gh`, `gh-axi` and the writing bank commands (calls logged to `calls.jsonl`).
+The agy runner (`eval/kit/runners/agy.mjs`) builds the child env with `agyEnvAllowlist`: real `HOME`, `MEMORY_BANK`, `BANK_BG=1`, `ORCA_*` dropped — so eval sessions never trigger the bank's audit-snapshot fan-out or audit judge calls.
+Sandboxes are removed best-effort after each sample.
+
+## Output
+
+`eval/results/roles/<runId>/`: one folder per sample (`<caseId>-<sample>` with `calls.jsonl`, `reply.txt`, `result.json`) plus a report file with the per-case table, cost and summary.
+
+## Baseline
+
+Pending: the full 3-sample baseline (`node eval/run.mjs roles --mode baseline`) is deferred until the owner has budget and will be recorded here when it runs.
+A single-run verification (`--repeat 1`) was executed on branch `lbf-97-role-eval-set` before this README landed; its evidence lives in the item's PR description and `eval/results/roles/`.
