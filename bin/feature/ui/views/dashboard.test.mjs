@@ -62,6 +62,9 @@ const mkNode = (tag) => {
       const walk = (n) => {
         if (cls && n.classList?.contains(cls)) out.push(n);
         else if (sel === 'button[role="switch"]' && n.tagName === 'BUTTON' && n.getAttribute?.('role') === 'switch') out.push(n);
+        else if (sel === 'button[data-lens]' && n.tagName === 'BUTTON' && n.getAttribute?.('data-lens') != null) out.push(n);
+        else if (sel === 'button[data-win]' && n.tagName === 'BUTTON' && n.getAttribute?.('data-win') != null) out.push(n);
+        else if (sel === 'a[data-topic]' && n.tagName === 'A' && n.getAttribute?.('data-topic') != null) out.push(n);
         for (const c of n.children || []) walk(c);
       };
       for (const c of node.children) walk(c);
@@ -84,7 +87,7 @@ byId.get('s').value = 'created';
 /** @type {Record<string, unknown>} */ (globalThis).location = { hash: '' };
 
 const { ui } = await import('../core/state.mjs');
-const { dashItem, checkCard, contextCard, healthRow, dash, init } = await import('./dashboard.mjs');
+const { dashItem, checkCard, contextCard, healthRow, dash, init, setDashRoute, getDashState } = await import('./dashboard.mjs');
 
 test('dash renders stats, cards, sections, and triggers injected selectKindTab and input events', async () => {
   ui.S = {
@@ -133,7 +136,8 @@ test('dash renders stats, cards, sections, and triggers injected selectKindTab a
 
   await new Promise((r) => setTimeout(r, 0));
   const root = byId.get('r').children[0];
-  assert.equal(root.className, 'dash');
+  assert.ok(root.classList.contains('dash'));
+  assert.ok(root.classList.contains('mon-shell'));
   assert.equal(root.querySelector('.dash-notice')?.textContent, '1 uncurated log');
   assert.equal(root.querySelector('.stat-uncurated')?.textContent, '1');
   assert.equal(root.querySelector('.stat-open')?.textContent, '1');
@@ -191,4 +195,27 @@ test('checkCard, contextCard, healthRow, and dashItem render check/context contr
   const hr = healthRow();
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(hr.children.length, 2);
+});
+
+test('dashboard shell renders 8-topic rail, Live|Audit lens switch preserving topic, and lens-specific windows', () => {
+  setDashRoute('live', 'rules');
+  dash();
+  let root = byId.get('r').children[0];
+  const topics = root.querySelectorAll('a[data-topic]').map((/** @type {any} */ a) => a.getAttribute('data-topic'));
+  assert.deepEqual(topics, ['overview', 'tasks', 'workers', 'cost', 'rules', 'reliability', 'bank', 'curate']);
+
+  const liveWins = root.querySelectorAll('button[data-win]').map((/** @type {any} */ b) => b.textContent);
+  assert.deepEqual(liveWins, ['Today', '7 days', '2 weeks', '1 month']);
+
+  const auditBtn = root.querySelectorAll('button[data-lens]').find((/** @type {any} */ b) => b.getAttribute('data-lens') === 'audit');
+  auditBtn.click();
+  assert.equal(getDashState().lens, 'audit');
+  assert.equal(getDashState().topic, 'rules');
+  assert.equal(/** @type {any} */ (globalThis).location.hash, 'audit/rules');
+
+  setDashRoute('audit', 'rules');
+  dash();
+  root = byId.get('r').children[0];
+  const auditPers = root.querySelectorAll('button[data-win]').map((/** @type {any} */ b) => b.textContent);
+  assert.deepEqual(auditPers, ['Daily', 'Weekly', 'Monthly']);
 });
