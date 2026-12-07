@@ -1,13 +1,15 @@
 // Measure unit-minutes-by-role: weekly p50 and p95 minutes from an Orca dispatch to its unit:done, by role and CLI.
 import { isoWeek } from '../../../entity/audit-history.mjs';
+import { cfg } from '../../../infra/config.mjs';
 import { percentile } from '../measure-kit.mjs';
 
 /**
  * Pair each Orca `dispatch` row with the `unit:done` row of the same `meta.dispatch_id`.
  * @param {Record<string, any>[]} events
- * @returns {{ week: string, role: string, cli: string, minutes: number | null }[]}
+ * @param {{ now?: number, idleMs?: number }} [opts]
+ * @returns {{ week: string, role: string, cli: string, minutes: number | null, running: boolean }[]}
  */
-export function pairDispatches(events) {
+export function pairDispatches(events, { now = 0, idleMs = cfg('windows.session_idle_ms') } = {}) {
   const done = new Map();
   for (const e of events) {
     const id = e?.action === 'unit:done' ? e.meta?.dispatch_id : null;
@@ -20,11 +22,14 @@ export function pairDispatches(events) {
     const start = Date.parse(e.t);
     if (!Number.isFinite(start)) continue;
     const end = done.get(e.meta?.dispatch_id);
+    const finished = end !== undefined && end >= start;
+    const running = !finished && now > 0 && (now - start) < idleMs;
     out.push({
       week: isoWeek(new Date(start)),
       role: e.role || '?',
       cli: e.meta?.target_cli || e.cli || '?',
-      minutes: end !== undefined && end >= start ? (end - start) / 6e4 : null,
+      minutes: finished ? (end - start) / 6e4 : null,
+      running,
     });
   }
   return out;
