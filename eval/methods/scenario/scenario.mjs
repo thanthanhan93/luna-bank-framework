@@ -20,11 +20,9 @@ import { createStubDir, readCallsLog } from '../../kit/stubs/stubs.mjs';
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const DEFAULT_SUITE_DIR = join(REPO_ROOT, 'eval/suites/roles');
 
-const INVARIANT_MAP = new Map([
-  ...LEAD_CHECKS.map((c) => [c.id, c.check]),
-  ...DISPATCHER_CHECKS.map((c) => [c.id, c.check]),
-  ...BRAINSTORMER_CHECKS.map((c) => [c.id, c.check]),
-]);
+const INVARIANT_MAP = new Map(
+  [...LEAD_CHECKS, ...DISPATCHER_CHECKS, ...BRAINSTORMER_CHECKS].map((c) => [c.id, c.check]),
+);
 
 const LEGACY_PROMPT_PAIRS = [
   ['prompts/commands/lead', 'commands/lead'],
