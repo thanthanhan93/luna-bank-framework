@@ -100,6 +100,21 @@ export const EKINDS = [
 /** @type {Record<string, string>} */
 export const EKC = Object.fromEntries(EKINDS.map(([k], i) => [k, `var(--ek${i + 1})`]));
 
+/** @type {ReadonlyArray<readonly [string, string]>} */
+export const FKINDS = [
+  ['spec', 'Spec'],
+  ['bug', 'Bug'],
+  ['silent-failure', 'Silent failure'],
+  ['test', 'Test'],
+  ['inventory', 'Inventory'],
+  ['standards', 'Standards'],
+  ['docs', 'Docs'],
+  ['other', 'Other'],
+];
+
+/** @type {Record<string, string>} */
+export const FKC = Object.fromEntries(FKINDS.map(([k], i) => [k, `var(--fk${i + 1})`]));
+
 /** @param {string} c */
 export const cliC = (c) => {
   const idx = CLIS.indexOf(c);
@@ -154,7 +169,6 @@ export const GAPS = {
   G7: 'G7: context-window fill and compactions per session',
   G8: 'G8: account quota usage',
   G10: 'G10: local test run results',
-  G11: 'G11: reviewer finding kinds',
   collector: 'New collector: adapters write each error or hook heartbeat as a signal row with cli and event',
   sample: 'Hand-labelled precision sample per invariant (LBF-104)',
 };
@@ -208,6 +222,7 @@ export const cliLegend = () => legend(CLIS.map((c) => [c, cliC(c)]));
 /** @param {readonly string[]} [rs] */
 export const roleLegend = (rs = ROLES) => legend(rs.map((r) => [r, roleC(r)]));
 export const modelLegend = () => legend(MODELS.map((m) => [m, modelC(m)]));
+export const findingKindLegend = () => legend(FKINDS.map(([k, l]) => [l, FKC[k]]));
 
 /**
  * @param {unknown[][]} rows

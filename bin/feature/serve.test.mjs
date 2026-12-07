@@ -4138,3 +4138,24 @@ test('serve: GET /api/orca-errors returns { rows, byClass, total } sorted newest
     srv.srv.kill();
   }
 });
+
+test('serve: GET /api/audit-measure returns measure results and rejects unknown or missing id', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/ledger/2026-11.jsonl', [
+    JSON.stringify({ project: 'p', t: '2026-11-25T09:00:00.000Z', action: 'dispatch', role: 'implementer', cli: 'claude', item: 'a', meta: { target_cli: 'claude' } }),
+    JSON.stringify({ project: 'p', t: '2026-11-25T10:00:00.000Z', action: 'review', item: 'a', meta: { verdict: 'CHANGES', findings_by_kind: { bug: 2, other: 1 } } }),
+  ].join('\n') + '\n');
+
+  const ok = await fetch(`${base}/api/audit-measure?id=reviewer-findings-by-kind`);
+  assert.equal(ok.status, 200);
+  const body = await ok.json();
+  assert.ok(Array.isArray(body.results));
+  assert.ok(body.results.some((/** @type {any} */ r) => r.id === 'reviewer-findings-by-kind.bug' && r.period === '2026-W48' && r.value === 2));
+  assert.ok(body.results.some((/** @type {any} */ r) => r.id === 'reviewer-findings-by-kind.cli.claude.other' && r.period === '2026-W48' && r.value === 1));
+
+  const bad = await fetch(`${base}/api/audit-measure?id=not-a-measure`);
+  assert.equal(bad.status, 400);
+
+  const missing = await fetch(`${base}/api/audit-measure`);
+  assert.equal(missing.status, 400);
+});

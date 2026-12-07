@@ -50,6 +50,7 @@ const MEASURES_META = [
   { id: 'hq-no-rework-share-proxy', tab: 'orchestrate', section: 4, q: 'Tỉ lệ PR merge xong không phải mở PR sửa lại (rework)?', qEn: 'Share of merged PRs needing no rework PR?', unitLabel: '% PR đã merge không phát sinh rework trong 14 ngày', unitLabelEn: '% of merged PRs with no rework within 14 days', good: 'up', goodLabel: 'tốt = tăng', goodLabelEn: 'good = up', unit: '%', scale: 100, gh: true, mode: 'single' },
   { id: 'fix-prs-per-merged-pr', tab: 'orchestrate', section: 4, q: 'Tỉ lệ fix PR trên mỗi PR đã merge?', qEn: 'Fix PRs per merged PR?', unitLabel: 'tỉ lệ / tháng', unitLabelEn: 'ratio / month', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'tỉ lệ', gh: true, mode: 'single' },
   { id: 'review-first-pass-and-rounds', tab: 'orchestrate', section: 4, q: 'Tỉ lệ review duyệt ngay lượt đầu và số vòng review mỗi item?', qEn: 'First-pass review approval share and review rounds per item?', unitLabel: '% duyệt lượt 1 & trung vị/p95 vòng review', unitLabelEn: '% first-pass approval & median/p95 rounds', good: 'up', goodLabel: 'tốt = tăng', goodLabelEn: 'good = up', unit: '%', scale: 100, mode: 'review-first-pass' },
+  { id: 'reviewer-findings-by-kind', tab: 'orchestrate', section: 4, q: 'Mỗi item phát sinh bao nhiêu finding theo loại và theo CLI implementer?', qEn: 'How many reviewer findings per item by kind and implementer CLI?', unitLabel: 'finding / item theo loại & CLI implementer', unitLabelEn: 'findings / item by kind & implementer CLI', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'finding/item', mode: 'reviewer-findings' },
   { id: 'role-map-misses-per-week', tab: 'orchestrate', section: 5, q: 'Role-map bị miss bao nhiêu lần và worker chờ bao lâu?', qEn: 'How often do role-map misses happen and how long do workers wait?', unitLabel: 'Trục X: tuần · Trục Y: số lần miss & trung vị thời gian chờ (ms)', unitLabelEn: 'X-axis: weeks · Y-axis: miss count & median wait (ms)', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'lần', mode: 'single' },
   { id: 'role-invariants', tab: 'orchestrate', section: 5, q: 'Các phiên lead, dispatcher và brainstormer vi phạm bao nhiêu invariant mỗi tuần?', qEn: 'How many role-invariant violations occur per week across lead, dispatcher and brainstormer sessions?', unitLabel: 'số lần vi phạm / tuần (kèm session checked & session ID)', unitLabelEn: 'violations / week (with checked sessions & session IDs)', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'vi phạm', mode: 'role-invariants' },
   { id: 'hook-latency-by-event', tab: 'orchestrate', section: 5, q: 'Độ trễ hook bank theo từng sự kiện (p50 / p95 ms)?', qEn: 'Bank hook latency by event (p50 / p95 ms)?', unitLabel: 'Bảng theo sự kiện: p50 ms, p95 ms, n', unitLabelEn: 'By event: p50 ms, p95 ms, n', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'ms', mode: 'hook-latency' },
@@ -534,6 +535,11 @@ function summarizePeriodValue(meta, rows, period) {
   if (mode === 'review-first-pass') {
     const r = rows.find(x => x.id === `${meta.id}.first-pass-approval`);
     return { value: r?.value ?? null, n: r?.n ?? 0 };
+  }
+  if (mode === 'reviewer-findings') {
+    const kindRows = valid.filter(r => !r.id.slice(meta.id.length + 1).startsWith('cli.'));
+    if (!kindRows.length) return { value: null, n: totalN };
+    return { value: kindRows.reduce((s, r) => s + r.value, 0), n: kindRows[0].n ?? 0 };
   }
   if (mode === 'idle-rewrite') {
     const idleRows = valid.filter(r => r.id.endsWith('.idle-minutes'));

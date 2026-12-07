@@ -177,7 +177,7 @@ Each measure answers one question; expand each group below to see the full list.
     | `curate-finding-share-by-kind` | Breakdown of findings curate catches itself? |
     | `curate-decline-reasons-by-layer` | Why are rules, skills and notes declined / skipped? |
 
-??? info "Tab Orchestrate (13 measures)"
+??? info "Tab Orchestrate (14 measures)"
     | Measure | Answers the question |
     |---|---|
     | `orchestrate-handoff-to-merge-hours-median` | Are orchestrate tasks merging faster? |
@@ -192,6 +192,7 @@ Each measure answers one question; expand each group below to see the full list.
     | `verified-body-complete` | Share of PRs with a complete verified body? |
     | `hq-no-rework-share-proxy` | Share of merged PRs needing no rework PR? |
     | `fix-prs-per-merged-pr` | Fix PRs per merged PR? |
+    | `reviewer-findings-by-kind` | How many reviewer findings per item by kind and implementer CLI? |
     | `role-map-misses-per-week` | How often do role-map misses happen and how long do workers wait? |
 
 ??? info "Tab Bank memory (18 measures)"

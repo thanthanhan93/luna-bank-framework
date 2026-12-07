@@ -407,3 +407,64 @@ test('live:cost renders KPI strip, burn chart with running day hollow/dashed, CL
     ui.api = origApi;
   }
 });
+
+test('audit/rules screen fetches measure results, renders KPI + stacked chart without needs G11, and switches CLI filter', async () => {
+  const calls = /** @type {string[]} */ ([]);
+  const origApi = ui.api;
+  const { setAuditRulesData, resetAuditRulesData } = await import('./dashboard.mjs');
+
+  ui.api = async (path) => {
+    calls.push(path);
+    return /** @type {Response} */ (/** @type {unknown} */ ({
+      ok: true,
+      json: async () => ({
+        results: [
+          { id: 'reviewer-findings-by-kind.bug', period: '2026-W47', value: 2.0, n: 2, unit: 'findings/item' },
+          { id: 'reviewer-findings-by-kind.spec', period: '2026-W48', value: 0.5, n: 4, unit: 'findings/item' },
+          { id: 'reviewer-findings-by-kind.other', period: '2026-W48', value: 0.5, n: 4, unit: 'findings/item' },
+          { id: 'reviewer-findings-by-kind.cli.claude.spec', period: '2026-W48', value: 0.5, n: 2, unit: 'findings/item' },
+          { id: 'reviewer-findings-by-kind.cli.agy.other', period: '2026-W48', value: 1.0, n: 2, unit: 'findings/item' },
+        ],
+      }),
+    }));
+  };
+
+  try {
+    resetAuditRulesData();
+    setDashRoute('audit', 'rules');
+    dash();
+    assert.deepEqual(calls, ['/api/audit-measure?id=reviewer-findings-by-kind']);
+    await new Promise((r) => setTimeout(r, 0));
+
+    const root = byId.get('r').children[0];
+    const grid = root.querySelector('.mon-grid');
+    assert.match(grid.innerHTML, /Reviewer findings per PR/);
+    assert.match(grid.innerHTML, /Reviewer findings per PR, by implementer CLI/);
+    assert.match(grid.innerHTML, /var\(--fk/);
+    assert.match(grid.innerHTML, /data-fcli="all"/);
+    assert.match(grid.innerHTML, /data-fcli="claude"/);
+    assert.match(grid.innerHTML, /data-fcli="opencode"/);
+    assert.match(grid.innerHTML, /data-fcli="agy"/);
+    assert.match(grid.innerHTML, /data-tbl="a-find"/);
+    assert.match(grid.innerHTML, /Helps you:/);
+    assert.doesNotMatch(grid.innerHTML, /needs G11/);
+    assert.match(grid.innerHTML, /bdg good/);
+
+    const { setAuditRulesCli } = await import('./audit-rules.mjs');
+    setAuditRulesCli('claude');
+    dash();
+    const claudeGrid = byId.get('r').children[0].querySelector('.mon-grid');
+    assert.match(claudeGrid.innerHTML, /data-fcli="claude" aria-pressed="true"/);
+    assert.match(claudeGrid.innerHTML, /<tr><td>2026-W48<\/td><td>0\.50<\/td>/);
+
+    setAuditRulesData({ results: [] });
+    dash();
+    const emptyGrid = byId.get('r').children[0].querySelector('.mon-grid');
+    assert.match(emptyGrid.innerHTML, /<span class="kl">Reviewer findings per PR<\/span><span class="kv">–<\/span>/);
+    assert.doesNotMatch(emptyGrid.innerHTML, /bdg /);
+    assert.doesNotMatch(emptyGrid.innerHTML, /needs G11/);
+  } finally {
+    resetAuditRulesData();
+    ui.api = origApi;
+  }
+});
