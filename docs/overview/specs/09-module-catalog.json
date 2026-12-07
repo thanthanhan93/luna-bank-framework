@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "79ce296335a2473e5ca34094d89b821fde188743"
+      "revision": "3af4cb785f585c810e470de849a016181c60a02c"
     },
     "legend": {
       "entries": {
@@ -473,12 +473,31 @@
       ]
     },
     {
+      "id": "bin_feature_live_session_cost_mjs",
+      "type": "backend",
+      "label": "live-session-cost.mjs",
+      "sublabel": "Live per-session token and USD…",
+      "pos": [
+        492,
+        354
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/live-session-cost.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_log_close_mjs",
       "type": "backend",
       "label": "log-close.mjs",
       "sublabel": "log-close: stamp a closed time on…",
       "pos": [
-        492,
+        718,
         354
       ],
       "size": [
@@ -497,7 +516,7 @@
       "label": "log-stub.mjs",
       "sublabel": "SessionEnd/PreCompact log-stub…",
       "pos": [
-        718,
+        944,
         354
       ],
       "size": [
@@ -516,8 +535,8 @@
       "label": "log-sweep.mjs",
       "sublabel": "Sweep: records sessions whose end…",
       "pos": [
-        944,
-        354
+        40,
+        404
       ],
       "size": [
         214,
@@ -535,7 +554,7 @@
       "label": "project-cmd.mjs",
       "sublabel": "Manage per-session project list…",
       "pos": [
-        40,
+        266,
         404
       ],
       "size": [
@@ -554,7 +573,7 @@
       "label": "question.mjs",
       "sublabel": "Question CLI feature (bank question…",
       "pos": [
-        266,
+        492,
         404
       ],
       "size": [
@@ -573,7 +592,7 @@
       "label": "recent.mjs",
       "sublabel": "bank recent: session timeline…",
       "pos": [
-        492,
+        718,
         404
       ],
       "size": [
@@ -592,7 +611,7 @@
       "label": "role-register.mjs",
       "sublabel": "Register an Orca terminal handle's…",
       "pos": [
-        718,
+        944,
         404
       ],
       "size": [
@@ -611,8 +630,8 @@
       "label": "search.mjs",
       "sublabel": "bank search: FTS5 (BM25) + ollama…",
       "pos": [
-        944,
-        404
+        40,
+        454
       ],
       "size": [
         214,
@@ -630,7 +649,7 @@
       "label": "serve.mjs",
       "sublabel": "Bank browser: bank ui [port]…",
       "pos": [
-        40,
+        266,
         454
       ],
       "size": [
@@ -649,7 +668,7 @@
       "label": "setup-bots.mjs",
       "sublabel": "Orca role-bot SOUL.md generation…",
       "pos": [
-        266,
+        492,
         454
       ],
       "size": [
@@ -668,7 +687,7 @@
       "label": "setup-helpers.mjs",
       "sublabel": "Shared helpers for…",
       "pos": [
-        492,
+        718,
         454
       ],
       "size": [
@@ -687,7 +706,7 @@
       "label": "setup-plugin.mjs",
       "sublabel": "Luna-bank Claude plugin source…",
       "pos": [
-        718,
+        944,
         454
       ],
       "size": [
@@ -706,8 +725,8 @@
       "label": "setup-pstack.mjs",
       "sublabel": "Pstack plugin pinning, playbook…",
       "pos": [
-        944,
-        454
+        40,
+        504
       ],
       "size": [
         214,
@@ -725,7 +744,7 @@
       "label": "setup.mjs",
       "sublabel": "bank setup [--dry]: idempotent…",
       "pos": [
-        40,
+        266,
         504
       ],
       "size": [
@@ -744,7 +763,7 @@
       "label": "skill-use.mjs",
       "sublabel": "Learned-skill use per week for the…",
       "pos": [
-        266,
+        492,
         504
       ],
       "size": [
@@ -763,7 +782,7 @@
       "label": "skills-sync.mjs",
       "sublabel": "Domain module: learned-skill link…",
       "pos": [
-        492,
+        718,
         504
       ],
       "size": [
@@ -782,7 +801,7 @@
       "label": "sync.mjs",
       "sublabel": "Commit and push the bank repo,…",
       "pos": [
-        718,
+        944,
         504
       ],
       "size": [
@@ -801,8 +820,8 @@
       "label": "uninstall.mjs",
       "sublabel": "bank uninstall [--dry]: reverse of…",
       "pos": [
-        944,
-        504
+        40,
+        554
       ],
       "size": [
         214,
@@ -820,7 +839,7 @@
       "label": "worker-state.mjs",
       "sublabel": "Worker-state feature: joins Orca…",
       "pos": [
-        40,
+        266,
         554
       ],
       "size": [
@@ -3589,12 +3608,31 @@
       ]
     },
     {
+      "id": "bin_feature_ui_views_live_cost_mjs",
+      "type": "backend",
+      "label": "live-cost.mjs",
+      "sublabel": "Live session cost dashboard screen",
+      "pos": [
+        40,
+        2090
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/ui/views/live-cost.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_ui_views_trash_mjs",
       "type": "backend",
       "label": "trash.mjs",
       "sublabel": "Bank UI trash view renderer and…",
       "pos": [
-        40,
+        266,
         2090
       ],
       "size": [
@@ -4829,6 +4867,7 @@
         "bin_feature_handoff_mjs",
         "bin_feature_ledger_hook_mjs",
         "bin_feature_ledger_mjs",
+        "bin_feature_live_session_cost_mjs",
         "bin_feature_log_close_mjs",
         "bin_feature_log_stub_mjs",
         "bin_feature_log_sweep_mjs",
@@ -4869,6 +4908,7 @@
         "bin_feature_ui_views_kanban_drawer_mjs",
         "bin_feature_ui_views_kanban_sidebar_mjs",
         "bin_feature_ui_views_kanban_worker_box_mjs",
+        "bin_feature_ui_views_live_cost_mjs",
         "bin_feature_ui_views_trash_mjs",
         "bin_feature_uninstall_mjs",
         "bin_feature_worker_state_mjs"
@@ -5024,6 +5064,7 @@
         "bin_feature_ui_views_kanban_drawer_mjs",
         "bin_feature_ui_views_kanban_sidebar_mjs",
         "bin_feature_ui_views_kanban_worker_box_mjs",
+        "bin_feature_ui_views_live_cost_mjs",
         "bin_feature_ui_views_trash_mjs"
       ],
       "pad": 12
