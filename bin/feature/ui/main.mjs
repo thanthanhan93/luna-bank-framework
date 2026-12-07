@@ -4,7 +4,8 @@ import { ui } from './core/state.mjs';
 import { sc } from './core/files.mjs';
 import { formatAge } from './core/time.mjs';
 import { draw, buildRefs, show, init as initFiles } from './views/files.mjs';
-import { dash, init as initDash } from './views/dashboard.mjs';
+import { dash, init as initDash, setDashRoute, getDashState } from './views/dashboard.mjs';
+import { parseDashHash } from './core/dashboard-shell.mjs';
 import { openGuards, init as initGuards } from './views/guards.mjs';
 import { trashView, init as initTrash } from './views/trash.mjs';
 import { kb } from './core/kanban-state.mjs';
@@ -385,13 +386,17 @@ function hashFile() {
     $('r').scrollTop = 0;
   }
   else if (p && p !== ui.cur && ui.S.files.some((f) => f.p === p)) show(p);
-  else if (!p) {
-    if ($('k').value === 'kanban') selectKindTab('', { nav: false });
-    ui.cur = null;
-    setActiveView('dash');
-    draw();
-    if (ui.S.files.length) dash(); else $('r').replaceChildren(el('div', 'No files in bank.', 'm empty-msg'));
-    $('r').scrollTop = 0;
+  else {
+    const dr = parseDashHash(p, getDashState().topic);
+    if (dr.isDash) {
+      if ($('k').value === 'kanban') selectKindTab('', { nav: false });
+      ui.cur = null;
+      setDashRoute(dr.lens, dr.topic);
+      setActiveView('dash');
+      draw();
+      if (ui.S.files.length) dash(); else $('r').replaceChildren(el('div', 'No files in bank.', 'm empty-msg'));
+      $('r').scrollTop = 0;
+    }
   }
 }
 
@@ -500,7 +505,7 @@ function syncView({ refreshDash = false } = {}) {
   draw();
   saveFilters();
   if (location.hash === '#kanban') kanbanView();
-  else if (refreshDash && !ui.cur && !location.hash) dash();
+  else if (refreshDash && !ui.cur && parseDashHash(location.hash).isDash) dash();
 }
 $('s').onchange = () => syncView();
 
