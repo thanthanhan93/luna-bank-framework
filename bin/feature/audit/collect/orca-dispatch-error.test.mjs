@@ -32,6 +32,8 @@ test('classifyOrcaError classifies all stages, abandoned, other, and exclusions'
   assert.equal(classifyOrcaError({ state: 'failed', stage: 'process_stopped', lastError: 'stopped' }), null);
   assert.equal(classifyOrcaError({ state: 'failed', stage: 'process_exited', lastError: 'Operator Close requested' }), null);
   assert.equal(classifyOrcaError({ state: 'abandoned', stage: 'running', lastError: 'operator close' }), null);
+  assert.equal(classifyOrcaError({ state: 'failed', stage: 'process_exited', lastError: 'Terminal closed by operator request' }), null);
+  assert.equal(classifyOrcaError({ state: 'stopped', stage: 'terminal_missing', lastError: 'The assigned worker terminal is no longer available' }), 'terminal_missing');
 });
 
 test('orca-dispatch-error collector emits failed/abandoned rows, caches terminal results, and skips null/succeeded/excluded', async () => {

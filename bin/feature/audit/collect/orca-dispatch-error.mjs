@@ -1,4 +1,4 @@
-// Collector for kind `orca-dispatch-error`: one row per failed or abandoned Orca dispatch. Used by: bin/feature/audit/collectors.mjs, bin/feature/serve.mjs.
+// Collector for kind `orca-dispatch-error`: one row per failed, abandoned or unplanned-stop (stage other than process_stopped) Orca dispatch. Used by: bin/feature/audit/collectors.mjs, bin/feature/serve.mjs.
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readActions } from '../../../entity/action-ledger.mjs';
@@ -9,7 +9,7 @@ import { orcaJsonAsync } from '../../../infra/orca.mjs';
 
 const DISPATCH_DETAIL_RE = /dispatch=(ctx_[a-z0-9]+)/;
 const TERMINAL_STATES = new Set(['succeeded', 'failed', 'stopped', 'abandoned']);
-const ERROR_STATES = new Set(['failed', 'abandoned']);
+const ERROR_STATES = new Set(['failed', 'abandoned', 'stopped']);
 const DIRECT_STAGES = new Set(['terminal_create', 'agent_readiness', 'process_exited', 'terminal_missing']);
 const CACHE_FILE = 'orca-dispatch-errors.json';
 const CONCURRENCY = 8;
@@ -18,7 +18,7 @@ const CONCURRENCY = 8;
 
 /** @param {{ state?: string, stage?: string | null, lastError?: string | null }} info @returns {'terminal_create' | 'agent_readiness' | 'process_exited' | 'terminal_missing' | 'abandoned' | 'other' | null} */
 export function classifyOrcaError({ state, stage, lastError }) {
-  if (stage === 'process_stopped' || /operator close/i.test(String(lastError ?? ''))) return null;
+  if (stage === 'process_stopped' || /operator close|closed by operator/i.test(String(lastError ?? ''))) return null;
   if (state === 'abandoned') return 'abandoned';
   if (typeof stage === 'string' && DIRECT_STAGES.has(stage)) {
     return /** @type {'terminal_create' | 'agent_readiness' | 'process_exited' | 'terminal_missing'} */ (stage);
