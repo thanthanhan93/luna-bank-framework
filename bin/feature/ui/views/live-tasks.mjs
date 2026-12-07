@@ -217,6 +217,34 @@ function bindTaskEvents() {
   });
 }
 
+/**
+ * @param {Array<{ id: string, item: string, role: string, cli: string, idleMin: number, liveness: string }>} idleWorkers
+ * @param {{ id?: string, span?: number, queue: PanelSpec[], lens: string }} opts
+ */
+export function idleWorkersPanel(idleWorkers, { id = 'tasks-idle', span = 5, queue, lens }) {
+  const mxIdle = Math.max(30, ...idleWorkers.map((w) => w.idleMin));
+  const idleRowsHtml = idleWorkers.length
+    ? idleWorkers.map((w) => (
+      `<div class="idl" data-item="${esc(w.item)}" data-tip="${esc(`${w.id} ${w.role} on ${w.item}: idle ${w.idleMin}m. Click to highlight on the race track.`)}"><span class="who"><i class="cliDot" style="background:${cliC(w.cli)}"></i><b>${esc(w.item)}</b> <span class="mute">${esc(w.id.slice(0, 12))}</span></span><span class="idl-role">${esc(w.role)}</span><span class="bar"><i style="width:${Math.min(100, (w.idleMin / mxIdle) * 100)}%;background:${w.idleMin >= 15 ? 'var(--serious)' : 'var(--seq-2)'}"></i></span><span class="v">${w.idleMin >= 15 ? '▲ ' : ''}${esc(hm(w.idleMin))}</span></div>`
+    )).join('')
+    : '<div class="row"><span class="mute">No active workers.</span></div>';
+
+  return panel({
+    id,
+    t: 'Idle worker age',
+    span,
+    help: 'find the worker that went quiet before it costs you an hour; 15 minutes is the alarm line. Click a row to highlight its item on the race track. Grain: State.',
+    tools: '<span class="mute">Grain: State</span>',
+    html: scrollBox([
+      ['session', 'flex:1;min-width:14ch'],
+      ['role', 'min-width:14ch;flex:none'],
+      ['idle', 'width:90px;flex:none'],
+      ['age', 'min-width:8ch;flex:none;text-align:right'],
+    ], idleRowsHtml, 260),
+    table: [['session', 'role', 'item', 'idle min'], ...idleWorkers.map((w) => [w.id, w.role, w.item, w.idleMin])],
+  }, queue, { lens });
+}
+
 /** @type {import('../core/dashboard-shell.mjs').ScreenRenderer} */
 function renderLiveTasks({ state, drawQueue }) {
   bindTaskEvents();
@@ -265,27 +293,7 @@ function renderLiveTasks({ state, drawQueue }) {
     ])],
   }, queue, { lens: state.lens });
 
-  const mxIdle = Math.max(30, ...shaped.idleWorkers.map((w) => w.idleMin));
-  const idleRowsHtml = shaped.idleWorkers.length
-    ? shaped.idleWorkers.map((w) => (
-      `<div class="idl" data-item="${esc(w.item)}" data-tip="${esc(`${w.id} ${w.role} on ${w.item}: idle ${w.idleMin}m. Click to highlight on the race track.`)}"><span class="who"><i class="cliDot" style="background:${cliC(w.cli)}"></i><b>${esc(w.item)}</b> <span class="mute">${esc(w.id.slice(0, 12))}</span></span><span class="idl-role">${esc(w.role)}</span><span class="bar"><i style="width:${Math.min(100, (w.idleMin / mxIdle) * 100)}%;background:${w.idleMin >= 15 ? 'var(--serious)' : 'var(--seq-2)'}"></i></span><span class="v">${w.idleMin >= 15 ? '▲ ' : ''}${esc(hm(w.idleMin))}</span></div>`
-    )).join('')
-    : '<div class="row"><span class="mute">No active workers.</span></div>';
-
-  const idlePanel = panel({
-    id: 'tasks-idle',
-    t: 'Idle worker age',
-    span: 5,
-    help: 'find the worker that went quiet before it costs you an hour; 15 minutes is the alarm line. Click a row to highlight its item on the race track. Grain: State.',
-    tools: '<span class="mute">Grain: State</span>',
-    html: scrollBox([
-      ['session', 'flex:1;min-width:14ch'],
-      ['role', 'min-width:14ch;flex:none'],
-      ['idle', 'width:90px;flex:none'],
-      ['age', 'min-width:8ch;flex:none;text-align:right'],
-    ], idleRowsHtml, 260),
-    table: [['session', 'role', 'item', 'idle min'], ...shaped.idleWorkers.map((w) => [w.id, w.role, w.item, w.idleMin])],
-  }, queue, { lens: state.lens });
+  const idlePanel = idleWorkersPanel(shaped.idleWorkers, { id: 'tasks-idle', span: 5, queue, lens: state.lens });
 
   const prRowsHtml = shaped.openPrs.length
     ? shaped.openPrs.map((p) => (

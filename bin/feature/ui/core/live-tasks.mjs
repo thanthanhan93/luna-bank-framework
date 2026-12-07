@@ -252,6 +252,36 @@ function shapeItem(f, events, now) {
 }
 
 /**
+ * @param {UiFile[]} files
+ * @param {number} [now]
+ * @returns {Array<{ id: string, item: string, role: string, cli: string, idleMin: number, liveness: string }>}
+ */
+export function buildIdleWorkers(files, now = Date.now()) {
+  /** @type {Array<{ id: string, item: string, role: string, cli: string, idleMin: number, liveness: string }>} */
+  const idleWorkers = [];
+  for (const f of files) {
+    const key = f.key || rowName(f, false);
+    const leads = Array.isArray(f.workers?.leads) ? /** @type {Array<Record<string, any>>} */ (f.workers.leads) : [];
+    if (leads.length) {
+      for (const l of leads) {
+        idleWorkers.push({
+          id: String(l.dispatchId || key),
+          item: key,
+          role: String(l.role || 'lead'),
+          cli: String(l.cli || '?'),
+          idleMin: leadIdleMin(l, now),
+          liveness: String(l.liveness || 'idle'),
+        });
+      }
+    } else if (typeof f.idle === 'number') {
+      idleWorkers.push({ id: key, item: key, role: 'item', cli: '?', idleMin: f.idle, liveness: 'idle' });
+    }
+  }
+  idleWorkers.sort((a, b) => b.idleMin - a.idleMin);
+  return idleWorkers;
+}
+
+/**
  * @param {{
  *   files?: UiFile[],
  *   apiData?: LiveTasksPayload | null,
@@ -278,27 +308,7 @@ export function shapeLiveTasks({ files = [], apiData = null, win = 'today', pjv 
   });
   const byKey = new Map(items.map((it) => [it.key, it]));
 
-  /** @type {Array<{ id: string, item: string, role: string, cli: string, idleMin: number, liveness: string }>} */
-  const idleWorkers = [];
-  for (const f of liveFiles) {
-    const key = f.key || rowName(f, false);
-    const leads = Array.isArray(f.workers?.leads) ? /** @type {Array<Record<string, any>>} */ (f.workers.leads) : [];
-    if (leads.length) {
-      for (const l of leads) {
-        idleWorkers.push({
-          id: String(l.dispatchId || key),
-          item: key,
-          role: String(l.role || 'lead'),
-          cli: String(l.cli || '?'),
-          idleMin: leadIdleMin(l, now),
-          liveness: String(l.liveness || 'idle'),
-        });
-      }
-    } else if (typeof f.idle === 'number') {
-      idleWorkers.push({ id: key, item: key, role: 'item', cli: '?', idleMin: f.idle, liveness: 'idle' });
-    }
-  }
-  idleWorkers.sort((a, b) => b.idleMin - a.idleMin);
+  const idleWorkers = buildIdleWorkers(liveFiles, now);
 
   const openPrFiles = scoped
     .filter((f) => f.pr != null && f.state !== 'done' && !f.doneDate && (f.status === 'review' || f.state === 'in review' || f.ci != null))

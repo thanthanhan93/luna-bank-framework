@@ -131,10 +131,13 @@ function refreshRenderedScreen(state) {
   }
 }
 
-/** @type {import('../core/dashboard-shell.mjs').ScreenRenderer} */
-function renderLiveQuota({ state, drawQueue }) {
+/**
+ * @param {{ state: DashShellState, drawQueue: PanelSpec[], span?: number }} opts
+ * @returns {{ panelHtml: string, rows: QuotaRow[], nearLimit: number, loading: boolean, error: string | null }}
+ */
+export function renderQuotaPanel({ state, drawQueue, span = 12 }) {
   const queue = /** @type {PanelSpec[]} */ (drawQueue);
-  if (!quotaState.loaded && !quotaState.loading) {
+  if (!quotaState.loaded && !quotaState.loading && typeof ui.api === 'function') {
     quotaState = { loaded: false, data: null, loading: true, error: null };
     ui.api('/api/quota')
       .then(async (res) => {
@@ -153,28 +156,72 @@ function renderLiveQuota({ state, drawQueue }) {
 
   if (quotaState.loading || !quotaState.data) {
     const msg = quotaState.error || 'Reading account quotas…';
-    const kpis = kpiStrip([
-      { l: 'Accounts tracked', v: '–' },
-      { l: 'Near limit (>=90%)', v: '–' },
-      { l: 'Highest session', v: '–' },
-    ]);
-    const pHtml = panel({
+    const panelHtml = panel({
       id: 'live-quota-status',
       t: 'Account quota',
-      span: 12,
+      span,
       help: HELP_TEXT,
       html: `<div class="row"><span class="grow mute">${esc(msg)}</span></div>`,
     }, queue, { lens: state.lens });
-    return { say: msg, html: kpis + pHtml };
+    return { panelHtml, rows: [], nearLimit: 0, loading: true, error: quotaState.error };
   }
 
   const rows = Array.isArray(quotaState.data.rows) ? quotaState.data.rows : [];
   const errors = quotaState.data.errors || {};
   const errEntries = Object.entries(errors).filter(([, v]) => Boolean(v));
-
   const nearLimit = rows.filter(
     (r) => (r.session?.usedPercent ?? -1) >= NEAR_LIMIT_PCT || (r.weekly?.usedPercent ?? -1) >= NEAR_LIMIT_PCT,
   ).length;
+
+  const errorLines = errEntries
+    .map(([src, msg]) => `<div class="row">${stb('act', src)}<span class="grow mute">${esc(msg)}</span></div>`)
+    .join('');
+
+  const bodyHtml = (rows.length ? rows.map(renderAccountBlock).join('') : '<div class="row"><span class="mute">No accounts tracked.</span></div>') + errorLines;
+
+  const panelHtml = panel({
+    id: 'live-quota',
+    t: 'Account quota',
+    span,
+    help: HELP_TEXT,
+    leg: cliLegend(),
+    html: bodyHtml,
+    table: () => [
+      ['CLI', 'Account', 'ID', 'Active', 'Session %', 'Session resets', 'Weekly %', 'Weekly resets', 'Status'],
+      ...rows.map((r) => [
+        r.cli,
+        r.name,
+        r.id || '–',
+        r.active ? 'active' : '',
+        r.session ? `${Math.round(r.session.usedPercent)}%` : '–',
+        r.session ? (fmtReset(r.session.resetsAt) || '–') : '–',
+        r.weekly ? `${Math.round(r.weekly.usedPercent)}%` : '–',
+        r.weekly ? (fmtReset(r.weekly.resetsAt) || '–') : '–',
+        r.error ? `error: ${r.error}` : accountStatus(r).word,
+      ]),
+    ],
+  }, queue, { lens: state.lens });
+
+  return { panelHtml, rows, nearLimit, loading: false, error: null };
+}
+
+/** @type {import('../core/dashboard-shell.mjs').ScreenRenderer} */
+function renderLiveQuota({ state, drawQueue }) {
+  const queue = /** @type {PanelSpec[]} */ (drawQueue);
+  const { panelHtml, rows, nearLimit, loading, error } = renderQuotaPanel({ state, drawQueue: queue, span: 12 });
+
+  if (loading) {
+    const msg = error || 'Reading account quotas…';
+    const kpis = kpiStrip([
+      { l: 'Accounts tracked', v: '–' },
+      { l: 'Near limit (>=90%)', v: '–' },
+      { l: 'Highest session', v: '–' },
+    ]);
+    return { say: msg, html: kpis + panelHtml };
+  }
+
+  const errors = quotaState.data?.errors || {};
+  const errEntries = Object.entries(errors).filter(([, v]) => Boolean(v));
   const sessionPcts = rows
     .map((r) => r.session?.usedPercent)
     .filter((v) => typeof v === 'number' && Number.isFinite(v));
@@ -202,37 +249,8 @@ function renderLiveQuota({ state, drawQueue }) {
     },
   ]);
 
-  const errorLines = errEntries
-    .map(([src, msg]) => `<div class="row">${stb('act', src)}<span class="grow mute">${esc(msg)}</span></div>`)
-    .join('');
-
-  const bodyHtml = (rows.length ? rows.map(renderAccountBlock).join('') : '<div class="row"><span class="mute">No accounts tracked.</span></div>') + errorLines;
-
-  const quotaPanel = panel({
-    id: 'live-quota',
-    t: 'Account quota',
-    span: 12,
-    help: HELP_TEXT,
-    leg: cliLegend(),
-    html: bodyHtml,
-    table: () => [
-      ['CLI', 'Account', 'ID', 'Active', 'Session %', 'Session resets', 'Weekly %', 'Weekly resets', 'Status'],
-      ...rows.map((r) => [
-        r.cli,
-        r.name,
-        r.id || '–',
-        r.active ? 'active' : '',
-        r.session ? `${Math.round(r.session.usedPercent)}%` : '–',
-        r.session ? (fmtReset(r.session.resetsAt) || '–') : '–',
-        r.weekly ? `${Math.round(r.weekly.usedPercent)}%` : '–',
-        r.weekly ? (fmtReset(r.weekly.resetsAt) || '–') : '–',
-        r.error ? `error: ${r.error}` : accountStatus(r).word,
-      ]),
-    ],
-  }, queue, { lens: state.lens });
-
   const say = `${rows.length} account${rows.length === 1 ? '' : 's'} tracked · ${nearLimit} near limit`;
-  return { say, html: kpis + quotaPanel };
+  return { say, html: kpis + panelHtml };
 }
 
 registerScreen('live', 'workers', renderLiveQuota);

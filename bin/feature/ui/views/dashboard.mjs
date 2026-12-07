@@ -12,7 +12,8 @@ import {
 import { scopeChip, draw, show } from './files.mjs';
 import { setLiveCostData, resetLiveCostData, setLiveCostRefresh } from './live-cost.mjs';
 import { setAuditRulesData, resetAuditRulesData, setAuditRulesRefresh, setAuditRulesCli } from './audit-rules.mjs';
-import './live-quota.mjs';
+import { setLiveQuotaRefresh } from './live-quota.mjs';
+import { setLiveWorkersRefresh } from './live-workers.mjs';
 import { setLiveReliabilityRefresh } from './live-reliability.mjs';
 import { setAuditReliabilityRefresh } from './audit-reliability.mjs';
 import { setLiveTasksRefresh } from './live-tasks.mjs';
@@ -360,6 +361,14 @@ setAuditRulesRefresh(() => {
 
 setLiveTasksRefresh(() => {
   if (shellState.lens === 'live' && shellState.topic === 'tasks' && ui.$('r')) dash();
+});
+
+setLiveWorkersRefresh(() => {
+  if (shellState.lens === 'live' && shellState.topic === 'workers' && ui.$('r')) dash();
+});
+
+setLiveQuotaRefresh(() => {
+  if (shellState.lens === 'live' && shellState.topic === 'workers' && ui.$('r')) dash();
 });
 
 export { setLiveCostData, resetLiveCostData, setAuditRulesData, resetAuditRulesData };

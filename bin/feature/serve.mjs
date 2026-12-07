@@ -29,6 +29,7 @@ import { workerStates, workerFlags } from './worker-state.mjs';
 import { readAllQuota } from '../source/quota.mjs';
 import { readLiveSessionCost } from './live-session-cost.mjs';
 import { readLiveTasks } from './live-tasks.mjs';
+import { readLiveWorkers } from './live-workers.mjs';
 import { runMeasures } from './audit/measure-run.mjs';
 import { MEASURES } from './audit/measures.mjs';
 import { execFile, spawn } from 'node:child_process';
@@ -473,6 +474,11 @@ const server = createServer(async (req, res) => {
       case 'GET /api/live-tasks': {
         const win = q('win') === '7d' ? '7d' : 'today';
         return send(200, JSON.stringify(readLiveTasks({ bank: BANK, win })), 'application/json');
+      }
+      case 'GET /api/live-workers': {
+        const rawWin = q('win');
+        const win = rawWin === '7d' || rawWin === '2w' || rawWin === '1m' ? rawWin : 'today';
+        return send(200, JSON.stringify(readLiveWorkers({ bank: BANK, win })), 'application/json');
       }
       case 'GET /api/audit-measure': {
         const id = q('id') ?? '';
