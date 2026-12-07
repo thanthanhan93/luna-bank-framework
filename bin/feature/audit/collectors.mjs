@@ -19,4 +19,5 @@ export const COLLECTORS = [
   { name: 'session-idle', load: () => import('./collect/session-idle.mjs') },
   { name: 'compactions', load: () => import('./collect/compactions.mjs') },
   { name: 'hook-latency', load: () => import('./collect/hook-latency.mjs') },
+  { name: 'test-run-week', load: () => import('./collect/test-run-week.mjs') },
 ];

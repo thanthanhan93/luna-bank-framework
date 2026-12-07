@@ -616,17 +616,23 @@ export function renderBankMemoryTab(views, curWeek, curMonth) {
     : '';
   const cleanupBatchPanel = renderSnapPanel(cleanupBatch, `${batchBars}${batchNote}`);
 
+  const renderTopPanel = (m, emptyNote = '') => {
+    const tops = m.latestRows.filter(r => r.id.includes('.top.')).sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 6);
+    const topMax = Math.max(...tops.map(r => r.value ?? 0), 1);
+    const bars = tops.length ? renderHBars(tops.map((r, i) => ({ label: esc(r.id.split('.top.')[1]), pct: ((r.value ?? 0) / topMax) * 100, color: PALETTE[i % PALETTE.length], val: String(r.value ?? 0), sub: esc(r.unit) }))) : emptyNote;
+    const pts = m.allSeries.filter(s => s.value !== null && Number.isFinite(s.value)).slice(-8);
+    if (pts.length >= TREND_MIN_PERIODS) {
+      return bars
+        ? `<div ${measureAttrs(m, 'panel')}>${renderPanelHead(m, '', { range: true })}<div class="two">${renderLineChartSvg(pts, m.meta, curWeek)}${bars}</div></div>`
+        : `<div ${measureAttrs(m, 'panel')}>${renderPanelHead(m, '', { range: true })}${renderLineChartSvg(pts, m.meta, curWeek, { wide: true })}</div>`;
+    }
+    return renderEarlyTile(m, curWeek, bars);
+  };
+
   const guardInjPanel = renderTrendOrTile(byId.get('guard-inject-fires-per-session'), curWeek, { kind: 'line' });
-  const toolErr = byId.get('tool-errors-per-session');
-  const topErrs = toolErr.latestRows.filter(r => r.id.includes('.top.')).sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 6);
-  const topErrMax = Math.max(...topErrs.map(r => r.value ?? 0), 1);
-  const errBars = topErrs.length ? renderHBars(topErrs.map((r, i) => ({ label: esc(r.id.split('.top.')[1]), pct: ((r.value ?? 0) / topErrMax) * 100, color: PALETTE[i % PALETTE.length], val: String(r.value ?? 0), sub: esc(r.unit) }))) : '';
-  const toolErrPts = toolErr.allSeries.filter(s => s.value !== null && Number.isFinite(s.value)).slice(-8);
-  const toolErrPanel = toolErrPts.length >= TREND_MIN_PERIODS
-    ? (errBars
-      ? `<div ${measureAttrs(toolErr, 'panel')}>${renderPanelHead(toolErr, '', { range: true })}<div class="two">${renderLineChartSvg(toolErrPts, toolErr.meta, curWeek)}${errBars}</div></div>`
-      : `<div ${measureAttrs(toolErr, 'panel')}>${renderPanelHead(toolErr, '', { range: true })}${renderLineChartSvg(toolErrPts, toolErr.meta, curWeek, { wide: true })}</div>`)
-    : renderEarlyTile(toolErr, curWeek, errBars);
+  const toolErrPanel = renderTopPanel(byId.get('tool-errors-per-session'));
+  const failingTestsPanel = renderTopPanel(byId.get('failing-tests-per-week'));
+  const flakyTestsPanel = renderTopPanel(byId.get('flaky-tests-per-week'));
 
   const stock = byId.get('rule-skill-stock');
   const stockKeys = ['rule-tokens', 'skill-desc-tokens', 'skill-body-tokens'];
@@ -679,7 +685,7 @@ export function renderBankMemoryTab(views, curWeek, curMonth) {
     : renderEarlyTile(flow, curMonth);
 
   return `<section class="tab" id="bank-memory">
-    <div class="thead"><div><h2 class="tt">Bank memory</h2><p class="tq">${t('Tăng trưởng knowledge, tồn đọng chưa đọc, truy xuất (search), phình context đầu session, skill, bảo trì rule/skill, guard và lỗi tool.', 'Knowledge growth, unread backlog, retrieval (search), session-start context bloat, skills, rule/skill maintenance, guards and tool errors.')}</p></div><div class="tm"><span class="chip">${t('7 nhóm · 14 chỉ số', '7 groups · 14 measures')}</span></div></div>
+    <div class="thead"><div><h2 class="tt">Bank memory</h2><p class="tq">${t('Tăng trưởng knowledge, tồn đọng chưa đọc, truy xuất (search), phình context đầu session, skill, bảo trì rule/skill, guard và lỗi tool/test.', 'Knowledge growth, unread backlog, retrieval (search), session-start context bloat, skills, rule/skill maintenance, guards and tool/test errors.')}</p></div><div class="tm"><span class="chip">${t('7 nhóm · 16 chỉ số', '7 groups · 16 measures')}</span></div></div>
     <div class="grp"><span class="num">1</span><h3>${t('Kho knowledge', 'Knowledge store')}</h3><span class="gd">${t('Tạo mới vs hủy, tồn đọng 90 ngày chưa đọc và lượt đọc', 'Created vs invalidated, 90-day unread backlog and read counts')}</span></div>
     <div class="two">${invPanel}${unreadPanel}</div>
     ${readPanel}
@@ -694,8 +700,10 @@ export function renderBankMemoryTab(views, curWeek, curMonth) {
     <div class="two">${cleanupBatchPanel}${flowPanel}</div>
     <div class="grp"><span class="num">6</span><h3>${t('Guards', 'Guards')}</h3><span class="gd">${t('Tần suất kích hoạt guard inject', 'Guard-inject frequency')}</span></div>
     ${guardInjPanel}
-    <div class="grp"><span class="num">7</span><h3>${t('Lỗi tool', 'Tool errors')}</h3><span class="gd">${t('Lỗi tool theo session', 'Tool errors per session')}</span></div>
+    <div class="grp"><span class="num">7</span><h3>${t('Lỗi tool & test', 'Tool errors & tests')}</h3><span class="gd">${t('Lỗi tool theo session, test fail và test flaky theo tuần', 'Tool errors per session, failing tests and flaky tests per week')}</span></div>
     ${toolErrPanel}
+    ${failingTestsPanel}
+    ${flakyTestsPanel}
   </section>`;
 }
 
