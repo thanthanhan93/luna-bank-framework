@@ -589,7 +589,7 @@ T('invariant: engine reads declarations on each dispatch and never writes guard 
 });
 
 T('role map: SessionStart runs subagent-start only for worker roles, marks registered sessions, bounds wait+dispatch, and sets top_level_worker on top-level calls only', async () => {
-  const { writeRoleEntry, isWorkerSession, readSessionRoles } = await import('../entity/role-map.mjs');
+  const { writeRoleEntry, writeSpawningMarker, isWorkerSession, readSessionRoles } = await import('../entity/role-map.mjs');
   const bank = mkbank();
   addGuard(bank, 'sub-inj', { event: 'subagent-start', effect: 'inject' }, 'budget', 'export default e => ({ fire: !!e.agent_id, detail: String(e.agent_type || "") });');
   addGuard(bank, 'no-nest', { event: 'before-tool', effect: 'block', 'match-tool': 'Agent' }, 'blocked', 'export default e => ({ fire: !!e.agent_id && e.top_level_worker !== true });');
@@ -615,6 +615,7 @@ T('role map: SessionStart runs subagent-start only for worker roles, marks regis
 
   const slowBank = mkbank();
   writeRoleEntry('term_rev', 'reviewer', { bank: slowBank });
+  writeSpawningMarker({ bank: slowBank });
   addGuard(slowBank, 'slow-inj', { event: 'subagent-start', effect: 'inject' }, 'late', 'export default () => new Promise(() => {});');
   setTimeout(() => writeRoleEntry('term_slow2', 'implementer', { bank: slowBank }), 60);
   const timed = await withEnv({ ORCA_TERMINAL_HANDLE: 'term_slow2', ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '120', BANK_ROLE_MAP_POLL_MS: '15', BANK_GUARD_DISPATCH_TIMEOUT_MS: '180', BANK_GUARD_CHECK_TIMEOUT_MS: '40' }, () =>

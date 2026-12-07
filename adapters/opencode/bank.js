@@ -307,6 +307,7 @@ async function hookBeforeTool(W) {
       const [gitOut, guardOut] = await Promise.all([
         tool === 'Bash' ? bank(undefined, { tool_name: 'Bash', tool_input: { command: input.command }, cwd }, 'git-guard') : '',
         W.bank(e.sessionID, cwd, { hook_event_name: 'PreToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input), ...W.who(e.sessionID, s) }, 'guard', 'run', 'before-tool', '--cli', 'opencode'),
+        tool === 'Bash' ? W.bank(e.sessionID, cwd, { hook_event_name: 'PreToolUse', session_id: e.sessionID, cwd, tool_name: 'Bash', tool_input: { command: input.command }, ...W.who(e.sessionID, s) }, 'ledger-hook', '--cli', 'opencode') : '',
       ]);
       let d; try { d = JSON.parse(gitOut)?.hookSpecificOutput; } catch {}
       if (d?.permissionDecision === 'deny') { blocked = new Error(d.permissionDecisionReason ?? 'git-guard: denied'); throw blocked; }

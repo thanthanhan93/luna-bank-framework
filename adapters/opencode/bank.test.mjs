@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { tmp, mkbank, mkput, mkrepo, put as putBank, spawnBank } from '../../bin/testkit.mjs';
 import { isStub, stubId } from '../../bin/entity/stub.mjs';
-import { writeSessionHandle } from '../../bin/entity/role-map.mjs';
+import { writeSessionHandle, writeSpawningMarker } from '../../bin/entity/role-map.mjs';
 import { today } from '../../bin/infra/time.mjs';
 import { REC_SID, ev, withEnv, pollUntil, createHarness } from './harness.mjs';
 
@@ -393,6 +393,7 @@ test('role map: ORCA_TERMINAL_HANDLE splits lead from worker role and fails open
     assert.match(worker.system, /OC PROJ RULE/);
     assert.match(worker.system, /inj: role guard\nreviewer:true/);
 
+    writeSpawningMarker({ bank: b });
     const miss = await runCase('term_oc_miss', 'ses_oc_miss1', { ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '60', BANK_ROLE_MAP_POLL_MS: '15' });
     assert.match(miss.system, /# Bank glossary/);
     assert.doesNotMatch(miss.system, /role guard/);
