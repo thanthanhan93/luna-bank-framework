@@ -6,28 +6,11 @@ import { BANK, ROOT } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { isBg } from '../infra/util.mjs';
 import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
-import { appendRows, readHistory, lastSnapshotAt, lastEndedWeek, migrateAudit, HISTORY_REL } from '../entity/audit-history.mjs';
+import { appendRows, readHistory, lastSnapshotAt, migrateAudit, HISTORY_REL } from '../entity/audit-history.mjs';
 import { auditDir, initCacheDir } from '../entity/cache.mjs';
 import { resolveSessionRole } from '../entity/role-map.mjs';
 
 const isDue = (/** @type {string} */ bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
-
-export function spawnJudgeBg({ week = lastEndedWeek(), spawnFn = spawn } = {}) {
-  const c = spawnFn(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'audit', 'judge', '--week', week], { detached: true, stdio: 'ignore', env: process.env });
-  c.on?.('error', () => {});
-  c.unref?.();
-}
-
-export async function maybeSpawnJudge({ bank = BANK, due = false, locked = false, week = lastEndedWeek(), resolveRoleFn = resolveSessionRole, spawnFn = spawn } = {}) {
-  if (!due || locked) return { spawned: false, reason: !due ? 'not-due' : 'locked' };
-  try {
-    if ((await resolveRoleFn({ bank, logMiss: false, source: 'audit' })).mode === 'worker') return { spawned: false, reason: 'worker' };
-    spawnJudgeBg({ week, spawnFn });
-    return { spawned: true, week };
-  } catch {
-    return { spawned: false, reason: 'error' };
-  }
-}
 
 export function removeMeasureRows(/** @type {string} */ bank) {
   const file = join(bank, HISTORY_REL);
@@ -93,7 +76,6 @@ export async function auditMain([sub, ...args], { bank = BANK, spawnFn = spawn }
     const total = readHistory(bank).length;
     for (const f of /** @type {string[]} */ (r.failed)) console.error(`bank: audit snapshot: measure skipped: ${f}`);
     console.log(`audit snapshot: ${Object.entries(/** @type {Record<string, number>} */ (r.counts)).map(([k, n]) => `${k} ${n}`).join(', ') || 'no new rows'} -> ${HISTORY_REL} (${total} rows)`);
-    await maybeSpawnJudge({ bank, due, locked: false, spawnFn });
     return 0;
   } catch (e) { const err = /** @type {Error} */ (e); console.error(`bank: audit snapshot: ${err.message}`); return 1; }
 }
