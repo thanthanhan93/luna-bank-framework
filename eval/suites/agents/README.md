@@ -15,7 +15,6 @@ Scenario evals for the framework's `reviewer` and `implementer` roles (`prompts/
 
 - Dry (no model calls): `node eval/run.mjs agents --dry`
 - Baseline: `node eval/run.mjs agents --mode baseline --repeat 3`
-- Compare old vs new: `node eval/run.mjs agents --mode compare --old <ref> --new <ref>`
 - Regression (`fails-on`): `node eval/run.mjs agents --mode fails-on`
 - Direct harness: `node eval/suites/agents/run.mjs [--dry] [--only ids] [--repeat N]`
 

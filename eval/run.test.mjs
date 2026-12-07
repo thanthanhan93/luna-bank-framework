@@ -9,7 +9,7 @@ import {
   runEval,
 } from './run.mjs';
 
-test('discoverSuites finds all 4 suites with required manifest fields', async () => {
+test('discoverSuites finds all 6 suites with required manifest fields', async () => {
   const suites = await discoverSuites();
   assert.deepEqual(
     suites.map((s) => s.name).sort(),
