@@ -28,6 +28,7 @@ Who moves a backlog item through its statuses, and when. Item format and command
   - Before closing by hand with `backlog done`, run `git fetch` and confirm `git branch -r --contains <sha>` lists `origin/<default-branch>`.
   - Before that hand closure, compare each value or file the item names against `git show origin/<default-branch>:<path>`.
   - If a change exists only uncommitted or on an unmerged branch, commit it and open a PR; keep the item open until it merges.
+  - Before closing by hand with `backlog done`, release the claim from the item worktree (`cd .worktrees/<id> && bank backlog release <id>`: the check matches the current branch to the claim owner), then `git worktree remove` and `git branch -d`; use `release --force` only when the owning branch is gone.
 
 ## Reconcile
 - On each state check (`orca orchestration worker-list` or `check`, or a user state question), compare `backlog list` lanes with open PRs (`gh-axi pr list`): set `review` on every `running` item whose PR is open, and `running` on every `ready` item that has a link and an active owner.
