@@ -70,6 +70,8 @@ When an eval is named on the item's Todo line or asked by the owner, pick by cha
 | Bug fix regression check | `fails-on` on the case's `failsOn` SHA |
 | Hook output, an adapter, a pipeline step | Live smoke |
 
+For edits to `prompts/agents/reviewer.md` and `prompts/agents/implementer.md`, the role's suite is `eval/suites/agents` (method `scenario`), and it runs only when the item's Todo line names it or the owner asks.
+
 - Write the check before running it: for a fix, see it fail on the old text (`fails-on`); for a behaviour-neutral change, old and new give the same result. A check that never failed proves nothing.
 - Check final state and tool calls, never the agent's words. Script before judge.
 - Compare old against new: same cases, harness and model; only the text differs; old = `origin/main`; at least 3 runs per text for a model method.

@@ -13,3 +13,4 @@ syzon-system/
 
 # session todo/decision-trail files (kept uncommitted)
 .audit/
+node_modules/

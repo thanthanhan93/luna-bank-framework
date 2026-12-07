@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize]
   push:
     branches:
       - main
@@ -21,19 +22,27 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
+          cache: npm
 
       - name: Install ripgrep
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ripgrep
 
+      - name: Install npm dependencies
+        run: npm ci
+
       - name: Lint
-        run: npx --yes eslint@9.39.5 bin adapters tools eval guards
+        run: node_modules/.bin/eslint bin adapters tools eval guards
 
       - name: "Type check (gate: 0 errors)"
         run: |
-          npx --yes -p typescript@7.0.2 -p @types/node@26.6.11 sh -c 'tsc -p jsconfig.json --typeRoots "$(dirname "$(command -v tsc)")/../@types" --types node'
-          echo "tsc non-strict check passed: 0 errors"
+          mv node_modules/punycode node_modules/.punycode-off
+          code=0
+          node_modules/.bin/tsc -p jsconfig.json --typeRoots "$PWD/node_modules/@types" --types node || code=$?
+          mv node_modules/.punycode-off node_modules/punycode
+          if [ "$code" -eq 0 ]; then echo "tsc non-strict check passed: 0 errors"; fi
+          exit "$code"
 
       - name: "Type check strict (ratchet)"
         run: node tools/strict-ratchet.mjs
@@ -45,8 +54,15 @@ jobs:
         run: node tools/check-prompts.mjs origin/${{ github.base_ref }}
 
       - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Run tests (pull_request)
+        if: github.event_name == 'pull_request'
+        run: node tools/test-run.mjs --changed
 
       - name: Run tests
+        if: github.event_name != 'pull_request'
         run: node tools/test-run.mjs --no-lock
 
       - name: Bank check

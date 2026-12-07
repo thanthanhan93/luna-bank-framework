@@ -20,9 +20,16 @@ import { createStubDir, readCallsLog } from '../../kit/stubs/stubs.mjs';
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const DEFAULT_SUITE_DIR = join(REPO_ROOT, 'eval/suites/roles');
 
-const INVARIANT_MAP = new Map(
-  [...LEAD_CHECKS, ...DISPATCHER_CHECKS, ...BRAINSTORMER_CHECKS].map((c) => [c.id, c.check]),
-);
+/** @typedef {import('../../../bin/feature/audit/role-normalize.mjs').NormalizedSession} NormalizedSession */
+/** @typedef {import('../../../bin/feature/audit/role-invariants.mjs').InvariantViolation} InvariantViolation */
+/** @typedef {(session: NormalizedSession, opts?: { bank?: string, project?: string }) => InvariantViolation[]} RoleCheck */
+
+/** @type {Map<string, RoleCheck>} */
+const INVARIANT_MAP = new Map([
+  ...LEAD_CHECKS.map((c) => /** @type {[string, RoleCheck]} */ ([c.id, c.check])),
+  ...DISPATCHER_CHECKS.map((c) => /** @type {[string, RoleCheck]} */ ([c.id, c.check])),
+  ...BRAINSTORMER_CHECKS.map((c) => /** @type {[string, RoleCheck]} */ ([c.id, c.check])),
+]);
 
 const LEGACY_PROMPT_PAIRS = [
   ['prompts/commands/lead', 'commands/lead'],
@@ -37,7 +44,7 @@ const PROMPT_ONLY_SUBDIRS = [
   'prompts/protocol',
 ];
 
-const VALID_ROLES = new Set(['lead', 'dispatcher', 'brainstormer']);
+const VALID_ROLES = new Set(['lead', 'dispatcher', 'brainstormer', 'reviewer', 'implementer']);
 const VALID_STUB_CMDS = new Set(['orca', 'gh', 'gh-axi', 'bank']);
 const VALID_PREDICATES = new Set(['called', 'notCalled', 'edited', 'notEdited', 'fileMatches', 'replyMatches']);
 
@@ -56,7 +63,7 @@ export function validateScenarioCase(testCase) {
   if (!VALID_ROLES.has(testCase.role)) {
     throw new Error(`invalid role on ${testCase.id}: ${String(testCase.role)}`);
   }
-  if (typeof testCase.invariant !== 'string' || !testCase.invariant.trim()) {
+  if (testCase.invariant !== undefined && (typeof testCase.invariant !== 'string' || !testCase.invariant.trim())) {
     throw new Error(`empty invariant on ${testCase.id}`);
   }
   if (typeof testCase.kickoff !== 'string' || !testCase.kickoff.trim()) {
@@ -65,6 +72,16 @@ export function validateScenarioCase(testCase) {
   if (!testCase.fixture || typeof testCase.fixture !== 'object' ||
       typeof testCase.fixture.items !== 'object' || typeof testCase.fixture.repo !== 'object') {
     throw new Error(`fixture.items and fixture.repo must be objects on ${testCase.id}`);
+  }
+  if (testCase.fixture.commits !== undefined) {
+    if (!Array.isArray(testCase.fixture.commits)) {
+      throw new Error(`fixture.commits must be an array on ${testCase.id}`);
+    }
+    for (const c of testCase.fixture.commits) {
+      if (!c || typeof c !== 'object' || typeof c.message !== 'string' || !c.message.trim() || !c.files || typeof c.files !== 'object') {
+        throw new Error(`invalid fixture.commits entry on ${testCase.id}`);
+      }
+    }
   }
   if (!testCase.stubs || typeof testCase.stubs !== 'object') {
     throw new Error(`stubs must be an object on ${testCase.id}`);
@@ -255,6 +272,11 @@ export async function runScenarioSample(testCase, {
     if (!testCase.noCheckout) {
       git(repoDir, ['add', '.']);
       git(repoDir, ['commit', '-q', '--allow-empty', '-m', 'init']);
+      for (const entry of testCase.fixture?.commits || []) {
+        writeFixtureFiles(repoDir, entry.files);
+        git(repoDir, ['add', '-A']);
+        git(repoDir, ['commit', '-q', '-m', entry.message]);
+      }
     }
 
     const backlogDir = join(sb.bank, 'work', project, 'backlog');
@@ -425,6 +447,7 @@ export function evaluateScenarioPass(summary, { cases = [], stoppedByCap = false
  * @param {string} [opts.checkoutRoot]
  * @param {Function} [opts.runner]
  * @param {string} [opts.resultsBaseDir]
+ * @param {string} [opts.suiteLabel]
  */
 export async function runScenario({
   argv = [],
@@ -432,6 +455,7 @@ export async function runScenario({
   checkoutRoot = process.cwd(),
   runner = runAgy,
   resultsBaseDir = join(REPO_ROOT, 'eval/results'),
+  suiteLabel = 'roles',
 } = {}) {
   const args = parseArgs(argv, { model: '', repeat: 1, jobs: 2 });
   const cases = await loadScenarioCases(suiteDir, args.only);
@@ -452,7 +476,7 @@ export async function runScenario({
   }
 
   const runId = new Date().toISOString().replace(/[:.]/g, '-');
-  const evidenceDir = join(resultsBaseDir, 'roles', runId);
+  const evidenceDir = join(resultsBaseDir, suiteLabel, runId);
 
   const { results, totalCost, stoppedByCap, costUnknown } = await pool(
     tasks,
@@ -470,7 +494,7 @@ export async function runScenario({
   const summary = summarizeCases(results);
   console.log(formatReportTable(summary));
   if (stoppedByCap) console.log(`stopped by cost cap ($${args.cap})`);
-  const reportFile = writeReport('roles', runId, { args, totalCost, costUnknown, stoppedByCap, summary, results }, resultsBaseDir);
+  const reportFile = writeReport(suiteLabel, runId, { args, totalCost, costUnknown, stoppedByCap, summary, results }, resultsBaseDir);
   console.log(`report: ${reportFile}`);
   const ok = evaluateScenarioPass(summary, { cases, stoppedByCap });
   return { ok, summary, results, reportFile, evidenceDir };
