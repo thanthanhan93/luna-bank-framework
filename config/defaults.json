@@ -88,6 +88,7 @@
   "sweep_cap_sessions": { "default": 20, "env": "BANK_SWEEP_CAP" },
   "sweep_seen_max_sessions": { "default": 2000, "env": "BANK_SWEEP_SEEN_MAX_SESSIONS" },
   "signal_days": { "default": 30, "env": "BANK_SIGNAL_DAYS" },
+  "tool_event_days": { "default": 40, "env": "BANK_TOOL_EVENT_DAYS" },
   "skill_use_days": { "default": 30, "env": "BANK_SKILL_USE_DAYS" },
   "skill_idle_weeks": { "default": 4, "env": "BANK_SKILL_IDLE_WEEKS" },
   "backlog_done_days": { "default": 2, "env": "BANK_BACKLOG_DONE_DAYS" },

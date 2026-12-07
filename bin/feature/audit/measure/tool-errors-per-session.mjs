@@ -1,6 +1,4 @@
-// Measure tool-errors-per-session: weekly stub tool errors and top categories.
-import { isoWeek } from '../../../entity/audit-history.mjs';
-import { stubToolErrors } from '../../../entity/stub.mjs';
+// Measure tool-errors-per-session: weekly tool errors per session and top categories from tool-events. Used by: bin/feature/audit/measures.mjs.
 import { share } from '../measure-kit.mjs';
 
 /** @type {Array<[string, RegExp]>} */
@@ -21,39 +19,33 @@ const categorize = line => {
 };
 
 /**
- * @param {unknown} _rows
- * @param {{ forever?: { 'bank-tree'?: { stubs?: Array<{ date?: string, text?: string }> } } }} ctx
+ * @param {{ 'tool-events'?: Array<{ week?: string, sid?: string, ok?: boolean, error?: string | null }> }} rows
  */
-function compute(_rows, { forever }) {
-  const stubs = forever?.['bank-tree']?.stubs ?? [];
+function compute(rows) {
+  const events = rows?.['tool-events'] ?? [];
   const byWeek = new Map();
-  for (const s of stubs) {
-    if (!s?.date || s.date === '?') continue;
-    const ms = Date.parse(`${s.date}T12:00:00Z`);
-    if (!Number.isFinite(ms)) continue;
-    const w = isoWeek(new Date(ms));
-    let g = byWeek.get(w);
-    if (!g) byWeek.set(w, g = { sessions: 0, errSessions: 0, errors: 0, cats: new Map(), detailLines: 0 });
-    g.sessions++;
-    const { count, lines } = stubToolErrors(s.text ?? '');
-    if (count > 0) {
-      g.errSessions++;
-      g.errors += count;
-    }
-    for (const l of lines) {
-      g.detailLines++;
-      const c = categorize(l);
+  for (const r of events) {
+    if (!r?.week) continue;
+    let g = byWeek.get(r.week);
+    if (!g) byWeek.set(r.week, g = { sids: new Set(), errSids: new Set(), errors: 0, cats: new Map() });
+    if (r.sid) g.sids.add(r.sid);
+    if (r.ok === false) {
+      g.errors++;
+      if (r.sid) g.errSids.add(r.sid);
+      const c = categorize(r.error ?? '');
       g.cats.set(c, (g.cats.get(c) ?? 0) + 1);
     }
   }
   const out = [];
   for (const [week, g] of [...byWeek].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    const sessions = g.sids.size;
+    if (!sessions) continue;
     out.push(
-      { period: week, value: g.errors / g.sessions, n: g.sessions, unit: 'errors/session' },
-      { period: week, suffix: 'sessions-with-errors', value: share(g.errSessions, g.sessions), n: g.sessions, unit: 'share' },
+      { period: week, value: g.errors / sessions, n: sessions, unit: 'errors/session' },
+      { period: week, suffix: 'sessions-with-errors', value: share(g.errSids.size, sessions), n: sessions, unit: 'share' },
     );
     const top = [...g.cats].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 6);
-    for (const [cat, cnt] of top) out.push({ period: week, suffix: `top.${cat}`, value: cnt, n: g.detailLines, unit: 'errors' });
+    for (const [cat, cnt] of top) out.push({ period: week, suffix: `top.${cat}`, value: cnt, n: g.errors, unit: 'errors' });
   }
   return out;
 }
@@ -61,26 +53,26 @@ function compute(_rows, { forever }) {
 export default {
   id: 'tool-errors-per-session',
   row: 'bank-memory / No repeated mistakes',
-  inputs: { kinds: {}, forever: ['bank-tree'] },
+  inputs: { kinds: { 'tool-events': ['sid', 'ok', 'error'] } },
   window: 'week',
   unit: 'errors/session',
   compute,
   cases: [{
     now: 0,
-    rows: {},
-    forever: {
-      'bank-tree': {
-        stubs: [
-          { date: '2026-11-25', text: '# Log stub\n\nsignals:\n- tool errors: 3\n  - EISDIR: illegal operation\n  - File does not exist\n' },
-          { date: '2026-11-25', text: '# Log stub\n\nuser turns: 1\n' },
-        ],
-      },
+    rows: {
+      'tool-events': [
+        { week: '2026-W48', sid: 's1', ok: true },
+        { week: '2026-W48', sid: 's1', ok: false, error: 'EISDIR: illegal operation' },
+        { week: '2026-W48', sid: 's1', ok: false, error: 'File does not exist' },
+        { week: '2026-W48', sid: 's1', ok: false, error: 'EISDIR: illegal operation on a directory' },
+        { week: '2026-W48', sid: 's2', ok: true },
+      ],
     },
     expected: [
       { id: 'tool-errors-per-session', period: '2026-W48', value: 1.5, n: 2, unit: 'errors/session', missing: [] },
       { id: 'tool-errors-per-session.sessions-with-errors', period: '2026-W48', value: 0.5, n: 2, unit: 'share', missing: [] },
-      { id: 'tool-errors-per-session.top.eisdir', period: '2026-W48', value: 1, n: 2, unit: 'errors', missing: [] },
-      { id: 'tool-errors-per-session.top.file-not-found', period: '2026-W48', value: 1, n: 2, unit: 'errors', missing: [] },
+      { id: 'tool-errors-per-session.top.eisdir', period: '2026-W48', value: 2, n: 3, unit: 'errors', missing: [] },
+      { id: 'tool-errors-per-session.top.file-not-found', period: '2026-W48', value: 1, n: 3, unit: 'errors', missing: [] },
     ],
   }],
 };

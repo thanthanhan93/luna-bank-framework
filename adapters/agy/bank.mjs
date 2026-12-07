@@ -107,6 +107,7 @@ function canonicalEvent(input) {
     ...(input.artifactDirectoryPath ? { artifact_dir: input.artifactDirectoryPath } : {}),
     ...(input.hookEventName === 'PreInvocation' ? { prompt: input.lastUserInput } : {}),
     ...(call.name ? { tool_name: TOOLS[call.name] ?? call.name, tool_input: args } : {}),
+    ...(input.hookEventName === 'PostToolUse' ? { tool_response: input.error ? { is_error: true, error: String(input.error) } : { is_error: false } } : {}),
   };
 }
 
@@ -151,14 +152,15 @@ const HANDLERS = {
     if (blocked) return { terminationBehavior: 'terminate', injectSteps: [{ errorMessage: { userMessage: blocked.reason || 'bank guard denied' } }] };
     return inject(replies.map(r => r.hookSpecificOutput?.additionalContext).filter(Boolean));
   },
-  // after-tool guards still run (signals); agy has no channel to inject their context.
+  // after-tool guards still run (signals); agy has no channel to inject their context; tool-event records every result including errors.
   async PostToolUse({ run, ev, input }) {
-    if (!input.error) {
-      await Promise.all([
+    await Promise.all([
+      run('tool-event', '--cli', 'agy'),
+      ...(!input.error ? [
         run('guard', 'run', 'after-tool', '--cli', 'agy'),
         ev.tool_name === 'Agent' || ev.tool_name === 'Bash' ? run('ledger-hook', '--cli', 'agy') : '',
-      ]);
-    }
+      ] : []),
+    ]);
     return {};
   },
   async Stop({ run, ev, input }) {

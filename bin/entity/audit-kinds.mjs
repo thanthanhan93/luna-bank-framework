@@ -111,6 +111,11 @@ export const KIND_TABLE = Object.freeze({
       '?evidence': 'number|null',
     } },
   },
+  'tool-events': {
+    name: 'tool-events', v: 1,
+    key: /** @param {AuditRow} r */ r => `${r.ts}|${r.sid}|${r.seq}`,
+    fields: { 1: { ts: 'string', sid: 'string', seq: 'number', cli: 'string', tool: 'string', ok: 'boolean', '?exit': 'number|null', '?error': 'string|null', project: 'string' } },
+  },
 });
 
 /** @param {string} kind @param {unknown} row @param {number} [v] @param {Record<string, { name: string, v: number, key: (r: AuditRow) => string, fields: Record<number, Record<string, unknown>> }>} [table] @returns {string[]} */

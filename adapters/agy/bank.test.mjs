@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkrepo, spawnBank, tmp } from '../../bin/testkit.mjs';
+import { readToolEvents } from '../../bin/entity/tool-event.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const ms = Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || 30000;
@@ -89,6 +90,21 @@ test('PostToolUse: runs the after-tool guard and replies {} (agy has no inject c
   guard(bank, 'after', { event: 'after-tool', effect: 'inject' }, `import { writeFileSync } from 'node:fs';\nexport default () => { writeFileSync(${JSON.stringify(mark)}, 'x'); return { fire: false }; };\n`);
   assert.equal(await invoke(bank, fixture('PostToolUse-edit_file', cwd)), '{}');
   assert.ok(existsSync(mark), 'after-tool guard check did not run');
+});
+
+// Unrecorded event: agy PostToolUse with non-empty input.error (derived from PostToolUse-edit_file recorded fixture).
+test('PostToolUse: tool-event records both success and error results while error skips guards', async () => {
+  const bank = fresh(), cwd = fresh(), mark = join(fresh(), 'ran');
+  guard(bank, 'after', { event: 'after-tool', effect: 'inject' }, `import { writeFileSync } from 'node:fs';\nexport default () => { writeFileSync(${JSON.stringify(mark)}, 'x'); return { fire: false }; };\n`);
+  assert.equal(await invoke(bank, { ...fixture('PostToolUse-edit_file', cwd), error: 'ENOENT: no such file' }), '{}');
+  assert.equal(existsSync(mark), false, 'error PostToolUse must skip guards');
+  assert.equal(await invoke(bank, fixture('PostToolUse-edit_file', cwd)), '{}');
+  const events = readToolEvents(bank);
+  assert.equal(events.length, 2);
+  assert.equal(events[0].cli, 'agy');
+  assert.equal(events[0].ok, false);
+  assert.equal(events[0].error, 'ENOENT: no such file');
+  assert.equal(events[1].ok, true);
 });
 
 test('Stop: no reply and exit 0', async () => {

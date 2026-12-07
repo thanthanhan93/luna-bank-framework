@@ -49,7 +49,7 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
   - `skill-miss-share` (`bin/feature/audit/measure/skill-miss-share.mjs`): per week from `skill-use`, miss share on watched skills (`misses`), never-loaded share/count and skill list (`loads + subLoads === 0`), and per-skill misses.
   - `bank audit skill-idle` (`bin/feature/audit/skill-idle.mjs`): per learned skill from `skill-use` and root `session-cost` rows, trailing `idleWeeks` (skipping weeks with zero in-scope sessions), `misses`, `hasMatchCommand`, `status`, and action `label` (`windows.skill_idle_weeks`, default 4).
   - `guard-pass-fail-and-top-5` (`bin/feature/audit/measure/guard-pass-fail-and-top-5.mjs`): per week from `guard`, pass/fail shares over `results` (`changed + unchanged` vs `failed`) and top 5 firing guards by `kinds.fire`.
-  - `tool-errors-per-session` (`bin/feature/audit/measure/tool-errors-per-session.mjs`): per week from log stubs (`bank-tree` forever loader, `signals:` section), mean tool errors per session, share of sessions with errors, and top 6 error categories.
+  - `tool-errors-per-session` (`bin/feature/audit/measure/tool-errors-per-session.mjs`): per week from `tool-events` (`ok === false`), mean tool errors per session (`sid`), share of sessions with errors, and top 6 error categories.
 ### Shared populations
 
 - **Merged PRs:** `gh pr list --state merged --limit 1000 --json number,title,createdAt,mergedAt,headRefName,headRefOid,body,files,commits` (fields opened on PR 463; 418 merged PRs on 2026-11-15).

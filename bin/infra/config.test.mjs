@@ -95,6 +95,8 @@ test('cfg: string key, non-empty env wins, empty falls back', () => {
   assert.equal(cfg('curate.backend', {}), defaults.curate.backend.default);
   assert.equal(cfg('curate.agy_extractor_model', { BANK_CURATE_AGY_EXTRACTOR_MODEL: 'custom-model' }), 'custom-model');
   assert.equal(cfg('curate.agy_extractor_model', { BANK_CURATE_AGY_EXTRACTOR_MODEL: '' }), defaults.curate.agy_extractor_model.default);
+  assert.equal(cfg('windows.tool_event_days', {}), 40);
+  assert.equal(cfg('windows.tool_event_days', { BANK_TOOL_EVENT_DAYS: '14' }), 14);
 });
 
 test('cfg: env defaults to process.env and is read on every call', () => {
