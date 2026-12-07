@@ -355,7 +355,7 @@ export function lineChart(w, o) {
       if (v == null) return;
       const run = o.run && o.run[i];
       const tip = `${se.name}${se.hi ? ' p50' : ''}, ${o.x[i]}${run ? ' (running, not final)' : ''}: ${o.f(v)}`;
-      s += `<circle class="dot" cx="${X(i)}" cy="${Y(v)}" r="${i === li ? 4.5 : 3.5}" fill="${run ? 'var(--panel)' : se.c}" stroke="${run ? se.c : 'var(--panel)'}" stroke-width="${run ? 1.5 : 2}"/><circle class="hit" cx="${X(i)}" cy="${Y(v)}" r="10" data-tip="${hEsc(tip)}"/>`;
+      s += `<circle class="hit" cx="${X(i)}" cy="${Y(v)}" r="10" data-tip="${hEsc(tip)}"/><circle class="dot" cx="${X(i)}" cy="${Y(v)}" r="${i === li ? 4.5 : 3.5}" fill="${run ? 'var(--panel)' : se.c}" stroke="${run ? se.c : 'var(--panel)'}" stroke-width="${run ? 1.5 : 2}"/>`;
     });
     if (li >= 0) ends.push({ y: Y(/** @type {number} */ (se.v[li])), x: X(li), name: se.name, val: o.f(/** @type {number} */ (se.v[li])) });
   }

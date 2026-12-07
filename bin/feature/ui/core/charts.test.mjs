@@ -54,6 +54,7 @@ test('lineChart renders dots, hover hits, last-point label, p50-p95 band, and ru
   assert.match(svg, /<svg /);
   assert.match(svg, /class="dot"/);
   assert.match(svg, /class="hit"/);
+  assert.match(svg, /<circle class="hit" cx="([^"]+)" cy="([^"]+)"[^>]*\/><circle class="dot" cx="\1" cy="\2"/);
   assert.match(svg, /p95/);
   assert.match(svg, /stroke-dasharray="3 3"/);
   assert.match(svg, /5\.1s/);

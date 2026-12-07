@@ -27,6 +27,8 @@ import { scopeChip, draw, show } from './files.mjs';
 let cb = {};
 const shellState = createShellState();
 let tipBound = false;
+/** @type {(() => void) | null} */
+let stopChartResize = null;
 
 /** @param {DashboardCallbacks} callbacks */
 export function init(callbacks) {
@@ -313,12 +315,38 @@ function bindTooltip() {
  * @param {import('../core/charts.mjs').PanelSpec[]} drawQueue
  */
 function renderCharts(root, drawQueue) {
+  stopChartResize?.();
+  stopChartResize = null;
+  /** @type {Map<string, number>} */
+  const lastW = new Map();
+  /** @type {Array<{ spec: import('../core/charts.mjs').PanelSpec, box: Element }>} */
+  const boxes = [];
+  /** @param {import('../core/charts.mjs').PanelSpec} spec @param {Element} box */
+  const drawBox = (spec, box) => {
+    if (!spec.draw) return;
+    const w = Math.max(240, Math.floor(box.clientWidth || 560));
+    if (lastW.get(spec.id) === w) return;
+    lastW.set(spec.id, w);
+    box.innerHTML = spec.draw(w);
+  };
   for (const spec of drawQueue) {
     if (!spec.draw) continue;
     const box = root.querySelector(`[data-v="${spec.id}"]`);
     if (!box) continue;
-    const w = Math.max(240, Math.floor(box.clientWidth || 560));
-    box.innerHTML = spec.draw(w);
+    boxes.push({ spec, box });
+    drawBox(spec, box);
+  }
+  if (!boxes.length) return;
+  const redraw = () => {
+    for (const { spec, box } of boxes) drawBox(spec, box);
+  };
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(redraw);
+    for (const { box } of boxes) ro.observe(box);
+    stopChartResize = () => ro.disconnect();
+  } else if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('resize', redraw);
+    stopChartResize = () => window.removeEventListener('resize', redraw);
   }
 }
 

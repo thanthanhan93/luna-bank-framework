@@ -219,6 +219,7 @@
 .mon-shell svg .grid { stroke: var(--grid); stroke-width: 1; }
 .mon-shell svg .base { stroke: var(--axis); stroke-width: 1; }
 .mon-shell svg .hit { fill: transparent; cursor: crosshair; }
+.mon-shell svg .dot { pointer-events: none; }
 .mon-shell svg .hit:hover + .dot, .mon-shell svg .dot:hover { r: 5; }
 .mon-shell .ghost { color: var(--ghost); }
 .mon-shell svg.ghost path.ln { stroke-dasharray: 5 4; opacity: .75; }
@@ -247,7 +248,7 @@
 .mon-shell .nowl { font-size: 11.5px; text-decoration: none; color: var(--accent); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; white-space: nowrap; }
 .mon-shell .nowl:hover { background: var(--hover); }
 .mon-shell details.det { grid-column: span 12; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 16px; }
-.mon-shell details.det summary { cursor: pointer; font-weight: 600; font-size: 13.5px; color: var(--ink-2); }
+.mon-shell details.det summary { cursor: pointer; font-weight: 600; font-size: 13.5px; color: var(--ink-2); text-transform: none; letter-spacing: normal; position: static; background: none; padding: 2px 0; }
 .mon-shell details.det .tblw { max-height: 340px; overflow: auto; margin-top: 8px; }
 .mon-shell .cliDot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
 .mon-shell .ekb { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px 0 6px; font-size: 11.5px; white-space: nowrap; flex: none; }
