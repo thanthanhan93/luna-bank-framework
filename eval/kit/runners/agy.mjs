@@ -12,7 +12,7 @@ export function agyTimeoutMs(env = process.env) {
 }
 
 /**
- * Build an env allowlist for agy: keeps real HOME, sets MEMORY_BANK, drops ORCA_* vars.
+ * Build an env allowlist for agy: keeps real HOME, sets MEMORY_BANK and BANK_BG=1, drops ORCA_* vars.
  *
  * @param {object} [opts]
  * @param {NodeJS.ProcessEnv} [opts.baseEnv]
@@ -26,6 +26,7 @@ export function agyEnvAllowlist({ baseEnv = process.env, bankDir, extra = {} } =
     bankDir,
     extra: {
       HOME: baseEnv.HOME || homedir(),
+      BANK_BG: '1',
       ...extra,
     },
   });
