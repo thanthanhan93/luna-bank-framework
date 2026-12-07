@@ -30,11 +30,35 @@ async function guardRun(args) {
   return 0;
 }
 
+async function guardSignal(args) {
+  try {
+    /** @param {string} flag */
+    const flag = flag => {
+      const i = args.indexOf(flag);
+      return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : undefined;
+    };
+    const cli = flag('--cli');
+    if (!cli) return 0;
+    const { recordSignal } = await import('../feature/guard-dispatch.mjs');
+    recordSignal({
+      cli,
+      kind: flag('--kind') ?? 'error',
+      guard: flag('--guard') ?? '-',
+      event: flag('--event'),
+      detail: flag('--detail'),
+      sid: flag('--sid'),
+      cwd: flag('--cwd') ?? process.cwd(),
+    });
+  } catch {}
+  return 0;
+}
+
 export default {
   needsBank: false,
   stdin: false,
   async run([sub, ...rest], ctx) {
     if (sub === 'run') return guardRun(rest);
+    if (sub === 'signal') return guardSignal(rest);
     if (!Object.hasOwn(SUBS, sub ?? '')) {
       console.error(ctx.usage);
       return 2;

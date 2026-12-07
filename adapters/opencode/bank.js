@@ -35,12 +35,27 @@ const serverEnv = handle => {
   if (handle) env.ORCA_TERMINAL_HANDLE = handle;
   return env;
 };
+const reportError = (cwd, prefix, detail, { event, sid } = {}) => {
+  const msg = String(detail ?? '').replace(/\s+/g, ' ').trim();
+  console.error(prefix, msg);
+  if (adapterMs() === null) return;
+  try {
+    const args = [SCRIPT, 'guard', 'signal', '--cli', 'opencode', '--kind', 'error', '--detail', `${prefix} ${msg}`.trim()];
+    if (event) args.push('--event', event);
+    if (sid) args.push('--sid', sid);
+    const env = serverEnv('');
+    const c = spawn('node', args, { ...(cwd ? { cwd } : {}), ...(env ? { env } : {}), detached: true, stdio: 'ignore' });
+    c.on('error', () => {});
+    c.unref();
+  } catch {}
+};
+
 const bankEnv = (env, cwd, input, ...a) => {
   const c0 = adapterCfg();
   if (c0 === null) return Promise.resolve('');
   const extraWait = a[0] === 'context' && a[1] === 'role' && (env ? env.ORCA_TERMINAL_HANDLE : process.env.ORCA_TERMINAL_HANDLE) && process.env.ORCA_AGENT_LAUNCH ? (Number(process.env.BANK_ROLE_MAP_WAIT_MS) || c0.roleWaitMs) : 0;
   const timeout = (Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || c0.adapterMs) + extraWait;
-  return new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout, ...(env ? { env } : {}) }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); });
+  return new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout, ...(env ? { env } : {}) }, (e, out) => { if (e) reportError(cwd, 'bank:', e.message, { event: input?.hook_event_name || a[0], sid: input?.session_id }); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); });
 };
 
 const dumpTo = process.env.BANK_DUMP_EVENTS;
@@ -63,14 +78,14 @@ const readSessionHandle = (sid, bankDir = bankRoot()) => {
   let raw;
   try { raw = readFileSync(file, 'utf8'); } catch (e) {
     const err = /** @type {NodeJS.ErrnoException} */ (e);
-    if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') console.error('bank: session-handle:', err?.message);
+    if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') reportError(undefined, 'bank: session-handle:', err?.message, { event: 'session-handle', sid });
     return '';
   }
   try {
     const v = JSON.parse(raw);
     return v && typeof v === 'object' && !Array.isArray(v) && typeof v.handle === 'string' && HANDLE_RE.test(v.handle) ? v.handle : '';
   } catch (e) {
-    console.error('bank: session-handle:', e instanceof Error ? e.message : e);
+    reportError(undefined, 'bank: session-handle:', e instanceof Error ? e.message : e, { event: 'session-handle', sid });
     return '';
   }
 };
@@ -91,7 +106,7 @@ const writeSessionPid = (sid, cwd, bankDir = bankRoot()) => {
     writeFileSync(tmpFile, JSON.stringify({ pid: process.pid, sessionId: sid, cwd }) + '\n');
     renameSync(tmpFile, file);
     return true;
-  } catch (e) { console.error('bank: session pid:', e.message); return false; }
+  } catch (e) { reportError(cwd, 'bank: session pid:', e.message, { event: 'session-pid', sid }); return false; }
 };
 
 const canonTool = name => /^(shell|bash)$/i.test(name) ? 'Bash' : String(name).replace(/^./, c => c.toUpperCase());
@@ -110,13 +125,13 @@ const isErrorResult = e => Number.isFinite(e?.result?.metadata?.exit) && e.resul
 const detach = (prefix, args, opts, input) => {
   try {
     const c = spawn('node', args, { detached: true, stdio: input !== undefined ? ['pipe', 'ignore', 'ignore'] : 'ignore', ...opts });
-    c.on('error', e => console.error(prefix, e.message));
+    c.on('error', e => reportError(opts?.cwd, prefix, e.message, { event: args[1] }));
     if (input !== undefined) {
       c.stdin.on('error', () => {});
       c.stdin.end(JSON.stringify(input));
     }
     c.unref();
-  } catch (e) { console.error(prefix, e.message); }
+  } catch (e) { reportError(opts?.cwd, prefix, e.message, { event: args[1] }); }
 };
 
 function newWorld(ctx) {
@@ -171,7 +186,7 @@ function newWorld(ctx) {
           if (writePid && !s.subagent) recordSessionPid(sid, s.dir);
           return s;
         }
-      } catch (e) { console.error('bank: session dir:', e.message); }
+      } catch (e) { reportError(ctx.location?.directory, 'bank: session dir:', e.message, { event: 'session.get', sid }); }
       return { dir: ctx.location?.directory || process.cwd(), child: false };
     })();
     W.pendingSessions.set(sid, p);
@@ -187,11 +202,11 @@ function newWorld(ctx) {
       W.stubbed.add(sid);
       const env = serverEnv(sessionHandle(sid));
       const c = spawn('node', [SCRIPT, 'log-stub'], { detached: true, stdio: ['pipe', 'ignore', 'ignore'], ...(env ? { env } : {}) });
-      c.on('error', err => console.error('bank: log-stub:', err.message));
+      c.on('error', err => reportError(s.dir, 'bank: log-stub:', err.message, { event: ev, sid }));
       c.stdin.on('error', () => {});
       c.stdin.end(JSON.stringify({ session_id: sid, cwd: s.dir, hook_event_name: ev }));
       c.unref();
-    } catch (e) { console.error('bank: log-stub:', e.message); }
+    } catch (e) { reportError(undefined, 'bank: log-stub:', e.message, { event: ev, sid }); }
   };
   // Not awaited here: opencode exits without waiting for this handler (live run 2026-11-15: an awaited log-stub left `sync` never spawned).
   // Session end = location.shutdown (no sessionID; probed 2026-11-14 on 2.2.6: fires at `opencode run` exit, export still works there): an end event for every main session stubbed in this process, then `sync --bg`.
@@ -200,12 +215,12 @@ function newWorld(ctx) {
     const ids = [...W.stubbed]; W.stubbed.clear();
     if (adapterMs() === null) return;
     const inputs = [];
-    for (const sid of ids) try { const s = await W.session(sid, { writePid: false }); if (!s.child) inputs.push(JSON.stringify({ session_id: sid, cwd: s.dir, hook_event_name: 'opencode SessionEnd' })); } catch (e) { console.error('bank: log-stub:', e.message); }
+    for (const sid of ids) try { const s = await W.session(sid, { writePid: false }); if (!s.child) inputs.push(JSON.stringify({ session_id: sid, cwd: s.dir, hook_event_name: 'opencode SessionEnd' })); } catch (e) { reportError(undefined, 'bank: log-stub:', e.message, { event: 'location.shutdown', sid }); }
     try {
       const c = spawn('node', ['-e', END, SCRIPT, String(Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || adapterMs()), ...inputs], { detached: true, stdio: 'ignore', ...(serverEnv('') ? { env: serverEnv('') } : {}) });
-      c.on('error', err => console.error('bank: sync:', err.message));
+      c.on('error', err => reportError(undefined, 'bank: sync:', err.message, { event: 'location.shutdown' }));
       c.unref();
-    } catch (err) { console.error('bank: sync:', err.message); }
+    } catch (err) { reportError(undefined, 'bank: sync:', err.message, { event: 'location.shutdown' }); }
   };
   return W;
 }
@@ -259,7 +274,7 @@ async function subagentStart(W, e) {
       if (v.systemMessage) W.tell(v.systemMessage);
       if (v.context) e.system.push({ type: 'text', text: v.context });
     }
-  } catch (err) { console.error('bank: guard:', err.message); }
+  } catch (err) { reportError(undefined, 'bank: guard:', err.message, { event: 'SubagentStart', sid: e.sessionID }); }
 }
 
 async function hookContext(W) {
@@ -290,7 +305,7 @@ async function hookPrompt(W) {
       if (v.systemMessage) W.tell(v.systemMessage);
       if (v.kind === 'block') { blocked = new Error(v.text); throw blocked; }
       if (v.context) e.prompt.text = text + '\n\n' + v.context;
-    } catch (err) { if (err === blocked && blocked) throw err; console.error('bank: guard:', err.message); }
+    } catch (err) { if (err === blocked && blocked) throw err; reportError(undefined, 'bank: guard:', err.message, { event: 'UserPromptSubmit', sid: e.sessionID }); }
   });
 }
 
@@ -316,7 +331,7 @@ async function hookBeforeTool(W) {
       if (v.kind !== 'block') return;
       W.verdicts.set(e.sessionID, { tool, resource: resourceOf(tool, input), ...v });
       blocked = new Error(v.text); throw blocked;
-    } catch (err) { if (err === blocked && blocked) throw err; console.error('bank: guard:', err.message); }
+    } catch (err) { if (err === blocked && blocked) throw err; reportError(undefined, 'bank: guard:', err.message, { event: 'PreToolUse', sid: e.sessionID }); }
   });
 }
 
@@ -343,7 +358,7 @@ async function hookAfterTool(W) {
       const v = verdictOf(guardOut);
       if (v.systemMessage) W.tell(v.systemMessage);
       if (v.context) e.result.content.push({ type: 'text', text: v.context });
-    } catch (err) { console.error('bank: guard:', err.message); }
+    } catch (err) { reportError(undefined, 'bank: guard:', err.message, { event: 'PostToolUse', sid: e.sessionID }); }
   });
 }
 
@@ -372,7 +387,7 @@ function watchShutdown(W) {
   (async () => { for await (const e of W.ctx.event.subscribe()) {
     if (e.type === 'session.execution.succeeded') W.stubbed.add(e.properties?.sessionID || e.data?.sessionID);
     if (e.type === 'location.shutdown') { dump('event.location.shutdown', e); await W.end(); }
-  } })().catch(err => console.error('bank: events:', err.message));
+  } })().catch(err => reportError(undefined, 'bank: events:', err.message, { event: 'events' }));
 }
 
 function watchTurns(W) {
@@ -399,7 +414,7 @@ function watchTurns(W) {
       if (extra) W.guards.set(sid, extra); else W.guards.delete(sid);
     }
     await W.stub(sid, 'opencode ' + e.type);
-  } })().catch(err => console.error('bank: events:', err.message));
+  } })().catch(err => reportError(undefined, 'bank: events:', err.message, { event: 'events' }));
 }
 
 // opencode v2 (verified 2.0.26): default `{ id, setup }`; v1 hooks are never called.

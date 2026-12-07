@@ -4,6 +4,7 @@ import { chip, stateChips } from '../core/chips.mjs';
 import { sc, isOpenWork, rowName, workType, sumOf } from '../core/files.mjs';
 import { ui } from '../core/state.mjs';
 import { fmt, CTX_LIMIT, CTX_SUB, PARTS, partChars, scopeRow, sumParts } from '../core/dashboard.mjs';
+import { CLI_COLORS, TRACE_CODES, EVENT_SHORT, shortAge, cellLabel, cellTooltip } from '../core/adapters.mjs';
 import { scopeChip, draw, show } from './files.mjs';
 
 /** @typedef {import('../core/files.mjs').UiFile} UiFile */
@@ -158,6 +159,161 @@ export function healthRow() {
   return row;
 }
 
+/**
+ * @param {string} title
+ * @param {string} grain
+ * @param {string} helpsYou
+ * @returns {HTMLElement}
+ */
+function panelHead(title, grain, helpsYou) {
+  const head = el('div', null, 'card-head');
+  const left = el('div', null, 'panel-title-wrap');
+  left.append(el('div', title, 'dash-card-label'), el('span', grain, 'hbadge'));
+  const info = el('details', null, 'info-pop');
+  const sum = el('summary', 'ⓘ', 'info-btn');
+  sum.title = helpsYou;
+  sum.setAttribute('aria-label', `About ${title}`);
+  info.append(sum, el('div', helpsYou, 'info-body'));
+  head.append(left, info);
+  return head;
+}
+
+/**
+ * @param {string} cli
+ * @returns {HTMLElement}
+ */
+function cliLabel(cli) {
+  const wrap = el('span', null, 'cli-name');
+  const dot = el('i', null, 'cli-dot');
+  dot.style.background = CLI_COLORS[cli] || 'var(--text-muted)';
+  wrap.append(dot, el('b', cli));
+  return wrap;
+}
+
+/**
+ * @param {{ clis: string[], events: string[], matrix: Record<string, Record<string, { status: string, lastTs: string, expected: string[], landed: Record<string, boolean> }>> }} data
+ * @returns {HTMLElement}
+ */
+export function hookMatrixCard(data) {
+  const card = el('div', null, 'dash-card adapter-card');
+  card.append(
+    panelHead(
+      'Hooks firing per CLI, and expected traces',
+      'State',
+      'Helps you: see when an adapter change silences a hook on claude, opencode, or agy, and whether expected traces (guard signal, ledger row, stub) landed.',
+    ),
+  );
+  const scroll = el('div', null, 'mx-scroll');
+  const table = el('table', null, 'mx-table');
+  const thead = el('thead');
+  const hr = el('tr');
+  hr.append(el('th', 'CLI', 'mx-cli-col'));
+  for (const ev of data.events) {
+    const th = el('th', EVENT_SHORT[ev] || ev);
+    th.title = ev;
+    hr.append(th);
+  }
+  thead.append(hr);
+  table.append(thead);
+
+  const tbody = el('tbody');
+  for (const cli of data.clis) {
+    const tr = el('tr');
+    const th = el('th');
+    th.scope = 'row';
+    th.append(cliLabel(cli));
+    tr.append(th);
+    for (const ev of data.events) {
+      const cell = data.matrix[cli]?.[ev] ?? { status: 'gh', lastTs: '', expected: [], landed: {} };
+      const td = el('td', null, `mx-cell mx-${cell.status}`);
+      td.title = cellTooltip(cli, ev, cell);
+      td.append(el('span', cellLabel(cell), 'mx-val'));
+      if (cell.expected.length && cell.status !== 'na') {
+        const traces = el('span', null, 'mx-traces');
+        for (const k of cell.expected) {
+          traces.append(el('i', TRACE_CODES[k] || k[0].toUpperCase(), `mx-tr ${cell.landed[k] ? 'landed' : 'miss'}`));
+        }
+        td.append(traces);
+      }
+      tr.append(td);
+    }
+    tbody.append(tr);
+  }
+  table.append(tbody);
+  scroll.append(table);
+
+  const leg = el('div', null, 'mx-legend');
+  for (const [cls, text] of [['mx-ok', '✓ fresh'], ['mx-watch', '▲ late (>24h)'], ['mx-act', '✖ silent'], ['mx-gh', '– no trace'], ['mx-na', 'n/a']]) {
+    leg.append(el('span', text, `mx-leg-item ${cls}`));
+  }
+  leg.append(el('span', 'G guard · L ledger · S stub', 'mx-leg-traces'));
+  card.append(scroll, leg);
+  return card;
+}
+
+/**
+ * @param {{ clis: string[], errors: { byCli: Record<string, number>, total: number, recent: Array<{ ts: string, cli: string, event: string, detail: string, project: string }> } }} data
+ * @returns {HTMLElement}
+ */
+export function adapterErrorsCard(data) {
+  const card = el('div', null, 'dash-card adapter-card');
+  const head = panelHead(
+    'Adapter errors per CLI',
+    'Event',
+    'Helps you: spot adapter exceptions per CLI so a broken adapter change shows immediately.',
+  );
+  head.append(hbadge(`${data.errors.total} total`, data.errors.total ? 'bad' : ''));
+  card.append(head);
+
+  const counts = el('div', null, 'err-cli-counts');
+  for (const cli of data.clis) {
+    const n = data.errors.byCli[cli] ?? 0;
+    const item = el('div', null, 'err-cli-pill');
+    item.append(cliLabel(cli), el('span', String(n), 'err-cli-num'));
+    counts.append(item);
+  }
+  card.append(counts);
+
+  const listWrap = el('div', null, 'err-list-wrap');
+  if (!data.errors.recent.length) {
+    listWrap.append(el('div', 'No adapter errors recorded.', 'dash-empty'));
+  } else {
+    const tbl = el('table', null, 'err-table');
+    const thead = el('thead');
+    const hr = el('tr');
+    for (const h of ['CLI', 'Event', 'Message', 'When']) hr.append(el('th', h));
+    thead.append(hr);
+    tbl.append(thead);
+    const tbody = el('tbody');
+    for (const e of data.errors.recent) {
+      const tr = el('tr');
+      const tdCli = el('td');
+      tdCli.append(cliLabel(e.cli));
+      const tdEv = el('td', e.event || '-', 'err-ev');
+      const tdMsg = el('td', e.detail || '-', 'err-msg');
+      tdMsg.title = e.detail || '';
+      const tdAge = el('td', shortAge(e.ts) || e.ts.slice(0, 10), 'err-age');
+      tdAge.title = e.ts;
+      tr.append(tdCli, tdEv, tdMsg, tdAge);
+      tbody.append(tr);
+    }
+    tbl.append(tbody);
+    listWrap.append(tbl);
+  }
+  card.append(listWrap);
+  return card;
+}
+
+export function adaptersRow() {
+  const row = el('div', null, 'adapters-row');
+  ui.api('/api/adapters').then(async (res) => {
+    if (!res.ok) return;
+    const data = await res.json();
+    row.replaceChildren(hookMatrixCard(data), adapterErrorsCard(data));
+  }).catch(() => {});
+  return row;
+}
+
 export function dash() {
   const d = el('div', null, 'dash');
 
@@ -221,7 +377,7 @@ export function dash() {
   c3.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c3.click(); } };
 
   stats.append(c1, c2, c3);
-  d.append(stats, healthRow());
+  d.append(stats, healthRow(), adaptersRow());
 
   const secs = el('div', null, 'dash-sections');
 

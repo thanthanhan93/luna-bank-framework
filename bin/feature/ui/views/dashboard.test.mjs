@@ -192,3 +192,40 @@ test('checkCard, contextCard, healthRow, and dashItem render check/context contr
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(hr.children.length, 2);
 });
+
+test('hookMatrixCard and adapterErrorsCard render CLI matrix and error rows', async () => {
+  const { hookMatrixCard, adapterErrorsCard } = await import('./dashboard.mjs');
+  const data = {
+    clis: ['claude', 'opencode', 'agy'],
+    events: ['SessionStart', 'UserPromptSubmit', 'PreToolUse'],
+    matrix: {
+      claude: {
+        SessionStart: { status: 'gh', lastTs: '', expected: ['guard'], landed: { guard: false } },
+        UserPromptSubmit: { status: 'ok', lastTs: new Date(Date.now() - 120000).toISOString(), expected: ['guard'], landed: { guard: true } },
+        PreToolUse: { status: 'ok', lastTs: new Date(Date.now() - 60000).toISOString(), expected: ['guard', 'ledger'], landed: { guard: true, ledger: false } },
+      },
+      opencode: {
+        SessionStart: { status: 'gh', lastTs: '', expected: ['guard'], landed: { guard: false } },
+        UserPromptSubmit: { status: 'act', lastTs: '', expected: ['guard'], landed: { guard: false } },
+        PreToolUse: { status: 'ok', lastTs: new Date(Date.now() - 60000).toISOString(), expected: ['guard', 'ledger'], landed: { guard: true, ledger: true } },
+      },
+      agy: {
+        SessionStart: { status: 'na', lastTs: '', expected: [], landed: {} },
+        UserPromptSubmit: { status: 'ok', lastTs: new Date(Date.now() - 60000).toISOString(), expected: ['guard'], landed: { guard: true } },
+        PreToolUse: { status: 'watch', lastTs: new Date(Date.now() - 3 * 86400000).toISOString(), expected: ['guard', 'ledger'], landed: { guard: true, ledger: false } },
+      },
+    },
+    errors: {
+      byCli: { claude: 0, opencode: 1, agy: 0 },
+      total: 1,
+      recent: [{ ts: new Date(Date.now() - 300000).toISOString(), cli: 'opencode', event: 'PreToolUse', detail: 'bank: timeout', project: 'demo' }],
+    },
+  };
+  const mx = hookMatrixCard(data);
+  const errs = adapterErrorsCard(data);
+  assert.ok(mx.querySelector('.mx-table'));
+  assert.ok(mx.querySelector('.mx-act'));
+  assert.ok(mx.querySelector('.mx-watch'));
+  assert.ok(errs.querySelector('.err-table'));
+  assert.ok(errs.querySelector('.err-cli-counts'));
+});
