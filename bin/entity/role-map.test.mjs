@@ -356,6 +356,7 @@ test('spawningMarkerPath, writeSpawningMarker, and spawningMarkerFresh', () => {
   assert.equal(spawningMarkerFresh({ bank, now: 10_000, windowMs: 15_000 }), false);
 
   writeSpawningMarker({ bank, now: 1000 });
+  assert.deepEqual(readdirSync(join(bank, '.cache')).filter(f => f.includes('.tmp')), []);
   assert.equal(readFileSync(spawningMarkerPath(bank), 'utf8').trim(), new Date(1000).toISOString());
   assert.equal(spawningMarkerFresh({ bank, now: 15_999, windowMs: 15_000 }), true);
   assert.equal(spawningMarkerFresh({ bank, now: 16_000, windowMs: 15_000 }), false);

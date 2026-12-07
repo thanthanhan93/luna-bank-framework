@@ -511,7 +511,10 @@ export function processLedgerHook(event, { cli: cliArg, bank = BANK, env = proce
       && !hasFlag(tokens, '--dry-run')
     ));
     if (isWorkerStart) {
-      try { writeSpawningMarker({ bank }); } catch {}
+      try { writeSpawningMarker({ bank }); } catch (e) {
+        const err = /** @type {Error} */ (e);
+        console.error(`bank: ledger-hook: writeSpawningMarker: ${err.message}`);
+      }
     }
     return;
   }

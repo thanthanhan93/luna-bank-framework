@@ -1,5 +1,5 @@
 // Role map entity: the one owner of Orca terminal-handle -> role registration, spawning marker, polling lookup, miss logging and worker-session tracking under .cache.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
@@ -43,7 +43,12 @@ export const workerSessionsPath = (bank = BANK) => join(cacheRoot(bank), 'role-m
 /** @param {{ bank?: string, now?: number }} [opts] */
 export function writeSpawningMarker({ bank = BANK, now = Date.now() } = {}) {
   initCacheDir(bank);
-  writeFileSync(spawningMarkerPath(bank), `${new Date(now).toISOString()}\n`);
+  const target = spawningMarkerPath(bank);
+  const tmp = `${target}.${process.pid}.tmp`;
+  try {
+    writeFileSync(tmp, `${new Date(now).toISOString()}\n`);
+    renameSync(tmp, target);
+  } catch (e) { rmSync(tmp, { force: true }); throw e; }
 }
 
 /** @param {{ bank?: string, now?: number, windowMs?: number }} [opts] */
