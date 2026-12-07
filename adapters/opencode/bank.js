@@ -320,7 +320,7 @@ async function hookBeforeTool(W) {
   });
 }
 
-// after-tool inject: guards skip errors (Claude PostToolUse fires on success only), while tool-event records every tool result.
+// after-tool inject: only after a successful call (errors skipped: Claude PostToolUse fires on success only). The context joins the tool result the model reads next.
 async function hookAfterTool(W) {
   await W.ctx.tool.hook('execute.after', async e => {
     try {

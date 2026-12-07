@@ -19,6 +19,7 @@ export const toolEventDir = (bank, project) => join(toolEventsDir(bank), typeof 
 /** @param {unknown} s */
 const clip = s => { const c = String(s).slice(0, ERROR_MAX); return /[\ud800-\udbff]$/.test(c) ? c.slice(0, -1) : c; };
 
+/** @param {unknown} v */
 // eslint-disable-next-line no-control-regex -- replaces ASCII control chars with spaces
 const one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
 

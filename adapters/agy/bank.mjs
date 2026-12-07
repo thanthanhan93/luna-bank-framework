@@ -152,7 +152,7 @@ const HANDLERS = {
     if (blocked) return { terminationBehavior: 'terminate', injectSteps: [{ errorMessage: { userMessage: blocked.reason || 'bank guard denied' } }] };
     return inject(replies.map(r => r.hookSpecificOutput?.additionalContext).filter(Boolean));
   },
-  // after-tool guards still run (signals); agy has no channel to inject their context; tool-event records every result including errors.
+  // after-tool guards still run (signals); agy has no channel to inject their context.
   async PostToolUse({ run, ev, input }) {
     await Promise.all([
       run('tool-event', '--cli', 'agy'),

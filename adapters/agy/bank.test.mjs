@@ -92,8 +92,7 @@ test('PostToolUse: runs the after-tool guard and replies {} (agy has no inject c
   assert.ok(existsSync(mark), 'after-tool guard check did not run');
 });
 
-// Unrecorded event: agy PostToolUse with non-empty input.error (derived from PostToolUse-edit_file recorded fixture).
-test('PostToolUse: tool-event records both success and error results while error skips guards', async () => {
+test('PostToolUse: tool-event records both success and error (unrecorded input.error fixture) while error skips guards', async () => {
   const bank = fresh(), cwd = fresh(), mark = join(fresh(), 'ran');
   guard(bank, 'after', { event: 'after-tool', effect: 'inject' }, `import { writeFileSync } from 'node:fs';\nexport default () => { writeFileSync(${JSON.stringify(mark)}, 'x'); return { fire: false }; };\n`);
   assert.equal(await invoke(bank, { ...fixture('PostToolUse-edit_file', cwd), error: 'ENOENT: no such file' }), '{}');
