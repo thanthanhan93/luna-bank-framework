@@ -35,7 +35,7 @@ const proj = x => (x.project ??= project(/** @type {string} */ (x.event.cwd) || 
 /** @param {DispatchCtx} x @param {Record<string, unknown>} r */
 function write(x, r) {
   const agent = x.event.agent_id ? { agent_id: String(x.event.agent_id) } : {};
-  if (appendSignal({ ...r, ...agent }, /** @type {Parameters<typeof appendSignal>[1]} */ (/** @type {unknown} */ ({ bank: x.bank, project: proj(x), sid: x.sid, now: x.now })))) x.wrote = true;
+  if (appendSignal({ cli: x.cli, event: x.m, ...r, ...agent }, /** @type {Parameters<typeof appendSignal>[1]} */ (/** @type {unknown} */ ({ bank: x.bank, project: proj(x), sid: x.sid, now: x.now })))) x.wrote = true;
 }
 /** @param {DispatchCtx} x @param {{ guard: string, version: string, kind: string, detail?: string, quiet?: boolean, effect?: string }} r */
 function rec(x, r) {
@@ -173,4 +173,17 @@ export async function dispatch({ moment, cli, event, bank = BANK, now = new Date
   /** @type {DispatchCtx} */
   const x = { m: /** @type {keyof typeof CELLS} */ (m), cli: /** @type {string} */ (cli), event: ev, bank, now, deps, waitedMs, sid: String(ev.session_id || 'unknown'), wrote: false, dead: false, noProject: false, errs: new Map(), fires: [], lim: null };
   try { return await run(x); } catch (e) { const err = /** @type {Error} */ (e); x.dead = true; dlog('dispatcher', `crash: ${err?.message ?? e}`); return { reply: /** @type {GuardReply | null} */ (null), wrote: x.wrote, sent: () => {} }; }
+}
+
+/**
+ * Record an adapter or system signal directly without running guards.
+ * @param {{ cli?: string, kind?: string, guard?: string, event?: string, detail?: string, sid?: string, cwd?: string, bank?: string, now?: Date }} [opts]
+ * @returns {boolean}
+ */
+export function recordSignal({ cli, kind = 'error', guard = '-', event, detail, sid, cwd = '', bank = BANK, now = new Date() } = {}) {
+  if (!CLIS.includes(/** @type {string} */ (cli))) return false;
+  return appendSignal(
+    { guard, version: '', kind, cli, ...(event ? { event } : {}), ...(detail ? { detail } : {}) },
+    { bank, project: project(cwd || ''), sid, now },
+  );
 }

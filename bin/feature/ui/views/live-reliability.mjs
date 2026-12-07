@@ -1,0 +1,178 @@
+// Live reliability dashboard screen: CLI x hook-event trace matrix and adapter errors per CLI. Used by: bin/feature/ui/views/dashboard.mjs.
+import { esc } from '../core/api.mjs';
+import { ui } from '../core/state.mjs';
+import { kpiStrip, panel, cliC, F } from '../core/charts.mjs';
+import { registerScreen } from '../core/dashboard-shell.mjs';
+import { TRACE_CODES, TRACE_LABELS, EVENT_SHORT, shortAge, cellLabel, cellTooltip } from '../core/adapters.mjs';
+
+/** @typedef {import('../core/adapters.mjs').MatrixCell} MatrixCell */
+/** @typedef {{ ts: string, cli: string, event: string, detail: string, project: string }} AdapterError */
+/** @typedef {{ clis: string[], events: string[], matrix: Record<string, Record<string, MatrixCell>>, errors: { byCli: Record<string, number>, total: number, recent: AdapterError[] } }} AdapterPayload */
+/** @typedef {import('../core/dashboard-shell.mjs').DashShellState} DashShellState */
+/** @typedef {import('../core/charts.mjs').PanelSpec} PanelSpec */
+
+const MATRIX_HELP = 'see when an adapter change silences a hook on claude, opencode or agy, and whether its expected traces (guard signal, ledger row, stub) landed. Grain: State.';
+const ERRORS_HELP = 'spot adapter exceptions per CLI so a broken adapter change shows at once. Grain: Event.';
+const STATUS_WORD = /** @type {Record<string, string>} */ ({ ok: 'fresh', watch: 'late (>24h)', act: 'silent', gh: 'no trace', na: 'n/a' });
+const EMPTY_CELL = /** @type {MatrixCell} */ ({ status: 'gh', lastTs: '', expected: [], landed: {} });
+
+/** @type {{ loaded: boolean, data: AdapterPayload | null, loading: boolean, error: string | null }} */
+let adapterState = { loaded: false, data: null, loading: false, error: null };
+/** @type {() => void} */
+let onDataReady = () => {};
+
+/** @param {() => void} fn */
+export function setLiveReliabilityRefresh(fn) {
+  onDataReady = fn;
+}
+
+/** @param {AdapterPayload | null} data */
+export function setLiveReliabilityData(data) {
+  adapterState = { loaded: true, data, loading: false, error: null };
+}
+
+export function resetLiveReliabilityData() {
+  adapterState = { loaded: false, data: null, loading: false, error: null };
+}
+
+/** @param {string} cli */
+const cliName = (cli) => `<span class="cli-name"><i class="sw" style="background:${cliC(cli)}"></i><b>${esc(cli)}</b></span>`;
+
+/** @param {AdapterPayload} d @param {string} cli @param {string} ev */
+const cellOf = (d, cli, ev) => d.matrix[cli]?.[ev] ?? EMPTY_CELL;
+
+/** @param {AdapterPayload} d */
+function matrixHtml(d) {
+  const head = `<tr><th>CLI</th>${d.events.map((ev) => `<th title="${esc(ev)}">${esc(EVENT_SHORT[ev] || ev)}</th>`).join('')}</tr>`;
+  const rows = d.clis.map((cli) => {
+    const cells = d.events.map((ev) => {
+      const c = cellOf(d, cli, ev);
+      const traces = c.expected.length && c.status !== 'na'
+        ? `<span class="mx-traces">${c.expected.map((k) => `<i class="mx-tr ${c.landed[k] ? 'landed' : 'miss'}">${esc(TRACE_CODES[k] || k[0].toUpperCase())}</i>`).join('')}</span>`
+        : '';
+      return `<td class="mx-cell mx-${esc(c.status)}" data-tip="${esc(cellTooltip(cli, ev, c))}"><span class="mx-val">${esc(cellLabel(c))}</span>${traces}</td>`;
+    }).join('');
+    return `<tr><th scope="row">${cliName(cli)}</th>${cells}</tr>`;
+  }).join('');
+  const legend = [['mx-ok', '✓ fresh'], ['mx-watch', '▲ late (>24h)'], ['mx-act', '✖ silent'], ['mx-gh', '– no trace'], ['mx-na', 'n/a']]
+    .map(([cls, text]) => `<span class="mx-leg-item ${cls}">${esc(text)}</span>`).join('');
+  return `<table class="mx-table"><thead>${head}</thead><tbody>${rows}</tbody></table>`
+    + `<div class="mx-legend">${legend}<span class="mx-leg-traces">G guard · L ledger · S stub</span></div>`;
+}
+
+/** @param {AdapterPayload} d */
+function matrixTable(d) {
+  const out = [['CLI', 'Event', 'Status', 'Last fire', ...Object.values(TRACE_LABELS)]];
+  for (const cli of d.clis) {
+    for (const ev of d.events) {
+      const c = cellOf(d, cli, ev);
+      const trace = (/** @type {string} */ k) => (c.expected.includes(k) ? (c.landed[k] ? 'landed' : 'missing') : '–');
+      out.push([cli, ev, STATUS_WORD[c.status] || c.status, c.lastTs || '–', ...Object.keys(TRACE_LABELS).map(trace)]);
+    }
+  }
+  return out;
+}
+
+/** @param {AdapterPayload} d */
+function errorsHtml(d) {
+  const pills = d.clis.map((cli) => `<span class="err-cli-pill">${cliName(cli)}<b class="err-cli-num">${F.n(d.errors.byCli[cli] ?? 0)}</b></span>`).join('');
+  const list = d.errors.recent.length
+    ? `<div class="scrollbox"><div class="lh"><span class="err-cli">CLI</span><span class="err-ev">Event</span><span class="grow">Message</span><span>When</span></div>${d.errors.recent.map((e) => (
+      `<div class="row"><span class="err-cli">${cliName(e.cli)}</span><span class="err-ev">${esc(e.event || '–')}</span><span class="grow" data-tip="${esc(e.detail || '')}">${esc(e.detail || '–')}</span><span class="mute" data-tip="${esc(e.ts)}">${esc(shortAge(e.ts) || e.ts.slice(0, 10))}</span></div>`
+    )).join('')}</div>`
+    : '<div class="row"><span class="grow mute">No adapter errors recorded.</span></div>';
+  return `<div class="err-cli-counts">${pills}</div>${list}`;
+}
+
+/** @param {DashShellState} state */
+function refreshRenderedScreen(state) {
+  const root = ui.$?.('r');
+  const grid = root?.querySelector?.('.mon-grid');
+  if (!grid || !grid.querySelector?.('#p-live-adapters-status')) return;
+  const next = renderLiveReliability({ state, drawQueue: [] });
+  grid.innerHTML = next.html;
+  const sayEl = root.querySelector?.('.mon-head .say');
+  if (sayEl) sayEl.textContent = next.say;
+  for (const tb of grid.querySelectorAll?.('button[data-tbl]') || []) {
+    /** @type {HTMLButtonElement} */ (tb).onclick = () => {
+      const pid = tb.getAttribute('data-tbl');
+      const pn = pid ? grid.querySelector(`#p-${pid}`) : null;
+      if (!pn) return;
+      const on = !pn.classList.contains('showtbl');
+      pn.classList.toggle('showtbl', on);
+      tb.setAttribute('aria-pressed', String(on));
+    };
+  }
+}
+
+/** @type {import('../core/dashboard-shell.mjs').ScreenRenderer} */
+function renderLiveReliability({ state, drawQueue }) {
+  const queue = /** @type {PanelSpec[]} */ (drawQueue);
+  if (!adapterState.loaded && !adapterState.loading) {
+    adapterState = { loaded: false, data: null, loading: true, error: null };
+    ui.api('/api/adapters')
+      .then(async (res) => {
+        if (!res?.ok) throw new Error('status ' + (res?.status || 'error'));
+        adapterState = { loaded: true, data: /** @type {AdapterPayload} */ (await res.json()), loading: false, error: null };
+      })
+      .catch(() => {
+        adapterState = { loaded: true, data: null, loading: false, error: 'Failed to load adapter status.' };
+      })
+      .finally(() => {
+        refreshRenderedScreen(state);
+        onDataReady();
+      });
+  }
+
+  if (adapterState.loading || !adapterState.data) {
+    const msg = adapterState.error || 'Reading adapter traces…';
+    const kpis = kpiStrip([
+      { l: 'Silent hooks', v: '–' },
+      { l: 'Late hooks (>24h)', v: '–' },
+      { l: 'Adapter errors', v: '–' },
+    ]);
+    const pHtml = panel({
+      id: 'live-adapters-status',
+      t: 'Hooks firing per CLI, and expected traces',
+      span: 12,
+      help: MATRIX_HELP,
+      html: `<div class="row"><span class="grow mute">${esc(msg)}</span></div>`,
+    }, queue, { lens: state.lens });
+    return { say: msg, html: kpis + pHtml };
+  }
+
+  const d = adapterState.data;
+  const cells = d.clis.flatMap((cli) => d.events.map((ev) => ({ cli, c: cellOf(d, cli, ev) })));
+  const silent = cells.filter(({ c }) => c.status === 'act');
+  const late = cells.filter(({ c }) => c.status === 'watch');
+  const silentClis = [...new Set(silent.map(({ cli }) => cli))];
+
+  const kpis = kpiStrip([
+    { l: 'Silent hooks', cur: silent.length, prev: null, f: F.n, sub: silentClis.length ? silentClis.join(', ') : 'none while active' },
+    { l: 'Late hooks (>24h)', cur: late.length, prev: null, f: F.n, sub: late.length ? 'core events' : 'none' },
+    { l: 'Adapter errors', cur: d.errors.total, prev: null, f: F.n, sub: 'all recorded' },
+  ]);
+
+  const matrixPanel = panel({
+    id: 'live-adapters',
+    t: 'Hooks firing per CLI, and expected traces',
+    span: 12,
+    help: MATRIX_HELP,
+    html: matrixHtml(d),
+    table: () => matrixTable(d),
+  }, queue, { lens: state.lens });
+
+  const errorsPanel = panel({
+    id: 'live-adapter-errors',
+    t: 'Adapter errors per CLI',
+    span: 12,
+    help: ERRORS_HELP,
+    html: errorsHtml(d),
+    table: () => [['When', 'CLI', 'Event', 'Project', 'Message'], ...d.errors.recent.map((e) => [e.ts, e.cli, e.event || '–', e.project || '–', e.detail || '–'])],
+  }, queue, { lens: state.lens });
+
+  const say = `${silent.length} silent hook${silent.length === 1 ? '' : 's'} · ${d.errors.total} adapter error${d.errors.total === 1 ? '' : 's'}`;
+  return { say, html: kpis + matrixPanel + errorsPanel };
+}
+
+registerScreen('live', 'reliability', renderLiveReliability);

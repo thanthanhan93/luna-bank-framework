@@ -547,6 +547,10 @@ const server = createServer(async (req, res) => {
         const by = new Map(guards.map(g => [`${g.scope}/${g.id}`, g]));
         return send(200, JSON.stringify(rowsOf(guards, recs).map(r => { const g = /** @type {(typeof guards)[number]} */ (by.get(`${r.scope}/${r.id}`)); return { ...r, fm: g.fm ?? {}, event: [g.fm?.event ?? []].flat().map(String), body: g.body }; })), 'application/json');
       }
+      case 'GET /api/adapters': {
+        const { adapterStatus } = await import('./adapter-status.mjs');
+        return send(200, JSON.stringify(adapterStatus(BANK)), 'application/json');
+      }
       case 'POST /api/backlog-status': {
         const it = backlogItemOf(q('p') ?? ''), to = q('status');
         if (!it || it.done || !isProjectName(it.proj)) return send(404, 'unknown item');
