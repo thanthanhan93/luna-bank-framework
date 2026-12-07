@@ -18,6 +18,7 @@ Read now, at session start:
 - Before editing a product prompt (`prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/agents/`): Read `docs/policies/prompt-standards.md`.
 - Before editing `hooks/` or `adapters/`, or adding a hook event: Read `docs/policies/hook-standards.md`.
 - Before adding or editing `README.md`, a page under `docs/guide/`, or `mkdocs.yml`: Read `docs/policies/human-docs-standards.md`.
+- Before adding or changing a dashboard, chart or its mock (`bin/feature/ui/`, `tools/audit-dashboard/`): Read `docs/policies/dashboard-standards.md`.
 - Before changing `prompts/pstack/`, its setup code, or orchestration prompts that delegate to pstack: Read `docs/policies/pstack-integration-standards.md`.
 
 ## Commands
