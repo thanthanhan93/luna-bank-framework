@@ -125,6 +125,8 @@ export async function resolveHandleRole(handle, {
     const found = readRoleEntry(handle, bank);
     if (found) return { hit: true, ...found, waitedMs: Date.now() - start };
   }
+  const final = readRoleEntry(handle, bank);
+  if (final) return { hit: true, ...final, waitedMs: Date.now() - start };
   const waitedMs = Date.now() - start;
   if (logMiss) recordRoleMiss({ handle, waitedMs, source, bank });
   return { hit: false, role: null, mode: 'main', waitedMs };
