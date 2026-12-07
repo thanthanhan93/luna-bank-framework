@@ -81,5 +81,9 @@ test('context-size collect(): respects ctx.bank, computes numeric total, and emi
   const now = new Date('2026-11-27T12:00:00Z');
   appendRows(bankA, rowsA, now);
   const saved = readHistory(bankA).filter(r => r.kind === 'context-size');
-  assert.deepEqual(saved.map(r => r.key).sort(), [`${isoWeek(now)}|global`, `${isoWeek(now)}|proj-alpha`]);
+  assert.deepEqual(saved.map(r => r.key).sort(), [`${isoWeek(now)}|2026-11-27|global`, `${isoWeek(now)}|2026-11-27|proj-alpha`]);
+  const nextDay = new Date('2026-11-28T12:00:00Z');
+  appendRows(bankA, rowsA, nextDay);
+  const savedTwoDays = readHistory(bankA).filter(r => r.kind === 'context-size');
+  assert.equal(savedTwoDays.length, 4);
 });

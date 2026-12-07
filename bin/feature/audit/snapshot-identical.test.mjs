@@ -33,13 +33,22 @@ function fixtureBank() {
 }
 
 /** @param {string} b */
-const normalized = b => readHistory(b)
-  .filter(r => r.kind !== 'measure')
-  .map(row => {
-    if (row.kind === 'context-size') return { kind: row.kind, key: row.key };
-    const r = { ...row }; delete r.at; return r;
-  })
-  .map(r => JSON.stringify(r).replaceAll(isoWeek(new Date(today() + 'T12:00:00')), '<current>')).sort().join('\n') + '\n';
+const normalized = b => {
+  const hist = readHistory(b).filter(r => r.kind !== 'measure');
+  const snap = hist.find(r => r.kind === 'snapshot');
+  const day = typeof snap?.at === 'string' ? snap.at.slice(0, 10) : '';
+  const wk = isoWeek(new Date(today() + 'T12:00:00'));
+  return hist
+    .map(row => {
+      if (row.kind === 'context-size') return { kind: row.kind, key: row.key };
+      const r = { ...row }; delete r.at; return r;
+    })
+    .map(r => {
+      let s = JSON.stringify(r).replaceAll(wk, '<current>');
+      if (day) s = s.replaceAll(day, '<day>');
+      return s;
+    }).sort().join('\n') + '\n';
+};
 
 test('audit snapshot on a fixture bank writes the golden rows, and a rerun appends nothing', () => {
   const b = fixtureBank();

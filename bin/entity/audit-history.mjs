@@ -94,7 +94,7 @@ export function appendRows(bank, rows, now = new Date()) {
     if (!Object.hasOwn(KIND_TABLE, kind)) throw new Error(`audit history: unknown kind ${kind}`);
     const problems = checkRow(kind, JSON.parse(JSON.stringify(f)));
     if (problems.length) throw new Error(`audit history: ${kind}: ${problems[0]}`);
-    const week = w ?? isoWeek(now), key = table[kind].key({ ...f, week });
+    const week = w ?? isoWeek(now), key = table[kind].key({ ...f, week, at });
     const id = `${kind}\n${key}`;
     if (seen.has(id)) continue;
     seen.add(id);
