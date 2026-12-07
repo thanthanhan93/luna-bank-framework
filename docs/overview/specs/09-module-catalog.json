@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "4c4916a50bb9376a6e8c5f038c30cf87f7cb4b89"
+      "revision": "dde4a6e3fe842cd6d6c88a198cb16de12fa4e7ce"
     },
     "legend": {
       "entries": {
@@ -3741,12 +3741,31 @@
       ]
     },
     {
+      "id": "bin_feature_ui_views_live_quota_mjs",
+      "type": "backend",
+      "label": "live-quota.mjs",
+      "sublabel": "Live account quota dashboard screen",
+      "pos": [
+        492,
+        2140
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/ui/views/live-quota.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_ui_views_trash_mjs",
       "type": "backend",
       "label": "trash.mjs",
       "sublabel": "Bank UI trash view renderer and…",
       "pos": [
-        492,
+        718,
         2140
       ],
       "size": [
@@ -5048,6 +5067,7 @@
         "bin_feature_ui_views_kanban_sidebar_mjs",
         "bin_feature_ui_views_kanban_worker_box_mjs",
         "bin_feature_ui_views_live_cost_mjs",
+        "bin_feature_ui_views_live_quota_mjs",
         "bin_feature_ui_views_trash_mjs",
         "bin_feature_uninstall_mjs",
         "bin_feature_worker_state_mjs"
@@ -5210,6 +5230,7 @@
         "bin_feature_ui_views_kanban_sidebar_mjs",
         "bin_feature_ui_views_kanban_worker_box_mjs",
         "bin_feature_ui_views_live_cost_mjs",
+        "bin_feature_ui_views_live_quota_mjs",
         "bin_feature_ui_views_trash_mjs"
       ],
       "pad": 12
