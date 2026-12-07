@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "67bd3b31a648c12d154d8ea486b5fd859368da4f"
+      "revision": "4c4916a50bb9376a6e8c5f038c30cf87f7cb4b89"
     },
     "legend": {
       "entries": {
@@ -3266,12 +3266,31 @@
       ]
     },
     {
+      "id": "bin_feature_ui_core_audit_rules_mjs",
+      "type": "backend",
+      "label": "audit-rules.mjs",
+      "sublabel": "Audit rules data shaping:…",
+      "pos": [
+        492,
+        1890
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/ui/core/audit-rules.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_ui_core_charts_mjs",
       "type": "backend",
       "label": "charts.mjs",
       "sublabel": "Bank UI chart engine, entity…",
       "pos": [
-        492,
+        718,
         1890
       ],
       "size": [
@@ -3290,7 +3309,7 @@
       "label": "chips.mjs",
       "sublabel": "Bank UI status and flag chip helpers",
       "pos": [
-        718,
+        944,
         1890
       ],
       "size": [
@@ -3309,8 +3328,8 @@
       "label": "dashboard-shell.mjs",
       "sublabel": "Bank UI dashboard shell state,…",
       "pos": [
-        944,
-        1890
+        40,
+        1940
       ],
       "size": [
         214,
@@ -3328,7 +3347,7 @@
       "label": "dashboard.mjs",
       "sublabel": "Bank UI pure dashboard check,…",
       "pos": [
-        40,
+        266,
         1940
       ],
       "size": [
@@ -3347,7 +3366,7 @@
       "label": "files.mjs",
       "sublabel": "Bank UI pure file-metadata helpers",
       "pos": [
-        266,
+        492,
         1940
       ],
       "size": [
@@ -3366,7 +3385,7 @@
       "label": "guards.mjs",
       "sublabel": "Bank UI pure guard metadata and…",
       "pos": [
-        492,
+        718,
         1940
       ],
       "size": [
@@ -3385,7 +3404,7 @@
       "label": "item.mjs",
       "sublabel": "Bank UI backlog item markdown parser",
       "pos": [
-        718,
+        944,
         1940
       ],
       "size": [
@@ -3404,8 +3423,8 @@
       "label": "kanban-state.mjs",
       "sublabel": "Bank UI kanban shared mutable state",
       "pos": [
-        944,
-        1940
+        40,
+        1990
       ],
       "size": [
         214,
@@ -3423,7 +3442,7 @@
       "label": "kanban.mjs",
       "sublabel": "Bank UI pure kanban helpers for…",
       "pos": [
-        40,
+        266,
         1990
       ],
       "size": [
@@ -3442,7 +3461,7 @@
       "label": "markdown.mjs",
       "sublabel": "Bank UI markdown renderer and path…",
       "pos": [
-        266,
+        492,
         1990
       ],
       "size": [
@@ -3461,7 +3480,7 @@
       "label": "state.mjs",
       "sublabel": "Bank UI shared mutable state and…",
       "pos": [
-        492,
+        718,
         1990
       ],
       "size": [
@@ -3480,7 +3499,7 @@
       "label": "time.mjs",
       "sublabel": "Bank UI pure time-formatting helpers",
       "pos": [
-        718,
+        944,
         1990
       ],
       "size": [
@@ -3499,8 +3518,8 @@
       "label": "trash.mjs",
       "sublabel": "Bank UI pure trash-entry grouping…",
       "pos": [
-        944,
-        1990
+        40,
+        2040
       ],
       "size": [
         214,
@@ -3518,7 +3537,7 @@
       "label": "main.mjs",
       "sublabel": "Bank UI page entrypoint: wires…",
       "pos": [
-        40,
+        266,
         2040
       ],
       "size": [
@@ -3532,12 +3551,31 @@
       ]
     },
     {
+      "id": "bin_feature_ui_views_audit_rules_mjs",
+      "type": "backend",
+      "label": "audit-rules.mjs",
+      "sublabel": "Audit rules dashboard screen",
+      "pos": [
+        492,
+        2040
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/ui/views/audit-rules.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_ui_views_dashboard_mjs",
       "type": "backend",
       "label": "dashboard.mjs",
       "sublabel": "Bank UI dashboard shell, check…",
       "pos": [
-        266,
+        718,
         2040
       ],
       "size": [
@@ -3556,7 +3594,7 @@
       "label": "files.mjs",
       "sublabel": "Bank UI files tree and document…",
       "pos": [
-        492,
+        944,
         2040
       ],
       "size": [
@@ -3575,8 +3613,8 @@
       "label": "guards.mjs",
       "sublabel": "Bank UI guards view and data loader",
       "pos": [
-        718,
-        2040
+        40,
+        2090
       ],
       "size": [
         214,
@@ -3594,8 +3632,8 @@
       "label": "board.mjs",
       "sublabel": "Bank UI kanban board view, state…",
       "pos": [
-        944,
-        2040
+        266,
+        2090
       ],
       "size": [
         214,
@@ -3613,7 +3651,7 @@
       "label": "card.mjs",
       "sublabel": "Bank UI kanban board card element",
       "pos": [
-        40,
+        492,
         2090
       ],
       "size": [
@@ -3632,7 +3670,7 @@
       "label": "drawer.mjs",
       "sublabel": "Bank UI kanban item drawer and…",
       "pos": [
-        266,
+        718,
         2090
       ],
       "size": [
@@ -3651,7 +3689,7 @@
       "label": "sidebar.mjs",
       "sublabel": "Bank UI kanban right sidebar…",
       "pos": [
-        492,
+        944,
         2090
       ],
       "size": [
@@ -3670,8 +3708,8 @@
       "label": "worker-box.mjs",
       "sublabel": "Bank UI kanban worker-box and…",
       "pos": [
-        718,
-        2090
+        40,
+        2140
       ],
       "size": [
         214,
@@ -3689,8 +3727,8 @@
       "label": "live-cost.mjs",
       "sublabel": "Live session cost dashboard screen",
       "pos": [
-        944,
-        2090
+        266,
+        2140
       ],
       "size": [
         214,
@@ -3708,7 +3746,7 @@
       "label": "trash.mjs",
       "sublabel": "Bank UI trash view renderer and…",
       "pos": [
-        40,
+        492,
         2140
       ],
       "size": [
@@ -4985,6 +5023,7 @@
         "bin_feature_skills_sync_mjs",
         "bin_feature_sync_mjs",
         "bin_feature_ui_core_api_mjs",
+        "bin_feature_ui_core_audit_rules_mjs",
         "bin_feature_ui_core_charts_mjs",
         "bin_feature_ui_core_chips_mjs",
         "bin_feature_ui_core_dashboard_shell_mjs",
@@ -4999,6 +5038,7 @@
         "bin_feature_ui_core_time_mjs",
         "bin_feature_ui_core_trash_mjs",
         "bin_feature_ui_main_mjs",
+        "bin_feature_ui_views_audit_rules_mjs",
         "bin_feature_ui_views_dashboard_mjs",
         "bin_feature_ui_views_files_mjs",
         "bin_feature_ui_views_guards_mjs",
@@ -5145,6 +5185,7 @@
         "bin_feature_curate_validate_mjs",
         "bin_feature_curate_verify_mjs",
         "bin_feature_ui_core_api_mjs",
+        "bin_feature_ui_core_audit_rules_mjs",
         "bin_feature_ui_core_charts_mjs",
         "bin_feature_ui_core_chips_mjs",
         "bin_feature_ui_core_dashboard_shell_mjs",
@@ -5159,6 +5200,7 @@
         "bin_feature_ui_core_time_mjs",
         "bin_feature_ui_core_trash_mjs",
         "bin_feature_ui_main_mjs",
+        "bin_feature_ui_views_audit_rules_mjs",
         "bin_feature_ui_views_dashboard_mjs",
         "bin_feature_ui_views_files_mjs",
         "bin_feature_ui_views_guards_mjs",

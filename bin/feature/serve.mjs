@@ -28,6 +28,8 @@ import { snapshotBank, secretOf } from './sync.mjs';
 import { workerStates, workerFlags } from './worker-state.mjs';
 import { readAllQuota } from '../source/quota.mjs';
 import { readLiveSessionCost } from './live-session-cost.mjs';
+import { runMeasures } from './audit/measure-run.mjs';
+import { MEASURES } from './audit/measures.mjs';
 import { execFile, spawn } from 'node:child_process';
 
 const BANK = realpathSync(BANK0);
@@ -463,6 +465,12 @@ const server = createServer(async (req, res) => {
         const win = q('win') === '7d' ? '7d' : 'today';
         const data = await readLiveSessionCost({ bank: BANK, win });
         return send(200, JSON.stringify(data), 'application/json');
+      }
+      case 'GET /api/audit-measure': {
+        const id = q('id') ?? '';
+        if (!MEASURES.some(m => m.name === id)) return send(400, 'unknown measure');
+        const { results } = await runMeasures({ bank: BANK, ids: [id] });
+        return send(200, JSON.stringify({ results }), 'application/json');
       }
       case 'GET /api/questions': {
         const rows = projectList(BANK).flatMap(p => listQuestions(p, { bank: BANK })).map(row => {

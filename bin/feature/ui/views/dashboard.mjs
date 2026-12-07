@@ -11,6 +11,7 @@ import {
 } from '../core/dashboard-shell.mjs';
 import { scopeChip, draw, show } from './files.mjs';
 import { setLiveCostData, resetLiveCostData, setLiveCostRefresh } from './live-cost.mjs';
+import { setAuditRulesData, resetAuditRulesData, setAuditRulesRefresh, setAuditRulesCli } from './audit-rules.mjs';
 
 /** @typedef {import('../core/files.mjs').UiFile} UiFile */
 /** @typedef {import('../core/dashboard.mjs').AlwaysPart} AlwaysPart */
@@ -341,7 +342,11 @@ setLiveCostRefresh(() => {
   if (shellState.lens === 'live' && shellState.topic === 'cost' && ui.$('r')) dash();
 });
 
-export { setLiveCostData, resetLiveCostData };
+setAuditRulesRefresh(() => {
+  if (shellState.lens === 'audit' && shellState.topic === 'rules' && ui.$('r')) dash();
+});
+
+export { setLiveCostData, resetLiveCostData, setAuditRulesData, resetAuditRulesData };
 
 function bindTooltip() {
   if (tipBound || !document.body || !document.addEventListener) return;
@@ -522,6 +527,12 @@ export function dash() {
         shellState.costUnit = next;
         dash();
       }
+    };
+  }
+  for (const fc of grid.querySelectorAll?.('button[data-fcli]') || []) {
+    /** @type {HTMLButtonElement} */ (fc).onclick = () => {
+      setAuditRulesCli(fc.getAttribute('data-fcli') || 'all');
+      dash();
     };
   }
 
