@@ -105,4 +105,4 @@ Shared terms are in `prompts/protocol/glossary.md`.
 ### Undecided
 
 - Instruments spec settled 2026-11-27 (owner reviewed it). Bars remain unset: out of scope, owner decision.
-- Hook-started snapshots are off (`audit.bg_snapshot` default `off`, owner 2026-12-07) until the owner settles the new trigger: a due snapshot spawns `audit judge`, which calls a model, and owner requires model-cost runs to start only from a cron job, never a hook.
+- Cron is the only trigger for `audit snapshot` and `audit judge` (owner 2026-12-07; snapshot first, judge reads its rows). A snapshot never starts `audit judge`. Hook removal and the cron host are open (LBF-121 Todo 4 and Todo 2, owner Q1).
