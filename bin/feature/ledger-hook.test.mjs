@@ -377,7 +377,7 @@ test('verdict normalization maps aliases, handles bold **VERDICT:**, and stores 
   }
 });
 
-test('orca worker-start registers role-map from spec, falls back to worker-show when terminal omitted, and skips unknown or --task/--retry-of', (t) => {
+test('orca worker-start registers role-map from spec, falls back to worker-show when terminal omitted, and falls back to ? when the task spec is unreachable', (t) => {
   const { root, bank, repo, wt, proj, env } = makeSandbox(t);
   const specLead = join(root, 'lead-spec.md');
   writeFileSync(specLead, 'Read prompts/commands/lead/SKILL.md and act as that role.\n');
@@ -423,9 +423,9 @@ exit 1
     session_id: 'disp-reg-3',
     cwd: repo,
     tool_name: 'Bash',
-    tool_input: { command: `orca orchestration worker-start --task task_123 --retry-of ctx_old --worktree path:${wt} --json` },
+    tool_input: { command: `orca orchestration worker-start --run run_r --task task_123 --retry-of ctx_old --agent opencode --worktree path:${wt} --json` },
     tool_response: JSON.stringify({ ok: true, result: { dispatchId: 'ctx_reg3', terminal: 'term_reg_task' } }),
-  }, { cwd: repo, env });
+  }, { cwd: repo, env: { ...env, PATH: '/usr/bin:/bin' } });
   assert.equal(r3.status, 0);
   assert.equal(readRoleEntry('term_reg_task', bank), null);
 
@@ -463,6 +463,49 @@ exit 1
   ]);
 });
 
+test('orca worker-start with --task --retry-of reads the task spec via orca and records role at depth 1 and depth 2', (t) => {
+  const { root, bank, repo, wt, proj, env } = makeSandbox(t);
+  const binDir = join(root, 'fake-bin-retry');
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(join(binDir, 'orca'), `#!/bin/sh
+if [ "$1" = "orchestration" ] && [ "$2" = "worker-show" ] && [ "$3" = "--dispatch" ] && [ "$4" = "ctx_lead_retry" ]; then
+  printf '{"ok":true,"result":{"dispatchId":"ctx_lead_retry","taskId":"task_retry_lead","runId":"run_retry","terminal":"term_retry_lead"}}\\n'
+  exit 0
+fi
+if [ "$1" = "orchestration" ] && [ "$2" = "worker-show" ] && [ "$3" = "--dispatch" ] && [ "$4" = "ctx_child_retry" ]; then
+  printf '{"ok":true,"result":{"dispatchId":"ctx_child_retry","taskId":"task_retry_child","runId":"run_retry","terminal":"term_retry_child"}}\\n'
+  exit 0
+fi
+if [ "$1" = "orchestration" ] && [ "$2" = "task-list" ] && [ "$3" = "--run" ] && [ "$4" = "run_retry" ]; then
+  printf '{"ok":true,"result":{"runId":"run_retry","tasks":[{"id":"task_retry_lead","dispatch_id":"ctx_lead_retry","assignee_handle":"term_retry_lead","spec":"Read worker.md before anything else.\\\\nRead prompts/commands/lead/SKILL.md and follow it.\\\\n/lead feat-ledger"},{"id":"task_retry_child","dispatch_id":"ctx_child_retry","assignee_handle":"term_retry_child","spec":"Read worker.md before anything else.\\\\nRead prompts/agents/implementer.md and act as that role."}]}}\\n'
+  exit 0
+fi
+exit 1
+`, { mode: 0o755 });
+  const retryEnv = { ...env, PATH: `${binDir}:${/** @type {NodeJS.ProcessEnv} */ (env).PATH || ''}` };
+  /** @param {string} task @param {string} retryOf @param {string} dispatchId */
+  const start = (task, retryOf, dispatchId) => runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'disp-retry-role',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration worker-start --run run_retry --task ${task} --retry-of ${retryOf} --agent opencode --worktree path:${wt} --json` },
+    tool_response: JSON.stringify({ ok: true, result: { dispatchId, terminal: dispatchId === 'ctx_lead_retry' ? 'term_retry_lead' : 'term_retry_child' } }),
+  }, { cwd: repo, env: retryEnv });
+
+  const r1 = start('task_retry_lead', 'ctx_lead_orig', 'ctx_lead_retry');
+  assert.equal(r1.status, 0);
+  const r2 = start('task_retry_child', 'ctx_child_orig', 'ctx_child_retry');
+  assert.equal(r2.status, 0);
+
+  const rows = readActions({ project: proj, bank }).filter(r => r.action === 'dispatch');
+  assert.deepEqual(rows.map(r => [r.meta?.dispatch_id, r.role, r.cli]), [
+    ['ctx_lead_retry', 'lead', 'opencode'],
+    ['ctx_child_retry', 'implementer', 'opencode'],
+  ]);
+  assert.equal(readRoleEntry('term_retry_lead', bank)?.role, 'lead');
+  assert.equal(readRoleEntry('term_retry_child', bank)?.role, 'implementer');
+});
 test('orca worker-start with --spec-file - heredoc and piped heredoc resolves role and registers role-map', (t) => {
   const { bank, repo, wt, proj, env } = makeSandbox(t);
 
@@ -503,7 +546,7 @@ test('orca worker-start with --spec-file - heredoc and piped heredoc resolves ro
   ]);
 });
 
-test('orca worker-start registers reviewer when spec has both prompts/agents/reviewer.md and prompts/commands/lead/SKILL.md', (t) => {
+test('orca worker-start records lead when spec has both prompts/agents/reviewer.md and prompts/commands/lead/SKILL.md (lead markers win)', (t) => {
   const { bank, repo, wt, proj, env } = makeSandbox(t);
   const r = runHook('claude', {
     hook_event_name: 'PostToolUse',
@@ -517,10 +560,10 @@ test('orca worker-start registers reviewer when spec has both prompts/agents/rev
   }, { cwd: repo, env });
   assert.equal(r.status, 0);
   const entry = readRoleEntry('term_rev_mention', bank);
-  assert.equal(entry?.role, 'reviewer');
-  assert.equal(entry?.mode, 'worker');
+  assert.equal(entry?.role, 'lead');
+  assert.equal(entry?.mode, 'main');
   const rows = readActions({ project: proj, bank });
-  assert.equal(rows.at(-1)?.role, 'reviewer');
+  assert.equal(rows.at(-1)?.role, 'lead');
 });
 
 test('orca worker-start in a for-loop with unresolved variable --spec-file recovers role via orca fallback and writes role-map', (t) => {

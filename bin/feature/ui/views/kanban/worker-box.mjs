@@ -12,6 +12,7 @@ import {
 
 /**
  * @typedef {{
+ *   dispatchId?: string,
  *   isRetry?: boolean,
  *   isSubagent?: boolean,
  *   state?: string,
@@ -36,10 +37,21 @@ import {
  *   liveMs?: number,
  *   red?: boolean,
  *   dispatchId?: string,
+ *   retryOfDispatchId?: string | null,
  *   rows?: WorkerRow[],
  *   children?: WorkerRow[],
  * }} WorkerLead
  */
+
+/** @type {Record<string, string>} */
+const CLI_CLASSES = { claude: 'cli-claude', opencode: 'cli-opencode', agy: 'cli-agy' };
+/** @type {Record<string, string>} */
+const ROLE_CLASSES = { lead: 'role-lead', implementer: 'role-implementer', reviewer: 'role-reviewer', researcher: 'role-researcher', dumbee: 'role-dumbee' };
+
+/** @param {string | undefined} cli */
+const cliEl = (cli) => el('span', cli || '?', `w-cli${CLI_CLASSES[cli ?? ''] ? ` ${CLI_CLASSES[/** @type {keyof typeof CLI_CLASSES} */ (cli)]}` : ''}`);
+/** @param {string | undefined} role */
+const roleEl = (role) => el('span', role || '?', `w-role${ROLE_CLASSES[role ?? ''] ? ` ${ROLE_CLASSES[/** @type {keyof typeof ROLE_CLASSES} */ (role)]}` : ''}`);
 
 /**
  * @param {string} lbl
@@ -66,6 +78,10 @@ export function workerBoxEl(lead, cardKey = '') {
   const countTxt = `${lead.n ?? rows.length}/${lead.m ?? rows.length}`;
   const liveTxt = lead.liveMs != null ? `live ${formatAge(lead.liveMs)}` : '';
   const summaryText = [`${cliRole} ${workerIcon(lead.state)} ${lead.state || ''}`.trim(), countTxt, liveTxt].filter(Boolean).join(' \u00b7 ');
+  const statePart = [workerIcon(lead.state), lead.state || ''].filter(Boolean).join(' ');
+  const tailText = [statePart, countTxt, liveTxt].filter(Boolean).join(' \u00b7 ');
+  const cliTxt = lead.cli && lead.cli !== '?' ? lead.cli : '';
+  const roleTxt = lead.role && lead.role !== '?' ? lead.role : (cliTxt ? '' : 'lead');
   const isAlert = typeof lead.red === 'boolean' ? lead.red : (WORKER_FAIL_STATES.has(lead.state ?? '') || rows.some((r) => WORKER_FAIL_STATES.has(r.state ?? '')));
   const boxKey = `${cardKey}\0${lead.dispatchId || cliRole}`;
   const isOpen = kb.openWorkerBoxes.has(boxKey);
@@ -76,16 +92,26 @@ export function workerBoxEl(lead, cardKey = '') {
   btn.title = summaryText;
   btn.setAttribute('aria-expanded', String(isOpen));
   const chev = el('span', isOpen ? '\u25be' : '\u25b8');
-  btn.append(el('span', summaryText, 'wbox-hdr-txt'), chev);
+  const hdrTxt = el('span', null, 'wbox-hdr-txt');
+  if (cliTxt) hdrTxt.append(cliEl(cliTxt), ' ');
+  if (roleTxt) hdrTxt.append(roleEl(roleTxt), ' ');
+  if (lead.retryOfDispatchId) {
+    const retryPill = el('span', 'retry', 'retry-sym');
+    retryPill.title = `retry c\u1ee7a ${lead.retryOfDispatchId}`;
+    hdrTxt.append(retryPill, ' ');
+  }
+  hdrTxt.append(tailText);
+  btn.append(hdrTxt, chev);
   const list = el('div', null, 'wbox-rows');
   list.onclick = (e) => e.stopPropagation();
   list.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
   for (const r of rows) {
-    const row = el('div', null, 'wrow' + (r.isRetry ? ' is-retry' : '') + (r.isSubagent ? ' is-subagent' : '') + (WORKER_FAIL_STATES.has(r.state ?? '') ? ' is-fail' : ''));
+    const rowIsRetry = Boolean(r.isRetry || (lead.retryOfDispatchId && r.dispatchId === lead.dispatchId));
+    const row = el('div', null, 'wrow' + (rowIsRetry ? ' is-retry' : '') + (r.isSubagent ? ' is-subagent' : '') + (WORKER_FAIL_STATES.has(r.state ?? '') ? ' is-fail' : ''));
     const l1 = el('div', null, 'wrow-l1');
     const l1Left = el('span', null, 'wrow-l1-left');
     if (r.num) l1Left.append(el('span', r.num, 'w-num'));
-    l1Left.append(el('span', r.cli || '?', 'w-cli'), el('span', r.role || '?', 'w-role'));
+    l1Left.append(cliEl(r.cli), roleEl(r.role));
     if (r.isSubagent) l1Left.append(el('span', 'in-session', 'w-sub'));
     const res = workerRowResult(r);
     const l1Right = el('span', null, 'wrow-l1-right');

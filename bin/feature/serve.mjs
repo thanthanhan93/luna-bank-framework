@@ -324,6 +324,7 @@ function uiStateSnapshot() {
               completedAt: l.completedAt,
               runMs: l.runMs,
               followUps: l.followUps,
+              retryOfDispatchId: l.retryOfDispatchId,
               n: l.n,
               m: l.m,
               liveMs: l.liveMs,

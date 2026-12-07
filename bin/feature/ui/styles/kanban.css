@@ -204,6 +204,15 @@
 .w-num { color: var(--text-faint); font-weight: 700; }
 .w-cli { font-weight: 700; color: var(--text); }
 .w-role { color: var(--primary); }
+.w-cli.cli-claude { color: #fdba74; }
+.w-cli.cli-opencode { color: #93c5fd; }
+.w-cli.cli-agy { color: #6ee7b7; }
+.w-role.role-lead { color: #c084fc; font-weight: 700; }
+.w-role.role-implementer { color: #38bdf8; font-weight: 600; }
+.w-role.role-reviewer { color: #fbbf24; font-weight: 600; }
+.w-role.role-researcher { color: #2dd4bf; font-weight: 600; }
+.w-role.role-dumbee { color: #f472b6; font-weight: 600; }
+.retry-sym { font-size: 9px; font-weight: 700; color: var(--warn-text); background: var(--warn-bg); border: 1px solid var(--warn-border); padding: 0 4px; border-radius: var(--radius-full); cursor: help; white-space: nowrap; }
 .w-sub { font-size: 8.5px; color: var(--text-muted); background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 0 4px; white-space: nowrap; }
 .w-model { color: var(--text-muted); min-width: 0; }
 .w-model-txt { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
