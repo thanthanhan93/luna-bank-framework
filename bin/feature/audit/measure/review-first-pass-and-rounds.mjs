@@ -28,7 +28,7 @@ function compute(_rows, { forever }) {
       ?? (e.meta?.child_session ? byChild.get(`${p}\0${e.meta.child_session}`) : null);
     let item = e.item && e.item !== '?' ? e.item : (d?.item && d.item !== '?' ? d.item : '');
     if (!item) {
-      const br = usableBranch(e.branch) ? e.branch : (usableBranch(d?.branch) ? d.branch : '');
+      const br = usableBranch(e.branch) ? e.branch : (d && usableBranch(d.branch) ? d.branch : '');
       if (br) item = claims[p]?.[br] || `branch:${br}`;
     }
     if (!item) continue;
