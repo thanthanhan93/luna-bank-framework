@@ -15,22 +15,17 @@ test('adapterStatus: builds CLI x hook-event matrix with landed traces and adapt
   const bank = mkbank();
   mkdirSync(join(bank, 'work', 'demo', 'log'), { recursive: true });
 
-  // Guard signals with cli + event
   appendSignal({ guard: 'g1', version: 'v1', kind: 'run', cli: 'claude', event: 'prompt-submit' }, { bank, project: 'demo', sid: 'c1', now: RECENT });
   appendSignal({ guard: 'g1', version: 'v1', kind: 'fire', effect: 'block', cli: 'opencode', event: 'before-tool' }, { bank, project: 'demo', sid: 'ses_oc1', now: RECENT });
   appendSignal({ guard: 'g2', version: 'v1', kind: 'run', cli: 'agy', event: 'after-tool' }, { bank, project: 'demo', sid: 'a1', now: OLD });
 
-  // Adapter error signals
   appendSignal({ guard: '-', version: '', kind: 'error', cli: 'opencode', event: 'PreToolUse', detail: 'bank: timeout' }, { bank, project: 'demo', sid: 'ses_oc1', now: RECENT });
   appendSignal({ guard: '-', version: '', kind: 'error', cli: 'agy', event: 'Stop', detail: 'bank: adapter: crash' }, { bank, project: 'demo', sid: 'a1', now: OLD });
-  // Non-adapter guard error should NOT be counted as adapter error
   appendSignal({ guard: 'g1', version: 'v1', kind: 'error', cli: 'claude', event: 'before-tool', detail: 'check: fail' }, { bank, project: 'demo', sid: 'c1', now: RECENT });
 
-  // Ledger rows
   appendAction({ project: 'demo', cli: 'claude', action: 'dispatch', detail: 'via=orca role=implementer' }, { bank, now: RECENT });
   appendAction({ project: 'demo', cli: 'agy', action: 'unit:done', detail: 'done' }, { bank, now: RECENT });
 
-  // Log stubs
   writeFileSync(
     join(bank, 'work', 'demo', 'log', '2026-12-07-1130-stub-a1.md'),
     `---\nstarted: ${RECENT.toISOString()}\nclosed: ${RECENT.toISOString()}\n---\n# Log stub (Stop): test\n\ntranscript: /tmp/.gemini/antigravity-cli/brain/a1/.system_generated/logs/transcript.jsonl\n`,
@@ -44,7 +39,6 @@ test('adapterStatus: builds CLI x hook-event matrix with landed traces and adapt
   assert.deepEqual(res.clis, ['claude', 'opencode', 'agy']);
   assert.equal(res.events.length, 9);
 
-  // claude: UserPromptSubmit landed guard; PreToolUse landed ledger + guard; PostToolUse landed ledger, missing guard
   assert.equal(res.matrix.claude.UserPromptSubmit.status, 'ok');
   assert.equal(res.matrix.claude.UserPromptSubmit.landed.guard, true);
   assert.equal(res.matrix.claude.PreToolUse.landed.ledger, true);
@@ -52,14 +46,12 @@ test('adapterStatus: builds CLI x hook-event matrix with landed traces and adapt
   assert.equal(res.matrix.claude.PostToolUse.landed.ledger, true);
   assert.equal(res.matrix.claude.PostToolUse.landed.guard, false);
 
-  // opencode: PreToolUse landed guard; SessionEnd landed stub; UserPromptSubmit silent while active -> act
   assert.equal(res.matrix.opencode.PreToolUse.status, 'ok');
   assert.equal(res.matrix.opencode.PreToolUse.landed.guard, true);
   assert.equal(res.matrix.opencode.SessionEnd.status, 'ok');
   assert.equal(res.matrix.opencode.SessionEnd.landed.stub, true);
   assert.equal(res.matrix.opencode.UserPromptSubmit.status, 'act');
 
-  // agy: SubagentStart/PreCompact/SessionEnd are n/a; Stop landed stub; SubagentStop landed ledger; PostToolUse >24h while active -> watch
   assert.equal(res.matrix.agy.SubagentStart.status, 'na');
   assert.equal(res.matrix.agy.PreCompact.status, 'na');
   assert.equal(res.matrix.agy.SessionEnd.status, 'na');
@@ -69,7 +61,6 @@ test('adapterStatus: builds CLI x hook-event matrix with landed traces and adapt
   assert.equal(res.matrix.agy.SubagentStop.landed.ledger, true);
   assert.equal(res.matrix.agy.PostToolUse.status, 'watch');
 
-  // Adapter errors per CLI (excludes guard-specific error on claude)
   assert.equal(res.errors.total, 2);
   assert.deepEqual(res.errors.byCli, { claude: 0, opencode: 1, agy: 1 });
   assert.equal(res.errors.recent[0].cli, 'opencode');
