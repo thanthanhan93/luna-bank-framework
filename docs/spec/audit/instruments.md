@@ -57,6 +57,8 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
   - `adapter-fix-commit-rate` (`bin/feature/audit/measure/adapter-fix-commit-rate.mjs`): per week from `repo` forever loader (`git log --no-merges -- adapters/`), share of commits touching `adapters/` with `fix` prefix.
   - `cost-by-cli` (`bin/feature/audit/measure/cost-by-cli.mjs`): per week from `session-cost`, known session USD spend split by CLI (`claude-code`, `opencode`, `agy`) with unique root session count `n`.
   - `cost-per-merged-pr` (`bin/feature/audit/measure/cost-per-merged-pr.mjs`): per week from `session-cost` and `action-ledger`, total known session USD divided by unique `(project, pr)` merges (`meta.pr`, `PR <n> merged`, `Merge pull request #<n>`, or `(#<n>)`).
+  - `failing-tests-per-week` (`bin/feature/audit/measure/failing-tests-per-week.mjs`): per week from `test-run-week`, count of distinct failing tests (`n` = runs) and top 6 failing tests by failure count.
+  - `flaky-tests-per-week` (`bin/feature/audit/measure/flaky-tests-per-week.mjs`): per week from `test-run-week`, count of distinct tests with `flakyHeads > 0` (`n` = runs) and top 6 flaky tests by clean-head flake count.
 ### Shared populations
 
 - **Merged PRs:** `gh pr list --state merged --limit 1000 --json number,title,createdAt,mergedAt,headRefName,headRefOid,body,files,commits` (fields opened on PR 463; 418 merged PRs on 2026-11-15).

@@ -65,4 +65,6 @@ export const MEASURES = [
   { name: 'adapter-fix-commit-rate', load: () => import('./measure/adapter-fix-commit-rate.mjs') },
   { name: 'cost-by-cli', load: () => import('./measure/cost-by-cli.mjs') },
   { name: 'cost-per-merged-pr', load: () => import('./measure/cost-per-merged-pr.mjs') },
+  { name: 'failing-tests-per-week', load: () => import('./measure/failing-tests-per-week.mjs') },
+  { name: 'flaky-tests-per-week', load: () => import('./measure/flaky-tests-per-week.mjs') },
 ];
