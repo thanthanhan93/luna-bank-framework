@@ -211,16 +211,22 @@ test('workerBoxEl shows the yellow retry pill only on a retried lead box header,
     n: 1,
     m: 1,
     rows: [
-      { num: '1.', cli: 'opencode', role: 'lead', state: 'failed', isRetry: true, startedAt, runMs: 30_000 },
+      { num: '1.', cli: 'opencode', role: 'lead', state: 'failed', isRetry: false, dispatchId: 'ctx_retry_new', startedAt, runMs: 30_000 },
     ],
   };
 
   const box = /** @type {any} */ (workerBoxEl(lead, 'work/p/backlog/retry.md'));
-  const pill = box.querySelector('.wbox-hdr-txt').querySelector('.retry-sym');
+  const hdrTxt = box.querySelector('.wbox-hdr-txt');
+  const pill = hdrTxt.querySelector('.retry-sym');
   assert.ok(pill, 'retried lead box header shows .retry-sym');
   assert.equal(pill.textContent, 'retry');
   assert.equal(pill.title, 'retry c\u1ee7a ctx_c9a8fe85f080');
+  assert.equal(hdrTxt.textAll().replace(/\s+/g, ' '), 'opencode lead retry \u2716 failed \u00b7 1/1', 'pill sits right after the role, before the state tail');
+
+  const rows = box.querySelectorAll('.wrow');
+  assert.equal(rows[0].classList.contains('is-retry'), true, "the retried lead's own row keeps the yellow border via its dispatchId");
 
   const plain = /** @type {any} */ (workerBoxEl({ ...lead, retryOfDispatchId: null }, 'work/p/backlog/fresh.md'));
   assert.equal(plain.querySelector('.wbox-hdr-txt').querySelector('.retry-sym'), null, 'fresh lead box has no retry pill');
+  assert.equal(plain.querySelectorAll('.wrow')[0].classList.contains('is-retry'), false, 'fresh lead row has no yellow border');
 });

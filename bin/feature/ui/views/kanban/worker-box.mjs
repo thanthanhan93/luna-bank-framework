@@ -92,12 +92,12 @@ export function workerBoxEl(lead, cardKey = '') {
   const hdrTxt = el('span', null, 'wbox-hdr-txt');
   if (cliTxt) hdrTxt.append(cliEl(cliTxt), ' ');
   if (roleTxt) hdrTxt.append(roleEl(roleTxt), ' ');
-  hdrTxt.append(tailText);
   if (lead.retryOfDispatchId) {
     const retryPill = el('span', 'retry', 'retry-sym');
     retryPill.title = `retry c\u1ee7a ${lead.retryOfDispatchId}`;
-    hdrTxt.append(retryPill);
+    hdrTxt.append(retryPill, ' ');
   }
+  hdrTxt.append(tailText);
   btn.append(hdrTxt, chev);
   const list = el('div', null, 'wbox-rows');
   list.onclick = (e) => e.stopPropagation();

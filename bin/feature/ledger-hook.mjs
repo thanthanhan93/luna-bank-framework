@@ -40,7 +40,7 @@ function normalizeRole(raw) {
 }
 
 /** @param {unknown} specText */
-export function roleFromSpec(specText) {
+function roleFromSpec(specText) {
   const s = String(specText ?? '');
   if (/prompts\/commands\/lead\/SKILL\.md/i.test(s) || /^[ \t]*\/lead[ \t]+[a-z0-9][a-z0-9_-]*/im.test(s)) return 'lead';
   const m = s.match(/prompts\/agents\/([a-z0-9-]+)\.md/i);
@@ -196,7 +196,7 @@ function handleSubagentDispatch(event, { bank, cwd, env, cli }) {
  * @param {{ needSpec?: boolean, taskCache?: Map<string, { terminal: string | null, spec: string }> }} [opts]
  * @returns {{ terminal: string | null, spec: string }}
  */
-export function lookupOrcaWorker(dispatchId, env, { needSpec = false, taskCache } = {}) {
+function lookupOrcaWorker(dispatchId, env, { needSpec = false, taskCache } = {}) {
   if (!dispatchId) return { terminal: null, spec: '' };
   const cached = taskCache?.get(dispatchId);
   if (cached && (!needSpec || cached.spec)) return cached;
