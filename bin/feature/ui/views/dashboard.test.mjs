@@ -468,3 +468,67 @@ test('audit/rules screen fetches measure results, renders KPI + stacked chart wi
     ui.api = origApi;
   }
 });
+
+test('audit/overview and audit/tasks share /api/audit-measures cache and render report card, movers, changes, and tasks panels', async () => {
+  const { setAuditMeasuresData, resetAuditMeasuresData } = await import('./dashboard.mjs');
+  ui.S.files = [];
+  ui.S.curate = '';
+  ui.S.bank = 'test-bank';
+
+  const origApi = ui.api;
+  /** @type {string[]} */
+  const calls = [];
+  ui.api = async (p) => {
+    calls.push(p);
+    return /** @type {Response} */ (/** @type {unknown} */ ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        results: [
+          { id: 'backlog-throughput-and-merge-time.merge', period: '2026-W47', value: 4, n: 4, unit: 'items' },
+          { id: 'backlog-throughput-and-merge-time.merge', period: '2026-W48', value: 8, n: 8, unit: 'items' },
+          { id: 'session-cost-usd-per-week', period: '2026-W47', value: 10, n: 10, unit: 'USD' },
+          { id: 'session-cost-usd-per-week', period: '2026-W48', value: 15, n: 15, unit: 'USD' },
+          { id: 'orchestrate-owner-turns-per-run', period: '2026-W47', value: null, n: 0, missing: ['transcript'] },
+          { id: 'orchestrate-owner-turns-per-run', period: '2026-W48', value: null, n: 0, missing: ['transcript'] },
+        ],
+        prs: [
+          { number: 901, title: 'prompts(lead): tighten gate', mergedAt: '2026-11-26T10:00:00Z', kind: 'prompt' },
+        ],
+      }),
+    }));
+  };
+
+  try {
+    resetAuditMeasuresData();
+    setDashRoute('audit', 'overview');
+    dash();
+    assert.deepEqual(calls, ['/api/audit-measures']);
+    await new Promise((r) => setTimeout(r, 0));
+
+    const ovGrid = byId.get('r').children[0].querySelector('.mon-grid');
+    assert.match(ovGrid.innerHTML, /Report card/);
+    assert.match(ovGrid.innerHTML, /Biggest wins/);
+    assert.match(ovGrid.innerHTML, /Biggest regressions/);
+    assert.match(ovGrid.innerHTML, /Did my last changes help\?/);
+    assert.match(ovGrid.innerHTML, /#901/);
+
+    setDashRoute('audit', 'tasks');
+    dash();
+    assert.deepEqual(calls, ['/api/audit-measures']);
+    const taskGrid = byId.get('r').children[0].querySelector('.mon-grid');
+    assert.match(taskGrid.innerHTML, /p-a-merges/);
+    assert.match(taskGrid.innerHTML, /p-a-turns/);
+    assert.match(taskGrid.innerHTML, /needs collector/);
+
+    setAuditMeasuresData({ results: [], prs: [] });
+    setDashRoute('audit', 'overview');
+    dash();
+    const noPrGrid = byId.get('r').children[0].querySelector('.mon-grid');
+    assert.match(noPrGrid.innerHTML, /id="p-changes"/);
+    assert.match(noPrGrid.innerHTML, /needs collector/);
+  } finally {
+    resetAuditMeasuresData();
+    ui.api = origApi;
+  }
+});

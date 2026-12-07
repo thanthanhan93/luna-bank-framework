@@ -4134,3 +4134,35 @@ test('serve: GET /api/audit-measure returns measure results and rejects unknown 
   const missing = await fetch(`${base}/api/audit-measure`);
   assert.equal(missing.status, 400);
 });
+
+test('serve: GET /api/audit-measures returns kept measure results, excludes dropped measures, and includes cached PRs', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/ledger/2026-11.jsonl', [
+    JSON.stringify({ project: 'p', t: '2026-11-25T09:00:00.000Z', action: 'dispatch', role: 'implementer', cli: 'claude', item: 'a', meta: { target_cli: 'claude' } }),
+    JSON.stringify({ project: 'p', t: '2026-11-25T10:00:00.000Z', action: 'review', item: 'a', meta: { verdict: 'CHANGES', findings_by_kind: { bug: 2 } } }),
+  ].join('\n') + '\n');
+  put(bank, '.cache/audit/gh-merged-prs.json', JSON.stringify({
+    at: Date.now(),
+    prs: [
+      { number: 101, title: 'prompts(protocol): tighten rule', mergedAt: '2026-11-25T12:00:00Z', files: [{ path: 'prompts/protocol/lead.md' }] },
+      { number: 102, title: 'fix(guards): block empty', mergedAt: '2026-11-26T12:00:00Z', files: [{ path: 'guards/global/git-guard/guard.mjs' }] },
+      { number: 103, title: 'feat(ui): unrelated', mergedAt: '2026-11-27T12:00:00Z', files: [{ path: 'bin/feature/ui/main.mjs' }] },
+    ],
+  }));
+
+  const res = await fetch(`${base}/api/audit-measures`);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.ok(Array.isArray(body.results));
+  assert.ok(body.results.some((/** @type {any} */ r) => r.id === 'reviewer-findings-by-kind.bug' && r.period === '2026-W48' && r.value === 2));
+  const dropped = new Set([
+    'verified-body-complete', 'consistency-run-kind-share', 'unwanted-stop-or-workaround-share',
+    'autonomy-turn-class-share', 'tokens-by-role-week', 'knowledge-summary-defects-share',
+    'curate-finding-share-by-kind', 'guard-pass-fail-and-top-5', 'recorded-mistakes', 'corrects-lines-per-month',
+  ]);
+  for (const r of body.results) {
+    assert.ok(!dropped.has(String(r.id).split('.')[0]), `unexpected dropped measure: ${r.id}`);
+  }
+  assert.ok(Array.isArray(body.prs));
+  assert.deepEqual(body.prs.map((/** @type {any} */ p) => [p.number, p.kind]), [[101, 'prompt'], [102, 'guard']]);
+});

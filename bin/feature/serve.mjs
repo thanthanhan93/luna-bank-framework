@@ -29,7 +29,8 @@ import { workerStates, workerFlags } from './worker-state.mjs';
 import { readAllQuota } from '../source/quota.mjs';
 import { readLiveSessionCost } from './live-session-cost.mjs';
 import { runMeasures } from './audit/measure-run.mjs';
-import { MEASURES } from './audit/measures.mjs';
+import { MEASURES, KEPT_MEASURE_IDS } from './audit/measures.mjs';
+import { cachedPrs } from './audit/forever.mjs';
 import { execFile, spawn } from 'node:child_process';
 
 const BANK = realpathSync(BANK0);
@@ -471,6 +472,21 @@ const server = createServer(async (req, res) => {
         if (!MEASURES.some(m => m.name === id)) return send(400, 'unknown measure');
         const { results } = await runMeasures({ bank: BANK, ids: [id] });
         return send(200, JSON.stringify({ results }), 'application/json');
+      }
+      case 'GET /api/audit-measures': {
+        const { results } = await runMeasures({ bank: BANK, ids: KEPT_MEASURE_IDS });
+        const rawPrs = cachedPrs({ bank: BANK, ttl: Infinity, fetch: () => null });
+        const prs = Array.isArray(rawPrs)
+          ? rawPrs.flatMap(/** @param {any} p */ p => {
+              const paths = Array.isArray(p?.files) ? p.files.map(/** @param {any} f */ f => (typeof f === 'string' ? f : f?.path || '')) : [];
+              const title = String(p?.title || '');
+              const isGuard = paths.some(/** @param {string} x */ x => x.startsWith('guards/')) || /guards|guard\)|git-guard|tool cap/.test(title);
+              const isPrompt = paths.some(/** @param {string} x */ x => x.startsWith('prompts/'));
+              const kind = isGuard ? 'guard' : isPrompt ? 'prompt' : null;
+              return kind && p?.mergedAt ? [{ number: p.number, title, mergedAt: p.mergedAt, kind }] : [];
+            })
+          : [];
+        return send(200, JSON.stringify({ results, prs }), 'application/json');
       }
       case 'GET /api/questions': {
         const rows = projectList(BANK).flatMap(p => listQuestions(p, { bank: BANK })).map(row => {

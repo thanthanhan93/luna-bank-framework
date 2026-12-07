@@ -12,8 +12,11 @@ import {
 import { scopeChip, draw, show } from './files.mjs';
 import { setLiveCostData, resetLiveCostData, setLiveCostRefresh } from './live-cost.mjs';
 import { setAuditRulesData, resetAuditRulesData, setAuditRulesRefresh, setAuditRulesCli } from './audit-rules.mjs';
+import { setAuditMeasuresData, resetAuditMeasuresData, setAuditMeasuresRefresh } from '../core/audit-cache.mjs';
 import './live-quota.mjs';
 import './live-reliability.mjs';
+import './audit-overview.mjs';
+import './audit-tasks.mjs';
 
 /** @typedef {import('../core/files.mjs').UiFile} UiFile */
 /** @typedef {import('../core/dashboard.mjs').AlwaysPart} AlwaysPart */
@@ -348,7 +351,11 @@ setAuditRulesRefresh(() => {
   if (shellState.lens === 'audit' && shellState.topic === 'rules' && ui.$('r')) dash();
 });
 
-export { setLiveCostData, resetLiveCostData, setAuditRulesData, resetAuditRulesData };
+setAuditMeasuresRefresh(() => {
+  if (shellState.lens === 'audit' && ui.$('r')) dash();
+});
+
+export { setLiveCostData, resetLiveCostData, setAuditRulesData, resetAuditRulesData, setAuditMeasuresData, resetAuditMeasuresData };
 
 function bindTooltip() {
   if (tipBound || !document.body || !document.addEventListener) return;
@@ -547,6 +554,13 @@ export function dash() {
 
   ui.$('r').replaceChildren(root);
   renderCharts(root, drawQueue);
+  for (const pt of root.querySelectorAll?.('.prtick') || []) {
+    /** @type {HTMLElement} */ (pt).onclick = () => {
+      const pick = root.querySelector('#prpick');
+      const label = pt.getAttribute('data-pr');
+      if (pick && label) pick.textContent = `Pinned: ${label}`;
+    };
+  }
 }
 
 export { lineChart, barChart, segBars };
