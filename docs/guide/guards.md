@@ -139,6 +139,7 @@ Witness giải thích vì sao guard tồn tại và không ảnh hưởng đến
 ## Khi nào guard chạy và bạn thấy gì?
 
 Một **hook** nhận sự kiện từ CLI và gọi guard ở những thời điểm được hỗ trợ.
+Chỉ hook `guard run <moment>` đọc và chạy guard; `git-guard`, `agent-isolation` và các hook khác là code của framework, không hiện trong `bank guard list` (xem [Hooks](hooks.md)).
 Một guard khai báo một hoặc nhiều thời điểm nhưng chỉ có một effect, tức cách phản hồi khi kích hoạt.
 
 | Thời điểm | Effect có thể khai báo | Kết quả |

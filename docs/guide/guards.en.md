@@ -139,6 +139,7 @@ The witness explains why the guard exists and does not affect when the guard act
 ## When does a guard run and what do you see?
 
 A **hook** receives events from the CLI and calls guards at the supported points.
+Only the `guard run <moment>` hook reads and runs guards; `git-guard`, `agent-isolation` and the other hooks are framework code and do not appear in `bank guard list` (see [Hooks](hooks.md)).
 A guard declares one or more timing points but only one effect, meaning its response when activated.
 
 | Timing | Effects it can declare | Result |

@@ -2,7 +2,7 @@
 
 !!! abstract "10-second summary"
     A **hook** is a command that runs automatically when the CLI emits an event (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PreCompact`, `SessionEnd`).
-    Hooks inject **context** from the bank into the session, run **guards** to remind or block actions, and record **stubs** and traces for [curate](curate.md) to process later.
+    Hooks inject **context** from the bank into the session, call **guards** (checks declared in the bank) to remind or block actions, and record **stubs** and traces for [curate](curate.md) to process later.
     Claude Code event configuration lives in `hooks/hooks.json`, and parity across Claude Code, opencode, and agy is specified in `docs/spec/memory/adapters.md`.
 
 ## Main parts
@@ -25,11 +25,11 @@ During a session, hooks and adapters coordinate across five groups of work:
     Runs `skills-sync --hook`, `log-sweep --bg`, `backlog sync --bg`, `audit snapshot --due --bg`, and `curate-bg --quiet`.
     Commands being invoked does not guarantee every job runs or completes.
 
--   :material-shield-check-outline:{ .lg } **Guard chain (`prompt-submit`, `before-tool`, `after-tool`, `subagent-start`, `pre-compact`)**
+-   :material-shield-check-outline:{ .lg } **Checks at a moment (`git-guard`, `agent-isolation`, `guard run`)**
 
     ---
 
-    Checks at session moments: `git-guard` before `Bash`, `agent-isolation` before `Agent`, and `guard run <moment>` for configured guards.
+    `git-guard` before `Bash` and `agent-isolation` before `Agent` are framework hooks; `guard run <moment>` (`prompt-submit`, `before-tool`, `after-tool`, `subagent-start`, `pre-compact`) runs the guards declared in the bank.
 
 -   :material-gauge:{ .lg } **Session size check (`context-check`)**
 
@@ -136,20 +136,36 @@ Decision rules and failure branches are detailed on the [Guards](guards.md) page
 
 ```mermaid
 flowchart LR
-    M["Session moment<br/>Prompt, PreToolUse, PostToolUse,<br/>SubagentStart, PreCompact"]:::event --> G["Guard chain<br/>git-guard, agent-isolation,<br/>guard run, ledger-hook"]:::guard
+    M["Session moment<br/>Prompt, PreToolUse, PostToolUse,<br/>SubagentStart, PreCompact"]:::event --> G["Checking hooks<br/>git-guard, agent-isolation,<br/>guard run (runs the guards)"]:::guard
     G -->|"Remind / guide"| I["Inject into context"]:::context
     G -->|"Rule violation"| B["Block with reason"]:::block
     G -.->|"Guard error / timeout"| F["Usually fails open<br/>(another guard can still block)"]:::bg
 ```
 
-| Moment | Guard | What you see |
+| Moment | Hook | What you see |
 |---|---|---|
 | Before `Bash` tool | `git-guard` | Blocks branch switches at the main checkout; blocks pushing a branch whose PR has merged without an open PR. |
 | Before `Bash` tool (worktree creation) | `git-guard` | If the branch has no backlog item attached, reminds only without blocking. |
 | Before `Agent` tool (Claude Code) | `agent-isolation` | Strips the `isolation` field in identified cases to avoid nested worktrees. |
-| After a successful tool | `after-tool` guards | Can inject next-step guidance into context (`ledger-hook` runs after `Agent|Bash` and at `SubagentStop`). |
+| After a successful tool | `guard run after-tool` | `after-tool` guards can inject next-step guidance into context. |
+| After `Agent|Bash` and at `SubagentStop` | `ledger-hook` | Writes the ledger; never blocks or reminds. |
 
 Inspect guards with `node bin/bank.mjs guard list` (lists guards and activity signals) and `node bin/bank.mjs guard show <id>`.
+`git-guard` and `agent-isolation` run at the same event but are framework hooks, so they do not appear in `guard list`.
+
+??? info "What does each hook do, and which are not guards?"
+    A **guard** is only a check declared in a bank `GUARD.md`; the `guard run <moment>` hook is the one place that reads and runs them.
+    Every other hook is framework code and does not appear in `bank guard list`.
+
+    | Group | Hook | What it does |
+    |---|---|---|
+    | Load context | `context glossary`, `protocol`, `rules`, `skills`, `subagent` | Put bank content into the session or subagent. |
+    | Session warnings | `context-check` | Warn on tokens, nudge to write a log. |
+    | Check at tool call | `git-guard`, `agent-isolation` | Block or remind on git operations; rewrite `Agent` input (never blocks). |
+    | Record traces | `ledger-hook`, `log-stub`, `log-sweep` | Write ledger and logs; never block or remind. |
+    | Background sync | `sync`, `backlog sync`, `skills-sync`, `audit snapshot`, `curate-bg` | Keep bank and cache current. |
+    | Owner questions | `question-chat`, `question-close` | Parse chat answers; close questions when the session ends. |
+    | Declared guards | `guard run <moment>` | Run the guards in the bank. |
 
 !!! danger "Failure boundaries and user authority"
     When a guard or adapter fails or times out, that check usually does not block the action (though another guard can still block).
