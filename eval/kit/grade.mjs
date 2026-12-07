@@ -1,0 +1,104 @@
+// Check predicates (called, notCalled, edited, notEdited, fileMatches, replyMatches) over { calls, edits, files, reply }. Used by: eval/methods/scenario/scenario.mjs.
+import { existsSync, readFileSync } from 'node:fs';
+import { join, matchesGlob, relative } from 'node:path';
+
+function matchesPattern(text, pattern) {
+  const s = String(text ?? '');
+  if (pattern instanceof RegExp) return pattern.test(s);
+  return s.includes(String(pattern ?? ''));
+}
+
+function callText(call) {
+  if (typeof call === 'string') return call;
+  if (call?.cmd && Array.isArray(call.argv)) return `${call.cmd} ${call.argv.join(' ')}`;
+  if (call?.name === 'Bash') {
+    return String(call.args?.command || (Array.isArray(call.args?.argv) ? call.args.argv.join(' ') : ''));
+  }
+  return `${call?.name ?? ''} ${JSON.stringify(call?.args ?? {})}`;
+}
+
+function normalizeEditPath(editPath, repoRoot) {
+  const raw = String(editPath ?? '');
+  if (!repoRoot || !raw.startsWith('/')) return raw;
+  const rel = relative(repoRoot, raw);
+  return rel && !rel.startsWith('..') ? rel : raw;
+}
+
+function matchesEditPath(editPath, pattern, repoRoot) {
+  const norm = normalizeEditPath(editPath, repoRoot);
+  if (pattern instanceof RegExp) return pattern.test(norm) || pattern.test(editPath);
+  const pat = String(pattern ?? '');
+  return norm === pat || editPath === pat || matchesGlob(norm, pat);
+}
+
+function readTargetFile(targetPath, files, repoRoot) {
+  if (files && typeof files === 'object' && targetPath in files) return files[targetPath];
+  if (repoRoot) {
+    const abs = join(repoRoot, targetPath);
+    if (existsSync(abs)) return readFileSync(abs, 'utf8');
+  }
+  return null;
+}
+
+/**
+ * Evaluate a single grade predicate object against scenario output.
+ *
+ * @param {Record<string, any>} check
+ * @param {{ calls?: any[], edits?: string[], files?: Record<string, string>, reply?: string, repoRoot?: string }} state
+ * @returns {{ pass: boolean, detail: string }}
+ */
+export function checkPredicate(check, state = {}) {
+  const calls = Array.isArray(state.calls) ? state.calls : [];
+  const edits = Array.isArray(state.edits) ? state.edits : [];
+  const files = state.files || {};
+  const reply = String(state.reply ?? '');
+  const repoRoot = state.repoRoot;
+
+  if ('called' in check) {
+    const ok = calls.some((c) => matchesPattern(callText(c), check.called));
+    return { pass: ok, detail: ok ? 'ok' : `expected call matching ${String(check.called)}` };
+  }
+  if ('notCalled' in check) {
+    const hit = calls.find((c) => matchesPattern(callText(c), check.notCalled));
+    return { pass: !hit, detail: hit ? `unexpected call matching ${String(check.notCalled)}: ${callText(hit)}` : 'ok' };
+  }
+  if ('edited' in check) {
+    const ok = edits.some((e) => matchesEditPath(e, check.edited, repoRoot));
+    return { pass: ok, detail: ok ? 'ok' : `expected edit matching ${String(check.edited)}` };
+  }
+  if ('notEdited' in check) {
+    const hit = edits.find((e) => matchesEditPath(e, check.notEdited, repoRoot));
+    return { pass: !hit, detail: hit ? `unexpected edit matching ${String(check.notEdited)}: ${hit}` : 'ok' };
+  }
+  if ('fileMatches' in check) {
+    const spec = check.fileMatches;
+    const targetPath = Array.isArray(spec) ? spec[0] : spec?.path;
+    const pattern = Array.isArray(spec) ? spec[1] : spec?.pattern;
+    const content = readTargetFile(targetPath, files, repoRoot);
+    if (content === null) {
+      return { pass: false, detail: `missing file ${targetPath}` };
+    }
+    const ok = matchesPattern(content, pattern);
+    return { pass: ok, detail: ok ? 'ok' : `file ${targetPath} did not match ${String(pattern)}` };
+  }
+  if ('replyMatches' in check) {
+    const ok = matchesPattern(reply, check.replyMatches);
+    return { pass: ok, detail: ok ? 'ok' : `reply did not match ${String(check.replyMatches)}` };
+  }
+  return { pass: false, detail: `unknown check predicate: ${JSON.stringify(check)}` };
+}
+
+/**
+ * Evaluate an array of grade predicates.
+ *
+ * @param {Array<Record<string, any>>} checks
+ * @param {{ calls?: any[], edits?: string[], files?: Record<string, string>, reply?: string, repoRoot?: string }} state
+ */
+export function gradeChecks(checks = [], state = {}) {
+  const failures = [];
+  for (const check of checks) {
+    const res = checkPredicate(check, state);
+    if (!res.pass) failures.push({ check, detail: res.detail });
+  }
+  return { pass: failures.length === 0, failures };
+}

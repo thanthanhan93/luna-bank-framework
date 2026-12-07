@@ -33,6 +33,7 @@ export async function discoverSuites(suitesRoot = join(REPO, 'eval/suites')) {
       owns: mod.owns || [],
       cases: mod.cases || [],
       cli: mod.cli ?? null,
+      supportedClis: mod.supportedClis || null,
       manifestPath,
       dir: relative(REPO, resolve(manifestPath, '..')),
     });
@@ -189,8 +190,11 @@ export async function runEval({
   }
 
   const effectiveCli = opts.cli ?? suite.cli;
-  if (suite.cli !== null && effectiveCli !== 'claude') {
-    error(`cli '${effectiveCli}' is not implemented yet for suite '${suite.name}' (supported: claude)`);
+  const supported = Array.isArray(suite.supportedClis) && suite.supportedClis.length > 0
+    ? suite.supportedClis
+    : (suite.cli ? [suite.cli] : []);
+  if (suite.cli !== null && !supported.includes(effectiveCli)) {
+    error(`cli '${effectiveCli}' is not implemented yet for suite '${suite.name}' (supported: ${supported.join(', ')})`);
     return { ok: false, exitCode: 2 };
   }
 
@@ -203,11 +207,17 @@ export async function runEval({
     }
     const invocations = [];
     for (const c of failsOnCases) {
-      const co = checkout(repoRoot, c.failsOn);
+      const co = opts.dry ? null : checkout(repoRoot, c.failsOn);
       try {
+        const cwd = co ? co.path : repoRoot;
         for (const inv of buildInvocations(suite, { ...opts, mode: 'baseline', only: [c.id] })) {
           invocations.push({ ...inv, ref: c.failsOn });
-          const status = spawn(resolve(co.path, inv.script), inv.argv, co.path);
+          const scriptPath = resolve(repoRoot, inv.script);
+          if (!existsSync(scriptPath)) {
+            error(`fails-on infra failure (missing script): ${scriptPath}`);
+            return { ok: false, exitCode: 1, invocations };
+          }
+          const status = spawn(scriptPath, inv.argv, cwd);
           if (!opts.dry) {
             if (status === 0) {
               error(`fails-on check failed: ${c.id} passed on ${c.failsOn}`);
@@ -220,7 +230,7 @@ export async function runEval({
           }
         }
       } finally {
-        co.remove();
+        co?.remove();
       }
     }
     return { ok: true, exitCode: 0, invocations };

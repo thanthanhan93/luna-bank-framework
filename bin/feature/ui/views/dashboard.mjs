@@ -1,9 +1,14 @@
-// Bank UI dashboard view, check card, and context switches. Used by: bin/feature/ui/main.mjs.
-import { el } from '../core/api.mjs';
+// Bank UI dashboard shell, check card, and context switches. Used by: bin/feature/ui/main.mjs.
+import { el, esc } from '../core/api.mjs';
 import { chip, stateChips } from '../core/chips.mjs';
 import { sc, isOpenWork, rowName, workType, sumOf } from '../core/files.mjs';
 import { ui } from '../core/state.mjs';
-import { fmt, CTX_LIMIT, CTX_SUB, PARTS, partChars, scopeRow, sumParts } from '../core/dashboard.mjs';
+import { fmt, CTX_LIMIT, CTX_SUB, PARTS, partChars, scopeRow, sumParts, freshnessState, needsYouLines } from '../core/dashboard.mjs';
+import { kpiStrip, panel, lineChart, barChart, segBars, F } from '../core/charts.mjs';
+import {
+  TOPICS, LIVE_WINDOWS, AUDIT_PERIODS,
+  createShellState, formatDashHash, vsPreviousLabel, getScreen,
+} from '../core/dashboard-shell.mjs';
 import { scopeChip, draw, show } from './files.mjs';
 
 /** @typedef {import('../core/files.mjs').UiFile} UiFile */
@@ -13,16 +18,33 @@ import { scopeChip, draw, show } from './files.mjs';
 /** @typedef {import('../core/dashboard.mjs').CheckSize} CheckSize */
 /** @typedef {import('../core/dashboard.mjs').CheckData} CheckData */
 /** @typedef {import('../core/dashboard.mjs').ContextData} ContextData */
-/** @typedef {{ selectKindTab?: (val: string, opts?: { nav?: boolean }) => void }} DashboardCallbacks */
+/** @typedef {import('../core/dashboard-shell.mjs').DashLens} DashLens */
+/** @typedef {import('../core/dashboard-shell.mjs').LiveWindow} LiveWindow */
+/** @typedef {import('../core/dashboard-shell.mjs').AuditPeriod} AuditPeriod */
+/** @typedef {{ selectKindTab?: (val: string, opts?: { nav?: boolean }) => void, onRunStarted?: (kind: 'snapshot' | 'curate') => void }} DashboardCallbacks */
 
 /** @type {DashboardCallbacks} */
 let cb = {};
+const shellState = createShellState();
+let tipBound = false;
+/** @type {(() => void) | null} */
+let stopChartResize = null;
 
-/**
- * @param {DashboardCallbacks} callbacks
- */
+/** @param {DashboardCallbacks} callbacks */
 export function init(callbacks) {
   cb = callbacks;
+}
+
+/** @returns {import('../core/dashboard-shell.mjs').DashShellState} */
+export const getDashState = () => shellState;
+
+/**
+ * @param {DashLens} lens
+ * @param {string} topic
+ */
+export function setDashRoute(lens, topic) {
+  shellState.lens = lens === 'audit' ? 'audit' : 'live';
+  if (TOPICS.some(([k]) => k === topic)) shellState.topic = topic;
 }
 
 /**
@@ -48,17 +70,10 @@ export function dashItem(f, extra) {
   return item;
 }
 
-/**
- * @param {string} txt
- * @param {string} [cls]
- * @returns {HTMLElement}
- */
+/** @param {string} txt @param {string} [cls] @returns {HTMLElement} */
 export const hbadge = (txt, cls) => el('span', txt, 'hbadge' + (cls ? ' ' + cls : ''));
 
-/**
- * @param {DashPart} p
- * @returns {HTMLElement}
- */
+/** @param {DashPart} p @returns {HTMLElement} */
 export const partDot = (p) => { const d = el('span', null, 'dot'); d.style.background = `var(${p.css})`; return d; };
 
 /**
@@ -144,9 +159,7 @@ export function contextCard(x, onChange, z, scope) {
   return card;
 }
 
-/**
- * @returns {HTMLElement}
- */
+/** @returns {HTMLElement} */
 export function healthRow() {
   const row = el('div', null, 'health');
   /** @param {CheckData} c */
@@ -158,16 +171,72 @@ export function healthRow() {
   return row;
 }
 
-export function dash() {
-  const d = el('div', null, 'dash');
+/**
+ * @returns {HTMLElement | null}
+ */
+export function needsYouCard() {
+  const st = freshnessState(ui.S.freshness);
+  const lines = needsYouLines(st);
+  if (!lines.length) return null;
+  const box = el('section', null, 'needs-you');
+  box.id = 'needs-you';
+  box.setAttribute('role', 'status');
+  const head = el('div', null, 'needs-you-head');
+  head.append(el('span', '⚠ Needs you', 'needs-you-title'), el('span', `${lines.length} missed run${lines.length === 1 ? '' : 's'}`, 'hbadge warn'));
+  box.append(head);
+  for (const line of lines) {
+    const row = el('div', null, 'needs-you-row');
+    const copy = el('div', null, 'needs-you-copy');
+    copy.append(el('span', line.text, 'needs-you-text'), el('code', line.command, 'needs-you-cmd'));
+    const btn = /** @type {HTMLButtonElement} */ (el('button', 'Run now', 'btn btn-accent needs-you-run'));
+    btn.type = 'button';
+    btn.setAttribute('data-run-kind', line.kind);
+    const status = el('span', '', 'needs-you-status');
+    btn.onclick = async () => {
+      btn.disabled = true;
+      btn.textContent = 'Starting…';
+      status.textContent = '';
+      status.classList.remove('err');
+      try {
+        const res = await ui.api(`/api/run-bg?kind=${encodeURIComponent(line.kind)}`, 'POST');
+        const raw = await res.text().catch(() => '');
+        /** @type {{ started?: boolean, reason?: string, message?: string } | null} */
+        let body = null;
+        if (raw.trim().startsWith('{')) {
+          try { body = JSON.parse(raw); } catch (err) { console.error(err); }
+        }
+        if (res.ok && body?.started) {
+          btn.textContent = 'Started';
+          status.textContent = 'Running in background';
+          if (ui.S.freshness?.[line.kind]) ui.S.freshness[line.kind].running = true;
+          cb.onRunStarted?.(line.kind);
+        } else {
+          btn.disabled = false;
+          btn.textContent = 'Run now';
+          status.textContent = body?.message || (body?.reason ? `Skipped: ${body.reason}` : raw) || `Failed (${res.status})`;
+          status.classList.add('err');
+        }
+      } catch (e) {
+        btn.disabled = false;
+        btn.textContent = 'Run now';
+        status.textContent = e instanceof Error ? e.message : String(e);
+        status.classList.add('err');
+      }
+    };
+    const act = el('div', null, 'needs-you-actions');
+    act.append(status, btn);
+    row.append(copy, act);
+    box.append(row);
+  }
+  return box;
+}
 
-  const hdr = el('div', null, 'dash-header');
-  const title = el('h2', 'Memory bank', 'dash-title');
-  title.append(el('span', `${ui.S.files.length} file${ui.S.files.length === 1 ? '' : 's'}`, 'badge'));
-  const meta = el('div', ui.S.bank, 'dash-meta');
-  hdr.append(title, meta);
-  d.append(hdr);
-  if (ui.S.curate) d.append(el('div', ui.S.curate, 'dash-notice'));
+/** @returns {HTMLElement} */
+function workspaceSection() {
+  const ws = el('div', null, 'dash-ws');
+  const ny = needsYouCard();
+  if (ny) ws.append(ny);
+  if (ui.S.curate) ws.append(el('div', ui.S.curate, 'dash-notice'));
 
   const pjv = ui.$('pj').value;
   /** @param {UiFile} f */
@@ -178,17 +247,11 @@ export function dash() {
   const deadKnowledge = ui.S.files.filter(pf).filter((f) => f.dead);
 
   const stats = el('div', null, 'dash-stats');
-
   const c1 = el('div', null, 'dash-card');
   c1.tabIndex = 0; c1.setAttribute('role', 'button'); c1.setAttribute('aria-label', `Uncurated logs: ${uncurated.length}`);
   c1.append(el('div', 'Uncurated logs', 'dash-card-label'));
-  const v1 = el('div', String(uncurated.length), 'dash-card-val stat-uncurated');
-  c1.append(v1, el('div', 'Filter tree to uncurated logs', 'dash-card-hint'));
-  c1.onclick = () => {
-    cb.selectKindTab?.('work');
-    ui.$('uc').checked = true;
-    ui.$('uc').dispatchEvent(new Event('input'));
-  };
+  c1.append(el('div', String(uncurated.length), 'dash-card-val stat-uncurated'), el('div', 'Filter tree to uncurated logs', 'dash-card-hint'));
+  c1.onclick = () => { cb.selectKindTab?.('work'); ui.$('uc').checked = true; ui.$('uc').dispatchEvent(new Event('input')); };
   c1.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c1.click(); } };
 
   const c2 = el('div', null, 'dash-card');
@@ -201,42 +264,28 @@ export function dash() {
     ui.opened.add('#open');
     draw();
     const pin = /** @type {HTMLDetailsElement | null} */ (ui.$('t').querySelector('.pin'));
-    if (pin) {
-      pin.open = true;
-      pin.scrollIntoView({ block: 'nearest' });
-    }
+    if (pin) { pin.open = true; pin.scrollIntoView({ block: 'nearest' }); }
   };
   c2.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c2.click(); } };
 
   const c3 = el('div', null, 'dash-card');
   c3.tabIndex = 0; c3.setAttribute('role', 'button'); c3.setAttribute('aria-label', `Dead knowledge: ${deadKnowledge.length}`);
   c3.append(el('div', 'Dead knowledge', 'dash-card-label'));
-  const v3 = el('div', String(deadKnowledge.length), 'dash-card-val stat-dead');
-  c3.append(v3, el('div', 'Switch to knowledge tab', 'dash-card-hint'));
-  c3.onclick = () => {
-    cb.selectKindTab?.('knowledge');
-    ui.$('hd').checked = false;
-    ui.$('hd').dispatchEvent(new Event('input'));
-  };
+  c3.append(el('div', String(deadKnowledge.length), 'dash-card-val stat-dead'), el('div', 'Switch to knowledge tab', 'dash-card-hint'));
+  c3.onclick = () => { cb.selectKindTab?.('knowledge'); ui.$('hd').checked = false; ui.$('hd').dispatchEvent(new Event('input')); };
   c3.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c3.click(); } };
 
   stats.append(c1, c2, c3);
-  d.append(stats, healthRow());
+  ws.append(stats, healthRow());
 
   const secs = el('div', null, 'dash-sections');
-
   const s1 = el('div', null, 'dash-sec');
   const h1 = el('div', null, 'dash-sec-head');
   h1.append(el('h3', 'Open work', 'dash-sec-title'), el('span', String(openWork.length), 'badge'));
   const l1 = el('div', null, 'dash-list');
   const sortedOpen = [...openWork].sort((a, b) => -(a.created || '0000').localeCompare(b.created || '0000')).slice(0, 6);
   if (!sortedOpen.length) l1.append(el('div', 'none', 'dash-empty'));
-  else {
-    for (const f of sortedOpen) {
-      const extra = (f.status || f.state || f.drift) ? stateChips(f) : chip('open', 'chip-open');
-      l1.append(dashItem(f, extra));
-    }
-  }
+  else for (const f of sortedOpen) l1.append(dashItem(f, (f.status || f.state || f.drift) ? stateChips(f) : chip('open', 'chip-open')));
   s1.append(h1, l1);
 
   const s2 = el('div', null, 'dash-sec');
@@ -245,12 +294,7 @@ export function dash() {
   const l2 = el('div', null, 'dash-list');
   const sortedUncurated = [...uncurated].sort((a, b) => (a.created || '9999').localeCompare(b.created || '9999')).slice(0, 6);
   if (!sortedUncurated.length) l2.append(el('div', 'none', 'dash-empty'));
-  else {
-    for (const f of sortedUncurated) {
-      const dt = el('span', f.created || '', 'f-date');
-      l2.append(dashItem(f, dt));
-    }
-  }
+  else for (const f of sortedUncurated) l2.append(dashItem(f, el('span', f.created || '', 'f-date')));
   s2.append(h2, l2);
 
   const s3 = el('div', null, 'dash-sec');
@@ -259,16 +303,219 @@ export function dash() {
   const l3 = el('div', null, 'dash-list');
   const sortedRecent = ui.S.files.filter(pf).sort((a, b) => -(a.mtime || '').localeCompare(b.mtime || '')).slice(0, 6);
   if (!sortedRecent.length) l3.append(el('div', 'none', 'dash-empty'));
-  else {
-    for (const f of sortedRecent) {
-      const dt = el('span', f.mtime || '', 'f-date');
-      l3.append(dashItem(f, dt));
-    }
-  }
+  else for (const f of sortedRecent) l3.append(dashItem(f, el('span', f.mtime || '', 'f-date')));
   s3.append(h3, l3);
 
   secs.append(s1, s2, s3);
-  d.append(secs);
-
-  ui.$('r').replaceChildren(d);
+  ws.append(secs);
+  return ws;
 }
+
+/**
+ * @param {import('../core/dashboard-shell.mjs').DashShellState} state
+ * @param {import('../core/charts.mjs').PanelSpec[]} drawQueue
+ * @returns {{ say: string, html: string }}
+ */
+function defaultShellScreen(state, drawQueue) {
+  const topicRow = TOPICS.find(([k]) => k === state.topic) || TOPICS[0];
+  const vs = vsPreviousLabel(state);
+  const lensTag = state.lens === 'live' ? 'Live lens (LBF-133)' : 'Audit lens (LBF-132)';
+  const kpis = kpiStrip([
+    { l: `${topicRow[1]} status`, v: 'Shell ready', tip: `${topicRow[1]} measures land in ${lensTag}` },
+    { l: 'Active files', cur: ui.S.files.length, prev: null, f: F.n },
+  ], vs);
+  const pHtml = panel({
+    id: `shell-${state.lens}-${state.topic}`,
+    t: `${topicRow[1]} · ${state.lens === 'live' ? 'Live' : 'Audit'}`,
+    span: 12,
+    help: `inspect ${topicRow[1].toLowerCase()} in ${state.lens} mode; real measures attach via registerScreen().`,
+    now: state.lens === 'audit' ? state.topic : undefined,
+    html: `<div class="row"><span class="grow">Dashboard UI shell is active for <b>${esc(topicRow[1])}</b> (${esc(lensTag)}).</span><span class="mute">${esc(state.lens === 'live' ? state.win : state.per)}</span></div>`,
+    table: [['topic', 'lens', 'window'], [topicRow[1], state.lens, state.lens === 'live' ? state.win : state.per]],
+  }, drawQueue, { lens: state.lens });
+  return { say: `${topicRow[1]} shell ready (${lensTag}).`, html: kpis + pHtml };
+}
+
+function bindTooltip() {
+  if (tipBound || !document.body || !document.addEventListener) return;
+  tipBound = true;
+  let tip = document.getElementById('mon-tip');
+  if (!tip) {
+    tip = el('div', null);
+    tip.id = 'mon-tip';
+    tip.hidden = true;
+    document.body.append(tip);
+  }
+  const hide = () => { if (tip) tip.hidden = true; };
+  document.addEventListener('mouseover', (e) => {
+    const t = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target)?.closest?.('[data-tip]'));
+    if (!t || !tip) { hide(); return; }
+    tip.textContent = t.dataset.tip || '';
+    tip.hidden = false;
+  });
+  document.addEventListener('mousemove', (e) => {
+    if (!tip || tip.hidden) return;
+    const x = Math.min((window?.innerWidth || 1000) - (tip.offsetWidth || 160) - 8, e.clientX + 14);
+    const y = e.clientY + 18 + (tip.offsetHeight || 40) > (window?.innerHeight || 800) ? e.clientY - (tip.offsetHeight || 40) - 10 : e.clientY + 18;
+    tip.style.left = x + 'px';
+    tip.style.top = y + 'px';
+  });
+  document.addEventListener('focusin', (e) => {
+    const t = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target)?.closest?.('[data-tip]'));
+    if (!t || !tip) return;
+    const r = t.getBoundingClientRect();
+    tip.textContent = t.dataset.tip || '';
+    tip.hidden = false;
+    tip.style.left = Math.min((window?.innerWidth || 1000) - 330, r.left) + 'px';
+    tip.style.top = (r.bottom + 6) + 'px';
+  });
+  document.addEventListener('focusout', hide);
+}
+
+/**
+ * @param {HTMLElement} root
+ * @param {import('../core/charts.mjs').PanelSpec[]} drawQueue
+ */
+function renderCharts(root, drawQueue) {
+  stopChartResize?.();
+  stopChartResize = null;
+  /** @type {Map<string, number>} */
+  const lastW = new Map();
+  /** @type {Array<{ spec: import('../core/charts.mjs').PanelSpec, box: Element }>} */
+  const boxes = [];
+  /** @param {import('../core/charts.mjs').PanelSpec} spec @param {Element} box */
+  const drawBox = (spec, box) => {
+    if (!spec.draw) return;
+    const w = Math.max(240, Math.floor(box.clientWidth || 560));
+    if (lastW.get(spec.id) === w) return;
+    lastW.set(spec.id, w);
+    box.innerHTML = spec.draw(w);
+  };
+  for (const spec of drawQueue) {
+    if (!spec.draw) continue;
+    const box = root.querySelector(`[data-v="${spec.id}"]`);
+    if (!box) continue;
+    boxes.push({ spec, box });
+    drawBox(spec, box);
+  }
+  if (!boxes.length) return;
+  const redraw = () => {
+    for (const { spec, box } of boxes) drawBox(spec, box);
+  };
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(redraw);
+    for (const { box } of boxes) ro.observe(box);
+    stopChartResize = () => ro.disconnect();
+  } else if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('resize', redraw);
+    stopChartResize = () => window.removeEventListener('resize', redraw);
+  }
+}
+
+export function dash() {
+  bindTooltip();
+  const root = el('div', null, 'dash mon-shell');
+
+  const top = el('div', null, 'mon-top');
+  const lensSeg = el('div', null, 'seg lens');
+  lensSeg.id = 'mon-lens';
+  lensSeg.setAttribute('role', 'group');
+  lensSeg.setAttribute('aria-label', 'Lens');
+  for (const [k, label] of /** @type {const} */ ([['live', 'Live'], ['audit', 'Audit']])) {
+    const b = el('button', label);
+    b.setAttribute('type', 'button');
+    b.setAttribute('data-lens', k);
+    b.setAttribute('aria-pressed', String(shellState.lens === k));
+    b.onclick = () => {
+      shellState.lens = k;
+      const nextHash = formatDashHash(shellState.lens, shellState.topic);
+      if (typeof location !== 'undefined' && location.hash !== '#' + nextHash) {
+        location.hash = nextHash;
+      } else {
+        dash();
+      }
+    };
+    lensSeg.append(b);
+  }
+
+  const winSeg = el('div', null, 'seg');
+  winSeg.id = 'mon-wins';
+  winSeg.setAttribute('role', 'group');
+  winSeg.setAttribute('aria-label', shellState.lens === 'live' ? 'Window' : 'Period');
+  const choices = shellState.lens === 'live' ? LIVE_WINDOWS : AUDIT_PERIODS;
+  for (const [k, label] of choices) {
+    const active = (shellState.lens === 'live' ? shellState.win : shellState.per) === k;
+    const b = el('button', label);
+    b.setAttribute('type', 'button');
+    b.setAttribute('data-win', k);
+    b.setAttribute('aria-pressed', String(active));
+    b.onclick = () => {
+      if (shellState.lens === 'live') shellState.win = /** @type {LiveWindow} */ (k);
+      else shellState.per = /** @type {AuditPeriod} */ (k);
+      dash();
+    };
+    winSeg.append(b);
+  }
+
+  top.append(lensSeg, winSeg, el('span', null, 'spacer'));
+  if (ui.S.bank) top.append(el('span', ui.S.bank, 'mchip'));
+
+  const body = el('div', null, 'mon-body');
+  const rail = el('nav', null, 'mon-rail');
+  rail.id = 'mon-rail';
+  rail.setAttribute('aria-label', 'Topics');
+  for (const [k, label] of TOPICS) {
+    const a = el('a', null);
+    a.setAttribute('href', `#${formatDashHash(shellState.lens, k)}`);
+    a.setAttribute('data-topic', k);
+    if (shellState.topic === k) a.setAttribute('aria-current', 'page');
+    a.append(el('span', label, 'nm'));
+    a.onclick = (e) => {
+      e?.preventDefault?.();
+      shellState.topic = k;
+      const nextHash = formatDashHash(shellState.lens, k);
+      if (typeof location !== 'undefined' && location.hash !== '#' + nextHash) {
+        location.hash = nextHash;
+      } else {
+        dash();
+      }
+    };
+    rail.append(a);
+  }
+
+  const main = el('div', null, 'mon-main');
+  /** @type {import('../core/charts.mjs').PanelSpec[]} */
+  const drawQueue = [];
+  const custom = getScreen(shellState.lens, shellState.topic);
+  const screen = custom ? custom({ state: shellState, drawQueue }) : defaultShellScreen(shellState, drawQueue);
+  const topicLabel = (TOPICS.find(([k]) => k === shellState.topic) || TOPICS[0])[1];
+  const heading = shellState.lens === 'audit' && shellState.topic === 'overview' ? 'Report card' : topicLabel;
+
+  const head = el('div', null, 'mon-head');
+  head.append(el('h1', heading), el('span', screen.say, 'say'));
+  const grid = el('div', null, 'mon-grid');
+  grid.innerHTML = screen.html;
+
+  for (const tb of grid.querySelectorAll?.('button[data-tbl]') || []) {
+    /** @type {HTMLButtonElement} */ (tb).onclick = () => {
+      const pid = tb.getAttribute('data-tbl');
+      const pn = pid ? grid.querySelector(`#p-${pid}`) : null;
+      if (!pn) return;
+      const on = !pn.classList.contains('showtbl');
+      pn.classList.toggle('showtbl', on);
+      tb.setAttribute('aria-pressed', String(on));
+    };
+  }
+
+  main.append(head, grid);
+  if (shellState.lens === 'live' && shellState.topic === 'overview') {
+    main.append(workspaceSection());
+  }
+  body.append(rail, main);
+  root.append(top, body);
+
+  ui.$('r').replaceChildren(root);
+  renderCharts(root, drawQueue);
+}
+
+export { lineChart, barChart, segBars };

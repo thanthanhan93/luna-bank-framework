@@ -20,6 +20,9 @@ const BY_LAYER = nullable({ rule: 'number', skill: 'number' });
 
 /** @typedef {Record<string, any>} AuditRow */
 
+/** @param {AuditRow} r */
+const dayOf = r => (typeof r.at === 'string' && r.at.length >= 10 ? r.at.slice(0, 10) : '');
+
 export const KIND_TABLE = Object.freeze({
   'curate-run': {
     name: 'curate-run', v: 3, key: /** @param {AuditRow} r */ r => `${r.run}|${r.state}`,
@@ -50,7 +53,7 @@ export const KIND_TABLE = Object.freeze({
     fields: { 1: { platform: 'string', sessions: 'number' } },
   },
   'context-size': {
-    name: 'context-size', v: 1, key: /** @param {AuditRow} r */ r => `${r.week}|${r.scope}`,
+    name: 'context-size', v: 1, key: /** @param {AuditRow} r */ r => (dayOf(r) ? `${r.week}|${dayOf(r)}|${r.scope}` : `${r.week}|${r.scope}`),
     fields: { 1: { scope: 'string', rules: 'number', works: 'number', index: 'number', lines: 'number', skills: 'number', '?total': 'number', session: 'number', warn: 'number' } },
   },
   'session-cost': {
@@ -69,7 +72,7 @@ export const KIND_TABLE = Object.freeze({
     fields: { 1: { platform: 'string', session: 'string', project: 'string', searches: { calls: 'number', known: 'number', zero: 'number' }, reads: 'array' } },
   },
   snapshot: {
-    name: 'snapshot', v: 1, key: /** @param {AuditRow} r */ r => (r.partial ? `${r.week}|partial` : r.week),
+    name: 'snapshot', v: 1, key: /** @param {AuditRow} r */ r => { const d = dayOf(r), base = d ? `${r.week}|${d}` : r.week; return r.partial ? `${base}|partial` : base; },
     fields: { 1: { '?partial': 'boolean' } },
   },
   'orca-run': {
@@ -89,7 +92,7 @@ export const KIND_TABLE = Object.freeze({
     fields: { 1: { session: 'string', role: 'string' } },
   },
   'rule-skill-stock': {
-    name: 'rule-skill-stock', v: 1, key: /** @param {AuditRow} r */ r => `${r.week}|${r.scope}`,
+    name: 'rule-skill-stock', v: 1, key: /** @param {AuditRow} r */ r => (dayOf(r) ? `${r.week}|${dayOf(r)}|${r.scope}` : `${r.week}|${r.scope}`),
     fields: { 1: {
       scope: 'string',
       ruleCount: 'number',
@@ -101,7 +104,7 @@ export const KIND_TABLE = Object.freeze({
   },
   'role-invariants': {
     name: 'role-invariants', v: 1,
-    key: /** @param {AuditRow} r */ r => (r.invariant ? `${r.role}|${r.cli}|${r.session}|${r.invariant}|${r.evidence ?? 0}` : `${r.role}|${r.cli}|${r.session}|checked`),
+    key: /** @param {AuditRow} r */ r => (r.invariant ? `${r.week}|${r.role}|${r.cli}|${r.session}|${r.invariant}|${r.evidence ?? 0}` : `${r.week}|${r.role}|${r.cli}|${r.session}|checked`),
     fields: { 1: {
       role: 'string',
       cli: 'string',

@@ -1,7 +1,7 @@
 // Collector for kind `orca-run`: one row per ended Orca run from first dispatch to PR merge, backlog drop or backlog done. Used by: bin/feature/audit/collectors.mjs.
 import { existsSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
-import { actionLedgerDir, readActions } from '../../../entity/action-ledger.mjs';
+import { actionLedgerDir, isPrMerge, parsePrMerge, readActions } from '../../../entity/action-ledger.mjs';
 import { isoWeek } from '../../../entity/audit-history.mjs';
 import { KIND_TABLE } from '../../../entity/audit-kinds.mjs';
 import { projectList } from '../../../entity/project.mjs';
@@ -14,7 +14,6 @@ import { agyDir, userMessagesBySession as agyUserMessages } from '../../../sourc
 import { recentTranscripts } from '../../../source/claude.mjs';
 import { userMessagesBySession as opencodeUserMessages } from '../../../source/opencode.mjs';
 
-const PR_MERGE_RE = /^PR\s+(\d+)\b/i;
 const ORCA_AUTO_PROMPT_RE = /^\s*(?:<USER_REQUEST>\s*)?(?:You have \d+ orchestration messages?\b|You are working inside Orca, a multi-agent IDE\.\s+You are a dispatched worker\.)/i;
 
 /** @param {unknown} content */
@@ -22,14 +21,6 @@ const messageText = content => (typeof content === 'string'
   ? content
   : Array.isArray(content) ? content.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n') : '');
 
-/** @param {unknown} detail */
-const parsePr = detail => {
-  const m = String(detail ?? '').trim().match(PR_MERGE_RE);
-  return m ? Number(m[1]) : null;
-};
-
-/** @param {Record<string, unknown>} e */
-const isPrMerge = e => e.action === 'merge' && parsePr(e.detail) !== null;
 /** @param {Record<string, unknown>} e */
 const isRunEnd = e => isPrMerge(e) || e.action === 'backlog:drop' || e.action === 'backlog:done';
 
@@ -64,7 +55,7 @@ function endedRunsForProject(project, bank) {
     runs.push({
       project, item, lead: handoff.actor || '?', cli: handoff.cli || '?',
       handoffAt: handoff.t, endedAt: endEv.t, end,
-      pr: end === 'merge' ? parsePr(endEv.detail) : null,
+      pr: end === 'merge' ? parsePrMerge(endEv.detail) : null,
       sessions, dispatcherSession, handoffMs, endedMs,
     });
   }

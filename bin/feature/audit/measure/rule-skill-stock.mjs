@@ -8,9 +8,15 @@ const emitScope = (scope, r) => [
   { suffix: `${scope}.skill-count`, value: r.skillCount, n: 1, unit: 'count' },
 ];
 
-/** @param {{ 'rule-skill-stock': { scope: string, ruleTokens: number, skillDescTokens: number, skillBodyTokens: number, ruleCount: number, skillCount: number }[] }} rows */
+/** @param {{ 'rule-skill-stock': { scope: string, ruleTokens: number, skillDescTokens: number, skillBodyTokens: number, ruleCount: number, skillCount: number, at?: string }[] }} rows */
 function compute(rows) {
-  const list = [...rows['rule-skill-stock']].sort((a, b) => a.scope.localeCompare(b.scope));
+  /** @type {Map<string, { scope: string, ruleTokens: number, skillDescTokens: number, skillBodyTokens: number, ruleCount: number, skillCount: number, at?: string }>} */
+  const best = new Map();
+  for (const r of rows['rule-skill-stock']) {
+    const prev = best.get(r.scope);
+    if (!prev || String(r.at ?? '') >= String(prev.at ?? '')) best.set(r.scope, r);
+  }
+  const list = [...best.values()].sort((a, b) => a.scope.localeCompare(b.scope));
   if (!list.length) return [];
   const total = { ruleTokens: 0, skillDescTokens: 0, skillBodyTokens: 0, ruleCount: 0, skillCount: 0 };
   for (const r of list) {

@@ -1,4 +1,4 @@
-<!doctype html><html lang=en data-theme=indigo><meta charset=utf-8><title>Memory bank</title>
+<!doctype html><html lang=en data-theme=indigo><meta charset=utf-8><title>Memory bank</title><link rel=icon href="data:,">
 <link rel=stylesheet href="/ui/styles/themes.css">
 <link rel=stylesheet href="/ui/styles/base.css">
 <link rel=stylesheet href="/ui/styles/controls.css">
@@ -22,6 +22,10 @@
     <button type="button" id="measures-btn" style="display:none" title="Audit measures dashboard (opens in a new tab)">Measures</button>
     <button type="button" id="guide-btn" title="Behavior guide (opens in a new tab)">Guide</button>
   </nav>
+  <button type="button" class="status freshness" id="freshness-chip" title="Last audit snapshot and background curate run">
+    <span class="dot" id="freshness-dot"></span>
+    <span id="freshness-text">snap — · curate —</span>
+  </button>
   <div class="status" id="status-chip" title="Replaces Refresh, dirty and ahead badges. Auto-reloads on tab focus.">
     <span class="dot" id="status-dot"></span>
     <span id="status-text">loading...</span>
