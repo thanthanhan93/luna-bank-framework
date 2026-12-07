@@ -18,6 +18,7 @@ process.env.SA_ROUTER_DB = join(tmp(), 'absent.sqlite');
 process.env.BANK_OPENCODE_DB = join(tmp(), 'absent.db');
 process.env.BANK_AGY_BIN = join(tmp(), 'absent-agy');
 process.env.BANK_AGY_DIR = join(tmp(), 'absent-agy');
+process.env.BANK_AUDIT_BG_SNAPSHOT = 'on';
 const mkBank = () => { const b = tmp(); mkdirSync(join(b, 'work', 'p'), { recursive: true }); return b; };
 const put = (/** @type {string} */ b, /** @type {string} */ rel, /** @type {unknown} */ s) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, typeof s === 'string' ? s : JSON.stringify(s)); };
 const RUN = '20261020-101010-p';
@@ -472,6 +473,25 @@ test('audit snapshot: BANK_BG=1 exits 0 without writing audit/history.jsonl; wit
   const rFg = snap(b);
   assert.equal(rFg.status, 0, rFg.stderr);
   assert.equal(existsSync(join(b, HISTORY_REL)), true);
+});
+
+test('audit snapshot --due --bg: audit.bg_snapshot off starts no snapshot; a foreground snapshot still runs', async () => {
+  const { auditMain } = await import('./audit-snapshot.mjs');
+  const b = mkBank();
+  put(b, join(runDir(), 'committed.txt'), 'abc\n');
+  let spawns = 0;
+  const stubSpawn = () => { spawns++; return { on() {}, unref() {} }; };
+  process.env.BANK_AUDIT_BG_SNAPSHOT = 'off';
+  try {
+    assert.equal(await auditMain(['snapshot', '--due', '--bg'], { bank: b, spawnFn: /** @type {any} */ (stubSpawn) }), 0);
+    assert.equal(spawns, 0);
+    assert.equal(existsSync(join(b, HISTORY_REL)), false);
+  } finally {
+    process.env.BANK_AUDIT_BG_SNAPSHOT = 'on';
+  }
+  const fg = snap(b);
+  assert.equal(fg.status, 0, fg.stderr);
+  assert.equal(rows(b, 'snapshot').length, 1);
 });
 
 test('audit snapshot --bg: reviewer bot home skips without handle; dispatcher bot home spawns', async () => {

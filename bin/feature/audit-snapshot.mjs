@@ -75,6 +75,7 @@ export async function auditMain([sub, ...args], { bank = BANK, spawnFn = spawn }
   const due = args.includes('--due'), bg = args.includes('--bg');
   if (!existsSync(bank)) { if (!bg) console.error(`bank: audit: no bank at ${bank}`); return bg ? 0 : 1; }
   if (bg) {
+    if (cfg('audit.bg_snapshot') !== 'on') return 0;
     try {
       if ((await resolveSessionRole({ bank, logMiss: false, source: 'audit' })).mode === 'worker') return 0;
       if (!due || isDue(bank)) {
