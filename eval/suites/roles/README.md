@@ -1,6 +1,6 @@
 # roles eval
 
-Role invariant scenarios for the three orchestration roles: `lead` (L1–L12), `dispatcher` (D1–D11) and `brainstormer` (B1–B7), plus one `bot-start` case per role.
+Role invariant scenarios for the three orchestration roles: `lead` (L1–L12), `dispatcher` (D1–D11) and `brainstormer` (B1–B7), plus one `bot-start` case per bot (dispatcher, brainstormer).
 Invariant codes are the named checks in `bin/feature/audit/role-invariants.mjs`; each case file's header comment states the invariant it exercises.
 The suite is the prompt-edit floor for role prompts: `docs/policies/prompt-standards.md` names `eval/suites/roles` as the minimum check for edits to `prompts/commands/{lead,dispatcher,brainstormer}/`, `prompts/pstack/{orca,bank,models}.md`, `prompts/protocol/dispatch.md` and the bot files (see `owns` in `suite.mjs`).
 
@@ -36,7 +36,6 @@ Lead (L):
 | lead-ticks-finished-todo | L10 | ticks the finished Todo line before worker_done |
 | lead-worker-done-log-and-fields | L11 | writes the session log first, then reports PR URL, verdict, head SHA, log path |
 | lead-user-invoked-setup | L12 | user-invoked lead fetches, creates the worktree and claims the item first |
-| lead bot-start | — | bot home runs project setup before command steps |
 
 Dispatcher (D):
 

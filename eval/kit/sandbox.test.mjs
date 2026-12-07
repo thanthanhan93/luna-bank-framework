@@ -161,7 +161,6 @@ test('cleanup does not throw on persistent failure and renames dir aside', () =>
         },
         rename: (from, to) => {
           renamedTo = to;
-          // Use real renameSync via fs? Test just verifies rename fallback is invoked and doesn't throw.
           assert.equal(from, originalRoot);
         },
       });
