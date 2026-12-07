@@ -55,7 +55,7 @@ export function measurePrecision({
   if (!verify) return { bar: PRECISION_BAR, summary: summarizeSamples(samples), verification: null };
 
   const neededIds = new Set(samples.map(s => s.sessionId));
-  /** @type {Map<string, { role: string, hits: Set<string> }>} */
+  /** @type {Map<string, { role: string | null, hits: Set<string> }>} */
   const hitsBySession = new Map();
   /** @type {Record<string, number>} */
   const liveTotals = {};
@@ -78,7 +78,7 @@ export function measurePrecision({
   const verifiedSamples = [];
   /** @type {Array<{ invariant: string, sessionId: string, evidence: number }>} */
   const missingSessions = [];
-  /** @type {Array<{ invariant: string, sessionId: string, expectedRole: string, actualRole: string }>} */
+  /** @type {Array<{ invariant: string, sessionId: string, expectedRole: string, actualRole: string | null }>} */
   const roleMismatches = [];
   /** @type {Array<{ invariant: string, sessionId: string, evidence: number }>} */
   const unmatched = [];

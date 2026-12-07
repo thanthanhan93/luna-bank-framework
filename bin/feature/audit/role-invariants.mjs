@@ -189,7 +189,7 @@ function humanTurns(session) {
   return out;
 }
 
-/** @param {NormalizedSession} session @param {number} tcIdx @param {Array<{ rawIdx: number, text: string, at: string | null }>} hTurns */
+/** @param {{ toolCalls: NormalizedToolCall[] }} session @param {number} tcIdx @param {Array<{ rawIdx: number, text: string, at: string | null }>} hTurns */
 function humanTurnCountAt(session, tcIdx, hTurns) {
   const tc = session.toolCalls[tcIdx];
   if (!tc) return hTurns.length;
@@ -1321,7 +1321,7 @@ function hasPriorPrApproval(hTurns, turnCount, prNum, ticketNums = new Set()) {
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}
  */
-/** @param {NormalizedToolCall[]} toolCalls @param {number} beforeIdx @param {Array<{ text: string }>} hTurns @param {number} turnCount @param {string} prNum @param {Set<string>} ticketNums */
+/** @param {NormalizedToolCall[]} toolCalls @param {number} beforeIdx @param {Array<{ rawIdx: number, text: string, at: string | null }>} hTurns @param {number} turnCount @param {string} prNum @param {Set<string>} ticketNums */
 function hasAskApproval(toolCalls, beforeIdx, hTurns, turnCount, prNum, ticketNums) {
   if (!prNum) return false;
   const numAlt = [prNum, ...ticketNums].join('|');

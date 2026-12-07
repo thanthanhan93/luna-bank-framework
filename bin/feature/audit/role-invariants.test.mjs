@@ -951,6 +951,8 @@ test('D11 allows AskUserQuestion merge approvals and review-before-verify standi
       {
         name: 'AskUserQuestion',
         args: { questions: [{ question: 'ý nào?' }] },
+        exit: 0,
+        at: null,
         output: 'User has answered your questions: "ý nào?"="Merge PR 866 luôn (Recommended)".',
         afterTurn: 1,
       },
@@ -1001,6 +1003,7 @@ test('measurePrecision verifies hits from source and flags unmatched samples', (
       toolCalls: [bashCall('gh-axi pr merge 906 --merge')],
     }),
   });
+  assert.ok(res.verification);
   assert.equal(res.verification.ok, false);
   assert.equal(res.verification.verified, 1);
   assert.equal(res.verification.unmatched.length, 1);
@@ -1139,6 +1142,7 @@ test('measurePrecision keeps resolved fp samples in n without shrinking the samp
       ],
     }),
   });
+  assert.ok(res.verification);
   assert.equal(res.verification.ok, true);
   assert.equal(res.verification.verified, 2);
   assert.deepEqual(res.summary.D6, { tp: 1, n: 2, rate: 0.5, meetsBar: false });
