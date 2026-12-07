@@ -21,8 +21,8 @@ The owner often breaks CLI adapter code (claude, opencode, agy) and has no monit
 - **Pulse / system map dropped;** Overview kept as the highlights screen.
 - **Cost on Live stays visible,** drawn as planned until live cost data (G1) exists.
 - **Tasks Live is a race track by phase,** loops drawn as marks inside phase cells; the per-item time swimlane opens in a drawer.
-- **Dropped measures:** the 4 judge measures (`verified-body-complete`, `consistency-run-kind-share`, `unwanted-stop-or-workaround-share`, `autonomy-turn-class-share`), `tokens-by-role-week`, `knowledge-summary-defects-share`, `curate-finding-share-by-kind`.
-- **Every other measure stays:** 51 of the 58 in `tools/audit-dashboard/collect.mjs`. Mock v9 draws 45 of them; `guard-pass-fail-and-top-5`, `recorded-mistakes`, `corrects-lines-per-month`, `orchestrate-prompt-bytes`, `curate-omissions-per-run` and `curate-usd-per-kept-item` get their card or KPI tile in the Audit lens item.
+- **Dropped measures:** the 4 judge measures (`verified-body-complete`, `consistency-run-kind-share`, `unwanted-stop-or-workaround-share`, `autonomy-turn-class-share`), `tokens-by-role-week`, `knowledge-summary-defects-share`, `curate-finding-share-by-kind` (owner 2026-12-07); `guard-pass-fail-and-top-5`, `recorded-mistakes`, `corrects-lines-per-month` (owner 2026-12-08, see Rejected).
+- **Every other measure stays:** 48 of the 58 in `tools/audit-dashboard/collect.mjs`. Mock v9 draws 45 of them; the Audit lens item adds `orchestrate-prompt-bytes` (Bank KPI tile beside Session-start context), `curate-omissions-per-run` (Curate card) and `curate-usd-per-kept-item` (Curate KPI tile).
 - **Background runs keep their hook triggers:** audit snapshot runs no model; curate-bg keeps its hook and gate (owner 2026-12-07); bank ui shows the last run of each and offers Run now when one is missed.
 
 ## Design by topic
@@ -50,6 +50,7 @@ Measured on 2026-12-07, inputs for new panels:
 - `backlog-throughput-and-merge-time` counts every ledger `merge`, including `merge origin/main` (242 vs 122 real merges in W49): `bin/feature/audit/measure/backlog-throughput-and-merge-time.mjs:23`.
 - `curate-usd-burned` sums failed runs only; rename to money lost on failed runs: `curate-usd-burned.mjs:1`.
 - `curate-accept-share` and `curate-usd-per-kept-item` use all history: `curate-accept-share.mjs:32`.
+- `curate-omissions-per-run` uses the last 30 runs, not a period: `curate-omissions-per-run.mjs:20`.
 - `orchestrate-usd-per-run` headlines the running week (reviewer finding, not yet verified).
 - Silent exits count running dispatches: `unit-minutes-by-role.mjs:10-31`.
 - `role-invariants` writes the open week; its row key has no week: `audit-kinds.mjs:104`.
@@ -66,7 +67,7 @@ LBF-120 is the parent; each child lands its own PR (backlog `work/luna-bank-fram
 | Item | Scope | Waits on |
 |---|---|---|
 | LBF-124 Background run triggers and freshness | Daily snapshot from hooks, partial-row check, curate-bg hook kept, freshness chip, missed-run Needs-you line and Run now | none |
-| LBF-130 Audit measure defects fix | The data defects above, judge off, dropped measures removed | none |
+| LBF-130 Audit measure defects fix | The data defects above, judge off, the 10 dropped measures removed | none |
 | LBF-131 Dashboard UI shell | Lens switch, rail, windows, KPI strip, chart engine, (i) popovers, per the standard | none |
 | LBF-132 Audit lens in shell | Every kept measure in its topic, Bank and Curate breakdowns, Report card | LBF-130, LBF-131 |
 | LBF-133 Live lens existing data | Overview, Tasks, Workers, Rules, Bank, Curate on data written today | LBF-131 |
@@ -81,6 +82,8 @@ LBF-120 is the parent; each child lands its own PR (backlog `work/luna-bank-fram
 - **Pulse / system map:** carried no decision (owner 2026-12-07).
 - **Time-axis swimlane as the main Tasks view:** items run for days, a time axis compresses them; it stays in the item drawer.
 - **LLM-as-judge measures:** cost without matching value (owner 2026-12-07).
+- **`guard-pass-fail-and-top-5`:** its pass/fail reads the guard signal `result` field, which no guard writes (0 of 839,810 signals in the bank cache, 2026-12-07); its top 5 repeats the Rules per-guard fires, blocks and injects table (owner 2026-12-08).
+- **`recorded-mistakes`, `corrects-lines-per-month`:** a count of logged `Failures:`/`Lessons:` or `CORRECTS` lines rises with diligence as much as with mistakes, so it has no good direction; `CORRECTS` lines are too sparse to trend (owner 2026-12-08).
 
 ADR: not needed now; the decisions are reversible UI and measure choices recorded here and in the standard.
 
