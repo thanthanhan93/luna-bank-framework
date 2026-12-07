@@ -18,7 +18,7 @@ export const claimKey = () => branch() || null;
 export const worktreeBranch = dir => /\/\.worktrees\/([^/]+)/.exec(dir || '')?.[1] || '';
 
 /**
- * @typedef {{ pr?: number | null, prState?: string | null, base?: string, at?: string, ghOk?: boolean }} SyncCacheEntry
+ * @typedef {{ pr?: number | null, prState?: string | null, base?: string, at?: string, ghOk?: boolean, ci?: { state: string, pushAt?: string | null, greenAt?: string | null, at?: string } }} SyncCacheEntry
  * @typedef {{ branch: string, checkout: string, linked: string }} BacklogLink
  * @typedef {{ path: string, branch: string, main: boolean, commitMs: number }} WorktreeInfo
  * @typedef {{ id: string, key?: string, title: string, todos: string[], todoDone: number, todoTotal: number, owner: string, intent: string, parent: string | null, body: string, kind: string, status: string, assignee: string, waitsOn: string, dispatch: string, idle: number | null, idleTier: string, checkout: string, linked: string, done?: boolean, state?: string, reason?: string, flags?: string[], drift?: string, pr?: number | null, cachedAt?: string }} BacklogItem
