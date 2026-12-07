@@ -463,6 +463,21 @@ export function renderOrchestrateTab(views, curWeek) {
     ? `<div class="note">${t('Số vòng review mỗi item', 'Review rounds per item')}: p50=<b>${revMed ?? '-'}</b> · p95=<b>${revP95 ?? '-'}</b></div>`
     : '';
   const reviewFirstPassPanel = renderTrendOrTile(revView, curWeek, { kind: 'line', extraBody: revExtra });
+  const revKindView = byId.get('reviewer-findings-by-kind');
+  const revKindBars = revKindView.latestRows
+    .filter(r => !r.id.slice(revKindView.id.length + 1).startsWith('cli.'))
+    .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+  const revKindMax = Math.max(...revKindBars.map(r => r.value ?? 0), 0.1);
+  const revKindExtra = revKindBars.length
+    ? renderHBars(revKindBars.map((r, i) => ({
+        label: esc(r.id.slice(revKindView.id.length + 1)),
+        pct: ((r.value ?? 0) / revKindMax) * 100,
+        color: PALETTE[i % PALETTE.length],
+        val: (r.value ?? 0).toFixed(2),
+        sub: `n=${r.n ?? 0}`,
+      })))
+    : '';
+  const reviewerFindingsPanel = renderTrendOrTile(revKindView, curWeek, { kind: 'bar', wide: true, extraBody: revKindExtra });
   const roleMapPanel = renderTrendOrTile(byId.get('role-map-misses-per-week'), curWeek, { kind: 'bar', wide: true });
   const riView = byId.get('role-invariants');
   const riPrefix = `${riView.id}.`;
@@ -508,7 +523,7 @@ export function renderOrchestrateTab(views, curWeek) {
   const adapterFixPanel = renderTrendOrTile(byId.get('adapter-fix-commit-rate'), curWeek, { kind: 'line' });
 
   return `<section class="tab" id="orchestrate">
-    <div class="thead"><div><h2 class="tt">Orchestrate</h2><p class="tq">${t('Tốc độ bàn giao PR, chi phí mỗi run, tải điều hướng của owner, chất lượng đầu ra và định tuyến worker.', 'PR delivery speed, cost per run, owner steering load, output quality and worker routing.')}</p></div><div class="tm"><span class="chip">${t('5 nhóm · 18 chỉ số', '5 groups · 18 measures')}</span></div></div>
+    <div class="thead"><div><h2 class="tt">Orchestrate</h2><p class="tq">${t('Tốc độ bàn giao PR, chi phí mỗi run, tải điều hướng của owner, chất lượng đầu ra và định tuyến worker.', 'PR delivery speed, cost per run, owner steering load, output quality and worker routing.')}</p></div><div class="tm"><span class="chip">${t('5 nhóm · 19 chỉ số', '5 groups · 19 measures')}</span></div></div>
     <div class="grp"><span class="num">1</span><h3>${t('Tốc độ bàn giao & luồng backlog', 'Delivery speed & backlog flow')}</h3><span class="gd">${t('Thời gian từ handoff đến merge và thông lượng backlog mỗi tuần', 'Handoff-to-merge time and weekly backlog throughput')}</span></div>
     ${handoffPanel}${bklPanel}
     <div class="two">${unitMinPanel}${silentPanel}</div>
@@ -521,6 +536,7 @@ export function renderOrchestrateTab(views, curWeek) {
     <div class="grp"><span class="num">4</span><h3>${t('Chất lượng đầu ra', 'Output quality')}</h3><span class="gd">${t('Duyệt review lượt đầu, merge sạch không phải sửa lại và tỉ lệ fix PR', 'First-pass review approval, clean merges without rework and fix-PR ratio')}</span></div>
     <div class="two">${reviewFirstPassPanel}${noReworkPanel}</div>
     ${fixPrsMergedPanel}
+    ${reviewerFindingsPanel}
     <div class="grp"><span class="num">5</span><h3>${t('Định tuyến worker & độ tin cậy', 'Worker routing & reliability')}</h3><span class="gd">${t('Số lần lệch role-map, vi phạm invariant theo role, độ trễ hook và tỉ lệ commit sửa adapter', 'Role-map misses, per-role invariant violations, hook latency and adapter fix-commit rate')}</span></div>
     ${roleMapPanel}
     ${roleInvariantsPanel}

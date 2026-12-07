@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { branch, project } from '../infra/git.mjs';
 import { orcaJson } from '../infra/orca.mjs';
-import { appendAction, readActions } from '../entity/action-ledger.mjs';
+import { appendAction, FINDING_KINDS, readActions } from '../entity/action-ledger.mjs';
 import { bdir, claimedBy } from '../entity/backlog.mjs';
 import { ROLES, isValidHandle, orcaTerminalHandle, readRoleEntry, roleMode, writeRoleEntry, writeSpawningMarker } from '../entity/role-map.mjs';
 import { hasFlag, readFlag, splitCommandSegments } from '../infra/shell-parse.mjs';
@@ -22,7 +22,8 @@ const VERDICT_MAP = {
   PASS: 'APPROVE',
   ISSUES: 'CHANGES',
 };
-const SEVERITY_TAG_RE = /(?:^|[\s*])\[(critical|high|medium|low|nit)\](?=[\s*:]|$)/gi;
+const FINDING_KIND_SET = new Set(/** @type {readonly string[]} */ (FINDING_KINDS));
+const SEVERITY_TAG_RE = /(?:^|[\s*])\[(critical|high|medium|low|nit)\](?:[ \t]*\[([^\s\]]+)\])?(?=[\s*:]|$)/gi;
 
 const readStdin = () => {
   try { return process.stdin.isTTY ? '' : readFileSync(0, 'utf8'); } catch { return ''; }
@@ -61,9 +62,14 @@ export function parseReportFields(text) {
   const verdict = Object.hasOwn(VERDICT_MAP, verdictToken) ? VERDICT_MAP[/** @type {keyof typeof VERDICT_MAP} */ (verdictToken)] : null;
   /** @type {Record<string, number>} */
   const findings = {};
+  /** @type {Record<string, number>} */
+  const findingsByKind = {};
   for (const m of s.matchAll(SEVERITY_TAG_RE)) {
     const sev = m[1].toLowerCase();
     findings[sev] = (findings[sev] || 0) + 1;
+    const rawKind = m[2] ? m[2].toLowerCase() : '';
+    const kind = FINDING_KIND_SET.has(rawKind) ? rawKind : 'other';
+    findingsByKind[kind] = (findingsByKind[kind] || 0) + 1;
   }
   return {
     commit: commitMatch ? commitMatch[1] : null,
@@ -72,6 +78,7 @@ export function parseReportFields(text) {
     verdict_raw: verdict === null ? verdictRaw : null,
     range: reviewedMatch ? reviewedMatch[1] : null,
     findings: Object.keys(findings).length ? findings : null,
+    findings_by_kind: Object.keys(findingsByKind).length ? findingsByKind : null,
   };
 }
 
@@ -372,6 +379,7 @@ function handleOrcaWorkerDone(tokens, event, { bank, cwd, env, cli }) {
           ...(report.verdict === null && report.verdict_raw ? { verdict_raw: report.verdict_raw } : {}),
           range: report.range,
           findings: report.findings,
+          findings_by_kind: report.findings_by_kind,
         },
       },
       { bank, cwd, env },
@@ -471,6 +479,7 @@ function handleSubagentStop(event, { bank, cwd, env, cli }) {
           ...(report.verdict === null && report.verdict_raw ? { verdict_raw: report.verdict_raw } : {}),
           range: report.range,
           findings: report.findings,
+          findings_by_kind: report.findings_by_kind,
         },
       },
       { bank, cwd, env },

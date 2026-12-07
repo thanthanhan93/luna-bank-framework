@@ -50,6 +50,8 @@ export const actionLedgerFile = (proj, now = new Date(), bank = BANK) => {
 
 const PR_MERGE_RE = /^PR\s+(\d+)\b/i;
 
+export const FINDING_KINDS = Object.freeze(['spec', 'bug', 'silent-failure', 'test', 'inventory', 'standards', 'docs']);
+
 /** @param {unknown} detail */
 export function parsePrMerge(detail) {
   const m = String(detail ?? '').trim().match(PR_MERGE_RE);
