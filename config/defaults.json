@@ -2,6 +2,7 @@
  "audit": {
   "snapshot_days": { "default": 7, "env": "BANK_AUDIT_SNAPSHOT_DAYS" },
   "bg_snapshot": { "default": "off", "env": "BANK_AUDIT_BG_SNAPSHOT" },
+  "judge_enabled": { "default": "off", "env": "BANK_AUDIT_JUDGE_ENABLED" },
   "agy_price_table": {
    "default": "[{\"pattern\":\"gemini-4-hydrogen*\",\"input\":1.5,\"output\":7.5,\"cached\":0.075},{\"pattern\":\"gemini-4-*\",\"input\":2,\"output\":10,\"cached\":0.1},{\"pattern\":\"gemini-3.8-flash*\",\"input\":1.5,\"output\":7.5,\"cached\":0.15}]",
    "env": "BANK_AUDIT_AGY_PRICE_TABLE"
