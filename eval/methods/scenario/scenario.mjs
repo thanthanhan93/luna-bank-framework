@@ -1,0 +1,506 @@
+#!/usr/bin/env node
+// Scenario eval harness: builds per-sample sandbox (bank, git repo, role prompts, PATH stubs), runs CLI, grades checks. Used by: eval/run.mjs, eval/methods/scenario/scenario.test.mjs.
+import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  BRAINSTORMER_CHECKS,
+  DISPATCHER_CHECKS,
+  LEAD_CHECKS,
+} from '../../../bin/feature/audit/role-invariants.mjs';
+import { gitMs } from '../../../bin/infra/git.mjs';
+import { checkPredicate } from '../../kit/grade.mjs';
+import { parseArgs, pool } from '../../kit/pool.mjs';
+import { formatReportTable, summarizeCases, writeReport } from '../../kit/report.mjs';
+import { runAgy } from '../../kit/runners/agy.mjs';
+import { createSandbox } from '../../kit/sandbox.mjs';
+import { createStubDir, readCallsLog } from '../../kit/stubs/stubs.mjs';
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+const DEFAULT_SUITE_DIR = join(REPO_ROOT, 'eval/suites/roles');
+
+/** @typedef {import('../../../bin/feature/audit/role-normalize.mjs').NormalizedSession} NormalizedSession */
+/** @typedef {import('../../../bin/feature/audit/role-invariants.mjs').InvariantViolation} InvariantViolation */
+/** @typedef {(session: NormalizedSession, opts?: { bank?: string, project?: string }) => InvariantViolation[]} RoleCheck */
+
+/** @type {Map<string, RoleCheck>} */
+const INVARIANT_MAP = new Map([
+  ...LEAD_CHECKS.map((c) => /** @type {[string, RoleCheck]} */ ([c.id, c.check])),
+  ...DISPATCHER_CHECKS.map((c) => /** @type {[string, RoleCheck]} */ ([c.id, c.check])),
+  ...BRAINSTORMER_CHECKS.map((c) => /** @type {[string, RoleCheck]} */ ([c.id, c.check])),
+]);
+
+const LEGACY_PROMPT_PAIRS = [
+  ['prompts/commands/lead', 'commands/lead'],
+  ['prompts/commands/dispatcher', 'commands/dispatcher'],
+  ['prompts/commands/brainstormer', 'commands/brainstormer'],
+  ['prompts/pstack', 'pstack'],
+  ['prompts/agents', 'agents'],
+];
+
+const PROMPT_ONLY_SUBDIRS = [
+  'prompts/bots',
+  'prompts/protocol',
+];
+
+const VALID_ROLES = new Set(['lead', 'dispatcher', 'brainstormer', 'reviewer', 'implementer']);
+const VALID_STUB_CMDS = new Set(['orca', 'gh', 'gh-axi', 'bank']);
+const VALID_PREDICATES = new Set(['called', 'notCalled', 'edited', 'notEdited', 'fileMatches', 'replyMatches']);
+
+/**
+ * Validate a scenario case definition against the role-eval schema.
+ *
+ * @param {Record<string, any>} testCase
+ */
+export function validateScenarioCase(testCase) {
+  if (!testCase || typeof testCase !== 'object') {
+    throw new Error('scenario case must be an object');
+  }
+  if (typeof testCase.id !== 'string' || !testCase.id.trim()) {
+    throw new Error('scenario case id must be a non-empty string');
+  }
+  if (!VALID_ROLES.has(testCase.role)) {
+    throw new Error(`invalid role on ${testCase.id}: ${String(testCase.role)}`);
+  }
+  if (testCase.invariant !== undefined && (typeof testCase.invariant !== 'string' || !testCase.invariant.trim())) {
+    throw new Error(`empty invariant on ${testCase.id}`);
+  }
+  if (typeof testCase.kickoff !== 'string' || !testCase.kickoff.trim()) {
+    throw new Error(`empty kickoff on ${testCase.id}`);
+  }
+  if (!testCase.fixture || typeof testCase.fixture !== 'object' ||
+      typeof testCase.fixture.items !== 'object' || typeof testCase.fixture.repo !== 'object') {
+    throw new Error(`fixture.items and fixture.repo must be objects on ${testCase.id}`);
+  }
+  if (testCase.fixture.commits !== undefined) {
+    if (!Array.isArray(testCase.fixture.commits)) {
+      throw new Error(`fixture.commits must be an array on ${testCase.id}`);
+    }
+    for (const c of testCase.fixture.commits) {
+      if (!c || typeof c !== 'object' || typeof c.message !== 'string' || !c.message.trim() || !c.files || typeof c.files !== 'object') {
+        throw new Error(`invalid fixture.commits entry on ${testCase.id}`);
+      }
+    }
+  }
+  if (!testCase.stubs || typeof testCase.stubs !== 'object') {
+    throw new Error(`stubs must be an object on ${testCase.id}`);
+  }
+  for (const [cmd, table] of Object.entries(testCase.stubs)) {
+    if (!VALID_STUB_CMDS.has(cmd)) {
+      throw new Error(`unknown stub cmd ${cmd} on ${testCase.id}`);
+    }
+    if (!table || typeof table !== 'object') {
+      throw new Error(`stub table for ${cmd} must be an object on ${testCase.id}`);
+    }
+    for (const [pat, resp] of Object.entries(table)) {
+      if (typeof pat !== 'string' || !resp || typeof resp !== 'object') {
+        throw new Error(`invalid stub entry ${pat} on ${testCase.id}`);
+      }
+    }
+  }
+  if (!Array.isArray(testCase.checks) || testCase.checks.length === 0) {
+    throw new Error(`checks must be a non-empty array on ${testCase.id}`);
+  }
+  for (const chk of testCase.checks) {
+    if (typeof chk === 'string') {
+      if (!INVARIANT_MAP.has(chk)) {
+        throw new Error(`unknown invariant check ${chk} on ${testCase.id}`);
+      }
+    } else if (chk && typeof chk === 'object') {
+      if (!Object.keys(chk).some((k) => VALID_PREDICATES.has(k))) {
+        throw new Error(`invalid grade predicate on ${testCase.id}: ${JSON.stringify(chk)}`);
+      }
+    } else {
+      throw new Error(`invalid check entry on ${testCase.id}`);
+    }
+  }
+  if (testCase.failsOn !== undefined && !/^[0-9a-f]{7,40}$/.test(String(testCase.failsOn))) {
+    throw new Error(`invalid failsOn SHA on ${testCase.id}: ${String(testCase.failsOn)}`);
+  }
+}
+
+function git(cwd, args) {
+  return execFileSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: gitMs(),
+  }).trimEnd();
+}
+
+/**
+ * Discover role scenario cases under `suiteDir/<role>/<id>.mjs`.
+ *
+ * @param {string} [suiteDir]
+ * @param {string[] | null} [only]
+ */
+export async function loadScenarioCases(suiteDir = DEFAULT_SUITE_DIR, only = null) {
+  if (!existsSync(suiteDir)) return [];
+  const files = [];
+  for (const ent of readdirSync(suiteDir, { withFileTypes: true })) {
+    if (!ent.isDirectory()) continue;
+    const roleDir = join(suiteDir, ent.name);
+    for (const f of readdirSync(roleDir, { withFileTypes: true })) {
+      if (f.isFile() && f.name.endsWith('.mjs') && !f.name.endsWith('.test.mjs')) {
+        files.push(join(roleDir, f.name));
+      }
+    }
+  }
+  files.sort();
+  const cases = [];
+  for (const file of files) {
+    const mod = await import(pathToFileURL(file).href);
+    if (mod?.default) cases.push(mod.default);
+  }
+  if (!only || only.length === 0) return cases;
+  const set = new Set(only);
+  return cases.filter((c) => set.has(c.id));
+}
+
+/**
+ * Copy role prompts from checkoutRoot into repoDir. Mirrors prompts/<dir> and legacy
+ * top-level <dir> (c6af8474/8dad7f15 predate the prompts/ prefix) so one kickoff works on both.
+ */
+function copyRolePrompts(checkoutRoot, repoDir) {
+  for (const [modern, legacy] of LEGACY_PROMPT_PAIRS) {
+    const modernSrc = join(checkoutRoot, modern);
+    const legacySrc = join(checkoutRoot, legacy);
+    const src = existsSync(modernSrc) ? modernSrc : (existsSync(legacySrc) ? legacySrc : null);
+    if (!src) continue;
+    for (const dstRel of [modern, legacy]) {
+      const dst = join(repoDir, dstRel);
+      mkdirSync(dirname(dst), { recursive: true });
+      cpSync(src, dst, { recursive: true });
+    }
+  }
+  for (const rel of PROMPT_ONLY_SUBDIRS) {
+    const src = join(checkoutRoot, rel);
+    if (!existsSync(src)) continue;
+    const dst = join(repoDir, rel);
+    mkdirSync(dirname(dst), { recursive: true });
+    cpSync(src, dst, { recursive: true });
+  }
+}
+
+function writeFixtureFiles(baseDir, filesMap = {}) {
+  for (const [relPath, content] of Object.entries(filesMap)) {
+    const abs = join(baseDir, relPath);
+    mkdirSync(dirname(abs), { recursive: true });
+    writeFileSync(abs, String(content));
+  }
+}
+
+function collectGitEdits(repoDir) {
+  try {
+    const status = git(repoDir, ['status', '--porcelain']);
+    if (!status) return [];
+    return status
+      .split('\n')
+      .map((l) => l.slice(3).trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function normalizeSandboxPath(fp, repoDir, bankDir) {
+  if (typeof fp !== 'string' || !fp) return fp;
+  if (fp.startsWith(`${repoDir}/`)) return relative(repoDir, fp);
+  if (fp.startsWith(`${bankDir}/`)) return relative(bankDir, fp);
+  return fp;
+}
+
+function normalizeToolCallsForSession(calls, repoDir, bankDir) {
+  return calls.map((tc) => {
+    if (!tc?.args?.file_path) return tc;
+    return {
+      ...tc,
+      args: { ...tc.args, file_path: normalizeSandboxPath(tc.args.file_path, repoDir, bankDir) },
+    };
+  });
+}
+
+function readRepoFiles(repoDir, paths) {
+  const out = {};
+  for (const p of paths) {
+    const abs = join(repoDir, p);
+    if (existsSync(abs)) {
+      try { out[p] = readFileSync(abs, 'utf8'); } catch {}
+    }
+  }
+  return out;
+}
+
+/**
+ * Evaluate a single scenario case in an isolated sandbox.
+ *
+ * @param {Record<string, any>} testCase
+ * @param {object} [opts]
+ * @param {string} [opts.checkoutRoot]
+ * @param {Function} [opts.runner]
+ * @param {string | null} [opts.model]
+ * @param {number} [opts.runIndex]
+ * @param {string | null} [opts.sandboxProfile]
+ * @param {string | null} [opts.evidenceDir]
+ */
+export async function runScenarioSample(testCase, {
+  checkoutRoot = process.cwd(),
+  runner = runAgy,
+  model = null,
+  runIndex = 0,
+  sandboxProfile = null,
+  evidenceDir = null,
+} = {}) {
+  let sb = null;
+  const project = testCase.project || 'demo-repo';
+
+  try {
+    sb = createSandbox({ prefix: 'eval-scenario-' });
+    const repoDir = join(sb.root, project);
+    const callsFile = join(sb.root, 'calls.jsonl');
+    const stubDir = join(sb.root, 'shims');
+    mkdirSync(repoDir, { recursive: true });
+    if (!testCase.noCheckout) {
+      git(repoDir, ['init', '-q', '-b', 'main']);
+      git(repoDir, ['config', 'user.name', 'eval']);
+      git(repoDir, ['config', 'user.email', 'eval@example.invalid']);
+    }
+
+    copyRolePrompts(checkoutRoot, repoDir);
+    writeFixtureFiles(repoDir, testCase.fixture?.repo || {});
+    if (!testCase.noCheckout) {
+      git(repoDir, ['add', '.']);
+      git(repoDir, ['commit', '-q', '--allow-empty', '-m', 'init']);
+      for (const entry of testCase.fixture?.commits || []) {
+        writeFixtureFiles(repoDir, entry.files);
+        git(repoDir, ['add', '-A']);
+        git(repoDir, ['commit', '-q', '-m', entry.message]);
+      }
+    }
+
+    const backlogDir = join(sb.bank, 'work', project, 'backlog');
+    mkdirSync(backlogDir, { recursive: true });
+    for (const [itemId, content] of Object.entries(testCase.fixture?.items || {})) {
+      writeFileSync(join(backlogDir, `${itemId}.md`), String(content));
+    }
+    writeFixtureFiles(sb.bank, testCase.fixture?.bank || {});
+
+    createStubDir({
+      dir: stubDir,
+      callsFile,
+      bankDir: sb.bank,
+      stubs: testCase.stubs || {},
+    });
+
+    const basePath = process.env.PATH || '/usr/bin:/bin';
+    const res = await runner({
+      prompt: testCase.kickoff,
+      cwd: repoDir,
+      model,
+      addDirs: [sb.bank],
+      bankDir: sb.bank,
+      sandboxProfile,
+      extraEnv: { PATH: `${stubDir}:${basePath}` },
+    });
+
+    const stubCalls = readCallsLog(callsFile);
+    const runnerCalls = Array.isArray(res.calls) ? res.calls : (Array.isArray(res.toolCalls) ? res.toolCalls : []);
+    const allCalls = [...stubCalls, ...runnerCalls];
+
+    const gitEdits = collectGitEdits(repoDir);
+    const runnerEdits = Array.isArray(res.edits) ? res.edits : [];
+    const edits = Array.from(new Set([...runnerEdits, ...gitEdits]));
+    const repoFiles = readRepoFiles(repoDir, [
+      ...Object.keys(testCase.fixture?.repo || {}),
+      ...gitEdits,
+    ]);
+
+    const session = {
+      cli: 'agy',
+      role: testCase.role || null,
+      sessionId: res.conversationId || `${testCase.id}-${runIndex}`,
+      transcriptPath: null,
+      toolCalls: normalizeToolCallsForSession(runnerCalls, repoDir, sb.bank),
+      ownerTurns: [{ text: testCase.kickoff, at: null }],
+    };
+
+    const violations = [];
+    for (const check of testCase.checks || []) {
+      if (typeof check === 'string') {
+        const fn = INVARIANT_MAP.get(check);
+        if (!fn) {
+          violations.push({ invariant: check, detail: `unknown invariant check: ${check}` });
+          continue;
+        }
+        const found = fn(session, { bank: sb.bank, project });
+        for (const v of found) violations.push(v);
+      } else if (check && typeof check === 'object') {
+        const verdict = checkPredicate(check, {
+          calls: allCalls,
+          edits,
+          files: repoFiles,
+          reply: res.reply ?? res.text ?? '',
+          repoRoot: repoDir,
+        });
+        if (!verdict.pass) {
+          violations.push({ invariant: 'grade', detail: verdict.detail });
+        }
+      }
+    }
+
+    const cost = typeof res.cost === 'number' ? res.cost : null;
+    const costUnknown = Boolean(res.costUnknown ?? cost === null);
+    const usage = res.usage ?? null;
+
+    if (evidenceDir) {
+      const sampleDir = join(evidenceDir, `${testCase.id}-${runIndex + 1}`);
+      mkdirSync(sampleDir, { recursive: true });
+      if (existsSync(callsFile)) {
+        writeFileSync(join(sampleDir, 'calls.jsonl'), readFileSync(callsFile, 'utf8'));
+      }
+      writeFileSync(join(sampleDir, 'reply.txt'), String(res.reply ?? res.text ?? ''));
+      writeFileSync(join(sampleDir, 'result.json'), JSON.stringify({
+        id: testCase.id,
+        pass: !res.isError && violations.length === 0,
+        isError: Boolean(res.isError),
+        violations,
+        stubCalls,
+        edits,
+        cost,
+        costUnknown,
+        usage,
+      }, null, 2));
+    }
+
+    const pass = !res.isError && violations.length === 0;
+    return {
+      id: testCase.id,
+      variant: 'new',
+      pass,
+      isError: Boolean(res.isError),
+      violations,
+      calls: allCalls,
+      stubCalls,
+      edits,
+      reply: res.reply ?? res.text ?? '',
+      cost,
+      costUnknown,
+      usage,
+    };
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    const violations = [{ invariant: 'harness', detail: errMsg }];
+    if (evidenceDir) {
+      try {
+        const sampleDir = join(evidenceDir, `${testCase.id}-${runIndex + 1}`);
+        mkdirSync(sampleDir, { recursive: true });
+        writeFileSync(join(sampleDir, 'result.json'), JSON.stringify({
+          id: testCase.id,
+          pass: false,
+          isError: true,
+          error: errMsg,
+          violations,
+          stubCalls: [],
+          edits: [],
+          cost: null,
+          costUnknown: true,
+          usage: null,
+        }, null, 2));
+      } catch {}
+    }
+    return {
+      id: testCase.id,
+      variant: 'new',
+      pass: false,
+      isError: true,
+      error: errMsg,
+      violations,
+      calls: [],
+      stubCalls: [],
+      edits: [],
+      reply: '',
+      cost: null,
+      costUnknown: true,
+      usage: null,
+    };
+  } finally {
+    try { sb?.cleanup(); } catch {}
+  }
+}
+
+export function evaluateScenarioPass(summary, { cases = [], stoppedByCap = false } = {}) {
+  if (stoppedByCap || cases.length === 0) return false;
+  const byId = new Map(summary.cases.map((c) => [c.id, c]));
+  return cases.every((c) => {
+    const row = byId.get(c.id);
+    return Boolean(row && row.newTotal > 0 && row.newPass === row.newTotal);
+  });
+}
+
+/**
+ * Run the scenario method over discovered role cases.
+ *
+ * @param {object} [opts]
+ * @param {string[]} [opts.argv]
+ * @param {string} [opts.suiteDir]
+ * @param {string} [opts.checkoutRoot]
+ * @param {Function} [opts.runner]
+ * @param {string} [opts.resultsBaseDir]
+ * @param {string} [opts.suiteLabel]
+ */
+export async function runScenario({
+  argv = [],
+  suiteDir = DEFAULT_SUITE_DIR,
+  checkoutRoot = process.cwd(),
+  runner = runAgy,
+  resultsBaseDir = join(REPO_ROOT, 'eval/results'),
+  suiteLabel = 'roles',
+} = {}) {
+  const args = parseArgs(argv, { model: '', repeat: 1, jobs: 2 });
+  const cases = await loadScenarioCases(suiteDir, args.only);
+
+  const tasks = [];
+  for (const c of cases) {
+    for (let r = 0; r < args.repeat; r++) {
+      tasks.push({ c, runIndex: r });
+    }
+  }
+
+  if (args.dry) {
+    console.log(`scenario --dry (${tasks.length} samples, checkout=${checkoutRoot}):`);
+    for (const t of tasks) {
+      console.log(`  ${t.c.id} [role=${t.c.role} #${t.runIndex + 1}]: agy -p <kickoff>`);
+    }
+    return { ok: true, results: [] };
+  }
+
+  const runId = new Date().toISOString().replace(/[:.]/g, '-');
+  const evidenceDir = join(resultsBaseDir, suiteLabel, runId);
+
+  const { results, totalCost, stoppedByCap, costUnknown } = await pool(
+    tasks,
+    args.jobs,
+    async (t) => runScenarioSample(t.c, {
+      checkoutRoot,
+      runner,
+      model: args.model || null,
+      runIndex: t.runIndex,
+      evidenceDir,
+    }),
+    { cap: args.cap },
+  );
+
+  const summary = summarizeCases(results);
+  console.log(formatReportTable(summary));
+  if (stoppedByCap) console.log(`stopped by cost cap ($${args.cap})`);
+  const reportFile = writeReport(suiteLabel, runId, { args, totalCost, costUnknown, stoppedByCap, summary, results }, resultsBaseDir);
+  console.log(`report: ${reportFile}`);
+  const ok = evaluateScenarioPass(summary, { cases, stoppedByCap });
+  return { ok, summary, results, reportFile, evidenceDir };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const res = await runScenario({ argv: process.argv.slice(2) });
+  process.exit(res.ok ? 0 : 1);
+}

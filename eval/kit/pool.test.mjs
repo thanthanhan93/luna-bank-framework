@@ -57,3 +57,22 @@ test('pool stops launching new items once summed cost reaches cap and marks rema
   assert.equal(results[3].skipped, true);
   assert.equal(results[4].skipped, true);
 });
+
+test('pool skips cap accounting on unknown cost with a one-line warning per run and returns null totalCost', async () => {
+  const warnings = [];
+  const items = [1, 2, 3];
+  let ran = 0;
+
+  const { results, totalCost, stoppedByCap, costUnknown } = await pool(items, 1, async (x) => {
+    ran += 1;
+    return { value: x, cost: null, costUnknown: true };
+  }, { cap: 0.5, warn: (msg) => warnings.push(msg) });
+
+  assert.equal(ran, 3);
+  assert.equal(stoppedByCap, false);
+  assert.equal(costUnknown, true);
+  assert.equal(totalCost, null);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /cost unknown/i);
+  assert.equal(results.every((r) => !r.skipped), true);
+});
