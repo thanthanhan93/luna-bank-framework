@@ -6,10 +6,8 @@ import collector from './test-run-week.mjs';
 
 test('test-run-week: aggregates ended weeks, skips current week, and detects flakyHeads only on same clean head', () => {
   const bank = tmp('col-trw-');
-  const now = Date.parse('2026-11-18T12:00:00.000Z'); // 2026-W47
+  const now = Date.parse('2026-11-18T12:00:00.000Z');
 
-  // Ended week 2026-W46 (Nov 9-15, 2026)
-  // Run 1: clean head1, testA fails, testB passes
   writeTestResult({
     ts: '2026-11-10T10:00:00.000Z',
     project: 'p1',
@@ -22,7 +20,6 @@ test('test-run-week: aggregates ended weeks, skips current week, and detects fla
     failed: [{ file: 'a.test.mjs', name: 'testA' }],
   }, { bank, now: new Date('2026-11-10T10:00:00.000Z'), pid: 1 });
 
-  // Run 2: clean head1, testA passes -> testA is flaky on head1!
   writeTestResult({
     ts: '2026-11-10T11:00:00.000Z',
     project: 'p1',
@@ -35,7 +32,6 @@ test('test-run-week: aggregates ended weeks, skips current week, and detects fla
     failed: [],
   }, { bank, now: new Date('2026-11-10T11:00:00.000Z'), pid: 2 });
 
-  // Run 3: dirty head2, testC fails
   writeTestResult({
     ts: '2026-11-11T10:00:00.000Z',
     project: 'p1',
@@ -48,7 +44,6 @@ test('test-run-week: aggregates ended weeks, skips current week, and detects fla
     failed: [{ file: 'c.test.mjs', name: 'testC' }],
   }, { bank, now: new Date('2026-11-11T10:00:00.000Z'), pid: 3 });
 
-  // Run 4: clean head2, testC passes -> NOT flaky because failure was dirty
   writeTestResult({
     ts: '2026-11-11T11:00:00.000Z',
     project: 'p1',
@@ -61,7 +56,6 @@ test('test-run-week: aggregates ended weeks, skips current week, and detects fla
     failed: [],
   }, { bank, now: new Date('2026-11-11T11:00:00.000Z'), pid: 4 });
 
-  // Run 5: clean head3, testD fails; clean head4, testD passes -> NOT flaky (different heads)
   writeTestResult({
     ts: '2026-11-12T10:00:00.000Z',
     project: 'p1',
@@ -86,7 +80,6 @@ test('test-run-week: aggregates ended weeks, skips current week, and detects fla
     failed: [],
   }, { bank, now: new Date('2026-11-12T11:00:00.000Z'), pid: 6 });
 
-  // Current week 2026-W47: must be excluded
   writeTestResult({
     ts: '2026-11-17T10:00:00.000Z',
     project: 'p1',
