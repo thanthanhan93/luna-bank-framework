@@ -319,6 +319,7 @@ function tasksLiveScreen({ state, drawQueue }) {
   const kpis = kpiStrip([
     { l: 'Open PRs', cur: openPrs.length, prev: null, f: F.n },
     { l: 'Green', cur: counts.green, prev: null, f: F.n },
+    { l: 'Pending', cur: counts.pending, prev: null, f: F.n },
     { l: 'Failed', cur: counts.failed, prev: null, f: F.n },
     { l: 'No run', cur: counts.noRun, prev: null, f: F.n },
   ], vs);
@@ -357,7 +358,7 @@ function tasksLiveScreen({ state, drawQueue }) {
   }, drawQueue, { lens: state.lens });
 
   const say = openPrs.length
-    ? `${openPrs.length} open PR${openPrs.length === 1 ? '' : 's'}: ${counts.green} green, ${counts.failed} failed, ${counts.noRun} no run.`
+    ? `${openPrs.length} open PR${openPrs.length === 1 ? '' : 's'}: ${counts.green} green, ${counts.pending} pending, ${counts.failed} failed, ${counts.noRun} no run.`
     : 'No open PRs.';
   return { say, html: kpis + pHtml };
 }

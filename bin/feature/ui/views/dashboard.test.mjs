@@ -263,6 +263,8 @@ test('tasks live screen lists open PRs with icon+word CI state, distinct no-run 
   assert.match(html, /<span class="stb st-act">✖ failed<\/span>/);
   assert.match(html, /<span class="stb st-none">○ no run<\/span>/);
   assert.match(html, /<span class="stb st-watch">▲ pending<\/span>/);
+  assert.match(html, /<span class="kl">Pending<\/span><span class="kv">1<\/span>/);
+  assert.match(root.querySelector('.say')?.textContent || '', /1 pending/);
   assert.match(html, /4m/);
   assert.doesNotMatch(html, /#105/);
 });

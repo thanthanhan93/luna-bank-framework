@@ -315,7 +315,7 @@ function uiStateSnapshot() {
     for (const x of projItems) {
       const f = files.find(f => f.p === itemRel(p, x.id));
       if (f && f.state !== 'done') {
-        const cached = syncCache[syncKey(p, x.id)];
+        const cached = x.pr != null ? syncCache[syncKey(p, x.id)] : undefined;
         const ci = cached?.prState === 'OPEN' && cached?.ci ? cached.ci : undefined;
         Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, ...(ci ? { ci } : {}), idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: resolveBlockedReason(x), todoDone: x.todoDone, todoTotal: x.todoTotal });
         if (ws && (x.status === 'running' || x.status === 'review')) {

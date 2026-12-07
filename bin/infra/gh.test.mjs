@@ -169,4 +169,58 @@ test('prCi: classifies no-run, failed, pending, green and computes pushAt/greenA
 
   assert.deepEqual(call('prCi', [f.cwd, 42], { path, env: { GH_LOG: f.log, GH_OUT: greenOut, GH_RC: '1' } }), { ok: false });
   assert.deepEqual(call('prCi', [f.cwd, 0], { path, env: { GH_LOG: f.log, GH_OUT: greenOut, GH_RC: '0' } }), { ok: false });
+
+  const skippedNeutralOut = JSON.stringify({
+    headRefOid: 'abc123',
+    commits,
+    statusCheckRollup: [
+      { name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS', completedAt: '2026-12-07T10:07:00Z' },
+      { name: 'docs', status: 'COMPLETED', conclusion: 'SKIPPED', completedAt: '2026-12-07T10:05:10Z' },
+      { name: 'lint', status: 'COMPLETED', conclusion: 'NEUTRAL', completedAt: '2026-12-07T10:05:20Z' },
+    ],
+  });
+  const rSkip = call('prCi', [f.cwd, 42], { path, env: { GH_LOG: f.log, GH_OUT: skippedNeutralOut, GH_RC: '0' } });
+  assert.equal(rSkip.state, 'green');
+  assert.equal(rSkip.greenAt, '2026-12-07T10:07:00Z');
+
+  const allSkippedOut = JSON.stringify({
+    headRefOid: 'abc123',
+    commits,
+    statusCheckRollup: [
+      { name: 'docs', status: 'COMPLETED', conclusion: 'SKIPPED' },
+      { name: 'lint', status: 'COMPLETED', conclusion: 'NEUTRAL' },
+    ],
+  });
+  assert.equal(call('prCi', [f.cwd, 42], { path, env: { GH_LOG: f.log, GH_OUT: allSkippedOut, GH_RC: '0' } }).state, 'no-run');
+
+  const cancelledOut = JSON.stringify({
+    headRefOid: 'abc123',
+    commits,
+    statusCheckRollup: [
+      { name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS', completedAt: '2026-12-07T10:07:00Z' },
+      { name: 'test', status: 'COMPLETED', conclusion: 'CANCELLED', completedAt: '2026-12-07T10:06:00Z' },
+    ],
+  });
+  assert.equal(call('prCi', [f.cwd, 42], { path, env: { GH_LOG: f.log, GH_OUT: cancelledOut, GH_RC: '0' } }).state, 'failed');
+
+  const statusCtxGreen = JSON.stringify({
+    headRefOid: 'abc123',
+    commits,
+    statusCheckRollup: [{ context: 'ci/ext', state: 'SUCCESS' }],
+  });
+  assert.equal(call('prCi', [f.cwd, 42], { path, env: { GH_LOG: f.log, GH_OUT: statusCtxGreen, GH_RC: '0' } }).state, 'green');
+
+  const statusCtxPending = JSON.stringify({
+    headRefOid: 'abc123',
+    commits,
+    statusCheckRollup: [{ context: 'ci/ext', state: 'PENDING' }],
+  });
+  assert.equal(call('prCi', [f.cwd, 42], { path, env: { GH_LOG: f.log, GH_OUT: statusCtxPending, GH_RC: '0' } }).state, 'pending');
+
+  const statusCtxFail = JSON.stringify({
+    headRefOid: 'abc123',
+    commits,
+    statusCheckRollup: [{ context: 'ci/ext', state: 'FAILURE' }],
+  });
+  assert.equal(call('prCi', [f.cwd, 42], { path, env: { GH_LOG: f.log, GH_OUT: statusCtxFail, GH_RC: '0' } }).state, 'failed');
 });
