@@ -272,17 +272,14 @@ test('dash redraws chart panels when container resizes and disconnects previous 
 
   const root1 = byId.get('r').children[0];
   const box1 = root1.querySelector('[data-v="resize-chart"]');
-  // Firing with unchanged width does not redundantly redraw
   observers[0].cb();
   assert.deepEqual(widths, [560]);
 
-  // Changing container width (viewport or sidebar resize) triggers redraw
   box1.clientWidth = 380;
   observers[0].cb();
   assert.deepEqual(widths, [560, 380]);
   assert.match(box1.innerHTML, /width="380"/);
 
-  // Re-rendering dash() disconnects the previous observer
   dash();
   assert.equal(observers[0].disconnected, true);
   assert.equal(observers.length, 2);
