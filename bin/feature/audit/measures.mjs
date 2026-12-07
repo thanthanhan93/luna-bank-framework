@@ -59,6 +59,7 @@ export const MEASURES = [
   { name: 'silent-exits-by-role', load: () => import('./measure/silent-exits-by-role.mjs') },
   { name: 'role-invariants', load: () => import('./measure/role-invariants.mjs') },
   { name: 'review-first-pass-and-rounds', load: () => import('./measure/review-first-pass-and-rounds.mjs') },
+  { name: 'reviewer-findings-by-kind', load: () => import('./measure/reviewer-findings-by-kind.mjs') },
   { name: 'idle-time-and-cache-rewrite-by-role', load: () => import('./measure/idle-time-and-cache-rewrite-by-role.mjs') },
   { name: 'compactions-by-role', load: () => import('./measure/compactions-by-role.mjs') },
   { name: 'hook-latency-by-event', load: () => import('./measure/hook-latency-by-event.mjs') },
