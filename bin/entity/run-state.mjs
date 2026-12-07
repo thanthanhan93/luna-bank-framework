@@ -146,16 +146,20 @@ export function readRunEnds(cacheDir) {
   return parseJsonLines(raw, f);
 }
 
-/** @param {string} cacheDir */
-export function lastCurateAt(cacheDir) {
+/** @param {string} cacheDir @param {number} [now] */
+export function lastCurateAt(cacheDir, now = Date.now()) {
   let best = /** @type {number | null} */ (null);
   /** @param {unknown} v */
   const consider = v => { if (typeof v === 'number' && Number.isFinite(v) && (best === null || v > best)) best = v; };
-  for (const e of readRunEnds(cacheDir)) consider(e?.at);
+  for (const e of readRunEnds(cacheDir)) {
+    if (e?.state === STATES.ready || e?.state === STATES.reviewed) consider(e?.at);
+  }
   if (existsSync(cacheDir)) {
     for (const run of readdirSync(cacheDir)) {
       if (!RUN_RE.test(run)) continue;
-      consider(readStatus(join(cacheDir, run))?.at);
+      const dir = join(cacheDir, run);
+      const state = runState(dir, now);
+      if (state === STATES.ready || state === STATES.reviewed) consider(readStatus(dir)?.at);
     }
   }
   return best;

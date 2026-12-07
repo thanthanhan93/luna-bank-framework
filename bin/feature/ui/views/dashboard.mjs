@@ -186,7 +186,13 @@ export function needsYouCard() {
       status.classList.remove('err');
       try {
         const res = await ui.api(`/api/run-bg?kind=${encodeURIComponent(line.kind)}`, 'POST');
-        if (res.ok) {
+        const raw = await res.text().catch(() => '');
+        /** @type {{ started?: boolean, reason?: string, message?: string } | null} */
+        let body = null;
+        if (raw.trim().startsWith('{')) {
+          try { body = JSON.parse(raw); } catch (err) { console.error(err); }
+        }
+        if (res.ok && body?.started) {
           btn.textContent = 'Started';
           status.textContent = 'Running in background';
           if (ui.S.freshness?.[line.kind]) ui.S.freshness[line.kind].running = true;
@@ -194,7 +200,7 @@ export function needsYouCard() {
         } else {
           btn.disabled = false;
           btn.textContent = 'Run now';
-          status.textContent = (await res.text().catch(() => '')) || `Failed (${res.status})`;
+          status.textContent = body?.message || (body?.reason ? `Skipped: ${body.reason}` : raw) || `Failed (${res.status})`;
           status.classList.add('err');
         }
       } catch (e) {

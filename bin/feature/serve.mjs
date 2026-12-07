@@ -20,6 +20,8 @@ import { listQuestions, list as listAllQuestions, answerQuestion, unskip as unsk
 import { readSignals } from '../entity/guard-signal.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
 import { auditDir, cacheRoot, curateDir, initCacheDir } from '../entity/cache.mjs';
+import { isLockHeld } from '../infra/lock.mjs';
+import { BG_ENV } from '../infra/util.mjs';
 import { lastSnapshotAt } from '../entity/audit-history.mjs';
 import { STATES, lastCurateAt, openRuns } from '../entity/run-state.mjs';
 import { snapshotBank, secretOf } from './sync.mjs';
@@ -315,12 +317,12 @@ function freshnessSnapshot() {
     snapshot: {
       lastAt: lastSnapshotAt(BANK),
       periodMs: cfg('audit.snapshot_days') * DAY_MS,
-      running: existsSync(join(aDir, 'bg.lock')),
+      running: isLockHeld(aDir),
     },
     curate: {
       lastAt: lastCurateAt(cDir),
       periodMs: cfg('curate.freshness_days') * DAY_MS,
-      running: existsSync(join(cDir, 'bg.lock')) || openRuns(cDir).some(r => r.state === STATES.running),
+      running: isLockHeld(cDir) || openRuns(cDir).some(r => r.state === STATES.running),
     },
   };
 }
@@ -561,15 +563,36 @@ const server = createServer(async (req, res) => {
       case 'POST /api/run-bg': {
         const kind = q('kind') ?? '';
         if (kind !== 'snapshot' && kind !== 'curate') return send(400, 'bad kind');
-        const cliArgs = kind === 'snapshot' ? ['audit', 'snapshot', '--due'] : ['curate-bg', '--quiet'];
-        const c = spawn(process.execPath, [join(repoRoot(), 'bin', 'bank.mjs'), ...cliArgs], {
-          detached: true,
-          stdio: 'ignore',
-          env: { ...process.env, MEMORY_BANK: BANK },
-        });
-        c.on('error', () => {});
-        c.unref();
-        return send(202, JSON.stringify({ ok: true, kind, started: true }), 'application/json');
+        /** @type {NodeJS.ProcessEnv} */
+        const runEnv = { ...process.env, MEMORY_BANK: BANK };
+        delete runEnv[BG_ENV];
+        delete runEnv.ORCA_TERMINAL_HANDLE;
+        delete runEnv.ORCA_AGENT_LAUNCH;
+        delete runEnv.CLAUDE_CODE_SESSION_ID;
+        if (kind === 'snapshot') {
+          if (isLockHeld(auditDir(BANK))) return send(409, JSON.stringify({ ok: false, kind, started: false, skipped: true, reason: 'locked', message: 'another snapshot holds the lock' }), 'application/json');
+          const lastAt = lastSnapshotAt(BANK);
+          if (lastAt !== null && Date.now() - lastAt < cfg('audit.snapshot_days') * DAY_MS) {
+            return send(409, JSON.stringify({ ok: false, kind, started: false, skipped: true, reason: 'not-due', message: 'audit snapshot is not due' }), 'application/json');
+          }
+          const c = spawn(process.execPath, [join(repoRoot(), 'bin', 'bank.mjs'), 'audit', 'snapshot', '--due'], {
+            detached: true,
+            stdio: 'ignore',
+            env: runEnv,
+          });
+          c.on('error', () => {});
+          c.unref();
+          return send(202, JSON.stringify({ ok: true, kind, started: true }), 'application/json');
+        }
+        try {
+          await /** @type {Promise<void>} */ (new Promise((ok, no) => execFile(process.execPath, [join(repoRoot(), 'bin', 'bank.mjs'), 'curate-bg'], { env: runEnv, timeout: cfg('curate.start_wait_ms') }, (e, _stdout, stderr) => e ? no(Object.assign(e, { stderr })) : ok())));
+          return send(202, JSON.stringify({ ok: true, kind, started: true }), 'application/json');
+        } catch (e) {
+          const err = /** @type {Error & { stderr?: string }} */ (e);
+          const m = String(err.stderr || '').match(/^bank: curate-bg: ([^:\r\n]+):\s*(.+)$/m);
+          if (m) return send(409, JSON.stringify({ ok: false, kind, started: false, skipped: true, reason: m[1].trim(), message: m[2].trim() }), 'application/json');
+          return send(500, JSON.stringify({ ok: false, kind, started: false, message: String(err.stderr || err.message).trim().slice(0, 300) }), 'application/json');
+        }
       }
       case 'POST /api/commit': {
         const r = await snapshotBank();

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { writeFileSync, mkdirSync, existsSync, utimesSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
 import { writeJson } from '../infra/util.mjs';
-import { writeStatus, readStatus, statusUnreadable, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, ERROR_MAX, failClass, appendRunEnd, costText, readRunEnds, infraBreaker, READY_NOTICE_TAIL } from './run-state.mjs';
+import { writeStatus, readStatus, statusUnreadable, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, ERROR_MAX, failClass, appendRunEnd, costText, readRunEnds, lastCurateAt, infraBreaker, READY_NOTICE_TAIL } from './run-state.mjs';
 import { cfgDefault, DAY_MS } from '../infra/config.mjs';
 const FAILED_COOLDOWN_MS = cfgDefault('curate.failed_cooldown_ms'), PRUNE_AFTER_MS = cfgDefault('curate.prune_days') * DAY_MS;
 import { runFiles } from './run.mjs';
@@ -324,4 +324,15 @@ test('readStatus and readRunEnds: missing is silent; corrupt status and malforme
 
 test('READY_NOTICE_TAIL is pinned', () => {
   assert.equal(READY_NOTICE_TAIL, ' - run /curate review - background curate paused');
+});
+
+test('lastCurateAt: counts ready/reviewed runs and ignores failed or stale running records', () => {
+  const c = tmp(), now = Date.now();
+  assert.equal(lastCurateAt(c, now), null);
+  const oldReady = now - 10 * D;
+  mkrun(c, '20261101-000000-p', { status: { state: 'ready', project: 'p', at: oldReady } });
+  mkrun(c, '20261110-000000-p', { status: { state: 'running', project: 'p', at: now - 4 * H } });
+  mkrun(c, '20261111-000000-p', { status: { state: 'failed', project: 'p', at: now - H } });
+  writeFileSync(join(c, 'runs.jsonl'), JSON.stringify({ run: '20261111-000000-p', state: 'failed', at: now - H }) + '\n');
+  assert.equal(lastCurateAt(c, now), oldReady);
 });
