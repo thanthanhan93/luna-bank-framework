@@ -11,6 +11,7 @@ import {
 } from '../core/dashboard-shell.mjs';
 import { scopeChip, draw, show } from './files.mjs';
 import { setLiveCostData, resetLiveCostData, setLiveCostRefresh } from './live-cost.mjs';
+import './live-quota.mjs';
 
 /** @typedef {import('../core/files.mjs').UiFile} UiFile */
 /** @typedef {import('../core/dashboard.mjs').AlwaysPart} AlwaysPart */
