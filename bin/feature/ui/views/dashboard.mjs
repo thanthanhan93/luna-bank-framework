@@ -3,7 +3,7 @@ import { el, esc } from '../core/api.mjs';
 import { chip, stateChips } from '../core/chips.mjs';
 import { sc, isOpenWork, rowName, workType, sumOf } from '../core/files.mjs';
 import { ui } from '../core/state.mjs';
-import { fmt, CTX_LIMIT, CTX_SUB, PARTS, partChars, scopeRow, sumParts } from '../core/dashboard.mjs';
+import { fmt, CTX_LIMIT, CTX_SUB, PARTS, partChars, scopeRow, sumParts, freshnessState, needsYouLines } from '../core/dashboard.mjs';
 import { kpiStrip, panel, lineChart, barChart, segBars, F } from '../core/charts.mjs';
 import {
   TOPICS, LIVE_WINDOWS, AUDIT_PERIODS,
@@ -21,7 +21,7 @@ import { scopeChip, draw, show } from './files.mjs';
 /** @typedef {import('../core/dashboard-shell.mjs').DashLens} DashLens */
 /** @typedef {import('../core/dashboard-shell.mjs').LiveWindow} LiveWindow */
 /** @typedef {import('../core/dashboard-shell.mjs').AuditPeriod} AuditPeriod */
-/** @typedef {{ selectKindTab?: (val: string, opts?: { nav?: boolean }) => void }} DashboardCallbacks */
+/** @typedef {{ selectKindTab?: (val: string, opts?: { nav?: boolean }) => void, onRunStarted?: (kind: 'snapshot' | 'curate') => void }} DashboardCallbacks */
 
 /** @type {DashboardCallbacks} */
 let cb = {};
@@ -171,9 +171,71 @@ export function healthRow() {
   return row;
 }
 
+/**
+ * @returns {HTMLElement | null}
+ */
+export function needsYouCard() {
+  const st = freshnessState(ui.S.freshness);
+  const lines = needsYouLines(st);
+  if (!lines.length) return null;
+  const box = el('section', null, 'needs-you');
+  box.id = 'needs-you';
+  box.setAttribute('role', 'status');
+  const head = el('div', null, 'needs-you-head');
+  head.append(el('span', '⚠ Needs you', 'needs-you-title'), el('span', `${lines.length} missed run${lines.length === 1 ? '' : 's'}`, 'hbadge warn'));
+  box.append(head);
+  for (const line of lines) {
+    const row = el('div', null, 'needs-you-row');
+    const copy = el('div', null, 'needs-you-copy');
+    copy.append(el('span', line.text, 'needs-you-text'), el('code', line.command, 'needs-you-cmd'));
+    const btn = /** @type {HTMLButtonElement} */ (el('button', 'Run now', 'btn btn-accent needs-you-run'));
+    btn.type = 'button';
+    btn.setAttribute('data-run-kind', line.kind);
+    const status = el('span', '', 'needs-you-status');
+    btn.onclick = async () => {
+      btn.disabled = true;
+      btn.textContent = 'Starting…';
+      status.textContent = '';
+      status.classList.remove('err');
+      try {
+        const res = await ui.api(`/api/run-bg?kind=${encodeURIComponent(line.kind)}`, 'POST');
+        const raw = await res.text().catch(() => '');
+        /** @type {{ started?: boolean, reason?: string, message?: string } | null} */
+        let body = null;
+        if (raw.trim().startsWith('{')) {
+          try { body = JSON.parse(raw); } catch (err) { console.error(err); }
+        }
+        if (res.ok && body?.started) {
+          btn.textContent = 'Started';
+          status.textContent = 'Running in background';
+          if (ui.S.freshness?.[line.kind]) ui.S.freshness[line.kind].running = true;
+          cb.onRunStarted?.(line.kind);
+        } else {
+          btn.disabled = false;
+          btn.textContent = 'Run now';
+          status.textContent = body?.message || (body?.reason ? `Skipped: ${body.reason}` : raw) || `Failed (${res.status})`;
+          status.classList.add('err');
+        }
+      } catch (e) {
+        btn.disabled = false;
+        btn.textContent = 'Run now';
+        status.textContent = e instanceof Error ? e.message : String(e);
+        status.classList.add('err');
+      }
+    };
+    const act = el('div', null, 'needs-you-actions');
+    act.append(status, btn);
+    row.append(copy, act);
+    box.append(row);
+  }
+  return box;
+}
+
 /** @returns {HTMLElement} */
 function workspaceSection() {
   const ws = el('div', null, 'dash-ws');
+  const ny = needsYouCard();
+  if (ny) ws.append(ny);
   if (ui.S.curate) ws.append(el('div', ui.S.curate, 'dash-notice'));
 
   const pjv = ui.$('pj').value;

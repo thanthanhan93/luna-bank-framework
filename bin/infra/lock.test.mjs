@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { utimesSync, readdirSync, writeFileSync, rmSync, statSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
-import { takeLock, lockToken, lockPid, releaseLock, refreshLock, withLock, lockPath } from './lock.mjs';
+import { takeLock, lockToken, lockPid, releaseLock, refreshLock, withLock, lockPath, isLockHeld } from './lock.mjs';
 import { BG_ENV, isBg, bgEnv } from './util.mjs';
 
 const H = 36e5;
@@ -162,4 +162,22 @@ test('refreshLock: updates mtime and pid only for matching token', () => {
   assert.equal(lockPid(c), process.pid);
   assert.equal(takeLock(c), false);
   releaseLock(c, tok);
+});
+
+test('isLockHeld: false when missing, dead pid, or stale pid-less; true for live pid or fresh pid-less', () => {
+  const c = tmp();
+  assert.equal(isLockHeld(c), false);
+  assert.equal(takeLock(c, Date.now(), deadPid()), true);
+  assert.equal(isLockHeld(c), false);
+  assert.equal(takeLock(c, Date.now(), process.pid), true);
+  assert.equal(isLockHeld(c), true);
+  age(c, 4 * H);
+  assert.equal(isLockHeld(c), true);
+  rmSync(lockPath(c, 'pid'));
+  age(c, 4 * H);
+  assert.equal(isLockHeld(c), false);
+  age(c, 0);
+  assert.equal(isLockHeld(c), true);
+  releaseLock(c, lockToken(c));
+  assert.equal(isLockHeld(c), false);
 });
