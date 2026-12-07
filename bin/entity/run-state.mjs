@@ -147,6 +147,21 @@ export function readRunEnds(cacheDir) {
 }
 
 /** @param {string} cacheDir */
+export function lastCurateAt(cacheDir) {
+  let best = /** @type {number | null} */ (null);
+  /** @param {unknown} v */
+  const consider = v => { if (typeof v === 'number' && Number.isFinite(v) && (best === null || v > best)) best = v; };
+  for (const e of readRunEnds(cacheDir)) consider(e?.at);
+  if (existsSync(cacheDir)) {
+    for (const run of readdirSync(cacheDir)) {
+      if (!RUN_RE.test(run)) continue;
+      consider(readStatus(join(cacheDir, run))?.at);
+    }
+  }
+  return best;
+}
+
+/** @param {string} cacheDir */
 export function infraBreaker(cacheDir) {
   const fails = cfg('curate.breaker_fails_count');
   const last = readRunEnds(cacheDir).slice(-fails);

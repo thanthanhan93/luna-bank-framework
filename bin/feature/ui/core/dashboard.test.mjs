@@ -4,6 +4,9 @@ import {
   fmt,
   CTX_LIMIT,
   CTX_SUB,
+  freshnessState,
+  freshnessChipText,
+  needsYouLines,
   PARTS,
   partChars,
   scopeRow,
@@ -50,4 +53,43 @@ test('scopeRow returns matching scope row or undefined when absent', () => {
 
   assert.equal(scopeRow(check, 'p'), rowB);
   assert.equal(scopeRow(check, 'missing'), undefined);
+});
+
+test('freshnessState, freshnessChipText, and needsYouLines reflect fresh, stale, never, and running states', () => {
+  const now = 1_700_000_000_000;
+  const day = 86_400_000;
+
+  const fresh = freshnessState({
+    snapshot: { lastAt: now - 3_600_000, periodMs: day, running: false },
+    curate: { lastAt: now - 2 * day, periodMs: 7 * day, running: false },
+  }, now);
+  assert.ok(fresh);
+  assert.deepEqual(fresh.staleKinds, []);
+  assert.equal(freshnessChipText(fresh), 'snap 1h ago · curate 2d ago');
+  assert.deepEqual(needsYouLines(fresh), []);
+
+  const stale = freshnessState({
+    snapshot: { lastAt: now - 2 * day, periodMs: day, running: false },
+    curate: { lastAt: null, periodMs: 7 * day, running: false },
+  }, now);
+  assert.ok(stale);
+  assert.deepEqual(stale.staleKinds, ['snapshot', 'curate']);
+  assert.equal(freshnessChipText(stale), '⚠ snap 2d ago · ⚠ curate never');
+  const lines = needsYouLines(stale);
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0].kind, 'snapshot');
+  assert.match(lines[0].text, /Audit snapshot is 2d old/);
+  assert.equal(lines[0].command, 'bank audit snapshot --due');
+  assert.equal(lines[1].kind, 'curate');
+  assert.match(lines[1].text, /Background curate has never run/);
+  assert.equal(lines[1].command, 'bank curate-bg');
+
+  const running = freshnessState({
+    snapshot: { lastAt: null, periodMs: day, running: true },
+    curate: { lastAt: now - 10 * day, periodMs: 7 * day, running: true },
+  }, now);
+  assert.ok(running);
+  assert.deepEqual(running.staleKinds, []);
+  assert.equal(freshnessChipText(running), 'snap running · curate running');
+  assert.deepEqual(needsYouLines(running), []);
 });

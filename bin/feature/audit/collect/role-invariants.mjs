@@ -56,6 +56,7 @@ export default {
     mapSessions = mapRoleSessions,
     normalize = normalizeSession,
   } = {}) {
+    const current = isoWeek(new Date(now));
     const written = new Set(
       history
         .filter(r => r.kind === 'role-invariants')
@@ -71,6 +72,7 @@ export default {
       const session = normalize(entry);
       if (!session) continue;
       const week = sessionWeek(entry, session, now);
+      if (week >= current) continue;
       const checked = {
         kind: 'role-invariants',
         week,

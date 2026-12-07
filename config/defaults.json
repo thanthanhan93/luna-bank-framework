@@ -1,7 +1,7 @@
 {
  "audit": {
-  "snapshot_days": { "default": 7, "env": "BANK_AUDIT_SNAPSHOT_DAYS" },
-  "bg_snapshot": { "default": "off", "env": "BANK_AUDIT_BG_SNAPSHOT" },
+  "snapshot_days": { "default": 1, "env": "BANK_AUDIT_SNAPSHOT_DAYS" },
+  "bg_snapshot": { "default": "on", "env": "BANK_AUDIT_BG_SNAPSHOT" },
   "agy_price_table": {
    "default": "[{\"pattern\":\"gemini-4-hydrogen*\",\"input\":1.5,\"output\":7.5,\"cached\":0.075},{\"pattern\":\"gemini-4-*\",\"input\":2,\"output\":10,\"cached\":0.1},{\"pattern\":\"gemini-3.8-flash*\",\"input\":1.5,\"output\":7.5,\"cached\":0.15}]",
    "env": "BANK_AUDIT_AGY_PRICE_TABLE"
@@ -141,6 +141,7 @@
   "lock_stale_ms": { "default": 10800000, "env": "BANK_CURATE_LOCK_STALE_MS" },
   "failed_cooldown_ms": { "default": 21600000, "env": "BANK_CURATE_FAILED_COOLDOWN_MS" },
   "prune_days": { "default": 30, "env": "BANK_CURATE_PRUNE_DAYS" },
+  "freshness_days": { "default": 7, "env": "BANK_CURATE_FRESHNESS_DAYS" },
   "skip_notice_ms": { "default": 86400000, "env": "BANK_CURATE_SKIP_NOTICE_MS" },
   "tail_chars": { "default": 500, "env": "BANK_CURATE_TAIL_CHARS" },
   "out_stale_slack_ms": { "default": 2000, "env": "BANK_CURATE_OUT_STALE_SLACK_MS" },

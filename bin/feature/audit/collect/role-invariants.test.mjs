@@ -73,7 +73,7 @@ test('role-invariants collector walks mapped transcripts, normalizes, runs role 
 
   const rows = collector.collect({
     bank,
-    now: Date.parse('2026-11-26T12:00:00.000Z'),
+    now: Date.parse('2026-12-03T12:00:00.000Z'),
     claudeRoot,
     opencodeDb,
     agyRoot,
@@ -87,13 +87,24 @@ test('role-invariants collector walks mapped transcripts, normalizes, runs role 
 
   const rerun = collector.collect({
     bank,
-    now: Date.parse('2026-11-26T12:00:00.000Z'),
+    now: Date.parse('2026-12-03T12:00:00.000Z'),
     history: rows,
     claudeRoot,
     opencodeDb,
     agyRoot,
   });
   assert.deepEqual(rerun, []);
+
+  const midWeek = collector.collect({
+    bank,
+    now: Date.parse('2026-11-26T12:00:00.000Z'),
+    claudeRoot,
+    opencodeDb,
+    agyRoot,
+  });
+  assert.deepEqual(midWeek, [
+    { kind: 'role-invariants', week: '2026-W47', role: 'brainstormer', cli: 'agy', session: agySid, checked: true },
+  ]);
 });
 
 test('role-invariants collector runs dispatcher and brainstormer checks with bank context', () => {
@@ -147,7 +158,7 @@ test('role-invariants collector runs dispatcher and brainstormer checks with ban
 
   const rows = collector.collect({
     bank,
-    now: Date.parse('2026-11-26T12:00:00.000Z'),
+    now: Date.parse('2026-12-03T12:00:00.000Z'),
     mapSessions: () => sessions,
     normalize: entry => normalized.get(entry.sessionId) ?? null,
   });

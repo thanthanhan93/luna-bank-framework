@@ -3980,3 +3980,52 @@ test('ui: kanban sidebar poll timer is cleared on DOM cleanup', async () => {
     await dom?.dispose();
   }
 });
+
+test('api & ui: freshness chip, Needs-you card, and POST /api/run-bg', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'knowledge/p/note.md', '---\nsummary: s\n---\nbody\n');
+  const oldSnapAt = new Date(Date.now() - 3 * 86_400_000).toISOString();
+  put(bank, 'audit/history.jsonl', JSON.stringify({ v: 1, kind: 'snapshot', key: '2026-W48|2026-11-26', week: '2026-W48', at: oldSnapAt }) + '\n');
+  put(bank, '.cache/curate/runs.jsonl', JSON.stringify({ run: '20261120-000000-p', state: 'reviewed', at: Date.now() - 10 * 86_400_000 }) + '\n');
+
+  const stateRes = await fetch(`${base}/api/state`);
+  assert.equal(stateRes.status, 200);
+  const state = await stateRes.json();
+  assert.equal(state.freshness.snapshot.lastAt, Date.parse(oldSnapAt));
+  assert.equal(typeof state.freshness.curate.lastAt, 'number');
+  assert.ok(state.freshness.snapshot.periodMs > 0);
+  assert.ok(state.freshness.curate.periodMs > 0);
+
+  const noHdr = await fetch(`${base}/api/run-bg?kind=snapshot`, { method: 'POST' });
+  assert.equal(noHdr.status, 403);
+  const badKind = await fetch(`${base}/api/run-bg?kind=nope`, { method: 'POST', headers: { 'x-bank': '1' } });
+  assert.equal(badKind.status, 400);
+
+  const dom = createDom(INDEX_HTML, base);
+  try {
+    await dom.run();
+    await dom.settled();
+    const chip = dom.document.getElementById('freshness-chip');
+    const chipTxt = dom.document.getElementById('freshness-text');
+    assert.ok(chip);
+    assert.ok(chipTxt);
+    assert.ok(chip.classList.contains('stale'));
+    assert.match(chipTxt.textContent, /snap 3d ago/);
+    assert.match(chipTxt.textContent, /curate 10d ago/);
+
+    const ny = dom.document.getElementById('r')?.querySelector('.needs-you');
+    assert.ok(ny, 'Needs-you card rendered for stale runs');
+    const nyTexts = ny.querySelectorAll('.needs-you-text').map(n => n.textContent).join(' | ');
+    assert.match(nyTexts, /Audit snapshot is 3d old/);
+    assert.match(nyTexts, /Background curate is 10d old/);
+    const runBtns = ny.querySelectorAll('.needs-you-run');
+    assert.equal(runBtns.length, 2);
+
+    const runRes = await fetch(`${base}/api/run-bg?kind=curate`, { method: 'POST', headers: { 'x-bank': '1' } });
+    assert.equal(runRes.status, 202);
+    const body = await runRes.json();
+    assert.deepEqual(body, { ok: true, kind: 'curate', started: true });
+  } finally {
+    await dom.dispose();
+  }
+});
