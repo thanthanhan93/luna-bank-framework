@@ -20,4 +20,5 @@ export const COLLECTORS = [
   { name: 'compactions', load: () => import('./collect/compactions.mjs') },
   { name: 'hook-latency', load: () => import('./collect/hook-latency.mjs') },
   { name: 'test-run-week', load: () => import('./collect/test-run-week.mjs') },
+  { name: 'orca-dispatch-error', load: () => import('./collect/orca-dispatch-error.mjs') },
 ];

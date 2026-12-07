@@ -4114,6 +4114,31 @@ test('api: orphaned locks and stale running records do not suppress Needs-you or
   assert.equal(lockedBody.reason, 'locked');
 });
 
+test('serve: GET /api/orca-errors returns { rows, byClass, total } sorted newest first', async () => {
+  const bank = tmp('srv-orca-err-');
+  const binDir = tmp('srv-orca-err-bin-');
+  symlinkSync(process.execPath, join(binDir, 'node'));
+  put(bank, 'work/p/ledger/2026-12.jsonl', [
+    JSON.stringify({ t: '2026-12-01T10:00:00.000Z', cli: 'claude', role: 'implementer', item: 'LBF-1', action: 'dispatch', detail: 'old', meta: { dispatch_id: 'ctx_old' } }),
+    JSON.stringify({ t: '2026-12-02T10:00:00.000Z', cli: 'agy', role: 'reviewer', item: 'LBF-2', action: 'dispatch', detail: 'new', meta: { dispatch_id: 'ctx_new' } }),
+  ].join('\n') + '\n');
+  put(bank, '.cache/orca-dispatch-errors.json', JSON.stringify({
+    ctx_old: { state: 'failed', stage: 'terminal_create', lastError: 'boom old' },
+    ctx_new: { state: 'abandoned', stage: 'running', lastError: 'boom new' },
+  }));
+  const srv = await startSrv(bank, { PATH: binDir });
+  try {
+    const res = await fetch(`${srv.base}/api/orca-errors`);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.total, 2);
+    assert.deepEqual(body.byClass, { abandoned: 1, terminal_create: 1 });
+    assert.deepEqual(body.rows.map((/** @type {{ dispatch: string }} */ r) => r.dispatch), ['ctx_new', 'ctx_old']);
+  } finally {
+    srv.srv.kill();
+  }
+});
+
 test('serve: GET /api/audit-measure returns measure results and rejects unknown or missing id', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/ledger/2026-11.jsonl', [

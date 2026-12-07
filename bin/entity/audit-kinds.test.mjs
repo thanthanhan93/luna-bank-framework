@@ -71,6 +71,7 @@ test('key functions handle platform/source variants', () => {
   assert.equal(KIND_TABLE['session-cost'].key({ platform: 'claude-code', session: 's1', agent: 'a1' }), 'claude-code|s1|a1');
   assert.equal(KIND_TABLE['role-map-misses'].key({ ts: 't1', handle: 'h1' }), 't1|h1|');
   assert.equal(KIND_TABLE['role-map-misses'].key({ ts: 't1', handle: 'h1', source: 'hook' }), 't1|h1|hook');
+  assert.equal(KIND_TABLE['orca-dispatch-error'].key({ dispatch: 'ctx_abc' }), 'ctx_abc');
 });
 
 test('optional fields accept valid types and reject wrong types across kinds', () => {

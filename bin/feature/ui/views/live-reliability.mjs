@@ -1,23 +1,28 @@
-// Live reliability dashboard screen: CLI x hook-event trace matrix and adapter errors per CLI. Used by: bin/feature/ui/views/dashboard.mjs.
+// Live reliability dashboard screen: CLI x hook-event trace matrix, adapter errors per CLI, and errors by kind. Used by: bin/feature/ui/views/dashboard.mjs.
 import { esc } from '../core/api.mjs';
 import { ui } from '../core/state.mjs';
-import { kpiStrip, panel, cliC, F } from '../core/charts.mjs';
+import { kpiStrip, panel, hbars, scrollBox, ekBadge, gapTag, EKINDS, EKC, cliC, F } from '../core/charts.mjs';
 import { registerScreen } from '../core/dashboard-shell.mjs';
 import { TRACE_CODES, TRACE_LABELS, EVENT_SHORT, shortAge, cellLabel, cellTooltip } from '../core/adapters.mjs';
+import { ORCA_ERROR_CLASSES, ORCA_CLASS_LABELS, shapeLiveOrcaErrors } from '../core/orca-errors.mjs';
 
 /** @typedef {import('../core/adapters.mjs').MatrixCell} MatrixCell */
 /** @typedef {{ ts: string, cli: string, event: string, detail: string, project: string }} AdapterError */
 /** @typedef {{ clis: string[], events: string[], matrix: Record<string, Record<string, MatrixCell>>, errors: { byCli: Record<string, number>, total: number, recent: AdapterError[] } }} AdapterPayload */
+/** @typedef {import('../core/orca-errors.mjs').OrcaErrorsPayload} OrcaErrorsPayload */
 /** @typedef {import('../core/dashboard-shell.mjs').DashShellState} DashShellState */
 /** @typedef {import('../core/charts.mjs').PanelSpec} PanelSpec */
 
 const MATRIX_HELP = 'see when an adapter change silences a hook on claude, opencode or agy, and whether its expected traces (guard signal, ledger row, stub) landed. Grain: State.';
 const ERRORS_HELP = 'spot adapter exceptions per CLI so a broken adapter change shows at once. Grain: Event.';
+const ERRKIND_HELP = 'see which error kind and Orca failure class is spiking in this window, then read the latest messages below. Dashed kinds need a collector. Grain: Event.';
 const STATUS_WORD = /** @type {Record<string, string>} */ ({ ok: 'fresh', watch: 'late (>24h)', act: 'silent', gh: 'no trace', na: 'n/a' });
 const EMPTY_CELL = /** @type {MatrixCell} */ ({ status: 'gh', lastTs: '', expected: [], landed: {} });
 
 /** @type {{ loaded: boolean, data: AdapterPayload | null, loading: boolean, error: string | null }} */
 let adapterState = { loaded: false, data: null, loading: false, error: null };
+/** @type {{ loaded: boolean, data: OrcaErrorsPayload | null, loading: boolean, error: string | null }} */
+let orcaErrorsState = { loaded: false, data: null, loading: false, error: null };
 /** @type {() => void} */
 let onDataReady = () => {};
 
@@ -33,6 +38,15 @@ export function setLiveReliabilityData(data) {
 
 export function resetLiveReliabilityData() {
   adapterState = { loaded: false, data: null, loading: false, error: null };
+}
+
+/** @param {OrcaErrorsPayload | null} data */
+export function setLiveOrcaErrorsData(data) {
+  orcaErrorsState = { loaded: true, data, loading: false, error: null };
+}
+
+export function resetLiveOrcaErrorsData() {
+  orcaErrorsState = { loaded: false, data: null, loading: false, error: null };
 }
 
 /** @param {string} cli */
@@ -84,11 +98,71 @@ function errorsHtml(d) {
   return `<div class="err-cli-counts">${pills}</div>${list}`;
 }
 
+/**
+ * @param {DashShellState['win']} win
+ * @param {PanelSpec[]} queue
+ * @param {DashShellState['lens']} lens
+ */
+function errorsKindPanel(win, queue, lens) {
+  if (orcaErrorsState.loading || !orcaErrorsState.data) {
+    const msg = orcaErrorsState.error || 'Reading Orca errors…';
+    return panel({
+      id: 'live-errors-kind',
+      t: 'Errors by kind',
+      span: 12,
+      help: ERRKIND_HELP,
+      html: `<div class="row"><span class="grow mute">${esc(msg)}</span></div>`,
+      table: () => [['Kind', 'Class / Status', 'Count', 'Gap']],
+    }, queue, { lens });
+  }
+
+  const shaped = shapeLiveOrcaErrors(orcaErrorsState.data, win);
+  const maxCount = Math.max(1, ...ORCA_ERROR_CLASSES.map((c) => shaped.byClass[c] ?? 0));
+  const orcaRows = ORCA_ERROR_CLASSES.map((cls) => ({
+    l: ORCA_CLASS_LABELS[cls] || cls,
+    v: shaped.byClass[cls] ?? 0,
+    c: EKC.orca,
+    pre: `${ekBadge('orca')} `,
+    tip: `Orca error · ${ORCA_CLASS_LABELS[cls] || cls}: ${F.n(shaped.byClass[cls] ?? 0)}`,
+  }));
+  const orcaBarsHtml = hbars(orcaRows, { f: F.n, max: maxCount, lw: 230, vw: 56 });
+
+  const placeholderRows = EKINDS.filter(([k]) => k !== 'orca').map(([, label, gap]) => (
+    `<div class="row ghost" data-tip="${esc(label + (gap ? ' (needs ' + gap + ')' : ' (no collector)'))}"><span style="width:230px;flex:none" class="grow">${esc(label)}</span><span style="flex:1;height:10px;position:relative;border-radius:4px;border:1px dashed var(--ghost)"></span><span style="width:56px;text-align:right" class="mute">–</span>${gap ? gapTag(gap) : ''}</div>`
+  )).join('');
+
+  const msgRowsHtml = shaped.messages.length
+    ? shaped.messages.map((m) => (
+      `<div class="row"><span style="width:110px;flex:none">${ekBadge('orca')}</span><span style="width:130px;flex:none" class="mute">${esc(m.label)}</span><span class="grow" data-tip="${esc(m.error)}">${esc(m.error)}</span><span class="mute" data-tip="${esc(m.ts)}">${esc(shortAge(m.ts) || m.ts.slice(0, 10))}</span></div>`
+    )).join('')
+    : '<div class="row"><span class="grow mute">No Orca errors in this window.</span></div>';
+
+  const listHtml = scrollBox([
+    ['Kind', 'width:110px;flex:none'],
+    ['Class', 'width:130px;flex:none'],
+    ['Latest message', 'flex:1'],
+    ['When', ''],
+  ], msgRowsHtml, 200);
+
+  return panel({
+    id: 'live-errors-kind',
+    t: 'Errors by kind',
+    span: 12,
+    help: ERRKIND_HELP,
+    html: `${orcaBarsHtml}${placeholderRows}<div style="margin-top:8px">${listHtml}</div>`,
+    table: () => [
+      ['Kind', 'Class / Status', 'Count', 'Gap'],
+      ...ORCA_ERROR_CLASSES.map((cls) => ['Orca error', ORCA_CLASS_LABELS[cls] || cls, F.n(shaped.byClass[cls] ?? 0), '–']),
+      ...EKINDS.filter(([k]) => k !== 'orca').map(([, label, gap]) => [label, 'uncollected', '–', gap ? `needs ${gap}` : '–']),
+    ],
+  }, queue, { lens });
+}
+
 /** @param {DashShellState} state */
 function refreshRenderedScreen(state) {
   const root = ui.$?.('r');
   const grid = root?.querySelector?.('.mon-grid');
-  if (!grid || !grid.querySelector?.('#p-live-adapters-status')) return;
+  if (!grid || (!grid.querySelector?.('#p-live-adapters-status') && !grid.querySelector?.('#p-live-adapters'))) return;
   const next = renderLiveReliability({ state, drawQueue: [] });
   grid.innerHTML = next.html;
   const sayEl = root.querySelector?.('.mon-head .say');
@@ -124,6 +198,22 @@ function renderLiveReliability({ state, drawQueue }) {
       });
   }
 
+  if (!orcaErrorsState.loaded && !orcaErrorsState.loading) {
+    orcaErrorsState = { loaded: false, data: null, loading: true, error: null };
+    ui.api('/api/orca-errors')
+      .then(async (res) => {
+        if (!res?.ok) throw new Error('status ' + (res?.status || 'error'));
+        orcaErrorsState = { loaded: true, data: /** @type {OrcaErrorsPayload} */ (await res.json()), loading: false, error: null };
+      })
+      .catch(() => {
+        orcaErrorsState = { loaded: true, data: null, loading: false, error: 'Failed to load Orca errors.' };
+      })
+      .finally(() => {
+        refreshRenderedScreen(state);
+        onDataReady();
+      });
+  }
+
   if (adapterState.loading || !adapterState.data) {
     const msg = adapterState.error || 'Reading adapter traces…';
     const kpis = kpiStrip([
@@ -138,7 +228,8 @@ function renderLiveReliability({ state, drawQueue }) {
       help: MATRIX_HELP,
       html: `<div class="row"><span class="grow mute">${esc(msg)}</span></div>`,
     }, queue, { lens: state.lens });
-    return { say: msg, html: kpis + pHtml };
+    const errKindHtml = errorsKindPanel(state.win, queue, state.lens);
+    return { say: msg, html: kpis + pHtml + errKindHtml };
   }
 
   const d = adapterState.data;
@@ -171,8 +262,9 @@ function renderLiveReliability({ state, drawQueue }) {
     table: () => [['When', 'CLI', 'Event', 'Project', 'Message'], ...d.errors.recent.map((e) => [e.ts, e.cli, e.event || '–', e.project || '–', e.detail || '–'])],
   }, queue, { lens: state.lens });
 
+  const errKindPanel = errorsKindPanel(state.win, queue, state.lens);
   const say = `${silent.length} silent hook${silent.length === 1 ? '' : 's'} · ${d.errors.total} adapter error${d.errors.total === 1 ? '' : 's'}`;
-  return { say, html: kpis + matrixPanel + errorsPanel };
+  return { say, html: kpis + matrixPanel + errKindPanel + errorsPanel };
 }
 
 registerScreen('live', 'reliability', renderLiveReliability);
