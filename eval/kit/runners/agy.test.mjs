@@ -119,6 +119,11 @@ test('agyEnvAllowlist keeps real HOME, sets MEMORY_BANK, and drops ORCA_* vars',
   assert.equal(env.CLAUDE_CONFIG_DIR, undefined);
 });
 
+test('agyEnvAllowlist sets BANK_BG=1 even when the base env has none', () => {
+  const env = agyEnvAllowlist({ baseEnv: { PATH: '/usr/bin', HOME: '/Users/real' }, bankDir: '/tmp/b' });
+  assert.equal(env.BANK_BG, '1');
+});
+
 test('buildAgyArgs includes --dangerously-skip-permissions and --output-format stream-json', () => {
   const args = buildAgyArgs({ prompt: 'hello', model: 'm1', addDirs: ['/tmp/bank'] });
   assert.deepEqual(args, [

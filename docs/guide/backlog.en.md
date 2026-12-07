@@ -76,7 +76,9 @@ flowchart LR
 
 `add` picks this lane itself; `assignee:` is not needed to enter `ready`.
 Before handing off work, editing `--intent` or `--waits-on` via `backlog status <id>` without a lane also recomputes the lane.
-`Parent:` attaches a child item to its parent; `Measure:` only references an audit measure id.
+`Parent:` attaches a child item to its parent when one goal is too large and splits into several items, one PR each; the parent closes only once every child is done.
+An item that only runs after another uses `waits-on:`; items that only share a topic take no `Parent:` (rule: `prompts/protocol/backlog.md` Parent).
+`Measure:` only references an audit measure id.
 An item with kind `fix` needs `Cause:` recorded (the first point where the system went wrong) and `catchable: yes|no` (whether the procedure should have caught the error) before it can close.
 
 ### Who takes the work and records progress?
