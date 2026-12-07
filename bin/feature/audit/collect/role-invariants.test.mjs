@@ -132,7 +132,7 @@ test('role-invariants collector walks mapped transcripts, normalizes, runs role 
   });
   assert.deepEqual(afterMigration, []);
   assert.deepEqual(appendRows(bank, afterMigration, new Date('2026-12-03T12:00:00.000Z')), []);
-  const measured = runMeasure(roleInvariantsMeasure, { 'role-invariants': readHistory(bank) }, { now: Date.parse('2026-12-03T12:00:00.000Z') });
+  const measured = runMeasure(/** @type {Parameters<typeof runMeasure>[0]} */ (/** @type {unknown} */ (roleInvariantsMeasure)), { 'role-invariants': readHistory(bank) }, { now: Date.parse('2026-12-03T12:00:00.000Z') });
   const l1 = measured.find(m => m.id === 'role-invariants.lead.L1');
   assert.equal(l1?.value, 1);
 });
