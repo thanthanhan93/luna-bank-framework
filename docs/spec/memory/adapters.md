@@ -219,6 +219,7 @@ One row per bank command a hook or adapter calls; cells are machine-parsed.
 | `curate-bg` | done: SessionStart | done: context hook | done: SessionStart |
 | `git-guard` | done: PreToolUse (Bash) | done: execute.before | done: PreToolUse (run_command) |
 | `guard run` | done: UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, SubagentStart | done: prompt, execute.before, execute.after, context (pre-compact unrouted) | done: PreInvocation (invocation 0), PreToolUse, PostToolUse (no inject channel); no PreCompact or SubagentStart |
+| `guard signal` | n/a: Claude Code invokes hooks/hooks.json directly without a JS adapter | done: adapter error reporting | done: adapter error reporting |
 | `ledger-hook` | done: PreToolUse (Bash), PostToolUse (Agent, Bash), SubagentStop | done: execute.before (shell), execute.after (subagent, shell), session.inbox.enqueued (subagent) | done: PreToolUse (run_command), PostToolUse (invoke_subagent, run_command), Stop (child) |
 | `log-stub` | done: SessionEnd, PreCompact | done: turn end, compaction, location.shutdown | done: Stop |
 | `log-sweep` | done: SessionStart | done: setup | done: SessionStart |

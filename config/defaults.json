@@ -69,6 +69,7 @@
   "role_map_spawning_ms": { "default": 15000, "env": "BANK_ROLE_MAP_SPAWNING_MS" },
   "role_map_poll_ms": { "default": 50, "env": "BANK_ROLE_MAP_POLL_MS" },
   "orca_ms": { "default": 2000, "env": "BANK_ORCA_TIMEOUT_MS" },
+  "live_running_ms": { "default": 900000, "env": "BANK_LIVE_RUNNING_MS" },
   "quota_ms": { "default": 3000, "env": "BANK_QUOTA_TIMEOUT_MS" },
   "test_lock_wait_ms": { "default": 300000, "env": "BANK_TEST_LOCK_WAIT_MS" },
   "test_lock_poll_ms": { "default": 250, "env": "BANK_TEST_LOCK_POLL_MS" },

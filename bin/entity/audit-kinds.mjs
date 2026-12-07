@@ -114,6 +114,41 @@ export const KIND_TABLE = Object.freeze({
       '?evidence': 'number|null',
     } },
   },
+  'session-idle': {
+    name: 'session-idle', v: 1,
+    key: /** @param {AuditRow} r */ r => `${r.platform}|${r.session}|${r.agent}`,
+    fields: { 1: {
+      platform: 'string', session: 'string', agent: 'string|null',
+      model: 'string|null', project: 'string|null', directory: 'string',
+      turns: 'number', idleGaps: 'number', idleMs: 'number',
+      rewriteTokens: 'number', '?rewriteUsd': 'number|null', totalCacheWrite: 'number',
+    } },
+  },
+  compactions: {
+    name: 'compactions', v: 1,
+    key: /** @param {AuditRow} r */ r => (r.platform === 'opencode' ? `${r.platform}|${r.session}` : `${r.platform}|${r.session}|${r.agent}`),
+    fields: { 1: {
+      platform: 'string', session: 'string', '?parent': 'string|null',
+      agent: 'string|null', count: 'number',
+    } },
+  },
+  'hook-latency': {
+    name: 'hook-latency', v: 1,
+    key: /** @param {AuditRow} r */ r => `${r.platform}|${r.session}|${r.hookEvent}`,
+    fields: { 1: {
+      platform: 'string', session: 'string', hookEvent: 'string',
+      durations: 'array',
+    } },
+  },
+  'test-run-week': {
+    name: 'test-run-week', v: 1, key: /** @param {AuditRow} r */ r => `${r.week}|${r.project}`,
+    fields: { 1: {
+      project: 'string',
+      runs: 'number',
+      failedRuns: 'number',
+      tests: 'array',
+    } },
+  },
 });
 
 /** @param {string} kind @param {unknown} row @param {number} [v] @param {Record<string, { name: string, v: number, key: (r: AuditRow) => string, fields: Record<number, Record<string, unknown>> }>} [table] @returns {string[]} */

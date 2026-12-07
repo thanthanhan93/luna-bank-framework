@@ -57,14 +57,20 @@ export async function readAgyQuota(deps = {}) {
   const accounts = parsed?.result?.antigravity?.accounts;
   if (!Array.isArray(accounts)) return { rows: [], error: 'orca bad shape' };
 
+  const activeAccountId = parsed?.result?.antigravity?.activeAccountId;
   const rows = accounts.map(acc => {
+    const rawId = typeof acc?.id === 'string' ? acc.id : (acc?.id != null ? String(acc.id) : '');
+    const id = rawId.slice(0, 8);
+    const active = Boolean(activeAccountId && rawId && rawId === String(activeAccountId));
     const name = String(acc?.email || acc?.id || 'unknown');
     const usage = acc?.usage;
     if (!usage || typeof usage !== 'object') {
-      return { cli: 'agy', name, session: null, weekly: null, error: 'no usage data' };
+      return { cli: 'agy', id, active, name, session: null, weekly: null, error: 'no usage data' };
     }
     const row = {
       cli: 'agy',
+      id,
+      active,
       name,
       session: toAgySlot(usage.session, usage, AGY_SESSION_MINUTES),
       weekly: toAgySlot(usage.weekly, usage, AGY_WEEKLY_MINUTES),

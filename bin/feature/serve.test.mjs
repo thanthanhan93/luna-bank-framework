@@ -3981,6 +3981,32 @@ test('ui: kanban sidebar poll timer is cleared on DOM cleanup', async () => {
   }
 });
 
+test('serve: GET /api/live-cost returns live per-session cost JSON for today and 7d windows', async () => {
+  const bank = tmp('srv-livecost-');
+  const srv = await startSrv(bank, {
+    BANK_TRASH: join(tmp(), 'trash'),
+    BANK_CLAUDE_CONFIG_DIR: join(tmp('no-claude-'), 'claude'),
+    BANK_OPENCODE_DB: join(tmp('no-oc-'), 'opencode.db'),
+    BANK_AGY_DIR: join(tmp('no-agy-'), 'agy'),
+  });
+  try {
+    const rToday = await fetch(`${srv.base}/api/live-cost?win=today`);
+    assert.equal(rToday.status, 200);
+    const dToday = await rToday.json();
+    assert.equal(dToday.win, 'today');
+    assert.ok(Array.isArray(dToday.rows));
+    assert.ok(Array.isArray(dToday.missing));
+    assert.equal(typeof dToday.now, 'number');
+
+    const r7d = await fetch(`${srv.base}/api/live-cost?win=7d`);
+    assert.equal(r7d.status, 200);
+    const d7d = await r7d.json();
+    assert.equal(d7d.win, '7d');
+  } finally {
+    srv.srv.kill();
+  }
+});
+
 test('api & ui: freshness chip, Needs-you card, and POST /api/run-bg', async () => {
   const { bank, base } = useBank();
   put(bank, 'knowledge/p/note.md', '---\nsummary: s\n---\nbody\n');
@@ -4086,4 +4112,25 @@ test('api: orphaned locks and stale running records do not suppress Needs-you or
   const lockedBody = await lockedSnap.json();
   assert.equal(lockedBody.started, false);
   assert.equal(lockedBody.reason, 'locked');
+});
+
+test('serve: GET /api/audit-measure returns measure results and rejects unknown or missing id', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/ledger/2026-11.jsonl', [
+    JSON.stringify({ project: 'p', t: '2026-11-25T09:00:00.000Z', action: 'dispatch', role: 'implementer', cli: 'claude', item: 'a', meta: { target_cli: 'claude' } }),
+    JSON.stringify({ project: 'p', t: '2026-11-25T10:00:00.000Z', action: 'review', item: 'a', meta: { verdict: 'CHANGES', findings_by_kind: { bug: 2, other: 1 } } }),
+  ].join('\n') + '\n');
+
+  const ok = await fetch(`${base}/api/audit-measure?id=reviewer-findings-by-kind`);
+  assert.equal(ok.status, 200);
+  const body = await ok.json();
+  assert.ok(Array.isArray(body.results));
+  assert.ok(body.results.some((/** @type {any} */ r) => r.id === 'reviewer-findings-by-kind.bug' && r.period === '2026-W48' && r.value === 2));
+  assert.ok(body.results.some((/** @type {any} */ r) => r.id === 'reviewer-findings-by-kind.cli.claude.other' && r.period === '2026-W48' && r.value === 1));
+
+  const bad = await fetch(`${base}/api/audit-measure?id=not-a-measure`);
+  assert.equal(bad.status, 400);
+
+  const missing = await fetch(`${base}/api/audit-measure`);
+  assert.equal(missing.status, 400);
 });

@@ -195,12 +195,22 @@ export function renderOverviewTab(views, curWeek) {
     <div class="note">${t(`Tổng chi phí trên ${projRows.length} project: `, `Total cost across ${projRows.length} projects: `)}<b>$${formatVal(projSum, cbp.meta)}</b>${t('.', '.')}</div>
   </div>`;
 
+  const cbc = byId.get('cost-by-cli');
+  const cbcPeriods = cbc.periods.filter(p => (cbc.periodMap.get(p) ?? []).some(r => r.value !== null && r.value > 0)).slice(-6);
+  const cbcClis = ['claude-code', 'opencode', 'agy'];
+  const cbcBody = cbcPeriods.length >= TREND_MIN_PERIODS
+    ? renderStackedBarSvg(cbcPeriods, cbcClis, (p, cli) => cbc.periodMap.get(p)?.find(r => r.id === `cost-by-cli.${cli}`)?.value ?? 0, cbc.meta, curWeek, { unitFmt: v => `$${v >= 10 ? Math.round(v) : v.toFixed(1)}` })
+      + `<div class="legend">${cbcClis.map((c, i) => `<span><i style="background:${PALETTE[i % PALETTE.length]}"></i>${esc(c)}</span>`).join('')}</div>`
+    : `<div class="note"><span class="early-badge">${t(`Cần ${TREND_MIN_PERIODS} tuần để vẽ xu hướng (mới có ${cbcPeriods.length} tuần)`, `Needs ${TREND_MIN_PERIODS} weeks to draw a trend (only ${cbcPeriods.length} so far)`)}</span></div>`;
+  const cbcPanel = `<div ${measureAttrs(cbc, 'panel')}>${renderPanelHead(cbc, '', { range: true })}${cbcBody}</div>`;
+
   return `<section class="tab" id="overview">
-    <div class="thead"><div><h2 class="tt">${t('Tổng quan', 'Overview')}</h2><p class="tq">${t('Nhịp tuần của chi phí, số session, tỉ lệ hit cache, curate, guard và tốc độ tích lũy knowledge trong bank.', 'Weekly pulse of cost, session counts, cache hit share, curate, guards and knowledge accumulation in the bank.')}</p></div><div class="tm"><span class="chip">${t('6 KPI · 4 phân rã', '6 KPIs · 4 breakdowns')}</span></div></div>
+    <div class="thead"><div><h2 class="tt">${t('Tổng quan', 'Overview')}</h2><p class="tq">${t('Nhịp tuần của chi phí, số session, tỉ lệ hit cache, curate, guard và tốc độ tích lũy knowledge trong bank.', 'Weekly pulse of cost, session counts, cache hit share, curate, guards and knowledge accumulation in the bank.')}</p></div><div class="tm"><span class="chip">${t('6 KPI · 5 phân rã', '6 KPIs · 5 breakdowns')}</span></div></div>
     <div class="kpis">${kpis}</div>
     ${cliRolePanel}
     ${attnBox}
     <div class="two">${cbmPanel}${cbpPanel}</div>
+    ${cbcPanel}
     ${rmcPanel}
   </section>`;
 }
@@ -408,6 +418,37 @@ export function renderOrchestrateTab(views, curWeek) {
   const subBody = sub.display.value !== null ? renderSBar([{ pct: subPct, color: 'var(--c2)', label: `${subPct.toFixed(1)}%` }, { pct: 100 - subPct, color: 'var(--c1)', label: t(`${(100 - subPct).toFixed(1)}% session chính`, `${(100 - subPct).toFixed(1)}% main session`) }], []) : '';
   const subPanel = renderTrendOrTile(sub, curWeek, { kind: 'line', extraBody: subBody });
   const promptBytesPanel = renderSnapPanel(byId.get('orchestrate-prompt-bytes'));
+  const costPerPrPanel = renderTrendOrTile(byId.get('cost-per-merged-pr'), curWeek, { kind: 'line' });
+
+  const idleView = byId.get('idle-time-and-cache-rewrite-by-role');
+  const idleRoles = new Map();
+  for (const r of idleView.latestRows) {
+    const rest = r.id.slice(idleView.id.length + 1);
+    const dot = rest.lastIndexOf('.');
+    if (dot < 0) continue;
+    const role = rest.slice(0, dot), stat = rest.slice(dot + 1);
+    const g = idleRoles.get(role) ?? { role, n: r.n ?? 0 };
+    g[stat] = r.value;
+    idleRoles.set(role, g);
+  }
+  const fmtUsdIdle = v => (v === null || v === undefined || !Number.isFinite(v) ? '-' : `$${v >= 100 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2)}`);
+  const idleBody = idleRoles.size
+    ? `<div class="tbl-wrap" style="margin-top:10px"><table class="crm" aria-label="idle-time-and-cache-rewrite"><thead><tr><th>Role (${esc(shortPeriod(idleView.latestPeriod, idleView.isRunning))})</th><th>${t('Phút chờ', 'Idle min')}</th><th>${t('Token rewrite', 'Rewrite tok')}</th><th>${t('Chi phí rewrite', 'Rewrite USD')}</th><th>n</th></tr></thead><tbody>${[...idleRoles.values()].map(g => `<tr><td>${esc(g.role)}</td><td>${fmtMin(g['idle-minutes'])}</td><td>${g['rewrite-tokens'] ?? '-'}</td><td>${fmtUsdIdle(g['rewrite-usd'])}</td><td>${g.n}</td></tr>`).join('')}</tbody></table></div>`
+    : '';
+  const idlePanel = renderSnapPanel(idleView, idleBody);
+
+  const compView = byId.get('compactions-by-role');
+  const compMax = Math.max(...compView.latestRows.map(r => r.value ?? 0), 0.01);
+  const compBody = compView.latestRows.length
+    ? renderHBars(compView.latestRows.map((r, i) => ({
+      label: esc(r.id.slice(compView.id.length + 1)),
+      pct: r.value !== null ? Math.min(100, (r.value / compMax) * 100) : 0,
+      color: PALETTE[i % PALETTE.length],
+      val: r.value !== null ? r.value.toFixed(2) : '-',
+      sub: `n=${r.n ?? 0}`,
+    })))
+    : '';
+  const compactionsPanel = renderSnapPanel(compView, compBody);
 
   const ownerTurnsPanel = renderTrendOrTile(byId.get('orchestrate-owner-turns-per-run'), curWeek, { kind: 'line' });
 
@@ -415,6 +456,28 @@ export function renderOrchestrateTab(views, curWeek) {
   const nrPct = (noRework.display.value ?? 0) * 100;
   const noReworkPanel = renderSnapPanel(noRework, noRework.display.value !== null ? renderSBar([{ pct: nrPct, color: 'var(--c4)', label: `${nrPct.toFixed(1)}%` }, { pct: 100 - nrPct, color: 'var(--c3)', label: `${(100 - nrPct).toFixed(1)}%` }], []) : '');
   const fixPrsMergedPanel = renderTrendOrTile(byId.get('fix-prs-per-merged-pr'), curWeek, { kind: 'bar', wide: true });
+  const revView = byId.get('review-first-pass-and-rounds');
+  const revMed = revView.latestRows.find(r => r.id.endsWith('.rounds-median'))?.value;
+  const revP95 = revView.latestRows.find(r => r.id.endsWith('.rounds-p95'))?.value;
+  const revExtra = revMed !== undefined || revP95 !== undefined
+    ? `<div class="note">${t('Số vòng review mỗi item', 'Review rounds per item')}: p50=<b>${revMed ?? '-'}</b> · p95=<b>${revP95 ?? '-'}</b></div>`
+    : '';
+  const reviewFirstPassPanel = renderTrendOrTile(revView, curWeek, { kind: 'line', extraBody: revExtra });
+  const revKindView = byId.get('reviewer-findings-by-kind');
+  const revKindBars = revKindView.latestRows
+    .filter(r => !r.id.slice(revKindView.id.length + 1).startsWith('cli.'))
+    .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+  const revKindMax = Math.max(...revKindBars.map(r => r.value ?? 0), 0.1);
+  const revKindExtra = revKindBars.length
+    ? renderHBars(revKindBars.map((r, i) => ({
+        label: esc(r.id.slice(revKindView.id.length + 1)),
+        pct: ((r.value ?? 0) / revKindMax) * 100,
+        color: PALETTE[i % PALETTE.length],
+        val: (r.value ?? 0).toFixed(2),
+        sub: `n=${r.n ?? 0}`,
+      })))
+    : '';
+  const reviewerFindingsPanel = renderTrendOrTile(revKindView, curWeek, { kind: 'bar', wide: true, extraBody: revKindExtra });
   const roleMapPanel = renderTrendOrTile(byId.get('role-map-misses-per-week'), curWeek, { kind: 'bar', wide: true });
   const riView = byId.get('role-invariants');
   const riPrefix = `${riView.id}.`;
@@ -476,22 +539,42 @@ export function renderOrchestrateTab(views, curWeek) {
     ? `<div class="tbl-wrap" style="margin-top:10px"><table class="crm" aria-label="role-invariants"><thead><tr><th>Role (${riPeriod})</th><th>Invariant</th><th>Gate</th><th>${t('Vi phạm', 'Violations')}</th><th style="text-align:left">Sessions</th></tr></thead><tbody>${riRowsHtml}</tbody></table></div>`
     : (riCheckedRows.length ? `<div class="note">${t('Không có vi phạm invariant nào trong kỳ này.', 'No invariant violations in this period.')}</div>` : '');
   const roleInvariantsPanel = renderTrendOrTile(riView, curWeek, { kind: 'bar', wide: true, extraBody: `${riCheckedNote}${riTable}` });
+  const hookView = byId.get('hook-latency-by-event');
+  const hookMap = new Map();
+  for (const r of hookView.latestRows) {
+    const rest = r.id.slice(hookView.id.length + 1);
+    const dot = rest.lastIndexOf('.');
+    if (dot < 0) continue;
+    const ev = rest.slice(0, dot), stat = rest.slice(dot + 1);
+    const g = hookMap.get(ev) ?? { ev, n: r.n ?? 0 };
+    g[stat] = r.value;
+    hookMap.set(ev, g);
+  }
+  const hookBody = hookMap.size
+    ? `<div class="tbl-wrap" style="margin-top:10px"><table class="crm" aria-label="hook-latency"><thead><tr><th>Event (${esc(shortPeriod(hookView.latestPeriod, hookView.isRunning))})</th><th>p50 ms</th><th>p95 ms</th><th>n</th></tr></thead><tbody>${[...hookMap.values()].map(g => `<tr><td><code>${esc(g.ev)}</code></td><td>${g.p50 !== undefined ? Math.round(g.p50) : '-'}</td><td>${g.p95 !== undefined ? Math.round(g.p95) : '-'}</td><td>${g.n}</td></tr>`).join('')}</tbody></table></div>`
+    : '';
+  const hookLatencyPanel = renderSnapPanel(hookView, hookBody);
+  const adapterFixPanel = renderTrendOrTile(byId.get('adapter-fix-commit-rate'), curWeek, { kind: 'line' });
 
   return `<section class="tab" id="orchestrate">
-    <div class="thead"><div><h2 class="tt">Orchestrate</h2><p class="tq">${t('Tốc độ bàn giao PR, chi phí mỗi run, tải điều hướng của owner, chất lượng đầu ra và định tuyến worker.', 'PR delivery speed, cost per run, owner steering load, output quality and worker routing.')}</p></div><div class="tm"><span class="chip">${t('5 nhóm · 12 chỉ số', '5 groups · 12 measures')}</span></div></div>
+    <div class="thead"><div><h2 class="tt">Orchestrate</h2><p class="tq">${t('Tốc độ bàn giao PR, chi phí mỗi run, tải điều hướng của owner, chất lượng đầu ra và định tuyến worker.', 'PR delivery speed, cost per run, owner steering load, output quality and worker routing.')}</p></div><div class="tm"><span class="chip">${t('5 nhóm · 19 chỉ số', '5 groups · 19 measures')}</span></div></div>
     <div class="grp"><span class="num">1</span><h3>${t('Tốc độ bàn giao & luồng backlog', 'Delivery speed & backlog flow')}</h3><span class="gd">${t('Thời gian từ handoff đến merge và thông lượng backlog mỗi tuần', 'Handoff-to-merge time and weekly backlog throughput')}</span></div>
     ${handoffPanel}${bklPanel}
     <div class="two">${unitMinPanel}${silentPanel}</div>
-    <div class="grp"><span class="num">2</span><h3>${t('Chi phí', 'Cost')}</h3><span class="gd">${t('Chi phí mỗi run, tỉ trọng subagent và dung lượng prompt orchestrate', 'Cost per run, subagent share and orchestrate prompt size')}</span></div>
+    <div class="grp"><span class="num">2</span><h3>${t('Chi phí', 'Cost')}</h3><span class="gd">${t('Chi phí mỗi run, mỗi PR merge, tỉ trọng subagent, thời gian chờ và compact', 'Cost per run, per merged PR, subagent share, idle waits and compactions')}</span></div>
     <div class="two">${usdRunPanel}${subPanel}</div>
-    ${promptBytesPanel}
+    <div class="two">${costPerPrPanel}${promptBytesPanel}</div>
+    <div class="two">${idlePanel}${compactionsPanel}</div>
     <div class="grp"><span class="num">3</span><h3>${t('Tải điều hướng của owner', 'Owner steering load')}</h3><span class="gd">${t('Số lượt owner phải điều hướng mỗi run', 'Owner turns needed per run')}</span></div>
     ${ownerTurnsPanel}
-    <div class="grp"><span class="num">4</span><h3>${t('Chất lượng đầu ra', 'Output quality')}</h3><span class="gd">${t('Merge sạch không phải sửa lại và tỉ lệ fix PR', 'Clean merges without rework and fix-PR ratio')}</span></div>
-    <div class="two">${noReworkPanel}${fixPrsMergedPanel}</div>
-    <div class="grp"><span class="num">5</span><h3>${t('Định tuyến worker & tuân thủ role', 'Worker routing & role invariants')}</h3><span class="gd">${t('Số lần lệch role-map, thời gian worker phải chờ và vi phạm invariant theo role', 'Role-map miss count, worker wait time and per-role invariant violations')}</span></div>
+    <div class="grp"><span class="num">4</span><h3>${t('Chất lượng đầu ra', 'Output quality')}</h3><span class="gd">${t('Duyệt review lượt đầu, merge sạch không phải sửa lại và tỉ lệ fix PR', 'First-pass review approval, clean merges without rework and fix-PR ratio')}</span></div>
+    <div class="two">${reviewFirstPassPanel}${noReworkPanel}</div>
+    ${fixPrsMergedPanel}
+    ${reviewerFindingsPanel}
+    <div class="grp"><span class="num">5</span><h3>${t('Định tuyến worker & độ tin cậy', 'Worker routing & reliability')}</h3><span class="gd">${t('Số lần lệch role-map, vi phạm invariant theo role, độ trễ hook và tỉ lệ commit sửa adapter', 'Role-map misses, per-role invariant violations, hook latency and adapter fix-commit rate')}</span></div>
     ${roleMapPanel}
     ${roleInvariantsPanel}
+    <div class="two">${hookLatencyPanel}${adapterFixPanel}</div>
   </section>`;
 }
 
@@ -583,17 +666,23 @@ export function renderBankMemoryTab(views, curWeek, curMonth) {
     : '';
   const cleanupBatchPanel = renderSnapPanel(cleanupBatch, `${batchBars}${batchNote}`);
 
+  const renderTopPanel = (m, emptyNote = '') => {
+    const tops = m.latestRows.filter(r => r.id.includes('.top.')).sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 6);
+    const topMax = Math.max(...tops.map(r => r.value ?? 0), 1);
+    const bars = tops.length ? renderHBars(tops.map((r, i) => ({ label: esc(r.id.split('.top.')[1]), pct: ((r.value ?? 0) / topMax) * 100, color: PALETTE[i % PALETTE.length], val: String(r.value ?? 0), sub: esc(r.unit) }))) : emptyNote;
+    const pts = m.allSeries.filter(s => s.value !== null && Number.isFinite(s.value)).slice(-8);
+    if (pts.length >= TREND_MIN_PERIODS) {
+      return bars
+        ? `<div ${measureAttrs(m, 'panel')}>${renderPanelHead(m, '', { range: true })}<div class="two">${renderLineChartSvg(pts, m.meta, curWeek)}${bars}</div></div>`
+        : `<div ${measureAttrs(m, 'panel')}>${renderPanelHead(m, '', { range: true })}${renderLineChartSvg(pts, m.meta, curWeek, { wide: true })}</div>`;
+    }
+    return renderEarlyTile(m, curWeek, bars);
+  };
+
   const guardInjPanel = renderTrendOrTile(byId.get('guard-inject-fires-per-session'), curWeek, { kind: 'line' });
-  const toolErr = byId.get('tool-errors-per-session');
-  const topErrs = toolErr.latestRows.filter(r => r.id.includes('.top.')).sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 6);
-  const topErrMax = Math.max(...topErrs.map(r => r.value ?? 0), 1);
-  const errBars = topErrs.length ? renderHBars(topErrs.map((r, i) => ({ label: esc(r.id.split('.top.')[1]), pct: ((r.value ?? 0) / topErrMax) * 100, color: PALETTE[i % PALETTE.length], val: String(r.value ?? 0), sub: esc(r.unit) }))) : '';
-  const toolErrPts = toolErr.allSeries.filter(s => s.value !== null && Number.isFinite(s.value)).slice(-8);
-  const toolErrPanel = toolErrPts.length >= TREND_MIN_PERIODS
-    ? (errBars
-      ? `<div ${measureAttrs(toolErr, 'panel')}>${renderPanelHead(toolErr, '', { range: true })}<div class="two">${renderLineChartSvg(toolErrPts, toolErr.meta, curWeek)}${errBars}</div></div>`
-      : `<div ${measureAttrs(toolErr, 'panel')}>${renderPanelHead(toolErr, '', { range: true })}${renderLineChartSvg(toolErrPts, toolErr.meta, curWeek, { wide: true })}</div>`)
-    : renderEarlyTile(toolErr, curWeek, errBars);
+  const toolErrPanel = renderTopPanel(byId.get('tool-errors-per-session'));
+  const failingTestsPanel = renderTopPanel(byId.get('failing-tests-per-week'));
+  const flakyTestsPanel = renderTopPanel(byId.get('flaky-tests-per-week'));
 
   const stock = byId.get('rule-skill-stock');
   const stockKeys = ['rule-tokens', 'skill-desc-tokens', 'skill-body-tokens'];
@@ -646,7 +735,7 @@ export function renderBankMemoryTab(views, curWeek, curMonth) {
     : renderEarlyTile(flow, curMonth);
 
   return `<section class="tab" id="bank-memory">
-    <div class="thead"><div><h2 class="tt">Bank memory</h2><p class="tq">${t('Tăng trưởng knowledge, tồn đọng chưa đọc, truy xuất (search), phình context đầu session, skill, bảo trì rule/skill, guard và lỗi tool.', 'Knowledge growth, unread backlog, retrieval (search), session-start context bloat, skills, rule/skill maintenance, guards and tool errors.')}</p></div><div class="tm"><span class="chip">${t('7 nhóm · 14 chỉ số', '7 groups · 14 measures')}</span></div></div>
+    <div class="thead"><div><h2 class="tt">Bank memory</h2><p class="tq">${t('Tăng trưởng knowledge, tồn đọng chưa đọc, truy xuất (search), phình context đầu session, skill, bảo trì rule/skill, guard và lỗi tool/test.', 'Knowledge growth, unread backlog, retrieval (search), session-start context bloat, skills, rule/skill maintenance, guards and tool/test errors.')}</p></div><div class="tm"><span class="chip">${t('7 nhóm · 16 chỉ số', '7 groups · 16 measures')}</span></div></div>
     <div class="grp"><span class="num">1</span><h3>${t('Kho knowledge', 'Knowledge store')}</h3><span class="gd">${t('Tạo mới vs hủy, tồn đọng 90 ngày chưa đọc và lượt đọc', 'Created vs invalidated, 90-day unread backlog and read counts')}</span></div>
     <div class="two">${invPanel}${unreadPanel}</div>
     ${readPanel}
@@ -661,8 +750,10 @@ export function renderBankMemoryTab(views, curWeek, curMonth) {
     <div class="two">${cleanupBatchPanel}${flowPanel}</div>
     <div class="grp"><span class="num">6</span><h3>${t('Guards', 'Guards')}</h3><span class="gd">${t('Tần suất kích hoạt guard inject', 'Guard-inject frequency')}</span></div>
     ${guardInjPanel}
-    <div class="grp"><span class="num">7</span><h3>${t('Lỗi tool', 'Tool errors')}</h3><span class="gd">${t('Lỗi tool theo session', 'Tool errors per session')}</span></div>
+    <div class="grp"><span class="num">7</span><h3>${t('Lỗi tool & test', 'Tool errors & tests')}</h3><span class="gd">${t('Lỗi tool theo session, test fail và test flaky theo tuần', 'Tool errors per session, failing tests and flaky tests per week')}</span></div>
     ${toolErrPanel}
+    ${failingTestsPanel}
+    ${flakyTestsPanel}
   </section>`;
 }
 

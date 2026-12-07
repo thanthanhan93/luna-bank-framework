@@ -27,6 +27,9 @@ import { lastCurateAt } from '../entity/run-state.mjs';
 import { snapshotBank, secretOf } from './sync.mjs';
 import { workerStates, workerFlags } from './worker-state.mjs';
 import { readAllQuota } from '../source/quota.mjs';
+import { readLiveSessionCost } from './live-session-cost.mjs';
+import { runMeasures } from './audit/measure-run.mjs';
+import { MEASURES } from './audit/measures.mjs';
 import { execFile, spawn } from 'node:child_process';
 
 const BANK = realpathSync(BANK0);
@@ -458,6 +461,17 @@ const server = createServer(async (req, res) => {
         return send(200, JSON.stringify({ ...snapshot, dirs, files, curate }), 'application/json');
       }
       case 'GET /api/quota': return send(200, JSON.stringify(await readAllQuota()), 'application/json');
+      case 'GET /api/live-cost': {
+        const win = q('win') === '7d' ? '7d' : 'today';
+        const data = await readLiveSessionCost({ bank: BANK, win });
+        return send(200, JSON.stringify(data), 'application/json');
+      }
+      case 'GET /api/audit-measure': {
+        const id = q('id') ?? '';
+        if (!MEASURES.some(m => m.name === id)) return send(400, 'unknown measure');
+        const { results } = await runMeasures({ bank: BANK, ids: [id] });
+        return send(200, JSON.stringify({ results }), 'application/json');
+      }
       case 'GET /api/questions': {
         const rows = projectList(BANK).flatMap(p => listQuestions(p, { bank: BANK })).map(row => {
           const opt = row.opts.find(o => o.key === row.rec);
@@ -532,6 +546,10 @@ const server = createServer(async (req, res) => {
         try { recs = readSignals(BANK); } catch {}
         const by = new Map(guards.map(g => [`${g.scope}/${g.id}`, g]));
         return send(200, JSON.stringify(rowsOf(guards, recs).map(r => { const g = /** @type {(typeof guards)[number]} */ (by.get(`${r.scope}/${r.id}`)); return { ...r, fm: g.fm ?? {}, event: [g.fm?.event ?? []].flat().map(String), body: g.body }; })), 'application/json');
+      }
+      case 'GET /api/adapters': {
+        const { adapterStatus } = await import('./adapter-status.mjs');
+        return send(200, JSON.stringify(adapterStatus(BANK)), 'application/json');
       }
       case 'POST /api/backlog-status': {
         const it = backlogItemOf(q('p') ?? ''), to = q('status');

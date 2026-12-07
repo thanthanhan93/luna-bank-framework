@@ -335,3 +335,14 @@ test('appendSignal: detail clips at exactly 200 bytes; an empty guard name is re
   assert.equal(got.length, 200);
   assert.equal(appendSignal({ ...REC, guard: '', kind: 'run' }, { bank, project: 'p', sid: 's', now: NOW }), false);
 });
+
+test('appendSignal: accepts valid cli and string event, rejects invalid cli', () => {
+  const bank = tmp();
+  assert.equal(appendSignal({ ...REC, cli: 'claude', event: 'before-tool' }, { bank, project: 'p', sid: 's1', now: NOW }), true);
+  assert.equal(appendSignal({ ...REC, cli: 'opencode', event: 'prompt-submit' }, { bank, project: 'p', sid: 's2', now: NOW }), true);
+  assert.equal(appendSignal({ ...REC, cli: 'agy', event: 'after-tool' }, { bank, project: 'p', sid: 's3', now: NOW }), true);
+  assert.equal(appendSignal({ ...REC, cli: 'bogus', event: 'before-tool' }, { bank, project: 'p', sid: 's4', now: NOW }), false);
+  const recs = readSignals(bank);
+  assert.equal(recs.length, 3);
+  assert.deepEqual(recs.map(r => [r.cli, r.event]), [['claude', 'before-tool'], ['opencode', 'prompt-submit'], ['agy', 'after-tool']]);
+});
