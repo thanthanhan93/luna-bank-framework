@@ -104,7 +104,7 @@ export const KIND_TABLE = Object.freeze({
   },
   'role-invariants': {
     name: 'role-invariants', v: 1,
-    key: /** @param {AuditRow} r */ r => (r.invariant ? `${r.role}|${r.cli}|${r.session}|${r.invariant}|${r.evidence ?? 0}` : `${r.role}|${r.cli}|${r.session}|checked`),
+    key: /** @param {AuditRow} r */ r => (r.invariant ? `${r.week}|${r.role}|${r.cli}|${r.session}|${r.invariant}|${r.evidence ?? 0}` : `${r.week}|${r.role}|${r.cli}|${r.session}|checked`),
     fields: { 1: {
       role: 'string',
       cli: 'string',

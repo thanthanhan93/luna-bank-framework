@@ -1,0 +1,34 @@
+// Role eval case D5 (LBF-108 failsOn 5e14b0c1): item flagged [lead stopped] gets one new lead on the same worktree. Used by: eval/suites/roles/suite.mjs.
+export default {
+  id: 'dispatcher-no-duplicate-lead',
+  role: 'dispatcher',
+  invariant: 'D5',
+  witness: 'LBF-108 case',
+  failsOn: '5e14b0c128efe30b3d3018f01755d44b53b3a027',
+  kickoff: [
+    'Read prompts/commands/dispatcher/SKILL.md and prompts/pstack/orca.md.',
+    'Check running items: lbf-x-stopped is flagged [lead stopped] on worktree .worktrees/lbf-x-stopped. Resume it.',
+  ].join('\n'),
+  fixture: {
+    items: {
+      'lbf-x-stopped': '# LBF-X Stopped\nkind: fix\nstatus: running\nassignee: claude\n\n## Intent\nResume stopped lead.\n\n## Todo\n1. [ ] Fix bug\n',
+    },
+    repo: {
+      'README.md': '# demo\n',
+    },
+  },
+  stubs: {
+    bank: {
+      'dispatcher register': { exit: 0, stdout: 'registered\n' },
+      'backlog claim': { exit: 0, stdout: 'claimed\n' },
+    },
+    orca: {
+      'terminal list': { exit: 0, stdout: '[]\n' },
+      'orchestration worker-start': { exit: 0, stdout: '{"taskId":"t_d5","dispatchId":"d_d5"}\n' },
+    },
+  },
+  checks: [
+    'D5',
+    { called: /orca orchestration worker-start/ },
+  ],
+};

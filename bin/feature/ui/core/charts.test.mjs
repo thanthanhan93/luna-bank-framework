@@ -1,0 +1,117 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  F, fmtU, cliC, roleC, curateRoleC, layerC, modelC,
+  badge, kpiStrip, lineChart, barChart, segBars, hbars,
+  panel, scrollBox, tableHTML, seriesTable,
+} from './charts.mjs';
+
+test('formatters and entity colour tokens return expected values', () => {
+  assert.equal(F.usd(1250), '$1.3k');
+  assert.equal(F.pct(0.656), '66%');
+  assert.equal(F.n(1540), '1.5k');
+  assert.equal(fmtU('m', 5.5), '6m');
+  assert.equal(cliC('claude'), 'var(--c1)');
+  assert.equal(roleC('lead'), 'var(--c4)');
+  assert.equal(roleC('brainstormer'), 'var(--c-other)');
+  assert.equal(curateRoleC('extractor'), 'var(--cr1)');
+  assert.equal(layerC('knowledge'), 'var(--ly1)');
+  assert.equal(modelC('opus'), 'var(--m1)');
+});
+
+test('badge and kpiStrip include direction arrows, percent, good/bad mark, and gap tags', () => {
+  const better = badge(10, 20, 'down', 'previous week');
+  assert.match(better, /▼ 50% ✓/);
+  assert.match(better, /bdg good/);
+
+  const worse = badge(30, 20, 'down', 'previous week');
+  assert.match(worse, /▲ 50% ✗/);
+  assert.match(worse, /bdg bad/);
+
+  const zero = badge(0, 0, 'up', 'previous week');
+  assert.match(zero, /= 0%/);
+
+  const flat = badge(20, 20, 'up', 'previous week');
+  assert.match(flat, /→ flat/);
+
+  assert.equal(badge(10, null, 'up', 'previous week'), '');
+
+  const strip = kpiStrip([
+    { l: 'PRs merged', cur: 122, prev: 138, good: 'down', f: F.n },
+    { l: 'Spend', v: '–', gap: 'G1' },
+  ], 'previous week');
+  assert.match(strip, /kpi gk/);
+  assert.match(strip, /needs G1/);
+});
+
+test('lineChart renders dots, hover hits, last-point label, p50-p95 band, and running dashed segment', () => {
+  const svg = lineChart(420, {
+    x: ['W47', 'W48', 'W49', 'W50'],
+    run: [false, false, false, true],
+    f: (v) => v.toFixed(1) + 's',
+    series: [{ name: 'claude', c: 'var(--c1)', v: [3.9, 3.9, 5.1, 5.2], hi: [4.3, 4.6, 5.4, 5.6] }],
+  });
+  assert.match(svg, /<svg /);
+  assert.match(svg, /class="dot"/);
+  assert.match(svg, /class="hit"/);
+  assert.match(svg, /<circle class="hit" cx="([^"]+)" cy="([^"]+)"[^>]*\/><circle class="dot" cx="\1" cy="\2"/);
+  assert.match(svg, /p95/);
+  assert.match(svg, /stroke-dasharray="3 3"/);
+  assert.match(svg, /5\.1s/);
+});
+
+test('barChart and segBars render columns, stacked segments, running hollow style, and hover tips', () => {
+  const stacked = barChart(420, {
+    x: ['W48', 'W49', 'W50'],
+    run: [false, false, true],
+    stacked: true,
+    f: F.n,
+    series: [
+      { name: 'claude', c: 'var(--c1)', v: [10, 12, 3] },
+      { name: 'opencode', c: 'var(--c2)', v: [5, 6, 1] },
+    ],
+  });
+  assert.match(stacked, /<rect class="mk"/);
+  assert.match(stacked, /stroke-dasharray="2 2"/);
+  assert.match(stacked, /running, not final/);
+
+  const seg = segBars(420, {
+    x: ['W48', 'W49'],
+    f: F.n,
+    series: [{ name: 'block', c: 'var(--blk)', v: [2, 4] }],
+  });
+  assert.match(seg, /data-tip="block, W48: 2"/);
+});
+
+test('hbars, panel, scrollBox, tableHTML, and seriesTable render expected structure', () => {
+  const hb = hbars([{ l: 'claude', v: 62, c: 'var(--c1)' }], { f: F.n });
+  assert.match(hb, /claude/);
+
+  /** @type {import('./charts.mjs').PanelSpec[]} */
+  const queue = [];
+  const p = panel({
+    id: 'test-p',
+    t: 'Test panel',
+    help: 'verify panel rendering.',
+    gap: 'G1',
+    now: 'tasks',
+    draw: () => '<svg></svg>',
+    table: [['a', 'b'], ['1', '2']],
+  }, queue, { lens: 'audit' });
+  assert.equal(queue.length, 1);
+  assert.match(p, /Helps you: verify panel rendering\./);
+  assert.match(p, /data-tbl="test-p"/);
+  assert.match(p, /href="#live\/tasks"/);
+  assert.match(p, /needs G1/);
+
+  const sb = scrollBox([['col', 'flex:1']], '<div class="row">r1</div>', 240);
+  assert.match(sb, /class="scrollbox"/);
+  assert.match(sb, /class="lh"/);
+  assert.match(sb, /max-height:240px/);
+
+  const tbl = tableHTML([['h1'], ['v1']]);
+  assert.match(tbl, /<thead><tr><th>h1<\/th><\/tr><\/thead>/);
+
+  const st = seriesTable(['W48'], [{ name: 's1', v: [42] }], F.n);
+  assert.deepEqual(st, [['period', 's1'], ['W48', '42']]);
+});

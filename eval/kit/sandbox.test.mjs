@@ -123,3 +123,50 @@ test('createSandbox builds git bank with bare origin remote and isolated configD
     rmSync(srcSkills, { recursive: true, force: true });
   }
 });
+
+test('cleanup retries on transient ENOTEMPTY when a file appears mid-delete and succeeds', () => {
+  const sb = createSandbox({ prefix: 'eval-cleanup-retry-' });
+  let attempts = 0;
+  sb.cleanup({
+    sleep: () => {},
+    rm: (dir, opts) => {
+      attempts += 1;
+      if (attempts === 1) {
+        writeFileSync(join(dir, 'late-file.txt'), 'still writing\n');
+        const err = new Error('ENOTEMPTY: directory not empty');
+        /** @type {any} */ (err).code = 'ENOTEMPTY';
+        throw err;
+      }
+      rmSync(dir, opts);
+    },
+  });
+
+  assert.equal(attempts, 2);
+  assert.equal(existsSync(sb.root), false);
+});
+
+test('cleanup does not throw on persistent failure and renames dir aside', () => {
+  const sb = createSandbox({ prefix: 'eval-cleanup-persist-' });
+  const originalRoot = sb.root;
+  let renamedTo = null;
+  try {
+    assert.doesNotThrow(() => {
+      sb.cleanup({
+        maxRetries: 2,
+        sleep: () => {},
+        rm: () => {
+          const err = new Error('ENOTEMPTY: directory not empty');
+          /** @type {any} */ (err).code = 'ENOTEMPTY';
+          throw err;
+        },
+        rename: (from, to) => {
+          renamedTo = to;
+          assert.equal(from, originalRoot);
+        },
+      });
+    });
+    assert.ok(renamedTo && renamedTo.startsWith(`${originalRoot}.stale-`));
+  } finally {
+    rmSync(originalRoot, { recursive: true, force: true });
+  }
+});

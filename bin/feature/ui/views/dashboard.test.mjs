@@ -25,6 +25,20 @@ const mkNode = (tag) => {
     style: {},
     children: [],
     listeners: new Map(),
+    _html: '',
+    clientWidth: 0,
+    isConnected: true,
+    get innerHTML() { return node._html; },
+    set innerHTML(v) {
+      node._html = String(v || '');
+      node.children = [];
+      for (const m of node._html.matchAll(/data-v="([^"]+)"/g)) {
+        const c = mkNode('div');
+        c.setAttribute('data-v', m[1]);
+        c.clientWidth = 560;
+        node.children.push(c);
+      }
+    },
     classList: {
       /** @param {string} c */ add: (c) => { classes.add(c); node._cls = [...classes].join(' '); },
       /** @param {string} c */ contains: (c) => classes.has(c),
@@ -45,9 +59,11 @@ const mkNode = (tag) => {
     scrollIntoView: () => {},
     /** @param {string} sel */ querySelector: (sel) => {
       const cls = sel.startsWith('.') ? sel.slice(1) : '';
+      const attrM = sel.match(/^\[([a-zA-Z0-9_-]+)="([^"]*)"\]$/);
       /** @param {any} n @returns {any} */
       const find = (n) => {
         if (cls && n.classList?.contains(cls)) return n;
+        if (attrM && n.getAttribute?.(attrM[1]) === attrM[2]) return n;
         for (const c of n.children || []) { const hit = find(c); if (hit) return hit; }
         return null;
       };
@@ -62,6 +78,9 @@ const mkNode = (tag) => {
       const walk = (n) => {
         if (cls && n.classList?.contains(cls)) out.push(n);
         else if (sel === 'button[role="switch"]' && n.tagName === 'BUTTON' && n.getAttribute?.('role') === 'switch') out.push(n);
+        else if (sel === 'button[data-lens]' && n.tagName === 'BUTTON' && n.getAttribute?.('data-lens') != null) out.push(n);
+        else if (sel === 'button[data-win]' && n.tagName === 'BUTTON' && n.getAttribute?.('data-win') != null) out.push(n);
+        else if (sel === 'a[data-topic]' && n.tagName === 'A' && n.getAttribute?.('data-topic') != null) out.push(n);
         for (const c of n.children || []) walk(c);
       };
       for (const c of node.children) walk(c);
@@ -84,7 +103,8 @@ byId.get('s').value = 'created';
 /** @type {Record<string, unknown>} */ (globalThis).location = { hash: '' };
 
 const { ui } = await import('../core/state.mjs');
-const { dashItem, checkCard, contextCard, healthRow, dash, init } = await import('./dashboard.mjs');
+const { registerScreen } = await import('../core/dashboard-shell.mjs');
+const { dashItem, checkCard, contextCard, healthRow, dash, init, setDashRoute, getDashState } = await import('./dashboard.mjs');
 
 test('dash renders stats, cards, sections, and triggers injected selectKindTab and input events', async () => {
   ui.S = {
@@ -133,7 +153,8 @@ test('dash renders stats, cards, sections, and triggers injected selectKindTab a
 
   await new Promise((r) => setTimeout(r, 0));
   const root = byId.get('r').children[0];
-  assert.equal(root.className, 'dash');
+  assert.ok(root.classList.contains('dash'));
+  assert.ok(root.classList.contains('mon-shell'));
   assert.equal(root.querySelector('.dash-notice')?.textContent, '1 uncurated log');
   assert.equal(root.querySelector('.stat-uncurated')?.textContent, '1');
   assert.equal(root.querySelector('.stat-open')?.textContent, '1');
@@ -191,4 +212,75 @@ test('checkCard, contextCard, healthRow, and dashItem render check/context contr
   const hr = healthRow();
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(hr.children.length, 2);
+});
+
+test('dashboard shell renders 8-topic rail, Live|Audit lens switch preserving topic, and lens-specific windows', () => {
+  setDashRoute('live', 'rules');
+  dash();
+  let root = byId.get('r').children[0];
+  const topics = root.querySelectorAll('a[data-topic]').map((/** @type {any} */ a) => a.getAttribute('data-topic'));
+  assert.deepEqual(topics, ['overview', 'tasks', 'workers', 'cost', 'rules', 'reliability', 'bank', 'curate']);
+
+  const liveWins = root.querySelectorAll('button[data-win]').map((/** @type {any} */ b) => b.textContent);
+  assert.deepEqual(liveWins, ['Today', '7 days', '2 weeks', '1 month']);
+
+  const auditBtn = root.querySelectorAll('button[data-lens]').find((/** @type {any} */ b) => b.getAttribute('data-lens') === 'audit');
+  auditBtn.click();
+  assert.equal(getDashState().lens, 'audit');
+  assert.equal(getDashState().topic, 'rules');
+  assert.equal(/** @type {any} */ (globalThis).location.hash, 'audit/rules');
+
+  setDashRoute('audit', 'rules');
+  dash();
+  root = byId.get('r').children[0];
+  const auditPers = root.querySelectorAll('button[data-win]').map((/** @type {any} */ b) => b.textContent);
+  assert.deepEqual(auditPers, ['Daily', 'Weekly', 'Monthly']);
+});
+
+test('dash redraws chart panels when container resizes and disconnects previous observer on rerender', () => {
+  /** @type {Array<{ cb: () => void, observed: unknown[], disconnected: boolean }>} */
+  const observers = [];
+  /** @type {Record<string, unknown>} */ (globalThis).ResizeObserver = class {
+    /** @param {() => void} cb */
+    constructor(cb) {
+      this.rec = { cb, observed: /** @type {unknown[]} */ ([]), disconnected: false };
+      observers.push(this.rec);
+    }
+    /** @param {unknown} target */
+    observe(target) { this.rec.observed.push(target); }
+    disconnect() { this.rec.disconnected = true; }
+  };
+
+  /** @type {number[]} */
+  const widths = [];
+  registerScreen('live', 'tasks', ({ drawQueue }) => {
+    const spec = {
+      id: 'resize-chart',
+      t: 'Resize test',
+      help: 'redraws on resize.',
+      /** @param {number} w */
+      draw: (w) => { widths.push(w); return `<svg width="${w}"></svg>`; },
+    };
+    drawQueue.push(spec);
+    return { say: 'ok', html: `<div class="viz" data-v="resize-chart"></div>` };
+  });
+
+  setDashRoute('live', 'tasks');
+  dash();
+  assert.deepEqual(widths, [560]);
+  assert.equal(observers.length, 1);
+
+  const root1 = byId.get('r').children[0];
+  const box1 = root1.querySelector('[data-v="resize-chart"]');
+  observers[0].cb();
+  assert.deepEqual(widths, [560]);
+
+  box1.clientWidth = 380;
+  observers[0].cb();
+  assert.deepEqual(widths, [560, 380]);
+  assert.match(box1.innerHTML, /width="380"/);
+
+  dash();
+  assert.equal(observers[0].disconnected, true);
+  assert.equal(observers.length, 2);
 });

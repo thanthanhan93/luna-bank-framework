@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
 } from 'node:fs';
@@ -81,6 +82,32 @@ function git(cwd, args) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: Number(process.env.BANK_GIT_TIMEOUT_MS) || 15000 }).trim();
 }
 
+function sleepSync(ms) {
+  if (ms <= 0) return;
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function cleanupRoot(root, {
+  maxRetries = 4,
+  backoffMs = 50,
+  rm = rmSync,
+  rename = renameSync,
+  sleep = sleepSync,
+} = {}) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      rm(root, { recursive: true, force: true });
+      return;
+    } catch {
+      if (attempt < maxRetries) sleep(backoffMs * (attempt + 1));
+    }
+  }
+  try {
+    rename(root, `${root}.stale-${Date.now()}`);
+  } catch {
+  }
+}
+
 export function createSandbox({
   prefix = 'eval-sandbox-',
   skills = [],
@@ -131,8 +158,8 @@ export function createSandbox({
     bareRepo,
     bank,
     configDir,
-    cleanup() {
-      rmSync(root, { recursive: true, force: true });
+    cleanup(opts) {
+      cleanupRoot(root, opts);
     },
   };
 }

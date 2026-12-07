@@ -1,4 +1,5 @@
 // Measure backlog-throughput-and-merge-time: weekly ledger flow and merge hours.
+import { isPrMerge } from '../../../entity/action-ledger.mjs';
 import { isoWeek } from '../../../entity/audit-history.mjs';
 import { median } from '../measure-kit.mjs';
 
@@ -18,10 +19,11 @@ function compute(_rows, { forever }) {
     if (!Number.isFinite(ms)) continue;
     const w = isoWeek(new Date(ms));
     const isItemDispatch = e.action === 'dispatch' && e.meta?.via !== 'subagent';
+    const isMerge = isPrMerge(e);
     if (e.action === 'backlog:done') ensure(w).done++;
     else if (isItemDispatch) ensure(w).dispatch++;
-    else if (e.action === 'merge') ensure(w).merge++;
-    if (e.item && e.item !== '?' && (isItemDispatch || e.action === 'merge')) {
+    else if (isMerge) ensure(w).merge++;
+    if (e.item && e.item !== '?' && (isItemDispatch || isMerge)) {
       const key = `${e.project ?? ''}\0${e.item}`;
       const list = byItem.get(key);
       if (list) list.push({ action: e.action, ms, w });
@@ -60,7 +62,9 @@ export default {
       'action-ledger': [
         { project: 'p', t: '2026-11-25T10:00:00.000Z', action: 'dispatch', item: 'item-1', meta: { via: 'orca' } },
         { project: 'p', t: '2026-11-25T10:30:00.000Z', action: 'dispatch', item: 'item-1', meta: { via: 'subagent' } },
-        { project: 'p', t: '2026-11-25T12:00:00.000Z', action: 'merge', item: 'item-1' },
+        { project: 'p', t: '2026-11-25T11:00:00.000Z', action: 'merge', item: 'item-1', detail: '5ab1c6b0 merge origin/main' },
+        { project: 'p', t: '2026-11-25T11:30:00.000Z', action: 'merge', item: '', detail: 'bcda1d53 Merge pull request #42 from user/branch' },
+        { project: 'p', t: '2026-11-25T12:00:00.000Z', action: 'merge', item: 'item-1', detail: 'PR 42 merged 2026-11-25' },
         { project: 'p', t: '2026-11-25T12:05:00.000Z', action: 'backlog:done', item: 'item-1' },
       ],
     },
