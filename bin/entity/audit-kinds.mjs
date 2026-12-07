@@ -149,6 +149,21 @@ export const KIND_TABLE = Object.freeze({
       tests: 'array',
     } },
   },
+  'orca-dispatch-error': {
+    name: 'orca-dispatch-error', v: 1, key: /** @param {AuditRow} r */ r => r.dispatch,
+    fields: { 1: {
+      dispatch: 'string',
+      project: 'string',
+      item: 'string|null',
+      cli: 'string',
+      role: 'string',
+      state: 'string',
+      stage: 'string',
+      class: 'string',
+      error: 'string',
+      ts: 'string',
+    } },
+  },
 });
 
 /** @param {string} kind @param {unknown} row @param {number} [v] @param {Record<string, { name: string, v: number, key: (r: AuditRow) => string, fields: Record<number, Record<string, unknown>> }>} [table] @returns {string[]} */
