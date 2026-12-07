@@ -19,7 +19,11 @@ import { readGuards } from '../entity/guard.mjs';
 import { listQuestions, list as listAllQuestions, answerQuestion, unskip as unskipQuestions } from '../entity/question.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
-import { cacheRoot, initCacheDir } from '../entity/cache.mjs';
+import { auditDir, cacheRoot, curateDir, initCacheDir } from '../entity/cache.mjs';
+import { isLockHeld } from '../infra/lock.mjs';
+import { BG_ENV } from '../infra/util.mjs';
+import { lastSnapshotAt } from '../entity/audit-history.mjs';
+import { lastCurateAt } from '../entity/run-state.mjs';
 import { snapshotBank, secretOf } from './sync.mjs';
 import { workerStates, workerFlags } from './worker-state.mjs';
 import { readAllQuota } from '../source/quota.mjs';
@@ -307,6 +311,23 @@ function cachedWorkerStates(proj, projItems) {
   return hit ? hit.data : null;
 }
 
+function freshnessSnapshot() {
+  const cDir = curateDir(BANK);
+  const aDir = auditDir(BANK);
+  return {
+    snapshot: {
+      lastAt: lastSnapshotAt(BANK),
+      periodMs: cfg('audit.snapshot_days') * DAY_MS,
+      running: isLockHeld(aDir),
+    },
+    curate: {
+      lastAt: lastCurateAt(cDir),
+      periodMs: cfg('curate.freshness_days') * DAY_MS,
+      running: isLockHeld(cDir),
+    },
+  };
+}
+
 function uiStateSnapshot() {
   const { files } = indexFiles();
   for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(/** @type {(x: string | undefined) => x is string} */ (/** @type {unknown} */ (Boolean))))) {
@@ -354,7 +375,7 @@ function uiStateSnapshot() {
   const trash = filesDeep(trashDir(), { soft: true }).map(f => { const [id, ...r] = f.split(sep); return { id, p: r.join('/') }; }).filter(x => /^\d+$/.test(x.id) && KINDS.includes(x.p.split('/')[0]) && bankFile(x.p));
   const a = git('rev-list', '--count', '@{u}..HEAD').trim();
   const { dirty, held } = statusCounts();
-  return { bank: BANK, kinds: KINDS, files, trash, trashMaxAgeDays: cfg('trash.max_age_days'), dirty, held, ahead: a === '' ? null : +a, stamp: stampOf() };
+  return { bank: BANK, kinds: KINDS, files, trash, trashMaxAgeDays: cfg('trash.max_age_days'), dirty, held, ahead: a === '' ? null : +a, stamp: stampOf(), freshness: freshnessSnapshot() };
 }
 
 /** @param {string | null} rel */
@@ -544,6 +565,40 @@ const server = createServer(async (req, res) => {
         dashRegenRunning = false;
         const htmls = filesDeep(join(BANK, 'work'), /** @type {Parameters<typeof filesDeep>[1]} */ (/** @type {unknown} */ ({ soft: true, keep: /** @param {string} f */ f => /docs\/audit-measures-dashboard\/[^/]+\.html$/.test(f) })));
         return htmls.length ? send(200, JSON.stringify({ file: htmls[htmls.length - 1] }), 'application/json') : send(500, 'generated but no dashboard file found');
+      }
+      case 'POST /api/run-bg': {
+        const kind = q('kind') ?? '';
+        if (kind !== 'snapshot' && kind !== 'curate') return send(400, 'bad kind');
+        /** @type {NodeJS.ProcessEnv} */
+        const runEnv = { ...process.env, MEMORY_BANK: BANK };
+        delete runEnv[BG_ENV];
+        delete runEnv.ORCA_TERMINAL_HANDLE;
+        delete runEnv.ORCA_AGENT_LAUNCH;
+        delete runEnv.CLAUDE_CODE_SESSION_ID;
+        if (kind === 'snapshot') {
+          if (isLockHeld(auditDir(BANK))) return send(409, JSON.stringify({ ok: false, kind, started: false, skipped: true, reason: 'locked', message: 'another snapshot holds the lock' }), 'application/json');
+          const lastAt = lastSnapshotAt(BANK);
+          if (lastAt !== null && Date.now() - lastAt < cfg('audit.snapshot_days') * DAY_MS) {
+            return send(409, JSON.stringify({ ok: false, kind, started: false, skipped: true, reason: 'not-due', message: 'audit snapshot is not due' }), 'application/json');
+          }
+          const c = spawn(process.execPath, [join(repoRoot(), 'bin', 'bank.mjs'), 'audit', 'snapshot', '--due'], {
+            detached: true,
+            stdio: 'ignore',
+            env: runEnv,
+          });
+          c.on('error', () => {});
+          c.unref();
+          return send(202, JSON.stringify({ ok: true, kind, started: true }), 'application/json');
+        }
+        try {
+          await /** @type {Promise<void>} */ (new Promise((ok, no) => execFile(process.execPath, [join(repoRoot(), 'bin', 'bank.mjs'), 'curate-bg'], { env: runEnv, timeout: cfg('curate.start_wait_ms') }, (e, _stdout, stderr) => e ? no(Object.assign(e, { stderr })) : ok())));
+          return send(202, JSON.stringify({ ok: true, kind, started: true }), 'application/json');
+        } catch (e) {
+          const err = /** @type {Error & { stderr?: string }} */ (e);
+          const m = String(err.stderr || '').match(/^bank: curate-bg: ([^:\r\n]+):\s*(.+)$/m);
+          if (m) return send(409, JSON.stringify({ ok: false, kind, started: false, skipped: true, reason: m[1].trim(), message: m[2].trim() }), 'application/json');
+          return send(500, JSON.stringify({ ok: false, kind, started: false, message: String(err.stderr || err.message).trim().slice(0, 300) }), 'application/json');
+        }
       }
       case 'POST /api/commit': {
         const r = await snapshotBank();

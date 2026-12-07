@@ -1,7 +1,13 @@
 // Measure session-start-composition: weekly context chars by component.
-/** @param {{ 'context-size': { scope: string, rules: number, works: number, index: number, skills: number }[] }} rows */
+/** @param {{ 'context-size': { scope: string, rules: number, works: number, index: number, skills: number, at?: string }[] }} rows */
 function compute(rows) {
-  return [...rows['context-size']]
+  /** @type {Map<string, { scope: string, rules: number, works: number, index: number, skills: number, at?: string }>} */
+  const best = new Map();
+  for (const r of rows['context-size']) {
+    const prev = best.get(r.scope);
+    if (!prev || String(r.at ?? '') >= String(prev.at ?? '')) best.set(r.scope, r);
+  }
+  return [...best.values()]
     .sort((a, b) => a.scope.localeCompare(b.scope))
     .flatMap(r => [
       { suffix: `${r.scope}.rules`, value: r.rules, n: 1 },

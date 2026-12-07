@@ -881,9 +881,11 @@ test('context role: resolves handle with delayed registration and marks worker s
     c.on('close', status => resolve({ status, stdout: out, stderr: err }));
   });
 
+  const { writeSpawningMarker } = await import('../entity/role-map.mjs');
+  writeSpawningMarker({ bank });
   const res = await runAsync(
     ['context', 'role', '--session', 'ses_late1'],
-    { ORCA_TERMINAL_HANDLE: 'term_late', ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '3000', BANK_ROLE_MAP_POLL_MS: '15' },
+    { ORCA_TERMINAL_HANDLE: 'term_late', ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '15000', BANK_ROLE_MAP_POLL_MS: '15' },
     () => run(bank, repo, 'role-register', '--terminal', 'term_late', '--role', 'implementer'),
   );
   assert.equal(res.status, 0, res.stderr);

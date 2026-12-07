@@ -1,7 +1,7 @@
-{"kind":"context-size","key":"<current>|global"}
-{"kind":"context-size","key":"<current>|p"}
+{"kind":"context-size","key":"<current>|<day>|global"}
+{"kind":"context-size","key":"<current>|<day>|p"}
 {"v":1,"kind":"curate-end","key":"20261001-000000-p|1","week":"1970-W01","run":"20261001-000000-p","endedAt":1,"project":"p","state":"failed","step":"verify","class":"content","costUsd":0.5,"costUnknown":0,"durationMs":9}
-{"v":1,"kind":"snapshot","key":"<current>","week":"<current>"}
+{"v":1,"kind":"snapshot","key":"<current>|<day>","week":"<current>"}
 {"v":3,"kind":"curate-run","key":"20261001-000000-p|failed","week":"2026-W40","run":"20261001-000000-p","project":"p","state":"failed","source":"ledger","step":"verify","class":"content","costUsd":0.5,"costUnknown":0,"roleCosts":null,"durationMs":9,"manual":null,"drafts":null,"newNotes":null,"updates":null,"applied":null,"declined":null,"vetoed":null,"appliedByKind":null,"declinedByKind":null,"vetoedByKind":null,"skippedByKind":null,"findings":null,"committed":false,"files":["runs.jsonl"]}
 {"v":3,"kind":"curate-run","key":"20261020-101010-p|committed","week":"2026-W43","run":"20261020-101010-p","project":null,"state":"committed","source":"dir","step":null,"class":null,"costUsd":null,"costUnknown":null,"roleCosts":null,"durationMs":null,"manual":null,"drafts":2,"newNotes":null,"updates":null,"applied":1,"declined":1,"vetoed":0,"appliedByKind":{"rule":1,"skill":0,"note":0},"declinedByKind":{"rule":0,"skill":1},"vetoedByKind":{"rule":0,"skill":0},"skippedByKind":{"rule":0,"skill":1},"findings":null,"committed":true,"files":["drafts.json","apply.json","committed.txt"]}
 {"v":3,"kind":"curate-run","key":"20261021-101010-p|ready","week":"2026-W43","run":"20261021-101010-p","project":"p","state":"ready","source":"dir","step":null,"class":null,"costUsd":1.5,"costUnknown":0,"roleCosts":{"drafter":1.5},"durationMs":null,"manual":null,"drafts":3,"newNotes":1,"updates":0,"applied":null,"declined":null,"vetoed":null,"appliedByKind":null,"declinedByKind":null,"vetoedByKind":null,"skippedByKind":null,"findings":null,"committed":false,"files":["status.json"]}

@@ -1,4 +1,5 @@
-// Bank UI pure dashboard check and context helpers. Used by: bin/feature/ui/views/dashboard.mjs.
+// Bank UI pure dashboard check, context, and freshness helpers. Used by: bin/feature/ui/views/dashboard.mjs, bin/feature/ui/main.mjs.
+import { formatAge } from './time.mjs';
 
 /**
  * @typedef {{
@@ -245,4 +246,76 @@ export function aggregateLiveCost(data, win, unit) {
     series: { labels, values, run },
     itemRoleRows,
   };
+}
+
+/**
+ * @typedef {{ lastAt: number | null, periodMs: number, running?: boolean }} FreshnessEntry
+ * @typedef {{ snapshot: FreshnessEntry, curate: FreshnessEntry }} FreshnessPayload
+ * @typedef {{ lastAt: number | null, ageMs: number | null, periodMs: number, running: boolean, stale: boolean, label: string }} FreshnessItemState
+ * @typedef {{ snapshot: FreshnessItemState, curate: FreshnessItemState, staleKinds: Array<'snapshot' | 'curate'> }} FreshnessViewState
+ */
+
+/**
+ * @param {FreshnessEntry | null | undefined} entry
+ * @param {number} now
+ * @returns {FreshnessItemState}
+ */
+function itemFreshness(entry, now) {
+  const lastAt = typeof entry?.lastAt === 'number' && Number.isFinite(entry.lastAt) ? entry.lastAt : null;
+  const periodMs = typeof entry?.periodMs === 'number' && entry.periodMs > 0 ? entry.periodMs : 86400000;
+  const running = !!entry?.running;
+  const ageMs = lastAt === null ? null : Math.max(0, now - lastAt);
+  const stale = !running && (ageMs === null || ageMs > periodMs);
+  const label = running ? 'running' : (ageMs === null ? 'never' : `${formatAge(ageMs)} ago`);
+  return { lastAt, ageMs, periodMs, running, stale, label };
+}
+
+/**
+ * @param {FreshnessPayload | null | undefined} freshness
+ * @param {number} [now]
+ * @returns {FreshnessViewState | null}
+ */
+export function freshnessState(freshness, now = Date.now()) {
+  if (!freshness || typeof freshness !== 'object') return null;
+  const snapshot = itemFreshness(freshness.snapshot, now);
+  const curate = itemFreshness(freshness.curate, now);
+  /** @type {Array<'snapshot' | 'curate'>} */
+  const staleKinds = [];
+  if (snapshot.stale) staleKinds.push('snapshot');
+  if (curate.stale) staleKinds.push('curate');
+  return { snapshot, curate, staleKinds };
+}
+
+/**
+ * @param {FreshnessViewState | null} state
+ * @returns {string}
+ */
+export function freshnessChipText(state) {
+  if (!state) return 'snap — · curate —';
+  const s = `${state.snapshot.stale ? '⚠ ' : ''}snap ${state.snapshot.label}`;
+  const c = `${state.curate.stale ? '⚠ ' : ''}curate ${state.curate.label}`;
+  return `${s} · ${c}`;
+}
+
+/**
+ * @param {FreshnessViewState | null} state
+ * @returns {Array<{ kind: 'snapshot' | 'curate', text: string, command: string }>}
+ */
+export function needsYouLines(state) {
+  if (!state) return [];
+  /** @type {Array<{ kind: 'snapshot' | 'curate', text: string, command: string }>} */
+  const out = [];
+  if (state.snapshot.stale) {
+    const text = state.snapshot.ageMs === null
+      ? 'Audit snapshot has never run'
+      : `Audit snapshot is ${formatAge(state.snapshot.ageMs)} old (period ${formatAge(state.snapshot.periodMs)})`;
+    out.push({ kind: 'snapshot', text, command: 'bank audit snapshot --due' });
+  }
+  if (state.curate.stale) {
+    const text = state.curate.ageMs === null
+      ? 'Background curate has never run'
+      : `Background curate is ${formatAge(state.curate.ageMs)} old (period ${formatAge(state.curate.periodMs)})`;
+    out.push({ kind: 'curate', text, command: 'bank curate-bg' });
+  }
+  return out;
 }

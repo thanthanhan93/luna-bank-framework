@@ -3,6 +3,7 @@ import { el } from './core/api.mjs';
 import { ui } from './core/state.mjs';
 import { sc } from './core/files.mjs';
 import { formatAge } from './core/time.mjs';
+import { freshnessState, freshnessChipText } from './core/dashboard.mjs';
 import { draw, buildRefs, show, init as initFiles } from './views/files.mjs';
 import { dash, init as initDash, setDashRoute, getDashState } from './views/dashboard.mjs';
 import { parseDashHash } from './core/dashboard-shell.mjs';
@@ -132,7 +133,23 @@ function setActiveView(view) {
   if (view !== 'kanban' && kb.drawerPath) closeDrawer();
 }
 
+function renderFreshness() {
+  const chipEl = $('freshness-chip');
+  const txt = $('freshness-text');
+  if (!chipEl || !txt) return;
+  const st = freshnessState(ui.S.freshness);
+  txt.textContent = freshnessChipText(st);
+  const stale = !!(st && st.staleKinds.length);
+  const running = !!(st && (st.snapshot.running || st.curate.running));
+  chipEl.classList.toggle('stale', stale);
+  chipEl.classList.toggle('running', !stale && running);
+  chipEl.title = stale
+    ? 'Missed background run — open Dashboard to run now.'
+    : 'Last audit snapshot and background curate run.';
+}
+
 function renderStatus() {
+  renderFreshness();
   const chipEl = $('status-chip');
   const txt = $('status-text');
   const cbtn = $('status-commit');
@@ -407,6 +424,7 @@ function home() {
 window.onhashchange = hashFile;
 
 if ($('home')) $('home').onclick = home;
+if ($('freshness-chip')) $('freshness-chip').onclick = home;
 $('guide-btn').onclick = () => window.open('/guide/', '_blank', 'noopener');
 
 if ($('views')) {
@@ -534,7 +552,7 @@ tabs.forEach((/** @type {HTMLElement} */ tab, /** @type {number} */ idx) => {
 });
 
 initFiles({ setActiveView, home, load });
-initDash({ selectKindTab });
+initDash({ selectKindTab, onRunStarted: () => { renderFreshness(); } });
 initGuards({ home });
 initTrash({ load });
 initBoard({ home, load, now: () => Date.now() });
