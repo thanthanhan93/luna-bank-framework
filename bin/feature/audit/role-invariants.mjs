@@ -945,7 +945,7 @@ export function checkD5(session) {
   return out;
 }
 
-const D6_PR_OPEN_RE = /\b(?:opened|created)\s+(?:PR\b|https?:\/\/[^\s]+\/pull\/\d+)|\bPR\s*(?:#?\d+|\d+\s*\([^)]+\))?\s*(?:open(?:ed)?|created|ready(?:\s+for\s+(?:owner\s+)?review)?|merge-ready)\b|\b(?:merge-ready\s*:\s*PR\s*#?\d+|awaiting\s+owner\s+merge|ready\s+for\s+(?:owner\s+)?review\s*:\s*(?:PR\b|https?:\/\/[^\s]+\/pull\/\d+))\b/i;
+const D6_PR_OPEN_RE = /\b(?:opened|created)\s+(?:PR\b|https?:\/\/[^\s]+\/pull\/\d+)|\bPR\s*(?:#?\d+|\d+\s*\([^)]+\)|https?:\/\/[^\s]+\/pull\/\d+)?\s*(?:open(?:ed)?|created|ready(?:\s+for\s+(?:owner\s+)?review)?|merge-ready)\b|\b(?:merge-ready\s*:\s*PR\s*#?\d+|awaiting\s+owner\s+merge|ready\s+for\s+(?:owner\s+)?review\s*:\s*(?:PR\b|https?:\/\/[^\s]+\/pull\/\d+))\b/i;
 const D6_FIX_ROUND_RE = /\b(?:fix\s+round|review\s+fixes|relink\s+side|amended|CI\s+green\s+after|conflict\s+resolved|re-reviewed)\b/i;
 const D6_SUB_PR_RE = /\b(?:PR\s*[1-9]|PRs\s+\d+|batch\s+\d+)\b/i;
 const D6_SUBJECT_IN_REVIEW_RE = /\bitem\s+in\s+review\b/i;
