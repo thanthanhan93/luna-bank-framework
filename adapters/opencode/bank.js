@@ -35,6 +35,12 @@ const serverEnv = handle => {
   if (handle) env.ORCA_TERMINAL_HANDLE = handle;
   return env;
 };
+/**
+ * @param {string} cwd
+ * @param {string} prefix
+ * @param {unknown} detail
+ * @param {{ event?: string, sid?: string }} [meta]
+ */
 const reportError = (cwd, prefix, detail, { event, sid } = {}) => {
   const msg = String(detail ?? '').replace(/\s+/g, ' ').trim();
   console.error(prefix, msg);

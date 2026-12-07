@@ -220,7 +220,7 @@ export function hookMatrixCard(data) {
   for (const cli of data.clis) {
     const tr = el('tr');
     const th = el('th');
-    th.scope = 'row';
+    th.setAttribute('scope', 'row');
     th.append(cliLabel(cli));
     tr.append(th);
     for (const ev of data.events) {
@@ -262,7 +262,10 @@ export function adapterErrorsCard(data) {
     'Event',
     'Helps you: spot adapter exceptions per CLI so a broken adapter change shows immediately.',
   );
-  head.append(hbadge(`${data.errors.total} total`, data.errors.total ? 'bad' : ''));
+  const info = head.querySelector('.info-pop');
+  const right = el('div', null, 'panel-head-right');
+  right.append(hbadge(`${data.errors.total} total`, data.errors.total ? 'bad' : ''), ...(info ? [info] : []));
+  head.append(right);
   card.append(head);
 
   const counts = el('div', null, 'err-cli-counts');

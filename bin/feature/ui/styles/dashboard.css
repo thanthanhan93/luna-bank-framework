@@ -172,11 +172,19 @@
   flex-wrap: wrap;
 }
 
+.panel-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .info-pop {
   position: relative;
 }
 
 .info-btn {
+  display: inline-flex;
+  align-items: center;
   list-style: none;
   cursor: pointer;
   color: var(--text-muted);
@@ -185,8 +193,10 @@
   border-radius: var(--radius-sm);
 }
 
+.info-btn::marker,
 .info-btn::-webkit-details-marker {
   display: none;
+  content: '';
 }
 
 .info-body {

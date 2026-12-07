@@ -25,6 +25,12 @@ const bankRoot = () => {
 };
 const agyDir = () => process.env.BANK_AGY_DIR || join(homedir(), '.gemini', 'antigravity-cli');
 
+/**
+ * @param {string} cwd
+ * @param {string} prefix
+ * @param {unknown} detail
+ * @param {{ event?: string, sid?: string }} [meta]
+ */
 const reportError = (cwd, prefix, detail, { event, sid } = {}) => {
   const msg = String(detail ?? '').replace(/\s+/g, ' ').trim();
   console.error(prefix, msg);
