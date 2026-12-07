@@ -12,7 +12,8 @@ import {
 import { scopeChip, draw, show } from './files.mjs';
 import { setLiveCostData, resetLiveCostData, setLiveCostRefresh } from './live-cost.mjs';
 import './live-quota.mjs';
-import './live-reliability.mjs';
+import { setLiveReliabilityRefresh } from './live-reliability.mjs';
+import { setAuditReliabilityRefresh } from './audit-reliability.mjs';
 
 /** @typedef {import('../core/files.mjs').UiFile} UiFile */
 /** @typedef {import('../core/dashboard.mjs').AlwaysPart} AlwaysPart */
@@ -341,6 +342,14 @@ function defaultShellScreen(state, drawQueue) {
 
 setLiveCostRefresh(() => {
   if (shellState.lens === 'live' && shellState.topic === 'cost' && ui.$('r')) dash();
+});
+
+setLiveReliabilityRefresh(() => {
+  if (shellState.lens === 'live' && shellState.topic === 'reliability' && ui.$('r')) dash();
+});
+
+setAuditReliabilityRefresh(() => {
+  if (shellState.lens === 'audit' && shellState.topic === 'reliability' && ui.$('r')) dash();
 });
 
 export { setLiveCostData, resetLiveCostData };
