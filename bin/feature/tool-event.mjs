@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
 import { read as readClaude, toolExit } from '../source/claude.mjs';
-import { cacheRoot, initCacheDir } from '../entity/cache.mjs';
+import { initCacheDir, toolEventsStateDir } from '../entity/cache.mjs';
 import { sidSafe } from '../entity/guard-signal.mjs';
 import { appendToolEvent, TOOL_EVENT_CLIS } from '../entity/tool-event.mjs';
 
@@ -57,7 +57,7 @@ function scanClaudeTranscript(ev, bank, proj) {
   const transcriptPath = typeof ev.transcript_path === 'string' ? ev.transcript_path : '';
   if (!sid || !transcriptPath) return;
 
-  const stateDir = join(cacheRoot(bank), 'tool-events-state');
+  const stateDir = toolEventsStateDir(bank);
   const stateFile = join(stateDir, `${sidSafe(sid) || 'nosid'}.json`);
   let lastTs = '';
   if (existsSync(stateFile)) {
@@ -70,7 +70,7 @@ function scanClaudeTranscript(ev, bank, proj) {
   const { records } = readClaude({ transcript_path: transcriptPath }, sid);
   const toolNameById = new Map();
   for (const r of records) {
-    if (r?.type !== 'assistant' || !Array.isArray(r.message?.content)) continue;
+    if (r?._sub || r?.type !== 'assistant' || !Array.isArray(r.message?.content)) continue;
     for (const b of r.message.content) {
       if (b?.type === 'tool_use' && typeof b.id === 'string' && typeof b.name === 'string') toolNameById.set(b.id, b.name);
     }
@@ -78,7 +78,7 @@ function scanClaudeTranscript(ev, bank, proj) {
 
   let maxTs = lastTs;
   for (const r of records) {
-    if (r?.type !== 'user' || !Array.isArray(r.message?.content)) continue;
+    if (r?._sub || r?.type !== 'user' || !Array.isArray(r.message?.content)) continue;
     const ts = typeof r.timestamp === 'string' ? r.timestamp : '';
     if (!ts || !Number.isFinite(Date.parse(ts))) continue;
     if (lastTs && ts <= lastTs) continue;
@@ -87,8 +87,9 @@ function scanClaudeTranscript(ev, bank, proj) {
       const tool = toolNameById.get(b.tool_use_id) || 'unknown';
       const exit = toolExit(b, r);
       const error = blockText(b.content);
-      appendToolEvent({ ts, sid, cli: 'claude', tool, ok: false, exit, error }, { bank, project: proj, sid, now: new Date(ts) });
-      if (ts > maxTs) maxTs = ts;
+      if (appendToolEvent({ ts, sid, cli: 'claude', tool, ok: false, exit, error }, { bank, project: proj, sid, now: new Date(ts) }) && ts > maxTs) {
+        maxTs = ts;
+      }
     }
   }
 

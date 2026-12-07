@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { toolEventHook } from './tool-event.mjs';
+import { toolEventsStateDir } from '../entity/cache.mjs';
 import { readToolEvents } from '../entity/tool-event.mjs';
 
 const mkBank = () => {
@@ -65,6 +66,19 @@ test('toolEventHook --scan-transcript: appends new claude is_error tool_results 
     assert.equal(rows[0].ok, false);
     assert.equal(rows[0].exit, 2);
     assert.equal(rows[0].error, 'Exit code 2');
+
+    const subDir = join(bank, 'session', 'subagents');
+    mkdirSync(subDir, { recursive: true });
+    writeFileSync(join(subDir, 'agent-1.jsonl'), [
+      JSON.stringify({ type: 'assistant', timestamp: '2026-12-07T10:02:00.000Z', message: { content: [{ type: 'tool_use', id: 'tu-sub', name: 'Read', input: {} }] } }),
+      JSON.stringify({ type: 'user', timestamp: '2026-12-07T10:02:05.000Z', message: { content: [{ type: 'tool_result', tool_use_id: 'tu-sub', is_error: true, content: 'subagent error' }] } }),
+    ].join('\n') + '\n');
+    toolEventHook(['--cli', 'claude', '--scan-transcript'], ev, { bank });
+    assert.equal(readToolEvents(bank).length, 1, 'subagent errors are not attributed to parent session');
+
+    const missingBank = join(bank, 'does-not-exist');
+    toolEventHook(['--cli', 'claude', '--scan-transcript'], ev, { bank: missingBank });
+    assert.equal(existsSync(toolEventsStateDir(missingBank)), false, 'state file is not written when appendToolEvent fails');
   } finally {
     rmSync(bank, { recursive: true, force: true });
   }

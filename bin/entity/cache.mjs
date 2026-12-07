@@ -16,6 +16,8 @@ export const opencodeSessionsDir = bank => join(cacheRoot(bank), 'opencode-sessi
 export const agySessionsDir = bank => join(cacheRoot(bank), 'agy-sessions');
 /** @param {string} bank */
 export const toolEventsDir = bank => join(cacheRoot(bank), 'tool-events');
+/** @param {string} bank */
+export const toolEventsStateDir = bank => join(cacheRoot(bank), 'tool-events-state');
 export const BG_LOG_FILE = 'bg.log';
 export const RUNS_LOG_FILE = 'runs.jsonl';
 export const BG_OFF_FILE = 'bg-off';

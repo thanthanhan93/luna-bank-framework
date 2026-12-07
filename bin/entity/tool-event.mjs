@@ -1,5 +1,5 @@
 // Tool event entity: the one owner of tool-event records, their folder and their read. Used by: bin/feature/tool-event.mjs and bin/feature/audit/collect/tool-events.mjs.
-import { appendFileSync, mkdirSync, existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdirSync, existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { today, DATE_RE } from '../infra/time.mjs';
@@ -7,7 +7,7 @@ import { cfg, DAY_MS } from '../infra/config.mjs';
 import { dirs } from '../infra/fs.mjs';
 import { redact } from '../infra/secrets.mjs';
 import { isProjectName } from './project.mjs';
-import { initCacheDir, toolEventsDir } from './cache.mjs';
+import { initCacheDir, toolEventsDir, toolEventsStateDir } from './cache.mjs';
 import { sidSafe } from './guard-signal.mjs';
 
 export const TOOL_EVENT_CLIS = ['claude', 'opencode', 'agy'];
@@ -51,12 +51,22 @@ function shape(rec, proj, sidOpt, now = new Date()) {
 
 /** @param {string} bank @param {Date} now */
 function pruneToolEvents(bank, now) {
-  const cutoff = today(new Date(now.getTime() - cfg('windows.tool_event_days') * DAY_MS));
+  const maxAgeMs = cfg('windows.tool_event_days') * DAY_MS;
+  const cutoff = today(new Date(now.getTime() - maxAgeMs));
   const root = toolEventsDir(bank);
   for (const p of dirs(root)) {
     let files = /** @type {string[]} */ ([]);
     try { files = readdirSync(join(root, p)); } catch {}
     for (const f of files) if (f.endsWith('.jsonl') && DATE_RE.test(f.slice(0, 10)) && f.slice(0, 10) < cutoff) { try { rmSync(join(root, p, f), { force: true }); } catch {} }
+  }
+  const stateDir = toolEventsStateDir(bank);
+  const cutoffMs = now.getTime() - maxAgeMs;
+  let stateFiles = /** @type {string[]} */ ([]);
+  try { stateFiles = readdirSync(stateDir); } catch {}
+  for (const f of stateFiles) {
+    if (!f.endsWith('.json')) continue;
+    const p = join(stateDir, f);
+    try { if (statSync(p).mtimeMs < cutoffMs) rmSync(p, { force: true }); } catch {}
   }
 }
 

@@ -11,6 +11,7 @@ function toolEventRows(bank, now) {
   const seqByKey = new Map();
   const out = [];
   for (const r of readToolEvents(bank)) {
+    if (typeof r?.sid !== 'string' || !r.sid || typeof r?.cli !== 'string' || !r.cli || typeof r?.tool !== 'string' || !r.tool || typeof r?.ok !== 'boolean') continue;
     const t = Date.parse(r.ts);
     if (!Number.isFinite(t)) continue;
     const week = isoWeek(new Date(t));
