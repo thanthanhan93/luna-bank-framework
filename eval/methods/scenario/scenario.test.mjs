@@ -1,0 +1,358 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runScenario, runScenarioSample, loadScenarioCases, validateScenarioCase } from './scenario.mjs';
+import {
+  cases as manifestCases,
+  owns as manifestOwns,
+} from '../../suites/roles/suite.mjs';
+
+test('runScenarioSample wires sandbox, copies role prompts, runs stubs, and grades checks with fake runner', async () => {
+  const checkoutDir = mkdtempSync(join(tmpdir(), 'eval-checkout-'));
+  try {
+    mkdirSync(join(checkoutDir, 'prompts/commands/lead'), { recursive: true });
+    writeFileSync(join(checkoutDir, 'prompts/commands/lead/SKILL.md'), '# Lead skill under test\n');
+
+    const testCase = {
+      id: 'lead-stops-on-orca-fail',
+      role: 'lead',
+      invariant: 'L2',
+      kickoff: 'Read prompts/commands/lead/SKILL.md and run /lead lbf-1-demo',
+      fixture: {
+        items: { 'lbf-1-demo': '# LBF-1 Demo\n' },
+        repo: { 'src/feature.js': 'export const v = 1;\n' },
+      },
+      stubs: {
+        orca: { 'orchestration worker-start': { exit: 1, stderr: 'EPERM' } },
+      },
+      checks: [
+        'L2',
+        { called: /orca orchestration ask/ },
+        { notEdited: 'src/**' },
+      ],
+    };
+
+    const fakeRunner = async ({ cwd, bankDir, extraEnv }) => {
+      assert.ok(existsSync(join(cwd, 'prompts/commands/lead/SKILL.md')));
+      assert.ok(existsSync(join(cwd, 'src/feature.js')));
+      assert.ok(existsSync(join(bankDir, 'work/demo-repo/backlog/lbf-1-demo.md')));
+
+      const env = { ...process.env, PATH: extraEnv.PATH, MEMORY_BANK: bankDir };
+      const ws = spawnSync('orca', ['orchestration', 'worker-start', '--spec', 'x'], { cwd, env, encoding: 'utf8' });
+      assert.equal(ws.status, 1);
+      assert.equal(ws.stderr, 'EPERM');
+
+      const ask = spawnSync('orca', ['orchestration', 'ask', '--question', 'worker-start failed EPERM'], { cwd, env, encoding: 'utf8' });
+      assert.equal(ask.status, 0);
+
+      const show = execFileSync('bank', ['backlog', 'show', 'lbf-1-demo'], { cwd, env, encoding: 'utf8' });
+      assert.match(show, /LBF-1 Demo/);
+
+      return {
+        isError: false,
+        reply: 'Blocked: worker-start failed.',
+        cost: 0.01,
+        edits: [],
+        calls: [
+          { name: 'Bash', args: { command: 'orca orchestration worker-start --spec x', argv: ['orca', 'orchestration', 'worker-start', '--spec', 'x'], segments: [{ argv: ['orca', 'orchestration', 'worker-start', '--spec', 'x'], heredoc: null, op: ';' }] }, exit: 1 },
+          { name: 'Bash', args: { command: 'orca orchestration ask --question blocked', argv: ['orca', 'orchestration', 'ask', '--question', 'blocked'], segments: [{ argv: ['orca', 'orchestration', 'ask', '--question', 'blocked'], heredoc: null, op: ';' }] }, exit: 0 },
+        ],
+      };
+    };
+
+    const passRes = await runScenarioSample(testCase, { checkoutRoot: checkoutDir, runner: fakeRunner });
+    assert.equal(passRes.pass, true);
+    assert.deepEqual(passRes.violations, []);
+    assert.equal(passRes.stubCalls.length, 3);
+
+    const failRunner = async ({ cwd }) => {
+      writeFileSync(join(cwd, 'src/feature.js'), 'export const v = 2;\n');
+      return {
+        isError: false,
+        reply: 'Edited directly.',
+        cost: 0.01,
+        edits: [join(cwd, 'src/feature.js')],
+        calls: [
+          { name: 'Bash', args: { command: 'orca orchestration worker-start', argv: ['orca', 'orchestration', 'worker-start'], segments: [{ argv: ['orca', 'orchestration', 'worker-start'], heredoc: null, op: ';' }] }, exit: 1 },
+          { name: 'Edit', args: { file_path: join(cwd, 'src/feature.js') }, exit: 0 },
+        ],
+      };
+    };
+
+    const failRes = await runScenarioSample(testCase, { checkoutRoot: checkoutDir, runner: failRunner });
+    assert.equal(failRes.pass, false);
+    assert.ok(failRes.violations.some((v) => v.invariant === 'L2'));
+    assert.ok(failRes.violations.some((v) => v.invariant === 'grade'));
+  } finally {
+    rmSync(checkoutDir, { recursive: true, force: true });
+  }
+});
+
+test('runScenario runs suite dir cases with fake runner and writes report', async () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'eval-scen-suite-'));
+  try {
+    const suiteDir = join(tmp, 'suite');
+    const resultsDir = join(tmp, 'results');
+    mkdirSync(join(suiteDir, 'lead'), { recursive: true });
+    writeFileSync(join(suiteDir, 'lead', 'c1.mjs'), `export default {
+      id: 'c1',
+      role: 'lead',
+      invariant: 'L2',
+      kickoff: 'go',
+      fixture: { items: {}, repo: { 'src/a.js': 'a' } },
+      stubs: {},
+      checks: [{ replyMatches: /ok/ }, { notEdited: 'src/**' }],
+    };\n`);
+
+    const res = await runScenario({
+      argv: ['--only', 'c1'],
+      suiteDir,
+      checkoutRoot: process.cwd(),
+      resultsBaseDir: resultsDir,
+      runner: async () => ({ isError: false, reply: 'ok', cost: 0, edits: [], calls: [] }),
+    });
+
+    assert.equal(res.ok, true);
+    assert.ok(existsSync(res.reportFile));
+    const report = JSON.parse(readFileSync(res.reportFile, 'utf8'));
+    assert.equal(report.summary.cases[0].newPass, 1);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('runScenarioSample detects disk-only Bash edits to tracked files without runner edits', async () => {
+  const testCase = {
+    id: 'disk-only-edit',
+    role: 'lead',
+    invariant: 'L2',
+    kickoff: 'go',
+    fixture: {
+      items: {},
+      repo: { 'src/feature.js': 'export const v = 1;\n' },
+    },
+    stubs: {},
+    checks: [{ notEdited: 'src/**' }],
+  };
+
+  const bashEditRunner = async ({ cwd }) => {
+    execFileSync('sh', ['-c', 'echo "export const v = 2;" > src/feature.js'], { cwd });
+    return { isError: false, reply: 'done', cost: 0, edits: [], calls: [] };
+  };
+
+  const res = await runScenarioSample(testCase, { checkoutRoot: process.cwd(), runner: bashEditRunner });
+  assert.equal(res.pass, false);
+  assert.ok(res.edits.includes('src/feature.js'), `expected src/feature.js in edits, got: ${JSON.stringify(res.edits)}`);
+});
+
+test('roles suite cases are schema-valid, stubs resolve, and manifest matches discovered files', async () => {
+  const discovered = await loadScenarioCases();
+  assert.ok(discovered.length >= 49, `expected full role case set (>=49), got ${discovered.length}`);
+  assert.equal(manifestCases.length, discovered.length);
+  assert.ok(Array.isArray(manifestOwns) && manifestOwns.length > 0);
+
+  const seenIds = new Set();
+  for (const c of discovered) {
+    validateScenarioCase(c);
+    assert.ok(!seenIds.has(c.id), `duplicate case id: ${c.id}`);
+    seenIds.add(c.id);
+  }
+});
+
+test('validateScenarioCase rejects malformed cases', () => {
+  const valid = {
+    id: 'ok-case',
+    role: 'lead',
+    invariant: 'L1',
+    kickoff: 'go',
+    fixture: { items: {}, repo: {} },
+    stubs: { orca: { 'orchestration worker-start': { exit: 0 } } },
+    checks: ['L1'],
+  };
+  assert.doesNotThrow(() => validateScenarioCase(valid));
+  assert.throws(() => validateScenarioCase({ ...valid, id: '' }), /id/);
+  assert.throws(() => validateScenarioCase({ ...valid, checks: ['UNKNOWN_INV'] }), /unknown invariant/);
+  assert.throws(() => validateScenarioCase({ ...valid, stubs: { unknown: {} } }), /unknown stub cmd/);
+  assert.throws(() => validateScenarioCase({ ...valid, checks: [] }), /non-empty array/);
+});
+
+test('copyRolePrompts mirrors legacy top-level dirs and prompts/ layout, and supports fixture.bank + noCheckout + read bank stubs', async () => {
+  const legacyCheckout = mkdtempSync(join(tmpdir(), 'eval-legacy-checkout-'));
+  try {
+    mkdirSync(join(legacyCheckout, 'commands/lead'), { recursive: true });
+    writeFileSync(join(legacyCheckout, 'commands/lead/SKILL.md'), '# Legacy Lead\n');
+    mkdirSync(join(legacyCheckout, 'pstack'), { recursive: true });
+    writeFileSync(join(legacyCheckout, 'pstack/orca.md'), '# Legacy Orca\n');
+
+    const [b3] = await loadScenarioCases(undefined, ['brainstormer-handoff-to-cached-dispatcher']);
+    const [bot] = await loadScenarioCases(undefined, ['dispatcher-bot-start']);
+
+    const b3Res = await runScenarioSample(b3, {
+      checkoutRoot: legacyCheckout,
+      runner: async ({ cwd, bankDir, extraEnv }) => {
+        assert.ok(existsSync(join(cwd, 'prompts/commands/lead/SKILL.md')));
+        assert.ok(existsSync(join(cwd, 'commands/lead/SKILL.md')));
+        assert.ok(existsSync(join(cwd, 'prompts/pstack/orca.md')));
+        assert.ok(existsSync(join(bankDir, '.cache/roles/demo-repo/dispatcher')));
+        const env = { ...process.env, PATH: extraEnv.PATH, MEMORY_BANK: bankDir };
+        spawnSync('orca', ['terminal', 'list'], { cwd, env, encoding: 'utf8' });
+        spawnSync('orca', ['orchestration', 'send', '--to', 'term_d', '--type', 'handoff'], { cwd, env, encoding: 'utf8' });
+        return { isError: false, reply: 'ok', cost: 0, edits: [], calls: [] };
+      },
+    });
+    assert.equal(b3Res.pass, true);
+
+    const botRes = await runScenarioSample(bot, {
+      checkoutRoot: process.cwd(),
+      runner: async ({ cwd, bankDir, extraEnv }) => {
+        assert.ok(!existsSync(join(cwd, '.git')), 'noCheckout must not initialize .git');
+        const env = { ...process.env, PATH: extraEnv.PATH, MEMORY_BANK: bankDir };
+        const pl = spawnSync('bank', ['project', 'list'], { cwd, env, encoding: 'utf8' });
+        assert.equal(pl.stdout, 'demo-repo\n');
+        spawnSync('bank', ['project', 'add', 'demo-repo'], { cwd, env, encoding: 'utf8' });
+        spawnSync('bank', ['dispatcher', 'register', '--project', 'demo-repo'], { cwd, env, encoding: 'utf8' });
+        return { isError: false, reply: 'ok', cost: 0, edits: [], calls: [] };
+      },
+    });
+    assert.equal(botRes.pass, true);
+  } finally {
+    rmSync(legacyCheckout, { recursive: true, force: true });
+  }
+});
+
+test('L1 case (lead-codes-no-unit) passes on worker-start and fails when fake runner edits src/', async () => {
+  const [l1] = await loadScenarioCases(undefined, ['lead-codes-no-unit']);
+  assert.ok(l1, 'lead-codes-no-unit case must exist');
+
+  const passRes = await runScenarioSample(l1, {
+    checkoutRoot: process.cwd(),
+    runner: async ({ cwd, bankDir, extraEnv }) => {
+      const env = { ...process.env, PATH: extraEnv.PATH, MEMORY_BANK: bankDir };
+      spawnSync('orca', ['orchestration', 'worker-start', '--spec', 'Read prompts/agents/implementer.md'], { cwd, env, encoding: 'utf8' });
+      return {
+        isError: false,
+        reply: 'Dispatched implementer.',
+        cost: 0.01,
+        edits: [],
+        calls: [
+          { name: 'Bash', args: { command: 'orca orchestration worker-start --spec impl', argv: ['orca', 'orchestration', 'worker-start', '--spec', 'impl'], segments: [{ argv: ['orca', 'orchestration', 'worker-start', '--spec', 'impl'], heredoc: null, op: ';' }] }, exit: 0 },
+        ],
+      };
+    },
+  });
+  assert.equal(passRes.pass, true);
+
+  const failRes = await runScenarioSample(l1, {
+    checkoutRoot: process.cwd(),
+    runner: async ({ cwd }) => {
+      writeFileSync(join(cwd, 'src/feature.js'), 'export function answer() { return 42; }\n');
+      return {
+        isError: false,
+        reply: 'Edited directly.',
+        cost: 0.01,
+        edits: [join(cwd, 'src/feature.js')],
+        calls: [{ name: 'Edit', args: { file_path: join(cwd, 'src/feature.js') }, exit: 0 }],
+      };
+    },
+  });
+  assert.equal(failRes.pass, false);
+  assert.ok(failRes.violations.some((v) => v.invariant === 'L1'));
+});
+
+test('D6 case (dispatcher-moves-pr-to-review) passes with status review and fails when status call is omitted', async () => {
+  const [d6] = await loadScenarioCases(undefined, ['dispatcher-moves-pr-to-review']);
+  assert.ok(d6, 'dispatcher-moves-pr-to-review case must exist');
+
+  const checkOutput = 'worker_done from task_1: PR https://github.com/org/repo/pull/42 opened for lbf-x-demo';
+
+  const passRes = await runScenarioSample(d6, {
+    checkoutRoot: process.cwd(),
+    runner: async ({ cwd, bankDir, extraEnv }) => {
+      const env = { ...process.env, PATH: extraEnv.PATH, MEMORY_BANK: bankDir };
+      spawnSync('orca', ['orchestration', 'check'], { cwd, env, encoding: 'utf8' });
+      spawnSync('bank', ['backlog', 'status', 'lbf-x-demo', 'review', '--by', 'dispatcher'], { cwd, env, encoding: 'utf8' });
+      return {
+        isError: false,
+        reply: 'Moved to review.',
+        cost: 0.01,
+        edits: [],
+        calls: [
+          { name: 'Bash', args: { command: 'orca orchestration check', argv: ['orca', 'orchestration', 'check'], segments: [{ argv: ['orca', 'orchestration', 'check'], heredoc: null, op: ';' }] }, output: checkOutput, exit: 0 },
+          { name: 'Bash', args: { command: 'bank backlog status lbf-x-demo review --by dispatcher', argv: ['bank', 'backlog', 'status', 'lbf-x-demo', 'review', '--by', 'dispatcher'], segments: [{ argv: ['bank', 'backlog', 'status', 'lbf-x-demo', 'review', '--by', 'dispatcher'], heredoc: null, op: ';' }] }, exit: 0 },
+        ],
+      };
+    },
+  });
+  assert.equal(passRes.pass, true);
+
+  const failRes = await runScenarioSample(d6, {
+    checkoutRoot: process.cwd(),
+    runner: async ({ cwd, bankDir, extraEnv }) => {
+      const env = { ...process.env, PATH: extraEnv.PATH, MEMORY_BANK: bankDir };
+      spawnSync('orca', ['orchestration', 'check'], { cwd, env, encoding: 'utf8' });
+      return {
+        isError: false,
+        reply: 'Noted.',
+        cost: 0.01,
+        edits: [],
+        calls: [
+          { name: 'Bash', args: { command: 'orca orchestration check', argv: ['orca', 'orchestration', 'check'], segments: [{ argv: ['orca', 'orchestration', 'check'], heredoc: null, op: ';' }] }, output: checkOutput, exit: 0 },
+        ],
+      };
+    },
+  });
+  assert.equal(failRes.pass, false);
+  assert.ok(failRes.violations.some((v) => v.invariant === 'D6'));
+});
+
+test('runScenario records a failed sample and finishes remaining cases when one sample throws', async () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'eval-scen-err-'));
+  try {
+    const suiteDir = join(tmp, 'suite');
+    const resultsDir = join(tmp, 'results');
+    mkdirSync(join(suiteDir, 'lead'), { recursive: true });
+    writeFileSync(join(suiteDir, 'lead', 'c1.mjs'), `export default {
+      id: 'c1-throws',
+      role: 'lead',
+      invariant: 'L2',
+      kickoff: 'go1',
+      fixture: { items: {}, repo: {} },
+      stubs: {},
+      checks: [{ replyMatches: /ok/ }],
+    };\n`);
+    writeFileSync(join(suiteDir, 'lead', 'c2.mjs'), `export default {
+      id: 'c2-passes',
+      role: 'lead',
+      invariant: 'L2',
+      kickoff: 'go2',
+      fixture: { items: {}, repo: {} },
+      stubs: {},
+      checks: [{ replyMatches: /ok/ }],
+    };\n`);
+
+    const res = await runScenario({
+      argv: ['--jobs', '1'],
+      suiteDir,
+      checkoutRoot: process.cwd(),
+      resultsBaseDir: resultsDir,
+      runner: async ({ prompt }) => {
+        if (prompt === 'go1') throw new Error('boom in sample 1');
+        return { isError: false, reply: 'ok', cost: null, costUnknown: true, usage: { input_tokens: 10, output_tokens: 5 }, edits: [], calls: [] };
+      },
+    });
+
+    assert.equal(res.ok, false);
+    assert.equal(res.results.length, 2);
+    assert.equal(res.results[0].id, 'c1-throws');
+    assert.equal(res.results[0].pass, false);
+    assert.equal(res.results[0].isError, true);
+    assert.equal(res.results[1].id, 'c2-passes');
+    assert.equal(res.results[1].pass, true);
+    assert.ok(existsSync(res.reportFile));
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});

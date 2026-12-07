@@ -54,6 +54,7 @@ Renaming, moving or deleting a prompt file is a path change, not a wording chang
 Two layers:
 - **Check** (CI, no tokens): `tools/check-prompts.mjs` on the diff, `bin/prompt-refs.test.mjs`, `bank check`, `check-playbooks`. Runs on every PR without asking.
 - **Eval** (`probe`, `trigger`, `rank`, `compare`, `fails-on`): runs only when the item's Todo line names the method and suite, or the owner asks; Probe included, no eval runs by default. Map: `eval/README.md`; single entry: `eval/run.mjs`.
+- **Role eval floor**: `eval/suites/roles` is the minimum eval for edits to `prompts/commands/{lead,dispatcher,brainstormer}/`, `prompts/pstack/orca.md`, `prompts/pstack/bank.md`, and `prompts/protocol/dispatch.md`; each role fix item adds its case to `eval/suites/roles/`.
 
 Methods, their steps and commands: `prompts/skills/evaluation/evaluate-prompt-change/`.
 
@@ -68,6 +69,8 @@ When an eval is named on the item's Todo line or asked by the owner, pick by cha
 | Search ranking | `rank` |
 | Bug fix regression check | `fails-on` on the case's `failsOn` SHA |
 | Hook output, an adapter, a pipeline step | Live smoke |
+
+For edits to `prompts/agents/reviewer.md` and `prompts/agents/implementer.md`, the role's suite is `eval/suites/agents` (method `scenario`), and it runs only when the item's Todo line names it or the owner asks.
 
 - Write the check before running it: for a fix, see it fail on the old text (`fails-on`); for a behaviour-neutral change, old and new give the same result. A check that never failed proves nothing.
 - Check final state and tool calls, never the agent's words. Script before judge.
