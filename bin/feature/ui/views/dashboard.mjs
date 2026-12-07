@@ -17,6 +17,7 @@ import { setLiveWorkersRefresh } from './live-workers.mjs';
 import { setLiveReliabilityRefresh } from './live-reliability.mjs';
 import { setAuditReliabilityRefresh } from './audit-reliability.mjs';
 import { setLiveTasksRefresh } from './live-tasks.mjs';
+import { setLiveOverviewRefresh } from './live-overview.mjs';
 
 /** @typedef {import('../core/files.mjs').UiFile} UiFile */
 /** @typedef {import('../core/dashboard.mjs').AlwaysPart} AlwaysPart */
@@ -369,6 +370,10 @@ setLiveWorkersRefresh(() => {
 
 setLiveQuotaRefresh(() => {
   if (shellState.lens === 'live' && shellState.topic === 'workers' && ui.$('r')) dash();
+});
+
+setLiveOverviewRefresh(() => {
+  if (shellState.lens === 'live' && shellState.topic === 'overview' && ui.$('r')) dash();
 });
 
 export { setLiveCostData, resetLiveCostData, setAuditRulesData, resetAuditRulesData };
