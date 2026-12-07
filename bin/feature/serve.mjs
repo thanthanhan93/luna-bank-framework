@@ -19,7 +19,7 @@ import { readGuards } from '../entity/guard.mjs';
 import { listQuestions, list as listAllQuestions, answerQuestion, unskip as unskipQuestions } from '../entity/question.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
-import { auditDir, cacheRoot, curateDir, initCacheDir } from '../entity/cache.mjs';
+import { auditDir, cacheRoot, curateDir, initCacheDir, readSyncCache, syncKey } from '../entity/cache.mjs';
 import { isLockHeld } from '../infra/lock.mjs';
 import { BG_ENV } from '../infra/util.mjs';
 import { lastSnapshotAt } from '../entity/audit-history.mjs';
@@ -332,13 +332,16 @@ function freshnessSnapshot() {
 
 function uiStateSnapshot() {
   const { files } = indexFiles();
+  const syncCache = /** @type {Record<string, import('../entity/backlog.mjs').SyncCacheEntry>} */ (readSyncCache(BANK));
   for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(/** @type {(x: string | undefined) => x is string} */ (/** @type {unknown} */ (Boolean))))) {
     const projItems = /** @type {Array<{ id: string, status?: string, todos?: string[], [k: string]: unknown }>} */ (items(p));
     const ws = projItems.some(x => x.status === 'running' || x.status === 'review') ? cachedWorkerStates(p, projItems) : null;
     for (const x of projItems) {
       const f = files.find(f => f.p === itemRel(p, x.id));
       if (f && f.state !== 'done') {
-        Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: resolveBlockedReason(x), todoDone: x.todoDone, todoTotal: x.todoTotal });
+        const cached = x.pr != null ? syncCache[syncKey(p, x.id)] : undefined;
+        const ci = cached?.prState === 'OPEN' && cached?.ci ? cached.ci : undefined;
+        Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, ...(ci ? { ci } : {}), idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: resolveBlockedReason(x), todoDone: x.todoDone, todoTotal: x.todoTotal });
         if (ws && (x.status === 'running' || x.status === 'review')) {
           const summary = ws.get(x.id) ?? { leads: [] };
           f.workers = {
