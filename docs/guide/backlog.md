@@ -255,7 +255,7 @@ Thẻ `done` không kéo được.
 | `status` | Không chuyển trực tiếp sang `done`; ra khỏi `triage` cần `Intent:`; vào `running` cần `assignee:`; vào `blocked` cần `--comment`; vào `todo` cần `waits-on:` hợp lệ. |
 | `status ready/running` | Không chuyển khi `waits-on:` vẫn trỏ mục đang mở. `--dispatch` chỉ dùng cho `running`; `--waits-on` chỉ dùng cho `todo` hoặc sửa trước dispatch. |
 | `claim` | Không claim từ checkout chính hoặc detached HEAD; `--branch` và `--checkout` phải đi cùng và checkout phải là git checkout tồn tại. |
-| `claim/release/drop/done` | Nhánh khác giữ link thì lệnh không ghi đè; chỉ dùng `--force` khi nhánh giữ link đã mất. |
+| `claim/release/drop/done` | Khi nhánh khác giữ link thì lệnh không ghi đè; chỉ dùng `--force` khi nhánh giữ link đã mất. `done` thêm: mục cha còn mục con mở thì bị từ chối kèm danh sách, `--force` ghi đè. |
 | `done` | Không ghi đè file `done/<id>-<ngày>.md` đã tồn tại. |
 | `todo` | Chỉ số là số thứ tự Todo còn mở từ `show`; không dùng `--done` và `--replace` cho cùng một dòng. |
 

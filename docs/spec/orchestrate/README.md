@@ -118,7 +118,7 @@ Trigger/Input: an implementer diff.
 | unit | fails review twice | implementer re-run via Orca on the `escalation` row | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
 | unit | a blocking finding survives the escalation round | lead stops the unit and reports it blocked with the finding and evidence; the owner chooses another round, a narrower PR, or closing | none | prompt: `prompts/pstack/orca.md` § Review and escalation, `prompts/commands/lead/SKILL.md` § Report to the dispatcher |
 | review gate | no independent reviewer can run | `BLOCKED: independent review` in the todolist; merge-ready stays closed | report names which reviewers ran and which are missing | prompt: pstack poteto-mode `SKILL.md` § Subagents |
-| ledger hook | `dispatch`, `unit:done`, `review`, or `pr:open` event | `appendAction()` records the row with parsed report fields in `meta` to the monthly action ledger | none | code: `bin/feature/ledger-hook.mjs:145-281` |
+| ledger hook | `dispatch`, `unit:done`, `review`, or `pr:open` event | `appendAction()` records the row with parsed report fields in `meta` to the monthly action ledger; a dispatch row's role comes from the worker spec (lead markers before `prompts/agents/<role>.md`), falling back to the Orca task spec via `worker-show`/`task-list` when the command carries no spec (retry starts) | none | code: `bin/feature/ledger-hook.mjs`; test: bin/feature/ledger-hook.test.mjs "orca worker-start with --task --retry-of reads the task spec via orca and records role at depth 1 and depth 2"; test: bin/feature/ledger-hook.test.mjs "orca worker-start records lead when spec has both prompts/agents/reviewer.md and prompts/commands/lead/SKILL.md (lead markers win)" |
 
 ### 7. Pull request
 

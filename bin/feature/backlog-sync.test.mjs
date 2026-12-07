@@ -101,6 +101,20 @@ test('sync: a landing PR merged after link time moves the item to done/ with the
   assert.equal('p/a' in cacheOf(s), false);
 });
 
+test('sync: a parent with an open child stays open when its PR merges; a later sync after the child is done lands it', () => {
+  const s = setup({ item: '# a\nIntent: parent goal\n' });
+  put(s.bank, 'work/p/backlog/kid.md', '# kid\nIntent: kid done\nParent: a\n');
+  const r = sync(s, { GH_PR: JSON.stringify([pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z')]) });
+  assert.deepEqual(r.moved, []);
+  assert.deepEqual(r.lines, ['not moved a: PR 7 merged 2026-11-05; open children: kid']);
+  assert.ok(existsSync(join(bdir(s), 'a.md')));
+  rmSync(join(bdir(s), 'kid.md'));
+  put(s.bank, 'work/p/backlog/done/kid-2026-11-06.md', '# kid\nIntent: kid done\nParent: a\n');
+  const r2 = sync(s, { GH_PR: JSON.stringify([pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z')]) });
+  assert.equal(r2.moved.length, 1);
+  assert.equal(existsSync(join(bdir(s), 'a.md')), false);
+});
+
 test('sync: sets status done, clears waits-on, and preserves Notes and Comments', () => {
   const s = setup({ item: '---\ncreated: 2026-11-01\nkind: feat\nstatus: review\nassignee: antigravity\nwaits-on: old-wait\n---\n# a\nIntent: ship\n## Notes\nhandoff\n## Comments\n- 2026-11-01 10:00 antigravity: PR opened\n' });
   const r = sync(s, { GH_PR: JSON.stringify([pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z')]) });

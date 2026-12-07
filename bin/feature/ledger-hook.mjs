@@ -1,4 +1,4 @@
-// Dispatch and outcome ledger hook (`bank ledger-hook`): records dispatch, unit:done, review and pr:open rows from canonical hook JSON. Used by: bin/cmd/ledger-hook.mjs.
+// Dispatch and outcome ledger hook (`bank ledger-hook`): records dispatch, unit:done, review and pr:open rows from canonical hook JSON and writes the role-map spawning marker on PreToolUse. Used by: bin/cmd/ledger-hook.mjs.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
@@ -6,7 +6,7 @@ import { branch, project } from '../infra/git.mjs';
 import { orcaJson } from '../infra/orca.mjs';
 import { appendAction, readActions } from '../entity/action-ledger.mjs';
 import { bdir, claimedBy } from '../entity/backlog.mjs';
-import { ROLES, isValidHandle, orcaTerminalHandle, readRoleEntry, roleMode, writeRoleEntry } from '../entity/role-map.mjs';
+import { ROLES, isValidHandle, orcaTerminalHandle, readRoleEntry, roleMode, writeRoleEntry, writeSpawningMarker } from '../entity/role-map.mjs';
 import { hasFlag, readFlag, splitCommandSegments } from '../infra/shell-parse.mjs';
 
 const REVIEWER_ROLES = new Set(['reviewer', 'thermo-nuclear-reviewer', 'thermo-nuclear-code-quality-review-subagent', 'thermo-nuclear-review-subagent']);
@@ -42,9 +42,9 @@ function normalizeRole(raw) {
 /** @param {unknown} specText */
 function roleFromSpec(specText) {
   const s = String(specText ?? '');
+  if (/prompts\/commands\/lead\/SKILL\.md/i.test(s) || /^[ \t]*\/lead[ \t]+[a-z0-9][a-z0-9_-]*/im.test(s)) return 'lead';
   const m = s.match(/prompts\/agents\/([a-z0-9-]+)\.md/i);
   if (m) return normalizeRole(m[1]);
-  if (/prompts\/commands\/lead\/SKILL\.md/i.test(s) || /^[ \t]*\/lead[ \t]+[a-z0-9][a-z0-9_-]*/im.test(s)) return 'lead';
   return '?';
 }
 
@@ -276,7 +276,9 @@ function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, 
     }
   }
   const baseRole = roleFromSpec(specText);
-  const needSpec = baseRole === '?' && Boolean((specFile && specFile !== '-' && !specText) || specText.includes('$'));
+  const specOnCommand = Boolean(specText) || Boolean(specFile);
+  const specUnresolved = Boolean((specFile && specFile !== '-' && !specText) || specText.includes('$'));
+  const needSpec = baseRole === '?' && (!specOnCommand || specUnresolved);
   const targetDir = wtPath && existsSync(wtPath) ? wtPath : cwd;
   const br = branch(targetDir) || undefined;
   const proj = project(targetDir);
@@ -476,6 +478,18 @@ function handleSubagentStop(event, { bank, cwd, env, cli }) {
   }
 }
 
+/** @param {string} cmd */
+function normalizeBashSegments(cmd) {
+  const { segments, heredocs } = splitCommandSegments(cmd);
+  const normalized = segments.map(seg => {
+    let tokens = seg.tokens;
+    while (tokens.length && SHELL_CLAUSE_PREFIXES.has(tokens[0])) tokens = tokens.slice(1);
+    while (tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[0])) tokens = tokens.slice(1);
+    return { ...seg, tokens };
+  });
+  return { normalized, heredocs };
+}
+
 /**
  * @param {Record<string, unknown>} event
  * @param {{ cli?: string, bank?: string, env?: NodeJS.ProcessEnv }} [opts]
@@ -485,18 +499,31 @@ export function processLedgerHook(event, { cli: cliArg, bank = BANK, env = proce
   const cli = /** @type {string} */ (cliArg || event.cli || '?');
   const cwd = /** @type {string} */ (event.cwd || process.cwd());
   const hook = event.hook_event_name;
+  if (hook === 'PreToolUse') {
+    if (event.tool_name !== 'Bash') return;
+    const cmd = String(/** @type {{ command?: unknown } | undefined} */ (event.tool_input)?.command ?? '');
+    const { normalized } = normalizeBashSegments(cmd);
+    const isWorkerStart = normalized.some(({ tokens }) => (
+      tokens[0] === 'orca'
+      && tokens[1] === 'orchestration'
+      && tokens[2] === 'worker-start'
+      && !hasFlag(tokens, '--help')
+      && !hasFlag(tokens, '--dry-run')
+    ));
+    if (isWorkerStart) {
+      try { writeSpawningMarker({ bank }); } catch (e) {
+        const err = /** @type {Error} */ (e);
+        console.error(`bank: ledger-hook: writeSpawningMarker: ${err.message}`);
+      }
+    }
+    return;
+  }
   if (hook === 'PostToolUse') {
     const tool = /** @type {string} */ (event.tool_name);
     if (AGENT_TOOLS.has(tool)) return handleSubagentDispatch(event, { bank, cwd, env, cli });
     if (tool === 'Bash') {
       const cmd = String(/** @type {{ command?: unknown } | undefined} */ (event.tool_input)?.command ?? '');
-      const { segments, heredocs } = splitCommandSegments(cmd);
-      const normalized = segments.map(seg => {
-        let tokens = seg.tokens;
-        while (tokens.length && SHELL_CLAUSE_PREFIXES.has(tokens[0])) tokens = tokens.slice(1);
-        while (tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[0])) tokens = tokens.slice(1);
-        return { ...seg, tokens };
-      });
+      const { normalized, heredocs } = normalizeBashSegments(cmd);
       const workerStartCount = normalized.filter(s => s.tokens[0] === 'orca' && s.tokens[1] === 'orchestration' && s.tokens[2] === 'worker-start').length;
       const startOutputs = workerStartCount > 0 ? parseOrcaWorkerStartOutputs(event.tool_response) : [];
       let workerStartIdx = 0;

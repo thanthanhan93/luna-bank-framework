@@ -297,3 +297,17 @@ test('agy child Stop resolves parent conversation_id and agent_name from convers
   assert.match(led.stdout, /agy\s+d603e46f\s+\?\s+research\s+-\s+dispatch\s+via=subagent role=research/);
   assert.match(led.stdout, /agy\s+d603e46f\s+\?\s+research\s+-\s+unit:done\s+child=f11d454f/);
 });
+
+test('PreToolUse run_command spawns ledger-hook and writes spawning marker for worker-start; write_file does not', async () => {
+  const bank = fresh(), bank2 = fresh(), cwd = fresh();
+  const wsEv = fixture('PreToolUse-run_command', cwd);
+  wsEv.toolCall.args.CommandLine = 'orca orchestration worker-start --agent claude --worktree current --spec "Read prompts/agents/implementer.md"';
+  const [wsOut, wfOut] = await Promise.all([
+    invoke(bank, wsEv),
+    invoke(bank2, fixture('PreToolUse-write_file', cwd)),
+  ]);
+  assert.equal(wsOut, '');
+  assert.equal(wfOut, '');
+  assert.equal(existsSync(join(bank, '.cache', 'role-map-spawning')), true);
+  assert.equal(existsSync(join(bank2, '.cache', 'role-map-spawning')), false);
+});

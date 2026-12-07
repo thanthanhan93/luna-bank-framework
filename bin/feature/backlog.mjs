@@ -98,7 +98,7 @@ async function listVerb(/** @type {BacklogCtx} */ X) {
   const all = items(X.proj);
   all.sort(byTaken);
   const { workerStates, workerFlags } = await import('./worker-state.mjs');
-  const ws = workerStates(X.proj, { items: all });
+  const ws = await workerStates(X.proj, { items: all });
   const openIds = new Set(all.map(x => x.id));
   for (const x of all) {
     const wf = ws ? workerFlags(ws.get(x.id) ?? { leads: [] }, x.status) : [];
@@ -483,9 +483,11 @@ function doneVerb(/** @type {BacklogCtx} */ X, /** @type {string} */ a) {
     date: today(),
     evidence: ev || 'closed by hand',
     checkOwner: args.includes('--force') ? null : (/** @type {string | null} */ cur) => (cur && cur !== claimKey() ? `${a} taken by ${cur}; --force only if that branch is gone` : ''),
+    force: args.includes('--force'),
   })));
   if (!res.ok) {
     if (res.reason === 'taken') { console.log(res.message); return 1; }
+    if (res.reason === 'children') { console.log(`${a} has open children: ${(res.children ?? []).join(', ')}; close them first or --force`); return 1; }
     if (res.reason === 'exists') { console.error(`${a} already marked done`); return 2; }
     console.error(`unknown item ${a}; run backlog list`);
     return 2;

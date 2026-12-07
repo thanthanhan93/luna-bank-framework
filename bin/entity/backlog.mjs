@@ -461,8 +461,8 @@ export function mutateItem(proj, id, fn, { failOpenSetup = false, bank = BANK } 
     return res;
   }, { failOpenSetup, bank });
 }
-/** @param {string} proj @param {string} id @param {{ date?: string | Date, evidence?: string, branch?: string, checkOwner?: ((owner: string) => string | null | undefined) | null, failOpenLockSetup?: boolean }} [opts] */
-export function closeItem(proj, id, { date, evidence, branch = '', checkOwner = null, failOpenLockSetup = false } = {}) {
+/** @param {string} proj @param {string} id @param {{ date?: string | Date, evidence?: string, branch?: string, checkOwner?: ((owner: string) => string | null | undefined) | null, force?: boolean, failOpenLockSetup?: boolean }} [opts] */
+export function closeItem(proj, id, { date, evidence, branch = '', checkOwner = null, force = false, failOpenLockSetup = false } = {}) {
   const src = itemPath(proj, id), dest = donePath(proj, id, /** @type {string} */ (date));
   return withItemLock(proj, id, () => {
     if (!existsSync(src)) return { ok: false, reason: 'missing' };
@@ -472,6 +472,10 @@ export function closeItem(proj, id, { date, evidence, branch = '', checkOwner = 
       if (denied) return { ok: false, reason: 'taken', message: denied };
     }
     if (existsSync(dest)) return { ok: false, reason: 'exists' };
+    if (!force) {
+      const children = openChildren(proj, id);
+      if (children.length) return { ok: false, reason: 'children', children };
+    }
     const raw = readFileSync(src, 'utf8');
     const parsed = parse(raw), body = parsed?.body || '';
     const kind = KINDS.includes(parsed?.fm?.kind) ? parsed?.fm?.kind : '';
@@ -507,6 +511,8 @@ export const parentOf = item => {
   }
   return null;
 };
+/** @param {string} proj @param {string} id @returns {string[]} ids of open items whose Parent: names id */
+export const openChildren = (proj, id) => items(proj, { states: false }).filter(it => it.id !== id && it.parent === id).map(it => it.id).sort();
 /** @param {string} proj @param {string} b */
 export const claimedItem = (proj, b) => {
   if (!b || b === '?' || b === 'HEAD') return null;

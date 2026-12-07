@@ -2,7 +2,7 @@
 
 !!! abstract "Tóm tắt trong 10 giây"
     **Hook** là lệnh tự chạy khi CLI phát ra sự kiện (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PreCompact`, `SessionEnd`).
-    Hook nạp **context** từ bank vào phiên, chạy **guard** để nhắc hoặc chặn hành động, và ghi **stub** cùng dấu vết để [curate](curate.md) xử lý sau.
+    Hook nạp **context** từ bank vào phiên, gọi **guard** (check khai báo trong bank) để nhắc hoặc chặn hành động, và ghi **stub** cùng dấu vết để [curate](curate.md) xử lý sau.
     Cấu hình event Claude Code nằm tại `hooks/hooks.json`, còn đặc tả parity giữa Claude Code, opencode và agy nằm ở `docs/spec/memory/adapters.md`.
 
 ## Các thành phần chính
@@ -25,11 +25,11 @@ Trong một phiên làm việc, các hook và adapter phối hợp qua năm nhó
     Chạy `skills-sync --hook`, `log-sweep --bg`, `backlog sync --bg`, `audit snapshot --due --bg` và `curate-bg --quiet`.
     Việc được gọi không đồng nghĩa mọi tác vụ đều chạy hoặc hoàn tất.
 
--   :material-shield-check-outline:{ .lg } **Chuỗi Guard (`prompt-submit`, `before-tool`, `after-tool`, `subagent-start`, `pre-compact`)**
+-   :material-shield-check-outline:{ .lg } **Kiểm tra theo thời điểm (`git-guard`, `agent-isolation`, `guard run`)**
 
     ---
 
-    Kiểm tra theo thời điểm: `git-guard` trước `Bash`, `agent-isolation` trước `Agent` và `guard run <moment>` cho các guard cấu hình.
+    `git-guard` trước `Bash` và `agent-isolation` trước `Agent` là hook của framework; `guard run <moment>` (`prompt-submit`, `before-tool`, `after-tool`, `subagent-start`, `pre-compact`) chạy các guard khai báo trong bank.
 
 -   :material-gauge:{ .lg } **Kiểm tra kích thước phiên (`context-check`)**
 
@@ -136,20 +136,36 @@ Chi tiết cách guard quyết định và các nhánh lỗi nằm ở trang [Gu
 
 ```mermaid
 flowchart LR
-    M["Thời điểm phiên<br/>Prompt, PreToolUse, PostToolUse,<br/>SubagentStart, PreCompact"]:::event --> G["Chuỗi Guard<br/>git-guard, agent-isolation,<br/>guard run, ledger-hook"]:::guard
+    M["Thời điểm phiên<br/>Prompt, PreToolUse, PostToolUse,<br/>SubagentStart, PreCompact"]:::event --> G["Hook kiểm tra<br/>git-guard, agent-isolation,<br/>guard run (chạy các guard)"]:::guard
     G -->|"Nhắc / hướng dẫn"| I["Đưa thêm vào context"]:::context
     G -->|"Vi phạm quy tắc"| B["Chặn kèm lý do"]:::block
     G -.->|"Guard lỗi / quá hạn"| F["Thường không chặn<br/>(guard khác vẫn có thể chặn)"]:::bg
 ```
 
-| Thời điểm | Guard | Điều bạn thấy |
+| Thời điểm | Hook | Điều bạn thấy |
 |---|---|---|
 | Trước tool `Bash` | `git-guard` | Chặn đổi branch tại main checkout; chặn push branch có PR đã merge mà không có PR mở. |
 | Trước tool `Bash` (tạo worktree) | `git-guard` | Nếu branch chưa gắn backlog item, chỉ nhắc, không chặn. |
 | Trước tool `Agent` (Claude Code) | `agent-isolation` | Bỏ trường `isolation` trong các trường hợp đã nhận diện để tránh worktree lồng nhau. |
-| Sau tool thành công | các guard `after-tool` | Có thể đưa hướng dẫn tiếp theo vào context (`ledger-hook` chạy sau `Agent|Bash` và ở `SubagentStop`). |
+| Sau tool thành công | `guard run after-tool` | Các guard `after-tool` có thể đưa hướng dẫn tiếp theo vào context. |
+| Sau `Agent|Bash` và ở `SubagentStop` | `ledger-hook` | Ghi sổ theo dõi; không chặn, không nhắc. |
 
 Kiểm tra cấu hình guard bằng `node bin/bank.mjs guard list` (liệt kê guard và tín hiệu hoạt động) và `node bin/bank.mjs guard show <id>`.
+`git-guard` và `agent-isolation` chạy cùng sự kiện nhưng là hook của framework, nên không hiện trong `guard list`.
+
+??? info "Mỗi hook làm gì, và hook nào không phải guard?"
+    **Guard** chỉ là check khai báo bằng `GUARD.md` trong bank; hook `guard run <moment>` là nơi duy nhất đọc và chạy chúng.
+    Các hook còn lại là code của framework, không hiện trong `bank guard list`.
+
+    | Nhóm | Hook | Việc làm |
+    |---|---|---|
+    | Nạp context | `context glossary`, `protocol`, `rules`, `skills`, `subagent` | Đưa nội dung bank vào phiên hoặc subagent. |
+    | Cảnh báo phiên | `context-check` | Cảnh báo token, nhắc ghi log. |
+    | Kiểm tra lúc gọi tool | `git-guard`, `agent-isolation` | Chặn hoặc nhắc thao tác git; sửa input `Agent` (không chặn). |
+    | Ghi dấu vết | `ledger-hook`, `log-stub`, `log-sweep` | Ghi sổ và log, không chặn, không nhắc. |
+    | Đồng bộ nền | `sync`, `backlog sync`, `skills-sync`, `audit snapshot`, `curate-bg` | Giữ bank và cache cập nhật. |
+    | Câu hỏi cho owner | `question-chat`, `question-close` | Đọc câu trả lời chat; đóng câu hỏi khi phiên kết thúc. |
+    | Guard khai báo | `guard run <moment>` | Chạy các guard trong bank. |
 
 !!! danger "Ranh giới lỗi và quyền người dùng"
     Khi một guard hoặc adapter lỗi hay quá hạn, lần kiểm tra đó thường không chặn hành động (dù guard khác vẫn có thể chặn).
