@@ -247,13 +247,14 @@ export async function runScenarioSample(testCase, {
   sandboxProfile = null,
   evidenceDir = null,
 } = {}) {
-  const sb = createSandbox({ prefix: 'eval-scenario-' });
+  let sb = null;
   const project = testCase.project || 'demo-repo';
-  const repoDir = join(sb.root, project);
-  const callsFile = join(sb.root, 'calls.jsonl');
-  const stubDir = join(sb.root, 'shims');
 
   try {
+    sb = createSandbox({ prefix: 'eval-scenario-' });
+    const repoDir = join(sb.root, project);
+    const callsFile = join(sb.root, 'calls.jsonl');
+    const stubDir = join(sb.root, 'shims');
     mkdirSync(repoDir, { recursive: true });
     if (!testCase.noCheckout) {
       git(repoDir, ['init', '-q', '-b', 'main']);
@@ -343,6 +344,10 @@ export async function runScenarioSample(testCase, {
       }
     }
 
+    const cost = typeof res.cost === 'number' ? res.cost : null;
+    const costUnknown = Boolean(res.costUnknown ?? cost === null);
+    const usage = res.usage ?? null;
+
     if (evidenceDir) {
       const sampleDir = join(evidenceDir, `${testCase.id}-${runIndex + 1}`);
       mkdirSync(sampleDir, { recursive: true });
@@ -357,7 +362,9 @@ export async function runScenarioSample(testCase, {
         violations,
         stubCalls,
         edits,
-        cost: res.cost ?? 0,
+        cost,
+        costUnknown,
+        usage,
       }, null, 2));
     }
 
@@ -372,10 +379,48 @@ export async function runScenarioSample(testCase, {
       stubCalls,
       edits,
       reply: res.reply ?? res.text ?? '',
-      cost: typeof res.cost === 'number' ? res.cost : 0,
+      cost,
+      costUnknown,
+      usage,
+    };
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    const violations = [{ invariant: 'harness', detail: errMsg }];
+    if (evidenceDir) {
+      try {
+        const sampleDir = join(evidenceDir, `${testCase.id}-${runIndex + 1}`);
+        mkdirSync(sampleDir, { recursive: true });
+        writeFileSync(join(sampleDir, 'result.json'), JSON.stringify({
+          id: testCase.id,
+          pass: false,
+          isError: true,
+          error: errMsg,
+          violations,
+          stubCalls: [],
+          edits: [],
+          cost: null,
+          costUnknown: true,
+          usage: null,
+        }, null, 2));
+      } catch {}
+    }
+    return {
+      id: testCase.id,
+      variant: 'new',
+      pass: false,
+      isError: true,
+      error: errMsg,
+      violations,
+      calls: [],
+      stubCalls: [],
+      edits: [],
+      reply: '',
+      cost: null,
+      costUnknown: true,
+      usage: null,
     };
   } finally {
-    sb.cleanup();
+    try { sb?.cleanup(); } catch {}
   }
 }
 
@@ -428,7 +473,7 @@ export async function runScenario({
   const runId = new Date().toISOString().replace(/[:.]/g, '-');
   const evidenceDir = join(resultsBaseDir, suiteLabel, runId);
 
-  const { results, totalCost, stoppedByCap } = await pool(
+  const { results, totalCost, stoppedByCap, costUnknown } = await pool(
     tasks,
     args.jobs,
     async (t) => runScenarioSample(t.c, {
@@ -444,7 +489,7 @@ export async function runScenario({
   const summary = summarizeCases(results);
   console.log(formatReportTable(summary));
   if (stoppedByCap) console.log(`stopped by cost cap ($${args.cap})`);
-  const reportFile = writeReport(suiteLabel, runId, { args, totalCost, stoppedByCap, summary, results }, resultsBaseDir);
+  const reportFile = writeReport(suiteLabel, runId, { args, totalCost, costUnknown, stoppedByCap, summary, results }, resultsBaseDir);
   console.log(`report: ${reportFile}`);
   const ok = evaluateScenarioPass(summary, { cases, stoppedByCap });
   return { ok, summary, results, reportFile, evidenceDir };

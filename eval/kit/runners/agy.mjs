@@ -142,9 +142,11 @@ export function parseAgyStream(raw) {
   }
   const toolUses = toolCalls.map((tc) => ({ name: tc.name, input: tc.args }));
   const reply = typeof resEv?.response === 'string' ? resEv.response : textParts.join('\n');
+  const usage = resEv?.usage && typeof resEv.usage === 'object' ? resEv.usage : null;
   const cost = typeof resEv?.cost === 'number'
     ? resEv.cost
-    : (typeof resEv?.total_cost_usd === 'number' ? resEv.total_cost_usd : 0);
+    : (typeof resEv?.total_cost_usd === 'number' ? resEv.total_cost_usd : null);
+  const costUnknown = cost === null;
   const statusOk = resEv && (!resEv.status || resEv.status === 'SUCCESS');
   const isError = !statusOk || sawError || events.length === 0;
 
@@ -155,6 +157,8 @@ export function parseAgyStream(raw) {
     reply,
     text: reply,
     cost,
+    costUnknown,
+    usage,
     toolUses,
     isError,
     events,
@@ -255,7 +259,9 @@ export async function runAgy({
         edits: [],
         reply: '',
         text: '',
-        cost: 0,
+        cost: null,
+        costUnknown: true,
+        usage: null,
         toolUses: [],
         isError: true,
         events: [],
