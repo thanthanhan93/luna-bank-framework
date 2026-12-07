@@ -23,7 +23,7 @@ import { auditDir, cacheRoot, curateDir, initCacheDir } from '../entity/cache.mj
 import { isLockHeld } from '../infra/lock.mjs';
 import { BG_ENV } from '../infra/util.mjs';
 import { lastSnapshotAt } from '../entity/audit-history.mjs';
-import { STATES, lastCurateAt, openRuns } from '../entity/run-state.mjs';
+import { lastCurateAt } from '../entity/run-state.mjs';
 import { snapshotBank, secretOf } from './sync.mjs';
 import { workerStates, workerFlags } from './worker-state.mjs';
 import { readAllQuota } from '../source/quota.mjs';
@@ -322,7 +322,7 @@ function freshnessSnapshot() {
     curate: {
       lastAt: lastCurateAt(cDir),
       periodMs: cfg('curate.freshness_days') * DAY_MS,
-      running: isLockHeld(cDir) || openRuns(cDir).some(r => r.state === STATES.running),
+      running: isLockHeld(cDir),
     },
   };
 }

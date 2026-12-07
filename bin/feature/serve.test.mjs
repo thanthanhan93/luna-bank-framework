@@ -4066,8 +4066,17 @@ test('api: orphaned locks and stale running records do not suppress Needs-you or
   assert.equal(state.freshness.curate.running, false);
   assert.equal(state.freshness.curate.lastAt, oldCurateAt);
 
-  put(bank, '.cache/audit/bg.lock/pid', String(process.pid));
   put(bank, '.cache/curate/20261125-000000-p/status.json', JSON.stringify({ state: 'running', project: 'p', at: now - 60_000 }));
+  const deadRecentState = await (await fetch(`${base}/api/state`)).json();
+  assert.equal(deadRecentState.freshness.curate.running, false);
+
+  rmSync(join(bank, '.cache/curate/bg.lock'), { recursive: true, force: true });
+  const noLockState = await (await fetch(`${base}/api/state`)).json();
+  assert.equal(noLockState.freshness.curate.running, false);
+
+  put(bank, '.cache/audit/bg.lock/pid', String(process.pid));
+  put(bank, '.cache/curate/bg.lock/owner', 'live-curate');
+  put(bank, '.cache/curate/bg.lock/pid', String(process.pid));
   const liveState = await (await fetch(`${base}/api/state`)).json();
   assert.equal(liveState.freshness.snapshot.running, true);
   assert.equal(liveState.freshness.curate.running, true);
