@@ -11,6 +11,7 @@ import hookLatencyCollector from './audit/collect/hook-latency.mjs';
 
 const NOW = Date.parse('2026-12-07T12:00:00.000Z');
 
+/** @param {string} root @param {string} projDir @param {string} sid @param {Array<Record<string, unknown>>} lines */
 function writeClaudeTranscript(root, projDir, sid, lines) {
   const dir = join(root, 'proj');
   mkdirSync(dir, { recursive: true });
@@ -57,6 +58,8 @@ test('scanTelemetry extracts session-idle, compactions, hook-latency for ended w
   assert.equal(res.compactionRows.length, 2);
   const claudeComp = res.compactionRows.find(r => r.platform === 'claude-code');
   const ocComp = res.compactionRows.find(r => r.platform === 'opencode');
+  assert.ok(claudeComp);
+  assert.ok(ocComp);
   assert.equal(claudeComp.count, 1);
   assert.equal(ocComp.count, 1);
   assert.equal(ocComp.agent, 'lead');

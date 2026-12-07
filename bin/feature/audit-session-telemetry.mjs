@@ -80,7 +80,7 @@ function scanClaudeSession(main, cwd, current) {
         const gap = Date.parse(sorted[i].ts) - Date.parse(sorted[i - 1].ts);
         if (gap >= IDLE_GAP_MS) { idleGaps++; idleMs += gap; rewriteTokens += cw; }
       }
-      const model = sorted.findLast(c => c.model)?.model || g.models[0] || null;
+      const model = sorted.filter(c => c.model).at(-1)?.model || g.models[0] || null;
       idleRows.push({
         kind: 'session-idle', week, platform: 'claude-code', session: sid, agent, model,
         project: proj, directory: cwd || '', turns: sorted.length, idleGaps, idleMs, rewriteTokens, totalCacheWrite,
