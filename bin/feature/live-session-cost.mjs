@@ -238,7 +238,7 @@ function readCallsIncremental(file, fileCache) {
       const e = /** @type {{ type?: string, uuid?: string, timestamp?: string, message?: { id?: string, model?: string, usage?: { input_tokens?: number, output_tokens?: number, cache_read_input_tokens?: number, cache_creation_input_tokens?: number } } }} */ (r);
       if (e?.type !== 'assistant' || !e.message?.usage) continue;
       const key = String(e.message.id || e.uuid || `${e.timestamp || ''}:${e.message.model || ''}`);
-      entry.byMsgId.set(key, { ts: e.timestamp, model: e.message.model, usage: e.message.usage });
+      entry.byMsgId.set(key, { ts: e.timestamp || '', model: e.message.model || '', usage: e.message.usage });
     }
     entry.offset += advance;
   }
