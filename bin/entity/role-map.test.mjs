@@ -7,8 +7,9 @@ import { DISPATCH_REL, PSTACK_MODELS_REL, parseModels } from './pstack-models.mj
 import { ROOT } from '../infra/roots.mjs';
 import {
   ROLES, roleMode, isWorkerRole, isValidHandle, isOrcaLaunch, orcaTerminalHandle,
-  roleMapDir, roleEntryPath, roleMissLogPath, workerSessionsPath,
+  roleMapDir, roleEntryPath, roleMissLogPath, spawningMarkerPath, workerSessionsPath,
   writeRoleEntry, readRoleEntry, recordRoleMiss, resolveHandleRole,
+  writeSpawningMarker, spawningMarkerFresh,
   botRoleFromCwd, resolveSessionRole,
   markWorkerSession, isWorkerSession, readSessionRoles,
   sessionHandleDir, sessionHandlePath, writeSessionHandle, readSessionHandle,
@@ -95,18 +96,35 @@ test('resolveHandleRole: immediate hit, no-handle fast path, interactive non-pol
   assert.equal(leadHit.mode, 'main');
   assert.equal(leadHit.waitedMs, 0);
 
-  const delayedHandle = 'term_delayed1';
-  setTimeout(() => writeRoleEntry(delayedHandle, 'implementer', { bank }), 60);
-  const delayed = await resolveHandleRole(delayedHandle, { bank, waitMs: 2000, pollMs: 15, poll: true });
-  assert.equal(delayed.hit, true);
-  assert.equal(delayed.role, 'implementer');
-  assert.equal(delayed.mode, 'worker');
+  const markerPath = join(bank, '.cache', 'role-map-spawning');
+  mkdirSync(join(bank, '.cache'), { recursive: true });
 
   /** @type {string[]} */
   const errs = [];
   const prevErr = console.error;
   console.error = (...a) => errs.push(a.join(' '));
   try {
+    const noMarker = await resolveHandleRole('term_nomarker', { bank, waitMs: 60, pollMs: 15, poll: true, source: 'no-marker' });
+    assert.deepEqual(noMarker, { hit: false, role: null, mode: 'main', waitedMs: 0 });
+    assert.equal(existsSync(roleMissLogPath(bank)), false);
+    assert.equal(errs.length, 0);
+
+    writeFileSync(markerPath, new Date(Date.now() - 60_000).toISOString());
+    const stale = await resolveHandleRole('term_stale', { bank, waitMs: 60, pollMs: 15, poll: true, source: 'stale-marker' });
+    assert.deepEqual(stale, { hit: false, role: null, mode: 'main', waitedMs: 0 });
+    assert.equal(existsSync(roleMissLogPath(bank)), false);
+    assert.equal(errs.length, 0);
+
+    writeFileSync(markerPath, new Date().toISOString());
+    const delayedHandle = 'term_delayed1';
+    setTimeout(() => writeRoleEntry(delayedHandle, 'implementer', { bank }), 60);
+    const delayed = await resolveHandleRole(delayedHandle, { bank, waitMs: 2000, pollMs: 15, poll: true });
+    assert.equal(delayed.hit, true);
+    assert.equal(delayed.role, 'implementer');
+    assert.equal(delayed.mode, 'worker');
+    assert.ok(delayed.waitedMs > 0);
+
+    writeFileSync(markerPath, new Date().toISOString());
     const miss = await resolveHandleRole('term_absent', { bank, waitMs: 60, pollMs: 15, poll: true, source: 'test-hook' });
     assert.equal(miss.hit, false);
     assert.equal(miss.role, null);
@@ -179,6 +197,7 @@ test('readRoleEntry, recordRoleMiss, resolveHandleRole, readSessionRoles edge ca
   assert.equal(misses.at(-1).source, 'hook:invalid');
   assert.equal(misses.at(-1).waitedMs, 0);
 
+  writeFileSync(join(bank, '.cache', 'role-map-spawning'), new Date().toISOString());
   setTimeout(() => writeRoleEntry('h-late', 'reviewer', { bank }), 15);
   const late = await resolveHandleRole('h-late', { bank, poll: true, waitMs: 200, pollMs: 5, logMiss: false });
   assert.equal(late.hit, true);
@@ -205,6 +224,7 @@ test('resolveHandleRole: deterministic waitMs/pollMs clamping and zero-wait boun
   const steps = [];
   let now = 1000;
   t.mock.method(Date, 'now', () => now);
+  writeSpawningMarker({ bank, now: 1000 });
   t.mock.method(globalThis, 'setTimeout', (/** @type {() => void} */ fn, /** @type {number} */ ms) => {
     steps.push(ms);
     now += ms;
@@ -324,4 +344,22 @@ test('sessionHandleDir, sessionHandlePath, writeSessionHandle, readSessionHandle
   assert.throws(() => writeSessionHandle('abc', 'term_1', { bank }), /invalid session id/);
   assert.throws(() => writeSessionHandle('ses_ok1', '', { bank }), /invalid terminal handle/);
   assert.throws(() => writeSessionHandle('ses_ok1', '../bad', { bank }), /invalid terminal handle/);
+});
+
+test('spawningMarkerPath, writeSpawningMarker, and spawningMarkerFresh', () => {
+  const bank = mkbank();
+  assert.equal(spawningMarkerPath('/b').endsWith('/.cache/role-map-spawning'), true);
+  assert.equal(spawningMarkerFresh({ bank, now: 10_000, windowMs: 15_000 }), false);
+
+  mkdirSync(join(bank, '.cache'), { recursive: true });
+  writeFileSync(spawningMarkerPath(bank), 'not-an-iso-date\n');
+  assert.equal(spawningMarkerFresh({ bank, now: 10_000, windowMs: 15_000 }), false);
+
+  writeSpawningMarker({ bank, now: 1000 });
+  assert.deepEqual(readdirSync(join(bank, '.cache')).filter(f => f.includes('.tmp')), []);
+  assert.equal(readFileSync(spawningMarkerPath(bank), 'utf8').trim(), new Date(1000).toISOString());
+  assert.equal(spawningMarkerFresh({ bank, now: 15_999, windowMs: 15_000 }), true);
+  assert.equal(spawningMarkerFresh({ bank, now: 16_000, windowMs: 15_000 }), false);
+  assert.equal(spawningMarkerFresh({ bank, now: 2000, windowMs: 500 }), false);
+  assert.equal(spawningMarkerFresh({ bank, now: 1400, windowMs: 500 }), true);
 });

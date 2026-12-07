@@ -135,7 +135,11 @@ const HANDLERS = {
     return inject(parts.filter(Boolean));
   },
   async PreToolUse({ run, ev }) {
-    const outs = await Promise.all([ev.tool_name === 'Bash' ? run('git-guard') : '', run('guard', 'run', 'before-tool', '--cli', 'agy')]);
+    const outs = await Promise.all([
+      ev.tool_name === 'Bash' ? run('git-guard') : '',
+      run('guard', 'run', 'before-tool', '--cli', 'agy'),
+      ev.tool_name === 'Bash' ? run('ledger-hook', '--cli', 'agy') : '',
+    ]);
     const reason = outs.map(denyOf).find(Boolean);
     return reason ? { decision: 'deny', reason } : null;
   },

@@ -282,21 +282,28 @@ function indexFiles() {
   return { files, meta };
 }
 
-/** @type {Map<string, { at: number, data: ReturnType<typeof workerStates> }>} */
+/** @type {Map<string, { at: number, data: Awaited<ReturnType<typeof workerStates>> }>} */
 const workerCache = new Map();
+/** @type {Set<string>} */
+const workerRefreshing = new Set();
+/** @param {string} proj @param {unknown[]} projItems */
+function refreshWorkerStates(proj, projItems) {
+  workerRefreshing.add(proj);
+  workerStates(proj, { bank: BANK, items: /** @type {any[]} */ (projItems) })
+    .then(data => workerCache.set(proj, { at: Date.now(), data }))
+    .catch(() => {
+      const prev = workerCache.get(proj);
+      workerCache.set(proj, { at: Date.now(), data: prev ? prev.data : null });
+    })
+    .finally(() => workerRefreshing.delete(proj));
+}
+
 /** @param {string} proj @param {unknown[]} projItems */
 function cachedWorkerStates(proj, projItems) {
   const ttl = cfg('serve.worker_cache_ttl_ms');
   const hit = workerCache.get(proj);
-  if (hit && Date.now() - hit.at < ttl) return hit.data;
-  let data = null;
-  try {
-    data = workerStates(proj, { bank: BANK, items: /** @type {any[]} */ (projItems) });
-  } catch {
-    data = null;
-  }
-  workerCache.set(proj, { at: Date.now(), data });
-  return data;
+  if ((!hit || Date.now() - hit.at >= ttl) && !workerRefreshing.has(proj)) refreshWorkerStates(proj, projItems);
+  return hit ? hit.data : null;
 }
 
 function uiStateSnapshot() {
@@ -324,6 +331,7 @@ function uiStateSnapshot() {
               completedAt: l.completedAt,
               runMs: l.runMs,
               followUps: l.followUps,
+              retryOfDispatchId: l.retryOfDispatchId,
               n: l.n,
               m: l.m,
               liveMs: l.liveMs,

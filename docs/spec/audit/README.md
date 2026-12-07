@@ -34,7 +34,8 @@ Shared terms are in `prompts/protocol/glossary.md`.
 |---|---|---|---|---|
 | source records | normal | append collected source rows and a snapshot marker; repeat collection does not append duplicate rows | - | test: bin/feature/audit-snapshot.test.mjs "audit snapshot: a run dir with only apply.json, drafts.json and committed.txt still yields a row; a rerun adds nothing" |
 | `--due` | last snapshot is fresh | print not due, exit 0; history unchanged | retry when due | test: bin/feature/audit-snapshot.test.mjs "audit snapshot --due: skips when the last snapshot is fresh, runs when it is older than audit.snapshot_days" |
-| `--due --bg` | snapshot due | start a detached snapshot, exit 0 | background errors are not shown to the session | test: bin/feature/audit-snapshot.test.mjs "audit snapshot --due --bg: a due bank starts a detached child that writes rows" |
+| `--due --bg` | snapshot due and `audit.bg_snapshot` is `on` | start a detached snapshot, exit 0 | background errors are not shown to the session | test: bin/feature/audit-snapshot.test.mjs "audit snapshot --due --bg: a due bank starts a detached child that writes rows" |
+| `--bg` | `audit.bg_snapshot` is `off` (default) | exit 0, no snapshot starts, history unchanged; a foreground snapshot still runs | - | test: bin/feature/audit-snapshot.test.mjs "audit snapshot --due --bg: audit.bg_snapshot off starts no snapshot; a foreground snapshot still runs" |
 | bank | missing | foreground prints an error and exits 1; background exits 0 silently | no snapshot; restore the bank and retry | test: bin/feature/audit-snapshot.test.mjs "audit snapshot: missing bank errors and exits 1 in foreground, exits 0 silently under --bg" |
 | snapshot lock | held | foreground reports the lock and exits 1 | no second snapshot; retry after the lock clears | test: bin/feature/audit-snapshot.test.mjs "audit snapshot: a held lock refuses a second snapshot; no bank exits 0 under --bg" |
 | one collector | fails | other collectors continue; snapshot marker records a partial run; foreground reports the failure and exits 0 | failed source is missing; retry collection | test: bin/feature/audit-snapshot.test.mjs "audit snapshot: one failing collector lets others continue, marks snapshot partial, reports failure on stderr and exits 0" |
@@ -104,3 +105,4 @@ Shared terms are in `prompts/protocol/glossary.md`.
 ### Undecided
 
 - Instruments spec settled 2026-11-27 (owner reviewed it). Bars remain unset: out of scope, owner decision.
+- Cron is the only trigger for `audit snapshot` and `audit judge` (owner 2026-12-07; snapshot first, judge reads its rows). A snapshot never starts `audit judge`. Hook removal and the cron host are open (LBF-121 Todo 4 and Todo 2, owner Q1).

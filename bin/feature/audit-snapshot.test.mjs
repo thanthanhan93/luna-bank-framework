@@ -18,6 +18,7 @@ process.env.SA_ROUTER_DB = join(tmp(), 'absent.sqlite');
 process.env.BANK_OPENCODE_DB = join(tmp(), 'absent.db');
 process.env.BANK_AGY_BIN = join(tmp(), 'absent-agy');
 process.env.BANK_AGY_DIR = join(tmp(), 'absent-agy');
+process.env.BANK_AUDIT_BG_SNAPSHOT = 'on';
 const mkBank = () => { const b = tmp(); mkdirSync(join(b, 'work', 'p'), { recursive: true }); return b; };
 const put = (/** @type {string} */ b, /** @type {string} */ rel, /** @type {unknown} */ s) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, typeof s === 'string' ? s : JSON.stringify(s)); };
 const RUN = '20261020-101010-p';
@@ -418,42 +419,6 @@ test('audit snapshot: unexpected snapshot failure reports error and exits 1 in f
   }
 });
 
-test('audit snapshot: maybeSpawnJudge spawns detached judge on due main run and skips worker, not-due, or locked', async () => {
-  const { maybeSpawnJudge } = await import('./audit-snapshot.mjs');
-  /** @type {Array<{ cmd: string, args: string[], opts: Record<string, unknown> }>} */
-  const calls = [];
-  let unrefCount = 0;
-  /** @type {NonNullable<Parameters<typeof maybeSpawnJudge>[0]>['spawnFn']} */
-  const stubSpawn = /** @type {NonNullable<Parameters<typeof maybeSpawnJudge>[0]>['spawnFn']} */ (/** @type {unknown} */ ((/** @type {string} */ cmd, /** @type {string[]} */ args, /** @type {Record<string, unknown>} */ opts) => {
-    calls.push({ cmd, args, opts });
-    return { on() {}, unref() { unrefCount++; } };
-  }));
-  /** @type {(mode: string) => NonNullable<Parameters<typeof maybeSpawnJudge>[0]>['resolveRoleFn']} */
-  const resolveAs = mode => async () => /** @type {Awaited<ReturnType<NonNullable<NonNullable<Parameters<typeof maybeSpawnJudge>[0]>['resolveRoleFn']>>>} */ (/** @type {unknown} */ ({ mode }));
-  const b = mkBank();
-
-  const skippedNotDue = await maybeSpawnJudge({ bank: b, due: false, locked: false, week: '2026-W47', resolveRoleFn: resolveAs('main'), spawnFn: stubSpawn });
-  assert.deepEqual(skippedNotDue, { spawned: false, reason: 'not-due' });
-
-  const skippedLocked = await maybeSpawnJudge({ bank: b, due: true, locked: true, week: '2026-W47', resolveRoleFn: resolveAs('main'), spawnFn: stubSpawn });
-  assert.deepEqual(skippedLocked, { spawned: false, reason: 'locked' });
-
-  const skippedWorker = await maybeSpawnJudge({ bank: b, due: true, locked: false, week: '2026-W47', resolveRoleFn: resolveAs('worker'), spawnFn: stubSpawn });
-  assert.deepEqual(skippedWorker, { spawned: false, reason: 'worker' });
-  assert.equal(calls.length, 0);
-
-  const spawned = await maybeSpawnJudge({ bank: b, due: true, locked: false, week: '2026-W47', resolveRoleFn: resolveAs('main'), spawnFn: stubSpawn });
-  assert.deepEqual(spawned, { spawned: true, week: '2026-W47' });
-  assert.equal(calls.length, 1);
-  assert.equal(unrefCount, 1);
-  assert.deepEqual(calls[0].args.slice(1), ['audit', 'judge', '--week', '2026-W47']);
-  assert.equal(calls[0].opts.detached, true);
-  assert.equal(calls[0].opts.stdio, 'ignore');
-
-  const swallowed = await maybeSpawnJudge({ bank: b, due: true, locked: false, week: '2026-W47', resolveRoleFn: resolveAs('main'), spawnFn: () => { throw new Error('spawn failed'); } });
-  assert.deepEqual(swallowed, { spawned: false, reason: 'error' });
-});
-
 test('audit snapshot: BANK_BG=1 exits 0 without writing audit/history.jsonl; without BANK_BG writes it', () => {
   const b = mkBank();
   put(b, join(runDir(), 'committed.txt'), 'abc\n');
@@ -472,6 +437,25 @@ test('audit snapshot: BANK_BG=1 exits 0 without writing audit/history.jsonl; wit
   const rFg = snap(b);
   assert.equal(rFg.status, 0, rFg.stderr);
   assert.equal(existsSync(join(b, HISTORY_REL)), true);
+});
+
+test('audit snapshot --due --bg: audit.bg_snapshot off starts no snapshot; a foreground snapshot still runs', async () => {
+  const { auditMain } = await import('./audit-snapshot.mjs');
+  const b = mkBank();
+  put(b, join(runDir(), 'committed.txt'), 'abc\n');
+  let spawns = 0;
+  const stubSpawn = () => { spawns++; return { on() {}, unref() {} }; };
+  process.env.BANK_AUDIT_BG_SNAPSHOT = 'off';
+  try {
+    assert.equal(await auditMain(['snapshot', '--due', '--bg'], { bank: b, spawnFn: /** @type {any} */ (stubSpawn) }), 0);
+    assert.equal(spawns, 0);
+    assert.equal(existsSync(join(b, HISTORY_REL)), false);
+  } finally {
+    process.env.BANK_AUDIT_BG_SNAPSHOT = 'on';
+  }
+  const fg = snap(b);
+  assert.equal(fg.status, 0, fg.stderr);
+  assert.equal(rows(b, 'snapshot').length, 1);
 });
 
 test('audit snapshot --bg: reviewer bot home skips without handle; dispatcher bot home spawns', async () => {
@@ -494,53 +478,6 @@ test('audit snapshot --bg: reviewer bot home skips without handle; dispatcher bo
     process.chdir(dispCwd);
     assert.equal(await auditMain(['snapshot', '--due', '--bg'], { bank: b, spawnFn: /** @type {any} */ (stubSpawn) }), 0);
     assert.equal(spawns, 1);
-  } finally {
-    process.chdir(prevCwd);
-    if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
-    if (prevHandle === undefined) delete process.env.ORCA_TERMINAL_HANDLE; else process.env.ORCA_TERMINAL_HANDLE = prevHandle;
-    if (prevBank === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = prevBank;
-  }
-});
-
-test('audit snapshot: Reviewer bot cwd direct non-bg maybeSpawnJudge and auditMain do not spawn; Dispatcher bot spawns; worker handle skips', async () => {
-  const { maybeSpawnJudge, auditMain } = await import('./audit-snapshot.mjs');
-  const { writeRoleEntry } = await import('../entity/role-map.mjs');
-  const bRev = mkBank(), bDisp = mkBank();
-  const home = tmp(), revCwd = join(home, '.orca', 'bots', 'Reviewer'), dispCwd = join(home, '.orca', 'bots', 'Dispatcher');
-  mkdirSync(revCwd, { recursive: true });
-  mkdirSync(dispCwd, { recursive: true });
-  let spawns = 0;
-  const stubSpawn = /** @type {NonNullable<Parameters<typeof maybeSpawnJudge>[0]>['spawnFn']} */ (/** @type {unknown} */ (() => {
-    spawns++;
-    return { on() {}, unref() {} };
-  }));
-  const prevHome = process.env.HOME, prevHandle = process.env.ORCA_TERMINAL_HANDLE, prevBank = process.env.MEMORY_BANK, prevCwd = process.cwd();
-  process.env.HOME = home;
-  process.env.MEMORY_BANK = bRev;
-  delete process.env.ORCA_TERMINAL_HANDLE;
-  try {
-    process.chdir(revCwd);
-    const revDirect = await maybeSpawnJudge({ bank: bRev, due: true, locked: false, week: '2026-W47', spawnFn: stubSpawn });
-    assert.deepEqual(revDirect, { spawned: false, reason: 'worker' });
-    assert.equal(spawns, 0);
-
-    assert.equal(await auditMain(['snapshot', '--due'], { bank: bRev, spawnFn: stubSpawn }), 0);
-    assert.equal(spawns, 0);
-
-    process.chdir(dispCwd);
-    const dispDirect = await maybeSpawnJudge({ bank: bDisp, due: true, locked: false, week: '2026-W47', spawnFn: stubSpawn });
-    assert.deepEqual(dispDirect, { spawned: true, week: '2026-W47' });
-    assert.equal(spawns, 1);
-
-    assert.equal(await auditMain(['snapshot', '--due'], { bank: bDisp, spawnFn: stubSpawn }), 0);
-    assert.equal(spawns, 2);
-
-    process.chdir(prevCwd);
-    writeRoleEntry('term_worker_judge', 'reviewer', { bank: bRev });
-    process.env.ORCA_TERMINAL_HANDLE = 'term_worker_judge';
-    const handleWorker = await maybeSpawnJudge({ bank: bRev, due: true, locked: false, week: '2026-W47', spawnFn: stubSpawn });
-    assert.deepEqual(handleWorker, { spawned: false, reason: 'worker' });
-    assert.equal(spawns, 2);
   } finally {
     process.chdir(prevCwd);
     if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;

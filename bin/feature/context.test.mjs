@@ -814,7 +814,7 @@ test('context off/on: write failure prints failed line on stdout, exits 0, and k
   } finally { chmodSync(offFile, 0o644); }
 });
 
-test('context: ORCA_TERMINAL_HANDLE trims worker roles to subagent group, keeps lead full, and fails open on miss', () => {
+test('context: ORCA_TERMINAL_HANDLE trims worker roles to subagent group, keeps lead full, and fails open on miss', async () => {
   const bank = tmp(), repo = mkrepo('role-ctx');
   g(repo, 'symbolic-ref', '--short', 'HEAD');
   put(bank, 'rules/role-ctx/r.md', FM + 'PROJECT RULE\n');
@@ -859,6 +859,8 @@ test('context: ORCA_TERMINAL_HANDLE trims worker roles to subagent group, keeps 
   assert.equal(interactive.stderr, '', 'interactive Orca session must not log a role-map miss');
   assert.equal(existsSync(join(bank, '.cache/role-map-misses.jsonl')), false);
 
+  const { writeSpawningMarker } = await import('../entity/role-map.mjs');
+  writeSpawningMarker({ bank });
   const miss = runWith(['context', 'glossary'], { ORCA_TERMINAL_HANDLE: 'term_unregistered', ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '60', BANK_ROLE_MAP_POLL_MS: '15' });
   assert.equal(miss.status, 0);
   assert.match(miss.stdout, /# Bank glossary/);
@@ -922,9 +924,10 @@ test('context role --session: session-handle map wins over ORCA_TERMINAL_HANDLE 
 });
 
 test('resolveHandleRole: deterministic in-process poll hits after delayed entry write', async (t) => {
-  const { resolveHandleRole } = await import('../entity/role-map.mjs');
+  const { resolveHandleRole, writeSpawningMarker } = await import('../entity/role-map.mjs');
   const bank = tmp();
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  writeSpawningMarker({ bank, now: Date.now() });
   const pending = resolveHandleRole('term_poll_test', { bank, waitMs: 3000, pollMs: 15, poll: true });
   mkdirSync(join(bank, '.cache/role-map'), { recursive: true });
   writeFileSync(join(bank, '.cache/role-map/term_poll_test.json'), JSON.stringify({ role: 'implementer', mode: 'worker' }));

@@ -399,3 +399,21 @@ test('opencode subagent execute.after calls ledger-hook from recorded fixture', 
   assert.equal(payload.tool_name, 'Subagent');
   assert.equal(payload.tool_response.sessionID, 'ses_ddd750006ffeOPbQnoBMBJAnDD');
 }));
+
+test('opencode shell execute.before (unrecorded hook.tool.execute.before) calls ledger-hook with PreToolUse; edit does not', () => withSharedMode('allow', async p => {
+  await exec(p, 'shell', { command: 'orca orchestration worker-start --agent claude' }, 'ses_pre_shell');
+  const shellLedger = p.allCalls().find(c => c.a[0] === 'ledger-hook' && JSON.parse(c.input).session_id === 'ses_pre_shell');
+  assert.ok(shellLedger, 'shell execute.before must call ledger-hook');
+  assert.deepEqual(shellLedger.a, ['ledger-hook', '--cli', 'opencode']);
+  assert.deepEqual(JSON.parse(shellLedger.input), {
+    hook_event_name: 'PreToolUse',
+    session_id: 'ses_pre_shell',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: { command: 'orca orchestration worker-start --agent claude' },
+  });
+
+  await exec(p, 'edit', { filePath: '/x/a.txt' }, 'ses_pre_edit');
+  const editLedger = p.allCalls().find(c => c.a[0] === 'ledger-hook' && JSON.parse(c.input).session_id === 'ses_pre_edit');
+  assert.equal(editLedger, undefined);
+}));
