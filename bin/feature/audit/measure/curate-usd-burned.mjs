@@ -1,4 +1,4 @@
-// Measure curate-usd-burned: per week, the USD spent on runs whose newest state is failed.
+// Measure curate-usd-burned: per week, money lost on failed curate runs (USD spent on runs whose newest state is failed).
 import { latestPer } from '../measure-kit.mjs';
 
 /** @param {{ 'curate-run': { run: string, state: string, costUsd: number | null, costUnknown?: number | null }[] }} rows */

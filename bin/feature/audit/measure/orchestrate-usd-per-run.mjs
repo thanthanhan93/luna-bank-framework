@@ -1,4 +1,5 @@
 // Measure median USD cost per orchestrate run by joining orca-run sessions with session-cost across weeks.
+import { isoWeek } from '../../../entity/audit-history.mjs';
 import { median } from '../measure-kit.mjs';
 
 /** @param {string} week @param {string} item @param {string[]} sessions @param {string | null} [dispatcherSession] */
@@ -13,17 +14,19 @@ const costRow = (week, session, agent, cost) => ({
   session, agent, model: 'm', project: 'p', directory: '/p', cost, tokens: tok, unmatched: 0,
 });
 
-/** @param {{ 'session-cost': { session: string, cost: number | null }[], 'orca-run': { week?: string, sessions: string[] }[] }} rows */
-function compute(rows) {
+/** @param {{ 'session-cost': { session: string, cost: number | null }[], 'orca-run': { week?: string, sessions: string[] }[] }} rows @param {{ now?: number }} [ctx] */
+function compute(rows, { now = 0 } = {}) {
   const bySession = /** @type {Map<string, { session: string, cost: number | null }[]>} */ (new Map());
   for (const sc of rows['session-cost']) {
     const list = bySession.get(sc.session);
     if (list) list.push(sc);
     else bySession.set(sc.session, [sc]);
   }
+  const curWeek = now > 0 ? isoWeek(new Date(now)) : null;
   const byWeek = /** @type {Map<string, { week?: string, sessions: string[] }[]>} */ (new Map());
   for (const run of rows['orca-run']) {
     if (!run.week) continue;
+    if (curWeek && run.week >= curWeek) continue;
     const list = byWeek.get(run.week);
     if (list) list.push(run);
     else byWeek.set(run.week, [run]);
@@ -103,6 +106,25 @@ export default {
     },
     expected: [
       { id: 'orchestrate-usd-per-run.2026-W46', period: 'all', value: 5, n: 2, unit: 'usd', missing: ['session-cost'] },
+    ],
+  }, {
+    now: Date.UTC(2026, 10, 19, 12, 0, 0),
+    rows: {
+      'orca-run': [
+        runRow('2026-W46', 'a', ['s1', 's2']),
+        runRow('2026-W46', 'b', ['s3']),
+        runRow('2026-W47', 'd', ['s4']),
+      ],
+      'session-cost': [
+        costRow('2026-W45', 's1', 'main', 1.5),
+        costRow('2026-W45', 's1', 'sub', 0.5),
+        costRow('2026-W46', 's2', 'main', 2),
+        costRow('2026-W46', 's3', 'main', 6),
+        costRow('2026-W47', 's4', 'main', 99),
+      ],
+    },
+    expected: [
+      { id: 'orchestrate-usd-per-run.2026-W46', period: 'all', value: 5, n: 2, unit: 'usd', missing: [] },
     ],
   }],
 };

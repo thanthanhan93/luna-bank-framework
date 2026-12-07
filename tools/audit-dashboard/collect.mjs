@@ -20,7 +20,6 @@ const MEASURES_META = [
   { id: 'sessions-per-cli-role-week', tab: 'overview', section: 'breakdown', q: 'CLI và role nào chạy nhiều session nhất trong tuần?', qEn: 'Which CLIs and roles run the most sessions per week?', unitLabel: 'Trái: session / tuần theo CLI · Phải: tuần hiện tại theo CLI x role', unitLabelEn: 'Left: sessions / week by CLI · Right: current week by CLI x role', good: 'steady', goodLabel: 'tốt = tỉ lệ ổn định', goodLabelEn: 'good = steady share', unit: 'session', mode: 'sum-all' },
   { id: 'cost-by-model', tab: 'overview', section: 'breakdown', q: 'Chi phí session mỗi tuần chia theo model ra sao?', qEn: 'How does weekly session cost split by model?', unitLabel: 'Trục X: tuần · Trục Y: USD ($)', unitLabelEn: 'X-axis: weeks · Y-axis: USD ($)', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'USD', mode: 'sum-all' },
   { id: 'role-model-cost-week', tab: 'overview', section: 'breakdown', q: 'Chi phí tuần theo nhóm role và model ra sao?', qEn: 'How does weekly cost split by role group and model?', unitLabel: 'Bảng theo CLI (role x model, $/session, item, độ phủ) & xu hướng theo role', unitLabelEn: 'Per-CLI tables (role x model, $/session, item, coverage) & trend by role', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'USD', mode: 'role-model-cost' },
-  { id: 'tokens-by-role-week', tab: 'overview', section: 'breakdown', q: 'Token mới (fresh tokens) mỗi tuần theo role và backlog item?', qEn: 'Weekly fresh tokens by role and backlog item?', unitLabel: 'Bảng CLI x role & bảng theo item (in + out + cacheWrite)', unitLabelEn: 'CLI x role & per-item tables (in + out + cacheWrite)', good: 'steady', goodLabel: 'chỉ để xem, không có ngưỡng', goodLabelEn: 'for reading only, no bar', unit: 'tokens', mode: 'tokens-by-role' },
   { id: 'cost-by-project', tab: 'overview', section: 'breakdown', q: 'Project nào tiêu tốn nhiều chi phí session nhất?', qEn: 'Which projects burn the most session cost?', unitLabel: 'Tổng chi phí theo project (USD)', unitLabelEn: 'Total cost by project (USD)', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'USD', mode: 'sum-all' },
 
   { id: 'curate-failed-run-share', tab: 'curate', section: 1, q: 'Tỉ lệ run curate thất bại?', qEn: 'Share of curate runs failing?', unitLabel: '% run fail', unitLabelEn: '% failed runs', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: '%', scale: 100, mode: 'main-breakdown' },
@@ -28,13 +27,12 @@ const MEASURES_META = [
   { id: 'curate-omissions-per-run', tab: 'curate', section: 1, q: 'Số lỗi bỏ sót (omission) mỗi run?', qEn: 'Omissions per run?', unitLabel: 'omission / run', unitLabelEn: 'omissions / run', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'lỗi/run', mode: 'single' },
   { id: 'curate-fix-prs-per-month', tab: 'curate', section: 1, q: 'Mỗi tháng cần bao nhiêu fix PR cho curate?', qEn: 'How many fix PRs does curate need per month?', unitLabel: 'fix PR / tháng', unitLabelEn: 'fix PRs / month', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'PR', gh: true, mode: 'single' },
   { id: 'curate-duration-and-manual-share', tab: 'curate', section: 1, q: 'Mỗi run curate mất bao lâu và bao nhiêu % chạy tay?', qEn: 'How long does a curate run take and what share runs manually?', unitLabel: 'Trung vị thời lượng & % chạy tay (manual)', unitLabelEn: 'Median duration & manual share', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'ms', mode: 'duration-manual' },
-  { id: 'curate-usd-burned', tab: 'curate', section: 2, q: 'Mỗi tuần đốt bao nhiêu USD cho curate?', qEn: 'How much USD does curate burn per week?', unitLabel: 'USD / tuần', unitLabelEn: 'USD / week', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'USD', mode: 'single' },
+  { id: 'curate-usd-burned', tab: 'curate', section: 2, q: 'Tiền mất do run curate thất bại mỗi tuần?', qEn: 'Money lost on failed curate runs per week?', unitLabel: 'USD / tuần', unitLabelEn: 'USD / week', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'USD', mode: 'single' },
   { id: 'curate-role-cost-and-timeouts', tab: 'curate', section: 2, q: 'Role nào tốn tiền nhất mỗi lần gọi và hay bị timeout?', qEn: 'Which role costs the most per call and times out most often?', unitLabel: 'Chi phí trung bình ($/lần) & tỉ lệ timeout (%)', unitLabelEn: 'Avg cost ($/call) & timeout share (%)', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'USD', mode: 'role-cost-timeout' },
   { id: 'curate-usd-per-kept-item', tab: 'curate', section: 2, q: 'Chi phí curate cho mỗi mục được giữ lại?', qEn: 'Curate cost per kept item?', unitLabel: 'USD / mục giữ lại', unitLabelEn: 'USD / kept item', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'USD', mode: 'single' },
   { id: 'curate-written-invalidated-share', tab: 'curate', section: 4, q: 'Tỉ lệ note do curate viết bị hủy (invalidated)?', qEn: 'Share of curate-written notes later invalidated?', unitLabel: '% note curate bị gắn invalid_at / sửa sai (nhóm Survives)', unitLabelEn: '% of curate notes marked invalid_at / wrongly fixed (Survives group)', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: '%', scale: 100, mode: 'single' },
   { id: 'curate-accept-share', tab: 'curate', section: 4, q: 'Tỉ lệ bản nháp được chấp nhận?', qEn: 'Share of drafts accepted?', unitLabel: '% bản nháp (note + skill + rule) được giữ lại', unitLabelEn: '% of drafts (notes + skills + rules) kept', good: 'up', goodLabel: 'tốt = tăng', goodLabelEn: 'good = up', unit: '%', scale: 100, mode: 'weighted-layers' },
   { id: 'curate-accepted-items-per-run', tab: 'curate', section: 4, q: 'Số mục được chấp nhận mỗi run?', qEn: 'Items accepted per run?', unitLabel: 'mục / run', unitLabelEn: 'items / run', good: 'up', goodLabel: 'tốt = tăng', goodLabelEn: 'good = up', unit: 'mục/run', mode: 'accepted-items' },
-  { id: 'curate-finding-share-by-kind', tab: 'curate', section: 4, q: 'Phân loại lỗi curate tự bắt được (findings)?', qEn: 'Breakdown of findings curate catches itself?', unitLabel: '% findings theo loại', unitLabelEn: '% findings by kind', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: '%', scale: 100, mode: 'max-row' },
   { id: 'curate-decline-reasons-by-layer', tab: 'curate', section: 4, q: 'Lý do rule, skill và note bị từ chối / bỏ qua?', qEn: 'Why are rules, skills and notes declined / skipped?', unitLabel: '% bị từ chối theo layer', unitLabelEn: '% declined by layer', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: '%', scale: 100, mode: 'decline-reasons' },
 
   { id: 'orchestrate-handoff-to-merge-hours-median', tab: 'orchestrate', section: 1, q: 'Các task orchestrate có đang merge nhanh hơn không?', qEn: 'Are orchestrate tasks merging faster?', unitLabel: 'Trục X: tuần · Trục Y: trung vị giờ (handoff -> merge)', unitLabelEn: 'X-axis: weeks · Y-axis: median hours (handoff -> merge)', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'giờ', orca: true, mode: 'single' },
@@ -45,10 +43,6 @@ const MEASURES_META = [
   { id: 'subagent-cost-share', tab: 'orchestrate', section: 2, q: 'Tỉ trọng chi phí dành cho subagent?', qEn: 'Cost share going to subagents?', unitLabel: '% chi phí session', unitLabelEn: '% of session cost', good: 'steady', goodLabel: 'tốt = cân bằng', goodLabelEn: 'good = balanced', unit: '%', scale: 100, mode: 'subagent-share' },
   { id: 'orchestrate-prompt-bytes', tab: 'orchestrate', section: 2, q: 'Bộ file prompt orchestrate nặng bao nhiêu bytes hiện tại?', qEn: 'How many bytes do orchestrate prompt files weigh now?', unitLabel: 'bytes (ảnh chụp repo)', unitLabelEn: 'bytes (repo snapshot)', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'bytes', mode: 'single' },
   { id: 'orchestrate-owner-turns-per-run', tab: 'orchestrate', section: 3, q: 'Owner cần bao nhiêu lượt để điều hướng một run?', qEn: 'How many owner turns to steer one run?', unitLabel: 'lượt owner / run', unitLabelEn: 'owner turns / run', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'lượt/run', orca: true, mode: 'single' },
-  { id: 'autonomy-turn-class-share', tab: 'orchestrate', section: 3, q: 'Agent có đang tự xử lý nhiều lượt hơn không?', qEn: 'Are agents handling more turns autonomously?', unitLabel: 'Trục X: tuần · Trục Y: % số lượt chạy', unitLabelEn: 'X-axis: weeks · Y-axis: % of turns', good: 'up', goodLabel: 'tốt = tự chủ tăng', goodLabelEn: 'good = more autonomy', unit: '%', scale: 100, orca: true, mode: 'max-row' },
-  { id: 'unwanted-stop-or-workaround-share', tab: 'orchestrate', section: 3, q: 'Tỉ lệ run gặp dừng ngoài ý muốn hoặc workaround?', qEn: 'Share of runs hitting unwanted stops or workarounds?', unitLabel: 'Trục X: tuần · Trục Y: % run', unitLabelEn: 'X-axis: weeks · Y-axis: % of runs', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: '%', scale: 100, orca: true, mode: 'single' },
-  { id: 'consistency-run-kind-share', tab: 'orchestrate', section: 3, q: 'Cơ cấu loại công việc (run kind) có ổn định qua các tuần?', qEn: 'Is the run-kind mix stable across weeks?', unitLabel: 'Trục X: tuần · Trục Y: % run theo loại', unitLabelEn: 'X-axis: weeks · Y-axis: % of runs by kind', good: 'steady', goodLabel: 'tốt = tỉ lệ ổn định', goodLabelEn: 'good = steady share', unit: '%', scale: 100, orca: true, mode: 'max-row' },
-  { id: 'verified-body-complete', tab: 'orchestrate', section: 4, q: 'Tỉ lệ PR có phần mô tả xác minh (verified body) đầy đủ?', qEn: 'Share of PRs with a complete verified body?', unitLabel: 'Trục X: tuần · Trục Y: % PR đạt chuẩn', unitLabelEn: 'X-axis: weeks · Y-axis: % of PRs up to standard', good: 'up', goodLabel: 'tốt = tăng', goodLabelEn: 'good = up', unit: '%', scale: 100, orca: true, mode: 'single' },
   { id: 'hq-no-rework-share-proxy', tab: 'orchestrate', section: 4, q: 'Tỉ lệ PR merge xong không phải mở PR sửa lại (rework)?', qEn: 'Share of merged PRs needing no rework PR?', unitLabel: '% PR đã merge không phát sinh rework trong 14 ngày', unitLabelEn: '% of merged PRs with no rework within 14 days', good: 'up', goodLabel: 'tốt = tăng', goodLabelEn: 'good = up', unit: '%', scale: 100, gh: true, mode: 'single' },
   { id: 'fix-prs-per-merged-pr', tab: 'orchestrate', section: 4, q: 'Tỉ lệ fix PR trên mỗi PR đã merge?', qEn: 'Fix PRs per merged PR?', unitLabel: 'tỉ lệ / tháng', unitLabelEn: 'ratio / month', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'tỉ lệ', gh: true, mode: 'single' },
   { id: 'role-map-misses-per-week', tab: 'orchestrate', section: 5, q: 'Role-map bị miss bao nhiêu lần và worker chờ bao lâu?', qEn: 'How often do role-map misses happen and how long do workers wait?', unitLabel: 'Trục X: tuần · Trục Y: số lần miss & trung vị thời gian chờ (ms)', unitLabelEn: 'X-axis: weeks · Y-axis: miss count & median wait (ms)', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'lần', mode: 'single' },
@@ -57,7 +51,6 @@ const MEASURES_META = [
   { id: 'knowledge-notes-invalidated-per-week', tab: 'bank-memory', section: 1, q: 'Knowledge có đang tăng nhanh hơn tốc độ cũ/hủy không?', qEn: 'Is knowledge growing faster than invalidation?', unitLabel: 'Trục X: tuần · Trục Y: số note', unitLabelEn: 'X-axis: weeks · Y-axis: note count', good: 'down', goodLabel: 'tốt = tạo mới > hủy', goodLabelEn: 'good = created > invalidated', unit: 'note', mode: 'sum-scopes' },
   { id: 'knowledge-notes-unread-90d', tab: 'bank-memory', section: 1, q: 'Bao nhiêu note đang hoạt động chưa từng được đọc trong 90 ngày?', qEn: 'How many active notes were never read in 90 days?', unitLabel: 'Số note & % tổng note đang hoạt động', unitLabelEn: 'Note count & % of active notes', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'note', mode: 'list-platforms' },
   { id: 'knowledge-read-count', tab: 'bank-memory', section: 1, q: 'Số lượt đọc knowledge note mỗi tuần?', qEn: 'Knowledge note reads per week?', unitLabel: 'Trục X: tuần · Trục Y: lượt đọc / tuần', unitLabelEn: 'X-axis: weeks · Y-axis: reads / week', good: 'up', goodLabel: 'tốt = tăng', goodLabelEn: 'good = up', unit: 'lượt', mode: 'sum-platforms' },
-  { id: 'knowledge-summary-defects-share', tab: 'bank-memory', section: 1, q: 'Tỉ lệ note có lỗi summary (thiếu hoặc >80 ký tự)?', qEn: 'Share of notes with summary defects (missing or >80 chars)?', unitLabel: '% note đang hoạt động', unitLabelEn: '% of active notes', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: '%', scale: 100, mode: 'weighted-scopes' },
   { id: 'bank-search-calls-per-session', tab: 'bank-memory', section: 2, q: 'Agent gọi bank search bao nhiêu lần mỗi session?', qEn: 'How often do agents call bank search per session?', unitLabel: 'Trục X: tuần · Trục Y: lần gọi / session', unitLabelEn: 'X-axis: weeks · Y-axis: calls / session', good: 'up', goodLabel: 'tốt = tăng', goodLabelEn: 'good = up', unit: 'lần/session', mode: 'weighted-platforms' },
   { id: 'bank-search-zero-hit-share', tab: 'bank-memory', section: 2, q: 'Tỉ lệ lệnh bank search trả về 0 kết quả (zero-hit)?', qEn: 'Share of bank searches returning zero hits?', unitLabel: 'Trục X: tuần · Trục Y: % zero-hit', unitLabelEn: 'X-axis: weeks · Y-axis: % zero-hit', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: '%', scale: 100, mode: 'weighted-platforms' },
   { id: 'session-start-chars', tab: 'bank-memory', section: 3, q: 'Context đầu session có đang nằm dưới ngưỡng phình (12k)?', qEn: 'Is session-start context below the bloat threshold (12k)?', unitLabel: 'Trục X: tuần · Trục Y: ký tự inject đầu session', unitLabelEn: 'X-axis: weeks · Y-axis: session-start chars', good: 'down', goodLabel: 'tốt = giảm (< 12k)', goodLabelEn: 'good = down (< 12k)', unit: 'ký tự', mode: 'max-scope' },
@@ -68,9 +61,6 @@ const MEASURES_META = [
   { id: 'cleanup-tokens-saved-per-batch', tab: 'bank-memory', section: 5, q: 'Mỗi đợt dọn dẹp tiết kiệm được bao nhiêu token?', qEn: 'How many tokens does each cleanup batch save?', unitLabel: 'Token cắt giảm mỗi đợt (batch) dọn dẹp', unitLabelEn: 'Tokens saved per cleanup batch', good: 'up', goodLabel: 'tốt = cắt giảm đều', goodLabelEn: 'good = steady reduction', unit: 'tokens', mode: 'cleanup-batches' },
   { id: 'rule-skill-stock-flow', tab: 'bank-memory', section: 5, q: 'Tăng trưởng vs dọn dẹp: token thêm mới và cắt giảm mỗi tháng?', qEn: 'Growth vs cleanup: tokens added and removed per month?', unitLabel: 'Trục X: tháng · Trục Y: nghìn token (k tok)', unitLabelEn: 'X-axis: months · Y-axis: thousand tokens (k tok)', good: 'steady', goodLabel: 'tốt = dọn theo kịp tốc độ thêm', goodLabelEn: 'good = cleanup keeps pace with additions', unit: 'tokens', mode: 'stock-flow' },
   { id: 'guard-inject-fires-per-session', tab: 'bank-memory', section: 6, q: 'Guard inject kích hoạt bao nhiêu lần mỗi session?', qEn: 'How many guard injects fire per session?', unitLabel: 'Trục X: tuần · Trục Y: lần / session', unitLabelEn: 'X-axis: weeks · Y-axis: fires / session', good: 'steady', goodLabel: 'tốt = ổn định', goodLabelEn: 'good = steady', unit: 'lần/session', mode: 'sum-guard-platforms' },
-  { id: 'guard-pass-fail-and-top-5', tab: 'bank-memory', section: 6, q: 'Guard nào chạy nhiều nhất và tỉ lệ pass / fail ra sao?', qEn: 'Which guards run most and what are the pass / fail shares?', unitLabel: '% pass/fail & top 5 guard', unitLabelEn: '% pass/fail & top 5 guards', good: 'down', goodLabel: 'tốt = fail giảm', goodLabelEn: 'good = fewer fails', unit: '%', scale: 100, mode: 'guard-top5' },
-  { id: 'corrects-lines-per-month', tab: 'bank-memory', section: 7, q: 'Mỗi tháng ghi nhận bao nhiêu dòng sửa sai (CORRECTS)?', qEn: 'How many CORRECTS lines are recorded per month?', unitLabel: 'Trục X: tháng · Trục Y: số dòng', unitLabelEn: 'X-axis: months · Y-axis: line count', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'dòng', mode: 'month-total' },
-  { id: 'recorded-mistakes', tab: 'bank-memory', section: 7, q: 'Mỗi tháng ghi nhận bao nhiêu lỗi (recorded mistakes)?', qEn: 'How many mistakes are recorded per month?', unitLabel: 'lỗi / tháng', unitLabelEn: 'mistakes / month', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'lỗi', mode: 'month-total' },
   { id: 'tool-errors-per-session', tab: 'bank-memory', section: 7, q: 'Mỗi session phát sinh bao nhiêu lỗi tool và lỗi nào nhiều nhất?', qEn: 'How many tool errors per session and which are most common?', unitLabel: 'Trục X: tuần · Trục Y: lỗi / session · Phải: top 6 loại lỗi tool', unitLabelEn: 'X-axis: weeks · Y-axis: errors / session · Right: top 6 tool error kinds', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'lỗi/session', mode: 'single' },
 ];
 
@@ -394,10 +384,6 @@ function summarizePeriodValue(meta, rows, period) {
     const main = rows.find(r => r.id === meta.id) ?? rows[0];
     return { value: main?.value ?? null, n: main?.n ?? 0 };
   }
-  if (mode === 'month-total') {
-    const main = rows.find(r => r.id === `${meta.id}.${period}`) ?? rows[0];
-    return { value: main?.value ?? null, n: main?.n ?? 0 };
-  }
   if (mode === 'cleanup-actions') {
     const countRows = rows.filter(r => r.id.endsWith('-count') && Number.isFinite(r.value));
     if (!countRows.length) return { value: null, n: 0 };
@@ -496,11 +482,6 @@ function summarizePeriodValue(meta, rows, period) {
     const rootN = cov?.n ?? (covPerCli.length ? covPerCli.reduce((s, r) => s + (r.n ?? 0), 0) : costRows.reduce((s, r) => s + (r.n ?? 0), 0));
     return { value: costRows.reduce((s, r) => s + r.value, 0), n: rootN };
   }
-  if (mode === 'tokens-by-role') {
-    const roleRows = valid.filter(r => !r.id.startsWith(`${meta.id}.item.`));
-    if (!roleRows.length) return { value: null, n: 0 };
-    return { value: roleRows.reduce((s, r) => s + r.value, 0), n: roleRows.reduce((s, r) => s + (r.n ?? 0), 0) };
-  }
   if (mode === 'start-composition') {
     const totals = new Map();
     for (const r of valid) {
@@ -518,14 +499,6 @@ function summarizePeriodValue(meta, rows, period) {
     const r = main?.value !== null && main?.value !== undefined ? main : never;
     return { value: r?.value ?? null, n: r?.n ?? 0 };
   }
-  if (mode === 'guard-top5') {
-    const fail = rows.find(r => r.id === `${meta.id}.fail-share`);
-    const pass = rows.find(r => r.id === `${meta.id}.pass-share`);
-    const r = fail?.value !== null && fail?.value !== undefined ? fail : pass;
-    const tops = rows.filter(x => x.id.includes('.top.'));
-    const topN = tops.reduce((s, x) => s + (x.value ?? 0), 0);
-    return { value: r?.value ?? null, n: r?.n || topN };
-  }
   if (mode === 'rule-skill-stock') {
     const tokKeys = ['rule-tokens', 'skill-desc-tokens', 'skill-body-tokens'];
     const cntKeys = ['rule-count', 'skill-count'];
@@ -540,11 +513,6 @@ function summarizePeriodValue(meta, rows, period) {
     const removed = rows.find(r => r.id === `${meta.id}.total.removed`);
     const r = added?.value !== null && added?.value !== undefined ? added : removed;
     return { value: r?.value ?? null, n: Math.max(added?.n ?? 0, removed?.n ?? 0) };
-  }
-  if (mode === 'max-row') {
-    if (!valid.length) return { value: null, n: totalN };
-    const top = [...valid].sort((a, b) => b.value - a.value)[0];
-    return { value: top.value, n: top.n ?? totalN };
   }
   if (mode === 'role-invariants') {
     const checked = valid.filter(r => r.id.startsWith(`${meta.id}.checked.`));

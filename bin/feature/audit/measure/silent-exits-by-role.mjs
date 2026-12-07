@@ -1,10 +1,11 @@
 // Measure silent-exits-by-role: weekly count of Orca dispatches that never reach unit:done, by role and CLI.
 import { pairDispatches } from './unit-minutes-by-role.mjs';
 
-/** @param {Record<string, unknown>} _rows @param {{ forever?: Record<string, any> }} ctx */
-function compute(_rows, { forever }) {
+/** @param {Record<string, unknown>} _rows @param {{ now?: number, forever?: Record<string, any> }} ctx */
+function compute(_rows, { now = 0, forever }) {
   const groups = /** @type {Map<string, { week: string, role: string, cli: string, silent: number, total: number }>} */ (new Map());
-  for (const p of pairDispatches(forever?.['action-ledger'] ?? [])) {
+  for (const p of pairDispatches(forever?.['action-ledger'] ?? [], { now })) {
+    if (p.running) continue;
     const k = `${p.week}\t${p.cli}\t${p.role}`;
     let g = groups.get(k);
     if (!g) groups.set(k, g = { week: p.week, role: p.role, cli: p.cli, silent: 0, total: 0 });
@@ -24,13 +25,14 @@ export default {
   unit: 'dispatches',
   compute,
   cases: [{
-    now: 0,
+    now: Date.parse('2026-11-25T15:00:00.000Z'),
     rows: {},
     forever: {
       'action-ledger': [
         { project: 'p', t: '2026-11-25T10:00:00.000Z', action: 'dispatch', role: 'implementer', cli: 'agy', meta: { via: 'orca', dispatch_id: 'a', target_cli: 'agy' } },
         { project: 'p', t: '2026-11-25T10:04:00.000Z', action: 'unit:done', role: 'implementer', cli: 'agy', meta: { via: 'orca', dispatch_id: 'a' } },
         { project: 'p', t: '2026-11-25T11:00:00.000Z', action: 'dispatch', role: 'implementer', cli: 'agy', meta: { via: 'orca', dispatch_id: 'b', target_cli: 'agy' } },
+        { project: 'p', t: '2026-11-25T14:50:00.000Z', action: 'dispatch', role: 'implementer', cli: 'agy', meta: { via: 'orca', dispatch_id: 'running', target_cli: 'agy' } },
         { project: 'p', t: '2026-11-25T12:00:00.000Z', action: 'dispatch', role: 'reviewer', cli: 'claude-code', meta: { via: 'subagent' } },
       ],
     },
