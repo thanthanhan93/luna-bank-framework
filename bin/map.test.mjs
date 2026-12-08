@@ -78,6 +78,15 @@ test('map.md: router byte length < 21700', () => {
 
 const ENTRY = ['bin/bank.mjs', 'bin/registry.mjs'];
 const [, ENTRY_REGISTRY] = ENTRY;
+const walkAllFiles = (dir, accept) => {
+  const out = [];
+  for (const e of readdirSync(resolve(root, dir), { withFileTypes: true })) {
+    const rel = `${dir}/${e.name}`;
+    if (e.isDirectory()) out.push(...walkAllFiles(rel, accept));
+    else if (accept(rel, e.name)) out.push(rel);
+  }
+  return out;
+};
 const walkFiles = (dir, accept) => {
   const out = [];
   for (const e of readdirSync(resolve(root, dir), { withFileTypes: true })) {
@@ -178,7 +187,7 @@ const layerOf = path => {
   return isDesignSource(path) ? 'unplaced' : null;
 };
 const STRICT = new Set((process.env.BANK_STRUCTURE_STRICT || '').split(',').filter(Boolean));
-const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'layers', 'timeouts', 'envnames', 'adapter-defaults', 'swallow', 'git-timeout', 'guard-parity', 'agent-caps']);
+const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'tools-leaf', 'tools-layout', 'layers', 'timeouts', 'envnames', 'adapter-defaults', 'swallow', 'git-timeout', 'guard-parity', 'agent-caps']);
 const NON_STRICT = {};
 const isStrict = rule => STRICT.has('1') || STRICT.has(rule) || FAIL_MODE.has(rule);
 const report = (t, rule, violations, strict = isStrict(rule)) => {
@@ -719,30 +728,128 @@ test('checkBoundary: bin/ imports on synthetic input', () => {
   assert.throws(() => report(fakeT, 'boundary', run("import { x } from '../../bin/paths.mjs';\n"), true), /structure\[boundary\]: 1 violation\(s\)/);
 });
 
+const TOOL_FIXTURE_EXEMPTIONS = new Set([
+  'tools/property-broken-demo/fixtures/broken-parsers/backlog-slug-idem.mjs',
+  'tools/property-broken-demo/fixtures/broken-parsers/backlog-slug-len.mjs',
+  'tools/property-broken-demo/fixtures/broken-parsers/run-date.mjs',
+  'tools/property-broken-demo/fixtures/broken-parsers/run-project.mjs',
+  'tools/property-broken-demo/fixtures/broken-parsers/run-re.mjs',
+]);
+
+const isAllowedToolImport = to =>
+  to.startsWith('tools/') ||
+  to.startsWith('bin/infra/') ||
+  to.startsWith('bin/source/') ||
+  /^guards\/.+\/check\.mjs$/.test(to);
+
 const checkTools = files => {
   const bad = [];
-  for (const [f, text] of files)
+  for (const [f, text] of files) {
+    if (TOOL_FIXTURE_EXEMPTIONS.has(f)) continue;
     for (const [i, line] of text.split('\n').entries())
       for (const { spec } of importSpecs(line)) {
         const to = resolveSpec(f, spec);
-        if (to.startsWith('bin/') && !to.startsWith('bin/infra/') && !to.startsWith('bin/source/'))
-          bad.push(`${f}:${i + 1}: imports ${spec} - tools/ may import bin/infra or bin/source only`);
+        if (!isAllowedToolImport(to))
+          bad.push(`${f}:${i + 1}: imports ${spec} - tools/ may import bin/infra/, bin/source/, guards/*/check.mjs, node: or npm packages only`);
       }
+  }
   return bad;
 };
 
-const toolFiles = () => new Map(walkFiles('tools', (_rel, name) => /\.(js|mjs|ts)$/.test(name) && !/\.test\.(js|mjs|ts)$/.test(name)).map(rel => [rel, src(rel)]));
+const toolFiles = () => new Map(walkAllFiles('tools', (_rel, name) => /\.(js|mjs|ts)$/.test(name) && !/\.test\.(js|mjs|ts)$/.test(name)).map(rel => [rel, src(rel)]));
 
-test('structure[tools]: tools/ imports bin/infra only', t => {
+test('structure[tools]: tools/ imports only bin/infra, bin/source, guards/*/check.mjs, node: and npm packages', t => {
   report(t, 'tools', checkTools(toolFiles()));
 });
 
-test('checkTools: bin/ imports outside infra on synthetic input', () => {
-  const run = text => checkTools(new Map([['tools/a.mjs', text]]));
-  assert.deepEqual(run("import { today } from '../bin/infra/time.mjs';\nimport fs from 'node:fs';\n"), []);
-  assert.deepEqual(run("import { x } from '../bin/entity/log.mjs';\n"), ['tools/a.mjs:1: imports ../bin/entity/log.mjs - tools/ may import bin/infra or bin/source only']);
-  assert.equal(run("import '../bin/feature/f.mjs';\nawait import('../bin/bank.mjs');\n").length, 2);
-  assert.throws(() => report({ diagnostic() {} }, 'tools', run("import '../bin/entity/e.mjs';\n"), true), /structure\[tools\]: 1 violation\(s\)/);
+test('checkTools: T2 allowed and forbidden imports on synthetic input', () => {
+  assert.ok(FAIL_MODE.has('tools'), 'tools must be in FAIL_MODE');
+  const run = (text, path = 'tools/a/a.mjs') => checkTools(new Map([[path, text]]));
+  const tail = '- tools/ may import bin/infra/, bin/source/, guards/*/check.mjs, node: or npm packages only';
+  assert.deepEqual(run("import { today } from '../../bin/infra/time.mjs';\nimport { calls } from '../../bin/source/signals.mjs';\nimport { g } from '../../guards/global/x/check.mjs';\nimport fs from 'node:fs';\nimport yaml from 'js-yaml';\n"), []);
+  assert.deepEqual(run("import { x } from '../../bin/entity/log.mjs';\n"), [`tools/a/a.mjs:1: imports ../../bin/entity/log.mjs ${tail}`]);
+  assert.deepEqual(run("import { x } from '../../eval/kit/run.mjs';\n"), [`tools/a/a.mjs:1: imports ../../eval/kit/run.mjs ${tail}`]);
+  assert.deepEqual(run("import { x } from '../../guards/global/x/helper.mjs';\n"), [`tools/a/a.mjs:1: imports ../../guards/global/x/helper.mjs ${tail}`]);
+  assert.equal(run("import '../../bin/feature/f.mjs';\nimport '../../bin/cmd/c.mjs';\nawait import('../../bin/bank.mjs');\n").length, 3);
+  assert.deepEqual(run("import { ITEM_ID } from '../../../../bin/entity/backlog.mjs';\n", 'tools/property-broken-demo/fixtures/broken-parsers/backlog-slug-idem.mjs'), []);
+  assert.deepEqual(run("import { ITEM_ID } from '../../../../bin/entity/backlog.mjs';\n", 'tools/a/fixtures/other.mjs'), [`tools/a/fixtures/other.mjs:1: imports ../../../../bin/entity/backlog.mjs ${tail}`]);
+  assert.throws(() => report({ diagnostic() {} }, 'tools', run("import '../../bin/entity/e.mjs';\n"), true), /structure\[tools\]: 1 violation\(s\)/);
+});
+
+const checkToolsLeaf = files => {
+  const bad = [];
+  for (const [f, text] of files)
+    for (const [i, line] of text.split('\n').entries())
+      for (const { spec } of importSpecs(line))
+        if (resolveSpec(f, spec).startsWith('tools/'))
+          bad.push(`${f}:${i + 1}: imports ${spec} - tools/ is a leaf; nothing in bin/, adapters/, hooks/, eval/, guards/ may import it`);
+  return bad;
+};
+
+const toolsLeafFiles = () => new Map(['bin', 'adapters', 'hooks', 'eval', 'guards']
+  .filter(dir => existsSync(resolve(root, dir)))
+  .flatMap(dir => walkFiles(dir, (rel, name) => /\.(js|mjs|ts)$/.test(name) && rel !== 'bin/map.test.mjs')) // bin/map.test.mjs holds synthetic import strings in its own unit tests
+  .map(rel => [rel, src(rel)]));
+
+test('structure[tools-leaf]: nothing under bin/, adapters/, hooks/, eval/, guards/ imports tools/', t => {
+  report(t, 'tools-leaf', checkToolsLeaf(toolsLeafFiles()));
+});
+
+test('checkToolsLeaf: tools/ imports across prod and test files on synthetic input', () => {
+  assert.ok(FAIL_MODE.has('tools-leaf'), 'tools-leaf must be in FAIL_MODE');
+  const tail = '- tools/ is a leaf; nothing in bin/, adapters/, hooks/, eval/, guards/ may import it';
+  const run = (text, path = 'bin/feature/x.mjs') => checkToolsLeaf(new Map([[path, text]]));
+  assert.deepEqual(run("import { x } from '../infra/util.mjs';\nimport fs from 'node:fs';\n"), []);
+  assert.deepEqual(run("import { x } from '../../tools/a/a.mjs';\n"), [`bin/feature/x.mjs:1: imports ../../tools/a/a.mjs ${tail}`]);
+  assert.deepEqual(run("const m = await import('../../tools/a/a.mjs');\n", 'bin/feature/x.test.mjs'), [`bin/feature/x.test.mjs:1: imports ../../tools/a/a.mjs ${tail}`]);
+  assert.deepEqual(run("import '../../../tools/a/a.mjs';\n", 'eval/suites/s/run.mjs'), [`eval/suites/s/run.mjs:1: imports ../../../tools/a/a.mjs ${tail}`]);
+  assert.deepEqual(run("import '../../../tools/a/a.mjs';\n", 'guards/global/g/check.test.mjs'), [`guards/global/g/check.test.mjs:1: imports ../../../tools/a/a.mjs ${tail}`]);
+  assert.throws(() => report({ diagnostic() {} }, 'tools-leaf', run("import '../../tools/a/a.mjs';\n")), /structure\[tools-leaf\]: 1 violation\(s\)/);
+});
+
+const checkToolsLayout = files => {
+  const bad = [];
+  for (const [f, text] of files) {
+    if (/^tools\/[^/]+\.(?:js|mjs|ts)$/.test(f)) {
+      bad.push(`${f}: loose file in tools/ root - move it into tools/<name>/`);
+      continue;
+    }
+    const fromTool = f.split('/')[1];
+    for (const [i, line] of text.split('\n').entries())
+      for (const { spec } of importSpecs(line)) {
+        const to = resolveSpec(f, spec);
+        if (to.startsWith('tools/')) {
+          const toTool = to.split('/')[1];
+          if (toTool !== fromTool)
+            bad.push(`${f}:${i + 1}: imports ${spec} - tools/${fromTool}/ may not import tools/${toTool}/`);
+        }
+      }
+  }
+  return bad;
+};
+
+const toolLayoutFiles = () => {
+  const files = toolFiles();
+  for (const e of readdirSync(resolve(root, 'tools'), { withFileTypes: true }))
+    if (e.isFile() && /\.(js|mjs|ts)$/.test(e.name)) files.set(`tools/${e.name}`, src(`tools/${e.name}`));
+  return files;
+};
+
+test('structure[tools-layout]: no .mjs file in tools/ root and no cross-tool imports', t => {
+  report(t, 'tools-layout', checkToolsLayout(toolLayoutFiles()));
+});
+
+test('checkToolsLayout: loose tools/ root files and cross-tool imports on synthetic input', () => {
+  assert.ok(FAIL_MODE.has('tools-layout'), 'tools-layout must be in FAIL_MODE');
+  const v = checkToolsLayout(new Map([
+    ['tools/stray.mjs', 'export const x = 1;\n'],
+    ['tools/a/a.mjs', "import { s } from './helper.mjs';\nimport { b } from '../b/b.mjs';\n"],
+  ]));
+  assert.deepEqual(v, [
+    'tools/stray.mjs: loose file in tools/ root - move it into tools/<name>/',
+    'tools/a/a.mjs:2: imports ../b/b.mjs - tools/a/ may not import tools/b/',
+  ]);
+  assert.throws(() => report({ diagnostic() {} }, 'tools-layout', [v[0]]), /structure\[tools-layout\]: 1 violation\(s\)/);
 });
 
 const checkEnvReaders = (files, names) => {
