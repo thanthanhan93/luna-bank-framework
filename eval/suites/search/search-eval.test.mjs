@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { evaluate, score, searchRunner, queryFiles } from '../../eval/suites/search/search.mjs';
-import { tmp } from '../testkit.mjs';
+import { evaluate, score, searchRunner, queryFiles } from './search.mjs';
+import { tmp } from '../../../bin/testkit.mjs';
 
 test('score: recall, hit@1, mrr', () => {
   const s = score(['x', 'a', 'b'], ['a', 'c'], 3);
@@ -58,6 +58,6 @@ test('eval/suites/search default bank resolves via ~/.config/luna-bank/bank syml
   /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, HOME: home };
   delete env.MEMORY_BANK;
-  const r = spawnSync('node', ['-e', "import('../../eval/suites/search/search.mjs').then(m => console.log(m.defaultBank ? m.defaultBank() : 'no defaultBank'))"], { env, cwd: new URL('.', import.meta.url).pathname, encoding: 'utf8' });
+  const r = spawnSync('node', ['-e', "import('./search.mjs').then(m => console.log(m.defaultBank ? m.defaultBank() : 'no defaultBank'))"], { env, cwd: new URL('.', import.meta.url).pathname, encoding: 'utf8' });
   assert.equal(r.stdout.trim(), target);
 });

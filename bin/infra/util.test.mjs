@@ -5,8 +5,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
-import { one, readJson, tryJson, writeJson, parseJsonLines, isUrlSource } from './util.mjs';
-import { runFiles } from '../entity/run.mjs';
+import { isUrlSource, one, parseJsonLines, readJson, tryJson, writeJson } from './util.mjs';
 
 test('util: writeJson mkdirs and formats, readJson roundtrips, one collapses whitespace', () => {
   const d = tmp(), f = join(d, 'a', 'b.json');
@@ -26,7 +25,7 @@ test('isUrlSource: urls true, evidence false', () => {
 });
 
 test('writeJson: a reader polling during repeated writes never sees a partial file, and no temp file is left (G4)', async () => {
-  const d = tmp(), f = runFiles(d).status, big = { pad: 'x'.repeat(4e6) };
+  const d = tmp(), f = join(d, 'status.json'), big = { pad: 'x'.repeat(4e6) };
   writeJson(f, big);
   const util = fileURLToPath(new URL('./util.mjs', import.meta.url));
   const child = spawn(process.execPath, ['--input-type=module', '-e', `import { writeJson } from ${JSON.stringify(util)}; for (let i = 0; i < 60; i++) writeJson(${JSON.stringify(f)}, { pad: 'x'.repeat(4e6), i });`], { stdio: 'ignore' });
