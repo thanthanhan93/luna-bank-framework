@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "148f0ee26c57c6411c0098183849e44d4b77a42f"
+      "revision": "aca0f521153d9d6f622986b04610f5d0ef08830f"
     },
     "legend": {
       "entries": {
@@ -5299,12 +5299,31 @@
       ]
     },
     {
+      "id": "bin_infra_checkout_mjs",
+      "type": "security",
+      "label": "checkout.mjs",
+      "sublabel": "Old-ref worktree checkout and git…",
+      "pos": [
+        266,
+        3090
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/infra/checkout.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_infra_color_mjs",
       "type": "security",
       "label": "color.mjs",
       "sublabel": "TTY color: styleText on a…",
       "pos": [
-        266,
+        492,
         3090
       ],
       "size": [
@@ -5323,7 +5342,7 @@
       "label": "config.mjs",
       "sublabel": "Infra: central config reader:…",
       "pos": [
-        492,
+        718,
         3090
       ],
       "size": [
@@ -5342,8 +5361,8 @@
       "label": "frontmatter.mjs",
       "sublabel": "Frontmatter parse/set shared by…",
       "pos": [
-        718,
-        3090
+        40,
+        3140
       ],
       "size": [
         214,
@@ -5361,7 +5380,7 @@
       "label": "fs.mjs",
       "sublabel": "Infra: generic fs and text helpers",
       "pos": [
-        40,
+        266,
         3140
       ],
       "size": [
@@ -5380,7 +5399,7 @@
       "label": "gh.mjs",
       "sublabel": "Infra: the one owner of spawning…",
       "pos": [
-        266,
+        492,
         3140
       ],
       "size": [
@@ -5399,7 +5418,7 @@
       "label": "git.mjs",
       "sublabel": "Infra: git wrappers and…",
       "pos": [
-        492,
+        718,
         3140
       ],
       "size": [
@@ -5418,8 +5437,8 @@
       "label": "help.mjs",
       "sublabel": "Help text formatter for top-level…",
       "pos": [
-        718,
-        3140
+        40,
+        3190
       ],
       "size": [
         214,
@@ -5437,7 +5456,7 @@
       "label": "hook.mjs",
       "sublabel": "Hook output envelope: one owner of…",
       "pos": [
-        40,
+        266,
         3190
       ],
       "size": [
@@ -5456,7 +5475,7 @@
       "label": "lock.mjs",
       "sublabel": "Atomic mkdir lock: the global…",
       "pos": [
-        266,
+        492,
         3190
       ],
       "size": [
@@ -5475,7 +5494,7 @@
       "label": "opencode-db.mjs",
       "sublabel": "Path of opencode's own SQLite…",
       "pos": [
-        492,
+        718,
         3190
       ],
       "size": [
@@ -5494,8 +5513,8 @@
       "label": "orca.mjs",
       "sublabel": "Infra: the one owner of spawning…",
       "pos": [
-        718,
-        3190
+        40,
+        3240
       ],
       "size": [
         214,
@@ -5513,7 +5532,7 @@
       "label": "roots.mjs",
       "sublabel": "Infra: bank and framework…",
       "pos": [
-        40,
+        266,
         3240
       ],
       "size": [
@@ -5532,7 +5551,7 @@
       "label": "secrets.mjs",
       "sublabel": "secret-scan regexes",
       "pos": [
-        266,
+        492,
         3240
       ],
       "size": [
@@ -5551,7 +5570,7 @@
       "label": "shell-parse.mjs",
       "sublabel": "Shell command, heredoc, and flag…",
       "pos": [
-        492,
+        718,
         3240
       ],
       "size": [
@@ -5570,8 +5589,8 @@
       "label": "time.mjs",
       "sublabel": "Local date formatting helpers",
       "pos": [
-        718,
-        3240
+        40,
+        3290
       ],
       "size": [
         214,
@@ -5589,7 +5608,7 @@
       "label": "util.mjs",
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
-        40,
+        266,
         3290
       ],
       "size": [
@@ -5660,13 +5679,32 @@
       ]
     },
     {
+      "id": "bin_source_graphify_use_mjs",
+      "type": "external",
+      "label": "graphify-use.mjs",
+      "sublabel": "Extract and summarize graphify,…",
+      "pos": [
+        968,
+        3240
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/source/graphify-use.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_source_opencode_usage_mjs",
       "type": "external",
       "label": "opencode-usage.mjs",
       "sublabel": "opencode usage source: cost,…",
       "pos": [
         968,
-        3240
+        3290
       ],
       "size": [
         214,
@@ -5685,7 +5723,7 @@
       "sublabel": "opencode session source for the…",
       "pos": [
         968,
-        3290
+        3340
       ],
       "size": [
         214,
@@ -5704,7 +5742,7 @@
       "sublabel": "Account quota source: reads agy…",
       "pos": [
         968,
-        3340
+        3390
       ],
       "size": [
         214,
@@ -5713,6 +5751,63 @@
       "sources": [
         {
           "path": "bin/source/quota.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_source_router_mjs",
+      "type": "external",
+      "label": "router.mjs",
+      "sublabel": "9router SQLite usageHistory reader…",
+      "pos": [
+        968,
+        3440
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/source/router.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_source_session_analysis_mjs",
+      "type": "external",
+      "label": "session-analysis.mjs",
+      "sublabel": "Claude transcript JSONL reader and…",
+      "pos": [
+        968,
+        3490
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/source/session-analysis.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_source_signals_mjs",
+      "type": "external",
+      "label": "signals.mjs",
+      "sublabel": "Session transcript waste and phase…",
+      "pos": [
+        968,
+        3540
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/source/signals.mjs"
         }
       ]
     }
@@ -6213,6 +6308,7 @@
       "label": "infra/ - fs, git, paths, hooks",
       "wraps": [
         "bin_infra_bg_mjs",
+        "bin_infra_checkout_mjs",
         "bin_infra_color_mjs",
         "bin_infra_config_mjs",
         "bin_infra_frontmatter_mjs",
@@ -6239,9 +6335,13 @@
         "bin_source_agy_usage_mjs",
         "bin_source_agy_mjs",
         "bin_source_claude_mjs",
+        "bin_source_graphify_use_mjs",
         "bin_source_opencode_usage_mjs",
         "bin_source_opencode_mjs",
-        "bin_source_quota_mjs"
+        "bin_source_quota_mjs",
+        "bin_source_router_mjs",
+        "bin_source_session_analysis_mjs",
+        "bin_source_signals_mjs"
       ],
       "pad": 12
     }
@@ -6252,7 +6352,7 @@
       "title": "How to read",
       "items": [
         "Layers top to bottom; imports point down only (edges: 08-code-dependencies)",
-        "Role = first comment line of each file; generated by tools/module-catalog.mjs"
+        "Role = first comment line of each file; generated by tools/module-catalog/module-catalog.mjs"
       ]
     }
   ]

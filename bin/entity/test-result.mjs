@@ -1,4 +1,4 @@
-// Test result entity: owns test-results cache paths, record schema, write/prune and read. Used by: tools/test-run.mjs and bin/feature/audit/collect/test-run-week.mjs.
+// Test result entity: owns test-results cache paths, record schema, write/prune and read. Used by: tools/test-run/test-run.mjs and bin/feature/audit/collect/test-run-week.mjs.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';

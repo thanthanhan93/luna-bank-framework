@@ -9,7 +9,7 @@ import { gitMs } from '../../bin/infra/git.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const BANK_CLI = path.join(ROOT, 'bin/bank.mjs');
 const EVENTS = ['SessionEnd', 'PreCompact'];
-const USAGE = 'usage: node tools/capture-measure.mjs <transcript.jsonl> [--event SessionEnd|PreCompact] [--runs 3]';
+const USAGE = 'usage: node tools/capture-measure/capture-measure.mjs <transcript.jsonl> [--event SessionEnd|PreCompact] [--runs 3]';
 const SECTIONS = ['files modified', 'files read', 'bank items used'];
 
 const fail = msg => { process.stderr.write((msg ? msg + '\n' : '') + USAGE + '\n'); process.exit(1); };

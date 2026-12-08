@@ -52,7 +52,7 @@ Question answered: is the new text better, or at least not worse, than the old.
 Renaming, moving or deleting a prompt file is a path change, not a wording change: run `node --test bin/prompt-refs.test.mjs` and fix every reported reference in the same commit (owner rule: `docs/policies/coding-standards.md`, `structure[prompt-refs]`).
 
 Two layers:
-- **Check** (CI, no tokens): `tools/check-prompts.mjs` on the diff, `bin/prompt-refs.test.mjs`, `bank check`, `check-playbooks`. Runs on every PR without asking.
+- **Check** (CI, no tokens): `tools/check-prompts/check-prompts.mjs` on the diff, `bin/prompt-refs.test.mjs`, `bank check`, `check-playbooks`. Runs on every PR without asking.
 - **Eval** (`probe`, `trigger`, `rank`, `compare`, `fails-on`): runs only when the item's Todo line names the method and suite, or the owner asks; Probe included, no eval runs by default. Map: `eval/README.md`; single entry: `eval/run.mjs`.
 - **Role eval floor**: `eval/suites/roles` is the minimum eval for edits to `prompts/commands/{lead,dispatcher,brainstormer}/`, `prompts/pstack/orca.md`, `prompts/pstack/bank.md`, and `prompts/protocol/dispatch.md`; each role fix item adds its case to `eval/suites/roles/`.
 

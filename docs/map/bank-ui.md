@@ -19,7 +19,7 @@ Router: [docs/map.md](../map.md)
 
 ## UI module layout
 
-Native browser ES modules and plain CSS under `bin/feature/ui/`, served directly with no build step; every `.mjs` module starts with a role comment naming `Used by:` (`tools/module-catalog.test.mjs`), passes browser-global ESLint (`eslint.config.mjs`), and clears strict TypeScript checks.
+Native browser ES modules and plain CSS under `bin/feature/ui/`, served directly with no build step; every `.mjs` module starts with a role comment naming `Used by:` (`tools/module-catalog/module-catalog.test.mjs`), passes browser-global ESLint (`eslint.config.mjs`), and clears strict TypeScript checks.
 
 - **`bin/feature/ui/index.html`:** page shell (header, left file panel `#l`, main pane `#r`, drawer `#kb-drawer`); links `styles/*.css` and loads `<script type=module src="/ui/main.mjs">` with no inline `on<event>=` attributes.
 - **`bin/feature/ui/main.mjs`:** browser entrypoint; wires theme picker, hash/view navigation, filter and panel `localStorage` persistence, `load()` refresh cycle, and view `init()` callbacks.

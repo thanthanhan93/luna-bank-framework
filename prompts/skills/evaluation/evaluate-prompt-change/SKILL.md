@@ -5,11 +5,11 @@ description: "Editing a prompt, skill, command, agent or hook output in luna-ban
 
 Follow `docs/policies/prompt-standards.md` "Testing prompt changes".
 Two layers:
-- **Check** (CI, no tokens): `tools/check-prompts.mjs` on the diff, `bin/prompt-refs.test.mjs`, `bank check`, `check-playbooks`. Runs without asking.
+- **Check** (CI, no tokens): `tools/check-prompts/check-prompts.mjs` on the diff, `bin/prompt-refs.test.mjs`, `bank check`, `check-playbooks`. Runs without asking.
 - **Eval** (`probe`, `trigger`, `rank`, `compare`, `fails-on`): runs only when the item's Todo line names the method and suite, or the owner asks; Probe included, no eval runs by default. Map: `eval/README.md`; single entry: `eval/run.mjs`.
 
 ## Before
-1. Run `node tools/check-prompts.mjs origin/main`.
+1. Run `node tools/check-prompts/check-prompts.mjs origin/main`.
 2. Run `node eval/run.mjs --changed`: lists suites (from `suite.mjs` `owns` vs `git diff origin/main...HEAD`), never runs them.
 3. Check the item's Todo line or owner request for the named eval (method + suite); if none is named, stop after the Check layer.
 4. When an eval is named or asked, show the plan (method, suite, cases, runs, model, cost cap) and wait for owner go-ahead.

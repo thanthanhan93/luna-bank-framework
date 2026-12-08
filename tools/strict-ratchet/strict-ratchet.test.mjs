@@ -1,4 +1,4 @@
-// Unit tests for strict tsc ratchet parsing and comparison. Used by: node tools/test-run.mjs.
+// Unit tests for strict tsc ratchet parsing and comparison. Used by: node tools/test-run/test-run.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseStrictErrors, compareRatchet } from './strict-ratchet.mjs';

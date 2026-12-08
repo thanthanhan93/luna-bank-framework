@@ -32,7 +32,8 @@ export function createOldCheckout(repoRoot = process.cwd(), ref = 'origin/main',
   };
 }
 
-export function readOldFile(repoRoot = process.cwd(), filePath, ref = 'origin/main') {
+/** @param {string} repoRoot @param {string} filePath @param {string} [ref] */
+export function readOldFile(repoRoot = process.cwd(), filePath = '', ref = 'origin/main') {
   try {
     return execFileSync('git', ['show', `${ref}:${filePath}`], {
       cwd: repoRoot,

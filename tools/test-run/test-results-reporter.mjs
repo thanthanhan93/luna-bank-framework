@@ -1,4 +1,4 @@
-// Node test reporter yielding one JSON line per leaf test or file-level crash. Used by: tools/test-run.mjs.
+// Node test reporter yielding one JSON line per leaf test or file-level crash. Used by: tools/test-run/test-run.mjs.
 import { relative } from 'node:path';
 
 /** @param {string | undefined} file */

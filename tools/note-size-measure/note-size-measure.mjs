@@ -5,7 +5,7 @@ import { mdsDeep, load, lines } from '../../bin/infra/fs.mjs';
 import { BANK } from '../../bin/infra/roots.mjs';
 import { cfg } from '../../bin/infra/config.mjs';
 
-const USAGE = 'usage: node tools/note-size-measure.mjs [--bank <dir>] [--warn-chars <n>]';
+const USAGE = 'usage: node tools/note-size-measure/note-size-measure.mjs [--bank <dir>] [--warn-chars <n>]';
 
 const fail = msg => {
   process.stderr.write((msg ? msg + '\n' : '') + USAGE + '\n');
