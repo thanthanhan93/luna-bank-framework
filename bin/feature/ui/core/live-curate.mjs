@@ -154,8 +154,10 @@ export function shapeLiveCurate({ apiData = null, win = 'today' } = {}) {
     return { label: String(label), count, pctPrev, color: `var(--st${i + 1})` };
   });
 
-  const batches = (apiData?.batches ?? []).map((b, i) => ({
-    label: `batch ${i + 1}`,
+  const rawBatches = apiData?.batches ?? [];
+  const totalBatches = rawBatches.length;
+  const batches = rawBatches.map((b, i) => ({
+    label: `extract ${i + 1} of ${totalBatches}`,
     attempt: b.attempt,
     seconds: Math.max(0, Math.round(b.durationMs / 1000)),
     slow: !b.running && b.durationMs > BATCH_SLOW_MS,
