@@ -1,5 +1,4 @@
-// agy usage source: tokens, model, agent and user inputs per session, read from antigravity-cli brain transcripts and conversation_summaries.db.
-// Used by: bin/feature/audit-session-cost.mjs, bin/feature/audit/collect/orca-run.mjs, bin/feature/live-context-fill.mjs.
+// agy usage source: tokens, model, agent and user inputs per session, read from antigravity-cli brain transcripts and conversation_summaries.db. Used by: bin/feature/audit-session-cost.mjs, bin/feature/audit/collect/orca-run.mjs, bin/feature/live-context-fill.mjs.
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, matchesGlob } from 'node:path';
