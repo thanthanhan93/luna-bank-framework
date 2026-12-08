@@ -223,7 +223,10 @@ function renderLiveBank({ state, drawQueue }) {
     table: [['project', 'kind', 'name', 'detail', 'tone'], ...shaped.leftovers.map((l) => [l.project, l.kind, l.name, l.detail, l.tone])],
   }, queue, { lens: state.lens });
 
-  const stubBars = shaped.stubs.cliRows
+  const stubBars = [
+    ...shaped.stubs.cliRows,
+    { cli: 'unknown', ended: shaped.stubs.unknownEnded, covered: shaped.stubs.unknownCovered, pct: shaped.stubs.unknownPct },
+  ]
     .filter((r) => r.ended > 0)
     .map((r) => ({
       l: r.cli,
@@ -246,6 +249,7 @@ function renderLiveBank({ state, drawQueue }) {
     table: [
       ['CLI', 'ended', 'covered', 'coverage %'],
       ...shaped.stubs.cliRows.map((r) => [r.cli, r.ended, r.covered, r.pct == null ? '–' : F.pct(r.pct)]),
+      ['unknown', shaped.stubs.unknownEnded, shaped.stubs.unknownCovered, shaped.stubs.unknownPct == null ? '–' : F.pct(shaped.stubs.unknownPct)],
     ],
   }, queue, { lens: state.lens });
 

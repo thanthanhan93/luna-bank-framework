@@ -24,6 +24,8 @@ import { CLIS } from './charts.mjs';
  *     endedByCli?: Record<string, number>,
  *     coveredByCli?: Record<string, number>,
  *     unknown: number,
+ *     unknownEnded?: number,
+ *     unknownCovered?: number,
  *     logsTotal: number,
  *     stubsTotal: number,
  *     endedTotal?: number,
@@ -118,8 +120,11 @@ export function shapeLiveBank({
   const stubsTotal = Number(apiData?.stubs?.stubsTotal ?? cliRows.reduce((s, r) => s + r.stubs, 0));
   const logsTotal = Number(apiData?.stubs?.logsTotal ?? 0);
   const unknownStubs = Number(apiData?.stubs?.unknown ?? 0);
-  const endedTotal = Number(apiData?.stubs?.endedTotal ?? cliRows.reduce((s, r) => s + r.ended, 0));
-  const coveredTotal = Number(apiData?.stubs?.coveredTotal ?? cliRows.reduce((s, r) => s + r.covered, 0));
+  const unknownEnded = Number(apiData?.stubs?.unknownEnded ?? 0);
+  const unknownCovered = Number(apiData?.stubs?.unknownCovered ?? 0);
+  const unknownPct = unknownEnded > 0 ? unknownCovered / unknownEnded : null;
+  const endedTotal = Number(apiData?.stubs?.endedTotal ?? (cliRows.reduce((s, r) => s + r.ended, 0) + unknownEnded));
+  const coveredTotal = Number(apiData?.stubs?.coveredTotal ?? (cliRows.reduce((s, r) => s + r.covered, 0) + unknownCovered));
   const openTotal = Math.max(0, stubsTotal - endedTotal);
   const pct = endedTotal > 0 ? coveredTotal / endedTotal : null;
 
@@ -141,7 +146,7 @@ export function shapeLiveBank({
     leftovers,
     leftoverSub,
     ctx: { chars: ctxChars, scope: ctxScope, over: ctxOver, limit: CTX_LIMIT },
-    stubs: { cliRows, stubsTotal, logsTotal, unknown: unknownStubs, endedTotal, coveredTotal, openTotal, pct },
+    stubs: { cliRows, stubsTotal, logsTotal, unknown: unknownStubs, unknownEnded, unknownCovered, unknownPct, endedTotal, coveredTotal, openTotal, pct },
     say,
   };
 }

@@ -36,10 +36,11 @@ test('stubSection: `- ` lines right after the named header, [] when absent', () 
 });
 
 test('stubCovered: true when stub header says session wrote a log, false when session left no log or phrase is only in body', () => {
+  const closedIso = new Date().toISOString();
   assert.equal(stubCovered('# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: s\n'), true);
-  assert.equal(stubCovered('---\nclosed: 2026-12-08T10:00:00.000Z\n---\n# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: s\n'), true);
+  assert.equal(stubCovered(`---\nclosed: ${closedIso}\n---\n# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: s\n`), true);
   assert.equal(stubCovered('# Log stub (SessionEnd): session left no log\n\nsession: s\n'), false);
-  assert.equal(stubCovered('---\nclosed: 2026-12-08T10:00:00.000Z\n---\n# Log stub (SessionEnd): session left no log\n\nsession wrote a log\n'), false);
+  assert.equal(stubCovered(`---\nclosed: ${closedIso}\n---\n# Log stub (SessionEnd): session left no log\n\nsession wrote a log\n`), false);
   assert.equal(stubCovered(''), false);
 });
 

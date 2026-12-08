@@ -126,6 +126,8 @@ function readLogStubs(bank, projs, cutoffDate) {
   const endedByCli = { claude: 0, opencode: 0, agy: 0 };
   const coveredByCli = { claude: 0, opencode: 0, agy: 0 };
   let unknown = 0;
+  let unknownEnded = 0;
+  let unknownCovered = 0;
   let logsTotal = 0;
   let stubsTotal = 0;
   let endedTotal = 0;
@@ -147,6 +149,8 @@ function readLogStubs(bank, projs, cutoffDate) {
           if (covered) coveredTotal++;
           if (cli === 'unknown') {
             unknown++;
+            if (ended) unknownEnded++;
+            if (covered) unknownCovered++;
           } else {
             byCli[cli]++;
             if (ended) endedByCli[cli]++;
@@ -158,7 +162,7 @@ function readLogStubs(bank, projs, cutoffDate) {
       }
     }
   }
-  return { byCli, endedByCli, coveredByCli, unknown, logsTotal, stubsTotal, endedTotal, coveredTotal };
+  return { byCli, endedByCli, coveredByCli, unknown, unknownEnded, unknownCovered, logsTotal, stubsTotal, endedTotal, coveredTotal };
 }
 
 /**

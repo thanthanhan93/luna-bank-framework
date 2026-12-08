@@ -138,6 +138,39 @@ test('live bank screen shows honest empty state for Log stub coverage when ended
   assert.match(out.html, /no ended sessions · 2 still running/);
 });
 
+test('live bank screen shows unknown-CLI coverage in bars and table when all ended stubs are unknown', () => {
+  resetLiveBankData();
+  const now = Date.now();
+  setLiveBankData({
+    win: 'today',
+    now,
+    sync: { ahead: 0, hasUpstream: true, dirty: 0, commits: [], pushed: [], dirtyFiles: [] },
+    leftovers: [],
+    stubs: {
+      byCli: { claude: 0, opencode: 0, agy: 0 },
+      endedByCli: { claude: 0, opencode: 0, agy: 0 },
+      coveredByCli: { claude: 0, opencode: 0, agy: 0 },
+      unknown: 2,
+      unknownEnded: 2,
+      unknownCovered: 1,
+      logsTotal: 1,
+      stubsTotal: 2,
+      endedTotal: 2,
+      coveredTotal: 1,
+    },
+  }, 'today', null);
+
+  const screen = getScreen('live', 'bank');
+  assert.ok(screen);
+  const out = screen({ state: liveState(), drawQueue: [] });
+
+  assert.doesNotMatch(out.html, /No ended sessions/);
+  assert.match(out.html, /50%/);
+  assert.match(out.html, /1 of 2 ended sessions · 0 still running/);
+  assert.match(out.html, /unknown: 1 of 2 ended sessions have a session log/);
+  assert.match(out.html, /<td>unknown<\/td><td>2<\/td><td>1<\/td><td>50%<\/td>/);
+});
+
 test('live bank screen fetches /api/live-bank and /api/check when window changes', async () => {
   resetLiveBankData();
   /** @type {string[]} */
