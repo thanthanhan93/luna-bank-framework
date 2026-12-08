@@ -20,20 +20,20 @@ Scope: `bin/`, `adapters/`, `hooks/`, `tools/`, `eval/`, `guards/`. Reviewers an
 - Imports go one way, no cycles, never upward: `bin/bank.mjs`/`bin/cmd/` (entry) → `feature/` → `entity/` → `infra/`; `source/` (CLI transcript readers) sits at the edge, below `feature/` and above `infra/` only (`structure[imports]`).
 - A `bin/cmd/` file is a thin descriptor that imports only `feature/`; `bin/registry.mjs` owns command names, help lines and the descriptor shape; a new command is one descriptor + one domain module (`structure[cmd-thin]`).
 - Loading the command registry loads no command, and a hot command's import closure reaches no cold module (`structure[hotpath]`, `structure[hotpath-registry]`).
-- `bin/feature/` holds one folder per domain; a domain imports `entity/`, `infra/`, `source/` and only the domains the domain DAG allows, never a file in the `bin/feature/` root. A file two domains need moves down to `entity/` or into a shared domain (migration: LBF-178).
+- `bin/feature/` is one folder per domain; a domain imports lower layers and the domains its DAG allows, never the `bin/feature/` root. Code two domains share moves down to `entity/`.
 
 ### Outer folders
-- Direction: `tools/` and `eval/` are dev-only leaves above `bin/`; product code (`bin/`, `adapters/`, `hooks/`, `guards/`) never imports them, in prod or test files (migration: LBF-176).
-- `adapters/` and `hooks/` reach `bin/` only through a process boundary: they spawn `bin/bank.mjs` (`docs/policies/hook-standards.md`).
-- Guards: a `check.mjs` imports `node:` builtins only and runs as a subprocess; `bin/` reads guards as data and never imports them. A guard test may import `bin/feature/guard-check.mjs`.
+- `tools/` and `eval/` are dev-only leaves: `bin/`, `adapters/`, `hooks/`, `guards/` never import them.
+- `adapters/` and `hooks/` reach `bin/` only by spawning `bin/bank.mjs`.
+- A guard's `check.mjs` imports `node:` only; `bin/` reads guards as data, never imports them.
 
 ### Tools
 A tool is a script a developer, CI or a skill runs from the checkout; the bank never loads it.
-- Dependencies: a tool imports only `bin/infra/`, `bin/source/`, `guards/*/*/check.mjs` and `node:` or npm packages (`structure[tools]`; `bin/source/` and guards from LBF-176).
-- One folder per tool: `tools/<name>/` holds the entry `tools/<name>/<name>.mjs`, its helpers, its tests and its fixtures; the `tools/` root holds no script (migration: LBF-176).
-- No tool imports another tool: code two tools share moves to `bin/infra/` or `bin/source/`; code a `bin/` feature needs is not a tool and lives in `bin/` (migration: LBF-176).
-- A one-off script (backfill, migration) is not a tool: run it from a work doc or the PR and delete it after use; git keeps it.
-- Header: the entry's first line (after a shebang) is `// Tool: <what it does>. Run: node tools/<name>/<name>.mjs [args]. Used by: <CI | skill <name> | owner>.`; an empty `Used by:` marks a tool to delete (migration: LBF-177).
+- A tool imports only `bin/infra/`, `bin/source/`, guard `check.mjs` and packages (`structure[tools]`).
+- One folder per tool: `tools/<name>/<name>.mjs` plus its helpers, tests and fixtures.
+- No tool imports another tool; shared code lives in `bin/`.
+- A one-off script is not a tool: delete it after use.
+- First line: `// Tool: <what>. Run: <command>. Used by: <CI | skill | owner>.`
 
 ## Environment & config
 - An environment assumption is an invariant: a tunable threshold, timeout, time window or default path/host/model is a key in `config/defaults.json`, overridable by env and read through `cfg()` (`bin/infra/config.mjs`). A literal scattered in code is a private copy (`structure[timeouts]`, `structure[envnames]`).
