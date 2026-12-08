@@ -1,7 +1,7 @@
-// PATH shims for orca, gh, gh-axi, and writing bank subcommands. Used by: eval/methods/scenario/scenario.mjs.
+// PATH shims for orca, gh, gh-axi, writing bank subcommands, and guard-backed graphify/rg/grep. Used by: eval/methods/scenario/scenario.mjs.
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const DEFAULT_BANK_BIN = resolve(dirname(fileURLToPath(import.meta.url)), '../../../bin/bank.mjs');
 
@@ -118,6 +118,16 @@ try {
 `;
 }
 
+export const GUARD_STUB_CMDS = ['graphify', 'rg', 'grep'];
+
+function buildGuardShimScript({ cmd, configPath, nodePath }) {
+  const shimModule = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), 'guard-shim.mjs')).href;
+  return `#!${nodePath}
+import { runGuardShim } from ${JSON.stringify(shimModule)};
+await runGuardShim(${JSON.stringify(cmd)}, ${JSON.stringify(configPath)}, process.argv.slice(2));
+`;
+}
+
 /**
  * Create a stub bin directory with executable shims for orca, gh, gh-axi, and bank.
  *
@@ -127,6 +137,7 @@ try {
  * @param {string} opts.bankDir
  * @param {Record<string, Record<string, { exit?: number, stdout?: string, stderr?: string }>>} [opts.stubs]
  * @param {string} [opts.bankBin]
+ * @param {{ check: string, stateDir: string, repoDir: string } | null} [opts.guard] absolute path of the guard check module its state dir and the repo the graph belongs to (the guard runs with this cwd when the caller's cwd is outside it); adds graphify, rg and grep shims
  */
 export function createStubDir({
   dir,
@@ -134,15 +145,23 @@ export function createStubDir({
   bankDir,
   stubs = {},
   bankBin = DEFAULT_BANK_BIN,
+  guard = null,
 }) {
   mkdirSync(dir, { recursive: true });
   const configPath = join(dir, 'stubs-config.json');
-  writeFileSync(configPath, JSON.stringify({ callsFile, bankDir, bankBin, stubs }, null, 2));
+  writeFileSync(configPath, JSON.stringify({ callsFile, bankDir, bankBin, stubs, dir, guard }, null, 2));
 
   for (const cmd of ['orca', 'gh', 'gh-axi', 'bank']) {
     const shimPath = join(dir, cmd);
     writeFileSync(shimPath, buildShimScript({ cmd, configPath, nodePath: process.execPath }));
     chmodSync(shimPath, 0o755);
+  }
+  if (guard) {
+    for (const cmd of GUARD_STUB_CMDS) {
+      const shimPath = join(dir, cmd);
+      writeFileSync(shimPath, buildGuardShimScript({ cmd, configPath, nodePath: process.execPath }));
+      chmodSync(shimPath, 0o755);
+    }
   }
 
   return { dir, callsFile, configPath };

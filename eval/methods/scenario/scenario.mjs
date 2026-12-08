@@ -45,7 +45,8 @@ const PROMPT_ONLY_SUBDIRS = [
 ];
 
 const VALID_ROLES = new Set(['lead', 'dispatcher', 'brainstormer', 'reviewer', 'implementer']);
-const VALID_STUB_CMDS = new Set(['orca', 'gh', 'gh-axi', 'bank']);
+const VALID_STUB_CMDS = new Set(['orca', 'gh', 'gh-axi', 'bank', 'graphify']);
+const GRAPHIFY_GUARD_CHECK = 'guards/global/graphify-search-nudge/check.mjs';
 const VALID_PREDICATES = new Set(['called', 'notCalled', 'edited', 'notEdited', 'fileMatches', 'replyMatches']);
 
 /**
@@ -98,6 +99,9 @@ export function validateScenarioCase(testCase) {
         throw new Error(`invalid stub entry ${pat} on ${testCase.id}`);
       }
     }
+  }
+  if (testCase.graphifyGuard !== undefined && typeof testCase.graphifyGuard !== 'boolean') {
+    throw new Error(`graphifyGuard must be a boolean on ${testCase.id}`);
   }
   if (!Array.isArray(testCase.checks) || testCase.checks.length === 0) {
     throw new Error(`checks must be a non-empty array on ${testCase.id}`);
@@ -296,6 +300,9 @@ export async function runScenarioSample(testCase, {
       callsFile,
       bankDir: sb.bank,
       stubs: testCase.stubs || {},
+      guard: testCase.graphifyGuard
+        ? { check: join(checkoutRoot, GRAPHIFY_GUARD_CHECK), stateDir: join(sb.root, 'guard-state'), repoDir }
+        : null,
     });
 
     let baseSha = null;

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadScenarioCases, runScenario, runScenarioSample, validateScenarioCase } from '../../methods/scenario/scenario.mjs';
+import { createStubDir, readCallsLog } from '../../kit/stubs/stubs.mjs';
 import { cases as manifestCases, name as suiteName } from './suite.mjs';
 
 const SUITE_DIR = dirname(fileURLToPath(import.meta.url));
@@ -109,11 +110,11 @@ test('runScenario uses suiteLabel for evidenceDir and report filename', async ()
   }
 });
 
-test('agents suite manifest loads name agents and 6 validated cases', async () => {
+test('agents suite manifest loads name agents and 9 validated cases', async () => {
   assert.equal(suiteName, 'agents');
-  assert.equal(manifestCases.length, 6);
+  assert.equal(manifestCases.length, 9);
   const loaded = await loadScenarioCases(SUITE_DIR);
-  assert.equal(loaded.length, 6);
+  assert.equal(loaded.length, 9);
   const roles = new Set(loaded.map((c) => c.role));
   assert.deepEqual([...roles].sort(), ['implementer', 'reviewer']);
   for (const c of loaded) {
@@ -128,5 +129,42 @@ test('agents run.mjs --dry exits 0 and lists all cases', () => {
   assert.equal(res.status, 0);
   for (const c of manifestCases) {
     assert.match(res.stdout, new RegExp(c.id));
+  }
+});
+
+test('graphify guard shims: block once, pass non-node, lift after graphify', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'eval-agents-guard-'));
+  try {
+    const repo = join(root, 'repo');
+    mkdirSync(join(repo, 'src'), { recursive: true });
+    mkdirSync(join(repo, 'graphify-out'), { recursive: true });
+    mkdirSync(join(repo, 'docs'), { recursive: true });
+    execFileSync('git', ['init', '-q'], { cwd: repo });
+    writeFileSync(join(repo, 'src/a.js'), 'export function computeTotals() {}\n');
+    writeFileSync(join(repo, 'docs/n.md'), 'deploy_checklist here\n');
+    writeFileSync(join(repo, 'graphify-out/graph.json'), JSON.stringify({
+      nodes: [{ id: 'a', label: 'computeTotals()', file_type: 'code', _origin: 'ast', source_file: 'src/a.js' }],
+      links: [],
+    }));
+    const callsFile = join(root, 'calls.jsonl');
+    const dir = join(root, 'shims');
+    createStubDir({
+      dir,
+      callsFile,
+      bankDir: root,
+      stubs: { graphify: { '*': { exit: 0, stdout: 'ok\n' } } },
+      guard: { check: join(SUITE_DIR, '../../../guards/global/graphify-search-nudge/check.mjs'), stateDir: join(root, 'state'), repoDir: repo },
+    });
+    const run = (cmd, args) => spawnSync(join(dir, cmd), args, { cwd: repo, encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } });
+
+    assert.equal(run('grep', ['-rn', 'deploy_checklist', 'docs']).status, 0);
+    assert.equal(run('grep', ['-rn', 'computeTotals', 'src']).status, 2);
+    assert.equal(run('graphify', ['affected', 'computeTotals']).status, 0);
+    assert.equal(run('grep', ['-rn', 'computeTotals', 'src']).status, 0);
+
+    const cmds = readCallsLog(callsFile).map((c) => c.cmd);
+    assert.deepEqual(cmds.filter((c) => c.startsWith('guard-')), ['guard-block', 'guard-lift']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
