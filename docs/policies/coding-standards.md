@@ -20,6 +20,20 @@ Scope: `bin/`, `adapters/`, `hooks/`, `tools/`, `eval/`, `guards/`. Reviewers an
 - Imports go one way, no cycles, never upward: `bin/bank.mjs`/`bin/cmd/` (entry) → `feature/` → `entity/` → `infra/`; `source/` (CLI transcript readers) sits at the edge, below `feature/` and above `infra/` only (`structure[imports]`).
 - A `bin/cmd/` file is a thin descriptor that imports only `feature/`; `bin/registry.mjs` owns command names, help lines and the descriptor shape; a new command is one descriptor + one domain module (`structure[cmd-thin]`).
 - Loading the command registry loads no command, and a hot command's import closure reaches no cold module (`structure[hotpath]`, `structure[hotpath-registry]`).
+- `bin/feature/` is one folder per domain; a domain imports lower layers and the domains its DAG allows, never the `bin/feature/` root. Code two domains share moves down to `entity/`.
+
+### Outer folders
+- `tools/` and `eval/` are dev-only leaves: `bin/`, `adapters/`, `hooks/`, `guards/` never import them.
+- `adapters/` and `hooks/` reach `bin/` only by spawning `bin/bank.mjs`.
+- A guard's `check.mjs` imports `node:` only; `bin/` reads guards as data, never imports them.
+
+### Tools
+A tool is a script a developer, CI or a skill runs from the checkout; the bank never loads it.
+- A tool imports only `bin/infra/`, `bin/source/`, guard `check.mjs` and packages (`structure[tools]`).
+- One folder per tool: `tools/<name>/<name>.mjs` plus its helpers, tests and fixtures.
+- No tool imports another tool; shared code lives in `bin/`.
+- A one-off script is not a tool: delete it after use.
+- First line: `// Tool: <what>. Run: <command>. Used by: <CI | skill | owner>.`
 
 ## Environment & config
 - An environment assumption is an invariant: a tunable threshold, timeout, time window or default path/host/model is a key in `config/defaults.json`, overridable by env and read through `cfg()` (`bin/infra/config.mjs`). A literal scattered in code is a private copy (`structure[timeouts]`, `structure[envnames]`).
@@ -51,6 +65,7 @@ Scope: `bin/`, `adapters/`, `hooks/`, `tools/`, `eval/`, `guards/`. Reviewers an
 
 ## Architecture (as built)
 Layers are folders under `bin/` (`cmd/`, `feature/`, `entity/`, `infra/`, `source/`); the import test reads folder names.
+Around `bin/`: `tools/` and `eval/` import it from above, `adapters/` and `hooks/` spawn it, and `guards/` stands alone (see "Outer folders").
 One `LAYERS` table (`entity/layers.mjs`) replaces hand-copied `rules`/`knowledge`/`skills` arrays; `curate-inputs` is the one exception.
 Structure tests in `bin/map.test.mjs` plus contract tests on recorded adapter fixtures enforce it.
 Migration order and open questions: `docs/proposals/2026-10-31-code-architecture.md`.
