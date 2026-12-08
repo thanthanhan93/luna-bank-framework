@@ -110,8 +110,102 @@ test('live workers screen renders KPIs, Gantt with G7 column, CLI liveness, sile
   assert.ok(ganttSpec && typeof ganttSpec.draw === 'function');
   const svg = ganttSpec.draw(800);
   assert.match(svg, /<svg /);
-  assert.match(svg, /needs G7/);
+  assert.doesNotMatch(svg, /needs G7/);
+  assert.doesNotMatch(svg, /context fill/);
+  assert.match(svg, /Dashed tail/);
   assert.match(svg, /stroke-dasharray/);
+});
+
+test('workers-gantt SVG has no overlapping text boxes across 480, 800, 1400 px and groups same-role runs', () => {
+  resetLiveWorkersData();
+  const now = new Date('2026-12-08T14:00:00').getTime();
+  const dispatches = [];
+  for (let i = 0; i < 7; i++) {
+    const start = new Date(now - (180 - i * 15) * 60_000);
+    const done = new Date(start.getTime() + ((i % 3) + 1) * 60_000);
+    dispatches.push({
+      t: start.toISOString(),
+      project: 'p',
+      item: 'lbf-154',
+      key: 'LBF-154',
+      role: 'reviewer',
+      cli: 'agy',
+      via: 'orca',
+      dispatchId: `ctx_rev_${i.toString().padStart(8, '0')}`,
+      doneAt: done.toISOString(),
+      lastSign: 'review: APPROVE',
+    });
+  }
+  dispatches.push(
+    { t: new Date(now - 240 * 60_000).toISOString(), project: 'p', item: 'lbf-154', key: 'LBF-154', role: 'implementer', cli: 'agy', via: 'orca', dispatchId: 'ctx_impl_deadbeef', doneAt: new Date(now - 228 * 60_000).toISOString(), lastSign: 'commit' },
+    { t: new Date(now - 90 * 60_000).toISOString(), project: 'p', item: 'lbf-154', key: 'LBF-154', role: 'reviewer', cli: 'claude', via: 'orca', dispatchId: 'ctx_rev_cafebabe', doneAt: null, orcaState: 'succeeded', lastSign: 'wip' },
+    { t: new Date(now - 50 * 60_000).toISOString(), project: 'p', item: '', key: '', role: 'dispatcher', cli: 'claude', via: 'orca', dispatchId: 'ctx_disp_12345678', doneAt: new Date(now - 45 * 60_000).toISOString(), lastSign: 'done' },
+  );
+  setLiveWorkersData({ win: 'today', now, idleMs: 15 * 60_000, dispatches }, 'today');
+  ui.S = {
+    bank: '/bank',
+    files: [
+      {
+        p: 'work/p/backlog/lbf-154.md',
+        dir: 'work/p/backlog',
+        key: 'LBF-154',
+        title: 'header + sidebar + config tab with a very long title that could overflow narrow viewports',
+        state: 'running',
+        status: 'running',
+        workers: {
+          leads: [
+            { dispatchId: 'ctx_lead_00001111', cli: 'claude', role: 'lead', state: 'ready', liveness: 'live', startedAt: new Date(now - 242 * 60_000).toISOString() },
+          ],
+        },
+      },
+    ],
+    trash: [],
+    kinds: ['work'],
+  };
+  byId.get('pj').value = '';
+  const screen = getScreen('live', 'workers');
+  assert.ok(screen);
+  /** @type {any[]} */
+  const queue = [];
+  screen({ state: liveState(), drawQueue: queue });
+  const ganttSpec = queue.find((p) => p.id === 'workers-gantt');
+  assert.ok(ganttSpec && typeof ganttSpec.draw === 'function');
+
+  for (const w of [480, 800, 1400]) {
+    const svg = ganttSpec.draw(w);
+    const texts = [...svg.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/g)].map((m) => {
+      const attrs = m[1];
+      const rawText = m[2].replace(/<[^>]+>/g, '');
+      const x = Number(attrs.match(/\bx="([^"]+)"/)?.[1] ?? 0);
+      const y = Number(attrs.match(/\by="([^"]+)"/)?.[1] ?? 0);
+      const anchor = attrs.match(/\btext-anchor="([^"]+)"/)?.[1] ?? 'start';
+      const width = rawText.length * 6.2;
+      const x0 = anchor === 'end' ? x - width : anchor === 'middle' ? x - width / 2 : x;
+      const x1 = x0 + width;
+      return { rawText, x0, x1, y0: y - 12, y1: y };
+    });
+
+    for (let i = 0; i < texts.length; i++) {
+      for (let j = i + 1; j < texts.length; j++) {
+        const a = texts[i];
+        const b = texts[j];
+        const overlapX = a.x0 < b.x1 && a.x1 > b.x0;
+        const overlapY = a.y0 < b.y1 && a.y1 > b.y0;
+        assert.ok(!(overlapX && overlapY), `width ${w}: text overlap between "${a.rawText}" (${a.x0.toFixed(1)}..${a.x1.toFixed(1)}, y=${a.y1}) and "${b.rawText}" (${b.x0.toFixed(1)}..${b.x1.toFixed(1)}, y=${b.y1})`);
+      }
+      assert.doesNotMatch(texts[i].rawText, /ctx_|[0-9a-f]{8}/, `width ${w}: session id leaked into visible text "${texts[i].rawText}"`);
+    }
+
+    assert.match(svg, /Dashed tail/);
+    assert.doesNotMatch(svg, /context fill/);
+    assert.doesNotMatch(svg, /needs G7/);
+
+    const rowLabels = texts.filter((t) => t.rawText.includes(' · ')).map((t) => t.rawText);
+    assert.equal(new Set(rowLabels).size, rowLabels.length, `width ${w}: duplicate row labels`);
+
+    const runBars = [...svg.matchAll(/<rect\b[^>]*data-tip="[^"]*on [^"]*"[^>]*\/>/g)];
+    assert.equal(runBars.length, 11, `width ${w}: expected 11 run bars`);
+  }
 });
 
 test('live workers screen fetches /api/live-workers?win= and triggers refresh', async () => {

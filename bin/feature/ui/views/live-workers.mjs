@@ -9,7 +9,7 @@ import { idleWorkersPanel } from './live-tasks.mjs';
 import { renderQuotaPanel } from './live-quota.mjs';
 
 /** @typedef {import('../core/live-workers.mjs').LiveWorkersPayload} LiveWorkersPayload */
-/** @typedef {import('../core/live-workers.mjs').GanttSession} GanttSession */
+/** @typedef {import('../core/live-workers.mjs').GanttRow} GanttRow */
 /** @typedef {import('../core/charts.mjs').PanelSpec} PanelSpec */
 
 /** @type {{ win: string | null, data: LiveWorkersPayload | null, loading: boolean, error: string | null }} */
@@ -43,45 +43,70 @@ function ageText(ageH) {
 }
 
 /**
+ * @param {string} text
+ * @param {number} maxPx
+ * @param {number} [charPx]
+ */
+function truncateLabel(text, maxPx, charPx = 6.2) {
+  const maxChars = Math.max(1, Math.floor(maxPx / charPx));
+  if (text.length <= maxChars) return text;
+  return maxChars <= 1 ? '…' : `${text.slice(0, maxChars - 1)}…`;
+}
+
+/**
  * @param {number} w
- * @param {GanttSession[]} sessions
+ * @param {GanttRow[]} rows
  * @param {number} now
  */
-function drawGantt(w, sessions, now) {
-  if (!sessions.length) {
+function drawGantt(w, rows, now) {
+  if (!rows.length) {
     return `<svg width="${w}" height="60" role="img" aria-label="Sessions Gantt"><text class="tick" x="${Math.round(w / 2)}" y="34" text-anchor="middle">No active or recent sessions in the last 4h 30m.</text></svg>`;
   }
-  const gwBox = 150;
-  const L0 = 190;
-  const R0 = gwBox + 24;
+  const L0 = 240;
+  const R0 = 12;
   const iw = Math.max(80, w - L0 - R0);
   const span = GANTT_SPAN_MIN;
   /** @param {number} m */
   const X = (m) => L0 + (1 - m / span) * iw;
-  const gx = L0 + iw + 20;
-  const gw = gwBox - 46;
-  const groups = [...new Set(sessions.map((s) => s.item || 'no item'))];
   const bh = 14;
   const rowH = 24;
   const gh = 20;
-  let y = 24;
-  let body = `<text class="tick" x="${gx}" y="12">context fill (needs G7)</text>`;
+  let y = 10;
+  let body = '';
 
-  for (const g of groups) {
-    const ss = sessions.filter((s) => (s.item || 'no item') === g);
-    body += `<text class="lab" x="4" y="${y + 14}" style="font-weight:650">${esc(g)}</text>`;
+  /** @type {Map<string, GanttRow[]>} */
+  const groups = new Map();
+  for (const r of rows) {
+    const list = groups.get(r.item);
+    if (list) list.push(r);
+    else groups.set(r.item, [r]);
+  }
+
+  for (const [item, groupRows] of groups) {
+    const title = groupRows[0]?.itemTitle;
+    const headerRaw = !title || item === 'no item'
+      ? item
+      : title.toUpperCase().startsWith(`${item.toUpperCase()} `)
+        ? title
+        : `${item} ${title}`;
+    const headerText = truncateLabel(headerRaw, w - 12, 6.5);
+    body += `<text class="lab" x="4" y="${y + 14}" style="font-weight:650">${esc(headerText)}</text>`;
     y += gh;
-    for (const s of ss) {
-      const x1 = X(s.startMinAgo);
-      const x2 = X(s.endMinAgo);
-      const c = cliC(s.cli);
-      const tip = `${s.id} ${s.role} on ${s.cli}${s.model ? ` (${s.model})` : ''}, ${s.durMin} min, ${s.state}`;
-      body += `<text class="lab" x="14" y="${y + 11}">${esc(s.role)} <tspan class="tick">${esc(s.id.slice(0, 12))}</tspan></text>`;
-      body += `<rect x="${x1}" y="${y}" width="${Math.max(2, x2 - x1)}" height="${bh}" rx="3" fill="${c}"${s.state === 'ended' || s.state === 'failed' ? ' fill-opacity=".45"' : ''} data-tip="${esc(tip)}"/>`;
-      if (s.endMinAgo > 0) {
-        body += `<rect x="${x2}" y="${y + 3}" width="${Math.max(2, X(0) - x2)}" height="${bh - 6}" rx="2" fill="none" stroke="var(--ink-3)" stroke-dasharray="3 3" data-tip="${esc(`${s.id} silent for ${s.idleMin} min (${s.state})`)}"/>`;
+    for (const r of groupRows) {
+      const rowText = truncateLabel(r.label, L0 - 22, 6.2);
+      body += `<text class="lab" x="14" y="${y + 11}">${esc(rowText)}</text>`;
+      for (const s of r.runs) {
+        const x1 = X(s.startMinAgo);
+        const x2 = X(s.endMinAgo);
+        const c = cliC(s.cli);
+        const tip = `${s.id} ${s.role} on ${s.cli}${s.model ? ` (${s.model})` : ''}, ${s.durMin} min, ${s.state}`;
+        body += `<rect x="${x1}" y="${y}" width="${Math.max(2, x2 - x1)}" height="${bh}" rx="3" fill="${c}"${s.state === 'ended' || s.state === 'failed' ? ' fill-opacity=".45"' : ''} data-tip="${esc(tip)}"/>`;
       }
-      body += `<g data-tip="Context fill and compactions per session: needs G7"><rect x="${gx}" y="${y + 2}" width="${gw}" height="10" rx="3" fill="none" stroke="var(--ghost)" stroke-dasharray="3 3"/><text class="tick" x="${gx + gw + 6}" y="${y + 11}">–</text></g>`;
+      const latest = r.runs[r.runs.length - 1];
+      if (latest && latest.state !== 'live' && latest.endMinAgo > 0) {
+        const lx2 = X(latest.endMinAgo);
+        body += `<rect x="${lx2}" y="${y + 3}" width="${Math.max(2, X(0) - lx2)}" height="${bh - 6}" rx="2" fill="none" stroke="var(--ink-3)" stroke-dasharray="3 3" data-tip="${esc(`${latest.id} silent for ${latest.idleMin} min (${latest.state})`)}"/>`;
+      }
       y += rowH;
     }
     y += 4;
@@ -89,13 +114,35 @@ function drawGantt(w, sessions, now) {
 
   const d = new Date(now);
   const nowClk = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  let s = `<svg width="${w}" height="${y + 22}" role="img" aria-label="Sessions on a time axis">`;
-  for (const m of [270, 240, 180, 120, 60, 0]) {
+  const ticks = [270, 180, 120, 60, 0].map((m) => {
     const label = m === 0 ? `now ${nowClk}` : m === 270 ? '-4h 30m' : `-${hm(m)}`;
     const anchor = m === 270 ? 'start' : m === 0 ? 'end' : 'middle';
-    s += `<line class="grid" x1="${X(m)}" x2="${X(m)}" y1="18" y2="${y}"/><text class="tick" x="${X(m)}" y="${y + 14}" text-anchor="${anchor}">${esc(label)}</text>`;
+    const x = X(m);
+    const tw = label.length * 6.2;
+    const x0 = anchor === 'end' ? x - tw : anchor === 'middle' ? x - tw / 2 : x;
+    return { m, label, anchor, x, x0, x1: x0 + tw };
+  });
+
+  /** @type {Array<{ x0: number, x1: number }>} */
+  const placed = [];
+  const labelByMin = new Map();
+  for (const idx of [0, ticks.length - 1, 1, 2, 3]) {
+    const t = ticks[idx];
+    if (!placed.some((p) => t.x0 - 4 < p.x1 && t.x1 + 4 > p.x0)) {
+      placed.push({ x0: t.x0, x1: t.x1 });
+      labelByMin.set(t.m, t);
+    }
   }
-  s += `<line class="base" x1="${gx - 10}" x2="${gx - 10}" y1="0" y2="${y}"/>`;
+
+  let s = `<svg width="${w}" height="${y + 58}" role="img" aria-label="Sessions on a time axis">`;
+  for (const t of ticks) {
+    s += `<line class="grid" x1="${t.x}" x2="${t.x}" y1="4" y2="${y}"/>`;
+    if (labelByMin.has(t.m)) {
+      s += `<text class="tick" x="${t.x}" y="${y + 14}" text-anchor="${t.anchor}">${esc(t.label)}</text>`;
+    }
+  }
+  s += `<rect x="12" y="${y + 24}" width="14" height="8" rx="2" fill="var(--c1)"/><text class="lab" x="32" y="${y + 32}">Bar = a session run (colour = CLI).</text>`;
+  s += `<rect x="12" y="${y + 40}" width="14" height="8" rx="2" fill="none" stroke="var(--ink-3)" stroke-dasharray="3 3"/><text class="lab" x="32" y="${y + 48}">Dashed tail = silent since its last event.</text>`;
   return s + body + '</svg>';
 }
 
@@ -132,13 +179,13 @@ function renderLiveWorkers({ state, drawQueue }) {
     id: 'workers-gantt',
     t: 'Sessions on a time axis, by item',
     span: 12,
-    help: 'see who runs what and when, grouped by item; the dashed tail is time since its last event. Context fill column needs G7. Grain: State.',
-    leg: `${cliLegend()}${legend([['silent since last event', 'var(--ink-3)', true], ['context fill (needs G7)', 'var(--ghost)', true]])}`,
+    help: 'see who runs what and when, grouped by item; the dashed tail is time since its last event. Context fill returns when G7 lands (LBF-167). Grain: State.',
+    leg: cliLegend(),
     tools: `${gapTag('G7')}<span class="mute">Grain: State</span>`,
-    draw: (w) => drawGantt(w, shaped.ganttSessions, shaped.now),
+    draw: (w) => drawGantt(w, shaped.ganttRows, shaped.now),
     table: () => [
-      ['item', 'session', 'role', 'cli', 'model', 'state', 'minutes', 'context %'],
-      ...shaped.ganttSessions.map((s) => [s.item, s.id, s.role, s.cli, s.model || '–', s.state, s.durMin, 'needs G7']),
+      ['item', 'session', 'role', 'cli', 'model', 'state', 'minutes'],
+      ...shaped.ganttSessions.map((s) => [s.item, s.id, s.role, s.cli, s.model || '–', s.state, s.durMin]),
     ],
   }, queue, { lens: state.lens });
 

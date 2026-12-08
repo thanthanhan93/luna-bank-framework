@@ -1,6 +1,6 @@
 // Pure shaper for Live Workers screen: session Gantt, CLI liveness, silent exits, and idle workers. Used by: bin/feature/ui/views/live-workers.mjs.
 import { sc, rowName } from './files.mjs';
-import { buildIdleWorkers } from './live-tasks.mjs';
+import { buildIdleWorkers, hm } from './live-tasks.mjs';
 
 /** @typedef {import('./files.mjs').UiFile} UiFile */
 /** @typedef {'today' | '7d' | '2w' | '1m'} WorkersWindow */
@@ -34,6 +34,7 @@ import { buildIdleWorkers } from './live-tasks.mjs';
  * @typedef {{
  *   id: string,
  *   item: string,
+ *   itemTitle: string,
  *   role: string,
  *   cli: string,
  *   model: string,
@@ -43,6 +44,16 @@ import { buildIdleWorkers } from './live-tasks.mjs';
  *   durMin: number,
  *   idleMin: number,
  * }} GanttSession
+ */
+/**
+ * @typedef {{
+ *   item: string,
+ *   itemTitle: string,
+ *   role: string,
+ *   cli: string,
+ *   label: string,
+ *   runs: GanttSession[],
+ * }} GanttRow
  */
 
 export const GANTT_SPAN_MIN = 270;
@@ -97,6 +108,15 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
   const { curStart, prevStart, label } = workersWindowBounds(win, now);
   const idleMs = Number(apiData?.idleMs) > 0 ? Number(apiData?.idleMs) : DEFAULT_IDLE_MS;
   const scoped = files.filter((f) => !pjv || sc(f) === pjv);
+  /** @type {Map<string, string>} */
+  const titleByKey = new Map();
+  for (const f of scoped) {
+    const title = typeof f.title === 'string' ? f.title.trim() : '';
+    if (!title) continue;
+    if (f.key) titleByKey.set(f.key, title);
+    const rn = rowName(f, false);
+    if (rn) titleByKey.set(rn, title);
+  }
   const liveFiles = scoped.filter((f) => (
     f.state !== 'done'
     && !f.doneDate
@@ -202,11 +222,14 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
     .filter((s) => s.state === 'live' || s.endMs >= ganttCutoff || s.startMs >= ganttCutoff)
     .sort((a, b) => a.item.localeCompare(b.item) || a.startMs - b.startMs)
     .map((s) => {
+      const item = s.item && s.item !== '–' ? s.item : 'no item';
+      const itemTitle = item === 'no item' ? '' : (titleByKey.get(item) || '');
       const startMinAgo = Math.min(GANTT_SPAN_MIN, Math.max(0, (now - s.startMs) / 60_000));
       const endMinAgo = s.state === 'live' ? 0 : Math.min(GANTT_SPAN_MIN, Math.max(0, (now - s.endMs) / 60_000));
       return {
         id: s.id,
-        item: s.item,
+        item,
+        itemTitle,
         role: s.role,
         cli: s.cli,
         model: s.model,
@@ -217,6 +240,40 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
         idleMin: s.idleMin,
       };
     });
+
+  /** @type {Map<string, GanttSession[]>} */
+  const rowMap = new Map();
+  for (const s of ganttSessions) {
+    const k = `${s.item}\0${s.role}\0${s.cli}`;
+    const list = rowMap.get(k);
+    if (list) list.push(s);
+    else rowMap.set(k, [s]);
+  }
+  /** @type {GanttRow[]} */
+  const ganttRows = [...rowMap.values()].map((runs) => {
+    const first = runs[0];
+    let durText;
+    if (runs.length === 1) {
+      durText = hm(first.durMin);
+    } else {
+      const minDur = Math.min(...runs.map((r) => r.durMin));
+      const maxDur = Math.max(...runs.map((r) => r.durMin));
+      durText = minDur === maxDur
+        ? `${hm(minDur)} each`
+        : maxDur < 60
+          ? `${minDur}–${maxDur}m each`
+          : `${hm(minDur)}–${hm(maxDur)} each`;
+    }
+    const rolePart = runs.length > 1 ? `${first.role} ×${runs.length}` : first.role;
+    return {
+      item: first.item,
+      itemTitle: first.itemTitle,
+      role: first.role,
+      cli: first.cli,
+      label: `${rolePart} · ${first.cli} · ${durText}`,
+      runs,
+    };
+  });
 
   const activePool = allSessions.filter((s) => s.state !== 'done' || s.endMs >= ganttCutoff);
   const livenessByCli = KNOWN_CLIS.map((cli) => {
@@ -245,6 +302,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
 
   return {
     ganttSessions,
+    ganttRows,
     livenessByCli,
     silentExits,
     idleWorkers,
