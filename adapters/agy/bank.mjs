@@ -141,6 +141,7 @@ function canonicalEvent(input) {
     ...(input.artifactDirectoryPath ? { artifact_dir: input.artifactDirectoryPath } : {}),
     ...(input.hookEventName === 'PreInvocation' ? { prompt: input.lastUserInput } : {}),
     ...(call.name ? { tool_name: TOOLS[call.name] ?? call.name, tool_input: args } : {}),
+    ...(input.hookEventName === 'PostToolUse' ? { tool_response: input.error ? { is_error: true, error: String(input.error) } : { is_error: false } } : {}),
   };
 }
 
@@ -187,12 +188,13 @@ const HANDLERS = {
   },
   // after-tool guards still run (signals); agy has no channel to inject their context.
   async PostToolUse({ run, ev, input }) {
-    if (!input.error) {
-      await Promise.all([
+    await Promise.all([
+      run('tool-event', '--cli', 'agy'),
+      ...(!input.error ? [
         run('guard', 'run', 'after-tool', '--cli', 'agy'),
         ev.tool_name === 'Agent' || ev.tool_name === 'Bash' ? run('ledger-hook', '--cli', 'agy') : '',
-      ]);
-    }
+      ] : []),
+    ]);
     return {};
   },
   async Stop({ run, ev, input }) {

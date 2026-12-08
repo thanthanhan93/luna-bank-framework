@@ -1,0 +1,59 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { shapeLiveBank } from './live-bank.mjs';
+
+test('shapeLiveBank computes sync, project-filtered leftovers sorted by severity, context size, and stub counts', () => {
+  const now = Date.parse('2026-12-08T12:00:00.000Z');
+  const shaped = shapeLiveBank({
+    pjv: 'alpha',
+    apiData: {
+      win: '7d',
+      now,
+      sync: {
+        ahead: 2,
+        hasUpstream: true,
+        dirty: 1,
+        commits: [
+          { sha: 'a1b2c3d', at: '2026-12-08T11:30:00.000Z', msg: 'backlog: update' },
+          { sha: 'd4e5f6a', at: '2026-12-08T10:00:00.000Z', msg: 'log: add stub' },
+        ],
+        pushed: [{ sha: '0001112', at: '2026-12-08T08:00:00.000Z', msg: 'prev' }],
+        dirtyFiles: [{ path: 'work/alpha/backlog/a.md', status: 'M' }],
+      },
+      leftovers: [
+        { project: 'alpha', kind: 'claim', name: 'LBF-2', detail: 'idle claim', tone: 'watch' },
+        { project: 'alpha', kind: 'worktree', name: 'LBF-1', detail: 'worker dead', tone: 'act' },
+        { project: 'beta', kind: 'branch', name: 'BETA-1', detail: 'stale branch', tone: 'act' },
+      ],
+      stubs: {
+        byCli: { claude: 5, opencode: 2, agy: 0 },
+        unknown: 1,
+        logsTotal: 4,
+        stubsTotal: 8,
+      },
+    },
+    checkData: {
+      bad: [],
+      warn: [],
+      scope: 'alpha',
+      shared: { glossary: 1000, protocol: 2000, globalRules: 500, globalSkills: 500 },
+      sizes: [
+        { scope: 'alpha', rules: 1000, index: 2000, lines: 20, skills: 500, parts: { rules: 1000, index: 2000, skills: 500 }, session: 7500 },
+        { scope: 'beta', rules: 5000, index: 8000, lines: 80, skills: 1000, parts: { rules: 5000, index: 8000, skills: 1000 }, session: 18000 },
+      ],
+    },
+  });
+
+  assert.equal(shaped.sync.ahead, 2);
+  assert.equal(shaped.sync.dirty, 1);
+  assert.equal(shaped.leftovers.length, 2);
+  assert.equal(shaped.leftovers[0].name, 'LBF-1');
+  assert.equal(shaped.leftovers[0].tone, 'act');
+  assert.equal(shaped.ctx.scope, 'alpha');
+  assert.equal(shaped.ctx.chars, 7500);
+  assert.equal(shaped.stubs.stubsTotal, 8);
+  assert.equal(shaped.stubs.cliRows.find((r) => r.cli === 'claude')?.stubs, 5);
+  assert.match(shaped.say, /2 commits not pushed/);
+  assert.match(shaped.say, /1 dirty file/);
+  assert.match(shaped.say, /2 leftovers to tidy/);
+});

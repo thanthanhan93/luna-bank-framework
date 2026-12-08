@@ -1,0 +1,241 @@
+// Pure shaper for Live Workers screen: session Gantt, CLI liveness, silent exits, and idle workers. Used by: bin/feature/ui/views/live-workers.mjs.
+import { sc, rowName } from './files.mjs';
+import { buildIdleWorkers } from './live-tasks.mjs';
+
+/** @typedef {import('./files.mjs').UiFile} UiFile */
+/** @typedef {'today' | '7d' | '2w' | '1m'} WorkersWindow */
+/**
+ * @typedef {{
+ *   t: string,
+ *   project: string,
+ *   item: string,
+ *   key: string,
+ *   role: string,
+ *   cli: string,
+ *   session?: string,
+ *   actor?: string,
+ *   detail?: string,
+ *   via?: string,
+ *   dispatchId: string,
+ *   doneAt: string | null,
+ *   lastSign?: string,
+ * }} WorkerDispatchRow
+ */
+/**
+ * @typedef {{
+ *   win: string,
+ *   now: number,
+ *   idleMs: number,
+ *   dispatches: WorkerDispatchRow[],
+ * }} LiveWorkersPayload
+ */
+/**
+ * @typedef {{
+ *   id: string,
+ *   item: string,
+ *   role: string,
+ *   cli: string,
+ *   model: string,
+ *   state: 'live' | 'idle' | 'dead' | 'done',
+ *   startMinAgo: number,
+ *   endMinAgo: number,
+ *   durMin: number,
+ *   idleMin: number,
+ * }} GanttSession
+ */
+
+export const GANTT_SPAN_MIN = 270;
+const DAY_MS = 86_400_000;
+const DEFAULT_IDLE_MS = 15 * 60_000;
+const KNOWN_CLIS = ['claude', 'opencode', 'agy'];
+
+/** @param {string | undefined} raw */
+function normalizeCli(raw) {
+  const s = String(raw || '').toLowerCase();
+  if (s.startsWith('claude')) return 'claude';
+  if (s === 'opencode' || s === 'agy') return s;
+  return raw || '?';
+}
+
+/**
+ * @param {string} win
+ * @param {number} [now]
+ */
+export function workersWindowBounds(win, now = Date.now()) {
+  const days = win === '1m' ? 30 : win === '2w' ? 14 : win === '7d' ? 7 : 1;
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  const curStart = d.getTime() - (days - 1) * DAY_MS;
+  const prevStart = curStart - days * DAY_MS;
+  const label = win === '1m' ? '1 month' : win === '2w' ? '2 weeks' : win === '7d' ? '7 days' : 'today';
+  return { curStart, prevStart, label };
+}
+
+/**
+ * @param {{
+ *   files?: UiFile[],
+ *   apiData?: LiveWorkersPayload | null,
+ *   win?: WorkersWindow | string,
+ *   pjv?: string,
+ *   now?: number,
+ * }} [input]
+ */
+export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pjv = '', now = Date.now() } = {}) {
+  const { curStart, prevStart, label } = workersWindowBounds(win, now);
+  const idleMs = Number(apiData?.idleMs) > 0 ? Number(apiData?.idleMs) : DEFAULT_IDLE_MS;
+  const scoped = files.filter((f) => !pjv || sc(f) === pjv);
+  const liveFiles = scoped.filter((f) => (
+    f.state !== 'done'
+    && !f.doneDate
+    && (f.status === 'running' || f.status === 'review' || f.state === 'running' || f.state === 'in review' || (Array.isArray(f.workers?.leads) && f.workers.leads.length > 0))
+  ));
+
+  const idleWorkers = buildIdleWorkers(liveFiles, now);
+  const idleById = new Map(idleWorkers.map((w) => [w.id, w.idleMin]));
+
+  /** @type {Map<string, { id: string, item: string, role: string, cli: string, model: string, state: 'live' | 'idle' | 'dead' | 'done', startMs: number, endMs: number, idleMin: number }>} */
+  const sessionMap = new Map();
+
+  for (const f of liveFiles) {
+    const key = f.key || rowName(f, false);
+    const leads = Array.isArray(f.workers?.leads) ? /** @type {Array<Record<string, any>>} */ (f.workers.leads) : [];
+    for (const l of leads) {
+      const id = String(l.dispatchId || `${key}-${l.role || 'lead'}`);
+      const startMs = Date.parse(String(l.startedAt || ''));
+      if (!Number.isFinite(startMs)) continue;
+      const liveness = String(l.liveness || 'idle');
+      const state = liveness === 'alive' ? 'live' : liveness === 'dead' ? 'dead' : 'idle';
+      const rows = Array.isArray(l.rows) ? l.rows : [];
+      const lastRowMs = rows.reduce((mx, r) => Math.max(mx, Date.parse(r?.t || '') || 0), 0);
+      const completedMs = Date.parse(String(l.completedAt || ''));
+      const endMs = state === 'live' ? now : (Number.isFinite(completedMs) ? completedMs : lastRowMs || startMs);
+      sessionMap.set(id, {
+        id,
+        item: key,
+        role: String(l.role || 'lead'),
+        cli: normalizeCli(String(l.cli || '?')),
+        model: String(l.modelShort || l.model || ''),
+        state,
+        startMs,
+        endMs: Math.max(startMs, endMs),
+        idleMin: idleById.get(id) ?? 0,
+      });
+    }
+  }
+
+  const dispatches = (Array.isArray(apiData?.dispatches) ? apiData.dispatches : [])
+    .filter((d) => !pjv || d.project === pjv);
+
+  let curStarted = 0;
+  let prevStarted = 0;
+  let prevSilentExits = 0;
+  /** @type {Array<{ id: string, cli: string, role: string, item: string, lastSign: string, ageH: number, ms: number }>} */
+  const silentExits = [];
+
+  for (const d of dispatches) {
+    const startMs = Date.parse(d.t);
+    if (!Number.isFinite(startMs)) continue;
+    if (startMs >= curStart && startMs <= now) curStarted++;
+    else if (startMs >= prevStart && startMs < curStart) prevStarted++;
+
+    const doneMs = d.doneAt ? Date.parse(d.doneAt) : NaN;
+    const finished = Number.isFinite(doneMs) && doneMs >= startMs;
+    const id = d.dispatchId || d.session || `${d.item}-${d.t}`;
+    const isAliveWorker = sessionMap.get(id)?.state === 'live';
+    const running = isAliveWorker || (!finished && (now - startMs) < idleMs);
+    const cli = normalizeCli(d.cli);
+    const item = d.key || d.item || '–';
+
+    if (d.via === 'orca' && !finished && !running) {
+      if (startMs >= curStart && startMs <= now) {
+        silentExits.push({
+          id,
+          cli,
+          role: d.role || '?',
+          item,
+          lastSign: d.lastSign || d.detail || 'no unit:done',
+          ageH: Math.max(0, (now - startMs) / 3_600_000),
+          ms: startMs,
+        });
+      } else if (startMs >= prevStart && startMs < curStart) {
+        prevSilentExits++;
+      }
+    }
+
+    if (!sessionMap.has(id)) {
+      const state = finished ? 'done' : running ? 'live' : 'dead';
+      const endMs = finished ? doneMs : running ? now : Math.min(now, startMs + 60_000);
+      sessionMap.set(id, {
+        id,
+        item,
+        role: d.role || '?',
+        cli,
+        model: '',
+        state,
+        startMs,
+        endMs: Math.max(startMs, endMs),
+        idleMin: state === 'live' ? 0 : Math.max(0, Math.round((now - endMs) / 60_000)),
+      });
+    }
+  }
+
+  silentExits.sort((a, b) => b.ms - a.ms);
+  const allSessions = [...sessionMap.values()];
+  if (!apiData) curStarted = allSessions.filter((s) => s.startMs >= curStart && s.startMs <= now).length;
+
+  const ganttCutoff = now - GANTT_SPAN_MIN * 60_000;
+  /** @type {GanttSession[]} */
+  const ganttSessions = allSessions
+    .filter((s) => s.state === 'live' || s.endMs >= ganttCutoff || s.startMs >= ganttCutoff)
+    .sort((a, b) => a.item.localeCompare(b.item) || a.startMs - b.startMs)
+    .map((s) => {
+      const startMinAgo = Math.min(GANTT_SPAN_MIN, Math.max(0, (now - s.startMs) / 60_000));
+      const endMinAgo = s.state === 'live' ? 0 : Math.min(GANTT_SPAN_MIN, Math.max(0, (now - s.endMs) / 60_000));
+      return {
+        id: s.id,
+        item: s.item,
+        role: s.role,
+        cli: s.cli,
+        model: s.model,
+        state: s.state,
+        startMinAgo: Math.max(endMinAgo + 1, startMinAgo),
+        endMinAgo,
+        durMin: Math.max(1, Math.round((s.endMs - s.startMs) / 60_000)),
+        idleMin: s.idleMin,
+      };
+    });
+
+  const activePool = allSessions.filter((s) => s.state !== 'done' || s.endMs >= ganttCutoff);
+  const livenessByCli = KNOWN_CLIS.map((cli) => {
+    const ss = activePool.filter((s) => s.cli === cli);
+    return {
+      cli,
+      alive: ss.filter((s) => s.state === 'live'),
+      idle: ss.filter((s) => s.state === 'idle'),
+      dead: ss.filter((s) => s.state === 'dead'),
+    };
+  });
+
+  const aliveCount = allSessions.filter((s) => s.state === 'live').length;
+  const idle15 = idleWorkers.filter((w) => w.idleMin >= 15).length;
+  const counts = {
+    alive: aliveCount,
+    started: curStarted,
+    prevStarted: apiData ? prevStarted : null,
+    silentExits: silentExits.length,
+    prevSilentExits: apiData ? prevSilentExits : null,
+    idle15,
+  };
+
+  const say = `${aliveCount} session${aliveCount === 1 ? '' : 's'} alive; ${silentExits.length} silent exit${silentExits.length === 1 ? '' : 's'} in ${label}.`;
+
+  return {
+    ganttSessions,
+    livenessByCli,
+    silentExits,
+    idleWorkers,
+    counts,
+    now,
+    say,
+  };
+}

@@ -202,6 +202,16 @@ test('after-tool: a failed tool call (result.metadata.exit != 0) spawns no guard
   assert.equal(e.result.content.length, 1);
   assert.equal(p.calls().length, 0);
 }));
+test('after-tool: tool-event --cli opencode is spawned on both success and failed tool results', () => withSharedMode('allow', async p => {
+  await after(p, 'shell', { command: 'echo ok' });
+  await after(p, 'shell', { command: 'false' }, ERR);
+  const events = p.allCalls().filter(c => c.a[0] === 'tool-event');
+  assert.equal(events.length, 2);
+  assert.deepEqual(events[0].a, ['tool-event', '--cli', 'opencode']);
+  assert.equal(JSON.parse(events[0].input).tool_response.is_error, false);
+  assert.equal(JSON.parse(events[1].input).tool_response.is_error, true);
+  assert.equal(JSON.parse(events[1].input).tool_response.exit, 1);
+}));
 test('after-tool: exit 0 counts as success', () => withSharedMode('inject', async p => {
   const e = await after(p, 'shell', { command: 'true' }, { result: { content: [{ type: 'text', text: 'out' }], metadata: { exit: 0 } } });
   assert.equal(e.result.content.length, 2);
@@ -250,6 +260,7 @@ test('before tool: runs before-tool guard, git-guard on Bash/shell, and agent-is
   assert.deepEqual(hooksJson.PreToolUse.map(g => [g.matcher ?? '*', g.hooks[0].command.split('bank.mjs" ')[1]]), [
     ['Bash', 'git-guard'],
     ['Agent', 'agent-isolation'],
+    ['*', 'tool-event --cli=claude --scan-transcript'],
     ['*', 'guard run before-tool --cli claude'],
   ]);
   const b = t(), r = mkrepo('btboth', 'main');

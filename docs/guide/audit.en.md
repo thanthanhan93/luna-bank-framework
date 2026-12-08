@@ -30,11 +30,11 @@
     Recomputes measures from history and available sources on request.
     Supports filtering by ID, viewing all periods (`--all`), JSON output, `--offline` mode, or per-PR context (`--pr <n>`).
 
--   :material-view-dashboard-outline:{ .lg } **Dashboard & Audit (`audit-dashboard.mjs`)**
+-   :material-view-dashboard-outline:{ .lg } **Dashboard & Audit (`bank ui`, Audit lens)**
 
     ---
 
-    Builds a static HTML page in `work/<project>/docs/audit-measures-dashboard/` with 4 measure tabs and 1 glossary tab.
+    Shows the measures of ended days, weeks and months in `bank ui`, one screen per topic.
     Audit adds the claim, threshold, independent cross-check, and finding decisions (plus a **Judge** for labeled samples).
 
 </div>
@@ -125,13 +125,12 @@ Each result states the ID, period, value, unit, sample size `n`, and any missing
     If a daily series is missing, the report states the missing field or `no dated series`.
     The before-and-after numbers help investigate a change, but on their own they do not prove the PR caused it.
 
-=== "4. Build and verify the dashboard"
+=== "4. Open the Audit lens"
 
-    Build the static HTML page in `work/<project>/docs/audit-measures-dashboard/` and verify it against the report data:
+    Open `bank ui` and click **Audit** in the header, or go to `#audit/overview`:
 
     ```sh
-    node tools/audit-dashboard.mjs
-    node tools/audit-dashboard.mjs --verify <file>
+    node bin/bank.mjs ui
     ```
 
 ??? info "When a report hits a problem (--offline, loader errors, bad rows, usage errors)"
@@ -237,21 +236,17 @@ The five measures below illustrate how to read a measure together with its limit
 
 ## What does the dashboard show?
 
-Run `node tools/audit-dashboard.mjs` to build the static HTML page in the bank's `work/<project>/docs/audit-measures-dashboard/`.
+Open `bank ui` and the **Audit** lens (header button, or `#audit/overview`).
 
-- **Four metric tabs and a glossary tab.** Overview, Curate, Orchestrate, Bank memory, and a glossary tab.
-- **Measure cells.** Read from `bank audit report --all --json`; each cell carries the ID, period, value, sample size `n`, and a missing-data marker when present.
-- **Curate detail and PR impact.** Also reads the Curate cache and shows a change-impact panel when `prImpacts` is passed.
+- **Eight topics.** Overview, Tasks, Workers, Cost, Rules, Reliability, Bank and Curate share one rail; the lens switch keeps the topic.
+- **Three windows.** Daily, Weekly and Monthly show ended periods; the period in progress is drawn hollow and dashed and is never graded.
+- **Measure cells.** Read from the audit history (`bank audit report --all --json` has the same numbers); each panel names its sample size `n` and shows a missing-data marker when present.
+- **Curate detail.** The Curate topic reads the Curate cache; the (i) popover on each panel says what decision it helps.
 
-!!! tip "How to read trends and markers on the dashboard"
+!!! tip "How to read trends and markers"
     - **Trends** are drawn only when there are at least three periods; one or two periods show as early status.
-    - **The `*` marker** marks the period in progress, so its value can still change.
+    - **The dashed, hollow period** is still in progress, so its value can still change.
     - **`good = up` or `good = down`** states the measure's direction of improvement, not a pass against a threshold.
-
-??? info "When the dashboard hits a problem (--offline, PR impact error, --verify)"
-    - **`--offline`.** Skipped cells still appear and a page banner names the measures skipped.
-    - **A PR impact report fails.** The dashboard records the error for that PR and still builds the rest.
-    - **Verify.** `node tools/audit-dashboard.mjs --verify <file>` checks that every measure cell matches the report JSON (exits `1` on mismatch).
 
 ## When does a number become an audit conclusion?
 

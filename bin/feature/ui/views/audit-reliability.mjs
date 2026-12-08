@@ -1,8 +1,10 @@
 // Audit reliability dashboard screen: weekly stacked Orca errors by class. Used by: bin/feature/ui/views/dashboard.mjs.
 import { esc } from '../core/api.mjs';
 import { ui } from '../core/state.mjs';
-import { panel, barChart, lineChart, seriesTable, legend, F } from '../core/charts.mjs';
+import { panel, barChart, lineChart, seriesTable, legend, ekGlyph, F } from '../core/charts.mjs';
 import { registerScreen } from '../core/dashboard-shell.mjs';
+import { ensureAuditMeasuresLoaded } from '../core/audit-cache.mjs';
+import { renderCatalogTopic } from '../core/audit-catalog.mjs';
 import { shapeAuditOrcaErrors } from '../core/orca-errors.mjs';
 import { shapeAuditHookLatency, auditHookLatencyTable } from '../core/hook-latency.mjs';
 
@@ -64,7 +66,19 @@ function hookLatencyPanel(queue, state) {
 }
 
 /** @type {import('../core/dashboard-shell.mjs').ScreenRenderer} */
-function renderAuditReliability({ state, drawQueue }) {
+function renderAuditReliability(ctx) {
+  const orca = renderAuditOrcaErrors(ctx);
+  const { state, drawQueue } = ctx;
+  const cache = ensureAuditMeasuresLoaded();
+  if (cache.loading || !cache.data) return orca;
+  const cat = renderCatalogTopic('reliability', cache.data.results || [], state, /** @type {PanelSpec[]} */ (drawQueue), {
+    say: `Adapter churn, tool errors, hook latency and test health, per ${state.per}.`,
+  });
+  return { say: `${cat.say} ${orca.say}`, html: cat.html + orca.html };
+}
+
+/** @type {import('../core/dashboard-shell.mjs').ScreenRenderer} */
+function renderAuditOrcaErrors({ state, drawQueue }) {
   const queue = /** @type {PanelSpec[]} */ (drawQueue);
   if (!auditOrcaState.loaded && !auditOrcaState.loading) {
     auditOrcaState = { loaded: false, data: null, loading: true, error: null };
@@ -130,7 +144,7 @@ function renderAuditReliability({ state, drawQueue }) {
     span: 12,
     now: 'reliability',
     help: HELP_TEXT,
-    leg: legend(shaped.series.map((s) => [s.name, s.c])),
+    leg: legend(shaped.series.map((s) => [s.name, s.c, false, ekGlyph('orca')])),
     draw: (w) => barChart(w, {
       x: shaped.weeks,
       run: shaped.run,

@@ -175,6 +175,15 @@
         "hooks": [
           {
             "type": "command",
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" tool-event --cli=claude",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" guard run after-tool --cli claude",
             "timeout": 5
           }
@@ -213,6 +222,15 @@
           {
             "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" agent-isolation"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" tool-event --cli=claude --scan-transcript",
+            "timeout": 5
           }
         ]
       },

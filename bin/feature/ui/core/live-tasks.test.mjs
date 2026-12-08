@@ -1,0 +1,75 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { shapeLiveTasks, PHASES, hm, formatPushToGreen } from './live-tasks.mjs';
+
+test('shapeLiveTasks computes phases, review verdicts, lag, swimlane, idle workers, open PRs, and window merges', () => {
+  const now = Date.parse('2026-12-08T14:00:00.000Z');
+  const files = [
+    {
+      p: 'work/demo/backlog/lbf-10-a.md',
+      dir: 'work/demo/backlog',
+      key: 'LBF-10',
+      title: 'Fix auth',
+      state: 'in review',
+      status: 'review',
+      pr: 901,
+      idle: 18,
+      ci: { state: 'green', pushAt: '2026-12-08T12:00:00.000Z', greenAt: '2026-12-08T12:04:00.000Z', at: '2026-12-08T12:04:05.000Z' },
+      workers: {
+        leads: [
+          { dispatchId: 'ctx_lead1', cli: 'claude', role: 'lead', liveness: 'alive', startedAt: '2026-12-08T10:00:00.000Z' },
+        ],
+      },
+    },
+    {
+      p: 'work/demo/backlog/done/lbf-9-b-2026-12-08.md',
+      dir: 'work/demo/backlog/done',
+      key: 'LBF-9',
+      title: 'Shipped item',
+      state: 'done',
+      doneDate: '2026-12-08',
+      pr: 900,
+    },
+  ];
+  const apiData = {
+    win: /** @type {const} */ ('today'),
+    now,
+    byItem: {
+      'lbf-10-a': [
+        { t: '2026-12-08T10:00:00.000Z', action: 'dispatch', role: 'implementer', cli: 'claude', detail: 'implementer' },
+        { t: '2026-12-08T10:06:00.000Z', action: 'commit', role: 'implementer', cli: 'claude', detail: 'abc' },
+        { t: '2026-12-08T10:30:00.000Z', action: 'review', role: 'reviewer', cli: 'agy', detail: 'CHANGES', meta: { verdict: 'CHANGES' } },
+        { t: '2026-12-08T11:00:00.000Z', action: 'dispatch', role: 'implementer', cli: 'claude', detail: 'implementer' },
+        { t: '2026-12-08T11:30:00.000Z', action: 'review', role: 'reviewer', cli: 'agy', detail: 'APPROVE', meta: { verdict: 'APPROVE' } },
+      ],
+    },
+    merges: [
+      { project: 'demo', item: 'lbf-9-b', key: 'LBF-9', title: 'Shipped item', pr: 900, t: '2026-12-08T09:00:00.000Z' },
+      { project: 'demo', item: 'lbf-8-c', key: 'LBF-8', title: 'Yesterday', pr: 899, t: '2026-12-07T09:00:00.000Z' },
+    ],
+  };
+
+  const out = shapeLiveTasks({ files, apiData, win: 'today', pjv: '', now });
+  assert.equal(PHASES.length, 5);
+  assert.equal(out.items.length, 1);
+  const item = out.items[0];
+  assert.equal(item.lagMin, 6);
+  assert.equal(item.rounds.length, 2);
+  assert.deepEqual(item.reviewVerdicts, ['x', 'ok']);
+  assert.equal(item.ph, 4);
+  assert.equal(item.st, 'act');
+  assert.equal(item.word, 'stuck');
+  assert.ok(item.tl.some((e) => e.lane === 'reviewer' && e.kind === 'x'));
+  assert.ok(item.tl.some((e) => e.lane === 'reviewer' && e.kind === 'ok'));
+
+  assert.equal(out.openPrs.length, 1);
+  assert.equal(out.openPrs[0].p2g, '4m');
+  assert.equal(out.openPrs[0].reviewWord, 'approved · r2');
+  assert.equal(out.openPrs[0].gate, 'your approval');
+
+  assert.equal(out.done.rows.length, 1);
+  assert.equal(out.done.rows[0].pr, 900);
+  assert.equal(out.counts.prevMerged, 1);
+  assert.equal(hm(95), '1h 35m');
+  assert.equal(formatPushToGreen('2026-12-08T12:00:00Z', '2026-12-08T12:04:00Z'), '4m');
+});

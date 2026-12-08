@@ -21,7 +21,7 @@ Shared terms are in `prompts/protocol/glossary.md`.
 ## Interfaces
 
 - **Inputs**: bank history, curate run records, guard signals, session and cost records, eval results, repository history and merged PRs; available fields and limitations are in [instruments](instruments.md).
-- **Writes**: `audit/history.jsonl` in the bank contains source and snapshot rows; reports compute measures on read; the dashboard tool writes a static HTML page into `work/<project>/docs/audit-measures-dashboard/`.
+- **Writes**: `audit/history.jsonl` in the bank contains source and snapshot rows; reports compute measures on read; `bank ui` Audit lens renders them.
 - **Consumers**: the user reads reports and decides bars and findings; a session-start adapter requests a due background snapshot.
 
 ## Steps
@@ -71,17 +71,6 @@ Shared terms are in `prompts/protocol/glossary.md`.
 | judge labels | disagree with the user check | do not use the judge-produced number | review labels and repeat the check | none |
 | judge instrument | prompt or model changed | start a new baseline | do not compare with the old baseline | none |
 
-### 4. Render the audit dashboard
-
-**Trigger/Input**: `node tools/audit-dashboard.mjs [out.html] [--bank <dir>] [--offline] [--report-json <file>] [--pr-impacts-json <file>] [--verify [file]]`; audit report measures, curate cache and merged PRs.
-
-| Input | Condition | Observable result | On failure | Proven by |
-|---|---|---|---|---|
-| dashboard | normal | write the static HTML: per-topic measure cells read from `bank audit report --all --json` (each cell echoes id, period, value, n, missing badges), curate cache panels, a change-impact panel when `prImpacts` is passed, and orchestrate rows that are missing shown as missing; no pass or fail verdicts | - | test: tools/audit-dashboard.test.mjs "generateDashboard renders 5 r5 tabs, all 58 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml" |
-| measure | skipped by `--offline` | the cell still renders, marked skipped; the page banner names the skipped measures | - | test: tools/audit-dashboard.test.mjs "generateDashboard keeps all 58 measures rendered when --offline skips 3 gh measures" |
-| one `report --pr <n>` | fails for one PR | that PR renders an error note with the reason; the other PRs and the page still generate | - | test: tools/audit-dashboard.test.mjs "generateDashboard renders 5 r5 tabs, all 58 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml" |
-| `--verify <file>` | a cell echo or visible value differs from the report JSON | exit 1 and name the mismatched measure | - | test: tools/audit-dashboard.test.mjs "CLI generates HTML and --verify passes on match and exits non-zero on cell mismatch" |
-
 ## Invariants
 
 | Behaviour | Proven by |
@@ -89,7 +78,6 @@ Shared terms are in `prompts/protocol/glossary.md`.
 | Snapshot collection does not append the same source row again. | test: bin/feature/audit-snapshot.test.mjs "audit snapshot: a run dir with only apply.json, drafts.json and committed.txt still yields a row; a rerun adds nothing" |
 | A torn history line does not prevent reading the next complete row. | test: bin/feature/audit-snapshot.test.mjs "audit history: a torn last line is skipped by the reader and does not swallow the next row" |
 | A measure without a user-set bar has no pass or fail verdict. | test: bin/feature/audit/report.test.mjs "audit report without a user-set bar shows each measure number with no pass or fail verdict" |
-| Dashboard cells echo the report JSON they were built from. | test: tools/audit-dashboard.test.mjs "CLI generates HTML and --verify passes on match and exits non-zero on cell mismatch" |
 | Test-run week collector counts flakes only on the same clean commit head. | test: bin/feature/audit/collect/test-run-week.test.mjs "test-run-week: aggregates ended weeks, skips current week, and detects flakyHeads only on same clean head" |
 
 ## Reference

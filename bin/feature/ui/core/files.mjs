@@ -15,6 +15,7 @@
  *   state?: string,
  *   kind?: string,
  *   pr?: number,
+ *   ci?: { state: string, pushAt?: string | null, greenAt?: string | null, at?: string },
  *   assignee?: string,
  *   waitsOn?: string,
  *   drift?: string,

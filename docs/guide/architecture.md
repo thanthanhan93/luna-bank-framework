@@ -175,7 +175,7 @@ Các bước dưới đây đối chiếu trực tiếp với lệnh thật `rec
 | `bin/registry.mjs` import tĩnh một file trong `bin/cmd/` | `structure[hotpath-registry]` |
 | Một hot command kéo theo module lạnh (`feature/` khác) trong import closure | `structure[hotpath]` |
 | `adapters/` hoặc `hooks/` import trực tiếp code trong `bin/` | `structure[boundary]` |
-| Script trong `tools/` (như các module dưới `tools/audit-dashboard/`: `collect.mjs`, `render.mjs`, `render-charts.mjs`, `render-tabs.mjs`, `verify.mjs`) import `bin/` ngoài `bin/infra/` | `structure[tools]` |
+| Script trong `tools/` import `bin/` ngoài `bin/infra/` | `structure[tools]` |
 | Tự viết mảng tên layer `['rules', 'knowledge', 'skills']` ngoài `bin/entity/layers.mjs` | `structure[layers]` |
 | Copy regex hoặc path literal của một format (run id, project-name, `.cache`, stub marker) ra ngoài entity sở hữu | `structure[owners]` |
 

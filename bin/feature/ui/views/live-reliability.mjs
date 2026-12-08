@@ -1,7 +1,7 @@
 // Live reliability dashboard screen: CLI x hook-event trace matrix, adapter errors per CLI, and errors by kind. Used by: bin/feature/ui/views/dashboard.mjs.
 import { esc } from '../core/api.mjs';
 import { ui } from '../core/state.mjs';
-import { kpiStrip, panel, hbars, scrollBox, ekBadge, gapTag, EKINDS, EKC, cliC, legend, CLIS, F } from '../core/charts.mjs';
+import { kpiStrip, panel, hbars, scrollBox, ekBadge, ekLegend, gapTag, EKINDS, EKC, cliC, legend, CLIS, F } from '../core/charts.mjs';
 import { registerScreen } from '../core/dashboard-shell.mjs';
 import { TRACE_CODES, TRACE_LABELS, EVENT_SHORT, shortAge, cellLabel, cellTooltip } from '../core/adapters.mjs';
 import { liveHookLatencyRows, drawHookLatency, liveHookLatencyTable } from '../core/hook-latency.mjs';
@@ -144,8 +144,8 @@ function errorsKindPanel(win, queue, lens) {
   }));
   const orcaBarsHtml = hbars(orcaRows, { f: F.n, max: maxCount, lw: 230, vw: 56 });
 
-  const placeholderRows = EKINDS.filter(([k]) => k !== 'orca').map(([, label, gap]) => (
-    `<div class="row ghost" data-tip="${esc(label + (gap ? ' (needs ' + gap + ')' : ' (no collector)'))}"><span style="width:230px;flex:none" class="grow">${esc(label)}</span><span style="flex:1;height:10px;position:relative;border-radius:4px;border:1px dashed var(--ghost)"></span><span style="width:56px;text-align:right" class="mute">–</span>${gap ? gapTag(gap) : ''}</div>`
+  const placeholderRows = EKINDS.filter(([k]) => k !== 'orca').map(([k, label, gap]) => (
+    `<div class="row ghost" data-tip="${esc(label + (gap ? ' (needs ' + gap + ')' : ' (no collector)'))}"><span style="width:230px;flex:none" class="grow">${ekBadge(k)}</span><span style="flex:1;height:10px;position:relative;border-radius:4px;border:1px dashed var(--ghost)"></span><span style="width:56px;text-align:right" class="mute">–</span>${gap ? gapTag(gap) : ''}</div>`
   )).join('');
 
   const msgRowsHtml = shaped.messages.length
@@ -166,6 +166,7 @@ function errorsKindPanel(win, queue, lens) {
     t: 'Errors by kind',
     span: 12,
     help: ERRKIND_HELP,
+    leg: ekLegend(),
     html: `${orcaBarsHtml}${placeholderRows}<div style="margin-top:8px">${listHtml}</div>`,
     table: () => [
       ['Kind', 'Class / Status', 'Count', 'Gap'],

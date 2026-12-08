@@ -66,6 +66,8 @@ export const F = {
   /** @param {number | null | undefined} v */
   m: (v) => (v == null ? '–' : (v < 1 ? Math.round(v * 60) + 's' : Math.round(v) + 'm')),
   /** @param {number | null | undefined} v */
+  ms: (v) => (v == null ? '–' : v >= 1000 ? (v / 1000).toFixed(1) + 's' : Math.round(v) + 'ms'),
+  /** @param {number | null | undefined} v */
   tok: (v) => (v == null ? '–' : v >= 1e9 ? (v / 1e9).toFixed(1).replace('.0', '') + 'B' : v >= 1e6 ? (v / 1e6).toFixed(1).replace('.0', '') + 'M' : v >= 1000 ? Math.round(v / 1000) + 'k' : String(Math.round(v))),
 };
 
@@ -74,7 +76,7 @@ export const F = {
  * @param {number | null | undefined} v
  * @returns {string}
  */
-export const fmtU = (u, v) => (u === 'usd' ? F.usd(v) : u === 'pct' ? F.pct(v) : u === 'h' ? F.h(v) : u === 'm' ? F.m(v) : u === 'tok' ? F.tok(v) : F.n(v));
+export const fmtU = (u, v) => (u === 'usd' ? F.usd(v) : u === 'pct' ? F.pct(v) : u === 'h' ? F.h(v) : u === 'm' ? F.m(v) : u === 'ms' ? F.ms(v) : u === 'tok' ? F.tok(v) : F.n(v));
 
 export const CLIS = ['claude', 'opencode', 'agy'];
 export const ROLES = ['lead', 'dispatcher', 'implementer', 'reviewer'];
@@ -87,14 +89,14 @@ export const PRKIND = { prompt: 'var(--pk1)', guard: 'var(--pk2)' };
 /** @type {Record<string, string>} */
 export const ACTC = { block: 'var(--blk)', inject: 'var(--inj)' };
 
-/** @type {ReadonlyArray<[string, string, string | null]>} */
+/** @type {ReadonlyArray<[string, string, string | null, string]>} */
 export const EKINDS = [
-  ['rolemap', 'Role-map miss', null],
-  ['guard', 'Guard error', null],
-  ['quota', 'Quota stop', null],
-  ['tool', 'Tool error', 'G5'],
-  ['orca', 'Orca error', null],
-  ['adapter', 'Adapter error', 'collector'],
+  ['rolemap', 'Role-map miss', null, '◆'],
+  ['guard', 'Guard error', null, '■'],
+  ['quota', 'Quota stop', null, '●'],
+  ['tool', 'Tool error', 'G5', '✚'],
+  ['orca', 'Orca error', null, '▲'],
+  ['adapter', 'Adapter error', 'collector', '★'],
 ];
 
 /** @type {Record<string, string>} */
@@ -168,6 +170,7 @@ export const GAPS = {
   G5: 'G5: live tool calls and tool errors',
   G7: 'G7: context-window fill and compactions per session',
   G8: 'G8: account quota usage',
+  G9: 'G9: hook latency for opencode and agy',
   G10: 'G10: local test run results',
   collector: 'New collector: adapters write each error or hook heartbeat as a signal row with cli and event',
   sample: 'Hand-labelled precision sample per invariant (LBF-104)',
@@ -177,9 +180,16 @@ export const GAPS = {
 export const gapTag = (g) => `<span class="gap" data-tip="${hEsc(GAPS[g] || g)}">needs ${hEsc(g)}</span>`;
 
 /** @param {string} k */
+export const ekGlyph = (k) => EKINDS.find((x) => x[0] === k)?.[3] || '';
+
+/** @param {string} k */
 export const ekBadge = (k) => {
   const e = EKINDS.find((x) => x[0] === k);
-  return `<span class="ekb"><i style="background:${EKC[k] || 'var(--c-other)'}"></i>${hEsc(e ? e[1] : k)}</span>`;
+  const c = EKC[k] || 'var(--c-other)';
+  const mark = e?.[3]
+    ? `<span class="ekg" aria-hidden="true" style="color:${c}">${hEsc(e[3])}</span>`
+    : `<i style="background:${c}"></i>`;
+  return `<span class="ekb">${mark}${hEsc(e ? e[1] : k)}</span>`;
 };
 
 /** @param {number} v */
@@ -195,8 +205,9 @@ export function niceMax(v) {
  * @param {(i: number) => number} X
  * @param {number} y
  * @param {number} iw
+ * @param {number} [w] chart width; an edge label that would leave it is anchored to the edge
  */
-export function xLabels(xs, X, y, iw) {
+export function xLabels(xs, X, y, iw, w) {
   const n = xs.length;
   if (!n) return '';
   const mw = Math.max(...xs.map((s) => String(s).length)) * 6.4 + 10;
@@ -204,18 +215,26 @@ export function xLabels(xs, X, y, iw) {
   let s = '';
   xs.forEach((l, i) => {
     if ((n - 1 - i) % step) return;
-    s += `<text class="tick" x="${X(i)}" y="${y}" text-anchor="middle">${hEsc(l)}</text>`;
+    const half = String(l).length * 3.3;
+    const x = X(i);
+    const [ax, anchor] = w && x + half > w ? [w - 1, 'end'] : x - half < 0 ? [1, 'start'] : [x, 'middle'];
+    s += `<text class="tick" x="${ax}" y="${y}" text-anchor="${anchor}">${hEsc(l)}</text>`;
   });
   return s;
 }
 
 /**
- * @param {Array<readonly [string, string, boolean?]>} items
+ * @param {Array<readonly [string, string, boolean?, string?]>} items
  * @returns {string}
  */
 export const legend = (items) =>
   `<div class="legend">${items
-    .map(([n, c, dash]) => `<span><i class="sw" style="background:${c};${dash ? 'opacity:.4;outline:1px dashed ' + c : ''}"></i>${hEsc(n)}</span>`)
+    .map(([n, c, dash, glyph]) => {
+      const mark = glyph
+        ? `<span class="ekg" aria-hidden="true" style="color:${c}">${hEsc(glyph)}</span>`
+        : `<i class="sw" style="background:${c};${dash ? 'opacity:.4;outline:1px dashed ' + c : ''}"></i>`;
+      return `<span>${mark}${hEsc(n)}</span>`;
+    })
     .join('')}</div>`;
 
 export const cliLegend = () => legend(CLIS.map((c) => [c, cliC(c)]));
@@ -223,6 +242,7 @@ export const cliLegend = () => legend(CLIS.map((c) => [c, cliC(c)]));
 export const roleLegend = (rs = ROLES) => legend(rs.map((r) => [r, roleC(r)]));
 export const modelLegend = () => legend(MODELS.map((m) => [m, modelC(m)]));
 export const findingKindLegend = () => legend(FKINDS.map(([k, l]) => [l, FKC[k]]));
+export const ekLegend = () => legend(EKINDS.map(([k, l, , g]) => [l, EKC[k], false, g]));
 
 /**
  * @param {unknown[][]} rows
@@ -274,7 +294,7 @@ export function spark(vals, c, w = 130, h = 28, ghost = false) {
   /** @param {number} v */
   const Y = (v) => h - 3 - (v / mx) * (h - 6);
   const d = vals.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(v).toFixed(1)).join('');
-  return `<svg width="${w}" height="${h}" class="${ghost ? 'ghost' : ''}" aria-hidden="true"><path d="${d}" fill="none" stroke="${c}" stroke-width="1.6" class="ln"/><circle cx="${X(n - 1)}" cy="${Y(vals[n - 1])}" r="2.5" fill="${c}"/></svg>`;
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="${ghost ? 'ghost' : ''}" aria-hidden="true"><path d="${d}" fill="none" stroke="${c}" stroke-width="1.6" class="ln"/><circle cx="${X(n - 1)}" cy="${Y(vals[n - 1])}" r="2.5" fill="${c}"/></svg>`;
 }
 
 /**
@@ -322,7 +342,7 @@ export function lineChart(w, o) {
     const y = Y(o.ref.v);
     s += `<line x1="${L}" x2="${L + iw}" y1="${y}" y2="${y}" stroke="var(--crit)" stroke-width="1.2" stroke-dasharray="5 3"/><text class="tick" x="${L + 4}" y="${y - 4}">${hEsc(o.ref.l)}</text>`;
   }
-  s += xLabels(o.x, X, h - 6, iw);
+  s += xLabels(o.x, X, h - 6, iw, w);
   /** @type {Array<{ y: number, x: number, name: string, val: string }>} */
   const ends = [];
   for (const se of o.series) {
@@ -412,7 +432,7 @@ export function barChart(w, o) {
     const y = Y(mx * f);
     s += `<line class="${f ? 'grid' : 'base'}" x1="${L}" x2="${L + iw}" y1="${y}" y2="${y}"/><text class="tick" x="${L - 6}" y="${y + 3.5}" text-anchor="end">${hEsc(o.f(mx * f))}</text>`;
   }
-  s += xLabels(o.x.map(String), X, h - 6, iw + band);
+  s += xLabels(o.x.map(String), X, h - 6, iw + band, w);
   o.x.forEach((_, i) => {
     const run = o.run && o.run[i];
     let acc = 0;
@@ -477,7 +497,7 @@ export function segBars(w, o) {
     const y = Y(mx * f);
     s += `<line class="${f ? 'grid' : 'base'}" x1="${L}" x2="${L + iw}" y1="${y}" y2="${y}"/><text class="tick" x="${L - 6}" y="${y + 3.5}" text-anchor="end">${hEsc(o.f(mx * f))}</text>`;
   }
-  if (!o.noX) s += xLabels(o.x.map(String), X, h - 6, iw + band);
+  if (!o.noX) s += xLabels(o.x.map(String), X, h - 6, iw + band, w);
   o.x.forEach((_, i) => {
     const run = o.run && o.run[i];
     let acc = 0;

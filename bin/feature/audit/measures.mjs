@@ -69,3 +69,18 @@ export const MEASURES = [
   { name: 'failing-tests-per-week', load: () => import('./measure/failing-tests-per-week.mjs') },
   { name: 'flaky-tests-per-week', load: () => import('./measure/flaky-tests-per-week.mjs') },
 ];
+
+export const DROPPED_MEASURES = new Set([
+  'verified-body-complete',
+  'consistency-run-kind-share',
+  'unwanted-stop-or-workaround-share',
+  'autonomy-turn-class-share',
+  'tokens-by-role-week',
+  'knowledge-summary-defects-share',
+  'curate-finding-share-by-kind',
+  'guard-pass-fail-and-top-5',
+  'recorded-mistakes',
+  'corrects-lines-per-month',
+]);
+
+export const KEPT_MEASURE_IDS = MEASURES.map(m => m.name).filter(id => !DROPPED_MEASURES.has(id));

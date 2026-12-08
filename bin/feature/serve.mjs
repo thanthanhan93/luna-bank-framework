@@ -19,7 +19,7 @@ import { readGuards } from '../entity/guard.mjs';
 import { listQuestions, list as listAllQuestions, answerQuestion, unskip as unskipQuestions } from '../entity/question.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
-import { auditDir, cacheRoot, curateDir, initCacheDir } from '../entity/cache.mjs';
+import { auditDir, cacheRoot, curateDir, initCacheDir, readSyncCache, syncKey } from '../entity/cache.mjs';
 import { isLockHeld } from '../infra/lock.mjs';
 import { BG_ENV } from '../infra/util.mjs';
 import { lastSnapshotAt } from '../entity/audit-history.mjs';
@@ -28,8 +28,16 @@ import { snapshotBank, secretOf } from './sync.mjs';
 import { workerStates, workerFlags } from './worker-state.mjs';
 import { readAllQuota } from '../source/quota.mjs';
 import { readLiveSessionCost } from './live-session-cost.mjs';
+import { readLiveTasks } from './live-tasks.mjs';
+import { readLiveWorkers } from './live-workers.mjs';
+import { readLiveOverview } from './live-overview.mjs';
+import { readLiveRules } from './live-rules.mjs';
+import { readLiveBank } from './live-bank.mjs';
+import { readLiveCurate } from './live-curate.mjs';
 import { runMeasures } from './audit/measure-run.mjs';
-import { MEASURES } from './audit/measures.mjs';
+import { readCurateCache, serializeCurateCache } from './audit/curate-cache.mjs';
+import { MEASURES, KEPT_MEASURE_IDS } from './audit/measures.mjs';
+import { cachedPrs } from './audit/forever.mjs';
 import { execFile, spawn } from 'node:child_process';
 
 const BANK = realpathSync(BANK0);
@@ -43,7 +51,7 @@ const GUIDE_TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; ch
 const GUIDE_BUILD_CMD = 'uvx';
 const GUIDE_BUILD_ARGS = ['--with', 'mkdocs-material', '--with', 'mkdocs-static-i18n', 'mkdocs', 'build'];
 const GUIDE_BUILD_HINT = 'uvx --with mkdocs-material --with mkdocs-static-i18n mkdocs build';
-let guideBuilding = false, dashRegenRunning = false;
+let guideBuilding = false;
 const guideStale = () => {
   const site = join(repoRoot(), 'site', 'index.html');
   if (!existsSync(site)) return true;
@@ -332,13 +340,16 @@ function freshnessSnapshot() {
 
 function uiStateSnapshot() {
   const { files } = indexFiles();
+  const syncCache = /** @type {Record<string, import('../entity/backlog.mjs').SyncCacheEntry>} */ (readSyncCache(BANK));
   for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(/** @type {(x: string | undefined) => x is string} */ (/** @type {unknown} */ (Boolean))))) {
     const projItems = /** @type {Array<{ id: string, status?: string, todos?: string[], [k: string]: unknown }>} */ (items(p));
     const ws = projItems.some(x => x.status === 'running' || x.status === 'review') ? cachedWorkerStates(p, projItems) : null;
     for (const x of projItems) {
       const f = files.find(f => f.p === itemRel(p, x.id));
       if (f && f.state !== 'done') {
-        Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: resolveBlockedReason(x), todoDone: x.todoDone, todoTotal: x.todoTotal });
+        const cached = x.pr != null ? syncCache[syncKey(p, x.id)] : undefined;
+        const ci = cached?.prState === 'OPEN' && cached?.ci ? cached.ci : undefined;
+        Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, ...(ci ? { ci } : {}), idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: resolveBlockedReason(x), todoDone: x.todoDone, todoTotal: x.todoTotal });
         if (ws && (x.status === 'running' || x.status === 'review')) {
           const summary = ws.get(x.id) ?? { leads: [] };
           f.workers = {
@@ -466,11 +477,58 @@ const server = createServer(async (req, res) => {
         const data = await readLiveSessionCost({ bank: BANK, win });
         return send(200, JSON.stringify(data), 'application/json');
       }
+      case 'GET /api/live-tasks': {
+        const win = q('win') === '7d' ? '7d' : 'today';
+        return send(200, JSON.stringify(readLiveTasks({ bank: BANK, win })), 'application/json');
+      }
+      case 'GET /api/live-workers': {
+        const rawWin = q('win');
+        const win = rawWin === '7d' || rawWin === '2w' || rawWin === '1m' ? rawWin : 'today';
+        return send(200, JSON.stringify(readLiveWorkers({ bank: BANK, win })), 'application/json');
+      }
+      case 'GET /api/live-overview': {
+        const rawWin = q('win');
+        const win = rawWin === '7d' || rawWin === '2w' || rawWin === '1m' ? rawWin : 'today';
+        return send(200, JSON.stringify(await readLiveOverview({ bank: BANK, win })), 'application/json');
+      }
+      case 'GET /api/live-rules': {
+        const rawWin = q('win');
+        const win = rawWin === '7d' || rawWin === '2w' || rawWin === '1m' ? rawWin : 'today';
+        return send(200, JSON.stringify(readLiveRules({ bank: BANK, win })), 'application/json');
+      }
+      case 'GET /api/live-bank': {
+        const rawWin = q('win');
+        const win = rawWin === '7d' || rawWin === '2w' || rawWin === '1m' ? rawWin : 'today';
+        return send(200, JSON.stringify(readLiveBank({ bank: BANK, win })), 'application/json');
+      }
+      case 'GET /api/live-curate': {
+        const rawWin = q('win');
+        const win = rawWin === '7d' || rawWin === '2w' || rawWin === '1m' ? rawWin : 'today';
+        return send(200, JSON.stringify(readLiveCurate({ bank: BANK, win })), 'application/json');
+      }
       case 'GET /api/audit-measure': {
         const id = q('id') ?? '';
         if (!MEASURES.some(m => m.name === id)) return send(400, 'unknown measure');
         const { results } = await runMeasures({ bank: BANK, ids: [id] });
         return send(200, JSON.stringify({ results }), 'application/json');
+      }
+      case 'GET /api/audit-measures': {
+        const { results } = await runMeasures({ bank: BANK, ids: KEPT_MEASURE_IDS });
+        const rawPrs = cachedPrs({ bank: BANK, ttl: Infinity, fetch: () => null });
+        const prs = Array.isArray(rawPrs)
+          ? rawPrs.flatMap(/** @param {any} p */ p => {
+              const paths = Array.isArray(p?.files) ? p.files.map(/** @param {any} f */ f => (typeof f === 'string' ? f : f?.path || '')) : [];
+              const title = String(p?.title || '');
+              const isGuard = paths.some(/** @param {string} x */ x => x.startsWith('guards/')) || /guards|guard\)|git-guard|tool cap/.test(title);
+              const isPrompt = paths.some(/** @param {string} x */ x => x.startsWith('prompts/'));
+              const kind = isGuard ? 'guard' : isPrompt ? 'prompt' : null;
+              return kind && p?.mergedAt ? [{ number: p.number, title, mergedAt: p.mergedAt, kind }] : [];
+            })
+          : [];
+        return send(200, JSON.stringify({ results, prs }), 'application/json');
+      }
+      case 'GET /api/audit-curate': {
+        return send(200, JSON.stringify(serializeCurateCache(readCurateCache(BANK))), 'application/json');
       }
       case 'GET /api/questions': {
         const rows = projectList(BANK).flatMap(p => listQuestions(p, { bank: BANK })).map(row => {
@@ -509,13 +567,6 @@ const server = createServer(async (req, res) => {
       case 'GET /api/stamp': return send(200, JSON.stringify({ stamp: stampOf() }), 'application/json');
       case 'GET /api/file': { const f = safe(q('p')); return f ? send(200, readFileSync(f, 'utf8')) : send(404, 'not found'); }
       case 'GET /api/open': { const f = safe(q('p')); return f && f.endsWith('.html') ? (res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': 'sandbox allow-scripts', 'x-frame-options': 'DENY' }), res.end(readFileSync(f))) : send(404, 'not found'); }
-      case 'GET /api/dashboard': {
-        const proj = q('project') ?? '';
-        if (!isProjectName(proj)) return send(400, 'bad project');
-        const dir = join(BANK, 'work', proj, 'docs', 'audit-measures-dashboard');
-        const htmls = filesDeep(dir, /** @type {Parameters<typeof filesDeep>[1]} */ (/** @type {unknown} */ ({ soft: true, keep: /** @param {string} f */ f => f.endsWith('.html') })));
-        return htmls.length ? send(200, readFileSync(join(dir, htmls[htmls.length - 1])), 'text/html; charset=utf-8') : send(404, 'no dashboard');
-      }
       case 'GET /api/search': {
         const query = q('q') ?? '', { hasTerms, searchFull } = await import('./search.mjs');
         if (!hasTerms(query)) return send(200, JSON.stringify({ status: '', hits: [] }), 'application/json');
@@ -580,16 +631,6 @@ const server = createServer(async (req, res) => {
       }
       case 'POST /api/restore': return send(...restore(q('id'), q('p')));
       case 'POST /api/purge': return send(...purgeKind(q('kind')));
-      case 'POST /api/dashboard/regenerate': {
-        if (dashRegenRunning) return send(409, 'regenerate already running');
-        dashRegenRunning = true;
-        try {
-          await /** @type {Promise<void>} */ (new Promise((ok, no) => execFile(process.execPath, [join(repoRoot(), 'tools', 'audit-dashboard.mjs'), ...(q('offline') ? ['--offline'] : [])], { cwd: repoRoot(), env: { ...process.env, MEMORY_BANK: BANK }, timeout: cfg('audit.report_timeout_ms') + 60_000 }, (e, stdout, stderr) => e ? no(Object.assign(e, { stderr })) : ok())));
-        } catch (e) { const err = /** @type {Error & { stderr?: string }} */ (e); dashRegenRunning = false; return send(500, String(err.stderr || err.message).slice(0, 500)); }
-        dashRegenRunning = false;
-        const htmls = filesDeep(join(BANK, 'work'), /** @type {Parameters<typeof filesDeep>[1]} */ (/** @type {unknown} */ ({ soft: true, keep: /** @param {string} f */ f => /docs\/audit-measures-dashboard\/[^/]+\.html$/.test(f) })));
-        return htmls.length ? send(200, JSON.stringify({ file: htmls[htmls.length - 1] }), 'application/json') : send(500, 'generated but no dashboard file found');
-      }
       case 'POST /api/run-bg': {
         const kind = q('kind') ?? '';
         if (kind !== 'snapshot' && kind !== 'curate') return send(400, 'bad kind');
