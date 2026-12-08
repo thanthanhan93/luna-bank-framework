@@ -25,6 +25,7 @@ test('contract: every kept measure id is in AUDIT_PANELS, AUDIT_KPIS, or audit-r
     ...AUDIT_PANELS.map((p) => p.measureId),
     ...Object.values(AUDIT_KPIS).flat().map((k) => k.measureId),
     'reviewer-findings-by-kind',
+    'hook-latency-by-event',
   ]);
   assert.equal(KEPT_MEASURE_IDS.length, 58);
   for (const id of KEPT_MEASURE_IDS) {

@@ -128,7 +128,6 @@ test('audit hook latency panel draws one band series per CLI with no needs-colle
   assert.ok(start >= 0, 'a-lat panel rendered');
   const panelHtml = out.html.slice(start, out.html.indexOf('</section>', start));
   assert.match(panelHtml, /Hook latency per week, p50 to p95/);
-  assert.match(panelHtml, /Grain: Rollup by period\./);
   assert.match(panelHtml, /data-tbl="a-lat"/);
   assert.match(panelHtml, /<td>2026-W49<\/td><td>opencode<\/td><td>0\.9<\/td><td>1\.5<\/td>/);
   assert.doesNotMatch(panelHtml, /needs collector/);

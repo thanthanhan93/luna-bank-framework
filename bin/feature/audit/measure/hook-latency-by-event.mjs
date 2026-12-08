@@ -12,12 +12,12 @@ function compute(rows) {
     const cli = CLI_OF[r.platform];
     if (!cli) continue;
     const ev = r.hookEvent || 'unknown';
-    const g = byKey.get(`${cli}.${ev}`) ?? { cli, ev, ds: [] };
+    const g = byKey.get(`${cli}.${ev}`) ?? { cli, ev, ds: /** @type {number[]} */ ([]) };
     if (Array.isArray(r.durations)) g.ds.push(...r.durations.filter((/** @type {unknown} */ x) => typeof x === 'number'));
     byKey.set(`${cli}.${ev}`, g);
   }
   const missing = ['opencode', 'agy'].filter(cli => !all.some((/** @type {{ platform: string }} */ r) => r.platform === cli));
-  const out = [];
+  const out = /** @type {Array<{ suffix: string, value: number | null, n: number, unit: string, missing: string[] }>} */ ([]);
   for (const [key, { ds }] of [...byKey].sort((a, b) => a[0].localeCompare(b[0]))) {
     if (!ds.length) continue;
     out.push(
