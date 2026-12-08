@@ -19,13 +19,10 @@
     <button type="button" data-view="kanban">Kanban</button>
     <button type="button" data-view="guards">Guards</button>
     <button type="button" data-view="trash">Trash<span id="trash-cnt" class="chip" style="display:none"></span></button>
-    <button type="button" id="audit-btn" title="Open the Audit lens overview">Audit</button>
+    <button type="button" data-view="config">Config</button>
     <button type="button" id="guide-btn" title="Behavior guide (opens in a new tab)">Guide</button>
   </nav>
-  <button type="button" class="status freshness" id="freshness-chip" title="Last audit snapshot and background curate run">
-    <span class="dot" id="freshness-dot"></span>
-    <span id="freshness-text">snap — · curate —</span>
-  </button>
+  <select id=pj aria-label="Filter by project"><option value="">◎ all projects</option></select>
   <div class="status" id="status-chip" title="Replaces Refresh, dirty and ahead badges. Auto-reloads on tab focus.">
     <span class="dot" id="status-dot"></span>
     <span id="status-text">loading...</span>
@@ -63,7 +60,6 @@
           <button type="button" data-val="work">Work</button>
         </div>
         <div id=bar-filters>
-          <label class=filter-field for=pj><span class=filter-label>Project</span><select id=pj aria-label="Filter by project"><option value="">◎ all projects</option></select></label>
           <label class=filter-field for=s><span class=filter-label>Sort</span><select id=s aria-label="Sort files"><option value=name>name</option><option value=created selected>created</option><option value=modified>modified</option></select></label>
         </div>
         <div id=bar-toggles>

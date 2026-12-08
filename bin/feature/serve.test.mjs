@@ -274,88 +274,6 @@ test('serve: the static dashboard routes are retired', async () => {
   assert.equal((await fetch(`${base}/api/dashboard/regenerate`, { method: 'POST', headers: { 'x-bank': '1' } })).status, 404);
 });
 
-test('ui: Audit header button switches the shell to #audit/overview', async () => {
-  /** @param {string} tag @param {string} [id] */
-  const makeNode = (tag, id = '') => {
-    const node = {
-      tagName: tag.toUpperCase(),
-      id,
-      className: '',
-      textContent: '',
-      value: '',
-      checked: false,
-      style: /** @type {Record<string, string>} */ ({}),
-      children: /** @type {unknown[]} */ ([]),
-      attrs: /** @type {Record<string, string>} */ ({}),
-      onclick: /** @type {(() => void) | null} */ (null),
-      get firstChild() { return node.children[0] || null; },
-      classList: { toggle() {}, add() {}, remove() {} },
-      /** @param {string} k @param {unknown} v */
-      setAttribute(k, v) { node.attrs[k] = String(v); },
-      /** @param {string} k */
-      getAttribute(k) { return node.attrs[k] ?? null; },
-      /** @param {...unknown} xs */
-      append(...xs) { for (const x of xs) if (x != null && x !== false) node.children.push(x); },
-      /** @param {...unknown} xs */
-      replaceChildren(...xs) { node.children = []; node.append(...xs); },
-      querySelectorAll() { return []; },
-      querySelector() { return null; },
-      dispatchEvent() {},
-    };
-    return node;
-  };
-  const btn = makeNode('button', 'audit-btn');
-  const ids = new Map([['audit-btn', btn]]);
-  /** @type {{ bank: string, dirs: string[], files: Array<[number, string, number]>, trash: unknown[], kinds: unknown[] }} */
-  let statePayload = { bank: '/bank', dirs: ['knowledge/p'], files: [[0, 'note.md', 0]], trash: [], kinds: [] };
-  const pending = new Set();
-  /** @template T @param {Promise<T>} p @returns {Promise<T>} */
-  const track = p => { const w = Promise.resolve(p).finally(() => pending.delete(w)); pending.add(w); return p; };
-  const settle = async () => {
-    for (let i = 0; i < 30; i++) {
-      await new Promise(r => setImmediate(r));
-      if (!pending.size) { await new Promise(r => setImmediate(r)); if (!pending.size) return; }
-      await Promise.allSettled([...pending]);
-    }
-  };
-  /** @type {{ open?: (u: string, t: string, rel: string) => void }} */
-  const win = {};
-  const env = {
-    document: {
-      documentElement: { dataset: /** @type {Record<string, string>} */ ({}) },
-      /** @param {string} id */
-      getElementById: id => ids.get(id) || makeNode('div', id),
-      /** @param {string} tag */
-      createElement: tag => makeNode(tag),
-    },
-    window: win,
-    location: { hash: '' },
-    localStorage: { getItem: () => null, setItem() {} },
-    /** @param {string} u */
-    fetch: u => track(Promise.resolve({
-      ok: true,
-      json: () => track(Promise.resolve(
-        u === '/api/state' ? statePayload : u === '/api/refs' ? { refs: {} } : {}
-      )),
-    })),
-    Event: class Event {
-      /** @param {string} t */
-      constructor(t) { this.type = t; }
-    },
-  };
-  try {
-    await runPage(env);
-    await settle();
-    assert.equal(typeof btn.onclick, 'function');
-    assert.ok(btn.onclick);
-    /** @type {() => void} */ (btn.onclick)();
-    assert.equal(env.location.hash, '#audit/overview');
-  } finally {
-    await settle().catch(() => {});
-    restoreGlobals();
-  }
-});
-
 test('serve: state flags curated/dead/done', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/log/archive/a.md', 'log A content\n');
@@ -785,110 +703,6 @@ test('serve: /api/state reports closed PR drift on review with worktree, no drif
   assert.equal(byId('run-nowt').pr, 16);
 });
 
-test('ui: dashboard Open work displays drift chips alongside status chips', async () => {
-  /** @param {string} tag @param {string} [id] */
-  const makeNode = (tag, id = '') => {
-    const node = {
-      tagName: tag.toUpperCase(),
-      id,
-      className: '',
-      textContent: '',
-      value: '',
-      checked: false,
-      style: /** @type {Record<string, string>} */ ({}),
-      children: /** @type {unknown[]} */ ([]),
-      attrs: /** @type {Record<string, string>} */ ({}),
-      get firstChild() { return node.children[0] || null; },
-      classList: { toggle() {}, add() {}, remove() {} },
-      /** @param {string} k @param {unknown} v */
-      setAttribute(k, v) { node.attrs[k] = String(v); },
-      /** @param {string} k */
-      getAttribute(k) { return node.attrs[k] ?? null; },
-      /** @param {...unknown} xs */
-      append(...xs) { for (const x of xs) if (x != null) node.children.push(typeof x === 'string' ? { tagName: '#text', textContent: x, children: [] } : x); },
-      /** @param {...unknown} xs */
-      replaceChildren(...xs) { node.children = []; node.append(...xs); },
-      querySelectorAll() { return []; },
-      querySelector() { return null; },
-      dispatchEvent() {},
-    };
-    return node;
-  };
-  const ids = new Map();
-  for (const id of ['q', 'k', 'pj', 's', 'hd', 'uc', 'bpath', 'cnt', 'dirty', 'ahead', 'warn', 't', 'r', 'kinds', 'guardsBtn', 'refreshBtn']) {
-    ids.set(id, makeNode('div', id));
-  }
-  try {
-    await runPage({
-      document: {
-        documentElement: { dataset: /** @type {Record<string, string>} */ ({}) },
-        /** @param {string} id */
-        getElementById: id => ids.get(id) || makeNode('div', id),
-        /** @param {string} tag */
-        createElement: tag => makeNode(tag),
-      },
-      window: {},
-      location: { hash: '' },
-      localStorage: { getItem: () => null, setItem() {} },
-      fetch: () => new Promise(() => {}),
-      Event: class Event {
-        /** @param {string} t */
-        constructor(t) { this.type = t; }
-      },
-    });
-    uiState.ui.S = /** @type {any} */ ({
-      bank: '/bank',
-      curate: '',
-      trash: [],
-      kinds: [],
-      files: [
-        { p: 'work/p/backlog/rev-closed.md', status: 'review', assignee: 'claude', drift: 'closed PR', pr: 12, created: '2026-11-21', mtime: '2026-11-21' },
-        { p: 'work/p/backlog/run-nowt.md', status: 'running', assignee: 'opencode', drift: 'worktree missing', pr: 16, created: '2026-11-20', mtime: '2026-11-20' },
-        { p: 'work/p/backlog/todo-wt.md', status: 'todo', waitsOn: 'other', drift: 'in worktree', created: '2026-11-19', mtime: '2026-11-19' },
-        { p: 'work/p/backlog/run-fix.md', status: 'running', assignee: 'antigravity', drift: '', pr: 15, created: '2026-11-18', mtime: '2026-11-18' },
-      ],
-    });
-    uiDashboardView.dash();
-    /** @param {Record<string, unknown>} n @param {(n: Record<string, unknown>) => boolean} pred @param {Record<string, unknown>[]} [out] */
-    const walk = (n, pred, out = []) => {
-      if (pred(n)) out.push(n);
-      for (const c of /** @type {Record<string, unknown>[]} */ (n.children) || []) walk(c, pred, out);
-      return out;
-    };
-    const items = walk(/** @type {Record<string, unknown>} */ (ids.get('r')), n => typeof n.className === 'string' && n.className.split(' ').includes('dash-item'));
-    /** @param {string} p */
-    const itemByPath = p => /** @type {Record<string, unknown>} */ (items.find(i => /** @type {Record<string, string>} */ (i.attrs)['aria-label'] === p));
-    /** @param {string} p */
-    const chipsOf = p => walk(itemByPath(p), n => typeof n.className === 'string' && n.className.split(' ').includes('chip')).map(c => [c.className, c.textContent]);
-
-    assert.deepEqual(chipsOf('work/p/backlog/rev-closed.md'), [
-      ['chip ', 'p'],
-      ['chip chip-review', 'review PR 12'],
-      ['chip chip-assignee', '@claude'],
-      ['chip chip-drift', 'drift: closed PR'],
-    ]);
-    assert.deepEqual(chipsOf('work/p/backlog/run-nowt.md'), [
-      ['chip ', 'p'],
-      ['chip chip-running', 'running PR 16'],
-      ['chip chip-assignee', '@opencode'],
-      ['chip chip-drift', 'drift: worktree missing'],
-    ]);
-    assert.deepEqual(chipsOf('work/p/backlog/todo-wt.md'), [
-      ['chip ', 'p'],
-      ['chip chip-todo', 'todo'],
-      ['chip chip-waits-on', 'waits-on: other'],
-      ['chip chip-drift', 'drift: in worktree'],
-    ]);
-    assert.deepEqual(chipsOf('work/p/backlog/run-fix.md'), [
-      ['chip ', 'p'],
-      ['chip chip-running', 'running PR 15'],
-      ['chip chip-assignee', '@antigravity'],
-    ]);
-  } finally {
-    restoreGlobals();
-  }
-});
-
 test('serve: GET /api/guards lists guards with counts, fm and body; read-only', async () => {
   const { bank, base } = useBank();
   putGuard(bank, 'global', 'g-one', { fm: { effect: 'block', behaviour: 'stop it' }, body: 'BODY ONE' });
@@ -972,6 +786,9 @@ test('ui: Subagents is one compact row, switches keep their aria-labels', async 
   try {
     dom = createDom(INDEX_HTML, base);
     await dom.run();
+    await dom.settled();
+
+    dom.location.hash = '#config';
     await dom.settled();
 
     const r = dom.byId.get('r');
@@ -1366,9 +1183,13 @@ test('ui: Kanban tab renders explicit status lanes, flags, filters, excludes non
     assert.deepEqual(dom.requests, [], 'no dashboard API requests on search/sort/toggles');
     q.value = ''; s.value = 'created'; hd.checked = false; uc.checked = false; /** @type {() => void} */ (q.oninput)(); /** @type {() => void} */ (s.onchange)(); /** @type {() => void} */ (hd.oninput)(); /** @type {() => void} */ (uc.oninput)();
 
+    dom.requests.length = 0;
+    dom.location.hash = '#config';
+    await dom.settled();
+    dom.requests.length = 0;
     pj.value = 'p'; /** @type {() => void} */ (pj.oninput)();
     await dom.settled();
-    assert.ok(/** @type {string[]} */ (dom.requests).some(r => r.startsWith('/api/check')) && /** @type {string[]} */ (dom.requests).includes('/api/context'), 'project filter refreshes dashboard');
+    assert.ok(/** @type {string[]} */ (dom.requests).some(r => r.startsWith('/api/check')) && /** @type {string[]} */ (dom.requests).includes('/api/context'), 'project filter refreshes config');
     pj.value = ''; /** @type {() => void} */ (pj.oninput)();
     await dom.settled();
 
@@ -1823,6 +1644,27 @@ test('ui: done parent card under backlog/done matches children without date suff
   }
 });
 
+test('ui: restoreFilters restores a saved header project and Dashboard reads it', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'knowledge/alpha/a.md', '---\nsummary: Alpha note\ncreated: 2026-12-01\n---\n# Alpha\n');
+  put(bank, 'knowledge/beta/b.md', '---\nsummary: Beta note\ncreated: 2026-12-01\n---\n# Beta\n');
+  let dom;
+  try {
+    const st = await stateOf(base);
+    dom = createDom(INDEX_HTML, base);
+    dom.localStorage.setItem('bank-ui-filters:' + st.bank, JSON.stringify({ q: '', k: '', pj: 'alpha', s: 'created', hd: false, uc: false }));
+    await dom.run();
+    await dom.settled();
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('pj')).value, 'alpha');
+    dom.location.hash = '#config';
+    await dom.settled();
+    const cfg = dom.document.getElementById('r')?.textAll() || '';
+    assert.match(cfg, /alpha/);
+  } finally {
+    await dom?.dispose();
+  }
+});
+
 test('ui: restoreFilters resets stale kanban kind in localStorage to empty', async () => {
   const { bank, base } = useBank();
   put(bank, 'knowledge/p/note.md', '# Note\n');
@@ -1862,7 +1704,7 @@ test('ui: status-commit disables when clean or in-flight and status chip mirrors
     const txt = /** @type {DomNode} */ (dom.byId.get('status-text'));
     const btn = /** @type {DomNode} */ (dom.byId.get('status-commit'));
     assert.equal(btn.disabled, true, 'disabled when clean');
-    assert.match(txt.textContent, /^0 uncommitted/);
+    assert.match(txt.textContent, /^clean · /);
     assert.equal(chip.classList.contains('dirty'), false);
     assert.equal(chip.classList.contains('ok'), false);
     assert.equal(chip.classList.contains('err'), false);
@@ -1891,7 +1733,7 @@ test('ui: status-commit disables when clean or in-flight and status chip mirrors
     assert.equal(btn.disabled, true, 'disabled again once clean');
     assert.equal(chip.classList.contains('ok'), true);
     assert.equal(chip.classList.contains('err'), false);
-    assert.match(txt.textContent, /^Committed\. · 0 uncommitted/);
+    assert.match(txt.textContent, /^Committed\. · clean · /);
     assert.equal(chip.title, 'Committed.');
   } finally {
     await dom?.dispose();
@@ -1909,7 +1751,7 @@ test('ui: left panel auto-collapses on kanban/trash without persisting toggle an
     await dom.settled();
 
     const side = /** @type {DomNode} */ (dom.byId.get('l')), tog = /** @type {DomNode} */ (dom.byId.get('tog'));
-    assert.equal(side.classList.contains('collapsed'), false, 'expanded on dash');
+    assert.equal(side.classList.contains('collapsed'), true, 'auto-collapsed on dash');
 
     dom.location.hash = '#kanban';
     await dom.settled();
@@ -1924,15 +1766,17 @@ test('ui: left panel auto-collapses on kanban/trash without persisting toggle an
 
     tog.click();
     assert.equal(side.classList.contains('collapsed'), true);
-    dom.location.hash = '';
-    await dom.settled();
-    assert.equal(side.classList.contains('collapsed'), false, 'dash stays expanded; kanban toggle not persisted');
-
     dom.location.hash = '#files';
     await dom.settled();
+    assert.equal(side.classList.contains('collapsed'), false, 'files stays expanded; kanban toggle not persisted');
+
     tog.click();
     assert.equal(side.classList.contains('collapsed'), true, 'collapsed on files');
     assert.equal(JSON.parse(/** @type {string} */ (dom.localStorage.getItem('bank-ui-panel:' + st.bank))).collapsed, true);
+
+    dom.location.hash = '#config';
+    await dom.settled();
+    assert.equal(side.classList.contains('collapsed'), true, 'auto-collapsed on config');
 
     dom.location.hash = '#trash';
     await dom.settled();
@@ -2412,7 +2256,7 @@ test('ui: held-back banner renders middle-ellipsis short name with full path in 
     assert.equal(warn.style.display, 'flex');
     assert.ok(warn.children.some(c => c.id === 'warn-held'), '#warn-held stays visible');
     assert.ok(!warn.children.some(c => c.id === 'warn-body'), '#warn-body clears when only held files remain');
-    assert.match(/** @type {DomNode} */ (dom.byId.get('status-text')).textContent, /^0 uncommitted/);
+    assert.match(/** @type {DomNode} */ (dom.byId.get('status-text')).textContent, /^clean · /);
     assert.equal(/** @type {DomNode} */ (dom.byId.get('status-commit')).disabled, true);
   } finally {
     await dom?.dispose();
@@ -2463,10 +2307,9 @@ test('ui: Files panel groups controls with segmented kind tabs in order, labelle
 
     const barFilters = /** @type {DomNode} */ (dom.byId.get('bar-filters'));
     const pj = /** @type {DomNode} */ (dom.byId.get('pj')), s = /** @type {DomNode} */ (dom.byId.get('s'));
-    const pjLbl = barFilters.querySelector('label[for="pj"]');
+    assert.equal(barFilters.querySelector('label[for="pj"]'), null, '#pj moved out of #bar-filters');
+    assert.match(INDEX_HTML, /<header id=hdr>[\s\S]*<select id=pj[\s\S]*<\/header>/, '#pj moved into #hdr');
     const sLbl = barFilters.querySelector('label[for="s"]');
-    assert.ok(pjLbl, 'Project label present for #pj');
-    assert.equal(pjLbl.textContent, 'Project');
     assert.equal(pj.getAttribute('aria-label'), 'Filter by project');
     assert.ok(sLbl, 'Sort label present for #s');
     assert.equal(sLbl.textContent, 'Sort');
@@ -3984,21 +3827,25 @@ test('api & ui: freshness chip, Needs-you card, and POST /api/run-bg', async () 
   try {
     await dom.run();
     await dom.settled();
-    const chip = dom.document.getElementById('freshness-chip');
-    const chipTxt = dom.document.getElementById('freshness-text');
+    assert.equal(dom.document.getElementById('audit-btn'), null);
+    assert.equal(dom.document.getElementById('freshness-chip'), null);
+
+    const chip = dom.document.getElementById('status-chip');
+    const chipTxt = dom.document.getElementById('status-text');
     assert.ok(chip);
     assert.ok(chipTxt);
     assert.ok(chip.classList.contains('stale'));
     assert.match(chipTxt.textContent, /snap 3d ago/);
     assert.match(chipTxt.textContent, /curate 10d ago/);
 
-    const ny = dom.document.getElementById('r')?.querySelector('.needs-you');
-    assert.ok(ny, 'Needs-you card rendered for stale runs');
-    const nyTexts = ny.querySelectorAll('.needs-you-text').map(n => n.textContent).join(' | ');
-    assert.match(nyTexts, /Audit snapshot is 3d old/);
-    assert.match(nyTexts, /Background curate is 10d old/);
-    const runBtns = ny.querySelectorAll('.needs-you-run');
-    assert.equal(runBtns.length, 2);
+    const grid = dom.document.getElementById('r')?.querySelector('.mon-grid');
+    assert.ok(grid, 'Dashboard grid rendered');
+    assert.match(grid.innerHTML, /id="p-ov-needs"/);
+    assert.match(grid.innerHTML, /Audit snapshot is \d+d old/);
+    assert.match(grid.innerHTML, /Background curate is \d+d old/);
+    assert.match(grid.innerHTML, /bank audit snapshot --due/);
+    assert.match(grid.innerHTML, /data-run-kind="snapshot"/);
+    assert.match(grid.innerHTML, /data-run-kind="curate"/);
 
     const runRes = await fetch(`${base}/api/run-bg?kind=curate`, { method: 'POST', headers: { 'x-bank': '1' } });
     assert.equal(runRes.status, 409);
@@ -4009,15 +3856,6 @@ test('api & ui: freshness chip, Needs-you card, and POST /api/run-bg', async () 
     assert.equal(body.skipped, true);
     assert.ok(typeof body.reason === 'string' && body.reason.length > 0);
     assert.ok(typeof body.message === 'string' && body.message.length > 0);
-
-    const curateBtn = /** @type {any} */ (runBtns.find(b => b.getAttribute('data-run-kind') === 'curate'));
-    assert.ok(curateBtn);
-    await curateBtn.onclick();
-    assert.equal(curateBtn.disabled, false);
-    assert.equal(curateBtn.textContent, 'Run now');
-    assert.equal(chip.classList.contains('stale'), true);
-    const statusText = ny.querySelectorAll('.needs-you-status').map(n => n.textContent).join(' | ');
-    assert.match(statusText, new RegExp(body.message.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   } finally {
     await dom.dispose();
   }
@@ -4231,4 +4069,64 @@ test('serve: GET /api/live-curate returns live curate JSON for today and 7d wind
   assert.equal(r7d.status, 200);
   const d7d = await r7d.json();
   assert.equal(d7d.win, '7d');
+});
+
+test('ui: header #pj filters views, #l auto-collapses on dash/config, and #config toggles context', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'knowledge/alpha/a.md', '---\nsummary: Alpha note\ncreated: 2026-12-01\n---\n# Alpha\n');
+  put(bank, 'knowledge/beta/b.md', '---\nsummary: Beta note\ncreated: 2026-12-01\n---\n# Beta\n');
+  put(bank, 'work/alpha/backlog/lbf-1.md', '---\nkey: LBF-1\nstatus: todo\n---\n# LBF-1\n');
+  put(bank, 'work/beta/backlog/lbf-2.md', '---\nkey: LBF-2\nstatus: todo\n---\n# LBF-2\n');
+
+  const dom = createDom(INDEX_HTML, base);
+  try {
+    await dom.run();
+    await dom.settled();
+
+    const hdr = dom.document.getElementById('hdr');
+    const pj = dom.document.getElementById('pj');
+    assert.ok(hdr && pj);
+    assert.match(INDEX_HTML, /<header id=hdr>[\s\S]*<select id=pj[\s\S]*<\/header>/);
+    assert.equal(dom.document.getElementById('bar-filters')?.querySelectorAll('select').length, 1);
+
+    const side = dom.document.getElementById('l');
+    assert.ok(side?.classList.contains('collapsed'), '#l collapsed on Dashboard');
+
+    pj.value = 'alpha';
+    pj.oninput?.();
+    await dom.settled();
+    const saved = dom.localStorage.getItem('bank-ui-filters:' + bank);
+    assert.ok(saved && JSON.parse(saved).pj === 'alpha');
+
+    dom.location.hash = '#files';
+    await dom.settled();
+    assert.equal(side?.classList.contains('collapsed'), false);
+    const treeTxt = dom.document.getElementById('t')?.textAll() || '';
+    assert.match(treeTxt, /Alpha note/);
+    assert.doesNotMatch(treeTxt, /Beta note/);
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    const kbTxt = dom.document.getElementById('r')?.textAll() || '';
+    assert.match(kbTxt, /LBF-1/);
+    assert.doesNotMatch(kbTxt, /LBF-2/);
+
+    const cfgBtn = dom.document.getElementById('views')?.querySelector('button[data-view="config"]');
+    assert.ok(cfgBtn);
+    cfgBtn.onclick?.(/** @type {any} */ ({}));
+    await dom.settled();
+    assert.equal(dom.location.hash, '#config');
+    assert.ok(side?.classList.contains('collapsed'), '#l collapsed on Config');
+
+    const cards = dom.document.getElementById('r')?.querySelectorAll('.dash-card') || [];
+    assert.equal(cards.length, 2);
+    const sw = dom.document.getElementById('r')?.querySelector('button[role="switch"]');
+    assert.ok(sw);
+    await sw.onclick?.(/** @type {any} */ ({}));
+    await dom.settled();
+    const ctxAfter = await (await fetch(`${base}/api/context`)).json();
+    assert.ok(ctxAfter.off.includes('rules'));
+  } finally {
+    await dom.dispose();
+  }
 });

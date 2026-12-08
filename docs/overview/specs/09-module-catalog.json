@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "34931c264386a5b6018d8c463a63b9c37d2c5a02"
+      "revision": "bbd398d0bb10ffad88394e57a96aab8f376ff1b7"
     },
     "legend": {
       "entries": {
@@ -4197,12 +4197,31 @@
       ]
     },
     {
+      "id": "bin_feature_ui_views_config_mjs",
+      "type": "backend",
+      "label": "config.mjs",
+      "sublabel": "Bank UI config view: health check…",
+      "pos": [
+        492,
+        2390
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/ui/views/config.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_ui_views_dashboard_mjs",
       "type": "backend",
       "label": "dashboard.mjs",
-      "sublabel": "Bank UI dashboard shell, check…",
+      "sublabel": "Bank UI dashboard shell and screen…",
       "pos": [
-        492,
+        718,
         2390
       ],
       "size": [
@@ -4221,7 +4240,7 @@
       "label": "files.mjs",
       "sublabel": "Bank UI files tree and document…",
       "pos": [
-        718,
+        944,
         2390
       ],
       "size": [
@@ -4240,8 +4259,8 @@
       "label": "guards.mjs",
       "sublabel": "Bank UI guards view and data loader",
       "pos": [
-        944,
-        2390
+        40,
+        2440
       ],
       "size": [
         214,
@@ -4259,7 +4278,7 @@
       "label": "board.mjs",
       "sublabel": "Bank UI kanban board view, state…",
       "pos": [
-        40,
+        266,
         2440
       ],
       "size": [
@@ -4278,7 +4297,7 @@
       "label": "card.mjs",
       "sublabel": "Bank UI kanban board card element",
       "pos": [
-        266,
+        492,
         2440
       ],
       "size": [
@@ -4297,7 +4316,7 @@
       "label": "drawer.mjs",
       "sublabel": "Bank UI kanban item drawer and…",
       "pos": [
-        492,
+        718,
         2440
       ],
       "size": [
@@ -4316,7 +4335,7 @@
       "label": "sidebar.mjs",
       "sublabel": "Bank UI kanban right sidebar…",
       "pos": [
-        718,
+        944,
         2440
       ],
       "size": [
@@ -4335,8 +4354,8 @@
       "label": "worker-box.mjs",
       "sublabel": "Bank UI kanban worker-box and…",
       "pos": [
-        944,
-        2440
+        40,
+        2490
       ],
       "size": [
         214,
@@ -4354,7 +4373,7 @@
       "label": "live-bank.mjs",
       "sublabel": "Live Bank dashboard screen: bank…",
       "pos": [
-        40,
+        266,
         2490
       ],
       "size": [
@@ -4373,7 +4392,7 @@
       "label": "live-cost.mjs",
       "sublabel": "Live session cost dashboard screen",
       "pos": [
-        266,
+        492,
         2490
       ],
       "size": [
@@ -4392,7 +4411,7 @@
       "label": "live-curate.mjs",
       "sublabel": "Live Curate dashboard screen:…",
       "pos": [
-        492,
+        718,
         2490
       ],
       "size": [
@@ -4411,7 +4430,7 @@
       "label": "live-overview.mjs",
       "sublabel": "Live Overview dashboard screen:…",
       "pos": [
-        718,
+        944,
         2490
       ],
       "size": [
@@ -4430,8 +4449,8 @@
       "label": "live-quota.mjs",
       "sublabel": "Live account quota dashboard screen",
       "pos": [
-        944,
-        2490
+        40,
+        2540
       ],
       "size": [
         214,
@@ -4449,7 +4468,7 @@
       "label": "live-reliability.mjs",
       "sublabel": "Live reliability dashboard screen:…",
       "pos": [
-        40,
+        266,
         2540
       ],
       "size": [
@@ -4468,7 +4487,7 @@
       "label": "live-rules.mjs",
       "sublabel": "Live Rules dashboard screen: KPI…",
       "pos": [
-        266,
+        492,
         2540
       ],
       "size": [
@@ -4487,7 +4506,7 @@
       "label": "live-tasks.mjs",
       "sublabel": "Live Tasks dashboard screen: race…",
       "pos": [
-        492,
+        718,
         2540
       ],
       "size": [
@@ -4506,7 +4525,7 @@
       "label": "live-workers.mjs",
       "sublabel": "Live Workers dashboard screen:…",
       "pos": [
-        718,
+        944,
         2540
       ],
       "size": [
@@ -4525,8 +4544,8 @@
       "label": "trash.mjs",
       "sublabel": "Bank UI trash view renderer and…",
       "pos": [
-        944,
-        2540
+        40,
+        2590
       ],
       "size": [
         214,
@@ -4545,7 +4564,7 @@
       "sublabel": "Action ledger entity: the one…",
       "pos": [
         40,
-        2640
+        2690
       ],
       "size": [
         214,
@@ -4564,7 +4583,7 @@
       "sublabel": "agy hook entry: the one owner of…",
       "pos": [
         266,
-        2640
+        2690
       ],
       "size": [
         214,
@@ -4583,7 +4602,7 @@
       "sublabel": "Audit history entity: the one…",
       "pos": [
         492,
-        2640
+        2690
       ],
       "size": [
         214,
@@ -4602,7 +4621,7 @@
       "sublabel": "Audit kinds entity: the one owner…",
       "pos": [
         718,
-        2640
+        2690
       ],
       "size": [
         214,
@@ -4621,7 +4640,7 @@
       "sublabel": "Schema language for audit history…",
       "pos": [
         944,
-        2640
+        2690
       ],
       "size": [
         214,
@@ -4640,7 +4659,7 @@
       "sublabel": "owns backlog file layout (ADR…",
       "pos": [
         40,
-        2690
+        2740
       ],
       "size": [
         214,
@@ -4659,7 +4678,7 @@
       "sublabel": "Orca role-bot table, SOUL.md…",
       "pos": [
         266,
-        2690
+        2740
       ],
       "size": [
         214,
@@ -4678,7 +4697,7 @@
       "sublabel": "owns bank's .cache root…",
       "pos": [
         492,
-        2690
+        2740
       ],
       "size": [
         214,
@@ -4697,7 +4716,7 @@
       "sublabel": "Context switch entity: the one…",
       "pos": [
         718,
-        2690
+        2740
       ],
       "size": [
         214,
@@ -4716,7 +4735,7 @@
       "sublabel": "Curate apply.json entity: the one…",
       "pos": [
         944,
-        2690
+        2740
       ],
       "size": [
         214,
@@ -4735,7 +4754,7 @@
       "sublabel": "Dependency skill entity:…",
       "pos": [
         40,
-        2740
+        2790
       ],
       "size": [
         214,
@@ -4754,7 +4773,7 @@
       "sublabel": "File-history entity: path…",
       "pos": [
         266,
-        2740
+        2790
       ],
       "size": [
         214,
@@ -4773,7 +4792,7 @@
       "sublabel": "owns a curate run's…",
       "pos": [
         492,
-        2740
+        2790
       ],
       "size": [
         214,
@@ -4792,7 +4811,7 @@
       "sublabel": "Guard lint: the one owner of the…",
       "pos": [
         718,
-        2740
+        2790
       ],
       "size": [
         214,
@@ -4811,7 +4830,7 @@
       "sublabel": "Guard match prefilter: owns the…",
       "pos": [
         944,
-        2740
+        2790
       ],
       "size": [
         214,
@@ -4830,7 +4849,7 @@
       "sublabel": "Guard signal entity: the one owner…",
       "pos": [
         40,
-        2790
+        2840
       ],
       "size": [
         214,
@@ -4849,7 +4868,7 @@
       "sublabel": "Guard view entity: the one owner…",
       "pos": [
         266,
-        2790
+        2840
       ],
       "size": [
         214,
@@ -4868,7 +4887,7 @@
       "sublabel": "owns guards/<scope>/<id>/GUARD.md…",
       "pos": [
         492,
-        2790
+        2840
       ],
       "size": [
         214,
@@ -4887,7 +4906,7 @@
       "sublabel": "owns bank's layer table (rules,…",
       "pos": [
         718,
-        2790
+        2840
       ],
       "size": [
         214,
@@ -4906,7 +4925,7 @@
       "sublabel": "owns curate decision ledger (line…",
       "pos": [
         944,
-        2790
+        2840
       ],
       "size": [
         214,
@@ -4925,7 +4944,7 @@
       "sublabel": "Session log listing and state, one…",
       "pos": [
         40,
-        2840
+        2890
       ],
       "size": [
         214,
@@ -4944,7 +4963,7 @@
       "sublabel": "owns session log file format -…",
       "pos": [
         266,
-        2840
+        2890
       ],
       "size": [
         214,
@@ -4963,7 +4982,7 @@
       "sublabel": "owns knowledge/<scope>/<slug>.md…",
       "pos": [
         492,
-        2840
+        2890
       ],
       "size": [
         214,
@@ -4982,7 +5001,7 @@
       "sublabel": "owns project-name format…",
       "pos": [
         718,
-        2840
+        2890
       ],
       "size": [
         214,
@@ -5001,7 +5020,7 @@
       "sublabel": "owns prompts/pstack/models.md and…",
       "pos": [
         944,
-        2840
+        2890
       ],
       "size": [
         214,
@@ -5020,7 +5039,7 @@
       "sublabel": "owns Questions/Skipped/Settled…",
       "pos": [
         40,
-        2890
+        2940
       ],
       "size": [
         214,
@@ -5039,7 +5058,7 @@
       "sublabel": "Role map entity: the one owner of…",
       "pos": [
         266,
-        2890
+        2940
       ],
       "size": [
         214,
@@ -5058,7 +5077,7 @@
       "sublabel": "owns rules/<scope>/<slug>.md…",
       "pos": [
         492,
-        2890
+        2940
       ],
       "size": [
         214,
@@ -5077,7 +5096,7 @@
       "sublabel": "owns a curate run's status.json,…",
       "pos": [
         718,
-        2890
+        2940
       ],
       "size": [
         214,
@@ -5096,7 +5115,7 @@
       "sublabel": "owns a curate run's id format, its…",
       "pos": [
         944,
-        2890
+        2940
       ],
       "size": [
         214,
@@ -5115,7 +5134,7 @@
       "sublabel": "Session projects entity: the one…",
       "pos": [
         40,
-        2940
+        2990
       ],
       "size": [
         214,
@@ -5134,7 +5153,7 @@
       "sublabel": "owns learned skills…",
       "pos": [
         266,
-        2940
+        2990
       ],
       "size": [
         214,
@@ -5153,7 +5172,7 @@
       "sublabel": "owns log stub file format - name,…",
       "pos": [
         492,
-        2940
+        2990
       ],
       "size": [
         214,
@@ -5172,7 +5191,7 @@
       "sublabel": "Test result entity: owns…",
       "pos": [
         718,
-        2940
+        2990
       ],
       "size": [
         214,
@@ -5191,7 +5210,7 @@
       "sublabel": "Tool event entity: the one owner…",
       "pos": [
         944,
-        2940
+        2990
       ],
       "size": [
         214,
@@ -5210,7 +5229,7 @@
       "sublabel": "Detached background bank.mjs…",
       "pos": [
         40,
-        3040
+        3090
       ],
       "size": [
         214,
@@ -5229,7 +5248,7 @@
       "sublabel": "TTY color: styleText on a…",
       "pos": [
         266,
-        3040
+        3090
       ],
       "size": [
         214,
@@ -5248,7 +5267,7 @@
       "sublabel": "Infra: central config reader:…",
       "pos": [
         492,
-        3040
+        3090
       ],
       "size": [
         214,
@@ -5267,7 +5286,7 @@
       "sublabel": "Frontmatter parse/set shared by…",
       "pos": [
         718,
-        3040
+        3090
       ],
       "size": [
         214,
@@ -5286,7 +5305,7 @@
       "sublabel": "Infra: generic fs and text helpers",
       "pos": [
         40,
-        3090
+        3140
       ],
       "size": [
         214,
@@ -5305,7 +5324,7 @@
       "sublabel": "Infra: the one owner of spawning…",
       "pos": [
         266,
-        3090
+        3140
       ],
       "size": [
         214,
@@ -5324,7 +5343,7 @@
       "sublabel": "Infra: git wrappers and…",
       "pos": [
         492,
-        3090
+        3140
       ],
       "size": [
         214,
@@ -5343,7 +5362,7 @@
       "sublabel": "Help text formatter for top-level…",
       "pos": [
         718,
-        3090
+        3140
       ],
       "size": [
         214,
@@ -5362,7 +5381,7 @@
       "sublabel": "Hook output envelope: one owner of…",
       "pos": [
         40,
-        3140
+        3190
       ],
       "size": [
         214,
@@ -5381,7 +5400,7 @@
       "sublabel": "Atomic mkdir lock: the global…",
       "pos": [
         266,
-        3140
+        3190
       ],
       "size": [
         214,
@@ -5400,7 +5419,7 @@
       "sublabel": "Path of opencode's own SQLite…",
       "pos": [
         492,
-        3140
+        3190
       ],
       "size": [
         214,
@@ -5419,7 +5438,7 @@
       "sublabel": "Infra: the one owner of spawning…",
       "pos": [
         718,
-        3140
+        3190
       ],
       "size": [
         214,
@@ -5438,7 +5457,7 @@
       "sublabel": "Infra: bank and framework…",
       "pos": [
         40,
-        3190
+        3240
       ],
       "size": [
         214,
@@ -5457,7 +5476,7 @@
       "sublabel": "secret-scan regexes",
       "pos": [
         266,
-        3190
+        3240
       ],
       "size": [
         214,
@@ -5476,7 +5495,7 @@
       "sublabel": "Shell command, heredoc, and flag…",
       "pos": [
         492,
-        3190
+        3240
       ],
       "size": [
         214,
@@ -5495,7 +5514,7 @@
       "sublabel": "Local date formatting helpers",
       "pos": [
         718,
-        3190
+        3240
       ],
       "size": [
         214,
@@ -5514,7 +5533,7 @@
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
         40,
-        3240
+        3290
       ],
       "size": [
         214,
@@ -5533,7 +5552,7 @@
       "sublabel": "agy usage source: tokens, model,…",
       "pos": [
         968,
-        3040
+        3090
       ],
       "size": [
         214,
@@ -5552,7 +5571,7 @@
       "sublabel": "agy session source for the log…",
       "pos": [
         968,
-        3090
+        3140
       ],
       "size": [
         214,
@@ -5571,7 +5590,7 @@
       "sublabel": "Claude Code session source for the…",
       "pos": [
         968,
-        3140
+        3190
       ],
       "size": [
         214,
@@ -5590,7 +5609,7 @@
       "sublabel": "opencode usage source: cost,…",
       "pos": [
         968,
-        3190
+        3240
       ],
       "size": [
         214,
@@ -5609,7 +5628,7 @@
       "sublabel": "opencode session source for the…",
       "pos": [
         968,
-        3240
+        3290
       ],
       "size": [
         214,
@@ -5628,7 +5647,7 @@
       "sublabel": "Account quota source: reads agy…",
       "pos": [
         968,
-        3290
+        3340
       ],
       "size": [
         214,
@@ -5870,6 +5889,7 @@
         "bin_feature_ui_views_audit_rules_mjs",
         "bin_feature_ui_views_audit_tasks_mjs",
         "bin_feature_ui_views_audit_workers_mjs",
+        "bin_feature_ui_views_config_mjs",
         "bin_feature_ui_views_dashboard_mjs",
         "bin_feature_ui_views_files_mjs",
         "bin_feature_ui_views_guards_mjs",
@@ -6064,6 +6084,7 @@
         "bin_feature_ui_views_audit_rules_mjs",
         "bin_feature_ui_views_audit_tasks_mjs",
         "bin_feature_ui_views_audit_workers_mjs",
+        "bin_feature_ui_views_config_mjs",
         "bin_feature_ui_views_dashboard_mjs",
         "bin_feature_ui_views_files_mjs",
         "bin_feature_ui_views_guards_mjs",

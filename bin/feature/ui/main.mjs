@@ -2,13 +2,13 @@
 import { el } from './core/api.mjs';
 import { ui } from './core/state.mjs';
 import { sc } from './core/files.mjs';
-import { formatAge } from './core/time.mjs';
 import { freshnessState, freshnessChipText } from './core/dashboard.mjs';
 import { draw, buildRefs, show, init as initFiles } from './views/files.mjs';
 import { dash, init as initDash, setDashRoute, getDashState } from './views/dashboard.mjs';
-import { parseDashHash, formatDashHash } from './core/dashboard-shell.mjs';
+import { parseDashHash } from './core/dashboard-shell.mjs';
 import { openGuards, init as initGuards } from './views/guards.mjs';
 import { trashView, init as initTrash } from './views/trash.mjs';
+import { configView } from './views/config.mjs';
 import { kb } from './core/kanban-state.mjs';
 import { closeDrawer } from './views/kanban/drawer.mjs';
 import { kanbanView, restoreKanbanState, init as initBoard } from './views/kanban/board.mjs';
@@ -66,7 +66,6 @@ function applyTheme(t) {
 /** @type {{ text: string, isErr: boolean } | null} */
 let commitMsg = null;
 let committing = false;
-let lastLoadedAt = 0;
 /** @type {Promise<void> | null} */
 let loadInFlight = null;
 
@@ -81,7 +80,7 @@ let panelBank = null;
 /** @type {string | null} */
 let activeView = null;
 /** @param {string | null} v */
-const isAutoCollapseView = (v) => v === 'kanban' || v === 'trash';
+const isAutoCollapseView = (v) => v === 'kanban' || v === 'trash' || v === 'dash' || v === 'config';
 
 /** @param {boolean} c */
 function setSide(c) {
@@ -114,7 +113,7 @@ function restorePanelState() {
   }
   const l = $('l');
   if (l && l.style) l.style.width = panelState.width + 'px';
-  setSide(panelState.collapsed);
+  setSide(isAutoCollapseView(activeView) ? true : panelState.collapsed);
 }
 
 /** @param {string} view */
@@ -133,34 +132,29 @@ function setActiveView(view) {
   if (view !== 'kanban' && kb.drawerPath) closeDrawer();
 }
 
-function renderFreshness() {
-  const chipEl = $('freshness-chip');
-  const txt = $('freshness-text');
-  if (!chipEl || !txt) return;
-  const st = freshnessState(ui.S.freshness);
-  txt.textContent = freshnessChipText(st);
-  const stale = !!(st && st.staleKinds.length);
-  const running = !!(st && (st.snapshot.running || st.curate.running));
-  chipEl.classList.toggle('stale', stale);
-  chipEl.classList.toggle('running', !stale && running);
-  chipEl.title = stale
-    ? 'Missed background run — open Dashboard to run now.'
-    : 'Last audit snapshot and background curate run.';
-}
-
 function renderStatus() {
-  renderFreshness();
   const chipEl = $('status-chip');
   const txt = $('status-text');
   const cbtn = $('status-commit');
   if (!chipEl || !txt) return;
   const dirty = ui.S.dirty || 0;
-  const aheadTxt = ui.S.ahead == null ? 'no upstream' : `${ui.S.ahead} unpushed`;
-  const ageTxt = lastLoadedAt ? formatAge(Date.now() - lastLoadedAt) : '0s';
-  const baseTxt = `${dirty} uncommitted · ${aheadTxt} · updated ${ageTxt} ago`;
+  const ahead = ui.S.ahead;
+  const st = freshnessState(ui.S.freshness);
+  const freshTxt = freshnessChipText(st);
+  const stale = !!(st && st.staleKinds.length);
+  const running = !!(st && (st.snapshot.running || st.curate.running));
+  const parts = [];
+  if (dirty > 0) parts.push(`${dirty} uncommitted`);
+  if (ahead != null && ahead > 0) parts.push(`${ahead} unpushed`);
+  if (!parts.length) parts.push('clean');
+  const baseTxt = `${parts.join(' · ')} · ${freshTxt}`;
   txt.textContent = commitMsg ? `${commitMsg.text} · ${baseTxt}` : baseTxt;
-  chipEl.title = commitMsg ? commitMsg.text : 'Replaces Refresh, dirty and ahead badges. Auto-reloads on tab focus.';
-  chipEl.classList.toggle('dirty', dirty > 0 || (ui.S.ahead != null && ui.S.ahead > 0));
+  chipEl.title = commitMsg
+    ? commitMsg.text
+    : (stale ? 'Missed background run — open Dashboard to run now.' : 'Auto-reloads on tab focus.');
+  chipEl.classList.toggle('dirty', dirty > 0 || (ahead != null && ahead > 0));
+  chipEl.classList.toggle('stale', stale);
+  chipEl.classList.toggle('running', !stale && running);
   chipEl.classList.toggle('ok', !!(commitMsg && !commitMsg.isErr));
   chipEl.classList.toggle('err', !!(commitMsg && commitMsg.isErr));
   if (cbtn) cbtn.disabled = !dirty || committing;
@@ -320,7 +314,6 @@ async function load() {
         dir: path.startsWith('skills/') ? path.split('/').slice(0, 2).join('/') : raw.dirs[dir],
       });
     });
-    lastLoadedAt = Date.now();
     $('bpath').textContent = ui.S.bank || '';
     renderStatus();
     const tc = $('trash-cnt');
@@ -382,6 +375,7 @@ function hashFile() {
   if (p === 'guards') { ui.cur = null; setActiveView('guards'); draw(); openGuards(); }
   else if (p === 'kanban') { setActiveView('kanban'); ui.cur = null; draw(); kanbanView(); loadTab('kanban').catch(console.error); $('r').scrollTop = 0; }
   else if (p === 'trash') { ui.cur = null; setActiveView('trash'); draw(); trashView(); $('r').scrollTop = 0; }
+  else if (p === 'config') { ui.cur = null; setActiveView('config'); draw(); configView(); $('r').scrollTop = 0; }
   else if (p === 'files') {
     ui.cur = null;
     setActiveView('files');
@@ -413,8 +407,6 @@ function home() {
 window.onhashchange = hashFile;
 
 if ($('home')) $('home').onclick = home;
-if ($('freshness-chip')) $('freshness-chip').onclick = home;
-if ($('audit-btn')) $('audit-btn').onclick = () => { location.hash = '#' + formatDashHash('audit', 'overview'); };
 $('guide-btn').onclick = () => window.open('/guide/', '_blank', 'noopener');
 
 if ($('views')) {
@@ -431,6 +423,7 @@ if ($('views')) {
       else if (v === 'kanban') location.hash = '#kanban';
       else if (v === 'guards') location.hash = '#guards';
       else if (v === 'trash') location.hash = '#trash';
+      else if (v === 'config') location.hash = '#config';
     };
   }
 }
@@ -513,6 +506,7 @@ function syncView({ refreshDash = false } = {}) {
   draw();
   saveFilters();
   if (location.hash === '#kanban') kanbanView();
+  else if (refreshDash && location.hash === '#config') configView();
   else if (refreshDash && !ui.cur && parseDashHash(location.hash).isDash) dash();
 }
 $('s').onchange = () => syncView();
@@ -542,7 +536,7 @@ tabs.forEach((/** @type {HTMLElement} */ tab, /** @type {number} */ idx) => {
 });
 
 initFiles({ setActiveView, home, load });
-initDash({ selectKindTab, onRunStarted: () => { renderFreshness(); } });
+initDash({ onRunStarted: () => { renderStatus(); } });
 initGuards({ home });
 initTrash({ load });
 initBoard({ home, load, now: () => Date.now() });

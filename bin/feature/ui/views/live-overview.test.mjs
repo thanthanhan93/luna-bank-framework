@@ -94,6 +94,8 @@ test('live overview screen renders needs-you, since-you-last-looked, who-worked-
   const out = screen({ state: liveState(), drawQueue: queue });
 
   assert.match(out.html, /id="p-ov-needs"/);
+  assert.match(out.html, /bank audit snapshot --due/);
+  assert.match(out.html, /data-run-kind="snapshot"/);
   assert.match(out.html, /id="p-ov-since"/);
   assert.match(out.html, /id="p-ov-areas"/);
   assert.match(out.html, /id="p-ov-river"/);
@@ -129,4 +131,29 @@ test('live overview screen fetches /api/live-overview, /api/live-cost, and /api/
   assert.ok(calls.includes('/api/live-cost?win=7d'));
   assert.ok(calls.includes('/api/questions'));
   assert.equal(refreshed, 1);
+});
+
+test('live overview needs-you panel renders curate notice', () => {
+  resetLiveOverviewData();
+  const now = Date.parse('2026-12-08T14:00:00.000Z');
+  ui.S = {
+    bank: '/bank',
+    curate: '2 uncurated logs ready',
+    files: [],
+    trash: [],
+    kinds: ['work'],
+    freshness: {
+      snapshot: { lastAt: now - 1000, periodMs: 86400_000, running: false },
+      curate: { lastAt: now - 1000, periodMs: 86400_000, running: false },
+    },
+  };
+  setLiveOverviewData({
+    overviewData: { win: 'today', now, ledgerRows: [], dispatches: [], guardSignals: [], orcaErrors: [], curateRuns: [] },
+    costData: { now, missing: [], rows: [] },
+    questions: [],
+  }, 'today');
+  const screen = getScreen('live', 'overview');
+  assert.ok(screen);
+  const out = screen({ state: liveState(), drawQueue: [] });
+  assert.match(out.html, /2 uncurated logs ready/);
 });
