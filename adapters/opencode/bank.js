@@ -375,7 +375,10 @@ async function hookAfterTool(W) {
       const eventPayload = { ...base, tool_response: { text: tool_response, exit, status, is_error: isErr } };
       const runGuards = !isErr && hasContent && !(tool === 'Bash' && (typeof input.command !== 'string' || !input.command));
       if (!runGuards) {
-        await W.bank(e.sessionID, cwd, eventPayload, 'tool-event', '--cli', 'opencode');
+        await Promise.all([
+          W.bank(e.sessionID, cwd, eventPayload, 'tool-event', '--cli', 'opencode'),
+          isErr && tool === 'Bash' ? W.bank(e.sessionID, cwd, { ...base, hook_event_name: 'PostToolUseFailure', error: tool_response }, 'ledger-hook', '--cli', 'opencode') : '',
+        ]);
         return;
       }
       const payload = { ...base, tool_response };

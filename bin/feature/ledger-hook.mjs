@@ -1,4 +1,4 @@
-// Dispatch and outcome ledger hook (`bank ledger-hook`): records dispatch, unit:done, review and pr:open rows from canonical hook JSON and writes the role-map spawning marker on PreToolUse. Used by: bin/cmd/ledger-hook.mjs.
+// Dispatch and outcome ledger hook (`bank ledger-hook`): records dispatch (including failed worker launches from PostToolUseFailure), unit:done, review and pr:open rows from canonical hook JSON and writes the role-map spawning marker on PreToolUse. Used by: bin/cmd/ledger-hook.mjs.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
@@ -95,7 +95,9 @@ function responseText(resp) {
   return '';
 }
 
-/** @param {unknown} obj @returns {{ dispatchId: string, terminal: string | null } | null} */
+/** @typedef {{ dispatchId: string, terminal: string | null, failedStage?: string, lastError?: string }} StartEntry */
+
+/** @param {unknown} obj @returns {StartEntry | null} */
 function extractStartEntry(obj) {
   if (!obj || typeof obj !== 'object') return null;
   const rec = /** @type {Record<string, any>} */ (obj);
@@ -103,10 +105,15 @@ function extractStartEntry(obj) {
   const dispatchId = typeof r.dispatchId === 'string' ? r.dispatchId : (typeof r.dispatch_id === 'string' ? r.dispatch_id : null);
   if (!dispatchId) return null;
   const terminal = typeof r.terminal === 'string' ? r.terminal : null;
-  return { dispatchId, terminal };
+  return {
+    dispatchId,
+    terminal,
+    ...(typeof r.failedStage === 'string' ? { failedStage: r.failedStage } : {}),
+    ...(typeof r.lastError === 'string' ? { lastError: r.lastError } : {}),
+  };
 }
 
-/** @param {unknown} resp @returns {Array<{ dispatchId: string, terminal: string | null }>} */
+/** @param {unknown} resp @returns {StartEntry[]} */
 function parseOrcaWorkerStartOutputs(resp) {
   const direct = extractStartEntry(resp);
   if (direct) return [direct];
@@ -116,7 +123,7 @@ function parseOrcaWorkerStartOutputs(resp) {
     const parsed = extractStartEntry(JSON.parse(text));
     if (parsed) return [parsed];
   } catch {}
-  /** @type {Array<{ dispatchId: string, terminal: string | null }>} */
+  /** @type {StartEntry[]} */
   const out = [];
   const seen = new Set();
   for (const line of text.split(/\r?\n/)) {
@@ -279,8 +286,16 @@ function recoverDispatches(wtPath, proj, bank, env) {
   return [];
 }
 
-/** @param {{ tokens: string[], heredocIdx: number, op?: string }} seg @param {{ heredocIdx: number } | null} prevSeg @param {string[]} heredocs @param {Record<string, any>} event @param {HookCtx} ctx @param {Array<{ dispatchId: string, terminal: string | null }>} dispatches */
-function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, cli }, dispatches) {
+/** Failure text of a failed worker-start: `error: start_failed: <stage>: <message>` when the JSON receipt lacks the fields.
+ * @param {unknown} resp @returns {{ failedStage?: string, lastError?: string }} */
+function startFailureFromText(resp) {
+  const m = responseText(resp).match(/^error: start_failed: (?:([a-z_]+): )?(.+)$/m);
+  if (!m) return {};
+  return { ...(m[1] ? { failedStage: m[1] } : {}), lastError: m[2].trim() };
+}
+
+/** @param {{ tokens: string[], heredocIdx: number, op?: string }} seg @param {{ heredocIdx: number } | null} prevSeg @param {string[]} heredocs @param {Record<string, any>} event @param {HookCtx} ctx @param {StartEntry[]} dispatches @param {boolean} [failed] a failed launch: dedupe by dispatch id, never recover an id from worker-list */
+function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, cli }, dispatches, failed = false) {
   const { tokens } = seg;
   if (!dispatches.length && (hasFlag(tokens, '--help') || hasFlag(tokens, '--dry-run') || !readFlag(tokens, '--worktree'))) return;
   const rawAgent = readFlag(tokens, '--agent');
@@ -307,13 +322,21 @@ function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, 
   const targetDir = wtPath && existsSync(wtPath) ? wtPath : cwd;
   const br = branch(targetDir) || undefined;
   const proj = project(targetDir);
-  if (!dispatches.length) dispatches = recoverDispatches(wtPath, proj, bank, env);
+  if (!dispatches.length && !failed) dispatches = recoverDispatches(wtPath, proj, bank, env);
   if (!dispatches.length) return;
+  /** @type {Set<string>} */
+  const recordedIds = new Set();
+  if (failed) {
+    for (const row of readActions({ project: proj, bank })) {
+      if (row.action === 'dispatch' && row.meta?.dispatch_id) recordedIds.add(row.meta.dispatch_id);
+    }
+  }
   const baseItem = dispatchItem(proj, bank, br || '', cwd, specText);
   const needItemSpec = !baseItem && Boolean((specFile && specFile !== '-' && !specText) || specText.includes('$'));
   /** @type {Map<string, { terminal: string | null, spec: string }>} */
   const taskCache = new Map();
-  for (const { dispatchId, terminal: parsedTerminal } of dispatches) {
+  for (const { dispatchId, terminal: parsedTerminal, failedStage, lastError } of dispatches) {
+    if (failed && recordedIds.has(dispatchId)) continue;
     let role = baseRole;
     let terminal = parsedTerminal;
     let item = baseItem;
@@ -327,11 +350,11 @@ function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, 
       if (!terminal && looked.terminal) terminal = looked.terminal;
     }
     const knownRole = Boolean(roleMode(role));
-    if (knownRole && !terminal) terminal = lookupOrcaWorker(dispatchId, env, { needSpec: false, taskCache }).terminal;
-    if (knownRole && terminal && isValidHandle(terminal)) {
+    if (!failed && knownRole && !terminal) terminal = lookupOrcaWorker(dispatchId, env, { needSpec: false, taskCache }).terminal;
+    if (!failed && knownRole && terminal && isValidHandle(terminal)) {
       try { writeRoleEntry(terminal, role, { bank, ...(item ? { item } : {}) }); } catch {}
     }
-    const detail = `via=orca role=${role} cli=${targetCli} model=${model || '-'} effort=${effort || '-'} dispatch=${dispatchId}`;
+    const detail = `via=orca role=${role} cli=${targetCli} model=${model || '-'} effort=${effort || '-'} dispatch=${dispatchId}${failed ? ` status=failed stage=${failedStage || '-'}` : ''}`;
     appendAction(
       {
         action: 'dispatch',
@@ -343,7 +366,10 @@ function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, 
         ...(br ? { branch: br } : {}),
         ...(item ? { item } : {}),
         detail,
-        meta: { via: 'orca', target_cli: targetCli, model, effort, child_session: null, dispatch_id: dispatchId, terminal },
+        meta: {
+          via: 'orca', target_cli: targetCli, model, effort, child_session: null, dispatch_id: dispatchId, terminal,
+          ...(failed ? { failed: true, failed_stage: failedStage || null, last_error: lastError || null } : {}),
+        },
       },
       { bank, cwd: targetDir, env },
     );
@@ -598,6 +624,19 @@ export function processLedgerHook(event, { cli: cliArg, bank = BANK, env = proce
       }
       return;
     }
+    return;
+  }
+  if (hook === 'PostToolUseFailure') {
+    if (event.tool_name !== 'Bash') return;
+    const cmd = String(/** @type {{ command?: unknown } | undefined} */ (event.tool_input)?.command ?? '');
+    const { normalized, heredocs } = normalizeBashSegments(cmd);
+    const starts = normalized.filter(s => s.tokens[0] === 'orca' && s.tokens[1] === 'orchestration' && s.tokens[2] === 'worker-start');
+    if (starts.length !== 1) return;
+    const resp = event.error ?? event.tool_response;
+    const fromText = startFailureFromText(resp);
+    const entries = parseOrcaWorkerStartOutputs(resp).map(e => ({ ...fromText, ...e }));
+    const i = normalized.indexOf(starts[0]);
+    handleOrcaWorkerStart(starts[0], i > 0 ? normalized[i - 1] : null, heredocs, event, { bank, cwd, env, cli }, entries, true);
     return;
   }
   if (hook === 'SubagentStart') return handleSubagentStart(event, { bank, cwd, env, cli });

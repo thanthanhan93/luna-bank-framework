@@ -975,3 +975,66 @@ test('parseReportFields and review rows count findings_by_kind including other w
     assert.deepEqual(rev.meta.findings_by_kind, { spec: 1, 'silent-failure': 1, other: 2, docs: 1 });
   }
 });
+
+const FAILED_RECEIPT = '{"ok":false,"result":{"dispatchId":"ctx_fail1","taskId":"task_f","runId":"run_f","state":"failed","agent":"antigravity","model":"gemini-4-neon-high","mode":"terminal","failedStage":"terminal_create","lastError":"The native Antigravity account changed."}}';
+
+/** @param {string} repo @param {string} wt @param {string} error */
+function failureEvent(repo, wt, error) {
+  return {
+    hook_event_name: 'PostToolUseFailure',
+    session_id: 'disp-fail-1',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration worker-start --agent antigravity --model gemini-4-neon-high --worktree path:${wt} --spec "Read prompts/agents/implementer.md" --json` },
+    error,
+  };
+}
+
+test('failed worker-start records one failed dispatch row keyed by dispatch id, repeated events add none, no retry needed', (t) => {
+  const { repo, wt, proj, bank, env } = makeSandbox(t);
+  const ev = failureEvent(repo, wt, `Exit code 1\n${FAILED_RECEIPT}\nerror: start_failed: terminal_create: The native Antigravity account changed.`);
+  assert.equal(runHook('claude', ev, { cwd: repo, env }).status, 0);
+  assert.equal(runHook('claude', ev, { cwd: repo, env }).status, 0);
+  const rows = readActions({ project: proj, bank }).filter(x => x.action === 'dispatch');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].role, 'implementer');
+  assert.equal(rows[0].cli, 'agy');
+  assert.equal(rows[0].meta.target_cli, 'agy');
+  assert.equal(rows[0].meta.model, 'gemini-4-neon-high');
+  assert.equal(rows[0].meta.dispatch_id, 'ctx_fail1');
+  assert.equal(rows[0].meta.failed, true);
+  assert.equal(rows[0].meta.failed_stage, 'terminal_create');
+  assert.equal(rows[0].meta.last_error, 'The native Antigravity account changed.');
+});
+
+test('failed worker-start without a dispatch id writes nothing and never recovers an id from worker-list', (t) => {
+  const { root, repo, wt, proj, bank, env } = makeSandbox(t);
+  const binDir = join(root, 'fake-bin-fail');
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(join(binDir, 'orca'), `#!/bin/sh
+printf '{"ok":true,"result":{"workers":[{"dispatchId":"ctx_live","state":"ready","workspace":"w::${wt}"}]}}\\n'
+`, { mode: 0o755 });
+  const ev = failureEvent(repo, wt, 'Exit code 1\n{"ok":false,"error":{"code":"selector_not_found"}}\nerror: selector_not_found: No workspace matches');
+  assert.equal(runHook('claude', ev, { cwd: repo, env: { ...env, PATH: `${binDir}:${process.env.PATH}` } }).status, 0);
+  assert.equal(readActions({ project: proj, bank }).filter(x => x.action === 'dispatch').length, 0);
+});
+
+test('failed worker-start does not duplicate a dispatch row already written on success, and non-worker-start failures are ignored', (t) => {
+  const { repo, wt, proj, bank, env } = makeSandbox(t);
+  const okEv = {
+    hook_event_name: 'PostToolUse',
+    session_id: 'disp-ok-1',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration worker-start --agent claude --model sonnet --worktree path:${wt} --spec "Read prompts/agents/implementer.md" --json` },
+    tool_response: '{"ok":true,"result":{"dispatchId":"ctx_ok1","terminal":"term_ok1","state":"ready"}}',
+  };
+  assert.equal(runHook('claude', okEv, { cwd: repo, env }).status, 0);
+  const ok = readActions({ project: proj, bank }).filter(x => x.action === 'dispatch');
+  assert.equal(ok.length, 1);
+  assert.equal(ok[0].meta.failed, undefined);
+  const dup = failureEvent(repo, wt, '{"ok":false,"result":{"dispatchId":"ctx_ok1","state":"failed","failedStage":"agent_readiness"}}');
+  runHook('claude', dup, { cwd: repo, env });
+  runHook('claude', { ...dup, tool_input: { command: 'ls /nope' }, error: 'Exit code 2' }, { cwd: repo, env });
+  assert.equal(readActions({ project: proj, bank }).filter(x => x.action === 'dispatch').length, 1);
+});
