@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "d595f71c9bb8149d7f1824ee5e4d03cae1afcb23"
+      "revision": "d2c329ce9f63fef58d2595d18c1f6762168f4168"
     },
     "legend": {
       "entries": {
@@ -4254,12 +4254,31 @@
       ]
     },
     {
+      "id": "bin_feature_ui_views_config_mjs",
+      "type": "backend",
+      "label": "config.mjs",
+      "sublabel": "Bank UI config view: health check…",
+      "pos": [
+        40,
+        2440
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/ui/views/config.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_ui_views_dashboard_mjs",
       "type": "backend",
       "label": "dashboard.mjs",
-      "sublabel": "Bank UI dashboard shell, check…",
+      "sublabel": "Bank UI dashboard shell and screen…",
       "pos": [
-        40,
+        266,
         2440
       ],
       "size": [
@@ -4278,7 +4297,7 @@
       "label": "files.mjs",
       "sublabel": "Bank UI files tree and document…",
       "pos": [
-        266,
+        492,
         2440
       ],
       "size": [
@@ -4297,7 +4316,7 @@
       "label": "guards.mjs",
       "sublabel": "Bank UI guards view and data loader",
       "pos": [
-        492,
+        718,
         2440
       ],
       "size": [
@@ -4316,7 +4335,7 @@
       "label": "board.mjs",
       "sublabel": "Bank UI kanban board view, state…",
       "pos": [
-        718,
+        944,
         2440
       ],
       "size": [
@@ -4335,8 +4354,8 @@
       "label": "card.mjs",
       "sublabel": "Bank UI kanban board card element",
       "pos": [
-        944,
-        2440
+        40,
+        2490
       ],
       "size": [
         214,
@@ -4354,7 +4373,7 @@
       "label": "drawer.mjs",
       "sublabel": "Bank UI kanban item drawer and…",
       "pos": [
-        40,
+        266,
         2490
       ],
       "size": [
@@ -4373,7 +4392,7 @@
       "label": "sidebar.mjs",
       "sublabel": "Bank UI kanban right sidebar…",
       "pos": [
-        266,
+        492,
         2490
       ],
       "size": [
@@ -4392,7 +4411,7 @@
       "label": "worker-box.mjs",
       "sublabel": "Bank UI kanban worker-box and…",
       "pos": [
-        492,
+        718,
         2490
       ],
       "size": [
@@ -4411,7 +4430,7 @@
       "label": "live-bank.mjs",
       "sublabel": "Live Bank dashboard screen: bank…",
       "pos": [
-        718,
+        944,
         2490
       ],
       "size": [
@@ -4430,8 +4449,8 @@
       "label": "live-cost.mjs",
       "sublabel": "Live session cost dashboard screen",
       "pos": [
-        944,
-        2490
+        40,
+        2540
       ],
       "size": [
         214,
@@ -4449,7 +4468,7 @@
       "label": "live-curate.mjs",
       "sublabel": "Live Curate dashboard screen:…",
       "pos": [
-        40,
+        266,
         2540
       ],
       "size": [
@@ -4468,7 +4487,7 @@
       "label": "live-overview.mjs",
       "sublabel": "Live Overview dashboard screen:…",
       "pos": [
-        266,
+        492,
         2540
       ],
       "size": [
@@ -4487,7 +4506,7 @@
       "label": "live-quota.mjs",
       "sublabel": "Live account quota dashboard screen",
       "pos": [
-        492,
+        718,
         2540
       ],
       "size": [
@@ -4506,7 +4525,7 @@
       "label": "live-reliability.mjs",
       "sublabel": "Live reliability dashboard screen:…",
       "pos": [
-        718,
+        944,
         2540
       ],
       "size": [
@@ -4525,8 +4544,8 @@
       "label": "live-rules.mjs",
       "sublabel": "Live Rules dashboard screen: KPI…",
       "pos": [
-        944,
-        2540
+        40,
+        2590
       ],
       "size": [
         214,
@@ -4544,7 +4563,7 @@
       "label": "live-tasks.mjs",
       "sublabel": "Live Tasks dashboard screen: race…",
       "pos": [
-        40,
+        266,
         2590
       ],
       "size": [
@@ -4563,7 +4582,7 @@
       "label": "live-workers.mjs",
       "sublabel": "Live Workers dashboard screen:…",
       "pos": [
-        266,
+        492,
         2590
       ],
       "size": [
@@ -4582,7 +4601,7 @@
       "label": "trash.mjs",
       "sublabel": "Bank UI trash view renderer and…",
       "pos": [
-        492,
+        718,
         2590
       ],
       "size": [
@@ -5930,6 +5949,7 @@
         "bin_feature_ui_views_audit_rules_mjs",
         "bin_feature_ui_views_audit_tasks_mjs",
         "bin_feature_ui_views_audit_workers_mjs",
+        "bin_feature_ui_views_config_mjs",
         "bin_feature_ui_views_dashboard_mjs",
         "bin_feature_ui_views_files_mjs",
         "bin_feature_ui_views_guards_mjs",
@@ -6127,6 +6147,7 @@
         "bin_feature_ui_views_audit_rules_mjs",
         "bin_feature_ui_views_audit_tasks_mjs",
         "bin_feature_ui_views_audit_workers_mjs",
+        "bin_feature_ui_views_config_mjs",
         "bin_feature_ui_views_dashboard_mjs",
         "bin_feature_ui_views_files_mjs",
         "bin_feature_ui_views_guards_mjs",

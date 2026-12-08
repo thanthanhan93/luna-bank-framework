@@ -61,6 +61,7 @@ function bucketIndex(ms, b) {
  * @param {{
  *   files: any[],
  *   freshness: any,
+ *   curate?: string,
  *   tasksShaped: ReturnType<typeof shapeLiveTasks>,
  *   questions: any[],
  *   guardSignals: any[],
@@ -68,15 +69,19 @@ function bucketIndex(ms, b) {
  *   now: number,
  * }} opts
  */
-function buildNeedsYou({ files, freshness, tasksShaped, questions, guardSignals, pjv, now }) {
-  /** @type {Array<{ lv: 'act' | 'watch', kind: string, msg: string, to: string, ageM: number }>} */
+function buildNeedsYou({ files, freshness, curate = '', tasksShaped, questions, guardSignals, pjv, now }) {
+  /** @type {Array<{ lv: 'act' | 'watch', kind: string, msg: string, to: string, ageM: number, command?: string, runKind?: 'snapshot' | 'curate' }>} */
   const needs = [];
 
   const fr = freshnessState(freshness, now);
   for (const line of needsYouLines(fr)) {
     const entry = line.kind === 'snapshot' ? fr?.snapshot : fr?.curate;
     const ageM = entry?.ageMs != null ? Math.round(entry.ageMs / 60_000) : 60;
-    needs.push({ lv: 'act', kind: 'Background run', msg: line.text, to: 'bank', ageM });
+    needs.push({ lv: 'act', kind: 'Background run', msg: line.text, to: 'bank', ageM, command: line.command, runKind: line.kind });
+  }
+
+  if (curate) {
+    needs.push({ lv: 'watch', kind: 'Curate notice', msg: curate, to: 'curate', ageM: 0 });
   }
 
   const liveFiles = files.filter((f) => (!pjv || sc(f) === pjv) && (f.status === 'running' || f.status === 'review'));
@@ -309,6 +314,7 @@ function buildAreas({ b, river, ledgerRows, guardSignals, orcaErrors, curateRuns
  * @param {{
  *   files?: any[],
  *   freshness?: any,
+ *   curate?: string,
  *   dirty?: number,
  *   ahead?: number | null,
  *   overviewData?: any,
@@ -323,6 +329,7 @@ function buildAreas({ b, river, ledgerRows, guardSignals, orcaErrors, curateRuns
 export function shapeLiveOverview({
   files = [],
   freshness = null,
+  curate = '',
   dirty = 0,
   ahead = null,
   overviewData = null,
@@ -347,7 +354,7 @@ export function shapeLiveOverview({
 
   const taskWin = win === '7d' ? '7d' : 'today';
   const tasksShaped = shapeLiveTasks({ files, apiData: overviewData, win: taskWin, pjv, now });
-  const needs = buildNeedsYou({ files, freshness, tasksShaped, questions, guardSignals, pjv, now });
+  const needs = buildNeedsYou({ files, freshness, curate, tasksShaped, questions, guardSignals, pjv, now });
   const since = buildSince({
     ledgerRows,
     dispatches,
