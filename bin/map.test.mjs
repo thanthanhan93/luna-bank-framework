@@ -860,7 +860,7 @@ const SWALLOW_ALLOWLIST = new Map([
   ]],
   ['bin/infra/gh.mjs', [{ pattern: /execFileSync\('gh'/, why: 'ephemeral gh CLI stdout probe' }]],
   ['bin/infra/lock.mjs', [{ pattern: /renameSync\(lock, moved\)/, why: 'stale-lock steal race where another process won the rename' }]],
-  ['tools/reconcile-session-cost.mjs', [
+  ['tools/reconcile-session-cost/reconcile-session-cost.mjs', [
     { pattern: /readFileSync\(file, 'utf8'\)/, why: 'missing/unreadable transcript file or partial JSONL line skip' },
     { pattern: /urisJson/, why: 'SQLite workspace URI JSON parse with empty fallback' },
     { pattern: /agy_price_table/, why: 'config JSON parse falling back to empty table' },
@@ -870,11 +870,11 @@ const SWALLOW_ALLOWLIST = new Map([
     { pattern: /out\.push\(JSON\.parse\(l\)\)/, why: 'partial/corrupt JSONL line skip' },
     { pattern: /readFileSync\(m, 'utf8'\)/, why: 'optional .meta.json sidecar probe' },
   ]],
-  ['tools/session-audit.mjs', [
+  ['tools/session-audit/session-audit.mjs', [
     { pattern: /out\.push\(JSON\.parse\(l\)\)/, why: 'partial/corrupt JSONL line skip' },
     { pattern: /\.meta\.json/, why: 'optional .meta.json sidecar probe' },
   ]],
-  ['tools/test-run.mjs', [{ pattern: /lockPath\(lockDir, 'cwd'\)/, why: 'best-effort diagnostic cwd breadcrumb in test lock dir' }]],
+  ['tools/test-run/test-run.mjs', [{ pattern: /lockPath\(lockDir, 'cwd'\)/, why: 'best-effort diagnostic cwd breadcrumb in test lock dir' }]],
   ['adapters/agy/bank.mjs', [
     { pattern: /USER_INPUT/, why: 'hook fail-open transcript line JSON parse' },
     { pattern: /const parse = s =>/, why: 'hook fail-open CLI stdout JSON parse' },
