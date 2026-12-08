@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { markWorkerSession } from '../entity/role-map.mjs';
+import { today } from '../infra/time.mjs';
 import { createLiveCostReader } from './live-session-cost.mjs';
 
 /** @param {string} dir @param {string} branch */
@@ -122,6 +123,75 @@ test('createLiveCostReader reads claude, opencode, agy incrementally with attrib
     assert.ok(cl3);
     assert.equal(cl3.tokens.out, 50 + 150);
     assert.equal(cl3.tokens.total, 180 + 380);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('createLiveCostReader resolves items from removed and live worktrees while keeping claims and unassigned paths', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'live-cost-wt-'));
+  try {
+    const now = new Date().setHours(12, 0, 0, 0);
+    const doneDate = today(new Date(now));
+    const ts = new Date(now - 60 * 1000).toISOString();
+    const bank = join(root, 'bank');
+    const repo = join(root, 'my-proj');
+    initGitRepo(repo, 'main');
+
+    const backlogDir = join(bank, 'work', 'my-proj', 'backlog');
+    const doneDir = join(backlogDir, 'done');
+    mkdirSync(doneDir, { recursive: true });
+    writeFileSync(join(backlogDir, 'lbf-140-some-title.md'), '# LBF-140\n');
+    writeFileSync(join(backlogDir, 'lbf-142-claimed.md'), '# LBF-142\n');
+    writeFileSync(join(backlogDir, 'lbf-142-claimed.claim'), 'feat-claimed\n');
+    writeFileSync(join(backlogDir, 'old-key-item.md'), '---\nkey: LBF-143\n---\n# Old Key\n');
+    writeFileSync(join(doneDir, `lbf-141-other-${doneDate}.md`), '# LBF-141\n');
+
+    const claimedWt = join(repo, '.worktrees', 'lbf-140-some-title');
+    execFileSync('git', ['worktree', 'add', '-b', 'feat-claimed', claimedWt], { cwd: repo, stdio: 'ignore' });
+    const branchWt = join(repo, '.worktrees', 'scratch-wt');
+    execFileSync('git', ['worktree', 'add', '-b', 'lbf-141', branchWt], { cwd: repo, stdio: 'ignore' });
+
+    const claudeRoot = join(root, 'claude-projects');
+    const claudeProj = join(claudeRoot, 'proj-wt');
+    mkdirSync(claudeProj, { recursive: true });
+    /** @param {string} sid @param {string} cwd */
+    const addSession = (sid, cwd) => {
+      markWorkerSession(sid, bank, 'implementer');
+      writeFileSync(join(claudeProj, `${sid}.jsonl`), [
+        JSON.stringify({ type: 'user', sessionId: sid, cwd, timestamp: ts, message: { content: 'hi' } }),
+        JSON.stringify({ type: 'assistant', sessionId: sid, cwd, timestamp: ts, message: { id: `${sid}-m1`, model: 'claude-sonnet-4-5', usage: { input_tokens: 10, output_tokens: 5 } } }),
+      ].join('\n') + '\n');
+    };
+
+    addSession('s-open', join(repo, '.worktrees', 'lbf-140'));
+    addSession('s-upper', join(repo, '.worktrees', 'LBF-143'));
+    addSession('s-done', join(repo, '.worktrees', 'lbf-141'));
+    addSession('s-boundary', join(repo, '.worktrees', 'lbf-14'));
+    addSession('s-main', repo);
+    addSession('s-claimed', claimedWt);
+    addSession('s-branch', branchWt);
+
+    const reader = createLiveCostReader();
+    const res = await reader.read({
+      bank,
+      win: 'today',
+      now,
+      claudeRoot,
+      routerDb: join(root, 'no-router.sqlite'),
+      opencodeDb: join(root, 'no-opencode.db'),
+      agyDir: join(root, 'no-agy'),
+      runningWindowMs: 900000,
+    });
+    const bySession = new Map(res.rows.map((r) => [r.session, r.item]));
+
+    assert.equal(bySession.get('s-open'), 'lbf-140-some-title');
+    assert.equal(bySession.get('s-upper'), 'old-key-item');
+    assert.equal(bySession.get('s-done'), 'lbf-141-other');
+    assert.equal(bySession.get('s-boundary'), 'unassigned');
+    assert.equal(bySession.get('s-main'), 'unassigned');
+    assert.equal(bySession.get('s-claimed'), 'lbf-142-claimed');
+    assert.equal(bySession.get('s-branch'), 'lbf-141-other');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
