@@ -13,6 +13,7 @@ import { buildIdleWorkers, hm } from './live-tasks.mjs';
  *   role: string,
  *   cli: string,
  *   session?: string,
+ *   childSession?: string,
  *   actor?: string,
  *   detail?: string,
  *   via?: string,
@@ -24,10 +25,19 @@ import { buildIdleWorkers, hm } from './live-tasks.mjs';
  */
 /**
  * @typedef {{
+ *   session: string,
+ *   cli: string,
+ *   tokens: number,
+ *   compactions: number,
+ * }} ContextFillRow
+ */
+/**
+ * @typedef {{
  *   win: string,
  *   now: number,
  *   idleMs: number,
  *   dispatches: WorkerDispatchRow[],
+ *   contextFill?: ContextFillRow[],
  * }} LiveWorkersPayload
  */
 /**
@@ -53,6 +63,7 @@ import { buildIdleWorkers, hm } from './live-tasks.mjs';
  *   cli: string,
  *   label: string,
  *   runs: GanttSession[],
+ *   fill: { tokens: number, compactions: number } | null,
  * }} GanttRow
  */
 
@@ -164,6 +175,9 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
   /** @type {Array<{ id: string, cli: string, role: string, item: string, lastSign: string, ageH: number, ms: number }>} */
   const silentExits = [];
 
+  /** @type {Map<string, string>} */
+  const childSessionById = new Map();
+
   for (const d of dispatches) {
     const startMs = Date.parse(d.t);
     if (!Number.isFinite(startMs)) continue;
@@ -174,6 +188,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
     const finished = Number.isFinite(doneMs) && doneMs >= startMs;
     const orcaState = String(d.orcaState || '');
     const id = d.dispatchId || d.session || `${d.item}-${d.t}`;
+    if (d.childSession) childSessionById.set(id, d.childSession);
     const isAliveWorker = sessionMap.get(id)?.state === 'live';
     const running = isAliveWorker || (!finished && !TERMINAL_ORCA_STATES.has(orcaState) && (now - startMs) < idleMs);
     const cli = normalizeCli(d.cli);
@@ -249,6 +264,14 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
     if (list) list.push(s);
     else rowMap.set(k, [s]);
   }
+  /** @type {Map<string, { tokens: number, compactions: number }>} */
+  const fillBySession = new Map();
+  for (const f of Array.isArray(apiData?.contextFill) ? apiData.contextFill : []) {
+    if (f && typeof f.session === 'string' && typeof f.tokens === 'number') {
+      fillBySession.set(f.session, { tokens: f.tokens, compactions: Number(f.compactions || 0) });
+    }
+  }
+
   /** @type {GanttRow[]} */
   const ganttRows = [...rowMap.values()].map((runs) => {
     const first = runs[0];
@@ -265,6 +288,13 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
           : `${hm(minDur)}–${hm(maxDur)} each`;
     }
     const rolePart = runs.length > 1 ? `${first.role} ×${runs.length}` : first.role;
+    /** @type {{ tokens: number, compactions: number } | null} */
+    let fill = null;
+    for (let i = runs.length - 1; i >= 0; i--) {
+      const cSid = childSessionById.get(runs[i].id);
+      const found = cSid ? fillBySession.get(cSid) : undefined;
+      if (found) { fill = found; break; }
+    }
     return {
       item: first.item,
       itemTitle: first.itemTitle,
@@ -272,6 +302,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
       cli: first.cli,
       label: `${rolePart} · ${first.cli} · ${durText}`,
       runs,
+      fill,
     };
   });
 

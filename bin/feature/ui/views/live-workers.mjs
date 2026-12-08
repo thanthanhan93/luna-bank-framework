@@ -1,7 +1,7 @@
 // Live Workers dashboard screen: session Gantt, CLI liveness, silent exits, idle worker age, and account quota. Used by: bin/feature/ui/views/dashboard.mjs.
 import { esc } from '../core/api.mjs';
 import { ui } from '../core/state.mjs';
-import { kpiStrip, panel, scrollBox, legend, cliLegend, cliC, gapTag, stb, ST, F } from '../core/charts.mjs';
+import { kpiStrip, panel, scrollBox, legend, cliLegend, cliC, stb, ST, F } from '../core/charts.mjs';
 import { vsPreviousLabel, registerScreen } from '../core/dashboard-shell.mjs';
 import { hm } from '../core/live-tasks.mjs';
 import { GANTT_SPAN_MIN, shapeLiveWorkers } from '../core/live-workers.mjs';
@@ -63,8 +63,9 @@ function drawGantt(w, rows, now) {
     return `<svg width="${w}" height="60" role="img" aria-label="Sessions Gantt"><text class="tick" x="${Math.round(w / 2)}" y="34" text-anchor="middle">No active or recent sessions in the last 4h 30m.</text></svg>`;
   }
   const L0 = 240;
-  const R0 = 12;
+  const R0 = 148;
   const iw = Math.max(80, w - L0 - R0);
+  const fillX = L0 + iw + 10;
   const span = GANTT_SPAN_MIN;
   /** @param {number} m */
   const X = (m) => L0 + (1 - m / span) * iw;
@@ -106,6 +107,14 @@ function drawGantt(w, rows, now) {
       if (latest && latest.state !== 'live' && latest.endMinAgo > 0) {
         const lx2 = X(latest.endMinAgo);
         body += `<rect x="${lx2}" y="${y + 3}" width="${Math.max(2, X(0) - lx2)}" height="${bh - 6}" rx="2" fill="none" stroke="var(--ink-3)" stroke-dasharray="3 3" data-tip="${esc(`${latest.id} silent for ${latest.idleMin} min (${latest.state})`)}"/>`;
+      }
+      if (r.fill) {
+        const compTxt = r.fill.compactions === 1 ? '1 compaction' : `${r.fill.compactions} compactions`;
+        const fillTxt = truncateLabel(`${F.tok(r.fill.tokens)} · ${compTxt}`, R0 - 14, 6.2);
+        const fillTip = `${F.tok(r.fill.tokens)} last-call context tokens, ${compTxt}`;
+        body += `<text class="tick" x="${fillX}" y="${y + 11}" data-tip="${esc(fillTip)}">${esc(fillTxt)}</text>`;
+      } else {
+        body += `<text class="tick" x="${fillX}" y="${y + 11}" data-tip="no session id recorded yet (unit:done not written)">–</text>`;
       }
       y += rowH;
     }
@@ -179,9 +188,9 @@ function renderLiveWorkers({ state, drawQueue }) {
     id: 'workers-gantt',
     t: 'Sessions on a time axis, by item',
     span: 12,
-    help: 'see who runs what and when, grouped by item; the dashed tail is time since its last event. Context fill returns when G7 lands (LBF-167). Grain: State.',
+    help: 'see who runs what and when, grouped by item; the dashed tail is time since its last event; the right column shows last-call context tokens and compactions. Grain: State.',
     leg: cliLegend(),
-    tools: `${gapTag('G7')}<span class="mute">Grain: State</span>`,
+    tools: '<span class="mute">Grain: State</span>',
     draw: (w) => drawGantt(w, shaped.ganttRows, shaped.now),
     table: () => [
       ['item', 'session', 'role', 'cli', 'model', 'state', 'minutes'],
