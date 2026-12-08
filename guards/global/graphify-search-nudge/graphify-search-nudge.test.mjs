@@ -25,21 +25,22 @@ const mkGraphRepo = (name, nodes) => {
 };
 
 const bashEv = (command, cwd) => ({
-  hook_event_name: 'PostToolUse', session_id: 's1', cwd, tool_name: 'Bash', tool_input: { command },
+  hook_event_name: 'PreToolUse', session_id: 's1', cwd, tool_name: 'Bash', tool_input: { command },
 });
 
 const grepEv = (input, cwd) => ({
-  hook_event_name: 'PostToolUse', session_id: 's1', cwd, tool_name: 'Grep', tool_input: input,
+  hook_event_name: 'PreToolUse', session_id: 's1', cwd, tool_name: 'Grep', tool_input: input,
 });
 
-test('GUARD.md passes guardProblems lint with zero errors and warnings, never blocks, and points to graphify.md', () => {
+test('GUARD.md passes guardProblems lint with zero errors and warnings, blocks before the tool, and points to graphify.md', () => {
   const raw = readFileSync(join(HERE, 'GUARD.md'), 'utf8');
   const { fm, body } = parse(raw);
   assert.deepEqual(guardProblems('guards/global/graphify-search-nudge', fm, body, true), { bad: [], warn: [] });
-  assert.equal(fm.event, 'after-tool');
-  assert.equal(fm.effect, 'inject');
+  assert.equal(fm.event, 'before-tool');
+  assert.equal(fm.effect, 'block');
   assert.match(body, /docs\/policies\/graphify\.md/);
   assert.match(body, /graphify affected/);
+  assert.match(body, /next search for it passes/);
 });
 
 test('fixtures pass via runFixtures', async () => {
@@ -50,12 +51,16 @@ test('fixtures pass via runFixtures', async () => {
 
 test('probe table: identifier heuristic and command parsing across rg, grep and Grep', () => {
   const repo = mkGraphRepo('app', [
-    { id: '1', file_type: 'code', _origin: 'ast', source_file: 'pkg/core.mjs' },
-    { id: '2', file_type: 'code', _origin: 'ast', source_file: 'services/api/handler.py' },
+    { id: '1', label: 'matchCommand()', file_type: 'code', _origin: 'ast', source_file: 'pkg/core.mjs' },
+    { id: '1b', label: 'setDraftFm()', file_type: 'code', _origin: 'ast', source_file: 'pkg/core.mjs' },
+    { id: '1c', label: 'PreToolUse', file_type: 'code', _origin: 'ast', source_file: 'pkg/core.mjs' },
+    { id: '1d', label: 'BANK_FRAMEWORK', file_type: 'code', _origin: 'ast', source_file: 'pkg/core.mjs' },
+    { id: '1e', label: 'dispatch()', file_type: 'code', _origin: 'ast', source_file: 'pkg/core.mjs' },
+    { id: '2', label: 'parse_tokens()', file_type: 'code', _origin: 'ast', source_file: 'services/api/handler.py' },
+    { id: '2b', label: 'handle_req()', file_type: 'code', _origin: 'ast', source_file: 'services/api/handler.py' },
     { id: '3', file_type: 'code', _origin: 'semantic', source_file: 'docs/overview.md' },
     { id: '4', file_type: 'document', _origin: 'semantic', source_file: 'prompts/rules.md' },
   ]);
-  const state = tmp();
 
   const cases = [
     [bashEv('rg matchCommand pkg/', repo), true, 'matchCommand'],
@@ -91,11 +96,38 @@ test('probe table: identifier heuristic and command parsing across rg, grep and 
   ];
 
   for (const [ev, expectFire, expectName] of /** @type {Array<[{ tool_input: Record<string, unknown> }, boolean, string]>} */ (cases)) {
-    const r = check(ev, { state: { dir: state } });
+    const r = check(ev, { state: { dir: tmp() } });
     assert.equal(r.fire, expectFire, JSON.stringify(ev.tool_input));
     if (expectFire) assert.match(r.detail, new RegExp(`graphify affected "${expectName}"`));
   }
-  assert.deepEqual(readdirSync(state), [], 'stateless guard writes nothing to state dir');
+});
+
+test('blocks once per name per session; graphify affected, explain or path lifts it for that name only', () => {
+  const repo = mkGraphRepo('once', [
+    { id: '1', label: 'matchCommand()', file_type: 'code', _origin: 'ast', source_file: 'pkg/core.mjs' },
+    { id: '2', label: 'parse_tokens()', file_type: 'code', _origin: 'ast', source_file: 'pkg/core.mjs' },
+    { id: '3', label: 'route_request()', file_type: 'code', _origin: 'ast', source_file: 'pkg/core.mjs' },
+  ]);
+  const ctx = { state: { dir: tmp() } };
+  const ev = (command, sid = 's1') => ({ ...bashEv(command, repo), session_id: sid });
+  assert.equal(check(ev('rg matchCommand pkg/'), ctx).fire, true);
+  assert.equal(check(ev('rg matchCommand pkg/'), ctx).fire, false, 'second search passes');
+  assert.equal(check(ev('rg parse_tokens pkg/', 's2'), ctx).fire, true, 'other session blocks again');
+  assert.equal(check(ev('graphify affected "parse_tokens"'), ctx).fire, false);
+  assert.equal(check(ev('rg parse_tokens pkg/'), ctx).fire, false, 'affected lifts the block');
+  assert.equal(check(ev('graphify explain pkg/core.mjs::route_request'), ctx).fire, false);
+  assert.equal(check(ev('rg route_request pkg/'), ctx).fire, false, 'explain lifts the block');
+  assert.equal(check(ev('graphify path "route_request" "matchCommand"'), ctx).fire, false);
+  assert.equal(check(ev('rg matchCommand pkg/'), ctx).fire, false);
+  assert.equal(check(ev('rg handleOther pkg/'), ctx).fire, false);
+});
+
+test('identifier that is not a graph node, or without a state dir, never blocks', () => {
+  const repo = mkGraphRepo('nonnode', [
+    { id: '1', label: 'matchCommand()', file_type: 'code', _origin: 'ast', source_file: 'pkg/core.mjs' },
+  ]);
+  assert.equal(check(bashEv('rg someOtherName pkg/', repo), { state: { dir: tmp() } }).fire, false);
+  assert.equal(check(bashEv('rg matchCommand pkg/', repo), { state: { dir: '' } }).fire, false);
 });
 
 test('repo without graphify-out/graph.json never fires, even inside nested dirs', () => {
@@ -107,10 +139,10 @@ test('repo without graphify-out/graph.json never fires, even inside nested dirs'
 
 test('works for any repo layout with no hard-coded directory names', () => {
   const repo = mkGraphRepo('custom-layout', [
-    { id: '1', file_type: 'code', _origin: 'ast', source_file: 'crates/router/src/lib.rs' },
+    { id: '1', label: 'route_request()', file_type: 'code', _origin: 'ast', source_file: 'crates/router/src/lib.rs' },
   ]);
-  const hit = check(bashEv('rg route_request crates/router', repo), { state: { dir: '' } });
+  const hit = check(bashEv('rg route_request crates/router', repo), { state: { dir: tmp() } });
   assert.equal(hit.fire, true);
   assert.match(hit.detail, /graphify affected "route_request"/);
-  assert.equal(check(bashEv('rg route_request bin/', repo), { state: { dir: '' } }).fire, false);
+  assert.equal(check(bashEv('rg route_request bin/', repo), { state: { dir: tmp() } }).fire, false);
 });

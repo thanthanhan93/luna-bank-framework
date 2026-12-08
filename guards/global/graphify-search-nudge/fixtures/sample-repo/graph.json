@@ -1,6 +1,7 @@
 {
   "nodes": [
     { "id": "src_engine_match", "label": "matchCommand()", "file_type": "code", "_origin": "ast", "source_file": "src/engine.mjs" },
+    { "id": "src_engine_dispatch", "label": "dispatch()", "file_type": "code", "_origin": "ast", "source_file": "src/engine.mjs" },
     { "id": "lib_parser_tok", "label": "parse_tokens()", "file_type": "code", "_origin": "ast", "source_file": "lib/parser.py" },
     { "id": "docs_guide_ref", "label": "Engine Guide", "file_type": "code", "_origin": "semantic", "source_file": "docs/guide.md" },
     { "id": "docs_doc_node", "label": "Guide", "file_type": "document", "_origin": "semantic", "source_file": "docs/guide.md" }

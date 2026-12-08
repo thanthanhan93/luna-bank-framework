@@ -1,5 +1,5 @@
-// Self-contained check for graphify-search-nudge: nudges to use graphify affected when rg, grep or Grep searches a code identifier in a repo with graphify-out/graph.json. Imports node: builtins only.
-import { existsSync, readFileSync } from 'node:fs';
+// Self-contained check for graphify-search-nudge: blocks once per name per session when rg, grep or Grep searches a code identifier that is a node of graphify-out/graph.json in code paths. A graphify affected/explain/path run for the name lifts the block. Imports node: builtins only.
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 
 const RG_VAL_FLAGS = new Set([
@@ -148,19 +148,23 @@ function findGraph(cwd) {
   return null;
 }
 
-function loadCodeFiles(file) {
-  const out = new Set();
+const bareName = label => String(label ?? '').trim().replace(/\(\)$/, '').replace(/^\./, '');
+
+function loadGraph(file) {
+  const files = new Set(), names = new Set();
   let data;
   try { data = JSON.parse(readFileSync(file, 'utf8')); }
-  catch { return out; }
+  catch { return { files, names }; }
   for (const n of Array.isArray(data?.nodes) ? data.nodes : []) {
     if (n?.file_type !== 'code' || n._origin === 'semantic') continue;
     if (typeof n.source_file !== 'string' || !n.source_file) continue;
     const norm = n.source_file.replaceAll('\\', '/').replace(/^\.\//, '');
     if (!norm || norm.startsWith('..') || norm.startsWith('/') || /\.(md|mdx|txt|rst)$/i.test(norm)) continue;
-    out.add(norm);
+    files.add(norm);
+    const name = bareName(n.label);
+    if (name) names.add(name);
   }
-  return out;
+  return { files, names };
 }
 
 function pathInCodeGraph(target, cwd, root, codeFiles) {
@@ -200,11 +204,41 @@ function candidatesFromEvent(event, baseCwd) {
   return [];
 }
 
-export default event => {
+const stateFile = (event, dir) => dir ? join(dir, 'seen-' + String(event.session_id || 'unknown').replace(/[^A-Za-z0-9_-]/g, '')) : '';
+
+function readSeen(file) {
+  try { return new Set(readFileSync(file, 'utf8').split('\n').filter(Boolean)); }
+  catch { return new Set(); }
+}
+
+function graphifyNames(command) {
+  const out = [];
+  for (const seg of splitSegments(command)) {
+    const t = tokenize(seg.text);
+    let i = 0;
+    while (i < t.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(t[i]) || t[i] === 'command' || t[i] === 'env')) i++;
+    if (basename(t[i] || '') !== 'graphify' || !['affected', 'explain', 'path'].includes(t[i + 1])) continue;
+    for (const arg of t.slice(i + 2)) {
+      if (arg.startsWith('-')) continue;
+      const name = bareName(arg.includes('::') ? arg.slice(arg.lastIndexOf('::') + 2) : arg);
+      if (name) out.push(name);
+    }
+  }
+  return out;
+}
+
+export default (event, ctx) => {
   try {
     if (!event || typeof event !== 'object') return { fire: false };
     const baseCwd = typeof event.cwd === 'string' && event.cwd ? resolve(event.cwd) : '';
     if (!baseCwd) return { fire: false };
+    const file = stateFile(event, ctx?.state?.dir);
+    if (!file) return { fire: false };
+
+    if (event.tool_name === 'Bash' && typeof event.tool_input?.command === 'string') {
+      const ran = graphifyNames(event.tool_input.command);
+      if (ran.length) appendFileSync(file, ran.join('\n') + '\n');
+    }
 
     const matching = [];
     for (const c of candidatesFromEvent(event, baseCwd)) {
@@ -217,11 +251,13 @@ export default event => {
     for (const c of matching) {
       const g = findGraph(c.cwd);
       if (!g) continue;
-      if (!graphCache.has(g.file)) graphCache.set(g.file, loadCodeFiles(g.file));
-      const codeFiles = graphCache.get(g.file);
+      if (!graphCache.has(g.file)) graphCache.set(g.file, loadGraph(g.file));
+      const { files, names } = graphCache.get(g.file);
+      if (!names.has(c.id) || readSeen(file).has(c.id)) continue;
       const targets = c.paths.length ? c.paths : ['.'];
-      if (targets.some(t => pathInCodeGraph(t, c.cwd, g.root, codeFiles))) {
-        return { fire: true, detail: `Try: graphify affected "${c.id}" (docs/policies/graphify.md)` };
+      if (targets.some(t => pathInCodeGraph(t, c.cwd, g.root, files))) {
+        appendFileSync(file, c.id + '\n');
+        return { fire: true, detail: `Blocked once: "${c.id}" is a graph node. Run graphify affected "${c.id}" (or explain/path), then search again (docs/policies/graphify.md)` };
       }
     }
     return { fire: false };

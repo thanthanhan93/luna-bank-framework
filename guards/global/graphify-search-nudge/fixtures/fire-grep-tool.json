@@ -2,7 +2,7 @@
   "expect": "fire",
   "env": { "BANK_GRAPHIFY_GRAPH_FILE": "fixtures/sample-repo/graph.json" },
   "event": {
-    "hook_event_name": "PostToolUse",
+    "hook_event_name": "PreToolUse",
     "session_id": "fx-g-4",
     "cwd": "fixtures/sample-repo",
     "tool_name": "Grep",

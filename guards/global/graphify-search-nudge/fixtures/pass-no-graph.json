@@ -1,7 +1,7 @@
 {
   "expect": "pass",
   "event": {
-    "hook_event_name": "PostToolUse",
+    "hook_event_name": "PreToolUse",
     "session_id": "fx-g-7",
     "cwd": "/tmp",
     "tool_name": "Bash",
