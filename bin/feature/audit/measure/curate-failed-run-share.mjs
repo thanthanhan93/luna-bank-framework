@@ -9,7 +9,7 @@ function compute(rows) {
   const out = /** @type {{ value: number | null, n: number, suffix?: string }[]} */ ([{ value: share(failed.length, n), n }]);
   for (const f of ['class', 'step']) {
     const c = /** @type {Map<string, number>} */ (new Map());
-    for (const e of failed) c.set(e[f] ?? 'unknown', (c.get(e[f] ?? 'unknown') || 0) + 1);
+    for (const e of failed) c.set(e[f] || 'unknown', (c.get(e[f] || 'unknown') || 0) + 1);
     for (const [v, k] of [...c].sort()) out.push({ suffix: `${f}.${v}`, value: share(k, n), n });
   }
   return out;

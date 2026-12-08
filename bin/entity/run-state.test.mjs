@@ -67,12 +67,12 @@ test('statusUnreadable: false when missing or valid object, true when corrupt, p
   }
 });
 
-test('runState: exact lock_stale_ms boundary stays running; writeStatus without error omits class', () => {
+test('runState: exact lock_stale_ms boundary stays running; writeStatus failed without error stamps content class', () => {
   const c = tmp(), now = Date.now(), staleMs = cfgDefault('curate.lock_stale_ms');
   assert.equal(runState(mkrun(c, 'r1', { status: { state: 'running', at: now - staleMs } }), now), 'running');
   const d = mkrun(c, 'r2');
   writeStatus(d, { state: 'failed' });
-  assert.equal('class' in readStatus(d), false);
+  assert.equal(readStatus(d).class, 'content');
 });
 
 test('openRuns: only running/ready runs with units.json; a 40-day-old ready run is listed', () => {

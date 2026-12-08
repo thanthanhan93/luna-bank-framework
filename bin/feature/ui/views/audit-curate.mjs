@@ -24,6 +24,13 @@ export function setAuditCurateFunnelLayer(layer) {
 /** @param {string} id */
 const panelDef = (id) => /** @type {import('../core/audit-catalog-panels.mjs').AuditPanelDef} */ (AUDIT_PANELS.find((p) => p.id === id));
 
+const FAIL_CLASS_COLORS = /** @type {Record<string, string>} */ ({
+  timeout: 'var(--c2)',
+  content: 'var(--c5)',
+  infra: 'var(--c7)',
+  'no class': 'var(--c-other)',
+});
+
 /**
  * @param {import('../core/audit-data.mjs').MeasureRow[]} results
  * @param {import('../core/dashboard-shell.mjs').DashShellState} state
@@ -32,12 +39,23 @@ const panelDef = (id) => /** @type {import('../core/audit-catalog-panels.mjs').A
 function renderFailedRunsPanel(results, state, queue) {
   const def = panelDef('a-fail');
   const classes = (results || []).filter((r) => typeof r.id === 'string' && r.id.startsWith('curate-failed-run-share.class.') && r.value != null);
-  const colors = ['var(--c2)', 'var(--c1)', 'var(--c5)', 'var(--c4)'];
-  const rows = classes.map((r, i) => ({
-    l: String(r.id).slice('curate-failed-run-share.class.'.length),
-    v: Number(r.value),
-    c: colors[i % colors.length],
-  }));
+  const fallbackColors = ['var(--c1)', 'var(--c4)'];
+  const rows = classes.map((r, i) => {
+    const raw = String(r.id).slice('curate-failed-run-share.class.'.length);
+    const l = !raw || raw === 'unknown' ? 'no class' : raw;
+    const pct = Number(r.value);
+    const count = r.n ? Math.round(pct * Number(r.n)) : Math.round(pct);
+    const c = FAIL_CLASS_COLORS[l] || fallbackColors[i % fallbackColors.length];
+    const unit = count === 1 ? 'run' : 'runs';
+    return {
+      l,
+      v: count,
+      pct,
+      c,
+      pre: `<i class="cliDot" style="background:${c};margin-right:6px"></i>`,
+      tip: `${l}: ${count} ${unit} (${F.pct(pct)})`,
+    };
+  });
   return panel({
     id: def.id,
     t: def.title,
@@ -45,9 +63,9 @@ function renderFailedRunsPanel(results, state, queue) {
     help: def.help,
     now: def.now,
     html: rows.length
-      ? hbars(rows, { f: F.pct, max: 1, lw: 110, vw: 60 })
+      ? hbars(rows, { f: (v) => `${v} ${v === 1 ? 'run' : 'runs'}`, lw: 110, vw: 75 })
       : '<div class="row"><span class="grow mute">No failed runs recorded in last 30 runs.</span></div>',
-    table: rows.length ? () => [['class', 'share'], ...rows.map((r) => [r.l, F.pct(r.v)])] : undefined,
+    table: rows.length ? () => [['class', 'runs', 'share'], ...rows.map((r) => [r.l, r.v, F.pct(r.pct)])] : undefined,
   }, queue, { lens: state.lens });
 }
 
