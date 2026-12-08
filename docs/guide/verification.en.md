@@ -171,7 +171,7 @@ Full harness flags and output formats are documented in `eval/README.md`.
 
 ```mermaid
 flowchart LR
-    S["1. Static (no model)\nnode tools/check-prompts.mjs origin/main"]:::static --> P["2. Probe / Trigger (few calls)\nnode eval/run.mjs <suite>"]:::dynamic
+    S["1. Static (no model)\nnode tools/check-prompts/check-prompts.mjs origin/main"]:::static --> P["2. Probe / Trigger (few calls)\nnode eval/run.mjs <suite>"]:::dynamic
     P --> A["3. A/B or Live smoke\nCompare vs origin/main or sandbox"]:::dynamic
 ```
 
