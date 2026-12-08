@@ -17,7 +17,7 @@ test('shapeLiveTasks computes phases, review verdicts, lag, swimlane, idle worke
       ci: { state: 'green', pushAt: '2026-12-08T12:00:00.000Z', greenAt: '2026-12-08T12:04:00.000Z', at: '2026-12-08T12:04:05.000Z' },
       workers: {
         leads: [
-          { dispatchId: 'ctx_lead1', cli: 'claude', role: 'lead', liveness: 'alive', startedAt: '2026-12-08T10:00:00.000Z' },
+          { dispatchId: 'ctx_lead1', cli: 'claude', role: 'lead', liveness: 'live', startedAt: '2026-12-08T10:00:00.000Z' },
         ],
       },
     },
@@ -72,4 +72,28 @@ test('shapeLiveTasks computes phases, review verdicts, lag, swimlane, idle worke
   assert.equal(out.counts.prevMerged, 1);
   assert.equal(hm(95), '1h 35m');
   assert.equal(formatPushToGreen('2026-12-08T12:00:00Z', '2026-12-08T12:04:00Z'), '4m');
+});
+
+test('shapeLiveTasks recognizes real Orca liveness=live for idleMin and moving status', () => {
+  const now = Date.parse('2026-12-08T14:00:00.000Z');
+  const files = [
+    {
+      p: 'work/demo/backlog/lbf-11-live.md',
+      dir: 'work/demo/backlog',
+      key: 'LBF-11',
+      title: 'Active task',
+      state: 'running',
+      status: 'running',
+      idle: 2,
+      workers: {
+        leads: [
+          { dispatchId: 'ctx_lead_live', cli: 'claude', role: 'lead', liveness: 'live', startedAt: '2026-12-08T13:30:00.000Z' },
+        ],
+      },
+    },
+  ];
+  const out = shapeLiveTasks({ files, apiData: null, win: 'today', pjv: '', now });
+  assert.equal(out.items[0].word, 'moving');
+  assert.equal(out.items[0].rounds[0].status, 'live');
+  assert.equal(out.idleWorkers[0].idleMin, 0);
 });

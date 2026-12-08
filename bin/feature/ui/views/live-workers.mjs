@@ -1,7 +1,7 @@
 // Live Workers dashboard screen: session Gantt, CLI liveness, silent exits, idle worker age, and account quota. Used by: bin/feature/ui/views/dashboard.mjs.
 import { esc } from '../core/api.mjs';
 import { ui } from '../core/state.mjs';
-import { kpiStrip, panel, scrollBox, legend, cliLegend, cliC, gapTag, F } from '../core/charts.mjs';
+import { kpiStrip, panel, scrollBox, legend, cliLegend, cliC, gapTag, stb, ST, F } from '../core/charts.mjs';
 import { vsPreviousLabel, registerScreen } from '../core/dashboard-shell.mjs';
 import { hm } from '../core/live-tasks.mjs';
 import { GANTT_SPAN_MIN, shapeLiveWorkers } from '../core/live-workers.mjs';
@@ -77,7 +77,7 @@ function drawGantt(w, sessions, now) {
       const c = cliC(s.cli);
       const tip = `${s.id} ${s.role} on ${s.cli}${s.model ? ` (${s.model})` : ''}, ${s.durMin} min, ${s.state}`;
       body += `<text class="lab" x="14" y="${y + 11}">${esc(s.role)} <tspan class="tick">${esc(s.id.slice(0, 12))}</tspan></text>`;
-      body += `<rect x="${x1}" y="${y}" width="${Math.max(2, x2 - x1)}" height="${bh}" rx="3" fill="${c}"${s.state === 'dead' ? ' fill-opacity=".45"' : ''} data-tip="${esc(tip)}"/>`;
+      body += `<rect x="${x1}" y="${y}" width="${Math.max(2, x2 - x1)}" height="${bh}" rx="3" fill="${c}"${s.state === 'ended' || s.state === 'failed' ? ' fill-opacity=".45"' : ''} data-tip="${esc(tip)}"/>`;
       if (s.endMinAgo > 0) {
         body += `<rect x="${x2}" y="${y + 3}" width="${Math.max(2, X(0) - x2)}" height="${bh - 6}" rx="2" fill="none" stroke="var(--ink-3)" stroke-dasharray="3 3" data-tip="${esc(`${s.id} silent for ${s.idleMin} min (${s.state})`)}"/>`;
       }
@@ -147,10 +147,17 @@ function renderLiveWorkers({ state, drawQueue }) {
     const dots = [
       ...l.alive.map((s) => `<i class="ud" style="background:${cliC(l.cli)}" data-tip="${esc(`${s.id} ${s.role}: alive`)}"></i>`),
       ...l.idle.map((s) => `<i class="ud" style="border:2px solid ${cliC(l.cli)}" data-tip="${esc(`${s.id} ${s.role}: idle ${s.idleMin}m`)}"></i>`),
-      ...l.dead.map((s) => `<i class="ud" style="background:var(--crit)" data-tip="${esc(`${s.id} ${s.role}: dead`)}"></i>`),
+      ...l.ended.map((s) => `<i class="ud" style="background:var(--c-other)" data-tip="${esc(`${s.id} ${s.role}: ended (no done signal)`)}"></i>`),
+      ...l.failed.map((s) => `<i class="ud" style="background:var(--crit)" data-tip="${esc(`${s.id} ${s.role}: failed`)}"></i>`),
     ].join('');
-    return `<div style="margin-bottom:12px"><div style="display:flex;align-items:center;gap:7px;margin-bottom:5px"><i class="cliDot" style="background:${cliC(l.cli)}"></i><b>${esc(l.cli)}</b><span class="mute" style="font-size:12px">${srcNote}</span></div><div class="unitdots">${dots || '<span class="mute">none</span>'}</div><div style="font-size:12px;color:var(--ink-2);margin-top:3px">${l.alive.length} alive, ${l.idle.length} idle, ${l.dead.length} dead</div></div>`;
-  }).join('') + legend([['alive', 'var(--ink-2)'], ['idle (ring)', 'transparent'], ['dead', 'var(--crit)']]);
+    const failedTxt = l.failed.length ? stb('act', `${l.failed.length} failed`) : '0 failed';
+    return `<div style="margin-bottom:12px"><div style="display:flex;align-items:center;gap:7px;margin-bottom:5px"><i class="cliDot" style="background:${cliC(l.cli)}"></i><b>${esc(l.cli)}</b><span class="mute" style="font-size:12px">${srcNote}</span></div><div class="unitdots">${dots || '<span class="mute">none</span>'}</div><div style="font-size:12px;color:var(--ink-2);margin-top:3px">${l.alive.length} alive, ${l.idle.length} idle, ${l.ended.length} ended, ${failedTxt}</div></div>`;
+  }).join('') + legend([
+    ['alive', 'var(--ink-2)'],
+    ['idle (ring)', 'var(--ink-2)', false, '○'],
+    ['ended (no done signal)', 'var(--c-other)'],
+    ['failed', 'var(--crit)', false, ST.act[0]],
+  ]) + '<div class="mute" style="font-size:11.5px;margin-top:6px">failed = Orca reported failed or stopped</div>';
 
   const livenessPanel = panel({
     id: 'workers-liveness',
@@ -159,7 +166,7 @@ function renderLiveWorkers({ state, drawQueue }) {
     help: 'tell at a glance whether one CLI is dying while the others run. Grain: State.',
     tools: '<span class="mute">Grain: State</span>',
     html: livenessHtml,
-    table: [['CLI', 'alive', 'idle', 'dead'], ...shaped.livenessByCli.map((l) => [l.cli, l.alive.length, l.idle.length, l.dead.length])],
+    table: [['CLI', 'alive', 'idle', 'ended', 'failed'], ...shaped.livenessByCli.map((l) => [l.cli, l.alive.length, l.idle.length, l.ended.length, l.failed.length])],
   }, queue, { lens: state.lens });
 
   const silentRowsHtml = shaped.silentExits.length
