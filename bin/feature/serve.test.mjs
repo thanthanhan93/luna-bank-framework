@@ -3771,12 +3771,14 @@ test('ui: Done column mirrors groupDoneItems ordering/grouping, shows parent ope
   const { bank, base } = useBank();
   const dToday = today();
   const dYest = today(new Date(Date.now() - 864e5));
-  const tOpenChild = new Date(Date.now() - 3600 * 1000).toISOString();
-  const tSolo = new Date(Date.now() - 7200 * 1000).toISOString();
+  const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+  const tOpenChild = new Date(midnight.getTime() + 1000).toISOString();
+  const tSolo = midnight.toISOString();
+  const tOld = new Date(Date.now() - 2 * 864e5).toISOString();
   put(bank, 'work/p/backlog/open-parent.md', '---\nkey: P-1\nkind: feat\nstatus: ready\n---\n# Open Parent\n');
   put(bank, `work/p/backlog/done/child-open-par-${dToday}.md`, `---\nkey: C-1\nkind: feat\ntouched: ${tOpenChild}\n---\n# Child Of Open\nParent: open-parent\nDone: PR 501 merged\n`);
   put(bank, `work/p/backlog/done/solo-recent-${dToday}.md`, `---\nkey: S-1\nkind: fix\ntouched: ${tSolo}\n---\n# Solo Recent\nDone: closed by hand\n`);
-  put(bank, `work/p/backlog/done/solo-dateonly-${dYest}.md`, `---\nkey: S-2\nkind: chore\ntouched: ${tSolo}\n---\n# Solo Date Only\nDone: PR 400 merged\n`);
+  put(bank, `work/p/backlog/done/solo-dateonly-${dYest}.md`, `---\nkey: S-2\nkind: chore\ntouched: ${tOld}\n---\n# Solo Date Only\nDone: PR 400 merged\n`);
 
   let dom;
   try {
