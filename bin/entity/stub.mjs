@@ -103,10 +103,15 @@ export const stubFirstUser = content => {
 };
 
 /** @param {string} content */
-export function stubNoise(content) {
+export function stubCovered(content) {
   const header = (parse(content).body.split('\n').find(l => l.trim())) || '';
+  return header.includes('transcript for signals only') || header.includes('session wrote a log');
+}
+
+/** @param {string} content */
+export function stubNoise(content) {
   if (extractSignals(content)) return false;
-  if (header.includes('transcript for signals only') || header.includes('session wrote a log')) return true;
+  if (stubCovered(content)) return true;
   const turns = content.match(/^user turns:\s*(\d+)/m), tools = +(content.match(/^tool uses:\s*(\d+)/m)?.[1] ?? 1);
   return !!turns && !(+turns[1] > 1 || tools > 0 || stubSection(content, 'bank writes').length);
 }

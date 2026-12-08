@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STUB_MARK, STUB_PREFIX, STUB_PREFIX_RE, stubName, stubId, isStub, extractSignals, stubToolErrors, stubSection, stubLogWrites, stubNoise, renderFiles, stubFiles, stubBranch, stubTranscript, stubItem, stubFirstUser, stubSec, stubBody, backlogLine, stubText, renderItems, stubItems, stubLoadedSkills } from './stub.mjs';
+import { STUB_MARK, STUB_PREFIX, STUB_PREFIX_RE, stubName, stubId, isStub, extractSignals, stubToolErrors, stubSection, stubLogWrites, stubCovered, stubNoise, renderFiles, stubFiles, stubBranch, stubTranscript, stubItem, stubFirstUser, stubSec, stubBody, backlogLine, stubText, renderItems, stubItems, stubLoadedSkills } from './stub.mjs';
 import { cfgDefault } from '../infra/config.mjs';
 const USER_MAX = cfgDefault('stub.user_max_lines'), FILES_CAP = cfgDefault('stub.files_max_bytes'), READ_MAX = cfgDefault('stub.read_max_files'), ITEMS_CAP = cfgDefault('stub.items_max_bytes');
 
@@ -33,6 +33,14 @@ test('stubSection: `- ` lines right after the named header, [] when absent', () 
   assert.deepEqual(stubSection(t, 'denied'), ['- Bash: rm']);
   assert.deepEqual(stubSection(t, 'bank writes'), []);
   assert.deepEqual(stubSection(t, 'files read'), []);
+});
+
+test('stubCovered: true when stub header says session wrote a log, false when session left no log or phrase is only in body', () => {
+  assert.equal(stubCovered('# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: s\n'), true);
+  assert.equal(stubCovered('---\nclosed: 2026-12-08T10:00:00.000Z\n---\n# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: s\n'), true);
+  assert.equal(stubCovered('# Log stub (SessionEnd): session left no log\n\nsession: s\n'), false);
+  assert.equal(stubCovered('---\nclosed: 2026-12-08T10:00:00.000Z\n---\n# Log stub (SessionEnd): session left no log\n\nsession wrote a log\n'), false);
+  assert.equal(stubCovered(''), false);
 });
 
 test('stubNoise: nothing to curate = no signals and (covered by a log, or one turn, no tools, no bank writes)', () => {
