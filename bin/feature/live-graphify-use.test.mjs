@@ -8,7 +8,7 @@ import { normalizeSession } from './audit/role-normalize.mjs';
 import { readGraphifyUse, rulesWindowBounds } from './live-graphify-use.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const GRAPH_FILE = join(HERE, '..', '..', 'tools', 'fixtures', 'graphify-use', 'graph.json');
+const GRAPH_FILE = join(HERE, '..', '..', 'tools', 'graphify-use-measure', 'fixtures', 'graphify-use', 'graph.json');
 
 /** @param {string} file @param {Array<Record<string, any>>} records */
 function writeJsonl(file, records) {
