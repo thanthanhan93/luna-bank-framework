@@ -30,7 +30,7 @@ export function roleRegisterMain(args = [], { bank = BANK } = {}) {
     return 2;
   }
   try {
-    const entry = writeRoleEntry(/** @type {string} */ (parsed.terminal), /** @type {string} */ (parsed.role), { bank });
+    const entry = writeRoleEntry(/** @type {string} */ (parsed.terminal), /** @type {string} */ (parsed.role), { bank, ...(parsed.item ? { item: parsed.item } : {}) });
     console.log(`registered ${entry.handle} as ${entry.role} (${entry.mode})`);
     return 0;
   } catch (e) {

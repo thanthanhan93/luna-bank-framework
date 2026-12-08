@@ -854,6 +854,79 @@ test('PreToolUse Bash writes spawning marker only for real orca orchestration wo
   assert.ok(Number.isFinite(Date.parse(readFileSync(marker, 'utf8').trim())));
 });
 
+test('G4: worker-start attributes item from backlog key on unclaimed branch, worker_done recovers role/item without role-map, and subagent attributes item from prompt', (t) => {
+  const { root, bank, repo, proj, env } = makeSandbox(t);
+  writeFileSync(join(bank, 'work', proj, 'backlog', 'lbf-137-g4-ledger-role-attribution.md'), '# LBF-137\n');
+
+  const binDir = join(root, 'fake-bin');
+  mkdirSync(binDir, { recursive: true });
+  const orcaStub = join(binDir, 'orca');
+  writeFileSync(orcaStub, `#!/bin/sh
+if [ "$1" = "orchestration" ] && [ "$2" = "worker-show" ]; then
+  printf '{"ok":true,"result":{"terminal":"term_missing_rm","spec":"Read prompts/agents/reviewer.md\\\\nReview LBF-137"}}'
+  exit 0
+fi
+exit 1
+`, { mode: 0o755 });
+  const stubEnv = { ...env, PATH: `${binDir}:${process.env.PATH || ''}` };
+
+  assert.equal(runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'lead-main-1',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration worker-start --agent agy --worktree current --spec "Read prompts/agents/implementer.md\\nImplement LBF-137" --json` },
+    tool_response: JSON.stringify({ ok: true, result: { dispatchId: 'ctx_key_1', terminal: 'term_key_1' } }),
+  }, { cwd: repo, env: stubEnv }).status, 0);
+
+  assert.equal(readRoleEntry('term_key_1', bank)?.item, 'lbf-137-g4-ledger-role-attribution');
+
+  assert.equal(runHook('agy', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'impl-key-1',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration send --from term_key_1 --type worker_done --subject "Done" --body "COMMIT: deadbeef\\nTESTS: pass" --dispatch-id ctx_key_1 --outcome succeeded` },
+    tool_response: '{}',
+  }, { cwd: repo, env: { ...stubEnv, ORCA_TERMINAL_HANDLE: 'term_key_1' } }).status, 0);
+
+  assert.equal(runHook('opencode', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'rev-missing-1',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration send --from term_missing_rm --type worker_done --subject "Review" --body "VERDICT: APPROVE\\nREVIEWED: a..b" --dispatch-id ctx_missing_rm --outcome succeeded` },
+    tool_response: '{}',
+  }, { cwd: repo, env: stubEnv }).status, 0);
+
+  assert.equal(runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'lead-main-1',
+    cwd: repo,
+    tool_name: 'Agent',
+    tool_input: { subagent_type: 'researcher', prompt: 'Investigate LBF-137' },
+    tool_response: { agentId: 'sub-item-1', status: 'async_launched' },
+  }, { cwd: repo, env: stubEnv }).status, 0);
+
+  assert.equal(runHook('claude', {
+    hook_event_name: 'SubagentStop',
+    session_id: 'lead-main-1',
+    cwd: repo,
+    agent_id: 'sub-item-1',
+    last_assistant_message: 'Found it.',
+  }, { cwd: repo, env: stubEnv }).status, 0);
+
+  const rows = readActions({ project: proj, bank });
+  assert.deepEqual(rows.map(r => [r.action, r.role, r.item]), [
+    ['dispatch', 'implementer', 'lbf-137-g4-ledger-role-attribution'],
+    ['unit:done', 'implementer', 'lbf-137-g4-ledger-role-attribution'],
+    ['unit:done', 'reviewer', 'lbf-137-g4-ledger-role-attribution'],
+    ['review', 'reviewer', 'lbf-137-g4-ledger-role-attribution'],
+    ['dispatch', 'researcher', 'lbf-137-g4-ledger-role-attribution'],
+    ['unit:done', 'researcher', 'lbf-137-g4-ledger-role-attribution'],
+  ]);
+});
+
 test('parseReportFields and review rows count findings_by_kind including other while keeping per-severity counts', (t) => {
   const body = [
     'VERDICT: CHANGES',
