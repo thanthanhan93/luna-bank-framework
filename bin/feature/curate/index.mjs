@@ -15,7 +15,7 @@ import { commit } from './commit.mjs';
 import { repoGrep } from './repo-grep.mjs';
 import { curateInputs } from './inputs.mjs';
 
-export { pairUnits, unitText } from './sections.mjs';
+export { pairUnits, unitText } from '../../infra/sections.mjs';
 export { validateReport } from './schema.mjs';
 export {
   summaryLines, appendTodo, outcomeLines,

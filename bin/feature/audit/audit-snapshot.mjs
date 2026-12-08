@@ -2,13 +2,13 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BANK, ROOT } from '../infra/roots.mjs';
-import { cfg, DAY_MS } from '../infra/config.mjs';
-import { isBg } from '../infra/util.mjs';
-import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
-import { appendRows, readHistory, lastSnapshotAt, migrateAudit, migrateRoleInvariantKeys, HISTORY_REL } from '../entity/audit-history.mjs';
-import { auditDir, initCacheDir } from '../entity/cache.mjs';
-import { resolveSessionRole } from '../entity/role-map.mjs';
+import { BANK, ROOT } from '../../infra/roots.mjs';
+import { cfg, DAY_MS } from '../../infra/config.mjs';
+import { isBg } from '../../infra/util.mjs';
+import { takeLock, lockToken, releaseLock } from '../../infra/lock.mjs';
+import { appendRows, readHistory, lastSnapshotAt, migrateAudit, migrateRoleInvariantKeys, HISTORY_REL } from '../../entity/audit-history.mjs';
+import { auditDir, initCacheDir } from '../../entity/cache.mjs';
+import { resolveSessionRole } from '../../entity/role-map.mjs';
 
 const isDue = (/** @type {string} */ bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
 
@@ -41,7 +41,7 @@ export async function snapshot(bank = BANK, now = Date.now()) {
     removeMeasureRows(bank);
     migrateRoleInvariantKeys(bank);
     const history = readHistory(bank);
-    const { collectRows } = await import('./audit/collect-run.mjs');
+    const { collectRows } = await import('./collect-run.mjs');
     const collected = await collectRows({ bank, now, history });
     const written = appendRows(bank, collected.rows, new Date(now));
     written.push(...appendRows(bank, [{ kind: 'snapshot', ...(collected.failed.length && { partial: true }) }], new Date(now)));

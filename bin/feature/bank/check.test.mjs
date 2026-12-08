@@ -5,14 +5,14 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { lintLog, checkProtocolRefs, checkRoleSections, formatCheck, globalInstructionWarns } from './check.mjs';
-import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
-import { cfgDefault } from '../infra/config.mjs';
+import { ROLE_SECTIONS } from '../../entity/role-prompt.mjs';
+import { cfgDefault } from '../../infra/config.mjs';
 const SLICE_MAX = cfgDefault('context.slice_max_chars');
 const RULES_WARN = cfgDefault('context.rules_warn_chars'), SKILLS_WARN = cfgDefault('context.skills_warn_chars');
 const DESC_N = Math.floor(SKILLS_WARN / 250) + 1;
 const TOTAL_WARN = cfgDefault('context.total_warn_chars');
-import { tmp, mkput, run, spawnBank, mkrepo, note, g, mkEnv, runEnv, stub } from '../testkit.mjs';
-import { today } from '../infra/time.mjs';
+import { tmp, mkput, run, spawnBank, mkrepo, note, g, mkEnv, runEnv, stub } from '../../testkit.mjs';
+import { today } from '../../infra/time.mjs';
 
 process.env.HOME = tmp(); delete process.env.CLAUDE_CONFIG_DIR;
 const SIGNAL_DAYS_FOR_FIXED_DATE_FIXTURES = '36500';
@@ -88,9 +88,9 @@ test('check: `protocol` size equals the chars `context protocol` prints for the 
 });
 
 test('check: oversized protocol is a bad line, exit 1 (temp framework copy, real protocol untouched)', () => {
-  const fw = tmp(), bank = tmp(), binDir = new URL('..', import.meta.url).pathname;
+  const fw = tmp(), bank = tmp(), binDir = new URL('../..', import.meta.url).pathname;
   cpSync(binDir, join(fw, 'bin'), { recursive: true });
-  cpSync(new URL('../../config', import.meta.url).pathname, join(fw, 'config'), { recursive: true });
+  cpSync(new URL('../../../config', import.meta.url).pathname, join(fw, 'config'), { recursive: true });
   mkdirSync(join(fw, 'prompts/protocol'), { recursive: true });
   writeFileSync(join(fw, 'prompts/protocol/protocol.md'), 'p'.repeat(SLICE_MAX + 10) + '\n');
   const r = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
@@ -160,7 +160,7 @@ test('check: protocol refs named both ways', () => {
     'prompts/protocol/protocol.md: ref ${BANK_REF}/missing-ref.md missing',
     'prompts/protocol/orphan.md: not named in protocol.md; add a "Read ${BANK_REF}/orphan.md" trigger',
   ]);
-  const real = fileURLToPath(new URL('../../prompts/protocol/', import.meta.url));
+  const real = fileURLToPath(new URL('../../../prompts/protocol', import.meta.url));
   assert.deepEqual(checkProtocolRefs(readFileSync(join(real, 'protocol.md'), 'utf8'), real), []);
 });
 
@@ -283,14 +283,14 @@ test('K7 check: log heading warnings, warn only (no length cap)', () => {
 });
 
 test('protocol: ## headings present and in order (Bank, Rules, Knowledge, Skills, Work > Log, Backlog item, Work doc)', () => {
-  const lines = readFileSync(fileURLToPath(new URL('../../prompts/protocol/protocol.md', import.meta.url)), 'utf8').split('\n');
+  const lines = readFileSync(fileURLToPath(new URL('../../../prompts/protocol/protocol.md', import.meta.url)), 'utf8').split('\n');
   const want = ['## Bank', '## Rules', '## Knowledge', '## Skills', '## Work', '### Log', '### Backlog item', '### Work doc'];
   const pos = want.map(h => { const i = lines.indexOf(h); assert.ok(i >= 0, `missing heading line: ${h}`); return i; });
   assert.deepEqual(pos, [...pos].sort((a, b) => a - b), 'headings out of order');
 });
 
 test('protocol: knowledge.md has ## Note format before ## Overview note', () => {
-  const lines = readFileSync(fileURLToPath(new URL('../../prompts/protocol/knowledge.md', import.meta.url)), 'utf8').split('\n');
+  const lines = readFileSync(fileURLToPath(new URL('../../../prompts/protocol/knowledge.md', import.meta.url)), 'utf8').split('\n');
   const note = lines.indexOf('## Note format');
   const overview = lines.indexOf('## Overview note');
   assert.ok(note >= 0, 'missing heading line: ## Note format');
@@ -299,7 +299,7 @@ test('protocol: knowledge.md has ## Note format before ## Overview note', () => 
 });
 
 test('protocol: glossary.md headings follow original layering without tables', () => {
-  const text = readFileSync(fileURLToPath(new URL('../../prompts/protocol/glossary.md', import.meta.url)), 'utf8');
+  const text = readFileSync(fileURLToPath(new URL('../../../prompts/protocol/glossary.md', import.meta.url)), 'utf8');
   const lines = text.split('\n');
 
   assert.ok(!lines.some(l => l.startsWith('|')), 'tables must be gone: no line should start with |');
@@ -371,7 +371,7 @@ test('check: ROLE_SECTIONS heading anchors validation', () => {
   };
   assert.deepEqual(checkRoleSections(okRoleSections, d), []);
 
-  const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+  const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
   assert.deepEqual(checkRoleSections(ROLE_SECTIONS, repoRoot), []);
 });
 
@@ -862,7 +862,7 @@ test('check: no guards means no dispatcher report', () => {
 
 const HOOK = (/** @type {string} */ command, matcher = 'Bash', event = 'PreToolUse') => ({ hooks: { [event]: [{ matcher, hooks: [{ type: 'command', command }] }] } });
 const pluginFix = (/** @type {string} */ cfg, /** @type {string} */ copy, present = true) => {
-  put(copy, 'hooks/hooks.json', readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8'));
+  put(copy, 'hooks/hooks.json', readFileSync(new URL('../../../hooks/hooks.json', import.meta.url), 'utf8'));
   put(cfg, 'plugins/installed_plugins.json', JSON.stringify({ plugins: present ? { 'luna-bank@luna-bank': [{ scope: 'user', installPath: copy }] } : {} }));
 };
 const inHome = (/** @type {string} */ bank, /** @type {string} */ home, /** @type {string} */ cwd) => {
@@ -1041,7 +1041,7 @@ test('check: work docs layout warns on loose files and unknown folders', () => {
 });
 
 test('check: validates pstack/models.md registry and flags external model names', () => {
-  const fw = tmp(), bank = tmp(), repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+  const fw = tmp(), bank = tmp(), repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
   for (const d of ['bin', 'config', 'prompts']) cpSync(join(repoRoot, d), join(fw, d), { recursive: true });
   const ok = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
@@ -1052,7 +1052,7 @@ test('check: validates pstack/models.md registry and flags external model names'
 });
 
 test('check: flags empty model cell in pstack/models.md and empty pstack/version', () => {
-  const fw = tmp(), bank = tmp(), repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+  const fw = tmp(), bank = tmp(), repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
   for (const d of ['bin', 'config', 'prompts']) cpSync(join(repoRoot, d), join(fw, d), { recursive: true });
   writeFileSync(join(fw, 'prompts/pstack/version'), '');
   const modelsPath = join(fw, 'prompts/pstack/models.md');

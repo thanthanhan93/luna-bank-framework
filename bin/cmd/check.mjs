@@ -1,4 +1,4 @@
-import { checkWithFixtures } from '../feature/check.mjs';
+import { checkWithFixtures } from '../feature/bank/check.mjs';
 
 export default {
   needsBank: 1,

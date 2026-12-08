@@ -1,9 +1,9 @@
 // Git guard run as a PreToolUse hook. Used by: bin/bank.mjs `git-guard` (hooks/hooks.json).
 import { execFileSync } from 'node:child_process';
-import { prsByHead } from '../infra/gh.mjs';
-import { project, gitMs } from '../infra/git.mjs';
-import { say } from '../infra/hook.mjs';
-import { claimedBy, KINDS } from '../entity/backlog.mjs';
+import { prsByHead } from '../../infra/gh.mjs';
+import { project, gitMs } from '../../infra/git.mjs';
+import { say } from '../../infra/hook.mjs';
+import { claimedBy, KINDS } from '../../entity/backlog.mjs';
 
 const ARG = String.raw`(?:"[^"]*"|'[^']*'|\S+)`;
 const GIT = String.raw`\bgit(?:\s+(?:-[Cc]\s+${ARG}|--(?:git-dir|work-tree|namespace|config-env)(?:=\S+|\s+${ARG})|--?[A-Za-z][\w-]*(?:=\S+)?))*\s+`;

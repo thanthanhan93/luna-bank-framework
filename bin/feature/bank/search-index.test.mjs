@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, rmSync, readFileSync, symlinkSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp, mkput } from '../testkit.mjs';
+import { tmp, mkput } from '../../testkit.mjs';
 import { spawnSync, spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { search, searchFull, indexAll, chunkNote } from './search.mjs';
@@ -96,7 +96,7 @@ test('symlinks: loop symlink bank yields each note once', async () => {
   const res = await search(b, 'real', { mode: 'fts' });
   assert.equal(res.length, 1);
   assert.equal(res[0].path, 'knowledge/p/real.md');
-  const cli = spawnSync('node', [new URL('../bank.mjs', import.meta.url).pathname, 'search', 'real', '--fts-only'], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  const cli = spawnSync('node', [new URL('../../bank.mjs', import.meta.url).pathname, 'search', 'real', '--fts-only'], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
   assert.equal(cli.status, 0);
   assert.equal(cli.stdout.trim().split('\n').filter(l => l.startsWith('knowledge/')).length, 1);
   rmSync(b, { recursive: true });
@@ -193,7 +193,7 @@ test('embed budget: embed that never resolves, budgetMs 50 -> returns fts result
 test('concurrency: 6 parallel CLI processes (--index and --fts-only) on a fresh 200-note bank: all exit 0, no duplicate rows, integrity ok', async () => {
   const b = tmp();
   for (let i = 0; i < 200; i++) put(b, `knowledge/p/n${i}.md`, note(`Note ${i}`, 's', `keyword term ${i % 10}`));
-  const script = new URL('../bank.mjs', import.meta.url).pathname;
+  const script = new URL('../../bank.mjs', import.meta.url).pathname;
   const env = { ...process.env, MEMORY_BANK: b, OLLAMA_HOST: 'http://127.0.0.1:1' };
   const go = (/** @type {string[]} */ args) => new Promise(res => { const c = spawn('node', [script, 'search', ...args], { env }); let out = '', err = ''; c.stdout.on('data', d => out += d); c.stderr.on('data', d => err += d); c.on('close', code => res({ code, out, err })); });
   const rs = await Promise.all(['--index', '--fts-only', '--index', '--fts-only', '--index', '--fts-only', '--fts-only'].map(a => go(a === '--index' ? [a] : ['keyword', a])));
@@ -232,7 +232,7 @@ test('bank check: symlinked .md pointing outside the bank is not walked (no fron
   put(out, 'outside.md', 'no frontmatter here\ntoken ghp_' + 'a'.repeat(36) + '\n');
   put(b, 'knowledge/p/ok.md', note('Ok', 's', 'fine'));
   symlinkSync(join(out, 'outside.md'), join(b, 'knowledge/p/link.md'));
-  const r = spawnSync('node', [new URL('../bank.mjs', import.meta.url).pathname, 'check'], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  const r = spawnSync('node', [new URL('../../bank.mjs', import.meta.url).pathname, 'check'], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
   assert.ok(!/link\.md|secret/.test(r.stdout + r.stderr), r.stdout + r.stderr);
   rmSync(b, { recursive: true }); rmSync(out, { recursive: true });
 });

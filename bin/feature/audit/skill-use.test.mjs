@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp, mkput, spawnBank, mkbank, mkrepo } from '../testkit.mjs';
-import { readHistory, isoWeek } from '../entity/audit-history.mjs';
-import { today } from '../infra/time.mjs';
+import { tmp, mkput, spawnBank, mkbank, mkrepo } from '../../testkit.mjs';
+import { readHistory, isoWeek } from '../../entity/audit-history.mjs';
+import { today } from '../../infra/time.mjs';
 
 const put = mkput(0);
 const fakeBin = tmp();

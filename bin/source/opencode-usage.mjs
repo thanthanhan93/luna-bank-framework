@@ -1,4 +1,4 @@
-// opencode usage source: cost, tokens, agent and model per session, read from opencode's own SQLite store (table session_v2). Separate from opencode.mjs, which lists sessions and exports stub records. Used by: bin/feature/audit-session-cost.mjs, bin/feature/live-context-fill.mjs.
+// opencode usage source: cost, tokens, agent and model per session, read from opencode's own SQLite store (table session_v2). Separate from opencode.mjs, which lists sessions and exports stub records. Used by: bin/feature/audit/audit-session-cost.mjs, bin/feature/live/live-context-fill.mjs.
 import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';

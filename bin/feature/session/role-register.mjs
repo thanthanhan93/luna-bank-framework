@@ -1,7 +1,7 @@
 // Register an Orca terminal handle's role in the bank's role map (`bank role-register`). Used by: bin/cmd/role-register.mjs.
-import { BANK } from '../infra/roots.mjs';
-import { okId } from '../entity/backlog.mjs';
-import { ROLES, isValidHandle, roleMode, writeRoleEntry } from '../entity/role-map.mjs';
+import { BANK } from '../../infra/roots.mjs';
+import { okId } from '../../entity/backlog.mjs';
+import { ROLES, isValidHandle, roleMode, writeRoleEntry } from '../../entity/role-map.mjs';
 
 export const ROLE_REGISTER_USAGE = `usage: bank.mjs role-register --terminal <handle> --role <${ROLES.join('|')}> [--item <id>]`;
 

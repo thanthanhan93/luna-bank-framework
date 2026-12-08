@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync, unlinkSync, realpathSync, mkdirSync, writeFileSync, chmodSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { SCRIPT, tmp, mkput, g, mkrepo, BASE, runEnv, spawnBank } from '../testkit.mjs';
-import { today as localToday } from '../infra/time.mjs';
+import { SCRIPT, tmp, mkput, g, mkrepo, BASE, runEnv, spawnBank } from '../../testkit.mjs';
+import { today as localToday } from '../../infra/time.mjs';
 const SHARED_BANK = tmp('bl-bank-');
 process.env.MEMORY_BANK = SHARED_BANK;
 const ORCA_STUB = tmp('bl-orca-');
@@ -12,8 +12,8 @@ writeFileSync(join(ORCA_STUB, 'orca'), '#!/bin/sh\nexit 1\n');
 chmodSync(join(ORCA_STUB, 'orca'), 0o755);
 process.env.PATH = `${ORCA_STUB}:${process.env.PATH}`;
 const { backlogMain } = await import('./backlog.mjs');
-const backlogEntity = await import('../entity/backlog.mjs');
-const { writeRoleEntry, roleMissLogPath } = await import('../entity/role-map.mjs');
+const backlogEntity = await import('../../entity/backlog.mjs');
+const { writeRoleEntry, roleMissLogPath } = await import('../../entity/role-map.mjs');
 const { itemRel, bdirRel, backlogOf } = backlogEntity;
 
 async function bl(/** @type {string} */ cwd, /** @type {string[]} */ ...args) {
@@ -1693,7 +1693,7 @@ test('backlog list: defaults project from session list when cwd is not a git rep
   const bank = SHARED_BANK, repo = mkrepo('sess-bl-a'), other = mkrepo('sess-bl-b'), botHome = tmp('bot-home-');
   put(bank, 'work/sess-bl-a/backlog/item-a.md', '---\nkind: feat\nstatus: ready\n---\n# Item A\nIntent: a\n');
   put(bank, 'work/sess-bl-b/backlog/item-b.md', '---\nkind: feat\nstatus: ready\n---\n# Item B\nIntent: b\n');
-  const { addSessionProject } = await import('../entity/session-projects.mjs');
+  const { addSessionProject } = await import('../../entity/session-projects.mjs');
   addSessionProject('sess_bl_1', { name: 'sess-bl-a', path: repo }, bank);
   const prevSid = process.env.ORCA_AGENT_SESSION_ID, prevHandle = process.env.ORCA_TERMINAL_HANDLE;
   process.env.ORCA_AGENT_SESSION_ID = 'sess_bl_1';

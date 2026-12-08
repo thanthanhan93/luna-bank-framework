@@ -1,12 +1,12 @@
-// Luna-bank Claude plugin source staging, marketplace migration, and cache pruning for setup. Used by: bin/feature/setup.mjs, bin/feature/uninstall.mjs.
+// Luna-bank Claude plugin source staging, marketplace migration, and cache pruning for setup. Used by: bin/feature/setup/setup.mjs, bin/feature/setup/uninstall.mjs.
 import { createHash, randomUUID } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { CFG, HOME, ROOT } from '../infra/roots.mjs';
-import { cfg } from '../infra/config.mjs';
-import { withLock } from '../infra/lock.mjs';
-import { readJson, tryJson } from '../infra/util.mjs';
+import { CFG, HOME, ROOT } from '../../infra/roots.mjs';
+import { cfg } from '../../infra/config.mjs';
+import { withLock } from '../../infra/lock.mjs';
+import { readJson, tryJson } from '../../infra/util.mjs';
 
 const PLUGIN_KEY = 'luna-bank@luna-bank';
 const MARKETPLACE_NAME = 'luna-bank';

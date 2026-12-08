@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { tmp } from '../testkit.mjs';
+import { tmp } from '../../testkit.mjs';
 import { readLiveContextFill } from './live-context-fill.mjs';
 
 test('readLiveContextFill reads last-call context tokens and compactions across claude, opencode, and agy, skipping unreadable sessions', () => {

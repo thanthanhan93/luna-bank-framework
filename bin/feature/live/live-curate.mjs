@@ -1,12 +1,12 @@
-// Server-side reader for Live Curate dashboard data: in-flight run, run funnel, extractor batch times, and recent runs. Used by: bin/feature/serve.mjs.
+// Server-side reader for Live Curate dashboard data: in-flight run, run funnel, extractor batch times, and recent runs. Used by: bin/feature/live/serve.mjs.
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { curateDir } from '../entity/cache.mjs';
-import { RUN_RE, runDate, runDir, runProject } from '../entity/run.mjs';
-import { readStatus, runState, STATES } from '../entity/run-state.mjs';
-import { DAY_MS } from '../infra/config.mjs';
-import { BANK } from '../infra/roots.mjs';
-import { readCurateCache, readRunArtifacts } from './audit/curate-cache.mjs';
+import { curateDir } from '../../entity/cache.mjs';
+import { RUN_RE, runDate, runDir, runProject } from '../../entity/run.mjs';
+import { readStatus, runState, STATES } from '../../entity/run-state.mjs';
+import { DAY_MS } from '../../infra/config.mjs';
+import { BANK } from '../../infra/roots.mjs';
+import { readCurateCache, readRunArtifacts } from '../audit/curate-cache.mjs';
 
 const WIN_DAYS = /** @type {Record<string, number>} */ ({ today: 1, '7d': 7, '2w': 14, '1m': 30 });
 

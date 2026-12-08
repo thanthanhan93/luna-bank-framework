@@ -1,17 +1,17 @@
 // Dispatcher registration feature (`bank dispatcher register`). Used by: bin/cmd/dispatcher.mjs.
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { BANK, NO_BANK } from '../infra/roots.mjs';
-import { isProjectName } from '../entity/project.mjs';
-import { defaultProject } from '../entity/session-projects.mjs';
+import { BANK, NO_BANK } from '../../infra/roots.mjs';
+import { isProjectName } from '../../entity/project.mjs';
+import { defaultProject } from '../../entity/session-projects.mjs';
 import {
   botRoleFromCwd,
   orcaTerminalHandle,
   readDispatcherSession,
   sessionIdFromEnv,
   writeDispatcherRegistration,
-} from '../entity/role-map.mjs';
-import { closeSession } from '../entity/question.mjs';
+} from '../../entity/role-map.mjs';
+import { closeSession } from '../../entity/question.mjs';
 
 export const DISPATCHER_USAGE = 'usage: bank.mjs dispatcher register [--project <p>] [--session <id>] [--address <addr>]';
 

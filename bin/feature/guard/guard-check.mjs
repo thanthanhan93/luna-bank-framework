@@ -3,11 +3,11 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CHECK_FILE, FIXTURE_NAME_RE } from '../entity/guard.mjs';
-import { hasMatch, matchError, matchGuard } from '../entity/guard-match.mjs';
-import { cfg } from '../infra/config.mjs';
-import { redact } from '../infra/secrets.mjs';
-import { one, readJson } from '../infra/util.mjs';
+import { CHECK_FILE, FIXTURE_NAME_RE } from '../../entity/guard.mjs';
+import { hasMatch, matchError, matchGuard } from '../../entity/guard-match.mjs';
+import { cfg } from '../../infra/config.mjs';
+import { redact } from '../../infra/secrets.mjs';
+import { one, readJson } from '../../infra/util.mjs';
 
 export const checkTimeoutMs = () => cfg('timeouts.guard_check_ms');
 

@@ -1,4 +1,4 @@
-// Collector for kind `bank-use`: one row per session in an ended week with its `bank search` calls and note reads (transcript scan: bin/feature/audit-bank-scan.mjs, loaded lazily).
+// Collector for kind `bank-use`: one row per session in an ended week with its `bank search` calls and note reads (transcript scan: bin/feature/audit/audit-bank-scan.mjs, loaded lazily).
 import { basename } from 'node:path';
 import { isoWeek } from '../../../entity/audit-history.mjs';
 import { opencodeDbPath } from '../../../infra/opencode-db.mjs';
@@ -26,7 +26,7 @@ export default {
   kind: 'bank-use',
   /** @param {{ bank: string, now: number | Date, history: Array<{ kind: string, key: string }>, root?: string, opencodeDb?: string }} ctx */
   async collect({ bank, now, history, root, opencodeDb = opencodeDbPath() }) {
-    const { claudeScan, opencodeScan, noteRel, projectOf } = await import('../../audit-bank-scan.mjs');
+    const { claudeScan, opencodeScan, noteRel, projectOf } = await import('../audit-bank-scan.mjs');
     const current = isoWeek(new Date(now)), written = new Set(history.filter(r => r.kind === 'bank-use').map(r => r.key));
     /** @param {string} platform */
     const skip = platform => (/** @type {string} */ id, /** @type {number} */ last) => written.has(`${platform}|${id}`) || isoWeek(new Date(last)) >= current;

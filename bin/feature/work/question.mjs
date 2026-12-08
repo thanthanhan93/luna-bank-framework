@@ -1,11 +1,11 @@
 // Question CLI feature (`bank question ask|answer|withdraw|unskip|list`) and hook handlers (`question-close`, `question-chat`). Used by: bin/cmd/question.mjs, bin/cmd/question-close.mjs, bin/cmd/question-chat.mjs.
 import { existsSync } from 'node:fs';
-import { BANK, NO_BANK } from '../infra/roots.mjs';
-import { project } from '../infra/git.mjs';
-import { orcaSend } from '../infra/orca.mjs';
-import { isProjectName, projectList } from '../entity/project.mjs';
-import { sessionProjects, defaultProject } from '../entity/session-projects.mjs';
-import { readDispatcherSession, sessionIdFromEnv } from '../entity/role-map.mjs';
+import { BANK, NO_BANK } from '../../infra/roots.mjs';
+import { project } from '../../infra/git.mjs';
+import { orcaSend } from '../../infra/orca.mjs';
+import { isProjectName, projectList } from '../../entity/project.mjs';
+import { sessionProjects, defaultProject } from '../../entity/session-projects.mjs';
+import { readDispatcherSession, sessionIdFromEnv } from '../../entity/role-map.mjs';
 import {
   answer,
   answerQuestion,
@@ -16,7 +16,7 @@ import {
   parseChatAnswers,
   unskip,
   withdraw,
-} from '../entity/question.mjs';
+} from '../../entity/question.mjs';
 
 const VERBS = ['ask', 'answer', 'withdraw', 'unskip', 'list'];
 export const QUESTION_USAGE = [

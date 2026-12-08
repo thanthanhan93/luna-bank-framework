@@ -1,4 +1,4 @@
-// Tool event entity: the one owner of tool-event records, their folder and their read. Used by: bin/feature/tool-event.mjs and bin/feature/audit/collect/tool-events.mjs.
+// Tool event entity: the one owner of tool-event records, their folder and their read. Used by: bin/feature/work/tool-event.mjs and bin/feature/audit/collect/tool-events.mjs.
 import { appendFileSync, mkdirSync, existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';

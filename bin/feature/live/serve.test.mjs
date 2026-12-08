@@ -5,21 +5,21 @@ import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { request } from 'node:http';
 import { once } from 'node:events';
-import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, spawnBank } from '../testkit.mjs';
-import { today } from '../infra/time.mjs';
-import * as uiState from './ui/core/state.mjs';
-import * as uiFilesCore from './ui/core/files.mjs';
-import * as uiFilesView from './ui/views/files.mjs';
-import * as uiDashboardView from './ui/views/dashboard.mjs';
-import * as uiGuardsView from './ui/views/guards.mjs';
-import * as uiTrashView from './ui/views/trash.mjs';
-import * as uiKanbanState from './ui/core/kanban-state.mjs';
-import * as uiKanbanCore from './ui/core/kanban.mjs';
-import * as uiKanbanSidebar from './ui/views/kanban/sidebar.mjs';
-import * as uiKanbanDrawer from './ui/views/kanban/drawer.mjs';
-import * as uiKanbanCard from './ui/views/kanban/card.mjs';
-import * as uiKanbanBoard from './ui/views/kanban/board.mjs';
-import { ask } from '../entity/question.mjs';
+import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, spawnBank } from '../../testkit.mjs';
+import { today } from '../../infra/time.mjs';
+import * as uiState from '../ui/core/state.mjs';
+import * as uiFilesCore from '../ui/core/files.mjs';
+import * as uiFilesView from '../ui/views/files.mjs';
+import * as uiDashboardView from '../ui/views/dashboard.mjs';
+import * as uiGuardsView from '../ui/views/guards.mjs';
+import * as uiTrashView from '../ui/views/trash.mjs';
+import * as uiKanbanState from '../ui/core/kanban-state.mjs';
+import * as uiKanbanCore from '../ui/core/kanban.mjs';
+import * as uiKanbanSidebar from '../ui/views/kanban/sidebar.mjs';
+import * as uiKanbanDrawer from '../ui/views/kanban/drawer.mjs';
+import * as uiKanbanCard from '../ui/views/kanban/card.mjs';
+import * as uiKanbanBoard from '../ui/views/kanban/board.mjs';
+import { ask } from '../../entity/question.mjs';
 
 let putAge = 0;
 /** @param {string} root @param {string} rel @param {string} s @param {number} [age] */
@@ -43,8 +43,8 @@ async function stateWhen(base, ready) {
 const anyWorkers = s => s.files.some(f => f.workers);
 
 const SCRIPT = new URL('./serve.mjs', import.meta.url).pathname;
-const INDEX_HTML = readFileSync(new URL('./ui/index.html', import.meta.url), 'utf8');
-const MAIN_SRC = () => readFileSync(new URL('./ui/main.mjs', import.meta.url), 'utf8');
+const INDEX_HTML = readFileSync(new URL('../ui/index.html', import.meta.url), 'utf8');
+const MAIN_SRC = () => readFileSync(new URL('../ui/main.mjs', import.meta.url), 'utf8');
 const SERVE_CSS = () => [...INDEX_HTML.matchAll(/<link\s+rel=stylesheet\s+href="(\/ui\/styles\/[^"]+)"/g)]
   .map(([, href]) => readFileSync(new URL(`.${href}`, import.meta.url), 'utf8'))
   .join('\n');
@@ -379,7 +379,7 @@ test('serve: walk never follows a symlinked dir, and a symlinked .md whose targe
 
 test('bank.mjs ui dispatch starts the server and serves /', async () => {
   const bank = tmp(); put(bank, 'rules/global/r.md', 'R\n');
-  const srv = spawn('node', [new URL('../bank.mjs', import.meta.url).pathname, 'ui', '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: join(tmp(), 'trash') }, stdio: ['ignore', 'pipe', 'ignore'] });
+  const srv = spawn('node', [new URL('../../bank.mjs', import.meta.url).pathname, 'ui', '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: join(tmp(), 'trash') }, stdio: ['ignore', 'pipe', 'ignore'] });
   let guard;
   try {
     const dead = new Promise((_, no) => { guard = setTimeout(() => no(new Error('no output in 2.5s')), 2500); srv.on('exit', c => no(new Error(`exited ${c} before printing`))); });
@@ -855,7 +855,7 @@ test('ui: Kanban is a view-bar view (not in #kinds), shares /api/state state/fla
   const tabs = html.slice(html.indexOf('id=kinds'), html.indexOf('</div>', html.indexOf('id=kinds')));
   assert.match(hdr, /<button[^>]*data-view="kanban"[^>]*>\s*Kanban\s*<\/button>/);
   assert.doesNotMatch(tabs, /data-val="kanban"/);
-  const boardSrc = readFileSync(new URL('./ui/views/kanban/board.mjs', import.meta.url), 'utf8');
+  const boardSrc = readFileSync(new URL('../ui/views/kanban/board.mjs', import.meta.url), 'utf8');
   assert.match(boardSrc, /import\s*\{[^}]*\bKANBAN_STATES\b[^}]*\}\s*from\s*'\.\.\/\.\.\/core\/chips\.mjs'/);
   const fn = fnSrc(boardSrc, 'kanbanView');
   assert.doesNotMatch(fn, /innerHTML/);

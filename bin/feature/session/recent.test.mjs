@@ -4,9 +4,9 @@ import { unlinkSync, symlinkSync, realpathSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { today } from '../infra/time.mjs';
-import { tmp, mkput, g, run, mkrepo, spawnBank, SCRIPT } from '../testkit.mjs';
-import { addSessionProject } from '../entity/session-projects.mjs';
+import { today } from '../../infra/time.mjs';
+import { tmp, mkput, g, run, mkrepo, spawnBank, SCRIPT } from '../../testkit.mjs';
+import { addSessionProject } from '../../entity/session-projects.mjs';
 
 
 const put = mkput(0);

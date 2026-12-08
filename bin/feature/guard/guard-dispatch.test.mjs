@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkbank, tmp, mkrepo, GUARD_DEADLINE_MS } from '../testkit.mjs';
+import { mkbank, tmp, mkrepo, GUARD_DEADLINE_MS } from '../../testkit.mjs';
 import { mkdirSync, writeFileSync, existsSync, renameSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readGuards } from '../entity/guard.mjs';
-import { readSignals } from '../entity/guard-signal.mjs';
-import { tally } from '../entity/guard-view.mjs';
+import { readGuards } from '../../entity/guard.mjs';
+import { readSignals } from '../../entity/guard-signal.mjs';
+import { tally } from '../../entity/guard-view.mjs';
 import { dispatch } from './guard-dispatch.mjs';
 
 /** @template T @param {Record<string, string | undefined>} vars @param {() => Promise<T>} fn @returns {Promise<T>} */
@@ -589,7 +589,7 @@ T('invariant: engine reads declarations on each dispatch and never writes guard 
 });
 
 T('role map: SessionStart runs subagent-start only for worker roles, marks registered sessions, bounds wait+dispatch, and sets top_level_worker on top-level calls only', async () => {
-  const { writeRoleEntry, writeSpawningMarker, isWorkerSession, readSessionRoles } = await import('../entity/role-map.mjs');
+  const { writeRoleEntry, writeSpawningMarker, isWorkerSession, readSessionRoles } = await import('../../entity/role-map.mjs');
   const bank = mkbank();
   addGuard(bank, 'sub-inj', { event: 'subagent-start', effect: 'inject' }, 'budget', 'export default e => ({ fire: !!e.agent_id, detail: String(e.agent_type || "") });');
   addGuard(bank, 'no-nest', { event: 'before-tool', effect: 'block', 'match-tool': 'Agent' }, 'blocked', 'export default e => ({ fire: !!e.agent_id && e.top_level_worker !== true });');
@@ -638,9 +638,9 @@ T('role map: SessionStart runs subagent-start only for worker roles, marks regis
 });
 
 T('role map: main-role sessions are uncapped while their subagents and workers remain capped', async () => {
-  const { writeRoleEntry } = await import('../entity/role-map.mjs');
+  const { writeRoleEntry } = await import('../../entity/role-map.mjs');
   const bank = mkbank();
-  const load = /** @param {string} name */ name => readFileSync(new URL(`../../guards/global/${name}/check.mjs`, import.meta.url), 'utf8');
+  const load = /** @param {string} name */ name => readFileSync(new URL(`../../../guards/global/${name}/check.mjs`, import.meta.url), 'utf8');
   addGuard(bank, 'tool-cap-block', { event: 'before-tool', effect: 'block' }, 'read budget spent', load('tool-cap-block'));
   addGuard(bank, 'tool-cap-warn', { event: 'after-tool', effect: 'inject' }, 'read budget warning', load('tool-cap-warn'));
   addGuard(bank, 'tool-call-inject', { event: 'subagent-start', effect: 'inject' }, 'read budget', load('tool-call-inject'));
@@ -678,9 +678,9 @@ T('role map: main-role sessions are uncapped while their subagents and workers r
 });
 
 T('role map: every worker role and prompt-defined agent gets its explicit default budget without env override', async () => {
-  const { writeRoleEntry } = await import('../entity/role-map.mjs');
+  const { writeRoleEntry } = await import('../../entity/role-map.mjs');
   const bank = mkbank();
-  const load = /** @param {string} name */ name => readFileSync(new URL(`../../guards/global/${name}/check.mjs`, import.meta.url), 'utf8');
+  const load = /** @param {string} name */ name => readFileSync(new URL(`../../../guards/global/${name}/check.mjs`, import.meta.url), 'utf8');
   addGuard(bank, 'tool-call-inject', { event: 'subagent-start', effect: 'inject' }, 'read budget', load('tool-call-inject'));
   const workerCaps = {
     reviewer: 50,
@@ -714,7 +714,7 @@ T('role map: every worker role and prompt-defined agent gets its explicit defaul
 });
 
 T('role map: non-SessionStart dispatch marks registered session roles including lead without SessionStart', async () => {
-  const { writeRoleEntry, readSessionRoles, isWorkerSession } = await import('../entity/role-map.mjs');
+  const { writeRoleEntry, readSessionRoles, isWorkerSession } = await import('../../entity/role-map.mjs');
   const bank = mkbank();
   addGuard(bank, 'no-rm', BLOCK);
   writeRoleEntry('term_agy_imp', 'implementer', { bank });
@@ -734,7 +734,7 @@ T('role map: non-SessionStart dispatch marks registered session roles including 
 });
 
 T('role map: bot home cwd without handle gates reviewer bot as worker and leaves dispatcher bot as main', async () => {
-  const { readSessionRoles, isWorkerSession } = await import('../entity/role-map.mjs');
+  const { readSessionRoles, isWorkerSession } = await import('../../entity/role-map.mjs');
   const bank = mkbank();
   const home = tmp('bot-home-');
   const revCwd = join(home, '.orca', 'bots', 'reviewer');

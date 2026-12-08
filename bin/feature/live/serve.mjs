@@ -5,28 +5,28 @@ import { readFileSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSyn
 import { join, dirname, sep, basename, relative, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
-import { BANK as BANK0, ROOT } from '../infra/roots.mjs';
-import { inRoot } from '../infra/roots.mjs';
-import { cfg, DAY_MS } from '../infra/config.mjs';
-import { gitBank, project } from '../infra/git.mjs';
-import { filesDeep } from '../infra/fs.mjs';
-import { items, doneItems, backlogItemOf, doneDateOf, donePr, itemRel, parentOf, commentsOf, commentText, doneFinishedAt, KINDS as ITEM_KINDS, STATUSES as ITEM_STATUSES, okId, isOpen } from '../entity/backlog.mjs';
-import { parse } from '../infra/frontmatter.mjs';
-import { KINDS, bankFile } from '../entity/layers.mjs';
-import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, setOff } from '../entity/context-switch.mjs';
-import { isProjectName, projectList } from '../entity/project.mjs';
-import { readGuards } from '../entity/guard.mjs';
-import { listQuestions, list as listAllQuestions, answerQuestion, unskip as unskipQuestions } from '../entity/question.mjs';
-import { readSignals } from '../entity/guard-signal.mjs';
-import { SKILLS_DIR } from '../entity/skill.mjs';
-import { auditDir, cacheRoot, curateDir, initCacheDir, readSyncCache, syncKey } from '../entity/cache.mjs';
-import { isLockHeld } from '../infra/lock.mjs';
-import { BG_ENV } from '../infra/util.mjs';
-import { lastSnapshotAt } from '../entity/audit-history.mjs';
-import { lastCurateAt } from '../entity/run-state.mjs';
-import { snapshotBank, secretOf } from './sync.mjs';
-import { workerStates, workerFlags } from './worker-state.mjs';
-import { readAllQuota } from '../source/quota.mjs';
+import { BANK as BANK0, ROOT } from '../../infra/roots.mjs';
+import { inRoot } from '../../infra/roots.mjs';
+import { cfg, DAY_MS } from '../../infra/config.mjs';
+import { gitBank, project } from '../../infra/git.mjs';
+import { filesDeep } from '../../infra/fs.mjs';
+import { items, doneItems, backlogItemOf, doneDateOf, donePr, itemRel, parentOf, commentsOf, commentText, doneFinishedAt, KINDS as ITEM_KINDS, STATUSES as ITEM_STATUSES, okId, isOpen } from '../../entity/backlog.mjs';
+import { parse } from '../../infra/frontmatter.mjs';
+import { KINDS, bankFile } from '../../entity/layers.mjs';
+import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, setOff } from '../../entity/context-switch.mjs';
+import { isProjectName, projectList } from '../../entity/project.mjs';
+import { readGuards } from '../../entity/guard.mjs';
+import { listQuestions, list as listAllQuestions, answerQuestion, unskip as unskipQuestions } from '../../entity/question.mjs';
+import { readSignals } from '../../entity/guard-signal.mjs';
+import { SKILLS_DIR } from '../../entity/skill.mjs';
+import { auditDir, cacheRoot, curateDir, initCacheDir, readSyncCache, syncKey } from '../../entity/cache.mjs';
+import { isLockHeld } from '../../infra/lock.mjs';
+import { BG_ENV } from '../../infra/util.mjs';
+import { lastSnapshotAt } from '../../entity/audit-history.mjs';
+import { lastCurateAt } from '../../entity/run-state.mjs';
+import { snapshotBank, secretOf } from '../bank/sync.mjs';
+import { workerStates, workerFlags } from '../work/worker-state.mjs';
+import { readAllQuota } from '../../source/quota.mjs';
 import { readLiveSessionCost } from './live-session-cost.mjs';
 import { readLiveTasks } from './live-tasks.mjs';
 import { readLiveWorkers } from './live-workers.mjs';
@@ -34,10 +34,10 @@ import { readLiveOverview } from './live-overview.mjs';
 import { readLiveRules } from './live-rules.mjs';
 import { readLiveBank } from './live-bank.mjs';
 import { readLiveCurate } from './live-curate.mjs';
-import { runMeasures } from './audit/measure-run.mjs';
-import { readCurateCache, serializeCurateCache } from './audit/curate-cache.mjs';
-import { MEASURES, KEPT_MEASURE_IDS } from './audit/measures.mjs';
-import { cachedPrs } from './audit/forever.mjs';
+import { runMeasures } from '../audit/measure-run.mjs';
+import { readCurateCache, serializeCurateCache } from '../audit/curate-cache.mjs';
+import { MEASURES, KEPT_MEASURE_IDS } from '../audit/measures.mjs';
+import { cachedPrs } from '../audit/forever.mjs';
 import { execFile, spawn } from 'node:child_process';
 
 const BANK = realpathSync(BANK0);
@@ -110,7 +110,7 @@ const overview = (pathname, send) => serveStatic(join(repoRoot(), 'docs', 'overv
  * @param {string} pathname
  * @param {(code: number, body?: string | Buffer, type?: string, headers?: Record<string, string>) => unknown} send
  */
-const ui = (pathname, send) => serveStatic(join(dirname(fileURLToPath(import.meta.url)), 'ui'), pathname.replace(/^\/ui\/?/, ''), send);
+const ui = (pathname, send) => serveStatic(join(dirname(fileURLToPath(import.meta.url)), '..', 'ui'), pathname.replace(/^\/ui\/?/, ''), send);
 
 /** @param {...string} a */
 const git = (...a) => { try { return gitBank(...a); } catch { return ''; } };
@@ -340,7 +340,7 @@ function freshnessSnapshot() {
 
 function uiStateSnapshot() {
   const { files } = indexFiles();
-  const syncCache = /** @type {Record<string, import('../entity/backlog.mjs').SyncCacheEntry>} */ (readSyncCache(BANK));
+  const syncCache = /** @type {Record<string, import('../../entity/backlog.mjs').SyncCacheEntry>} */ (readSyncCache(BANK));
   for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(/** @type {(x: string | undefined) => x is string} */ (/** @type {unknown} */ (Boolean))))) {
     const projItems = /** @type {Array<{ id: string, status?: string, todos?: string[], [k: string]: unknown }>} */ (items(p));
     const ws = projItems.some(x => x.status === 'running' || x.status === 'review') ? cachedWorkerStates(p, projItems) : null;
@@ -397,7 +397,7 @@ const safe = rel => { try { const f = join(BANK, rel || ''), r = realpathSync(f)
 const taken = f => { try { lstatSync(f); return true; } catch { return false; } };
 
 async function checkState(scope = '') {
-  const { checkData } = await import('./check.mjs'), { bad, warn, sizes, shared } = checkData(true, scope || project(process.cwd()) || 'global');
+  const { checkData } = await import('../bank/check.mjs'), { bad, warn, sizes, shared } = checkData(true, scope || project(process.cwd()) || 'global');
   return { bad, warn, sizes, shared, scope: sizes.find(z => z.scope === project(process.cwd()))?.scope ?? 'global' };
 }
 async function contextState() {
@@ -453,10 +453,10 @@ const server = createServer(async (req, res) => {
   if (req.method === 'GET' && (u.pathname === '/ui' || u.pathname.startsWith('/ui/'))) return ui(u.pathname, send);
   try {
     switch (`${req.method} ${u.pathname}`) {
-      case 'GET /': return send(200, readFileSync(new URL('./ui/index.html', import.meta.url)), 'text/html; charset=utf-8');
+      case 'GET /': return send(200, readFileSync(new URL('../ui/index.html', import.meta.url)), 'text/html; charset=utf-8');
       case 'GET /api/state': {
         let curate = '';
-        try { curate = (await import('./context.mjs')).curateNoticeLine(project(process.cwd())); } catch { }
+        try { curate = (await import('../session/context.mjs')).curateNoticeLine(project(process.cwd())); } catch { }
         const snapshot = uiStateSnapshot();
         /** @type {string[]} */
         const dirs = [];
@@ -568,7 +568,7 @@ const server = createServer(async (req, res) => {
       case 'GET /api/file': { const f = safe(q('p')); return f ? send(200, readFileSync(f, 'utf8')) : send(404, 'not found'); }
       case 'GET /api/open': { const f = safe(q('p')); return f && f.endsWith('.html') ? (res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': 'sandbox allow-scripts', 'x-frame-options': 'DENY' }), res.end(readFileSync(f))) : send(404, 'not found'); }
       case 'GET /api/search': {
-        const query = q('q') ?? '', { hasTerms, searchFull } = await import('./search.mjs');
+        const query = q('q') ?? '', { hasTerms, searchFull } = await import('../bank/search.mjs');
         if (!hasTerms(query)) return send(200, JSON.stringify({ status: '', hits: [] }), 'application/json');
         const { status, hits } = await searchFull(BANK, query, { k: 20, warn: () => {} });
         return send(200, JSON.stringify({ status, hits }), 'application/json');
@@ -592,7 +592,7 @@ const server = createServer(async (req, res) => {
         return send(200, JSON.stringify(await contextState()), 'application/json');
       }
       case 'GET /api/guards': {
-        const { rowsOf } = await import('./guard-list.mjs'), guards = readGuards(BANK);
+        const { rowsOf } = await import('../guard/guard-list.mjs'), guards = readGuards(BANK);
         let recs = /** @type {ReturnType<typeof readSignals>} */ ([]);
         try { recs = readSignals(BANK); } catch {}
         const by = new Map(guards.map(g => [`${g.scope}/${g.id}`, g]));
@@ -611,7 +611,7 @@ const server = createServer(async (req, res) => {
         return send(200, JSON.stringify(liveErrorKinds({ bank: BANK, win: q('win') ?? 'today' })), 'application/json');
       }
       case 'GET /api/orca-errors': {
-        const { default: collector } = await import('./audit/collect/orca-dispatch-error.mjs');
+        const { default: collector } = await import('../audit/collect/orca-dispatch-error.mjs');
         const rows = (await collector.collect({ bank: BANK })).sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts));
         /** @type {Record<string, number>} */
         const byClass = {};
@@ -628,7 +628,7 @@ const server = createServer(async (req, res) => {
         /** @type {Record<string, string>} */
         const flags = to === 'blocked' ? { '--comment': comment || 'moved to blocked in bank ui', '--by': 'bank ui' } : { '--by': 'bank ui' };
         if (!okId(id) || !isOpen(it.proj, id)) return send(404, 'unknown item');
-        const { applyStatus } = await import('./backlog.mjs');
+        const { applyStatus } = await import('../work/backlog.mjs');
         if (to === 'todo' && !String(parse(readFileSync(join(BANK, pStr), 'utf8'))?.fm?.['waits-on'] ?? '').trim()) flags['--waits-on'] = 'owner moved it to todo in bank ui';
         const r = applyStatus({ proj: it.proj, hasFlag: k => k in flags, flag: k => flags[k] }, id, { isEditOnly: false, nextArg: /** @type {string} */ (to) });
         return r.ok ? send(200, JSON.stringify({ id, from: r.cur, status: r.next }), 'application/json') : send(409, r.error);

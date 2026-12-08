@@ -5,8 +5,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { writeRoleEntry } from '../entity/role-map.mjs';
-import { readActions } from '../entity/action-ledger.mjs';
+import { writeRoleEntry } from '../../entity/role-map.mjs';
+import { readActions } from '../../entity/action-ledger.mjs';
 
 const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const BIN = join(ROOT, 'bin', 'bank.mjs');
@@ -211,8 +211,8 @@ test('ledger: defaults project from session list when cwd is not a git repo; unc
   const botHome = join(root, 'bot-home');
   mkdirSync(botHome, { recursive: true });
 
-  const { addSessionProject } = await import('../entity/session-projects.mjs');
-  const { appendAction } = await import('../entity/action-ledger.mjs');
+  const { addSessionProject } = await import('../../entity/session-projects.mjs');
+  const { appendAction } = await import('../../entity/action-ledger.mjs');
   addSessionProject('sess_led_1', { name: proj, path: repo }, bank);
   appendAction({ cli: 'claude', actor: 'term_1', role: 'lead', item: 'i-1', action: 'claim' }, { bank, cwd: repo });
   appendAction({ cli: 'claude', actor: 'term_2', role: 'lead', item: 'i-2', action: 'claim' }, { bank, cwd: other });

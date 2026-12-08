@@ -247,7 +247,7 @@ test('stagePluginSource waits past BANK_LOCK_WAIT_MS using setup lock wait timeo
   const repo = seedFixtureRepo();
   const stageRoot = tmp();
   const stageDir = join(stageRoot, 'plugin-source');
-  const lockModUrl = new URL('../infra/lock.mjs', import.meta.url).href;
+  const lockModUrl = new URL('../../infra/lock.mjs', import.meta.url).href;
   const modUrl = new URL('./setup-plugin.mjs', import.meta.url).href;
   /** @param {Record<string, string>} extraEnv */
   const runStage = (extraEnv) => new Promise((resolve) => {

@@ -1,13 +1,13 @@
-// Worker-state feature: joins Orca worker state to running backlog items and derives list flags. Used by: bin/feature/backlog.mjs.
+// Worker-state feature: joins Orca worker state to running backlog items and derives list flags. Used by: bin/feature/work/backlog.mjs.
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
-import { BANK } from '../infra/roots.mjs';
-import { cfg } from '../infra/config.mjs';
-import { orcaJsonAsync } from '../infra/orca.mjs';
-import { DATE_RE } from '../infra/time.mjs';
-import { cacheRoot, initCacheDir } from '../entity/cache.mjs';
-import { items as readBacklogItems, claimedBy, worktreeBranch } from '../entity/backlog.mjs';
-import { readActions } from '../entity/action-ledger.mjs';
+import { BANK } from '../../infra/roots.mjs';
+import { cfg } from '../../infra/config.mjs';
+import { orcaJsonAsync } from '../../infra/orca.mjs';
+import { DATE_RE } from '../../infra/time.mjs';
+import { cacheRoot, initCacheDir } from '../../entity/cache.mjs';
+import { items as readBacklogItems, claimedBy, worktreeBranch } from '../../entity/backlog.mjs';
+import { readActions } from '../../entity/action-ledger.mjs';
 
 const TERMINAL_STATES = new Set(['succeeded', 'failed', 'stopped']);
 const SHOW_CACHE_FILE = 'orca-worker-show.json';

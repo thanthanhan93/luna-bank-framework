@@ -1,4 +1,4 @@
-import { syncSkillsReport } from '../feature/skills-sync.mjs';
+import { syncSkillsReport } from '../feature/setup/skills-sync.mjs';
 
 const RELOAD = { hookSpecificOutput: { hookEventName: 'SessionStart', reloadSkills: true } };
 

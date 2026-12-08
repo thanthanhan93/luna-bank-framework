@@ -1,27 +1,27 @@
-// Session-start context output (rules, index, skills, glossary, protocol) and its budgets. Used by: bin/cmd/context.mjs, bin/feature/check.mjs, bin/feature/curate/inputs.mjs, bin/feature/project-cmd.mjs.
+// Session-start context output (rules, index, skills, glossary, protocol) and its budgets. Used by: bin/cmd/context.mjs, bin/feature/bank/check.mjs, bin/feature/curate/inputs.mjs, bin/feature/session/project-cmd.mjs.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BANK, NO_BANK, ROOT } from '../infra/roots.mjs';
-import { cfg } from '../infra/config.mjs';
-import { sessionProjects } from '../entity/session-projects.mjs';
-import { dirs, load, load2, clip, cap } from '../infra/fs.mjs';
-import { SKILLS_DIR, skillsDir, skillFile, skillIndexLine, fullDesc } from '../entity/skill.mjs';
-import { rulesOf } from '../entity/rule.mjs';
-import { CONTEXT_LAYERS } from '../entity/layers.mjs';
-import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, isOff, setOff } from '../entity/context-switch.mjs';
+import { BANK, NO_BANK, ROOT } from '../../infra/roots.mjs';
+import { cfg } from '../../infra/config.mjs';
+import { sessionProjects } from '../../entity/session-projects.mjs';
+import { dirs, load, load2, clip, cap } from '../../infra/fs.mjs';
+import { SKILLS_DIR, skillsDir, skillFile, skillIndexLine, fullDesc } from '../../entity/skill.mjs';
+import { rulesOf } from '../../entity/rule.mjs';
+import { CONTEXT_LAYERS } from '../../entity/layers.mjs';
+import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, isOff, setOff } from '../../entity/context-switch.mjs';
 import { indexItems, INDEX_HEADER } from '../../entity/note.mjs';
-import { CLIS } from '../entity/guard.mjs';
-import { curateDir, BG_SKIP_FILE } from '../entity/cache.mjs';
-import { noticeRun, readyRuns, READY_NOTICE_TAIL, STATES } from '../entity/run-state.mjs';
-import { orcaTerminalHandle, readSessionHandle, resolveSessionRole, markWorkerSession, botRoleFromCwd } from '../entity/role-map.mjs';
-import { botContext } from '../entity/bot.mjs';
-import { readJson } from '../infra/util.mjs';
+import { CLIS } from '../../entity/guard.mjs';
+import { curateDir, BG_SKIP_FILE } from '../../entity/cache.mjs';
+import { noticeRun, readyRuns, READY_NOTICE_TAIL, STATES } from '../../entity/run-state.mjs';
+import { orcaTerminalHandle, readSessionHandle, resolveSessionRole, markWorkerSession, botRoleFromCwd } from '../../entity/role-map.mjs';
+import { botContext } from '../../entity/bot.mjs';
+import { readJson } from '../../infra/util.mjs';
 
-export const PROTOCOL = new URL('../../prompts/protocol/protocol.md', import.meta.url);
-const GLOSSARY = new URL('../../prompts/protocol/glossary.md', import.meta.url);
-const BANK_BIN = fileURLToPath(new URL('../bank.mjs', import.meta.url));
-const BANK_REF = fileURLToPath(new URL('../../prompts/protocol/', import.meta.url)).replace(/\/$/, '');
+export const PROTOCOL = new URL('../../../prompts/protocol/protocol.md', import.meta.url);
+const GLOSSARY = new URL('../../../prompts/protocol/glossary.md', import.meta.url);
+const BANK_BIN = fileURLToPath(new URL('../../bank.mjs', import.meta.url));
+const BANK_REF = fileURLToPath(new URL('../../../prompts/protocol', import.meta.url)).replace(/\/$/, '');
 /** @param {string} t */
 const resolve = t => t.trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK).replaceAll('${BANK_BIN}', BANK_BIN).replaceAll('${BANK_REF}', BANK_REF);
 export const protocol = () => resolve(load2(PROTOCOL));
@@ -167,7 +167,7 @@ export async function contextMain([sub, ...rest]) {
     }
     if (!existsSync(BANK)) return 0;
     try {
-      const { buildRolePrompt } = await import('./curate/role-prompt.mjs');
+      const { buildRolePrompt } = await import('../../entity/role-prompt.mjs');
       process.stdout.write(cap(buildRolePrompt(role, ROOT)));
     } catch (e) { console.error(`bank: context agent ${role} failed: ${clip(/** @type {Error} */ (e).message)}`); return 1; }
     return 0;

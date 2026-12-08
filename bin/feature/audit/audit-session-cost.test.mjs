@@ -4,11 +4,11 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { tmp, mkput } from '../testkit.mjs';
-import { today } from '../infra/time.mjs';
-import { isoWeek, appendRows, readHistory } from '../entity/audit-history.mjs';
+import { tmp, mkput } from '../../testkit.mjs';
+import { today } from '../../infra/time.mjs';
+import { isoWeek, appendRows, readHistory } from '../../entity/audit-history.mjs';
 import { sessionCostRows } from './audit-session-cost.mjs';
-import { freshRows } from './audit/collect/session-cost.mjs';
+import { freshRows } from './collect/session-cost.mjs';
 
 process.env.CLAUDE_CONFIG_DIR = tmp();
 process.env.BANK_OPENCODE_DB = join(tmp(), 'absent.db');
@@ -21,7 +21,7 @@ const none = join(tmp(), 'absent.db');
 
 const full = (/** @type {Record<string, unknown>} */ r, /** @type {string} */ week) => ({ kind: 'session-cost', week, agent: 'main', model: '', project: '', directory: '', unmatched: 0, ...r });
 async function measured(/** @type {Record<string, unknown>[]} */ rows, /** @type {string} */ id, now = NOW) {
-  const { runMeasures } = await import('./audit/measure-run.mjs'), bank = tmp();
+  const { runMeasures } = await import('./measure-run.mjs'), bank = tmp();
   appendRows(bank, rows.map(row => { const r = { ...row }; delete r.v; delete r.key; delete r.at; return full(r, /** @type {string} */ (r.week)); }), new Date(now));
   return new Map((await runMeasures({ bank, now, ids: [id] })).results.map(r => [`${r.id}|${r.period}`, r]));
 }

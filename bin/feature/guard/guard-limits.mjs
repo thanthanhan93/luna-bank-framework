@@ -1,8 +1,8 @@
-// Guard dispatcher limits: once-per-session notice markers, dispatch deadline, env overrides. Used by: bin/feature/guard-dispatch.mjs.
+// Guard dispatcher limits: once-per-session notice markers, dispatch deadline, env overrides. Used by: bin/feature/guard/guard-dispatch.mjs.
 import { writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { cfg } from '../infra/config.mjs';
+import { cfg } from '../../infra/config.mjs';
 
 export const DISPATCH_TIMEOUT_MS = () => cfg('timeouts.guard_dispatch_ms');
 

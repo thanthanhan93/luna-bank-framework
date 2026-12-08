@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { signalDir } from '../entity/guard-signal.mjs';
-import { tmp } from '../testkit.mjs';
+import { signalDir } from '../../entity/guard-signal.mjs';
+import { tmp } from '../../testkit.mjs';
 import { scanTelemetry } from './audit-session-telemetry.mjs';
-import sessionIdleCollector from './audit/collect/session-idle.mjs';
-import compactionsCollector from './audit/collect/compactions.mjs';
-import hookLatencyCollector from './audit/collect/hook-latency.mjs';
+import sessionIdleCollector from './collect/session-idle.mjs';
+import compactionsCollector from './collect/compactions.mjs';
+import hookLatencyCollector from './collect/hook-latency.mjs';
 
 const NOW = Date.parse('2026-12-07T12:00:00.000Z');
 

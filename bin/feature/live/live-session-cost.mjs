@@ -1,12 +1,12 @@
-// Live per-session token and USD cost reader across claude, opencode and agy. Used by: bin/feature/serve.mjs, bin/feature/live-session-cost.test.mjs.
+// Live per-session token and USD cost reader across claude, opencode and agy. Used by: bin/feature/live/serve.mjs, bin/feature/live-session-cost.test.mjs.
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
-import { cfg, DAY_MS } from '../infra/config.mjs';
-import { underTmp } from '../infra/fs.mjs';
-import { branch, project, resolveDir } from '../infra/git.mjs';
-import { opencodeDbPath } from '../infra/opencode-db.mjs';
-import { BANK } from '../infra/roots.mjs';
-import { claimedBy, itemForName, worktreeBranch } from '../entity/backlog.mjs';
+import { cfg, DAY_MS } from '../../infra/config.mjs';
+import { underTmp } from '../../infra/fs.mjs';
+import { branch, project, resolveDir } from '../../infra/git.mjs';
+import { opencodeDbPath } from '../../infra/opencode-db.mjs';
+import { BANK } from '../../infra/roots.mjs';
+import { claimedBy, itemForName, worktreeBranch } from '../../entity/backlog.mjs';
 import {
   readDispatcherRole,
   readDispatcherSession,
@@ -16,12 +16,12 @@ import {
   roleMode,
   rolesDir,
   sessionHandleDir,
-} from '../entity/role-map.mjs';
-import { agyDir as defaultAgyDir, sessionUsage as agySessionUsage } from '../source/agy-usage.mjs';
-import { claudeProjectsDir, recentTranscripts } from '../source/claude.mjs';
-import { sessionUsage as opencodeSessionUsage } from '../source/opencode-usage.mjs';
-import { join9, loadRows } from '../../tools/session-analysis/router.mjs';
-import { agentFiles } from '../../tools/session-analysis/session-analysis.mjs';
+} from '../../entity/role-map.mjs';
+import { agyDir as defaultAgyDir, sessionUsage as agySessionUsage } from '../../source/agy-usage.mjs';
+import { claudeProjectsDir, recentTranscripts } from '../../source/claude.mjs';
+import { sessionUsage as opencodeSessionUsage } from '../../source/opencode-usage.mjs';
+import { join9, loadRows } from '../../../tools/session-analysis/router.mjs';
+import { agentFiles } from '../../../tools/session-analysis/session-analysis.mjs';
 
 /** @typedef {'claude' | 'opencode' | 'agy'} LiveCli */
 /** @typedef {'today' | '7d'} LiveCostWindow */

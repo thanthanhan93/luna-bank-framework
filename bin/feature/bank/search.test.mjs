@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
-import { tmp, mkput } from '../testkit.mjs';
+import { tmp, mkput } from '../../testkit.mjs';
 import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { search, searchFull, indexAll, formatPlain, ftsQuery, VI_ONLY, hasTerms, rrf } from './search.mjs';
-import { cfgDefault } from '../infra/config.mjs';
+import { cfgDefault } from '../../infra/config.mjs';
 const MIN_COS = cfgDefault('search.min_cosine_similarity');
 
 const put = mkput(0);
@@ -80,7 +80,7 @@ test('fallback: embed throws -> fts results, warning, no throw', async () => {
 
 test('cli: dead ollama -> exit 0, stderr warning, results on stdout; --json; --k; --fts-only', () => {
   const b = mk();
-  const run = (/** @type {string[]} */ ...a) => spawnSync('node', [new URL('../bank.mjs', import.meta.url).pathname, 'search', ...a], { env: { ...process.env, MEMORY_BANK: b, OLLAMA_HOST: 'http://127.0.0.1:1' }, encoding: 'utf8' });
+  const run = (/** @type {string[]} */ ...a) => spawnSync('node', [new URL('../../bank.mjs', import.meta.url).pathname, 'search', ...a], { env: { ...process.env, MEMORY_BANK: b, OLLAMA_HOST: 'http://127.0.0.1:1' }, encoding: 'utf8' });
   const r = run('backoff', 'jitter');
   assert.equal(r.status, 0); assert.match(r.stderr, /keyword only/); assert.match(r.stdout, /^# mode: fts-only \(embeddings unavailable: /); assert.match(r.stdout, /\nknowledge\/p\/retry\.md\tfts\t/);
   assert.equal(JSON.parse(run('pool', '--json', '--k', '1').stdout).results.length, 1);
@@ -177,7 +177,7 @@ test('degraded mode on stdout: mode fts or partial index prints # mode: ...', as
 
 test('cli: unreachable ollama prints exact fts-only fallback line', () => {
   const b = tmp(); put(b, 'knowledge/p/a.md', note('A', 's', 'alpha'));
-  const r = spawnSync('node', [new URL('../bank.mjs', import.meta.url).pathname, 'search', 'alpha'], { env: { ...process.env, MEMORY_BANK: b, OLLAMA_HOST: '127.0.0.1:1' }, encoding: 'utf8' });
+  const r = spawnSync('node', [new URL('../../bank.mjs', import.meta.url).pathname, 'search', 'alpha'], { env: { ...process.env, MEMORY_BANK: b, OLLAMA_HOST: '127.0.0.1:1' }, encoding: 'utf8' });
   assert.match(r.stdout.split('\n')[0], /^# mode: fts-only \(embeddings unavailable: .+\)$/);
   rmSync(b, { recursive: true });
 });
@@ -245,7 +245,7 @@ test('plain columns: fts, sem, fts+sem strength shape; cos for fts hits when vec
 
 test('cli: no matches prints "# no matches"; operator-only query prints usage on stderr, exit 0', () => {
   const b = mk();
-  const run = (/** @type {string[]} */ ...a) => spawnSync('node', [new URL('../bank.mjs', import.meta.url).pathname, 'search', ...a], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  const run = (/** @type {string[]} */ ...a) => spawnSync('node', [new URL('../../bank.mjs', import.meta.url).pathname, 'search', ...a], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
   const r = run('zzzznomatch', '--fts-only');
   assert.equal(r.status, 0); assert.equal(r.stdout.trim(), '# no matches');
   const u = run('AND', 'OR', 'NOT');
@@ -257,7 +257,7 @@ test('cli: no matches prints "# no matches"; operator-only query prints usage on
 test('--k: non-integer or < 1 uses 5 with a stderr warning', () => {
   const b = tmp();
   for (let i = 0; i < 8; i++) put(b, `knowledge/p/n${i}.md`, note(`N${i}`, 's', 'common'));
-  const run = (/** @type {string[]} */ ...a) => spawnSync('node', [new URL('../bank.mjs', import.meta.url).pathname, 'search', 'common', '--fts-only', '--json', ...a], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  const run = (/** @type {string[]} */ ...a) => spawnSync('node', [new URL('../../bank.mjs', import.meta.url).pathname, 'search', 'common', '--fts-only', '--json', ...a], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
   for (const v of ['abc', '0', '-2', '2.5']) {
     const r = run('--k', v);
     assert.equal(JSON.parse(r.stdout).results.length, 5, v); assert.match(r.stderr, /--k needs an integer/, v);
@@ -377,7 +377,7 @@ test('indexAll: BANK_EMBED_INDEX_TIMEOUT_MS is the embed timeout', async () => {
 
 test('cli: no usable terms (empty, punctuation, operators only) prints usage on stderr and exits 0', () => {
   const b = mk();
-  const runSearch = (/** @type {string[]} */ ...a) => spawnSync('node', [new URL('../bank.mjs', import.meta.url).pathname, 'search', ...a], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  const runSearch = (/** @type {string[]} */ ...a) => spawnSync('node', [new URL('../../bank.mjs', import.meta.url).pathname, 'search', ...a], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
   for (const args of [[], ['---'], ['AND', 'OR', 'NOT']]) {
     const r = runSearch(...args);
     assert.equal(r.status, 0, JSON.stringify(args));

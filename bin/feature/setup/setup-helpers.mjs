@@ -2,8 +2,8 @@
 import { mkdirSync, writeFileSync, chmodSync, symlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { gitMs } from '../infra/git.mjs';
-import { tmp as kitTmp, bin, BASE, mkEnv, runEnv, SCRIPT, PSTACK_PIN, pstackGitFixture, mkrepo } from '../testkit.mjs';
+import { gitMs } from '../../infra/git.mjs';
+import { tmp as kitTmp, bin, BASE, mkEnv, runEnv, SCRIPT, PSTACK_PIN, pstackGitFixture, mkrepo } from '../../testkit.mjs';
 
 export { bin, BASE, SCRIPT, PSTACK_PIN, pstackGitFixture };
 export const ROOT_DIR = join(dirname(SCRIPT), '..');

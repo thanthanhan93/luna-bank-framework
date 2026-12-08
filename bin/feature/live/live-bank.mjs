@@ -1,17 +1,17 @@
-// Server-side reader for Live Bank dashboard data: bank git sync, backlog cleanup leftovers, and log stubs by CLI. Used by: bin/feature/serve.mjs.
+// Server-side reader for Live Bank dashboard data: bank git sync, backlog cleanup leftovers, and log stubs by CLI. Used by: bin/feature/live/serve.mjs.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { WORK_DIR } from '../entity/layers.mjs';
-import { items, doneItems, doneParents } from '../entity/backlog.mjs';
-import { closedMs, logDate, logPlatform } from '../entity/log.mjs';
-import { projectList } from '../entity/project.mjs';
-import { isStub, stubCovered } from '../entity/stub.mjs';
-import { cfg, DAY_MS } from '../infra/config.mjs';
-import { mds } from '../infra/fs.mjs';
-import { git } from '../infra/git.mjs';
-import { BANK } from '../infra/roots.mjs';
-import { today } from '../infra/time.mjs';
-import { secretOf } from './sync.mjs';
+import { WORK_DIR } from '../../entity/layers.mjs';
+import { items, doneItems, doneParents } from '../../entity/backlog.mjs';
+import { closedMs, logDate, logPlatform } from '../../entity/log.mjs';
+import { projectList } from '../../entity/project.mjs';
+import { isStub, stubCovered } from '../../entity/stub.mjs';
+import { cfg, DAY_MS } from '../../infra/config.mjs';
+import { mds } from '../../infra/fs.mjs';
+import { git } from '../../infra/git.mjs';
+import { BANK } from '../../infra/roots.mjs';
+import { today } from '../../infra/time.mjs';
+import { secretOf } from '../bank/sync.mjs';
 
 const WIN_DAYS = /** @type {Record<string, number>} */ ({ today: 1, '7d': 7, '2w': 14, '1m': 30 });
 

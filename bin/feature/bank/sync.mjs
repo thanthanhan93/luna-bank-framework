@@ -1,15 +1,15 @@
-// Commit and push the bank repo, with a secret scan, and snapshot it. Used by: bin/cmd/sync.mjs, bin/feature/curate/commit.mjs, bin/feature/serve.mjs.
+// Commit and push the bank repo, with a secret scan, and snapshot it. Used by: bin/cmd/sync.mjs, bin/feature/curate/commit.mjs, bin/feature/live/serve.mjs.
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
-import { BANK } from '../infra/roots.mjs';
-import { cfg } from '../infra/config.mjs';
-import { project, gitLongMs } from '../infra/git.mjs';
-import { spawnBankBg } from '../infra/bg.mjs';
-import { isDir } from '../infra/fs.mjs';
-import { SECRET_PATTERNS, scanExempt } from '../infra/secrets.mjs';
-import { today } from '../infra/time.mjs';
+import { BANK } from '../../infra/roots.mjs';
+import { cfg } from '../../infra/config.mjs';
+import { project, gitLongMs } from '../../infra/git.mjs';
+import { spawnBankBg } from '../../infra/bg.mjs';
+import { isDir } from '../../infra/fs.mjs';
+import { SECRET_PATTERNS, scanExempt } from '../../infra/secrets.mjs';
+import { today } from '../../infra/time.mjs';
 
 /** @param {string} text */
 const secretIn = text => { for (const l of text.split('\n')) for (const [name, re] of /** @type {Array<[string, RegExp]>} */ (SECRET_PATTERNS)) if (re.test(l)) return name; };

@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { mkbank, tmp, putGuard, putSignals, run } from '../testkit.mjs';
-import { readGuards } from '../entity/guard.mjs';
-import { readSignals, signalDir } from '../entity/guard-signal.mjs';
+import { mkbank, tmp, putGuard, putSignals, run } from '../../testkit.mjs';
+import { readGuards } from '../../entity/guard.mjs';
+import { readSignals, signalDir } from '../../entity/guard-signal.mjs';
 import { listLines, main } from './guard-list.mjs';
 import { main as showMain } from './guard-show.mjs';
 

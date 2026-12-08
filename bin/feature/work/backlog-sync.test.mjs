@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync, chmodSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { mkrepo, put, tmp, BASE, SCRIPT, spawnBank } from '../testkit.mjs';
-import { today } from '../infra/time.mjs';
-import { runInProc } from '../../tools/inproc.mjs';
+import { mkrepo, put, tmp, BASE, SCRIPT, spawnBank } from '../../testkit.mjs';
+import { today } from '../../infra/time.mjs';
+import { runInProc } from '../../../tools/inproc.mjs';
 
 const MOD = new URL('./backlog-sync.mjs', import.meta.url).href;
 const DAY = 'a-' + today() + '.md';
@@ -35,7 +35,7 @@ writeFileSync(RUNNER, `import { syncBacklog } from ${JSON.stringify(MOD)}; conso
 
 const mod = await import('./backlog-sync.mjs');
 const { syncBacklog } = mod;
-const { readActions } = await import('../entity/action-ledger.mjs');
+const { readActions } = await import('../../entity/action-ledger.mjs');
 
 /** @param {{ link?: boolean, item?: string, cache?: Record<string, unknown>, isolated?: boolean }} [opts] */
 const setup = ({ link = true, item = '# a\n\n- [ ] merge step\n', cache, isolated = false } = {}) => {

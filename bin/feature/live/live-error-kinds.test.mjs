@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { signalDir } from '../entity/guard-signal.mjs';
-import { toolEventDir } from '../entity/tool-event.mjs';
-import { tmp } from '../testkit.mjs';
+import { signalDir } from '../../entity/guard-signal.mjs';
+import { toolEventDir } from '../../entity/tool-event.mjs';
+import { tmp } from '../../testkit.mjs';
 import { liveErrorKinds } from './live-error-kinds.mjs';
 
 const DAY_MS = 86400000;

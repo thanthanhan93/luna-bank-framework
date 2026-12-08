@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SCRIPT, tmp, g, mkrepo } from '../testkit.mjs';
-import { KINDS } from '../entity/backlog.mjs';
+import { SCRIPT, tmp, g, mkrepo } from '../../testkit.mjs';
+import { KINDS } from '../../entity/backlog.mjs';
 
 test('git-guard: blocks checkout/switch away from main in main checkout, allows in worktrees, file restore, self-switch; allows push on main and in worktree without gh stub', () => {
   const repo = mkrepo('r', 'main');

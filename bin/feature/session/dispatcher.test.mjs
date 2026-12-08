@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { mkbank, put, tmp } from '../testkit.mjs';
-import { readDispatcherRole, readDispatcherSession } from '../entity/role-map.mjs';
-import { ask, answer, list } from '../entity/question.mjs';
+import { mkbank, put, tmp } from '../../testkit.mjs';
+import { readDispatcherRole, readDispatcherSession } from '../../entity/role-map.mjs';
+import { ask, answer, list } from '../../entity/question.mjs';
 import { dispatcherMain } from './dispatcher.mjs';
-import { questionMain } from './question.mjs';
+import { questionMain } from '../work/question.mjs';
 
 const itemContent = ({ key = '', title = 'Item Title' } = {}) => [
   '---',

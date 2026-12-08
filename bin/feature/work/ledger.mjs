@@ -1,10 +1,10 @@
 // Action ledger CLI (`bank ledger`): append and read per-project action history with optional PR join. Used by: bin/cmd/ledger.mjs.
 import { existsSync } from 'node:fs';
-import { BANK, NO_BANK } from '../infra/roots.mjs';
-import { prsByHead } from '../infra/gh.mjs';
-import { isProjectName } from '../entity/project.mjs';
-import { defaultProject } from '../entity/session-projects.mjs';
-import { appendAction, parseSinceMs, readActions } from '../entity/action-ledger.mjs';
+import { BANK, NO_BANK } from '../../infra/roots.mjs';
+import { prsByHead } from '../../infra/gh.mjs';
+import { isProjectName } from '../../entity/project.mjs';
+import { defaultProject } from '../../entity/session-projects.mjs';
+import { appendAction, parseSinceMs, readActions } from '../../entity/action-ledger.mjs';
 
 const USAGE = 'usage: bank.mjs ledger [--item <id>] [--since <date|Nd>] [--actor <handle>] [--session <id>] [--project p] | ledger add --action <a> [--item <id>] [--detail <s>] [--branch <b>] [--cli <c>] [--session <id>]';
 const VALUE_FLAGS = new Set(['--action', '--item', '--detail', '--branch', '--cli', '--session', '--project', '--actor', '--role', '--since']);

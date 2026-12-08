@@ -1,13 +1,13 @@
-// Server-side reader for Live Rules dashboard data from guard signals, role invariants, and review ledger events. Used by: bin/feature/serve.mjs.
+// Server-side reader for Live Rules dashboard data from guard signals, role invariants, and review ledger events. Used by: bin/feature/live/serve.mjs.
 import { statSync } from 'node:fs';
-import { readGuards } from '../entity/guard.mjs';
-import { readSignals } from '../entity/guard-signal.mjs';
-import { readActions, FINDING_KINDS } from '../entity/action-ledger.mjs';
-import { projectList } from '../entity/project.mjs';
-import { BANK } from '../infra/roots.mjs';
-import { mapRoleSessions } from './audit/role-sessions.mjs';
-import { normalizeSession } from './audit/role-normalize.mjs';
-import { checkRoleSession } from './audit/role-invariants.mjs';
+import { readGuards } from '../../entity/guard.mjs';
+import { readSignals } from '../../entity/guard-signal.mjs';
+import { readActions, FINDING_KINDS } from '../../entity/action-ledger.mjs';
+import { projectList } from '../../entity/project.mjs';
+import { BANK } from '../../infra/roots.mjs';
+import { mapRoleSessions } from '../audit/role-sessions.mjs';
+import { normalizeSession } from '../audit/role-normalize.mjs';
+import { checkRoleSession } from '../audit/role-invariants.mjs';
 import { readGraphifyUse, rulesWindowBounds } from './live-graphify-use.mjs';
 
 export { rulesWindowBounds };

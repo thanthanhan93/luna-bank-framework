@@ -1,13 +1,13 @@
 // Dispatch and outcome ledger hook (`bank ledger-hook`): records dispatch (including failed worker launches from PostToolUseFailure), unit:done, review and pr:open rows from canonical hook JSON and writes the role-map spawning marker on PreToolUse. Used by: bin/cmd/ledger-hook.mjs.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { BANK } from '../infra/roots.mjs';
-import { branch, project } from '../infra/git.mjs';
-import { orcaJson } from '../infra/orca.mjs';
-import { appendAction, FINDING_KINDS, readActions } from '../entity/action-ledger.mjs';
-import { bdir, claimedBy } from '../entity/backlog.mjs';
-import { ROLES, isValidHandle, orcaTerminalHandle, readRoleEntry, roleMode, writeRoleEntry, writeSpawningMarker } from '../entity/role-map.mjs';
-import { hasFlag, readFlag, splitCommandSegments } from '../infra/shell-parse.mjs';
+import { BANK } from '../../infra/roots.mjs';
+import { branch, project } from '../../infra/git.mjs';
+import { orcaJson } from '../../infra/orca.mjs';
+import { appendAction, FINDING_KINDS, readActions } from '../../entity/action-ledger.mjs';
+import { bdir, claimedBy } from '../../entity/backlog.mjs';
+import { ROLES, isValidHandle, orcaTerminalHandle, readRoleEntry, roleMode, writeRoleEntry, writeSpawningMarker } from '../../entity/role-map.mjs';
+import { hasFlag, readFlag, splitCommandSegments } from '../../infra/shell-parse.mjs';
 
 const REVIEWER_ROLES = new Set(['reviewer', 'thermo-nuclear-reviewer', 'thermo-nuclear-code-quality-review-subagent', 'thermo-nuclear-review-subagent']);
 const AGENT_TOOLS = new Set(['Agent', 'Subagent', 'invoke_subagent']);

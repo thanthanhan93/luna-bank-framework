@@ -1,11 +1,11 @@
 import { test } from 'node:test';
-import { readJson } from '../infra/util.mjs';
+import { readJson } from '../../infra/util.mjs';
 import assert from 'node:assert/strict';
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
-import { tmp, mkput, g, run, mkrepo, SCRIPT, mkEnv } from '../testkit.mjs';
-import { MOMENT_OF } from '../entity/guard.mjs';
+import { tmp, mkput, g, run, mkrepo, SCRIPT, mkEnv } from '../../testkit.mjs';
+import { MOMENT_OF } from '../../entity/guard.mjs';
 
 
 const put = mkput(0);
@@ -242,7 +242,7 @@ test('bank sync --bg: missing bank and --msg without path never fail the hook', 
 });
 
 test('hooks.json: SessionEnd runs log-stub then sync --bg, plus question-close', () => {
-  const groups = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks.SessionEnd;
+  const groups = readJson(new URL('../../../hooks/hooks.json', import.meta.url)).hooks.SessionEnd;
   assert.equal(groups.length, 1);
   assert.equal(groups[0].hooks.length, 2);
   const [hook, qClose] = groups[0].hooks;
@@ -261,7 +261,7 @@ test('hooks.json: SessionEnd runs log-stub then sync --bg, plus question-close',
 /** @typedef {{ hooks: { type: string, command: string, timeout?: number }[], matcher?: string }} HookGroup */
 
 test('hooks.json: SessionStart skips glossary and protocol on resume; rules and skills run on resume', () => {
-  const ss = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks.SessionStart;
+  const ss = readJson(new URL('../../../hooks/hooks.json', import.meta.url)).hooks.SessionStart;
   /** @param {HookGroup} g */
   const names = g => g.hooks.map(x => x.command.split('bank.mjs" ')[1]);
   assert.equal(ss.length, 3);
@@ -278,7 +278,7 @@ test('hooks.json: SessionStart skips glossary and protocol on resume; rules and 
 /** @param {HookGroup} g */
 const hookNames = g => g.hooks.map(x => { assert.equal(x.type, 'command'); return x.command.split('bank.mjs" ')[1]; });
 /** @param {string} ev @returns {HookGroup[]} */
-const hooksOf = ev => { const h = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks; assert.ok(ev in h, `hooks.json has event ${ev}`); return h[ev]; };
+const hooksOf = ev => { const h = readJson(new URL('../../../hooks/hooks.json', import.meta.url)).hooks; assert.ok(ev in h, `hooks.json has event ${ev}`); return h[ev]; };
 /** @param {string} m */
 const claudeRun = m => `guard run ${m} --cli claude`;
 
@@ -327,7 +327,7 @@ test('hooks.json: PostToolUse runs ledger-hook on Agent|Bash, tool-event, and th
 });
 
 test('hooks.json: one dispatcher per MOMENT_OF event, last in its event, timeout 5, no onFailure anywhere', () => {
-  const all = readJson(new URL('../../hooks/hooks.json', import.meta.url));
+  const all = readJson(new URL('../../../hooks/hooks.json', import.meta.url));
   assert.doesNotMatch(JSON.stringify(all), /onFailure/);
   for (const [ev, moment] of Object.entries(MOMENT_OF)) {
     const groups = hooksOf(ev);
@@ -432,7 +432,7 @@ const claudeMatches = (group, source) => new RegExp(`^(?:${group.matcher})$`).te
 /** @param {string} source @returns {string[]} */
 const sessionStartCmds = (source) => {
   /** @type {HookGroup[]} */
-  const ss = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks.SessionStart;
+  const ss = readJson(new URL('../../../hooks/hooks.json', import.meta.url)).hooks.SessionStart;
   return ss.filter(g => claudeMatches(g, source)).flatMap(g => g.hooks.map(h => h.command.split('bank.mjs" ')[1]));
 };
 

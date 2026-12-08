@@ -1,4 +1,4 @@
-// Backlog entity: the one owner of the backlog file layout (ADR 0034), item ids, claim keys and item parsing. Used by: bin/feature/backlog.mjs, bin/feature/context.mjs, bin/feature/curate/commit.mjs, bin/feature/git-guard.mjs, bin/feature/serve.mjs, bin/entity/ledger.mjs, bin/entity/question.mjs. Imports entity/cache.mjs (sync cache) and infra/git.mjs (worktrees).
+// Backlog entity: the one owner of the backlog file layout (ADR 0034), item ids, claim keys and item parsing. Used by: bin/feature/work/backlog.mjs, bin/feature/session/context.mjs, bin/feature/curate/commit.mjs, bin/feature/guard/git-guard.mjs, bin/feature/live/serve.mjs, bin/entity/ledger.mjs, bin/entity/question.mjs. Imports entity/cache.mjs (sync cache) and infra/git.mjs (worktrees).
 import { existsSync, readdirSync, mkdirSync, writeFileSync, renameSync, rmSync, linkSync, unlinkSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';

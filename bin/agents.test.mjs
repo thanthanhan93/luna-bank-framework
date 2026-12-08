@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ROOT } from '../infra/roots.mjs';
-import { parse } from '../infra/frontmatter.mjs';
+import { ROOT } from './infra/roots.mjs';
+import { parse } from './infra/frontmatter.mjs';
 
 const AGENTS_DIR = join(ROOT, 'prompts', 'agents');
 const EXPECTED = ['comment-sicko', 'dumbee', 'implementer', 'poteto-agent', 'researcher', 'reviewer', 'thermo-nuclear-reviewer', 'thinker'];

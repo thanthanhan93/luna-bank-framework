@@ -1,18 +1,18 @@
-// Live graphify vs grep usage and guard block follow-up reader across roles. Used by: bin/feature/live-rules.mjs.
+// Live graphify vs grep usage and guard block follow-up reader across roles. Used by: bin/feature/live/live-rules.mjs.
 import { statSync } from 'node:fs';
 import { basename } from 'node:path';
-import { DAY_MS } from '../infra/config.mjs';
-import { opencodeDbPath } from '../infra/opencode-db.mjs';
-import { BANK } from '../infra/roots.mjs';
-import { readSessionRoles } from '../entity/role-map.mjs';
-import { agyDir, agySessionIndex } from '../source/agy.mjs';
-import { claudeProjectsDir, recentTranscripts, subagentTranscripts } from '../source/claude.mjs';
-import { opencodeSessionIndex } from '../source/opencode.mjs';
-import { normalizeSession } from './audit/role-normalize.mjs';
-import { mapRoleSessions, resolveTranscript } from './audit/role-sessions.mjs';
-import { collectGraphifyEvents } from '../../tools/graphify-use-measure.mjs';
+import { DAY_MS } from '../../infra/config.mjs';
+import { opencodeDbPath } from '../../infra/opencode-db.mjs';
+import { BANK } from '../../infra/roots.mjs';
+import { readSessionRoles } from '../../entity/role-map.mjs';
+import { agyDir, agySessionIndex } from '../../source/agy.mjs';
+import { claudeProjectsDir, recentTranscripts, subagentTranscripts } from '../../source/claude.mjs';
+import { opencodeSessionIndex } from '../../source/opencode.mjs';
+import { normalizeSession } from '../audit/role-normalize.mjs';
+import { mapRoleSessions, resolveTranscript } from '../audit/role-sessions.mjs';
+import { collectGraphifyEvents } from '../../../tools/graphify-use-measure.mjs';
 
-/** @typedef {{ mtimeMs: number, size: number, list: import('../../tools/graphify-use-measure.mjs').GraphifyUseEvent[] }} CachedEvents */
+/** @typedef {{ mtimeMs: number, size: number, list: import('../../../tools/graphify-use-measure.mjs').GraphifyUseEvent[] }} CachedEvents */
 
 /** @type {Map<string, CachedEvents>} */
 const defaultEventCache = new Map();

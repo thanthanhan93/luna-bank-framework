@@ -5,8 +5,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { toolEventHook } from './tool-event.mjs';
-import { toolEventsStateDir } from '../entity/cache.mjs';
-import { readToolEvents } from '../entity/tool-event.mjs';
+import { toolEventsStateDir } from '../../entity/cache.mjs';
+import { readToolEvents } from '../../entity/tool-event.mjs';
 
 const mkBank = () => {
   const bank = mkdtempSync(join(tmpdir(), 'bank-tef-'));

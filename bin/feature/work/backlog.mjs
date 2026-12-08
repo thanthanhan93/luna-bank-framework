@@ -2,18 +2,18 @@
 import { existsSync, mkdirSync, writeFileSync, rmSync, linkSync, unlinkSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { clip } from '../infra/fs.mjs';
-import { git } from '../infra/git.mjs';
-import { parse, setFm } from '../infra/frontmatter.mjs';
-import { today } from '../infra/time.mjs';
-import { BANK, NO_BANK } from '../infra/roots.mjs';
-import { cfg } from '../infra/config.mjs';
-import { isProjectName } from '../entity/project.mjs';
-import { defaultProject } from '../entity/session-projects.mjs';
-import { appendAction } from '../entity/action-ledger.mjs';
-import { orcaTerminalHandle, readRoleEntry } from '../entity/role-map.mjs';
-import { spawnBankBg } from '../infra/bg.mjs';
-import { claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, doneItems, doneParents, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS, STATUSES, DISPATCHER_LANES, deriveLane, intentOf, commentsOf, formatComment, appendComment, setIntent, setMeasure, setCause, setCatchable, updateTodos, formatShow, withItemLock, withKeyLock, projectKeyPrefix, nextKeyNum, resolveItemId, backfillKeys, mutateItem, closeItem } from '../entity/backlog.mjs';
+import { clip } from '../../infra/fs.mjs';
+import { git } from '../../infra/git.mjs';
+import { parse, setFm } from '../../infra/frontmatter.mjs';
+import { today } from '../../infra/time.mjs';
+import { BANK, NO_BANK } from '../../infra/roots.mjs';
+import { cfg } from '../../infra/config.mjs';
+import { isProjectName } from '../../entity/project.mjs';
+import { defaultProject } from '../../entity/session-projects.mjs';
+import { appendAction } from '../../entity/action-ledger.mjs';
+import { orcaTerminalHandle, readRoleEntry } from '../../entity/role-map.mjs';
+import { spawnBankBg } from '../../infra/bg.mjs';
+import { claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, doneItems, doneParents, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS, STATUSES, DISPATCHER_LANES, deriveLane, intentOf, commentsOf, formatComment, appendComment, setIntent, setMeasure, setCause, setCatchable, updateTodos, formatShow, withItemLock, withKeyLock, projectKeyPrefix, nextKeyNum, resolveItemId, backfillKeys, mutateItem, closeItem } from '../../entity/backlog.mjs';
 
 const ADD_USAGE = `usage: bank backlog add "<title> (<=5 words)" --kind <${KINDS.join('|')}> [--parent <id>] [--id <id>] [--source <s>] [--intent "<finish line>"] [--assignee <agent>] [--waits-on <item|condition>] [--measure <id>] [--cause <path:line|PR n>] [--catchable yes|no]`;
 const DONE_REMINDER = 'reminder: update the session log in place; run log-close <logfile> if the user says the session is finished';
@@ -131,7 +131,7 @@ async function validateMetaFlags(/** @type {string} */ verb, /** @type {{ hasFla
     const raw = flag('--measure');
     measure = oneLine(raw);
     if (badFlagVal(raw) || !measure) return { ok: false, error: `bank: backlog ${verb}: --measure needs a non-empty measure id` };
-    const { MEASURES } = await import('./audit/measures.mjs');
+    const { MEASURES } = await import('../audit/measures.mjs');
     const known = MEASURES.map(m => m.name);
     if (!known.includes(measure)) return { ok: false, error: `bank: backlog ${verb}: unknown measure id ${measure} (known: ${known.join(', ')})` };
   }

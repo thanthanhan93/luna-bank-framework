@@ -96,7 +96,7 @@ test('buildInvocations maps baseline, compare, and pass-through flags per harnes
 test('--changed selects suites whose owns intersects diff without running harnesses', async () => {
   const suites = await discoverSuites();
   assert.deepEqual(
-    findChangedSuites(suites, ['prompts/protocol/core.md', 'bin/feature/search.mjs']).map((s) => s.name).sort(),
+    findChangedSuites(suites, ['prompts/protocol/core.md', 'bin/feature/bank/search.mjs']).map((s) => s.name).sort(),
     ['memory-protocol', 'search'],
   );
 

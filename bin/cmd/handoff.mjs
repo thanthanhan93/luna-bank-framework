@@ -1,4 +1,4 @@
-import { handoffMain } from '../feature/handoff.mjs';
+import { handoffMain } from '../feature/work/handoff.mjs';
 
 export default {
   needsBank: false,

@@ -1,12 +1,12 @@
 // Tool event feature: parses hook PostToolUse / PreToolUse --scan-transcript payloads and appends tool-event records fail-open. Used by: bin/cmd/tool-event.mjs.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BANK } from '../infra/roots.mjs';
-import { project } from '../infra/git.mjs';
-import { read as readClaude, toolExit } from '../source/claude.mjs';
-import { initCacheDir, toolEventsStateDir } from '../entity/cache.mjs';
-import { sidSafe } from '../entity/guard-signal.mjs';
-import { appendToolEvent, TOOL_EVENT_CLIS } from '../entity/tool-event.mjs';
+import { BANK } from '../../infra/roots.mjs';
+import { project } from '../../infra/git.mjs';
+import { read as readClaude, toolExit } from '../../source/claude.mjs';
+import { initCacheDir, toolEventsStateDir } from '../../entity/cache.mjs';
+import { sidSafe } from '../../entity/guard-signal.mjs';
+import { appendToolEvent, TOOL_EVENT_CLIS } from '../../entity/tool-event.mjs';
 
 /** @param {string[]} args */
 function parseArgs(args) {

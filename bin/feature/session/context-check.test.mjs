@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { rmSync, mkdirSync, writeFileSync, existsSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { tmp, mkrepo, spawnBank } from '../testkit.mjs';
+import { tmp, mkrepo, spawnBank } from '../../testkit.mjs';
 /** @param {string} sid */
 const markerOf = sid => join(tmpdir(), `bank-ctx-guard-${sid.replace(/\W/g, '')}`);
 

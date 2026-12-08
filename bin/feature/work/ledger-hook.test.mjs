@@ -4,12 +4,12 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT } from '../infra/roots.mjs';
-import { readActions } from '../entity/action-ledger.mjs';
-import { readRoleEntry, writeRoleEntry } from '../entity/role-map.mjs';
-import { linkText } from '../entity/backlog.mjs';
+import { ROOT } from '../../infra/roots.mjs';
+import { readActions } from '../../entity/action-ledger.mjs';
+import { readRoleEntry, writeRoleEntry } from '../../entity/role-map.mjs';
+import { linkText } from '../../entity/backlog.mjs';
 import { parseReportFields } from './ledger-hook.mjs';
-import throughputMeasure from './audit/measure/backlog-throughput-and-merge-time.mjs';
+import throughputMeasure from '../audit/measure/backlog-throughput-and-merge-time.mjs';
 
 const BANK_BIN = join(ROOT, 'bin', 'bank.mjs');
 

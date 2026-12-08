@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, lstatSync, chmodSync, symlinkSync, readlinkSync, unlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { readActions } from '../entity/action-ledger.mjs';
+import { readActions } from '../../entity/action-ledger.mjs';
 import { tmp, bin, BASE, run, cleanPath, claudeEnv, graphifyBin, seedPinnedPstack, gitRepoWithHook, ROOT_DIR, PSTACK_PIN } from './setup-helpers.mjs';
 
 test('pstack bank and orca playbooks linked for every project, rerun ok', () => {

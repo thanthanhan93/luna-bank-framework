@@ -1,11 +1,11 @@
 // Domain module: learned-skill link sync (bank skills/global -> harness skills dir). Locations, the "ours" rule, lint and warnings live in entity/skill.mjs.
 import { existsSync, lstatSync, readFileSync, readlinkSync, readdirSync, realpathSync, symlinkSync, unlinkSync, mkdirSync, appendFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
-import { BANK } from '../infra/roots.mjs';
-import { dirs } from '../infra/fs.mjs';
-import { git } from '../infra/git.mjs';
-import { skillsHome, skillsDir, skillFile, isOurs, projectSkillsHome } from '../entity/skill.mjs';
-import { defaultProjectTarget } from '../entity/session-projects.mjs';
+import { BANK } from '../../infra/roots.mjs';
+import { dirs } from '../../infra/fs.mjs';
+import { git } from '../../infra/git.mjs';
+import { skillsHome, skillsDir, skillFile, isOurs, projectSkillsHome } from '../../entity/skill.mjs';
+import { defaultProjectTarget } from '../../entity/session-projects.mjs';
 
 /** @param {string} p */
 const rp = p => { try { return realpathSync(p); } catch { return ''; } };

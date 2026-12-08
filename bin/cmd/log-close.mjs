@@ -1,4 +1,4 @@
-import { closeLogFile } from '../feature/log-close.mjs';
+import { closeLogFile } from '../feature/session/log-close.mjs';
 
 export default {
   needsBank: false,

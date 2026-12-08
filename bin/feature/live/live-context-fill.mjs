@@ -1,13 +1,13 @@
-// Live per-session context fill (last-call context tokens and compactions) across claude, opencode, and agy. Used by: bin/feature/live-workers.mjs.
+// Live per-session context fill (last-call context tokens and compactions) across claude, opencode, and agy. Used by: bin/feature/live/live-workers.mjs.
 import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { opencodeDbPath } from '../infra/opencode-db.mjs';
-import { agyDir as defaultAgyDir, lastStepContext } from '../source/agy-usage.mjs';
-import { claudeProjectsDir, claudeTranscriptIndex } from '../source/claude.mjs';
-import { lastAssistantContext } from '../source/opencode-usage.mjs';
-import { countClaudeCompactions, opencodeCompactionCounts } from './audit-session-telemetry.mjs';
+import { opencodeDbPath } from '../../infra/opencode-db.mjs';
+import { agyDir as defaultAgyDir, lastStepContext } from '../../source/agy-usage.mjs';
+import { claudeProjectsDir, claudeTranscriptIndex } from '../../source/claude.mjs';
+import { lastAssistantContext } from '../../source/opencode-usage.mjs';
+import { countClaudeCompactions, opencodeCompactionCounts } from '../audit/audit-session-telemetry.mjs';
 import { readCallsIncremental } from './live-session-cost.mjs';
-import { readJsonl } from '../../tools/session-analysis/session-analysis.mjs';
+import { readJsonl } from '../../../tools/session-analysis/session-analysis.mjs';
 
 /**
  * @typedef {{

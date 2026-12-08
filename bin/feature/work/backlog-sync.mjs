@@ -1,12 +1,12 @@
-// Backlog sync: the only caller of bin/infra/gh.mjs in the work layer; closes items whose link landed via closeItem() and writes the sync cache. Used by: bin/feature/backlog.mjs (sync verb, Task 8)
+// Backlog sync: the only caller of bin/infra/gh.mjs in the work layer; closes items whose link landed via closeItem() and writes the sync cache. Used by: bin/feature/work/backlog.mjs (sync verb, Task 8)
 import { existsSync } from 'node:fs';
-import { BANK } from '../infra/roots.mjs';
-import { today } from '../infra/time.mjs';
-import { prsByHead, defaultBranch, prCi } from '../infra/gh.mjs';
-import { parse, setFm } from '../infra/frontmatter.mjs';
-import { items, linkOf, closeItem, okId, isOpen, doneChecker, mutateItem, deriveLane, intentOf } from '../entity/backlog.mjs';
-import { appendAction } from '../entity/action-ledger.mjs';
-import { readSyncCache, writeSyncCache, syncKey } from '../entity/cache.mjs';
+import { BANK } from '../../infra/roots.mjs';
+import { today } from '../../infra/time.mjs';
+import { prsByHead, defaultBranch, prCi } from '../../infra/gh.mjs';
+import { parse, setFm } from '../../infra/frontmatter.mjs';
+import { items, linkOf, closeItem, okId, isOpen, doneChecker, mutateItem, deriveLane, intentOf } from '../../entity/backlog.mjs';
+import { appendAction } from '../../entity/action-ledger.mjs';
+import { readSyncCache, writeSyncCache, syncKey } from '../../entity/cache.mjs';
 
 export function syncBacklog(/** @type {string} */ proj) {
   const moved = [], lines = [], cache = /** @type {Record<string, Record<string, unknown>>} */ (readSyncCache(BANK)), now = new Date().toISOString();

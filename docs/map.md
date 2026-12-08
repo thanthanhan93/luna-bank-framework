@@ -7,17 +7,17 @@ Bank location, first match wins: `cfg('paths.memory_bank')` (env `MEMORY_BANK`),
 
 | Task | Read first | Verify |
 |---|---|---|
-| set up a new machine | `README.md`, `bin/feature/setup.mjs` | `node bin/bank.mjs setup --dry` |
-| uninstall framework links | `README.md`, `bin/feature/uninstall.mjs` | `node bin/bank.mjs uninstall --dry` |
+| set up a new machine | `README.md`, `bin/feature/setup/setup.mjs` | `node bin/bank.mjs setup --dry` |
+| uninstall framework links | `README.md`, `bin/feature/setup/uninstall.mjs` | `node bin/bank.mjs uninstall --dry` |
 | fix a CLI bug | `bin/bank.mjs`, `bin/registry.mjs` (dispatch), `bin/cmd/` (descriptors), then the module catalog (## Entry points) or `graphify explain` | `node --test bin/` |
 | add or change a hook | `hooks/hooks.json`, `docs/spec/memory/adapters.md` | `node --test bin/ adapters/` |
 | change protocol text | `prompts/protocol/protocol.md` | `node bin/bank.mjs check` |
-| recall what was done recently | `bin/feature/recent.mjs` (`recent()`) | `node bin/bank.mjs recent` |
+| recall what was done recently | `bin/feature/session/recent.mjs` (`recent()`) | `node bin/bank.mjs recent` |
 | port a change to opencode | `adapters/opencode/bank.js`, `docs/spec/memory/adapters.md` | `node --test adapters/` |
 | port a change to agy | `adapters/agy/bank.mjs`, `adapters/agy/README.md` | `node --test adapters/` |
 | change a skill | `prompts/skills/<skill>/SKILL.md` | `node --test bin/prompt-refs.test.mjs` when the file is renamed or deleted; wording has no automated check; review diff |
 | rename or delete a prompt file | `bin/prompt-refs.test.mjs` (owner rule: `docs/policies/coding-standards.md` `structure[prompt-refs]`) | `node --test bin/prompt-refs.test.mjs` |
-| change the learned-skills layer (sync, lint, budget warning, project index, weekly use) | `bin/feature/skills-sync.mjs` (sync: global and per-checkout project links, git excludes), `bin/feature/skill-use.mjs` (audit `skill-use` rows), `bin/entity/skill.mjs` (paths, lint, `match-command`, budget warning, index line), `bin/feature/context.mjs` (`context skills`), `bin/cmd/skills-sync.mjs` | `node --test bin/` |
+| change the learned-skills layer (sync, lint, budget warning, project index, weekly use) | `bin/feature/setup/skills-sync.mjs` (sync: global and per-checkout project links, git excludes), `bin/feature/audit/skill-use.mjs` (audit `skill-use` rows), `bin/entity/skill.mjs` (paths, lint, `match-command`, budget warning, index line), `bin/feature/session/context.mjs` (`context skills`), `bin/cmd/skills-sync.mjs` | `node --test bin/` |
 | change the skill idle report (`bank audit skill-idle`) | `bin/feature/audit/skill-idle.mjs`, `bin/cmd/audit.mjs`, `config/defaults.json` (`windows.skill_idle_weeks`) | `node --test bin/feature/audit/skill-idle.test.mjs` |
 | run the eval | `eval/README.md`, `docs/spec/memory/eval.md`, `docs/reference/eval-pilot-design.md` | `node eval/run.mjs memory-protocol --dry` |
 | add a doc | `docs/proposals/2026-10-19-docs-layout.md` | no automated check; review diff |
@@ -40,12 +40,12 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 - `SessionEnd`: `log-stub` (writes `-stub-<sid8>.md` with signals, turns, files, bank items) then `sync --bg`, plus `question-close` (settles open questions of the ended session as `session đóng`) → [Hooks and Sessions](map/hooks-and-sessions.md).
 - /log, /handoff, /overview: agent writes to `bank:work/<p>/log/*.md` and `bank:knowledge/<p>/overview.md` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `bank handoff add|remove|list`: atomic `CURRENT_HANDOFF.md` pending-handoff registry edits.
-- `bank ledger [add]`: append-only per-project action ledger (`bin/entity/action-ledger.mjs`, `bin/feature/ledger.mjs`, `bin/cmd/ledger.mjs`); read filters `--item`, `--since`, `--actor` and joins PRs on commits via `bin/infra/gh.mjs`.
-- `bank project list|add <name>|show`: manages per-session registered project lists in `bank:.cache/session-projects/<key>.json` (keyed on `ORCA_AGENT_SESSION_ID` only; terminal handle is metadata, never identity), matched from `orca repo list` by path (`bin/cmd/project.mjs`, `bin/feature/project-cmd.mjs`, `bin/entity/session-projects.mjs`); read by `context.mjs` and the `session-project-edit` guard.
+- `bank ledger [add]`: append-only per-project action ledger (`bin/entity/action-ledger.mjs`, `bin/feature/work/ledger.mjs`, `bin/cmd/ledger.mjs`); read filters `--item`, `--since`, `--actor` and joins PRs on commits via `bin/infra/gh.mjs`.
+- `bank project list|add <name>|show`: manages per-session registered project lists in `bank:.cache/session-projects/<key>.json` (keyed on `ORCA_AGENT_SESSION_ID` only; terminal handle is metadata, never identity), matched from `orca repo list` by path (`bin/cmd/project.mjs`, `bin/feature/session/project-cmd.mjs`, `bin/entity/session-projects.mjs`); read by `context.mjs` and the `session-project-edit` guard.
 - /curate: `prep` → `curate-extractor` → `validate` → `grep`/`inputs` → `curate-writer` & `curate-drafter` → `verify` → `apply` → `commit` (run dir `bank:.cache/curate/<run>/`) → [Curate](map/curate.md).
 - Backlog: `add`, `status`, `assign`, `comment`, `todo`, `show`, `claim`, `done`, `sync [--bg]` → [Backlog and Orchestration](map/backlog-and-orchestrate.md).
-- `bank setup`: bank skeleton, symlinks, `pstack` pin/playbooks/sheets, Orca bot `SOUL.md` from behaviour files and bot memory in bank `work/global/bots/<name>/` (`bin/feature/setup-bots.mjs`, `bin/entity/bot.mjs`), `graphify`, git hooks → [Hooks and Sessions](map/hooks-and-sessions.md).
-- `bank ui`: local web UI (`bin/feature/serve.mjs` + `bin/feature/ui/index.html`, `bin/feature/ui/main.mjs`, `ui/core/`, `ui/views/`, `ui/styles/`), Kanban, search, Bank check, Session context, Guards, trash → [Bank UI](map/bank-ui.md).
+- `bank setup`: bank skeleton, symlinks, `pstack` pin/playbooks/sheets, Orca bot `SOUL.md` from behaviour files and bot memory in bank `work/global/bots/<name>/` (`bin/feature/setup/setup-bots.mjs`, `bin/entity/bot.mjs`), `graphify`, git hooks → [Hooks and Sessions](map/hooks-and-sessions.md).
+- `bank ui`: local web UI (`bin/feature/live/serve.mjs` + `bin/feature/ui/index.html`, `bin/feature/ui/main.mjs`, `ui/core/`, `ui/views/`, `ui/styles/`), Kanban, search, Bank check, Session context, Guards, trash → [Bank UI](map/bank-ui.md).
 - opencode: `adapters/opencode/bank.js` spawns `bin/bank.mjs` per event → [Hooks and Sessions](map/hooks-and-sessions.md).
 
 ## Data and storage layout
@@ -56,7 +56,7 @@ Full per-layer layout (`knowledge/`, `work/`, `audit/`, `rules/`, `skills/`, `gu
 ## Annotated directory tree
 
 - `.agents/`: agy mirror of the repo-local skills (`.agents/skills/verify -> ../../.claude/skills/verify`, `.agents/skills/playwright-cli -> ../../.claude/skills/playwright-cli`, relative symlinks, no copies) because agy loads repo-local skills only from `.agents/skills/`/`.agent/skills/`; add a link here when adding a repo-local skill agy must see.
-- `adapters/`: opencode port (`adapters/opencode/`) and agy hook script (`adapters/agy/`, installed into `~/.gemini/config/hooks.json` by `bank setup`, events and gaps in `adapters/agy/README.md`); touch when changing hook behavior, to keep parity. The 10th-turn log nudge (`turnNudge()`) runs on both CLIs (`TURN_EVENTS` in `bin/feature/context-check.mjs`).
+- `adapters/`: opencode port (`adapters/opencode/`) and agy hook script (`adapters/agy/`, installed into `~/.gemini/config/hooks.json` by `bank setup`, events and gaps in `adapters/agy/README.md`); touch when changing hook behavior, to keep parity. The 10th-turn log nudge (`turnNudge()`) runs on both CLIs (`TURN_EVENTS` in `bin/feature/session/context-check.mjs`).
 - `prompts/`: all prompt surfaces the plugin ships; edit a product prompt under `docs/policies/prompt-standards.md`.
 - `prompts/skills/`: live skills in group folders (`audit/`, `utility/`), one leaf skill dir each (list: `ls prompts/skills/*/`; `audit/audit-knowledge` holds the knowledge audit questions and its read-side eval scripts; `redesign`, `settle-decision` and `subagent-delegation` moved to the bank as global skills); touch to change an agent workflow.
 - `prompts/commands/`: user-invoked commands (`brainstormer`, `changelog`, `curate`, `define-concept`, `dispatcher`, `handoff`, `log`, `map`, `overview`, `shot`), linked by `bank setup` into Claude skills and `~/.config/opencode/commands/<name>.md`; touch to change a user-invoked command.

@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { mkbank, mkrepo, run, runT, tmp } from '../testkit.mjs';
-import { readSessionProjects } from '../entity/session-projects.mjs';
+import { mkbank, mkrepo, run, runT, tmp } from '../../testkit.mjs';
+import { readSessionProjects } from '../../entity/session-projects.mjs';
 import { projectMain } from './project-cmd.mjs';
 import { rulesOutput, skillsOutput } from './context.mjs';
 

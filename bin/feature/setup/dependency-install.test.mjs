@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { tmp, put } from '../testkit.mjs';
+import { tmp, put } from '../../testkit.mjs';
 import { existsSync, readFileSync, symlinkSync, lstatSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { installDependencySkills } from './dependency-install.mjs';

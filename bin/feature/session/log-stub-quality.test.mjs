@@ -4,7 +4,7 @@ import { rmSync, mkdtempSync, writeFileSync, readFileSync, existsSync, realpathS
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SCRIPT, tmp, mkput, mkbank, g, run, mkrepo, jl, uMsg, tUse, tRes, stubIn } from '../testkit.mjs';
+import { SCRIPT, tmp, mkput, mkbank, g, run, mkrepo, jl, uMsg, tUse, tRes, stubIn } from '../../testkit.mjs';
 
 
 const put = mkput(0);

@@ -1,6 +1,6 @@
 // Reply composer: turns the fires of one hook event into one canonical reply. Used by: the guard dispatcher.
-import { CELLS, MOMENT_OF } from '../entity/guard.mjs';
-import { hookOut } from '../infra/hook.mjs';
+import { CELLS, MOMENT_OF } from '../../entity/guard.mjs';
+import { hookOut } from '../../infra/hook.mjs';
 
 /** @typedef {{ id: string, effect: string, message?: unknown }} Fire */
 /** @typedef {{ hookSpecificOutput?: { hookEventName?: string, permissionDecision?: string, permissionDecisionReason?: string, additionalContext?: string }, decision?: string, reason?: string, systemMessage?: string }} GuardReply */

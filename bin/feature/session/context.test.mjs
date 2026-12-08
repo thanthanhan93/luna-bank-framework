@@ -4,8 +4,8 @@ import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync, writeFileSync
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tmp, mkput, g, run, mkrepo, note, SCRIPT, spawnBank } from '../testkit.mjs';
-const { cfgDefault } = await import('../infra/config.mjs');
+import { tmp, mkput, g, run, mkrepo, note, SCRIPT, spawnBank } from '../../testkit.mjs';
+const { cfgDefault } = await import('../../infra/config.mjs');
 const SLICE_MAX = cfgDefault('context.slice_max_chars'), SLICE_WARN = Math.floor(SLICE_MAX * cfgDefault('context.warn_percent') / 100);
 
 
@@ -39,7 +39,7 @@ test('protocol: `context protocol` prints it once, alone; rules and rules --glob
 });
 
 test('glossary: `context glossary` prints protocol/glossary.md once, alone; no bank prints nothing, exit 0', () => {
-  const bank = tmp(), repo = mkrepo('pg'), src = readFileSync(fileURLToPath(new URL('../../prompts/protocol/glossary.md', import.meta.url)), 'utf8');
+  const bank = tmp(), repo = mkrepo('pg'), src = readFileSync(fileURLToPath(new URL('../../../prompts/protocol/glossary.md', import.meta.url)), 'utf8');
   put(bank, 'rules/global/g.md', 'GLOBAL RULE\n');
   for (const cwd of [repo, tmp()]) {
     const r = run(bank, cwd, 'context', 'glossary'), o = r.stdout;
@@ -52,8 +52,8 @@ test('glossary: `context glossary` prints protocol/glossary.md once, alone; no b
 });
 
 test('protocol: missing protocol.md prints the missing message, exit 0; no bank prints nothing, exit 0', () => {
-  const fw = tmp(), bank = tmp(); cpSync(new URL('..', import.meta.url).pathname, join(fw, 'bin'), { recursive: true });
-  cpSync(new URL('../../config', import.meta.url).pathname, join(fw, 'config'), { recursive: true });
+  const fw = tmp(), bank = tmp(); cpSync(new URL('../..', import.meta.url).pathname, join(fw, 'bin'), { recursive: true });
+  cpSync(new URL('../../../config', import.meta.url).pathname, join(fw, 'config'), { recursive: true });
   const r = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'context', 'protocol'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(r.status, 0); assert.equal(r.stdout, `bank: protocol.md missing at ${join(fw, 'prompts/protocol/protocol.md')}\n`);
   const n = run(join(tmp(), 'nobank'), tmp(), 'context', 'protocol');
@@ -61,7 +61,7 @@ test('protocol: missing protocol.md prints the missing message, exit 0; no bank 
 });
 
 test('skills, agents, and protocol independent of repo docs and ADRs', () => {
-  const root = new URL('../..', import.meta.url).pathname;
+  const root = new URL('../../..', import.meta.url).pathname;
   const re = /\bADR \d|docs\/spec\/memory|README\.md#/;
   const files = [
     .../** @type {string[]} */ (readdirSync(join(root, 'prompts'), { recursive: true })).filter(f => f.endsWith('.md')).map(f => join('prompts', f)),
@@ -110,7 +110,7 @@ test('context protocol: resolves BANK_REF and ref files exist on disk', () => {
   const bank = tmp(), repo = mkrepo('p-ref');
   const o = run(bank, repo, 'context', 'protocol').stdout;
   assert.doesNotMatch(o, /\$\{BANK_REF\}|\$\{BANK_BIN\}|\$\{MEMORY_BANK/);
-  const protoDir = fileURLToPath(new URL('../../prompts/protocol', import.meta.url));
+  const protoDir = fileURLToPath(new URL('../../../prompts/protocol', import.meta.url));
   assert.match(o, new RegExp(join(protoDir, 'log\\.md')));
   const matches = [...o.matchAll(new RegExp(`${protoDir}/[a-zA-Z0-9._-]+\\.md`, 'g'))];
   assert.ok(matches.length >= 3);
@@ -120,7 +120,7 @@ test('context protocol: resolves BANK_REF and ref files exist on disk', () => {
 test('overview quality protocol and knowledge.md template', () => {
   const bank = tmp(), repo = mkrepo('p-ov');
   const o = run(bank, repo, 'context', 'protocol').stdout;
-  const root = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
+  const root = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '');
   const norm = o.split(root).join('<framework>').split(bank).join('<bank>');
   assert.ok(norm.length < SLICE_WARN, `protocol normalised length ${norm.length} >= ${SLICE_WARN} (raw ${o.length})`);
   assert.ok(o.includes(`${bank}/work/<project>/docs/`), 'protocol docs lookup must include bank work/<project>/docs/');
@@ -131,7 +131,7 @@ test('overview quality protocol and knowledge.md template', () => {
   assert.match(gl, /^#### Pointer\n\nOne line in an overview note: an alias, a repo path, a docs location, an entry point, or a cross-project Related\./m);
   assert.match(gl, /^#### Explaining fact\n\nA knowledge note about how or why, a number, undocumented behaviour, or history\./m);
   assert.doesNotMatch(o, /^\s*- (Pointer|Explaining fact) \(/m, 'definitions live in glossary.md only');
-  const km = readFileSync(fileURLToPath(new URL('../../prompts/protocol/knowledge.md', import.meta.url)), 'utf8');
+  const km = readFileSync(fileURLToPath(new URL('../../../prompts/protocol/knowledge.md', import.meta.url)), 'utf8');
   for (const h of ['## Purpose', '## Aliases', '## Repo path', '## Docs', '## Entry points', '## Related']) {
     assert.ok(km.includes(h), `knowledge.md missing ${h}`);
   }
@@ -142,7 +142,7 @@ test('overview quality protocol and knowledge.md template', () => {
   assert.match(km, /pointer edit leaves `source` unchanged/);
   assert.match(km, /never add a duplicate heading/);
   assert.match(km, /follow protocol `Overview note` Change/);
-  const lg = readFileSync(fileURLToPath(new URL('../../prompts/protocol/log.md', import.meta.url)), 'utf8');
+  const lg = readFileSync(fileURLToPath(new URL('../../../prompts/protocol/log.md', import.meta.url)), 'utf8');
   assert.match(lg, /CORRECTS <path>: <wrong> -> <right> \(<source>\)/);
   assert.match(lg, /\(bank: <path>\)/);
 });
@@ -162,7 +162,7 @@ test('work doc write rule routes durable docs via knowledge search without requi
   const sr = run(bank, repo, 'search', '--fts-only', 'acme-svc', 'docs');
   assert.equal(sr.status, 0, sr.stderr);
   assert.match(sr.stdout, /knowledge\/global\/no-repo-docs-prs\.md/);
-  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const root = fileURLToPath(new URL('../../..', import.meta.url));
   const km = readFileSync(join(root, 'prompts/protocol/knowledge.md'), 'utf8');
   assert.match(km, /declared docless or taking no docs PRs \(in a knowledge note or overview\)/);
   const wr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-writer.md'), 'utf8');
@@ -179,7 +179,7 @@ test('work doc write rule routes durable docs via knowledge search without requi
 });
 
 test('curate agents: extractor has no in-repo reason; dedup agent is removed', () => {
-  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const root = fileURLToPath(new URL('../../..', import.meta.url));
   const ext = readFileSync(join(root, 'prompts/commands/curate/agents/curate-extractor.md'), 'utf8');
   assert.ok(!ext.includes('in-repo'), 'curate-extractor.md must not carry the `in-repo` drop reason (repo-grep pre-step owns in-repo evidence)');
   assert.ok(!ext.includes('protocol/knowledge.md'), 'extractor does not receive the knowledge slice: no clause pre-judging');
@@ -191,7 +191,7 @@ test('curate agents: extractor has no in-repo reason; dedup agent is removed', (
 });
 
 test('curate agents: extractor emits an optional quote; drafter lessons= line documents it', () => {
-  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const root = fileURLToPath(new URL('../../..', import.meta.url));
   const ext = readFileSync(join(root, 'prompts/commands/curate/agents/curate-extractor.md'), 'utf8');
   assert.match(ext, /\{line, section, claim, label, scope, quote\?\}/, 'candidate schema lists quote?');
   assert.match(ext, /- `quote`[^\n]*user <YYYY-MM-DD> "<text>"/, 'a quote bullet names the shape');
@@ -203,7 +203,7 @@ test('curate agents: extractor emits an optional quote; drafter lessons= line do
 });
 
 test('curate-drafter: evidence takes a user quote from the claim and an untagged Failures line; curator.md matches', () => {
-  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const root = fileURLToPath(new URL('../../..', import.meta.url));
   const dr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-drafter.md'), 'utf8');
   const ev = dr.split('\n').find(l => l.startsWith('   - Evidence:'));
   assert.ok(ev, 'Evidence bullet exists');
@@ -217,7 +217,7 @@ test('curate-drafter: evidence takes a user quote from the claim and an untagged
 });
 
 test('curate-drafter: an already-covered lesson skips as covered, never no-evidence', () => {
-  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const root = fileURLToPath(new URL('../../..', import.meta.url));
   const dr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-drafter.md'), 'utf8');
   const bullet = (/** @type {string} */ n) => /** @type {string} */ (dr.split('\n').find(l => l.startsWith(`   - ${n}:`)));
   assert.match(bullet('Worth'), /"skip": "covered"/);
@@ -229,7 +229,7 @@ test('curate-drafter: an already-covered lesson skips as covered, never no-evide
 });
 
 test('curate-drafter: a situation that recurs by its nature meets rule condition 1 with one witness (Destination)', () => {
-  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const root = fileURLToPath(new URL('../../..', import.meta.url));
   const dr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-drafter.md'), 'utf8');
   const dest = dr.split('\n').find(l => l.startsWith('   - Destination:'));
   assert.ok(dest);
@@ -240,7 +240,7 @@ test('curate-drafter: a situation that recurs by its nature meets rule condition
 });
 
 test('curate agents: do-not-capture exclusions in extractor and drafter', () => {
-  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const root = fileURLToPath(new URL('../../..', import.meta.url));
   const ext = readFileSync(join(root, 'prompts/commands/curate/agents/curate-extractor.md'), 'utf8');
   assert.match(ext, /unresolved failures.*fact/i);
   assert.match(ext, /negative claims about a tool/i);
@@ -256,7 +256,7 @@ test('curate agents: do-not-capture exclusions in extractor and drafter', () => 
 });
 
 test('curate-writer: single session, no overview writes, pointer skip, manifest output', () => {
-  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const root = fileURLToPath(new URL('../../..', import.meta.url));
   const wr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-writer.md'), 'utf8');
   const sk = readFileSync(join(root, 'prompts/commands/curate/SKILL.md'), 'utf8');
   const rf = readFileSync(join(root, 'prompts/commands/curate/references/report-format.md'), 'utf8');
@@ -282,7 +282,7 @@ test('curate-writer: single session, no overview writes, pointer skip, manifest 
 });
 
 test('curate-drafter: reads decisions= slice, not the ledger', () => {
-  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const root = fileURLToPath(new URL('../../..', import.meta.url));
   const dr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-drafter.md'), 'utf8');
   const sk = readFileSync(join(root, 'prompts/commands/curate/SKILL.md'), 'utf8');
   assert.match(dr, /decisions=.*decisions-rule\.txt/, 'decisions= input is decisions-rule.txt');
@@ -461,7 +461,7 @@ test('context rules loads 125 plain rules', () => {
 });
 
 test('cap: under the cap, marker, no split surrogate', async () => {
-  const { cap } = await import('../infra/fs.mjs');
+  const { cap } = await import('../../infra/fs.mjs');
   const o = cap('x'.repeat(9912) + '😀'.repeat(50), 10000);
   assert.ok(o.length < 10000); assert.match(o, /\[truncated to output cap\]/);
   assert.doesNotMatch(o, /[\ud800-\udbff](?![\udc00-\udfff])/);
@@ -510,7 +510,7 @@ test('decision ledger: no stale rules/declined.jsonl references', () => {
   assert.doesNotMatch(gl, /Declined ledger/);
   const pr = run(bank, repo, 'context', 'protocol').stdout;
   assert.doesNotMatch(pr, /rules\/declined\.jsonl/);
-  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const root = fileURLToPath(new URL('../../..', import.meta.url));
   const paths = ['prompts', 'docs/spec', 'docs/map.md', 'bin/*.mjs', 'eval',
     ':(exclude)bin/entity/ledger.mjs', ':(exclude)**/*.test.mjs', ':(exclude)*.test.mjs'];
   const grep = spawnSync('git', ['grep', '-n', 'rules/declined.jsonl', '--', ...paths], { cwd: root, encoding: 'utf8' });
@@ -859,7 +859,7 @@ test('context: ORCA_TERMINAL_HANDLE trims worker roles to subagent group, keeps 
   assert.equal(interactive.stderr, '', 'interactive Orca session must not log a role-map miss');
   assert.equal(existsSync(join(bank, '.cache/role-map-misses.jsonl')), false);
 
-  const { writeSpawningMarker } = await import('../entity/role-map.mjs');
+  const { writeSpawningMarker } = await import('../../entity/role-map.mjs');
   writeSpawningMarker({ bank });
   const miss = runWith(['context', 'glossary'], { ORCA_TERMINAL_HANDLE: 'term_unregistered', ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '60', BANK_ROLE_MAP_POLL_MS: '15' });
   assert.equal(miss.status, 0);
@@ -881,7 +881,7 @@ test('context role: resolves handle with delayed registration and marks worker s
     c.on('close', status => resolve({ status, stdout: out, stderr: err }));
   });
 
-  const { writeSpawningMarker } = await import('../entity/role-map.mjs');
+  const { writeSpawningMarker } = await import('../../entity/role-map.mjs');
   writeSpawningMarker({ bank });
   const res = await runAsync(
     ['context', 'role', '--session', 'ses_late1'],
@@ -904,7 +904,7 @@ test('context role: resolves handle with delayed registration and marks worker s
 });
 
 test('context role --session: session-handle map wins over ORCA_TERMINAL_HANDLE env', async () => {
-  const { writeSessionHandle } = await import('../entity/role-map.mjs');
+  const { writeSessionHandle } = await import('../../entity/role-map.mjs');
   const bank = tmp(), repo = mkrepo('role-sess-map');
   run(bank, repo, 'role-register', '--terminal', 'term_env_lead', '--role', 'lead');
   run(bank, repo, 'role-register', '--terminal', 'term_map_rev', '--role', 'reviewer');
@@ -926,7 +926,7 @@ test('context role --session: session-handle map wins over ORCA_TERMINAL_HANDLE 
 });
 
 test('resolveHandleRole: deterministic in-process poll hits after delayed entry write', async (t) => {
-  const { resolveHandleRole, writeSpawningMarker } = await import('../entity/role-map.mjs');
+  const { resolveHandleRole, writeSpawningMarker } = await import('../../entity/role-map.mjs');
   const bank = tmp();
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   writeSpawningMarker({ bank, now: Date.now() });
@@ -942,7 +942,7 @@ test('resolveHandleRole: deterministic in-process poll hits after delayed entry 
 });
 
 test('context rules, skills, index, subagent: session project list wins over cwd project and concatenates; absent list keeps cwd behaviour', async () => {
-  const { addSessionProject } = await import('../entity/session-projects.mjs');
+  const { addSessionProject } = await import('../../entity/session-projects.mjs');
   const bank = tmp(), cwdRepo = mkrepo('cwdproj'), nonGit = tmp();
   put(bank, 'rules/cwdproj/r.md', 'CWD RULE\n');
   put(bank, 'rules/alpha/r.md', 'ALPHA RULE\n');
@@ -1007,7 +1007,7 @@ test('context rules, skills, index, subagent: session project list wins over cwd
 });
 
 test('context and context role: bot home cwd trims Reviewer to rules+skills, Dispatcher/Brainstormer to context: list, and keeps checkout full', async () => {
-  const { addSessionProject } = await import('../entity/session-projects.mjs');
+  const { addSessionProject } = await import('../../entity/session-projects.mjs');
   const bank = tmp(), home = tmp(), repo = mkrepo('proj-bot');
   const revCwd = join(home, '.orca', 'bots', 'Reviewer');
   const dispCwd = join(home, '.orca', 'bots', 'Dispatcher');

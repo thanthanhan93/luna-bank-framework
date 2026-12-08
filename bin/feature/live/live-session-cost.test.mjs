@@ -5,8 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { markWorkerSession } from '../entity/role-map.mjs';
-import { today } from '../infra/time.mjs';
+import { markWorkerSession } from '../../entity/role-map.mjs';
+import { today } from '../../infra/time.mjs';
 import { createLiveCostReader } from './live-session-cost.mjs';
 
 /** @param {string} dir @param {string} branch */

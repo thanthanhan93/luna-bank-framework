@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync, readlinkSync, existsSync, realpathSync, lstatSync, symlinkSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmp, mk, run, cleanPath, claudeEnv, seedPinnedPstack, ROOT_DIR, SCRIPT } from './setup-helpers.mjs';
-import { frameworkSkills } from '../entity/skill.mjs';
+import { frameworkSkills } from '../../entity/skill.mjs';
 
 test('agy setup preserves other hooks and is repeatable', () => {
   const home = tmp(); seedPinnedPstack(home);
@@ -485,7 +485,7 @@ test('concurrent bank setup never overwrites a user file or directory at a manag
 
 /** @param {string} lockDir @param {number | null} releaseAfterMs */
 function holdLockInChild(lockDir, releaseAfterMs) {
-  const lockModUrl = new URL('../infra/lock.mjs', import.meta.url).href;
+  const lockModUrl = new URL('../../infra/lock.mjs', import.meta.url).href;
   const code = `
     import { takeLock, lockToken, releaseLock } from ${JSON.stringify(lockModUrl)};
     const dir = ${JSON.stringify(lockDir)};

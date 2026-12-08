@@ -103,7 +103,7 @@ function jsonOutPath(jf, suffix) {
 }
 
 async function runCheckout({ repoRoot, queries, bank, k, argv, label = null, jsonSuffix = null }) {
-  const { search } = await import(join(repoRoot, 'bin/feature/search.mjs'));
+  const { search } = await import(join(repoRoot, 'bin/feature/bank/search.mjs'));
   const mk = mode => searchRunner(search, bank, k, mode);
   const runners = { fts: mk('fts'), sem: mk('sem'), hybrid: mk('hybrid') };
   const rg = rgBaseline(bank, k);

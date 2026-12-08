@@ -1,4 +1,4 @@
-import { logStub } from '../feature/log-stub.mjs';
+import { logStub } from '../feature/session/log-stub.mjs';
 
 export default {
   needsBank: false,

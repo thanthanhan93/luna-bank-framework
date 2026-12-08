@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, symlinkSync, lstatSync, readlinkSync, realpathSync, existsSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { tmp, mkEnv, SCRIPT, g } from '../testkit.mjs';
-import { projectSkillsHome } from '../entity/skill.mjs';
+import { tmp, mkEnv, SCRIPT, g } from '../../testkit.mjs';
+import { projectSkillsHome } from '../../entity/skill.mjs';
 import * as S from './skills-sync.mjs';
 /** @param {NodeJS.ProcessEnv} env @param {string} cwd @param {string} [flag] */
 const cliIn = (env, cwd, flag) => spawnSync('node', [SCRIPT, 'skills-sync', ...(flag ? [flag] : [])], { env, cwd, encoding: 'utf8' });

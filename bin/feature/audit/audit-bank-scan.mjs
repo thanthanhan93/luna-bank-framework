@@ -1,10 +1,10 @@
 // Reads Claude Code transcripts and the opencode DB for `bank search` calls and note Reads, one record per session { id, cwd, start, searches: [{ zero }], reads: [path] }.
 import { readdirSync, readFileSync, existsSync, realpathSync } from 'node:fs';
 import { join, resolve, relative, isAbsolute, basename } from 'node:path';
-import { underTmp } from '../infra/fs.mjs';
-import { commandText } from '../entity/skill.mjs';
-import { recentTranscripts } from '../source/claude.mjs';
-import { project, resolveDir } from '../infra/git.mjs';
+import { underTmp } from '../../infra/fs.mjs';
+import { commandText } from '../../entity/skill.mjs';
+import { recentTranscripts } from '../../source/claude.mjs';
+import { project, resolveDir } from '../../infra/git.mjs';
 
 const SEARCH_RE = /(\bbank\.mjs|(?:^|[;&|(]\s*)bank)\s+search\b/;
 const NO_HITS = '# no matches';

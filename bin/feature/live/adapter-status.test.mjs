@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { mkbank } from '../testkit.mjs';
-import { appendSignal } from '../entity/guard-signal.mjs';
-import { appendAction } from '../entity/action-ledger.mjs';
+import { mkbank } from '../../testkit.mjs';
+import { appendSignal } from '../../entity/guard-signal.mjs';
+import { appendAction } from '../../entity/action-ledger.mjs';
 import { adapterStatus } from './adapter-status.mjs';
 
 const NOW = new Date('2026-12-07T12:00:00.000Z');

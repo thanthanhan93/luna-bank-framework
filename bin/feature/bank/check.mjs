@@ -1,41 +1,41 @@
-// Bank lint (`bank check`): frontmatter, links, size caps, secrets, log format. Used by: bin/cmd/check.mjs, bin/feature/setup.mjs, bin/feature/curate/commit.mjs (checkData)
+// Bank lint (`bank check`): frontmatter, links, size caps, secrets, log format. Used by: bin/cmd/check.mjs, bin/feature/setup/setup.mjs, bin/feature/curate/commit.mjs (checkData)
 import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { BANK, inRoot } from '../infra/roots.mjs';
-import { git, gitMs, project } from '../infra/git.mjs';
-import { cfg, DAY_MS } from '../infra/config.mjs';
-import { mds, mdsDeep, dirs, load2, load, lines } from '../infra/fs.mjs';
-import { parse } from '../infra/frontmatter.mjs';
-import { color } from '../infra/color.mjs';
-import { sessionOf, logDate, archivedLog } from '../entity/log.mjs';
-import { signalDir, sidSafe } from '../entity/guard-signal.mjs';
-import { DATE_RE, today, isSessionDir } from '../infra/time.mjs';
-import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, indexOutput, skillsOutput } from './context.mjs';
-import { isStub } from '../entity/stub.mjs';
-import { items, doneItems } from '../entity/backlog.mjs';
-import { rulesOf } from '../entity/rule.mjs';
-import { noteDir, noteRel, isInvalid, isInvalidFactLine, extractFactSource, isOverview } from '../entity/note.mjs';
-import { lintSkills, skillsWarnings, readSkillOverrides, skillsDir, skillFile, fullDesc } from '../entity/skill.mjs';
-import { readGuards, guardFoldersWithoutDecl } from '../entity/guard.mjs';
-import { guardProblems, folderProblems } from '../entity/guard-lint.mjs';
-import { eventsOf } from '../entity/guard-view.mjs';
-import { runFixtures } from './guard-check.mjs';
-import { LAYERS, CONTEXT_LAYERS, WORK_DIR, DOCS_DIR, layerDirs } from '../entity/layers.mjs';
-import { offSet } from '../entity/context-switch.mjs';
-import { SECRET_PATTERNS, scanExempt } from '../infra/secrets.mjs';
-import { sliceMarkdownSections } from './curate/sections.mjs';
-import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
-import { registryProblems, versionProblems, PSTACK_MODELS_REL } from '../entity/pstack-models.mjs';
-import { parseLedgerLines, LEDGER_REL } from '../entity/ledger.mjs';
+import { BANK, inRoot } from '../../infra/roots.mjs';
+import { git, gitMs, project } from '../../infra/git.mjs';
+import { cfg, DAY_MS } from '../../infra/config.mjs';
+import { mds, mdsDeep, dirs, load2, load, lines } from '../../infra/fs.mjs';
+import { parse } from '../../infra/frontmatter.mjs';
+import { color } from '../../infra/color.mjs';
+import { sessionOf, logDate, archivedLog } from '../../entity/log.mjs';
+import { signalDir, sidSafe } from '../../entity/guard-signal.mjs';
+import { DATE_RE, today, isSessionDir } from '../../infra/time.mjs';
+import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, indexOutput, skillsOutput } from '../session/context.mjs';
+import { isStub } from '../../entity/stub.mjs';
+import { items, doneItems } from '../../entity/backlog.mjs';
+import { rulesOf } from '../../entity/rule.mjs';
+import { noteDir, noteRel, isInvalid, isInvalidFactLine, extractFactSource, isOverview } from '../../entity/note.mjs';
+import { lintSkills, skillsWarnings, readSkillOverrides, skillsDir, skillFile, fullDesc } from '../../entity/skill.mjs';
+import { readGuards, guardFoldersWithoutDecl } from '../../entity/guard.mjs';
+import { guardProblems, folderProblems } from '../../entity/guard-lint.mjs';
+import { eventsOf } from '../../entity/guard-view.mjs';
+import { runFixtures } from '../guard/guard-check.mjs';
+import { LAYERS, CONTEXT_LAYERS, WORK_DIR, DOCS_DIR, layerDirs } from '../../entity/layers.mjs';
+import { offSet } from '../../entity/context-switch.mjs';
+import { SECRET_PATTERNS, scanExempt } from '../../infra/secrets.mjs';
+import { sliceMarkdownSections } from '../../infra/sections.mjs';
+import { ROLE_SECTIONS } from '../../entity/role-prompt.mjs';
+import { registryProblems, versionProblems, PSTACK_MODELS_REL } from '../../entity/pstack-models.mjs';
+import { parseLedgerLines, LEDGER_REL } from '../../entity/ledger.mjs';
 const ruleChars = (/** @type {string} */ scope) => /** @type {Array<[string, { body: string }]>} */ (rulesOf(scope)).reduce((a, [, x]) => a + x.body.trim().length, 0);
 const descChars = (/** @type {string} */ scope) => dirs(skillsDir(scope)).reduce((a, n) => a + fullDesc(load2(skillFile(skillsDir(scope), n))).length, 0);
 
-const FRAMEWORK_DIR = fileURLToPath(new URL('../..', import.meta.url));
+const FRAMEWORK_DIR = fileURLToPath(new URL('../../..', import.meta.url));
 
-const BANK_REF = fileURLToPath(new URL('../protocol/', PROTOCOL)).replace(/\/$/, '');
+const BANK_REF = fileURLToPath(new URL('../protocol', PROTOCOL)).replace(/\/$/, '');
 /** @param {string} rawProto */
 export const checkProtocolRefs = (rawProto, refDir = BANK_REF) => {
   const bad = /** @type {string[]} */ ([]), named = new Set();

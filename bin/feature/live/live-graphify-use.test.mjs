@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { normalizeSession } from './audit/role-normalize.mjs';
+import { normalizeSession } from '../audit/role-normalize.mjs';
 import { readGraphifyUse, rulesWindowBounds } from './live-graphify-use.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));

@@ -2,10 +2,10 @@
 import { existsSync, lstatSync, readdirSync, readlinkSync, realpathSync, rmSync, unlinkSync, rmdirSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { BANK, HOME, CFG, ROOT } from '../infra/roots.mjs';
-import { tryJson } from '../infra/util.mjs';
-import { skillsHome, isOurs, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR } from '../entity/skill.mjs';
-import { AGY_HOOK_KEY, agyHooksFile } from '../entity/agy-hooks.mjs';
+import { BANK, HOME, CFG, ROOT } from '../../infra/roots.mjs';
+import { tryJson } from '../../infra/util.mjs';
+import { skillsHome, isOurs, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR } from '../../entity/skill.mjs';
+import { AGY_HOOK_KEY, agyHooksFile } from '../../entity/agy-hooks.mjs';
 import { pluginSourceDir } from './setup-plugin.mjs';
 import { setupLockDir } from './setup.mjs';
 

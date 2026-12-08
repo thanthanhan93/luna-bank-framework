@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { today } from '../infra/time.mjs';
+import { today } from '../../infra/time.mjs';
 import { readLiveBank } from './live-bank.mjs';
 
 /** @param {string} cwd @param {...string} args */

@@ -1,6 +1,6 @@
 # Bank UI CRUD
 
-Bank UI CRUD covers the local `bank ui` web server (`bin/feature/serve.mjs` and `bin/feature/ui/`): state inspection, security headers, backlog status updates, file deletion to trash, restore, and bank snapshot commits.
+Bank UI CRUD covers the local `bank ui` web server (`bin/feature/live/serve.mjs` and `bin/feature/ui/`): state inspection, security headers, backlog status updates, file deletion to trash, restore, and bank snapshot commits.
 
 ## Sub-features
 

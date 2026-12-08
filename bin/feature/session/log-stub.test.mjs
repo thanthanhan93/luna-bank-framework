@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, chmodSync, statSync, linkSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SCRIPT, tmp, mkput, run, mkrepo, spawnBank } from '../testkit.mjs';
-import { stubName, stubSection } from '../entity/stub.mjs';
-import { jl, uMsg, tUse, stubIn } from '../testkit.mjs';
+import { SCRIPT, tmp, mkput, run, mkrepo, spawnBank } from '../../testkit.mjs';
+import { stubName, stubSection } from '../../entity/stub.mjs';
+import { jl, uMsg, tUse, stubIn } from '../../testkit.mjs';
 
 
 const put = mkput(0);
@@ -269,7 +269,7 @@ test('stub name is anchored: a real log with "-stub-" in its slug is a log, not 
   const bank = tmp();
   put(bank, 'work/p3/log/2026-10-18-0615-opencode-log-stub-export.md', 'x');
   put(bank, 'work/p3/log/2026-10-18-0616-stub-abcdef12.md', 'x');
-  const logListUrl = new URL('../entity/log-list.mjs', import.meta.url).href;
+  const logListUrl = new URL('../../entity/log-list.mjs', import.meta.url).href;
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { logs } from ${JSON.stringify(logListUrl)}; process.stdout.write(JSON.stringify(logs('p3')));`], { env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout), { real: ['2026-10-18'], stubs: 1 });

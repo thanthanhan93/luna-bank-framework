@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { cpSync, rmSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { tmp } from '../testkit.mjs';
-import { ROOT } from '../infra/roots.mjs';
+import { tmp } from '../../testkit.mjs';
+import { ROOT } from '../../infra/roots.mjs';
 
 test('context agent K1: a slice that cannot be built exits non-zero with empty stdout', () => {
   const fw = tmp(), bank = tmp();

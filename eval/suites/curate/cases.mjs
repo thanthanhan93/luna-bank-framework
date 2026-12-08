@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { writeJson } from '../../../bin/infra/util.mjs';
-import { unitText } from '../../../bin/feature/curate/sections.mjs';
+import { unitText } from '../../../bin/infra/sections.mjs';
 import { validateBatch, validateReport } from '../../../bin/feature/curate/schema.mjs';
 import { layerOf } from '../../../bin/feature/curate/target.mjs';
 import { SKILL_DESC_MAX } from '../../../bin/entity/skill.mjs';

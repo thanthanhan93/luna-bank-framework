@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { mkbank, mkrepo, put, spawnBank, tmp } from '../testkit.mjs';
-import { writeDispatcherRegistration } from '../entity/role-map.mjs';
-import { list } from '../entity/question.mjs';
+import { mkbank, mkrepo, put, spawnBank, tmp } from '../../testkit.mjs';
+import { writeDispatcherRegistration } from '../../entity/role-map.mjs';
+import { list } from '../../entity/question.mjs';
 import { questionMain } from './question.mjs';
 
 const itemContent = ({ key = '', title = 'Item Title' } = {}) => [

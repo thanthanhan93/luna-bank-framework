@@ -1,12 +1,12 @@
 // Guard dispatcher: runs the guards of one hook event, fails open, records every run and fire. Used by: bin/cmd/guard.mjs `run`.
-import { BANK } from '../infra/roots.mjs';
-import { cfg } from '../infra/config.mjs';
-import { project } from '../infra/git.mjs';
-import { readGuards, CELLS, CLIS, MOMENT_OF } from '../entity/guard.mjs';
-import { cacheRoot } from '../entity/cache.mjs';
-import { appendSignal } from '../entity/guard-signal.mjs';
-import { matchGuard, matchError } from '../entity/guard-match.mjs';
-import { orcaTerminalHandle, resolveSessionRole, markWorkerSession } from '../entity/role-map.mjs';
+import { BANK } from '../../infra/roots.mjs';
+import { cfg } from '../../infra/config.mjs';
+import { project } from '../../infra/git.mjs';
+import { readGuards, CELLS, CLIS, MOMENT_OF } from '../../entity/guard.mjs';
+import { cacheRoot } from '../../entity/cache.mjs';
+import { appendSignal } from '../../entity/guard-signal.mjs';
+import { matchGuard, matchError } from '../../entity/guard-match.mjs';
+import { orcaTerminalHandle, resolveSessionRole, markWorkerSession } from '../../entity/role-map.mjs';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 

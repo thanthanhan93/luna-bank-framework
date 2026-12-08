@@ -1,11 +1,11 @@
 // Manage per-session project list (`bank project list|add|show`). Used by: bin/cmd/project.mjs.
-import { BANK } from '../infra/roots.mjs';
-import { cfg } from '../infra/config.mjs';
-import { cap } from '../infra/fs.mjs';
-import { orcaJson } from '../infra/orca.mjs';
-import { project } from '../infra/git.mjs';
-import { projectList } from '../entity/project.mjs';
-import { addSessionProject, readSessionProjects, sessionKey } from '../entity/session-projects.mjs';
+import { BANK } from '../../infra/roots.mjs';
+import { cfg } from '../../infra/config.mjs';
+import { cap } from '../../infra/fs.mjs';
+import { orcaJson } from '../../infra/orca.mjs';
+import { project } from '../../infra/git.mjs';
+import { projectList } from '../../entity/project.mjs';
+import { addSessionProject, readSessionProjects, sessionKey } from '../../entity/session-projects.mjs';
 import { rulesOutput, skillsOutput } from './context.mjs';
 
 export const PROJECT_USAGE = 'usage: bank.mjs project <list|add <bank-project>|show>';

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { appendSignal } from '../entity/guard-signal.mjs';
+import { appendSignal } from '../../entity/guard-signal.mjs';
 import { readLiveRules } from './live-rules.mjs';
 
 test('readLiveRules aggregates window-filtered guard signals, role invariants, and reviewer findings', () => {

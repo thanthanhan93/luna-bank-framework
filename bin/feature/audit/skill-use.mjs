@@ -1,13 +1,13 @@
 // Learned-skill use per week for the audit history: loads per skill, and for a skill with `match-command` the sessions that ran it and the misses
 import { basename, dirname } from 'node:path';
-import { BANK } from '../infra/roots.mjs';
-import { cfg, DAY_MS } from '../infra/config.mjs';
-import { underTmp } from '../infra/fs.mjs';
-import { project, resolveDir } from '../infra/git.mjs';
-import { learnedSkills, matchCommand, runsCommand, commandText } from '../entity/skill.mjs';
-import { recentTranscripts, toolCalls, subagentTranscripts } from '../source/claude.mjs';
-import { v2ToolSessions } from '../source/opencode.mjs';
-import { isoWeek } from '../entity/audit-history.mjs';
+import { BANK } from '../../infra/roots.mjs';
+import { cfg, DAY_MS } from '../../infra/config.mjs';
+import { underTmp } from '../../infra/fs.mjs';
+import { project, resolveDir } from '../../infra/git.mjs';
+import { learnedSkills, matchCommand, runsCommand, commandText } from '../../entity/skill.mjs';
+import { recentTranscripts, toolCalls, subagentTranscripts } from '../../source/claude.mjs';
+import { v2ToolSessions } from '../../source/opencode.mjs';
+import { isoWeek } from '../../entity/audit-history.mjs';
 
 /** @param {{ name: string, input: Record<string, unknown> }} c */
 const loadedSkills = c => {

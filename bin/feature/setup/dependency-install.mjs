@@ -1,8 +1,8 @@
-// Downloads, validates and installs dependency skills into the bank. Used by: bin/feature/setup.mjs.
+// Downloads, validates and installs dependency skills into the bank. Used by: bin/feature/setup/setup.mjs.
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DEPENDENCY_SKILLS, validateSkillContent, fetchSkill } from '../entity/dependency-skill.mjs';
-import { skillsHome } from '../entity/skill.mjs';
+import { DEPENDENCY_SKILLS, validateSkillContent, fetchSkill } from '../../entity/dependency-skill.mjs';
+import { skillsHome } from '../../entity/skill.mjs';
 
 /** @param {string} name @param {string} status @param {string} source @param {boolean} [overwritten] */
 const entry = (name, status, source, overwritten = false) => ({ name, status, source, overwritten });

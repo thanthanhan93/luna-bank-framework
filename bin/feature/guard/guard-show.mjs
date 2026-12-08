@@ -1,12 +1,12 @@
 // Guard show: prints the full block of one guard (declaration, counts per version, message, check.mjs source). Used by: bin/cmd/guard.mjs (lazy).
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { readGuards, CHECK_FILE } from '../entity/guard.mjs';
-import { readSignals } from '../entity/guard-signal.mjs';
-import { findGuard, tally, byVersion, eventsOf } from '../entity/guard-view.mjs';
-import { BANK, NO_BANK } from '../infra/roots.mjs';
-import { load2 } from '../infra/fs.mjs';
-import { one } from '../infra/util.mjs';
+import { readGuards, CHECK_FILE } from '../../entity/guard.mjs';
+import { readSignals } from '../../entity/guard-signal.mjs';
+import { findGuard, tally, byVersion, eventsOf } from '../../entity/guard-view.mjs';
+import { BANK, NO_BANK } from '../../infra/roots.mjs';
+import { load2 } from '../../infra/fs.mjs';
+import { one } from '../../infra/util.mjs';
 
 const USAGE = 'usage: bank.mjs guard show <id> [--scope <scope>]';
 /** @typedef {ReturnType<typeof readGuards>[number]} Guard */

@@ -1,4 +1,4 @@
-import { ledgerHookMain } from '../feature/ledger-hook.mjs';
+import { ledgerHookMain } from '../feature/work/ledger-hook.mjs';
 
 export default {
   needsBank: false,

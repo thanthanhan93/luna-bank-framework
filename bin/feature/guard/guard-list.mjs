@@ -1,11 +1,11 @@
 // Guard list: prints one row per guard with its signal counts and last fire. Used by: bin/cmd/guard.mjs (lazy).
 import { existsSync } from 'node:fs';
-import { readGuards } from '../entity/guard.mjs';
-import { readSignals } from '../entity/guard-signal.mjs';
-import { tally } from '../entity/guard-view.mjs';
-import { BANK, NO_BANK } from '../infra/roots.mjs';
-import { clip } from '../infra/fs.mjs';
-import { one } from '../infra/util.mjs';
+import { readGuards } from '../../entity/guard.mjs';
+import { readSignals } from '../../entity/guard-signal.mjs';
+import { tally } from '../../entity/guard-view.mjs';
+import { BANK, NO_BANK } from '../../infra/roots.mjs';
+import { clip } from '../../infra/fs.mjs';
+import { one } from '../../infra/util.mjs';
 
 const HEADER = ['id', 'scope', 'effect', 'runs', 'fires', 'errors', 'last', 'behaviour'];
 const USAGE = 'usage: bank.mjs guard list [--scope <scope>] [--json]';

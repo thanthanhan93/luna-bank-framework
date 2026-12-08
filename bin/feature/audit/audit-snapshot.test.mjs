@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { chmodSync } from 'node:fs';
-import { tmp, runT, mkbank, g, putSignals } from '../testkit.mjs';
-import { today } from '../infra/time.mjs';
-import { HISTORY_REL, isoWeek, readHistory, appendRows } from '../entity/audit-history.mjs';
-import { runMeasures } from './audit/measure-run.mjs';
+import { tmp, runT, mkbank, g, putSignals } from '../../testkit.mjs';
+import { today } from '../../infra/time.mjs';
+import { HISTORY_REL, isoWeek, readHistory, appendRows } from '../../entity/audit-history.mjs';
+import { runMeasures } from './measure-run.mjs';
 
 const fakeBin = tmp();
 writeFileSync(join(fakeBin, 'gh'), '#!/bin/sh\n[ -n "$FAKE_GH_OUT" ] || exit 1\ncat "$FAKE_GH_OUT"\n');
@@ -300,13 +300,13 @@ test('audit snapshot: moves the legacy audit folder first; the old rows lead the
 test('lastSnapshotAt: a bank with only the legacy file reads as no snapshot and does not throw', async () => {
   const b = mkBank();
   put(b, 'work/global/audit/history.jsonl', '{"v":1,"kind":"snapshot","key":"2026-W01","week":"2026-W01","at":"2026-01-01T00:00:00.000Z"}\n');
-  const { lastSnapshotAt } = await import('../entity/audit-history.mjs');
+  const { lastSnapshotAt } = await import('../../entity/audit-history.mjs');
   assert.equal(lastSnapshotAt(b), null);
 });
 
 test('lastSnapshotAt: newest complete snapshot wins; partial rows, torn lines, other kinds and a snapshot word inside a field are ignored', async () => {
   const b = mkBank();
-  const { lastSnapshotAt, readHistory } = await import('../entity/audit-history.mjs');
+  const { lastSnapshotAt, readHistory } = await import('../../entity/audit-history.mjs');
   const row = (/** @type {Record<string, unknown>} */ o) => JSON.stringify({ v: 1, week: '2026-W01', ...o });
   put(b, 'audit/history.jsonl', [
     row({ kind: 'snapshot', key: '2026-W01', at: '2026-01-01T00:00:00.000Z' }),

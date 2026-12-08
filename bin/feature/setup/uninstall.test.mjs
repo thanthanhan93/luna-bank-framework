@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, lstatSync, symlinkSync, readlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { tmp as kitTmp, BASE, mkEnv, runEnv } from '../testkit.mjs';
+import { tmp as kitTmp, BASE, mkEnv, runEnv } from '../../testkit.mjs';
 
 const tmp = () => kitTmp('uninstall-t-');
 const mk = mkEnv, run = runEnv;

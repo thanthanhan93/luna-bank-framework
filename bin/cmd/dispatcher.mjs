@@ -1,4 +1,4 @@
-import { dispatcherMain } from '../feature/dispatcher.mjs';
+import { dispatcherMain } from '../feature/session/dispatcher.mjs';
 
 export default {
   needsBank: 2,

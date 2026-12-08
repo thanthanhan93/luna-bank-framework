@@ -35,5 +35,5 @@ Preconditions:
 
 - `backlog claim` refuses to run in the main checkout; create a worktree (`git worktree add .worktrees/<branch> -b <branch>`) and run `claim` (and `done`) from inside it.
 - `backlog status <id> todo` fails with exit `2` unless `--waits-on "<item|condition>"` is provided (or already set).
-- `backlog add` titles are limited to <=5 words (`ADD_USAGE` in `bin/feature/backlog.mjs`).
+- `backlog add` titles are limited to <=5 words (`ADD_USAGE` in `bin/feature/work/backlog.mjs`).
 - `backlog done` requires local date (`YYYY-MM-DD`); check `done/` by glob `verify-lifecycle-item-*.md` rather than hardcoding UTC date.

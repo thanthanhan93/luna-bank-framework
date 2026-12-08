@@ -1,4 +1,4 @@
-// Collector for kind `hook-latency`: one row per platform, session and hookEvent in an ended week: Claude transcripts and opencode/agy latency signals (scan: bin/feature/audit-session-telemetry.mjs).
+// Collector for kind `hook-latency`: one row per platform, session and hookEvent in an ended week: Claude transcripts and opencode/agy latency signals (scan: bin/feature/audit/audit-session-telemetry.mjs).
 import { KIND_TABLE } from '../../../entity/audit-kinds.mjs';
 
 /** @param {Array<Record<string, any>>} scanned @param {Array<Record<string, any>>} history */
@@ -11,7 +11,7 @@ export default {
   kind: 'hook-latency',
   /** @param {{ bank?: string, now?: number, history?: Array<Record<string, any>> }} [opts] */
   async collect({ bank, now, history = [] } = {}) {
-    const { scanTelemetry } = await import('../../audit-session-telemetry.mjs');
+    const { scanTelemetry } = await import('../audit-session-telemetry.mjs');
     return freshRows(scanTelemetry({ bank, now }).hookRows, history);
   },
 };

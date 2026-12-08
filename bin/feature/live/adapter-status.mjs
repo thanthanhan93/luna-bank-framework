@@ -1,13 +1,13 @@
-// Adapter monitoring status: computes CLI x hook-event matrix and adapter error summary from bank signals, ledger and stubs. Used by: bin/feature/serve.mjs.
+// Adapter monitoring status: computes CLI x hook-event matrix and adapter error summary from bank signals, ledger and stubs. Used by: bin/feature/live/serve.mjs.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { BANK } from '../infra/roots.mjs';
-import { DAY_MS } from '../infra/config.mjs';
-import { dirs, mds } from '../infra/fs.mjs';
-import { CLIS } from '../entity/guard.mjs';
-import { readSignals } from '../entity/guard-signal.mjs';
-import { readActions } from '../entity/action-ledger.mjs';
-import { isStub } from '../entity/stub.mjs';
+import { BANK } from '../../infra/roots.mjs';
+import { DAY_MS } from '../../infra/config.mjs';
+import { dirs, mds } from '../../infra/fs.mjs';
+import { CLIS } from '../../entity/guard.mjs';
+import { readSignals } from '../../entity/guard-signal.mjs';
+import { readActions } from '../../entity/action-ledger.mjs';
+import { isStub } from '../../entity/stub.mjs';
 
 export const HOOK_EVENTS = [
   'SessionStart',

@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp } from '../testkit.mjs';
-import { DAY_MS } from '../infra/config.mjs';
+import { tmp } from '../../testkit.mjs';
+import { DAY_MS } from '../../infra/config.mjs';
 import { eligible, indexStubs, readSeen, markSeen, sweep } from './log-sweep.mjs';
-import { cfgDefault } from '../infra/config.mjs';
+import { cfgDefault } from '../../infra/config.mjs';
 const SEEN_MAX = cfgDefault('windows.sweep_seen_max_sessions');
 
 const H = 3600e3, NOW = Date.UTC(2026, 0, 2), T = Date.UTC(2026, 0, 1, 0, 10);
@@ -172,7 +172,7 @@ test('sweep: BANK_SWEEP_DAYS and BANK_SWEEP_CAP reach the call site', () => {
 
 import { spawnSync } from 'node:child_process';
 import { readdirSync, renameSync, utimesSync as utimes } from 'node:fs';
-import { SCRIPT, mkrepo } from '../testkit.mjs';
+import { SCRIPT, mkrepo } from '../../testkit.mjs';
 
 const cliEnv = () => {
   const home = tmp(), bank = tmp(), repo = mkrepo('psw'), dir = join(home, '.claude', 'projects', 'p'), tr = join(dir, 'sess1234-aaaa.jsonl');
@@ -286,7 +286,7 @@ test('log-sweep CLI: sweeps idle/dead agy sessions from BANK_AGY_DIR and skips l
   ins.run('agydead2-0000', JSON.stringify([pathToFileURL(repo).href]), '');
   ins.run('agychld3-0000', JSON.stringify([pathToFileURL(repo).href]), 'agylive1-0000');
   db.close();
-  const p1 = JSON.parse(readFileSync(new URL('../../adapters/agy/fixtures/transcript-p1-records.json', import.meta.url), 'utf8'));
+  const p1 = JSON.parse(readFileSync(new URL('../../../adapters/agy/fixtures/transcript-p1-records.json', import.meta.url), 'utf8'));
   /** @param {string} id @param {unknown[]} rows @param {number} ageSec */
   const putTr = (id, rows, ageSec) => {
     const d = join(agyDir, 'brain', id, '.system_generated', 'logs');

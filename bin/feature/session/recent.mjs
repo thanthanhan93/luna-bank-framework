@@ -1,12 +1,12 @@
 // `bank recent`: session timeline across projects; `--file <path>` lists sessions that touched a file (lines: bin/entity/log-list.mjs `recentLines()`). Used by: bin/bank.mjs `recent`.
 import { existsSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { BANK, NO_BANK } from '../infra/roots.mjs';
-import { cap } from '../infra/fs.mjs';
-import { repoRoot } from '../infra/git.mjs';
-import { defaultProjectTarget } from '../entity/session-projects.mjs';
-import { repoRelAny, fileLines } from '../entity/file-history.mjs';
-import { recentLines } from '../entity/log-list.mjs';
+import { BANK, NO_BANK } from '../../infra/roots.mjs';
+import { cap } from '../../infra/fs.mjs';
+import { repoRoot } from '../../infra/git.mjs';
+import { defaultProjectTarget } from '../../entity/session-projects.mjs';
+import { repoRelAny, fileLines } from '../../entity/file-history.mjs';
+import { recentLines } from '../../entity/log-list.mjs';
 /** @param {number} days */
 export function recent(days) {
   const { lines } = recentLines(days);

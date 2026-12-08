@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { installDependencySkills } from './feature/dependency-install.mjs';
+import { installDependencySkills } from './feature/setup/dependency-install.mjs';
 import { BASE, mkEnv, runEnv, tmp } from './testkit.mjs';
 
 const names = ['9router-web-search', '9router-web-fetch'];

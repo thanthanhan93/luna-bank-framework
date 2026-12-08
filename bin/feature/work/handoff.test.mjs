@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
-import { SCRIPT, tmp, mkbank, mkrepo, run, put } from '../testkit.mjs';
+import { SCRIPT, tmp, mkbank, mkrepo, run, put } from '../../testkit.mjs';
 
 const HEADER = [
   '# Pending Handoffs',

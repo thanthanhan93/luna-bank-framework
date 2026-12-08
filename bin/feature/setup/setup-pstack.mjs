@@ -1,12 +1,12 @@
-// Pstack plugin pinning, playbook check, and model-sheet sync for setup. Used by: bin/feature/setup.mjs.
+// Pstack plugin pinning, playbook check, and model-sheet sync for setup. Used by: bin/feature/setup/setup.mjs.
 import { cpSync, existsSync, mkdirSync, mkdtempSync, lstatSync, readdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { HOME, ROOT } from '../infra/roots.mjs';
-import { gitLongMs } from '../infra/git.mjs';
-import { cfg } from '../infra/config.mjs';
-import { parseModels, renderSheet, readPstackVersion, versionProblems, DISPATCH_REL, PSTACK_MODELS_REL, PSTACK_VERSION_REL } from '../entity/pstack-models.mjs';
+import { HOME, ROOT } from '../../infra/roots.mjs';
+import { gitLongMs } from '../../infra/git.mjs';
+import { cfg } from '../../infra/config.mjs';
+import { parseModels, renderSheet, readPstackVersion, versionProblems, DISPATCH_REL, PSTACK_MODELS_REL, PSTACK_VERSION_REL } from '../../entity/pstack-models.mjs';
 
 /**
  * @typedef {{

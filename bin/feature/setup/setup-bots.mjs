@@ -1,7 +1,7 @@
-// Orca role-bot SOUL.md generation and bank memory linking for setup. Used by: bin/feature/setup.mjs.
+// Orca role-bot SOUL.md generation and bank memory linking for setup. Used by: bin/feature/setup/setup.mjs.
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { BOTS, DEFAULT_BOT_MEMORY, botBankPaths, orcaBotsDir, renderSoul } from '../entity/bot.mjs';
+import { BOTS, DEFAULT_BOT_MEMORY, botBankPaths, orcaBotsDir, renderSoul } from '../../entity/bot.mjs';
 
 /**
  * @typedef {{

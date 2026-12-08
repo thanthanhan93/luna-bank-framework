@@ -1,19 +1,19 @@
 // Sweep: records sessions whose end hook never ran. Used by: bin/cmd/log-sweep.mjs
 import { join } from 'node:path';
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
-import { BANK } from '../infra/roots.mjs';
-import { cfg, DAY_MS } from '../infra/config.mjs';
-import { isBg } from '../infra/util.mjs';
-import { mds, load2, isDir } from '../infra/fs.mjs';
-import { closedMs, sessionOf } from '../entity/log.mjs';
-import { isStub, stubId } from '../entity/stub.mjs';
-import { readSessionPids, sessionEnded } from '../entity/log-list.mjs';
-import { cacheRoot, initCacheDir } from '../entity/cache.mjs';
-import { spawnBankBg } from '../infra/bg.mjs';
-import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
-import * as claudeSource from '../source/claude.mjs';
-import * as opencodeSource from '../source/opencode.mjs';
-import * as agySource from '../source/agy.mjs';
+import { BANK } from '../../infra/roots.mjs';
+import { cfg, DAY_MS } from '../../infra/config.mjs';
+import { isBg } from '../../infra/util.mjs';
+import { mds, load2, isDir } from '../../infra/fs.mjs';
+import { closedMs, sessionOf } from '../../entity/log.mjs';
+import { isStub, stubId } from '../../entity/stub.mjs';
+import { readSessionPids, sessionEnded } from '../../entity/log-list.mjs';
+import { cacheRoot, initCacheDir } from '../../entity/cache.mjs';
+import { spawnBankBg } from '../../infra/bg.mjs';
+import { takeLock, lockToken, releaseLock } from '../../infra/lock.mjs';
+import * as claudeSource from '../../source/claude.mjs';
+import * as opencodeSource from '../../source/opencode.mjs';
+import * as agySource from '../../source/agy.mjs';
 
 /**
  * @param {number} mtimeMs

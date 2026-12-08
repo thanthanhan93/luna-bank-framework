@@ -1,11 +1,11 @@
-// Live hook latency per CLI and event: p50/p95 over a window from latency signals (opencode, agy) and Claude transcripts. Used by: bin/feature/serve.mjs.
-import { BANK } from '../infra/roots.mjs';
-import { DAY_MS } from '../infra/config.mjs';
-import { readSignals } from '../entity/guard-signal.mjs';
-import { recentTranscripts } from '../source/claude.mjs';
-import { agentFiles, readJsonl } from '../../tools/session-analysis/session-analysis.mjs';
-import { median, percentile } from './audit/measure-kit.mjs';
-import { bankHookSample } from './audit-session-telemetry.mjs';
+// Live hook latency per CLI and event: p50/p95 over a window from latency signals (opencode, agy) and Claude transcripts. Used by: bin/feature/live/serve.mjs.
+import { BANK } from '../../infra/roots.mjs';
+import { DAY_MS } from '../../infra/config.mjs';
+import { readSignals } from '../../entity/guard-signal.mjs';
+import { recentTranscripts } from '../../source/claude.mjs';
+import { agentFiles, readJsonl } from '../../../tools/session-analysis/session-analysis.mjs';
+import { median, percentile } from '../audit/measure-kit.mjs';
+import { bankHookSample } from '../audit/audit-session-telemetry.mjs';
 
 export const HOOK_LATENCY_WIN_DAYS = /** @type {Record<string, number>} */ ({ today: 1, '7d': 7, '2w': 14, '1m': 30 });
 const CLI_ORDER = ['claude', 'opencode', 'agy'];
