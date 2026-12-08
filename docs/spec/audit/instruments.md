@@ -82,7 +82,7 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
 - **Labels file:** the judge writes `audit/judge/<week>/<judge id>.jsonl`, one line `{id, label, evidence}` per item; the measure script reads it.
 - **Sample:** order the population by `sha256("<seed>|<item id>")` ascending and take the first n; the seed is the week key (`2026-W46`), recorded with the number.
 - **Owner check:** items 1 to 5 of each block of 20 in that order go to the owner, unseen labels, same label set; a script compares the two label sets.
-- **Model:** `gemini-4-neon-medium` (`audit.judge_model` in `config/defaults.json`), invoked headless through `agy -p <prompt> --model <m> --output-format json --disable-slash-commands --print-timeout 120s`.
+- **Model:** `gemini-4-neon-medium` (the `audit.judge_model` key and the `bank audit judge` command were removed 2026-12-08; no writer exists today), invoked headless through `agy -p <prompt> --model <m> --output-format json --disable-slash-commands --print-timeout 120s`.
   The judge model must be a single fixed non-Claude model (its name never starts with `claude`): a model change starts a new baseline, and a run fails the week rather than falling back to another model.
   An item whose work was served by the judge model (checked via session/router model records for `gemini-4-neon-medium`, when recorded) leaves the sample.
   `gemini-4-neon` is also the `reviewer` and `bug-fix` row of `prompts/pstack/models.md`, so items served by it leave the sample (owner 2026-11-26).
@@ -92,7 +92,7 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
 
 ### Prior audit
 
-`A/` is `~/bank/.cache/audit-2026-11-14/`; `D/` is `~/bank/work/luna-bank-framework/docs/`.
+`A/` is the 2026-11-14 audit script folder, deleted on 2026-12-08; `A/` citations below name scripts for design reference only. `D/` is `~/bank/work/luna-bank-framework/docs/`.
 The audit scripts read data files in a working directory built by `extract.py`, `scan.py` or `s02_extract.py`; that directory `/tmp/bank-audit-2026-11-14/` still exists on 2026-11-15 (listed) but does not survive a reboot.
 "Reusable" below means the script's logic reads live data with an input swap only; each verdict names the input lines opened.
 
@@ -330,7 +330,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Judge.** None.
 
-**Reuse.** `A/bank-usage/d_knowledge.py` and `b_skills.py` read `/tmp/bank-audit-2026-11-14/...` stats files (one `/tmp` path each): not reusable without `scan.py`.
+**Reuse.** `A/bank-usage/d_knowledge.py` and `b_skills.py` read the audit working dir stats files (one `/tmp` path each): not reusable without `scan.py`.
 
 **Extractable now.** Partial as proxy on stubs.
 
@@ -404,7 +404,7 @@ Status: out of scope (owner 2026-11-26).
 - Measure id `autonomy-turn-class-share` (`bin/feature/audit/measure/autonomy-turn-class-share.mjs`), unit share, per J7 class of the judged turns.
 - Sample: 20 runs, seeded, all turns of each; owner checks 5 runs.
 
-**Reuse.** `A/orchestration/s04_runs.py` splits runs but reads `/tmp/bank-audit-2026-11-14/orchestration/events.jsonl` (line 3-5) and misses the `orchestration` skill form; its segmenting rule is reusable as design.
+**Reuse.** `A/orchestration/s04_runs.py` splits runs but reads the audit working dir `orchestration/events.jsonl` (line 3-5) and misses the `orchestration` skill form; its segmenting rule is reusable as design.
 The rater brief's classes are reusable; its set paths and blind rule are specific to the pstack comparison, so J7 restates the classes as a fixed prompt.
 `A/orchestration/s19_labels.py` labels are literals: not reusable.
 
@@ -500,7 +500,7 @@ Status: out of scope (owner 2026-11-26).
 
 **Judge.** None (out of scope (owner 2026-11-26)).
 
-**Reuse.** `A/bank-usage/h_sessions.py` imports from `/tmp/bank-audit-2026-11-14/bank-usage` (line 3): not reusable without `scan.py`.
+**Reuse.** `A/bank-usage/h_sessions.py` imports from the audit working dir `bank-usage` (line 3): not reusable without `scan.py`.
 
 **Extractable now.** Out of scope (owner 2026-11-26).
 

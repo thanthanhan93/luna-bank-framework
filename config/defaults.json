@@ -2,13 +2,10 @@
  "audit": {
   "snapshot_days": { "default": 1, "env": "BANK_AUDIT_SNAPSHOT_DAYS" },
   "bg_snapshot": { "default": "on", "env": "BANK_AUDIT_BG_SNAPSHOT" },
-  "judge_enabled": { "default": "off", "env": "BANK_AUDIT_JUDGE_ENABLED" },
   "agy_price_table": {
    "default": "[{\"pattern\":\"gemini-4-hydrogen*\",\"input\":1.5,\"output\":7.5,\"cached\":0.075},{\"pattern\":\"gemini-4-*\",\"input\":2,\"output\":10,\"cached\":0.1},{\"pattern\":\"gemini-3.8-flash*\",\"input\":1.5,\"output\":7.5,\"cached\":0.15}]",
    "env": "BANK_AUDIT_AGY_PRICE_TABLE"
   },
-  "judge_model": { "default": "gemini-4-neon-medium", "env": "BANK_AUDIT_JUDGE_MODEL" },
-  "judge_sample_count": { "default": 20, "env": "BANK_AUDIT_JUDGE_SAMPLE_COUNT" },
   "report_timeout_ms": { "default": 300000, "env": "BANK_AUDIT_TIMEOUT_MS" },
   "clip_default_chars": { "default": 4000, "env": "BANK_AUDIT_CLIP_DEFAULT_CHARS" },
   "clip_excerpt_chars": { "default": 2500, "env": "BANK_AUDIT_CLIP_EXCERPT_CHARS" },
@@ -21,7 +18,6 @@
   "pop_candidates_count": { "default": 20, "env": "BANK_AUDIT_POP_CANDIDATES_COUNT" },
   "pop_tool_calls_count": { "default": 80, "env": "BANK_AUDIT_POP_TOOL_CALLS_COUNT" },
   "apply_window_days": { "default": 30, "env": "BANK_AUDIT_APPLY_WINDOW_DAYS" },
-  "judge_detail_chars": { "default": 400, "env": "BANK_AUDIT_JUDGE_DETAIL_CHARS" },
   "clip_tools_chars": { "default": 3000, "env": "BANK_AUDIT_CLIP_TOOLS_CHARS" }
  },
  "knowledge": {

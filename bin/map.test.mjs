@@ -843,7 +843,6 @@ const SWALLOW_ALLOWLIST = new Map([
   ['bin/feature/audit-session-cost.mjs', [{ pattern: /\.meta\.json/, why: 'optional .meta.json sidecar probe for session cost' }]],
   ['bin/feature/audit-snapshot.mjs', [{ pattern: /removeMeasureRows|JSON\.parse\(l\)/, why: 'falls through to keep.push(l), preserving unparsed lines' }]],
   ['bin/feature/audit/forever.mjs', [{ pattern: /Array\.isArray\(c\.prs\)/, why: 'corrupt/missing PR cache falls back to live gh fetch' }]],
-  ['bin/feature/audit/judge.mjs', [{ pattern: /stdout\.trim\(\)/, why: 'ephemeral CLI stdout JSON parse' }]],
   ['bin/feature/check.mjs', [{ pattern: /installed_plugins\.json/, why: 'optional Claude plugin registry probe' }]],
   ['bin/feature/context.mjs', [{ pattern: /BG_SKIP_FILE/, why: 'hook fail-open (context always exits 0)' }]],
   ['bin/feature/curate/driver.mjs', [

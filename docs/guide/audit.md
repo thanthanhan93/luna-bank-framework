@@ -283,11 +283,7 @@ flowchart TD
     **Judge** là một model gán nhãn cho mẫu dữ liệu theo câu hỏi cố định, ghi lại nhãn và bằng chứng cho từng item cùng prompt, model và mẫu đã dùng.
     Một số measure của curate và bank-memory đã được owner đặt ngoài phạm vi.
 
-    ```sh
-    node bin/bank.mjs audit judge
-    ```
-
-    `bank audit judge` chạy cho tuần ISO đã kết thúc gần nhất và bỏ qua file nhãn đã có khi chạy lại; nếu không có dữ liệu hoặc judge lỗi, lệnh báo trạng thái tương ứng.
+    Không có lệnh nào chạy Judge: `bank audit judge` đã bị gỡ.
 
 === "3. Kiểm tra chéo mẫu Judge"
 
