@@ -60,3 +60,19 @@ test('a cmd module added on disk makes the cmd count stale', () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('a tool added on disk shows as missing from the spec and parses Run/Used by', () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-'));
+  try {
+    cpSync(join(REPO, 'bin'), join(root, 'bin'), { recursive: true });
+    mkdirSync(join(root, 'tools/fake-tool'), { recursive: true });
+    writeFileSync(join(root, 'tools/fake-tool/fake-tool.mjs'), '// Tool: does X. Run: node tools/fake-tool/fake-tool.mjs. Used by: owner.\n');
+    const mods = catalog(root);
+    assert.deepEqual(drift(spec(), mods).missing, ['tools/fake-tool/fake-tool.mjs']);
+    const tool = mods.find((m) => m.path === 'tools/fake-tool/fake-tool.mjs');
+    assert.equal(tool?.run, 'node tools/fake-tool/fake-tool.mjs');
+    assert.equal(tool?.usedBy, 'owner');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

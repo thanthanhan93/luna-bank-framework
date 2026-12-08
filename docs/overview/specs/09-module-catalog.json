@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "647388ec8ef8f048675fe6d790febcf90271bfe4"
+      "revision": "73192a35633e7c46251d89ccf8c2027209e602cc"
     },
     "legend": {
       "entries": {
@@ -5810,6 +5810,321 @@
           "path": "bin/source/signals.mjs"
         }
       ]
+    },
+    {
+      "id": "tools_agy_token_burn_agy_token_burn_mjs",
+      "type": "external",
+      "label": "agy-token-burn.mjs",
+      "sublabel": "measures Antigravity session token…",
+      "run": "node tools/agy-token-burn/agy-token-burn.mjs [--since YYYY-MM-DD]",
+      "usedBy": "owner",
+      "pos": [
+        40,
+        3640
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "tools/agy-token-burn/agy-token-burn.mjs"
+        }
+      ]
+    },
+    {
+      "id": "tools_ask_gemini_ask_gemini_mjs",
+      "type": "external",
+      "label": "ask-gemini.mjs",
+      "sublabel": "drives the Gemini macOS app via…",
+      "run": "node tools/ask-gemini/ask-gemini.mjs [prompt]",
+      "usedBy": "skill gemini-research",
+      "pos": [
+        266,
+        3640
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "tools/ask-gemini/ask-gemini.mjs"
+        }
+      ]
+    },
+    {
+      "id": "tools_capture_measure_capture_measure_mjs",
+      "type": "external",
+      "label": "capture-measure.mjs",
+      "sublabel": "measures bytes and wall ms of a…",
+      "run": "node tools/capture-measure/capture-measure.mjs <transcript.jsonl>",
+      "usedBy": "owner",
+      "pos": [
+        492,
+        3640
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "tools/capture-measure/capture-measure.mjs"
+        }
+      ]
+    },
+    {
+      "id": "tools_check_added_comments_check_added_comments_mjs",
+      "type": "external",
+      "label": "check-added-comments.mjs",
+      "sublabel": "diff-only check for added comments…",
+      "run": "node tools/check-added-comments/check-added-comments.mjs <base-ref>",
+      "usedBy": "CI",
+      "pos": [
+        718,
+        3640
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "tools/check-added-comments/check-added-comments.mjs"
+        }
+      ]
+    },
+    {
+      "id": "tools_check_prompts_check_prompts_mjs",
+      "type": "external",
+      "label": "check-prompts.mjs",
+      "sublabel": "diff-only static prompt checks…",
+      "run": "node tools/check-prompts/check-prompts.mjs <base-ref>",
+      "usedBy": "CI, skill evaluate-prompt-change",
+      "pos": [
+        944,
+        3640
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "tools/check-prompts/check-prompts.mjs"
+        }
+      ]
+    },
+    {
+      "id": "tools_graphify_fresh_graphify_fresh_mjs",
+      "type": "external",
+      "label": "graphify-fresh.mjs",
+      "sublabel": "checks or stamps graphify-out…",
+      "run": "node tools/graphify-fresh/graphify-fresh.mjs [--stamp]",
+      "usedBy": "owner",
+      "pos": [
+        40,
+        3690
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "tools/graphify-fresh/graphify-fresh.mjs"
+        }
+      ]
+    },
+    {
+      "id": "tools_graphify_use_measure_graphify_use_measure_mjs",
+      "type": "external",
+      "label": "graphify-use-measure.mjs",
+      "sublabel": "counts graphify commands,…",
+      "run": "node tools/graphify-use-measure/graphify-use-measure.mjs [--days N]",
+      "usedBy": "owner",
+      "pos": [
+        266,
+        3690
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "tools/graphify-use-measure/graphify-use-measure.mjs"
+        }
+      ]
+    },
+    {
+      "id": "tools_module_catalog_module_catalog_mjs",
+      "type": "external",
+      "label": "module-catalog.mjs",
+      "sublabel": "generates 09-module-catalog.json…",
+      "run": "node tools/module-catalog/module-catalog.mjs",
+      "usedBy": "owner",
+      "pos": [
+        492,
+        3690
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "tools/module-catalog/module-catalog.mjs"
+        }
+      ]
+    },
+    {
+      "id": "tools_note_size_measure_note_size_measure_mjs",
+      "type": "external",
+      "label": "note-size-measure.mjs",
+      "sublabel": "measures bank note sizes and flags…",
+      "run": "node tools/note-size-measure/note-size-measure.mjs [--bank <dir>]",
+      "usedBy": "owner",
+      "pos": [
+        718,
+        3690
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "tools/note-size-measure/note-size-measure.mjs"
+        }
+      ]
+    },
+    {
+      "id": "tools_property_broken_demo_property_broken_demo_mjs",
+      "type": "external",
+      "label": "property-broken-demo.mjs",
+      "sublabel": "runs property tests against broken…",
+      "run": "node tools/property-broken-demo/property-broken-demo.mjs",
+      "usedBy": "owner",
+      "pos": [
+        944,
+        3690
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "tools/property-broken-demo/property-broken-demo.mjs"
+        }
+      ]
+    },
+    {
+      "id": "tools_reconcile_session_cost_reconcile_session_cost_mjs",
+      "type": "external",
+      "label": "reconcile-session-cost.mjs",
+      "sublabel": "reconciles 9Router session cost…",
+      "run": "node tools/reconcile-session-cost/reconcile-session-cost.mjs",
+      "usedBy": "owner",
+      "pos": [
+        40,
+        3740
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "tools/reconcile-session-cost/reconcile-session-cost.mjs"
+        }
+      ]
+    },
+    {
+      "id": "tools_session_analysis_session_analysis_mjs",
+      "type": "external",
+      "label": "session-analysis.mjs",
+      "sublabel": "analyzes session context, cost,…",
+      "run": "node tools/session-analysis/session-analysis.mjs <session-id|transcript.jsonl>",
+      "usedBy": "skill session-analysis",
+      "pos": [
+        266,
+        3740
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "tools/session-analysis/session-analysis.mjs"
+        }
+      ]
+    },
+    {
+      "id": "tools_session_audit_session_audit_mjs",
+      "type": "external",
+      "label": "session-audit.mjs",
+      "sublabel": "audits Claude Code transcripts for…",
+      "run": "node tools/session-audit/session-audit.mjs",
+      "usedBy": "owner",
+      "pos": [
+        492,
+        3740
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "tools/session-audit/session-audit.mjs"
+        }
+      ]
+    },
+    {
+      "id": "tools_strict_ratchet_strict_ratchet_mjs",
+      "type": "external",
+      "label": "strict-ratchet.mjs",
+      "sublabel": "checks per-layer strict tsc error…",
+      "run": "node tools/strict-ratchet/strict-ratchet.mjs",
+      "usedBy": "CI",
+      "pos": [
+        718,
+        3740
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "tools/strict-ratchet/strict-ratchet.mjs"
+        }
+      ]
+    },
+    {
+      "id": "tools_test_run_test_run_mjs",
+      "type": "external",
+      "label": "test-run.mjs",
+      "sublabel": "runs serialized and change-scoped…",
+      "run": "node tools/test-run/test-run.mjs [--changed] [--no-lock]",
+      "usedBy": "CI",
+      "pos": [
+        944,
+        3740
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "tools/test-run/test-run.mjs"
+        }
+      ]
     }
   ],
   "boundaries": [
@@ -6394,6 +6709,28 @@
         "bin_source_router_mjs",
         "bin_source_session_analysis_mjs",
         "bin_source_signals_mjs"
+      ],
+      "pad": 12
+    },
+    {
+      "kind": "region",
+      "label": "tools/ - dev, CI, and skill scripts",
+      "wraps": [
+        "tools_agy_token_burn_agy_token_burn_mjs",
+        "tools_ask_gemini_ask_gemini_mjs",
+        "tools_capture_measure_capture_measure_mjs",
+        "tools_check_added_comments_check_added_comments_mjs",
+        "tools_check_prompts_check_prompts_mjs",
+        "tools_graphify_fresh_graphify_fresh_mjs",
+        "tools_graphify_use_measure_graphify_use_measure_mjs",
+        "tools_module_catalog_module_catalog_mjs",
+        "tools_note_size_measure_note_size_measure_mjs",
+        "tools_property_broken_demo_property_broken_demo_mjs",
+        "tools_reconcile_session_cost_reconcile_session_cost_mjs",
+        "tools_session_analysis_session_analysis_mjs",
+        "tools_session_audit_session_audit_mjs",
+        "tools_strict_ratchet_strict_ratchet_mjs",
+        "tools_test_run_test_run_mjs"
       ],
       "pad": 12
     }

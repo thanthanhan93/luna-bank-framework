@@ -1,5 +1,5 @@
 // Tool: generates 09-module-catalog.json from module and tool first-line headers. Run: node tools/module-catalog/module-catalog.mjs. Used by: owner.
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,9 +31,33 @@ const walk = (root, dir) =>
     return e.name.endsWith('.mjs') && !e.name.endsWith('.test.mjs') ? [rel] : [];
   });
 
+const TOOL_HEADER_RE = /^\/\/ Tool:\s*(.+?)\.\s+Run:\s*(.+?)\.\s+Used by:\s*(.+?)\.$/;
+
+const parseToolHeader = (src) => {
+  const first = src.split('\n').find((l, i) => !(i === 0 && l.startsWith('#!')) && l.trim() !== '');
+  const m = first?.trimEnd().match(TOOL_HEADER_RE);
+  if (!m) return { role: '', run: '', usedBy: '' };
+  return { role: cut(m[1]), run: m[2].trim(), usedBy: m[3].trim() };
+};
+
+const walkTools = (root) => {
+  const dir = join(root, 'tools');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && existsSync(join(dir, e.name, `${e.name}.mjs`)))
+    .map((e) => `tools/${e.name}/${e.name}.mjs`)
+    .sort();
+};
+
 export function catalog(root = REPO) {
-  return LAYERS.flatMap((layer) =>
+  const bin = LAYERS.flatMap((layer) =>
     walk(root, `bin/${layer}`).sort().map((path) => ({ path, layer, role: role(layer, readFileSync(join(root, path), 'utf8')) })));
+  const tools = walkTools(root).map((path) => ({
+    path,
+    layer: 'tools',
+    ...parseToolHeader(readFileSync(join(root, path), 'utf8')),
+  }));
+  return [...bin, ...tools];
 }
 
 const id = (p) => p.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '');
@@ -55,12 +79,13 @@ const X0 = 40;
 const LABEL = 30;
 const PAD = 12;
 const GAP = 18;
-const TYPE = { cmd: 'frontend', feature: 'backend', entity: 'cloud', infra: 'security', source: 'external' };
+const TYPE = { cmd: 'frontend', feature: 'backend', entity: 'cloud', infra: 'security', source: 'external', tools: 'external' };
 const BAND = {
   feature: 'feature/ - use cases (each bank command)',
   entity: 'entity/ - one owner per bank file format',
   infra: 'infra/ - fs, git, paths, hooks',
   source: 'source/ - session readers',
+  tools: 'tools/ - dev, CI, and skill scripts',
 };
 
 function buildSpec(modules, revision) {
@@ -69,6 +94,7 @@ function buildSpec(modules, revision) {
   let y = 24;
   const place = (m, row, col, x0 = X0, y0 = y) => ({
     id: id(m.path), type: TYPE[m.layer], label: basename(m.path), sublabel: short(m.role),
+    ...(m.run ? { run: m.run, usedBy: m.usedBy } : {}),
     pos: [x0 + col * PITCH, y0 + row * STEP], size: [W, H], sources: [{ path: m.path }],
   });
   const grid = (list, cols, x0, y0) => list.map((m, i) => place(m, Math.floor(i / cols), i % cols, x0, y0));
@@ -108,6 +134,13 @@ function buildSpec(modules, revision) {
   components.push(...src.map((m, i) => place(m, i, 0, srcX, y + LABEL)));
   boundaries.push({ kind: 'region', label: BAND.infra, wraps: inf.map((m) => id(m.path)), pad: PAD });
   boundaries.push({ kind: 'region', label: BAND.source, wraps: src.map((m) => id(m.path)), pad: PAD });
+  y += LABEL + height(Math.max(rowsOf(inf.length, infCols), src.length)) + PAD + GAP;
+
+  const tls = by('tools');
+  if (tls.length) {
+    components.push(...grid(tls, COLS, X0, y + LABEL));
+    boundaries.push({ kind: 'region', label: BAND.tools, wraps: tls.map((m) => id(m.path)), pad: PAD });
+  }
 
   return {
     schema_version: 1,
@@ -127,7 +160,7 @@ function buildSpec(modules, revision) {
 }
 
 export function drift(spec, modules) {
-  const inSpec = new Set(spec.components.flatMap((n) => (n.sources ?? []).map((s) => s.path)).filter((p) => p.startsWith('bin/') && !p.startsWith('bin/cmd/')));
+  const inSpec = new Set(spec.components.flatMap((n) => (n.sources ?? []).map((s) => s.path)).filter((p) => (p.startsWith('bin/') && !p.startsWith('bin/cmd/')) || p.startsWith('tools/')));
   const onDisk = new Set(modules.filter((m) => m.layer !== 'cmd').map((m) => m.path));
   return { missing: [...onDisk].filter((p) => !inSpec.has(p)), extra: [...inSpec].filter((p) => !onDisk.has(p)) };
 }
