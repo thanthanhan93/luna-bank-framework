@@ -1,4 +1,4 @@
-// Live per-session token and USD cost reader across claude, opencode and agy. Used by: bin/feature/live/serve.mjs, bin/feature/live-session-cost.test.mjs.
+// Live per-session token and USD cost reader across claude, opencode and agy. Used by: bin/feature/live/serve.mjs, bin/feature/live/live-session-cost.test.mjs.
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
 import { cfg, DAY_MS } from '../../infra/config.mjs';

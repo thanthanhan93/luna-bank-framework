@@ -103,7 +103,7 @@ function jsonOutPath(jf, suffix) {
 }
 
 async function runCheckout({ repoRoot, queries, bank, k, argv, label = null, jsonSuffix = null }) {
-  // old checkouts predate the LBF-178 regroup; drop the old path once origin/main holds the domain layout
+  // old checkouts predate the LBF-178 regroup (source: LBF-178); drop the old path once origin/main holds the domain layout
   const searchRel = existsSync(join(repoRoot, 'bin/feature/bank/search.mjs')) ? 'bin/feature/bank/search.mjs' : 'bin/feature/search.mjs';
   const { search } = await import(join(repoRoot, searchRel));
   const mk = mode => searchRunner(search, bank, k, mode);
