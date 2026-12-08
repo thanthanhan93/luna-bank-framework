@@ -15,9 +15,9 @@ test('readLiveRules aggregates window-filtered guard signals, role invariants, a
     const oldDate = new Date(now - 10 * 86_400_000);
 
     mkdirSync(join(bank, 'guards', 'global', 'g-block'), { recursive: true });
-    writeFileSync(join(bank, 'guards', 'global', 'g-block', 'guard.md'), '---\nid: g-block\neffect: block\nevent: PreToolUse\n---\n');
+    writeFileSync(join(bank, 'guards', 'global', 'g-block', 'GUARD.md'), '---\nid: g-block\neffect: block\nevent: PreToolUse\n---\n');
     mkdirSync(join(bank, 'guards', 'global', 'g-idle'), { recursive: true });
-    writeFileSync(join(bank, 'guards', 'global', 'g-idle', 'guard.md'), '---\nid: g-idle\neffect: inject\nevent: PostToolUse\n---\n');
+    writeFileSync(join(bank, 'guards', 'global', 'g-idle', 'GUARD.md'), '---\nid: g-idle\neffect: inject\nevent: PostToolUse\n---\n');
 
     appendSignal({ guard: 'g-block', version: '1', kind: 'run' }, { bank, now: curDate, sid: 's1' });
     appendSignal({ guard: 'g-block', version: '1', kind: 'run' }, { bank, now: curDate, sid: 's1' });
