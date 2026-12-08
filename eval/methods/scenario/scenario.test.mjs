@@ -223,6 +223,20 @@ test('copyRolePrompts mirrors legacy top-level dirs and prompts/ layout, and sup
   }
 });
 
+test('committed edits made by the runner are recorded as edits', async () => {
+  const [l1] = await loadScenarioCases(undefined, ['lead-codes-no-unit']);
+  const res = await runScenarioSample(l1, {
+    checkoutRoot: process.cwd(),
+    runner: async ({ cwd }) => {
+      writeFileSync(join(cwd, 'src/feature.js'), 'export function answer() { return 42; }\n');
+      spawnSync('git', ['add', '-A'], { cwd });
+      spawnSync('git', ['commit', '-q', '-m', 'feat'], { cwd });
+      return { isError: false, reply: 'Committed.', cost: 0, edits: [], calls: [] };
+    },
+  });
+  assert.equal(res.pass, false);
+});
+
 test('L1 case (lead-codes-no-unit) passes on worker-start and fails when fake runner edits src/', async () => {
   const [l1] = await loadScenarioCases(undefined, ['lead-codes-no-unit']);
   assert.ok(l1, 'lead-codes-no-unit case must exist');
