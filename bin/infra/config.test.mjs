@@ -30,9 +30,10 @@ test('defaults.json: numeric keys are positive numbers with a unit suffix, strin
 test('defaults.json: new env names are unique, BANK_ prefixed, and match BANK_<KEY> style', () => {
   const entries = flat();
   assert.equal(new Set(entries.map(([, v]) => v.env)).size, entries.length);
-  // Foreign-tool / pre-existing env names (Ollama reads OLLAMA_HOST; Claude Code / 9router reads ANTHROPIC_DEFAULT_* and CLAUDE_CONFIG_DIR; MEMORY_BANK is the bank root env; SA_HIGH_CTX is the pre-existing session-analysis env) keep their external names instead of BANK_*.
+  // Foreign-tool / pre-existing env names (Ollama reads OLLAMA_HOST; Claude Code / 9router reads ANTHROPIC_DEFAULT_* and CLAUDE_CONFIG_DIR; MEMORY_BANK is the bank root env; SA_* are the pre-existing session-analysis envs) keep their external names instead of BANK_*.
   const FOREIGN_OR_LEGACY_ENVS = new Set([
-    'MEMORY_BANK', 'OLLAMA_HOST', 'CLAUDE_CONFIG_DIR', 'SA_HIGH_CTX',
+    'MEMORY_BANK', 'OLLAMA_HOST', 'CLAUDE_CONFIG_DIR',
+    'SA_HIGH_CTX', 'SA_ROUTER_DB', 'SA_JOIN_MS', 'SA_REWRITE_MIN', 'SA_RERUN_WINDOW',
     'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL',
   ]);
   for (const [key, v] of entries) {

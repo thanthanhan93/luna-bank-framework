@@ -118,3 +118,32 @@ test('cachedOf reads cached_tokens and tolerates bad JSON', () => {
   assert.equal(cachedOf('not json'), 0);
   assert.equal(cachedOf(null), 0);
 });
+
+test('SA_JOIN_MS, SA_REWRITE_MIN, and SA_RERUN_WINDOW env overrides apply dynamically via cfg()', () => {
+  const saved = {
+    SA_JOIN_MS: process.env.SA_JOIN_MS,
+    SA_REWRITE_MIN: process.env.SA_REWRITE_MIN,
+    SA_RERUN_WINDOW: process.env.SA_RERUN_WINDOW,
+  };
+  try {
+    process.env.SA_JOIN_MS = '100';
+    const joined = join9(
+      [{ ts: '2026-11-05T08:27:10.000Z', usage: { output_tokens: 5 } }],
+      [{ t: Date.parse('2026-11-05T08:27:11.000Z'), served: 's', out: 5, cost: 0, prompt: 100, cached: 50, used: false }],
+    );
+    assert.equal(joined.matched, 0);
+
+    process.env.SA_REWRITE_MIN = '1000';
+    const analysed = analyse([call('a', 't', { cache_creation_input_tokens: 2000, output_tokens: 1 })]);
+    assert.equal(analysed.rewrites, 1);
+
+    process.env.SA_RERUN_WINDOW = '1';
+    const b = cmd => use('Bash', { command: cmd });
+    assert.equal(reruns([b('node --test a'), b('node --test b'), b('node --test a')]), 0);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});

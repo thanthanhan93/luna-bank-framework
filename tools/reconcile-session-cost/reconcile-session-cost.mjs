@@ -9,8 +9,8 @@ import { project, resolveDir } from '../../bin/infra/git.mjs';
 import { opencodeDbPath } from '../../bin/infra/opencode-db.mjs';
 import { BANK, ROOT } from '../../bin/infra/roots.mjs';
 
-const JOIN_MS = Number(process.env.SA_JOIN_MS || 3000);
-const ROUTER_DB = process.env.SA_ROUTER_DB || join(homedir(), '.9router/db/data.sqlite');
+const JOIN_MS = cfg('timeouts.router_join_ms');
+const ROUTER_DB = cfg('paths.router_db') || join(homedir(), '.9router/db/data.sqlite');
 const ROUND_EPS = 1e-9;
 
 function isoWeek(d) {

@@ -4,17 +4,18 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { cfg } from '../infra/config.mjs';
 
-const ROUTER_DB = process.env.SA_ROUTER_DB || join(homedir(), '.9router/db/data.sqlite');
-const JOIN_MS = Number(process.env.SA_JOIN_MS || 3000);
+const defaultRouterDb = () => cfg('paths.router_db') || join(homedir(), '.9router/db/data.sqlite');
 
-export async function loadRows(fromIso, toIso, db = ROUTER_DB) {
+export async function loadRows(fromIso, toIso, db = defaultRouterDb()) {
   if (!existsSync(db)) return null;
+  const joinMs = cfg('timeouts.router_join_ms');
   try {
     const { DatabaseSync } = await import('node:sqlite');
     const h = new DatabaseSync(db, { readOnly: true });
-    const lo = new Date(Date.parse(fromIso) - JOIN_MS).toISOString();
-    const hi = new Date(Date.parse(toIso) + JOIN_MS).toISOString();
+    const lo = new Date(Date.parse(fromIso) - joinMs).toISOString();
+    const hi = new Date(Date.parse(toIso) + joinMs).toISOString();
     const rows = h.prepare('select timestamp, provider, model, promptTokens, completionTokens, cost, tokens from usageHistory where timestamp between ? and ? order by timestamp').all(lo, hi);
     h.close();
     return rows.map(r => ({ t: Date.parse(/** @type {string} */ (r.timestamp)), served: `${r.provider}/${r.model}`, out: r.completionTokens, cost: r.cost, prompt: r.promptTokens || 0, cached: cachedOf(r.tokens), used: false }));
@@ -30,13 +31,14 @@ export function cachedOf(tokens) {
 export function join9(calls, rows) {
   const res = { cost: 0, served: {}, matched: 0, unmatched: 0, prompt: 0, cached: 0, cacheHit: null };
   if (!rows) { res.unmatched = calls.length; return res; }
+  const joinMs = cfg('timeouts.router_join_ms');
   for (const c of calls) {
     const t = Date.parse(c.ts), out = c.usage.output_tokens || 0;
     let best = null;
     for (const r of rows) {
       if (r.used || r.out !== out) continue;
       const d = Math.abs(r.t - t);
-      if (d <= JOIN_MS && (!best || d < best.d)) best = { r, d };
+      if (d <= joinMs && (!best || d < best.d)) best = { r, d };
     }
     if (!best) { res.unmatched++; continue; }
     best.r.used = true;

@@ -1,8 +1,6 @@
 // Session transcript waste and phase signals. Used by: bin/source/session-analysis.mjs, tools/session-analysis/session-analysis.mjs, bin/feature/audit-session-cost.mjs, bin/feature/audit-session-telemetry.mjs.
 import { cfg } from '../infra/config.mjs';
 
-const REWRITE_MIN = Number(process.env.SA_REWRITE_MIN || 40000);
-const RERUN_WINDOW = Number(process.env.SA_RERUN_WINDOW || 5);
 export const HIGH_CTX = cfg('context.high_ctx_tokens');
 const CHARS_PER_TOKEN = 4;
 const WAIT_CMD = /^\s*(?:sleep\b|ls\b|\/bin\/ls\b|git (?:status|log|fetch)\b|gh(?:-axi)? (?:pr|run) (?:view|checks|list)\b|wc\b|cat\b|tail\b|head\b)/;
@@ -27,6 +25,7 @@ function toolUses(records) {
 }
 
 export function reruns(uses) {
+  const rerunWindow = cfg('context.rerun_window_count');
   let recent = [], edited = false, n = 0;
   for (const c of uses) {
     if (c.name === 'Edit' || c.name === 'Write' || c.name === 'NotebookEdit') { edited = true; continue; }
@@ -34,7 +33,7 @@ export function reruns(uses) {
     const cmd = String(c.input?.command || '').trim();
     const body = cmd.replace(/^cd [^\n&;]*(?:&&|;|\n)\s*/, '');
     if (!edited && recent.includes(cmd) && !WAIT_CMD.test(body)) n++;
-    recent = [cmd, ...recent].slice(0, RERUN_WINDOW);
+    recent = [cmd, ...recent].slice(0, rerunWindow);
     edited = false;
   }
   return n;
@@ -78,6 +77,7 @@ export function agentOutput(records) {
 export function analyse(records) {
   const cs = calls(records);
   const uses = toolUses(records);
+  const rewriteMin = cfg('context.rewrite_min_tokens');
   let cumulative = 0, cacheRead = 0, rewrites = 0, rewriteTokens = 0, maxCtx = 0, output = 0, highCalls = 0, highTokens = 0;
   const models = {};
   for (const c of cs) {
@@ -88,7 +88,7 @@ export function analyse(records) {
     if (ctx > maxCtx) maxCtx = ctx;
     if (ctx > HIGH_CTX) { highCalls++; highTokens += ctx; }
     const cw = c.usage.cache_creation_input_tokens || 0;
-    if (cw > REWRITE_MIN) { rewrites++; rewriteTokens += cw; }
+    if (cw > rewriteMin) { rewrites++; rewriteTokens += cw; }
     models[c.model] = (models[c.model] || 0) + 1;
   }
   return {
