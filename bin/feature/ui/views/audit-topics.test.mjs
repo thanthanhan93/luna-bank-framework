@@ -29,6 +29,7 @@ test('audit/workers, audit/cost, audit/rules, and audit/reliability screens rend
     { id: 'subagent-cost-share', period: '2026-W48', value: 0.4, n: 14, unit: 'share' },
     { id: 'orchestrate-usd-per-run.2026-W49', period: 'all', value: 1.85, n: 74, unit: 'usd' },
     { id: 'role-invariants.lead.L1', period: '2026-W48', value: 3, n: 3, unit: 'violations' },
+    { id: 'role-invariants.precision.L1', period: '2026-W48', value: 1, n: 20, unit: 'share' },
     { id: 'guard-block-fires-per-session.tool-cap-block.claude-code', period: '2026-W48', value: 0.2, n: 10 },
     { id: 'guard-inject-fires-per-session.skill-nudge.claude-code', period: '2026-W48', value: 0.5, n: 10 },
     { id: 'tool-errors-per-session', period: '2026-W48', value: 0.4, n: 10 },
@@ -63,12 +64,14 @@ test('audit/workers, audit/cost, audit/rules, and audit/reliability screens rend
       results: [{ id: 'reviewer-findings-by-kind.bug', period: '2026-W48', value: 1, n: 2, unit: 'findings/item' }],
     });
     state.topic = 'rules';
-    const ruOut = getScreen('audit', 'rules')?.({ state, drawQueue: [] });
+    const ruQueue = /** @type {any[]} */ ([]);
+    const ruOut = getScreen('audit', 'rules')?.({ state, drawQueue: ruQueue });
     assert.ok(ruOut);
     assert.match(ruOut.html, /p-a-find/);
     assert.match(ruOut.html, /p-a-viol/);
     assert.match(ruOut.html, /p-a-prec/);
-    assert.match(ruOut.html, /needs sample/);
+    assert.doesNotMatch(ruOut.html, /needs sample/);
+    assert.ok(ruQueue.some((d) => d.id === 'a-prec' && typeof d.draw === 'function'));
     assert.match(ruOut.html, /p-a-guards/);
 
     state.topic = 'reliability';
@@ -82,6 +85,29 @@ test('audit/workers, audit/cost, audit/rules, and audit/reliability screens rend
     resetAuditMeasuresData();
     resetAuditRulesData();
     resetAuditCurateData();
+  }
+});
+
+test('audit/rules Invariant precision shows needs sample tag when no precision rows exist', () => {
+  try {
+    setAuditMeasuresData({
+      results: [{ id: 'role-invariants.lead.L1', period: '2026-W48', value: 3, n: 3, unit: 'violations' }],
+      prs: [],
+    });
+    setAuditRulesData({
+      results: [{ id: 'reviewer-findings-by-kind.bug', period: '2026-W48', value: 1, n: 2, unit: 'findings/item' }],
+    });
+    const state = createShellState();
+    state.lens = 'audit';
+    state.per = 'week';
+    state.topic = 'rules';
+    const ruOut = getScreen('audit', 'rules')?.({ state, drawQueue: [] });
+    assert.ok(ruOut);
+    assert.match(ruOut.html, /p-a-prec/);
+    assert.match(ruOut.html, /needs sample/);
+  } finally {
+    resetAuditMeasuresData();
+    resetAuditRulesData();
   }
 });
 

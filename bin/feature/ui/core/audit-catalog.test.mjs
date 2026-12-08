@@ -124,3 +124,40 @@ test('Cost by project swatches and bars use defined non-black CSS tokens from th
     assert.ok(!/^(transparent|none|#000|#000000)$/i.test(val), `CSS token ${tok} must not be black/transparent (${val})`);
   }
 });
+
+test('role-invariants precision.* rows do not double-count violations KPIs, report card, or violations panel', () => {
+  const results = [
+    { id: 'role-invariants.checked.lead.claude', period: '2026-W48', value: 23, n: 23, unit: 'sessions', missing: [] },
+    { id: 'role-invariants.lead.L1', period: '2026-W48', value: 3, n: 3, unit: 'violations', missing: [] },
+    { id: 'role-invariants.dispatcher.D6', period: '2026-W48', value: 2, n: 2, unit: 'violations', missing: [] },
+    { id: 'role-invariants.precision.L1', period: '2026-W48', value: 1, n: 20, unit: 'share', missing: [] },
+    { id: 'role-invariants.precision.D6', period: '2026-W48', value: 16 / 21, n: 21, unit: 'share', missing: [] },
+  ];
+
+  const kpiDef = AUDIT_KPIS.rules.find((k) => k.measureId === 'role-invariants');
+  assert.ok(kpiDef);
+  const kpiSeries = extractMeasureSeries(results, kpiDef, 'week');
+  assert.equal(kpiSeries.values.at(-1), 5);
+
+  const rcDef = REPORT_CARD_MEASURES.find((m) => m.measureId === 'role-invariants');
+  assert.ok(rcDef);
+  const rcSeries = extractMeasureSeries(results, rcDef, 'week');
+  assert.equal(rcSeries.values.at(-1), 5);
+
+  const state = createShellState();
+  state.lens = 'audit';
+  state.topic = 'rules';
+  state.per = 'week';
+  /** @type {import('./charts.mjs').PanelSpec[]} */
+  const drawQueue = [];
+  const out = renderCatalogTopic('rules', results, state, drawQueue);
+  assert.ok(!out.html.includes('needs sample'));
+  const precSpec = drawQueue.find((d) => d.id === 'a-prec');
+  assert.ok(precSpec && typeof precSpec.draw === 'function');
+  const precSvg = precSpec.draw(400);
+  assert.ok(precSvg.includes('<path') || precSvg.includes('<circle'));
+  const violSpec = drawQueue.find((d) => d.id === 'a-viol');
+  assert.ok(violSpec && typeof violSpec.draw === 'function');
+  const violSvg = violSpec.draw(400);
+  assert.ok(!violSvg.includes('precision'));
+});

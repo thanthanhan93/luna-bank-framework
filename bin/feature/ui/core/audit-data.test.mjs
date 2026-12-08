@@ -123,6 +123,7 @@ test('aggregateSuffixSeries sums or means across real suffixes and filters role-
     { id: 'role-invariants.checked.lead.claude', period: '2026-W48', value: 23, n: 23, unit: 'sessions' },
     { id: 'role-invariants.lead.L1', period: '2026-W48', value: 3, n: 3, unit: 'violations' },
     { id: 'role-invariants.dispatcher.D2', period: '2026-W48', value: 8, n: 8, unit: 'violations' },
+    { id: 'role-invariants.precision.L1', period: '2026-W48', value: 1, n: 20, unit: 'share' },
   ];
 
   const cost = aggregateSuffixSeries(rows, 'session-cost-usd-per-week', { per: 'week', agg: 'sum', nowWeek: '2026-W49' });
