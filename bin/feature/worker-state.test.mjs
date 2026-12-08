@@ -814,6 +814,7 @@ test('workerStates: a failed launch recorded in the ledger shows its cli, role a
       return null;
     };
     const map = await workerStates('p', { bank, orca, items: [{ id: 'item-fail', owner: 'LBF-99', checkout: '/repo/.worktrees/LBF-99', status: 'running' }] });
+    assert.ok(map);
     const lead = map.get('item-fail').leads[0];
     assert.equal(lead.dispatchId, 'd-failed');
     assert.equal(lead.state, 'failed');
