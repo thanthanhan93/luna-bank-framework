@@ -3,7 +3,7 @@ import { BANK } from '../../infra/roots.mjs';
 import { DAY_MS } from '../../infra/config.mjs';
 import { readSignals } from '../../entity/guard-signal.mjs';
 import { recentTranscripts } from '../../source/claude.mjs';
-import { agentFiles, readJsonl } from '../../../tools/session-analysis/session-analysis.mjs';
+import { agentFiles, readJsonl } from '../../source/session-analysis.mjs';
 import { median, percentile } from '../audit/measure-kit.mjs';
 import { bankHookSample } from '../audit/audit-session-telemetry.mjs';
 

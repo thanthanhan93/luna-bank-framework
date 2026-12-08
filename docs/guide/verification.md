@@ -44,7 +44,7 @@ Những gì Luna chạy hôm nay:
 - **`uvx --with mkdocs-material --with mkdocs-static-i18n mkdocs build --strict`**: dựng bộ trang hướng dẫn trong `docs/guide/` theo `mkdocs.yml` và báo lỗi ngay nếu có link trỏ ra ngoài `docs/guide/` hoặc lỗi cấu trúc.
 - **Kiểm tra playbook pstack**: script `check-playbooks.mjs` từ `pstack-claude` kiểm tra các file trong `prompts/pstack/` đúng schema của pstack.
 - **Lint (`eslint.config.mjs`)**: bước `Lint` trong `.github/workflows/ci.yml` chạy `npx --yes eslint@9.39.5 bin adapters tools eval guards` (ESLint 9).
-- **CI (`.github/workflows/ci.yml`)**: chạy tự động trên mọi `pull_request` và `push` vào `main`, gồm bước `Lint`, `node tools/test-run.mjs --no-lock`, `node bin/bank.mjs check` trên một bank tạm, `mkdocs build --strict` và bước check playbook.
+- **CI (`.github/workflows/ci.yml`)**: chạy tự động trên mọi `pull_request` và `push` vào `main`, gồm bước `Lint`, `node tools/test-run/test-run.mjs --no-lock`, `node bin/bank.mjs check` trên một bank tạm, `mkdocs build --strict` và bước check playbook.
 
 Đang lên kế hoạch (planned): `tsc-checkjs-in-ci`, `comment-check-in-ci`.
 Đã bác bỏ: **Prettier** không được dùng làm gate vì nó định dạng lại hầu hết file trong repo.
@@ -56,7 +56,7 @@ Những gì Luna chạy hôm nay:
     Khi sửa file trong `bin/`, chạy bộ test liên quan:
 
     ```sh
-    node tools/test-run.mjs --changed
+    node tools/test-run/test-run.mjs --changed
     ```
 
 === "2. Khi lỗi & cách sửa"
@@ -76,7 +76,7 @@ Bạn dùng tầng này khi cần xác nhận logic nghiệp vụ, luồng tươ
 
 Những gì Luna chạy hôm nay:
 
-- **Unit và integration tests**: chạy `node tools/test-run.mjs` cho toàn bộ suite (dùng khóa toàn máy để tránh xung đột giữa các worktree) hoặc `node tools/test-run.mjs --changed` để chỉ chạy các test phủ những file vừa sửa.
+- **Unit và integration tests**: chạy `node tools/test-run/test-run.mjs` cho toàn bộ suite (dùng khóa toàn máy để tránh xung đột giữa các worktree) hoặc `node tools/test-run/test-run.mjs --changed` để chỉ chạy các test phủ những file vừa sửa.
 - **Skill `verify` (`.claude/skills/verify/`, đồng thời symlink vào `.agents/skills/verify` cho `agy`)**: kiểm thử end-to-end ba bề mặt người dùng của Luna — lệnh `bank` CLI, payload stdin/stdout của hook Claude, và web/HTTP server `bank ui` — trong một bank và repo tạm cô lập thông qua `.claude/skills/verify/scripts/verify.mjs` (`launch`, `doctor`, `cleanup`).
 - **Prompt eval**: đánh giá thay đổi đối với prompt, skill, command, agent hoặc output của hook (xem mục [Đánh giá prompt](#anh-gia-prompt-prompt-eval) ngay dưới đây).
 - **Kiểm tra khi chạy thật**: các thước đo tự kiểm trong [Audit](audit.md), cơ chế chặn/bổ sung ngữ cảnh trong [Guards](guards.md), và ledger.
@@ -142,11 +142,11 @@ flowchart LR
 
 **Prompt eval** thuộc tầng kiểm tra động vì test code thông thường không đo được liệu một câu chữ mới trong `prompts/` hay `rules/` có làm agent hành xử tốt hơn hoặc ít nhất không tệ đi hay không.
 
-Chính sách kiểm tra chia làm hai tầng (`docs/policies/prompt-standards.md`, `prompts/skills/evaluation/evaluate-prompt-change/SKILL.md`): tầng **check** (`tools/check-prompts.mjs`, `bin/prompt-refs.test.mjs`, `bank check`, `check-playbooks`) chạy tự động trên CI không tốn token; tầng **eval** chỉ chạy khi dòng Todo của item nêu rõ phương pháp và suite hoặc khi owner yêu cầu.
+Chính sách kiểm tra chia làm hai tầng (`docs/policies/prompt-standards.md`, `prompts/skills/evaluation/evaluate-prompt-change/SKILL.md`): tầng **check** (`tools/check-prompts/check-prompts.mjs`, `bin/prompt-refs.test.mjs`, `bank check`, `check-playbooks`) chạy tự động trên CI không tốn token; tầng **eval** chỉ chạy khi dòng Todo của item nêu rõ phương pháp và suite hoặc khi owner yêu cầu.
 
 | Phương pháp | Câu hỏi trả lời | Dùng model? | Harness / lệnh |
 |---|---|---|---|
-| **Static** | Mọi key, đường dẫn và giá trị được trích có tồn tại và khớp không | Không | `node tools/check-prompts.mjs origin/main` |
+| **Static** | Mọi key, đường dẫn và giá trị được trích có tồn tại và khớp không | Không | `node tools/check-prompts/check-prompts.mjs origin/main` |
 | **Probe** | Agent chỉ đọc đoạn text vừa sửa có làm đúng không | Có (ít lượt) | `node eval/run.mjs <suite> --only <ids>` |
 | **A/B** | So sánh bản cũ (`origin/main`) và bản mới trên cùng tập ca thử | Có | `node eval/run.mjs <suite> --mode compare` |
 | **Trigger** | `description` của skill có kích hoạt đúng lúc và không kích hoạt nhầm không | Có | `node eval/run.mjs skills/<skill>` |
@@ -171,7 +171,7 @@ Chi tiết tham số và cách đọc kết quả nằm trong `eval/README.md`.
 
 ```mermaid
 flowchart LR
-    S["1. Static (không model)\nnode tools/check-prompts.mjs origin/main"]:::static --> P["2. Probe / Trigger (ít lượt)\nnode eval/run.mjs <suite>"]:::dynamic
+    S["1. Static (không model)\nnode tools/check-prompts/check-prompts.mjs origin/main"]:::static --> P["2. Probe / Trigger (ít lượt)\nnode eval/run.mjs <suite>"]:::dynamic
     P --> A["3. A/B hoặc Live smoke\nSo với origin/main hoặc chạy sandbox"]:::dynamic
 ```
 
@@ -182,7 +182,7 @@ flowchart LR
     Kiểm tra ngay xem mọi key và đường dẫn được trích có tồn tại không:
 
     ```sh
-    node tools/check-prompts.mjs origin/main
+    node tools/check-prompts/check-prompts.mjs origin/main
     ```
 
 === "2. Probe (có model)"

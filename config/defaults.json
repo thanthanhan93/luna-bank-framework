@@ -33,7 +33,9 @@
   "ledger_slice_bytes": { "default": 20000, "env": "BANK_LEDGER_SLICE_BYTES" },
   "turn_nudge_turns": { "default": 10, "env": "BANK_TURN_NUDGE_TURNS" },
   "curate_stuck_turns": { "default": 5, "env": "BANK_CURATE_STUCK_TURNS" },
-  "high_ctx_tokens": { "default": 150000, "env": "SA_HIGH_CTX" }
+  "high_ctx_tokens": { "default": 150000, "env": "SA_HIGH_CTX" },
+  "rewrite_min_tokens": { "default": 40000, "env": "SA_REWRITE_MIN" },
+  "rerun_window_count": { "default": 5, "env": "SA_RERUN_WINDOW" }
  },
  "budgets": {
   "guard_check_budget_fraction": { "default": 0.75, "env": "BANK_GUARD_CHECK_BUDGET_FRACTION" }
@@ -58,6 +60,7 @@
   "lock_poll_ms": { "default": 20, "env": "BANK_LOCK_POLL_MS" },
   "sqlite_busy_ms": { "default": 5000, "env": "BANK_SQLITE_BUSY_MS" },
   "router_ping_ms": { "default": 2000, "env": "BANK_ROUTER_PING_MS" },
+  "router_join_ms": { "default": 3000, "env": "SA_JOIN_MS" },
   "bg_spawn_ms": { "default": 200, "env": "BANK_BG_SPAWN_MS" },
   "bg_settle_ms": { "default": 50, "env": "BANK_BG_SETTLE_MS" },
   "search_busy_retry_ms": { "default": 100, "env": "BANK_SEARCH_BUSY_RETRY_MS" },
@@ -107,7 +110,8 @@
   "repo_root": { "default": "", "env": "BANK_REPO_ROOT" },
   "test_lock_dir": { "default": "", "env": "BANK_TEST_LOCK_DIR" },
   "agy_bin": { "default": "agy", "env": "BANK_AGY_BIN" },
-  "orca_bots_dir": { "default": "", "env": "BANK_ORCA_BOTS_DIR" }
+  "orca_bots_dir": { "default": "", "env": "BANK_ORCA_BOTS_DIR" },
+  "router_db": { "default": "", "env": "SA_ROUTER_DB" }
  },
  "external": {
   "ollama_host": { "default": "http://127.0.0.1:11434", "env": "OLLAMA_HOST" },

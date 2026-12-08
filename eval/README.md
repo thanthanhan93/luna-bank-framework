@@ -1,7 +1,7 @@
 # Eval
 
 Single entry: `node eval/run.mjs <suite|--changed> [--mode baseline|compare|fails-on] [--cli agy|claude|opencode] [--only ids] [--repeat N] [--cap usd] [--jobs N] [--dry]`.
-Static prompt checks run in CI outside `eval/` via `node tools/check-prompts.mjs origin/main`.
+Static prompt checks run in CI outside `eval/` via `node tools/check-prompts/check-prompts.mjs origin/main`.
 
 ## Suites
 

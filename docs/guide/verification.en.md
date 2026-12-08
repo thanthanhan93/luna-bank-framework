@@ -44,7 +44,7 @@ What Luna runs today:
 - **`uvx --with mkdocs-material --with mkdocs-static-i18n mkdocs build --strict`**: builds the guide pages under `docs/guide/` per `mkdocs.yml` and fails on links outside `docs/guide/` or structural errors.
 - **pstack playbook check**: `check-playbooks.mjs` from `pstack-claude` validates `prompts/pstack/` files against the pstack playbook schema.
 - **Lint (`eslint.config.mjs`)**: the `Lint` step in `.github/workflows/ci.yml` runs `npx --yes eslint@9.39.5 bin adapters tools eval guards` (ESLint 9).
-- **CI (`.github/workflows/ci.yml`)**: runs automatically on every `pull_request` and `push` to `main`, executing the `Lint` step, `node tools/test-run.mjs --no-lock`, `node bin/bank.mjs check` against a temporary bank, `mkdocs build --strict`, and the playbook check.
+- **CI (`.github/workflows/ci.yml`)**: runs automatically on every `pull_request` and `push` to `main`, executing the `Lint` step, `node tools/test-run/test-run.mjs --no-lock`, `node bin/bank.mjs check` against a temporary bank, `mkdocs build --strict`, and the playbook check.
 
 Planned: `tsc-checkjs-in-ci`, `comment-check-in-ci`.
 Rejected: **Prettier** is not used as a gate because it reformats most files in the repository.
@@ -56,7 +56,7 @@ Rejected: **Prettier** is not used as a gate because it reformats most files in 
     When editing files under `bin/`, run the change-scoped test suite:
 
     ```sh
-    node tools/test-run.mjs --changed
+    node tools/test-run/test-run.mjs --changed
     ```
 
 === "2. On failure & fix"
@@ -76,7 +76,7 @@ Use it when you need to confirm business logic, CLI/hook/UI interactions, or the
 
 What Luna runs today:
 
-- **Unit and integration tests**: run `node tools/test-run.mjs` for the full suite (using a machine-wide lock across worktrees) or `node tools/test-run.mjs --changed` to run only tests covering changed files.
+- **Unit and integration tests**: run `node tools/test-run/test-run.mjs` for the full suite (using a machine-wide lock across worktrees) or `node tools/test-run/test-run.mjs --changed` to run only tests covering changed files.
 - **The `verify` skill (`.claude/skills/verify/`, also symlinked into `.agents/skills/verify` for `agy`)**: drives Luna's three user-facing surfaces end to end—the `bank` CLI, Claude hook stdin/stdout payloads, and the `bank ui` web/HTTP server—inside an isolated temporary bank and repo via `.claude/skills/verify/scripts/verify.mjs` (`launch`, `doctor`, `cleanup`).
 - **Prompt eval**: evaluates edits to prompts, skills, commands, agents, or hook output (see [Prompt eval](#prompt-eval) below).
 - **Runtime checks and self-measurement**: audit measures ([Audit](audit.md)), guards ([Guards](guards.md)), and the ledger.
@@ -142,11 +142,11 @@ flowchart LR
 
 **Prompt eval** belongs to the dynamic layer because ordinary unit tests cannot tell whether reworded text in `prompts/` or `rules/` makes an agent behave better, or at least no worse.
 
-The policy splits into two layers (`docs/policies/prompt-standards.md`, `prompts/skills/evaluation/evaluate-prompt-change/SKILL.md`): the **check** layer (`tools/check-prompts.mjs`, `bin/prompt-refs.test.mjs`, `bank check`, `check-playbooks`) runs in CI on every PR with no tokens; the **eval** layer runs only when the item's Todo line names the method and suite or the owner asks.
+The policy splits into two layers (`docs/policies/prompt-standards.md`, `prompts/skills/evaluation/evaluate-prompt-change/SKILL.md`): the **check** layer (`tools/check-prompts/check-prompts.mjs`, `bin/prompt-refs.test.mjs`, `bank check`, `check-playbooks`) runs in CI on every PR with no tokens; the **eval** layer runs only when the item's Todo line names the method and suite or the owner asks.
 
 | Method | Question answered | Uses model? | Harness / command |
 |---|---|---|---|
-| **Static** | Do all cited keys, paths, and slice values resolve | No | `node tools/check-prompts.mjs origin/main` |
+| **Static** | Do all cited keys, paths, and slice values resolve | No | `node tools/check-prompts/check-prompts.mjs origin/main` |
 | **Probe** | Does an agent reading only the changed text get it right | Yes (few calls) | `node eval/run.mjs <suite> --only <ids>` |
 | **A/B** | Compares old (`origin/main`) and new text on the same cases | Yes | `node eval/run.mjs <suite> --mode compare` |
 | **Trigger** | Does a skill `description` load when it should and not otherwise | Yes | `node eval/run.mjs skills/<skill>` |
@@ -171,7 +171,7 @@ Full harness flags and output formats are documented in `eval/README.md`.
 
 ```mermaid
 flowchart LR
-    S["1. Static (no model)\nnode tools/check-prompts.mjs origin/main"]:::static --> P["2. Probe / Trigger (few calls)\nnode eval/run.mjs <suite>"]:::dynamic
+    S["1. Static (no model)\nnode tools/check-prompts/check-prompts.mjs origin/main"]:::static --> P["2. Probe / Trigger (few calls)\nnode eval/run.mjs <suite>"]:::dynamic
     P --> A["3. A/B or Live smoke\nCompare vs origin/main or sandbox"]:::dynamic
 ```
 
@@ -182,7 +182,7 @@ flowchart LR
     Check without a model that every cited key and path resolves:
 
     ```sh
-    node tools/check-prompts.mjs origin/main
+    node tools/check-prompts/check-prompts.mjs origin/main
     ```
 
 === "2. Probe (model)"

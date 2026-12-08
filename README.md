@@ -160,8 +160,8 @@ Diagrams use Mermaid and render in the browser; check each new one in the previe
 Project map for agents: [docs/map.md](docs/map.md).
 
 ```sh
-node tools/test-run.mjs              # full suite (machine-wide lock across worktrees, per-file timings)
-node tools/test-run.mjs --changed    # only tests covering changed files (vs origin/main; no lock unless full fallback)
+node tools/test-run/test-run.mjs              # full suite (machine-wide lock across worktrees, per-file timings)
+node tools/test-run/test-run.mjs --changed    # only tests covering changed files (vs origin/main; no lock unless full fallback)
 node --test bin/ adapters/ tools/    # raw runner (still valid, unserialized)
 node eval/suites/memory-protocol/run.mjs --dry   # see eval/README.md
 ```

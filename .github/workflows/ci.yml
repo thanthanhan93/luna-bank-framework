@@ -45,13 +45,13 @@ jobs:
           exit "$code"
 
       - name: "Type check strict (ratchet)"
-        run: node tools/strict-ratchet.mjs
+        run: node tools/strict-ratchet/strict-ratchet.mjs
 
       - name: Check added comments
-        run: node tools/check-added-comments.mjs origin/${{ github.base_ref }}
+        run: node tools/check-added-comments/check-added-comments.mjs origin/${{ github.base_ref }}
 
       - name: "Check prompts"
-        run: node tools/check-prompts.mjs origin/${{ github.base_ref }}
+        run: node tools/check-prompts/check-prompts.mjs origin/${{ github.base_ref }}
 
       - uses: astral-sh/setup-uv@v5
         with:
@@ -59,11 +59,11 @@ jobs:
 
       - name: Run tests (pull_request)
         if: github.event_name == 'pull_request'
-        run: node tools/test-run.mjs --changed
+        run: node tools/test-run/test-run.mjs --changed
 
       - name: Run tests
         if: github.event_name != 'pull_request'
-        run: node tools/test-run.mjs --no-lock
+        run: node tools/test-run/test-run.mjs --no-lock
 
       - name: Bank check
         run: |

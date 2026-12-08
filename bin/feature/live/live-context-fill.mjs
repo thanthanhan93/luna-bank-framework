@@ -7,7 +7,7 @@ import { claudeProjectsDir, claudeTranscriptIndex } from '../../source/claude.mj
 import { lastAssistantContext } from '../../source/opencode-usage.mjs';
 import { countClaudeCompactions, opencodeCompactionCounts } from '../audit/audit-session-telemetry.mjs';
 import { readCallsIncremental } from './live-session-cost.mjs';
-import { readJsonl } from '../../../tools/session-analysis/session-analysis.mjs';
+import { readJsonl } from '../../source/session-analysis.mjs';
 
 /**
  * @typedef {{

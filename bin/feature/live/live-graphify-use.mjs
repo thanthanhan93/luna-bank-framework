@@ -10,9 +10,9 @@ import { claudeProjectsDir, recentTranscripts, subagentTranscripts } from '../..
 import { opencodeSessionIndex } from '../../source/opencode.mjs';
 import { normalizeSession } from '../audit/role-normalize.mjs';
 import { mapRoleSessions, resolveTranscript } from '../audit/role-sessions.mjs';
-import { collectGraphifyEvents } from '../../../tools/graphify-use-measure.mjs';
+import { collectGraphifyEvents } from '../../source/graphify-use.mjs';
 
-/** @typedef {{ mtimeMs: number, size: number, list: import('../../../tools/graphify-use-measure.mjs').GraphifyUseEvent[] }} CachedEvents */
+/** @typedef {{ mtimeMs: number, size: number, list: import('../../source/graphify-use.mjs').GraphifyUseEvent[] }} CachedEvents */
 
 /** @type {Map<string, CachedEvents>} */
 const defaultEventCache = new Map();

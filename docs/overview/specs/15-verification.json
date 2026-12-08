@@ -62,12 +62,12 @@
       "id": "tests",
       "type": "backend",
       "label": "Unit / Integration",
-      "sublabel": "tools/test-run.mjs (coverage không làm gate)",
+      "sublabel": "tools/test-run/test-run.mjs (coverage không làm gate)",
       "pos": [360, 60],
       "size": [240, 68],
       "tag": "node --test",
       "sources": [
-        { "path": "tools/test-run.mjs", "line": 1, "end_line": 30 }
+        { "path": "tools/test-run/test-run.mjs", "line": 1, "end_line": 30 }
       ]
     },
     {
@@ -170,7 +170,7 @@
       "dot": "cyan",
       "title": "Dynamic layer & Eval runners",
       "items": [
-        "Hiện có: unit/integration tests (tools/test-run.mjs), verify skill trên temp bank, prompt eval (Static/Probe/A-B/Trigger/Live smoke), audit/guards/ledger.",
+        "Hiện có: unit/integration tests (tools/test-run/test-run.mjs), verify skill trên temp bank, prompt eval (Static/Probe/A-B/Trigger/Live smoke), audit/guards/ledger.",
         "Planned: mutation và property tests. Coverage không làm gate vì bỏ sót child process được spawn.",
         "Eval runners: agy -p mặc định (budget lớn hơn); claude -p khi budget cho phép và người đọc prompt là Claude; agy smoke giữ HOME thật và chỉ đổi MEMORY_BANK."
       ]

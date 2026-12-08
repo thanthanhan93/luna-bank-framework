@@ -19,11 +19,11 @@ After `explain`, `grep -n` then `Read` with offset/limit.
 
 ## Freshness
 
-1. `node tools/graphify-fresh.mjs`: `OK` or `STALE` (`meta.json` `head_sha` vs HEAD).
+1. `node tools/graphify-fresh/graphify-fresh.mjs`: `OK` or `STALE` (`meta.json` `head_sha` vs HEAD).
 2. On `STALE`, rebuild:
    - Worktree: `graphify extract . --code-only --no-viz`.
    - Main: `graphify update . --force` (free, keeps semantic edges). `extract --force` (~$0.40) only for scope-wide rebuilds.
-3. `node tools/graphify-fresh.mjs --stamp`: records HEAD, does not verify the rebuild. Never stamp before step 2.
+3. `node tools/graphify-fresh/graphify-fresh.mjs --stamp`: records HEAD, does not verify the rebuild. Never stamp before step 2.
 
 ## Commands
 
