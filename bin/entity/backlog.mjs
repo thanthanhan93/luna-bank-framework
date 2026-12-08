@@ -618,6 +618,30 @@ export function resolveItemId(proj, ref, bank = BANK) {
   }
   return null;
 }
+/** @param {string} proj @param {string} name @param {string} [bank] */
+export function itemForName(proj, name, bank = BANK) {
+  const raw = String(name || '').trim();
+  if (!proj || !raw) return '';
+  const d = bdir(proj, bank);
+  if (!existsSync(d)) return '';
+  const low = raw.toLowerCase();
+  const prefix = `${low}-`;
+  /** @type {Set<string>} */
+  const matches = new Set();
+  const resolved = resolveItemId(proj, raw, bank);
+  if (resolved) matches.add(resolved);
+  /** @param {string} id */
+  const check = id => {
+    const l = id.toLowerCase();
+    if (l === low || l.startsWith(prefix)) matches.add(id);
+  };
+  for (const f of readdirSync(d)) {
+    if (!f.endsWith('.md') || f === 'README.md' || isDir(join(d, f))) continue;
+    check(f.slice(0, -3));
+  }
+  for (const m of doneNames(join(d, 'done'))) check(m[1]);
+  return matches.size === 1 ? [...matches][0] : '';
+}
 /** @param {string} proj @param {string} prefix */
 export function backfillKeys(proj, prefix) {
   return withKeyLock(proj, () => {

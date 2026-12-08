@@ -11,6 +11,7 @@ import {
   partChars,
   scopeRow,
   sumParts,
+  aggregateLiveCost,
 } from './dashboard.mjs';
 
 test('fmt formats numbers with en-US grouping and CTX_LIMIT/CTX_SUB keep expected defaults', () => {
@@ -92,4 +93,55 @@ test('freshnessState, freshnessChipText, and needsYouLines reflect fresh, stale,
   assert.deepEqual(running.staleKinds, []);
   assert.equal(freshnessChipText(running), 'snap running · curate running');
   assert.deepEqual(needsYouLines(running), []);
+});
+
+test('aggregateLiveCost computes costPerTask excluding dispatcher, bucketing other roles, sorting by total desc with unassigned pinned last', () => {
+  const now = 1_700_000_000_000;
+  /** @param {string} item @param {string} role @param {number} usd @param {number} totalTok @returns {import('./dashboard.mjs').LiveCostRow} */
+  const row = (item, role, usd, totalTok) => ({
+    session: `${item}-${role}`,
+    cli: 'claude',
+    role,
+    item,
+    model: 'claude-sonnet-4-5',
+    tokens: { in: totalTok, out: 0, cacheRead: 0, cacheWrite: 0, total: totalTok },
+    usd,
+    startedMs: now - 60000,
+    updatedMs: now - 1000,
+    running: false,
+  });
+
+  const agg = aggregateLiveCost({
+    now,
+    rows: [
+      row('lbf-101', 'lead', 1.0, 100),
+      row('lbf-101', 'implementer', 2.0, 200),
+      row('lbf-101', 'reviewer', 0.5, 50),
+      row('lbf-101', 'dumbee', 0.25, 25),
+      row('lbf-101', 'dispatcher', 9.0, 900),
+      row('lbf-102', 'implementer', 5.0, 500),
+      row('lbf-103', 'dispatcher', 4.0, 400),
+      row('unassigned', 'unassigned', 10.0, 1000),
+    ],
+  }, 'today', 'usd');
+
+  assert.deepEqual(agg.costPerTask, [
+    { item: 'lbf-102', total: 5.0, byRole: { lead: 0, implementer: 5.0, reviewer: 0, other: 0 } },
+    { item: 'lbf-101', total: 3.75, byRole: { lead: 1.0, implementer: 2.0, reviewer: 0.5, other: 0.25 } },
+    { item: 'unassigned', total: 10.0, byRole: { lead: 0, implementer: 0, reviewer: 0, other: 10.0 } },
+  ]);
+
+  const aggTok = aggregateLiveCost({
+    now,
+    rows: [row('lbf-101', 'lead', 1.0, 1200)],
+  }, 'today', 'tok');
+  assert.deepEqual(aggTok.costPerTask, [
+    { item: 'lbf-101', total: 1200, byRole: { lead: 1200, implementer: 0, reviewer: 0, other: 0 } },
+    { item: 'unassigned', total: 0, byRole: { lead: 0, implementer: 0, reviewer: 0, other: 0 } },
+  ]);
+
+  const emptyAgg = aggregateLiveCost({ now, rows: [] }, 'today', 'usd');
+  assert.deepEqual(emptyAgg.costPerTask, [
+    { item: 'unassigned', total: 0, byRole: { lead: 0, implementer: 0, reviewer: 0, other: 0 } },
+  ]);
 });
