@@ -65,7 +65,7 @@ Leave out:
 
 1. No `docs/map.md`: read README, manifests, entry points and top-level tree. Without README or docs, build from manifests and entry points; never invent. Write the sections per the frame.
 2. Map exists: `git log -1 --format=%H -- docs/map.md docs/map/`, then `git diff --stat <sha>..HEAD` and `git status --short` for uncommitted work; update every entry naming a changed, renamed or deleted file or symbol, in the main map and each sub-map file, per the frame and the split rule.
-3. Verify every claim at its source: grep the symbol, read the flow, check the exit code, env var and CLI. Mark what you cannot verify `UNVERIFIED`.
+3. Verify every claim at its source: locate the symbol, read the flow, check the exit code, env var and CLI. Mark what you cannot verify `UNVERIFIED`.
 4. Run the inclusion test on every line you added or changed, in the main map and any sub-map file.
 5. Run the repo's map test if one exists (e.g. `node --test bin/map.test.mjs`); fix what it reports.
 6. `CLAUDE.md` or `AGENTS.md` lacks a one-line pointer to `docs/map.md`: add it.
