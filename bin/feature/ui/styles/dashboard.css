@@ -276,8 +276,6 @@
 .mon-shell .ekb { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px 0 6px; font-size: 11.5px; white-space: nowrap; flex: none; }
 .mon-shell .ekb i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
 .mon-shell .ekg { font-size: 11px; line-height: 1; display: inline-block; flex: none; }
-.mon-shell .dash-ws { display: flex; flex-direction: column; gap: 16px; margin-top: 18px; }
-.mon-shell .dash-ws .dash-stats, .mon-shell .dash-ws .health, .mon-shell .dash-ws .dash-sections { width: 100%; }
 #mon-tip { position: fixed; z-index: 60; pointer-events: none; background: var(--ink); color: var(--page); font-size: 12.5px; padding: 6px 9px; border-radius: 6px; max-width: 320px; box-shadow: 0 4px 18px rgba(0, 0, 0, .25); line-height: 1.35; }
 #mon-tip[hidden] { display: none; }
 .mon-shell .cli-name { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -412,3 +410,6 @@
 .mon-shell .bigline { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-end; }
 .mon-shell .bigline > div b { font-size: 24px; display: block; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .mon-shell .bigline > div span { font-size: 12px; color: var(--ink-3); }
+
+.mon-shell .mchip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 4px 10px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+.mon-shell .mchip b { color: var(--ink); font-weight: 600; }

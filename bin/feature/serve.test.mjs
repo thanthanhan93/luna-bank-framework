@@ -1644,6 +1644,27 @@ test('ui: done parent card under backlog/done matches children without date suff
   }
 });
 
+test('ui: restoreFilters restores a saved header project and Dashboard reads it', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'knowledge/alpha/a.md', '---\nsummary: Alpha note\ncreated: 2026-12-01\n---\n# Alpha\n');
+  put(bank, 'knowledge/beta/b.md', '---\nsummary: Beta note\ncreated: 2026-12-01\n---\n# Beta\n');
+  let dom;
+  try {
+    const st = await stateOf(base);
+    dom = createDom(INDEX_HTML, base);
+    dom.localStorage.setItem('bank-ui-filters:' + st.bank, JSON.stringify({ q: '', k: '', pj: 'alpha', s: 'created', hd: false, uc: false }));
+    await dom.run();
+    await dom.settled();
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('pj')).value, 'alpha');
+    dom.location.hash = '#config';
+    await dom.settled();
+    const cfg = dom.document.getElementById('r')?.textAll() || '';
+    assert.match(cfg, /alpha/);
+  } finally {
+    await dom?.dispose();
+  }
+});
+
 test('ui: restoreFilters resets stale kanban kind in localStorage to empty', async () => {
   const { bank, base } = useBank();
   put(bank, 'knowledge/p/note.md', '# Note\n');
