@@ -97,6 +97,7 @@ test('freshnessState, freshnessChipText, and needsYouLines reflect fresh, stale,
 
 test('aggregateLiveCost computes costPerTask excluding dispatcher, bucketing other roles, sorting by total desc with unassigned pinned last', () => {
   const now = 1_700_000_000_000;
+  /** @param {string} item @param {string} role @param {number} usd @param {number} totalTok @returns {import('./dashboard.mjs').LiveCostRow} */
   const row = (item, role, usd, totalTok) => ({
     session: `${item}-${role}`,
     cli: 'claude',
