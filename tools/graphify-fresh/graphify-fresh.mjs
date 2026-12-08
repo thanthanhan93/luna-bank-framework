@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Tool: checks or stamps graphify-out freshness against HEAD. Run: node tools/graphify-fresh/graphify-fresh.mjs [--stamp]. Used by: owner.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';

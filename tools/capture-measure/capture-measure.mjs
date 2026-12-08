@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Tool: measures bytes and wall ms of a log-stub run on a transcript. Run: node tools/capture-measure/capture-measure.mjs <transcript.jsonl>. Used by: owner.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Tool: measures Antigravity session token burn from conversation DBs. Run: node tools/agy-token-burn/agy-token-burn.mjs [--since YYYY-MM-DD]. Used by: owner.
 // Each conversation DB (`~/.gemini/antigravity-cli/conversations/<cascade-id>.db`) holds one
 // worker session: `gen_metadata` carries one protobuf blob per model generation, and the
 // `trajectory_metadata_blob` names the worktree. The token fields are protobuf varints, so

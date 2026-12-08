@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Tool: diff-only static prompt checks (keys, pointers, curate slices, bank commands, old wording). Used by: CI (.github/workflows/ci.yml), its sibling check-prompts.test.mjs.
+// Tool: diff-only static prompt checks (keys, pointers, curate slices, bank commands, old wording). Run: node tools/check-prompts/check-prompts.mjs <base-ref>. Used by: CI, skill evaluate-prompt-change.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';

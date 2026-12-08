@@ -1,4 +1,4 @@
-// Check per-layer strict tsc error counts against ratchet. Used by: CI, tools/strict-ratchet.test.mjs.
+// Tool: checks per-layer strict tsc error counts against the ratchet baseline. Run: node tools/strict-ratchet/strict-ratchet.mjs. Used by: CI.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';

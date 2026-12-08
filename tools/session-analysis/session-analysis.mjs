@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Tool: analyzes session context, cost, and tool waste from transcripts. Run: node tools/session-analysis/session-analysis.mjs <session-id|transcript.jsonl>. Used by: skill session-analysis.
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { analyse, calls, stoppedIds, phaseOf, byPhase, HIGH_CTX } from '../../bin/source/signals.mjs';

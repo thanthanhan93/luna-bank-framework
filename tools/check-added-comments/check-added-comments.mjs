@@ -1,4 +1,4 @@
-// Tool: diff-only check for added comments outside coding-standards allowlist. Used by: CI (.github/workflows/ci.yml).
+// Tool: diff-only check for added comments outside coding-standards allowlist. Run: node tools/check-added-comments/check-added-comments.mjs <base-ref>. Used by: CI.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';

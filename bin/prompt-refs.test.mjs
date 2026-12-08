@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SCAN_DIRS = ['bin', 'hooks', 'adapters', 'guards', 'eval', 'tools'];
 const SKIP_DIRS = new Set(['node_modules', '.worktrees', 'graphify-out']);
-const REF_RE = /prompts\/[A-Za-z0-9_./<>-]*(?:\$\{[^}]*\}[A-Za-z0-9_./<>-]*)*/g;
+const REF_RE = /(?<![A-Za-z0-9_-])prompts\/[A-Za-z0-9_./<>-]*(?:\$\{[^}]*\}[A-Za-z0-9_./<>-]*)*/g;
 const PLACEHOLDER_RE = /<[^>]*>|\$\{[^}]*\}|\*/;
 
 const isScanned = name => /\.(mjs|js|json)$/.test(name) && !/\.test\.(mjs|js)$/.test(name);
@@ -61,7 +61,7 @@ export const collectRefs = (dirs = SCAN_DIRS) => dirs.flatMap(d =>
   walk(d).flatMap(f => extractRefs(f, readFileSync(resolve(root, f), 'utf8'))));
 
 test('prompt-refs: extraction, normalization and classification', () => {
-  assert.deepEqual(extractRefs('bin/x.mjs', "const a = 'prompts/protocol/protocol.md';\nconst b = `prompts/agents/${role}.md`;\n"), [
+  assert.deepEqual(extractRefs('bin/x.mjs', "const a = 'prompts/protocol/protocol.md';\nconst b = `prompts/agents/${role}.md`;\n// Run: node tools/check-prompts/check-prompts.mjs\n"), [
     { file: 'bin/x.mjs', line: 1, ref: 'prompts/protocol/protocol.md' },
     { file: 'bin/x.mjs', line: 2, ref: 'prompts/agents/${role}.md' },
   ]);

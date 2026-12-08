@@ -1,3 +1,4 @@
+// Tool: runs serialized and change-scoped test suites with per-file timings. Run: node tools/test-run/test-run.mjs [--changed] [--no-lock]. Used by: CI.
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

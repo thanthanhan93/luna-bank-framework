@@ -1,4 +1,4 @@
-// Tool: runs property tests against deliberately broken parser copies to demonstrate every property catches a seeded bug. Used by: manual verification.
+// Tool: runs property tests against broken parser copies to verify bug detection. Run: node tools/property-broken-demo/property-broken-demo.mjs. Used by: owner.
 import { spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -1,3 +1,4 @@
+// Tool: reconciles 9Router session cost against transcript token usage. Run: node tools/reconcile-session-cost/reconcile-session-cost.mjs. Used by: owner.
 import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';
