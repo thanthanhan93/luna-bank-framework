@@ -5,7 +5,7 @@ import { isoWeekUtc } from './audit-rules.mjs';
 
 /** @typedef {{ cli: string, event: string, p50: number | null, p95: number | null, n: number | null }} HookLatencyRow */
 /** @typedef {{ win?: string, rows?: HookLatencyRow[] }} HookLatencyPayload */
-/** @typedef {{ id?: string, period?: string | null, value?: number | null, n?: number, unit?: string, missing?: boolean }} HookLatencyMeasureRow */
+/** @typedef {{ id?: string, period?: string | null, value?: number | null, n?: number, unit?: string, missing?: boolean | string[] }} HookLatencyMeasureRow */
 
 const MEASURE_PREFIX = 'hook-latency-by-event.';
 const ISO_WEEK_RE = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
