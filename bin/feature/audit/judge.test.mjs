@@ -44,6 +44,27 @@ const samplePrs = (count = 5) => Array.from({ length: count }, (_, i) => ({
   body: `## Verification\n- node --test passed on abc123${i}\n`,
 }));
 
+process.env.BANK_AUDIT_JUDGE_ENABLED = 'on';
+
+test('audit judge: disabled by default and never spawns agy when audit.judge_enabled is off', () => {
+  const b = mkbank();
+  const marker = join(tmp('judge-off-'), 'spawned.txt');
+  const agy = makeStubAgy(`import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(marker)}, 'spawned');`);
+  const prevEnabled = process.env.BANK_AUDIT_JUDGE_ENABLED;
+  const prevBin = process.env.BANK_AGY_BIN;
+  try {
+    delete process.env.BANK_AUDIT_JUDGE_ENABLED;
+    process.env.BANK_AGY_BIN = agy.bin;
+    const r = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J9');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /disabled/);
+    assert.equal(existsSync(marker), false, 'agy must not be spawned when judge_enabled is off');
+  } finally {
+    if (prevEnabled === undefined) delete process.env.BANK_AUDIT_JUDGE_ENABLED; else process.env.BANK_AUDIT_JUDGE_ENABLED = prevEnabled;
+    if (prevBin === undefined) delete process.env.BANK_AGY_BIN; else process.env.BANK_AGY_BIN = prevBin;
+  }
+});
+
 test('audit judge: sample stability across reruns', () => {
   const gh = makeStubGh(samplePrs(6));
   const agyScript = () => `

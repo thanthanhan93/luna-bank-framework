@@ -177,7 +177,7 @@ Mỗi measure trả lời một câu hỏi cụ thể; mở từng nhóm dưới
     | `curate-finding-share-by-kind` | Phân loại lỗi curate tự bắt được (findings)? |
     | `curate-decline-reasons-by-layer` | Lý do rule, skill và note bị từ chối / bỏ qua? |
 
-??? info "Tab Orchestrate (13 measure)"
+??? info "Tab Orchestrate (14 measure)"
     | Measure | Trả lời câu hỏi |
     |---|---|
     | `orchestrate-handoff-to-merge-hours-median` | Các task orchestrate có đang merge nhanh hơn không? |
@@ -192,6 +192,7 @@ Mỗi measure trả lời một câu hỏi cụ thể; mở từng nhóm dưới
     | `verified-body-complete` | Tỉ lệ PR có phần mô tả xác minh (verified body) đầy đủ? |
     | `hq-no-rework-share-proxy` | Tỉ lệ PR merge xong không phải mở PR sửa lại (rework)? |
     | `fix-prs-per-merged-pr` | Tỉ lệ fix PR trên mỗi PR đã merge? |
+    | `reviewer-findings-by-kind` | Mỗi item phát sinh bao nhiêu finding theo loại và theo CLI implementer? |
     | `role-map-misses-per-week` | Role-map bị miss bao nhiêu lần và worker chờ bao lâu? |
 
 ??? info "Tab Bank memory (18 measure)"
@@ -215,6 +216,8 @@ Mỗi measure trả lời một câu hỏi cụ thể; mở từng nhóm dưới
     | `corrects-lines-per-month` | Mỗi tháng ghi nhận bao nhiêu dòng sửa sai (CORRECTS)? |
     | `recorded-mistakes` | Mỗi tháng ghi nhận bao nhiêu lỗi (recorded mistakes)? |
     | `tool-errors-per-session` | Mỗi session phát sinh bao nhiêu lỗi tool và lỗi nào nhiều nhất? |
+    | `failing-tests-per-week` | Mỗi tuần có bao nhiêu test fail và test nào fail nhiều nhất? |
+    | `flaky-tests-per-week` | Mỗi tuần có bao nhiêu test flaky (cùng commit lúc pass lúc fail)? |
 
 ### Ví dụ cách đọc kèm giới hạn
 

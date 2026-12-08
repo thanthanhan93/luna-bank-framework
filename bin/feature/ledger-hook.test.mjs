@@ -8,6 +8,7 @@ import { ROOT } from '../infra/roots.mjs';
 import { readActions } from '../entity/action-ledger.mjs';
 import { readRoleEntry, writeRoleEntry } from '../entity/role-map.mjs';
 import { linkText } from '../entity/backlog.mjs';
+import { parseReportFields } from './ledger-hook.mjs';
 import throughputMeasure from './audit/measure/backlog-throughput-and-merge-time.mjs';
 
 const BANK_BIN = join(ROOT, 'bin', 'bank.mjs');
@@ -924,4 +925,53 @@ exit 1
     ['dispatch', 'researcher', 'lbf-137-g4-ledger-role-attribution'],
     ['unit:done', 'researcher', 'lbf-137-g4-ledger-role-attribution'],
   ]);
+});
+
+test('parseReportFields and review rows count findings_by_kind including other while keeping per-severity counts', (t) => {
+  const body = [
+    'VERDICT: CHANGES',
+    'REVIEWED: 1111111..2222222',
+    '- [high][spec] missed goal - a.mjs:1 - fix',
+    '- [high][SILENT-FAILURE] swallowed error - a.mjs:2 - throw',
+    '- [medium][unknown-kind] weird tag - a.mjs:3 - fix',
+    '- [low] no kind tag - a.mjs:4 - fix',
+    '- [nit][docs] typo - a.mjs:5 - fix',
+  ].join('\n');
+
+  const parsed = parseReportFields(body);
+  assert.deepEqual(parsed.findings, { high: 2, medium: 1, low: 1, nit: 1 });
+  assert.deepEqual(parsed.findings_by_kind, { spec: 1, 'silent-failure': 1, other: 2, docs: 1 });
+
+  const emptyParsed = parseReportFields('VERDICT: APPROVE\nREVIEWED: 1111111..2222222');
+  assert.equal(emptyParsed.findings, null);
+  assert.equal(emptyParsed.findings_by_kind, null);
+
+  const { bank, wt, proj, env } = makeSandbox(t);
+  assert.equal(runHook('claude', {
+    hook_event_name: 'SubagentStop',
+    session_id: 'parent-kind',
+    cwd: wt,
+    agent_id: 'child-rev-kind',
+    agent_type: 'reviewer',
+    last_assistant_message: body,
+  }, { cwd: wt, env }).status, 0);
+
+  writeRoleEntry('term_rev_kind', 'reviewer', { bank });
+  assert.equal(runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'w-rev-kind',
+    cwd: wt,
+    tool_name: 'Bash',
+    tool_input: {
+      command: `orca orchestration send --from term_rev_kind --type worker_done --subject "VERDICT: CHANGES" --body "${body.replace(/\n/g, '\\n')}" --task-id tk --dispatch-id ctx_k --outcome succeeded`,
+    },
+    tool_response: '{"ok":true}',
+  }, { cwd: wt, env: { ...env, ORCA_TERMINAL_HANDLE: 'term_rev_kind' } }).status, 0);
+
+  const reviews = readActions({ project: proj, bank }).filter(r => r.action === 'review');
+  assert.equal(reviews.length, 2);
+  for (const rev of reviews) {
+    assert.deepEqual(rev.meta.findings, { high: 2, medium: 1, low: 1, nit: 1 });
+    assert.deepEqual(rev.meta.findings_by_kind, { spec: 1, 'silent-failure': 1, other: 2, docs: 1 });
+  }
 });

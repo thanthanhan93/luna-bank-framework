@@ -66,11 +66,13 @@ export default {
       ...(opencodeDb !== undefined && { opencodeDb }),
       ...(agyRoot !== undefined && { agyRoot }),
     });
+    const curWeek = isoWeek(new Date(now));
     const out = [];
     for (const entry of entries) {
       const session = normalize(entry);
       if (!session) continue;
       const week = sessionWeek(entry, session, now);
+      if (week >= curWeek) continue;
       const checked = {
         kind: 'role-invariants',
         week,

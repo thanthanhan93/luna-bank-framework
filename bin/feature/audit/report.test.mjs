@@ -111,10 +111,18 @@ test('audit report surfaces covers.sessions in text output and JSON for role-inv
   writeHistory(b, [checked, hit]);
   const text = runT(b, 'audit', 'report', '--id', 'role-invariants');
   assert.equal(text.status, 0, text.stderr);
-  assert.match(text.stdout, /role-invariants\.lead\.L1\s+2026-W48\s+1\s+n=1\s+violations\s+sessions: s1/);
+  assert.match(text.stdout, /role-invariants\.lead\.L1\s+2026-W48\s+1\s+n=1\s+violations\s+sessions: s1\s+topic: worktree/);
+  assert.doesNotMatch(text.stdout, /role-invariants\.lead\.L1.*weekly-only/);
   const json = runT(b, 'audit', 'report', '--id', 'role-invariants', '--json');
   assert.equal(json.status, 0, json.stderr);
   const parsed = JSON.parse(json.stdout);
   const row = parsed.results.find(/** @param {{ id: string }} r */ r => r.id === 'role-invariants.lead.L1');
-  assert.deepEqual(row.covers, { sessions: ['s1'] });
+  assert.deepEqual(row.covers, {
+    sessions: ['s1'],
+    topic: 'worktree',
+    topicLabel: 'Worktree and file scope',
+    live: true,
+    reportCard: true,
+    precision: { tp: 20, n: 20, rate: 1 },
+  });
 });

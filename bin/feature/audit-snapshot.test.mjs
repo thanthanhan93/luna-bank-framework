@@ -100,8 +100,8 @@ test('audit snapshot --due: skips when the last snapshot is fresh, runs when it 
 test('audit history: a torn last line is skipped by the reader and does not swallow the next row', () => {
   const b = mkBank();
   put(b, HISTORY_REL, '{"v":1,"kind":"snapshot","key":"2026-W01","week":"2026-W01","at":"2026-01-01T00:00:00.000Z"}\n{"v":1,"kind":"gu');
-  appendRows(b, [{ kind: 'snapshot', week: '2026-W02' }]);
-  assert.deepEqual(readHistory(b).map(r => r.key), ['2026-W01', '2026-W02']);
+  appendRows(b, [{ kind: 'snapshot', week: '2026-W02' }], new Date('2026-01-08T00:00:00.000Z'));
+  assert.deepEqual(readHistory(b).map(r => r.key), ['2026-W01', '2026-W02|2026-01-08']);
 });
 
 test('audit snapshot: a held lock refuses a second snapshot; no bank exits 0 under --bg', () => {
@@ -439,23 +439,28 @@ test('audit snapshot: BANK_BG=1 exits 0 without writing audit/history.jsonl; wit
   assert.equal(existsSync(join(b, HISTORY_REL)), true);
 });
 
-test('audit snapshot --due --bg: audit.bg_snapshot off starts no snapshot; a foreground snapshot still runs', async () => {
-  const { auditMain } = await import('./audit-snapshot.mjs');
+test('audit snapshot --due --bg: audit.bg_snapshot defaults on (daily); off starts no snapshot while foreground still runs', async () => {
+  const { auditMain, snapshot } = await import('./audit-snapshot.mjs');
   const b = mkBank();
   put(b, join(runDir(), 'committed.txt'), 'abc\n');
   let spawns = 0;
   const stubSpawn = () => { spawns++; return { on() {}, unref() {} }; };
-  process.env.BANK_AUDIT_BG_SNAPSHOT = 'off';
+  delete process.env.BANK_AUDIT_BG_SNAPSHOT;
   try {
     assert.equal(await auditMain(['snapshot', '--due', '--bg'], { bank: b, spawnFn: /** @type {any} */ (stubSpawn) }), 0);
-    assert.equal(spawns, 0);
+    assert.equal(spawns, 1);
+    process.env.BANK_AUDIT_BG_SNAPSHOT = 'off';
+    assert.equal(await auditMain(['snapshot', '--due', '--bg'], { bank: b, spawnFn: /** @type {any} */ (stubSpawn) }), 0);
+    assert.equal(spawns, 1);
     assert.equal(existsSync(join(b, HISTORY_REL)), false);
   } finally {
     process.env.BANK_AUDIT_BG_SNAPSHOT = 'on';
   }
-  const fg = snap(b);
-  assert.equal(fg.status, 0, fg.stderr);
-  assert.equal(rows(b, 'snapshot').length, 1);
+  const day1 = Date.parse('2026-12-07T10:00:00.000Z');
+  const day2 = Date.parse('2026-12-08T10:00:00.000Z');
+  await snapshot(b, day1);
+  await snapshot(b, day2);
+  assert.equal(rows(b, 'snapshot').length, 2);
 });
 
 test('audit snapshot --bg: reviewer bot home skips without handle; dispatcher bot home spawns', async () => {
