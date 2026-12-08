@@ -172,7 +172,7 @@ function renderLiveBank({ state, drawQueue }) {
         l: 'Log stub coverage',
         v: '–',
         sub: shaped.stubs.openTotal > 0
-          ? `no ended sessions · ${shaped.stubs.openTotal} still running`
+          ? `0 ended · ${shaped.stubs.openTotal} running`
           : 'no ended sessions in window',
       }
       : {
@@ -181,7 +181,7 @@ function renderLiveBank({ state, drawQueue }) {
         prev: null,
         good: 'up',
         f: F.pct,
-        sub: `${shaped.stubs.coveredTotal} of ${shaped.stubs.endedTotal} ended sessions · ${shaped.stubs.openTotal} still running`,
+        sub: `${shaped.stubs.coveredTotal} of ${shaped.stubs.endedTotal} ended · ${shaped.stubs.openTotal} running`,
       },
   ]);
 

@@ -96,7 +96,7 @@ test('live bank screen renders KPIs, Bank sync SVG, Left behind scrollBox, and r
   assert.match(out.html, /Log stub coverage/);
   assert.doesNotMatch(out.html, /needs collector/);
   assert.match(out.html, /75%/);
-  assert.match(out.html, /3 of 4 ended sessions · 1 still running/);
+  assert.match(out.html, /3 of 4 ended · 1 running/);
   assert.match(out.html, /claude: 2 of 3 ended sessions have a session log/);
   assert.match(out.html, /<th>CLI<\/th><th>ended<\/th><th>covered<\/th><th>coverage %<\/th>/);
   assert.match(out.html, /Helps you:/);
@@ -135,7 +135,7 @@ test('live bank screen shows honest empty state for Log stub coverage when ended
   assert.doesNotMatch(out.html, /needs collector/);
   assert.doesNotMatch(out.html, /0%/);
   assert.match(out.html, /No ended sessions in this window/);
-  assert.match(out.html, /no ended sessions · 2 still running/);
+  assert.match(out.html, /0 ended · 2 running/);
 });
 
 test('live bank screen shows unknown-CLI coverage in bars and table when all ended stubs are unknown', () => {
@@ -166,7 +166,7 @@ test('live bank screen shows unknown-CLI coverage in bars and table when all end
 
   assert.doesNotMatch(out.html, /No ended sessions/);
   assert.match(out.html, /50%/);
-  assert.match(out.html, /1 of 2 ended sessions · 0 still running/);
+  assert.match(out.html, /1 of 2 ended · 0 running/);
   assert.match(out.html, /unknown: 1 of 2 ended sessions have a session log/);
   assert.match(out.html, /<td>unknown<\/td><td>2<\/td><td>1<\/td><td>50%<\/td>/);
 });
