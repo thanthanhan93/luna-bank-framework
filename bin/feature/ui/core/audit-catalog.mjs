@@ -23,6 +23,9 @@ export { AUDIT_KPIS, REPORT_CARD_MEASURES, AUDIT_PANELS };
  * @param {'day' | 'week' | 'month'} per
  */
 export function extractMeasureSeries(results, def, per) {
+  if (def.aggMode === 'sum-suffix' && def.measureId === 'reviewer-findings-by-kind') {
+    return aggregateSuffixSeries(results, def.measureId, { per, agg: 'sum', filter: (s) => !s.startsWith('cli.') });
+  }
   if (def.aggMode === 'sum-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'sum' });
   if (def.aggMode === 'mean-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'mean' });
   if (def.aggMode === 'max-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'max' });

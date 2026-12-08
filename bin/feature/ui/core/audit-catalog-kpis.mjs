@@ -80,7 +80,7 @@ export const AUDIT_KPIS = {
 };
 
 
-/** @type {ReadonlyArray<{ topic: string, label: string, measureId: string, suffix?: string, agg: 'sum' | 'mean', aggMode?: 'exact' | 'sum-suffix' | 'mean-suffix' | 'violations' | 'guard-fires', good: 'up' | 'down' | 'flat', unit: 'n' | 'usd' | 'pct' | 'h' | 'm' | 'ms' | 'tok' }>} */
+/** @type {ReadonlyArray<{ topic: string, label: string, measureId: string, suffix?: string, agg: 'sum' | 'mean' | 'max', aggMode?: 'exact' | 'sum-suffix' | 'mean-suffix' | 'max-suffix' | 'violations' | 'guard-fires', good: 'up' | 'down' | 'flat', unit: 'n' | 'usd' | 'pct' | 'h' | 'm' | 'ms' | 'tok' }>} */
 export const REPORT_CARD_MEASURES = [
   { topic: 'tasks', label: 'PRs merged', measureId: 'backlog-throughput-and-merge-time', suffix: 'merge', agg: 'sum', good: 'up', unit: 'n' },
   { topic: 'tasks', label: 'Handoff to merge', measureId: 'orchestrate-handoff-to-merge-hours-median', agg: 'mean', good: 'down', unit: 'h' },
@@ -97,21 +97,21 @@ export const REPORT_CARD_MEASURES = [
   { topic: 'cost', label: 'Cost per orchestrate run', measureId: 'orchestrate-usd-per-run', agg: 'mean', good: 'down', unit: 'usd' },
   { topic: 'rules', label: 'Role-invariant violations', measureId: 'role-invariants', agg: 'sum', aggMode: 'violations', good: 'down', unit: 'n' },
   { topic: 'rules', label: 'Guard blocks per session', measureId: 'guard-block-fires-per-session', agg: 'mean', aggMode: 'guard-fires', good: 'down', unit: 'n' },
-  { topic: 'rules', label: 'Reviewer findings per PR', measureId: 'reviewer-findings-by-kind', agg: 'mean', good: 'down', unit: 'n' },
+  { topic: 'rules', label: 'Reviewer findings per PR', measureId: 'reviewer-findings-by-kind', agg: 'mean', aggMode: 'sum-suffix', good: 'down', unit: 'n' },
   { topic: 'reliability', label: 'Tool errors per session', measureId: 'tool-errors-per-session', agg: 'mean', good: 'down', unit: 'n' },
   { topic: 'reliability', label: 'Role-map misses', measureId: 'role-map-misses-per-week', agg: 'sum', good: 'down', unit: 'n' },
   { topic: 'reliability', label: 'Adapter fix commit rate', measureId: 'adapter-fix-commit-rate', agg: 'mean', good: 'down', unit: 'pct' },
   { topic: 'reliability', label: 'Failing tests', measureId: 'failing-tests-per-week', agg: 'sum', good: 'down', unit: 'n' },
   { topic: 'reliability', label: 'Flaky tests', measureId: 'flaky-tests-per-week', agg: 'sum', good: 'down', unit: 'n' },
-  { topic: 'bank', label: 'Session-start chars', measureId: 'session-start-chars', agg: 'mean', good: 'down', unit: 'n' },
+  { topic: 'bank', label: 'Session-start chars', measureId: 'session-start-chars', agg: 'max', aggMode: 'max-suffix', good: 'down', unit: 'n' },
   { topic: 'bank', label: 'Orchestrate prompt bytes', measureId: 'orchestrate-prompt-bytes', agg: 'mean', good: 'down', unit: 'n' },
-  { topic: 'bank', label: 'Knowledge reads', measureId: 'knowledge-read-count', agg: 'sum', good: 'up', unit: 'n' },
-  { topic: 'bank', label: 'Bank search zero-hit', measureId: 'bank-search-zero-hit-share', agg: 'mean', good: 'down', unit: 'pct' },
+  { topic: 'bank', label: 'Knowledge reads', measureId: 'knowledge-read-count', agg: 'sum', aggMode: 'sum-suffix', good: 'up', unit: 'n' },
+  { topic: 'bank', label: 'Bank search zero-hit', measureId: 'bank-search-zero-hit-share', agg: 'mean', aggMode: 'mean-suffix', good: 'down', unit: 'pct' },
   { topic: 'bank', label: 'Skill miss share', measureId: 'skill-miss-share', agg: 'mean', good: 'down', unit: 'pct' },
   { topic: 'bank', label: 'Notes created', measureId: 'knowledge-notes-created-per-week', agg: 'sum', good: 'up', unit: 'n' },
   { topic: 'curate', label: 'Curate success share', measureId: 'curate-success-share', agg: 'mean', good: 'up', unit: 'pct' },
   { topic: 'curate', label: 'Curate failed share', measureId: 'curate-failed-run-share', agg: 'mean', good: 'down', unit: 'pct' },
   { topic: 'curate', label: 'USD burned on failed runs', measureId: 'curate-usd-burned', agg: 'sum', good: 'down', unit: 'usd' },
-  { topic: 'curate', label: 'Drafts accepted', measureId: 'curate-accept-share', agg: 'mean', good: 'up', unit: 'pct' },
+  { topic: 'curate', label: 'Drafts accepted', measureId: 'curate-accept-share', agg: 'mean', aggMode: 'mean-suffix', good: 'up', unit: 'pct' },
   { topic: 'curate', label: 'Notes invalidated', measureId: 'curate-written-invalidated-share', agg: 'mean', good: 'down', unit: 'pct' },
 ];

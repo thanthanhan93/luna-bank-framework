@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DROPPED_MEASURES, KEPT_MEASURE_IDS } from '../../audit/measures.mjs';
-import { AUDIT_KPIS, AUDIT_PANELS, renderCatalogTopic } from './audit-catalog.mjs';
+import { AUDIT_KPIS, AUDIT_PANELS, REPORT_CARD_MEASURES, extractMeasureSeries, renderCatalogTopic } from './audit-catalog.mjs';
 import { createShellState } from './dashboard-shell.mjs';
 
 const UI_DIR = join(fileURLToPath(new URL('..', import.meta.url)));
@@ -68,4 +68,22 @@ test('renderCatalogTopic renders tasks KPI strip, panels, dashed missing panels,
   state.per = 'day';
   const dayOut = renderCatalogTopic('tasks', results, state, []);
   assert.ok(dayOut.html.includes('stored weekly'));
+});
+
+test('report card: measures that emit only suffixed rows extract a series', () => {
+  const suffixed = {
+    'reviewer-findings-by-kind': ['bug', 'cli.claude.bug'],
+    'session-start-chars': ['claude'],
+    'knowledge-read-count': ['knowledge'],
+    'bank-search-zero-hit-share': ['claude'],
+    'curate-accept-share': ['rule'],
+  };
+  for (const [measureId, suffixes] of Object.entries(suffixed)) {
+    const def = REPORT_CARD_MEASURES.find((m) => m.measureId === measureId);
+    assert.ok(def, measureId);
+    const results = suffixes.map((s) => ({ id: `${measureId}.${s}`, period: '2026-W48', value: 2, n: 1, unit: 'n', missing: [] }));
+    const series = extractMeasureSeries(results, def, 'week');
+    assert.ok(series.values.some((v) => v != null), `${measureId} has a value`);
+    if (measureId === 'reviewer-findings-by-kind') assert.equal(series.values.find((v) => v != null), 2, 'cli.* rows are not double counted');
+  }
 });

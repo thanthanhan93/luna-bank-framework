@@ -14,6 +14,18 @@ const CHANGE_ROWS = /** @type {const} */ ([
   ['Role-invariant violations', 'role-invariants', 'sum', 'violations', F.n],
 ]);
 
+/** @param {string} period `YYYY-Www` or `YYYY-MM`; returns the period start (UTC ms) or NaN */
+function periodStartMs(period) {
+  const wk = /^(\d{4})-W(\d{2})$/.exec(period);
+  if (wk) {
+    const jan4 = Date.UTC(Number(wk[1]), 0, 4);
+    const mon = jan4 - ((new Date(jan4).getUTCDay() + 6) % 7) * 864e5;
+    return mon + (Number(wk[2]) - 1) * 7 * 864e5;
+  }
+  const mo = /^(\d{4})-(\d{2})$/.exec(period);
+  return mo ? Date.UTC(Number(mo[1]), Number(mo[2]) - 1, 1) : NaN;
+}
+
 /**
  * @param {number} w
  * @param {import('../core/audit-cache.mjs').AuditPr[]} prs
@@ -30,7 +42,9 @@ function drawChanges(w, prs, results, per) {
   const h = top + CHANGE_ROWS.length * (rh + 18) + 20;
 
   const sortedPrs = [...prs].sort((a, b) => a.mergedAt.localeCompare(b.mergedAt)).slice(-60);
-  const times = sortedPrs.map((p) => Date.parse(p.mergedAt)).filter(Number.isFinite);
+  const shapedRows = CHANGE_ROWS.map(([, measureId, agg, aggMode]) => extractMeasureSeries(results, { measureId, agg, aggMode }, per));
+  const pointTimes = shapedRows.flatMap((sh) => sh.periods.map((p, idx) => (sh.values[idx] != null ? periodStartMs(p) : NaN)));
+  const times = [...sortedPrs.map((p) => Date.parse(p.mergedAt)), ...pointTimes].filter(Number.isFinite);
   const minT = times.length ? Math.min(...times) : Date.now() - 14 * 864e5;
   const maxT = times.length ? Math.max(...times, minT + 864e5) : Date.now();
   const spanT = Math.max(864e5, maxT - minT);
@@ -55,10 +69,10 @@ function drawChanges(w, prs, results, per) {
     s += `<rect class="hit prtick" x="${tx[pi] - 4.5}" y="0" width="9" height="40" fill="transparent" style="cursor:pointer" data-pr="${esc(label)}" data-tip="${esc(label + '. Click to pin.')}"/>`;
   });
 
-  CHANGE_ROWS.forEach(([label, measureId, agg, aggMode, fmt], j) => {
-    const shaped = extractMeasureSeries(results, { measureId, agg, aggMode }, per);
+  CHANGE_ROWS.forEach(([label, , , , fmt], j) => {
+    const shaped = shapedRows[j];
     const pts = shaped.periods
-      .map((p, idx) => ({ p, v: shaped.values[idx] }))
+      .map((p, idx) => ({ p, v: shaped.values[idx], t: periodStartMs(p) }))
       .filter((x) => x.v != null);
     const y0 = top + j * (rh + 18);
     s += `<text class="lab" x="${L0 - 8}" y="${y0 + rh / 2 + 4}" text-anchor="end">${esc(label)}</text>`;
@@ -72,7 +86,7 @@ function drawChanges(w, prs, results, per) {
     /** @param {number} v */
     const Y = (v) => y0 + rh - (v / mx) * rh;
     /** @param {number} idx */
-    const px = (idx) => L0 + (pts.length <= 1 ? iw / 2 : (idx * iw) / (pts.length - 1));
+    const px = (idx) => (Number.isFinite(pts[idx].t) ? X(pts[idx].t) : L0 + (pts.length <= 1 ? iw / 2 : (idx * iw) / (pts.length - 1)));
     s += `<text class="tick" x="${L0 + 4}" y="${y0 + 10}">${esc(fmt(mx))}</text>`;
     for (const p of sortedPrs) {
       const x = X(Date.parse(p.mergedAt));
