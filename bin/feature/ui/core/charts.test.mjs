@@ -117,9 +117,11 @@ test('hbars, panel, scrollBox, tableHTML, and seriesTable render expected struct
   assert.deepEqual(st, [['period', 's1'], ['W48', '42']]);
 });
 
-test('EKINDS marks orca gap as null, assigns unique glyphs to every kind, and renders glyphs in ekBadge and ekLegend', () => {
-  const orca = EKINDS.find(([k]) => k === 'orca');
-  assert.deepEqual(orca?.slice(0, 3), ['orca', 'Orca error', null]);
+test('EKINDS marks orca, tool, and adapter gaps as null, assigns unique glyphs to every kind, and renders glyphs in ekBadge and ekLegend', () => {
+  for (const [k, label] of [['orca', 'Orca error'], ['tool', 'Tool error'], ['adapter', 'Adapter error']]) {
+    const entry = EKINDS.find(([ek]) => ek === k);
+    assert.deepEqual(entry?.slice(0, 3), [k, label, null]);
+  }
   assert.equal(Object.hasOwn(GAPS, 'G12'), false);
   const glyphs = EKINDS.map(([, , , g]) => g);
   assert.equal(glyphs.every((g) => typeof g === 'string' && g.length > 0), true);

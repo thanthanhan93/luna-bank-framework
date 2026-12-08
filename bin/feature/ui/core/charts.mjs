@@ -94,9 +94,9 @@ export const EKINDS = [
   ['rolemap', 'Role-map miss', null, '◆'],
   ['guard', 'Guard error', null, '■'],
   ['quota', 'Quota stop', null, '●'],
-  ['tool', 'Tool error', 'G5', '✚'],
+  ['tool', 'Tool error', null, '✚'],
   ['orca', 'Orca error', null, '▲'],
-  ['adapter', 'Adapter error', 'collector', '★'],
+  ['adapter', 'Adapter error', null, '★'],
 ];
 
 /** @type {Record<string, string>} */

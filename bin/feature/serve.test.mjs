@@ -3953,6 +3953,29 @@ test('serve: GET /api/hook-latency returns { win, rows } sorted by cli then even
   }
 });
 
+test('serve: GET /api/error-kinds returns { win, tool, adapter } for the requested window', async () => {
+  const bank = tmp('srv-err-kinds-');
+  const teDir = join(bank, '.cache', 'tool-events', 'global');
+  const sigDir = join(bank, '.cache', 'guards', 'global');
+  mkdirSync(teDir, { recursive: true });
+  mkdirSync(sigDir, { recursive: true });
+  const nowIso = new Date().toISOString();
+  writeFileSync(join(teDir, 'ev.jsonl'), JSON.stringify({ ts: nowIso, sid: 's1', cli: 'claude', tool: 'Bash', ok: false, exit: 1, error: 'fail', project: 'global' }) + '\n');
+  writeFileSync(join(sigDir, 'sig.jsonl'), JSON.stringify({ ts: nowIso, guard: '-', version: '1', kind: 'error', cli: 'opencode', event: 'PostToolUse', detail: 'bad' }) + '\n');
+  const srv = await startSrv(bank);
+  try {
+    const body = await (await fetch(`${srv.base}/api/error-kinds?win=7d`)).json();
+    assert.equal(body.win, '7d');
+    assert.equal(body.tool.total, 1);
+    assert.equal(body.tool.byCli.claude, 1);
+    assert.equal(body.adapter.total, 1);
+    assert.equal(body.adapter.byCli.opencode, 1);
+    assert.equal((await (await fetch(`${srv.base}/api/error-kinds`)).json()).win, 'today');
+  } finally {
+    srv.srv.kill();
+  }
+});
+
 test('serve: GET /api/audit-measure returns measure results and rejects unknown or missing id', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/ledger/2026-11.jsonl', [
