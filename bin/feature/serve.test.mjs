@@ -3771,11 +3771,9 @@ test('ui: Done column mirrors groupDoneItems ordering/grouping, shows parent ope
   const { bank, base } = useBank();
   const dToday = today();
   const dYest = today(new Date(Date.now() - 864e5));
-  // Local midnight is always today and never in the future, so the result does not depend on the time of day.
   const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
-  const tOpenChild = new Date(midnight.getTime() + 1000).toISOString(); // newer than tSolo: keeps the group order strict
+  const tOpenChild = new Date(midnight.getTime() + 1000).toISOString();
   const tSolo = midnight.toISOString();
-  // Two days back is never on the `dYest` date, so doneFinishedAt reports dateOnly at any hour.
   const tOld = new Date(Date.now() - 2 * 864e5).toISOString();
   put(bank, 'work/p/backlog/open-parent.md', '---\nkey: P-1\nkind: feat\nstatus: ready\n---\n# Open Parent\n');
   put(bank, `work/p/backlog/done/child-open-par-${dToday}.md`, `---\nkey: C-1\nkind: feat\ntouched: ${tOpenChild}\n---\n# Child Of Open\nParent: open-parent\nDone: PR 501 merged\n`);
