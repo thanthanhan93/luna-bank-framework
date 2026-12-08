@@ -216,16 +216,16 @@
 .mon-shell .tbtn { border: 1px solid var(--line); background: none; border-radius: 6px; font-size: 11.5px; padding: 2px 7px; cursor: pointer; color: var(--ink-3); }
 .mon-shell .tbtn[aria-pressed="true"] { color: var(--ink); border-color: var(--ink-3); }
 .mon-shell .gap { font-size: 11px; color: var(--ink-3); border: 1px dashed var(--ghost); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
-.mon-shell .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin: -2px 0 6px; }
-.mon-shell .legend span { display: inline-flex; align-items: center; gap: 5px; }
-.mon-shell .sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+.mon-shell .legend, .mon-drawer .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin: -2px 0 6px; }
+.mon-shell .legend span, .mon-drawer .legend span { display: inline-flex; align-items: center; gap: 5px; }
+.mon-shell .sw, .mon-drawer .sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
 .mon-shell .viz { min-height: 20px; overflow-x: auto; }
 .mon-shell .tbl { display: none; max-height: 300px; overflow: auto; }
 .mon-shell .pn.showtbl .viz, .mon-shell .pn.showtbl .legend { display: none; }
 .mon-shell .pn.showtbl .tbl { display: block; }
-.mon-shell table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
-.mon-shell th, .mon-shell td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.mon-shell th { color: var(--ink-3); font-weight: 600; }
+.mon-shell table, .mon-drawer table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.mon-shell th, .mon-shell td, .mon-drawer th, .mon-drawer td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mon-shell th, .mon-drawer th { color: var(--ink-3); font-weight: 600; }
 .mon-shell .tbl thead th, .mon-shell details.det thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
 .mon-shell .scrollbox { max-height: 300px; overflow-y: auto; overflow-x: hidden; position: relative; overscroll-behavior: contain; }
 .mon-shell .scrollbox .lh { position: sticky; top: 0; z-index: 2; background: var(--panel); display: flex; gap: 10px; padding: 4px 2px; border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--ink-3); font-weight: 600; }
@@ -233,24 +233,25 @@
 .mon-shell .row:last-child { border-bottom: 0; }
 .mon-shell .row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mon-shell .row .mute { color: var(--ink-3); font-size: 12px; white-space: nowrap; }
-.mon-shell svg text { font-family: var(--font-sans); }
-.mon-shell svg .tick { fill: var(--ink-3); font-size: 10.5px; }
-.mon-shell svg .lab { fill: var(--ink-2); font-size: 11px; }
-.mon-shell svg .labb { fill: var(--ink); font-size: 11.5px; font-weight: 600; }
-.mon-shell svg .grid { stroke: var(--grid); stroke-width: 1; }
-.mon-shell svg .base { stroke: var(--axis); stroke-width: 1; }
+.mon-shell svg text, .mon-drawer svg text { font-family: var(--font-sans); }
+.mon-shell svg .tick, .mon-drawer svg .tick { fill: var(--ink-3); font-size: 10.5px; }
+.mon-shell svg .lab, .mon-drawer svg .lab { fill: var(--ink-2); font-size: 11px; }
+.mon-shell svg .labb, .mon-drawer svg .labb { fill: var(--ink); font-size: 11.5px; font-weight: 600; }
+.mon-shell svg .grid, .mon-drawer svg .grid { stroke: var(--grid); stroke-width: 1; }
+.mon-shell svg .base, .mon-drawer svg .base { stroke: var(--axis); stroke-width: 1; }
 .mon-shell svg .hit { fill: transparent; cursor: crosshair; }
 .mon-shell svg .dot { pointer-events: none; }
 .mon-shell svg .hit:hover + .dot, .mon-shell svg .dot:hover { r: 5; }
 .mon-shell .ghost { color: var(--ghost); }
 .mon-shell svg.ghost path.ln { stroke-dasharray: 5 4; opacity: .75; }
 .mon-shell svg.ghost .mk { fill-opacity: .22; stroke: currentColor; stroke-dasharray: 3 2; stroke-width: 1; }
-.mon-shell .st-ok { color: var(--good-ink); }
-.mon-shell .st-watch { color: #b07800; }
-.mon-shell .st-act { color: var(--bad-ink); }
-.mon-shell .st-none { color: var(--ink-3); }
-:root[data-theme="dark"] .mon-shell .st-watch, :root[data-theme="indigo"] .mon-shell .st-watch, :root[data-theme="terminal"] .mon-shell .st-watch { color: var(--warn); }
-.mon-shell .stb { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.mon-shell .st-ok, .mon-drawer .st-ok { color: var(--good-ink); }
+.mon-shell .st-watch, .mon-drawer .st-watch { color: #b07800; }
+.mon-shell .st-act, .mon-drawer .st-act { color: var(--bad-ink); }
+.mon-shell .st-none, .mon-drawer .st-none { color: var(--ink-3); }
+:root[data-theme="dark"] .mon-shell .st-watch, :root[data-theme="indigo"] .mon-shell .st-watch, :root[data-theme="terminal"] .mon-shell .st-watch,
+:root[data-theme="dark"] .mon-drawer .st-watch, :root[data-theme="indigo"] .mon-drawer .st-watch, :root[data-theme="terminal"] .mon-drawer .st-watch { color: var(--warn); }
+.mon-shell .stb, .mon-drawer .stb { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .mon-shell .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; background: none; border: 0; padding: 0; }
 .mon-shell .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 13px 9px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .mon-shell .kpi.gk { border-style: dashed; }

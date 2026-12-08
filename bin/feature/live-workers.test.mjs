@@ -5,11 +5,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readLiveWorkers } from './live-workers.mjs';
 
-test('readLiveWorkers collects dispatches, pairs unit:done by dispatch_id, and attaches lastSign', () => {
+test('readLiveWorkers collects dispatches, pairs unit:done by dispatch_id, attaches lastSign and orcaState from error cache', () => {
   const bank = mkdtempSync(join(tmpdir(), 'lbf-live-workers-'));
   try {
     const pDir = join(bank, 'work', 'demo');
     mkdirSync(join(pDir, 'ledger'), { recursive: true });
+    mkdirSync(join(bank, '.cache'), { recursive: true });
+    writeFileSync(join(bank, '.cache', 'orca-dispatch-errors.json'), JSON.stringify({
+      'd-silent': { state: 'stopped', stage: 'process_stopped', lastError: '' },
+      'd-done': { state: 'succeeded', stage: '', lastError: '' },
+    }));
     const now = Date.parse('2026-12-08T12:00:00.000Z');
     const ledgerRows = [
       { t: '2026-12-08T10:00:00.000Z', cli: 'claude', role: 'implementer', item: 'lbf-10', action: 'dispatch', detail: 'start impl', meta: { via: 'orca', dispatch_id: 'd-done', target_cli: 'claude' } },
@@ -26,7 +31,9 @@ test('readLiveWorkers collects dispatches, pairs unit:done by dispatch_id, and a
     const doneD = out.dispatches.find((d) => d.dispatchId === 'd-done');
     const silentD = out.dispatches.find((d) => d.dispatchId === 'd-silent');
     assert.equal(doneD?.doneAt, '2026-12-08T10:15:00.000Z');
+    assert.equal(doneD?.orcaState, 'succeeded');
     assert.equal(silentD?.doneAt, null);
+    assert.equal(silentD?.orcaState, 'stopped');
     assert.match(silentD?.lastSign || '', /commit: wip commit/);
   } finally {
     rmSync(bank, { recursive: true, force: true });

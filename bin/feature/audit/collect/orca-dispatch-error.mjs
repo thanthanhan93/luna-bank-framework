@@ -27,7 +27,7 @@ export function classifyOrcaError({ state, stage, lastError }) {
 }
 
 /** @param {string} bank @returns {Record<string, CachedDispatch>} */
-function readErrorCache(bank) {
+export function readErrorCache(bank) {
   const f = join(cacheRoot(bank), CACHE_FILE);
   /** @type {Record<string, CachedDispatch>} */
   let out = {};

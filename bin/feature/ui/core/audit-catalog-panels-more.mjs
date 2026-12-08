@@ -233,7 +233,7 @@ export const AUDIT_PANELS_MORE = [
     split: 'none',
     good: 'down',
     agg: 'mean',
-    unit: 'pct',
+    unit: 'n',
     now: 'curate',
   },
   {

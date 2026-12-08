@@ -18,6 +18,7 @@ import { buildIdleWorkers } from './live-tasks.mjs';
  *   via?: string,
  *   dispatchId: string,
  *   doneAt: string | null,
+ *   orcaState?: string,
  *   lastSign?: string,
  * }} WorkerDispatchRow
  */
@@ -36,7 +37,7 @@ import { buildIdleWorkers } from './live-tasks.mjs';
  *   role: string,
  *   cli: string,
  *   model: string,
- *   state: 'live' | 'idle' | 'dead' | 'done',
+ *   state: 'live' | 'idle' | 'ended' | 'failed' | 'done',
  *   startMinAgo: number,
  *   endMinAgo: number,
  *   durMin: number,
@@ -48,6 +49,18 @@ export const GANTT_SPAN_MIN = 270;
 const DAY_MS = 86_400_000;
 const DEFAULT_IDLE_MS = 15 * 60_000;
 const KNOWN_CLIS = ['claude', 'opencode', 'agy'];
+const FAILED_ORCA_STATES = new Set(['failed', 'stopped']);
+const TERMINAL_ORCA_STATES = new Set(['succeeded', 'failed', 'stopped', 'abandoned']);
+
+/** @param {Record<string, any>} lead */
+function classifyLeadState(lead) {
+  const orcaState = String(lead.state || '');
+  const liveness = String(lead.liveness || 'idle');
+  if (FAILED_ORCA_STATES.has(orcaState)) return 'failed';
+  if (liveness === 'live') return 'live';
+  if (TERMINAL_ORCA_STATES.has(orcaState) || liveness === 'exited' || liveness === 'unverifiable' || liveness === 'dead') return 'ended';
+  return 'idle';
+}
 
 /** @param {string | undefined} raw */
 function normalizeCli(raw) {
@@ -93,7 +106,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
   const idleWorkers = buildIdleWorkers(liveFiles, now);
   const idleById = new Map(idleWorkers.map((w) => [w.id, w.idleMin]));
 
-  /** @type {Map<string, { id: string, item: string, role: string, cli: string, model: string, state: 'live' | 'idle' | 'dead' | 'done', startMs: number, endMs: number, idleMin: number }>} */
+  /** @type {Map<string, { id: string, item: string, role: string, cli: string, model: string, state: 'live' | 'idle' | 'ended' | 'failed' | 'done', startMs: number, endMs: number, idleMin: number }>} */
   const sessionMap = new Map();
 
   for (const f of liveFiles) {
@@ -103,8 +116,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
       const id = String(l.dispatchId || `${key}-${l.role || 'lead'}`);
       const startMs = Date.parse(String(l.startedAt || ''));
       if (!Number.isFinite(startMs)) continue;
-      const liveness = String(l.liveness || 'idle');
-      const state = liveness === 'alive' ? 'live' : liveness === 'dead' ? 'dead' : 'idle';
+      const state = classifyLeadState(l);
       const rows = Array.isArray(l.rows) ? l.rows : [];
       const lastRowMs = rows.reduce((mx, r) => Math.max(mx, Date.parse(r?.t || '') || 0), 0);
       const completedMs = Date.parse(String(l.completedAt || ''));
@@ -140,9 +152,10 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
 
     const doneMs = d.doneAt ? Date.parse(d.doneAt) : NaN;
     const finished = Number.isFinite(doneMs) && doneMs >= startMs;
+    const orcaState = String(d.orcaState || '');
     const id = d.dispatchId || d.session || `${d.item}-${d.t}`;
     const isAliveWorker = sessionMap.get(id)?.state === 'live';
-    const running = isAliveWorker || (!finished && (now - startMs) < idleMs);
+    const running = isAliveWorker || (!finished && !TERMINAL_ORCA_STATES.has(orcaState) && (now - startMs) < idleMs);
     const cli = normalizeCli(d.cli);
     const item = d.key || d.item || '–';
 
@@ -163,7 +176,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
     }
 
     if (!sessionMap.has(id)) {
-      const state = finished ? 'done' : running ? 'live' : 'dead';
+      const state = finished ? 'done' : FAILED_ORCA_STATES.has(orcaState) ? 'failed' : running ? 'live' : 'ended';
       const endMs = finished ? doneMs : running ? now : Math.min(now, startMs + 60_000);
       sessionMap.set(id, {
         id,
@@ -212,7 +225,8 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
       cli,
       alive: ss.filter((s) => s.state === 'live'),
       idle: ss.filter((s) => s.state === 'idle'),
-      dead: ss.filter((s) => s.state === 'dead'),
+      ended: ss.filter((s) => s.state === 'ended'),
+      failed: ss.filter((s) => s.state === 'failed'),
     };
   });
 

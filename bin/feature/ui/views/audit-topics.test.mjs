@@ -108,8 +108,9 @@ test('audit/bank and audit/curate render all topic panels, restored curate-cache
     { id: 'knowledge-notes-created-per-week.global', period: '2026-W48', value: 4, n: 4 },
     { id: 'knowledge-notes-invalidated-per-week.global', period: '2026-W48', value: 1, n: 1 },
     { id: 'curate-success-share', period: '2026-W48', value: 0.85, n: 10 },
-    { id: 'curate-failed-run-share', period: 'last-30', value: 0.033, n: 30 },
-    { id: 'curate-failed-run-share.class.timeout', period: 'last-30', value: 0.033, n: 30 },
+    { id: 'curate-failed-run-share', period: 'last-30', value: 0.667, n: 30 },
+    { id: 'curate-failed-run-share.class.timeout', period: 'last-30', value: 0.2, n: 30 },
+    { id: 'curate-failed-run-share.class.unknown', period: 'last-30', value: 14 / 30, n: 30 },
     { id: 'curate-dropped-items-per-run', period: 'last-30', value: 0.07, n: 30 },
     { id: 'curate-omissions-per-run', period: '2026-W48', value: 12, n: 10 },
     { id: 'curate-fix-prs-per-month.2026-11', period: 'days-0-0', value: 30, n: 100 },
@@ -172,6 +173,11 @@ test('audit/bank and audit/curate render all topic panels, restored curate-cache
     assert.match(cOut.html, /USD per kept item/);
     assert.match(cOut.html, /USD lost on failed runs/);
     assert.match(cOut.html, /p-a-fail/);
+    assert.match(cOut.html, /no class/);
+    assert.match(cOut.html, /14 runs/);
+    assert.match(cOut.html, /6 runs/);
+    assert.match(cOut.html, /47%/);
+    assert.match(cOut.html, /var\(--c-other\)/);
     assert.match(cOut.html, /p-a-dur/);
     assert.match(cOut.html, /p-a-retry/);
     assert.match(cOut.html, /p-a-funnel/);

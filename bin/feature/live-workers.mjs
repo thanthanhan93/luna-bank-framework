@@ -4,16 +4,18 @@ import { projectList } from '../entity/project.mjs';
 import { items, doneItems } from '../entity/backlog.mjs';
 import { cfg } from '../infra/config.mjs';
 import { BANK } from '../infra/roots.mjs';
+import { readErrorCache } from './audit/collect/orca-dispatch-error.mjs';
 
 /**
- * Read ledger dispatches, paired unit:done timestamps, and last-sign summaries across all projects.
+ * Read ledger dispatches, paired unit:done timestamps, Orca cached states, and last-sign summaries across all projects.
  *
  * @param {{ bank?: string, win?: string, now?: number }} [opts]
  */
 export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now() } = {}) {
   const projs = projectList(bank);
   const idleMs = cfg('windows.session_idle_ms');
-  /** @type {Array<{ t: string, project: string, item: string, key: string, role: string, cli: string, session: string, actor: string, detail: string, via: string, dispatchId: string, doneAt: string | null, lastSign: string }>} */
+  const errorCache = readErrorCache(bank);
+  /** @type {Array<{ t: string, project: string, item: string, key: string, role: string, cli: string, session: string, actor: string, detail: string, via: string, dispatchId: string, doneAt: string | null, orcaState: string, lastSign: string }>} */
   const dispatches = [];
 
   for (const p of projs) {
@@ -67,6 +69,7 @@ export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now() }
         via: typeof r.meta?.via === 'string' ? r.meta.via : '',
         dispatchId: did,
         doneAt: finished ? new Date(doneMs).toISOString() : null,
+        orcaState: (did && errorCache[did]?.state) || '',
         lastSign,
       });
     }

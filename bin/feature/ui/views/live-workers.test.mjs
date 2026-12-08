@@ -53,7 +53,8 @@ test('live workers screen renders KPIs, Gantt with G7 column, CLI liveness, sile
     now,
     idleMs: 15 * 60_000,
     dispatches: [
-      { t: new Date(now - 3600_000).toISOString(), project: 'p', item: 'lbf-1', key: 'LBF-1', role: 'implementer', cli: 'agy', via: 'orca', dispatchId: 'd-silent', doneAt: null, lastSign: 'commit: wip' },
+      { t: new Date(now - 3600_000).toISOString(), project: 'p', item: 'lbf-1', key: 'LBF-1', role: 'implementer', cli: 'agy', via: 'orca', dispatchId: 'd-silent', doneAt: null, orcaState: 'succeeded', lastSign: 'commit: wip' },
+      { t: new Date(now - 3600_000).toISOString(), project: 'p', item: 'lbf-1', key: 'LBF-1', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 'd-failed', doneAt: null, orcaState: 'stopped', lastSign: 'dispatch' },
     ],
   }, 'today');
   setLiveQuotaData({
@@ -74,7 +75,7 @@ test('live workers screen renders KPIs, Gantt with G7 column, CLI liveness, sile
         status: 'running',
         workers: {
           leads: [
-            { dispatchId: 'd-live', cli: 'claude', role: 'lead', liveness: 'alive', startedAt: new Date(now - 600_000).toISOString() },
+            { dispatchId: 'd-live', cli: 'claude', role: 'lead', state: 'ready', liveness: 'live', startedAt: new Date(now - 600_000).toISOString() },
           ],
         },
       },
@@ -100,6 +101,10 @@ test('live workers screen renders KPIs, Gantt with G7 column, CLI liveness, sile
   assert.match(out.html, /id="p-live-quota"/);
   assert.match(out.html, /needs G7/);
   assert.match(out.html, /data-tip="Helps you: /);
+  assert.match(out.html, /<th>CLI<\/th><th>alive<\/th><th>idle<\/th><th>ended<\/th><th>failed<\/th>/);
+  assert.match(out.html, /1 ended/);
+  assert.match(out.html, /✖ 1 failed/);
+  assert.match(out.html, /failed = Orca reported failed or stopped/);
 
   const ganttSpec = queue.find((p) => p.id === 'workers-gantt');
   assert.ok(ganttSpec && typeof ganttSpec.draw === 'function');

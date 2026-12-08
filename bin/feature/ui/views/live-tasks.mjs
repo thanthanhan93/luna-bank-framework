@@ -98,6 +98,27 @@ function raceTrackHtml(items) {
   return `<div class="rt">${hd}${rows}</div>`;
 }
 
+/**
+ * @param {number} totalMin
+ * @param {number} [maxTicks]
+ * @returns {Array<{ m: number, agoMin: number, anchor: 'start' | 'middle' | 'end', isNow: boolean }>}
+ */
+export function itemLaneTicks(totalMin, maxTicks = 5) {
+  const T = Math.max(1, totalMin);
+  const cap = Math.max(2, Math.min(5, maxTicks));
+  const count = Math.min(cap, T < 10 ? 2 : T < 30 ? 3 : 5);
+  return Array.from({ length: count }, (_, i) => {
+    const m = Math.round((i * T) / (count - 1));
+    const isNow = i === count - 1;
+    return {
+      m,
+      agoMin: Math.max(0, T - m),
+      anchor: i === 0 ? 'start' : isNow ? 'end' : 'middle',
+      isNow,
+    };
+  });
+}
+
 /** @param {ShapedTaskItem} it @param {number} w */
 function drawItemLanes(it, w) {
   const lanes = ['lead', 'implementer', 'reviewer'];
@@ -110,18 +131,19 @@ function drawItemLanes(it, w) {
   const T = Math.max(1, it.totalMin);
   /** @param {number} m */
   const X = (m) => L0 + (m / T) * iw;
-  const step = [5, 10, 15, 30, 60, 120].find((s) => T / s <= 8) || 240;
+  const ticks = itemLaneTicks(T, iw < 260 ? 3 : 5);
   /** @param {number} m */
   const clk = (m) => {
     const d = new Date(it.t0Ms + m * 60_000);
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   };
   let s = `<svg width="${w}" height="${h}" role="img" aria-label="${esc(`${it.key} timeline`)}">`;
-  for (let m = 0; m <= T; m += step) {
-    s += `<line class="grid" x1="${X(m)}" x2="${X(m)}" y1="${top}" y2="${top + lanes.length * lh}"/>`;
-    if (X(m) < L0 + iw - 60) s += `<text class="tick" x="${X(m)}" y="${h - 8}" text-anchor="middle">${clk(m)}</text>`;
+  for (const tk of ticks) {
+    if (!tk.isNow) s += `<line class="grid" x1="${X(tk.m)}" x2="${X(tk.m)}" y1="${top}" y2="${top + lanes.length * lh}"/>`;
+    const txt = tk.isNow ? `now ${clk(tk.m)}` : `-${hm(tk.agoMin)}`;
+    s += `<text class="tick" x="${X(tk.m)}" y="${h - 8}" text-anchor="${tk.anchor}" data-tip="${esc(clk(tk.m))}">${esc(txt)}</text>`;
   }
-  s += `<text class="tick" x="${L0 + iw}" y="${h - 8}" text-anchor="end">now ${clk(T)}</text><line x1="${X(T)}" x2="${X(T)}" y1="${top}" y2="${top + lanes.length * lh}" stroke="var(--accent)" stroke-dasharray="3 3"/>`;
+  s += `<line x1="${X(T)}" x2="${X(T)}" y1="${top}" y2="${top + lanes.length * lh}" stroke="var(--accent)" stroke-dasharray="3 3"/>`;
   lanes.forEach((ln, j) => {
     const y = top + j * lh;
     s += `<text class="lab" x="${L0 - 10}" y="${y + lh / 2 + 4}" text-anchor="end">${ln}</text><line class="base" x1="${L0}" x2="${L0 + iw}" y1="${y + lh}" y2="${y + lh}"/>`;
@@ -175,7 +197,7 @@ export function openTaskDrawer(key) {
   const { scrim, drawer } = dom;
   const width = Math.min(680, (drawer.clientWidth || 640) - 40);
   const rows = [['lane', 'from', 'to', 'event'], ...it.tl.map((e) => [e.lane, hm(e.startMin), e.endMin > e.startMin ? hm(e.endMin) : '–', e.label])];
-  drawer.innerHTML = `<button type="button" class="x" id="mon-dclose" aria-label="Close">✕</button><h2>${esc(it.key)} ${esc(it.title)}</h2><div class="sub">${stb(it.st, it.word)} in ${esc(PHASES[it.ph])} for ${esc(it.age)}; ${it.rounds.length} implement round${it.rounds.length === 1 ? '' : 's'}, ${hm(it.totalMin)} since dispatch</div>${legend([['lead', roleC('lead')], [`implementer on ${it.cli}`, cliC(it.cli)], ['reviewer', roleC('reviewer')], ['silent', 'var(--ink-3)', true]])}<div id="mon-dlanes">${drawItemLanes(it, width)}</div><div class="tbl" style="display:block;margin-top:10px;max-height:none;overflow:visible">${tableHTML(rows)}</div>`;
+  drawer.innerHTML = `<button type="button" class="x" id="mon-dclose" aria-label="Close">✕</button><h2>${esc(it.key)} ${esc(it.title)}</h2><div class="sub">${stb(it.st, it.word)} in ${esc(PHASES[it.ph])} for ${esc(it.age)}; ${it.rounds.length} implement round${it.rounds.length === 1 ? '' : 's'}, ${hm(it.totalMin)} since dispatch</div>${legend([['lead', roleC('lead')], [`implementer on ${it.cli}`, cliC(it.cli)], ['reviewer', roleC('reviewer')], ['silent', 'var(--ink-3)', true]])}<div id="mon-dlanes">${drawItemLanes(it, width)}</div><div class="tbl" style="display:block;margin-top:10px;max-height:none;overflow-x:auto;overflow-y:visible">${tableHTML(rows)}</div>`;
   drawer.hidden = false;
   scrim.hidden = false;
   document.getElementById('mon-dclose')?.focus?.();

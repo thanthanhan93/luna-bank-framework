@@ -86,7 +86,7 @@ export function buildKpiItem(results, def, per) {
   };
 }
 
-const PROJ_COLORS = ['var(--t3a)', 'var(--t3b)', 'var(--t3c)', 'var(--ghost)'];
+const PROJ_COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c-other)'];
 
 /**
  * @param {import('./audit-data.mjs').MeasureRow[]} results
@@ -313,7 +313,7 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
     storedWeekly = grouped.storedWeekly;
     chartSeries = keys.filter((k) => grouped.groups.has(k)).map((k, idx) => ({
       name: k,
-      c: k === 'other' ? 'var(--ghost)' : PROJ_COLORS[idx] || 'var(--ghost)',
+      c: k === 'other' ? 'var(--c-other)' : PROJ_COLORS[idx] || 'var(--c-other)',
       v: grouped.groups.get(k) || [],
     }));
   } else if (def.filterMode === 'precision') {
