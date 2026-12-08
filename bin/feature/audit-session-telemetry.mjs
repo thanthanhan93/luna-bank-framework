@@ -68,6 +68,26 @@ const lastWeekOf = recs => {
   return ts.length ? isoWeek(new Date(/** @type {string} */ (ts.at(-1)))) : null;
 };
 
+/** @param {Record<string, any>} r */
+export const isClaudeCompactBoundary = (r) => r?.type === 'system' && r?.subtype === 'compact_boundary';
+
+/** @param {Array<Record<string, any>>} recs */
+export function countClaudeCompactions(recs) {
+  let n = 0;
+  for (const r of recs) if (isClaudeCompactBoundary(r)) n++;
+  return n;
+}
+
+/** @param {DatabaseSync} conn @returns {Map<string, number>} */
+export function opencodeCompactionCounts(conn) {
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  for (const r of /** @type {Array<{ sid: string, n: number }>} */ (conn.prepare(
+    "SELECT session_id AS sid, count(*) AS n FROM session_message WHERE type = 'compaction' AND coalesce(json_extract(data, '$.status'), 'completed') = 'completed' GROUP BY session_id",
+  ).all())) counts.set(r.sid, r.n);
+  return counts;
+}
+
 /** @param {string} main @param {string} cwd @param {string} current @param {Record<string, { cache_creation?: number }> | null} prices */
 function scanClaudeSession(main, cwd, current, prices) {
   const sid = basename(main, '.jsonl');
@@ -106,7 +126,7 @@ function scanClaudeSession(main, cwd, current, prices) {
 
     for (const r of recs) {
       if (typeof r.timestamp === 'string' && r.timestamp > latestTs) latestTs = r.timestamp;
-      if (r.type === 'system' && r.subtype === 'compact_boundary') g.compactions++;
+      if (isClaudeCompactBoundary(r)) g.compactions++;
       const hook = bankHookSample(r);
       if (hook) {
         const list = hookEvents.get(hook.event);
@@ -168,10 +188,7 @@ function opencodeCompactions({ bank, current, db }) {
     const sessions = /** @type {Array<{ id: string, parent_id: string | null, directory: string | null, agent: string | null, time_created: number, time_updated: number, last_message_ms: number | null }>} */ (
       conn.prepare(`SELECT id, parent_id, directory, agent, time_created, time_updated, ${lastMsg} AS last_message_ms FROM session_v2 s`).all()
     );
-    const counts = new Map();
-    for (const r of /** @type {Array<{ sid: string, n: number }>} */ (conn.prepare(
-      "SELECT session_id AS sid, count(*) AS n FROM session_message WHERE type = 'compaction' AND coalesce(json_extract(data, '$.status'), 'completed') = 'completed' GROUP BY session_id",
-    ).all())) counts.set(r.sid, r.n);
+    const counts = opencodeCompactionCounts(conn);
 
     const byId = new Map(sessions.map(s => [s.id, s]));
     const out = [];

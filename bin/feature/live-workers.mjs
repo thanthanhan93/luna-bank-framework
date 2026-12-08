@@ -5,17 +5,18 @@ import { items, doneItems } from '../entity/backlog.mjs';
 import { cfg } from '../infra/config.mjs';
 import { BANK } from '../infra/roots.mjs';
 import { readErrorCache } from './audit/collect/orca-dispatch-error.mjs';
+import { readLiveContextFill } from './live-context-fill.mjs';
 
 /**
- * Read ledger dispatches, paired unit:done timestamps, Orca cached states, and last-sign summaries across all projects.
+ * Read ledger dispatches, paired unit:done timestamps, Orca cached states, last-sign summaries, and child-session context fill across all projects.
  *
- * @param {{ bank?: string, win?: string, now?: number }} [opts]
+ * @param {{ bank?: string, win?: string, now?: number, claudeRoot?: string, opencodeDb?: string, agyDir?: string }} [opts]
  */
-export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now() } = {}) {
+export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now(), claudeRoot, opencodeDb, agyDir } = {}) {
   const projs = projectList(bank);
   const idleMs = cfg('windows.session_idle_ms');
   const errorCache = readErrorCache(bank);
-  /** @type {Array<{ t: string, project: string, item: string, key: string, role: string, cli: string, session: string, actor: string, detail: string, via: string, dispatchId: string, doneAt: string | null, orcaState: string, lastSign: string }>} */
+  /** @type {Array<{ t: string, project: string, item: string, key: string, role: string, cli: string, session: string, childSession: string, actor: string, detail: string, via: string, dispatchId: string, doneAt: string | null, orcaState: string, lastSign: string }>} */
   const dispatches = [];
 
   for (const p of projs) {
@@ -26,7 +27,7 @@ export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now() }
     }
 
     const rows = readActions({ project: p, since: '62d', bank, now: new Date(now) });
-    /** @type {Map<string, number>} */
+    /** @type {Map<string, { ms: number, childSession: string }>} */
     const doneByDispatchId = new Map();
     /** @type {Map<string, string>} */
     const lastSignByItem = new Map();
@@ -37,8 +38,9 @@ export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now() }
       const ms = Date.parse(r.t);
       const did = typeof r.meta?.dispatch_id === 'string' ? r.meta.dispatch_id : '';
       if (r.action === 'unit:done' && did && Number.isFinite(ms)) {
+        const childSession = typeof r.meta?.child_session === 'string' ? r.meta.child_session : '';
         const prev = doneByDispatchId.get(did);
-        if (prev === undefined || ms < prev) doneByDispatchId.set(did, ms);
+        if (!prev || ms < prev.ms) doneByDispatchId.set(did, { ms, childSession });
       }
       if (r.action !== 'dispatch') {
         const sign = r.detail ? `${r.action}: ${r.detail}` : r.action;
@@ -52,8 +54,8 @@ export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now() }
       const startMs = Date.parse(r.t);
       if (!Number.isFinite(startMs)) continue;
       const did = typeof r.meta?.dispatch_id === 'string' ? r.meta.dispatch_id : '';
-      const doneMs = did ? doneByDispatchId.get(did) : undefined;
-      const finished = doneMs !== undefined && doneMs >= startMs;
+      const done = did ? doneByDispatchId.get(did) : undefined;
+      const finished = done !== undefined && done.ms >= startMs;
       const cli = String(r.meta?.target_cli || r.cli || '?');
       const lastSign = (did && lastSignByDispatch.get(did)) || (r.item && lastSignByItem.get(r.item)) || r.detail || 'dispatch';
       dispatches.push({
@@ -64,16 +66,22 @@ export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now() }
         role: r.role || '?',
         cli,
         session: r.session || '',
+        childSession: finished ? done.childSession : '',
         actor: r.actor || '',
         detail: r.detail || '',
         via: typeof r.meta?.via === 'string' ? r.meta.via : '',
         dispatchId: did,
-        doneAt: finished ? new Date(doneMs).toISOString() : null,
+        doneAt: finished ? new Date(done.ms).toISOString() : null,
         orcaState: (did && errorCache[did]?.state) || '',
         lastSign,
       });
     }
   }
 
-  return { win, now, idleMs, dispatches };
+  const childSessions = [...new Set(dispatches.map((d) => d.childSession).filter(Boolean))];
+  const contextFill = childSessions.length
+    ? readLiveContextFill({ sessions: childSessions, claudeRoot, opencodeDb, agyDir })
+    : [];
+
+  return { win, now, idleMs, dispatches, contextFill };
 }

@@ -80,10 +80,14 @@ test('shapeLiveWorkers groups Gantt rows by (item, role, cli) and carries item t
     now,
     idleMs: 15 * 60_000,
     dispatches: [
-      { t: '2026-12-08T11:00:00.000Z', project: 'demo', item: 'lbf-154', key: 'LBF-154', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 'r-1', doneAt: '2026-12-08T11:01:00.000Z' },
-      { t: '2026-12-08T11:10:00.000Z', project: 'demo', item: 'lbf-154', key: 'LBF-154', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 'r-2', doneAt: '2026-12-08T11:13:00.000Z' },
-      { t: '2026-12-08T11:20:00.000Z', project: 'demo', item: 'lbf-154', key: 'LBF-154', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 'r-3', doneAt: '2026-12-08T11:22:00.000Z' },
-      { t: '2026-12-08T11:30:00.000Z', project: 'demo', item: 'lbf-154', key: 'LBF-154', role: 'reviewer', cli: 'claude', via: 'orca', dispatchId: 'r-c1', doneAt: '2026-12-08T11:35:00.000Z' },
+      { t: '2026-12-08T11:00:00.000Z', project: 'demo', item: 'lbf-154', key: 'LBF-154', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 'r-1', doneAt: '2026-12-08T11:01:00.000Z', childSession: 'ses-r1' },
+      { t: '2026-12-08T11:10:00.000Z', project: 'demo', item: 'lbf-154', key: 'LBF-154', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 'r-2', doneAt: '2026-12-08T11:13:00.000Z', childSession: 'ses-r2' },
+      { t: '2026-12-08T11:20:00.000Z', project: 'demo', item: 'lbf-154', key: 'LBF-154', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 'r-3', doneAt: '2026-12-08T11:22:00.000Z', childSession: '' },
+      { t: '2026-12-08T11:30:00.000Z', project: 'demo', item: 'lbf-154', key: 'LBF-154', role: 'reviewer', cli: 'claude', via: 'orca', dispatchId: 'r-c1', doneAt: '2026-12-08T11:35:00.000Z', childSession: '' },
+    ],
+    contextFill: [
+      { session: 'ses-r1', cli: 'agy', tokens: 50000, compactions: 0 },
+      { session: 'ses-r2', cli: 'agy', tokens: 142000, compactions: 1 },
     ],
   };
 
@@ -97,11 +101,13 @@ test('shapeLiveWorkers groups Gantt rows by (item, role, cli) and carries item t
   assert.equal(agyRow.itemTitle, 'header + sidebar + config tab');
   assert.equal(agyRow.runs.length, 3);
   assert.equal(agyRow.label, 'reviewer ×3 · agy · 1–3m each');
+  assert.deepEqual(agyRow.fill, { tokens: 142000, compactions: 1 });
   assert.ok(agyRow.runs.every((r) => typeof r.startMinAgo === 'number' && typeof r.endMinAgo === 'number'));
 
   const claudeRow = out.ganttRows.find((r) => r.cli === 'claude' && r.role === 'reviewer');
   assert.ok(claudeRow);
   assert.equal(claudeRow.runs.length, 1);
   assert.equal(claudeRow.label, 'reviewer · claude · 5m');
+  assert.equal(claudeRow.fill, null);
   assert.notEqual(agyRow.label, claudeRow.label);
 });

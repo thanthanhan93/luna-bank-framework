@@ -1,6 +1,6 @@
-// opencode usage source: cost, tokens, agent and model per session, read from opencode's own SQLite store (table session_v2). Separate from opencode.mjs, which lists sessions and exports stub records.
-// Used by: bin/feature/audit-session-cost.mjs.
+// opencode usage source: cost, tokens, agent and model per session, read from opencode's own SQLite store (table session_v2). Separate from opencode.mjs, which lists sessions and exports stub records. Used by: bin/feature/audit-session-cost.mjs, bin/feature/live-context-fill.mjs.
 import { existsSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
 
 const COLUMNS = 'id, parent_id, directory, agent, model, cost, tokens_input, tokens_output, tokens_cache_read, tokens_cache_write, time_created, time_updated';
@@ -30,4 +30,37 @@ export async function sessionUsage(db = opencodeDbPath()) {
       };
     });
   } catch { return null; } finally { try { h?.close(); } catch {} }
+}
+
+/**
+ * Read last assistant message context tokens (input + cache.read + cache.write) per session.
+ *
+ * @param {string} [db]
+ * @param {string[]} [sessionIds]
+ * @returns {Map<string, number>}
+ */
+export function lastAssistantContext(db = opencodeDbPath(), sessionIds = []) {
+  /** @type {Map<string, number>} */
+  const out = new Map();
+  if (!db || !existsSync(db) || !sessionIds.length) return out;
+  const ids = [...new Set(sessionIds.filter((s) => typeof s === 'string' && s.length > 0))];
+  if (!ids.length) return out;
+  let h;
+  try {
+    h = new DatabaseSync(db, { readOnly: true });
+    const ph = ids.map(() => '?').join(', ');
+    const rows = /** @type {Array<{ session_id: string, data: string }>} */ (h.prepare(
+      `SELECT session_id, data FROM session_message WHERE type = 'assistant' AND session_id IN (${ph}) ORDER BY time_created DESC, seq DESC`,
+    ).all(...ids));
+    for (const r of rows) {
+      if (out.has(r.session_id)) continue;
+      let data;
+      try { data = JSON.parse(r.data); } catch { continue; }
+      const t = data?.tokens;
+      if (!t || typeof t !== 'object') continue;
+      const total = Number(t.input || 0) + Number(t.cache?.read || 0) + Number(t.cache?.write || 0);
+      if (total > 0) out.set(r.session_id, total);
+    }
+    return out;
+  } catch { return out; } finally { try { h?.close(); } catch {} }
 }

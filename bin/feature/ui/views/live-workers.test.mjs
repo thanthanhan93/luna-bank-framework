@@ -53,8 +53,11 @@ test('live workers screen renders KPIs, Gantt with G7 column, CLI liveness, sile
     now,
     idleMs: 15 * 60_000,
     dispatches: [
-      { t: new Date(now - 3600_000).toISOString(), project: 'p', item: 'lbf-1', key: 'LBF-1', role: 'implementer', cli: 'agy', via: 'orca', dispatchId: 'd-silent', doneAt: null, orcaState: 'succeeded', lastSign: 'commit: wip' },
-      { t: new Date(now - 3600_000).toISOString(), project: 'p', item: 'lbf-1', key: 'LBF-1', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 'd-failed', doneAt: null, orcaState: 'stopped', lastSign: 'dispatch' },
+      { t: new Date(now - 3600_000).toISOString(), project: 'p', item: 'lbf-1', key: 'LBF-1', role: 'implementer', cli: 'agy', via: 'orca', dispatchId: 'd-silent', childSession: 'ses-1', doneAt: null, orcaState: 'succeeded', lastSign: 'commit: wip' },
+      { t: new Date(now - 3600_000).toISOString(), project: 'p', item: 'lbf-1', key: 'LBF-1', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 'd-failed', childSession: '', doneAt: null, orcaState: 'stopped', lastSign: 'dispatch' },
+    ],
+    contextFill: [
+      { session: 'ses-1', cli: 'agy', tokens: 142000, compactions: 1 },
     ],
   }, 'today');
   setLiveQuotaData({
@@ -99,7 +102,8 @@ test('live workers screen renders KPIs, Gantt with G7 column, CLI liveness, sile
   assert.match(out.html, /id="p-workers-silent"/);
   assert.match(out.html, /id="p-workers-idle"/);
   assert.match(out.html, /id="p-live-quota"/);
-  assert.match(out.html, /needs G7/);
+  assert.doesNotMatch(out.html, /needs G7/);
+  assert.doesNotMatch(out.html, /returns when G7 lands/);
   assert.match(out.html, /data-tip="Helps you: /);
   assert.match(out.html, /<th>CLI<\/th><th>alive<\/th><th>idle<\/th><th>ended<\/th><th>failed<\/th>/);
   assert.match(out.html, /1 ended/);
@@ -112,13 +116,15 @@ test('live workers screen renders KPIs, Gantt with G7 column, CLI liveness, sile
   assert.match(svg, /<svg /);
   assert.doesNotMatch(svg, /needs G7/);
   assert.doesNotMatch(svg, /context fill/);
+  assert.match(svg, /142k · 1 compaction/);
+  assert.match(svg, /no session id recorded yet \(unit:done not written\)/);
   assert.match(svg, /Dashed tail/);
   assert.match(svg, /stroke-dasharray/);
 });
 
 test('workers-gantt SVG has no overlapping text boxes across 480, 800, 1400 px and groups same-role runs', () => {
   resetLiveWorkersData();
-  const now = new Date('2026-12-08T14:00:00').getTime();
+  const now = Date.now();
   const dispatches = [];
   for (let i = 0; i < 7; i++) {
     const start = new Date(now - (180 - i * 15) * 60_000);
