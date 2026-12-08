@@ -187,7 +187,7 @@ const layerOf = path => {
   return isDesignSource(path) ? 'unplaced' : null;
 };
 const STRICT = new Set((process.env.BANK_STRUCTURE_STRICT || '').split(',').filter(Boolean));
-const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'tools-leaf', 'tools-layout', 'layers', 'timeouts', 'envnames', 'adapter-defaults', 'swallow', 'git-timeout', 'guard-parity', 'agent-caps', 'feature-acyclic']);
+const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'tools-leaf', 'tools-layout', 'tool-header', 'layers', 'timeouts', 'envnames', 'adapter-defaults', 'swallow', 'git-timeout', 'guard-parity', 'agent-caps', 'feature-acyclic']);
 const NON_STRICT = {};
 const isStrict = rule => STRICT.has('1') || STRICT.has(rule) || FAIL_MODE.has(rule);
 const report = (t, rule, violations, strict = isStrict(rule)) => {
@@ -850,6 +850,43 @@ test('checkToolsLayout: loose tools/ root files and cross-tool imports on synthe
     'tools/a/a.mjs:2: imports ../b/b.mjs - tools/a/ may not import tools/b/',
   ]);
   assert.throws(() => report({ diagnostic() {} }, 'tools-layout', [v[0]]), /structure\[tools-layout\]: 1 violation\(s\)/);
+});
+
+const TOOL_HEADER_RE = /^\/\/ Tool:\s*(.+?)\.\s+Run:\s*(.+?)\.\s+Used by:\s*(.+?)\.$/;
+
+const checkToolHeaders = files => {
+  const bad = [];
+  for (const [f, text] of files) {
+    const mEntry = f.match(/^tools\/([^/]+)\/\1\.mjs$/);
+    if (!mEntry) continue;
+    const name = mEntry[1];
+    const lines = text.split('\n');
+    const idx = lines[0]?.startsWith('#!') ? 1 : 0;
+    const line = (lines[idx] ?? '').trimEnd();
+    const m = line.match(TOOL_HEADER_RE);
+    const expectedRun = `node tools/${name}/${name}.mjs`;
+    if (!m || !m[1].trim() || !m[2].includes(expectedRun) || !m[3].trim())
+      bad.push(`${f}:${idx + 1}: missing or invalid header - expected "// Tool: <what>. Run: ${expectedRun} [args]. Used by: <who>."`);
+  }
+  return bad;
+};
+
+test('structure[tool-header]: every tools/<name>/<name>.mjs starts with a valid Tool/Run/Used by header', t => {
+  report(t, 'tool-header', checkToolHeaders(toolFiles()));
+});
+
+test('checkToolHeaders: valid, shebang, missing and malformed headers on synthetic input', () => {
+  assert.ok(FAIL_MODE.has('tool-header'), 'tool-header must be in FAIL_MODE');
+  const tail = '- expected "// Tool: <what>. Run: node tools/a/a.mjs [args]. Used by: <who>."';
+  const run = (text, path = 'tools/a/a.mjs') => checkToolHeaders(new Map([[path, text]]));
+  assert.deepEqual(run('// Tool: does X. Run: node tools/a/a.mjs [--flag]. Used by: CI.\n'), []);
+  assert.deepEqual(run('#!/usr/bin/env node\n// Tool: does X. Run: node tools/a/a.mjs. Used by: owner.\n'), []);
+  assert.deepEqual(run('// helper\n', 'tools/a/helper.mjs'), []);
+  assert.deepEqual(run('import fs from "node:fs";\n'), [`tools/a/a.mjs:1: missing or invalid header ${tail}`]);
+  assert.deepEqual(run('#!/usr/bin/env node\nimport fs from "node:fs";\n'), [`tools/a/a.mjs:2: missing or invalid header ${tail}`]);
+  assert.deepEqual(run('// Tool: does X. Run: node tools/other/other.mjs. Used by: CI.\n'), [`tools/a/a.mjs:1: missing or invalid header ${tail}`]);
+  assert.deepEqual(run('// Tool: . Run: node tools/a/a.mjs. Used by: CI.\n'), [`tools/a/a.mjs:1: missing or invalid header ${tail}`]);
+  assert.throws(() => report({ diagnostic() {} }, 'tool-header', run('export const x = 1;\n')), /structure\[tool-header\]: 1 violation\(s\)/);
 });
 
 const checkEnvReaders = (files, names) => {

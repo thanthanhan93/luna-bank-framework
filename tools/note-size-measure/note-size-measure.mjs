@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Tool: measures bank note sizes and flags oversized notes. Run: node tools/note-size-measure/note-size-measure.mjs [--bank <dir>]. Used by: owner.
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { mdsDeep, load, lines } from '../../bin/infra/fs.mjs';

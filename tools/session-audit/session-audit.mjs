@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Tool: audits Claude Code transcripts for token waste and cache misses. Run: node tools/session-audit/session-audit.mjs. Used by: owner.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';

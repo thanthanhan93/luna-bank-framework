@@ -1,4 +1,4 @@
-// Counts graphify commands, graph-node searches, guard blocks and follow-ups in transcripts. Used by: node tools/graphify-use-measure/graphify-use-measure.mjs [--days N] [--since ISO] [--projects DIR].
+// Tool: counts graphify commands, searches, guard blocks, and follow-ups in transcripts. Run: node tools/graphify-use-measure/graphify-use-measure.mjs [--days N]. Used by: owner.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';

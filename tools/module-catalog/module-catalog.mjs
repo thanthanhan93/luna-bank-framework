@@ -1,3 +1,4 @@
+// Tool: generates 09-module-catalog.json from module and tool first-line headers. Run: node tools/module-catalog/module-catalog.mjs. Used by: owner.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, dirname, basename } from 'node:path';
