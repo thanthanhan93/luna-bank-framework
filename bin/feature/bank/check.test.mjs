@@ -1147,7 +1147,7 @@ test('check: warns when global instruction links are missing or point elsewhere,
   assert.match(wrong.stdout, /^warn: ~\/\.gemini\/GEMINI\.md: not a direct symlink to .*prompts\/global\/CLAUDE\.md/m);
 
   const home2 = tmp();
-  const target = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'prompts', 'global', 'CLAUDE.md');
+  const target = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'prompts', 'global', 'CLAUDE.md');
   mkdirSync(join(home2, '.claude'), { recursive: true });
   mkdirSync(join(home2, '.gemini'), { recursive: true });
   symlinkSync(target, join(home2, '.claude/CLAUDE.md'));
@@ -1158,7 +1158,7 @@ test('check: warns when global instruction links are missing or point elsewhere,
 });
 
 test('check: globalInstructionWarns unit — silent when the repo file is absent, gemini gated on ~/.gemini', () => {
-  const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
   const target = join(repoRoot, 'prompts', 'global', 'CLAUDE.md');
   const home = tmp();
 

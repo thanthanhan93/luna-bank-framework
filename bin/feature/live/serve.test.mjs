@@ -46,7 +46,7 @@ const SCRIPT = new URL('./serve.mjs', import.meta.url).pathname;
 const INDEX_HTML = readFileSync(new URL('../ui/index.html', import.meta.url), 'utf8');
 const MAIN_SRC = () => readFileSync(new URL('../ui/main.mjs', import.meta.url), 'utf8');
 const SERVE_CSS = () => [...INDEX_HTML.matchAll(/<link\s+rel=stylesheet\s+href="(\/ui\/styles\/[^"]+)"/g)]
-  .map(([, href]) => readFileSync(new URL(`.${href}`, import.meta.url), 'utf8'))
+  .map(([, href]) => readFileSync(new URL(`..${href}`, import.meta.url), 'utf8'))
   .join('\n');
 const REAL_FETCH = globalThis.fetch;
 const REAL_DATE = globalThis.Date;
@@ -105,7 +105,7 @@ const runPage = async (env) => {
   resetUiState();
   g.setInterval = () => 0;
   try {
-    await import(new URL(`./ui/main.mjs?run=${++runSeq}`, import.meta.url).href);
+    await import(new URL(`../ui/main.mjs?run=${++runSeq}`, import.meta.url).href);
   } finally {
     const desc = BASELINE_GLOBALS.get('setInterval');
     if (desc) Object.defineProperty(globalThis, 'setInterval', desc);

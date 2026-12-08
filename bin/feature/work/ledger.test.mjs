@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { writeRoleEntry } from '../../entity/role-map.mjs';
 import { readActions } from '../../entity/action-ledger.mjs';
 
-const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const ROOT = dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url)))));
 const BIN = join(ROOT, 'bin', 'bank.mjs');
 
 /** @param {import('node:test').TestContext} t */
