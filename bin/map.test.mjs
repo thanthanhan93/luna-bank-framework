@@ -178,7 +178,7 @@ const layerOf = path => {
   return isDesignSource(path) ? 'unplaced' : null;
 };
 const STRICT = new Set((process.env.BANK_STRUCTURE_STRICT || '').split(',').filter(Boolean));
-const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'layers', 'timeouts', 'envnames', 'adapter-defaults', 'swallow', 'git-timeout', 'guard-parity', 'agent-caps']);
+const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'layers', 'timeouts', 'envnames', 'adapter-defaults', 'swallow', 'git-timeout', 'guard-parity', 'agent-caps', 'feature-acyclic']);
 const NON_STRICT = {};
 const isStrict = rule => STRICT.has('1') || STRICT.has(rule) || FAIL_MODE.has(rule);
 const report = (t, rule, violations, strict = isStrict(rule)) => {
@@ -1114,4 +1114,82 @@ test('structure[agent-caps]: the rule fails by default (FAIL_MODE) and checkAgen
     ['g2: CAPS["b"] (undefined) differs from g1 (60)'],
   );
   assert.throws(() => report({ diagnostic() {} }, 'agent-caps', ['g1: missing explicit cap for agent "new-agent"']), /structure\[agent-caps\]: 1 violation\(s\)/);
+});
+
+const FEATURE_DOMAIN_DAG = {
+  live: ['audit', 'bank', 'guard', 'session', 'ui', 'work'],
+  setup: ['bank'],
+  work: ['audit'],
+  audit: ['bank', 'curate'],
+  curate: ['bank'],
+  bank: ['guard', 'session'],
+  guard: [],
+  session: [],
+  ui: [],
+};
+const featureDomainOf = p => p.match(/^bin\/feature\/([^/]+)\/.*\.mjs$/)?.[1] ?? null;
+const checkFeatureAcyclic = g => {
+  const bad = [];
+  const domGraph = new Map(Object.keys(FEATURE_DOMAIN_DAG).map(d => [d, []]));
+  for (const [f, es] of g) {
+    if (!f.startsWith('bin/feature/')) continue;
+    const fromDom = featureDomainOf(f);
+    if (!fromDom) {
+      bad.push(`${f}: production file in bin/feature/ root - move into a domain folder`);
+      continue;
+    }
+    if (!domGraph.has(fromDom)) domGraph.set(fromDom, []);
+    for (const { t, at } of es) {
+      if (!t.startsWith('bin/feature/')) continue;
+      const toDom = featureDomainOf(t);
+      if (!toDom) {
+        bad.push(`${at}: imports bin/feature/ root (${t})`);
+        continue;
+      }
+      if (fromDom === toDom) continue;
+      domGraph.get(fromDom).push({ t: toDom, at });
+      const allowed = Object.hasOwn(FEATURE_DOMAIN_DAG, fromDom) ? FEATURE_DOMAIN_DAG[fromDom] : [];
+      if (!allowed.includes(toDom)) {
+        bad.push(`${at}: feature domain ${fromDom} imports ${toDom} (${t}) - not in FEATURE_DOMAIN_DAG (${allowed.join(', ') || 'none'})`);
+      }
+    }
+  }
+  const cycle = findCycle(domGraph);
+  if (cycle) bad.push(`feature domain cycle ${cycle.join(' -> ')} - break it by moving shared code down to bin/entity/`);
+  return bad;
+};
+
+test('structure[feature-acyclic]: bin/feature has no root prod files and domain imports follow the acyclic DAG', t => {
+  report(t, 'feature-acyclic', checkFeatureAcyclic(graphOf()));
+});
+
+test('checkFeatureAcyclic: root files, undeclared edges and cycles on synthetic graphs', () => {
+  assert.ok(FAIL_MODE.has('feature-acyclic'), 'feature-acyclic must be in FAIL_MODE');
+  const run = obj => checkFeatureAcyclic(graphFrom(new Map(Object.entries(obj))));
+  assert.deepEqual(run({
+    'bin/feature/live/a.mjs': "import '../bank/b.mjs';\n",
+    'bin/feature/bank/b.mjs': "import '../guard/c.mjs';\n",
+    'bin/feature/guard/c.mjs': '',
+  }), []);
+  assert.deepEqual(run({ 'bin/feature/stray.mjs': '' }), [
+    'bin/feature/stray.mjs: production file in bin/feature/ root - move into a domain folder',
+  ]);
+  assert.deepEqual(run({
+    'bin/feature/guard/a.mjs': "import '../bank/b.mjs';\n",
+    'bin/feature/bank/b.mjs': '',
+  }), [
+    'bin/feature/guard/a.mjs:1: feature domain guard imports bank (bin/feature/bank/b.mjs) - not in FEATURE_DOMAIN_DAG (none)',
+  ]);
+  const c2 = run({
+    'bin/feature/bank/a.mjs': "import '../guard/b.mjs';\n",
+    'bin/feature/guard/b.mjs': "import '../bank/a.mjs';\n",
+  });
+  assert.ok(c2.some(m => /^feature domain cycle /.test(m)), c2.join('\n'));
+  const c3 = run({
+    'bin/feature/bank/a.mjs': "import '../guard/b.mjs';\n",
+    'bin/feature/guard/b.mjs': "import '../setup/c.mjs';\n",
+    'bin/feature/setup/c.mjs': "import '../bank/a.mjs';\n",
+  });
+  assert.ok(c3.some(m => /^feature domain cycle /.test(m)), c3.join('\n'));
+  assert.throws(() => report({ diagnostic() {} }, 'feature-acyclic', ['bin/feature/stray.mjs: bad']), /structure\[feature-acyclic\]: 1 violation\(s\)/);
 });
