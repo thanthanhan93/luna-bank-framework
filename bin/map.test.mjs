@@ -865,7 +865,8 @@ const checkToolHeaders = files => {
     const line = (lines[idx] ?? '').trimEnd();
     const m = line.match(TOOL_HEADER_RE);
     const expectedRun = `node tools/${name}/${name}.mjs`;
-    if (!m || !m[1].trim() || !m[2].includes(expectedRun) || !m[3].trim())
+    const runOk = m && m[2].startsWith(expectedRun) && (m[2].length === expectedRun.length || m[2][expectedRun.length] === ' ');
+    if (!m || !m[1].trim() || !runOk || !m[3].trim())
       bad.push(`${f}:${idx + 1}: missing or invalid header - expected "// Tool: <what>. Run: ${expectedRun} [args]. Used by: <who>."`);
   }
   return bad;
@@ -885,7 +886,9 @@ test('checkToolHeaders: valid, shebang, missing and malformed headers on synthet
   assert.deepEqual(run('import fs from "node:fs";\n'), [`tools/a/a.mjs:1: missing or invalid header ${tail}`]);
   assert.deepEqual(run('#!/usr/bin/env node\nimport fs from "node:fs";\n'), [`tools/a/a.mjs:2: missing or invalid header ${tail}`]);
   assert.deepEqual(run('// Tool: does X. Run: node tools/other/other.mjs. Used by: CI.\n'), [`tools/a/a.mjs:1: missing or invalid header ${tail}`]);
+  assert.deepEqual(run('// Tool: does X. Run: node tools/a/a.mjs.bak. Used by: CI.\n'), [`tools/a/a.mjs:1: missing or invalid header ${tail}`]);
   assert.deepEqual(run('// Tool: . Run: node tools/a/a.mjs. Used by: CI.\n'), [`tools/a/a.mjs:1: missing or invalid header ${tail}`]);
+  assert.deepEqual(run('// Tool: does X. Run: node tools/a/a.mjs. Used by: .\n'), [`tools/a/a.mjs:1: missing or invalid header ${tail}`]);
   assert.throws(() => report({ diagnostic() {} }, 'tool-header', run('export const x = 1;\n')), /structure\[tool-header\]: 1 violation\(s\)/);
 });
 
