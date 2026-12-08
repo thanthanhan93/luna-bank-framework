@@ -22,6 +22,7 @@ import { setLiveTasksRefresh } from './live-tasks.mjs';
 import { setLiveOverviewRefresh } from './live-overview.mjs';
 import { setLiveRulesRefresh } from './live-rules.mjs';
 import { setLiveBankRefresh } from './live-bank.mjs';
+import { setLiveCurateRefresh } from './live-curate.mjs';
 import './audit-overview.mjs';
 import './audit-tasks.mjs';
 import './audit-workers.mjs';
@@ -391,6 +392,10 @@ setLiveRulesRefresh(() => {
 
 setLiveBankRefresh(() => {
   if (shellState.lens === 'live' && shellState.topic === 'bank' && ui.$('r')) dash();
+});
+
+setLiveCurateRefresh(() => {
+  if (shellState.lens === 'live' && shellState.topic === 'curate' && ui.$('r')) dash();
 });
 
 setAuditMeasuresRefresh(() => {

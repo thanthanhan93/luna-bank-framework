@@ -33,6 +33,7 @@ import { readLiveWorkers } from './live-workers.mjs';
 import { readLiveOverview } from './live-overview.mjs';
 import { readLiveRules } from './live-rules.mjs';
 import { readLiveBank } from './live-bank.mjs';
+import { readLiveCurate } from './live-curate.mjs';
 import { runMeasures } from './audit/measure-run.mjs';
 import { readCurateCache, serializeCurateCache } from './audit/curate-cache.mjs';
 import { MEASURES, KEPT_MEASURE_IDS } from './audit/measures.mjs';
@@ -499,6 +500,11 @@ const server = createServer(async (req, res) => {
         const rawWin = q('win');
         const win = rawWin === '7d' || rawWin === '2w' || rawWin === '1m' ? rawWin : 'today';
         return send(200, JSON.stringify(readLiveBank({ bank: BANK, win })), 'application/json');
+      }
+      case 'GET /api/live-curate': {
+        const rawWin = q('win');
+        const win = rawWin === '7d' || rawWin === '2w' || rawWin === '1m' ? rawWin : 'today';
+        return send(200, JSON.stringify(readLiveCurate({ bank: BANK, win })), 'application/json');
       }
       case 'GET /api/audit-measure': {
         const id = q('id') ?? '';
