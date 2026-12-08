@@ -1,4 +1,4 @@
-// Reads and serializes curate cache run logs, role stats, funnels, and findings. Used by: bin/feature/serve.mjs, tools/audit-dashboard/collect.mjs.
+// Reads and serializes curate cache run logs, role stats, funnels, and findings. Used by: bin/feature/serve.mjs.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { today } from '../../infra/time.mjs';

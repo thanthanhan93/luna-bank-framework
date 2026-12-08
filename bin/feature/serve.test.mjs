@@ -268,21 +268,13 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
   assert.equal((await call(`/api/restore?id=${id2}&p=knowledge/p/note-a.md`, 'POST')).status, 409);
 });
 
-test('serve: /api/dashboard serves the newest generated dashboard html per project, 404 without one, 400 on a bad project', async () => {
-  const { bank, base } = useBank();
-  put(bank, 'work/p/docs/audit-measures-dashboard/2026-11-20-audit-measures-dashboard.html', '<title>old</title>\n');
-  put(bank, 'work/p/docs/audit-measures-dashboard/2026-11-26-audit-measures-dashboard.html', '<title>new</title>\n');
-  put(bank, 'work/p/docs/other/2026-11-26-not-a-dashboard.html', '<title>other dir</title>\n');
-  const r = await fetch(base + '/api/dashboard?project=p');
-  assert.equal(r.status, 200);
-  assert.match(/** @type {string} */ (r.headers.get('content-type')), /^text\/html/);
-  assert.equal(await r.text(), '<title>new</title>\n');
-  assert.equal((await fetch(base + '/api/dashboard?project=other')).status, 404);
-  assert.equal((await fetch(base + '/api/dashboard?project=..')).status, 400);
-  assert.equal((await fetch(base + '/api/dashboard')).status, 400);
+test('serve: the static dashboard routes are retired', async () => {
+  const { base } = useBank();
+  assert.equal((await fetch(`${base}/api/dashboard?project=p`)).status, 404);
+  assert.equal((await fetch(`${base}/api/dashboard/regenerate`, { method: 'POST', headers: { 'x-bank': '1' } })).status, 404);
 });
 
-test('ui: Measures header button opens /api/dashboard for the newest dashboard project in a new tab and hides without one', async () => {
+test('ui: Audit header button switches the shell to #audit/overview', async () => {
   /** @param {string} tag @param {string} [id] */
   const makeNode = (tag, id = '') => {
     const node = {
@@ -312,8 +304,8 @@ test('ui: Measures header button opens /api/dashboard for the newest dashboard p
     };
     return node;
   };
-  const btn = makeNode('button', 'measures-btn');
-  const ids = new Map([['measures-btn', btn]]);
+  const btn = makeNode('button', 'audit-btn');
+  const ids = new Map([['audit-btn', btn]]);
   /** @type {{ bank: string, dirs: string[], files: Array<[number, string, number]>, trash: unknown[], kinds: unknown[] }} */
   let statePayload = { bank: '/bank', dirs: ['knowledge/p'], files: [[0, 'note.md', 0]], trash: [], kinds: [] };
   const pending = new Set();
@@ -354,31 +346,10 @@ test('ui: Measures header button opens /api/dashboard for the newest dashboard p
   try {
     await runPage(env);
     await settle();
-    assert.equal(btn.style.display, 'none');
-    assert.equal(btn.onclick, null);
-
-    /** @type {unknown[]} */
-    const opened = [];
-    win.open = (u, t, rel) => opened.push([u, t, rel]);
-    statePayload = {
-      bank: '/bank',
-      dirs: ['knowledge/p', 'work/a/docs/audit-measures-dashboard', 'work/p/docs/audit-measures-dashboard'],
-      files: [
-        [0, 'note.md', 0],
-        [1, '2026-11-20-audit-measures-dashboard.html', 0],
-        [2, '2026-11-26-audit-measures-dashboard.html', 0],
-        [2, '2026-11-26-not-a-dashboard.html', 0],
-      ],
-      trash: [],
-      kinds: [],
-    };
-    await runPage(env);
-    await settle();
-    assert.equal(btn.style.display, '');
     assert.equal(typeof btn.onclick, 'function');
     assert.ok(btn.onclick);
     /** @type {() => void} */ (btn.onclick)();
-    assert.deepEqual(opened, [['/api/dashboard?project=p', '_blank', 'noopener']]);
+    assert.equal(env.location.hash, '#audit/overview');
   } finally {
     await settle().catch(() => {});
     restoreGlobals();
@@ -2801,26 +2772,6 @@ test('serve: /ui/ serves ui/styles/*.css with text/css, every <link href> in / r
   }
 
   assert.equal(await raw(sharedPort, '/ui/../serve.mjs', `127.0.0.1:${sharedPort}`), 404, 'traversal outside bin/feature/ui 404s');
-});
-
-test('serve: POST /api/dashboard/regenerate generates a dashboard file and /api/dashboard serves it', async () => {
-  const bank = tmp('srv-rbank-');
-  const { srv, base } = await startSrv(bank, { BANK_TRASH: join(tmp(), 'trash') });
-  try {
-    const bad = await fetch(`${base}/api/dashboard/regenerate`, { method: 'POST' });
-    assert.equal(bad.status, 403, 'missing x-bank header');
-    const res = await fetch(`${base}/api/dashboard/regenerate?offline=1`, { method: 'POST', headers: { 'x-bank': '1' } });
-    const body = await res.text();
-    assert.equal(res.status, 200, body);
-    const { file } = JSON.parse(body);
-    assert.match(file, /^luna-bank-framework\/docs\/audit-measures-dashboard\/.+-audit-measures-dashboard\.html$/);
-    assert.ok(existsSync(join(bank, 'work', file)), 'dashboard file exists in the bank');
-    const dash = await fetch(`${base}/api/dashboard?project=luna-bank-framework`);
-    assert.equal(dash.status, 200);
-    const html = await dash.text();
-    assert.match(html, /lang-sw/, 'generated dashboard carries the language toggle');
-    assert.match(html, /regen-btn/, 'generated dashboard carries the regenerate button');
-  } finally { srv.kill(); }
 });
 
 test('ui: kanban card displays <key> <title> when key is present and title/slug alone without key', async () => {

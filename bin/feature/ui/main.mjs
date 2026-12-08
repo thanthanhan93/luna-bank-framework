@@ -6,7 +6,7 @@ import { formatAge } from './core/time.mjs';
 import { freshnessState, freshnessChipText } from './core/dashboard.mjs';
 import { draw, buildRefs, show, init as initFiles } from './views/files.mjs';
 import { dash, init as initDash, setDashRoute, getDashState } from './views/dashboard.mjs';
-import { parseDashHash } from './core/dashboard-shell.mjs';
+import { parseDashHash, formatDashHash } from './core/dashboard-shell.mjs';
 import { openGuards, init as initGuards } from './views/guards.mjs';
 import { trashView, init as initTrash } from './views/trash.mjs';
 import { kb } from './core/kanban-state.mjs';
@@ -304,16 +304,6 @@ function renderWarn() {
   }
 }
 
-function syncMeasures() {
-  const b = $('measures-btn');
-  if (!b) return;
-  const dashFiles = ui.S.files.filter((f) => /^work\/[^/]+\/docs\/audit-measures-dashboard\/[^/]+\.html$/.test(f.p));
-  const last = dashFiles.length ? dashFiles.reduce((a, x) => ((x.p.split('/').pop() || '') > (a.p.split('/').pop() || '') ? x : a)) : null;
-  if (!last) { b.style.display = 'none'; b.onclick = null; return; }
-  b.style.display = '';
-  b.onclick = () => window.open('/api/dashboard?project=' + qp(last.p.split('/')[1]), '_blank', 'noopener');
-}
-
 async function load() {
   const p = (async () => {
     /** @type {any} */
@@ -333,7 +323,6 @@ async function load() {
     lastLoadedAt = Date.now();
     $('bpath').textContent = ui.S.bank || '';
     renderStatus();
-    syncMeasures();
     const tc = $('trash-cnt');
     if (tc) {
       if (ui.S.trash && ui.S.trash.length) { tc.textContent = String(ui.S.trash.length); tc.style.display = 'inline-block'; }
@@ -425,6 +414,7 @@ window.onhashchange = hashFile;
 
 if ($('home')) $('home').onclick = home;
 if ($('freshness-chip')) $('freshness-chip').onclick = home;
+if ($('audit-btn')) $('audit-btn').onclick = () => { location.hash = '#' + formatDashHash('audit', 'overview'); };
 $('guide-btn').onclick = () => window.open('/guide/', '_blank', 'noopener');
 
 if ($('views')) {
