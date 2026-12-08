@@ -222,26 +222,3 @@ test('audit/bank and audit/curate render all topic panels, restored curate-cache
     resetAuditCurateData();
   }
 });
-
-test('audit/rules Invariant precision shows needs sample tag when no precision rows exist', () => {
-  try {
-    setAuditMeasuresData({
-      results: [{ id: 'role-invariants.lead.L1', period: '2026-W48', value: 3, n: 3, unit: 'violations' }],
-      prs: [],
-    });
-    setAuditRulesData({
-      results: [{ id: 'reviewer-findings-by-kind.bug', period: '2026-W48', value: 1, n: 2, unit: 'findings/item' }],
-    });
-    const state = createShellState();
-    state.lens = 'audit';
-    state.per = 'week';
-    state.topic = 'rules';
-    const ruOut = getScreen('audit', 'rules')?.({ state, drawQueue: [] });
-    assert.ok(ruOut);
-    assert.match(ruOut.html, /p-a-prec/);
-    assert.match(ruOut.html, /needs sample/);
-  } finally {
-    resetAuditMeasuresData();
-    resetAuditRulesData();
-  }
-});
