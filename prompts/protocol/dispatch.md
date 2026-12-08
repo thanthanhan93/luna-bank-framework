@@ -26,7 +26,7 @@ Registry: each framework role and the file that defines it.
 
 A session picks one preset; default `cheap`.
 Cells name the CLI that runs the role.
-The `lead` column names the CLI that runs each item lead; the `claude lead` row of `prompts/pstack/models.md` `Models` holds its model.
+The `lead` column names the CLI that runs each item lead; the `lead` row of `prompts/pstack/models.md` `Models` holds its model.
 `Target CLI` below applies it in a multi-CLI run; a user-named CLI or model wins.
 
 | preset | lead | implementer | reviewer | thinker | researcher |
@@ -46,7 +46,7 @@ The `lead` column names the CLI that runs each item lead; the `claude lead` row 
 - Item lead: its own Orca session in the item worktree, one per item, CLI from the `lead` column.
 
 ## Model
-- Start from the `Models` cell for the target CLI and pstack role: `implementer` → `feature, refactoring`, `bug-fix` or `perf-issue` by task; `reviewer` → `reviewer`; `thinker` → `judgment and prose`, or `strongest judgment` when the user asks for the strongest; `researcher` → `judgment and prose`, or `explore` when the task only reads and sorts (search, sweep, label each file against a fixed rubric); two failed reviews → `escalation`; item lead → `claude lead`.
+- Start from the `Models` cell for the target CLI and pstack role: `implementer` → `feature, refactoring`, `bug-fix` or `perf-issue` by task; `reviewer` → `reviewer`; `thinker` → `judgment and prose`, or `strongest judgment` when the user asks for the strongest; `researcher` → `judgment and prose`, or `explore` when the task only reads and sorts (search, sweep, label each file against a fixed rubric); two failed reviews → `escalation`; item lead → `lead`.
 - A model the user names wins; any other deviation follows the protocol's Dispatch section.
 - Never go past the top of the target CLI's `Effort levels` ladder (the top level itself is allowed).
 

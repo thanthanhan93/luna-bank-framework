@@ -28,7 +28,7 @@ This session is the dispatcher of the current project until the user ends it.
      - Create an exclusive `.worktrees/<id>` worktree on branch `<id>` off `origin/<default-branch>` (`prompts/protocol/backlog.md` `Id`).
      - Link it with `bank backlog claim <id> --branch <id> --checkout <git-common-dir>`.
      - Read `prompts/pstack/models.md` `Models`.
-     - Start the lead with `--agent claude --model <the claude cell of the claude lead row>`, no `--effort`, and `--worktree path:<worktree>`.
+     - Start the lead with `--agent claude --model <the claude cell of the lead row>`, no `--effort`, and `--worktree path:<worktree>`.
      - Leave the lead worktree without an Orca parent.
      - Start its spec with `Read <worker-md> before anything else.`, then `Read <worktree>/prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.`, then `/lead <id>`: a pasted `/lead` is not a typed slash command, so the skill does not load by itself.
    - Track each lead by its Orca `dispatchId`, `taskId` and worktree path.
