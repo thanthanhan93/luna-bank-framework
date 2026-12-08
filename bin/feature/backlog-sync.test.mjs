@@ -5,7 +5,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync, chmod
 import { join } from 'node:path';
 import { mkrepo, put, tmp, BASE, SCRIPT, spawnBank } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
-import { runInProc } from '../../tools/inproc.mjs';
+import { runInProc } from '../testkit/inproc.mjs';
 
 const MOD = new URL('./backlog-sync.mjs', import.meta.url).href;
 const DAY = 'a-' + today() + '.md';

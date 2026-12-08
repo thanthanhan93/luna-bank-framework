@@ -1,3 +1,4 @@
+// 9router SQLite usageHistory reader and transcript-to-router joiner. Used by: bin/source/session-analysis.mjs, bin/feature/audit-session-cost.mjs, bin/feature/live-session-cost.mjs.
 // Key: timestamp within JOIN_MS and equal output tokens. Prompt tokens are not a key:
 // non-Claude providers report about 2k more prompt tokens than the transcript usage.
 import { existsSync } from 'node:fs';

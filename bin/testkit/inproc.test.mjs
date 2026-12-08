@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { tmp, put, mkrepo, g, SCRIPT } from '../bin/testkit.mjs';
+import { tmp, put, mkrepo, g, SCRIPT } from '../testkit.mjs';
 import { runInProc } from './inproc.mjs';
 
 test('in-process run matches a node spawn: main checkout, linked worktree, trailing slash', () => {

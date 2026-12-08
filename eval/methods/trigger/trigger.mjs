@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { readOldFile } from '../../kit/checkout.mjs';
+import { readOldFile } from '../../../bin/infra/checkout.mjs';
 import { buildClaudeArgs, runClaude } from '../../kit/claude.mjs';
 import { parseArgs, pool } from '../../kit/pool.mjs';
 import { formatReportTable, summarizeCases, writeReport } from '../../kit/report.mjs';

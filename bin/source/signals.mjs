@@ -1,5 +1,5 @@
-
-import { cfg } from '../../bin/infra/config.mjs';
+// Session transcript waste and phase signals. Used by: bin/source/session-analysis.mjs, tools/session-analysis/session-analysis.mjs, bin/feature/audit-session-cost.mjs, bin/feature/audit-session-telemetry.mjs.
+import { cfg } from '../infra/config.mjs';
 
 const REWRITE_MIN = Number(process.env.SA_REWRITE_MIN || 40000);
 const RERUN_WINDOW = Number(process.env.SA_RERUN_WINDOW || 5);

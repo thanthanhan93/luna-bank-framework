@@ -1,40 +1,11 @@
 #!/usr/bin/env node
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
-import { analyse, calls, stoppedIds, phaseOf, byPhase, HIGH_CTX } from './signals.mjs';
-import { loadRows, join9 } from './router.mjs';
+import { basename, join } from 'node:path';
+import { analyse, calls, stoppedIds, phaseOf, byPhase, HIGH_CTX } from '../../bin/source/signals.mjs';
+import { loadRows, join9 } from '../../bin/source/router.mjs';
+import { agentFiles, readJsonl, readMeta, resolve } from '../../bin/source/session-analysis.mjs';
 
 const USAGE = 'usage: node tools/session-analysis/session-analysis.mjs <session-id|transcript.jsonl>... [--json] [--projects <dir>]';
-
-export function readJsonl(file) {
-  const out = [];
-  for (const l of readFileSync(file, 'utf8').split('\n')) {
-    if (!l) continue;
-    try { out.push(JSON.parse(l)); } catch {}
-  }
-  return out;
-}
-
-export function resolve(arg, projects) {
-  if (arg.endsWith('.jsonl') && existsSync(arg)) return arg;
-  for (const d of readdirSync(projects)) {
-    const f = join(projects, d, `${arg}.jsonl`);
-    if (existsSync(f)) return f;
-  }
-  return null;
-}
-
-export function agentFiles(main) {
-  const dir = join(dirname(main), basename(main, '.jsonl'), 'subagents');
-  const subs = existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.jsonl')).map(f => ({ id: f.replace(/^agent-|\.jsonl$/g, ''), file: join(dir, f) })) : [];
-  return [{ id: 'MAIN', file: main }, ...subs];
-}
-
-function readMeta(file) {
-  const m = file.replace(/\.jsonl$/, '.meta.json');
-  try { return JSON.parse(readFileSync(m, 'utf8')); } catch { return null; }
-}
 
 async function analyseSession(main) {
   const agents = agentFiles(main).map(a => {

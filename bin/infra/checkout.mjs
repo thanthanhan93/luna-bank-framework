@@ -3,6 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
+import { gitMs } from './git.mjs';
 
 function localMmdd(date = new Date()) {
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -16,7 +17,7 @@ export function createOldCheckout(repoRoot = process.cwd(), ref = 'origin/main',
   const relPath = `.worktrees/fw-old-${mmdd}-${randomUUID().slice(0, 8)}`;
   const absPath = join(repoRoot, relPath);
 
-  const timeout = Number(process.env.BANK_GIT_TIMEOUT_MS) || 15000;
+  const timeout = gitMs();
   if (existsSync(absPath)) {
     execFileSync('git', ['worktree', 'remove', '--force', relPath], { cwd: repoRoot, stdio: 'ignore', timeout });
   }
@@ -37,7 +38,7 @@ export function readOldFile(repoRoot = process.cwd(), filePath, ref = 'origin/ma
       cwd: repoRoot,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: Number(process.env.BANK_GIT_TIMEOUT_MS) || 15000,
+      timeout: gitMs(),
     });
   } catch {
     return null;

@@ -11,8 +11,8 @@ import { isoWeek } from '../entity/audit-history.mjs';
 import { readSignals, signalStem } from '../entity/guard-signal.mjs';
 import { recentTranscripts } from '../source/claude.mjs';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
-import { agentFiles, readJsonl } from '../../tools/session-analysis/session-analysis.mjs';
-import { calls } from '../../tools/session-analysis/signals.mjs';
+import { agentFiles, readJsonl } from '../source/session-analysis.mjs';
+import { calls } from '../source/signals.mjs';
 
 export const IDLE_GAP_MS = 5 * 60_000;
 const BANK_HOOK_RE = /bank\.mjs|luna-bank/;

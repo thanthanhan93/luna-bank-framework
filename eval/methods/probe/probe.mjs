@@ -3,7 +3,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { readOldFile } from '../../kit/checkout.mjs';
+import { readOldFile } from '../../../bin/infra/checkout.mjs';
 import { buildClaudeArgs, runClaude } from '../../kit/claude.mjs';
 import { parseArgs, pool } from '../../kit/pool.mjs';
 import { formatReportTable, summarizeCases, writeReport } from '../../kit/report.mjs';

@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { normalizeRecords } from '../bin/feature/audit/role-normalize.mjs';
-import { collectGraphifyEvents, summarizeGraphifyEvents } from './graphify-use-measure.mjs';
+import { collectGraphifyEvents, summarizeGraphifyEvents } from '../bin/source/graphify-use.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = join(HERE, 'graphify-use-measure.mjs');

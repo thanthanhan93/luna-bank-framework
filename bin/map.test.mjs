@@ -725,8 +725,8 @@ const checkTools = files => {
     for (const [i, line] of text.split('\n').entries())
       for (const { spec } of importSpecs(line)) {
         const to = resolveSpec(f, spec);
-        if (to.startsWith('bin/') && !to.startsWith('bin/infra/'))
-          bad.push(`${f}:${i + 1}: imports ${spec} - tools/ may import bin/infra only`);
+        if (to.startsWith('bin/') && !to.startsWith('bin/infra/') && !to.startsWith('bin/source/'))
+          bad.push(`${f}:${i + 1}: imports ${spec} - tools/ may import bin/infra or bin/source only`);
       }
   return bad;
 };
@@ -740,7 +740,7 @@ test('structure[tools]: tools/ imports bin/infra only', t => {
 test('checkTools: bin/ imports outside infra on synthetic input', () => {
   const run = text => checkTools(new Map([['tools/a.mjs', text]]));
   assert.deepEqual(run("import { today } from '../bin/infra/time.mjs';\nimport fs from 'node:fs';\n"), []);
-  assert.deepEqual(run("import { x } from '../bin/entity/log.mjs';\n"), ['tools/a.mjs:1: imports ../bin/entity/log.mjs - tools/ may import bin/infra only']);
+  assert.deepEqual(run("import { x } from '../bin/entity/log.mjs';\n"), ['tools/a.mjs:1: imports ../bin/entity/log.mjs - tools/ may import bin/infra or bin/source only']);
   assert.equal(run("import '../bin/feature/f.mjs';\nawait import('../bin/bank.mjs');\n").length, 2);
   assert.throws(() => report({ diagnostic() {} }, 'tools', run("import '../bin/entity/e.mjs';\n"), true), /structure\[tools\]: 1 violation\(s\)/);
 });
@@ -865,8 +865,8 @@ const SWALLOW_ALLOWLIST = new Map([
     { pattern: /urisJson/, why: 'SQLite workspace URI JSON parse with empty fallback' },
     { pattern: /agy_price_table/, why: 'config JSON parse falling back to empty table' },
   ]],
-  ['tools/session-analysis/router.mjs', [{ pattern: /cached_tokens/, why: 'SQLite tokens JSON parse with 0 fallback' }]],
-  ['tools/session-analysis/session-analysis.mjs', [
+  ['bin/source/router.mjs', [{ pattern: /cached_tokens/, why: 'SQLite tokens JSON parse with 0 fallback' }]],
+  ['bin/source/session-analysis.mjs', [
     { pattern: /out\.push\(JSON\.parse\(l\)\)/, why: 'partial/corrupt JSONL line skip' },
     { pattern: /readFileSync\(m, 'utf8'\)/, why: 'optional .meta.json sidecar probe' },
   ]],

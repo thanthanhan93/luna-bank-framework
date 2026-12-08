@@ -6,7 +6,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gitMs } from '../bin/infra/git.mjs';
-import { createOldCheckout } from '../eval/kit/checkout.mjs';
+import { createOldCheckout } from '../bin/infra/checkout.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const BIN_DIR = join(REPO_ROOT, 'bin');

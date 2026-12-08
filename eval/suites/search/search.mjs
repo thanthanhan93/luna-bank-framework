@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { BANK } from '../../../bin/infra/roots.mjs';
 import { parseArgs as kitParseArgs } from '../../kit/pool.mjs';
-import { createOldCheckout } from '../../kit/checkout.mjs';
+import { createOldCheckout } from '../../../bin/infra/checkout.mjs';
 
 const REPO = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '');
 

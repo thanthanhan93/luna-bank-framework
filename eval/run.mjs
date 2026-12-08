@@ -5,7 +5,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join, matchesGlob, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gitMs } from '../bin/infra/git.mjs';
-import { createOldCheckout } from './kit/checkout.mjs';
+import { createOldCheckout } from '../bin/infra/checkout.mjs';
 
 const REPO = resolve(new URL('..', import.meta.url).pathname);
 const VALID_MODES = new Set(['baseline', 'compare', 'fails-on']);

@@ -9,9 +9,9 @@ import { recentTranscripts } from '../source/claude.mjs';
 import { sessionUsage } from '../source/opencode-usage.mjs';
 import { sessionUsage as agySessionUsage, agyDir as defaultAgyDir } from '../source/agy-usage.mjs';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
-import { agentFiles, readJsonl } from '../../tools/session-analysis/session-analysis.mjs';
-import { calls } from '../../tools/session-analysis/signals.mjs';
-import { loadRows, join9 } from '../../tools/session-analysis/router.mjs';
+import { agentFiles, readJsonl } from '../source/session-analysis.mjs';
+import { calls } from '../source/signals.mjs';
+import { loadRows, join9 } from '../source/router.mjs';
 
 const zero = () => ({ in: 0, out: 0, cacheRead: 0, cacheWrite: 0 });
 const projects = new Map();

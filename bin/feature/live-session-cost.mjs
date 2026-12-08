@@ -20,8 +20,8 @@ import {
 import { agyDir as defaultAgyDir, sessionUsage as agySessionUsage } from '../source/agy-usage.mjs';
 import { claudeProjectsDir, recentTranscripts } from '../source/claude.mjs';
 import { sessionUsage as opencodeSessionUsage } from '../source/opencode-usage.mjs';
-import { join9, loadRows } from '../../tools/session-analysis/router.mjs';
-import { agentFiles } from '../../tools/session-analysis/session-analysis.mjs';
+import { join9, loadRows } from '../source/router.mjs';
+import { agentFiles } from '../source/session-analysis.mjs';
 
 /** @typedef {'claude' | 'opencode' | 'agy'} LiveCli */
 /** @typedef {'today' | '7d'} LiveCostWindow */

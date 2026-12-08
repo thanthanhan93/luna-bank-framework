@@ -13,7 +13,7 @@ import { PROJECT, CASES, mkCaseBank, snapshot, check } from './cases.mjs';
 import { parseStream as kitParseStream, runClaude } from '../../kit/claude.mjs';
 import { parseArgs as kitParseArgs, pool } from '../../kit/pool.mjs';
 import { envAllowlist } from '../../kit/sandbox.mjs';
-import { createOldCheckout } from '../../kit/checkout.mjs';
+import { createOldCheckout } from '../../../bin/infra/checkout.mjs';
 import { summarizeCases, formatReportTable } from '../../kit/report.mjs';
 
 const HERE = new URL('.', import.meta.url).pathname;
