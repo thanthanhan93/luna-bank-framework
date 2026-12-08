@@ -191,17 +191,22 @@ function writeFixtureFiles(baseDir, filesMap = {}) {
   }
 }
 
-function collectGitEdits(repoDir) {
+function collectGitEdits(repoDir, baseSha = null) {
+  const edits = new Set();
   try {
     const status = git(repoDir, ['status', '--porcelain']);
-    if (!status) return [];
-    return status
-      .split('\n')
-      .map((l) => l.slice(3).trim())
-      .filter(Boolean);
-  } catch {
-    return [];
+    for (const l of status.split('\n')) {
+      const p = l.slice(3).trim();
+      if (p) edits.add(p);
+    }
+  } catch {}
+  if (baseSha) {
+    try {
+      const committed = git(repoDir, ['diff', '--name-only', baseSha, 'HEAD']);
+      for (const p of committed.split('\n')) if (p) edits.add(p);
+    } catch {}
   }
+  return [...edits];
 }
 
 function normalizeSandboxPath(fp, repoDir, bankDir) {
@@ -293,6 +298,11 @@ export async function runScenarioSample(testCase, {
       stubs: testCase.stubs || {},
     });
 
+    let baseSha = null;
+    if (!testCase.noCheckout) {
+      try { baseSha = git(repoDir, ['rev-parse', 'HEAD']); } catch {}
+    }
+
     const basePath = process.env.PATH || '/usr/bin:/bin';
     const res = await runner({
       prompt: testCase.kickoff,
@@ -308,7 +318,7 @@ export async function runScenarioSample(testCase, {
     const runnerCalls = Array.isArray(res.calls) ? res.calls : (Array.isArray(res.toolCalls) ? res.toolCalls : []);
     const allCalls = [...stubCalls, ...runnerCalls];
 
-    const gitEdits = collectGitEdits(repoDir);
+    const gitEdits = collectGitEdits(repoDir, baseSha);
     const runnerEdits = Array.isArray(res.edits) ? res.edits : [];
     const edits = Array.from(new Set([...runnerEdits, ...gitEdits]));
     const repoFiles = readRepoFiles(repoDir, [
