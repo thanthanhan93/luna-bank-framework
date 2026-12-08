@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   F, fmtU, cliC, roleC, curateRoleC, layerC, modelC,
   EKINDS, GAPS,
-  badge, kpiStrip, lineChart, barChart, segBars, hbars,
+  badge, kpiStrip, lineChart, barChart, segBars, hbars, xLabels, spark,
   panel, scrollBox, tableHTML, seriesTable,
 } from './charts.mjs';
 
@@ -121,4 +121,15 @@ test('EKINDS marks orca gap as null and GAPS drops unused G12', () => {
   const orca = EKINDS.find(([k]) => k === 'orca');
   assert.deepEqual(orca, ['orca', 'Orca error', null]);
   assert.equal(Object.hasOwn(GAPS, 'G12'), false);
+});
+
+test('xLabels anchors an edge label inside the chart width instead of centring it past the edge', () => {
+  const xs = ['2026-W39', '2026-W49'];
+  const html = xLabels(xs, (i) => (i ? 300 : 0), 100, 300, 300);
+  assert.match(html, /x="1"[^>]*text-anchor="start">2026-W39/);
+  assert.match(html, /x="299"[^>]*text-anchor="end">2026-W49/);
+});
+
+test('spark scales with its container through a viewBox', () => {
+  assert.match(spark([1, 2, 3], 'red', 150, 26), /viewBox="0 0 150 26"/);
 });
