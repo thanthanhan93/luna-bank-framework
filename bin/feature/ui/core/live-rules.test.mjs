@@ -68,7 +68,7 @@ test('shapeLiveRules computes invariant levels, guard totals, and finding kinds'
 
 test('shapeLiveRules shapes graphify shares, role order, prev shares, and empty/null states', () => {
   const base = {
-    win: '7d',
+    win: /** @type {'7d'} */ ('7d'),
     now: Date.now(),
     invariants: { sessionsChecked: {}, byInv: {}, total: 0, prevTotal: 0, mergeWithoutApproval: 0, prevMergeWithoutApproval: 0, violations: [] },
     guards: { rows: [], errors: 0, prev: { blocks: 0, injects: 0, errors: 0, neverFiring: 0 } },

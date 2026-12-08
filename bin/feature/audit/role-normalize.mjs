@@ -10,7 +10,7 @@ const ASSIGN_RE = /(?:^|[;\n|&]|&&|\|\|)\s*([A-Za-z_][A-Za-z0-9_]*)=("(?:\\.|[^"
 const VAR_REF_RE = /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g;
 
 /** @typedef {{ argv: string[], heredoc: string | null, op: string }} BashSegment */
-/** @typedef {{ name: string, args: Record<string, any>, exit: number | null, at: string | null, cwd: string | null, output?: string, afterTurn?: number }} NormalizedToolCall */
+/** @typedef {{ name: string, args: Record<string, any>, exit: number | null, at: string | null, cwd?: string | null, output?: string, afterTurn?: number }} NormalizedToolCall */
 /** @typedef {{ text: string, at: string | null, assistantPrompt?: string }} NormalizedOwnerTurn */
 /** @typedef {{ cli: string, role: string | null, sessionId: string, transcriptPath: string | null, toolCalls: NormalizedToolCall[], ownerTurns: NormalizedOwnerTurn[] }} NormalizedSession */
 
