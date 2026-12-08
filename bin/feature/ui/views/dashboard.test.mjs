@@ -38,9 +38,20 @@ const mkNode = (tag) => {
         c.clientWidth = 560;
         node.children.push(c);
       }
+      for (const m of node._html.matchAll(/data-run-kind="([^"]+)"/g)) {
+        const wrap = mkNode('div');
+        const st = mkNode('span');
+        st.className = 'needs-you-status';
+        const btn = mkNode('button');
+        btn.setAttribute('data-run-kind', m[1]);
+        wrap.append(st, btn);
+        btn.parentElement = wrap;
+        node.children.push(wrap);
+      }
     },
     classList: {
       /** @param {string} c */ add: (c) => { classes.add(c); node._cls = [...classes].join(' '); },
+      /** @param {string} c */ remove: (c) => { classes.delete(c); node._cls = [...classes].join(' '); },
       /** @param {string} c */ contains: (c) => classes.has(c),
     },
     /** @param {string} k @param {unknown} v */ setAttribute: (k, v) => attrs.set(k, String(v)),
@@ -80,6 +91,7 @@ const mkNode = (tag) => {
         else if (sel === 'button[role="switch"]' && n.tagName === 'BUTTON' && n.getAttribute?.('role') === 'switch') out.push(n);
         else if (sel === 'button[data-lens]' && n.tagName === 'BUTTON' && n.getAttribute?.('data-lens') != null) out.push(n);
         else if (sel === 'button[data-win]' && n.tagName === 'BUTTON' && n.getAttribute?.('data-win') != null) out.push(n);
+        else if (sel === 'button[data-run-kind]' && n.tagName === 'BUTTON' && n.getAttribute?.('data-run-kind') != null) out.push(n);
         else if (sel === 'a[data-topic]' && n.tagName === 'A' && n.getAttribute?.('data-topic') != null) out.push(n);
         for (const c of n.children || []) walk(c);
       };
@@ -104,9 +116,9 @@ byId.get('s').value = 'created';
 
 const { ui } = await import('../core/state.mjs');
 const { registerScreen } = await import('../core/dashboard-shell.mjs');
-const { dashItem, checkCard, contextCard, healthRow, dash, init, setDashRoute, getDashState, setLiveCostData, resetLiveCostData } = await import('./dashboard.mjs');
+const { dash, init, setDashRoute, getDashState, setLiveCostData, resetLiveCostData } = await import('./dashboard.mjs');
 
-test('dash renders stats, cards, sections, and triggers injected selectKindTab and input events', async () => {
+test('dash places Live/Audit on top of .mon-rail, window picker in .mon-head, and omits .mon-top and old stat cards', () => {
   ui.S = {
     bank: '/bank',
     curate: '1 uncurated log',
@@ -118,100 +130,65 @@ test('dash renders stats, cards, sections, and triggers injected selectKindTab a
     trash: [],
     kinds: ['knowledge', 'work'],
   };
-  ui.opened = new Set(['#open']);
   byId.get('pj').value = '';
-  byId.get('uc').checked = false;
-  byId.get('hd').checked = true;
-
-  /** @type {string[]} */
-  const events = [];
-  byId.get('uc').addEventListener('input', () => events.push('uc:input'));
-  byId.get('hd').addEventListener('input', () => events.push('hd:input'));
-
-  const checkPayload = {
-    bad: ['broken'],
-    warn: ['warn: large note'],
-    scope: 'p',
-    shared: { glossary: 10, protocol: 20, globalRules: 30, globalSkills: 40 },
-    sizes: [{ scope: 'p', rules: 50, index: 60, lines: 3, skills: 70, parts: { rules: 50, index: 0, skills: 70 }, session: 220 }],
-  };
-  const ctxPayload = {
-    switchable: ['rules', 'index', 'skills'],
-    off: ['index'],
-    subagent: { switchable: ['rules', 'skills'], off: ['skills'] },
-    shared: checkPayload.shared,
-  };
-
-  ui.api = async (path, method = 'GET') => {
-    events.push(`${method} ${path}`);
-    const data = path.startsWith('/api/check') ? checkPayload : ctxPayload;
-    return /** @type {Response} */ (/** @type {unknown} */ ({ ok: true, json: async () => data }));
-  };
-
-  init({ selectKindTab: (v) => events.push(`tab:${v}`) });
+  setDashRoute('live', 'overview');
   dash();
 
-  await new Promise((r) => setTimeout(r, 0));
   const root = byId.get('r').children[0];
   assert.ok(root.classList.contains('dash'));
   assert.ok(root.classList.contains('mon-shell'));
-  assert.equal(root.querySelector('.dash-notice')?.textContent, '1 uncurated log');
-  assert.equal(root.querySelector('.stat-uncurated')?.textContent, '1');
-  assert.equal(root.querySelector('.stat-open')?.textContent, '1');
-  assert.equal(root.querySelector('.stat-dead')?.textContent, '1');
+  assert.equal(root.querySelector('.mon-top'), null);
+  assert.equal(root.querySelector('.mchip'), null);
+  assert.equal(root.querySelector('.stat-uncurated'), null);
+  assert.equal(root.querySelector('.stat-open'), null);
+  assert.equal(root.querySelector('.stat-dead'), null);
+  assert.equal(root.querySelector('.needs-you'), null);
 
-  const cards = root.querySelectorAll('.dash-card');
-  cards[1].click();
-  assert.equal(byId.get('t').querySelector('.pin')?.open, true);
-  cards[0].click();
-  assert.equal(byId.get('uc').checked, true);
-  cards[2].click();
-  assert.equal(byId.get('hd').checked, false);
-
-  assert.ok(events.includes('tab:work'));
-  assert.ok(events.includes('uc:input'));
-  assert.ok(events.includes('tab:knowledge'));
-  assert.ok(events.includes('hd:input'));
-  assert.ok(events.includes('GET /api/check?scope='));
-  assert.ok(events.includes('GET /api/context'));
+  const rail = root.querySelector('.mon-rail');
+  assert.ok(rail);
+  assert.equal(rail.children[0]?.id, 'mon-lens');
+  const head = root.querySelector('.mon-head');
+  assert.ok(head);
+  assert.ok(head.querySelector('.seg'));
 });
 
-test('checkCard, contextCard, healthRow, and dashItem render check/context controls and item click', async () => {
-  const z = { scope: 'p', rules: 50, index: 60, lines: 2, skills: 70, parts: { rules: 50, index: 0, skills: 70 }, session: 46000 };
-  const c = { bad: [], warn: ['warn: high'], scope: 'p', shared: { glossary: 10, protocol: 20, globalRules: 30, globalSkills: 40 }, sizes: [z] };
-  /** @type {import('../core/dashboard.mjs').ContextData} */
-  const x = { switchable: ['rules', 'index', 'skills'], off: [], subagent: { switchable: ['rules', 'skills'], off: ['skills'] }, shared: c.shared };
-
-  const cc = checkCard(c, x, z, 'p');
-  assert.equal(cc.querySelector('.over')?.textContent, 'over by 1,000');
-
+test('dash wires Run now buttons in Needs-you panel to POST /api/run-bg and onRunStarted', async () => {
   /** @type {string[]} */
-  const apiCalls = [];
-  ui.api = async (path, method = 'POST') => {
-    apiCalls.push(`${method} ${path}`);
-    return /** @type {Response} */ (/** @type {unknown} */ ({ ok: true, json: async () => ({ ...x, off: ['rules'] }) }));
+  const calls = [];
+  /** @type {string[]} */
+  const started = [];
+  ui.api = async (path, method = 'GET') => {
+    calls.push(`${method} ${path}`);
+    return /** @type {Response} */ (/** @type {unknown} */ ({
+      ok: true,
+      text: async () => JSON.stringify({ started: true }),
+    }));
   };
-  /** @type {unknown[]} */
-  const changes = [];
-  const xc = contextCard(x, (nx) => { changes.push(nx); }, z, 'p');
-  const switches = xc.querySelectorAll('button[role="switch"]');
-  assert.equal(switches.length, 5);
-  await /** @type {any} */ (switches[0]).onclick();
-  assert.deepEqual(apiCalls, ['POST /api/context?name=rules&set=off']);
-  assert.equal(changes.length, 1);
-
-  const item = dashItem({ p: 'knowledge/p/n.md', dir: 'knowledge/p', summary: 'Note' });
-  assert.equal(item.getAttribute('aria-label'), 'knowledge/p/n.md');
-  assert.equal(item.querySelector('.dash-item-sum')?.textContent, 'Note');
-
-  ui.api = async (path) => /** @type {Response} */ (/** @type {unknown} */ ({
-    ok: true,
-    json: async () => (path.startsWith('/api/check') ? c : x),
+  ui.S = {
+    bank: '/bank',
+    files: [],
+    trash: [],
+    kinds: ['work'],
+    freshness: {
+      snapshot: { lastAt: null, periodMs: 86400_000, running: false },
+      curate: { lastAt: Date.now() - 1000, periodMs: 86400_000, running: false },
+    },
+  };
+  init({ onRunStarted: (k) => started.push(k) });
+  registerScreen('live', 'overview', () => ({
+    say: 'ok',
+    html: '<button data-run-kind="snapshot">Run now</button>',
   }));
-  byId.get('pj').value = 'p';
-  const hr = healthRow();
-  await new Promise((r) => setTimeout(r, 0));
-  assert.equal(hr.children.length, 2);
+  setDashRoute('live', 'overview');
+  dash();
+
+  const root = byId.get('r').children[0];
+  const btn = root.querySelectorAll('button[data-run-kind]')[0];
+  assert.ok(btn);
+  await btn.onclick();
+  assert.deepEqual(calls, ['POST /api/run-bg?kind=snapshot']);
+  assert.deepEqual(started, ['snapshot']);
+  assert.equal(btn.textContent, 'Started');
 });
 
 test('dashboard shell renders 8-topic rail, Live|Audit lens switch preserving topic, and lens-specific windows', () => {

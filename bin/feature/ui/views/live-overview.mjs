@@ -226,6 +226,7 @@ function renderLiveOverview({ state, drawQueue }) {
   const shaped = shapeLiveOverview({
     files: ui.S.files || [],
     freshness: ui.S.freshness || null,
+    curate: ui.S.curate || '',
     dirty: ui.S.dirty || 0,
     ahead: ui.S.ahead ?? null,
     overviewData: liveOverviewState.overviewData,
@@ -239,7 +240,9 @@ function renderLiveOverview({ state, drawQueue }) {
 
   const needsRows = shaped.needs.length
     ? shaped.needs.map((n) => (
-      `<a class="need" href="#live/${esc(n.to)}"><i class="sev ${esc(n.lv)}"></i><div style="min-width:0"><div>${stb(n.lv, n.lv)} <span class="k">${esc(n.kind)}</span></div><div class="m">${esc(n.msg)}</div></div><div class="age">${esc(hm(n.ageM))}<div class="agebar"><i style="width:${Math.min(100, (n.ageM / 60) * 100)}%"></i></div></div></a>`
+      n.runKind
+        ? `<div class="need need-run"><i class="sev ${esc(n.lv)}"></i><div style="min-width:0"><div>${stb(n.lv, n.lv)} <span class="k">${esc(n.kind)}</span></div><div class="m needs-you-text">${esc(n.msg)}</div><div class="needs-you-run-row"><code class="needs-you-cmd">${esc(n.command || '')}</code><span class="needs-you-status"></span><button type="button" class="btn btn-accent needs-you-run" data-run-kind="${esc(n.runKind)}">Run now</button></div></div><div class="age">${esc(hm(n.ageM))}<div class="agebar"><i style="width:${Math.min(100, (n.ageM / 60) * 100)}%"></i></div></div></div>`
+        : `<a class="need" href="#live/${esc(n.to)}"><i class="sev ${esc(n.lv)}"></i><div style="min-width:0"><div>${stb(n.lv, n.lv)} <span class="k">${esc(n.kind)}</span></div><div class="m">${esc(n.msg)}</div></div><div class="age">${esc(hm(n.ageM))}<div class="agebar"><i style="width:${Math.min(100, (n.ageM / 60) * 100)}%"></i></div></div></a>`
     )).join('')
     : '<div class="row"><span class="mute">Nothing needs you right now.</span></div>';
 

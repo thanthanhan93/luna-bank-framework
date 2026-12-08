@@ -40,12 +40,19 @@ body {
 #hdr {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 10px 20px;
+  gap: 10px;
+  padding: 10px 16px;
   border-bottom: 1px solid var(--border);
   background: var(--bg);
   flex-shrink: 0;
   min-height: 52px;
+}
+
+#hdr #pj {
+  margin-left: auto;
+  max-width: 200px;
+  min-width: 110px;
+  flex-shrink: 1;
 }
 
 nav.views {
@@ -83,7 +90,7 @@ nav.views button.on {
 }
 
 .status {
-  margin-left: auto;
+  margin-left: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -97,34 +104,17 @@ nav.views button.on {
   white-space: nowrap;
 }
 
-.status + .status {
-  margin-left: 0;
-}
-
-.status.freshness {
-  padding: 4px 12px;
-  font: inherit;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-}
-
-.status.freshness:hover {
-  border-color: var(--primary-border);
-  color: var(--text);
-}
-
-.status.freshness.stale {
+.status.stale {
   border-color: var(--warn-border);
   background: var(--warn-bg);
   color: var(--warn-text);
 }
 
-.status.freshness.stale .dot {
+.status.stale .dot {
   background: var(--state-parked);
 }
 
-.status.freshness.running .dot {
+.status.running .dot {
   background: var(--primary);
 }
 
