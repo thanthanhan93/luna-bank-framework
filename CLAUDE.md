@@ -1,7 +1,7 @@
 ## Always loaded
 
 Read now, at session start:
-- `@docs/policies/graphify.md`
+- `docs/policies/graphify.md`
 
 ## IMPORTANT Rules
 
