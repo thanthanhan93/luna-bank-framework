@@ -129,7 +129,7 @@ function renderLiveCurate({ state, drawQueue }) {
 
   const currentRunBody = cr.inFlight
     ? `${pipeHtml}<div class="bigline"><div><b>${esc(cr.elapsedText)}</b><span>elapsed (${esc(cr.inFlight.project || 'curate')})</span></div><div><b>${esc(cr.runCostText)}</b><span>this run</span></div><div><b>${esc(cr.spendText)}</b><span>curate ${esc(win)}</span></div></div>`
-    : `${pipeHtml}<div class="row"><span class="mute">No run in flight.${cr.lastRun ? ` Last run: ${cr.lastRun.run} (${cr.lastRun.state}, ${fmtElapsed(cr.lastRun.durationMs)}, ${F.usd(cr.lastRun.costUsd)}).` : ''}</span></div>`;
+    : `${pipeHtml}<div class="row"><span class="mute" style="white-space:normal;overflow-wrap:anywhere">No run in flight.${cr.lastRun ? ` Last run: ${cr.lastRun.run} (${cr.lastRun.state}, ${fmtElapsed(cr.lastRun.durationMs)}, ${F.usd(cr.lastRun.costUsd)}).` : ''}</span></div>`;
 
   const currentRunPanel = panel({
     id: 'live-curate-run',
