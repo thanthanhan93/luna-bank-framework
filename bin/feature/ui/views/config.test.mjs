@@ -92,7 +92,7 @@ test('checkCard, contextCard, healthRow, and configView render both cards, Dead 
   const cc = checkCard(c, x, z, 'p');
   assert.equal(cc.querySelector('.over')?.textContent, 'over by 1,000');
   const kvs = cc.querySelectorAll('.kv');
-  const deadKv = kvs.find((/** @type {any} */ k) => k.children[0]?.textContent === 'Dead knowledge');
+  const deadKv = Array.from(kvs).find((/** @type {any} */ k) => k.children[0]?.textContent === 'Dead knowledge');
   assert.ok(deadKv);
   assert.equal(deadKv.children[1]?.textContent, '1');
 

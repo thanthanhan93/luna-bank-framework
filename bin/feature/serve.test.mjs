@@ -4113,7 +4113,7 @@ test('ui: header #pj filters views, #l auto-collapses on dash/config, and #confi
 
     const cfgBtn = dom.document.getElementById('views')?.querySelector('button[data-view="config"]');
     assert.ok(cfgBtn);
-    cfgBtn.onclick?.();
+    cfgBtn.onclick?.(/** @type {any} */ ({}));
     await dom.settled();
     assert.equal(dom.location.hash, '#config');
     assert.ok(side?.classList.contains('collapsed'), '#l collapsed on Config');
@@ -4122,7 +4122,7 @@ test('ui: header #pj filters views, #l auto-collapses on dash/config, and #confi
     assert.equal(cards.length, 2);
     const sw = dom.document.getElementById('r')?.querySelector('button[role="switch"]');
     assert.ok(sw);
-    await sw.onclick?.();
+    await sw.onclick?.(/** @type {any} */ ({}));
     await dom.settled();
     const ctxAfter = await (await fetch(`${base}/api/context`)).json();
     assert.ok(ctxAfter.off.includes('rules'));
