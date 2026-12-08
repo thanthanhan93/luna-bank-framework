@@ -56,8 +56,8 @@ export const AUDIT_KPIS = {
     { label: 'Tool errors / session', measureId: 'tool-errors-per-session', agg: 'mean', good: 'down', unit: 'n' },
     { label: 'Role-map misses', measureId: 'role-map-misses-per-week', agg: 'sum', good: 'down', unit: 'n' },
     { label: 'Adapter fix rate', measureId: 'adapter-fix-commit-rate', agg: 'mean', good: 'down', unit: 'pct' },
-    { label: 'Failing tests', measureId: 'failing-tests-per-week', agg: 'sum', good: 'down', unit: 'n', gap: 'G10' },
-    { label: 'Flaky tests', measureId: 'flaky-tests-per-week', agg: 'sum', good: 'down', unit: 'n', gap: 'G10' },
+    { label: 'Failing tests', measureId: 'failing-tests-per-week', agg: 'sum', good: 'down', unit: 'n' },
+    { label: 'Flaky tests', measureId: 'flaky-tests-per-week', agg: 'sum', good: 'down', unit: 'n' },
   ],
   bank: [
     { label: 'Session-start context', measureId: 'session-start-chars', agg: 'max', aggMode: 'max-suffix', good: 'down', unit: 'n' },

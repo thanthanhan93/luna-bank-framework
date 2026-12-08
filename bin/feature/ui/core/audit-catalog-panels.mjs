@@ -413,7 +413,6 @@ export const AUDIT_PANELS = [
     good: 'down',
     agg: 'sum',
     unit: 'n',
-    gap: 'G10',
   },
   {
     id: 'a-flaky',
@@ -427,7 +426,6 @@ export const AUDIT_PANELS = [
     good: 'down',
     agg: 'sum',
     unit: 'n',
-    gap: 'G10',
   },
   ...AUDIT_PANELS_MORE,
 ];

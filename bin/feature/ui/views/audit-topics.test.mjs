@@ -35,6 +35,8 @@ test('audit/workers, audit/cost, audit/rules, and audit/reliability screens rend
     { id: 'tool-errors-per-session', period: '2026-W48', value: 0.4, n: 10 },
     { id: 'role-map-misses-per-week', period: '2026-W48', value: 5, n: 5 },
     { id: 'adapter-fix-commit-rate', period: '2026-W48', value: 0.1, n: 10 },
+    { id: 'failing-tests-per-week', period: '2026-W48', value: 2, n: 6, unit: 'tests' },
+    { id: 'flaky-tests-per-week', period: '2026-W48', value: 1, n: 6, unit: 'tests' },
   ];
 
   try {
@@ -75,12 +77,18 @@ test('audit/workers, audit/cost, audit/rules, and audit/reliability screens rend
     assert.match(ruOut.html, /p-a-guards/);
 
     state.topic = 'reliability';
-    const reOut = getScreen('audit', 'reliability')?.({ state, drawQueue: [] });
+    const reQueue = /** @type {any[]} */ ([]);
+    const reOut = getScreen('audit', 'reliability')?.({ state, drawQueue: reQueue });
     assert.ok(reOut);
     assert.match(reOut.html, /p-a-tool/);
     assert.match(reOut.html, /p-a-lat/);
     assert.doesNotMatch(reOut.html, /needs G9/);
-    assert.match(reOut.html, /needs G10/);
+    assert.doesNotMatch(reOut.html, /needs G10/);
+    assert.match(reOut.html, /p-a-failtest/);
+    assert.match(reOut.html, /p-a-flaky/);
+    assert.doesNotMatch(reOut.html, /Collector needed/);
+    assert.ok(reQueue.some((d) => d.id === 'a-failtest' && typeof d.draw === 'function'));
+    assert.ok(reQueue.some((d) => d.id === 'a-flaky' && typeof d.draw === 'function'));
   } finally {
     resetAuditMeasuresData();
     resetAuditRulesData();
