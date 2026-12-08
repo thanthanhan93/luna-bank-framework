@@ -404,7 +404,7 @@ Per `prompts/commands/lead/SKILL.md`, `/lead` adds three things to `poteto-mode`
 | `no-comments`, `/thermos` | In-session subagents | Always stays in-session Claude (`prompts/pstack/orca.md`) |
 | `investigation` (code trace) | In-session subagent on current CLI | `researcher` (`prompts/agents/researcher.md`, `judgment and prose` → `agy` Orca worker under `cheap`) |
 | `arena` | In-session `arena` subagents | Runs on session's CLI (`claude`) via `arena` subagents (no `Presets` column in `dispatch.md`) |
-| Mechanical follow-ups (e.g. rerun checks) | Handled in-session or via subagent | Fresh `agy` Orca worker (`feature, refactoring` row); never `orca orchestration send` on Claude dispatches |
+| Mechanical follow-ups (e.g. rerun checks) | Handled in-session or via subagent | Fresh Orca worker on the preset implementer CLI (`feature, refactoring` row); never `orca orchestration send` on Claude dispatches |
 | `opening-a-pr` / `shipping` | Commit, rebase (or merge under `bank.md`), open PR, land when approved | Lead merges `origin/<default-branch>` (no rebase), opens PR, logs session, sends `worker_done`; never merges |
 
 ### Repo roles vs pstack agents (`prompts/agents/`)

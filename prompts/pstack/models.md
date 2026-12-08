@@ -31,7 +31,7 @@ Cell `-` omits the line from that CLI's sheet.
 | reviewer | opus | jet-executor/glm-5p3 | gemini-4-neon |
 | dumbee | sonnet | jet-executor/glm-5p3-flash | gemini-4-hydrogen |
 | explore | sonnet | jet-executor/glm-5p3-flash | gemini-4-hydrogen |
-| claude lead | role-lead | jet-planner/glm-5p3-flash | - |
+| lead | role-lead | jet-planner/glm-5p3-flash | - |
 | escalation | opus | jet-planner/ember-1 | gemini-4-argon |
 | default effort | medium | - | medium |
 | session hook | on | on | on |

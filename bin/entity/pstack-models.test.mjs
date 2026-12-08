@@ -38,7 +38,7 @@ const FIXTURE_MODELS = [
   '| feature, refactoring | m-c-fast | m-o-fast | m-a-fast |',
   '| arena runners | m-c-strong, m-c-fast | m-o-strong, m-o-fast | m-a-strong, m-a-fast |',
   '| reviewer | m-c-strong | m-o-strong | m-a-strong |',
-  '| claude lead | role-lead | - | - |',
+  '| lead | role-lead | - | - |',
   '| escalation | - | - | m-a-esc |',
   '| default effort | medium | - | medium |',
   '| session hook | on | on | on |',
@@ -94,9 +94,9 @@ test('renderSheet renders expected header, generated line, role rows, and tail s
   assert.match(claude, /^feature, refactoring: m-c-fast$/m);
   assert.match(claude, /^arena runners: m-c-strong, m-c-fast$/m);
   assert.match(claude, /^reviewer: m-c-strong$/m);
-  assert.match(claude, /^claude lead: role-lead$/m);
+  assert.match(claude, /^lead: role-lead$/m);
   assert.doesNotMatch(claude, /^escalation:/m);
-  assert.match(claude, /\nreviewer: m-c-strong\nclaude lead: role-lead\n\ndefault effort: medium\nsession hook: on\n$/);
+  assert.match(claude, /\nreviewer: m-c-strong\nlead: role-lead\n\ndefault effort: medium\nsession hook: on\n$/);
 
   const opencode = renderSheet(parsed, 'opencode');
   assert.ok(opencode.endsWith('\n'));
