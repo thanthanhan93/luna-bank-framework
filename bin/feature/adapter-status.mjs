@@ -44,7 +44,10 @@ const EXPECTED_TRACES = {
 };
 
 const CORE_EVENTS = new Set(['UserPromptSubmit', 'PreToolUse', 'PostToolUse']);
-const MAX_RECENT_ERRORS = 50;
+export const MAX_RECENT_ERRORS = 50;
+
+/** @param {{ guard?: string, kind?: string, cli?: string }} r */
+export const isAdapterErrorSignal = (r) => Boolean(r.cli && CLIS.includes(r.cli) && r.guard === '-' && r.kind === 'error');
 
 /** @param {string} a @param {string} b */
 const newer = (a, b) => (!a ? b : !b ? a : a > b ? a : b);
@@ -83,7 +86,7 @@ function collectSignals(bank) {
 
   for (const r of signals) {
     if (!r.cli || !CLIS.includes(r.cli) || r.kind === 'latency') continue;
-    if (r.guard === '-' && r.kind === 'error') {
+    if (isAdapterErrorSignal(r)) {
       byCli[r.cli]++;
       recent.push({
         ts: r.ts,

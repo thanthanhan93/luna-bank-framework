@@ -44,7 +44,7 @@ export const ORCA_CLASS_COLORS = Object.fromEntries(
 );
 
 const DAY_MS = 86400000;
-const WIN_DAYS = /** @type {Record<LiveWindow, number>} */ ({
+export const LIVE_WIN_DAYS = /** @type {Record<LiveWindow, number>} */ ({
   today: 1,
   '7d': 7,
   '2w': 14,
@@ -73,8 +73,8 @@ export function isoWeek(d = new Date()) {
  * @param {number} now
  * @returns {number}
  */
-function windowStartMs(win, now) {
-  const days = WIN_DAYS[/** @type {LiveWindow} */ (win)] ?? 1;
+export function windowStartMs(win, now) {
+  const days = LIVE_WIN_DAYS[/** @type {LiveWindow} */ (win)] ?? 1;
   const base = new Date(now);
   base.setHours(0, 0, 0, 0);
   return base.getTime() - (days - 1) * DAY_MS;

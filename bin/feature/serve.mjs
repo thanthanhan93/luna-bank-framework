@@ -606,6 +606,10 @@ const server = createServer(async (req, res) => {
         const { hookLatencyLive } = await import('./hook-latency-live.mjs');
         return send(200, JSON.stringify(hookLatencyLive({ bank: BANK, win: q('win') ?? 'today' })), 'application/json');
       }
+      case 'GET /api/error-kinds': {
+        const { liveErrorKinds } = await import('./live-error-kinds.mjs');
+        return send(200, JSON.stringify(liveErrorKinds({ bank: BANK, win: q('win') ?? 'today' })), 'application/json');
+      }
       case 'GET /api/orca-errors': {
         const { default: collector } = await import('./audit/collect/orca-dispatch-error.mjs');
         const rows = (await collector.collect({ bank: BANK })).sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts));

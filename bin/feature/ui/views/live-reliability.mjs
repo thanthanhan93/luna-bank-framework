@@ -12,12 +12,13 @@ import { ORCA_ERROR_CLASSES, ORCA_CLASS_LABELS, shapeLiveOrcaErrors } from '../c
 /** @typedef {{ clis: string[], events: string[], matrix: Record<string, Record<string, MatrixCell>>, errors: { byCli: Record<string, number>, total: number, recent: AdapterError[] } }} AdapterPayload */
 /** @typedef {import('../core/orca-errors.mjs').OrcaErrorsPayload} OrcaErrorsPayload */
 /** @typedef {import('../core/hook-latency.mjs').HookLatencyPayload} HookLatencyPayload */
+/** @typedef {{ win: string, tool: { total: number, byCli: Record<string, number>, recent: Array<{ ts: string, cli: string, tool: string, error: string }> }, adapter: { total: number, byCli: Record<string, number>, recent: Array<{ ts: string, cli: string, event: string, detail: string }> } }} ErrorKindsPayload */
 /** @typedef {import('../core/dashboard-shell.mjs').DashShellState} DashShellState */
 /** @typedef {import('../core/charts.mjs').PanelSpec} PanelSpec */
 
 const MATRIX_HELP = 'see when an adapter change silences a hook on claude, opencode or agy, and whether its expected traces (guard signal, ledger row, stub) landed. Grain: State.';
 const ERRORS_HELP = 'spot adapter exceptions per CLI so a broken adapter change shows at once. Grain: Event.';
-const ERRKIND_HELP = 'see which error kind and Orca failure class is spiking in this window, then read the latest messages below. Dashed kinds need a collector. Grain: Event.';
+const ERRKIND_HELP = 'see which error kind and Orca failure class is spiking in this window, then read the latest messages below. Dashed kinds are not collected yet. Grain: Event.';
 const HOOKLAT_HELP = 'see which hook slows every session down; the bar runs from p50 to p95 on a log scale, the dot is p50 and the hollow dot is p95. Grain: Rollup by window.';
 const STATUS_WORD = /** @type {Record<string, string>} */ ({ ok: 'fresh', watch: 'late (>24h)', act: 'silent', gh: 'no trace', na: 'n/a' });
 const EMPTY_CELL = /** @type {MatrixCell} */ ({ status: 'gh', lastTs: '', expected: [], landed: {} });
@@ -28,6 +29,8 @@ let adapterState = { loaded: false, data: null, loading: false, error: null };
 let orcaErrorsState = { loaded: false, data: null, loading: false, error: null };
 /** @type {{ win: string | null, data: HookLatencyPayload | null, loading: boolean, error: string | null }} */
 let hookLatState = { win: null, data: null, loading: false, error: null };
+/** @type {{ win: string | null, data: ErrorKindsPayload | null, loading: boolean, error: string | null }} */
+let errKindsState = { win: null, data: null, loading: false, error: null };
 /** @type {() => void} */
 let onDataReady = () => {};
 
@@ -64,6 +67,18 @@ export function setLiveHookLatencyData(data, win = 'today') {
 
 export function resetLiveHookLatencyData() {
   hookLatState = { win: null, data: null, loading: false, error: null };
+}
+
+/**
+ * @param {ErrorKindsPayload | null} data
+ * @param {string} win
+ */
+export function setLiveErrorKindsData(data, win = 'today') {
+  errKindsState = { win, data, loading: false, error: null };
+}
+
+export function resetLiveErrorKindsData() {
+  errKindsState = { win: null, data: null, loading: false, error: null };
 }
 
 /** @param {string} cli */
@@ -115,6 +130,8 @@ function errorsHtml(d) {
   return `<div class="err-cli-counts">${pills}</div>${list}`;
 }
 
+const COLLECTED_KINDS = new Set(['orca', 'tool', 'adapter']);
+
 /**
  * @param {DashShellState['win']} win
  * @param {PanelSpec[]} queue
@@ -134,17 +151,23 @@ function errorsKindPanel(win, queue, lens) {
   }
 
   const shaped = shapeLiveOrcaErrors(orcaErrorsState.data, win);
-  const maxCount = Math.max(1, ...ORCA_ERROR_CLASSES.map((c) => shaped.byClass[c] ?? 0));
-  const orcaRows = ORCA_ERROR_CLASSES.map((cls) => ({
-    l: ORCA_CLASS_LABELS[cls] || cls,
-    v: shaped.byClass[cls] ?? 0,
-    c: EKC.orca,
-    pre: `${ekBadge('orca')} `,
-    tip: `Orca error · ${ORCA_CLASS_LABELS[cls] || cls}: ${F.n(shaped.byClass[cls] ?? 0)}`,
-  }));
-  const orcaBarsHtml = hbars(orcaRows, { f: F.n, max: maxCount, lw: 230, vw: 56 });
+  const toolTotal = errKindsState.data?.tool?.total ?? 0;
+  const adapterTotal = errKindsState.data?.adapter?.total ?? 0;
+  const maxCount = Math.max(1, toolTotal, adapterTotal, ...ORCA_ERROR_CLASSES.map((c) => shaped.byClass[c] ?? 0));
+  const barRows = [
+    { l: '', v: toolTotal, c: EKC.tool, pre: `${ekBadge('tool')} `, tip: `Tool error: ${F.n(toolTotal)}` },
+    ...ORCA_ERROR_CLASSES.map((cls) => ({
+      l: ORCA_CLASS_LABELS[cls] || cls,
+      v: shaped.byClass[cls] ?? 0,
+      c: EKC.orca,
+      pre: `${ekBadge('orca')} `,
+      tip: `Orca error · ${ORCA_CLASS_LABELS[cls] || cls}: ${F.n(shaped.byClass[cls] ?? 0)}`,
+    })),
+    { l: '', v: adapterTotal, c: EKC.adapter, pre: `${ekBadge('adapter')} `, tip: `Adapter error: ${F.n(adapterTotal)}` },
+  ];
+  const barsHtml = hbars(barRows, { f: F.n, max: maxCount, lw: 230, vw: 56 });
 
-  const placeholderRows = EKINDS.filter(([k]) => k !== 'orca').map(([k, label, gap]) => (
+  const placeholderRows = EKINDS.filter(([k]) => !COLLECTED_KINDS.has(k)).map(([k, label, gap]) => (
     `<div class="row ghost" data-tip="${esc(label + (gap ? ' (needs ' + gap + ')' : ' (no collector)'))}"><span style="width:230px;flex:none" class="grow">${ekBadge(k)}</span><span style="flex:1;height:10px;position:relative;border-radius:4px;border:1px dashed var(--ghost)"></span><span style="width:56px;text-align:right" class="mute">–</span>${gap ? gapTag(gap) : ''}</div>`
   )).join('');
 
@@ -167,11 +190,13 @@ function errorsKindPanel(win, queue, lens) {
     span: 12,
     help: ERRKIND_HELP,
     leg: ekLegend(),
-    html: `${orcaBarsHtml}${placeholderRows}<div style="margin-top:8px">${listHtml}</div>`,
+    html: `${barsHtml}${placeholderRows}<div style="margin-top:8px">${listHtml}</div>`,
     table: () => [
       ['Kind', 'Class / Status', 'Count', 'Gap'],
+      ['Tool error', 'all', F.n(toolTotal), '–'],
       ...ORCA_ERROR_CLASSES.map((cls) => ['Orca error', ORCA_CLASS_LABELS[cls] || cls, F.n(shaped.byClass[cls] ?? 0), '–']),
-      ...EKINDS.filter(([k]) => k !== 'orca').map(([, label, gap]) => [label, 'uncollected', '–', gap ? `needs ${gap}` : '–']),
+      ['Adapter error', 'all', F.n(adapterTotal), '–'],
+      ...EKINDS.filter(([k]) => !COLLECTED_KINDS.has(k)).map(([, label, gap]) => [label, 'uncollected', '–', gap ? `needs ${gap}` : '–']),
     ],
   }, queue, { lens });
 }
@@ -261,6 +286,22 @@ function renderLiveReliability({ state, drawQueue }) {
       })
       .catch(() => {
         hookLatState = { win, data: null, loading: false, error: 'Failed to load hook latency.' };
+      })
+      .finally(() => {
+        refreshRenderedScreen(state);
+        onDataReady();
+      });
+  }
+
+  if (errKindsState.win !== win && !errKindsState.loading) {
+    errKindsState = { win, data: null, loading: true, error: null };
+    ui.api(`/api/error-kinds?win=${encodeURIComponent(win)}`)
+      .then(async (res) => {
+        if (!res?.ok) throw new Error('status ' + (res?.status || 'error'));
+        errKindsState = { win, data: /** @type {ErrorKindsPayload} */ (await res.json()), loading: false, error: null };
+      })
+      .catch(() => {
+        errKindsState = { win, data: null, loading: false, error: 'Failed to load error kinds.' };
       })
       .finally(() => {
         refreshRenderedScreen(state);
