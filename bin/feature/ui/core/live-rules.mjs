@@ -1,5 +1,5 @@
 // Pure shaper for Live Rules screen: invariant grid, violation feed, guard fire rates, and finding kinds. Used by: bin/feature/ui/views/live-rules.mjs.
-import { FKINDS } from './charts.mjs';
+import { FKINDS, ROLES } from './charts.mjs';
 
 /**
  * @typedef {{
@@ -75,6 +75,52 @@ export const INVARIANT_MEANINGS = {
   B7: 'Tags comments --by brainstormer',
 };
 
+/** @param {LiveRulesPayload['graphify'] | undefined} graphify */
+function shapeGraphify(graphify) {
+  const g = graphify ?? null;
+  const rows = (g?.roles || [])
+    .map((r) => {
+      const sum = r.graphify + r.grep;
+      return {
+        role: r.role,
+        graphify: r.graphify,
+        grep: r.grep,
+        share: sum > 0 ? r.graphify / sum : null,
+      };
+    })
+    .sort((a, b) => {
+      const ia = ROLES.indexOf(a.role);
+      const ib = ROLES.indexOf(b.role);
+      if (ia >= 0 && ib >= 0) return ia - ib;
+      if (ia >= 0) return -1;
+      if (ib >= 0) return 1;
+      return (b.graphify + b.grep) - (a.graphify + a.grep) || a.role.localeCompare(b.role);
+    });
+  const totalGraphify = g?.total?.graphify ?? 0;
+  const totalGrep = g?.total?.grep ?? 0;
+  const curSum = totalGraphify + totalGrep;
+  const prevGraphify = g?.prev?.graphify ?? 0;
+  const prevGrep = g?.prev?.grep ?? 0;
+  const prevSum = prevGraphify + prevGrep;
+  const blocksTotal = g?.blocks?.total ?? 0;
+  const blocksFollowed = g?.blocks?.followed ?? 0;
+  const prevBlocks = g?.prev?.blocks ?? 0;
+  const prevFollowed = g?.prev?.followed ?? 0;
+  return {
+    rows,
+    kpis: {
+      graphifyShare: curSum > 0 ? totalGraphify / curSum : null,
+      prevGraphifyShare: g && prevSum > 0 ? prevGraphify / prevSum : null,
+      blockedUsed: blocksTotal > 0 ? blocksFollowed / blocksTotal : null,
+      prevBlockedUsed: g && prevBlocks > 0 ? prevFollowed / prevBlocks : null,
+      followed: blocksFollowed,
+      total: blocksTotal,
+    },
+    skippedOpencode: g?.skipped?.opencode ?? 0,
+    empty: curSum + blocksTotal === 0,
+  };
+}
+
 /** @param {LiveRulesPayload | null} data @param {number} [now] */
 export function shapeLiveRules(data, now = Date.now()) {
   const refNow = data?.now || now;
@@ -138,6 +184,7 @@ export function shapeLiveRules(data, now = Date.now()) {
     findingCounts,
     findingsTotal,
     reviewCount: findings?.reviews ?? 0,
+    graphify: shapeGraphify(data?.graphify),
     say,
   };
 }
