@@ -149,7 +149,6 @@ function renderLiveBank({ state, drawQueue }) {
     stateDirty: ui.S.dirty || 0,
     stateAhead: ui.S.ahead ?? null,
     pjv,
-    now,
   });
 
   const kpis = kpiStrip([

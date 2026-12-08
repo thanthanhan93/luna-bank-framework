@@ -67,7 +67,6 @@ function pickContextSize(checkData, pjv) {
  *   stateDirty?: number,
  *   stateAhead?: number | null,
  *   pjv?: string,
- *   now?: number,
  * }} [input]
  */
 export function shapeLiveBank({
@@ -76,7 +75,6 @@ export function shapeLiveBank({
   stateDirty = 0,
   stateAhead = null,
   pjv = '',
-  now = Date.now(),
 } = {}) {
   const sync = apiData?.sync || {
     ahead: stateAhead,

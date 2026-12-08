@@ -67,7 +67,7 @@ test('readLiveRules aggregates window-filtered guard signals, role invariants, a
       messages: [],
     });
 
-    const out = readLiveRules({ bank, win: 'today', now, mapSessions, normalize });
+    const out = readLiveRules({ bank, win: 'today', now, mapSessions, normalize: /** @type {any} */ (normalize) });
     assert.equal(out.win, 'today');
 
     const gBlock = out.guards.rows.find((g) => g.id === 'g-block');

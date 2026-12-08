@@ -74,6 +74,7 @@ function readLeftovers(bank, projs) {
   const doneDays = cfg('windows.backlog_done_days');
 
   for (const p of projs) {
+    /** @type {ReturnType<typeof items>} */
     let all = [];
     try { all = items(p); } catch { all = []; }
     for (const x of all) {

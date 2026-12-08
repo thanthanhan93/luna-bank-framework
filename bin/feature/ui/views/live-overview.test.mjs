@@ -45,7 +45,7 @@ const {
   setLiveOverviewRefresh,
 } = await import('./live-overview.mjs');
 
-const liveState = (win = /** @type {const} */ ('today')) => ({ ...createShellState(), lens: /** @type {const} */ ('live'), topic: 'overview', win });
+const liveState = (win = /** @type {import('../core/dashboard-shell.mjs').LiveWindow} */ ('today')) => ({ ...createShellState(), lens: /** @type {const} */ ('live'), topic: 'overview', win });
 
 test('live overview screen renders needs-you, since-you-last-looked, who-worked-when, and each-area panels', () => {
   resetLiveOverviewData();

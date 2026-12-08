@@ -20,7 +20,7 @@ export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now() }
     const itemKeyById = new Map();
     if (bank === BANK) {
       for (const x of items(p)) itemKeyById.set(x.id, x.key || x.id);
-      for (const d of doneItems(p, Infinity)) itemKeyById.set(d.id, d.key || d.id);
+      for (const d of doneItems(p, Infinity)) itemKeyById.set(d.id, /** @type {{ key?: string }} */ (d).key || d.id);
     }
 
     const rows = readActions({ project: p, since: '62d', bank, now: new Date(now) });

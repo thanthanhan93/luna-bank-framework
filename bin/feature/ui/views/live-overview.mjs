@@ -302,7 +302,7 @@ function renderLiveOverview({ state, drawQueue }) {
     t: 'Who worked when',
     span: 12,
     help: 'see how busy each CLI was across the window and where merges, violations and errors landed; flat lanes mean a CLI went quiet. Grain: Rollup by window.',
-    leg: legend([...CLIS.map((cli) => [`${cli} sessions`, cliC(cli)]), ['merged', 'var(--good)'], ['violations', 'var(--warn)'], ['errors', 'var(--crit)']]),
+    leg: legend(/** @type {Array<[string, string]>} */ ([...CLIS.map((cli) => [`${cli} sessions`, cliC(cli)]), ['merged', 'var(--good)'], ['violations', 'var(--warn)'], ['errors', 'var(--crit)']])),
     draw: (w) => drawRiver(w, shaped.river, shaped.since, win),
     table: () => [
       ['Bucket', ...CLIS.map((cli) => `${cli} sessions`), ...shaped.river.ev.map((e) => e.label)],

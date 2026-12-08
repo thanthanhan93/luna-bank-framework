@@ -354,56 +354,29 @@ function defaultShellScreen(state, drawQueue) {
   return { say: `${topicRow[1]} shell ready (${lensTag}).`, html: kpis + pHtml };
 }
 
-setLiveCostRefresh(() => {
-  if (shellState.lens === 'live' && shellState.topic === 'cost' && ui.$('r')) dash();
-});
-
-setLiveReliabilityRefresh(() => {
-  if (shellState.lens === 'live' && shellState.topic === 'reliability' && ui.$('r')) dash();
-});
-
-setAuditReliabilityRefresh(() => {
-  if (shellState.lens === 'audit' && shellState.topic === 'reliability' && ui.$('r')) dash();
-});
-
-setAuditRulesRefresh(() => {
-  if (shellState.lens === 'audit' && shellState.topic === 'rules' && ui.$('r')) dash();
-});
-
-setLiveTasksRefresh(() => {
-  if (shellState.lens === 'live' && shellState.topic === 'tasks' && ui.$('r')) dash();
-});
-
-setLiveWorkersRefresh(() => {
-  if (shellState.lens === 'live' && shellState.topic === 'workers' && ui.$('r')) dash();
-});
-
-setLiveQuotaRefresh(() => {
-  if (shellState.lens === 'live' && shellState.topic === 'workers' && ui.$('r')) dash();
-});
-
-setLiveOverviewRefresh(() => {
-  if (shellState.lens === 'live' && shellState.topic === 'overview' && ui.$('r')) dash();
-});
-
-setLiveRulesRefresh(() => {
-  if (shellState.lens === 'live' && shellState.topic === 'rules' && ui.$('r')) dash();
-});
-
-setLiveBankRefresh(() => {
-  if (shellState.lens === 'live' && shellState.topic === 'bank' && ui.$('r')) dash();
-});
-
-setLiveCurateRefresh(() => {
-  if (shellState.lens === 'live' && shellState.topic === 'curate' && ui.$('r')) dash();
-});
+/** @type {Array<[(fn: () => void) => void, string, string]>} */
+const TOPIC_REFRESH = [
+  [setLiveCostRefresh, 'live', 'cost'],
+  [setLiveReliabilityRefresh, 'live', 'reliability'],
+  [setAuditReliabilityRefresh, 'audit', 'reliability'],
+  [setAuditRulesRefresh, 'audit', 'rules'],
+  [setLiveTasksRefresh, 'live', 'tasks'],
+  [setLiveWorkersRefresh, 'live', 'workers'],
+  [setLiveQuotaRefresh, 'live', 'workers'],
+  [setLiveOverviewRefresh, 'live', 'overview'],
+  [setLiveRulesRefresh, 'live', 'rules'],
+  [setLiveBankRefresh, 'live', 'bank'],
+  [setLiveCurateRefresh, 'live', 'curate'],
+  [setAuditCurateRefresh, 'audit', 'curate'],
+];
+for (const [setRefresh, lens, topic] of TOPIC_REFRESH) {
+  setRefresh(() => {
+    if (shellState.lens === lens && shellState.topic === topic && ui.$('r')) dash();
+  });
+}
 
 setAuditMeasuresRefresh(() => {
   if (shellState.lens === 'audit' && ui.$('r')) dash();
-});
-
-setAuditCurateRefresh(() => {
-  if (shellState.lens === 'audit' && shellState.topic === 'curate' && ui.$('r')) dash();
 });
 
 export { setLiveCostData, resetLiveCostData, setAuditRulesData, resetAuditRulesData, setAuditMeasuresData, resetAuditMeasuresData, setAuditCurateData, resetAuditCurateData };

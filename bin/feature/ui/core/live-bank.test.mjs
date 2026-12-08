@@ -5,7 +5,6 @@ import { shapeLiveBank } from './live-bank.mjs';
 test('shapeLiveBank computes sync, project-filtered leftovers sorted by severity, context size, and stub counts', () => {
   const now = Date.parse('2026-12-08T12:00:00.000Z');
   const shaped = shapeLiveBank({
-    now,
     pjv: 'alpha',
     apiData: {
       win: '7d',

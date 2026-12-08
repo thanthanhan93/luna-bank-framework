@@ -107,7 +107,7 @@ test('live bank screen fetches /api/live-bank and /api/check when window changes
   const origApi = ui.api;
   let refreshed = 0;
   setLiveBankRefresh(() => { refreshed++; });
-  ui.api = /** @type {any} */ (async (path) => {
+  ui.api = /** @type {any} */ (async (/** @type {string} */ path) => {
     calls.push(path);
     const data = path.startsWith('/api/check')
       ? { bad: [], warn: [], scope: 'global', shared: { glossary: 0, protocol: 0, globalRules: 0, globalSkills: 0 }, sizes: [] }

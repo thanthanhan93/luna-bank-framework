@@ -293,13 +293,13 @@ function buildAreas({ b, river, ledgerRows, guardSignals, orcaErrors, curateRuns
       : 'no runs in window';
 
   return [
-    { id: 'tasks', name: 'Tasks', cur: curMerges, prev: prevMerges, good: /** @type {const} */ ('up'), unit: 'items done', fmt: /** @type {const} */ ('n'), st: /** @type {const} */ (taskSt), sparkVals: river.ev[0].v, worst: taskWorst },
-    { id: 'workers', name: 'Workers', cur: curSessions, prev: prevSessions, good: /** @type {const} */ ('flat'), unit: 'sessions', fmt: /** @type {const} */ ('n'), st: /** @type {const} */ (workerSt), sparkVals: workerSpark, worst: workerWorst },
-    { id: 'cost', name: 'Cost', cur: costAgg ? costAgg.totalUsd : null, prev: null, good: /** @type {const} */ ('down'), unit: 'USD', fmt: /** @type {const} */ ('usd'), st: /** @type {const} */ (costSt), sparkVals: costAgg ? costAgg.series.values : [0, 0], worst: costWorst },
-    { id: 'rules', name: 'Rules', cur: curViol, prev: prevViol, good: /** @type {const} */ ('down'), unit: 'violations', fmt: /** @type {const} */ ('n'), st: /** @type {const} */ (rulesSt), sparkVals: river.ev[1].v, worst: rulesWorst },
-    { id: 'reliability', name: 'Reliability', cur: curErr, prev: prevErr, good: /** @type {const} */ ('down'), unit: 'errors', fmt: /** @type {const} */ ('n'), st: /** @type {const} */ (relSt), sparkVals: river.ev[2].v, worst: relWorst },
-    { id: 'bank', name: 'Bank', cur: ahead ?? 0, prev: null, good: /** @type {const} */ ('down'), unit: 'commits ahead', fmt: /** @type {const} */ ('n'), st: /** @type {const} */ (bankSt), sparkVals: [0, dirty, ahead ?? 0], worst: bankWorst },
-    { id: 'curate', name: 'Curate', cur: curCurateUsd, prev: prevCurateUsd, good: /** @type {const} */ ('down'), unit: 'USD on curate', fmt: /** @type {const} */ ('usd'), st: /** @type {const} */ (curateSt), sparkVals: curateSpark, worst: curateWorst },
+    { id: 'tasks', name: 'Tasks', cur: curMerges, prev: prevMerges, good: /** @type {const} */ ('up'), unit: 'items done', fmt: /** @type {const} */ ('n'), st: /** @type {'act' | 'watch' | 'ok' | 'none'} */ (taskSt), sparkVals: river.ev[0].v, worst: taskWorst },
+    { id: 'workers', name: 'Workers', cur: curSessions, prev: prevSessions, good: /** @type {const} */ ('flat'), unit: 'sessions', fmt: /** @type {const} */ ('n'), st: /** @type {'act' | 'watch' | 'ok' | 'none'} */ (workerSt), sparkVals: workerSpark, worst: workerWorst },
+    { id: 'cost', name: 'Cost', cur: costAgg ? costAgg.totalUsd : null, prev: null, good: /** @type {const} */ ('down'), unit: 'USD', fmt: /** @type {const} */ ('usd'), st: /** @type {'act' | 'watch' | 'ok' | 'none'} */ (costSt), sparkVals: costAgg ? costAgg.series.values : [0, 0], worst: costWorst },
+    { id: 'rules', name: 'Rules', cur: curViol, prev: prevViol, good: /** @type {const} */ ('down'), unit: 'violations', fmt: /** @type {const} */ ('n'), st: /** @type {'act' | 'watch' | 'ok' | 'none'} */ (rulesSt), sparkVals: river.ev[1].v, worst: rulesWorst },
+    { id: 'reliability', name: 'Reliability', cur: curErr, prev: prevErr, good: /** @type {const} */ ('down'), unit: 'errors', fmt: /** @type {const} */ ('n'), st: /** @type {'act' | 'watch' | 'ok' | 'none'} */ (relSt), sparkVals: river.ev[2].v, worst: relWorst },
+    { id: 'bank', name: 'Bank', cur: ahead ?? 0, prev: null, good: /** @type {const} */ ('down'), unit: 'commits ahead', fmt: /** @type {const} */ ('n'), st: /** @type {'act' | 'watch' | 'ok' | 'none'} */ (bankSt), sparkVals: [0, dirty, ahead ?? 0], worst: bankWorst },
+    { id: 'curate', name: 'Curate', cur: curCurateUsd, prev: prevCurateUsd, good: /** @type {const} */ ('down'), unit: 'USD on curate', fmt: /** @type {const} */ ('usd'), st: /** @type {'act' | 'watch' | 'ok' | 'none'} */ (curateSt), sparkVals: curateSpark, worst: curateWorst },
   ];
 }
 
