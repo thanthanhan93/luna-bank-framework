@@ -1,5 +1,5 @@
 # Dashboard standards
-Scope: owner-facing dashboards and charts in `bank ui` (Live and Audit lenses under `bin/feature/ui/`) and `tools/audit-dashboard/`, and their mocks. Reviewers and implementers check dashboard changes and mocks against this file.
+Scope: owner-facing dashboards and charts in `bank ui` (Live and Audit lenses under `bin/feature/ui/`) and their mocks. Reviewers and implementers check dashboard changes and mocks against this file.
 Chart method (form, colour validation, mark specs, interaction): the `dataviz` skill (`~/.agents/skills/dataviz/SKILL.md`); this file adds the project rules on top and never restates it.
 
 ## Structure

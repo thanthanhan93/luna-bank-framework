@@ -2,8 +2,10 @@
 import { esc } from '../core/api.mjs';
 import { ui } from '../core/state.mjs';
 import { shapeFindingsByKind } from '../core/audit-rules.mjs';
+import { ensureAuditMeasuresLoaded } from '../core/audit-cache.mjs';
+import { AUDIT_KPIS, AUDIT_PANELS, buildKpiItem, renderCatalogPanel } from '../core/audit-catalog.mjs';
 import { kpiStrip, panel, barChart, seriesTable, findingKindLegend, FKINDS, FKC, CLIS, F } from '../core/charts.mjs';
-import { registerScreen } from '../core/dashboard-shell.mjs';
+import { registerScreen, vsPreviousLabel } from '../core/dashboard-shell.mjs';
 
 /** @typedef {import('../core/audit-rules.mjs').MeasureResultRow} MeasureResultRow */
 /** @type {{ fetched: boolean, data: { results: MeasureResultRow[] } | null, loading: boolean, error: string | null }} */
@@ -82,18 +84,22 @@ function renderAuditRules({ state, drawQueue }) {
   const cli = selectedCli;
   const cliData = shaped.byCli[cli] || shaped.byCli.all;
 
-  const kpis = kpiStrip([
-    kpi.cur == null
-      ? { l: 'Reviewer findings per PR', v: '–' }
-      : {
-          l: 'Reviewer findings per PR',
-          cur: kpi.cur,
-          prev: kpi.prev,
-          good: 'down',
-          f: F.n,
-          sub: kpi.curWeek ? `${kpi.curWeek} · ${kpi.n ?? 0} PRs` : undefined,
-        },
-  ], 'previous week');
+  const cache = ensureAuditMeasuresLoaded();
+  const extraResults = cache.data?.results || null;
+  const findingsKpi = kpi.cur == null
+    ? { l: 'Reviewer findings per PR', v: '–' }
+    : {
+        l: 'Reviewer findings per PR',
+        cur: kpi.cur,
+        prev: kpi.prev,
+        good: /** @type {const} */ ('down'),
+        f: F.n,
+        sub: kpi.curWeek ? `${kpi.curWeek} · ${kpi.n ?? 0} PRs` : undefined,
+      };
+  const catalogKpis = extraResults
+    ? AUDIT_KPIS.rules.map((d) => buildKpiItem(extraResults, d, state.per))
+    : [];
+  const kpis = kpiStrip([...catalogKpis, findingsKpi], extraResults ? vsPreviousLabel(state) : 'previous week');
 
   const cliSeg = `<span class="seg sm" role="group" aria-label="Implementer CLI">${CLI_OPTIONS.map(([k, label]) => `<button type="button" data-fcli="${k}" aria-pressed="${cli === k}">${esc(label)}</button>`).join('')}</span>`;
   const chartSeries = FKINDS.map(([k, label]) => ({ name: label, c: FKC[k], v: cliData.kinds[k] }));
@@ -113,10 +119,14 @@ function renderAuditRules({ state, drawQueue }) {
     table: () => seriesTable(shaped.periods, chartSeries, F.n),
   }, queue, { lens: state.lens });
 
+  const catalogPanels = extraResults
+    ? AUDIT_PANELS.filter((p) => p.topic === 'rules').map((p) => renderCatalogPanel(extraResults, p, state, queue)).join('')
+    : '';
+
   const say = kpi.cur == null
     ? 'No ended weeks of reviewer findings yet'
     : `${F.n(kpi.cur)} findings/PR in ${kpi.curWeek} (${kpi.n ?? 0} PRs)`;
-  return { say, html: kpis + findPanel };
+  return { say, html: kpis + findPanel + catalogPanels };
 }
 
 registerScreen('audit', 'rules', renderAuditRules);

@@ -30,11 +30,11 @@
     Tính lại measure từ lịch sử và nguồn sẵn có tại thời điểm đọc.
     Hỗ trợ lọc theo ID, xem mọi kỳ (`--all`), xuất JSON, chạy `--offline` hoặc xem bối cảnh một PR (`--pr <n>`).
 
--   :material-view-dashboard-outline:{ .lg } **Dashboard & Audit (`audit-dashboard.mjs`)**
+-   :material-view-dashboard-outline:{ .lg } **Dashboard & Audit (`bank ui`, lens Audit)**
 
     ---
 
-    Dựng trang HTML tĩnh trong `work/<project>/docs/audit-measures-dashboard/` với 4 tab số liệu và 1 tab thuật ngữ.
+    Hiển thị measure của các ngày, tuần, tháng đã kết thúc trong `bank ui`, mỗi chủ đề một màn hình.
     Audit bổ sung câu hỏi, ngưỡng, đối chiếu độc lập và quyết định xử lý finding (kèm **Judge** cho mẫu cần gán nhãn).
 
 </div>
@@ -125,13 +125,12 @@ Mỗi kết quả nêu ID, kỳ, giá trị, đơn vị, cỡ mẫu `n` và danh
     Nếu thiếu chuỗi theo ngày, lệnh ghi rõ trường còn thiếu hoặc `no dated series`.
     Các số trước và sau giúp điều tra thay đổi, nhưng tự chúng không chứng minh PR gây ra thay đổi đó.
 
-=== "4. Dựng và kiểm tra dashboard"
+=== "4. Mở lens Audit"
 
-    Tạo trang HTML tĩnh trong `work/<project>/docs/audit-measures-dashboard/` rồi kiểm tra đối khớp với dữ liệu report:
+    Mở `bank ui` rồi bấm **Audit** ở header, hoặc vào `#audit/overview`:
 
     ```sh
-    node tools/audit-dashboard.mjs
-    node tools/audit-dashboard.mjs --verify <file>
+    node bin/bank.mjs ui
     ```
 
 ??? info "Khi report gặp sự cố (--offline, lỗi nguồn, dòng hỏng, sai cú pháp)"
@@ -237,21 +236,17 @@ Năm measure dưới đây minh họa cách đọc con số cùng giới hạn �
 
 ## Dashboard hiển thị gì?
 
-Chạy `node tools/audit-dashboard.mjs` để tạo trang HTML tĩnh trong `work/<project>/docs/audit-measures-dashboard/` của bank.
+Mở `bank ui` và lens **Audit** (nút ở header, hoặc `#audit/overview`).
 
-- **Bốn tab số liệu và một tab thuật ngữ.** Gồm Tổng quan, Curate, Orchestrate, Bank memory và tab hướng dẫn thuật ngữ.
-- **Ô measure.** Đọc từ `bank audit report --all --json`; mỗi ô có ID, kỳ, giá trị, cỡ mẫu `n` và dấu hiệu dữ liệu thiếu khi có.
-- **Chi tiết Curate và tác động PR.** Đọc thêm cache Curate và hiển thị panel tác động thay đổi khi truyền `prImpacts` vào dashboard.
+- **Tám chủ đề.** Overview, Tasks, Workers, Cost, Rules, Reliability, Bank và Curate dùng chung một rail; đổi lens vẫn giữ chủ đề.
+- **Ba cửa sổ.** Daily, Weekly và Monthly hiển thị các kỳ đã kết thúc; kỳ đang diễn ra vẽ rỗng, nét đứt và không chấm điểm.
+- **Ô measure.** Đọc từ lịch sử audit (`bank audit report --all --json` cho cùng số liệu); mỗi panel nêu cỡ mẫu `n` và dấu hiệu dữ liệu thiếu khi có.
+- **Chi tiết Curate.** Chủ đề Curate đọc cache Curate; popover (i) của mỗi panel nói panel giúp quyết định gì.
 
-!!! tip "Cách đọc xu hướng và ký hiệu trên dashboard"
+!!! tip "Cách đọc xu hướng và ký hiệu"
     - **Xu hướng** chỉ vẽ khi có ít nhất 3 kỳ; 1 hoặc 2 kỳ hiển thị dưới dạng trạng thái sớm.
-    - **Dấu `*`** đánh dấu kỳ đang diễn ra, nên giá trị còn có thể thay đổi.
+    - **Kỳ rỗng, nét đứt** đang diễn ra, nên giá trị còn có thể thay đổi.
     - **`tốt = tăng` hoặc `tốt = giảm`** chỉ hướng cải thiện của measure, không phải kết luận đạt ngưỡng.
-
-??? info "Khi dashboard gặp vấn đề (--offline, lỗi PR impact, --verify)"
-    - **`--offline`.** Các ô bị bỏ qua vẫn hiện và banner đầu trang nêu tên các measure bị bỏ qua.
-    - **Report tác động của một PR lỗi.** Dashboard ghi lỗi cho PR đó và vẫn tạo phần còn lại.
-    - **Kiểm tra tính khớp.** `node tools/audit-dashboard.mjs --verify <file>` kiểm tra mọi ô measure khớp với dữ liệu report JSON (exit `1` nếu lệch).
 
 ## Khi nào một con số thành kết luận audit?
 

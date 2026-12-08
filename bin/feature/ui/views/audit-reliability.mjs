@@ -3,6 +3,8 @@ import { esc } from '../core/api.mjs';
 import { ui } from '../core/state.mjs';
 import { panel, barChart, seriesTable, legend, F } from '../core/charts.mjs';
 import { registerScreen } from '../core/dashboard-shell.mjs';
+import { ensureAuditMeasuresLoaded } from '../core/audit-cache.mjs';
+import { renderCatalogTopic } from '../core/audit-catalog.mjs';
 import { shapeAuditOrcaErrors } from '../core/orca-errors.mjs';
 
 /** @typedef {import('../core/orca-errors.mjs').OrcaErrorsPayload} OrcaErrorsPayload */
@@ -30,7 +32,19 @@ export function resetAuditReliabilityData() {
 }
 
 /** @type {import('../core/dashboard-shell.mjs').ScreenRenderer} */
-function renderAuditReliability({ state, drawQueue }) {
+function renderAuditReliability(ctx) {
+  const orca = renderAuditOrcaErrors(ctx);
+  const { state, drawQueue } = ctx;
+  const cache = ensureAuditMeasuresLoaded();
+  if (cache.loading || !cache.data) return orca;
+  const cat = renderCatalogTopic('reliability', cache.data.results || [], state, /** @type {PanelSpec[]} */ (drawQueue), {
+    say: `Adapter churn, tool errors, hook latency and test health, per ${state.per}.`,
+  });
+  return { say: `${cat.say} ${orca.say}`, html: cat.html + orca.html };
+}
+
+/** @type {import('../core/dashboard-shell.mjs').ScreenRenderer} */
+function renderAuditOrcaErrors({ state, drawQueue }) {
   const queue = /** @type {PanelSpec[]} */ (drawQueue);
   if (!auditOrcaState.loaded && !auditOrcaState.loading) {
     auditOrcaState = { loaded: false, data: null, loading: true, error: null };

@@ -175,7 +175,7 @@ The steps below mirror the real `recent` command (`bin/cmd/recent.mjs`, `bin/fea
 | `bin/registry.mjs` statically imports a `bin/cmd/` file | `structure[hotpath-registry]` |
 | A hot command pulls a cold module (another `feature/`) into its import closure | `structure[hotpath]` |
 | `adapters/` or `hooks/` directly imports from `bin/` | `structure[boundary]` |
-| A script in `tools/` (such as `tools/audit-dashboard/` modules: `collect.mjs`, `render.mjs`, `render-charts.mjs`, `render-tabs.mjs`, `verify.mjs`) imports `bin/` outside `bin/infra/` | `structure[tools]` |
+| A script in `tools/` imports `bin/` outside `bin/infra/` | `structure[tools]` |
 | Hand-written layer-name array `['rules', 'knowledge', 'skills']` outside `bin/entity/layers.mjs` | `structure[layers]` |
 | Duplicated regex or path literal for a format (run id, project-name, `.cache`, stub marker) outside its owning entity | `structure[owners]` |
 
