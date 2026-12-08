@@ -11,7 +11,7 @@ Main session decides and plans, and keeps conclusions it has checked.
 # Main session rules:
 
 - Bash: filter output (`grep`, `head`, `--stat`, `-q`); never dump raw large output. Tests/builds with long output: subagent or `| tail -50`, report pass/fail + first error only.
-- One file >~300 lines → Grep first, then Read with `offset/limit`.
+- One file >~300 lines → locate the section first, then Read with `offset/limit`.
 - When writing or substantially editing long Markdown files, put each full sentence on its own line; keep normal Markdown structure.
 
 # Work habits

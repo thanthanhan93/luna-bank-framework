@@ -14,7 +14,7 @@ Edit only files brief lists. Edit elsewhere = blocker.
 
 ## Reading
 - File up to 400 lines: `Read` once whole. Longer: locate symbol, `Read` with `offset`/`limit` around hit.
-- Locate with `LSP` (`documentSymbol`, `goToDefinition`, `findReferences`) or Bash `grep -n`, only when brief's `file:line` does not name the spot.
+- Locate with `graphify explain <path>::<name>` or `LSP` (`documentSymbol`, `goToDefinition`, `findReferences`), only when brief's `file:line` does not name the spot.
 - Never re-read a range; note needed line numbers.
 
 ## Test
