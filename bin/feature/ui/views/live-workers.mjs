@@ -174,7 +174,9 @@ function renderLiveWorkers({ state, drawQueue }) {
   }
 
   const pjv = ui.$?.('pj')?.value || '';
-  const shaped = shapeLiveWorkers({ files: ui.S.files, apiData: liveWorkersState.data, win, pjv });
+  const snapNow = liveWorkersState.data?.now;
+  const now = typeof snapNow === 'number' && Number.isFinite(snapNow) && snapNow > 0 ? snapNow : Date.now();
+  const shaped = shapeLiveWorkers({ files: ui.S.files, apiData: liveWorkersState.data, win, pjv, now });
   const vs = vsPreviousLabel(state);
 
   const kpis = kpiStrip([
