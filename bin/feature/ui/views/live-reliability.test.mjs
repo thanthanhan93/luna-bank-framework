@@ -31,7 +31,13 @@ for (const id of ['q', 'k', 'pj', 's', 'hd', 'uc', 't', 'r']) byId.set(id, mkNod
 
 const { ui } = await import('../core/state.mjs');
 const { getScreen, createShellState } = await import('../core/dashboard-shell.mjs');
-const { setLiveReliabilityData, resetLiveReliabilityData, setLiveReliabilityRefresh } = await import('./live-reliability.mjs');
+const {
+  setLiveReliabilityData,
+  resetLiveReliabilityData,
+  setLiveReliabilityRefresh,
+  setLiveOrcaErrorsData,
+  resetLiveOrcaErrorsData,
+} = await import('./live-reliability.mjs');
 
 const ago = (/** @type {number} */ ms) => new Date(Date.now() - ms).toISOString();
 
@@ -62,10 +68,20 @@ const payload = () => ({
   },
 });
 
+const orcaPayload = () => ({
+  rows: [
+    { dispatch: 'ctx_100', project: 'demo', item: 'LBF-145', cli: 'claude', role: 'implementer', state: 'failed', stage: 'terminal_create', class: 'terminal_create', error: 'tmux spawn failed', ts: ago(120000), week: '2026-W50' },
+    { dispatch: 'ctx_101', project: 'demo', item: 'LBF-146', cli: 'opencode', role: 'reviewer', state: 'failed', stage: 'agent_readiness', class: 'agent_readiness', error: 'ready timeout', ts: ago(60000), week: '2026-W50' },
+  ],
+  byClass: { terminal_create: 1, agent_readiness: 1 },
+  total: 2,
+});
+
 const liveState = () => ({ ...createShellState(), lens: /** @type {const} */ ('live'), topic: 'reliability' });
 
-test('live reliability screen loads /api/adapters and shows matrix, KPIs and adapter errors', async () => {
+test('live reliability screen loads /api/adapters and /api/orca-errors and shows Errors by kind without needs G12', async () => {
   resetLiveReliabilityData();
+  resetLiveOrcaErrorsData?.();
   const screen = getScreen('live', 'reliability');
   assert.ok(screen, 'live:reliability screen must be registered');
   let refreshed = 0;
@@ -74,18 +90,19 @@ test('live reliability screen loads /api/adapters and shows matrix, KPIs and ada
   const calls = [];
   ui.api = async (path) => {
     calls.push(path);
-    return /** @type {Response} */ (/** @type {unknown} */ ({ ok: true, json: async () => payload() }));
+    const data = path === '/api/orca-errors' ? orcaPayload() : payload();
+    return /** @type {Response} */ (/** @type {unknown} */ ({ ok: true, json: async () => data }));
   };
 
   const loading = screen({ state: liveState(), drawQueue: [] });
-  assert.deepEqual(calls, ['/api/adapters']);
+  assert.deepEqual(calls, ['/api/adapters', '/api/orca-errors']);
   assert.match(loading.html, /Reading adapter traces/);
   await new Promise((r) => setTimeout(r, 0));
-  assert.equal(refreshed, 1);
+  assert.ok(refreshed >= 1);
 
   const out = screen({ state: liveState(), drawQueue: [] });
-  assert.equal(calls.length, 1, 'loaded data is reused, not refetched');
-  assert.match(out.say, /^1 silent hook · 2 adapter errors$/);
+  assert.equal(calls.length, 2, 'loaded data is reused, not refetched');
+  assert.match(out.say, /^1 silent hook · 2 adapter errors/);
   assert.match(out.html, /Silent hooks/);
   assert.match(out.html, /Late hooks/);
   assert.match(out.html, /Helps you: see when an adapter change silences a hook/);
@@ -101,10 +118,22 @@ test('live reliability screen loads /api/adapters and shows matrix, KPIs and ada
   assert.match(out.html, /data-tbl="live-adapters"/);
   assert.match(out.html, /data-tbl="live-adapter-errors"/);
   assert.match(out.html, /<td>missing<\/td>/);
+  assert.match(out.html, /id="p-live-errors-kind"/);
+  assert.match(out.html, /Errors by kind/);
+  assert.match(out.html, /Helps you: see which /);
+  assert.match(out.html, /Orca error/);
+  assert.match(out.html, /tmux spawn failed/);
+  assert.match(out.html, /ready timeout/);
+  assert.match(out.html, /class="scrollbox"/);
+  assert.match(out.html, /data-tbl="live-errors-kind"/);
+  assert.match(out.html, /needs G5/);
+  assert.match(out.html, /needs collector/);
+  assert.doesNotMatch(out.html, /needs G12/);
 });
 
 test('live reliability screen shows load failure and empty error list', async () => {
   resetLiveReliabilityData();
+  resetLiveOrcaErrorsData?.();
   const screen = getScreen('live', 'reliability');
   assert.ok(screen);
   let refreshed = 0;
@@ -112,11 +141,16 @@ test('live reliability screen shows load failure and empty error list', async ()
   ui.api = async () => /** @type {Response} */ (/** @type {unknown} */ ({ ok: false, status: 500 }));
   screen({ state: liveState(), drawQueue: [] });
   await new Promise((r) => setTimeout(r, 0));
-  assert.equal(refreshed, 1);
-  assert.match(screen({ state: liveState(), drawQueue: [] }).html, /Failed to load adapter status/);
+  assert.ok(refreshed >= 1);
+  const failOut = screen({ state: liveState(), drawQueue: [] });
+  assert.match(failOut.html, /Failed to load adapter status/);
+  assert.match(failOut.html, /Failed to load Orca errors/);
 
   const empty = payload();
   empty.errors = { byCli: { claude: 0, opencode: 0, agy: 0 }, total: 0, recent: [] };
   setLiveReliabilityData(empty);
-  assert.match(screen({ state: liveState(), drawQueue: [] }).html, /No adapter errors recorded/);
+  setLiveOrcaErrorsData?.({ rows: [], byClass: {}, total: 0 });
+  const emptyOut = screen({ state: liveState(), drawQueue: [] });
+  assert.match(emptyOut.html, /No adapter errors recorded/);
+  assert.match(emptyOut.html, /No Orca errors in this window/);
 });

@@ -571,6 +571,14 @@ const server = createServer(async (req, res) => {
         const { adapterStatus } = await import('./adapter-status.mjs');
         return send(200, JSON.stringify(adapterStatus(BANK)), 'application/json');
       }
+      case 'GET /api/orca-errors': {
+        const { default: collector } = await import('./audit/collect/orca-dispatch-error.mjs');
+        const rows = (await collector.collect({ bank: BANK })).sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts));
+        /** @type {Record<string, number>} */
+        const byClass = {};
+        for (const r of rows) byClass[r.class] = (byClass[r.class] ?? 0) + 1;
+        return send(200, JSON.stringify({ rows, byClass, total: rows.length }), 'application/json');
+      }
       case 'POST /api/backlog-status': {
         const it = backlogItemOf(q('p') ?? ''), to = q('status');
         if (!it || it.done || !isProjectName(it.proj)) return send(404, 'unknown item');

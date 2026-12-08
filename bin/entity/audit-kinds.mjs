@@ -114,6 +114,11 @@ export const KIND_TABLE = Object.freeze({
       '?evidence': 'number|null',
     } },
   },
+  'tool-events': {
+    name: 'tool-events', v: 1,
+    key: /** @param {AuditRow} r */ r => `${r.ts}|${r.sid}|${r.seq}`,
+    fields: { 1: { ts: 'string', sid: 'string', seq: 'number', cli: 'string', tool: 'string', ok: 'boolean', '?exit': 'number|null', '?error': 'string|null', project: 'string' } },
+  },
   'session-idle': {
     name: 'session-idle', v: 1,
     key: /** @param {AuditRow} r */ r => `${r.platform}|${r.session}|${r.agent}`,
@@ -147,6 +152,21 @@ export const KIND_TABLE = Object.freeze({
       runs: 'number',
       failedRuns: 'number',
       tests: 'array',
+    } },
+  },
+  'orca-dispatch-error': {
+    name: 'orca-dispatch-error', v: 1, key: /** @param {AuditRow} r */ r => r.dispatch,
+    fields: { 1: {
+      dispatch: 'string',
+      project: 'string',
+      item: 'string|null',
+      cli: 'string',
+      role: 'string',
+      state: 'string',
+      stage: 'string',
+      class: 'string',
+      error: 'string',
+      ts: 'string',
     } },
   },
 });

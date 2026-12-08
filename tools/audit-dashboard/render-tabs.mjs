@@ -495,14 +495,48 @@ export function renderOrchestrateTab(views, curWeek) {
       const rest = r.id.slice(riPrefix.length);
       const dot = rest.indexOf('.');
       const sessions = Array.isArray(r.covers?.sessions) ? r.covers.sessions : [];
-      return { role: rest.slice(0, dot), invariant: rest.slice(dot + 1), count: r.value ?? 0, sessions };
+      const topic = typeof r.covers?.topic === 'string' && r.covers.topic ? r.covers.topic : 'other';
+      const topicLabel = typeof r.covers?.topicLabel === 'string' && r.covers.topicLabel ? r.covers.topicLabel : topic;
+      const live = r.covers?.live === true;
+      const reportCard = r.covers?.reportCard === true;
+      const precision = r.covers?.precision ?? null;
+      return { role: rest.slice(0, dot), invariant: rest.slice(dot + 1), count: r.value ?? 0, sessions, topic, topicLabel, live, reportCard, precision };
     });
+  const riTopicLabels = new Map();
+  const riTopicOrder = [];
+  for (const v of riViolationRows) {
+    if (!riTopicOrder.includes(v.topic)) riTopicOrder.push(v.topic);
+    if (!riTopicLabels.has(v.topic) || v.topicLabel !== v.topic) riTopicLabels.set(v.topic, v.topicLabel);
+  }
+  const riGroupedTopics = riTopicOrder
+    .map(topicId => ({
+      topicId,
+      label: riTopicLabels.get(topicId) ?? topicId,
+      rows: riViolationRows.filter(v => v.topic === topicId),
+    }))
+    .filter(g => g.rows.length > 0);
+  const riReportCardTotal = riViolationRows.filter(v => v.reportCard).reduce((s, v) => s + v.count, 0);
+  const riWeeklyOnlyTotal = riViolationRows.filter(v => !v.reportCard).reduce((s, v) => s + v.count, 0);
   const riPeriod = esc(shortPeriod(riView.latestPeriod, riView.isRunning));
-  const riCheckedNote = riCheckedRows.length
-    ? `<div class="note">${t('Đã kiểm tra', 'Checked')} (${riPeriod}): ${riCheckedRows.map(c => `<b>${esc(c.role)}</b>/${esc(c.cli)}: ${c.count}`).join(' · ')}</div>`
+  const riGateSummary = riViolationRows.length
+    ? ` · ${t('Thẻ báo cáo / live', 'Report card / live')}: <b data-ri-report-card>${riReportCardTotal}</b> · ${t('Chỉ xem tuần (chưa đạt ngưỡng precision)', 'Weekly-only (precision gate)')}: <b data-ri-weekly-only>${riWeeklyOnlyTotal}</b>`
     : '';
+  const riCheckedNote = riCheckedRows.length
+    ? `<div class="note">${t('Đã kiểm tra', 'Checked')} (${riPeriod}): ${riCheckedRows.map(c => `<b>${esc(c.role)}</b>/${esc(c.cli)}: ${c.count}`).join(' · ')}${riGateSummary}</div>`
+    : (riGateSummary ? `<div class="note">${riGateSummary.slice(3)}</div>` : '');
+  const riRowsHtml = riGroupedTopics.map(g => {
+    const groupHeader = `<tr class="topic-hdr" data-topic-group="${esc(g.topicId)}"><td colspan="5"><b>${esc(g.label)}</b> <code>${esc(g.topicId)}</code></td></tr>`;
+    const rows = g.rows.map(v => {
+      const precTxt = v.precision ? ` (${v.precision.tp}/${v.precision.n})` : '';
+      const gateCell = v.live && v.reportCard
+        ? `<span class="badge ok" data-ri-gate="live">live${esc(precTxt)}</span>`
+        : `<span class="badge mute" data-ri-gate="weekly-only">weekly-only${esc(precTxt)}</span>`;
+      return `<tr data-topic="${esc(v.topic)}" data-invariant="${esc(v.invariant)}"><td>${esc(v.role)}</td><td><code>${esc(v.invariant)}</code></td><td>${gateCell}</td><td><b>${v.count}</b></td><td style="text-align:left">${v.sessions.length ? v.sessions.map(s => `<code>${esc(s)}</code>`).join(' ') : '-'}</td></tr>`;
+    }).join('');
+    return groupHeader + rows;
+  }).join('');
   const riTable = riViolationRows.length
-    ? `<div class="tbl-wrap" style="margin-top:10px"><table class="crm" aria-label="role-invariants"><thead><tr><th>Role (${riPeriod})</th><th>Invariant</th><th>${t('Vi phạm', 'Violations')}</th><th style="text-align:left">Sessions</th></tr></thead><tbody>${riViolationRows.map(v => `<tr><td>${esc(v.role)}</td><td><code>${esc(v.invariant)}</code></td><td><b>${v.count}</b></td><td style="text-align:left">${v.sessions.length ? v.sessions.map(s => `<code>${esc(s)}</code>`).join(' ') : '-'}</td></tr>`).join('')}</tbody></table></div>`
+    ? `<div class="tbl-wrap" style="margin-top:10px"><table class="crm" aria-label="role-invariants"><thead><tr><th>Role (${riPeriod})</th><th>Invariant</th><th>Gate</th><th>${t('Vi phạm', 'Violations')}</th><th style="text-align:left">Sessions</th></tr></thead><tbody>${riRowsHtml}</tbody></table></div>`
     : (riCheckedRows.length ? `<div class="note">${t('Không có vi phạm invariant nào trong kỳ này.', 'No invariant violations in this period.')}</div>` : '');
   const roleInvariantsPanel = renderTrendOrTile(riView, curWeek, { kind: 'bar', wide: true, extraBody: `${riCheckedNote}${riTable}` });
   const hookView = byId.get('hook-latency-by-event');

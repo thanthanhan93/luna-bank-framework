@@ -15,12 +15,12 @@ import { setAuditRulesData, resetAuditRulesData, setAuditRulesRefresh, setAuditR
 import { setAuditMeasuresData, resetAuditMeasuresData, setAuditMeasuresRefresh, setAuditCurateData, resetAuditCurateData, setAuditCurateRefresh } from '../core/audit-cache.mjs';
 import { setAuditCurateFunnelLayer } from './audit-curate.mjs';
 import './live-quota.mjs';
-import './live-reliability.mjs';
+import { setLiveReliabilityRefresh } from './live-reliability.mjs';
+import { setAuditReliabilityRefresh } from './audit-reliability.mjs';
 import './audit-overview.mjs';
 import './audit-tasks.mjs';
 import './audit-workers.mjs';
 import './audit-cost.mjs';
-import './audit-reliability.mjs';
 import './audit-bank.mjs';
 
 /** @typedef {import('../core/files.mjs').UiFile} UiFile */
@@ -350,6 +350,14 @@ function defaultShellScreen(state, drawQueue) {
 
 setLiveCostRefresh(() => {
   if (shellState.lens === 'live' && shellState.topic === 'cost' && ui.$('r')) dash();
+});
+
+setLiveReliabilityRefresh(() => {
+  if (shellState.lens === 'live' && shellState.topic === 'reliability' && ui.$('r')) dash();
+});
+
+setAuditReliabilityRefresh(() => {
+  if (shellState.lens === 'audit' && shellState.topic === 'reliability' && ui.$('r')) dash();
 });
 
 setAuditRulesRefresh(() => {

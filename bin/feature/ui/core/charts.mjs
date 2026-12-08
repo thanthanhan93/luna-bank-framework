@@ -95,7 +95,7 @@ export const EKINDS = [
   ['guard', 'Guard error', null],
   ['quota', 'Quota stop', null],
   ['tool', 'Tool error', 'G5'],
-  ['orca', 'Orca error', 'G12'],
+  ['orca', 'Orca error', null],
   ['adapter', 'Adapter error', 'collector'],
 ];
 
@@ -172,7 +172,6 @@ export const GAPS = {
   G8: 'G8: account quota usage',
   G9: 'G9: hook latency for opencode and agy',
   G10: 'G10: local test run results',
-  G12: 'G12: Orca runtime errors',
   collector: 'New collector: adapters write each error or hook heartbeat as a signal row with cli and event',
   sample: 'Hand-labelled precision sample per invariant (LBF-104)',
 };

@@ -240,6 +240,13 @@ export const COMMANDS = [
     load: () => import('./cmd/ledger-hook.mjs'),
   },
   {
+    name: 'tool-event',
+    group: 'hooks',
+    summary: 'record finished tool calls and errors',
+    help: ['--cli <claude|opencode|agy> [--scan-transcript] < hook.json   record tool call or scan Claude transcript errors'],
+    load: () => import('./cmd/tool-event.mjs'),
+  },
+  {
     name: 'log-stub',
     group: 'hooks',
     summary: 'create or update a session log stub',

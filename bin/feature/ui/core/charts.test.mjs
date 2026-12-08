@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   F, fmtU, cliC, roleC, curateRoleC, layerC, modelC,
+  EKINDS, GAPS,
   badge, kpiStrip, lineChart, barChart, segBars, hbars,
   panel, scrollBox, tableHTML, seriesTable,
 } from './charts.mjs';
@@ -114,4 +115,10 @@ test('hbars, panel, scrollBox, tableHTML, and seriesTable render expected struct
 
   const st = seriesTable(['W48'], [{ name: 's1', v: [42] }], F.n);
   assert.deepEqual(st, [['period', 's1'], ['W48', '42']]);
+});
+
+test('EKINDS marks orca gap as null and GAPS drops unused G12', () => {
+  const orca = EKINDS.find(([k]) => k === 'orca');
+  assert.deepEqual(orca, ['orca', 'Orca error', null]);
+  assert.equal(Object.hasOwn(GAPS, 'G12'), false);
 });
