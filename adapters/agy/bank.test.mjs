@@ -342,3 +342,20 @@ test('reportError: missing cwd still records agy error signal in MEMORY_BANK', a
   assert.ok(errs.length >= 1, 'expected agy error signal to land despite missing cwd');
   assert.equal(errs[0].event, 'PreToolUse');
 });
+
+test('latency: each handled hook event writes one agy latency signal with ms > 0', async () => {
+  const bank = fresh();
+  const cwd = fresh();
+  await invoke(bank, fixture('PreToolUse-run_command', cwd));
+  const { readSignals } = await import('../../bin/entity/guard-signal.mjs');
+  const deadline = Date.now() + ms;
+  let rows = [];
+  while (Date.now() < deadline) {
+    rows = readSignals(bank).filter(r => r.cli === 'agy' && r.kind === 'latency');
+    if (rows.length > 0) break;
+    await new Promise(r => setTimeout(r, 25));
+  }
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].event, 'PreToolUse');
+  assert.ok(rows[0].ms > 0);
+});

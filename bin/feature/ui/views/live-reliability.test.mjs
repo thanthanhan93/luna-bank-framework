@@ -37,6 +37,8 @@ const {
   setLiveReliabilityRefresh,
   setLiveOrcaErrorsData,
   resetLiveOrcaErrorsData,
+  setLiveHookLatencyData,
+  resetLiveHookLatencyData,
 } = await import('./live-reliability.mjs');
 
 const ago = (/** @type {number} */ ms) => new Date(Date.now() - ms).toISOString();
@@ -77,11 +79,20 @@ const orcaPayload = () => ({
   total: 2,
 });
 
+const latPayload = () => ({
+  win: 'today',
+  rows: [
+    { cli: 'claude', event: 'SessionStart', p50: 5100, p95: 5400, n: 12 },
+    { cli: 'opencode', event: 'PostToolUse', p50: 210, p95: 1800, n: 30 },
+  ],
+});
+
 const liveState = () => ({ ...createShellState(), lens: /** @type {const} */ ('live'), topic: 'reliability' });
 
 test('live reliability screen loads /api/adapters and /api/orca-errors and shows Errors by kind without needs G12', async () => {
   resetLiveReliabilityData();
   resetLiveOrcaErrorsData?.();
+  resetLiveHookLatencyData();
   const screen = getScreen('live', 'reliability');
   assert.ok(screen, 'live:reliability screen must be registered');
   let refreshed = 0;
@@ -90,18 +101,18 @@ test('live reliability screen loads /api/adapters and /api/orca-errors and shows
   const calls = [];
   ui.api = async (path) => {
     calls.push(path);
-    const data = path === '/api/orca-errors' ? orcaPayload() : payload();
+    const data = path === '/api/orca-errors' ? orcaPayload() : path.startsWith('/api/hook-latency') ? latPayload() : payload();
     return /** @type {Response} */ (/** @type {unknown} */ ({ ok: true, json: async () => data }));
   };
 
   const loading = screen({ state: liveState(), drawQueue: [] });
-  assert.deepEqual(calls, ['/api/adapters', '/api/orca-errors']);
+  assert.deepEqual(calls, ['/api/adapters', '/api/orca-errors', '/api/hook-latency?win=today']);
   assert.match(loading.html, /Reading adapter traces/);
   await new Promise((r) => setTimeout(r, 0));
   assert.ok(refreshed >= 1);
 
   const out = screen({ state: liveState(), drawQueue: [] });
-  assert.equal(calls.length, 2, 'loaded data is reused, not refetched');
+  assert.equal(calls.length, 3, 'loaded data is reused, not refetched');
   assert.match(out.say, /^1 silent hook · 2 adapter errors/);
   assert.match(out.html, /Silent hooks/);
   assert.match(out.html, /Late hooks/);
@@ -137,6 +148,7 @@ test('live reliability screen loads /api/adapters and /api/orca-errors and shows
 test('live reliability screen shows load failure and empty error list', async () => {
   resetLiveReliabilityData();
   resetLiveOrcaErrorsData?.();
+  resetLiveHookLatencyData();
   const screen = getScreen('live', 'reliability');
   assert.ok(screen);
   let refreshed = 0;
@@ -156,4 +168,60 @@ test('live reliability screen shows load failure and empty error list', async ()
   const emptyOut = screen({ state: liveState(), drawQueue: [] });
   assert.match(emptyOut.html, /No adapter errors recorded/);
   assert.match(emptyOut.html, /No Orca errors in this window/);
+});
+
+test('live hook latency panel draws opencode and agy rows with no needs-collector tag and refetches on window change', async () => {
+  resetLiveReliabilityData();
+  resetLiveOrcaErrorsData();
+  resetLiveHookLatencyData();
+  setLiveReliabilityData(payload());
+  setLiveOrcaErrorsData({ rows: [], byClass: {}, total: 0 });
+  const screen = getScreen('live', 'reliability');
+  assert.ok(screen);
+  setLiveReliabilityRefresh(() => {});
+  /** @type {string[]} */
+  const calls = [];
+  ui.api = async (path) => {
+    calls.push(path);
+    return /** @type {Response} */ (/** @type {unknown} */ ({ ok: true, json: async () => latPayload() }));
+  };
+  const loading = screen({ state: liveState(), drawQueue: [] });
+  assert.match(loading.html, /id="p-live-hooklat"/);
+  assert.match(loading.html, /Reading hook latency/);
+  await new Promise((r) => setTimeout(r, 0));
+
+  /** @type {Array<{ id: string, draw?: (w: number) => string }>} */
+  const queue = [];
+  const out = screen({ state: liveState(), drawQueue: queue });
+  assert.deepEqual(calls, ['/api/hook-latency?win=today']);
+  const panelHtml = out.html.slice(out.html.indexOf('id="p-live-hooklat"'), out.html.indexOf('</section>', out.html.indexOf('id="p-live-hooklat"')));
+  assert.match(panelHtml, /Hook latency, p50 to p95/);
+  assert.match(panelHtml, /Helps you: see which hook slows every session down/);
+  assert.match(panelHtml, /Grain: Rollup by window\./);
+  assert.match(panelHtml, /data-tbl="live-hooklat"/);
+  assert.match(panelHtml, /<td>opencode<\/td><td>PostToolUse<\/td><td>210<\/td><td>1800<\/td>/);
+  assert.doesNotMatch(panelHtml, /needs collector/);
+  const svg = queue.find((p) => p.id === 'live-hooklat')?.draw?.(640) || '';
+  assert.match(svg, />opencode PostToolUse</);
+  assert.match(svg, /no hook timing in this window/);
+  assert.doesNotMatch(svg, /needs collector/);
+
+  screen({ state: { ...liveState(), win: '7d' }, drawQueue: [] });
+  assert.deepEqual(calls, ['/api/hook-latency?win=today', '/api/hook-latency?win=7d']);
+});
+
+test('live hook latency panel shows load failure', async () => {
+  resetLiveReliabilityData();
+  resetLiveOrcaErrorsData();
+  resetLiveHookLatencyData();
+  setLiveReliabilityData(payload());
+  setLiveOrcaErrorsData({ rows: [], byClass: {}, total: 0 });
+  const screen = getScreen('live', 'reliability');
+  assert.ok(screen);
+  ui.api = async () => /** @type {Response} */ (/** @type {unknown} */ ({ ok: false, status: 500 }));
+  screen({ state: liveState(), drawQueue: [] });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.match(screen({ state: liveState(), drawQueue: [] }).html, /Failed to load hook latency/);
+  setLiveHookLatencyData({ win: 'today', rows: [] }, 'today');
+  assert.match(screen({ state: liveState(), drawQueue: [] }).html, /no hook timing in this window|id="p-live-hooklat"/);
 });

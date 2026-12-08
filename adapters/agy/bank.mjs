@@ -34,10 +34,21 @@ const agyDir = () => process.env.BANK_AGY_DIR || join(homedir(), '.gemini', 'ant
 const reportError = (cwd, prefix, detail, { event, sid } = {}) => {
   const msg = String(detail ?? '').replace(/\s+/g, ' ').trim();
   console.error(prefix, msg);
+  sendSignal(cwd, 'error', { event, sid, detail: `${prefix} ${msg}`.trim() });
+};
+
+/**
+ * @param {string} cwd
+ * @param {string} kind
+ * @param {{ event?: string, sid?: string, detail?: string, ms?: number }} [f]
+ */
+const sendSignal = (cwd, kind, { event, sid, detail, ms } = {}) => {
   if (adapterCfg() === null) return;
   try {
-    const args = [script, 'guard', 'signal', '--cli', 'agy', '--kind', 'error', '--detail', `${prefix} ${msg}`.trim()];
+    const args = [script, 'guard', 'signal', '--cli', 'agy', '--kind', kind];
+    if (detail) args.push('--detail', detail);
     if (event) args.push('--event', event);
+    if (ms !== undefined) args.push('--ms', String(ms));
     if (sid) args.push('--sid', sid);
     let hasProcessCwd = false;
     try { hasProcessCwd = existsSync(process.cwd()); } catch {}
@@ -206,6 +217,7 @@ const HANDLERS = {
 async function main() {
   const raw = await new Promise(ok => { let s = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', x => s += x); process.stdin.on('end', () => ok(s)); });
   const input = parse(raw);
+  const t0 = performance.now();
   if (process.env.BANK_DUMP_EVENTS) {
     try { mkdirSync(process.env.BANK_DUMP_EVENTS, { recursive: true }); writeFileSync(join(process.env.BANK_DUMP_EVENTS, `${Date.now()}-${process.pid}.json`), JSON.stringify(input, null, 2)); } catch (e) { reportError(input.cwd, 'bank: event dump:', e.message, { event: input.hookEventName, sid: input.conversationId }); }
   }
@@ -227,6 +239,7 @@ async function main() {
     reportError(input.cwd, 'bank: adapter:', e instanceof Error ? e.message : e, { event: input.hookEventName, sid: input.conversationId });
   }
   if (reply) process.stdout.write(JSON.stringify(reply));
+  sendSignal(input.cwd, 'latency', { event: input.hookEventName, sid: input.conversationId, ms: Math.round(performance.now() - t0) });
 }
 
 await main();

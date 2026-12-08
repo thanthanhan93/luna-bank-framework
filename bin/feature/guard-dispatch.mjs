@@ -177,13 +177,13 @@ export async function dispatch({ moment, cli, event, bank = BANK, now = new Date
 
 /**
  * Record an adapter or system signal directly without running guards.
- * @param {{ cli?: string, kind?: string, guard?: string, event?: string, detail?: string, sid?: string, cwd?: string, bank?: string, now?: Date }} [opts]
+ * @param {{ cli?: string, kind?: string, guard?: string, event?: string, detail?: string, ms?: number, sid?: string, cwd?: string, bank?: string, now?: Date }} [opts]
  * @returns {boolean}
  */
-export function recordSignal({ cli, kind = 'error', guard = '-', event, detail, sid, cwd = '', bank = BANK, now = new Date() } = {}) {
+export function recordSignal({ cli, kind = 'error', guard = '-', event, detail, ms, sid, cwd = '', bank = BANK, now = new Date() } = {}) {
   if (!CLIS.includes(/** @type {string} */ (cli))) return false;
   return appendSignal(
-    { guard, version: '', kind, cli, ...(event ? { event } : {}), ...(detail ? { detail } : {}) },
+    { guard, version: '', kind, cli, ...(event ? { event } : {}), ...(detail ? { detail } : {}), ...(ms !== undefined ? { ms } : {}) },
     { bank, project: project(cwd || ''), sid, now },
   );
 }

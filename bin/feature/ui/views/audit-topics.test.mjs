@@ -76,7 +76,7 @@ test('audit/workers, audit/cost, audit/rules, and audit/reliability screens rend
     assert.ok(reOut);
     assert.match(reOut.html, /p-a-tool/);
     assert.match(reOut.html, /p-a-lat/);
-    assert.match(reOut.html, /needs G9/);
+    assert.doesNotMatch(reOut.html, /needs G9/);
     assert.match(reOut.html, /needs G10/);
   } finally {
     resetAuditMeasuresData();

@@ -107,7 +107,7 @@ test('appendSignal: refuses an empty or invalid record and writes nothing', () =
 
 test('appendSignal: accepts every SIGNAL_KINDS entry', () => {
   const bank = tmp();
-  assert.deepEqual(SIGNAL_KINDS, ['run', 'fire', 'error', 'dispatcher']);
+  assert.deepEqual(SIGNAL_KINDS, ['run', 'fire', 'error', 'dispatcher', 'latency']);
   for (const kind of SIGNAL_KINDS) assert.equal(appendSignal({ guard: 'g', version: 'v', kind }, { bank, project: 'p', sid: 's', now: NOW }), true, kind);
   assert.deepEqual(readSignals(bank).map(r => r.kind), SIGNAL_KINDS);
 });

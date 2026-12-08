@@ -9,7 +9,8 @@ import { CLIS } from './guard.mjs';
 import { isProjectName } from './project.mjs';
 import { cacheRoot, initCacheDir } from './cache.mjs';
 
-export const SIGNAL_KINDS = ['run', 'fire', 'error', 'dispatcher'];
+export const GUARD_KINDS = ['run', 'fire', 'error', 'dispatcher'];
+export const SIGNAL_KINDS = [...GUARD_KINDS, 'latency'];
 export const SIGNAL_EFFECTS = ['block', 'inject'];
 /** @param {string} stem */
 export const signalPlatform = stem => (signalStem(stem).sid.startsWith('ses') ? 'opencode' : 'claude-code');
@@ -33,7 +34,8 @@ const shape = rec => {
   if (!SIGNAL_KINDS.includes(/** @type {string} */ (d.kind))) return null;
   if (d.result !== undefined && !SIGNAL_RESULTS.includes(/** @type {string} */ (d.result))) return null;
   if (d.cli !== undefined && !CLIS.includes(/** @type {string} */ (d.cli))) return null;
-  /** @type {{ guard: string, version: string, kind: string, cli?: string, event?: string, effect?: string, result?: string, agent_id?: string, detail?: string }} */
+  if (d.ms !== undefined && !(typeof d.ms === 'number' && Number.isFinite(d.ms) && d.ms >= 0)) return null;
+  /** @type {{ guard: string, version: string, kind: string, cli?: string, event?: string, effect?: string, result?: string, agent_id?: string, detail?: string, ms?: number }} */
   const r = { guard: d.guard, version: String(d.version ?? ''), kind: /** @type {string} */ (d.kind) };
   if (d.cli !== undefined) r.cli = String(d.cli);
   if (typeof d.event === 'string' && d.event) r.event = d.event;
@@ -41,6 +43,7 @@ const shape = rec => {
   if (d.result !== undefined) r.result = /** @type {string} */ (d.result);
   if (d.agent_id !== undefined) r.agent_id = String(d.agent_id);
   if (d.detail !== undefined) r.detail = clip(d.detail);
+  if (d.ms !== undefined) r.ms = Math.round(/** @type {number} */ (d.ms));
   return r;
 };
 
@@ -71,7 +74,7 @@ export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() 
 
 /** @param {string} [bank] @param {{ withProject?: boolean, withFile?: boolean, warn?: (m: string) => void }} [opts] */
 export function readSignals(bank = BANK, { withProject = false, withFile = false, warn = m => console.error(`bank: ${m}`) } = {}) {
-  const out = /** @type {Array<{ ts: string, guard: string, version: string, kind: string, cli?: string, event?: string, effect?: string, result?: string, agent_id?: string, detail?: string, project?: string, file?: string }>} */ ([]);
+  const out = /** @type {Array<{ ts: string, guard: string, version: string, kind: string, cli?: string, event?: string, effect?: string, result?: string, agent_id?: string, detail?: string, ms?: number, project?: string, file?: string }>} */ ([]);
   /** @param {string} dir @param {string} project */
   const scan = (dir, project) => {
     let files; try { files = readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort(); } catch { return; }

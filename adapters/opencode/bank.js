@@ -46,10 +46,20 @@ const serverEnv = handle => {
 const reportError = (cwd, prefix, detail, { event, sid } = {}) => {
   const msg = String(detail ?? '').replace(/\s+/g, ' ').trim();
   console.error(prefix, msg);
+  sendSignal(cwd, 'error', { event, sid, detail: `${prefix} ${msg}`.trim() });
+};
+/**
+ * @param {string | undefined} cwd
+ * @param {string} kind
+ * @param {{ event?: string, sid?: string, detail?: string, ms?: number }} [f]
+ */
+const sendSignal = (cwd, kind, { event, sid, detail, ms } = {}) => {
   if (adapterMs() === null) return;
   try {
-    const args = [SCRIPT, 'guard', 'signal', '--cli', 'opencode', '--kind', 'error', '--detail', `${prefix} ${msg}`.trim()];
+    const args = [SCRIPT, 'guard', 'signal', '--cli', 'opencode', '--kind', kind];
+    if (detail) args.push('--detail', detail);
     if (event) args.push('--event', event);
+    if (ms !== undefined) args.push('--ms', String(ms));
     if (sid) args.push('--sid', sid);
     const env = serverEnv('');
     let hasProcessCwd = false;
@@ -66,7 +76,8 @@ const bankEnv = (env, cwd, input, ...a) => {
   if (c0 === null) return Promise.resolve('');
   const extraWait = a[0] === 'context' && a[1] === 'role' && (env ? env.ORCA_TERMINAL_HANDLE : process.env.ORCA_TERMINAL_HANDLE) && process.env.ORCA_AGENT_LAUNCH ? (Number(process.env.BANK_ROLE_MAP_WAIT_MS) || c0.roleWaitMs) : 0;
   const timeout = (Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || c0.adapterMs) + extraWait;
-  return new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout, ...(env ? { env } : {}) }, (e, out) => { if (e) reportError(cwd, 'bank:', e.message, { event: input?.hook_event_name || a[0], sid: input?.session_id }); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); });
+  const t0 = performance.now();
+  return new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout, ...(env ? { env } : {}) }, (e, out) => { if (e) reportError(cwd, 'bank:', e.message, { event: input?.hook_event_name || a[0], sid: input?.session_id }); if (input?.hook_event_name) sendSignal(cwd, 'latency', { event: input.hook_event_name, sid: input.session_id, ms: Math.round(performance.now() - t0) }); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); });
 };
 
 const dumpTo = process.env.BANK_DUMP_EVENTS;
@@ -265,12 +276,14 @@ async function systemText(W, sid) {
       return t;
     }
   }
+  const t0 = performance.now();
   const { dir: cwd, child, context } = await W.session(sid), worker = child;
   startBackground(W, sid, cwd);
   const names = Array.isArray(context) ? context : ['glossary', 'protocol', 'rules', 'skills'];
   const sync = worker ? undefined : W.bank(sid, cwd, undefined, 'skills-sync');
   const parts = await Promise.all(worker ? [W.bank(sid, cwd, undefined, 'context', 'subagent', '--cli', 'opencode')] : names.map(c => W.bank(sid, cwd, undefined, 'context', c, ...(c === 'rules' ? ['--global'] : []))));
   await sync;
+  sendSignal(cwd, 'latency', { event: 'SessionStart', sid, ms: Math.round(performance.now() - t0) });
   t = parts.filter(Boolean).join('\n\n');
   if (W.sessions.has(sid)) W.sys.set(sid, t);
   return t;

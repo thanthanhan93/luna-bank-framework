@@ -82,7 +82,7 @@ function collectSignals(bank) {
   try { signals = readSignals(bank, { withProject: true }); } catch {}
 
   for (const r of signals) {
-    if (!r.cli || !CLIS.includes(r.cli)) continue;
+    if (!r.cli || !CLIS.includes(r.cli) || r.kind === 'latency') continue;
     if (r.guard === '-' && r.kind === 'error') {
       byCli[r.cli]++;
       recent.push({

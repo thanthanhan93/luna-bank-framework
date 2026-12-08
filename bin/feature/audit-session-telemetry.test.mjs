@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { signalDir } from '../entity/guard-signal.mjs';
 import { tmp } from '../testkit.mjs';
 import { scanTelemetry } from './audit-session-telemetry.mjs';
 import sessionIdleCollector from './audit/collect/session-idle.mjs';
@@ -114,4 +115,21 @@ test('scanTelemetry computes idle gaps per transcript file rather than combining
   assert.equal(impl.idleMs, 0);
   assert.equal(impl.rewriteTokens, 0);
   assert.equal(impl.rewriteUsd, 0);
+});
+
+test('scanTelemetry builds hook-latency rows from opencode and agy latency signals for ended weeks only', () => {
+  const bank = tmp();
+  const dir = signalDir(bank);
+  mkdirSync(dir, { recursive: true });
+  const rec = (/** @type {string} */ ts, /** @type {string} */ cli, /** @type {string} */ event, /** @type {number} */ ms) => JSON.stringify({ ts, guard: '-', kind: 'latency', cli, event, ms });
+  writeFileSync(join(dir, '2026-12-03-ses_abc.jsonl'), [rec('2026-12-03T10:00:00.000Z', 'opencode', 'PostToolUse', 40), rec('2026-12-03T10:00:01.000Z', 'opencode', 'PostToolUse', 60), rec('2026-12-03T10:00:02.000Z', 'opencode', 'SessionStart', 900)].join('\n') + '\n');
+  writeFileSync(join(dir, '2026-12-03-agysid.jsonl'), rec('2026-12-03T11:00:00.000Z', 'agy', 'PostToolUse', 15) + '\n');
+  writeFileSync(join(dir, '2026-12-07-ses_now.jsonl'), rec('2026-12-07T10:00:00.000Z', 'opencode', 'PostToolUse', 5) + '\n');
+  const res = scanTelemetry({ bank, now: NOW, root: tmp(), opencodeDb: join(tmp(), 'none.db'), modelCatalog: '' });
+  const view = res.hookRows.map(r => ({ platform: r.platform, session: r.session, hookEvent: r.hookEvent, week: r.week, durations: r.durations }));
+  assert.deepEqual(view.sort((a, b) => (a.session + a.hookEvent).localeCompare(b.session + b.hookEvent)), [
+    { platform: 'agy', session: 'agysid', hookEvent: 'PostToolUse', week: '2026-W49', durations: [15] },
+    { platform: 'opencode', session: 'ses_abc', hookEvent: 'PostToolUse', week: '2026-W49', durations: [40, 60] },
+    { platform: 'opencode', session: 'ses_abc', hookEvent: 'SessionStart', week: '2026-W49', durations: [900] },
+  ]);
 });
