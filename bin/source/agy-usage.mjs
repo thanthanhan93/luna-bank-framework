@@ -1,5 +1,5 @@
 // agy usage source: tokens, model, agent and user inputs per session, read from antigravity-cli brain transcripts and conversation_summaries.db.
-// Used by: bin/feature/audit-session-cost.mjs, bin/feature/audit/collect/orca-run.mjs.
+// Used by: bin/feature/audit-session-cost.mjs, bin/feature/audit/collect/orca-run.mjs, bin/feature/live-context-fill.mjs.
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, matchesGlob } from 'node:path';
@@ -139,6 +139,36 @@ export function userMessagesBySession(sessionIds, dir = agyDir()) {
       if (Number.isFinite(ms)) msgs.push({ ms, text: String(step.content ?? '') });
     }
     out.set(id, msgs);
+  }
+  return out;
+}
+
+/**
+ * Read last step context tokens (input_tokens + cache_read_tokens) per agy session.
+ *
+ * @param {string[]} sessionIds
+ * @param {string} [dir]
+ * @returns {Map<string, number>}
+ */
+export function lastStepContext(sessionIds, dir = agyDir()) {
+  /** @type {Map<string, number>} */
+  const out = new Map();
+  if (!dir || !existsSync(dir)) return out;
+  for (const id of new Set(sessionIds)) {
+    if (typeof id !== 'string' || !AGY_SESSION_ID_RE.test(id)) continue;
+    const file = join(dir, 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl');
+    if (!existsSync(file)) continue;
+    let raw = '';
+    try { raw = readFileSync(file, 'utf8'); } catch { continue; }
+    let lastTokens = 0;
+    for (const line of raw.split('\n')) {
+      if (!line) continue;
+      let step;
+      try { step = JSON.parse(line); } catch { continue; }
+      const total = Number(step?.input_tokens || 0) + Number(step?.cache_read_tokens || 0);
+      if (total > 0) lastTokens = total;
+    }
+    if (lastTokens > 0) out.set(id, lastTokens);
   }
   return out;
 }

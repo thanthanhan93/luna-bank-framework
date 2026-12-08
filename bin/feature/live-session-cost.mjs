@@ -194,7 +194,7 @@ function resolveItem(cwd, bank, cache) {
  * @param {Map<string, FileCallCache>} fileCache
  * @returns {Array<{ ts: string, model: string, usage: Record<string, number> }>}
  */
-function readCallsIncremental(file, fileCache) {
+export function readCallsIncremental(file, fileCache) {
   let st;
   try { st = statSync(file); } catch { return []; }
   if (!st.isFile()) return [];
