@@ -1,4 +1,4 @@
-// agy session source for the log stub and log-sweep: conversation_summaries.db and brain transcript JSONL -> normalized records. Used by: bin/feature/log-stub.mjs, bin/feature/log-sweep.mjs
+// agy session source for the log stub and log-sweep: conversation_summaries.db and brain transcript JSONL -> normalized records. Used by: bin/feature/session/log-stub.mjs, bin/feature/session/log-sweep.mjs
 import { closeSync, copyFileSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';

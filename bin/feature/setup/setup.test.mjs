@@ -1,0 +1,551 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync, readFileSync, readlinkSync, existsSync, realpathSync, lstatSync, symlinkSync, rmSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { tmp, mk, run, cleanPath, claudeEnv, seedPinnedPstack, ROOT_DIR, SCRIPT } from './setup-helpers.mjs';
+import { frameworkSkills } from '../../entity/skill.mjs';
+
+test('agy setup preserves other hooks and is repeatable', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const file = join(home, '.gemini/config/hooks.json'); mkdirSync(dirname(file), { recursive: true });
+  const other = { PreInvocation: [{ command: 'orca-status' }] };
+  writeFileSync(file, JSON.stringify({ 'orca-status': other }));
+  const env = claudeEnv(home);
+  const first = run(env, 'setup'); assert.equal(first.status, 0, first.stdout + first.stderr);
+  const data = JSON.parse(readFileSync(file, 'utf8'));
+  assert.deepEqual(data['orca-status'], other);
+  assert.match(data['luna-bank'].SessionStart[0].command, /adapters\/agy\/bank.mjs/);
+  const before = readFileSync(file, 'utf8');
+  const second = run(env, 'setup'); assert.equal(second.status, 0, second.stdout + second.stderr);
+  assert.equal(readFileSync(file, 'utf8'), before);
+});
+
+test('fresh run creates all, rerun all ok', () => {
+  const home = tmp(), log = join(tmp(), 'l.txt'); seedPinnedPstack(home);
+  const env = claudeEnv(home, { log });
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /created .*\.config\/luna-bank\/framework/);
+  assert.ok(lstatSync(join(home, '.local/bin/bank')).isSymbolicLink());
+  assert.ok(existsSync(join(home, 'bank/rules/global')) && existsSync(join(home, '.claude/skills/curate')) && existsSync(join(home, '.claude/rules/bank')));
+  assert.ok(existsSync(join(home, 'bank/skills/global')));
+  const calls = readFileSync(log, 'utf8'); assert.match(calls, /plugin marketplace add/); assert.match(calls, /plugin install luna-bank@luna-bank/);
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout);
+  assert.doesNotMatch(r2.stdout, /^created /m); assert.match(r2.stdout, /^ok .*bin\/bank/m);
+});
+
+test('agy links framework skills idempotently and uninstall preserves unrelated configuration', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const skills = join(home, '.gemini/config/skills'); mkdirSync(join(skills, 'graphify'), { recursive: true });
+  const hooks = join(home, '.gemini/config/hooks.json'); writeFileSync(hooks, '{"hooks":"keep"}');
+  const foreign = join(tmp(), 'foreign'); mkdirSync(foreign); symlinkSync(foreign, join(skills, 'orchestration'));
+  const env = claudeEnv(home);
+  const first = run(env, 'setup'); assert.equal(first.status, 0, first.stdout + first.stderr);
+  for (const name of ['curate', 'audit-knowledge']) assert.ok(lstatSync(join(skills, name)).isSymbolicLink());
+  const second = run(env, 'setup'); assert.equal(second.status, 0, second.stdout + second.stderr);
+  assert.doesNotMatch(second.stdout, /^created .*\.gemini\/config\/skills/m);
+  const after = JSON.parse(readFileSync(hooks, 'utf8'));
+  assert.equal(after.hooks, 'keep'); assert.ok(after['luna-bank']);
+  const result = run(env, 'uninstall'); assert.equal(result.status, 0, result.stdout + result.stderr);
+  for (const name of ['curate', 'audit-knowledge']) assert.equal(existsSync(join(skills, name)), false);
+  assert.equal(realpathSync(join(skills, 'orchestration')), realpathSync(foreign));
+  assert.ok(existsSync(join(skills, 'graphify'))); assert.deepEqual(JSON.parse(readFileSync(hooks, 'utf8')), { hooks: 'keep' });
+});
+
+test('conflict leaves foreign file, exit 1', () => {
+  const home = tmp(); seedPinnedPstack(home); mkdirSync(join(home, '.local/bin'), { recursive: true });
+  writeFileSync(join(home, '.local/bin/bank'), 'mine');
+  const r = run(mk(home, {}, cleanPath()), 'setup'); assert.equal(r.status, 1);
+  assert.match(r.stdout, /conflict .*\.local\/bin\/bank/); assert.equal(readFileSync(join(home, '.local/bin/bank'), 'utf8'), 'mine');
+});
+
+test('--dry creates nothing', () => {
+  const home = tmp(), r = run(mk(home, {}, cleanPath()), 'setup', '--dry');
+  assert.match(r.stdout, /would create/); assert.equal(existsSync(join(home, '.local')), false); assert.equal(existsSync(join(home, 'bank')), false); assert.equal(existsSync(join(home, '.agents')), false);
+});
+
+test('no claude: commands printed', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const r = run(mk(home, {}, cleanPath()), 'setup'); assert.match(r.stdout, /claude plugin marketplace add/); assert.match(r.stdout, /claude plugin install luna-bank@luna-bank/);
+});
+
+test('installed plugin: marketplace update then plugin update, no add/install', () => {
+  const home = tmp(), log = join(tmp(), 'l.txt');
+  seedPinnedPstack(home);
+  const r = run(claudeEnv(home, { log, list: 'luna-bank' }), 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const calls = readFileSync(log, 'utf8');
+  assert.ok(calls.indexOf('plugin marketplace update luna-bank') >= 0 && calls.indexOf('plugin marketplace update luna-bank') < calls.indexOf('plugin update luna-bank@luna-bank'), calls);
+  assert.doesNotMatch(calls, /marketplace add|plugin install/);
+  assert.match(r.stdout, /updated claude plugin marketplace update luna-bank/); assert.match(r.stdout, /updated claude plugin update luna-bank@luna-bank/);
+});
+
+test('installed plugin: failing plugin update -> failed, exit 1', () => {
+  const home = tmp(), log = join(tmp(), 'l.txt'); seedPinnedPstack(home);
+  const r = run(claudeEnv(home, { log, list: 'luna-bank', fail: 'plugin update' }), 'setup'); assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /bank setup: claude plugin update luna-bank@luna-bank failed/);
+});
+
+test('installed plugin: --dry prints would run, spawns no update', () => {
+  const home = tmp(), log = join(tmp(), 'l.txt');
+  const r = run(claudeEnv(home, { log, list: 'luna-bank' }), 'setup', '--dry');
+  assert.match(r.stdout, /would run claude plugin marketplace update luna-bank/);
+  assert.doesNotMatch(readFileSync(log, 'utf8'), /plugin (marketplace )?update/);
+});
+
+test('no claude: no update output', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const r = run(mk(home, {}, cleanPath()), 'setup'); assert.doesNotMatch(r.stdout, /plugin marketplace update|plugin update/);
+});
+
+test('fresh plugin install: no update call', () => {
+  const home = tmp(), log = join(tmp(), 'l.txt'); seedPinnedPstack(home);
+  const r = run(claudeEnv(home, { log }), 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(readFileSync(log, 'utf8'), /plugin (marketplace )?update/);
+});
+
+test('bank resolved via config link; MEMORY_BANK overrides', () => {
+  const home = tmp(), real = join(tmp(), 'b'); mkdirSync(join(real, 'rules/global'), { recursive: true }); writeFileSync(join(real, 'rules/global/g.md'), 'VIA CFG\n');
+  mkdirSync(join(home, '.config/luna-bank'), { recursive: true });
+  symlinkSync(real, join(home, '.config/luna-bank/bank'));
+  const o = run(mk(home), 'context', 'rules', '--global').stdout;
+  assert.match(o, /VIA CFG/); assert.ok(run(mk(home), 'context', 'protocol').stdout.includes(real));
+  const other = join(tmp(), 'o'); mkdirSync(join(other, 'rules/global'), { recursive: true }); writeFileSync(join(other, 'rules/global/g.md'), 'VIA ENV\n');
+  assert.match(run(mk(home, { MEMORY_BANK: other }), 'context', 'rules', '--global').stdout, /VIA ENV/);
+});
+
+test('bank setup --dry prints would install dependency skill <name> without network call', () => {
+  const home = tmp();
+  const r = run(claudeEnv(home), 'setup', '--dry');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /would install dependency skill 9router-web-search/);
+  assert.match(r.stdout, /would install dependency skill 9router-web-fetch/);
+});
+
+test('bank setup preserves valid old dependency version on fetch error and exits 0 with warning', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const skillsDir = join(home, '.claude', 'skills');
+  mkdirSync(join(skillsDir, '9router-web-search'), { recursive: true });
+  mkdirSync(join(skillsDir, '9router-web-fetch'), { recursive: true });
+  writeFileSync(join(skillsDir, '9router-web-search', 'SKILL.md'), '---\nname: 9router-web-search\ndescription: Search\n---\n# Old valid body\n');
+  writeFileSync(join(skillsDir, '9router-web-fetch', 'SKILL.md'), '---\nname: 9router-web-fetch\ndescription: Fetch\n---\n# Old valid body\n');
+  const r = run(claudeEnv(home, { extra: { BANK_DEPENDENCY_FETCH: 'fail' } }), 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /warning.*preserved existing valid version|Failed to update dependency skill/i);
+  assert.match(r.stdout, /9router-web-search.*preserved.*overwritten: false.*https:\/\/raw\.githubusercontent\.com\/.*simulated network failure/);
+  assert.ok(readFileSync(join(skillsDir, '9router-web-search', 'SKILL.md'), 'utf8').includes('Old valid body'));
+});
+
+test('bank setup reports dependency file conflict and continues with other dependencies and check', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const skillPath = join(home, '.claude/skills/9router-web-search');
+  mkdirSync(dirname(skillPath), { recursive: true });
+  writeFileSync(skillPath, 'user file');
+  const r = run(claudeEnv(home, { extra: { BANK_DEPENDENCY_FETCH: 'fail' } }), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /9router-web-search.*conflict.*overwritten: false.*https:\/\/raw\.githubusercontent\.com\//);
+  assert.match(r.stdout, /9router-web-fetch.*failed.*simulated network failure/);
+  assert.match(r.stdout, /bank check:/);
+  assert.equal(readFileSync(skillPath, 'utf8'), 'user file');
+});
+
+test('bank setup missing dependency version on fetch error continues setup but exits 1', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const r = run(claudeEnv(home, { extra: { BANK_DEPENDENCY_FETCH: 'fail' } }), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /Failed to install dependency skill/i);
+  assert.ok(lstatSync(join(home, '.local/bin/bank')).isSymbolicLink());
+});
+
+test('setup output includes section groups and shorthand path tokens', () => {
+  const home = tmp();
+  mkdirSync(join(home, '.config/opencode'), { recursive: true });
+  const r = run(claudeEnv(home), 'setup', '--dry');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /\[Core & Bank\]/);
+  assert.match(r.stdout, /\[Claude Code\]/);
+  assert.match(r.stdout, /\[pstack\]/);
+  assert.match(r.stdout, /\[OpenCode\]/);
+  assert.match(r.stdout, /\[Git Hooks\]/);
+  assert.match(r.stdout, /\[Dependencies\]/);
+  assert.match(r.stdout, /would create <bank>/);
+  assert.match(r.stdout, /~\/\.config\/luna-bank\/framework -> <repo>/);
+  assert.match(r.stdout, /~\/\.config\/luna-bank\/bank -> <bank>/);
+  assert.match(r.stdout, /~\/\.local\/bin\/bank -> <repo>\/bin\/bank\.mjs/);
+  assert.match(r.stdout, /~\/\.claude\/rules\/bank -> <bank>\/rules\/global/);
+  assert.match(r.stdout, /~\/\.agents\/playbooks\/bank\.md -> <repo>\/prompts\/pstack\/bank\.md/);
+  assert.match(r.stdout, /~\/\.agents\/playbooks\/orca\.md -> <repo>\/prompts\/pstack\/orca\.md/);
+});
+
+test('setup: conflicting link or configuration entry reports conflict, leaves entry unchanged, and exits 1', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  mkdirSync(join(home, '.local/bin'), { recursive: true });
+  writeFileSync(join(home, '.local/bin/bank'), 'custom-cli');
+  const ocJson = join(home, '.config/opencode/opencode.json');
+  mkdirSync(dirname(ocJson), { recursive: true });
+  writeFileSync(ocJson, '{invalid');
+  const r = run(claudeEnv(home), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^conflict ~\/\.local\/bin\/bank/m);
+  assert.match(r.stdout, /^conflict ~\/\.config\/opencode\/opencode\.json/m);
+  assert.equal(readFileSync(join(home, '.local/bin/bank'), 'utf8'), 'custom-cli');
+  assert.equal(readFileSync(ocJson, 'utf8'), '{invalid');
+});
+
+test('setup: failing final bank check reports findings and exits 1', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  mkdirSync(join(home, 'bank/knowledge/global'), { recursive: true });
+  writeFileSync(join(home, 'bank/knowledge/global/broken.md'), 'no frontmatter\n');
+  const r = run(claudeEnv(home), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /knowledge\/global\/broken\.md: missing frontmatter/);
+});
+
+test('global instructions: links both CLIs to prompts/global/CLAUDE.md and is idempotent', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const claudeMd = join(home, '.claude/CLAUDE.md');
+  const geminiMd = join(home, '.gemini/GEMINI.md');
+  const target = join(ROOT_DIR, 'prompts/global/CLAUDE.md');
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+  const env = claudeEnv(home);
+
+  const dry = run(env, 'setup', '--dry');
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /\[Global Instructions\]/);
+  assert.match(dry.stdout, /^would create ~\/\.claude\/CLAUDE\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
+  assert.match(dry.stdout, /^would create ~\/\.gemini\/GEMINI\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
+  assert.equal(existsSync(claudeMd), false);
+  assert.equal(existsSync(geminiMd), false);
+
+  const first = run(env, 'setup');
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  assert.ok(lstatSync(claudeMd).isSymbolicLink());
+  assert.ok(lstatSync(geminiMd).isSymbolicLink());
+  assert.equal(realpathSync(claudeMd), realpathSync(target));
+  assert.equal(realpathSync(geminiMd), realpathSync(target));
+  assert.equal(existsSync(join(home, 'bank/config/CLAUDE.md')), false);
+
+  const second = run(env, 'setup');
+  assert.equal(second.status, 0, second.stdout + second.stderr);
+  assert.match(second.stdout, /^ok ~\/\.claude\/CLAUDE\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
+  assert.match(second.stdout, /^ok ~\/\.gemini\/GEMINI\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
+});
+
+test('global instructions: relinks a link to the bank file, never seeds the bank', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const claudeMd = join(home, '.claude/CLAUDE.md');
+  const geminiMd = join(home, '.gemini/GEMINI.md');
+  const bankMd = join(home, 'bank/config/CLAUDE.md');
+  const target = join(ROOT_DIR, 'prompts/global/CLAUDE.md');
+  mkdirSync(join(home, 'bank/config'), { recursive: true });
+  mkdirSync(dirname(claudeMd), { recursive: true });
+  mkdirSync(dirname(geminiMd), { recursive: true });
+  writeFileSync(bankMd, 'bank content\n');
+  symlinkSync(bankMd, claudeMd);
+  symlinkSync(bankMd, geminiMd);
+  const env = claudeEnv(home);
+
+  const dry = run(env, 'setup', '--dry');
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /^would relink ~\/\.claude\/CLAUDE\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
+  assert.match(dry.stdout, /^would relink ~\/\.gemini\/GEMINI\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
+  assert.equal(readlinkSync(claudeMd), bankMd);
+
+  const r = run(env, 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^relinked ~\/\.claude\/CLAUDE\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
+  assert.match(r.stdout, /^relinked ~\/\.gemini\/GEMINI\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
+  assert.equal(realpathSync(claudeMd), realpathSync(target));
+  assert.equal(realpathSync(geminiMd), realpathSync(target));
+  assert.equal(readFileSync(bankMd, 'utf8'), 'bank content\n');
+});
+
+test('global instructions: conflict on a real file leaves it unchanged', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const claudeMd = join(home, '.claude/CLAUDE.md');
+  const geminiMd = join(home, '.gemini/GEMINI.md');
+  mkdirSync(dirname(claudeMd), { recursive: true });
+  mkdirSync(dirname(geminiMd), { recursive: true });
+  writeFileSync(claudeMd, 'claude local\n');
+  writeFileSync(geminiMd, 'gemini local\n');
+  const r = run(claudeEnv(home), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^conflict ~\/\.claude\/CLAUDE\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
+  assert.match(r.stdout, /^conflict ~\/\.gemini\/GEMINI\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
+  assert.equal(lstatSync(claudeMd).isSymbolicLink(), false);
+  assert.equal(readFileSync(claudeMd, 'utf8'), 'claude local\n');
+  assert.equal(readFileSync(geminiMd, 'utf8'), 'gemini local\n');
+  assert.equal(existsSync(join(home, 'bank/config/CLAUDE.md')), false);
+});
+
+test('global instructions: skips Gemini when ~/.gemini is absent', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const claudeMd = join(home, '.claude/CLAUDE.md');
+  const target = join(ROOT_DIR, 'prompts/global/CLAUDE.md');
+  const r = run(claudeEnv(home), 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^skipped ~\/\.gemini\/GEMINI\.md/m);
+  assert.equal(realpathSync(claudeMd), realpathSync(target));
+  assert.equal(existsSync(join(home, '.gemini')), false);
+});
+
+test('global instructions: relinks a dangling bank link spelled through a symlinked parent', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const claudeMd = join(home, '.claude/CLAUDE.md');
+  const bankMd = join(home, 'bank/config/CLAUDE.md');
+  const target = join(ROOT_DIR, 'prompts/global/CLAUDE.md');
+  mkdirSync(join(home, 'bank/config'), { recursive: true });
+  mkdirSync(dirname(claudeMd), { recursive: true });
+  writeFileSync(bankMd, 'bank content\n');
+  symlinkSync(realpathSync(bankMd), claudeMd);
+  rmSync(bankMd);
+  const r = run(claudeEnv(home), 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^relinked ~\/\.claude\/CLAUDE\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
+  assert.equal(realpathSync(claudeMd), realpathSync(target));
+});
+
+test('global instructions: conflict on foreign symlink leaves link unchanged', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const geminiMd = join(home, '.gemini/GEMINI.md');
+  const foreign = join(tmp(), 'other.md');
+  mkdirSync(dirname(geminiMd), { recursive: true });
+  writeFileSync(foreign, 'foreign\n');
+  symlinkSync(foreign, geminiMd);
+  const r = run(claudeEnv(home), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^conflict ~\/\.gemini\/GEMINI\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
+  assert.equal(realpathSync(geminiMd), realpathSync(foreign));
+});
+
+test('global instructions: 2-hop symlink chain reports conflict and leaves link unchanged', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const claudeMd = join(home, '.claude/CLAUDE.md');
+  const geminiMd = join(home, '.gemini/GEMINI.md');
+  const target = join(ROOT_DIR, 'prompts/global/CLAUDE.md');
+  mkdirSync(dirname(claudeMd), { recursive: true });
+  mkdirSync(dirname(geminiMd), { recursive: true });
+  symlinkSync(target, claudeMd);
+  symlinkSync(claudeMd, geminiMd);
+  const r = run(claudeEnv(home), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^ok ~\/\.claude\/CLAUDE\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
+  assert.match(r.stdout, /^conflict ~\/\.gemini\/GEMINI\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
+  assert.equal(readlinkSync(geminiMd), claudeMd);
+});
+
+test('opencode setup: links bank-session-handle and idempotently registers ./bank-session-handle in cli.json when present', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const ocDir = join(home, '.config/opencode');
+  const cliJson = join(ocDir, 'cli.json');
+  const linkPath = join(ocDir, 'bank-session-handle');
+  mkdirSync(ocDir, { recursive: true });
+  const env = claudeEnv(home);
+
+  const noCli = run(env, 'setup');
+  assert.equal(noCli.status, 0, noCli.stdout + noCli.stderr);
+  assert.ok(lstatSync(linkPath).isSymbolicLink());
+  assert.equal(realpathSync(linkPath), realpathSync(join(ROOT_DIR, 'adapters/opencode/session-handle')));
+  assert.equal(existsSync(cliJson), false, 'must not create cli.json when absent');
+
+  const initial = { $schema: 'https://opencode.ai/v2/cli.json', plugins: ['./statusline'], theme: { name: 'matrix' } };
+  writeFileSync(cliJson, JSON.stringify(initial, null, 2) + '\n');
+
+  const dry = run(env, 'setup', '--dry');
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /^would update ~\/\.config\/opencode\/cli\.json$/m);
+  assert.deepEqual(JSON.parse(readFileSync(cliJson, 'utf8')), initial);
+
+  const first = run(env, 'setup');
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  assert.match(first.stdout, /^updated ~\/\.config\/opencode\/cli\.json$/m);
+  const updated = JSON.parse(readFileSync(cliJson, 'utf8'));
+  assert.deepEqual(updated, { ...initial, plugins: ['./statusline', './bank-session-handle'] });
+
+  const before = readFileSync(cliJson, 'utf8');
+  const second = run(env, 'setup');
+  assert.equal(second.status, 0, second.stdout + second.stderr);
+  assert.match(second.stdout, /^ok ~\/\.config\/opencode\/cli\.json$/m);
+  assert.equal(readFileSync(cliJson, 'utf8'), before);
+
+  writeFileSync(cliJson, '{bad');
+  const bad = run(env, 'setup');
+  assert.equal(bad.status, 1, bad.stdout + bad.stderr);
+  assert.match(bad.stdout, /^conflict ~\/\.config\/opencode\/cli\.json$/m);
+  assert.equal(readFileSync(cliJson, 'utf8'), '{bad');
+});
+
+/** @param {Record<string, string>} env @param {number} count */
+function runConcurrentSetup(env, count) {
+  return Promise.all(Array.from({ length: count }, () => new Promise((resolve) => {
+    const child = spawn(process.execPath, [SCRIPT, 'setup'], { env });
+    let out = '';
+    if (child.stdout) child.stdout.on('data', d => { out += String(d); });
+    if (child.stderr) child.stderr.on('data', d => { out += String(d); });
+    child.on('close', code => resolve({ code, out }));
+  })));
+}
+
+test('concurrent bank setup removes archived skill links and dangling agent links without race errors while preserving foreign files', async () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const claudeSkills = join(home, '.claude', 'skills');
+  const agySkills = join(home, '.gemini', 'config', 'skills');
+  const ocAgents = join(home, '.config', 'opencode', 'agents');
+  mkdirSync(claudeSkills, { recursive: true });
+  mkdirSync(agySkills, { recursive: true });
+  mkdirSync(ocAgents, { recursive: true });
+
+  const foreignTarget = join(tmp(), 'foreign-dir');
+  mkdirSync(foreignTarget, { recursive: true });
+  const foreignAgentTarget = join(tmp(), 'foreign-agent.md');
+  writeFileSync(foreignAgentTarget, '# foreign\n');
+
+  for (let i = 0; i < 15; i++) {
+    symlinkSync(join(ROOT_DIR, 'prompts', 'skills', 'orchestration', `gone-skill-${i}`), join(claudeSkills, `gone-skill-${i}`));
+    symlinkSync(join(ROOT_DIR, 'prompts', 'skills', 'orchestration', `gone-skill-${i}`), join(agySkills, `gone-skill-${i}`));
+    symlinkSync(join(ROOT_DIR, 'prompts', 'agents', `gone-agent-${i}.md`), join(ocAgents, `gone-agent-${i}.md`));
+  }
+  const claudeForeign = join(claudeSkills, 'keep-foreign');
+  const claudeUserFile = join(claudeSkills, 'keep-user.txt');
+  const ocForeign = join(ocAgents, 'keep-foreign.md');
+  const ocUserFile = join(ocAgents, 'keep-user.md');
+  symlinkSync(foreignTarget, claudeForeign);
+  writeFileSync(claudeUserFile, 'user-skill-data');
+  symlinkSync(foreignAgentTarget, ocForeign);
+  writeFileSync(ocUserFile, 'user-agent-data');
+
+  const runs = await runConcurrentSetup(claudeEnv(home), 6);
+  for (const r of runs) assert.equal(r.code, 0, r.out);
+
+  for (let i = 0; i < 15; i++) {
+    assert.throws(() => lstatSync(join(claudeSkills, `gone-skill-${i}`)), { code: 'ENOENT' });
+    assert.throws(() => lstatSync(join(agySkills, `gone-skill-${i}`)), { code: 'ENOENT' });
+    assert.throws(() => lstatSync(join(ocAgents, `gone-agent-${i}.md`)), { code: 'ENOENT' });
+  }
+  assert.equal(realpathSync(claudeForeign), realpathSync(foreignTarget));
+  assert.equal(readFileSync(claudeUserFile, 'utf8'), 'user-skill-data');
+  assert.equal(realpathSync(ocForeign), realpathSync(foreignAgentTarget));
+  assert.equal(readFileSync(ocUserFile, 'utf8'), 'user-agent-data');
+});
+
+test('concurrent bank setup relinks stale framework skills and legacy global instructions without false conflicts', async () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const env = claudeEnv(home);
+  const claudeSkills = join(home, '.claude', 'skills');
+  const agySkills = join(home, '.gemini', 'config', 'skills');
+  mkdirSync(claudeSkills, { recursive: true });
+  mkdirSync(agySkills, { recursive: true });
+
+  const skills = frameworkSkills();
+  for (const [name] of skills) {
+    symlinkSync(join(ROOT_DIR, 'agent-skills', name), join(claudeSkills, name));
+    symlinkSync(join(ROOT_DIR, 'agent-skills', name), join(agySkills, name));
+  }
+  const bankMd = join(home, 'bank', 'config', 'CLAUDE.md');
+  const claudeMd = join(home, '.claude', 'CLAUDE.md');
+  const geminiMd = join(home, '.gemini', 'GEMINI.md');
+  symlinkSync(bankMd, claudeMd);
+  symlinkSync(bankMd, geminiMd);
+
+  const runs = await runConcurrentSetup(env, 6);
+  for (const r of runs) {
+    assert.equal(r.code, 0, r.out);
+    assert.doesNotMatch(r.out, /^conflict /m, r.out);
+  }
+
+  const targetMd = realpathSync(join(ROOT_DIR, 'prompts', 'global', 'CLAUDE.md'));
+  assert.equal(realpathSync(claudeMd), targetMd);
+  assert.equal(realpathSync(geminiMd), targetMd);
+  for (const [name, dir] of skills) {
+    assert.equal(realpathSync(join(claudeSkills, name)), realpathSync(dir));
+    assert.equal(realpathSync(join(agySkills, name)), realpathSync(dir));
+  }
+});
+
+test('concurrent bank setup never overwrites a user file or directory at a managed link path', async () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const claudeMd = join(home, '.claude', 'CLAUDE.md');
+  mkdirSync(dirname(claudeMd), { recursive: true });
+  writeFileSync(claudeMd, 'my custom claude instructions\n');
+  const [firstSkill] = frameworkSkills()[0];
+  const userSkillDir = join(home, '.claude', 'skills', firstSkill);
+  mkdirSync(userSkillDir, { recursive: true });
+  writeFileSync(join(userSkillDir, 'keep.txt'), 'user-dir-data');
+
+  const runs = await runConcurrentSetup(claudeEnv(home), 4);
+  for (const r of runs) {
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^conflict ~\/\.claude\/CLAUDE\.md/m, r.out);
+    assert.match(r.out, new RegExp(`^conflict ~/\\.claude/skills/${firstSkill}`, 'm'), r.out);
+  }
+  assert.equal(lstatSync(claudeMd).isSymbolicLink(), false);
+  assert.equal(readFileSync(claudeMd, 'utf8'), 'my custom claude instructions\n');
+  assert.equal(lstatSync(userSkillDir).isDirectory(), true);
+  assert.equal(readFileSync(join(userSkillDir, 'keep.txt'), 'utf8'), 'user-dir-data');
+});
+
+/** @param {string} lockDir @param {number | null} releaseAfterMs */
+function holdLockInChild(lockDir, releaseAfterMs) {
+  const lockModUrl = new URL('../../infra/lock.mjs', import.meta.url).href;
+  const code = `
+    import { takeLock, lockToken, releaseLock } from ${JSON.stringify(lockModUrl)};
+    const dir = ${JSON.stringify(lockDir)};
+    if (!takeLock(dir, Date.now(), process.pid, 60000)) process.exit(2);
+    const token = lockToken(dir);
+    process.stdout.write('LOCKED\\n');
+    const done = () => { releaseLock(dir, token); process.exit(0); };
+    if (${JSON.stringify(releaseAfterMs)} === null) {
+      process.stdin.resume();
+      process.stdin.on('end', done);
+    } else {
+      setTimeout(done, ${JSON.stringify(releaseAfterMs)});
+    }
+  `;
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '', err = '';
+    child.stderr.on('data', d => { err += String(d); });
+    child.stdout.on('data', d => {
+      out += String(d);
+      if (out.includes('LOCKED\n')) {
+        const exited = new Promise(res => child.on('close', res));
+        resolve({ release: () => { child.stdin.end(); return exited; }, exited });
+      }
+    });
+    child.on('close', code => {
+      if (!out.includes('LOCKED\n')) reject(new Error(`lock holder exited ${code}: ${err}`));
+    });
+  });
+}
+
+test('bank setup waits past BANK_LOCK_WAIT_MS using setup lock wait timeout and removes empty setup-lock', async () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const lockDir = join(home, '.config', 'luna-bank', 'setup-lock');
+  const holder = await holdLockInChild(lockDir, 250);
+  const env = claudeEnv(home, { extra: { BANK_LOCK_WAIT_MS: '50' } });
+  const r = await new Promise((resolve) => {
+    const child = spawn(process.execPath, [SCRIPT, 'setup'], { env });
+    let out = '';
+    child.stdout.on('data', d => { out += String(d); });
+    child.stderr.on('data', d => { out += String(d); });
+    child.on('close', code => resolve({ code, out }));
+  });
+  await holder.exited;
+  assert.equal(r.code, 0, r.out);
+  assert.equal(existsSync(lockDir), false);
+
+  const blocker = await holdLockInChild(lockDir, null);
+  try {
+    const failEnv = claudeEnv(home, { extra: { BANK_SETUP_LOCK_WAIT_MS: '50' } });
+    const rFail = await new Promise((resolve) => {
+      const child = spawn(process.execPath, [SCRIPT, 'setup'], { env: failEnv });
+      let out = '';
+      child.stdout.on('data', d => { out += String(d); });
+      child.stderr.on('data', d => { out += String(d); });
+      child.on('close', code => resolve({ code, out }));
+    });
+    assert.notEqual(rFail.code, 0, rFail.out);
+    assert.match(rFail.out, /bank setup: lock held by another writer/);
+  } finally {
+    await blocker.release();
+  }
+});

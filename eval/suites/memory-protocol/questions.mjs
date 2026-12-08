@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { parse } from '../../../bin/infra/frontmatter.mjs';
 import { factSources } from '../../../bin/entity/note.mjs';
-import { lintLog } from '../../../bin/feature/check.mjs';
+import { lintLog } from '../../../bin/feature/bank/check.mjs';
 const curateSkill = readFileSync(new URL('../../../prompts/commands/curate/SKILL.md', import.meta.url), 'utf8');
 const kn = (summary, source, body, extra = '') => `---\nsource: ${source}\ncreated: 2026-09-01\nsummary: ${summary}\n${extra}---\n${body}\n`;
 const lesson = (src, body, extra = '') => `---\nsource: ${src}\ncreated: 2026-09-01\n${extra}---\n${body}\n`;

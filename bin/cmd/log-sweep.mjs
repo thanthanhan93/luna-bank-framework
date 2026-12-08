@@ -1,4 +1,4 @@
-import { runSweep, sweepInBackground } from '../feature/log-sweep.mjs';
+import { runSweep, sweepInBackground } from '../feature/session/log-sweep.mjs';
 
 export default {
   needsBank: false,

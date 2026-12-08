@@ -1,4 +1,4 @@
-// opencode session source for the log stub, skill-use and orca-run: ses_ ids, 'opencode session export', export -> normalized records. Used by: bin/feature/log-stub.mjs, bin/feature/log-sweep.mjs, bin/feature/skill-use.mjs, bin/feature/audit/collect/orca-run.mjs
+// opencode session source for the log stub, skill-use and orca-run: ses_ ids, 'opencode session export', export -> normalized records. Used by: bin/feature/session/log-stub.mjs, bin/feature/session/log-sweep.mjs, bin/feature/audit/skill-use.mjs, bin/feature/audit/collect/orca-run.mjs
 import { readFileSync, rmSync, openSync, closeSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';

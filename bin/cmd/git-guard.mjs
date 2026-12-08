@@ -1,4 +1,4 @@
-import { gitGuard } from '../feature/git-guard.mjs';
+import { gitGuard } from '../feature/guard/git-guard.mjs';
 
 export default {
   needsBank: false,

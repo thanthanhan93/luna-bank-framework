@@ -1,4 +1,4 @@
-import { closeSessionHook } from '../feature/question.mjs';
+import { closeSessionHook } from '../feature/work/question.mjs';
 
 export default {
   needsBank: false,

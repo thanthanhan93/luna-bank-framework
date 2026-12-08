@@ -318,7 +318,7 @@ test('bank guard run: when dispatcher cannot start, no blocking decision is emit
   assert.match(r1.stderr, /^bank: config\/defaults\.json missing/);
 
   const missingDispatchFw = brokenFw(readFileSync(join(REPO_ROOT, 'config/defaults.json'), 'utf8'));
-  rmSync(join(missingDispatchFw, 'bin/feature/guard-dispatch.mjs'));
+  rmSync(join(missingDispatchFw, 'bin/feature/guard/guard-dispatch.mjs'));
   const r2 = spawnSync('node', [join(missingDispatchFw, 'bin/bank.mjs'), 'guard', 'run', 'before-tool', '--cli', 'claude'], { env: { ...process.env, MEMORY_BANK: blockBank() }, cwd: tmp(), input: PRE, encoding: 'utf8' });
   assert.equal(r2.status, 0);
   assert.equal(r2.stdout, '');
@@ -381,7 +381,7 @@ test('bank guard signal records adapter error signal end-to-end and surfaces in 
   assert.equal(recs[0].guard, '-');
   assert.equal(recs[0].event, 'PreToolUse');
   assert.equal(recs[0].detail, 'bank: timeout');
-  const { adapterStatus } = await import('./feature/adapter-status.mjs');
+  const { adapterStatus } = await import('./feature/live/adapter-status.mjs');
   const st = adapterStatus(b, { now: new Date(Date.parse(recs[0].ts) + 1000) });
   assert.equal(st.errors.total, 1);
   assert.equal(st.errors.byCli.agy, 1);

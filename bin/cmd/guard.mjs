@@ -2,8 +2,8 @@
 import { readFileSync } from 'node:fs';
 
 const SUBS = {
-  list: () => import('../feature/guard-list.mjs'),
-  show: () => import('../feature/guard-show.mjs'),
+  list: () => import('../feature/guard/guard-list.mjs'),
+  show: () => import('../feature/guard/guard-show.mjs'),
 };
 
 const readHookJson = () => {
@@ -23,7 +23,7 @@ async function guardRun(args) {
     if (!moment || !cli || cli.startsWith('--')) return 0;
     const event = JSON.parse(readHookJson());
     if (event === null || typeof event !== 'object' || Array.isArray(event)) return 0;
-    const { dispatch } = /** @type {{ dispatch: (opts: { moment: string, cli: string, event: object, bank?: string, now?: Date }) => Promise<{ reply: unknown, sent: () => void }> }} */ (/** @type {unknown} */ (await import('../feature/guard-dispatch.mjs')));
+    const { dispatch } = /** @type {{ dispatch: (opts: { moment: string, cli: string, event: object, bank?: string, now?: Date }) => Promise<{ reply: unknown, sent: () => void }> }} */ (/** @type {unknown} */ (await import('../feature/guard/guard-dispatch.mjs')));
     const { reply, sent } = await dispatch({ moment, cli, event });
     if (reply && await new Promise(ok => process.stdout.write(JSON.stringify(reply) + '\n', e => ok(!e)))) sent();
   } catch {}
@@ -39,7 +39,7 @@ async function guardSignal(args) {
     };
     const cli = flag('--cli');
     if (!cli) return 0;
-    const { recordSignal } = await import('../feature/guard-dispatch.mjs');
+    const { recordSignal } = await import('../feature/guard/guard-dispatch.mjs');
     recordSignal({
       cli,
       kind: flag('--kind') ?? 'error',

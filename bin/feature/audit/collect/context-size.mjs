@@ -6,7 +6,7 @@ import { BANK } from '../../../infra/roots.mjs';
 
 /** @param {string} bank */
 function readSizes(bank) {
-  const checkUrl = new URL('../../check.mjs', import.meta.url).href;
+  const checkUrl = new URL('../../bank/check.mjs', import.meta.url).href;
   const script = `import { checkData } from ${JSON.stringify(checkUrl)}; process.stdout.write(JSON.stringify(checkData(true).sizes));`;
   const raw = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
     env: { ...process.env, MEMORY_BANK: bank },
@@ -25,7 +25,7 @@ export default {
     if (bank && realOrSelf(bank) !== realOrSelf(BANK)) {
       sizes = readSizes(bank);
     } else {
-      const { checkData } = await import('../../check.mjs');
+      const { checkData } = await import('../../bank/check.mjs');
       sizes = checkData(true).sizes;
     }
     return sizes.map(({ scope, rules, index, lines, skills, session }) => ({

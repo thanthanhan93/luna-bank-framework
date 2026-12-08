@@ -1,4 +1,4 @@
-import { roleRegisterMain } from '../feature/role-register.mjs';
+import { roleRegisterMain } from '../feature/session/role-register.mjs';
 
 export default {
   needsBank: 2,

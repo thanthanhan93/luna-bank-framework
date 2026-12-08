@@ -17,7 +17,7 @@ const { parse } = await load('bin/infra/frontmatter.mjs');
 const { matchCommand, runsCommand } = await load('bin/entity/skill.mjs');
 const { project } = await load('bin/infra/git.mjs');
 const { guardProblems } = await load('bin/entity/guard-lint.mjs');
-const { runFixtures } = await load('bin/feature/guard-check.mjs');
+const { runFixtures } = await load('bin/feature/guard/guard-check.mjs');
 
 const runWithBank = (event, dir, bank) => {
   const old = process.env.MEMORY_BANK;

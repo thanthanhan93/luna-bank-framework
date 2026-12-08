@@ -1,4 +1,4 @@
-import { questionMain } from '../feature/question.mjs';
+import { questionMain } from '../feature/work/question.mjs';
 
 export default {
   needsBank: 2,

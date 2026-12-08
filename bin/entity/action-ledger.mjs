@@ -1,4 +1,4 @@
-// Action ledger entity: the one owner of per-project work/<p>/ledger/<YYYY-MM>.jsonl format, append, read and filter. Used by: bin/feature/ledger.mjs, bin/feature/backlog.mjs, bin/feature/handoff.mjs, bin/feature/role-register.mjs, bin/feature/log-close.mjs.
+// Action ledger entity: the one owner of per-project work/<p>/ledger/<YYYY-MM>.jsonl format, append, read and filter. Used by: bin/feature/work/ledger.mjs, bin/feature/work/backlog.mjs, bin/feature/work/handoff.mjs, bin/feature/session/role-register.mjs, bin/feature/session/log-close.mjs.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';

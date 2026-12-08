@@ -5,6 +5,6 @@ export default {
   async run(args) {
     if (args[0] === 'report') return await (await import('../feature/audit/report.mjs')).reportMain(args.slice(1));
     if (args[0] === 'skill-idle') return await (await import('../feature/audit/skill-idle.mjs')).skillIdleMain(args.slice(1));
-    return await (await import('../feature/audit-snapshot.mjs')).auditMain(args);
+    return await (await import('../feature/audit/audit-snapshot.mjs')).auditMain(args);
   },
 };

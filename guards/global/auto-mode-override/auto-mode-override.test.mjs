@@ -10,7 +10,7 @@ const repoFW = resolve(HERE, '../../..');
 const FW = process.env.BANK_FRAMEWORK || (existsSync(join(repoFW, 'bin/bank.mjs')) ? repoFW : join(homedir(), '.config/luna-bank/framework'));
 const load = rel => import(pathToFileURL(join(FW, rel)).href);
 const { tmp } = await load('bin/testkit.mjs');
-const { runFixtures } = await load('bin/feature/guard-check.mjs');
+const { runFixtures } = await load('bin/feature/guard/guard-check.mjs');
 const ENV = 'BANK_AUTO_MODE_TTL_MS';
 const ENV_EVERY = 'BANK_AUTO_MODE_EVERY';
 

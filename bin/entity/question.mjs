@@ -1,4 +1,4 @@
-// Question entity: the one owner of Questions/Skipped/Settled storage, numbering, chat answer parsing, and session close. Used by: bin/feature/question.mjs, bin/feature/dispatcher.mjs, bin/feature/serve.mjs.
+// Question entity: the one owner of Questions/Skipped/Settled storage, numbering, chat answer parsing, and session close. Used by: bin/feature/work/question.mjs, bin/feature/session/dispatcher.mjs, bin/feature/live/serve.mjs.
 /**
  * Storage format:
  * - Sections in backlog items (`work/<proj>/backlog/<id>.md`) and `work/<proj>/questions.md`:

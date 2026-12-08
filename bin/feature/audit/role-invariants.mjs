@@ -858,7 +858,7 @@ export function checkD2(session) {
  * D3: a lead `worker-start` with no dispatcher register call since the session's previous take.
  *
  * Matches `bank dispatcher register` (`isBankSubcmd(seg.argv, 'dispatcher', 'register')`);
- * owner: `bin/feature/dispatcher.mjs` and `prompts/commands/dispatcher/SKILL.md` steps 1 and 3.
+ * owner: `bin/feature/session/dispatcher.mjs` and `prompts/commands/dispatcher/SKILL.md` steps 1 and 3.
  *
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}

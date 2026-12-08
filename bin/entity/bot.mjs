@@ -1,4 +1,4 @@
-// Orca role-bot table, SOUL.md rendering, context list, and bank memory paths. Used by: bin/feature/setup-bots.mjs, bin/entity/role-map.mjs, bin/feature/context.mjs.
+// Orca role-bot table, SOUL.md rendering, context list, and bank memory paths. Used by: bin/feature/setup/setup-bots.mjs, bin/entity/role-map.mjs, bin/feature/session/context.mjs.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cfg } from '../infra/config.mjs';
