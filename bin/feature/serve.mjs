@@ -19,7 +19,7 @@ import { readGuards } from '../entity/guard.mjs';
 import { listQuestions, list as listAllQuestions, answerQuestion, unskip as unskipQuestions } from '../entity/question.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
-import { auditDir, cacheRoot, curateDir, initCacheDir } from '../entity/cache.mjs';
+import { auditDir, cacheRoot, curateDir, initCacheDir, readSyncCache, syncKey } from '../entity/cache.mjs';
 import { isLockHeld } from '../infra/lock.mjs';
 import { BG_ENV } from '../infra/util.mjs';
 import { lastSnapshotAt } from '../entity/audit-history.mjs';
@@ -28,6 +28,12 @@ import { snapshotBank, secretOf } from './sync.mjs';
 import { workerStates, workerFlags } from './worker-state.mjs';
 import { readAllQuota } from '../source/quota.mjs';
 import { readLiveSessionCost } from './live-session-cost.mjs';
+import { readLiveTasks } from './live-tasks.mjs';
+import { readLiveWorkers } from './live-workers.mjs';
+import { readLiveOverview } from './live-overview.mjs';
+import { readLiveRules } from './live-rules.mjs';
+import { readLiveBank } from './live-bank.mjs';
+import { readLiveCurate } from './live-curate.mjs';
 import { runMeasures } from './audit/measure-run.mjs';
 import { readCurateCache, serializeCurateCache } from './audit/curate-cache.mjs';
 import { MEASURES, KEPT_MEASURE_IDS } from './audit/measures.mjs';
@@ -334,13 +340,16 @@ function freshnessSnapshot() {
 
 function uiStateSnapshot() {
   const { files } = indexFiles();
+  const syncCache = /** @type {Record<string, import('../entity/backlog.mjs').SyncCacheEntry>} */ (readSyncCache(BANK));
   for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(/** @type {(x: string | undefined) => x is string} */ (/** @type {unknown} */ (Boolean))))) {
     const projItems = /** @type {Array<{ id: string, status?: string, todos?: string[], [k: string]: unknown }>} */ (items(p));
     const ws = projItems.some(x => x.status === 'running' || x.status === 'review') ? cachedWorkerStates(p, projItems) : null;
     for (const x of projItems) {
       const f = files.find(f => f.p === itemRel(p, x.id));
       if (f && f.state !== 'done') {
-        Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: resolveBlockedReason(x), todoDone: x.todoDone, todoTotal: x.todoTotal });
+        const cached = x.pr != null ? syncCache[syncKey(p, x.id)] : undefined;
+        const ci = cached?.prState === 'OPEN' && cached?.ci ? cached.ci : undefined;
+        Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, ...(ci ? { ci } : {}), idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: resolveBlockedReason(x), todoDone: x.todoDone, todoTotal: x.todoTotal });
         if (ws && (x.status === 'running' || x.status === 'review')) {
           const summary = ws.get(x.id) ?? { leads: [] };
           f.workers = {
@@ -467,6 +476,35 @@ const server = createServer(async (req, res) => {
         const win = q('win') === '7d' ? '7d' : 'today';
         const data = await readLiveSessionCost({ bank: BANK, win });
         return send(200, JSON.stringify(data), 'application/json');
+      }
+      case 'GET /api/live-tasks': {
+        const win = q('win') === '7d' ? '7d' : 'today';
+        return send(200, JSON.stringify(readLiveTasks({ bank: BANK, win })), 'application/json');
+      }
+      case 'GET /api/live-workers': {
+        const rawWin = q('win');
+        const win = rawWin === '7d' || rawWin === '2w' || rawWin === '1m' ? rawWin : 'today';
+        return send(200, JSON.stringify(readLiveWorkers({ bank: BANK, win })), 'application/json');
+      }
+      case 'GET /api/live-overview': {
+        const rawWin = q('win');
+        const win = rawWin === '7d' || rawWin === '2w' || rawWin === '1m' ? rawWin : 'today';
+        return send(200, JSON.stringify(await readLiveOverview({ bank: BANK, win })), 'application/json');
+      }
+      case 'GET /api/live-rules': {
+        const rawWin = q('win');
+        const win = rawWin === '7d' || rawWin === '2w' || rawWin === '1m' ? rawWin : 'today';
+        return send(200, JSON.stringify(readLiveRules({ bank: BANK, win })), 'application/json');
+      }
+      case 'GET /api/live-bank': {
+        const rawWin = q('win');
+        const win = rawWin === '7d' || rawWin === '2w' || rawWin === '1m' ? rawWin : 'today';
+        return send(200, JSON.stringify(readLiveBank({ bank: BANK, win })), 'application/json');
+      }
+      case 'GET /api/live-curate': {
+        const rawWin = q('win');
+        const win = rawWin === '7d' || rawWin === '2w' || rawWin === '1m' ? rawWin : 'today';
+        return send(200, JSON.stringify(readLiveCurate({ bank: BANK, win })), 'application/json');
       }
       case 'GET /api/audit-measure': {
         const id = q('id') ?? '';

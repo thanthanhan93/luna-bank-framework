@@ -237,6 +237,16 @@ test('dashboard shell renders 8-topic rail, Live|Audit lens switch preserving to
   assert.deepEqual(auditPers, ['Daily', 'Weekly', 'Monthly']);
 });
 
+test('live tasks screen clamps window selector to Today and 7 days', () => {
+  ui.S = { bank: '/bank', files: [], trash: [], kinds: ['work'] };
+  byId.get('pj').value = '';
+  setDashRoute('live', 'tasks');
+  dash();
+  const root = byId.get('r').children[0];
+  const wins = root.querySelectorAll('button[data-win]').map((/** @type {any} */ b) => b.textContent);
+  assert.deepEqual(wins, ['Today', '7 days']);
+});
+
 test('dash redraws chart panels when container resizes and disconnects previous observer on rerender', () => {
   /** @type {Array<{ cb: () => void, observed: unknown[], disconnected: boolean }>} */
   const observers = [];

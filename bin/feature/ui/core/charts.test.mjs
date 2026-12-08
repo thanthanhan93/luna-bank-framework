@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   F, fmtU, cliC, roleC, curateRoleC, layerC, modelC,
-  EKINDS, GAPS,
+  EKINDS, GAPS, ekBadge, ekLegend,
   badge, kpiStrip, lineChart, barChart, segBars, hbars, xLabels, spark,
   panel, scrollBox, tableHTML, seriesTable,
 } from './charts.mjs';
@@ -117,10 +117,20 @@ test('hbars, panel, scrollBox, tableHTML, and seriesTable render expected struct
   assert.deepEqual(st, [['period', 's1'], ['W48', '42']]);
 });
 
-test('EKINDS marks orca gap as null and GAPS drops unused G12', () => {
+test('EKINDS marks orca gap as null, assigns unique glyphs to every kind, and renders glyphs in ekBadge and ekLegend', () => {
   const orca = EKINDS.find(([k]) => k === 'orca');
-  assert.deepEqual(orca, ['orca', 'Orca error', null]);
+  assert.deepEqual(orca?.slice(0, 3), ['orca', 'Orca error', null]);
   assert.equal(Object.hasOwn(GAPS, 'G12'), false);
+  const glyphs = EKINDS.map(([, , , g]) => g);
+  assert.equal(glyphs.every((g) => typeof g === 'string' && g.length > 0), true);
+  assert.equal(new Set(glyphs).size, EKINDS.length);
+  const leg = ekLegend();
+  for (const [k, label, , g] of EKINDS) {
+    const b = ekBadge(k);
+    assert.ok(b.includes(g), `ekBadge(${k}) includes glyph ${g}`);
+    assert.ok(b.includes(label), `ekBadge(${k}) includes label ${label}`);
+    assert.ok(leg.includes(g), `ekLegend includes glyph ${g}`);
+  }
 });
 
 test('xLabels anchors an edge label inside the chart width instead of centring it past the edge', () => {

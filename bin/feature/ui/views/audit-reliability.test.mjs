@@ -75,6 +75,7 @@ test('audit reliability screen loads /api/orca-errors and renders a-errkind stac
   assert.match(out.html, /Errors by kind/);
   assert.match(out.html, /Grain: Rollup by period\./);
   assert.match(out.html, /data-tbl="a-errkind"/);
+  assert.match(out.html, /▲/);
   assert.doesNotMatch(out.html, /needs G12/);
   const panelSpec = queue.find((p) => p.id === 'a-errkind');
   assert.ok(panelSpec?.draw, 'a-errkind must have a draw callback');

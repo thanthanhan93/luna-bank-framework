@@ -337,6 +337,7 @@
 .mon-shell .cliDot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
 .mon-shell .ekb { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px 0 6px; font-size: 11.5px; white-space: nowrap; flex: none; }
 .mon-shell .ekb i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+.mon-shell .ekg { font-size: 11px; line-height: 1; display: inline-block; flex: none; }
 .mon-shell .dash-ws { display: flex; flex-direction: column; gap: 16px; margin-top: 18px; }
 .mon-shell .dash-ws .dash-stats, .mon-shell .dash-ws .health, .mon-shell .dash-ws .dash-sections { width: 100%; }
 #mon-tip { position: fixed; z-index: 60; pointer-events: none; background: var(--ink); color: var(--page); font-size: 12.5px; padding: 6px 9px; border-radius: 6px; max-width: 320px; box-shadow: 0 4px 18px rgba(0, 0, 0, .25); line-height: 1.35; }
@@ -363,6 +364,86 @@
 .mon-shell .err-cli-num { font-variant-numeric: tabular-nums; }
 .mon-shell .err-cli { width: 96px; flex: none; }
 .mon-shell .err-ev { width: 120px; flex: none; font-family: var(--font-mono); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mon-shell .rt { display: flex; flex-direction: column; font-size: 12.5px; }
+.mon-shell .rtr { display: grid; grid-template-columns: 170px 70px repeat(5, minmax(64px, 1fr)) 170px; gap: 6px; align-items: stretch; padding: 6px; border-top: 1px solid var(--line); border-radius: 8px; cursor: pointer; transition: background .15s; }
+.mon-shell .rtr.hd { cursor: default; border-top: 0; padding-bottom: 2px; color: var(--ink-3); font-size: 11.5px; }
+.mon-shell .rtr.hd > div { display: flex; align-items: flex-end; }
+.mon-shell .rtr:not(.hd):hover { background: var(--hover); }
+.mon-shell .rtr.pick { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.mon-shell .rtr .itm { min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.mon-shell .rtr .itm b { font-weight: 650; display: flex; align-items: center; gap: 6px; }
+.mon-shell .rtr .itm span { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mon-shell .pc { border-radius: 7px; padding: 5px 7px; min-height: 46px; display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; border: 1px solid transparent; }
+.mon-shell .pc.done { background: var(--panel-2); }
+.mon-shell .pc.cur { border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.mon-shell .pc.todo { border: 1px dashed var(--line); }
+.mon-shell .pc .mk { display: flex; gap: 3px; align-items: center; flex-wrap: wrap; min-height: 14px; }
+.mon-shell .pc .cap { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mon-shell .rb { width: 16px; height: 11px; border-radius: 3px; display: inline-block; }
+.mon-shell .rb.live { animation: mon-blink 1.6s ease-in-out infinite; }
+.mon-shell .rb.fade { opacity: .35; }
+@keyframes mon-blink { 50% { opacity: .45; } }
+.mon-shell .vx { font-weight: 800; font-size: 13px; line-height: 1; color: var(--bad-ink); }
+.mon-shell .vok { font-weight: 800; font-size: 13px; line-height: 1; color: var(--good-ink); }
+.mon-shell .ci { font-size: 10.5px; font-weight: 700; border-radius: 4px; padding: 0 4px; white-space: nowrap; }
+.mon-shell .ci.red { color: var(--bad-ink); background: color-mix(in srgb, var(--crit) 16%, transparent); }
+.mon-shell .ci.green { color: var(--good-ink); background: color-mix(in srgb, var(--good) 16%, transparent); }
+.mon-shell .lagc { display: flex; flex-direction: column; justify-content: center; gap: 3px; font-size: 12px; color: var(--ink-2); }
+.mon-shell .lagc i { height: 5px; border-radius: 3px; background: var(--ink-3); display: block; }
+.mon-shell .nowc { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
+.mon-shell .nowc b { font-size: 14px; }
+.mon-shell .nowc .cap { font-size: 11px; color: var(--ink-3); }
+.mon-shell .idl { display: grid; grid-template-columns: minmax(14ch, 1fr) minmax(14ch, auto) 90px minmax(8ch, auto); gap: 8px; align-items: center; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 12.5px; cursor: pointer; border-radius: 6px; }
+.mon-shell .idl:hover { background: var(--hover); }
+.mon-shell .idl:last-child { border-bottom: 0; }
+.mon-shell .idl .who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.mon-shell .idl .idl-role { min-width: 14ch; white-space: nowrap; color: var(--ink-2); }
+.mon-shell .idl .bar { height: 8px; background: var(--grid); border-radius: 4px; position: relative; }
+.mon-shell .idl .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+.mon-shell .idl .v { min-width: 8ch; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mon-shell .unitdots { display: flex; flex-wrap: wrap; gap: 3px; max-width: 100%; }
+.mon-shell .ud { width: 12px; height: 12px; border-radius: 50%; display: inline-block; box-sizing: border-box; }
+.mon-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, .28); z-index: 40; }
+.mon-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(720px, 92vw); background: var(--panel); border-left: 1px solid var(--line); z-index: 41; padding: 18px 20px; overflow: auto; box-shadow: -10px 0 30px rgba(0, 0, 0, .2); }
+.mon-drawer h2 { margin: 0; font-size: 18px; }
+.mon-drawer .x { position: absolute; top: 14px; right: 16px; border: 1px solid var(--line); background: none; border-radius: 8px; padding: 3px 10px; cursor: pointer; color: var(--ink); }
+.mon-drawer .sub { color: var(--ink-2); font-size: 13px; margin: 4px 0 12px; }
+.mon-scrim[hidden], .mon-drawer[hidden] { display: none !important; }
+
+.mon-shell .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mon-shell .sev { width: 4px; border-radius: 2px; align-self: stretch; flex: none; }
+.mon-shell .sev.act { background: var(--crit); }
+.mon-shell .sev.watch { background: var(--warn); }
+.mon-shell .sev.ok { background: var(--good); }
+.mon-shell .sev.none { background: var(--ghost); }
+.mon-shell .need { display: flex; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--line); align-items: flex-start; text-decoration: none; color: inherit; border-radius: 6px; }
+.mon-shell .need:hover { background: var(--hover); }
+.mon-shell .need:last-child { border-bottom: 0; }
+.mon-shell .need .k { font-weight: 600; }
+.mon-shell .need .m { color: var(--ink-2); font-size: 13px; }
+.mon-shell .need .age { margin-left: auto; text-align: right; min-width: 64px; font-size: 12px; color: var(--ink-3); }
+.mon-shell .agebar { height: 3px; background: var(--grid); border-radius: 2px; margin-top: 4px; overflow: hidden; }
+.mon-shell .agebar i { display: block; height: 100%; background: var(--ink-3); }
+.mon-shell .deltas { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.mon-shell .delta { border: 1px solid var(--line); border-radius: 10px; padding: 7px 11px; min-width: 96px; cursor: default; }
+.mon-shell .delta b { font-size: 22px; display: block; letter-spacing: -.02em; line-height: 1.1; }
+.mon-shell .delta span { font-size: 12px; color: var(--ink-2); }
+.mon-shell .area-row { display: grid; grid-template-columns: 96px 84px 150px 100px minmax(0, 1fr); align-items: center; gap: 12px; padding: 9px 6px; border-bottom: 1px solid var(--line); text-decoration: none; color: inherit; border-radius: 6px; }
+.mon-shell .area-row:hover { background: var(--hover); }
+.mon-shell .area-row:last-child { border-bottom: 0; }
+.mon-shell .area-row .nm { font-weight: 650; font-size: 15px; }
+.mon-shell .area-row .num b { font-size: 18px; letter-spacing: -.01em; }
+.mon-shell .area-row .num small { display: block; color: var(--ink-3); font-size: 11.5px; }
+.mon-shell .area-row .alert { color: var(--ink-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mon-shell .ptab { display: flex; flex-direction: column; gap: 12px; }
+.mon-shell .pgrp { display: flex; gap: 10px; align-items: stretch; }
+.mon-shell .pgrp .gh { width: 128px; flex: none; border-right: 1px solid var(--line); padding-right: 10px; }
+.mon-shell .pgrp .gh b { display: block; font-size: 14px; }
+.mon-shell .pgrp .gh small { color: var(--ink-3); font-size: 11.5px; display: block; }
+.mon-shell .cells { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.mon-shell .cell { width: 52px; height: 46px; border-radius: 6px; padding: 4px 5px; font-size: 11px; display: flex; flex-direction: column; justify-content: space-between; cursor: default; border: 1px solid var(--line); }
+.mon-shell .cell b { font-size: 12px; }
+.mon-shell .cell .v { font-size: 15px; font-weight: 700; text-align: right; line-height: 1; font-variant-numeric: tabular-nums; }
 .mon-shell .rc { display: grid; grid-template-columns: 120px 1fr 110px minmax(0, 1.3fr); gap: 12px; align-items: center; padding: 10px 6px; border-bottom: 1px solid var(--line); text-decoration: none; color: inherit; border-radius: 6px; }
 .mon-shell .rc:hover { background: var(--hover); }
 .mon-shell .rc:last-child { border-bottom: 0; }
@@ -386,3 +467,10 @@
 .mon-shell .hatch { background: repeating-linear-gradient(135deg, var(--ink-3) 0 2px, transparent 2px 6px); outline: 1px solid var(--ink-3); outline-offset: -1px; }
 .mon-shell .pills { display: flex; flex-wrap: wrap; gap: 5px; max-height: 220px; overflow-y: auto; }
 .mon-shell .pill { font-family: var(--font-mono); font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); color: var(--ink-2); }
+.mon-shell .pipe { display: flex; gap: 4px; margin: 6px 0 12px; }
+.mon-shell .pipe > div { flex: 1; padding: 8px 6px; border-radius: 6px; font-size: 12px; text-align: center; background: var(--panel-2); color: var(--ink-3); border: 1px solid var(--line); }
+.mon-shell .pipe > div.done { color: var(--ink); border-color: color-mix(in srgb, var(--good) 50%, var(--line)); }
+.mon-shell .pipe > div.now { color: var(--ink); font-weight: 650; border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.mon-shell .bigline { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-end; }
+.mon-shell .bigline > div b { font-size: 24px; display: block; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.mon-shell .bigline > div span { font-size: 12px; color: var(--ink-3); }

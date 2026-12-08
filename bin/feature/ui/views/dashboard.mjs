@@ -14,9 +14,15 @@ import { setLiveCostData, resetLiveCostData, setLiveCostRefresh } from './live-c
 import { setAuditRulesData, resetAuditRulesData, setAuditRulesRefresh, setAuditRulesCli } from './audit-rules.mjs';
 import { setAuditMeasuresData, resetAuditMeasuresData, setAuditMeasuresRefresh, setAuditCurateData, resetAuditCurateData, setAuditCurateRefresh } from '../core/audit-cache.mjs';
 import { setAuditCurateFunnelLayer } from './audit-curate.mjs';
-import './live-quota.mjs';
+import { setLiveQuotaRefresh } from './live-quota.mjs';
+import { setLiveWorkersRefresh } from './live-workers.mjs';
 import { setLiveReliabilityRefresh } from './live-reliability.mjs';
 import { setAuditReliabilityRefresh } from './audit-reliability.mjs';
+import { setLiveTasksRefresh } from './live-tasks.mjs';
+import { setLiveOverviewRefresh } from './live-overview.mjs';
+import { setLiveRulesRefresh } from './live-rules.mjs';
+import { setLiveBankRefresh } from './live-bank.mjs';
+import { setLiveCurateRefresh } from './live-curate.mjs';
 import './audit-overview.mjs';
 import './audit-tasks.mjs';
 import './audit-workers.mjs';
@@ -348,28 +354,29 @@ function defaultShellScreen(state, drawQueue) {
   return { say: `${topicRow[1]} shell ready (${lensTag}).`, html: kpis + pHtml };
 }
 
-setLiveCostRefresh(() => {
-  if (shellState.lens === 'live' && shellState.topic === 'cost' && ui.$('r')) dash();
-});
-
-setLiveReliabilityRefresh(() => {
-  if (shellState.lens === 'live' && shellState.topic === 'reliability' && ui.$('r')) dash();
-});
-
-setAuditReliabilityRefresh(() => {
-  if (shellState.lens === 'audit' && shellState.topic === 'reliability' && ui.$('r')) dash();
-});
-
-setAuditRulesRefresh(() => {
-  if (shellState.lens === 'audit' && shellState.topic === 'rules' && ui.$('r')) dash();
-});
+/** @type {Array<[(fn: () => void) => void, string, string]>} */
+const TOPIC_REFRESH = [
+  [setLiveCostRefresh, 'live', 'cost'],
+  [setLiveReliabilityRefresh, 'live', 'reliability'],
+  [setAuditReliabilityRefresh, 'audit', 'reliability'],
+  [setAuditRulesRefresh, 'audit', 'rules'],
+  [setLiveTasksRefresh, 'live', 'tasks'],
+  [setLiveWorkersRefresh, 'live', 'workers'],
+  [setLiveQuotaRefresh, 'live', 'workers'],
+  [setLiveOverviewRefresh, 'live', 'overview'],
+  [setLiveRulesRefresh, 'live', 'rules'],
+  [setLiveBankRefresh, 'live', 'bank'],
+  [setLiveCurateRefresh, 'live', 'curate'],
+  [setAuditCurateRefresh, 'audit', 'curate'],
+];
+for (const [setRefresh, lens, topic] of TOPIC_REFRESH) {
+  setRefresh(() => {
+    if (shellState.lens === lens && shellState.topic === topic && ui.$('r')) dash();
+  });
+}
 
 setAuditMeasuresRefresh(() => {
   if (shellState.lens === 'audit' && ui.$('r')) dash();
-});
-
-setAuditCurateRefresh(() => {
-  if (shellState.lens === 'audit' && shellState.topic === 'curate' && ui.$('r')) dash();
 });
 
 export { setLiveCostData, resetLiveCostData, setAuditRulesData, resetAuditRulesData, setAuditMeasuresData, resetAuditMeasuresData, setAuditCurateData, resetAuditCurateData };
@@ -480,9 +487,9 @@ export function dash() {
   winSeg.id = 'mon-wins';
   winSeg.setAttribute('role', 'group');
   winSeg.setAttribute('aria-label', shellState.lens === 'live' ? 'Window' : 'Period');
-  const isLiveCost = shellState.lens === 'live' && shellState.topic === 'cost';
-  if (isLiveCost && shellState.win !== 'today' && shellState.win !== '7d') shellState.win = 'today';
-  const choices = isLiveCost ? LIVE_WINDOWS.slice(0, 2) : (shellState.lens === 'live' ? LIVE_WINDOWS : AUDIT_PERIODS);
+  const shortLiveWin = shellState.lens === 'live' && (shellState.topic === 'cost' || shellState.topic === 'tasks');
+  if (shortLiveWin && shellState.win !== 'today' && shellState.win !== '7d') shellState.win = 'today';
+  const choices = shortLiveWin ? LIVE_WINDOWS.slice(0, 2) : (shellState.lens === 'live' ? LIVE_WINDOWS : AUDIT_PERIODS);
   for (const [k, label] of choices) {
     const active = (shellState.lens === 'live' ? shellState.win : shellState.per) === k;
     const b = el('button', label);

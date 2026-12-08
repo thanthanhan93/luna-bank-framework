@@ -4111,6 +4111,30 @@ test('serve: GET /api/audit-measure returns measure results and rejects unknown 
   assert.equal(missing.status, 400);
 });
 
+test('serve: GET /api/state attaches ci from backlog-sync cache for OPEN PR items', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/backlog/ci-item.md', '---\nkey: LBF-139\ncreated: 2026-12-07\nkind: feat\nstatus: review\n---\n# CI Item\nIntent: test\n');
+  put(bank, 'work/p/backlog/ci-item.claim', 'lbf-139\ncheckout: /tmp/nonexistent\nlinked: 2026-12-07T09:00:00Z\n');
+  put(bank, 'work/p/backlog/stale-item.md', '---\nkey: LBF-140\ncreated: 2026-12-07\nkind: feat\nstatus: open\n---\n# Stale Item\nIntent: test\n');
+  const ci = { state: 'green', pushAt: '2026-12-07T10:00:00Z', greenAt: '2026-12-07T10:04:00Z', at: '2026-12-07T10:04:05Z' };
+  put(bank, '.cache/backlog-sync.json', JSON.stringify({
+    'p/ci-item': { pr: 915, prState: 'OPEN', base: 'main', at: '2026-12-07T10:04:05Z', ghOk: true, ci },
+    'p/stale-item': { pr: 916, prState: 'OPEN', base: 'main', at: '2026-12-07T10:04:05Z', ghOk: true, ci },
+  }));
+
+  const res = await fetch(`${base}/api/state`);
+  assert.equal(res.status, 200);
+  const state = unpackState(await res.json());
+  const item = state.files.find(f => f.p === 'work/p/backlog/ci-item.md');
+  assert.ok(item, 'item present in /api/state');
+  assert.equal(item.pr, 915);
+  assert.deepEqual(item.ci, ci);
+  const stale = state.files.find(f => f.p === 'work/p/backlog/stale-item.md');
+  assert.ok(stale, 'stale item present in /api/state');
+  assert.equal(stale.pr, null);
+  assert.equal(stale.ci, undefined);
+});
+
 test('serve: GET /api/audit-measures returns kept measure results, excludes dropped measures, and includes cached PRs', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/ledger/2026-11.jsonl', [
@@ -4163,4 +4187,23 @@ test('serve: GET /api/audit-curate returns curate cache stats with Maps serializ
   assert.deepEqual(body.retryByRole, [['drafter', 1]]);
   assert.deepEqual(body.retryCostByRole, [['drafter', 0.4]]);
   assert.deepEqual(body.scopeCounts.note, { project: 1, global: 0 });
+});
+
+test('serve: GET /api/live-curate returns live curate JSON for today and 7d windows', async () => {
+  const { bank, base } = useBank();
+  const now = Date.now();
+  put(bank, '.cache/curate/runs.jsonl', JSON.stringify({ run: '20261208-100000-proj', state: 'ready', costUsd: 0.4, durationMs: 120_000, at: now - 60_000 }) + '\n');
+  put(bank, '.cache/curate/20261208-100000-proj/apply/apply.json', JSON.stringify({ applied: [{ target: 'rules/a.md' }], declined: [], vetoed: [] }));
+
+  const rToday = await fetch(`${base}/api/live-curate?win=today`);
+  assert.equal(rToday.status, 200);
+  const dToday = await rToday.json();
+  assert.equal(dToday.win, 'today');
+  assert.equal(dToday.summary.runs, 1);
+  assert.equal(dToday.summary.accepted, 1);
+
+  const r7d = await fetch(`${base}/api/live-curate?win=7d`);
+  assert.equal(r7d.status, 200);
+  const d7d = await r7d.json();
+  assert.equal(d7d.win, '7d');
 });

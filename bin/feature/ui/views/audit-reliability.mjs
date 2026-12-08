@@ -1,7 +1,7 @@
 // Audit reliability dashboard screen: weekly stacked Orca errors by class. Used by: bin/feature/ui/views/dashboard.mjs.
 import { esc } from '../core/api.mjs';
 import { ui } from '../core/state.mjs';
-import { panel, barChart, seriesTable, legend, F } from '../core/charts.mjs';
+import { panel, barChart, seriesTable, legend, ekGlyph, F } from '../core/charts.mjs';
 import { registerScreen } from '../core/dashboard-shell.mjs';
 import { ensureAuditMeasuresLoaded } from '../core/audit-cache.mjs';
 import { renderCatalogTopic } from '../core/audit-catalog.mjs';
@@ -95,7 +95,7 @@ function renderAuditOrcaErrors({ state, drawQueue }) {
     span: 12,
     now: 'reliability',
     help: HELP_TEXT,
-    leg: legend(shaped.series.map((s) => [s.name, s.c])),
+    leg: legend(shaped.series.map((s) => [s.name, s.c, false, ekGlyph('orca')])),
     draw: (w) => barChart(w, {
       x: shaped.weeks,
       run: shaped.run,
