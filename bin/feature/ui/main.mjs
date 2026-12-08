@@ -113,7 +113,7 @@ function restorePanelState() {
   }
   const l = $('l');
   if (l && l.style) l.style.width = panelState.width + 'px';
-  setSide(panelState.collapsed);
+  setSide(isAutoCollapseView(activeView) ? true : panelState.collapsed);
 }
 
 /** @param {string} view */

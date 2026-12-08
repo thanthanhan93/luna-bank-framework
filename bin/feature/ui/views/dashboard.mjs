@@ -4,7 +4,7 @@ import { ui } from '../core/state.mjs';
 import { kpiStrip, panel, lineChart, barChart, segBars, F } from '../core/charts.mjs';
 import {
   TOPICS, LIVE_WINDOWS, AUDIT_PERIODS,
-  createShellState, formatDashHash, vsPreviousLabel, getScreen,
+  createShellState, formatDashHash, parseDashHash, vsPreviousLabel, getScreen,
 } from '../core/dashboard-shell.mjs';
 import { setLiveCostData, resetLiveCostData, setLiveCostRefresh } from './live-cost.mjs';
 import { setAuditRulesData, resetAuditRulesData, setAuditRulesRefresh, setAuditRulesCli } from './audit-rules.mjs';
@@ -94,14 +94,16 @@ const TOPIC_REFRESH = [
   [setLiveCurateRefresh, 'live', 'curate'],
   [setAuditCurateRefresh, 'audit', 'curate'],
 ];
+/** A late data refresh must not repaint the Dashboard over another view. */
+const onDashRoute = () => typeof location === 'undefined' || parseDashHash(location.hash).isDash;
 for (const [setRefresh, lens, topic] of TOPIC_REFRESH) {
   setRefresh(() => {
-    if (shellState.lens === lens && shellState.topic === topic && ui.$('r')) dash();
+    if (shellState.lens === lens && shellState.topic === topic && ui.$('r') && onDashRoute()) dash();
   });
 }
 
 setAuditMeasuresRefresh(() => {
-  if (shellState.lens === 'audit' && ui.$('r')) dash();
+  if (shellState.lens === 'audit' && ui.$('r') && onDashRoute()) dash();
 });
 
 export { setLiveCostData, resetLiveCostData, setAuditRulesData, resetAuditRulesData, setAuditMeasuresData, resetAuditMeasuresData, setAuditCurateData, resetAuditCurateData };
