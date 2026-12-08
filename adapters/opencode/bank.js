@@ -276,12 +276,14 @@ async function systemText(W, sid) {
       return t;
     }
   }
+  const t0 = performance.now();
   const { dir: cwd, child, context } = await W.session(sid), worker = child;
   startBackground(W, sid, cwd);
   const names = Array.isArray(context) ? context : ['glossary', 'protocol', 'rules', 'skills'];
   const sync = worker ? undefined : W.bank(sid, cwd, undefined, 'skills-sync');
   const parts = await Promise.all(worker ? [W.bank(sid, cwd, undefined, 'context', 'subagent', '--cli', 'opencode')] : names.map(c => W.bank(sid, cwd, undefined, 'context', c, ...(c === 'rules' ? ['--global'] : []))));
   await sync;
+  sendSignal(cwd, 'latency', { event: 'SessionStart', sid, ms: Math.round(performance.now() - t0) });
   t = parts.filter(Boolean).join('\n\n');
   if (W.sessions.has(sid)) W.sys.set(sid, t);
   return t;

@@ -97,7 +97,7 @@ export function shapeAuditHookLatency(results, opts = {}) {
   const byCli = new Map();
   const weekSet = new Set();
   for (const r of results || []) {
-    if (!r || typeof r.id !== 'string' || !r.id.startsWith(MEASURE_PREFIX) || r.missing) continue;
+    if (!r || typeof r.id !== 'string' || !r.id.startsWith(MEASURE_PREFIX)) continue;
     if (typeof r.period !== 'string' || !ISO_WEEK_RE.test(r.period) || num(r.value) == null) continue;
     const parts = r.id.slice(MEASURE_PREFIX.length).split('.');
     const stat = parts.pop();

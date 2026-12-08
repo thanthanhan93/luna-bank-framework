@@ -60,3 +60,8 @@ test('shapeAuditHookLatency tolerates empty input', () => {
   assert.deepEqual(s.weeks, []);
   assert.deepEqual(s.absent, ['claude', 'opencode', 'agy']);
 });
+
+test('shapeAuditHookLatency keeps rows the measure emits with an empty missing list', () => {
+  const s = shapeAuditHookLatency([{ ...m('agy.SessionStart.p50', '2026-W49', 900), missing: [] }], { nowWeek: '2026-W49' });
+  assert.deepEqual(s.series.map((x) => x.cli), ['agy']);
+});
