@@ -12,6 +12,8 @@ import {
 import { scopeChip, draw, show } from './files.mjs';
 import { setLiveCostData, resetLiveCostData, setLiveCostRefresh } from './live-cost.mjs';
 import { setAuditRulesData, resetAuditRulesData, setAuditRulesRefresh, setAuditRulesCli } from './audit-rules.mjs';
+import { setAuditMeasuresData, resetAuditMeasuresData, setAuditMeasuresRefresh, setAuditCurateData, resetAuditCurateData, setAuditCurateRefresh } from '../core/audit-cache.mjs';
+import { setAuditCurateFunnelLayer } from './audit-curate.mjs';
 import { setLiveQuotaRefresh } from './live-quota.mjs';
 import { setLiveWorkersRefresh } from './live-workers.mjs';
 import { setLiveReliabilityRefresh } from './live-reliability.mjs';
@@ -20,6 +22,11 @@ import { setLiveTasksRefresh } from './live-tasks.mjs';
 import { setLiveOverviewRefresh } from './live-overview.mjs';
 import { setLiveRulesRefresh } from './live-rules.mjs';
 import { setLiveBankRefresh } from './live-bank.mjs';
+import './audit-overview.mjs';
+import './audit-tasks.mjs';
+import './audit-workers.mjs';
+import './audit-cost.mjs';
+import './audit-bank.mjs';
 
 /** @typedef {import('../core/files.mjs').UiFile} UiFile */
 /** @typedef {import('../core/dashboard.mjs').AlwaysPart} AlwaysPart */
@@ -386,7 +393,15 @@ setLiveBankRefresh(() => {
   if (shellState.lens === 'live' && shellState.topic === 'bank' && ui.$('r')) dash();
 });
 
-export { setLiveCostData, resetLiveCostData, setAuditRulesData, resetAuditRulesData };
+setAuditMeasuresRefresh(() => {
+  if (shellState.lens === 'audit' && ui.$('r')) dash();
+});
+
+setAuditCurateRefresh(() => {
+  if (shellState.lens === 'audit' && shellState.topic === 'curate' && ui.$('r')) dash();
+});
+
+export { setLiveCostData, resetLiveCostData, setAuditRulesData, resetAuditRulesData, setAuditMeasuresData, resetAuditMeasuresData, setAuditCurateData, resetAuditCurateData };
 
 function bindTooltip() {
   if (tipBound || !document.body || !document.addEventListener) return;
@@ -575,6 +590,12 @@ export function dash() {
       dash();
     };
   }
+  for (const fl of grid.querySelectorAll?.('button[data-funl]') || []) {
+    /** @type {HTMLButtonElement} */ (fl).onclick = () => {
+      setAuditCurateFunnelLayer(fl.getAttribute('data-funl') || 'knowledge');
+      dash();
+    };
+  }
 
   main.append(head, grid);
   if (shellState.lens === 'live' && shellState.topic === 'overview') {
@@ -585,6 +606,13 @@ export function dash() {
 
   ui.$('r').replaceChildren(root);
   renderCharts(root, drawQueue);
+  for (const pt of root.querySelectorAll?.('.prtick') || []) {
+    /** @type {HTMLElement} */ (pt).onclick = () => {
+      const pick = root.querySelector('#prpick');
+      const label = pt.getAttribute('data-pr');
+      if (pick && label) pick.textContent = `Pinned: ${label}`;
+    };
+  }
 }
 
 export { lineChart, barChart, segBars };

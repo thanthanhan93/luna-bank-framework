@@ -227,6 +227,7 @@ One row per bank command a hook or adapter calls; cells are machine-parsed.
 | `question-close` | done: SessionEnd | n/a: no per-tab end event (next dispatcher register closes prior session) | gap: no SessionEnd event |
 | `skills-sync` | done: SessionStart | done: context hook | done: SessionStart |
 | `sync` | done: SessionEnd | done: location.shutdown | done: Stop (approximates SessionEnd) |
+| `tool-event` | done: PostToolUse, PreToolUse (--scan-transcript) | done: execute.after | done: PostToolUse |
 
 ## Invariants
 

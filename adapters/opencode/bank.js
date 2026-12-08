@@ -350,13 +350,22 @@ async function hookBeforeTool(W) {
 async function hookAfterTool(W) {
   await W.ctx.tool.hook('execute.after', async e => {
     try {
-      if (isErrorResult(e) || !Array.isArray(e.result?.content)) return;
       const tool = canonTool(e.tool), input = e.input ?? {};
-      if (tool === 'Bash' && (typeof input.command !== 'string' || !input.command)) return;
       dump('hook.tool.execute.after', { tool: e.tool, sessionID: e.sessionID, input: e.input, status: e.status, result: e.result });
       const s = await W.session(e.sessionID), cwd = s.dir;
-      const tool_response = e.result.content.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n');
-      const payload = { hook_event_name: 'PostToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input), tool_response, ...W.who(e.sessionID, s) };
+      const hasContent = Array.isArray(e.result?.content);
+      const tool_response = hasContent ? e.result.content.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n') : (typeof e.result?.output === 'string' ? e.result.output : '');
+      const exit = Number.isFinite(e?.result?.metadata?.exit) ? e.result.metadata.exit : null;
+      const status = typeof e?.status === 'string' ? e.status : (typeof e?.result?.metadata?.status === 'string' ? e.result.metadata.status : '');
+      const isErr = isErrorResult(e) || status === 'error';
+      const base = { hook_event_name: 'PostToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input), ...W.who(e.sessionID, s) };
+      const eventPayload = { ...base, tool_response: { text: tool_response, exit, status, is_error: isErr } };
+      const runGuards = !isErr && hasContent && !(tool === 'Bash' && (typeof input.command !== 'string' || !input.command));
+      if (!runGuards) {
+        await W.bank(e.sessionID, cwd, eventPayload, 'tool-event', '--cli', 'opencode');
+        return;
+      }
+      const payload = { ...base, tool_response };
       const ledgerResp = e.tool === 'subagent' ? { ...(e.result?.output && typeof e.result.output === 'object' ? e.result.output : {}), ...(e.result?.metadata && typeof e.result.metadata === 'object' ? e.result.metadata : {}) } : tool_response;
       if (e.tool === 'subagent' && !ledgerResp.sessionID) {
         const sidMatch = tool_response.match(/sessionID:\s*(ses_[A-Za-z0-9]+)/);
@@ -364,6 +373,7 @@ async function hookAfterTool(W) {
       }
       const [guardOut] = await Promise.all([
         W.bank(e.sessionID, cwd, payload, 'guard', 'run', 'after-tool', '--cli', 'opencode'),
+        W.bank(e.sessionID, cwd, eventPayload, 'tool-event', '--cli', 'opencode'),
         tool === 'Bash' || e.tool === 'subagent' ? W.bank(e.sessionID, cwd, { ...payload, tool_response: ledgerResp }, 'ledger-hook', '--cli', 'opencode') : '',
       ]);
       const v = verdictOf(guardOut);
