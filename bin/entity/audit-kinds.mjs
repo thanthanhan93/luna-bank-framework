@@ -1,11 +1,11 @@
 // Audit kinds entity: the one owner of the history row kinds (audit spec R6): name, version, key function and one field schema per version.
 import { nullable, checkFields, sampleFields, schemaPaths } from './audit-schema.mjs';
-import { SIGNAL_KINDS, SIGNAL_RESULTS, SIGNAL_EFFECTS } from './guard-signal.mjs';
+import { GUARD_KINDS, SIGNAL_RESULTS, SIGNAL_EFFECTS } from './guard-signal.mjs';
 
 /** @param {readonly string[]} names */
 const counts = names => Object.fromEntries(names.map(n => [n, 'number']));
 
-const GUARD_V1 = { project: 'string', guard: 'string', kinds: counts(SIGNAL_KINDS), results: counts(SIGNAL_RESULTS) };
+const GUARD_V1 = { project: 'string', guard: 'string', kinds: counts(GUARD_KINDS), results: counts(SIGNAL_RESULTS) };
 
 const CURATE_RUN_V1 = {
   run: 'string', project: 'string|null', state: 'string', step: 'string|null', class: 'string|null',

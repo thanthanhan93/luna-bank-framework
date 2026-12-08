@@ -543,15 +543,15 @@ export function renderOrchestrateTab(views, curWeek) {
   const hookMap = new Map();
   for (const r of hookView.latestRows) {
     const rest = r.id.slice(hookView.id.length + 1);
-    const dot = rest.lastIndexOf('.');
-    if (dot < 0) continue;
-    const ev = rest.slice(0, dot), stat = rest.slice(dot + 1);
-    const g = hookMap.get(ev) ?? { ev, n: r.n ?? 0 };
+    const dot = rest.lastIndexOf('.'), first = rest.indexOf('.');
+    if (first < 0 || dot === first) continue;
+    const cli = rest.slice(0, first), ev = rest.slice(first + 1, dot), stat = rest.slice(dot + 1);
+    const g = hookMap.get(`${cli}.${ev}`) ?? { cli, ev, n: r.n ?? 0 };
     g[stat] = r.value;
-    hookMap.set(ev, g);
+    hookMap.set(`${cli}.${ev}`, g);
   }
   const hookBody = hookMap.size
-    ? `<div class="tbl-wrap" style="margin-top:10px"><table class="crm" aria-label="hook-latency"><thead><tr><th>Event (${esc(shortPeriod(hookView.latestPeriod, hookView.isRunning))})</th><th>p50 ms</th><th>p95 ms</th><th>n</th></tr></thead><tbody>${[...hookMap.values()].map(g => `<tr><td><code>${esc(g.ev)}</code></td><td>${g.p50 !== undefined ? Math.round(g.p50) : '-'}</td><td>${g.p95 !== undefined ? Math.round(g.p95) : '-'}</td><td>${g.n}</td></tr>`).join('')}</tbody></table></div>`
+    ? `<div class="tbl-wrap" style="margin-top:10px"><table class="crm" aria-label="hook-latency"><thead><tr><th>CLI</th><th>Event (${esc(shortPeriod(hookView.latestPeriod, hookView.isRunning))})</th><th>p50 ms</th><th>p95 ms</th><th>n</th></tr></thead><tbody>${[...hookMap.values()].map(g => `<tr><td>${esc(g.cli)}</td><td><code>${esc(g.ev)}</code></td><td>${g.p50 !== undefined ? Math.round(g.p50) : '-'}</td><td>${g.p95 !== undefined ? Math.round(g.p95) : '-'}</td><td>${g.n}</td></tr>`).join('')}</tbody></table></div>`
     : '';
   const hookLatencyPanel = renderSnapPanel(hookView, hookBody);
   const adapterFixPanel = renderTrendOrTile(byId.get('adapter-fix-commit-rate'), curWeek, { kind: 'line' });

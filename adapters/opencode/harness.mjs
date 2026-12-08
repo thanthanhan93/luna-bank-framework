@@ -248,7 +248,7 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
     const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
     await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, synthetic: async m => { told.push(m); return {}; }, get: get ?? (async (/** @type {{ sessionID?: string }} */ { sessionID } = {}) => ({ location: { directory: repo }, ...(String(sessionID).startsWith('ses_child') ? { parentID: 'ses_parent', ...(sessionID === 'ses_child_noagent' ? {} : { agent: 'probe-cap' }) } : {}) })) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe } });
     const emit = e => { for (const sub of subs) { sub.q.push(e); sub.wake?.(); } };
-    const allCalls = () => { const l = logPath(); return l && existsSync(l) ? readFileSync(l, 'utf8').split('\n').filter(Boolean).map(x => JSON.parse(x)) : []; };
+    const allCalls = () => { const l = logPath(); return l && existsSync(l) ? readFileSync(l, 'utf8').split('\n').filter(Boolean).map(x => JSON.parse(x)).filter(c => !(c.a[0] === 'guard' && c.a[1] === 'signal')) : []; };
     const calls = () => allCalls().filter(c => c.a[0] === 'guard');
     const bgAll = () => { const l = logPath(); return l && existsSync(l + '.curate') ? readFileSync(l + '.curate', 'utf8').split('\n').filter(Boolean).map(x => JSON.parse(x)) : []; };
     const curates = () => bgAll().filter(x => x.a[0] === 'curate-bg'), audits = () => bgAll().filter(x => x.a[0] === 'audit');

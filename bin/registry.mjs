@@ -219,7 +219,7 @@ export const COMMANDS = [
     summary: 'run, list, or inspect bank guards',
     help: [
       'run <moment> --cli <claude|opencode> < hook.json   evaluate guards on hook',
-      'signal --cli <cli> [--kind <k>] [--event <e>]      record a guard/adapter signal',
+      'signal --cli <cli> [--kind <k>] [--event <e>] [--ms <n>]      record a guard/adapter signal',
       'list                                               list declared guards',
       'show <id>                                          show guard details',
     ],

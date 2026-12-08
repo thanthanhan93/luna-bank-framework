@@ -551,6 +551,10 @@ const server = createServer(async (req, res) => {
         const { adapterStatus } = await import('./adapter-status.mjs');
         return send(200, JSON.stringify(adapterStatus(BANK)), 'application/json');
       }
+      case 'GET /api/hook-latency': {
+        const { hookLatencyLive } = await import('./hook-latency-live.mjs');
+        return send(200, JSON.stringify(hookLatencyLive({ bank: BANK, win: q('win') ?? 'today' })), 'application/json');
+      }
       case 'GET /api/orca-errors': {
         const { default: collector } = await import('./audit/collect/orca-dispatch-error.mjs');
         const rows = (await collector.collect({ bank: BANK })).sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts));

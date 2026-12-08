@@ -304,3 +304,28 @@ test('reportError: missing session dir still records opencode error signal in ME
     });
   } finally { console.error = prev; }
 });
+
+test('latency: a hook event writes an opencode latency signal with ms > 0', async () => {
+  const bank = t();
+  const gone = join(t(), 'gone');
+  const hooks = {}, tools = {};
+  const errs = [], prev = console.error;
+  console.error = (...a) => errs.push(a.join(' '));
+  try {
+    await withEnv({ MEMORY_BANK: bank }, async () => {
+      const { default: plugin } = /** @type {{ default: { setup: (ctx: Record<string, unknown>) => Promise<void> } }} */ (/** @type {unknown} */ (await import('./bank.js')));
+      await plugin.setup({
+        location: { directory: gone },
+        session: { hook: (n, f) => { hooks[n] = f; }, get: async () => ({ location: { directory: gone } }) },
+        tool: { hook: (n, f) => { tools[n] = f; } },
+        permission: { hook() {} },
+        event: { subscribe: async function* () {} },
+      });
+      await tools['execute.before']({ sessionID: 'ses_lat_sig', tool: 'read', input: { filePath: 'x' } });
+      const { readSignals } = await import('../../bin/entity/guard-signal.mjs');
+      await pollUntil(() => readSignals(bank).some(r => r.cli === 'opencode' && r.kind === 'latency'));
+      const rows = readSignals(bank).filter(r => r.cli === 'opencode' && r.kind === 'latency');
+      assert.ok(rows.length >= 1 && rows.every(r => r.event && r.ms > 0), 'expected latency rows with event and ms > 0');
+    });
+  } finally { console.error = prev; }
+});

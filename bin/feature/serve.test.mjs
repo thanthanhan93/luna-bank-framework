@@ -4139,6 +4139,29 @@ test('serve: GET /api/orca-errors returns { rows, byClass, total } sorted newest
   }
 });
 
+test('serve: GET /api/hook-latency returns { win, rows } sorted by cli then event', async () => {
+  const bank = tmp('srv-hook-lat-');
+  const claudeDir = tmp('srv-hook-lat-claude-');
+  const sigDir = join(bank, '.cache', 'guards', 'global');
+  mkdirSync(sigDir, { recursive: true });
+  const rec = (/** @type {string} */ cli, /** @type {number} */ ms) => JSON.stringify({ ts: new Date().toISOString(), guard: '-', kind: 'latency', cli, event: 'PostToolUse', ms });
+  writeFileSync(join(sigDir, '2026-12-07-ses_abc.jsonl'), [rec('agy', 20), rec('opencode', 10), rec('opencode', 30)].join('\n') + '\n');
+  mkdirSync(join(claudeDir, 'projects', 'p'), { recursive: true });
+  writeFileSync(join(claudeDir, 'projects', 'p', 'c1.jsonl'), JSON.stringify({ sessionId: 'c1', cwd: '/x', type: 'attachment', timestamp: new Date().toISOString(), attachment: { type: 'hook_success', hookEvent: 'Stop', command: 'node bin/bank.mjs x', durationMs: 120 } }) + '\n');
+  const srv = await startSrv(bank, { CLAUDE_CONFIG_DIR: claudeDir });
+  try {
+    const body = await (await fetch(`${srv.base}/api/hook-latency?win=7d`)).json();
+    assert.deepEqual(body, { win: '7d', rows: [
+      { cli: 'claude', event: 'Stop', p50: 120, p95: 120, n: 1 },
+      { cli: 'opencode', event: 'PostToolUse', p50: 20, p95: 30, n: 2 },
+      { cli: 'agy', event: 'PostToolUse', p50: 20, p95: 20, n: 1 },
+    ] });
+    assert.equal((await (await fetch(`${srv.base}/api/hook-latency`)).json()).win, 'today');
+  } finally {
+    srv.srv.kill();
+  }
+});
+
 test('serve: GET /api/audit-measure returns measure results and rejects unknown or missing id', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/ledger/2026-11.jsonl', [

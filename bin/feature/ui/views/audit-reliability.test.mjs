@@ -35,9 +35,21 @@ const {
   setAuditReliabilityData,
   resetAuditReliabilityData,
   setAuditReliabilityRefresh,
+  setAuditHookLatencyData,
+  resetAuditHookLatencyData,
 } = await import('./audit-reliability.mjs');
 
 const auditState = () => ({ ...createShellState(), lens: /** @type {const} */ ('audit'), topic: 'reliability', per: /** @type {const} */ ('week') });
+
+/** @param {string} id @param {string} period @param {number} value */
+const latRow = (id, period, value) => ({ id: `hook-latency-by-event.${id}`, period, value, n: 5, unit: 'ms', missing: false });
+const latResults = () => ({
+  results: [
+    latRow('claude.SessionStart.p50', '2026-W49', 5100), latRow('claude.SessionStart.p95', '2026-W49', 5400),
+    latRow('opencode.SessionStart.p50', '2026-W49', 900), latRow('opencode.SessionStart.p95', '2026-W49', 1500),
+    latRow('agy.SessionStart.p50', '2026-W49', 700), latRow('agy.SessionStart.p95', '2026-W49', 1100),
+  ],
+});
 
 const orcaPayload = () => ({
   rows: [
@@ -50,6 +62,7 @@ const orcaPayload = () => ({
 
 test('audit reliability screen loads /api/orca-errors and renders a-errkind stacked chart and table', async () => {
   resetAuditReliabilityData();
+  resetAuditHookLatencyData();
   const screen = getScreen('audit', 'reliability');
   assert.ok(screen, 'audit:reliability screen must be registered');
   let refreshed = 0;
@@ -58,19 +71,20 @@ test('audit reliability screen loads /api/orca-errors and renders a-errkind stac
   const calls = [];
   ui.api = async (path) => {
     calls.push(path);
-    return /** @type {Response} */ (/** @type {unknown} */ ({ ok: true, json: async () => orcaPayload() }));
+    const data = path.startsWith('/api/audit-measure') ? latResults() : orcaPayload();
+    return /** @type {Response} */ (/** @type {unknown} */ ({ ok: true, json: async () => data }));
   };
 
   const loading = screen({ state: auditState(), drawQueue: [] });
-  assert.deepEqual(calls, ['/api/orca-errors']);
+  assert.deepEqual(calls, ['/api/orca-errors', '/api/audit-measure?id=hook-latency-by-event']);
   assert.match(loading.html, /Reading Orca errors/);
   await new Promise((r) => setTimeout(r, 0));
-  assert.equal(refreshed, 1);
+  assert.equal(refreshed, 2);
 
   /** @type {Array<{ id: string, draw?: (w: number) => string }>} */
   const queue = [];
   const out = screen({ state: auditState(), drawQueue: queue });
-  assert.equal(calls.length, 1, 'loaded data is reused');
+  assert.equal(calls.length, 2, 'loaded data is reused');
   assert.match(out.html, /id="p-a-errkind"/);
   assert.match(out.html, /Errors by kind/);
   assert.match(out.html, /Grain: Rollup by period\./);
@@ -85,6 +99,7 @@ test('audit reliability screen loads /api/orca-errors and renders a-errkind stac
 
 test('audit reliability screen handles load failure and empty state', async () => {
   resetAuditReliabilityData();
+  resetAuditHookLatencyData();
   const screen = getScreen('audit', 'reliability');
   assert.ok(screen);
   setAuditReliabilityRefresh(() => {});
@@ -96,4 +111,36 @@ test('audit reliability screen handles load failure and empty state', async () =
   setAuditReliabilityData({ rows: [], byClass: {}, total: 0 });
   const emptyOut = screen({ state: auditState(), drawQueue: [] });
   assert.match(emptyOut.html, /No Orca dispatch errors recorded/);
+});
+
+test('audit hook latency panel draws one band series per CLI with no needs-collector tag', async () => {
+  resetAuditReliabilityData();
+  resetAuditHookLatencyData();
+  setAuditReliabilityData({ rows: [], byClass: {}, total: 0 });
+  setAuditHookLatencyData(latResults());
+  const screen = getScreen('audit', 'reliability');
+  assert.ok(screen);
+  /** @type {Array<{ id: string, draw?: (w: number) => string }>} */
+  const queue = [];
+  const out = screen({ state: auditState(), drawQueue: queue });
+  const start = out.html.indexOf('id="p-a-lat"');
+  assert.ok(start >= 0, 'a-lat panel rendered');
+  const panelHtml = out.html.slice(start, out.html.indexOf('</section>', start));
+  assert.match(panelHtml, /Hook latency per week, p50 to p95/);
+  assert.match(panelHtml, /Grain: Rollup by period\./);
+  assert.match(panelHtml, /data-tbl="a-lat"/);
+  assert.match(panelHtml, /<td>2026-W49<\/td><td>opencode<\/td><td>0\.9<\/td><td>1\.5<\/td>/);
+  assert.doesNotMatch(panelHtml, /needs collector/);
+  const svg = queue.find((p) => p.id === 'a-lat')?.draw?.(640) || '';
+  assert.match(svg, /opencode SessionStart p95/);
+  assert.match(svg, /agy SessionStart p95/);
+});
+
+test('audit hook latency panel names a CLI with no weeks as no data yet', () => {
+  resetAuditReliabilityData();
+  resetAuditHookLatencyData();
+  setAuditReliabilityData({ rows: [], byClass: {}, total: 0 });
+  setAuditHookLatencyData({ results: [latRow('claude.SessionStart.p50', '2026-W49', 5100)] });
+  const out = /** @type {NonNullable<ReturnType<typeof getScreen>>} */ (getScreen('audit', 'reliability'))({ state: auditState(), drawQueue: [] });
+  assert.match(out.html, /opencode, agy: no data yet/);
 });

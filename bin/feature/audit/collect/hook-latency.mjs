@@ -1,4 +1,4 @@
-// Collector for kind `hook-latency`: one row per session and hookEvent in an ended week (scan: bin/feature/audit-session-telemetry.mjs).
+// Collector for kind `hook-latency`: one row per platform, session and hookEvent in an ended week: Claude transcripts and opencode/agy latency signals (scan: bin/feature/audit-session-telemetry.mjs).
 import { KIND_TABLE } from '../../../entity/audit-kinds.mjs';
 
 /** @param {Array<Record<string, any>>} scanned @param {Array<Record<string, any>>} history */

@@ -1,4 +1,4 @@
-// Audit history rows for session-idle, compactions, and hook-latency. Used by: bin/feature/audit/collect/session-idle.mjs, bin/feature/audit/collect/compactions.mjs, bin/feature/audit/collect/hook-latency.mjs.
+// Audit history rows for session-idle, compactions, and hook-latency (Claude transcripts, opencode/agy latency signals). Used by: bin/feature/audit/collect/session-idle.mjs, bin/feature/audit/collect/compactions.mjs, bin/feature/audit/collect/hook-latency.mjs.
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -8,6 +8,7 @@ import { underTmp } from '../infra/fs.mjs';
 import { tryJson } from '../infra/util.mjs';
 import { project, resolveDir } from '../infra/git.mjs';
 import { isoWeek } from '../entity/audit-history.mjs';
+import { readSignals, signalStem } from '../entity/guard-signal.mjs';
 import { recentTranscripts } from '../source/claude.mjs';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
 import { agentFiles, readJsonl } from '../../tools/session-analysis/session-analysis.mjs';
@@ -43,6 +44,14 @@ function cacheWritePriceOf(model, prices) {
     if (names.some(n => k.endsWith(`:${n}`))) return v.cache_creation;
   }
   return null;
+}
+
+/** @param {Record<string, any>} r @returns {{ event: string, ms: number } | null} */
+export function bankHookSample(r) {
+  const a = r.attachment;
+  if (r.type !== 'attachment' || a?.type !== 'hook_success' || typeof a.durationMs !== 'number') return null;
+  if (!BANK_HOOK_RE.test(a.command || '')) return null;
+  return { event: a.hookEvent || 'unknown', ms: a.durationMs };
 }
 
 const projects = new Map();
@@ -98,12 +107,11 @@ function scanClaudeSession(main, cwd, current, prices) {
     for (const r of recs) {
       if (typeof r.timestamp === 'string' && r.timestamp > latestTs) latestTs = r.timestamp;
       if (r.type === 'system' && r.subtype === 'compact_boundary') g.compactions++;
-      if (r.type === 'attachment' && r.attachment?.type === 'hook_success' && typeof r.attachment.durationMs === 'number') {
-        if (!BANK_HOOK_RE.test(r.attachment.command || '')) continue;
-        const ev = r.attachment.hookEvent || 'unknown';
-        const list = hookEvents.get(ev);
-        if (list) list.push(r.attachment.durationMs);
-        else hookEvents.set(ev, [r.attachment.durationMs]);
+      const hook = bankHookSample(r);
+      if (hook) {
+        const list = hookEvents.get(hook.event);
+        if (list) list.push(hook.ms);
+        else hookEvents.set(hook.event, [hook.ms]);
       }
     }
     groups.set(agent, g);
@@ -184,6 +192,24 @@ function opencodeCompactions({ bank, current, db }) {
   } catch { return []; } finally { conn?.close(); }
 }
 
+/** @param {{ bank: string, current: string }} opts */
+function signalHookRows({ bank, current }) {
+  const groups = /** @type {Map<string, { platform: string, session: string, hookEvent: string, durations: number[], lastTs: string }>} */ (new Map());
+  for (const r of readSignals(bank, { withFile: true, warn: () => {} })) {
+    if (r.kind !== 'latency' || (r.cli !== 'opencode' && r.cli !== 'agy') || !r.event || typeof r.ms !== 'number' || !r.file) continue;
+    const session = signalStem(r.file).sid;
+    const key = `${r.cli}|${session}|${r.event}`;
+    const g = groups.get(key) ?? { platform: r.cli, session, hookEvent: r.event, durations: [], lastTs: '' };
+    g.durations.push(r.ms);
+    if (r.ts > g.lastTs) g.lastTs = r.ts;
+    groups.set(key, g);
+  }
+  return [...groups.values()].flatMap(({ lastTs, ...g }) => {
+    const week = isoWeek(new Date(lastTs));
+    return week < current ? [{ kind: 'hook-latency', week, ...g }] : [];
+  });
+}
+
 /** @param {{ bank?: string, now?: number, root?: string, opencodeDb?: string, modelCatalog?: string }} [opts] */
 export function scanTelemetry({ bank = BANK, now = Date.now(), root, opencodeDb = opencodeDbPath(), modelCatalog = defaultCatalogPath() } = {}) {
   const current = isoWeek(new Date(now));
@@ -197,5 +223,6 @@ export function scanTelemetry({ bank = BANK, now = Date.now(), root, opencodeDb 
     hookRows.push(...res.hookRows);
   }
   compactionRows.push(...opencodeCompactions({ bank, current, db: opencodeDb }));
+  hookRows.push(...signalHookRows({ bank, current }));
   return { idleRows, compactionRows, hookRows };
 }

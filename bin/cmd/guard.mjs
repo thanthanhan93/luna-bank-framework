@@ -46,6 +46,7 @@ async function guardSignal(args) {
       guard: flag('--guard') ?? '-',
       event: flag('--event'),
       detail: flag('--detail'),
+      ms: flag('--ms') === undefined ? undefined : Number(flag('--ms')),
       sid: flag('--sid'),
       cwd: flag('--cwd') ?? process.cwd(),
     });
