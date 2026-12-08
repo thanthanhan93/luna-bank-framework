@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
-import { HISTORY_REL, appendRows, readHistory, migrateAudit, shiftWeek, judgeDir, isoWeek, lastEndedWeek, weekBounds, lastSnapshotAt } from './audit-history.mjs';
+import { HISTORY_REL, appendRows, readHistory, migrateAudit, migrateRoleInvariantKeys, shiftWeek, judgeDir, isoWeek, lastEndedWeek, weekBounds, lastSnapshotAt } from './audit-history.mjs';
 import { KINDS, AUDIT_DIR, layerDirs } from './layers.mjs';
 
 const GUARD = { kind: 'guard', week: '2026-W40', platform: 'claude-code', effects: { block: 0, inject: 0 }, project: 'p', guard: 'g', kinds: { run: 0, fire: 0, error: 0, dispatcher: 0 }, results: { changed: 0, unchanged: 0, failed: 0 } };
@@ -201,4 +201,51 @@ test('appendRows and migrateAudit handle missing trailing newline and empty hist
   put(b6, `${OLD}/history.jsonl`, '\n');
   assert.equal(migrateAudit(b6).merged, 0);
   assert.equal(readFileSync(join(b6, OLD, 'history.jsonl'), 'utf8'), '');
+});
+
+test('migrateRoleInvariantKeys rewrites legacy unprefixed keys, dedupes duplicates, preserves other rows, and is idempotent', () => {
+  const b = tmp();
+  const legacyChecked = { v: 1, kind: 'role-invariants', key: 'lead|claude|s1|checked', week: '2026-W48', at: '2026-11-26T00:00:00.000Z', role: 'lead', cli: 'claude', session: 's1', checked: true };
+  const legacyHit = { v: 1, kind: 'role-invariants', key: 'lead|claude|s1|L1|0', week: '2026-W48', at: '2026-11-26T00:00:00.000Z', role: 'lead', cli: 'claude', session: 's1', invariant: 'L1', evidence: 0 };
+  const dupPrefixedHit = { ...legacyHit, key: '2026-W48|lead|claude|s1|L1|0' };
+  const snap = { v: 1, kind: 'snapshot', key: '2026-W48', week: '2026-W48', at: '2026-11-26T00:00:00.000Z' };
+  put(b, HISTORY_REL, `${JSON.stringify(legacyChecked)}\n${JSON.stringify(legacyHit)}\n${JSON.stringify(dupPrefixedHit)}\n${JSON.stringify(snap)}\n{torn\n`);
+
+  assert.equal(migrateRoleInvariantKeys(b), 3);
+  assert.equal(migrateRoleInvariantKeys(b), 0);
+
+  const rows = readHistory(b);
+  assert.deepEqual(rows.filter(r => r.kind === 'role-invariants').map(r => r.key), [
+    '2026-W48|lead|claude|s1|checked',
+    '2026-W48|lead|claude|s1|L1|0',
+  ]);
+  assert.equal(rows.filter(r => r.kind === 'snapshot').length, 1);
+  assert.ok(readFileSync(join(b, HISTORY_REL), 'utf8').includes('{torn\n'));
+
+  const appended = appendRows(b, [
+    { kind: 'role-invariants', week: '2026-W48', role: 'lead', cli: 'claude', session: 's1', checked: true },
+    { kind: 'role-invariants', week: '2026-W48', role: 'lead', cli: 'claude', session: 's1', invariant: 'L1', evidence: 0 },
+  ], NOW);
+  assert.deepEqual(appended, []);
+  assert.deepEqual(readdirSync(join(b, AUDIT_DIR)).filter(f => f.startsWith('.tmp-')), []);
+});
+
+test('migrateRoleInvariantKeys replaces history atomically and cleans up temp file on write or rename failure', () => {
+  const legacy = JSON.stringify({ v: 1, kind: 'role-invariants', key: 'lead|claude|s1|checked', week: '2026-W48', at: '2026-11-26T00:00:00.000Z', role: 'lead', cli: 'claude', session: 's1', checked: true }) + '\n';
+
+  const bWrite = tmp();
+  put(bWrite, HISTORY_REL, legacy);
+  assert.throws(() => migrateRoleInvariantKeys(bWrite, {
+    writeFn: (p, data) => { writeFileSync(p, String(data).slice(0, 10)); throw new Error('disk full'); },
+  }), /disk full/);
+  assert.equal(readFileSync(join(bWrite, HISTORY_REL), 'utf8'), legacy);
+  assert.deepEqual(readdirSync(join(bWrite, AUDIT_DIR)).filter(f => f.startsWith('.tmp-')), []);
+
+  const bRename = tmp();
+  put(bRename, HISTORY_REL, legacy);
+  assert.throws(() => migrateRoleInvariantKeys(bRename, {
+    renameFn: () => { throw new Error('rename failed'); },
+  }), /rename failed/);
+  assert.equal(readFileSync(join(bRename, HISTORY_REL), 'utf8'), legacy);
+  assert.deepEqual(readdirSync(join(bRename, AUDIT_DIR)).filter(f => f.startsWith('.tmp-')), []);
 });

@@ -42,6 +42,10 @@ test('curate-run v1 rows (no findings) pass at v 1 and report findings missing',
 test('snapshot key', () => {
   assert.equal(KIND_TABLE.snapshot.key({ week: '2026-W46', partial: true }), '2026-W46|partial');
   assert.equal(KIND_TABLE.snapshot.key({ week: '2026-W46' }), '2026-W46');
+  assert.equal(KIND_TABLE.snapshot.key({ week: '2026-W46', at: '2026-11-12T10:00:00.000Z' }), '2026-W46|2026-11-12');
+  assert.equal(KIND_TABLE.snapshot.key({ week: '2026-W46', at: '2026-11-12T10:00:00.000Z', partial: true }), '2026-W46|2026-11-12|partial');
+  assert.equal(KIND_TABLE['context-size'].key({ week: '2026-W46', at: '2026-11-12T10:00:00.000Z', scope: 'global' }), '2026-W46|2026-11-12|global');
+  assert.equal(KIND_TABLE['rule-skill-stock'].key({ week: '2026-W46', at: '2026-11-12T10:00:00.000Z', scope: 'global' }), '2026-W46|2026-11-12|global');
 });
 
 test('missingPaths lists current-schema paths the row version lacks', () => {
@@ -67,6 +71,7 @@ test('key functions handle platform/source variants', () => {
   assert.equal(KIND_TABLE['session-cost'].key({ platform: 'claude-code', session: 's1', agent: 'a1' }), 'claude-code|s1|a1');
   assert.equal(KIND_TABLE['role-map-misses'].key({ ts: 't1', handle: 'h1' }), 't1|h1|');
   assert.equal(KIND_TABLE['role-map-misses'].key({ ts: 't1', handle: 'h1', source: 'hook' }), 't1|h1|hook');
+  assert.equal(KIND_TABLE['orca-dispatch-error'].key({ dispatch: 'ctx_abc' }), 'ctx_abc');
 });
 
 test('optional fields accept valid types and reject wrong types across kinds', () => {

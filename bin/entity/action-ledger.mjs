@@ -7,7 +7,15 @@ import { branch, project } from '../infra/git.mjs';
 import { DATE_RE, today } from '../infra/time.mjs';
 import { claimedBy } from './backlog.mjs';
 import { isProjectName } from './project.mjs';
-import { orcaTerminalHandle, readRoleEntry } from './role-map.mjs';
+import {
+  botRoleFromCwd,
+  orcaTerminalHandle,
+  readDispatcherSession,
+  readRoleEntry,
+  readSessionHandle,
+  readSessionRoles,
+  roleMode,
+} from './role-map.mjs';
 
 /** @param {unknown} s */
 // eslint-disable-next-line no-control-regex -- strips ASCII control chars from ledger lines
@@ -48,6 +56,19 @@ export const actionLedgerFile = (proj, now = new Date(), bank = BANK) => {
   return join(actionLedgerDir(proj, bank), `${today(when).slice(0, 7)}.jsonl`);
 };
 
+const PR_MERGE_RE = /^PR\s+(\d+)\b/i;
+
+export const FINDING_KINDS = Object.freeze(['spec', 'bug', 'silent-failure', 'test', 'inventory', 'standards', 'docs']);
+
+/** @param {unknown} detail */
+export function parsePrMerge(detail) {
+  const m = String(detail ?? '').trim().match(PR_MERGE_RE);
+  return m ? Number(m[1]) : null;
+}
+
+/** @param {Record<string, unknown>} e */
+export const isPrMerge = e => e?.action === 'merge' && parsePrMerge(e.detail) !== null;
+
 /**
  * @param {{ project?: string, action?: string, branch?: string, actor?: string, role?: string, cli?: string, session?: string, item?: string, detail?: string, meta?: Record<string, unknown> }} [event]
  * @param {{ bank?: string, cwd?: string, env?: Record<string, string | undefined>, now?: Date | string | number }} [opts]
@@ -63,12 +84,22 @@ export function appendAction(event = {}, { bank = BANK, cwd = process.cwd(), env
     if (!action) return null;
 
     const br = cleanToken(event.branch) || branch(cwd) || '?';
-    const handle = cleanToken(event.actor) || orcaTerminalHandle(env);
-    const actor = handle || '?';
-    const role = cleanToken(event.role) || (handle ? (readRoleEntry(handle, bank)?.role || '?') : '?');
     const cli = cleanToken(event.cli) || detectCli(env);
     const session = event.session !== undefined ? cleanToken(event.session) : detectSession(cli, env);
-    const item = event.item !== undefined ? cleanToken(event.item) : (br && br !== '?' && br !== 'HEAD' ? claimedBy(proj, br, bank) : '');
+    const rawHandle = cleanToken(event.actor) || orcaTerminalHandle(env);
+    const handle = rawHandle || (session ? readSessionHandle(session, bank) : '');
+    const actor = handle || '?';
+    const roleEntry = handle ? readRoleEntry(handle, bank) : null;
+    const explicitRole = cleanToken(event.role);
+    const sessionRole = !explicitRole && !roleEntry?.role && session ? readSessionRoles(bank).get(session) : '';
+    const role = explicitRole
+      || roleEntry?.role
+      || (sessionRole && roleMode(sessionRole) ? sessionRole : '')
+      || (session && readDispatcherSession(proj, bank)?.sessionId === session ? 'dispatcher' : '')
+      || botRoleFromCwd(cwd)
+      || '?';
+    const claimed = br && br !== '?' && br !== 'HEAD' ? claimedBy(proj, br, bank) : '';
+    const item = event.item !== undefined ? cleanToken(event.item) : (claimed || roleEntry?.item || '');
     const detail = clipUtf8(cleanLine(event.detail), cfg('ledger.detail_max_bytes', env));
     const meta = event.meta && typeof event.meta === 'object' && !Array.isArray(event.meta) && Object.keys(event.meta).length > 0 ? event.meta : null;
 

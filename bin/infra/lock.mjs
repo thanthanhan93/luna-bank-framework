@@ -14,6 +14,19 @@ function isPidDead(pid) {
   catch (e) { return /** @type {NodeJS.ErrnoException} */ (e)?.code === 'ESRCH'; }
 }
 
+/** @param {string} dir @param {number} age @param {number} stale */
+function lockAlive(dir, age, stale) {
+  const holder = lockPid(dir);
+  return !(holder !== null && isPidDead(holder)) && (holder !== null || age <= stale);
+}
+
+/** @param {string} dir @param {number} [now] @param {number} [stale] */
+export function isLockHeld(dir, now = Date.now(), stale = cfg('curate.lock_stale_ms')) {
+  let age;
+  try { age = now - statSync(lockPath(dir)).mtimeMs; } catch { return false; }
+  return lockAlive(dir, age, stale);
+}
+
 /** @param {string} dir @param {number} [now] @param {number} [pid] @param {number} [stale] */
 export function takeLock(dir, now = Date.now(), pid = process.pid, stale = cfg('curate.lock_stale_ms')) {
   const lock = lockPath(dir);
@@ -26,9 +39,7 @@ export function takeLock(dir, now = Date.now(), pid = process.pid, stale = cfg('
       catch { rmSync(lock, { recursive: true, force: true }); return false; }
     }
     let age; try { age = now - statSync(lock).mtimeMs; } catch { continue; }
-    const holder = lockPid(dir);
-    const dead = holder !== null && isPidDead(holder);
-    if (!dead && (holder !== null || age <= stale)) return false;
+    if (lockAlive(dir, age, stale)) return false;
     const moved = join(dir, `${LOCK_NAME}.stale-${process.pid}-${Date.now()}-${randomUUID()}`);
     try { renameSync(lock, moved); } catch { return false; }
     rmSync(moved, { recursive: true, force: true });

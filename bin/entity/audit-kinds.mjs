@@ -20,6 +20,9 @@ const BY_LAYER = nullable({ rule: 'number', skill: 'number' });
 
 /** @typedef {Record<string, any>} AuditRow */
 
+/** @param {AuditRow} r */
+const dayOf = r => (typeof r.at === 'string' && r.at.length >= 10 ? r.at.slice(0, 10) : '');
+
 export const KIND_TABLE = Object.freeze({
   'curate-run': {
     name: 'curate-run', v: 3, key: /** @param {AuditRow} r */ r => `${r.run}|${r.state}`,
@@ -50,7 +53,7 @@ export const KIND_TABLE = Object.freeze({
     fields: { 1: { platform: 'string', sessions: 'number' } },
   },
   'context-size': {
-    name: 'context-size', v: 1, key: /** @param {AuditRow} r */ r => `${r.week}|${r.scope}`,
+    name: 'context-size', v: 1, key: /** @param {AuditRow} r */ r => (dayOf(r) ? `${r.week}|${dayOf(r)}|${r.scope}` : `${r.week}|${r.scope}`),
     fields: { 1: { scope: 'string', rules: 'number', works: 'number', index: 'number', lines: 'number', skills: 'number', '?total': 'number', session: 'number', warn: 'number' } },
   },
   'session-cost': {
@@ -69,7 +72,7 @@ export const KIND_TABLE = Object.freeze({
     fields: { 1: { platform: 'string', session: 'string', project: 'string', searches: { calls: 'number', known: 'number', zero: 'number' }, reads: 'array' } },
   },
   snapshot: {
-    name: 'snapshot', v: 1, key: /** @param {AuditRow} r */ r => (r.partial ? `${r.week}|partial` : r.week),
+    name: 'snapshot', v: 1, key: /** @param {AuditRow} r */ r => { const d = dayOf(r), base = d ? `${r.week}|${d}` : r.week; return r.partial ? `${base}|partial` : base; },
     fields: { 1: { '?partial': 'boolean' } },
   },
   'orca-run': {
@@ -89,7 +92,7 @@ export const KIND_TABLE = Object.freeze({
     fields: { 1: { session: 'string', role: 'string' } },
   },
   'rule-skill-stock': {
-    name: 'rule-skill-stock', v: 1, key: /** @param {AuditRow} r */ r => `${r.week}|${r.scope}`,
+    name: 'rule-skill-stock', v: 1, key: /** @param {AuditRow} r */ r => (dayOf(r) ? `${r.week}|${dayOf(r)}|${r.scope}` : `${r.week}|${r.scope}`),
     fields: { 1: {
       scope: 'string',
       ruleCount: 'number',
@@ -101,7 +104,7 @@ export const KIND_TABLE = Object.freeze({
   },
   'role-invariants': {
     name: 'role-invariants', v: 1,
-    key: /** @param {AuditRow} r */ r => (r.invariant ? `${r.role}|${r.cli}|${r.session}|${r.invariant}|${r.evidence ?? 0}` : `${r.role}|${r.cli}|${r.session}|checked`),
+    key: /** @param {AuditRow} r */ r => (r.invariant ? `${r.week}|${r.role}|${r.cli}|${r.session}|${r.invariant}|${r.evidence ?? 0}` : `${r.week}|${r.role}|${r.cli}|${r.session}|checked`),
     fields: { 1: {
       role: 'string',
       cli: 'string',
@@ -115,6 +118,56 @@ export const KIND_TABLE = Object.freeze({
     name: 'tool-events', v: 1,
     key: /** @param {AuditRow} r */ r => `${r.ts}|${r.sid}|${r.seq}`,
     fields: { 1: { ts: 'string', sid: 'string', seq: 'number', cli: 'string', tool: 'string', ok: 'boolean', '?exit': 'number|null', '?error': 'string|null', project: 'string' } },
+  },
+  'session-idle': {
+    name: 'session-idle', v: 1,
+    key: /** @param {AuditRow} r */ r => `${r.platform}|${r.session}|${r.agent}`,
+    fields: { 1: {
+      platform: 'string', session: 'string', agent: 'string|null',
+      model: 'string|null', project: 'string|null', directory: 'string',
+      turns: 'number', idleGaps: 'number', idleMs: 'number',
+      rewriteTokens: 'number', '?rewriteUsd': 'number|null', totalCacheWrite: 'number',
+    } },
+  },
+  compactions: {
+    name: 'compactions', v: 1,
+    key: /** @param {AuditRow} r */ r => (r.platform === 'opencode' ? `${r.platform}|${r.session}` : `${r.platform}|${r.session}|${r.agent}`),
+    fields: { 1: {
+      platform: 'string', session: 'string', '?parent': 'string|null',
+      agent: 'string|null', count: 'number',
+    } },
+  },
+  'hook-latency': {
+    name: 'hook-latency', v: 1,
+    key: /** @param {AuditRow} r */ r => `${r.platform}|${r.session}|${r.hookEvent}`,
+    fields: { 1: {
+      platform: 'string', session: 'string', hookEvent: 'string',
+      durations: 'array',
+    } },
+  },
+  'test-run-week': {
+    name: 'test-run-week', v: 1, key: /** @param {AuditRow} r */ r => `${r.week}|${r.project}`,
+    fields: { 1: {
+      project: 'string',
+      runs: 'number',
+      failedRuns: 'number',
+      tests: 'array',
+    } },
+  },
+  'orca-dispatch-error': {
+    name: 'orca-dispatch-error', v: 1, key: /** @param {AuditRow} r */ r => r.dispatch,
+    fields: { 1: {
+      dispatch: 'string',
+      project: 'string',
+      item: 'string|null',
+      cli: 'string',
+      role: 'string',
+      state: 'string',
+      stage: 'string',
+      class: 'string',
+      error: 'string',
+      ts: 'string',
+    } },
   },
 });
 

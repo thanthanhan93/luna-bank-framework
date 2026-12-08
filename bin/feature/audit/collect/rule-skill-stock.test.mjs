@@ -74,8 +74,11 @@ test('rule-skill-stock collect(): counts rules and skills per scope, splits skil
   appendRows(bank, rows, now);
   const saved = readHistory(bank).filter(r => r.kind === 'rule-skill-stock');
   assert.deepEqual(saved.map(r => r.key).sort(), [
-    `${isoWeek(now)}|global`,
-    `${isoWeek(now)}|proj-alpha`,
-    `${isoWeek(now)}|proj-beta`,
+    `${isoWeek(now)}|2026-11-27|global`,
+    `${isoWeek(now)}|2026-11-27|proj-alpha`,
+    `${isoWeek(now)}|2026-11-27|proj-beta`,
   ]);
+  const nextDay = new Date('2026-11-28T12:00:00Z');
+  appendRows(bank, rows, nextDay);
+  assert.equal(readHistory(bank).filter(r => r.kind === 'rule-skill-stock').length, 6);
 });

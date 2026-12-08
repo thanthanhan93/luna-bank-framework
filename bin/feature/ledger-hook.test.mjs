@@ -8,6 +8,7 @@ import { ROOT } from '../infra/roots.mjs';
 import { readActions } from '../entity/action-ledger.mjs';
 import { readRoleEntry, writeRoleEntry } from '../entity/role-map.mjs';
 import { linkText } from '../entity/backlog.mjs';
+import { parseReportFields } from './ledger-hook.mjs';
 import throughputMeasure from './audit/measure/backlog-throughput-and-merge-time.mjs';
 
 const BANK_BIN = join(ROOT, 'bin', 'bank.mjs');
@@ -851,4 +852,126 @@ test('PreToolUse Bash writes spawning marker only for real orca orchestration wo
   assert.equal(r.status, 0);
   assert.equal(existsSync(marker), true);
   assert.ok(Number.isFinite(Date.parse(readFileSync(marker, 'utf8').trim())));
+});
+
+test('G4: worker-start attributes item from backlog key on unclaimed branch, worker_done recovers role/item without role-map, and subagent attributes item from prompt', (t) => {
+  const { root, bank, repo, proj, env } = makeSandbox(t);
+  writeFileSync(join(bank, 'work', proj, 'backlog', 'lbf-137-g4-ledger-role-attribution.md'), '# LBF-137\n');
+
+  const binDir = join(root, 'fake-bin');
+  mkdirSync(binDir, { recursive: true });
+  const orcaStub = join(binDir, 'orca');
+  writeFileSync(orcaStub, `#!/bin/sh
+if [ "$1" = "orchestration" ] && [ "$2" = "worker-show" ]; then
+  printf '{"ok":true,"result":{"terminal":"term_missing_rm","spec":"Read prompts/agents/reviewer.md\\\\nReview LBF-137"}}'
+  exit 0
+fi
+exit 1
+`, { mode: 0o755 });
+  const stubEnv = { ...env, PATH: `${binDir}:${process.env.PATH || ''}` };
+
+  assert.equal(runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'lead-main-1',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration worker-start --agent agy --worktree current --spec "Read prompts/agents/implementer.md\\nImplement LBF-137" --json` },
+    tool_response: JSON.stringify({ ok: true, result: { dispatchId: 'ctx_key_1', terminal: 'term_key_1' } }),
+  }, { cwd: repo, env: stubEnv }).status, 0);
+
+  assert.equal(readRoleEntry('term_key_1', bank)?.item, 'lbf-137-g4-ledger-role-attribution');
+
+  assert.equal(runHook('agy', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'impl-key-1',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration send --from term_key_1 --type worker_done --subject "Done" --body "COMMIT: deadbeef\\nTESTS: pass" --dispatch-id ctx_key_1 --outcome succeeded` },
+    tool_response: '{}',
+  }, { cwd: repo, env: { ...stubEnv, ORCA_TERMINAL_HANDLE: 'term_key_1' } }).status, 0);
+
+  assert.equal(runHook('opencode', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'rev-missing-1',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration send --from term_missing_rm --type worker_done --subject "Review" --body "VERDICT: APPROVE\\nREVIEWED: a..b" --dispatch-id ctx_missing_rm --outcome succeeded` },
+    tool_response: '{}',
+  }, { cwd: repo, env: stubEnv }).status, 0);
+
+  assert.equal(runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'lead-main-1',
+    cwd: repo,
+    tool_name: 'Agent',
+    tool_input: { subagent_type: 'researcher', prompt: 'Investigate LBF-137' },
+    tool_response: { agentId: 'sub-item-1', status: 'async_launched' },
+  }, { cwd: repo, env: stubEnv }).status, 0);
+
+  assert.equal(runHook('claude', {
+    hook_event_name: 'SubagentStop',
+    session_id: 'lead-main-1',
+    cwd: repo,
+    agent_id: 'sub-item-1',
+    last_assistant_message: 'Found it.',
+  }, { cwd: repo, env: stubEnv }).status, 0);
+
+  const rows = readActions({ project: proj, bank });
+  assert.deepEqual(rows.map(r => [r.action, r.role, r.item]), [
+    ['dispatch', 'implementer', 'lbf-137-g4-ledger-role-attribution'],
+    ['unit:done', 'implementer', 'lbf-137-g4-ledger-role-attribution'],
+    ['unit:done', 'reviewer', 'lbf-137-g4-ledger-role-attribution'],
+    ['review', 'reviewer', 'lbf-137-g4-ledger-role-attribution'],
+    ['dispatch', 'researcher', 'lbf-137-g4-ledger-role-attribution'],
+    ['unit:done', 'researcher', 'lbf-137-g4-ledger-role-attribution'],
+  ]);
+});
+
+test('parseReportFields and review rows count findings_by_kind including other while keeping per-severity counts', (t) => {
+  const body = [
+    'VERDICT: CHANGES',
+    'REVIEWED: 1111111..2222222',
+    '- [high][spec] missed goal - a.mjs:1 - fix',
+    '- [high][SILENT-FAILURE] swallowed error - a.mjs:2 - throw',
+    '- [medium][unknown-kind] weird tag - a.mjs:3 - fix',
+    '- [low] no kind tag - a.mjs:4 - fix',
+    '- [nit][docs] typo - a.mjs:5 - fix',
+  ].join('\n');
+
+  const parsed = parseReportFields(body);
+  assert.deepEqual(parsed.findings, { high: 2, medium: 1, low: 1, nit: 1 });
+  assert.deepEqual(parsed.findings_by_kind, { spec: 1, 'silent-failure': 1, other: 2, docs: 1 });
+
+  const emptyParsed = parseReportFields('VERDICT: APPROVE\nREVIEWED: 1111111..2222222');
+  assert.equal(emptyParsed.findings, null);
+  assert.equal(emptyParsed.findings_by_kind, null);
+
+  const { bank, wt, proj, env } = makeSandbox(t);
+  assert.equal(runHook('claude', {
+    hook_event_name: 'SubagentStop',
+    session_id: 'parent-kind',
+    cwd: wt,
+    agent_id: 'child-rev-kind',
+    agent_type: 'reviewer',
+    last_assistant_message: body,
+  }, { cwd: wt, env }).status, 0);
+
+  writeRoleEntry('term_rev_kind', 'reviewer', { bank });
+  assert.equal(runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'w-rev-kind',
+    cwd: wt,
+    tool_name: 'Bash',
+    tool_input: {
+      command: `orca orchestration send --from term_rev_kind --type worker_done --subject "VERDICT: CHANGES" --body "${body.replace(/\n/g, '\\n')}" --task-id tk --dispatch-id ctx_k --outcome succeeded`,
+    },
+    tool_response: '{"ok":true}',
+  }, { cwd: wt, env: { ...env, ORCA_TERMINAL_HANDLE: 'term_rev_kind' } }).status, 0);
+
+  const reviews = readActions({ project: proj, bank }).filter(r => r.action === 'review');
+  assert.equal(reviews.length, 2);
+  for (const rev of reviews) {
+    assert.deepEqual(rev.meta.findings, { high: 2, medium: 1, low: 1, nit: 1 });
+    assert.deepEqual(rev.meta.findings_by_kind, { spec: 1, 'silent-failure': 1, other: 2, docs: 1 });
+  }
 });

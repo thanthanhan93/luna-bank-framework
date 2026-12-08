@@ -1,4 +1,5 @@
-// Bank UI pure dashboard check and context helpers. Used by: bin/feature/ui/views/dashboard.mjs.
+// Bank UI pure dashboard check, context, and freshness helpers. Used by: bin/feature/ui/views/dashboard.mjs, bin/feature/ui/main.mjs.
+import { formatAge } from './time.mjs';
 
 /**
  * @typedef {{
@@ -94,3 +95,227 @@ export const scopeRow = (c, scope) => c.sizes.find((r) => r.scope === scope);
  * @returns {number}
  */
 export const sumParts = (list, sh, z) => list.reduce((n, p) => n + partChars(p, sh, z), 0);
+
+/**
+ * @typedef {{
+ *   session: string,
+ *   cli: 'claude' | 'opencode' | 'agy',
+ *   role: string,
+ *   item: string,
+ *   model: string,
+ *   tokens: { in: number, out: number, cacheRead: number, cacheWrite: number, total: number },
+ *   usd: number | null,
+ *   startedMs: number,
+ *   updatedMs: number,
+ *   running: boolean,
+ * }} LiveCostRow
+ */
+
+/** @param {Date} d */
+const localDateKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** @param {Date} d */
+const shortDayLabel = (d) => `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
+ * Aggregate live session cost rows for the Live Cost screen.
+ *
+ * @param {{ rows: LiveCostRow[], missing?: string[], now?: number }} data
+ * @param {'today' | '7d'} win
+ * @param {'usd' | 'tok'} unit
+ */
+export function aggregateLiveCost(data, win, unit) {
+  const rows = data.rows || [];
+  const now = data.now || Date.now();
+  let knownUsd = 0;
+  let hasUsd = false;
+  let totalTokens = 0;
+  let totalIn = 0;
+  let totalCacheRead = 0;
+  let runningCount = 0;
+  let hasRunningUsd = false;
+  let runningUsd = 0;
+  let runningTokens = 0;
+  let minRunningStart = Infinity;
+
+  /** @type {Record<string, { usd: number, tokens: number, sessions: number }>} */
+  const byCli = {
+    claude: { usd: 0, tokens: 0, sessions: 0 },
+    opencode: { usd: 0, tokens: 0, sessions: 0 },
+    agy: { usd: 0, tokens: 0, sessions: 0 },
+  };
+  /** @type {Map<string, { item: string, role: string, clis: Set<string>, sessions: number, tokens: number, usd: number | null, running: boolean }>} */
+  const byItemRole = new Map();
+
+  for (const r of rows) {
+    const tok = r.tokens?.total ?? 0;
+    totalTokens += tok;
+    totalIn += r.tokens?.in ?? 0;
+    totalCacheRead += r.tokens?.cacheRead ?? 0;
+    if (r.usd != null) {
+      knownUsd += r.usd;
+      hasUsd = true;
+    }
+    if (r.running) {
+      runningCount += 1;
+      if (r.usd != null) {
+        runningUsd += r.usd;
+        hasRunningUsd = true;
+      }
+      runningTokens += tok;
+      if (r.startedMs > 0 && r.startedMs < minRunningStart) minRunningStart = r.startedMs;
+    }
+    const cliEntry = byCli[r.cli] || (byCli[r.cli] = { usd: 0, tokens: 0, sessions: 0 });
+    cliEntry.sessions += 1;
+    cliEntry.tokens += tok;
+    cliEntry.usd += r.usd ?? 0;
+
+    const item = r.item || 'unassigned';
+    const role = r.role || 'unassigned';
+    const irKey = `${item}\0${role}`;
+    const ir = byItemRole.get(irKey) || { item, role, clis: new Set(), sessions: 0, tokens: 0, usd: null, running: false };
+    ir.clis.add(r.cli);
+    ir.sessions += 1;
+    ir.tokens += tok;
+    if (r.usd != null) ir.usd = (ir.usd ?? 0) + r.usd;
+    if (r.running) ir.running = true;
+    byItemRole.set(irKey, ir);
+  }
+
+  const activeHours = runningCount > 0 && minRunningStart < Infinity
+    ? Math.max(1 / 60, (now - minRunningStart) / 3600000)
+    : 0;
+  const burnRateUsd = runningCount > 0 ? (hasRunningUsd ? (activeHours > 0 ? runningUsd / activeHours : 0) : null) : 0;
+  const burnRateTok = activeHours > 0 ? runningTokens / activeHours : 0;
+
+  /** @type {string[]} */
+  const labels = [];
+  /** @type {number[]} */
+  const values = [];
+  /** @type {boolean[]} */
+  const run = [];
+
+  if (win === '7d') {
+    const base = new Date(now);
+    base.setHours(0, 0, 0, 0);
+    /** @type {Map<string, number>} */
+    const dayMap = new Map();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(base.getTime() - i * 86400000);
+      const k = localDateKey(d);
+      dayMap.set(k, labels.length);
+      labels.push(shortDayLabel(d));
+      values.push(0);
+      run.push(i === 0);
+    }
+    for (const r of rows) {
+      const idx = dayMap.get(localDateKey(new Date(r.updatedMs || now)));
+      if (idx == null) continue;
+      values[idx] += unit === 'usd' ? (r.usd ?? 0) : (r.tokens?.total ?? 0);
+    }
+  } else {
+    const curHour = new Date(now).getHours();
+    for (let h = 0; h <= curHour; h++) {
+      labels.push(`${String(h).padStart(2, '0')}:00`);
+      values.push(0);
+      run.push(h === curHour);
+    }
+    const todayKey = localDateKey(new Date(now));
+    for (const r of rows) {
+      const d = new Date(r.updatedMs || now);
+      if (localDateKey(d) !== todayKey) continue;
+      const h = d.getHours();
+      if (h >= 0 && h <= curHour) {
+        values[h] += unit === 'usd' ? (r.usd ?? 0) : (r.tokens?.total ?? 0);
+      }
+    }
+  }
+
+  const itemRoleRows = [...byItemRole.values()].sort(
+    (a, b) => Number(b.running) - Number(a.running) || (b.usd ?? -1) - (a.usd ?? -1) || b.tokens - a.tokens || a.item.localeCompare(b.item),
+  );
+
+  return {
+    totalUsd: hasUsd ? knownUsd : null,
+    totalTokens,
+    totalIn,
+    totalCacheRead,
+    runningCount,
+    sessionCount: rows.length,
+    burnRate: unit === 'usd' ? burnRateUsd : burnRateTok,
+    byCli,
+    series: { labels, values, run },
+    itemRoleRows,
+  };
+}
+
+/**
+ * @typedef {{ lastAt: number | null, periodMs: number, running?: boolean }} FreshnessEntry
+ * @typedef {{ snapshot: FreshnessEntry, curate: FreshnessEntry }} FreshnessPayload
+ * @typedef {{ lastAt: number | null, ageMs: number | null, periodMs: number, running: boolean, stale: boolean, label: string }} FreshnessItemState
+ * @typedef {{ snapshot: FreshnessItemState, curate: FreshnessItemState, staleKinds: Array<'snapshot' | 'curate'> }} FreshnessViewState
+ */
+
+/**
+ * @param {FreshnessEntry | null | undefined} entry
+ * @param {number} now
+ * @returns {FreshnessItemState}
+ */
+function itemFreshness(entry, now) {
+  const lastAt = typeof entry?.lastAt === 'number' && Number.isFinite(entry.lastAt) ? entry.lastAt : null;
+  const periodMs = typeof entry?.periodMs === 'number' && entry.periodMs > 0 ? entry.periodMs : 86400000;
+  const running = !!entry?.running;
+  const ageMs = lastAt === null ? null : Math.max(0, now - lastAt);
+  const stale = !running && (ageMs === null || ageMs > periodMs);
+  const label = running ? 'running' : (ageMs === null ? 'never' : `${formatAge(ageMs)} ago`);
+  return { lastAt, ageMs, periodMs, running, stale, label };
+}
+
+/**
+ * @param {FreshnessPayload | null | undefined} freshness
+ * @param {number} [now]
+ * @returns {FreshnessViewState | null}
+ */
+export function freshnessState(freshness, now = Date.now()) {
+  if (!freshness || typeof freshness !== 'object') return null;
+  const snapshot = itemFreshness(freshness.snapshot, now);
+  const curate = itemFreshness(freshness.curate, now);
+  /** @type {Array<'snapshot' | 'curate'>} */
+  const staleKinds = [];
+  if (snapshot.stale) staleKinds.push('snapshot');
+  if (curate.stale) staleKinds.push('curate');
+  return { snapshot, curate, staleKinds };
+}
+
+/**
+ * @param {FreshnessViewState | null} state
+ * @returns {string}
+ */
+export function freshnessChipText(state) {
+  if (!state) return 'snap — · curate —';
+  const s = `${state.snapshot.stale ? '⚠ ' : ''}snap ${state.snapshot.label}`;
+  const c = `${state.curate.stale ? '⚠ ' : ''}curate ${state.curate.label}`;
+  return `${s} · ${c}`;
+}
+
+/**
+ * @param {FreshnessViewState | null} state
+ * @returns {Array<{ kind: 'snapshot' | 'curate', text: string, command: string }>}
+ */
+export function needsYouLines(state) {
+  if (!state) return [];
+  /** @type {Array<{ kind: 'snapshot' | 'curate', text: string, command: string }>} */
+  const out = [];
+  if (state.snapshot.stale) {
+    const text = state.snapshot.ageMs === null
+      ? 'Audit snapshot has never run'
+      : `Audit snapshot is ${formatAge(state.snapshot.ageMs)} old (period ${formatAge(state.snapshot.periodMs)})`;
+    out.push({ kind: 'snapshot', text, command: 'bank audit snapshot --due' });
+  }
+  if (state.curate.stale) {
+    const text = state.curate.ageMs === null
+      ? 'Background curate has never run'
+      : `Background curate is ${formatAge(state.curate.ageMs)} old (period ${formatAge(state.curate.periodMs)})`;
+    out.push({ kind: 'curate', text, command: 'bank curate-bg' });
+  }
+  return out;
+}

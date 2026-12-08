@@ -60,13 +60,14 @@ export function spawningMarkerFresh({ bank = BANK, now = Date.now(), windowMs = 
   return Number.isFinite(t) && now - t < Math.max(0, Number(windowMs) || 0);
 }
 
-/** @param {string} handle @param {string} role @param {{ bank?: string, now?: number }} [opts] */
-export function writeRoleEntry(handle, role, { bank = BANK, now = Date.now() } = {}) {
+/** @param {string} handle @param {string} role @param {{ bank?: string, now?: number, item?: string }} [opts] */
+export function writeRoleEntry(handle, role, { bank = BANK, now = Date.now(), item = '' } = {}) {
   if (!isValidHandle(handle)) throw new Error(`invalid terminal handle: ${String(handle || '')}`);
   const mode = roleMode(role);
   if (!mode) throw new Error(`unknown role: ${String(role || '')}; use ${ROLES.join(' | ')}`);
   initCacheDir(bank);
-  const entry = { handle, role, mode, registeredAt: new Date(now).toISOString() };
+  const cleanItem = typeof item === 'string' ? item.trim() : '';
+  const entry = { handle, role, mode, ...(cleanItem ? { item: cleanItem } : {}), registeredAt: new Date(now).toISOString() };
   writeJson(roleEntryPath(handle, bank), entry);
   return entry;
 }
@@ -79,7 +80,14 @@ export function readRoleEntry(handle, bank = BANK) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const mode = roleMode(v.role);
   if (!mode) return null;
-  return { handle: typeof v.handle === 'string' && v.handle ? v.handle : handle, role: v.role, mode, registeredAt: typeof v.registeredAt === 'string' ? v.registeredAt : '' };
+  const item = typeof v.item === 'string' && v.item.trim() ? v.item.trim() : '';
+  return {
+    handle: typeof v.handle === 'string' && v.handle ? v.handle : handle,
+    role: v.role,
+    mode,
+    ...(item ? { item } : {}),
+    registeredAt: typeof v.registeredAt === 'string' ? v.registeredAt : '',
+  };
 }
 
 /** @param {{ handle?: string, waitedMs?: number, source?: string, bank?: string, now?: number }} [opts] */
@@ -125,6 +133,8 @@ export async function resolveHandleRole(handle, {
     const found = readRoleEntry(handle, bank);
     if (found) return { hit: true, ...found, waitedMs: Date.now() - start };
   }
+  const final = readRoleEntry(handle, bank);
+  if (final) return { hit: true, ...final, waitedMs: Date.now() - start };
   const waitedMs = Date.now() - start;
   if (logMiss) recordRoleMiss({ handle, waitedMs, source, bank });
   return { hit: false, role: null, mode: 'main', waitedMs };

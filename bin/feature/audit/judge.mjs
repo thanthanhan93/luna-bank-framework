@@ -46,6 +46,9 @@ function writeAtomic(file, content) {
  * @returns {Promise<AgyResult>}
  */
 export function runAgy(prompt, { bin = cfg('paths.agy_bin'), model = cfg('audit.judge_model'), timeoutMs = cfg('timeouts.agy_ms'), spawnFn = spawn } = {}) {
+  if (cfg('audit.judge_enabled') !== 'on') {
+    return Promise.resolve({ ok: false, fatal: true, error: 'LLM judge disabled (audit.judge_enabled is off)' });
+  }
   return new Promise(resolve => {
     let child;
     try {
@@ -137,6 +140,9 @@ async function mapPool(items, worker, concurrency = CONCURRENCY) {
  */
 export async function runJudge({ bank = BANK, week = lastEndedWeek(), ids = null, repo = ROOT, now = Date.now(), spawnFn = spawn } = {}) {
   if (!weekBounds(week)) return { ok: false, code: 2, error: `invalid ISO week ${week}` };
+  if (cfg('audit.judge_enabled') !== 'on') {
+    return { ok: true, code: 0, week, disabled: true, results: [] };
+  }
   const model = cfg('audit.judge_model');
   if (!model || /^claude/i.test(model)) return { ok: false, code: 1, error: `refusing Claude model for judge: ${model}` };
 
@@ -268,7 +274,8 @@ export async function judgeMain(args, bank = BANK) {
   if (!opts) { console.error(USAGE); return 2; }
   if (!existsSync(bank)) { console.error(`bank: audit judge: no bank at ${bank}`); return 1; }
   const res = await runJudge({ bank, ...(opts.week ? { week: opts.week } : {}), ...(opts.id ? { ids: [opts.id] } : {}) });
-  if (opts.json) console.log(JSON.stringify({ week: res.week, model: res.model, results: res.results ?? [], ...(res.error ? { error: res.error } : {}) }, null, 2));
+  if (opts.json) console.log(JSON.stringify({ week: res.week, model: res.model, ...(res.disabled ? { disabled: true } : {}), results: res.results ?? [], ...(res.error ? { error: res.error } : {}) }, null, 2));
+  else if (res.disabled) console.log('audit judge: disabled (audit.judge_enabled is off)');
   else if (res.ok) {
     for (const r of /** @type {Array<Record<string, any>>} */ (res.results)) {
       if (r.status === 'ok') console.log(`${r.id}: ${r.items} items -> ${r.lines} lines${r.usage ? `, ${r.usage.calls} agy calls, ${r.usage.totalTokens} tokens` : ''}`);

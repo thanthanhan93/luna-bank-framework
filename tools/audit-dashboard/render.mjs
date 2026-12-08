@@ -155,6 +155,10 @@ table.crm td{padding:7px 6px;border-bottom:1px solid var(--line2);text-align:rig
 table.crm td:first-child{text-align:left;font-weight:600;white-space:nowrap}
 table.crm td.z{color:var(--mut2)}
 table.crm tr.tot-row td{font-weight:700;border-top:1px solid var(--line);border-bottom:none}
+table.crm tr.topic-hdr td{text-align:left;background:var(--line2);font-size:11.5px;padding:6px 8px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.badge{display:inline-block;font-size:10.5px;font-weight:600;padding:1px 7px;border-radius:999px;white-space:nowrap}
+.badge.ok{background:color-mix(in srgb,var(--c4) 15%,transparent);color:var(--c4);border:1px solid color-mix(in srgb,var(--c4) 30%,transparent)}
+.badge.mute{background:var(--line2);color:var(--mut);border:1px solid var(--line)}
 .intro{display:grid;grid-template-columns:1.2fr .8fr;gap:16px;align-items:start}
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
 .step{background:var(--line2);border-radius:var(--r2);padding:9px 11px;font-size:12px;color:var(--mut);line-height:1.45}
@@ -221,9 +225,9 @@ ${offlineBan}<header class="top"><div class="inner">
 <div class="tabs" id="tabs"><div class="inner">
   <div class="seg" id="seg"><span class="ind" id="ind"></span>
     <button data-t="overview">${t('Tổng quan', 'Overview')}<i class="bd" title="11 chỉ số">11</i></button>
-    <button data-t="curate">Curate<i class="bd" title="13 chỉ số">13</i></button>
-    <button data-t="orchestrate">Orchestrate<i class="bd" title="16 chỉ số">16</i></button>
-    <button data-t="bank-memory">Bank memory<i class="bd" title="18 chỉ số">18</i></button>
+    <button data-t="curate">Curate<i class="bd" title="12 chỉ số">12</i></button>
+    <button data-t="orchestrate">Orchestrate<i class="bd" title="19 chỉ số">19</i></button>
+    <button data-t="bank-memory">Bank memory<i class="bd" title="16 chỉ số">16</i></button>
     <button data-t="guide">${t('Hướng dẫn & Thuật ngữ', 'Guide & Glossary')}</button>
   </div>
 </div></div>

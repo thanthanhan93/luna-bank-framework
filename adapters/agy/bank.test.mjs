@@ -326,3 +326,19 @@ test('PreToolUse run_command spawns ledger-hook and writes spawning marker for w
   assert.equal(existsSync(join(bank, '.cache', 'role-map-spawning')), true);
   assert.equal(existsSync(join(bank2, '.cache', 'role-map-spawning')), false);
 });
+
+test('reportError: missing cwd still records agy error signal in MEMORY_BANK', async () => {
+  const bank = fresh();
+  const gone = join(fresh(), 'missing-cwd');
+  await invoke(bank, fixture('PreToolUse-run_command', gone));
+  const { readSignals } = await import('../../bin/entity/guard-signal.mjs');
+  const deadline = Date.now() + ms;
+  let errs = [];
+  while (Date.now() < deadline) {
+    errs = readSignals(bank).filter(r => r.cli === 'agy' && r.kind === 'error' && r.guard === '-');
+    if (errs.length > 0) break;
+    await new Promise(r => setTimeout(r, 25));
+  }
+  assert.ok(errs.length >= 1, 'expected agy error signal to land despite missing cwd');
+  assert.equal(errs[0].event, 'PreToolUse');
+});

@@ -32,4 +32,5 @@ REVIEWED: <base-sha>..<head-sha> (resolved commit SHAs, never ref names; omit wh
 - CHANGES: fails, but an artifact edit within the settled approach can meet the goal.
 - REJECT: evidence shows the settled approach cannot meet the goal; name the broken condition and why artifact edits within that approach cannot resolve it.
 INVENTORY: <kept n / dropped m: list dropped> (only when something was replaced or deleted)
-then findings grouped by topic or root cause, worst first within a group: `[severity] claim/issue - evidence (file:line|cmd→result|URL) - simplest fix`
+then findings grouped by topic or root cause, worst first within a group: `[severity][kind] claim - evidence (file:line|cmd→result|URL) - simplest fix`
+`kind` is one of: `spec` (misses the goal), `bug` (broken behavior or wrong logic), `silent-failure` (swallowed error or misleading fallback), `test` (missing or weak), `inventory` (dropped output or consumer), `standards` (coding or prompt policy), `docs` (doc or spec mismatch).

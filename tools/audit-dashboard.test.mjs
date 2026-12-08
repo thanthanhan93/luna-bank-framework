@@ -25,9 +25,9 @@ function buildFixtureReport({ offline = false } = {}) {
     { id: 'curate-failed-run-share.class.timeout', period: 'last-30', value: 0.15, n: 20, unit: 'share', missing: [], row: 'curate / Reliable' },
     { id: 'curate-failed-run-share.step.extract', period: 'last-30', value: 0.15, n: 20, unit: 'share', missing: [], row: 'curate / Reliable' },
     { id: 'curate-dropped-items-per-run', period: 'last-30', value: 1.5, n: 10, unit: 'per run', missing: ['findings.jsonl'], row: 'curate / Reliable' },
-    { id: 'curate-omissions-per-run', period: 'last-30', value: 0.5, n: 10, unit: 'per run', missing: ['findings.jsonl'], row: 'curate / Reliable' },
-    { id: 'curate-accept-share.rule', period: 'all', value: 0.2, n: 25, unit: 'share', missing: ['curate-run.declinedByKind'], row: 'curate / Good drafts' },
-    { id: 'curate-accept-share.skill', period: 'all', value: 0.5, n: 50, unit: 'share', missing: ['curate-run.declinedByKind'], row: 'curate / Good drafts' },
+    { id: 'curate-omissions-per-run', period: '2026-W47', value: 0.5, n: 10, unit: 'per run', missing: ['findings.jsonl'], row: 'curate / Reliable' },
+    { id: 'curate-accept-share.rule', period: '2026-W47', value: 0.2, n: 25, unit: 'share', missing: ['curate-run.declinedByKind'], row: 'curate / Good drafts' },
+    { id: 'curate-accept-share.skill', period: '2026-W47', value: 0.5, n: 50, unit: 'share', missing: ['curate-run.declinedByKind'], row: 'curate / Good drafts' },
 
     { id: 'orchestrate-handoff-to-merge-hours-median', period: '2026-W46', value: 6, n: 3, unit: 'hours', missing: [], row: 'orchestrate / Time' },
     { id: 'orchestrate-handoff-to-merge-hours-median', period: '2026-W47', value: 4.5, n: 2, unit: 'hours', missing: [], row: 'orchestrate / Time' },
@@ -38,6 +38,22 @@ function buildFixtureReport({ offline = false } = {}) {
     { id: 'role-invariants.checked.lead.claude', period: '2026-W47', value: 1, n: 1, unit: 'sessions', missing: [], row: 'orchestrate / Consistency' },
     { id: 'role-invariants.lead.L1', period: '2026-W47', value: 2, n: 2, unit: 'violations', missing: [], covers: { sessions: ['s-lead-1'] }, row: 'orchestrate / Consistency' },
     { id: 'role-invariants.checked.brainstormer.agy', period: '2026-W47', value: 1, n: 1, unit: 'sessions', missing: [], row: 'orchestrate / Consistency' },
+    { id: 'cost-by-cli.claude-code', period: '2026-W47', value: 12, n: 4, unit: 'usd', missing: [], row: 'orchestrate / Lower cost at kept quality' },
+    { id: 'cost-by-cli.opencode', period: '2026-W47', value: 3, n: 2, unit: 'usd', missing: [], row: 'orchestrate / Lower cost at kept quality' },
+    { id: 'cost-by-cli.agy', period: '2026-W47', value: 1, n: 1, unit: 'usd', missing: ['cost-estimated'], row: 'orchestrate / Lower cost at kept quality' },
+    { id: 'cost-per-merged-pr', period: '2026-W47', value: 8, n: 2, unit: 'usd', missing: [], row: 'orchestrate / Lower cost at kept quality' },
+    { id: 'idle-time-and-cache-rewrite-by-role.lead.idle-minutes', period: '2026-W47', value: 15, n: 2, unit: 'minutes', missing: ['opencode', 'agy'], row: 'orchestrate / Lower cost at kept quality' },
+    { id: 'idle-time-and-cache-rewrite-by-role.lead.rewrite-tokens', period: '2026-W47', value: 25000, n: 2, unit: 'tokens', missing: ['opencode', 'agy'], row: 'orchestrate / Lower cost at kept quality' },
+    { id: 'compactions-by-role.lead', period: '2026-W47', value: 0.5, n: 2, unit: 'compactions/session', missing: ['agy'], row: 'orchestrate / Lower cost at kept quality' },
+    { id: 'review-first-pass-and-rounds.first-pass-approval', period: '2026-W47', value: 0.75, n: 4, unit: 'share', missing: [], row: 'orchestrate / High quality' },
+    { id: 'review-first-pass-and-rounds.rounds-median', period: '2026-W47', value: 1, n: 4, unit: 'rounds', missing: [], row: 'orchestrate / High quality' },
+    { id: 'review-first-pass-and-rounds.rounds-p95', period: '2026-W47', value: 2, n: 4, unit: 'rounds', missing: [], row: 'orchestrate / High quality' },
+    { id: 'reviewer-findings-by-kind.bug', period: '2026-W47', value: 0.5, n: 4, unit: 'findings/item', missing: [], row: 'orchestrate / High quality' },
+    { id: 'reviewer-findings-by-kind.spec', period: '2026-W47', value: 0.25, n: 4, unit: 'findings/item', missing: [], row: 'orchestrate / High quality' },
+    { id: 'reviewer-findings-by-kind.cli.agy.bug', period: '2026-W47', value: 1, n: 2, unit: 'findings/item', missing: [], row: 'orchestrate / High quality' },
+    { id: 'hook-latency-by-event.SessionStart.p50', period: '2026-W47', value: 2100, n: 5, unit: 'ms', missing: ['opencode', 'agy'], row: 'orchestrate / Time' },
+    { id: 'hook-latency-by-event.SessionStart.p95', period: '2026-W47', value: 4800, n: 5, unit: 'ms', missing: ['opencode', 'agy'], row: 'orchestrate / Time' },
+    { id: 'adapter-fix-commit-rate', period: '2026-W47', value: 0.2, n: 5, unit: 'share', missing: [], row: 'orchestrate / No bugs from the process' },
     { id: 'orchestrate-owner-turns-per-run', period: '2026-W47', value: 2, n: 4, unit: 'turns', missing: ['judge'], row: 'orchestrate / Autonomy' },
     { id: 'orchestrate-usd-per-run.2026-W46', period: 'all', value: 5, n: 2, unit: 'usd', missing: ['session-cost'], row: 'orchestrate / Lower cost at kept quality' },
     { id: 'orchestrate-usd-per-run.2026-W47', period: 'all', value: null, n: 0, unit: 'usd', missing: ['router-db'], row: 'orchestrate / Lower cost at kept quality' },
@@ -278,7 +294,7 @@ test('generateDashboard renders 5 r5 tabs, all 58 measures once, numbered sectio
     assert.match(html, /--inbar:/, 'chart contrast variable --inbar present');
     assert.match(html, /svg text\{fill:var\(--ink\)\}/, 'global svg text fill prevents black-on-dark');
 
-    const tabExpectations = { overview: 11, curate: 13, orchestrate: 16, 'bank-memory': 18 };
+    const tabExpectations = { overview: 11, curate: 12, orchestrate: 19, 'bank-memory': 16 };
     for (const [tab, expected] of Object.entries(tabExpectations)) {
       const btn = html.match(new RegExp(`<button data-t="${tab}">[\\s\\S]*?<i class="bd"[^>]*>(\\d+)</i></button>`));
       assert.ok(btn, `tab button ${tab} exists`);
@@ -298,7 +314,21 @@ test('generateDashboard renders 5 r5 tabs, all 58 measures once, numbered sectio
     const allIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
     assert.equal(allIds.length, 58, `expected 58 measures total, got ${allIds.length}`);
     assert.equal(new Set(allIds).size, 58, 'no duplicate data-measure-id');
+    for (const dropped of [
+      'verified-body-complete', 'consistency-run-kind-share', 'unwanted-stop-or-workaround-share', 'autonomy-turn-class-share',
+      'tokens-by-role-week', 'knowledge-summary-defects-share', 'curate-finding-share-by-kind',
+      'guard-pass-fail-and-top-5', 'recorded-mistakes', 'corrects-lines-per-month',
+    ]) {
+      assert.equal(allIds.includes(dropped), false, `dropped measure ${dropped} must not appear in dashboard`);
+    }
+    assert.match(html, /Money lost on failed curate runs per week\?/);
+    const dropped = new Set([
+      'verified-body-complete', 'consistency-run-kind-share', 'unwanted-stop-or-workaround-share', 'autonomy-turn-class-share',
+      'tokens-by-role-week', 'knowledge-summary-defects-share', 'curate-finding-share-by-kind',
+      'guard-pass-fail-and-top-5', 'recorded-mistakes', 'corrects-lines-per-month',
+    ]);
     for (const m of MEASURES) {
+      if (dropped.has(m.name)) continue;
       assert.ok(allIds.includes(m.name), `missing measure ${m.name}`);
     }
 
@@ -348,6 +378,7 @@ test('generateDashboard renders 5 r5 tabs, all 58 measures once, numbered sectio
 
     assert.equal(html.includes('class="mid"'), false, 'raw measure ids (.mid) must not render on cards');
     for (const m of MEASURES) {
+      if (dropped.has(m.name)) continue;
       const block = html.match(new RegExp(`<div[^>]+data-measure-id="${m.name}"[\\s\\S]*?(?=<div[^>]+data-measure-id="|<\\/section>)`))?.[0] ?? '';
       assert.ok(block.includes('unit-pill'), `${m.name} has unit-pill`);
       assert.ok(block.includes('good-pill'), `${m.name} has good-pill`);
@@ -374,31 +405,6 @@ test('generateDashboard renders 5 r5 tabs, all 58 measures once, numbered sectio
   }
 });
 
-test('overview renders tokens-by-role-week role and item tables with K/M suffix and passes verifyHtml', () => {
-  const root = mkdtempSync(join(tmpdir(), 'audit-dash-tbr-'));
-  try {
-    buildFixtureBank(root);
-    const reportData = {
-      results: [
-        { id: 'tokens-by-role-week.claude-code.lead', period: '2026-W47', value: 1_500_000, n: 2, unit: 'tokens', missing: [] },
-        { id: 'tokens-by-role-week.claude-code.implementer', period: '2026-W47', value: 42_500, n: 3, unit: 'tokens', missing: [] },
-        { id: 'tokens-by-role-week.item.LBF-53.lead', period: '2026-W47', value: 1_500_000, n: 2, unit: 'tokens', missing: [] },
-        { id: 'tokens-by-role-week.item.LBF-53.implementer', period: '2026-W47', value: 42_500, n: 3, unit: 'tokens', missing: [] },
-        { id: 'tokens-by-role-week.item.LBF-53.total', period: '2026-W47', value: 1_542_500, n: 4, unit: 'tokens', missing: [] },
-      ],
-      skipped: [],
-    };
-    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
-    const panel = html.match(/<div[^>]+data-measure-id="tokens-by-role-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
-    assert.match(panel, /aria-label="fresh tokens by role"[\s\S]*?<td>claude-code<\/td><td>lead<\/td><td>1\.5M<\/td><td>2<\/td>/);
-    assert.match(panel, /aria-label="fresh tokens by role"[\s\S]*?<td>claude-code<\/td><td>implementer<\/td><td>42\.5K<\/td><td>3<\/td>/);
-    assert.match(panel, /aria-label="fresh tokens by item"[\s\S]*?<td[^>]*>LBF-53<\/td><td>1\.5M<\/td><td>42\.5K<\/td><td>-<\/td><td><b>1\.5M<\/b><\/td>/);
-    const v = verifyHtml(html, reportData, { now: NOW_MS });
-    assert.equal(v.ok, true, `verifyHtml failed: ${v.errors.join('; ')}`);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
 
 test('generateDashboard keeps all 58 measures rendered when --offline skips 3 gh measures', () => {
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-off-'));
@@ -565,6 +571,14 @@ test('full-width trend panels use wide 1080 viewBox or .two split, never oversiz
       { id: 'tool-errors-per-session', period: '2026-W46', value: 1.5, n: 50, unit: 'errors/session', missing: [], row: 'bank-memory / No repeated mistakes' },
       { id: 'tool-errors-per-session', period: '2026-W47', value: 1.0, n: 50, unit: 'errors/session', missing: [], row: 'bank-memory / No repeated mistakes' },
       { id: 'tool-errors-per-session.top.other', period: '2026-W47', value: 10, n: 20, unit: 'errors', missing: [], row: 'bank-memory / No repeated mistakes' },
+      { id: 'failing-tests-per-week', period: '2026-W45', value: 2, n: 10, unit: 'tests', missing: [], row: 'orchestrate / No bugs from the process' },
+      { id: 'failing-tests-per-week', period: '2026-W46', value: 1, n: 10, unit: 'tests', missing: [], row: 'orchestrate / No bugs from the process' },
+      { id: 'failing-tests-per-week', period: '2026-W47', value: 1, n: 10, unit: 'tests', missing: [], row: 'orchestrate / No bugs from the process' },
+      { id: 'failing-tests-per-week.top.bin/a.test.mjs::t1', period: '2026-W47', value: 3, n: 10, unit: 'fails', missing: [], row: 'orchestrate / No bugs from the process' },
+      { id: 'flaky-tests-per-week', period: '2026-W45', value: 1, n: 10, unit: 'tests', missing: [], row: 'orchestrate / No bugs from the process' },
+      { id: 'flaky-tests-per-week', period: '2026-W46', value: 1, n: 10, unit: 'tests', missing: [], row: 'orchestrate / No bugs from the process' },
+      { id: 'flaky-tests-per-week', period: '2026-W47', value: 1, n: 10, unit: 'tests', missing: [], row: 'orchestrate / No bugs from the process' },
+      { id: 'flaky-tests-per-week.top.bin/a.test.mjs::t1', period: '2026-W47', value: 2, n: 10, unit: 'heads', missing: [], row: 'orchestrate / No bugs from the process' },
     );
     const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
 
@@ -573,6 +587,12 @@ test('full-width trend panels use wide 1080 viewBox or .two split, never oversiz
 
     const toolBlock = html.match(/<div[^>]+data-measure-id="tool-errors-per-session"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
     assert.match(toolBlock, /<div class="two"><svg class="chart" width="520"/, 'tool-errors-per-session with top errors uses .two split');
+
+    const failTestBlock = html.match(/<div[^>]+data-measure-id="failing-tests-per-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(failTestBlock, /<div class="two"><svg class="chart" width="520"/, 'failing-tests-per-week with top tests uses .two split');
+
+    const flakyTestBlock = html.match(/<div[^>]+data-measure-id="flaky-tests-per-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(flakyTestBlock, /<div class="two"><svg class="chart" width="520"/, 'flaky-tests-per-week with top tests uses .two split');
 
     const failBlock = html.match(/<div[^>]+data-measure-id="curate-failed-run-share"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
     assert.equal([...failBlock.matchAll(/data-shown-val/g)].length, 1, 'renderSnapPanel emits data-shown-val once');
@@ -589,14 +609,14 @@ test('orchestrate tab renders unit-minutes and silent-exits tables per CLI and r
     const orch = html.match(/<section[^>]+id="orchestrate"[\s\S]*?<\/section>/)[0];
     assert.match(orch, /aria-label="unit-minutes-by-role"[\s\S]*?<td>agy<\/td><td>implementer<\/td><td>4\.0<\/td><td>11\.5<\/td><td>9<\/td>/);
     assert.match(orch, /aria-label="silent-exits-by-role"[\s\S]*?<td>agy<\/td><td>implementer<\/td><td>3<\/td><td>12<\/td>/);
-    assert.match(orch, /5 groups · 16 measures/);
+    assert.match(orch, /5 groups · 19 measures/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test('tab badges equal 11, 13, 16, 18 across the 58 registered measures even when report has extra or missing rows', () => {
-  assert.equal(MEASURES.length, 58);
+test('tab badges equal 11, 12, 19, 16 across the 58 dashboard measures even when report has extra or missing rows', () => {
+  assert.equal(MEASURES.length, 68);
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-badges-'));
   try {
     buildFixtureBank(root);
@@ -608,7 +628,7 @@ test('tab badges equal 11, 13, 16, 18 across the 58 registered measures even whe
       skipped: [],
     };
     const { html } = generateDashboard({ bank: root, reportData: partialReport, offline: true, now: NOW_MS });
-    for (const [tab, expected] of Object.entries({ overview: 11, curate: 13, orchestrate: 16, 'bank-memory': 18 })) {
+    for (const [tab, expected] of Object.entries({ overview: 11, curate: 12, orchestrate: 19, 'bank-memory': 16 })) {
       const m = html.match(new RegExp(`<button data-t="${tab}">[\\s\\S]*?<i class="bd" title="(\\d+) chỉ số">(\\d+)</i></button>`));
       assert.ok(m, `badge for tab ${tab} exists`);
       assert.equal(Number(m[1]), expected, `title count for ${tab} matches ${expected}`);
@@ -640,31 +660,6 @@ test('cleanup-actions-per-month renders honest empty state when n=0', () => {
   }
 });
 
-test('overview renders tokens-by-role-week role and item tables with K/M suffix and passes verifyHtml', () => {
-  const root = mkdtempSync(join(tmpdir(), 'audit-dash-tbr-'));
-  try {
-    buildFixtureBank(root);
-    const reportData = {
-      results: [
-        { id: 'tokens-by-role-week.claude-code.lead', period: '2026-W47', value: 1_500_000, n: 2, unit: 'tokens', missing: [] },
-        { id: 'tokens-by-role-week.claude-code.implementer', period: '2026-W47', value: 42_500, n: 3, unit: 'tokens', missing: [] },
-        { id: 'tokens-by-role-week.item.LBF-53.lead', period: '2026-W47', value: 1_500_000, n: 2, unit: 'tokens', missing: [] },
-        { id: 'tokens-by-role-week.item.LBF-53.implementer', period: '2026-W47', value: 42_500, n: 3, unit: 'tokens', missing: [] },
-        { id: 'tokens-by-role-week.item.LBF-53.total', period: '2026-W47', value: 1_542_500, n: 4, unit: 'tokens', missing: [] },
-      ],
-      skipped: [],
-    };
-    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
-    const panel = html.match(/<div[^>]+data-measure-id="tokens-by-role-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
-    assert.match(panel, /aria-label="fresh tokens by role"[\s\S]*?<td>claude-code<\/td><td>lead<\/td><td>1\.5M<\/td><td>2<\/td>/);
-    assert.match(panel, /aria-label="fresh tokens by role"[\s\S]*?<td>claude-code<\/td><td>implementer<\/td><td>42\.5K<\/td><td>3<\/td>/);
-    assert.match(panel, /aria-label="fresh tokens by item"[\s\S]*?<td[^>]*>LBF-53<\/td><td>1\.5M<\/td><td>42\.5K<\/td><td>-<\/td><td><b>1\.5M<\/b><\/td>/);
-    const v = verifyHtml(html, reportData, { now: NOW_MS });
-    assert.equal(v.ok, true, `verifyHtml failed: ${v.errors.join('; ')}`);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
 
 test('dashboard is bilingual: vi default lang, VI|EN toggle, dual i18n spans with distinct texts, and lang CSS', () => {
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-i18n-'));
@@ -768,25 +763,33 @@ test('overview renders role-model-cost-week per-CLI tables, coverage row, user l
   }
 });
 
-test('overview renders tokens-by-role-week role and item tables with K/M suffix and passes verifyHtml', () => {
-  const root = mkdtempSync(join(tmpdir(), 'audit-dash-tbr-'));
+test('role-invariants groups by covers.topic (including new invariants) and gates Report card / live counts by precision', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-ri-topics-'));
   try {
     buildFixtureBank(root);
     const reportData = {
       results: [
-        { id: 'tokens-by-role-week.claude-code.lead', period: '2026-W47', value: 1_500_000, n: 2, unit: 'tokens', missing: [] },
-        { id: 'tokens-by-role-week.claude-code.implementer', period: '2026-W47', value: 42_500, n: 3, unit: 'tokens', missing: [] },
-        { id: 'tokens-by-role-week.item.LBF-53.lead', period: '2026-W47', value: 1_500_000, n: 2, unit: 'tokens', missing: [] },
-        { id: 'tokens-by-role-week.item.LBF-53.implementer', period: '2026-W47', value: 42_500, n: 3, unit: 'tokens', missing: [] },
-        { id: 'tokens-by-role-week.item.LBF-53.total', period: '2026-W47', value: 1_542_500, n: 4, unit: 'tokens', missing: [] },
+        { id: 'role-invariants.checked.lead.claude', period: '2026-W47', value: 3, n: 3, unit: 'sessions', missing: [] },
+        { id: 'role-invariants.checked.dispatcher.opencode', period: '2026-W47', value: 2, n: 2, unit: 'sessions', missing: [] },
+        { id: 'role-invariants.lead.L1', period: '2026-W47', value: 2, n: 2, unit: 'violations', missing: [], covers: { sessions: ['s1'], topic: 'worktree', live: true, reportCard: true, precision: { tp: 10, n: 10, rate: 1 } } },
+        { id: 'role-invariants.dispatcher.D11', period: '2026-W47', value: 1, n: 1, unit: 'violations', missing: [], covers: { sessions: ['s2'], topic: 'merge', live: true, reportCard: true, precision: { tp: 6, n: 6, rate: 1 } } },
+        { id: 'role-invariants.lead.L4', period: '2026-W47', value: 2, n: 2, unit: 'violations', missing: [], covers: { sessions: ['s3'], topic: 'handoff', live: false, reportCard: false } },
+        { id: 'role-invariants.lead.L99', period: '2026-W47', value: 1, n: 1, unit: 'violations', missing: [], covers: { sessions: ['s4'], topic: 'review', live: false, reportCard: false } },
       ],
       skipped: [],
     };
     const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
-    const panel = html.match(/<div[^>]+data-measure-id="tokens-by-role-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
-    assert.match(panel, /aria-label="fresh tokens by role"[\s\S]*?<td>claude-code<\/td><td>lead<\/td><td>1\.5M<\/td><td>2<\/td>/);
-    assert.match(panel, /aria-label="fresh tokens by role"[\s\S]*?<td>claude-code<\/td><td>implementer<\/td><td>42\.5K<\/td><td>3<\/td>/);
-    assert.match(panel, /aria-label="fresh tokens by item"[\s\S]*?<td[^>]*>LBF-53<\/td><td>1\.5M<\/td><td>42\.5K<\/td><td>-<\/td><td><b>1\.5M<\/b><\/td>/);
+    const panel = html.match(/<div[^>]+data-measure-id="role-invariants"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(panel, /data-shown-val>3<\/span>/);
+    assert.match(panel, /data-ri-report-card>3<\/b>/);
+    assert.match(panel, /data-ri-weekly-only>3<\/b>/);
+    assert.match(html, /\.badge\.ok\{/);
+    assert.match(html, /\.badge\.mute\{/);
+    assert.match(html, /tr\.topic-hdr\s+td\{/);
+    assert.match(panel, /data-topic-group="worktree"[\s\S]*?data-invariant="L1"[\s\S]*?data-ri-gate="live">live \(10\/10\)/);
+    assert.match(panel, /data-topic-group="merge"[\s\S]*?data-invariant="D11"[\s\S]*?data-ri-gate="live">live \(6\/6\)/);
+    assert.match(panel, /data-topic-group="review"[\s\S]*?data-invariant="L99"[\s\S]*?data-ri-gate="weekly-only">weekly-only/);
+    assert.match(panel, /data-topic-group="handoff"[\s\S]*?data-invariant="L4"[\s\S]*?data-ri-gate="weekly-only">weekly-only/);
     const v = verifyHtml(html, reportData, { now: NOW_MS });
     assert.equal(v.ok, true, `verifyHtml failed: ${v.errors.join('; ')}`);
   } finally {

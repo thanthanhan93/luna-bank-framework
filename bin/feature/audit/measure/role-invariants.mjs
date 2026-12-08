@@ -1,4 +1,5 @@
 // Measure role-invariants: weekly invariant violation counts per role and invariant, with checked session counts and violating session IDs. Used by: bin/feature/audit/measures.mjs.
+import { invariantTopic, invariantTopicLabel, invariantPrecisionGate } from '../role-invariants.mjs';
 
 /** @param {{ 'role-invariants': Array<{ role: string, cli: string, session: string, checked?: boolean, invariant?: string | null }> }} rows */
 function compute(rows) {
@@ -35,12 +36,22 @@ function compute(rows) {
     });
   }
   for (const hit of [...hitsByRoleInv.values()].sort((a, b) => a.role.localeCompare(b.role) || a.invariant.localeCompare(b.invariant, undefined, { numeric: true }))) {
+    const topic = invariantTopic(hit.invariant);
+    const topicLabel = invariantTopicLabel(hit.invariant);
+    const gate = invariantPrecisionGate(hit.invariant);
     out.push({
       suffix: `${hit.role}.${hit.invariant}`,
       value: hit.count,
       n: hit.count,
       unit: 'violations',
-      covers: { sessions: [...hit.sessions].sort() },
+      covers: {
+        sessions: [...hit.sessions].sort(),
+        topic,
+        topicLabel,
+        live: gate.meetsBar,
+        reportCard: gate.meetsBar,
+        ...(gate.rate !== null && { precision: { tp: gate.tp, n: gate.n, rate: gate.rate } }),
+      },
     });
   }
   return out;
@@ -86,14 +97,14 @@ export default {
     expected: [
       { id: 'role-invariants.checked.dispatcher.opencode', period: '2026-W47', value: 1, n: 1, unit: 'sessions', missing: [] },
       { id: 'role-invariants.checked.lead.claude', period: '2026-W47', value: 1, n: 1, unit: 'sessions', missing: [] },
-      { id: 'role-invariants.dispatcher.D3', period: '2026-W47', value: 1, n: 1, unit: 'violations', missing: [], covers: { sessions: ['s-disp-1'] } },
-      { id: 'role-invariants.lead.L1', period: '2026-W47', value: 2, n: 2, unit: 'violations', missing: [], covers: { sessions: ['s-lead-1'] } },
+      { id: 'role-invariants.dispatcher.D3', period: '2026-W47', value: 1, n: 1, unit: 'violations', missing: [], covers: { sessions: ['s-disp-1'], topic: 'handoff', topicLabel: 'Handoff and worker start', live: false, reportCard: false } },
+      { id: 'role-invariants.lead.L1', period: '2026-W47', value: 2, n: 2, unit: 'violations', missing: [], covers: { sessions: ['s-lead-1'], topic: 'worktree', topicLabel: 'Worktree and file scope', live: true, reportCard: true, precision: { tp: 20, n: 20, rate: 1 } } },
       { id: 'role-invariants.checked.brainstormer.agy', period: '2026-W48', value: 1, n: 1, unit: 'sessions', missing: [] },
       { id: 'role-invariants.checked.dispatcher.opencode', period: '2026-W48', value: 1, n: 1, unit: 'sessions', missing: [] },
       { id: 'role-invariants.checked.lead.agy', period: '2026-W48', value: 1, n: 1, unit: 'sessions', missing: [] },
       { id: 'role-invariants.checked.lead.claude', period: '2026-W48', value: 1, n: 1, unit: 'sessions', missing: [] },
-      { id: 'role-invariants.dispatcher.D11', period: '2026-W48', value: 1, n: 1, unit: 'violations', missing: [], covers: { sessions: ['s-disp-2'] } },
-      { id: 'role-invariants.lead.L4', period: '2026-W48', value: 2, n: 2, unit: 'violations', missing: [], covers: { sessions: ['s-lead-2', 's-lead-3'] } },
+      { id: 'role-invariants.dispatcher.D11', period: '2026-W48', value: 1, n: 1, unit: 'violations', missing: [], covers: { sessions: ['s-disp-2'], topic: 'merge', topicLabel: 'Merge needs approval', live: false, reportCard: false, precision: { tp: 1, n: 1, rate: 1 } } },
+      { id: 'role-invariants.lead.L4', period: '2026-W48', value: 2, n: 2, unit: 'violations', missing: [], covers: { sessions: ['s-lead-2', 's-lead-3'], topic: 'handoff', topicLabel: 'Handoff and worker start', live: false, reportCard: false } },
     ],
   }],
 };

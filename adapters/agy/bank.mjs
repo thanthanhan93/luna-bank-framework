@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -25,6 +25,29 @@ const bankRoot = () => {
 };
 const agyDir = () => process.env.BANK_AGY_DIR || join(homedir(), '.gemini', 'antigravity-cli');
 
+/**
+ * @param {string} cwd
+ * @param {string} prefix
+ * @param {unknown} detail
+ * @param {{ event?: string, sid?: string }} [meta]
+ */
+const reportError = (cwd, prefix, detail, { event, sid } = {}) => {
+  const msg = String(detail ?? '').replace(/\s+/g, ' ').trim();
+  console.error(prefix, msg);
+  if (adapterCfg() === null) return;
+  try {
+    const args = [script, 'guard', 'signal', '--cli', 'agy', '--kind', 'error', '--detail', `${prefix} ${msg}`.trim()];
+    if (event) args.push('--event', event);
+    if (sid) args.push('--sid', sid);
+    let hasProcessCwd = false;
+    try { hasProcessCwd = existsSync(process.cwd()); } catch {}
+    const spawnCwd = cwd && existsSync(cwd) ? cwd : (hasProcessCwd ? undefined : root);
+    const c = spawn(process.execPath, args, { ...(spawnCwd ? { cwd: spawnCwd } : {}), detached: true, stdio: 'ignore' });
+    c.on('error', () => {});
+    c.unref();
+  } catch {}
+};
+
 let pidSeq = 0;
 const writeSessionPid = (sid, cwd, bankDir = bankRoot()) => {
   const pid = process.ppid;
@@ -40,7 +63,7 @@ const writeSessionPid = (sid, cwd, bankDir = bankRoot()) => {
     writeFileSync(tmpFile, JSON.stringify({ pid, sessionId: sid, cwd }) + '\n');
     renameSync(tmpFile, file);
     return true;
-  } catch (e) { console.error('bank: session pid:', e.message); return false; }
+  } catch (e) { reportError(cwd, 'bank: session pid:', e.message, { event: 'SessionStart', sid }); return false; }
 };
 
 function findTranscript(input) {
@@ -184,7 +207,7 @@ async function main() {
   const raw = await new Promise(ok => { let s = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', x => s += x); process.stdin.on('end', () => ok(s)); });
   const input = parse(raw);
   if (process.env.BANK_DUMP_EVENTS) {
-    try { mkdirSync(process.env.BANK_DUMP_EVENTS, { recursive: true }); writeFileSync(join(process.env.BANK_DUMP_EVENTS, `${Date.now()}-${process.pid}.json`), JSON.stringify(input, null, 2)); } catch (e) { console.error('bank: event dump:', e.message); }
+    try { mkdirSync(process.env.BANK_DUMP_EVENTS, { recursive: true }); writeFileSync(join(process.env.BANK_DUMP_EVENTS, `${Date.now()}-${process.pid}.json`), JSON.stringify(input, null, 2)); } catch (e) { reportError(input.cwd, 'bank: event dump:', e.message, { event: input.hookEventName, sid: input.conversationId }); }
   }
   const handler = HANDLERS[input.hookEventName], c0 = adapterCfg();
   if (!handler || c0 === null) return;
@@ -193,11 +216,16 @@ async function main() {
     const extraWait = process.env.ORCA_TERMINAL_HANDLE && process.env.ORCA_AGENT_LAUNCH && ROLE_POLL_CMDS.has(argv[0]) ? (Number(process.env.BANK_ROLE_MAP_WAIT_MS) || c0.roleWaitMs) : 0;
     const timeout = (Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || c0.adapterMs) + extraWait;
     return new Promise(ok => {
-      const c = execFile(process.execPath, [script, ...argv], { cwd: input.cwd || process.cwd(), timeout }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); });
+      const c = execFile(process.execPath, [script, ...argv], { cwd: input.cwd || process.cwd(), timeout }, (e, out) => { if (e) reportError(input.cwd, 'bank:', `${argv[0]}: ${e.message}`, { event: input.hookEventName, sid: input.conversationId }); ok(e ? '' : out.trim()); });
       c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(ev));
     });
   };
-  const reply = await handler({ run, ev, input });
+  let reply = null;
+  try {
+    reply = await handler({ run, ev, input });
+  } catch (e) {
+    reportError(input.cwd, 'bank: adapter:', e instanceof Error ? e.message : e, { event: input.hookEventName, sid: input.conversationId });
+  }
   if (reply) process.stdout.write(JSON.stringify(reply));
 }
 

@@ -17,4 +17,9 @@ export const COLLECTORS = [
   { name: 'rule-skill-stock', load: () => import('./collect/rule-skill-stock.mjs') },
   { name: 'role-invariants', load: () => import('./collect/role-invariants.mjs') },
   { name: 'tool-events', load: () => import('./collect/tool-events.mjs') },
+  { name: 'session-idle', load: () => import('./collect/session-idle.mjs') },
+  { name: 'compactions', load: () => import('./collect/compactions.mjs') },
+  { name: 'hook-latency', load: () => import('./collect/hook-latency.mjs') },
+  { name: 'test-run-week', load: () => import('./collect/test-run-week.mjs') },
+  { name: 'orca-dispatch-error', load: () => import('./collect/orca-dispatch-error.mjs') },
 ];
