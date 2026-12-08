@@ -792,3 +792,36 @@ test('workerStates: enriched subagent dispatch preserves SubagentStart timestamp
     rmSync(bank, { recursive: true, force: true });
   }
 });
+
+test('workerStates: a failed launch recorded in the ledger shows its cli, role and model, with no retry', async () => {
+  const bank = makeBank();
+  try {
+    writeClaim(bank, 'p', 'item-fail', 'LBF-99', '/repo/.worktrees/LBF-99');
+    const row = {
+      t: '2026-12-01T10:00:00.000Z',
+      action: 'dispatch',
+      cli: 'agy',
+      role: 'implementer',
+      meta: { via: 'orca', target_cli: 'agy', model: 'gemini-4-neon-high', dispatch_id: 'd-failed', failed: true, failed_stage: 'terminal_create', last_error: 'account changed' },
+    };
+    writeFileSync(join(bank, 'work', 'p', 'ledger', '2026-12.jsonl'), JSON.stringify(row) + '\n');
+    /** @param {string[]} args */
+    const orca = args => {
+      if (args[1] === 'worker-list') {
+        return { workers: [{ dispatchId: 'd-failed', state: 'failed', liveness: 'unverifiable', workspace: 'ws1::/repo/.worktrees/LBF-99' }] };
+      }
+      if (args[1] === 'worker-show') return { dispatch: { depth: 1, creatorDispatchId: null } };
+      return null;
+    };
+    const map = await workerStates('p', { bank, orca, items: [{ id: 'item-fail', owner: 'LBF-99', checkout: '/repo/.worktrees/LBF-99', status: 'running' }] });
+    assert.ok(map);
+    const lead = map.get('item-fail').leads[0];
+    assert.equal(lead.dispatchId, 'd-failed');
+    assert.equal(lead.state, 'failed');
+    assert.equal(lead.cli, 'agy');
+    assert.equal(lead.role, 'implementer');
+    assert.equal(lead.model, 'gemini-4-neon-high');
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});

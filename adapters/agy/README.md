@@ -13,6 +13,7 @@ The entry owner is `bin/entity/agy-hooks.mjs`.
 | `SessionStart` | `context` glossary, protocol, index, rules `--global`, skills (`rules --global` and `skills` only for Orca workers via `context role`; `context subagent --cli agy` only for `invoke_subagent` children); `skills-sync`, `log-sweep`, `backlog sync`, `audit snapshot`, `curate-bg` (`log-sweep`, `backlog sync` only for workers; skipped for `invoke_subagent` children) | `injectSteps` system messages |
 | `PreToolUse` | `git-guard` (on `run_command`) and `guard run before-tool`, in parallel | `{"decision":"deny"}` on a block, else no output |
 | `PreInvocation` (invocation 0) | `context-check`, `guard run prompt-submit` | `terminate` with an `errorMessage` on a block, else injected context |
+| `PostToolUse` (with `error`) | `tool-event`; `ledger-hook` as `PostToolUseFailure` on `run_command` (records failed `orca orchestration worker-start`) | `{}` |
 | `PostToolUse` (no `error`) | `guard run after-tool`; `ledger-hook` (on `invoke_subagent` and `run_command`), in parallel | `{}` |
 | `Stop` | `context-check`, `log-stub`, `sync --bg` (`invoke_subagent` children run `ledger-hook` only) | none |
 

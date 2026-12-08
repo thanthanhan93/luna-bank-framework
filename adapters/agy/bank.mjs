@@ -188,12 +188,16 @@ const HANDLERS = {
   },
   // after-tool guards still run (signals); agy has no channel to inject their context.
   async PostToolUse({ run, ev, input }) {
+    const toolEvent = run('tool-event', '--cli', 'agy');
+    if (input.error) { ev.hook_event_name = 'PostToolUseFailure'; ev.error = String(input.error); }
     await Promise.all([
-      run('tool-event', '--cli', 'agy'),
+      toolEvent,
       ...(!input.error ? [
         run('guard', 'run', 'after-tool', '--cli', 'agy'),
         ev.tool_name === 'Agent' || ev.tool_name === 'Bash' ? run('ledger-hook', '--cli', 'agy') : '',
-      ] : []),
+      ] : [
+        ev.tool_name === 'Bash' ? run('ledger-hook', '--cli', 'agy') : '',
+      ]),
     ]);
     return {};
   },

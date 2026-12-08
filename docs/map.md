@@ -34,6 +34,7 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 - `SubagentStart`: `guard run subagent-start` and `context subagent` (project rules + skills) → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `PreCompact`: `log-stub`, `context-check` (clears marker, prints `COMPACT_NOTE`), and `guard run pre-compact` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `PreToolUse`: `git-guard` (JSON `permissionDecision: deny` or worktree claim reminder), `agent-isolation` (`Agent` only: strips `isolation` for framework subagent types or a brief naming `.worktrees/`) and `guard run before-tool` → [Hooks and Sessions](map/hooks-and-sessions.md).
+- `PostToolUseFailure` (Bash): `ledger-hook` records a failed `orca orchestration worker-start` as a `dispatch` row with `meta.failed`, `failed_stage`, `last_error`, keyed by dispatch id.
 - `PostToolUse`: `ledger-hook` (`dispatch`/`unit:done`/`review`/`pr:open` on `Agent|Bash`) and `guard run after-tool` (declared guards, e.g. `pull-main` nudge) → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `SubagentStop`: `ledger-hook` (`unit:done`/`review` ledger rows) → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `SessionEnd`: `log-stub` (writes `-stub-<sid8>.md` with signals, turns, files, bank items) then `sync --bg`, plus `question-close` (settles open questions of the ended session as `session đóng`) → [Hooks and Sessions](map/hooks-and-sessions.md).
