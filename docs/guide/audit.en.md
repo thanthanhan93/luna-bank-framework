@@ -283,11 +283,7 @@ flowchart TD
     A **Judge** is a model that labels data samples against a fixed question, recording a label and evidence per item along with the prompt, model, and sample used.
     Some Curate and bank-memory measures have been placed out of scope by the owner.
 
-    ```sh
-    node bin/bank.mjs audit judge
-    ```
-
-    `bank audit judge` runs for the most recent finished ISO week and skips label files already present on a rerun; when there is no data or the Judge fails, the output states the corresponding status.
+    No command runs the Judge: `bank audit judge` was removed.
 
 === "3. Spot-check the Judge's sample"
 

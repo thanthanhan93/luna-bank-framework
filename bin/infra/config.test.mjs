@@ -84,8 +84,6 @@ test('cfg: string key, non-empty env wins, empty falls back', () => {
   assert.equal(cfg('external.embed_model', { BANK_EMBED_MODEL: '' }), defaults.external.embed_model.default);
   assert.equal(cfg('paths.trash_dir', {}), '');
   assert.equal(cfg('paths.trash_dir', { BANK_TRASH: '/tmp/trash' }), '/tmp/trash');
-  assert.equal(cfg('audit.judge_model', { BANK_AUDIT_JUDGE_MODEL: 'gemini-4-argon-low' }), 'gemini-4-argon-low');
-  assert.equal(cfg('audit.judge_model', { BANK_AUDIT_JUDGE_MODEL: '' }), defaults.audit.judge_model.default);
   assert.equal(cfg('paths.agy_bin', { BANK_AGY_BIN: '/tmp/agy' }), '/tmp/agy');
   assert.equal(cfg('timeouts.agy_ms', { BANK_AGY_TIMEOUT_MS: '5000' }), 5000);
   assert.equal(cfg('serve.worker_cache_ttl_ms', { BANK_SERVE_WORKER_CACHE_TTL_MS: '1000' }), 1000);

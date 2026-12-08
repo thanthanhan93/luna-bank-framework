@@ -179,7 +179,7 @@ A session starts with the least text that makes it act correctly, and what it re
 - **Why not the eval harness:** it builds fixture banks and loads four hook parts only (`eval/run.mjs:60-63`), so it cannot test the real start text.
 - **Options considered:** keep warnings only; cut the largest parts by judgement; freeze plus a real-work test per part (recommended).
 - **Evidence:** fourfold growth in five weeks with interrupts flat; three warning lines passed.
-- **Baseline:** median 28,791 characters per start. Script `e_inject.py` in `.cache/audit-2026-11-14/bank-usage/`.
+- **Baseline:** median 28,791 characters per start. Script `e_inject.py` (audit script folder, deleted 2026-12-08).
 - **Measure:** cost, with corrections as the check that quality did not drop.
 - **Worked if:** the median start text does not rise for four weeks, and each cut part showed no rise in interrupts per session in its two test weeks.
 - **Honest limits:** the dollar saving is small. Work differs from week to week, so one test week is weak evidence, which is why a cut needs two.
@@ -206,7 +206,7 @@ A session starts with the least text that makes it act correctly, and what it re
 - **Rules this touches:** the ten judgement rules that recurred are `hold-until-go-ahead`, `confirm-project-mismatch`, `anchor-refinements-to-the-goal`, `definitions-state-positive-properties`, `triage-buckets-say-no-decision`, `audit-findings-read-the-site`, `agent-reported-metrics`, `compare-systems-objectively`, `cite-dont-restate` and `probe-cli-behaviour-before-stating` (bank-effect section 2). The owner wrote most of them, so the owner decides each one.
 - **Options considered:** keep prose rules and add emphasis; remove rules that recur; guard or owner decision (recommended).
 - **Evidence:** 7 recurrences with the rule loaded; 32 percent of `echo =` calls unquoted after the rule.
-- **Baseline:** 646 of 2,045. Script `t1_echo_precision.py` in `.cache/audit-2026-11-14/bank-effect/`.
+- **Baseline:** 646 of 2,045. Script `t1_echo_precision.py` (audit script folder, deleted 2026-12-08).
 - **Measure:** corrections.
 - **Worked if:** the unquoted share falls below 5 percent after the guard, with fewer than 1 false block per 100 fires, and each of the ten rules has an owner decision.
 - **Depends on:** C6, so that the guard's effect is recorded.
@@ -437,7 +437,7 @@ It changes who may proceed without asking, not how the work is planned.
 
 - **Recommended:** O4-b, with O4-c as the outcome if the trial fails.
 - **Evidence:** 0 coordinator runs; one Orca run opened 8 PRs and 6 were closed on the owner's request; 39 of 90 auto runs changed no file; the owner left an orchestrate run for pstack once.
-- **Baseline:** 74 PR-creating segments with 3 or more Agent calls never used orchestrate. Direct edits are excluded on purpose, because the design sends them outside. Script `s09_flex.py` in `.cache/audit-2026-11-14/orchestration/`.
+- **Baseline:** 74 PR-creating segments with 3 or more Agent calls never used orchestrate. Direct edits are excluded on purpose, because the design sends them outside. Script `s09_flex.py` (audit script folder, deleted 2026-12-08).
 - **Measure:** human interventions and time.
 - **Worked if:** the weekly count of such segments halves, and the coordinator has three real runs or is removed.
 
@@ -645,4 +645,4 @@ All in `work/luna-bank-framework/docs/` in the bank.
 - **Evidence sheets:** `2026-11-14-system-proposal-evidence-<part>-report.md` for bank, curate, orchestration, control.
 - **Audit standard, written in another session:** `docs/proposals/2026-11-14-audit-standard-spec.md`, `docs/proposals/2026-11-14-audit-inputs-spec.md`, and backlog item `standing-audit-practice`.
 - **Reviews of the first draft:** `2026-11-14-orchestrate-vs-pstack-prep/2026-11-14-system-improvement-proposal-review-figures-report.md` and `2026-11-14-orchestrate-vs-pstack-prep/2026-11-14-system-improvement-proposal-review-goal-report.md`.
-- **Audit scripts:** `.cache/audit-2026-11-14/<area>/` in the bank.
+- **Audit scripts:** the 2026-11-14 audit script folder per area, deleted 2026-12-08.
