@@ -125,3 +125,18 @@ test('checkCard, contextCard, healthRow, and configView render both cards, Dead 
   assert.ok(cv.classList.contains('config-view'));
   assert.equal(cv.querySelector('.health')?.children.length, 2);
 });
+
+test('healthRow shows a visible message when /api/check or /api/context fails, never an empty row', async () => {
+  ui.api = async (path) => /** @type {Response} */ (/** @type {unknown} */ (path.startsWith('/api/check')
+    ? { ok: false, status: 500, json: async () => ({}) }
+    : { ok: true, status: 200, json: async () => ({}) }));
+  const bad = healthRow();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(bad.children.length, 1);
+  assert.match(bad.children[0].textContent, /Config unavailable: \/api\/check 500/);
+
+  ui.api = async () => { throw new Error('network down'); };
+  const down = healthRow();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.match(down.children[0].textContent, /network down/);
+});

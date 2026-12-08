@@ -115,7 +115,15 @@ export function healthRow() {
   const checkApi = () => ui.api(`/api/check?scope=${encodeURIComponent(ui.$('pj').value)}`);
   /** @param {CheckData} c @param {ContextData} x */
   const renderHealth = (c, x) => { const scope = selScope(c), z = scopeRow(c, scope); row.replaceChildren(...(z ? [checkCard(c, x, z, scope), contextCard(x, async (nx) => renderHealth(await (await checkApi()).json(), nx), z, scope)] : [])); };
-  Promise.all([checkApi(), ui.api('/api/context')]).then(async ([a, b]) => { if (a.ok && b.ok) renderHealth(await a.json(), await b.json()); }).catch(() => {});
+  /** @param {string} msg @param {boolean} [bad] */
+  const note = (msg, bad) => row.replaceChildren(el('div', msg, 'hnote' + (bad ? ' over' : '')));
+  note('Loading bank check and session context...');
+  Promise.all([checkApi(), ui.api('/api/context')]).then(async ([a, b]) => {
+    if (!a.ok || !b.ok) return note(`Config unavailable: /api/check ${a.status}, /api/context ${b.status}.`, true);
+    const c = await a.json(), x = await b.json();
+    if (!scopeRow(c, selScope(c))) return note(`Config unavailable: no size row for scope "${selScope(c)}".`, true);
+    renderHealth(c, x);
+  }).catch((e) => note(`Config unavailable: ${e instanceof Error ? e.message : String(e)}`, true));
   return row;
 }
 
