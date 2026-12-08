@@ -788,7 +788,7 @@ const checkToolsLeaf = files => {
 
 const toolsLeafFiles = () => new Map(['bin', 'adapters', 'hooks', 'eval', 'guards']
   .filter(dir => existsSync(resolve(root, dir)))
-  .flatMap(dir => walkFiles(dir, (rel, name) => /\.(js|mjs|ts)$/.test(name) && rel !== 'bin/map.test.mjs')) // bin/map.test.mjs holds synthetic import strings in its own unit tests
+  .flatMap(dir => walkFiles(dir, (rel, name) => /\.(js|mjs|ts)$/.test(name) && rel !== 'bin/map.test.mjs'))
   .map(rel => [rel, src(rel)]));
 
 test('structure[tools-leaf]: nothing under bin/, adapters/, hooks/, eval/, guards/ imports tools/', t => {
