@@ -33,7 +33,7 @@ A tool is a script a developer, CI or a skill runs from the checkout; the bank n
 - One folder per tool: `tools/<name>/<name>.mjs` plus its helpers, tests and fixtures.
 - No tool imports another tool; shared code lives in `bin/`.
 - A one-off script is not a tool: delete it after use.
-- First line: `// Tool: <what>. Run: <command>. Used by: <CI | skill | owner>.`
+- First line: `// Tool: <what>. Run: <command>. Used by: <CI | skill | owner>.` (`structure[tool-header]`).
 
 ## Environment & config
 - An environment assumption is an invariant: a tunable threshold, timeout, time window or default path/host/model is a key in `config/defaults.json`, overridable by env and read through `cfg()` (`bin/infra/config.mjs`). A literal scattered in code is a private copy (`structure[timeouts]`, `structure[envnames]`).

@@ -42,7 +42,7 @@
     ---
 
     Shared infrastructure independent of bank file formats, including `roots.mjs`, `fs.mjs`, `git.mjs`, `time.mjs`, `config.mjs`, `frontmatter.mjs`, and `shell-parse.mjs`.
-    Every layer above may import `infra`, and `tools/` may import from `bin/infra/` only.
+    Every layer above may import `infra`; see `docs/policies/coding-standards.md` for `tools/` import rules.
 
 -   :material-file-document-outline:{ .lg } **`source` (`bin/source/`)**
 
@@ -175,7 +175,7 @@ The steps below mirror the real `recent` command (`bin/cmd/recent.mjs`, `bin/fea
 | `bin/registry.mjs` statically imports a `bin/cmd/` file | `structure[hotpath-registry]` |
 | A hot command pulls a cold module (another `feature/`) into its import closure | `structure[hotpath]` |
 | `adapters/` or `hooks/` directly imports from `bin/` | `structure[boundary]` |
-| A script in `tools/` imports `bin/` outside `bin/infra/` | `structure[tools]` |
+| A script in `tools/` breaks its import rules (see `docs/policies/coding-standards.md`) | `structure[tools]` |
 | Hand-written layer-name array `['rules', 'knowledge', 'skills']` outside `bin/entity/layers.mjs` | `structure[layers]` |
 | Duplicated regex or path literal for a format (run id, project-name, `.cache`, stub marker) outside its owning entity | `structure[owners]` |
 
