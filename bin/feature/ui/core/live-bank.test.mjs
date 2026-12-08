@@ -27,9 +27,15 @@ test('shapeLiveBank computes sync, project-filtered leftovers sorted by severity
       ],
       stubs: {
         byCli: { claude: 5, opencode: 2, agy: 0 },
+        endedByCli: { claude: 4, opencode: 2, agy: 0 },
+        coveredByCli: { claude: 2, opencode: 1, agy: 0 },
         unknown: 1,
+        unknownEnded: 1,
+        unknownCovered: 1,
         logsTotal: 4,
         stubsTotal: 8,
+        endedTotal: 7,
+        coveredTotal: 4,
       },
     },
     checkData: {
@@ -52,8 +58,42 @@ test('shapeLiveBank computes sync, project-filtered leftovers sorted by severity
   assert.equal(shaped.ctx.scope, 'alpha');
   assert.equal(shaped.ctx.chars, 7500);
   assert.equal(shaped.stubs.stubsTotal, 8);
-  assert.equal(shaped.stubs.cliRows.find((r) => r.cli === 'claude')?.stubs, 5);
+  assert.equal(shaped.stubs.endedTotal, 7);
+  assert.equal(shaped.stubs.coveredTotal, 4);
+  assert.equal(shaped.stubs.openTotal, 1);
+  assert.equal(shaped.stubs.pct, 4 / 7);
+  assert.equal(shaped.stubs.unknownEnded, 1);
+  assert.equal(shaped.stubs.unknownCovered, 1);
+  assert.equal(shaped.stubs.unknownPct, 1);
+  assert.deepEqual(shaped.stubs.cliRows.find((r) => r.cli === 'claude'), { cli: 'claude', stubs: 5, ended: 4, covered: 2, pct: 0.5 });
+  assert.deepEqual(shaped.stubs.cliRows.find((r) => r.cli === 'opencode'), { cli: 'opencode', stubs: 2, ended: 2, covered: 1, pct: 0.5 });
+  assert.deepEqual(shaped.stubs.cliRows.find((r) => r.cli === 'agy'), { cli: 'agy', stubs: 0, ended: 0, covered: 0, pct: null });
   assert.match(shaped.say, /2 commits not pushed/);
   assert.match(shaped.say, /1 dirty file/);
   assert.match(shaped.say, /2 leftovers to tidy/);
+});
+
+test('shapeLiveBank returns null pct when endedTotal is 0', () => {
+  const shaped = shapeLiveBank({
+    apiData: {
+      win: 'today',
+      now: Date.now(),
+      sync: { ahead: 0, hasUpstream: true, dirty: 0, commits: [], pushed: [], dirtyFiles: [] },
+      leftovers: [],
+      stubs: {
+        byCli: { claude: 2, opencode: 0, agy: 0 },
+        endedByCli: { claude: 0, opencode: 0, agy: 0 },
+        coveredByCli: { claude: 0, opencode: 0, agy: 0 },
+        unknown: 0,
+        logsTotal: 0,
+        stubsTotal: 2,
+        endedTotal: 0,
+        coveredTotal: 0,
+      },
+    },
+  });
+  assert.equal(shaped.stubs.endedTotal, 0);
+  assert.equal(shaped.stubs.openTotal, 2);
+  assert.equal(shaped.stubs.pct, null);
+  assert.equal(shaped.stubs.cliRows.find((r) => r.cli === 'claude')?.pct, null);
 });

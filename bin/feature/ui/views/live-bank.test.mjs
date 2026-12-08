@@ -44,7 +44,7 @@ const { setLiveBankData, resetLiveBankData, setLiveBankRefresh } = await import(
 /** @param {'today' | '7d' | '2w' | '1m'} [win] */
 const liveState = (win = 'today') => ({ ...createShellState(), lens: /** @type {const} */ ('live'), topic: 'bank', win });
 
-test('live bank screen renders KPIs, Bank sync SVG, Left behind scrollBox, and Log stub coverage with collector gap', () => {
+test('live bank screen renders KPIs, Bank sync SVG, Left behind scrollBox, and real Log stub coverage', () => {
   resetLiveBankData();
   const now = Date.now();
   setLiveBankData({
@@ -62,10 +62,14 @@ test('live bank screen renders KPIs, Bank sync SVG, Left behind scrollBox, and L
       { project: 'p', kind: 'worktree', name: 'LBF-1', detail: 'worker dead', tone: 'act' },
     ],
     stubs: {
-      byCli: { claude: 3, opencode: 1, agy: 0 },
+      byCli: { claude: 4, opencode: 1, agy: 0 },
+      endedByCli: { claude: 3, opencode: 1, agy: 0 },
+      coveredByCli: { claude: 2, opencode: 1, agy: 0 },
       unknown: 0,
-      logsTotal: 2,
-      stubsTotal: 4,
+      logsTotal: 3,
+      stubsTotal: 5,
+      endedTotal: 4,
+      coveredTotal: 3,
     },
   }, 'today', {
     bad: [],
@@ -90,7 +94,11 @@ test('live bank screen renders KPIs, Bank sync SVG, Left behind scrollBox, and L
   assert.match(out.html, /Left behind/);
   assert.match(out.html, /LBF-1/);
   assert.match(out.html, /Log stub coverage/);
-  assert.match(out.html, /needs collector/);
+  assert.doesNotMatch(out.html, /needs collector/);
+  assert.match(out.html, /75%/);
+  assert.match(out.html, /3 of 4 ended · 1 running/);
+  assert.match(out.html, /claude: 2 of 3 ended sessions have a session log/);
+  assert.match(out.html, /<th>CLI<\/th><th>ended<\/th><th>covered<\/th><th>coverage %<\/th>/);
   assert.match(out.html, /Helps you:/);
 
   const syncDraw = queue.find((p) => p.id === 'live-bank-sync')?.draw;
@@ -98,6 +106,69 @@ test('live bank screen renders KPIs, Bank sync SVG, Left behind scrollBox, and L
   const svg = syncDraw(560);
   assert.match(svg, /<svg /);
   assert.match(svg, /abc1234/);
+});
+
+test('live bank screen shows honest empty state for Log stub coverage when ended is 0', () => {
+  resetLiveBankData();
+  const now = Date.now();
+  setLiveBankData({
+    win: 'today',
+    now,
+    sync: { ahead: 0, hasUpstream: true, dirty: 0, commits: [], pushed: [], dirtyFiles: [] },
+    leftovers: [],
+    stubs: {
+      byCli: { claude: 2, opencode: 0, agy: 0 },
+      endedByCli: { claude: 0, opencode: 0, agy: 0 },
+      coveredByCli: { claude: 0, opencode: 0, agy: 0 },
+      unknown: 0,
+      logsTotal: 0,
+      stubsTotal: 2,
+      endedTotal: 0,
+      coveredTotal: 0,
+    },
+  }, 'today', null);
+
+  const screen = getScreen('live', 'bank');
+  assert.ok(screen);
+  const out = screen({ state: liveState(), drawQueue: [] });
+
+  assert.doesNotMatch(out.html, /needs collector/);
+  assert.doesNotMatch(out.html, /0%/);
+  assert.match(out.html, /No ended sessions in this window/);
+  assert.match(out.html, /0 ended · 2 running/);
+});
+
+test('live bank screen shows unknown-CLI coverage in bars and table when all ended stubs are unknown', () => {
+  resetLiveBankData();
+  const now = Date.now();
+  setLiveBankData({
+    win: 'today',
+    now,
+    sync: { ahead: 0, hasUpstream: true, dirty: 0, commits: [], pushed: [], dirtyFiles: [] },
+    leftovers: [],
+    stubs: {
+      byCli: { claude: 0, opencode: 0, agy: 0 },
+      endedByCli: { claude: 0, opencode: 0, agy: 0 },
+      coveredByCli: { claude: 0, opencode: 0, agy: 0 },
+      unknown: 2,
+      unknownEnded: 2,
+      unknownCovered: 1,
+      logsTotal: 1,
+      stubsTotal: 2,
+      endedTotal: 2,
+      coveredTotal: 1,
+    },
+  }, 'today', null);
+
+  const screen = getScreen('live', 'bank');
+  assert.ok(screen);
+  const out = screen({ state: liveState(), drawQueue: [] });
+
+  assert.doesNotMatch(out.html, /No ended sessions/);
+  assert.match(out.html, /50%/);
+  assert.match(out.html, /1 of 2 ended · 0 running/);
+  assert.match(out.html, /unknown: 1 of 2 ended sessions have a session log/);
+  assert.match(out.html, /<td>unknown<\/td><td>2<\/td><td>1<\/td><td>50%<\/td>/);
 });
 
 test('live bank screen fetches /api/live-bank and /api/check when window changes', async () => {

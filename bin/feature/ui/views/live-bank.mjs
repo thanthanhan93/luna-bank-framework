@@ -167,7 +167,22 @@ function renderLiveBank({ state, drawQueue }) {
         f: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v))),
         sub: `${shaped.ctx.scope} · limit ${fmt(shaped.ctx.limit)}`,
       },
-    { l: 'Log stub coverage', v: `${shaped.stubs.stubsTotal} stubs`, gap: 'collector', sub: `${shaped.stubs.logsTotal} logs in window` },
+    shaped.stubs.pct == null
+      ? {
+        l: 'Log stub coverage',
+        v: '–',
+        sub: shaped.stubs.openTotal > 0
+          ? `0 ended · ${shaped.stubs.openTotal} running`
+          : 'no ended sessions in window',
+      }
+      : {
+        l: 'Log stub coverage',
+        cur: shaped.stubs.pct,
+        prev: null,
+        good: 'up',
+        f: F.pct,
+        sub: `${shaped.stubs.coveredTotal} of ${shaped.stubs.endedTotal} ended · ${shaped.stubs.openTotal} running`,
+      },
   ]);
 
   const syncTable = [
@@ -208,22 +223,34 @@ function renderLiveBank({ state, drawQueue }) {
     table: [['project', 'kind', 'name', 'detail', 'tone'], ...shaped.leftovers.map((l) => [l.project, l.kind, l.name, l.detail, l.tone])],
   }, queue, { lens: state.lens });
 
-  const stubBars = shaped.stubs.cliRows.map((r) => ({
-    l: r.cli,
-    v: r.stubs,
-    c: cliC(r.cli),
-    tip: `${r.cli}: ${r.stubs} log stubs written in ${win} (ended-session total needs collector)`,
-  }));
+  const stubBars = [
+    ...shaped.stubs.cliRows,
+    { cli: 'unknown', ended: shaped.stubs.unknownEnded, covered: shaped.stubs.unknownCovered, pct: shaped.stubs.unknownPct },
+  ]
+    .filter((r) => r.ended > 0)
+    .map((r) => ({
+      l: r.cli,
+      v: /** @type {number} */ (r.pct),
+      c: cliC(r.cli),
+      tip: `${r.cli}: ${r.covered} of ${r.ended} ended sessions have a session log`,
+    }));
+
+  const stubsHtml = stubBars.length
+    ? hbars(stubBars, { f: F.pct, max: 1, lw: 90, vw: 54 })
+    : '<div class="row"><span class="mute">No ended sessions in this window.</span></div>';
 
   const stubsPanel = panel({
     id: 'live-bank-stubs',
     t: 'Log stub coverage',
     span: 6,
-    gap: 'collector',
-    help: 'check that every ended session left a log stub, or curate never learns from it; stub counts are real, ended-session denominator needs collector. Grain: Rollup by window.',
+    help: 'check what share of ended sessions wrote a session log alongside their stub, by CLI. Grain: Rollup by window.',
     tools: '<span class="mute">Grain: Rollup by window</span>',
-    html: hbars(stubBars, { f: (v) => `${F.n(v)} stubs`, lw: 90, vw: 90, ghost: true }),
-    table: [['CLI', 'stubs written'], ...shaped.stubs.cliRows.map((r) => [r.cli, r.stubs]), ['unknown', shaped.stubs.unknown]],
+    html: stubsHtml,
+    table: [
+      ['CLI', 'ended', 'covered', 'coverage %'],
+      ...shaped.stubs.cliRows.map((r) => [r.cli, r.ended, r.covered, r.pct == null ? '–' : F.pct(r.pct)]),
+      ['unknown', shaped.stubs.unknownEnded, shaped.stubs.unknownCovered, shaped.stubs.unknownPct == null ? '–' : F.pct(shaped.stubs.unknownPct)],
+    ],
   }, queue, { lens: state.lens });
 
   return { say: liveBankState.error || shaped.say, html: kpis + syncPanel + leftPanel + stubsPanel };

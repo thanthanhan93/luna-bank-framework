@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { WORK_DIR } from '../entity/layers.mjs';
 import { items, doneItems, doneParents } from '../entity/backlog.mjs';
-import { logDate, logPlatform } from '../entity/log.mjs';
+import { closedMs, logDate, logPlatform } from '../entity/log.mjs';
 import { projectList } from '../entity/project.mjs';
-import { isStub } from '../entity/stub.mjs';
+import { isStub, stubCovered } from '../entity/stub.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { mds } from '../infra/fs.mjs';
 import { git } from '../infra/git.mjs';
@@ -123,9 +123,15 @@ function normalizeCli(platform) {
  */
 function readLogStubs(bank, projs, cutoffDate) {
   const byCli = { claude: 0, opencode: 0, agy: 0 };
+  const endedByCli = { claude: 0, opencode: 0, agy: 0 };
+  const coveredByCli = { claude: 0, opencode: 0, agy: 0 };
   let unknown = 0;
+  let unknownEnded = 0;
+  let unknownCovered = 0;
   let logsTotal = 0;
   let stubsTotal = 0;
+  let endedTotal = 0;
+  let coveredTotal = 0;
 
   for (const p of projs) {
     for (const dir of [join(bank, WORK_DIR, p, 'log'), join(bank, WORK_DIR, p, 'log', 'archive')]) {
@@ -137,15 +143,26 @@ function readLogStubs(bank, projs, cutoffDate) {
         if (isStub(f)) {
           stubsTotal++;
           const cli = normalizeCli(logPlatform(text));
-          if (cli === 'unknown') unknown++;
-          else byCli[cli]++;
+          const ended = closedMs(text) > 0;
+          const covered = ended && stubCovered(text);
+          if (ended) endedTotal++;
+          if (covered) coveredTotal++;
+          if (cli === 'unknown') {
+            unknown++;
+            if (ended) unknownEnded++;
+            if (covered) unknownCovered++;
+          } else {
+            byCli[cli]++;
+            if (ended) endedByCli[cli]++;
+            if (covered) coveredByCli[cli]++;
+          }
         } else {
           logsTotal++;
         }
       }
     }
   }
-  return { byCli, unknown, logsTotal, stubsTotal };
+  return { byCli, endedByCli, coveredByCli, unknown, unknownEnded, unknownCovered, logsTotal, stubsTotal, endedTotal, coveredTotal };
 }
 
 /**
