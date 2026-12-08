@@ -1,7 +1,7 @@
 // Role prompt slicing for curate extractor, writer and drafter.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { sliceMarkdownSections } from './sections.mjs';
+import { sliceMarkdownSections } from '../infra/sections.mjs';
 
 /** @type {Record<string, Array<{ file: string, headings: string[] }>>} */
 export const ROLE_SECTIONS = {

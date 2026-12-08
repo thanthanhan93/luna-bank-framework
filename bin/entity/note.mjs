@@ -1,7 +1,7 @@
 // Note entity: the one owner of knowledge/<scope>/<slug>.md (paths, listing, INDEX row, required frontmatter, invalidation).
 import { join } from 'node:path';
 import { realpathSync, lstatSync } from 'node:fs';
-import { BANK } from '../infra/roots.mjs';
+import { BANK, ROOT } from '../infra/roots.mjs';
 import { mds, mdsDeep, load, clip } from '../infra/fs.mjs';
 
 export const notesRoot = (bank = BANK) => join(bank, 'knowledge');
@@ -79,6 +79,9 @@ export function noteProblems(rel, fm, body) {
   const needSource = !!fm.source || body === undefined || rel.endsWith('/overview.md') || factSources(body).length === 0;
   return fieldProblems(rel, fm, needSource ? ['source', 'created', 'summary'] : ['created', 'summary']);
 }
+
+const BANK_BIN = join(ROOT, 'bin', 'bank.mjs');
+export const INDEX_HEADER = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node "${BANK_BIN}" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${BANK}/knowledge")`;
 
 /** @param {string} scope @param {number} [width] */
 export function indexItems(scope, width) {

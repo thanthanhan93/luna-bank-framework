@@ -10,7 +10,7 @@ import { SKILLS_DIR, skillsDir, skillFile, skillIndexLine, fullDesc } from '../e
 import { rulesOf } from '../entity/rule.mjs';
 import { CONTEXT_LAYERS } from '../entity/layers.mjs';
 import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, isOff, setOff } from '../entity/context-switch.mjs';
-import { indexItems } from '../entity/note.mjs';
+import { indexItems, INDEX_HEADER } from '../../entity/note.mjs';
 import { CLIS } from '../entity/guard.mjs';
 import { curateDir, BG_SKIP_FILE } from '../entity/cache.mjs';
 import { noticeRun, readyRuns, READY_NOTICE_TAIL, STATES } from '../entity/run-state.mjs';
@@ -71,7 +71,6 @@ export function indexRows(proj) {
   }
   return { groups, all: groups.flatMap(([s, i]) => [`## ${s}`, ...i]) };
 }
-export const INDEX_HEADER = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node "${BANK_BIN}" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${BANK}/knowledge")`;
 
 /** @param {string | string[]} proj */
 export function indexOutput(proj) {
