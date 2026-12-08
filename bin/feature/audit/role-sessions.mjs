@@ -20,7 +20,7 @@ import { agyDir, agySessionIndex } from '../../source/agy.mjs';
 const TAB_ROLE_RE = /^(lead|dispatcher|brainstormer)(?:\s*[:\u2014-]|\s|$)/i;
 
 /** @param {string} sid @param {{ claude: Map<string, string>, oc: ReturnType<typeof opencodeSessionIndex>, agy: ReturnType<typeof agySessionIndex> }} idx */
-function resolveTranscript(sid, idx) {
+export function resolveTranscript(sid, idx) {
   if (sid.startsWith('ses_')) {
     return { cli: 'opencode', transcriptPath: idx.oc.ids.has(sid) ? idx.oc.dbPath : null };
   }
@@ -65,11 +65,11 @@ function roleFromTitle(title, agentName = '') {
  * Map every lead, dispatcher and brainstormer session on `bank` to its CLI transcript.
  *
  * @param {string} [bank]
- * @param {{ claudeRoot?: string, opencodeDb?: string, agyRoot?: string }} [opts]
+ * @param {{ claudeRoot?: string, opencodeDb?: string, agyRoot?: string, idx?: { claude: Map<string, string>, oc: ReturnType<typeof opencodeSessionIndex>, agy: ReturnType<typeof agySessionIndex> } }} [opts]
  * @returns {Array<{ role: string, cli: string, sessionId: string, transcriptPath: string | null, source: string }>}
  */
-export function mapRoleSessions(bank = BANK, { claudeRoot = claudeProjectsDir(), opencodeDb = opencodeDbPath(), agyRoot = agyDir() } = {}) {
-  const idx = {
+export function mapRoleSessions(bank = BANK, { claudeRoot = claudeProjectsDir(), opencodeDb = opencodeDbPath(), agyRoot = agyDir(), idx: givenIdx } = {}) {
+  const idx = givenIdx ?? {
     claude: claudeTranscriptIndex(claudeRoot),
     oc: opencodeSessionIndex(opencodeDb),
     agy: agySessionIndex(agyRoot),

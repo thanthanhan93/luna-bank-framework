@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "bbd398d0bb10ffad88394e57a96aab8f376ff1b7"
+      "revision": "32ac39a5d0b063c95e83ddcc163cb450d2867d8b"
     },
     "legend": {
       "entries": {
@@ -549,12 +549,31 @@
       ]
     },
     {
+      "id": "bin_feature_live_graphify_use_mjs",
+      "type": "backend",
+      "label": "live-graphify-use.mjs",
+      "sublabel": "Live graphify vs grep usage and…",
+      "pos": [
+        266,
+        404
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/live-graphify-use.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_live_overview_mjs",
       "type": "backend",
       "label": "live-overview.mjs",
       "sublabel": "Server-side reader for Live…",
       "pos": [
-        266,
+        492,
         404
       ],
       "size": [
@@ -573,7 +592,7 @@
       "label": "live-rules.mjs",
       "sublabel": "Server-side reader for Live Rules…",
       "pos": [
-        492,
+        718,
         404
       ],
       "size": [
@@ -592,7 +611,7 @@
       "label": "live-session-cost.mjs",
       "sublabel": "Live per-session token and USD…",
       "pos": [
-        718,
+        944,
         404
       ],
       "size": [
@@ -611,8 +630,8 @@
       "label": "live-tasks.mjs",
       "sublabel": "Server-side reader for Live Tasks…",
       "pos": [
-        944,
-        404
+        40,
+        454
       ],
       "size": [
         214,
@@ -630,7 +649,7 @@
       "label": "live-workers.mjs",
       "sublabel": "Server-side reader for Live…",
       "pos": [
-        40,
+        266,
         454
       ],
       "size": [
@@ -649,7 +668,7 @@
       "label": "log-close.mjs",
       "sublabel": "log-close: stamp a closed time on…",
       "pos": [
-        266,
+        492,
         454
       ],
       "size": [
@@ -668,7 +687,7 @@
       "label": "log-stub.mjs",
       "sublabel": "SessionEnd/PreCompact log-stub…",
       "pos": [
-        492,
+        718,
         454
       ],
       "size": [
@@ -687,7 +706,7 @@
       "label": "log-sweep.mjs",
       "sublabel": "Sweep: records sessions whose end…",
       "pos": [
-        718,
+        944,
         454
       ],
       "size": [
@@ -706,8 +725,8 @@
       "label": "project-cmd.mjs",
       "sublabel": "Manage per-session project list…",
       "pos": [
-        944,
-        454
+        40,
+        504
       ],
       "size": [
         214,
@@ -725,7 +744,7 @@
       "label": "question.mjs",
       "sublabel": "Question CLI feature (bank question…",
       "pos": [
-        40,
+        266,
         504
       ],
       "size": [
@@ -744,7 +763,7 @@
       "label": "recent.mjs",
       "sublabel": "bank recent: session timeline…",
       "pos": [
-        266,
+        492,
         504
       ],
       "size": [
@@ -763,7 +782,7 @@
       "label": "role-register.mjs",
       "sublabel": "Register an Orca terminal handle's…",
       "pos": [
-        492,
+        718,
         504
       ],
       "size": [
@@ -782,7 +801,7 @@
       "label": "search.mjs",
       "sublabel": "bank search: FTS5 (BM25) + ollama…",
       "pos": [
-        718,
+        944,
         504
       ],
       "size": [
@@ -801,8 +820,8 @@
       "label": "serve.mjs",
       "sublabel": "Bank browser: bank ui [port]…",
       "pos": [
-        944,
-        504
+        40,
+        554
       ],
       "size": [
         214,
@@ -820,7 +839,7 @@
       "label": "setup-bots.mjs",
       "sublabel": "Orca role-bot SOUL.md generation…",
       "pos": [
-        40,
+        266,
         554
       ],
       "size": [
@@ -839,7 +858,7 @@
       "label": "setup-helpers.mjs",
       "sublabel": "Shared helpers for…",
       "pos": [
-        266,
+        492,
         554
       ],
       "size": [
@@ -858,7 +877,7 @@
       "label": "setup-plugin.mjs",
       "sublabel": "Luna-bank Claude plugin source…",
       "pos": [
-        492,
+        718,
         554
       ],
       "size": [
@@ -877,7 +896,7 @@
       "label": "setup-pstack.mjs",
       "sublabel": "Pstack plugin pinning, playbook…",
       "pos": [
-        718,
+        944,
         554
       ],
       "size": [
@@ -896,8 +915,8 @@
       "label": "setup.mjs",
       "sublabel": "bank setup [--dry]: idempotent…",
       "pos": [
-        944,
-        554
+        40,
+        604
       ],
       "size": [
         214,
@@ -915,7 +934,7 @@
       "label": "skill-use.mjs",
       "sublabel": "Learned-skill use per week for the…",
       "pos": [
-        40,
+        266,
         604
       ],
       "size": [
@@ -934,7 +953,7 @@
       "label": "skills-sync.mjs",
       "sublabel": "Domain module: learned-skill link…",
       "pos": [
-        266,
+        492,
         604
       ],
       "size": [
@@ -953,7 +972,7 @@
       "label": "sync.mjs",
       "sublabel": "Commit and push the bank repo,…",
       "pos": [
-        492,
+        718,
         604
       ],
       "size": [
@@ -972,7 +991,7 @@
       "label": "tool-event.mjs",
       "sublabel": "Tool event feature: parses hook…",
       "pos": [
-        718,
+        944,
         604
       ],
       "size": [
@@ -991,8 +1010,8 @@
       "label": "uninstall.mjs",
       "sublabel": "bank uninstall [--dry]: reverse of…",
       "pos": [
-        944,
-        604
+        40,
+        654
       ],
       "size": [
         214,
@@ -1010,7 +1029,7 @@
       "label": "worker-state.mjs",
       "sublabel": "Worker-state feature: joins Orca…",
       "pos": [
-        40,
+        266,
         654
       ],
       "size": [
@@ -5826,6 +5845,7 @@
         "bin_feature_ledger_mjs",
         "bin_feature_live_bank_mjs",
         "bin_feature_live_curate_mjs",
+        "bin_feature_live_graphify_use_mjs",
         "bin_feature_live_overview_mjs",
         "bin_feature_live_rules_mjs",
         "bin_feature_live_session_cost_mjs",

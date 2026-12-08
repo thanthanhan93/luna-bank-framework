@@ -26,6 +26,13 @@ import { FKINDS } from './charts.mjs';
  *     prevReviews: number,
  *     byKind: Record<string, number>,
  *   },
+ *   graphify?: {
+ *     roles: Array<{ role: string, graphify: number, grep: number }>,
+ *     total: { graphify: number, grep: number },
+ *     blocks: { total: number, followed: number },
+ *     prev: { graphify: number, grep: number, blocks: number, followed: number },
+ *     skipped: { opencode: number },
+ *   } | null,
  * }} LiveRulesPayload
  */
 

@@ -211,7 +211,7 @@ function readSeen(file) {
   catch { return new Set(); }
 }
 
-function graphifyNames(command) {
+export function graphifyNames(command) {
   const out = [];
   for (const seg of splitSegments(command)) {
     const t = tokenize(seg.text);
@@ -227,6 +227,36 @@ function graphifyNames(command) {
   return out;
 }
 
+/**
+ * Return graph-node identifier names matched by a Bash search segment or Grep tool call.
+ *
+ * @param {any} event
+ * @param {Map<string, { files: Set<string>, names: Set<string> }>} [graphCache]
+ * @returns {string[]}
+ */
+export function graphNodeSearches(event, graphCache = new Map()) {
+  if (!event || typeof event !== 'object') return [];
+  const baseCwd = typeof event.cwd === 'string' && event.cwd ? resolve(event.cwd) : '';
+  if (!baseCwd) return [];
+  const matching = [];
+  for (const c of candidatesFromEvent(event, baseCwd)) {
+    const id = c.patterns.map(extractIdentifier).find(Boolean);
+    if (id) matching.push({ ...c, id });
+  }
+  if (!matching.length) return [];
+  const hits = [];
+  for (const c of matching) {
+    const g = findGraph(c.cwd);
+    if (!g) continue;
+    if (!graphCache.has(g.file)) graphCache.set(g.file, loadGraph(g.file));
+    const { files, names } = /** @type {{ files: Set<string>, names: Set<string> }} */ (graphCache.get(g.file));
+    if (!names.has(c.id)) continue;
+    const targets = c.paths.length ? c.paths : ['.'];
+    if (targets.some(t => pathInCodeGraph(t, c.cwd, g.root, files))) hits.push(c.id);
+  }
+  return hits;
+}
+
 export default (event, ctx) => {
   try {
     if (!event || typeof event !== 'object') return { fire: false };
@@ -240,25 +270,13 @@ export default (event, ctx) => {
       if (ran.length) appendFileSync(file, ran.join('\n') + '\n');
     }
 
-    const matching = [];
-    for (const c of candidatesFromEvent(event, baseCwd)) {
-      const id = c.patterns.map(extractIdentifier).find(Boolean);
-      if (id) matching.push({ ...c, id });
-    }
-    if (!matching.length) return { fire: false };
-
-    const graphCache = new Map();
-    for (const c of matching) {
-      const g = findGraph(c.cwd);
-      if (!g) continue;
-      if (!graphCache.has(g.file)) graphCache.set(g.file, loadGraph(g.file));
-      const { files, names } = graphCache.get(g.file);
-      if (!names.has(c.id) || readSeen(file).has(c.id)) continue;
-      const targets = c.paths.length ? c.paths : ['.'];
-      if (targets.some(t => pathInCodeGraph(t, c.cwd, g.root, files))) {
-        appendFileSync(file, c.id + '\n');
-        return { fire: true, detail: `Blocked once: "${c.id}" is a graph node. Run graphify affected "${c.id}" (or explain/path), then search again (docs/policies/graphify.md)` };
-      }
+    const hits = graphNodeSearches(event);
+    if (!hits.length) return { fire: false };
+    const seen = readSeen(file);
+    for (const id of hits) {
+      if (seen.has(id)) continue;
+      appendFileSync(file, id + '\n');
+      return { fire: true, detail: `Blocked once: "${id}" is a graph node. Run graphify affected "${id}" (or explain/path), then search again (docs/policies/graphify.md)` };
     }
     return { fire: false };
   } catch {

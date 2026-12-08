@@ -93,6 +93,11 @@ test('readLiveRules aggregates window-filtered guard signals, role invariants, a
     assert.equal(out.findings.byKind.spec, 1);
     assert.equal(out.findings.byKind.other, 1);
     assert.equal(out.findings.prevTotal, 1);
+
+    assert.ok(out.graphify && typeof out.graphify === 'object');
+    assert.ok(Array.isArray(out.graphify.roles));
+    assert.equal(typeof out.graphify.total.graphify, 'number');
+    assert.equal(typeof out.graphify.blocks.followed, 'number');
   } finally {
     rmSync(bank, { recursive: true, force: true });
   }
