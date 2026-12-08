@@ -4,7 +4,7 @@ import { DATE_RE } from '../../infra/time.mjs';
 import { SKIP_REASONS } from '../../entity/ledger.mjs';
 import { isProjectName } from '../../entity/project.mjs';
 import { CLASSES } from '../../entity/findings.mjs';
-import { curatableLines, EXTRACT_SECTIONS } from './sections.mjs';
+import { curatableLines, EXTRACT_SECTIONS } from '../../infra/sections.mjs';
 
 const LABELS = ['fact', 'lesson'];
 const DROP = 'drop';

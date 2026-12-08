@@ -1,4 +1,4 @@
-// Shell command, heredoc, and flag parser for ledger-hook. Used by: bin/feature/ledger-hook.mjs.
+// Shell command, heredoc, and flag parser for ledger-hook. Used by: bin/feature/work/ledger-hook.mjs.
 const DOUBLE_QUOTE_ESCAPES = new Set(['"', '\\', '$', '`', '\n', '\r']);
 const HEREDOC_RE = /^(-?)[ \t]*(?:'([^']+)'|"([^"]+)"|\\([^\s;&|<>]+)|([A-Za-z_][A-Za-z0-9_-]*))/;
 const HEREDOC_TOKEN_RE = /^__HEREDOC_(\d+)__$/;

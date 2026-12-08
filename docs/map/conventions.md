@@ -21,7 +21,7 @@ Router: [docs/map.md](../map.md)
 
 ## Invariants and gotchas
 
-- `bin/feature/setup.mjs`, `bin/feature/uninstall.mjs`, `bin/feature/serve.mjs`, `bin/feature/curate/index.mjs`, and `bin/feature/search.mjs` are loaded from `bin/cmd/setup.mjs`, `bin/cmd/uninstall.mjs`, `bin/cmd/ui.mjs`, `bin/cmd/curate.mjs`, and `bin/cmd/search.mjs` by dynamic import (lazy: hook startup cost) and import leaf modules directly; no module imports `bin/bank.mjs`.
+- `bin/feature/setup/setup.mjs`, `bin/feature/setup/uninstall.mjs`, `bin/feature/live/serve.mjs`, `bin/feature/curate/index.mjs`, and `bin/feature/bank/search.mjs` are loaded from `bin/cmd/setup.mjs`, `bin/cmd/uninstall.mjs`, `bin/cmd/ui.mjs`, `bin/cmd/curate.mjs`, and `bin/cmd/search.mjs` by dynamic import (lazy: hook startup cost) and import leaf modules directly; no module imports `bin/bank.mjs`.
 - `NO_BANK` lives in `bin/infra/roots.mjs`; the bank check of `context`, `recent` and `search` runs in `contextMain()`, `recentMain()` and `searchMain()` (feature layer), which import it without touching `bin/registry.mjs`.
 - `gitGuard()` denies `git checkout|switch` only on a main checkout (git dir equals common dir); worktrees are free.
 - `gitGuard()` denies `git push` on a non-main branch whose PRs per `prsByHead()` include a `MERGED` and no `OPEN`; with no `gh`, a gh error or no PR it allows.

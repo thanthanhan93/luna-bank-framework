@@ -1,4 +1,4 @@
-import { chatAnswerHook } from '../feature/question.mjs';
+import { chatAnswerHook } from '../feature/work/question.mjs';
 
 export default {
   needsBank: false,

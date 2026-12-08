@@ -14,7 +14,7 @@ const load = rel => import(pathToFileURL(join(FW, rel)).href);
 const { tmp } = await load('bin/testkit.mjs');
 const { parse } = await load('bin/infra/frontmatter.mjs');
 const { guardProblems } = await load('bin/entity/guard-lint.mjs');
-const { runFixtures, decide } = await load('bin/feature/guard-check.mjs');
+const { runFixtures, decide } = await load('bin/feature/guard/guard-check.mjs');
 
 const editEv = (toolName, filePath, cwd = '/repos/alpha') => ({
   hook_event_name: 'PreToolUse',

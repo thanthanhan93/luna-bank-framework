@@ -1,4 +1,4 @@
-import { contextCheck } from '../feature/context-check.mjs';
+import { contextCheck } from '../feature/session/context-check.mjs';
 
 export default {
   needsBank: false,

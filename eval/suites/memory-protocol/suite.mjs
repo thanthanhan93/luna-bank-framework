@@ -6,8 +6,8 @@ export const method = 'eval/suites/memory-protocol/run.mjs';
 export const cli = 'claude';
 export const owns = [
   'prompts/protocol/**',
-  'bin/feature/context.mjs',
-  'bin/feature/ledger-hook.mjs',
+  'bin/feature/session/context.mjs',
+  'bin/feature/work/ledger-hook.mjs',
   'hooks/**',
   'adapters/**',
 ];

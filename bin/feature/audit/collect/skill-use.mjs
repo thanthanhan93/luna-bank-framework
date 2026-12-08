@@ -3,7 +3,7 @@ export default {
   kind: 'skill-use',
   /** @param {{ bank?: string, now?: number }} ctx */
   async collect({ bank, now }) {
-    const { weeklyUse } = await import('../../skill-use.mjs');
+    const { weeklyUse } = await import('../skill-use.mjs');
     return weeklyUse({ bank, now });
   },
 };

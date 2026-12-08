@@ -1,7 +1,7 @@
 // curate inputs: write the run-dir input files the drafter prompts read.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { indexItems } from '../../entity/note.mjs';
+import { indexItems, INDEX_HEADER } from '../../entity/note.mjs';
 import { rulesOf } from '../../entity/rule.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, SYSTEM_SKILLS_DIR, skillsHome, skillLines } from '../../entity/skill.mjs';
@@ -9,7 +9,6 @@ import { readJson, writeJson } from '../../infra/util.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
 import { readLedger, sliceFor } from '../../entity/ledger.mjs';
 import { runFiles } from '../../entity/run.mjs';
-import { INDEX_HEADER } from '../context.mjs';
 
 /**
  * @param {{ path: string }} a

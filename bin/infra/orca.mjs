@@ -1,4 +1,4 @@
-// Infra: the one owner of spawning `orca`. Used by: bin/feature/worker-state.mjs, bin/feature/ledger-hook.mjs, bin/feature/project-cmd.mjs, bin/feature/question.mjs. Imports only node builtins and infra.
+// Infra: the one owner of spawning `orca`. Used by: bin/feature/work/worker-state.mjs, bin/feature/work/ledger-hook.mjs, bin/feature/session/project-cmd.mjs, bin/feature/work/question.mjs. Imports only node builtins and infra.
 import { execFile, execFileSync } from 'node:child_process';
 import { cfg } from './config.mjs';
 

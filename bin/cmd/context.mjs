@@ -1,4 +1,4 @@
-import { contextMain } from '../feature/context.mjs';
+import { contextMain } from '../feature/session/context.mjs';
 
 export default {
   needsBank: false,

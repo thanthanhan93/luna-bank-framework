@@ -187,7 +187,7 @@ const layerOf = path => {
   return isDesignSource(path) ? 'unplaced' : null;
 };
 const STRICT = new Set((process.env.BANK_STRUCTURE_STRICT || '').split(',').filter(Boolean));
-const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'tools-leaf', 'tools-layout', 'layers', 'timeouts', 'envnames', 'adapter-defaults', 'swallow', 'git-timeout', 'guard-parity', 'agent-caps']);
+const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'tools-leaf', 'tools-layout', 'layers', 'timeouts', 'envnames', 'adapter-defaults', 'swallow', 'git-timeout', 'guard-parity', 'agent-caps', 'feature-acyclic']);
 const NON_STRICT = {};
 const isStrict = rule => STRICT.has('1') || STRICT.has(rule) || FAIL_MODE.has(rule);
 const report = (t, rule, violations, strict = isStrict(rule)) => {
@@ -940,18 +940,18 @@ const SWALLOW_EMPTY_RE = /\bcatch\s*(?:\([a-zA-Z_]*\))?\s*\{\s*\}/;
 const SWALLOW_RET_DEF_RE = /\bcatch\s*(?:\([a-zA-Z_]*\))?\s*\{\s*return(?:\s+(?:null|undefined|false|true|0|-1|''|""|\[\]|\{\}))?\s*;?\s*\}/;
 const SWALLOW_PARSE_WRITE_RE = /\b(?:JSON\.parse|readJson|writeFileSync|appendFileSync|writeJson|renameSync|appendRunEnd|writeRoleEntry)\b/;
 const SWALLOW_CLEANUP_RE = /\b(?:unlinkSync|rmSync|closeSync|kill)\b/;
-const SWALLOW_SKIP_FILE = f => f.startsWith('bin/source/') || f.startsWith('guards/') || f === 'bin/cmd/guard.mjs' || /^bin\/feature\/(?:agent-isolation|git-guard|context-check|ledger-hook|log-stub|guard-[^/]+)\.mjs$/.test(f);
+const SWALLOW_SKIP_FILE = f => f.startsWith('bin/source/') || f.startsWith('guards/') || f === 'bin/cmd/guard.mjs' || /^bin\/feature\/(?:guard\/(?:agent-isolation|git-guard|guard-[^/]+)|session\/(?:context-check|log-stub)|work\/ledger-hook)\.mjs$/.test(f);
 
 const SWALLOW_ALLOWLIST = new Map([
   ['bin/entity/cache.mjs', [{ pattern: /ignoreGitignoreError/, why: 'opt-in fail-open for hook/read-only cache probe' }]],
   ['bin/entity/guard-signal.mjs', [{ pattern: /appendFileSync\(file/, why: 'hook fail-open signal append' }]],
   ['bin/entity/role-map.mjs', [{ pattern: /appendFileSync\(roleMissLogPath/, why: 'hook fail-open miss log append (already logged to stderr)' }]],
   ['bin/entity/run-state.mjs', [{ pattern: /readJson\(f\); return !v/, why: 'statusUnreadable predicate probe returning true on corrupt status.json' }]],
-  ['bin/feature/audit-session-cost.mjs', [{ pattern: /\.meta\.json/, why: 'optional .meta.json sidecar probe for session cost' }]],
-  ['bin/feature/audit-snapshot.mjs', [{ pattern: /removeMeasureRows|JSON\.parse\(l\)/, why: 'falls through to keep.push(l), preserving unparsed lines' }]],
+  ['bin/feature/audit/audit-session-cost.mjs', [{ pattern: /\.meta\.json/, why: 'optional .meta.json sidecar probe for session cost' }]],
+  ['bin/feature/audit/audit-snapshot.mjs', [{ pattern: /removeMeasureRows|JSON\.parse\(l\)/, why: 'falls through to keep.push(l), preserving unparsed lines' }]],
   ['bin/feature/audit/forever.mjs', [{ pattern: /Array\.isArray\(c\.prs\)/, why: 'corrupt/missing PR cache falls back to live gh fetch' }]],
-  ['bin/feature/check.mjs', [{ pattern: /installed_plugins\.json/, why: 'optional Claude plugin registry probe' }]],
-  ['bin/feature/context.mjs', [{ pattern: /BG_SKIP_FILE/, why: 'hook fail-open (context always exits 0)' }]],
+  ['bin/feature/bank/check.mjs', [{ pattern: /installed_plugins\.json/, why: 'optional Claude plugin registry probe' }]],
+  ['bin/feature/session/context.mjs', [{ pattern: /BG_SKIP_FILE/, why: 'hook fail-open (context always exits 0)' }]],
   ['bin/feature/curate/driver.mjs', [
     { pattern: /parsePrep/, why: 'ephemeral child CLI stdout JSON parse' },
     { pattern: /verifyResult/, why: 'ephemeral child CLI stdout JSON parse' },
@@ -961,7 +961,7 @@ const SWALLOW_ALLOWLIST = new Map([
     { pattern: /Array\.isArray\(j\)/, why: 'ephemeral Claude CLI stdout JSON parse; falls through to NDJSON line scan' },
     { pattern: /e\?\.type === 'result'/, why: 'ephemeral Claude CLI stdout NDJSON line parse' },
   ]],
-  ['bin/feature/setup-pstack.mjs', [
+  ['bin/feature/setup/setup-pstack.mjs', [
     { pattern: /readFileSync\(p, 'utf8'\)/, why: 'optional settings/plugin JSON probe during setup' },
     { pattern: /list\.stdout/, why: 'ephemeral agy plugin list CLI stdout JSON parse (error printed on null)' },
   ]],
@@ -1041,7 +1041,7 @@ test('checkSwallow: positives and false-positive exclusions on synthetic input',
   assert.deepEqual(run('try { JSON.parse(raw); } catch {}\n'), ['bin/entity/x.mjs:1: swallowed parse/write without reporting']);
   assert.deepEqual(run('try {\n  writeFileSync(f, s);\n} catch { return false; }\n'), ['bin/entity/x.mjs:3: swallowed parse/write without reporting']);
   assert.deepEqual(run('try { JSON.parse(raw); } catch {}\n', 'bin/source/claude.mjs'), []);
-  assert.deepEqual(run('try { JSON.parse(raw); } catch {}\n', 'bin/feature/git-guard.mjs'), []);
+  assert.deepEqual(run('try { JSON.parse(raw); } catch {}\n', 'bin/feature/guard/git-guard.mjs'), []);
   assert.deepEqual(run('try { JSON.parse(raw); } catch {}\n', 'guards/global/x/check.mjs'), []);
   assert.deepEqual(run('try { writeFileSync(f, s); } catch { unlinkSync(f); }\n'), []);
   assert.deepEqual(run('try { JSON.parse(raw); } catch (e) { console.error(e.message); }\n'), []);
@@ -1221,4 +1221,82 @@ test('structure[agent-caps]: the rule fails by default (FAIL_MODE) and checkAgen
     ['g2: CAPS["b"] (undefined) differs from g1 (60)'],
   );
   assert.throws(() => report({ diagnostic() {} }, 'agent-caps', ['g1: missing explicit cap for agent "new-agent"']), /structure\[agent-caps\]: 1 violation\(s\)/);
+});
+
+const FEATURE_DOMAIN_DAG = {
+  live: ['audit', 'bank', 'guard', 'session', 'ui', 'work'],
+  setup: ['bank'],
+  work: ['audit'],
+  audit: ['bank', 'curate'],
+  curate: ['bank'],
+  bank: ['guard', 'session'],
+  guard: [],
+  session: [],
+  ui: [],
+};
+const featureDomainOf = p => p.match(/^bin\/feature\/([^/]+)\/.*\.mjs$/)?.[1] ?? null;
+const checkFeatureAcyclic = g => {
+  const bad = [];
+  const domGraph = new Map(Object.keys(FEATURE_DOMAIN_DAG).map(d => [d, []]));
+  for (const [f, es] of g) {
+    if (!f.startsWith('bin/feature/')) continue;
+    const fromDom = featureDomainOf(f);
+    if (!fromDom) {
+      bad.push(`${f}: production file in bin/feature/ root - move into a domain folder`);
+      continue;
+    }
+    if (!domGraph.has(fromDom)) domGraph.set(fromDom, []);
+    for (const { t, at } of es) {
+      if (!t.startsWith('bin/feature/')) continue;
+      const toDom = featureDomainOf(t);
+      if (!toDom) {
+        bad.push(`${at}: imports bin/feature/ root (${t})`);
+        continue;
+      }
+      if (fromDom === toDom) continue;
+      domGraph.get(fromDom).push({ t: toDom, at });
+      const allowed = Object.hasOwn(FEATURE_DOMAIN_DAG, fromDom) ? FEATURE_DOMAIN_DAG[fromDom] : [];
+      if (!allowed.includes(toDom)) {
+        bad.push(`${at}: feature domain ${fromDom} imports ${toDom} (${t}) - not in FEATURE_DOMAIN_DAG (${allowed.join(', ') || 'none'})`);
+      }
+    }
+  }
+  const cycle = findCycle(domGraph);
+  if (cycle) bad.push(`feature domain cycle ${cycle.join(' -> ')} - break it by moving shared code down to bin/entity/`);
+  return bad;
+};
+
+test('structure[feature-acyclic]: bin/feature has no root prod files and domain imports follow the acyclic DAG', t => {
+  report(t, 'feature-acyclic', checkFeatureAcyclic(graphOf()));
+});
+
+test('checkFeatureAcyclic: root files, undeclared edges and cycles on synthetic graphs', () => {
+  assert.ok(FAIL_MODE.has('feature-acyclic'), 'feature-acyclic must be in FAIL_MODE');
+  const run = obj => checkFeatureAcyclic(graphFrom(new Map(Object.entries(obj))));
+  assert.deepEqual(run({
+    'bin/feature/live/a.mjs': "import '../bank/b.mjs';\n",
+    'bin/feature/bank/b.mjs': "import '../guard/c.mjs';\n",
+    'bin/feature/guard/c.mjs': '',
+  }), []);
+  assert.deepEqual(run({ 'bin/feature/stray.mjs': '' }), [
+    'bin/feature/stray.mjs: production file in bin/feature/ root - move into a domain folder',
+  ]);
+  assert.deepEqual(run({
+    'bin/feature/guard/a.mjs': "import '../bank/b.mjs';\n",
+    'bin/feature/bank/b.mjs': '',
+  }), [
+    'bin/feature/guard/a.mjs:1: feature domain guard imports bank (bin/feature/bank/b.mjs) - not in FEATURE_DOMAIN_DAG (none)',
+  ]);
+  const c2 = run({
+    'bin/feature/bank/a.mjs': "import '../guard/b.mjs';\n",
+    'bin/feature/guard/b.mjs': "import '../bank/a.mjs';\n",
+  });
+  assert.ok(c2.some(m => /^feature domain cycle /.test(m)), c2.join('\n'));
+  const c3 = run({
+    'bin/feature/bank/a.mjs': "import '../guard/b.mjs';\n",
+    'bin/feature/guard/b.mjs': "import '../setup/c.mjs';\n",
+    'bin/feature/setup/c.mjs': "import '../bank/a.mjs';\n",
+  });
+  assert.ok(c3.some(m => /^feature domain cycle /.test(m)), c3.join('\n'));
+  assert.throws(() => report({ diagnostic() {} }, 'feature-acyclic', ['bin/feature/stray.mjs: bad']), /structure\[feature-acyclic\]: 1 violation\(s\)/);
 });

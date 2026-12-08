@@ -1,4 +1,4 @@
-// Account quota source: reads agy quota via `orca account list --json` and Claude/Codex quota via 9Router. Used by: bin/feature/serve.mjs.
+// Account quota source: reads agy quota via `orca account list --json` and Claude/Codex quota via 9Router. Used by: bin/feature/live/serve.mjs.
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';

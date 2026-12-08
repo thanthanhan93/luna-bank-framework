@@ -1,4 +1,4 @@
-import { agentIsolation } from '../feature/agent-isolation.mjs';
+import { agentIsolation } from '../feature/guard/agent-isolation.mjs';
 
 export default {
   needsBank: false,

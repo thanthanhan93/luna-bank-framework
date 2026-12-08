@@ -1,4 +1,4 @@
-import { backlogMain } from '../feature/backlog.mjs';
+import { backlogMain } from '../feature/work/backlog.mjs';
 
 export default {
   needsBank: false,

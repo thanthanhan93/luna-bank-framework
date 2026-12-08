@@ -27,7 +27,7 @@ function loadRegistry() {
 
 function loadRoleSections() {
   if (cachedRoleSections) return cachedRoleSections;
-  const rpUrl = pathToFileURL(join(BIN_DIR, 'feature', 'curate', 'role-prompt.mjs')).href;
+  const rpUrl = pathToFileURL(join(BIN_DIR, 'entity', 'role-prompt.mjs')).href;
   const out = execFileSync(
     process.execPath,
     ['--input-type=module', '-e', `import { ROLE_SECTIONS } from ${JSON.stringify(rpUrl)}; process.stdout.write(JSON.stringify(ROLE_SECTIONS));`],
@@ -38,7 +38,7 @@ function loadRoleSections() {
 }
 
 function runBuildRolePrompt(role, repoRoot) {
-  const rpUrl = pathToFileURL(join(BIN_DIR, 'feature', 'curate', 'role-prompt.mjs')).href;
+  const rpUrl = pathToFileURL(join(BIN_DIR, 'entity', 'role-prompt.mjs')).href;
   return execFileSync(
     process.execPath,
     ['--input-type=module', '-e', `import { buildRolePrompt } from ${JSON.stringify(rpUrl)}; process.stdout.write(buildRolePrompt(${JSON.stringify(role)}, ${JSON.stringify(repoRoot)}));`],

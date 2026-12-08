@@ -12,7 +12,7 @@ export const name = 'search';
 export const method = 'eval/suites/search/search.mjs';
 export const cli = null;
 export const owns = [
-  'bin/feature/search.mjs',
+  'bin/feature/bank/search.mjs',
   'bin/entity/index.mjs',
   'bin/infra/db.mjs',
 ];

@@ -1,4 +1,4 @@
-import { syncBank, syncInBackground } from '../feature/sync.mjs';
+import { syncBank, syncInBackground } from '../feature/bank/sync.mjs';
 
 export default {
   needsBank: false,

@@ -1,4 +1,4 @@
-import { projectMain } from '../feature/project-cmd.mjs';
+import { projectMain } from '../feature/session/project-cmd.mjs';
 
 export default {
   needsBank: 2,

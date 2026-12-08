@@ -1,4 +1,4 @@
-// Collector for kind `session-cost`: one row per session and agent in an ended week (scan: bin/feature/audit-session-cost.mjs, loaded lazily).
+// Collector for kind `session-cost`: one row per session and agent in an ended week (scan: bin/feature/audit/audit-session-cost.mjs, loaded lazily).
 /** @typedef {{ kind?: string, platform?: string, session?: string, agent?: string | null }} SessionCostKey */
 
 /** @param {SessionCostKey} r */
@@ -18,7 +18,7 @@ export default {
   kind: 'session-cost',
   /** @param {{ bank?: string, now?: number, history?: Array<{ kind?: string, platform?: string, session?: string, agent?: string }> }} [opts] */
   async collect({ bank, now, history = [] } = {}) {
-    const { sessionCostRows } = await import('../../audit-session-cost.mjs');
+    const { sessionCostRows } = await import('../audit-session-cost.mjs');
     return freshRows((await sessionCostRows({ bank, now })).rows, history);
   },
 };

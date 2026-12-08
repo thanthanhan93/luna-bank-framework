@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Bank search eval: rg baseline vs fts / sem / hybrid on eval/suites/search/search-queries.jsonl. Usage: see eval/README.md
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -103,7 +103,9 @@ function jsonOutPath(jf, suffix) {
 }
 
 async function runCheckout({ repoRoot, queries, bank, k, argv, label = null, jsonSuffix = null }) {
-  const { search } = await import(join(repoRoot, 'bin/feature/search.mjs'));
+  // old checkouts predate the LBF-178 regroup (source: LBF-178); drop the old path once origin/main holds the domain layout
+  const searchRel = existsSync(join(repoRoot, 'bin/feature/bank/search.mjs')) ? 'bin/feature/bank/search.mjs' : 'bin/feature/search.mjs';
+  const { search } = await import(join(repoRoot, searchRel));
   const mk = mode => searchRunner(search, bank, k, mode);
   const runners = { fts: mk('fts'), sem: mk('sem'), hybrid: mk('hybrid') };
   const rg = rgBaseline(bank, k);

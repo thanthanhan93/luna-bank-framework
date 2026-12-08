@@ -20,7 +20,7 @@ Scope: `bin/`, `adapters/`, `hooks/`, `tools/`, `eval/`, `guards/`. Reviewers an
 - Imports go one way, no cycles, never upward: `bin/bank.mjs`/`bin/cmd/` (entry) → `feature/` → `entity/` → `infra/`; `source/` (CLI transcript readers) sits at the edge, below `feature/` and above `infra/` only (`structure[imports]`).
 - A `bin/cmd/` file is a thin descriptor that imports only `feature/`; `bin/registry.mjs` owns command names, help lines and the descriptor shape; a new command is one descriptor + one domain module (`structure[cmd-thin]`).
 - Loading the command registry loads no command, and a hot command's import closure reaches no cold module (`structure[hotpath]`, `structure[hotpath-registry]`).
-- `bin/feature/` is one folder per domain; a domain imports lower layers and the domains its DAG allows, never the `bin/feature/` root. Code two domains share moves down to `entity/`.
+- `bin/feature/` is one folder per domain; a domain imports lower layers and the domains its DAG allows, never the `bin/feature/` root. Code two domains share moves down to `entity/` (`structure[feature-acyclic]`).
 
 ### Outer folders
 - `tools/` and `eval/` are dev-only leaves: `bin/`, `adapters/`, `hooks/`, `guards/` never import them.

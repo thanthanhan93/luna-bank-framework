@@ -1,4 +1,4 @@
-// Collector for kind `orca-dispatch-error`: one row per failed, abandoned or unplanned-stop (stage other than process_stopped) Orca dispatch. Used by: bin/feature/audit/collectors.mjs, bin/feature/serve.mjs.
+// Collector for kind `orca-dispatch-error`: one row per failed, abandoned or unplanned-stop (stage other than process_stopped) Orca dispatch. Used by: bin/feature/audit/collectors.mjs, bin/feature/live/serve.mjs.
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readActions } from '../../../entity/action-ledger.mjs';

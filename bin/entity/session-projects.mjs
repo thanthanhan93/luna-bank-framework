@@ -1,4 +1,4 @@
-// Session projects entity: the one owner of per-session registered project lists under .cache. Used by: bin/feature/project-cmd.mjs, bin/feature/context.mjs, bin/feature/backlog.mjs, bin/feature/recent.mjs, bin/feature/handoff.mjs, bin/feature/ledger.mjs, bin/feature/skills-sync.mjs.
+// Session projects entity: the one owner of per-session registered project lists under .cache. Used by: bin/feature/session/project-cmd.mjs, bin/feature/session/context.mjs, bin/feature/work/backlog.mjs, bin/feature/session/recent.mjs, bin/feature/work/handoff.mjs, bin/feature/work/ledger.mjs, bin/feature/setup/skills-sync.mjs.
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';

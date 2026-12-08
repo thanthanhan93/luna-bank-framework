@@ -2,8 +2,8 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { BANK } from '../../infra/roots.mjs';
-import { checkData } from '../check.mjs';
-import { syncBank, secretOf } from '../sync.mjs';
+import { checkData } from '../bank/check.mjs';
+import { syncBank, secretOf } from '../bank/sync.mjs';
 import { readJson, one } from '../../infra/util.mjs';
 import { WRITES } from './schema.mjs';
 import { archiveProof, archiveSourceFiles } from './archive.mjs';

@@ -16,7 +16,7 @@ import { cfg } from '../../infra/config.mjs';
 import { isStub, stubId, stubLoadedSkills } from '../../entity/stub.mjs';
 import { LAYER } from '../../entity/ledger.mjs';
 import { layerOf } from './target.mjs';
-import { pairUnits, unitText, hasCuratable, EXTRACT_SECTIONS } from './sections.mjs';
+import { pairUnits, unitText, hasCuratable, EXTRACT_SECTIONS } from '../../infra/sections.mjs';
 
 /**
  * @typedef {{ f: string, text: string, session: string, fm: Record<string, unknown> | null, S: ReturnType<typeof logState> }} PrepEntry
