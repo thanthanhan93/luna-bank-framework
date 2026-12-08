@@ -6,7 +6,7 @@ import { underTmp } from '../infra/fs.mjs';
 import { branch, project, resolveDir } from '../infra/git.mjs';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
 import { BANK } from '../infra/roots.mjs';
-import { claimedBy } from '../entity/backlog.mjs';
+import { claimedBy, itemForName, worktreeBranch } from '../entity/backlog.mjs';
 import {
   readDispatcherRole,
   readDispatcherSession,
@@ -50,6 +50,7 @@ import { agentFiles } from '../../tools/session-analysis/session-analysis.mjs';
  */
 
 const UNASSIGNED = 'unassigned';
+const IGNORED_BRANCHES = new Set(['main', 'master', 'HEAD']);
 
 /** @param {number} i @param {number} o @param {number} cr @param {number} cw @returns {LiveTokens} */
 const mkTokens = (i = 0, o = 0, cr = 0, cw = 0) => ({
@@ -152,15 +153,29 @@ function resolveRole(sid, roleMap) {
 function resolveItem(cwd, bank, cache) {
   if (!cwd) return UNASSIGNED;
   if (cache.has(cwd)) return cache.get(cwd) || UNASSIGNED;
-  let item = UNASSIGNED;
+  let item = '';
   const dir = resolveDir(cwd);
-  if (dir) {
-    const proj = project(dir);
-    const br = branch(dir);
-    if (proj && br && br !== 'HEAD') item = claimedBy(proj, br, bank) || UNASSIGNED;
+  const wtName = worktreeBranch(cwd);
+  const liveDir = dir && worktreeBranch(dir) === wtName ? dir : '';
+  let proj = '';
+  let br = '';
+  if (liveDir) {
+    proj = project(liveDir);
+    br = branch(liveDir);
+    if (proj && br && br !== 'HEAD') item = claimedBy(proj, br, bank);
   }
-  cache.set(cwd, item);
-  return item;
+  if (!item && wtName) {
+    const prefix = cwd.slice(0, cwd.indexOf('/.worktrees/'));
+    const baseDir = proj ? '' : resolveDir(prefix);
+    const wtProj = proj || (baseDir && project(baseDir)) || basename(prefix);
+    if (wtProj) item = itemForName(wtProj, wtName, bank);
+  }
+  if (!item && liveDir && proj && br && !IGNORED_BRANCHES.has(br)) {
+    item = itemForName(proj, br, bank);
+  }
+  const result = item || UNASSIGNED;
+  cache.set(cwd, result);
+  return result;
 }
 
 /**

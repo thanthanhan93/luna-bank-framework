@@ -105,6 +105,9 @@ test('live curate screen renders KPIs, Current run pipeline, Run funnel SVG, Bat
   assert.match(out.html, /Verify/);
   assert.match(out.html, /Run funnel/);
   assert.match(out.html, /Batch time, current run/);
+  assert.match(out.html, /1 of 3/);
+  assert.match(out.html, /▲ slow/);
+  assert.match(out.html, /20261208-115400-alpha/);
   assert.match(out.html, /Last runs/);
   assert.match(out.html, /Grain: State/);
   assert.match(out.html, /Grain: Rollup by window/);
@@ -159,4 +162,44 @@ test('live curate screen fetches /api/live-curate when window changes', async ()
     ui.api = origApi;
     setLiveCurateRefresh(() => {});
   }
+});
+
+test('live curate screen labels Batch time as latest run when idle, shows run id, n of N, and slow icon', () => {
+  resetLiveCurateData();
+  const now = Date.parse('2026-12-08T12:00:00.000Z');
+  setLiveCurateData({
+    win: 'today',
+    now,
+    inFlight: null,
+    lastRun: {
+      run: '20261208-102435-luna-bank-framework',
+      project: 'luna-bank-framework',
+      state: 'ready',
+      step: 'verify',
+      class: '',
+      durationMs: 2_327_000,
+      costUsd: 1.2,
+      at: now - 600_000,
+    },
+    summary: { runs: 1, prevRuns: null, failed: 0, prevFailed: null, spendUsd: 1.2, prevSpendUsd: null, accepted: 3, acceptedPerRun: 3, prevAcceptedPerRun: null },
+    funnel: { run: '20261208-102435-luna-bank-framework', claims: 20, grouped: 10, drafts: 5, applied: 3, committed: 3 },
+    batches: [
+      { attempt: 1, durationMs: 109_000, ok: true, running: false },
+      { attempt: 2, durationMs: 97_000, ok: true, running: false },
+    ],
+    runs: [],
+  }, 'today');
+
+  const screen = getScreen('live', 'curate');
+  assert.ok(screen);
+  if (!screen) return;
+  const out = screen({ state: liveState(), drawQueue: [] });
+
+  assert.match(out.html, /Batch time, latest run/);
+  assert.doesNotMatch(out.html, /Batch time, current run/);
+  assert.match(out.html, /20261208-102435-luna-bank-framework/);
+  assert.match(out.html, /1 of 2/);
+  assert.match(out.html, /2 of 2/);
+  assert.match(out.html, /109s/);
+  assert.match(out.html, /▲ slow/);
 });

@@ -26,7 +26,7 @@ export const failClass = error => {
 /** @param {string} runDir @param {{ state: string, error?: unknown, [key: string]: unknown }} s */
 export function writeStatus(runDir, s) {
   const e = s.error == null ? {} : { error: String(s.error).slice(0, ERROR_MAX) };
-  const c = s.state === STATES.failed && s.error != null ? { class: failClass(s.error) } : {};
+  const c = s.state === STATES.failed ? { class: failClass(s.error) } : {};
   writeJson(runFiles(runDir).status, { ...s, ...e, ...c, at: Date.now() });
 }
 

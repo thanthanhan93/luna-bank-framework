@@ -162,20 +162,29 @@ function renderLiveCurate({ state, drawQueue }) {
     l: b.label,
     v: b.seconds,
     c: b.running ? 'var(--c7)' : b.slow ? 'var(--serious)' : 'var(--seq-2)',
-    sub: b.running ? 'running' : '',
-    tip: `${b.label}: ${b.running ? `running (${b.seconds}s)` : `${b.seconds}s`}`,
+    sub: b.running ? 'running' : b.slow ? '▲ slow' : '',
+    tip: `${b.label}: ${b.running ? `running (${b.seconds}s)` : b.slow ? `${b.seconds}s ▲ slow` : `${b.seconds}s`}`,
   }));
+
+  const batchRunId = cr.inFlight?.run || cr.lastRun?.run || shaped.funnel.run;
+  const batchRunNote = batchRunId
+    ? `<div class="mute" style="font-family:var(--font-mono);font-size:11.5px;margin-bottom:8px">run ${esc(batchRunId)}</div>`
+    : '';
+  const batchTitle = cr.inFlight ? 'Batch time, current run' : 'Batch time, latest run';
+  const batchEmpty = cr.inFlight
+    ? 'No extractor batches recorded for the current run.'
+    : 'No extractor batches recorded for the latest run.';
 
   const batchPanel = panel({
     id: 'live-curate-batch',
-    t: 'Batch time, current run',
+    t: batchTitle,
     span: 4,
-    help: 'spot the batch that is slow, so a timeout does not kill the run. Grain: State.',
+    help: 'spot the batch that is slow, so a timeout does not kill the run. Curate splits logs into extractor batches that run one after another; slow threshold 80 s. Grain: State.',
     tools: '<span class="mute">Grain: State</span>',
     leg: legend([['done', 'var(--seq-2)'], ['slow (over 80 s)', 'var(--serious)'], ['running', 'var(--c7)']]),
     html: batchBars.length
-      ? hbars(batchBars, { f: (v) => `${v}s`, lw: 70, vw: 90 })
-      : '<div class="row"><span class="mute">No extractor batches recorded for the latest run.</span></div>',
+      ? `${batchRunNote}${hbars(batchBars, { f: (v) => `${v}s`, lw: 100, vw: 105 })}`
+      : `${batchRunNote}<div class="row"><span class="mute">${batchEmpty}</span></div>`,
     table: [['batch', 'seconds', 'state'], ...shaped.batches.map((b) => [b.label, b.seconds, b.running ? 'running' : b.slow ? 'slow' : 'done'])],
   }, queue, { lens: state.lens });
 

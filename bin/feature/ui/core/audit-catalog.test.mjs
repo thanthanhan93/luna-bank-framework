@@ -88,3 +88,39 @@ test('report card: measures that emit only suffixed rows extract a series', () =
     if (measureId === 'reviewer-findings-by-kind') assert.equal(series.values.find((v) => v != null), 2, 'cli.* rows are not double counted');
   }
 });
+
+test('Cost by project swatches and bars use defined non-black CSS tokens from themes.css', () => {
+  const themesCss = readFileSync(join(UI_DIR, 'styles', 'themes.css'), 'utf8');
+  const definedTokens = new Map();
+  for (const m of themesCss.matchAll(/(--[a-zA-Z0-9_-]+)\s*:\s*([^;]+);/g)) {
+    definedTokens.set(m[1], m[2].trim());
+  }
+
+  const state = createShellState();
+  state.lens = 'audit';
+  state.topic = 'cost';
+  state.per = 'week';
+  const results = [
+    { id: 'cost-by-project.proj-a', period: '2026-W47', value: 10, n: 1, unit: 'usd' },
+    { id: 'cost-by-project.proj-b', period: '2026-W47', value: 5, n: 1, unit: 'usd' },
+    { id: 'cost-by-project.proj-c', period: '2026-W47', value: 3, n: 1, unit: 'usd' },
+    { id: 'cost-by-project.proj-d', period: '2026-W47', value: 1, n: 1, unit: 'usd' },
+  ];
+  /** @type {import('./charts.mjs').PanelSpec[]} */
+  const drawQueue = [];
+  const out = renderCatalogTopic('cost', results, state, drawQueue);
+  const spec = drawQueue.find((d) => d.id === 'a-proj');
+  assert.ok(spec && typeof spec.draw === 'function', 'Cost by project draw spec exists');
+  const svg = spec.draw(600);
+
+  const swatchTokens = [...out.html.matchAll(/background:\s*var\((--[a-zA-Z0-9_-]+)\)/g)].map((m) => m[1]);
+  const barTokens = [...svg.matchAll(/fill="var\((--[a-zA-Z0-9_-]+)\)"/g)].map((m) => m[1]);
+  assert.ok(swatchTokens.length >= 4, 'legend has 4 project swatches');
+  assert.ok(barTokens.length >= 4, 'chart has 4 bar fills');
+
+  for (const tok of new Set([...swatchTokens, ...barTokens])) {
+    const val = definedTokens.get(tok);
+    assert.ok(val, `CSS token ${tok} must be defined in themes.css`);
+    assert.ok(!/^(transparent|none|#000|#000000)$/i.test(val), `CSS token ${tok} must not be black/transparent (${val})`);
+  }
+});

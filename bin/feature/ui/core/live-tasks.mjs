@@ -124,7 +124,7 @@ function itemIdFromPath(p) {
  * @param {number} now
  */
 function leadIdleMin(lead, now) {
-  if (lead.liveness === 'alive') return 0;
+  if (lead.liveness === 'live') return 0;
   const rows = Array.isArray(lead.rows) ? lead.rows : [];
   const lastRowMs = rows.reduce((mx, r) => Math.max(mx, Date.parse(r?.t || '') || 0), 0);
   const endMs = Date.parse(String(lead.completedAt || '')) || lastRowMs || Date.parse(String(lead.startedAt || '')) || 0;
@@ -167,7 +167,7 @@ function shapeItem(f, events, now) {
 
   const implDispatches = sorted.filter((e) => e.action === 'dispatch' && (e.role === 'implementer' || /implement/i.test(e.detail || '')));
   const anyDead = leads.some((l) => l.liveness === 'dead');
-  const anyLive = leads.some((l) => l.liveness === 'alive');
+  const anyLive = leads.some((l) => l.liveness === 'live');
   const primaryCli = String(
     implDispatches[implDispatches.length - 1]?.cli
     || leads[leads.length - 1]?.cli

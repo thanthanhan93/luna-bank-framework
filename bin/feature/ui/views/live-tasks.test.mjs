@@ -48,6 +48,7 @@ const {
   setLiveTasksRefresh,
   openTaskDrawer,
   closeTaskDrawer,
+  itemLaneTicks,
 } = await import('./live-tasks.mjs');
 
 /** @param {'today' | '7d'} [win] */
@@ -60,11 +61,12 @@ test('live tasks screen renders race track, idle workers with ch min-widths, ope
   ui.S = {
     bank: '/bank',
     files: [
-      { p: 'work/p/backlog/a.md', dir: 'work/p/backlog', key: 'LBF-1', title: 'Green PR', state: 'in review', pr: 101, idle: 5, ci: { state: 'green', pushAt: '2026-12-07T10:00:00Z', greenAt: '2026-12-07T10:04:00Z', at: '2026-12-07T10:04:05Z' }, workers: { leads: [{ dispatchId: 'ctx_1', cli: 'claude', role: 'implementer', liveness: 'alive', startedAt: new Date(Date.now() - 600_000).toISOString() }] } },
+      { p: 'work/p/backlog/a.md', dir: 'work/p/backlog', key: 'LBF-1', title: 'Green PR', state: 'in review', pr: 101, idle: 5, ci: { state: 'green', pushAt: '2026-12-07T10:00:00Z', greenAt: '2026-12-07T10:04:00Z', at: '2026-12-07T10:04:05Z' }, workers: { leads: [{ dispatchId: 'ctx_1', cli: 'claude', role: 'implementer', liveness: 'live', startedAt: new Date(Date.now() - 600_000).toISOString() }] } },
       { p: 'work/p/backlog/b.md', dir: 'work/p/backlog', key: 'LBF-2', title: 'Failed PR', state: 'in review', pr: 102, ci: { state: 'failed', pushAt: '2026-12-07T10:00:00Z', greenAt: null, at: '2026-12-07T10:02:00Z' } },
       { p: 'work/p/backlog/c.md', dir: 'work/p/backlog', key: 'LBF-3', title: 'No run PR', state: 'in review', pr: 103, ci: { state: 'no-run', pushAt: '2026-12-07T10:00:00Z', greenAt: null, at: '2026-12-07T10:01:00Z' } },
       { p: 'work/p/backlog/d.md', dir: 'work/p/backlog', key: 'LBF-4', title: 'Pending PR', state: 'in review', pr: 104, ci: { state: 'pending', pushAt: '2026-12-07T10:00:00Z', greenAt: null, at: '2026-12-07T10:01:00Z' } },
       { p: 'work/p/backlog/done/e-2026-12-01.md', dir: 'work/p/backlog/done', key: 'LBF-5', title: 'Old Done PR', state: 'done', doneDate: '2026-12-01', pr: 105 },
+      { p: 'work/p/backlog/f.md', dir: 'work/p/backlog', key: 'LBF-72', title: 'Long item', state: 'running', idle: 5, workers: { leads: [{ dispatchId: 'ctx_72', cli: 'claude', role: 'lead', liveness: 'live', startedAt: new Date(Date.now() - 124 * 3600_000).toISOString() }] } },
     ],
     trash: [],
     kinds: ['work'],
@@ -103,6 +105,17 @@ test('live tasks screen renders race track, idle workers with ch min-widths, ope
   assert.ok(scrim && !scrim.hidden);
   assert.match(drawer.innerHTML, /LBF-1 Green PR/);
   assert.match(drawer.innerHTML, /<svg /);
+
+  openTaskDrawer('LBF-72');
+  const tickMatches = drawer.innerHTML.match(/<text class="tick"[^>]*>/g) || [];
+  assert.ok(tickMatches.length <= 5, `expected <=5 tick labels, got ${tickMatches.length}`);
+  assert.match(drawer.innerHTML, /-124h/);
+  assert.match(drawer.innerHTML, /data-tip="\d{2}:\d{2}"/);
+
+  const ticks = itemLaneTicks(7440);
+  assert.ok(ticks.length <= 5 && ticks.length >= 2);
+  assert.deepEqual(ticks.map((/** @type {{ m: number }} */ t) => t.m), [0, 1860, 3720, 5580, 7440]);
+
   closeTaskDrawer();
   assert.equal(drawer.hidden, true);
   assert.equal(scrim.hidden, true);
