@@ -21,9 +21,13 @@ import { CLIS } from './charts.mjs';
  *   leftovers: LeftoverItem[],
  *   stubs: {
  *     byCli: Record<string, number>,
+ *     endedByCli?: Record<string, number>,
+ *     coveredByCli?: Record<string, number>,
  *     unknown: number,
  *     logsTotal: number,
  *     stubsTotal: number,
+ *     endedTotal?: number,
+ *     coveredTotal?: number,
  *   },
  * }} LiveBankPayload
  */
@@ -102,13 +106,22 @@ export function shapeLiveBank({
   const ctxOver = ctxChars != null && ctxChars > CTX_LIMIT;
 
   const stubsByCli = apiData?.stubs?.byCli || {};
-  const cliRows = CLIS.map((cli) => ({
-    cli,
-    stubs: Number(stubsByCli[cli] || 0),
-  }));
+  const endedByCli = apiData?.stubs?.endedByCli || {};
+  const coveredByCli = apiData?.stubs?.coveredByCli || {};
+  const cliRows = CLIS.map((cli) => {
+    const stubs = Number(stubsByCli[cli] || 0);
+    const ended = Number(endedByCli[cli] || 0);
+    const covered = Number(coveredByCli[cli] || 0);
+    const pct = ended > 0 ? covered / ended : null;
+    return { cli, stubs, ended, covered, pct };
+  });
   const stubsTotal = Number(apiData?.stubs?.stubsTotal ?? cliRows.reduce((s, r) => s + r.stubs, 0));
   const logsTotal = Number(apiData?.stubs?.logsTotal ?? 0);
   const unknownStubs = Number(apiData?.stubs?.unknown ?? 0);
+  const endedTotal = Number(apiData?.stubs?.endedTotal ?? cliRows.reduce((s, r) => s + r.ended, 0));
+  const coveredTotal = Number(apiData?.stubs?.coveredTotal ?? cliRows.reduce((s, r) => s + r.covered, 0));
+  const openTotal = Math.max(0, stubsTotal - endedTotal);
+  const pct = endedTotal > 0 ? coveredTotal / endedTotal : null;
 
   const kindCounts = /** @type {Record<string, number>} */ ({});
   for (const l of leftovers) kindCounts[l.kind] = (kindCounts[l.kind] || 0) + 1;
@@ -128,7 +141,7 @@ export function shapeLiveBank({
     leftovers,
     leftoverSub,
     ctx: { chars: ctxChars, scope: ctxScope, over: ctxOver, limit: CTX_LIMIT },
-    stubs: { cliRows, stubsTotal, logsTotal, unknown: unknownStubs },
+    stubs: { cliRows, stubsTotal, logsTotal, unknown: unknownStubs, endedTotal, coveredTotal, openTotal, pct },
     say,
   };
 }
