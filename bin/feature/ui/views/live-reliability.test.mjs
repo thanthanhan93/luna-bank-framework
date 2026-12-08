@@ -248,3 +248,51 @@ test('live hook latency panel shows load failure', async () => {
   setLiveHookLatencyData({ win: 'today', rows: [] }, 'today');
   assert.match(screen({ state: liveState(), drawQueue: [] }).html, /no hook timing in this window|id="p-live-hooklat"/);
 });
+
+test('errors by kind panel shows dashes instead of 0 when /api/error-kinds fails', async () => {
+  resetLiveReliabilityData();
+  resetLiveOrcaErrorsData();
+  resetLiveHookLatencyData();
+  resetLiveErrorKindsData();
+  setLiveReliabilityData(payload());
+  setLiveOrcaErrorsData(orcaPayload());
+  setLiveHookLatencyData(latPayload(), 'today');
+  const screen = getScreen('live', 'reliability');
+  assert.ok(screen);
+  setLiveReliabilityRefresh(() => {});
+  ui.api = async () => /** @type {Response} */ (/** @type {unknown} */ ({ ok: false, status: 500 }));
+  screen({ state: liveState(), drawQueue: [] });
+  await new Promise((r) => setTimeout(r, 0));
+
+  const out = screen({ state: liveState(), drawQueue: [] });
+  const panelHtml = out.html.slice(out.html.indexOf('id="p-live-errors-kind"'));
+  assert.match(panelHtml, /data-tip="Tool error: Failed to load error kinds\."/);
+  assert.match(panelHtml, /data-tip="Adapter error: Failed to load error kinds\."/);
+  assert.match(panelHtml, /<td>Tool error<\/td><td>all<\/td><td>–<\/td><td>–<\/td>/);
+  assert.match(panelHtml, /<td>Adapter error<\/td><td>all<\/td><td>–<\/td><td>–<\/td>/);
+  assert.doesNotMatch(panelHtml, /data-tip="Tool error: 0"/);
+  assert.doesNotMatch(panelHtml, /data-tip="Adapter error: 0"/);
+});
+
+test('errors by kind panel shows dashes instead of 0 while /api/error-kinds is loading', () => {
+  resetLiveReliabilityData();
+  resetLiveOrcaErrorsData();
+  resetLiveHookLatencyData();
+  resetLiveErrorKindsData();
+  setLiveReliabilityData(payload());
+  setLiveOrcaErrorsData(orcaPayload());
+  setLiveHookLatencyData(latPayload(), 'today');
+  const screen = getScreen('live', 'reliability');
+  assert.ok(screen);
+  setLiveReliabilityRefresh(() => {});
+  ui.api = () => new Promise(() => {});
+
+  const out = screen({ state: liveState(), drawQueue: [] });
+  const panelHtml = out.html.slice(out.html.indexOf('id="p-live-errors-kind"'));
+  assert.match(panelHtml, /data-tip="Tool error: Reading error kinds…"/);
+  assert.match(panelHtml, /data-tip="Adapter error: Reading error kinds…"/);
+  assert.match(panelHtml, /<td>Tool error<\/td><td>all<\/td><td>–<\/td><td>–<\/td>/);
+  assert.match(panelHtml, /<td>Adapter error<\/td><td>all<\/td><td>–<\/td><td>–<\/td>/);
+  assert.doesNotMatch(panelHtml, /data-tip="Tool error: 0"/);
+  assert.doesNotMatch(panelHtml, /data-tip="Adapter error: 0"/);
+});

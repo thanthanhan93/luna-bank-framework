@@ -151,21 +151,31 @@ function errorsKindPanel(win, queue, lens) {
   }
 
   const shaped = shapeLiveOrcaErrors(orcaErrorsState.data, win);
-  const toolTotal = errKindsState.data?.tool?.total ?? 0;
-  const adapterTotal = errKindsState.data?.adapter?.total ?? 0;
-  const maxCount = Math.max(1, toolTotal, adapterTotal, ...ORCA_ERROR_CLASSES.map((c) => shaped.byClass[c] ?? 0));
-  const barRows = [
-    { l: '', v: toolTotal, c: EKC.tool, pre: `${ekBadge('tool')} `, tip: `Tool error: ${F.n(toolTotal)}` },
-    ...ORCA_ERROR_CLASSES.map((cls) => ({
-      l: ORCA_CLASS_LABELS[cls] || cls,
-      v: shaped.byClass[cls] ?? 0,
-      c: EKC.orca,
-      pre: `${ekBadge('orca')} `,
-      tip: `Orca error · ${ORCA_CLASS_LABELS[cls] || cls}: ${F.n(shaped.byClass[cls] ?? 0)}`,
-    })),
-    { l: '', v: adapterTotal, c: EKC.adapter, pre: `${ekBadge('adapter')} `, tip: `Adapter error: ${F.n(adapterTotal)}` },
-  ];
-  const barsHtml = hbars(barRows, { f: F.n, max: maxCount, lw: 230, vw: 56 });
+  const errKindsReady = Boolean(errKindsState.data && errKindsState.win === win);
+  const toolTotal = errKindsReady ? (errKindsState.data?.tool?.total ?? 0) : null;
+  const adapterTotal = errKindsReady ? (errKindsState.data?.adapter?.total ?? 0) : null;
+  const maxCount = Math.max(
+    1,
+    ...(errKindsReady ? [toolTotal ?? 0, adapterTotal ?? 0] : []),
+    ...ORCA_ERROR_CLASSES.map((c) => shaped.byClass[c] ?? 0),
+  );
+  const orcaBarRows = ORCA_ERROR_CLASSES.map((cls) => ({
+    l: ORCA_CLASS_LABELS[cls] || cls,
+    v: shaped.byClass[cls] ?? 0,
+    c: EKC.orca,
+    pre: `${ekBadge('orca')} `,
+    tip: `Orca error · ${ORCA_CLASS_LABELS[cls] || cls}: ${F.n(shaped.byClass[cls] ?? 0)}`,
+  }));
+  const ghostKindRow = (/** @type {'tool' | 'adapter'} */ k, /** @type {string} */ label) => (
+    `<div class="row ghost" data-tip="${esc(`${label}: ${errKindsState.error || 'Reading error kinds…'}`)}"><span style="width:230px;flex:none" class="grow">${ekBadge(k)}</span><span style="flex:1;height:10px;position:relative;border-radius:4px;border:1px dashed var(--ghost)"></span><span style="width:56px;text-align:right" class="mute">–</span></div>`
+  );
+  const barsHtml = errKindsReady
+    ? hbars([
+      { l: '', v: /** @type {number} */ (toolTotal), c: EKC.tool, pre: `${ekBadge('tool')} `, tip: `Tool error: ${F.n(/** @type {number} */ (toolTotal))}` },
+      ...orcaBarRows,
+      { l: '', v: /** @type {number} */ (adapterTotal), c: EKC.adapter, pre: `${ekBadge('adapter')} `, tip: `Adapter error: ${F.n(/** @type {number} */ (adapterTotal))}` },
+    ], { f: F.n, max: maxCount, lw: 230, vw: 56 })
+    : `${ghostKindRow('tool', 'Tool error')}${hbars(orcaBarRows, { f: F.n, max: maxCount, lw: 230, vw: 56 })}${ghostKindRow('adapter', 'Adapter error')}`;
 
   const placeholderRows = EKINDS.filter(([k]) => !COLLECTED_KINDS.has(k)).map(([k, label, gap]) => (
     `<div class="row ghost" data-tip="${esc(label + (gap ? ' (needs ' + gap + ')' : ' (no collector)'))}"><span style="width:230px;flex:none" class="grow">${ekBadge(k)}</span><span style="flex:1;height:10px;position:relative;border-radius:4px;border:1px dashed var(--ghost)"></span><span style="width:56px;text-align:right" class="mute">–</span>${gap ? gapTag(gap) : ''}</div>`
@@ -193,9 +203,9 @@ function errorsKindPanel(win, queue, lens) {
     html: `${barsHtml}${placeholderRows}<div style="margin-top:8px">${listHtml}</div>`,
     table: () => [
       ['Kind', 'Class / Status', 'Count', 'Gap'],
-      ['Tool error', 'all', F.n(toolTotal), '–'],
+      ['Tool error', 'all', toolTotal == null ? '–' : F.n(toolTotal), '–'],
       ...ORCA_ERROR_CLASSES.map((cls) => ['Orca error', ORCA_CLASS_LABELS[cls] || cls, F.n(shaped.byClass[cls] ?? 0), '–']),
-      ['Adapter error', 'all', F.n(adapterTotal), '–'],
+      ['Adapter error', 'all', adapterTotal == null ? '–' : F.n(adapterTotal), '–'],
       ...EKINDS.filter(([k]) => !COLLECTED_KINDS.has(k)).map(([, label, gap]) => [label, 'uncollected', '–', gap ? `needs ${gap}` : '–']),
     ],
   }, queue, { lens });
