@@ -35,7 +35,7 @@ Chart method (form, colour validation, mark specs, interaction): the `dataviz` s
 
 ## Mocks
 22. A mock is one self-contained HTML file in the item's work docs folder, no network resources, sample values consistent across screens, and a Design notes panel listing changes and drops with reasons.
-23. Before a mock or dashboard change is reported done: zero console errors and zero HTML/SVG text overlaps or overflows on every screen × lens × theme (playwright check), and the author has looked at the screenshots.
+23. Before a mock or dashboard change is reported done: zero console errors and zero HTML/SVG text overlaps or overflows on every screen × lens × theme, checked per the `ui-verification` skill, and the author has looked at its final screenshots.
 24. A mock reports which values are real (with source) and which are invented.
 
 A rule with no named test is a review item.

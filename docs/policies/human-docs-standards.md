@@ -63,7 +63,7 @@ Guide pages are Markdown; use these Material blocks so a reader scans before rea
 
 ### Changing presentation
 
-- Before restyling guide pages or changing this standard's presentation rules, prototype the change on a copy of `docs/guide/` (outside the repo), build it, and show the owner a rendered screenshot of the prototype next to the current page.
+- Before restyling the guide template or changing this standard's presentation rules, prototype the change on a copy of `docs/guide/` (outside the repo), build it, and show the owner a rendered screenshot of the prototype next to the current page; adding or editing a page needs the build only (`ui-verification` skill).
 - Settle the presentation rule here in its own small PR before rewriting pages, so every rewritten page follows one style.
 
 ## Verification & publishing
