@@ -395,6 +395,55 @@ test('live:cost renders KPI strip, burn chart with running day hollow/dashed, CL
   }
 });
 
+test('live:cost renders Cost per task, by role panel with item rows, unassigned row, Helps you, and excludes dispatcher-only items', () => {
+  const now = Date.parse('2026-12-07T15:30:00.000Z');
+  try {
+    setDashRoute('live', 'cost');
+    setLiveCostData({
+      now,
+      rows: [
+        {
+          session: 's1',
+          cli: 'claude',
+          role: 'lead',
+          item: 'lbf-201',
+          model: 'claude-sonnet-4-5',
+          tokens: { in: 100, out: 50, cacheRead: 0, cacheWrite: 0, total: 150 },
+          usd: 1.2,
+          startedMs: now - 60000,
+          updatedMs: now - 1000,
+          running: false,
+        },
+        {
+          session: 's2',
+          cli: 'claude',
+          role: 'dispatcher',
+          item: 'lbf-202-disp-only',
+          model: 'claude-sonnet-4-5',
+          tokens: { in: 100, out: 50, cacheRead: 0, cacheWrite: 0, total: 150 },
+          usd: 2.5,
+          startedMs: now - 60000,
+          updatedMs: now - 1000,
+          running: false,
+        },
+      ],
+    }, 'today');
+    dash();
+
+    const grid = byId.get('r').children[0].querySelector('.mon-grid');
+    const panelStart = grid.innerHTML.indexOf('id="p-live-cost-per-task"');
+    assert.ok(panelStart >= 0, 'expected #p-live-cost-per-task panel');
+    const panelHtml = grid.innerHTML.slice(panelStart, grid.innerHTML.indexOf('</section>', panelStart));
+    assert.match(panelHtml, /Cost per task, by role/);
+    assert.match(panelHtml, /Helps you:/);
+    assert.match(panelHtml, /lbf-201/);
+    assert.match(panelHtml, /unassigned/);
+    assert.doesNotMatch(panelHtml, /lbf-202-disp-only/);
+  } finally {
+    resetLiveCostData();
+  }
+});
+
 test('audit/rules screen fetches measure results, renders KPI + stacked chart without needs G11, and switches CLI filter', async () => {
   const calls = /** @type {string[]} */ ([]);
   const origApi = ui.api;

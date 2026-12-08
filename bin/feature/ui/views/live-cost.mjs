@@ -2,7 +2,7 @@
 import { esc } from '../core/api.mjs';
 import { ui } from '../core/state.mjs';
 import { aggregateLiveCost } from '../core/dashboard.mjs';
-import { kpiStrip, panel, barChart, detailTable, seriesTable, cliLegend, CLIS, cliC, F } from '../core/charts.mjs';
+import { kpiStrip, panel, barChart, hbars, scrollBox, detailTable, seriesTable, cliLegend, roleLegend, CLIS, cliC, roleC, F } from '../core/charts.mjs';
 import { vsPreviousLabel, registerScreen } from '../core/dashboard-shell.mjs';
 
 /** @typedef {import('../core/dashboard.mjs').LiveCostRow} LiveCostRow */
@@ -148,6 +148,29 @@ function renderLiveCost({ state, drawQueue }) {
     ],
   }, queue, { lens: state.lens });
 
+  const TASK_ROLES = /** @type {const} */ (['lead', 'implementer', 'reviewer', 'other']);
+  const taskPanel = panel({
+    id: 'live-cost-per-task',
+    t: 'Cost per task, by role',
+    span: 12,
+    tools: unitSeg,
+    help: 'see which task costs money and whether it goes to lead, implementer or reviewer; the dispatcher is excluded; unassigned is shown so no spend is hidden. Grain: Rollup by window.',
+    leg: roleLegend(TASK_ROLES),
+    html: scrollBox(
+      [['Item', 'width:180px;flex:none'], ['Cost by role', 'flex:1'], [unit === 'usd' ? 'USD' : 'Tokens', 'width:70px;text-align:right']],
+      hbars(agg.costPerTask.map((t) => ({
+        l: t.item,
+        v: t.total,
+        segs: TASK_ROLES.map((r) => ({ name: r, v: t.byRole[r], c: roleC(r) })),
+        tip: `${t.item}: ${fmtVal(t.total)} (${TASK_ROLES.map((r) => `${r} ${fmtVal(t.byRole[r])}`).join(', ')})`,
+      })), { f: fmtVal, lw: 180, vw: 70, mono: true }),
+    ),
+    table: () => [
+      ['Item', 'Lead', 'Implementer', 'Reviewer', 'Other', 'Total'],
+      ...agg.costPerTask.map((t) => [t.item, ...TASK_ROLES.map((r) => fmtVal(t.byRole[r])), fmtVal(t.total)]),
+    ],
+  }, queue, { lens: state.lens });
+
   const irTable = detailTable(
     `Item × role breakdown (${agg.itemRoleRows.length})`,
     [
@@ -165,7 +188,7 @@ function renderLiveCost({ state, drawQueue }) {
   );
 
   const say = `${agg.runningCount} running · ${F.usd(agg.totalUsd)} (${F.tok(agg.totalTokens)} tokens) in ${winLabel}`;
-  return { say, html: kpis + burnPanel + cliPanel + irTable };
+  return { say, html: kpis + burnPanel + cliPanel + taskPanel + irTable };
 }
 
 registerScreen('live', 'cost', renderLiveCost);

@@ -145,6 +145,8 @@ export function aggregateLiveCost(data, win, unit) {
   };
   /** @type {Map<string, { item: string, role: string, clis: Set<string>, sessions: number, tokens: number, usd: number | null, running: boolean }>} */
   const byItemRole = new Map();
+  /** @type {Map<string, { item: string, total: number, byRole: { lead: number, implementer: number, reviewer: number, other: number } }>} */
+  const byTask = new Map();
 
   for (const r of rows) {
     const tok = r.tokens?.total ?? 0;
@@ -179,6 +181,19 @@ export function aggregateLiveCost(data, win, unit) {
     if (r.usd != null) ir.usd = (ir.usd ?? 0) + r.usd;
     if (r.running) ir.running = true;
     byItemRole.set(irKey, ir);
+
+    if (role !== 'dispatcher') {
+      const val = unit === 'usd' ? (r.usd ?? 0) : tok;
+      const task = byTask.get(item) || {
+        item,
+        total: 0,
+        byRole: { lead: 0, implementer: 0, reviewer: 0, other: 0 },
+      };
+      const bucket = role === 'lead' || role === 'implementer' || role === 'reviewer' ? role : 'other';
+      task.byRole[bucket] += val;
+      task.total += val;
+      byTask.set(item, task);
+    }
   }
 
   const activeHours = runningCount > 0 && minRunningStart < Infinity
@@ -234,6 +249,17 @@ export function aggregateLiveCost(data, win, unit) {
     (a, b) => Number(b.running) - Number(a.running) || (b.usd ?? -1) - (a.usd ?? -1) || b.tokens - a.tokens || a.item.localeCompare(b.item),
   );
 
+  if (!byTask.has('unassigned')) {
+    byTask.set('unassigned', {
+      item: 'unassigned',
+      total: 0,
+      byRole: { lead: 0, implementer: 0, reviewer: 0, other: 0 },
+    });
+  }
+  const costPerTask = [...byTask.values()]
+    .filter((t) => t.item === 'unassigned' || t.total > 0)
+    .sort((a, b) => (a.item === 'unassigned' ? 1 : 0) - (b.item === 'unassigned' ? 1 : 0) || b.total - a.total || a.item.localeCompare(b.item));
+
   return {
     totalUsd: hasUsd ? knownUsd : null,
     totalTokens,
@@ -245,6 +271,7 @@ export function aggregateLiveCost(data, win, unit) {
     byCli,
     series: { labels, values, run },
     itemRoleRows,
+    costPerTask,
   };
 }
 
