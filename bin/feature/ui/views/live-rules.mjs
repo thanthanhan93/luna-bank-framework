@@ -104,6 +104,36 @@ function drawGuards(w, guardRows) {
   return `${s}</svg>`;
 }
 
+/**
+ * @param {ReturnType<typeof shapeLiveRules>['graphify']} graphify
+ * @param {boolean} failed
+ */
+function graphifyPanelHtml(graphify, failed) {
+  if (failed) return '<div class="row"><span class="mute">Graphify use could not be read.</span></div>';
+  if (!graphify.rows.length) return '<div class="row"><span class="mute">No graphify or graph-node search commands in this window.</span></div>';
+  const rowsHtml = graphify.rows.map((r) => {
+    const tot = r.graphify + r.grep;
+    const gPct = tot > 0 ? (r.graphify / tot) * 100 : 0;
+    const rPct = tot > 0 ? (r.grep / tot) * 100 : 0;
+    const gBar = r.graphify > 0
+      ? `<i style="width:${gPct.toFixed(2)}%;background:var(--seq-3)" data-tip="${esc(`${r.role}: ${F.n(r.graphify)} graphify`)}"></i>`
+      : '';
+    const rBar = r.grep > 0
+      ? `<i style="width:${rPct.toFixed(2)}%;background:var(--ek5)" data-tip="${esc(`${r.role}: ${F.n(r.grep)} grep`)}"></i>`
+      : '';
+    return `<div class="row">`
+      + `<span style="width:130px;flex:none" class="grow"><i class="cliDot" style="background:${roleC(r.role)};margin-right:6px"></i>${esc(r.role)}</span>`
+      + `<span style="flex:1;height:10px;display:flex;background:var(--grid);border-radius:4px;overflow:hidden;gap:1px">${gBar}${rBar}</span>`
+      + `<span style="width:90px;text-align:right;font-variant-numeric:tabular-nums">${F.n(r.graphify)} / ${F.n(r.grep)}</span>`
+      + `</div>`;
+  }).join('');
+  return scrollBox([
+    ['role', 'width:130px;flex:none'],
+    ['graphify vs grep', 'flex:1'],
+    ['counts', 'width:90px;text-align:right'],
+  ], rowsHtml, 300);
+}
+
 /** @type {import('../core/dashboard-shell.mjs').ScreenRenderer} */
 function renderLiveRules({ state, drawQueue }) {
   const queue = /** @type {PanelSpec[]} */ (drawQueue);
@@ -125,6 +155,8 @@ function renderLiveRules({ state, drawQueue }) {
   const shaped = shapeLiveRules(liveRulesState.data);
   const vs = vsPreviousLabel(state);
   const k = shaped.kpis;
+  const g = shaped.graphify;
+  const graphifyFailed = liveRulesState.data != null && liveRulesState.data.graphify === null;
   const kpis = kpiStrip([
     { l: 'Invariant violations', cur: k.violations, prev: k.prevViolations, good: 'down', f: F.n },
     { l: 'Merge without approval', cur: k.mergeWithoutApproval, prev: k.prevMergeWithoutApproval, good: 'down', f: F.n, sub: 'D11 + L9' },
@@ -132,6 +164,15 @@ function renderLiveRules({ state, drawQueue }) {
     { l: 'Guard injects', cur: k.injects, prev: k.prevInjects, good: 'flat', f: F.n },
     { l: 'Guard errors', cur: k.guardErrors, prev: k.prevGuardErrors, good: 'down', f: F.n },
     { l: 'Guards never firing', cur: k.neverFiring, prev: k.prevNeverFiring, good: 'down', f: F.n },
+    { l: 'Graphify share', cur: g.kpis.graphifyShare, prev: g.kpis.prevGraphifyShare, good: 'up', f: F.pct },
+    {
+      l: 'Blocked then used',
+      cur: g.kpis.blockedUsed,
+      prev: g.kpis.prevBlockedUsed,
+      good: 'up',
+      f: F.pct,
+      sub: g.kpis.total > 0 ? `${F.n(g.kpis.followed)} of ${F.n(g.kpis.total)} blocks` : undefined,
+    },
   ], vs);
 
   const invTable = [['id', 'role', 'meaning', 'violations']];
@@ -180,6 +221,20 @@ function renderLiveRules({ state, drawQueue }) {
     ])],
   }, queue, { lens: state.lens });
 
+  const skippedNote = g.skippedOpencode > 0 ? ` (${F.n(g.skippedOpencode)} skipped)` : '';
+  const graphifyPanel = panel({
+    id: 'l-graphify',
+    t: 'Graphify use by role',
+    span: 12,
+    help: `Helps you: see whether lead, implementer and reviewer run graphify affected / explain / path before they grep a code name, and whether a guard block makes them use it. Grain: Rollup by window. Counts come from session transcripts by script, no LLM judge; opencode sessions are not read${skippedNote}.`,
+    tools: '<span class="mute">Grain: Rollup by window</span>',
+    leg: legend([['graphify', 'var(--seq-3)'], ['grep on graph-node names', 'var(--ek5)']]),
+    html: graphifyPanelHtml(g, graphifyFailed),
+    table: [['role', 'graphify', 'grep', 'share'], ...g.rows.map((r) => [
+      r.role, r.graphify, r.grep, r.share == null ? '–' : F.pct(r.share),
+    ])],
+  }, queue, { lens: state.lens });
+
   const findBars = shaped.findingCounts.map((f) => ({
     l: f.label,
     v: f.count,
@@ -203,7 +258,7 @@ function renderLiveRules({ state, drawQueue }) {
 
   return {
     say: liveRulesState.error || shaped.say,
-    html: kpis + invPanel + feedPanel + guardsPanel + findPanel,
+    html: kpis + invPanel + feedPanel + guardsPanel + graphifyPanel + findPanel,
   };
 }
 

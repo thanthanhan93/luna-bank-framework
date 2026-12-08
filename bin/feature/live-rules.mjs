@@ -8,19 +8,11 @@ import { BANK } from '../infra/roots.mjs';
 import { mapRoleSessions } from './audit/role-sessions.mjs';
 import { normalizeSession } from './audit/role-normalize.mjs';
 import { checkRoleSession } from './audit/role-invariants.mjs';
+import { readGraphifyUse, rulesWindowBounds } from './live-graphify-use.mjs';
 
-const DAY_MS = 86_400_000;
+export { rulesWindowBounds };
+
 const VALID_FINDING_KINDS = new Set(/** @type {readonly string[]} */ (FINDING_KINDS));
-
-/** @param {string} win @param {number} now */
-export function rulesWindowBounds(win, now) {
-  const days = win === '1m' ? 30 : win === '2w' ? 14 : win === '7d' ? 7 : 1;
-  const d = new Date(now);
-  d.setHours(0, 0, 0, 0);
-  const curStart = d.getTime() - (days - 1) * DAY_MS;
-  const prevStart = curStart - days * DAY_MS;
-  return { curStart, prevStart, days };
-}
 
 /**
  * @param {{ transcriptPath: string | null, cli: string }} entry
@@ -236,9 +228,17 @@ export function readLiveRules({
     }
   }
 
+  let graphify = null;
+  try {
+    graphify = readGraphifyUse({ bank, win: normWin, now });
+  } catch (err) {
+    console.error(`live-rules: graphify-use failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
   return {
     win: normWin,
     now,
+    graphify,
     invariants: {
       sessionsChecked,
       byInv: violationsByInv,

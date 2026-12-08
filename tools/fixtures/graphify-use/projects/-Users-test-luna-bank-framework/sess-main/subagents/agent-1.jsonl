@@ -1,0 +1,4 @@
+{"type":"assistant","timestamp":"2026-12-08T10:01:00Z","cwd":"/repo","message":{"content":[{"type":"tool_use","id":"s1","name":"Bash","input":{"command":"graphify affected \"matchCommand\""}}]}}
+{"type":"user","timestamp":"2026-12-08T10:01:01Z","cwd":"/repo","message":{"content":[{"type":"tool_result","tool_use_id":"s1","is_error":false,"content":"ok"}]}}
+{"type":"assistant","timestamp":"2026-12-08T10:01:02Z","cwd":"/repo","message":{"content":[{"type":"tool_use","id":"s2","name":"Bash","input":{"command":"rg 'dispatch\\(' src/"}}]}}
+{"type":"user","timestamp":"2026-12-08T10:01:03Z","cwd":"/repo","message":{"content":[{"type":"tool_result","tool_use_id":"s2","is_error":false,"content":"src/engine.mjs:4"}]}}

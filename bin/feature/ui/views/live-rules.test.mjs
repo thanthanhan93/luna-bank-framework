@@ -127,3 +127,59 @@ test('live rules screen fetches /api/live-rules when window changes', async () =
   assert.deepEqual(calls, ['/api/live-rules?win=7d']);
   assert.equal(refreshed, true);
 });
+
+test('live rules screen renders graphify use panel, KPIs, empty state, and collector error state', () => {
+  const basePayload = {
+    win: /** @type {const} */ ('today'),
+    now: Date.now(),
+    invariants: { sessionsChecked: {}, byInv: {}, total: 0, prevTotal: 0, mergeWithoutApproval: 0, prevMergeWithoutApproval: 0, violations: [] },
+    guards: { rows: [], errors: 0, prev: { blocks: 0, injects: 0, errors: 0, neverFiring: 0 } },
+    findings: { total: 0, reviews: 0, prevTotal: 0, prevReviews: 0, byKind: {} },
+  };
+
+  resetLiveRulesData();
+  setLiveRulesData({
+    ...basePayload,
+    graphify: {
+      roles: [
+        { role: 'lead', graphify: 12, grep: 8 },
+        { role: 'implementer', graphify: 7, grep: 13 },
+      ],
+      total: { graphify: 19, grep: 21 },
+      blocks: { total: 21, followed: 13 },
+      prev: { graphify: 5, grep: 15, blocks: 10, followed: 4 },
+      skipped: { opencode: 2 },
+    },
+  }, 'today');
+
+  const screen = getScreen('live', 'rules');
+  assert.ok(screen);
+  const out = screen({ state: liveState(), drawQueue: [] });
+  assert.match(out.html, /id="p-l-graphify"/);
+  assert.match(out.html, /Graphify use by role/);
+  assert.match(out.html, /Graphify share/);
+  assert.match(out.html, /Blocked then used/);
+  assert.match(out.html, /13 of 21 blocks/);
+  assert.match(out.html, /12 \/ 8/);
+  assert.match(out.html, /7 \/ 13/);
+  assert.match(out.html, /2 skipped/);
+
+  resetLiveRulesData();
+  setLiveRulesData({
+    ...basePayload,
+    graphify: {
+      roles: [],
+      total: { graphify: 0, grep: 0 },
+      blocks: { total: 0, followed: 0 },
+      prev: { graphify: 0, grep: 0, blocks: 0, followed: 0 },
+      skipped: { opencode: 0 },
+    },
+  }, 'today');
+  const emptyOut = screen({ state: liveState(), drawQueue: [] });
+  assert.match(emptyOut.html, /No graphify or graph-node search commands in this window\./);
+
+  resetLiveRulesData();
+  setLiveRulesData({ ...basePayload, graphify: null }, 'today');
+  const errOut = screen({ state: liveState(), drawQueue: [] });
+  assert.match(errOut.html, /Graphify use could not be read\./);
+});

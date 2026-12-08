@@ -1,0 +1,14 @@
+{"type":"assistant","timestamp":"2026-12-08T10:00:00Z","cwd":"/repo","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"rg matchCommand src/"}}]}}
+{"type":"user","timestamp":"2026-12-08T10:00:01Z","cwd":"/repo","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"PreToolUse:Bash hook error: graphify-search-nudge: Blocked once: \"matchCommand\" is a graph node. Run graphify affected \"matchCommand\" (or explain/path), then search again (docs/policies/graphify.md)"}]}}
+{"type":"assistant","timestamp":"2026-12-08T10:00:02Z","cwd":"/repo","message":{"content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"graphify affected \"matchCommand\""}}]}}
+{"type":"user","timestamp":"2026-12-08T10:00:03Z","cwd":"/repo","message":{"content":[{"type":"tool_result","tool_use_id":"t2","is_error":false,"content":"Affected nodes for matchCommand()"}]}}
+{"type":"assistant","timestamp":"2026-12-08T10:00:04Z","cwd":"/repo","message":{"content":[{"type":"tool_use","id":"t3","name":"Bash","input":{"command":"rg 'dispatch\\(' src/"}}]}}
+{"type":"user","timestamp":"2026-12-08T10:00:05Z","cwd":"/repo","message":{"content":[{"type":"tool_result","tool_use_id":"t3","is_error":true,"content":"PreToolUse:Bash hook error: graphify-search-nudge: Blocked once: \"dispatch\" is a graph node. Run graphify affected \"dispatch\" (or explain/path), then search again (docs/policies/graphify.md)"}]}}
+{"type":"assistant","timestamp":"2026-12-08T10:00:06Z","cwd":"/repo","message":{"content":[{"type":"tool_use","id":"t4","name":"Bash","input":{"command":"graphify explain src/engine.mjs::parse_tokens"}}]}}
+{"type":"user","timestamp":"2026-12-08T10:00:07Z","cwd":"/repo","message":{"content":[{"type":"tool_result","tool_use_id":"t4","is_error":false,"content":"parse_tokens"}]}}
+{"type":"assistant","timestamp":"2026-12-08T10:00:08Z","cwd":"/repo","message":{"content":[{"type":"tool_use","id":"t5","name":"Bash","input":{"command":"rg someNonNode src/"}}]}}
+{"type":"user","timestamp":"2026-12-08T10:00:09Z","cwd":"/repo","message":{"content":[{"type":"tool_result","tool_use_id":"t5","is_error":false,"content":""}]}}
+{"type":"assistant","timestamp":"2026-12-08T10:00:10Z","cwd":"/repo","message":{"content":[{"type":"tool_use","id":"t6","name":"Grep","input":{"pattern":"parse_tokens","path":"lib"}}]}}
+{"type":"user","timestamp":"2026-12-08T10:00:11Z","cwd":"/repo","message":{"content":[{"type":"tool_result","tool_use_id":"t6","is_error":false,"content":"lib/parser.py:1"}]}}
+{"type":"assistant","timestamp":"2026-12-08T10:00:12Z","cwd":"/repo","message":{"content":[{"type":"tool_use","id":"t7","name":"Bash","input":{"command":"git log | grep matchCommand"}}]}}
+{"type":"user","timestamp":"2026-12-08T10:00:13Z","cwd":"/repo","message":{"content":[{"type":"tool_result","tool_use_id":"t7","is_error":false,"content":""}]}}

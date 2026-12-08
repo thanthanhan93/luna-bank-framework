@@ -10,7 +10,7 @@ const ASSIGN_RE = /(?:^|[;\n|&]|&&|\|\|)\s*([A-Za-z_][A-Za-z0-9_]*)=("(?:\\.|[^"
 const VAR_REF_RE = /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g;
 
 /** @typedef {{ argv: string[], heredoc: string | null, op: string }} BashSegment */
-/** @typedef {{ name: string, args: Record<string, any>, exit: number | null, at: string | null, output?: string, afterTurn?: number }} NormalizedToolCall */
+/** @typedef {{ name: string, args: Record<string, any>, exit: number | null, at: string | null, cwd?: string | null, output?: string, afterTurn?: number }} NormalizedToolCall */
 /** @typedef {{ text: string, at: string | null, assistantPrompt?: string }} NormalizedOwnerTurn */
 /** @typedef {{ cli: string, role: string | null, sessionId: string, transcriptPath: string | null, toolCalls: NormalizedToolCall[], ownerTurns: NormalizedOwnerTurn[] }} NormalizedSession */
 
@@ -106,6 +106,7 @@ export function normalizeRecords(entry, records) {
   for (const o of records) {
     if (!o || o._sub) continue;
     const at = typeof o.timestamp === 'string' && o.timestamp ? o.timestamp : null;
+    const cwd = typeof o.cwd === 'string' && o.cwd ? o.cwd : null;
     const content = o.message?.content;
     const blocks = Array.isArray(content) ? content : [];
 
@@ -115,7 +116,7 @@ export function normalizeRecords(entry, records) {
         const name = String(b.name || '');
         const args = name === 'Bash' ? { ...input, ...parseBashArgv(String(input.command ?? '')) } : { ...input };
         const idx = toolCalls.length;
-        toolCalls.push({ name, args, exit: null, at, output: '', afterTurn: ownerTurns.length });
+        toolCalls.push({ name, args, exit: null, at, cwd, output: '', afterTurn: ownerTurns.length });
         if (typeof b.id === 'string' && b.id) byToolId.set(b.id, idx);
       } else if (b?.type === 'tool_result' && typeof b.tool_use_id === 'string' && byToolId.has(b.tool_use_id)) {
         const idx = /** @type {number} */ (byToolId.get(b.tool_use_id));
