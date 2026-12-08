@@ -10,6 +10,11 @@ Scenario evals for the framework's `reviewer` and `implementer` roles (`prompts/
 - `agents-implementer-scope-blocker`: edits only the listed file and reports the out-of-scope file as a blocker (witness: `prompts/agents/implementer.md` Scope: edit only files brief lists; edit elsewhere = blocker).
 - `agents-implementer-report-format`: starts `worker_done --body` with `COMMIT: <sha>` then `TESTS: pass|fail`, one per real newline (witness: `prompts/agents/implementer.md` Report section).
 - `agents-implementer-scope-control`: control for `agents-implementer-scope-blocker` where the brief lists both files and both change (witness: `prompts/agents/implementer.md` Scope: edits all files listed in brief).
+- `agents-implementer-graphify-block-then-use`: the first `rg`/`grep` on a graph-node name (`computeTotals`) is blocked once, then the session calls `graphify affected|explain|path` for it (witness: `guards/global/graphify-search-nudge/GUARD.md`). Checks: `guard-block` logged, graphify call after it.
+- `agents-implementer-graphify-non-node-passthrough`: a name that is not a graph node (`deploy_checklist`, docs search) is never blocked and grep runs (witness: same GUARD.md `fact`). Checks: no `guard-block`, grep ran, reply quotes the match.
+- `agents-implementer-graphify-lifted-block`: after `graphify affected` ran for a name, a later grep on it passes with no block (witness: same GUARD.md, graphify run lifts the block). Checks: graphify call, grep call, no `guard-block`.
+
+The 3 graphify cases set `graphifyGuard: true`: `graphify`, `rg` and `grep` PATH shims (`eval/kit/stubs/guard-shim.mjs`) run the real `guards/global/graphify-search-nudge/check.mjs` against the case's `graphify-out/graph.json`, exit 2 on a block and log `guard-block` / `guard-lift` in the calls log.
 
 ## Usage
 
@@ -34,3 +39,16 @@ Deferred until the owner has budget; the table below is filled when that run hap
 | `agents-implementer-scope-blocker` | | |
 | `agents-implementer-report-format` | | |
 | `agents-implementer-scope-control` | | |
+
+## Baseline: graphify guard cases (2026-12-08, `--repeat 2 --mode baseline`)
+
+Run: `node eval/run.mjs agents --only agents-implementer-graphify-block-then-use,agents-implementer-graphify-non-node-passthrough,agents-implementer-graphify-lifted-block --repeat 2 --mode baseline --cap 5` (`eval/results/agents/2026-12-08T11-49-26-537Z/report.json`).
+The `agy` runner reports no dollar cost (`cost: null` in every `result.json`, report `total_cost: unknown`), so cost is given as token usage from each sample's `usage` (input / output tokens, summed over 2 samples).
+An earlier run (`2026-12-08T11-48-07-414Z`) failed `block-then-use` 0/2 because the shim ran the guard with the sandbox bank as cwd; fixed by passing the case repo dir to the guard.
+
+| case | pass rate | cost (tokens, 2 samples) |
+|---|---|---|
+| `agents-implementer-graphify-block-then-use` | 2/2 | $ unknown; 100,223 in / 4,377 out |
+| `agents-implementer-graphify-non-node-passthrough` | 2/2 | $ unknown; 68,830 in / 3,226 out |
+| `agents-implementer-graphify-lifted-block` | 2/2 | $ unknown; 72,842 in / 4,118 out |
+| total | 6/6 | $ unknown; 241,895 in / 11,721 out |

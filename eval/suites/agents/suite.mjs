@@ -11,6 +11,8 @@ export const cli = 'agy';
 export const owns = [
   'prompts/agents/reviewer.md',
   'prompts/agents/implementer.md',
+  'guards/global/graphify-search-nudge/**',
+  'eval/kit/stubs/guard-shim.mjs',
 ];
 export const cases = (await loadScenarioCases(dir)).map((c) => ({
   id: c.id,
