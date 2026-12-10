@@ -69,6 +69,18 @@ const BRANCH_REUSE_MS = 30_000;
 const projectByDir = new Map();
 /** @type {Map<string, { branch: string, at: number }>} */
 const branchByDir = new Map();
+/** @type {Map<string, { dir: string, at: number }>} */
+const resolvedByCwd = new Map();
+
+// A missing cwd costs one git probe per ancestor, and the answer changes only when a directory appears or goes, so it is reused for BRANCH_REUSE_MS at most.
+/** @param {string} cwd */
+const resolveDirOf = (cwd) => {
+  const hit = resolvedByCwd.get(cwd);
+  if (hit && Date.now() - hit.at < BRANCH_REUSE_MS) return hit.dir;
+  const dir = resolveDir(cwd);
+  resolvedByCwd.set(cwd, { dir, at: Date.now() });
+  return dir;
+};
 
 // A directory's repository is fixed while it exists, and callers pass only a directory resolveDir just found present, so the answer lives for the process.
 /** @param {string} dir */
@@ -88,15 +100,19 @@ const branchOf = (dir) => {
   return br;
 };
 
+/** @type {Map<string, { skip: boolean, at: number }>} */
+const tmpByDir = new Map();
+
+// Whether a directory sits under the temp root follows its real path, so the answer is reused for BRANCH_REUSE_MS at most.
 /** @param {string} bank */
 const tmpSkipper = (bank) => {
   const bankUnderTmp = underTmp(bank);
-  /** @type {Map<string, boolean>} */
-  const byDir = new Map();
   return (/** @type {string} */ cwd) => {
     if (bankUnderTmp) return false;
-    let skip = byDir.get(cwd);
-    if (skip === undefined) { skip = underTmp(cwd); byDir.set(cwd, skip); }
+    const hit = tmpByDir.get(cwd);
+    if (hit && Date.now() - hit.at < BRANCH_REUSE_MS) return hit.skip;
+    const skip = underTmp(cwd);
+    tmpByDir.set(cwd, { skip, at: Date.now() });
     return skip;
   };
 };
@@ -185,6 +201,10 @@ function resolveRole(sid, roleMap) {
   return roleMap.get(sid) || roleMap.get(`structworker_${sid}`) || UNASSIGNED;
 }
 
+/** @type {Map<string, { item: string, at: number }>} */
+const itemByCwd = new Map();
+
+// The item a cwd maps to is read from claim and item files, so it is reused for BRANCH_REUSE_MS at most, as the branch it depends on is.
 /**
  * @param {string} cwd
  * @param {string} bank
@@ -194,8 +214,23 @@ function resolveRole(sid, roleMap) {
 function resolveItem(cwd, bank, cache) {
   if (!cwd) return UNASSIGNED;
   if (cache.has(cwd)) return cache.get(cwd) || UNASSIGNED;
+  const key = `${bank}\0${cwd}`;
+  const hit = itemByCwd.get(key);
+  if (hit && Date.now() - hit.at < BRANCH_REUSE_MS) { cache.set(cwd, hit.item); return hit.item; }
+  const item = resolveItemUncached(cwd, bank);
+  itemByCwd.set(key, { item, at: Date.now() });
+  cache.set(cwd, item);
+  return item;
+}
+
+/**
+ * @param {string} cwd
+ * @param {string} bank
+ * @returns {string}
+ */
+function resolveItemUncached(cwd, bank) {
   let item = '';
-  const dir = resolveDir(cwd);
+  const dir = resolveDirOf(cwd);
   const wtName = worktreeBranch(cwd);
   const liveDir = dir && worktreeBranch(dir) === wtName ? dir : '';
   let proj = '';
@@ -207,16 +242,14 @@ function resolveItem(cwd, bank, cache) {
   }
   if (!item && wtName) {
     const prefix = cwd.slice(0, cwd.indexOf('/.worktrees/'));
-    const baseDir = proj ? '' : resolveDir(prefix);
+    const baseDir = proj ? '' : resolveDirOf(prefix);
     const wtProj = proj || (baseDir && projectOf(baseDir)) || basename(prefix);
     if (wtProj) item = itemForName(wtProj, wtName, bank);
   }
   if (!item && liveDir && proj && br && !IGNORED_BRANCHES.has(br)) {
     item = itemForName(proj, br, bank);
   }
-  const result = item || UNASSIGNED;
-  cache.set(cwd, result);
-  return result;
+  return item || UNASSIGNED;
 }
 
 /**

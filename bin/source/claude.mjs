@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, existsSync, statSync, openSync, readSync, cl
 import { homedir } from 'node:os';
 import { join, dirname, basename } from 'node:path';
 import { cfg } from '../infra/config.mjs';
+import { memoByStat } from '../infra/fs.mjs';
 
 const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
 const jsonl = f => load2(f).split('\n').flatMap((l, i) => { try { return [{ ...JSON.parse(l), _l: i + 1 }]; } catch { return []; } });
@@ -113,6 +114,18 @@ function chunkLines(f, from, size) {
 
 export const claudeProjectsDir = () => join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'projects');
 
+/** @type {Map<string, { key: string, value: { sid: string | undefined, cwd: string | undefined, lastRecordTs: number } }>} */
+const transcriptInfoCache = new Map();
+
+/** @param {string} p @param {number} size */
+function transcriptInfo(p, size) {
+  const head = chunkLines(p, 0, size);
+  const sid = head.find(o => typeof o.sessionId === 'string')?.sessionId;
+  const cwd = head.find(o => typeof o.cwd === 'string')?.cwd;
+  const last = (/** @type {Array<{ timestamp?: string, [k: string]: unknown }> & { findLast(pred: (o: { timestamp?: string, [k: string]: unknown }) => boolean): { timestamp?: string, [k: string]: unknown } | undefined }} */ (chunkLines(p, size - CHUNK, size))).findLast(o => typeof o.timestamp === 'string');
+  return { sid, cwd, lastRecordTs: last ? (Date.parse(last.timestamp) || 0) : 0 };
+}
+
 export function recentTranscripts(sinceMs, root = claudeProjectsDir()) {
   const out = [];
   try {
@@ -123,11 +136,8 @@ export function recentTranscripts(sinceMs, root = claudeProjectsDir()) {
         try {
           const p = join(root, dir, f), st = statSync(p);
           if (!st.isFile() || st.mtimeMs < sinceMs) continue;
-          const head = chunkLines(p, 0, st.size);
-          const sid = head.find(o => typeof o.sessionId === 'string')?.sessionId;
-          const cwd = head.find(o => typeof o.cwd === 'string')?.cwd;
-          const last = (/** @type {Array<{ timestamp?: string, [k: string]: unknown }> & { findLast(pred: (o: { timestamp?: string, [k: string]: unknown }) => boolean): { timestamp?: string, [k: string]: unknown } | undefined }} */ (chunkLines(p, st.size - CHUNK, st.size))).findLast(o => typeof o.timestamp === 'string');
-          out.push({ session_id: sid ?? f.replace(/\.jsonl$/, ''), transcript_path: p, cwd: cwd ?? '', mtimeMs: st.mtimeMs, lastRecordTs: last ? (Date.parse(last.timestamp) || 0) : 0 });
+          const { sid, cwd, lastRecordTs } = memoByStat(transcriptInfoCache, p, [p], () => transcriptInfo(p, st.size), cfg('serve.stat_memo_small_max_count'));
+          out.push({ session_id: sid ?? f.replace(/\.jsonl$/, ''), transcript_path: p, cwd: cwd ?? '', mtimeMs: st.mtimeMs, lastRecordTs });
         } catch {}
       }
     }
