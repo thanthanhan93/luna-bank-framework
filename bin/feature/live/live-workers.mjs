@@ -10,9 +10,9 @@ import { readLiveContextFill } from './live-context-fill.mjs';
 /**
  * Read ledger dispatches, paired unit:done timestamps, Orca cached states, last-sign summaries, and child-session context fill across all projects.
  *
- * @param {{ bank?: string, win?: string, now?: number, claudeRoot?: string, opencodeDb?: string, agyDir?: string }} [opts]
+ * @param {{ bank?: string, win?: string, now?: number, contextFill?: boolean, claudeRoot?: string, opencodeDb?: string, agyDir?: string }} [opts]
  */
-export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now(), claudeRoot, opencodeDb, agyDir } = {}) {
+export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now(), contextFill = true, claudeRoot, opencodeDb, agyDir } = {}) {
   const projs = projectList(bank);
   const idleMs = cfg('windows.session_idle_ms');
   const errorCache = readErrorCache(bank);
@@ -78,10 +78,10 @@ export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now(), 
     }
   }
 
-  const childSessions = [...new Set(dispatches.map((d) => d.childSession).filter(Boolean))];
-  const contextFill = childSessions.length
+  const childSessions = contextFill ? [...new Set(dispatches.map((d) => d.childSession).filter(Boolean))] : [];
+  const contextFillRows = childSessions.length
     ? readLiveContextFill({ sessions: childSessions, claudeRoot, opencodeDb, agyDir })
     : [];
 
-  return { win, now, idleMs, dispatches, contextFill };
+  return { win, now, idleMs, dispatches, contextFill: contextFillRows };
 }

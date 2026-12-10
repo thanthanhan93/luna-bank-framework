@@ -346,3 +346,40 @@ test('appendSignal: accepts valid cli and string event, rejects invalid cli', ()
   assert.equal(recs.length, 3);
   assert.deepEqual(recs.map(r => [r.cli, r.event]), [['claude', 'before-tool'], ['opencode', 'prompt-submit'], ['agy', 'after-tool']]);
 });
+
+test('readSignals: kinds pre-filters lines without counting skipped malformed lines and keeps exact kind matches', () => {
+  const bank = tmp();
+  const linesText = [
+    JSON.stringify({ ts: '2026-11-02T00:00:00.000Z', guard: 'g1', version: '1', kind: 'run', detail: 'not an error' }),
+    JSON.stringify({ ts: '2026-11-02T00:00:01.000Z', guard: 'g2', version: '1', kind: 'fire', effect: 'block' }),
+    '{broken json without target token',
+    JSON.stringify({ ts: '2026-11-02T00:00:02.000Z', guard: 'g3', version: '1', kind: 'error', detail: 'boom' }),
+    JSON.stringify({ ts: '2026-11-02T00:00:03.000Z', guard: 'g4', version: '1', kind: 'latency', ms: 12 }),
+  ].join('\n') + '\n';
+  put(bank, 'p', '2026-11-02-s1.jsonl', linesText);
+
+  const msgs = /** @type {string[]} */ ([]);
+  const onlyErrors = readSignals(bank, { kinds: ['error'], warn: m => msgs.push(m) });
+  assert.deepEqual(onlyErrors.map(r => [r.guard, r.kind]), [['g3', 'error']]);
+  assert.deepEqual(msgs, []);
+
+  const all = readSignals(bank, { warn: m => msgs.push(m) });
+  assert.deepEqual(all.map(r => r.guard), ['g1', 'g2', 'g3', 'g4']);
+  assert.equal(msgs.length, 1);
+});
+
+test('readSignals: sinceDate skips earlier dated files without reading them', () => {
+  const bank = tmp();
+  put(bank, 'p', '2026-10-01-old.jsonl', '{malformed old line\n' + JSON.stringify({ ts: '2026-10-01T00:00:00.000Z', guard: 'g-old', version: '1', kind: 'error' }) + '\n');
+  put(bank, 'p', '2026-11-01-edge.jsonl', JSON.stringify({ ts: '2026-11-01T00:00:00.000Z', guard: 'g-edge', version: '1', kind: 'error' }) + '\n');
+  put(bank, 'p', '2026-11-02-new.jsonl', JSON.stringify({ ts: '2026-11-02T00:00:00.000Z', guard: 'g-new', version: '1', kind: 'error' }) + '\n');
+
+  const msgs = /** @type {string[]} */ ([]);
+  const recent = readSignals(bank, { sinceDate: '2026-11-01', warn: m => msgs.push(m) });
+  assert.deepEqual(recent.map(r => r.guard), ['g-edge', 'g-new']);
+  assert.deepEqual(msgs, []);
+
+  const all = readSignals(bank, { warn: m => msgs.push(m) });
+  assert.deepEqual(all.map(r => r.guard), ['g-old', 'g-edge', 'g-new']);
+  assert.equal(msgs.length, 1);
+});

@@ -106,3 +106,27 @@ test('orca-dispatch-error collector emits failed/abandoned rows, caches terminal
   assert.deepEqual(calls, ['ctx_null1'], 'second collect only re-queries uncached/null ids');
   assert.equal(rows2.length, 2);
 });
+
+test('orca-dispatch-error collector with cacheOnly: true never calls show and returns cached errors only', async () => {
+  const bank = tmp('orca-err-cacheonly-');
+  writeLedger(bank, 'proj-a', [
+    { t: '2026-12-01T10:00:00.000Z', cli: 'claude', role: 'implementer', item: 'LBF-1', action: 'dispatch', detail: 'cached', meta: { dispatch_id: 'ctx_cached1' } },
+    { t: '2026-12-01T11:00:00.000Z', cli: 'agy', role: 'reviewer', item: 'LBF-2', action: 'dispatch', detail: 'uncached', meta: { dispatch_id: 'ctx_uncached1' } },
+  ]);
+  mkdirSync(cacheRoot(bank), { recursive: true });
+  writeFileSync(join(cacheRoot(bank), 'orca-dispatch-errors.json'), JSON.stringify({
+    ctx_cached1: { state: 'failed', stage: 'terminal_create', lastError: 'boom' },
+  }));
+
+  /** @type {string[]} */
+  const calls = [];
+  const show = async (/** @type {string} */ id) => {
+    calls.push(id);
+    return { state: 'failed', stage: 'process_exited', lastError: 'should not be called' };
+  };
+
+  const rows = await collector.collect({ bank, show, cacheOnly: true });
+  assert.deepEqual(calls, []);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].dispatch, 'ctx_cached1');
+});

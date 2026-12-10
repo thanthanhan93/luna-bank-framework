@@ -72,21 +72,28 @@ export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() 
   } catch { return false; }
 }
 
-/** @param {string} [bank] @param {{ withProject?: boolean, withFile?: boolean, warn?: (m: string) => void }} [opts] */
-export function readSignals(bank = BANK, { withProject = false, withFile = false, warn = m => console.error(`bank: ${m}`) } = {}) {
+/** @param {string} [bank] @param {{ withProject?: boolean, withFile?: boolean, kinds?: string[], sinceDate?: string, warn?: (m: string) => void }} [opts] */
+export function readSignals(bank = BANK, { withProject = false, withFile = false, kinds, sinceDate, warn = m => console.error(`bank: ${m}`) } = {}) {
   const out = /** @type {Array<{ ts: string, guard: string, version: string, kind: string, cli?: string, event?: string, effect?: string, result?: string, agent_id?: string, detail?: string, ms?: number, project?: string, file?: string }>} */ ([]);
+  const kindList = Array.isArray(kinds) ? kinds : null;
+  const kindSet = kindList ? new Set(kindList) : null;
   /** @param {string} dir @param {string} project */
   const scan = (dir, project) => {
     let files; try { files = readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort(); } catch { return; }
     for (const f of files) {
+      if (sinceDate && DATE_RE.test(f.slice(0, 10)) && f.slice(0, 10) < sinceDate) continue;
       let text; try { text = readFileSync(join(dir, f), 'utf8'); } catch { continue; }
       let bad = 0;
       for (const line of text.split('\n')) {
         if (!line) continue;
+        if (kindList && !kindList.some(k => line.includes(k))) continue;
         try {
           const obj = JSON.parse(line);
-          if (obj && typeof obj === 'object' && !Array.isArray(obj)) out.push({ ...obj, ...(withProject && { project }), ...(withFile && { file: f.slice(0, -6) }) });
-          else bad++;
+          if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+            if (!kindSet || kindSet.has(obj.kind)) {
+              out.push({ ...obj, ...(withProject && { project }), ...(withFile && { file: f.slice(0, -6) }) });
+            }
+          } else bad++;
         } catch { bad++; }
       }
       if (bad) warn(`guard signals: ${join(dir, f)}: ${bad} malformed line(s) skipped`);
