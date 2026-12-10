@@ -221,7 +221,7 @@ export function adapterStatus(bank = BANK, { now = new Date() } = {}) {
       let status = 'gh';
       if (lastTs) {
         const ageMs = nowMs - Date.parse(lastTs);
-        status = cliActiveRecently && ageMs > DAY_MS && CORE_EVENTS.has(ev) ? 'watch' : 'ok';
+        status = ageMs > DAY_MS ? 'watch' : 'ok';
       } else if (cliActiveRecently && CORE_EVENTS.has(ev)) {
         status = 'act';
       }

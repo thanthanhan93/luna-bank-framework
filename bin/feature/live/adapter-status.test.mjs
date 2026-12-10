@@ -84,3 +84,12 @@ test('adapterStatus: builds CLI x hook-event matrix with landed traces and adapt
   assert.equal(res.errors.recent[0].event, 'PreToolUse');
   assert.equal(res.errors.recent[1].cli, 'agy');
 });
+
+test('adapterStatus: any cell whose last trace is older than 24h is watch, even when the CLI is idle', () => {
+  const bank = mkbank();
+  appendSignal({ guard: 'g1', version: 'v1', kind: 'run', cli: 'opencode', event: 'before-tool' }, { bank, project: 'demo', sid: 'ses_oc1', now: OLD });
+  appendSignal({ guard: 'g1', version: 'v1', kind: 'run', cli: 'claude', event: 'before-tool' }, { bank, project: 'demo', sid: 'c1', now: RECENT });
+  const res = adapterStatus(bank, { now: NOW });
+  assert.equal(res.matrix.opencode.PreToolUse.status, 'watch');
+  assert.equal(res.matrix.claude.PreToolUse.status, 'ok');
+});

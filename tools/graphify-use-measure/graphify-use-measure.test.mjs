@@ -40,7 +40,7 @@ test('collectGraphifyEvents handles agy-shaped normalizeRecords output with null
     const ts = new Date().toISOString();
     const session = normalizeRecords({ cli: 'agy', role: 'implementer', sessionId: 'agy-1' }, [
       { type: 'assistant', timestamp: ts, message: { content: [{ type: 'tool_use', id: 'a1', name: 'Bash', input: { command: 'rg matchCommand src/' } }] } },
-      { type: 'assistant', timestamp: ts, message: { content: [{ type: 'tool_result', tool_use_id: 'a1', is_error: true, content: 'Blocked once: "matchCommand" is a graph node.' }] } },
+      { type: 'assistant', timestamp: ts, message: { content: [{ type: 'tool_result', tool_use_id: 'a1', is_error: true, content: 'PreToolUse:Bash hook error: graphify-search-nudge: x\nBlocked once: "matchCommand" is a graph node.' }] } },
       { type: 'assistant', timestamp: ts, message: { content: [{ type: 'tool_use', id: 'a2', name: 'Bash', input: { command: 'graphify affected "matchCommand"' } }] } },
       { type: 'assistant', timestamp: ts, message: { content: [{ type: 'tool_result', tool_use_id: 'a2', is_error: false, content: 'ok' }] } },
     ]);

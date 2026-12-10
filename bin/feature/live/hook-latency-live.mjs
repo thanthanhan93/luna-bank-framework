@@ -1,11 +1,11 @@
 // Live hook latency per CLI and event: p50/p95 over a window from latency signals (opencode, agy) and Claude transcripts. Used by: bin/feature/live/serve.mjs.
 import { BANK } from '../../infra/roots.mjs';
-import { DAY_MS } from '../../infra/config.mjs';
 import { readSignals } from '../../entity/guard-signal.mjs';
 import { recentTranscripts } from '../../source/claude.mjs';
 import { agentFiles, readJsonl } from '../../source/session-analysis.mjs';
 import { median, percentile } from '../audit/measure-kit.mjs';
 import { bankHookSample } from '../audit/audit-session-telemetry.mjs';
+import { rulesWindowBounds } from './live-graphify-use.mjs';
 
 export const HOOK_LATENCY_WIN_DAYS = /** @type {Record<string, number>} */ ({ today: 1, '7d': 7, '2w': 14, '1m': 30 });
 const CLI_ORDER = ['claude', 'opencode', 'agy'];
@@ -13,7 +13,7 @@ const CLI_ORDER = ['claude', 'opencode', 'agy'];
 /** @param {{ bank?: string, win?: string, now?: number, root?: string }} [opts] */
 export function hookLatencyLive({ bank = BANK, win = 'today', now = Date.now(), root } = {}) {
   const key = win in HOOK_LATENCY_WIN_DAYS ? win : 'today';
-  const sinceMs = now - HOOK_LATENCY_WIN_DAYS[key] * DAY_MS;
+  const sinceMs = rulesWindowBounds(key, now).curStart;
   const samples = /** @type {Map<string, number[]>} */ (new Map());
   /** @param {string} cli @param {string} event @param {number} ms */
   const add = (cli, event, ms) => {

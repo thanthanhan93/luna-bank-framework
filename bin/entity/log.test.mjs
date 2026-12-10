@@ -100,10 +100,18 @@ test('archivedLog, logOf, logOpenMs, section, logBacklogId, isPiStub blank lines
 
 test('section: only lines after the exact head line; LOG_PLATFORMS pinned', () => {
   assert.equal(section('intro\nDone:\nline1\nline2\n', 'Done'), 'line1\nline2\n');
-  assert.deepEqual(LOG_PLATFORMS, ['claude-code', 'opencode', 'unknown']);
+  assert.deepEqual(LOG_PLATFORMS, ['claude-code', 'opencode', 'agy', 'unknown']);
   assert.equal(logPlatform('---\nsession: abcdefab-cdef-abcd-efab-cdefabcdefab\n---\n\n\n'), 'claude-code');
 });
 
 test('logPlatform: blank tail after a non-pi stub head reads as claude-code, not a pi stub', () => {
   assert.equal(logPlatform('---\nsession: abcdefab-cdef-abcd-efab-cdefabcdefab\n---\n\n# Log stub (claude-code)\n\n\n'), 'claude-code');
+});
+
+test('logPlatform: a UUID stub whose transcript is an antigravity-cli path is agy, not claude-code', () => {
+  const sid = '93403c2a-47c9-4152-adea-999b604db379';
+  const agy = `---\nclosed: 2026-12-04T23:01:44.000Z\n---\n# Log stub (agy sweep): session left no log\n\nsession: ${sid}\ntranscript: /Users/x/.gemini/antigravity-cli/brain/${sid}/.system_generated/logs/transcript.jsonl\ncwd: /w\n`;
+  assert.equal(logPlatform(agy), 'agy');
+  assert.equal(logPlatform(`session: ${sid}\ntranscript: /Users/x/.claude/projects/p/${sid}.jsonl\n`), 'claude-code');
+  assert.equal(logPlatform(`session: ${sid}\nDone:\ntranscript: /x/antigravity-cli/brain/y\n`), 'claude-code');
 });
