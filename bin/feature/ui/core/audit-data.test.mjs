@@ -15,10 +15,12 @@ import {
   shapeCleanupActions,
   shapeNeverLoadedSkills,
   shapeUnreadNotes90d,
+} from './audit-shaping.mjs';
+import {
   shapeCurateRoleCost,
   shapeCurateAcceptedPerRun,
   shapeCurateDeclineByLayer,
-} from './audit-shaping.mjs';
+} from './audit-shaping-curate.mjs';
 
 test('extractSeries shapes weekly, daily (stored weekly), and monthly (sum and n-weighted mean)', () => {
   const rows = [
