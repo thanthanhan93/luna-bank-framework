@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mkrepo } from '../testkit.mjs';
-import { graphifyNames, graphNodeSearches } from './graphify-use.mjs';
+import { graphifyNames, graphNodeSearches, collectGraphifyEvents } from './graphify-use.mjs';
 import { graphifyNames as guardGraphifyNames, graphNodeSearches as guardGraphNodeSearches } from '../../guards/global/graphify-search-nudge/check.mjs';
 
 test('parity: bin/source/graphify-use matches guards/global/graphify-search-nudge/check.mjs', () => {
@@ -46,4 +46,19 @@ test('parity: bin/source/graphify-use matches guards/global/graphify-search-nudg
       JSON.stringify(ev.tool_input),
     );
   }
+});
+
+test('collectGraphifyEvents: a block counts only for a Bash or Grep call with a real graphify-search-nudge hook denial', () => {
+  const nudge = (tool, name) => `PreToolUse:${tool} hook error: graphify-search-nudge: This name is a node in the code graph.\nBlocked once: "${name}" is a graph node.`;
+  const quoted = 'Blocked once: "quoted" is a graph node.';
+  const calls = [
+    { name: 'Bash', at: '2026-01-01T00:00:01Z', args: { command: 'rg alpha src/' }, output: nudge('Bash', 'alpha') },
+    { name: 'Grep', at: '2026-01-01T00:00:02Z', args: { pattern: 'beta' }, output: nudge('Grep', 'beta') },
+    { name: 'Bash', at: '2026-01-01T00:00:03Z', args: { command: 'rg gamma src/' }, output: `tool call denied by pre-tool hook: graphify-search-nudge: x\nBlocked once: "gamma" is a graph node.` },
+    { name: 'Read', at: '2026-01-01T00:00:04Z', args: { file_path: '/x' }, output: quoted },
+    { name: 'Bash', at: '2026-01-01T00:00:05Z', args: { command: 'cat notes.md' }, output: quoted },
+    { name: 'Bash', at: '2026-01-01T00:00:06Z', args: { command: 'echo hi' }, output: 'PreToolUse:Bash hook error: other-guard: no\nBlocked once: "other" is a graph node.' },
+  ];
+  const blocks = collectGraphifyEvents(calls, { graphCache: new Map() }).filter(e => e.kind === 'block').map(e => e.name);
+  assert.deepEqual(blocks, ['alpha', 'beta', 'gamma']);
 });

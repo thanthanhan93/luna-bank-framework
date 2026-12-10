@@ -36,6 +36,16 @@ function sessionLatestMs(entry, session) {
 }
 
 /**
+ * @param {{ toolCalls?: Array<{ at?: string | null }>, ownerTurns?: Array<{ at?: string | null }> }} session
+ * @param {number} evidence
+ */
+function hitEventMs(session, evidence) {
+  const at = session.toolCalls?.[evidence]?.at ?? session.ownerTurns?.[evidence]?.at;
+  const ms = typeof at === 'string' ? Date.parse(at) : NaN;
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/**
  * @param {{
  *   bank?: string,
  *   win?: string,
@@ -86,11 +96,11 @@ export function readLiveRules({
     const ms = Date.parse(r.ts);
     if (!Number.isFinite(ms) || ms < prevStart || ms > now) continue;
     const isCur = ms >= curStart;
+    if (!r.guard || r.guard === '-') continue;
     if (r.kind === 'error') {
       if (isCur) curGuardErrors++;
       else prevGuardErrors++;
     }
-    if (!r.guard || r.guard === '-') continue;
     let entry = guardMap.get(r.guard);
     if (!entry) {
       entry = {
@@ -143,7 +153,7 @@ export function readLiveRules({
   const prevGuardSummary = {
     blocks: [...guardMap.values()].reduce((a, g) => a + g.prevBlock, 0),
     injects: [...guardMap.values()].reduce((a, g) => a + g.prevInject, 0),
-    errors: curGuardErrors === prevGuardErrors ? prevGuardErrors : prevGuardErrors,
+    errors: prevGuardErrors,
     neverFiring: [...guardMap.values()].filter((g) => g.prevFires === 0).length,
   };
 
@@ -169,29 +179,28 @@ export function readLiveRules({
     if (!session) continue;
     const ms = sessionLatestMs(entry, session);
     if (!Number.isFinite(ms) || ms < prevStart || ms > now) continue;
-    const isCur = ms >= curStart;
-    const hits = checkRoleSession(session, { bank });
-    if (isCur) {
-      if (entry.role in sessionsChecked) sessionsChecked[entry.role]++;
-      for (const h of hits) {
-        totalViolations++;
-        violationsByInv[h.invariant] = (violationsByInv[h.invariant] ?? 0) + 1;
-        if (h.invariant === 'D11' || h.invariant === 'L9') mergeWithoutApproval++;
-        violations.push({
-          inv: h.invariant,
-          role: entry.role,
-          evidence: h.evidence,
-          detail: h.detail,
-          session: entry.sessionId,
-          cli: entry.cli,
-          ts: new Date(ms).toISOString(),
-        });
-      }
-    } else {
-      for (const h of hits) {
+    if (ms >= curStart && entry.role in sessionsChecked) sessionsChecked[entry.role]++;
+    for (const h of checkRoleSession(session, { bank })) {
+      const hitMs = hitEventMs(session, h.evidence) ?? ms;
+      if (hitMs < prevStart || hitMs > now) continue;
+      const isMerge = h.invariant === 'D11' || h.invariant === 'L9';
+      if (hitMs < curStart) {
         prevViolations++;
-        if (h.invariant === 'D11' || h.invariant === 'L9') prevMergeWithoutApproval++;
+        if (isMerge) prevMergeWithoutApproval++;
+        continue;
       }
+      totalViolations++;
+      violationsByInv[h.invariant] = (violationsByInv[h.invariant] ?? 0) + 1;
+      if (isMerge) mergeWithoutApproval++;
+      violations.push({
+        inv: h.invariant,
+        role: entry.role,
+        evidence: h.evidence,
+        detail: h.detail,
+        session: entry.sessionId,
+        cli: entry.cli,
+        ts: new Date(hitMs).toISOString(),
+      });
     }
   }
   violations.sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts));

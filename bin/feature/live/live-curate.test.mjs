@@ -68,7 +68,7 @@ test('readLiveCurate reads in-flight run, funnel, extractor batch times, and win
     assert.equal(res.summary.accepted, 2);
     assert.equal(res.summary.acceptedPerRun, 2);
 
-    assert.deepEqual(res.funnel, { run: r2, claims: 3, grouped: 4, drafts: 2, applied: 1, committed: 0 });
+    assert.deepEqual(res.funnel, { run: r2, claims: 3, grouped: 4, drafts: 2, applied: 2, committed: 0 });
     assert.equal(res.batches.length, 3);
     assert.equal(res.batches[0].durationMs, 52_000);
     assert.equal(res.batches[1].durationMs, 95_000);
@@ -113,6 +113,55 @@ test('readLiveCurate treats stale running status as idle and maps ground/draft/w
 
     wjson(join(cache, r2, 'status.json'), { state: 'running', step: 'write', at: now - 5_000 });
     assert.equal(readLiveCurate({ bank, win: 'today', now }).inFlight?.stepKey, 'write');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('readLiveCurate counts a run id once when runs.jsonl repeats it, keeping the latest row', () => {
+  const root = mkdtempSync(join(tmpdir(), 'lbf-live-curate-dedupe-'));
+  const bank = join(root, 'bank');
+  const cache = join(bank, '.cache', 'curate');
+  try {
+    const now = Date.parse('2026-12-08T12:00:00.000Z');
+    const dup = '20261208-090000-alpha';
+    mkdirSync(join(cache, dup), { recursive: true });
+    writeFileSync(
+      join(cache, 'runs.jsonl'),
+      [
+        JSON.stringify({ run: dup, project: 'alpha', state: 'failed', step: 'verify', class: 'timeout', costUsd: 0.4, durationMs: 1000, at: now - 7_200_000 }),
+        JSON.stringify({ run: dup, project: 'alpha', state: 'ready', costUsd: 0.5, durationMs: 2000, at: now - 3_600_000 }),
+        JSON.stringify({ run: '20261208-100000-alpha', project: 'alpha', state: 'ready', costUsd: 0.1, durationMs: 1000, at: now - 1_800_000 }),
+      ].join('\n') + '\n',
+    );
+    const res = readLiveCurate({ bank, win: 'today', now });
+    assert.equal(res.summary.runs, 2);
+    assert.equal(res.summary.failed, 0);
+    assert.equal(res.summary.spendUsd, 0.6);
+    assert.equal(res.runs.length, 2);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('readLiveCurate funnel counts drafts, applied and committed in one unit: rules, skills and notes', () => {
+  const root = mkdtempSync(join(tmpdir(), 'lbf-live-curate-unit-'));
+  const bank = join(root, 'bank');
+  const cache = join(bank, '.cache', 'curate');
+  try {
+    const now = Date.parse('2026-12-08T12:00:00.000Z');
+    const r = '20261208-102435-alpha';
+    for (const d of ['write', 'draft', 'apply']) mkdirSync(join(cache, r, d), { recursive: true });
+    wjson(join(cache, r, 'status.json'), { state: 'ready', step: 'verify', at: now - 60_000 });
+    wjson(join(cache, r, 'write', 'manifest.json'), [{ status: 'new', target: 'knowledge/a.md' }, { status: 'updated', target: 'knowledge/b.md' }, { status: 'skip', target: 'knowledge/c.md' }]);
+    wjson(join(cache, r, 'draft', 'drafts.json'), [{ kind: 'rule', target: 'rules/x.md' }, { kind: 'skill', target: 'skills/y.md' }, { kind: 'rule', target: 'rules/z.md', skip: true }]);
+    wjson(join(cache, r, 'apply', 'apply.json'), { applied: [{ target: 'rules/x.md' }, { target: 'skills/y.md' }], declined: [], vetoed: [] });
+    writeFileSync(join(cache, r, 'committed.txt'), 'ok\n');
+    writeFileSync(join(cache, 'runs.jsonl'), JSON.stringify({ run: r, project: 'alpha', state: 'ready', costUsd: 0.1, durationMs: 1000, at: now - 60_000 }) + '\n');
+    const f = readLiveCurate({ bank, win: 'today', now }).funnel;
+    assert.equal(f.drafts, 4);
+    assert.equal(f.applied, 4);
+    assert.equal(f.committed, 4);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
