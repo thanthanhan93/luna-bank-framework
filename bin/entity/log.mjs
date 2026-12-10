@@ -26,30 +26,34 @@ export const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || '';
 const PI_STUB_HEAD_RE = /^# Log stub \(pi\b/;
 const PI_TRANSCRIPT_VAL_RE = /\/\.pi\/agent\/sessions\//;
 const STUB_META_RE = /^(?:session|transcript|cwd|branch|item):(?:\s|$)/;
-/** @param {string} t */
-function isPiStub(t) {
+const AGY_TRANSCRIPT_VAL_RE = /\/antigravity-cli\/|\/\.gemini\/antigravity\//;
+/** @param {string} t @param {RegExp} valRe @param {RegExp} [headRe] */
+function stubMatches(t, valRe, headRe) {
   const { fm, body } = parse(t);
-  if (typeof fm?.transcript === 'string' && PI_TRANSCRIPT_VAL_RE.test(fm.transcript)) return true;
+  if (typeof fm?.transcript === 'string' && valRe.test(fm.transcript)) return true;
   const lines = body.split(/\r?\n/);
   let i = 0;
   while (i < lines.length && !lines[i].trim()) i++;
   if (i < lines.length && lines[i].startsWith('# Log stub (')) {
-    if (PI_STUB_HEAD_RE.test(lines[i])) return true;
+    if (headRe?.test(lines[i])) return true;
     i++;
     while (i < lines.length && !lines[i].trim()) i++;
   }
   for (; i < lines.length && STUB_META_RE.test(lines[i]); i++) {
     const m = lines[i].match(/^transcript:\s*(.*)$/);
-    if (m && PI_TRANSCRIPT_VAL_RE.test(m[1])) return true;
+    if (m && valRe.test(m[1])) return true;
   }
   return false;
 }
-export const LOG_PLATFORMS = ['claude-code', 'opencode', 'unknown'];
+export const LOG_PLATFORMS = ['claude-code', 'opencode', 'agy', 'unknown'];
 /** @param {string} t */
 export const logPlatform = t => {
   const v = sessionOf(t);
   if (/^(ses_|opencode(-|$))/.test(v)) return 'opencode';
-  if (/^([0-9a-f]{8}-[0-9a-f-]+|[0-9a-f]{8})$/.test(v)) return isPiStub(t) ? 'unknown' : 'claude-code';
+  if (/^([0-9a-f]{8}-[0-9a-f-]+|[0-9a-f]{8})$/.test(v)) {
+    if (stubMatches(t, PI_TRANSCRIPT_VAL_RE, PI_STUB_HEAD_RE)) return 'unknown';
+    return stubMatches(t, AGY_TRANSCRIPT_VAL_RE) ? 'agy' : 'claude-code';
+  }
   return 'unknown';
 };
 /** @param {string} t */
