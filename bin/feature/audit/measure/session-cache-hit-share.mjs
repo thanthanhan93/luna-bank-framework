@@ -3,6 +3,7 @@ import { share, perPlatformSessions } from '../measure-kit.mjs';
 
 /** @param {{ tokens: { in: number, cacheRead: number, cacheWrite: number } }[]} rows */
 const cacheTokens = rows => rows.reduce((a, r) => ({ read: a.read + r.tokens.cacheRead, all: a.all + r.tokens.in + r.tokens.cacheRead + r.tokens.cacheWrite }), { read: 0, all: 0 });
+/** @param {{ tokens: { in: number, cacheRead: number, cacheWrite: number } }[]} rows */
 const cacheHit = rows => { const t = cacheTokens(rows); return share(t.read, t.all); };
 /** @param {{ tokens: { in: number, cacheRead: number, cacheWrite: number } }[]} rows */
 const cacheParts = rows => { const t = cacheTokens(rows); return { num: t.read, den: t.all }; };
