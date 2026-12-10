@@ -7,11 +7,12 @@ import { git, worktrees } from '../../infra/git.mjs';
 import { mergedPrs } from '../../infra/gh.mjs';
 import { dirs, load, mds } from '../../infra/fs.mjs';
 import { parseJsonLines } from '../../infra/util.mjs';
+import { statStamp } from '../../infra/stamp.mjs';
 import { auditDir, initCacheDir } from '../../entity/cache.mjs';
 import { bdir, doneBranch, listDoneIn } from '../../entity/backlog.mjs';
 import { knowledgeFiles, notesRoot } from '../../entity/note.mjs';
-import { WORK_DIR, AUDIT_DIR } from '../../entity/layers.mjs';
-import { judgeDir, ISO_WEEK_RE, readHistory } from '../../entity/audit-history.mjs';
+import { WORK_DIR, AUDIT_DIR, layerDirs } from '../../entity/layers.mjs';
+import { judgeDir, ISO_WEEK_RE, readHistoryCached, clearHistoryCache } from '../../entity/audit-history.mjs';
 import { logDate, logPlatform } from '../../entity/log.mjs';
 import { isStub, stubLogWrites } from '../../entity/stub.mjs';
 import { GUARD_FILE, readGuards } from '../../entity/guard.mjs';
@@ -22,6 +23,30 @@ import { readSessionRoles } from '../../entity/role-map.mjs';
 import { CURATE_COMMIT_PREFIX } from '../curate/commit.mjs';
 
 const PR_FIELDS = ['number', 'title', 'createdAt', 'mergedAt', 'files'];
+
+/** @type {Map<string, { stamp: string, value: unknown }>} */
+const foreverCache = new Map();
+export const clearForeverCache = () => { foreverCache.clear(); clearHistoryCache(); };
+
+/**
+ * Keeps the last value of a loader across runs; the stamp is read before the load, so a change during the load misses on the next run.
+ * @template O, R
+ * @param {string} name @param {(o: O) => R} load @param {(o: O) => { key: string, stamp: string } | null} stampOf
+ * @returns {(o: O) => R}
+ */
+const memo = (name, load, stampOf) => o => {
+  const at = stampOf(o);
+  if (!at) return load(o);
+  const { key, stamp } = at, k = `${name}\0${key}`;
+  const hit = foreverCache.get(k);
+  if (hit?.stamp === stamp) return /** @type {R} */ (hit.value);
+  const value = load(o);
+  foreverCache.set(k, { stamp, value });
+  return value;
+};
+
+/** @param {string} cwd */
+const head = cwd => git('rev-parse', 'HEAD', { cwd });
 
 /** @param {{ bank: string }} opts */
 function bankTree({ bank }) {
@@ -140,7 +165,7 @@ function actionLedger({ bank }) {
 /** @param {{ bank: string }} opts */
 function sessionRoles({ bank }) {
   const roles = new Map();
-  for (const r of readHistory(bank)) {
+  for (const r of readHistoryCached(bank)) {
     if (r.kind !== 'session-role' || typeof r.session !== 'string' || typeof r.role !== 'string') continue;
     if (r.role !== 'worker' || !roles.has(r.session)) roles.set(r.session, r.role);
   }
@@ -149,6 +174,20 @@ function sessionRoles({ bank }) {
   }
   return Object.fromEntries(roles);
 }
+
+/** @param {{ dir: string }} opts @returns {Record<string, string>} */
+function checkoutBranches({ dir }) {
+  /** @type {Record<string, string>} */
+  const branches = {};
+  for (const wt of worktrees(dir) ?? []) {
+    if (wt.path && wt.branch) branches[wt.path] = wt.branch;
+  }
+  return branches;
+}
+
+const checkoutBranchesCached = memo('checkout-branches', checkoutBranches, ({ dir }) => (
+  existsSync(join(dir, 'HEAD')) ? { key: dir, stamp: statStamp([join(dir, 'HEAD'), join(dir, 'worktrees')]) } : null
+));
 
 /** @param {{ bank: string }} opts */
 function backlogClaims({ bank }) {
@@ -183,18 +222,21 @@ function backlogClaims({ bank }) {
   }
   /** @type {Record<string, string>} */
   const branches = {};
-  for (const gitDir of checkouts) {
-    for (const wt of worktrees(gitDir) ?? []) {
-      if (wt.path && wt.branch) branches[wt.path] = wt.branch;
-    }
-  }
+  for (const gitDir of checkouts) Object.assign(branches, checkoutBranchesCached({ dir: gitDir }));
   return { claims, branches };
 }
 
+const bankTreeCached = memo('bank-tree', bankTree, ({ bank }) => ({
+  key: bank,
+  stamp: `${head(bank)}\0${statStamp([...layerDirs(), WORK_DIR].map(d => join(bank, d)))}`,
+}));
+
+const repoCached = memo('repo', repo, o => { const dir = o?.repo ?? ROOT, h = head(dir); return h ? { key: dir, stamp: h } : null; });
+
 export const FOREVER = {
   prs,
-  'bank-tree': bankTree,
-  repo,
+  'bank-tree': bankTreeCached,
+  repo: repoCached,
   judges,
   decisions,
   'action-ledger': actionLedger,
