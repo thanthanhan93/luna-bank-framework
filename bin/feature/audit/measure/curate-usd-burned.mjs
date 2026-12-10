@@ -6,7 +6,8 @@ function compute(rows) {
   const failed = /** @type {{ state: string, costUsd: number | null, costUnknown?: number | null }[]} */ (
     latestPer(rows['curate-run'], 'run').filter((/** @type {any} */ r) => r.state === 'failed')
   );
-  if (!failed.length) return [];
+  if (!rows['curate-run'].length) return [];
+  if (!failed.length) return [{ value: 0, n: 0, missing: [] }];
   const known = failed.filter(r => r.costUsd !== null);
   return [{ value: known.reduce((a, r) => a + /** @type {number} */ (r.costUsd), 0), n: known.length,
     missing: [...(known.length < failed.length ? ['cost'] : []), ...(failed.some(r => (r.costUnknown ?? 0) > 0) ? ['cost-unknown'] : [])] }];

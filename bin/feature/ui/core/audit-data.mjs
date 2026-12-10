@@ -46,7 +46,7 @@ function nextIsoWeek(week) {
 }
 
 /** @param {string} month */
-function nextMonth(month) {
+export function nextMonth(month) {
   const [y, m] = month.split('-').map(Number);
   return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
 }
@@ -57,7 +57,7 @@ function nextMonth(month) {
  * @param {(p: string) => string} stepFn
  * @returns {string[]}
  */
-function expandRange(minP, maxP, stepFn) {
+export function expandRange(minP, maxP, stepFn) {
   const out = [];
   let cur = minP;
   let guard = 0;
@@ -260,6 +260,13 @@ export function computeKpi(series, opts = {}) {
   const ended = [];
   for (let i = 0; i < series.periods.length; i++) {
     if (!series.run[i] && series.periods[i] < nowLimit && series.values[i] != null) ended.push(i);
+  }
+  if (!ended.length) {
+    for (let i = series.periods.length - 1; i >= 0; i--) {
+      if (series.values[i] != null) {
+        return { cur: series.values[i], prev: null, curPeriod: series.periods[i], prevPeriod: null, n: series.counts[i], isNonPeriod: false };
+      }
+    }
   }
   const curIdx = ended.length ? ended[ended.length - 1] : -1;
   const prevIdx = ended.length >= 2 ? ended[ended.length - 2] : -1;

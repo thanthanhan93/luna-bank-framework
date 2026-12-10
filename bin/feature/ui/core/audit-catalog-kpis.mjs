@@ -108,7 +108,7 @@ export const REPORT_CARD_MEASURES = [
   { topic: 'bank', label: 'Knowledge reads', measureId: 'knowledge-read-count', agg: 'sum', aggMode: 'sum-suffix', good: 'up', unit: 'n' },
   { topic: 'bank', label: 'Bank search zero-hit', measureId: 'bank-search-zero-hit-share', agg: 'mean', aggMode: 'mean-suffix', good: 'down', unit: 'pct' },
   { topic: 'bank', label: 'Skill miss share', measureId: 'skill-miss-share', agg: 'mean', good: 'down', unit: 'pct' },
-  { topic: 'bank', label: 'Notes created', measureId: 'knowledge-notes-created-per-week', agg: 'sum', good: 'up', unit: 'n' },
+  { topic: 'bank', label: 'Notes created', measureId: 'knowledge-notes-created-per-week', agg: 'sum', aggMode: 'sum-suffix', good: 'up', unit: 'n' },
   { topic: 'curate', label: 'Curate success share', measureId: 'curate-success-share', agg: 'mean', good: 'up', unit: 'pct' },
   { topic: 'curate', label: 'Curate failed share', measureId: 'curate-failed-run-share', agg: 'mean', good: 'down', unit: 'pct' },
   { topic: 'curate', label: 'USD burned on failed runs', measureId: 'curate-usd-burned', agg: 'sum', good: 'down', unit: 'usd' },

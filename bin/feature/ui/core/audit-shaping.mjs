@@ -1,6 +1,6 @@
 // Audit data shaping helpers for suffix aggregation, grouping, guard fires, and p50-p95 bands. Used by: bin/feature/ui/core/audit-data.mjs, bin/feature/ui/core/audit-catalog.mjs.
 import { CLIS, CURATE_ROLES, ROLES } from './charts.mjs';
-import { isoWeekUtc, currentMonthUtc, isoWeekToMonth, parseRowPeriod, shapeWeekRows, extractSeries } from './audit-data.mjs';
+import { isoWeekUtc, currentMonthUtc, isoWeekToMonth, parseRowPeriod, shapeWeekRows, extractSeries, expandRange, nextMonth } from './audit-data.mjs';
 
 /** @typedef {import('./audit-data.mjs').MeasureRow} MeasureRow */
 /** @typedef {import('./audit-data.mjs').ShapedSeries} ShapedSeries */
@@ -71,45 +71,82 @@ function combineSamples(items, agg) {
 export function aggregateSuffixSeries(results, measureId, opts = {}) {
   const agg = opts.agg || 'sum';
   const prefix = `${measureId}.`;
-  const byWeek = /** @type {Map<string, Array<{ value: number, n: number | null }>>} */ (new Map());
-  const missingSet = new Set();
-  let unit = null;
-  let matchedCount = 0;
-  let hasNumeric = false;
-
+  /** @type {Array<{ kind: string, period: string, suffix: string, row: MeasureRow, value: number | null, n: number | null }>} */
+  const matched = [];
   for (const r of results || []) {
     if (!r || r.error || typeof r.id !== 'string') continue;
     const parsed = parseRowPeriod(r);
     if (parsed.baseId !== measureId && !parsed.baseId.startsWith(prefix)) continue;
     const suffix = parsed.baseId === measureId ? '' : parsed.baseId.slice(prefix.length);
     if (opts.filter && !opts.filter(suffix, r)) continue;
-    if (parsed.kind !== 'week') continue;
-    matchedCount++;
-    if (!unit && r.unit) unit = r.unit;
-    if (Array.isArray(r.missing)) for (const f of r.missing) missingSet.add(f);
-    const val = r.value == null || !Number.isFinite(Number(r.value)) ? null : Number(r.value);
+    const value = r.value == null || !Number.isFinite(Number(r.value)) ? null : Number(r.value);
     const n = typeof r.n === 'number' && Number.isFinite(r.n) ? r.n : null;
-    if (val != null) {
-      hasNumeric = true;
-      let list = byWeek.get(parsed.period);
-      if (!list) byWeek.set(parsed.period, list = []);
-      list.push({ value: val, n });
-    } else if (!byWeek.has(parsed.period)) {
-      byWeek.set(parsed.period, []);
-    }
+    matched.push({ kind: parsed.kind, period: parsed.period, suffix, row: r, value, n });
   }
 
-  const weekRows = [...byWeek.entries()].map(([period, list]) => {
-    if (!list.length) return { period, value: null, n: null };
-    const { value, n } = combineSamples(list, agg);
-    return { period, value, n };
-  });
-  return shapeWeekRows(weekRows, {
-    ...opts,
-    unit,
-    missingFields: [...missingSet].sort(),
-    allMissing: matchedCount > 0 && !hasNumeric && missingSet.size > 0,
-  });
+  const weekRecs = matched.filter((m) => m.kind === 'week');
+  const monthRecs = matched.filter((m) => m.kind === 'month');
+  const used = weekRecs.length ? weekRecs : monthRecs.length ? monthRecs : matched;
+  const missingSet = new Set();
+  let unit = null;
+  for (const m of used) {
+    if (!unit && m.row.unit) unit = m.row.unit;
+    if (Array.isArray(m.row.missing)) for (const f of m.row.missing) missingSet.add(f);
+  }
+  const missingFields = [...missingSet].sort();
+  const allMissing = used.length > 0 && !used.some((m) => m.value != null) && missingSet.size > 0;
+
+  /** @param {typeof matched} recs */
+  const combineByPeriod = (recs) => {
+    const byPeriod = /** @type {Map<string, Array<{ value: number, n: number | null }>>} */ (new Map());
+    for (const m of recs) {
+      let list = byPeriod.get(m.period);
+      if (!list) byPeriod.set(m.period, list = []);
+      if (m.value != null) list.push({ value: m.value, n: m.n });
+    }
+    return new Map([...byPeriod].map(([period, list]) => [period, list.length ? combineSamples(list, agg) : { value: null, n: null }]));
+  };
+
+  if (!weekRecs.length && monthRecs.length) {
+    const byMonth = combineByPeriod(monthRecs);
+    const months = [...byMonth.keys()].sort();
+    const periods = expandRange(months[0], months[months.length - 1], nextMonth);
+    const nowMonth = opts.nowMonth || currentMonthUtc();
+    return {
+      kind: 'month',
+      periods,
+      run: periods.map((p) => p === nowMonth),
+      values: periods.map((p) => byMonth.get(p)?.value ?? null),
+      counts: periods.map((p) => byMonth.get(p)?.n ?? null),
+      unit,
+      missingFields,
+      allMissing,
+      storedWeekly: false,
+      isNonPeriod: false,
+    };
+  }
+
+  if (!weekRecs.length && matched.length) {
+    const latestBySuffix = new Map(matched.map((m) => [m.suffix, m]));
+    const latest = [...latestBySuffix.values()];
+    const known = latest.filter((m) => m.value != null).map((m) => ({ value: /** @type {number} */ (m.value), n: m.n }));
+    const { value, n } = known.length ? combineSamples(known, agg) : { value: null, n: null };
+    return {
+      kind: 'non-period',
+      periods: [latest[latest.length - 1].period || 'all'],
+      run: [false],
+      values: [value],
+      counts: [n],
+      unit,
+      missingFields,
+      allMissing,
+      storedWeekly: false,
+      isNonPeriod: true,
+    };
+  }
+
+  const weekRows = [...combineByPeriod(weekRecs)].map(([period, { value, n }]) => ({ period, value, n }));
+  return shapeWeekRows(weekRows, { ...opts, unit, missingFields, allMissing });
 }
 
 /**

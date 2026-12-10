@@ -2,7 +2,10 @@
 import { perPlatformSessions } from '../measure-kit.mjs';
 
 /** @param {{ cost: number | null }[]} rows */
-const costSum = rows => (rows.some(r => r.cost === null) ? null : rows.reduce((a, r) => a + /** @type {number} */ (r.cost), 0));
+const costSum = rows => {
+  const known = rows.filter(r => r.cost !== null);
+  return known.length ? known.reduce((a, r) => a + /** @type {number} */ (r.cost), 0) : null;
+};
 
 const tok = { in: 10, out: 1, cacheRead: 80, cacheWrite: 10 };
 /** @param {string} platform @param {string} session @param {number | null} cost @param {Record<string, unknown>} [extra] */
