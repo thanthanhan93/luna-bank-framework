@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { ROOT } from '../infra/roots.mjs';
 
+const NUDGE_DENIAL_RE = /^(?:PreToolUse:(?:Bash|Grep) hook error:|tool call denied by pre-tool hook:)\s*graphify-search-nudge:/;
 const BLOCKED_ONCE_RE = /Blocked once:\s*"([^"]+)"/g;
 
 const RG_VAL_FLAGS = new Set([
@@ -295,7 +296,7 @@ export function collectGraphifyEvents(toolCalls, { defaultCwd = ROOT, graphCache
       events.push({ at, kind: 'grep', name });
     }
 
-    if (typeof tc.output === 'string' && tc.output.includes('Blocked once:')) {
+    if ((tc.name === 'Bash' || tc.name === 'Grep') && typeof tc.output === 'string' && NUDGE_DENIAL_RE.test(tc.output)) {
       BLOCKED_ONCE_RE.lastIndex = 0;
       for (const m of tc.output.matchAll(BLOCKED_ONCE_RE)) {
         const name = m[1];
