@@ -105,7 +105,11 @@ async function readTranscript(file, table, sinceMs) {
     if (s.in > 0 || s.out > 0 || s.cacheRead > 0) priced.push(s);
   }
   const model = topModel(models);
-  const events = priced.filter(s => s.ms !== null).map(s => [s.ms, stepCost(s, model, table) ?? 0, s.in + s.out + s.cacheRead]);
+  /** @type {Array<[number, number, number]>} */
+  const events = [];
+  for (const s of priced) {
+    if (s.ms !== null) events.push([s.ms, stepCost(s, model, table) ?? 0, s.in + s.out + s.cacheRead]);
+  }
   return { model, cost: estimateCost(priced, model, table), costEstimated: true, tokens, firstMs, lastMs: t.lastMs, buckets: hourBuckets(events) };
 }
 
