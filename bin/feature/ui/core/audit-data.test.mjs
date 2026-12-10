@@ -175,6 +175,23 @@ test('computeKpi shows the running period when it is the only period with a valu
   assert.equal(computeKpi(week, { nowWeek: '2026-W50' }).curPeriod, '2026-W50');
 });
 
+test('computeKpi no-ended-period fallback caps at nowLimit and ignores future-dated periods', () => {
+  const withCurrent = extractSeries([
+    { id: 'w', period: '2026-W50', value: 1.5, n: 3 },
+    { id: 'w', period: '2026-W51', value: 9.9, n: 1 },
+  ], 'w', { per: 'week', nowWeek: '2026-W50' });
+  assert.deepEqual(computeKpi(withCurrent, { nowWeek: '2026-W50' }), {
+    cur: 1.5, prev: null, curPeriod: '2026-W50', prevPeriod: null, n: 3, isNonPeriod: false,
+  });
+
+  const futureOnly = extractSeries([
+    { id: 'w', period: '2026-W51', value: 9.9, n: 1 },
+  ], 'w', { per: 'week', nowWeek: '2026-W50' });
+  assert.deepEqual(computeKpi(futureOnly, { nowWeek: '2026-W50' }), {
+    cur: null, prev: null, curPeriod: null, prevPeriod: null, n: null, isNonPeriod: false,
+  });
+});
+
 test('groupSeriesBySuffix classifies CLI, role, model, and top projects', () => {
   assert.equal(classifyCli('claude-code'), 'claude');
   assert.equal(classifyCli('cli.claude'), 'claude');

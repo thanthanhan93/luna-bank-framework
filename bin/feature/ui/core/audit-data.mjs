@@ -263,7 +263,7 @@ export function computeKpi(series, opts = {}) {
   }
   if (!ended.length) {
     for (let i = series.periods.length - 1; i >= 0; i--) {
-      if (series.values[i] != null) {
+      if (series.periods[i] <= nowLimit && series.values[i] != null) {
         return { cur: series.values[i], prev: null, curPeriod: series.periods[i], prevPeriod: null, n: series.counts[i], isNonPeriod: false };
       }
     }
