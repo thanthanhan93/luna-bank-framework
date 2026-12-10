@@ -4197,3 +4197,81 @@ test('serve: gzip compresses compressible responses >= 1KB when accepted and lea
   assert.equal(mainJs.headers['vary'], 'accept-encoding');
   assert.equal(gunzipSync(mainJs.body).toString('utf8'), MAIN_SRC());
 });
+
+test('ui: dashboard first paint does not wait for /api/tab or fetch /api/refs; refs fetch once per state on files/kanban/doc and again on reload', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'knowledge/p/alpha.md', '---\nsummary: Alpha summary\n---\n# Alpha\nBody\n');
+  put(bank, 'rules/global/r1.md', 'refs p/alpha\n');
+  put(bank, 'work/p/backlog/item.md', '---\ncreated: 2026-11-20\nstatus: todo\n---\n# Item\n');
+
+  let dom;
+  /** @type {(() => void) | null} */
+  let releaseTab = null;
+  try {
+    dom = createDom(INDEX_HTML, base);
+    dom.location._h = '#live/overview';
+    const origFetch = dom.fetch;
+    const tabGate = new Promise((resolve) => { releaseTab = () => resolve(undefined); });
+    let holdTab = true;
+    dom.fetch = (p, o) => {
+      if (holdTab && typeof p === 'string' && p.startsWith('/api/tab')) {
+        return tabGate.then(() => origFetch(p, o));
+      }
+      return origFetch(p, o);
+    };
+
+    await dom.run();
+    await dom.settled();
+
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    const t = /** @type {DomNode} */ (dom.byId.get('t'));
+    assert.ok(r.querySelector('.dash'), 'dashboard rendered before /api/tab resolved');
+    assert.equal(dom.requests.filter(u => u === '/api/refs').length, 0, 'no /api/refs on #live/overview load');
+    assert.doesNotMatch(t.textAll(), /Alpha summary/, 'file list summary not filled before /api/tab resolves');
+
+    holdTab = false;
+    releaseTab?.();
+    await dom.settled();
+    assert.match(t.textAll(), /Alpha summary/, 'file list filled after /api/tab resolves');
+    assert.equal(dom.requests.filter(u => u === '/api/refs').length, 0, 'still no /api/refs after /api/tab resolves');
+
+    for (const h of ['#guards', '#trash', '#config']) {
+      dom.location.hash = h;
+      await dom.settled();
+    }
+    assert.equal(dom.requests.filter(u => u === '/api/refs').length, 0, 'guards, trash and config do not fetch /api/refs');
+
+    dom.location.hash = '#files';
+    await dom.settled();
+    assert.equal(dom.requests.filter(u => u === '/api/refs').length, 1, '#files fetches /api/refs once');
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    dom.location.hash = '#knowledge/p/alpha.md';
+    await dom.settled();
+    dom.location.hash = '#files';
+    await dom.settled();
+    assert.equal(dom.requests.filter(u => u === '/api/refs').length, 1, 'switching between #files, #kanban, and a file does not re-fetch /api/refs');
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    put(bank, 'knowledge/p/extra.md', 'extra\n');
+    dom.requests.length = 0;
+    dom.win.dispatchEvent(new dom.Event('focus'));
+    await dom.settled();
+    assert.equal(dom.requests.filter(u => u === '/api/state').length, 1, 'reload on focus fetches /api/state');
+    assert.equal(dom.requests.filter(u => u === '/api/refs').length, 1, 'reload on #kanban fetches /api/refs once more');
+
+    dom.location.hash = '#knowledge/p/alpha.md';
+    await dom.settled();
+    put(bank, 'knowledge/p/extra2.md', 'extra2\n');
+    dom.requests.length = 0;
+    dom.win.dispatchEvent(new dom.Event('focus'));
+    await dom.settled();
+    assert.equal(dom.requests.filter(u => u === '/api/state').length, 1, 'reload on open file fetches /api/state');
+    assert.equal(dom.requests.filter(u => u === '/api/refs').length, 1, 'reload on open file fetches /api/refs once more');
+  } finally {
+    releaseTab?.();
+    await dom?.dispose();
+  }
+});
