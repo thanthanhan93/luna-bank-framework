@@ -9,7 +9,7 @@ function compute(rows) {
   if (!runs.length) return [];
   const cost = runs.reduce((a, r) => a + r.costUsd, 0);
   const kept = runs.reduce((a, r) => a + r.appliedByKind.rule + r.appliedByKind.skill, 0);
-  return [{ value: kept ? cost / kept : null, n: runs.length, missing: ['note-survivors'] }];
+  return [{ value: kept ? cost / kept : null, n: runs.length, num: cost, den: kept, missing: ['note-survivors'] }];
 }
 
 /** @param {string} name @param {string} at @param {number | null} costUsd @param {number[]} applied @param {string} [week] */
@@ -32,8 +32,8 @@ export default {
   unit: U,
   compute,
   cases: [{ rows: ROWS, now: 0, expected: [
-    { id: 'curate-usd-per-kept-item', period: '2026-W45', value: 1.25, n: 2, unit: U, missing: ['note-survivors'] },
-    { id: 'curate-usd-per-kept-item', period: '2026-W46', value: 1, n: 1, unit: U, missing: ['note-survivors'] },
+    { id: 'curate-usd-per-kept-item', period: '2026-W45', value: 1.25, n: 2, num: 2.5, den: 2, unit: U, missing: ['note-survivors'] },
+    { id: 'curate-usd-per-kept-item', period: '2026-W46', value: 1, n: 1, num: 3, den: 3, unit: U, missing: ['note-survivors'] },
   ] },
-    { rows: NOKEPT, now: 0, expected: [{ id: 'curate-usd-per-kept-item', period: '2026-W45', value: null, n: 1, unit: U, missing: ['note-survivors'] }] }],
+    { rows: NOKEPT, now: 0, expected: [{ id: 'curate-usd-per-kept-item', period: '2026-W45', value: null, n: 1, num: 2, den: 0, unit: U, missing: ['note-survivors'] }] }],
 };

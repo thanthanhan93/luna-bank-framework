@@ -15,7 +15,7 @@
  *   filterMode?: 'violations' | 'precision',
  *   metricSuffix?: string,
  *   good: 'up' | 'down' | 'flat',
- *   agg: 'sum' | 'mean' | 'max',
+ *   agg: 'sum' | 'mean' | 'max' | 'ratio' | 'median',
  *   aggMode?: 'exact' | 'sum-suffix' | 'mean-suffix' | 'max-suffix' | 'stock-total' | 'violations' | 'guard-fires',
  *   unit: 'n' | 'usd' | 'pct' | 'h' | 'm' | 'ms' | 'tok',
  *   now?: string,

@@ -306,7 +306,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
     };
   });
 
-  const activePool = allSessions.filter((s) => s.state !== 'done' || s.endMs >= ganttCutoff);
+  const activePool = allSessions.filter((s) => s.state === 'live' || s.endMs >= curStart);
   const livenessByCli = KNOWN_CLIS.map((cli) => {
     const ss = activePool.filter((s) => s.cli === cli);
     return {

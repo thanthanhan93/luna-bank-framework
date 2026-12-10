@@ -84,7 +84,7 @@ test('shapeLiveTasks recognizes real Orca liveness=live for idleMin and moving s
       title: 'Active task',
       state: 'running',
       status: 'running',
-      idle: 2,
+      idle: 0,
       workers: {
         leads: [
           { dispatchId: 'ctx_lead_live', cli: 'claude', role: 'lead', liveness: 'live', startedAt: '2026-12-08T13:30:00.000Z' },
@@ -96,4 +96,49 @@ test('shapeLiveTasks recognizes real Orca liveness=live for idleMin and moving s
   assert.equal(out.items[0].word, 'moving');
   assert.equal(out.items[0].rounds[0].status, 'live');
   assert.equal(out.idleWorkers[0].idleMin, 0);
+});
+
+test('shapeLiveTasks treats UiFile.idle as days for age, stuck and idle workers', () => {
+  const now = Date.parse('2026-12-08T14:00:00.000Z');
+  /** @param {number} n @param {number} idle */
+  const mk = (n, idle) => ({
+    p: `work/demo/backlog/lbf-${n}-x.md`,
+    dir: 'work/demo/backlog',
+    key: `LBF-${n}`,
+    title: `Item ${n}`,
+    state: 'running',
+    status: 'running',
+    idle,
+  });
+  const out = shapeLiveTasks({ files: [mk(20, 1), mk(21, 0)], apiData: null, win: 'today', pjv: '', now });
+  const idleOne = out.items.find((i) => i.key === 'LBF-20');
+  const idleZero = out.items.find((i) => i.key === 'LBF-21');
+  assert.equal(idleOne?.ageMin, 1440);
+  assert.equal(idleOne?.age, '24h');
+  assert.equal(idleOne?.word, 'stuck');
+  assert.equal(idleZero?.ageMin, 0);
+  assert.notEqual(idleZero?.word, 'stuck');
+  assert.equal(out.idleWorkers.find((w) => w.item === 'LBF-20')?.idleMin, 1440);
+  assert.equal(out.idleWorkers.find((w) => w.item === 'LBF-21')?.idleMin, 0);
+});
+
+test('shapeLiveTasks lagMed is the mean of the two middle values for an even count', () => {
+  const now = Date.parse('2026-12-08T14:00:00.000Z');
+  const lags = { 30: 6, 31: 10 };
+  const files = Object.keys(lags).map((n) => ({
+    p: `work/demo/backlog/lbf-${n}-x.md`,
+    dir: 'work/demo/backlog',
+    key: `LBF-${n}`,
+    title: `Item ${n}`,
+    state: 'running',
+    status: 'running',
+    idle: 0,
+  }));
+  const byItem = Object.fromEntries(Object.entries(lags).map(([n, m]) => [`lbf-${n}-x`, [
+    { t: '2026-12-08T10:00:00.000Z', action: 'dispatch', role: 'implementer', cli: 'claude', detail: 'implementer' },
+    { t: new Date(Date.parse('2026-12-08T10:00:00.000Z') + m * 60_000).toISOString(), action: 'commit', role: 'implementer', cli: 'claude', detail: 'abc' },
+  ]]));
+  const out = shapeLiveTasks({ files, apiData: { win: 'today', now, byItem, merges: [] }, win: 'today', pjv: '', now });
+  assert.equal(out.counts.lagMed, 8);
+  assert.equal(shapeLiveTasks({ files: [], apiData: null, win: 'today', pjv: '', now }).counts.lagMed, null);
 });
