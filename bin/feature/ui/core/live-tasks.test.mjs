@@ -100,6 +100,7 @@ test('shapeLiveTasks recognizes real Orca liveness=live for idleMin and moving s
 
 test('shapeLiveTasks treats UiFile.idle as days for age, stuck and idle workers', () => {
   const now = Date.parse('2026-12-08T14:00:00.000Z');
+  /** @param {number} n @param {number} idle */
   const mk = (n, idle) => ({
     p: `work/demo/backlog/lbf-${n}-x.md`,
     dir: 'work/demo/backlog',
