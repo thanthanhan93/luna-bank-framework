@@ -171,10 +171,10 @@
   "http_port": { "default": 4777, "env": "BANK_SERVE_HTTP_PORT" },
   "guide_build_timeout_ms": { "default": 120000, "env": "BANK_UI_GUIDE_BUILD_TIMEOUT_MS" },
   "worker_cache_ttl_ms": { "default": 5000, "env": "BANK_SERVE_WORKER_CACHE_TTL_MS" },
-  "stat_memo_max_count": { "default": 400, "env": "BANK_SERVE_STAT_MEMO_MAX_COUNT" },
+  "stat_memo_max_count": { "default": 1000, "env": "BANK_SERVE_STAT_MEMO_MAX_COUNT" },
   "stat_memo_small_max_count": { "default": 20000, "env": "BANK_SERVE_STAT_MEMO_SMALL_MAX_COUNT" },
   "signal_settle_ms": { "default": 2000, "env": "BANK_SERVE_SIGNAL_SETTLE_MS" },
-  "opencode_session_grace_ms": { "default": 30000, "env": "BANK_SERVE_OPENCODE_SESSION_GRACE_MS" }
+  "opencode_probe_idle_ms": { "default": 1000, "env": "BANK_SERVE_OPENCODE_PROBE_IDLE_MS" }
  },
  "backlog": {
   "done_todo_max_count": { "default": 5, "env": "BANK_BACKLOG_DONE_TODO_MAX_COUNT" },

@@ -32,6 +32,7 @@ function stageOpencodeDb(sid, { messages, parts }) {
       seq INTEGER NOT NULL,
       type TEXT NOT NULL,
       time_created INTEGER NOT NULL,
+      time_updated INTEGER NOT NULL DEFAULT 0,
       data TEXT NOT NULL
     );
     CREATE TABLE session_part (
@@ -231,4 +232,22 @@ test('normalizeSessionCached: reuses a claude session until its transcript chang
   appendFileSync(trPath, turn('second'));
   assert.deepEqual(normalizeSessionCached(entry)?.ownerTurns.map(t => t.text), ['other', 'second']);
   assert.equal(normalizeSessionCached({ cli: 'claude', role: 'lead', sessionId: 'x', transcriptPath: null }), null);
+});
+
+test('normalizeSessionCached: an opencode session is reused until its own rows change, not on another session\'s write', () => {
+  const fix = readFix('L10-pass.json');
+  const sid = fix._provenance.sessionId;
+  const dbPath = stageOpencodeDb(sid, fix.records);
+  const entry = { cli: 'opencode', role: 'lead', sessionId: sid, transcriptPath: dbPath };
+  const first = normalizeSessionCached(entry);
+  assert.ok(first);
+  assert.equal(normalizeSessionCached(entry), first, 'unchanged rows are served from the cache');
+  const db = new DatabaseSync(dbPath);
+  db.prepare("INSERT INTO session_message (id, session_id, seq, type, time_created, time_updated, data) VALUES ('other-m', 'other', 1, 'user', 1, 1, '{}')").run();
+  assert.equal(normalizeSessionCached(entry), first, 'another session\'s row keeps the hit');
+  db.prepare("INSERT INTO session_message (id, session_id, seq, type, time_created, time_updated, data) VALUES ('new-m', ?, 99, 'user', 9, 9, ?)").run(sid, JSON.stringify({ text: 'late owner turn' }));
+  db.close();
+  const second = normalizeSessionCached(entry);
+  assert.notEqual(second, first);
+  assert.equal(second?.ownerTurns.length, (first?.ownerTurns.length ?? 0) + 1);
 });

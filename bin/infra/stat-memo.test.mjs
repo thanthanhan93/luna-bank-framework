@@ -48,16 +48,15 @@ test('memoByStat: every listed file is part of the key, and a missing file keys 
   assert.equal(read(), 2);
 });
 
-test('memoByStat: graceMs keeps a changed file\'s result until it is that old', () => {
+test('memoByStat: extraKey changes alone invalidate, an equal extraKey hits', () => {
   const f = join(tmp(), 'a.txt');
   writeFileSync(f, 'one');
   const cache = new Map();
   let calls = 0;
-  const read = (/** @type {number} */ graceMs) => memoByStat(cache, f, [f], () => ++calls, { graceMs });
-  assert.equal(read(60_000), 1);
-  appendFileSync(f, 'more');
-  assert.equal(read(60_000), 1);
-  assert.equal(read(0), 2);
+  const read = (/** @type {string} */ extra) => memoByStat(cache, f, [f], () => ++calls, { extraKey: () => extra });
+  assert.equal(read('v1'), 1);
+  assert.equal(read('v1'), 1);
+  assert.equal(read('v2'), 2);
 });
 
 test('memoByStat: the oldest entry leaves when the cache passes max', () => {
