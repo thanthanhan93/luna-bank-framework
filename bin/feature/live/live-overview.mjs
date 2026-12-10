@@ -72,7 +72,7 @@ export async function readLiveOverview({ bank = BANK, win = 'today', now = Date.
   /** @type {Array<{ t: string, project: string, cli: string, session: string, role: string, action?: string, item?: string, detail?: string, isMerge?: boolean }>} */
   const ledgerRows = [];
   const seenActivity = new Set();
-  // The client buckets multi-day windows in fixed 24h steps from local midnight of now minus (days - 1) * DAY_MS; server and browser share a localhost timezone.
+  // Fixed 24h steps from local midnight of now minus (days - 1) * DAY_MS; server and browser share a localhost timezone (source: bin/feature/ui/core/live-overview.mjs).
   /** @param {number} ms */
   const bucketOf = win === 'today'
     ? (ms) => String(Math.floor(ms / SLOT_MS))
