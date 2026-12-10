@@ -76,6 +76,7 @@ export const CI_DISPLAY = {
 };
 
 const DAY_MS = 86_400_000;
+const MIN_PER_DAY = 1440;
 
 /** @param {number | null | undefined} m */
 export function hm(m) {
@@ -175,6 +176,7 @@ function shapeItem(f, events, now) {
     || 'claude',
   );
 
+  const idleMin = (f.idle ?? 0) * MIN_PER_DAY;
   const roundCount = Math.max(implDispatches.length, reviewVerdicts.length, anyLive || anyDead ? 1 : 0);
   /** @type {ShapedTaskItem['rounds']} */
   const rounds = [];
@@ -182,7 +184,7 @@ function shapeItem(f, events, now) {
     const cli = String(implDispatches[i]?.cli || primaryCli);
     const verdict = reviewVerdicts[i] ?? null;
     const isLast = i === roundCount - 1;
-    const status = verdict ? 'done' : isLast && anyDead ? 'dead' : isLast && (f.idle ?? 0) >= 15 ? 'stuck' : isLast && anyLive ? 'live' : 'done';
+    const status = verdict ? 'done' : isLast && anyDead ? 'dead' : isLast && idleMin >= 15 ? 'stuck' : isLast && anyLive ? 'live' : 'done';
     rounds.push({ cli, verdict, status });
   }
 
@@ -196,14 +198,14 @@ function shapeItem(f, events, now) {
   else if (rounds.length > 0 || sorted.some((e) => e.action === 'commit') || leads.length > 0) ph = 1;
 
   const lastEventMs = sorted.length ? Date.parse(sorted[sorted.length - 1].t) : NaN;
-  const ageMin = typeof f.idle === 'number' ? f.idle : (Number.isFinite(lastEventMs) ? Math.max(0, Math.round((now - lastEventMs) / 60_000)) : null);
+  const ageMin = typeof f.idle === 'number' ? idleMin : (Number.isFinite(lastEventMs) ? Math.max(0, Math.round((now - lastEventMs) / 60_000)) : null);
 
   /** @type {'ok' | 'watch' | 'act' | 'none'} */
   let st = 'none';
   let word = String(f.status || f.state || 'open');
   if (ciState === 'failed') { st = 'act'; word = 'CI red'; }
   else if (anyDead) { st = 'act'; word = 'worker dead'; }
-  else if ((f.idle ?? 0) >= 15) { st = 'act'; word = 'stuck'; }
+  else if (idleMin >= 15) { st = 'act'; word = 'stuck'; }
   else if (ph === 4 && f.state !== 'done') { st = 'watch'; word = 'needs you'; }
   else if (ciState === 'pending') { st = 'watch'; word = 'CI pending'; }
   else if (anyLive) { st = 'ok'; word = 'moving'; }
@@ -274,7 +276,7 @@ export function buildIdleWorkers(files, now = Date.now()) {
         });
       }
     } else if (typeof f.idle === 'number') {
-      idleWorkers.push({ id: key, item: key, role: 'item', cli: '?', idleMin: f.idle, liveness: 'idle' });
+      idleWorkers.push({ id: key, item: key, role: 'item', cli: '?', idleMin: f.idle * MIN_PER_DAY, liveness: 'idle' });
     }
   }
   idleWorkers.sort((a, b) => b.idleMin - a.idleMin);
@@ -401,7 +403,8 @@ export function shapeLiveTasks({ files = [], apiData = null, win = 'today', pjv 
   doneRows.sort((a, b) => b.ms - a.ms);
 
   const lags = items.map((i) => i.lagMin).filter((v) => v != null).sort((a, b) => a - b);
-  const lagMed = lags.length ? lags[Math.floor(lags.length / 2)] : null;
+  const mid = Math.floor(lags.length / 2);
+  const lagMed = lags.length ? (lags.length % 2 ? lags[mid] : (lags[mid - 1] + lags[mid]) / 2) : null;
   const stuck = items.filter((i) => i.st === 'act').length;
   const pending = openPrs.filter((p) => p.ciState === 'pending').length;
   const waitForYou = openPrs.filter((p) => p.gate === 'your approval').length;
