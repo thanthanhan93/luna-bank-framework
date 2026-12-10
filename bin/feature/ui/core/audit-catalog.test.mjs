@@ -212,7 +212,7 @@ test('zero-row kept measures draw dashed panels and KPI tiles tagged with their 
 
   const empty = renderCatalogTopic('reliability', [], state, []);
   for (const [panelId, item] of Object.entries(collectors)) {
-    const section = empty.html.split(`id="${panelId}"`)[0].split('<section').pop();
+    const section = empty.html.split(`id="${panelId}"`)[0].split('<section').at(-1) ?? '';
     assert.match(section, /ghosted/, `${panelId} dashed`);
     const body = empty.html.split(`id="${panelId}"`)[1].split('</section>')[0];
     assert.match(body, new RegExp(`needs collector ${item}`), `${panelId} tagged ${item}`);
@@ -226,7 +226,7 @@ test('zero-row kept measures draw dashed panels and KPI tiles tagged with their 
     { id: 'flaky-tests-per-week', period: '2026-W48', value: 1, n: 6, unit: 'tests' },
   ], state, []);
   assert.doesNotMatch(withRows.html, /needs collector LBF-19[789]/);
-  assert.doesNotMatch(withRows.html.split('id="p-a-tool"')[0].split('<section').pop(), /ghosted/);
+  assert.doesNotMatch(withRows.html.split('id="p-a-tool"')[0].split('<section').at(-1) ?? '', /ghosted/);
 });
 
 /** @param {string} id @param {string} period @param {Record<string, unknown>} f */
