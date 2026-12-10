@@ -65,6 +65,8 @@ export async function sessionUsage(db = opencodeDbPath(), sinceMs = 0) {
         session: r.id, parent: r.parent_id ?? null, directory: r.directory ?? '', agent: r.agent ?? null, model: modelName(r.model), cost: r.cost ?? 0,
         tokens: { in: r.tokens_input ?? 0, out: r.tokens_output ?? 0, cacheRead: r.tokens_cache_read ?? 0, cacheWrite: r.tokens_cache_write ?? 0 },
         createdMs: r.time_created, updatedMs, lastMessageMs: r.last_message_ms ?? updatedMs,
+        firstMs: /** @type {number | null} */ (null),
+        buckets: /** @type {Array<[number, number, number]>} */ ([]),
       };
       if (!windowed) return base;
       return {

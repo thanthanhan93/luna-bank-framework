@@ -210,7 +210,7 @@ test('aggregateLiveCost burn rate sums each running session over its own active 
   const usd = aggregateLiveCost({ now, rows }, 'today', 'usd');
   assert.ok(Math.abs(Number(usd.burnRate) - (10 / 10 + 3 / 0.5)) < 1e-9);
   const tok = aggregateLiveCost({ now, rows }, 'today', 'tok');
-  assert.ok(Math.abs(tok.burnRate - (1000 / 10 + 300 / 0.5)) < 1e-9);
+  assert.ok(Math.abs(Number(tok.burnRate) - (1000 / 10 + 300 / 0.5)) < 1e-9);
   assert.equal(aggregateLiveCost({ now, rows: [rows[2]] }, 'today', 'usd').burnRate, 0);
 });
 
