@@ -44,7 +44,7 @@ function bankTree({ bank }) {
   }
   /** @template {Record<string, unknown>} T @param {T} entry @param {string} path */
   const dated = (entry, path) => ({ ...entry, ...(dates.get(path) ?? { firstCommitDate: null, lastCommitDate: null }) });
-  const curateHistory = git('log', `--grep=^${CURATE_COMMIT_PREFIX}`, '--name-status', '--format=@%cI', { cwd: bank, long: true });
+  const curateHistory = git('log', `--grep=^${CURATE_COMMIT_PREFIX}`, '--name-status', '--no-renames', '--format=@%cI', { cwd: bank, long: true });
   const writes = new Map();
   let at = null;
   for (const line of curateHistory.split('\n')) {

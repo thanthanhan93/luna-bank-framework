@@ -1,10 +1,10 @@
 // Measure subagent-cost-share: weekly subagent share of session USD spend.
 import { hasPreRemovalPiWeek } from '../measure-kit.mjs';
 
-/** @typedef {{ agent: string | null, parent: string | null, cost: number | null, costEstimated?: boolean }} SessionCostRow */
+/** @typedef {{ platform: string, agent: string | null, parent: string | null, cost: number | null, costEstimated?: boolean }} SessionCostRow */
 
 /** @param {SessionCostRow} r */
-const isSubagent = r => Boolean(r.parent) || (typeof r.agent === 'string' && r.agent !== '' && r.agent !== 'main');
+const isSubagent = r => Boolean(r.parent) || (r.platform === 'claude-code' && typeof r.agent === 'string' && r.agent !== '' && r.agent !== 'main');
 
 /**
  * @param {{ 'session-cost': SessionCostRow[] }} rows
@@ -46,7 +46,7 @@ const row = (agent, parent, cost, extra = {}) => ({
 export default {
   id: 'subagent-cost-share',
   row: 'orchestrate / Lower cost at kept quality',
-  inputs: { kinds: { 'session-cost': ['agent', 'parent', 'cost', 'costEstimated'] } },
+  inputs: { kinds: { 'session-cost': ['platform', 'agent', 'parent', 'cost', 'costEstimated'] } },
   window: 'week',
   unit: 'share',
   compute,
@@ -63,6 +63,20 @@ export default {
       { id: 'subagent-cost-share', period: '2026-W48', value: 0.4, n: 3, unit: 'share', missing: [] },
       { id: 'subagent-cost-share.subagent-usd', period: '2026-W48', value: 4, n: 2, unit: 'usd', missing: [] },
       { id: 'subagent-cost-share.parent-usd', period: '2026-W48', value: 6, n: 1, unit: 'usd', missing: [] },
+    ],
+  }, {
+    now: 0,
+    rows: {
+      'session-cost': [
+        row('main', null, 3),
+        row('lead', null, 5, { platform: 'opencode', session: 'oc1' }),
+        row('general', 'oc1', 2, { platform: 'opencode', session: 'oc2' }),
+      ],
+    },
+    expected: [
+      { id: 'subagent-cost-share', period: '2026-W48', value: 0.2, n: 3, unit: 'share', missing: [] },
+      { id: 'subagent-cost-share.subagent-usd', period: '2026-W48', value: 2, n: 1, unit: 'usd', missing: [] },
+      { id: 'subagent-cost-share.parent-usd', period: '2026-W48', value: 8, n: 2, unit: 'usd', missing: [] },
     ],
   }],
 };

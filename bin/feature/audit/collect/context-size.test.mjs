@@ -87,3 +87,12 @@ test('context-size collect(): respects ctx.bank, computes numeric total, and emi
   const savedTwoDays = readHistory(bankA).filter(r => r.kind === 'context-size');
   assert.equal(savedTwoDays.length, 4);
 });
+
+test('context-size collect(): a dot folder under a layer (guards/.locks) is not a scope', async () => {
+  const bank = tmp();
+  put(bank, 'rules/global/g-rule.md', '---\ntitle: g\n---\nAlways check facts.\n');
+  put(bank, 'work/proj-alpha/log/2026-11-10-1000-work.md', 'Done:\n- x\nFailures:\nLessons:\nFacts:\nOpen:\n');
+  put(bank, 'guards/.locks/race-guard/GUARD.md', 'x\n');
+  const rows = await collector.collect({ bank });
+  assert.deepEqual(rows.map(r => r.scope).sort(), ['global', 'proj-alpha']);
+});

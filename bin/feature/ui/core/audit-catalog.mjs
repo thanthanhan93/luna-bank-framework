@@ -17,15 +17,25 @@ export { AUDIT_KPIS, REPORT_CARD_MEASURES, AUDIT_PANELS };
 /** @typedef {import("./audit-catalog-kpis.mjs").AuditKpiDef} AuditKpiDef */
 /** @typedef {import("./audit-catalog-panels.mjs").AuditPanelDef} AuditPanelDef */
 
+/** @param {string} suffix @param {import('./audit-data.mjs').MeasureRow} row @param {string | undefined} unit */
+function matchesIdleUnit(suffix, row, unit) {
+  if (unit === 'usd') return suffix.endsWith('.rewrite-usd') && (!row.unit || row.unit === 'usd');
+  if (unit === 'm') return suffix.endsWith('.idle-minutes') && (!row.unit || row.unit === 'minutes');
+  return true;
+}
+
 /**
  * @param {import('./audit-data.mjs').MeasureRow[]} results
- * @param {{ measureId: string, suffix?: string, metricSuffix?: string, agg: 'sum' | 'mean' | 'max', aggMode?: string }} def
+ * @param {{ measureId: string, suffix?: string, metricSuffix?: string, agg: 'sum' | 'mean' | 'max', aggMode?: string, unit?: string }} def
  * @param {'day' | 'week' | 'month'} per
  */
 export function extractMeasureSeries(results, def, per) {
   const metricFilter = def.metricSuffix ? (/** @type {string} */ s) => s.endsWith(`.${def.metricSuffix}`) : undefined;
   if (def.aggMode === 'sum-suffix' && def.measureId === 'reviewer-findings-by-kind') {
     return aggregateSuffixSeries(results, def.measureId, { per, agg: 'sum', filter: (s) => !s.startsWith('cli.') });
+  }
+  if (def.aggMode === 'sum-suffix' && def.measureId === 'idle-time-and-cache-rewrite-by-role') {
+    return aggregateSuffixSeries(results, def.measureId, { per, agg: 'sum', filter: (s, r) => matchesIdleUnit(s, r, def.unit) });
   }
   if (def.aggMode === 'sum-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'sum', filter: metricFilter });
   if (def.aggMode === 'mean-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'mean', filter: metricFilter });
@@ -267,6 +277,7 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
     const grouped = groupSeriesBySuffix(results, def.measureId, (s, r) => {
       if (def.filterMode === 'violations' && (s.startsWith('checked.') || r.unit !== 'violations')) return null;
       if (def.metricSuffix && !s.endsWith(`.${def.metricSuffix}`)) return null;
+      if (def.measureId === 'idle-time-and-cache-rewrite-by-role' && !matchesIdleUnit(s, r, def.unit)) return null;
       if (def.split === 'cli-role') {
         if (s.startsWith('coverage.') || s.startsWith('item.')) return null;
         const parts = s.split('.');

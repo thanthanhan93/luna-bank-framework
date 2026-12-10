@@ -42,6 +42,29 @@ test('bank tree dates curate writes from git history', () => {
   } finally { rmSync(bank, { recursive: true, force: true }); }
 });
 
+test('bank tree counts a curate move (skill folded into a rule) as a write of the new path', () => {
+  const bank = mkdtempSync(join(tmpdir(), 'audit-history-'));
+  /** @param {...string} args */
+  const git = (...args) => execFileSync('git', args, { cwd: bank, stdio: 'ignore' });
+  const body = '---\nsummary: Same text\n---\nCheck the merged head before stating state.\n';
+  try {
+    git('init', '-q');
+    git('config', 'user.name', 'Test');
+    git('config', 'user.email', 'test@example.invalid');
+    mkdirSync(join(bank, 'skills', 'global', 's'), { recursive: true });
+    writeFileSync(join(bank, 'skills', 'global', 's', 'SKILL.md'), body);
+    git('add', '.');
+    git('commit', '-qm', 'curate: first');
+    mkdirSync(join(bank, 'rules', 'global'), { recursive: true });
+    git('mv', 'skills/global/s/SKILL.md', 'rules/global/s.md');
+    git('commit', '-qm', 'curate: second');
+    assert.deepEqual(FOREVER['bank-tree']({ bank }).items.map(({ path, exists }) => ({ path, exists })).sort((a, b) => a.path.localeCompare(b.path)), [
+      { path: 'rules/global/s.md', exists: true },
+      { path: 'skills/global/s/SKILL.md', exists: false },
+    ]);
+  } finally { rmSync(bank, { recursive: true, force: true }); }
+});
+
 test('offline skips measures requiring merged PRs', async () => {
   const list = /** @type {NonNullable<Parameters<typeof runMeasures>[0]>['list']} */ (/** @type {unknown} */ ([{ name: 'example', load: async () => ({ default: { id: 'example', inputs: { kinds: {}, forever: ['prs'] } } }) }]));
   const result = await runMeasures({ bank: tmpdir(), offline: true, list });
