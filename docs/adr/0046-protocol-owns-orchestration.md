@@ -1,6 +1,6 @@
 # 0046: The bank protocol owns orchestration; pstack runs playbooks, adapters only point
 
-- **Status:** accepted 2026-11-28 (implementation in progress: backlog `clarify-delegation-ownership`, `choose-models-by-task`); amended by [2026-12-06-prompt-layer-boundaries](../proposals/2026-12-06-prompt-layer-boundaries.md)
+- **Status:** accepted 2026-11-28 (implementation in progress: backlog `clarify-delegation-ownership`, `choose-models-by-task`); amended by [2026-12-06-prompt-layer-boundaries](../proposals/2026-12-06-prompt-layer-boundaries.md) and [0047](0047-subagent-first-unit-dispatch.md)
 - **Date:** 2026-11-28
 - **Source:** decisions of the user 2026-11-28 ("đồng ý đề xuất!"; "orchestration h mình tập trung cho protocol, adapter chỉ điều hướng + thay đổi model, còn role cũng sẽ theo protocol cho orchestration"; "preset sẽ là 1 reference ... trong protocol"; no fork, no edit of community skills); amends [0045](0045-orchestrator-picks-per-unit-effort.md)
 

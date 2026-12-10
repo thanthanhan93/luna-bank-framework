@@ -117,12 +117,12 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
     **Target CLI (stop at the first match):**
 
     1. You named a CLI or model: use that CLI (`provider/model` runs on `opencode`).
-    2. Multi-CLI run (dispatcher session, lead, or you asked for several CLIs): take the role's column in the preset; an `agy` cell for a task that writes the bank moves to `opencode`.
+    2. Multi-CLI run (dispatcher session, lead, or you asked for several CLIs): take the role's column in the preset; a `session` cell means the current session's CLI, run as an in-session subagent (on `agy`, a role whose work writes files never runs as an in-session subagent because `agy` subagents are read-only — it becomes an Orca worker).
     3. Otherwise: the CLI of the current session.
 
     | Preset | lead | implementer | reviewer | thinker | researcher |
     |---|---|---|---|---|---|
-    | `cheap` (default) | claude | agy | agy | agy | agy |
+    | `cheap` (default) | claude | session | session | session | session |
     | `cross-family` | claude | opencode | agy | claude | agy |
     | `claude-only` | claude | claude | claude | claude | claude |
 

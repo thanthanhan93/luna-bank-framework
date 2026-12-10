@@ -361,7 +361,7 @@ flowchart TD
     Role["Playbook step needs a role"]:::playbook --> U{"User named a CLI<br/>or model?"}
     U -->|"Yes"| PickU["Use user-named CLI / model"]:::mode
     U -->|"No"| M{"Multi-CLI run<br/>(/dispatcher, /lead, multi-CLI)?"}
-    M -->|"Yes & role in Presets"| Pre["Pick preset column<br/>(agy writing bank -> opencode)"]:::mode
+    M -->|"Yes & role in Presets"| Pre["Pick preset column<br/>(session = this session's CLI)"]:::mode
     M -->|"No / no Presets column"| Cur["Use this session's CLI"]:::mode
     PickU --> R{"Target CLI ==<br/>session CLI?"}
     Pre --> R
@@ -377,15 +377,15 @@ flowchart TD
     `/lead <item-id>` (`prompts/commands/lead/SKILL.md`) creates `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>`, runs `bank backlog claim`, and invokes `poteto-mode`.
     For code work, `poteto-mode` delegates implementation to an implementer, even for a small item.
 
-=== "2. Dispatching `implementer` via Orca"
+=== "2. Dispatching `implementer`"
 
-    Under the `cheap` preset, coding steps in `feature` or `bug-fix` route `implementer` to `agy` (`prompts/pstack/models.md`).
-    `/lead` creates the run and calls `orca orchestration worker-start` with `worker.md` and `prompts/agents/implementer.md`; if `worker-start` fails, it reports the blocker and stops without coding the unit itself.
+    Under the `cheap` preset, the `implementer` column is `session`: coding steps in `feature` or `bug-fix` run as an in-session subagent on the lead session's own CLI and model (the matching row of `prompts/pstack/models.md`).
+    Only when `Target CLI` routes the role to another CLI (user-named, the `cross-family` preset, or a write role on an `agy` session) does `/lead` create the run and call `orca orchestration worker-start` with `worker.md` and `prompts/agents/implementer.md`; if `worker-start` fails, it reports the blocker and stops without coding the unit itself.
 
 === "3. Review & escalation"
 
-    The `implementer` diff is sent to an independent Orca `reviewer` worker (`prompts/agents/reviewer.md`) with the commit range `<base-sha>..<head-sha>`.
-    If review fails twice, `/lead` re-runs `implementer` on `agy` using the `escalation` row of `prompts/pstack/models.md`.
+    The `implementer` diff is reviewed by an independent `reviewer` that did not write it (`prompts/agents/reviewer.md`) with the commit range `<base-sha>..<head-sha>`: an in-session subagent when the reviewer shares the session's CLI, otherwise an Orca worker.
+    If review fails twice, `/lead` re-runs `implementer` using the `escalation` row of `prompts/pstack/models.md` (in-session on the same CLI, else via Orca).
 
 === "4. In-session checks & PR delivery"
 
@@ -398,13 +398,13 @@ Per `prompts/commands/lead/SKILL.md`, `/lead` adds three things to `poteto-mode`
 
 | Playbook step | `poteto-mode` alone | Under `/lead` (`cheap` preset) |
 |---|---|---|
-| Code-writing (`feature`, `refactoring` vs `bug-fix`, `perf-issue`) | In-session subagent on current CLI's task row | Orca `implementer` worker on `agy` (model from the `feature, refactoring`, `bug-fix`, or `perf-issue` row of `prompts/pstack/models.md`); same CLI stays in-session |
-| Review | In-session independent subagent | Orca `reviewer` worker on `agy` (model from the `reviewer` row of `prompts/pstack/models.md`) with `prompts/agents/reviewer.md` and SHA range |
-| 2 failed reviews → escalation | Repo-only rule; standalone `poteto-mode` uses `strongest judgment` only if user-named for the task or two `xhigh` runs of the same brief on the role model failed their check | Re-runs Orca `implementer` worker on `agy` using the `escalation` row of `prompts/pstack/models.md` |
-| `no-comments`, `/thermos` | In-session subagents | Always stays in-session Claude (`prompts/pstack/orca.md`) |
-| `investigation` (code trace) | In-session subagent on current CLI | `researcher` (`prompts/agents/researcher.md`, `judgment and prose` → `agy` Orca worker under `cheap`) |
-| `arena` | In-session `arena` subagents | Runs on session's CLI (`claude`) via `arena` subagents (no `Presets` column in `dispatch.md`) |
-| Mechanical follow-ups (e.g. rerun checks) | Handled in-session or via subagent | Fresh Orca worker on the preset implementer CLI (`feature, refactoring` row); never `orca orchestration send` on Claude dispatches |
+| Code-writing (`feature`, `refactoring` vs `bug-fix`, `perf-issue`) | In-session subagent on current CLI's task row | In-session `implementer` subagent on the lead's own CLI (model from the `feature, refactoring`, `bug-fix`, or `perf-issue` row of `prompts/pstack/models.md`); another CLI means an Orca worker |
+| Review | In-session independent subagent | Independent in-session `reviewer` subagent (model from the `reviewer` row of `prompts/pstack/models.md`) with `prompts/agents/reviewer.md` and SHA range; another CLI means an Orca worker |
+| 2 failed reviews → escalation | Repo-only rule; standalone `poteto-mode` uses `strongest judgment` only if user-named for the task or two `xhigh` runs of the same brief on the role model failed their check | Re-runs `implementer` using the `escalation` row of `prompts/pstack/models.md`: in-session on the same CLI, else an Orca worker |
+| `no-comments`, `/thermos` | In-session subagents | Always stays in-session lead (`prompts/pstack/orca.md`) |
+| `investigation` (code trace) | In-session subagent on current CLI | `researcher` (`prompts/agents/researcher.md`, `judgment and prose`) on the lead's own CLI under `cheap` |
+| `arena` | In-session `arena` subagents | Runs on session's CLI via `arena` subagents (no `Presets` column in `dispatch.md`) |
+| Mechanical follow-ups (e.g. rerun checks) | Handled in-session or via subagent | Fresh `implementer` on the lead's own CLI; another CLI means a fresh Orca worker; never `orca orchestration send` on Claude dispatches |
 | `opening-a-pr` / `shipping` | Commit, rebase (or merge under `bank.md`), open PR, land when approved | Lead merges `origin/<default-branch>` (no rebase), opens PR, logs session, sends `worker_done`; never merges |
 
 ### Repo roles vs pstack agents (`prompts/agents/`)

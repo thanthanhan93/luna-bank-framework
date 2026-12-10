@@ -216,7 +216,7 @@ All three CLIs share the same bank commands but differ in the host events they e
 
 !!! warning "Notes for Orca and agy"
     Under Orca's open command, agy may fail to receive bank context because waiting on the role map exceeds the adapter's timeout.
-    The `cheap` preset by default assigns implementer, reviewer, thinker, and researcher to agy, so a dispatched worker may receive the main session's full context set or nothing (`docs/spec/memory/role-context.md`, section `Code versus intent`).
+    The `cheap` preset by default runs implementer, reviewer, thinker, and researcher on the session's own CLI (in-session subagents); only when a preset or you name agy can a dispatched worker receive the main session's full context set or nothing (`docs/spec/memory/role-context.md`, section `Code versus intent`).
     For agy, `Stop` can fire at the end of every interactive turn while the process is alive and does not fire on the headless `denied_actions` branch; the adapter uses process liveness to determine session end (details in `adapters/agy/README.md`).
 
 ### When context is missing or results are absent
