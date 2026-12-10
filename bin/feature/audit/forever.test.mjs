@@ -4,8 +4,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { FOREVER, cachedPrs } from './forever.mjs';
-import { runMeasures } from './measure-run.mjs';
+import { FOREVER, cachedPrs, clearForeverCache } from './forever.mjs';
+import { runMeasures, loadKinds, historyLoader } from './measure-run.mjs';
 
 test('bank tree exposes current notes and logs', () => {
   const bank = mkdtempSync(join(tmpdir(), 'audit-forever-'));
@@ -226,5 +226,117 @@ test('backlog-claims maps closed backlog items from Done branch lines while lett
     assert.equal(res.claims.demo['feat-reused'], 'open-reused');
   } finally {
     rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('bank-tree loader: a second run on unchanged data is served from cache, a changed note or log busts it, clearForeverCache busts it', () => {
+  const bank = mkdtempSync(join(tmpdir(), 'audit-forever-cache-'));
+  try {
+    mkdirSync(join(bank, 'knowledge', 'global'), { recursive: true });
+    mkdirSync(join(bank, 'work', 'global', 'log'), { recursive: true });
+    writeFileSync(join(bank, 'knowledge', 'global', 'a.md'), '---\ncreated: 2026-01-01\nsummary: Test\n---\n');
+    clearForeverCache();
+    const first = FOREVER['bank-tree']({ bank });
+    assert.equal(FOREVER['bank-tree']({ bank }), first, 'unchanged bank returns the cached value');
+
+    writeFileSync(join(bank, 'knowledge', 'global', 'b.md'), '---\ncreated: 2026-01-02\nsummary: Two\n---\n');
+    const second = FOREVER['bank-tree']({ bank });
+    assert.notEqual(second, first);
+    assert.deepEqual(second.notes.map(/** @param {{ rel: string }} n */ n => n.rel).sort(), ['knowledge/global/a.md', 'knowledge/global/b.md']);
+
+    writeFileSync(join(bank, 'work', 'global', 'log', '2026-01-01-1200-test.md'), 'one');
+    const third = FOREVER['bank-tree']({ bank });
+    assert.equal(third.logs[0].text, 'one');
+    writeFileSync(join(bank, 'work', 'global', 'log', '2026-01-01-1200-test.md'), 'two-longer');
+    assert.equal(FOREVER['bank-tree']({ bank }).logs[0].text, 'two-longer');
+
+    const cached = FOREVER['bank-tree']({ bank });
+    assert.equal(FOREVER['bank-tree']({ bank }), cached);
+    clearForeverCache();
+    assert.notEqual(FOREVER['bank-tree']({ bank }), cached);
+  } finally { rmSync(bank, { recursive: true, force: true }); }
+});
+
+test('repo loader: cached per repo HEAD, a new commit busts it', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'audit-forever-repo-'));
+  /** @param {...string} args */
+  const git = (...args) => execFileSync('git', args, { cwd: repo, stdio: 'ignore' });
+  try {
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.name', 'Test');
+    git('config', 'user.email', 'test@example.invalid');
+    writeFileSync(join(repo, 'a.txt'), 'a\n');
+    git('add', '.');
+    git('commit', '-qm', 'first');
+    clearForeverCache();
+    const first = FOREVER.repo({ repo });
+    assert.equal(FOREVER.repo({ repo }), first);
+    writeFileSync(join(repo, 'a.txt'), 'b\n');
+    git('commit', '-qam', 'second');
+    const second = FOREVER.repo({ repo });
+    assert.notEqual(second, first);
+    assert.match(second.history, /second/);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('session-roles loader and runMeasures see history rows appended after a cached read', async () => {
+  const bank = mkdtempSync(join(tmpdir(), 'audit-forever-history-'));
+  const row = (/** @type {string} */ session, /** @type {string} */ role) => JSON.stringify({ v: 1, kind: 'session-role', key: `${session}|${role}`, week: '2026-W01', at: '2026-01-01T00:00:00.000Z', session, role }) + '\n';
+  try {
+    mkdirSync(join(bank, 'audit'), { recursive: true });
+    writeFileSync(join(bank, 'audit', 'history.jsonl'), row('s1', 'lead'));
+    clearForeverCache();
+    assert.deepEqual(FOREVER['session-roles']({ bank }), { s1: 'lead' });
+    assert.equal(loadKinds(bank, ['session-role']).byKind['session-role'].length, 1);
+    writeFileSync(join(bank, 'audit', 'history.jsonl'), row('s1', 'lead') + row('s2', 'reviewer'));
+    assert.deepEqual(FOREVER['session-roles']({ bank }), { s1: 'lead', s2: 'reviewer' });
+    assert.equal(loadKinds(bank, ['session-role']).byKind['session-role'].length, 2);
+  } finally { rmSync(bank, { recursive: true, force: true }); }
+});
+
+test('historyLoader: one loader serves several kind sets with the same rows and skipped list as loadKinds', () => {
+  const bank = mkdtempSync(join(tmpdir(), 'audit-history-loader-'));
+  try {
+    mkdirSync(join(bank, 'audit'), { recursive: true });
+    const good = { v: 1, kind: 'session-role', key: 'g|lead', week: '2026-W01', at: '2026-01-01T00:00:00.000Z', session: 'g', role: 'lead' };
+    const bad = { v: 1, kind: 'session-role', key: 'b|lead', week: '2026-W01', at: '2026-01-01T00:00:00.000Z', session: 'b', role: 7 };
+    writeFileSync(join(bank, 'audit', 'history.jsonl'), [good, bad].map(r => JSON.stringify(r)).join('\n') + '\n');
+    const load = historyLoader(bank);
+    const once = load(['session-role']), again = load(['session-role']);
+    assert.deepEqual(once, loadKinds(bank, ['session-role']));
+    assert.deepEqual(again, once);
+    assert.equal(once.byKind['session-role'].length, 1);
+    assert.equal(once.skipped.length, 1);
+  } finally { rmSync(bank, { recursive: true, force: true }); }
+});
+
+test('backlog-claims: a branch switch in a claimed checkout busts the worktree cache', () => {
+  const bank = mkdtempSync(join(tmpdir(), 'audit-claims-cache-bank-'));
+  const repo = mkdtempSync(join(tmpdir(), 'audit-claims-cache-repo-'));
+  const wt = join(repo, '.worktrees', 'feat-beta');
+  /** @param {string} cwd @param {...string} args */
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: 'ignore' });
+  try {
+    git(repo, 'init', '-q', '-b', 'main');
+    git(repo, 'config', 'user.name', 'Test');
+    git(repo, 'config', 'user.email', 'test@example.invalid');
+    writeFileSync(join(repo, 'README.md'), 'hi\n');
+    git(repo, 'add', '.');
+    git(repo, 'commit', '-qm', 'init');
+    git(repo, 'worktree', 'add', '-q', '-b', 'feat-beta', wt);
+    mkdirSync(join(bank, 'work', 'demo', 'backlog'), { recursive: true });
+    writeFileSync(join(bank, 'work', 'demo', 'backlog', 'beta-item.md'), '# Beta\n');
+    writeFileSync(join(bank, 'work', 'demo', 'backlog', 'beta-item.claim'), `feat-beta\ncheckout: ${join(repo, '.git')}\n`);
+    clearForeverCache();
+    const path = realpathSync(wt);
+    assert.equal(FOREVER['backlog-claims']({ bank }).branches[path], 'feat-beta');
+    assert.equal(FOREVER['backlog-claims']({ bank }).branches[path], 'feat-beta');
+    git(wt, 'checkout', '-q', '-b', 'feat-gamma');
+    assert.equal(FOREVER['backlog-claims']({ bank }).branches[path], 'feat-gamma');
+    git(repo, 'worktree', 'remove', '--force', wt);
+    assert.equal(FOREVER['backlog-claims']({ bank }).branches[path], undefined);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+    rmSync(repo, { recursive: true, force: true });
   }
 });
