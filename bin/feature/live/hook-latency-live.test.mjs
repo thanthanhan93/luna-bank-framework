@@ -34,3 +34,17 @@ test('hookLatencyLive groups claude transcripts and opencode/agy signals by cli 
   assert.equal(week.rows.find(r => r.cli === 'opencode')?.n, 3);
   assert.equal(week.rows.find(r => r.cli === 'claude')?.n, 3);
 });
+
+test('hookLatencyLive today starts at local midnight, not a rolling 24h', () => {
+  const bank = tmp();
+  const noon = new Date();
+  noon.setHours(12, 0, 0, 0);
+  const at = (/** @type {number} */ h) => new Date(new Date(noon).setHours(h, 0, 0, 0)).toISOString();
+  const yesterdayLate = new Date(noon.getTime() - 13 * 3_600_000).toISOString();
+  const dir = signalDir(bank);
+  mkdirSync(dir, { recursive: true });
+  const rec = (/** @type {string} */ ts, /** @type {number} */ ms) => JSON.stringify({ ts, guard: '-', kind: 'latency', cli: 'opencode', event: 'PostToolUse', ms });
+  writeFileSync(join(dir, 'sig.jsonl'), [rec(at(9), 10), rec(at(10), 30), rec(yesterdayLate, 5000)].join('\n') + '\n');
+  const res = hookLatencyLive({ bank, win: 'today', now: noon.getTime(), root: tmp() });
+  assert.deepEqual(res.rows, [{ cli: 'opencode', event: 'PostToolUse', p50: 20, p95: 30, n: 2 }]);
+});
