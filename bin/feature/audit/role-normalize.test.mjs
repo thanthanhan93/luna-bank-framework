@@ -261,7 +261,6 @@ test('normalizeSessionCached: an opencode session is reused until its own rows c
 test('normalizeSessionCached: an empty opencode version probe stays uncached and never serves a stale value', () => {
   const fix = readFix('L10-pass.json');
   const sid = fix._provenance.sessionId;
-  // session_message without time_updated: the version probe fails ('') while readDb still reads rows.
   const dbPath = join(tmp('norm-oc-stale-'), 'opencode.db');
   const db = new DatabaseSync(dbPath);
   db.exec(`
@@ -281,5 +280,5 @@ test('normalizeSessionCached: an empty opencode version probe stays uncached and
   db2.close();
   const after = normalizeSessionCached(entry);
   assert.notEqual(after, first);
-  assert.deepEqual(after?.ownerTurns.map(t => t.text), ['first', 'second'], 'an empty version probe must not serve the stale cached value');
+  assert.deepEqual(after?.ownerTurns.map(t => t.text), ['first', 'second'], 'a session_message table without time_updated fails the version probe, so the stale cached value must not be served');
 });

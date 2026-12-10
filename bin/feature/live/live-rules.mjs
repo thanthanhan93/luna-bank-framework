@@ -4,6 +4,7 @@ import { readGuards } from '../../entity/guard.mjs';
 import { readSignals } from '../../entity/guard-signal.mjs';
 import { readActions, FINDING_KINDS } from '../../entity/action-ledger.mjs';
 import { projectList } from '../../entity/project.mjs';
+import { DAY_MS } from '../../infra/config.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { today } from '../../infra/time.mjs';
 import { mapRoleSessions } from '../audit/role-sessions.mjs';
@@ -68,8 +69,12 @@ export function readLiveRules({
   let guards = /** @type {ReturnType<typeof readGuards>} */ ([]);
   try { guards = readGuards(bank); } catch {}
   let signals = /** @type {ReturnType<typeof readSignals>} */ ([]);
-  // A signal file dated before the previous window's start (one day of slack for the local-date boundary) holds no row the loop keeps.
-  try { signals = readSignals(bank, { sinceDate: today(new Date(prevStart - 86_400_000)) }); } catch {}
+  /**
+   * One local day of slack for the local-date boundary: a signal file dated before the
+   * previous window's start holds no row the loop keeps.
+   */
+  const signalsSinceDate = today(new Date(prevStart - DAY_MS));
+  try { signals = readSignals(bank, { sinceDate: signalsSinceDate }); } catch {}
 
   /** @type {Map<string, { id: string, scope: string, defaultEffect: string, runs: number, fires: number, block: number, inject: number, errors: number, prevFires: number, prevBlock: number, prevInject: number, prevErrors: number }>} */
   const guardMap = new Map();

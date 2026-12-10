@@ -72,8 +72,11 @@ const branchByDir = new Map();
 /** @type {Map<string, { dir: string, at: number }>} */
 const resolvedByCwd = new Map();
 
-// A missing cwd costs one git probe per ancestor, so the ancestor found is reused for BRANCH_REUSE_MS while it still exists; a present cwd is always answered by itself.
-/** @param {string} cwd */
+/**
+ * A missing cwd costs one git probe per ancestor, so the ancestor found is reused for
+ * BRANCH_REUSE_MS while it still exists.
+ * @param {string} cwd
+ */
 const resolveDirOf = (cwd) => {
   if (typeof cwd === 'string' && cwd && isDir(cwd)) return cwd;
   const hit = resolvedByCwd.get(cwd);
@@ -104,8 +107,11 @@ const branchOf = (dir) => {
 /** @type {Map<string, { skip: boolean, at: number }>} */
 const tmpByDir = new Map();
 
-// Whether a directory sits under the temp root follows its real path, so the answer is reused for BRANCH_REUSE_MS at most.
-/** @param {string} bank */
+/**
+ * Whether a directory sits under the temp root follows its real path, so the answer is
+ * reused for BRANCH_REUSE_MS at most.
+ * @param {string} bank
+ */
 const tmpSkipper = (bank) => {
   const bankUnderTmp = underTmp(bank);
   return (/** @type {string} */ cwd) => {
