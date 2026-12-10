@@ -7,7 +7,7 @@ import { BANK } from '../../infra/roots.mjs';
 import { readSessionRoles } from '../../entity/role-map.mjs';
 import { agyDir, agySessionIndex } from '../../source/agy.mjs';
 import { claudeProjectsDir, recentTranscripts, subagentTranscripts } from '../../source/claude.mjs';
-import { opencodeSessionIndex } from '../../source/opencode.mjs';
+import { opencodeSessionIndex, recentSessions as opencodeRecentSessions } from '../../source/opencode.mjs';
 import { normalizeSession } from '../audit/role-normalize.mjs';
 import { mapRoleSessions, resolveTranscript } from '../audit/role-sessions.mjs';
 import { collectGraphifyEvents } from '../../source/graphify-use.mjs';
@@ -138,10 +138,11 @@ export function readGraphifyUse({
   const blocks = { total: 0, followed: 0 };
   const prev = { graphify: 0, grep: 0, blocks: 0, followed: 0 };
   const skipped = { opencode: 0 };
+  const ocInWindow = new Set(opencodeRecentSessions(curStart, opencodeDb).map(r => r.session_id));
 
   for (const entry of sessions.values()) {
     if (entry.cli === 'opencode') {
-      skipped.opencode++;
+      if (ocInWindow.has(entry.sessionId)) skipped.opencode++;
       continue;
     }
     if (!entry.transcriptPath) continue;

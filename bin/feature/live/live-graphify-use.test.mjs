@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeSession } from '../audit/role-normalize.mjs';
+import { DatabaseSync } from 'node:sqlite';
 import { readGraphifyUse, rulesWindowBounds } from './live-graphify-use.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -39,11 +40,11 @@ test('readGraphifyUse aggregates per-role counts, blocks.followed, window cuts, 
     writeJsonl(join(projDir, 'impl-1.jsonl'), [
       { type: 'assistant', sessionId: 'impl-1', timestamp: beforePrev, cwd: '/repo', message: { content: [{ type: 'tool_use', id: 'old', name: 'Bash', input: { command: 'rg matchCommand src/' } }] } },
       { type: 'assistant', sessionId: 'impl-1', timestamp: inPrev, cwd: '/repo', message: { content: [{ type: 'tool_use', id: 'p1', name: 'Bash', input: { command: 'rg matchCommand src/' } }] } },
-      { type: 'user', sessionId: 'impl-1', timestamp: inPrev, cwd: '/repo', message: { content: [{ type: 'tool_result', tool_use_id: 'p1', is_error: true, content: 'Blocked once: "matchCommand" is a graph node.' }] } },
+      { type: 'user', sessionId: 'impl-1', timestamp: inPrev, cwd: '/repo', message: { content: [{ type: 'tool_result', tool_use_id: 'p1', is_error: true, content: 'PreToolUse:Bash hook error: graphify-search-nudge: x\nBlocked once: "matchCommand" is a graph node.' }] } },
       { type: 'assistant', sessionId: 'impl-1', timestamp: inCur, cwd: '/repo', message: { content: [{ type: 'tool_use', id: 'c1', name: 'Bash', input: { command: 'graphify affected "matchCommand"' } }] } },
       { type: 'user', sessionId: 'impl-1', timestamp: inCur, cwd: '/repo', message: { content: [{ type: 'tool_result', tool_use_id: 'c1', is_error: false, content: 'ok' }] } },
       { type: 'assistant', sessionId: 'impl-1', timestamp: inCur, cwd: '/repo', message: { content: [{ type: 'tool_use', id: 'c2', name: 'Grep', input: { pattern: 'parse_tokens', path: 'lib' } }] } },
-      { type: 'user', sessionId: 'impl-1', timestamp: inCur, cwd: '/repo', message: { content: [{ type: 'tool_result', tool_use_id: 'c2', is_error: true, content: 'Blocked once: "parse_tokens" is a graph node.' }] } },
+      { type: 'user', sessionId: 'impl-1', timestamp: inCur, cwd: '/repo', message: { content: [{ type: 'tool_result', tool_use_id: 'c2', is_error: true, content: 'PreToolUse:Grep hook error: graphify-search-nudge: x\nBlocked once: "parse_tokens" is a graph node.' }] } },
       { type: 'assistant', sessionId: 'impl-1', timestamp: inCur, cwd: '/repo', message: { content: [{ type: 'tool_use', id: 'c3', name: 'Bash', input: { command: 'graphify explain lib/parser.py::parse_tokens' } }] } },
       { type: 'user', sessionId: 'impl-1', timestamp: inCur, cwd: '/repo', message: { content: [{ type: 'tool_result', tool_use_id: 'c3', is_error: false, content: 'ok' }] } },
     ]);
@@ -57,6 +58,14 @@ test('readGraphifyUse aggregates per-role counts, blocks.followed, window cuts, 
       { type: 'assistant', sessionId: 'unmapped-1', timestamp: inCur, cwd: '/repo', message: { content: [{ type: 'tool_use', id: 'u1', name: 'Bash', input: { command: 'graphify affected "dispatch"' } }] } },
     ]);
 
+    const opencodeDb = join(root, 'opencode.db');
+    const oc = new DatabaseSync(opencodeDb);
+    oc.exec('CREATE TABLE session (id text PRIMARY KEY, parent_id text, directory text, time_updated integer)');
+    oc.prepare('INSERT INTO session VALUES (?, NULL, ?, ?)').run('ses_oc_1', '/repo', curStart + 60_000);
+    oc.prepare('INSERT INTO session VALUES (?, NULL, ?, ?)').run('ses_oc_old', '/repo', curStart - 60_000);
+    oc.close();
+    writeFileSync(join(bank, '.cache', 'role-map-worker-sessions'), 'impl-1\timplementer\nses_oc_1\treviewer\nses_oc_old\treviewer\n');
+
     let normalizeCalls = 0;
     /** @param {any} entry */
     const spyNormalize = (entry) => {
@@ -69,7 +78,7 @@ test('readGraphifyUse aggregates per-role counts, blocks.followed, window cuts, 
       win: 'today',
       now,
       claudeRoot,
-      opencodeDb: join(root, 'missing-opencode.db'),
+      opencodeDb,
       agyRoot: join(root, 'missing-agy'),
       normalize: spyNormalize,
       cache,
