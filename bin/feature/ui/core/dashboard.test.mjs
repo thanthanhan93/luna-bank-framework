@@ -169,7 +169,7 @@ test('aggregateLiveCost builds daily series for 7d, 2w, and 1m windows', () => {
     row('s-20d', 20, 4.0),
   ];
 
-  const agg2w = aggregateLiveCost({ now, rows }, /** @type {any} */ ('2w'), 'usd');
+  const agg2w = aggregateLiveCost({ now, rows }, '2w', 'usd');
   assert.equal(agg2w.series.labels.length, 14);
   assert.equal(agg2w.series.values.length, 14);
   assert.equal(agg2w.series.values[3], 2.5);
@@ -177,7 +177,7 @@ test('aggregateLiveCost builds daily series for 7d, 2w, and 1m windows', () => {
   assert.equal(agg2w.series.run[13], true);
   assert.equal(agg2w.series.run[12], false);
 
-  const agg1m = aggregateLiveCost({ now, rows }, /** @type {any} */ ('1m'), 'usd');
+  const agg1m = aggregateLiveCost({ now, rows }, '1m', 'usd');
   assert.equal(agg1m.series.labels.length, 30);
   assert.equal(agg1m.series.values.length, 30);
   assert.equal(agg1m.series.values[9], 4.0);

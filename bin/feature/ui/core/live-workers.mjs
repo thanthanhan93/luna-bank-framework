@@ -71,7 +71,7 @@ export const GANTT_SPAN_MIN = 270;
 const DAY_MS = 86_400_000;
 const DEFAULT_IDLE_MS = 15 * 60_000;
 const KNOWN_CLIS = ['claude', 'opencode', 'agy'];
-const FAILED_ORCA_STATES = new Set(['failed', 'stopped']);
+export const FAILED_ORCA_STATES = new Set(['failed', 'stopped']);
 const TERMINAL_ORCA_STATES = new Set(['succeeded', 'failed', 'stopped', 'abandoned']);
 
 /** @param {Record<string, any>} lead */

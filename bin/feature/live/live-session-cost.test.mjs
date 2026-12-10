@@ -204,8 +204,8 @@ test('windowSinceMs and createLiveCostReader support 2w and 1m day-boundary wind
 
   assert.equal(windowSinceMs('today', now), startOfToday);
   assert.equal(windowSinceMs('7d', now), startOfToday - 6 * day);
-  assert.equal(windowSinceMs(/** @type {any} */ ('2w'), now), startOfToday - 13 * day);
-  assert.equal(windowSinceMs(/** @type {any} */ ('1m'), now), startOfToday - 29 * day);
+  assert.equal(windowSinceMs('2w', now), startOfToday - 13 * day);
+  assert.equal(windowSinceMs('1m', now), startOfToday - 29 * day);
 
   const root = mkdtempSync(join(tmpdir(), 'live-cost-win-'));
   try {
@@ -245,11 +245,11 @@ test('windowSinceMs and createLiveCostReader support 2w and 1m day-boundary wind
     const r7d = await reader.read({ ...common, win: '7d' });
     assert.deepEqual(r7d.rows.map((r) => r.session).sort(), ['ses_today']);
 
-    const r2w = await reader.read({ ...common, win: /** @type {any} */ ('2w') });
+    const r2w = await reader.read({ ...common, win: '2w' });
     assert.equal(r2w.win, '2w');
     assert.deepEqual(r2w.rows.map((r) => r.session).sort(), ['ses_10d', 'ses_today']);
 
-    const r1m = await reader.read({ ...common, win: /** @type {any} */ ('1m') });
+    const r1m = await reader.read({ ...common, win: '1m' });
     assert.equal(r1m.win, '1m');
     assert.deepEqual(r1m.rows.map((r) => r.session).sort(), ['ses_10d', 'ses_20d', 'ses_today']);
   } finally {
