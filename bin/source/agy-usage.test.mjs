@@ -148,10 +148,10 @@ test('agy-usage: reads uncheckpointed WAL rows while writer db stays open', asyn
 });
 
 test('agy-usage: a second call over an unchanged transcript serves the cached parse; a new mtime re-parses', async () => {
-  const dir = stageAgy({
+  const dir = /** @type {string} */ (stageAgy({
     rows: [{ id: 'm1', uris: [pathToFileURL('/Users/example/memo').href] }],
     transcripts: { m1: [step('2026-11-10T10:00:00Z', { model: 'gemini-4-neon-high', input_tokens: 111, cache_read_tokens: 0, output_tokens: 1 })] },
-  });
+  }));
   const file = join(dir, 'brain', 'm1', '.system_generated', 'logs', 'transcript_full.jsonl');
   const mtime = new Date(Date.parse('2026-11-10T10:00:00Z'));
   utimesSync(file, mtime, mtime);
@@ -172,10 +172,10 @@ test('agy-usage: a second call over an unchanged transcript serves the cached pa
 });
 
 test('agy-usage: a price table change changes cost without a transcript change', async () => {
-  const dir = stageAgy({
+  const dir = /** @type {string} */ (stageAgy({
     rows: [{ id: 'pr1', uris: [pathToFileURL('/Users/example/price').href] }],
     transcripts: { pr1: [step('2026-11-10T10:00:00Z', { model: 'gemini-4-neon-high', input_tokens: 1000000, cache_read_tokens: 0, output_tokens: 0 })] },
-  });
+  }));
   const prev = process.env.BANK_AUDIT_AGY_PRICE_TABLE;
   try {
     process.env.BANK_AUDIT_AGY_PRICE_TABLE = JSON.stringify([{ pattern: 'gemini-4-*', input: 2, output: 10, cached: 0.1 }]);
