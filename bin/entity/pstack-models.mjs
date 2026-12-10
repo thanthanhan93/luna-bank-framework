@@ -247,7 +247,8 @@ export function registryProblems(text, frameworkDir) {
   for (const { preset, cells } of presets) {
     for (const [role, cli] of Object.entries(cells)) {
       if (!roleSet.has(role)) bad.push(`prompts/protocol/dispatch.md: preset "${preset}" names unknown role "${role}"`);
-      if (cli !== SESSION_CELL && !CLI_SET.has(cli)) bad.push(`prompts/protocol/dispatch.md: preset "${preset}" role "${role}" names unknown CLI "${cli}"`);
+      if (role === 'lead' && cli === SESSION_CELL) bad.push(`prompts/protocol/dispatch.md: preset "${preset}" role "lead" cannot be "session"`);
+      else if (cli !== SESSION_CELL && !CLI_SET.has(cli)) bad.push(`prompts/protocol/dispatch.md: preset "${preset}" role "${role}" names unknown CLI "${cli}"`);
     }
   }
 

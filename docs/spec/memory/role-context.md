@@ -162,7 +162,7 @@ Role-blind: no part differs by role, because agy hooks carry no role marker.
 | guards | before-tool, prompt-submit (invocation 0), after-tool run; no inject channel after tools | same hooks fire; the timeout also hits guard calls that wait on the role map (unprobed) |
 
 Target for worker roles (subagent group only) is not met on agy: every role gets the main set when injection works, and none under Orca.
-The `cheap` preset (default) routes implementer, reviewer, thinker and researcher to agy (`prompts/protocol/dispatch.md` Presets), so in the default preset a dispatched worker gets either the full main set or nothing.
+The `cheap` preset (default) runs implementer, reviewer, thinker and researcher as in-session subagents on the session's CLI (`prompts/protocol/dispatch.md` Presets and Route); only a role on a different CLI, or a writing role on agy, becomes an Orca worker. The "full main set or nothing" conclusion therefore applies to Orca workers on agy, not to in-session subagents.
 
 ## Open
 

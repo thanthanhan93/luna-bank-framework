@@ -78,7 +78,7 @@ flowchart TD
     W -->|"Research / lookup"| RPT["Report results & evidence"]:::dispatcher
     W -->|"Code change"| REV["Independent reviewer<br/>Check SHA range"]:::reviewer
     REV -->|"CHANGES / REJECT (1st fail)"| W
-    REV -->|"2 failed reviews"| ESC["Escalation model<br/>(agy: gemini-4-argon)"]:::worker
+    REV -->|"2 failed reviews"| ESC["Escalation model<br/>(models.md escalation row)"]:::worker
     ESC --> REV
     REV -->|"APPROVE"| RPT
     RPT --> O
@@ -106,7 +106,7 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
 
     The `implementer` writes tests and code in its assigned worktree.
     An independent reviewer receives `<base-sha>..<head-sha>` (never branch names) and returns `VERDICT: APPROVE`, `CHANGES` (fix within the chosen approach), or `REJECT` (approach cannot meet the goal).
-    If a unit fails review twice, the playbook moves `implementer` to the escalation model (`agy`, `gemini-4-argon`).
+    If a unit fails review twice, the playbook moves `implementer` to the `escalation` row of `prompts/pstack/models.md` on the implementer's CLI (claude: `opus`, opencode: `jet-planner/ember-1`, agy: `gemini-4-argon`).
 
 === "4. Verify & report"
 
@@ -137,7 +137,7 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
     | Implementer: bug-fix | sonnet | `jet-executor/glm-5p3` | `gemini-4-neon` |
     | Implementer: perf-issue | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
     | Reviewer | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
-    | Escalation (two failed reviews) | - | - | `gemini-4-argon` |
+    | Escalation (two failed reviews) | `opus` | `jet-planner/ember-1` | `gemini-4-argon` |
 
     A model you name overrides the default table; effort never exceeds the top of the target CLI's effort ladder.
 
@@ -352,7 +352,7 @@ flowchart TD
     | Timeout or `unverifiable` status | Not enough evidence to conclude the worker exited; dispatcher does not reclaim or rerun on silence alone. |
     | Worker cannot start | Dispatcher reads the failing stage and recovery guidance before retrying; 3 failed starts in a retry chain auto-block retries. |
     | `agy` out of quota or account-switch error | Dispatcher-spawned lead asks the dispatcher, which switches the host-wide account (`prompts/pstack/orca.md`) and records `DEFAULT:`; the lead then restarts the unit. User-invoked lead or brainstormer tells the user. |
-    | Review fails | Fix and re-review; two failures move implementation to the escalation model (`gemini-4-argon`). |
+    | Review fails | Fix and re-review; two failures move implementation to the `escalation` row of `prompts/pstack/models.md` for the implementer's CLI. |
     | Blocking finding survives escalation | Lead stops the unit and reports it blocked with the finding and evidence (`ask` to dispatcher, or to you if user-invoked); you choose another round, a narrower PR, or closing it. |
     | Follow-up on an existing worktree | Start a new `agy` worker; never use `send` on a Claude dispatch. |
     | `run-create` fails | Stop immediately; do not `worker-start` because that duplicates workers. |
@@ -391,7 +391,7 @@ Sub-dispatch
 :   The mechanism allowing a worker (typically a lead) to start helper workers via `worker-start` and receive their mail in `check`.
 
 Escalation
-:   The fallback model tier (`agy`, `gemini-4-argon`) triggered after two consecutive failed reviews, or the mail type sent when blocked needing coordinator action.
+:   The fallback model tier (the `escalation` row of `prompts/pstack/models.md`, per CLI) triggered after two consecutive failed reviews, or the mail type sent when blocked needing coordinator action.
 
 ## Sources
 
