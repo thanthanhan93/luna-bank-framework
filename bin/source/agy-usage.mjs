@@ -1,9 +1,11 @@
 // agy usage source: tokens, model, agent and user inputs per session, read from antigravity-cli brain transcripts and conversation_summaries.db. Used by: bin/feature/audit/audit-session-cost.mjs, bin/feature/audit/collect/orca-run.mjs, bin/feature/live/live-context-fill.mjs.
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join, matchesGlob } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cfg } from '../infra/config.mjs';
+import { hourBuckets } from '../infra/time.mjs';
 
 export const agyDir = () => cfg('paths.agy_dir') || join(homedir(), '.gemini', 'antigravity-cli');
 
@@ -32,45 +34,83 @@ function priceFor(model, table) {
   return table.find(entry => typeof entry?.pattern === 'string' && matchesGlob(model, entry.pattern)) ?? null;
 }
 
+function stepCost(s, top, table) {
+  const p = priceFor(s.model || top, table);
+  return p ? (s.in * p.input + s.cacheRead * p.cached + s.out * p.output) / 1e6 : null;
+}
+
 function estimateCost(steps, top, table) {
   let total = 0;
   for (const s of steps) {
-    const p = priceFor(s.model || top, table);
-    if (!p) return null;
-    total += (s.in * p.input + s.cacheRead * p.cached + s.out * p.output) / 1e6;
+    const c = stepCost(s, top, table);
+    if (c === null) return null;
+    total += c;
   }
   return total;
 }
 
-function readTranscript(file, table) {
-  if (!existsSync(file)) return null;
-  let raw;
-  try { raw = readFileSync(file, 'utf8'); } catch { return null; }
-  const tokens = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 };
-  const models = new Map();
+function parseTranscript(raw) {
   const steps = [];
   let lastMs = null;
   for (const line of raw.split('\n')) {
     if (!line) continue;
     let step;
     try { step = JSON.parse(line); } catch { continue; }
+    let ms = null;
     if (step.created_at) {
-      const ms = Date.parse(step.created_at);
-      if (Number.isFinite(ms) && (lastMs === null || ms > lastMs)) lastMs = ms;
+      const t = Date.parse(step.created_at);
+      if (Number.isFinite(t)) {
+        ms = t;
+        if (lastMs === null || t > lastMs) lastMs = t;
+      }
     }
-    const model = typeof step.model === 'string' && step.model ? step.model : '';
-    if (model) models.set(model, (models.get(model) || 0) + 1);
-    const input = Number(step.input_tokens || 0);
-    const output = Number(step.output_tokens || 0);
-    const cacheRead = Number(step.cache_read_tokens || 0);
-    tokens.in += input;
-    tokens.out += output;
-    tokens.cacheRead += cacheRead;
-    if (input > 0 || output > 0 || cacheRead > 0) steps.push({ model, in: input, out: output, cacheRead });
+    steps.push({
+      ms,
+      model: typeof step.model === 'string' && step.model ? step.model : '',
+      in: Number(step.input_tokens || 0),
+      out: Number(step.output_tokens || 0),
+      cacheRead: Number(step.cache_read_tokens || 0),
+    });
   }
   if (lastMs === null) return null;
+  return { steps, lastMs };
+}
+
+/** @type {Map<string, { mtimeMs: number, size: number, parsed: ReturnType<typeof parseTranscript> }>} */
+const parsedByFile = new Map();
+
+async function readTranscript(file, table, sinceMs) {
+  let st;
+  try { st = await stat(file); } catch { return null; }
+  let hit = parsedByFile.get(file);
+  if (!hit || hit.mtimeMs !== st.mtimeMs || hit.size !== st.size) {
+    let raw;
+    try { raw = await readFile(file, 'utf8'); } catch { return null; }
+    hit = { mtimeMs: st.mtimeMs, size: st.size, parsed: parseTranscript(raw) };
+    parsedByFile.set(file, hit);
+  }
+  const t = hit.parsed;
+  if (!t) return null;
+  const inWindow = t.steps.filter(s => (s.ms === null ? sinceMs <= 0 : s.ms >= sinceMs));
+  const tokens = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 };
+  const models = new Map();
+  let firstMs = null;
+  const priced = [];
+  for (const s of inWindow) {
+    if (s.ms !== null && (firstMs === null || s.ms < firstMs)) firstMs = s.ms;
+    if (s.model) models.set(s.model, (models.get(s.model) || 0) + 1);
+    tokens.in += s.in;
+    tokens.out += s.out;
+    tokens.cacheRead += s.cacheRead;
+    if (s.in > 0 || s.out > 0 || s.cacheRead > 0) priced.push(s);
+  }
   const model = topModel(models);
-  return { model, cost: estimateCost(steps, model, table), costEstimated: true, tokens, lastMs };
+  /** @type {Array<[number, number, number]>} */
+  const events = [];
+  for (const s of priced) {
+    if (s.ms !== null) events.push([s.ms, stepCost(s, model, table) ?? 0, s.in + s.out + s.cacheRead]);
+  }
+  return { model, cost: estimateCost(priced, model, table), costEstimated: true, tokens, firstMs, lastMs: t.lastMs, buckets: hourBuckets(events) };
 }
 
 async function readSummaries(dbPath) {
@@ -91,7 +131,7 @@ async function readSummaries(dbPath) {
   }
 }
 
-export async function sessionUsage(dir = agyDir()) {
+export async function sessionUsage(dir = agyDir(), sinceMs = 0) {
   const dbPath = join(dir, 'conversation_summaries.db');
   if (!existsSync(dir) || !existsSync(dbPath)) return null;
   const rows = await readSummaries(dbPath);
@@ -99,7 +139,7 @@ export async function sessionUsage(dir = agyDir()) {
   const table = priceTable();
   const out = [];
   for (const r of rows) {
-    const t = readTranscript(join(dir, 'brain', r.conversation_id, '.system_generated', 'logs', 'transcript_full.jsonl'), table);
+    const t = await readTranscript(join(dir, 'brain', r.conversation_id, '.system_generated', 'logs', 'transcript_full.jsonl'), table, sinceMs);
     if (!t) continue;
     out.push({
       session: r.conversation_id,
@@ -110,7 +150,9 @@ export async function sessionUsage(dir = agyDir()) {
       cost: t.cost,
       costEstimated: t.costEstimated,
       tokens: t.tokens,
+      firstMs: t.firstMs,
       lastMs: t.lastMs,
+      buckets: t.buckets,
     });
   }
   return out;

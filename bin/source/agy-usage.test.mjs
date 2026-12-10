@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
@@ -145,4 +145,71 @@ test('agy-usage: reads uncheckpointed WAL rows while writer db stays open', asyn
   } finally {
     db.close();
   }
+});
+
+test('agy-usage: a second call over an unchanged transcript serves the cached parse; a new mtime re-parses', async () => {
+  const dir = /** @type {string} */ (stageAgy({
+    rows: [{ id: 'm1', uris: [pathToFileURL('/Users/example/memo').href] }],
+    transcripts: { m1: [step('2026-11-10T10:00:00Z', { model: 'gemini-4-neon-high', input_tokens: 111, cache_read_tokens: 0, output_tokens: 1 })] },
+  }));
+  const file = join(dir, 'brain', 'm1', '.system_generated', 'logs', 'transcript_full.jsonl');
+  const mtime = new Date(Date.parse('2026-11-10T10:00:00Z'));
+  utimesSync(file, mtime, mtime);
+  const first = await sessionUsage(dir);
+  assert.equal(first[0].tokens.in, 111);
+
+  const { size } = statSync(file);
+  const swapped = JSON.stringify(step('2026-11-10T10:00:00Z', { model: 'gemini-4-neon-high', input_tokens: 999, cache_read_tokens: 0, output_tokens: 1 })) + '\n';
+  assert.equal(Buffer.byteLength(swapped), size);
+  writeFileSync(file, swapped);
+  utimesSync(file, mtime, mtime);
+  assert.deepEqual(await sessionUsage(dir), first);
+
+  const later = new Date(mtime.getTime() + 5000);
+  utimesSync(file, later, later);
+  const third = await sessionUsage(dir);
+  assert.equal(third[0].tokens.in, 999);
+});
+
+test('agy-usage: a price table change changes cost without a transcript change', async () => {
+  const dir = /** @type {string} */ (stageAgy({
+    rows: [{ id: 'pr1', uris: [pathToFileURL('/Users/example/price').href] }],
+    transcripts: { pr1: [step('2026-11-10T10:00:00Z', { model: 'gemini-4-neon-high', input_tokens: 1000000, cache_read_tokens: 0, output_tokens: 0 })] },
+  }));
+  const prev = process.env.BANK_AUDIT_AGY_PRICE_TABLE;
+  try {
+    process.env.BANK_AUDIT_AGY_PRICE_TABLE = JSON.stringify([{ pattern: 'gemini-4-*', input: 2, output: 10, cached: 0.1 }]);
+    assert.equal((await sessionUsage(dir))[0].cost, 2);
+    process.env.BANK_AUDIT_AGY_PRICE_TABLE = JSON.stringify([{ pattern: 'gemini-4-*', input: 3, output: 10, cached: 0.1 }]);
+    assert.equal((await sessionUsage(dir))[0].cost, 3);
+  } finally {
+    if (prev === undefined) delete process.env.BANK_AUDIT_AGY_PRICE_TABLE;
+    else process.env.BANK_AUDIT_AGY_PRICE_TABLE = prev;
+  }
+});
+
+test('agy-usage: sinceMs drops earlier steps from tokens and cost and returns firstMs and hourly buckets', async () => {
+  const dir = stageAgy({
+    rows: [{ id: 's1' }],
+    transcripts: {
+      s1: [
+        step('2026-11-09T09:00:00Z', { model: 'gemini-4-neon-high', input_tokens: 1000, cache_read_tokens: 0, output_tokens: 100 }),
+        step('2026-11-10T10:00:00Z', { model: 'gemini-4-neon-high', input_tokens: 100, cache_read_tokens: 80, output_tokens: 20 }),
+        step('2026-11-10T10:30:00Z', { model: 'gemini-4-neon-high', input_tokens: 50, cache_read_tokens: 0, output_tokens: 10 }),
+        step('2026-11-10T12:00:00Z', { model: 'gemini-4-neon-high', input_tokens: 25, cache_read_tokens: 0, output_tokens: 5 }),
+      ],
+    },
+  });
+  const since = Date.parse('2026-11-10T00:00:00Z');
+  const [all] = await sessionUsage(dir);
+  const [win] = await sessionUsage(dir, since);
+  assert.deepEqual(all.tokens, { in: 1175, out: 135, cacheRead: 80, cacheWrite: 0 });
+  assert.deepEqual(win.tokens, { in: 175, out: 35, cacheRead: 80, cacheWrite: 0 });
+  assert.ok(win.cost < all.cost);
+  assert.equal(win.firstMs, Date.parse('2026-11-10T10:00:00Z'));
+  assert.equal(win.lastMs, Date.parse('2026-11-10T12:00:00Z'));
+  assert.ok(win.firstMs < win.lastMs);
+  assert.equal(win.buckets.length, 2);
+  assert.deepEqual(win.buckets.map(b => b[2]), [100 + 80 + 20 + 50 + 10, 30]);
+  assert.ok(Math.abs(win.buckets.reduce((a, b) => a + b[1], 0) - win.cost) < 1e-12);
 });

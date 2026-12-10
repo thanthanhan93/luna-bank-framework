@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Bank browser: `bank ui [port] [--no-open]` → http://127.0.0.1:4777, opens the browser (already running: just opens it).
 import { createServer } from 'node:http';
+import { gzip, constants as zlibConstants } from 'node:zlib';
 import { readFileSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSync, rmSync, copyFileSync, readdirSync, cpSync } from 'node:fs';
 import { join, dirname, sep, basename, relative, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -439,13 +440,43 @@ function purgeKind(kind) {
   return [204, ''];
 }
 
+const GZIP_MIN_BYTES = 1024;
+/** @param {string} type */
+const isCompressible = type => {
+  const mime = type.split(';', 1)[0].trim().toLowerCase();
+  return mime.startsWith('text/') || mime === 'application/json' || mime === 'application/javascript' || mime === 'image/svg+xml';
+};
+
 const server = createServer(async (req, res) => {
   const u = new URL(/** @type {string} */ (req.url), 'http://x');
   /** @param {string} k */
   const q = k => u.searchParams.get(k);
   const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+  const acceptsGzip = /\bgzip\b/i.test(String(req.headers['accept-encoding'] ?? ''));
   /** @param {number} code @param {string | Buffer} [body] @param {string} [type] @param {Record<string, string>} [headers] */
-  const send = (code, body = '', type = 'text/plain; charset=utf-8', headers = {}) => { res.writeHead(code, { 'content-type': type, 'x-frame-options': 'DENY', ...headers }); res.end(body); };
+  const send = (code, body = '', type = 'text/plain; charset=utf-8', headers = {}) => {
+    const compressible = isCompressible(type);
+    const baseHeaders = {
+      'content-type': type,
+      'x-frame-options': 'DENY',
+      ...(compressible ? { vary: 'accept-encoding' } : {}),
+      ...headers,
+    };
+    if (compressible && acceptsGzip && Buffer.byteLength(body) >= GZIP_MIN_BYTES) {
+      gzip(body, { level: zlibConstants.Z_BEST_SPEED }, (err, compressed) => {
+        if (err) {
+          res.writeHead(code, baseHeaders);
+          res.end(body);
+          return;
+        }
+        res.writeHead(code, { ...baseHeaders, 'content-encoding': 'gzip' });
+        res.end(compressed);
+      });
+      return;
+    }
+    res.writeHead(code, baseHeaders);
+    res.end(body);
+  };
   if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(/** @type {string} */ (req.headers.host))) return send(403, 'bad host');
   if (req.method !== 'GET' && req.headers['x-bank'] !== '1') return send(403, 'missing x-bank header');
   if (req.method === 'GET' && (u.pathname === '/guide' || u.pathname.startsWith('/guide/'))) return guide(u.pathname, send);
@@ -473,7 +504,8 @@ const server = createServer(async (req, res) => {
       }
       case 'GET /api/quota': return send(200, JSON.stringify(await readAllQuota()), 'application/json');
       case 'GET /api/live-cost': {
-        const win = q('win') === '7d' ? '7d' : 'today';
+        const rawWin = q('win');
+        const win = rawWin === '7d' || rawWin === '2w' || rawWin === '1m' ? rawWin : 'today';
         const data = await readLiveSessionCost({ bank: BANK, win });
         return send(200, JSON.stringify(data), 'application/json');
       }

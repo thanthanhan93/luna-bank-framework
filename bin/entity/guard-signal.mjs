@@ -1,5 +1,5 @@
 // Guard signal entity: the one owner of guard signal records, their folder and their read. Used by: the guard dispatcher and `guard list`.
-import { appendFileSync, mkdirSync, existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdirSync, existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { today, DATE_RE } from '../infra/time.mjs';
@@ -72,24 +72,70 @@ export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() 
   } catch { return false; }
 }
 
-/** @param {string} [bank] @param {{ withProject?: boolean, withFile?: boolean, warn?: (m: string) => void }} [opts] */
-export function readSignals(bank = BANK, { withProject = false, withFile = false, warn = m => console.error(`bank: ${m}`) } = {}) {
-  const out = /** @type {Array<{ ts: string, guard: string, version: string, kind: string, cli?: string, event?: string, effect?: string, result?: string, agent_id?: string, detail?: string, ms?: number, project?: string, file?: string }>} */ ([]);
+/** @typedef {{ ts: string, guard: string, version: string, kind: string, cli?: string, event?: string, effect?: string, result?: string, agent_id?: string, detail?: string, ms?: number, project?: string, file?: string }} SignalRecord */
+/** @type {Map<string, { mtimeMs: number, size: number, records: SignalRecord[], bad: number }>} */
+const closedCache = new Map();
+
+/**
+ * @param {string} filePath
+ * @param {string[] | null} kindList
+ * @param {Set<string> | null} kindSet
+ * @returns {{ records: SignalRecord[], bad: number } | null}
+ */
+function parseSignalFile(filePath, kindList, kindSet) {
+  let text; try { text = readFileSync(filePath, 'utf8'); } catch { return null; }
+  const records = /** @type {SignalRecord[]} */ ([]);
+  let bad = 0;
+  for (const line of text.split('\n')) {
+    if (!line) continue;
+    if (kindList && !kindList.some(k => line.includes(k))) continue;
+    try {
+      const obj = JSON.parse(line);
+      if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+        if (!kindSet || kindSet.has(obj.kind)) records.push(obj);
+      } else bad++;
+    } catch { bad++; }
+  }
+  return { records, bad };
+}
+
+/** @param {string} [bank] @param {{ withProject?: boolean, withFile?: boolean, kinds?: string[], sinceDate?: string, warn?: (m: string) => void }} [opts] */
+export function readSignals(bank = BANK, { withProject = false, withFile = false, kinds, sinceDate, warn = m => console.error(`bank: ${m}`) } = {}) {
+  const out = /** @type {SignalRecord[]} */ ([]);
+  const kindList = Array.isArray(kinds) ? kinds : null;
+  const kindSet = kindList ? new Set(kindList) : null;
+  const kindKey = kindSet ? [...kindSet].sort().join(',') : '*';
+  const todayDate = today();
   /** @param {string} dir @param {string} project */
   const scan = (dir, project) => {
     let files; try { files = readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort(); } catch { return; }
     for (const f of files) {
-      let text; try { text = readFileSync(join(dir, f), 'utf8'); } catch { continue; }
-      let bad = 0;
-      for (const line of text.split('\n')) {
-        if (!line) continue;
-        try {
-          const obj = JSON.parse(line);
-          if (obj && typeof obj === 'object' && !Array.isArray(obj)) out.push({ ...obj, ...(withProject && { project }), ...(withFile && { file: f.slice(0, -6) }) });
-          else bad++;
-        } catch { bad++; }
+      const date = f.slice(0, 10);
+      const dated = DATE_RE.test(date);
+      if (sinceDate && dated && date < sinceDate) continue;
+      const filePath = join(dir, f);
+      let parsed;
+      if (dated && date < todayDate) {
+        let st; try { st = statSync(filePath); } catch { continue; }
+        if (!st.isFile()) continue;
+        const cacheKey = `${filePath}\0${kindKey}`;
+        const cached = closedCache.get(cacheKey);
+        if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+          parsed = cached;
+        } else {
+          parsed = parseSignalFile(filePath, kindList, kindSet);
+          if (!parsed) continue;
+          closedCache.set(cacheKey, { mtimeMs: st.mtimeMs, size: st.size, records: parsed.records, bad: parsed.bad });
+        }
+      } else {
+        parsed = parseSignalFile(filePath, kindList, kindSet);
+        if (!parsed) continue;
       }
-      if (bad) warn(`guard signals: ${join(dir, f)}: ${bad} malformed line(s) skipped`);
+      const stem = f.slice(0, -6);
+      for (const obj of parsed.records) {
+        out.push({ ...obj, ...(withProject && { project }), ...(withFile && { file: stem }) });
+      }
+      if (parsed.bad) warn(`guard signals: ${filePath}: ${parsed.bad} malformed line(s) skipped`);
     }
   };
   for (const p of dirs(join(cacheRoot(bank), 'guards')).sort()) scan(join(cacheRoot(bank), 'guards', p), p);

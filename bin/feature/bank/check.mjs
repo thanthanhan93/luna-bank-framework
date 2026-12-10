@@ -30,6 +30,7 @@ import { sliceMarkdownSections } from '../../infra/sections.mjs';
 import { ROLE_SECTIONS } from '../../entity/role-prompt.mjs';
 import { registryProblems, versionProblems, PSTACK_MODELS_REL } from '../../entity/pstack-models.mjs';
 import { parseLedgerLines, LEDGER_REL } from '../../entity/ledger.mjs';
+import { isProjectName } from '../../entity/project.mjs';
 const ruleChars = (/** @type {string} */ scope) => /** @type {Array<[string, { body: string }]>} */ (rulesOf(scope)).reduce((a, [, x]) => a + x.body.trim().length, 0);
 const descChars = (/** @type {string} */ scope) => dirs(skillsDir(scope)).reduce((a, n) => a + fullDesc(load2(skillFile(skillsDir(scope), n))).length, 0);
 
@@ -170,7 +171,7 @@ export function globalInstructionWarns(home = homedir(), root = FRAMEWORK_DIR) {
 }
 function scopes(allScopes = false) {
   const projects = new Set();
-  for (const k of [...layerDirs(), WORK_DIR]) for (const p of dirs(join(BANK, k))) projects.add(p);
+  for (const k of [...layerDirs(), WORK_DIR]) for (const p of dirs(join(BANK, k)).filter(isProjectName)) projects.add(p);
   projects.delete('global');
   const cur = project();
   if (cur && !allScopes) for (const p of [...projects]) if (p !== cur) projects.delete(p);

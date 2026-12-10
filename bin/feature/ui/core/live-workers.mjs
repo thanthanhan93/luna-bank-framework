@@ -71,7 +71,7 @@ export const GANTT_SPAN_MIN = 270;
 const DAY_MS = 86_400_000;
 const DEFAULT_IDLE_MS = 15 * 60_000;
 const KNOWN_CLIS = ['claude', 'opencode', 'agy'];
-const FAILED_ORCA_STATES = new Set(['failed', 'stopped']);
+export const FAILED_ORCA_STATES = new Set(['failed', 'stopped']);
 const TERMINAL_ORCA_STATES = new Set(['succeeded', 'failed', 'stopped', 'abandoned']);
 
 /** @param {Record<string, any>} lead */
@@ -306,7 +306,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
     };
   });
 
-  const activePool = allSessions.filter((s) => s.state !== 'done' || s.endMs >= ganttCutoff);
+  const activePool = allSessions.filter((s) => s.state === 'live' || s.endMs >= curStart);
   const livenessByCli = KNOWN_CLIS.map((cli) => {
     const ss = activePool.filter((s) => s.cli === cli);
     return {

@@ -4,6 +4,7 @@ import { writeFileSync, readFileSync, existsSync, symlinkSync, rmSync, realpathS
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { request } from 'node:http';
+import { gunzipSync } from 'node:zlib';
 import { once } from 'node:events';
 import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, spawnBank } from '../../testkit.mjs';
 import { today } from '../../infra/time.mjs';
@@ -3798,6 +3799,16 @@ test('serve: GET /api/live-cost returns live per-session cost JSON for today and
     assert.equal(r7d.status, 200);
     const d7d = await r7d.json();
     assert.equal(d7d.win, '7d');
+
+    const r2w = await fetch(`${srv.base}/api/live-cost?win=2w`);
+    assert.equal(r2w.status, 200);
+    const d2w = await r2w.json();
+    assert.equal(d2w.win, '2w');
+
+    const r1m = await fetch(`${srv.base}/api/live-cost?win=1m`);
+    assert.equal(r1m.status, 200);
+    const d1m = await r1m.json();
+    assert.equal(d1m.win, '1m');
   } finally {
     srv.srv.kill();
   }
@@ -4151,5 +4162,125 @@ test('ui: header #pj filters views, #l auto-collapses on dash/config, and #confi
     assert.ok(ctxAfter.off.includes('rules'));
   } finally {
     await dom.dispose();
+  }
+});
+
+test('serve: gzip compresses compressible responses >= 1KB when accepted and leaves small or identity requests uncompressed', async () => {
+  const { bank, port } = useBank();
+  for (let i = 0; i < 80; i++) {
+    put(bank, `knowledge/p/note-${String(i).padStart(2, '0')}.md`, `---\nsummary: note ${i}\n---\nbody ${i}\n`);
+  }
+  /** @param {string} path @param {Record<string, string>} [headers] */
+  const rawGet = (path, headers = {}) => /** @type {Promise<{ status: number | undefined, headers: import('node:http').IncomingHttpHeaders, body: Buffer }>} */ (new Promise((ok, no) => {
+    request({ host: '127.0.0.1', port, path, headers }, r => {
+      /** @type {Buffer[]} */
+      const chunks = [];
+      r.on('data', chunk => chunks.push(chunk));
+      r.on('end', () => ok({ status: r.statusCode, headers: r.headers, body: Buffer.concat(chunks) }));
+      r.on('error', no);
+    }).on('error', no).end();
+  }));
+
+  const plainState = await rawGet('/api/state');
+  assert.equal(plainState.status, 200);
+  assert.ok(plainState.body.length >= 1024);
+  assert.equal(plainState.headers['content-encoding'], undefined);
+  assert.equal(plainState.headers['vary'], 'accept-encoding');
+  assert.equal(plainState.headers['x-frame-options'], 'DENY');
+
+  const gzipState = await rawGet('/api/state', { 'accept-encoding': 'gzip' });
+  assert.equal(gzipState.status, 200);
+  assert.equal(gzipState.headers['content-encoding'], 'gzip');
+  assert.equal(gzipState.headers['vary'], 'accept-encoding');
+  assert.equal(gzipState.headers['x-frame-options'], 'DENY');
+  assert.deepEqual(gunzipSync(gzipState.body), plainState.body);
+
+  const stamp = await rawGet('/api/stamp', { 'accept-encoding': 'gzip' });
+  assert.equal(stamp.status, 200);
+  assert.ok(stamp.body.length < 1024);
+  assert.equal(stamp.headers['content-encoding'], undefined);
+  assert.equal(stamp.headers['vary'], 'accept-encoding');
+
+  const mainJs = await rawGet('/ui/main.mjs', { 'accept-encoding': 'gzip' });
+  assert.equal(mainJs.status, 200);
+  assert.equal(mainJs.headers['content-encoding'], 'gzip');
+  assert.equal(mainJs.headers['vary'], 'accept-encoding');
+  assert.equal(gunzipSync(mainJs.body).toString('utf8'), MAIN_SRC());
+});
+
+test('ui: dashboard first paint does not wait for /api/tab or fetch /api/refs; refs fetch once per state on files/kanban/doc and again on reload', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'knowledge/p/alpha.md', '---\nsummary: Alpha summary\n---\n# Alpha\nBody\n');
+  put(bank, 'rules/global/r1.md', 'refs p/alpha\n');
+  put(bank, 'work/p/backlog/item.md', '---\ncreated: 2026-11-20\nstatus: todo\n---\n# Item\n');
+
+  let dom;
+  let releaseTab = /** @type {(() => void) | null} */ (null);
+  try {
+    dom = createDom(INDEX_HTML, base);
+    dom.location._h = '#live/overview';
+    const origFetch = dom.fetch;
+    const tabGate = new Promise((resolve) => { releaseTab = () => resolve(undefined); });
+    let holdTab = true;
+    dom.fetch = (p, o) => {
+      if (holdTab && typeof p === 'string' && p.startsWith('/api/tab')) {
+        return tabGate.then(() => origFetch(p, o));
+      }
+      return origFetch(p, o);
+    };
+
+    await dom.run();
+    await dom.settled();
+
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    const t = /** @type {DomNode} */ (dom.byId.get('t'));
+    assert.ok(r.querySelector('.dash'), 'dashboard rendered before /api/tab resolved');
+    assert.equal(dom.requests.filter(u => u === '/api/refs').length, 0, 'no /api/refs on #live/overview load');
+    assert.doesNotMatch(t.textAll(), /Alpha summary/, 'file list summary not filled before /api/tab resolves');
+
+    holdTab = false;
+    releaseTab?.();
+    await dom.settled();
+    assert.match(t.textAll(), /Alpha summary/, 'file list filled after /api/tab resolves');
+    assert.equal(dom.requests.filter(u => u === '/api/refs').length, 0, 'still no /api/refs after /api/tab resolves');
+
+    for (const h of ['#guards', '#trash', '#config']) {
+      dom.location.hash = h;
+      await dom.settled();
+    }
+    assert.equal(dom.requests.filter(u => u === '/api/refs').length, 0, 'guards, trash and config do not fetch /api/refs');
+
+    dom.location.hash = '#files';
+    await dom.settled();
+    assert.equal(dom.requests.filter(u => u === '/api/refs').length, 1, '#files fetches /api/refs once');
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    dom.location.hash = '#knowledge/p/alpha.md';
+    await dom.settled();
+    dom.location.hash = '#files';
+    await dom.settled();
+    assert.equal(dom.requests.filter(u => u === '/api/refs').length, 1, 'switching between #files, #kanban, and a file does not re-fetch /api/refs');
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    put(bank, 'knowledge/p/extra.md', 'extra\n');
+    dom.requests.length = 0;
+    dom.win.dispatchEvent(new dom.Event('focus'));
+    await dom.settled();
+    assert.equal(dom.requests.filter(u => u === '/api/state').length, 1, 'reload on focus fetches /api/state');
+    assert.equal(dom.requests.filter(u => u === '/api/refs').length, 1, 'reload on #kanban fetches /api/refs once more');
+
+    dom.location.hash = '#knowledge/p/alpha.md';
+    await dom.settled();
+    put(bank, 'knowledge/p/extra2.md', 'extra2\n');
+    dom.requests.length = 0;
+    dom.win.dispatchEvent(new dom.Event('focus'));
+    await dom.settled();
+    assert.equal(dom.requests.filter(u => u === '/api/state').length, 1, 'reload on open file fetches /api/state');
+    assert.equal(dom.requests.filter(u => u === '/api/refs').length, 1, 'reload on open file fetches /api/refs once more');
+  } finally {
+    releaseTab?.();
+    await dom?.dispose();
   }
 });

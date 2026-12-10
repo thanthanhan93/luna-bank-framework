@@ -6,6 +6,7 @@ import { underTmp } from '../../infra/fs.mjs';
 import { branch, project, resolveDir } from '../../infra/git.mjs';
 import { opencodeDbPath } from '../../infra/opencode-db.mjs';
 import { BANK } from '../../infra/roots.mjs';
+import { hourBuckets } from '../../infra/time.mjs';
 import { claimedBy, itemForName, worktreeBranch } from '../../entity/backlog.mjs';
 import {
   readDispatcherRole,
@@ -24,7 +25,7 @@ import { join9, loadRows } from '../../source/router.mjs';
 import { agentFiles } from '../../source/session-analysis.mjs';
 
 /** @typedef {'claude' | 'opencode' | 'agy'} LiveCli */
-/** @typedef {'today' | '7d'} LiveCostWindow */
+/** @typedef {'today' | '7d' | '2w' | '1m'} LiveCostWindow */
 /**
  * @typedef {{
  *   in: number,
@@ -43,6 +44,7 @@ import { agentFiles } from '../../source/session-analysis.mjs';
  *   model: string,
  *   tokens: LiveTokens,
  *   usd: number | null,
+ *   buckets: Array<[number, number, number]>,
  *   startedMs: number,
  *   updatedMs: number,
  *   running: boolean,
@@ -61,7 +63,43 @@ const mkTokens = (i = 0, o = 0, cr = 0, cw = 0) => ({
   total: i + o + cr + cw,
 });
 
-const skipTmp = (/** @type {string} */ cwd, /** @type {string} */ bank) => underTmp(cwd) && !underTmp(bank);
+const BRANCH_REUSE_MS = 30_000;
+
+/** @type {Map<string, string>} */
+const projectByDir = new Map();
+/** @type {Map<string, { branch: string, at: number }>} */
+const branchByDir = new Map();
+
+// A directory's repository is fixed while it exists, and callers pass only a directory resolveDir just found present, so the answer lives for the process.
+/** @param {string} dir */
+const projectOf = (dir) => {
+  let proj = projectByDir.get(dir);
+  if (proj === undefined) { proj = project(dir); projectByDir.set(dir, proj); }
+  return proj;
+};
+
+// A checkout can switch branch at any moment, so the answer is reused for BRANCH_REUSE_MS at most.
+/** @param {string} dir */
+const branchOf = (dir) => {
+  const hit = branchByDir.get(dir);
+  if (hit && Date.now() - hit.at < BRANCH_REUSE_MS) return hit.branch;
+  const br = branch(dir);
+  branchByDir.set(dir, { branch: br, at: Date.now() });
+  return br;
+};
+
+/** @param {string} bank */
+const tmpSkipper = (bank) => {
+  const bankUnderTmp = underTmp(bank);
+  /** @type {Map<string, boolean>} */
+  const byDir = new Map();
+  return (/** @type {string} */ cwd) => {
+    if (bankUnderTmp) return false;
+    let skip = byDir.get(cwd);
+    if (skip === undefined) { skip = underTmp(cwd); byDir.set(cwd, skip); }
+    return skip;
+  };
+};
 
 /** @param {(string | undefined)[]} names */
 const topModel = (names) => {
@@ -79,6 +117,8 @@ function readMeta(file) {
   }
 }
 
+const WIN_DAYS = /** @type {Record<LiveCostWindow, number>} */ ({ today: 1, '7d': 7, '2w': 14, '1m': 30 });
+
 /**
  * Compute local window start timestamp in ms.
  *
@@ -87,9 +127,10 @@ function readMeta(file) {
  * @returns {number}
  */
 export function windowSinceMs(win, now = Date.now()) {
+  const days = WIN_DAYS[win] ?? 1;
   const d = new Date(now);
   d.setHours(0, 0, 0, 0);
-  return win === '7d' ? d.getTime() - 6 * DAY_MS : d.getTime();
+  return d.getTime() - (days - 1) * DAY_MS;
 }
 
 /**
@@ -160,14 +201,14 @@ function resolveItem(cwd, bank, cache) {
   let proj = '';
   let br = '';
   if (liveDir) {
-    proj = project(liveDir);
-    br = branch(liveDir);
+    proj = projectOf(liveDir);
+    br = branchOf(liveDir);
     if (proj && br && br !== 'HEAD') item = claimedBy(proj, br, bank);
   }
   if (!item && wtName) {
     const prefix = cwd.slice(0, cwd.indexOf('/.worktrees/'));
     const baseDir = proj ? '' : resolveDir(prefix);
-    const wtProj = proj || (baseDir && project(baseDir)) || basename(prefix);
+    const wtProj = proj || (baseDir && projectOf(baseDir)) || basename(prefix);
     if (wtProj) item = itemForName(wtProj, wtName, bank);
   }
   if (!item && liveDir && proj && br && !IGNORED_BRANCHES.has(br)) {
@@ -298,6 +339,7 @@ export function createLiveCostReader() {
     } = {}) {
       const sinceMs = windowSinceMs(win, now);
       const roleMap = buildRoleMap(bank);
+      const skipTmp = tmpSkipper(bank);
       /** @type {Map<string, string>} */
       const itemCache = new Map();
       /** @type {string[]} */
@@ -308,7 +350,7 @@ export function createLiveCostReader() {
       const claudeSessions = recentTranscripts(sinceMs, claudeRoot);
       const claudeInputs = [];
       for (const s of claudeSessions) {
-        if (skipTmp(s.cwd, bank)) continue;
+        if (skipTmp(s.cwd)) continue;
         const files = agentFiles(s.transcript_path);
         /** @type {ReturnType<typeof readCallsIncremental>} */
         const allCalls = [];
@@ -321,11 +363,15 @@ export function createLiveCostReader() {
             if (meta?.model) metaModels.push(meta.model);
           }
         }
-        const callTimes = allCalls.map((c) => Date.parse(c.ts)).filter(Number.isFinite).sort((a, b) => a - b);
+        const calls = allCalls.filter((c) => {
+          const t = Date.parse(c.ts);
+          return !Number.isFinite(t) || t >= sinceMs;
+        });
+        const callTimes = calls.map((c) => Date.parse(c.ts)).filter(Number.isFinite).sort((a, b) => a - b);
         const updatedMs = callTimes.length ? callTimes[callTimes.length - 1] : (s.lastRecordTs || s.mtimeMs);
         if (updatedMs < sinceMs) continue;
         const startedMs = callTimes.length ? callTimes[0] : updatedMs;
-        claudeInputs.push({ s, allCalls, metaModels, startedMs, updatedMs });
+        claudeInputs.push({ s, allCalls: calls, metaModels, startedMs, updatedMs });
       }
 
       if (claudeInputs.length) {
@@ -333,16 +379,26 @@ export function createLiveCostReader() {
         const routerRows = allTs.length ? await loadRows(allTs[0], allTs[allTs.length - 1], routerDb) : null;
         if (allTs.length && routerRows === null) missing.push('router-db');
         for (const { s, allCalls, metaModels, startedMs, updatedMs } of claudeInputs) {
-          const j = join9(allCalls, routerRows);
+          let cost = 0;
+          /** @type {Record<string, number>} */
+          const servedCounts = {};
+          /** @type {Array<[number, number, number]>} */
+          const events = [];
           let ti = 0, to = 0, tcr = 0, tcw = 0;
           for (const c of allCalls) {
+            const j = join9([c], routerRows);
+            cost += j.cost;
+            for (const [m, n] of Object.entries(j.served)) servedCounts[m] = (servedCounts[m] || 0) + n;
             const u = c.usage || {};
-            ti += u.input_tokens || 0;
-            to += u.output_tokens || 0;
-            tcr += u.cache_read_input_tokens || 0;
-            tcw += u.cache_creation_input_tokens || 0;
+            const callTokens = [u.input_tokens, u.output_tokens, u.cache_read_input_tokens, u.cache_creation_input_tokens].map((n) => n || 0);
+            ti += callTokens[0];
+            to += callTokens[1];
+            tcr += callTokens[2];
+            tcw += callTokens[3];
+            const t = Date.parse(c.ts);
+            if (Number.isFinite(t)) events.push([t, j.cost, callTokens[0] + callTokens[1] + callTokens[2] + callTokens[3]]);
           }
-          const served = topModel(Object.entries(j.served).flatMap(([m, n]) => Array(n).fill(m)));
+          const served = topModel(Object.entries(servedCounts).flatMap(([m, n]) => Array(n).fill(m)));
           const model = served || topModel([...allCalls.map((c) => c.model), ...metaModels]);
           const session = s.session_id || basename(s.transcript_path, '.jsonl');
           rows.push({
@@ -352,7 +408,8 @@ export function createLiveCostReader() {
             item: resolveItem(s.cwd, bank, itemCache),
             model,
             tokens: mkTokens(ti, to, tcr, tcw),
-            usd: routerRows === null ? null : j.cost,
+            usd: routerRows === null ? null : cost,
+            buckets: hourBuckets(events),
             startedMs,
             updatedMs,
             running: now - updatedMs <= runningWindowMs,
@@ -360,15 +417,15 @@ export function createLiveCostReader() {
         }
       }
 
-      const oc = await opencodeSessionUsage(opencodeDb);
+      const oc = await opencodeSessionUsage(opencodeDb, sinceMs);
       if (oc === null && existsSync(opencodeDb)) missing.push('opencode-db');
       for (const s of oc ?? []) {
         const directory = String(s.directory || '');
-        if (skipTmp(directory, bank)) continue;
+        if (skipTmp(directory)) continue;
         const session = String(s.session || '');
         const updatedMs = Number(s.lastMessageMs ?? s.updatedMs ?? s.createdMs ?? 0);
         if (updatedMs < sinceMs) continue;
-        const cacheKey = `opencode:${session}`;
+        const cacheKey = `opencode:${session}:${sinceMs}`;
         let base = sessionRowCache.get(cacheKey);
         if (!base || base.updatedMs !== updatedMs) {
           base = {
@@ -384,7 +441,8 @@ export function createLiveCostReader() {
                 Number(s.tokens?.cacheWrite || 0),
               ),
               usd: typeof s.cost === 'number' ? s.cost : null,
-              startedMs: Number(s.createdMs ?? updatedMs),
+              buckets: s.buckets ?? [],
+              startedMs: Number(s.firstMs ?? s.createdMs ?? updatedMs),
               updatedMs,
             },
           };
@@ -398,15 +456,15 @@ export function createLiveCostReader() {
         });
       }
 
-      const agy = await agySessionUsage(agyDir);
+      const agy = await agySessionUsage(agyDir, sinceMs);
       if (agy === null && existsSync(agyDir)) missing.push('agy-data');
       for (const s of agy ?? []) {
         const directory = String(s.directory || '');
-        if (skipTmp(directory, bank)) continue;
+        if (skipTmp(directory)) continue;
         const session = String(s.session || '');
         const updatedMs = s.lastMs ?? 0;
         if (updatedMs < sinceMs) continue;
-        const cacheKey = `agy:${session}`;
+        const cacheKey = `agy:${session}:${sinceMs}`;
         let base = sessionRowCache.get(cacheKey);
         if (!base || base.updatedMs !== updatedMs) {
           base = {
@@ -417,7 +475,8 @@ export function createLiveCostReader() {
               model: String(s.model || ''),
               tokens: mkTokens(s.tokens?.in, s.tokens?.out, s.tokens?.cacheRead, s.tokens?.cacheWrite),
               usd: typeof s.cost === 'number' ? s.cost : null,
-              startedMs: updatedMs,
+              buckets: s.buckets ?? [],
+              startedMs: s.firstMs ?? updatedMs,
               updatedMs,
             },
           };

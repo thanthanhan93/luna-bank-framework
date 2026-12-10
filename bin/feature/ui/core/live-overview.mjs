@@ -3,10 +3,17 @@ import { CLIS } from './charts.mjs';
 import { aggregateLiveCost, freshnessState, needsYouLines } from './dashboard.mjs';
 import { sc } from './files.mjs';
 import { buildIdleWorkers, shapeLiveTasks } from './live-tasks.mjs';
+import { FAILED_ORCA_STATES } from './live-workers.mjs';
 
 const DAY_MS = 86400000;
 const HOUR_MS = 3600000;
 const WIN_DAYS = /** @type {Record<string, number>} */ ({ today: 1, '7d': 7, '2w': 14, '1m': 30 });
+
+/** @param {number} ms */
+function localDateKey(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 /**
  * @param {string} win
@@ -84,7 +91,7 @@ function buildNeedsYou({ files, freshness, curate = '', tasksShaped, questions, 
     needs.push({ lv: 'watch', kind: 'Curate notice', msg: curate, to: 'curate', ageM: 0 });
   }
 
-  const liveFiles = files.filter((f) => (!pjv || sc(f) === pjv) && (f.status === 'running' || f.status === 'review'));
+  const liveFiles = files.filter((f) => (!pjv || sc(f) === pjv) && f.status === 'running');
   for (const w of buildIdleWorkers(liveFiles, now)) {
     if (w.liveness === 'dead') {
       needs.push({ lv: 'act', kind: 'Worker dead', msg: `${w.id} (${w.cli} ${w.role}) on ${w.item}`, to: 'workers', ageM: w.idleMin });
@@ -149,6 +156,7 @@ function buildSince({ ledgerRows, dispatches, idleMs, orcaErrors, questions, las
   const minSilentMs = idleMs > 0 ? idleMs : 10 * 60_000;
   for (const d of dispatches) {
     if (d.doneAt) continue;
+    if (!FAILED_ORCA_STATES.has(String(d.orcaState || ''))) continue;
     const startMs = Date.parse(d.t);
     if (!Number.isFinite(startMs)) continue;
     const silentAt = startMs + minSilentMs;
@@ -254,7 +262,7 @@ function buildAreas({ b, river, ledgerRows, guardSignals, orcaErrors, curateRuns
   const workerSt = deadW > 0 ? 'act' : 'ok';
   const workerWorst = deadW > 0 ? `${deadW} worker${deadW > 1 ? 's' : ''} stuck/dead` : 'all healthy';
 
-  const costWin = win === '7d' ? '7d' : 'today';
+  const costWin = /** @type {'today' | '7d' | '2w' | '1m'} */ (win === '7d' || win === '2w' || win === '1m' ? win : 'today');
   const costAgg = costData ? aggregateLiveCost(costData, costWin, 'usd') : null;
   const missingRouter = (costData?.missing || []).includes('router-db');
   const costSt = !costAgg ? 'none' : missingRouter ? 'watch' : 'ok';
@@ -264,7 +272,9 @@ function buildAreas({ b, river, ledgerRows, guardSignals, orcaErrors, curateRuns
       ? 'partial (no router DB)'
       : `${costAgg.runningCount} running · ${costAgg.sessionCount} sessions`;
 
-  const curGuardErrs = guardSignals.filter((g) => g.kind === 'error').length;
+  const startDate = localDateKey(b.startMs);
+  const endDate = localDateKey(now);
+  const curGuardErrs = guardSignals.filter((g) => g.kind === 'error' && Boolean(g.date) && g.date >= startDate && g.date <= endDate).length;
   const curViol = river.ev[1].v.reduce((a, x) => a + x, 0) + curGuardErrs;
   const prevViol = ledgerRows.filter((r) => r.action === 'violation' && inPrev(Date.parse(r.t))).length;
   const rulesSt = curViol > 0 ? 'watch' : 'ok';
@@ -273,7 +283,10 @@ function buildAreas({ b, river, ledgerRows, guardSignals, orcaErrors, curateRuns
   const curErr = river.ev[2].v.reduce((a, x) => a + x, 0);
   const prevErr = orcaErrors.filter((e) => inPrev(Date.parse(e.ts))).length;
   const relSt = curErr > 0 ? 'act' : 'ok';
-  const relWorst = orcaErrors.length ? `${orcaErrors[0].class}: ${orcaErrors[0].error}`.slice(0, 60) : 'no errors in window';
+  const newestErr = orcaErrors
+    .filter((e) => inCur(Date.parse(e.ts)))
+    .reduce((best, e) => (!best || Date.parse(e.ts) > Date.parse(best.ts) ? e : best), null);
+  const relWorst = newestErr ? `${newestErr.class}: ${newestErr.error}`.slice(0, 60) : 'no errors in window';
 
   const fr = freshnessState(freshness, now);
   const staleBg = (fr?.staleKinds.length || 0) > 0;

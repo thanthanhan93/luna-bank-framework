@@ -4,6 +4,8 @@ import { projectList } from '../../entity/project.mjs';
 import { items, doneItems } from '../../entity/backlog.mjs';
 import { BANK } from '../../infra/roots.mjs';
 
+/** @typedef {{ readActions: typeof readActions, items: typeof items, doneItems: typeof doneItems }} LiveReads */
+
 const RELEVANT_ACTIONS = new Set([
   'dispatch',
   'commit',
@@ -18,9 +20,9 @@ const RELEVANT_ACTIONS = new Set([
 /**
  * Read live-task ledger events and recent PR merges across all projects.
  *
- * @param {{ bank?: string, win?: 'today' | '7d', now?: number }} [opts]
+ * @param {{ bank?: string, win?: 'today' | '7d', now?: number, reads?: LiveReads }} [opts]
  */
-export function readLiveTasks({ bank = BANK, win = 'today', now = Date.now() } = {}) {
+export function readLiveTasks({ bank = BANK, win = 'today', now = Date.now(), reads = { readActions, items, doneItems } } = {}) {
   const projs = projectList(bank);
   /** @type {Record<string, Array<{ t: string, action: string, role: string, cli: string, detail: string, meta?: Record<string, unknown> }>>} */
   const byItem = {};
@@ -30,15 +32,15 @@ export function readLiveTasks({ bank = BANK, win = 'today', now = Date.now() } =
   for (const p of projs) {
     const liveIds = bank === BANK
       ? new Set(
-        items(p)
+        reads.items(p)
           .filter((x) => x.status === 'running' || x.status === 'review')
           .map((x) => x.id),
       )
       : null;
     const doneById = bank === BANK
-      ? new Map(doneItems(p, Infinity).map((d) => [d.id, d]))
+      ? new Map(reads.doneItems(p, Infinity).map((d) => [d.id, d]))
       : new Map();
-    const rows = readActions({ project: p, since: '30d', bank, now: new Date(now) });
+    const rows = reads.readActions({ project: p, since: '30d', bank, now: new Date(now) });
 
     for (const r of rows) {
       if (isPrMerge(r)) {

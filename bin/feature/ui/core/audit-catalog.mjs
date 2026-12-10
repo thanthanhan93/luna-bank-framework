@@ -9,26 +9,37 @@ import {
   aggregateSuffixSeries, groupSeriesBySuffix, shapeGuardFires, extractBandSeries,
   shapeRuleSkillStock, classifyCli, classifyRole, classifyModel,
 } from "./audit-shaping.mjs";
-import { AUDIT_KPIS, REPORT_CARD_MEASURES } from "./audit-catalog-kpis.mjs";
+import { AUDIT_KPIS, REPORT_CARD_MEASURES, collectorGap } from "./audit-catalog-kpis.mjs";
 import { AUDIT_PANELS } from "./audit-catalog-panels.mjs";
 
-export { AUDIT_KPIS, REPORT_CARD_MEASURES, AUDIT_PANELS };
+export { AUDIT_KPIS, REPORT_CARD_MEASURES, AUDIT_PANELS, collectorGap };
 
 /** @typedef {import("./audit-catalog-kpis.mjs").AuditKpiDef} AuditKpiDef */
 /** @typedef {import("./audit-catalog-panels.mjs").AuditPanelDef} AuditPanelDef */
 
+/** @param {string} suffix @param {import('./audit-data.mjs').MeasureRow} row @param {string | undefined} unit */
+function matchesIdleUnit(suffix, row, unit) {
+  if (unit === 'usd') return suffix.endsWith('.rewrite-usd') && (!row.unit || row.unit === 'usd');
+  if (unit === 'm') return suffix.endsWith('.idle-minutes') && (!row.unit || row.unit === 'minutes');
+  return true;
+}
+
 /**
  * @param {import('./audit-data.mjs').MeasureRow[]} results
- * @param {{ measureId: string, suffix?: string, agg: 'sum' | 'mean' | 'max', aggMode?: string }} def
+ * @param {{ measureId: string, suffix?: string, metricSuffix?: string, agg: import('./audit-data.mjs').Agg, aggMode?: string, unit?: string }} def
  * @param {'day' | 'week' | 'month'} per
  */
 export function extractMeasureSeries(results, def, per) {
+  const metricFilter = def.metricSuffix ? (/** @type {string} */ s) => s.endsWith(`.${def.metricSuffix}`) : undefined;
   if (def.aggMode === 'sum-suffix' && def.measureId === 'reviewer-findings-by-kind') {
     return aggregateSuffixSeries(results, def.measureId, { per, agg: 'sum', filter: (s) => !s.startsWith('cli.') });
   }
-  if (def.aggMode === 'sum-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'sum' });
-  if (def.aggMode === 'mean-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'mean' });
-  if (def.aggMode === 'max-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'max' });
+  if (def.aggMode === 'sum-suffix' && def.measureId === 'idle-time-and-cache-rewrite-by-role') {
+    return aggregateSuffixSeries(results, def.measureId, { per, agg: 'sum', filter: (s, r) => matchesIdleUnit(s, r, def.unit) });
+  }
+  if (def.aggMode === 'sum-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'sum', filter: metricFilter });
+  if (def.aggMode === 'mean-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: def.agg, filter: metricFilter });
+  if (def.aggMode === 'max-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'max', filter: metricFilter });
   if (def.aggMode === 'stock-total') {
     const s = shapeRuleSkillStock(results, { per });
     const values = s.periods.map((_, i) => {
@@ -57,7 +68,7 @@ export function extractMeasureSeries(results, def, per) {
     });
   }
   if (def.aggMode === 'guard-fires') return shapeGuardFires(results, def.measureId, { per });
-  return extractSeries(results, def.measureId, { per, agg: def.agg === 'max' ? 'mean' : def.agg, suffix: def.suffix });
+  return extractSeries(results, def.measureId, { per, agg: def.agg, suffix: def.suffix });
 }
 
 /**
@@ -71,6 +82,8 @@ export function buildKpiItem(results, def, per) {
   const kpi = computeKpi(series);
   /** @param {number} v */
   const f = (v) => fmtU(def.unit, v);
+  const itemGap = series.allMissing || !series.periods.length ? collectorGap(def.measureId) : undefined;
+  if (itemGap) return { l: def.label, v: '–', gap: itemGap };
   if (series.allMissing || (!series.periods.length && def.gap)) return { l: def.label, v: '–', gap: def.gap || 'collector' };
   if (kpi.cur == null) return { l: def.label, v: '–' };
   if (def.nograde || kpi.isNonPeriod) {
@@ -115,7 +128,7 @@ function renderBandMinisPanel(results, def, state, drawQueue) {
         id: vid,
         t: role,
         help: '',
-        draw: (w) => lineChart(w, { x: shaped.periods, run: shaped.run, h: 170, noEnd: true, f: (v) => F.n(Math.round(v)) + 'm', series }),
+        draw: (w) => lineChart(w, { x: shaped.periods, run: shaped.run, h: 170, noEnd: true, f: F.m, series }),
       });
     }
     return { role, vid, has: series.length > 0 && shaped.periods.length > 0, shaped, series };
@@ -265,6 +278,8 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
     const keys = [...ROLES, 'other'];
     const grouped = groupSeriesBySuffix(results, def.measureId, (s, r) => {
       if (def.filterMode === 'violations' && (s.startsWith('checked.') || r.unit !== 'violations')) return null;
+      if (def.metricSuffix && !s.endsWith(`.${def.metricSuffix}`)) return null;
+      if (def.measureId === 'idle-time-and-cache-rewrite-by-role' && !matchesIdleUnit(s, r, def.unit)) return null;
       if (def.split === 'cli-role') {
         if (s.startsWith('coverage.') || s.startsWith('item.')) return null;
         const parts = s.split('.');
@@ -333,7 +348,7 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
   }
 
   if (!chartSeries.length && def.filterMode !== 'precision') {
-    const shaped = extractSeries(results, def.measureId, { per, agg: def.agg === 'max' ? 'mean' : def.agg });
+    const shaped = extractSeries(results, def.measureId, { per, agg: def.agg });
     periods = shaped.periods;
     run = shaped.run;
     allMissing = shaped.allMissing;
@@ -342,8 +357,9 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
     chartSeries = [{ name: def.title, c: allMissing ? 'var(--ghost)' : 'var(--seq-3)', v: shaped.values }];
   }
 
-  const missingData = allMissing || (!periods.length && !isNonPeriod && Boolean(def.gap));
-  const gap = missingData ? (def.gap || 'collector') : undefined;
+  const itemGap = (allMissing || !periods.length) && !isNonPeriod ? collectorGap(def.measureId) : undefined;
+  const missingData = allMissing || (!periods.length && !isNonPeriod && Boolean(def.gap)) || Boolean(itemGap);
+  const gap = missingData ? (itemGap || def.gap || 'collector') : undefined;
   const tools = storedWeekly
     ? '<span class="gap" data-tip="Stored weekly; daily view shows weekly values.">stored weekly</span>'
     : undefined;

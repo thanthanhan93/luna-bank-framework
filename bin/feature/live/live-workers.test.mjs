@@ -45,6 +45,10 @@ test('readLiveWorkers collects dispatches, pairs unit:done by dispatch_id, attac
     assert.equal(silentD?.childSession, '');
     assert.match(silentD?.lastSign || '', /commit: wip commit/);
     assert.deepEqual(out.contextFill, [{ session: 'sid-child-1', cli: 'claude', tokens: 142000, compactions: 1 }]);
+
+    const skipped = readLiveWorkers({ bank, win: 'today', now, contextFill: false, claudeRoot, opencodeDb: join(bank, 'missing.db'), agyDir: join(bank, 'missing-agy') });
+    assert.deepEqual(skipped.contextFill, []);
+    assert.equal(skipped.dispatches.length, 2);
   } finally {
     rmSync(bank, { recursive: true, force: true });
   }

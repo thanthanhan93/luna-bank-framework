@@ -48,8 +48,7 @@ export function resetLiveQuotaData() {
  */
 function fmtReset(resetsAt) {
   if (resetsAt == null || resetsAt === '') return '';
-  const iso = typeof resetsAt === 'number' ? new Date(resetsAt).toISOString() : resetsAt;
-  return formatQuotaReset(iso);
+  return formatQuotaReset(resetsAt);
 }
 
 /**

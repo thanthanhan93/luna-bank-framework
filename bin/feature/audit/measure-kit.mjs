@@ -59,12 +59,12 @@ const SESSION_GAP = {
   ]),
 };
 
-/** @param {any[]} rows @param {(mine: any[], sessions: Set<any>) => number | null} pick @param {string} unit @param {unknown} [period] */
-export function perPlatformSessions(rows, pick, unit, period = rows[0]?.week) {
+/** @param {any[]} rows @param {(mine: any[], sessions: Set<any>) => number | null} pick @param {string} unit @param {unknown} [period] @param {(mine: any[]) => { num: number, den: number }} [parts] */
+export function perPlatformSessions(rows, pick, unit, period = rows[0]?.week, parts) {
   const pi = hasPreRemovalPiWeek(period) ? ['pi'] : [];
   return Object.entries(SESSION_GAP).map(([pf, gapOf]) => {
     const mine = rows.filter(r => r.platform === pf), sessions = new Set(mine.map(r => r.parent ?? r.session));
-    return { suffix: pf, value: mine.length ? pick(mine, sessions) : null, n: sessions.size, unit, missing: [...pi, ...gapOf(mine)] };
+    return { suffix: pf, value: mine.length ? pick(mine, sessions) : null, n: sessions.size, ...(mine.length && parts && parts(mine)), unit, missing: [...pi, ...gapOf(mine)] };
   });
 }
 

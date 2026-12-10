@@ -10,9 +10,9 @@ import { readLiveContextFill } from './live-context-fill.mjs';
 /**
  * Read ledger dispatches, paired unit:done timestamps, Orca cached states, last-sign summaries, and child-session context fill across all projects.
  *
- * @param {{ bank?: string, win?: string, now?: number, claudeRoot?: string, opencodeDb?: string, agyDir?: string }} [opts]
+ * @param {{ bank?: string, win?: string, now?: number, contextFill?: boolean, reads?: import('./live-tasks.mjs').LiveReads, claudeRoot?: string, opencodeDb?: string, agyDir?: string }} [opts]
  */
-export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now(), claudeRoot, opencodeDb, agyDir } = {}) {
+export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now(), contextFill = true, reads = { readActions, items, doneItems }, claudeRoot, opencodeDb, agyDir } = {}) {
   const projs = projectList(bank);
   const idleMs = cfg('windows.session_idle_ms');
   const errorCache = readErrorCache(bank);
@@ -22,11 +22,11 @@ export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now(), 
   for (const p of projs) {
     const itemKeyById = new Map();
     if (bank === BANK) {
-      for (const x of items(p)) itemKeyById.set(x.id, x.key || x.id);
-      for (const d of doneItems(p, Infinity)) itemKeyById.set(d.id, /** @type {{ key?: string }} */ (d).key || d.id);
+      for (const x of reads.items(p)) itemKeyById.set(x.id, x.key || x.id);
+      for (const d of reads.doneItems(p, Infinity)) itemKeyById.set(d.id, /** @type {{ key?: string }} */ (d).key || d.id);
     }
 
-    const rows = readActions({ project: p, since: '62d', bank, now: new Date(now) });
+    const rows = reads.readActions({ project: p, since: '62d', bank, now: new Date(now) });
     /** @type {Map<string, { ms: number, childSession: string }>} */
     const doneByDispatchId = new Map();
     /** @type {Map<string, string>} */
@@ -78,10 +78,10 @@ export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now(), 
     }
   }
 
-  const childSessions = [...new Set(dispatches.map((d) => d.childSession).filter(Boolean))];
-  const contextFill = childSessions.length
+  const childSessions = contextFill ? [...new Set(dispatches.map((d) => d.childSession).filter(Boolean))] : [];
+  const contextFillRows = childSessions.length
     ? readLiveContextFill({ sessions: childSessions, claudeRoot, opencodeDb, agyDir })
     : [];
 
-  return { win, now, idleMs, dispatches, contextFill };
+  return { win, now, idleMs, dispatches, contextFill: contextFillRows };
 }

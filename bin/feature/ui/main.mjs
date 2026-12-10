@@ -342,18 +342,24 @@ async function load() {
     restorePanelState();
     restoreKanbanState();
     restoreFilters();
-    await loadTab(location.hash === '#kanban' ? 'kanban' : $('k').value);
+    loadTab(location.hash === '#kanban' ? 'kanban' : $('k').value).catch(console.error);
     draw();
     hashFile();
-    fetchRefs();
   })();
   loadInFlight = p;
   try { await p; } finally { if (loadInFlight === p) loadInFlight = null; }
 }
 
-async function fetchRefs() {
+/** @type {object | null} */
+let refsFor = null;
+
+async function ensureRefs() {
+  const snapshot = ui.S;
+  if (!snapshot || refsFor === snapshot) return;
+  refsFor = snapshot;
   try {
     const r = await (await api('/api/refs')).json();
+    if (ui.S !== snapshot) return;
     const byPath = new Map(ui.S.files.map((f) => [f.p, f]));
     for (const [p, refs] of Object.entries(r.refs)) { const f = byPath.get(p); if (f) f.refs = /** @type {string[]} */ (refs); }
     draw();
@@ -373,19 +379,23 @@ function hashFile() {
   let p = '';
   try { p = decodeURIComponent(location.hash.slice(1)); } catch {}
   if (p === 'guards') { ui.cur = null; setActiveView('guards'); draw(); openGuards(); }
-  else if (p === 'kanban') { setActiveView('kanban'); ui.cur = null; draw(); kanbanView(); loadTab('kanban').catch(console.error); $('r').scrollTop = 0; }
+  else if (p === 'kanban') { setActiveView('kanban'); ui.cur = null; draw(); kanbanView(); loadTab('kanban').catch(console.error); ensureRefs(); $('r').scrollTop = 0; }
   else if (p === 'trash') { ui.cur = null; setActiveView('trash'); draw(); trashView(); $('r').scrollTop = 0; }
   else if (p === 'config') { ui.cur = null; setActiveView('config'); draw(); configView(); $('r').scrollTop = 0; }
   else if (p === 'files') {
     ui.cur = null;
     setActiveView('files');
     draw();
+    ensureRefs();
     const emp = el('div', null, 'empty');
     emp.append(el('p', 'Pick a file on the left to read it.', 'm'));
     $('r').replaceChildren(emp);
     $('r').scrollTop = 0;
   }
-  else if (p && p !== ui.cur && ui.S.files.some((f) => f.p === p)) show(p);
+  else if (p && ui.S.files.some((f) => f.p === p)) {
+    ensureRefs();
+    if (p !== ui.cur) show(p);
+  }
   else {
     const dr = parseDashHash(p, getDashState().topic);
     if (dr.isDash) {

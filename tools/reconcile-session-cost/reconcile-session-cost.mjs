@@ -369,7 +369,7 @@ async function collectAgy(targetWeek, bank) {
   return out;
 }
 
-function computeMeasures(rows, week) {
+export function computeMeasures(rows, week) {
   const pi = week <= '2026-W47' ? ['pi'] : [];
   const gapOf = {
     'claude-code': mine => (mine.some(r => r.cost === null) ? ['router-db'] : []),
@@ -394,7 +394,10 @@ function computeMeasures(rows, week) {
       };
     });
 
-  const costSum = rs => (rs.some(r => r.cost === null) ? null : rs.reduce((a, r) => a + r.cost, 0));
+  const costSum = rs => {
+    const known = rs.filter(r => r.cost !== null);
+    return known.length ? known.reduce((a, r) => a + r.cost, 0) : null;
+  };
   const cacheHit = rs => {
     const t = rs.reduce((a, r) => ({
       read: a.read + r.tokens.cacheRead,
@@ -558,4 +561,4 @@ async function main() {
   }
 }
 
-main();
+if (fileURLToPath(import.meta.url) === process.argv[1]) main();

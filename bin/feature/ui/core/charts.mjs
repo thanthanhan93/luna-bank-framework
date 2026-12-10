@@ -56,15 +56,24 @@ const hEsc = (v) => esc(String(v ?? ''));
 
 export const F = {
   /** @param {number | null | undefined} v */
-  usd: (v) => (v == null ? '–' : '$' + (v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v >= 100 ? String(Math.round(v)) : v >= 10 ? v.toFixed(0) : v.toFixed(2))),
+  usd: (v) => (v == null ? '–' : '$' + (v >= 1e9 ? (v / 1e9).toFixed(1).replace(/\.0$/, '') + 'B' : v >= 1e6 ? (v / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v >= 100 ? String(Math.round(v)) : v >= 10 ? v.toFixed(0) : v.toFixed(2))),
   /** @param {number | null | undefined} v */
   pct: (v) => (v == null ? '–' : Math.round(v * 100) + '%'),
   /** @param {number | null | undefined} v */
-  n: (v) => (v == null ? '–' : v >= 10000 ? Math.round(v / 1000) + 'k' : v >= 1000 ? (v / 1000).toFixed(1).replace('.0', '') + 'k' : (v % 1 ? v.toFixed(v < 1 ? 2 : 1) : String(v))),
+  n: (v) => (v == null ? '–' : v >= 1e9 ? (v / 1e9).toFixed(1).replace(/\.0$/, '') + 'B' : v >= 1e6 ? (v / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : v >= 10000 ? Math.round(v / 1000) + 'k' : v >= 1000 ? (v / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : (v % 1 ? v.toFixed(v < 1 ? 2 : 1) : String(v))),
   /** @param {number | null | undefined} v */
   h: (v) => (v == null ? '–' : v.toFixed(v < 1 ? 2 : 1) + ' h'),
   /** @param {number | null | undefined} v */
-  m: (v) => (v == null ? '–' : (v < 1 ? Math.round(v * 60) + 's' : Math.round(v) + 'm')),
+  m: (v) => {
+    if (v == null) return '–';
+    if (v === 0) return '0m';
+    if (v < 1) return Math.round(v * 60) + 's';
+    if (v < 60) return Math.round(v) + 'm';
+    const hrs = v / 60;
+    if (hrs >= 1000) return F.n(Math.round(hrs)) + 'h';
+    if (hrs >= 10) return Math.round(hrs) + 'h';
+    return hrs.toFixed(1).replace(/\.0$/, '') + 'h';
+  },
   /** @param {number | null | undefined} v */
   ms: (v) => (v == null ? '–' : v >= 1000 ? (v / 1000).toFixed(1) + 's' : Math.round(v) + 'ms'),
   /** @param {number | null | undefined} v */
@@ -177,7 +186,7 @@ export const GAPS = {
 };
 
 /** @param {string} g */
-export const gapTag = (g) => `<span class="gap" data-tip="${hEsc(GAPS[g] || g)}">needs ${hEsc(g)}</span>`;
+export const gapTag = (g) => `<span class="gap" data-tip="${hEsc(GAPS[g] || GAPS[g.split(' ')[0]] || g)}">needs ${hEsc(g)}</span>`;
 
 /** @param {string} k */
 export const ekGlyph = (k) => EKINDS.find((x) => x[0] === k)?.[3] || '';
