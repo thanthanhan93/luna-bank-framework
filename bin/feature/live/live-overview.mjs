@@ -65,16 +65,18 @@ export async function readLiveOverview({ bank = BANK, win = 'today', now = Date.
 
   const days = WIN_DAYS[win] ?? 1;
   const nowDate = new Date(now);
+  const localMidnightMs = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()).getTime();
+  const bucketStartMs = localMidnightMs - (days - 1) * DAY_MS;
   const windowStart = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - 2 * days).getTime();
 
   /** @type {Array<{ t: string, project: string, cli: string, session: string, role: string, action?: string, item?: string, detail?: string, isMerge?: boolean }>} */
   const ledgerRows = [];
   const seenActivity = new Set();
-  // The client buckets multi-day windows by local calendar day; the UI serves on localhost, so server and browser share a timezone.
+  // The client buckets multi-day windows in fixed 24h steps from local midnight of now minus (days - 1) * DAY_MS; server and browser share a localhost timezone.
   /** @param {number} ms */
   const bucketOf = win === 'today'
     ? (ms) => String(Math.floor(ms / SLOT_MS))
-    : (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+    : (ms) => String(Math.floor((ms - bucketStartMs) / DAY_MS));
   for (const p of projs) {
     const rows = shared.readActions({ project: p, since: '62d', bank, now: new Date(now) });
     for (const r of rows) {
@@ -97,7 +99,8 @@ export async function readLiveOverview({ bank = BANK, win = 'today', now = Date.
       if (!Number.isFinite(ms) || ms < windowStart) continue;
       const cli = r.cli || '?';
       const session = r.session || '';
-      const sessionKey = session || `role:${r.t.slice(0, 16)}`;
+      const role = r.role || '?';
+      const sessionKey = session ? `s:${session}` : `r:${role}:${String(r.t).slice(0, 16)}`;
       const key = `${p}|${cli}|${sessionKey}|${bucketOf(ms)}`;
       if (seenActivity.has(key)) continue;
       seenActivity.add(key);
@@ -106,7 +109,7 @@ export async function readLiveOverview({ bank = BANK, win = 'today', now = Date.
         project: p,
         cli,
         session,
-        role: r.role || '?',
+        role,
       });
     }
   }

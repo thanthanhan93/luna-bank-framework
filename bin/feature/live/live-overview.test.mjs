@@ -10,6 +10,7 @@ import { readActions } from '../../entity/action-ledger.mjs';
 import { items, doneItems } from '../../entity/backlog.mjs';
 import { today } from '../../infra/time.mjs';
 import { shapeLiveTasks } from '../ui/core/live-tasks.mjs';
+import { shapeLiveOverview } from '../ui/core/live-overview.mjs';
 
 test('readLiveOverview returns slim payload without merges, fire signals, or full dispatch fields', async () => {
   const bank = mkdtempSync(join(tmpdir(), 'lbf-live-overview-'));
@@ -152,6 +153,63 @@ test('readLiveOverview dedupes activity rows per session and local day for multi
       local(6, 12, 0), local(7, 9, 0), local(7, 9, 20), local(7, 10, 40), local(7, 13, 5),
     ]);
   } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('readLiveOverview keeps distinct sessionless roles in the same minute and bucket', async () => {
+  const bank = mkdtempSync(join(tmpdir(), 'lbf-live-overview-sessionless-'));
+  try {
+    const pDir = join(bank, 'work', 'demo');
+    mkdirSync(join(pDir, 'ledger'), { recursive: true });
+    const now = new Date(2026, 11, 8, 14, 0).getTime();
+    const t1 = new Date(2026, 11, 8, 10, 5, 10).toISOString();
+    const t2 = new Date(2026, 11, 8, 10, 5, 40).toISOString();
+    const t3 = new Date(2026, 11, 8, 10, 5, 50).toISOString();
+    const ledgerRows = [
+      { t: t1, cli: 'claude', role: 'lead', session: '', item: 'lbf-1', action: 'commit', detail: 'a' },
+      { t: t2, cli: 'claude', role: 'implementer', session: '', item: 'lbf-1', action: 'commit', detail: 'b' },
+      { t: t3, cli: 'claude', role: 'lead', session: '', item: 'lbf-1', action: 'commit', detail: 'dup lead' },
+    ];
+    writeFileSync(join(pDir, 'ledger', '2026-12.jsonl'), ledgerRows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+
+    const out = await readLiveOverview({ bank, win: 'today', now, orcaRefresh: false });
+    assert.deepEqual(out.ledgerRows.map((r) => r.role), ['lead', 'implementer']);
+
+    const shaped = shapeLiveOverview({ overviewData: out, win: 'today', now });
+    const claudeLane = shaped.river.lanes.find((l) => l.cli === 'claude');
+    assert.equal(claudeLane?.v[10], 2);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('readLiveOverview aligns multi-day dedupe buckets with client fixed-step buckets across DST', async () => {
+  const bank = mkdtempSync(join(tmpdir(), 'lbf-live-overview-dst-'));
+  const prevTz = process.env.TZ;
+  try {
+    process.env.TZ = 'America/New_York';
+    const pDir = join(bank, 'work', 'demo');
+    mkdirSync(join(pDir, 'ledger'), { recursive: true });
+    const now = Date.parse('2026-03-11T15:00:00.000Z');
+    const rowA = '2026-03-07T03:30:00.000Z';
+    const rowB = '2026-03-07T04:30:00.000Z';
+    const ledgerRows = [
+      { t: rowA, cli: 'claude', role: 'lead', session: 's-1', item: 'lbf-1', action: 'commit', detail: 'before 23:00 EST' },
+      { t: rowB, cli: 'claude', role: 'lead', session: 's-1', item: 'lbf-1', action: 'commit', detail: 'after 23:00 EST' },
+    ];
+    writeFileSync(join(pDir, 'ledger', '2026-03.jsonl'), ledgerRows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+
+    const out = await readLiveOverview({ bank, win: '2w', now, orcaRefresh: false });
+    assert.deepEqual(out.ledgerRows.map((r) => r.t), [rowA, rowB]);
+
+    const shaped = shapeLiveOverview({ overviewData: out, win: '2w', now });
+    const claudeLane = shaped.river.lanes.find((l) => l.cli === 'claude');
+    assert.equal(claudeLane?.v[8], 1);
+    assert.equal(claudeLane?.v[9], 1);
+  } finally {
+    if (prevTz === undefined) delete process.env.TZ;
+    else process.env.TZ = prevTz;
     rmSync(bank, { recursive: true, force: true });
   }
 });
