@@ -197,6 +197,52 @@ test('createLiveCostReader resolves items from removed and live worktrees while 
   }
 });
 
+test('createLiveCostReader: two reads in one process agree, and a deleted worktree is not served from the memo', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'live-cost-memo-'));
+  try {
+    const now = new Date().setHours(12, 0, 0, 0);
+    const ts = new Date(now - 60 * 1000).toISOString();
+    const bank = join(root, 'bank');
+    const repo = join(root, 'memo-proj');
+    initGitRepo(repo, 'main');
+    const backlogDir = join(bank, 'work', 'memo-proj', 'backlog');
+    mkdirSync(backlogDir, { recursive: true });
+    writeFileSync(join(backlogDir, 'lbf-150-claimed.md'), '# LBF-150\n');
+    writeFileSync(join(backlogDir, 'lbf-150-claimed.claim'), 'feat-memo\n');
+    const wt = join(repo, '.worktrees', 'scratch-memo');
+    execFileSync('git', ['worktree', 'add', '-b', 'feat-memo', wt], { cwd: repo, stdio: 'ignore' });
+
+    const claudeProj = join(root, 'claude-projects', 'proj-memo');
+    mkdirSync(claudeProj, { recursive: true });
+    markWorkerSession('s-memo', bank, 'implementer');
+    writeFileSync(join(claudeProj, 's-memo.jsonl'), [
+      JSON.stringify({ type: 'user', sessionId: 's-memo', cwd: wt, timestamp: ts, message: { content: 'hi' } }),
+      JSON.stringify({ type: 'assistant', sessionId: 's-memo', cwd: wt, timestamp: ts, message: { id: 'memo-m1', model: 'claude-sonnet-4-5', usage: { input_tokens: 10, output_tokens: 5 } } }),
+    ].join('\n') + '\n');
+
+    const opts = {
+      bank,
+      win: /** @type {const} */ ('today'),
+      now,
+      claudeRoot: join(root, 'claude-projects'),
+      routerDb: join(root, 'no-router.sqlite'),
+      opencodeDb: join(root, 'no-opencode.db'),
+      agyDir: join(root, 'no-agy'),
+      runningWindowMs: 900000,
+    };
+    const reader = createLiveCostReader();
+    const first = await reader.read(opts);
+    assert.equal(first.rows.find((r) => r.session === 's-memo')?.item, 'lbf-150-claimed');
+    assert.deepEqual(await reader.read(opts), first);
+
+    rmSync(wt, { recursive: true, force: true });
+    const afterDelete = await reader.read(opts);
+    assert.equal(afterDelete.rows.find((r) => r.session === 's-memo')?.item, 'unassigned');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('windowSinceMs and createLiveCostReader support 2w and 1m day-boundary windows', async () => {
   const day = 86_400_000;
   const now = new Date().setHours(14, 0, 0, 0);

@@ -61,7 +61,43 @@ const mkTokens = (i = 0, o = 0, cr = 0, cw = 0) => ({
   total: i + o + cr + cw,
 });
 
-const skipTmp = (/** @type {string} */ cwd, /** @type {string} */ bank) => underTmp(cwd) && !underTmp(bank);
+const BRANCH_REUSE_MS = 30_000;
+
+/** @type {Map<string, string>} */
+const projectByDir = new Map();
+/** @type {Map<string, { branch: string, at: number }>} */
+const branchByDir = new Map();
+
+// A directory's repository is fixed while it exists, and callers pass only a directory resolveDir just found present, so the answer lives for the process.
+/** @param {string} dir */
+const projectOf = (dir) => {
+  let proj = projectByDir.get(dir);
+  if (proj === undefined) { proj = project(dir); projectByDir.set(dir, proj); }
+  return proj;
+};
+
+// A checkout can switch branch at any moment, so the answer is reused for BRANCH_REUSE_MS at most.
+/** @param {string} dir */
+const branchOf = (dir) => {
+  const hit = branchByDir.get(dir);
+  if (hit && Date.now() - hit.at < BRANCH_REUSE_MS) return hit.branch;
+  const br = branch(dir);
+  branchByDir.set(dir, { branch: br, at: Date.now() });
+  return br;
+};
+
+/** @param {string} bank */
+const tmpSkipper = (bank) => {
+  const bankUnderTmp = underTmp(bank);
+  /** @type {Map<string, boolean>} */
+  const byDir = new Map();
+  return (/** @type {string} */ cwd) => {
+    if (bankUnderTmp) return false;
+    let skip = byDir.get(cwd);
+    if (skip === undefined) { skip = underTmp(cwd); byDir.set(cwd, skip); }
+    return skip;
+  };
+};
 
 /** @param {(string | undefined)[]} names */
 const topModel = (names) => {
@@ -163,14 +199,14 @@ function resolveItem(cwd, bank, cache) {
   let proj = '';
   let br = '';
   if (liveDir) {
-    proj = project(liveDir);
-    br = branch(liveDir);
+    proj = projectOf(liveDir);
+    br = branchOf(liveDir);
     if (proj && br && br !== 'HEAD') item = claimedBy(proj, br, bank);
   }
   if (!item && wtName) {
     const prefix = cwd.slice(0, cwd.indexOf('/.worktrees/'));
     const baseDir = proj ? '' : resolveDir(prefix);
-    const wtProj = proj || (baseDir && project(baseDir)) || basename(prefix);
+    const wtProj = proj || (baseDir && projectOf(baseDir)) || basename(prefix);
     if (wtProj) item = itemForName(wtProj, wtName, bank);
   }
   if (!item && liveDir && proj && br && !IGNORED_BRANCHES.has(br)) {
@@ -301,6 +337,7 @@ export function createLiveCostReader() {
     } = {}) {
       const sinceMs = windowSinceMs(win, now);
       const roleMap = buildRoleMap(bank);
+      const skipTmp = tmpSkipper(bank);
       /** @type {Map<string, string>} */
       const itemCache = new Map();
       /** @type {string[]} */
@@ -311,7 +348,7 @@ export function createLiveCostReader() {
       const claudeSessions = recentTranscripts(sinceMs, claudeRoot);
       const claudeInputs = [];
       for (const s of claudeSessions) {
-        if (skipTmp(s.cwd, bank)) continue;
+        if (skipTmp(s.cwd)) continue;
         const files = agentFiles(s.transcript_path);
         /** @type {ReturnType<typeof readCallsIncremental>} */
         const allCalls = [];
@@ -367,7 +404,7 @@ export function createLiveCostReader() {
       if (oc === null && existsSync(opencodeDb)) missing.push('opencode-db');
       for (const s of oc ?? []) {
         const directory = String(s.directory || '');
-        if (skipTmp(directory, bank)) continue;
+        if (skipTmp(directory)) continue;
         const session = String(s.session || '');
         const updatedMs = Number(s.lastMessageMs ?? s.updatedMs ?? s.createdMs ?? 0);
         if (updatedMs < sinceMs) continue;
@@ -405,7 +442,7 @@ export function createLiveCostReader() {
       if (agy === null && existsSync(agyDir)) missing.push('agy-data');
       for (const s of agy ?? []) {
         const directory = String(s.directory || '');
-        if (skipTmp(directory, bank)) continue;
+        if (skipTmp(directory)) continue;
         const session = String(s.session || '');
         const updatedMs = s.lastMs ?? 0;
         if (updatedMs < sinceMs) continue;

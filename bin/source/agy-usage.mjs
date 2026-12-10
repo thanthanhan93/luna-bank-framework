@@ -1,5 +1,6 @@
 // agy usage source: tokens, model, agent and user inputs per session, read from antigravity-cli brain transcripts and conversation_summaries.db. Used by: bin/feature/audit/audit-session-cost.mjs, bin/feature/audit/collect/orca-run.mjs, bin/feature/live/live-context-fill.mjs.
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join, matchesGlob } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,10 +43,7 @@ function estimateCost(steps, top, table) {
   return total;
 }
 
-function readTranscript(file, table) {
-  if (!existsSync(file)) return null;
-  let raw;
-  try { raw = readFileSync(file, 'utf8'); } catch { return null; }
+function parseTranscript(raw) {
   const tokens = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 };
   const models = new Map();
   const steps = [];
@@ -69,8 +67,25 @@ function readTranscript(file, table) {
     if (input > 0 || output > 0 || cacheRead > 0) steps.push({ model, in: input, out: output, cacheRead });
   }
   if (lastMs === null) return null;
-  const model = topModel(models);
-  return { model, cost: estimateCost(steps, model, table), costEstimated: true, tokens, lastMs };
+  return { model: topModel(models), tokens, steps, lastMs };
+}
+
+/** @type {Map<string, { mtimeMs: number, size: number, parsed: ReturnType<typeof parseTranscript> }>} */
+const parsedByFile = new Map();
+
+async function readTranscript(file, table) {
+  let st;
+  try { st = await stat(file); } catch { return null; }
+  let hit = parsedByFile.get(file);
+  if (!hit || hit.mtimeMs !== st.mtimeMs || hit.size !== st.size) {
+    let raw;
+    try { raw = await readFile(file, 'utf8'); } catch { return null; }
+    hit = { mtimeMs: st.mtimeMs, size: st.size, parsed: parseTranscript(raw) };
+    parsedByFile.set(file, hit);
+  }
+  const t = hit.parsed;
+  if (!t) return null;
+  return { model: t.model, cost: estimateCost(t.steps, t.model, table), costEstimated: true, tokens: { ...t.tokens }, lastMs: t.lastMs };
 }
 
 async function readSummaries(dbPath) {
@@ -99,7 +114,7 @@ export async function sessionUsage(dir = agyDir()) {
   const table = priceTable();
   const out = [];
   for (const r of rows) {
-    const t = readTranscript(join(dir, 'brain', r.conversation_id, '.system_generated', 'logs', 'transcript_full.jsonl'), table);
+    const t = await readTranscript(join(dir, 'brain', r.conversation_id, '.system_generated', 'logs', 'transcript_full.jsonl'), table);
     if (!t) continue;
     out.push({
       session: r.conversation_id,
