@@ -185,3 +185,65 @@ test('aggregateLiveCost builds daily series for 7d, 2w, and 1m windows', () => {
   assert.equal(agg1m.series.values[29], 1.0);
   assert.equal(agg1m.series.run[29], true);
 });
+
+test('aggregateLiveCost burn rate sums each running session over its own active span, not one global span', () => {
+  const hour = 3_600_000;
+  const now = 1_700_000_000_000;
+  /** @param {string} session @param {number} usd @param {number} tokens @param {number} startedMs @param {boolean} running @returns {import('./dashboard.mjs').LiveCostRow} */
+  const row = (session, usd, tokens, startedMs, running) => ({
+    session,
+    cli: 'claude',
+    role: 'lead',
+    item: 'lbf-190',
+    model: 'claude-sonnet-4-5',
+    tokens: { in: tokens, out: 0, cacheRead: 0, cacheWrite: 0, total: tokens },
+    usd,
+    startedMs,
+    updatedMs: now - 1000,
+    running,
+  });
+  const rows = [
+    row('old', 10, 1000, now - 10 * hour, true),
+    row('young', 3, 300, now - hour / 2, true),
+    row('idle', 99, 9900, now - 5 * hour, false),
+  ];
+  const usd = aggregateLiveCost({ now, rows }, 'today', 'usd');
+  assert.ok(Math.abs(Number(usd.burnRate) - (10 / 10 + 3 / 0.5)) < 1e-9);
+  const tok = aggregateLiveCost({ now, rows }, 'today', 'tok');
+  assert.ok(Math.abs(Number(tok.burnRate) - (1000 / 10 + 300 / 0.5)) < 1e-9);
+  assert.equal(aggregateLiveCost({ now, rows: [rows[2]] }, 'today', 'usd').burnRate, 0);
+});
+
+test('aggregateLiveCost buckets a row across the hours and days of its per-call buckets, not at its last update', () => {
+  const hour = 3_600_000;
+  const day = 86_400_000;
+  const now = new Date().setHours(14, 30, 0, 0);
+  const startOfToday = new Date(now).setHours(0, 0, 0, 0);
+  const row = /** @type {import('./dashboard.mjs').LiveCostRow} */ ({
+    session: 'long',
+    cli: 'agy',
+    role: 'lead',
+    item: 'lbf-190',
+    model: 'gemini',
+    tokens: { in: 60, out: 0, cacheRead: 0, cacheWrite: 0, total: 60 },
+    usd: 6,
+    buckets: [
+      [startOfToday - day + 22 * hour, 1, 10],
+      [startOfToday + 9 * hour, 2, 20],
+      [startOfToday + 13 * hour, 3, 30],
+    ],
+    startedMs: startOfToday - day + 22 * hour,
+    updatedMs: now,
+    running: true,
+  });
+
+  const today = aggregateLiveCost({ now, rows: [row] }, 'today', 'usd');
+  assert.equal(today.series.values[9], 2);
+  assert.equal(today.series.values[13], 3);
+  assert.equal(today.series.values[14], 0);
+  assert.equal(today.series.values.reduce((a, b) => a + b, 0), 5);
+
+  const week = aggregateLiveCost({ now, rows: [row] }, '7d', 'tok');
+  assert.equal(week.series.values[6], 50);
+  assert.equal(week.series.values[5], 10);
+});

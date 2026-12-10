@@ -2,6 +2,7 @@
 import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
+import { hourBuckets } from '../infra/time.mjs';
 
 const COLUMNS = 'id, parent_id, directory, agent, model, cost, tokens_input, tokens_output, tokens_cache_read, tokens_cache_write, time_created, time_updated';
 const LAST_MSG = "(SELECT max(time_created) FROM session_message m WHERE m.session_id = s.id AND m.type IN ('user', 'assistant'))";
@@ -9,7 +10,42 @@ const LAST_MSG = "(SELECT max(time_created) FROM session_message m WHERE m.sessi
 // opencode stores `model` as JSON `{"id","providerID"}`; a plain string is kept as is.
 const modelName = m => { try { const o = JSON.parse(m); return o?.id ? `${o.providerID ? o.providerID + '/' : ''}${o.id}` : String(m ?? ''); } catch { return String(m ?? ''); } };
 
-export async function sessionUsage(db = opencodeDbPath()) {
+/**
+ * Sum assistant messages created at or after `sinceMs`, per session: cost, tokens, first message time and hourly buckets.
+ *
+ * @param {import('node:sqlite').DatabaseSync} h
+ * @param {number} sinceMs
+ */
+function windowTotals(h, sinceMs) {
+  const rows = /** @type {Array<Record<string, number | string | null>>} */ (h.prepare(
+    `SELECT session_id, time_created,
+       json_extract(data, '$.cost') AS cost,
+       json_extract(data, '$.tokens.input') AS tin,
+       json_extract(data, '$.tokens.output') AS tout,
+       json_extract(data, '$.tokens.cache.read') AS tcr,
+       json_extract(data, '$.tokens.cache.write') AS tcw
+     FROM session_message WHERE type = 'assistant' AND time_created >= ?`,
+  ).all(sinceMs));
+  /** @type {Map<string, { cost: number, tokens: { in: number, out: number, cacheRead: number, cacheWrite: number }, firstMs: number, events: Array<[number, number, number]> }>} */
+  const bySession = new Map();
+  for (const r of rows) {
+    const id = String(r.session_id);
+    const ms = Number(r.time_created);
+    const t = bySession.get(id) || { cost: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, firstMs: ms, events: [] };
+    const tin = Number(r.tin || 0), tout = Number(r.tout || 0), tcr = Number(r.tcr || 0), tcw = Number(r.tcw || 0), cost = Number(r.cost || 0);
+    t.cost += cost;
+    t.tokens.in += tin;
+    t.tokens.out += tout;
+    t.tokens.cacheRead += tcr;
+    t.tokens.cacheWrite += tcw;
+    if (ms < t.firstMs) t.firstMs = ms;
+    t.events.push([ms, cost, tin + tout + tcr + tcw]);
+    bySession.set(id, t);
+  }
+  return bySession;
+}
+
+export async function sessionUsage(db = opencodeDbPath(), sinceMs = 0) {
   if (!existsSync(db)) return null;
   let h;
   try {
@@ -21,12 +57,24 @@ export async function sessionUsage(db = opencodeDbPath()) {
     } catch {
       rows = h.prepare(`SELECT ${COLUMNS}, NULL AS last_message_ms FROM session_v2 s`).all();
     }
+    const windowed = sinceMs > 0 ? windowTotals(h, sinceMs) : null;
     return rows.map(r => {
       const updatedMs = r.time_updated ?? r.time_created;
-      return {
+      const w = windowed?.get(r.id);
+      const base = {
         session: r.id, parent: r.parent_id ?? null, directory: r.directory ?? '', agent: r.agent ?? null, model: modelName(r.model), cost: r.cost ?? 0,
         tokens: { in: r.tokens_input ?? 0, out: r.tokens_output ?? 0, cacheRead: r.tokens_cache_read ?? 0, cacheWrite: r.tokens_cache_write ?? 0 },
         createdMs: r.time_created, updatedMs, lastMessageMs: r.last_message_ms ?? updatedMs,
+        firstMs: /** @type {number | null} */ (null),
+        buckets: /** @type {Array<[number, number, number]>} */ ([]),
+      };
+      if (!windowed) return base;
+      return {
+        ...base,
+        cost: w?.cost ?? 0,
+        tokens: w?.tokens ?? { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 },
+        firstMs: w?.firstMs ?? null,
+        buckets: hourBuckets(w?.events ?? []),
       };
     });
   } catch { return null; } finally { try { h?.close(); } catch {} }
