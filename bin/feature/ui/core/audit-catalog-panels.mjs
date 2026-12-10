@@ -166,7 +166,6 @@ export const AUDIT_PANELS = [
     agg: 'mean',
     unit: 'n',
     now: 'workers',
-    gap: 'G7',
   },
   {
     id: 'a-unit',
@@ -190,10 +189,10 @@ export const AUDIT_PANELS = [
     form: 'line',
     measureId: 'idle-time-and-cache-rewrite-by-role',
     split: 'role',
+    metricSuffix: 'idle-minutes',
     good: 'down',
     agg: 'sum',
     unit: 'm',
-    gap: 'collector',
   },
   {
     id: 'a-idleusd',
@@ -204,10 +203,10 @@ export const AUDIT_PANELS = [
     form: 'bar',
     measureId: 'idle-time-and-cache-rewrite-by-role',
     split: 'role',
+    metricSuffix: 'rewrite-usd',
     good: 'down',
     agg: 'sum',
     unit: 'usd',
-    gap: 'collector',
   },
   {
     id: 'a-cost',

@@ -145,3 +145,43 @@ test('aggregateLiveCost computes costPerTask excluding dispatcher, bucketing oth
     { item: 'unassigned', total: 0, byRole: { lead: 0, implementer: 0, reviewer: 0, other: 0 } },
   ]);
 });
+
+test('aggregateLiveCost builds daily series for 7d, 2w, and 1m windows', () => {
+  const day = 86_400_000;
+  const now = new Date().setHours(14, 0, 0, 0);
+  /** @param {string} session @param {number} daysAgo @param {number} usd @returns {import('./dashboard.mjs').LiveCostRow} */
+  const row = (session, daysAgo, usd) => ({
+    session,
+    cli: 'claude',
+    role: 'lead',
+    item: 'lbf-184',
+    model: 'claude-sonnet-4-5',
+    tokens: { in: 100, out: 50, cacheRead: 0, cacheWrite: 0, total: 150 },
+    usd,
+    startedMs: now - daysAgo * day,
+    updatedMs: now - daysAgo * day,
+    running: false,
+  });
+
+  const rows = [
+    row('s-today', 0, 1.0),
+    row('s-10d', 10, 2.5),
+    row('s-20d', 20, 4.0),
+  ];
+
+  const agg2w = aggregateLiveCost({ now, rows }, '2w', 'usd');
+  assert.equal(agg2w.series.labels.length, 14);
+  assert.equal(agg2w.series.values.length, 14);
+  assert.equal(agg2w.series.values[3], 2.5);
+  assert.equal(agg2w.series.values[13], 1.0);
+  assert.equal(agg2w.series.run[13], true);
+  assert.equal(agg2w.series.run[12], false);
+
+  const agg1m = aggregateLiveCost({ now, rows }, '1m', 'usd');
+  assert.equal(agg1m.series.labels.length, 30);
+  assert.equal(agg1m.series.values.length, 30);
+  assert.equal(agg1m.series.values[9], 4.0);
+  assert.equal(agg1m.series.values[19], 2.5);
+  assert.equal(agg1m.series.values[29], 1.0);
+  assert.equal(agg1m.series.run[29], true);
+});

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { markWorkerSession } from '../../entity/role-map.mjs';
 import { today } from '../../infra/time.mjs';
-import { createLiveCostReader } from './live-session-cost.mjs';
+import { createLiveCostReader, windowSinceMs } from './live-session-cost.mjs';
 
 /** @param {string} dir @param {string} branch */
 function initGitRepo(dir, branch) {
@@ -238,6 +238,66 @@ test('createLiveCostReader: two reads in one process agree, and a deleted worktr
     rmSync(wt, { recursive: true, force: true });
     const afterDelete = await reader.read(opts);
     assert.equal(afterDelete.rows.find((r) => r.session === 's-memo')?.item, 'unassigned');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('windowSinceMs and createLiveCostReader support 2w and 1m day-boundary windows', async () => {
+  const day = 86_400_000;
+  const now = new Date().setHours(14, 0, 0, 0);
+  const startOfToday = new Date(now).setHours(0, 0, 0, 0);
+
+  assert.equal(windowSinceMs('today', now), startOfToday);
+  assert.equal(windowSinceMs('7d', now), startOfToday - 6 * day);
+  assert.equal(windowSinceMs('2w', now), startOfToday - 13 * day);
+  assert.equal(windowSinceMs('1m', now), startOfToday - 29 * day);
+
+  const root = mkdtempSync(join(tmpdir(), 'live-cost-win-'));
+  try {
+    const bank = join(root, 'bank');
+    mkdirSync(bank, { recursive: true });
+    const repo = join(root, 'proj');
+    mkdirSync(repo, { recursive: true });
+
+    const opencodeDb = join(root, 'opencode.db');
+    const odb = new DatabaseSync(opencodeDb);
+    odb.exec('CREATE TABLE session_v2 (id TEXT, parent_id TEXT, directory TEXT, agent TEXT, model TEXT, cost REAL, tokens_input INTEGER, tokens_output INTEGER, tokens_cache_read INTEGER, tokens_cache_write INTEGER, time_created INTEGER, time_updated INTEGER)');
+    odb.exec('CREATE TABLE session_message (session_id TEXT, type TEXT, time_created INTEGER)');
+    const addOc = (/** @type {string} */ id, /** @type {number} */ daysAgo, /** @type {number} */ cost) => {
+      const ts = now - daysAgo * day;
+      odb.prepare('INSERT INTO session_v2 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+        id, null, repo, 'build', '{"id":"gpt-5","providerID":"openai"}', cost, 100, 20, 0, 0, ts, ts,
+      );
+      odb.prepare('INSERT INTO session_message VALUES (?, ?, ?)').run(id, 'assistant', ts);
+    };
+    addOc('ses_today', 0, 1.0);
+    addOc('ses_10d', 10, 2.0);
+    addOc('ses_20d', 20, 3.0);
+    addOc('ses_35d', 35, 4.0);
+    odb.close();
+
+    const reader = createLiveCostReader();
+    const common = {
+      bank,
+      now,
+      claudeRoot: join(root, 'no-claude'),
+      routerDb: join(root, 'no-router.sqlite'),
+      opencodeDb,
+      agyDir: join(root, 'no-agy'),
+      runningWindowMs: 900000,
+    };
+
+    const r7d = await reader.read({ ...common, win: '7d' });
+    assert.deepEqual(r7d.rows.map((r) => r.session).sort(), ['ses_today']);
+
+    const r2w = await reader.read({ ...common, win: '2w' });
+    assert.equal(r2w.win, '2w');
+    assert.deepEqual(r2w.rows.map((r) => r.session).sort(), ['ses_10d', 'ses_today']);
+
+    const r1m = await reader.read({ ...common, win: '1m' });
+    assert.equal(r1m.win, '1m');
+    assert.deepEqual(r1m.rows.map((r) => r.session).sort(), ['ses_10d', 'ses_20d', 'ses_today']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

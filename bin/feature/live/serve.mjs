@@ -504,7 +504,8 @@ const server = createServer(async (req, res) => {
       }
       case 'GET /api/quota': return send(200, JSON.stringify(await readAllQuota()), 'application/json');
       case 'GET /api/live-cost': {
-        const win = q('win') === '7d' ? '7d' : 'today';
+        const rawWin = q('win');
+        const win = rawWin === '7d' || rawWin === '2w' || rawWin === '1m' ? rawWin : 'today';
         const data = await readLiveSessionCost({ bank: BANK, win });
         return send(200, JSON.stringify(data), 'application/json');
       }
