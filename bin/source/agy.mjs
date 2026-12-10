@@ -212,7 +212,7 @@ function logsTranscriptFull(logsDir) {
   return existsSync(short) ? short : '';
 }
 
-/** @type {Map<string, { key: string, at: number, value: any[] }>} */
+/** @type {Map<string, { key: string, value: any[] }>} */
 const summaryMetaCache = new Map();
 
 function readSummaryMetaSync(dbPath) {

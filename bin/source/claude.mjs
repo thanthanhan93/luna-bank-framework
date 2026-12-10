@@ -114,7 +114,7 @@ function chunkLines(f, from, size) {
 
 export const claudeProjectsDir = () => join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'projects');
 
-/** @type {Map<string, { key: string, at: number, value: { sid: string | undefined, cwd: string | undefined, lastRecordTs: number } }>} */
+/** @type {Map<string, { key: string, value: { sid: string | undefined, cwd: string | undefined, lastRecordTs: number } }>} */
 const transcriptInfoCache = new Map();
 
 /** @param {string} p @param {number} size */

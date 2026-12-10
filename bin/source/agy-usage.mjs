@@ -198,7 +198,7 @@ export function userMessagesBySession(sessionIds, dir = agyDir()) {
   return out;
 }
 
-/** @type {Map<string, { key: string, at: number, value: number }>} */
+/** @type {Map<string, { key: string, value: number }>} */
 const lastStepCache = new Map();
 
 /** @param {string} file */

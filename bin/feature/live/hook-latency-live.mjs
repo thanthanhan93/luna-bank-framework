@@ -13,7 +13,7 @@ import { rulesWindowBounds } from './live-graphify-use.mjs';
 export const HOOK_LATENCY_WIN_DAYS = /** @type {Record<string, number>} */ ({ today: 1, '7d': 7, '2w': 14, '1m': 30 });
 const CLI_ORDER = ['claude', 'opencode', 'agy'];
 
-/** @type {Map<string, { key: string, at: number, value: Array<[number, string, number]> }>} */
+/** @type {Map<string, { key: string, value: Array<[number, string, number]> }>} */
 const hookSamplesCache = new Map();
 
 /** @param {string} file @returns {Array<[number, string, number]>} */

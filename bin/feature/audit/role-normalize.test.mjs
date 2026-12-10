@@ -250,4 +250,36 @@ test('normalizeSessionCached: an opencode session is reused until its own rows c
   const second = normalizeSessionCached(entry);
   assert.notEqual(second, first);
   assert.equal(second?.ownerTurns.length, (first?.ownerTurns.length ?? 0) + 1);
+  const db3 = new DatabaseSync(dbPath);
+  db3.prepare("INSERT INTO session_part (message_id, session_id, ordinal, type, call_id, time_created, time_updated, data) VALUES ('msg_24d1db903001QAA6anmEWxkdlF', ?, 5, 'tool', 'call-x', 9, 9, ?)").run(sid, JSON.stringify({ type: 'tool', id: 'call-x', name: 'shell', state: { status: 'completed', input: { command: 'echo hi' }, content: [], metadata: { exit: 0 } }, time: { created: 9 } }));
+  db3.close();
+  const third = normalizeSessionCached(entry);
+  assert.notEqual(third, second, 'a session_part row update invalidates the cache');
+  assert.equal(third?.toolCalls.length, (second?.toolCalls.length ?? 0) + 1);
+});
+
+test('normalizeSessionCached: an empty opencode version probe stays uncached and never serves a stale value', () => {
+  const fix = readFix('L10-pass.json');
+  const sid = fix._provenance.sessionId;
+  // session_message without time_updated: the version probe fails ('') while readDb still reads rows.
+  const dbPath = join(tmp('norm-oc-stale-'), 'opencode.db');
+  const db = new DatabaseSync(dbPath);
+  db.exec(`
+    CREATE TABLE session_v2 (id TEXT PRIMARY KEY);
+    CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, seq INTEGER NOT NULL, type TEXT NOT NULL, time_created INTEGER NOT NULL, data TEXT NOT NULL);
+  `);
+  db.prepare('INSERT INTO session_v2 (id) VALUES (?)').run(sid);
+  const ins = db.prepare('INSERT INTO session_message (id, session_id, seq, type, time_created, data) VALUES (?, ?, ?, ?, ?, ?)');
+  ins.run('m1', sid, 1, 'user', 1, JSON.stringify({ text: 'first' }));
+  db.close();
+  const entry = { cli: 'opencode', role: 'lead', sessionId: sid, transcriptPath: dbPath };
+  const first = normalizeSessionCached(entry);
+  assert.ok(first);
+  assert.deepEqual(first.ownerTurns.map(t => t.text), ['first']);
+  const db2 = new DatabaseSync(dbPath);
+  db2.prepare('INSERT INTO session_message (id, session_id, seq, type, time_created, data) VALUES (?, ?, 2, ?, 2, ?)').run('m2', sid, 'user', JSON.stringify({ text: 'second' }));
+  db2.close();
+  const after = normalizeSessionCached(entry);
+  assert.notEqual(after, first);
+  assert.deepEqual(after?.ownerTurns.map(t => t.text), ['first', 'second'], 'an empty version probe must not serve the stale cached value');
 });

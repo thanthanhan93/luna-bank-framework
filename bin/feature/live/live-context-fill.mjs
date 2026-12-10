@@ -22,7 +22,7 @@ import { memoByStat } from '../../infra/fs.mjs';
 /** @type {Map<string, import('./live-session-cost.mjs').FileCallCache>} */
 const claudeFileCache = new Map();
 
-/** @type {Map<string, { key: string, at: number, value: number }>} */
+/** @type {Map<string, { key: string, value: number }>} */
 const compactionCache = new Map();
 
 /** @param {string} file */
