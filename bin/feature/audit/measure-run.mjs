@@ -1,7 +1,7 @@
 // Measure engine: loads history rows, cuts windows, runs each measure's compute.
 import { KIND_TABLE, checkRow } from '../../entity/audit-kinds.mjs';
 import { schemaPaths } from '../../entity/audit-schema.mjs';
-import { readHistory } from '../../entity/audit-history.mjs';
+import { readHistoryCached } from '../../entity/audit-history.mjs';
 import { cut } from './windows.mjs';
 import { FOREVER } from './forever.mjs';
 import { MEASURES } from './measures.mjs';
@@ -32,27 +32,47 @@ export const project = (row, fields) => ({ ...pick(row, GROUPING), ...pick(row, 
 /** @param {Record<string, unknown>} r */
 const stripCommon = r => { const f = { ...r }; delete f.v; delete f.kind; delete f.key; delete f.week; delete f.at; return f; };
 
-/** @param {string} bank @param {string[]} names */
-export function loadKinds(bank, names) {
-  /** @type {Record<string, Array<Record<string, unknown>>>} */
-  const byKind = Object.fromEntries(names.map(k => [k, []]));
-  /** @type {string[]} */
-  const skipped = [];
-  for (const r of readHistory(bank)) {
-    if (!(r.kind in byKind)) continue;
-    const problems = checkRow(r.kind, stripCommon(r), r.v);
-    if (problems.length) skipped.push(`${r.kind} ${r.key}: ${problems[0]}`);
-    else byKind[r.kind].push(r);
-  }
-  return { byKind, skipped };
+/** @param {string} bank One history read; each row is validated once however many measures ask for its kind. */
+export function historyLoader(bank) {
+  const rows = readHistoryCached(bank);
+  /** @type {Map<unknown, string[]>} */
+  const verdicts = new Map();
+  /** @param {string[]} names */
+  return names => {
+    /** @type {Record<string, Array<Record<string, unknown>>>} */
+    const byKind = Object.fromEntries(names.map(k => [k, []]));
+    /** @type {string[]} */
+    const skipped = [];
+    for (const r of rows) {
+      if (!(r.kind in byKind)) continue;
+      let problems = verdicts.get(r);
+      if (!problems) { problems = checkRow(r.kind, stripCommon(r), r.v); verdicts.set(r, problems); }
+      if (problems.length) skipped.push(`${r.kind} ${r.key}: ${problems[0]}`);
+      else byKind[r.kind].push(r);
+    }
+    return { byKind, skipped };
+  };
 }
+
+/** @param {string} bank @param {string[]} names */
+export const loadKinds = (bank, names) => historyLoader(bank)(names);
+
+const EMPTY_SCHEMA = {};
+/** @type {WeakMap<object, Set<string>>} */
+const pathsOf = new WeakMap();
+/** @param {Record<string, unknown>} schema */
+const schemaPathSet = schema => {
+  let set = pathsOf.get(schema);
+  if (!set) { set = new Set(schemaPaths(schema)); pathsOf.set(schema, set); }
+  return set;
+};
 
 /** @param {{ inputs: { kinds: Record<string, string[]> } }} m @param {Record<string, Array<Record<string, unknown>>>} rowsByKind */
 const missingFields = (m, rowsByKind) => {
   const table = /** @type {Record<string, { v: number, fields: Record<number, Record<string, unknown>> }>} */ (KIND_TABLE);
   const out = new Set();
   for (const [kind, fields] of Object.entries(m.inputs.kinds)) for (const r of rowsByKind[kind] ?? []) {
-    const have = new Set(schemaPaths(table[kind].fields[/** @type {number} */ (r.v) ?? table[kind].v] ?? {}));
+    const have = schemaPathSet(table[kind].fields[/** @type {number} */ (r.v) ?? table[kind].v] ?? EMPTY_SCHEMA);
     for (const f of fields) if (!have.has(f)) out.add(`${kind}.${f}`);
   }
   return [...out].sort();
@@ -80,13 +100,13 @@ export function runMeasure(m, rowsByKind, { now, forever = {} } = {}) {
 export async function runMeasures({ bank, now = Date.now(), ids = null, offline = false, list = MEASURES, loaders = FOREVER } = {}) {
   const b = /** @type {string} */ (bank);
   const loaderMap = /** @type {Record<string, (opts: { bank: string, now: number }) => unknown>} */ (loaders);
-  const results = [], skippedRows = [], skippedMeasures = [], foreverCache = new Map();
+  const results = [], skippedRows = [], skippedMeasures = [], foreverCache = new Map(), kindsOf = historyLoader(b);
   for (const { name, load } of list) {
     if (ids && !ids.includes(name)) continue;
     const m = /** @type {Parameters<typeof runMeasure>[0]} */ (/** @type {unknown} */ ((await load()).default));
     const need = m.inputs.forever ?? [];
     if (offline && need.includes('prs')) { skippedMeasures.push(m.id); continue; }
-    const { byKind, skipped } = loadKinds(b, Object.keys(m.inputs.kinds));
+    const { byKind, skipped } = kindsOf(Object.keys(m.inputs.kinds));
     skippedRows.push(...skipped);
     /** @type {Record<string, unknown>} */
     const forever = {};

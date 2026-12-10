@@ -402,7 +402,7 @@ async function checkState(scope = '') {
   return { bad, warn, sizes, shared, scope: sizes.find(z => z.scope === project(process.cwd()))?.scope ?? 'global' };
 }
 async function contextState() {
-  const { shared } = await checkState();
+  const { sharedSizes } = await import('../bank/check.mjs'), shared = sharedSizes();
   return { switchable: SWITCHABLE, off: SWITCHABLE.filter(n => offSet(BANK).has(n)), subagent: { switchable: SUBAGENT_SWITCHABLE, off: SUBAGENT_SWITCHABLE.filter(n => offSet(BANK, 'subagent').has(n)) }, shared };
 }
 

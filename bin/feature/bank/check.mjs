@@ -34,6 +34,11 @@ import { isProjectName } from '../../entity/project.mjs';
 const ruleChars = (/** @type {string} */ scope) => /** @type {Array<[string, { body: string }]>} */ (rulesOf(scope)).reduce((a, [, x]) => a + x.body.trim().length, 0);
 const descChars = (/** @type {string} */ scope) => dirs(skillsDir(scope)).reduce((a, n) => a + fullDesc(load2(skillFile(skillsDir(scope), n))).length, 0);
 
+/** @returns {CheckResult['shared']} */
+export function sharedSizes() {
+  return { glossary: glossaryOutput().length, protocol: protocolOutput().length, globalRules: ruleChars('global'), globalSkills: descChars('global') };
+}
+
 const FRAMEWORK_DIR = fileURLToPath(new URL('../../..', import.meta.url));
 
 const BANK_REF = fileURLToPath(new URL('../protocol', PROTOCOL)).replace(/\/$/, '');

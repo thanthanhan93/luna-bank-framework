@@ -5,6 +5,7 @@ import { join, dirname } from 'node:path';
 import { WORK_DIR, AUDIT_DIR } from './layers.mjs';
 import { KIND_TABLE, checkRow } from './audit-kinds.mjs';
 import { parseJsonLines } from '../infra/util.mjs';
+import { statStamp } from '../infra/stamp.mjs';
 
 export const HISTORY_REL = join(AUDIT_DIR, 'history.jsonl');
 export const ISO_WEEK_RE = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
@@ -52,6 +53,19 @@ export function readHistory(bank, { check = false } = {}) {
   const out = parseJsonLines(raw, f).filter(o => o && typeof o === 'object' && !Array.isArray(o) && typeof o.kind === 'string' && Object.hasOwn(KIND_TABLE, o.kind));
   if (check) for (const r of out) { const p = checkRow(r.kind, stripCommon(r), r.v); if (p.length) throw new Error(`audit history: ${r.kind} ${r.key}: ${p[0]}`); }
   return out;
+}
+
+/** @type {Map<string, { stamp: string, rows: any[] }>} */
+const historyCache = new Map();
+export const clearHistoryCache = () => historyCache.clear();
+
+/** Same rows as `readHistory(bank)`, parsed again only after the history file changes; callers must not mutate the rows. @param {string} bank @returns {any[]} */
+export function readHistoryCached(bank) {
+  const f = historyPath(bank), stamp = statStamp([f]), hit = historyCache.get(f);
+  if (hit?.stamp === stamp) return hit.rows;
+  const rows = readHistory(bank);
+  historyCache.set(f, { stamp, rows });
+  return rows;
 }
 
 const SNAPSHOT_LINE = /"kind"\s*:\s*"snapshot"/;

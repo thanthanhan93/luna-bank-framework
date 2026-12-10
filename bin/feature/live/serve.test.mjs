@@ -485,6 +485,30 @@ test('serve: /api/check returns checkData and /api/context reads and writes the 
   assert.equal((await post('name=index&set=off', {})).status, 403);
 });
 
+test('serve: /api/context shared sizes equal checkData shared, follow rule edits, and toggles show on the next GET', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'rules/global/r.md', 'RULE ONE\n');
+  /** @param {string} q */
+  const post = q => fetch(`${base}/api/context?${q}`, { method: 'POST', headers: { 'x-bank': '1' } });
+  const ctx = async () => await (await fetch(`${base}/api/context`)).json();
+
+  const c0 = await ctx();
+  assert.deepEqual(c0.shared, (await (await fetch(`${base}/api/check`)).json()).shared);
+
+  put(bank, 'rules/global/r2.md', 'A SECOND RULE WITH MORE TEXT\n');
+  const c1 = await ctx();
+  assert.ok(c1.shared.globalRules > c0.shared.globalRules, 'edited rules change shared sizes');
+  assert.deepEqual(c1.shared, (await (await fetch(`${base}/api/check`)).json()).shared);
+
+  assert.deepEqual((await ctx()).off, []);
+  await post('name=rules&set=off');
+  assert.deepEqual((await ctx()).off, ['rules']);
+  await post('name=skills&set=off&group=subagent');
+  assert.deepEqual((await ctx()).subagent.off, ['skills']);
+  await post('name=rules&set=on');
+  assert.deepEqual((await ctx()).off, []);
+});
+
 test('serve: /api/check filters bad/warn to the scope param, sizes stay all-scope', async () => {
   const { bank, base } = useBank();
   put(bank, 'rules/global/r.md', 'RULE ONE\n');
