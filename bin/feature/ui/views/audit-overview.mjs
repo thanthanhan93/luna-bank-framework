@@ -1,7 +1,7 @@
 // Audit overview dashboard screen (Report card, Biggest wins/regressions, Did my last changes help?). Used by: bin/feature/ui/views/dashboard.mjs.
 import { esc } from '../core/api.mjs';
 import { ensureAuditMeasuresLoaded } from '../core/audit-cache.mjs';
-import { AUDIT_KPIS, REPORT_CARD_MEASURES, buildKpiItem, extractMeasureSeries } from '../core/audit-catalog.mjs';
+import { AUDIT_KPIS, REPORT_CARD_MEASURES, buildKpiItem, collectorGap, extractMeasureSeries } from '../core/audit-catalog.mjs';
 import { computeKpi, judgeMeasure } from '../core/audit-data.mjs';
 import {
   kpiStrip, panel, legend, spark, stb, niceMax, PRKIND, F, fmtU,
@@ -159,8 +159,10 @@ function renderAuditOverview({ state, drawQueue }) {
     const dots = items.map(({ def, series, judgment }) => {
       const cls = judgment.state === 'better' ? 'b' : judgment.state === 'worse' ? 'w' : judgment.state === 'flat' ? 'f' : 'g';
       const glyph = judgment.state === 'better' ? '▲' : judgment.state === 'worse' ? '▼' : judgment.state === 'flat' ? '=' : '·';
+      const owned = series.periods.length ? undefined : collectorGap(def.measureId);
+      const reason = owned ? `needs ${owned}` : series.allMissing ? 'needs collector' : 'not enough ended periods';
       const tip = judgment.state === 'not_graded'
-        ? `${def.label}: ${series.allMissing ? 'needs collector' : 'not enough ended periods'}`
+        ? `${def.label}: ${reason}`
         : `${def.label}: ${fmtU(def.unit, judgment.a)} → ${fmtU(def.unit, judgment.b)} (${judgment.prev} → ${judgment.lab}), ${judgment.state}`;
       return `<span class="md ${cls}" data-tip="${esc(tip)}">${glyph}</span>`;
     }).join('');

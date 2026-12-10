@@ -70,17 +70,22 @@ export const MEASURES = [
   { name: 'flaky-tests-per-week', load: () => import('./measure/flaky-tests-per-week.mjs') },
 ];
 
-export const DROPPED_MEASURES = new Set([
-  'verified-body-complete',
-  'consistency-run-kind-share',
-  'unwanted-stop-or-workaround-share',
-  'autonomy-turn-class-share',
-  'tokens-by-role-week',
-  'knowledge-summary-defects-share',
-  'curate-finding-share-by-kind',
-  'guard-pass-fail-and-top-5',
-  'recorded-mistakes',
-  'corrects-lines-per-month',
+const JUDGE = 'LLM-judge measure; measures read data the system writes (owner 2026-12-07, dashboard-standards rule 21)';
+const NO_REASON_RECORDED = 'dropped by owner 2026-12-07; the docs record the decision and no reason (docs/proposals/2026-12-08-monitoring-dashboard-live-audit.md)';
+const NO_DIRECTION = 'a count of logged lines rises with diligence as much as with mistakes, so it has no good direction (owner 2026-12-08)';
+
+/** Dropped measure id -> why it is not drawn. Never rendered in `bank ui`. */
+export const DROPPED_MEASURES = new Map([
+  ['verified-body-complete', JUDGE],
+  ['consistency-run-kind-share', JUDGE],
+  ['unwanted-stop-or-workaround-share', JUDGE],
+  ['autonomy-turn-class-share', JUDGE],
+  ['tokens-by-role-week', NO_REASON_RECORDED],
+  ['knowledge-summary-defects-share', NO_REASON_RECORDED],
+  ['curate-finding-share-by-kind', NO_REASON_RECORDED],
+  ['guard-pass-fail-and-top-5', 'its result field is written by no guard and its top 5 repeats the Rules per-guard table (owner 2026-12-08)'],
+  ['recorded-mistakes', NO_DIRECTION],
+  ['corrects-lines-per-month', `${NO_DIRECTION}; CORRECTS lines are too sparse to trend`],
 ]);
 
 export const KEPT_MEASURE_IDS = MEASURES.map(m => m.name).filter(id => !DROPPED_MEASURES.has(id));

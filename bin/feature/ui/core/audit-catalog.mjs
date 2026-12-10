@@ -9,10 +9,10 @@ import {
   aggregateSuffixSeries, groupSeriesBySuffix, shapeGuardFires, extractBandSeries,
   shapeRuleSkillStock, classifyCli, classifyRole, classifyModel,
 } from "./audit-shaping.mjs";
-import { AUDIT_KPIS, REPORT_CARD_MEASURES } from "./audit-catalog-kpis.mjs";
+import { AUDIT_KPIS, REPORT_CARD_MEASURES, collectorGap } from "./audit-catalog-kpis.mjs";
 import { AUDIT_PANELS } from "./audit-catalog-panels.mjs";
 
-export { AUDIT_KPIS, REPORT_CARD_MEASURES, AUDIT_PANELS };
+export { AUDIT_KPIS, REPORT_CARD_MEASURES, AUDIT_PANELS, collectorGap };
 
 /** @typedef {import("./audit-catalog-kpis.mjs").AuditKpiDef} AuditKpiDef */
 /** @typedef {import("./audit-catalog-panels.mjs").AuditPanelDef} AuditPanelDef */
@@ -82,6 +82,8 @@ export function buildKpiItem(results, def, per) {
   const kpi = computeKpi(series);
   /** @param {number} v */
   const f = (v) => fmtU(def.unit, v);
+  const itemGap = series.allMissing || !series.periods.length ? collectorGap(def.measureId) : undefined;
+  if (itemGap) return { l: def.label, v: '–', gap: itemGap };
   if (series.allMissing || (!series.periods.length && def.gap)) return { l: def.label, v: '–', gap: def.gap || 'collector' };
   if (kpi.cur == null) return { l: def.label, v: '–' };
   if (def.nograde || kpi.isNonPeriod) {
@@ -355,8 +357,9 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
     chartSeries = [{ name: def.title, c: allMissing ? 'var(--ghost)' : 'var(--seq-3)', v: shaped.values }];
   }
 
-  const missingData = allMissing || (!periods.length && !isNonPeriod && Boolean(def.gap));
-  const gap = missingData ? (def.gap || 'collector') : undefined;
+  const itemGap = (allMissing || !periods.length) && !isNonPeriod ? collectorGap(def.measureId) : undefined;
+  const missingData = allMissing || (!periods.length && !isNonPeriod && Boolean(def.gap)) || Boolean(itemGap);
+  const gap = missingData ? (itemGap || def.gap || 'collector') : undefined;
   const tools = storedWeekly
     ? '<span class="gap" data-tip="Stored weekly; daily view shows weekly values.">stored weekly</span>'
     : undefined;

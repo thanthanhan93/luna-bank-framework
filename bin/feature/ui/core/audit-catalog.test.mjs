@@ -35,7 +35,7 @@ test('contract: every kept measure id is in AUDIT_PANELS, AUDIT_KPIS, or audit-r
 
   for (const file of walkMjs(UI_DIR)) {
     const src = readFileSync(file, 'utf8');
-    for (const dropped of DROPPED_MEASURES) {
+    for (const dropped of DROPPED_MEASURES.keys()) {
       assert.ok(!src.includes(dropped), `dropped measure ${dropped} found in ${file}`);
     }
   }
@@ -201,6 +201,32 @@ test('workers panels and KPIs carry no stale gap markers and filter idle-time-an
   assert.ok(usdSvg.includes('$43'));
   assert.ok(!usdSvg.includes('25000.0k'));
   assert.ok(!usdSvg.includes('$25M'));
+});
+
+test('zero-row kept measures draw dashed panels and KPI tiles tagged with their owning collector item; measures with rows do not', () => {
+  const state = createShellState();
+  state.lens = 'audit';
+  state.topic = 'reliability';
+  state.per = 'week';
+  const collectors = { 'p-a-tool': 'LBF-197', 'p-a-failtest': 'LBF-198', 'p-a-flaky': 'LBF-199' };
+
+  const empty = renderCatalogTopic('reliability', [], state, []);
+  for (const [panelId, item] of Object.entries(collectors)) {
+    const section = empty.html.split(`id="${panelId}"`)[0].split('<section').at(-1) ?? '';
+    assert.match(section, /ghosted/, `${panelId} dashed`);
+    const body = empty.html.split(`id="${panelId}"`)[1].split('</section>')[0];
+    assert.match(body, new RegExp(`needs collector ${item}`), `${panelId} tagged ${item}`);
+  }
+  assert.equal((empty.html.match(/class="kpi gk"/g) || []).length >= 3, true);
+  for (const item of Object.values(collectors)) assert.match(empty.html.split('class="pn kpis')[1].split('</section>')[0], new RegExp(`needs collector ${item}`));
+
+  const withRows = renderCatalogTopic('reliability', [
+    { id: 'tool-errors-per-session', period: '2026-W48', value: 0.4, n: 10 },
+    { id: 'failing-tests-per-week', period: '2026-W48', value: 2, n: 6, unit: 'tests' },
+    { id: 'flaky-tests-per-week', period: '2026-W48', value: 1, n: 6, unit: 'tests' },
+  ], state, []);
+  assert.doesNotMatch(withRows.html, /needs collector LBF-19[789]/);
+  assert.doesNotMatch(withRows.html.split('id="p-a-tool"')[0].split('<section').at(-1) ?? '', /ghosted/);
 });
 
 /** @param {string} id @param {string} period @param {Record<string, unknown>} f */

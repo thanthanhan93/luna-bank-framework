@@ -15,6 +15,23 @@
  * }} AuditKpiDef
  */
 
+/** @type {Readonly<Record<string, string>>} */
+const COLLECTOR_ITEMS = {
+  'tool-errors-per-session': 'LBF-197',
+  'failing-tests-per-week': 'LBF-198',
+  'flaky-tests-per-week': 'LBF-199',
+};
+
+/**
+ * Gap tag for a kept measure whose collector is not built yet (dashboard-standards rule 19): the owning backlog item.
+ * @param {string} measureId
+ * @returns {string | undefined}
+ */
+export const collectorGap = (measureId) => {
+  const item = COLLECTOR_ITEMS[measureId];
+  return item ? `collector ${item}` : undefined;
+};
+
 /** @type {Record<string, ReadonlyArray<AuditKpiDef>>} */
 export const AUDIT_KPIS = {
   overview: [
