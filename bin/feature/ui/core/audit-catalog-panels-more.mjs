@@ -13,6 +13,7 @@
  *   series?: ReadonlyArray<{ suffix?: string, label: string, color?: string }>,
  *   split?: 'none' | 'cli' | 'role' | 'cli-role' | 'model' | 'project',
  *   filterMode?: 'violations' | 'precision',
+ *   metricSuffix?: string,
  *   good: 'up' | 'down' | 'flat',
  *   agg: 'sum' | 'mean' | 'max',
  *   aggMode?: 'exact' | 'sum-suffix' | 'mean-suffix' | 'max-suffix' | 'stock-total' | 'violations' | 'guard-fires',

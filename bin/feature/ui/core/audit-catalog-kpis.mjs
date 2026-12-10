@@ -5,6 +5,7 @@
  *   label: string,
  *   measureId: string,
  *   suffix?: string,
+ *   metricSuffix?: string,
  *   agg: 'sum' | 'mean' | 'max',
  *   aggMode?: 'exact' | 'sum-suffix' | 'mean-suffix' | 'max-suffix' | 'stock-total' | 'violations' | 'guard-fires',
  *   good: 'up' | 'down' | 'flat',
@@ -37,8 +38,8 @@ export const AUDIT_KPIS = {
     { label: 'Sessions', measureId: 'sessions-per-week', agg: 'sum', aggMode: 'sum-suffix', good: 'flat', unit: 'n' },
     { label: 'Silent exits', measureId: 'silent-exits-by-role', agg: 'sum', aggMode: 'sum-suffix', good: 'down', unit: 'n' },
     { label: 'Lead unit p95', measureId: 'unit-minutes-by-role', suffix: 'claude.lead.p95', agg: 'mean', good: 'down', unit: 'm' },
-    { label: 'Compactions / session', measureId: 'compactions-by-role', agg: 'mean', aggMode: 'mean-suffix', good: 'down', unit: 'n', gap: 'G7' },
-    { label: 'Cache re-write cost', measureId: 'idle-time-and-cache-rewrite-by-role', agg: 'sum', aggMode: 'sum-suffix', good: 'down', unit: 'usd', gap: 'collector' },
+    { label: 'Compactions / session', measureId: 'compactions-by-role', agg: 'mean', aggMode: 'mean-suffix', good: 'down', unit: 'n' },
+    { label: 'Cache re-write cost', measureId: 'idle-time-and-cache-rewrite-by-role', metricSuffix: 'rewrite-usd', agg: 'sum', aggMode: 'sum-suffix', good: 'down', unit: 'usd' },
   ],
   cost: [
     { label: 'Session cost', measureId: 'session-cost-usd-per-week', agg: 'sum', aggMode: 'sum-suffix', good: 'down', unit: 'usd' },
