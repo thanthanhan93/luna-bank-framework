@@ -145,3 +145,29 @@ test('xLabels anchors an edge label inside the chart width instead of centring i
 test('spark scales with its container through a viewBox', () => {
   assert.match(spark([1, 2, 3], 'red', 150, 26), /viewBox="0 0 150 26"/);
 });
+
+test('formatters and charts scale large minutes and USD values cleanly', () => {
+  assert.equal(F.m(0), '0m');
+  assert.equal(F.m(90), '1.5h');
+  assert.equal(F.m(34_180), '570h');
+  assert.equal(F.m(25_000_000), '417kh');
+  assert.equal(F.usd(1_500_000), '$1.5M');
+  assert.equal(F.usd(25_000_000), '$25M');
+  assert.equal(F.n(25_000_000), '25M');
+
+  const minSvg = lineChart(420, {
+    x: ['2026-W48'],
+    f: F.m,
+    series: [{ name: 'lead', c: 'var(--c4)', v: [34_180] }],
+  });
+  assert.doesNotMatch(minSvg, /50000m/);
+  assert.match(minSvg, />833h</);
+
+  const usdSvg = barChart(420, {
+    x: ['2026-W48'],
+    f: F.usd,
+    series: [{ name: 'lead', c: 'var(--c4)', v: [25_000_000] }],
+  });
+  assert.doesNotMatch(usdSvg, /25000\.0k/);
+  assert.match(usdSvg, />\$25M</);
+});
