@@ -116,11 +116,13 @@ const localDateKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSt
 /** @param {Date} d */
 const shortDayLabel = (d) => `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+const COST_WIN_DAYS = /** @type {Record<string, number>} */ ({ '7d': 7, '2w': 14, '1m': 30 });
+
 /**
  * Aggregate live session cost rows for the Live Cost screen.
  *
  * @param {{ rows: LiveCostRow[], missing?: string[], now?: number }} data
- * @param {'today' | '7d'} win
+ * @param {'today' | '7d' | '2w' | '1m'} win
  * @param {'usd' | 'tok'} unit
  */
 export function aggregateLiveCost(data, win, unit) {
@@ -209,12 +211,13 @@ export function aggregateLiveCost(data, win, unit) {
   /** @type {boolean[]} */
   const run = [];
 
-  if (win === '7d') {
+  const seriesDays = COST_WIN_DAYS[win];
+  if (seriesDays) {
     const base = new Date(now);
     base.setHours(0, 0, 0, 0);
     /** @type {Map<string, number>} */
     const dayMap = new Map();
-    for (let i = 6; i >= 0; i--) {
+    for (let i = seriesDays - 1; i >= 0; i--) {
       const d = new Date(base.getTime() - i * 86400000);
       const k = localDateKey(d);
       dayMap.set(k, labels.length);

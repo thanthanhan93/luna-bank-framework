@@ -177,12 +177,12 @@ test('session-cost claude-code: two subagents of one agentType give one row', as
   assert.equal(exp.tokens.out, 66);
 });
 
-test('session measures: null cost of any row gives a null cost value and names the router DB missing', async () => {
+test('session measures: null cost of a row is left out of the cost sum and names the router DB missing', async () => {
   const week = isoWeek(new Date(NOW - 7 * DAY)), tok = { in: 1, out: 1, cacheRead: 1, cacheWrite: 1 };
   const out = await measured([{ platform: 'claude-code', session: 's1', week, cost: null, tokens: tok }, { platform: 'claude-code', session: 's2', week, cost: 2, tokens: tok }], 'session-cost-usd-per-week');
   const r = out.get(`session-cost-usd-per-week.claude-code|${week}`);
   assert.ok(r);
-  assert.equal(r.value, null);
+  assert.equal(r.value, 2);
   assert.ok(/** @type {string[]} */ (r.missing).includes('router-db'));
 });
 

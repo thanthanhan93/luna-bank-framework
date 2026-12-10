@@ -24,7 +24,7 @@ import { join9, loadRows } from '../../source/router.mjs';
 import { agentFiles } from '../../source/session-analysis.mjs';
 
 /** @typedef {'claude' | 'opencode' | 'agy'} LiveCli */
-/** @typedef {'today' | '7d'} LiveCostWindow */
+/** @typedef {'today' | '7d' | '2w' | '1m'} LiveCostWindow */
 /**
  * @typedef {{
  *   in: number,
@@ -79,6 +79,8 @@ function readMeta(file) {
   }
 }
 
+const WIN_DAYS = /** @type {Record<LiveCostWindow, number>} */ ({ today: 1, '7d': 7, '2w': 14, '1m': 30 });
+
 /**
  * Compute local window start timestamp in ms.
  *
@@ -87,9 +89,10 @@ function readMeta(file) {
  * @returns {number}
  */
 export function windowSinceMs(win, now = Date.now()) {
+  const days = WIN_DAYS[win] ?? 1;
   const d = new Date(now);
   d.setHours(0, 0, 0, 0);
-  return win === '7d' ? d.getTime() - 6 * DAY_MS : d.getTime();
+  return d.getTime() - (days - 1) * DAY_MS;
 }
 
 /**

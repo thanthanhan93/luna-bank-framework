@@ -7,7 +7,7 @@ import {
   shapeCurateRoleCost,
   shapeCurateAcceptedPerRun,
   shapeCurateDeclineByLayer,
-} from '../core/audit-shaping.mjs';
+} from '../core/audit-shaping-curate.mjs';
 import {
   F, kpiStrip, panel, lineChart, hbars, legend, seriesTable, tableHTML, groupHeader, curateRoleC, layerC,
 } from '../core/charts.mjs';

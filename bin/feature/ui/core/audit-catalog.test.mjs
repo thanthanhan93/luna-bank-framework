@@ -78,6 +78,7 @@ test('report card: measures that emit only suffixed rows extract a series', () =
     'knowledge-read-count': ['knowledge'],
     'bank-search-zero-hit-share': ['claude'],
     'curate-accept-share': ['rule'],
+    'knowledge-notes-created-per-week': ['global'],
   };
   for (const [measureId, suffixes] of Object.entries(suffixed)) {
     const def = REPORT_CARD_MEASURES.find((m) => m.measureId === measureId);
@@ -160,4 +161,43 @@ test('role-invariants precision.* rows do not double-count violations KPIs, repo
   assert.ok(violSpec && typeof violSpec.draw === 'function');
   const violSvg = violSpec.draw(400);
   assert.ok(!violSvg.includes('precision'));
+});
+
+test('workers panels and KPIs carry no stale gap markers and filter idle-time-and-cache-rewrite-by-role by metric suffix', () => {
+  const state = createShellState();
+  state.lens = 'audit';
+  state.topic = 'workers';
+  state.per = 'week';
+
+  const emptyOut = renderCatalogTopic('workers', [], state, []);
+  assert.ok(!emptyOut.html.includes('needs G7'));
+  assert.ok(!emptyOut.html.includes('needs collector'));
+
+  const results = [
+    { id: 'compactions-by-role.lead', period: '2026-W48', value: 0.25, n: 8, unit: 'compactions/session', missing: ['agy'] },
+    { id: 'idle-time-and-cache-rewrite-by-role.lead.idle-minutes', period: '2026-W48', value: 15, n: 4, unit: 'minutes', missing: ['opencode', 'agy'] },
+    { id: 'idle-time-and-cache-rewrite-by-role.lead.rewrite-tokens', period: '2026-W48', value: 25_000_000, n: 4, unit: 'tokens', missing: ['opencode', 'agy'] },
+    { id: 'idle-time-and-cache-rewrite-by-role.lead.rewrite-usd', period: '2026-W48', value: 42.5, n: 4, unit: 'usd', missing: ['opencode', 'agy'] },
+  ];
+  /** @type {import('./charts.mjs').PanelSpec[]} */
+  const drawQueue = [];
+  const out = renderCatalogTopic('workers', results, state, drawQueue);
+  assert.ok(!out.html.includes('needs G7'));
+  assert.ok(!out.html.includes('needs collector'));
+  assert.ok(out.html.includes('$43'), 'Cache re-write cost KPI uses rewrite-usd rows only');
+  assert.ok(!out.html.includes('25000.0k'));
+
+  const idleTrend = drawQueue.find((d) => d.id === 'a-idletrend');
+  assert.ok(idleTrend && typeof idleTrend.draw === 'function');
+  const idleSvg = idleTrend.draw(420);
+  assert.ok(idleSvg.includes('15m'));
+  assert.ok(!idleSvg.includes('25000000'));
+  assert.ok(!idleSvg.includes('kh'));
+
+  const idleUsd = drawQueue.find((d) => d.id === 'a-idleusd');
+  assert.ok(idleUsd && typeof idleUsd.draw === 'function');
+  const usdSvg = idleUsd.draw(420);
+  assert.ok(usdSvg.includes('$43'));
+  assert.ok(!usdSvg.includes('25000.0k'));
+  assert.ok(!usdSvg.includes('$25M'));
 });
