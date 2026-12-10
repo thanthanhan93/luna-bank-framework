@@ -102,3 +102,38 @@ test('readLiveRules aggregates window-filtered guard signals, role invariants, a
     rmSync(bank, { recursive: true, force: true });
   }
 });
+
+test('readLiveRules buckets each invariant hit by its own event time, not the session latest time', () => {
+  const bank = mkdtempSync(join(tmpdir(), 'lbf-live-rules-hit-'));
+  try {
+    const now = Date.now();
+    const merge = (/** @type {number} */ agoMs) => ({ name: 'Bash', args: { segments: [{ argv: ['gh', 'pr', 'merge', '1'] }] }, at: new Date(now - agoMs).toISOString() });
+    const mapSessions = () => [{ role: 'lead', cli: 'claude', sessionId: 'lead-1', transcriptPath: null, source: 'test' }];
+    const normalize = () => ({
+      role: 'lead', cli: 'claude', sessionId: 'lead-1',
+      toolCalls: [merge(60_000), merge(3 * 86_400_000)],
+      ownerTurns: [], edits: [], subagentStarts: [], workerDoneCalls: [], messages: [],
+    });
+    const out = readLiveRules({ bank, win: 'today', now, mapSessions, normalize: /** @type {any} */ (normalize) });
+    assert.equal(out.invariants.total, 1);
+    assert.equal(out.invariants.prevTotal, 0);
+    assert.equal(out.invariants.violations.length, 1);
+    assert.equal(out.invariants.violations[0].evidence, 0);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('readLiveRules guard error count skips adapter errors (guard "-")', () => {
+  const bank = mkdtempSync(join(tmpdir(), 'lbf-live-rules-adapter-err-'));
+  try {
+    const now = Date.now();
+    const at = new Date(now - 60_000);
+    appendSignal({ guard: '-', version: '', kind: 'error', cli: 'opencode', event: 'PreToolUse', detail: 'bank: timeout' }, { bank, now: at, sid: 's1' });
+    appendSignal({ guard: 'g1', version: '1', kind: 'error', detail: 'boom' }, { bank, now: at, sid: 's1' });
+    const out = readLiveRules({ bank, win: 'today', now, mapSessions: () => [] });
+    assert.equal(out.guards.errors, 1);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
