@@ -6,7 +6,7 @@ import { readActions, FINDING_KINDS } from '../../entity/action-ledger.mjs';
 import { projectList } from '../../entity/project.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { mapRoleSessions } from '../audit/role-sessions.mjs';
-import { normalizeSession } from '../audit/role-normalize.mjs';
+import { normalizeSessionCached } from '../audit/role-normalize.mjs';
 import { checkRoleSession } from '../audit/role-invariants.mjs';
 import { readGraphifyUse, rulesWindowBounds } from './live-graphify-use.mjs';
 
@@ -59,7 +59,7 @@ export function readLiveRules({
   win = 'today',
   now = Date.now(),
   mapSessions = mapRoleSessions,
-  normalize = normalizeSession,
+  normalize = normalizeSessionCached,
 } = {}) {
   const normWin = win === '7d' || win === '2w' || win === '1m' ? win : 'today';
   const { curStart, prevStart } = rulesWindowBounds(normWin, now);

@@ -8,7 +8,7 @@ import { readSessionRoles } from '../../entity/role-map.mjs';
 import { agyDir, agySessionIndex } from '../../source/agy.mjs';
 import { claudeProjectsDir, recentTranscripts, subagentTranscripts } from '../../source/claude.mjs';
 import { opencodeSessionIndex, recentSessions as opencodeRecentSessions } from '../../source/opencode.mjs';
-import { normalizeSession } from '../audit/role-normalize.mjs';
+import { normalizeSessionCached } from '../audit/role-normalize.mjs';
 import { mapRoleSessions, resolveTranscript } from '../audit/role-sessions.mjs';
 import { collectGraphifyEvents } from '../../source/graphify-use.mjs';
 
@@ -65,7 +65,7 @@ export function readGraphifyUse({
   opencodeDb = opencodeDbPath(),
   agyRoot = agyDir(),
   mapSessions = mapRoleSessions,
-  normalize = normalizeSession,
+  normalize = normalizeSessionCached,
   stat = statSync,
   cache = defaultEventCache,
 } = {}) {

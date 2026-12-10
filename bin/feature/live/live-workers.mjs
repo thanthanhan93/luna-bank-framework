@@ -22,7 +22,7 @@ export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now(), 
   for (const p of projs) {
     const itemKeyById = new Map();
     if (bank === BANK) {
-      for (const x of reads.items(p)) itemKeyById.set(x.id, x.key || x.id);
+      for (const x of reads.items(p, { states: false })) itemKeyById.set(x.id, x.key || x.id);
       for (const d of reads.doneItems(p, Infinity)) itemKeyById.set(d.id, /** @type {{ key?: string }} */ (d).key || d.id);
     }
 

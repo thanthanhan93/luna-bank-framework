@@ -74,7 +74,7 @@ export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() 
 
 /** @typedef {{ ts: string, guard: string, version: string, kind: string, cli?: string, event?: string, effect?: string, result?: string, agent_id?: string, detail?: string, ms?: number, project?: string, file?: string }} SignalRecord */
 /** @type {Map<string, { mtimeMs: number, size: number, records: SignalRecord[], bad: number }>} */
-const closedCache = new Map();
+const parsedCache = new Map();
 
 /**
  * @param {string} filePath
@@ -105,7 +105,6 @@ export function readSignals(bank = BANK, { withProject = false, withFile = false
   const kindList = Array.isArray(kinds) ? kinds : null;
   const kindSet = kindList ? new Set(kindList) : null;
   const kindKey = kindSet ? [...kindSet].sort().join(',') : '*';
-  const todayDate = today();
   /** @param {string} dir @param {string} project */
   const scan = (dir, project) => {
     let files; try { files = readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort(); } catch { return; }
@@ -115,17 +114,17 @@ export function readSignals(bank = BANK, { withProject = false, withFile = false
       if (sinceDate && dated && date < sinceDate) continue;
       const filePath = join(dir, f);
       let parsed;
-      if (dated && date < todayDate) {
+      if (dated) {
         let st; try { st = statSync(filePath); } catch { continue; }
         if (!st.isFile()) continue;
         const cacheKey = `${filePath}\0${kindKey}`;
-        const cached = closedCache.get(cacheKey);
+        const cached = parsedCache.get(cacheKey);
         if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
           parsed = cached;
         } else {
           parsed = parseSignalFile(filePath, kindList, kindSet);
           if (!parsed) continue;
-          closedCache.set(cacheKey, { mtimeMs: st.mtimeMs, size: st.size, records: parsed.records, bad: parsed.bad });
+          parsedCache.set(cacheKey, { mtimeMs: st.mtimeMs, size: st.size, records: parsed.records, bad: parsed.bad });
         }
       } else {
         parsed = parseSignalFile(filePath, kindList, kindSet);

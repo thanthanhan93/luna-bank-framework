@@ -1,5 +1,5 @@
 // Live per-session context fill (last-call context tokens and compactions) across claude, opencode, and agy. Used by: bin/feature/live/live-workers.mjs.
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { opencodeDbPath } from '../../infra/opencode-db.mjs';
 import { agyDir as defaultAgyDir, lastStepContext } from '../../source/agy-usage.mjs';
@@ -7,7 +7,8 @@ import { claudeProjectsDir, claudeTranscriptIndex } from '../../source/claude.mj
 import { lastAssistantContext } from '../../source/opencode-usage.mjs';
 import { countClaudeCompactions, opencodeCompactionCounts } from '../audit/audit-session-telemetry.mjs';
 import { readCallsIncremental } from './live-session-cost.mjs';
-import { readJsonl } from '../../source/session-analysis.mjs';
+import { cfg } from '../../infra/config.mjs';
+import { memoByStat } from '../../infra/fs.mjs';
 
 /**
  * @typedef {{
@@ -20,6 +21,22 @@ import { readJsonl } from '../../source/session-analysis.mjs';
 
 /** @type {Map<string, import('./live-session-cost.mjs').FileCallCache>} */
 const claudeFileCache = new Map();
+
+/** @type {Map<string, { key: string, value: number }>} */
+const compactionCache = new Map();
+
+/** @param {string} file */
+function readCompactionCount(file) {
+  let text = '';
+  try { text = readFileSync(file, 'utf8'); } catch { return 0; }
+  /** @type {Array<Record<string, unknown>>} */
+  const recs = [];
+  for (const line of text.split('\n')) {
+    if (!line.includes('compact_boundary')) continue;
+    try { recs.push(JSON.parse(line)); } catch {}
+  }
+  return countClaudeCompactions(recs);
+}
 
 /**
  * Read last-call context tokens and compaction counts for the given session IDs.
@@ -59,7 +76,7 @@ export function readLiveContextFill({
       if (t > 0) { tokens = t; break; }
     }
     if (tokens <= 0) continue;
-    const compactions = countClaudeCompactions(readJsonl(file));
+    const compactions = memoByStat(compactionCache, file, [file], () => readCompactionCount(file), cfg('serve.stat_memo_small_max_count'));
     rows.push({ session: sid, cli: 'claude', tokens, compactions });
     found.add(sid);
   }
