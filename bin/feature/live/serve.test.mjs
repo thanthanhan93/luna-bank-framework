@@ -4215,8 +4215,7 @@ test('ui: dashboard first paint does not wait for /api/tab or fetch /api/refs; r
   put(bank, 'work/p/backlog/item.md', '---\ncreated: 2026-11-20\nstatus: todo\n---\n# Item\n');
 
   let dom;
-  /** @type {(() => void) | null} */
-  let releaseTab = null;
+  let releaseTab = /** @type {(() => void) | null} */ (null);
   try {
     dom = createDom(INDEX_HTML, base);
     dom.location._h = '#live/overview';

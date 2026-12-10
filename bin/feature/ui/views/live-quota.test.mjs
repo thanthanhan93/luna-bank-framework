@@ -144,3 +144,25 @@ test('live-quota setLiveQuotaData seeds data directly for synchronous rendering'
   assert.match(out.html, /9router unreadable/);
   assert.match(out.html, /stb st-ok/);
 });
+
+test('live-quota shows no reset time when resetsAt is 0', () => {
+  setLiveQuotaData({
+    rows: [
+      {
+        cli: 'agy',
+        id: 'a0',
+        active: false,
+        name: 'zero@example.com',
+        session: { usedPercent: 10, resetsAt: 0 },
+        weekly: { usedPercent: 5, resetsAt: 0 },
+      },
+    ],
+    errors: {},
+  });
+  const screen = getScreen('live', 'workers');
+  assert.ok(screen);
+  const state = { ...createShellState(), lens: /** @type {const} */ ('live'), topic: 'workers' };
+  const out = screen({ state, drawQueue: [] });
+  assert.match(out.html, /zero@example\.com/);
+  assert.doesNotMatch(out.html, /resets (now|in )|<td>now<|<td>in /);
+});

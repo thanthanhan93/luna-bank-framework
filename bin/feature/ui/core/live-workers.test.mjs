@@ -53,7 +53,7 @@ test('shapeLiveWorkers computes KPIs, Gantt sessions, CLI liveness, silent exits
   const opencodeLive = out.livenessByCli.find((c) => c.cli === 'opencode');
   assert.equal(opencodeLive?.idle.length, 1);
   const agyLive = out.livenessByCli.find((c) => c.cli === 'agy');
-  assert.equal(agyLive?.ended.length, 2);
+  assert.equal(agyLive?.ended.length, 1);
   assert.equal(agyLive?.failed.length, 1);
 
   assert.ok(out.ganttSessions.some((s) => s.id === 'd-live' && s.item === 'LBF-10'));

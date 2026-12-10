@@ -26,7 +26,7 @@ function matchesIdleUnit(suffix, row, unit) {
 
 /**
  * @param {import('./audit-data.mjs').MeasureRow[]} results
- * @param {{ measureId: string, suffix?: string, metricSuffix?: string, agg: 'sum' | 'mean' | 'max', aggMode?: string, unit?: string }} def
+ * @param {{ measureId: string, suffix?: string, metricSuffix?: string, agg: import('./audit-data.mjs').Agg, aggMode?: string, unit?: string }} def
  * @param {'day' | 'week' | 'month'} per
  */
 export function extractMeasureSeries(results, def, per) {
@@ -38,7 +38,7 @@ export function extractMeasureSeries(results, def, per) {
     return aggregateSuffixSeries(results, def.measureId, { per, agg: 'sum', filter: (s, r) => matchesIdleUnit(s, r, def.unit) });
   }
   if (def.aggMode === 'sum-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'sum', filter: metricFilter });
-  if (def.aggMode === 'mean-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'mean', filter: metricFilter });
+  if (def.aggMode === 'mean-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: def.agg, filter: metricFilter });
   if (def.aggMode === 'max-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'max', filter: metricFilter });
   if (def.aggMode === 'stock-total') {
     const s = shapeRuleSkillStock(results, { per });
@@ -68,7 +68,7 @@ export function extractMeasureSeries(results, def, per) {
     });
   }
   if (def.aggMode === 'guard-fires') return shapeGuardFires(results, def.measureId, { per });
-  return extractSeries(results, def.measureId, { per, agg: def.agg === 'max' ? 'mean' : def.agg, suffix: def.suffix });
+  return extractSeries(results, def.measureId, { per, agg: def.agg, suffix: def.suffix });
 }
 
 /**
@@ -348,7 +348,7 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
   }
 
   if (!chartSeries.length && def.filterMode !== 'precision') {
-    const shaped = extractSeries(results, def.measureId, { per, agg: def.agg === 'max' ? 'mean' : def.agg });
+    const shaped = extractSeries(results, def.measureId, { per, agg: def.agg });
     periods = shaped.periods;
     run = shaped.run;
     allMissing = shaped.allMissing;

@@ -45,12 +45,12 @@ export function hasHighQuota(data) {
 }
 
 /**
- * @param {string | null | undefined} resetsAt
+ * @param {string | number | null | undefined} resetsAt
  * @param {number} [now]
  * @returns {string}
  */
 export function formatQuotaReset(resetsAt, now = Date.now()) {
-  if (!resetsAt) return '';
+  if (!resetsAt || (typeof resetsAt === 'number' && resetsAt <= 0)) return '';
   const ms = new Date(resetsAt).getTime();
   if (!Number.isFinite(ms)) return '';
   const diff = ms - now;
