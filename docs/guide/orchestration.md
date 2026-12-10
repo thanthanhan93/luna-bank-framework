@@ -117,7 +117,7 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
     **Chọn CLI (dừng ở bước đầu tiên khớp):**
 
     1. Bạn nêu đích danh CLI hoặc model: dùng CLI đó (`provider/model` chạy trên `opencode`).
-    2. Chạy nhiều CLI (session điều phối, lead, hoặc bạn yêu cầu nhiều CLI): lấy cột của vai trong preset; vai có CLI trùng CLI của phiên giao việc chạy thành subagent trong phiên; vai ở CLI khác chạy thành Orca worker (trên `agy`, vai ghi file vẫn là Orca worker vì subagent `agy` chỉ đọc; `prompts/protocol/dispatch.md` `Route`).
+    2. Chạy nhiều CLI (session điều phối, lead, hoặc bạn yêu cầu nhiều CLI): lấy cột của vai trong preset; vai có CLI trùng CLI của phiên giao việc chạy thành subagent trong phiên; vai ở CLI khác chạy thành Orca worker (`prompts/protocol/dispatch.md` `Route`).
     3. Còn lại: CLI của session hiện tại.
 
     | Preset | lead | implementer | reviewer | thinker | researcher |

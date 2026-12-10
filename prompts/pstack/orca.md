@@ -6,7 +6,7 @@ when: Any feature, bug-fix, refactoring, perf-issue, or investigation run where 
 
 The bank protocol's Dispatch section decides subagent or Orca worker and the model; this playbook holds the Orca mechanics. `no-comments` and `/thermos` stay in-session.
 
-- **CLI routing:** follow `prompts/protocol/dispatch.md` (`Target CLI` and `Route`). Antigravity (`agy`) workers edit files themselves: `agy` pstack subagents are read-only (`prompts/pstack/models.md`), so `Route` sends a write role on an agy session to an Orca worker.
+- **CLI routing:** follow `prompts/protocol/dispatch.md` (`Target CLI` and `Route`).
 - **Model and effort split:** follow `prompts/protocol/dispatch.md` (`Model`, including the effort ceiling); pass per-CLI flags:
   - `claude` `<model>`: pass `--agent claude --model <model> --effort <level>`.
   - `opencode` `<provider/model>`: pass `--agent opencode --model <provider/model[#variant]>` with no `--effort`.

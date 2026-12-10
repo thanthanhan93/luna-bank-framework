@@ -366,7 +366,7 @@ flowchart TD
     PickU --> R{"Target CLI ==<br/>session CLI?"}
     Pre --> R
     Cur --> R
-    R -->|"Same"| Sub["In-session subagent<br/>(agy writing role: Orca worker)"]:::skill
+    R -->|"Same"| Sub["In-session subagent"]:::skill
     R -->|"Different"| Orca["Orca worker<br/>(orca orchestration worker-start)"]:::agent
 ```
 
@@ -380,7 +380,7 @@ flowchart TD
 === "2. Dispatching `implementer` (subagent or Orca)"
 
     Dispatch follows `Route` in `prompts/protocol/dispatch.md`: when the `implementer` CLI equals the lead session's CLI, coding steps in `feature` or `bug-fix` run as an in-session subagent (model from the matching row of `prompts/pstack/models.md`). Under `cheap` the `implementer` column is `agy`, so a claude lead starts an Orca worker.
-    When `Target CLI` is another CLI (user-named, the preset column, or a write role on an `agy` session), `/lead` creates the run and calls `orca orchestration worker-start` with `worker.md` and `prompts/agents/implementer.md`; if `worker-start` fails, it reports the blocker and stops without coding the unit itself.
+    When `Target CLI` is another CLI (user-named, the preset column), `/lead` creates the run and calls `orca orchestration worker-start` with `worker.md` and `prompts/agents/implementer.md`; if `worker-start` fails, it reports the blocker and stops without coding the unit itself.
 
 === "3. Review & escalation"
 

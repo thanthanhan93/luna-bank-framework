@@ -366,7 +366,7 @@ flowchart TD
     PickU --> R{"CLI đích ==<br/>CLI phiên?"}
     Pre --> R
     Cur --> R
-    R -->|"Trùng"| Sub["Subagent trong phiên<br/>(role ghi file trên agy: Orca worker)"]:::skill
+    R -->|"Trùng"| Sub["Subagent trong phiên"]:::skill
     R -->|"Khác"| Orca["Orca worker<br/>(orca orchestration worker-start)"]:::agent
 ```
 
@@ -380,7 +380,7 @@ flowchart TD
 === "2. Giao `implementer` (subagent hoặc Orca)"
 
     Việc giao theo `Route` trong `prompts/protocol/dispatch.md`: khi CLI của `implementer` trùng CLI của phiên lead, bước viết code của `feature` hay `bug-fix` chạy subagent trong phiên (model theo hàng tương ứng của `prompts/pstack/models.md`). Ở preset `cheap` cột `implementer` là `agy`, nên lead claude khởi động worker Orca.
-    Khi `Target CLI` là CLI khác (user chỉ định, cột của preset, hoặc vai ghi file trên phiên `agy`), `/lead` tạo run và gọi `orca orchestration worker-start` kèm `worker.md` và `prompts/agents/implementer.md`; nếu `worker-start` lỗi thì báo blocker và dừng, không tự code thay.
+    Khi `Target CLI` là CLI khác (user chỉ định, cột của preset), `/lead` tạo run và gọi `orca orchestration worker-start` kèm `worker.md` và `prompts/agents/implementer.md`; nếu `worker-start` lỗi thì báo blocker và dừng, không tự code thay.
 
 === "3. Review & escalation"
 

@@ -41,7 +41,7 @@ Soft guidance for `prompts/pstack/orca.md`, not enforced.
 - Else, or a role with no `Presets` column above: this session's CLI.
 
 ## Route
-- Target is this session's CLI: in-session subagent, except a role whose work the session's subagents cannot do (`agy` pstack subagents are read-only, `prompts/pstack/models.md`): that role is an Orca worker.
+- Target is this session's CLI: in-session subagent.
 - Target is another CLI: Orca worker via the `orchestration` skill, even where a playbook says subagent; never a bare CLI run from a shell (`opencode run`, `agy`).
 - Item lead: its own Orca session in the item worktree, one per item, CLI from the `lead` column.
 
