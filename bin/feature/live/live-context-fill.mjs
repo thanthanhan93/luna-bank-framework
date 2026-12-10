@@ -22,7 +22,7 @@ import { memoByStat } from '../../infra/fs.mjs';
 /** @type {Map<string, import('./live-session-cost.mjs').FileCallCache>} */
 const claudeFileCache = new Map();
 
-/** @type {Map<string, { key: string, value: number }>} */
+/** @type {Map<string, { key: string, at: number, value: number }>} */
 const compactionCache = new Map();
 
 /** @param {string} file */
@@ -33,7 +33,7 @@ function readCompactionCount(file) {
   const recs = [];
   for (const line of text.split('\n')) {
     if (!line.includes('compact_boundary')) continue;
-    try { recs.push(JSON.parse(line)); } catch {}
+    try { recs.push(JSON.parse(line)); } catch (err) { console.error(`live-context-fill: malformed jsonl line in ${file}: ${err instanceof Error ? err.message : String(err)}`); }
   }
   return countClaudeCompactions(recs);
 }
@@ -76,7 +76,7 @@ export function readLiveContextFill({
       if (t > 0) { tokens = t; break; }
     }
     if (tokens <= 0) continue;
-    const compactions = memoByStat(compactionCache, file, [file], () => readCompactionCount(file), cfg('serve.stat_memo_small_max_count'));
+    const compactions = memoByStat(compactionCache, file, [file], () => readCompactionCount(file), { max: cfg('serve.stat_memo_small_max_count') });
     rows.push({ session: sid, cli: 'claude', tokens, compactions });
     found.add(sid);
   }

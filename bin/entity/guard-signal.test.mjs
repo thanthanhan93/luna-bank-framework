@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, chmodSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, chmodSync, rmSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { tmp } from '../testkit.mjs';
@@ -426,4 +426,43 @@ test('readSignals: memoizes closed signal files across reads, invalidates on cha
     chmodSync(closedPath, 0o600);
     chmodSync(openPath, 0o600);
   }
+});
+
+test('readSignals: a today file untouched for the settle window is memoized and re-read once it grows', () => {
+  if (process.getuid && process.getuid() === 0) return;
+  const bank = tmp();
+  const day = today();
+  const name = `${day}-settled1.jsonl`;
+  const line = (/** @type {string} */ guard) => JSON.stringify({ ts: `${day}T10:00:00.000Z`, guard, version: '1', kind: 'error' }) + '\n';
+  put(bank, 'p', name, line('g-one'));
+  const path = join(signalDir(bank, 'p'), name);
+  const aged = new Date(Date.now() - 60_000);
+  utimesSync(path, aged, aged);
+
+  try {
+    assert.deepEqual(readSignals(bank).map(r => r.guard), ['g-one']);
+    chmodSync(path, 0o000);
+    assert.deepEqual(readSignals(bank).map(r => r.guard), ['g-one'], 'unchanged file is served from the memo');
+    chmodSync(path, 0o600);
+    appendFileSync(path, line('g-two'));
+    utimesSync(path, aged, aged);
+    assert.deepEqual(readSignals(bank).map(r => r.guard), ['g-one', 'g-two']);
+  } finally {
+    chmodSync(path, 0o600);
+  }
+});
+
+test('readSignals: repeated plain reads agree, return their own array, and see a new file', () => {
+  const bank = tmp();
+  const day = today(new Date(Date.now() - 864e5));
+  const line = (/** @type {string} */ guard) => JSON.stringify({ ts: `${day}T10:00:00.000Z`, guard, version: '1', kind: 'run' }) + '\n';
+  put(bank, 'p', `${day}-aaaa0001.jsonl`, line('g-a'));
+  const first = readSignals(bank);
+  const second = readSignals(bank);
+  assert.deepEqual(second, first);
+  assert.notEqual(second, first);
+  second.pop();
+  assert.equal(readSignals(bank).length, 1);
+  put(bank, 'p', `${day}-bbbb0002.jsonl`, line('g-b'));
+  assert.deepEqual(readSignals(bank).map(r => r.guard).sort(), ['g-a', 'g-b']);
 });

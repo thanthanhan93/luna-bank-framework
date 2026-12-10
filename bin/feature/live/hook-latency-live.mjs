@@ -13,7 +13,7 @@ import { rulesWindowBounds } from './live-graphify-use.mjs';
 export const HOOK_LATENCY_WIN_DAYS = /** @type {Record<string, number>} */ ({ today: 1, '7d': 7, '2w': 14, '1m': 30 });
 const CLI_ORDER = ['claude', 'opencode', 'agy'];
 
-/** @type {Map<string, { key: string, value: Array<[number, string, number]> }>} */
+/** @type {Map<string, { key: string, at: number, value: Array<[number, string, number]> }>} */
 const hookSamplesCache = new Map();
 
 /** @param {string} file @returns {Array<[number, string, number]>} */
@@ -51,7 +51,7 @@ export function hookLatencyLive({ bank = BANK, win = 'today', now = Date.now(), 
   }
   for (const s of recentTranscripts(sinceMs, ...(root ? [root] : []))) {
     for (const a of agentFiles(s.transcript_path)) {
-      for (const [ts, event, ms] of memoByStat(hookSamplesCache, a.file, [a.file], () => readHookSamples(a.file), cfg('serve.stat_memo_small_max_count'))) {
+      for (const [ts, event, ms] of memoByStat(hookSamplesCache, a.file, [a.file], () => readHookSamples(a.file), { max: cfg('serve.stat_memo_small_max_count') })) {
         if (ts >= sinceMs) add('claude', event, ms);
       }
     }

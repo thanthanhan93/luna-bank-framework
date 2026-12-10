@@ -51,7 +51,7 @@ function hitEventMs(session, evidence) {
  *   win?: string,
  *   now?: number,
  *   mapSessions?: typeof mapRoleSessions,
- *   normalize?: typeof normalizeSession,
+ *   normalize?: typeof normalizeSessionCached,
  * }} [opts]
  */
 export function readLiveRules({

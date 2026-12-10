@@ -212,11 +212,11 @@ function logsTranscriptFull(logsDir) {
   return existsSync(short) ? short : '';
 }
 
-/** @type {Map<string, { key: string, value: any[] }>} */
+/** @type {Map<string, { key: string, at: number, value: any[] }>} */
 const summaryMetaCache = new Map();
 
 function readSummaryMetaSync(dbPath) {
-  return memoByStat(summaryMetaCache, dbPath, [dbPath, `${dbPath}-wal`, `${dbPath}-shm`], () => copyAndReadSummaryMeta(dbPath), cfg('serve.stat_memo_small_max_count'));
+  return memoByStat(summaryMetaCache, dbPath, [dbPath, `${dbPath}-wal`, `${dbPath}-shm`], () => copyAndReadSummaryMeta(dbPath), { max: cfg('serve.stat_memo_small_max_count') });
 }
 
 function copyAndReadSummaryMeta(dbPath) {

@@ -2,7 +2,7 @@
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
 import { cfg, DAY_MS } from '../../infra/config.mjs';
-import { underTmp } from '../../infra/fs.mjs';
+import { isDir, underTmp } from '../../infra/fs.mjs';
 import { branch, project, resolveDir } from '../../infra/git.mjs';
 import { opencodeDbPath } from '../../infra/opencode-db.mjs';
 import { BANK } from '../../infra/roots.mjs';
@@ -72,11 +72,12 @@ const branchByDir = new Map();
 /** @type {Map<string, { dir: string, at: number }>} */
 const resolvedByCwd = new Map();
 
-// A missing cwd costs one git probe per ancestor, and the answer changes only when a directory appears or goes, so it is reused for BRANCH_REUSE_MS at most.
+// A missing cwd costs one git probe per ancestor, so the ancestor found is reused for BRANCH_REUSE_MS while it still exists; a present cwd is always answered by itself.
 /** @param {string} cwd */
 const resolveDirOf = (cwd) => {
+  if (typeof cwd === 'string' && cwd && isDir(cwd)) return cwd;
   const hit = resolvedByCwd.get(cwd);
-  if (hit && Date.now() - hit.at < BRANCH_REUSE_MS) return hit.dir;
+  if (hit && Date.now() - hit.at < BRANCH_REUSE_MS && (!hit.dir || isDir(hit.dir))) return hit.dir;
   const dir = resolveDir(cwd);
   resolvedByCwd.set(cwd, { dir, at: Date.now() });
   return dir;
@@ -201,10 +202,6 @@ function resolveRole(sid, roleMap) {
   return roleMap.get(sid) || roleMap.get(`structworker_${sid}`) || UNASSIGNED;
 }
 
-/** @type {Map<string, { item: string, at: number }>} */
-const itemByCwd = new Map();
-
-// The item a cwd maps to is read from claim and item files, so it is reused for BRANCH_REUSE_MS at most, as the branch it depends on is.
 /**
  * @param {string} cwd
  * @param {string} bank
@@ -214,11 +211,7 @@ const itemByCwd = new Map();
 function resolveItem(cwd, bank, cache) {
   if (!cwd) return UNASSIGNED;
   if (cache.has(cwd)) return cache.get(cwd) || UNASSIGNED;
-  const key = `${bank}\0${cwd}`;
-  const hit = itemByCwd.get(key);
-  if (hit && Date.now() - hit.at < BRANCH_REUSE_MS) { cache.set(cwd, hit.item); return hit.item; }
   const item = resolveItemUncached(cwd, bank);
-  itemByCwd.set(key, { item, at: Date.now() });
   cache.set(cwd, item);
   return item;
 }

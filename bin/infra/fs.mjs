@@ -48,22 +48,23 @@ export const dirs = d => existsSync(d) ? readdirSync(d).filter(f => isDir(join(d
 /** @param {string} p */
 export const statKey = p => { try { const st = statSync(p); return `${st.mtimeMs}:${st.size}`; } catch { return ''; } };
 /**
- * Compute once per file state: the result is reused until a listed file's mtime or size changes. The oldest entry leaves when the cache passes `max` (`serve.stat_memo_max_count` for large values, `serve.stat_memo_small_max_count` for small ones).
+ * Compute once per file state: the result is reused until a listed file's mtime or size changes, or, for a file that changes faster than `graceMs`, until the result is `graceMs` old.
+ * The oldest entry leaves when the cache passes `max` (`serve.stat_memo_max_count` for large values, `serve.stat_memo_small_max_count` for small ones).
  * @template T
- * @param {Map<string, { key: string, value: T }>} cache
+ * @param {Map<string, { key: string, at: number, value: T }>} cache
  * @param {string} id
  * @param {string[]} files
  * @param {() => T} compute
- * @param {number} [max]
+ * @param {{ max?: number, graceMs?: number }} [opts]
  * @returns {T}
  */
-export function memoByStat(cache, id, files, compute, max = cfg('serve.stat_memo_max_count')) {
+export function memoByStat(cache, id, files, compute, { max = cfg('serve.stat_memo_max_count'), graceMs = 0 } = {}) {
   const key = files.map(statKey).join('|');
   const hit = cache.get(id);
-  if (hit && hit.key === key) return hit.value;
+  if (hit && (hit.key === key || Date.now() - hit.at < graceMs)) return hit.value;
   const value = compute();
   cache.delete(id);
-  cache.set(id, { key, value });
+  cache.set(id, { key, at: Date.now(), value });
   while (cache.size > max) cache.delete(/** @type {string} */ (cache.keys().next().value));
   return value;
 }

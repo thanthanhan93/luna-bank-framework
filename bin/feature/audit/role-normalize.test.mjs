@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { tmp } from '../../testkit.mjs';
-import { normalizeRecords, normalizeSession, parseBashArgv } from './role-normalize.mjs';
+import { normalizeRecords, normalizeSession, normalizeSessionCached, parseBashArgv } from './role-normalize.mjs';
 
 const FIX_DIR = new URL('./fixtures/role-invariants/', import.meta.url);
 /** @param {string} name */
@@ -210,4 +210,25 @@ test('normalizeRecords attaches preceding assistantPrompt to ownerTurns when pre
     { text: 'trừ 814', at: '2026-12-02T00:00:00Z' },
     { text: 'đồng ý', at: '2026-12-02T00:00:02Z', assistantPrompt: 'LBF-37 → có PR: #814' },
   ]);
+});
+
+test('normalizeSessionCached: reuses a claude session until its transcript changes, keeps role and session id in the key', () => {
+  const dir = tmp('norm-cache-');
+  const trPath = join(dir, 'cached.jsonl');
+  const stamp = new Date('2026-12-07T08:00:00Z');
+  const turn = (/** @type {string} */ text) => JSON.stringify({ type: 'user', timestamp: '2026-12-07T08:00:00Z', message: { content: text } }) + '\n';
+  const entry = { cli: 'claude', role: 'lead', sessionId: 'sid-cache-1', transcriptPath: trPath };
+  writeFileSync(trPath, turn('first'));
+  utimesSync(trPath, stamp, stamp);
+
+  assert.deepEqual(normalizeSessionCached(entry)?.ownerTurns.map(t => t.text), ['first']);
+  writeFileSync(trPath, turn('other'));
+  utimesSync(trPath, stamp, stamp);
+  assert.deepEqual(normalizeSessionCached(entry)?.ownerTurns.map(t => t.text), ['first'], 'same size and mtime is served from the cache');
+  assert.deepEqual(normalizeSessionCached({ ...entry, role: 'dispatcher' })?.ownerTurns.map(t => t.text), ['other']);
+  assert.equal(normalizeSessionCached({ ...entry, role: 'dispatcher' })?.role, 'dispatcher');
+
+  appendFileSync(trPath, turn('second'));
+  assert.deepEqual(normalizeSessionCached(entry)?.ownerTurns.map(t => t.text), ['other', 'second']);
+  assert.equal(normalizeSessionCached({ cli: 'claude', role: 'lead', sessionId: 'x', transcriptPath: null }), null);
 });

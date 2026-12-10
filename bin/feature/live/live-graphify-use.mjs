@@ -52,7 +52,7 @@ function claudeIndexFromRows(rows) {
  *   opencodeDb?: string,
  *   agyRoot?: string,
  *   mapSessions?: typeof mapRoleSessions,
- *   normalize?: typeof normalizeSession,
+ *   normalize?: typeof normalizeSessionCached,
  *   stat?: typeof statSync,
  *   cache?: Map<string, CachedEvents>,
  * }} [opts]

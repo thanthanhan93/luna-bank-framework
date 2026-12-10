@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { tmp } from '../../testkit.mjs';
@@ -49,4 +49,21 @@ test('readLiveContextFill reads last-call context tokens and compactions across 
     { session: 'ses_oc1', cli: 'opencode', tokens: 88000, compactions: 1 },
     { session: 'agy-conv-1', cli: 'agy', tokens: 60000, compactions: 0 },
   ]);
+});
+
+test('readLiveContextFill recounts a claude session\'s compactions when its transcript grows', () => {
+  const root = tmp();
+  const claudeRoot = join(root, 'claude-projects');
+  const projDir = join(claudeRoot, 'proj-c');
+  mkdirSync(projDir, { recursive: true });
+  const file = join(projDir, 'compact-sid.jsonl');
+  const usage = JSON.stringify({ type: 'assistant', sessionId: 'compact-sid', timestamp: '2026-12-08T10:00:00.000Z', message: { id: 'm1', usage: { input_tokens: 10, cache_read_input_tokens: 90 } } });
+  const boundary = JSON.stringify({ type: 'system', subtype: 'compact_boundary', sessionId: 'compact-sid', timestamp: '2026-12-08T10:05:00.000Z' });
+  const read = () => readLiveContextFill({ sessions: ['compact-sid'], claudeRoot, opencodeDb: join(root, 'none.db'), agyDir: join(root, 'none') })[0];
+
+  writeFileSync(file, `${usage}\n${boundary}\n`);
+  assert.equal(read().compactions, 1);
+  appendFileSync(file, `${boundary}\n${boundary}\n`);
+  assert.equal(read().compactions, 3);
+  assert.equal(read().tokens, 100);
 });

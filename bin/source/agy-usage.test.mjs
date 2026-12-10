@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { tmp } from '../testkit.mjs';
-import { sessionUsage } from './agy-usage.mjs';
+import { lastStepContext, sessionUsage } from './agy-usage.mjs';
 
 function stageAgy({ rows, transcripts, keepOpen = false }) {
   const dir = tmp();
@@ -212,4 +212,28 @@ test('agy-usage: sinceMs drops earlier steps from tokens and cost and returns fi
   assert.equal(win.buckets.length, 2);
   assert.deepEqual(win.buckets.map(b => b[2]), [100 + 80 + 20 + 50 + 10, 30]);
   assert.ok(Math.abs(win.buckets.reduce((a, b) => a + b[1], 0) - win.cost) < 1e-12);
+});
+
+test('agy-usage: lastStepContext rereads a transcript only after it changes', () => {
+  const dir = /** @type {string} */ (stageAgy({ rows: [{ id: 'ls1' }], transcripts: { ls1: [step('2026-11-10T10:00:00Z', { input_tokens: 100, cache_read_tokens: 50 })] } }));
+  const file = join(dir, 'brain', 'ls1', '.system_generated', 'logs', 'transcript_full.jsonl');
+  const stamp = new Date('2026-11-10T10:00:00Z');
+  utimesSync(file, stamp, stamp);
+  assert.equal(lastStepContext(['ls1'], dir).get('ls1'), 150);
+
+  writeFileSync(file, JSON.stringify(step('2026-11-10T10:00:00Z', { input_tokens: 900, cache_read_tokens: 50 })) + '\n');
+  utimesSync(file, stamp, stamp);
+  assert.equal(lastStepContext(['ls1'], dir).get('ls1'), 150, 'same size and mtime is served from the cache');
+
+  appendFileSync(file, JSON.stringify(step('2026-11-10T10:01:00Z', { input_tokens: 7, cache_read_tokens: 3 })) + '\n');
+  assert.equal(lastStepContext(['ls1'], dir).get('ls1'), 10);
+});
+
+test('agy-usage: sessionUsage rereads the summaries database after it changes', async () => {
+  const { dir, db } = /** @type {{ dir: string, db: DatabaseSync }} */ (stageAgy({ rows: [{ id: 's1', uris: ['/w/one'] }], transcripts: { s1: [step('2026-11-10T10:00:00Z', { input_tokens: 1, output_tokens: 1 })], s2: [step('2026-11-10T10:00:00Z', { input_tokens: 1, output_tokens: 1 })] }, keepOpen: true }));
+  assert.deepEqual((await sessionUsage(dir, 0)).map(r => r.session), ['s1']);
+  assert.deepEqual((await sessionUsage(dir, 0)).map(r => r.session), ['s1']);
+  db.prepare('insert into conversation_summaries values (?,?,?,?)').run('s2', '[]', null, null);
+  db.close();
+  assert.deepEqual((await sessionUsage(dir, 0)).map(r => r.session).sort(), ['s1', 's2']);
 });

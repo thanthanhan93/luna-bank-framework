@@ -4,6 +4,7 @@ import { read as readAgy } from '../../source/agy.mjs';
 import { read as readClaude, toolExit as claudeToolExit } from '../../source/claude.mjs';
 import { readDb as readOpencodeDb } from '../../source/opencode.mjs';
 import { splitCommandSegments } from '../../infra/shell-parse.mjs';
+import { cfg } from '../../infra/config.mjs';
 import { memoByStat } from '../../infra/fs.mjs';
 
 const SHELL_CLAUSE_PREFIXES = new Set(['do', 'then', 'else', 'elif', '{', '(']);
@@ -175,11 +176,11 @@ export function normalizeSession(entry) {
   return null;
 }
 
-/** @type {Map<string, { key: string, value: NormalizedSession | null }>} */
+/** @type {Map<string, { key: string, at: number, value: NormalizedSession | null }>} */
 const normalizedCache = new Map();
 
 /**
- * `normalizeSession` reused until the transcript file (an opencode session: its database and WAL) changes.
+ * `normalizeSession` reused until the transcript file changes; an opencode session, whose database and WAL change with every session's writes, is also reused while its result is `serve.opencode_session_grace_ms` old.
  *
  * @param {{ cli: string, role?: string | null, sessionId: string, transcriptPath?: string | null }} entry
  * @returns {NormalizedSession | null}
@@ -188,5 +189,5 @@ export function normalizeSessionCached(entry) {
   const path = entry?.transcriptPath;
   if (!entry?.sessionId || !entry?.cli || !path) return null;
   const files = entry.cli === 'opencode' ? [path, `${path}-wal`, `${path}-shm`] : [path];
-  return memoByStat(normalizedCache, `${entry.cli}\0${entry.role ?? ''}\0${entry.sessionId}\0${path}`, files, () => normalizeSession(entry));
+  return memoByStat(normalizedCache, `${entry.cli}\0${entry.role ?? ''}\0${entry.sessionId}\0${path}`, files, () => normalizeSession(entry), entry.cli === 'opencode' ? { graceMs: cfg('serve.opencode_session_grace_ms') } : {});
 }

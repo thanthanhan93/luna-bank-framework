@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, utimesSync, statSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync, utimesSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmp } from '../testkit.mjs';
 import { applies, read, recentTranscripts, idOf } from './claude.mjs';
@@ -105,4 +105,23 @@ test('claude source: recentTranscripts() returns recent top-level transcripts ne
   ]);
   assert.deepEqual(recentTranscripts(0, '/nonexistent'), []);
   assert.equal(idOf('aaaabbbb-1111'), 'aaaabbbb');
+});
+
+test('claude source: recentTranscripts() reads a transcript\'s head and tail once per file state', () => {
+  const root = tmp(), f = join(root, 'projM', 'memo0001.jsonl');
+  mkdirSync(dirname(f), { recursive: true });
+  const stamp = new Date('2026-12-07T08:00:00Z');
+  const head = { type: 'user', sessionId: 'memo0001', cwd: '/w/memo', timestamp: '2026-01-01T00:00:00Z' };
+  writeFileSync(f, jl(head, uRec('x', { timestamp: '2026-01-01T00:10:00Z' })));
+  utimesSync(f, stamp, stamp);
+  const lastTs = () => recentTranscripts(0, root)[0].lastRecordTs;
+  assert.equal(lastTs(), Date.parse('2026-01-01T00:10:00Z'));
+
+  writeFileSync(f, jl(head, uRec('x', { timestamp: '2026-01-01T00:20:00Z' })));
+  utimesSync(f, stamp, stamp);
+  assert.equal(lastTs(), Date.parse('2026-01-01T00:10:00Z'), 'same size and mtime is served from the cache');
+
+  appendFileSync(f, jl(uRec('y', { timestamp: '2026-01-01T00:30:00Z' })));
+  assert.equal(lastTs(), Date.parse('2026-01-01T00:30:00Z'));
+  assert.equal(recentTranscripts(0, root)[0].cwd, '/w/memo');
 });

@@ -198,7 +198,7 @@ export function userMessagesBySession(sessionIds, dir = agyDir()) {
   return out;
 }
 
-/** @type {Map<string, { key: string, value: number }>} */
+/** @type {Map<string, { key: string, at: number, value: number }>} */
 const lastStepCache = new Map();
 
 /** @param {string} file */
@@ -231,7 +231,7 @@ export function lastStepContext(sessionIds, dir = agyDir()) {
     if (typeof id !== 'string' || !AGY_SESSION_ID_RE.test(id)) continue;
     const file = join(dir, 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl');
     if (!existsSync(file)) continue;
-    const lastTokens = memoByStat(lastStepCache, file, [file], () => lastStepTokens(file), cfg('serve.stat_memo_small_max_count'));
+    const lastTokens = memoByStat(lastStepCache, file, [file], () => lastStepTokens(file), { max: cfg('serve.stat_memo_small_max_count') });
     if (lastTokens > 0) out.set(id, lastTokens);
   }
   return out;
