@@ -366,7 +366,7 @@ flowchart TD
     PickU --> R{"CLI đích ==<br/>CLI phiên?"}
     Pre --> R
     Cur --> R
-    R -->|"Trùng"| Sub["Subagent trong phiên"]:::skill
+    R -->|"Trùng"| Sub["Subagent trong phiên<br/>(role ghi file trên agy: Orca worker)"]:::skill
     R -->|"Khác"| Orca["Orca worker<br/>(orca orchestration worker-start)"]:::agent
 ```
 

@@ -157,7 +157,7 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
 
 !!! danger "Không `worker-start` khi `run-create` lỗi và không dùng `send` cho việc nối tiếp trên Claude"
     Nếu `orca orchestration run-create` thất bại mà vẫn gọi `worker-start`, hệ thống sẽ sinh worker trùng lặp.
-    Ngoài ra, với việc theo sau trên worktree có sẵn (như merge `main`, chạy lại check), hãy khởi động một worker `agy` mới thay vì dùng `orca orchestration send` trên dispatch Claude, vì `send` mở lại session Claude cũ và không nhận cờ model.
+    Ngoài ra, với việc theo sau trên worktree có sẵn (như merge `main`, chạy lại check), hãy khởi động một `implementer` mới trên CLI của `implementer` trong preset (subagent nếu trùng CLI phiên, ngược lại là Orca worker theo `Route`) thay vì dùng `orca orchestration send` trên dispatch Claude, vì `send` mở lại session Claude cũ và không nhận cờ model.
 
 ## Worker gửi mail gì và khi nào?
 
@@ -354,7 +354,7 @@ flowchart TD
     | `agy` hết quota hoặc lỗi đổi account | Lead do dispatcher mở gửi `ask` tới dispatcher để đổi account toàn host (`prompts/pstack/orca.md`) và ghi `DEFAULT:`, rồi lead chạy lại unit. Lead tự gọi hoặc brainstormer báo cho bạn. |
     | Review không đạt | Sửa và review lại; fail 2 lần chuyển sang dòng `escalation` của `prompts/pstack/models.md` theo CLI của implementer. |
     | Lỗi chặn còn sau vòng escalation | Lead dừng unit và báo bị chặn kèm phát hiện và bằng chứng (`ask` tới dispatcher, hoặc trực tiếp cho bạn nếu bạn tự gọi); bạn chọn chạy thêm vòng, thu hẹp PR hay đóng. |
-    | Việc theo sau trên worktree có sẵn | Khởi động một worker `agy` mới; không dùng `send` trên dispatch Claude. |
+    | Việc theo sau trên worktree có sẵn | Khởi động một `implementer` mới theo `Route`; không dùng `send` trên dispatch Claude. |
     | `run-create` lỗi | Dừng ngay, không gọi `worker-start` vì sẽ sinh worker trùng. |
     | Lead kẹt hoặc hỏng | Dispatcher đọc cờ worker trong `bank backlog list` ở mỗi lượt check (`prompts/commands/dispatcher/SKILL.md` bước 4-5) và thay bằng Orca lead mới trên cùng worktree (theo dõi qua `dispatchId`, `taskId`, đường dẫn worktree). |
     | `worker-start` lỗi dưới lead | Lead gửi `ask` rồi dừng, không tự code. |

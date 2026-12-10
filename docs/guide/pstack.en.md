@@ -366,7 +366,7 @@ flowchart TD
     PickU --> R{"Target CLI ==<br/>session CLI?"}
     Pre --> R
     Cur --> R
-    R -->|"Same"| Sub["In-session subagent"]:::skill
+    R -->|"Same"| Sub["In-session subagent<br/>(agy writing role: Orca worker)"]:::skill
     R -->|"Different"| Orca["Orca worker<br/>(orca orchestration worker-start)"]:::agent
 ```
 
