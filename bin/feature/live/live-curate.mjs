@@ -99,7 +99,12 @@ export function readLiveCurate({ bank = BANK, win = 'today', now = Date.now() } 
 
   const root = curateDir(bank);
   const cache = readCurateCache(bank, now);
-  const allRuns = /** @type {Array<Record<string, any>>} */ (cache.runs || []);
+  const latestByRun = /** @type {Map<string, Record<string, any>>} */ (new Map());
+  for (const r of /** @type {Array<Record<string, any>>} */ (cache.runs || [])) {
+    const prior = latestByRun.get(r.run);
+    if (!prior || !(Number(prior.at) > Number(r.at))) latestByRun.set(r.run, r);
+  }
+  const allRuns = [...latestByRun.values()];
 
   const winRuns = allRuns
     .filter((r) => typeof r.at === 'number' && r.at >= curStart && r.at <= now)
@@ -172,14 +177,17 @@ export function readLiveCurate({ bank = BANK, win = 'today', now = Date.now() } 
   const targetRun = inFlight?.run || (runDirs.length ? runDirs[runDirs.length - 1] : lastRun?.run || null);
   const targetArtifacts = targetRun && RUN_RE.test(targetRun) ? getArtifacts(bank, targetRun, memo) : null;
 
+  const notesWritten = targetArtifacts ? targetArtifacts.notesNew + targetArtifacts.notesUpdated : 0;
+  const funnelUnits = targetArtifacts ? targetArtifacts.draftsNonSkip + notesWritten : 0;
+  const funnelApplied = targetArtifacts ? targetArtifacts.appliedCount + notesWritten : 0;
   const funnel = targetArtifacts
     ? {
         run: targetRun,
         claims: targetArtifacts.claimsFact + targetArtifacts.claimsLesson,
         grouped: targetArtifacts.manifestTotal + targetArtifacts.draftsTotal,
-        drafts: targetArtifacts.draftsNonSkip + targetArtifacts.notesNew + targetArtifacts.notesUpdated,
-        applied: targetArtifacts.appliedCount,
-        committed: targetArtifacts.committed ? targetArtifacts.appliedCount : 0,
+        drafts: funnelUnits,
+        applied: funnelApplied,
+        committed: targetArtifacts.committed ? funnelApplied : 0,
       }
     : { run: null, claims: 0, grouped: 0, drafts: 0, applied: 0, committed: 0 };
 
