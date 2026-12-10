@@ -186,7 +186,7 @@ export const GAPS = {
 };
 
 /** @param {string} g */
-export const gapTag = (g) => `<span class="gap" data-tip="${hEsc(GAPS[g] || g)}">needs ${hEsc(g)}</span>`;
+export const gapTag = (g) => `<span class="gap" data-tip="${hEsc(GAPS[g] || GAPS[g.split(' ')[0]] || g)}">needs ${hEsc(g)}</span>`;
 
 /** @param {string} k */
 export const ekGlyph = (k) => EKINDS.find((x) => x[0] === k)?.[3] || '';
