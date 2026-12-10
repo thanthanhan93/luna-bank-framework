@@ -141,6 +141,38 @@ test('aggregateSuffixSeries sums or means across real suffixes and filters role-
   assert.deepEqual(viol.values, [11]);
 });
 
+test('aggregateSuffixSeries keeps non-week suffix rows: non-period sums latest row per suffix, month-only shapes a month series', () => {
+  const notes = [
+    { id: 'knowledge-notes-created-per-week.global', period: 'days-0-0', value: 9, n: 1, unit: 'count' },
+    { id: 'knowledge-notes-created-per-week.global', period: 'days-0-0', value: 2, n: 1, unit: 'count' },
+    { id: 'knowledge-notes-created-per-week.homelab', period: 'days-0-0', value: 3, n: 1, unit: 'count' },
+    { id: 'knowledge-notes-created-per-week.idle', period: 'days-0-0', value: 0, n: 1, unit: 'count' },
+  ];
+  const created = aggregateSuffixSeries(notes, 'knowledge-notes-created-per-week', { per: 'week', agg: 'sum', nowWeek: '2026-W50' });
+  assert.equal(created.isNonPeriod, true);
+  assert.equal(created.kind, 'non-period');
+  assert.deepEqual(created.values, [5]);
+  assert.equal(computeKpi(created, { nowWeek: '2026-W50' }).cur, 5);
+
+  const monthly = aggregateSuffixSeries([
+    { id: 'm.a', period: '2026-10', value: 1, n: 1 },
+    { id: 'm.b', period: '2026-10', value: 2, n: 1 },
+    { id: 'm.a', period: '2026-12', value: 4, n: 1 },
+  ], 'm', { per: 'week', agg: 'sum', nowMonth: '2026-12' });
+  assert.equal(monthly.kind, 'month');
+  assert.deepEqual(monthly.periods, ['2026-10', '2026-11', '2026-12']);
+  assert.deepEqual(monthly.values, [3, null, 4]);
+  assert.deepEqual(monthly.run, [false, false, true]);
+});
+
+test('computeKpi shows the running period when it is the only period with a value', () => {
+  const month = extractSeries([{ id: 'flow.total.added', period: '2026-12', value: 1940, n: 20 }], 'flow', { suffix: 'total.added', nowMonth: '2026-12' });
+  assert.deepEqual(computeKpi(month, { nowMonth: '2026-12' }), { cur: 1940, prev: null, curPeriod: '2026-12', prevPeriod: null, n: 20, isNonPeriod: false });
+  const week = extractSeries([{ id: 'w', period: '2026-W50', value: 1.5, n: 3 }], 'w', { per: 'week', nowWeek: '2026-W50' });
+  assert.equal(computeKpi(week, { nowWeek: '2026-W50' }).cur, 1.5);
+  assert.equal(computeKpi(week, { nowWeek: '2026-W50' }).curPeriod, '2026-W50');
+});
+
 test('groupSeriesBySuffix classifies CLI, role, model, and top projects', () => {
   assert.equal(classifyCli('claude-code'), 'claude');
   assert.equal(classifyCli('cli.claude'), 'claude');

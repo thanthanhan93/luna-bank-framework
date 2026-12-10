@@ -78,6 +78,7 @@ test('report card: measures that emit only suffixed rows extract a series', () =
     'knowledge-read-count': ['knowledge'],
     'bank-search-zero-hit-share': ['claude'],
     'curate-accept-share': ['rule'],
+    'knowledge-notes-created-per-week': ['global'],
   };
   for (const [measureId, suffixes] of Object.entries(suffixed)) {
     const def = REPORT_CARD_MEASURES.find((m) => m.measureId === measureId);

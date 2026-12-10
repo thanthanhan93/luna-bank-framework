@@ -21,6 +21,7 @@ const ROWS = { 'curate-run': [
   run('r3', '2026-11-10T00:00:00.000Z', 'failed', 0.5, 2),
   run('r4', '2026-11-10T00:00:00.000Z', 'committed', 3),
 ] };
+const NO_FAIL = { 'curate-run': [run('r6', '2026-11-10T00:00:00.000Z', 'committed', 2)] };
 const CLEAN = { 'curate-run': [run('r5', '2026-11-10T00:00:00.000Z', 'failed', 1.25)] };
 const U = 'usd';
 
@@ -32,5 +33,6 @@ export default {
   unit: U,
   compute,
   cases: [{ rows: ROWS, now: 0, expected: [{ id: 'curate-usd-burned', period: '2026-W45', value: 0.5, n: 1, unit: U, missing: ['cost', 'cost-unknown'] }] },
-    { rows: CLEAN, now: 0, expected: [{ id: 'curate-usd-burned', period: '2026-W45', value: 1.25, n: 1, unit: U, missing: [] }] }],
+    { rows: CLEAN, now: 0, expected: [{ id: 'curate-usd-burned', period: '2026-W45', value: 1.25, n: 1, unit: U, missing: [] }] },
+    { rows: NO_FAIL, now: 0, expected: [{ id: 'curate-usd-burned', period: '2026-W45', value: 0, n: 0, unit: U, missing: [] }] }],
 };
