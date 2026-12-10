@@ -65,8 +65,8 @@ async function mapLimit(items, limit, fn) {
 /** @param {string} id */
 const defaultShow = id => orcaJsonAsync(['orchestration', 'worker-show', '--dispatch', id]);
 
-/** @param {{ bank: string, show?: (id: string) => Promise<any> }} ctx */
-async function collectErrors({ bank, show = defaultShow }) {
+/** @param {{ bank: string, show?: (id: string) => Promise<any>, cacheOnly?: boolean }} ctx */
+async function collectErrors({ bank, show = defaultShow, cacheOnly = false }) {
   /** @type {Map<string, { dispatch: string, project: string, item: string | null, cli: string, role: string, ts: string, ms: number }>} */
   const dispatches = new Map();
   for (const project of projectList(bank)) {
@@ -90,20 +90,22 @@ async function collectErrors({ bank, show = defaultShow }) {
   }
 
   const cache = readErrorCache(bank);
-  const uncached = [...dispatches.keys()].filter(id => !Object.hasOwn(cache, id) || !TERMINAL_STATES.has(cache[id]?.state));
-  let dirty = false;
-  if (uncached.length > 0) {
-    await mapLimit(uncached, CONCURRENCY, async id => {
-      const res = await show(id);
-      if (!res || typeof res !== 'object' || !TERMINAL_STATES.has(res.state)) return;
-      cache[id] = {
-        state: res.state,
-        stage: typeof res.stage === 'string' ? res.stage : '',
-        lastError: typeof res.lastError === 'string' ? res.lastError : '',
-      };
-      dirty = true;
-    });
-    if (dirty) writeErrorCache(bank, cache);
+  if (!cacheOnly) {
+    const uncached = [...dispatches.keys()].filter(id => !Object.hasOwn(cache, id) || !TERMINAL_STATES.has(cache[id]?.state));
+    let dirty = false;
+    if (uncached.length > 0) {
+      await mapLimit(uncached, CONCURRENCY, async id => {
+        const res = await show(id);
+        if (!res || typeof res !== 'object' || !TERMINAL_STATES.has(res.state)) return;
+        cache[id] = {
+          state: res.state,
+          stage: typeof res.stage === 'string' ? res.stage : '',
+          lastError: typeof res.lastError === 'string' ? res.lastError : '',
+        };
+        dirty = true;
+      });
+      if (dirty) writeErrorCache(bank, cache);
+    }
   }
 
   const out = [];
@@ -132,6 +134,6 @@ async function collectErrors({ bank, show = defaultShow }) {
 
 export default {
   kind: 'orca-dispatch-error',
-  /** @param {{ bank: string, show?: (id: string) => Promise<any> }} ctx */
+  /** @param {{ bank: string, show?: (id: string) => Promise<any>, cacheOnly?: boolean }} ctx */
   collect(ctx) { return collectErrors(ctx); },
 };
