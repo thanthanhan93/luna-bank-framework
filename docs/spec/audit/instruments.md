@@ -20,7 +20,7 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
   - `session-cost-usd-per-week` (`bin/feature/audit/measure/session-cost-usd-per-week.mjs`): sum of `cost`, router DB for Claude Code, `session_v2.cost` for opencode, estimated from tokens × price table for agy (marked `cost-estimated`); null when any row has no cost.
   - `cost-by-model` (`bin/feature/audit/measure/cost-by-model.mjs`): per week, sum of `session-cost` `cost` grouped by `model`.
   - `cost-by-project` (`bin/feature/audit/measure/cost-by-project.mjs`): per week, sum of `session-cost` `cost` grouped by `project`.
-  - `subagent-cost-share` (`bin/feature/audit/measure/subagent-cost-share.mjs`): per week, subagent share of known `session-cost` USD (`parent` set or `agent` not `main`), plus `.subagent-usd` and `.parent-usd`.
+  - `subagent-cost-share` (`bin/feature/audit/measure/subagent-cost-share.mjs`): per week, subagent share of known `session-cost` USD (`parent` set or `claude-code` `agent` not `main`), plus `.subagent-usd` and `.parent-usd`.
   - `session-cache-hit-share` (`bin/feature/audit/measure/session-cache-hit-share.mjs`): `cacheRead` over `in + cacheRead + cacheWrite`.
   - `sessions-per-week` (`bin/feature/audit/measure/sessions-per-week.mjs`): distinct sessions, an opencode or agy child session counted as its parent.
   - `sessions-per-cli-role-week` (`bin/feature/audit/measure/sessions-per-cli-role-week.mjs`): per week, distinct root sessions per `platform` and role joined from `session-role` (`bin/feature/audit/collect/session-role.mjs`) and `.cache/role-map-worker-sessions` (`markWorkerSession`); untracked sessions count as `main`.
