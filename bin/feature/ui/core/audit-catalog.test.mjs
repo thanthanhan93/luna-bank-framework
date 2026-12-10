@@ -161,3 +161,32 @@ test('role-invariants precision.* rows do not double-count violations KPIs, repo
   const violSvg = violSpec.draw(400);
   assert.ok(!violSvg.includes('precision'));
 });
+
+test('idle-time-and-cache-rewrite-by-role never sums minutes, tokens, and usd across KPI or panels', () => {
+  const results = [
+    { id: 'idle-time-and-cache-rewrite-by-role.lead.idle-minutes', period: '2026-W49', value: 15, n: 1, unit: 'minutes', missing: [] },
+    { id: 'idle-time-and-cache-rewrite-by-role.lead.rewrite-tokens', period: '2026-W49', value: 30000, n: 1, unit: 'tokens', missing: [] },
+    { id: 'idle-time-and-cache-rewrite-by-role.lead.rewrite-usd', period: '2026-W49', value: 1.25, n: 1, unit: 'usd', missing: [] },
+  ];
+
+  const kpiDef = AUDIT_KPIS.workers.find((k) => k.measureId === 'idle-time-and-cache-rewrite-by-role');
+  assert.ok(kpiDef);
+  const kpiSeries = extractMeasureSeries(results, kpiDef, 'week');
+  assert.equal(kpiSeries.values.at(-1), 1.25);
+
+  const state = createShellState();
+  state.lens = 'audit';
+  state.topic = 'workers';
+  state.per = 'week';
+  /** @type {import('./charts.mjs').PanelSpec[]} */
+  const drawQueue = [];
+  renderCatalogTopic('workers', results, state, drawQueue);
+
+  const trendSpec = drawQueue.find((d) => d.id === 'a-idletrend');
+  assert.ok(trendSpec && typeof trendSpec.table === 'function');
+  assert.deepEqual(trendSpec.table(), [['period', 'lead'], ['2026-W49', '15m']]);
+
+  const usdSpec = drawQueue.find((d) => d.id === 'a-idleusd');
+  assert.ok(usdSpec && typeof usdSpec.table === 'function');
+  assert.deepEqual(usdSpec.table(), [['period', 'lead'], ['2026-W49', '$1.25']]);
+});
