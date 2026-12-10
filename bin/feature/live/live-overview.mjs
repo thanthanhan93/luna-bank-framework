@@ -73,10 +73,9 @@ export async function readLiveOverview({ bank = BANK, win = 'today', now = Date.
   const ledgerRows = [];
   const seenActivity = new Set();
   // Fixed 24h steps from local midnight of now minus (days - 1) * DAY_MS; server and browser share a localhost timezone (source: bin/feature/ui/core/live-overview.mjs).
-  /** @param {number} ms */
   const bucketOf = win === 'today'
-    ? (ms) => String(Math.floor(ms / SLOT_MS))
-    : (ms) => String(Math.floor((ms - bucketStartMs) / DAY_MS));
+    ? /** @param {number} ms */ (ms) => String(Math.floor(ms / SLOT_MS))
+    : /** @param {number} ms */ (ms) => String(Math.floor((ms - bucketStartMs) / DAY_MS));
   for (const p of projs) {
     const rows = shared.readActions({ project: p, since: '62d', bank, now: new Date(now) });
     for (const r of rows) {

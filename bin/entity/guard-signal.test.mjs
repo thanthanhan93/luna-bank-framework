@@ -361,7 +361,7 @@ test('readSignals: kinds pre-filters lines without counting skipped malformed li
   const msgs = /** @type {string[]} */ ([]);
   const onlyErrors = readSignals(bank, { kinds: ['error'], warn: m => msgs.push(m) });
   assert.deepEqual(onlyErrors.map(r => [r.guard, r.kind]), [['g3', 'error']]);
-  assert.deepEqual(msgs, []);
+  assert.equal(msgs.length, 0);
 
   const all = readSignals(bank, { warn: m => msgs.push(m) });
   assert.deepEqual(all.map(r => r.guard), ['g1', 'g2', 'g3', 'g4']);
@@ -377,7 +377,7 @@ test('readSignals: sinceDate skips earlier dated files without reading them', ()
   const msgs = /** @type {string[]} */ ([]);
   const recent = readSignals(bank, { sinceDate: '2026-11-01', warn: m => msgs.push(m) });
   assert.deepEqual(recent.map(r => r.guard), ['g-edge', 'g-new']);
-  assert.deepEqual(msgs, []);
+  assert.equal(msgs.length, 0);
 
   const all = readSignals(bank, { warn: m => msgs.push(m) });
   assert.deepEqual(all.map(r => r.guard), ['g-old', 'g-edge', 'g-new']);
