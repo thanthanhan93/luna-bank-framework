@@ -7,7 +7,9 @@ const ID_MONTH_RE = /^(.+?)\.(\d{4}-(?:0[1-9]|1[0-2]))(?:\.(.+))?$/;
 const ID_WEEK_TAIL_RE = /^(.+?)\.(\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3]))$/;
 
 /**
- * @typedef {{ id?: string, period?: string | null, value?: number | null, n?: number, unit?: string, missing?: string[], error?: string }} MeasureRow
+ * @typedef {{ id?: string, period?: string | null, value?: number | null, n?: number, num?: number, den?: number, samples?: number[], unit?: string, missing?: string[], error?: string }} MeasureRow
+ * @typedef {{ value: number | null, n: number | null, num?: number, den?: number, samples?: number[] }} Sample
+ * @typedef {'sum' | 'mean' | 'max' | 'ratio' | 'median'} Agg
  * @typedef {{
  *   kind: 'week' | 'month' | 'non-period',
  *   periods: string[],
@@ -69,6 +71,67 @@ export function expandRange(minP, maxP, stepFn) {
   return out;
 }
 
+/** @param {MeasureRow} row @returns {Sample} */
+export function sampleOf(row) {
+  const value = row.value == null || !Number.isFinite(Number(row.value)) ? null : Number(row.value);
+  const n = typeof row.n === 'number' && Number.isFinite(row.n) ? row.n : null;
+  /** @type {Sample} */
+  const out = { value, n };
+  if (Number.isFinite(row.num) && Number.isFinite(row.den)) { out.num = row.num; out.den = row.den; }
+  if (Array.isArray(row.samples)) out.samples = row.samples.filter(Number.isFinite);
+  return out;
+}
+
+/** @param {number[]} xs */
+function medianOf(xs) {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/**
+ * Combine samples of one period: sum, max, n-weighted mean, ratio (sum num / sum den) or median of raw samples.
+ * Ratio and median results keep their parts so a coarser period combines the parts, not the combined values.
+ * @param {Sample[]} items
+ * @param {Agg} agg
+ * @returns {Sample}
+ */
+export function combineSamples(items, agg) {
+  let totalN = 0;
+  let hasN = false;
+  for (const it of items) if (it.n != null) { totalN += it.n; hasN = true; }
+  const n = hasN ? totalN : null;
+  if (agg === 'ratio') {
+    let num = 0;
+    let den = 0;
+    for (const it of items) if (it.num != null && it.den != null) { num += it.num; den += it.den; }
+    return { value: den > 0 ? num / den : null, n, num, den };
+  }
+  if (agg === 'median') {
+    const samples = items.flatMap((it) => it.samples ?? []);
+    return { value: medianOf(samples), n, samples };
+  }
+  const known = /** @type {Array<{ value: number, n: number | null }>} */ (items.filter((it) => it.value != null));
+  if (agg === 'max') {
+    let mx = -Infinity;
+    for (const it of known) if (it.value > mx) mx = it.value;
+    return { value: mx === -Infinity ? null : mx, n };
+  }
+  if (agg === 'sum') return { value: known.reduce((a, it) => a + it.value, 0), n };
+  let wSum = 0;
+  let wTotal = 0;
+  for (const it of known) {
+    const w = it.n != null && it.n > 0 ? it.n : 1;
+    wSum += it.value * w;
+    wTotal += w;
+  }
+  return { value: wTotal > 0 ? wSum / wTotal : null, n };
+}
+
+/** @param {Sample} s */
+const hasSample = (s) => s.value != null || s.num != null || (s.samples?.length ?? 0) > 0;
+
 /** @param {MeasureRow} row */
 export function parseRowPeriod(row) {
   const id = String(row?.id || '');
@@ -85,7 +148,7 @@ export function parseRowPeriod(row) {
 /**
  * @param {MeasureRow[] | null | undefined} results
  * @param {string} measureId
- * @param {{ per?: 'day' | 'week' | 'month', agg?: 'sum' | 'mean' | 'max', suffix?: string, nowWeek?: string, nowMonth?: string }} [opts]
+ * @param {{ per?: 'day' | 'week' | 'month', agg?: Agg, suffix?: string, nowWeek?: string, nowMonth?: string }} [opts]
  * @returns {ShapedSeries}
  */
 export function extractSeries(results, measureId, opts = {}) {
@@ -105,7 +168,7 @@ export function extractSeries(results, measureId, opts = {}) {
     if (parsed.baseId !== targetId) continue;
     if (!unit && r.unit) unit = r.unit;
     if (Array.isArray(r.missing)) for (const f of r.missing) missingSet.add(f);
-    matched.push({ ...parsed, value: r.value == null || !Number.isFinite(Number(r.value)) ? null : Number(r.value), n: typeof r.n === 'number' && Number.isFinite(r.n) ? r.n : null });
+    matched.push({ ...parsed, ...sampleOf(r) });
   }
 
   const hasNumeric = matched.some((r) => r.value != null);
@@ -162,64 +225,7 @@ export function extractSeries(results, measureId, opts = {}) {
   }
 
   if (per === 'month') {
-    /** @type {Map<string, Array<{ value: number, n: number | null }>>} */
-    const byMonth = new Map();
-    let minM = '';
-    let maxM = '';
-    for (const r of weekRows) {
-      const m = isoWeekToMonth(r.period);
-      if (!minM || m < minM) minM = m;
-      if (!maxM || m > maxM) maxM = m;
-      if (r.value == null) continue;
-      let list = byMonth.get(m);
-      if (!list) byMonth.set(m, list = []);
-      list.push({ value: r.value, n: r.n });
-    }
-    const periods = minM && maxM ? expandRange(minM, maxM, nextMonth) : [];
-    const values = [];
-    const counts = [];
-    for (const m of periods) {
-      const list = byMonth.get(m);
-      if (!list || !list.length) {
-        values.push(null);
-        counts.push(null);
-        continue;
-      }
-      let totalN = 0;
-      let hasN = false;
-      if (agg === 'sum') {
-        let sum = 0;
-        for (const item of list) {
-          sum += item.value;
-          if (item.n != null) { totalN += item.n; hasN = true; }
-        }
-        values.push(sum);
-        counts.push(hasN ? totalN : null);
-      } else {
-        let wSum = 0;
-        let wTotal = 0;
-        for (const item of list) {
-          const w = item.n != null && item.n > 0 ? item.n : 1;
-          wSum += item.value * w;
-          wTotal += w;
-          if (item.n != null) { totalN += item.n; hasN = true; }
-        }
-        values.push(wTotal > 0 ? wSum / wTotal : null);
-        counts.push(hasN ? totalN : null);
-      }
-    }
-    return {
-      kind: 'month',
-      periods,
-      run: periods.map((p) => p === nowMonth),
-      values,
-      counts,
-      unit,
-      missingFields,
-      allMissing,
-      storedWeekly: false,
-      isNonPeriod: false,
-    };
+    return shapeWeekRows(weekRows, { per, agg, nowWeek, nowMonth, unit, missingFields, allMissing });
   }
 
   /** @type {Map<string, { val: number | null, n: number | null }>} */
@@ -298,8 +304,8 @@ export function judgeMeasure(opts) {
 export { isoWeekUtc };
 
 /**
- * @param {Array<{ period: string, value: number | null, n: number | null }>} weekRows
- * @param {{ per?: 'day' | 'week' | 'month', agg?: 'sum' | 'mean' | 'max', nowWeek?: string, nowMonth?: string, unit?: string | null, missingFields?: string[], allMissing?: boolean }} opts
+ * @param {Array<Sample & { period: string }>} weekRows
+ * @param {{ per?: 'day' | 'week' | 'month', agg?: Agg, nowWeek?: string, nowMonth?: string, unit?: string | null, missingFields?: string[], allMissing?: boolean }} opts
  * @returns {ShapedSeries}
  */
 export function shapeWeekRows(weekRows, opts = {}) {
@@ -314,46 +320,26 @@ export function shapeWeekRows(weekRows, opts = {}) {
     return { kind: 'week', periods: [], run: [], values: [], counts: [], unit, missingFields, allMissing, storedWeekly: false, isNonPeriod: false };
   }
   if (per === 'month') {
-    const byMonth = /** @type {Map<string, Array<{ value: number, n: number | null }>>} */ (new Map());
+    const byMonth = /** @type {Map<string, Sample[]>} */ (new Map());
     let minM = '';
     let maxM = '';
     for (const r of weekRows) {
       const m = isoWeekToMonth(r.period);
       if (!minM || m < minM) minM = m;
       if (!maxM || m > maxM) maxM = m;
-      if (r.value == null) continue;
+      if (!hasSample(r)) continue;
       let list = byMonth.get(m);
       if (!list) byMonth.set(m, list = []);
-      list.push({ value: r.value, n: r.n });
+      list.push(r);
     }
     const periods = minM && maxM ? expandRange(minM, maxM, nextMonth) : [];
     const values = [];
     const counts = [];
     for (const m of periods) {
       const list = byMonth.get(m);
-      if (!list || !list.length) { values.push(null); counts.push(null); continue; }
-      let totalN = 0;
-      let hasN = false;
-      if (agg === 'sum') {
-        let sum = 0;
-        for (const item of list) {
-          sum += item.value;
-          if (item.n != null) { totalN += item.n; hasN = true; }
-        }
-        values.push(sum);
-        counts.push(hasN ? totalN : null);
-      } else {
-        let wSum = 0;
-        let wTotal = 0;
-        for (const item of list) {
-          const w = item.n != null && item.n > 0 ? item.n : 1;
-          wSum += item.value * w;
-          wTotal += w;
-          if (item.n != null) { totalN += item.n; hasN = true; }
-        }
-        values.push(wTotal > 0 ? wSum / wTotal : null);
-        counts.push(hasN ? totalN : null);
-      }
+      const combined = list ? combineSamples(list, agg) : { value: null, n: null };
+      values.push(combined.value);
+      counts.push(combined.value == null ? null : combined.n);
     }
     return { kind: 'month', periods, run: periods.map((p) => p === nowMonth), values, counts, unit, missingFields, allMissing, storedWeekly: false, isNonPeriod: false };
   }

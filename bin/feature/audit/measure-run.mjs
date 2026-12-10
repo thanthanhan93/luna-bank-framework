@@ -59,7 +59,7 @@ const missingFields = (m, rowsByKind) => {
 };
 
 /**
- * @param {{ id: string, unit: string, current?: boolean, window: unknown, inputs: { kinds: Record<string, string[]>, forever?: string[] }, compute: (rows: Record<string, unknown[]>, ctx: { period: string, now: number, forever: Record<string, unknown> }) => Array<{ suffix?: string, period?: string, value: number | null, n: number, unit?: string, missing?: string[], covers?: Record<string, unknown> }> }} m
+ * @param {{ id: string, unit: string, current?: boolean, window: unknown, inputs: { kinds: Record<string, string[]>, forever?: string[] }, compute: (rows: Record<string, unknown[]>, ctx: { period: string, now: number, forever: Record<string, unknown> }) => Array<{ suffix?: string, period?: string, value: number | null, n: number, num?: number, den?: number, samples?: number[], unit?: string, missing?: string[], covers?: Record<string, unknown> }> }} m
  * @param {Record<string, Array<Record<string, unknown>>>} rowsByKind
  * @param {{ now?: number, forever?: Record<string, unknown> }} [opts]
  */
@@ -70,7 +70,7 @@ export function runMeasure(m, rowsByKind, { now, forever = {} } = {}) {
       const lacking = missingFields(m, cutRows);
       const rows = Object.fromEntries(Object.entries(m.inputs.kinds).map(([k, fields]) => [k, (cutRows[k] ?? []).map(/** @param {Record<string, unknown>} r */ r => project(r, fields))]));
       const ctx = { period: /** @type {string} */ (period), now: /** @type {number} */ (now), forever: Object.fromEntries((m.inputs.forever ?? []).map(n => [n, forever[n]])) };
-      for (const { suffix, period: p, value, n, unit, missing = [], covers } of m.compute(rows, ctx)) out.push({ id: suffix ? `${m.id}.${suffix}` : m.id, period: p ?? period, value, n, unit: unit ?? m.unit, missing: [...missing, ...lacking], ...(covers && { covers }), ...(m.current && { current: true }) });
+      for (const { suffix, period: p, value, n, num, den, samples, unit, missing = [], covers } of m.compute(rows, ctx)) out.push({ id: suffix ? `${m.id}.${suffix}` : m.id, period: p ?? period, value, n, unit: unit ?? m.unit, missing: [...missing, ...lacking], ...(num !== undefined && { num, den }), ...(samples && { samples }), ...(covers && { covers }), ...(m.current && { current: true }) });
     }
   } catch (e) { const err = /** @type {Error} */ (e); return [{ id: m.id, period: null, value: null, n: 0, unit: m.unit, missing: [], error: err.message }]; }
   return out;

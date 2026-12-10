@@ -19,7 +19,7 @@ export default {
       .filter(r => r.end === 'merge')
       .map(r => (Date.parse(r.endedAt) - Date.parse(r.handoffAt)) / 36e5)
       .filter(Number.isFinite);
-    return [{ value: median(hours), n: hours.length }];
+    return [{ value: median(hours), n: hours.length, samples: hours }];
   },
   cases: [{
     now: 0,
@@ -32,8 +32,8 @@ export default {
       ],
     },
     expected: [
-      { id: 'orchestrate-handoff-to-merge-hours-median', period: '2026-W45', value: 3, n: 2, unit: 'hours', missing: [] },
-      { id: 'orchestrate-handoff-to-merge-hours-median', period: '2026-W46', value: null, n: 0, unit: 'hours', missing: [] },
+      { id: 'orchestrate-handoff-to-merge-hours-median', period: '2026-W45', value: 3, n: 2, samples: [2, 4], unit: 'hours', missing: [] },
+      { id: 'orchestrate-handoff-to-merge-hours-median', period: '2026-W46', value: null, n: 0, samples: [], unit: 'hours', missing: [] },
     ],
   }],
 };

@@ -1,9 +1,10 @@
 // Audit data shaping helpers for suffix aggregation, grouping, guard fires, and p50-p95 bands. Used by: bin/feature/ui/core/audit-data.mjs, bin/feature/ui/core/audit-catalog.mjs.
 import { CLIS, ROLES } from './charts.mjs';
-import { isoWeekUtc, currentMonthUtc, isoWeekToMonth, parseRowPeriod, shapeWeekRows, extractSeries, expandRange, nextMonth } from './audit-data.mjs';
+import { isoWeekUtc, currentMonthUtc, isoWeekToMonth, parseRowPeriod, shapeWeekRows, extractSeries, expandRange, nextMonth, combineSamples, sampleOf } from './audit-data.mjs';
 
 /** @typedef {import('./audit-data.mjs').MeasureRow} MeasureRow */
 /** @typedef {import('./audit-data.mjs').ShapedSeries} ShapedSeries */
+/** @typedef {import('./audit-data.mjs').Sample} Sample */
 
 /** @param {string} raw */
 export function classifyCli(raw) {
@@ -27,51 +28,16 @@ export function classifyModel(raw) {
 }
 
 /**
- * Combine a list of { value, n } samples for one period by sum, max, or n-weighted mean.
- * @param {Array<{ value: number, n: number | null }>} items
- * @param {'sum' | 'mean' | 'max'} agg
- */
-function combineSamples(items, agg) {
-  let totalN = 0;
-  let hasN = false;
-  if (agg === 'max') {
-    let mx = -Infinity;
-    for (const it of items) {
-      if (it.value > mx) mx = it.value;
-      if (it.n != null) { totalN += it.n; hasN = true; }
-    }
-    return { value: mx === -Infinity ? null : mx, n: hasN ? totalN : null };
-  }
-  if (agg === 'sum') {
-    let sum = 0;
-    for (const it of items) {
-      sum += it.value;
-      if (it.n != null) { totalN += it.n; hasN = true; }
-    }
-    return { value: sum, n: hasN ? totalN : null };
-  }
-  let wSum = 0;
-  let wTotal = 0;
-  for (const it of items) {
-    const w = it.n != null && it.n > 0 ? it.n : 1;
-    wSum += it.value * w;
-    wTotal += w;
-    if (it.n != null) { totalN += it.n; hasN = true; }
-  }
-  return { value: wTotal > 0 ? wSum / wTotal : null, n: hasN ? totalN : null };
-}
-
-/**
  * Aggregate all suffix rows matching `${measureId}.*` (or exact `measureId`) into one series.
  * @param {MeasureRow[] | null | undefined} results
  * @param {string} measureId
- * @param {{ per?: 'day' | 'week' | 'month', agg?: 'sum' | 'mean' | 'max', nowWeek?: string, nowMonth?: string, filter?: (suffix: string, row: MeasureRow) => boolean }} [opts]
+ * @param {{ per?: 'day' | 'week' | 'month', agg?: import('./audit-data.mjs').Agg, nowWeek?: string, nowMonth?: string, filter?: (suffix: string, row: MeasureRow) => boolean }} [opts]
  * @returns {ShapedSeries}
  */
 export function aggregateSuffixSeries(results, measureId, opts = {}) {
   const agg = opts.agg || 'sum';
   const prefix = `${measureId}.`;
-  /** @type {Array<{ kind: string, period: string, suffix: string, row: MeasureRow, value: number | null, n: number | null }>} */
+  /** @type {Array<Sample & { kind: string, period: string, suffix: string, row: MeasureRow }>} */
   const matched = [];
   for (const r of results || []) {
     if (!r || r.error || typeof r.id !== 'string') continue;
@@ -79,9 +45,7 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
     if (parsed.baseId !== measureId && !parsed.baseId.startsWith(prefix)) continue;
     const suffix = parsed.baseId === measureId ? '' : parsed.baseId.slice(prefix.length);
     if (opts.filter && !opts.filter(suffix, r)) continue;
-    const value = r.value == null || !Number.isFinite(Number(r.value)) ? null : Number(r.value);
-    const n = typeof r.n === 'number' && Number.isFinite(r.n) ? r.n : null;
-    matched.push({ kind: parsed.kind, period: parsed.period, suffix, row: r, value, n });
+    matched.push({ kind: parsed.kind, period: parsed.period, suffix, row: r, ...sampleOf(r) });
   }
 
   const weekRecs = matched.filter((m) => m.kind === 'week');
@@ -98,11 +62,11 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
 
   /** @param {typeof matched} recs */
   const combineByPeriod = (recs) => {
-    const byPeriod = /** @type {Map<string, Array<{ value: number, n: number | null }>>} */ (new Map());
+    const byPeriod = /** @type {Map<string, Sample[]>} */ (new Map());
     for (const m of recs) {
       let list = byPeriod.get(m.period);
       if (!list) byPeriod.set(m.period, list = []);
-      if (m.value != null) list.push({ value: m.value, n: m.n });
+      if (m.value != null || m.num != null || m.samples?.length) list.push(m);
     }
     return new Map([...byPeriod].map(([period, list]) => [period, list.length ? combineSamples(list, agg) : { value: null, n: null }]));
   };
@@ -129,7 +93,7 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
   if (!weekRecs.length && matched.length) {
     const latestBySuffix = new Map(matched.map((m) => [m.suffix, m]));
     const latest = [...latestBySuffix.values()];
-    const known = latest.filter((m) => m.value != null).map((m) => ({ value: /** @type {number} */ (m.value), n: m.n }));
+    const known = latest.filter((m) => m.value != null);
     const { value, n } = known.length ? combineSamples(known, agg) : { value: null, n: null };
     return {
       kind: 'non-period',
@@ -145,7 +109,7 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
     };
   }
 
-  const weekRows = [...combineByPeriod(weekRecs)].map(([period, { value, n }]) => ({ period, value, n }));
+  const weekRows = [...combineByPeriod(weekRecs)].map(([period, sample]) => ({ period, ...sample }));
   return shapeWeekRows(weekRows, { ...opts, unit, missingFields, allMissing });
 }
 
@@ -154,12 +118,12 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
  * @param {MeasureRow[] | null | undefined} results
  * @param {string} measureId
  * @param {(suffix: string, row: MeasureRow) => string | null} classifyFn
- * @param {{ per?: 'day' | 'week' | 'month', agg?: 'sum' | 'mean' | 'max', nowWeek?: string, nowMonth?: string, keys?: readonly string[] }} [opts]
+ * @param {{ per?: 'day' | 'week' | 'month', agg?: import('./audit-data.mjs').Agg, nowWeek?: string, nowMonth?: string, keys?: readonly string[] }} [opts]
  */
 export function groupSeriesBySuffix(results, measureId, classifyFn, opts = {}) {
   const agg = opts.agg || 'sum';
   const prefix = `${measureId}.`;
-  const byGroupWeek = /** @type {Map<string, Map<string, Array<{ value: number, n: number | null }>>>} */ (new Map());
+  const byGroupWeek = /** @type {Map<string, Map<string, Sample[]>>} */ (new Map());
   const allWeeks = new Set();
   const missingSet = new Set();
   let matchedCount = 0;
@@ -175,15 +139,14 @@ export function groupSeriesBySuffix(results, measureId, classifyFn, opts = {}) {
     matchedCount++;
     allWeeks.add(parsed.period);
     if (Array.isArray(r.missing)) for (const f of r.missing) missingSet.add(f);
-    const val = r.value == null || !Number.isFinite(Number(r.value)) ? null : Number(r.value);
-    const n = typeof r.n === 'number' && Number.isFinite(r.n) ? r.n : null;
-    if (val != null) {
-      hasNumeric = true;
+    const sample = sampleOf(r);
+    if (sample.value != null || sample.num != null || sample.samples?.length) {
+      if (sample.value != null) hasNumeric = true;
       let gw = byGroupWeek.get(grp);
       if (!gw) byGroupWeek.set(grp, gw = new Map());
       let list = gw.get(parsed.period);
       if (!list) gw.set(parsed.period, list = []);
-      list.push({ value: val, n });
+      list.push(sample);
     }
   }
 
@@ -198,8 +161,7 @@ export function groupSeriesBySuffix(results, measureId, classifyFn, opts = {}) {
     const weekRows = [...allWeeks].map((period) => {
       const list = gw?.get(period);
       if (!list || !list.length) return { period, value: null, n: null };
-      const { value, n } = combineSamples(list, agg);
-      return { period, value, n };
+      return { period, ...combineSamples(list, agg) };
     });
     const shaped = shapeWeekRows(weekRows, opts);
     if (!periods.length && shaped.periods.length) {
