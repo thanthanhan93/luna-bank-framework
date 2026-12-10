@@ -18,7 +18,7 @@ Cell `-` omits the line from that CLI's sheet.
 | pstack role | claude | opencode | agy |
 | --- | --- | --- | --- |
 | feature, refactoring | sonnet | jet-executor/glm-5p3-flash | gemini-4-hydrogen |
-| bug-fix | opus | jet-executor/glm-5p3 | gemini-4-neon |
+| bug-fix | sonnet | jet-executor/glm-5p3 | gemini-4-neon |
 | perf-issue | opus | jet-executor/glm-5p3 | gemini-4-neon |
 | hillclimb | opus | jet-executor/glm-5p3 | gemini-4-neon |
 | judgment and prose | opus | jet-executor/glm-5p3 | gemini-4-neon |

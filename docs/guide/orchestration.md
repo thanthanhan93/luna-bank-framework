@@ -134,7 +134,8 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
     | Vai | claude | opencode | agy |
     |---|---|---|---|
     | Implementer: feature, refactoring | sonnet | `jet-executor/glm-5p3-flash` | `gemini-4-hydrogen` |
-    | Implementer: bug-fix, perf-issue | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
+    | Implementer: bug-fix | sonnet | `jet-executor/glm-5p3` | `gemini-4-neon` |
+    | Implementer: perf-issue | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
     | Reviewer | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
     | Escalation (fail review 2 lần) | - | - | `gemini-4-argon` |
 
