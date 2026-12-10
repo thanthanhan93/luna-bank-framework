@@ -105,6 +105,7 @@ export const sumParts = (list, sh, z) => list.reduce((n, p) => n + partChars(p, 
  *   model: string,
  *   tokens: { in: number, out: number, cacheRead: number, cacheWrite: number, total: number },
  *   usd: number | null,
+ *   buckets?: Array<[number, number, number]>,
  *   startedMs: number,
  *   updatedMs: number,
  *   running: boolean,
@@ -117,6 +118,15 @@ const localDateKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSt
 const shortDayLabel = (d) => `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 const COST_WIN_DAYS = /** @type {Record<string, number>} */ ({ '7d': 7, '2w': 14, '1m': 30 });
+
+/**
+ * Local-hour spend of one row as `[hourStartMs, usd, tokens]`; a row without per-call buckets lands whole at its last update.
+ *
+ * @param {LiveCostRow} r
+ * @param {number} now
+ * @returns {Array<[number, number, number]>}
+ */
+const rowBuckets = (r, now) => r.buckets ?? [[r.updatedMs || now, r.usd ?? 0, r.tokens?.total ?? 0]];
 
 /**
  * Aggregate live session cost rows for the Live Cost screen.
@@ -135,9 +145,8 @@ export function aggregateLiveCost(data, win, unit) {
   let totalCacheRead = 0;
   let runningCount = 0;
   let hasRunningUsd = false;
-  let runningUsd = 0;
-  let runningTokens = 0;
-  let minRunningStart = Infinity;
+  let burnRateUsd = 0;
+  let burnRateTok = 0;
 
   /** @type {Record<string, { usd: number, tokens: number, sessions: number }>} */
   const byCli = {
@@ -161,12 +170,12 @@ export function aggregateLiveCost(data, win, unit) {
     }
     if (r.running) {
       runningCount += 1;
+      const activeHours = Math.max(1 / 60, r.startedMs > 0 ? (now - r.startedMs) / 3600000 : 0);
       if (r.usd != null) {
-        runningUsd += r.usd;
+        burnRateUsd += r.usd / activeHours;
         hasRunningUsd = true;
       }
-      runningTokens += tok;
-      if (r.startedMs > 0 && r.startedMs < minRunningStart) minRunningStart = r.startedMs;
+      burnRateTok += tok / activeHours;
     }
     const cliEntry = byCli[r.cli] || (byCli[r.cli] = { usd: 0, tokens: 0, sessions: 0 });
     cliEntry.sessions += 1;
@@ -198,11 +207,7 @@ export function aggregateLiveCost(data, win, unit) {
     }
   }
 
-  const activeHours = runningCount > 0 && minRunningStart < Infinity
-    ? Math.max(1 / 60, (now - minRunningStart) / 3600000)
-    : 0;
-  const burnRateUsd = runningCount > 0 ? (hasRunningUsd ? (activeHours > 0 ? runningUsd / activeHours : 0) : null) : 0;
-  const burnRateTok = activeHours > 0 ? runningTokens / activeHours : 0;
+  const burnRateUsdOut = runningCount > 0 && !hasRunningUsd ? null : burnRateUsd;
 
   /** @type {string[]} */
   const labels = [];
@@ -226,9 +231,11 @@ export function aggregateLiveCost(data, win, unit) {
       run.push(i === 0);
     }
     for (const r of rows) {
-      const idx = dayMap.get(localDateKey(new Date(r.updatedMs || now)));
-      if (idx == null) continue;
-      values[idx] += unit === 'usd' ? (r.usd ?? 0) : (r.tokens?.total ?? 0);
+      for (const [ms, usd, tokens] of rowBuckets(r, now)) {
+        const idx = dayMap.get(localDateKey(new Date(ms)));
+        if (idx == null) continue;
+        values[idx] += unit === 'usd' ? usd : tokens;
+      }
     }
   } else {
     const curHour = new Date(now).getHours();
@@ -239,11 +246,11 @@ export function aggregateLiveCost(data, win, unit) {
     }
     const todayKey = localDateKey(new Date(now));
     for (const r of rows) {
-      const d = new Date(r.updatedMs || now);
-      if (localDateKey(d) !== todayKey) continue;
-      const h = d.getHours();
-      if (h >= 0 && h <= curHour) {
-        values[h] += unit === 'usd' ? (r.usd ?? 0) : (r.tokens?.total ?? 0);
+      for (const [ms, usd, tokens] of rowBuckets(r, now)) {
+        const d = new Date(ms);
+        if (localDateKey(d) !== todayKey) continue;
+        const h = d.getHours();
+        if (h >= 0 && h <= curHour) values[h] += unit === 'usd' ? usd : tokens;
       }
     }
   }
@@ -270,7 +277,7 @@ export function aggregateLiveCost(data, win, unit) {
     totalCacheRead,
     runningCount,
     sessionCount: rows.length,
-    burnRate: unit === 'usd' ? burnRateUsd : burnRateTok,
+    burnRate: unit === 'usd' ? burnRateUsdOut : burnRateTok,
     byCli,
     series: { labels, values, run },
     itemRoleRows,

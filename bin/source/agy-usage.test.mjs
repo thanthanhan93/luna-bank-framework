@@ -187,3 +187,29 @@ test('agy-usage: a price table change changes cost without a transcript change',
     else process.env.BANK_AUDIT_AGY_PRICE_TABLE = prev;
   }
 });
+
+test('agy-usage: sinceMs drops earlier steps from tokens and cost and returns firstMs and hourly buckets', async () => {
+  const dir = stageAgy({
+    rows: [{ id: 's1' }],
+    transcripts: {
+      s1: [
+        step('2026-11-09T09:00:00Z', { model: 'gemini-4-neon-high', input_tokens: 1000, cache_read_tokens: 0, output_tokens: 100 }),
+        step('2026-11-10T10:00:00Z', { model: 'gemini-4-neon-high', input_tokens: 100, cache_read_tokens: 80, output_tokens: 20 }),
+        step('2026-11-10T10:30:00Z', { model: 'gemini-4-neon-high', input_tokens: 50, cache_read_tokens: 0, output_tokens: 10 }),
+        step('2026-11-10T12:00:00Z', { model: 'gemini-4-neon-high', input_tokens: 25, cache_read_tokens: 0, output_tokens: 5 }),
+      ],
+    },
+  });
+  const since = Date.parse('2026-11-10T00:00:00Z');
+  const [all] = await sessionUsage(dir);
+  const [win] = await sessionUsage(dir, since);
+  assert.deepEqual(all.tokens, { in: 1175, out: 135, cacheRead: 80, cacheWrite: 0 });
+  assert.deepEqual(win.tokens, { in: 175, out: 35, cacheRead: 80, cacheWrite: 0 });
+  assert.ok(win.cost < all.cost);
+  assert.equal(win.firstMs, Date.parse('2026-11-10T10:00:00Z'));
+  assert.equal(win.lastMs, Date.parse('2026-11-10T12:00:00Z'));
+  assert.ok(win.firstMs < win.lastMs);
+  assert.equal(win.buckets.length, 2);
+  assert.deepEqual(win.buckets.map(b => b[2]), [100 + 80 + 20 + 50 + 10, 30]);
+  assert.ok(Math.abs(win.buckets.reduce((a, b) => a + b[1], 0) - win.cost) < 1e-12);
+});

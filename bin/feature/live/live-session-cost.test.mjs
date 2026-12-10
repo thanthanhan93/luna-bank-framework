@@ -20,6 +20,9 @@ function initGitRepo(dir, branch) {
   execFileSync('git', ['commit', '-m', 'init'], { cwd: dir, stdio: 'ignore' });
 }
 
+/** @param {number} cost @param {number} i @param {number} o @param {number} cr @param {number} cw */
+const ocMessage = (cost, i, o, cr, cw) => JSON.stringify({ cost, tokens: { input: i, output: o, cache: { read: cr, write: cw } } });
+
 test('createLiveCostReader reads claude, opencode, agy incrementally with attribution and unassigned fallback', async () => {
   const root = mkdtempSync(join(tmpdir(), 'live-cost-'));
   try {
@@ -57,11 +60,11 @@ test('createLiveCostReader reads claude, opencode, agy incrementally with attrib
     const opencodeDb = join(root, 'opencode.db');
     const odb = new DatabaseSync(opencodeDb);
     odb.exec('CREATE TABLE session_v2 (id TEXT, parent_id TEXT, directory TEXT, agent TEXT, model TEXT, cost REAL, tokens_input INTEGER, tokens_output INTEGER, tokens_cache_read INTEGER, tokens_cache_write INTEGER, time_created INTEGER, time_updated INTEGER)');
-    odb.exec('CREATE TABLE session_message (session_id TEXT, type TEXT, time_created INTEGER)');
+    odb.exec('CREATE TABLE session_message (session_id TEXT, type TEXT, time_created INTEGER, data TEXT)');
     odb.prepare('INSERT INTO session_v2 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
       'ses_oc1', null, unattributedRepo, 'build', '{"id":"gpt-5","providerID":"openai"}', 0.12, 300, 40, 10, 0, now - 3600000, now - 3600000,
     );
-    odb.prepare('INSERT INTO session_message VALUES (?, ?, ?)').run('ses_oc1', 'assistant', now - 3600000);
+    odb.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?)').run('ses_oc1', 'assistant', now - 3600000, ocMessage(0.12, 300, 40, 10, 0));
     odb.close();
 
     const agyDir = join(root, 'agy');
@@ -263,13 +266,13 @@ test('windowSinceMs and createLiveCostReader support 2w and 1m day-boundary wind
     const opencodeDb = join(root, 'opencode.db');
     const odb = new DatabaseSync(opencodeDb);
     odb.exec('CREATE TABLE session_v2 (id TEXT, parent_id TEXT, directory TEXT, agent TEXT, model TEXT, cost REAL, tokens_input INTEGER, tokens_output INTEGER, tokens_cache_read INTEGER, tokens_cache_write INTEGER, time_created INTEGER, time_updated INTEGER)');
-    odb.exec('CREATE TABLE session_message (session_id TEXT, type TEXT, time_created INTEGER)');
+    odb.exec('CREATE TABLE session_message (session_id TEXT, type TEXT, time_created INTEGER, data TEXT)');
     const addOc = (/** @type {string} */ id, /** @type {number} */ daysAgo, /** @type {number} */ cost) => {
       const ts = now - daysAgo * day;
       odb.prepare('INSERT INTO session_v2 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
         id, null, repo, 'build', '{"id":"gpt-5","providerID":"openai"}', cost, 100, 20, 0, 0, ts, ts,
       );
-      odb.prepare('INSERT INTO session_message VALUES (?, ?, ?)').run(id, 'assistant', ts);
+      odb.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?)').run(id, 'assistant', ts, ocMessage(cost, 100, 20, 0, 0));
     };
     addOc('ses_today', 0, 1.0);
     addOc('ses_10d', 10, 2.0);
@@ -298,6 +301,94 @@ test('windowSinceMs and createLiveCostReader support 2w and 1m day-boundary wind
     const r1m = await reader.read({ ...common, win: '1m' });
     assert.equal(r1m.win, '1m');
     assert.deepEqual(r1m.rows.map((r) => r.session).sort(), ['ses_10d', 'ses_20d', 'ses_today']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('createLiveCostReader excludes pre-window calls for claude, opencode and agy and starts agy at its first in-window step', async () => {
+  const day = 86_400_000;
+  const now = new Date().setHours(14, 0, 0, 0);
+  const iso = (/** @type {number} */ ms) => new Date(ms).toISOString();
+  const yesterday = now - day;
+  const todayFirst = now - 4 * 3600_000;
+  const todayLast = now - 3600_000;
+  const root = mkdtempSync(join(tmpdir(), 'live-cost-prewindow-'));
+  try {
+    const bank = join(root, 'bank');
+    mkdirSync(bank, { recursive: true });
+    const repo = join(root, 'proj');
+    mkdirSync(repo, { recursive: true });
+
+    const claudeRoot = join(root, 'claude-projects');
+    mkdirSync(join(claudeRoot, 'proj-a'), { recursive: true });
+    const call = (/** @type {string} */ id, /** @type {number} */ ms, /** @type {number} */ out) => JSON.stringify({
+      type: 'assistant', sessionId: 'cl-old', cwd: repo, timestamp: iso(ms),
+      message: { id, model: 'claude-sonnet-4-5', usage: { input_tokens: 100, output_tokens: out, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+    });
+    writeFileSync(join(claudeRoot, 'proj-a', 'cl-old.jsonl'), [
+      call('m0', yesterday, 11),
+      call('m1', todayFirst, 22),
+      call('m2', todayLast, 33),
+    ].join('\n') + '\n');
+
+    const routerDb = join(root, 'router.sqlite');
+    const rdb = new DatabaseSync(routerDb);
+    rdb.exec('CREATE TABLE usageHistory (timestamp TEXT, provider TEXT, model TEXT, promptTokens INTEGER, completionTokens INTEGER, cost REAL, tokens TEXT)');
+    for (const [ms, out, cost] of [[yesterday, 11, 5], [todayFirst, 22, 0.5], [todayLast, 33, 0.25]]) {
+      rdb.prepare('INSERT INTO usageHistory VALUES (?, ?, ?, ?, ?, ?, ?)').run(iso(ms), 'anthropic', 'claude-sonnet-4-5', 100, out, cost, '{}');
+    }
+    rdb.close();
+
+    const opencodeDb = join(root, 'opencode.db');
+    const odb = new DatabaseSync(opencodeDb);
+    odb.exec('CREATE TABLE session_v2 (id TEXT, parent_id TEXT, directory TEXT, agent TEXT, model TEXT, cost REAL, tokens_input INTEGER, tokens_output INTEGER, tokens_cache_read INTEGER, tokens_cache_write INTEGER, time_created INTEGER, time_updated INTEGER)');
+    odb.exec('CREATE TABLE session_message (session_id TEXT, type TEXT, time_created INTEGER, data TEXT)');
+    odb.prepare('INSERT INTO session_v2 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run('ses_oc_old', null, repo, 'build', '{"id":"gpt-5"}', 9, 900, 90, 0, 0, yesterday, todayLast);
+    const addMsg = (/** @type {number} */ ms, /** @type {string} */ data) => odb.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?)').run('ses_oc_old', 'assistant', ms, data);
+    addMsg(yesterday, ocMessage(8, 800, 80, 0, 0));
+    addMsg(todayFirst, ocMessage(0.4, 60, 6, 0, 0));
+    addMsg(todayLast, ocMessage(0.6, 40, 4, 0, 0));
+    odb.close();
+
+    const agyDir = join(root, 'agy');
+    mkdirSync(join(agyDir, 'brain', 'agy-old', '.system_generated', 'logs'), { recursive: true });
+    const adb = new DatabaseSync(join(agyDir, 'conversation_summaries.db'));
+    adb.exec('CREATE TABLE conversation_summaries (conversation_id TEXT, workspace_uris TEXT, parent_conversation_id TEXT, agent_name TEXT)');
+    adb.prepare('INSERT INTO conversation_summaries VALUES (?, ?, ?, ?)').run('agy-old', JSON.stringify([`file://${repo}`]), null, 'lead');
+    adb.close();
+    const agyStep = (/** @type {number} */ ms, /** @type {number} */ input) => JSON.stringify({ created_at: iso(ms), model: 'gemini-4-hydrogen-medium', input_tokens: input, output_tokens: 1, cache_read_tokens: 0 });
+    writeFileSync(
+      join(agyDir, 'brain', 'agy-old', '.system_generated', 'logs', 'transcript_full.jsonl'),
+      [agyStep(yesterday, 5000), agyStep(todayFirst, 70), agyStep(todayLast, 30)].join('\n') + '\n',
+    );
+
+    const reader = createLiveCostReader();
+    const res = await reader.read({ bank, win: 'today', now, claudeRoot, routerDb, opencodeDb, agyDir, runningWindowMs: 2 * 3600_000 });
+    const byCli = Object.fromEntries(res.rows.map((r) => [r.cli, r]));
+
+    assert.equal(byCli.claude.tokens.in, 200);
+    assert.equal(byCli.claude.tokens.out, 55);
+    assert.ok(Math.abs((byCli.claude.usd ?? 0) - 0.75) < 1e-9);
+    assert.equal(byCli.claude.startedMs, todayFirst);
+
+    assert.equal(byCli.opencode.tokens.in, 100);
+    assert.equal(byCli.opencode.tokens.out, 10);
+    assert.ok(Math.abs((byCli.opencode.usd ?? 0) - 1.0) < 1e-9);
+    assert.equal(byCli.opencode.startedMs, todayFirst);
+    assert.deepEqual(byCli.opencode.buckets.map((b) => b[1]), [0.4, 0.6]);
+
+    assert.equal(byCli.agy.tokens.in, 100);
+    assert.equal(byCli.agy.startedMs, todayFirst);
+    assert.equal(byCli.agy.updatedMs, todayLast);
+    assert.ok(byCli.agy.startedMs < byCli.agy.updatedMs);
+    assert.deepEqual(byCli.agy.buckets.map((b) => b[2]), [71, 31]);
+
+    const week = await reader.read({ bank, win: '7d', now, claudeRoot, routerDb, opencodeDb, agyDir, runningWindowMs: 2 * 3600_000 });
+    const weekByCli = Object.fromEntries(week.rows.map((r) => [r.cli, r]));
+    assert.equal(weekByCli.agy.tokens.in, 5100);
+    assert.equal(weekByCli.claude.tokens.in, 300);
+    assert.ok(Math.abs((weekByCli.opencode.usd ?? 0) - 9.0) < 1e-9);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
