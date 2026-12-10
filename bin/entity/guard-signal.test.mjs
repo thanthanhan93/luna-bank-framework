@@ -383,3 +383,47 @@ test('readSignals: sinceDate skips earlier dated files without reading them', ()
   assert.deepEqual(all.map(r => r.guard), ['g-old', 'g-edge', 'g-new']);
   assert.equal(msgs.length, 1);
 });
+
+test('readSignals: memoizes closed signal files across reads, invalidates on change, and re-reads open files', () => {
+  if (process.getuid && process.getuid() === 0) return;
+  const bank = tmp();
+  const closedDay = today(new Date(Date.now() - 864e5));
+  const openDay = today();
+  const closedName = `${closedDay}-closed01.jsonl`;
+  const openName = `${openDay}-open0001.jsonl`;
+  const closedLine1 = JSON.stringify({ ts: `${closedDay}T10:00:00.000Z`, guard: 'g-closed-1', version: '1', kind: 'error', detail: 'err1' }) + '\n';
+  const closedRun = JSON.stringify({ ts: `${closedDay}T10:01:00.000Z`, guard: 'g-closed-run', version: '1', kind: 'run' }) + '\n';
+  const openLine1 = JSON.stringify({ ts: `${openDay}T10:00:00.000Z`, guard: 'g-open-1', version: '1', kind: 'error', detail: 'open1' }) + '\n';
+  put(bank, 'p', closedName, closedLine1 + closedRun);
+  put(bank, 'p', openName, openLine1);
+  const closedPath = join(signalDir(bank, 'p'), closedName);
+  const openPath = join(signalDir(bank, 'p'), openName);
+
+  try {
+    const first = readSignals(bank, { withProject: true, withFile: true, kinds: ['error'] });
+    assert.deepEqual(first.map(r => [r.guard, r.project, r.file]), [
+      ['g-closed-1', 'p', `${closedDay}-closed01`],
+      ['g-open-1', 'p', `${openDay}-open0001`],
+    ]);
+
+    chmodSync(closedPath, 0o000);
+    chmodSync(openPath, 0o000);
+    const warm = readSignals(bank, { withProject: true, withFile: true, kinds: ['error'] });
+    assert.deepEqual(warm.map(r => [r.guard, r.project, r.file]), [
+      ['g-closed-1', 'p', `${closedDay}-closed01`],
+    ]);
+    const warmPlain = readSignals(bank, { kinds: ['error'] });
+    assert.equal('project' in warmPlain[0], false);
+    assert.equal('file' in warmPlain[0], false);
+
+    chmodSync(closedPath, 0o600);
+    chmodSync(openPath, 0o600);
+    const closedLine2 = JSON.stringify({ ts: `${closedDay}T10:02:00.000Z`, guard: 'g-closed-2', version: '1', kind: 'error', detail: 'err2' }) + '\n';
+    writeFileSync(closedPath, closedLine1 + closedRun + closedLine2);
+    const afterEdit = readSignals(bank, { withProject: true, withFile: true, kinds: ['error'] });
+    assert.deepEqual(afterEdit.map(r => r.guard), ['g-closed-1', 'g-closed-2', 'g-open-1']);
+  } finally {
+    chmodSync(closedPath, 0o600);
+    chmodSync(openPath, 0o600);
+  }
+});

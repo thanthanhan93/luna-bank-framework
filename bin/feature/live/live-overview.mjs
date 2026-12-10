@@ -3,6 +3,7 @@ import { readActions, isPrMerge } from '../../entity/action-ledger.mjs';
 import { curateDir } from '../../entity/cache.mjs';
 import { readSignals, signalStem } from '../../entity/guard-signal.mjs';
 import { projectList } from '../../entity/project.mjs';
+import { items, doneItems } from '../../entity/backlog.mjs';
 import { readRunEnds } from '../../entity/run-state.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { DAY_MS } from '../../infra/config.mjs';
@@ -30,15 +31,37 @@ function scheduleOrcaRefresh(bank) {
 }
 
 /**
+ * Memoize the ledger and backlog reads so tasks, workers and the overview read each project once per request.
+ *
+ * @param {import('./live-tasks.mjs').LiveReads} base
+ * @returns {import('./live-tasks.mjs').LiveReads}
+ */
+function shareReads(base) {
+  /** @type {Map<string, any>} */
+  const memo = new Map();
+  /** @template T @param {string} key @param {() => T} read @returns {T} */
+  const once = (key, read) => {
+    if (!memo.has(key)) memo.set(key, read());
+    return memo.get(key);
+  };
+  return {
+    readActions: (o = {}) => once(`a|${o.project}|${o.since}|${o.bank}|${o.now?.getTime()}|${o.item || ''}|${o.actor || ''}|${o.session || ''}`, () => base.readActions(o)),
+    items: (p, o) => once(`i|${p}|${o?.states ?? true}`, () => base.items(p, o)),
+    doneItems: (p, days, nowMs) => once(`d|${p}|${days}|${nowMs ?? ''}`, () => base.doneItems(p, days, nowMs)),
+  };
+}
+
+/**
  * Read live overview data across all projects for the selected window.
  *
- * @param {{ bank?: string, win?: string, now?: number, orcaRefresh?: boolean }} [opts]
+ * @param {{ bank?: string, win?: string, now?: number, orcaRefresh?: boolean, reads?: import('./live-tasks.mjs').LiveReads }} [opts]
  */
-export async function readLiveOverview({ bank = BANK, win = 'today', now = Date.now(), orcaRefresh = true } = {}) {
+export async function readLiveOverview({ bank = BANK, win = 'today', now = Date.now(), orcaRefresh = true, reads = { readActions, items, doneItems } } = {}) {
   const projs = projectList(bank);
+  const shared = shareReads(reads);
   const taskWin = win === '7d' ? '7d' : 'today';
-  const tasks = readLiveTasks({ bank, win: taskWin, now });
-  const workers = readLiveWorkers({ bank, win, now, contextFill: false });
+  const tasks = readLiveTasks({ bank, win: taskWin, now, reads: shared });
+  const workers = readLiveWorkers({ bank, win, now, contextFill: false, reads: shared });
 
   const days = WIN_DAYS[win] ?? 1;
   const nowDate = new Date(now);
@@ -47,8 +70,13 @@ export async function readLiveOverview({ bank = BANK, win = 'today', now = Date.
   /** @type {Array<{ t: string, project: string, cli: string, session: string, role: string, action?: string, item?: string, detail?: string, isMerge?: boolean }>} */
   const ledgerRows = [];
   const seenActivity = new Set();
+  // The client buckets multi-day windows by local calendar day; the UI serves on localhost, so server and browser share a timezone.
+  /** @param {number} ms */
+  const bucketOf = win === 'today'
+    ? (ms) => String(Math.floor(ms / SLOT_MS))
+    : (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
   for (const p of projs) {
-    const rows = readActions({ project: p, since: '62d', bank, now: new Date(now) });
+    const rows = shared.readActions({ project: p, since: '62d', bank, now: new Date(now) });
     for (const r of rows) {
       const isMerge = isPrMerge(r);
       if (isMerge || r.action === 'violation') {
@@ -70,7 +98,7 @@ export async function readLiveOverview({ bank = BANK, win = 'today', now = Date.
       const cli = r.cli || '?';
       const session = r.session || '';
       const sessionKey = session || `role:${r.t.slice(0, 16)}`;
-      const key = `${p}|${cli}|${sessionKey}|${Math.floor(ms / SLOT_MS)}`;
+      const key = `${p}|${cli}|${sessionKey}|${bucketOf(ms)}`;
       if (seenActivity.has(key)) continue;
       seenActivity.add(key);
       ledgerRows.push({
@@ -138,10 +166,17 @@ export async function readLiveOverview({ bank = BANK, win = 'today', now = Date.
       role: d.role,
     }));
 
+  // The client (shapeLiveTasks) reads only meta.verdict from task events.
+  /** @type {Record<string, Array<{ t: string, action: string, role: string, cli: string, detail: string, meta?: { verdict: unknown } }>>} */
+  const byItem = {};
+  for (const [id, evs] of Object.entries(tasks.byItem)) {
+    byItem[id] = evs.map(({ meta, ...e }) => (meta?.verdict !== undefined ? { ...e, meta: { verdict: meta.verdict } } : e));
+  }
+
   return {
     win,
     now,
-    byItem: tasks.byItem,
+    byItem,
     dispatches,
     idleMs: workers.idleMs,
     ledgerRows,

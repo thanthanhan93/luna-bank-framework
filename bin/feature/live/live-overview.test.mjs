@@ -4,6 +4,12 @@ import { chmodSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } 
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { readLiveOverview } from './live-overview.mjs';
+import { readLiveTasks } from './live-tasks.mjs';
+import { readLiveWorkers } from './live-workers.mjs';
+import { readActions } from '../../entity/action-ledger.mjs';
+import { items, doneItems } from '../../entity/backlog.mjs';
+import { today } from '../../infra/time.mjs';
+import { shapeLiveTasks } from '../ui/core/live-tasks.mjs';
 
 test('readLiveOverview returns slim payload without merges, fire signals, or full dispatch fields', async () => {
   const bank = mkdtempSync(join(tmpdir(), 'lbf-live-overview-'));
@@ -122,6 +128,34 @@ test('readLiveOverview dedupes activity rows per session and 15-minute slot whil
   }
 });
 
+test('readLiveOverview dedupes activity rows per session and local day for multi-day windows, per 15-minute slot for today', async () => {
+  const bank = mkdtempSync(join(tmpdir(), 'lbf-live-overview-day-'));
+  try {
+    const pDir = join(bank, 'work', 'demo');
+    mkdirSync(join(pDir, 'ledger'), { recursive: true });
+    const now = Date.parse('2026-12-08T14:00:00.000Z');
+    const local = (/** @type {number} */ d, /** @type {number} */ h, /** @type {number} */ m) => new Date(2026, 11, d, h, m).toISOString();
+    const ledgerRows = [
+      ...[[9, 0], [9, 20], [10, 40], [13, 5]].map(([h, m]) => ({ t: local(7, h, m), cli: 'claude', role: 'lead', session: 's-1', item: 'lbf-1', action: 'commit', detail: 'x' })),
+      { t: local(6, 12, 0), cli: 'claude', role: 'lead', session: 's-1', item: 'lbf-1', action: 'commit', detail: 'y' },
+      { t: local(7, 11, 0), cli: 'claude', role: 'dispatcher', session: 's-1', item: 'lbf-2', action: 'merge', detail: 'PR 902 merged 2026-12-07' },
+    ];
+    writeFileSync(join(pDir, 'ledger', '2026-12.jsonl'), ledgerRows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+
+    const week = await readLiveOverview({ bank, win: '7d', now, orcaRefresh: false });
+    const activity = week.ledgerRows.filter((r) => !r.isMerge).map((r) => r.t);
+    assert.deepEqual(activity, [local(6, 12, 0), local(7, 9, 0)]);
+    assert.equal(week.ledgerRows.filter((r) => r.isMerge).length, 1);
+
+    const day = await readLiveOverview({ bank, win: 'today', now: new Date(2026, 11, 7, 23, 0).getTime(), orcaRefresh: false });
+    assert.deepEqual(day.ledgerRows.filter((r) => !r.isMerge).map((r) => r.t), [
+      local(6, 12, 0), local(7, 9, 0), local(7, 9, 20), local(7, 10, 40), local(7, 13, 5),
+    ]);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
 test('readLiveOverview omits done dispatches and makes no orca call when orcaRefresh is false', async () => {
   const bank = mkdtempSync(join(tmpdir(), 'lbf-live-overview-disp-'));
   const binDir = join(bank, 'fake-bin');
@@ -156,6 +190,98 @@ test('readLiveOverview omits done dispatches and makes no orca call when orcaRef
     assert.equal(existsSync(marker), false);
   } finally {
     process.env.PATH = prevPath;
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('readLiveOverview trims byItem event meta to verdict without changing shapeLiveTasks output', async () => {
+  const bank = mkdtempSync(join(tmpdir(), 'lbf-live-overview-byitem-'));
+  try {
+    const pDir = join(bank, 'work', 'demo');
+    mkdirSync(join(pDir, 'ledger'), { recursive: true });
+    const now = Date.parse('2026-12-08T14:00:00.000Z');
+    const big = { dispatch_id: 'd-1', child_session: 'c-1', target_cli: 'agy', note: 'x'.repeat(200) };
+    const ledgerRows = [
+      { t: '2026-12-08T10:00:00.000Z', cli: 'claude', role: 'lead', session: 's-1', item: 'lbf-1', action: 'dispatch', detail: 'implementer', meta: big },
+      { t: '2026-12-08T10:20:00.000Z', cli: 'claude', role: 'implementer', session: 's-2', item: 'lbf-1', action: 'commit', detail: 'abc' },
+      { t: '2026-12-08T10:40:00.000Z', cli: 'agy', role: 'reviewer', session: 's-3', item: 'lbf-1', action: 'review', detail: 'r1', meta: { ...big, verdict: 'CHANGES' } },
+      { t: '2026-12-08T11:00:00.000Z', cli: 'agy', role: 'reviewer', session: 's-3', item: 'lbf-1', action: 'review', detail: 'r2', meta: { ...big, verdict: 'APPROVE' } },
+      { t: '2026-12-08T11:10:00.000Z', cli: 'claude', role: 'lead', session: 's-1', item: 'lbf-1', action: 'pr:open', detail: 'PR 77', meta: big },
+    ];
+    writeFileSync(join(pDir, 'ledger', '2026-12.jsonl'), ledgerRows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+
+    const out = await readLiveOverview({ bank, win: 'today', now, orcaRefresh: false });
+    const metas = out.byItem['lbf-1'].map((e) => e.meta);
+    assert.deepEqual(metas, [undefined, undefined, { verdict: 'CHANGES' }, { verdict: 'APPROVE' }, undefined]);
+
+    const full = readLiveTasks({ bank, win: 'today', now });
+    const files = [{ p: 'work/demo/backlog/lbf-1.md', key: 'LBF-1', title: 'one', status: 'review', pr: 77, ci: { state: 'green' } }];
+    const shape = (/** @type {any} */ apiData) => shapeLiveTasks({ files: /** @type {any} */ (files), apiData, win: 'today', now });
+    assert.deepEqual(shape(out), shape(full));
+    assert.deepEqual(shape(out).items[0].reviewVerdicts, ['x', 'ok']);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('readLiveOverview shares one ledger read per project and since with an identical payload', async () => {
+  const bank = mkdtempSync(join(tmpdir(), 'lbf-live-overview-shared-'));
+  try {
+    for (const p of ['demo', 'other']) {
+      const pDir = join(bank, 'work', p);
+      mkdirSync(join(pDir, 'ledger'), { recursive: true });
+      const rows = [
+        { t: '2026-12-08T10:00:00.000Z', cli: 'claude', role: 'lead', session: `${p}-1`, item: `${p}-1`, action: 'dispatch', detail: 'implementer', meta: { dispatch_id: `${p}-d1` } },
+        { t: '2026-12-08T10:30:00.000Z', cli: 'claude', role: 'implementer', session: `${p}-2`, item: `${p}-1`, action: 'commit', detail: 'c' },
+        { t: '2026-12-08T11:00:00.000Z', cli: 'opencode', role: 'dispatcher', session: `${p}-3`, item: `${p}-2`, action: 'merge', detail: 'PR 9 merged 2026-12-08' },
+      ];
+      writeFileSync(join(pDir, 'ledger', '2026-12.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    }
+    const now = Date.parse('2026-12-08T14:00:00.000Z');
+    /** @type {Record<string, number>} */
+    const calls = {};
+    const reads = {
+      readActions: (/** @type {any} */ o) => { const k = `${o.project}|${o.since}`; calls[k] = (calls[k] || 0) + 1; return readActions(o); },
+      items,
+      doneItems,
+    };
+    for (const win of ['today', '7d']) {
+      for (const k of Object.keys(calls)) delete calls[k];
+      const unshared = await readLiveOverview({ bank, win, now, orcaRefresh: false });
+      const shared = await readLiveOverview({ bank, win, now, orcaRefresh: false, reads });
+      assert.deepEqual(shared, unshared);
+      assert.ok(Object.keys(calls).length >= 2);
+      assert.deepEqual(Object.values(calls).filter((n) => n !== 1), [], JSON.stringify(calls));
+    }
+    assert.deepEqual(readLiveTasks({ bank, now, reads }), readLiveTasks({ bank, now }));
+    assert.deepEqual(readLiveWorkers({ bank, now, reads }), readLiveWorkers({ bank, now }));
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('readLiveOverview serves closed guard signal files from cache on warm re-read', async () => {
+  if (process.getuid && process.getuid() === 0) return;
+  const bank = mkdtempSync(join(tmpdir(), 'lbf-live-overview-sigcache-'));
+  const closedDay = today(new Date(Date.now() - 864e5));
+  const sigDir = join(bank, '.cache', 'guards', 'demo');
+  const closedPath = join(sigDir, `${closedDay}-s1.jsonl`);
+  try {
+    mkdirSync(sigDir, { recursive: true });
+    writeFileSync(
+      closedPath,
+      JSON.stringify({ ts: `${closedDay}T10:00:00.000Z`, guard: 'g-err', version: '1', kind: 'error', cli: 'claude', detail: 'boom' }) + '\n',
+    );
+    const now = Date.now();
+    const first = await readLiveOverview({ bank, win: 'today', now, orcaRefresh: false });
+    assert.equal(first.guardSignals.length, 1);
+    assert.equal(first.guardSignals[0].guard, 'g-err');
+
+    chmodSync(closedPath, 0o000);
+    const second = await readLiveOverview({ bank, win: 'today', now, orcaRefresh: false });
+    assert.deepEqual(second.guardSignals, first.guardSignals);
+  } finally {
+    chmodSync(closedPath, 0o600);
     rmSync(bank, { recursive: true, force: true });
   }
 });
