@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
@@ -144,5 +144,46 @@ test('agy-usage: reads uncheckpointed WAL rows while writer db stays open', asyn
     assert.ok(Math.abs(got[0].cost - 0.0015) < 1e-12);
   } finally {
     db.close();
+  }
+});
+
+test('agy-usage: a second call over an unchanged transcript serves the cached parse; a new mtime re-parses', async () => {
+  const dir = stageAgy({
+    rows: [{ id: 'm1', uris: [pathToFileURL('/Users/example/memo').href] }],
+    transcripts: { m1: [step('2026-11-10T10:00:00Z', { model: 'gemini-4-neon-high', input_tokens: 111, cache_read_tokens: 0, output_tokens: 1 })] },
+  });
+  const file = join(dir, 'brain', 'm1', '.system_generated', 'logs', 'transcript_full.jsonl');
+  const mtime = new Date(Date.parse('2026-11-10T10:00:00Z'));
+  utimesSync(file, mtime, mtime);
+  const first = await sessionUsage(dir);
+  assert.equal(first[0].tokens.in, 111);
+
+  const { size } = statSync(file);
+  const swapped = JSON.stringify(step('2026-11-10T10:00:00Z', { model: 'gemini-4-neon-high', input_tokens: 999, cache_read_tokens: 0, output_tokens: 1 })) + '\n';
+  assert.equal(Buffer.byteLength(swapped), size);
+  writeFileSync(file, swapped);
+  utimesSync(file, mtime, mtime);
+  assert.deepEqual(await sessionUsage(dir), first);
+
+  const later = new Date(mtime.getTime() + 5000);
+  utimesSync(file, later, later);
+  const third = await sessionUsage(dir);
+  assert.equal(third[0].tokens.in, 999);
+});
+
+test('agy-usage: a price table change changes cost without a transcript change', async () => {
+  const dir = stageAgy({
+    rows: [{ id: 'pr1', uris: [pathToFileURL('/Users/example/price').href] }],
+    transcripts: { pr1: [step('2026-11-10T10:00:00Z', { model: 'gemini-4-neon-high', input_tokens: 1000000, cache_read_tokens: 0, output_tokens: 0 })] },
+  });
+  const prev = process.env.BANK_AUDIT_AGY_PRICE_TABLE;
+  try {
+    process.env.BANK_AUDIT_AGY_PRICE_TABLE = JSON.stringify([{ pattern: 'gemini-4-*', input: 2, output: 10, cached: 0.1 }]);
+    assert.equal((await sessionUsage(dir))[0].cost, 2);
+    process.env.BANK_AUDIT_AGY_PRICE_TABLE = JSON.stringify([{ pattern: 'gemini-4-*', input: 3, output: 10, cached: 0.1 }]);
+    assert.equal((await sessionUsage(dir))[0].cost, 3);
+  } finally {
+    if (prev === undefined) delete process.env.BANK_AUDIT_AGY_PRICE_TABLE;
+    else process.env.BANK_AUDIT_AGY_PRICE_TABLE = prev;
   }
 });
