@@ -3798,6 +3798,16 @@ test('serve: GET /api/live-cost returns live per-session cost JSON for today and
     assert.equal(r7d.status, 200);
     const d7d = await r7d.json();
     assert.equal(d7d.win, '7d');
+
+    const r2w = await fetch(`${srv.base}/api/live-cost?win=2w`);
+    assert.equal(r2w.status, 200);
+    const d2w = await r2w.json();
+    assert.equal(d2w.win, '2w');
+
+    const r1m = await fetch(`${srv.base}/api/live-cost?win=1m`);
+    assert.equal(r1m.status, 200);
+    const d1m = await r1m.json();
+    assert.equal(d1m.win, '1m');
   } finally {
     srv.srv.kill();
   }

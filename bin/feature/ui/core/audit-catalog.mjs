@@ -26,19 +26,20 @@ function matchesIdleUnit(suffix, row, unit) {
 
 /**
  * @param {import('./audit-data.mjs').MeasureRow[]} results
- * @param {{ measureId: string, suffix?: string, agg: 'sum' | 'mean' | 'max', aggMode?: string, unit?: string }} def
+ * @param {{ measureId: string, suffix?: string, metricSuffix?: string, agg: 'sum' | 'mean' | 'max', aggMode?: string, unit?: string }} def
  * @param {'day' | 'week' | 'month'} per
  */
 export function extractMeasureSeries(results, def, per) {
+  const metricFilter = def.metricSuffix ? (/** @type {string} */ s) => s.endsWith(`.${def.metricSuffix}`) : undefined;
   if (def.aggMode === 'sum-suffix' && def.measureId === 'reviewer-findings-by-kind') {
     return aggregateSuffixSeries(results, def.measureId, { per, agg: 'sum', filter: (s) => !s.startsWith('cli.') });
   }
   if (def.aggMode === 'sum-suffix' && def.measureId === 'idle-time-and-cache-rewrite-by-role') {
     return aggregateSuffixSeries(results, def.measureId, { per, agg: 'sum', filter: (s, r) => matchesIdleUnit(s, r, def.unit) });
   }
-  if (def.aggMode === 'sum-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'sum' });
-  if (def.aggMode === 'mean-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'mean' });
-  if (def.aggMode === 'max-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'max' });
+  if (def.aggMode === 'sum-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'sum', filter: metricFilter });
+  if (def.aggMode === 'mean-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'mean', filter: metricFilter });
+  if (def.aggMode === 'max-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'max', filter: metricFilter });
   if (def.aggMode === 'stock-total') {
     const s = shapeRuleSkillStock(results, { per });
     const values = s.periods.map((_, i) => {
@@ -125,7 +126,7 @@ function renderBandMinisPanel(results, def, state, drawQueue) {
         id: vid,
         t: role,
         help: '',
-        draw: (w) => lineChart(w, { x: shaped.periods, run: shaped.run, h: 170, noEnd: true, f: (v) => F.n(Math.round(v)) + 'm', series }),
+        draw: (w) => lineChart(w, { x: shaped.periods, run: shaped.run, h: 170, noEnd: true, f: F.m, series }),
       });
     }
     return { role, vid, has: series.length > 0 && shaped.periods.length > 0, shaped, series };
@@ -275,6 +276,7 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
     const keys = [...ROLES, 'other'];
     const grouped = groupSeriesBySuffix(results, def.measureId, (s, r) => {
       if (def.filterMode === 'violations' && (s.startsWith('checked.') || r.unit !== 'violations')) return null;
+      if (def.metricSuffix && !s.endsWith(`.${def.metricSuffix}`)) return null;
       if (def.measureId === 'idle-time-and-cache-rewrite-by-role' && !matchesIdleUnit(s, r, def.unit)) return null;
       if (def.split === 'cli-role') {
         if (s.startsWith('coverage.') || s.startsWith('item.')) return null;

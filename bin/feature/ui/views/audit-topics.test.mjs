@@ -50,8 +50,8 @@ test('audit/workers, audit/cost, audit/rules, and audit/reliability screens rend
     assert.ok(wOut);
     assert.match(wOut.html, /p-a-sess/);
     assert.match(wOut.html, /p-a-unit/);
-    assert.match(wOut.html, /needs G7/);
-    assert.match(wOut.html, /needs collector/);
+    assert.doesNotMatch(wOut.html, /needs G7/);
+    assert.doesNotMatch(wOut.html, /needs collector/);
 
     state.topic = 'cost';
     const cOut = getScreen('audit', 'cost')?.({ state, drawQueue: [] });
