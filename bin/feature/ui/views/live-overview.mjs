@@ -192,7 +192,7 @@ function drawRiver(w, river, since, win) {
 function renderLiveOverview({ state, drawQueue }) {
   const queue = /** @type {PanelSpec[]} */ (drawQueue);
   const win = state.win || 'today';
-  const costWin = win === '7d' ? '7d' : 'today';
+  const costWin = win === '7d' || win === '2w' || win === '1m' ? win : 'today';
 
   if (liveOverviewState.win !== win && !liveOverviewState.loading && typeof ui.api === 'function') {
     liveOverviewState = { ...liveOverviewState, win, loading: true };
