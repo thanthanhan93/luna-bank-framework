@@ -4,6 +4,7 @@ import { writeFileSync, readFileSync, existsSync, symlinkSync, rmSync, realpathS
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { request } from 'node:http';
+import { gunzipSync } from 'node:zlib';
 import { once } from 'node:events';
 import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, spawnBank } from '../../testkit.mjs';
 import { today } from '../../infra/time.mjs';
@@ -4152,4 +4153,47 @@ test('ui: header #pj filters views, #l auto-collapses on dash/config, and #confi
   } finally {
     await dom.dispose();
   }
+});
+
+test('serve: gzip compresses compressible responses >= 1KB when accepted and leaves small or identity requests uncompressed', async () => {
+  const { bank, port } = useBank();
+  for (let i = 0; i < 80; i++) {
+    put(bank, `knowledge/p/note-${String(i).padStart(2, '0')}.md`, `---\nsummary: note ${i}\n---\nbody ${i}\n`);
+  }
+  /** @param {string} path @param {Record<string, string>} [headers] */
+  const rawGet = (path, headers = {}) => /** @type {Promise<{ status: number | undefined, headers: import('node:http').IncomingHttpHeaders, body: Buffer }>} */ (new Promise((ok, no) => {
+    request({ host: '127.0.0.1', port, path, headers }, r => {
+      /** @type {Buffer[]} */
+      const chunks = [];
+      r.on('data', chunk => chunks.push(chunk));
+      r.on('end', () => ok({ status: r.statusCode, headers: r.headers, body: Buffer.concat(chunks) }));
+      r.on('error', no);
+    }).on('error', no).end();
+  }));
+
+  const plainState = await rawGet('/api/state');
+  assert.equal(plainState.status, 200);
+  assert.ok(plainState.body.length >= 1024);
+  assert.equal(plainState.headers['content-encoding'], undefined);
+  assert.equal(plainState.headers['vary'], 'accept-encoding');
+  assert.equal(plainState.headers['x-frame-options'], 'DENY');
+
+  const gzipState = await rawGet('/api/state', { 'accept-encoding': 'gzip' });
+  assert.equal(gzipState.status, 200);
+  assert.equal(gzipState.headers['content-encoding'], 'gzip');
+  assert.equal(gzipState.headers['vary'], 'accept-encoding');
+  assert.equal(gzipState.headers['x-frame-options'], 'DENY');
+  assert.deepEqual(gunzipSync(gzipState.body), plainState.body);
+
+  const stamp = await rawGet('/api/stamp', { 'accept-encoding': 'gzip' });
+  assert.equal(stamp.status, 200);
+  assert.ok(stamp.body.length < 1024);
+  assert.equal(stamp.headers['content-encoding'], undefined);
+  assert.equal(stamp.headers['vary'], 'accept-encoding');
+
+  const mainJs = await rawGet('/ui/main.mjs', { 'accept-encoding': 'gzip' });
+  assert.equal(mainJs.status, 200);
+  assert.equal(mainJs.headers['content-encoding'], 'gzip');
+  assert.equal(mainJs.headers['vary'], 'accept-encoding');
+  assert.equal(gunzipSync(mainJs.body).toString('utf8'), MAIN_SRC());
 });
