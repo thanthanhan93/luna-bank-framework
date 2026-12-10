@@ -174,7 +174,7 @@ test('registryProblems: real repo is clean, accepts bare cells, and reports fixt
     '## Presets',
     '| preset | implementer | lead |',
     '| --- | --- | --- |',
-    '| cheap (default) | session | claude |',
+    '| cheap (default) | claude | claude |',
     '',
   ].join('\n'));
   const cleanText = [
@@ -512,33 +512,4 @@ test('registryProblems: flags plugin.json agents carrying an entry no Roles row 
   const probs = registryProblems(MINIMAL_MODELS, d);
   assert.equal(probs.length, 1, probs.join('\n'));
   assert.match(probs[0], /^\.claude-plugin\/plugin\.json: .*prompts\/agents\/ghost\.md/);
-});
-
-test('registryProblems: rejects a session cell in the lead column but accepts it for other roles', () => {
-  const dir = tmp();
-  put(dir, 'prompts/agents/implementer.md', '# implementer\n');
-  put(dir, 'prompts/pstack/bank.md', '# bank\n');
-  put(dir, 'prompts/protocol/dispatch.md', [
-    '## Roles',
-    '| role | file |',
-    '| --- | --- |',
-    '| implementer | prompts/agents/implementer.md |',
-    '## Presets',
-    '| preset | implementer | lead |',
-    '| --- | --- | --- |',
-    '| cheap (default) | session | session |',
-    '',
-  ].join('\n'));
-  const text = [
-    '## Models',
-    '| pstack role | claude | opencode | agy |',
-    '| --- | --- | --- | --- |',
-    '| feature | sonnet | jet-executor/glm-5p3-flash | gemini-4-hydrogen |',
-    '| session hook | on | on | on |',
-    EFFORT_SEC,
-    '',
-  ].join('\n');
-  const probs = registryProblems(text, dir);
-  assert.ok(probs.includes('prompts/protocol/dispatch.md: preset "cheap" role "lead" cannot be "session"'), probs.join('\n'));
-  assert.ok(!probs.some(p => p.includes('role "implementer"')), probs.join('\n'));
 });

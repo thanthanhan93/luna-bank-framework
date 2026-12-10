@@ -361,7 +361,7 @@ flowchart TD
     Role["Playbook step needs a role"]:::playbook --> U{"User named a CLI<br/>or model?"}
     U -->|"Yes"| PickU["Use user-named CLI / model"]:::mode
     U -->|"No"| M{"Multi-CLI run<br/>(/dispatcher, /lead, multi-CLI)?"}
-    M -->|"Yes & role in Presets"| Pre["Pick preset column<br/>(session = this session's CLI)"]:::mode
+    M -->|"Yes & role in Presets"| Pre["Pick preset column<br/>(same CLI as lead -> subagent)"]:::mode
     M -->|"No / no Presets column"| Cur["Use this session's CLI"]:::mode
     PickU --> R{"Target CLI ==<br/>session CLI?"}
     Pre --> R
@@ -377,10 +377,10 @@ flowchart TD
     `/lead <item-id>` (`prompts/commands/lead/SKILL.md`) creates `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>`, runs `bank backlog claim`, and invokes `poteto-mode`.
     For code work, `poteto-mode` delegates implementation to an implementer, even for a small item.
 
-=== "2. Dispatching `implementer`"
+=== "2. Dispatching `implementer` (subagent or Orca)"
 
-    Under the `cheap` preset, the `implementer` column is `session`: coding steps in `feature` or `bug-fix` run as an in-session subagent on the lead session's own CLI and model (the matching row of `prompts/pstack/models.md`).
-    Only when `Target CLI` routes the role to another CLI (user-named, the `cross-family` preset, or a write role on an `agy` session) does `/lead` create the run and call `orca orchestration worker-start` with `worker.md` and `prompts/agents/implementer.md`; if `worker-start` fails, it reports the blocker and stops without coding the unit itself.
+    Dispatch follows `Route` in `prompts/protocol/dispatch.md`: when the `implementer` CLI equals the lead session's CLI, coding steps in `feature` or `bug-fix` run as an in-session subagent (model from the matching row of `prompts/pstack/models.md`). Under `cheap` the `implementer` column is `agy`, so a claude lead starts an Orca worker.
+    When `Target CLI` is another CLI (user-named, the preset column, or a write role on an `agy` session), `/lead` creates the run and calls `orca orchestration worker-start` with `worker.md` and `prompts/agents/implementer.md`; if `worker-start` fails, it reports the blocker and stops without coding the unit itself.
 
 === "3. Review & escalation"
 
@@ -398,13 +398,13 @@ Per `prompts/commands/lead/SKILL.md`, `/lead` adds three things to `poteto-mode`
 
 | Playbook step | `poteto-mode` alone | Under `/lead` (`cheap` preset) |
 |---|---|---|
-| Code-writing (`feature`, `refactoring` vs `bug-fix`, `perf-issue`) | In-session subagent on current CLI's task row | In-session `implementer` subagent on the lead's own CLI (model from the `feature, refactoring`, `bug-fix`, or `perf-issue` row of `prompts/pstack/models.md`); another CLI means an Orca worker |
+| Code-writing (`feature`, `refactoring` vs `bug-fix`, `perf-issue`) | In-session subagent on current CLI's task row | In-session `implementer` subagent when its CLI is the lead's (model from the `feature, refactoring`, `bug-fix`, or `perf-issue` row of `prompts/pstack/models.md`); another CLI means an Orca worker |
 | Review | In-session independent subagent | Independent in-session `reviewer` subagent (model from the `reviewer` row of `prompts/pstack/models.md`) with `prompts/agents/reviewer.md` and SHA range; another CLI means an Orca worker |
 | 2 failed reviews → escalation | Repo-only rule; standalone `poteto-mode` uses `strongest judgment` only if user-named for the task or two `xhigh` runs of the same brief on the role model failed their check | Re-runs `implementer` using the `escalation` row of `prompts/pstack/models.md`: in-session on the same CLI, else an Orca worker |
 | `no-comments`, `/thermos` | In-session subagents | Always stays in-session lead (`prompts/pstack/orca.md`) |
-| `investigation` (code trace) | In-session subagent on current CLI | `researcher` (`prompts/agents/researcher.md`, `judgment and prose`) on the lead's own CLI under `cheap` |
+| `investigation` (code trace) | In-session subagent on current CLI | `researcher` (`prompts/agents/researcher.md`, `judgment and prose`): in-session subagent on the lead's CLI, else an Orca worker (`agy` under `cheap`) |
 | `arena` | In-session `arena` subagents | Runs on session's CLI via `arena` subagents (no `Presets` column in `dispatch.md`) |
-| Mechanical follow-ups (e.g. rerun checks) | Handled in-session or via subagent | Fresh `implementer` on the lead's own CLI; another CLI means a fresh Orca worker; never `orca orchestration send` on Claude dispatches |
+| Mechanical follow-ups (e.g. rerun checks) | Handled in-session or via subagent | Fresh `implementer`: in-session when its CLI is the lead's, else a fresh Orca worker; never `orca orchestration send` on Claude dispatches |
 | `opening-a-pr` / `shipping` | Commit, rebase (or merge under `bank.md`), open PR, land when approved | Lead merges `origin/<default-branch>` (no rebase), opens PR, logs session, sends `worker_done`; never merges |
 
 ### Repo roles vs pstack agents (`prompts/agents/`)

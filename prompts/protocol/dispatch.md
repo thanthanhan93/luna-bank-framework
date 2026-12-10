@@ -25,13 +25,13 @@ Registry: each framework role and the file that defines it.
 ## Presets
 
 A session picks one preset; default `cheap`.
-Cells name the CLI that runs the role; a `session` cell runs the role on this session's CLI as an in-session subagent (`Route` below).
+Cells name the CLI that runs the role.
 The `lead` column names the CLI that runs each item lead; the `lead` row of `prompts/pstack/models.md` `Models` holds its model.
 Soft guidance for `prompts/pstack/orca.md`, not enforced.
 
 | preset | lead | implementer | reviewer | thinker | researcher |
 | --- | --- | --- | --- | --- | --- |
-| cheap (default) | claude | session | session | session | session |
+| cheap (default) | claude | agy | agy | agy | agy |
 | cross-family | claude | opencode | agy | claude | agy |
 | claude-only | claude | claude | claude | claude | claude |
 
