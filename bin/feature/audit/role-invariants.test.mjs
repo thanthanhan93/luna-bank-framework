@@ -236,6 +236,48 @@ test('L6 fires on 4th implementer round after escalation BLOCK and ignores --ret
   assert.equal(out[0].evidence, 5);
 });
 
+/** @param {string} subagentType @param {string} prompt @param {number} [exit] */
+const agentCall = (subagentType, prompt, exit = 0) => ({ name: 'Agent', args: { subagent_type: subagentType, prompt, description: 'unit' }, exit, at: null });
+const editCall = { name: 'Edit', args: { file_path: '/repo/.worktrees/item/bin/a.mjs' }, exit: 0, at: null };
+
+test('L2 fires on a code edit after a failed implementer or reviewer subagent spawn and ignores other subagents', () => {
+  for (const type of ['implementer', 'luna-bank:reviewer']) {
+    const out = checkL2(mkSession([agentCall(type, 'do it', 1), editCall]));
+    assert.equal(out.length, 1, type);
+    assert.equal(out[0].evidence, 1);
+  }
+  assert.equal(checkL2(mkSession([agentCall('general-purpose', 'Read prompts/agents/implementer.md', 1), editCall])).length, 1);
+  assert.deepEqual(checkL2(mkSession([agentCall('implementer', 'do it', 0), editCall])), []);
+  assert.deepEqual(checkL2(mkSession([agentCall('luna-bank:researcher', 'look', 1), editCall])), []);
+  assert.deepEqual(checkL2(mkSession([agentCall('Explore', 'look', 1), editCall])), []);
+});
+
+test('L5 flags a reviewer subagent prompt without a sha range and accepts one with it', () => {
+  const range = 'Review 1a2b3c4..5d6e7f8 in the item worktree';
+  assert.deepEqual(checkL5(mkSession([agentCall('luna-bank:reviewer', range)])), []);
+  assert.deepEqual(checkL5(mkSession([agentCall('implementer', 'no range here')])), []);
+  const bare = checkL5(mkSession([agentCall('reviewer', 'Review main..HEAD')]));
+  assert.equal(bare.length, 1);
+  assert.equal(bare[0].invariant, 'L5');
+  const viaPrompt = checkL5(mkSession([agentCall('general-purpose', 'Read prompts/agents/reviewer.md and review the diff')]));
+  assert.equal(viaPrompt.length, 1);
+});
+
+test('L6 counts implementer subagent rounds with worker-start rounds after an escalation BLOCK', () => {
+  const impl = agentCall('luna-bank:implementer', 'brief');
+  const session = mkSession([
+    impl,
+    bashCall('orca orchestration worker-start --worktree current --spec "Read prompts/agents/implementer.md"'),
+    bashCall('orca orchestration ask --question "Escalation round returned blocking finding; unit blocked"'),
+    impl,
+    impl,
+  ]);
+  const out = checkL6(session);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].evidence, 4);
+  assert.deepEqual(checkL6(mkSession([agentCall('luna-bank:reviewer', 'x'), agentCall('luna-bank:reviewer', 'x'), agentCall('luna-bank:reviewer', 'x'), agentCall('luna-bank:reviewer', 'x')])), []);
+});
+
 test('L10 fires when backlog todo runs without --done or only after worker_done, and passes when --done is chained before it', () => {
   const after = mkSession([
     bashCall('orca orchestration send --type worker_done --body "done work/p/log/a.md"'),
