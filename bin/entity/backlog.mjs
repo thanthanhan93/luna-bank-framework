@@ -457,18 +457,44 @@ export function withItemLock(proj, id, fn, opts) {
 export function withKeyLock(proj, fn, opts) {
   return withBacklogLock(join(cacheRoot(opts?.bank ?? BANK), 'backlog', proj, '_key'), bdirRel(proj), fn, opts);
 }
-/** @param {string} proj @param {string} id @param {(content: string) => Record<string, any>} fn @param {{ failOpenSetup?: boolean, bank?: string, includeDone?: boolean }} [opts] @returns {Record<string, any>} */
-export function mutateItem(proj, id, fn, { failOpenSetup = false, bank = BANK, includeDone = false } = {}) {
+/** @param {string} path @param {(content: string) => Record<string, any>} fn @returns {Record<string, any>} */
+function mutateFile(path, fn) {
+  const content = readFileSync(path, 'utf8');
+  const res = fn(content);
+  if (!res.ok) return res;
+  if (res.content !== undefined && res.content !== content) writeAtomic(path, setFm(res.content, { touched: new Date().toISOString() }));
+  return res;
+}
+/** @param {string} proj @param {string} id @param {(content: string) => Record<string, any>} fn @param {{ failOpenSetup?: boolean, bank?: string }} [opts] @returns {Record<string, any>} */
+export function mutateItem(proj, id, fn, { failOpenSetup = false, bank = BANK } = {}) {
   return withItemLock(proj, id, () => {
     const path = itemPath(proj, id, bank);
-    const actualPath = !existsSync(path) && includeDone ? parentRecords(proj, bank).reverse().find(record => record.id === id)?.file || path : path;
-    if (!existsSync(actualPath)) return { ok: false, code: 2, error: `unknown item ${id}; run backlog list` };
-    const content = readFileSync(actualPath, 'utf8');
-    const res = fn(content);
-    if (!res.ok) return res;
-    if (res.content !== undefined && res.content !== content) writeAtomic(actualPath, setFm(res.content, { touched: new Date().toISOString() }));
-    return res;
+    if (!existsSync(path)) return { ok: false, code: 2, error: `unknown item ${id}; run backlog list` };
+    return mutateFile(path, fn);
   }, { failOpenSetup, bank });
+}
+/**
+ * Resolves a ref to one item file, open or done: an open id or key first, then a done item's key, then the latest done file of that id.
+ * @param {string} proj @param {string} ref @param {string} [bank] @returns {{ id: string, file: string, done: boolean } | null}
+ */
+export function resolveItemFile(proj, ref, bank = BANK) {
+  const open = resolveItemId(proj, ref, bank);
+  if (open) return { id: open, file: itemPath(proj, open, bank), done: false };
+  const raw = String(ref || '').trim(), dd = join(bdir(proj, bank), 'done');
+  const done = doneNames(dd).sort((a, b) => b[0].localeCompare(a[0]));
+  const byKey = ITEM_KEY_RE.test(raw) ? done.find(m => String(load(join(dd, m[0]))?.fm?.key || '').trim().toUpperCase() === raw.toUpperCase()) : undefined;
+  const hit = byKey || (okId(raw) ? done.find(m => m[1] === raw) : undefined);
+  return hit ? { id: hit[1], file: join(dd, hit[0]), done: true } : null;
+}
+/** Mutates the exact open or done file a ref names, re-resolved under the item lock so a concurrent close cannot redirect the write. @param {string} proj @param {string} ref @param {(content: string) => Record<string, any>} fn @param {{ bank?: string }} [opts] @returns {Record<string, any>} */
+export function mutateItemRef(proj, ref, fn, { bank = BANK } = {}) {
+  const unknown = { ok: false, code: 2, error: `unknown item ${ref}; run backlog list` };
+  const first = resolveItemFile(proj, ref, bank);
+  if (!first) return unknown;
+  return withItemLock(proj, first.id, () => {
+    const now = resolveItemFile(proj, ref, bank);
+    return now?.id === first.id ? mutateFile(now.file, fn) : unknown;
+  }, { bank });
 }
 /** @param {string} proj @param {string} id @param {{ date?: string | Date, evidence?: string, branch?: string, checkOwner?: ((owner: string) => string | null | undefined) | null, force?: boolean, failOpenLockSetup?: boolean }} [opts] */
 export function closeItem(proj, id, { date, evidence, branch = '', checkOwner = null, force = false, failOpenLockSetup = false } = {}) {
@@ -532,32 +558,52 @@ export function parentRecords(proj, bank = BANK) {
   });
 }
 
-/** @param {string} proj @param {string | null} [target] @param {string} [bank] */
-export function assignParentColors(proj, target = null, bank = BANK) {
+/**
+ * Plans missing parent colors in one project without writing. An active group is an open parent or one with open children.
+ * Errors: active groups sharing a color (only those involving target when set), a missing parent, an exhausted palette.
+ * @param {string} proj @param {string | null} [target] plan and check only this parent @param {string} [bank]
+ * @returns {{ assignments: { id: string, file: string, color: string }[], errors: string[] }}
+ */
+export function planParentColors(proj, target = null, bank = BANK) {
   const records = parentRecords(proj, bank), byId = new Map(records.map(record => [record.id, record]));
   const parentIds = new Set(records.map(r => r.parent).filter(r => r !== null));
-  const openParents = new Set(records.filter(r => !r.done).map(r => r.parent).filter(r => r !== null));
-  for (const id of parentIds) if (byId.get(id)?.done === false) openParents.add(id);
-  if (target) openParents.add(target);
-  const parents = target ? [target] : [...parentIds].sort((a, b) => Number(openParents.has(b)) - Number(openParents.has(a)) || a.localeCompare(b));
-  const used = new Set([...openParents].map(id => byId.get(id)?.color).filter(Boolean));
+  const active = new Set(records.filter(r => !r.done).map(r => r.parent).filter(r => r !== null));
+  for (const id of parentIds) if (byId.get(id)?.done === false) active.add(id);
+  if (target) active.add(target);
+  /** @type {Map<string, string[]>} */
+  const byColor = new Map();
+  for (const id of [...active].sort()) {
+    const color = byId.get(id)?.color;
+    if (color) byColor.set(color, [...byColor.get(color) || [], id]);
+  }
+  const errors = [...byColor].filter(([, ids]) => ids.length > 1 && (!target || ids.includes(target)))
+    .map(([color, ids]) => `parent color conflict in ${proj}: ${color} is used by active groups ${ids.join(', ')}; keep it on one and clear color: on the others, then rerun`);
+  const parents = target ? [target] : [...parentIds].sort((a, b) => Number(active.has(b)) - Number(active.has(a)) || a.localeCompare(b));
+  const used = new Set(byColor.keys());
   const assignments = [];
   for (const id of parents) {
     const parent = byId.get(id);
-    if (!parent) throw new Error(`parent ${id} not found in ${proj}`);
-    if (parent.color) {
-      if (target && [...openParents].some(other => other !== id && byId.get(other)?.color === parent.color)) throw new Error(`parent color conflict for ${id} in ${proj}`);
-      continue;
-    }
-    const color = openParents.has(id) ? COLORS.find(c => !used.has(c)) : COLORS[0];
-    if (!color) throw new Error(`parent color palette exhausted in ${proj}`);
-    assignments.push({ ...parent, color });
-    if (openParents.has(id)) used.add(color);
+    if (!parent) { errors.push(`parent ${id} not found in ${proj}`); continue; }
+    if (parent.color) continue;
+    const color = active.has(id) ? COLORS.find(c => !used.has(c)) : COLORS[0];
+    if (!color) { errors.push(`parent color palette exhausted in ${proj}`); break; }
+    assignments.push({ id, file: parent.file, color });
+    if (active.has(id)) used.add(color);
   }
+  return { assignments, errors };
+}
+/** Writes planned colors; a parent colored since planning keeps its color. @param {string} proj @param {{ id: string, file: string, color: string }[]} assignments @param {string} [bank] */
+export function writeParentColors(proj, assignments, bank = BANK) {
   for (const assignment of assignments) withItemLock(proj, assignment.id, () => {
     const raw = readFileSync(assignment.file, 'utf8');
     if (!colorOf(parse(raw).fm)) writeAtomic(assignment.file, setFm(raw, { color: assignment.color }));
   }, { bank });
+}
+/** @param {string} proj @param {string | null} [target] @param {string} [bank] */
+export function assignParentColors(proj, target = null, bank = BANK) {
+  const { assignments, errors } = planParentColors(proj, target, bank);
+  if (errors.length) throw new Error(errors.join('; '));
+  writeParentColors(proj, assignments, bank);
   return assignments;
 }
 

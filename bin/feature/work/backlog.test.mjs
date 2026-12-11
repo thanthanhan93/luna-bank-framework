@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync, unlinkSync, realpathSync, mkdirSync, writeFileSync, chmodSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, g, mkrepo, BASE, runEnv, spawnBank } from '../../testkit.mjs';
 import { today as localToday } from '../../infra/time.mjs';
 const SHARED_BANK = tmp('bl-bank-');
@@ -94,6 +94,56 @@ test('migration assigns closed groups when the open palette is full', async () =
   assert.match(readFileSync(join(bank, 'work', proj, 'backlog/done/closed-2026-01-01.md'), 'utf8'), /^color: /m);
 });
 
+const snapshot = (/** @type {string} */ root) => {
+  /** @type {Record<string, string>} */
+  const out = {};
+  const walk = (/** @type {string} */ d) => { for (const e of readdirSync(d, { withFileTypes: true })) e.isDirectory() ? walk(join(d, e.name)) : (out[join(d, e.name).slice(root.length)] = readFileSync(join(d, e.name), 'utf8')); };
+  walk(root);
+  return out;
+};
+const migrate = (/** @type {string} */ repo, /** @type {string} */ bank) => spawnSync(process.execPath, [SCRIPT, 'backlog', 'migrate-colors'], { cwd: repo, env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+
+test('migration rejects colliding colors of active parent groups, names them, and writes nothing in any project', async () => {
+  const repo = mkrepo('blmigconflict'), bank = tmp('migration-conflict-');
+  put(bank, 'work/aaa-clean/backlog/parent.md', '# Uncolored parent\n');
+  put(bank, 'work/aaa-clean/backlog/child.md', '# Child\nParent: parent\n');
+  put(bank, 'work/bbb-clash/backlog/one.md', '---\ncolor: teal\n---\n# One\n');
+  put(bank, 'work/bbb-clash/backlog/one-child.md', '# Child\nParent: one\n');
+  put(bank, 'work/bbb-clash/backlog/done/two-2026-01-01.md', '---\ncolor: teal\n---\n# Two\n');
+  put(bank, 'work/bbb-clash/backlog/two-child.md', '# Child\nParent: two\n');
+  put(bank, 'work/bbb-clash/backlog/fresh.md', '# Uncolored parent\n');
+  put(bank, 'work/bbb-clash/backlog/fresh-child.md', '# Child\nParent: fresh\n');
+  const before = snapshot(join(bank, 'work'));
+  const result = migrate(repo, bank);
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /bbb-clash.*teal.*\bone\b.*\btwo\b/);
+  assert.deepEqual(snapshot(join(bank, 'work')), before);
+});
+
+test('migration stopped by a later project error writes nothing in earlier projects', async () => {
+  const repo = mkrepo('blmigpartial'), bank = tmp('migration-partial-');
+  put(bank, 'work/aaa-clean/backlog/parent.md', '# Uncolored parent\n');
+  put(bank, 'work/aaa-clean/backlog/child.md', '# Child\nParent: parent\n');
+  put(bank, 'work/zzz-broken/backlog/orphan.md', '# Child\nParent: missing\n');
+  const before = snapshot(join(bank, 'work'));
+  const result = migrate(repo, bank);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /zzz-broken/);
+  assert.match(result.stderr, /\bmissing\b/);
+  assert.deepEqual(snapshot(join(bank, 'work')), before);
+});
+
+test('migration lets closed groups share a color', async () => {
+  const repo = mkrepo('blmigclosed'), bank = tmp('migration-closed-'), proj = 'blmigclosed';
+  for (const id of ['one', 'two']) {
+    put(bank, `work/${proj}/backlog/done/${id}-2026-01-01.md`, '---\ncolor: teal\n---\n# Closed\n');
+    put(bank, `work/${proj}/backlog/done/${id}-child-2026-01-01.md`, `# Child\nParent: ${id}\n`);
+  }
+  const result = migrate(repo, bank);
+  assert.equal(result.status, 0, result.stderr);
+});
+
 test('adding a child rejects reopening a closed group with a conflicting permanent color', async () => {
   const repo = mkrepo('blclash'), proj = 'blclash';
   setPrefix(SHARED_BANK, proj, 'BX');
@@ -130,6 +180,33 @@ test('tags can be added and removed on done items by key', async () => {
   assert.match(readFileSync(file, 'utf8'), /^tags: review$/m);
   assert.equal((await bl(repo, 'tag', 'rm', 'item', 'review', '--project', proj)).status, 0);
   assert.doesNotMatch(readFileSync(file, 'utf8'), /^tags:/m);
+});
+
+test('tagging by key changes only the matched archived item when an open item and other archives share its id', async () => {
+  const repo = mkrepo('bltagident'), proj = 'bltagident', dir = join(SHARED_BANK, 'work', proj, 'backlog');
+  put(SHARED_BANK, `work/${proj}/backlog/item.md`, '---\nkey: BI-3\n---\n# Open item\n');
+  put(SHARED_BANK, `work/${proj}/backlog/done/item-2026-01-01.md`, '---\nkey: BI-1\n---\n# First archive\n');
+  put(SHARED_BANK, `work/${proj}/backlog/done/item-2026-02-01.md`, '---\nkey: BI-2\n---\n# Second archive\n');
+  const files = ['item.md', 'done/item-2026-01-01.md', 'done/item-2026-02-01.md'];
+  const tagsByFile = () => Object.fromEntries(files.map(f => [f, readFileSync(join(dir, f), 'utf8').match(/^tags: (.*)$/m)?.[1] || '']));
+  assert.equal((await bl(repo, 'tag', 'add', 'BI-1', 'first', '--project', proj)).status, 0);
+  assert.deepEqual(tagsByFile(), { 'item.md': '', 'done/item-2026-01-01.md': 'first', 'done/item-2026-02-01.md': '' });
+  assert.equal((await bl(repo, 'tag', 'add', 'bi-2', 'second', '--project', proj)).status, 0);
+  assert.equal((await bl(repo, 'tag', 'add', 'item', 'open', '--project', proj)).status, 0);
+  assert.deepEqual(tagsByFile(), { 'item.md': 'open', 'done/item-2026-01-01.md': 'first', 'done/item-2026-02-01.md': 'second' });
+  assert.equal((await bl(repo, 'tag', 'rm', 'BI-1', 'first', '--project', proj)).status, 0);
+  assert.deepEqual(tagsByFile(), { 'item.md': 'open', 'done/item-2026-01-01.md': '', 'done/item-2026-02-01.md': 'second' });
+});
+
+test('tagging by id with several archives and no open item changes only the latest archive', async () => {
+  const repo = mkrepo('bltaglatest'), proj = 'bltaglatest', dir = join(SHARED_BANK, 'work', proj, 'backlog', 'done');
+  put(SHARED_BANK, `work/${proj}/backlog/done/item-2026-01-01.md`, '# Old\n');
+  put(SHARED_BANK, `work/${proj}/backlog/done/item-2026-03-01.md`, '# Latest\n');
+  put(SHARED_BANK, `work/${proj}/backlog/done/item-x-2026-04-01.md`, '# Other id\n');
+  assert.equal((await bl(repo, 'tag', 'add', 'item', 'late', '--project', proj)).status, 0);
+  assert.equal(readFileSync(join(dir, 'item-2026-01-01.md'), 'utf8'), '# Old\n');
+  assert.equal(readFileSync(join(dir, 'item-x-2026-04-01.md'), 'utf8'), '# Other id\n');
+  assert.match(readFileSync(join(dir, 'item-2026-03-01.md'), 'utf8'), /^tags: late$/m);
 });
 
 test('tags require explicit valid slugs and preserve unrelated fields', async () => {
