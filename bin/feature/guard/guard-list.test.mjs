@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { mkbank, tmp, putGuard, putSignals, run } from '../../testkit.mjs';
 import { readGuards } from '../../entity/guard.mjs';
 import { readSignals, signalDir } from '../../entity/guard-signal.mjs';
-import { listLines, main } from './guard-list.mjs';
+import { listLines, main, rowsOf } from './guard-list.mjs';
 import { main as showMain } from './guard-show.mjs';
 
 const NOW = new Date('2026-11-02T10:00:00Z');
@@ -193,4 +193,25 @@ test('list --json: a fire with result unchanged reports unchanged: 1', async () 
   assert.equal(json.code, 0);
   const [row] = JSON.parse(json.out);
   assert.equal(row.unchanged, 1);
+});
+
+test('rowsOf: counts each guard from its own records, ignoring records without a guard name', () => {
+  const guards = [
+    { id: 'g-b', scope: 'global', fm: { effect: 'inject' }, body: '' },
+    { id: 'g-a', scope: 'global', fm: { effect: 'block' }, body: '' },
+    { id: 'g-idle', scope: 'proj', fm: {}, body: '' },
+  ];
+  const recs = [
+    { ts: '2026-11-02T10:00:00Z', guard: 'g-a', version: '1', kind: 'run' },
+    { ts: '2026-11-02T10:00:01Z', guard: 'g-a', version: '1', kind: 'fire', result: 'changed' },
+    { ts: '2026-11-02T10:00:02Z', guard: 'g-b', version: '1', kind: 'error' },
+    { ts: '2026-11-02T10:00:03Z', guard: '-', version: '1', kind: 'latency' },
+    { ts: '2026-11-02T10:00:04Z', version: '1', kind: 'run' },
+  ];
+  const rows = rowsOf(/** @type {any} */ (guards), /** @type {any} */ (recs));
+  assert.deepEqual(rows.map(r => [r.id, r.runs, r.fires, r.errors, r.changed, r.last]), [
+    ['g-a', 1, 1, 0, 1, '2026-11-02'],
+    ['g-b', 0, 0, 1, 0, '-'],
+    ['g-idle', 0, 0, 0, 0, '-'],
+  ]);
 });

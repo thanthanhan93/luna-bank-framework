@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { tmp } from '../../testkit.mjs';
-import { normalizeRecords, normalizeSession, parseBashArgv } from './role-normalize.mjs';
+import { normalizeRecords, normalizeSession, normalizeSessionCached, parseBashArgv } from './role-normalize.mjs';
 
 const FIX_DIR = new URL('./fixtures/role-invariants/', import.meta.url);
 /** @param {string} name */
@@ -32,6 +32,7 @@ function stageOpencodeDb(sid, { messages, parts }) {
       seq INTEGER NOT NULL,
       type TEXT NOT NULL,
       time_created INTEGER NOT NULL,
+      time_updated INTEGER NOT NULL DEFAULT 0,
       data TEXT NOT NULL
     );
     CREATE TABLE session_part (
@@ -210,4 +211,74 @@ test('normalizeRecords attaches preceding assistantPrompt to ownerTurns when pre
     { text: 'trừ 814', at: '2026-12-02T00:00:00Z' },
     { text: 'đồng ý', at: '2026-12-02T00:00:02Z', assistantPrompt: 'LBF-37 → có PR: #814' },
   ]);
+});
+
+test('normalizeSessionCached: reuses a claude session until its transcript changes, keeps role and session id in the key', () => {
+  const dir = tmp('norm-cache-');
+  const trPath = join(dir, 'cached.jsonl');
+  const stamp = new Date('2026-12-07T08:00:00Z');
+  const turn = (/** @type {string} */ text) => JSON.stringify({ type: 'user', timestamp: '2026-12-07T08:00:00Z', message: { content: text } }) + '\n';
+  const entry = { cli: 'claude', role: 'lead', sessionId: 'sid-cache-1', transcriptPath: trPath };
+  writeFileSync(trPath, turn('first'));
+  utimesSync(trPath, stamp, stamp);
+
+  assert.deepEqual(normalizeSessionCached(entry)?.ownerTurns.map(t => t.text), ['first']);
+  writeFileSync(trPath, turn('other'));
+  utimesSync(trPath, stamp, stamp);
+  assert.deepEqual(normalizeSessionCached(entry)?.ownerTurns.map(t => t.text), ['first'], 'same size and mtime is served from the cache');
+  assert.deepEqual(normalizeSessionCached({ ...entry, role: 'dispatcher' })?.ownerTurns.map(t => t.text), ['other']);
+  assert.equal(normalizeSessionCached({ ...entry, role: 'dispatcher' })?.role, 'dispatcher');
+
+  appendFileSync(trPath, turn('second'));
+  assert.deepEqual(normalizeSessionCached(entry)?.ownerTurns.map(t => t.text), ['other', 'second']);
+  assert.equal(normalizeSessionCached({ cli: 'claude', role: 'lead', sessionId: 'x', transcriptPath: null }), null);
+});
+
+test('normalizeSessionCached: an opencode session is reused until its own rows change, not on another session\'s write', () => {
+  const fix = readFix('L10-pass.json');
+  const sid = fix._provenance.sessionId;
+  const dbPath = stageOpencodeDb(sid, fix.records);
+  const entry = { cli: 'opencode', role: 'lead', sessionId: sid, transcriptPath: dbPath };
+  const first = normalizeSessionCached(entry);
+  assert.ok(first);
+  assert.equal(normalizeSessionCached(entry), first, 'unchanged rows are served from the cache');
+  const db = new DatabaseSync(dbPath);
+  db.prepare("INSERT INTO session_message (id, session_id, seq, type, time_created, time_updated, data) VALUES ('other-m', 'other', 1, 'user', 1, 1, '{}')").run();
+  assert.equal(normalizeSessionCached(entry), first, 'another session\'s row keeps the hit');
+  db.prepare("INSERT INTO session_message (id, session_id, seq, type, time_created, time_updated, data) VALUES ('new-m', ?, 99, 'user', 9, 9, ?)").run(sid, JSON.stringify({ text: 'late owner turn' }));
+  db.close();
+  const second = normalizeSessionCached(entry);
+  assert.notEqual(second, first);
+  assert.equal(second?.ownerTurns.length, (first?.ownerTurns.length ?? 0) + 1);
+  const db3 = new DatabaseSync(dbPath);
+  db3.prepare("INSERT INTO session_part (message_id, session_id, ordinal, type, call_id, time_created, time_updated, data) VALUES ('msg_24d1db903001QAA6anmEWxkdlF', ?, 5, 'tool', 'call-x', 9, 9, ?)").run(sid, JSON.stringify({ type: 'tool', id: 'call-x', name: 'shell', state: { status: 'completed', input: { command: 'echo hi' }, content: [], metadata: { exit: 0 } }, time: { created: 9 } }));
+  db3.close();
+  const third = normalizeSessionCached(entry);
+  assert.notEqual(third, second, 'a session_part row update invalidates the cache');
+  assert.equal(third?.toolCalls.length, (second?.toolCalls.length ?? 0) + 1);
+});
+
+test('normalizeSessionCached: an empty opencode version probe stays uncached and never serves a stale value', () => {
+  const fix = readFix('L10-pass.json');
+  const sid = fix._provenance.sessionId;
+  const dbPath = join(tmp('norm-oc-stale-'), 'opencode.db');
+  const db = new DatabaseSync(dbPath);
+  db.exec(`
+    CREATE TABLE session_v2 (id TEXT PRIMARY KEY);
+    CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, seq INTEGER NOT NULL, type TEXT NOT NULL, time_created INTEGER NOT NULL, data TEXT NOT NULL);
+  `);
+  db.prepare('INSERT INTO session_v2 (id) VALUES (?)').run(sid);
+  const ins = db.prepare('INSERT INTO session_message (id, session_id, seq, type, time_created, data) VALUES (?, ?, ?, ?, ?, ?)');
+  ins.run('m1', sid, 1, 'user', 1, JSON.stringify({ text: 'first' }));
+  db.close();
+  const entry = { cli: 'opencode', role: 'lead', sessionId: sid, transcriptPath: dbPath };
+  const first = normalizeSessionCached(entry);
+  assert.ok(first);
+  assert.deepEqual(first.ownerTurns.map(t => t.text), ['first']);
+  const db2 = new DatabaseSync(dbPath);
+  db2.prepare('INSERT INTO session_message (id, session_id, seq, type, time_created, data) VALUES (?, ?, 2, ?, 2, ?)').run('m2', sid, 'user', JSON.stringify({ text: 'second' }));
+  db2.close();
+  const after = normalizeSessionCached(entry);
+  assert.notEqual(after, first);
+  assert.deepEqual(after?.ownerTurns.map(t => t.text), ['first', 'second'], 'a session_message table without time_updated fails the version probe, so the stale cached value must not be served');
 });

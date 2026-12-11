@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { signalDir } from '../../entity/guard-signal.mjs';
 import { tmp } from '../../testkit.mjs';
@@ -47,4 +47,24 @@ test('hookLatencyLive today starts at local midnight, not a rolling 24h', () => 
   writeFileSync(join(dir, 'sig.jsonl'), [rec(at(9), 10), rec(at(10), 30), rec(yesterdayLate, 5000)].join('\n') + '\n');
   const res = hookLatencyLive({ bank, win: 'today', now: noon.getTime(), root: tmp() });
   assert.deepEqual(res.rows, [{ cli: 'opencode', event: 'PostToolUse', p50: 20, p95: 30, n: 2 }]);
+});
+
+test('hookLatencyLive reuses a transcript\'s samples until the file changes', () => {
+  const bank = tmp();
+  const root = tmp();
+  mkdirSync(join(root, 'proj'), { recursive: true });
+  const file = join(root, 'proj', 'memo.jsonl');
+  const line = (/** @type {number} */ ms) => JSON.stringify({ type: 'attachment', timestamp: '2026-12-07T08:00:00.000Z', attachment: { type: 'hook_success', hookEvent: 'Stop', command: 'node bin/bank.mjs context', durationMs: ms } }) + '\n';
+  const stamp = new Date('2026-12-07T08:00:00Z');
+  writeFileSync(file, line(100));
+  utimesSync(file, stamp, stamp);
+  const p50 = () => hookLatencyLive({ bank, win: 'today', now: NOW, root }).rows.find(r => r.event === 'Stop');
+
+  assert.deepEqual(p50(), { cli: 'claude', event: 'Stop', p50: 100, p95: 100, n: 1 });
+  writeFileSync(file, line(900));
+  utimesSync(file, stamp, stamp);
+  assert.equal(p50()?.p50, 100, 'same size and mtime is served from the cache');
+
+  appendFileSync(file, line(300));
+  assert.deepEqual(p50(), { cli: 'claude', event: 'Stop', p50: 600, p95: 900, n: 2 });
 });

@@ -28,6 +28,23 @@ export function cachedOf(tokens) {
   try { return Number(JSON.parse(tokens || '{}').cached_tokens) || 0; } catch { return 0; }
 }
 
+/** @type {WeakMap<object[], { count: number, byOut: Map<unknown, any[]> }>} */
+const rowsByOut = new WeakMap();
+
+/** @param {any[]} rows */
+function indexByOut(rows) {
+  const hit = rowsByOut.get(rows);
+  if (hit && hit.count === rows.length) return hit.byOut;
+  const byOut = new Map();
+  for (const r of rows) {
+    const list = byOut.get(r.out);
+    if (list) list.push(r);
+    else byOut.set(r.out, [r]);
+  }
+  rowsByOut.set(rows, { count: rows.length, byOut });
+  return byOut;
+}
+
 export function join9(calls, rows) {
   const res = { cost: 0, served: {}, matched: 0, unmatched: 0, prompt: 0, cached: 0, cacheHit: null };
   if (!rows) { res.unmatched = calls.length; return res; }
@@ -35,8 +52,8 @@ export function join9(calls, rows) {
   for (const c of calls) {
     const t = Date.parse(c.ts), out = c.usage.output_tokens || 0;
     let best = null;
-    for (const r of rows) {
-      if (r.used || r.out !== out) continue;
+    for (const r of indexByOut(rows).get(out) ?? []) {
+      if (r.used) continue;
       const d = Math.abs(r.t - t);
       if (d <= joinMs && (!best || d < best.d)) best = { r, d };
     }

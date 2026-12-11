@@ -74,7 +74,7 @@ export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() 
 
 /** @typedef {{ ts: string, guard: string, version: string, kind: string, cli?: string, event?: string, effect?: string, result?: string, agent_id?: string, detail?: string, ms?: number, project?: string, file?: string }} SignalRecord */
 /** @type {Map<string, { mtimeMs: number, size: number, records: SignalRecord[], bad: number }>} */
-const closedCache = new Map();
+const parsedCache = new Map();
 
 /**
  * @param {string} filePath
@@ -99,13 +99,21 @@ function parseSignalFile(filePath, kindList, kindSet) {
   return { records, bad };
 }
 
+/** @type {Map<string, { fingerprint: string, records: SignalRecord[] }>} */
+const resultCache = new Map();
+
 /** @param {string} [bank] @param {{ withProject?: boolean, withFile?: boolean, kinds?: string[], sinceDate?: string, warn?: (m: string) => void }} [opts] */
 export function readSignals(bank = BANK, { withProject = false, withFile = false, kinds, sinceDate, warn = m => console.error(`bank: ${m}`) } = {}) {
-  const out = /** @type {SignalRecord[]} */ ([]);
   const kindList = Array.isArray(kinds) ? kinds : null;
   const kindSet = kindList ? new Set(kindList) : null;
   const kindKey = kindSet ? [...kindSet].sort().join(',') : '*';
   const todayDate = today();
+  const nowMs = Date.now();
+  const settleMs = cfg('serve.signal_settle_ms');
+  /** @type {Array<{ records: SignalRecord[], project: string, stem: string }>} */
+  const parts = [];
+  const fingerprint = /** @type {string[]} */ ([]);
+  let stable = true;
   /** @param {string} dir @param {string} project */
   const scan = (dir, project) => {
     let files; try { files = readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort(); } catch { return; }
@@ -115,29 +123,42 @@ export function readSignals(bank = BANK, { withProject = false, withFile = false
       if (sinceDate && dated && date < sinceDate) continue;
       const filePath = join(dir, f);
       let parsed;
-      if (dated && date < todayDate) {
-        let st; try { st = statSync(filePath); } catch { continue; }
+      let st;
+      if (dated) {
+        try { st = statSync(filePath); } catch { continue; }
         if (!st.isFile()) continue;
+      }
+      if (st && (date < todayDate || nowMs - st.mtimeMs > settleMs)) {
         const cacheKey = `${filePath}\0${kindKey}`;
-        const cached = closedCache.get(cacheKey);
+        const cached = parsedCache.get(cacheKey);
         if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
           parsed = cached;
         } else {
           parsed = parseSignalFile(filePath, kindList, kindSet);
           if (!parsed) continue;
-          closedCache.set(cacheKey, { mtimeMs: st.mtimeMs, size: st.size, records: parsed.records, bad: parsed.bad });
+          parsedCache.set(cacheKey, { mtimeMs: st.mtimeMs, size: st.size, records: parsed.records, bad: parsed.bad });
         }
+        fingerprint.push(`${filePath}:${st.mtimeMs}:${st.size}`);
       } else {
         parsed = parseSignalFile(filePath, kindList, kindSet);
         if (!parsed) continue;
+        stable = false;
       }
-      const stem = f.slice(0, -6);
-      for (const obj of parsed.records) {
-        out.push({ ...obj, ...(withProject && { project }), ...(withFile && { file: stem }) });
-      }
+      parts.push({ records: parsed.records, project, stem: f.slice(0, -6) });
       if (parsed.bad) warn(`guard signals: ${filePath}: ${parsed.bad} malformed line(s) skipped`);
     }
   };
   for (const p of dirs(join(cacheRoot(bank), 'guards')).sort()) scan(join(cacheRoot(bank), 'guards', p), p);
-  return out.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
+  const resultKey = `${bank}\0${kindKey}\0${sinceDate ?? ''}`;
+  const shared = stable && !withProject && !withFile;
+  const joined = shared ? fingerprint.join('\n') : '';
+  const hit = resultCache.get(resultKey);
+  if (shared && hit && hit.fingerprint === joined) return hit.records.slice();
+  const out = /** @type {SignalRecord[]} */ ([]);
+  for (const { records, project, stem } of parts) {
+    for (const obj of records) out.push(withProject || withFile ? { ...obj, ...(withProject && { project }), ...(withFile && { file: stem }) } : obj);
+  }
+  out.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
+  if (shared) resultCache.set(resultKey, { fingerprint: joined, records: out });
+  return shared ? out.slice() : out;
 }

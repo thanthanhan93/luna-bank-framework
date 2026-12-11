@@ -27,7 +27,17 @@ function rowOf(g, recs) {
 }
 
 /** @param {Guard[]} guards @param {Signals} recs */
-export const rowsOf = (guards, recs) => [...guards].sort((a, b) => cmp(a.scope, b.scope) || cmp(a.id, b.id)).map(g => rowOf(g, recs));
+export function rowsOf(guards, recs) {
+  /** @type {Map<string, Signals>} */
+  const byGuard = new Map();
+  for (const r of recs) {
+    if (!r || typeof r.guard !== 'string') continue;
+    const list = byGuard.get(r.guard);
+    if (list) list.push(r);
+    else byGuard.set(r.guard, [r]);
+  }
+  return [...guards].sort((a, b) => cmp(a.scope, b.scope) || cmp(a.id, b.id)).map(g => rowOf(g, byGuard.get(g.id) ?? []));
+}
 
 /** @param {Guard[]} guards @param {Signals} recs */
 export function listLines(guards, recs) {

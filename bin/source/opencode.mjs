@@ -70,6 +70,35 @@ function opencodeRecords(sid) {
   return out;
 }
 
+/** @type {{ db: string, h: any, timer: NodeJS.Timeout } | null} */
+let probe = null;
+
+/**
+ * Cheap change marker for one session in `opencode.db`: row counts and newest `time_updated` of its messages and parts; '' when the database or session is unreadable.
+ * A shared read handle serves calls made within `serve.opencode_probe_idle_ms` of each other, then closes.
+ *
+ * @param {string} sid
+ * @param {string} [db]
+ */
+export function sessionVersion(sid, db = opencodeDbPath()) {
+  if (!sid || !db || !existsSync(db)) return '';
+  try {
+    if (probe && probe.db !== db) { clearTimeout(probe.timer); try { probe.h.close(); } catch {} probe = null; }
+    if (!probe) probe = { db, h: new (process.getBuiltinModule('node:sqlite').DatabaseSync)(db, { readOnly: true }), timer: /** @type {any} */ (null) };
+    clearTimeout(probe.timer);
+    const cur = probe;
+    cur.timer = setTimeout(() => { try { cur.h.close(); } catch {} if (probe === cur) probe = null; }, cfg('serve.opencode_probe_idle_ms'));
+    cur.timer.unref();
+    const m = cur.h.prepare('SELECT count(*) c, max(time_updated) u FROM session_message WHERE session_id = ?').get(sid);
+    let p = { c: 0, u: 0 };
+    try { p = cur.h.prepare('SELECT count(*) c, max(time_updated) u FROM session_part WHERE session_id = ?').get(sid); } catch {}
+    return `${m.c}:${m.u}:${p.c}:${p.u}`;
+  } catch {
+    if (probe) { clearTimeout(probe.timer); try { probe.h.close(); } catch {} probe = null; }
+    return '';
+  }
+}
+
 /**
  * Read one OpenCode session directly from `opencode.db` (`session_message` + `session_part`).
  *

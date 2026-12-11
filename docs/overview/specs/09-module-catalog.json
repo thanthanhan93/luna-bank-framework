@@ -5603,12 +5603,31 @@
       ]
     },
     {
+      "id": "bin_infra_stamp_mjs",
+      "type": "security",
+      "label": "stamp.mjs",
+      "sublabel": "Infra: stat stamp, one string that…",
+      "pos": [
+        266,
+        3290
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/infra/stamp.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_infra_time_mjs",
       "type": "security",
       "label": "time.mjs",
-      "sublabel": "Local date formatting helpers",
+      "sublabel": "Local date formatting and…",
       "pos": [
-        266,
+        492,
         3290
       ],
       "size": [
@@ -5627,7 +5646,7 @@
       "label": "util.mjs",
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
-        492,
+        718,
         3290
       ],
       "size": [
@@ -6711,6 +6730,7 @@
         "bin_infra_secrets_mjs",
         "bin_infra_sections_mjs",
         "bin_infra_shell_parse_mjs",
+        "bin_infra_stamp_mjs",
         "bin_infra_time_mjs",
         "bin_infra_util_mjs"
       ],
