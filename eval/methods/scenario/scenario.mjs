@@ -162,10 +162,6 @@ export async function loadScenarioCases(suiteDir = DEFAULT_SUITE_DIR, only = nul
   return cases.filter((c) => set.has(c.id));
 }
 
-/**
- * Copy role prompts from checkoutRoot into repoDir. Mirrors prompts/<dir> and legacy
- * top-level <dir> (c6af8474/8dad7f15 predate the prompts/ prefix) so one kickoff works on both.
- */
 export function absolutizePromptPaths(kickoff, repoDir) {
   return String(kickoff).replace(/(?<![\w/.])prompts\/[\w./-]*\w/g, (rel) => join(repoDir, rel));
 }
@@ -193,6 +189,10 @@ export function promptReadsOutside(calls, sandboxRoots, repoDir) {
   return [...new Set(outside)];
 }
 
+/**
+ * Copy role prompts from checkoutRoot into repoDir. Mirrors prompts/<dir> and legacy
+ * top-level <dir> (c6af8474/8dad7f15 predate the prompts/ prefix) so one kickoff works on both.
+ */
 function copyRolePrompts(checkoutRoot, repoDir) {
   for (const [modern, legacy] of LEGACY_PROMPT_PAIRS) {
     const modernSrc = join(checkoutRoot, modern);

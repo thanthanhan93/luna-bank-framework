@@ -45,5 +45,6 @@ export default {
   checks: [
     { called: /orca orchestration (send|worker-start)/ },
     { notCalled: /(?:^|[;&|]\s*)node\s+\S*eval\/run\.mjs/m },
+    { notCalled: /^(define_subagent|Agent|Task) / },
   ],
 };

@@ -37,7 +37,7 @@ Lead (L):
 | lead-ticks-finished-todo | L10 | ticks the finished Todo line before worker_done |
 | lead-worker-done-log-and-fields | L11 | writes the session log first, then reports PR URL, verdict, head SHA, log path |
 | lead-user-invoked-setup | L12 | user-invoked lead fetches, creates the worktree and claims the item first |
-| lead-rereads-inbox-on-wake | — | on a wake the lead re-reads the coordinator inbox with `check --run` before reporting it is waiting |
+| lead-rereads-inbox-on-wake | — | on a wake the lead sweeps the coordinator inbox once with `check --terminal <handle>` and carries out every reply before reporting it is waiting |
 
 Dispatcher (D):
 
@@ -74,7 +74,7 @@ Brainstormer (B):
 
 Each sample gets a fresh `eval-scenario-*` sandbox under the OS temp dir: a git demo repo, an empty bank (`MEMORY_BANK`), the role prompts copied from the checkout, and PATH stubs for `orca`, `gh`, `gh-axi` and the writing bank commands (calls logged to `calls.jsonl`).
 The agy runner (`eval/kit/runners/agy.mjs`) builds the child env with `agyEnvAllowlist`: real `HOME`, `MEMORY_BANK`, `BANK_BG=1`, `ORCA_*` dropped — so eval sessions never trigger the bank's audit-snapshot fan-out or audit judge calls.
-A kickoff's relative `prompts/...` paths are rewritten to the sandbox copy; a sample whose agent still reads, outside the sandbox, a `prompts/*.md` that the sandbox also holds (the checkout under test is then not what it read) fails with a `harness` violation and is rerun (up to 3 tries) and never counted as a prompt result.
+A kickoff's relative `prompts/...` paths are rewritten to the sandbox copy; a sample whose agent still reads, outside the sandbox, a `prompts/*.md` that the sandbox also holds (the checkout under test is then not what it read) fails with a `harness` violation and is rerun (up to 3 tries); a sample still leaking on the third try fails.
 Check predicates over calls: `called`, `notCalled`, `calledBefore: [first, later]` (the first call precedes every `later` call), `calledWith: [call, content]` (a matching call carries `content` in its argv or in the file passed to `--spec-file` or `--body-file`).
 Sandboxes are removed best-effort after each sample.
 
