@@ -106,3 +106,25 @@ test('readGraphifyUse aggregates per-role counts, blocks.followed, window cuts, 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('readGraphifyUse counts one event per graphify segment, including an agy session no role map names', () => {
+  const root = mkdtempSync(join(tmpdir(), 'lbf-live-graphify-agy-'));
+  try {
+    const bank = join(root, 'bank');
+    mkdirSync(bank, { recursive: true });
+    const now = Date.now();
+    const at = new Date(now - 60_000).toISOString();
+    const agyRoot = join(root, 'agy');
+    const step = (/** @type {number} */ i, /** @type {string} */ CommandLine) => ({ step_index: i, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: at, tool_calls: [{ name: 'run_command', args: { CommandLine } }] });
+    writeJsonl(join(agyRoot, 'brain', 'agy-unmapped-1', '.system_generated', 'logs', 'transcript_full.jsonl'), [
+      step(1, 'graphify affected matchCommand 2>&1 | head -20'),
+      step(2, 'graphify path matchCommand parse_tokens >/dev/null 2>/dev/null'),
+      step(3, 'graphify explain a/b.mjs::matchCommand && graphify affected parse_tokens 2>&1'),
+    ]);
+    const result = readGraphifyUse({ bank, win: 'today', now, claudeRoot: join(root, 'missing-claude'), opencodeDb: join(root, 'missing.db'), agyRoot, cache: new Map() });
+    assert.deepEqual(result.total, { graphify: 4, grep: 0 });
+    assert.deepEqual(result.roles, [{ role: 'unmapped', graphify: 4, grep: 0 }]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -7,7 +7,7 @@ import { cfg } from '../../bin/infra/config.mjs';
 /** @typedef {Record<string, any>} Row */
 
 /** @param {string} file @returns {Row[]} */
-function readJsonl(file) {
+export function readJsonl(file) {
   const out = [];
   let text = '';
   try {

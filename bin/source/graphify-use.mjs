@@ -208,27 +208,46 @@ function candidatesFromEvent(event, baseCwd) {
   return [];
 }
 
+const REDIRECT_RE = /^(?:\d+|&)?[<>]/;
+const BARE_REDIRECT_RE = /^(?:\d+|&)?[<>]+$/;
+
 /**
- * Extract target node names from `graphify affected|explain|path` commands in a shell string.
+ * Extract the target node names of each `graphify affected|explain|path` command segment in a shell string; one entry per segment.
  *
  * @param {string} command
- * @returns {string[]}
+ * @returns {string[][]}
  */
-export function graphifyNames(command) {
+export function graphifyCommands(command) {
   const out = [];
   for (const seg of splitSegments(command)) {
     const t = tokenize(seg.text);
     let i = 0;
     while (i < t.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(t[i]) || t[i] === 'command' || t[i] === 'env')) i++;
     if (basename(t[i] || '') !== 'graphify' || !['affected', 'explain', 'path'].includes(t[i + 1])) continue;
-    for (const arg of t.slice(i + 2)) {
+    const names = [];
+    const args = t.slice(i + 2);
+    for (let j = 0; j < args.length; j++) {
+      const arg = args[j];
+      if (REDIRECT_RE.test(arg)) {
+        if (BARE_REDIRECT_RE.test(arg)) j++;
+        continue;
+      }
       if (arg.startsWith('-')) continue;
       const name = bareName(arg.includes('::') ? arg.slice(arg.lastIndexOf('::') + 2) : arg);
-      if (name) out.push(name);
+      if (name) names.push(name);
     }
+    out.push(names);
   }
   return out;
 }
+
+/**
+ * Extract target node names from `graphify affected|explain|path` commands in a shell string.
+ *
+ * @param {string} command
+ * @returns {string[]}
+ */
+export const graphifyNames = command => graphifyCommands(command).flat();
 
 /**
  * Return graph-node identifier names matched by a Bash search segment or Grep tool call.
@@ -282,9 +301,10 @@ export function collectGraphifyEvents(toolCalls, { defaultCwd = ROOT, graphCache
     const args = tc.args && typeof tc.args === 'object' ? tc.args : {};
 
     if (tc.name === 'Bash' && typeof args.command === 'string' && args.command) {
-      for (const name of graphifyNames(args.command)) {
-        events.push({ at, kind: 'graphify', name });
-        if (blockedPending.has(name)) {
+      for (const names of graphifyCommands(args.command)) {
+        events.push({ at, kind: 'graphify', name: names.join(' ') });
+        for (const name of names) {
+          if (!blockedPending.has(name)) continue;
           blockedPending.delete(name);
           events.push({ at, kind: 'followed', name });
         }
