@@ -1,6 +1,6 @@
 // Audit data shaping helpers for suffix aggregation, grouping, guard fires, and p50-p95 bands. Used by: bin/feature/ui/core/audit-data.mjs, bin/feature/ui/core/audit-catalog.mjs.
 import { CLIS, ROLES } from './charts.mjs';
-import { isoWeekUtc, currentMonthUtc, isoWeekToMonth, parseRowPeriod, shapeDayRows, shapeWeekRows, extractSeries, expandRange, nextMonth, combineSamples, sampleOf } from './audit-data.mjs';
+import { isoWeekUtc, currentDayUtc, currentMonthUtc, dayToIsoWeek, isoWeekToMonth, parseRowPeriod, shapeDayRows, shapeWeekRows, extractSeries, expandRange, nextMonth, combineSamples, sampleOf } from './audit-data.mjs';
 
 /** @typedef {import('./audit-data.mjs').MeasureRow} MeasureRow */
 /** @typedef {import('./audit-data.mjs').ShapedSeries} ShapedSeries */
@@ -453,35 +453,69 @@ export function shapeCleanupBatches(results) {
 }
 
 /**
- * Shape `cleanup-actions-per-month` counts and tokens saved per action kind across months.
+ * Shape `cleanup-actions-per-month` counts and tokens saved per action kind across periods.
  * @param {MeasureRow[] | null | undefined} results
- * @param {{ nowMonth?: string }} [opts]
+ * @param {{ per?: 'day' | 'week' | 'month', nowDay?: string, nowWeek?: string, nowMonth?: string }} [opts]
  */
 export function shapeCleanupActions(results, opts = {}) {
-  const nowMonth = opts.nowMonth || currentMonthUtc();
   const prefix = 'cleanup-actions-per-month.clean-';
-  const months = new Set();
-  const byKindMonth = /** @type {Map<string, Map<string, { count: number, tokens: number }>>} */ (new Map());
+  /** @type {Array<{ kind: 'day' | 'month', period: string, actionKind: string, metric: 'count' | 'tokens', value: number }>} */
+  const dayRows = [];
+  /** @type {Array<{ kind: 'day' | 'month', period: string, actionKind: string, metric: 'count' | 'tokens', value: number }>} */
+  const monthRows = [];
 
   for (const r of results || []) {
     if (!r || r.error || typeof r.id !== 'string' || !r.id.startsWith(prefix) || r.value == null) continue;
     const parsed = parseRowPeriod(r);
-    if (parsed.kind !== 'month') continue;
-    const rest = parsed.baseId.slice(prefix.length);
-    const m = rest.match(/^(.+)-(count|tokens)$/);
+    if (parsed.kind !== 'day' && parsed.kind !== 'month') continue;
+    const m = parsed.baseId.slice(prefix.length).match(/^(.+)-(count|tokens)$/);
     if (!m) continue;
-    const [, kind, metric] = m;
-    months.add(parsed.period);
-    let km = byKindMonth.get(kind);
-    if (!km) byKindMonth.set(kind, km = new Map());
-    let cell = km.get(parsed.period);
-    if (!cell) km.set(parsed.period, cell = { count: 0, tokens: 0 });
-    cell[/** @type {'count' | 'tokens'} */ (metric)] = Number(r.value);
+    const entry = {
+      kind: parsed.kind,
+      period: parsed.period,
+      actionKind: m[1],
+      metric: /** @type {'count' | 'tokens'} */ (m[2]),
+      value: Number(r.value),
+    };
+    if (parsed.kind === 'day') dayRows.push(entry);
+    else monthRows.push(entry);
   }
 
-  const periods = [...months].sort();
-  const run = periods.map((p) => p === nowMonth);
-  const kinds = [...byKindMonth.entries()].map(([kind, km]) => ({
+  const byKindPeriod = /** @type {Map<string, Map<string, { count: number, tokens: number }>>} */ (new Map());
+  /** @param {string} actionKind @param {string} bucket @param {'count' | 'tokens'} metric @param {number} value */
+  const addCell = (actionKind, bucket, metric, value) => {
+    let km = byKindPeriod.get(actionKind);
+    if (!km) byKindPeriod.set(actionKind, km = new Map());
+    let cell = km.get(bucket);
+    if (!cell) km.set(bucket, cell = { count: 0, tokens: 0 });
+    cell[metric] += value;
+  };
+
+  const per = opts.per || 'week';
+  let now = opts.nowMonth || currentMonthUtc();
+  if (dayRows.length) {
+    if (per === 'day') {
+      now = opts.nowDay || currentDayUtc();
+      for (const r of dayRows) addCell(r.actionKind, r.period, r.metric, r.value);
+    } else if (per === 'week') {
+      now = opts.nowWeek || isoWeekUtc();
+      for (const r of dayRows) addCell(r.actionKind, dayToIsoWeek(r.period), r.metric, r.value);
+    } else {
+      const dayMonths = new Set(dayRows.map((r) => r.period.slice(0, 7)));
+      for (const r of monthRows) {
+        if (!dayMonths.has(r.period)) addCell(r.actionKind, r.period, r.metric, r.value);
+      }
+      for (const r of dayRows) addCell(r.actionKind, r.period.slice(0, 7), r.metric, r.value);
+    }
+  } else {
+    for (const r of monthRows) addCell(r.actionKind, r.period, r.metric, r.value);
+  }
+
+  const periodSet = new Set();
+  for (const km of byKindPeriod.values()) for (const p of km.keys()) periodSet.add(p);
+  const periods = [...periodSet].sort();
+  const run = periods.map((p) => p === now);
+  const kinds = [...byKindPeriod.entries()].map(([kind, km]) => ({
     kind,
     counts: periods.map((p) => km.get(p)?.count ?? 0),
     tokens: periods.map((p) => km.get(p)?.tokens ?? 0),

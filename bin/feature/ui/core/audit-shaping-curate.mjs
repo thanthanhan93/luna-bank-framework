@@ -4,18 +4,26 @@ import { parseRowPeriod } from './audit-data.mjs';
 
 /** @typedef {import('./audit-data.mjs').MeasureRow} MeasureRow */
 
+/** @param {MeasureRow[] | null | undefined} results @param {string} prefix */
+function pickLatestPeriod(results, prefix) {
+  let latestDay = '';
+  let latestWeek = '';
+  for (const r of results || []) {
+    if (!r || r.error || typeof r.id !== 'string' || !r.id.startsWith(prefix)) continue;
+    const parsed = parseRowPeriod(r);
+    if (parsed.kind === 'day' && parsed.period > latestDay) latestDay = parsed.period;
+    else if (parsed.kind === 'week' && parsed.period > latestWeek) latestWeek = parsed.period;
+  }
+  return latestDay || latestWeek;
+}
+
 /**
  * Shape `curate-role-cost-and-timeouts` for the latest available period per curate role.
  * @param {MeasureRow[] | null | undefined} results
  */
 export function shapeCurateRoleCost(results) {
   const prefix = 'curate-role-cost-and-timeouts.';
-  let latest = '';
-  for (const r of results || []) {
-    if (!r || r.error || typeof r.id !== 'string' || !r.id.startsWith(prefix)) continue;
-    const p = parseRowPeriod(r).period;
-    if (p > latest) latest = p;
-  }
+  const latest = pickLatestPeriod(results, prefix);
   if (!latest) return [];
   const byRole = /** @type {Map<string, { role: string, avgCost: number | null, failShare: number | null, durationMs: number | null, n: number }>} */ (new Map());
   for (const r of results || []) {
@@ -62,12 +70,7 @@ export function shapeCurateAcceptedPerRun(results) {
 export function shapeCurateDeclineByLayer(results) {
   const prefix = 'curate-decline-reasons-by-layer.';
   const layers = ['note', 'skill', 'rule'];
-  let latest = '';
-  for (const r of results || []) {
-    if (!r || r.error || typeof r.id !== 'string' || !r.id.startsWith(prefix)) continue;
-    const p = parseRowPeriod(r).period;
-    if (p > latest) latest = p;
-  }
+  const latest = pickLatestPeriod(results, prefix);
   if (!latest) return [];
 
   const byLayer = /** @type {Map<string, { declinedShare: number | null, reasons: Map<string, number> }>} */ (new Map());

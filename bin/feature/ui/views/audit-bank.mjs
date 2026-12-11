@@ -108,7 +108,7 @@ function renderCleanupPanels(results, state, queue) {
   }, queue, { lens: state.lens });
 
   const defA = panelDef('a-cleanact');
-  const acts = shapeCleanupActions(results);
+  const acts = shapeCleanupActions(results, { per: state.per });
   const hasA = acts.periods.length > 0 && acts.kinds.length > 0;
   const colors = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)'];
   const actSeries = acts.kinds.map((k, i) => ({ name: k.kind, c: colors[i % colors.length], v: k.counts }));

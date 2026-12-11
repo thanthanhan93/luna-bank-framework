@@ -439,3 +439,43 @@ test('perLogMonth measure with current:true still yields ended monthly before/af
   assert.match(r.stdout, /after: \(1 ended\) 2026-03 1 n=1 lines/);
   assert.doesNotMatch(r.stdout, /2026-04/);
 });
+
+test('mixed week and day measure rows compare each row by its own kind and day measure excludes same-week other-day PRs', async () => {
+  const bank = tmp();
+  writeLedger(bank, 'proj', '2026-12', [
+    { t: '2026-12-10T09:00:00Z', cli: 'claude', session: 's1', actor: 't1', role: 'lead', branch: 'mix-br', item: 'mix-item', action: 'commit', detail: '' },
+  ]);
+  put(bank, 'work/proj/backlog/mix-item.md', '---\nkind: feat\n---\n# Mix\nMeasure: session-cost-usd-per-week\nTodo:\n');
+  const pr = { number: 700, title: 'feat: mix', headRefName: 'mix-br', mergedAt: '2026-12-10T10:00:00Z', state: 'MERGED', files: [{ path: 'bin/a.mjs' }] };
+  const gh = {
+    prView: () => pr,
+    mergedPrs: () => [
+      { number: 700, title: pr.title, mergedAt: pr.mergedAt },
+      { number: 701, title: 'fix: same day', mergedAt: '2026-12-10T18:00:00Z' },
+      { number: 702, title: 'fix: same week other day', mergedAt: '2026-12-09T12:00:00Z' },
+    ],
+  };
+  const nowAfter = Date.parse('2026-12-15T00:00:00Z');
+  const r = await runReport(['--pr', '700'], bank, {
+    cwd: tmp(),
+    project: 'proj',
+    now: nowAfter,
+    gh,
+    runReport: async () => ({
+      results: [
+        { id: 'session-cost-usd-per-week.claude-code', period: '2026-12-09', value: 2, n: 1, unit: 'usd' },
+        { id: 'session-cost-usd-per-week.claude-code', period: '2026-W48', value: 5, n: 2, unit: 'usd' },
+        { id: 'session-cost-usd-per-week.claude-code', period: '2026-12-10', value: 4, n: 1, unit: 'usd' },
+        { id: 'session-cost-usd-per-week.claude-code', period: '2026-12-11', value: 1, n: 1, unit: 'usd' },
+      ],
+      skippedRows: [],
+      skippedMeasures: [],
+    }),
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /before: \(2 ended\) 2026-W48 5 n=2 usd; 2026-12-09 2 n=1 usd/);
+  assert.match(r.stdout, /merge period \(excluded\): 2026-12-10/);
+  assert.match(r.stdout, /after: \(1 ended\) 2026-12-11 1 n=1 usd/);
+  assert.match(r.stdout, /^same-period PRs: #701 fix: same day \(2026-12-10\)$/m);
+  assert.doesNotMatch(r.stdout, /#702 fix: same week other day/);
+});

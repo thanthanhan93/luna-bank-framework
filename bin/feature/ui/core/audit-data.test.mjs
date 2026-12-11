@@ -457,3 +457,49 @@ test('audit-shaping helpers accept day-period rows and set storedWeekly=false', 
   assert.deepEqual(ssc.periods, ['2026-12-08']);
   assert.deepEqual(ssc.rules, [100]);
 });
+
+test('shapeCleanupActions rolls up day rows by per and prefers day rows over stored month rows', () => {
+  const rows = [
+    { id: 'cleanup-actions-per-month.clean-merge-count', period: '2026-11', value: 99 },
+    { id: 'cleanup-actions-per-month.clean-merge-tokens', period: '2026-11', value: 999 },
+    { id: 'cleanup-actions-per-month.clean-merge-count', period: '2026-11-30', value: 2 },
+    { id: 'cleanup-actions-per-month.clean-merge-tokens', period: '2026-11-30', value: 100 },
+    { id: 'cleanup-actions-per-month.clean-merge-count', period: '2026-12-01', value: 3 },
+    { id: 'cleanup-actions-per-month.clean-merge-tokens', period: '2026-12-01', value: 150 },
+  ];
+
+  const byDay = shapeCleanupActions(rows, { per: 'day', nowDay: '2026-12-01' });
+  assert.deepEqual(byDay.periods, ['2026-11-30', '2026-12-01']);
+  assert.deepEqual(byDay.run, [false, true]);
+  assert.deepEqual(byDay.kinds.find((k) => k.kind === 'merge')?.counts, [2, 3]);
+
+  const byWeek = shapeCleanupActions(rows, { per: 'week', nowWeek: '2026-W49' });
+  assert.deepEqual(byWeek.periods, ['2026-W49']);
+  assert.deepEqual(byWeek.run, [true]);
+  assert.deepEqual(byWeek.kinds.find((k) => k.kind === 'merge')?.counts, [5]);
+  assert.deepEqual(byWeek.kinds.find((k) => k.kind === 'merge')?.tokens, [250]);
+
+  const byMonth = shapeCleanupActions(rows, { per: 'month', nowMonth: '2026-12' });
+  assert.deepEqual(byMonth.periods, ['2026-11', '2026-12']);
+  assert.deepEqual(byMonth.run, [false, true]);
+  assert.deepEqual(byMonth.kinds.find((k) => k.kind === 'merge')?.counts, [2, 3]);
+  assert.deepEqual(byMonth.kinds.find((k) => k.kind === 'merge')?.tokens, [100, 150]);
+});
+
+test('curate shaping helpers prefer newer day rows over stale week rows in mixed payloads', () => {
+  const roleRows = [
+    { id: 'curate-role-cost-and-timeouts.avg-cost.extractor', period: '2026-W48', value: 0.99, n: 5 },
+    { id: 'curate-role-cost-and-timeouts.avg-cost.extractor', period: '2026-12-09', value: 0.15, n: 2 },
+  ];
+  assert.deepEqual(shapeCurateRoleCost(roleRows), [
+    { role: 'extractor', avgCost: 0.15, failShare: null, durationMs: null, n: 2 },
+  ]);
+
+  const decRows = [
+    { id: 'curate-decline-reasons-by-layer.declined-share.note', period: '2026-W48', value: 0.9, n: 10 },
+    { id: 'curate-decline-reasons-by-layer.declined-share.note', period: '2026-12-09', value: 0.25, n: 4 },
+  ];
+  assert.deepEqual(shapeCurateDeclineByLayer(decRows), [
+    { layer: 'note', keptShare: 0.75, declinedShare: 0.25, topReasons: [] },
+  ]);
+});

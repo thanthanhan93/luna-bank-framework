@@ -58,8 +58,23 @@ function summarizeLedgerBranch(actions, branch) {
   };
 }
 
+/** @typedef {'day' | 'week' | 'month'} PeriodKind */
+
+/** @param {string} isoDate @param {PeriodKind} kind */
+const periodForDate = (isoDate, kind) => (kind === 'day' ? isoDate.slice(0, 10) : kind === 'month' ? isoDate.slice(0, 7) : isoWeek(new Date(isoDate)));
+
 /** @param {string} period @param {string} mergedAt */
-const mergePeriodFor = (period, mergedAt) => (DAY_RE.test(period) ? mergedAt.slice(0, 10) : MONTH_RE.test(period) ? mergedAt.slice(0, 7) : isoWeek(new Date(mergedAt)));
+const mergePeriodFor = (period, mergedAt) => periodForDate(mergedAt, DAY_RE.test(period) ? 'day' : MONTH_RE.test(period) ? 'month' : 'week');
+
+/** @param {string} period */
+function periodStartMs(period) {
+  if (DAY_RE.test(period)) return Date.parse(`${period}T00:00:00Z`);
+  if (MONTH_RE.test(period)) return Date.parse(`${period}-01T00:00:00Z`);
+  const [y, w] = period.split('-W').map(Number);
+  const jan4 = Date.UTC(y, 0, 4);
+  const dow = new Date(jan4).getUTCDay() || 7;
+  return jan4 - (dow - 1) * 864e5 + (w - 1) * 7 * 864e5;
+}
 
 /** @typedef {{ id: string, period: string, value: number | null, n: number, unit: string, error?: string }} DatedRow */
 
@@ -90,31 +105,34 @@ function isEndedPeriod(period, now) {
  */
 async function buildMeasureComparison(measureId, mergedAt, { bank, now, offline, runReport }) {
   if (!measureId) return null;
-  if (!mergedAt) return { id: measureId, status: 'not merged', reason: 'not merged', series: [], isMonthly: false };
+  if (!mergedAt) return { id: measureId, status: 'not merged', reason: 'not merged', series: [], periodKind: /** @type {PeriodKind} */ ('week') };
   const r = /** @type {{ error?: string, skippedMeasures: string[], results: Array<Record<string, unknown>> }} */ (await /** @type {NonNullable<typeof runReport>} */ (runReport)({ bank, now, id: measureId, all: true, offline }));
-  if (r.error) return { id: measureId, status: 'error', reason: r.error, series: [], isMonthly: false };
-  if (r.skippedMeasures.includes(measureId)) return { id: measureId, status: 'skipped', reason: '--offline', series: [], isMonthly: false };
+  if (r.error) return { id: measureId, status: 'error', reason: r.error, series: [], periodKind: /** @type {PeriodKind} */ ('week') };
+  if (r.skippedMeasures.includes(measureId)) return { id: measureId, status: 'skipped', reason: '--offline', series: [], periodKind: /** @type {PeriodKind} */ ('week') };
   const rowErr = r.results.find(row => row.error);
-  if (rowErr) return { id: measureId, status: 'error', reason: /** @type {string} */ (rowErr.error), series: [], isMonthly: false };
+  if (rowErr) return { id: measureId, status: 'error', reason: /** @type {string} */ (rowErr.error), series: [], periodKind: /** @type {PeriodKind} */ ('week') };
   const ended = /** @type {DatedRow[]} */ (r.results.map(normalizeDatedRow).filter(row => row && isEndedPeriod(row.period, now)));
-  if (!ended.length) return { id: measureId, status: 'no dated series', reason: null, series: [], isMonthly: false };
-  const isMonthly = ended.some(row => MONTH_RE.test(row.period));
+  if (!ended.length) return { id: measureId, status: 'no dated series', reason: null, series: [], periodKind: /** @type {PeriodKind} */ ('week') };
+  /** @type {PeriodKind} */
+  const periodKind = ended.some(row => DAY_RE.test(row.period)) ? 'day' : ended.some(row => MONTH_RE.test(row.period)) ? 'month' : 'week';
 
   /** @type {Map<string, DatedRow[]>} */
   const byId = new Map();
   for (const row of ended) byId.set(row.id, [...(byId.get(row.id) ?? []), row]);
   const series = [...byId.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([id, rows]) => {
-    const mp = mergePeriodFor(rows[0].period, mergedAt);
-    const sorted = [...rows].sort((a, b) => a.period.localeCompare(b.period));
+    /** @type {PeriodKind} */
+    const rowKind = rows.some(row => DAY_RE.test(row.period)) ? 'day' : rows.some(row => ISO_WEEK_RE.test(row.period)) ? 'week' : 'month';
+    const mp = periodForDate(mergedAt, rowKind);
+    const sorted = [...rows].sort((a, b) => periodStartMs(a.period) - periodStartMs(b.period));
     return {
       id,
       mergePeriod: mp,
-      before: sorted.filter(x => x.period < mp),
-      during: sorted.filter(x => x.period === mp),
-      after: sorted.filter(x => x.period > mp),
+      before: sorted.filter(x => x.period < mergePeriodFor(x.period, mergedAt)),
+      during: sorted.filter(x => x.period === mergePeriodFor(x.period, mergedAt)),
+      after: sorted.filter(x => x.period > mergePeriodFor(x.period, mergedAt)),
     };
   });
-  return { id: measureId, status: 'ok', reason: null, series, isMonthly };
+  return { id: measureId, status: 'ok', reason: null, series, periodKind };
 }
 
 /** @param {string[]} sessions @param {Array<Record<string, unknown>>} historyRows */
@@ -153,15 +171,15 @@ function computeSessionCosts(sessions, historyRows) {
   return { status: Object.keys(platforms).length ? 'ok' : 'missing', reason: Object.keys(platforms).length ? null : 'no history rows for sessions', platforms, missing };
 }
 
-/** @param {{ number: number, state: string } | null} pr @param {string | null} mergedAt @param {boolean} isMonthly @param {string} cwd @param {{ mergedPrs: typeof mergedPrs }} gh */
-function findSamePeriodPrs(pr, mergedAt, isMonthly, cwd, gh) {
+/** @param {{ number: number, state: string } | null} pr @param {string | null} mergedAt @param {PeriodKind} periodKind @param {string} cwd @param {{ mergedPrs: typeof mergedPrs }} gh */
+function findSamePeriodPrs(pr, mergedAt, periodKind, cwd, gh) {
   if (!pr) return { status: 'missing', reason: 'no PR', prs: [] };
   if (pr.state !== 'MERGED' || !mergedAt) return { status: 'missing', reason: 'not merged', prs: [] };
   const all = gh.mergedPrs(cwd, ['number', 'title', 'mergedAt']);
   if (!all) return { status: 'missing', reason: 'merged PRs unavailable', prs: [] };
-  const targetPeriod = isMonthly ? mergedAt.slice(0, 7) : isoWeek(new Date(mergedAt));
+  const targetPeriod = periodForDate(mergedAt, periodKind);
   const same = all
-    .filter(p => p && p.number !== pr.number && p.mergedAt && (isMonthly ? p.mergedAt.slice(0, 7) : isoWeek(new Date(p.mergedAt))) === targetPeriod)
+    .filter(p => p && p.number !== pr.number && p.mergedAt && periodForDate(p.mergedAt, periodKind) === targetPeriod)
     .sort((a, b) => String(a.mergedAt).localeCompare(String(b.mergedAt)) || a.number - b.number)
     .map(p => ({ number: p.number, title: p.title, mergedDate: String(p.mergedAt).slice(0, 10) }));
   return { status: 'ok', reason: null, prs: same };
@@ -199,7 +217,7 @@ export async function prImpact({ pr: prNumber, bank = BANK, cwd = process.cwd(),
       itemKindReason: 'no PR',
       changeType: null,
       changeTypeReason: 'no PR',
-      targetMeasure: { id: null, status: 'missing', reason: 'no PR', series: [], isMonthly: false },
+      targetMeasure: { id: null, status: 'missing', reason: 'no PR', series: [], periodKind: /** @type {PeriodKind} */ ('week') },
       sessionCost: { status: 'missing', reason: 'no PR', platforms: {}, missing: [] },
       samePeriodPrs: { status: 'missing', reason: 'no PR', prs: [] },
       fixItemsCitingPr: citing.items,
@@ -220,11 +238,11 @@ export async function prImpact({ pr: prNumber, bank = BANK, cwd = process.cwd(),
   const measureMissingReason = !ledger.item ? ledger.itemReason : !itemRecord ? 'item file not found' : 'item has no Measure:';
   const targetMeasure = /** @type {NonNullable<Awaited<ReturnType<typeof buildMeasureComparison>>>} */ (measureId
     ? await buildMeasureComparison(measureId, merged ? pr.mergedAt : null, { bank, now, offline, runReport })
-    : { id: null, status: 'missing', reason: measureMissingReason, series: [], isMonthly: false });
+    : { id: null, status: 'missing', reason: measureMissingReason, series: [], periodKind: /** @type {PeriodKind} */ ('week') });
 
   const change = classifyChangeType(pr.files);
   const sessionCost = computeSessionCosts(ledger.sessions, readHistory(bank));
-  const samePeriodPrs = findSamePeriodPrs(pr, merged ? pr.mergedAt : null, targetMeasure.isMonthly, cwd, gh);
+  const samePeriodPrs = findSamePeriodPrs(pr, merged ? pr.mergedAt : null, targetMeasure.periodKind, cwd, gh);
 
   return {
     pr: { number: pr.number, title: pr.title, headRefName: pr.headRefName, mergedAt: pr.mergedAt ?? null, mergeDate, state: pr.state },
