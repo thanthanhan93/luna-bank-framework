@@ -45,6 +45,12 @@ export function weekBounds(week) {
   return { startMs, endMs: startMs + 7 * 864e5 };
 }
 
+/** Predicate: does `history` already hold a row of `kind` for this claude-code session id? A collector asks it before reading a transcript. @param {Array<Record<string, any>>} history @param {string} kind @returns {(sid: string) => boolean} */
+export function claudeSessionRecorded(history, kind) {
+  const recorded = new Set(history.filter(r => r.kind === kind && r.platform === 'claude-code').map(r => r.session));
+  return sid => recorded.has(sid);
+}
+
 /** @param {string} bank @param {{ check?: boolean }} [opts] @returns {any[]} */
 export function readHistory(bank, { check = false } = {}) {
   const f = historyPath(bank);

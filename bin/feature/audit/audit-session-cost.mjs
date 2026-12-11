@@ -49,11 +49,11 @@ async function claudeSessionRows(main, cwd, routerDb, current) {
   return out;
 }
 
-/** @param {{ bank: string, current: string, root?: string, routerDb?: string }} opts */
-async function claudeRows({ bank, current, root, routerDb }) {
+/** @param {{ bank: string, current: string, root?: string, routerDb?: string, skipSession: (sid: string) => boolean }} opts */
+async function claudeRows({ bank, current, root, routerDb, skipSession }) {
   const out = [];
   for (const s of recentTranscripts(0, ...(root ? [root] : []))) {
-    if (skipTmp(s.cwd, bank)) continue;
+    if (skipTmp(s.cwd, bank) || skipSession(basename(s.transcript_path, '.jsonl'))) continue;
     for (const r of await claudeSessionRows(s.transcript_path, s.cwd, routerDb, current)) if (r.week < current) out.push(r);
   }
   return out;
@@ -109,12 +109,12 @@ async function agyRows({ bank, current, dir }) {
   return out;
 }
 
-/** @param {{ bank?: string, now?: number, root?: string, routerDb?: string, opencodeDb?: string, agyDir?: string }} [opts] */
-export async function sessionCostRows({ bank = BANK, now = Date.now(), root, routerDb, opencodeDb = opencodeDbPath(), agyDir = defaultAgyDir() } = {}) {
+/** @param {{ bank?: string, now?: number, root?: string, routerDb?: string, opencodeDb?: string, agyDir?: string, skipSession?: (sid: string) => boolean }} [opts] */
+export async function sessionCostRows({ bank = BANK, now = Date.now(), root, routerDb, opencodeDb = opencodeDbPath(), agyDir = defaultAgyDir(), skipSession = () => false } = {}) {
   const current = isoWeek(new Date(now));
   /** @type {string[]} */
   const missing = [];
-  const claude = await claudeRows({ bank, current, root, routerDb });
+  const claude = await claudeRows({ bank, current, root, routerDb, skipSession });
   if (claude.some(r => r.cost === null)) missing.push('router-db');
   const oc = await opencodeRows({ bank, current, db: opencodeDb });
   if (oc === null) missing.push('opencode-db');
