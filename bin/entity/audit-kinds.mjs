@@ -1,6 +1,7 @@
 // Audit kinds entity: the one owner of the history row kinds (audit spec R6): name, version, key function and one field schema per version.
 import { nullable, checkFields, sampleFields, schemaPaths } from './audit-schema.mjs';
 import { GUARD_KINDS, SIGNAL_RESULTS, SIGNAL_EFFECTS } from './guard-signal.mjs';
+import { comparePeriods, periodKind, weekOfDay } from './period.mjs';
 
 /** @param {readonly string[]} names */
 const counts = names => Object.fromEntries(names.map(n => [n, 'number']));
@@ -177,6 +178,33 @@ export const KIND_TABLE = Object.freeze({
     } },
   },
 });
+
+/**
+ * The one grain of each collector-gated kind is the day. Value: the first day of that grain, a Monday; a week row (no `day`) is valid only in a week before it, where raw is gone and the day cannot be re-collected. `null`: day rows from the first write, no week row is valid.
+ * @type {Readonly<Record<string, string | null>>}
+ */
+export const DAY_GRAIN_FROM = Object.freeze({
+  'session-cost': null,
+  'bank-use': null,
+  'tool-events': null,
+  'test-run-week': null,
+  guard: '2026-11-16',
+  'guard-sessions': '2026-11-16',
+});
+
+/** Is a week row of `kind` in `week` valid: the week ends before the kind's day grain starts. @param {string} kind @param {unknown} week */
+export function weekRowAllowed(kind, week) {
+  const from = DAY_GRAIN_FROM[kind];
+  if (!from) return false;
+  const first = weekOfDay(from);
+  return periodKind(week) === 'week' && first !== null && comparePeriods(/** @type {string} */ (week), first) < 0;
+}
+
+/** Grain problems of a stored row: a gated kind's row without `day` outside the weeks before its day grain. @param {string} kind @param {AuditRow} row @returns {string[]} */
+export function grainProblems(kind, row) {
+  if (!Object.hasOwn(DAY_GRAIN_FROM, kind) || row.day !== undefined || weekRowAllowed(kind, row.week)) return [];
+  return [`${kind}: week row in ${row.week}, the kind stores day rows from ${DAY_GRAIN_FROM[kind] ?? 'its first row'}`];
+}
 
 /** @param {string} kind @param {unknown} row @param {number} [v] @param {Record<string, { name: string, v: number, key: (r: AuditRow) => string, fields: Record<number, Record<string, unknown>> }>} [table] @returns {string[]} */
 export function checkRow(kind, row, v, table = KIND_TABLE) {
