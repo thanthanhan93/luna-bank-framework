@@ -173,7 +173,7 @@ export const COMMANDS = [
     group: 'admin',
     summary: 'capture and report bank audit metrics',
     help: [
-      'snapshot [--due] [--bg]                          record weekly audit row',
+      'snapshot [--due] [--bg]                          record audit history row (daily by default)',
       'report [--id <x>] [--all] [--json] [--offline]   compute audit measures',
       'skill-idle [--weeks n] [--bank dir] [--json]     per-skill idle weeks, misses and status from audit history',
     ],
