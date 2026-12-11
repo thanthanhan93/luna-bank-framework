@@ -457,15 +457,16 @@ export function withItemLock(proj, id, fn, opts) {
 export function withKeyLock(proj, fn, opts) {
   return withBacklogLock(join(cacheRoot(opts?.bank ?? BANK), 'backlog', proj, '_key'), bdirRel(proj), fn, opts);
 }
-/** @param {string} proj @param {string} id @param {(content: string) => Record<string, any>} fn @param {{ failOpenSetup?: boolean, bank?: string }} [opts] @returns {Record<string, any>} */
-export function mutateItem(proj, id, fn, { failOpenSetup = false, bank = BANK } = {}) {
-  const path = itemPath(proj, id, bank);
+/** @param {string} proj @param {string} id @param {(content: string) => Record<string, any>} fn @param {{ failOpenSetup?: boolean, bank?: string, includeDone?: boolean }} [opts] @returns {Record<string, any>} */
+export function mutateItem(proj, id, fn, { failOpenSetup = false, bank = BANK, includeDone = false } = {}) {
   return withItemLock(proj, id, () => {
-    if (!existsSync(path)) return { ok: false, code: 2, error: `unknown item ${id}; run backlog list` };
-    const content = readFileSync(path, 'utf8');
+    const path = itemPath(proj, id, bank);
+    const actualPath = !existsSync(path) && includeDone ? parentRecords(proj, bank).reverse().find(record => record.id === id)?.file || path : path;
+    if (!existsSync(actualPath)) return { ok: false, code: 2, error: `unknown item ${id}; run backlog list` };
+    const content = readFileSync(actualPath, 'utf8');
     const res = fn(content);
     if (!res.ok) return res;
-    if (res.content !== undefined && res.content !== content) writeAtomic(path, setFm(res.content, { touched: new Date().toISOString() }));
+    if (res.content !== undefined && res.content !== content) writeAtomic(actualPath, setFm(res.content, { touched: new Date().toISOString() }));
     return res;
   }, { failOpenSetup, bank });
 }
@@ -544,8 +545,11 @@ export function assignParentColors(proj, target = null, bank = BANK) {
   for (const id of parents) {
     const parent = byId.get(id);
     if (!parent) throw new Error(`parent ${id} not found in ${proj}`);
-    if (parent.color) continue;
-    const color = COLORS.find(c => !used.has(c));
+    if (parent.color) {
+      if (target && [...openParents].some(other => other !== id && byId.get(other)?.color === parent.color)) throw new Error(`parent color conflict for ${id} in ${proj}`);
+      continue;
+    }
+    const color = openParents.has(id) ? COLORS.find(c => !used.has(c)) : COLORS[0];
     if (!color) throw new Error(`parent color palette exhausted in ${proj}`);
     assignments.push({ ...parent, color });
     if (openParents.has(id)) used.add(color);

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync, unlinkSync, realpathSync, mkdirSync, writeFileSync, chmodSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { SCRIPT, tmp, mkput, g, mkrepo, BASE, runEnv, spawnBank } from '../../testkit.mjs';
 import { today as localToday } from '../../infra/time.mjs';
 const SHARED_BANK = tmp('bl-bank-');
@@ -80,6 +80,56 @@ test('migration handles open and done parents across projects and is idempotent'
     assert.match(closed, /^color: [a-z]+$/m);
   }
   assert.equal(run(), '');
+});
+
+test('migration assigns closed groups when the open palette is full', async () => {
+  const repo = mkrepo('blclosedpalette'), bank = tmp('closed-palette-'), proj = 'blclosedpalette';
+  for (const [i, color] of backlogEntity.COLORS.entries()) {
+    put(bank, `work/${proj}/backlog/p${i}.md`, `---\ncolor: ${color}\n---\n# Parent\n`);
+    put(bank, `work/${proj}/backlog/c${i}.md`, `# Child\nParent: p${i}\n`);
+  }
+  put(bank, `work/${proj}/backlog/done/closed-2026-01-01.md`, '# Closed\n');
+  put(bank, `work/${proj}/backlog/done/child-2026-01-01.md`, '# Child\nParent: closed\n');
+  execFileSync(process.execPath, [SCRIPT, 'backlog', 'migrate-colors'], { cwd: repo, env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+  assert.match(readFileSync(join(bank, 'work', proj, 'backlog/done/closed-2026-01-01.md'), 'utf8'), /^color: /m);
+});
+
+test('adding a child rejects reopening a closed group with a conflicting permanent color', async () => {
+  const repo = mkrepo('blclash'), proj = 'blclash';
+  setPrefix(SHARED_BANK, proj, 'BX');
+  put(SHARED_BANK, `work/${proj}/backlog/active.md`, '---\ncolor: teal\n---\n# Active\n');
+  put(SHARED_BANK, `work/${proj}/backlog/active-child.md`, '# Child\nParent: active\n');
+  const file = join(SHARED_BANK, 'work', proj, 'backlog/done/closed-2026-01-01.md');
+  put(SHARED_BANK, `work/${proj}/backlog/done/closed-2026-01-01.md`, '---\ncolor: teal\n---\n# Closed\n');
+  const before = readFileSync(file, 'utf8');
+  const result = await bl(repo, 'add', 'New child', '--kind', 'feat', '--id', 'new-child', '--parent', 'closed', '--project', proj);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /color.*(?:conflict|clash)/i);
+  assert.equal(readFileSync(file, 'utf8'), before);
+  assert.equal(existsSync(join(SHARED_BANK, 'work', proj, 'backlog/new-child.md')), false);
+});
+
+test('concurrent reopening of conflicting closed groups admits only one', async () => {
+  const repo = mkrepo('blcolorrace'), bank = tmp('color-race-'), proj = 'blcolorrace';
+  setPrefix(bank, proj, 'BR');
+  for (const id of ['one', 'two']) put(bank, `work/${proj}/backlog/done/${id}-2026-01-01.md`, `---\ncolor: teal\n---\n# ${id}\n`);
+  const run = (/** @type {string} */ id) => new Promise(/** @param {(value: number | null) => void} resolve */ resolve => {
+    const child = spawn(process.execPath, [SCRIPT, 'backlog', 'add', id, '--kind', 'feat', '--id', `child-${id}`, '--parent', id, '--project', proj], { cwd: repo, env: { ...process.env, MEMORY_BANK: bank }, stdio: 'ignore' });
+    child.on('exit', resolve);
+  });
+  const results = await Promise.all(['one', 'two'].map(run));
+  assert.deepEqual(results.sort(), [0, 2]);
+  assert.equal(['one', 'two'].filter(id => existsSync(join(bank, 'work', proj, 'backlog', `child-${id}.md`))).length, 1);
+});
+
+test('tags can be added and removed on done items by key', async () => {
+  const repo = mkrepo('bldonetics'), proj = 'bldonetics';
+  const file = join(SHARED_BANK, 'work', proj, 'backlog/done/item-2026-01-01.md');
+  put(SHARED_BANK, `work/${proj}/backlog/done/item-2026-01-01.md`, '---\nkey: BT-1\ncolor: teal\n---\n# Item\n');
+  assert.equal((await bl(repo, 'tag', 'add', 'BT-1', 'review', '--project', proj)).status, 0);
+  assert.match(readFileSync(file, 'utf8'), /^tags: review$/m);
+  assert.equal((await bl(repo, 'tag', 'rm', 'item', 'review', '--project', proj)).status, 0);
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /^tags:/m);
 });
 
 test('tags require explicit valid slugs and preserve unrelated fields', async () => {
