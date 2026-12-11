@@ -5,7 +5,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmp, runT } from '../../testkit.mjs';
 import { today } from '../../infra/time.mjs';
-import { HISTORY_REL, readHistory, isoWeek } from '../../entity/audit-history.mjs';
+import { HISTORY_REL, readHistory } from '../../entity/audit-history.mjs';
+import { isoWeek } from '../../entity/period.mjs';
 
 const fakeBin = tmp();
 writeFileSync(join(fakeBin, 'gh'), '#!/bin/sh\nexit 1\n');

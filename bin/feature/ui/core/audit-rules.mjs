@@ -1,79 +1,12 @@
 // Audit rules data shaping: aggregates reviewer-findings-by-kind measure rows into periods, CLIs, and KPIs. Used by: bin/feature/ui/views/audit-rules.mjs.
 import { CLIS, FKINDS } from './charts.mjs';
+import { isoWeek, dayOf, monthOf, monthOfDay, periodKind, monthOfWeek, weekOfDay, expandRange, comparePeriods } from '../../../entity/period.mjs';
 
 const MEASURE_PREFIX = 'reviewer-findings-by-kind.';
 const CLI_PREFIX = 'reviewer-findings-by-kind.cli.';
 const KIND_KEYS = FKINDS.map(([k]) => k);
 const KIND_SET = new Set(KIND_KEYS);
 const CLI_KEYS = ['all', ...CLIS];
-const ISO_WEEK_RE = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
-const DAY_RE = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
-
-/** @param {Date} [d] */
-function currentDayUtc(d = new Date()) {
-  return d.toISOString().slice(0, 10);
-}
-
-/** @param {Date} [d] */
-function currentMonthUtc(d = new Date()) {
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-}
-
-/** @param {string} day */
-function nextDay(day) {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
-}
-
-/** @param {string} month */
-function nextMonth(month) {
-  const [y, m] = month.split('-').map(Number);
-  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
-}
-
-/** @param {string} week */
-function weekMonth(week) {
-  const [y, w] = week.split('-W').map(Number);
-  const jan4 = Date.UTC(y, 0, 4);
-  const dow = new Date(jan4).getUTCDay() || 7;
-  return currentMonthUtc(new Date(jan4 - (dow - 1) * 864e5 + ((w - 1) * 7 + 3) * 864e5));
-}
-
-/** @param {Date} [d] */
-export function isoWeekUtc(d = new Date()) {
-  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  const wd = t.getUTCDay() || 7;
-  t.setUTCDate(t.getUTCDate() + 4 - wd);
-  const y = t.getUTCFullYear();
-  const w = Math.ceil(((Number(t) - Date.UTC(y, 0, 1)) / 864e5 + 1) / 7);
-  return `${y}-W${String(w).padStart(2, '0')}`;
-}
-
-/** @param {string} week */
-function nextIsoWeek(week) {
-  const [y, w] = week.split('-W').map(Number);
-  const jan4 = Date.UTC(y, 0, 4);
-  const dow = new Date(jan4).getUTCDay() || 7;
-  const startMs = jan4 - (dow - 1) * 864e5 + (w - 1) * 7 * 864e5;
-  return isoWeekUtc(new Date(startMs + 7 * 864e5));
-}
-
-/**
- * @param {string} minP
- * @param {string} maxP
- * @param {(p: string) => string} stepFn
- * @returns {string[]}
- */
-function expandPeriods(minP, maxP, stepFn) {
-  const out = [];
-  let cur = minP;
-  let guard = 0;
-  while (cur <= maxP && guard++ < 520) {
-    out.push(cur);
-    if (cur === maxP) break;
-    cur = stepFn(cur);
-  }
-  return out;
-}
 
 /**
  * @typedef {{ id?: string, period?: string | null, value?: number | null, n?: number, unit?: string }} MeasureResultRow
@@ -107,9 +40,9 @@ export function shapeFindingsByKind(results, opts = {}) {
 
   for (const r of results || []) {
     if (!r || typeof r.id !== 'string' || typeof r.period !== 'string') continue;
-    const isDay = DAY_RE.test(r.period);
-    const isWeek = ISO_WEEK_RE.test(r.period);
-    if (!isDay && !isWeek) continue;
+    const kind0 = periodKind(r.period);
+    const isDay = kind0 === 'day';
+    if (!isDay && kind0 !== 'week') continue;
     if (r.value == null || !Number.isFinite(Number(r.value))) continue;
     let cli = '';
     let kind = '';
@@ -136,12 +69,13 @@ export function shapeFindingsByKind(results, opts = {}) {
     if (typeof r.n === 'number' && Number.isFinite(r.n) && r.n > entry.n) entry.n = r.n;
   }
 
-  /** @param {Map<string, PeriodEntry>} src @param {(p: string) => string} bucketOf @param {Map<string, PeriodEntry>} dest */
+  /** @param {Map<string, PeriodEntry>} src @param {(p: string) => string | null} bucketOf @param {Map<string, PeriodEntry>} dest */
   const mergeRollup = (src, bucketOf, dest) => {
     /** @type {Map<string, { wSum: Record<string, number>, wTot: Record<string, number>, n: number }>} */
     const acc = new Map();
     for (const [p, entry] of src) {
       const b = bucketOf(p);
+      if (b === null) continue;
       let g = acc.get(b);
       if (!g) acc.set(b, g = { wSum: {}, wTot: {}, n: 0 });
       const w = entry.n > 0 ? entry.n : 1;
@@ -163,11 +97,10 @@ export function shapeFindingsByKind(results, opts = {}) {
   const useDay = hasDay && per === 'day';
   const useMonth = per === 'month';
   const nowLimit = useDay
-    ? (opts.nowDay || currentDayUtc())
+    ? (opts.nowDay || dayOf(Date.now()))
     : useMonth
-      ? (opts.nowMonth || currentMonthUtc())
-      : (opts.nowWeek || isoWeekUtc());
-  const stepFn = useDay ? nextDay : useMonth ? nextMonth : nextIsoWeek;
+      ? (opts.nowMonth || monthOf(Date.now()))
+      : (opts.nowWeek || isoWeek());
 
   /** @type {Map<string, Map<string, PeriodEntry>>} */
   const bucket = new Map();
@@ -181,22 +114,22 @@ export function shapeFindingsByKind(results, opts = {}) {
     if (useDay) {
       if (dMap) for (const [p, e] of dMap) merged.set(p, e);
     } else if (useMonth) {
-      if (wMap) mergeRollup(wMap, weekMonth, merged);
-      if (dMap) mergeRollup(dMap, (p) => p.slice(0, 7), merged);
+      if (wMap) mergeRollup(wMap, monthOfWeek, merged);
+      if (dMap) mergeRollup(dMap, monthOfDay, merged);
     } else {
       if (wMap) for (const [p, e] of wMap) merged.set(p, e);
-      if (dMap) mergeRollup(dMap, (p) => isoWeekUtc(new Date(Date.parse(`${p}T00:00:00Z`))), merged);
+      if (dMap) mergeRollup(dMap, weekOfDay, merged);
     }
     if (merged.size) {
       bucket.set(cli, merged);
       for (const p of merged.keys()) {
-        if (!minP || p < minP) minP = p;
-        if (!maxP || p > maxP) maxP = p;
+        if (!minP || comparePeriods(p, minP) < 0) minP = p;
+        if (!maxP || comparePeriods(p, maxP) > 0) maxP = p;
       }
     }
   }
 
-  const periods = minP && maxP ? expandPeriods(minP, maxP, stepFn) : [];
+  const periods = minP && maxP ? expandRange(minP, maxP) : [];
   const run = periods.map((p) => p === nowLimit);
 
   /** @type {Record<string, CliFindingsSeries>} */

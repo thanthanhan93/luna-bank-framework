@@ -2,7 +2,7 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readActions } from '../../../entity/action-ledger.mjs';
-import { isoWeek } from '../../../entity/audit-history.mjs';
+import { isoWeek } from '../../../entity/period.mjs';
 import { cacheRoot, initCacheDir } from '../../../entity/cache.mjs';
 import { projectList } from '../../../entity/project.mjs';
 import { orcaJsonAsync } from '../../../infra/orca.mjs';

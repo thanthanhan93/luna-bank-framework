@@ -1,6 +1,6 @@
 // Collector for kind `role-map-misses`: one row per miss event in .cache/role-map-misses.jsonl. Used by: bin/feature/audit/collectors.mjs.
 import { existsSync, readFileSync } from 'node:fs';
-import { isoWeek } from '../../../entity/audit-history.mjs';
+import { isoWeek } from '../../../entity/period.mjs';
 import { roleMissLogPath } from '../../../entity/role-map.mjs';
 
 /** @param {string} bank */

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { tmp, mkput, mkbank } from '../../../testkit.mjs';
 import { today } from '../../../infra/time.mjs';
-import { isoWeek } from '../../../entity/audit-history.mjs';
+import { isoWeek } from '../../../entity/period.mjs';
 import { checkRow } from '../../../entity/audit-kinds.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import collector from './bank-use.mjs';

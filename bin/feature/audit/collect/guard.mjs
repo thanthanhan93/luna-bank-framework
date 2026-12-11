@@ -1,5 +1,5 @@
 // Collector for kind `guard`: one row per ended ISO week, platform, project and guard (v2), from the guard signal files.
-import { isoWeek } from '../../../entity/audit-history.mjs';
+import { isoWeek } from '../../../entity/period.mjs';
 import { readSignals, signalPlatform, GUARD_KINDS, SIGNAL_RESULTS, SIGNAL_EFFECTS } from '../../../entity/guard-signal.mjs';
 
 /**

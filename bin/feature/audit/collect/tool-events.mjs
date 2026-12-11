@@ -1,5 +1,5 @@
 // Collector for kind `tool-events`: one row per finished tool call in ended ISO weeks. Used by: bin/feature/audit/collectors.mjs.
-import { isoWeek } from '../../../entity/audit-history.mjs';
+import { isoWeek } from '../../../entity/period.mjs';
 import { readToolEvents } from '../../../entity/tool-event.mjs';
 
 /**

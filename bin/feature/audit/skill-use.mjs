@@ -7,7 +7,7 @@ import { project, resolveDir } from '../../infra/git.mjs';
 import { learnedSkills, matchCommand, runsCommand, commandText } from '../../entity/skill.mjs';
 import { recentTranscripts, toolCalls, subagentTranscripts } from '../../source/claude.mjs';
 import { v2ToolSessions } from '../../source/opencode.mjs';
-import { isoWeek } from '../../entity/audit-history.mjs';
+import { isoWeek } from '../../entity/period.mjs';
 
 /** @param {{ name: string, input: Record<string, unknown> }} c */
 const loadedSkills = c => {

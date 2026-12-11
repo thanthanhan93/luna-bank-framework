@@ -1,5 +1,5 @@
 // Measure median USD cost per orchestrate run by joining orca-run sessions with session-cost across weeks.
-import { isoWeek } from '../../../entity/audit-history.mjs';
+import { isoWeek } from '../../../entity/period.mjs';
 import { median } from '../measure-kit.mjs';
 
 /** @param {string} week @param {string} item @param {string[]} sessions @param {string | null} [dispatcherSession] */

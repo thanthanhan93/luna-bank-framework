@@ -1,4 +1,5 @@
 // Pure shaper for /api/orca-errors payloads used by Live and Audit Reliability views. Used by: bin/feature/ui/views/live-reliability.mjs, bin/feature/ui/views/audit-reliability.mjs.
+import { isoWeek, dayOf, monthOf, comparePeriods } from '../../../entity/period.mjs';
 
 /** @typedef {'terminal_create' | 'agent_readiness' | 'process_exited' | 'terminal_missing' | 'abandoned' | 'other'} OrcaErrorClass */
 /**
@@ -50,21 +51,6 @@ export const LIVE_WIN_DAYS = /** @type {Record<LiveWindow, number>} */ ({
   '2w': 14,
   '1m': 30,
 });
-
-/**
- * Compute UTC ISO week string (`YYYY-Www`) matching `bin/entity/audit-history.mjs`.
- *
- * @param {Date} [d]
- * @returns {string}
- */
-export function isoWeek(d = new Date()) {
-  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  const wd = t.getUTCDay() || 7;
-  t.setUTCDate(t.getUTCDate() + 4 - wd);
-  const y = t.getUTCFullYear();
-  const w = Math.ceil(((t.getTime() - Date.UTC(y, 0, 1)) / DAY_MS + 1) / 7);
-  return `${y}-W${String(w).padStart(2, '0')}`;
-}
 
 /**
  * Start timestamp (local midnight) for a Live dashboard window.
@@ -141,9 +127,9 @@ export function shapeAuditOrcaErrors(payload, now = Date.now(), opts = {}) {
   for (const r of rows) {
     const ms = Date.parse(r.ts);
     const key = per === 'day'
-      ? (Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : '')
+      ? (Number.isFinite(ms) ? dayOf(ms) : '')
       : per === 'month'
-        ? (Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 7) : '')
+        ? (Number.isFinite(ms) ? monthOf(ms) : '')
         : (typeof r.week === 'string' && r.week ? r.week : (Number.isFinite(ms) ? isoWeek(new Date(ms)) : ''));
     if (!key) continue;
     let bucket = byPeriod.get(key);
@@ -155,11 +141,11 @@ export function shapeAuditOrcaErrors(payload, now = Date.now(), opts = {}) {
     bucket[cls] = (bucket[cls] ?? 0) + 1;
   }
 
-  const weeks = [...byPeriod.keys()].sort();
+  const weeks = [...byPeriod.keys()].sort(comparePeriods);
   const curPeriod = per === 'day'
-    ? new Date(now).toISOString().slice(0, 10)
+    ? dayOf(now)
     : per === 'month'
-      ? new Date(now).toISOString().slice(0, 7)
+      ? monthOf(now)
       : isoWeek(new Date(now));
   const run = weeks.map((w) => w === curPeriod);
   const series = ORCA_ERROR_CLASSES.map((cls) => ({

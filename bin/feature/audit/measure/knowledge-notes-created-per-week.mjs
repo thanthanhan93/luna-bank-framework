@@ -1,5 +1,5 @@
 // Count created knowledge notes by day and scope.
-import { DAY_RE } from '../measure-kit.mjs';
+import { periodKind } from '../../../entity/period.mjs';
 
 export default {
   id: 'knowledge-notes-created-per-week', row: 'bank-memory / Knowledge growth',
@@ -10,7 +10,7 @@ export default {
     const byDayScope = /** @type {Map<string, number>} */ (new Map());
     for (const note of notes) {
       const d = typeof note.fm.created === 'string' ? note.fm.created.slice(0, 10) : '';
-      if (!DAY_RE.test(d)) continue;
+      if (periodKind(d) !== 'day') continue;
       const key = `${d}\0${note.scope}`;
       byDayScope.set(key, (byDayScope.get(key) ?? 0) + 1);
     }

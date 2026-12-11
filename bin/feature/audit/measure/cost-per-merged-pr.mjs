@@ -1,5 +1,5 @@
 // Measure cost-per-merged-pr: weekly total session USD divided by real PR merges in the action ledger.
-import { isoWeek } from '../../../entity/audit-history.mjs';
+import { isoWeek } from '../../../entity/period.mjs';
 import { parsePrMerge } from '../../../entity/action-ledger.mjs';
 import { hasPreRemovalPiWeek } from '../measure-kit.mjs';
 

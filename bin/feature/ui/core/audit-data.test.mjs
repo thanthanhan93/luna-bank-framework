@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { extractSeries, computeKpi, judgeMeasure, isoWeekToMonth, parseRowPeriod } from './audit-data.mjs';
+import { extractSeries, computeKpi, judgeMeasure, parseRowPeriod } from './audit-data.mjs';
+import { monthOfWeek } from '../../../entity/period.mjs';
 import {
   aggregateSuffixSeries,
   groupSeriesBySuffix,
@@ -41,8 +42,8 @@ test('extractSeries shapes weekly, daily (stored weekly), and monthly (sum and n
   assert.deepEqual(daily.periods, ['2026-W47', '2026-W48', '2026-W49']);
   assert.equal(daily.storedWeekly, true);
 
-  assert.equal(isoWeekToMonth('2026-W47'), '2026-11');
-  assert.equal(isoWeekToMonth('2026-W49'), '2026-12');
+  assert.equal(monthOfWeek('2026-W47'), '2026-11');
+  assert.equal(monthOfWeek('2026-W49'), '2026-12');
 
   const monthlySum = extractSeries(rows, 'sessions-per-week', { per: 'month', agg: 'sum', nowWeek: '2026-W49', nowMonth: '2026-12' });
   assert.deepEqual(monthlySum.periods, ['2026-11', '2026-12']);
@@ -74,6 +75,11 @@ test('extractSeries handles id suffix, native monthly id suffix, and non-period 
   const nonPeriod = extractSeries(rows, 'hq-no-rework-share-proxy', { per: 'week', nowWeek: '2026-W49' });
   assert.equal(nonPeriod.isNonPeriod, true);
   assert.deepEqual(nonPeriod.values, [0.75]);
+});
+
+test('parseRowPeriod declared difference: an id with two period segments takes the first as its period', () => {
+  assert.deepEqual(parseRowPeriod({ id: 'm.2026-12.2026-12-01' }), { baseId: 'm.2026-12-01', period: '2026-12', kind: 'month' });
+  assert.deepEqual(parseRowPeriod({ id: 'm.2026-W49.2026-12-01' }), { baseId: 'm.2026-W49.2026-12-01', period: '', kind: 'non-period' });
 });
 
 test('computeKpi excludes running period and judgeMeasure applies 3% band', () => {
@@ -502,4 +508,13 @@ test('curate shaping helpers prefer newer day rows over stale week rows in mixed
   assert.deepEqual(shapeCurateDeclineByLayer(decRows), [
     { layer: 'note', keptShare: 0.75, declinedShare: 0.25, topReasons: [] },
   ]);
+});
+
+test('parseRowPeriod reads a day or month tail, ignores a week tail, and rejects keys that are no real date', () => {
+  assert.deepEqual(parseRowPeriod({ id: 'cost.2026-12-01' }), { baseId: 'cost', period: '2026-12-01', kind: 'day' });
+  assert.deepEqual(parseRowPeriod({ id: 'cost.2026-12.claude-code' }), { baseId: 'cost.claude-code', period: '2026-12', kind: 'month' });
+  assert.equal(parseRowPeriod({ id: 'cost.2026-W49' }).kind, 'non-period');
+  assert.equal(parseRowPeriod({ id: 'cost.2026-12-01.claude-code' }).kind, 'non-period');
+  assert.equal(parseRowPeriod({ id: 'cost.2026-02-30' }).kind, 'non-period');
+  assert.equal(parseRowPeriod({ id: 'cost', period: '2025-W53' }).kind, 'non-period');
 });

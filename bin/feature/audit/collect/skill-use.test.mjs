@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { tmp, mkput, mkbank, mkrepo } from '../../../testkit.mjs';
 import { today } from '../../../infra/time.mjs';
-import { isoWeek, appendRows, readHistory } from '../../../entity/audit-history.mjs';
+import { appendRows, readHistory } from '../../../entity/audit-history.mjs';
+import { isoWeek } from '../../../entity/period.mjs';
 import { checkRow } from '../../../entity/audit-kinds.mjs';
 
 const put = mkput(0);

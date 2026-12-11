@@ -7,7 +7,7 @@ import { BANK } from '../../infra/roots.mjs';
 import { underTmp } from '../../infra/fs.mjs';
 import { tryJson } from '../../infra/util.mjs';
 import { project, resolveDir } from '../../infra/git.mjs';
-import { isoWeek } from '../../entity/audit-history.mjs';
+import { isoWeek } from '../../entity/period.mjs';
 import { readSignals, signalStem } from '../../entity/guard-signal.mjs';
 import { recentTranscripts } from '../../source/claude.mjs';
 import { opencodeDbPath } from '../../infra/opencode-db.mjs';

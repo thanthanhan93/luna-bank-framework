@@ -1,5 +1,6 @@
 // bank audit report: runs the measures on the collected history and prints one line per result.
 import { BANK } from '../../infra/roots.mjs';
+import { comparePeriods } from '../../entity/period.mjs';
 
 
 /**
@@ -11,7 +12,7 @@ import { BANK } from '../../infra/roots.mjs';
 export function newest(results, all) {
   if (all) return results;
   const top = new Map();
-  for (const r of results) if (r.period !== null && (!top.has(r.base) || /** @type {string} */ (r.period) > top.get(r.base))) top.set(r.base, r.period);
+  for (const r of results) if (typeof r.period === 'string' && (!top.has(r.base) || comparePeriods(r.period, top.get(r.base)) > 0)) top.set(r.base, r.period);
   return results.filter(r => r.period === null || r.period === top.get(r.base));
 }
 

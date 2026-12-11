@@ -164,6 +164,10 @@ const INVARIANTS = [
   { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'framework skills dir (<ROOT>/prompts/skills)', re: String.raw`join\(ROOT, 'prompts', 'skills'\)` },
   { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'framework commands dir (<ROOT>/prompts/commands)', re: String.raw`join\(ROOT, 'prompts', 'commands'\)` },
   { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'harness skills dir (skillsHome: .claude/skills)', re: String.raw`'\.claude', 'skills'` },
+  { owner: 'bin/entity/period.mjs', target: 'bin/entity/period.mjs', invariant: 'ISO week regex', re: String.raw`\\d\{4\}-W\(\?:0\[1-9\]\|\[1-4\]\\d\|5\[0-3\]\)` },
+  { owner: 'bin/entity/period.mjs', target: 'bin/entity/period.mjs', invariant: 'day period regex', re: String.raw`\[12\]\\d\|3\[01\]` },
+  { owner: 'bin/entity/period.mjs', target: 'bin/entity/period.mjs', invariant: 'month period regex', re: String.raw`\^\\d\{4\}-\(\?:0\[1-9\]\|1\[0-2\]\)\$` },
+  { owner: 'bin/entity/period.mjs', target: 'bin/entity/period.mjs', invariant: 'ISO week math (Sunday as day 7)', re: String.raw`getUTCDay\(\) \|\| 7` },
 ];
 
 test('design rules: one owner per invariant', () => {
