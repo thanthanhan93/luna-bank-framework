@@ -362,7 +362,7 @@ test('opencode parent session pulls child session costs and dedupes by row key',
   assert.match(r2.stdout, /^session cost: opencode: 0\.8 usd$/m);
 });
 
-test('perMonth measure rows with YYYY-MM in id suffix compare before/after by month and exclude current month', async () => {
+test('perDay measure rows with YYYY-MM-DD in id suffix compare before/after by day and exclude current day', async () => {
   const bank = tmp();
   writeLedger(bank, 'proj', '2026-02', [
     { t: '2026-02-10T09:00:00Z', cli: 'claude', session: 's1', actor: 't1', role: 'lead', branch: 'mo-br', item: 'mo-item', action: 'commit', detail: '' },
@@ -374,7 +374,7 @@ test('perMonth measure rows with YYYY-MM in id suffix compare before/after by mo
     { mergedAt: '2026-01-20T00:00:00Z', title: 'feat: jan feat' },
     { mergedAt: '2026-02-15T10:00:00Z', title: 'feat: mo' },
     { mergedAt: '2026-03-05T00:00:00Z', title: 'fix: mar bug' },
-    { mergedAt: '2026-04-02T00:00:00Z', title: 'fix: apr current' },
+    { mergedAt: '2026-04-10T00:00:00Z', title: 'fix: apr current' },
   ];
   const nowInApril = Date.parse('2026-04-10T00:00:00Z');
   const r = await runReport(['--pr', '604'], bank, {
@@ -385,7 +385,7 @@ test('perMonth measure rows with YYYY-MM in id suffix compare before/after by mo
       prView: () => pr,
       mergedPrs: () => [
         { number: 604, title: pr.title, mergedAt: pr.mergedAt },
-        { number: 605, title: 'chore: same month', mergedAt: '2026-02-01T10:00:00Z' },
+        { number: 605, title: 'chore: same day', mergedAt: '2026-02-15T12:00:00Z' },
       ],
     },
     runReport: async () => ({
@@ -396,11 +396,11 @@ test('perMonth measure rows with YYYY-MM in id suffix compare before/after by mo
   });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /series: fix-prs-per-merged-pr\n/);
-  assert.match(r.stdout, /before: \(1 ended\) 2026-01 0\.5 n=2 ratio/);
-  assert.match(r.stdout, /merge period \(excluded\): 2026-02/);
-  assert.match(r.stdout, /after: \(1 ended\) 2026-03 1 n=1 ratio/);
-  assert.doesNotMatch(r.stdout, /2026-04/);
-  assert.match(r.stdout, /^same-period PRs: #605 chore: same month \(2026-02-01\)$/m);
+  assert.match(r.stdout, /before: \(2 ended\) 2026-01-10 1 n=1 ratio; 2026-01-20 0 n=1 ratio/);
+  assert.match(r.stdout, /merge period \(excluded\): 2026-02-15/);
+  assert.match(r.stdout, /after: \(1 ended\) 2026-03-05 1 n=1 ratio/);
+  assert.doesNotMatch(r.stdout, /2026-04-10/);
+  assert.match(r.stdout, /^same-period PRs: #605 chore: same day \(2026-02-15\)$/m);
 });
 
 test('perLogMonth measure with current:true still yields ended monthly before/after series including platform splits', async () => {

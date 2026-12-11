@@ -31,7 +31,7 @@ export default {
   id: 'role-map-misses-per-week',
   row: 'orchestrate / Consistency',
   inputs: { kinds: { 'role-map-misses': ['waitedMs', 'source'] } },
-  window: 'week',
+  window: 'day',
   unit: 'misses',
   compute,
   cases: [{
@@ -44,10 +44,10 @@ export default {
       ],
     },
     expected: [
-      { id: 'role-map-misses-per-week', period: '2026-W48', value: 3, n: 3, unit: 'misses', missing: [] },
-      { id: 'role-map-misses-per-week.waited-ms-median', period: '2026-W48', value: 4000, n: 3, unit: 'ms', missing: [] },
-      { id: 'role-map-misses-per-week.source.context skills', period: '2026-W48', value: 2, n: 3, unit: 'misses', missing: [] },
-      { id: 'role-map-misses-per-week.source.guard subagent-start', period: '2026-W48', value: 1, n: 3, unit: 'misses', missing: [] },
+      { id: 'role-map-misses-per-week', period: '2026-11-26', value: 3, n: 3, unit: 'misses', missing: [] },
+      { id: 'role-map-misses-per-week.waited-ms-median', period: '2026-11-26', value: 4000, n: 3, unit: 'ms', missing: [] },
+      { id: 'role-map-misses-per-week.source.context skills', period: '2026-11-26', value: 2, n: 3, unit: 'misses', missing: [] },
+      { id: 'role-map-misses-per-week.source.guard subagent-start', period: '2026-11-26', value: 1, n: 3, unit: 'misses', missing: [] },
     ],
   }],
 };

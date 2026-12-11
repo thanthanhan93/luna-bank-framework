@@ -13,7 +13,7 @@ function latestByScope(list) {
 export default {
   id: 'session-start-chars', row: 'bank-memory / Lean context',
   inputs: { kinds: { 'context-size': ['scope', 'session'] } },
-  window: 'week', unit: 'chars',
+  window: 'day', unit: 'chars',
   /** @param {{ 'context-size': { scope: string, session: number, at?: string }[] }} rows */
   compute: rows => latestByScope(rows['context-size']).map(r => ({ suffix: r.scope, value: r.session, n: 1 })),
   cases: [{
@@ -24,6 +24,9 @@ export default {
         { week: '2026-W45', at: '2026-11-06T10:00:00.000Z', scope: 'global', session: 123 },
       ],
     },
-    expected: [{ id: 'session-start-chars.global', period: '2026-W45', value: 123, n: 1, unit: 'chars', missing: [] }],
+    expected: [
+      { id: 'session-start-chars.global', period: '2026-11-02', value: 100, n: 1, unit: 'chars', missing: [] },
+      { id: 'session-start-chars.global', period: '2026-11-06', value: 123, n: 1, unit: 'chars', missing: [] },
+    ],
   }],
 };

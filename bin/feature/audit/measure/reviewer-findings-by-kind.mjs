@@ -1,5 +1,4 @@
-// Measure reviewer-findings-by-kind: weekly mean reviewer findings per item by kind and implementer CLI.
-import { isoWeek } from '../../../entity/audit-history.mjs';
+// Measure reviewer-findings-by-kind: daily mean reviewer findings per item by kind and implementer CLI.
 import { FINDING_KINDS } from '../../../entity/action-ledger.mjs';
 
 const VALID_KINDS = new Set(/** @type {readonly string[]} */ (FINDING_KINDS));
@@ -66,17 +65,17 @@ function compute(_rows, { forever }) {
     }
   }
 
-  const byWeek = /** @type {Map<string, Array<{ clis: string[], counts: Record<string, number> }>>} */ (new Map());
+  const byDay = /** @type {Map<string, Array<{ clis: string[], counts: Record<string, number> }>>} */ (new Map());
   for (const [key, entry] of byItem) {
-    const w = isoWeek(new Date(entry.firstMs));
+    const d = new Date(entry.firstMs).toISOString().slice(0, 10);
     const clis = itemClis.has(key) ? [.../** @type {Set<string>} */ (itemClis.get(key))] : ['unknown'];
-    let list = byWeek.get(w);
-    if (!list) byWeek.set(w, list = []);
+    let list = byDay.get(d);
+    if (!list) byDay.set(d, list = []);
     list.push({ clis, counts: entry.counts });
   }
 
   const out = [];
-  for (const [week, items] of [...byWeek].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+  for (const [day, items] of [...byDay].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     const n = items.length;
     const kindTotals = /** @type {Map<string, number>} */ (new Map());
     const byCli = /** @type {Map<string, { n: number, counts: Map<string, number> }>} */ (new Map());
@@ -94,11 +93,11 @@ function compute(_rows, { forever }) {
       }
     }
     for (const [kind, total] of [...kindTotals].sort((a, b) => a[0].localeCompare(b[0]))) {
-      out.push({ period: week, suffix: kind, value: total / n, n, unit: 'findings/item' });
+      out.push({ period: day, suffix: kind, value: total / n, n, unit: 'findings/item' });
     }
     for (const [cli, g] of [...byCli].sort((a, b) => a[0].localeCompare(b[0]))) {
       for (const [kind, total] of [...g.counts].sort((a, b) => a[0].localeCompare(b[0]))) {
-        out.push({ period: week, suffix: `cli.${cli}.${kind}`, value: total / g.n, n: g.n, unit: 'findings/item' });
+        out.push({ period: day, suffix: `cli.${cli}.${kind}`, value: total / g.n, n: g.n, unit: 'findings/item' });
       }
     }
   }
@@ -129,14 +128,14 @@ export default {
       'backlog-claims': { claims: {}, branches: {} },
     },
     expected: [
-      { id: 'reviewer-findings-by-kind.bug', period: '2026-W48', value: 0.5, n: 4, unit: 'findings/item', missing: [] },
-      { id: 'reviewer-findings-by-kind.docs', period: '2026-W48', value: 0.25, n: 4, unit: 'findings/item', missing: [] },
-      { id: 'reviewer-findings-by-kind.other', period: '2026-W48', value: 0.25, n: 4, unit: 'findings/item', missing: [] },
-      { id: 'reviewer-findings-by-kind.spec', period: '2026-W48', value: 0.25, n: 4, unit: 'findings/item', missing: [] },
-      { id: 'reviewer-findings-by-kind.cli.agy.bug', period: '2026-W48', value: 2, n: 1, unit: 'findings/item', missing: [] },
-      { id: 'reviewer-findings-by-kind.cli.agy.other', period: '2026-W48', value: 1, n: 1, unit: 'findings/item', missing: [] },
-      { id: 'reviewer-findings-by-kind.cli.claude.spec', period: '2026-W48', value: 0.5, n: 2, unit: 'findings/item', missing: [] },
-      { id: 'reviewer-findings-by-kind.cli.unknown.docs', period: '2026-W48', value: 1, n: 1, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.bug', period: '2026-11-25', value: 0.5, n: 4, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.docs', period: '2026-11-25', value: 0.25, n: 4, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.other', period: '2026-11-25', value: 0.25, n: 4, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.spec', period: '2026-11-25', value: 0.25, n: 4, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.agy.bug', period: '2026-11-25', value: 2, n: 1, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.agy.other', period: '2026-11-25', value: 1, n: 1, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.claude.spec', period: '2026-11-25', value: 0.5, n: 2, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.unknown.docs', period: '2026-11-25', value: 1, n: 1, unit: 'findings/item', missing: [] },
     ],
   }],
 };

@@ -34,7 +34,7 @@ export default {
   id: 'curate-role-cost-and-timeouts',
   row: 'curate / Cost per kept item',
   inputs: { kinds: { 'curate-role': ['role', 'ok', 'costUsd', 'durationMs'] } },
-  window: 'week',
+  window: 'day',
   unit: 'usd/call',
   compute,
   cases: [{
@@ -47,12 +47,12 @@ export default {
       ],
     },
     expected: [
-      { id: 'curate-role-cost-and-timeouts.avg-cost.drafter', period: '2026-W47', value: 0.5, n: 2, unit: 'usd/call', missing: [] },
-      { id: 'curate-role-cost-and-timeouts.fail-share.drafter', period: '2026-W47', value: 0.5, n: 2, unit: 'share', missing: ['timeout-class'] },
-      { id: 'curate-role-cost-and-timeouts.duration-median.drafter', period: '2026-W47', value: 310000, n: 2, unit: 'ms', missing: [] },
-      { id: 'curate-role-cost-and-timeouts.avg-cost.writer', period: '2026-W47', value: 0.3, n: 1, unit: 'usd/call', missing: [] },
-      { id: 'curate-role-cost-and-timeouts.fail-share.writer', period: '2026-W47', value: 0, n: 1, unit: 'share', missing: ['timeout-class'] },
-      { id: 'curate-role-cost-and-timeouts.duration-median.writer', period: '2026-W47', value: 15000, n: 1, unit: 'ms', missing: [] },
+      { id: 'curate-role-cost-and-timeouts.avg-cost.drafter', period: '2026-11-20', value: 0.5, n: 2, unit: 'usd/call', missing: [] },
+      { id: 'curate-role-cost-and-timeouts.fail-share.drafter', period: '2026-11-20', value: 0.5, n: 2, unit: 'share', missing: ['timeout-class'] },
+      { id: 'curate-role-cost-and-timeouts.duration-median.drafter', period: '2026-11-20', value: 310000, n: 2, unit: 'ms', missing: [] },
+      { id: 'curate-role-cost-and-timeouts.avg-cost.writer', period: '2026-11-20', value: 0.3, n: 1, unit: 'usd/call', missing: [] },
+      { id: 'curate-role-cost-and-timeouts.fail-share.writer', period: '2026-11-20', value: 0, n: 1, unit: 'share', missing: ['timeout-class'] },
+      { id: 'curate-role-cost-and-timeouts.duration-median.writer', period: '2026-11-20', value: 15000, n: 1, unit: 'ms', missing: [] },
     ],
   }],
 };

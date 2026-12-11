@@ -1,20 +1,20 @@
-// Measure silent-exits-by-role: weekly count of Orca dispatches that never reach unit:done, by role and CLI.
+// Measure silent-exits-by-role: daily count of Orca dispatches that never reach unit:done, by role and CLI.
 import { pairDispatches } from './unit-minutes-by-role.mjs';
 
 /** @param {Record<string, unknown>} _rows @param {{ now?: number, forever?: Record<string, any> }} ctx */
 function compute(_rows, { now = 0, forever }) {
-  const groups = /** @type {Map<string, { week: string, role: string, cli: string, silent: number, total: number }>} */ (new Map());
+  const groups = /** @type {Map<string, { day: string, role: string, cli: string, silent: number, total: number }>} */ (new Map());
   for (const p of pairDispatches(forever?.['action-ledger'] ?? [], { now })) {
     if (p.running) continue;
-    const k = `${p.week}\t${p.cli}\t${p.role}`;
+    const k = `${p.day}\t${p.cli}\t${p.role}`;
     let g = groups.get(k);
-    if (!g) groups.set(k, g = { week: p.week, role: p.role, cli: p.cli, silent: 0, total: 0 });
+    if (!g) groups.set(k, g = { day: p.day, role: p.role, cli: p.cli, silent: 0, total: 0 });
     g.total++;
     if (p.minutes === null) g.silent++;
   }
   return [...groups.values()]
-    .sort((a, b) => a.week.localeCompare(b.week) || a.cli.localeCompare(b.cli) || a.role.localeCompare(b.role))
-    .map(g => ({ period: g.week, suffix: `${g.cli}.${g.role}`, value: g.silent, n: g.total, unit: 'dispatches' }));
+    .sort((a, b) => a.day.localeCompare(b.day) || a.cli.localeCompare(b.cli) || a.role.localeCompare(b.role))
+    .map(g => ({ period: g.day, suffix: `${g.cli}.${g.role}`, value: g.silent, n: g.total, unit: 'dispatches' }));
 }
 
 export default {
@@ -37,7 +37,7 @@ export default {
       ],
     },
     expected: [
-      { id: 'silent-exits-by-role.agy.implementer', period: '2026-W48', value: 1, n: 2, unit: 'dispatches', missing: [] },
+      { id: 'silent-exits-by-role.agy.implementer', period: '2026-11-25', value: 1, n: 2, unit: 'dispatches', missing: [] },
     ],
   }],
 };

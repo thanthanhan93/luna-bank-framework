@@ -23,7 +23,7 @@ export default {
   id: 'curate-duration-and-manual-share',
   row: 'curate / Reliable',
   inputs: { kinds: { 'curate-run': ['run', 'durationMs', 'manual'] } },
-  window: 'week',
+  window: 'day',
   unit: 'ms',
   compute,
   cases: [{
@@ -32,13 +32,13 @@ export default {
       'curate-run': [
         run('r1', '2026-11-17T00:00:00.000Z', 1000, true),
         run('r1', '2026-11-17T01:00:00.000Z', 3000, true),
-        run('r2', '2026-11-18T00:00:00.000Z', 5000, false),
-        run('r3', '2026-11-19T00:00:00.000Z', null, null),
+        run('r2', '2026-11-17T02:00:00.000Z', 5000, false),
+        run('r3', '2026-11-17T03:00:00.000Z', null, null),
       ],
     },
     expected: [
-      { id: 'curate-duration-and-manual-share.duration-median', period: '2026-W47', value: 4000, n: 2, unit: 'ms', missing: ['durationMs'] },
-      { id: 'curate-duration-and-manual-share.manual-share', period: '2026-W47', value: 1 / 3, n: 3, unit: 'share', missing: [] },
+      { id: 'curate-duration-and-manual-share.duration-median', period: '2026-11-17', value: 4000, n: 2, unit: 'ms', missing: ['durationMs'] },
+      { id: 'curate-duration-and-manual-share.manual-share', period: '2026-11-17', value: 1 / 3, n: 3, unit: 'share', missing: [] },
     ],
   }],
 };

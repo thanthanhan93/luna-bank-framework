@@ -5,8 +5,9 @@ import { prView, mergedPrs } from '../../infra/gh.mjs';
 import { readHistory, isoWeek } from '../../entity/audit-history.mjs';
 import { readActions } from '../../entity/action-ledger.mjs';
 import { readProjectItems } from '../../entity/backlog.mjs';
-import { ISO_WEEK_RE, MONTH_RE } from './measure-kit.mjs';
+import { DAY_RE, ISO_WEEK_RE, MONTH_RE } from './measure-kit.mjs';
 
+const ID_DAY_RE = /^(.+?)\.(\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))(?:\.(.+))?$/;
 const ID_MONTH_RE = /^(.+?)\.(\d{4}-(?:0[1-9]|1[0-2]))(?:\.(.+))?$/;
 const CODE_PREFIXES = ['bin/', 'adapters/', 'hooks/', 'tools/'];
 
@@ -58,15 +59,17 @@ function summarizeLedgerBranch(actions, branch) {
 }
 
 /** @param {string} period @param {string} mergedAt */
-const mergePeriodFor = (period, mergedAt) => (MONTH_RE.test(period) ? mergedAt.slice(0, 7) : isoWeek(new Date(mergedAt)));
+const mergePeriodFor = (period, mergedAt) => (DAY_RE.test(period) ? mergedAt.slice(0, 10) : MONTH_RE.test(period) ? mergedAt.slice(0, 7) : isoWeek(new Date(mergedAt)));
 
 /** @typedef {{ id: string, period: string, value: number | null, n: number, unit: string, error?: string }} DatedRow */
 
 /** @param {Record<string, unknown>} row @returns {DatedRow | null} */
 function normalizeDatedRow(row) {
   if (row.error) return null;
-  if (row.period !== null && (ISO_WEEK_RE.test(/** @type {string} */ (row.period)) || MONTH_RE.test(/** @type {string} */ (row.period)))) return /** @type {DatedRow} */ (row);
-  const m = String(row.id || '').match(ID_MONTH_RE);
+  const p = typeof row.period === 'string' ? row.period : '';
+  if (ISO_WEEK_RE.test(p) || MONTH_RE.test(p) || DAY_RE.test(p)) return /** @type {DatedRow} */ (row);
+  const id = String(row.id || '');
+  const m = id.match(ID_DAY_RE) ?? id.match(ID_MONTH_RE);
   if (!m) return null;
   return { .../** @type {DatedRow} */ (row), id: m[3] ? `${m[1]}.${m[3]}` : m[1], period: m[2] };
 }
@@ -76,6 +79,7 @@ function isEndedPeriod(period, now) {
   const d = new Date(now);
   if (ISO_WEEK_RE.test(period)) return period < isoWeek(d);
   if (MONTH_RE.test(period)) return period < d.toISOString().slice(0, 7);
+  if (DAY_RE.test(period)) return period < d.toISOString().slice(0, 10);
   return false;
 }
 

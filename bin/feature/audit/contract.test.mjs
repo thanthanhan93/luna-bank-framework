@@ -9,7 +9,7 @@ import { COLLECTORS } from './collectors.mjs';
 import { MEASURES } from './measures.mjs';
 import { runMeasure } from './measure-run.mjs';
 import { cut, weekMonth } from './windows.mjs';
-import { latestPer, hasPreRemovalPiWeek, perPlatform, perPlatformSessions, guardFiresPerSession, perLogMonth } from './measure-kit.mjs';
+import { latestPer, hasPreRemovalPiWeek, hasPreRemovalPiDay, perPlatform, perPlatformSessions, guardFiresPerSession, perLogMonth } from './measure-kit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..', '..');
@@ -154,6 +154,10 @@ test('latestPer keeps the newest row of each entity', () => {
 test('pi removal cutoff: inclusive 2026-W47 / 2026-11 boundary and week/month shape validation', () => {
   assert.equal(hasPreRemovalPiWeek('2026-W47'), true);
   assert.equal(hasPreRemovalPiWeek('2026-W48'), false);
+  assert.equal(hasPreRemovalPiDay('2026-11-22'), true);
+  assert.equal(hasPreRemovalPiDay('2026-11-23'), false);
+  assert.equal(hasPreRemovalPiDay('2026-W47'), false);
+  assert.equal(hasPreRemovalPiDay(null), false);
   for (const bad of ['', '2026-11', '2026', '2026-W00', '2026-W54', '2026-W5', '2026-W47-1', 'all', 'days-0-0', null, undefined, 2026]) {
     assert.equal(hasPreRemovalPiWeek(/** @type {string} */ (bad)), false, `rejects invalid week ${JSON.stringify(bad)}`);
   }

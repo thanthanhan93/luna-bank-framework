@@ -4022,8 +4022,8 @@ test('serve: GET /api/audit-measure returns measure results and rejects unknown 
   assert.equal(ok.status, 200);
   const body = await ok.json();
   assert.ok(Array.isArray(body.results));
-  assert.ok(body.results.some((/** @type {any} */ r) => r.id === 'reviewer-findings-by-kind.bug' && r.period === '2026-W48' && r.value === 2));
-  assert.ok(body.results.some((/** @type {any} */ r) => r.id === 'reviewer-findings-by-kind.cli.claude.other' && r.period === '2026-W48' && r.value === 1));
+  assert.ok(body.results.some((/** @type {any} */ r) => r.id === 'reviewer-findings-by-kind.bug' && r.period === '2026-11-25' && r.value === 2));
+  assert.ok(body.results.some((/** @type {any} */ r) => r.id === 'reviewer-findings-by-kind.cli.claude.other' && r.period === '2026-11-25' && r.value === 1));
 
   const bad = await fetch(`${base}/api/audit-measure?id=not-a-measure`);
   assert.equal(bad.status, 400);
@@ -4075,7 +4075,7 @@ test('serve: GET /api/audit-measures returns kept measure results, excludes drop
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.ok(Array.isArray(body.results));
-  assert.ok(body.results.some((/** @type {any} */ r) => r.id === 'reviewer-findings-by-kind.bug' && r.period === '2026-W48' && r.value === 2));
+  assert.ok(body.results.some((/** @type {any} */ r) => r.id === 'reviewer-findings-by-kind.bug' && r.period === '2026-11-25' && r.value === 2));
   const dropped = new Set([
     'verified-body-complete', 'consistency-run-kind-share', 'unwanted-stop-or-workaround-share',
     'autonomy-turn-class-share', 'tokens-by-role-week', 'knowledge-summary-defects-share',

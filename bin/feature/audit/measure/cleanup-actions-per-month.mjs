@@ -7,12 +7,12 @@ const CLEAN_TYPE_SET = new Set(CLEAN_TYPES);
 function compute(_rows, { forever }) {
   const events = forever?.['action-ledger'] ?? [];
   if (!events.length) return [];
-  const byMonth = /** @type {Map<string, Record<string, { count: number, tokens: number, tokensN: number }>>} */ (new Map());
-  const ensure = (/** @type {string} */ mo) => {
-    let g = byMonth.get(mo);
+  const byDay = /** @type {Map<string, Record<string, { count: number, tokens: number, tokensN: number }>>} */ (new Map());
+  const ensure = (/** @type {string} */ d) => {
+    let g = byDay.get(d);
     if (!g) {
       g = Object.fromEntries(CLEAN_TYPES.map(t => [t, { count: 0, tokens: 0, tokensN: 0 }]));
-      byMonth.set(mo, g);
+      byDay.set(d, g);
     }
     return g;
   };
@@ -22,8 +22,8 @@ function compute(_rows, { forever }) {
     if (!CLEAN_TYPE_SET.has(type)) continue;
     const ms = Date.parse(e?.t);
     if (!Number.isFinite(ms)) continue;
-    const mo = new Date(ms).toISOString().slice(0, 7);
-    const bucket = ensure(mo)[type];
+    const d = new Date(ms).toISOString().slice(0, 10);
+    const bucket = ensure(d)[type];
     bucket.count++;
     const saved = parseCleanTokens(e.detail);
     if (saved !== null) {
@@ -32,11 +32,11 @@ function compute(_rows, { forever }) {
     }
   }
   const out = [];
-  for (const [mo, g] of [...byMonth].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+  for (const [d, g] of [...byDay].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     for (const type of CLEAN_TYPES) {
       out.push(
-        { period: mo, suffix: `clean-${type}-count`, value: g[type].count, n: g[type].count, unit: 'events' },
-        { period: mo, suffix: `clean-${type}-tokens`, value: g[type].tokens, n: g[type].tokensN, unit: 'tokens' },
+        { period: d, suffix: `clean-${type}-count`, value: g[type].count, n: g[type].count, unit: 'events' },
+        { period: d, suffix: `clean-${type}-tokens`, value: g[type].tokens, n: g[type].tokensN, unit: 'tokens' },
       );
     }
   }
@@ -63,16 +63,16 @@ export default {
       ],
     },
     expected: [
-      { id: 'cleanup-actions-per-month.clean-merge-count', period: '2026-11', value: 1, n: 1, unit: 'events', missing: [] },
-      { id: 'cleanup-actions-per-month.clean-merge-tokens', period: '2026-11', value: 300, n: 1, unit: 'tokens', missing: [] },
-      { id: 'cleanup-actions-per-month.clean-compress-count', period: '2026-11', value: 1, n: 1, unit: 'events', missing: [] },
-      { id: 'cleanup-actions-per-month.clean-compress-tokens', period: '2026-11', value: 0, n: 0, unit: 'tokens', missing: [] },
-      { id: 'cleanup-actions-per-month.clean-demote-count', period: '2026-11', value: 0, n: 0, unit: 'events', missing: [] },
-      { id: 'cleanup-actions-per-month.clean-demote-tokens', period: '2026-11', value: 0, n: 0, unit: 'tokens', missing: [] },
-      { id: 'cleanup-actions-per-month.clean-promote-count', period: '2026-11', value: 1, n: 1, unit: 'events', missing: [] },
-      { id: 'cleanup-actions-per-month.clean-promote-tokens', period: '2026-11', value: 400, n: 1, unit: 'tokens', missing: [] },
-      { id: 'cleanup-actions-per-month.clean-remove-count', period: '2026-11', value: 0, n: 0, unit: 'events', missing: [] },
-      { id: 'cleanup-actions-per-month.clean-remove-tokens', period: '2026-11', value: 0, n: 0, unit: 'tokens', missing: [] },
+      { id: 'cleanup-actions-per-month.clean-merge-count', period: '2026-11-10', value: 1, n: 1, unit: 'events', missing: [] },
+      { id: 'cleanup-actions-per-month.clean-merge-tokens', period: '2026-11-10', value: 300, n: 1, unit: 'tokens', missing: [] },
+      { id: 'cleanup-actions-per-month.clean-compress-count', period: '2026-11-10', value: 1, n: 1, unit: 'events', missing: [] },
+      { id: 'cleanup-actions-per-month.clean-compress-tokens', period: '2026-11-10', value: 0, n: 0, unit: 'tokens', missing: [] },
+      { id: 'cleanup-actions-per-month.clean-demote-count', period: '2026-11-10', value: 0, n: 0, unit: 'events', missing: [] },
+      { id: 'cleanup-actions-per-month.clean-demote-tokens', period: '2026-11-10', value: 0, n: 0, unit: 'tokens', missing: [] },
+      { id: 'cleanup-actions-per-month.clean-promote-count', period: '2026-11-10', value: 1, n: 1, unit: 'events', missing: [] },
+      { id: 'cleanup-actions-per-month.clean-promote-tokens', period: '2026-11-10', value: 400, n: 1, unit: 'tokens', missing: [] },
+      { id: 'cleanup-actions-per-month.clean-remove-count', period: '2026-11-10', value: 0, n: 0, unit: 'events', missing: [] },
+      { id: 'cleanup-actions-per-month.clean-remove-tokens', period: '2026-11-10', value: 0, n: 0, unit: 'tokens', missing: [] },
     ],
   }],
 };
