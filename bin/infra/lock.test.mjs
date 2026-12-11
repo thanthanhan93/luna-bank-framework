@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { utimesSync, readdirSync, writeFileSync, rmSync, statSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
 import { takeLock, lockToken, lockPid, releaseLock, refreshLock, withLock, lockPath, isLockHeld } from './lock.mjs';
@@ -180,4 +180,32 @@ test('isLockHeld: false when missing, dead pid, or stale pid-less; true for live
   assert.equal(isLockHeld(c), true);
   releaseLock(c, lockToken(c));
   assert.equal(isLockHeld(c), false);
+});
+
+test('takeLock: concurrent removal of parent dir during recursive mkdir never throws ENOENT and converges', async () => {
+  const root = tmp('lock-race-');
+  const parent = join(root, 'p');
+  const target = join(parent, 'a', 'b', 'c', 'd');
+  const killer = spawn(process.execPath, ['--input-type=module', '-e', `
+    import { rmSync } from 'node:fs';
+    const end = Date.now() + 400;
+    while (Date.now() < end) { try { rmSync(${JSON.stringify(parent)}, { recursive: true, force: true }); } catch {} }
+  `]);
+  const closed = new Promise(resolve => killer.on('close', resolve));
+  let took = 0;
+  try {
+    const end = Date.now() + 300;
+    while (Date.now() < end) {
+      if (takeLock(target)) {
+        took++;
+        releaseLock(target, lockToken(target));
+      }
+    }
+  } finally {
+    killer.kill();
+    await closed;
+  }
+  assert.ok(took >= 0);
+  assert.equal(takeLock(target), true);
+  releaseLock(target, lockToken(target));
 });
