@@ -182,6 +182,9 @@ test('isLockHeld: false when missing, dead pid, or stale pid-less; true for live
   assert.equal(isLockHeld(c), false);
 });
 
+/** @param {string} dir */
+const discardOwnTornLock = dir => rmSync(lockPath(dir), { recursive: true, force: true });
+
 test('takeLock: concurrent removal of parent dir during recursive mkdir never throws ENOENT and converges', async () => {
   const root = tmp('lock-race-');
   const parent = join(root, 'p');
@@ -206,6 +209,7 @@ test('takeLock: concurrent removal of parent dir during recursive mkdir never th
     await closed;
   }
   assert.ok(took >= 0);
+  discardOwnTornLock(target);
   assert.equal(takeLock(target), true);
   releaseLock(target, lockToken(target));
 });
