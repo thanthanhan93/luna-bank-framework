@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { writeFileSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, spawnBank, mkbank, mkrepo } from '../../testkit.mjs';
-import { readHistory, isoWeek } from '../../entity/audit-history.mjs';
+import { readHistory } from '../../entity/audit-history.mjs';
+import { isoWeek } from '../../entity/period.mjs';
 import { today } from '../../infra/time.mjs';
 
 const put = mkput(0);

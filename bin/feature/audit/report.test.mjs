@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmp, runT } from '../../testkit.mjs';
 import { HISTORY_REL } from '../../entity/audit-history.mjs';
 import { runMeasure } from './measure-run.mjs';
-import { line, reportMain } from './report.mjs';
+import { line, newest, reportMain } from './report.mjs';
 import measure from './measure/orchestrate-prompt-bytes.mjs';
 
 /** @param {string} week @param {string} session @param {number} cost @param {string} [platform] */
@@ -125,4 +125,22 @@ test('audit report surfaces covers.sessions in text output and JSON for role-inv
     reportCard: true,
     precision: { tp: 20, n: 20, rate: 1 },
   });
+});
+
+test('newest keeps the latest period of each family: a family of one kind by that kind, a mixed family by period end', () => {
+  const result = (/** @type {string} */ base, /** @type {string | null} */ period) => ({ base, period, id: base });
+  const results = [
+    result('weekly', '2026-W48'), result('weekly', '2026-W49'),
+    result('daily', '2026-12-01'), result('daily', '2026-12-02'),
+    result('mixed', '2026-W49'), result('mixed', '2026-12'), result('mixed', '2026-12-01'),
+    result('undated', null),
+  ];
+  const kept = newest(results, false).map(r => `${r.base}:${r.period}`);
+  assert.deepEqual(kept, ['weekly:2026-W49', 'daily:2026-12-02', 'mixed:2026-12', 'undated:null']);
+  assert.equal(newest(results, true).length, results.length);
+});
+
+test('newest declared difference: a family that mixes a non-period window with a dated period keeps the dated period', () => {
+  const result = (/** @type {string} */ period) => ({ base: 'win', period, id: 'win' });
+  assert.deepEqual(newest([result('all'), result('2026-W49'), result('last-5')], false).map(r => r.period), ['2026-W49']);
 });

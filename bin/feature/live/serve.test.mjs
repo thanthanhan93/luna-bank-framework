@@ -3727,6 +3727,15 @@ test('serve: / and every module import in ui/index.html resolve with 200 and tex
   assert.ok(seen.size >= 4, 'at least 4 core modules imported');
 });
 
+test('serve: /entity/period.mjs is the period owner source and no other entity module is served', async () => {
+  const { base } = useBank();
+  const res = await fetch(`${base}/entity/period.mjs`);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type') || '', /^text\/javascript\b/);
+  assert.equal(await res.text(), readFileSync(new URL('../../entity/period.mjs', import.meta.url), 'utf8'));
+  for (const other of ['/entity/audit-history.mjs', '/entity/', '/entity/../bank.mjs']) assert.notEqual((await fetch(`${base}${other}`)).status, 200, other);
+});
+
 test('ui: clicking header h1 returns from kanban to dashboard', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/backlog/item.md', '---\nkey: LBF-84\ncreated: 2026-12-05\nkind: feat\nstatus: ready\n---\n# Item\nIntent: test\n');

@@ -485,6 +485,7 @@ const server = createServer(async (req, res) => {
   try {
     switch (`${req.method} ${u.pathname}`) {
       case 'GET /': return send(200, readFileSync(new URL('../ui/index.html', import.meta.url)), 'text/html; charset=utf-8');
+      case 'GET /entity/period.mjs': return send(200, readFileSync(new URL('../../entity/period.mjs', import.meta.url)), 'text/javascript; charset=utf-8');
       case 'GET /api/state': {
         let curate = '';
         try { curate = (await import('../session/context.mjs')).curateNoticeLine(project(process.cwd())); } catch { }

@@ -6,7 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { tmp, mkput } from '../../testkit.mjs';
 import { today } from '../../infra/time.mjs';
-import { isoWeek, appendRows, readHistory } from '../../entity/audit-history.mjs';
+import { appendRows, readHistory } from '../../entity/audit-history.mjs';
+import { isoWeek } from '../../entity/period.mjs';
 import { sessionCostRows } from './audit-session-cost.mjs';
 import sessionCostCollector, { freshRows } from './collect/session-cost.mjs';
 

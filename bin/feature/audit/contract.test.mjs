@@ -8,7 +8,8 @@ import { schemaPaths } from '../../entity/audit-schema.mjs';
 import { COLLECTORS } from './collectors.mjs';
 import { MEASURES } from './measures.mjs';
 import { runMeasure } from './measure-run.mjs';
-import { cut, weekMonth } from './windows.mjs';
+import { cut } from './windows.mjs';
+import { monthOfWeek } from '../../entity/period.mjs';
 import { latestPer, hasPreRemovalPiWeek, hasPreRemovalPiDay, perPlatform, perPlatformSessions, guardFiresPerSession, perLogMonth } from './measure-kit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -126,9 +127,9 @@ test('structure: every measure row names a success line that exists in docs/goal
 });
 
 test('windows: month takes the Thursday of the ISO week; days and last cut as defined', () => {
-  assert.equal(weekMonth('2026-W44'), '2026-10');
-  assert.equal(weekMonth('2026-W45'), '2026-11');
-  assert.equal(weekMonth('2026-W53'), '2026-12');
+  assert.equal(monthOfWeek('2026-W44'), '2026-10');
+  assert.equal(monthOfWeek('2026-W45'), '2026-11');
+  assert.equal(monthOfWeek('2026-W53'), '2026-12');
   const rows = { k: [{ run: 'a', at: '2026-01-01T00:00:00Z' }, { run: 'a', at: '2026-01-03T00:00:00Z' }, { run: 'b', at: '2026-01-02T00:00:00Z' }, { run: 'c', at: '2026-01-04T00:00:00Z' }] };
   const [one] = cut({ last: 2, group: 'run', by: 'at' }, rows, 0);
   assert.deepEqual(one.rowsByKind.k.map(r => r.run), ['a', 'c'], 'newest row per run, then the 2 newest runs');

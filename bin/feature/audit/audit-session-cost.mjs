@@ -4,7 +4,7 @@ import { basename } from 'node:path';
 import { BANK } from '../../infra/roots.mjs';
 import { underTmp } from '../../infra/fs.mjs';
 import { project, resolveDir } from '../../infra/git.mjs';
-import { isoWeek } from '../../entity/audit-history.mjs';
+import { isoWeek } from '../../entity/period.mjs';
 import { recentTranscripts } from '../../source/claude.mjs';
 import { sessionUsage } from '../../source/opencode-usage.mjs';
 import { sessionUsage as agySessionUsage, agyDir as defaultAgyDir } from '../../source/agy-usage.mjs';

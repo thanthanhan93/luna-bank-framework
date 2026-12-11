@@ -78,6 +78,9 @@ flowchart LR
 Trước khi giao việc, sửa `--intent` hoặc `--waits-on` bằng `backlog status <id>` không kèm làn cũng tính lại làn.
 `Parent:` gắn mục con với mục cha khi một mục tiêu quá lớn được chia thành nhiều mục, mỗi mục một PR; mục cha chỉ đóng khi mọi mục con đã xong.
 Mục chỉ cần chạy sau mục khác dùng `waits-on:`; mục chỉ chung chủ đề không dùng `Parent:` (luật: `prompts/protocol/backlog.md` Parent).
+Khi thêm mục con, `add --parent <id>` tự gán màu chưa dùng cho mục cha nếu chưa có màu; màu đã gán không đổi.
+Khi bảng màu hết chỗ, lệnh từ chối tạo mục con.
+Tag là nhãn chủ đề do người dùng yêu cầu thêm bằng `bank backlog tag add <id> <tag>` và xóa bằng `bank backlog tag rm <id> <tag>`; tag dùng chữ thường, số và dấu gạch nối.
 `Measure:` chỉ mã chỉ số audit liên quan.
 Mục `fix` cần ghi `Cause:` (điểm đầu tiên hệ thống sai) và `catchable: yes|no` (quy trình có nên bắt được lỗi) trước khi đóng.
 

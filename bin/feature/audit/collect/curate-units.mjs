@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { tryJson } from '../../../infra/util.mjs';
 import { curateDir } from '../../../entity/cache.mjs';
 import { RUN_RE, runDate, runFiles } from '../../../entity/run.mjs';
-import { isoWeek } from '../../../entity/audit-history.mjs';
+import { isoWeek } from '../../../entity/period.mjs';
 
 /**
  * @param {string} bank

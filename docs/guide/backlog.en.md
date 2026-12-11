@@ -78,6 +78,9 @@ flowchart LR
 Before handing off work, editing `--intent` or `--waits-on` via `backlog status <id>` without a lane also recomputes the lane.
 `Parent:` attaches a child item to its parent when one goal is too large and splits into several items, one PR each; the parent closes only once every child is done.
 An item that only runs after another uses `waits-on:`; items that only share a topic take no `Parent:` (rule: `prompts/protocol/backlog.md` Parent).
+When adding a child, `add --parent <id>` assigns an unused color to a parent without one; an assigned color stays unchanged.
+When the palette is exhausted, the command refuses to create the child.
+Tags are topic labels added at the user's request with `bank backlog tag add <id> <tag>` and removed with `bank backlog tag rm <id> <tag>`; tags use lowercase letters, numbers and hyphens.
 `Measure:` only references an audit measure id.
 An item with kind `fix` needs `Cause:` recorded (the first point where the system went wrong) and `catchable: yes|no` (whether the procedure should have caught the error) before it can close.
 
