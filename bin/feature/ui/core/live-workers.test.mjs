@@ -62,52 +62,94 @@ test('shapeLiveWorkers computes KPIs, Gantt sessions, CLI liveness, silent exits
   assert.equal(out.idleWorkers.length, 2);
 });
 
-test('shapeLiveWorkers groups Gantt rows by (item, role, cli) and carries item title', () => {
+test('shapeLiveWorkers draws one lane per item with the lead on top, folds all-ended items, and gives ended sessions no tail', () => {
   const now = Date.parse('2026-12-08T14:00:00.000Z');
+  /** @param {number} n @param {string} title @param {Array<Record<string, any>>} leads */
+  const mk = (n, title, leads) => ({ p: `work/demo/backlog/lbf-${n}.md`, dir: 'work/demo/backlog', key: `LBF-${n}`, title, state: 'running', status: 'running', workers: { leads } });
   const files = [
-    {
-      p: 'work/demo/backlog/lbf-154.md',
-      dir: 'work/demo/backlog',
-      key: 'LBF-154',
-      title: 'header + sidebar + config tab',
-      state: 'running',
-      status: 'running',
-      workers: { leads: [] },
-    },
+    mk(154, 'header + sidebar', [
+      { dispatchId: 'lead-154', cli: 'claude', role: 'lead', state: 'ready', liveness: 'live', startedAt: '2026-12-08T12:00:00.000Z' },
+    ]),
+    mk(155, 'quiet lead', [
+      { dispatchId: 'lead-155', cli: 'claude', role: 'lead', state: 'ready', liveness: 'idle', startedAt: '2026-12-08T12:30:00.000Z', completedAt: '2026-12-08T13:30:00.000Z' },
+    ]),
   ];
   const apiData = {
     win: /** @type {const} */ ('today'),
     now,
     idleMs: 15 * 60_000,
     dispatches: [
-      { t: '2026-12-08T11:00:00.000Z', project: 'demo', item: 'lbf-154', key: 'LBF-154', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 'r-1', doneAt: '2026-12-08T11:01:00.000Z', childSession: 'ses-r1' },
-      { t: '2026-12-08T11:10:00.000Z', project: 'demo', item: 'lbf-154', key: 'LBF-154', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 'r-2', doneAt: '2026-12-08T11:13:00.000Z', childSession: 'ses-r2' },
-      { t: '2026-12-08T11:20:00.000Z', project: 'demo', item: 'lbf-154', key: 'LBF-154', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 'r-3', doneAt: '2026-12-08T11:22:00.000Z', childSession: '' },
-      { t: '2026-12-08T11:30:00.000Z', project: 'demo', item: 'lbf-154', key: 'LBF-154', role: 'reviewer', cli: 'claude', via: 'orca', dispatchId: 'r-c1', doneAt: '2026-12-08T11:35:00.000Z', childSession: '' },
+      { t: '2026-12-08T12:00:00.000Z', project: 'demo', item: 'lbf-154', key: 'LBF-154', role: 'lead', cli: 'claude', via: 'orca', dispatchId: 'lead-154', doneAt: null, childSession: 'ses-lead' },
+      { t: '2026-12-08T11:00:00.000Z', project: 'demo', item: 'lbf-154', key: 'LBF-154', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 'r-1', doneAt: '2026-12-08T11:05:00.000Z', childSession: 'ses-r1' },
+      { t: '2026-12-08T11:10:00.000Z', project: 'demo', item: 'lbf-154', key: 'LBF-154', role: 'reviewer', cli: 'claude', via: 'orca', dispatchId: 'r-2', doneAt: '2026-12-08T11:14:00.000Z', childSession: '' },
+      { t: '2026-12-08T10:00:00.000Z', project: 'demo', item: 'lbf-9', key: 'LBF-9', role: 'lead', cli: 'claude', via: 'orca', dispatchId: 'lead-9', doneAt: '2026-12-08T10:30:00.000Z', childSession: '' },
+      { t: '2026-12-08T10:10:00.000Z', project: 'demo', item: 'lbf-9', key: 'LBF-9', role: 'implementer', cli: 'agy', via: 'orca', dispatchId: 'i-9', doneAt: '2026-12-08T10:20:00.000Z', childSession: '' },
     ],
     contextFill: [
-      { session: 'ses-r1', cli: 'agy', tokens: 50000, compactions: 0 },
-      { session: 'ses-r2', cli: 'agy', tokens: 142000, compactions: 1 },
+      { session: 'ses-lead', cli: /** @type {const} */ ('claude'), tokens: 409000, compactions: 0 },
+      { session: 'ses-r1', cli: /** @type {const} */ ('agy'), tokens: 50000, compactions: 2 },
     ],
   };
 
   const out = shapeLiveWorkers({ files, apiData, win: 'today', pjv: '', now });
-  assert.ok(Array.isArray(out.ganttRows));
-  assert.equal(out.ganttRows.length, 2);
+  assert.deepEqual(out.ganttLanes.map((l) => l.item), ['LBF-154', 'LBF-155']);
+  assert.deepEqual(out.finishedLanes.map((l) => l.item), ['LBF-9']);
 
-  const agyRow = out.ganttRows.find((r) => r.cli === 'agy' && r.role === 'reviewer');
-  assert.ok(agyRow);
-  assert.equal(agyRow.item, 'LBF-154');
-  assert.equal(agyRow.itemTitle, 'header + sidebar + config tab');
-  assert.equal(agyRow.runs.length, 3);
-  assert.equal(agyRow.label, 'reviewer ×3 · agy · 1–3m each');
-  assert.deepEqual(agyRow.fill, { tokens: 142000, compactions: 1 });
-  assert.ok(agyRow.runs.every((r) => typeof r.startMinAgo === 'number' && typeof r.endMinAgo === 'number'));
+  const lane = out.ganttLanes[0];
+  assert.equal(lane.itemTitle, 'header + sidebar');
+  assert.deepEqual(lane.lead.map((s) => s.id), ['lead-154']);
+  assert.deepEqual(lane.units.map((s) => s.id), ['r-1', 'r-2']);
+  assert.deepEqual(lane.lead[0].fill, { tokens: 409000, compactions: 0 });
+  assert.deepEqual(lane.units[0].fill, { tokens: 50000, compactions: 2 });
+  assert.equal(lane.units[1].fill, null);
 
-  const claudeRow = out.ganttRows.find((r) => r.cli === 'claude' && r.role === 'reviewer');
-  assert.ok(claudeRow);
-  assert.equal(claudeRow.runs.length, 1);
-  assert.equal(claudeRow.label, 'reviewer · claude · 5m');
-  assert.equal(claudeRow.fill, null);
-  assert.notEqual(agyRow.label, claudeRow.label);
+  assert.equal(lane.lead[0].endMinAgo, 0, 'running session reaches now');
+  for (const ended of [...lane.units, ...out.finishedLanes[0].lead, ...out.finishedLanes[0].units]) {
+    assert.ok(ended.endMinAgo > 0, `${ended.id} stops at its own end, no tail to now`);
+    assert.equal(ended.quiet, false);
+  }
+
+  const quiet = out.ganttLanes[1].lead[0];
+  assert.equal(quiet.state, 'idle');
+  assert.equal(quiet.idleMin, 30);
+  assert.equal(quiet.quiet, true);
+  assert.equal(quiet.endMinAgo, 0, 'an idle session is not ended: its bar reaches now');
+  assert.equal(lane.lead[0].quiet, false);
+});
+
+test('shapeLiveWorkers idle workers list worker sessions only: no item fallback row, no ended sessions', () => {
+  const now = Date.parse('2026-12-08T14:00:00.000Z');
+  const files = [
+    { p: 'work/demo/backlog/lbf-1.md', dir: 'work/demo/backlog', key: 'LBF-1', title: 'No workers', state: 'running', status: 'running', idle: 3, workers: { leads: [] } },
+    {
+      p: 'work/demo/backlog/lbf-2.md', dir: 'work/demo/backlog', key: 'LBF-2', title: 'Has workers', state: 'running', status: 'running', idle: 5,
+      workers: {
+        leads: [
+          { dispatchId: 'quiet', cli: 'claude', role: 'lead', liveness: 'idle', startedAt: '2026-12-08T12:00:00.000Z', completedAt: '2026-12-08T13:00:00.000Z' },
+          { dispatchId: 'gone', cli: 'claude', role: 'implementer', liveness: 'exited', state: 'succeeded', startedAt: '2026-12-08T10:00:00.000Z', completedAt: '2026-12-08T10:30:00.000Z' },
+        ],
+      },
+    },
+  ];
+  const out = shapeLiveWorkers({ files, apiData: null, win: 'today', pjv: '', now });
+  assert.deepEqual(out.idleWorkers.map((w) => w.id), ['quiet']);
+  assert.ok(out.idleWorkers.every((w) => w.role !== 'item'));
+  assert.equal(out.counts.idle15, 1);
+});
+
+test('shapeLiveWorkers silent exits carry the item title', () => {
+  const now = Date.parse('2026-12-08T14:00:00.000Z');
+  const files = [{ p: 'work/demo/backlog/lbf-9.md', dir: 'work/demo/backlog', key: 'LBF-9', title: 'Nine', state: 'running', status: 'running', workers: { leads: [] } }];
+  const apiData = {
+    win: /** @type {const} */ ('today'),
+    now,
+    idleMs: 15 * 60_000,
+    dispatches: [
+      { t: '2026-12-08T11:00:00.000Z', project: 'demo', item: 'lbf-9', key: 'LBF-9', role: 'implementer', cli: 'agy', via: 'orca', dispatchId: 's-1', doneAt: null, orcaState: 'succeeded', lastSign: 'commit: wip' },
+      { t: '2026-12-08T11:30:00.000Z', project: 'demo', item: 'lbf-404', key: 'LBF-404', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 's-2', doneAt: null, orcaState: 'succeeded', lastSign: 'dispatch' },
+    ],
+  };
+  const out = shapeLiveWorkers({ files, apiData, win: 'today', pjv: '', now });
+  assert.equal(out.silentExits.find((e) => e.id === 's-1')?.title, 'Nine');
+  assert.equal(out.silentExits.find((e) => e.id === 's-2')?.title, '');
 });

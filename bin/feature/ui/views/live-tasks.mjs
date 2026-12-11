@@ -241,13 +241,13 @@ function bindTaskEvents() {
 
 /**
  * @param {Array<{ id: string, item: string, role: string, cli: string, idleMin: number, liveness: string }>} idleWorkers
- * @param {{ id?: string, span?: number, queue: PanelSpec[], lens: string }} opts
+ * @param {{ id?: string, span?: number, queue: PanelSpec[], lens: string, raceTrack?: boolean }} opts `raceTrack: false` drops the click-to-highlight hint on a screen with no race track.
  */
-export function idleWorkersPanel(idleWorkers, { id = 'tasks-idle', span = 5, queue, lens }) {
+export function idleWorkersPanel(idleWorkers, { id = 'tasks-idle', span = 5, queue, lens, raceTrack = true }) {
   const mxIdle = Math.max(30, ...idleWorkers.map((w) => w.idleMin));
   const idleRowsHtml = idleWorkers.length
     ? idleWorkers.map((w) => (
-      `<div class="idl" data-item="${esc(w.item)}" data-tip="${esc(`${w.id} ${w.role} on ${w.item}: idle ${w.idleMin}m. Click to highlight on the race track.`)}"><span class="who"><i class="cliDot" style="background:${cliC(w.cli)}"></i><b>${esc(w.item)}</b> <span class="mute">${esc(w.id.slice(0, 12))}</span></span><span class="idl-role">${esc(w.role)}</span><span class="bar"><i style="width:${Math.min(100, (w.idleMin / mxIdle) * 100)}%;background:${w.idleMin >= 15 ? 'var(--serious)' : 'var(--seq-2)'}"></i></span><span class="v">${w.idleMin >= 15 ? '▲ ' : ''}${esc(hm(w.idleMin))}</span></div>`
+      `<div class="idl" data-item="${esc(w.item)}" data-tip="${esc(`${w.id} ${w.role} on ${w.item}: idle ${w.idleMin}m.${raceTrack ? ' Click to highlight on the race track.' : ''}`)}"><span class="who"><i class="cliDot" style="background:${cliC(w.cli)}"></i><b>${esc(w.item)}</b> <span class="mute">${esc(w.id.slice(0, 12))}</span></span><span class="idl-role">${esc(w.role)}</span><span class="bar"><i style="width:${Math.min(100, (w.idleMin / mxIdle) * 100)}%;background:${w.idleMin >= 15 ? 'var(--serious)' : 'var(--seq-2)'}"></i></span><span class="v">${w.idleMin >= 15 ? '▲ ' : ''}${esc(hm(w.idleMin))}</span></div>`
     )).join('')
     : '<div class="row"><span class="mute">No active workers.</span></div>';
 
@@ -255,7 +255,7 @@ export function idleWorkersPanel(idleWorkers, { id = 'tasks-idle', span = 5, que
     id,
     t: 'Idle worker age',
     span,
-    help: 'find the worker that went quiet before it costs you an hour; 15 minutes is the alarm line. Click a row to highlight its item on the race track. Grain: State.',
+    help: `find the worker that went quiet before it costs you an hour; 15 minutes is the alarm line. ${raceTrack ? 'Click a row to highlight its item on the race track.' : 'Lists worker sessions only; an item with no worker is on Tasks.'} Grain: State.`,
     tools: '<span class="mute">Grain: State</span>',
     html: scrollBox([
       ['session', 'flex:1;min-width:14ch'],
