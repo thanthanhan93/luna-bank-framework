@@ -2447,6 +2447,56 @@ test('serve: POST /api/backlog-status moves a card through the backlog status co
   assert.equal(td.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: todo$/m); assert.match(readFileSync(file, 'utf8'), /^waits-on: /m);
 });
 
+test('serve: /api/state carries color and tags for open and done items', async () => {
+  const { bank, base } = useBank(), recentDone = today();
+  put(bank, 'work/p/backlog/epic-c.md', '---\ncreated: 2026-11-20\nkind: feat\nstatus: ready\ncolor: teal\ntags: audit, ui\n---\n# Epic C\nIntent: group\n');
+  put(bank, `work/p/backlog/done/kid-d-${recentDone}.md`, '---\ncreated: 2026-11-20\nkind: feat\ncolor: rose\ntags: audit\n---\n# Kid D\nParent: epic-c\n');
+  put(bank, 'work/p/backlog/plain.md', '---\ncreated: 2026-11-20\nkind: feat\nstatus: ready\n---\n# Plain\nIntent: none\n');
+  const files = /** @type {UnpackedFile[]} */ ((await stateOf(base)).files);
+  const byName = (/** @type {string} */ n) => /** @type {UnpackedFile} */ (files.find(x => x.p.includes(n)));
+  assert.deepEqual([byName('epic-c').color, byName('epic-c').tags], ['teal', ['audit', 'ui']]);
+  assert.deepEqual([byName('kid-d').color, byName('kid-d').tags], ['rose', ['audit']]);
+  assert.deepEqual([byName('plain').color, byName('plain').tags], ['', []]);
+});
+
+test('serve: POST /api/backlog-tag adds and removes a tag on open and done items through the backlog tag code; bad input, foreign Host and headerless are refused', async () => {
+  const { bank, base } = useBank(), recentDone = today();
+  const open = 'work/p/backlog/tag-open.md', done = `work/p/backlog/done/tag-done-${recentDone}.md`;
+  put(bank, open, '---\ncreated: 2026-11-20\nkind: feat\nstatus: ready\ncolor: teal\n---\n# Tag open\nIntent: tag it\n');
+  put(bank, done, '---\ncreated: 2026-11-20\nkind: feat\nkey: LBF-91\n---\n# Tag done\n');
+  put(bank, 'work/p/backlog/tag-done.md', '---\ncreated: 2026-11-20\nkind: feat\nstatus: ready\n---\n# Open item that reuses the archived id\nIntent: x\n');
+  /** @param {string} p @param {string} action @param {string} tag @param {Record<string, string>} [h] */
+  const post = (p, action, tag, h = /** @type {Record<string, string>} */ ({ 'x-bank': '1' })) => fetch(`${base}/api/backlog-tag?p=${encodeURIComponent(p)}&action=${action}&tag=${encodeURIComponent(tag)}`, { method: 'POST', headers: h });
+  const tagsOf = (/** @type {string} */ f) => readFileSync(join(bank, f), 'utf8').match(/^tags: (.*)$/m)?.[1] ?? '';
+  const before = readFileSync(join(bank, open), 'utf8');
+
+  assert.equal((await post(open, 'add', 'Bad Tag')).status, 400);
+  assert.equal((await post(open, 'toggle', 'ok')).status, 400);
+  assert.equal((await post('work/p/backlog/nope.md', 'add', 'ok')).status, 404);
+  assert.equal((await post('knowledge/p/x.md', 'add', 'ok')).status, 404);
+  assert.equal((await post('work/../backlog/evil.md', 'add', 'ok')).status, 404);
+  assert.equal((await post(open, 'add', 'ok', {})).status, 403);
+  assert.equal(await raw(+/** @type {string} */ (base.split(':').pop()), `/api/backlog-tag?p=${open}&action=add&tag=ok`, 'evil.test'), 403);
+  assert.equal(readFileSync(join(bank, open), 'utf8'), before, 'refused calls leave the file unchanged');
+
+  const added = await post(open, 'add', 'audit');
+  assert.equal(added.status, 200); assert.deepEqual(await added.json(), { id: 'tag-open', tag: 'audit', action: 'add', message: 'tag audit added' });
+  assert.equal(tagsOf(open), 'audit');
+  assert.match(readFileSync(join(bank, open), 'utf8'), /^color: teal$/m, 'unrelated fields survive');
+  assert.equal((await post(open, 'add', 'ui')).status, 200);
+  assert.equal(tagsOf(open), 'audit, ui');
+  assert.deepEqual(/** @type {UnpackedFile} */ ((await stateOf(base)).files.find(x => x.p === open)).tags, ['audit', 'ui']);
+  assert.equal((await post(open, 'rm', 'audit')).status, 200);
+  assert.equal(tagsOf(open), 'ui');
+  assert.match(await (await post(open, 'rm', 'audit')).text(), /not present/);
+
+  assert.equal((await post(done, 'add', 'archive')).status, 200);
+  assert.equal(tagsOf(done), 'archive', 'a done item is tagged through its own key');
+  assert.equal(tagsOf('work/p/backlog/tag-done.md'), '', 'the open item that reuses the archived id is untouched');
+  assert.equal((await post(done, 'rm', 'archive')).status, 200);
+  assert.equal(tagsOf(done), '');
+});
+
 test('serve: blockedReason ignores later assignee and DEFAULT comments and picks the latest obstacle comment', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/backlog/blk-assign.md', [

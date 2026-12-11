@@ -507,6 +507,19 @@ function backfillKeysVerb(/** @type {BacklogCtx} */ X) {
   return 0;
 }
 
+/** @param {unknown} tag */
+export const isTagSlug = tag => typeof tag === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(tag);
+
+/** Adds or removes one tag on the open or done item a ref names; the CLI `backlog tag` and the bank ui tag route both call it. @param {string} proj @param {string} ref @param {'add' | 'rm'} action @param {string} tag @returns {Record<string, any>} */
+export function applyTag(proj, ref, action, tag) {
+  return mutateItemRef(proj, ref, content => {
+    const tags = tagsOf(parse(content).fm);
+    if (action === 'rm' && !tags.includes(tag)) return { ok: true, message: `tag ${tag} not present` };
+    if (action === 'add' && tags.includes(tag)) return { ok: true, message: `tag ${tag} already present` };
+    return { ok: true, content: setTags(content, action === 'add' ? [...tags, tag] : tags.filter(t => t !== tag)), message: `tag ${tag} ${action === 'add' ? 'added' : 'removed'}` };
+  });
+}
+
 /** @type {Record<string, (X: BacklogCtx, a: string) => number>} */
 const TAKEN_VERBS = { release: releaseVerb, drop: dropVerb, done: doneVerb };
 
@@ -519,15 +532,10 @@ async function backlogCmd(proj, [verb, ...args]) {
   if (verb === 'list') return listVerb(X);
   if (verb === 'tag') {
     const [action, ref, tag] = X.positional;
-    if (X.seen.size || X.positional.length !== 3 || !['add', 'rm'].includes(action) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(tag || '')) {
+    if (X.seen.size || X.positional.length !== 3 || !['add', 'rm'].includes(action) || !isTagSlug(tag)) {
       console.error('usage: bank backlog tag add|rm <id> <lowercase-slug>'); return 2;
     }
-    const result = mutateItemRef(proj, ref, content => {
-      const tags = tagsOf(parse(content).fm);
-      if (action === 'rm' && !tags.includes(tag)) return { ok: true, message: `tag ${tag} not present` };
-      if (action === 'add' && tags.includes(tag)) return { ok: true, message: `tag ${tag} already present` };
-      return { ok: true, content: setTags(content, action === 'add' ? [...tags, tag] : tags.filter(t => t !== tag)), message: `tag ${tag} ${action === 'add' ? 'added' : 'removed'}` };
-    });
+    const result = applyTag(proj, ref, /** @type {'add' | 'rm'} */ (action), tag);
     if (!result.ok) { console.error(result.error); return 2; }
     console.log(result.message); return 0;
   }
