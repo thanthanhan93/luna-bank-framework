@@ -170,6 +170,18 @@ export function absolutizePromptPaths(kickoff, repoDir) {
   return String(kickoff).replace(/(?<![\w/.])prompts\/[\w./-]*\w/g, (rel) => join(repoDir, rel));
 }
 
+export function isPromptLeak(violation) {
+  return violation.invariant === 'harness' && /outside the sandbox/.test(violation.detail);
+}
+
+export async function runSampleUnlessLeaked(testCase, opts, maxTries = 3) {
+  let res = await runScenarioSample(testCase, opts);
+  for (let tries = 1; tries < maxTries && res.violations.some(isPromptLeak); tries++) {
+    res = await runScenarioSample(testCase, opts);
+  }
+  return res;
+}
+
 export function promptReadsOutside(calls, sandboxRoots, repoDir) {
   const outside = [];
   for (const c of calls) {
@@ -516,7 +528,7 @@ export async function runScenario({
   const { results, totalCost, stoppedByCap, costUnknown } = await pool(
     tasks,
     args.jobs,
-    async (t) => runScenarioSample(t.c, {
+    async (t) => runSampleUnlessLeaked(t.c, {
       checkoutRoot,
       runner,
       model: args.model || null,

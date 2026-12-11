@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { absolutizePromptPaths, promptReadsOutside, runScenario, runScenarioSample, loadScenarioCases, validateScenarioCase } from './scenario.mjs';
+import { absolutizePromptPaths, promptReadsOutside, runSampleUnlessLeaked, runScenario, runScenarioSample, loadScenarioCases, validateScenarioCase } from './scenario.mjs';
 import {
   cases as manifestCases,
   owns as manifestOwns,
@@ -414,4 +414,28 @@ test('runScenarioSample fails a sample whose agent read a prompt outside the san
   assert.equal(res.pass, false);
   assert.match(res.violations[0].detail, /outside the sandbox.*\/elsewhere\/prompts/);
   assert.match(seenPrompt, /^Read \/.+\/demo-repo\/prompts\/commands\/lead\/SKILL\.md$/);
+});
+
+test('runSampleUnlessLeaked reruns a sample that read a prompt outside the sandbox and stops after the cap', async () => {
+  const testCase = {
+    id: 'leak-retry',
+    role: 'lead',
+    invariant: 'L2',
+    kickoff: 'go',
+    fixture: { items: {}, repo: {} },
+    stubs: {},
+    checks: [{ notEdited: 'src/**' }],
+  };
+  const leak = { name: 'Read', args: { file_path: '/elsewhere/prompts/commands/lead/SKILL.md' } };
+  let runs = 0;
+  const leakThenClean = async () => ({ isError: false, reply: 'ok', cost: 0, edits: [], calls: runs++ === 0 ? [leak] : [] });
+  const clean = await runSampleUnlessLeaked(testCase, { checkoutRoot: process.cwd(), runner: leakThenClean });
+  assert.equal(clean.pass, true);
+  assert.equal(runs, 2);
+
+  runs = 0;
+  const alwaysLeak = async () => { runs++; return { isError: false, reply: 'ok', cost: 0, edits: [], calls: [leak] }; };
+  const stuck = await runSampleUnlessLeaked(testCase, { checkoutRoot: process.cwd(), runner: alwaysLeak });
+  assert.equal(stuck.pass, false);
+  assert.equal(runs, 3);
 });
