@@ -25,6 +25,7 @@ Main session decides and plans, and keeps conclusions it has checked.
 - Before comparing options by a metric (prompt eval A/B, tuning, benchmark of variants): Read `~/.config/luna-bank/framework/prompts/global/references/experiments.md`.
 - Before starting a job that runs over about 10 minutes or has unknown length: Read `~/.config/luna-bank/framework/prompts/global/references/long-jobs.md`.
 - Before the final report of a multi-step task: Read `~/.config/luna-bank/framework/prompts/global/references/final-report.md`.
+- When a decision topic holds 2+ options or findings, or spans several rounds: Read `~/.config/luna-bank/framework/prompts/global/references/decision-doc.md`.
 - When the owner asks for a refactor or a sweep (finding and fixing unnamed problems across a scope): Read `~/.config/luna-bank/framework/prompts/global/references/refactor-sweep.md`.
 
 # Response style

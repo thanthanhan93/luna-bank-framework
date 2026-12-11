@@ -174,7 +174,7 @@ test('work doc write rule routes durable docs via knowledge search without requi
   const gl = run(bank, repo, 'context', 'glossary').stdout;
   const glWork = gl.slice(gl.indexOf('#### Work doc'), gl.indexOf('#### Bank docs'));
   const typeLine = glWork.match(/`<type>` is `([^`]+)`/)?.[1] || '';
-  assert.equal(typeLine, 'plan|draft|eval|audit');
+  assert.equal(typeLine, 'plan|draft|eval|audit|decision');
   assert.match(gl, /^#### Bank docs[\s\S]*takes no docs PRs/m);
 });
 

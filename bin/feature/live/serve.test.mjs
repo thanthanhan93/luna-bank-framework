@@ -612,7 +612,7 @@ test('serve: backlog files carry frontmatter kind; unknown kind, legacy fix- id 
 test('ui: workType supports draft and preserves historical doc types', async () => {
   assert.match(SERVE_CSS(), /\.chip-t-draft \{/);
   const { workType } = uiFilesCore;
-  for (const t of ['plan', 'draft', 'proposal', 'spec', 'report', 'design', 'eval', 'audit']) {
+  for (const t of ['plan', 'draft', 'proposal', 'spec', 'report', 'design', 'eval', 'audit', 'decision']) {
     assert.equal(workType(`work/p/docs/x/2026-11-22-y-${t}.md`), t, t);
   }
   assert.equal(workType('work/p/docs/x/2026-11-22-y-draft.html'), 'draft');
