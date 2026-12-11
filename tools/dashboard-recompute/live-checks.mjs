@@ -7,7 +7,7 @@ import { bodyOf, parse } from '../../bin/infra/frontmatter.mjs';
 import { HOME } from '../../bin/infra/roots.mjs';
 import { agyDir } from '../../bin/source/agy.mjs';
 import { claudeProjectsDir, recentTranscripts, subagentTranscripts } from '../../bin/source/claude.mjs';
-import { projectNameOf, readHistoryRows, readLedgerRows } from './raw.mjs';
+import { projectNameOf, readHistoryRows, readJsonl, readLedgerRows } from './raw.mjs';
 
 /** @typedef {{ verdict: 'verified' | 'wrong' | 'unverifiable', figure: string, details: string[] }} Outcome */
 /** @typedef {{ root: string, bank: string, now: number, ui: () => Promise<{ get: (path: string) => Promise<any> }> }} LiveCtx */
@@ -199,32 +199,64 @@ export async function agyPriceTable(ctx) {
   if (!existsSync(catalogFile)) return { verdict: 'unverifiable', figure: `no router price catalog at ${catalogFile}`, details: [] };
   const catalog = JSON.parse(readFileSync(catalogFile, 'utf8')).prices ?? {};
   const table = JSON.parse(String(cfg('audit.agy_price_table')));
-  const byModel = new Map();
-  for (const r of readHistoryRows(ctx.bank, 'session-cost')) {
-    if (r.platform !== 'agy' || !r.model) continue;
-    const g = byModel.get(r.model) ?? { stored: 0, catalog: 0, rows: 0, priced: true };
-    const p = catalog[catalogKey(r.model)];
-    g.rows++;
-    g.stored += r.cost ?? 0;
-    if (p) g.catalog += (r.tokens.in * p.input + r.tokens.out * p.output + r.tokens.cacheRead * p.cached) / 1e6;
-    else g.priced = false;
-    byModel.set(r.model, g);
-  }
+  const brain = join(agyDir(), 'brain');
+  const { byModel, skipped } = agyCostByModel(readHistoryRows(ctx.bank, 'session-cost'), catalog, session => agyTranscriptSteps(join(brain, session, '.system_generated', 'logs', 'transcript_full.jsonl')));
   const lines = [];
   let compared = 0;
   let stored = 0;
   let reference = 0;
   for (const [model, g] of [...byModel].sort()) {
-    if (!g.priced) continue;
-    compared++;
+    compared += g.rows;
     stored += g.stored;
     reference += g.catalog;
     if (Math.abs(g.stored - g.catalog) > 0.01 * Math.max(1, g.catalog)) lines.push(`${model}: stored $${g.stored.toFixed(2)} vs router catalog $${g.catalog.toFixed(2)} over ${g.rows} sessions`);
   }
-  if (!compared) return { verdict: 'unverifiable', figure: 'no agy session model has a router catalog price', details: [] };
+  if (!compared) return { verdict: 'unverifiable', figure: 'no agy session has a transcript and a router catalog price for every token step', details: [] };
+  const left = Object.entries(skipped).filter(([, n]) => n).map(([why, n]) => `${n} rows skipped (${why})`);
   return {
     verdict: lines.length ? 'wrong' : 'verified',
-    figure: `agy session cost stored $${stored.toFixed(2)} vs the same tokens at the router catalog price $${reference.toFixed(2)}; table has ${table.length} patterns`,
-    details: lines,
+    figure: `agy session cost stored $${stored.toFixed(2)} vs the same steps at the router catalog price $${reference.toFixed(2)} over ${compared} sessions; table has ${table.length} patterns`,
+    details: [...lines, ...left],
   };
+}
+
+/** @typedef {{ model: string, in: number, out: number, cacheRead: number }} AgyStep */
+
+/** Steps of one agy transcript with their model and token counts, or null when the file is missing. @param {string} file @returns {AgyStep[] | null} */
+export function agyTranscriptSteps(file) {
+  if (!existsSync(file)) return null;
+  return readJsonl(file).map(s => ({ model: typeof s.model === 'string' ? s.model : '', in: Number(s.input_tokens || 0), out: Number(s.output_tokens || 0), cacheRead: Number(s.cache_read_tokens || 0) }));
+}
+
+/**
+ * Stored agy session cost against the same transcript priced step by step at the router catalog, grouped by the row's model.
+ * A step without a model takes the row's model. A row is skipped when its transcript is missing, its token totals differ from the transcript (the session grew after the row was written) or a token step's model has no catalog price.
+ * @param {Record<string, any>[]} rows @param {Record<string, { input: number, output: number, cached: number }>} catalog @param {(session: string) => AgyStep[] | null} stepsOf
+ */
+export function agyCostByModel(rows, catalog, stepsOf) {
+  /** @type {Map<string, { stored: number, catalog: number, rows: number }>} */
+  const byModel = new Map();
+  const skipped = { transcript: 0, grown: 0, unpriced: 0 };
+  for (const r of rows) {
+    if (r.platform !== 'agy' || !r.model) continue;
+    const steps = stepsOf(r.session);
+    if (!steps) { skipped.transcript++; continue; }
+    const total = (/** @type {'in' | 'out' | 'cacheRead'} */ k) => steps.reduce((a, s) => a + s[k], 0);
+    if (total('in') !== r.tokens.in || total('out') !== r.tokens.out || total('cacheRead') !== r.tokens.cacheRead) { skipped.grown++; continue; }
+    let reference = 0;
+    let priced = true;
+    for (const s of steps) {
+      if (!s.in && !s.out && !s.cacheRead) continue;
+      const p = catalog[catalogKey(s.model || r.model)];
+      if (!p) { priced = false; break; }
+      reference += (s.in * p.input + s.out * p.output + s.cacheRead * p.cached) / 1e6;
+    }
+    if (!priced) { skipped.unpriced++; continue; }
+    const g = byModel.get(r.model) ?? { stored: 0, catalog: 0, rows: 0 };
+    g.rows++;
+    g.stored += r.cost ?? 0;
+    g.catalog += reference;
+    byModel.set(r.model, g);
+  }
+  return { byModel, skipped };
 }

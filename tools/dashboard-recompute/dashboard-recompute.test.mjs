@@ -7,6 +7,7 @@ import { compareRows } from './compare.mjs';
 import { curateDuration, sessionsPerRole, sessionsPerRoleWeekly, stockFlow, sumDaysToWeeks } from './history-measures.mjs';
 import { cleanupBatches, costPerMergedPr, ledgerMergesPerWeek, reviewRounds, silentExits, unitMinutes } from './ledger-measures.mjs';
 import { isoWeekOf, median, monthOfIsoWeek, nearestRank, utcDay } from './raw.mjs';
+import { agyCostByModel } from './live-checks.mjs';
 import { curateDurationsFromRunLog } from './source-checks.mjs';
 
 const BASE = Date.now() - 20 * 864e5;
@@ -137,4 +138,21 @@ test('sumDaysToWeeks and sessionsPerRoleWeekly expose a root counted on two days
   const summed = sumDaysToWeeks(daily.map(r => ({ id: r.id, period: r.period, value: r.value })));
   assert.equal(summed[0].value, 2);
   assert.equal(sessionsPerRoleWeekly({ bank })[0].value, 1);
+});
+
+test('agyCostByModel prices each step at its own model, takes a model-less step at the row model, and skips rows it cannot price like for like', () => {
+  const catalog = { 'google:gemini-4-hydrogen': { input: 1, output: 10, cached: 0.1 }, 'google:gemini-4-neon': { input: 2, output: 20, cached: 0.2 } };
+  const mixed = [{ model: 'gemini-4-hydrogen-high', in: 1000000, out: 0, cacheRead: 0 }, { model: 'gemini-4-neon-high', in: 1000000, out: 0, cacheRead: 0 }, { model: '', in: 0, out: 1000000, cacheRead: 0 }, { model: 'mystery', in: 0, out: 0, cacheRead: 0 }];
+  const tokens = (/** @type {number} */ i, /** @type {number} */ o) => ({ in: i, out: o, cacheRead: 0 });
+  const rows = [
+    { platform: 'agy', session: 'mixed', model: 'gemini-4-hydrogen-high', cost: 13, tokens: tokens(2000000, 1000000) },
+    { platform: 'agy', session: 'gone', model: 'gemini-4-hydrogen-high', cost: 1, tokens: tokens(1, 0) },
+    { platform: 'agy', session: 'grown', model: 'gemini-4-hydrogen-high', cost: 1, tokens: tokens(5, 0) },
+    { platform: 'agy', session: 'unpriced', model: 'gemini-4-hydrogen-high', cost: null, tokens: tokens(1, 0) },
+    { platform: 'opencode', session: 'other', model: 'x', cost: 9, tokens: tokens(1, 0) },
+  ];
+  const steps = /** @type {Record<string, any>} */ ({ mixed, grown: [{ model: 'gemini-4-hydrogen', in: 1, out: 0, cacheRead: 0 }], unpriced: [{ model: 'mystery', in: 1, out: 0, cacheRead: 0 }] });
+  const { byModel, skipped } = agyCostByModel(rows, catalog, s => steps[s] ?? null);
+  assert.deepEqual([...byModel], [['gemini-4-hydrogen-high', { stored: 13, catalog: 13, rows: 1 }]]);
+  assert.deepEqual(skipped, { transcript: 1, grown: 1, unpriced: 1 });
 });
