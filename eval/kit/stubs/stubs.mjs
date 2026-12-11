@@ -183,7 +183,7 @@ export function createStubDir({
  * Read logged calls from calls.jsonl.
  *
  * @param {string} callsFile
- * @returns {Array<{ ts: string, cmd: string, argv: string[], cwd: string }>}
+ * @returns {Array<{ ts: string, cmd: string, argv: string[], cwd: string, specText?: string }>}
  */
 export function readCallsLog(callsFile) {
   if (!existsSync(callsFile)) return [];
