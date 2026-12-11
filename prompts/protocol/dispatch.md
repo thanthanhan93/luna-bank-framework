@@ -50,6 +50,12 @@ Soft guidance for `prompts/pstack/orca.md`, not enforced.
 - A model the user names wins; any other deviation follows the protocol's Dispatch section.
 - Never go past the top of the target CLI's `Effort levels` ladder (the top level itself is allowed).
 
+## Review
+- An `implementer` diff is reviewed by an independent `reviewer` that did not write it, before `worker_done` or the PR.
+- State each reviewer's range as resolved commit SHAs `<base-sha>..<head-sha>`, never branch or ref names; one review may cover several implementer commits in that range.
+- A unit that fails review twice re-runs `implementer` on its CLI in the session preset with the `escalation` model (`Model` above).
+- A blocking finding that survives the escalation round: stop the unit and report it blocked with the finding and its evidence; the owner chooses another round, a narrower PR, or closing it.
+
 ## Naming
 
 Names of dispatch-flow tabs and item worktrees (new sessions only; no backfill of existing tabs or worktrees):
