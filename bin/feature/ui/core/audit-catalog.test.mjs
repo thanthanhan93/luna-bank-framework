@@ -321,3 +321,23 @@ test('cache-hit panel per CLI weights weeks by tokens within the month', () => {
   const grouped = groupSeriesBySuffix(results, id, (s) => (s === 'claude-code' ? 'claude' : null), { per: 'month', ...OPTS });
   assert.ok(Math.abs(/** @type {number} */ (grouped.groups.get('claude')?.[0]) - 905 / 1010) < 1e-12);
 });
+
+test('workers panels that fold several suffix rows of a recompute measure into one group render without throwing', () => {
+  const state = createShellState();
+  state.lens = 'audit';
+  state.topic = 'workers';
+  const results = withKinds([
+    { id: 'compactions-by-role.dumb-agent', period: '2026-W48', value: 0.5, n: 4, unit: 'compactions/session', missing: [] },
+    { id: 'compactions-by-role.generic', period: '2026-W48', value: 1, n: 2, unit: 'compactions/session', missing: [] },
+    { id: 'sessions-per-cli-role-week.opencode.main', period: '2026-W48', value: 3, n: 3, unit: 'sessions', missing: [] },
+    { id: 'sessions-per-cli-role-week.opencode.sub', period: '2026-W48', value: 2, n: 2, unit: 'sessions', missing: [] },
+    { id: 'idle-time-and-cache-rewrite-by-role.critic.idle-minutes', period: '2026-W48', value: 5, n: 1, unit: 'minutes', missing: [] },
+    { id: 'idle-time-and-cache-rewrite-by-role.generic.idle-minutes', period: '2026-W48', value: 7, n: 1, unit: 'minutes', missing: [] },
+    { id: 'idle-time-and-cache-rewrite-by-role.critic.rewrite-usd', period: '2026-W48', value: 1, n: 1, unit: 'usd', missing: [] },
+    { id: 'idle-time-and-cache-rewrite-by-role.generic.rewrite-usd', period: '2026-W48', value: 2, n: 1, unit: 'usd', missing: [] },
+  ]);
+  for (const per of /** @type {const} */ (['day', 'week', 'month'])) {
+    state.per = per;
+    assert.doesNotThrow(() => renderCatalogTopic('workers', results, state, []), `per=${per}`);
+  }
+});

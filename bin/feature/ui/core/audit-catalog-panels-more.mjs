@@ -315,7 +315,6 @@ export const AUDIT_PANELS_MORE = [
     span: 6,
     form: 'line',
     measureId: 'curate-accept-share',
-    merge: 'mean',
     series: [
       { suffix: 'rule', label: 'rule', color: 'var(--ly2)' },
       { suffix: 'skill', label: 'skill', color: 'var(--ly3)' },
