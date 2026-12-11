@@ -89,7 +89,7 @@ export const checks = ui => {
     const fromLog = compareRows(dashboard.filter(r => r.id.endsWith('duration-median')), curateDurationsFromRunLog(ctx));
     const fromStored = compareRows(dashboard, curateDuration(ctx));
     return {
-      verdict: fromLog.verdict === 'wrong' ? 'wrong' : 'verified',
+      verdict: fromLog.verdict === 'wrong' || fromStored.verdict === 'wrong' ? 'wrong' : 'verified',
       figure: `${fromLog.compared} duration-median days compared with the curate run log: ${fromLog.mismatches[0] ?? 'all equal'}`,
       details: [...fromLog.mismatches.slice(1), fromStored.verdict === 'verified' ? `all ${fromStored.compared} rows equal a recompute from the stored curate-run rows grouped by the row's own timestamp (the snapshot time, not the run's end)` : `stored-row recompute differs: ${fromStored.mismatches[0]}`],
     };

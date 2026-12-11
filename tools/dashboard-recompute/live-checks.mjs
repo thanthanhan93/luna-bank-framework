@@ -211,14 +211,17 @@ export async function agyPriceTable(ctx) {
     byModel.set(r.model, g);
   }
   const lines = [];
+  let compared = 0;
   let stored = 0;
   let reference = 0;
   for (const [model, g] of [...byModel].sort()) {
     if (!g.priced) continue;
+    compared++;
     stored += g.stored;
     reference += g.catalog;
     if (Math.abs(g.stored - g.catalog) > 0.01 * Math.max(1, g.catalog)) lines.push(`${model}: stored $${g.stored.toFixed(2)} vs router catalog $${g.catalog.toFixed(2)} over ${g.rows} sessions`);
   }
+  if (!compared) return { verdict: 'unverifiable', figure: 'no agy session model has a router catalog price', details: [] };
   return {
     verdict: lines.length ? 'wrong' : 'verified',
     figure: `agy session cost stored $${stored.toFixed(2)} vs the same tokens at the router catalog price $${reference.toFixed(2)}; table has ${table.length} patterns`,
