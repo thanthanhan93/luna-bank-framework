@@ -21,7 +21,7 @@ const TOOL_EVENTS_V1 = { ts: 'string', sid: 'string', seq: 'number', cli: 'strin
 const TEST_RUN_WEEK_V1 = { project: 'string', runs: 'number', failedRuns: 'number', tests: 'array' };
 
 const CURATE_RUN_V1 = {
-  run: 'string', project: 'string|null', state: 'string', step: 'string|null', class: 'string|null',
+  '?day': 'string', run: 'string', project: 'string|null', state: 'string', step: 'string|null', class: 'string|null',
   costUsd: 'number|null', costUnknown: 'number|null', roleCosts: 'object|null', durationMs: 'number|null', manual: 'boolean|null',
   drafts: 'number|null', newNotes: 'number|null', updates: 'number|null', applied: 'number|null', declined: 'number|null', vetoed: 'number|null',
   appliedByKind: nullable({ rule: 'number', skill: 'number', note: 'number' }),
@@ -46,7 +46,7 @@ export const KIND_TABLE = Object.freeze({
   },
   'curate-end': {
     name: 'curate-end', v: 1, key: /** @param {AuditRow} r */ r => `${r.run}|${r.endedAt}`,
-    fields: { 1: { run: 'string', '?project': 'string|null', state: 'string', '?step': 'string|null', '?class': 'string|null', '?costUsd': 'number|null', '?costUnknown': 'number|null', '?durationMs': 'number|null', '?manual': 'boolean|null', endedAt: 'number' } },
+    fields: { 1: { '?day': 'string', run: 'string', '?project': 'string|null', state: 'string', '?step': 'string|null', '?class': 'string|null', '?costUsd': 'number|null', '?costUnknown': 'number|null', '?durationMs': 'number|null', '?manual': 'boolean|null', endedAt: 'number' } },
   },
   'curate-role': {
     name: 'curate-role', v: 1, key: /** @param {AuditRow} r */ r => `${r.run}|${r.role}|${r.attempt}`,

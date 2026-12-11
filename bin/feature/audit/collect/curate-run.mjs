@@ -2,11 +2,11 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { tryJson } from '../../../infra/util.mjs';
-import { isoWeek } from '../../../entity/period.mjs';
+import { dayOf, weekOfDay } from '../../../entity/period.mjs';
 import { curateDir } from '../../../entity/cache.mjs';
-import { RUN_RE, runFilesOrFlat, runDate } from '../../../entity/run.mjs';
+import { RUN_RE, runFilesOrFlat } from '../../../entity/run.mjs';
 import { countFindings } from '../../../entity/findings.mjs';
-import { readStatus, runState, readRunEnds } from '../../../entity/run-state.mjs';
+import { readStatus, runState, readRunEnds, runDay } from '../../../entity/run-state.mjs';
 import { applyLists, entryKind } from '../../../entity/curate-apply.mjs';
 
 const RUN_FILES = ['status', 'units', 'drafts', 'apply', 'committed', 'roles', 'findings'];
@@ -52,9 +52,11 @@ function runRow(run, dir, ends, now) {
   const state = s ? (runState(/** @type {string} */ (dir), now) ?? s.state ?? 'unknown') : committed ? 'committed' : last?.state ?? 'unknown';
   const drafts = dir ? tryJson(files.drafts) : null;
   const units = dir ? tryJson(files.units) : null;
+  const day = runDay(run, ends) ?? dayOf(now);
   return {
     kind: 'curate-run',
-    week: isoWeek(runDate(run) ?? new Date(now)),
+    week: weekOfDay(day),
+    day,
     run,
     project: s?.project ?? units?.project ?? last?.project ?? null,
     state,

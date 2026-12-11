@@ -3,7 +3,8 @@ import { existsSync, readdirSync, rmSync, appendFileSync, readFileSync, statSync
 import { join } from 'node:path';
 import { readJson, tryJson, writeJson, parseJsonLines } from '../infra/util.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
-import { runFiles, sourceFiles, RUN_RE } from './run.mjs';
+import { runFiles, sourceFiles, RUN_RE, runDate } from './run.mjs';
+import { dayOf } from './period.mjs';
 import { RUNS_LOG_FILE } from './cache.mjs';
 
 export const STATES = Object.freeze({ running: 'running', ready: 'ready', failed: 'failed', reviewed: 'reviewed' });
@@ -144,6 +145,18 @@ export function readRunEnds(cacheDir) {
   let raw = '';
   try { raw = readFileSync(f, 'utf8'); } catch (e) { const err = /** @type {NodeJS.ErrnoException} */ (e); if (err?.code !== 'ENOENT') console.error(`bank: ${f}: ${err.message}`); return []; }
   return parseJsonLines(raw, f);
+}
+
+/** The UTC day of a curate run's newest ledger end; null when the ledger holds none. @param {Array<Record<string, any>>} ends */
+export function runEndDay(ends) {
+  const stamps = ends.map(e => e?.at).filter(Number.isFinite);
+  return stamps.length ? dayOf(Math.max(...stamps)) : null;
+}
+
+/** The UTC day a curate run is filed under: the day of its newest ledger end, else the day its id says it started; null when the id carries no date. @param {string} run @param {Array<Record<string, any>>} ends */
+export function runDay(run, ends) {
+  const start = runDate(run);
+  return runEndDay(ends) ?? (start ? dayOf(start.getTime()) : null);
 }
 
 /** @param {string} cacheDir @param {number} [now] */
