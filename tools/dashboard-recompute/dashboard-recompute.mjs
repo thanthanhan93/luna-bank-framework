@@ -7,7 +7,7 @@ import { adapterFixRate, curateDuration, hookLatency, sessionsPerRole, sessionsP
 import { cleanupActions, cleanupBatches, costPerMergedPr, reviewerFindings, reviewRounds, silentExits, unitMinutes } from './ledger-measures.mjs';
 import { agyPriceTable, graphifyUseByRole, leftoversToTidy, sessionStartContext } from './live-checks.mjs';
 import { dashboardRows, projectNameOf } from './raw.mjs';
-import { claudeHookLatencyFromTranscripts, curateDurationsFromRunLog, mergeCoverageGaps } from './source-checks.mjs';
+import { claudeHookLatencyFromTranscripts, curateDurationsFromRunLog, githubMergesPerWeek, mergeCoverageGaps } from './source-checks.mjs';
 import { startUi } from './ui-server.mjs';
 
 /** @typedef {import('./live-checks.mjs').Outcome} Outcome */
@@ -72,11 +72,18 @@ const hookTranscripts = (_ctx, dashboard) => {
   return { wrong: off.length > 0, details: off.length ? off : [`${week}: ${events} Claude hook events match the raw transcripts within 5% on count and 3% on p50 and p95`] };
 };
 
+/** The cost per PR of a week whose ledger merges are within 5% of GitHub's count; any other week has no value. @type {(ctx: Ctx) => CompareRow[]} */
+const coveredCostPerMergedPr = ctx => {
+  const github = githubMergesPerWeek(ctx.root);
+  if (!github) throw new Error('gh could not list merged PRs, so the ledger merge count is not compared with GitHub');
+  return costPerMergedPr(ctx, { project: projectNameOf(ctx.root), github });
+};
+
 /** @type {(ctx: Ctx, dashboard: CompareRow[]) => Extra} */
 const mergeCoverage = (ctx, dashboard) => {
-  const gaps = mergeCoverageGaps(ctx, projectNameOf(ctx.root), dashboard.filter(r => (r.n ?? 0) > 0).map(r => r.period));
+  const gaps = mergeCoverageGaps(ctx, projectNameOf(ctx.root), dashboard.filter(r => r.value !== null).map(r => r.period));
   if (!gaps) return { unverifiable: true, details: ['gh could not list merged PRs, so the ledger merge count is not compared with GitHub'] };
-  return { wrong: gaps.length > 0, details: gaps.length ? gaps.map(g => `merge count in the divisor differs from GitHub: ${g}`) : ['ledger merged-PR counts are within 5% of GitHub for every week shown'] };
+  return { wrong: gaps.length > 0, details: gaps.length ? gaps.map(g => `merge count in the divisor differs from GitHub: ${g}`) : ['ledger merged-PR counts are within 5% of GitHub for every week with a value'] };
 };
 
 /** @param {() => Promise<{ get: (path: string) => Promise<any> }>} ui @returns {Check[]} */
@@ -106,7 +113,7 @@ export const checks = ui => {
     { no: '60', id: 'reviewer-findings-by-kind', run: measureRun('reviewer-findings-by-kind', reviewerFindings) },
     { no: '63', id: 'hook-latency-by-event', run: measureRun('hook-latency-by-event', hookLatency, hookTranscripts) },
     { no: '64', id: 'adapter-fix-commit-rate', run: measureRun('adapter-fix-commit-rate', adapterFixRate) },
-    { no: '66', id: 'cost-per-merged-pr', run: measureRun('cost-per-merged-pr', costPerMergedPr, mergeCoverage) },
+    { no: '66', id: 'cost-per-merged-pr', run: measureRun('cost-per-merged-pr', coveredCostPerMergedPr, mergeCoverage) },
     { no: 'ctx', id: 'session-start-context', run: live(sessionStartContext) },
     { no: 'gfy', id: 'graphify-use-by-role', run: live(graphifyUseByRole) },
     { no: 'lft', id: 'leftovers-to-tidy', run: live(leftoversToTidy) },

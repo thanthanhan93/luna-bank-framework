@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmp } from '../../bin/testkit.mjs';
 import { compareRows } from './compare.mjs';
 import { curateDuration, sessionsPerRole, sessionsPerRoleWeekly, stockFlow, sumDaysToWeeks } from './history-measures.mjs';
-import { cleanupBatches, costPerMergedPr, ledgerMergesPerWeek, reviewRounds, silentExits, unitMinutes } from './ledger-measures.mjs';
+import { cleanupBatches, costPerMergedPr, ledgerMergesPerWeek, mergesCovered, reviewRounds, silentExits, unitMinutes } from './ledger-measures.mjs';
 import { isoWeekOf, median, monthOfIsoWeek, nearestRank, utcDay } from './raw.mjs';
 import { curateDurationsFromRunLog } from './source-checks.mjs';
 
@@ -91,6 +91,24 @@ test('costPerMergedPr divides the known cost of a week by its distinct merged PR
   assert.deepEqual(costPerMergedPr({ bank }), [{ id: 'cost-per-merged-pr', period: week, value: 5, n: 2 }]);
   assert.equal(ledgerMergesPerWeek(bank, 'proj').get(week), 2);
   assert.equal(ledgerMergesPerWeek(bank, 'other').size, 0);
+});
+
+test('costPerMergedPr leaves a week without value when its ledger merges are not within 5% of GitHub', () => {
+  const week = isoWeekOf(BASE);
+  const merge = (/** @type {number} */ t, /** @type {string} */ detail) => ({ t: at(t), action: 'merge', detail });
+  const bank = fixtureBank([merge(0, 'PR 7 merged'), merge(HOUR, 'PR 8 merged')], [{ kind: 'session-cost', key: 'a', week, platform: 'claude-code', session: 'a', cost: 10 }]);
+  assert.equal(costPerMergedPr({ bank }, { project: 'proj', github: new Map([[week, 2]]) })[0].value, 5);
+  assert.deepEqual(costPerMergedPr({ bank }, { project: 'proj', github: new Map([[week, 3]]) }), [{ id: 'cost-per-merged-pr', period: week, value: null, n: 2 }]);
+  assert.equal(costPerMergedPr({ bank }, { project: 'other', github: new Map([[week, 2]]) })[0].value, null);
+  assert.equal(costPerMergedPr({ bank }, { project: 'proj', github: new Map() })[0].value, null);
+});
+
+test('mergesCovered accepts a ledger count within 5% of GitHub either way and never a week GitHub lists no PR for', () => {
+  assert.equal(mergesCovered(20, 21), true);
+  assert.equal(mergesCovered(22, 21), true);
+  assert.equal(mergesCovered(20, 22), false);
+  assert.equal(mergesCovered(110, 189), false);
+  assert.equal(mergesCovered(3, 0), false);
 });
 
 test('curateDuration groups the newest row of a run under the day of the row, curateDurationsFromRunLog under the day the run ended', () => {
