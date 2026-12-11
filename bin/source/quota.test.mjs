@@ -20,31 +20,34 @@ function stageRouterDb(connections) {
   return dir;
 }
 
-test('readAgyQuota maps accounts using session/weekly and falls back to buckets by windowMinutes', async () => {
+test('readAgyQuota maps result.rateLimits.antigravityAccounts session and weekly per account', async () => {
   const orcaPayload = {
     ok: true,
     result: {
-      antigravity: {
-        accounts: [
+      antigravity: { accounts: [{ id: 'a1', email: 'user1@example.com' }] },
+      rateLimits: {
+        antigravityAccounts: [
           {
-            id: 'a1',
+            accountId: 'a1',
+            active: false,
             email: 'user1@example.com',
-            usage: {
+            rateLimits: {
               session: { usedPercent: 32, windowMinutes: 300, resetsAt: 1796218622000 },
               weekly: { usedPercent: 10, windowMinutes: 10080, resetsAt: 1796714502000 },
+              buckets: [{ id: 'gemini-5h', usedPercent: 32, windowMinutes: 300, resetsAt: 1796218622000 }],
               error: null,
+              status: 'ok',
             },
           },
           {
-            id: 'a2',
+            accountId: 'a2',
+            active: false,
             email: 'user2@example.com',
-            usage: {
-              buckets: [
-                { usedPercent: 5, windowMinutes: 300, resetsAt: 1000 },
-                { usedPercent: 45, windowMinutes: 300, resetsAt: 2000 },
-                { usedPercent: 20, windowMinutes: 10080, resetsAt: 3000 },
-              ],
+            rateLimits: {
+              session: null,
+              weekly: { usedPercent: 100, windowMinutes: 10080, resetsAt: null },
               error: null,
+              status: 'ok',
             },
           },
         ],
@@ -71,8 +74,8 @@ test('readAgyQuota maps accounts using session/weekly and falls back to buckets 
       id: 'a2',
       active: false,
       name: 'user2@example.com',
-      session: { usedPercent: 45, resetsAt: 2000 },
-      weekly: { usedPercent: 20, resetsAt: 3000 },
+      session: null,
+      weekly: { usedPercent: 100, resetsAt: null },
     },
   ]);
 });
@@ -151,8 +154,8 @@ test('readAllQuota isolates failures: 9router failure keeps agy rows, orca failu
     routerDir: missingTokenDir,
     exec: async () => JSON.stringify({
       result: {
-        antigravity: {
-          accounts: [{ email: 'agy@example.com', usage: { session: { usedPercent: 12, resetsAt: 500 }, weekly: { usedPercent: 3, resetsAt: 900 } } }],
+        rateLimits: {
+          antigravityAccounts: [{ email: 'agy@example.com', rateLimits: { session: { usedPercent: 12, resetsAt: 500 }, weekly: { usedPercent: 3, resetsAt: 900 } } }],
         },
       },
     }),
@@ -214,23 +217,24 @@ test('readRouterQuota never leaks token in returned values or error messages', a
   assert.equal(res.rows[0].error, '9router unreadable');
 });
 
-test('readAgyQuota sets 8-char id and active flag matching result.antigravity.activeAccountId', async () => {
+test('readAgyQuota sets 8-char id, per-account active flag, and no usage data when rateLimits is missing', async () => {
   const res = await readAgyQuota({
     exec: async () => JSON.stringify({
       ok: true,
       result: {
-        antigravity: {
-          activeAccountId: 'acct-1234567890',
-          accounts: [
+        rateLimits: {
+          antigravityAccounts: [
             {
-              id: 'acct-1234567890',
+              accountId: 'acct-1234567890',
+              active: true,
               email: 'active@example.com',
-              usage: { session: { usedPercent: 80, resetsAt: 1000 }, weekly: { usedPercent: 25, resetsAt: 2000 } },
+              rateLimits: { session: { usedPercent: 80, resetsAt: 1000 }, weekly: { usedPercent: 25, resetsAt: 2000 } },
             },
             {
-              id: 'acct-9999999999',
+              accountId: 'acct-9999999999',
+              active: false,
               email: 'standby@example.com',
-              usage: null,
+              rateLimits: null,
             },
           ],
         },
@@ -243,4 +247,12 @@ test('readAgyQuota sets 8-char id and active flag matching result.antigravity.ac
   assert.equal(res.rows[0].active, true);
   assert.equal(res.rows[1].id, 'acct-999');
   assert.equal(res.rows[1].active, false);
+  assert.equal(res.rows[1].error, 'no usage data');
+});
+
+test('readAgyQuota reports orca bad shape when rateLimits.antigravityAccounts is absent', async () => {
+  const res = await readAgyQuota({
+    exec: async () => JSON.stringify({ result: { antigravity: { accounts: [{ id: 'a1', usage: { session: { usedPercent: 1 } } }] } } }),
+  });
+  assert.deepEqual(res, { rows: [], error: 'orca bad shape' });
 });

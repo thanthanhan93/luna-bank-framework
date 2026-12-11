@@ -17,6 +17,7 @@ Shared terms are in `prompts/protocol/glossary.md`.
 - `prompts/skills/audit/audit-knowledge/SKILL.md`: knowledge audit questions and procedure.
 - [Instruments](instruments.md): measures, sources, baseline methods, judge instruments and proposed audit set.
 - `docs/spec/practices/README.md`: eval, diagnosis and design review.
+- `tools/dashboard-recompute/dashboard-recompute.mjs`: recomputes dashboard figures from the stored bank data (history, ledger, run log, transcripts, GitHub) with code that shares nothing with the dashboard, and prints `verified`, `wrong` or `unverifiable` per check with the dashboard and recomputed figures.
 
 ## Interfaces
 

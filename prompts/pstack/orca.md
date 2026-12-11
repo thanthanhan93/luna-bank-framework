@@ -33,7 +33,7 @@ The bank protocol's Dispatch section decides subagent or Orca worker and the mod
   - Write the worker spec to a file and pass its absolute path with `--spec-file` rather than command substitution in `--spec` (the role guard reads the command as typed).
 - **Review and escalation:** policy in `prompts/protocol/dispatch.md` (`Review`); a reviewer or escalation re-run on another CLI starts as an Orca worker per Worker spec template, with the `reviewer` row or the implementer CLI's `escalation` cell in `prompts/pstack/models.md`.
 - **`agy` account switch:**
-  - Run `orca account list --json` and inspect `result.antigravity.accounts[].usage` (`session.usedPercent` (5h) and `weekly.usedPercent`).
+  - Run `orca account list --json` and inspect `result.rateLimits.antigravityAccounts[].rateLimits` (`session.usedPercent` (5h) and `weekly.usedPercent`).
   - Pick the account with the lowest 5h `session.usedPercent` whose `weekly.usedPercent` is below 90 and that is not the account that hit the limit.
   - Run `orca account select --agent antigravity --account <id>`.
   - Run `orca account list --json` again to confirm `result.antigravity.activeAccountId`, and reselect once if it reverted.

@@ -36,7 +36,7 @@ test('JSON report names offline skipped measures', async () => {
     assert.equal(await reportMain(['--json', '--all', '--offline'], '/nonexistent'), 0);
     const output = JSON.parse(lines.join(''));
     assert.ok(Array.isArray(output.results));
-    assert.deepEqual(output.skipped, ['hq-no-rework-share-proxy', 'fix-prs-per-merged-pr', 'curate-fix-prs-per-month'].sort());
+    assert.deepEqual(output.skipped, ['hq-no-rework-share-proxy', 'fix-prs-per-merged-pr', 'curate-fix-prs-per-month', 'cost-per-merged-pr'].sort());
   } finally { console.log = old; }
 });
 

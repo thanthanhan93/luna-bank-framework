@@ -1,0 +1,158 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmp } from '../../bin/testkit.mjs';
+import { compareRows } from './compare.mjs';
+import { curateDuration, sessionsPerRole, sessionsPerRoleWeekly, stockFlow, sumDaysToWeeks } from './history-measures.mjs';
+import { cleanupBatches, costPerMergedPr, ledgerMergesPerWeek, mergesCovered, reviewRounds, silentExits, unitMinutes } from './ledger-measures.mjs';
+import { isoWeekOf, median, monthOfIsoWeek, nearestRank, utcDay } from './raw.mjs';
+import { curateDurationsFromRunLog } from './source-checks.mjs';
+
+const BASE = Date.now() - 20 * 864e5;
+const at = (/** @type {number} */ offsetMs) => new Date(BASE + offsetMs).toISOString();
+const HOUR = 36e5;
+
+/** @param {Record<string, any>[]} ledger @param {Record<string, any>[]} history */
+function fixtureBank(ledger, history = []) {
+  const bank = tmp('dash-recompute-');
+  mkdirSync(join(bank, 'work', 'proj', 'ledger'), { recursive: true });
+  mkdirSync(join(bank, 'audit'), { recursive: true });
+  writeFileSync(join(bank, 'work', 'proj', 'ledger', `${at(0).slice(0, 7)}.jsonl`), ledger.map(r => JSON.stringify(r)).join('\n'));
+  writeFileSync(join(bank, 'audit', 'history.jsonl'), history.map(r => JSON.stringify(r)).join('\n'));
+  return bank;
+}
+
+const dispatch = (/** @type {string} */ id, /** @type {number} */ t, extra = {}) => ({ t: at(t), action: 'dispatch', role: 'implementer', cli: 'agy', meta: { via: 'orca', dispatch_id: id, target_cli: 'agy' }, ...extra });
+const done = (/** @type {string} */ id, /** @type {number} */ t) => ({ t: at(t), action: 'unit:done', meta: { dispatch_id: id } });
+
+test('compareRows: equal rows verify, a differing value and a missing row are named', () => {
+  const row = (/** @type {number | null} */ value) => ({ id: 'm.a', period: 'p', value, n: 2 });
+  assert.equal(compareRows([row(1)], [row(1)]).verdict, 'verified');
+  assert.match(compareRows([row(1)], [row(2)]).mismatches[0], /m\.a@p: dashboard 1, recomputed 2/);
+  assert.match(compareRows([row(1)], []).mismatches[0], /recompute has no row/);
+  assert.match(compareRows([], [row(1)]).mismatches[0], /dashboard has no row/);
+});
+
+test('compareRows: a ranged recompute accepts a value inside its range and an optional empty cell may be absent', () => {
+  const ranged = { id: 'm.a', period: 'p', value: 2, max: 4 };
+  assert.equal(compareRows([{ id: 'm.a', period: 'p', value: 3 }], [ranged]).verdict, 'verified');
+  assert.equal(compareRows([{ id: 'm.a', period: 'p', value: 5 }], [ranged]).verdict, 'wrong');
+  assert.equal(compareRows([], [{ id: 'm.b', period: 'p', value: 0, max: 1, optional: true }]).verdict, 'verified');
+});
+
+test('period math: ISO week of a UTC day, the month of a week, nearest-rank percentile and median', () => {
+  const monday = BASE - ((new Date(BASE).getUTCDay() + 6) % 7) * 864e5;
+  assert.equal(isoWeekOf(monday), isoWeekOf(monday + 6 * 864e5));
+  assert.notEqual(isoWeekOf(monday), isoWeekOf(monday + 7 * 864e5));
+  assert.equal(monthOfIsoWeek(isoWeekOf(monday)), utcDay(monday + 3 * 864e5).slice(0, 7));
+  assert.equal(nearestRank([1, 2, 3, 4], 0.5), 2);
+  assert.equal(nearestRank([1, 2, 3, 4], 0.95), 4);
+  assert.equal(median([1, 2, 3, 4]), 2.5);
+});
+
+test('unitMinutes and silentExits split paired and unpaired dispatches by day, cli and role', () => {
+  const bank = fixtureBank([
+    dispatch('a', 0), done('a', 30 * 6e4),
+    dispatch('b', HOUR), done('b', HOUR + 90 * 6e4),
+    dispatch('c', 2 * HOUR),
+  ]);
+  const minutes = unitMinutes({ bank, now: 0 });
+  const day = utcDay(BASE);
+  assert.deepEqual(minutes.find(r => r.id === 'unit-minutes-by-role.agy.implementer.p50' && r.period === day), { id: 'unit-minutes-by-role.agy.implementer.p50', period: day, value: 30, n: 2 });
+  assert.equal(minutes.find(r => r.id.endsWith('.p95'))?.value, 90);
+  const silent = silentExits({ bank, now: BASE + 10 * 864e5 });
+  assert.deepEqual(silent.find(r => r.period === day), { id: 'silent-exits-by-role.agy.implementer', period: day, value: 1, n: 3 });
+});
+
+test('cleanupBatches groups clean rows by session within a project and files a batch under its last day', () => {
+  const clean = (/** @type {number} */ t, /** @type {string} */ session, /** @type {string} */ detail) => ({ t: at(t), action: 'clean:merge', session, detail });
+  const bank = fixtureBank([clean(0, 's1', 'before=100 after=60'), clean(HOUR, 's1', 'before=50 after=40'), clean(2 * HOUR, 's2', 'no counts')]);
+  const rows = cleanupBatches({ bank });
+  const day = utcDay(BASE);
+  assert.equal(rows.find(r => r.id.endsWith('.batches') && r.period === day)?.value, 2);
+  assert.equal(rows.find(r => r.id.endsWith('.tokens-saved') && r.period === day)?.value, 50);
+  assert.equal(rows.find(r => r.id.endsWith('.tokens-per-batch') && r.period === day)?.value, 25);
+});
+
+test('reviewRounds counts the verdicts of an item and the share approved first', () => {
+  const review = (/** @type {number} */ t, /** @type {string} */ item, /** @type {string} */ verdict) => ({ t: at(t), action: 'review', item, meta: { verdict } });
+  const bank = fixtureBank([review(0, 'x', 'APPROVE'), review(HOUR, 'y', 'CHANGES'), review(2 * HOUR, 'y', 'APPROVE')]);
+  const rows = reviewRounds({ bank });
+  const byId = Object.fromEntries(rows.map(r => [r.id.split('.').pop(), r.value]));
+  assert.deepEqual(byId, { 'first-pass-approval': 0.5, 'rounds-median': 1.5, 'rounds-p95': 2 });
+});
+
+test('costPerMergedPr divides the known cost of a week by its distinct merged PRs', () => {
+  const week = isoWeekOf(BASE);
+  const merge = (/** @type {number} */ t, /** @type {string} */ detail) => ({ t: at(t), action: 'merge', detail });
+  const sessionCost = (/** @type {string} */ key, /** @type {number | null} */ cost) => ({ kind: 'session-cost', key, week, platform: 'claude-code', session: key, cost });
+  const bank = fixtureBank([merge(0, 'PR 7 merged'), merge(HOUR, 'abc1234 Merge pull request #7 from x/y'), merge(2 * HOUR, 'PR 8 merged')], [sessionCost('a', 6), sessionCost('b', 4), sessionCost('c', null)]);
+  assert.deepEqual(costPerMergedPr({ bank }), [{ id: 'cost-per-merged-pr', period: week, value: 5, n: 2 }]);
+  assert.equal(ledgerMergesPerWeek(bank, 'proj').get(week), 2);
+  assert.equal(ledgerMergesPerWeek(bank, 'other').size, 0);
+});
+
+test('costPerMergedPr leaves a week without value when its ledger merges are not within 5% of GitHub', () => {
+  const week = isoWeekOf(BASE);
+  const merge = (/** @type {number} */ t, /** @type {string} */ detail) => ({ t: at(t), action: 'merge', detail });
+  const bank = fixtureBank([merge(0, 'PR 7 merged'), merge(HOUR, 'PR 8 merged')], [{ kind: 'session-cost', key: 'a', week, platform: 'claude-code', session: 'a', cost: 10 }]);
+  assert.equal(costPerMergedPr({ bank }, { project: 'proj', github: new Map([[week, 2]]) })[0].value, 5);
+  assert.deepEqual(costPerMergedPr({ bank }, { project: 'proj', github: new Map([[week, 3]]) }), [{ id: 'cost-per-merged-pr', period: week, value: null, n: 2 }]);
+  assert.equal(costPerMergedPr({ bank }, { project: 'other', github: new Map([[week, 2]]) })[0].value, null);
+  assert.equal(costPerMergedPr({ bank }, { project: 'proj', github: new Map() })[0].value, null);
+});
+
+test('mergesCovered accepts a ledger count within 5% of GitHub either way and never a week GitHub lists no PR for', () => {
+  assert.equal(mergesCovered(20, 21), true);
+  assert.equal(mergesCovered(22, 21), true);
+  assert.equal(mergesCovered(20, 22), false);
+  assert.equal(mergesCovered(110, 189), false);
+  assert.equal(mergesCovered(3, 0), false);
+});
+
+test('curateDuration groups the newest row of a run under the day of the row, curateDurationsFromRunLog under the day the run ended', () => {
+  const row = (/** @type {number} */ t, /** @type {number} */ durationMs) => ({ kind: 'curate-run', run: 'r1', at: at(t), durationMs, manual: false });
+  const bank = fixtureBank([], [row(0, 1000), row(HOUR, 3000)]);
+  assert.equal(curateDuration({ bank }).find(r => r.id.endsWith('duration-median'))?.value, 3000);
+  mkdirSync(join(bank, '.cache', 'curate'), { recursive: true });
+  writeFileSync(join(bank, '.cache', 'curate', 'runs.jsonl'), `${JSON.stringify({ run: 'r1', at: BASE - 3 * 864e5, durationMs: 777 })}\n`);
+  assert.deepEqual(curateDurationsFromRunLog({ bank }), [{ id: 'curate-duration-and-manual-share.duration-median', period: utcDay(BASE - 3 * 864e5), value: 777, n: 1 }]);
+});
+
+test('stockFlow files each scope delta under the day of the later snapshot', () => {
+  const stock = (/** @type {number} */ t, /** @type {number} */ tokens) => ({ kind: 'rule-skill-stock', scope: 'p', week: isoWeekOf(BASE + t), at: at(t), ruleTokens: tokens, skillDescTokens: 0, skillBodyTokens: 0 });
+  const bank = fixtureBank([], [stock(0, 100), stock(864e5, 130), stock(2 * 864e5, 110)]);
+  const rows = stockFlow({ bank });
+  const value = (/** @type {string} */ id, /** @type {number} */ days) => rows.find(r => r.id === id && r.period === utcDay(BASE + days * 864e5))?.value;
+  assert.equal(value('rule-skill-stock-flow.total.added', 1), 30);
+  assert.equal(value('rule-skill-stock-flow.total.removed', 2), 20);
+});
+
+test('sessionsPerRole counts a session with one role exactly and a session with two roles as a range', () => {
+  const week = isoWeekOf(BASE);
+  const cost = (/** @type {string} */ session, /** @type {string | null} */ parent = null) => ({ kind: 'session-cost', week, platform: 'claude-code', session, parent });
+  const role = (/** @type {string} */ session, /** @type {string} */ r) => ({ kind: 'session-role', session, role: r });
+  const bank = fixtureBank([], [cost('s1'), cost('s2'), cost('s3'), cost('c1', 's1'), role('s1', 'lead'), role('s2', 'lead'), role('s2', 'reviewer')]);
+  const rows = sessionsPerRole({ bank });
+  const cell = (/** @type {string} */ r) => rows.find(x => x.id === `sessions-per-cli-role-week.claude-code.${r}`);
+  assert.equal(cell('lead')?.value, 1);
+  assert.equal(cell('lead')?.max, 2);
+  assert.equal(cell('main')?.value, 1);
+  assert.equal(cell('reviewer')?.value, 0);
+  assert.equal(cell('reviewer')?.max, 1);
+});
+
+test('sumDaysToWeeks and sessionsPerRoleWeekly expose a root counted on two days of one week', () => {
+  const monday = BASE - ((new Date(BASE).getUTCDay() + 6) % 7) * 864e5;
+  const day1 = utcDay(monday);
+  const day2 = utcDay(monday + 864e5);
+  const week = isoWeekOf(monday);
+  const cost = (/** @type {string} */ session, /** @type {string} */ day, /** @type {string | null} */ parent = null) => ({ kind: 'session-cost', week, day, platform: 'opencode', session, parent });
+  const bank = fixtureBank([], [cost('p', day1), cost('c', day2, 'p')]);
+  const daily = sessionsPerRole({ bank });
+  assert.deepEqual(daily.map(r => [r.period, r.value]).sort(), [[day1, 1], [day2, 1]]);
+  const summed = sumDaysToWeeks(daily.map(r => ({ id: r.id, period: r.period, value: r.value })));
+  assert.equal(summed[0].value, 2);
+  assert.equal(sessionsPerRoleWeekly({ bank })[0].value, 1);
+});

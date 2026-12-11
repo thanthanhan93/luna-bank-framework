@@ -24,6 +24,9 @@ test('parity: bin/source/graphify-use matches guards/global/graphify-search-nudg
     'graphify path matchCommand parse_tokens',
     'graphify query "unrelated"',
     'rg matchCommand pkg/',
+    'graphify affected matchCommand 2>&1 | head -20',
+    'graphify path matchCommand parse_tokens >/dev/null 2>/dev/null',
+    'graphify explain pkg/core.mjs::matchCommand > out.txt 2>&1',
   ];
   for (const cmd of commands) {
     assert.deepEqual(graphifyNames(cmd), guardGraphifyNames(cmd), cmd);
@@ -61,4 +64,35 @@ test('collectGraphifyEvents: a block counts only for a Bash or Grep call with a 
   ];
   const blocks = collectGraphifyEvents(calls, { graphCache: new Map() }).filter(e => e.kind === 'block').map(e => e.name);
   assert.deepEqual(blocks, ['alpha', 'beta', 'gamma']);
+});
+
+test('collectGraphifyEvents: one graphify event per command segment, redirects are not node names', () => {
+  const run = command => collectGraphifyEvents([{ name: 'Bash', at: '2026-01-01T00:00:01Z', args: { command } }], { graphCache: new Map() });
+  const graphifyEvents = command => run(command).filter(e => e.kind === 'graphify');
+
+  assert.equal(graphifyEvents('graphify affected matchCommand 2>&1 | head -20').length, 1);
+  assert.equal(graphifyEvents('graphify path matchCommand parse_tokens >/dev/null 2>/dev/null').length, 1);
+  assert.equal(graphifyEvents('graphify explain pkg/core.mjs::matchCommand > out.txt 2>&1').length, 1);
+  assert.equal(graphifyEvents('graphify affected matchCommand &> out.txt').length, 1);
+  assert.equal(graphifyEvents('FOO=1 graphify affected a && graphify explain b; graphify path c d').length, 3);
+  assert.equal(graphifyEvents('graphify affected 2>&1').length, 1);
+  assert.equal(graphifyEvents('graphify query "x" 2>&1').length, 0);
+  assert.equal(graphifyEvents('echo graphify affected a').length, 0);
+});
+
+test('graphifyNames: redirect tokens and their targets are not node names', () => {
+  assert.deepEqual(graphifyNames('graphify affected matchCommand 2>&1 | head'), ['matchCommand']);
+  assert.deepEqual(graphifyNames('graphify path a b >/dev/null 2>/dev/null'), ['a', 'b']);
+  assert.deepEqual(graphifyNames('graphify explain pkg/core.mjs::f > out.txt 2>&1'), ['f']);
+  assert.deepEqual(graphifyNames('graphify affected a 2> err.txt >> out.txt < in.txt'), ['a']);
+});
+
+test('collectGraphifyEvents: a segment covering a blocked name counts one graphify event and one followed', () => {
+  const calls = [
+    { name: 'Bash', at: '2026-01-01T00:00:01Z', args: { command: 'rg alpha src/' }, output: 'PreToolUse:Bash hook error: graphify-search-nudge: x\nBlocked once: "alpha" is a graph node.' },
+    { name: 'Bash', at: '2026-01-01T00:00:02Z', args: { command: 'graphify path alpha beta 2>&1' } },
+  ];
+  const events = collectGraphifyEvents(calls, { graphCache: new Map() });
+  assert.equal(events.filter(e => e.kind === 'graphify').length, 1);
+  assert.deepEqual(events.filter(e => e.kind === 'followed').map(e => e.name), ['alpha']);
 });

@@ -115,6 +115,11 @@ export function readGraphifyUse({
     });
   }
 
+  for (const [sid, transcriptPath] of idx.agy.transcripts) {
+    if (sessions.has(sid)) continue;
+    sessions.set(sid, { role: 'unmapped', cli: 'agy', sessionId: sid, transcriptPath });
+  }
+
   for (const e of [...sessions.values()]) {
     if (e.cli !== 'claude' || !e.transcriptPath) continue;
     for (const subPath of subagentTranscripts(e.transcriptPath)) {

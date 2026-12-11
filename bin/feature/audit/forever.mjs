@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync, renameSync, mkdir
 import { basename, join, relative } from 'node:path';
 import { ROOT, BANK } from '../../infra/roots.mjs';
 import { cfg } from '../../infra/config.mjs';
-import { git, worktrees } from '../../infra/git.mjs';
+import { git, project, worktrees } from '../../infra/git.mjs';
 import { mergedPrs } from '../../infra/gh.mjs';
 import { dirs, load, mds } from '../../infra/fs.mjs';
 import { parseJsonLines } from '../../infra/util.mjs';
@@ -234,8 +234,12 @@ const bankTreeCached = memo('bank-tree', bankTree, ({ bank }) => ({
 
 const repoCached = memo('repo', repo, o => { const dir = o?.repo ?? ROOT, h = head(dir); return h ? { key: dir, stamp: h } : null; });
 
+/** Project name of the checkout `prs` lists merged PRs for. @param {{ repo?: string }} [opts] */
+const repoProject = ({ repo = ROOT } = {}) => project(repo);
+
 export const FOREVER = {
   prs,
+  'repo-project': repoProject,
   'bank-tree': bankTreeCached,
   repo: repoCached,
   judges,
