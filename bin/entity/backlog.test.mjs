@@ -87,7 +87,7 @@ test('byTaken: review, running, blocked, ready, todo, triage, then unset (by der
 test('items: parses title, todos, owner without Todo-text inference; skips README, dirs and claims-only', () => {
   const bank = tmp(), put = mkput(0);
   const todayStr = localToday();
-  put(bank, 'work/p/backlog/a.md', `---\ncreated: ${todayStr}\n---\n# Item A\nTodo:\n- [ ] first\n- [x] done one\n- [ ] second\n`);
+  put(bank, 'work/p/backlog/a.md', `---\ncreated: ${todayStr}\ncolor: teal\ntags: alpha, design-review\n---\n# Item A\nTodo:\n- [ ] first\n- [x] done one\n- [ ] second\n`);
   put(bank, 'work/p/backlog/a.claim', 'feat-a\n');
   put(bank, 'work/p/backlog/b.md', '# B\nTodo:\n- [ ] wait (blocked: review)\n');
   put(bank, 'work/p/backlog/c.md', '# C\nTodo:\n- [ ] later when ready\n');
@@ -104,10 +104,10 @@ test('items: parses title, todos, owner without Todo-text inference; skips READM
   const [list, none] = JSON.parse(r.stdout.trim());
   assert.deepEqual(none, []);
   assert.deepEqual(list, [
-    { id: 'a', title: 'Item A', todos: ['first', 'second'], todoDone: 1, todoTotal: 3, owner: 'feat-a', intent: '', parent: null, idle: 0, idleTier: '' },
-    { id: 'b', title: 'B', todos: ['wait (blocked: review)'], todoDone: 0, todoTotal: 1, owner: '', intent: '', parent: null, idle: null, idleTier: '' },
-    { id: 'c', title: 'C', todos: ['later when ready'], todoDone: 0, todoTotal: 1, owner: '', intent: '', parent: null, idle: null, idleTier: '' },
-    { id: 'd', title: 'd', todos: [], todoDone: 0, todoTotal: 0, owner: '?', intent: '', parent: null, idle: null, idleTier: '' },
+    { id: 'a', title: 'Item A', todos: ['first', 'second'], todoDone: 1, todoTotal: 3, owner: 'feat-a', intent: '', parent: null, color: 'teal', tags: ['alpha', 'design-review'], idle: 0, idleTier: '' },
+    { id: 'b', title: 'B', todos: ['wait (blocked: review)'], todoDone: 0, todoTotal: 1, owner: '', intent: '', parent: null, color: '', tags: [], idle: null, idleTier: '' },
+    { id: 'c', title: 'C', todos: ['later when ready'], todoDone: 0, todoTotal: 1, owner: '', intent: '', parent: null, color: '', tags: [], idle: null, idleTier: '' },
+    { id: 'd', title: 'd', todos: [], todoDone: 0, todoTotal: 0, owner: '?', intent: '', parent: null, color: '', tags: [], idle: null, idleTier: '' },
   ]);
 });
 

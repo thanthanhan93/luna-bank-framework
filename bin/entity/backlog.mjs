@@ -13,6 +13,14 @@ import { ageText, today, clock, DATE_RE } from '../infra/time.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 
 
+export const COLORS = ['teal', 'indigo', 'amber', 'rose', 'sky', 'lime', 'violet', 'orange', 'cyan', 'pink', 'emerald', 'purple'];
+/** @param {{tags?: unknown} | null | undefined} fm */
+export const tagsOf = fm => [...new Set((Array.isArray(fm?.tags) ? /** @type {unknown[]} */ (fm.tags) : String(fm?.tags || '').split(',')).map(x => String(x).trim()).filter(Boolean))];
+/** @param {{color?: unknown} | null | undefined} fm */
+export const colorOf = fm => typeof fm?.color === 'string' ? fm.color.trim() : '';
+/** @param {string} content @param {string[]} tags */
+export const setTags = (content, tags) => setFm(content, { tags: tags.length ? [...new Set(tags)].join(', ') : null });
+
 export const claimKey = () => branch() || null;
 /** @param {string} [dir] */
 export const worktreeBranch = dir => /\/\.worktrees\/([^/]+)/.exec(dir || '')?.[1] || '';
@@ -445,21 +453,48 @@ export function withItemLock(proj, id, fn, opts) {
   const bank = opts?.bank ?? BANK;
   return withBacklogLock(join(cacheRoot(bank), 'backlog', proj, id), itemRel(proj, id), fn, opts);
 }
-/** @template T @param {string} proj @param {() => T} fn @param {{ failOpenSetup?: boolean }} [opts] @returns {T} */
+/** @template T @param {string} proj @param {() => T} fn @param {{ failOpenSetup?: boolean, bank?: string }} [opts] @returns {T} */
 export function withKeyLock(proj, fn, opts) {
-  return withBacklogLock(join(cacheRoot(BANK), 'backlog', proj, '_key'), bdirRel(proj), fn, opts);
+  return withBacklogLock(join(cacheRoot(opts?.bank ?? BANK), 'backlog', proj, '_key'), bdirRel(proj), fn, opts);
+}
+/** @param {string} path @param {(content: string) => Record<string, any>} fn @returns {Record<string, any>} */
+function mutateFile(path, fn) {
+  const content = readFileSync(path, 'utf8');
+  const res = fn(content);
+  if (!res.ok) return res;
+  if (res.content !== undefined && res.content !== content) writeAtomic(path, setFm(res.content, { touched: new Date().toISOString() }));
+  return res;
 }
 /** @param {string} proj @param {string} id @param {(content: string) => Record<string, any>} fn @param {{ failOpenSetup?: boolean, bank?: string }} [opts] @returns {Record<string, any>} */
 export function mutateItem(proj, id, fn, { failOpenSetup = false, bank = BANK } = {}) {
-  const path = itemPath(proj, id, bank);
   return withItemLock(proj, id, () => {
+    const path = itemPath(proj, id, bank);
     if (!existsSync(path)) return { ok: false, code: 2, error: `unknown item ${id}; run backlog list` };
-    const content = readFileSync(path, 'utf8');
-    const res = fn(content);
-    if (!res.ok) return res;
-    if (res.content !== undefined && res.content !== content) writeAtomic(path, setFm(res.content, { touched: new Date().toISOString() }));
-    return res;
+    return mutateFile(path, fn);
   }, { failOpenSetup, bank });
+}
+/**
+ * Resolves a ref to one item file, open or done: an open id or key first, then a done item's key, then the latest done file of that id.
+ * @param {string} proj @param {string} ref @param {string} [bank] @returns {{ id: string, file: string, done: boolean } | null}
+ */
+export function resolveItemFile(proj, ref, bank = BANK) {
+  const open = resolveItemId(proj, ref, bank);
+  if (open) return { id: open, file: itemPath(proj, open, bank), done: false };
+  const raw = String(ref || '').trim(), dd = join(bdir(proj, bank), 'done');
+  const done = doneNames(dd).sort((a, b) => b[0].localeCompare(a[0]));
+  const byKey = ITEM_KEY_RE.test(raw) ? done.find(m => String(load(join(dd, m[0]))?.fm?.key || '').trim().toUpperCase() === raw.toUpperCase()) : undefined;
+  const hit = byKey || (okId(raw) ? done.find(m => m[1] === raw) : undefined);
+  return hit ? { id: hit[1], file: join(dd, hit[0]), done: true } : null;
+}
+/** Mutates the exact open or done file a ref names, re-resolved under the item lock so a concurrent close cannot redirect the write. @param {string} proj @param {string} ref @param {(content: string) => Record<string, any>} fn @param {{ bank?: string }} [opts] @returns {Record<string, any>} */
+export function mutateItemRef(proj, ref, fn, { bank = BANK } = {}) {
+  const unknown = { ok: false, code: 2, error: `unknown item ${ref}; run backlog list` };
+  const first = resolveItemFile(proj, ref, bank);
+  if (!first) return unknown;
+  return withItemLock(proj, first.id, () => {
+    const now = resolveItemFile(proj, ref, bank);
+    return now?.id === first.id ? mutateFile(now.file, fn) : unknown;
+  }, { bank });
 }
 /** @param {string} proj @param {string} id @param {{ date?: string | Date, evidence?: string, branch?: string, checkOwner?: ((owner: string) => string | null | undefined) | null, force?: boolean, failOpenLockSetup?: boolean }} [opts] */
 export function closeItem(proj, id, { date, evidence, branch = '', checkOwner = null, force = false, failOpenLockSetup = false } = {}) {
@@ -511,6 +546,70 @@ export const parentOf = item => {
   }
   return null;
 };
+/** @param {string} proj @param {string} [bank] */
+export function parentRecords(proj, bank = BANK) {
+  const dir = bdir(proj, bank);
+  if (!existsSync(dir)) return [];
+  const open = readdirSync(dir).filter(f => f.endsWith('.md') && f !== 'README.md').sort().map(f => ({ id: f.slice(0, -3), file: join(dir, f), done: false }));
+  const done = doneNames(join(dir, 'done')).sort((a, b) => a[0].localeCompare(b[0])).map(m => ({ id: m[1], file: join(dir, 'done', m[0]), done: true }));
+  return [...done, ...open].map(record => {
+    const raw = readFileSync(record.file, 'utf8'), parsed = parse(raw);
+    return { ...record, raw, parent: parentOf(parsed), color: colorOf(parsed.fm) };
+  });
+}
+
+/**
+ * Plans missing parent colors in one project without writing. An active group is an open parent or one with open children.
+ * Errors: active groups sharing a color (only those involving target when set), a missing parent, an exhausted palette.
+ * @param {string} proj @param {string | null} [target] plan and check only this parent @param {string} [bank]
+ * @returns {{ assignments: { id: string, file: string, color: string }[], errors: string[] }}
+ */
+export function planParentColors(proj, target = null, bank = BANK) {
+  const records = parentRecords(proj, bank), byId = new Map(records.map(record => [record.id, record]));
+  const parentIds = new Set(records.map(r => r.parent).filter(r => r !== null));
+  const active = new Set(records.filter(r => !r.done).map(r => r.parent).filter(r => r !== null));
+  for (const id of parentIds) if (byId.get(id)?.done === false) active.add(id);
+  if (target) active.add(target);
+  /** @type {Map<string, string[]>} */
+  const byColor = new Map();
+  for (const id of [...active].sort()) {
+    const color = byId.get(id)?.color;
+    if (color) byColor.set(color, [...byColor.get(color) || [], id]);
+  }
+  const errors = [...byColor].filter(([, ids]) => ids.length > 1 && (!target || ids.includes(target)))
+    .map(([color, ids]) => `parent color conflict in ${proj}: ${color} is used by active groups ${ids.join(', ')}; keep it on one and clear color: on the others, then rerun`);
+  const parents = target ? [target] : [...parentIds].sort((a, b) => Number(active.has(b)) - Number(active.has(a)) || a.localeCompare(b));
+  const used = new Set(byColor.keys());
+  const assignments = [];
+  for (const id of parents) {
+    const parent = byId.get(id);
+    if (!parent) { errors.push(`parent ${id} not found in ${proj}`); continue; }
+    const uncolored = records.filter(r => r.id === id && !r.color);
+    if (!uncolored.length) continue;
+    const color = parent.color || (active.has(id) ? COLORS.find(c => !used.has(c)) : COLORS[0]);
+    if (!color) { errors.push(`parent color palette exhausted in ${proj}`); break; }
+    for (const record of uncolored) assignments.push({ id, file: record.file, color });
+    if (active.has(id)) used.add(color);
+  }
+  return { assignments, errors };
+}
+/** Writes planned colors; a parent colored since planning keeps its color, one closed since planning gets it on its done record. @param {string} proj @param {{ id: string, file: string, color: string }[]} assignments @param {string} [bank] */
+export function writeParentColors(proj, assignments, bank = BANK) {
+  for (const assignment of assignments) withItemLock(proj, assignment.id, () => {
+    const file = existsSync(assignment.file) ? assignment.file : resolveItemFile(proj, assignment.id, bank)?.file;
+    if (!file) return;
+    const raw = readFileSync(file, 'utf8');
+    if (!colorOf(parse(raw).fm)) writeAtomic(file, setFm(raw, { color: assignment.color }));
+  }, { bank });
+}
+/** @param {string} proj @param {string | null} [target] @param {string} [bank] */
+export function assignParentColors(proj, target = null, bank = BANK) {
+  const { assignments, errors } = planParentColors(proj, target, bank);
+  if (errors.length) throw new Error(errors.join('; '));
+  writeParentColors(proj, assignments, bank);
+  return assignments;
+}
+
 /** @param {string} proj @param {string} id @returns {string[]} ids of open items whose Parent: names id */
 export const openChildren = (proj, id) => items(proj, { states: false }).filter(it => it.id !== id && it.parent === id).map(it => it.id).sort();
 /** @param {string} proj @param {string} b */
@@ -729,7 +828,7 @@ export function items(proj, { states = true } = {}) {
     const waitsOn = typeof p?.fm?.['waits-on'] === 'string' ? p.fm['waits-on'].trim() : '';
     const dispatch = typeof p?.fm?.dispatch === 'string' ? p.fm.dispatch.trim() : '';
     const idle = idleDays(p?.fm, body);
-    const item = { id, ...(key ? { key } : {}), title, todos, todoDone, todoTotal, owner, intent: intentOf(body), parent: parentOf({ body }), body, kind, status, assignee, waitsOn, dispatch, idle, idleTier: idleTier(idle), checkout: link?.checkout || '', linked: link?.linked || '' };
+    const item = { id, ...(key ? { key } : {}), title, todos, todoDone, todoTotal, owner, intent: intentOf(body), parent: parentOf({ body }), color: colorOf(p?.fm), tags: tagsOf(p?.fm), body, kind, status, assignee, waitsOn, dispatch, idle, idleTier: idleTier(idle), checkout: link?.checkout || '', linked: link?.linked || '' };
     if (!states) return item;
     const ce = link ? cache[syncKey(proj, id)] : undefined;
     if (link?.checkout && !wts.has(link.checkout)) wts.set(link.checkout, worktrees(link.checkout));
