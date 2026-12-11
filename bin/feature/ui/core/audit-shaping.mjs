@@ -31,7 +31,7 @@ export function classifyModel(raw) {
  * Aggregate all suffix rows matching `${measureId}.*` (or exact `measureId`) into one series.
  * @param {MeasureRow[] | null | undefined} results
  * @param {string} measureId
- * @param {{ per?: 'day' | 'week' | 'month', agg?: import('./audit-data.mjs').Agg, nowWeek?: string, nowMonth?: string, filter?: (suffix: string, row: MeasureRow) => boolean }} [opts]
+ * @param {{ per?: 'day' | 'week' | 'month', agg?: import('./audit-data.mjs').Agg, nowDay?: string, nowWeek?: string, nowMonth?: string, filter?: (suffix: string, row: MeasureRow) => boolean }} [opts]
  * @returns {ShapedSeries}
  */
 export function aggregateSuffixSeries(results, measureId, opts = {}) {
@@ -124,7 +124,7 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
  * @param {MeasureRow[] | null | undefined} results
  * @param {string} measureId
  * @param {(suffix: string, row: MeasureRow) => string | null} classifyFn
- * @param {{ per?: 'day' | 'week' | 'month', agg?: import('./audit-data.mjs').Agg, nowWeek?: string, nowMonth?: string, keys?: readonly string[] }} [opts]
+ * @param {{ per?: 'day' | 'week' | 'month', agg?: import('./audit-data.mjs').Agg, nowDay?: string, nowWeek?: string, nowMonth?: string, keys?: readonly string[] }} [opts]
  */
 export function groupSeriesBySuffix(results, measureId, classifyFn, opts = {}) {
   const agg = opts.agg || 'sum';
@@ -201,7 +201,7 @@ export function groupSeriesBySuffix(results, measureId, classifyFn, opts = {}) {
  * each row is fires/session for (guard, platform); total rate = sum(value * n) / sum(distinct platform n).
  * @param {MeasureRow[] | null | undefined} results
  * @param {string} measureId
- * @param {{ per?: 'day' | 'week' | 'month', nowWeek?: string, nowMonth?: string }} [opts]
+ * @param {{ per?: 'day' | 'week' | 'month', nowDay?: string, nowWeek?: string, nowMonth?: string }} [opts]
  * @returns {ShapedSeries}
  */
 export function shapeGuardFires(results, measureId, opts = {}) {
@@ -244,7 +244,7 @@ export function shapeGuardFires(results, measureId, opts = {}) {
  * @param {MeasureRow[] | null | undefined} results
  * @param {string} measureId
  * @param {(suffix: string, row: MeasureRow) => { group: string, stat: 'p50' | 'p95' } | null} parseFn
- * @param {{ per?: 'day' | 'week' | 'month', nowWeek?: string, nowMonth?: string }} [opts]
+ * @param {{ per?: 'day' | 'week' | 'month', nowDay?: string, nowWeek?: string, nowMonth?: string }} [opts]
  */
 export function extractBandSeries(results, measureId, parseFn, opts = {}) {
   const prefix = `${measureId}.`;
@@ -302,7 +302,7 @@ export function extractBandSeries(results, measureId, parseFn, opts = {}) {
 /**
  * Shape `session-start-composition.<scope>.{rules,index,skills,works}` by picking the largest scope per week.
  * @param {MeasureRow[] | null | undefined} results
- * @param {{ per?: 'day' | 'week' | 'month', nowWeek?: string, nowMonth?: string }} [opts]
+ * @param {{ per?: 'day' | 'week' | 'month', nowDay?: string, nowWeek?: string, nowMonth?: string }} [opts]
  */
 export function shapeSessionStartComposition(results, opts = {}) {
   const prefix = 'session-start-composition.';
@@ -379,7 +379,7 @@ export function shapeSessionStartComposition(results, opts = {}) {
 /**
  * Shape `rule-skill-stock` total layer tokens per period and per-scope counts/tokens for latest period.
  * @param {MeasureRow[] | null | undefined} results
- * @param {{ per?: 'day' | 'week' | 'month', nowWeek?: string, nowMonth?: string }} [opts]
+ * @param {{ per?: 'day' | 'week' | 'month', nowDay?: string, nowWeek?: string, nowMonth?: string }} [opts]
  */
 export function shapeRuleSkillStock(results, opts = {}) {
   const sRule = extractSeries(results, 'rule-skill-stock', { ...opts, agg: 'mean', suffix: 'total.rule-tokens' });
