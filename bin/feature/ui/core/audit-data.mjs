@@ -255,9 +255,13 @@ export function shapeDayRows(dayRows, opts = {}) {
     return buildShapedSeries(byDay, nowDay, 'day', meta);
   }
   if (per === 'month') {
-    const byMonth = weekRows.length ? rollupToBuckets(weekRows, monthOfWeek, agg) : /** @type {Map<string, { val: number | null, n: number | null }>} */ (new Map());
+    const dayWeeks = new Set(dayRows.map((r) => weekOfDay(r.period)));
+    const dayMonths = new Set(dayRows.map((r) => monthOfDay(r.period)));
+    const keptWeeks = weekRows.filter((r) => !dayWeeks.has(r.period));
+    const byMonth = rollupToBuckets(keptWeeks.filter((r) => !dayMonths.has(monthOfWeek(r.period))), monthOfWeek, agg);
     for (const r of monthRows) byMonth.set(r.period, { val: r.value, n: r.n });
-    for (const [m, sample] of rollupToBuckets(dayRows, monthOfDay, agg)) setRolled(byMonth, m, sample, agg);
+    const monthOfPeriod = (/** @type {string} */ p) => (periodKind(p) === 'day' ? monthOfDay(p) : monthOfWeek(p));
+    for (const [m, sample] of rollupToBuckets([...keptWeeks, ...dayRows], monthOfPeriod, agg)) if (dayMonths.has(m)) setRolled(byMonth, m, sample, agg);
     return buildShapedSeries(byMonth, nowMonth, 'month', meta);
   }
   const byWeek = /** @type {Map<string, { val: number | null, n: number | null }>} */ (new Map());

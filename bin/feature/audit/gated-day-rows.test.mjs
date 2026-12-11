@@ -75,3 +75,12 @@ test('a week and a day of the same kind never both hold rows of one week: the hi
   assert.deepEqual(appendRows(bank, [{ ...row, day: '2026-12-01' }], new Date(NOW)), []);
   assert.equal(readHistory(bank).length, 1);
 });
+
+test('monthly view of the month where legacy weeks and day rows meet holds both: the week rolls into its month beside the days', () => {
+  /** @param {string} period @param {number} value */
+  const row = (period, value) => ({ id: 'session-cost-usd-per-week.claude-code', period, value, n: 1, unit: 'usd', missing: [], combine: /** @type {const} */ ('sum') });
+  const month = series([row('2026-W49', 100), row('2026-12-07', 20), row('2026-12-08', 30)], 'session-cost-usd-per-week.claude-code', 'month');
+  assert.deepEqual([month.periods, month.values], [['2026-12'], [150]]);
+  const gap = series([row('2026-W49', 100), row('2026-12-07', 20)].map(r => ({ ...r, combine: /** @type {const} */ ('recompute') })), 'session-cost-usd-per-week.claude-code', 'month');
+  assert.deepEqual(gap.values, [null], 'a recompute month of a week row and a day row has no value');
+});

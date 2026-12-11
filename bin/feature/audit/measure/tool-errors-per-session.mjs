@@ -19,7 +19,7 @@ const categorize = line => {
 };
 
 /**
- * One period of tool events: errors per session, the share of sessions with an error, and the error count per category. A session that works across days counts in each day, so the ratios are not additive.
+ * One period of tool events: errors per session, the share of sessions with an error, and the error count of every category. A session that works across days counts in each day, so the ratios are not additive.
  * @param {{ 'tool-events'?: Array<{ sid?: string, ok?: boolean, error?: string | null }> }} rows
  */
 function compute(rows) {
@@ -41,12 +41,11 @@ function compute(rows) {
     { value: errors / sessions, n: sessions, unit: 'errors/session' },
     { suffix: 'sessions-with-errors', value: share(errSids.size, sessions), n: sessions, unit: 'share' },
   ];
-  const top = [...cats].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 6);
-  for (const [cat, cnt] of top) out.push({ suffix: `top.${cat}`, value: cnt, n: errors, unit: 'errors' });
+  for (const [cat, cnt] of [...cats].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) out.push({ suffix: `top.${cat}`, value: cnt, n: errors, unit: 'errors' });
   return out;
 }
 
-/** Day rows of one week: the per-category error counts add up. */
+/** Day rows of one week: the per-category error counts add up, whatever the day's rank of the category (eight categories exist, so every one is emitted). */
 const ROLLUP = {
   now: 0,
   rows: { 'tool-events': [
@@ -54,6 +53,9 @@ const ROLLUP = {
     { week: '2026-W48', day: '2026-11-25', at: '2026-11-25T00:00:00Z', sid: 's1', ok: true },
     { week: '2026-W48', day: '2026-11-26', at: '2026-11-26T00:00:00Z', sid: 's2', ok: false, error: 'EISDIR: illegal operation on a directory' },
     { week: '2026-W48', day: '2026-11-26', at: '2026-11-26T00:00:00Z', sid: 's2', ok: false, error: 'File does not exist' },
+    ...['timeout', 'hook blocked', 'string to replace not found', 'permission denied', 'exit code 1', 'file does not exist', 'zzz'].map(error => ({ week: '2026-W48', day: '2026-11-25', at: '2026-11-25T00:00:00Z', sid: 's1', ok: false, error: `${error} x` })),
+    ...Array.from({ length: 3 }, () => ({ week: '2026-W48', day: '2026-11-25', at: '2026-11-25T00:00:00Z', sid: 's1', ok: false, error: 'EISDIR again' })),
+    ...Array.from({ length: 4 }, () => ({ week: '2026-W48', day: '2026-11-26', at: '2026-11-26T00:00:00Z', sid: 's2', ok: false, error: 'something else' })),
   ] },
 };
 
