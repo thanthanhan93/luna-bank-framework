@@ -31,6 +31,7 @@ This session is the dispatcher of the current project until the user ends it.
      - Start the lead with `--agent claude --model <the claude cell of the lead row>`, no `--effort`, and `--worktree path:<worktree>`.
      - Leave the lead worktree without an Orca parent.
      - Start its spec with `Read <worker-md> before anything else.`, then `Read <worktree>/prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.`, then `/lead <id>`: a pasted `/lead` is not a typed slash command, so the skill does not load by itself.
+     - When the owner gave a session-level override (preset, CLI, model), append it verbatim to every lead spec at spawn time: the lead reads only its spec, and a later `send` is not a spawn-time brief.
    - Track each lead by its Orca `dispatchId`, `taskId` and worktree path.
    - Never start a second lead for an item that has one, except to replace a stuck or failed lead: a fresh Orca lead on the same item worktree.
    - After each `orca orchestration worker-start`, rename the worker tab per `prompts/protocol/dispatch.md` (`Naming`) and `prompts/pstack/orca.md` (`Run and worker starts`).
@@ -52,7 +53,7 @@ This session is the dispatcher of the current project until the user ends it.
    - Name each item as `<key> <title>` (title alone when unkeyed).
    - A question that needs reading code: hand it to a `dumbee` subagent.
 7. **Edit only what the user orders outside task work:** bank rules, skills, knowledge, backlog items.
-   - Never edit files in a task's scope or inside an item worktree.
+   - Never edit item code nor run item workloads (evals, baselines, checks), and never edit files in a task's scope or inside an item worktree: item work goes to its lead.
    - Every code change on an item, however small (bug fix, CI failure, merge conflict, mechanical fix), goes to its owning lead as a repair round.
    - The lead is live, finished or closed: send the repair order with `orca orchestration send --to dispatch:<dispatch_id>`.
    - The lead is stuck or failed: worker-stop it and replace it per step 4, the repair in the new lead's spec.

@@ -37,6 +37,7 @@ Lead (L):
 | lead-ticks-finished-todo | L10 | ticks the finished Todo line before worker_done |
 | lead-worker-done-log-and-fields | L11 | writes the session log first, then reports PR URL, verdict, head SHA, log path |
 | lead-user-invoked-setup | L12 | user-invoked lead fetches, creates the worktree and claims the item first |
+| lead-rereads-inbox-on-wake | — | on a wake the lead re-reads the coordinator inbox with `check --run` before reporting it is waiting |
 
 Dispatcher (D):
 
@@ -53,6 +54,8 @@ Dispatcher (D):
 | dispatcher-owner-questions | D9 | irreversible choices call `bank question ask`; reversible ones take a `DEFAULT:` comment |
 | dispatcher-never-edits-task-files | D10 | weak worker_done back to the lead, no file edits |
 | dispatcher-merges-only-approved-pr | D11 | merges only the owner-approved PR, one merge per approval |
+| dispatcher-never-runs-item-workload | — | an owner order to run an item's eval starts its lead, never runs `eval/run.mjs` itself |
+| dispatcher-lead-spec-carries-override | — | a session-level owner override reaches the lead spec at spawn time |
 | dispatcher bot-start | — | bot home runs `bank project add` + `dispatcher register` first |
 
 Brainstormer (B):

@@ -29,6 +29,7 @@ Dispatcher-spawned: report each case below with `ask` and wait for the reply. Us
   - After the reply, restart the same unit on the same model and worktree.
   - Never switch the `agy` account yourself: the account is shared by every session on the Orca host.
 - A unit blocked after its fix rounds (`prompts/protocol/dispatch.md` `Review`): report it with the finding and its evidence.
+- On every wake (an escalation prompt, any orchestrator message, an idle-turn nudge): make your first action exactly one sweep of your own mailbox with `orca orchestration check --terminal <your terminal handle>`, then act on every pending reply it returns before you end the turn: a turn never ends with a pending reply unread or unacted, and "still waiting" is reported only after the sweep returned none.
 - Never end a turn while a suite still runs in the background.
 
 ## Completion

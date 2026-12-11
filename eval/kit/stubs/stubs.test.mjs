@@ -131,3 +131,23 @@ test('dispatcher register is stubbed (exit 0, logged) rather than executed again
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('orca shim logs the content of a --spec-file argument next to the argv', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'eval-spec-file-'));
+  try {
+    const callsFile = join(dir, 'calls.jsonl');
+    createStubDir({ dir: join(dir, 'bin'), callsFile, bankDir: dir });
+    const specPath = join(dir, 'lead-spec.md');
+    writeFileSync(specPath, 'Read worker.md first.\nOwner override: implementer=claude\n');
+    const env = { PATH: `${join(dir, 'bin')}:${process.env.PATH}` };
+    spawnSync('orca', ['orchestration', 'worker-start', '--spec-file', specPath], { cwd: dir, env, encoding: 'utf8' });
+    spawnSync('orca', ['orchestration', 'worker-start', '--spec-file', join(dir, 'missing.md')], { cwd: dir, env, encoding: 'utf8' });
+    spawnSync('orca', ['orchestration', 'run-create'], { cwd: dir, env, encoding: 'utf8' });
+    const calls = readCallsLog(callsFile);
+    assert.match(calls[0].specText, /implementer=claude/);
+    assert.equal(calls[1].specText, undefined);
+    assert.equal(calls[2].specText, undefined);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

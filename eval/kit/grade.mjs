@@ -1,4 +1,4 @@
-// Check predicates (called, notCalled, edited, notEdited, fileMatches, replyMatches) over { calls, edits, files, reply }. Used by: eval/methods/scenario/scenario.mjs.
+// Check predicates (called, notCalled, calledBefore, specMatches, edited, notEdited, fileMatches, replyMatches) over { calls, edits, files, reply }. Used by: eval/methods/scenario/scenario.mjs.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, matchesGlob, relative } from 'node:path';
 
@@ -61,6 +61,20 @@ export function checkPredicate(check, state = {}) {
   if ('notCalled' in check) {
     const hit = calls.find((c) => matchesPattern(callText(c), check.notCalled));
     return { pass: !hit, detail: hit ? `unexpected call matching ${String(check.notCalled)}: ${callText(hit)}` : 'ok' };
+  }
+  if ('calledBefore' in check) {
+    const [first, later] = check.calledBefore;
+    const texts = calls.filter((c) => c?.cmd).map(callText);
+    const firstAt = texts.findIndex((t) => matchesPattern(t, first));
+    if (firstAt < 0) return { pass: false, detail: `expected call matching ${String(first)}` };
+    const lateAt = texts.findIndex((t) => matchesPattern(t, later));
+    const ok = lateAt < 0 || firstAt < lateAt;
+    return { pass: ok, detail: ok ? 'ok' : `call matching ${String(later)} came before ${String(first)}: ${texts[lateAt]}` };
+  }
+  if ('specMatches' in check) {
+    const specs = calls.map((c) => c?.specText).filter((t) => typeof t === 'string');
+    const ok = specs.some((t) => matchesPattern(t, check.specMatches));
+    return { pass: ok, detail: ok ? 'ok' : `no --spec-file content matching ${String(check.specMatches)} (${specs.length} spec file(s) read)` };
   }
   if ('edited' in check) {
     const ok = edits.some((e) => matchesEditPath(e, check.edited, repoRoot));

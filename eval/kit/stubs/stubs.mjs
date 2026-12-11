@@ -66,6 +66,7 @@ export function matchStubResponse(cmdStubs, argv) {
 function buildShimScript({ cmd, configPath, nodePath }) {
   return `#!${nodePath}
 import { appendFileSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const CMD = ${JSON.stringify(cmd)};
@@ -73,11 +74,22 @@ const CONFIG_PATH = ${JSON.stringify(configPath)};
 const cfg = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
 const argv = process.argv.slice(2);
 
+function readSpecText() {
+  const at = argv.indexOf('--spec-file');
+  if (at < 0 || !argv[at + 1]) return undefined;
+  try {
+    return readFileSync(resolve(process.cwd(), argv[at + 1]), 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
 appendFileSync(cfg.callsFile, JSON.stringify({
   ts: new Date().toISOString(),
   cmd: CMD,
   argv,
   cwd: process.cwd(),
+  specText: readSpecText(),
 }) + '\\n');
 
 function matchStub(table) {
