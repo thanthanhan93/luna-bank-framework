@@ -7,7 +7,13 @@ import { compareRows } from './compare.mjs';
 import { curateDuration, sessionsPerRole, sessionsPerRoleWeekly, stockFlow, sumDaysToWeeks } from './history-measures.mjs';
 import { cleanupBatches, costPerMergedPr, ledgerMergesPerWeek, mergesCovered, reviewRounds, silentExits, unitMinutes } from './ledger-measures.mjs';
 import { isoWeekOf, median, monthOfIsoWeek, nearestRank, utcDay } from './raw.mjs';
+import { agyCostByModel } from './live-checks.mjs';
 import { curateDurationsFromRunLog } from './source-checks.mjs';
+import { checks } from './dashboard-recompute.mjs';
+import { ROOT } from '../../bin/infra/roots.mjs';
+import curateRunCollector from '../../bin/feature/audit/collect/curate-run.mjs';
+import { appendRows } from '../../bin/entity/audit-history.mjs';
+import { curateDir } from '../../bin/entity/cache.mjs';
 
 const BASE = Date.now() - 20 * 864e5;
 const at = (/** @type {number} */ offsetMs) => new Date(BASE + offsetMs).toISOString();
@@ -111,13 +117,16 @@ test('mergesCovered accepts a ledger count within 5% of GitHub either way and ne
   assert.equal(mergesCovered(3, 0), false);
 });
 
-test('curateDuration groups the newest row of a run under the day of the row, curateDurationsFromRunLog under the day the run ended', () => {
+test('curateDuration groups the newest row of a run under the day of the row, curateDurationsFromRunLog under the day the run ended; a backfill of two runs under one snapshot time gives each its own day', () => {
   const row = (/** @type {number} */ t, /** @type {number} */ durationMs) => ({ kind: 'curate-run', run: 'r1', at: at(t), durationMs, manual: false });
   const bank = fixtureBank([], [row(0, 1000), row(HOUR, 3000)]);
   assert.equal(curateDuration({ bank }).find(r => r.id.endsWith('duration-median'))?.value, 3000);
   mkdirSync(join(bank, '.cache', 'curate'), { recursive: true });
   writeFileSync(join(bank, '.cache', 'curate', 'runs.jsonl'), `${JSON.stringify({ run: 'r1', at: BASE - 3 * 864e5, durationMs: 777 })}\n`);
   assert.deepEqual(curateDurationsFromRunLog({ bank }), [{ id: 'curate-duration-and-manual-share.duration-median', period: utcDay(BASE - 3 * 864e5), value: 777, n: 1 }]);
+  const filed = (/** @type {string} */ run, /** @type {number} */ days, /** @type {number} */ durationMs) => ({ kind: 'curate-run', run, at: at(0), day: utcDay(BASE - days * 864e5), durationMs, manual: false });
+  const backfill = curateDuration({ bank: fixtureBank([], [filed('a', 3, 100), filed('b', 5, 900)]) }).filter(r => r.id.endsWith('duration-median'));
+  assert.deepEqual(backfill.map(r => [r.period, r.value, r.n]).sort(), [[utcDay(BASE - 3 * 864e5), 100, 1], [utcDay(BASE - 5 * 864e5), 900, 1]].sort());
 });
 
 test('stockFlow files each scope delta under the day of the later snapshot', () => {
@@ -155,4 +164,34 @@ test('sumDaysToWeeks and sessionsPerRoleWeekly expose a root counted on two days
   const summed = sumDaysToWeeks(daily.map(r => ({ id: r.id, period: r.period, value: r.value })));
   assert.equal(summed[0].value, 2);
   assert.equal(sessionsPerRoleWeekly({ bank })[0].value, 1);
+});
+
+test('check 42 verifies every day row of a backfill: runs filed under their end days, a resumed run summed, a day with no duration skipped', async () => {
+  const bank = fixtureBank([]);
+  mkdirSync(curateDir(bank), { recursive: true });
+  const end = (/** @type {string} */ run, /** @type {number} */ days, /** @type {number} */ durationMs) => JSON.stringify({ run, state: 'ready', durationMs, at: BASE - days * 864e5 });
+  writeFileSync(join(curateDir(bank), 'runs.jsonl'), [end('20261001-100000-p', 5, 1000), end('20261002-100000-p', 4, 4000), end('20261002-100000-p', 3, 500), end('20261003-100000-p', 3, 9000)].join('\n') + '\n');
+  mkdirSync(join(curateDir(bank), '20261004-100000-p'), { recursive: true });
+  writeFileSync(join(curateDir(bank), '20261004-100000-p', 'status.json'), JSON.stringify({ state: 'running' }));
+  appendRows(bank, curateRunCollector.collect({ bank, now: BASE }), new Date(BASE));
+  const found = await checks(async () => { throw new Error('no ui'); }).find(c => c.no === '42')?.run({ bank, root: ROOT, now: BASE });
+  assert.equal(found?.verdict, 'verified', JSON.stringify(found));
+  assert.match(found?.figure ?? '', /^2 duration-median days compared/);
+});
+
+test('agyCostByModel prices each step at its own model, takes a model-less step at the row model, and skips rows it cannot price like for like', () => {
+  const catalog = { 'google:gemini-4-hydrogen': { input: 1, output: 10, cached: 0.1 }, 'google:gemini-4-neon': { input: 2, output: 20, cached: 0.2 } };
+  const mixed = [{ model: 'gemini-4-hydrogen-high', in: 1000000, out: 0, cacheRead: 0 }, { model: 'gemini-4-neon-high', in: 1000000, out: 0, cacheRead: 0 }, { model: '', in: 0, out: 1000000, cacheRead: 0 }, { model: 'mystery', in: 0, out: 0, cacheRead: 0 }];
+  const tokens = (/** @type {number} */ i, /** @type {number} */ o) => ({ in: i, out: o, cacheRead: 0 });
+  const rows = [
+    { platform: 'agy', session: 'mixed', model: 'gemini-4-hydrogen-high', cost: 13, tokens: tokens(2000000, 1000000) },
+    { platform: 'agy', session: 'gone', model: 'gemini-4-hydrogen-high', cost: 1, tokens: tokens(1, 0) },
+    { platform: 'agy', session: 'grown', model: 'gemini-4-hydrogen-high', cost: 1, tokens: tokens(5, 0) },
+    { platform: 'agy', session: 'unpriced', model: 'gemini-4-hydrogen-high', cost: null, tokens: tokens(1, 0) },
+    { platform: 'opencode', session: 'other', model: 'x', cost: 9, tokens: tokens(1, 0) },
+  ];
+  const steps = /** @type {Record<string, any>} */ ({ mixed, grown: [{ model: 'gemini-4-hydrogen', in: 1, out: 0, cacheRead: 0 }], unpriced: [{ model: 'mystery', in: 1, out: 0, cacheRead: 0 }] });
+  const { byModel, skipped } = agyCostByModel(rows, catalog, s => steps[s] ?? null);
+  assert.deepEqual([...byModel], [['gemini-4-hydrogen-high', { stored: 13, catalog: 13, rows: 1 }]]);
+  assert.deepEqual(skipped, { transcript: 1, grown: 1, unpriced: 1 });
 });

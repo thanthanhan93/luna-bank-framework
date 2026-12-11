@@ -68,3 +68,26 @@ test('a run with only a ledger line has source ledger and null dir-derived field
   const r = collect(b)[run];
   assert.deepEqual([r.source, r.state, r.project, r.costUsd, r.durationMs, r.findings, r.applied, r.drafts, r.files], ['ledger', 'failed', 'p', 0.5, 9, null, null, null, ['runs.jsonl']]);
 });
+
+test('each run is filed under the UTC day its newest ledger end names, whatever day it started or was collected', () => {
+  const b = tmp(), early = '20261110-230000-p', resumed = '20261111-010000-p', open = '20261112-120000-p';
+  mkdirSync(curateDir(b), { recursive: true });
+  const end = (/** @type {string} */ run, /** @type {number} */ at, /** @type {number} */ durationMs) => JSON.stringify({ run, state: 'ready', durationMs, at });
+  writeFileSync(join(curateDir(b), 'runs.jsonl'), [
+    end(early, Date.UTC(2026, 10, 11, 0, 30), 1800000),
+    end(resumed, Date.UTC(2026, 10, 11, 1, 30), 10),
+    end(resumed, Date.UTC(2026, 10, 14, 9), 20),
+  ].join('\n') + '\n');
+  put(b, open, 'status.json', { state: 'running', step: 'extract' });
+  const rows = collect(b);
+  assert.deepEqual([rows[early].day, rows[early].week], ['2026-11-11', '2026-W46']);
+  assert.deepEqual([rows[resumed].day, rows[resumed].week], ['2026-11-14', '2026-W46']);
+  assert.deepEqual([rows[open].day, rows[open].week], ['2026-11-12', '2026-W46']);
+});
+
+test('a run that ended in a later week than it started is filed in the week of its end day', () => {
+  const b = tmp(), run = '20261115-230000-p';
+  mkdirSync(curateDir(b), { recursive: true });
+  writeFileSync(join(curateDir(b), 'runs.jsonl'), JSON.stringify({ run, state: 'ready', durationMs: 1, at: Date.UTC(2026, 10, 16, 0, 20) }) + '\n');
+  assert.deepEqual([collect(b)[run].day, collect(b)[run].week], ['2026-11-16', '2026-W47']);
+});

@@ -356,7 +356,7 @@ test('session-cost agy: ended weeks only, skipTmp, estimated cost, parent-week r
   ]);
   const agyP = agy.find(r => r.session === 'agy_p');
   assert.ok(agyP && agyP.cost !== null);
-  assert.ok(Math.abs(agyP.cost - 0.000078) < 1e-12);
+  assert.ok(Math.abs(agyP.cost - 0.000117) < 1e-12);
   const agyUnk = agy.find(r => r.session === 'agy_unk');
   assert.ok(agyUnk);
   assert.equal(agyUnk.cost, null);

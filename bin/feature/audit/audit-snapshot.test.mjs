@@ -538,3 +538,14 @@ test('audit snapshot: a week row of a gated kind becomes day rows from raw, once
   assert.doesNotMatch(second.stdout, /regrained/);
   assert.deepEqual(guardLines(), before);
 });
+
+test('audit snapshot: stored curate-run rows of a backfill get their run-end day first, so a run collected after them in the same week is still written as a day row', () => {
+  const b = mkBank(), old = '20261110-100000-p', fresh = '20261111-120000-p';
+  const stored = { v: 1, kind: 'curate-run', key: `${old}|ready`, week: '2026-W48', at: '2026-11-27T10:00:00.000Z', run: old, project: 'p', state: 'ready', step: null, class: null, costUsd: null, costUnknown: null, roleCosts: null, durationMs: 5, manual: null, drafts: null, newNotes: null, updates: null, applied: null, declined: null, vetoed: null, appliedByKind: null, committed: false, files: [] };
+  put(b, HISTORY_REL, JSON.stringify(stored) + '\n');
+  put(b, '.cache/curate/runs.jsonl', [{ run: old, state: 'ready', durationMs: 5, at: Date.UTC(2026, 10, 10, 11) }, { run: fresh, state: 'ready', durationMs: 7, at: Date.UTC(2026, 10, 12, 12) }].map(e => JSON.stringify(e)).join('\n') + '\n');
+  const r = snap(b);
+  assert.equal(r.status, 0, r.stderr);
+  const byRun = Object.fromEntries(rows(b, 'curate-run').map(x => [x.run, x]));
+  assert.deepEqual([byRun[old].day, byRun[old].week, byRun[fresh].day, byRun[fresh].week], ['2026-11-10', '2026-W46', '2026-11-12', '2026-W46']);
+});
