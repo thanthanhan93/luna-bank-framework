@@ -73,12 +73,12 @@ const row = (platform, session, cost, extra = {}) => ({
 
 /** @param {string} week @param {string} tag @param {number} top 20 sessions: one costing `top`, nineteen costing 1. */
 const weekRows = (week, tag, top) => Array.from({ length: 20 }, (_, i) => row('claude-code', `${tag}${i}`, i ? 1 : top, { week }));
-/** Two weeks of one month, each holding its own top session far above the other sessions of both weeks. */
+/** Two weeks of one month with bucket counts and USD that sum across weeks; top5-share and top.N are recompute. */
 const ROLLUP = { now: 0, rows: { 'session-cost': [...weekRows('2026-W45', 'a', 100), ...weekRows('2026-W46', 'b', 90)] } };
 
 export default {
   id: 'session-cost-distribution-week',
-  combine: /** @param {string} s */ s => (s.startsWith('top.') ? 'recompute' : s === 'top5-share' ? 'ratio' : 'sum'),
+  combine: /** @param {string} s */ s => (s.startsWith('top.') || s === 'top5-share' ? 'recompute' : 'sum'),
   rollupCase: ROLLUP,
   row: 'orchestrate / Lower cost at kept quality',
   inputs: { kinds: { 'session-cost': ['platform', 'session', 'parent', 'agent', 'project', 'cost', 'costEstimated'] } },

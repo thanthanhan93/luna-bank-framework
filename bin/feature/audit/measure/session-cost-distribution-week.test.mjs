@@ -76,3 +76,10 @@ test('session-cost-distribution-week: a week with no priced session has no value
   assert.equal(out.get(`${ID}.top5-share`)?.value, null);
   assert.equal(out.has(`${ID}.top.1`), false);
 });
+
+test('session-cost-distribution-week: top5-share and top.N are not rolled up from weeks, buckets are summed', () => {
+  assert.equal(measure.combine('top5-share'), 'recompute');
+  assert.equal(measure.combine('top.3'), 'recompute');
+  assert.equal(measure.combine('usd.ge-50'), 'sum');
+  assert.equal(measure.combine('n.1-2'), 'sum');
+});
