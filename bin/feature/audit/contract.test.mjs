@@ -10,7 +10,7 @@ import { COLLECTORS } from './collectors.mjs';
 import { MEASURES } from './measures.mjs';
 import { runMeasure } from './measure-run.mjs';
 import { cut } from './windows.mjs';
-import { monthOfWeek, shiftPeriod, weekOfDay } from '../../entity/period.mjs';
+import { dayOf, monthOfWeek, shiftPeriod, weekOfDay } from '../../entity/period.mjs';
 import { latestPer, hasPreRemovalPiWeek, hasPreRemovalPiDay, perPlatform, perPlatformSessions, guardFiresPerSession, perLogMonth } from './measure-kit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -86,7 +86,7 @@ const splitAcrossPeriods = (window, rows) => Object.fromEntries(Object.entries(r
     const step = new Date(Date.parse(r.at)).getUTCDay() === 0 ? -1 : 1;
     /** @type {Record<string, any>} */
     const moved = { ...r, at: new Date(Date.parse(r.at) + step * DAY_MS).toISOString() };
-    if (r.day) moved.day = new Date(Date.parse(r.day) + step * DAY_MS).toISOString().slice(0, 10);
+    if (r.day) moved.day = dayOf(Date.parse(r.day) + step * DAY_MS);
     return moved;
   }
   for (const step of [1, -1]) { const week = shiftPeriod(r.week, step); if (week && monthOfWeek(week) === monthOfWeek(r.week)) return { ...r, week }; }
