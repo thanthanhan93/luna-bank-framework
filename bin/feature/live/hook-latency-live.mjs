@@ -1,14 +1,36 @@
-// Live hook latency per CLI and event: p50/p95 over a window from latency signals (opencode, agy) and Claude transcripts. Used by: bin/feature/live/serve.mjs.
+// Live hook latency per CLI and event: p50/p95 over a window from latency signals (opencode, agy) and Claude transcripts; each transcript's hook samples are read once per file state. Used by: bin/feature/live/serve.mjs.
+import { readFileSync } from 'node:fs';
+import { memoByStat } from '../../infra/fs.mjs';
+import { cfg } from '../../infra/config.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { readSignals } from '../../entity/guard-signal.mjs';
 import { recentTranscripts } from '../../source/claude.mjs';
-import { agentFiles, readJsonl } from '../../source/session-analysis.mjs';
+import { agentFiles } from '../../source/session-analysis.mjs';
 import { median, percentile } from '../audit/measure-kit.mjs';
 import { bankHookSample } from '../audit/audit-session-telemetry.mjs';
 import { rulesWindowBounds } from './live-graphify-use.mjs';
 
 export const HOOK_LATENCY_WIN_DAYS = /** @type {Record<string, number>} */ ({ today: 1, '7d': 7, '2w': 14, '1m': 30 });
 const CLI_ORDER = ['claude', 'opencode', 'agy'];
+
+/** @type {Map<string, { key: string, value: Array<[number, string, number]> }>} */
+const hookSamplesCache = new Map();
+
+/** @param {string} file @returns {Array<[number, string, number]>} */
+function readHookSamples(file) {
+  /** @type {Array<[number, string, number]>} */
+  const out = [];
+  let text = '';
+  try { text = readFileSync(file, 'utf8'); } catch { return out; }
+  for (const line of text.split('\n')) {
+    if (!line.includes('hook_success')) continue;
+    let rec;
+    try { rec = JSON.parse(line); } catch { continue; }
+    const hook = bankHookSample(rec);
+    if (hook) out.push([Date.parse(rec.timestamp), hook.event, hook.ms]);
+  }
+  return out;
+}
 
 /** @param {{ bank?: string, win?: string, now?: number, root?: string }} [opts] */
 export function hookLatencyLive({ bank = BANK, win = 'today', now = Date.now(), root } = {}) {
@@ -29,9 +51,8 @@ export function hookLatencyLive({ bank = BANK, win = 'today', now = Date.now(), 
   }
   for (const s of recentTranscripts(sinceMs, ...(root ? [root] : []))) {
     for (const a of agentFiles(s.transcript_path)) {
-      for (const rec of readJsonl(a.file)) {
-        const hook = bankHookSample(rec);
-        if (hook && Date.parse(rec.timestamp) >= sinceMs) add('claude', hook.event, hook.ms);
+      for (const [ts, event, ms] of memoByStat(hookSamplesCache, a.file, [a.file], () => readHookSamples(a.file), { max: cfg('serve.stat_memo_small_max_count') })) {
+        if (ts >= sinceMs) add('claude', event, ms);
       }
     }
   }

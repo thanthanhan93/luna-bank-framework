@@ -1,9 +1,10 @@
-// Normalize mapped role transcripts from claude, opencode and agy into one session shape. Used by: bin/feature/audit/role-invariants.mjs.
+// Normalize mapped role transcripts from claude, opencode and agy into one session shape; `normalizeSessionCached` reuses a result until its transcript file changes. Used by: bin/feature/audit/role-invariants.mjs, bin/feature/live/live-rules.mjs, bin/feature/live/live-graphify-use.mjs.
 import { existsSync } from 'node:fs';
 import { read as readAgy } from '../../source/agy.mjs';
 import { read as readClaude, toolExit as claudeToolExit } from '../../source/claude.mjs';
-import { readDb as readOpencodeDb } from '../../source/opencode.mjs';
+import { readDb as readOpencodeDb, sessionVersion as opencodeSessionVersion } from '../../source/opencode.mjs';
 import { splitCommandSegments } from '../../infra/shell-parse.mjs';
+import { memoByStat } from '../../infra/fs.mjs';
 
 const SHELL_CLAUSE_PREFIXES = new Set(['do', 'then', 'else', 'elif', '{', '(']);
 const ASSIGN_RE = /(?:^|[;\n|&]|&&|\|\|)\s*([A-Za-z_][A-Za-z0-9_]*)=("(?:\\.|[^"\\])*"|'[^']*'|[^\s;&|\n]+)/g;
@@ -172,4 +173,25 @@ export function normalizeSession(entry) {
     return normalizeRecords(entry, records);
   }
   return null;
+}
+
+/** @type {Map<string, { key: string, value: NormalizedSession | null }>} */
+const normalizedCache = new Map();
+
+/**
+ * `normalizeSession` reused until the transcript file changes; an opencode session, whose database changes with every session's writes, is reused until its own message or part rows change. When the opencode version probe cannot read the database ('') the result is returned uncached, so a later call never serves a value pinned under the empty key.
+ *
+ * @param {{ cli: string, role?: string | null, sessionId: string, transcriptPath?: string | null }} entry
+ * @returns {NormalizedSession | null}
+ */
+export function normalizeSessionCached(entry) {
+  const path = entry?.transcriptPath;
+  if (!entry?.sessionId || !entry?.cli || !path) return null;
+  const id = `${entry.cli}\0${entry.role ?? ''}\0${entry.sessionId}\0${path}`;
+  if (entry.cli === 'opencode') {
+    const version = opencodeSessionVersion(entry.sessionId, path);
+    if (version === '') return normalizeSession(entry);
+    return memoByStat(normalizedCache, id, [], () => normalizeSession(entry), { extraKey: () => version });
+  }
+  return memoByStat(normalizedCache, id, [path], () => normalizeSession(entry));
 }

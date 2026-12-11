@@ -45,6 +45,29 @@ export const mdsDeep = (d, { soft = false } = {}) => filesDeep(d, { soft, keep: 
 export const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } };
 /** @param {string} d */
 export const dirs = d => existsSync(d) ? readdirSync(d).filter(f => isDir(join(d, f))) : [];
+/** @param {string} p */
+export const statKey = p => { try { const st = statSync(p); return `${st.mtimeMs}:${st.size}`; } catch { return ''; } };
+/**
+ * Compute once per file state: the result is reused until a listed file's mtime or size, or `extraKey`, changes.
+ * The oldest entry leaves when the cache passes `max` (`serve.stat_memo_max_count` for large values, `serve.stat_memo_small_max_count` for small ones).
+ * @template T
+ * @param {Map<string, { key: string, value: T }>} cache
+ * @param {string} id
+ * @param {string[]} files
+ * @param {() => T} compute
+ * @param {{ max?: number, extraKey?: () => string }} [opts]
+ * @returns {T}
+ */
+export function memoByStat(cache, id, files, compute, { max = cfg('serve.stat_memo_max_count'), extraKey } = {}) {
+  const key = [...files.map(statKey), extraKey ? extraKey() : ''].join('|');
+  const hit = cache.get(id);
+  if (hit && hit.key === key) return hit.value;
+  const value = compute();
+  cache.delete(id);
+  cache.set(id, { key, value });
+  while (cache.size > max) cache.delete(/** @type {string} */ (cache.keys().next().value));
+  return value;
+}
 /** @param {string | URL} f */
 export const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
 /** @param {string} file */

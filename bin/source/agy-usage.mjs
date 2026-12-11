@@ -5,6 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join, matchesGlob } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cfg } from '../infra/config.mjs';
+import { memoByStat, statKey } from '../infra/fs.mjs';
 import { hourBuckets } from '../infra/time.mjs';
 
 export const agyDir = () => cfg('paths.agy_dir') || join(homedir(), '.gemini', 'antigravity-cli');
@@ -113,7 +114,20 @@ async function readTranscript(file, table, sinceMs) {
   return { model, cost: estimateCost(priced, model, table), costEstimated: true, tokens, firstMs, lastMs: t.lastMs, buckets: hourBuckets(events) };
 }
 
+/** @type {Map<string, { key: string, value: any }>} */
+const summariesCache = new Map();
+
 async function readSummaries(dbPath) {
+  const files = [dbPath, `${dbPath}-wal`, `${dbPath}-shm`];
+  const key = files.map(statKey).join('|');
+  const hit = summariesCache.get(dbPath);
+  if (hit && hit.key === key) return hit.value;
+  const rows = await copyAndReadSummaries(dbPath);
+  if (rows) summariesCache.set(dbPath, { key, value: rows });
+  return rows;
+}
+
+async function copyAndReadSummaries(dbPath) {
   const copyDir = mkdtempSync(join(tmpdir(), 'agy-usage-'));
   const copyDb = join(copyDir, 'conversation_summaries.db');
   let h;
@@ -184,6 +198,24 @@ export function userMessagesBySession(sessionIds, dir = agyDir()) {
   return out;
 }
 
+/** @type {Map<string, { key: string, value: number }>} */
+const lastStepCache = new Map();
+
+/** @param {string} file */
+function lastStepTokens(file) {
+  let raw = '';
+  try { raw = readFileSync(file, 'utf8'); } catch { return 0; }
+  let lastTokens = 0;
+  for (const line of raw.split('\n')) {
+    if (!line) continue;
+    let step;
+    try { step = JSON.parse(line); } catch { continue; }
+    const total = Number(step?.input_tokens || 0) + Number(step?.cache_read_tokens || 0);
+    if (total > 0) lastTokens = total;
+  }
+  return lastTokens;
+}
+
 /**
  * Read last step context tokens (input_tokens + cache_read_tokens) per agy session.
  *
@@ -199,16 +231,7 @@ export function lastStepContext(sessionIds, dir = agyDir()) {
     if (typeof id !== 'string' || !AGY_SESSION_ID_RE.test(id)) continue;
     const file = join(dir, 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl');
     if (!existsSync(file)) continue;
-    let raw = '';
-    try { raw = readFileSync(file, 'utf8'); } catch { continue; }
-    let lastTokens = 0;
-    for (const line of raw.split('\n')) {
-      if (!line) continue;
-      let step;
-      try { step = JSON.parse(line); } catch { continue; }
-      const total = Number(step?.input_tokens || 0) + Number(step?.cache_read_tokens || 0);
-      if (total > 0) lastTokens = total;
-    }
+    const lastTokens = memoByStat(lastStepCache, file, [file], () => lastStepTokens(file), { max: cfg('serve.stat_memo_small_max_count') });
     if (lastTokens > 0) out.set(id, lastTokens);
   }
   return out;

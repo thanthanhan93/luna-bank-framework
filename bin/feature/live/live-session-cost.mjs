@@ -2,7 +2,7 @@
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
 import { cfg, DAY_MS } from '../../infra/config.mjs';
-import { underTmp } from '../../infra/fs.mjs';
+import { isDir, underTmp } from '../../infra/fs.mjs';
 import { branch, project, resolveDir } from '../../infra/git.mjs';
 import { opencodeDbPath } from '../../infra/opencode-db.mjs';
 import { BANK } from '../../infra/roots.mjs';
@@ -69,6 +69,22 @@ const BRANCH_REUSE_MS = 30_000;
 const projectByDir = new Map();
 /** @type {Map<string, { branch: string, at: number }>} */
 const branchByDir = new Map();
+/** @type {Map<string, { dir: string, at: number }>} */
+const resolvedByCwd = new Map();
+
+/**
+ * A missing cwd costs one git probe per ancestor, so the ancestor found is reused for
+ * BRANCH_REUSE_MS while it still exists.
+ * @param {string} cwd
+ */
+const resolveDirOf = (cwd) => {
+  if (typeof cwd === 'string' && cwd && isDir(cwd)) return cwd;
+  const hit = resolvedByCwd.get(cwd);
+  if (hit && Date.now() - hit.at < BRANCH_REUSE_MS && (!hit.dir || isDir(hit.dir))) return hit.dir;
+  const dir = resolveDir(cwd);
+  resolvedByCwd.set(cwd, { dir, at: Date.now() });
+  return dir;
+};
 
 // A directory's repository is fixed while it exists, and callers pass only a directory resolveDir just found present, so the answer lives for the process.
 /** @param {string} dir */
@@ -88,15 +104,22 @@ const branchOf = (dir) => {
   return br;
 };
 
-/** @param {string} bank */
+/** @type {Map<string, { skip: boolean, at: number }>} */
+const tmpByDir = new Map();
+
+/**
+ * Whether a directory sits under the temp root follows its real path, so the answer is
+ * reused for BRANCH_REUSE_MS at most.
+ * @param {string} bank
+ */
 const tmpSkipper = (bank) => {
   const bankUnderTmp = underTmp(bank);
-  /** @type {Map<string, boolean>} */
-  const byDir = new Map();
   return (/** @type {string} */ cwd) => {
     if (bankUnderTmp) return false;
-    let skip = byDir.get(cwd);
-    if (skip === undefined) { skip = underTmp(cwd); byDir.set(cwd, skip); }
+    const hit = tmpByDir.get(cwd);
+    if (hit && Date.now() - hit.at < BRANCH_REUSE_MS) return hit.skip;
+    const skip = underTmp(cwd);
+    tmpByDir.set(cwd, { skip, at: Date.now() });
     return skip;
   };
 };
@@ -194,8 +217,19 @@ function resolveRole(sid, roleMap) {
 function resolveItem(cwd, bank, cache) {
   if (!cwd) return UNASSIGNED;
   if (cache.has(cwd)) return cache.get(cwd) || UNASSIGNED;
+  const item = resolveItemUncached(cwd, bank);
+  cache.set(cwd, item);
+  return item;
+}
+
+/**
+ * @param {string} cwd
+ * @param {string} bank
+ * @returns {string}
+ */
+function resolveItemUncached(cwd, bank) {
   let item = '';
-  const dir = resolveDir(cwd);
+  const dir = resolveDirOf(cwd);
   const wtName = worktreeBranch(cwd);
   const liveDir = dir && worktreeBranch(dir) === wtName ? dir : '';
   let proj = '';
@@ -207,16 +241,14 @@ function resolveItem(cwd, bank, cache) {
   }
   if (!item && wtName) {
     const prefix = cwd.slice(0, cwd.indexOf('/.worktrees/'));
-    const baseDir = proj ? '' : resolveDir(prefix);
+    const baseDir = proj ? '' : resolveDirOf(prefix);
     const wtProj = proj || (baseDir && projectOf(baseDir)) || basename(prefix);
     if (wtProj) item = itemForName(wtProj, wtName, bank);
   }
   if (!item && liveDir && proj && br && !IGNORED_BRANCHES.has(br)) {
     item = itemForName(proj, br, bank);
   }
-  const result = item || UNASSIGNED;
-  cache.set(cwd, result);
-  return result;
+  return item || UNASSIGNED;
 }
 
 /**

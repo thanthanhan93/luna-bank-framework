@@ -4,6 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cfg } from '../infra/config.mjs';
+import { memoByStat } from '../infra/fs.mjs';
 
 const AGY_SESSION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/;
 const CHUNK = 64 * 1024;
@@ -211,7 +212,14 @@ function logsTranscriptFull(logsDir) {
   return existsSync(short) ? short : '';
 }
 
+/** @type {Map<string, { key: string, value: any[] }>} */
+const summaryMetaCache = new Map();
+
 function readSummaryMetaSync(dbPath) {
+  return memoByStat(summaryMetaCache, dbPath, [dbPath, `${dbPath}-wal`, `${dbPath}-shm`], () => copyAndReadSummaryMeta(dbPath), { max: cfg('serve.stat_memo_small_max_count') });
+}
+
+function copyAndReadSummaryMeta(dbPath) {
   const copyDir = mkdtempSync(join(tmpdir(), 'agy-meta-'));
   const copyDb = join(copyDir, 'conversation_summaries.db');
   let h;
