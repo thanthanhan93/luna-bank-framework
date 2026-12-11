@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { DROPPED_MEASURES, KEPT_MEASURE_IDS } from '../../audit/measures.mjs';
 import { AUDIT_KPIS, AUDIT_PANELS, REPORT_CARD_MEASURES, extractMeasureSeries, renderCatalogTopic } from './audit-catalog.mjs';
 import { groupSeriesBySuffix } from './audit-shaping.mjs';
-import { createShellState } from './dashboard-shell.mjs';
+import { setAuditMeasuresData, resetAuditMeasuresData } from './audit-cache.mjs';
+import { createShellState, getScreen } from './dashboard-shell.mjs';
+import '../views/audit-overview.mjs';
 
 const UI_DIR = join(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -208,7 +210,7 @@ test('zero-row kept measures draw dashed panels and KPI tiles tagged with their 
   state.lens = 'audit';
   state.topic = 'reliability';
   state.per = 'week';
-  const collectors = { 'p-a-tool': 'LBF-197', 'p-a-failtest': 'LBF-198', 'p-a-flaky': 'LBF-199' };
+  const collectors = { 'p-a-failtest': 'LBF-198', 'p-a-flaky': 'LBF-199' };
 
   const empty = renderCatalogTopic('reliability', [], state, []);
   for (const [panelId, item] of Object.entries(collectors)) {
@@ -217,8 +219,27 @@ test('zero-row kept measures draw dashed panels and KPI tiles tagged with their 
     const body = empty.html.split(`id="${panelId}"`)[1].split('</section>')[0];
     assert.match(body, new RegExp(`needs collector ${item}`), `${panelId} tagged ${item}`);
   }
-  assert.equal((empty.html.match(/class="kpi gk"/g) || []).length >= 3, true);
+  assert.equal((empty.html.match(/class="kpi gk"/g) || []).length >= 2, true);
   for (const item of Object.values(collectors)) assert.match(empty.html.split('class="pn kpis')[1].split('</section>')[0], new RegExp(`needs collector ${item}`));
+
+  const toolSection = empty.html.split('id="p-a-tool"')[0].split('<section').at(-1) ?? '';
+  assert.doesNotMatch(toolSection, /ghosted/, 'p-a-tool is not dashed');
+  const toolBody = empty.html.split('id="p-a-tool"')[1].split('</section>')[0];
+  assert.doesNotMatch(toolBody, /needs collector|LBF-197|Collector needed/);
+  assert.match(toolBody, /No recorded periods yet\./);
+  const kpiStripHtml = empty.html.split('class="pn kpis')[1].split('</section>')[0];
+  assert.doesNotMatch(kpiStripHtml, /LBF-197/);
+
+  try {
+    setAuditMeasuresData({ results: [], prs: [] });
+    const overviewState = { ...createShellState(), lens: /** @type {const} */ ('audit'), topic: 'overview', per: /** @type {const} */ ('week') };
+    const overviewOut = getScreen('audit', 'overview')?.({ state: overviewState, drawQueue: [] });
+    assert.ok(overviewOut);
+    assert.match(overviewOut.html, /Tool errors per session: not enough ended periods/);
+    assert.doesNotMatch(overviewOut.html, /LBF-197/);
+  } finally {
+    resetAuditMeasuresData();
+  }
 
   const withRows = renderCatalogTopic('reliability', [
     { id: 'tool-errors-per-session', period: '2026-W48', value: 0.4, n: 10 },
