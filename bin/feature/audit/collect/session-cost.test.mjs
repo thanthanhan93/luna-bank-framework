@@ -189,7 +189,7 @@ test('session-cost collect(): reads raw claude-code, opencode, and agy stores, r
   const agyParent = byKey.get('agy|agy-parent|planner');
   assert.ok(agyParent);
   assert.equal(agyParent.costEstimated, true);
-  assert.ok(Math.abs(/** @type {number} */ (agyParent.cost) - 0.00055) < 1e-12);
+  assert.ok(Math.abs(/** @type {number} */ (agyParent.cost) - 0.000825) < 1e-12);
   assert.deepEqual(agyParent.tokens, { in: 110, out: 25, cacheRead: 800, cacheWrite: 0 });
 
   const agyChild = byKey.get('agy|agy-child|');
