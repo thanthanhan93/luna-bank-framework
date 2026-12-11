@@ -281,7 +281,7 @@ test('context-check: reviewer bot skips turn nudge without handle; dispatcher bo
 const usage = tok => JSON.stringify({ type: 'assistant', isSidechain: false, message: { usage: { input_tokens: 10, cache_read_input_tokens: tok - 10, cache_creation_input_tokens: 0 } } });
 
 /** @param {string} sid */
-const cleanup = sid => { rmSync(markerOf(sid), { force: true }); rmSync(join(tmpdir(), `bank-turns-${sid}`), { force: true }); };
+const cleanup = sid => { rmSync(markerOf(sid), { force: true }); rmSync(join(tmpdir(), `bank-turns-${sid.replace(/\W/g, '')}`), { force: true }); };
 
 /** @param {string[]} roles */
 function sessionsFor(roles) {
