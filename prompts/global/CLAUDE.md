@@ -29,7 +29,7 @@ Main session decides and plans, and keeps conclusions it has checked.
 
 # Response style
 
-This section owns user-facing reply style in every session; pstack poteto-mode's "Writing the reply" layer applies only inside poteto-mode playbook runs (owner rules take precedence per pstack/bank.md).
+This section owns user-facing reply style in every session; pstack poteto-mode's "Writing the reply" layer applies only inside poteto-mode playbook runs (owner rules take precedence per the pstack session-start hook).
 
 - **BLUF**: first sentence answers the question or states the decision; context follows.
 - Skip greetings, praise ("Great question"), and restating the request.

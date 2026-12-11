@@ -21,7 +21,7 @@ Shared terms (item, item link, item status, log) are owned by `prompts/protocol/
 - `prompts/pstack/bank.md` "Bank bridge": step patches pointing bundled playbook steps to the bank protocol (worktrees, merge not rebase, item statuses, PR `## Asked vs delivered`, one PR per approval, session-log handoff).
 - `prompts/pstack/orca.md` "Orca cross-CLI dispatch": Orca mechanics any role runs the same way (flags per CLI, worker spec, run and worker starts, `agy` account switch) and step patches routing a bundled delegate to an Orca worker.
 - `prompts/commands/dispatcher/SKILL.md`, `prompts/commands/lead/SKILL.md`, `prompts/commands/brainstormer/SKILL.md`: each command role's steps (lead start and replacement, owner questions, `agy` account switch owner).
-- `prompts/protocol/dispatch.md`: roles, presets, target CLI, route, and model start point.
+- `prompts/protocol/dispatch.md`: roles, presets, target CLI, route, and model start point, review and escalation.
 - `prompts/pstack/models.md`: model per role and CLI, `default effort`, `Effort levels`; `docs/adr/0045-orchestrator-picks-per-unit-effort.md` for the per-unit effort decision.
 - `prompts/protocol/protocol.md` "Dispatch" (subagent vs Orca worker, model start point; `docs/adr/0046-protocol-owns-orchestration.md`), "Backlog item" and "Log"; `prompts/protocol/backlog.md` (lanes, verbs, link); `prompts/protocol/log.md` "Handoff".
 - `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/thinker.md`, `prompts/agents/researcher.md`, `prompts/agents/dumbee.md`: role contracts.
