@@ -71,7 +71,7 @@ test('agy-usage: reads parent+child, skips unmapped brain dir, keeps tmp dir for
   assert.equal(p1.agent, 'planner');
   assert.equal(p1.model, 'gemini-4-neon-high');
   assert.equal(p1.costEstimated, true);
-  assert.ok(Math.abs(p1.cost - 0.000691) < 1e-12, `p1 cost ${p1.cost}`);
+  assert.ok(Math.abs(p1.cost - 0.00096) < 1e-12, `p1 cost ${p1.cost}`);
   assert.deepEqual(p1.tokens, { in: 180, out: 37, cacheRead: 120, cacheWrite: 0 });
   assert.equal(p1.lastMs, Date.parse('2026-11-10T10:03:00Z'));
 
@@ -82,7 +82,7 @@ test('agy-usage: reads parent+child, skips unmapped brain dir, keeps tmp dir for
   assert.equal(c1.agent, null);
   assert.equal(c1.model, 'gemini-3.8-flash-medium');
   assert.equal(c1.costEstimated, true);
-  assert.ok(Math.abs(c1.cost - 0.00003825) < 1e-12, `c1 cost ${c1.cost}`);
+  assert.ok(Math.abs(c1.cost - 0.000019125) < 1e-12, `c1 cost ${c1.cost}`);
   assert.deepEqual(c1.tokens, { in: 10, out: 3, cacheRead: 5, cacheWrite: 0 });
   assert.equal(c1.lastMs, Date.parse('2026-11-10T10:05:00Z'));
 
@@ -125,7 +125,7 @@ test('agy-usage: unknown model on token step gives cost null, bare gemini-3.8-fl
   const f1 = got.find(r => r.session === 'f1');
   assert.equal(u1.cost, null);
   assert.equal(u1.costEstimated, true);
-  assert.ok(Math.abs(f1.cost - 0.0015) < 1e-12, `f1 cost ${f1.cost}`);
+  assert.ok(Math.abs(f1.cost - 0.00075) < 1e-12, `f1 cost ${f1.cost}`);
   assert.equal(f1.costEstimated, true);
 });
 
@@ -236,4 +236,27 @@ test('agy-usage: sessionUsage rereads the summaries database after it changes', 
   db.prepare('insert into conversation_summaries values (?,?,?,?)').run('s2', '[]', null, null);
   db.close();
   assert.deepEqual((await sessionUsage(dir, 0)).map(r => r.session).sort(), ['s1', 's2']);
+});
+
+test('agy-usage: default price table equals the 9router catalog prices for every gemini model', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { matchesGlob } = await import('node:path');
+  const cfgFile = new URL('../../config/defaults.json', import.meta.url);
+  const table = JSON.parse(JSON.parse(readFileSync(cfgFile, 'utf8')).audit.agy_price_table.default);
+  // ~/.9router/model-catalog.json prices['google:<model>'] (USD per 1M tokens), input/output/cached
+  const catalog = {
+    'gemini-4-hydrogen': [1.5, 7.5, 0.075],
+    'gemini-4-neon': [3, 15, 0.15],
+    'gemini-4-carbon': [4, 20, 0.2],
+    'gemini-4-argon': [4, 20, 0.2],
+    'gemini-3.8-flash': [0.75, 3.75, 0.075],
+  };
+  assert.equal(table.length, Object.keys(catalog).length);
+  for (const [model, [input, output, cached]] of Object.entries(catalog)) {
+    for (const name of [model, `${model}-low`, `${model}-high`]) {
+      const entry = table.find(e => matchesGlob(name, e.pattern));
+      assert.deepEqual(entry && [entry.input, entry.output, entry.cached], [input, output, cached], name);
+    }
+  }
+  assert.equal(table.find(e => matchesGlob('gemini-4-unlisted-high', e.pattern)), undefined);
 });

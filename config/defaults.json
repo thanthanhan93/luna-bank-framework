@@ -3,7 +3,7 @@
   "snapshot_hours": { "default": 16, "env": "BANK_AUDIT_SNAPSHOT_HOURS" },
   "bg_snapshot": { "default": "on", "env": "BANK_AUDIT_BG_SNAPSHOT" },
   "agy_price_table": {
-   "default": "[{\"pattern\":\"gemini-4-hydrogen*\",\"input\":1.5,\"output\":7.5,\"cached\":0.075},{\"pattern\":\"gemini-4-*\",\"input\":2,\"output\":10,\"cached\":0.1},{\"pattern\":\"gemini-3.8-flash*\",\"input\":1.5,\"output\":7.5,\"cached\":0.15}]",
+   "default": "[{\"pattern\":\"gemini-4-hydrogen*\",\"input\":1.5,\"output\":7.5,\"cached\":0.075},{\"pattern\":\"gemini-4-neon*\",\"input\":3,\"output\":15,\"cached\":0.15},{\"pattern\":\"gemini-4-carbon*\",\"input\":4,\"output\":20,\"cached\":0.2},{\"pattern\":\"gemini-4-argon*\",\"input\":4,\"output\":20,\"cached\":0.2},{\"pattern\":\"gemini-3.8-flash*\",\"input\":0.75,\"output\":3.75,\"cached\":0.075}]",
    "env": "BANK_AUDIT_AGY_PRICE_TABLE"
   },
   "report_timeout_ms": { "default": 300000, "env": "BANK_AUDIT_TIMEOUT_MS" },
