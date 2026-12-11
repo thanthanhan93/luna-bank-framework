@@ -7,8 +7,6 @@ import { join } from 'node:path';
 import { cfg } from '../infra/config.mjs';
 
 const ROUTER_ORIGIN = 'http://127.0.0.1:20128';
-const AGY_SESSION_MINUTES = 300;
-const AGY_WEEKLY_MINUTES = 10080;
 
 const defaultExec = (cmd, args, opts) => new Promise((ok, no) => {
   execFile(cmd, args, opts, (err, stdout) => (err ? no(err) : ok(String(stdout))));
@@ -16,27 +14,14 @@ const defaultExec = (cmd, args, opts) => new Promise((ok, no) => {
 
 const defaultReadFile = path => readFileSync(path, 'utf8');
 
-function pickAgyBucket(usage, windowMinutes) {
-  if (!Array.isArray(usage?.buckets)) return null;
-  let best = null;
-  for (const b of usage.buckets) {
-    if (b?.windowMinutes !== windowMinutes || !Number.isFinite(b.usedPercent)) continue;
-    if (!best || b.usedPercent > best.usedPercent) best = b;
-  }
-  return best ? { usedPercent: best.usedPercent, resetsAt: bResetsAt(best) } : null;
-}
-
-const bResetsAt = b => (b?.resetsAt ?? null);
-
-function toAgySlot(slot, usage, windowMinutes) {
-  if (slot && Number.isFinite(slot.usedPercent)) {
-    return { usedPercent: slot.usedPercent, resetsAt: bResetsAt(slot) };
-  }
-  return pickAgyBucket(usage, windowMinutes);
+function toAgySlot(slot) {
+  return slot && Number.isFinite(slot.usedPercent)
+    ? { usedPercent: slot.usedPercent, resetsAt: slot.resetsAt ?? null }
+    : null;
 }
 
 /**
- * Reads antigravity account quotas from `orca account list --json`.
+ * Reads antigravity account quotas from `orca account list --json` (`result.rateLimits.antigravityAccounts`).
  * @param {{ exec?: (cmd: string, args: string[], opts: { timeout: number }) => Promise<string>, timeoutMs?: number }} [deps]
  */
 export async function readAgyQuota(deps = {}) {
@@ -54,28 +39,20 @@ export async function readAgyQuota(deps = {}) {
   } catch {
     return { rows: [], error: 'orca bad json' };
   }
-  const accounts = parsed?.result?.antigravity?.accounts;
+  const accounts = parsed?.result?.rateLimits?.antigravityAccounts;
   if (!Array.isArray(accounts)) return { rows: [], error: 'orca bad shape' };
 
-  const activeAccountId = parsed?.result?.antigravity?.activeAccountId;
   const rows = accounts.map(acc => {
-    const rawId = typeof acc?.id === 'string' ? acc.id : (acc?.id != null ? String(acc.id) : '');
+    const rawId = acc?.accountId != null ? String(acc.accountId) : '';
     const id = rawId.slice(0, 8);
-    const active = Boolean(activeAccountId && rawId && rawId === String(activeAccountId));
-    const name = String(acc?.email || acc?.id || 'unknown');
-    const usage = acc?.usage;
-    if (!usage || typeof usage !== 'object') {
+    const active = acc?.active === true;
+    const name = String(acc?.email || rawId || 'unknown');
+    const limits = acc?.rateLimits;
+    if (!limits || typeof limits !== 'object') {
       return { cli: 'agy', id, active, name, session: null, weekly: null, error: 'no usage data' };
     }
-    const row = {
-      cli: 'agy',
-      id,
-      active,
-      name,
-      session: toAgySlot(usage.session, usage, AGY_SESSION_MINUTES),
-      weekly: toAgySlot(usage.weekly, usage, AGY_WEEKLY_MINUTES),
-    };
-    if (typeof usage.error === 'string' && usage.error) row.error = usage.error;
+    const row = { cli: 'agy', id, active, name, session: toAgySlot(limits.session), weekly: toAgySlot(limits.weekly) };
+    if (typeof limits.error === 'string' && limits.error) row.error = limits.error;
     return row;
   });
   return { rows };
