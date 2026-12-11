@@ -1,5 +1,5 @@
 // Collector for kind `curate-end` (row shape: bin/entity/audit-kinds.mjs): one row per line of the curate run ledger runs.jsonl.
-import { isoWeek } from '../../../entity/audit-history.mjs';
+import { isoWeek } from '../../../entity/period.mjs';
 import { curateDir } from '../../../entity/cache.mjs';
 import { readRunEnds } from '../../../entity/run-state.mjs';
 

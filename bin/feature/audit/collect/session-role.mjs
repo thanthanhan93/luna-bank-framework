@@ -1,5 +1,5 @@
 // Collector for kind `session-role`: one row per tracked worker session role in .cache/role-map-worker-sessions. Used by: bin/feature/audit/collectors.mjs.
-import { isoWeek } from '../../../entity/audit-history.mjs';
+import { isoWeek } from '../../../entity/period.mjs';
 import { readSessionRoles } from '../../../entity/role-map.mjs';
 
 /**

@@ -1,5 +1,5 @@
 // Collector for kind `test-run-week`: one row per ended ISO week and project from cached test-run results.
-import { isoWeek } from '../../../entity/audit-history.mjs';
+import { isoWeek } from '../../../entity/period.mjs';
 import { readTestResults } from '../../../entity/test-result.mjs';
 
 /**

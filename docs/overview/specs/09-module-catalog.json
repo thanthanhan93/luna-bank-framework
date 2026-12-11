@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "7d0c27bb9a383a2ce000c028a978df0f623300ac"
+      "revision": "6cdd8b18355fe324b81c0e379c2f7cf6455e0597"
     },
     "legend": {
       "entries": {
@@ -5223,12 +5223,31 @@
       ]
     },
     {
+      "id": "bin_entity_period_mjs",
+      "type": "cloud",
+      "label": "period.mjs",
+      "sublabel": "Audit periods: parse, compare and…",
+      "pos": [
+        718,
+        2940
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/entity/period.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_entity_project_mjs",
       "type": "cloud",
       "label": "project.mjs",
       "sublabel": "owns project-name format…",
       "pos": [
-        718,
+        944,
         2940
       ],
       "size": [
@@ -5247,8 +5266,8 @@
       "label": "pstack-models.mjs",
       "sublabel": "owns prompts/pstack/models.md and…",
       "pos": [
-        944,
-        2940
+        40,
+        2990
       ],
       "size": [
         214,
@@ -5266,7 +5285,7 @@
       "label": "question.mjs",
       "sublabel": "owns Questions/Skipped/Settled…",
       "pos": [
-        40,
+        266,
         2990
       ],
       "size": [
@@ -5285,7 +5304,7 @@
       "label": "role-map.mjs",
       "sublabel": "Role map entity: the one owner of…",
       "pos": [
-        266,
+        492,
         2990
       ],
       "size": [
@@ -5304,7 +5323,7 @@
       "label": "role-prompt.mjs",
       "sublabel": "Role prompt slicing for curate…",
       "pos": [
-        492,
+        718,
         2990
       ],
       "size": [
@@ -5323,7 +5342,7 @@
       "label": "rule.mjs",
       "sublabel": "owns rules/<scope>/<slug>.md…",
       "pos": [
-        718,
+        944,
         2990
       ],
       "size": [
@@ -5342,8 +5361,8 @@
       "label": "run-state.mjs",
       "sublabel": "owns a curate run's status.json,…",
       "pos": [
-        944,
-        2990
+        40,
+        3040
       ],
       "size": [
         214,
@@ -5361,7 +5380,7 @@
       "label": "run.mjs",
       "sublabel": "owns a curate run's id format, its…",
       "pos": [
-        40,
+        266,
         3040
       ],
       "size": [
@@ -5380,7 +5399,7 @@
       "label": "session-projects.mjs",
       "sublabel": "Session projects entity: the one…",
       "pos": [
-        266,
+        492,
         3040
       ],
       "size": [
@@ -5399,7 +5418,7 @@
       "label": "skill.mjs",
       "sublabel": "owns learned skills…",
       "pos": [
-        492,
+        718,
         3040
       ],
       "size": [
@@ -5418,7 +5437,7 @@
       "label": "stub.mjs",
       "sublabel": "owns log stub file format - name,…",
       "pos": [
-        718,
+        944,
         3040
       ],
       "size": [
@@ -5437,8 +5456,8 @@
       "label": "test-result.mjs",
       "sublabel": "Test result entity: owns…",
       "pos": [
-        944,
-        3040
+        40,
+        3090
       ],
       "size": [
         214,
@@ -5456,7 +5475,7 @@
       "label": "tool-event.mjs",
       "sublabel": "Tool event entity: the one owner…",
       "pos": [
-        40,
+        266,
         3090
       ],
       "size": [
@@ -6903,6 +6922,7 @@
         "bin_entity_log_list_mjs",
         "bin_entity_log_mjs",
         "bin_entity_note_mjs",
+        "bin_entity_period_mjs",
         "bin_entity_project_mjs",
         "bin_entity_pstack_models_mjs",
         "bin_entity_question_mjs",

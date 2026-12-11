@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { chmodSync } from 'node:fs';
 import { tmp, runT, mkbank, g, putSignals } from '../../testkit.mjs';
 import { today } from '../../infra/time.mjs';
-import { HISTORY_REL, isoWeek, readHistory, appendRows } from '../../entity/audit-history.mjs';
+import { HISTORY_REL, readHistory, appendRows } from '../../entity/audit-history.mjs';
+import { isoWeek } from '../../entity/period.mjs';
 import { appendToolEvent } from '../../entity/tool-event.mjs';
 import { runMeasures } from './measure-run.mjs';
 

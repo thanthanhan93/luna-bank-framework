@@ -1,6 +1,6 @@
 // Collector for kind `bank-use`: one row per session in an ended week with its `bank search` calls and note reads (transcript scan: bin/feature/audit/audit-bank-scan.mjs, loaded lazily).
 import { basename } from 'node:path';
-import { isoWeek } from '../../../entity/audit-history.mjs';
+import { isoWeek } from '../../../entity/period.mjs';
 import { opencodeDbPath } from '../../../infra/opencode-db.mjs';
 
 /**

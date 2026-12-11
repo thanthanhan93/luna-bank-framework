@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { actionLedgerDir, isPrMerge, parsePrMerge, readActions } from '../../../entity/action-ledger.mjs';
-import { isoWeek } from '../../../entity/audit-history.mjs';
+import { isoWeek } from '../../../entity/period.mjs';
 import { KIND_TABLE } from '../../../entity/audit-kinds.mjs';
 import { projectList } from '../../../entity/project.mjs';
 import { ROLES } from '../../../entity/role-map.mjs';

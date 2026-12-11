@@ -7,26 +7,13 @@ import {
   kpiStrip, panel, legend, spark, stb, niceMax, PRKIND, F, fmtU,
 } from '../core/charts.mjs';
 import { TOPICS, periodLabel, registerScreen, vsPreviousLabel } from '../core/dashboard-shell.mjs';
+import { periodStartMs } from '../../../entity/period.mjs';
 
 const CHANGE_ROWS = /** @type {const} */ ([
   ['Session cost', 'session-cost-usd-per-week', 'sum', 'sum-suffix', F.usd],
   ['Guard blocks / session', 'guard-block-fires-per-session', 'mean', 'guard-fires', F.n],
   ['Role-invariant violations', 'role-invariants', 'sum', 'violations', F.n],
 ]);
-
-/** @param {string} period `YYYY-MM-DD`, `YYYY-Www` or `YYYY-MM`; returns the period start (UTC ms) or NaN */
-function periodStartMs(period) {
-  const dy = /^(\d{4})-(\d{2})-(\d{2})$/.exec(period);
-  if (dy) return Date.UTC(Number(dy[1]), Number(dy[2]) - 1, Number(dy[3]));
-  const wk = /^(\d{4})-W(\d{2})$/.exec(period);
-  if (wk) {
-    const jan4 = Date.UTC(Number(wk[1]), 0, 4);
-    const mon = jan4 - ((new Date(jan4).getUTCDay() + 6) % 7) * 864e5;
-    return mon + (Number(wk[2]) - 1) * 7 * 864e5;
-  }
-  const mo = /^(\d{4})-(\d{2})$/.exec(period);
-  return mo ? Date.UTC(Number(mo[1]), Number(mo[2]) - 1, 1) : NaN;
-}
 
 /**
  * @param {number} w

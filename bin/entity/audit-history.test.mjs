@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
-import { HISTORY_REL, appendRows, readHistory, migrateAudit, migrateRoleInvariantKeys, shiftWeek, judgeDir, isoWeek, lastEndedWeek, weekBounds, lastSnapshotAt } from './audit-history.mjs';
+import { HISTORY_REL, appendRows, readHistory, migrateAudit, migrateRoleInvariantKeys, judgeDir, lastSnapshotAt } from './audit-history.mjs';
 import { KINDS, AUDIT_DIR, layerDirs } from './layers.mjs';
 
 const GUARD = { kind: 'guard', week: '2026-W40', platform: 'claude-code', effects: { block: 0, inject: 0 }, project: 'p', guard: 'g', kinds: { run: 0, fire: 0, error: 0, dispatcher: 0 }, results: { changed: 0, unchanged: 0, failed: 0 } };
@@ -110,28 +110,8 @@ test('audit/ is not a serve tab or a layer', () => {
   assert.equal(layerDirs().includes(AUDIT_DIR), false);
 });
 
-test('shiftWeek: shifts ISO weeks including year and 53-week boundaries and rejects invalid input', () => {
-  assert.equal(shiftWeek('2026-W47', 0), '2026-W47');
-  assert.equal(shiftWeek('2026-W47', -2), '2026-W45');
-  assert.equal(shiftWeek('2026-W47', -4), '2026-W43');
-  assert.equal(shiftWeek('2026-W47', 2), '2026-W49');
-  assert.equal(shiftWeek('2027-W01', -1), '2026-W53');
-  assert.equal(shiftWeek('2026-W53', 1), '2027-W01');
-  assert.equal(shiftWeek('2025-W01', -1), '2024-W52');
-  assert.equal(shiftWeek('2025-W53', -1), null);
-  assert.equal(shiftWeek('bad', -1), null);
-  assert.equal(shiftWeek('2026-W47', 1.5), null);
-});
-
-test('judgeDir, isoWeek, lastEndedWeek, weekBounds', () => {
+test('judgeDir joins the bank, audit and week', () => {
   assert.equal(judgeDir('/b', '2026-W40'), '/b/audit/judge/2026-W40');
-  assert.equal(isoWeek(new Date('2026-01-04T00:00:00Z')), '2026-W01');
-  assert.equal(lastEndedWeek(Date.UTC(2026, 10, 16, 0, 0, 0)), '2026-W46');
-  assert.deepEqual(weekBounds('2026-W40'), {
-    startMs: Date.UTC(2026, 8, 28),
-    endMs: Date.UTC(2026, 9, 5),
-  });
-  assert.equal(weekBounds(/** @type {string} */ (/** @type {unknown} */ ({ toString: () => '2026-W40' }))), null);
 });
 
 test('lastSnapshotAt: returns latest non-partial finite snapshot timestamp, skips malformed/partial, logs bad lines', t => {

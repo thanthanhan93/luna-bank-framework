@@ -1,4 +1,4 @@
-// Audit history entity: the one owner of the history file `audit/history.jsonl` (audit spec R6), its week key and the row append/read.
+// Audit history entity: the one owner of the history file `audit/history.jsonl` (audit spec R6) and its row append/read.
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -6,9 +6,10 @@ import { WORK_DIR, AUDIT_DIR } from './layers.mjs';
 import { KIND_TABLE, checkRow } from './audit-kinds.mjs';
 import { parseJsonLines } from '../infra/util.mjs';
 import { statStamp } from '../infra/stamp.mjs';
+import { isoWeek } from './period.mjs';
+
 
 export const HISTORY_REL = join(AUDIT_DIR, 'history.jsonl');
-export const ISO_WEEK_RE = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
 /** @param {string} bank @param {string} week */
 export const judgeDir = (bank, week) => join(bank, AUDIT_DIR, 'judge', week);
 const LEGACY_AUDIT_REL = join(WORK_DIR, 'global', 'audit');
@@ -17,33 +18,6 @@ const historyPath = bank => join(bank, HISTORY_REL);
 
 /** @param {Record<string, unknown>} r */
 const stripCommon = r => { const f = { ...r }; delete f.v; delete f.kind; delete f.key; delete f.week; delete f.at; return f; };
-
-export function isoWeek(d = new Date()) {
-  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  const wd = t.getUTCDay() || 7;
-  t.setUTCDate(t.getUTCDate() + 4 - wd);
-  const y = t.getUTCFullYear(), w = Math.ceil(((/** @type {number} */ (/** @type {unknown} */ (t)) - Date.UTC(y, 0, 1)) / 864e5 + 1) / 7);
-  return `${y}-W${String(w).padStart(2, '0')}`;
-}
-
-export const lastEndedWeek = (now = Date.now()) => isoWeek(new Date(now - 7 * 864e5));
-
-/** @param {string} week @param {number} n */
-export function shiftWeek(week, n) {
-  const b = weekBounds(week);
-  if (!b || !Number.isInteger(n)) return null;
-  return isoWeek(new Date(b.startMs + n * 7 * 864e5));
-}
-
-/** @param {string} week */
-export function weekBounds(week) {
-  if (typeof week !== 'string' || !ISO_WEEK_RE.test(week)) return null;
-  const [y, w] = week.split('-W').map(Number);
-  const jan4 = Date.UTC(y, 0, 4), dow = new Date(jan4).getUTCDay() || 7;
-  const startMs = jan4 - (dow - 1) * 864e5 + (w - 1) * 7 * 864e5;
-  if (isoWeek(new Date(startMs)) !== week) return null;
-  return { startMs, endMs: startMs + 7 * 864e5 };
-}
 
 /** @param {string} bank @param {{ check?: boolean }} [opts] @returns {any[]} */
 export function readHistory(bank, { check = false } = {}) {

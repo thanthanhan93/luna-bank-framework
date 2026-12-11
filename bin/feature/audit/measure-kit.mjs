@@ -1,6 +1,6 @@
 // Pure helpers shared by measures.
 import { LOG_PLATFORMS } from '../../entity/log.mjs';
-import { isoWeek } from '../../entity/audit-history.mjs';
+import { periodKind, weekOfDay, comparePeriods } from '../../entity/period.mjs';
 
 export const PI_REMOVAL_WEEK = '2026-W47';
 export const PI_REMOVAL_MONTH = '2026-11';
@@ -14,15 +14,12 @@ export function parseCleanTokens(detail) {
   if (!before || !after) return null;
   return Number(before[1]) - Number(after[1]);
 }
-export const ISO_WEEK_RE = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
-export const MONTH_RE = /^\d{4}-(?:0[1-9]|1[0-2])$/;
-export const DAY_RE = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
 /** @param {unknown} week */
-export const hasPreRemovalPiWeek = week => typeof week === 'string' && ISO_WEEK_RE.test(week) && week <= PI_REMOVAL_WEEK;
+export const hasPreRemovalPiWeek = week => periodKind(week) === 'week' && comparePeriods(/** @type {string} */ (week), PI_REMOVAL_WEEK) <= 0;
 /** @param {unknown} d */
-export const hasPreRemovalPiDay = d => typeof d === 'string' && DAY_RE.test(d) && isoWeek(new Date(Date.parse(`${d}T00:00:00Z`))) <= PI_REMOVAL_WEEK;
+export const hasPreRemovalPiDay = d => periodKind(d) === 'day' && comparePeriods(/** @type {string} */ (weekOfDay(/** @type {string} */ (d))), PI_REMOVAL_WEEK) <= 0;
 /** @param {unknown} mo */
-const hasPreRemovalPiMonth = mo => typeof mo === 'string' && MONTH_RE.test(mo) && mo <= PI_REMOVAL_MONTH;
+const hasPreRemovalPiMonth = mo => periodKind(mo) === 'month' && comparePeriods(/** @type {string} */ (mo), PI_REMOVAL_MONTH) <= 0;
 
 /** @param {number} k @param {number} n */
 export const share = (k, n) => (n ? k / n : null);
@@ -32,9 +29,6 @@ export const median = xs => { if (!xs.length) return null; const s = /** @type {
 
 /** @param {Array<number | null | undefined>} xs @param {number} p */
 export const percentile = (xs, p) => { if (!xs.length) return null; const s = /** @type {number[]} */ ([...xs]).sort((a, b) => a - b); return s[Math.min(s.length, Math.ceil(p * s.length)) - 1]; };
-
-/** @param {string} day */
-export const nextDay = day => new Date(Date.parse(`${day}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
 
 /** @param {string} iso */
 const month = iso => String(iso).slice(0, 7);
