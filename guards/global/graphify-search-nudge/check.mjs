@@ -211,6 +211,9 @@ function readSeen(file) {
   catch { return new Set(); }
 }
 
+const REDIRECT_RE = /^(?:\d+|&)?[<>]/;
+const BARE_REDIRECT_RE = /^(?:\d+|&)?[<>]+$/;
+
 export function graphifyNames(command) {
   const out = [];
   for (const seg of splitSegments(command)) {
@@ -218,7 +221,13 @@ export function graphifyNames(command) {
     let i = 0;
     while (i < t.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(t[i]) || t[i] === 'command' || t[i] === 'env')) i++;
     if (basename(t[i] || '') !== 'graphify' || !['affected', 'explain', 'path'].includes(t[i + 1])) continue;
-    for (const arg of t.slice(i + 2)) {
+    const args = t.slice(i + 2);
+    for (let j = 0; j < args.length; j++) {
+      const arg = args[j];
+      if (REDIRECT_RE.test(arg)) {
+        if (BARE_REDIRECT_RE.test(arg)) j++;
+        continue;
+      }
       if (arg.startsWith('-')) continue;
       const name = bareName(arg.includes('::') ? arg.slice(arg.lastIndexOf('::') + 2) : arg);
       if (name) out.push(name);
