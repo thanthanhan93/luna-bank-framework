@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { setImmediate } from 'node:timers';
 
 /** @param {string} tag */
 const mkNode = (tag) => {
@@ -46,6 +47,8 @@ const mkNode = (tag) => {
       for (const x of xs) if (x != null && x !== false) node.children.push(typeof x === 'string' ? { textContent: x, children: [] } : x);
     },
     /** @param {...unknown} xs */ replaceChildren: (...xs) => { node.children = []; node.append(...xs); },
+    value: '',
+    focus: () => { node._focused = true; },
     click: () => { node.onclick?.({ stopPropagation() {} }); },
     /** @param {string} sel */ querySelectorAll: (sel) => {
       /** @param {any} n @param {string} part */
@@ -104,7 +107,7 @@ const resetState = () => {
 
 test('kanbanCard renders parent progress filter, key/title, drag, drawer open, and flat waits/blocked lines', () => {
   resetState();
-  const kanbanState = { group: 'parent', parent: '' };
+  const kanbanState = { parent: '' };
   let saved = 0;
   let viewed = 0;
   init({
@@ -164,9 +167,9 @@ test('kanbanCard renders parent progress filter, key/title, drag, drawer open, a
   assert.equal(blkCard.classList.contains('kcard-blocked'), true);
   assert.match(blkCard.querySelector('.blocked-flat')?.textAll() || '', /waiting on key/);
 
-  kanbanState.group = 'none';
-  const ungroupedChild = /** @type {any} */ (kanbanCard(childOpen));
-  assert.equal(ungroupedChild.querySelector('.par')?.textContent, '↳ epic');
+  assert.equal(blkCard.querySelector('.par'), null, 'no parent line by default: the lane or group label names the parent');
+  const tagLaneChild = /** @type {any} */ (kanbanCard(childOpen, { showParent: true }));
+  assert.equal(tagLaneChild.querySelector('.par')?.textContent, '↳ epic');
 
   const kbDrawer = mkNode('aside');
   kbDrawer.setAttribute('id', 'kb-drawer');
@@ -177,7 +180,7 @@ test('kanbanCard renders parent progress filter, key/title, drag, drawer open, a
 
 test('kanbanCard renders done cards without drag, workers, or open-only metadata', () => {
   resetState();
-  init({ getKanbanState: () => ({ group: 'parent', parent: '' }) });
+  init({ getKanbanState: () => ({ parent: '' }) });
   const finishedAt = '2026-12-05T06:30:00.000Z';
   const doneItem = {
     p: 'work/p/backlog/done/shipped-2026-12-05.md',
@@ -209,4 +212,75 @@ test('kanbanCard renders done cards without drag, workers, or open-only metadata
   assert.equal(card.querySelector('.waits-flat'), null);
   assert.equal(card.querySelector('.chip-assignee'), null);
   assert.equal(card.querySelector('.wbox'), null);
+});
+
+test('kanbanCard takes its group colour: hue class and --h on the card, none without a colour', () => {
+  resetState();
+  init({});
+  const item = { p: 'work/p/backlog/a.md', dir: 'work/p/backlog', status: 'ready', state: 'open', title: 'A' };
+  ui.S = { files: [item], trash: [], kinds: [] };
+  const hued = /** @type {any} */ (kanbanCard(item, { hue: 173 }));
+  assert.equal(hued.classList.contains('hued'), true);
+  assert.equal(hued.style.cssText, '--h:173');
+  const plain = /** @type {any} */ (kanbanCard(item));
+  assert.equal(plain.classList.contains('hued'), false);
+  assert.equal(plain.style.cssText, undefined);
+});
+
+test('kanbanCard tag chips: one per tag with a remove button, + tag opens an input, Enter adds a normalised tag, Escape cancels; both call the tag endpoint then reload', async () => {
+  resetState();
+  let loads = 0, views = 0;
+  init({ load: async () => { loads += 1; }, kanbanView: () => { views += 1; } });
+  const item = { p: 'work/p/backlog/t.md', dir: 'work/p/backlog', status: 'ready', state: 'open', title: 'T', tags: ['audit', 'ui'] };
+  ui.S = { files: [item], trash: [], kinds: [] };
+  const card = /** @type {any} */ (kanbanCard(item));
+  const chips = card.querySelectorAll('.kc-tag');
+  assert.deepEqual(chips.map((/** @type {any} */ c) => c.children[0].textContent), ['#audit', '#ui']);
+
+  chips[0].querySelector('.kc-tag-x').click();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(requestedUrls, ['/api/backlog-tag?p=work%2Fp%2Fbacklog%2Ft.md&action=rm&tag=audit']);
+  assert.deepEqual(item.tags, ['ui']);
+  assert.equal(loads, 1);
+  assert.ok(views >= 1);
+
+  const add = card.querySelector('.kc-tag-add'), input = card.querySelector('.kc-tag-input');
+  assert.equal(input.classList.contains('on'), false);
+  add.click();
+  assert.equal(input.classList.contains('on'), true);
+  assert.equal(add.classList.contains('off'), true);
+  input.onkeydown({ key: 'Escape', stopPropagation() {} });
+  assert.equal(input.classList.contains('on'), false);
+  assert.equal(requestedUrls.length, 1, 'Escape sends nothing');
+
+  add.click();
+  input.value = '  Needs Review ';
+  input.onkeydown({ key: 'Enter', stopPropagation() {} });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(requestedUrls[1], '/api/backlog-tag?p=work%2Fp%2Fbacklog%2Ft.md&action=add&tag=needs-review');
+  assert.deepEqual(item.tags, ['ui', 'needs-review']);
+
+  add.click();
+  input.value = 'ui';
+  input.onkeydown({ key: 'Enter', stopPropagation() {} });
+  input.value = '';
+  add.click();
+  input.onkeydown({ key: 'Enter', stopPropagation() {} });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(requestedUrls.length, 2, 'a duplicate or empty tag sends nothing');
+});
+
+test('kanbanCard keeps tags unchanged and alerts when the tag endpoint refuses', async () => {
+  resetState();
+  init({});
+  const alerts = /** @type {string[]} */ ([]);
+  /** @type {Record<string, unknown>} */ (globalThis).alert = (/** @type {string} */ m) => { alerts.push(m); };
+  ui.api = async () => /** @type {any} */ ({ ok: false, text: async () => 'tag must be a lowercase slug' });
+  const item = { p: 'work/p/backlog/t.md', dir: 'work/p/backlog', status: 'ready', state: 'open', title: 'T', tags: ['audit'] };
+  ui.S = { files: [item], trash: [], kinds: [] };
+  const card = /** @type {any} */ (kanbanCard(item));
+  card.querySelector('.kc-tag-x').click();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(item.tags, ['audit']);
+  assert.deepEqual(alerts, ['tag failed: tag must be a lowercase slug']);
 });

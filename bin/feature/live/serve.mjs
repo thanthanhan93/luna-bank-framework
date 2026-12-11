@@ -11,7 +11,7 @@ import { inRoot } from '../../infra/roots.mjs';
 import { cfg, DAY_MS, HOUR_MS } from '../../infra/config.mjs';
 import { gitBank, project } from '../../infra/git.mjs';
 import { filesDeep } from '../../infra/fs.mjs';
-import { items, doneItems, backlogItemOf, doneDateOf, donePr, itemRel, parentOf, commentsOf, commentText, doneFinishedAt, KINDS as ITEM_KINDS, STATUSES as ITEM_STATUSES, okId, isOpen } from '../../entity/backlog.mjs';
+import { items, doneItems, backlogItemOf, doneDateOf, donePr, itemRel, parentOf, commentsOf, commentText, doneFinishedAt, KINDS as ITEM_KINDS, STATUSES as ITEM_STATUSES, okId, isOpen, colorOf, tagsOf } from '../../entity/backlog.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
 import { KINDS, bankFile } from '../../entity/layers.mjs';
 import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, setOff } from '../../entity/context-switch.mjs';
@@ -280,6 +280,8 @@ function indexFiles() {
     if (bl?.done) {
       entry.status = 'done'; entry.state = 'done'; entry.doneDate = entry.mtime;
       entry.parent = parentOf({ body }) || '';
+      entry.color = colorOf(fm);
+      entry.tags = tagsOf(fm);
       entry.title = body.split(/\r?\n/).find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || '';
       const pr = donePr(body);
       if (pr !== null) entry.pr = pr;
@@ -350,7 +352,7 @@ function uiStateSnapshot() {
       if (f && f.state !== 'done') {
         const cached = x.pr != null ? syncCache[syncKey(p, x.id)] : undefined;
         const ci = cached?.prState === 'OPEN' && cached?.ci ? cached.ci : undefined;
-        Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, ...(ci ? { ci } : {}), idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: resolveBlockedReason(x), todoDone: x.todoDone, todoTotal: x.todoTotal });
+        Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, ...(ci ? { ci } : {}), idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', color: x.color, tags: x.tags, blockedReason: resolveBlockedReason(x), todoDone: x.todoDone, todoTotal: x.todoTotal });
         if (ws && (x.status === 'running' || x.status === 'review')) {
           const summary = ws.get(x.id) ?? { leads: [] };
           f.workers = {
@@ -666,6 +668,18 @@ const server = createServer(async (req, res) => {
         if (to === 'todo' && !String(parse(readFileSync(join(BANK, pStr), 'utf8'))?.fm?.['waits-on'] ?? '').trim()) flags['--waits-on'] = 'owner moved it to todo in bank ui';
         const r = applyStatus({ proj: it.proj, hasFlag: k => k in flags, flag: k => flags[k] }, id, { isEditOnly: false, nextArg: /** @type {string} */ (to) });
         return r.ok ? send(200, JSON.stringify({ id, from: r.cur, status: r.next }), 'application/json') : send(409, r.error);
+      }
+      case 'POST /api/backlog-tag': {
+        const pStr = q('p') ?? '', it = backlogItemOf(pStr), action = q('action'), tag = q('tag') ?? '';
+        if (!it || !isProjectName(it.proj) || !existsSync(join(BANK, pStr))) return send(404, 'unknown item');
+        const { applyTag, isTagSlug } = await import('../work/backlog.mjs');
+        if (action !== 'add' && action !== 'rm') return send(400, 'action must be add|rm');
+        if (!isTagSlug(tag)) return send(400, 'tag must be a lowercase slug (a-z, 0-9, single hyphens)');
+        const doneDate = doneDateOf(pStr), stem = basename(pStr, '.md'), id = doneDate ? stem.slice(0, -(doneDate.length + 1)) : stem;
+        const key = it.done ? String(parse(readFileSync(join(BANK, pStr), 'utf8'))?.fm?.key ?? '').trim() : '';
+        if (!okId(id)) return send(404, 'unknown item');
+        const r = applyTag(it.proj, key || id, action, tag);
+        return r.ok ? send(200, JSON.stringify({ id, tag, action, message: r.message }), 'application/json') : send(409, r.error);
       }
       case 'POST /api/restore': return send(...restore(q('id'), q('p')));
       case 'POST /api/purge': return send(...purgeKind(q('kind')));

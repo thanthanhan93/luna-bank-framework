@@ -11,9 +11,11 @@
  * @typedef {{ data: QuestionsData | null, error: string | null, fetchedAt: number, inFlight: Promise<void> | null }} QuestionsState
  * @typedef {{
  *   cols: Record<string, boolean>,
- *   group: 'parent' | 'none',
+ *   view: 'swimlane' | 'columns',
+ *   swimBy: 'parent' | 'tag',
+ *   collapsed: Record<string, boolean>,
  *   parent: string,
- *   stale: boolean,
+ *   tags: string[],
  *   sidebarOpen: boolean,
  *   sidebarTab: 'questions' | 'quota',
  * }} KanbanState
@@ -33,6 +35,7 @@
  *   kanbanState: KanbanState,
  *   kanbanBank: string | null,
  *   showAllDone: boolean,
+ *   openDoneCells: Set<string>,
  *   lastSidebarNarrow: boolean,
  * }}
  */
@@ -46,8 +49,9 @@ export const kb = {
   expandedTodos: new Set(),
   openWorkerBoxes: new Set(),
   pendingBlockedPrompt: null,
-  kanbanState: { cols: {}, group: 'parent', parent: '', stale: false, sidebarOpen: false, sidebarTab: 'questions' },
+  kanbanState: { cols: {}, view: 'swimlane', swimBy: 'parent', collapsed: {}, parent: '', tags: [], sidebarOpen: false, sidebarTab: 'questions' },
   kanbanBank: null,
   showAllDone: false,
+  openDoneCells: new Set(),
   lastSidebarNarrow: false,
 };

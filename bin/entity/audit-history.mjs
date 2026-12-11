@@ -19,6 +19,12 @@ const historyPath = bank => join(bank, HISTORY_REL);
 /** @param {Record<string, unknown>} r */
 const stripCommon = r => { const f = { ...r }; delete f.v; delete f.kind; delete f.key; delete f.week; delete f.at; return f; };
 
+/** Predicate: does `history` already hold a row of `kind` for this claude-code session id? A collector asks it before reading a transcript. @param {Array<Record<string, any>>} history @param {string} kind @returns {(sid: string) => boolean} */
+export function claudeSessionRecorded(history, kind) {
+  const recorded = new Set(history.filter(r => r.kind === kind && r.platform === 'claude-code').map(r => r.session));
+  return sid => recorded.has(sid);
+}
+
 /** @param {string} bank @param {{ check?: boolean }} [opts] @returns {any[]} */
 export function readHistory(bank, { check = false } = {}) {
   const f = historyPath(bank);
