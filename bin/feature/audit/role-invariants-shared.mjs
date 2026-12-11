@@ -87,6 +87,22 @@ export function specRole(spec) {
   return act ? act[1].toLowerCase() : null;
 }
 
+const SUBAGENT_TOOLS = new Set(['Agent', 'Task']);
+
+/**
+ * An in-session `Agent` unit running the implementer or reviewer role: the role comes from a named `subagent_type` (`implementer`, `luna-bank:reviewer`); a missing or `general-purpose` type takes it from the prompt's `prompts/agents/<role>.md` read or `act as` line.
+ *
+ * @param {NormalizedToolCall} tc
+ * @returns {{ role: 'implementer' | 'reviewer', prompt: string } | null}
+ */
+export function subagentUnit(tc) {
+  if (!SUBAGENT_TOOLS.has(tc?.name)) return null;
+  const prompt = String(tc.args?.prompt ?? '');
+  const type = String(tc.args?.subagent_type ?? '').split(':').pop();
+  const role = type === '' || type === 'general-purpose' ? specRole(prompt) : type;
+  return role === 'implementer' || role === 'reviewer' ? { role, prompt } : null;
+}
+
 /** @param {NormalizedSession} session */
 export const isLead = session => !session?.role || session.role === 'lead';
 

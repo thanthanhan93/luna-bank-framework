@@ -81,9 +81,9 @@ function hasToolResult(content) {
   return Array.isArray(content) && content.some(b => b?.type === 'tool_result');
 }
 
-/** @param {Record<string, any>} block @param {Record<string, any>} record @param {string} cli */
-function exitFromResult(block, record, cli) {
-  if (cli === 'claude') return claudeToolExit(block, record);
+/** @param {Record<string, any>} block @param {Record<string, any>} record @param {string} cli @param {string} toolName */
+function exitFromResult(block, record, cli, toolName) {
+  if (cli === 'claude') return toolName === 'Bash' ? claudeToolExit(block, record) : (block?.is_error ? 1 : 0);
   if (typeof block?.exit === 'number' && Number.isFinite(block.exit)) return block.exit;
   return block?.is_error ? 1 : 0;
 }
@@ -121,7 +121,7 @@ export function normalizeRecords(entry, records) {
         if (typeof b.id === 'string' && b.id) byToolId.set(b.id, idx);
       } else if (b?.type === 'tool_result' && typeof b.tool_use_id === 'string' && byToolId.has(b.tool_use_id)) {
         const idx = /** @type {number} */ (byToolId.get(b.tool_use_id));
-        toolCalls[idx].exit = exitFromResult(b, o, entry.cli);
+        toolCalls[idx].exit = exitFromResult(b, o, entry.cli, toolCalls[idx].name);
         const out = extractText(b.content);
         if (out) toolCalls[idx].output = toolCalls[idx].output ? `${toolCalls[idx].output}\n${out}` : out;
       }

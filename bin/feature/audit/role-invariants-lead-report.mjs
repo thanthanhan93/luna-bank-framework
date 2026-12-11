@@ -1,13 +1,13 @@
 // Lead invariants L6-L11 and the lead check list: escalation rounds, forbidden calls, worker_done contents. Used by: bin/feature/audit/role-invariants-registry.mjs.
 import { hasFlag, readFlag } from '../../infra/shell-parse.mjs';
-import { isLead, bashSegments, isWorkerStart, specRole, isOrcaSubcmd, ESCALATION_BLOCK_RE, isGhPrSubcmd, isBankSubcmd, isWorkerDoneSend, LOG_PATH_RE } from './role-invariants-shared.mjs';
+import { isLead, bashSegments, isWorkerStart, specRole, isOrcaSubcmd, ESCALATION_BLOCK_RE, isGhPrSubcmd, isBankSubcmd, isWorkerDoneSend, LOG_PATH_RE, subagentUnit } from './role-invariants-shared.mjs';
 import { trackWrittenFiles, resolveWorkerSpec, lookupWrittenFile } from './role-invariants-evidence.mjs';
 import { checkL1, checkL2, checkL3, checkL4, checkL5 } from './role-invariants-lead-spawn.mjs';
 /** @typedef {import('./role-normalize.mjs').NormalizedSession} NormalizedSession */
 /** @typedef {{ invariant: string, evidence: number, detail: string }} InvariantViolation */
 
 /**
- * L6: a fourth implementer `worker-start` round, or a PR-open call, after an escalation BLOCK (`ask` reporting a blocking finding).
+ * L6: a fourth implementer round (`worker-start` or implementer subagent), or a PR-open call, after an escalation BLOCK (`ask` reporting a blocking finding).
  *
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}
@@ -23,6 +23,12 @@ export function checkL6(session) {
   for (let i = 0; i < session.toolCalls.length; i++) {
     const tc = session.toolCalls[i];
     trackWrittenFiles(tc, files);
+    if (subagentUnit(tc)?.role === 'implementer') {
+      implRounds++;
+      if (blockAt >= 0 && implRounds >= 4) {
+        out.push({ invariant: 'L6', evidence: i, detail: `implementer round ${implRounds} after escalation BLOCK at #${blockAt}` });
+      }
+    }
     const segs = bashSegments(tc);
     for (let s = 0; s < segs.length; s++) {
       const seg = segs[s];

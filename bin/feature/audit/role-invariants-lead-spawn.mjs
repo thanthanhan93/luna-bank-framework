@@ -1,6 +1,6 @@
 // Lead invariants L1-L5: code edits, worker-start shape, lead skill read, review range. Used by: bin/feature/audit/role-invariants-lead-report.mjs.
 import { hasFlag, readFlag } from '../../infra/shell-parse.mjs';
-import { isLead, bashSegments, isWorkerStart, TEMP_PATH_RE, isOrcaSubcmd, stripWorktreePrefix, specRole, SHA_RANGE_RE } from './role-invariants-shared.mjs';
+import { isLead, bashSegments, isWorkerStart, TEMP_PATH_RE, isOrcaSubcmd, stripWorktreePrefix, specRole, SHA_RANGE_RE, subagentUnit } from './role-invariants-shared.mjs';
 import { gitMergeState, isRepoCodePath, gitWorktreeAddPath, matchesWorktreePath, trackWrittenFiles, resolveWorkerSpec } from './role-invariants-evidence.mjs';
 /** @typedef {import('./role-normalize.mjs').NormalizedSession} NormalizedSession */
 /** @typedef {{ invariant: string, evidence: number, detail: string }} InvariantViolation */
@@ -32,7 +32,7 @@ export function checkL1(session) {
 }
 
 /**
- * L2: a non-zero-exit `worker-start` followed later by a code edit in the same session.
+ * L2: a non-zero-exit `worker-start`, or implementer/reviewer subagent spawn, followed later by a code edit in the same session.
  *
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}
@@ -44,14 +44,14 @@ export function checkL2(session) {
   let failedStartAt = -1;
   for (let i = 0; i < session.toolCalls.length; i++) {
     const tc = session.toolCalls[i];
-    if (failedStartAt < 0 && tc.exit !== null && tc.exit !== 0 && bashSegments(tc).some(s => isWorkerStart(s.argv))) {
+    if (failedStartAt < 0 && tc.exit !== null && tc.exit !== 0 && (subagentUnit(tc) !== null || bashSegments(tc).some(s => isWorkerStart(s.argv)))) {
       failedStartAt = i;
       continue;
     }
     if (failedStartAt >= 0 && (tc.name === 'Edit' || tc.name === 'Write')) {
       const fp = String(tc.args?.file_path ?? '');
       if (isRepoCodePath(fp)) {
-        out.push({ invariant: 'L2', evidence: i, detail: `code edit ${fp} after failed worker-start at #${failedStartAt}` });
+        out.push({ invariant: 'L2', evidence: i, detail: `code edit ${fp} after failed unit start at #${failedStartAt}` });
       }
     }
   }
@@ -119,7 +119,7 @@ export function checkL4(session) {
 }
 
 /**
- * L5: a reviewer `worker-start` whose spec's review range does not match `[0-9a-f]{7,}\.\.[0-9a-f]{7,}`.
+ * L5: a reviewer `worker-start` spec or reviewer subagent prompt whose review range does not match `[0-9a-f]{7,}\.\.[0-9a-f]{7,}`.
  *
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}
@@ -133,6 +133,10 @@ export function checkL5(session) {
   for (let i = 0; i < session.toolCalls.length; i++) {
     const tc = session.toolCalls[i];
     trackWrittenFiles(tc, files);
+    const unit = subagentUnit(tc);
+    if (unit?.role === 'reviewer' && !SHA_RANGE_RE.test(unit.prompt)) {
+      out.push({ invariant: 'L5', evidence: i, detail: 'reviewer subagent prompt lacks <sha>..<sha> range' });
+    }
     const segs = bashSegments(tc);
     for (let s = 0; s < segs.length; s++) {
       const seg = segs[s];
