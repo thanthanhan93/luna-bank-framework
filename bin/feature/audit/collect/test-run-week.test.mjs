@@ -167,7 +167,7 @@ test('test-run-week e2e: ended-week test results flow from snapshot to failing-t
     state.lens = 'audit';
     state.topic = 'reliability';
     state.per = 'week';
-    /** @type {Array<{ id: string, draw?: (w: number) => string }>} */
+    /** @type {import('../../ui/core/charts.mjs').PanelSpec[]} */
     const drawQueue = [];
     const rendered = renderCatalogTopic('reliability', /** @type {any[]} */ (rep.results), state, drawQueue);
     const panelSection = rendered.html.split('id="p-a-failtest"')[0].split('<section').at(-1) ?? '';
