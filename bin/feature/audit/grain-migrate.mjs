@@ -29,13 +29,15 @@ const groupBy = (rows, by) => {
   return groups;
 };
 
+/** @typedef {{ kind: string, week: string, rows: number, why: string }} KeptWeek */
+
 /**
- * A week is replaced only when raw still holds every one of its week rows: otherwise the week stays as it is and is reported in `kept`.
+ * A week is replaced only when raw still holds every one of its week rows and none of its rows lands in a week that stays as week rows: otherwise the week stays as it is and is reported in `kept`.
  * @param {{ bank: string, now?: number, history: Row[], collectors?: typeof COLLECTORS }} opts
- * @returns {Promise<{ replaced: Record<string, { weeks: number, removed: number, added: number }>, kept: Array<{ kind: string, week: string, rows: number, missing: number }>, failed: string[] }>}
+ * @returns {Promise<{ replaced: Record<string, { weeks: number, removed: number, added: number }>, kept: KeptWeek[], failed: string[] }>}
  */
 export async function migrateGrain({ bank, now = Date.now(), history, collectors = COLLECTORS }) {
-  const result = { replaced: /** @type {Record<string, { weeks: number, removed: number, added: number }>} */ ({}), kept: /** @type {Array<{ kind: string, week: string, rows: number, missing: number }>} */ ([]), failed: /** @type {string[]} */ ([]) };
+  const result = { replaced: /** @type {Record<string, { weeks: number, removed: number, added: number }>} */ ({}), kept: /** @type {KeptWeek[]} */ ([]), failed: /** @type {string[]} */ ([]) };
   for (const [kind, legacy] of groupBy(weekRowsToMigrate(history), r => r.kind)) {
     const entry = collectors.find(c => c.name === kind);
     /** @type {Row[]} */
@@ -43,18 +45,25 @@ export async function migrateGrain({ bank, now = Date.now(), history, collectors
     try { fresh = await (await /** @type {NonNullable<typeof entry>} */ (entry).load()).default.collect({ bank, now, history: [] }); }
     catch (e) { result.failed.push(`grain ${kind}: ${/** @type {Error} */ (e).message}`); continue; }
     const byWeekKey = groupBy(fresh, weekKeyOf);
-    const drop = new Set(), add = /** @type {Row[]} */ ([]);
-    let weeks = 0;
-    for (const [week, rows] of groupBy(legacy, r => r.week)) {
-      const missing = rows.filter(r => !byWeekKey.has(r.key)).length;
-      if (missing) { result.kept.push({ kind, week, rows: rows.length, missing }); continue; }
-      weeks++;
-      for (const r of rows) { drop.add(`${kind}\n${r.key}`); add.push(...dayRowsFor(r, byWeekKey.get(r.key) ?? [])); }
+    const plans = new Map([...groupBy(legacy, r => r.week)].map(([week, rows]) => [week, { rows, days: rows.flatMap(r => dayRowsFor(r, byWeekKey.get(r.key) ?? [])), missing: rows.filter(r => !byWeekKey.has(r.key)).length }]));
+    const held = new Map([...plans].filter(([, p]) => p.missing).map(([week, p]) => [week, `raw lacks ${p.missing} of its rows`]));
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const [week, p] of plans) {
+        const into = p.days.find(d => held.has(d.week));
+        if (!held.has(week) && into) { held.set(week, `a resumed session would land in ${into.week}, which stays as week rows`); grew = true; }
+      }
     }
-    if (!weeks) continue;
-    try { replaceRows(bank, drop, add, new Date(now)); }
-    catch (e) { result.failed.push(`grain ${kind}: ${/** @type {Error} */ (e).message}`); continue; }
-    result.replaced[kind] = { weeks, removed: drop.size, added: add.length };
+    for (const [week, why] of held) result.kept.push({ kind, week, rows: plans.get(week)?.rows.length ?? 0, why });
+    const drop = new Set(), add = /** @type {Row[]} */ ([]);
+    for (const [week, p] of plans) {
+      if (held.has(week)) continue;
+      for (const r of p.rows) drop.add(`${kind}\n${r.key}`);
+      add.push(...p.days);
+    }
+    if (!drop.size) continue;
+    try { const written = replaceRows(bank, drop, add, new Date(now)); result.replaced[kind] = { weeks: plans.size - held.size, removed: drop.size, added: written.length }; }
+    catch (e) { result.failed.push(`grain ${kind}: ${/** @type {Error} */ (e).message}`); }
   }
   return result;
 }

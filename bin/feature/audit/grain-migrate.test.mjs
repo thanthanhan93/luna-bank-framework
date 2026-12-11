@@ -66,7 +66,7 @@ test('a week row becomes day rows: one row raw holds in the same week keeps its 
 test('a week raw no longer holds in full stays as week rows and is reported; a week before the cutover is not touched', async () => {
   const bank = bankWith(STORED);
   const res = await migrateGrain({ bank, now: NOW, history: readHistory(bank), collectors: collectorsOf(FRESH) });
-  assert.deepEqual(res.kept, [{ kind: 'guard', week: '2026-W48', rows: 1, missing: 1 }]);
+  assert.deepEqual(res.kept, [{ kind: 'guard', week: '2026-W48', rows: 1, why: 'raw lacks 1 of its rows' }]);
   const weekRows = readHistory(bank).filter(r => r.kind === 'guard' && r.day === undefined).map(r => r.week).sort();
   assert.deepEqual(weekRows, ['2026-W46', '2026-W48']);
 });
@@ -95,4 +95,21 @@ test('history with no week row to migrate reads no raw', async () => {
   const bank = bankWith([guard('2026-W46', 'claude-code', 9)]), called = /** @type {string[]} */ ([]);
   const res = await migrateGrain({ bank, now: NOW, history: readHistory(bank), collectors: collectorsOf(FRESH, called) });
   assert.deepEqual([res.replaced, res.kept, called], [{}, [], []]);
+});
+
+test('a resumed session whose raw row lands in a week that stays as week rows keeps its own week too, so no week holds two shapes', async () => {
+  const stored = [
+    sessionCost('stay', { week: '2026-W47', cost: 1 }),
+    sessionCost('lost', { week: '2026-W47', cost: 1 }),
+    sessionCost('resumed', { week: '2026-W46', cost: 2 }),
+  ];
+  const bank = bankWith(stored);
+  const raw = [
+    sessionCost('stay', { week: '2026-W47', day: '2026-11-18', cost: 1 }),
+    sessionCost('resumed', { week: '2026-W47', day: '2026-11-19', cost: 3 }),
+  ];
+  const res = await migrateGrain({ bank, now: NOW, history: readHistory(bank), collectors: collectorsOf({ 'session-cost': raw }) });
+  assert.deepEqual(res.replaced, {});
+  assert.deepEqual(res.kept.map(k => [k.week, k.why]).sort(), [['2026-W46', 'a resumed session would land in 2026-W47, which stays as week rows'], ['2026-W47', 'raw lacks 1 of its rows']]);
+  assert.ok(readHistory(bank).every(r => r.day === undefined));
 });

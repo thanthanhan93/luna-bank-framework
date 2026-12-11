@@ -187,7 +187,8 @@ export function replaceRows(bank, drop, add, now = new Date(), ops = {}) {
     out.push(r);
   }
   if (!dropped && !out.length) return out;
-  writeAtomic(file, [...kept, ...out.map(r => JSON.stringify(r))].join('\n') + '\n', ops);
+  const lines = [...kept, ...out.map(r => JSON.stringify(r))];
+  writeAtomic(file, lines.length ? lines.join('\n') + '\n' : '', ops);
   return out;
 }
 

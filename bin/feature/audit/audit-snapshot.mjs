@@ -46,7 +46,7 @@ export async function snapshot(bank = BANK, now = Date.now()) {
     const { collectRows } = await import('./collect-run.mjs');
     const collected = await collectRows({ bank, now, history });
     const written = appendRows(bank, collected.rows, new Date(now));
-    written.push(...appendRows(bank, [{ kind: 'snapshot', ...(collected.failed.length && { partial: true }) }], new Date(now)));
+    written.push(...appendRows(bank, [{ kind: 'snapshot', ...((grain.failed.length || collected.failed.length) && { partial: true }) }], new Date(now)));
     /** @type {Record<string, number>} */
     const counts = {};
     for (const r of written) counts[r.kind] = (counts[r.kind] || 0) + 1;
@@ -79,7 +79,7 @@ export async function auditMain([sub, ...args], { bank = BANK, spawnFn = spawn }
     const total = readHistory(bank).length;
     for (const f of /** @type {string[]} */ (r.failed)) console.error(`bank: audit snapshot: measure skipped: ${f}`);
     for (const [kind, g] of Object.entries(/** @type {Record<string, { weeks: number, removed: number, added: number }>} */ (r.regrained))) console.log(`audit snapshot: regrained ${kind}: ${g.weeks} weeks, ${g.removed} week rows -> ${g.added} day rows`);
-    for (const k of /** @type {Array<{ kind: string, week: string, missing: number }>} */ (r.kept)) console.error(`bank: audit snapshot: ${k.kind} ${k.week} kept as week rows: raw lacks ${k.missing} of its rows`);
+    for (const k of /** @type {Array<{ kind: string, week: string, why: string }>} */ (r.kept)) console.error(`bank: audit snapshot: ${k.kind} ${k.week} kept as week rows: ${k.why}`);
     console.log(`audit snapshot: ${Object.entries(/** @type {Record<string, number>} */ (r.counts)).map(([k, n]) => `${k} ${n}`).join(', ') || 'no new rows'} -> ${HISTORY_REL} (${total} rows)`);
     return 0;
   } catch (e) { const err = /** @type {Error} */ (e); console.error(`bank: audit snapshot: ${err.message}`); return 1; }

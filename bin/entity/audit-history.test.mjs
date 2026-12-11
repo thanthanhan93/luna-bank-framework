@@ -296,3 +296,11 @@ test('readHistory with check rejects a week row of a gated kind outside the week
   assert.equal(readHistory(b).length, 1);
   assert.throws(() => readHistory(b, { check: true }), /session-cost: week row in 2026-W45/);
 });
+
+test('replaceRows that drops every row leaves an empty file, not a lone newline', () => {
+  const b = tmp(), file = join(b, HISTORY_REL);
+  appendRows(b, [{ ...SC, day: '2026-11-10' }], NOW);
+  const [old] = readHistory(b);
+  assert.deepEqual(replaceRows(b, new Set([`session-cost\n${old.key}`]), [], NOW), []);
+  assert.equal(readFileSync(file, 'utf8'), '');
+});
