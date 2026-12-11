@@ -584,19 +584,22 @@ export function planParentColors(proj, target = null, bank = BANK) {
   for (const id of parents) {
     const parent = byId.get(id);
     if (!parent) { errors.push(`parent ${id} not found in ${proj}`); continue; }
-    if (parent.color) continue;
-    const color = active.has(id) ? COLORS.find(c => !used.has(c)) : COLORS[0];
+    const uncolored = records.filter(r => r.id === id && !r.color);
+    if (!uncolored.length) continue;
+    const color = parent.color || (active.has(id) ? COLORS.find(c => !used.has(c)) : COLORS[0]);
     if (!color) { errors.push(`parent color palette exhausted in ${proj}`); break; }
-    assignments.push({ id, file: parent.file, color });
+    for (const record of uncolored) assignments.push({ id, file: record.file, color });
     if (active.has(id)) used.add(color);
   }
   return { assignments, errors };
 }
-/** Writes planned colors; a parent colored since planning keeps its color. @param {string} proj @param {{ id: string, file: string, color: string }[]} assignments @param {string} [bank] */
+/** Writes planned colors; a parent colored since planning keeps its color, one closed since planning gets it on its done record. @param {string} proj @param {{ id: string, file: string, color: string }[]} assignments @param {string} [bank] */
 export function writeParentColors(proj, assignments, bank = BANK) {
   for (const assignment of assignments) withItemLock(proj, assignment.id, () => {
-    const raw = readFileSync(assignment.file, 'utf8');
-    if (!colorOf(parse(raw).fm)) writeAtomic(assignment.file, setFm(raw, { color: assignment.color }));
+    const file = existsSync(assignment.file) ? assignment.file : resolveItemFile(proj, assignment.id, bank)?.file;
+    if (!file) return;
+    const raw = readFileSync(file, 'utf8');
+    if (!colorOf(parse(raw).fm)) writeAtomic(file, setFm(raw, { color: assignment.color }));
   }, { bank });
 }
 /** @param {string} proj @param {string | null} [target] @param {string} [bank] */

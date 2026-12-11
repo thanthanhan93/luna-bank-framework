@@ -134,6 +134,42 @@ test('migration stopped by a later project error writes nothing in earlier proje
   assert.deepEqual(snapshot(join(bank, 'work')), before);
 });
 
+test('migration colors every open and done record of a repeated parent id, keeps existing colors, and reruns as a no-op', async () => {
+  const repo = mkrepo('blmigrepeat'), bank = tmp('migration-repeat-'), proj = 'blmigrepeat';
+  const file = (/** @type {string} */ rel) => join(bank, 'work', proj, 'backlog', rel);
+  const colorIn = (/** @type {string} */ rel) => readFileSync(file(rel), 'utf8').match(/^color: (\S+)$/m)?.[1];
+  put(bank, `work/${proj}/backlog/reused.md`, '# Reused open\n');
+  put(bank, `work/${proj}/backlog/done/reused-2026-01-01.md`, '# Reused done\n');
+  put(bank, `work/${proj}/backlog/done/reused-2025-06-01.md`, '---\ncolor: violet\n---\n# Reused older\n');
+  put(bank, `work/${proj}/backlog/reused-child.md`, '# Child\nParent: reused\n');
+  put(bank, `work/${proj}/backlog/kept.md`, '---\ncolor: rose\n---\n# Kept open\n');
+  put(bank, `work/${proj}/backlog/done/kept-2026-02-02.md`, '# Kept done\n');
+  put(bank, `work/${proj}/backlog/done/kept-child-2026-02-02.md`, '# Child\nParent: kept\n');
+  const first = migrate(repo, bank);
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(colorIn('reused.md') || '', /^[a-z]+$/);
+  assert.equal(colorIn('done/reused-2026-01-01.md'), colorIn('reused.md'));
+  assert.equal(colorIn('done/reused-2025-06-01.md'), 'violet');
+  assert.equal(colorIn('kept.md'), 'rose');
+  assert.equal(colorIn('done/kept-2026-02-02.md'), 'rose');
+  const before = snapshot(join(bank, 'work'));
+  const rerun = migrate(repo, bank);
+  assert.equal(rerun.status, 0, rerun.stderr);
+  assert.equal(rerun.stdout, '');
+  assert.deepEqual(snapshot(join(bank, 'work')), before);
+});
+
+test('a parent closed between color planning and writing gets its color on the done record', () => {
+  const bank = SHARED_BANK, proj = 'blcloserace';
+  put(bank, `work/${proj}/backlog/parent.md`, '# Parent\n');
+  put(bank, `work/${proj}/backlog/child.md`, '# Child\nParent: parent\n');
+  const { assignments, errors } = backlogEntity.planParentColors(proj, null, bank);
+  assert.deepEqual(errors, []);
+  assert.equal(backlogEntity.closeItem(proj, 'parent', { date: '2026-03-03', evidence: 'test', force: true }).ok, true);
+  backlogEntity.writeParentColors(proj, assignments, bank);
+  assert.match(readFileSync(join(bank, 'work', proj, 'backlog/done/parent-2026-03-03.md'), 'utf8'), /^color: [a-z]+$/m);
+});
+
 test('migration lets closed groups share a color', async () => {
   const repo = mkrepo('blmigclosed'), bank = tmp('migration-closed-'), proj = 'blmigclosed';
   for (const id of ['one', 'two']) {
