@@ -22,6 +22,7 @@ process.env.GIT_AUTHOR_EMAIL ??= 't@t';
 process.env.GIT_COMMITTER_NAME ??= 't';
 process.env.GIT_COMMITTER_EMAIL ??= 't@t';
 delete process.env.BANK_CTX_WARN_TOKENS;
+delete process.env.CLAUDE_CONFIG_DIR;
 delete process.env.ORCA_TERMINAL_HANDLE;
 delete process.env.ORCA_AGENT_LAUNCH;
 const made = [];
