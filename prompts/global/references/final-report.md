@@ -5,7 +5,7 @@ Read before the final report of a multi-step task.
 ## When
 
 - Give the final report only when no task is open and no subagent runs.
-- Move deferred work to TODOs, or to a backlog item when the project has a bank backlog.
+- Move deferred work to Open items, or to a backlog item when the project has a bank backlog.
 
 ## Content
 
