@@ -91,3 +91,9 @@ test('comparePeriods within one kind equals string order, and expandRange stays 
   assert.deepEqual(expandRange('2026-W49', '2026-12'), []);
   assert.deepEqual(expandRange('2026-12-02', '2026-12-01'), []);
 });
+
+test('expandRange stops at 520 periods so a stray year cannot flood a chart', () => {
+  assert.equal(expandRange('1970-W02', '2026-W50').length, 520);
+  assert.equal(expandRange('2020-01-01', '2026-12-31').length, 520);
+  assert.equal(expandRange('2026-W01', '2026-W53').length, 53);
+});

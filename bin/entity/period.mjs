@@ -3,6 +3,7 @@ export const DAY_RE = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
 export const ISO_WEEK_RE = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
 export const MONTH_RE = /^\d{4}-(?:0[1-9]|1[0-2])$/;
 const DAY_MS = 864e5;
+const MAX_RANGE = 520;
 /** @param {number} ms */
 const isoDow = ms => new Date(ms).getUTCDay() || 7;
 
@@ -65,9 +66,9 @@ export function shiftPeriod(p, n) {
 
 /** @param {string} from @param {string} to */
 export function expandRange(from, to) {
-  if (!periodBounds(from) || !periodBounds(to) || periodKind(from) !== periodKind(to) || from > to) return [];
+  if (!periodBounds(from) || !periodBounds(to) || periodKind(from) !== periodKind(to) || comparePeriods(from, to) > 0) return [];
   const out = [];
-  for (let p = /** @type {string | null} */ (from); p && p <= to; p = shiftPeriod(p, 1)) out.push(p);
+  for (let p = /** @type {string | null} */ (from); p && out.length < MAX_RANGE && comparePeriods(p, to) <= 0; p = shiftPeriod(p, 1)) out.push(p);
   return out;
 }
 
