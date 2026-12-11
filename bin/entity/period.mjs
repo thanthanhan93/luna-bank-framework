@@ -54,6 +54,9 @@ export function periodBounds(p) {
   return null;
 }
 
+/** @param {unknown} p */
+export const periodStartMs = p => periodBounds(p)?.startMs ?? NaN;
+
 /** @param {string} p @param {number} n */
 export function shiftPeriod(p, n) {
   const bounds = periodBounds(p), kind = periodKind(p);

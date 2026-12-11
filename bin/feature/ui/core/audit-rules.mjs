@@ -1,6 +1,6 @@
 // Audit rules data shaping: aggregates reviewer-findings-by-kind measure rows into periods, CLIs, and KPIs. Used by: bin/feature/ui/views/audit-rules.mjs.
 import { CLIS, FKINDS } from './charts.mjs';
-import { isoWeek, dayOf, monthOf, periodKind, monthOfWeek, weekOfDay, expandRange, comparePeriods } from '../../../entity/period.mjs';
+import { isoWeek, dayOf, monthOf, monthOfDay, periodKind, monthOfWeek, weekOfDay, expandRange, comparePeriods } from '../../../entity/period.mjs';
 
 const MEASURE_PREFIX = 'reviewer-findings-by-kind.';
 const CLI_PREFIX = 'reviewer-findings-by-kind.cli.';
@@ -115,7 +115,7 @@ export function shapeFindingsByKind(results, opts = {}) {
       if (dMap) for (const [p, e] of dMap) merged.set(p, e);
     } else if (useMonth) {
       if (wMap) mergeRollup(wMap, monthOfWeek, merged);
-      if (dMap) mergeRollup(dMap, (p) => monthOf(Date.parse(`${p}T00:00:00Z`)), merged);
+      if (dMap) mergeRollup(dMap, monthOfDay, merged);
     } else {
       if (wMap) for (const [p, e] of wMap) merged.set(p, e);
       if (dMap) mergeRollup(dMap, weekOfDay, merged);

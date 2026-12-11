@@ -1,6 +1,6 @@
 // Windows (proposal "Windows"): a window decides the result key. `cut(window, rowsByKind, now)` returns [{period, rowsByKind}] oldest first; compute runs once per entry.
 import { DAY_MS } from '../../infra/config.mjs';
-import { monthOfWeek } from '../../entity/period.mjs';
+import { dayOf, monthOfWeek } from '../../entity/period.mjs';
 
 
 /** @typedef {Record<string, unknown>} AuditRow */
@@ -28,7 +28,7 @@ const rowDay = r => {
   if (typeof r.day === 'string' && r.day) return r.day;
   if (r.at == null) return null;
   const ms = typeof r.at === 'number' ? r.at : Date.parse(/** @type {string} */ (r.at));
-  return Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : null;
+  return Number.isFinite(ms) ? dayOf(ms) : null;
 };
 
 /**

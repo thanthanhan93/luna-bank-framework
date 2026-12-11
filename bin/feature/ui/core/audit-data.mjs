@@ -1,5 +1,5 @@
 // Audit data shaping: period aggregation, series extraction, KPIs, grading, and missing-data detection. Used by: bin/feature/ui/core/audit-catalog.mjs, bin/feature/ui/views/audit-overview.mjs, bin/feature/ui/views/audit-tasks.mjs.
-import { isoWeek, periodKind, dayOf, monthOf, weekOfDay, monthOfWeek, expandRange, comparePeriods, splitPeriodId } from '../../../entity/period.mjs';
+import { isoWeek, periodKind, dayOf, monthOf, monthOfDay, weekOfDay, monthOfWeek, expandRange, comparePeriods, splitPeriodId } from '../../../entity/period.mjs';
 
 /**
  * @typedef {{ id?: string, period?: string | null, value?: number | null, n?: number, num?: number, den?: number, samples?: number[], unit?: string, missing?: string[], error?: string }} MeasureRow
@@ -296,7 +296,7 @@ export function shapeDayRows(dayRows, opts = {}) {
   if (per === 'month') {
     const byMonth = weekRows.length ? rollupToBuckets(weekRows, monthOfWeek, agg) : /** @type {Map<string, { val: number | null, n: number | null }>} */ (new Map());
     for (const r of monthRows) byMonth.set(r.period, { val: r.value, n: r.n });
-    for (const [m, sample] of rollupToBuckets(dayRows, (p) => p.slice(0, 7), agg)) byMonth.set(m, sample);
+    for (const [m, sample] of rollupToBuckets(dayRows, monthOfDay, agg)) byMonth.set(m, sample);
     return buildShapedSeries(byMonth, nowMonth, 'month', meta);
   }
   const byWeek = /** @type {Map<string, { val: number | null, n: number | null }>} */ (new Map());

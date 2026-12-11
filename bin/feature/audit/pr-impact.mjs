@@ -5,7 +5,7 @@ import { prView, mergedPrs } from '../../infra/gh.mjs';
 import { readHistory } from '../../entity/audit-history.mjs';
 import { readActions } from '../../entity/action-ledger.mjs';
 import { readProjectItems } from '../../entity/backlog.mjs';
-import { isoWeek, dayOf, monthOf, periodKind as kindOf, periodBounds, comparePeriods, splitPeriodId } from '../../entity/period.mjs';
+import { isoWeek, dayOf, monthOf, periodKind as kindOf, periodBounds, periodStartMs, comparePeriods, splitPeriodId } from '../../entity/period.mjs';
 
 const CODE_PREFIXES = ['bin/', 'adapters/', 'hooks/', 'tools/'];
 
@@ -63,9 +63,6 @@ const periodForDate = (isoDate, kind) => (kind === 'day' ? dayOf(Date.parse(isoD
 
 /** @param {string} period @param {string} mergedAt */
 const mergePeriodFor = (period, mergedAt) => periodForDate(mergedAt, kindOf(period) === 'day' ? 'day' : kindOf(period) === 'month' ? 'month' : 'week');
-
-/** @param {string} period */
-const periodStartMs = period => periodBounds(period)?.startMs ?? NaN;
 
 /** @typedef {{ id: string, period: string, value: number | null, n: number, unit: string, error?: string }} DatedRow */
 

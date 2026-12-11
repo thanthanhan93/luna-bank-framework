@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { comparePeriods, expandRange, isoWeek, lastEndedWeek, monthOfDay, monthOfWeek, periodBounds, periodKind, shiftPeriod, splitPeriodId, weekOfDay } from './period.mjs';
+import { comparePeriods, expandRange, isoWeek, lastEndedWeek, monthOfDay, monthOfWeek, periodBounds, periodKind, periodStartMs, shiftPeriod, splitPeriodId, weekOfDay } from './period.mjs';
 
 test('period kinds, bounds, and invalid keys', () => {
   assert.equal(periodKind('2026-W49'), 'week');
@@ -96,4 +96,20 @@ test('expandRange stops at 520 periods so a stray year cannot flood a chart', ()
   assert.equal(expandRange('1970-W02', '2026-W50').length, 520);
   assert.equal(expandRange('2020-01-01', '2026-12-31').length, 520);
   assert.equal(expandRange('2026-W01', '2026-W53').length, 53);
+});
+
+test('splitPeriodId returns the first real period part and its tail, and null when there is none', () => {
+  assert.deepEqual(splitPeriodId('cost.2026-12-01'), { base: 'cost', period: '2026-12-01', kind: 'day', rest: '' });
+  assert.deepEqual(splitPeriodId('cost.2026-W49'), { base: 'cost', period: '2026-W49', kind: 'week', rest: '' });
+  assert.deepEqual(splitPeriodId('a.b.2026-12.x.y'), { base: 'a.b', period: '2026-12', kind: 'month', rest: 'x.y' });
+  assert.equal(splitPeriodId('cost.2026-02-30'), null);
+  assert.equal(splitPeriodId('cost.claude-code'), null);
+  assert.equal(splitPeriodId('2026-12'), null);
+});
+
+test('periodStartMs is the start of the period and NaN for anything else', () => {
+  assert.equal(periodStartMs('2026-W49'), Date.UTC(2026, 10, 30));
+  assert.equal(periodStartMs('2026-12'), Date.UTC(2026, 11, 1));
+  assert.ok(Number.isNaN(periodStartMs('all')));
+  assert.ok(Number.isNaN(periodStartMs('2025-W53')));
 });

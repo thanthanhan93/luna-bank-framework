@@ -504,3 +504,12 @@ test('curate shaping helpers prefer newer day rows over stale week rows in mixed
     { layer: 'note', keptShare: 0.75, declinedShare: 0.25, topReasons: [] },
   ]);
 });
+
+test('parseRowPeriod reads a day or month tail, ignores a week tail, and rejects keys that are no real date', () => {
+  assert.deepEqual(parseRowPeriod({ id: 'cost.2026-12-01' }), { baseId: 'cost', period: '2026-12-01', kind: 'day' });
+  assert.deepEqual(parseRowPeriod({ id: 'cost.2026-12.claude-code' }), { baseId: 'cost.claude-code', period: '2026-12', kind: 'month' });
+  assert.equal(parseRowPeriod({ id: 'cost.2026-W49' }).kind, 'non-period');
+  assert.equal(parseRowPeriod({ id: 'cost.2026-12-01.claude-code' }).kind, 'non-period');
+  assert.equal(parseRowPeriod({ id: 'cost.2026-02-30' }).kind, 'non-period');
+  assert.equal(parseRowPeriod({ id: 'cost', period: '2025-W53' }).kind, 'non-period');
+});
