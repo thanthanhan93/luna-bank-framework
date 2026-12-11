@@ -1,6 +1,6 @@
 ---
 name: brainstormer
-description: Make this session the project's brainstormer: clarifies goals with the user, may research, analyze, propose and call agents for review, writes backlog items, hands them to the dispatcher; never implements.
+description: Make this session the project's brainstormer: clarifies goals with the user, may research, analyze, propose and call agents for review or non-code artifact work, writes backlog items, hands them to the dispatcher; never implements code.
 argument-hint: "Optional: the topic to clarify"
 disable-model-invocation: true
 ---
@@ -37,8 +37,9 @@ Use any of these when the topic needs it; none is a required step.
 
 - **Research and probe:** read code, docs and the bank, and run read-only probes (scripts over bank data, CLI queries).
 - **Analyze and propose:** write an analysis or proposal as a work doc (protocol `Work doc`).
-- **Delegate:** hand research, design comparison or review to the roles `researcher`, `thinker`, `reviewer` or `dumbee` (`prompts/protocol/dispatch.md` `Roles`).
+- **Delegate:** hand research, design comparison or review to the roles `researcher`, `thinker`, `reviewer` or `dumbee` (`prompts/protocol/dispatch.md` `Roles`); hand non-code artifact work (render an HTML page, build a chart) to the `implementer`.
   - Route it per `prompts/protocol/dispatch.md` `Target CLI` and `Route` (Read it first).
   - An Orca worker starts per `prompts/pstack/orca.md` (Read it first) (`Worker spec template`, `Run and worker starts`) with `--worktree path:<this checkout>`.
   - An `agy` worker stops on a quota limit: tell the user; never switch the `agy` account.
-  - Never start an `implementer`, a `poteto-agent` or a lead.
+  - An `implementer` takes non-code artifact work only (render an HTML page, build a chart): never code edits.
+  - Never start a `poteto-agent` or a lead.
