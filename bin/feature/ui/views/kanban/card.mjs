@@ -5,6 +5,7 @@ import { sc, itemIdOf, isBacklogItem, rowName } from '../../core/files.mjs';
 import { ui } from '../../core/state.mjs';
 import { kb } from '../../core/kanban-state.mjs';
 import { formatDoneFinish } from '../../core/kanban.mjs';
+import { normalizeTag } from '../../core/kanban-lanes.mjs';
 import { openDrawer } from './drawer.mjs';
 import { popEl, workerBoxEl } from './worker-box.mjs';
 
@@ -14,8 +15,10 @@ import { popEl, workerBoxEl } from './worker-box.mjs';
  * @typedef {{
  *   kanbanView?: () => void,
  *   saveKanbanState?: () => void,
- *   getKanbanState?: () => { group?: string, parent?: string },
+ *   getKanbanState?: () => { parent?: string },
+ *   load?: () => Promise<void>,
  * }} CardCallbacks
+ * @typedef {{ hue?: number | null, showParent?: boolean }} CardOptions
  */
 
 /** @type {CardCallbacks} */
@@ -30,9 +33,62 @@ export function init(callbacks) {
 
 /**
  * @param {UiFile} f
+ * @param {'add' | 'rm'} action
+ * @param {string} tag
+ * @returns {Promise<void>}
+ */
+async function postTag(f, action, tag) {
+  const res = await ui.api('/api/backlog-tag?p=' + encodeURIComponent(f.p) + '&action=' + action + '&tag=' + encodeURIComponent(tag), 'POST');
+  if (!res.ok) { alert('tag failed: ' + await res.text()); return; }
+  const tags = f.tags ?? [];
+  f.tags = action === 'add' ? [...tags, tag] : tags.filter((t) => t !== tag);
+  if (location.hash === '#kanban') cb.kanbanView?.();
+  cb.load?.()?.then(() => { if (location.hash === '#kanban') cb.kanbanView?.(); });
+}
+
+/**
+ * @param {UiFile} f
  * @returns {HTMLElement}
  */
-export function kanbanCard(f) {
+function tagRowEl(f) {
+  const row = el('div', null, 'kc-tags');
+  for (const t of f.tags ?? []) {
+    const tag = el('span', null, 'kc-tag');
+    const x = /** @type {HTMLButtonElement} */ (el('button', '\u00d7', 'kc-tag-x'));
+    x.type = 'button'; x.title = `Remove tag ${t}`; x.setAttribute('aria-label', `Remove tag ${t}`);
+    x.onclick = (ev) => { ev.stopPropagation(); postTag(f, 'rm', t); };
+    tag.append(`#${t}`, x);
+    row.append(tag);
+  }
+  const add = /** @type {HTMLButtonElement} */ (el('button', '+ tag', 'kc-tag-add'));
+  add.type = 'button'; add.title = 'Add a tag';
+  const input = /** @type {HTMLInputElement} */ (el('input', null, 'kc-tag-input'));
+  input.type = 'text'; input.placeholder = 'tag'; input.setAttribute('aria-label', 'New tag');
+  /** @param {boolean} editing */
+  const edit = (editing) => {
+    if (editing) { add.classList.add('off'); input.classList.add('on'); input.focus(); return; }
+    add.classList.remove('off'); input.classList.remove('on'); input.value = '';
+  };
+  add.onclick = (ev) => { ev.stopPropagation(); edit(true); };
+  input.onclick = (ev) => ev.stopPropagation();
+  input.onkeydown = (ev) => {
+    ev.stopPropagation();
+    if (ev.key === 'Escape') { edit(false); return; }
+    if (ev.key !== 'Enter') return;
+    const tag = normalizeTag(input.value);
+    edit(false);
+    if (tag && !(f.tags ?? []).includes(tag)) postTag(f, 'add', tag);
+  };
+  row.append(add, input);
+  return row;
+}
+
+/**
+ * @param {UiFile} f
+ * @param {CardOptions} [opts]
+ * @returns {HTMLElement}
+ */
+export function kanbanCard(f, opts = {}) {
   const st = itemStateOf(f);
   const id = itemIdOf(f), proj = sc(f);
   const kids = ui.S.files.filter((x) => isBacklogItem(x) && sc(x) === proj && x.parent === id);
@@ -40,10 +96,12 @@ export function kanbanCard(f) {
   const isParent = totalKids > 0;
   let cls = 'kcard';
   if (isParent) cls += ' kcard-parent';
+  if (opts.hue != null) cls += ' hued';
   if (st === 'blocked') cls += ' kcard-blocked';
   if (st === 'done') cls += ' kcard-done';
   if (kb.drawerPath === f.p) cls += ' active';
   const card = el('div', null, cls);
+  if (opts.hue != null) card.style.cssText = `--h:${opts.hue}`;
   card.title = f.p; card.tabIndex = 0; card.setAttribute('role', 'button');
   card.onclick = () => openDrawer(f.p);
   if (st !== 'done') {
@@ -81,7 +139,7 @@ export function kanbanCard(f) {
   } else if (f.key) {
     topLeft.append(el('span', f.key, 'card-key'));
   }
-  if (cb.getKanbanState?.()?.group !== 'parent' && f.parent) {
+  if (opts.showParent && f.parent) {
     topLeft.append(el('div', '\u21b3 ' + f.parent, 'par'));
   }
 
@@ -149,7 +207,7 @@ export function kanbanCard(f) {
   if (st !== 'done' && f.assignee) footRow.append(chip('@' + f.assignee, 'chip-assignee'));
   if (st !== 'done' && f.idleTier) footRow.append(chip(`idle ${f.idle}d`, 'chip-idle-' + f.idleTier));
   if (footRow.children.length) foot.append(footRow);
-  foot.append(el('div', proj, 'd-scope-line'));
+  foot.append(tagRowEl(f), el('div', proj, 'd-scope-line'));
 
   card.append(body, foot);
   if (st !== 'done' && f.workers?.leads?.length) {

@@ -314,9 +314,11 @@ export const kanbanStorageKey = (bank) => 'bank-ui-kanban:' + bank;
  */
 export const defaultKanbanState = () => ({
   cols: {},
-  group: 'parent',
+  view: 'swimlane',
+  swimBy: 'parent',
+  collapsed: {},
   parent: '',
-  stale: false,
+  tags: [],
   sidebarOpen: false,
   sidebarTab: 'questions',
 });
@@ -351,9 +353,13 @@ export function parseKanbanState(raw) {
         if (typeof cols[st] === 'boolean') state.cols[st] = /** @type {boolean} */ (cols[st]);
       }
     }
-    if (obj.group === 'none' || obj.group === 'parent') state.group = obj.group;
+    if (obj.view === 'columns' || obj.view === 'swimlane') state.view = obj.view;
+    if (obj.swimBy === 'tag' || obj.swimBy === 'parent') state.swimBy = obj.swimBy;
+    if (obj.collapsed && typeof obj.collapsed === 'object') {
+      for (const [id, v] of Object.entries(/** @type {Record<string, unknown>} */ (obj.collapsed))) if (typeof v === 'boolean') state.collapsed[id] = v;
+    }
     if (typeof obj.parent === 'string') state.parent = obj.parent;
-    if (typeof obj.stale === 'boolean') state.stale = obj.stale;
+    if (Array.isArray(obj.tags)) state.tags = obj.tags.filter((/** @type {unknown} */ t) => typeof t === 'string');
     if (typeof obj.sidebarOpen === 'boolean') state.sidebarOpen = obj.sidebarOpen;
     if (obj.sidebarTab === 'questions' || obj.sidebarTab === 'quota') state.sidebarTab = obj.sidebarTab;
   }

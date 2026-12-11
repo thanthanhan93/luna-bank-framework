@@ -24,6 +24,8 @@
  *   title?: string,
  *   key?: string,
  *   parent?: string,
+ *   color?: string,
+ *   tags?: string[],
  *   doneDate?: string,
  *   idleTier?: string,
  *   idle?: number,
