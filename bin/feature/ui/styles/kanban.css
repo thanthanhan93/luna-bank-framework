@@ -392,7 +392,7 @@ details.notes-box summary:hover { color: var(--text); background: var(--hover); 
 .kb-chips button.kb-pchip.hued { color: var(--text); border-color: hsl(var(--h) 80% 62%); background: hsl(var(--h) 45% 30% / .2); }
 .kb-chips button.kb-pchip.hued.on { background: hsl(var(--h) 55% 32%); }
 .kb-bulk { margin-left: auto; display: flex; gap: 6px; }
-.lanes { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(7, minmax(200px, 1fr)); align-content: start; }
+.lanes { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(7, minmax(200px, 1fr)); align-content: start; grid-auto-rows: max-content; }
 .lhead-cell { position: sticky; top: 0; z-index: 2; background: var(--bg); font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); padding: 4px 6px; border-bottom: 1px solid var(--border); }
 .swim { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 6px 8px; margin-top: 8px; border-radius: var(--radius-md); cursor: pointer; user-select: none; background: var(--bg-subtle); }
 .swim:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
