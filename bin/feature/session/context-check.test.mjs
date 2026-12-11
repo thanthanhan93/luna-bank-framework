@@ -276,3 +276,65 @@ test('context-check: reviewer bot skips turn nudge without handle; dispatcher bo
     rmSync(join(tmpdir(), `bank-turns-${sidDisp}`), { force: true });
   }
 });
+
+/** @param {number} tok */
+const usage = tok => JSON.stringify({ type: 'assistant', isSidechain: false, message: { usage: { input_tokens: 10, cache_read_input_tokens: tok - 10, cache_creation_input_tokens: 0 } } });
+
+/** @param {string[]} roles */
+function sessionsFor(roles) {
+  const bank = tmp(), repo = mkrepo('cc-lead'), d = tmp(), f = join(d, 't.jsonl');
+  for (const role of roles) assert.equal(spawnBank(['role-register', '--terminal', `term_${role}`, '--role', role], { env: { ...process.env, MEMORY_BANK: bank }, cwd: repo }).status, 0);
+  /** @param {string} role @param {Record<string, unknown>} h @param {number} tok @param {Record<string, string>} [env] */
+  const run = (role, h, tok, env = {}) => {
+    writeFileSync(f, usage(tok) + '\n');
+    return spawnBank(['context-check'], { input: JSON.stringify({ transcript_path: f, cwd: repo, ...h }), env: { ...process.env, MEMORY_BANK: bank, ORCA_TERMINAL_HANDLE: `term_${role}`, ...env } });
+  };
+  return run;
+}
+
+test('context-check: a lead past 185k gets the handoff warning on UserPromptSubmit even when BANK_CTX_WARN_TOKENS disables the main warning', () => {
+  const run = sessionsFor(['lead']);
+  const sid = `lead-ups${process.pid}`, h = { hook_event_name: 'UserPromptSubmit', session_id: sid };
+  assert.equal(run('lead', h, 150000).stdout, '');
+  const r = run('lead', h, 190000, { BANK_CTX_WARN_TOKENS: '1000000000' });
+  assert.equal(r.status, 0);
+  const msg = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+  assert.match(msg, /Context 190k tokens/);
+  assert.match(msg, /Handoff at context limit/);
+  assert.doesNotMatch(msg, /\/handoff and \/clear/, 'no user to run /clear');
+  assert.match(JSON.parse(run('lead', h, 5000, { BANK_CTX_LEAD_HANDOFF_TOKENS: '1000' }).stdout).hookSpecificOutput.additionalContext, /Context 5k tokens/, 'lead key env override');
+});
+
+test('context-check: a lead past 185k is blocked once on Stop without stop_hook_active, then silent', () => {
+  const run = sessionsFor(['lead']);
+  const sid = `lead-stop${process.pid}`, h = { hook_event_name: 'Stop', session_id: sid };
+  try {
+    assert.equal(run('lead', h, 150000).stdout, '', 'below the lead limit');
+    const r = run('lead', h, 190000);
+    assert.equal(r.status, 0);
+    const reply = JSON.parse(r.stdout);
+    assert.equal(reply.decision, 'block');
+    assert.match(reply.reason, /Handoff at context limit/);
+    assert.equal(run('lead', { ...h, stop_hook_active: true }, 190000).stdout, '', 'the continued turn stops without a second block');
+    assert.equal(run('lead', h, 190000).stdout, '', 'once per session');
+  } finally {
+    rmSync(markerOf(sid), { force: true });
+  }
+});
+
+test('context-check: dispatcher and other main sessions keep the old warning and never see the handoff text', () => {
+  const run = sessionsFor(['dispatcher', 'brainstormer']);
+  for (const role of ['dispatcher', 'brainstormer']) {
+    const sid = `main-${role}${process.pid}`, ups = { hook_event_name: 'UserPromptSubmit', session_id: sid };
+    const msg = JSON.parse(run(role, ups, 190000).stdout).hookSpecificOutput.additionalContext;
+    assert.match(msg, /Context 190k tokens\. Write bank log, then ask user to run \/handoff and \/clear\./);
+    assert.doesNotMatch(msg, /Handoff at context limit/);
+    assert.equal(run(role, ups, 190000, { BANK_CTX_WARN_TOKENS: '1000000000' }).stdout, '', 'the main key still governs a non-lead');
+    assert.equal(run(role, ups, 190000, { BANK_CTX_LEAD_HANDOFF_TOKENS: '1000', BANK_CTX_WARN_TOKENS: '1000000000' }).stdout, '', 'the lead key never reaches a non-lead');
+    assert.equal(run(role, { hook_event_name: 'Stop', session_id: sid }, 190000).stdout, '', 'Stop outside a hook loop stays silent');
+    const loop = JSON.parse(run(role, { hook_event_name: 'Stop', session_id: sid, stop_hook_active: true }, 190000).stdout);
+    assert.equal(loop.hookSpecificOutput.hookEventName, 'Stop');
+    assert.doesNotMatch(loop.hookSpecificOutput.additionalContext, /Handoff at context limit/);
+    rmSync(markerOf(sid), { force: true });
+  }
+});

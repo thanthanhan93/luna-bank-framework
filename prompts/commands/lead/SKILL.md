@@ -14,6 +14,7 @@ Orca tells every worker "Do only this task, yourself: no subagents or helper wor
   1. Run `git fetch`.
   2. Create an exclusive worktree `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>` (the id is `<key>-<title slug>`, `backlog.md` `Id`).
   3. Claim the item with `bank backlog claim <id> --branch <id> --checkout <git-common-dir>`, and work inside `.worktrees/<id>`.
+- When the kickoff names a log whose `Handoff:` section hands this item to you, you take over the item worktree from the lead that wrote it: Read that `Handoff:` first and verify the leftover work (commits, uncommitted edits, unverified points) before any unit; never redo finished work.
 - Read `prompts/protocol/dispatch.md` and name the item worktree per its `Naming`.
 - Before the first unit, route each unit by its `Target CLI`, `Route` and `Model`: this is a multi-CLI run; `Route` decides in-session subagent or Orca worker per unit.
 
@@ -30,6 +31,14 @@ Dispatcher-spawned: report each case below with `ask` and wait for the reply. Us
   - Never switch the `agy` account yourself: the account is shared by every session on the Orca host.
 - A unit blocked after its fix rounds (`prompts/protocol/dispatch.md` `Review`): report it with the finding and its evidence.
 - Never end a turn while a suite still runs in the background.
+
+## Handoff at context limit
+When a hook line says `Context <N>k tokens, past the lead limit`, hand the item to a fresh lead: compaction loses your context.
+- Start no new unit; finish the current one (its worker's `worker_done` read, its diff reviewed and committed).
+- Write the session log per `prompts/protocol/log.md` with a `Handoff:` section: stop position, units done and in flight (each worker's dispatch id), PR and pinned head SHA, next step, unverified points.
+- Run `bank backlog comment <id> "HANDOFF: <log path>"`.
+- Report it with `ask` per `Report to the dispatcher`: context limit reached, the log path; then end your turn: the dispatcher replaces you.
+- Never compact or run `/clear` yourself.
 
 ## Completion
 - **Dispatcher-spawned** (kickoff carries a Task/Dispatch ID): write a session log per `prompts/protocol/log.md` and send `worker_done` with the PR URL, the reviewer verdict, the pinned head SHA and the log path.
