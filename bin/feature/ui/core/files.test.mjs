@@ -51,7 +51,7 @@ test('rowName formats skill and non-skill paths in flat and nested modes', () =>
 });
 
 test('workType classifies logs, stubs, backlog items, and work doc subtypes', () => {
-  for (const t of ['plan', 'draft', 'proposal', 'spec', 'report', 'design', 'eval', 'audit']) {
+  for (const t of ['plan', 'draft', 'proposal', 'spec', 'report', 'design', 'eval', 'audit', 'decision']) {
     assert.equal(workType(`work/p/docs/x/2026-11-22-y-${t}.md`), t, t);
   }
   assert.equal(workType('work/p/docs/x/2026-11-22-y-draft.html'), 'draft');

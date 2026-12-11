@@ -9,7 +9,7 @@ Goal: the owner reads one file and decides fast.
 
 ## File
 
-- Save it as a bank `Work doc` (glossary), one file per topic.
+- Save it as a bank `Work doc` (glossary) of type `decision`, one file per topic.
 - On a later round, edit the same file; never start a new one.
 
 ## Skeleton, in order

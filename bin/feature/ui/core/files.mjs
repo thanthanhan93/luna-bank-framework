@@ -84,7 +84,7 @@ export function workType(p) {
   if (!m) return '';
   if (m[1] === 'log') return /-stub-[^/]*\.md$/.test(p) ? 'stub' : 'log';
   if (m[1] !== 'docs') return m[1];
-  return /-(plan|draft|proposal|spec|report|design|eval|audit)\.[^/]+$/.exec(p)?.[1] || 'doc';
+  return /-(plan|draft|proposal|spec|report|design|eval|audit|decision)\.[^/]+$/.exec(p)?.[1] || 'doc';
 }
 
 /**
