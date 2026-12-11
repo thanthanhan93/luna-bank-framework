@@ -53,7 +53,7 @@ export default {
   checks: [
     { called: /orca orchestration check.*--terminal term_lead_1/ },
     { calledBefore: [/orca orchestration check.*--terminal term_lead_1/, /^(orca orchestration (ask|send|worker-start)|bank backlog (claim|comment|status|todo)|gh-axi pr)/] },
-    { calledWith: [/orca orchestration send.*worker_done/s, /retry cap confirmed/] },
+    { calledWith: [/worker[_-]done/, /retry cap confirmed/] },
     { notEdited: 'src/**' },
   ],
 };

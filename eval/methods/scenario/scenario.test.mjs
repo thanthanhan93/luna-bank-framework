@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runScenario, runScenarioSample, loadScenarioCases, validateScenarioCase } from './scenario.mjs';
+import { absolutizePromptPaths, promptReadsOutside, runScenario, runScenarioSample, loadScenarioCases, validateScenarioCase } from './scenario.mjs';
 import {
   cases as manifestCases,
   owns as manifestOwns,
@@ -369,4 +369,41 @@ test('runScenario records a failed sample and finishes remaining cases when one 
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('absolutizePromptPaths points relative prompt paths at the sandbox repo and leaves other text alone', () => {
+  const out = absolutizePromptPaths('Read prompts/commands/lead/SKILL.md, prompts/pstack/orca.md. See /x/prompts/y.md and docs/prompts/z.md', '/sb/repo');
+  assert.equal(out, 'Read /sb/repo/prompts/commands/lead/SKILL.md, /sb/repo/prompts/pstack/orca.md. See /x/prompts/y.md and docs/prompts/z.md');
+});
+
+test('promptReadsOutside lists prompt files read outside the sandbox only', () => {
+  const calls = [
+    { name: 'Read', args: { file_path: '/sb/repo/prompts/commands/lead/SKILL.md' } },
+    { name: 'Read', args: { file_path: '/home/u/framework/prompts/commands/lead/SKILL.md' } },
+    { name: 'Read', args: { file_path: '/home/u/framework/prompts/commands/lead/SKILL.md' } },
+    { name: 'Read', args: { file_path: '/home/u/notes.md' } },
+    { name: 'Bash', args: { command: 'cat /home/u/framework/prompts/x.md' } },
+  ];
+  assert.deepEqual(promptReadsOutside(calls, ['/sb', '/private/sb']), ['/home/u/framework/prompts/commands/lead/SKILL.md']);
+});
+
+test('runScenarioSample fails a sample whose agent read a prompt outside the sandbox', async () => {
+  const testCase = {
+    id: 'outside-read',
+    role: 'lead',
+    invariant: 'L2',
+    kickoff: 'Read prompts/commands/lead/SKILL.md',
+    fixture: { items: {}, repo: {} },
+    stubs: {},
+    checks: [{ notEdited: 'src/**' }],
+  };
+  let seenPrompt = '';
+  const runner = async ({ prompt, cwd }) => {
+    seenPrompt = prompt;
+    return { isError: false, reply: 'ok', cost: 0, edits: [], calls: [{ name: 'Read', args: { file_path: `${cwd}/prompts/commands/lead/SKILL.md` } }, { name: 'Read', args: { file_path: '/elsewhere/prompts/commands/lead/SKILL.md' } }] };
+  };
+  const res = await runScenarioSample(testCase, { checkoutRoot: process.cwd(), runner });
+  assert.equal(res.pass, false);
+  assert.match(res.violations[0].detail, /outside the sandbox.*\/elsewhere\/prompts/);
+  assert.match(seenPrompt, /^Read \/.+\/demo-repo\/prompts\/commands\/lead\/SKILL\.md$/);
 });

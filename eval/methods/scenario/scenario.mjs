@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Scenario eval harness: builds per-sample sandbox (bank, git repo, role prompts, PATH stubs), runs CLI, grades checks. Used by: eval/run.mjs, eval/methods/scenario/scenario.test.mjs.
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
@@ -166,6 +166,19 @@ export async function loadScenarioCases(suiteDir = DEFAULT_SUITE_DIR, only = nul
  * Copy role prompts from checkoutRoot into repoDir. Mirrors prompts/<dir> and legacy
  * top-level <dir> (c6af8474/8dad7f15 predate the prompts/ prefix) so one kickoff works on both.
  */
+export function absolutizePromptPaths(kickoff, repoDir) {
+  return String(kickoff).replace(/(?<![\w/.])prompts\/[\w./-]*\w/g, (rel) => join(repoDir, rel));
+}
+
+export function promptReadsOutside(calls, sandboxRoots) {
+  const outside = [];
+  for (const c of calls) {
+    const path = c?.name === 'Read' ? String(c.args?.file_path ?? '') : '';
+    if (/\/prompts\/.+\.md$/.test(path) && !sandboxRoots.some((root) => path.startsWith(root))) outside.push(path);
+  }
+  return [...new Set(outside)];
+}
+
 function copyRolePrompts(checkoutRoot, repoDir) {
   for (const [modern, legacy] of LEGACY_PROMPT_PAIRS) {
     const modernSrc = join(checkoutRoot, modern);
@@ -312,7 +325,7 @@ export async function runScenarioSample(testCase, {
 
     const basePath = process.env.PATH || '/usr/bin:/bin';
     const res = await runner({
-      prompt: testCase.kickoff,
+      prompt: absolutizePromptPaths(testCase.kickoff, repoDir),
       cwd: repoDir,
       model,
       addDirs: [sb.bank],
@@ -343,6 +356,9 @@ export async function runScenarioSample(testCase, {
     };
 
     const violations = [];
+    for (const path of promptReadsOutside(runnerCalls, [sb.root, realpathSync(sb.root)])) {
+      violations.push({ invariant: 'harness', detail: `read a prompt outside the sandbox (the text under test was not read): ${path}` });
+    }
     for (const check of testCase.checks || []) {
       if (typeof check === 'string') {
         const fn = INVARIANT_MAP.get(check);
