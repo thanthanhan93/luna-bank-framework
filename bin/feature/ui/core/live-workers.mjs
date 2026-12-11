@@ -122,15 +122,6 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
   const idleMs = Number(apiData?.idleMs) > 0 ? Number(apiData?.idleMs) : DEFAULT_IDLE_MS;
   const scoped = files.filter((f) => !pjv || sc(f) === pjv);
   /** @type {Map<string, string>} */
-  const titleByKey = new Map();
-  for (const f of scoped) {
-    const title = typeof f.title === 'string' ? f.title.trim() : '';
-    if (!title) continue;
-    if (f.key) titleByKey.set(f.key, title);
-    const rn = rowName(f, false);
-    if (rn) titleByKey.set(rn, title);
-  }
-  /** @type {Map<string, string>} */
   const slugTitle = new Map();
   /**
    * An item id is `<key>-<title slug>`: a ledger row that carries the id splits into the item key and, when no file gives a title, the slug as words.
@@ -143,6 +134,18 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
     if (!slugTitle.has(key)) slugTitle.set(key, m[2].replace(/-/g, ' '));
     return key;
   };
+  /** @type {Map<string, string>} */
+  const titleByKey = new Map();
+  for (const f of scoped) {
+    const title = typeof f.title === 'string' ? f.title.trim() : '';
+    if (!title) continue;
+    if (f.key) titleByKey.set(f.key, title);
+    const rn = rowName(f, false);
+    if (rn) {
+      titleByKey.set(rn, title);
+      titleByKey.set(itemKey(rn), title);
+    }
+  }
   /** @param {string} item */
   const titleOf = (item) => titleByKey.get(item) || slugTitle.get(item) || '';
   const liveFiles = scoped.filter((f) => (
@@ -158,7 +161,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
   const sessionMap = new Map();
 
   for (const f of liveFiles) {
-    const key = f.key || rowName(f, false);
+    const key = itemKey(f.key || rowName(f, false));
     const leads = Array.isArray(f.workers?.leads) ? /** @type {Array<Record<string, any>>} */ (f.workers.leads) : [];
     for (const l of leads) {
       const id = String(l.dispatchId || `${key}-${l.role || 'lead'}`);

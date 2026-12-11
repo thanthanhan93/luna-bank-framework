@@ -158,3 +158,24 @@ test('shapeLiveWorkers silent exits carry the item title', () => {
   assert.deepEqual([byId('s-3')?.item, byId('s-3')?.title], ['LBF-9', 'Nine'], 'an item id splits into its key and the file title');
   assert.deepEqual([byId('s-4')?.item, byId('s-4')?.title], ['LBF-77', 'gone item'], 'with no file the slug becomes the title');
 });
+
+test('shapeLiveWorkers puts the lead and the units of a keyless item in one lane with the file title', () => {
+  const now = Date.parse('2026-12-08T14:00:00.000Z');
+  const files = [{
+    p: 'work/demo/backlog/cds-3710-ab-harness.md', dir: 'work/demo/backlog', key: '', title: 'AB harness', state: 'running', status: 'running',
+    workers: { leads: [{ dispatchId: 'lead-k', cli: 'claude', role: 'lead', liveness: 'live', startedAt: '2026-12-08T13:00:00.000Z' }] },
+  }];
+  const apiData = {
+    win: /** @type {const} */ ('today'),
+    now,
+    idleMs: 15 * 60_000,
+    dispatches: [
+      { t: '2026-12-08T13:10:00.000Z', project: 'demo', item: 'cds-3710-ab-harness', key: 'cds-3710-ab-harness', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 'r-k', doneAt: '2026-12-08T13:20:00.000Z' },
+    ],
+  };
+  const out = shapeLiveWorkers({ files, apiData, win: 'today', pjv: '', now });
+  assert.equal(out.ganttLanes.length, 1);
+  assert.equal(out.ganttLanes[0].item, 'CDS-3710');
+  assert.equal(out.ganttLanes[0].itemTitle, 'AB harness');
+  assert.deepEqual([out.ganttLanes[0].lead.length, out.ganttLanes[0].units.length], [1, 1]);
+});

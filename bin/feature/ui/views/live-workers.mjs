@@ -126,7 +126,7 @@ function drawLanes(id, w, lanes, now, { running }) {
         const tip = `${s.id} ${F.tok(s.fill.tokens)} last-call context tokens${s.fill.compactions > 0 ? `, ${compTxt}` : ''}`;
         body += `<text class="tick" x="${colX}" y="${ty}" data-tip="${esc(tip)}">${esc(truncateLabel(`${who} ${F.tok(s.fill.tokens)}${cmp}`, CW, 6.2))}</text>`;
       } else {
-        body += `<text class="tick" x="${colX}" y="${ty}" data-tip="${esc(`${s.id}: no session id recorded yet (unit:done not written)`)}">${esc(truncateLabel(`${who}: no context data`, CW, 6.2))}</text>`;
+        body += `<text class="tick" x="${colX}" y="${ty}" data-tip="${esc(`${s.id}: no context read: no session id recorded yet, or its transcript was not found`)}">${esc(truncateLabel(`${who}: no context data`, CW, 6.2))}</text>`;
       }
     });
     y += laneH;
@@ -216,7 +216,7 @@ function renderLiveWorkers({ state, drawQueue }) {
   /** @type {Array<[string, string]>} */
   const ganttLegendItems = [...GANTT_ROLES.map((r) => /** @type {[string, string]} */ ([r, roleFill(r)])), ['other', 'var(--c-other)']];
   const ganttLegend = legend(ganttLegendItems)
-    + '<div class="mute" style="font-size:11.5px;margin:-2px 0 6px">faded = ended · hatched = idle · right: last-call context of running sessions</div>';
+    + '<div class="mute" style="font-size:11.5px;margin:-2px 0 6px">faded = ended, in a running lane · hatched = idle · right: last-call context of running sessions</div>';
   const ganttPanel = panel({
     id: 'workers-gantt',
     t: 'Sessions on a time axis, by item',
