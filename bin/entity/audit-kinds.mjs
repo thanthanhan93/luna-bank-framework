@@ -46,7 +46,7 @@ export const KIND_TABLE = Object.freeze({
   },
   'curate-end': {
     name: 'curate-end', v: 1, key: /** @param {AuditRow} r */ r => `${r.run}|${r.endedAt}`,
-    fields: { 1: { run: 'string', '?project': 'string|null', state: 'string', '?step': 'string|null', '?class': 'string|null', '?costUsd': 'number|null', '?costUnknown': 'number|null', '?durationMs': 'number|null', '?manual': 'boolean|null', endedAt: 'number' } },
+    fields: { 1: { '?day': 'string', run: 'string', '?project': 'string|null', state: 'string', '?step': 'string|null', '?class': 'string|null', '?costUsd': 'number|null', '?costUnknown': 'number|null', '?durationMs': 'number|null', '?manual': 'boolean|null', endedAt: 'number' } },
   },
   'curate-role': {
     name: 'curate-role', v: 1, key: /** @param {AuditRow} r */ r => `${r.run}|${r.role}|${r.attempt}`,

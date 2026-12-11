@@ -8,6 +8,11 @@ import { curateDuration, sessionsPerRole, sessionsPerRoleWeekly, stockFlow, sumD
 import { cleanupBatches, costPerMergedPr, ledgerMergesPerWeek, mergesCovered, reviewRounds, silentExits, unitMinutes } from './ledger-measures.mjs';
 import { isoWeekOf, median, monthOfIsoWeek, nearestRank, utcDay } from './raw.mjs';
 import { curateDurationsFromRunLog } from './source-checks.mjs';
+import { checks } from './dashboard-recompute.mjs';
+import { ROOT } from '../../bin/infra/roots.mjs';
+import curateRunCollector from '../../bin/feature/audit/collect/curate-run.mjs';
+import { appendRows } from '../../bin/entity/audit-history.mjs';
+import { curateDir } from '../../bin/entity/cache.mjs';
 
 const BASE = Date.now() - 20 * 864e5;
 const at = (/** @type {number} */ offsetMs) => new Date(BASE + offsetMs).toISOString();
@@ -158,4 +163,17 @@ test('sumDaysToWeeks and sessionsPerRoleWeekly expose a root counted on two days
   const summed = sumDaysToWeeks(daily.map(r => ({ id: r.id, period: r.period, value: r.value })));
   assert.equal(summed[0].value, 2);
   assert.equal(sessionsPerRoleWeekly({ bank })[0].value, 1);
+});
+
+test('check 42 verifies every day row of a backfill: runs filed under their end days, a resumed run summed, a day with no duration skipped', async () => {
+  const bank = fixtureBank([]);
+  mkdirSync(curateDir(bank), { recursive: true });
+  const end = (/** @type {string} */ run, /** @type {number} */ days, /** @type {number} */ durationMs) => JSON.stringify({ run, state: 'ready', durationMs, at: BASE - days * 864e5 });
+  writeFileSync(join(curateDir(bank), 'runs.jsonl'), [end('20261001-100000-p', 5, 1000), end('20261002-100000-p', 4, 4000), end('20261002-100000-p', 3, 500), end('20261003-100000-p', 3, 9000)].join('\n') + '\n');
+  mkdirSync(join(curateDir(bank), '20261004-100000-p'), { recursive: true });
+  writeFileSync(join(curateDir(bank), '20261004-100000-p', 'status.json'), JSON.stringify({ state: 'running' }));
+  appendRows(bank, curateRunCollector.collect({ bank, now: BASE }), new Date(BASE));
+  const found = await checks(async () => { throw new Error('no ui'); }).find(c => c.no === '42')?.run({ bank, root: ROOT, now: BASE });
+  assert.equal(found?.verdict, 'verified', JSON.stringify(found));
+  assert.match(found?.figure ?? '', /^2 duration-median days compared/);
 });

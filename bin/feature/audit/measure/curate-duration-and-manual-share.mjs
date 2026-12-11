@@ -1,4 +1,4 @@
-// Measure curate-duration-and-manual-share: weekly median duration and manual share.
+// Measure curate-duration-and-manual-share: median duration and manual share per day a run ended.
 import { latestPer, median, share } from '../measure-kit.mjs';
 
 /** @param {{ 'curate-run': { run: string, durationMs?: number | null, manual?: boolean | null }[] }} rows */

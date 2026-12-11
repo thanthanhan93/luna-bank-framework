@@ -147,12 +147,16 @@ export function readRunEnds(cacheDir) {
   return parseJsonLines(raw, f);
 }
 
+/** The UTC day of a curate run's newest ledger end; null when the ledger holds none. @param {Array<Record<string, any>>} ends */
+export function runEndDay(ends) {
+  const stamps = ends.map(e => e?.at).filter(Number.isFinite);
+  return stamps.length ? dayOf(Math.max(...stamps)) : null;
+}
+
 /** The UTC day a curate run is filed under: the day of its newest ledger end, else the day its id says it started; null when the id carries no date. @param {string} run @param {Array<Record<string, any>>} ends */
 export function runDay(run, ends) {
-  const stamps = ends.map(e => e?.at).filter(Number.isFinite);
-  if (stamps.length) return dayOf(Math.max(...stamps));
   const start = runDate(run);
-  return start ? dayOf(start.getTime()) : null;
+  return runEndDay(ends) ?? (start ? dayOf(start.getTime()) : null);
 }
 
 /** @param {string} cacheDir @param {number} [now] */

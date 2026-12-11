@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "99ff852da66f2d8df36e4a1a08aecad4a72e169b"
+      "revision": "3366cbd6637c95c72fd628c2a7cee32d1d2ec781"
     },
     "legend": {
       "entries": {
@@ -609,7 +609,7 @@
       "id": "bin_feature_audit_curate_run_day_migrate_mjs",
       "type": "backend",
       "label": "curate-run-day-migrate.mjs",
-      "sublabel": "Curate-run day migration: gives…",
+      "sublabel": "Curate-run day migration: files…",
       "pos": [
         944,
         440

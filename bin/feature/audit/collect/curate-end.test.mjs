@@ -30,9 +30,9 @@ test('curate-end collect(): reads raw .cache/curate/runs.jsonl lines, skips malf
 
   const rows = collector.collect({ bank });
   assert.deepEqual(rows, [
-    { kind: 'curate-end', week: '2026-W46', run: '20261110-100000-p', endedAt: t1, project: 'p', state: 'failed', step: 'extract', class: 'timeout', costUsd: 0.42, costUnknown: 1, durationMs: 12000, manual: false },
-    { kind: 'curate-end', week: '2026-W46', run: '20261110-100000-p', endedAt: t2, project: 'p', state: 'ready', costUsd: 0.65, durationMs: 18000, manual: true },
-    { kind: 'curate-end', week: '2026-W46', run: '20261112-080000-q', endedAt: t3, state: 'failed' },
+    { kind: 'curate-end', week: '2026-W46', day: '2026-11-11', run: '20261110-100000-p', endedAt: t1, project: 'p', state: 'failed', step: 'extract', class: 'timeout', costUsd: 0.42, costUnknown: 1, durationMs: 12000, manual: false },
+    { kind: 'curate-end', week: '2026-W46', day: '2026-11-11', run: '20261110-100000-p', endedAt: t2, project: 'p', state: 'ready', costUsd: 0.65, durationMs: 18000, manual: true },
+    { kind: 'curate-end', week: '2026-W46', day: '2026-11-12', run: '20261112-080000-q', endedAt: t3, state: 'failed' },
   ]);
 
   for (const row of rows) {
