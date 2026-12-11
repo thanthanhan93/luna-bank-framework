@@ -1,4 +1,4 @@
-// `bank audit snapshot [--due] [--bg]`: weekly snapshot of per-machine data into the audit history file (audit spec R6). Row shapes: bin/entity/audit-history.mjs.
+// `bank audit snapshot [--due] [--bg]`: snapshot of per-machine data into the audit history file, cadence `audit.snapshot_days` (default daily; audit spec R6). Row shapes: bin/entity/audit-history.mjs.
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
