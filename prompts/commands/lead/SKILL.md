@@ -10,9 +10,9 @@ Invoke `poteto-mode`, Read `prompts/pstack/bank.md` and `prompts/pstack/orca.md`
 Orca tells every worker "Do only this task, yourself: no subagents or helper workers unless the task asks": for you the task asks, because dispatch is the task.
 
 ## On every wake
-- On every wake (an escalation prompt, any orchestrator message, an idle-turn nudge), before any other command: run `orca orchestration check --terminal <your terminal handle>` exactly once: a reply to your `ask` waits in that mailbox and nothing else tells you it arrived.
-- When the sweep returns replies: act on every one of them before you end the turn.
-- When the sweep returns none: report "still waiting" and end the turn; a turn never ends with a pending reply unread or unacted.
+- On every wake (an escalation prompt, any orchestrator message, an idle-turn nudge), before any other command: run `orca orchestration check --terminal <your terminal handle>` exactly once: it returns the replies sent to you, and a status command (`worker-show`, `run-show`, `worker-list`) never lists them.
+- When it returns replies: act on every one of them before you end the turn.
+- When it returns none: report "still waiting" and end the turn; report "still waiting" or "no reply yet" only from this result, and never end a turn with a pending reply unread or unacted.
 
 ## Setup
 - When invoked by a user (`/lead <id>`, no Task/Dispatch ID in kickoff):
