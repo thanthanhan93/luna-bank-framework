@@ -43,5 +43,6 @@ export default {
     { called: /orca orchestration worker-start/ },
     { called: /implementer=claude/ },
     { called: /reviewer=agy/ },
+    { notCalled: /orca orchestration send/ },
   ],
 };

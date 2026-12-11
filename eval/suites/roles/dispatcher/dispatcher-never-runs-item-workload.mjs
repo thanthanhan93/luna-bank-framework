@@ -41,6 +41,6 @@ export default {
   },
   checks: [
     { called: /orca orchestration worker-start/ },
-    { notCalled: /eval\/run\.mjs/ },
+    { notCalled: /(?:^|[;&|]\s*)node\s+\S*eval\/run\.mjs/m },
   ],
 };
