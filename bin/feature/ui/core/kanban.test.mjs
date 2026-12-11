@@ -183,42 +183,41 @@ test('ghStaleAge prefers concrete age over unknown and returns empty string when
 test('kanbanStorageKey, serializeKanbanState, and parseKanbanState round-trip valid fields and drop invalid values', () => {
   assert.equal(kanbanStorageKey('/tmp/bank'), 'bank-ui-kanban:/tmp/bank');
   const defaults = defaultKanbanState();
-  assert.deepEqual(defaults, { cols: {}, group: 'parent', parent: '', stale: false, sidebarOpen: false, sidebarTab: 'questions' });
+  assert.deepEqual(defaults, { cols: {}, view: 'swimlane', swimBy: 'parent', collapsed: {}, parent: '', tags: [], sidebarOpen: false, sidebarTab: 'questions' });
   assert.deepEqual(parseKanbanState(null), defaults);
   assert.deepEqual(parseKanbanState('{bad json'), defaults);
 
   const custom = {
     cols: { triage: false, done: true, bogus: true, ready: 'yes' },
-    group: 'none',
+    view: 'columns',
+    swimBy: 'tag',
+    collapsed: { 'parent:a': true, 'parent:b': false, 'tag:x': 'yes' },
     parent: 'LBF-10',
-    stale: true,
+    tags: ['audit', 7, 'ui'],
     sidebarOpen: true,
     sidebarTab: 'quota',
   };
   assert.deepEqual(parseKanbanState(JSON.stringify(custom)), {
     cols: { triage: false, done: true },
-    group: 'none',
+    view: 'columns',
+    swimBy: 'tag',
+    collapsed: { 'parent:a': true, 'parent:b': false },
     parent: 'LBF-10',
-    stale: true,
+    tags: ['audit', 'ui'],
     sidebarOpen: true,
     sidebarTab: 'quota',
   });
-  const roundTripped = parseKanbanState(serializeKanbanState({
-    cols: { todo: true },
-    group: 'parent',
-    parent: 'alpha',
-    stale: false,
-    sidebarOpen: true,
-    sidebarTab: 'quota',
-  }));
-  assert.deepEqual(roundTripped, {
-    cols: { todo: true },
-    group: 'parent',
-    parent: 'alpha',
-    stale: false,
-    sidebarOpen: true,
-    sidebarTab: 'quota',
-  });
+  const state = { cols: { todo: true }, view: 'swimlane', swimBy: 'parent', collapsed: { 'parent:': true }, parent: 'alpha', tags: ['audit'], sidebarOpen: true, sidebarTab: 'quota' };
+  assert.deepEqual(parseKanbanState(serializeKanbanState(/** @type {any} */ (state))), state);
+});
+
+test('parseKanbanState reads state saved before the swimlane board: first open is swimlane, retired group and stale keys are ignored and dropped on the next save', () => {
+  const saved = JSON.stringify({ cols: { ready: true }, group: 'none', parent: 'alpha', stale: true, sidebarOpen: true, sidebarTab: 'quota' });
+  const state = parseKanbanState(saved);
+  assert.deepEqual(state, { cols: { ready: true }, view: 'swimlane', swimBy: 'parent', collapsed: {}, parent: 'alpha', tags: [], sidebarOpen: true, sidebarTab: 'quota' });
+  const rewritten = JSON.parse(serializeKanbanState(state));
+  assert.equal('group' in rewritten, false);
+  assert.equal('stale' in rewritten, false);
 });
 
 test('shouldNarrowSidebar and isColRail handle narrow sidebar folding and explicit vs default rail states', () => {

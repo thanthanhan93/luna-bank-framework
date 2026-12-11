@@ -1145,6 +1145,11 @@ function createDom(html, base) {
   return dom;
 }
 
+/** @param {ReturnType<typeof createDom>} dom @param {string} base */
+async function columnsView(dom, base) {
+  dom.localStorage.setItem('bank-ui-kanban:' + (await stateOf(base)).bank, JSON.stringify({ view: 'columns' }));
+}
+
 test('ui: Kanban tab renders explicit status lanes, flags, filters, excludes non-items, and avoids dashboard fetch on search keystrokes', async () => {
   const { bank, base } = useBank(), repo = mkrepo('repo', 'main'), wt = join(tmp(), 'wt-one');
   g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat/wt-item');
@@ -1177,6 +1182,7 @@ test('ui: Kanban tab renders explicit status lanes, flags, filters, excludes non
   let dom;
   try {
     dom = createDom(INDEX_HTML, base);
+    await columnsView(dom, base);
     await dom.run();
     await dom.settled();
 
@@ -1278,10 +1284,11 @@ test('ui: Kanban tab renders explicit status lanes, flags, filters, excludes non
     /** @type {(ev: { stopPropagation: () => void }) => void} */ (progChip.onclick)({ stopPropagation() { chipStopped = true; } });
     assert.equal(chipStopped, true, 'chip click stops propagation');
     assert.equal(dom.location.hash, hashBeforeChip, 'chip click does not open item');
-    const parSel = /** @type {DomNode} */ (r.querySelector('.kb-par'));
-    assert.equal(parSel.value, 'epic-one', 'chip click sets parent filter');
-    assert.deepEqual(r.querySelectorAll('.kcard').map(c => c.title).sort(), [`work/p/backlog/done/child-done-${recentDone}.md`, 'work/p/backlog/child-open.md'].sort());
-    parSel.value = ''; /** @type {() => void} */ (parSel.onchange)();
+    const parChip = /** @type {DomNode} */ (r.querySelectorAll('.kb-pchip').find(c => c.getAttribute('data-parent') === 'epic-one'));
+    assert.ok(parChip.classList.contains('on'), 'chip click sets parent filter');
+    assert.deepEqual(r.querySelectorAll('.kcard').map(c => c.title).sort(), [`work/p/backlog/done/child-done-${recentDone}.md`, 'work/p/backlog/child-open.md', 'work/p/backlog/epic-one.md'].sort());
+    parChip.click();
+    assert.equal(r.querySelectorAll('.kb-pchip').some(c => c.classList.contains('on')), false, 'a second click on the parent chip clears the filter');
 
     /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/open-item.md')).click();
     await dom.settled();
@@ -1365,6 +1372,7 @@ test('ui: kanban drawer renders sections, timeline controls, owner order pin, br
   let dom;
   try {
     dom = createDom(INDEX_HTML, base);
+    await columnsView(dom, base);
     await dom.run();
     await dom.settled();
 
@@ -1641,6 +1649,7 @@ test('ui: done parent card under backlog/done matches children without date suff
   let dom;
   try {
     dom = createDom(INDEX_HTML, base);
+    await columnsView(dom, base);
     await dom.run();
     await dom.settled();
 
@@ -1658,11 +1667,10 @@ test('ui: done parent card under backlog/done matches children without date suff
     assert.equal(progChip.getAttribute('data-filter-parent'), 'parent-x');
 
     /** @type {(ev: { stopPropagation: () => void }) => void} */ (progChip.onclick)({ stopPropagation() {} });
-    const parSel = /** @type {DomNode} */ (r.querySelector('.kb-par'));
-    assert.equal(parSel.value, 'parent-x', 'chip click sets parent filter to parent-x');
+    assert.ok(r.querySelectorAll('.kb-pchip').find(c => c.getAttribute('data-parent') === 'parent-x')?.classList.contains('on'), 'chip click sets parent filter to parent-x');
     assert.deepEqual(
       r.querySelectorAll('.kcard').map(c => c.title).sort(),
-      ['work/p/backlog/child-x-open.md', `work/p/backlog/done/child-x-done-${recentDone}.md`],
+      ['work/p/backlog/child-x-open.md', `work/p/backlog/done/child-x-done-${recentDone}.md`, `work/p/backlog/done/parent-x-${recentDone}.md`],
     );
   } finally {
     await dom?.dispose();
@@ -2051,6 +2059,7 @@ test('ui: kanban rails default, X collapses, rail click expands, choices persist
     assert.equal(byP['work/p/backlog/done/old-one-' + oldDoneDate + '.md'].doneDate, oldDoneDate);
     
     dom = createDom(INDEX_HTML, base);
+    await columnsView(dom, base);
     await dom.run();
     await dom.settled();
 
@@ -2103,15 +2112,11 @@ test('ui: kanban rails default, X collapses, rail click expands, choices persist
     assert.match(readyGroups[0], /alpha \(1\)/);
     assert.match(readyGroups[1], /no parent \(2\)/);
 
-    const grpSel = /** @type {DomNode} */ (r.querySelector('.kb-grp'));
-    assert.equal(grpSel.value, 'parent');
-    grpSel.value = 'none'; /** @type {() => void} */ (grpSel.onchange)();
-    assert.equal(colOf('ready').querySelectorAll('.group-label').length, 0, 'no group labels when grouping is none');
-
-    const parSel = /** @type {DomNode} */ (r.querySelector('.kb-par'));
-    const parOpts = parSel.querySelectorAll('option').map(o => o.value);
-    assert.deepEqual(parOpts, ['', 'alpha', 'beta']);
-    parSel.value = 'alpha'; /** @type {() => void} */ (parSel.onchange)();
+    assert.equal(r.querySelector('.kb-grp'), null, 'group by parent select is gone');
+    assert.equal(r.querySelector('.kb-par'), null, 'parent: all dropdown is gone');
+    const parChips = r.querySelectorAll('.kb-pchip');
+    assert.deepEqual(parChips.map(c => c.getAttribute('data-parent')), ['alpha', 'beta']);
+    /** @type {() => void} */ (/** @type {DomNode} */ (parChips[0]).onclick)();
     const visibleTitles = r.querySelectorAll('.kcard').map(c => c.title);
     assert.ok(visibleTitles.every(t => t.includes('p1') || t.includes('blk-1') || t.includes('recent-one')));
     assert.equal(visibleTitles.some(t => t.includes('run-b')), false);
@@ -2497,6 +2502,39 @@ test('serve: POST /api/backlog-tag adds and removes a tag on open and done items
   assert.equal(tagsOf(done), '');
 });
 
+test('ui: kanban opens in swimlane with group colours; a card tag added in the browser lands in the item file through POST /api/backlog-tag', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/backlog/lbf-7-epic.md', '---\nkey: LBF-7\ncreated: 2026-12-05\nkind: feat\nstatus: ready\ncolor: teal\n---\n# Epic\nIntent: group\n');
+  put(bank, 'work/p/backlog/kid-run.md', '---\ncreated: 2026-12-05\nkind: feat\nstatus: running\ntags: audit\n---\n# Kid run\nParent: lbf-7-epic\n');
+  let dom;
+  try {
+    dom = createDom(INDEX_HTML, base);
+    await dom.run();
+    await dom.settled();
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    assert.equal(r.querySelectorAll('.kanban-col').length, 0, 'no columns on first open');
+    const hdr = /** @type {DomNode} */ (r.querySelectorAll('.swim').find(h => h.getAttribute('data-lane') === 'parent:lbf-7-epic'));
+    assert.ok(hdr, 'one lane for the parent group');
+    assert.match(hdr.textAll(), /LBF-7 · Epic/);
+    assert.equal(hdr.style.cssText, '--h:173', 'teal maps to its hue');
+    const kid = /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/kid-run.md'));
+    assert.deepEqual(kid.querySelectorAll('.kc-tag').map(t => t.children[0].textContent), ['#audit']);
+
+    /** @type {DomNode} */ (kid.querySelector('.kc-tag-add')).click();
+    const input = /** @type {DomNode} */ (kid.querySelector('.kc-tag-input'));
+    input.value = 'Needs Review';
+    /** @type {(ev: { key: string, stopPropagation: () => void }) => void} */ (input.onkeydown)({ key: 'Enter', stopPropagation() {} });
+    await dom.settled();
+    assert.match(readFileSync(join(bank, 'work/p/backlog/kid-run.md'), 'utf8'), /^tags: audit, needs-review$/m);
+    const kid2 = /** @type {DomNode} */ ((/** @type {DomNode} */ (dom.byId.get('r'))).querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/kid-run.md'));
+    assert.deepEqual(kid2.querySelectorAll('.kc-tag').map(t => t.children[0].textContent), ['#audit', '#needs-review'], 'the board re-renders from the saved item');
+  } finally {
+    await dom?.dispose();
+  }
+});
+
 test('serve: blockedReason ignores later assignee and DEFAULT comments and picks the latest obstacle comment', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/backlog/blk-assign.md', [
@@ -2552,7 +2590,7 @@ test('serve: /api/state exposes finishedAt, finishedDateOnly, and pr for done it
   assert.equal(drift.pr, undefined);
 });
 
-test('serve: /api/state carries idle age and tier for open items only; Kanban idle chip beside the date with a stale only filter', async () => {
+test('serve: /api/state carries idle age and tier for open items only; Kanban idle chip beside the date and no stale only filter', async () => {
   const { bank, base } = useBank();
   const oldDate = today(new Date(Date.now() - 40 * 864e5));
   const todayStr = today();
@@ -2572,6 +2610,7 @@ test('serve: /api/state carries idle age and tier for open items only; Kanban id
     assert.equal('idleTier' in done, false, 'done item carries no idleTier');
 
     dom = createDom(INDEX_HTML, base);
+    await columnsView(dom, base);
     await dom.run();
     await dom.settled();
     dom.location.hash = '#kanban';
@@ -2590,14 +2629,8 @@ test('serve: /api/state carries idle age and tier for open items only; Kanban id
       assert.equal(cardOf(`closed-${todayStr}.md`).querySelectorAll(cls).length, 0, 'done card has no idle chip');
     }
 
-    const cb = r.querySelector('.kb-stale')?.querySelector('input');
-    assert.ok(cb, 'stale only toggle on the kanban head');
-    cb.checked = true; /** @type {() => void} */ (cb.onchange)();
-    await dom.settled();
-    assert.deepEqual(r.querySelectorAll('.kcard').map(c => c.title), ['work/p/backlog/stale-item.md'], 'stale only hides fresh and done cards');
-    cb.checked = false; /** @type {() => void} */ (cb.onchange)();
-    await dom.settled();
-    assert.equal(r.querySelectorAll('.kcard').length, 3, 'stale only off restores every card');
+    assert.equal(r.querySelector('.kb-stale'), null, 'stale only is gone from the kanban head');
+    assert.equal(r.querySelectorAll('.kcard').length, 3, 'every card stays on the board');
   } finally {
     await dom?.dispose();
   }
@@ -2946,6 +2979,7 @@ test('ui: kanban right sidebar rail closed by default, opens on clicked tab, per
   try {
     const st = await stateOf(base);
     dom = createDom(INDEX_HTML, base);
+    await columnsView(dom, base);
     dom.win.innerWidth = 1700;
     await dom.run();
     await dom.settled();
@@ -3535,6 +3569,7 @@ test('ui: V3 kanban card layout, flat waits-on/blocked lines, board gh-warn head
   let dom;
   try {
     dom = createDom(INDEX_HTML, base);
+    await columnsView(dom, base);
     await dom.run();
     await dom.settled();
     dom.location.hash = '#kanban';
@@ -3591,10 +3626,11 @@ test('ui: V3 kanban card layout, flat waits-on/blocked lines, board gh-warn head
     assert.match(blkFlat.querySelector('.pop')?.textAll() || '', /waiting for API key/);
     assert.equal(blkCard.querySelector('.why'), null, 'old .why box replaced by .blocked-flat');
 
-    const grpSel = /** @type {DomNode} */ (r.querySelector('.kb-grp'));
-    grpSel.value = 'none'; /** @type {() => void} */ (grpSel.onchange)();
+    const seg = (/** @type {string} */ v) => /** @type {DomNode} */ (r.querySelectorAll('.kb-seg').flatMap(g => g.querySelectorAll('button')).find(b => b.getAttribute('data-value') === v));
+    /** @type {() => void} */ (seg('swimlane').onclick)();
+    /** @type {() => void} */ (seg('tag').onclick)();
     const cardUngrouped = /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/rich-card.md'));
-    assert.equal(cardUngrouped.querySelector('.par')?.textContent, '↳ epic-root', '↳ parent shown when grouping is off');
+    assert.equal(cardUngrouped.querySelector('.par')?.textContent, '↳ epic-root', '↳ parent shown in a swimlane by tag');
   } finally {
     await dom?.dispose();
   }
@@ -3608,6 +3644,7 @@ test('ui: dragging card to Blocked opens optional Why blocked prompt (Save sends
   let dom;
   try {
     dom = createDom(INDEX_HTML, base);
+    await columnsView(dom, base);
     await dom.run();
     await dom.settled();
     dom.location.hash = '#kanban';
@@ -3662,6 +3699,7 @@ test('ui: dragging card onto empty Blocked column un-rails it so prompt is visib
   try {
     const st = await stateOf(base);
     dom = createDom(INDEX_HTML, base);
+    await columnsView(dom, base);
     await dom.run();
     await dom.settled();
     dom.location.hash = '#kanban';
@@ -3701,6 +3739,7 @@ test('ui: Done column mirrors groupDoneItems ordering/grouping, shows parent ope
   let dom;
   try {
     dom = createDom(INDEX_HTML, base);
+    await columnsView(dom, base);
     await dom.run();
     await dom.settled();
 
