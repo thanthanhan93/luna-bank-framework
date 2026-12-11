@@ -259,11 +259,11 @@ function renderLiveWorkers({ state, drawQueue }) {
   }, queue, { lens: state.lens });
 
   const SILENT_COLS = {
-    item: 'flex:1 1 0;min-width:0',
-    role: 'width:104px;flex:none',
-    cli: 'width:84px;flex:none',
-    sign: 'flex:1 1 0;min-width:0',
-    when: 'width:62px;flex:none;text-align:right',
+    item: 'flex:3 1 0;min-width:0',
+    role: 'width:96px;flex:none',
+    cli: 'width:72px;flex:none',
+    sign: 'flex:2 1 0;min-width:0',
+    when: 'width:58px;flex:none;text-align:right',
   };
   const silentRowsHtml = shaped.silentExits.length
     ? shaped.silentExits.map((s) => (
