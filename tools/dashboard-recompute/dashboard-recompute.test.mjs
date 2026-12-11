@@ -93,13 +93,16 @@ test('costPerMergedPr divides the known cost of a week by its distinct merged PR
   assert.equal(ledgerMergesPerWeek(bank, 'other').size, 0);
 });
 
-test('curateDuration groups the newest row of a run under the day of the row, curateDurationsFromRunLog under the day the run ended', () => {
+test('curateDuration groups the newest row of a run under the day of the row, curateDurationsFromRunLog under the day the run ended; a backfill of two runs under one snapshot time gives each its own day', () => {
   const row = (/** @type {number} */ t, /** @type {number} */ durationMs) => ({ kind: 'curate-run', run: 'r1', at: at(t), durationMs, manual: false });
   const bank = fixtureBank([], [row(0, 1000), row(HOUR, 3000)]);
   assert.equal(curateDuration({ bank }).find(r => r.id.endsWith('duration-median'))?.value, 3000);
   mkdirSync(join(bank, '.cache', 'curate'), { recursive: true });
   writeFileSync(join(bank, '.cache', 'curate', 'runs.jsonl'), `${JSON.stringify({ run: 'r1', at: BASE - 3 * 864e5, durationMs: 777 })}\n`);
   assert.deepEqual(curateDurationsFromRunLog({ bank }), [{ id: 'curate-duration-and-manual-share.duration-median', period: utcDay(BASE - 3 * 864e5), value: 777, n: 1 }]);
+  const filed = (/** @type {string} */ run, /** @type {number} */ days, /** @type {number} */ durationMs) => ({ kind: 'curate-run', run, at: at(0), day: utcDay(BASE - days * 864e5), durationMs, manual: false });
+  const backfill = curateDuration({ bank: fixtureBank([], [filed('a', 3, 100), filed('b', 5, 900)]) }).filter(r => r.id.endsWith('duration-median'));
+  assert.deepEqual(backfill.map(r => [r.period, r.value, r.n]).sort(), [[utcDay(BASE - 3 * 864e5), 100, 1], [utcDay(BASE - 5 * 864e5), 900, 1]].sort());
 });
 
 test('stockFlow files each scope delta under the day of the later snapshot', () => {

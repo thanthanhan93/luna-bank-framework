@@ -8,20 +8,24 @@ import { isoWeekOf, median, nearestRank, utcDay } from './raw.mjs';
 
 /** @typedef {import('./compare.mjs').CompareRow} CompareRow */
 
-/** Median curate duration per UTC day of each run's own end, from `.cache/curate/runs.jsonl` (newest line per run). @param {{ bank: string }} ctx @returns {CompareRow[]} */
+/** Median curate duration per UTC day of each run's own end, from `.cache/curate/runs.jsonl`: a run's duration is the sum of its lines (one per attempt) and its end is its newest line. @param {{ bank: string }} ctx @returns {CompareRow[]} */
 export function curateDurationsFromRunLog({ bank }) {
   const file = join(bank, '.cache', 'curate', 'runs.jsonl');
-  const newest = new Map();
+  const runs = new Map();
   for (const line of existsSync(file) ? readFileSync(file, 'utf8').split('\n') : []) {
     let r;
     try { r = JSON.parse(line); } catch { continue; }
-    if (r?.run && Number.isFinite(r.at) && (!newest.has(r.run) || r.at >= newest.get(r.run).at)) newest.set(r.run, r);
+    if (!r?.run || !Number.isFinite(r.at)) continue;
+    const run = runs.get(r.run) ?? { endedAt: r.at, durationMs: null };
+    run.endedAt = Math.max(run.endedAt, r.at);
+    if (Number.isFinite(r.durationMs)) run.durationMs = (run.durationMs ?? 0) + r.durationMs;
+    runs.set(r.run, run);
   }
   const days = new Map();
-  for (const r of newest.values()) {
-    if (!Number.isFinite(r.durationMs)) continue;
-    const day = utcDay(r.at);
-    days.set(day, [...(days.get(day) ?? []), r.durationMs]);
+  for (const { endedAt, durationMs } of runs.values()) {
+    if (durationMs === null) continue;
+    const day = utcDay(endedAt);
+    days.set(day, [...(days.get(day) ?? []), durationMs]);
   }
   return [...days].map(([day, ds]) => ({ id: 'curate-duration-and-manual-share.duration-median', period: day, value: median(ds), n: ds.length }));
 }

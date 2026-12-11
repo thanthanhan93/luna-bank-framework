@@ -40,6 +40,8 @@ export async function snapshot(bank = BANK, now = Date.now()) {
     migrateAudit(bank);
     removeMeasureRows(bank);
     migrateRoleInvariantKeys(bank);
+    const { migrateCurateRunDays } = await import('./curate-run-day-migrate.mjs');
+    migrateCurateRunDays(bank);
     const { migrateGrain } = await import('./grain-migrate.mjs');
     const grain = await migrateGrain({ bank, now, history: readHistory(bank) });
     const history = readHistory(bank);

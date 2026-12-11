@@ -163,6 +163,28 @@ export function migrateRoleInvariantKeys(bank, ops = {}) {
 }
 
 /**
+ * Rewrite stored rows in place, keeping their order and every other line: `rewrite(row)` returns the replacement row, or null to keep the row as stored. One atomic replace; returns the number of rows replaced.
+ * @param {string} bank @param {(row: Record<string, any>) => Record<string, any> | null} rewrite
+ * @param {{ writeFn?: typeof writeFileSync, renameFn?: typeof renameSync, unlinkFn?: typeof unlinkSync }} [ops]
+ */
+export function rewriteRows(bank, rewrite, ops = {}) {
+  const file = historyPath(bank);
+  if (!existsSync(file)) return 0;
+  let changed = 0;
+  const lines = [];
+  for (const l of readFileSync(file, 'utf8').split('\n')) {
+    if (!l.trim()) continue;
+    let o = null;
+    try { o = JSON.parse(l); } catch (e) { console.error(`bank: ${file}: malformed line kept: ${/** @type {Error} */ (e).message}`); }
+    const next = o && typeof o === 'object' && !Array.isArray(o) ? rewrite(o) : null;
+    if (next) changed++;
+    lines.push(next ? JSON.stringify(next) : l);
+  }
+  if (changed > 0) writeAtomic(file, lines.join('\n') + '\n', ops);
+  return changed;
+}
+
+/**
  * Rewrite the history file with the stored rows named by `drop` (`kind\nkey` ids) removed and `add` rows stamped and appended, in one atomic replace. A malformed line is kept. Returns the rows written.
  * @param {string} bank @param {Set<string>} drop @param {Record<string, any>[]} add @param {Date} [now]
  * @param {{ writeFn?: typeof writeFileSync, renameFn?: typeof renameSync, unlinkFn?: typeof unlinkSync }} [ops]
