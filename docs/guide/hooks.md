@@ -216,7 +216,7 @@ Ba CLI dùng chung một tập lệnh bank nhưng khác nhau ở các sự kiệ
 
 !!! warning "Lưu ý riêng cho Orca và agy"
     Dưới lệnh mở của Orca, agy có thể không nhận được context bank vì chờ role map quá thời gian của adapter.
-    Preset `cheap` mặc định giao implementer, reviewer, thinker và researcher cho agy, nên worker được giao có thể nhận bộ context đầy đủ của phiên chính hoặc không nhận gì (`docs/spec/memory/role-context.md`, mục `Code versus intent`).
+    Preset `cheap` mặc định giao implementer, reviewer, thinker và researcher cho agy; vai có CLI khác CLI của lead chạy thành Orca worker, có thể nhận bộ context đầy đủ của phiên chính hoặc không nhận gì (`docs/spec/memory/role-context.md`, mục `Code versus intent`).
     Với agy, `Stop` có thể xảy ra cuối mỗi lượt tương tác khi tiến trình vẫn sống và không xảy ra ở nhánh headless `denied_actions`; adapter dùng trạng thái sống của tiến trình để xác định kết thúc phiên (chi tiết ở `adapters/agy/README.md`).
 
 ### Khi thiếu context hoặc không thấy kết quả

@@ -15,7 +15,7 @@ Orca tells every worker "Do only this task, yourself: no subagents or helper wor
   2. Create an exclusive worktree `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>` (the id is `<key>-<title slug>`, `backlog.md` `Id`).
   3. Claim the item with `bank backlog claim <id> --branch <id> --checkout <git-common-dir>`, and work inside `.worktrees/<id>`.
 - Read `prompts/protocol/dispatch.md` and name the item worktree per its `Naming`.
-- Before the first unit, route each unit by its `Target CLI`, `Route` and `Model`: this is a multi-CLI run.
+- Before the first unit, route each unit by its `Target CLI`, `Route` and `Model`: this is a multi-CLI run; `Route` decides in-session subagent or Orca worker per unit.
 
 ## Report to the dispatcher
 Dispatcher-spawned: report each case below with `ask` and wait for the reply. User-invoked: ask the user instead.

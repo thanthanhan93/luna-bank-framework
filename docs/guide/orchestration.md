@@ -78,7 +78,7 @@ flowchart TD
     W -->|"Nghiên cứu / tra cứu"| RPT["Báo kết quả & bằng chứng"]:::dispatcher
     W -->|"Thay đổi code"| REV["Reviewer độc lập<br/>Kiểm tra SHA range"]:::reviewer
     REV -->|"CHANGES / REJECT (lần 1)"| W
-    REV -->|"Fail review 2 lần"| ESC["Escalation model<br/>(agy: gemini-4-argon)"]:::worker
+    REV -->|"Fail review 2 lần"| ESC["Escalation model<br/>(models.md escalation row)"]:::worker
     ESC --> REV
     REV -->|"APPROVE"| RPT
     RPT --> O
@@ -106,7 +106,7 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
 
     `implementer` viết test và code trên worktree được giao.
     Reviewer độc lập nhận `<base-sha>..<head-sha>` (không dùng tên branch) và trả `VERDICT: APPROVE`, `CHANGES` (sửa trong hướng đã chọn) hoặc `REJECT` (hướng đi không đạt mục tiêu).
-    Nếu một unit fail review hai lần, playbook chuyển `implementer` sang model escalation (`agy`, `gemini-4-argon`).
+    Nếu một unit fail review hai lần, playbook chuyển `implementer` sang dòng `escalation` của `prompts/pstack/models.md` theo CLI của implementer (claude: `opus`, opencode: `jet-planner/ember-1`, agy: `gemini-4-argon`).
 
 === "4. Kiểm tra & báo cáo"
 
@@ -117,7 +117,7 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
     **Chọn CLI (dừng ở bước đầu tiên khớp):**
 
     1. Bạn nêu đích danh CLI hoặc model: dùng CLI đó (`provider/model` chạy trên `opencode`).
-    2. Chạy nhiều CLI (session điều phối, lead, hoặc bạn yêu cầu nhiều CLI): lấy cột của vai trong preset; ô `agy` mà task ghi vào bank chuyển sang `opencode`.
+    2. Chạy nhiều CLI (session điều phối, lead, hoặc bạn yêu cầu nhiều CLI): lấy cột của vai trong preset; vai có CLI trùng CLI của phiên giao việc chạy thành subagent trong phiên; vai ở CLI khác chạy thành Orca worker (`prompts/protocol/dispatch.md` `Route`).
     3. Còn lại: CLI của session hiện tại.
 
     | Preset | lead | implementer | reviewer | thinker | researcher |
@@ -134,9 +134,10 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
     | Vai | claude | opencode | agy |
     |---|---|---|---|
     | Implementer: feature, refactoring | sonnet | `jet-executor/glm-5p3-flash` | `gemini-4-hydrogen` |
-    | Implementer: bug-fix, perf-issue | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
+    | Implementer: bug-fix | sonnet | `jet-executor/glm-5p3` | `gemini-4-neon` |
+    | Implementer: perf-issue | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
     | Reviewer | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
-    | Escalation (fail review 2 lần) | - | - | `gemini-4-argon` |
+    | Escalation (fail review 2 lần) | `opus` | `jet-planner/ember-1` | `gemini-4-argon` |
 
     Model bạn nêu thắng bảng mặc định; effort không bao giờ vượt đỉnh thang effort của CLI đích.
 
@@ -156,7 +157,7 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
 
 !!! danger "Không `worker-start` khi `run-create` lỗi và không dùng `send` cho việc nối tiếp trên Claude"
     Nếu `orca orchestration run-create` thất bại mà vẫn gọi `worker-start`, hệ thống sẽ sinh worker trùng lặp.
-    Ngoài ra, với việc theo sau trên worktree có sẵn (như merge `main`, chạy lại check), hãy khởi động một worker `agy` mới thay vì dùng `orca orchestration send` trên dispatch Claude, vì `send` mở lại session Claude cũ và không nhận cờ model.
+    Ngoài ra, với việc theo sau trên worktree có sẵn (như merge `main`, chạy lại check), hãy khởi động một `implementer` mới trên CLI của `implementer` trong preset (subagent nếu trùng CLI phiên, ngược lại là Orca worker theo `Route`) thay vì dùng `orca orchestration send` trên dispatch Claude, vì `send` mở lại session Claude cũ và không nhận cờ model.
 
 ## Worker gửi mail gì và khi nào?
 
@@ -351,9 +352,9 @@ flowchart TD
     | Timeout hoặc trạng thái `unverifiable` | Không tự thu hồi hay chạy lại chỉ vì im lặng vì chưa đủ bằng chứng worker đã thoát. |
     | Worker không khởi động được | Đọc giai đoạn lỗi và hướng dẫn recovery trước khi thử tiếp; 3 lần lỗi liên tiếp trong chuỗi retry sẽ tự chặn retry. |
     | `agy` hết quota hoặc lỗi đổi account | Lead do dispatcher mở gửi `ask` tới dispatcher để đổi account toàn host (`prompts/pstack/orca.md`) và ghi `DEFAULT:`, rồi lead chạy lại unit. Lead tự gọi hoặc brainstormer báo cho bạn. |
-    | Review không đạt | Sửa và review lại; fail 2 lần chuyển sang model escalation (`gemini-4-argon`). |
+    | Review không đạt | Sửa và review lại; fail 2 lần chuyển sang dòng `escalation` của `prompts/pstack/models.md` theo CLI của implementer. |
     | Lỗi chặn còn sau vòng escalation | Lead dừng unit và báo bị chặn kèm phát hiện và bằng chứng (`ask` tới dispatcher, hoặc trực tiếp cho bạn nếu bạn tự gọi); bạn chọn chạy thêm vòng, thu hẹp PR hay đóng. |
-    | Việc theo sau trên worktree có sẵn | Khởi động một worker `agy` mới; không dùng `send` trên dispatch Claude. |
+    | Việc theo sau trên worktree có sẵn | Khởi động một `implementer` mới theo `Route`; không dùng `send` trên dispatch Claude. |
     | `run-create` lỗi | Dừng ngay, không gọi `worker-start` vì sẽ sinh worker trùng. |
     | Lead kẹt hoặc hỏng | Dispatcher đọc cờ worker trong `bank backlog list` ở mỗi lượt check (`prompts/commands/dispatcher/SKILL.md` bước 4-5) và thay bằng Orca lead mới trên cùng worktree (theo dõi qua `dispatchId`, `taskId`, đường dẫn worktree). |
     | `worker-start` lỗi dưới lead | Lead gửi `ask` rồi dừng, không tự code. |
@@ -390,7 +391,7 @@ Sub-dispatch
 :   Cơ chế cho phép một worker (thường là lead) tự khởi động helper worker qua `worker-start` và nhận báo cáo của chúng trong `check`.
 
 Escalation
-:   Mức model dự phòng (`agy`, `gemini-4-argon`) được kích hoạt khi một unit fail review hai lần liên tiếp, hoặc loại thư báo bị chặn cần điều phối viên can thiệp.
+:   Mức model dự phòng (dòng `escalation` của `prompts/pstack/models.md`, theo từng CLI) được kích hoạt khi một unit fail review hai lần liên tiếp, hoặc loại thư báo bị chặn cần điều phối viên can thiệp.
 
 ## Nguồn
 
