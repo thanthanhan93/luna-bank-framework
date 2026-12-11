@@ -34,6 +34,7 @@ const row = (model, cost, extra = {}) => ({
 
 export default {
   id: 'cost-by-model',
+  combine: 'sum',
   row: 'orchestrate / Lower cost at kept quality',
   inputs: { kinds: { 'session-cost': ['model', 'cost', 'costEstimated'] } },
   window: 'week',

@@ -17,6 +17,7 @@ const GAPS = { 'session-cost': [row('claude-code', 's1', null), row('claude-code
 
 export default {
   id: 'sessions-per-week',
+  combine: 'recompute',
   row: 'bank-memory / Every platform',
   inputs: { kinds: { 'session-cost': ['platform', 'session', 'parent', 'cost', 'costEstimated'] } },
   window: 'week',

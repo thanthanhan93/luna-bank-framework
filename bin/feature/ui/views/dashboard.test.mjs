@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { withKinds } from '../core/testkit.mjs';
 
 /** @param {string} tag */
 const mkNode = (tag) => {
@@ -454,13 +455,13 @@ test('audit/rules screen fetches measure results, renders KPI + stacked chart wi
     return /** @type {Response} */ (/** @type {unknown} */ ({
       ok: true,
       json: async () => ({
-        results: [
+        results: withKinds([
           { id: 'reviewer-findings-by-kind.bug', period: '2026-W47', value: 2.0, n: 2, unit: 'findings/item' },
           { id: 'reviewer-findings-by-kind.spec', period: '2026-W48', value: 0.5, n: 4, unit: 'findings/item' },
           { id: 'reviewer-findings-by-kind.other', period: '2026-W48', value: 0.5, n: 4, unit: 'findings/item' },
           { id: 'reviewer-findings-by-kind.cli.claude.spec', period: '2026-W48', value: 0.5, n: 2, unit: 'findings/item' },
           { id: 'reviewer-findings-by-kind.cli.agy.other', period: '2026-W48', value: 1.0, n: 2, unit: 'findings/item' },
-        ],
+        ]),
       }),
     }));
   };
@@ -493,7 +494,7 @@ test('audit/rules screen fetches measure results, renders KPI + stacked chart wi
     assert.match(claudeGrid.innerHTML, /data-fcli="claude" aria-pressed="true"/);
     assert.match(claudeGrid.innerHTML, /<tr><td>2026-W48<\/td><td>0\.50<\/td>/);
 
-    setAuditRulesData({ results: [] });
+    setAuditRulesData({ results: withKinds([]) });
     dash();
     const emptyGrid = byId.get('r').children[0].querySelector('.mon-grid');
     assert.match(emptyGrid.innerHTML, /<span class="kl">Reviewer findings per PR<\/span><span class="kv">–<\/span>/);
@@ -520,14 +521,14 @@ test('audit/overview and audit/tasks share /api/audit-measures cache and render 
       ok: true,
       status: 200,
       json: async () => ({
-        results: [
+        results: withKinds([
           { id: 'backlog-throughput-and-merge-time.merge', period: '2026-W47', value: 4, n: 4, unit: 'items' },
           { id: 'backlog-throughput-and-merge-time.merge', period: '2026-W48', value: 8, n: 8, unit: 'items' },
           { id: 'session-cost-usd-per-week', period: '2026-W47', value: 10, n: 10, unit: 'USD' },
           { id: 'session-cost-usd-per-week', period: '2026-W48', value: 15, n: 15, unit: 'USD' },
           { id: 'orchestrate-owner-turns-per-run', period: '2026-W47', value: null, n: 0, missing: ['transcript'] },
           { id: 'orchestrate-owner-turns-per-run', period: '2026-W48', value: null, n: 0, missing: ['transcript'] },
-        ],
+        ]),
         prs: [
           { number: 901, title: 'prompts(lead): tighten gate', mergedAt: '2026-11-26T10:00:00Z', kind: 'prompt' },
         ],
@@ -557,7 +558,7 @@ test('audit/overview and audit/tasks share /api/audit-measures cache and render 
     assert.match(taskGrid.innerHTML, /p-a-turns/);
     assert.match(taskGrid.innerHTML, /needs collector/);
 
-    setAuditMeasuresData({ results: [], prs: [] });
+    setAuditMeasuresData({ results: withKinds([]), prs: [] });
     setDashRoute('audit', 'overview');
     dash();
     const noPrGrid = byId.get('r').children[0].querySelector('.mon-grid');

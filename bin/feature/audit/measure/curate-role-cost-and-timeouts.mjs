@@ -32,6 +32,7 @@ const row = (role, attempt, ok, costUsd, durationMs) => ({
 
 export default {
   id: 'curate-role-cost-and-timeouts',
+  combine: 'recompute',
   row: 'curate / Cost per kept item',
   inputs: { kinds: { 'curate-role': ['role', 'ok', 'costUsd', 'durationMs'] } },
   window: 'day',

@@ -59,6 +59,7 @@ const ev = (t, action, role, id, cli = 'agy') => ({ project: 'p', t, action, rol
 
 export default {
   id: 'unit-minutes-by-role',
+  combine: 'recompute',
   row: 'orchestrate / Time',
   inputs: { kinds: {}, forever: ['action-ledger'] },
   window: 'week',

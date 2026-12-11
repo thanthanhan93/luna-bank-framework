@@ -6,7 +6,7 @@ import { perLogMonth } from '../measure-kit.mjs';
 const mistakes = text => ['Failures', 'Lessons'].flatMap(h => section(text, h).split('\n')).filter(line => /^- /.test(line) && !/^- none\b/i.test(line.trim())).length;
 
 export default {
-  id: 'recorded-mistakes', row: 'bank-memory / No repeated mistakes',
+  id: 'recorded-mistakes', combine: 'recompute', row: 'bank-memory / No repeated mistakes',
   inputs: { kinds: {}, forever: ['bank-tree'] }, window: { days: [0, 0] }, unit: 'count', current: true,
   /** @param {Record<string, unknown>} _rows @param {{ forever: Record<string, any> }} ctx */
   compute: (_rows, { forever }) => perLogMonth(forever['bank-tree'], mistakes, 'count', ['recurrence']),

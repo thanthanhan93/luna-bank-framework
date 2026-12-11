@@ -1,6 +1,7 @@
 // Audit data shaping helpers for suffix aggregation, grouping, guard fires, and p50-p95 bands. Used by: bin/feature/ui/core/audit-data.mjs, bin/feature/ui/core/audit-catalog.mjs.
 import { CLIS, ROLES } from './charts.mjs';
-import { parseRowPeriod, shapeDayRows, shapeWeekRows, extractSeries, combineSamples, sampleOf } from './audit-data.mjs';
+import { parseRowPeriod, shapeDayRows, shapeWeekRows, extractSeries } from './audit-data.mjs';
+import { combineSamples, commonCombineKind, sampleOf } from '../../../entity/audit-combine.mjs';
 import { isoWeek, dayOf, monthOf, weekOfDay, monthOfDay, expandRange, comparePeriods } from '../../../entity/period.mjs';
 
 /** @typedef {import('./audit-data.mjs').MeasureRow} MeasureRow */
@@ -29,14 +30,26 @@ export function classifyModel(raw) {
 }
 
 /**
+ * Kind that joins `count` suffix rows of one period: the explicit one, else the series' own kind; a recompute series cannot join two rows without an explicit one.
+ * @param {number} count
+ * @param {import('./audit-data.mjs').Agg | undefined} merge
+ * @param {import('./audit-data.mjs').Agg} agg
+ * @returns {import('./audit-data.mjs').Agg}
+ */
+function joinKind(count, merge, agg) {
+  if (merge) return merge;
+  if (agg === 'recompute' && count > 1) throw new Error('a recompute series needs an explicit merge kind to join its suffix rows');
+  return agg;
+}
+
+/**
  * Aggregate all suffix rows matching `${measureId}.*` (or exact `measureId`) into one series.
  * @param {MeasureRow[] | null | undefined} results
  * @param {string} measureId
- * @param {{ per?: 'day' | 'week' | 'month', agg?: import('./audit-data.mjs').Agg, nowDay?: string, nowWeek?: string, nowMonth?: string, filter?: (suffix: string, row: MeasureRow) => boolean }} [opts]
+ * @param {{ per?: 'day' | 'week' | 'month', merge?: import('./audit-data.mjs').Agg, nowDay?: string, nowWeek?: string, nowMonth?: string, filter?: (suffix: string, row: MeasureRow) => boolean }} [opts]
  * @returns {ShapedSeries}
  */
 export function aggregateSuffixSeries(results, measureId, opts = {}) {
-  const agg = opts.agg || 'sum';
   const prefix = `${measureId}.`;
   /** @type {Array<Sample & { kind: string, period: string, suffix: string, row: MeasureRow }>} */
   const matched = [];
@@ -49,6 +62,7 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
     matched.push({ kind: parsed.kind, period: parsed.period, suffix, row: r, ...sampleOf(r) });
   }
 
+  const agg = commonCombineKind(matched.map((m) => m.row));
   const dayRecs = matched.filter((m) => m.kind === 'day');
   const weekRecs = matched.filter((m) => m.kind === 'week');
   const monthRecs = matched.filter((m) => m.kind === 'month');
@@ -70,7 +84,7 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
       if (!list) byPeriod.set(m.period, list = []);
       if (m.value != null || m.num != null || m.samples?.length) list.push(m);
     }
-    return new Map([...byPeriod].map(([period, list]) => [period, list.length ? combineSamples(list, agg) : { value: null, n: null }]));
+    return new Map([...byPeriod].map(([period, list]) => [period, list.length ? combineSamples(list, joinKind(list.length, opts.merge, agg)) : { value: null, n: null }]));
   };
 
   if (!dayRecs.length && !weekRecs.length && monthRecs.length) {
@@ -96,7 +110,7 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
     const latestBySuffix = new Map(matched.map((m) => [m.suffix, m]));
     const latest = [...latestBySuffix.values()];
     const known = latest.filter((m) => m.value != null);
-    const { value, n } = known.length ? combineSamples(known, agg) : { value: null, n: null };
+    const { value, n } = known.length ? combineSamples(known, joinKind(known.length, opts.merge, agg)) : { value: null, n: null };
     return {
       kind: 'non-period',
       periods: [latest[latest.length - 1].period || 'all'],
@@ -115,9 +129,9 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
   if (dayRecs.length) {
     const dayRows = [...combineByPeriod(dayRecs)].map(([period, sample]) => ({ period, ...sample }));
     const monthRows = [...combineByPeriod(monthRecs)].map(([period, sample]) => ({ period, ...sample }));
-    return shapeDayRows(dayRows, { ...opts, weekRows, monthRows, unit, missingFields, allMissing });
+    return shapeDayRows(dayRows, { ...opts, agg, weekRows, monthRows, unit, missingFields, allMissing });
   }
-  return shapeWeekRows(weekRows, { ...opts, unit, missingFields, allMissing });
+  return shapeWeekRows(weekRows, { ...opts, agg, unit, missingFields, allMissing });
 }
 
 /**
@@ -125,10 +139,11 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
  * @param {MeasureRow[] | null | undefined} results
  * @param {string} measureId
  * @param {(suffix: string, row: MeasureRow) => string | null} classifyFn
- * @param {{ per?: 'day' | 'week' | 'month', agg?: import('./audit-data.mjs').Agg, nowDay?: string, nowWeek?: string, nowMonth?: string, keys?: readonly string[] }} [opts]
+ * @param {{ per?: 'day' | 'week' | 'month', merge?: import('./audit-data.mjs').Agg, nowDay?: string, nowWeek?: string, nowMonth?: string, keys?: readonly string[] }} [opts]
  */
 export function groupSeriesBySuffix(results, measureId, classifyFn, opts = {}) {
-  const agg = opts.agg || 'sum';
+  /** @type {MeasureRow[]} */
+  const kindRows = [];
   const prefix = `${measureId}.`;
   const byGroupDay = /** @type {Map<string, Map<string, Sample[]>>} */ (new Map());
   const byGroupWeek = /** @type {Map<string, Map<string, Sample[]>>} */ (new Map());
@@ -146,6 +161,7 @@ export function groupSeriesBySuffix(results, measureId, classifyFn, opts = {}) {
     const grp = classifyFn(suffix, r);
     if (!grp) continue;
     matchedCount++;
+    kindRows.push(r);
     const byGroup = parsed.kind === 'day' ? byGroupDay : byGroupWeek;
     (parsed.kind === 'day' ? allDays : allWeeks).add(parsed.period);
     if (Array.isArray(r.missing)) for (const f of r.missing) missingSet.add(f);
@@ -160,6 +176,7 @@ export function groupSeriesBySuffix(results, measureId, classifyFn, opts = {}) {
     }
   }
 
+  const agg = commonCombineKind(kindRows);
   const keys = opts.keys
     ? [...opts.keys].filter((k) => byGroupDay.has(k) || byGroupWeek.has(k))
     : [...new Set([...byGroupDay.keys(), ...byGroupWeek.keys()])];
@@ -172,14 +189,14 @@ export function groupSeriesBySuffix(results, measureId, classifyFn, opts = {}) {
   const toRows = (gw, periodSet) => [...periodSet].map((period) => {
     const list = gw?.get(period);
     if (!list || !list.length) return { period, value: null, n: null };
-    return { period, ...combineSamples(list, agg) };
+    return { period, ...combineSamples(list, joinKind(list.length, opts.merge, agg)) };
   });
 
   for (const k of keys) {
     const weekRows = toRows(byGroupWeek.get(k), allWeeks);
     const shaped = allDays.size
-      ? shapeDayRows(toRows(byGroupDay.get(k), allDays), { ...opts, weekRows })
-      : shapeWeekRows(weekRows, opts);
+      ? shapeDayRows(toRows(byGroupDay.get(k), allDays), { ...opts, agg, weekRows })
+      : shapeWeekRows(weekRows, { ...opts, agg });
     if (!periods.length && shaped.periods.length) {
       periods = shaped.periods;
       run = shaped.run;
@@ -207,6 +224,8 @@ export function groupSeriesBySuffix(results, measureId, classifyFn, opts = {}) {
  */
 export function shapeGuardFires(results, measureId, opts = {}) {
   const prefix = `${measureId}.`;
+  /** @type {MeasureRow[]} */
+  const kindRows = [];
   const byDay = /** @type {Map<string, { fires: number, platN: Map<string, number> }>} */ (new Map());
   const byWeek = /** @type {Map<string, { fires: number, platN: Map<string, number> }>} */ (new Map());
 
@@ -220,6 +239,7 @@ export function shapeGuardFires(results, measureId, opts = {}) {
     const val = r.value == null || !Number.isFinite(Number(r.value)) ? null : Number(r.value);
     const n = typeof r.n === 'number' && Number.isFinite(r.n) ? r.n : 0;
     if (val == null || n <= 0) continue;
+    kindRows.push(r);
     const target = parsed.kind === 'day' ? byDay : byWeek;
     let w = target.get(parsed.period);
     if (!w) target.set(parsed.period, w = { fires: 0, platN: new Map() });
@@ -234,10 +254,11 @@ export function shapeGuardFires(results, measureId, opts = {}) {
     return { period, value: sessions > 0 ? w.fires / sessions : null, n: sessions };
   });
   const weekRows = toRows(byWeek);
+  const agg = commonCombineKind(kindRows);
   if (byDay.size) {
-    return shapeDayRows(toRows(byDay), { ...opts, weekRows, agg: 'mean', unit: 'fires/session', allMissing: false });
+    return shapeDayRows(toRows(byDay), { ...opts, weekRows, agg, unit: 'fires/session', allMissing: false });
   }
-  return shapeWeekRows(weekRows, { ...opts, agg: 'mean', unit: 'fires/session', allMissing: false });
+  return shapeWeekRows(weekRows, { ...opts, agg, unit: 'fires/session', allMissing: false });
 }
 
 /**
@@ -249,6 +270,8 @@ export function shapeGuardFires(results, measureId, opts = {}) {
  */
 export function extractBandSeries(results, measureId, parseFn, opts = {}) {
   const prefix = `${measureId}.`;
+  /** @type {MeasureRow[]} */
+  const kindRows = [];
   /** @typedef {{ period: string, value: number | null, n: number | null }} BandRow */
   const byGroupStat = /** @type {Map<string, { p50Day: BandRow[], p95Day: BandRow[], p50Week: BandRow[], p95Week: BandRow[] }>} */ (new Map());
   const allDays = new Set();
@@ -260,6 +283,7 @@ export function extractBandSeries(results, measureId, parseFn, opts = {}) {
     if (!parsed.baseId.startsWith(prefix) || (parsed.kind !== 'day' && parsed.kind !== 'week')) continue;
     const info = parseFn(parsed.baseId.slice(prefix.length), r);
     if (!info) continue;
+    kindRows.push(r);
     (parsed.kind === 'day' ? allDays : allWeeks).add(parsed.period);
     let entry = byGroupStat.get(info.group);
     if (!entry) byGroupStat.set(info.group, entry = { p50Day: [], p95Day: [], p50Week: [], p95Week: [] });
@@ -278,20 +302,21 @@ export function extractBandSeries(results, measureId, parseFn, opts = {}) {
 
   if (!dayList.length && !weekList.length) return { periods, run, storedWeekly, bands };
 
+  const agg = commonCombineKind(kindRows);
   const dummy = dayList.length
-    ? shapeDayRows(dayList.map((period) => ({ period, value: 0, n: 1 })), { ...opts, weekRows: weekList.map((period) => ({ period, value: 0, n: 1 })) })
-    : shapeWeekRows(weekList.map((period) => ({ period, value: 0, n: 1 })), opts);
+    ? shapeDayRows(dayList.map((period) => ({ period, value: 0, n: 1 })), { ...opts, agg, weekRows: weekList.map((period) => ({ period, value: 0, n: 1 })) })
+    : shapeWeekRows(weekList.map((period) => ({ period, value: 0, n: 1 })), { ...opts, agg });
   periods = dummy.periods;
   run = dummy.run;
   storedWeekly = dummy.storedWeekly;
 
   for (const [grp, entry] of byGroupStat) {
     const s50 = entry.p50Day.length
-      ? shapeDayRows(entry.p50Day, { ...opts, weekRows: entry.p50Week, agg: 'mean' })
-      : shapeWeekRows(entry.p50Week, { ...opts, agg: 'mean' });
+      ? shapeDayRows(entry.p50Day, { ...opts, weekRows: entry.p50Week, agg })
+      : shapeWeekRows(entry.p50Week, { ...opts, agg });
     const s95 = entry.p95Day.length
-      ? shapeDayRows(entry.p95Day, { ...opts, weekRows: entry.p95Week, agg: 'mean' })
-      : shapeWeekRows(entry.p95Week, { ...opts, agg: 'mean' });
+      ? shapeDayRows(entry.p95Day, { ...opts, weekRows: entry.p95Week, agg })
+      : shapeWeekRows(entry.p95Week, { ...opts, agg });
     bands.set(grp, {
       p50: periods.map((p) => { const i = s50.periods.indexOf(p); return i >= 0 ? s50.values[i] : null; }),
       p95: periods.map((p) => { const i = s95.periods.indexOf(p); return i >= 0 ? s95.values[i] : null; }),
@@ -307,6 +332,8 @@ export function extractBandSeries(results, measureId, parseFn, opts = {}) {
  */
 export function shapeSessionStartComposition(results, opts = {}) {
   const prefix = 'session-start-composition.';
+  /** @type {MeasureRow[]} */
+  const kindRows = [];
   const byDayScope = /** @type {Map<string, Map<string, { rules: number, index: number, skills: number, works: number }>>} */ (new Map());
   const byWeekScope = /** @type {Map<string, Map<string, { rules: number, index: number, skills: number, works: number }>>} */ (new Map());
   const missingSet = new Set();
@@ -324,6 +351,7 @@ export function shapeSessionStartComposition(results, opts = {}) {
     const part = rest.slice(dot + 1);
     if (part !== 'rules' && part !== 'index' && part !== 'skills' && part !== 'works') continue;
     matched++;
+    kindRows.push(r);
     if (Array.isArray(r.missing)) for (const f of r.missing) missingSet.add(f);
     if (r.value == null || !Number.isFinite(Number(r.value))) continue;
     hasNum = true;
@@ -358,10 +386,11 @@ export function shapeSessionStartComposition(results, opts = {}) {
     return { rules, index, skills };
   };
 
+  const agg = commonCombineKind(kindRows);
   const wRows = pickRows(byWeekScope);
   const dRows = pickRows(byDayScope);
   const shapePart = (/** @type {Array<{ period: string, value: number | null, n: number | null }>} */ d, /** @type {Array<{ period: string, value: number | null, n: number | null }>} */ w) =>
-    (dRows.rules.length ? shapeDayRows(d, { ...opts, weekRows: w, agg: 'mean' }) : shapeWeekRows(w, { ...opts, agg: 'mean' }));
+    (dRows.rules.length ? shapeDayRows(d, { ...opts, weekRows: w, agg }) : shapeWeekRows(w, { ...opts, agg }));
 
   const sR = shapePart(dRows.rules, wRows.rules);
   const sI = shapePart(dRows.index, wRows.index);
@@ -383,9 +412,9 @@ export function shapeSessionStartComposition(results, opts = {}) {
  * @param {{ per?: 'day' | 'week' | 'month', nowDay?: string, nowWeek?: string, nowMonth?: string }} [opts]
  */
 export function shapeRuleSkillStock(results, opts = {}) {
-  const sRule = extractSeries(results, 'rule-skill-stock', { ...opts, agg: 'mean', suffix: 'total.rule-tokens' });
-  const sDesc = extractSeries(results, 'rule-skill-stock', { ...opts, agg: 'mean', suffix: 'total.skill-desc-tokens' });
-  const sBody = extractSeries(results, 'rule-skill-stock', { ...opts, agg: 'mean', suffix: 'total.skill-body-tokens' });
+  const sRule = extractSeries(results, 'rule-skill-stock', { ...opts, suffix: 'total.rule-tokens' });
+  const sDesc = extractSeries(results, 'rule-skill-stock', { ...opts, suffix: 'total.skill-desc-tokens' });
+  const sBody = extractSeries(results, 'rule-skill-stock', { ...opts, suffix: 'total.skill-body-tokens' });
   const skillTokens = sRule.periods.map((p) => {
     const di = sDesc.periods.indexOf(p);
     const bi = sBody.periods.indexOf(p);

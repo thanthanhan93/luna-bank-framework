@@ -53,6 +53,7 @@ const run = (name, a, d, v, sk) => ({
 
 export default {
   id: 'curate-decline-reasons-by-layer',
+  combine: 'recompute',
   row: 'curate / Good drafts',
   inputs: {
     kinds: { 'curate-run': ['run', 'appliedByKind', 'declinedByKind', 'vetoedByKind', 'skippedByKind'] },

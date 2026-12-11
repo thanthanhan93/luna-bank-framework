@@ -20,6 +20,7 @@ const AGY_PART = { 'session-cost': [row('agy', 'agy_u', null, { week: '2026-W48'
 
 export default {
   id: 'session-cost-usd-per-week',
+  combine: 'sum',
   row: 'orchestrate / Lower cost at kept quality',
   inputs: { kinds: { 'session-cost': ['platform', 'session', 'parent', 'cost', 'costEstimated'] } },
   window: 'week',

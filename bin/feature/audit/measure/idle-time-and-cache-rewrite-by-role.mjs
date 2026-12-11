@@ -36,6 +36,7 @@ function compute(rows, { period, forever }) {
 
 export default {
   id: 'idle-time-and-cache-rewrite-by-role',
+  combine: 'recompute',
   row: 'orchestrate / Lower cost at kept quality',
   inputs: { kinds: { 'session-idle': ['platform', 'session', 'agent', 'idleGaps', 'idleMs', 'rewriteTokens', 'rewriteUsd'] }, forever: ['session-roles'] },
   window: 'week',

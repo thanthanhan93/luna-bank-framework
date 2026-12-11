@@ -11,7 +11,7 @@ function latestByScope(list) {
 }
 
 export default {
-  id: 'session-start-chars', row: 'bank-memory / Lean context',
+  id: 'session-start-chars', combine: 'last', row: 'bank-memory / Lean context',
   inputs: { kinds: { 'context-size': ['scope', 'session'] } },
   window: 'day', unit: 'chars',
   /** @param {{ 'context-size': { scope: string, session: number, at?: string }[] }} rows */

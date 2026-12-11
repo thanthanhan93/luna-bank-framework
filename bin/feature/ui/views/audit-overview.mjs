@@ -10,9 +10,9 @@ import { TOPICS, periodLabel, registerScreen, vsPreviousLabel } from '../core/da
 import { periodStartMs } from '../../../entity/period.mjs';
 
 const CHANGE_ROWS = /** @type {const} */ ([
-  ['Session cost', 'session-cost-usd-per-week', 'sum', 'sum-suffix', F.usd],
-  ['Guard blocks / session', 'guard-block-fires-per-session', 'mean', 'guard-fires', F.n],
-  ['Role-invariant violations', 'role-invariants', 'sum', 'violations', F.n],
+  ['Session cost', 'session-cost-usd-per-week', 'sum-suffix', F.usd],
+  ['Guard blocks / session', 'guard-block-fires-per-session', 'guard-fires', F.n],
+  ['Role-invariant violations', 'role-invariants', 'violations', F.n],
 ]);
 
 /**
@@ -31,7 +31,7 @@ function drawChanges(w, prs, results, per) {
   const h = top + CHANGE_ROWS.length * (rh + 18) + 20;
 
   const sortedPrs = [...prs].sort((a, b) => a.mergedAt.localeCompare(b.mergedAt)).slice(-60);
-  const shapedRows = CHANGE_ROWS.map(([, measureId, agg, aggMode]) => extractMeasureSeries(results, { measureId, agg, aggMode }, per));
+  const shapedRows = CHANGE_ROWS.map(([, measureId, aggMode]) => extractMeasureSeries(results, { measureId, aggMode }, per));
   const pointTimes = shapedRows.flatMap((sh) => sh.periods.map((p, idx) => (sh.values[idx] != null ? periodStartMs(p) : NaN)));
   const times = [...sortedPrs.map((p) => Date.parse(p.mergedAt)), ...pointTimes].filter(Number.isFinite);
   const minT = times.length ? Math.min(...times) : Date.now() - 14 * 864e5;
@@ -58,7 +58,7 @@ function drawChanges(w, prs, results, per) {
     s += `<rect class="hit prtick" x="${tx[pi] - 4.5}" y="0" width="9" height="40" fill="transparent" style="cursor:pointer" data-pr="${esc(label)}" data-tip="${esc(label + '. Click to pin.')}"/>`;
   });
 
-  CHANGE_ROWS.forEach(([label, , , , fmt], j) => {
+  CHANGE_ROWS.forEach(([label, , , fmt], j) => {
     const shaped = shapedRows[j];
     const pts = shaped.periods
       .map((p, idx) => ({ p, v: shaped.values[idx], t: periodStartMs(p) }))

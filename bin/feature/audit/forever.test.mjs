@@ -73,7 +73,7 @@ test('offline skips measures requiring merged PRs', async () => {
 
 test('loader failure is reported for its measure without stopping other measures', async () => {
   /** @param {string} id */
-  const unit = id => /** @type {NonNullable<NonNullable<Parameters<typeof runMeasures>[0]>['list']>[number]} */ (/** @type {unknown} */ ({ name: id, load: async () => ({ default: { id, unit: 'count', inputs: { kinds: {}, forever: ['prs'] }, window: { days: [0, 7] }, compute: () => [] } }) }));
+  const unit = id => /** @type {NonNullable<NonNullable<Parameters<typeof runMeasures>[0]>['list']>[number]} */ (/** @type {unknown} */ ({ name: id, load: async () => ({ default: { id, combine: 'sum', unit: 'count', inputs: { kinds: {}, forever: ['prs'] }, window: { days: [0, 7] }, compute: () => [] } }) }));
   const loaders = /** @type {NonNullable<Parameters<typeof runMeasures>[0]>['loaders']} */ (/** @type {unknown} */ ({ prs: () => { throw new Error('merged PRs unavailable'); } }));
   const result = await runMeasures({ bank: tmpdir(), list: [unit('a'), unit('b')], loaders });
   assert.deepEqual(result.results.map(r => [r.id, /** @type {{ error?: string }} */ (r).error]), [['a', 'merged PRs unavailable'], ['b', 'merged PRs unavailable']]);
@@ -81,7 +81,7 @@ test('loader failure is reported for its measure without stopping other measures
 
 test('a forever loader runs once per report run and every measure reads the same value', async () => {
   /** @param {string} id */
-  const unit = id => /** @type {NonNullable<NonNullable<Parameters<typeof runMeasures>[0]>['list']>[number]} */ (/** @type {unknown} */ ({ name: id, load: async () => ({ default: { id, unit: 'count', inputs: { kinds: {}, forever: ['prs'] }, window: { days: [0, 7] }, compute: (/** @type {unknown} */ _rows, /** @type {{ period: string, forever: { prs: { v: number } } }} */ { period, forever }) => [{ period, value: forever.prs.v, n: 1 }] } }) }));
+  const unit = id => /** @type {NonNullable<NonNullable<Parameters<typeof runMeasures>[0]>['list']>[number]} */ (/** @type {unknown} */ ({ name: id, load: async () => ({ default: { id, combine: 'sum', unit: 'count', inputs: { kinds: {}, forever: ['prs'] }, window: { days: [0, 7] }, compute: (/** @type {unknown} */ _rows, /** @type {{ period: string, forever: { prs: { v: number } } }} */ { period, forever }) => [{ period, value: forever.prs.v, n: 1 }] } }) }));
   let calls = 0;
   const loaders = /** @type {NonNullable<Parameters<typeof runMeasures>[0]>['loaders']} */ (/** @type {unknown} */ ({ prs: () => { calls++; return { v: calls }; } }));
   const result = await runMeasures({ bank: tmpdir(), list: [unit('a'), unit('b')], loaders });

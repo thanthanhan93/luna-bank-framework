@@ -76,8 +76,8 @@ function renderFailedRunsPanel(results, state, queue) {
  */
 function renderDurationPanel(results, state, queue) {
   const def = panelDef('a-dur');
-  const dur = extractSeries(results, def.measureId, { per: state.per, agg: 'mean', suffix: 'duration-median' });
-  const man = extractSeries(results, def.measureId, { per: state.per, agg: 'mean', suffix: 'manual-share' });
+  const dur = extractSeries(results, def.measureId, { per: state.per, suffix: 'duration-median' });
+  const man = extractSeries(results, def.measureId, { per: state.per, suffix: 'manual-share' });
   const latestMan = [...man.values].reverse().find((v) => v != null) ?? null;
   const has = dur.periods.length > 0 && !dur.allMissing;
   const manBar = latestMan != null

@@ -19,6 +19,7 @@ function compute(_rows, { now = 0, forever }) {
 
 export default {
   id: 'silent-exits-by-role',
+  combine: 'sum',
   row: 'orchestrate / Time',
   inputs: { kinds: {}, forever: ['action-ledger'] },
   window: 'week',

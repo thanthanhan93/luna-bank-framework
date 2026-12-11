@@ -19,6 +19,7 @@ const GAPS = { 'session-cost': [row('claude-code', 's1', null), row('claude-code
 
 export default {
   id: 'session-cache-hit-share',
+  combine: 'ratio',
   row: 'orchestrate / Lower cost at kept quality',
   inputs: { kinds: { 'session-cost': ['platform', 'session', 'parent', 'cost', 'costEstimated', 'tokens.in', 'tokens.cacheRead', 'tokens.cacheWrite'] } },
   window: 'week',

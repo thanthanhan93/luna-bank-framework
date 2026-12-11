@@ -59,6 +59,7 @@ function compute(_rows, { forever }) {
 
 export default {
   id: 'review-first-pass-and-rounds',
+  combine: /** @param {string} s */ s => (s === 'first-pass-approval' ? 'mean' : 'recompute'),
   row: 'orchestrate / High quality',
   inputs: { kinds: {}, forever: ['action-ledger', 'backlog-claims'] },
   window: 'week',

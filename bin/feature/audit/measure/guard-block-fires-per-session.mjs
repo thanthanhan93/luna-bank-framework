@@ -14,6 +14,7 @@ const out = (pf, value, n, week = '2026-W45') => ({ id: 'guard-block-fires-per-s
 
 export default {
   id: 'guard-block-fires-per-session',
+  combine: 'recompute',
   row: 'bank-memory / Followed',
   inputs: { kinds: { guard: ['platform', 'guard', 'effects.block'], 'guard-sessions': ['platform', 'sessions'] } },
   window: 'week',

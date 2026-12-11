@@ -45,6 +45,7 @@ function compute(_rows, { forever }) {
 
 export default {
   id: 'cleanup-actions-per-month',
+  combine: 'sum',
   row: 'bank-memory / Lean context',
   inputs: { kinds: {}, forever: ['action-ledger'] },
   window: 'month',

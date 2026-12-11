@@ -17,8 +17,15 @@ function compute(rows) {
     ]);
 }
 
+const ROLLUP = { now: 0, rows: { 'context-size': [
+  { week: '2026-W48', at: '2026-11-23T10:00:00.000Z', scope: 'global', rules: 100, works: 20, index: 50, skills: 30 },
+  { week: '2026-W48', at: '2026-11-24T10:00:00.000Z', scope: 'global', rules: 110, works: 20, index: 55, skills: 30 },
+] } };
+
 export default {
   id: 'session-start-composition',
+  combine: 'last',
+  rollupCase: ROLLUP,
   row: 'bank-memory / Lean context',
   inputs: {
     kinds: {

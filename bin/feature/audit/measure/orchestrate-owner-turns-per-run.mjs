@@ -7,6 +7,7 @@ const row = (week, ownerTurns) => ({
 
 export default {
   id: 'orchestrate-owner-turns-per-run',
+  combine: 'mean',
   row: 'orchestrate / Autonomy',
   inputs: { kinds: { 'orca-run': ['ownerTurns'] }, forever: ['judges'] },
   window: 'week',

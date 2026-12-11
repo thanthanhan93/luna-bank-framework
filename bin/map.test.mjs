@@ -168,6 +168,8 @@ const INVARIANTS = [
   { owner: 'bin/entity/period.mjs', target: 'bin/entity/period.mjs', invariant: 'day period regex', re: String.raw`\[12\]\\d\|3\[01\]` },
   { owner: 'bin/entity/period.mjs', target: 'bin/entity/period.mjs', invariant: 'month period regex', re: String.raw`\^\\d\{4\}-\(\?:0\[1-9\]\|1\[0-2\]\)\$` },
   { owner: 'bin/entity/period.mjs', target: 'bin/entity/period.mjs', invariant: 'ISO week math (Sunday as day 7)', re: String.raw`getUTCDay\(\) \|\| 7` },
+  { owner: 'bin/entity/audit-combine.mjs', target: 'bin/entity/audit-combine.mjs', invariant: 'n-weighted mean combine (value times n weight)', re: String.raw`wSum \+= it\.value \* w` },
+  { owner: 'bin/entity/audit-combine.mjs', target: 'bin/entity/audit-combine.mjs', invariant: 'ratio combine (sum of num over sum of den)', re: String.raw`value: den > 0 \? num / den : null` },
 ];
 
 test('design rules: one owner per invariant', () => {

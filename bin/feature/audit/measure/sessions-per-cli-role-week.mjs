@@ -37,6 +37,7 @@ const row = (platform, session, parent = null) => ({
 
 export default {
   id: 'sessions-per-cli-role-week',
+  combine: 'recompute',
   row: 'bank-memory / Every platform',
   inputs: { kinds: { 'session-cost': ['platform', 'session', 'parent'] }, forever: ['session-roles'] },
   window: 'week',

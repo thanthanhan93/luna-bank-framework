@@ -7,6 +7,7 @@ const NOW = Date.parse('2026-11-16T00:00:00Z');
 
 export default {
   id: 'bank-search-zero-hit-share',
+  combine: 'mean',
   row: 'bank-memory / Read use',
   inputs: { kinds: { 'bank-use': ['platform', 'searches.known', 'searches.zero'] } },
   window: 'week',

@@ -9,6 +9,7 @@ import { groupSeriesBySuffix } from './audit-shaping.mjs';
 import { setAuditMeasuresData, resetAuditMeasuresData } from './audit-cache.mjs';
 import { createShellState, getScreen } from './dashboard-shell.mjs';
 import '../views/audit-overview.mjs';
+import { withKinds } from './testkit.mjs';
 
 const UI_DIR = join(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -49,7 +50,7 @@ test('renderCatalogTopic renders tasks KPI strip, panels, dashed missing panels,
   state.topic = 'tasks';
   state.per = 'week';
 
-  const results = [
+  const results = withKinds([
     { id: 'backlog-throughput-and-merge-time.merge', period: '2026-W47', value: 4, n: 4, unit: 'items' },
     { id: 'backlog-throughput-and-merge-time.merge', period: '2026-W48', value: 6, n: 6, unit: 'items' },
     { id: 'backlog-throughput-and-merge-time.dispatch', period: '2026-W47', value: 5, n: 5, unit: 'items' },
@@ -57,7 +58,7 @@ test('renderCatalogTopic renders tasks KPI strip, panels, dashed missing panels,
     { id: 'orchestrate-owner-turns-per-run', period: '2026-W47', value: null, n: 0, missing: ['transcript'] },
     { id: 'orchestrate-owner-turns-per-run', period: '2026-W48', value: null, n: 0, missing: ['transcript'] },
     { id: 'hq-no-rework-share-proxy', period: 'days-14-44', value: 0.75, n: 4, unit: 'share' },
-  ];
+  ]);
 
   /** @type {import('./charts.mjs').PanelSpec[]} */
   const drawQueue = [];
@@ -73,10 +74,10 @@ test('renderCatalogTopic renders tasks KPI strip, panels, dashed missing panels,
   const dayOut = renderCatalogTopic('tasks', results, state, []);
   assert.ok(dayOut.html.includes('stored weekly'));
 
-  const dailyResults = [
+  const dailyResults = withKinds([
     { id: 'backlog-throughput-and-merge-time.merge', period: '2026-12-08', value: 2, n: 2, unit: 'items' },
     { id: 'backlog-throughput-and-merge-time.merge', period: '2026-12-09', value: 3, n: 3, unit: 'items' },
-  ];
+  ]);
   const nativeDayOut = renderCatalogTopic('tasks', dailyResults, state, []);
   assert.ok(!nativeDayOut.html.includes('stored weekly'), 'daily rows suppress stored weekly badge');
 });
@@ -93,7 +94,7 @@ test('report card: measures that emit only suffixed rows extract a series', () =
   for (const [measureId, suffixes] of Object.entries(suffixed)) {
     const def = REPORT_CARD_MEASURES.find((m) => m.measureId === measureId);
     assert.ok(def, measureId);
-    const results = suffixes.map((s) => ({ id: `${measureId}.${s}`, period: '2026-W48', value: 2, n: 1, unit: 'n', missing: [] }));
+    const results = withKinds(suffixes.map((s) => ({ id: `${measureId}.${s}`, period: '2026-W48', value: 2, n: 1, unit: 'n', missing: [] })));
     const series = extractMeasureSeries(results, def, 'week');
     assert.ok(series.values.some((v) => v != null), `${measureId} has a value`);
     if (measureId === 'reviewer-findings-by-kind') assert.equal(series.values.find((v) => v != null), 2, 'cli.* rows are not double counted');
@@ -111,12 +112,12 @@ test('Cost by project swatches and bars use defined non-black CSS tokens from th
   state.lens = 'audit';
   state.topic = 'cost';
   state.per = 'week';
-  const results = [
+  const results = withKinds([
     { id: 'cost-by-project.proj-a', period: '2026-W47', value: 10, n: 1, unit: 'usd' },
     { id: 'cost-by-project.proj-b', period: '2026-W47', value: 5, n: 1, unit: 'usd' },
     { id: 'cost-by-project.proj-c', period: '2026-W47', value: 3, n: 1, unit: 'usd' },
     { id: 'cost-by-project.proj-d', period: '2026-W47', value: 1, n: 1, unit: 'usd' },
-  ];
+  ]);
   /** @type {import('./charts.mjs').PanelSpec[]} */
   const drawQueue = [];
   const out = renderCatalogTopic('cost', results, state, drawQueue);
@@ -137,13 +138,13 @@ test('Cost by project swatches and bars use defined non-black CSS tokens from th
 });
 
 test('role-invariants precision.* rows do not double-count violations KPIs, report card, or violations panel', () => {
-  const results = [
+  const results = withKinds([
     { id: 'role-invariants.checked.lead.claude', period: '2026-W48', value: 23, n: 23, unit: 'sessions', missing: [] },
     { id: 'role-invariants.lead.L1', period: '2026-W48', value: 3, n: 3, unit: 'violations', missing: [] },
     { id: 'role-invariants.dispatcher.D6', period: '2026-W48', value: 2, n: 2, unit: 'violations', missing: [] },
     { id: 'role-invariants.precision.L1', period: '2026-W48', value: 1, n: 20, unit: 'share', missing: [] },
     { id: 'role-invariants.precision.D6', period: '2026-W48', value: 16 / 21, n: 21, unit: 'share', missing: [] },
-  ];
+  ]);
 
   const kpiDef = AUDIT_KPIS.rules.find((k) => k.measureId === 'role-invariants');
   assert.ok(kpiDef);
@@ -183,12 +184,12 @@ test('workers panels and KPIs carry no stale gap markers and filter idle-time-an
   assert.ok(!emptyOut.html.includes('needs G7'));
   assert.ok(!emptyOut.html.includes('needs collector'));
 
-  const results = [
+  const results = withKinds([
     { id: 'compactions-by-role.lead', period: '2026-W48', value: 0.25, n: 8, unit: 'compactions/session', missing: ['agy'] },
     { id: 'idle-time-and-cache-rewrite-by-role.lead.idle-minutes', period: '2026-W48', value: 15, n: 4, unit: 'minutes', missing: ['opencode', 'agy'] },
     { id: 'idle-time-and-cache-rewrite-by-role.lead.rewrite-tokens', period: '2026-W48', value: 25_000_000, n: 4, unit: 'tokens', missing: ['opencode', 'agy'] },
     { id: 'idle-time-and-cache-rewrite-by-role.lead.rewrite-usd', period: '2026-W48', value: 42.5, n: 4, unit: 'usd', missing: ['opencode', 'agy'] },
-  ];
+  ]);
   /** @type {import('./charts.mjs').PanelSpec[]} */
   const drawQueue = [];
   const out = renderCatalogTopic('workers', results, state, drawQueue);
@@ -248,11 +249,11 @@ test('zero-row kept measures draw dashed panels and KPI tiles tagged with their 
     resetAuditMeasuresData();
   }
 
-  const withRows = renderCatalogTopic('reliability', [
+  const withRows = renderCatalogTopic('reliability', withKinds([
     { id: 'tool-errors-per-session', period: '2026-W48', value: 0.4, n: 10 },
     { id: 'failing-tests-per-week', period: '2026-W48', value: 2, n: 6, unit: 'tests' },
     { id: 'flaky-tests-per-week', period: '2026-W48', value: 1, n: 6, unit: 'tests' },
-  ], state, []);
+  ]), state, []);
   assert.doesNotMatch(withRows.html, /needs collector LBF-19[789]/);
   assert.doesNotMatch(withRows.html.split('id="p-a-tool"')[0].split('<section').at(-1) ?? '', /ghosted/);
 });
@@ -262,46 +263,49 @@ const wk = (id, period, f) => ({ id, period, unit: 'x', missing: [], ...f });
 const kpi = (/** @type {string} */ topic, /** @type {string} */ id) => /** @type {any[]} */ (/** @type {any} */ (AUDIT_KPIS)[topic]).find((k) => k.measureId === id);
 const OPTS = { nowWeek: '2026-W50', nowMonth: '2026-12' };
 
-test('KPI month of handoff-to-merge is the median of all raw durations, not the n-weighted mean of weekly medians', () => {
+/** @param {import('../../../entity/audit-combine.mjs').CombineKind} combine @param {Array<Record<string, any>>} rows */
+const asKind = (combine, rows) => rows.map((r) => ({ ...r, combine }));
+
+test('rows that declare median give a month KPI that is the median of all raw durations, not the n-weighted mean of weekly medians', () => {
   const id = 'orchestrate-handoff-to-merge-hours-median';
-  const results = [
+  const results = asKind('median', [
     wk(id, '2026-W45', { value: 2, n: 3, samples: [1, 2, 3] }),
     wk(id, '2026-W46', { value: 10, n: 1, samples: [10] }),
-  ];
+  ]);
   const s = extractMeasureSeries(results, kpi('tasks', id), 'month');
   assert.deepEqual(s.periods, ['2026-11']);
   assert.equal(s.values[0], 2.5);
 });
 
-test('KPI month of usd-per-kept-item is sum(cost) / sum(kept), including cost of weeks with no kept item', () => {
+test('rows that declare ratio give a month KPI that is sum(cost) / sum(kept), including cost of weeks with no kept item', () => {
   const id = 'curate-usd-per-kept-item';
-  const results = [
+  const results = asKind('ratio', [
     wk(id, '2026-W45', { value: 1, n: 5, num: 1, den: 1 }),
     wk(id, '2026-W46', { value: 3, n: 1, num: 9, den: 3 }),
     wk(id, '2026-W47', { value: null, n: 2, num: 2, den: 0 }),
-  ];
+  ]);
   const s = extractMeasureSeries(results, kpi('curate', id), 'month');
   assert.equal(s.values[0], 12 / 4);
 });
 
-test('KPI month of session-start-chars is the largest weekly value', () => {
+test('KPI month of session-start-chars is the latest weekly value, not the largest', () => {
   const id = 'session-start-chars';
-  const results = [
-    wk(`${id}.repo`, '2026-W45', { value: 100, n: 1 }),
-    wk(`${id}.repo`, '2026-W46', { value: 300, n: 1 }),
+  const results = withKinds([
+    wk(`${id}.repo`, '2026-W45', { value: 300, n: 1 }),
+    wk(`${id}.repo`, '2026-W46', { value: 200, n: 1 }),
     wk(`${id}.global`, '2026-W46', { value: 50, n: 1 }),
-  ];
+  ]);
   const s = extractMeasureSeries(results, kpi('bank', id), 'month');
-  assert.equal(s.values[0], 300);
+  assert.equal(s.values[0], 200);
 });
 
 test('KPI cache-hit share weights platforms and weeks by tokens, not by session count', () => {
   const id = 'session-cache-hit-share';
-  const results = [
+  const results = withKinds([
     wk(`${id}.claude-code`, '2026-W45', { value: 0.9, n: 1, num: 900, den: 1000 }),
     wk(`${id}.opencode`, '2026-W45', { value: 0.5, n: 9, num: 5, den: 10 }),
     wk(`${id}.claude-code`, '2026-W46', { value: 0.8, n: 1, num: 800, den: 1000 }),
-  ];
+  ]);
   const week = extractMeasureSeries(results, kpi('cost', id), 'week');
   assert.ok(Math.abs(/** @type {number} */ (week.values[0]) - 905 / 1010) < 1e-12);
   const month = extractMeasureSeries(results, kpi('cost', id), 'month');
@@ -310,11 +314,30 @@ test('KPI cache-hit share weights platforms and weeks by tokens, not by session 
 
 test('cache-hit panel per CLI weights weeks by tokens within the month', () => {
   const id = 'session-cache-hit-share';
-  const panel = /** @type {any[]} */ (AUDIT_PANELS).find((p) => p.measureId === id);
-  const results = [
+  const results = withKinds([
     wk(`${id}.claude-code`, '2026-W45', { value: 0.5, n: 9, num: 5, den: 10 }),
     wk(`${id}.claude-code`, '2026-W46', { value: 0.9, n: 1, num: 900, den: 1000 }),
-  ];
-  const grouped = groupSeriesBySuffix(results, id, (s) => (s === 'claude-code' ? 'claude' : null), { per: 'month', agg: panel.agg, ...OPTS });
+  ]);
+  const grouped = groupSeriesBySuffix(results, id, (s) => (s === 'claude-code' ? 'claude' : null), { per: 'month', ...OPTS });
   assert.ok(Math.abs(/** @type {number} */ (grouped.groups.get('claude')?.[0]) - 905 / 1010) < 1e-12);
+});
+
+test('workers panels that fold several suffix rows of a recompute measure into one group render without throwing', () => {
+  const state = createShellState();
+  state.lens = 'audit';
+  state.topic = 'workers';
+  const results = withKinds([
+    { id: 'compactions-by-role.dumb-agent', period: '2026-W48', value: 0.5, n: 4, unit: 'compactions/session', missing: [] },
+    { id: 'compactions-by-role.generic', period: '2026-W48', value: 1, n: 2, unit: 'compactions/session', missing: [] },
+    { id: 'sessions-per-cli-role-week.opencode.main', period: '2026-W48', value: 3, n: 3, unit: 'sessions', missing: [] },
+    { id: 'sessions-per-cli-role-week.opencode.sub', period: '2026-W48', value: 2, n: 2, unit: 'sessions', missing: [] },
+    { id: 'idle-time-and-cache-rewrite-by-role.critic.idle-minutes', period: '2026-W48', value: 5, n: 1, unit: 'minutes', missing: [] },
+    { id: 'idle-time-and-cache-rewrite-by-role.generic.idle-minutes', period: '2026-W48', value: 7, n: 1, unit: 'minutes', missing: [] },
+    { id: 'idle-time-and-cache-rewrite-by-role.critic.rewrite-usd', period: '2026-W48', value: 1, n: 1, unit: 'usd', missing: [] },
+    { id: 'idle-time-and-cache-rewrite-by-role.generic.rewrite-usd', period: '2026-W48', value: 2, n: 1, unit: 'usd', missing: [] },
+  ]);
+  for (const per of /** @type {const} */ (['day', 'week', 'month'])) {
+    state.per = per;
+    assert.doesNotThrow(() => renderCatalogTopic('workers', results, state, []), `per=${per}`);
+  }
 });

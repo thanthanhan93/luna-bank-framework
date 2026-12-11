@@ -34,6 +34,7 @@ const row = (project, cost, extra = {}) => ({
 
 export default {
   id: 'cost-by-project',
+  combine: 'sum',
   row: 'orchestrate / Lower cost at kept quality',
   inputs: { kinds: { 'session-cost': ['project', 'cost', 'costEstimated'] } },
   window: 'week',

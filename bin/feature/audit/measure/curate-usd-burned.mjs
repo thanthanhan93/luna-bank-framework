@@ -26,8 +26,15 @@ const NO_FAIL = { 'curate-run': [run('r6', '2026-11-10T00:00:00.000Z', 'committe
 const CLEAN = { 'curate-run': [run('r5', '2026-11-10T00:00:00.000Z', 'failed', 1.25)] };
 const U = 'usd';
 
+const ROLLUP = { now: 0, rows: { 'curate-run': [
+  { ...run('r1', '2026-11-10T00:00:00.000Z', 'failed', 1.5), week: '2026-W46' },
+  { ...run('r2', '2026-11-11T00:00:00.000Z', 'failed', 2.5), week: '2026-W46' },
+] } };
+
 export default {
   id: 'curate-usd-burned',
+  combine: 'recompute',
+  rollupCase: ROLLUP,
   row: 'curate / Cost per kept item',
   inputs: { kinds: { 'curate-run': ['run', 'state', 'costUsd', 'costUnknown'] } },
   window: 'day',

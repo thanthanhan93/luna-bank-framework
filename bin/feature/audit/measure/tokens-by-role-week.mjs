@@ -89,6 +89,7 @@ const row = (platform, session, agent, model, tokens, extra = {}) => ({
 
 export default {
   id: 'tokens-by-role-week',
+  combine: 'sum',
   row: 'orchestrate / Lower cost at kept quality',
   inputs: {
     kinds: { 'session-cost': ['platform', 'session', 'parent', 'agent', 'model', 'tokens', 'project', 'directory'] },

@@ -3,7 +3,7 @@ import { isInvalid } from '../../../entity/note.mjs';
 import { perDay, share } from '../measure-kit.mjs';
 
 export default {
-  id: 'curate-written-invalidated-share', row: 'curate / Survives',
+  id: 'curate-written-invalidated-share', combine: 'mean', row: 'curate / Survives',
   inputs: { kinds: {}, forever: ['bank-tree'] }, window: { days: [0, 0] }, unit: 'share', current: true,
   /** @param {Record<string, unknown>} _rows @param {{ forever: Record<string, any> }} ctx */
   compute: (_rows, { forever }) => {

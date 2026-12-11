@@ -2,7 +2,7 @@
 import { perDay, share } from '../measure-kit.mjs';
 
 export default {
-  id: 'fix-prs-per-merged-pr', row: 'orchestrate / No bugs from the process',
+  id: 'fix-prs-per-merged-pr', combine: 'mean', row: 'orchestrate / No bugs from the process',
   inputs: { kinds: {}, forever: ['prs'] }, window: { days: [0, 0] }, unit: 'ratio',
   /** @param {Record<string, unknown>} _rows @param {{ forever: { prs?: { mergedAt: string, title?: string }[] } }} ctx */
   compute: (_rows, { forever }) => perDay((forever.prs ?? []).map(p => ({ date: p.mergedAt, k: /^fix(\(|:|!)/.test(p.title || '') ? 1 : 0 })), 'ratio').map(r => ({ ...r, value: share(r.value, r.n) })),

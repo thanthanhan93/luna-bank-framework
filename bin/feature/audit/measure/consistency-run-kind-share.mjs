@@ -3,6 +3,7 @@ const KINDS = ['feat', 'fix', 'refactor', 'docs-spec', 'research', 'chore'];
 
 export default {
   id: 'consistency-run-kind-share',
+  combine: 'recompute',
   row: 'orchestrate / Consistency',
   inputs: { kinds: { 'orca-run': ['item', 'project', 'handoffAt'] }, forever: ['judges'] },
   window: 'week',

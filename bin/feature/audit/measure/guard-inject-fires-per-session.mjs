@@ -14,6 +14,7 @@ const out = (pf, value, n, week = '2026-W45') => ({ id: 'guard-inject-fires-per-
 
 export default {
   id: 'guard-inject-fires-per-session',
+  combine: 'recompute',
   row: 'bank-memory / Followed',
   inputs: { kinds: { guard: ['platform', 'guard', 'effects.inject'], 'guard-sessions': ['platform', 'sessions'] } },
   window: 'week',

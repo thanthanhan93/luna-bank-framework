@@ -27,6 +27,7 @@ function compute(_rows, { forever }) {
 
 export default {
   id: 'adapter-fix-commit-rate',
+  combine: 'mean',
   row: 'orchestrate / No bugs from the process',
   inputs: { kinds: {}, forever: ['repo'] },
   window: 'week',

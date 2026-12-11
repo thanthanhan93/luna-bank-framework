@@ -45,6 +45,7 @@ const row = (agent, parent, cost, extra = {}) => ({
 
 export default {
   id: 'subagent-cost-share',
+  combine: 'recompute',
   row: 'orchestrate / Lower cost at kept quality',
   inputs: { kinds: { 'session-cost': ['platform', 'agent', 'parent', 'cost', 'costEstimated'] } },
   window: 'week',

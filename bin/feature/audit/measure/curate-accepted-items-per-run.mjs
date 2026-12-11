@@ -30,6 +30,7 @@ const U = 'items/run';
 
 export default {
   id: 'curate-accepted-items-per-run',
+  combine: 'recompute',
   row: 'curate / Good drafts',
   inputs: { kinds: { 'curate-run': ['run', 'appliedByKind'] } },
   window: 'all',

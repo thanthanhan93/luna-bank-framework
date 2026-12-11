@@ -3,6 +3,7 @@ const UNWANTED = new Set(['unwanted-stop', 'workaround', 'both']);
 
 export default {
   id: 'unwanted-stop-or-workaround-share',
+  combine: 'recompute',
   row: 'orchestrate / Flexibility',
   inputs: { kinds: { 'orca-run': ['item', 'project', 'handoffAt'] }, forever: ['judges'] },
   window: 'week',

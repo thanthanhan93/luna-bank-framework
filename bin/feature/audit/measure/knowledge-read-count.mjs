@@ -7,6 +7,7 @@ const NOW = Date.parse('2026-11-16T00:00:00Z');
 
 export default {
   id: 'knowledge-read-count',
+  combine: 'sum',
   row: 'bank-memory / Read use',
   inputs: { kinds: { 'bank-use': ['platform', 'reads'] } },
   window: 'week',

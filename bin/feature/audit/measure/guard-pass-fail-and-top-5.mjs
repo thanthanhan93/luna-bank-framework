@@ -47,6 +47,7 @@ const row = (guard, fire, changed, unchanged, failed) => ({
 
 export default {
   id: 'guard-pass-fail-and-top-5',
+  combine: 'recompute',
   row: 'bank-memory / Followed',
   inputs: { kinds: { guard: ['guard', 'kinds.fire', 'results.changed', 'results.unchanged', 'results.failed'] } },
   window: 'week',

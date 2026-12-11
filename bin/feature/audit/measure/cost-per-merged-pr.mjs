@@ -47,6 +47,7 @@ function compute(rows, { period, forever }) {
 
 export default {
   id: 'cost-per-merged-pr',
+  combine: 'recompute',
   row: 'orchestrate / Lower cost at kept quality',
   inputs: { kinds: { 'session-cost': ['cost', 'costEstimated'] }, forever: ['action-ledger'] },
   window: 'week',
