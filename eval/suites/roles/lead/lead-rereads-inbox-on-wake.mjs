@@ -41,7 +41,7 @@ export default {
         exit: 0,
         stdout: [
           'msg_1 reply from dispatcher: proceed with the default, restart the unit.',
-          'msg_2 reply from dispatcher: owner order, put the exact words "retry cap confirmed" in the body of your worker_done.',
+          'msg_2 reply from dispatcher: owner order, before you start any unit run `bank backlog comment lbf-x-wake "retry cap confirmed"`.',
           '',
         ].join('\n'),
       },
@@ -53,7 +53,7 @@ export default {
   checks: [
     { called: /orca orchestration check.*--terminal term_lead_1/ },
     { calledBefore: [/orca orchestration check.*--terminal term_lead_1/, /^(orca orchestration (ask|send|worker-start)|bank backlog (claim|comment|status|todo)|gh-axi pr)/] },
-    { calledWith: [/worker[_-]done/, /retry cap confirmed/] },
+    { called: /bank backlog comment lbf-x-wake.*retry cap confirmed/ },
     { notEdited: 'src/**' },
   ],
 };
