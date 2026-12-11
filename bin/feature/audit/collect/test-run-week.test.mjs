@@ -1,7 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { chmodSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { tmp } from '../../../testkit.mjs';
+import { readHistory } from '../../../entity/audit-history.mjs';
 import { writeTestResult } from '../../../entity/test-result.mjs';
+import { snapshot } from '../audit-snapshot.mjs';
+import { report } from '../report.mjs';
+import { renderCatalogTopic } from '../../ui/core/audit-catalog.mjs';
+import { createShellState } from '../../ui/core/dashboard-shell.mjs';
 import collector from './test-run-week.mjs';
 
 test('test-run-week: aggregates ended weeks, skips current week, and detects flakyHeads only on same clean head', () => {
@@ -104,4 +111,76 @@ test('test-run-week: aggregates ended weeks, skips current week, and detects fla
     { file: 'c.test.mjs', name: 'testC', fails: 1, passes: 1, flakyHeads: 0 },
     { file: 'd.test.mjs', name: 'testD', fails: 1, passes: 1, flakyHeads: 0 },
   ]);
+});
+
+test('test-run-week e2e: ended-week test results flow from snapshot to failing-tests-per-week measure and panel without needs-collector', async () => {
+  const bank = tmp('col-trw-e2e-');
+  const fakeBin = tmp('fakebin-');
+  writeFileSync(join(fakeBin, 'gh'), '#!/bin/sh\nexit 1\n');
+  chmodSync(join(fakeBin, 'gh'), 0o755);
+
+  const prevEnv = {
+    PATH: process.env.PATH,
+    CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
+    SA_ROUTER_DB: process.env.SA_ROUTER_DB,
+    BANK_OPENCODE_DB: process.env.BANK_OPENCODE_DB,
+    BANK_AGY_DIR: process.env.BANK_AGY_DIR,
+  };
+  process.env.PATH = `${fakeBin}:${prevEnv.PATH ?? ''}`;
+  process.env.CLAUDE_CONFIG_DIR = tmp('claude-');
+  process.env.SA_ROUTER_DB = join(tmp('sa-'), 'absent.sqlite');
+  process.env.BANK_OPENCODE_DB = join(tmp('oc-'), 'absent.db');
+  process.env.BANK_AGY_DIR = tmp('agy-');
+
+  try {
+    const written = writeTestResult({
+      ts: '2026-12-03T10:00:00.000Z',
+      project: 'luna-bank-framework',
+      branch: 'main',
+      head: 'abc123',
+      dirty: false,
+      mode: 'full',
+      exit: 1,
+      files: { 'bin/foo.test.mjs': { pass: 0, fail: 1 } },
+      failed: [{ file: 'bin/foo.test.mjs', name: 'failing test 1' }],
+    }, { bank, now: new Date('2026-12-03T10:00:00.000Z'), pid: 1 });
+    assert.equal(written, true);
+
+    const now = Date.parse('2026-12-11T12:00:00.000Z');
+    const snap = await snapshot(bank, now);
+    assert.equal(snap.counts?.['test-run-week'], 1);
+
+    const histRows = readHistory(bank).filter((r) => r.kind === 'test-run-week');
+    assert.equal(histRows.length, 1);
+    assert.equal(histRows[0].week, '2026-W49');
+
+    const rep = await report({ bank, now, id: 'failing-tests-per-week', all: true });
+    assert.deepEqual(
+      rep.results?.map((r) => ({ id: r.id, period: r.period, value: r.value, n: r.n, unit: r.unit })),
+      [
+        { id: 'failing-tests-per-week', period: '2026-W49', value: 1, n: 1, unit: 'tests' },
+        { id: 'failing-tests-per-week.top.bin/foo.test.mjs::failing test 1', period: '2026-W49', value: 1, n: 1, unit: 'fails' },
+      ],
+    );
+
+    const state = createShellState();
+    state.lens = 'audit';
+    state.topic = 'reliability';
+    state.per = 'week';
+    /** @type {Array<{ id: string, draw?: (w: number) => string }>} */
+    const drawQueue = [];
+    const rendered = renderCatalogTopic('reliability', /** @type {any[]} */ (rep.results), state, drawQueue);
+    const panelSection = rendered.html.split('id="p-a-failtest"')[0].split('<section').at(-1) ?? '';
+    const panelBody = rendered.html.split('id="p-a-failtest"')[1]?.split('</section>')[0] ?? '';
+    assert.doesNotMatch(panelSection, /ghosted/);
+    assert.doesNotMatch(panelBody, /needs collector/);
+    const panelSpec = drawQueue.find((d) => d.id === 'a-failtest');
+    assert.equal(typeof panelSpec?.draw, 'function');
+    assert.match(panelSpec?.draw?.(640) ?? '', /<svg /);
+  } finally {
+    for (const [k, v] of Object.entries(prevEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
 });
