@@ -362,7 +362,7 @@ test('opencode parent session pulls child session costs and dedupes by row key',
   assert.match(r2.stdout, /^session cost: opencode: 0\.8 usd$/m);
 });
 
-test('perMonth measure rows with YYYY-MM in id suffix compare before/after by month and exclude current month', async () => {
+test('perDay measure rows with YYYY-MM-DD in id suffix compare before/after by day and exclude current day', async () => {
   const bank = tmp();
   writeLedger(bank, 'proj', '2026-02', [
     { t: '2026-02-10T09:00:00Z', cli: 'claude', session: 's1', actor: 't1', role: 'lead', branch: 'mo-br', item: 'mo-item', action: 'commit', detail: '' },
@@ -374,7 +374,7 @@ test('perMonth measure rows with YYYY-MM in id suffix compare before/after by mo
     { mergedAt: '2026-01-20T00:00:00Z', title: 'feat: jan feat' },
     { mergedAt: '2026-02-15T10:00:00Z', title: 'feat: mo' },
     { mergedAt: '2026-03-05T00:00:00Z', title: 'fix: mar bug' },
-    { mergedAt: '2026-04-02T00:00:00Z', title: 'fix: apr current' },
+    { mergedAt: '2026-04-10T00:00:00Z', title: 'fix: apr current' },
   ];
   const nowInApril = Date.parse('2026-04-10T00:00:00Z');
   const r = await runReport(['--pr', '604'], bank, {
@@ -385,7 +385,7 @@ test('perMonth measure rows with YYYY-MM in id suffix compare before/after by mo
       prView: () => pr,
       mergedPrs: () => [
         { number: 604, title: pr.title, mergedAt: pr.mergedAt },
-        { number: 605, title: 'chore: same month', mergedAt: '2026-02-01T10:00:00Z' },
+        { number: 605, title: 'chore: same day', mergedAt: '2026-02-15T12:00:00Z' },
       ],
     },
     runReport: async () => ({
@@ -396,11 +396,11 @@ test('perMonth measure rows with YYYY-MM in id suffix compare before/after by mo
   });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /series: fix-prs-per-merged-pr\n/);
-  assert.match(r.stdout, /before: \(1 ended\) 2026-01 0\.5 n=2 ratio/);
-  assert.match(r.stdout, /merge period \(excluded\): 2026-02/);
-  assert.match(r.stdout, /after: \(1 ended\) 2026-03 1 n=1 ratio/);
-  assert.doesNotMatch(r.stdout, /2026-04/);
-  assert.match(r.stdout, /^same-period PRs: #605 chore: same month \(2026-02-01\)$/m);
+  assert.match(r.stdout, /before: \(2 ended\) 2026-01-10 1 n=1 ratio; 2026-01-20 0 n=1 ratio/);
+  assert.match(r.stdout, /merge period \(excluded\): 2026-02-15/);
+  assert.match(r.stdout, /after: \(1 ended\) 2026-03-05 1 n=1 ratio/);
+  assert.doesNotMatch(r.stdout, /2026-04-10/);
+  assert.match(r.stdout, /^same-period PRs: #605 chore: same day \(2026-02-15\)$/m);
 });
 
 test('perLogMonth measure with current:true still yields ended monthly before/after series including platform splits', async () => {
@@ -438,4 +438,44 @@ test('perLogMonth measure with current:true still yields ended monthly before/af
   assert.match(r.stdout, /merge period \(excluded\): 2026-02/);
   assert.match(r.stdout, /after: \(1 ended\) 2026-03 1 n=1 lines/);
   assert.doesNotMatch(r.stdout, /2026-04/);
+});
+
+test('mixed week and day measure rows compare each row by its own kind and day measure excludes same-week other-day PRs', async () => {
+  const bank = tmp();
+  writeLedger(bank, 'proj', '2026-12', [
+    { t: '2026-12-10T09:00:00Z', cli: 'claude', session: 's1', actor: 't1', role: 'lead', branch: 'mix-br', item: 'mix-item', action: 'commit', detail: '' },
+  ]);
+  put(bank, 'work/proj/backlog/mix-item.md', '---\nkind: feat\n---\n# Mix\nMeasure: session-cost-usd-per-week\nTodo:\n');
+  const pr = { number: 700, title: 'feat: mix', headRefName: 'mix-br', mergedAt: '2026-12-10T10:00:00Z', state: 'MERGED', files: [{ path: 'bin/a.mjs' }] };
+  const gh = {
+    prView: () => pr,
+    mergedPrs: () => [
+      { number: 700, title: pr.title, mergedAt: pr.mergedAt },
+      { number: 701, title: 'fix: same day', mergedAt: '2026-12-10T18:00:00Z' },
+      { number: 702, title: 'fix: same week other day', mergedAt: '2026-12-09T12:00:00Z' },
+    ],
+  };
+  const nowAfter = Date.parse('2026-12-15T00:00:00Z');
+  const r = await runReport(['--pr', '700'], bank, {
+    cwd: tmp(),
+    project: 'proj',
+    now: nowAfter,
+    gh,
+    runReport: async () => ({
+      results: [
+        { id: 'session-cost-usd-per-week.claude-code', period: '2026-12-09', value: 2, n: 1, unit: 'usd' },
+        { id: 'session-cost-usd-per-week.claude-code', period: '2026-W48', value: 5, n: 2, unit: 'usd' },
+        { id: 'session-cost-usd-per-week.claude-code', period: '2026-12-10', value: 4, n: 1, unit: 'usd' },
+        { id: 'session-cost-usd-per-week.claude-code', period: '2026-12-11', value: 1, n: 1, unit: 'usd' },
+      ],
+      skippedRows: [],
+      skippedMeasures: [],
+    }),
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /before: \(2 ended\) 2026-W48 5 n=2 usd; 2026-12-09 2 n=1 usd/);
+  assert.match(r.stdout, /merge period \(excluded\): 2026-12-10/);
+  assert.match(r.stdout, /after: \(1 ended\) 2026-12-11 1 n=1 usd/);
+  assert.match(r.stdout, /^same-period PRs: #701 fix: same day \(2026-12-10\)$/m);
+  assert.doesNotMatch(r.stdout, /#702 fix: same week other day/);
 });

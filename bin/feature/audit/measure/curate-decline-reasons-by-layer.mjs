@@ -1,5 +1,4 @@
-// Measure curate-decline-reasons-by-layer: weekly declines and skip reasons.
-import { isoWeek } from '../../../entity/audit-history.mjs';
+// Measure curate-decline-reasons-by-layer: daily declines and skip reasons.
 import { latestPer, share } from '../measure-kit.mjs';
 
 const DRAFT_LAYERS = ['rule', 'skill'];
@@ -25,7 +24,7 @@ function compute(rows, { period, forever }) {
     const total = applied + declined + skipped;
     if (total > 0) out.push({ suffix: `declined-share.${l}`, value: share(declined + skipped, total), n: total, unit: 'share' });
   }
-  const decs = (forever?.decisions ?? []).filter(d => typeof d?.date === 'string' && isoWeek(new Date(`${d.date}T12:00:00Z`)) === period);
+  const decs = (forever?.decisions ?? []).filter(d => typeof d?.date === 'string' && d.date === period);
   const byLayer = /** @type {Map<string, Map<string, number>>} */ (new Map());
   for (const d of decs) {
     const layer = d.layer || 'unknown';
@@ -59,7 +58,7 @@ export default {
     kinds: { 'curate-run': ['run', 'appliedByKind', 'declinedByKind', 'vetoedByKind', 'skippedByKind'] },
     forever: ['decisions'],
   },
-  window: 'week',
+  window: 'day',
   unit: 'share',
   compute,
   cases: [{
@@ -74,11 +73,11 @@ export default {
       ],
     },
     expected: [
-      { id: 'curate-decline-reasons-by-layer.declined-share.rule', period: '2026-W47', value: 0.5, n: 4, unit: 'share', missing: [] },
-      { id: 'curate-decline-reasons-by-layer.declined-share.skill', period: '2026-W47', value: 0.5, n: 2, unit: 'share', missing: [] },
-      { id: 'curate-decline-reasons-by-layer.reason.note.thin', period: '2026-W47', value: 1, n: 1, unit: 'decisions', missing: [] },
-      { id: 'curate-decline-reasons-by-layer.reason.rule.declined-with-reason', period: '2026-W47', value: 1, n: 2, unit: 'decisions', missing: [] },
-      { id: 'curate-decline-reasons-by-layer.reason.rule.not-rule', period: '2026-W47', value: 1, n: 2, unit: 'decisions', missing: [] },
+      { id: 'curate-decline-reasons-by-layer.declined-share.rule', period: '2026-11-18', value: 0.5, n: 4, unit: 'share', missing: [] },
+      { id: 'curate-decline-reasons-by-layer.declined-share.skill', period: '2026-11-18', value: 0.5, n: 2, unit: 'share', missing: [] },
+      { id: 'curate-decline-reasons-by-layer.reason.note.thin', period: '2026-11-18', value: 1, n: 1, unit: 'decisions', missing: [] },
+      { id: 'curate-decline-reasons-by-layer.reason.rule.declined-with-reason', period: '2026-11-18', value: 1, n: 2, unit: 'decisions', missing: [] },
+      { id: 'curate-decline-reasons-by-layer.reason.rule.not-rule', period: '2026-11-18', value: 1, n: 2, unit: 'decisions', missing: [] },
     ],
   }],
 };

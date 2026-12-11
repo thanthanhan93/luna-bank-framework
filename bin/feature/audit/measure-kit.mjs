@@ -1,5 +1,6 @@
 // Pure helpers shared by measures.
 import { LOG_PLATFORMS } from '../../entity/log.mjs';
+import { isoWeek } from '../../entity/audit-history.mjs';
 
 export const PI_REMOVAL_WEEK = '2026-W47';
 export const PI_REMOVAL_MONTH = '2026-11';
@@ -15,8 +16,11 @@ export function parseCleanTokens(detail) {
 }
 export const ISO_WEEK_RE = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
 export const MONTH_RE = /^\d{4}-(?:0[1-9]|1[0-2])$/;
+export const DAY_RE = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
 /** @param {unknown} week */
 export const hasPreRemovalPiWeek = week => typeof week === 'string' && ISO_WEEK_RE.test(week) && week <= PI_REMOVAL_WEEK;
+/** @param {unknown} d */
+export const hasPreRemovalPiDay = d => typeof d === 'string' && DAY_RE.test(d) && isoWeek(new Date(Date.parse(`${d}T00:00:00Z`))) <= PI_REMOVAL_WEEK;
 /** @param {unknown} mo */
 const hasPreRemovalPiMonth = mo => typeof mo === 'string' && MONTH_RE.test(mo) && mo <= PI_REMOVAL_MONTH;
 
@@ -29,8 +33,20 @@ export const median = xs => { if (!xs.length) return null; const s = /** @type {
 /** @param {Array<number | null | undefined>} xs @param {number} p */
 export const percentile = (xs, p) => { if (!xs.length) return null; const s = /** @type {number[]} */ ([...xs]).sort((a, b) => a - b); return s[Math.min(s.length, Math.ceil(p * s.length)) - 1]; };
 
+/** @param {string} day */
+export const nextDay = day => new Date(Date.parse(`${day}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
+
 /** @param {string} iso */
 const month = iso => String(iso).slice(0, 7);
+/** @param {string} iso */
+const day = iso => String(iso).slice(0, 10);
+
+/** @param {Array<{ date: string, k: number }>} items @param {string} unit */
+export const perDay = (items, unit) => {
+  const m = new Map();
+  for (const { date, k } of items) { const g = m.get(day(date)) || { k: 0, n: 0 }; g.k += k; g.n++; m.set(day(date), g); }
+  return [...m].sort().map(([d, g]) => ({ suffix: d, value: g.k, n: g.n, unit }));
+};
 
 /** @param {Array<{ date: string, k: number }>} items @param {string} unit */
 export const perMonth = (items, unit) => {

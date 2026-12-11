@@ -50,3 +50,11 @@ test('shapeAuditOrcaErrors aggregates per ISO week stacked by class and flags ru
   assert.ok(ar);
   assert.deepEqual(ar.v, [0, 0, 0, 1]);
 });
+
+test('shapeAuditOrcaErrors buckets by day when per=day', () => {
+  const shaped = shapeAuditOrcaErrors(samplePayload(), NOW, { per: 'day' });
+  assert.deepEqual(shaped.weeks, ['2026-11-17', '2026-11-27', '2026-12-04', '2026-12-07']);
+  assert.deepEqual(shaped.run, [false, false, false, true]);
+  const tc = shaped.series.find((s) => s.cls === 'terminal_create');
+  assert.deepEqual(tc?.v, [0, 0, 0, 1]);
+});

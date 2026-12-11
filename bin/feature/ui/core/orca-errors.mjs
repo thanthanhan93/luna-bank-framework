@@ -126,37 +126,47 @@ export function shapeLiveOrcaErrors(payload, win = 'today', now = Date.now()) {
 }
 
 /**
- * Shape `/api/orca-errors` for Audit Reliability: per ISO week counts stacked by class, with running week flagged.
+ * Shape `/api/orca-errors` for Audit Reliability: per period counts stacked by class, with running period flagged.
  *
  * @param {OrcaErrorsPayload | null | undefined} payload
  * @param {number} [now]
+ * @param {{ per?: 'day' | 'week' | 'month' }} [opts]
  */
-export function shapeAuditOrcaErrors(payload, now = Date.now()) {
+export function shapeAuditOrcaErrors(payload, now = Date.now(), opts = {}) {
+  const per = opts.per || 'week';
   const rows = Array.isArray(payload?.rows) ? payload.rows : [];
   /** @type {Map<string, Record<string, number>>} */
-  const byWeek = new Map();
+  const byPeriod = new Map();
 
   for (const r of rows) {
     const ms = Date.parse(r.ts);
-    const wk = typeof r.week === 'string' && r.week ? r.week : (Number.isFinite(ms) ? isoWeek(new Date(ms)) : '');
-    if (!wk) continue;
-    let bucket = byWeek.get(wk);
+    const key = per === 'day'
+      ? (Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : '')
+      : per === 'month'
+        ? (Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 7) : '')
+        : (typeof r.week === 'string' && r.week ? r.week : (Number.isFinite(ms) ? isoWeek(new Date(ms)) : ''));
+    if (!key) continue;
+    let bucket = byPeriod.get(key);
     if (!bucket) {
       bucket = Object.fromEntries(ORCA_ERROR_CLASSES.map((c) => [c, 0]));
-      byWeek.set(wk, bucket);
+      byPeriod.set(key, bucket);
     }
     const cls = normalizeClass(r.class);
     bucket[cls] = (bucket[cls] ?? 0) + 1;
   }
 
-  const weeks = [...byWeek.keys()].sort();
-  const curWeek = isoWeek(new Date(now));
-  const run = weeks.map((w) => w === curWeek);
+  const weeks = [...byPeriod.keys()].sort();
+  const curPeriod = per === 'day'
+    ? new Date(now).toISOString().slice(0, 10)
+    : per === 'month'
+      ? new Date(now).toISOString().slice(0, 7)
+      : isoWeek(new Date(now));
+  const run = weeks.map((w) => w === curPeriod);
   const series = ORCA_ERROR_CLASSES.map((cls) => ({
     cls,
     name: ORCA_CLASS_LABELS[cls] || cls,
     c: ORCA_CLASS_COLORS[cls] || 'var(--c-other)',
-    v: weeks.map((w) => byWeek.get(w)?.[cls] ?? 0),
+    v: weeks.map((w) => byPeriod.get(w)?.[cls] ?? 0),
   }));
 
   return { weeks, run, series };

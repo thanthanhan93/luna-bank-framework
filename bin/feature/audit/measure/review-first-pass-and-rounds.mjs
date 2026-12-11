@@ -1,5 +1,4 @@
 // Measure review-first-pass-and-rounds: first-pass approval share and review rounds per item from ledger verdicts.
-import { isoWeek } from '../../../entity/audit-history.mjs';
 import { median, percentile, share } from '../measure-kit.mjs';
 
 /** @param {unknown} b */
@@ -37,22 +36,22 @@ function compute(_rows, { forever }) {
     if (list) list.push({ ms, verdict: String(e.meta.verdict) });
     else byItem.set(key, [{ ms, verdict: String(e.meta.verdict) }]);
   }
-  const byWeek = /** @type {Map<string, { firstPass: number, rounds: number[] }>} */ (new Map());
+  const byDay = /** @type {Map<string, { firstPass: number, rounds: number[] }>} */ (new Map());
   for (const list of byItem.values()) {
     list.sort((a, b) => a.ms - b.ms);
-    const w = isoWeek(new Date(list[0].ms));
-    let g = byWeek.get(w);
-    if (!g) byWeek.set(w, g = { firstPass: 0, rounds: [] });
+    const d = new Date(list[0].ms).toISOString().slice(0, 10);
+    let g = byDay.get(d);
+    if (!g) byDay.set(d, g = { firstPass: 0, rounds: [] });
     if (list[0].verdict === 'APPROVE') g.firstPass++;
     g.rounds.push(list.length);
   }
   const out = [];
-  for (const [week, g] of [...byWeek].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+  for (const [day, g] of [...byDay].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     const n = g.rounds.length;
     out.push(
-      { period: week, suffix: 'first-pass-approval', value: share(g.firstPass, n), n, unit: 'share' },
-      { period: week, suffix: 'rounds-median', value: median(g.rounds), n, unit: 'rounds' },
-      { period: week, suffix: 'rounds-p95', value: percentile(g.rounds, 0.95), n, unit: 'rounds' },
+      { period: day, suffix: 'first-pass-approval', value: share(g.firstPass, n), n, unit: 'share' },
+      { period: day, suffix: 'rounds-median', value: median(g.rounds), n, unit: 'rounds' },
+      { period: day, suffix: 'rounds-p95', value: percentile(g.rounds, 0.95), n, unit: 'rounds' },
     );
   }
   return out;
@@ -82,9 +81,9 @@ export default {
       'backlog-claims': { claims: { p: { 'feat-d': 'd' } }, branches: {} },
     },
     expected: [
-      { id: 'review-first-pass-and-rounds.first-pass-approval', period: '2026-W48', value: 0.5, n: 4, unit: 'share', missing: [] },
-      { id: 'review-first-pass-and-rounds.rounds-median', period: '2026-W48', value: 1.5, n: 4, unit: 'rounds', missing: [] },
-      { id: 'review-first-pass-and-rounds.rounds-p95', period: '2026-W48', value: 2, n: 4, unit: 'rounds', missing: [] },
+      { id: 'review-first-pass-and-rounds.first-pass-approval', period: '2026-11-25', value: 0.5, n: 4, unit: 'share', missing: [] },
+      { id: 'review-first-pass-and-rounds.rounds-median', period: '2026-11-25', value: 1.5, n: 4, unit: 'rounds', missing: [] },
+      { id: 'review-first-pass-and-rounds.rounds-p95', period: '2026-11-25', value: 2, n: 4, unit: 'rounds', missing: [] },
     ],
   }],
 };

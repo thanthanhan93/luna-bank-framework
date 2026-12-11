@@ -2,6 +2,7 @@
 import { esc as hEsc } from './api.mjs';
 import { CLIS, cliC } from './charts.mjs';
 import { isoWeekUtc } from './audit-rules.mjs';
+import { DAY_RE } from './audit-data.mjs';
 
 /** @typedef {{ cli: string, event: string, p50: number | null, p95: number | null, n: number | null }} HookLatencyRow */
 /** @typedef {{ win?: string, rows?: HookLatencyRow[] }} HookLatencyPayload */
@@ -85,32 +86,95 @@ export function liveHookLatencyTable(rows) {
 }
 
 /**
- * Shape `hook-latency-by-event` measure rows for one event into per-CLI weekly p50/p95 series in seconds.
+ * Shape `hook-latency-by-event` measure rows for one event into per-CLI p50/p95 series in seconds.
  *
  * @param {HookLatencyMeasureRow[] | null | undefined} results
- * @param {{ event?: string, nowWeek?: string }} [opts]
+ * @param {{ event?: string, per?: 'day' | 'week' | 'month', nowDay?: string, nowWeek?: string, nowMonth?: string }} [opts]
  */
 export function shapeAuditHookLatency(results, opts = {}) {
   const event = opts.event || 'SessionStart';
-  const nowWeek = opts.nowWeek || isoWeekUtc();
+  const per = opts.per || 'week';
   /** @type {Map<string, Map<string, { p50?: number, p95?: number }>>} */
-  const byCli = new Map();
-  const weekSet = new Set();
+  const dayByCli = new Map();
+  /** @type {Map<string, Map<string, { p50?: number, p95?: number }>>} */
+  const weekByCli = new Map();
   for (const r of results || []) {
     if (!r || typeof r.id !== 'string' || !r.id.startsWith(MEASURE_PREFIX)) continue;
-    if (typeof r.period !== 'string' || !ISO_WEEK_RE.test(r.period) || num(r.value) == null) continue;
+    if (typeof r.period !== 'string' || num(r.value) == null) continue;
+    const isDay = DAY_RE.test(r.period);
+    const isWeek = ISO_WEEK_RE.test(r.period);
+    if (!isDay && !isWeek) continue;
     const parts = r.id.slice(MEASURE_PREFIX.length).split('.');
     const stat = parts.pop();
     const cli = parts.shift();
     if (!cli || (stat !== 'p50' && stat !== 'p95') || parts.join('.') !== event || !CLIS.includes(cli)) continue;
-    weekSet.add(r.period);
-    let weeks = byCli.get(cli);
-    if (!weeks) byCli.set(cli, weeks = new Map());
-    const cell = weeks.get(r.period) || {};
+    const target = isDay ? dayByCli : weekByCli;
+    let periodsMap = target.get(cli);
+    if (!periodsMap) target.set(cli, periodsMap = new Map());
+    const cell = periodsMap.get(r.period) || {};
     cell[stat] = /** @type {number} */ (r.value) / 1000;
-    weeks.set(r.period, cell);
+    periodsMap.set(r.period, cell);
   }
-  const weeks = [...weekSet].sort();
+
+  /** @param {Map<string, { p50?: number, p95?: number }>} src @param {(p: string) => string} bucketOf @param {Map<string, { p50?: number, p95?: number }>} dest */
+  const mergeRollup = (src, bucketOf, dest) => {
+    /** @type {Map<string, { p50: number[], p95: number[] }>} */
+    const acc = new Map();
+    for (const [p, cell] of src) {
+      const b = bucketOf(p);
+      let g = acc.get(b);
+      if (!g) acc.set(b, g = { p50: [], p95: [] });
+      if (cell.p50 != null) g.p50.push(cell.p50);
+      if (cell.p95 != null) g.p95.push(cell.p95);
+    }
+    for (const [b, g] of acc) {
+      /** @type {{ p50?: number, p95?: number }} */
+      const cell = {};
+      if (g.p50.length) cell.p50 = g.p50.reduce((a, v) => a + v, 0) / g.p50.length;
+      if (g.p95.length) cell.p95 = g.p95.reduce((a, v) => a + v, 0) / g.p95.length;
+      dest.set(b, cell);
+    }
+  };
+
+  const useDay = dayByCli.size > 0 && per === 'day';
+  const useMonth = per === 'month';
+  const nowLimit = useDay
+    ? (opts.nowDay || new Date().toISOString().slice(0, 10))
+    : useMonth
+      ? (opts.nowMonth || new Date().toISOString().slice(0, 7))
+      : (opts.nowWeek || isoWeekUtc());
+  /** @param {string} w */
+  const weekToMonth = (w) => {
+    const [y, wk] = w.split('-W').map(Number);
+    const jan4 = Date.UTC(y, 0, 4);
+    const dow = new Date(jan4).getUTCDay() || 7;
+    return new Date(jan4 - (dow - 1) * 864e5 + ((wk - 1) * 7 + 3) * 864e5).toISOString().slice(0, 7);
+  };
+
+  /** @type {Map<string, Map<string, { p50?: number, p95?: number }>>} */
+  const byCli = new Map();
+  const periodSet = new Set();
+  for (const cli of CLIS) {
+    /** @type {Map<string, { p50?: number, p95?: number }>} */
+    const merged = new Map();
+    const wMap = weekByCli.get(cli);
+    const dMap = dayByCli.get(cli);
+    if (useDay) {
+      if (dMap) for (const [p, cell] of dMap) merged.set(p, cell);
+    } else if (useMonth) {
+      if (wMap) mergeRollup(wMap, weekToMonth, merged);
+      if (dMap) mergeRollup(dMap, (p) => p.slice(0, 7), merged);
+    } else {
+      if (wMap) for (const [p, cell] of wMap) merged.set(p, cell);
+      if (dMap) mergeRollup(dMap, (p) => isoWeekUtc(new Date(Date.parse(`${p}T00:00:00Z`))), merged);
+    }
+    if (merged.size) {
+      byCli.set(cli, merged);
+      for (const p of merged.keys()) periodSet.add(p);
+    }
+  }
+
+  const weeks = [...periodSet].sort();
   const series = CLIS.filter((c) => byCli.has(c)).map((cli) => {
     const m = byCli.get(cli);
     return {
@@ -123,7 +187,7 @@ export function shapeAuditHookLatency(results, opts = {}) {
   });
   return {
     weeks,
-    run: weeks.map((wk) => wk === nowWeek),
+    run: weeks.map((wk) => wk === nowLimit),
     series,
     absent: CLIS.filter((c) => !byCli.has(c)),
   };

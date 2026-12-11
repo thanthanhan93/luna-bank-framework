@@ -11,7 +11,7 @@ export default {
   id: 'orchestrate-handoff-to-merge-hours-median',
   row: 'orchestrate / Time',
   inputs: { kinds: { 'orca-run': ['end', 'handoffAt', 'endedAt'] } },
-  window: 'week',
+  window: 'day',
   unit: 'hours',
   /** @param {{ 'orca-run': { end: string, handoffAt: string, endedAt: string }[] }} rows */
   compute: rows => {
@@ -26,14 +26,14 @@ export default {
     rows: {
       'orca-run': [
         row('2026-W45', 'merge', '2026-11-10T10:00:00.000Z', '2026-11-10T12:00:00.000Z'),
-        row('2026-W45', 'merge', '2026-11-11T10:00:00.000Z', '2026-11-11T14:00:00.000Z'),
-        row('2026-W45', 'drop', '2026-11-12T00:00:00.000Z', '2026-11-12T20:00:00.000Z'),
+        row('2026-W45', 'merge', '2026-11-10T14:00:00.000Z', '2026-11-10T18:00:00.000Z'),
+        row('2026-W45', 'drop', '2026-11-10T00:00:00.000Z', '2026-11-10T20:00:00.000Z'),
         row('2026-W46', 'drop', '2026-11-17T00:00:00.000Z', '2026-11-17T01:00:00.000Z'),
       ],
     },
     expected: [
-      { id: 'orchestrate-handoff-to-merge-hours-median', period: '2026-W45', value: 3, n: 2, samples: [2, 4], unit: 'hours', missing: [] },
-      { id: 'orchestrate-handoff-to-merge-hours-median', period: '2026-W46', value: null, n: 0, samples: [], unit: 'hours', missing: [] },
+      { id: 'orchestrate-handoff-to-merge-hours-median', period: '2026-11-10', value: 3, n: 2, samples: [2, 4], unit: 'hours', missing: [] },
+      { id: 'orchestrate-handoff-to-merge-hours-median', period: '2026-11-17', value: null, n: 0, samples: [], unit: 'hours', missing: [] },
     ],
   }],
 };

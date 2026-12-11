@@ -72,6 +72,13 @@ test('renderCatalogTopic renders tasks KPI strip, panels, dashed missing panels,
   state.per = 'day';
   const dayOut = renderCatalogTopic('tasks', results, state, []);
   assert.ok(dayOut.html.includes('stored weekly'));
+
+  const dailyResults = [
+    { id: 'backlog-throughput-and-merge-time.merge', period: '2026-12-08', value: 2, n: 2, unit: 'items' },
+    { id: 'backlog-throughput-and-merge-time.merge', period: '2026-12-09', value: 3, n: 3, unit: 'items' },
+  ];
+  const nativeDayOut = renderCatalogTopic('tasks', dailyResults, state, []);
+  assert.ok(!nativeDayOut.html.includes('stored weekly'), 'daily rows suppress stored weekly badge');
 });
 
 test('report card: measures that emit only suffixed rows extract a series', () => {

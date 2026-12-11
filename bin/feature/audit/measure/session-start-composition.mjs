@@ -31,21 +31,21 @@ export default {
       ],
     },
   },
-  window: 'week',
+  window: 'day',
   unit: 'chars',
   compute,
   cases: [{
     now: 0,
     rows: {
       'context-size': [
-        { week: '2026-W48', scope: 'global', rules: 100, works: 20, index: 50, skills: 30 },
+        { week: '2026-W48', at: '2026-11-23T10:00:00.000Z', scope: 'global', rules: 100, works: 20, index: 50, skills: 30 },
       ],
     },
     expected: [
-      { id: 'session-start-composition.global.rules', period: '2026-W48', value: 100, n: 1, unit: 'chars', missing: [] },
-      { id: 'session-start-composition.global.works', period: '2026-W48', value: 20, n: 1, unit: 'chars', missing: [] },
-      { id: 'session-start-composition.global.index', period: '2026-W48', value: 50, n: 1, unit: 'chars', missing: [] },
-      { id: 'session-start-composition.global.skills', period: '2026-W48', value: 30, n: 1, unit: 'chars', missing: [] },
+      { id: 'session-start-composition.global.rules', period: '2026-11-23', value: 100, n: 1, unit: 'chars', missing: [] },
+      { id: 'session-start-composition.global.works', period: '2026-11-23', value: 20, n: 1, unit: 'chars', missing: [] },
+      { id: 'session-start-composition.global.index', period: '2026-11-23', value: 50, n: 1, unit: 'chars', missing: [] },
+      { id: 'session-start-composition.global.skills', period: '2026-11-23', value: 30, n: 1, unit: 'chars', missing: [] },
     ],
   }],
 };

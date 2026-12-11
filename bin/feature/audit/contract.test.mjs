@@ -9,7 +9,7 @@ import { COLLECTORS } from './collectors.mjs';
 import { MEASURES } from './measures.mjs';
 import { runMeasure } from './measure-run.mjs';
 import { cut, weekMonth } from './windows.mjs';
-import { latestPer, hasPreRemovalPiWeek, perPlatform, perPlatformSessions, guardFiresPerSession, perLogMonth } from './measure-kit.mjs';
+import { latestPer, hasPreRemovalPiWeek, hasPreRemovalPiDay, perPlatform, perPlatformSessions, guardFiresPerSession, perLogMonth } from './measure-kit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..', '..');
@@ -134,6 +134,16 @@ test('windows: month takes the Thursday of the ISO week; days and last cut as de
   assert.deepEqual(one.rowsByKind.k.map(r => r.run), ['a', 'c'], 'newest row per run, then the 2 newest runs');
   const [d] = cut({ days: [6, 8] }, rows, Date.parse('2026-01-10T00:00:00Z'));
   assert.deepEqual(d.rowsByKind.k.map(r => r.at), ['2026-01-03T00:00:00Z', '2026-01-02T00:00:00Z', '2026-01-04T00:00:00Z'], 'dates 6 to 8 days before now, both ends in');
+  const dayGroups = cut('day', {
+    k: [
+      { id: 'a', day: '2026-12-09', at: '2026-12-10T23:00:00Z' },
+      { id: 'b', at: '2026-12-10T23:30:00Z' },
+      { id: 'c', at: '2026-12-09T01:00:00Z' },
+    ],
+  }, 0);
+  assert.deepEqual(dayGroups.map(g => g.period), ['2026-12-09', '2026-12-10']);
+  assert.deepEqual(dayGroups[0].rowsByKind.k.map(r => r.id), ['a', 'c']);
+  assert.deepEqual(dayGroups[1].rowsByKind.k.map(r => r.id), ['b']);
 });
 
 test('latestPer keeps the newest row of each entity', () => {
@@ -144,6 +154,10 @@ test('latestPer keeps the newest row of each entity', () => {
 test('pi removal cutoff: inclusive 2026-W47 / 2026-11 boundary and week/month shape validation', () => {
   assert.equal(hasPreRemovalPiWeek('2026-W47'), true);
   assert.equal(hasPreRemovalPiWeek('2026-W48'), false);
+  assert.equal(hasPreRemovalPiDay('2026-11-22'), true);
+  assert.equal(hasPreRemovalPiDay('2026-11-23'), false);
+  assert.equal(hasPreRemovalPiDay('2026-W47'), false);
+  assert.equal(hasPreRemovalPiDay(null), false);
   for (const bad of ['', '2026-11', '2026', '2026-W00', '2026-W54', '2026-W5', '2026-W47-1', 'all', 'days-0-0', null, undefined, 2026]) {
     assert.equal(hasPreRemovalPiWeek(/** @type {string} */ (bad)), false, `rejects invalid week ${JSON.stringify(bad)}`);
   }

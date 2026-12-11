@@ -4,7 +4,7 @@ import {
   CLIS, ROLES, MODELS, ACTC, cliC, roleC, modelC, kpiStrip, panel, lineChart, barChart, segBars, seriesTable, legend, cliLegend, roleLegend, modelLegend, fmtU, F,
 } from "./charts.mjs";
 import { vsPreviousLabel } from "./dashboard-shell.mjs";
-import { extractSeries, computeKpi } from "./audit-data.mjs";
+import { DAY_RE, extractSeries, computeKpi } from "./audit-data.mjs";
 import {
   aggregateSuffixSeries, groupSeriesBySuffix, shapeGuardFires, extractBandSeries,
   shapeRuleSkillStock, classifyCli, classifyRole, classifyModel,
@@ -48,7 +48,7 @@ export function extractMeasureSeries(results, def, per) {
       return r == null && k == null ? null : (r ?? 0) + (k ?? 0);
     });
     return {
-      kind: /** @type {'week' | 'month'} */ (per === 'month' ? 'month' : 'week'),
+      kind: /** @type {'day' | 'week' | 'month'} */ (per === 'month' ? 'month' : s.periods.length && DAY_RE.test(s.periods[0]) ? 'day' : 'week'),
       periods: s.periods,
       run: s.run,
       values,
@@ -235,6 +235,7 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
     }, { per });
     periods = shaped.periods;
     run = shaped.run;
+    storedWeekly = shaped.storedWeekly;
     const keys = [...shaped.bands.keys()];
     chartSeries = keys.map((k, idx) => {
       const b = shaped.bands.get(k);
