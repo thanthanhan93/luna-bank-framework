@@ -11,6 +11,8 @@ status: triage|todo|ready|running|review|blocked|done
 assignee: <agent>               # optional; Orca agent id holding the item
 waits-on: <item id|condition>   # todo only
 dispatch: <ctx_id>              # optional; Orca dispatch id when running
+color: <palette name>           # assigned to a parent when its first child is added
+tags: <slug>, <slug>            # optional; lowercase topic tags
 ---
 # <title>
 Intent: <why + finish line, one line>
@@ -50,6 +52,8 @@ Plan: <path>                    # optional
     - Pointers: work doc, gotchas.
 - Commands (which edits go through them: protocol `Backlog item` Change):
   - `show <id>`: bounded read view; displays `<key> <title>` (title alone when unkeyed).
+  - `tag add|rm <id> <tag>`: add or remove a lowercase slug on request; repeated add and absent removal leave the item unchanged.
+  - `migrate-colors`: backfill missing parent colors in every project; existing colors stay unchanged and palette exhaustion stops the affected project.
   - `status <id> [<status>] [--intent <s>] [--waits-on <item|condition>] [--measure <id>] [--cause <path:line|PR n>] [--catchable yes|no] [--dispatch <id>] [--comment "<text>"] [--by <author>]`: run by the status mover (`kanban.md` Mover); the owner dragging a Kanban card in `bank ui` (`POST /api/backlog-status`) runs the same code to any status except `done`.
     - `--by` defaults to the session role from the role-map, else `user`; any mover without a role-map entry (including the dispatcher) passes `--by <agent>`.
     - `<status>` is optional when editing `--intent`, `--waits-on`, `--measure`, `--cause`, or `--catchable`; pre-dispatch lane derives as in Add, while `running`/`review`/`blocked` are mover-set and `done` comes from Done.

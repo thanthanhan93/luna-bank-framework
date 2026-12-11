@@ -1,5 +1,5 @@
 // backlogCmd: the `backlog list|show|add|status|assign|comment|todo|claim|release|drop|done` flows (`sync` is routed in backlogMain). Layout, ids and claim keys live in bin/entity/backlog.mjs.
-import { existsSync, mkdirSync, writeFileSync, rmSync, linkSync, unlinkSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, rmSync, linkSync, unlinkSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { clip } from '../../infra/fs.mjs';
@@ -13,11 +13,11 @@ import { defaultProject } from '../../entity/session-projects.mjs';
 import { appendAction } from '../../entity/action-ledger.mjs';
 import { orcaTerminalHandle, readRoleEntry } from '../../entity/role-map.mjs';
 import { spawnBankBg } from '../../infra/bg.mjs';
-import { claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, doneItems, doneParents, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS, STATUSES, DISPATCHER_LANES, deriveLane, intentOf, commentsOf, formatComment, appendComment, setIntent, setMeasure, setCause, setCatchable, updateTodos, formatShow, withItemLock, withKeyLock, projectKeyPrefix, nextKeyNum, resolveItemId, backfillKeys, mutateItem, closeItem } from '../../entity/backlog.mjs';
+import { assignParentColors, tagsOf, setTags, claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, doneItems, doneParents, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS, STATUSES, DISPATCHER_LANES, deriveLane, intentOf, commentsOf, formatComment, appendComment, setIntent, setMeasure, setCause, setCatchable, updateTodos, formatShow, withItemLock, withKeyLock, projectKeyPrefix, nextKeyNum, resolveItemId, backfillKeys, mutateItem, closeItem } from '../../entity/backlog.mjs';
 
 const ADD_USAGE = `usage: bank backlog add "<title> (<=5 words)" --kind <${KINDS.join('|')}> [--parent <id>] [--id <id>] [--source <s>] [--intent "<finish line>"] [--assignee <agent>] [--waits-on <item|condition>] [--measure <id>] [--cause <path:line|PR n>] [--catchable yes|no]`;
 const DONE_REMINDER = 'reminder: update the session log in place; run log-close <logfile> if the user says the session is finished';
-const VERBS = ['list', 'show', 'add', 'status', 'assign', 'comment', 'todo', 'claim', 'done', 'release', 'drop', 'backfill-keys', 'sync'];
+const VERBS = ['list', 'show', 'add', 'tag', 'migrate-colors', 'status', 'assign', 'comment', 'todo', 'claim', 'done', 'release', 'drop', 'backfill-keys', 'sync'];
 
 const TODO_USAGE = 'usage: bank backlog todo <id> (--add "<text>" | --done <n> | --replace <n> "<text>")';
 const TODO_FLAGS = new Set(['--done', '--add', '--replace']);
@@ -199,6 +199,7 @@ async function addVerb(/** @type {BacklogCtx} */ X) {
       ...(waitsOn ? [`waits-on: ${waitsOn}`] : []),
       ...(source ? [`source: ${source}`] : []),
     ];
+    if (parent) assignParentColors(proj, parent);
     mkdirSync(d, { recursive: true }); rmSync(c(id), { force: true });
     try {
       writeFileSync(p(id), `---\n${fmLines.join('\n')}\n---\n${body}`, { flag: 'wx' });
@@ -516,6 +517,22 @@ async function backlogCmd(proj, [verb, ...args]) {
   const X = { proj, d: bdir(proj), p: (/** @type {string} */ id) => itemPath(proj, id), c: (/** @type {string} */ id) => claimPath(proj, id), args, ...parseVerbArgs(args) };
   const a = X.positional[0];
   if (verb === 'list') return listVerb(X);
+  if (verb === 'tag') {
+    const [action, ref, tag] = X.positional;
+    if (X.seen.size || X.positional.length !== 3 || !['add', 'rm'].includes(action) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(tag || '')) {
+      console.error('usage: bank backlog tag add|rm <id> <lowercase-slug>'); return 2;
+    }
+    const id = resolveItemId(proj, ref);
+    if (!id) { console.error(`unknown item ${ref}; run backlog list`); return 2; }
+    const result = mutateItem(proj, id, content => {
+      const tags = tagsOf(parse(content).fm);
+      if (action === 'rm' && !tags.includes(tag)) return { ok: true, message: `tag ${tag} not present` };
+      if (action === 'add' && tags.includes(tag)) return { ok: true, message: `tag ${tag} already present` };
+      return { ok: true, content: setTags(content, action === 'add' ? [...tags, tag] : tags.filter(t => t !== tag)), message: `tag ${tag} ${action === 'add' ? 'added' : 'removed'}` };
+    });
+    if (!result.ok) { console.error(result.error); return 2; }
+    console.log(result.message); return 0;
+  }
   if (verb === 'backfill-keys') return backfillKeysVerb(X);
   if (!a) { console.error(`bank: backlog ${verb}: missing <id|title> (an argument starting with -- is read as a flag)`); return 2; }
   if (verb === 'add') return await addVerb(X);
@@ -544,6 +561,18 @@ export async function backlogMain(/** @type {(string | null | undefined)[]} */ a
     return 2;
   }
   if (verb === 'sync') return await syncVerb(proj, allRest.includes('--bg'));
+  if (verb === 'migrate-colors') {
+    if (allRest.length !== 1) { console.error('usage: bank backlog migrate-colors'); return 2; }
+    try {
+      const work = join(BANK, 'work');
+      for (const project of existsSync(work) ? readdirSync(work).sort() : []) {
+        if (!isProjectName(project)) continue;
+        const assigned = withKeyLock(project, () => assignParentColors(project));
+        for (const item of assigned) console.log(`${project}/${item.id}: ${item.color}`);
+      }
+      return 0;
+    } catch (e) { console.error(`bank: backlog migrate-colors: ${e.message}`); return 2; }
+  }
   try { return await backlogCmd(proj, allRest); } catch (e) { const err = /** @type {Error} */ (e); console.error(`bank: backlog: ${err.message}`); return 2; }
 }
 

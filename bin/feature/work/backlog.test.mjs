@@ -45,6 +45,72 @@ const put = mkput(0);
 const setPrefix = (/** @type {string} */ bank, /** @type {string} */ proj, prefix = 'TT') => put(bank, `knowledge/${proj}/overview.md`, `---\nsource: test\ncreated: 2026-11-01\nsummary: x\n---\n## Aliases\nKey prefix: ${prefix}\n`);
 const stripTouched = (/** @type {string} */ s) => s.replace(/^touched: .*\r?\n/m, '');
 
+test('palette exhaustion rejects a new group without changing parent or creating a child', async () => {
+  const bank = SHARED_BANK, repo = mkrepo('blexhaust'), proj = 'blexhaust';
+  setPrefix(bank, proj, 'BE');
+  for (const [i, color] of backlogEntity.COLORS.entries()) {
+    put(bank, `work/${proj}/backlog/p${i}.md`, `---\ncolor: ${color}\n---\n# Parent\n`);
+    put(bank, `work/${proj}/backlog/c${i}.md`, `# Child\nParent: p${i}\n`);
+  }
+  const parent = join(bank, 'work', proj, 'backlog', 'new-parent.md');
+  put(bank, `work/${proj}/backlog/new-parent.md`, '# New parent\n');
+  const result = await bl(repo, 'add', 'New child', '--kind', 'feat', '--id', 'new-child', '--parent', 'new-parent', '--project', proj);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /palette exhausted/);
+  assert.equal(readFileSync(parent, 'utf8'), '# New parent\n');
+  assert.equal(existsSync(join(bank, 'work', proj, 'backlog', 'new-child.md')), false);
+});
+
+test('migration handles open and done parents across projects and is idempotent', async () => {
+  const repo = mkrepo('blmigrate'), bank = tmp('migration-bank-');
+  for (const proj of ['blmigrate', 'other-project']) {
+    put(bank, `work/${proj}/backlog/active.md`, '---\nkind: feat\nsource: retained\n---\n# Active\n');
+    put(bank, `work/${proj}/backlog/done/closed-2026-01-01.md`, '---\nkind: feat\n---\n# Closed\n');
+    put(bank, `work/${proj}/backlog/child.md`, '# Child\nParent: closed\n');
+    put(bank, `work/${proj}/backlog/done/old-2026-01-01.md`, '# Old\nParent: active\n');
+  }
+  const run = () => execFileSync(process.execPath, [SCRIPT, 'backlog', 'migrate-colors'], { cwd: repo, env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+  const result = run();
+  assert.match(result, /blmigrate\/closed:/);
+  for (const proj of ['blmigrate', 'other-project']) {
+    const active = readFileSync(join(bank, 'work', proj, 'backlog/active.md'), 'utf8');
+    const closed = readFileSync(join(bank, 'work', proj, 'backlog/done/closed-2026-01-01.md'), 'utf8');
+    assert.match(active, /^source: retained$/m);
+    assert.match(active, /^color: [a-z]+$/m);
+    assert.match(closed, /^color: [a-z]+$/m);
+  }
+  assert.equal(run(), '');
+});
+
+test('tags require explicit valid slugs and preserve unrelated fields', async () => {
+  const repo = mkrepo('bltags'), proj = 'bltags';
+  const file = join(SHARED_BANK, 'work', proj, 'backlog', 'item.md');
+  put(SHARED_BANK, `work/${proj}/backlog/item.md`, '---\nkind: feat\ncolor: teal\n---\n# Item\n');
+  assert.equal((await bl(repo, 'tag', 'add', 'item', 'bad-Tag', '--project', proj)).status, 2);
+  assert.equal((await bl(repo, 'tag', 'add', 'item', 'design-review', '--project', proj)).status, 0);
+  assert.equal((await bl(repo, 'tag', 'add', 'item', 'design-review', '--project', proj)).status, 0);
+  assert.match(readFileSync(file, 'utf8'), /^tags: design-review$/m);
+  const absent = await bl(repo, 'tag', 'rm', 'item', 'absent', '--project', proj);
+  assert.match(absent.stdout, /not present/);
+  assert.equal((await bl(repo, 'tag', 'rm', 'item', 'design-review', '--project', proj)).status, 0);
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /^tags:/m);
+  assert.match(readFileSync(file, 'utf8'), /^color: teal$/m);
+});
+
+test('adding a child assigns its parent a persistent color', async () => {
+  const bank = SHARED_BANK, repo = mkrepo('blcolors'), proj = 'blcolors';
+  setPrefix(bank, proj, 'BC');
+  const parent = join(bank, 'work', proj, 'backlog', 'parent.md');
+  put(bank, `work/${proj}/backlog/parent.md`, '---\nkind: feat\n---\n# Parent\n');
+  const first = await bl(repo, 'add', 'First', '--kind', 'feat', '--parent', 'parent', '--project', proj);
+  assert.equal(first.status, 0, first.stderr);
+  const before = readFileSync(parent, 'utf8');
+  assert.match(before, /^color: [a-z]+$/m);
+  const second = await bl(repo, 'add', 'Second', '--kind', 'feat', '--parent', 'parent', '--project', proj);
+  assert.equal(second.status, 0, second.stderr);
+  assert.equal(readFileSync(parent, 'utf8'), before);
+});
+
 test('backlog add: without --intent creates triage; with --intent creates ready (no assignee required); --waits-on creates todo', async () => {
   const bank = SHARED_BANK, repo = mkrepo('blint'), f = join(bank, 'work/blint/backlog/gate.md');
   setPrefix(bank, 'blint', 'BI');
@@ -137,7 +203,7 @@ test('backlog rename: removed verb exits 2 with usage; item, claim and logs unto
   put(bank, 'work/blren/log/2026-11-14-1000-s.md', '# L\nOpen:\n- thing (backlog old-topic)\n');
   const r = await bl(repo, 'rename', 'old-topic', 'new-topic');
   assert.equal(r.status, 2);
-  assert.match(r.stderr, /usage: bank backlog <list\|show\|add\|status\|assign\|comment\|todo\|claim\|done\|release\|drop\|backfill-keys\|sync>/);
+  assert.match(r.stderr, /usage: bank backlog <list\|show\|add\|tag\|migrate-colors\|status\|assign\|comment\|todo\|claim\|done\|release\|drop\|backfill-keys\|sync>/);
   assert.equal(r.stdout, '');
   assert.equal(existsSync(join(bd, 'old-topic.md')), true);
   assert.equal(existsSync(join(bd, 'new-topic.md')), false);
@@ -244,7 +310,7 @@ test('backlog clean: removed verb exits 2 with usage; item and claim files untou
   for (const args of [['clean'], ['clean', '--apply']]) {
     const r = await bl(repo, ...args);
     assert.equal(r.status, 2);
-    assert.match(r.stderr, /usage: bank backlog <list\|show\|add\|status\|assign\|comment\|todo\|claim\|done\|release\|drop\|backfill-keys\|sync>/);
+    assert.match(r.stderr, /usage: bank backlog <list\|show\|add\|tag\|migrate-colors\|status\|assign\|comment\|todo\|claim\|done\|release\|drop\|backfill-keys\|sync>/);
     assert.equal(r.stdout, '');
   }
   assert.deepEqual(readdirSync(join(bank, 'work/blgone/backlog')).sort(), before);
@@ -635,7 +701,7 @@ test('backlog sync: no resolvable project exits 0 with one stderr line', async (
 test('backlog: usage line names sync', async () => {
   const r = await bl(tmp());
   assert.equal(r.status, 2);
-  assert.match(r.stderr, /list\|show\|add\|status\|assign\|comment\|todo\|claim\|done\|release\|drop\|backfill-keys\|sync/);
+  assert.match(r.stderr, /list\|show\|add\|tag\|migrate-colors\|status\|assign\|comment\|todo\|claim\|done\|release\|drop\|backfill-keys\|sync/);
 });
 
 test('backlog done: a kind fix item without Cause: or catchable: warns on stderr and still closes; with both it is silent', async () => {

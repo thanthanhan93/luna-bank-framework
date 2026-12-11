@@ -13,6 +13,11 @@ import { ageText, today, clock, DATE_RE } from '../infra/time.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 
 
+export const COLORS = ['teal', 'indigo', 'amber', 'rose', 'sky', 'lime', 'violet', 'orange', 'cyan', 'pink', 'emerald', 'purple'];
+export const tagsOf = fm => [...new Set((Array.isArray(fm?.tags) ? fm.tags : String(fm?.tags || '').split(',')).map(x => String(x).trim()).filter(Boolean))];
+export const colorOf = fm => typeof fm?.color === 'string' ? fm.color.trim() : '';
+export const setTags = (content, tags) => setFm(content, { tags: tags.length ? [...new Set(tags)].join(', ') : null });
+
 export const claimKey = () => branch() || null;
 /** @param {string} [dir] */
 export const worktreeBranch = dir => /\/\.worktrees\/([^/]+)/.exec(dir || '')?.[1] || '';
@@ -445,9 +450,9 @@ export function withItemLock(proj, id, fn, opts) {
   const bank = opts?.bank ?? BANK;
   return withBacklogLock(join(cacheRoot(bank), 'backlog', proj, id), itemRel(proj, id), fn, opts);
 }
-/** @template T @param {string} proj @param {() => T} fn @param {{ failOpenSetup?: boolean }} [opts] @returns {T} */
+/** @template T @param {string} proj @param {() => T} fn @param {{ failOpenSetup?: boolean, bank?: string }} [opts] @returns {T} */
 export function withKeyLock(proj, fn, opts) {
-  return withBacklogLock(join(cacheRoot(BANK), 'backlog', proj, '_key'), bdirRel(proj), fn, opts);
+  return withBacklogLock(join(cacheRoot(opts?.bank ?? BANK), 'backlog', proj, '_key'), bdirRel(proj), fn, opts);
 }
 /** @param {string} proj @param {string} id @param {(content: string) => Record<string, any>} fn @param {{ failOpenSetup?: boolean, bank?: string }} [opts] @returns {Record<string, any>} */
 export function mutateItem(proj, id, fn, { failOpenSetup = false, bank = BANK } = {}) {
@@ -511,6 +516,42 @@ export const parentOf = item => {
   }
   return null;
 };
+export function parentRecords(proj, bank = BANK) {
+  const dir = bdir(proj, bank);
+  if (!existsSync(dir)) return [];
+  const open = readdirSync(dir).filter(f => f.endsWith('.md') && f !== 'README.md').sort().map(f => ({ id: f.slice(0, -3), file: join(dir, f), done: false }));
+  const done = doneNames(join(dir, 'done')).sort((a, b) => a[0].localeCompare(b[0])).map(m => ({ id: m[1], file: join(dir, 'done', m[0]), done: true }));
+  return [...done, ...open].map(record => {
+    const raw = readFileSync(record.file, 'utf8'), parsed = parse(raw);
+    return { ...record, raw, parent: parentOf(parsed), color: colorOf(parsed.fm) };
+  });
+}
+
+export function assignParentColors(proj, target = null, bank = BANK) {
+  const records = parentRecords(proj, bank), byId = new Map(records.map(record => [record.id, record]));
+  const parentIds = new Set(records.map(r => r.parent).filter(Boolean));
+  const openParents = new Set(records.filter(r => !r.done && r.parent).map(r => r.parent));
+  for (const id of parentIds) if (byId.get(id) && !byId.get(id).done) openParents.add(id);
+  if (target) openParents.add(target);
+  const parents = target ? [target] : [...new Set(records.map(r => r.parent).filter(Boolean))].sort((a, b) => Number(openParents.has(b)) - Number(openParents.has(a)) || a.localeCompare(b));
+  const used = new Set([...openParents].map(id => byId.get(id)?.color).filter(Boolean));
+  const assignments = [];
+  for (const id of parents) {
+    const parent = byId.get(id);
+    if (!parent) throw new Error(`parent ${id} not found in ${proj}`);
+    if (parent.color) continue;
+    const color = COLORS.find(c => !used.has(c));
+    if (!color) throw new Error(`parent color palette exhausted in ${proj}`);
+    assignments.push({ ...parent, color });
+    if (openParents.has(id)) used.add(color);
+  }
+  for (const assignment of assignments) withItemLock(proj, assignment.id, () => {
+    const raw = readFileSync(assignment.file, 'utf8');
+    if (!colorOf(parse(raw).fm)) writeAtomic(assignment.file, setFm(raw, { color: assignment.color }));
+  }, { bank });
+  return assignments;
+}
+
 /** @param {string} proj @param {string} id @returns {string[]} ids of open items whose Parent: names id */
 export const openChildren = (proj, id) => items(proj, { states: false }).filter(it => it.id !== id && it.parent === id).map(it => it.id).sort();
 /** @param {string} proj @param {string} b */
@@ -729,7 +770,7 @@ export function items(proj, { states = true } = {}) {
     const waitsOn = typeof p?.fm?.['waits-on'] === 'string' ? p.fm['waits-on'].trim() : '';
     const dispatch = typeof p?.fm?.dispatch === 'string' ? p.fm.dispatch.trim() : '';
     const idle = idleDays(p?.fm, body);
-    const item = { id, ...(key ? { key } : {}), title, todos, todoDone, todoTotal, owner, intent: intentOf(body), parent: parentOf({ body }), body, kind, status, assignee, waitsOn, dispatch, idle, idleTier: idleTier(idle), checkout: link?.checkout || '', linked: link?.linked || '' };
+    const item = { id, ...(key ? { key } : {}), title, todos, todoDone, todoTotal, owner, intent: intentOf(body), parent: parentOf({ body }), color: colorOf(p?.fm), tags: tagsOf(p?.fm), body, kind, status, assignee, waitsOn, dispatch, idle, idleTier: idleTier(idle), checkout: link?.checkout || '', linked: link?.linked || '' };
     if (!states) return item;
     const ce = link ? cache[syncKey(proj, id)] : undefined;
     if (link?.checkout && !wts.has(link.checkout)) wts.set(link.checkout, worktrees(link.checkout));
