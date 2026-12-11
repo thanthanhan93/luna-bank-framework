@@ -15,6 +15,7 @@ const CLEAN = { 'curate-end': [end('r1', 1)], 'curate-run': [run('r1', '2026-11-
 
 export default {
   id: 'curate-omissions-per-run',
+  combine: 'recompute',
   row: 'curate / Reliable',
   inputs: { kinds: { 'curate-end': ['run'], 'curate-run': ['run', 'findings.byClass'] } },
   window: 'day',

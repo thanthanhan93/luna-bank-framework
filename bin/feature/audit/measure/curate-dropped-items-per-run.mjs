@@ -15,6 +15,7 @@ const CLEAN = { 'curate-end': [end('r1', 1)], 'curate-run': [run('r1', '2026-11-
 
 export default {
   id: 'curate-dropped-items-per-run',
+  combine: 'mean',
   row: 'curate / Reliable',
   inputs: { kinds: { 'curate-end': ['run'], 'curate-run': ['run', 'findings.bySeverity'] } },
   window: { last: 30, group: 'run', by: 'endedAt', of: 'curate-end' },

@@ -513,7 +513,7 @@ test('audit snapshot: writes tool-events rows for ended weeks consumed by tool-e
 
   const { results } = await runMeasures({ bank: b, ids: ['tool-errors-per-session'] });
   const find = (/** @type {string} */ id) => results.find(m => m.id === id && m.period === week);
-  assert.deepEqual(find('tool-errors-per-session'), { id: 'tool-errors-per-session', period: week, value: 0.5, n: 2, unit: 'errors/session', missing: [] });
-  assert.deepEqual(find('tool-errors-per-session.sessions-with-errors'), { id: 'tool-errors-per-session.sessions-with-errors', period: week, value: 0.5, n: 2, unit: 'share', missing: [] });
-  assert.deepEqual(find('tool-errors-per-session.top.eisdir'), { id: 'tool-errors-per-session.top.eisdir', period: week, value: 1, n: 1, unit: 'errors', missing: [] });
+  assert.deepEqual(find('tool-errors-per-session'), { id: 'tool-errors-per-session', period: week, value: 0.5, n: 2, unit: 'errors/session', combine: 'recompute', missing: [] });
+  assert.deepEqual(find('tool-errors-per-session.sessions-with-errors'), { id: 'tool-errors-per-session.sessions-with-errors', period: week, value: 0.5, n: 2, unit: 'share', combine: 'recompute', missing: [] });
+  assert.deepEqual(find('tool-errors-per-session.top.eisdir'), { id: 'tool-errors-per-session.top.eisdir', period: week, value: 1, n: 1, unit: 'errors', combine: 'recompute', missing: [] });
 });

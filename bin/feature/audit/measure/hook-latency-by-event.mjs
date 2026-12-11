@@ -30,6 +30,7 @@ function compute(rows) {
 
 export default {
   id: 'hook-latency-by-event',
+  combine: 'recompute',
   row: 'orchestrate / Time',
   inputs: { kinds: { 'hook-latency': ['platform', 'hookEvent', 'durations'] } },
   window: 'week',

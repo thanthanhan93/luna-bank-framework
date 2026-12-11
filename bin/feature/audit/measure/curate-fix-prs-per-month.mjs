@@ -2,7 +2,7 @@
 import { perDay } from '../measure-kit.mjs';
 
 export default {
-  id: 'curate-fix-prs-per-month', row: 'curate / Reliable',
+  id: 'curate-fix-prs-per-month', combine: 'sum', row: 'curate / Reliable',
   inputs: { kinds: {}, forever: ['prs'] }, window: { days: [0, 0] }, unit: 'count',
   /** @param {Record<string, unknown>} _rows @param {{ forever: { prs?: { mergedAt: string, title?: string, files?: { path: string }[] }[] } }} ctx */
   compute: (_rows, { forever }) => perDay((forever.prs ?? []).map(p => ({ date: p.mergedAt, k: /^fix(\(|:|!)/.test(p.title || '') && (p.files || []).some(f => f.path.startsWith('bin/feature/curate/')) ? 1 : 0 })), 'count'),

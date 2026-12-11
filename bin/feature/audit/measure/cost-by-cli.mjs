@@ -22,8 +22,20 @@ function compute(rows, { period }) {
   });
 }
 
+const sc = (/** @type {string} */ week, /** @type {string} */ at, /** @type {Record<string, unknown>} */ f) => ({ v: 1, kind: 'session-cost', week, at, ...f });
+const ROLLUP = { now: 0, rows: { 'session-cost': [
+  sc('2026-W47', '2026-11-19T00:00:00Z', { platform: 'claude-code', session: 's1', cost: 4 }),
+  sc('2026-W48', '2026-11-26T00:00:00Z', { platform: 'claude-code', session: 's2', cost: 5 }),
+  sc('2026-W47', '2026-11-19T00:00:00Z', { platform: 'opencode', session: 'oc1', parent: null, cost: 2 }),
+  sc('2026-W48', '2026-11-26T00:00:00Z', { platform: 'opencode', session: 'oc2', parent: null, cost: 3 }),
+  sc('2026-W47', '2026-11-19T00:00:00Z', { platform: 'agy', session: 'a1', parent: null, cost: 3, costEstimated: true }),
+  sc('2026-W48', '2026-11-26T00:00:00Z', { platform: 'agy', session: 'a2', parent: null, cost: 1, costEstimated: true }),
+] } };
+
 export default {
   id: 'cost-by-cli',
+  combine: 'sum',
+  rollupCase: ROLLUP,
   row: 'orchestrate / Lower cost at kept quality',
   inputs: { kinds: { 'session-cost': ['platform', 'session', 'parent', 'cost', 'costEstimated'] } },
   window: 'week',

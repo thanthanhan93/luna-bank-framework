@@ -27,6 +27,7 @@ const NOW = Date.parse('2026-11-16T00:00:00Z');
 
 export default {
   id: 'failing-tests-per-week',
+  combine: 'recompute',
   row: 'orchestrate / No bugs from the process',
   inputs: { kinds: { 'test-run-week': ['runs', 'tests'] } },
   window: 'week',

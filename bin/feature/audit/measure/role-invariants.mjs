@@ -83,6 +83,7 @@ const hitRow = (week, role, cli, session, invariant, evidence) => ({
 
 export default {
   id: 'role-invariants',
+  combine: /** @param {string} s */ s => (s.startsWith('precision.') ? 'recompute' : 'sum'),
   row: 'orchestrate / Consistency',
   inputs: { kinds: { 'role-invariants': ['role', 'cli', 'session', 'checked', 'invariant'] } },
   window: 'week',

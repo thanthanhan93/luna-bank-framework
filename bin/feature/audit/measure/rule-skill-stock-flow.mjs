@@ -57,6 +57,7 @@ function compute(rows) {
 
 export default {
   id: 'rule-skill-stock-flow',
+  combine: 'sum',
   row: 'bank-memory / Lean context',
   inputs: {
     kinds: {

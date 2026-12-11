@@ -8,9 +8,10 @@ import './audit-cost.mjs';
 import './audit-reliability.mjs';
 import './audit-bank.mjs';
 import './audit-curate.mjs';
+import { withKinds } from '../core/testkit.mjs';
 
 test('audit/workers, audit/cost, audit/rules, and audit/reliability screens render KPIs, charts, and gap tags', () => {
-  const results = [
+  const results = withKinds([
     { id: 'sessions-per-week.claude-code', period: '2026-W47', value: 10, n: 10 },
     { id: 'sessions-per-week.claude-code', period: '2026-W48', value: 14, n: 14 },
     { id: 'sessions-per-cli-role-week.claude-code.lead', period: '2026-W48', value: 6, n: 6 },
@@ -37,7 +38,7 @@ test('audit/workers, audit/cost, audit/rules, and audit/reliability screens rend
     { id: 'adapter-fix-commit-rate', period: '2026-W48', value: 0.1, n: 10 },
     { id: 'failing-tests-per-week', period: '2026-W48', value: 2, n: 6, unit: 'tests' },
     { id: 'flaky-tests-per-week', period: '2026-W48', value: 1, n: 6, unit: 'tests' },
-  ];
+  ]);
 
   try {
     setAuditMeasuresData({ results, prs: [] });
@@ -63,7 +64,7 @@ test('audit/workers, audit/cost, audit/rules, and audit/reliability screens rend
     assert.doesNotMatch(cOut.html, /data-cu="tok"/);
 
     setAuditRulesData({
-      results: [{ id: 'reviewer-findings-by-kind.bug', period: '2026-W48', value: 1, n: 2, unit: 'findings/item' }],
+      results: withKinds([{ id: 'reviewer-findings-by-kind.bug', period: '2026-W48', value: 1, n: 2, unit: 'findings/item' }]),
     });
     state.topic = 'rules';
     const ruQueue = /** @type {any[]} */ ([]);
@@ -99,11 +100,11 @@ test('audit/workers, audit/cost, audit/rules, and audit/reliability screens rend
 test('audit/rules Invariant precision shows needs sample tag when no precision rows exist', () => {
   try {
     setAuditMeasuresData({
-      results: [{ id: 'role-invariants.lead.L1', period: '2026-W48', value: 3, n: 3, unit: 'violations' }],
+      results: withKinds([{ id: 'role-invariants.lead.L1', period: '2026-W48', value: 3, n: 3, unit: 'violations' }]),
       prs: [],
     });
     setAuditRulesData({
-      results: [{ id: 'reviewer-findings-by-kind.bug', period: '2026-W48', value: 1, n: 2, unit: 'findings/item' }],
+      results: withKinds([{ id: 'reviewer-findings-by-kind.bug', period: '2026-W48', value: 1, n: 2, unit: 'findings/item' }]),
     });
     const state = createShellState();
     state.lens = 'audit';
@@ -120,7 +121,7 @@ test('audit/rules Invariant precision shows needs sample tag when no precision r
 });
 
 test('audit/bank and audit/curate render all topic panels, restored curate-cache breakdowns, and empty dashed states', () => {
-  const results = [
+  const results = withKinds([
     { id: 'session-start-chars.repo', period: '2026-W48', value: 24500, n: 1 },
     { id: 'session-start-composition.repo.rules', period: '2026-W48', value: 6000 },
     { id: 'session-start-composition.repo.index', period: '2026-W48', value: 9000 },
@@ -161,7 +162,7 @@ test('audit/bank and audit/curate render all topic panels, restored curate-cache
     { id: 'curate-accepted-items-per-run.p90.note', period: 'all', value: 9, n: 88 },
     { id: 'curate-decline-reasons-by-layer.declined-share.note', period: '2026-W48', value: 0.48, n: 20 },
     { id: 'curate-decline-reasons-by-layer.reason.note.dup-note', period: '2026-W48', value: 6, n: 20 },
-  ];
+  ]);
 
   /** @type {import('../core/audit-cache.mjs').AuditCuratePayload} */
   const curateCache = {

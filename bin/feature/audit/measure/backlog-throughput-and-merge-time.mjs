@@ -62,6 +62,7 @@ function compute(_rows, { forever }) {
 
 export default {
   id: 'backlog-throughput-and-merge-time',
+  combine: /** @param {string} s */ s => (s.startsWith('dispatch-to-merge') ? 'recompute' : 'sum'),
   row: 'orchestrate / Time',
   inputs: { kinds: {}, forever: ['action-ledger'] },
   window: 'week',

@@ -3,7 +3,7 @@ import { invalidDate } from '../../../entity/note.mjs';
 import { periodKind } from '../../../entity/period.mjs';
 
 export default {
-  id: 'knowledge-notes-invalidated-per-week', row: 'bank-memory / Knowledge growth',
+  id: 'knowledge-notes-invalidated-per-week', combine: 'sum', row: 'bank-memory / Knowledge growth',
   inputs: { kinds: {}, forever: ['bank-tree'] }, window: { days: [0, 0] }, unit: 'notes', current: true,
   /** @param {Record<string, unknown>} _rows @param {{ forever: { 'bank-tree'?: { notes?: { scope: string, fm: Record<string, unknown> }[] } } }} ctx */
   compute: (_rows, { forever }) => {

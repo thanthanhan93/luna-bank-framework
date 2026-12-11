@@ -3,6 +3,7 @@ const CLASSES = ['C', 'R', 'G', 'A', 'Q', 'F', 'N', 'S', 'X', 'H', 'Z'];
 
 export default {
   id: 'autonomy-turn-class-share',
+  combine: 'recompute',
   row: 'orchestrate / Autonomy',
   inputs: { kinds: { 'orca-run': ['item', 'project', 'handoffAt'] }, forever: ['judges'] },
   window: 'week',

@@ -28,6 +28,7 @@ const U = 'share';
 
 export default {
   id: 'curate-accept-share',
+  combine: 'recompute',
   row: 'curate / Good drafts',
   inputs: { kinds: { 'curate-run': ['run', 'appliedByKind', 'declinedByKind', 'vetoedByKind', 'skippedByKind'] } },
   window: 'day',

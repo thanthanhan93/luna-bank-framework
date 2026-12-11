@@ -37,6 +37,7 @@ export function compute(rows, { now, forever }) {
 
 export default {
   id: 'knowledge-notes-unread-90d',
+  combine: 'mean',
   row: 'bank-memory / Read use',
   inputs: { kinds: { 'bank-use': ['platform', 'reads'] }, forever: ['bank-tree'] },
   window: 'all',

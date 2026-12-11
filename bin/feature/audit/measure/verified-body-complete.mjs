@@ -1,6 +1,7 @@
 // Measure: share of judged orchestrate PRs whose body states suite result, head and untested parts (J1).
 export default {
   id: 'verified-body-complete',
+  combine: 'recompute',
   row: 'orchestrate / Verified',
   inputs: { kinds: { 'orca-run': ['pr', 'end'] }, forever: ['judges'] },
   window: 'week',

@@ -1,10 +1,11 @@
 // Audit data shaping: period aggregation, series extraction, KPIs, grading, and missing-data detection. Used by: bin/feature/ui/core/audit-catalog.mjs, bin/feature/ui/views/audit-overview.mjs, bin/feature/ui/views/audit-tasks.mjs.
+import { combineSamples, commonCombineKind, sampleOf } from '../../../entity/audit-combine.mjs';
 import { isoWeek, periodKind, dayOf, monthOf, monthOfDay, weekOfDay, monthOfWeek, expandRange, comparePeriods, splitPeriodId } from '../../../entity/period.mjs';
 
 /**
- * @typedef {{ id?: string, period?: string | null, value?: number | null, n?: number, num?: number, den?: number, samples?: number[], unit?: string, missing?: string[], error?: string }} MeasureRow
- * @typedef {{ value: number | null, n: number | null, num?: number, den?: number, samples?: number[] }} Sample
- * @typedef {'sum' | 'mean' | 'max' | 'ratio' | 'median'} Agg
+ * @typedef {import('../../../entity/audit-combine.mjs').MeasureRow} MeasureRow
+ * @typedef {import('../../../entity/audit-combine.mjs').Sample} Sample
+ * @typedef {import('../../../entity/audit-combine.mjs').CombineKind} Agg
  * @typedef {{
  *   kind: 'day' | 'week' | 'month' | 'non-period',
  *   periods: string[],
@@ -19,62 +20,10 @@ import { isoWeek, periodKind, dayOf, monthOf, monthOfDay, weekOfDay, monthOfWeek
  * }} ShapedSeries
  */
 
-/** @param {MeasureRow} row @returns {Sample} */
-export function sampleOf(row) {
-  const value = row.value == null || !Number.isFinite(Number(row.value)) ? null : Number(row.value);
-  const n = typeof row.n === 'number' && Number.isFinite(row.n) ? row.n : null;
-  /** @type {Sample} */
-  const out = { value, n };
-  if (Number.isFinite(row.num) && Number.isFinite(row.den)) { out.num = row.num; out.den = row.den; }
-  if (Array.isArray(row.samples)) out.samples = row.samples.filter(Number.isFinite);
-  return out;
-}
-
-/** @param {number[]} xs */
-function medianOf(xs) {
-  if (!xs.length) return null;
-  const s = [...xs].sort((a, b) => a - b);
-  const m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-}
-
-/**
- * Combine samples of one period: sum, max, n-weighted mean, ratio (sum num / sum den) or median of raw samples.
- * Ratio and median results keep their parts so a coarser period combines the parts, not the combined values.
- * @param {Sample[]} items
- * @param {Agg} agg
- * @returns {Sample}
- */
-export function combineSamples(items, agg) {
-  let totalN = 0;
-  let hasN = false;
-  for (const it of items) if (it.n != null) { totalN += it.n; hasN = true; }
-  const n = hasN ? totalN : null;
-  if (agg === 'ratio') {
-    let num = 0;
-    let den = 0;
-    for (const it of items) if (it.num != null && it.den != null) { num += it.num; den += it.den; }
-    return { value: den > 0 ? num / den : null, n, num, den };
-  }
-  if (agg === 'median') {
-    const samples = items.flatMap((it) => it.samples ?? []);
-    return { value: medianOf(samples), n, samples };
-  }
-  const known = /** @type {Array<{ value: number, n: number | null }>} */ (items.filter((it) => it.value != null));
-  if (agg === 'max') {
-    let mx = -Infinity;
-    for (const it of known) if (it.value > mx) mx = it.value;
-    return { value: mx === -Infinity ? null : mx, n };
-  }
-  if (agg === 'sum') return { value: known.reduce((a, it) => a + it.value, 0), n };
-  let wSum = 0;
-  let wTotal = 0;
-  for (const it of known) {
-    const w = it.n != null && it.n > 0 ? it.n : 1;
-    wSum += it.value * w;
-    wTotal += w;
-  }
-  return { value: wTotal > 0 ? wSum / wTotal : null, n };
+/** @param {Agg | undefined} agg @returns {Agg} */
+function requireAgg(agg) {
+  if (!agg) throw new Error('series shaping needs the combine kind of its rows');
+  return agg;
 }
 
 /** @param {Sample} s */
@@ -117,6 +66,18 @@ function rollupToBuckets(rows, bucketOf, agg) {
 }
 
 /**
+ * A rolled-up bucket replaces a stored native one, except a recompute bucket that could not combine its rows.
+ * @param {Map<string, { val: number | null, n: number | null }>} buckets
+ * @param {string} key
+ * @param {{ val: number | null, n: number | null }} sample
+ * @param {Agg} agg
+ */
+function setRolled(buckets, key, sample, agg) {
+  if (agg === 'recompute' && sample.val == null && buckets.has(key)) return;
+  buckets.set(key, sample);
+}
+
+/**
  * @param {Map<string, { val: number | null, n: number | null }>} byPeriod
  * @param {string} nowPeriod
  * @param {'day' | 'week' | 'month'} kind
@@ -148,12 +109,11 @@ function buildShapedSeries(byPeriod, nowPeriod, kind, meta) {
 /**
  * @param {MeasureRow[] | null | undefined} results
  * @param {string} measureId
- * @param {{ per?: 'day' | 'week' | 'month', agg?: Agg, suffix?: string, nowDay?: string, nowWeek?: string, nowMonth?: string }} [opts]
+ * @param {{ per?: 'day' | 'week' | 'month', suffix?: string, nowDay?: string, nowWeek?: string, nowMonth?: string }} [opts]
  * @returns {ShapedSeries}
  */
 export function extractSeries(results, measureId, opts = {}) {
   const per = opts.per || 'week';
-  const agg = opts.agg || 'mean';
   const targetId = opts.suffix ? `${measureId}.${opts.suffix}` : measureId;
   const nowDay = opts.nowDay || dayOf(Date.now());
   const nowWeek = opts.nowWeek || isoWeek();
@@ -169,8 +129,9 @@ export function extractSeries(results, measureId, opts = {}) {
     if (parsed.baseId !== targetId) continue;
     if (!unit && r.unit) unit = r.unit;
     if (Array.isArray(r.missing)) for (const f of r.missing) missingSet.add(f);
-    matched.push({ ...parsed, ...sampleOf(r) });
+    matched.push({ ...parsed, ...sampleOf(r), id: r.id, combine: r.combine });
   }
+  const agg = commonCombineKind(matched);
 
   const hasNumeric = matched.some((r) => r.value != null);
   const allMissing = matched.length > 0 && !hasNumeric && missingSet.size > 0;
@@ -275,7 +236,7 @@ export function judgeMeasure(opts) {
  */
 export function shapeDayRows(dayRows, opts = {}) {
   const per = opts.per || 'week';
-  const agg = opts.agg || 'mean';
+  const agg = requireAgg(opts.agg);
   const nowDay = opts.nowDay || dayOf(Date.now());
   const nowWeek = opts.nowWeek || isoWeek();
   const nowMonth = opts.nowMonth || monthOf(Date.now());
@@ -296,12 +257,12 @@ export function shapeDayRows(dayRows, opts = {}) {
   if (per === 'month') {
     const byMonth = weekRows.length ? rollupToBuckets(weekRows, monthOfWeek, agg) : /** @type {Map<string, { val: number | null, n: number | null }>} */ (new Map());
     for (const r of monthRows) byMonth.set(r.period, { val: r.value, n: r.n });
-    for (const [m, sample] of rollupToBuckets(dayRows, monthOfDay, agg)) byMonth.set(m, sample);
+    for (const [m, sample] of rollupToBuckets(dayRows, monthOfDay, agg)) setRolled(byMonth, m, sample, agg);
     return buildShapedSeries(byMonth, nowMonth, 'month', meta);
   }
   const byWeek = /** @type {Map<string, { val: number | null, n: number | null }>} */ (new Map());
   for (const r of weekRows) byWeek.set(r.period, { val: r.value, n: r.n });
-  for (const [w, sample] of rollupToBuckets(dayRows, weekOfDay, agg)) byWeek.set(w, sample);
+  for (const [w, sample] of rollupToBuckets(dayRows, weekOfDay, agg)) setRolled(byWeek, w, sample, agg);
   return buildShapedSeries(byWeek, nowWeek, 'week', meta);
 }
 
@@ -312,7 +273,7 @@ export function shapeDayRows(dayRows, opts = {}) {
  */
 export function shapeWeekRows(weekRows, opts = {}) {
   const per = opts.per || 'week';
-  const agg = opts.agg || 'mean';
+  const agg = requireAgg(opts.agg);
   const nowWeek = opts.nowWeek || isoWeek();
   const nowMonth = opts.nowMonth || monthOf(Date.now());
   const unit = opts.unit ?? null;

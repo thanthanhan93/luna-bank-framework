@@ -32,8 +32,17 @@ function compute(rows) {
   ];
 }
 
+const ROLLUP = { now: 0, rows: { 'rule-skill-stock': [
+  { week: '2026-W48', at: '2026-11-23T10:00:00.000Z', scope: 'global', ruleCount: 2, ruleTokens: 100, skillCount: 1, skillDescTokens: 30, skillBodyTokens: 120 },
+  { week: '2026-W48', at: '2026-11-23T10:00:00.000Z', scope: 'proj-a', ruleCount: 3, ruleTokens: 150, skillCount: 2, skillDescTokens: 50, skillBodyTokens: 200 },
+  { week: '2026-W48', at: '2026-11-24T10:00:00.000Z', scope: 'global', ruleCount: 2, ruleTokens: 110, skillCount: 1, skillDescTokens: 30, skillBodyTokens: 125 },
+  { week: '2026-W48', at: '2026-11-24T10:00:00.000Z', scope: 'proj-a', ruleCount: 3, ruleTokens: 150, skillCount: 2, skillDescTokens: 50, skillBodyTokens: 200 },
+] } };
+
 export default {
   id: 'rule-skill-stock',
+  combine: /** @param {string} s */ s => (s.startsWith('total.skill-') ? 'recompute' : 'last'),
+  rollupCase: ROLLUP,
   row: 'bank-memory / Lean context',
   inputs: {
     kinds: {

@@ -3727,12 +3727,14 @@ test('serve: / and every module import in ui/index.html resolve with 200 and tex
   assert.ok(seen.size >= 4, 'at least 4 core modules imported');
 });
 
-test('serve: /entity/period.mjs is the period owner source and no other entity module is served', async () => {
+test('serve: /entity/period.mjs and /entity/audit-combine.mjs are the owner sources and no other entity module is served', async () => {
   const { base } = useBank();
-  const res = await fetch(`${base}/entity/period.mjs`);
-  assert.equal(res.status, 200);
-  assert.match(res.headers.get('content-type') || '', /^text\/javascript\b/);
-  assert.equal(await res.text(), readFileSync(new URL('../../entity/period.mjs', import.meta.url), 'utf8'));
+  for (const name of ['period', 'audit-combine']) {
+    const res = await fetch(`${base}/entity/${name}.mjs`);
+    assert.equal(res.status, 200, name);
+    assert.match(res.headers.get('content-type') || '', /^text\/javascript\b/);
+    assert.equal(await res.text(), readFileSync(new URL(`../../entity/${name}.mjs`, import.meta.url), 'utf8'));
+  }
   for (const other of ['/entity/audit-history.mjs', '/entity/', '/entity/../bank.mjs']) assert.notEqual((await fetch(`${base}${other}`)).status, 200, other);
 });
 

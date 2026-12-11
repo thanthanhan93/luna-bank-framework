@@ -160,8 +160,17 @@ const row = (platform, session, agent, model, cost, extra = {}) => ({
   cost, tokens: { in: 1, out: 1, cacheRead: 0, cacheWrite: 0 }, unmatched: 0, ...extra,
 });
 
+const ROLLUP = { now: 0, rows: { 'session-cost': [
+  row('claude-code', 'c1', 'main', 'sonnet', 2, { week: '2026-W47', at: '2026-11-19T00:00:00.000Z' }),
+  row('claude-code', 'c2', 'main', 'sonnet', 3, { week: '2026-W48', at: '2026-11-26T00:00:00.000Z' }),
+  row('opencode', 'o1', 'build', 'gpt-5', 1, { week: '2026-W47', at: '2026-11-19T00:00:00.000Z' }),
+  row('opencode', 'o2', 'build', 'gpt-5', 4, { week: '2026-W48', at: '2026-11-26T00:00:00.000Z' }),
+] } };
+
 export default {
   id: 'role-model-cost-week',
+  combine: /** @param {string} s */ s => (s.startsWith('coverage.') ? 'recompute' : 'sum'),
+  rollupCase: ROLLUP,
   row: 'orchestrate / Lower cost at kept quality',
   inputs: {
     kinds: { 'session-cost': ['platform', 'session', 'parent', 'agent', 'model', 'cost', 'costEstimated', 'project', 'directory'] },

@@ -5,11 +5,12 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { KIND_TABLE, checkRow, sampleRow } from '../../entity/audit-kinds.mjs';
 import { schemaPaths } from '../../entity/audit-schema.mjs';
+import { COMBINE_KINDS, combineKindOf, combineSamples, isCombineKind, sampleOf } from '../../entity/audit-combine.mjs';
 import { COLLECTORS } from './collectors.mjs';
 import { MEASURES } from './measures.mjs';
 import { runMeasure } from './measure-run.mjs';
 import { cut } from './windows.mjs';
-import { monthOfWeek } from '../../entity/period.mjs';
+import { monthOfWeek, shiftPeriod, weekOfDay } from '../../entity/period.mjs';
 import { latestPer, hasPreRemovalPiWeek, hasPreRemovalPiDay, perPlatform, perPlatformSessions, guardFiresPerSession, perLogMonth } from './measure-kit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -71,9 +72,71 @@ for (const { entry, unit, error } of measures) {
   test(`measure ${entry.name}: every golden case gives its expected results`, () => {
     assert.ok(unit, `measure ${entry.name} has no loadable file: ${error}`);
     assert.ok(unit.cases.length >= 1, 'at least one golden case');
-    for (const c of unit.cases) assert.deepEqual(runMeasure(/** @type {Parameters<typeof runMeasure>[0]} */ (unit), c.rows, { now: c.now, forever: c.forever }), c.expected.map(/** @param {Record<string, unknown>} r */ r => unit.current ? { ...r, current: true } : r));
+    for (const c of unit.cases) assert.deepEqual(runMeasure(/** @type {Parameters<typeof runMeasure>[0]} */ (unit), c.rows, { now: c.now, forever: c.forever }), c.expected.map(/** @param {Record<string, unknown>} r */ r => ({ ...r, combine: combineKindOf(unit.combine, String(r.id).slice(entry.name.length + 1)), ...(unit.current && { current: true }) })));
   });
 }
+
+const COARSER = /** @type {Record<string, [string, (period: string) => string | null]>} */ ({ day: ['week', weekOfDay], week: ['month', monthOfWeek] });
+const DAY_MS = 864e5;
+
+/** @param {string} window @param {Record<string, Array<Record<string, any>>>} rows rows with every other one moved to a neighbouring period of the same coarser period */
+const splitAcrossPeriods = (window, rows) => Object.fromEntries(Object.entries(rows).map(([kind, list]) => [kind, list.map((r, i) => {
+  if (i % 2 === 0) return r;
+  if (window === 'day') {
+    const step = new Date(Date.parse(r.at)).getUTCDay() === 0 ? -1 : 1;
+    /** @type {Record<string, any>} */
+    const moved = { ...r, at: new Date(Date.parse(r.at) + step * DAY_MS).toISOString() };
+    if (r.day) moved.day = new Date(Date.parse(r.day) + step * DAY_MS).toISOString().slice(0, 10);
+    return moved;
+  }
+  for (const step of [1, -1]) { const week = shiftPeriod(r.week, step); if (week && monthOfWeek(week) === monthOfWeek(r.week)) return { ...r, week }; }
+  return r;
+})]));
+
+const close = (/** @type {number | null} */ a, /** @type {number | null} */ b) => (a === null || b === null ? a === b : Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b)));
+
+for (const { entry, unit } of measures) {
+  test(`measure ${entry.name}: declares a combine kind (or one per suffix) from the shared vocabulary`, () => {
+    assert.ok(unit, `measure ${entry.name} has no loadable file`);
+    assert.ok(typeof unit.combine === 'function' || isCombineKind(unit.combine), `combine must be one of ${COMBINE_KINDS.join(', ')} or a function of the id suffix`);
+    for (const c of unit.cases) for (const r of c.expected) {
+      const kind = combineKindOf(unit.combine, String(r.id).slice(entry.name.length + 1));
+      assert.ok(isCombineKind(kind), `${r.id}: combine resolves to ${kind}`);
+      if (kind === 'ratio' && r.value !== null) assert.ok(r.num !== undefined && r.den !== undefined, `${r.id}: a ratio row carries num and den`);
+      if (kind === 'median') assert.ok(Array.isArray(r.samples), `${r.id}: a median row carries samples`);
+    }
+  });
+
+  if (!unit || !Object.hasOwn(COARSER, unit.window) || !Object.keys(unit.inputs.kinds).length) continue;
+  test(`measure ${entry.name}: rolling ${unit.window} rows up by their declared kind equals computing the coarser period directly`, () => {
+    const [coarse, up] = COARSER[unit.window];
+    let proven = 0;
+    const measure = /** @type {Parameters<typeof runMeasure>[0]} */ (unit);
+    for (const c of unit.rollupCase ? [unit.rollupCase] : unit.cases) {
+      const rows = unit.rollupCase ? c.rows : splitAcrossPeriods(unit.window, c.rows);
+      const fine = /** @type {Array<Record<string, any>>} */ (runMeasure(measure, rows, { now: c.now, forever: c.forever }));
+      const direct = /** @type {Array<Record<string, any>>} */ (runMeasure({ ...measure, window: coarse }, rows, { now: c.now, forever: c.forever }));
+      assert.ok(![...fine, ...direct].some(r => r.error), `compute failed: ${[...fine, ...direct].find(r => r.error)?.error}`);
+      for (const d of direct) {
+        const kind = combineKindOf(unit.combine, d.id.slice(entry.name.length + 1));
+        if (kind === 'recompute') continue;
+        const parts = fine.filter(r => r.id === d.id && r.period && up(r.period) === d.period).map(r => ({ ...sampleOf(r), period: String(r.period) }))
+          .filter(x => x.value !== null || x.num !== undefined || (x.samples?.length ?? 0) > 0);
+        if (parts.length < 2) continue;
+        proven++;
+        assert.ok(close(combineSamples(parts, kind).value, d.value), `${d.id} ${d.period}: ${kind} of [${parts.map(p => p.value).join(', ')}] is ${combineSamples(parts, kind).value}, computing ${coarse} directly gives ${d.value}`);
+      }
+    }
+    const declaresRollup = unit.cases.some(/** @param {{ expected: Array<{ id: string }> }} c */ c => c.expected.some(r => combineKindOf(unit.combine, r.id.slice(entry.name.length + 1)) !== 'recompute'));
+    if (declaresRollup) assert.ok(proven > 0, `no fixture rows spread over two ${unit.window}s of one ${coarse}: add a rollupCase or declare recompute`);
+  });
+}
+
+const FOREVER_ONLY = ['adapter-fix-commit-rate', 'backlog-throughput-and-merge-time', 'cleanup-actions-per-month', 'cleanup-tokens-saved-per-batch', 'corrects-lines-per-month', 'curate-fix-prs-per-month', 'curate-written-invalidated-share', 'fix-prs-per-merged-pr', 'hq-no-rework-share-proxy', 'knowledge-notes-created-per-week', 'knowledge-notes-invalidated-per-week', 'knowledge-summary-defects-share', 'orchestrate-prompt-bytes', 'recorded-mistakes', 'review-first-pass-and-rounds', 'reviewer-findings-by-kind', 'silent-exits-by-role', 'unit-minutes-by-role'];
+
+test('structure: the measures without history-row inputs are the ones whose combine kind the split-fixture rollup test cannot check', () => {
+  assert.deepEqual(measures.filter(({ unit }) => unit && !Object.keys(unit.inputs.kinds).length).map(({ entry }) => entry.name).sort(), FOREVER_ONLY, 'a measure computed from forever sources alone names its own day rows whatever its window, so no coarser computation exists to compare: list it here only after reading that each event or item lands in exactly one period');
+});
 
 test('structure: every file of collect/ and measure/ is in its list and every entry has a file', () => {
   assert.deepEqual(COLLECTORS.map(e => e.name).sort(), files('collect'));

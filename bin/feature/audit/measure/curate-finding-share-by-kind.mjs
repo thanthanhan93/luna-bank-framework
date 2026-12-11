@@ -23,6 +23,7 @@ const row = (seq, severity, cls = null) => ({
 
 export default {
   id: 'curate-finding-share-by-kind',
+  combine: 'recompute',
   row: 'curate / Reliable',
   inputs: { kinds: { 'curate-finding': ['severity', 'class'] } },
   window: 'week',

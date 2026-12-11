@@ -52,6 +52,7 @@ function compute(rows) {
 
 export default {
   id: 'tool-errors-per-session',
+  combine: 'recompute',
   row: 'bank-memory / No repeated mistakes',
   inputs: { kinds: { 'tool-events': ['sid', 'ok', 'error'] } },
   window: 'week',

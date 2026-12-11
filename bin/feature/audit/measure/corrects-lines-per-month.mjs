@@ -2,7 +2,7 @@
 import { perLogMonth } from '../measure-kit.mjs';
 
 export default {
-  id: 'corrects-lines-per-month', row: 'bank-memory / Not misled',
+  id: 'corrects-lines-per-month', combine: 'recompute', row: 'bank-memory / Not misled',
   inputs: { kinds: {}, forever: ['bank-tree'] }, window: { days: [0, 0] }, unit: 'lines', current: true,
   /** @param {Record<string, unknown>} _rows @param {{ forever: Record<string, any> }} ctx */
   compute: (_rows, { forever }) => perLogMonth(forever['bank-tree'], (/** @type {string} */ text) => text.split('\n').filter(line => line.startsWith('- CORRECTS ')).length, 'lines', ['harm']),

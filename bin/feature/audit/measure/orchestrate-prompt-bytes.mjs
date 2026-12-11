@@ -1,6 +1,7 @@
 // Measure the committed orchestrate prompt files byte size.
 export default {
   id: 'orchestrate-prompt-bytes',
+  combine: 'mean',
   row: 'orchestrate / Lean process',
   inputs: { kinds: {}, forever: ['repo'] },
   window: { days: [0, 0] },

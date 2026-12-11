@@ -50,6 +50,7 @@ function compute(_rows, { forever }) {
 
 export default {
   id: 'cleanup-tokens-saved-per-batch',
+  combine: 'sum',
   row: 'bank-memory / Lean context',
   inputs: { kinds: {}, forever: ['action-ledger'] },
   window: 'month',

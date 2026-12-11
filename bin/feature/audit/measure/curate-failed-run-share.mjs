@@ -28,6 +28,7 @@ const U = 'share';
 
 export default {
   id: 'curate-failed-run-share',
+  combine: 'mean',
   row: 'curate / Reliable',
   inputs: { kinds: { 'curate-end': ['run', 'state', 'step', 'class', 'endedAt'] } },
   window: { last: 30, group: 'run', by: 'endedAt' },

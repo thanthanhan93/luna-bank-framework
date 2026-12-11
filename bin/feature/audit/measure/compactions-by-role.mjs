@@ -26,6 +26,7 @@ function compute(rows, { period, forever }) {
 
 export default {
   id: 'compactions-by-role',
+  combine: 'mean',
   row: 'orchestrate / Lower cost at kept quality',
   inputs: { kinds: { compactions: ['platform', 'session', 'parent', 'agent', 'count'] }, forever: ['session-roles'] },
   window: 'week',

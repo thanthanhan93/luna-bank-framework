@@ -27,20 +27,20 @@ function matchesIdleUnit(suffix, row, unit) {
 
 /**
  * @param {import('./audit-data.mjs').MeasureRow[]} results
- * @param {{ measureId: string, suffix?: string, metricSuffix?: string, agg: import('./audit-data.mjs').Agg, aggMode?: string, unit?: string }} def
+ * @param {{ measureId: string, suffix?: string, metricSuffix?: string, merge?: import('./audit-data.mjs').Agg, aggMode?: string, unit?: string }} def
  * @param {'day' | 'week' | 'month'} per
  */
 export function extractMeasureSeries(results, def, per) {
   const metricFilter = def.metricSuffix ? (/** @type {string} */ s) => s.endsWith(`.${def.metricSuffix}`) : undefined;
   if (def.aggMode === 'sum-suffix' && def.measureId === 'reviewer-findings-by-kind') {
-    return aggregateSuffixSeries(results, def.measureId, { per, agg: 'sum', filter: (s) => !s.startsWith('cli.') });
+    return aggregateSuffixSeries(results, def.measureId, { per, merge: 'sum', filter: (s) => !s.startsWith('cli.') });
   }
   if (def.aggMode === 'sum-suffix' && def.measureId === 'idle-time-and-cache-rewrite-by-role') {
-    return aggregateSuffixSeries(results, def.measureId, { per, agg: 'sum', filter: (s, r) => matchesIdleUnit(s, r, def.unit) });
+    return aggregateSuffixSeries(results, def.measureId, { per, merge: 'sum', filter: (s, r) => matchesIdleUnit(s, r, def.unit) });
   }
-  if (def.aggMode === 'sum-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'sum', filter: metricFilter });
-  if (def.aggMode === 'mean-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: def.agg, filter: metricFilter });
-  if (def.aggMode === 'max-suffix') return aggregateSuffixSeries(results, def.measureId, { per, agg: 'max', filter: metricFilter });
+  if (def.aggMode === 'sum-suffix') return aggregateSuffixSeries(results, def.measureId, { per, merge: 'sum', filter: metricFilter });
+  if (def.aggMode === 'mean-suffix') return aggregateSuffixSeries(results, def.measureId, { per, merge: def.merge, filter: metricFilter });
+  if (def.aggMode === 'max-suffix') return aggregateSuffixSeries(results, def.measureId, { per, merge: 'max', filter: metricFilter });
   if (def.aggMode === 'stock-total') {
     const s = shapeRuleSkillStock(results, { per });
     const values = s.periods.map((_, i) => {
@@ -64,12 +64,12 @@ export function extractMeasureSeries(results, def, per) {
   if (def.aggMode === 'violations') {
     return aggregateSuffixSeries(results, def.measureId, {
       per,
-      agg: 'sum',
+      merge: 'sum',
       filter: (s, r) => !s.startsWith('checked.') && (r.unit === 'violations' || !s.startsWith('precision.')),
     });
   }
   if (def.aggMode === 'guard-fires') return shapeGuardFires(results, def.measureId, { per });
-  return extractSeries(results, def.measureId, { per, agg: def.agg, suffix: def.suffix });
+  return extractSeries(results, def.measureId, { per, suffix: def.suffix });
 }
 
 /**
@@ -245,7 +245,7 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
   } else if (def.series?.length) {
     const shapedList = def.series.map((s) => ({
       spec: s,
-      shaped: extractSeries(results, def.measureId, { per, agg: def.agg, suffix: s.suffix }),
+      shaped: extractSeries(results, def.measureId, { per, suffix: s.suffix }),
     }));
     const base = shapedList.find((x) => x.shaped.periods.length > 0)?.shaped || shapedList[0].shaped;
     periods = base.periods;
@@ -265,7 +265,7 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
     const grouped = groupSeriesBySuffix(results, def.measureId, (s) => {
       const c = classifyCli(s);
       return c === 'other' ? null : c;
-    }, { per, agg: def.agg, keys: CLIS });
+    }, { per, merge: def.merge, keys: CLIS });
     periods = grouped.periods;
     run = grouped.run;
     allMissing = grouped.allMissing;
@@ -289,7 +289,7 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
       }
       const first = s.split('.')[0];
       return classifyRole(first);
-    }, { per, agg: def.agg, keys });
+    }, { per, merge: def.merge, keys });
     periods = grouped.periods;
     run = grouped.run;
     allMissing = grouped.allMissing;
@@ -302,7 +302,7 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
     if (chartSeries.length > 1) legHtml = roleLegend(keys.filter((k) => grouped.groups.has(k)));
   } else if (def.split === 'model') {
     const keys = [...MODELS, 'other'];
-    const grouped = groupSeriesBySuffix(results, def.measureId, (s) => classifyModel(s), { per, agg: def.agg, keys });
+    const grouped = groupSeriesBySuffix(results, def.measureId, (s) => classifyModel(s), { per, merge: def.merge, keys });
     periods = grouped.periods;
     run = grouped.run;
     allMissing = grouped.allMissing;
@@ -323,7 +323,7 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
     }
     const top3 = [...totals].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([p]) => p);
     const keys = [...top3, 'other'];
-    const grouped = groupSeriesBySuffix(results, def.measureId, (s) => (top3.includes(s) ? s : 'other'), { per, agg: def.agg, keys });
+    const grouped = groupSeriesBySuffix(results, def.measureId, (s) => (top3.includes(s) ? s : 'other'), { per, merge: def.merge, keys });
     periods = grouped.periods;
     run = grouped.run;
     allMissing = grouped.allMissing;
@@ -334,14 +334,14 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
       v: grouped.groups.get(k) || [],
     }));
   } else if (def.filterMode === 'precision') {
-    const shaped = aggregateSuffixSeries(results, def.measureId, { per, agg: 'mean', filter: (s) => s.startsWith('precision.') });
+    const shaped = aggregateSuffixSeries(results, def.measureId, { per, merge: 'mean', filter: (s) => s.startsWith('precision.') });
     periods = shaped.periods;
     run = shaped.run;
     allMissing = shaped.allMissing;
     storedWeekly = shaped.storedWeekly;
     chartSeries = periods.length ? [{ name: def.title, c: 'var(--seq-3)', v: shaped.values }] : [];
   } else if (def.measureId === 'session-cost-usd-per-week' || def.measureId === 'sessions-per-week') {
-    const shaped = aggregateSuffixSeries(results, def.measureId, { per, agg: def.agg });
+    const shaped = aggregateSuffixSeries(results, def.measureId, { per, merge: def.merge });
     periods = shaped.periods;
     run = shaped.run;
     allMissing = shaped.allMissing;
@@ -350,7 +350,7 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
   }
 
   if (!chartSeries.length && def.filterMode !== 'precision') {
-    const shaped = extractSeries(results, def.measureId, { per, agg: def.agg });
+    const shaped = extractSeries(results, def.measureId, { per });
     periods = shaped.periods;
     run = shaped.run;
     allMissing = shaped.allMissing;

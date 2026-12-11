@@ -106,6 +106,7 @@ function compute(_rows, { forever }) {
 
 export default {
   id: 'reviewer-findings-by-kind',
+  combine: 'mean',
   row: 'orchestrate / High quality',
   inputs: { kinds: {}, forever: ['action-ledger', 'backlog-claims'] },
   window: 'week',

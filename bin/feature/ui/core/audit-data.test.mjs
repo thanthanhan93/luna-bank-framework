@@ -23,6 +23,9 @@ import {
   shapeCurateDeclineByLayer,
 } from './audit-shaping-curate.mjs';
 
+/** @param {Array<Record<string, any>>} rows @param {import('../../../entity/audit-combine.mjs').CombineKind} combine */
+const kinded = (rows, combine) => rows.map((r) => ({ ...r, combine }));
+
 test('extractSeries shapes weekly, daily (stored weekly), and monthly (sum and n-weighted mean)', () => {
   const rows = [
     { id: 'sessions-per-week', period: '2026-W47', value: 10, n: 10, unit: 'sessions' },
@@ -32,25 +35,25 @@ test('extractSeries shapes weekly, daily (stored weekly), and monthly (sum and n
     { id: 'session-cache-hit-share', period: '2026-W48', value: 0.8, n: 20, unit: 'share' },
   ];
 
-  const weekly = extractSeries(rows, 'sessions-per-week', { per: 'week', agg: 'sum', nowWeek: '2026-W49' });
+  const weekly = extractSeries(kinded(rows, 'sum'), 'sessions-per-week', { per: 'week', nowWeek: '2026-W49' });
   assert.deepEqual(weekly.periods, ['2026-W47', '2026-W48', '2026-W49']);
   assert.deepEqual(weekly.run, [false, false, true]);
   assert.deepEqual(weekly.values, [10, 20, 5]);
   assert.equal(weekly.storedWeekly, false);
 
-  const daily = extractSeries(rows, 'sessions-per-week', { per: 'day', agg: 'sum', nowWeek: '2026-W49' });
+  const daily = extractSeries(kinded(rows, 'sum'), 'sessions-per-week', { per: 'day', nowWeek: '2026-W49' });
   assert.deepEqual(daily.periods, ['2026-W47', '2026-W48', '2026-W49']);
   assert.equal(daily.storedWeekly, true);
 
   assert.equal(monthOfWeek('2026-W47'), '2026-11');
   assert.equal(monthOfWeek('2026-W49'), '2026-12');
 
-  const monthlySum = extractSeries(rows, 'sessions-per-week', { per: 'month', agg: 'sum', nowWeek: '2026-W49', nowMonth: '2026-12' });
+  const monthlySum = extractSeries(kinded(rows, 'sum'), 'sessions-per-week', { per: 'month', nowWeek: '2026-W49', nowMonth: '2026-12' });
   assert.deepEqual(monthlySum.periods, ['2026-11', '2026-12']);
   assert.deepEqual(monthlySum.run, [false, true]);
   assert.deepEqual(monthlySum.values, [30, 5]);
 
-  const monthlyMean = extractSeries(rows, 'session-cache-hit-share', { per: 'month', agg: 'mean', nowWeek: '2026-W49', nowMonth: '2026-12' });
+  const monthlyMean = extractSeries(kinded(rows, 'mean'), 'session-cache-hit-share', { per: 'month', nowWeek: '2026-W49', nowMonth: '2026-12' });
   assert.deepEqual(monthlyMean.periods, ['2026-11']);
   assert.ok(Math.abs((monthlyMean.values[0] ?? 0) - 0.7) < 1e-9);
 });
@@ -64,15 +67,15 @@ test('extractSeries handles id suffix, native monthly id suffix, and non-period 
     { id: 'hq-no-rework-share-proxy', period: 'days-14-44', value: 0.75, n: 4, unit: 'share' },
   ];
 
-  const bySuffix = extractSeries(rows, 'backlog-throughput-and-merge-time', { suffix: 'merge', per: 'week', nowWeek: '2026-W49' });
+  const bySuffix = extractSeries(kinded(rows, 'mean'), 'backlog-throughput-and-merge-time', { suffix: 'merge', per: 'week', nowWeek: '2026-W49' });
   assert.deepEqual(bySuffix.values, [4, 6]);
 
-  const nativeMonthInWeekly = extractSeries(rows, 'fix-prs-per-merged-pr', { per: 'week', nowWeek: '2026-W49', nowMonth: '2026-12' });
+  const nativeMonthInWeekly = extractSeries(kinded(rows, 'mean'), 'fix-prs-per-merged-pr', { per: 'week', nowWeek: '2026-W49', nowMonth: '2026-12' });
   assert.equal(nativeMonthInWeekly.kind, 'month');
   assert.deepEqual(nativeMonthInWeekly.periods, ['2026-10', '2026-11']);
   assert.deepEqual(nativeMonthInWeekly.values, [0.25, 0.5]);
 
-  const nonPeriod = extractSeries(rows, 'hq-no-rework-share-proxy', { per: 'week', nowWeek: '2026-W49' });
+  const nonPeriod = extractSeries(kinded(rows, 'mean'), 'hq-no-rework-share-proxy', { per: 'week', nowWeek: '2026-W49' });
   assert.equal(nonPeriod.isNonPeriod, true);
   assert.deepEqual(nonPeriod.values, [0.75]);
 });
@@ -83,11 +86,11 @@ test('parseRowPeriod declared difference: an id with two period segments takes t
 });
 
 test('computeKpi excludes running period and judgeMeasure applies 3% band', () => {
-  const series = extractSeries([
+  const series = extractSeries(kinded([
     { id: 'm', period: '2026-W47', value: 100, n: 10 },
     { id: 'm', period: '2026-W48', value: 80, n: 12 },
     { id: 'm', period: '2026-W49', value: 10, n: 1 },
-  ], 'm', { per: 'week', nowWeek: '2026-W49' });
+  ], 'mean'), 'm', { per: 'week', nowWeek: '2026-W49' });
 
   const kpi = computeKpi(series, { nowWeek: '2026-W49' });
   assert.equal(kpi.cur, 80);
@@ -107,7 +110,7 @@ test('extractSeries detects all-missing measures', () => {
     { id: 'orchestrate-owner-turns-per-run', period: '2026-W47', value: null, n: 0, missing: ['transcript'] },
     { id: 'orchestrate-owner-turns-per-run', period: '2026-W48', value: null, n: 0, missing: ['transcript'] },
   ];
-  const shaped = extractSeries(rows, 'orchestrate-owner-turns-per-run', { per: 'week', nowWeek: '2026-W49' });
+  const shaped = extractSeries(kinded(rows, 'mean'), 'orchestrate-owner-turns-per-run', { per: 'week', nowWeek: '2026-W49' });
   assert.equal(shaped.allMissing, true);
   assert.deepEqual(shaped.missingFields, ['transcript']);
 });
@@ -116,7 +119,7 @@ test('extractSeries matches non-period rows with trailing ISO week in id', () =>
   const rows = [
     { id: 'orchestrate-usd-per-run.2026-W49', period: 'all', value: 1.85, n: 74, unit: 'usd' },
   ];
-  const shaped = extractSeries(rows, 'orchestrate-usd-per-run', { per: 'week', nowWeek: '2026-W50' });
+  const shaped = extractSeries(kinded(rows, 'mean'), 'orchestrate-usd-per-run', { per: 'week', nowWeek: '2026-W50' });
   assert.equal(shaped.isNonPeriod, true);
   assert.deepEqual(shaped.values, [1.85]);
   assert.deepEqual(shaped.counts, [74]);
@@ -134,15 +137,14 @@ test('aggregateSuffixSeries sums or means across real suffixes and filters role-
     { id: 'role-invariants.precision.L1', period: '2026-W48', value: 1, n: 20, unit: 'share' },
   ];
 
-  const cost = aggregateSuffixSeries(rows, 'session-cost-usd-per-week', { per: 'week', agg: 'sum', nowWeek: '2026-W49' });
+  const cost = aggregateSuffixSeries(kinded(rows, 'sum'), 'session-cost-usd-per-week', { per: 'week', nowWeek: '2026-W49' });
   assert.deepEqual(cost.values, [30]);
 
-  const cache = aggregateSuffixSeries(rows, 'session-cache-hit-share', { per: 'week', agg: 'mean', nowWeek: '2026-W49' });
+  const cache = aggregateSuffixSeries(kinded(rows, 'mean'), 'session-cache-hit-share', { per: 'week', nowWeek: '2026-W49' });
   assert.ok(Math.abs((cache.values[0] ?? 0) - 0.6) < 1e-9);
 
-  const viol = aggregateSuffixSeries(rows, 'role-invariants', {
+  const viol = aggregateSuffixSeries(kinded(rows, 'sum'), 'role-invariants', {
     per: 'week',
-    agg: 'sum',
     nowWeek: '2026-W49',
     filter: (suffix, r) => !suffix.startsWith('checked.') && r.unit === 'violations',
   });
@@ -156,17 +158,17 @@ test('aggregateSuffixSeries keeps non-week suffix rows: non-period sums latest r
     { id: 'knowledge-notes-created-per-week.homelab', period: 'days-0-0', value: 3, n: 1, unit: 'count' },
     { id: 'knowledge-notes-created-per-week.idle', period: 'days-0-0', value: 0, n: 1, unit: 'count' },
   ];
-  const created = aggregateSuffixSeries(notes, 'knowledge-notes-created-per-week', { per: 'week', agg: 'sum', nowWeek: '2026-W50' });
+  const created = aggregateSuffixSeries(kinded(notes, 'sum'), 'knowledge-notes-created-per-week', { per: 'week', nowWeek: '2026-W50' });
   assert.equal(created.isNonPeriod, true);
   assert.equal(created.kind, 'non-period');
   assert.deepEqual(created.values, [5]);
   assert.equal(computeKpi(created, { nowWeek: '2026-W50' }).cur, 5);
 
-  const monthly = aggregateSuffixSeries([
+  const monthly = aggregateSuffixSeries(kinded([
     { id: 'm.a', period: '2026-10', value: 1, n: 1 },
     { id: 'm.b', period: '2026-10', value: 2, n: 1 },
     { id: 'm.a', period: '2026-12', value: 4, n: 1 },
-  ], 'm', { per: 'week', agg: 'sum', nowMonth: '2026-12' });
+  ], 'sum'), 'm', { per: 'week', nowMonth: '2026-12' });
   assert.equal(monthly.kind, 'month');
   assert.deepEqual(monthly.periods, ['2026-10', '2026-11', '2026-12']);
   assert.deepEqual(monthly.values, [3, null, 4]);
@@ -174,25 +176,25 @@ test('aggregateSuffixSeries keeps non-week suffix rows: non-period sums latest r
 });
 
 test('computeKpi shows the running period when it is the only period with a value', () => {
-  const month = extractSeries([{ id: 'flow.total.added', period: '2026-12', value: 1940, n: 20 }], 'flow', { suffix: 'total.added', nowMonth: '2026-12' });
+  const month = extractSeries(kinded([{ id: 'flow.total.added', period: '2026-12', value: 1940, n: 20 }], 'mean'), 'flow', { suffix: 'total.added', nowMonth: '2026-12' });
   assert.deepEqual(computeKpi(month, { nowMonth: '2026-12' }), { cur: 1940, prev: null, curPeriod: '2026-12', prevPeriod: null, n: 20, isNonPeriod: false });
-  const week = extractSeries([{ id: 'w', period: '2026-W50', value: 1.5, n: 3 }], 'w', { per: 'week', nowWeek: '2026-W50' });
+  const week = extractSeries(kinded([{ id: 'w', period: '2026-W50', value: 1.5, n: 3 }], 'mean'), 'w', { per: 'week', nowWeek: '2026-W50' });
   assert.equal(computeKpi(week, { nowWeek: '2026-W50' }).cur, 1.5);
   assert.equal(computeKpi(week, { nowWeek: '2026-W50' }).curPeriod, '2026-W50');
 });
 
 test('computeKpi no-ended-period fallback caps at nowLimit and ignores future-dated periods', () => {
-  const withCurrent = extractSeries([
+  const withCurrent = extractSeries(kinded([
     { id: 'w', period: '2026-W50', value: 1.5, n: 3 },
     { id: 'w', period: '2026-W51', value: 9.9, n: 1 },
-  ], 'w', { per: 'week', nowWeek: '2026-W50' });
+  ], 'mean'), 'w', { per: 'week', nowWeek: '2026-W50' });
   assert.deepEqual(computeKpi(withCurrent, { nowWeek: '2026-W50' }), {
     cur: 1.5, prev: null, curPeriod: '2026-W50', prevPeriod: null, n: 3, isNonPeriod: false,
   });
 
-  const futureOnly = extractSeries([
+  const futureOnly = extractSeries(kinded([
     { id: 'w', period: '2026-W51', value: 9.9, n: 1 },
-  ], 'w', { per: 'week', nowWeek: '2026-W50' });
+  ], 'mean'), 'w', { per: 'week', nowWeek: '2026-W50' });
   assert.deepEqual(computeKpi(futureOnly, { nowWeek: '2026-W50' }), {
     cur: null, prev: null, curPeriod: null, prevPeriod: null, n: null, isNonPeriod: false,
   });
@@ -214,9 +216,8 @@ test('groupSeriesBySuffix classifies CLI, role, model, and top projects', () => 
     { id: 'cost-by-model.github-copilot/gpt-5.6-terra', period: '2026-W48', value: 4, n: 2 },
     { id: 'cost-by-model.ollama/qwen3.8:latest', period: '2026-W48', value: 1, n: 1 },
   ];
-  const grouped = groupSeriesBySuffix(rows, 'cost-by-model', (s) => classifyModel(s), {
+  const grouped = groupSeriesBySuffix(kinded(rows, 'sum'), 'cost-by-model', (s) => classifyModel(s), {
     per: 'week',
-    agg: 'sum',
     nowWeek: '2026-W49',
     keys: ['opus', 'sonnet', 'gemini', 'other'],
   });
@@ -231,7 +232,7 @@ test('shapeGuardFires computes fires per session weighted by distinct platform s
     { id: 'guard-block-fires-per-session.orca-worker-role.claude-code', period: '2026-W48', value: 0.1, n: 100 },
     { id: 'guard-block-fires-per-session.tool-cap-block.opencode', period: '2026-W48', value: 0.5, n: 20 },
   ];
-  const shaped = shapeGuardFires(rows, 'guard-block-fires-per-session', { per: 'week', nowWeek: '2026-W49' });
+  const shaped = shapeGuardFires(kinded(rows, 'recompute'), 'guard-block-fires-per-session', { per: 'week', nowWeek: '2026-W49' });
   assert.deepEqual(shaped.periods, ['2026-W48']);
   assert.ok(Math.abs((shaped.values[0] ?? 0) - 1 / 3) < 1e-9);
   assert.deepEqual(shaped.counts, [120]);
@@ -244,7 +245,7 @@ test('extractBandSeries extracts p50 and p95 bands by group', () => {
     { id: 'unit-minutes-by-role.agy.implementer.p50', period: '2026-W48', value: 3.8, n: 92 },
     { id: 'unit-minutes-by-role.agy.implementer.p95', period: '2026-W48', value: 13.3, n: 92 },
   ];
-  const lead = extractBandSeries(rows, 'unit-minutes-by-role', (s) => {
+  const lead = extractBandSeries(kinded(rows, 'recompute'), 'unit-minutes-by-role', (s) => {
     const [cli, role, stat] = s.split('.');
     return role === 'lead' && (stat === 'p50' || stat === 'p95') ? { group: cli, stat } : null;
   }, { per: 'week', nowWeek: '2026-W49' });
@@ -257,7 +258,7 @@ test('aggregateSuffixSeries with agg=max picks largest scope per week', () => {
     { id: 'session-start-chars.global', period: '2026-W48', value: 12000, n: 1 },
     { id: 'session-start-chars.repo', period: '2026-W48', value: 39658, n: 1 },
   ];
-  const shaped = aggregateSuffixSeries(rows, 'session-start-chars', { per: 'week', agg: 'max', nowWeek: '2026-W49' });
+  const shaped = aggregateSuffixSeries(kinded(rows, 'max'), 'session-start-chars', { per: 'week', nowWeek: '2026-W49' });
   assert.deepEqual(shaped.periods, ['2026-W48']);
   assert.deepEqual(shaped.values, [39658]);
 });
@@ -271,7 +272,7 @@ test('shapeSessionStartComposition picks largest scope parts per period', () => 
     { id: 'session-start-composition.repo.index', period: '2026-W48', value: 9000 },
     { id: 'session-start-composition.repo.skills', period: '2026-W48', value: 400 },
   ];
-  const shaped = shapeSessionStartComposition(rows, { per: 'week', nowWeek: '2026-W49' });
+  const shaped = shapeSessionStartComposition(kinded(rows, 'last'), { per: 'week', nowWeek: '2026-W49' });
   assert.deepEqual(shaped.periods, ['2026-W48']);
   assert.deepEqual(shaped.rules, [5000]);
   assert.deepEqual(shaped.index, [9000]);
@@ -289,7 +290,7 @@ test('shapeRuleSkillStock extracts layer tokens and per-scope breakdown', () => 
     { id: 'rule-skill-stock.global.skill-desc-tokens', period: '2026-W48', value: 1500 },
     { id: 'rule-skill-stock.global.skill-body-tokens', period: '2026-W48', value: 4300 },
   ];
-  const shaped = shapeRuleSkillStock(rows, { per: 'week', nowWeek: '2026-W49' });
+  const shaped = shapeRuleSkillStock(kinded(rows, 'last'), { per: 'week', nowWeek: '2026-W49' });
   assert.deepEqual(shaped.periods, ['2026-W48']);
   assert.deepEqual(shaped.ruleTokens, [12000]);
   assert.deepEqual(shaped.skillTokens, [10000]);
@@ -390,7 +391,7 @@ test('extractSeries shapes daily rows, rolls up to week/month, enforces day-wins
     { id: 'm', period: '2026-12-10', value: 30, n: 6, unit: 'items' },
   ];
 
-  const daily = extractSeries(rows, 'm', { per: 'day', agg: 'sum', nowDay: '2026-12-10' });
+  const daily = extractSeries(kinded(rows, 'sum'), 'm', { per: 'day', nowDay: '2026-12-10' });
   assert.equal(daily.kind, 'day');
   assert.equal(daily.storedWeekly, false);
   assert.deepEqual(daily.periods, ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10']);
@@ -404,14 +405,14 @@ test('extractSeries shapes daily rows, rolls up to week/month, enforces day-wins
   assert.equal(kpi.curPeriod, '2026-12-09');
   assert.equal(kpi.prevPeriod, '2026-12-07');
 
-  const weekly = extractSeries(rows, 'm', { per: 'week', agg: 'sum', nowWeek: '2026-W50' });
+  const weekly = extractSeries(kinded(rows, 'sum'), 'm', { per: 'week', nowWeek: '2026-W50' });
   assert.equal(weekly.kind, 'week');
   assert.equal(weekly.storedWeekly, false);
   assert.deepEqual(weekly.periods, ['2026-W49', '2026-W50']);
   assert.deepEqual(weekly.values, [99, 60]);
   assert.deepEqual(weekly.counts, [9, 12]);
 
-  const monthly = extractSeries(rows, 'm', { per: 'month', agg: 'mean', nowMonth: '2026-12' });
+  const monthly = extractSeries(kinded(rows, 'mean'), 'm', { per: 'month', nowMonth: '2026-12' });
   assert.equal(monthly.kind, 'month');
   assert.equal(monthly.storedWeekly, false);
   assert.deepEqual(monthly.periods, ['2026-12']);
@@ -419,46 +420,46 @@ test('extractSeries shapes daily rows, rolls up to week/month, enforces day-wins
 });
 
 test('audit-shaping helpers accept day-period rows and set storedWeekly=false', () => {
-  const agg = aggregateSuffixSeries([
+  const agg = aggregateSuffixSeries(kinded([
     { id: 'cost.claude', period: '2026-12-08', value: 4, n: 2, unit: 'usd' },
     { id: 'cost.agy', period: '2026-12-08', value: 6, n: 3, unit: 'usd' },
-  ], 'cost', { per: 'day', agg: 'sum', nowDay: '2026-12-09' });
+  ], 'sum'), 'cost', { per: 'day', nowDay: '2026-12-09' });
   assert.equal(agg.kind, 'day');
   assert.equal(agg.storedWeekly, false);
   assert.deepEqual(agg.periods, ['2026-12-08']);
   assert.deepEqual(agg.values, [10]);
 
-  const grp = groupSeriesBySuffix([
+  const grp = groupSeriesBySuffix(kinded([
     { id: 'cost.claude', period: '2026-12-08', value: 4, n: 2 },
     { id: 'cost.agy', period: '2026-12-08', value: 6, n: 3 },
-  ], 'cost', (s) => s, { per: 'day', agg: 'sum', nowDay: '2026-12-09' });
+  ], 'sum'), 'cost', (s) => s, { per: 'day', nowDay: '2026-12-09' });
   assert.equal(grp.storedWeekly, false);
   assert.deepEqual(grp.periods, ['2026-12-08']);
   assert.deepEqual(grp.groups.get('claude'), [4]);
 
-  const fires = shapeGuardFires([
+  const fires = shapeGuardFires(kinded([
     { id: 'guard-block.gd.claude-code', period: '2026-12-08', value: 0.5, n: 4 },
-  ], 'guard-block', { per: 'day', nowDay: '2026-12-09' });
+  ], 'recompute'), 'guard-block', { per: 'day', nowDay: '2026-12-09' });
   assert.equal(fires.kind, 'day');
   assert.equal(fires.storedWeekly, false);
   assert.deepEqual(fires.values, [0.5]);
 
-  const bands = extractBandSeries([
+  const bands = extractBandSeries(kinded([
     { id: 'lat.claude.p50', period: '2026-12-08', value: 10, n: 2 },
     { id: 'lat.claude.p95', period: '2026-12-08', value: 20, n: 2 },
-  ], 'lat', (s) => {
+  ], 'recompute'), 'lat', (s) => {
     const [group, stat] = s.split('.');
     return stat === 'p50' || stat === 'p95' ? { group, stat } : null;
   }, { per: 'day', nowDay: '2026-12-09' });
   assert.deepEqual(bands.periods, ['2026-12-08']);
   assert.deepEqual(bands.bands.get('claude')?.p50, [10]);
 
-  const ssc = shapeSessionStartComposition([
+  const ssc = shapeSessionStartComposition(kinded([
     { id: 'session-start-composition.repo.rules', period: '2026-12-08', value: 100 },
     { id: 'session-start-composition.repo.index', period: '2026-12-08', value: 50 },
     { id: 'session-start-composition.repo.skills', period: '2026-12-08', value: 25 },
     { id: 'session-start-composition.repo.works', period: '2026-12-08', value: 0 },
-  ], { per: 'day', nowDay: '2026-12-09' });
+  ], 'last'), { per: 'day', nowDay: '2026-12-09' });
   assert.equal(ssc.storedWeekly, false);
   assert.deepEqual(ssc.periods, ['2026-12-08']);
   assert.deepEqual(ssc.rules, [100]);

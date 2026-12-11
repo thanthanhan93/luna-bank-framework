@@ -24,6 +24,7 @@ const U = 'share';
 
 export default {
   id: 'curate-success-share',
+  combine: 'recompute',
   row: 'curate / Reliable',
   inputs: { kinds: { 'curate-run': ['run', 'state'] } },
   window: 'day',

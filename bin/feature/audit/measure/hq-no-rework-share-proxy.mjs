@@ -3,7 +3,7 @@ import { DAY_MS } from '../../../infra/config.mjs';
 import { share } from '../measure-kit.mjs';
 
 export default {
-  id: 'hq-no-rework-share-proxy', row: 'orchestrate / High quality',
+  id: 'hq-no-rework-share-proxy', combine: 'mean', row: 'orchestrate / High quality',
   inputs: { kinds: {}, forever: ['prs'] }, window: { days: [14, 44] }, unit: 'share',
   /** @param {Record<string, unknown>} _rows @param {{ forever: { prs?: { number: number, title?: string, mergedAt: string, files?: { path: string }[] }[] }, now: number }} ctx */
   compute: (_rows, { forever, now }) => {
