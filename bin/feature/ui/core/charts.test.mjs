@@ -73,6 +73,13 @@ test('lineChart draws a diamond with a tip at each mark and keeps a shared yMax 
   assert.deepEqual(axis(lineChart(420, { ...small, yMax: 90000 })), axis(lineChart(420, opts)));
 });
 
+test('lineChart shrinks and un-outlines dots on a dense series so they do not hide the line', () => {
+  const x = Array.from({ length: 100 }, (_, i) => `c${i}`);
+  const svg = lineChart(420, { x, f: F.tok, series: [{ name: 'Context', c: 'var(--c1)', v: x.map((_, i) => 1000 + i) }] });
+  assert.equal(svg.match(/class="dot"[^>]*r="1\.6"[^>]*stroke-width="0"/g)?.length, 99);
+  assert.match(svg, /class="dot"[^>]*r="4\.5"[^>]*stroke-width="2"/);
+});
+
 test('barChart and segBars render columns, stacked segments, running hollow style, and hover tips', () => {
   const stacked = barChart(420, {
     x: ['W48', 'W49', 'W50'],
