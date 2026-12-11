@@ -50,7 +50,7 @@ function compute(_rows, { forever }) {
 
 export default {
   id: 'cleanup-tokens-saved-per-batch',
-  combine: 'sum',
+  combine: /** @param {string} s */ s => (s === 'tokens-per-batch' ? 'mean' : 'sum'),
   row: 'bank-memory / Lean context',
   inputs: { kinds: {}, forever: ['action-ledger'] },
   window: 'month',

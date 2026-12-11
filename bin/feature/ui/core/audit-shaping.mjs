@@ -30,14 +30,15 @@ export function classifyModel(raw) {
 }
 
 /**
- * Kind that joins the suffix rows of one period: the explicit one, else the series' own kind, which a recompute measure cannot supply.
+ * Kind that joins `count` suffix rows of one period: the explicit one, else the series' own kind; a recompute series cannot join two rows without an explicit one.
+ * @param {number} count
  * @param {import('./audit-data.mjs').Agg | undefined} merge
  * @param {import('./audit-data.mjs').Agg} agg
  * @returns {import('./audit-data.mjs').Agg}
  */
-function mergeKind(merge, agg) {
+function joinKind(count, merge, agg) {
   if (merge) return merge;
-  if (agg === 'recompute') throw new Error('a recompute series needs an explicit merge kind to join its suffix rows');
+  if (agg === 'recompute' && count > 1) throw new Error('a recompute series needs an explicit merge kind to join its suffix rows');
   return agg;
 }
 
@@ -62,7 +63,6 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
   }
 
   const agg = commonCombineKind(matched.map((m) => m.row));
-  const merge = matched.length ? mergeKind(opts.merge, agg) : 'sum';
   const dayRecs = matched.filter((m) => m.kind === 'day');
   const weekRecs = matched.filter((m) => m.kind === 'week');
   const monthRecs = matched.filter((m) => m.kind === 'month');
@@ -84,7 +84,7 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
       if (!list) byPeriod.set(m.period, list = []);
       if (m.value != null || m.num != null || m.samples?.length) list.push(m);
     }
-    return new Map([...byPeriod].map(([period, list]) => [period, list.length ? combineSamples(list, merge) : { value: null, n: null }]));
+    return new Map([...byPeriod].map(([period, list]) => [period, list.length ? combineSamples(list, joinKind(list.length, opts.merge, agg)) : { value: null, n: null }]));
   };
 
   if (!dayRecs.length && !weekRecs.length && monthRecs.length) {
@@ -110,7 +110,7 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
     const latestBySuffix = new Map(matched.map((m) => [m.suffix, m]));
     const latest = [...latestBySuffix.values()];
     const known = latest.filter((m) => m.value != null);
-    const { value, n } = known.length ? combineSamples(known, merge) : { value: null, n: null };
+    const { value, n } = known.length ? combineSamples(known, joinKind(known.length, opts.merge, agg)) : { value: null, n: null };
     return {
       kind: 'non-period',
       periods: [latest[latest.length - 1].period || 'all'],
@@ -177,7 +177,6 @@ export function groupSeriesBySuffix(results, measureId, classifyFn, opts = {}) {
   }
 
   const agg = commonCombineKind(kindRows);
-  const merge = kindRows.length ? mergeKind(opts.merge, agg) : 'sum';
   const keys = opts.keys
     ? [...opts.keys].filter((k) => byGroupDay.has(k) || byGroupWeek.has(k))
     : [...new Set([...byGroupDay.keys(), ...byGroupWeek.keys()])];
@@ -190,7 +189,7 @@ export function groupSeriesBySuffix(results, measureId, classifyFn, opts = {}) {
   const toRows = (gw, periodSet) => [...periodSet].map((period) => {
     const list = gw?.get(period);
     if (!list || !list.length) return { period, value: null, n: null };
-    return { period, ...combineSamples(list, merge) };
+    return { period, ...combineSamples(list, joinKind(list.length, opts.merge, agg)) };
   });
 
   for (const k of keys) {

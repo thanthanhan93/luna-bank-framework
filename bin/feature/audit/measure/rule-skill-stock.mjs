@@ -41,7 +41,7 @@ const ROLLUP = { now: 0, rows: { 'rule-skill-stock': [
 
 export default {
   id: 'rule-skill-stock',
-  combine: /** @param {string} s */ s => (s.startsWith('total.skill-') ? 'recompute' : 'last'),
+  combine: /** @param {string} s */ s => (s.startsWith('total.') ? 'recompute' : 'last'),
   rollupCase: ROLLUP,
   row: 'bank-memory / Lean context',
   inputs: {

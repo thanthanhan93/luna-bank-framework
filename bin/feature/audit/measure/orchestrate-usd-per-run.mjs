@@ -47,7 +47,7 @@ function compute(rows, { now = 0 } = {}) {
 
 export default {
   id: 'orchestrate-usd-per-run',
-  combine: 'mean',
+  combine: 'recompute',
   row: 'orchestrate / Lower cost at kept quality',
   inputs: { kinds: { 'orca-run': ['sessions'], 'session-cost': ['session', 'cost'] } },
   window: 'all',

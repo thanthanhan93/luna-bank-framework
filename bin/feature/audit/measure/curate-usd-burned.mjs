@@ -33,7 +33,7 @@ const ROLLUP = { now: 0, rows: { 'curate-run': [
 
 export default {
   id: 'curate-usd-burned',
-  combine: 'sum',
+  combine: 'recompute',
   rollupCase: ROLLUP,
   row: 'curate / Cost per kept item',
   inputs: { kinds: { 'curate-run': ['run', 'state', 'costUsd', 'costUnknown'] } },

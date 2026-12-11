@@ -40,7 +40,7 @@ const row = (scope, skill, loads, subLoads, sessions, misses) => ({
 
 export default {
   id: 'skill-miss-share',
-  combine: /** @param {string} s */ s => (s === 'never-loaded-count' ? 'recompute' : 'mean'),
+  combine: /** @param {string} s */ s => (s === 'never-loaded-count' || s.startsWith('miss.') ? 'recompute' : 'mean'),
   row: 'bank-memory / Used',
   inputs: { kinds: { 'skill-use': ['scope', 'skill', 'loads', 'sessions', 'misses'] } },
   window: 'week',
