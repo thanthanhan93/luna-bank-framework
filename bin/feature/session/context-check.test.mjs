@@ -280,6 +280,9 @@ test('context-check: reviewer bot skips turn nudge without handle; dispatcher bo
 /** @param {number} tok */
 const usage = tok => JSON.stringify({ type: 'assistant', isSidechain: false, message: { usage: { input_tokens: 10, cache_read_input_tokens: tok - 10, cache_creation_input_tokens: 0 } } });
 
+/** @param {string} sid */
+const cleanup = sid => { rmSync(markerOf(sid), { force: true }); rmSync(join(tmpdir(), `bank-turns-${sid}`), { force: true }); };
+
 /** @param {string[]} roles */
 function sessionsFor(roles) {
   const bank = tmp(), repo = mkrepo('cc-lead'), d = tmp(), f = join(d, 't.jsonl');
@@ -295,14 +298,18 @@ function sessionsFor(roles) {
 test('context-check: a lead past 185k gets the handoff warning on UserPromptSubmit even when BANK_CTX_WARN_TOKENS disables the main warning', () => {
   const run = sessionsFor(['lead']);
   const sid = `lead-ups${process.pid}`, h = { hook_event_name: 'UserPromptSubmit', session_id: sid };
-  assert.equal(run('lead', h, 150000).stdout, '');
-  const r = run('lead', h, 190000, { BANK_CTX_WARN_TOKENS: '1000000000' });
-  assert.equal(r.status, 0);
-  const msg = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
-  assert.match(msg, /Context 190k tokens/);
-  assert.match(msg, /Handoff at context limit/);
-  assert.doesNotMatch(msg, /\/handoff and \/clear/, 'no user to run /clear');
-  assert.match(JSON.parse(run('lead', h, 5000, { BANK_CTX_LEAD_HANDOFF_TOKENS: '1000' }).stdout).hookSpecificOutput.additionalContext, /Context 5k tokens/, 'lead key env override');
+  try {
+    assert.equal(run('lead', h, 150000).stdout, '');
+    const r = run('lead', h, 190000, { BANK_CTX_WARN_TOKENS: '1000000000' });
+    assert.equal(r.status, 0);
+    const msg = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+    assert.match(msg, /Context 190k tokens/);
+    assert.match(msg, /Handoff at context limit/);
+    assert.doesNotMatch(msg, /\/handoff and \/clear/, 'no user to run /clear');
+    assert.match(JSON.parse(run('lead', h, 5000, { BANK_CTX_LEAD_HANDOFF_TOKENS: '1000' }).stdout).hookSpecificOutput.additionalContext, /Context 5k tokens/, 'lead key env override');
+  } finally {
+    cleanup(sid);
+  }
 });
 
 test('context-check: a lead past 185k is blocked once on Stop without stop_hook_active, then silent', () => {
@@ -318,7 +325,7 @@ test('context-check: a lead past 185k is blocked once on Stop without stop_hook_
     assert.equal(run('lead', { ...h, stop_hook_active: true }, 190000).stdout, '', 'the continued turn stops without a second block');
     assert.equal(run('lead', h, 190000).stdout, '', 'once per session');
   } finally {
-    rmSync(markerOf(sid), { force: true });
+    cleanup(sid);
   }
 });
 
@@ -335,6 +342,6 @@ test('context-check: dispatcher and other main sessions keep the old warning and
     const loop = JSON.parse(run(role, { hook_event_name: 'Stop', session_id: sid, stop_hook_active: true }, 190000).stdout);
     assert.equal(loop.hookSpecificOutput.hookEventName, 'Stop');
     assert.doesNotMatch(loop.hookSpecificOutput.additionalContext, /Handoff at context limit/);
-    rmSync(markerOf(sid), { force: true });
+    cleanup(sid);
   }
 });

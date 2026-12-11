@@ -34,10 +34,11 @@ Dispatcher-spawned: report each case below with `ask` and wait for the reply. Us
 
 ## Handoff at context limit
 When a hook line says `Context <N>k tokens, past the lead limit`, hand the item to a fresh lead: compaction loses your context.
+After your `worker_done` under `Completion`, end the turn with no handoff: the item is finished.
 - Start no new unit; finish the current one (its worker's `worker_done` read, its diff reviewed and committed).
-- Write the session log per `prompts/protocol/log.md` with a `Handoff:` section: stop position, units done and in flight (each worker's dispatch id), PR and pinned head SHA, next step, unverified points.
+- Write the session log per `prompts/protocol/log.md` with a `Handoff:` section per its `## Handoff`, adding each in-flight worker's dispatch id, the PR and its pinned head SHA.
 - Run `bank backlog comment <id> "HANDOFF: <log path>"`.
-- Report it with `ask` per `Report to the dispatcher`: context limit reached, the log path; then end your turn: the dispatcher replaces you.
+- Send the `ask` (context limit reached, the log path) and wait: the dispatcher stops you and starts the replacement.
 - Never compact or run `/clear` yourself.
 
 ## Completion
