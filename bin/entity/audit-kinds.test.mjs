@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { KIND_TABLE, checkRow, sampleRow, missingPaths } from './audit-kinds.mjs';
+import { KIND_TABLE, DAY_GRAIN_FROM, checkRow, sampleRow, missingPaths, weekRowAllowed, grainProblems } from './audit-kinds.mjs';
+import { periodKind, periodBounds } from './period.mjs';
 
 test('guard row without common fields passes; missing guard is named', () => {
   const row = { platform: 'claude-code', day: '2026-11-10', effects: { block: 0, inject: 0 }, project: 'p', guard: 'g', kinds: { run: 0, fire: 0, error: 0, dispatcher: 0 }, results: { changed: 0, unchanged: 0, failed: 0 } };
@@ -112,4 +113,26 @@ test('the six collector-gated kinds: the current version carries day, the versio
   assert.equal(table['guard-sessions'].key({ week: '2026-W49', day: '2026-12-01', platform: 'opencode' }), '2026-W49|2026-12-01|opencode');
   assert.equal(table['test-run-week'].key({ week: '2026-W49', day: '2026-12-01', project: 'p' }), '2026-W49|2026-12-01|p');
   assert.equal(table['session-cost'].key({ platform: 'opencode', session: 's', day: '2026-12-01' }), 'opencode|s', 'a session keeps one key whatever its day');
+});
+
+test('the day grain of each gated kind starts on a Monday, and a week row is valid only in a week before it', () => {
+  assert.deepEqual(Object.keys(DAY_GRAIN_FROM).sort(), ['bank-use', 'guard', 'guard-sessions', 'session-cost', 'test-run-week', 'tool-events']);
+  for (const [kind, from] of Object.entries(DAY_GRAIN_FROM)) {
+    assert.ok(Object.hasOwn(KIND_TABLE, kind), `${kind} is a kind`);
+    if (from === null) continue;
+    assert.equal(periodKind(from), 'day');
+    assert.equal(new Date(/** @type {{ startMs: number }} */ (periodBounds(from)).startMs).getUTCDay(), 1, `${kind} cutover ${from} is a Monday`);
+  }
+  assert.equal(weekRowAllowed('guard', '2026-W46'), true);
+  assert.equal(weekRowAllowed('guard', '2026-W47'), false, 'the week holding the cutover day is a day-row week');
+  assert.equal(weekRowAllowed('session-cost', '2026-W01'), false, 'a kind with no cutover takes no week row');
+  assert.equal(weekRowAllowed('curate-run', '2026-W01'), false);
+});
+
+test('grainProblems names a week row outside the weeks before the cutover and passes day rows and other kinds', () => {
+  assert.deepEqual(grainProblems('guard', { week: '2026-W46' }), []);
+  assert.match(grainProblems('guard', { week: '2026-W47' }).join(), /guard: week row in 2026-W47.*2026-11-16/);
+  assert.match(grainProblems('session-cost', { week: '2026-W45' }).join(), /session-cost: week row in 2026-W45/);
+  assert.deepEqual(grainProblems('session-cost', { week: '2026-W45', day: '2026-11-10' }), []);
+  assert.deepEqual(grainProblems('context-size', { week: '2026-W45' }), []);
 });

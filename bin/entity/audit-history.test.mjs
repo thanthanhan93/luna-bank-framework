@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
-import { HISTORY_REL, appendRows, readHistory, migrateAudit, migrateRoleInvariantKeys, judgeDir, lastSnapshotAt } from './audit-history.mjs';
+import { HISTORY_REL, appendRows, replaceRows, readHistory, migrateAudit, migrateRoleInvariantKeys, judgeDir, lastSnapshotAt } from './audit-history.mjs';
 import { KINDS, AUDIT_DIR, layerDirs } from './layers.mjs';
 
 const GUARD = { kind: 'guard', week: '2026-W40', day: '2026-09-30', platform: 'claude-code', effects: { block: 0, inject: 0 }, project: 'p', guard: 'g', kinds: { run: 0, fire: 0, error: 0, dispatcher: 0 }, results: { changed: 0, unchanged: 0, failed: 0 } };
@@ -255,4 +255,44 @@ test('migrateRoleInvariantKeys replaces history atomically and cleans up temp fi
   }), /rename failed/);
   assert.equal(readFileSync(join(bRename, HISTORY_REL), 'utf8'), legacy);
   assert.deepEqual(readdirSync(join(bRename, AUDIT_DIR)).filter(f => f.startsWith('.tmp-')), []);
+});
+
+const SC = { kind: 'session-cost', platform: 'opencode', session: 's1', agent: null, model: 'm', project: 'p', directory: '/p', cost: 1, tokens: { in: 1, out: 1, cacheRead: 0, cacheWrite: 0 }, unmatched: 0 };
+
+test('replaceRows drops the named rows, stamps and appends the new rows, and keeps every other line as it was', () => {
+  const b = tmp(), file = join(b, HISTORY_REL);
+  appendRows(b, [GUARD, { ...SC, day: '2026-11-10' }], NOW);
+  writeFileSync(file, readFileSync(file, 'utf8') + 'not json\n');
+  const before = readFileSync(file, 'utf8').split('\n').filter(Boolean);
+  const [old] = readHistory(b).filter(r => r.kind === 'session-cost');
+  const out = replaceRows(b, new Set([`session-cost\n${old.key}`]), [{ ...SC, session: 's2', day: '2026-11-12' }], new Date('2026-12-01T00:00:00Z'));
+  assert.deepEqual(out.map(r => [r.kind, r.key, r.week, r.v]), [['session-cost', 'opencode|s2', '2026-W46', 2]]);
+  const after = readFileSync(file, 'utf8').split('\n').filter(Boolean);
+  assert.deepEqual(after.slice(0, 2), [before[0], before[2]], 'the guard row and the malformed line stay in place');
+  assert.equal(after.length, 3);
+  assert.equal(JSON.parse(after[2]).session, 's2');
+});
+
+test('replaceRows with a bad new row throws and leaves the file as it was', () => {
+  const b = tmp(), file = join(b, HISTORY_REL);
+  appendRows(b, [{ ...SC, day: '2026-11-10' }], NOW);
+  const before = readFileSync(file, 'utf8');
+  const [old] = readHistory(b);
+  assert.throws(() => replaceRows(b, new Set([`session-cost\n${old.key}`]), [{ ...SC, session: 's2' }], NOW), /audit history: session-cost: .*day/);
+  assert.equal(readFileSync(file, 'utf8'), before);
+  assert.deepEqual(readdirSync(join(b, AUDIT_DIR)).filter(f => f.startsWith('.tmp-')), []);
+});
+
+test('replaceRows with nothing to drop or add does not touch the file', () => {
+  const b = tmp();
+  assert.deepEqual(replaceRows(b, new Set(), [], NOW), []);
+  assert.equal(existsSync(join(b, HISTORY_REL)), false);
+});
+
+test('readHistory with check rejects a week row of a gated kind outside the weeks before its cutover', () => {
+  const b = tmp(), file = join(b, HISTORY_REL);
+  mkdirSync(join(b, AUDIT_DIR), { recursive: true });
+  writeFileSync(file, JSON.stringify({ v: 1, key: 'opencode|s1', week: '2026-W45', at: '2026-11-10T00:00:00.000Z', ...SC }) + '\n');
+  assert.equal(readHistory(b).length, 1);
+  assert.throws(() => readHistory(b, { check: true }), /session-cost: week row in 2026-W45/);
 });
