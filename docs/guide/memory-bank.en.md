@@ -202,7 +202,7 @@ flowchart LR
     | Handoff registry | `work/<project>/CURRENT_HANDOFF.md` | A list of logs with unread `Handoff:` sections; only handoff commands update it. |
     | Backlog item | `work/<project>/backlog/<id>.md` | One work item with `created:`, `kind:`, `status:`, `Intent:`, and `Todo:`; completed items move to `backlog/done/`. |
     | Item link | `work/<project>/backlog/<id>.claim` | Three lines recording the branch, `checkout:`, and `linked:`, linking the item to where the work happens. |
-    | Work doc | `work/<project>/docs/<item-id or date-slug>/<date>-<slug>-<type>.<ext>` | Temporary documents such as `plan`, `draft`, `eval`, `audit`; durable documents are not placed here. |
+    | Work doc | `work/<project>/docs/<item-id or date-slug>/<date>-<slug>-<type>.<ext>` | Temporary documents such as `plan`, `draft`, `eval`, `audit`, `decision`; durable documents are not placed here. |
     | Ledger | `work/<project>/ledger/<YYYY-MM>.jsonl` | An append-only action ledger used to review the history of items and work. |
 
     The backlog distinguishes seven statuses: `triage` (not yet a task), `todo` (waiting), `ready` (ready for work), `running` (in progress), `review` (under review), `blocked` (stopped by an obstacle), and `done` (completed).

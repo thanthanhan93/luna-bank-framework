@@ -115,7 +115,7 @@ A question that waits on the owner's choice, with lettered options and a recomme
 
 #### Work doc
 
-`work/<project>/docs/<item-id or date-slug>/<date>-<slug>-<type>.<ext>`. A disposable plan or temporary output in the bank for one project, in the folder of its backlog item or session. `<date>` is YYYY-MM-DD; `<type>` is `plan|draft|eval|audit` (never durable `proposal`, `report`, `spec`, `adr`); slug: ~5 words; `<ext>`: any kind (`.md`, `.html`, `.json`, `.mjs.txt`).
+`work/<project>/docs/<item-id or date-slug>/<date>-<slug>-<type>.<ext>`. A disposable plan or temporary output in the bank for one project, in the folder of its backlog item or session. `<date>` is YYYY-MM-DD; `<type>` is `plan|draft|eval|audit|decision` (never durable `proposal`, `report`, `spec`, `adr`); slug: ~5 words; `<ext>`: any kind (`.md`, `.html`, `.json`, `.mjs.txt`).
 
 #### Bank docs
 
