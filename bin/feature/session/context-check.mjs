@@ -4,13 +4,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BANK } from '../../infra/roots.mjs';
 import { project } from '../../infra/git.mjs';
-import { say } from '../../infra/hook.mjs';
+import { say, stopBlock } from '../../infra/hook.mjs';
 import { isStub } from '../../entity/stub.mjs';
 import { botRoleFromCwd, isWorkerRole, orcaTerminalHandle, readRoleEntry } from '../../entity/role-map.mjs';
 import { cfg } from '../../infra/config.mjs';
 const CTX_TAIL = 1 << 20;
 const TURN_EVENTS = new Set(['UserPromptSubmit', 'opencode']);
 const COMPACT_NOTE = 'Leave out of the summary any context size or token count and any advice to run /handoff or /clear taken from a "Context <N>k tokens" warning: it measured the context before this compaction.\n';
+/** @param {number} k */
+const leadMessage = k => `Context ${k}k tokens, past the lead limit. Do not compact: run "Handoff at context limit" in prompts/commands/lead/SKILL.md.`;
 /** @param {Record<string, unknown>} h @param {string} san @param {string[]} out */
 function turnNudge(h, san, out) {
   const f = join(tmpdir(), `bank-turns-${san}`);
@@ -43,20 +45,20 @@ function collect(h, out) {
   // PreCompact stdout (exit 0) is the summary instruction (Claude Code hooks doc, "PreCompact output"): the warning below sizes the pre-compact context, stale after it.
   if (h.hook_event_name === 'PreCompact') { if (h.session_id) { rmSync(mark, { force: true }); writeFileSync(stamp, String(Date.now())); } process.stdout.write(COMPACT_NOTE); return; }
   const handle = orcaTerminalHandle();
-  const isWorker = handle
-    ? readRoleEntry(handle, BANK)?.mode === 'worker'
-    : isWorkerRole(botRoleFromCwd(typeof h.cwd === 'string' && h.cwd ? h.cwd : process.cwd()));
+  const entry = handle ? readRoleEntry(handle, BANK) : null;
+  const isWorker = handle ? entry?.mode === 'worker' : isWorkerRole(botRoleFromCwd(typeof h.cwd === 'string' && h.cwd ? h.cwd : process.cwd()));
   if (isWorker) return;
+  const lead = entry?.role === 'lead';
   if (TURN_EVENTS.has(/** @type {string} */ (h.hook_event_name)) && san) turnNudge(h, san, out);
   const hasTok = typeof h.tokens === 'number';
-  if ((!hasTok && (!h.transcript_path || !h.session_id)) || (stop && (!h.stop_hook_active || !h.session_id || existsSync(mark)))) return;
+  if ((!hasTok && (!h.transcript_path || !h.session_id)) || (stop && (!h.session_id || existsSync(mark) || (!lead && !h.stop_hook_active)))) return;
   /** @param {number} t */
   const warn = t => {
-    if (t < cfg('context.warn_tokens')) return;
+    if (t < cfg(lead ? 'context.lead_handoff_tokens' : 'context.warn_tokens')) return;
     if (stop) writeFileSync(mark, '');
     const k = Math.round(t / 1000);
-    const msg = (h.hook_event_name === 'opencode' ? 'context-check: ' : '') + `Context ${k}k tokens. Write bank log, then ask user to run /handoff and /clear.`;
-    out.push(msg);
+    const msg = (h.hook_event_name === 'opencode' ? 'context-check: ' : '') + (lead ? leadMessage(k) : `Context ${k}k tokens. Write bank log, then ask user to run /handoff and /clear.`);
+    if (lead && stop) stopBlock(msg); else out.push(msg);
   };
   if (hasTok) return warn(/** @type {number} */ (h.tokens));
   if (!existsSync(h.transcript_path)) return; // Claude Code writes the transcript after turn 1's UserPromptSubmit: no usage to read yet

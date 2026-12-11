@@ -1,6 +1,6 @@
-// Pure shaper for Live Workers screen: session Gantt, CLI liveness, silent exits, and idle workers. Used by: bin/feature/ui/views/live-workers.mjs.
+// Pure shaper for Live Workers screen: per-item Gantt lanes, CLI liveness, silent exits, and idle workers. Used by: bin/feature/ui/views/live-workers.mjs.
 import { sc, rowName } from './files.mjs';
-import { buildIdleWorkers, hm } from './live-tasks.mjs';
+import { buildIdleWorkers } from './live-tasks.mjs';
 
 /** @typedef {import('./files.mjs').UiFile} UiFile */
 /** @typedef {'today' | '7d' | '2w' | '1m'} WorkersWindow */
@@ -53,23 +53,25 @@ import { buildIdleWorkers, hm } from './live-tasks.mjs';
  *   endMinAgo: number,
  *   durMin: number,
  *   idleMin: number,
+ *   quiet: boolean,
+ *   fill: { tokens: number, compactions: number } | null,
  * }} GanttSession
  */
 /**
+ * One lane per item: the lead sessions form the top track, every other role the unit track below.
  * @typedef {{
  *   item: string,
  *   itemTitle: string,
- *   role: string,
- *   cli: string,
- *   label: string,
- *   runs: GanttSession[],
- *   fill: { tokens: number, compactions: number } | null,
- * }} GanttRow
+ *   lead: GanttSession[],
+ *   units: GanttSession[],
+ * }} GanttLane
  */
 
 export const GANTT_SPAN_MIN = 270;
 const DAY_MS = 86_400_000;
 const DEFAULT_IDLE_MS = 15 * 60_000;
+const IDLE_ALARM_MIN = 15;
+const ITEM_ID_RE = /^([a-z]+-\d+)-(.+)$/i;
 const KNOWN_CLIS = ['claude', 'opencode', 'agy'];
 export const FAILED_ORCA_STATES = new Set(['failed', 'stopped']);
 const TERMINAL_ORCA_STATES = new Set(['succeeded', 'failed', 'stopped', 'abandoned']);
@@ -120,28 +122,46 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
   const idleMs = Number(apiData?.idleMs) > 0 ? Number(apiData?.idleMs) : DEFAULT_IDLE_MS;
   const scoped = files.filter((f) => !pjv || sc(f) === pjv);
   /** @type {Map<string, string>} */
+  const slugTitle = new Map();
+  /**
+   * An item id is `<key>-<title slug>`: a ledger row that carries the id splits into the item key and, when no file gives a title, the slug as words.
+   * @param {string} item
+   */
+  const itemKey = (item) => {
+    const m = ITEM_ID_RE.exec(item);
+    if (!m) return item;
+    const key = m[1].toUpperCase();
+    if (!slugTitle.has(key)) slugTitle.set(key, m[2].replace(/-/g, ' '));
+    return key;
+  };
+  /** @type {Map<string, string>} */
   const titleByKey = new Map();
   for (const f of scoped) {
     const title = typeof f.title === 'string' ? f.title.trim() : '';
     if (!title) continue;
     if (f.key) titleByKey.set(f.key, title);
     const rn = rowName(f, false);
-    if (rn) titleByKey.set(rn, title);
+    if (rn) {
+      titleByKey.set(rn, title);
+      titleByKey.set(itemKey(rn), title);
+    }
   }
+  /** @param {string} item */
+  const titleOf = (item) => titleByKey.get(item) || slugTitle.get(item) || '';
   const liveFiles = scoped.filter((f) => (
     f.state !== 'done'
     && !f.doneDate
     && (f.status === 'running' || f.status === 'review' || f.state === 'running' || f.state === 'in review' || (Array.isArray(f.workers?.leads) && f.workers.leads.length > 0))
   ));
 
-  const idleWorkers = buildIdleWorkers(liveFiles, now);
-  const idleById = new Map(idleWorkers.map((w) => [w.id, w.idleMin]));
+  const leadWorkers = buildIdleWorkers(liveFiles, now, { workersOnly: true });
+  const idleById = new Map(leadWorkers.map((w) => [w.id, w.idleMin]));
 
   /** @type {Map<string, { id: string, item: string, role: string, cli: string, model: string, state: 'live' | 'idle' | 'ended' | 'failed' | 'done', startMs: number, endMs: number, idleMin: number }>} */
   const sessionMap = new Map();
 
   for (const f of liveFiles) {
-    const key = f.key || rowName(f, false);
+    const key = itemKey(f.key || rowName(f, false));
     const leads = Array.isArray(f.workers?.leads) ? /** @type {Array<Record<string, any>>} */ (f.workers.leads) : [];
     for (const l of leads) {
       const id = String(l.dispatchId || `${key}-${l.role || 'lead'}`);
@@ -172,7 +192,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
   let curStarted = 0;
   let prevStarted = 0;
   let prevSilentExits = 0;
-  /** @type {Array<{ id: string, cli: string, role: string, item: string, lastSign: string, ageH: number, ms: number }>} */
+  /** @type {Array<{ id: string, cli: string, role: string, item: string, title: string, lastSign: string, ageH: number, ms: number }>} */
   const silentExits = [];
 
   /** @type {Map<string, string>} */
@@ -192,7 +212,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
     const isAliveWorker = sessionMap.get(id)?.state === 'live';
     const running = isAliveWorker || (!finished && !TERMINAL_ORCA_STATES.has(orcaState) && (now - startMs) < idleMs);
     const cli = normalizeCli(d.cli);
-    const item = d.key || d.item || '–';
+    const item = itemKey(d.key || d.item || '–');
 
     if (d.via === 'orca' && !finished && !running) {
       if (startMs >= curStart && startMs <= now) {
@@ -201,6 +221,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
           cli,
           role: d.role || '?',
           item,
+          title: titleOf(item),
           lastSign: d.lastSign || d.detail || 'no unit:done',
           ageH: Math.max(0, (now - startMs) / 3_600_000),
           ms: startMs,
@@ -229,18 +250,32 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
 
   silentExits.sort((a, b) => b.ms - a.ms);
   const allSessions = [...sessionMap.values()];
+  const idleWorkers = leadWorkers.filter((w) => {
+    const st = sessionMap.get(w.id)?.state;
+    return st === 'live' || st === 'idle';
+  });
   if (!apiData) curStarted = allSessions.filter((s) => s.startMs >= curStart && s.startMs <= now).length;
+
+  /** @type {Map<string, { tokens: number, compactions: number }>} */
+  const fillBySession = new Map();
+  for (const f of Array.isArray(apiData?.contextFill) ? apiData.contextFill : []) {
+    if (f && typeof f.session === 'string' && typeof f.tokens === 'number') {
+      fillBySession.set(f.session, { tokens: f.tokens, compactions: Number(f.compactions || 0) });
+    }
+  }
 
   const ganttCutoff = now - GANTT_SPAN_MIN * 60_000;
   /** @type {GanttSession[]} */
   const ganttSessions = allSessions
-    .filter((s) => s.state === 'live' || s.endMs >= ganttCutoff || s.startMs >= ganttCutoff)
+    .filter((s) => s.state === 'live' || s.state === 'idle' || s.endMs >= ganttCutoff || s.startMs >= ganttCutoff)
     .sort((a, b) => a.item.localeCompare(b.item) || a.startMs - b.startMs)
     .map((s) => {
       const item = s.item && s.item !== '–' ? s.item : 'no item';
-      const itemTitle = item === 'no item' ? '' : (titleByKey.get(item) || '');
+      const itemTitle = item === 'no item' ? '' : titleOf(item);
       const startMinAgo = Math.min(GANTT_SPAN_MIN, Math.max(0, (now - s.startMs) / 60_000));
-      const endMinAgo = s.state === 'live' ? 0 : Math.min(GANTT_SPAN_MIN, Math.max(0, (now - s.endMs) / 60_000));
+      const reachesNow = s.state === 'live' || s.state === 'idle';
+      const endMinAgo = reachesNow ? 0 : Math.min(GANTT_SPAN_MIN, Math.max(0, (now - s.endMs) / 60_000));
+      const childSession = childSessionById.get(s.id);
       return {
         id: s.id,
         item,
@@ -253,58 +288,23 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
         endMinAgo,
         durMin: Math.max(1, Math.round((s.endMs - s.startMs) / 60_000)),
         idleMin: s.idleMin,
+        quiet: reachesNow && s.idleMin >= IDLE_ALARM_MIN,
+        fill: (childSession && fillBySession.get(childSession)) || null,
       };
     });
 
-  /** @type {Map<string, GanttSession[]>} */
-  const rowMap = new Map();
+  /** @type {Map<string, GanttLane>} */
+  const laneMap = new Map();
   for (const s of ganttSessions) {
-    const k = `${s.item}\0${s.role}\0${s.cli}`;
-    const list = rowMap.get(k);
-    if (list) list.push(s);
-    else rowMap.set(k, [s]);
+    let lane = laneMap.get(s.item);
+    if (!lane) laneMap.set(s.item, lane = { item: s.item, itemTitle: s.itemTitle, lead: [], units: [] });
+    (s.role === 'lead' ? lane.lead : lane.units).push(s);
   }
-  /** @type {Map<string, { tokens: number, compactions: number }>} */
-  const fillBySession = new Map();
-  for (const f of Array.isArray(apiData?.contextFill) ? apiData.contextFill : []) {
-    if (f && typeof f.session === 'string' && typeof f.tokens === 'number') {
-      fillBySession.set(f.session, { tokens: f.tokens, compactions: Number(f.compactions || 0) });
-    }
-  }
-
-  /** @type {GanttRow[]} */
-  const ganttRows = [...rowMap.values()].map((runs) => {
-    const first = runs[0];
-    let durText;
-    if (runs.length === 1) {
-      durText = hm(first.durMin);
-    } else {
-      const minDur = Math.min(...runs.map((r) => r.durMin));
-      const maxDur = Math.max(...runs.map((r) => r.durMin));
-      durText = minDur === maxDur
-        ? `${hm(minDur)} each`
-        : maxDur < 60
-          ? `${minDur}–${maxDur}m each`
-          : `${hm(minDur)}–${hm(maxDur)} each`;
-    }
-    const rolePart = runs.length > 1 ? `${first.role} ×${runs.length}` : first.role;
-    /** @type {{ tokens: number, compactions: number } | null} */
-    let fill = null;
-    for (let i = runs.length - 1; i >= 0; i--) {
-      const cSid = childSessionById.get(runs[i].id);
-      const found = cSid ? fillBySession.get(cSid) : undefined;
-      if (found) { fill = found; break; }
-    }
-    return {
-      item: first.item,
-      itemTitle: first.itemTitle,
-      role: first.role,
-      cli: first.cli,
-      label: `${rolePart} · ${first.cli} · ${durText}`,
-      runs,
-      fill,
-    };
-  });
+  const lanes = [...laneMap.values()];
+  /** @param {GanttLane} lane */
+  const allEnded = (lane) => [...lane.lead, ...lane.units].every((s) => s.state === 'ended' || s.state === 'failed' || s.state === 'done');
+  const ganttLanes = lanes.filter((l) => !allEnded(l));
+  const finishedLanes = lanes.filter(allEnded);
 
   const activePool = allSessions.filter((s) => s.state === 'live' || s.endMs >= curStart);
   const livenessByCli = KNOWN_CLIS.map((cli) => {
@@ -319,7 +319,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
   });
 
   const aliveCount = allSessions.filter((s) => s.state === 'live').length;
-  const idle15 = idleWorkers.filter((w) => w.idleMin >= 15).length;
+  const idle15 = idleWorkers.filter((w) => w.idleMin >= IDLE_ALARM_MIN).length;
   const counts = {
     alive: aliveCount,
     started: curStarted,
@@ -333,7 +333,8 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
 
   return {
     ganttSessions,
-    ganttRows,
+    ganttLanes,
+    finishedLanes,
     livenessByCli,
     silentExits,
     idleWorkers,
