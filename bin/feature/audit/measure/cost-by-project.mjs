@@ -1,5 +1,5 @@
 // Measure cost-by-project: weekly session USD spend split by project.
-import { hasPreRemovalPiWeek } from '../measure-kit.mjs';
+import { hasPreRemovalPi } from '../measure-kit.mjs';
 
 /** @param {{ 'session-cost': { project?: string | null, cost: number | null, costEstimated?: boolean }[] }} rows @param {{ period: string }} ctx */
 function compute(rows, { period }) {
@@ -10,7 +10,7 @@ function compute(rows, { period }) {
     if (g) g.push(r);
     else byProj.set(k, [r]);
   }
-  const pi = hasPreRemovalPiWeek(period) ? ['pi'] : [];
+  const pi = hasPreRemovalPi(period) ? ['pi'] : [];
   return [...byProj]
     .map(([proj, rs]) => {
       const known = rs.filter(r => r.cost !== null);
@@ -37,7 +37,7 @@ export default {
   combine: 'sum',
   row: 'orchestrate / Lower cost at kept quality',
   inputs: { kinds: { 'session-cost': ['project', 'cost', 'costEstimated'] } },
-  window: 'week',
+  window: 'day-or-week',
   unit: 'usd',
   compute,
   cases: [{

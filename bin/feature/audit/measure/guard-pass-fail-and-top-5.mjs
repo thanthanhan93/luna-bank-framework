@@ -1,4 +1,4 @@
-// Measure guard-pass-fail-and-top-5: weekly guard pass/fail share and top 5.
+// Measure guard-pass-fail-and-top-5: guard pass/fail share and top 5.
 import { share } from '../measure-kit.mjs';
 
 /** @param {{ guard: { guard: string, kinds?: { fire?: number }, results?: { changed?: number, unchanged?: number, failed?: number } }[] }} rows */
@@ -20,10 +20,10 @@ function compute(rows) {
   }
   const totalResults = pass + fail;
   const missing = totalResults ? [] : ['guard-results'];
-  /** @type {Array<{ suffix: string, value: number | null, n: number, unit: string, missing?: string[] }>} */
+  /** @type {Array<{ suffix: string, value: number | null, n: number, num?: number, den?: number, unit: string, missing?: string[] }>} */
   const out = [
-    { suffix: 'pass-share', value: share(pass, totalResults), n: totalResults, unit: 'share', missing },
-    { suffix: 'fail-share', value: share(fail, totalResults), n: totalResults, unit: 'share', missing },
+    { suffix: 'pass-share', value: share(pass, totalResults), n: totalResults, num: pass, den: totalResults, unit: 'share', missing },
+    { suffix: 'fail-share', value: share(fail, totalResults), n: totalResults, num: fail, den: totalResults, unit: 'share', missing },
   ];
   const top = [...byGuard.values()]
     .filter(g => g.fires > 0 || g.failed > 0)
@@ -47,10 +47,10 @@ const row = (guard, fire, changed, unchanged, failed) => ({
 
 export default {
   id: 'guard-pass-fail-and-top-5',
-  combine: 'recompute',
+  combine: /** @param {string} s */ s => (s === 'pass-share' || s === 'fail-share' ? 'ratio' : 'recompute'),
   row: 'bank-memory / Followed',
   inputs: { kinds: { guard: ['guard', 'kinds.fire', 'results.changed', 'results.unchanged', 'results.failed'] } },
-  window: 'week',
+  window: 'day-or-week',
   unit: 'share',
   compute,
   cases: [{
@@ -63,8 +63,8 @@ export default {
       ],
     },
     expected: [
-      { id: 'guard-pass-fail-and-top-5.pass-share', period: '2026-W47', value: 0.8, n: 10, unit: 'share', missing: [] },
-      { id: 'guard-pass-fail-and-top-5.fail-share', period: '2026-W47', value: 0.2, n: 10, unit: 'share', missing: [] },
+      { id: 'guard-pass-fail-and-top-5.pass-share', period: '2026-W47', value: 0.8, n: 10, num: 8, den: 10, unit: 'share', missing: [] },
+      { id: 'guard-pass-fail-and-top-5.fail-share', period: '2026-W47', value: 0.2, n: 10, num: 2, den: 10, unit: 'share', missing: [] },
       { id: 'guard-pass-fail-and-top-5.top.pull-main', period: '2026-W47', value: 10, n: 12, unit: 'fires', missing: [] },
       { id: 'guard-pass-fail-and-top-5.fail.pull-main', period: '2026-W47', value: 2, n: 12, unit: 'fails', missing: [] },
       { id: 'guard-pass-fail-and-top-5.top.tool-cap', period: '2026-W47', value: 4, n: 4, unit: 'fires', missing: [] },

@@ -6,6 +6,18 @@ import { GUARD_KINDS, SIGNAL_RESULTS, SIGNAL_EFFECTS } from './guard-signal.mjs'
 const counts = names => Object.fromEntries(names.map(n => [n, 'number']));
 
 const GUARD_V1 = { project: 'string', guard: 'string', kinds: counts(GUARD_KINDS), results: counts(SIGNAL_RESULTS) };
+const GUARD_V2 = { ...GUARD_V1, platform: 'string', effects: counts(SIGNAL_EFFECTS) };
+
+const SESSION_COST_V1 = {
+  platform: 'string', session: 'string', '?parent': 'string|null', agent: 'string|null', model: 'string|null', project: 'string|null', directory: 'string',
+  cost: 'number|null', '?costEstimated': 'boolean', tokens: { in: 'number', out: 'number', cacheRead: 'number', cacheWrite: 'number' }, unmatched: 'number',
+};
+
+const BANK_USE_V1 = { platform: 'string', session: 'string', project: 'string', searches: { calls: 'number', known: 'number', zero: 'number' }, reads: 'array' };
+
+const TOOL_EVENTS_V1 = { ts: 'string', sid: 'string', seq: 'number', cli: 'string', tool: 'string', ok: 'boolean', '?exit': 'number|null', '?error': 'string|null', project: 'string' };
+
+const TEST_RUN_WEEK_V1 = { project: 'string', runs: 'number', failedRuns: 'number', tests: 'array' };
 
 const CURATE_RUN_V1 = {
   run: 'string', project: 'string|null', state: 'string', step: 'string|null', class: 'string|null',
@@ -19,6 +31,9 @@ const CURATE_RUN_V2 = { ...CURATE_RUN_V1, findings: nullable({ bySeverity: 'obje
 const BY_LAYER = nullable({ rule: 'number', skill: 'number' });
 
 /** @typedef {Record<string, any>} AuditRow */
+
+/** Key head of a row: its week, plus its day when it is a day row (v with a `day` field); a week row keeps the week-only key. @param {AuditRow} r */
+const weekDayPrefix = r => (r.day ? `${r.week}|${r.day}|` : `${r.week}|`);
 
 /** @param {AuditRow} r */
 const dayOf = r => (typeof r.at === 'string' && r.at.length >= 10 ? r.at.slice(0, 10) : '');
@@ -45,31 +60,28 @@ export const KIND_TABLE = Object.freeze({
     fields: { 1: { run: 'string', seq: 'number', severity: 'string', '?step': 'string|null', '?role': 'string|null', '?attempt': 'number|null', '?class': 'string|null' } },
   },
   guard: {
-    name: 'guard', v: 2, key: /** @param {AuditRow} r */ r => (r.platform === undefined ? `${r.week}|${r.project}|${r.guard}` : `${r.week}|${r.platform}|${r.project}|${r.guard}`),
-    fields: { 1: GUARD_V1, 2: { ...GUARD_V1, platform: 'string', effects: counts(SIGNAL_EFFECTS) } },
+    name: 'guard', v: 3, key: /** @param {AuditRow} r */ r => (r.platform === undefined ? `${r.week}|${r.project}|${r.guard}` : `${weekDayPrefix(r)}${r.platform}|${r.project}|${r.guard}`),
+    fields: { 1: GUARD_V1, 2: GUARD_V2, 3: { ...GUARD_V2, day: 'string' } },
   },
   'guard-sessions': {
-    name: 'guard-sessions', v: 1, key: /** @param {AuditRow} r */ r => `${r.week}|${r.platform}`,
-    fields: { 1: { platform: 'string', sessions: 'number' } },
+    name: 'guard-sessions', v: 2, key: /** @param {AuditRow} r */ r => `${weekDayPrefix(r)}${r.platform}`,
+    fields: { 1: { platform: 'string', sessions: 'number' }, 2: { platform: 'string', sessions: 'number', day: 'string' } },
   },
   'context-size': {
     name: 'context-size', v: 1, key: /** @param {AuditRow} r */ r => (dayOf(r) ? `${r.week}|${dayOf(r)}|${r.scope}` : `${r.week}|${r.scope}`),
     fields: { 1: { scope: 'string', rules: 'number', works: 'number', index: 'number', lines: 'number', skills: 'number', '?total': 'number', session: 'number', warn: 'number' } },
   },
   'session-cost': {
-    name: 'session-cost', v: 1, key: /** @param {AuditRow} r */ r => (r.platform === 'opencode' || r.platform === 'agy' ? `${r.platform}|${r.session}` : `${r.platform}|${r.session}|${r.agent}`),
-    fields: { 1: {
-      platform: 'string', session: 'string', '?parent': 'string|null', agent: 'string|null', model: 'string|null', project: 'string|null', directory: 'string',
-      cost: 'number|null', '?costEstimated': 'boolean', tokens: { in: 'number', out: 'number', cacheRead: 'number', cacheWrite: 'number' }, unmatched: 'number',
-    } },
+    name: 'session-cost', v: 2, key: /** @param {AuditRow} r */ r => (r.platform === 'opencode' || r.platform === 'agy' ? `${r.platform}|${r.session}` : `${r.platform}|${r.session}|${r.agent}`),
+    fields: { 1: SESSION_COST_V1, 2: { ...SESSION_COST_V1, day: 'string' } },
   },
   'skill-use': {
     name: 'skill-use', v: 1, key: /** @param {AuditRow} r */ r => `${r.week}|${r.scope}/${r.skill}`,
     fields: { 1: { scope: 'string', skill: 'string', loads: 'number', subLoads: 'number', sessions: 'number|null', misses: 'number|null' } },
   },
   'bank-use': {
-    name: 'bank-use', v: 1, key: /** @param {AuditRow} r */ r => `${r.platform}|${r.session}`,
-    fields: { 1: { platform: 'string', session: 'string', project: 'string', searches: { calls: 'number', known: 'number', zero: 'number' }, reads: 'array' } },
+    name: 'bank-use', v: 2, key: /** @param {AuditRow} r */ r => `${r.platform}|${r.session}`,
+    fields: { 1: BANK_USE_V1, 2: { ...BANK_USE_V1, day: 'string' } },
   },
   snapshot: {
     name: 'snapshot', v: 1, key: /** @param {AuditRow} r */ r => { const d = dayOf(r), base = d ? `${r.week}|${d}` : r.week; return r.partial ? `${base}|partial` : base; },
@@ -115,9 +127,9 @@ export const KIND_TABLE = Object.freeze({
     } },
   },
   'tool-events': {
-    name: 'tool-events', v: 1,
+    name: 'tool-events', v: 2,
     key: /** @param {AuditRow} r */ r => `${r.ts}|${r.sid}|${r.seq}`,
-    fields: { 1: { ts: 'string', sid: 'string', seq: 'number', cli: 'string', tool: 'string', ok: 'boolean', '?exit': 'number|null', '?error': 'string|null', project: 'string' } },
+    fields: { 1: TOOL_EVENTS_V1, 2: { ...TOOL_EVENTS_V1, day: 'string' } },
   },
   'session-idle': {
     name: 'session-idle', v: 1,
@@ -146,13 +158,8 @@ export const KIND_TABLE = Object.freeze({
     } },
   },
   'test-run-week': {
-    name: 'test-run-week', v: 1, key: /** @param {AuditRow} r */ r => `${r.week}|${r.project}`,
-    fields: { 1: {
-      project: 'string',
-      runs: 'number',
-      failedRuns: 'number',
-      tests: 'array',
-    } },
+    name: 'test-run-week', v: 2, key: /** @param {AuditRow} r */ r => `${weekDayPrefix(r)}${r.project}`,
+    fields: { 1: TEST_RUN_WEEK_V1, 2: { ...TEST_RUN_WEEK_V1, day: 'string' } },
   },
   'orca-dispatch-error': {
     name: 'orca-dispatch-error', v: 1, key: /** @param {AuditRow} r */ r => r.dispatch,

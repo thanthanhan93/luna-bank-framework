@@ -1,5 +1,5 @@
 // Measure tokens-by-role-week: weekly fresh tokens by CLI, role group, and item.
-import { hasPreRemovalPiWeek } from '../measure-kit.mjs';
+import { hasPreRemovalPi } from '../measure-kit.mjs';
 import { resolveItem, roleGroupOf } from './role-model-cost-week.mjs';
 
 /** @param {{ tokens?: { in?: unknown, out?: unknown, cacheWrite?: unknown } | null }} r */
@@ -30,7 +30,7 @@ function compute(rows, { period, forever }) {
   if (!all.length) return [];
   const roleMap = forever?.['session-roles'] ?? {};
   const backlogClaims = forever?.['backlog-claims'] ?? {};
-  const pi = hasPreRemovalPiWeek(period) ? ['pi'] : [];
+  const pi = hasPreRemovalPi(period) ? ['pi'] : [];
 
   const roleBuckets = /** @type {Map<string, { pf: string, group: string, rs: typeof all, sessions: Set<string> }>} */ (new Map());
   const itemGroups = /** @type {Map<string, Map<string, { rs: typeof all, sessions: Set<string> }>>} */ (new Map());
@@ -95,7 +95,7 @@ export default {
     kinds: { 'session-cost': ['platform', 'session', 'parent', 'agent', 'model', 'tokens', 'project', 'directory'] },
     forever: ['session-roles', 'backlog-claims'],
   },
-  window: 'week',
+  window: 'day-or-week',
   unit: 'tokens',
   compute,
   cases: [{

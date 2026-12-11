@@ -17,7 +17,7 @@ export default {
   combine: 'recompute',
   row: 'bank-memory / Followed',
   inputs: { kinds: { guard: ['platform', 'guard', 'effects.block'], 'guard-sessions': ['platform', 'sessions'] } },
-  window: 'week',
+  window: 'day-or-week',
   unit: 'fires/session',
   /** @param {Record<string, any>} rows @param {{ period: string }} ctx */
   compute: (rows, { period }) => guardFiresPerSession(rows, 'block', period),

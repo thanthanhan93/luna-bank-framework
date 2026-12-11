@@ -15,12 +15,19 @@ const NOW = Date.parse('2026-11-16T00:00:00Z');
 
 const GAPS = { 'session-cost': [row('claude-code', 's1', null), row('claude-code', 's2', 3)] };
 
+/** Day rows of one week: a session's rows share one day, so per-day distinct sessions add up to the week's. */
+const ROLLUP = { now: NOW, rows: { 'session-cost': [
+  row('claude-code', 's1', 1, { week: '2026-W48', day: '2026-11-25' }), row('claude-code', 's1', 2, { week: '2026-W48', day: '2026-11-25' }), row('claude-code', 's2', 3, { week: '2026-W48', day: '2026-11-26' }),
+  row('opencode', 'ses_p', 4, { week: '2026-W48', day: '2026-11-25', parent: null }), row('opencode', 'ses_c', 5, { week: '2026-W48', day: '2026-11-25', parent: 'ses_p' }), row('opencode', 'ses_q', 1, { week: '2026-W48', day: '2026-11-26', parent: null }),
+] } };
+
 export default {
   id: 'sessions-per-week',
-  combine: 'recompute',
+  rollupCase: ROLLUP,
+  combine: 'sum',
   row: 'bank-memory / Every platform',
   inputs: { kinds: { 'session-cost': ['platform', 'session', 'parent', 'cost', 'costEstimated'] } },
-  window: 'week',
+  window: 'day-or-week',
   unit: 'sessions',
   /**
    * @param {{ 'session-cost': Array<Record<string, unknown>> }} rows

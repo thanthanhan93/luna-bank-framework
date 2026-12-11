@@ -416,7 +416,7 @@ test('extractSeries shapes daily rows, rolls up to week/month, enforces day-wins
   assert.equal(monthly.kind, 'month');
   assert.equal(monthly.storedWeekly, false);
   assert.deepEqual(monthly.periods, ['2026-12']);
-  assert.ok(Math.abs((monthly.values[0] ?? 0) - (10 * 2 + 20 * 4 + 30 * 6) / 12) < 1e-9);
+  assert.ok(Math.abs((monthly.values[0] ?? 0) - (99 * 9 + 10 * 2 + 20 * 4 + 30 * 6) / 21) < 1e-9, 'the stored week W49 has no day rows, so it joins the days of its month; W50 is covered by its days and is not counted twice');
 });
 
 test('audit-shaping helpers accept day-period rows and set storedWeekly=false', () => {

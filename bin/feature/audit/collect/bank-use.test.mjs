@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { tmp, mkput, mkbank } from '../../../testkit.mjs';
 import { today } from '../../../infra/time.mjs';
-import { isoWeek } from '../../../entity/period.mjs';
+import { isoWeek, dayOf } from '../../../entity/period.mjs';
 import { checkRow } from '../../../entity/audit-kinds.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import collector from './bank-use.mjs';
@@ -57,6 +57,7 @@ test('bank-use: one row per session of an ended week with search counts and bank
   const f = rest;
   delete f.kind;
   assert.equal(week, isoWeek(new Date(iso(10))));
+  assert.equal(f.day, dayOf(Date.parse(iso(10))), 'the day of the last message');
   assert.deepEqual([f.platform, f.session, f.searches, f.reads], ['claude-code', 's1', { calls: 3, known: 2, zero: 1 }, ['knowledge/alpha/new.md']]);
   assert.deepEqual(checkRow('bank-use', f), []);
 });
@@ -107,6 +108,7 @@ test('bank-use opencode: null-result search counts in calls not known; week is t
   assert.equal(rows.length, 1);
   assert.deepEqual([rows[0].platform, rows[0].session, rows[0].searches, rows[0].reads], ['opencode', 'p', { calls: 3, known: 2, zero: 1 }, ['knowledge/alpha/new.md']]);
   assert.equal(rows[0].week, isoWeek(new Date(iso(9))));
+  assert.equal(rows[0].day, dayOf(Date.parse(iso(9))));
 });
 
 test('bank-use opencode: written and current-week sessions give no row', async () => {

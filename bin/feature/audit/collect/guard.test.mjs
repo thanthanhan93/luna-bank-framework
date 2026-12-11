@@ -19,20 +19,23 @@ put({ guard: 'gd', kind: 'fire', effect: 'block' }, 'abcdef12', '2026-11-10T10:0
 put({ guard: 'gd', kind: 'fire', effect: 'inject' }, 'abcdef12', '2026-11-10T10:01:00Z');
 put({ guard: 'other', kind: 'run' }, 'abcdef12', '2026-11-10T10:02:00Z');
 put({ guard: 'gd', kind: 'fire', effect: 'inject' }, 'ses_abcdef', '2026-11-11T10:00:00Z');
+put({ guard: 'gd', kind: 'fire', effect: 'block' }, 'abcdef12', '2026-11-11T08:00:00Z');
 put({ guard: 'gd', kind: 'fire', effect: 'block' }, 'abcdef12', '2026-11-16T09:00:00Z');
 
-test('guard v2 rows: one per ended week, platform, project and guard, effects counted from fire records; the current week is left out', () => {
-  const rows = guard.collect({ bank, now: NOW }).sort((a, b) => a.platform + a.guard < b.platform + b.guard ? -1 : 1);
-  assert.deepEqual(rows.map(r => [r.week, r.platform, r.guard, r.effects, r.kinds.fire]), [
-    ['2026-W46', 'claude-code', 'gd', { block: 1, inject: 1 }, 2],
-    ['2026-W46', 'claude-code', 'other', { block: 0, inject: 0 }, 0],
-    ['2026-W46', 'opencode', 'gd', { block: 0, inject: 1 }, 1],
+test('guard v3 rows: one per day of an ended week, platform, project and guard, effects counted from fire records; the current week is left out', () => {
+  const rows = guard.collect({ bank, now: NOW }).sort((a, b) => a.day + a.platform + a.guard < b.day + b.platform + b.guard ? -1 : 1);
+  assert.deepEqual(rows.map(r => [r.week, r.day, r.platform, r.guard, r.effects, r.kinds.fire]), [
+    ['2026-W46', '2026-11-10', 'claude-code', 'gd', { block: 1, inject: 1 }, 2],
+    ['2026-W46', '2026-11-10', 'claude-code', 'other', { block: 0, inject: 0 }, 0],
+    ['2026-W46', '2026-11-11', 'claude-code', 'gd', { block: 1, inject: 0 }, 1],
+    ['2026-W46', '2026-11-11', 'opencode', 'gd', { block: 0, inject: 1 }, 1],
   ]);
 });
 
-test('guard-sessions rows: distinct session files over all guards, per week and platform', () => {
-  assert.deepEqual(guardSessions.collect({ bank, now: NOW }).sort((a, b) => a.platform < b.platform ? -1 : 1), [
-    { kind: 'guard-sessions', week: '2026-W46', platform: 'claude-code', sessions: 1 },
-    { kind: 'guard-sessions', week: '2026-W46', platform: 'opencode', sessions: 1 },
+test('guard-sessions rows: distinct session files over all guards, per day and platform', () => {
+  assert.deepEqual(guardSessions.collect({ bank, now: NOW }).sort((a, b) => a.day + a.platform < b.day + b.platform ? -1 : 1), [
+    { kind: 'guard-sessions', week: '2026-W46', day: '2026-11-10', platform: 'claude-code', sessions: 1 },
+    { kind: 'guard-sessions', week: '2026-W46', day: '2026-11-11', platform: 'claude-code', sessions: 1 },
+    { kind: 'guard-sessions', week: '2026-W46', day: '2026-11-11', platform: 'opencode', sessions: 1 },
   ]);
 });

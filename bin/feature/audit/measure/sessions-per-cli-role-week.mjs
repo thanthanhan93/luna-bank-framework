@@ -1,5 +1,5 @@
 // Measure sessions-per-cli-role-week: weekly sessions split by CLI and role.
-import { hasPreRemovalPiWeek } from '../measure-kit.mjs';
+import { hasPreRemovalPi } from '../measure-kit.mjs';
 
 /** @param {{ 'session-cost': { platform: string, session: string, parent?: string | null }[] }} rows @param {{ period: string, forever?: Record<string, any> }} ctx */
 function compute(rows, { period, forever }) {
@@ -13,7 +13,7 @@ function compute(rows, { period, forever }) {
     if (!set) rootsByPf.set(r.platform, set = new Set());
     set.add(root);
   }
-  const pi = hasPreRemovalPiWeek(period) ? ['pi'] : [];
+  const pi = hasPreRemovalPi(period) ? ['pi'] : [];
   const out = [];
   for (const [pf, roots] of [...rootsByPf].sort((a, b) => a[0].localeCompare(b[0]))) {
     const byRole = /** @type {Map<string, number>} */ (new Map());
@@ -35,12 +35,22 @@ const row = (platform, session, parent = null) => ({
   cost: 1, tokens: { in: 1, out: 1, cacheRead: 0, cacheWrite: 0 }, unmatched: 0,
 });
 
+/** @param {string} platform @param {string} session @param {string} day @param {string | null} [parent] */
+const dayRow = (platform, session, day, parent = null) => ({ ...row(platform, session, parent), day });
+/** Day rows of one week: a session and its children share one day, so per-day root sessions add up to the week's. */
+const ROLLUP = {
+  now: 0,
+  rows: { 'session-cost': [dayRow('claude-code', 's1', '2026-11-25'), dayRow('claude-code', 's2', '2026-11-26'), dayRow('opencode', 'ses_p', '2026-11-25'), dayRow('opencode', 'ses_c', '2026-11-25', 'ses_p'), dayRow('opencode', 'ses_q', '2026-11-26')] },
+  forever: { 'session-roles': { s2: 'reviewer' } },
+};
+
 export default {
   id: 'sessions-per-cli-role-week',
-  combine: 'recompute',
+  rollupCase: ROLLUP,
+  combine: 'sum',
   row: 'bank-memory / Every platform',
   inputs: { kinds: { 'session-cost': ['platform', 'session', 'parent'] }, forever: ['session-roles'] },
-  window: 'week',
+  window: 'day-or-week',
   unit: 'sessions',
   compute,
   cases: [{

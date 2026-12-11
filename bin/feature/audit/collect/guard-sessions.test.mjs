@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmp } from '../../../testkit.mjs';
 import { today } from '../../../infra/time.mjs';
 import { appendRows, readHistory } from '../../../entity/audit-history.mjs';
-import { isoWeek } from '../../../entity/period.mjs';
+import { isoWeek, dayOf } from '../../../entity/period.mjs';
 import { checkRow } from '../../../entity/audit-kinds.mjs';
 import collector from './guard-sessions.mjs';
 
@@ -13,7 +13,7 @@ const DAY = 864e5;
 const NOW = new Date(`${today()}T12:00:00`).getTime();
 const PAST_DATE = new Date(NOW - 10 * DAY);
 const OLDER_DATE = new Date(NOW - 17 * DAY);
-const PAST_WEEK = isoWeek(PAST_DATE);
+const PAST_WEEK = isoWeek(PAST_DATE), PAST_UTC_DAY = dayOf(PAST_DATE.getTime()), OLDER_UTC_DAY = dayOf(OLDER_DATE.getTime());
 const OLDER_WEEK = isoWeek(OLDER_DATE);
 const PAST_ISO = PAST_DATE.toISOString();
 const OLDER_ISO = OLDER_DATE.toISOString();
@@ -31,7 +31,7 @@ function putSignalFile(bank, project, stem, lines) {
   writeFileSync(join(dir, `${stem}.jsonl`), lines.map(l => (typeof l === 'string' ? l : JSON.stringify(l))).join('\n') + '\n');
 }
 
-test('guard-sessions collect(): counts distinct raw signal files per ended week and platform, skipping current week and invalid records', () => {
+test('guard-sessions collect(): counts distinct raw signal files per day of an ended week and platform, skipping current week and invalid records', () => {
   const bank = tmp();
   const pastDay = today(PAST_DATE);
   const olderDay = today(OLDER_DATE);
@@ -64,9 +64,9 @@ test('guard-sessions collect(): counts distinct raw signal files per ended week 
 
   const rows = collector.collect({ bank, now: NOW }).sort((a, b) => `${a.week}|${a.platform}`.localeCompare(`${b.week}|${b.platform}`));
   assert.deepEqual(rows, [
-    { kind: 'guard-sessions', week: OLDER_WEEK, platform: 'claude-code', sessions: 1 },
-    { kind: 'guard-sessions', week: PAST_WEEK, platform: 'claude-code', sessions: 4 },
-    { kind: 'guard-sessions', week: PAST_WEEK, platform: 'opencode', sessions: 1 },
+    { kind: 'guard-sessions', week: OLDER_WEEK, day: OLDER_UTC_DAY, platform: 'claude-code', sessions: 1 },
+    { kind: 'guard-sessions', week: PAST_WEEK, day: PAST_UTC_DAY, platform: 'claude-code', sessions: 4 },
+    { kind: 'guard-sessions', week: PAST_WEEK, day: PAST_UTC_DAY, platform: 'opencode', sessions: 1 },
   ]);
 
   for (const row of rows) {
@@ -78,9 +78,9 @@ test('guard-sessions collect(): counts distinct raw signal files per ended week 
 
   appendRows(bank, rows, new Date(NOW));
   assert.deepEqual(readHistory(bank).map(r => r.key).sort(), [
-    `${OLDER_WEEK}|claude-code`,
-    `${PAST_WEEK}|claude-code`,
-    `${PAST_WEEK}|opencode`,
+    `${OLDER_WEEK}|${OLDER_UTC_DAY}|claude-code`,
+    `${PAST_WEEK}|${PAST_UTC_DAY}|claude-code`,
+    `${PAST_WEEK}|${PAST_UTC_DAY}|opencode`,
   ]);
   assert.deepEqual(collector.collect({ bank: tmp(), now: NOW }), []);
 });

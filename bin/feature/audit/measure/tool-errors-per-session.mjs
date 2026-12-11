@@ -1,4 +1,4 @@
-// Measure tool-errors-per-session: weekly tool errors per session and top categories from tool-events. Used by: bin/feature/audit/measures.mjs.
+// Measure tool-errors-per-session: tool errors per session and top categories from tool-events, per day (a week row of legacy history stays weekly). Used by: bin/feature/audit/measures.mjs.
 import { share } from '../measure-kit.mjs';
 
 /** @type {Array<[string, RegExp]>} */
@@ -19,43 +19,53 @@ const categorize = line => {
 };
 
 /**
- * @param {{ 'tool-events'?: Array<{ week?: string, sid?: string, ok?: boolean, error?: string | null }> }} rows
+ * One period of tool events: errors per session, the share of sessions with an error, and the error count of every category. A session that works across days counts in each day, so the ratios are not additive.
+ * @param {{ 'tool-events'?: Array<{ sid?: string, ok?: boolean, error?: string | null }> }} rows
  */
 function compute(rows) {
   const events = rows?.['tool-events'] ?? [];
-  const byWeek = new Map();
+  const sids = new Set(), errSids = new Set(), cats = new Map();
+  let errors = 0;
   for (const r of events) {
-    if (!r?.week) continue;
-    let g = byWeek.get(r.week);
-    if (!g) byWeek.set(r.week, g = { sids: new Set(), errSids: new Set(), errors: 0, cats: new Map() });
-    if (r.sid) g.sids.add(r.sid);
+    if (r.sid) sids.add(r.sid);
     if (r.ok === false) {
-      g.errors++;
-      if (r.sid) g.errSids.add(r.sid);
+      errors++;
+      if (r.sid) errSids.add(r.sid);
       const c = categorize(r.error ?? '');
-      g.cats.set(c, (g.cats.get(c) ?? 0) + 1);
+      cats.set(c, (cats.get(c) ?? 0) + 1);
     }
   }
-  const out = [];
-  for (const [week, g] of [...byWeek].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-    const sessions = g.sids.size;
-    if (!sessions) continue;
-    out.push(
-      { period: week, value: g.errors / sessions, n: sessions, unit: 'errors/session' },
-      { period: week, suffix: 'sessions-with-errors', value: share(g.errSids.size, sessions), n: sessions, unit: 'share' },
-    );
-    const top = [...g.cats].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 6);
-    for (const [cat, cnt] of top) out.push({ period: week, suffix: `top.${cat}`, value: cnt, n: g.errors, unit: 'errors' });
-  }
+  const sessions = sids.size;
+  if (!sessions) return [];
+  const out = [
+    { value: errors / sessions, n: sessions, unit: 'errors/session' },
+    { suffix: 'sessions-with-errors', value: share(errSids.size, sessions), n: sessions, unit: 'share' },
+  ];
+  for (const [cat, cnt] of [...cats].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) out.push({ suffix: `top.${cat}`, value: cnt, n: errors, unit: 'errors' });
   return out;
 }
 
+/** Day rows of one week: the per-category error counts add up, whatever the day's rank of the category (eight categories exist, so every one is emitted). */
+const ROLLUP = {
+  now: 0,
+  rows: { 'tool-events': [
+    { week: '2026-W48', day: '2026-11-25', at: '2026-11-25T00:00:00Z', sid: 's1', ok: false, error: 'EISDIR: illegal operation' },
+    { week: '2026-W48', day: '2026-11-25', at: '2026-11-25T00:00:00Z', sid: 's1', ok: true },
+    { week: '2026-W48', day: '2026-11-26', at: '2026-11-26T00:00:00Z', sid: 's2', ok: false, error: 'EISDIR: illegal operation on a directory' },
+    { week: '2026-W48', day: '2026-11-26', at: '2026-11-26T00:00:00Z', sid: 's2', ok: false, error: 'File does not exist' },
+    ...['timeout', 'hook blocked', 'string to replace not found', 'permission denied', 'exit code 1', 'file does not exist', 'zzz'].map(error => ({ week: '2026-W48', day: '2026-11-25', at: '2026-11-25T00:00:00Z', sid: 's1', ok: false, error: `${error} x` })),
+    ...Array.from({ length: 3 }, () => ({ week: '2026-W48', day: '2026-11-25', at: '2026-11-25T00:00:00Z', sid: 's1', ok: false, error: 'EISDIR again' })),
+    ...Array.from({ length: 4 }, () => ({ week: '2026-W48', day: '2026-11-26', at: '2026-11-26T00:00:00Z', sid: 's2', ok: false, error: 'something else' })),
+  ] },
+};
+
 export default {
   id: 'tool-errors-per-session',
-  combine: 'recompute',
+  rollupCase: ROLLUP,
+  combine: /** @param {string} s */ s => (s.startsWith('top.') ? 'sum' : 'recompute'),
   row: 'bank-memory / No repeated mistakes',
   inputs: { kinds: { 'tool-events': ['sid', 'ok', 'error'] } },
-  window: 'week',
+  window: 'day-or-week',
   unit: 'errors/session',
   compute,
   cases: [{

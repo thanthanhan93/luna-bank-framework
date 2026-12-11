@@ -6,8 +6,9 @@ import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { tmp, mkput } from '../../testkit.mjs';
 import { today } from '../../infra/time.mjs';
-import { appendRows, readHistory } from '../../entity/audit-history.mjs';
-import { isoWeek } from '../../entity/period.mjs';
+import { appendRows, readHistory, HISTORY_REL } from '../../entity/audit-history.mjs';
+import { KIND_TABLE } from '../../entity/audit-kinds.mjs';
+import { isoWeek, dayOf } from '../../entity/period.mjs';
 import { sessionCostRows } from './audit-session-cost.mjs';
 import sessionCostCollector, { freshRows } from './collect/session-cost.mjs';
 
@@ -21,9 +22,15 @@ const OLD = new Date(NOW - 30 * DAY).toISOString(), OLD_WEEK = isoWeek(new Date(
 const none = join(tmp(), 'absent.db');
 
 const full = (/** @type {Record<string, unknown>} */ r, /** @type {string} */ week) => ({ kind: 'session-cost', week, agent: 'main', model: '', project: '', directory: '', unmatched: 0, ...r });
+/** Writes the rows as history lines (a row with a `day` as v2, one without as a legacy v1 week row) and runs one measure over them. */
 async function measured(/** @type {Record<string, unknown>[]} */ rows, /** @type {string} */ id, now = NOW) {
-  const { runMeasures } = await import('./measure-run.mjs'), bank = tmp();
-  appendRows(bank, rows.map(row => { const r = { ...row }; delete r.v; delete r.key; delete r.at; return full(r, /** @type {string} */ (r.week)); }), new Date(now));
+  const { runMeasures } = await import('./measure-run.mjs'), bank = tmp(), file = join(bank, HISTORY_REL);
+  mkdirSync(join(file, '..'), { recursive: true });
+  writeFileSync(file, rows.map(row => {
+    const f = /** @type {Record<string, any>} */ (full(row, /** @type {string} */ (row.week)));
+    delete f.v; delete f.key; delete f.at;
+    return JSON.stringify({ v: f.day ? 2 : 1, ...f, key: KIND_TABLE['session-cost'].key(f), at: new Date(now).toISOString() });
+  }).join('\n') + '\n');
   return new Map((await runMeasures({ bank, now, ids: [id] })).results.map(r => [`${r.id}|${r.period}`, r]));
 }
 
@@ -156,9 +163,8 @@ test('session-cost opencode: a row keeps parent; a parent with two children coun
   h.close();
   const sessionCost = await sessionCostRows(args({ root: join(tmp(), 'none'), opencodeDb: f }));
   assert.deepEqual(sessionCost.rows.map(r => [r.session, /** @type {{ parent?: string | null }} */ (r).parent]).sort(), [['ses_c1', 'ses_p'], ['ses_c2', 'ses_p'], ['ses_p', null]]);
-  const wk = isoWeek(new Date(NOW - 7 * DAY));
-  const out = await measured(sessionCost.rows.map(r => ({ ...r, week: wk })), 'sessions-per-week');
-  const v = out.get(`sessions-per-week.opencode|${wk}`);
+  const out = await measured(sessionCost.rows, 'sessions-per-week');
+  const v = out.get(`sessions-per-week.opencode|${dayOf(Date.parse(PAST))}`);
   assert.ok(v);
   assert.equal(v.value, 1);
 });
@@ -205,7 +211,7 @@ test('session-cost: a session spanning two ended weeks is a row of the week of i
   const sessionCost = await sessionCostRows(args({ root, routerDb: router, opencodeDb: db }));
   assert.deepEqual(sessionCost.rows.filter(r => r.session.endsWith('span0002') || r.session === 'ses_span').map(r => [r.platform, r.week, r.cost]).sort(), [['claude-code', lastWeek, 3], ['opencode', lastWeek, 3]]);
   const out = await measured(sessionCost.rows, 'sessions-per-week', Date.parse(last) + 7 * DAY);
-  assert.deepEqual(['claude-code', 'opencode'].map(pf => (/** @type {{ value: number | null }} */ (out.get(`sessions-per-week.${pf}|${lastWeek}`))).value), [1, 1]);
+  assert.deepEqual(['claude-code', 'opencode'].map(pf => (/** @type {{ value: number | null }} */ (out.get(`sessions-per-week.${pf}|${dayOf(Date.parse(last))}`))).value), [1, 1]);
 });
 
 test('session-cost history: a session resumed in a later ended week keeps one row per platform, not a second one with its cumulative totals', async () => {
@@ -232,7 +238,7 @@ test('session measures: a session resumed in a later ended week is counted once,
   const next = await sessionCostRows(args({ root, routerDb: router, now: NOW - 10 * DAY }));
   assert.equal(freshRows(next.rows, readHistory(bank)).length, 0, 'the written row is not replaced');
   const out = await measured(readHistory(bank).filter(r => r.kind === 'session-cost'), 'session-cost-usd-per-week');
-  assert.deepEqual([...out.values()].filter(r => r.id.endsWith('claude-code')).map(r => [r.period, r.value]), [[isoWeek(new Date(w44)), 1]], 'the later week does not count the session again');
+  assert.deepEqual([...out.values()].filter(r => r.id.endsWith('claude-code')).map(r => [r.period, r.value]), [[dayOf(Date.parse(w44)), 1]], 'the later week does not count the session again');
 });
 
 test('session-cost opencode: week comes from last user/assistant message, not time_updated, with fallback when no messages', async () => {
@@ -305,10 +311,10 @@ test('session-cost claude-code: session split by agent type across two weeks is 
   const next = await sessionCostRows(args({ root, now: now48 }));
   appendRows(bank, freshRows(next.rows, readHistory(bank)), new Date(now48));
   const out = await measured(readHistory(bank).filter(r => r.kind === 'session-cost'), 'sessions-per-week', now48);
-  const r46 = out.get('sessions-per-week.claude-code|2026-W46');
+  const r46 = out.get('sessions-per-week.claude-code|2026-11-11');
   assert.ok(r46);
   assert.equal(r46.value, 1);
-  const r47 = out.get('sessions-per-week.claude-code|2026-W47');
+  const r47 = out.get('sessions-per-week.claude-code|2026-11-18');
   assert.ok(r47);
   assert.equal(r47.value, 1);
 });

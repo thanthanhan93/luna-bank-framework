@@ -23,7 +23,7 @@ export default {
   combine: 'sum',
   row: 'orchestrate / Lower cost at kept quality',
   inputs: { kinds: { 'session-cost': ['platform', 'session', 'parent', 'cost', 'costEstimated'] } },
-  window: 'week',
+  window: 'day-or-week',
   unit: 'usd',
   /** @param {{ 'session-cost': Record<string, any>[] }} rows @param {{ period: string }} ctx */
   compute: (rows, { period }) => perPlatformSessions(rows['session-cost'], costSum, 'usd', period),

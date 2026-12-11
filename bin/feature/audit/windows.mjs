@@ -1,6 +1,6 @@
 // Windows (proposal "Windows"): a window decides the result key. `cut(window, rowsByKind, now)` returns [{period, rowsByKind}] oldest first; compute runs once per entry.
 import { DAY_MS } from '../../infra/config.mjs';
-import { dayOf, monthOfWeek } from '../../entity/period.mjs';
+import { dayOf, monthOfWeek, comparePeriods } from '../../entity/period.mjs';
 
 
 /** @typedef {Record<string, unknown>} AuditRow */
@@ -17,7 +17,7 @@ const groupBy = (rowsByKind, keyOf) => {
     if (!groups.has(p)) groups.set(p, Object.fromEntries(Object.keys(rowsByKind).map(k => [k, []])));
     groups.get(p)[kind].push(r);
   }
-  return [...groups].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([period, rbk]) => ({ period, rowsByKind: rbk }));
+  return [...groups].sort((a, b) => comparePeriods(a[0], b[0])).map(([period, rbk]) => ({ period, rowsByKind: rbk }));
 };
 
 /** @param {AuditRow} r @param {string} by @returns {number} */
@@ -31,6 +31,9 @@ const rowDay = r => {
   return Number.isFinite(ms) ? dayOf(ms) : null;
 };
 
+/** The period a row stands for: its own day when it is a day row, else its week (a legacy week row). @param {AuditRow} r @returns {string | null} */
+const rowPeriod = r => (typeof r.day === 'string' && r.day ? r.day : /** @type {string | null} */ (r.week ?? null));
+
 /**
  * @param {string | { last?: number, group?: string, by?: string, of?: string, days?: [number, number] }} window
  * @param {RowsByKind} rowsByKind
@@ -38,6 +41,7 @@ const rowDay = r => {
  */
 export function cut(window, rowsByKind, now) {
   if (window === 'day') return Object.keys(rowsByKind).length ? groupBy(rowsByKind, rowDay) : [{ period: null, rowsByKind }];
+  if (window === 'day-or-week') return Object.keys(rowsByKind).length ? groupBy(rowsByKind, rowPeriod) : [{ period: null, rowsByKind }];
   if (window === 'week') return Object.keys(rowsByKind).length ? groupBy(rowsByKind, r => /** @type {string | null} */ (r.week ?? null)) : [{ period: null, rowsByKind }];
   if (window === 'month') return Object.keys(rowsByKind).length ? groupBy(rowsByKind, r => (r.week ? monthOfWeek(/** @type {string} */ (r.week)) : null)) : [{ period: null, rowsByKind }];
   if (window === 'all') return [{ period: 'all', rowsByKind }];

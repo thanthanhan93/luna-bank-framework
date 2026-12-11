@@ -1,5 +1,5 @@
 // Measure cost-by-model: weekly session USD spend split by model.
-import { hasPreRemovalPiWeek } from '../measure-kit.mjs';
+import { hasPreRemovalPi } from '../measure-kit.mjs';
 
 /** @param {{ 'session-cost': { model?: string | null, cost: number | null, costEstimated?: boolean }[] }} rows @param {{ period: string }} ctx */
 function compute(rows, { period }) {
@@ -10,7 +10,7 @@ function compute(rows, { period }) {
     if (g) g.push(r);
     else byModel.set(k, [r]);
   }
-  const pi = hasPreRemovalPiWeek(period) ? ['pi'] : [];
+  const pi = hasPreRemovalPi(period) ? ['pi'] : [];
   return [...byModel]
     .map(([model, rs]) => {
       const known = rs.filter(r => r.cost !== null);
@@ -37,7 +37,7 @@ export default {
   combine: 'sum',
   row: 'orchestrate / Lower cost at kept quality',
   inputs: { kinds: { 'session-cost': ['model', 'cost', 'costEstimated'] } },
-  window: 'week',
+  window: 'day-or-week',
   unit: 'usd',
   compute,
   cases: [{

@@ -6,7 +6,7 @@ import { tmp } from '../testkit.mjs';
 import { HISTORY_REL, appendRows, readHistory, migrateAudit, migrateRoleInvariantKeys, judgeDir, lastSnapshotAt } from './audit-history.mjs';
 import { KINDS, AUDIT_DIR, layerDirs } from './layers.mjs';
 
-const GUARD = { kind: 'guard', week: '2026-W40', platform: 'claude-code', effects: { block: 0, inject: 0 }, project: 'p', guard: 'g', kinds: { run: 0, fire: 0, error: 0, dispatcher: 0 }, results: { changed: 0, unchanged: 0, failed: 0 } };
+const GUARD = { kind: 'guard', week: '2026-W40', day: '2026-09-30', platform: 'claude-code', effects: { block: 0, inject: 0 }, project: 'p', guard: 'g', kinds: { run: 0, fire: 0, error: 0, dispatcher: 0 }, results: { changed: 0, unchanged: 0, failed: 0 } };
 const NOW = new Date('2026-11-16T10:00:00Z');
 
 test('a bad row throws and nothing is written, even beside a good row', () => {
@@ -21,9 +21,36 @@ test('a bad row throws and nothing is written, even beside a good row', () => {
 test('a good row is stamped with the kind v; a rerun appends nothing', () => {
   const b = tmp();
   const [r] = appendRows(b, [GUARD], NOW);
-  assert.equal(r.v, 2);
+  assert.equal(r.v, 3);
   assert.deepEqual(appendRows(b, [GUARD], NOW), []);
   assert.equal(readHistory(b).length, 1);
+});
+
+test('day rows of one guard on two days are two rows; the key carries the day', () => {
+  const b = tmp();
+  const rows = appendRows(b, [GUARD, { ...GUARD, day: '2026-10-01' }], NOW);
+  assert.equal(rows.length, 2);
+  assert.equal(new Set(rows.map(r => r.key)).size, 2);
+  assert.match(rows[0].key, /^2026-W40\|2026-09-30\|claude-code\|p\|g$/);
+});
+
+test('a day row is stamped with the week of its day; a day outside the given week throws and writes nothing', () => {
+  const b = tmp(), noWeek = /** @type {Record<string, unknown>} */ ({ ...GUARD });
+  delete noWeek.week;
+  assert.equal(appendRows(b, [/** @type {any} */ (noWeek)], NOW)[0].week, '2026-W40');
+  const c = tmp();
+  assert.throws(() => appendRows(c, [{ ...GUARD, week: '2026-W41' }], NOW), /day 2026-09-30 is not in week 2026-W41/);
+  assert.equal(existsSync(join(c, HISTORY_REL)), false);
+});
+
+test('a week holds one shape per kind: a day row is not written into a week that holds a week-shaped row of its kind', () => {
+  const b = tmp(), v2 = /** @type {Record<string, unknown>} */ ({ ...GUARD });
+  delete v2.day;
+  mkdirSync(join(b, AUDIT_DIR), { recursive: true });
+  writeFileSync(join(b, HISTORY_REL), JSON.stringify({ v: 2, kind: 'guard', key: '2026-W40|claude-code|p|g', at: '2026-10-05T00:00:00Z', ...v2 }) + '\n');
+  assert.deepEqual(appendRows(b, [GUARD], NOW), [], 'W40 already holds a week row');
+  assert.equal(appendRows(b, [{ ...GUARD, week: '2026-W41', day: '2026-10-06' }], NOW).length, 1, 'W41 holds none');
+  assert.equal(readHistory(b).length, 2);
 });
 
 test('unknown kind throws on append', () => {

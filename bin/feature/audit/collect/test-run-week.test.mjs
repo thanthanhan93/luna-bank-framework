@@ -11,7 +11,7 @@ import { renderCatalogTopic } from '../../ui/core/audit-catalog.mjs';
 import { createShellState } from '../../ui/core/dashboard-shell.mjs';
 import collector from './test-run-week.mjs';
 
-test('test-run-week: aggregates ended weeks, skips current week, and detects flakyHeads only on same clean head', () => {
+test('test-run-week: one row per day of an ended week, skips the current week, and detects flakyHeads only on the same clean head within the day', () => {
   const bank = tmp('col-trw-');
   const now = Date.parse('2026-11-18T12:00:00.000Z');
 
@@ -99,18 +99,30 @@ test('test-run-week: aggregates ended weeks, skips current week, and detects fla
     failed: [{ file: 'e.test.mjs', name: 'testE' }],
   }, { bank, now: new Date('2026-11-17T10:00:00.000Z'), pid: 7 });
 
-  const rows = collector.collect({ bank, now });
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].kind, 'test-run-week');
-  assert.equal(rows[0].week, '2026-W46');
-  assert.equal(rows[0].project, 'p1');
-  assert.equal(rows[0].runs, 6);
-  assert.equal(rows[0].failedRuns, 3);
-  assert.deepEqual(rows[0].tests, [
-    { file: 'a.test.mjs', name: 'testA', fails: 1, passes: 1, flakyHeads: 1 },
-    { file: 'c.test.mjs', name: 'testC', fails: 1, passes: 1, flakyHeads: 0 },
-    { file: 'd.test.mjs', name: 'testD', fails: 1, passes: 1, flakyHeads: 0 },
+  const rows = collector.collect({ bank, now }).sort((a, b) => (a.day < b.day ? -1 : 1));
+  assert.deepEqual(rows.map(r => [r.kind, r.week, r.day, r.project, r.runs, r.failedRuns]), [
+    ['test-run-week', '2026-W46', '2026-11-10', 'p1', 2, 1],
+    ['test-run-week', '2026-W46', '2026-11-11', 'p1', 2, 1],
+    ['test-run-week', '2026-W46', '2026-11-12', 'p1', 2, 1],
+  ], 'one row per day of the ended week; 2026-11-17 is in the current week and is left out');
+  assert.deepEqual(rows.map(r => r.tests), [
+    [{ file: 'a.test.mjs', name: 'testA', fails: 1, passes: 1, flakyHeads: 1 }],
+    [{ file: 'c.test.mjs', name: 'testC', fails: 1, passes: 1, flakyHeads: 0 }],
+    [{ file: 'd.test.mjs', name: 'testD', fails: 1, passes: 1, flakyHeads: 0 }],
   ]);
+});
+
+test('test-run-week: a head that fails on one day and passes on the next is flaky on neither day (a day row holds only what its own runs show)', () => {
+  const bank = tmp('col-trw-heads-');
+  const now = Date.parse('2026-11-18T12:00:00.000Z');
+  const result = (/** @type {string} */ ts, /** @type {boolean} */ fail, /** @type {number} */ pid) => writeTestResult({
+    ts, project: 'p1', branch: 'main', head: 'headX', dirty: false, mode: 'full', exit: fail ? 1 : 0,
+    files: { 'a.test.mjs': { pass: fail ? 0 : 1, fail: fail ? 1 : 0 } }, failed: fail ? [{ file: 'a.test.mjs', name: 'testA' }] : [],
+  }, { bank, now: new Date(ts), pid });
+  result('2026-11-10T10:00:00.000Z', true, 1);
+  result('2026-11-11T10:00:00.000Z', false, 2);
+  const rows = collector.collect({ bank, now }).sort((a, b) => (a.day < b.day ? -1 : 1));
+  assert.deepEqual(rows.map(r => [r.day, r.tests.map(/** @param {{ flakyHeads: number }} t */ t => t.flakyHeads)]), [['2026-11-10', [0]], ['2026-11-11', []]]);
 });
 
 test('test-run-week e2e: ended-week test results flow from snapshot to failing-tests-per-week measure and panel without needs-collector', async () => {
@@ -153,13 +165,14 @@ test('test-run-week e2e: ended-week test results flow from snapshot to failing-t
     const histRows = readHistory(bank).filter((r) => r.kind === 'test-run-week');
     assert.equal(histRows.length, 1);
     assert.equal(histRows[0].week, '2026-W49');
+    assert.equal(histRows[0].day, '2026-12-03');
 
     const rep = await report({ bank, now, id: 'failing-tests-per-week', all: true });
     assert.deepEqual(
       rep.results?.map((r) => ({ id: r.id, period: r.period, value: r.value, n: r.n, unit: r.unit })),
       [
-        { id: 'failing-tests-per-week', period: '2026-W49', value: 1, n: 1, unit: 'tests' },
-        { id: 'failing-tests-per-week.top.bin/foo.test.mjs::failing test 1', period: '2026-W49', value: 1, n: 1, unit: 'fails' },
+        { id: 'failing-tests-per-week', period: '2026-12-03', value: 1, n: 1, unit: 'tests' },
+        { id: 'failing-tests-per-week.top.bin/foo.test.mjs::failing test 1', period: '2026-12-03', value: 1, n: 1, unit: 'fails' },
       ],
     );
 

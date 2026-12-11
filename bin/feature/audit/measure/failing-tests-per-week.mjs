@@ -30,7 +30,7 @@ export default {
   combine: 'recompute',
   row: 'orchestrate / No bugs from the process',
   inputs: { kinds: { 'test-run-week': ['runs', 'tests'] } },
-  window: 'week',
+  window: 'day-or-week',
   unit: 'tests',
   compute,
   cases: [

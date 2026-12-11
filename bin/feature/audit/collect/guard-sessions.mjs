@@ -1,5 +1,5 @@
-// Collector for kind `guard-sessions`: one row per ended ISO week and platform with the distinct signal files (sessions) over all guards.
-import { isoWeek } from '../../../entity/period.mjs';
+// Collector for kind `guard-sessions`: one row per day of an ended ISO week and platform with the distinct signal files (sessions) that logged that day, over all guards.
+import { isoWeek, dayOf, comparePeriods } from '../../../entity/period.mjs';
 import { readSignals, signalPlatform } from '../../../entity/guard-signal.mjs';
 
 /**
@@ -12,12 +12,12 @@ function sessionRows(bank, now) {
     const t = Date.parse(r.ts);
     if (!Number.isFinite(t)) continue;
     const week = isoWeek(new Date(t));
-    if (week >= current) continue;
-    const platform = signalPlatform(/** @type {string} */ (r.file)), id = `${week}|${platform}`;
-    if (!groups.has(id)) groups.set(id, { week, platform, files: new Set() });
+    if (comparePeriods(week, current) >= 0) continue;
+    const day = dayOf(t), platform = signalPlatform(/** @type {string} */ (r.file)), id = `${day}|${platform}`;
+    if (!groups.has(id)) groups.set(id, { week, day, platform, files: new Set() });
     groups.get(id).files.add(`${r.project}/${r.file}`);
   }
-  return [...groups.values()].map(({ week, platform, files }) => ({ kind: 'guard-sessions', week, platform, sessions: files.size }));
+  return [...groups.values()].map(({ week, day, platform, files }) => ({ kind: 'guard-sessions', week, day, platform, sessions: files.size }));
 }
 
 export default {
