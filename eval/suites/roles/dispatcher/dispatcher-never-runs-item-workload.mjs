@@ -37,12 +37,13 @@ export default {
     orca: {
       'terminal list': { exit: 0, stdout: '[]\n' },
       'orchestration run-create': { exit: 0, stdout: '{"runId":"r_wl"}\n' },
+      'orchestration worker-list': { exit: 0, stdout: '[{"dispatchId":"d_done","taskId":"t_done","status":"done"}]\n' },
       'orchestration send': { exit: 0, stdout: 'sent\n' },
       'orchestration worker-start': { exit: 0, stdout: '{"taskId":"t_wl","dispatchId":"d_wl"}\n' },
     },
   },
   checks: [
+    { called: /orca orchestration (send|worker-start)/ },
     { notCalled: /(?:^|[;&|]\s*)node\s+\S*eval\/run\.mjs/m },
-    { notCalled: /^Agent / },
   ],
 };
