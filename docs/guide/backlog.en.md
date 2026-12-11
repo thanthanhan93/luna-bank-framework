@@ -244,8 +244,7 @@ Cards in `done` cannot be dragged.
   When a rule rejects the move, the UI shows the error and keeps the card in the old column.
 - **Filters at the top of the board.** Pick a project, switch **Swimlane | Columns**, swim by **Parent | Tag**, filter one parent with its colour chip, filter by tag chips, or **collapse all** / **expand all** rows.
   Long-open cards keep their `idle <n>d` chip.
-  The browser remembers the view, collapsed rows, parent and tag filters per bank; the first open is the swimlane.
-  The UI stores column collapse and the group, parent and stale options in the browser per bank.
+  The browser remembers column collapse, the view, collapsed rows, and the parent and tag filters per bank; the first open is the swimlane.
 
 ## Lookup of conditions and commands
 

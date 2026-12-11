@@ -271,19 +271,29 @@ function swimlanesEl(set, idx, byTag, hiddenDone) {
   };
   if (!set.open.length && !set.closed.length) grid.append(el('div', 'No backlog items.', 'dash-empty lane-empty'));
   for (const l of set.open) addLane(l);
+  const doneToggle = () => {
+    if (!(hiddenDone > 0 || kb.showAllDone)) return null;
+    const btn = /** @type {HTMLButtonElement} */ (el('button', kb.showAllDone ? `show last ${DONE_DAYS}d` : `show all done (+${hiddenDone})`, 'showall'));
+    btn.type = 'button';
+    btn.onclick = () => { kb.showAllDone = !kb.showAllDone; kanbanView(); };
+    return btn;
+  };
   if (set.closed.length) {
     const groups = set.closed.filter((l) => l.kind === 'group').length;
     const loose = set.closed.find((l) => l.kind === 'no-parent-done')?.items.length ?? 0;
     const div = el('div', null, 'divider');
-    div.append(el('span', `CLOSED · ${kb.showAllDone ? 'all time' : `last ${DONE_DAYS} days`} · ${groups} group${groups === 1 ? '' : 's'}${loose ? ` + ${loose} item${loose === 1 ? '' : 's'} with no parent` : ''}`));
-    if (hiddenDone > 0 || kb.showAllDone) {
-      const btn = /** @type {HTMLButtonElement} */ (el('button', kb.showAllDone ? `show last ${DONE_DAYS}d` : `show all done (+${hiddenDone})`, 'showall'));
-      btn.type = 'button';
-      btn.onclick = () => { kb.showAllDone = !kb.showAllDone; kanbanView(); };
-      div.append(btn);
-    }
+    div.append(el('span', `CLOSED \u00b7 ${kb.showAllDone ? 'all time' : `last ${DONE_DAYS} days`} \u00b7 ${groups} group${groups === 1 ? '' : 's'}${loose ? ` + ${loose} item${loose === 1 ? '' : 's'} with no parent` : ''}`));
+    const toggle = doneToggle();
+    if (toggle) div.append(toggle);
     grid.append(div);
     for (const l of set.closed) addLane(l);
+  } else {
+    const toggle = doneToggle();
+    if (toggle) {
+      const div = el('div', null, 'divider');
+      div.append(toggle);
+      grid.append(div);
+    }
   }
   return grid;
 }

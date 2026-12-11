@@ -354,6 +354,21 @@ test('swimlane: a done parent with an open child keeps an open lane; show all do
   assert.equal(cardPaths().filter((/** @type {string} */ p) => p.includes('shut-old')).length, 1);
 });
 
+test('swimlane: when every done item is older than the window, show all done is still offered and brings them back', () => {
+  resetDom();
+  const old = days(30);
+  ui.S = { bank: '/tmp/bank', trash: [], kinds: [], files: [
+    { p: 'work/alpha/backlog/open-one.md', dir: 'work/alpha/backlog', status: 'ready', state: 'open', title: 'Open One' },
+    { p: `work/alpha/backlog/done/old-one-${old}.md`, dir: 'work/alpha/backlog/done', status: 'done', state: 'done', doneDate: old, finishedAt: old, finishedDateOnly: true, title: 'Old One' },
+  ] };
+  kanbanView();
+  assert.equal(byId.get('r').querySelector('.divider').querySelector('.showall').textContent, 'show all done (+1)');
+  assert.equal(byId.get('r').querySelectorAll('.swim').length, 1, 'no closed lane inside the window');
+  byId.get('r').querySelector('.showall').click();
+  assert.deepEqual(laneIds(), ['parent:', 'parent:-done']);
+  assert.equal(byId.get('r').querySelector('.showall').textContent, 'show last 14d');
+});
+
 test('toolbar: view and swimlane-by toggles persist; parent colour chips filter and clear on a second click; tag chips filter; legacy controls are absent', () => {
   resetDom();
   ui.S = { bank: '/tmp/bank', trash: [], kinds: [], files: swimFiles() };
@@ -410,7 +425,7 @@ test('swimlane by tag: one lane per tag plus no tag, parent line on cards, filte
   kanbanView();
   assert.deepEqual(laneIds(), ['tag:audit', 'tag:ui', 'tag:']);
   assert.deepEqual(byId.get('r').querySelectorAll('.swim').map((/** @type {any} */ h) => h.querySelector('.name').textContent), ['#audit', '#ui', 'no tag']);
-  assert.equal(byId.get('r').querySelector('.divider'), null, 'no closed section by tag');
+  assert.doesNotMatch(byId.get('r').textAll(), /CLOSED/, 'no closed section by tag');
   const kid = byId.get('r').querySelectorAll('.kcard').find((/** @type {any} */ c) => c.title.endsWith('kid-run.md'));
   assert.equal(kid.querySelector('.par').textContent, '↳ lbf-1-epic');
   assert.equal(byId.get('r').querySelectorAll('.kcard').filter((/** @type {any} */ c) => c.title.endsWith('kid-run.md')).length, 2, 'an item with two tags sits in both lanes');

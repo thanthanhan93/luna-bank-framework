@@ -244,7 +244,7 @@ Thẻ `done` không kéo được.
   Khi luật từ chối, UI báo lỗi và giữ thẻ ở cột cũ.
 - **Bộ lọc đầu bảng.** Chọn dự án, chuyển **Swimlane | Columns**, chọn swimlane theo **Parent | Tag**, lọc một mục cha bằng chip màu, lọc theo chip tag, hoặc **collapse all** / **expand all** các hàng.
   Thẻ mở lâu vẫn có chip `idle <n>d`.
-  UI lưu cách xem, hàng đã thu, mục cha và tag đang lọc trong trình duyệt theo từng bank; lần mở đầu là swimlane.
+  UI lưu cách thu cột, cách xem, hàng đã thu, mục cha và tag đang lọc trong trình duyệt theo từng bank; lần mở đầu là swimlane.
 
 ## Tra cứu điều kiện và lệnh
 
