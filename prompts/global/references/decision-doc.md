@@ -5,7 +5,6 @@ Goal: the owner reads one file and decides fast.
 
 ## When
 
-- Write one for any kind of topic (feature, bug fix, review, ideation, creative, chore) that meets the trigger above.
 - For a yes/no or direction question, or a chore with one obvious path, answer in chat instead.
 
 ## File
@@ -27,4 +26,4 @@ Goal: the owner reads one file and decides fast.
 
 ## Chat reply
 
-- After writing or updating the doc, reply with its path, a 2-3 line summary and the numbered questions.
+- After writing or updating the doc, reply with its path, a 2-3 line summary and the numbered questions, instead of a chat options table.
