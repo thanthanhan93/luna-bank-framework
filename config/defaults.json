@@ -93,7 +93,8 @@
   "skill_use_days": { "default": 30, "env": "BANK_SKILL_USE_DAYS" },
   "skill_idle_weeks": { "default": 4, "env": "BANK_SKILL_IDLE_WEEKS" },
   "backlog_done_days": { "default": 2, "env": "BANK_BACKLOG_DONE_DAYS" },
-  "file_history_max_sessions": { "default": 8, "env": "BANK_FILE_HISTORY_MAX_SESSIONS" }
+  "file_history_max_sessions": { "default": 8, "env": "BANK_FILE_HISTORY_MAX_SESSIONS" },
+  "abandoned_item_days": { "default": 14, "env": "BANK_ABANDONED_ITEM_DAYS" }
  },
  "idle": {
   "amber_days": { "default": 7, "env": "BANK_IDLE_AMBER_DAYS" },
