@@ -242,8 +242,9 @@ Thẻ `done` không kéo được.
   Nếu chuyển `todo` mà chưa có `waits-on:`, UI điền điều kiện chữ `owner moved it to todo in bank ui`.
   Nếu chuyển `blocked`, UI ghi `moved to blocked in bank ui`; cần ghi rõ trở ngại trong mục.
   Khi luật từ chối, UI báo lỗi và giữ thẻ ở cột cũ.
-- **Bộ lọc đầu bảng.** Chọn dự án, nhóm theo mục cha hoặc bỏ nhóm, lọc một mục cha, hay bật **stale only** để chỉ xem thẻ có nhãn `idle`.
-  UI lưu cách thu cột và các tùy chọn nhóm, mục cha, stale trong trình duyệt theo từng bank.
+- **Bộ lọc đầu bảng.** Chọn dự án, chuyển **Swimlane | Columns**, chọn swimlane theo **Parent | Tag**, lọc một mục cha bằng chip màu, lọc theo chip tag, hoặc **collapse all** / **expand all** các hàng.
+  Thẻ mở lâu vẫn có chip `idle <n>d`.
+  UI lưu cách xem, hàng đã thu, mục cha và tag đang lọc trong trình duyệt theo từng bank; lần mở đầu là swimlane.
 
 ## Tra cứu điều kiện và lệnh
 

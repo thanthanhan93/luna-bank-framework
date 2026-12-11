@@ -87,7 +87,7 @@ const resetUiState = () => {
   kb.expandedTodos = new Set();
   kb.openWorkerBoxes = new Set();
   kb.pendingBlockedPrompt = null;
-  kb.kanbanState = { cols: {}, group: 'parent', parent: '', stale: false, sidebarOpen: false, sidebarTab: 'questions' };
+  kb.kanbanState = { cols: {}, view: 'swimlane', swimBy: 'parent', collapsed: {}, parent: '', tags: [], sidebarOpen: false, sidebarTab: 'questions' };
   kb.kanbanBank = null;
   kb.showAllDone = false;
   kb.lastSidebarNarrow = false;

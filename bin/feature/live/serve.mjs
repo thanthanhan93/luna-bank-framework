@@ -673,7 +673,7 @@ const server = createServer(async (req, res) => {
         const { applyTag, isTagSlug } = await import('../work/backlog.mjs');
         if (action !== 'add' && action !== 'rm') return send(400, 'action must be add|rm');
         if (!isTagSlug(tag)) return send(400, 'tag must be a lowercase slug (a-z, 0-9, single hyphens)');
-        const id = basename(pStr, '.md').replace(/-\d{4}-\d{2}-\d{2}$/, '');
+        const doneDate = doneDateOf(pStr), stem = basename(pStr, '.md'), id = doneDate ? stem.slice(0, -(doneDate.length + 1)) : stem;
         const key = it.done ? String(parse(readFileSync(join(BANK, pStr), 'utf8'))?.fm?.key ?? '').trim() : '';
         if (!okId(id)) return send(404, 'unknown item');
         const r = applyTag(it.proj, key || id, action, tag);

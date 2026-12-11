@@ -242,7 +242,9 @@ Cards in `done` cannot be dragged.
   If moved to `todo` without `waits-on:`, the UI fills the textual condition `owner moved it to todo in bank ui`.
   If moved to `blocked`, the UI records `moved to blocked in bank ui`; name the obstacle explicitly in the item.
   When a rule rejects the move, the UI shows the error and keeps the card in the old column.
-- **Filters at the top of the board.** Pick a project, group by parent or ungroup, filter one parent, or turn on **stale only** to see only cards with the `idle` label.
+- **Filters at the top of the board.** Pick a project, switch **Swimlane | Columns**, swim by **Parent | Tag**, filter one parent with its colour chip, filter by tag chips, or **collapse all** / **expand all** rows.
+  Long-open cards keep their `idle <n>d` chip.
+  The browser remembers the view, collapsed rows, parent and tag filters per bank; the first open is the swimlane.
   The UI stores column collapse and the group, parent and stale options in the browser per bank.
 
 ## Lookup of conditions and commands

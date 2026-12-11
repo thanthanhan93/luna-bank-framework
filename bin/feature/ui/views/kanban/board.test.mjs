@@ -256,6 +256,7 @@ const cardPaths = () => byId.get('r').querySelectorAll('.kcard').map((/** @type 
 const btn = (/** @type {string} */ v) => byId.get('r').querySelectorAll('.kb-seg').flatMap((/** @type {any} */ g) => g.children).find((/** @type {any} */ b) => b.getAttribute('data-value') === v);
 
 const days = (/** @type {number} */ n) => today(new Date(Date.now() - n * 86_400_000));
+/** @returns {any[]} */
 const swimFiles = () => {
   const recent = days(2), old = days(30);
   return [
