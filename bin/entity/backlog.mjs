@@ -14,8 +14,11 @@ import { cfg, DAY_MS } from '../infra/config.mjs';
 
 
 export const COLORS = ['teal', 'indigo', 'amber', 'rose', 'sky', 'lime', 'violet', 'orange', 'cyan', 'pink', 'emerald', 'purple'];
-export const tagsOf = fm => [...new Set((Array.isArray(fm?.tags) ? fm.tags : String(fm?.tags || '').split(',')).map(x => String(x).trim()).filter(Boolean))];
+/** @param {{tags?: unknown} | null | undefined} fm */
+export const tagsOf = fm => [...new Set((Array.isArray(fm?.tags) ? /** @type {unknown[]} */ (fm.tags) : String(fm?.tags || '').split(',')).map(x => String(x).trim()).filter(Boolean))];
+/** @param {{color?: unknown} | null | undefined} fm */
 export const colorOf = fm => typeof fm?.color === 'string' ? fm.color.trim() : '';
+/** @param {string} content @param {string[]} tags */
 export const setTags = (content, tags) => setFm(content, { tags: tags.length ? [...new Set(tags)].join(', ') : null });
 
 export const claimKey = () => branch() || null;
@@ -516,6 +519,7 @@ export const parentOf = item => {
   }
   return null;
 };
+/** @param {string} proj @param {string} [bank] */
 export function parentRecords(proj, bank = BANK) {
   const dir = bdir(proj, bank);
   if (!existsSync(dir)) return [];
@@ -527,13 +531,14 @@ export function parentRecords(proj, bank = BANK) {
   });
 }
 
+/** @param {string} proj @param {string | null} [target] @param {string} [bank] */
 export function assignParentColors(proj, target = null, bank = BANK) {
   const records = parentRecords(proj, bank), byId = new Map(records.map(record => [record.id, record]));
-  const parentIds = new Set(records.map(r => r.parent).filter(Boolean));
-  const openParents = new Set(records.filter(r => !r.done && r.parent).map(r => r.parent));
-  for (const id of parentIds) if (byId.get(id) && !byId.get(id).done) openParents.add(id);
+  const parentIds = new Set(records.map(r => r.parent).filter(r => r !== null));
+  const openParents = new Set(records.filter(r => !r.done).map(r => r.parent).filter(r => r !== null));
+  for (const id of parentIds) if (byId.get(id)?.done === false) openParents.add(id);
   if (target) openParents.add(target);
-  const parents = target ? [target] : [...new Set(records.map(r => r.parent).filter(Boolean))].sort((a, b) => Number(openParents.has(b)) - Number(openParents.has(a)) || a.localeCompare(b));
+  const parents = target ? [target] : [...parentIds].sort((a, b) => Number(openParents.has(b)) - Number(openParents.has(a)) || a.localeCompare(b));
   const used = new Set([...openParents].map(id => byId.get(id)?.color).filter(Boolean));
   const assignments = [];
   for (const id of parents) {

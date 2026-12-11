@@ -571,7 +571,7 @@ export async function backlogMain(/** @type {(string | null | undefined)[]} */ a
         for (const item of assigned) console.log(`${project}/${item.id}: ${item.color}`);
       }
       return 0;
-    } catch (e) { console.error(`bank: backlog migrate-colors: ${e.message}`); return 2; }
+    } catch (e) { const err = /** @type {Error} */ (e); console.error(`bank: backlog migrate-colors: ${err.message}`); return 2; }
   }
   try { return await backlogCmd(proj, allRest); } catch (e) { const err = /** @type {Error} */ (e); console.error(`bank: backlog: ${err.message}`); return 2; }
 }
