@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "dd4512bfe3a48090332ef2cf47e01bb8442dab6b"
+      "revision": "b14e6faf1b1801eeedfa7af7abcee0f12d290f92"
     },
     "legend": {
       "entries": {
@@ -6202,6 +6202,27 @@
       ]
     },
     {
+      "id": "tools_dashboard_recompute_dashboard_recompute_mjs",
+      "type": "external",
+      "label": "dashboard-recompute.mjs",
+      "sublabel": "recomputes dashboard figures from…",
+      "run": "node tools/dashboard-recompute/dashboard-recompute.mjs [--only <check>] [--json]",
+      "usedBy": "owner",
+      "pos": [
+        40,
+        3790
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "tools/dashboard-recompute/dashboard-recompute.mjs"
+        }
+      ]
+    },
+    {
       "id": "tools_graphify_fresh_graphify_fresh_mjs",
       "type": "external",
       "label": "graphify-fresh.mjs",
@@ -6209,7 +6230,7 @@
       "run": "node tools/graphify-fresh/graphify-fresh.mjs [--stamp]",
       "usedBy": "owner",
       "pos": [
-        40,
+        266,
         3790
       ],
       "size": [
@@ -6230,7 +6251,7 @@
       "run": "node tools/graphify-use-measure/graphify-use-measure.mjs [--days N]",
       "usedBy": "owner",
       "pos": [
-        266,
+        492,
         3790
       ],
       "size": [
@@ -6251,7 +6272,7 @@
       "run": "node tools/module-catalog/module-catalog.mjs",
       "usedBy": "owner",
       "pos": [
-        492,
+        718,
         3790
       ],
       "size": [
@@ -6272,7 +6293,7 @@
       "run": "node tools/note-size-measure/note-size-measure.mjs [--bank <dir>]",
       "usedBy": "owner",
       "pos": [
-        718,
+        944,
         3790
       ],
       "size": [
@@ -6293,8 +6314,8 @@
       "run": "node tools/property-broken-demo/property-broken-demo.mjs",
       "usedBy": "owner",
       "pos": [
-        944,
-        3790
+        40,
+        3840
       ],
       "size": [
         214,
@@ -6314,7 +6335,7 @@
       "run": "node tools/reconcile-session-cost/reconcile-session-cost.mjs",
       "usedBy": "owner",
       "pos": [
-        40,
+        266,
         3840
       ],
       "size": [
@@ -6335,7 +6356,7 @@
       "run": "node tools/session-analysis/session-analysis.mjs <session-id|transcript.jsonl>",
       "usedBy": "skill session-analysis",
       "pos": [
-        266,
+        492,
         3840
       ],
       "size": [
@@ -6356,7 +6377,7 @@
       "run": "node tools/session-audit/session-audit.mjs",
       "usedBy": "owner",
       "pos": [
-        492,
+        718,
         3840
       ],
       "size": [
@@ -6377,7 +6398,7 @@
       "run": "node tools/strict-ratchet/strict-ratchet.mjs",
       "usedBy": "CI",
       "pos": [
-        718,
+        944,
         3840
       ],
       "size": [
@@ -6398,8 +6419,8 @@
       "run": "node tools/test-run/test-run.mjs [--changed] [--no-lock]",
       "usedBy": "CI",
       "pos": [
-        944,
-        3840
+        40,
+        3890
       ],
       "size": [
         214,
@@ -7033,6 +7054,7 @@
         "tools_capture_measure_capture_measure_mjs",
         "tools_check_added_comments_check_added_comments_mjs",
         "tools_check_prompts_check_prompts_mjs",
+        "tools_dashboard_recompute_dashboard_recompute_mjs",
         "tools_graphify_fresh_graphify_fresh_mjs",
         "tools_graphify_use_measure_graphify_use_measure_mjs",
         "tools_module_catalog_module_catalog_mjs",
