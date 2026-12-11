@@ -32,7 +32,7 @@ This session is the dispatcher of the current project until the user ends it.
      - Leave the lead worktree without an Orca parent.
      - Start its spec with `Read <worker-md> before anything else.`, then `Read <worktree>/prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.`, then `/lead <id>`: a pasted `/lead` is not a typed slash command, so the skill does not load by itself.
    - Track each lead by its Orca `dispatchId`, `taskId` and worktree path.
-   - Never start a second lead for an item that has one, except to replace a stuck or failed lead: a fresh Orca lead on the same item worktree.
+   - Never start a second lead for an item that has one, except to replace a stuck or failed lead, or one that handed off at its context limit (step 5): a fresh Orca lead on the same item worktree.
    - After each `orca orchestration worker-start`, rename the worker tab per `prompts/protocol/dispatch.md` (`Naming`) and `prompts/pstack/orca.md` (`Run and worker starts`).
    - Read `prompts/protocol/kanban.md` and move each item through its statuses per it: you are its status mover.
    - Pass `--by dispatcher` on every `bank backlog status`, `assign`, and `comment` call.
@@ -47,6 +47,11 @@ This session is the dispatcher of the current project until the user ends it.
    - A lead waiting on your answer or the owner's is not stuck: answer it.
    - A lead `ask` reporting an `agy` quota or account-changed stop: switch the account per `prompts/pstack/orca.md` (`agy` account switch) without asking the owner, then reply to the lead to restart the unit.
    - You are the only session that switches the `agy` account.
+   - A lead `ask` reporting its context limit (a log path with a `Handoff:` section): replace it without asking the owner.
+     1. `orca orchestration worker-stop` the old lead: two writers never share the worktree.
+     2. Start a fresh lead per step 4 on the same worktree and branch, with no new worktree and no new claim.
+     3. Add to its spec, after `/lead <id>`: the handoff log path.
+     4. Track the new lead's `dispatchId` and `taskId` in place of the old one.
 6. **Answer the user.**
    - Reply to state questions (item status, PR, running workers, what is blocked) in a few lines from `bank backlog`, `gh-axi pr`, `orca orchestration worker-list` and session logs.
    - Name each item as `<key> <title>` (title alone when unkeyed).

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shapeLiveTasks, PHASES, hm, formatPushToGreen } from './live-tasks.mjs';
+import { shapeLiveTasks, buildIdleWorkers, PHASES, hm, formatPushToGreen } from './live-tasks.mjs';
 
 test('shapeLiveTasks computes phases, review verdicts, lag, swimlane, idle workers, open PRs, and window merges', () => {
   const now = Date.parse('2026-12-08T14:00:00.000Z');
@@ -141,4 +141,11 @@ test('shapeLiveTasks lagMed is the mean of the two middle values for an even cou
   const out = shapeLiveTasks({ files, apiData: { win: 'today', now, byItem, merges: [] }, win: 'today', pjv: '', now });
   assert.equal(out.counts.lagMed, 8);
   assert.equal(shapeLiveTasks({ files: [], apiData: null, win: 'today', pjv: '', now }).counts.lagMed, null);
+});
+
+test('buildIdleWorkers keeps the item-age fallback row by default and drops it with workersOnly', () => {
+  const now = Date.parse('2026-12-08T14:00:00.000Z');
+  const files = [{ p: 'work/demo/backlog/lbf-40-x.md', dir: 'work/demo/backlog', key: 'LBF-40', title: 'No leads', state: 'running', status: 'running', idle: 2 }];
+  assert.deepEqual(buildIdleWorkers(files, now).map((w) => [w.item, w.role, w.idleMin]), [['LBF-40', 'item', 2880]]);
+  assert.deepEqual(buildIdleWorkers(files, now, { workersOnly: true }), []);
 });
