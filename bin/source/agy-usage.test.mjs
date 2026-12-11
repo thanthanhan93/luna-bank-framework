@@ -238,12 +238,11 @@ test('agy-usage: sessionUsage rereads the summaries database after it changes', 
   assert.deepEqual((await sessionUsage(dir, 0)).map(r => r.session).sort(), ['s1', 's2']);
 });
 
-test('agy-usage: default price table equals the 9router catalog prices for every gemini model', async () => {
+test('agy-usage: default price table equals ~/.9router/model-catalog.json prices google:<model> (input, output, cached USD per 1M) for every gemini model', async () => {
   const { readFileSync } = await import('node:fs');
   const { matchesGlob } = await import('node:path');
   const cfgFile = new URL('../../config/defaults.json', import.meta.url);
   const table = JSON.parse(JSON.parse(readFileSync(cfgFile, 'utf8')).audit.agy_price_table.default);
-  // ~/.9router/model-catalog.json prices['google:<model>'] (USD per 1M tokens), input/output/cached
   const catalog = {
     'gemini-4-hydrogen': [1.5, 7.5, 0.075],
     'gemini-4-neon': [3, 15, 0.15],
