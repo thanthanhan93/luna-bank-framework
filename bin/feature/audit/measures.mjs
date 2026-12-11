@@ -68,6 +68,8 @@ export const MEASURES = [
   { name: 'cost-per-merged-pr', load: () => import('./measure/cost-per-merged-pr.mjs') },
   { name: 'failing-tests-per-week', load: () => import('./measure/failing-tests-per-week.mjs') },
   { name: 'flaky-tests-per-week', load: () => import('./measure/flaky-tests-per-week.mjs') },
+  { name: 'token-mix-by-type-week', load: () => import('./measure/token-mix-by-type-week.mjs') },
+  { name: 'session-cost-distribution-week', load: () => import('./measure/session-cost-distribution-week.mjs') },
 ];
 
 const JUDGE = 'LLM-judge measure; measures read data the system writes (owner 2026-12-07, dashboard-standards rule 21)';

@@ -31,7 +31,7 @@ test('contract: every kept measure id is in AUDIT_PANELS, AUDIT_KPIS, or audit-r
     'reviewer-findings-by-kind',
     'hook-latency-by-event',
   ]);
-  assert.equal(KEPT_MEASURE_IDS.length, 58);
+  assert.equal(KEPT_MEASURE_IDS.length, 60);
   for (const id of KEPT_MEASURE_IDS) {
     assert.ok(covered.has(id), `kept measure missing from catalog: ${id}`);
   }

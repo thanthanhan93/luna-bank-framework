@@ -60,7 +60,8 @@ export const AUDIT_KPIS = {
   cost: [
     { label: 'Session cost', measureId: 'session-cost-usd-per-week', aggMode: 'sum-suffix', good: 'down', unit: 'usd' },
     { label: 'Cost per merged PR', measureId: 'cost-per-merged-pr', good: 'down', unit: 'usd' },
-    { label: 'Cache hit share', measureId: 'session-cache-hit-share', aggMode: 'mean-suffix', good: 'up', unit: 'pct' },
+    { label: 'Cache read share of input', measureId: 'session-cache-hit-share', aggMode: 'mean-suffix', good: 'up', unit: 'pct' },
+    { label: 'Top 5% sessions share of bill', measureId: 'session-cost-distribution-week', suffix: 'top5-share', good: 'down', unit: 'pct' },
     { label: 'Subagent share', measureId: 'subagent-cost-share', good: 'flat', unit: 'pct' },
     { label: 'Orchestrate USD / run', measureId: 'orchestrate-usd-per-run', good: 'down', unit: 'usd', nograde: true },
   ],
