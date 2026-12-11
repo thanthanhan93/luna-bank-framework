@@ -122,7 +122,6 @@ test('live workers screen renders KPIs, Gantt with G7 column, CLI liveness, sile
   assert.match(svg, /lead 142k · 1 compaction/);
   assert.doesNotMatch(svg, /99k/, 'ended sessions carry no context figure');
   assert.doesNotMatch(svg, /stroke-dasharray/, 'ended sessions draw no dashed tail');
-  assert.doesNotMatch(svg, /0 compactions/);
 
   const order = ['workers-silent', 'workers-idle', 'workers-liveness', 'p-live-quota'].map((id) => out.html.indexOf(`id="${id.startsWith('p-') ? id : `p-${id}`}"`));
   assert.ok(order.every((i) => i >= 0) && order.every((i, k) => k === 0 || i > order[k - 1]), 'Silent exits, Idle, Liveness, Quota in that order');
@@ -156,9 +155,10 @@ test('workers-gantt SVG has no overlapping text boxes across 480, 800, 1400 px a
   dispatches.push(
     { t: new Date(now - 240 * 60_000).toISOString(), project: 'p', item: 'lbf-154', key: 'LBF-154', role: 'implementer', cli: 'agy', via: 'orca', dispatchId: 'ctx_impl_deadbeef', doneAt: new Date(now - 228 * 60_000).toISOString(), lastSign: 'commit' },
     { t: new Date(now - 90 * 60_000).toISOString(), project: 'p', item: 'lbf-154', key: 'LBF-154', role: 'reviewer', cli: 'claude', via: 'orca', dispatchId: 'ctx_rev_cafebabe', doneAt: null, orcaState: 'succeeded', lastSign: 'wip' },
+    { t: new Date(now - 5 * 60_000).toISOString(), project: 'p', item: 'lbf-154', key: 'LBF-154', role: 'implementer', cli: 'claude', via: 'orca', dispatchId: 'ctx_impl_live0001', childSession: 'ses-impl-live', doneAt: null, orcaState: '', lastSign: 'commit' },
     { t: new Date(now - 50 * 60_000).toISOString(), project: 'p', item: '', key: '', role: 'dispatcher', cli: 'claude', via: 'orca', dispatchId: 'ctx_disp_12345678', doneAt: new Date(now - 45 * 60_000).toISOString(), lastSign: 'done' },
   );
-  setLiveWorkersData({ win: 'today', now, idleMs: 15 * 60_000, dispatches }, 'today');
+  setLiveWorkersData({ win: 'today', now, idleMs: 15 * 60_000, dispatches, contextFill: [{ session: 'ses-impl-live', cli: 'claude', tokens: 61000, compactions: 12 }] }, 'today');
   ui.S = {
     bank: '/bank',
     files: [
@@ -171,7 +171,7 @@ test('workers-gantt SVG has no overlapping text boxes across 480, 800, 1400 px a
         status: 'running',
         workers: {
           leads: [
-            { dispatchId: 'ctx_lead_00001111', cli: 'claude', role: 'lead', state: 'ready', liveness: 'live', startedAt: new Date(now - 242 * 60_000).toISOString() },
+            { dispatchId: 'ctx_lead_00001111', cli: 'claude', role: 'lead', state: 'ready', liveness: 'idle', startedAt: new Date(now - 242 * 60_000).toISOString(), completedAt: new Date(now - 95 * 60_000).toISOString() },
           ],
         },
       },
@@ -226,7 +226,9 @@ test('workers-gantt SVG has no overlapping text boxes across 480, 800, 1400 px a
     assert.match(svg, /<details class="gfin"><summary>Finished in the last 4h 30m · 1 item<\/summary>/);
 
     const runBars = [...svg.matchAll(/<rect\b[^>]*data-tip="[^"]*on [^"]*"[^>]*\/>/g)];
-    assert.equal(runBars.length, 11, `width ${w}: expected 11 run bars`);
+    assert.equal(runBars.length, 12, `width ${w}: expected 12 run bars`);
+    assert.match(runSvg, />idle 1h 35m<\/text>/, `width ${w}: idle tag present beside the live unit's context line`);
+    assert.match(runSvg, /implementer 61k/, `width ${w}: live unit context line present`);
   }
 });
 
@@ -240,7 +242,9 @@ test('workers-gantt fades ended sessions, hatches an idle lead with its tag, and
     dispatches: [
       { t: new Date(now - 100 * 60_000).toISOString(), project: 'p', item: 'lbf-7', key: 'LBF-7', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 'rev-ended', doneAt: new Date(now - 90 * 60_000).toISOString(), lastSign: 'review: APPROVE' },
       { t: new Date(now - 5 * 60_000).toISOString(), project: 'p', item: 'lbf-7', key: 'LBF-7', role: 'implementer', cli: 'claude', via: 'orca', dispatchId: 'impl-live', doneAt: null, orcaState: '', lastSign: 'commit' },
+      { t: new Date(now - 4 * 60_000).toISOString(), project: 'p', item: 'lbf-7', key: 'LBF-7', role: 'reviewer', cli: 'claude', via: 'orca', dispatchId: 'rev-live', childSession: 'ses-rev', doneAt: null, orcaState: '', lastSign: 'review' },
     ],
+    contextFill: [{ session: 'ses-rev', cli: 'claude', tokens: 61000, compactions: 0 }],
   }, 'today');
   ui.S = {
     bank: '/bank',
@@ -264,7 +268,8 @@ test('workers-gantt fades ended sessions, hatches an idle lead with its tag, and
   assert.match(runSvg, /fill="url\(#wk-hatch-run\)"/);
   assert.match(runSvg, /<pattern id="wk-hatch-run"/);
   assert.match(runSvg, />implementer: no context data<\/text>/);
-  assert.doesNotMatch(runSvg, />lead[: ]/, 'an idle lead is not running: no context line for it');
+  assert.match(runSvg, />lead: no context data<\/text>/, 'an idle lead still shows its context line');
+  assert.match(runSvg, />reviewer 61k<\/text>/, 'zero compactions are not printed');
 });
 
 test('live workers screen fetches /api/live-workers?win= and triggers refresh', async () => {

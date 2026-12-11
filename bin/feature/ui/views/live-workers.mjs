@@ -83,7 +83,7 @@ function bindFinishedToggle() {
 function drawLanes(id, w, lanes, now, { running }) {
   const narrow = w < 700;
   const L0 = narrow ? 120 : 250;
-  const GUT = 64;
+  const GUT = 84;
   const CW = narrow ? 120 : 200;
   const iw = Math.max(80, w - L0 - GUT - CW);
   const colX = L0 + iw + GUT;
@@ -110,7 +110,7 @@ function drawLanes(id, w, lanes, now, { running }) {
   let y = 22;
   let body = '';
   for (const lane of lanes) {
-    const live = running ? [...lane.lead, ...lane.units].filter((s) => s.state === 'live') : [];
+    const live = running ? [...lane.lead, ...lane.units].filter((s) => s.state === 'live' || s.state === 'idle') : [];
     const laneH = Math.max(46, 12 + live.length * 16);
     const title = lane.itemTitle.toUpperCase().startsWith(`${lane.item.toUpperCase()} `) ? lane.itemTitle.slice(lane.item.length + 1) : lane.itemTitle;
     body += `<text class="lab" x="0" y="${y + 11}" style="font-weight:650" data-tip="${esc(lane.itemTitle ? `${lane.item} ${title}` : lane.item)}">${esc(truncateLabel(lane.item, L0 - 8, 6.5))}</text>`;

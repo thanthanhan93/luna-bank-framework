@@ -153,7 +153,8 @@ test('shapeLiveWorkers silent exits carry the item title', () => {
   };
   const out = shapeLiveWorkers({ files, apiData, win: 'today', pjv: '', now });
   assert.equal(out.silentExits.find((e) => e.id === 's-1')?.title, 'Nine');
-  assert.equal(out.silentExits.find((e) => e.id === 's-2')?.title, '');  const byId = (/** @type {string} */ id) => out.silentExits.find((e) => e.id === id);
+  assert.equal(out.silentExits.find((e) => e.id === 's-2')?.title, '');
+  const byId = (/** @type {string} */ id) => out.silentExits.find((e) => e.id === id);
   assert.deepEqual([byId('s-3')?.item, byId('s-3')?.title], ['LBF-9', 'Nine'], 'an item id splits into its key and the file title');
   assert.deepEqual([byId('s-4')?.item, byId('s-4')?.title], ['LBF-77', 'gone item'], 'with no file the slug becomes the title');
 });

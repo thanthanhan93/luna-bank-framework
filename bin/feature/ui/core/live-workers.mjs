@@ -264,7 +264,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
   const ganttCutoff = now - GANTT_SPAN_MIN * 60_000;
   /** @type {GanttSession[]} */
   const ganttSessions = allSessions
-    .filter((s) => s.state === 'live' || s.endMs >= ganttCutoff || s.startMs >= ganttCutoff)
+    .filter((s) => s.state === 'live' || s.state === 'idle' || s.endMs >= ganttCutoff || s.startMs >= ganttCutoff)
     .sort((a, b) => a.item.localeCompare(b.item) || a.startMs - b.startMs)
     .map((s) => {
       const item = s.item && s.item !== '–' ? s.item : 'no item';
