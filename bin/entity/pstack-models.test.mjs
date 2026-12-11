@@ -331,7 +331,7 @@ test('pstack/orca.md: specifies agy quota recovery procedure without literal mod
   const orca = readFileSync(join(ROOT, 'prompts', 'pstack', 'orca.md'), 'utf8');
   for (const needle of [
     'orca account list --json',
-    'result.antigravity.accounts[].usage',
+    'result.rateLimits.antigravityAccounts[].rateLimits',
     'session.usedPercent',
     'weekly.usedPercent',
     'orca account select --agent antigravity --account <id>',

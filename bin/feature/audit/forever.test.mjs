@@ -132,6 +132,17 @@ test('repo loader reads prompts/pstack/ and prompts/agents/ *.md files and exclu
   } finally { rmSync(repo, { recursive: true, force: true }); }
 });
 
+test('repo-project loader names the project of the checkout, the same from a subfolder', () => {
+  const parent = mkdtempSync(join(tmpdir(), 'audit-repo-project-'));
+  const repo = join(parent, 'demo-project');
+  try {
+    mkdirSync(join(repo, 'sub'), { recursive: true });
+    execFileSync('git', ['init', '-q'], { cwd: repo, stdio: 'ignore' });
+    assert.equal(FOREVER['repo-project']({ repo }), 'demo-project');
+    assert.equal(FOREVER['repo-project']({ repo: join(repo, 'sub') }), 'demo-project');
+  } finally { rmSync(parent, { recursive: true, force: true }); }
+});
+
 test('bank tree dates notes, logs and guards from their first and last commits', () => {
   const bank = mkdtempSync(join(tmpdir(), 'audit-dates-'));
   /** @param {...string} args */

@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { claudeProjectsDir, recentTranscripts, subagentTranscripts } from '../../bin/source/claude.mjs';
-import { ledgerMergesPerWeek } from './ledger-measures.mjs';
+import { ledgerMergesPerWeek, mergesCovered } from './ledger-measures.mjs';
 import { isoWeekOf, median, nearestRank, utcDay } from './raw.mjs';
 
 /** @typedef {import('./compare.mjs').CompareRow} CompareRow */
@@ -54,23 +54,31 @@ export function claudeHookLatencyFromTranscripts(week) {
   return new Map([...perEvent].map(([event, ds]) => [event, { n: ds.length, p50: median(ds), p95: nearestRank(ds, 0.95) }]));
 }
 
-/** Merged PRs per ISO week as GitHub lists them for the checkout's repository, or null when `gh` cannot answer. @param {string} root @returns {Map<string, number> | null} */
+/** @type {Map<string, Map<string, number> | null>} */
+const githubByRoot = new Map();
+
+/** Merged PRs per ISO week as GitHub lists them for the checkout's repository (one `gh` call per root and process), or null when `gh` cannot answer. @param {string} root @returns {Map<string, number> | null} */
 export function githubMergesPerWeek(root) {
+  if (githubByRoot.has(root)) return githubByRoot.get(root) ?? null;
   const r = spawnSync('gh', ['pr', 'list', '--state', 'merged', '--limit', '1000', '--json', 'number,mergedAt'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  if (r.status !== 0) return null;
-  const perWeek = new Map();
-  for (const pr of JSON.parse(r.stdout)) perWeek.set(isoWeekOf(Date.parse(pr.mergedAt)), (perWeek.get(isoWeekOf(Date.parse(pr.mergedAt))) ?? 0) + 1);
+  /** @type {Map<string, number> | null} */
+  let perWeek = null;
+  if (r.status === 0) {
+    perWeek = new Map();
+    for (const pr of JSON.parse(r.stdout)) perWeek.set(isoWeekOf(Date.parse(pr.mergedAt)), (perWeek.get(isoWeekOf(Date.parse(pr.mergedAt))) ?? 0) + 1);
+  }
+  githubByRoot.set(root, perWeek);
   return perWeek;
 }
 
-/** Weeks where the project's ledger counts fewer or more merged PRs than GitHub by over `limit`. @param {{ bank: string, root: string }} ctx @param {string} project @param {string[]} weeks @param {number} [limit] */
-export function mergeCoverageGaps({ bank, root }, project, weeks, limit = 0.05) {
+/** Weeks where the project's ledger counts fewer or more merged PRs than GitHub by over `limit`, or merged PRs where GitHub lists none. @param {{ bank: string, root: string }} ctx @param {string} project @param {string[]} weeks @param {number} [limit] */
+export function mergeCoverageGaps({ bank, root }, project, weeks, limit) {
   const github = githubMergesPerWeek(root);
   if (!github) return null;
   const ledger = ledgerMergesPerWeek(bank, project);
   return weeks.flatMap(w => {
     const gh = github.get(w) ?? 0;
     const led = ledger.get(w) ?? 0;
-    return gh && Math.abs(led - gh) / gh > limit ? [`${w}: ledger lists ${led} merged ${project} PRs, GitHub ${gh}`] : [];
+    return mergesCovered(led, gh, limit) ? [] : [`${w}: ledger lists ${led} merged ${project} PRs, GitHub ${gh}`];
   });
 }
