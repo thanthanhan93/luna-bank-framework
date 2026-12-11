@@ -95,4 +95,4 @@ Shared terms are in `prompts/protocol/glossary.md`.
 ### Undecided
 
 - Instruments spec settled 2026-11-27 (owner reviewed it). Bars remain unset: out of scope, owner decision.
-- Background triggers settled 2026-12-07 (LBF-124): `audit snapshot --due --bg` (daily, no model, `audit.bg_snapshot` default `on`) and `curate-bg --quiet` keep their SessionStart hook triggers on every CLI; no cron or Orca automation; `bank ui` shows last snapshot and curate run in the freshness chip, raises a Needs-you line when either is older than its period, and offers Run now (`POST /api/run-bg`). A snapshot never starts `audit judge`.
+- Background triggers settled 2026-12-07 (LBF-124): `audit snapshot --due --bg` (daily at the time, no model, `audit.bg_snapshot` default `on` — cadence is now 16h freshness via `audit.snapshot_hours`) and `curate-bg --quiet` keep their SessionStart hook triggers on every CLI; no cron or Orca automation; `bank ui` shows last snapshot and curate run in the freshness chip, raises a Needs-you line when either is older than its period, and offers Run now (`POST /api/run-bg`). A snapshot never starts `audit judge`.
