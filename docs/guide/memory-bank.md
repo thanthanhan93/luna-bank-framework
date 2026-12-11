@@ -202,7 +202,7 @@ flowchart LR
     | Handoff registry | `work/<project>/CURRENT_HANDOFF.md` | Danh mục log có `Handoff:` chưa đọc; chỉ lệnh handoff cập nhật. |
     | Backlog item | `work/<project>/backlog/<id>.md` | Một đầu việc có `created:`, `kind:`, `status:`, `Intent:` và `Todo:`; hoàn tất chuyển vào `backlog/done/`. |
     | Item link | `work/<project>/backlog/<id>.claim` | Ba dòng ghi branch, `checkout:` và `linked:`, liên kết item với nơi làm việc. |
-    | Work doc | `work/<project>/docs/<item-id hoặc date-slug>/<date>-<slug>-<type>.<ext>` | Tài liệu tạm như `plan`, `draft`, `eval`, `audit`; tài liệu bền vững không đặt ở đây. |
+    | Work doc | `work/<project>/docs/<item-id hoặc date-slug>/<date>-<slug>-<type>.<ext>` | Tài liệu tạm như `plan`, `draft`, `eval`, `audit`, `decision`; tài liệu bền vững không đặt ở đây. |
     | Ledger | `work/<project>/ledger/<YYYY-MM>.jsonl` | Sổ hành động chỉ nối thêm, dùng để xem lịch sử của item và công việc. |
 
     Backlog phân biệt 7 trạng thái: `triage` (chưa thành task), `todo` (đang chờ), `ready` (có thể làm), `running` (đang làm), `review` (đang kiểm tra), `blocked` (bị chặn bởi trở ngại) và `done` (đã hoàn tất).
