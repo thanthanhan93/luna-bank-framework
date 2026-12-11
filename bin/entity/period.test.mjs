@@ -107,6 +107,20 @@ test('splitPeriodId returns the first real period part and its tail, and null wh
   assert.equal(splitPeriodId('2026-12'), null);
 });
 
+test('monthOfWeek is the month of the Thursday, including weeks that straddle a year end', () => {
+  assert.equal(monthOfWeek('2019-W01'), '2019-01');
+  assert.equal(monthOfWeek('2020-W01'), '2020-01');
+  assert.equal(monthOfWeek('2020-W53'), '2020-12');
+  assert.equal(monthOfWeek('2021-W01'), '2021-01');
+  assert.equal(monthOfWeek('2015-W53'), '2015-12');
+  assert.equal(monthOfWeek('2026-W01'), '2026-01');
+});
+
+test('splitPeriodId declared difference: an id with two period segments splits at the first one', () => {
+  assert.deepEqual(splitPeriodId('m.2026-12.2026-12-01'), { base: 'm', period: '2026-12', kind: 'month', rest: '2026-12-01' });
+  assert.deepEqual(splitPeriodId('m.2026-W49.2026-12-01'), { base: 'm', period: '2026-W49', kind: 'week', rest: '2026-12-01' });
+});
+
 test('periodStartMs is the start of the period and NaN for anything else', () => {
   assert.equal(periodStartMs('2026-W49'), Date.UTC(2026, 10, 30));
   assert.equal(periodStartMs('2026-12'), Date.UTC(2026, 11, 1));

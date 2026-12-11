@@ -77,6 +77,11 @@ test('extractSeries handles id suffix, native monthly id suffix, and non-period 
   assert.deepEqual(nonPeriod.values, [0.75]);
 });
 
+test('parseRowPeriod declared difference: an id with two period segments takes the first as its period', () => {
+  assert.deepEqual(parseRowPeriod({ id: 'm.2026-12.2026-12-01' }), { baseId: 'm.2026-12-01', period: '2026-12', kind: 'month' });
+  assert.deepEqual(parseRowPeriod({ id: 'm.2026-W49.2026-12-01' }), { baseId: 'm.2026-W49.2026-12-01', period: '', kind: 'non-period' });
+});
+
 test('computeKpi excludes running period and judgeMeasure applies 3% band', () => {
   const series = extractSeries([
     { id: 'm', period: '2026-W47', value: 100, n: 10 },

@@ -139,3 +139,8 @@ test('newest keeps the latest period of each family: a family of one kind by tha
   assert.deepEqual(kept, ['weekly:2026-W49', 'daily:2026-12-02', 'mixed:2026-12', 'undated:null']);
   assert.equal(newest(results, true).length, results.length);
 });
+
+test('newest declared difference: a family that mixes a non-period window with a dated period keeps the dated period', () => {
+  const result = (/** @type {string} */ period) => ({ base: 'win', period, id: 'win' });
+  assert.deepEqual(newest([result('all'), result('2026-W49'), result('last-5')], false).map(r => r.period), ['2026-W49']);
+});
