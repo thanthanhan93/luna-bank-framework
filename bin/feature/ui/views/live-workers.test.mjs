@@ -119,7 +119,7 @@ test('live workers screen renders KPIs, Gantt with G7 column, CLI liveness, sile
   assert.match(svg, /<svg /);
   assert.doesNotMatch(svg, /needs G7/);
   assert.doesNotMatch(svg, /context fill/);
-  assert.match(svg, /lead 142k · ⟳1/);
+  assert.match(svg, /lead 142k · 1 compaction/);
   assert.doesNotMatch(svg, /99k/, 'ended sessions carry no context figure');
   assert.doesNotMatch(svg, /stroke-dasharray/, 'ended sessions draw no dashed tail');
   assert.doesNotMatch(svg, /0 compactions/);

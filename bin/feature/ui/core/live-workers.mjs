@@ -70,6 +70,8 @@ import { buildIdleWorkers } from './live-tasks.mjs';
 export const GANTT_SPAN_MIN = 270;
 const DAY_MS = 86_400_000;
 const DEFAULT_IDLE_MS = 15 * 60_000;
+const IDLE_ALARM_MIN = 15;
+const ITEM_ID_RE = /^([a-z]+-\d+)-(.+)$/i;
 const KNOWN_CLIS = ['claude', 'opencode', 'agy'];
 export const FAILED_ORCA_STATES = new Set(['failed', 'stopped']);
 const TERMINAL_ORCA_STATES = new Set(['succeeded', 'failed', 'stopped', 'abandoned']);
@@ -128,6 +130,21 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
     const rn = rowName(f, false);
     if (rn) titleByKey.set(rn, title);
   }
+  /** @type {Map<string, string>} */
+  const slugTitle = new Map();
+  /**
+   * An item id is `<key>-<title slug>`: a ledger row that carries the id splits into the item key and, when no file gives a title, the slug as words.
+   * @param {string} item
+   */
+  const itemKey = (item) => {
+    const m = ITEM_ID_RE.exec(item);
+    if (!m) return item;
+    const key = m[1].toUpperCase();
+    if (!slugTitle.has(key)) slugTitle.set(key, m[2].replace(/-/g, ' '));
+    return key;
+  };
+  /** @param {string} item */
+  const titleOf = (item) => titleByKey.get(item) || slugTitle.get(item) || '';
   const liveFiles = scoped.filter((f) => (
     f.state !== 'done'
     && !f.doneDate
@@ -192,7 +209,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
     const isAliveWorker = sessionMap.get(id)?.state === 'live';
     const running = isAliveWorker || (!finished && !TERMINAL_ORCA_STATES.has(orcaState) && (now - startMs) < idleMs);
     const cli = normalizeCli(d.cli);
-    const item = d.key || d.item || '–';
+    const item = itemKey(d.key || d.item || '–');
 
     if (d.via === 'orca' && !finished && !running) {
       if (startMs >= curStart && startMs <= now) {
@@ -201,7 +218,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
           cli,
           role: d.role || '?',
           item,
-          title: titleByKey.get(item) || '',
+          title: titleOf(item),
           lastSign: d.lastSign || d.detail || 'no unit:done',
           ageH: Math.max(0, (now - startMs) / 3_600_000),
           ms: startMs,
@@ -244,7 +261,6 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
     }
   }
 
-  const idleThresholdMin = idleMs / 60_000;
   const ganttCutoff = now - GANTT_SPAN_MIN * 60_000;
   /** @type {GanttSession[]} */
   const ganttSessions = allSessions
@@ -252,7 +268,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
     .sort((a, b) => a.item.localeCompare(b.item) || a.startMs - b.startMs)
     .map((s) => {
       const item = s.item && s.item !== '–' ? s.item : 'no item';
-      const itemTitle = item === 'no item' ? '' : (titleByKey.get(item) || '');
+      const itemTitle = item === 'no item' ? '' : titleOf(item);
       const startMinAgo = Math.min(GANTT_SPAN_MIN, Math.max(0, (now - s.startMs) / 60_000));
       const reachesNow = s.state === 'live' || s.state === 'idle';
       const endMinAgo = reachesNow ? 0 : Math.min(GANTT_SPAN_MIN, Math.max(0, (now - s.endMs) / 60_000));
@@ -269,7 +285,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
         endMinAgo,
         durMin: Math.max(1, Math.round((s.endMs - s.startMs) / 60_000)),
         idleMin: s.idleMin,
-        quiet: reachesNow && s.idleMin >= idleThresholdMin,
+        quiet: reachesNow && s.idleMin >= IDLE_ALARM_MIN,
         fill: (childSession && fillBySession.get(childSession)) || null,
       };
     });
@@ -300,7 +316,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
   });
 
   const aliveCount = allSessions.filter((s) => s.state === 'live').length;
-  const idle15 = idleWorkers.filter((w) => w.idleMin >= 15).length;
+  const idle15 = idleWorkers.filter((w) => w.idleMin >= IDLE_ALARM_MIN).length;
   const counts = {
     alive: aliveCount,
     started: curStarted,

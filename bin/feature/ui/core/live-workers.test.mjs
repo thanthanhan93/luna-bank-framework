@@ -147,9 +147,13 @@ test('shapeLiveWorkers silent exits carry the item title', () => {
     dispatches: [
       { t: '2026-12-08T11:00:00.000Z', project: 'demo', item: 'lbf-9', key: 'LBF-9', role: 'implementer', cli: 'agy', via: 'orca', dispatchId: 's-1', doneAt: null, orcaState: 'succeeded', lastSign: 'commit: wip' },
       { t: '2026-12-08T11:30:00.000Z', project: 'demo', item: 'lbf-404', key: 'LBF-404', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 's-2', doneAt: null, orcaState: 'succeeded', lastSign: 'dispatch' },
+      { t: '2026-12-08T11:40:00.000Z', project: 'demo', item: 'lbf-9-nine-long-slug', key: 'lbf-9-nine-long-slug', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 's-3', doneAt: null, orcaState: 'succeeded', lastSign: 'dispatch' },
+      { t: '2026-12-08T11:45:00.000Z', project: 'demo', item: 'lbf-77-gone-item', key: 'lbf-77-gone-item', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 's-4', doneAt: null, orcaState: 'succeeded', lastSign: 'dispatch' },
     ],
   };
   const out = shapeLiveWorkers({ files, apiData, win: 'today', pjv: '', now });
   assert.equal(out.silentExits.find((e) => e.id === 's-1')?.title, 'Nine');
-  assert.equal(out.silentExits.find((e) => e.id === 's-2')?.title, '');
+  assert.equal(out.silentExits.find((e) => e.id === 's-2')?.title, '');  const byId = (/** @type {string} */ id) => out.silentExits.find((e) => e.id === id);
+  assert.deepEqual([byId('s-3')?.item, byId('s-3')?.title], ['LBF-9', 'Nine'], 'an item id splits into its key and the file title');
+  assert.deepEqual([byId('s-4')?.item, byId('s-4')?.title], ['LBF-77', 'gone item'], 'with no file the slug becomes the title');
 });

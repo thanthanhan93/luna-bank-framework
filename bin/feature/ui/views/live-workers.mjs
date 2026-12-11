@@ -121,8 +121,9 @@ function drawLanes(id, w, lanes, now, { running }) {
       const ty = y + 11 + i * 16;
       const who = s.role;
       if (s.fill) {
-        const cmp = s.fill.compactions > 0 ? ` · ⟳${s.fill.compactions}` : '';
-        const tip = `${s.id} ${F.tok(s.fill.tokens)} last-call context tokens${s.fill.compactions > 0 ? `, ${s.fill.compactions} compaction${s.fill.compactions === 1 ? '' : 's'}` : ''}`;
+        const compTxt = s.fill.compactions === 1 ? '1 compaction' : `${s.fill.compactions} compactions`;
+        const cmp = s.fill.compactions > 0 ? ` · ${compTxt}` : '';
+        const tip = `${s.id} ${F.tok(s.fill.tokens)} last-call context tokens${s.fill.compactions > 0 ? `, ${compTxt}` : ''}`;
         body += `<text class="tick" x="${colX}" y="${ty}" data-tip="${esc(tip)}">${esc(truncateLabel(`${who} ${F.tok(s.fill.tokens)}${cmp}`, CW, 6.2))}</text>`;
       } else {
         body += `<text class="tick" x="${colX}" y="${ty}" data-tip="${esc(`${s.id}: no session id recorded yet (unit:done not written)`)}">${esc(truncateLabel(`${who}: no context data`, CW, 6.2))}</text>`;
