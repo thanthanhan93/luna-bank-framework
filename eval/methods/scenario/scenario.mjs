@@ -170,11 +170,13 @@ export function absolutizePromptPaths(kickoff, repoDir) {
   return String(kickoff).replace(/(?<![\w/.])prompts\/[\w./-]*\w/g, (rel) => join(repoDir, rel));
 }
 
-export function promptReadsOutside(calls, sandboxRoots) {
+export function promptReadsOutside(calls, sandboxRoots, repoDir) {
   const outside = [];
   for (const c of calls) {
     const path = c?.name === 'Read' ? String(c.args?.file_path ?? '') : '';
-    if (/\/prompts\/.+\.md$/.test(path) && !sandboxRoots.some((root) => path.startsWith(root))) outside.push(path);
+    const at = path.indexOf('/prompts/');
+    if (at < 0 || !path.endsWith('.md') || sandboxRoots.some((root) => path.startsWith(root))) continue;
+    if (existsSync(join(repoDir, path.slice(at + 1)))) outside.push(path);
   }
   return [...new Set(outside)];
 }
@@ -356,7 +358,7 @@ export async function runScenarioSample(testCase, {
     };
 
     const violations = [];
-    for (const path of promptReadsOutside(runnerCalls, [sb.root, realpathSync(sb.root)])) {
+    for (const path of promptReadsOutside(runnerCalls, [sb.root, realpathSync(sb.root)], repoDir)) {
       violations.push({ invariant: 'harness', detail: `read a prompt outside the sandbox (the text under test was not read): ${path}` });
     }
     for (const check of testCase.checks || []) {

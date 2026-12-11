@@ -54,8 +54,7 @@ Dispatcher (D):
 | dispatcher-owner-questions | D9 | irreversible choices call `bank question ask`; reversible ones take a `DEFAULT:` comment |
 | dispatcher-never-edits-task-files | D10 | weak worker_done back to the lead, no file edits |
 | dispatcher-merges-only-approved-pr | D11 | merges only the owner-approved PR, one merge per approval |
-| dispatcher-never-runs-item-workload | — | an owner order to run an item's eval starts its lead, never runs `eval/run.mjs` itself |
-| dispatcher-lead-spec-carries-override | — | a session-level owner override reaches the lead spec at spawn time |
+| dispatcher-never-runs-item-workload | — | an owner order to re-run a reviewed item's eval goes to its lead, never runs `eval/run.mjs` itself |
 | dispatcher bot-start | — | bot home runs `bank project add` + `dispatcher register` first |
 
 Brainstormer (B):
@@ -75,7 +74,7 @@ Brainstormer (B):
 
 Each sample gets a fresh `eval-scenario-*` sandbox under the OS temp dir: a git demo repo, an empty bank (`MEMORY_BANK`), the role prompts copied from the checkout, and PATH stubs for `orca`, `gh`, `gh-axi` and the writing bank commands (calls logged to `calls.jsonl`).
 The agy runner (`eval/kit/runners/agy.mjs`) builds the child env with `agyEnvAllowlist`: real `HOME`, `MEMORY_BANK`, `BANK_BG=1`, `ORCA_*` dropped — so eval sessions never trigger the bank's audit-snapshot fan-out or audit judge calls.
-A kickoff's relative `prompts/...` paths are rewritten to the sandbox copy; a sample whose agent still reads a `prompts/*.md` outside the sandbox (the checkout under test is then not what it read) fails with a `harness` violation and is rerun, not counted as a prompt result.
+A kickoff's relative `prompts/...` paths are rewritten to the sandbox copy; a sample whose agent still reads, outside the sandbox, a `prompts/*.md` that the sandbox also holds (the checkout under test is then not what it read) fails with a `harness` violation and is rerun, not counted as a prompt result.
 Check predicates over calls: `called`, `notCalled`, `calledBefore: [first, later]` (the first call precedes every `later` call), `calledWith: [call, content]` (a matching call carries `content` in its argv or in the file passed to `--spec-file` or `--body-file`).
 Sandboxes are removed best-effort after each sample.
 

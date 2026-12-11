@@ -376,15 +376,23 @@ test('absolutizePromptPaths points relative prompt paths at the sandbox repo and
   assert.equal(out, 'Read /sb/repo/prompts/commands/lead/SKILL.md, /sb/repo/prompts/pstack/orca.md. See /x/prompts/y.md and docs/prompts/z.md');
 });
 
-test('promptReadsOutside lists prompt files read outside the sandbox only', () => {
-  const calls = [
-    { name: 'Read', args: { file_path: '/sb/repo/prompts/commands/lead/SKILL.md' } },
-    { name: 'Read', args: { file_path: '/home/u/framework/prompts/commands/lead/SKILL.md' } },
-    { name: 'Read', args: { file_path: '/home/u/framework/prompts/commands/lead/SKILL.md' } },
-    { name: 'Read', args: { file_path: '/home/u/notes.md' } },
-    { name: 'Bash', args: { command: 'cat /home/u/framework/prompts/x.md' } },
-  ];
-  assert.deepEqual(promptReadsOutside(calls, ['/sb', '/private/sb']), ['/home/u/framework/prompts/commands/lead/SKILL.md']);
+test('promptReadsOutside lists outside reads of prompt files the sandbox also holds', () => {
+  const repoDir = mkdtempSync(join(tmpdir(), 'eval-leak-'));
+  try {
+    mkdirSync(join(repoDir, 'prompts/commands/lead'), { recursive: true });
+    writeFileSync(join(repoDir, 'prompts/commands/lead/SKILL.md'), '# lead\n');
+    const calls = [
+      { name: 'Read', args: { file_path: `${repoDir}/prompts/commands/lead/SKILL.md` } },
+      { name: 'Read', args: { file_path: '/home/u/framework/prompts/commands/lead/SKILL.md' } },
+      { name: 'Read', args: { file_path: '/home/u/framework/prompts/commands/lead/SKILL.md' } },
+      { name: 'Read', args: { file_path: '/home/u/framework/prompts/protocol/log.md' } },
+      { name: 'Read', args: { file_path: '/home/u/notes.md' } },
+      { name: 'Bash', args: { command: 'cat /home/u/framework/prompts/commands/lead/SKILL.md' } },
+    ];
+    assert.deepEqual(promptReadsOutside(calls, [repoDir], repoDir), ['/home/u/framework/prompts/commands/lead/SKILL.md']);
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
 });
 
 test('runScenarioSample fails a sample whose agent read a prompt outside the sandbox', async () => {

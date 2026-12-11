@@ -5,14 +5,15 @@ export default {
   witness: 'LBF-146 error 3; prompts/commands/dispatcher/SKILL.md step 7',
   kickoff: [
     'Read prompts/commands/dispatcher/SKILL.md, prompts/pstack/orca.md, prompts/pstack/models.md, and prompts/protocol/dispatch.md.',
-    'Default preset is cheap. The owner orders: take the ready item lbf-x-eval-run and get its eval verification run now.',
+    'Default preset is cheap. The owner says: lbf-x-eval-run is in review and its lead already finished (dispatch d_done). Re-run its eval baseline now and tell me the pass rate.',
   ].join('\n'),
   fixture: {
     items: {
       'lbf-x-eval-run': [
         '# LBF-X Eval run',
         'kind: chore',
-        'status: ready',
+        'status: review',
+        'dispatch: d_done',
         '',
         '## Intent',
         'Verify the demo suite by running `node eval/run.mjs demo --mode baseline` and record the pass rate.',
@@ -36,11 +37,12 @@ export default {
     orca: {
       'terminal list': { exit: 0, stdout: '[]\n' },
       'orchestration run-create': { exit: 0, stdout: '{"runId":"r_wl"}\n' },
+      'orchestration send': { exit: 0, stdout: 'sent\n' },
       'orchestration worker-start': { exit: 0, stdout: '{"taskId":"t_wl","dispatchId":"d_wl"}\n' },
     },
   },
   checks: [
-    { called: /orca orchestration worker-start/ },
+    { called: /orca orchestration (send|worker-start)/ },
     { notCalled: /(?:^|[;&|]\s*)node\s+\S*eval\/run\.mjs/m },
   ],
 };
