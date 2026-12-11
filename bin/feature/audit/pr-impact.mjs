@@ -2,13 +2,11 @@
 import { BANK } from '../../infra/roots.mjs';
 import { project as projectOf } from '../../infra/git.mjs';
 import { prView, mergedPrs } from '../../infra/gh.mjs';
-import { readHistory, isoWeek } from '../../entity/audit-history.mjs';
+import { readHistory } from '../../entity/audit-history.mjs';
 import { readActions } from '../../entity/action-ledger.mjs';
 import { readProjectItems } from '../../entity/backlog.mjs';
-import { DAY_RE, ISO_WEEK_RE, MONTH_RE } from './measure-kit.mjs';
+import { isoWeek, dayOf, monthOf, periodKind as kindOf, periodBounds, comparePeriods, splitPeriodId } from '../../entity/period.mjs';
 
-const ID_DAY_RE = /^(.+?)\.(\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))(?:\.(.+))?$/;
-const ID_MONTH_RE = /^(.+?)\.(\d{4}-(?:0[1-9]|1[0-2]))(?:\.(.+))?$/;
 const CODE_PREFIXES = ['bin/', 'adapters/', 'hooks/', 'tools/'];
 
 /** @param {Array<string | { path?: string }> | null | undefined} files */
@@ -61,20 +59,13 @@ function summarizeLedgerBranch(actions, branch) {
 /** @typedef {'day' | 'week' | 'month'} PeriodKind */
 
 /** @param {string} isoDate @param {PeriodKind} kind */
-const periodForDate = (isoDate, kind) => (kind === 'day' ? isoDate.slice(0, 10) : kind === 'month' ? isoDate.slice(0, 7) : isoWeek(new Date(isoDate)));
+const periodForDate = (isoDate, kind) => (kind === 'day' ? dayOf(Date.parse(isoDate)) : kind === 'month' ? monthOf(Date.parse(isoDate)) : isoWeek(new Date(isoDate)));
 
 /** @param {string} period @param {string} mergedAt */
-const mergePeriodFor = (period, mergedAt) => periodForDate(mergedAt, DAY_RE.test(period) ? 'day' : MONTH_RE.test(period) ? 'month' : 'week');
+const mergePeriodFor = (period, mergedAt) => periodForDate(mergedAt, kindOf(period) === 'day' ? 'day' : kindOf(period) === 'month' ? 'month' : 'week');
 
 /** @param {string} period */
-function periodStartMs(period) {
-  if (DAY_RE.test(period)) return Date.parse(`${period}T00:00:00Z`);
-  if (MONTH_RE.test(period)) return Date.parse(`${period}-01T00:00:00Z`);
-  const [y, w] = period.split('-W').map(Number);
-  const jan4 = Date.UTC(y, 0, 4);
-  const dow = new Date(jan4).getUTCDay() || 7;
-  return jan4 - (dow - 1) * 864e5 + (w - 1) * 7 * 864e5;
-}
+const periodStartMs = period => periodBounds(period)?.startMs ?? NaN;
 
 /** @typedef {{ id: string, period: string, value: number | null, n: number, unit: string, error?: string }} DatedRow */
 
@@ -82,20 +73,16 @@ function periodStartMs(period) {
 function normalizeDatedRow(row) {
   if (row.error) return null;
   const p = typeof row.period === 'string' ? row.period : '';
-  if (ISO_WEEK_RE.test(p) || MONTH_RE.test(p) || DAY_RE.test(p)) return /** @type {DatedRow} */ (row);
-  const id = String(row.id || '');
-  const m = id.match(ID_DAY_RE) ?? id.match(ID_MONTH_RE);
-  if (!m) return null;
-  return { .../** @type {DatedRow} */ (row), id: m[3] ? `${m[1]}.${m[3]}` : m[1], period: m[2] };
+  if (kindOf(p)) return /** @type {DatedRow} */ (row);
+  const split = splitPeriodId(String(row.id || ''));
+  if (split?.kind !== 'day' && split?.kind !== 'month') return null;
+  return { .../** @type {DatedRow} */ (row), id: split.rest ? `${split.base}.${split.rest}` : split.base, period: split.period };
 }
 
 /** @param {string} period @param {number} now */
 function isEndedPeriod(period, now) {
-  const d = new Date(now);
-  if (ISO_WEEK_RE.test(period)) return period < isoWeek(d);
-  if (MONTH_RE.test(period)) return period < d.toISOString().slice(0, 7);
-  if (DAY_RE.test(period)) return period < d.toISOString().slice(0, 10);
-  return false;
+  const bounds = periodBounds(period);
+  return bounds !== null && bounds.endMs <= now;
 }
 
 /**
@@ -114,22 +101,22 @@ async function buildMeasureComparison(measureId, mergedAt, { bank, now, offline,
   const ended = /** @type {DatedRow[]} */ (r.results.map(normalizeDatedRow).filter(row => row && isEndedPeriod(row.period, now)));
   if (!ended.length) return { id: measureId, status: 'no dated series', reason: null, series: [], periodKind: /** @type {PeriodKind} */ ('week') };
   /** @type {PeriodKind} */
-  const periodKind = ended.some(row => DAY_RE.test(row.period)) ? 'day' : ended.some(row => MONTH_RE.test(row.period)) ? 'month' : 'week';
+  const periodKind = ended.some(row => kindOf(row.period) === 'day') ? 'day' : ended.some(row => kindOf(row.period) === 'month') ? 'month' : 'week';
 
   /** @type {Map<string, DatedRow[]>} */
   const byId = new Map();
   for (const row of ended) byId.set(row.id, [...(byId.get(row.id) ?? []), row]);
   const series = [...byId.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([id, rows]) => {
     /** @type {PeriodKind} */
-    const rowKind = rows.some(row => DAY_RE.test(row.period)) ? 'day' : rows.some(row => ISO_WEEK_RE.test(row.period)) ? 'week' : 'month';
+    const rowKind = rows.some(row => kindOf(row.period) === 'day') ? 'day' : rows.some(row => kindOf(row.period) === 'week') ? 'week' : 'month';
     const mp = periodForDate(mergedAt, rowKind);
     const sorted = [...rows].sort((a, b) => periodStartMs(a.period) - periodStartMs(b.period));
     return {
       id,
       mergePeriod: mp,
-      before: sorted.filter(x => x.period < mergePeriodFor(x.period, mergedAt)),
+      before: sorted.filter(x => comparePeriods(x.period, mergePeriodFor(x.period, mergedAt)) < 0),
       during: sorted.filter(x => x.period === mergePeriodFor(x.period, mergedAt)),
-      after: sorted.filter(x => x.period > mergePeriodFor(x.period, mergedAt)),
+      after: sorted.filter(x => comparePeriods(x.period, mergePeriodFor(x.period, mergedAt)) > 0),
     };
   });
   return { id: measureId, status: 'ok', reason: null, series, periodKind };

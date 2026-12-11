@@ -1,6 +1,6 @@
 // Count invalidated knowledge notes by day and scope.
 import { invalidDate } from '../../../entity/note.mjs';
-import { DAY_RE } from '../measure-kit.mjs';
+import { periodKind } from '../../../entity/period.mjs';
 
 export default {
   id: 'knowledge-notes-invalidated-per-week', row: 'bank-memory / Knowledge growth',
@@ -12,7 +12,7 @@ export default {
     for (const note of notes) {
       const invalid = invalidDate(note.fm);
       const d = typeof invalid === 'string' ? invalid.slice(0, 10) : '';
-      if (!DAY_RE.test(d)) continue;
+      if (periodKind(d) !== 'day') continue;
       const key = `${d}\0${note.scope}`;
       byDayScope.set(key, (byDayScope.get(key) ?? 0) + 1);
     }

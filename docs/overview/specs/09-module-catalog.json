@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "01db9ef6c06a144f09c8cdf65516e7c86945a27f"
+      "revision": "49eeb4b46cabba8086eea2a05a2480b6ce86663f"
     },
     "legend": {
       "entries": {
@@ -1065,7 +1065,7 @@
       "id": "bin_feature_audit_measure_curate_fix_prs_per_month_mjs",
       "type": "backend",
       "label": "curate-fix-prs-per-month.mjs",
-      "sublabel": "Count merged curate fix PRs per…",
+      "sublabel": "Count merged curate fix PRs per day",
       "pos": [
         718,
         690
@@ -1369,7 +1369,7 @@
       "id": "bin_feature_audit_measure_knowledge_notes_created_per_week_mjs",
       "type": "backend",
       "label": "knowledge-notes-created-per-week.mjs",
-      "sublabel": "Count recently created knowledge…",
+      "sublabel": "Count created knowledge notes by…",
       "pos": [
         944,
         840
@@ -1388,7 +1388,7 @@
       "id": "bin_feature_audit_measure_knowledge_notes_invalidated_per_week_mjs",
       "type": "backend",
       "label": "knowledge-notes-invalidated-per-week.mjs",
-      "sublabel": "Count recently invalidated…",
+      "sublabel": "Count invalidated knowledge notes…",
       "pos": [
         40,
         890
@@ -5033,12 +5033,31 @@
       ]
     },
     {
+      "id": "bin_entity_period_mjs",
+      "type": "cloud",
+      "label": "period.mjs",
+      "sublabel": "Audit periods: parse, compare and…",
+      "pos": [
+        718,
+        2840
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/entity/period.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_entity_project_mjs",
       "type": "cloud",
       "label": "project.mjs",
       "sublabel": "owns project-name format…",
       "pos": [
-        718,
+        944,
         2840
       ],
       "size": [
@@ -5057,8 +5076,8 @@
       "label": "pstack-models.mjs",
       "sublabel": "owns prompts/pstack/models.md and…",
       "pos": [
-        944,
-        2840
+        40,
+        2890
       ],
       "size": [
         214,
@@ -5076,7 +5095,7 @@
       "label": "question.mjs",
       "sublabel": "owns Questions/Skipped/Settled…",
       "pos": [
-        40,
+        266,
         2890
       ],
       "size": [
@@ -5095,7 +5114,7 @@
       "label": "role-map.mjs",
       "sublabel": "Role map entity: the one owner of…",
       "pos": [
-        266,
+        492,
         2890
       ],
       "size": [
@@ -5114,7 +5133,7 @@
       "label": "role-prompt.mjs",
       "sublabel": "Role prompt slicing for curate…",
       "pos": [
-        492,
+        718,
         2890
       ],
       "size": [
@@ -5133,7 +5152,7 @@
       "label": "rule.mjs",
       "sublabel": "owns rules/<scope>/<slug>.md…",
       "pos": [
-        718,
+        944,
         2890
       ],
       "size": [
@@ -5152,8 +5171,8 @@
       "label": "run-state.mjs",
       "sublabel": "owns a curate run's status.json,…",
       "pos": [
-        944,
-        2890
+        40,
+        2940
       ],
       "size": [
         214,
@@ -5171,7 +5190,7 @@
       "label": "run.mjs",
       "sublabel": "owns a curate run's id format, its…",
       "pos": [
-        40,
+        266,
         2940
       ],
       "size": [
@@ -5190,7 +5209,7 @@
       "label": "session-projects.mjs",
       "sublabel": "Session projects entity: the one…",
       "pos": [
-        266,
+        492,
         2940
       ],
       "size": [
@@ -5209,7 +5228,7 @@
       "label": "skill.mjs",
       "sublabel": "owns learned skills…",
       "pos": [
-        492,
+        718,
         2940
       ],
       "size": [
@@ -5228,7 +5247,7 @@
       "label": "stub.mjs",
       "sublabel": "owns log stub file format - name,…",
       "pos": [
-        718,
+        944,
         2940
       ],
       "size": [
@@ -5247,8 +5266,8 @@
       "label": "test-result.mjs",
       "sublabel": "Test result entity: owns…",
       "pos": [
-        944,
-        2940
+        40,
+        2990
       ],
       "size": [
         214,
@@ -5266,7 +5285,7 @@
       "label": "tool-event.mjs",
       "sublabel": "Tool event entity: the one owner…",
       "pos": [
-        40,
+        266,
         2990
       ],
       "size": [
@@ -6693,6 +6712,7 @@
         "bin_entity_log_list_mjs",
         "bin_entity_log_mjs",
         "bin_entity_note_mjs",
+        "bin_entity_period_mjs",
         "bin_entity_project_mjs",
         "bin_entity_pstack_models_mjs",
         "bin_entity_question_mjs",

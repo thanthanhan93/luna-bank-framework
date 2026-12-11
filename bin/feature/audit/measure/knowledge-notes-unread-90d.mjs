@@ -1,6 +1,6 @@
 // Measure knowledge-notes-unread-90d: live notes with no Read in the last 13 ISO weeks.
 import { invalidDate } from '../../../entity/note.mjs';
-import { isoWeek } from '../../../entity/audit-history.mjs';
+import { isoWeek } from '../../../entity/period.mjs';
 import { DAY_MS } from '../../../infra/config.mjs';
 import { hasPreRemovalPiWeek } from '../measure-kit.mjs';
 

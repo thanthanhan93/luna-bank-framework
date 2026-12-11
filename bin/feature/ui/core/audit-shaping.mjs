@@ -1,6 +1,7 @@
 // Audit data shaping helpers for suffix aggregation, grouping, guard fires, and p50-p95 bands. Used by: bin/feature/ui/core/audit-data.mjs, bin/feature/ui/core/audit-catalog.mjs.
 import { CLIS, ROLES } from './charts.mjs';
-import { isoWeekUtc, currentDayUtc, currentMonthUtc, dayToIsoWeek, isoWeekToMonth, parseRowPeriod, shapeDayRows, shapeWeekRows, extractSeries, expandRange, nextMonth, combineSamples, sampleOf } from './audit-data.mjs';
+import { parseRowPeriod, shapeDayRows, shapeWeekRows, extractSeries, combineSamples, sampleOf } from './audit-data.mjs';
+import { isoWeek, dayOf, monthOf, weekOfDay, monthOfDay, expandRange, comparePeriods } from '../../../entity/period.mjs';
 
 /** @typedef {import('./audit-data.mjs').MeasureRow} MeasureRow */
 /** @typedef {import('./audit-data.mjs').ShapedSeries} ShapedSeries */
@@ -74,9 +75,9 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
 
   if (!dayRecs.length && !weekRecs.length && monthRecs.length) {
     const byMonth = combineByPeriod(monthRecs);
-    const months = [...byMonth.keys()].sort();
-    const periods = expandRange(months[0], months[months.length - 1], nextMonth);
-    const nowMonth = opts.nowMonth || currentMonthUtc();
+    const months = [...byMonth.keys()].sort(comparePeriods);
+    const periods = expandRange(months[0], months[months.length - 1]);
+    const nowMonth = opts.nowMonth || monthOf(Date.now());
     return {
       kind: 'month',
       periods,
@@ -268,8 +269,8 @@ export function extractBandSeries(results, measureId, parseFn, opts = {}) {
     entry[key].push({ period: parsed.period, value: val, n });
   }
 
-  const dayList = [...allDays].sort();
-  const weekList = [...allWeeks].sort();
+  const dayList = [...allDays].sort(comparePeriods);
+  const weekList = [...allWeeks].sort(comparePeriods);
   let periods = /** @type {string[]} */ ([]);
   let run = /** @type {boolean[]} */ ([]);
   let storedWeekly = false;
@@ -482,8 +483,9 @@ export function shapeCleanupActions(results, opts = {}) {
   }
 
   const byKindPeriod = /** @type {Map<string, Map<string, { count: number, tokens: number }>>} */ (new Map());
-  /** @param {string} actionKind @param {string} bucket @param {'count' | 'tokens'} metric @param {number} value */
+  /** @param {string} actionKind @param {string | null} bucket @param {'count' | 'tokens'} metric @param {number} value */
   const addCell = (actionKind, bucket, metric, value) => {
+    if (bucket === null) return;
     let km = byKindPeriod.get(actionKind);
     if (!km) byKindPeriod.set(actionKind, km = new Map());
     let cell = km.get(bucket);
@@ -492,20 +494,20 @@ export function shapeCleanupActions(results, opts = {}) {
   };
 
   const per = opts.per || 'week';
-  let now = opts.nowMonth || currentMonthUtc();
+  let now = opts.nowMonth || monthOf(Date.now());
   if (dayRows.length) {
     if (per === 'day') {
-      now = opts.nowDay || currentDayUtc();
+      now = opts.nowDay || dayOf(Date.now());
       for (const r of dayRows) addCell(r.actionKind, r.period, r.metric, r.value);
     } else if (per === 'week') {
-      now = opts.nowWeek || isoWeekUtc();
-      for (const r of dayRows) addCell(r.actionKind, dayToIsoWeek(r.period), r.metric, r.value);
+      now = opts.nowWeek || isoWeek();
+      for (const r of dayRows) addCell(r.actionKind, weekOfDay(r.period), r.metric, r.value);
     } else {
-      const dayMonths = new Set(dayRows.map((r) => r.period.slice(0, 7)));
+      const dayMonths = new Set(dayRows.map((r) => monthOfDay(r.period)));
       for (const r of monthRows) {
         if (!dayMonths.has(r.period)) addCell(r.actionKind, r.period, r.metric, r.value);
       }
-      for (const r of dayRows) addCell(r.actionKind, r.period.slice(0, 7), r.metric, r.value);
+      for (const r of dayRows) addCell(r.actionKind, monthOfDay(r.period), r.metric, r.value);
     }
   } else {
     for (const r of monthRows) addCell(r.actionKind, r.period, r.metric, r.value);
@@ -513,7 +515,7 @@ export function shapeCleanupActions(results, opts = {}) {
 
   const periodSet = new Set();
   for (const km of byKindPeriod.values()) for (const p of km.keys()) periodSet.add(p);
-  const periods = [...periodSet].sort();
+  const periods = [...periodSet].sort(comparePeriods);
   const run = periods.map((p) => p === now);
   const kinds = [...byKindPeriod.entries()].map(([kind, km]) => ({
     kind,
@@ -558,4 +560,3 @@ export function shapeUnreadNotes90d(results) {
   };
 }
 
-export { isoWeekUtc, currentMonthUtc, isoWeekToMonth };

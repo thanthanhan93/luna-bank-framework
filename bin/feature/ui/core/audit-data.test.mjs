@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { extractSeries, computeKpi, judgeMeasure, isoWeekToMonth, parseRowPeriod } from './audit-data.mjs';
+import { extractSeries, computeKpi, judgeMeasure, parseRowPeriod } from './audit-data.mjs';
+import { monthOfWeek } from '../../../entity/period.mjs';
 import {
   aggregateSuffixSeries,
   groupSeriesBySuffix,
@@ -41,8 +42,8 @@ test('extractSeries shapes weekly, daily (stored weekly), and monthly (sum and n
   assert.deepEqual(daily.periods, ['2026-W47', '2026-W48', '2026-W49']);
   assert.equal(daily.storedWeekly, true);
 
-  assert.equal(isoWeekToMonth('2026-W47'), '2026-11');
-  assert.equal(isoWeekToMonth('2026-W49'), '2026-12');
+  assert.equal(monthOfWeek('2026-W47'), '2026-11');
+  assert.equal(monthOfWeek('2026-W49'), '2026-12');
 
   const monthlySum = extractSeries(rows, 'sessions-per-week', { per: 'month', agg: 'sum', nowWeek: '2026-W49', nowMonth: '2026-12' });
   assert.deepEqual(monthlySum.periods, ['2026-11', '2026-12']);

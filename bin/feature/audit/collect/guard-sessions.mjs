@@ -1,5 +1,5 @@
 // Collector for kind `guard-sessions`: one row per ended ISO week and platform with the distinct signal files (sessions) over all guards.
-import { isoWeek } from '../../../entity/audit-history.mjs';
+import { isoWeek } from '../../../entity/period.mjs';
 import { readSignals, signalPlatform } from '../../../entity/guard-signal.mjs';
 
 /**

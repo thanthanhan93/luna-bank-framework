@@ -4,7 +4,8 @@ import {
   CLIS, ROLES, MODELS, ACTC, cliC, roleC, modelC, kpiStrip, panel, lineChart, barChart, segBars, seriesTable, legend, cliLegend, roleLegend, modelLegend, fmtU, F,
 } from "./charts.mjs";
 import { vsPreviousLabel } from "./dashboard-shell.mjs";
-import { DAY_RE, extractSeries, computeKpi } from "./audit-data.mjs";
+import { extractSeries, computeKpi } from "./audit-data.mjs";
+import { periodKind } from "../../../entity/period.mjs";
 import {
   aggregateSuffixSeries, groupSeriesBySuffix, shapeGuardFires, extractBandSeries,
   shapeRuleSkillStock, classifyCli, classifyRole, classifyModel,
@@ -48,7 +49,7 @@ export function extractMeasureSeries(results, def, per) {
       return r == null && k == null ? null : (r ?? 0) + (k ?? 0);
     });
     return {
-      kind: /** @type {'day' | 'week' | 'month'} */ (per === 'month' ? 'month' : s.periods.length && DAY_RE.test(s.periods[0]) ? 'day' : 'week'),
+      kind: /** @type {'day' | 'week' | 'month'} */ (per === 'month' ? 'month' : s.periods.length && periodKind(s.periods[0]) === 'day' ? 'day' : 'week'),
       periods: s.periods,
       run: s.run,
       values,

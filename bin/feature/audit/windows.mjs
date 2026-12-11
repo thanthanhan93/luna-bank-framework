@@ -1,12 +1,7 @@
 // Windows (proposal "Windows"): a window decides the result key. `cut(window, rowsByKind, now)` returns [{period, rowsByKind}] oldest first; compute runs once per entry.
 import { DAY_MS } from '../../infra/config.mjs';
+import { monthOfWeek } from '../../entity/period.mjs';
 
-/** @param {string} week */
-export function weekMonth(week) {
-  const [y, w] = week.split('-W').map(Number);
-  const jan4 = Date.UTC(y, 0, 4), dow = new Date(jan4).getUTCDay() || 7;
-  return new Date(jan4 - (dow - 1) * DAY_MS + ((w - 1) * 7 + 3) * DAY_MS).toISOString().slice(0, 7);
-}
 
 /** @typedef {Record<string, unknown>} AuditRow */
 /** @typedef {Record<string, AuditRow[]>} RowsByKind */
@@ -44,7 +39,7 @@ const rowDay = r => {
 export function cut(window, rowsByKind, now) {
   if (window === 'day') return Object.keys(rowsByKind).length ? groupBy(rowsByKind, rowDay) : [{ period: null, rowsByKind }];
   if (window === 'week') return Object.keys(rowsByKind).length ? groupBy(rowsByKind, r => /** @type {string | null} */ (r.week ?? null)) : [{ period: null, rowsByKind }];
-  if (window === 'month') return Object.keys(rowsByKind).length ? groupBy(rowsByKind, r => (r.week ? weekMonth(/** @type {string} */ (r.week)) : null)) : [{ period: null, rowsByKind }];
+  if (window === 'month') return Object.keys(rowsByKind).length ? groupBy(rowsByKind, r => (r.week ? monthOfWeek(/** @type {string} */ (r.week)) : null)) : [{ period: null, rowsByKind }];
   if (window === 'all') return [{ period: 'all', rowsByKind }];
   const spec = /** @type {{ last?: number, group: string, by: string, of?: string, days?: [number, number] }} */ (window);
   if (spec.last) {

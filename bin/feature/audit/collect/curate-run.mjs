@@ -2,7 +2,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { tryJson } from '../../../infra/util.mjs';
-import { isoWeek } from '../../../entity/audit-history.mjs';
+import { isoWeek } from '../../../entity/period.mjs';
 import { curateDir } from '../../../entity/cache.mjs';
 import { RUN_RE, runFilesOrFlat, runDate } from '../../../entity/run.mjs';
 import { countFindings } from '../../../entity/findings.mjs';
