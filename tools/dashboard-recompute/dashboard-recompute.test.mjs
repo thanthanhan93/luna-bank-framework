@@ -15,7 +15,7 @@ import curateRunCollector from '../../bin/feature/audit/collect/curate-run.mjs';
 import { appendRows } from '../../bin/entity/audit-history.mjs';
 import { curateDir } from '../../bin/entity/cache.mjs';
 
-const BASE = Date.now() - 20 * 864e5;
+const BASE = Math.floor((Date.now() - 20 * 864e5) / 864e5) * 864e5;
 const at = (/** @type {number} */ offsetMs) => new Date(BASE + offsetMs).toISOString();
 const HOUR = 36e5;
 
