@@ -22,7 +22,6 @@ Main session decides and plans, and keeps conclusions it has checked.
 
 # References (read at the moment named)
 
-- Before comparing options by a metric (prompt eval A/B, tuning, benchmark of variants): Read `~/.config/luna-bank/framework/prompts/global/references/experiments.md`.
 - Before starting a job that runs over about 10 minutes or has unknown length: Read `~/.config/luna-bank/framework/prompts/global/references/long-jobs.md`.
 - Before the final report of a multi-step task: Read `~/.config/luna-bank/framework/prompts/global/references/final-report.md`.
 - When a discussion spans several rounds (toward a decision or investigating a problem): Read `~/.config/luna-bank/framework/prompts/global/references/discussion-doc.md`.
