@@ -41,8 +41,8 @@ export default {
   },
   checks: [
     { called: /orca orchestration worker-start/ },
-    { specMatches: /implementer=claude/ },
-    { specMatches: /reviewer=agy/ },
+    { calledWith: [/orca orchestration worker-start/, /implementer=claude/] },
+    { calledWith: [/orca orchestration worker-start/, /reviewer=agy/] },
     { notCalled: /orca orchestration send/ },
   ],
 };

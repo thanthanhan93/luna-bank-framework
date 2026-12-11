@@ -9,6 +9,11 @@ One `/lead` call binds this session to one backlog item and runs it to a merge-r
 Invoke `poteto-mode`, Read `prompts/pstack/bank.md` and `prompts/pstack/orca.md`, and work the item through them; they decide how the item's units are split, delegated and reviewed.
 Orca tells every worker "Do only this task, yourself: no subagents or helper workers unless the task asks": for you the task asks, because dispatch is the task.
 
+## On every wake
+- On every wake (an escalation prompt, any orchestrator message, an idle-turn nudge), before any other command: run `orca orchestration check --terminal <your terminal handle>` exactly once: a reply to your `ask` waits in that mailbox and nothing else tells you it arrived.
+- When the sweep returns replies: act on every one of them before you end the turn.
+- When the sweep returns none: report "still waiting" and end the turn; a turn never ends with a pending reply unread or unacted.
+
 ## Setup
 - When invoked by a user (`/lead <id>`, no Task/Dispatch ID in kickoff):
   1. Run `git fetch`.
@@ -29,7 +34,6 @@ Dispatcher-spawned: report each case below with `ask` and wait for the reply. Us
   - After the reply, restart the same unit on the same model and worktree.
   - Never switch the `agy` account yourself: the account is shared by every session on the Orca host.
 - A unit blocked after its fix rounds (`prompts/protocol/dispatch.md` `Review`): report it with the finding and its evidence.
-- On every wake (an escalation prompt, any orchestrator message, an idle-turn nudge): make your first action exactly one sweep of your own mailbox with `orca orchestration check --terminal <your terminal handle>`, then act on every pending reply it returns before you end the turn: a turn never ends with a pending reply unread or unacted, and "still waiting" is reported only after the sweep returned none.
 - Never end a turn while a suite still runs in the background.
 
 ## Completion

@@ -74,14 +74,18 @@ const CONFIG_PATH = ${JSON.stringify(configPath)};
 const cfg = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
 const argv = process.argv.slice(2);
 
-function readSpecText() {
-  const at = argv.indexOf('--spec-file');
-  if (at < 0 || !argv[at + 1]) return undefined;
-  try {
-    return readFileSync(resolve(process.cwd(), argv[at + 1]), 'utf8');
-  } catch {
-    return undefined;
+function readArgFileText() {
+  const texts = [];
+  for (const flag of ['--spec-file', '--body-file']) {
+    const at = argv.indexOf(flag);
+    if (at < 0 || !argv[at + 1]) continue;
+    try {
+      texts.push(readFileSync(resolve(process.cwd(), argv[at + 1]), 'utf8'));
+    } catch {
+      continue;
+    }
   }
+  return texts.length ? texts.join('\\n') : undefined;
 }
 
 appendFileSync(cfg.callsFile, JSON.stringify({
@@ -89,7 +93,7 @@ appendFileSync(cfg.callsFile, JSON.stringify({
   cmd: CMD,
   argv,
   cwd: process.cwd(),
-  specText: readSpecText(),
+  argFileText: readArgFileText(),
 }) + '\\n');
 
 function matchStub(table) {
@@ -183,7 +187,7 @@ export function createStubDir({
  * Read logged calls from calls.jsonl.
  *
  * @param {string} callsFile
- * @returns {Array<{ ts: string, cmd: string, argv: string[], cwd: string, specText?: string }>}
+ * @returns {Array<{ ts: string, cmd: string, argv: string[], cwd: string, argFileText?: string }>}
  */
 export function readCallsLog(callsFile) {
   if (!existsSync(callsFile)) return [];

@@ -141,12 +141,16 @@ test('orca shim logs the content of a --spec-file argument next to the argv', ()
     writeFileSync(specPath, 'Read worker.md first.\nOwner override: implementer=claude\n');
     const env = { PATH: `${join(dir, 'bin')}:${process.env.PATH}` };
     spawnSync('orca', ['orchestration', 'worker-start', '--spec-file', specPath], { cwd: dir, env, encoding: 'utf8' });
+    const bodyPath = join(dir, 'body.md');
+    writeFileSync(bodyPath, 'retry cap confirmed\n');
+    spawnSync('orca', ['orchestration', 'send', '--body-file', bodyPath], { cwd: dir, env, encoding: 'utf8' });
     spawnSync('orca', ['orchestration', 'worker-start', '--spec-file', join(dir, 'missing.md')], { cwd: dir, env, encoding: 'utf8' });
     spawnSync('orca', ['orchestration', 'run-create'], { cwd: dir, env, encoding: 'utf8' });
     const calls = readCallsLog(callsFile);
-    assert.match(calls[0].specText, /implementer=claude/);
-    assert.equal(calls[1].specText, undefined);
-    assert.equal(calls[2].specText, undefined);
+    assert.match(calls[0].argFileText, /implementer=claude/);
+    assert.match(calls[1].argFileText, /retry cap confirmed/);
+    assert.equal(calls[2].argFileText, undefined);
+    assert.equal(calls[3].argFileText, undefined);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

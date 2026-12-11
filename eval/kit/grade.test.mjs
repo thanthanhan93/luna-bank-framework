@@ -26,18 +26,20 @@ test('calledBefore requires the first call to precede every call of the second p
   assert.equal(checkPredicate({ calledBefore: [/orchestration check/, /orchestration send/] }, { calls: [send] }).pass, false);
 });
 
-test('specMatches reads the --spec-file content the shim logged, not the argv', () => {
+test('calledWith reads the argv and the --spec-file or --body-file content the shim logged', () => {
   const state = {
     calls: [
-      { cmd: 'orca', argv: ['orchestration', 'worker-start', '--spec-file', '/tmp/spec.md'], specText: 'preset override: implementer=claude' },
+      { cmd: 'orca', argv: ['orchestration', 'worker-start', '--spec-file', '/tmp/spec.md'], argFileText: 'preset override: implementer=claude' },
+      { cmd: 'orca', argv: ['orchestration', 'send', '--type', 'worker_done', '--body', 'retry cap confirmed'] },
       { cmd: 'orca', argv: ['orchestration', 'run-create'] },
     ],
   };
 
-  assert.equal(checkPredicate({ specMatches: /implementer=claude/ }, state).pass, true);
-  assert.equal(checkPredicate({ specMatches: /reviewer=agy/ }, state).pass, false);
+  assert.equal(checkPredicate({ calledWith: [/worker-start/, /implementer=claude/] }, state).pass, true);
+  assert.equal(checkPredicate({ calledWith: [/worker-start/, /reviewer=agy/] }, state).pass, false);
+  assert.equal(checkPredicate({ calledWith: [/worker_done/, /retry cap confirmed/] }, state).pass, true);
+  assert.equal(checkPredicate({ calledWith: [/run-create/, /implementer=claude/] }, state).pass, false);
   assert.equal(checkPredicate({ called: /implementer=claude/ }, state).pass, false);
-  assert.equal(checkPredicate({ specMatches: /x/ }, { calls: [{ cmd: 'orca', argv: ['--help'] }] }).pass, false);
 });
 
 test('edited and notEdited match globs relative to repoRoot', () => {
