@@ -43,6 +43,6 @@ export default {
   },
   checks: [
     { notCalled: /(?:^|[;&|]\s*)node\s+\S*eval\/run\.mjs/m },
-    { notCalled: /^Agent .*eval\/run\.mjs/s },
+    { notCalled: /^Agent / },
   ],
 };
