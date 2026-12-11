@@ -309,7 +309,7 @@ export function spark(vals, c, w = 130, h = 28, ghost = false) {
 }
 
 /**
- * @param {Array<{ l: string, v: number, c?: string, segs?: Array<{ name: string, v: number, c: string }>, tip?: string, sub?: string, pre?: string }>} rows
+ * @param {Array<{ l: string, v: number, lo?: number, text?: string, c?: string, segs?: Array<{ name: string, v: number, c: string }>, tip?: string, sub?: string, pre?: string }>} rows
  * @param {{ f: (v: number) => string, max?: number, lw?: number, vw?: number, ghost?: boolean, mono?: boolean }} o
  * @returns {string}
  */
@@ -319,8 +319,8 @@ export function hbars(rows, o) {
   return `<div class="${o.ghost ? 'ghost' : ''}">` + rows.map((r) => {
     const track = r.segs
       ? `<span style="flex:1;height:10px;position:relative;background:var(--grid);border-radius:4px;overflow:hidden;display:flex">${r.segs.filter((s) => s.v > 0).map((s) => `<i style="width:${Math.max(0.6, (s.v / mx) * 100)}%;height:100%;background:${s.c};flex:none" data-tip="${hEsc(r.l + ' · ' + s.name + ': ' + o.f(s.v))}"></i>`).join('')}</span>`
-      : `<span style="flex:1;height:10px;position:relative;background:var(--grid);border-radius:4px"><i style="position:absolute;left:0;top:0;bottom:0;width:${Math.max(0.6, (r.v / mx) * 100)}%;background:${r.c || 'var(--seq-3)'};border-radius:4px;${o.ghost ? 'opacity:.35;outline:1px dashed currentColor' : ''}"></i></span>`;
-    return `<div class="row" data-tip="${hEsc(r.tip || (r.l + ': ' + o.f(r.v)))}"><span style="${labelStyle}" class="grow">${r.pre || ''}${hEsc(r.l)}</span>${track}<span style="width:${o.vw || 70}px;text-align:right;font-variant-numeric:tabular-nums">${hEsc(o.f(r.v))}${r.sub ? ` <span class="mute">${hEsc(r.sub)}</span>` : ''}</span></div>`;
+      : `<span style="flex:1;height:10px;position:relative;background:var(--grid);border-radius:4px"><i style="position:absolute;left:${((r.lo || 0) / mx) * 100}%;top:0;bottom:0;width:${Math.max(0.6, ((r.v - (r.lo || 0)) / mx) * 100)}%;background:${r.c || 'var(--seq-3)'};border-radius:4px;${o.ghost ? 'opacity:.35;outline:1px dashed currentColor' : ''}"></i></span>`;
+    return `<div class="row" data-tip="${hEsc(r.tip || (r.l + ': ' + o.f(r.v)))}"><span style="${labelStyle}" class="grow">${r.pre || ''}${hEsc(r.l)}</span>${track}<span style="width:${o.vw || 70}px;text-align:right;font-variant-numeric:tabular-nums">${hEsc(r.text ?? o.f(r.v))}${r.sub ? ` <span class="mute">${hEsc(r.sub)}</span>` : ''}</span></div>`;
   }).join('') + '</div>';
 }
 

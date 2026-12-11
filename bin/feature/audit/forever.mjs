@@ -9,7 +9,7 @@ import { dirs, load, mds } from '../../infra/fs.mjs';
 import { parseJsonLines } from '../../infra/util.mjs';
 import { statStamp } from '../../infra/stamp.mjs';
 import { auditDir, initCacheDir } from '../../entity/cache.mjs';
-import { bdir, doneBranch, listDoneIn } from '../../entity/backlog.mjs';
+import { bdir, doneBranch, donePr, listDoneIn, readProjectItems } from '../../entity/backlog.mjs';
 import { knowledgeFiles, notesRoot } from '../../entity/note.mjs';
 import { WORK_DIR, AUDIT_DIR, layerDirs } from '../../entity/layers.mjs';
 import { judgeDir, readHistoryCached, clearHistoryCache } from '../../entity/audit-history.mjs';
@@ -227,6 +227,20 @@ function backlogClaims({ bank }) {
   return { claims, branches };
 }
 
+/** @param {{ bank: string }} opts Kind and merged PR number of every backlog item, by project and item id. */
+function backlogItems({ bank }) {
+  /** @type {Record<string, Record<string, { kind: string, pr: number | null }>>} */
+  const out = {};
+  for (const proj of projectList(bank)) {
+    const prs = new Map(listDoneIn(bank, proj).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)).map(d => [d.id, donePr(d.text)]));
+    /** @type {Record<string, { kind: string, pr: number | null }>} */
+    const facts = {};
+    for (const it of readProjectItems(proj, bank)) facts[it.id] = { kind: it.kind, pr: prs.get(it.id) ?? null };
+    if (Object.keys(facts).length) out[proj] = facts;
+  }
+  return out;
+}
+
 const bankTreeCached = memo('bank-tree', bankTree, ({ bank }) => ({
   key: bank,
   stamp: `${head(bank)}\0${statStamp([...layerDirs(), WORK_DIR].map(d => join(bank, d)))}`,
@@ -247,4 +261,5 @@ export const FOREVER = {
   'action-ledger': actionLedger,
   'session-roles': sessionRoles,
   'backlog-claims': backlogClaims,
+  'backlog-items': backlogItems,
 };

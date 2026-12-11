@@ -7,7 +7,7 @@
  *   title: string,
  *   help: string,
  *   span: number,
- *   form: 'line' | 'bar' | 'stacked-bar' | 'band-minis' | 'band' | 'guards-stacked' | 'custom',
+ *   form: 'line' | 'bar' | 'stacked-bar' | 'band-minis' | 'band' | 'guards-stacked' | 'item-bars' | 'kind-bands' | 'custom',
  *   measureId: string,
  *   extraMeasureId?: string,
  *   series?: ReadonlyArray<{ suffix?: string, label: string, color?: string }>,

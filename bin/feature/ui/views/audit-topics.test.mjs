@@ -21,6 +21,14 @@ test('audit/workers, audit/cost, audit/rules, and audit/reliability screens rend
     { id: 'session-cost-usd-per-week.claude-code', period: '2026-W47', value: 20, n: 10, unit: 'usd' },
     { id: 'session-cost-usd-per-week.claude-code', period: '2026-W48', value: 18, n: 14, unit: 'usd' },
     { id: 'cost-per-merged-pr', period: '2026-W48', value: 4.5, n: 4, unit: 'usd' },
+    { id: 'useful-vs-waste-per-week.merged', period: '2026-W48', value: 12, n: 5, unit: 'usd' },
+    { id: 'useful-vs-waste-per-week.abandoned', period: '2026-W48', value: 4, n: 2, unit: 'usd' },
+    { id: 'useful-vs-waste-per-week.waste-share', period: '2026-W47', value: 0.25, n: 4, num: 1, den: 4, unit: 'share' },
+    { id: 'useful-vs-waste-per-week.waste-share', period: '2026-W48', value: 0.25, n: 4, num: 4, den: 16, unit: 'share' },
+    { id: 'cost-per-item.item.feat.demo-item', period: '2026-W48', value: 8, n: 2, unit: 'usd' },
+    { id: 'cost-per-item.merged.demo-item', period: '2026-W48', value: 1, n: 1, unit: 'prs' },
+    { id: 'cost-per-item.kind.feat.p50', period: '2026-W48', value: 3, n: 2, unit: 'usd' },
+    { id: 'cost-per-item.kind.feat.p95', period: '2026-W48', value: 8, n: 2, unit: 'usd' },
     { id: 'cost-by-cli.claude-code', period: '2026-W48', value: 18, n: 14, unit: 'usd' },
     { id: 'cost-by-model.claude/claude-opus-5-5', period: '2026-W48', value: 12, n: 8, unit: 'usd' },
     { id: 'cost-by-model.custom/my-model', period: '2026-W48', value: 6, n: 6, unit: 'usd' },
@@ -60,6 +68,8 @@ test('audit/workers, audit/cost, audit/rules, and audit/reliability screens rend
     assert.match(cOut.html, /p-a-cost/);
     assert.match(cOut.html, /p-a-bymodel/);
     assert.match(cOut.html, /Orchestrate USD \/ run/);
+    assert.match(cOut.html, /Waste share/);
+    for (const id of ['a-waste', 'a-items', 'a-kind']) assert.match(cOut.html, new RegExp(`p-${id}`));
     assert.match(cOut.html, /\$1\.85/);
     assert.doesNotMatch(cOut.html, /data-cu="tok"/);
 
