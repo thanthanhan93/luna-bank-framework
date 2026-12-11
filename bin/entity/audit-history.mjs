@@ -173,7 +173,7 @@ export function replaceRows(bank, drop, add, now = new Date(), ops = {}) {
   for (const l of existsSync(file) ? readFileSync(file, 'utf8').split('\n') : []) {
     if (!l.trim()) continue;
     let o = null;
-    try { o = JSON.parse(l); } catch {}
+    try { o = JSON.parse(l); } catch (e) { console.error(`bank: ${file}: malformed line kept: ${/** @type {Error} */ (e).message}`); }
     const id = o && typeof o === 'object' ? `${o.kind}\n${o.key}` : '';
     if (id && drop.has(id)) { dropped++; continue; }
     if (id) seen.add(id);

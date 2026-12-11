@@ -8,7 +8,6 @@ import { isBg } from '../../infra/util.mjs';
 import { takeLock, lockToken, releaseLock } from '../../infra/lock.mjs';
 import { appendRows, readHistory, lastSnapshotAt, migrateAudit, migrateRoleInvariantKeys, HISTORY_REL } from '../../entity/audit-history.mjs';
 import { auditDir, initCacheDir } from '../../entity/cache.mjs';
-import { migrateGrain } from './grain-migrate.mjs';
 import { resolveSessionRole } from '../../entity/role-map.mjs';
 
 const isDue = (/** @type {string} */ bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_hours') * HOUR_MS; };
@@ -41,6 +40,7 @@ export async function snapshot(bank = BANK, now = Date.now()) {
     migrateAudit(bank);
     removeMeasureRows(bank);
     migrateRoleInvariantKeys(bank);
+    const { migrateGrain } = await import('./grain-migrate.mjs');
     const grain = await migrateGrain({ bank, now, history: readHistory(bank) });
     const history = readHistory(bank);
     const { collectRows } = await import('./collect-run.mjs');
