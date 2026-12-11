@@ -1,4 +1,4 @@
-// `bank audit snapshot [--due] [--bg]` (audit history snapshot, cadence `audit.snapshot_days` default daily; `--due --bg` is the SessionStart trigger, exit 0, detached), `bank audit report` (measures computed on read). Hot: the feature modules import entity/infra only; report loads lazily.
+// `bank audit snapshot [--due] [--bg]` (audit history snapshot, cadence `audit.snapshot_hours` default 16h; `--due --bg` is the SessionStart trigger, exit 0, detached), `bank audit report` (measures computed on read). Hot: the feature modules import entity/infra only; report loads lazily.
 export default {
   needsBank: false,
   stdin: false,

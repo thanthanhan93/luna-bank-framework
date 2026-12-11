@@ -15,7 +15,7 @@ const FLOAT_SUFFIX = /_(fraction|similarity)$/;
 test('defaults.json: numeric keys are positive numbers with a unit suffix, string keys are strings', () => {
   for (const [key, v] of flat()) {
     if (typeof v.default === 'number') {
-      assert.ok(/_(ms|days|weeks|tokens|turns|sessions|cents|bytes|chars|files|lines|count|percent|port|fraction|similarity)$/.test(key), `${key} must end with a unit suffix`);
+      assert.ok(/_(ms|hours|days|weeks|tokens|turns|sessions|cents|bytes|chars|files|lines|count|percent|port|fraction|similarity)$/.test(key), `${key} must end with a unit suffix`);
       if (FLOAT_SUFFIX.test(key)) {
         assert.ok(Number.isFinite(v.default) && v.default > 0, `${key} default must be a positive finite number`);
       } else {

@@ -85,15 +85,19 @@ test('audit snapshot: guard counts cover ended weeks only', () => {
   assert.equal(g[0].results.changed, 1);
 });
 
-test('audit snapshot --due: skips when the last snapshot is fresh, runs when it is older than audit.snapshot_days', () => {
+test('audit snapshot --due: skips when the last snapshot is fresh, runs when it is older than audit.snapshot_hours', () => {
   const b = mkBank();
   appendRows(b, [{ kind: 'snapshot', week: '2026-W01' }], new Date());
   const r = snap(b, '--due');
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /not due/);
   assert.equal(readHistory(b).length, 1);
+  const fresh = mkBank();
+  appendRows(fresh, [{ kind: 'snapshot', week: '2026-W01' }], new Date(Date.now() - 15 * 36e5));
+  assert.match(snap(fresh, '--due').stdout, /not due/);
+  assert.equal(readHistory(fresh).length, 1);
   const b2 = mkBank();
-  appendRows(b2, [{ kind: 'snapshot', week: '2026-W01' }], new Date(Date.now() - 8 * 864e5));
+  appendRows(b2, [{ kind: 'snapshot', week: '2026-W01' }], new Date(Date.now() - 17 * 36e5));
   assert.equal(snap(b2, '--due').status, 0);
   assert.equal(rows(b2, 'snapshot').length, 2);
 });
@@ -440,7 +444,7 @@ test('audit snapshot: BANK_BG=1 exits 0 without writing audit/history.jsonl; wit
   assert.equal(existsSync(join(b, HISTORY_REL)), true);
 });
 
-test('audit snapshot --due --bg: audit.bg_snapshot defaults on (daily); off starts no snapshot while foreground still runs', async () => {
+test('audit snapshot --due --bg: audit.bg_snapshot defaults on (16h freshness); off starts no snapshot while foreground still runs', async () => {
   const { auditMain, snapshot } = await import('./audit-snapshot.mjs');
   const b = mkBank();
   put(b, join(runDir(), 'committed.txt'), 'abc\n');

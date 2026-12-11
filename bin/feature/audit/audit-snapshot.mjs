@@ -1,16 +1,16 @@
-// `bank audit snapshot [--due] [--bg]`: snapshot of per-machine data into the audit history file, cadence `audit.snapshot_days` (default daily; audit spec R6). Row shapes: bin/entity/audit-history.mjs.
+// `bank audit snapshot [--due] [--bg]`: snapshot of per-machine data into the audit history file, cadence `audit.snapshot_hours` (default 16h; audit spec R6). Row shapes: bin/entity/audit-history.mjs.
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
-import { cfg, DAY_MS } from '../../infra/config.mjs';
+import { cfg, HOUR_MS } from '../../infra/config.mjs';
 import { isBg } from '../../infra/util.mjs';
 import { takeLock, lockToken, releaseLock } from '../../infra/lock.mjs';
 import { appendRows, readHistory, lastSnapshotAt, migrateAudit, migrateRoleInvariantKeys, HISTORY_REL } from '../../entity/audit-history.mjs';
 import { auditDir, initCacheDir } from '../../entity/cache.mjs';
 import { resolveSessionRole } from '../../entity/role-map.mjs';
 
-const isDue = (/** @type {string} */ bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
+const isDue = (/** @type {string} */ bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_hours') * HOUR_MS; };
 
 export function removeMeasureRows(/** @type {string} */ bank) {
   const file = join(bank, HISTORY_REL);

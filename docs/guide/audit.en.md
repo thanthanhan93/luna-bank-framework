@@ -66,7 +66,7 @@ flowchart TD
 ```
 
 - **Automatically in the background.** At session start, the system checks whether a snapshot is due (`--due --bg`) and may collect in the background without blocking the session.
-- **On a cycle.** Seven days by default, configured via `BANK_AUDIT_SNAPSHOT_DAYS`.
+- **On a cycle.** 16 hours by default, configured via `BANK_AUDIT_SNAPSHOT_HOURS`.
 - **Manually in the foreground.** `bank audit snapshot` runs directly so you see results, warnings, or errors.
 
 ??? info "Failure branches and status details for snapshots"
