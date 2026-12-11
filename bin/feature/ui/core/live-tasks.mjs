@@ -254,11 +254,13 @@ function shapeItem(f, events, now) {
 }
 
 /**
+ * An item with no recorded lead sessions yields one `role: 'item'` row aged by its file's last change, unless `workersOnly` is set.
  * @param {UiFile[]} files
  * @param {number} [now]
+ * @param {{ workersOnly?: boolean }} [opts]
  * @returns {Array<{ id: string, item: string, role: string, cli: string, idleMin: number, liveness: string }>}
  */
-export function buildIdleWorkers(files, now = Date.now()) {
+export function buildIdleWorkers(files, now = Date.now(), { workersOnly = false } = {}) {
   /** @type {Array<{ id: string, item: string, role: string, cli: string, idleMin: number, liveness: string }>} */
   const idleWorkers = [];
   for (const f of files) {
@@ -275,7 +277,7 @@ export function buildIdleWorkers(files, now = Date.now()) {
           liveness: String(l.liveness || 'idle'),
         });
       }
-    } else if (typeof f.idle === 'number') {
+    } else if (!workersOnly && typeof f.idle === 'number') {
       idleWorkers.push({ id: key, item: key, role: 'item', cli: '?', idleMin: f.idle * MIN_PER_DAY, liveness: 'idle' });
     }
   }

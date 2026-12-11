@@ -21,6 +21,7 @@ test('readLiveWorkers collects dispatches, pairs unit:done by dispatch_id, attac
       { t: '2026-12-08T10:15:00.000Z', cli: 'claude', role: 'implementer', item: 'lbf-10', action: 'unit:done', detail: 'ok', meta: { dispatch_id: 'd-done', child_session: 'sid-child-1' } },
       { t: '2026-12-08T11:00:00.000Z', cli: 'agy', role: 'implementer', item: 'lbf-11', action: 'dispatch', detail: 'start agy', meta: { via: 'orca', dispatch_id: 'd-silent', target_cli: 'agy' } },
       { t: '2026-12-08T11:05:00.000Z', cli: 'agy', role: 'implementer', item: 'lbf-11', action: 'commit', detail: 'wip commit' },
+      { t: '2026-12-08T11:50:00.000Z', cli: 'claude', role: 'reviewer', item: 'lbf-12', action: 'dispatch', detail: 'start sub', meta: { via: 'subagent', child_session: 'sid-sub-1', dispatch_id: null } },
     ];
     writeFileSync(join(pDir, 'ledger', '2026-12.jsonl'), ledgerRows.map((r) => JSON.stringify(r)).join('\n') + '\n');
 
@@ -30,11 +31,12 @@ test('readLiveWorkers collects dispatches, pairs unit:done by dispatch_id, attac
       JSON.stringify({ type: 'assistant', sessionId: 'sid-child-1', timestamp: '2026-12-08T10:10:00.000Z', message: { id: 'm1', usage: { input_tokens: 1000, cache_read_input_tokens: 140000, cache_creation_input_tokens: 1000 } } }),
       JSON.stringify({ type: 'system', subtype: 'compact_boundary', sessionId: 'sid-child-1', timestamp: '2026-12-08T10:12:00.000Z' }),
     ].join('\n') + '\n');
+    writeFileSync(join(claudeRoot, 'proj', 'sid-sub-1.jsonl'), JSON.stringify({ type: 'assistant', sessionId: 'sid-sub-1', timestamp: '2026-12-08T11:55:00.000Z', message: { id: 'm2', usage: { input_tokens: 500, cache_read_input_tokens: 60000, cache_creation_input_tokens: 500 } } }) + '\n');
 
     const out = readLiveWorkers({ bank, win: 'today', now, claudeRoot, opencodeDb: join(bank, 'missing.db'), agyDir: join(bank, 'missing-agy') });
     assert.equal(out.win, 'today');
     assert.ok(out.idleMs > 0);
-    assert.equal(out.dispatches.length, 2);
+    assert.equal(out.dispatches.length, 3);
     const doneD = out.dispatches.find((d) => d.dispatchId === 'd-done');
     const silentD = out.dispatches.find((d) => d.dispatchId === 'd-silent');
     assert.equal(doneD?.doneAt, '2026-12-08T10:15:00.000Z');
@@ -43,12 +45,18 @@ test('readLiveWorkers collects dispatches, pairs unit:done by dispatch_id, attac
     assert.equal(silentD?.doneAt, null);
     assert.equal(silentD?.orcaState, 'stopped');
     assert.equal(silentD?.childSession, '');
+    const subD = out.dispatches.find((d) => d.dispatchId === '');
+    assert.equal(subD?.doneAt, null);
+    assert.equal(subD?.childSession, 'sid-sub-1', 'a running subagent dispatch carries its child session from the dispatch row');
     assert.match(silentD?.lastSign || '', /commit: wip commit/);
-    assert.deepEqual(out.contextFill, [{ session: 'sid-child-1', cli: 'claude', tokens: 142000, compactions: 1 }]);
+    assert.deepEqual([...out.contextFill].sort((a, b) => a.session.localeCompare(b.session)), [
+      { session: 'sid-child-1', cli: 'claude', tokens: 142000, compactions: 1 },
+      { session: 'sid-sub-1', cli: 'claude', tokens: 61000, compactions: 0 },
+    ]);
 
     const skipped = readLiveWorkers({ bank, win: 'today', now, contextFill: false, claudeRoot, opencodeDb: join(bank, 'missing.db'), agyDir: join(bank, 'missing-agy') });
     assert.deepEqual(skipped.contextFill, []);
-    assert.equal(skipped.dispatches.length, 2);
+    assert.equal(skipped.dispatches.length, 3);
   } finally {
     rmSync(bank, { recursive: true, force: true });
   }
