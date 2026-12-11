@@ -9,6 +9,7 @@ export const COLLECTORS = [
   { name: 'guard-sessions', load: () => import('./collect/guard-sessions.mjs') },
   { name: 'context-size', load: () => import('./collect/context-size.mjs') },
   { name: 'session-cost', load: () => import('./collect/session-cost.mjs') },
+  { name: 'context-turns', load: () => import('./collect/context-turns.mjs') },
   { name: 'skill-use', load: () => import('./collect/skill-use.mjs') },
   { name: 'bank-use', load: () => import('./collect/bank-use.mjs') },
   { name: 'orca-run', load: () => import('./collect/orca-run.mjs') },

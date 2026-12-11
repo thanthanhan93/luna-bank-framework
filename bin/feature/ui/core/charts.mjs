@@ -19,6 +19,8 @@ import { esc } from './api.mjs';
  *   noEnd?: boolean,
  *   cap?: number,
  *   ref?: { v: number, l: string },
+ *   yMax?: number,
+ *   marks?: Array<{ i: number, tip: string }>,
  *   stacked?: boolean,
  *   bw?: number,
  *   noX?: boolean,
@@ -340,7 +342,7 @@ export function lineChart(w, o) {
   const ih = h - T - B;
   const n = o.x.length;
   const all = o.series.flatMap((s) => (s.v || []).concat(s.hi || []).filter((v) => v != null));
-  let mx = niceMax(Math.max(o.ref ? o.ref.v * 1.1 : 0, .../** @type {number[]} */ (all), 1e-9) * 1.08);
+  let mx = niceMax(Math.max(o.ref ? o.ref.v * 1.1 : 0, o.yMax ?? 0, .../** @type {number[]} */ (all), 1e-9) * 1.08);
   if (o.cap && mx > o.cap) mx = o.cap;
   /** @param {number} i */
   const X = (i) => L + (n <= 1 ? iw / 2 : (i * iw) / (n - 1));
@@ -405,6 +407,13 @@ export function lineChart(w, o) {
       s += `<circle class="hit" cx="${X(i)}" cy="${Y(v)}" r="10" data-tip="${hEsc(tip)}"/><circle class="dot" cx="${X(i)}" cy="${Y(v)}" r="${i === li ? 4.5 : 3.5}" fill="${run ? 'var(--panel)' : se.c}" stroke="${run ? se.c : 'var(--panel)'}" stroke-width="${run ? 1.5 : 2}"/>`;
     });
     if (li >= 0) ends.push({ y: Y(/** @type {number} */ (se.v[li])), x: X(li), name: se.name, val: o.f(/** @type {number} */ (se.v[li])) });
+  }
+  for (const m of o.marks || []) {
+    const v = o.series[0]?.v[m.i];
+    if (v == null) continue;
+    const x = X(m.i);
+    const y = Y(v);
+    s += `<path class="cmark" d="M${x.toFixed(1)},${(y - 8).toFixed(1)}l6,8l-6,8l-6,-8Z" fill="var(--c4)" stroke="var(--panel)" stroke-width="2"/><circle class="hit" cx="${x}" cy="${y}" r="10" data-tip="${hEsc(m.tip)}"/>`;
   }
   if (multi && nameW) {
     ends.sort((a, b) => a.y - b.y);

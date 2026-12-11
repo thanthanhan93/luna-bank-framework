@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { tmp } from '../testkit.mjs';
-import { lastStepContext, sessionUsage } from './agy-usage.mjs';
+import { lastStepContext, sessionUsage, stepContextSeries } from './agy-usage.mjs';
 
 function stageAgy({ rows, transcripts, keepOpen = false }) {
   const dir = tmp();
@@ -227,6 +227,16 @@ test('agy-usage: lastStepContext rereads a transcript only after it changes', ()
 
   appendFileSync(file, JSON.stringify(step('2026-11-10T10:01:00Z', { input_tokens: 7, cache_read_tokens: 3 })) + '\n');
   assert.equal(lastStepContext(['ls1'], dir).get('ls1'), 10);
+});
+
+test('agy-usage: stepContextSeries lists the context of every step with tokens, in order', () => {
+  const dir = /** @type {string} */ (stageAgy({ rows: [{ id: 'sc1' }], transcripts: { sc1: [
+    step('2026-11-10T10:00:00Z', { input_tokens: 100, cache_read_tokens: 50 }),
+    step('2026-11-10T10:01:00Z', { input_tokens: 0, cache_read_tokens: 0, output_tokens: 5 }),
+    step('2026-11-10T10:02:00Z', { input_tokens: 20, cache_read_tokens: 400 }),
+  ] } }));
+  assert.deepEqual(stepContextSeries(['sc1', 'missing', '../bad'], dir), new Map([['sc1', [150, 420]]]));
+  assert.equal(lastStepContext(['sc1'], dir).get('sc1'), 420);
 });
 
 test('agy-usage: sessionUsage rereads the summaries database after it changes', async () => {

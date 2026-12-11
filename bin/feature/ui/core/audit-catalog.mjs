@@ -404,7 +404,7 @@ export function renderCatalogTopic(topic, results, state, drawQueue, opts = {}) 
   const kpis = kpiDefs.length
     ? kpiStrip(kpiDefs.map((d) => buildKpiItem(results, d, state.per)), vsPreviousLabel(state))
     : '';
-  const panels = AUDIT_PANELS.filter((p) => p.topic === topic)
+  const panels = AUDIT_PANELS.filter((p) => p.topic === topic && p.form !== 'custom')
     .map((p) => renderCatalogPanel(results, p, state, drawQueue))
     .join('');
   return {

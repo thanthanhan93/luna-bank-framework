@@ -231,3 +231,62 @@ test('audit/bank and audit/curate render all topic panels, restored curate-cache
     resetAuditCurateData();
   }
 });
+
+test('audit/cost Context size per turn: dashed with its collector tag until rows exist, then the 3 costliest sessions of the latest period, one chart each with a diamond per compaction', () => {
+  /** @param {string} platform @param {string} session @param {string} day @param {number | null} cost @param {number[]} samples @param {number[]} compactions */
+  const res = (platform, session, day, cost, samples, compactions) => ({
+    id: `context-per-turn.${platform}.${session}`, period: day, value: Math.max(...samples), n: samples.length, unit: 'tok', samples, covers: { platform, session, cost, compactions },
+  });
+  const results = withKinds([
+    res('claude-code', 's1', '2026-11-24', 3, [10000, 60000, 90000, 30000, 50000], [3]),
+    res('claude-code', 's4', '2026-11-26', 2, [20000, 25000], []),
+    res('opencode', 's2', '2026-11-26', 9, [5000, 5000, 80000, 6000], [3, 3]),
+    res('agy', 's3', '2026-11-26', 1, [1000, 2000], []),
+    res('claude-code', 's5', '2026-11-19', 100, [200000, 210000], [1]),
+  ]);
+  /** @param {'day' | 'week' | 'month'} per @param {any[]} rows */
+  const render = (per, rows) => {
+    setAuditMeasuresData({ results: rows, prs: [] });
+    const state = createShellState();
+    state.lens = 'audit';
+    state.topic = 'cost';
+    state.per = per;
+    const queue = /** @type {any[]} */ ([]);
+    const out = getScreen('audit', 'cost')?.({ state, drawQueue: queue });
+    assert.ok(out);
+    return { html: out.html, queue: queue.filter((d) => String(d.id).startsWith('a-ctx-')) };
+  };
+  try {
+    const empty = render('week', []);
+    assert.match(empty.html, /class="pn s12 ghosted" id="p-a-ctx"/);
+    assert.match(empty.html, /needs collector LBF-233/);
+    assert.equal(empty.queue.length, 0);
+
+    const week = render('week', results);
+    assert.doesNotMatch(week.html, /needs collector LBF-233/);
+    assert.match(week.html, /2026-W48 · ranked by session cost/);
+    assert.deepEqual(week.queue.map((d) => d.id), ['a-ctx-0', 'a-ctx-1', 'a-ctx-2']);
+    assert.ok([0, 1, 2].every((i) => week.html.includes(`data-v="a-ctx-${i}"`)));
+    const cards = week.html.split('class="ctxm"').slice(1).map((c) => c.split('<div data-v=')[0]);
+    assert.equal(cards.length, 3);
+    assert.match(cards[0], /s2.*opencode · 4 calls · peak 80k · 1 compaction</, 'costliest first; a compaction index listed twice counts once');
+    assert.match(cards[1], /s1.*claude-code · 5 calls · peak 90k · 1 compaction</);
+    assert.match(cards[2], /s4.*2 calls · peak 25k · 0 compactions</, 's3 (cost 1) is the fourth and is not shown');
+    const svgs = week.queue.map((d) => d.draw(420));
+    assert.deepEqual(svgs.map((s) => s.match(/class="cmark"/g)?.length ?? 0), [1, 1, 0]);
+    assert.ok(svgs.every((s) => /<text class="tick"[^>]*>100k</.test(s)), 'the three charts share one scale');
+    assert.match(svgs[0], /data-tip="Compaction before call 4"/);
+    assert.match(week.html, /<th>call<\/th><th>opencode s2<\/th><th>claude-code s1<\/th><th>claude-code s4<\/th>/);
+    assert.match(week.html, /<td>6,000 ◆<\/td><td>30,000 ◆<\/td>/);
+
+    assert.match(render('day', results).html, /2026-11-26 · ranked/);
+    const month = render('month', results);
+    assert.match(month.html, /2026-11 · ranked/);
+    assert.match(month.html, /<code[^>]*>s5<\/code>/, 'a month ranks its weeks again, so the costliest session of an earlier week comes first');
+
+    const agy = render('day', withKinds([res('agy', 'agy-1', '2026-11-26', 1, [1000, 2000], [])]));
+    assert.match(agy.html, /agy · 2 calls · peak 2k · no compaction record/);
+  } finally {
+    resetAuditMeasuresData();
+  }
+});

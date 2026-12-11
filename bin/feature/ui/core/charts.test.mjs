@@ -61,6 +61,18 @@ test('lineChart renders dots, hover hits, last-point label, p50-p95 band, and ru
   assert.match(svg, /5\.1s/);
 });
 
+test('lineChart draws a diamond with a tip at each mark and keeps a shared yMax across charts', () => {
+  const opts = { x: ['c1', 'c2', 'c3', 'c4'], f: F.tok, series: [{ name: 'Context', c: 'var(--c1)', v: [10000, 90000, 20000, 30000] }] };
+  const marked = lineChart(420, { ...opts, marks: [{ i: 2, tip: 'Compaction before call 3' }, { i: 9, tip: 'out of range' }] });
+  assert.equal(marked.match(/class="cmark"/g)?.length, 1, 'a mark past the last point is skipped');
+  assert.match(marked, /data-tip="Compaction before call 3"/);
+  assert.doesNotMatch(lineChart(420, opts), /cmark/);
+  const small = { ...opts, series: [{ name: 'Context', c: 'var(--c1)', v: [1000, 2000, 3000, 4000] }] };
+  const axis = (/** @type {string} */ svg) => [...svg.matchAll(/<text class="tick" x="[^"]+" y="[^"]+" text-anchor="end">([^<]+)</g)].map((m) => m[1]);
+  assert.notDeepEqual(axis(lineChart(420, small)), axis(lineChart(420, opts)));
+  assert.deepEqual(axis(lineChart(420, { ...small, yMax: 90000 })), axis(lineChart(420, opts)));
+});
+
 test('barChart and segBars render columns, stacked segments, running hollow style, and hover tips', () => {
   const stacked = barChart(420, {
     x: ['W48', 'W49', 'W50'],
