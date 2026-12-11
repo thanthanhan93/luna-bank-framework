@@ -5,23 +5,18 @@ Read before the final report of a multi-step task.
 ## When
 
 - Give the final report only when no task is open and no subagent runs.
-- Move deferred work to TODOs, or to a backlog item when the project has a bank backlog.
+- Move deferred work to Open items, or to a backlog item when the project has a bank backlog.
 
-## Summary (one screen)
+## Content
 
-- Action items first: what the owner must decide or do, each with a one-line summary.
-- Each running job, with its ETA (estimated time of arrival) or "unknown".
-- One line per change and per decision made without asking, with its reason and how to undo it.
-- Check each file change against the diff before you list it.
+- Open with what was done and what the owner must decide or do.
+- Name each running job with its ETA (estimated time of arrival) or "unknown".
+- Name each decision made without asking, with how to undo it.
+- Check each file change against the diff before you mention it.
 
-## Sections (compact)
+Add these only when they hold something worth reading:
+- **Least confident:** what you glossed over, assumed, sampled or timed without measuring; when the check is cheap, run it instead.
+- **Biggest missing:** what the owner has not asked but will bite later; fix it when inside the request scope.
+- **Open items:** what this session leaves, with enough context to resume cold.
 
-- **Final plan:** the plan, and what was done for each item.
-- **Session errors:** each error, how you handled it, and how to avoid it next time.
-- **Files touched:** each file or folder this session changed, with its operation (created, edited, deleted, moved).
-- **Least confident:** what you are least sure of: what you glossed over, assumed without asking, sampled instead of checking in full, or timed without measuring.
-  When the check is cheap, run it first and drop the item.
-- **Biggest missing:** the biggest thing the owner has not thought to ask.
-  Typical case: the owner asked for X, but Y will bite later (a maintenance liability, an operational consequence, a cost worth a process change).
-  Fix each gap inside the request scope; report the rest.
-- **TODOs:** every open item this session leaves (deferred task, follow-up, pending owner decision, routine next step), each with enough context to resume cold, or "none".
+Files touched, the plan and handled errors go on request.
