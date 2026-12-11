@@ -150,7 +150,7 @@ Trigger/Input: end of the run, a pause, or a pickup.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| run end | normal | session log written or updated before the final reply, PR or not | none | prompt: `prompts/protocol/protocol.md` § Log |
+| run end | normal | session log written or updated when the work is reported done, PR or not | none | prompt: `prompts/protocol/protocol.md` § Log |
 | pause | normal | `Handoff:` section written per `prompts/protocol/log.md`; backlog items not edited | none | prompt: `prompts/pstack/bank.md` § Bank bridge; `prompts/protocol/log.md` § Handoff; `prompts/protocol/kanban.md` § Steps (Start) |
 | pickup | normal | previous `Handoff:` (`bank recent`) and claimed item (`bank backlog show`) read first | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
 | dispatcher | all items settle | dispatcher writes its own session log and hands merge-ready PRs to the owner | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |

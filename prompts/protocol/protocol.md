@@ -73,7 +73,7 @@
 `log/`:
 - Read: asked what was done today / last time / earlier, about activity or task state, or given work that continues earlier work: run `node "${BANK_BIN}" recent` first (`--days N` for older; asked what changed in a file or why it is the way it is: `recent --file <path>` before `git log`; `search` covers knowledge notes and bank docs only). Chain: recent → log → transcript → knowledge.
 - Write (first Read `${BANK_REF}/log.md`):
-  - When a piece of work is finished (PR opened, PR merged, user approves), right after the user corrects a fact or settles a decision, after a bank-state change (backlog add/drop/done, any write, edit or delete under `knowledge/` or `rules/`), at handoff (write `Handoff:` per `log.md`), and before the final reply of a task that changed project files, whether or not a PR opened (needs no go-ahead). Later: update that log, never a second one.
+  - When a piece of work is finished (PR opened, PR merged, user approves, or you report a change to project files as done without a PR), right after the user corrects a fact or settles a decision, after a bank-state change (backlog add/drop/done, any write, edit or delete under `knowledge/` or `rules/`), and at handoff (write `Handoff:` per `log.md`). Later: update that log, never a second one.
   - Close: the session's log file is closed with `node "${BANK_BIN}" log-close <logfile>` only when the user says close, finish or end session ("đóng", "kết thúc", "end session"); never on a merge or `backlog done` alone, since a session can merge several PRs.
 - Change: never delete or move a log or stub, even on user order; say log curation handles logs.
 - Curation: an agent starts log curation only on the user's request; never offer to run it.
