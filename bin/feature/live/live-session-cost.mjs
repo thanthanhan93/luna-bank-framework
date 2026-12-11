@@ -1,5 +1,5 @@
 // Live per-session token and USD cost reader across claude, opencode and agy. Used by: bin/feature/live/serve.mjs, bin/feature/live/live-session-cost.test.mjs.
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { cfg, DAY_MS } from '../../infra/config.mjs';
 import { isDir, underTmp } from '../../infra/fs.mjs';
@@ -269,7 +269,7 @@ function resolveItemUncached(cwd, bank) {
  * }}
  */
 export function createLiveCostReader() {
-  /** @type {Map<string, FileCallCache>} */
+  /** @type {Map<string, import('../../source/claude-calls.mjs').FileCallCache>} */
   const claudeFileCache = new Map();
   /** @type {Map<string, { updatedMs: number, row: Omit<LiveSessionCostRow, 'running' | 'role' | 'item'> }>} */
   const sessionRowCache = new Map();
