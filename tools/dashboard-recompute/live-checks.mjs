@@ -17,7 +17,7 @@ const entries = dir => (existsSync(dir) ? readdirSync(dir).sort() : []);
 
 /** Chars the SessionStart hooks print: `bank context <part>` run from the checkout, measured as the dashboard measures (UTF-16 units). @param {LiveCtx} ctx @param {string} part */
 function hookChars({ root, bank }, part) {
-  const r = spawnSync(process.execPath, [join(root, 'bin', 'bank.mjs'), 'context', part], { cwd: root, env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync(process.execPath, [join(root, 'bin', 'bank.mjs'), 'context', part], { cwd: root, env: { ...process.env, MEMORY_BANK: bank, ORCA_TERMINAL_HANDLE: '', ORCA_AGENT_LAUNCH: '' }, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   return r.status === 0 ? r.stdout.length : null;
 }
 
@@ -59,7 +59,7 @@ export async function sessionStartContext(ctx) {
 }
 
 /** @param {string} cmd */
-const graphifySegment = cmd => cmd.split(/&&|\|\||;|\n|\|/).some(seg => /^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*graphify\s+(?:affected|explain|path)\b/.test(seg));
+const graphifySegments = cmd => cmd.split(/&&|\|\||;|\n|\|/).filter(seg => /^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*graphify\s+(?:affected|explain|path)\b/.test(seg)).length;
 
 /** Bash command strings of a transcript line, Claude tool_use blocks or agy tool_calls. @param {Record<string, any>} rec @returns {string[]} */
 function commandsOf(rec) {
@@ -76,7 +76,7 @@ function countGraphifyCommands(file, from, until) {
     try { rec = JSON.parse(line); } catch { continue; }
     const ms = Date.parse(rec.timestamp ?? rec.created_at);
     if (!Number.isFinite(ms) || ms < from || ms > until) continue;
-    n += commandsOf(rec).filter(graphifySegment).length;
+    n += commandsOf(rec).reduce((sum, cmd) => sum + graphifySegments(cmd), 0);
   }
   return n;
 }
@@ -123,7 +123,7 @@ export async function graphifyUseByRole(ctx) {
   return {
     verdict: mismatches.length ? 'wrong' : 'verified',
     figure: `graphify commands, 7d: dashboard ${api.graphify.total.graphify}, recomputed ${total} over ${[...perRole.keys()].length} roles${mismatches.length ? `; differs: ${mismatches.slice(0, 4).join('; ')}` : ''}`,
-    details: ['grep counts and guard blocks are not recomputed: classifying a search as a graph-node search needs the code graph and its own parser'],
+    details: ['unit: one graphify command segment (a chain counts each), the dashboard counts one event per argument of a graphify command', 'grep counts and guard blocks are not recomputed: classifying a search as a graph-node search needs the code graph and its own parser'],
   };
 }
 

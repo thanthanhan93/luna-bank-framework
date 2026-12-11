@@ -26,16 +26,24 @@ export async function startUi({ root, bank }) {
     });
     child.once('exit', code => reject(new Error(`bank ui exited ${code}`)));
   });
-  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('bank ui did not start')), Number(cfg('timeouts.git_long_ms'))));
+  /** @type {NodeJS.Timeout | undefined} */
+  let timer;
+  const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('bank ui did not start')), Number(cfg('timeouts.git_long_ms'))); });
   try {
     await Promise.race([listening, timeout]);
   } catch (e) {
     child.kill();
     throw e;
+  } finally {
+    clearTimeout(timer);
   }
   const base = `http://127.0.0.1:${port}`;
   return {
-    get: async path => (await fetch(`${base}${path}`)).json(),
+    get: async path => {
+      const res = await fetch(`${base}${path}`);
+      if (!res.ok) throw new Error(`GET ${path} answered ${res.status}`);
+      return res.json();
+    },
     stop: () => { child.kill(); },
   };
 }

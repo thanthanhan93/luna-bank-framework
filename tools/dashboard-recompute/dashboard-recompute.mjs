@@ -14,7 +14,7 @@ import { startUi } from './ui-server.mjs';
 /** @typedef {import('./compare.mjs').CompareRow} CompareRow */
 /** @typedef {{ bank: string, root: string, now: number }} Ctx */
 /** @typedef {{ no: string, id: string, run: (ctx: Ctx) => Promise<Outcome> }} Check */
-/** @typedef {{ wrong?: boolean, details: string[] }} Extra */
+/** @typedef {{ wrong?: boolean, unverifiable?: boolean, details: string[] }} Extra */
 
 /** @param {string} id @param {(ctx: Ctx) => CompareRow[]} recompute @param {(ctx: Ctx, dashboard: CompareRow[]) => Extra} [extra] @returns {(ctx: Ctx) => Promise<Outcome>} */
 const measureRun = (id, recompute, extra) => async ctx => {
@@ -22,7 +22,7 @@ const measureRun = (id, recompute, extra) => async ctx => {
   const result = compareRows(dashboard, recompute(ctx));
   const more = extra?.(ctx, dashboard) ?? { details: [] };
   return {
-    verdict: result.verdict === 'wrong' || more.wrong ? 'wrong' : 'verified',
+    verdict: result.verdict === 'wrong' || more.wrong ? 'wrong' : more.unverifiable ? 'unverifiable' : 'verified',
     figure: `${result.compared} dashboard rows compared, ${result.mismatches[0] ?? 'all equal'}`,
     details: [...result.mismatches.slice(1), ...more.details],
   };
@@ -57,7 +57,7 @@ const monthSpec = (ctx, dashboard) => {
 const hookTranscripts = (_ctx, dashboard) => {
   const claude = dashboard.filter(r => r.id.startsWith('hook-latency-by-event.claude.') && /^\d{4}-W\d{2}$/.test(r.period));
   const week = claude.map(r => r.period).sort().at(-1);
-  if (!week) return { details: ['no Claude week to compare with transcripts'] };
+  if (!week) return { unverifiable: true, details: ['no Claude week to compare with transcripts'] };
   const raw = claudeHookLatencyFromTranscripts(week);
   const off = [];
   let events = 0;
@@ -68,13 +68,14 @@ const hookTranscripts = (_ctx, dashboard) => {
     const far = (/** @type {number | null | undefined} */ a, /** @type {number | null} */ b, /** @type {number} */ tol) => a == null || b == null || Math.abs(a - b) > tol * Math.max(1, b);
     if (far(shown('p50')?.n, m.n, 0.05) || far(shown('p50')?.value, m.p50, 0.03) || far(shown('p95')?.value, m.p95, 0.03)) off.push(`${week} ${event}: dashboard n=${shown('p50')?.n} p50=${shown('p50')?.value} p95=${shown('p95')?.value}, transcripts n=${m.n} p50=${m.p50} p95=${m.p95}`);
   }
+  if (!events) return { unverifiable: true, details: [`${week}: no Claude hook event was found in the transcripts to compare`] };
   return { wrong: off.length > 0, details: off.length ? off : [`${week}: ${events} Claude hook events match the raw transcripts within 5% on count and 3% on p50 and p95`] };
 };
 
 /** @type {(ctx: Ctx, dashboard: CompareRow[]) => Extra} */
 const mergeCoverage = (ctx, dashboard) => {
   const gaps = mergeCoverageGaps(ctx, projectNameOf(ctx.root), dashboard.filter(r => (r.n ?? 0) > 0).map(r => r.period));
-  if (!gaps) return { details: ['gh could not list merged PRs, so the ledger merge count is not compared with GitHub'] };
+  if (!gaps) return { unverifiable: true, details: ['gh could not list merged PRs, so the ledger merge count is not compared with GitHub'] };
   return { wrong: gaps.length > 0, details: gaps.length ? gaps.map(g => `merge count in the divisor differs from GitHub: ${g}`) : ['ledger merged-PR counts are within 5% of GitHub for every week shown'] };
 };
 

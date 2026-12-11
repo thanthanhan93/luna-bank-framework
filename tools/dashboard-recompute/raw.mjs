@@ -10,7 +10,12 @@ import { cfg } from '../../bin/infra/config.mjs';
 function readJsonl(file) {
   const out = [];
   let text = '';
-  try { text = readFileSync(file, 'utf8'); } catch { return out; }
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (e) {
+    if (/** @type {NodeJS.ErrnoException} */ (e).code === 'ENOENT') return out;
+    throw e;
+  }
   for (const line of text.split('\n')) {
     if (!line.trim()) continue;
     try {
