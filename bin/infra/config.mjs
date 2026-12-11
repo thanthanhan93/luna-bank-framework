@@ -1,6 +1,7 @@
 // Infra: central config reader: cfg(), cfgDefault(), DAY_MS over config/defaults.json. Imports only node builtins.
 import { readFileSync } from 'node:fs';
 
+export const HOUR_MS = 36e5;
 export const DAY_MS = 864e5;
 
 /** @type {Record<string, any>} */

@@ -66,7 +66,7 @@ flowchart TD
 ```
 
 - **Tự động ở nền.** Khi bắt đầu session, hệ thống kiểm tra snapshot đã đến hạn chưa (`--due --bg`) và có thể chạy thu thập ở nền mà không làm nghẽn phiên.
-- **Chu kỳ.** Mặc định 7 ngày, cấu hình qua `BANK_AUDIT_SNAPSHOT_DAYS`.
+- **Chu kỳ.** Mặc định 16 giờ, cấu hình qua `BANK_AUDIT_SNAPSHOT_HOURS`.
 - **Thủ công ở foreground.** `bank audit snapshot` chạy trực tiếp để bạn thấy ngay kết quả, cảnh báo hoặc lỗi.
 
 ??? info "Chi tiết các nhánh lỗi và trạng thái khi chạy snapshot"

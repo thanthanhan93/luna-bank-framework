@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { BANK as BANK0, ROOT } from '../../infra/roots.mjs';
 import { inRoot } from '../../infra/roots.mjs';
-import { cfg, DAY_MS } from '../../infra/config.mjs';
+import { cfg, DAY_MS, HOUR_MS } from '../../infra/config.mjs';
 import { gitBank, project } from '../../infra/git.mjs';
 import { filesDeep } from '../../infra/fs.mjs';
 import { items, doneItems, backlogItemOf, doneDateOf, donePr, itemRel, parentOf, commentsOf, commentText, doneFinishedAt, KINDS as ITEM_KINDS, STATUSES as ITEM_STATUSES, okId, isOpen } from '../../entity/backlog.mjs';
@@ -328,7 +328,7 @@ function freshnessSnapshot() {
   return {
     snapshot: {
       lastAt: lastSnapshotAt(BANK),
-      periodMs: cfg('audit.snapshot_days') * DAY_MS,
+      periodMs: cfg('audit.snapshot_hours') * HOUR_MS,
       running: isLockHeld(aDir),
     },
     curate: {
@@ -679,7 +679,7 @@ const server = createServer(async (req, res) => {
         if (kind === 'snapshot') {
           if (isLockHeld(auditDir(BANK))) return send(409, JSON.stringify({ ok: false, kind, started: false, skipped: true, reason: 'locked', message: 'another snapshot holds the lock' }), 'application/json');
           const lastAt = lastSnapshotAt(BANK);
-          if (lastAt !== null && Date.now() - lastAt < cfg('audit.snapshot_days') * DAY_MS) {
+          if (lastAt !== null && Date.now() - lastAt < cfg('audit.snapshot_hours') * HOUR_MS) {
             return send(409, JSON.stringify({ ok: false, kind, started: false, skipped: true, reason: 'not-due', message: 'audit snapshot is not due' }), 'application/json');
           }
           const c = spawn(process.execPath, [join(repoRoot(), 'bin', 'bank.mjs'), 'audit', 'snapshot', '--due'], {
