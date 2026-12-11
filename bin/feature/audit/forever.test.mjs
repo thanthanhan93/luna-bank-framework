@@ -240,6 +240,26 @@ test('backlog-claims maps closed backlog items from Done branch lines while lett
   }
 });
 
+test('backlog-items gives each item its kind and the PR of its Done line, and none for an open or PR-less item', () => {
+  const bank = mkdtempSync(join(tmpdir(), 'audit-backlog-items-'));
+  try {
+    const dir = join(bank, 'work', 'demo', 'backlog');
+    mkdirSync(join(dir, 'done'), { recursive: true });
+    writeFileSync(join(dir, 'done', 'shipped-2026-11-20.md'), '---\nkind: feat\n---\n# Shipped\n\nDone: PR 700 merged 2026-11-20, branch feat-shipped\n');
+    writeFileSync(join(dir, 'done', 'by-hand-2026-11-21.md'), '---\nkind: fix\n---\n# By hand\n\nDone: closed by hand, branch fix-hand\n');
+    writeFileSync(join(dir, 'open-one.md'), '---\nkind: chore\n---\n# Open\n');
+    writeFileSync(join(dir, 'no-kind.md'), '# No kind\n');
+    assert.deepEqual(FOREVER['backlog-items']({ bank }), { demo: {
+      shipped: { kind: 'feat', pr: 700 },
+      'by-hand': { kind: 'fix', pr: null },
+      'open-one': { kind: 'chore', pr: null },
+      'no-kind': { kind: '', pr: null },
+    } });
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
 test('bank-tree loader: a second run on unchanged data is served from cache, a changed note or log busts it, clearForeverCache busts it', () => {
   const bank = mkdtempSync(join(tmpdir(), 'audit-forever-cache-'));
   try {

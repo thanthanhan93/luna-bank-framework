@@ -13,6 +13,7 @@ import {
 import { AUDIT_KPIS, REPORT_CARD_MEASURES, collectorGap } from "./audit-catalog-kpis.mjs";
 import { AUDIT_PANELS } from "./audit-catalog-panels.mjs";
 import { renderTokenMixPanel, renderCostDistributionPanel } from "./audit-catalog-token-panels.mjs";
+import { renderItemBarsPanel, renderKindBandsPanel } from "./audit-catalog-items.mjs";
 
 export { AUDIT_KPIS, REPORT_CARD_MEASURES, AUDIT_PANELS, collectorGap };
 
@@ -205,6 +206,8 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
   if (def.form === 'guards-stacked') return renderGuardsStackedPanel(results, def, state, drawQueue);
   if (def.form === 'token-mix') return renderTokenMixPanel(results, def, state, drawQueue);
   if (def.form === 'cost-distribution') return renderCostDistributionPanel(results, def, state, drawQueue);
+  if (def.form === 'item-bars') return renderItemBarsPanel(results, def, state, drawQueue);
+  if (def.form === 'kind-bands') return renderKindBandsPanel(results, def, state, drawQueue);
 
   const per = state.per;
   /** @param {number} v */

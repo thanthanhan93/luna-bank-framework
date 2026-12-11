@@ -4,11 +4,8 @@ import { median, percentile, share } from '../measure-kit.mjs';
 /** @param {unknown} b */
 const usableBranch = b => typeof b === 'string' && b !== '' && b !== 'main' && b !== 'HEAD' && b !== '?';
 
-/** @param {Record<string, unknown>} _rows @param {{ forever?: Record<string, any> }} ctx */
-function compute(_rows, { forever }) {
-  const events = forever?.['action-ledger'] ?? [];
-  if (!events.length) return [];
-  const claims = forever?.['backlog-claims']?.claims ?? {};
+/** @param {Array<Record<string, any>>} events @param {Record<string, Record<string, string>>} claims Verdicts of each item, oldest first, keyed by project and item. */
+export function reviewVerdictsByItem(events, claims) {
   const byDispatchId = /** @type {Map<string, { item?: string, branch?: string }>} */ (new Map());
   const byChild = /** @type {Map<string, { item?: string, branch?: string }>} */ (new Map());
   for (const e of events) {
@@ -17,7 +14,7 @@ function compute(_rows, { forever }) {
     if (e.meta?.dispatch_id) byDispatchId.set(`${p}\0${e.meta.dispatch_id}`, e);
     if (e.meta?.child_session) byChild.set(`${p}\0${e.meta.child_session}`, e);
   }
-  const byItem = /** @type {Map<string, Array<{ ms: number, verdict: string }>>} */ (new Map());
+  const byItem = /** @type {Map<string, Array<{ ms: number, verdict: string, session: string }>>} */ (new Map());
   for (const e of events) {
     if (e?.action !== 'review' || !e.meta?.verdict) continue;
     const ms = Date.parse(e.t);
@@ -32,13 +29,33 @@ function compute(_rows, { forever }) {
     }
     if (!item) continue;
     const key = `${p}\0${item}`;
+    const entry = { ms, verdict: String(e.meta.verdict), session: String(e.meta.child_session ?? '') };
     const list = byItem.get(key);
-    if (list) list.push({ ms, verdict: String(e.meta.verdict) });
-    else byItem.set(key, [{ ms, verdict: String(e.meta.verdict) }]);
+    if (list) list.push(entry);
+    else byItem.set(key, [entry]);
   }
+  for (const list of byItem.values()) list.sort((a, b) => a.ms - b.ms);
+  return byItem;
+}
+
+/** @param {Array<Record<string, any>>} events @param {Record<string, Record<string, string>>} claims Sessions whose first review is round 2 or later. */
+export function reworkReviewSessions(events, claims) {
+  const out = /** @type {Set<string>} */ (new Set());
+  const firstRound = /** @type {Map<string, number>} */ (new Map());
+  for (const list of reviewVerdictsByItem(events, claims).values()) {
+    list.forEach((r, i) => { if (r.session && !firstRound.has(r.session)) firstRound.set(r.session, i + 1); });
+  }
+  for (const [session, round] of firstRound) if (round >= 2) out.add(session);
+  return out;
+}
+
+/** @param {Record<string, unknown>} _rows @param {{ forever?: Record<string, any> }} ctx */
+function compute(_rows, { forever }) {
+  const events = forever?.['action-ledger'] ?? [];
+  if (!events.length) return [];
+  const byItem = reviewVerdictsByItem(events, forever?.['backlog-claims']?.claims ?? {});
   const byDay = /** @type {Map<string, { firstPass: number, rounds: number[] }>} */ (new Map());
   for (const list of byItem.values()) {
-    list.sort((a, b) => a.ms - b.ms);
     const d = new Date(list[0].ms).toISOString().slice(0, 10);
     let g = byDay.get(d);
     if (!g) byDay.set(d, g = { firstPass: 0, rounds: [] });
