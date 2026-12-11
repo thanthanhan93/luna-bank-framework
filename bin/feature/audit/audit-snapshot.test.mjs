@@ -6,7 +6,7 @@ import { chmodSync } from 'node:fs';
 import { tmp, runT, mkbank, g, putSignals } from '../../testkit.mjs';
 import { today } from '../../infra/time.mjs';
 import { HISTORY_REL, readHistory, appendRows } from '../../entity/audit-history.mjs';
-import { isoWeek } from '../../entity/period.mjs';
+import { isoWeek, dayOf } from '../../entity/period.mjs';
 import { appendToolEvent } from '../../entity/tool-event.mjs';
 import { runMeasures } from './measure-run.mjs';
 
@@ -497,10 +497,10 @@ test('audit snapshot --bg: reviewer bot home skips without handle; dispatcher bo
   }
 });
 
-test('audit snapshot: writes tool-events rows for ended weeks consumed by tool-errors-per-session', async () => {
+test('audit snapshot: writes tool-events day rows for ended weeks consumed by tool-errors-per-session', async () => {
   const b = mkBank();
   const ended = new Date(Date.now() - 14 * 86400_000);
-  const week = isoWeek(ended);
+  const week = isoWeek(ended), day = dayOf(ended.getTime());
   appendToolEvent({ cli: 'claude', sid: 's1', tool: 'Read', ok: true, exit: 0 }, { bank: b, project: 'p', now: ended });
   appendToolEvent({ cli: 'claude', sid: 's1', tool: 'Bash', ok: false, exit: 1, error: 'EISDIR: illegal operation' }, { bank: b, project: 'p', now: ended });
   appendToolEvent({ cli: 'claude', sid: 's2', tool: 'Read', ok: true, exit: 0 }, { bank: b, project: 'p', now: ended });
@@ -509,11 +509,11 @@ test('audit snapshot: writes tool-events rows for ended weeks consumed by tool-e
   assert.equal(r.status, 0, r.stderr);
   const teRows = rows(b, 'tool-events');
   assert.equal(teRows.length, 3);
-  assert.ok(teRows.every(row => row.week === week));
+  assert.ok(teRows.every(row => row.week === week && row.day === day && row.v === 2));
 
   const { results } = await runMeasures({ bank: b, ids: ['tool-errors-per-session'] });
-  const find = (/** @type {string} */ id) => results.find(m => m.id === id && m.period === week);
-  assert.deepEqual(find('tool-errors-per-session'), { id: 'tool-errors-per-session', period: week, value: 0.5, n: 2, unit: 'errors/session', combine: 'recompute', missing: [] });
-  assert.deepEqual(find('tool-errors-per-session.sessions-with-errors'), { id: 'tool-errors-per-session.sessions-with-errors', period: week, value: 0.5, n: 2, unit: 'share', combine: 'recompute', missing: [] });
-  assert.deepEqual(find('tool-errors-per-session.top.eisdir'), { id: 'tool-errors-per-session.top.eisdir', period: week, value: 1, n: 1, unit: 'errors', combine: 'recompute', missing: [] });
+  const find = (/** @type {string} */ id) => results.find(m => m.id === id && m.period === day);
+  assert.deepEqual(find('tool-errors-per-session'), { id: 'tool-errors-per-session', period: day, value: 0.5, n: 2, unit: 'errors/session', combine: 'recompute', missing: [] });
+  assert.deepEqual(find('tool-errors-per-session.sessions-with-errors'), { id: 'tool-errors-per-session.sessions-with-errors', period: day, value: 0.5, n: 2, unit: 'share', combine: 'recompute', missing: [] });
+  assert.deepEqual(find('tool-errors-per-session.top.eisdir'), { id: 'tool-errors-per-session.top.eisdir', period: day, value: 1, n: 1, unit: 'errors', combine: 'sum', missing: [] });
 });

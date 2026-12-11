@@ -4,7 +4,7 @@ import { basename } from 'node:path';
 import { BANK } from '../../infra/roots.mjs';
 import { underTmp } from '../../infra/fs.mjs';
 import { project, resolveDir } from '../../infra/git.mjs';
-import { isoWeek } from '../../entity/period.mjs';
+import { isoWeek, dayOf, comparePeriods } from '../../entity/period.mjs';
 import { recentTranscripts } from '../../source/claude.mjs';
 import { sessionUsage } from '../../source/opencode-usage.mjs';
 import { sessionUsage as agySessionUsage, agyDir as defaultAgyDir } from '../../source/agy-usage.mjs';
@@ -18,6 +18,12 @@ const projects = new Map();
 const projectOf = (/** @type {string} */ cwd) => { if (!projects.has(cwd)) { const d = resolveDir(cwd); projects.set(cwd, d ? project(d) : ''); } return projects.get(cwd); };
 const topModel = (/** @type {(string | undefined)[]} */ names) => { const c = new Map(); for (const n of names) if (n) c.set(n, (c.get(n) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''; };
 const skipTmp = (/** @type {string} */ cwd, /** @type {string} */ bank) => underTmp(cwd) && !underTmp(bank);
+
+/** The UTC day and ISO week of a session's last message, or null while that week is still open. @param {number | string} last @param {string} current */
+const endedDay = (last, current) => {
+  const ms = new Date(last).getTime(), week = isoWeek(new Date(ms));
+  return comparePeriods(week, current) < 0 ? { week, day: dayOf(ms) } : null;
+};
 
 function readMeta(/** @type {string} */ file) { try { return JSON.parse(readFileSync(file.replace(/\.jsonl$/, '.meta.json'), 'utf8')); } catch { return null; } }
 
@@ -35,8 +41,8 @@ async function claudeSessionRows(main, cwd, routerDb, current) {
   }
   const ts = [...groups.values()].flatMap(g => g.calls.map(c => c.ts)).filter(Boolean).sort();
   if (!ts.length) return [];
-  const week = isoWeek(new Date(ts.at(-1)));
-  if (week >= current) return [];
+  const when = endedDay(ts.at(-1), current);
+  if (!when) return [];
   const rows = await loadRows(ts[0], ts.at(-1), routerDb);
   const out = [];
   for (const [agent, g] of groups) {
@@ -44,7 +50,7 @@ async function claudeSessionRows(main, cwd, routerDb, current) {
     const j = join9(g.calls, rows), tokens = zero();
     for (const c of g.calls) { const u = c.usage; tokens.in += u.input_tokens || 0; tokens.out += u.output_tokens || 0; tokens.cacheRead += u.cache_read_input_tokens || 0; tokens.cacheWrite += u.cache_creation_input_tokens || 0; }
     const served = topModel(Object.entries(j.served).flatMap(([m, n]) => Array(n).fill(m)));
-    out.push({ kind: 'session-cost', week, platform: 'claude-code', session: basename(main, '.jsonl'), agent, model: served || topModel([...g.calls.map(c => c.model), ...g.metaModels]), project: projectOf(cwd), directory: cwd || '', cost: rows === null ? null : j.cost, tokens, unmatched: j.unmatched });
+    out.push({ kind: 'session-cost', ...when, platform: 'claude-code', session: basename(main, '.jsonl'), agent, model: served || topModel([...g.calls.map(c => c.model), ...g.metaModels]), project: projectOf(cwd), directory: cwd || '', cost: rows === null ? null : j.cost, tokens, unmatched: j.unmatched });
   }
   return out;
 }
@@ -54,7 +60,7 @@ async function claudeRows({ bank, current, root, routerDb, skipSession }) {
   const out = [];
   for (const s of recentTranscripts(0, ...(root ? [root] : []))) {
     if (skipTmp(s.cwd, bank) || skipSession(basename(s.transcript_path, '.jsonl'))) continue;
-    for (const r of await claudeSessionRows(s.transcript_path, s.cwd, routerDb, current)) if (r.week < current) out.push(r);
+    out.push(...await claudeSessionRows(s.transcript_path, s.cwd, routerDb, current));
   }
   return out;
 }
@@ -79,10 +85,10 @@ async function opencodeRows({ bank, current, db }) {
   const out = [];
   for (const s of all) {
     if (skipTmp(s.directory, bank)) continue;
-    const week = isoWeek(new Date(rootOf(s, byId).lastMessageMs));
-    if (week >= current) continue;
+    const when = endedDay(rootOf(s, byId).lastMessageMs, current);
+    if (!when) continue;
     out.push({
-      kind: 'session-cost', week, platform: 'opencode', session: s.session, parent: s.parent,
+      kind: 'session-cost', ...when, platform: 'opencode', session: s.session, parent: s.parent,
       agent: s.agent, model: s.model, project: s.directory ? projectOf(s.directory) : '',
       directory: s.directory || '', cost: s.cost, tokens: s.tokens, unmatched: 0,
     });
@@ -98,10 +104,10 @@ async function agyRows({ bank, current, dir }) {
   const out = [];
   for (const s of all) {
     if (skipTmp(s.directory, bank)) continue;
-    const week = isoWeek(new Date(rootOf(s, byId).lastMs));
-    if (week >= current) continue;
+    const when = endedDay(rootOf(s, byId).lastMs, current);
+    if (!when) continue;
     out.push({
-      kind: 'session-cost', week, platform: 'agy', session: s.session, parent: s.parent,
+      kind: 'session-cost', ...when, platform: 'agy', session: s.session, parent: s.parent,
       agent: s.agent, model: s.model, project: s.directory ? projectOf(s.directory) : '', directory: s.directory || '',
       cost: s.cost, costEstimated: s.costEstimated, tokens: s.tokens, unmatched: 0,
     });

@@ -1,5 +1,5 @@
-// Collector for kind `test-run-week`: one row per ended ISO week and project from cached test-run results.
-import { isoWeek } from '../../../entity/period.mjs';
+// Collector for kind `test-run-week`: one row per day of an ended ISO week and project from cached test-run results; a test's `flakyHeads` counts the clean heads that both failed and passed it within that day.
+import { isoWeek, dayOf, comparePeriods } from '../../../entity/period.mjs';
 import { readTestResults } from '../../../entity/test-result.mjs';
 
 /**
@@ -8,17 +8,17 @@ import { readTestResults } from '../../../entity/test-result.mjs';
  */
 function testRunWeekRows(bank, now) {
   const current = isoWeek(new Date(now));
-  /** @type {Map<string, { week: string, project: string, records: ReturnType<typeof readTestResults> }>} */
+  /** @type {Map<string, { week: string, day: string, project: string, records: ReturnType<typeof readTestResults> }>} */
   const groups = new Map();
   for (const r of readTestResults(bank)) {
     const t = Date.parse(r.ts);
     if (!Number.isFinite(t)) continue;
     const week = isoWeek(new Date(t));
-    if (week >= current) continue;
-    const project = r.project || 'unknown';
-    const id = `${week}|${project}`;
+    if (comparePeriods(week, current) >= 0) continue;
+    const day = dayOf(t), project = r.project || 'unknown';
+    const id = `${day}|${project}`;
     let g = groups.get(id);
-    if (!g) groups.set(id, g = { week, project, records: [] });
+    if (!g) groups.set(id, g = { week, day, project, records: [] });
     g.records.push(r);
   }
 
@@ -61,7 +61,7 @@ function testRunWeekRows(bank, now) {
       tests.push({ file, name, fails, passes, flakyHeads });
     }
     tests.sort((a, b) => b.fails - a.fails || a.file.localeCompare(b.file) || a.name.localeCompare(b.name));
-    out.push({ kind: 'test-run-week', week: g.week, project: g.project, runs: g.records.length, failedRuns, tests });
+    out.push({ kind: 'test-run-week', week: g.week, day: g.day, project: g.project, runs: g.records.length, failedRuns, tests });
   }
   return out;
 }

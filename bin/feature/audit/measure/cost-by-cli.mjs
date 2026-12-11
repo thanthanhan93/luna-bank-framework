@@ -1,12 +1,12 @@
 // Measure cost-by-cli: weekly session USD spend split by CLI platform.
-import { hasPreRemovalPiWeek } from '../measure-kit.mjs';
+import { hasPreRemovalPi } from '../measure-kit.mjs';
 
 const PLATFORMS = ['claude-code', 'opencode', 'agy'];
 
 /** @param {{ 'session-cost': Array<{ platform: string, session: string, parent?: string | null, cost: number | null, costEstimated?: boolean }> }} rows @param {{ period: string }} ctx */
 function compute(rows, { period }) {
   const all = rows['session-cost'] ?? [];
-  const pi = hasPreRemovalPiWeek(period) ? ['pi'] : [];
+  const pi = hasPreRemovalPi(period) ? ['pi'] : [];
   return PLATFORMS.map(pf => {
     const mine = all.filter(r => r.platform === pf);
     const sessions = new Set(mine.map(r => r.parent ?? r.session));
@@ -22,14 +22,14 @@ function compute(rows, { period }) {
   });
 }
 
-const sc = (/** @type {string} */ week, /** @type {string} */ at, /** @type {Record<string, unknown>} */ f) => ({ v: 1, kind: 'session-cost', week, at, ...f });
+const sc = (/** @type {string} */ day, /** @type {Record<string, unknown>} */ f) => ({ v: 2, kind: 'session-cost', week: '2026-W48', day, at: `${day}T00:00:00Z`, ...f });
 const ROLLUP = { now: 0, rows: { 'session-cost': [
-  sc('2026-W47', '2026-11-19T00:00:00Z', { platform: 'claude-code', session: 's1', cost: 4 }),
-  sc('2026-W48', '2026-11-26T00:00:00Z', { platform: 'claude-code', session: 's2', cost: 5 }),
-  sc('2026-W47', '2026-11-19T00:00:00Z', { platform: 'opencode', session: 'oc1', parent: null, cost: 2 }),
-  sc('2026-W48', '2026-11-26T00:00:00Z', { platform: 'opencode', session: 'oc2', parent: null, cost: 3 }),
-  sc('2026-W47', '2026-11-19T00:00:00Z', { platform: 'agy', session: 'a1', parent: null, cost: 3, costEstimated: true }),
-  sc('2026-W48', '2026-11-26T00:00:00Z', { platform: 'agy', session: 'a2', parent: null, cost: 1, costEstimated: true }),
+  sc('2026-11-25', { platform: 'claude-code', session: 's1', cost: 4 }),
+  sc('2026-11-26', { platform: 'claude-code', session: 's2', cost: 5 }),
+  sc('2026-11-25', { platform: 'opencode', session: 'oc1', parent: null, cost: 2 }),
+  sc('2026-11-26', { platform: 'opencode', session: 'oc2', parent: null, cost: 3 }),
+  sc('2026-11-25', { platform: 'agy', session: 'a1', parent: null, cost: 3, costEstimated: true }),
+  sc('2026-11-26', { platform: 'agy', session: 'a2', parent: null, cost: 1, costEstimated: true }),
 ] } };
 
 export default {
@@ -38,7 +38,7 @@ export default {
   rollupCase: ROLLUP,
   row: 'orchestrate / Lower cost at kept quality',
   inputs: { kinds: { 'session-cost': ['platform', 'session', 'parent', 'cost', 'costEstimated'] } },
-  window: 'week',
+  window: 'day-or-week',
   unit: 'usd',
   compute,
   cases: [{

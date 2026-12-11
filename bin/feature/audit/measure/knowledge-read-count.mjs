@@ -10,7 +10,7 @@ export default {
   combine: 'sum',
   row: 'bank-memory / Read use',
   inputs: { kinds: { 'bank-use': ['platform', 'reads'] } },
-  window: 'week',
+  window: 'day-or-week',
   unit: 'reads',
   /** @param {{ 'bank-use': { platform: string, reads: string[] }[] }} rows @param {{ period: string }} ctx */
   compute: (rows, { period }) => perPlatform(rows['bank-use'], (/** @type {{ reads: string[] }[]} */ rs) => rs.reduce((/** @type {number} */ a, /** @type {{ reads: string[] }} */ r) => a + r.reads.length, 0), 'reads', { period }),

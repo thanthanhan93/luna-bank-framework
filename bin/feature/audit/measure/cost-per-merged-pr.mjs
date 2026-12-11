@@ -1,7 +1,7 @@
 // Measure cost-per-merged-pr: weekly total session USD divided by real PR merges in the action ledger.
 import { isoWeek } from '../../../entity/period.mjs';
 import { parsePrMerge } from '../../../entity/action-ledger.mjs';
-import { hasPreRemovalPiWeek } from '../measure-kit.mjs';
+import { hasPreRemovalPi } from '../measure-kit.mjs';
 
 /** @param {{ action?: string, detail?: string, meta?: { pr?: unknown } }} e */
 function mergedPrNumber(e) {
@@ -33,7 +33,7 @@ function compute(rows, { period, forever }) {
     if (isoWeek(new Date(ms)) === period) merges++;
   }
   const known = all.filter(r => r.cost !== null);
-  const pi = hasPreRemovalPiWeek(period) ? ['pi'] : [];
+  const pi = hasPreRemovalPi(period) ? ['pi'] : [];
   const missing = [
     ...pi,
     ...(known.length < all.length ? ['cost'] : []),

@@ -3,11 +3,15 @@ import assert from 'node:assert/strict';
 import { KIND_TABLE, checkRow, sampleRow, missingPaths } from './audit-kinds.mjs';
 
 test('guard row without common fields passes; missing guard is named', () => {
-  const row = { platform: 'claude-code', effects: { block: 0, inject: 0 }, project: 'p', guard: 'g', kinds: { run: 0, fire: 0, error: 0, dispatcher: 0 }, results: { changed: 0, unchanged: 0, failed: 0 } };
+  const row = { platform: 'claude-code', day: '2026-11-10', effects: { block: 0, inject: 0 }, project: 'p', guard: 'g', kinds: { run: 0, fire: 0, error: 0, dispatcher: 0 }, results: { changed: 0, unchanged: 0, failed: 0 } };
   assert.deepEqual(checkRow('guard', row), []);
   const v1 = /** @type {Record<string, unknown>} */ ({ ...row });
-  delete v1.platform; delete v1.effects;
+  delete v1.platform; delete v1.effects; delete v1.day;
   assert.deepEqual(checkRow('guard', v1, 1), [], 'a v1 row passes its own version');
+  const v2 = /** @type {Record<string, unknown>} */ ({ ...row });
+  delete v2.day;
+  assert.deepEqual(checkRow('guard', v2, 2), [], 'a v2 (week-shaped) row passes its own version');
+  assert.deepEqual(checkRow('guard', v2), ['day: missing'], 'the current version needs the day');
   const rest = /** @type {Record<string, unknown>} */ ({ ...row });
   delete rest.guard;
   const p = checkRow('guard', rest);
@@ -93,4 +97,19 @@ test('optional fields accept valid types and reject wrong types across kinds', (
       assert.match(checkRow(kind, { ...base, [f]: bad }).join(), new RegExp(f), `${kind}.${f} bad`);
     }
   }
+});
+
+test('the six collector-gated kinds: the current version carries day, the version before stays readable without it, and a week row keeps its week-only key', () => {
+  const table = /** @type {Record<string, { v: number, key: (r: Record<string, unknown>) => string, fields: Record<number, Record<string, unknown>> }>} */ (/** @type {unknown} */ (KIND_TABLE));
+  for (const kind of ['session-cost', 'bank-use', 'guard', 'guard-sessions', 'tool-events', 'test-run-week']) {
+    const { v, fields } = table[kind];
+    assert.ok('day' in fields[v], `${kind} v${v} has day`);
+    assert.ok(!('day' in fields[v - 1]), `${kind} v${v - 1} has no day`);
+  }
+  const base = { week: '2026-W49', platform: 'claude-code', project: 'p', guard: 'g' };
+  assert.equal(table.guard.key(base), '2026-W49|claude-code|p|g');
+  assert.equal(table.guard.key({ ...base, day: '2026-12-01' }), '2026-W49|2026-12-01|claude-code|p|g');
+  assert.equal(table['guard-sessions'].key({ week: '2026-W49', day: '2026-12-01', platform: 'opencode' }), '2026-W49|2026-12-01|opencode');
+  assert.equal(table['test-run-week'].key({ week: '2026-W49', day: '2026-12-01', project: 'p' }), '2026-W49|2026-12-01|p');
+  assert.equal(table['session-cost'].key({ platform: 'opencode', session: 's', day: '2026-12-01' }), 'opencode|s', 'a session keeps one key whatever its day');
 });

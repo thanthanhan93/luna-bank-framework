@@ -1,5 +1,5 @@
 // Measure role-model-cost-week: weekly session cost and counts by CLI, role group, model, item, and coverage.
-import { hasPreRemovalPiWeek, share } from '../measure-kit.mjs';
+import { hasPreRemovalPi, share } from '../measure-kit.mjs';
 import { worktreeBranch } from '../../../entity/backlog.mjs';
 
 /** @type {Record<string, string>} */
@@ -77,7 +77,7 @@ function compute(rows, { period, forever }) {
   if (!all.length) return [];
   const roleMap = forever?.['session-roles'] ?? {};
   const backlogClaims = forever?.['backlog-claims'] ?? {};
-  const pi = hasPreRemovalPiWeek(period) ? ['pi'] : [];
+  const pi = hasPreRemovalPi(period) ? ['pi'] : [];
 
   const costBuckets = /** @type {Map<string, { pf: string, group: string, model: string, rs: typeof all, sessions: Set<string> }>} */ (new Map());
   const itemBuckets = /** @type {Map<string, { pf: string, group: string, item: string, rs: typeof all, sessions: Set<string> }>} */ (new Map());
@@ -161,10 +161,10 @@ const row = (platform, session, agent, model, cost, extra = {}) => ({
 });
 
 const ROLLUP = { now: 0, rows: { 'session-cost': [
-  row('claude-code', 'c1', 'main', 'sonnet', 2, { week: '2026-W47', at: '2026-11-19T00:00:00.000Z' }),
-  row('claude-code', 'c2', 'main', 'sonnet', 3, { week: '2026-W48', at: '2026-11-26T00:00:00.000Z' }),
-  row('opencode', 'o1', 'build', 'gpt-5', 1, { week: '2026-W47', at: '2026-11-19T00:00:00.000Z' }),
-  row('opencode', 'o2', 'build', 'gpt-5', 4, { week: '2026-W48', at: '2026-11-26T00:00:00.000Z' }),
+  row('claude-code', 'c1', 'main', 'sonnet', 2, { day: '2026-11-25', at: '2026-11-25T00:00:00.000Z' }),
+  row('claude-code', 'c2', 'main', 'sonnet', 3, { day: '2026-11-26', at: '2026-11-26T00:00:00.000Z' }),
+  row('opencode', 'o1', 'build', 'gpt-5', 1, { day: '2026-11-25', at: '2026-11-25T00:00:00.000Z' }),
+  row('opencode', 'o2', 'build', 'gpt-5', 4, { day: '2026-11-26', at: '2026-11-26T00:00:00.000Z' }),
 ] } };
 
 export default {
@@ -176,7 +176,7 @@ export default {
     kinds: { 'session-cost': ['platform', 'session', 'parent', 'agent', 'model', 'cost', 'costEstimated', 'project', 'directory'] },
     forever: ['session-roles', 'backlog-claims'],
   },
-  window: 'week',
+  window: 'day-or-week',
   unit: 'usd',
   compute,
   cases: [{

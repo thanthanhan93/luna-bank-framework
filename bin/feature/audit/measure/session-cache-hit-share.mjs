@@ -22,7 +22,7 @@ export default {
   combine: 'ratio',
   row: 'orchestrate / Lower cost at kept quality',
   inputs: { kinds: { 'session-cost': ['platform', 'session', 'parent', 'cost', 'costEstimated', 'tokens.in', 'tokens.cacheRead', 'tokens.cacheWrite'] } },
-  window: 'week',
+  window: 'day-or-week',
   unit: 'share',
   /** @param {{ 'session-cost': Record<string, any>[] }} rows @param {{ period: string }} ctx */
   compute: (rows, { period }) => perPlatformSessions(rows['session-cost'], cacheHit, 'share', period, cacheParts),

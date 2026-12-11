@@ -1,5 +1,5 @@
-// Measure subagent-cost-share: weekly subagent share of session USD spend.
-import { hasPreRemovalPiWeek } from '../measure-kit.mjs';
+// Measure subagent-cost-share: subagent share of session USD spend.
+import { hasPreRemovalPi } from '../measure-kit.mjs';
 
 /** @typedef {{ platform: string, agent: string | null, parent: string | null, cost: number | null, costEstimated?: boolean }} SessionCostRow */
 
@@ -20,12 +20,12 @@ function compute(rows, { period }) {
   const parentUsd = parentRows.reduce((s, r) => s + /** @type {number} */ (r.cost), 0);
   const totalUsd = subUsd + parentUsd;
   const missing = [
-    ...(hasPreRemovalPiWeek(period) ? ['pi'] : []),
+    ...(hasPreRemovalPi(period) ? ['pi'] : []),
     ...(known.length < all.length ? ['cost'] : []),
     ...(all.some(r => r.costEstimated) ? ['cost-estimated'] : []),
   ];
   return [
-    { value: totalUsd > 0 ? subUsd / totalUsd : null, n: known.length, unit: 'share', missing },
+    { value: totalUsd > 0 ? subUsd / totalUsd : null, n: known.length, ...(known.length && { num: subUsd, den: totalUsd }), unit: 'share', missing },
     { suffix: 'subagent-usd', value: known.length ? subUsd : null, n: subRows.length, unit: 'usd', missing },
     { suffix: 'parent-usd', value: known.length ? parentUsd : null, n: parentRows.length, unit: 'usd', missing },
   ];
@@ -45,10 +45,10 @@ const row = (agent, parent, cost, extra = {}) => ({
 
 export default {
   id: 'subagent-cost-share',
-  combine: 'recompute',
+  combine: /** @param {string} s */ s => (s === '' ? 'ratio' : 'sum'),
   row: 'orchestrate / Lower cost at kept quality',
   inputs: { kinds: { 'session-cost': ['platform', 'agent', 'parent', 'cost', 'costEstimated'] } },
-  window: 'week',
+  window: 'day-or-week',
   unit: 'share',
   compute,
   cases: [{
@@ -61,7 +61,7 @@ export default {
       ],
     },
     expected: [
-      { id: 'subagent-cost-share', period: '2026-W48', value: 0.4, n: 3, unit: 'share', missing: [] },
+      { id: 'subagent-cost-share', period: '2026-W48', value: 0.4, n: 3, num: 4, den: 10, unit: 'share', missing: [] },
       { id: 'subagent-cost-share.subagent-usd', period: '2026-W48', value: 4, n: 2, unit: 'usd', missing: [] },
       { id: 'subagent-cost-share.parent-usd', period: '2026-W48', value: 6, n: 1, unit: 'usd', missing: [] },
     ],
@@ -75,7 +75,7 @@ export default {
       ],
     },
     expected: [
-      { id: 'subagent-cost-share', period: '2026-W48', value: 0.2, n: 3, unit: 'share', missing: [] },
+      { id: 'subagent-cost-share', period: '2026-W48', value: 0.2, n: 3, num: 2, den: 10, unit: 'share', missing: [] },
       { id: 'subagent-cost-share.subagent-usd', period: '2026-W48', value: 2, n: 1, unit: 'usd', missing: [] },
       { id: 'subagent-cost-share.parent-usd', period: '2026-W48', value: 8, n: 2, unit: 'usd', missing: [] },
     ],

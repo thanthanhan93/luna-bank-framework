@@ -18,6 +18,8 @@ export function parseCleanTokens(detail) {
 export const hasPreRemovalPiWeek = week => periodKind(week) === 'week' && comparePeriods(/** @type {string} */ (week), PI_REMOVAL_WEEK) <= 0;
 /** @param {unknown} d */
 export const hasPreRemovalPiDay = d => periodKind(d) === 'day' && comparePeriods(/** @type {string} */ (weekOfDay(/** @type {string} */ (d))), PI_REMOVAL_WEEK) <= 0;
+/** Pre-removal pi gap of a day or a week: the period itself or the week of the day is at or before the removal week. @param {unknown} p */
+export const hasPreRemovalPi = p => hasPreRemovalPiWeek(p) || hasPreRemovalPiDay(p);
 /** @param {unknown} mo */
 const hasPreRemovalPiMonth = mo => periodKind(mo) === 'month' && comparePeriods(/** @type {string} */ (mo), PI_REMOVAL_MONTH) <= 0;
 
@@ -71,7 +73,7 @@ const SESSION_GAP = {
 
 /** @param {any[]} rows @param {(mine: any[], sessions: Set<any>) => number | null} pick @param {string} unit @param {unknown} [period] @param {(mine: any[]) => { num: number, den: number }} [parts] */
 export function perPlatformSessions(rows, pick, unit, period = rows[0]?.week, parts) {
-  const pi = hasPreRemovalPiWeek(period) ? ['pi'] : [];
+  const pi = hasPreRemovalPi(period) ? ['pi'] : [];
   return Object.entries(SESSION_GAP).map(([pf, gapOf]) => {
     const mine = rows.filter(r => r.platform === pf), sessions = new Set(mine.map(r => r.parent ?? r.session));
     return { suffix: pf, value: mine.length ? pick(mine, sessions) : null, n: sessions.size, ...(mine.length && parts && parts(mine)), unit, missing: [...pi, ...gapOf(mine)] };
@@ -90,7 +92,7 @@ export function perLogMonth(tree, perLog, unit, missing) {
 
 /** @template {Record<string, unknown>} T @param {T[]} rows @param {(mine: T[]) => number | null} pick @param {string} unit @param {{ n?: (mine: T[]) => number, period?: unknown }} [opts] */
 export const perPlatform = (rows, pick, unit, { n = r => r.length, period = rows[0]?.week } = {}) => {
-  const pi = hasPreRemovalPiWeek(period) ? ['pi'] : [];
+  const pi = hasPreRemovalPi(period) ? ['pi'] : [];
   return ['claude-code', 'opencode'].map(pf => {
     const mine = rows.filter(r => r.platform === pf);
     return { suffix: pf, value: mine.length ? pick(mine) : null, n: mine.length ? n(mine) : 0, unit, missing: mine.length ? pi : [...pi, 'source'] };
@@ -115,6 +117,6 @@ export function guardFiresPerSession(rows, effect, period = rows['guard-sessions
   const fires = new Map();
   for (const r of v2) { const id = `${r.guard}\t${r.platform}`; fires.set(id, (fires.get(id) ?? 0) + r.effects[effect]); }
   const guards = [...new Set(v2.map(r => r.guard))].sort();
-  const piSplit = hasPreRemovalPiWeek(period);
+  const piSplit = hasPreRemovalPi(period);
   return guards.flatMap(g => [...sessions].sort().map(([pf, n]) => ({ suffix: `${g}.${pf}`, value: share(fires.get(`${g}\t${pf}`) ?? 0, n), n, unit: 'fires/session', missing: ['eval-rule', ...(pf === 'claude-code' && piSplit ? ['pi-split'] : [])] })));
 }

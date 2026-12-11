@@ -10,8 +10,8 @@ import { COLLECTORS } from './collectors.mjs';
 import { MEASURES } from './measures.mjs';
 import { runMeasure } from './measure-run.mjs';
 import { cut } from './windows.mjs';
-import { dayOf, monthOfWeek, shiftPeriod, weekOfDay } from '../../entity/period.mjs';
-import { latestPer, hasPreRemovalPiWeek, hasPreRemovalPiDay, perPlatform, perPlatformSessions, guardFiresPerSession, perLogMonth } from './measure-kit.mjs';
+import { dayOf, monthOfWeek, periodBounds, shiftPeriod, weekOfDay } from '../../entity/period.mjs';
+import { latestPer, hasPreRemovalPi, hasPreRemovalPiWeek, hasPreRemovalPiDay, perPlatform, perPlatformSessions, guardFiresPerSession, perLogMonth } from './measure-kit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..', '..');
@@ -76,13 +76,14 @@ for (const { entry, unit, error } of measures) {
   });
 }
 
-const COARSER = /** @type {Record<string, [string, (period: string) => string | null]>} */ ({ day: ['week', weekOfDay], week: ['month', monthOfWeek] });
+const COARSER = /** @type {Record<string, [string, (period: string) => string | null]>} */ ({ day: ['week', weekOfDay], 'day-or-week': ['week', weekOfDay], week: ['month', monthOfWeek] });
 const DAY_MS = 864e5;
 
-/** @param {string} window @param {Record<string, Array<Record<string, any>>>} rows rows with every other one moved to a neighbouring period of the same coarser period */
+/** @param {string} window @param {Record<string, Array<Record<string, any>>>} rows rows with every other one moved to a neighbouring period of the same coarser period; under `day-or-week` a row with no `day` first becomes a day row (Wednesday or Thursday of its week) */
 const splitAcrossPeriods = (window, rows) => Object.fromEntries(Object.entries(rows).map(([kind, list]) => [kind, list.map((r, i) => {
+  if (window === 'day-or-week' && !r.day) return { ...r, day: dayOf(/** @type {{ startMs: number }} */ (periodBounds(r.week)).startMs + (2 + (i % 2)) * DAY_MS) };
   if (i % 2 === 0) return r;
-  if (window === 'day') {
+  if (window === 'day' || window === 'day-or-week') {
     const step = new Date(Date.parse(r.at)).getUTCDay() === 0 ? -1 : 1;
     /** @type {Record<string, any>} */
     const moved = { ...r, at: new Date(Date.parse(r.at) + step * DAY_MS).toISOString() };
@@ -208,6 +209,27 @@ test('windows: month takes the Thursday of the ISO week; days and last cut as de
   assert.deepEqual(dayGroups.map(g => g.period), ['2026-12-09', '2026-12-10']);
   assert.deepEqual(dayGroups[0].rowsByKind.k.map(r => r.id), ['a', 'c']);
   assert.deepEqual(dayGroups[1].rowsByKind.k.map(r => r.id), ['b']);
+});
+
+test('windows: day-or-week cuts a day row to its day and a legacy week row to its week, in period order across both shapes', () => {
+  const groups = cut('day-or-week', {
+    k: [
+      { id: 'legacy', week: '2026-W48', at: '2026-12-02T00:00:00Z' },
+      { id: 'd2', week: '2026-W49', day: '2026-12-02', at: '2026-12-09T00:00:00Z' },
+      { id: 'd1', week: '2026-W49', day: '2026-12-01', at: '2026-12-09T00:00:00Z' },
+      { id: 'd1b', week: '2026-W49', day: '2026-12-01', at: '2026-12-09T00:00:00Z' },
+    ],
+    j: [{ id: 'jd2', week: '2026-W49', day: '2026-12-02', at: '2026-12-09T00:00:00Z' }],
+  }, 0);
+  assert.deepEqual(groups.map(g => g.period), ['2026-W48', '2026-12-01', '2026-12-02'], 'the week sorts before its successors by period end, not by string');
+  assert.deepEqual(groups[1].rowsByKind.k.map(r => r.id), ['d1', 'd1b']);
+  assert.deepEqual(groups[1].rowsByKind.j, [], 'every kind is present in every group');
+  assert.deepEqual(groups[2].rowsByKind.j.map(r => r.id), ['jd2']);
+});
+
+test('pi removal: a day of a week at or before 2026-W47 keeps pi, whatever the kind of the period', () => {
+  for (const p of ['2026-W47', '2026-11-22']) assert.equal(hasPreRemovalPi(p), true, p);
+  for (const p of ['2026-W48', '2026-11-23', 'all', null]) assert.equal(hasPreRemovalPi(p), false, String(p));
 });
 
 test('latestPer keeps the newest row of each entity', () => {

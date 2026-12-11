@@ -1,5 +1,5 @@
-// Collector for kind `tool-events`: one row per finished tool call in ended ISO weeks. Used by: bin/feature/audit/collectors.mjs.
-import { isoWeek } from '../../../entity/period.mjs';
+// Collector for kind `tool-events`: one row (with its UTC day) per finished tool call in ended ISO weeks. Used by: bin/feature/audit/collectors.mjs.
+import { isoWeek, dayOf, comparePeriods } from '../../../entity/period.mjs';
 import { readToolEvents } from '../../../entity/tool-event.mjs';
 
 /**
@@ -15,13 +15,14 @@ function toolEventRows(bank, now) {
     const t = Date.parse(r.ts);
     if (!Number.isFinite(t)) continue;
     const week = isoWeek(new Date(t));
-    if (week >= current) continue;
+    if (comparePeriods(week, current) >= 0) continue;
     const k = `${r.ts}|${r.sid}`;
     const seq = seqByKey.get(k) ?? 0;
     seqByKey.set(k, seq + 1);
     out.push({
       kind: 'tool-events',
       week,
+      day: dayOf(t),
       ts: r.ts,
       sid: r.sid,
       seq,

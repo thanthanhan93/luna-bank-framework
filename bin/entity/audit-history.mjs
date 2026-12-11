@@ -6,7 +6,7 @@ import { WORK_DIR, AUDIT_DIR } from './layers.mjs';
 import { KIND_TABLE, checkRow } from './audit-kinds.mjs';
 import { parseJsonLines } from '../infra/util.mjs';
 import { statStamp } from '../infra/stamp.mjs';
-import { isoWeek } from './period.mjs';
+import { isoWeek, weekOfDay } from './period.mjs';
 
 
 export const HISTORY_REL = join(AUDIT_DIR, 'history.jsonl');
@@ -79,18 +79,24 @@ const endsWithNewline = file => {
   } catch { return true; } finally { if (fd !== undefined) closeSync(fd); }
 };
 
-/** @param {string} bank @param {Record<string, any>[]} rows @param {Date} [now] */
+/**
+ * Append the rows no stored row of the same kind and key already holds. A week holds one shape per kind: a day row whose week already holds a week-shaped row of its kind (a legacy row without `day`) is not written, so a period never counts a session or event twice.
+ * @param {string} bank @param {Record<string, any>[]} rows @param {Date} [now]
+ */
 export function appendRows(bank, rows, now = new Date()) {
-  const seen = new Set(readHistory(bank).map(r => `${r.kind}\n${r.key}`));
+  const stored = readHistory(bank), seen = new Set(stored.map(r => `${r.kind}\n${r.key}`));
+  const weekShaped = new Set(stored.filter(r => !r.day).map(r => `${r.kind}\n${r.week}`));
   const at = now.toISOString(), out = /** @type {any[]} */ ([]);
   const table = /** @type {Record<string, { v: number, key: (r: Record<string, any>) => string }>} */ (KIND_TABLE);
   for (const { kind, week: w, ...f } of rows) {
     if (!Object.hasOwn(KIND_TABLE, kind)) throw new Error(`audit history: unknown kind ${kind}`);
     const problems = checkRow(kind, JSON.parse(JSON.stringify(f)));
     if (problems.length) throw new Error(`audit history: ${kind}: ${problems[0]}`);
-    const week = w ?? isoWeek(now), key = table[kind].key({ ...f, week, at });
+    const week = w ?? (typeof f.day === 'string' ? weekOfDay(f.day) : null) ?? isoWeek(now);
+    if (f.day !== undefined && weekOfDay(f.day) !== week) throw new Error(`audit history: ${kind}: day ${f.day} is not in week ${week}`);
+    const key = table[kind].key({ ...f, week, at });
     const id = `${kind}\n${key}`;
-    if (seen.has(id)) continue;
+    if (seen.has(id) || (f.day !== undefined && weekShaped.has(`${kind}\n${week}`))) continue;
     seen.add(id);
     out.push({ v: table[kind].v, kind, key, week, at, ...f });
   }

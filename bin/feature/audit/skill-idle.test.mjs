@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tmp, put, spawnBank } from '../../testkit.mjs';
 import { appendRows, readHistory } from '../../entity/audit-history.mjs';
+import { dayOf, periodBounds } from '../../entity/period.mjs';
 import { idleReport } from './skill-idle.mjs';
 
 /** @param {string} bank @param {string} scope @param {string} name @param {{ created?: string, matchCommand?: string }} [opts] */
@@ -28,6 +29,7 @@ function addSession(bank, week, session, { platform = 'claude-code', project = '
   appendRows(bank, [{
     kind: 'session-cost',
     week,
+    day: dayOf(/** @type {{ startMs: number }} */ (periodBounds(week)).startMs),
     platform,
     session,
     parent,

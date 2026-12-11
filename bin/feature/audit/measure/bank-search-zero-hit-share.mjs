@@ -10,7 +10,7 @@ export default {
   combine: 'mean',
   row: 'bank-memory / Read use',
   inputs: { kinds: { 'bank-use': ['platform', 'searches.known', 'searches.zero'] } },
-  window: 'week',
+  window: 'day-or-week',
   unit: 'share',
   /** @param {{ 'bank-use': { platform: string, searches: { known: number, zero: number } }[] }} rows @param {{ period: string }} ctx */
   compute: (rows, { period }) => perPlatform(
