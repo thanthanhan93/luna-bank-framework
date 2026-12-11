@@ -25,8 +25,7 @@ Examples: claude lead, claude implementer, agy reviewer: implementer subagent, r
 ## Consequences
 
 - Reporting for a subagent unit is the pstack bundled delegate flow (the subagent returns to the lead); `ask`/`worker_done` remain Orca-unit mechanics. Lead-side rules like "worker-start fails: report and stop" apply only to Orca units.
-- An `agy` in-session subagent runs as `TypeName: "self"` on the session's own model (`invoke_subagent` takes only tier values), so the `agy` model cells apply to Orca workers; no `agy` lead exists today (the preset `lead` column is `claude`), so this limit has no current effect. Owner: `prompts/pstack/models.md`.
-- The roles eval suite runs on `agy` sessions (`eval/suites/roles/suite.mjs`) and exercises the Orca path only; the same-CLI subagent path has no automated role case until the suite gains a non-agy runner (tracked on backlog item `lbf-196-subagent-first-dispatch`).
+- The roles eval suite exercises the Orca path only; the same-CLI subagent path has no automated role case (`eval/suites/roles/README.md`).
 
 ## Alternatives considered
 

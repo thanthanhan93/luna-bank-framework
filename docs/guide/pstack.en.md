@@ -399,7 +399,7 @@ Per `prompts/commands/lead/SKILL.md`, `/lead` adds three things to `poteto-mode`
 | Playbook step | `poteto-mode` alone | Under `/lead` (`cheap` preset) |
 |---|---|---|
 | Code-writing (`feature`, `refactoring` vs `bug-fix`, `perf-issue`) | In-session subagent on current CLI's task row | In-session `implementer` subagent when its CLI is the lead's (model from the `feature, refactoring`, `bug-fix`, or `perf-issue` row of `prompts/pstack/models.md`); another CLI means an Orca worker |
-| Review | In-session independent subagent | Independent in-session `reviewer` subagent (model from the `reviewer` row of `prompts/pstack/models.md`) with `prompts/agents/reviewer.md` and SHA range; another CLI means an Orca worker |
+| Review | In-session independent subagent | Independent in-session `reviewer` subagent when its CLI is the lead's (model from the `reviewer` row of `prompts/pstack/models.md`) with `prompts/agents/reviewer.md` and SHA range; another CLI means an Orca worker |
 | 2 failed reviews → escalation | Repo-only rule; standalone `poteto-mode` uses `strongest judgment` only if user-named for the task or two `xhigh` runs of the same brief on the role model failed their check | Re-runs `implementer` using the `escalation` row of `prompts/pstack/models.md`: in-session on the same CLI, else an Orca worker |
 | `no-comments`, `/thermos` | In-session subagents | Always stays in-session lead (`prompts/pstack/orca.md`) |
 | `investigation` (code trace) | In-session subagent on current CLI | `researcher` (`prompts/agents/researcher.md`, `judgment and prose`): in-session subagent on the lead's CLI, else an Orca worker (`agy` under `cheap`) |
