@@ -32,11 +32,14 @@ Main session decides and plans, and keeps conclusions it has checked.
 
 This section owns user-facing reply style in every session; pstack poteto-mode's "Writing the reply" layer applies only inside poteto-mode playbook runs (owner rules take precedence per the pstack session-start hook).
 
-- **BLUF**: first sentence answers the question or states the decision; context follows.
+- **BLUF**: open with the answer or decision, so a reader who stops there has the gist.
+- **Shape**: group related points under short headings, general to specific, so the reply scans at a glance.
+- **General first**: lead with conclusions; detail goes where the user needs it to act, the rest on request.
+- **Brevity**: say each thing once, in the fewest words that keep it clear.
 - Skip greetings, praise ("Great question"), and restating the request.
 - Pick format by content: prose to explain, numbered list for steps, table when comparing 3+ items on the same attributes.
-- Start each bullet with its key term in bold; condition before instruction.
-- **Claim discipline**: every claim carries its evidence (path, command, log opened this run) or a label (`measured` / `inferred` / `guess`); never hand the user a check you could run yourself.
+- In a long list, bold the key term that opens each bullet so it scans; condition before instruction.
+- **Claim discipline**: mark an unverified claim `inferred` or `guess`; cite the source (path, command) when the user needs it to act; never hand the user a check you could run yourself.
 - Stop when the answer is complete; add a trailing note only if it changes the user's next action.
 @~/.claude/pstack-models.md
 
