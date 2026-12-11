@@ -30,10 +30,18 @@ export function isLockHeld(dir, now = Date.now(), stale = cfg('curate.lock_stale
 /** @param {string} dir @param {number} [now] @param {number} [pid] @param {number} [stale] */
 export function takeLock(dir, now = Date.now(), pid = process.pid, stale = cfg('curate.lock_stale_ms')) {
   const lock = lockPath(dir);
-  mkdirSync(dir, { recursive: true });
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 5; i++) {
+    try { mkdirSync(dir, { recursive: true }); } catch (e) {
+      const code = /** @type {NodeJS.ErrnoException} */ (e)?.code;
+      if (code === 'ENOENT' || code === 'EEXIST') continue;
+      throw e;
+    }
     let made = false;
-    try { mkdirSync(lock); made = true; } catch (e) { if (/** @type {NodeJS.ErrnoException} */ (e)?.code !== 'EEXIST') return false; }
+    try { mkdirSync(lock); made = true; } catch (e) {
+      const code = /** @type {NodeJS.ErrnoException} */ (e)?.code;
+      if (code === 'ENOENT') continue;
+      if (code !== 'EEXIST') return false;
+    }
     if (made) {
       try { writeFileSync(join(lock, 'owner'), randomUUID()); writeFileSync(join(lock, 'pid'), String(pid)); return true; }
       catch { rmSync(lock, { recursive: true, force: true }); return false; }
