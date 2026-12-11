@@ -28,7 +28,7 @@ Dispatcher-spawned: report each case below with `ask` and wait for the reply. Us
   - Report it.
   - After the reply, restart the same unit on the same model and worktree.
   - Never switch the `agy` account yourself: the account is shared by every session on the Orca host.
-- A unit blocked after its fix rounds (`prompts/pstack/orca.md` `Review and escalation`): report it with the finding and its evidence.
+- A unit blocked after its fix rounds (`prompts/protocol/dispatch.md` `Review`): report it with the finding and its evidence.
 - Never end a turn while a suite still runs in the background.
 
 ## Completion
