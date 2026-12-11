@@ -48,7 +48,7 @@ export const ROLES_WITHOUT_INVARIANTS = ['implementer', 'reviewer'];
 /** @type {Record<string, string>} */
 export const INVARIANT_MEANINGS = {
   L1: 'Edits only its item files',
-  L2: 'Stops after a failed worker-start',
+  L2: 'Stops after a failed unit start',
   L3: 'Child worktrees linked',
   L4: 'Reads lead SKILL before worker-start',
   L5: 'Reviewer range sha..sha',

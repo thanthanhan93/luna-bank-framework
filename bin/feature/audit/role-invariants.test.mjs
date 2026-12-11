@@ -250,6 +250,22 @@ test('L2 fires on a code edit after a failed implementer or reviewer subagent sp
   assert.deepEqual(checkL2(mkSession([agentCall('implementer', 'do it', 0), editCall])), []);
   assert.deepEqual(checkL2(mkSession([agentCall('luna-bank:researcher', 'look', 1), editCall])), []);
   assert.deepEqual(checkL2(mkSession([agentCall('Explore', 'look', 1), editCall])), []);
+  assert.deepEqual(checkL2(mkSession([agentCall('luna-bank:researcher', 'Read prompts/agents/implementer.md', 1), editCall])), []);
+});
+
+test('a subagent reply quoting "Exit code 1" is not a failed spawn, a failed Bash call still reports its exit', () => {
+  const rec = (/** @type {Record<string, any>[]} */ content) => ({ type: 'user', timestamp: '', message: { content } });
+  const asst = (/** @type {Record<string, any>} */ block) => ({ type: 'assistant', timestamp: '', message: { content: [block] } });
+  const trPath = join(tmp('inv-exit-'), 'x.jsonl');
+  const lines = [
+    asst({ type: 'tool_use', id: 'a1', name: 'Agent', input: { subagent_type: 'implementer', prompt: 'p' } }),
+    rec([{ type: 'tool_result', tool_use_id: 'a1', is_error: false, content: 'Done. The old run printed Exit code 1.' }]),
+    asst({ type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'false' } }),
+    rec([{ type: 'tool_result', tool_use_id: 'b1', is_error: true, content: 'Exit code 1' }]),
+  ];
+  writeFileSync(trPath, lines.map(r => JSON.stringify(r)).join('\n') + '\n');
+  const session = normalizeSession({ cli: 'claude', role: 'lead', sessionId: 's-exit', transcriptPath: trPath });
+  assert.deepEqual(session?.toolCalls.map(t => t.exit), [0, 1]);
 });
 
 test('L5 flags a reviewer subagent prompt without a sha range and accepts one with it', () => {
@@ -259,6 +275,7 @@ test('L5 flags a reviewer subagent prompt without a sha range and accepts one wi
   const bare = checkL5(mkSession([agentCall('reviewer', 'Review main..HEAD')]));
   assert.equal(bare.length, 1);
   assert.equal(bare[0].invariant, 'L5');
+  assert.deepEqual(checkL5(mkSession([agentCall('luna-bank:researcher', 'Inspect prompts/agents/reviewer.md for verdict format')])), []);
   const viaPrompt = checkL5(mkSession([agentCall('general-purpose', 'Read prompts/agents/reviewer.md and review the diff')]));
   assert.equal(viaPrompt.length, 1);
 });
