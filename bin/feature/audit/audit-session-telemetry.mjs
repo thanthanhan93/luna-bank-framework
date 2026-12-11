@@ -227,13 +227,13 @@ function signalHookRows({ bank, current }) {
   });
 }
 
-/** @param {{ bank?: string, now?: number, root?: string, opencodeDb?: string, modelCatalog?: string }} [opts] */
-export function scanTelemetry({ bank = BANK, now = Date.now(), root, opencodeDb = opencodeDbPath(), modelCatalog = defaultCatalogPath() } = {}) {
+/** @param {{ bank?: string, now?: number, root?: string, opencodeDb?: string, modelCatalog?: string, skipSession?: (sid: string) => boolean }} [opts] */
+export function scanTelemetry({ bank = BANK, now = Date.now(), root, opencodeDb = opencodeDbPath(), modelCatalog = defaultCatalogPath(), skipSession = () => false } = {}) {
   const current = isoWeek(new Date(now));
   const prices = loadPrices(modelCatalog);
   const idleRows = [], compactionRows = [], hookRows = [];
   for (const s of recentTranscripts(0, ...(root ? [root] : []))) {
-    if (skipTmp(s.cwd, bank)) continue;
+    if (skipTmp(s.cwd, bank) || skipSession(basename(s.transcript_path, '.jsonl'))) continue;
     const res = scanClaudeSession(s.transcript_path, s.cwd, current, prices);
     idleRows.push(...res.idleRows);
     compactionRows.push(...res.compactionRows);

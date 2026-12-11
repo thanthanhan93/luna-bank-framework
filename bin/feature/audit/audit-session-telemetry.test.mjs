@@ -133,3 +133,54 @@ test('scanTelemetry builds hook-latency rows from opencode and agy latency signa
     { platform: 'opencode', session: 'ses_abc', hookEvent: 'SessionStart', week: '2026-W49', durations: [900] },
   ]);
 });
+
+/** @param {string} root @param {string} sid */
+function writeSkipFixture(root, sid) {
+  const projDir = join(tmp(), 'repo');
+  writeClaudeTranscript(root, projDir, sid, [
+    { type: 'attachment', timestamp: '2026-12-03T10:00:00.000Z', attachment: { type: 'hook_success', hookEvent: 'SessionStart', command: 'node bin/bank.mjs context protocol', durationMs: 900 } },
+    { type: 'attachment', timestamp: '2026-12-03T10:00:01.000Z', attachment: { type: 'hook_success', hookEvent: 'Stop', command: 'node bin/bank.mjs stop', durationMs: 300 } },
+    { type: 'assistant', timestamp: '2026-12-03T10:00:05.000Z', message: { id: `${sid}-m1`, model: 'claude-sonnet-4', usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 100 } } },
+    { type: 'system', subtype: 'compact_boundary', timestamp: '2026-12-03T10:01:00.000Z' },
+  ]);
+  const subDir = join(root, 'proj', sid, 'subagents');
+  mkdirSync(subDir, { recursive: true });
+  writeFileSync(join(subDir, 'agent-x1.meta.json'), JSON.stringify({ agentType: 'Explore', model: 'claude-sonnet-4' }));
+  writeFileSync(join(subDir, 'agent-x1.jsonl'), JSON.stringify({ cwd: projDir, sessionId: sid, type: 'assistant', timestamp: '2026-12-03T10:02:00.000Z', message: { id: `${sid}-x1`, model: 'claude-sonnet-4', usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 50 } } }) + '\n');
+}
+
+const sessionsOf = (/** @type {Array<Record<string, any>>} */ rows) => [...new Set(rows.map(r => r.session))].sort();
+
+test('scanTelemetry does not scan a claude-code session the skipSession predicate names', () => {
+  const root = tmp();
+  writeSkipFixture(root, 'sid-recorded');
+  writeSkipFixture(root, 'sid-new');
+  const res = scanTelemetry({ bank: tmp(), now: NOW, root, opencodeDb: join(tmp(), 'none.db'), modelCatalog: '', skipSession: sid => sid === 'sid-recorded' });
+  assert.deepEqual(sessionsOf(res.idleRows), ['sid-new']);
+  assert.deepEqual(sessionsOf(res.compactionRows), ['sid-new']);
+  assert.deepEqual(sessionsOf(res.hookRows), ['sid-new']);
+});
+
+test('telemetry collectors skip claude-code sessions their kind already has in history, even for unwritten agents or hook events', async () => {
+  const cfgDir = tmp();
+  writeSkipFixture(join(cfgDir, 'projects'), 'sid-recorded');
+  writeSkipFixture(join(cfgDir, 'projects'), 'sid-new');
+  const prevCfg = process.env.CLAUDE_CONFIG_DIR, prevDb = process.env.BANK_OPENCODE_DB;
+  process.env.CLAUDE_CONFIG_DIR = cfgDir;
+  process.env.BANK_OPENCODE_DB = join(tmp(), 'none.db');
+  try {
+    const base = { platform: 'claude-code', session: 'sid-recorded', week: '2026-W49' };
+    const ctx = (/** @type {Record<string, unknown>} */ row) => ({ bank: tmp(), now: NOW, history: [{ ...base, ...row }] });
+    const idle = await sessionIdleCollector.collect(ctx({ kind: 'session-idle', agent: 'main' }));
+    const comp = await compactionsCollector.collect(ctx({ kind: 'compactions', agent: 'main' }));
+    const hook = await hookLatencyCollector.collect(ctx({ kind: 'hook-latency', hookEvent: 'SessionStart' }));
+    assert.deepEqual(sessionsOf(idle), ['sid-new']);
+    assert.deepEqual(sessionsOf(comp), ['sid-new']);
+    assert.deepEqual(sessionsOf(hook), ['sid-new']);
+    const other = await sessionIdleCollector.collect(ctx({ kind: 'compactions', agent: 'main' }));
+    assert.deepEqual(sessionsOf(other), ['sid-new', 'sid-recorded']);
+  } finally {
+    if (prevCfg === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prevCfg;
+    if (prevDb === undefined) delete process.env.BANK_OPENCODE_DB; else process.env.BANK_OPENCODE_DB = prevDb;
+  }
+});

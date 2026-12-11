@@ -9,7 +9,7 @@ import { today } from '../../infra/time.mjs';
 import { appendRows, readHistory } from '../../entity/audit-history.mjs';
 import { isoWeek } from '../../entity/period.mjs';
 import { sessionCostRows } from './audit-session-cost.mjs';
-import { freshRows } from './collect/session-cost.mjs';
+import sessionCostCollector, { freshRows } from './collect/session-cost.mjs';
 
 process.env.CLAUDE_CONFIG_DIR = tmp();
 process.env.BANK_OPENCODE_DB = join(tmp(), 'absent.db');
@@ -359,4 +359,29 @@ test('session-cost agy: ended weeks only, skipTmp, estimated cost, parent-week r
   appendRows(bank, agy, new Date(NOW));
   assert.deepEqual(readHistory(bank).map(r => r.key).sort(), ['agy|agy_c', 'agy|agy_p', 'agy|agy_unk']);
   assert.equal(freshRows(agy, readHistory(bank)).length, 0);
+});
+
+test('session-cost claude-code: a session the skipSession predicate names is not scanned', async () => {
+  const { rows } = await sessionCostRows(args({ root: claudeRoot(), skipSession: (/** @type {string} */ sid) => sid === 'sess0001' }));
+  assert.deepEqual([...new Set(rows.map(r => r.session))], ['old00001']);
+});
+
+test('session-cost collector skips claude-code sessions its kind already has in history, even for an unwritten agent', async () => {
+  const cfgDir = tmp();
+  put(cfgDir, 'projects/p1/sess0001.jsonl', [user('sess0001', PAST), call('a', PAST, 11)].join('\n') + '\n');
+  put(cfgDir, 'projects/p1/sess0001/subagents/agent-x1.jsonl', call('c', PAST, 33) + '\n');
+  put(cfgDir, 'projects/p1/sess0001/subagents/agent-x1.meta.json', JSON.stringify({ agentType: 'Explore', model: 'claude-y' }));
+  put(cfgDir, 'projects/p1/old00001.jsonl', [user('old00001', OLD), call('d', OLD, 44)].join('\n') + '\n');
+  const prev = { cfg: process.env.CLAUDE_CONFIG_DIR, router: process.env.SA_ROUTER_DB };
+  process.env.CLAUDE_CONFIG_DIR = cfgDir;
+  process.env.SA_ROUTER_DB = none;
+  try {
+    const recorded = { kind: 'session-cost', platform: 'claude-code', session: 'sess0001', agent: 'main', week: PAST_WEEK };
+    const sessions = async (/** @type {Array<Record<string, unknown>>} */ history) => [...new Set((await sessionCostCollector.collect({ bank: tmp(), now: NOW, history })).map(r => r.session))].sort();
+    assert.deepEqual(await sessions([recorded]), ['old00001']);
+    assert.deepEqual(await sessions([{ ...recorded, kind: 'session-idle' }]), ['old00001', 'sess0001']);
+  } finally {
+    if (prev.cfg === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prev.cfg;
+    if (prev.router === undefined) delete process.env.SA_ROUTER_DB; else process.env.SA_ROUTER_DB = prev.router;
+  }
 });
