@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { extractSeries, computeKpi, judgeMeasure, isoWeekToMonth } from './audit-data.mjs';
+import { extractSeries, computeKpi, judgeMeasure, isoWeekToMonth, parseRowPeriod } from './audit-data.mjs';
 import {
   aggregateSuffixSeries,
   groupSeriesBySuffix,
@@ -355,4 +355,105 @@ test('curate shaping helpers extract role cost, accepted per run, and decline re
   assert.deepEqual(shapeCurateDeclineByLayer(decRows), [
     { layer: 'note', keptShare: 0.52, declinedShare: 0.48, topReasons: [{ reason: 'dup-note', count: 6 }, { reason: 'thin', count: 3 }] },
   ]);
+});
+
+test('parseRowPeriod recognizes bare and id-tailed day periods without month misparse', () => {
+  assert.deepEqual(parseRowPeriod({ id: 'sessions-per-week', period: '2026-12-10' }), {
+    baseId: 'sessions-per-week',
+    period: '2026-12-10',
+    kind: 'day',
+  });
+  assert.deepEqual(parseRowPeriod({ id: 'foo.2026-12-10', period: 'all' }), {
+    baseId: 'foo',
+    period: '2026-12-10',
+    kind: 'day',
+  });
+  assert.deepEqual(parseRowPeriod({ id: 'foo.2026-12', period: 'days-0-0' }), {
+    baseId: 'foo',
+    period: '2026-12',
+    kind: 'month',
+  });
+});
+
+test('extractSeries shapes daily rows, rolls up to week/month, enforces day-wins transition, and computes daily KPI', () => {
+  const rows = [
+    { id: 'm', period: '2026-W49', value: 99, n: 9, unit: 'items' },
+    { id: 'm', period: '2026-W50', value: 500, n: 50, unit: 'items' },
+    { id: 'm', period: '2026-12-07', value: 10, n: 2, unit: 'items' },
+    { id: 'm', period: '2026-12-09', value: 20, n: 4, unit: 'items' },
+    { id: 'm', period: '2026-12-10', value: 30, n: 6, unit: 'items' },
+  ];
+
+  const daily = extractSeries(rows, 'm', { per: 'day', agg: 'sum', nowDay: '2026-12-10' });
+  assert.equal(daily.kind, 'day');
+  assert.equal(daily.storedWeekly, false);
+  assert.deepEqual(daily.periods, ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10']);
+  assert.deepEqual(daily.run, [false, false, false, true]);
+  assert.deepEqual(daily.values, [10, null, 20, 30]);
+  assert.deepEqual(daily.counts, [2, null, 4, 6]);
+
+  const kpi = computeKpi(daily, { nowDay: '2026-12-10' });
+  assert.equal(kpi.cur, 20);
+  assert.equal(kpi.prev, 10);
+  assert.equal(kpi.curPeriod, '2026-12-09');
+  assert.equal(kpi.prevPeriod, '2026-12-07');
+
+  const weekly = extractSeries(rows, 'm', { per: 'week', agg: 'sum', nowWeek: '2026-W50' });
+  assert.equal(weekly.kind, 'week');
+  assert.equal(weekly.storedWeekly, false);
+  assert.deepEqual(weekly.periods, ['2026-W49', '2026-W50']);
+  assert.deepEqual(weekly.values, [99, 60]);
+  assert.deepEqual(weekly.counts, [9, 12]);
+
+  const monthly = extractSeries(rows, 'm', { per: 'month', agg: 'mean', nowMonth: '2026-12' });
+  assert.equal(monthly.kind, 'month');
+  assert.equal(monthly.storedWeekly, false);
+  assert.deepEqual(monthly.periods, ['2026-12']);
+  assert.ok(Math.abs((monthly.values[0] ?? 0) - (10 * 2 + 20 * 4 + 30 * 6) / 12) < 1e-9);
+});
+
+test('audit-shaping helpers accept day-period rows and set storedWeekly=false', () => {
+  const agg = aggregateSuffixSeries([
+    { id: 'cost.claude', period: '2026-12-08', value: 4, n: 2, unit: 'usd' },
+    { id: 'cost.agy', period: '2026-12-08', value: 6, n: 3, unit: 'usd' },
+  ], 'cost', { per: 'day', agg: 'sum', nowDay: '2026-12-09' });
+  assert.equal(agg.kind, 'day');
+  assert.equal(agg.storedWeekly, false);
+  assert.deepEqual(agg.periods, ['2026-12-08']);
+  assert.deepEqual(agg.values, [10]);
+
+  const grp = groupSeriesBySuffix([
+    { id: 'cost.claude', period: '2026-12-08', value: 4, n: 2 },
+    { id: 'cost.agy', period: '2026-12-08', value: 6, n: 3 },
+  ], 'cost', (s) => s, { per: 'day', agg: 'sum', nowDay: '2026-12-09' });
+  assert.equal(grp.storedWeekly, false);
+  assert.deepEqual(grp.periods, ['2026-12-08']);
+  assert.deepEqual(grp.groups.get('claude'), [4]);
+
+  const fires = shapeGuardFires([
+    { id: 'guard-block.gd.claude-code', period: '2026-12-08', value: 0.5, n: 4 },
+  ], 'guard-block', { per: 'day', nowDay: '2026-12-09' });
+  assert.equal(fires.kind, 'day');
+  assert.equal(fires.storedWeekly, false);
+  assert.deepEqual(fires.values, [0.5]);
+
+  const bands = extractBandSeries([
+    { id: 'lat.claude.p50', period: '2026-12-08', value: 10, n: 2 },
+    { id: 'lat.claude.p95', period: '2026-12-08', value: 20, n: 2 },
+  ], 'lat', (s) => {
+    const [group, stat] = s.split('.');
+    return stat === 'p50' || stat === 'p95' ? { group, stat } : null;
+  }, { per: 'day', nowDay: '2026-12-09' });
+  assert.deepEqual(bands.periods, ['2026-12-08']);
+  assert.deepEqual(bands.bands.get('claude')?.p50, [10]);
+
+  const ssc = shapeSessionStartComposition([
+    { id: 'session-start-composition.repo.rules', period: '2026-12-08', value: 100 },
+    { id: 'session-start-composition.repo.index', period: '2026-12-08', value: 50 },
+    { id: 'session-start-composition.repo.skills', period: '2026-12-08', value: 25 },
+    { id: 'session-start-composition.repo.works', period: '2026-12-08', value: 0 },
+  ], { per: 'day', nowDay: '2026-12-09' });
+  assert.equal(ssc.storedWeekly, false);
+  assert.deepEqual(ssc.periods, ['2026-12-08']);
+  assert.deepEqual(ssc.rules, [100]);
 });

@@ -1,8 +1,10 @@
 // Audit data shaping: period aggregation, series extraction, KPIs, grading, and missing-data detection. Used by: bin/feature/ui/core/audit-catalog.mjs, bin/feature/ui/views/audit-overview.mjs, bin/feature/ui/views/audit-tasks.mjs.
 import { isoWeekUtc } from './audit-rules.mjs';
 
-const ISO_WEEK_RE = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
-const MONTH_RE = /^\d{4}-(?:0[1-9]|1[0-2])$/;
+export const ISO_WEEK_RE = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
+export const MONTH_RE = /^\d{4}-(?:0[1-9]|1[0-2])$/;
+export const DAY_RE = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
+const ID_DAY_TAIL_RE = /^(.+?)\.(\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))$/;
 const ID_MONTH_RE = /^(.+?)\.(\d{4}-(?:0[1-9]|1[0-2]))(?:\.(.+))?$/;
 const ID_WEEK_TAIL_RE = /^(.+?)\.(\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3]))$/;
 
@@ -11,7 +13,7 @@ const ID_WEEK_TAIL_RE = /^(.+?)\.(\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3]))$/;
  * @typedef {{ value: number | null, n: number | null, num?: number, den?: number, samples?: number[] }} Sample
  * @typedef {'sum' | 'mean' | 'max' | 'ratio' | 'median'} Agg
  * @typedef {{
- *   kind: 'week' | 'month' | 'non-period',
+ *   kind: 'day' | 'week' | 'month' | 'non-period',
  *   periods: string[],
  *   run: boolean[],
  *   values: Array<number | null>,
@@ -23,6 +25,21 @@ const ID_WEEK_TAIL_RE = /^(.+?)\.(\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3]))$/;
  *   isNonPeriod: boolean,
  * }} ShapedSeries
  */
+
+/** @param {Date} [d] */
+export function currentDayUtc(d = new Date()) {
+  return d.toISOString().slice(0, 10);
+}
+
+/** @param {string} day */
+export function nextDay(day) {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
+}
+
+/** @param {string} day */
+export function dayToIsoWeek(day) {
+  return isoWeekUtc(new Date(Date.parse(`${day}T00:00:00Z`)));
+}
 
 /** @param {Date} [d] */
 export function currentMonthUtc(d = new Date()) {
@@ -137,7 +154,10 @@ export function parseRowPeriod(row) {
   const id = String(row?.id || '');
   const period = typeof row?.period === 'string' ? row.period : '';
   if (ISO_WEEK_RE.test(period)) return { baseId: id, period, kind: /** @type {const} */ ('week') };
+  if (DAY_RE.test(period)) return { baseId: id, period, kind: /** @type {const} */ ('day') };
   if (MONTH_RE.test(period)) return { baseId: id, period, kind: /** @type {const} */ ('month') };
+  const d = id.match(ID_DAY_TAIL_RE);
+  if (d) return { baseId: d[1], period: d[2], kind: /** @type {const} */ ('day') };
   const m = id.match(ID_MONTH_RE);
   if (m) return { baseId: m[3] ? `${m[1]}.${m[3]}` : m[1], period: m[2], kind: /** @type {const} */ ('month') };
   const w = id.match(ID_WEEK_TAIL_RE);
@@ -146,15 +166,68 @@ export function parseRowPeriod(row) {
 }
 
 /**
+ * @param {Array<Sample & { period: string }>} rows
+ * @param {(period: string) => string} bucketOf
+ * @param {Agg} agg
+ * @returns {Map<string, { val: number | null, n: number | null }>}
+ */
+function rollupToBuckets(rows, bucketOf, agg) {
+  const byBucket = /** @type {Map<string, Sample[]>} */ (new Map());
+  for (const r of rows) {
+    const b = bucketOf(r.period);
+    let list = byBucket.get(b);
+    if (!list) byBucket.set(b, list = []);
+    if (hasSample(r)) list.push(r);
+  }
+  const out = /** @type {Map<string, { val: number | null, n: number | null }>} */ (new Map());
+  for (const [b, list] of byBucket) {
+    const combined = list.length ? combineSamples(list, agg) : { value: null, n: null };
+    out.set(b, { val: combined.value, n: combined.value == null ? null : combined.n });
+  }
+  return out;
+}
+
+/**
+ * @param {Map<string, { val: number | null, n: number | null }>} byPeriod
+ * @param {(p: string) => string} stepFn
+ * @param {string} nowPeriod
+ * @param {'day' | 'week' | 'month'} kind
+ * @param {{ unit: string | null, missingFields: string[], allMissing: boolean, storedWeekly: boolean }} meta
+ * @returns {ShapedSeries}
+ */
+function buildShapedSeries(byPeriod, stepFn, nowPeriod, kind, meta) {
+  let minP = '';
+  let maxP = '';
+  for (const p of byPeriod.keys()) {
+    if (!minP || p < minP) minP = p;
+    if (!maxP || p > maxP) maxP = p;
+  }
+  const periods = minP && maxP ? expandRange(minP, maxP, stepFn) : [];
+  return {
+    kind,
+    periods,
+    run: periods.map((p) => p === nowPeriod),
+    values: periods.map((p) => byPeriod.get(p)?.val ?? null),
+    counts: periods.map((p) => byPeriod.get(p)?.n ?? null),
+    unit: meta.unit,
+    missingFields: meta.missingFields,
+    allMissing: meta.allMissing,
+    storedWeekly: meta.storedWeekly,
+    isNonPeriod: false,
+  };
+}
+
+/**
  * @param {MeasureRow[] | null | undefined} results
  * @param {string} measureId
- * @param {{ per?: 'day' | 'week' | 'month', agg?: Agg, suffix?: string, nowWeek?: string, nowMonth?: string }} [opts]
+ * @param {{ per?: 'day' | 'week' | 'month', agg?: Agg, suffix?: string, nowDay?: string, nowWeek?: string, nowMonth?: string }} [opts]
  * @returns {ShapedSeries}
  */
 export function extractSeries(results, measureId, opts = {}) {
   const per = opts.per || 'week';
   const agg = opts.agg || 'mean';
   const targetId = opts.suffix ? `${measureId}.${opts.suffix}` : measureId;
+  const nowDay = opts.nowDay || currentDayUtc();
   const nowWeek = opts.nowWeek || isoWeekUtc();
   const nowMonth = opts.nowMonth || currentMonthUtc();
 
@@ -179,9 +252,14 @@ export function extractSeries(results, measureId, opts = {}) {
     return { kind: 'week', periods: [], run: [], values: [], counts: [], unit, missingFields, allMissing: false, storedWeekly: false, isNonPeriod: false };
   }
 
+  const dayRows = matched.filter((r) => r.kind === 'day');
   const weekRows = matched.filter((r) => r.kind === 'week');
   const monthRows = matched.filter((r) => r.kind === 'month');
   const nonPeriodRows = matched.filter((r) => r.kind === 'non-period');
+
+  if (dayRows.length) {
+    return shapeDayRows(dayRows, { per, agg, nowDay, nowWeek, nowMonth, weekRows, monthRows, unit, missingFields, allMissing });
+  }
 
   if (!weekRows.length && !monthRows.length) {
     const latest = nonPeriodRows[nonPeriodRows.length - 1];
@@ -202,59 +280,16 @@ export function extractSeries(results, measureId, opts = {}) {
   if (monthRows.length && !weekRows.length) {
     /** @type {Map<string, { val: number | null, n: number | null }>} */
     const byMonth = new Map();
-    let minM = '';
-    let maxM = '';
-    for (const r of monthRows) {
-      if (!minM || r.period < minM) minM = r.period;
-      if (!maxM || r.period > maxM) maxM = r.period;
-      byMonth.set(r.period, { val: r.value, n: r.n });
-    }
-    const periods = expandRange(minM, maxM, nextMonth);
-    return {
-      kind: 'month',
-      periods,
-      run: periods.map((p) => p === nowMonth),
-      values: periods.map((p) => byMonth.get(p)?.val ?? null),
-      counts: periods.map((p) => byMonth.get(p)?.n ?? null),
-      unit,
-      missingFields,
-      allMissing,
-      storedWeekly: false,
-      isNonPeriod: false,
-    };
+    for (const r of monthRows) byMonth.set(r.period, { val: r.value, n: r.n });
+    return buildShapedSeries(byMonth, nextMonth, nowMonth, 'month', { unit, missingFields, allMissing, storedWeekly: false });
   }
 
-  if (per === 'month') {
-    return shapeWeekRows(weekRows, { per, agg, nowWeek, nowMonth, unit, missingFields, allMissing });
-  }
-
-  /** @type {Map<string, { val: number | null, n: number | null }>} */
-  const byWeek = new Map();
-  let minW = '';
-  let maxW = '';
-  for (const r of weekRows) {
-    if (!minW || r.period < minW) minW = r.period;
-    if (!maxW || r.period > maxW) maxW = r.period;
-    byWeek.set(r.period, { val: r.value, n: r.n });
-  }
-  const periods = expandRange(minW, maxW, nextIsoWeek);
-  return {
-    kind: 'week',
-    periods,
-    run: periods.map((p) => p === nowWeek),
-    values: periods.map((p) => byWeek.get(p)?.val ?? null),
-    counts: periods.map((p) => byWeek.get(p)?.n ?? null),
-    unit,
-    missingFields,
-    allMissing,
-    storedWeekly: per === 'day',
-    isNonPeriod: false,
-  };
+  return shapeWeekRows(weekRows, { per, agg, nowWeek, nowMonth, unit, missingFields, allMissing });
 }
 
 /**
  * @param {ShapedSeries} series
- * @param {{ nowWeek?: string, nowMonth?: string }} [opts]
+ * @param {{ nowDay?: string, nowWeek?: string, nowMonth?: string }} [opts]
  */
 export function computeKpi(series, opts = {}) {
   if (series.isNonPeriod) {
@@ -262,7 +297,11 @@ export function computeKpi(series, opts = {}) {
     const n = series.counts[series.counts.length - 1] ?? null;
     return { cur: val, prev: null, curPeriod: null, prevPeriod: null, n, isNonPeriod: true };
   }
-  const nowLimit = series.kind === 'month' ? (opts.nowMonth || currentMonthUtc()) : (opts.nowWeek || isoWeekUtc());
+  const nowLimit = series.kind === 'day'
+    ? (opts.nowDay || currentDayUtc())
+    : series.kind === 'month'
+      ? (opts.nowMonth || currentMonthUtc())
+      : (opts.nowWeek || isoWeekUtc());
   const ended = [];
   for (let i = 0; i < series.periods.length; i++) {
     if (!series.run[i] && series.periods[i] < nowLimit && series.values[i] != null) ended.push(i);
@@ -304,6 +343,43 @@ export function judgeMeasure(opts) {
 export { isoWeekUtc };
 
 /**
+ * @param {Array<Sample & { period: string }>} dayRows
+ * @param {{ per?: 'day' | 'week' | 'month', agg?: Agg, nowDay?: string, nowWeek?: string, nowMonth?: string, weekRows?: Array<Sample & { period: string }>, monthRows?: Array<Sample & { period: string }>, unit?: string | null, missingFields?: string[], allMissing?: boolean }} opts
+ * @returns {ShapedSeries}
+ */
+export function shapeDayRows(dayRows, opts = {}) {
+  const per = opts.per || 'week';
+  const agg = opts.agg || 'mean';
+  const nowDay = opts.nowDay || currentDayUtc();
+  const nowWeek = opts.nowWeek || isoWeekUtc();
+  const nowMonth = opts.nowMonth || currentMonthUtc();
+  const unit = opts.unit ?? null;
+  const missingFields = opts.missingFields ?? [];
+  const allMissing = opts.allMissing ?? false;
+  const weekRows = opts.weekRows ?? [];
+  const monthRows = opts.monthRows ?? [];
+  if (!dayRows.length) {
+    return shapeWeekRows(weekRows, { per, agg, nowWeek, nowMonth, unit, missingFields, allMissing });
+  }
+  const meta = { unit, missingFields, allMissing, storedWeekly: false };
+  if (per === 'day') {
+    const byDay = /** @type {Map<string, { val: number | null, n: number | null }>} */ (new Map());
+    for (const r of dayRows) byDay.set(r.period, { val: r.value, n: r.n });
+    return buildShapedSeries(byDay, nextDay, nowDay, 'day', meta);
+  }
+  if (per === 'month') {
+    const byMonth = weekRows.length ? rollupToBuckets(weekRows, isoWeekToMonth, agg) : /** @type {Map<string, { val: number | null, n: number | null }>} */ (new Map());
+    for (const r of monthRows) byMonth.set(r.period, { val: r.value, n: r.n });
+    for (const [m, sample] of rollupToBuckets(dayRows, (p) => p.slice(0, 7), agg)) byMonth.set(m, sample);
+    return buildShapedSeries(byMonth, nextMonth, nowMonth, 'month', meta);
+  }
+  const byWeek = /** @type {Map<string, { val: number | null, n: number | null }>} */ (new Map());
+  for (const r of weekRows) byWeek.set(r.period, { val: r.value, n: r.n });
+  for (const [w, sample] of rollupToBuckets(dayRows, dayToIsoWeek, agg)) byWeek.set(w, sample);
+  return buildShapedSeries(byWeek, nextIsoWeek, nowWeek, 'week', meta);
+}
+
+/**
  * @param {Array<Sample & { period: string }>} weekRows
  * @param {{ per?: 'day' | 'week' | 'month', agg?: Agg, nowWeek?: string, nowMonth?: string, unit?: string | null, missingFields?: string[], allMissing?: boolean }} opts
  * @returns {ShapedSeries}
@@ -320,49 +396,20 @@ export function shapeWeekRows(weekRows, opts = {}) {
     return { kind: 'week', periods: [], run: [], values: [], counts: [], unit, missingFields, allMissing, storedWeekly: false, isNonPeriod: false };
   }
   if (per === 'month') {
-    const byMonth = /** @type {Map<string, Sample[]>} */ (new Map());
-    let minM = '';
-    let maxM = '';
-    for (const r of weekRows) {
-      const m = isoWeekToMonth(r.period);
-      if (!minM || m < minM) minM = m;
-      if (!maxM || m > maxM) maxM = m;
-      if (!hasSample(r)) continue;
-      let list = byMonth.get(m);
-      if (!list) byMonth.set(m, list = []);
-      list.push(r);
-    }
-    const periods = minM && maxM ? expandRange(minM, maxM, nextMonth) : [];
-    const values = [];
-    const counts = [];
-    for (const m of periods) {
-      const list = byMonth.get(m);
-      const combined = list ? combineSamples(list, agg) : { value: null, n: null };
-      values.push(combined.value);
-      counts.push(combined.value == null ? null : combined.n);
-    }
-    return { kind: 'month', periods, run: periods.map((p) => p === nowMonth), values, counts, unit, missingFields, allMissing, storedWeekly: false, isNonPeriod: false };
+    return buildShapedSeries(rollupToBuckets(weekRows, isoWeekToMonth, agg), nextMonth, nowMonth, 'month', {
+      unit,
+      missingFields,
+      allMissing,
+      storedWeekly: false,
+    });
   }
   const byWeek = /** @type {Map<string, { val: number | null, n: number | null }>} */ (new Map());
-  let minW = '';
-  let maxW = '';
-  for (const r of weekRows) {
-    if (!minW || r.period < minW) minW = r.period;
-    if (!maxW || r.period > maxW) maxW = r.period;
-    byWeek.set(r.period, { val: r.value, n: r.n });
-  }
-  const periods = expandRange(minW, maxW, nextIsoWeek);
-  return {
-    kind: 'week',
-    periods,
-    run: periods.map((p) => p === nowWeek),
-    values: periods.map((p) => byWeek.get(p)?.val ?? null),
-    counts: periods.map((p) => byWeek.get(p)?.n ?? null),
+  for (const r of weekRows) byWeek.set(r.period, { val: r.value, n: r.n });
+  return buildShapedSeries(byWeek, nextIsoWeek, nowWeek, 'week', {
     unit,
     missingFields,
     allMissing,
     storedWeekly: per === 'day',
-    isNonPeriod: false,
-  };
+  });
 }
 

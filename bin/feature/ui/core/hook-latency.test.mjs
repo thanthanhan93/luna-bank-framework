@@ -65,3 +65,19 @@ test('shapeAuditHookLatency keeps rows the measure emits with an empty missing l
   const s = shapeAuditHookLatency([{ ...m('agy.SessionStart.p50', '2026-W49', 900), missing: [] }], { nowWeek: '2026-W49' });
   assert.deepEqual(s.series.map((x) => x.cli), ['agy']);
 });
+
+test('shapeAuditHookLatency accepts day periods for per=day and rolls up for per=week', () => {
+  const rows = [
+    m('claude.SessionStart.p50', '2026-12-08', 2000),
+    m('claude.SessionStart.p95', '2026-12-08', 4000),
+    m('claude.SessionStart.p50', '2026-12-10', 4000),
+  ];
+  const daily = shapeAuditHookLatency(rows, { per: 'day', nowDay: '2026-12-10' });
+  assert.deepEqual(daily.weeks, ['2026-12-08', '2026-12-10']);
+  assert.deepEqual(daily.run, [false, true]);
+  assert.deepEqual(daily.series[0].v, [2, 4]);
+
+  const weekly = shapeAuditHookLatency(rows, { per: 'week', nowWeek: '2026-W51' });
+  assert.deepEqual(weekly.weeks, ['2026-W50']);
+  assert.deepEqual(weekly.series[0].v, [3]);
+});

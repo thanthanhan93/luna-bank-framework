@@ -1,6 +1,6 @@
 // Audit data shaping helpers for suffix aggregation, grouping, guard fires, and p50-p95 bands. Used by: bin/feature/ui/core/audit-data.mjs, bin/feature/ui/core/audit-catalog.mjs.
 import { CLIS, ROLES } from './charts.mjs';
-import { isoWeekUtc, currentMonthUtc, isoWeekToMonth, parseRowPeriod, shapeWeekRows, extractSeries, expandRange, nextMonth, combineSamples, sampleOf } from './audit-data.mjs';
+import { isoWeekUtc, currentMonthUtc, isoWeekToMonth, parseRowPeriod, shapeDayRows, shapeWeekRows, extractSeries, expandRange, nextMonth, combineSamples, sampleOf } from './audit-data.mjs';
 
 /** @typedef {import('./audit-data.mjs').MeasureRow} MeasureRow */
 /** @typedef {import('./audit-data.mjs').ShapedSeries} ShapedSeries */
@@ -48,9 +48,10 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
     matched.push({ kind: parsed.kind, period: parsed.period, suffix, row: r, ...sampleOf(r) });
   }
 
+  const dayRecs = matched.filter((m) => m.kind === 'day');
   const weekRecs = matched.filter((m) => m.kind === 'week');
   const monthRecs = matched.filter((m) => m.kind === 'month');
-  const used = weekRecs.length ? weekRecs : monthRecs.length ? monthRecs : matched;
+  const used = dayRecs.length ? dayRecs : weekRecs.length ? weekRecs : monthRecs.length ? monthRecs : matched;
   const missingSet = new Set();
   let unit = null;
   for (const m of used) {
@@ -71,7 +72,7 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
     return new Map([...byPeriod].map(([period, list]) => [period, list.length ? combineSamples(list, agg) : { value: null, n: null }]));
   };
 
-  if (!weekRecs.length && monthRecs.length) {
+  if (!dayRecs.length && !weekRecs.length && monthRecs.length) {
     const byMonth = combineByPeriod(monthRecs);
     const months = [...byMonth.keys()].sort();
     const periods = expandRange(months[0], months[months.length - 1], nextMonth);
@@ -90,7 +91,7 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
     };
   }
 
-  if (!weekRecs.length && matched.length) {
+  if (!dayRecs.length && !weekRecs.length && matched.length) {
     const latestBySuffix = new Map(matched.map((m) => [m.suffix, m]));
     const latest = [...latestBySuffix.values()];
     const known = latest.filter((m) => m.value != null);
@@ -110,6 +111,11 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
   }
 
   const weekRows = [...combineByPeriod(weekRecs)].map(([period, sample]) => ({ period, ...sample }));
+  if (dayRecs.length) {
+    const dayRows = [...combineByPeriod(dayRecs)].map(([period, sample]) => ({ period, ...sample }));
+    const monthRows = [...combineByPeriod(monthRecs)].map(([period, sample]) => ({ period, ...sample }));
+    return shapeDayRows(dayRows, { ...opts, weekRows, monthRows, unit, missingFields, allMissing });
+  }
   return shapeWeekRows(weekRows, { ...opts, unit, missingFields, allMissing });
 }
 
@@ -123,7 +129,9 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
 export function groupSeriesBySuffix(results, measureId, classifyFn, opts = {}) {
   const agg = opts.agg || 'sum';
   const prefix = `${measureId}.`;
+  const byGroupDay = /** @type {Map<string, Map<string, Sample[]>>} */ (new Map());
   const byGroupWeek = /** @type {Map<string, Map<string, Sample[]>>} */ (new Map());
+  const allDays = new Set();
   const allWeeks = new Set();
   const missingSet = new Set();
   let matchedCount = 0;
@@ -132,38 +140,45 @@ export function groupSeriesBySuffix(results, measureId, classifyFn, opts = {}) {
   for (const r of results || []) {
     if (!r || r.error || typeof r.id !== 'string') continue;
     const parsed = parseRowPeriod(r);
-    if (!parsed.baseId.startsWith(prefix) || parsed.kind !== 'week') continue;
+    if (!parsed.baseId.startsWith(prefix) || (parsed.kind !== 'day' && parsed.kind !== 'week')) continue;
     const suffix = parsed.baseId.slice(prefix.length);
     const grp = classifyFn(suffix, r);
     if (!grp) continue;
     matchedCount++;
-    allWeeks.add(parsed.period);
+    const byGroup = parsed.kind === 'day' ? byGroupDay : byGroupWeek;
+    (parsed.kind === 'day' ? allDays : allWeeks).add(parsed.period);
     if (Array.isArray(r.missing)) for (const f of r.missing) missingSet.add(f);
     const sample = sampleOf(r);
     if (sample.value != null || sample.num != null || sample.samples?.length) {
       if (sample.value != null) hasNumeric = true;
-      let gw = byGroupWeek.get(grp);
-      if (!gw) byGroupWeek.set(grp, gw = new Map());
+      let gw = byGroup.get(grp);
+      if (!gw) byGroup.set(grp, gw = new Map());
       let list = gw.get(parsed.period);
       if (!list) gw.set(parsed.period, list = []);
       list.push(sample);
     }
   }
 
-  const keys = opts.keys ? [...opts.keys].filter((k) => byGroupWeek.has(k)) : [...byGroupWeek.keys()];
+  const keys = opts.keys
+    ? [...opts.keys].filter((k) => byGroupDay.has(k) || byGroupWeek.has(k))
+    : [...new Set([...byGroupDay.keys(), ...byGroupWeek.keys()])];
   const groups = /** @type {Map<string, Array<number | null>>} */ (new Map());
   let periods = /** @type {string[]} */ ([]);
   let run = /** @type {boolean[]} */ ([]);
   let storedWeekly = false;
 
+  /** @param {Map<string, Sample[]> | undefined} gw @param {Set<string>} periodSet */
+  const toRows = (gw, periodSet) => [...periodSet].map((period) => {
+    const list = gw?.get(period);
+    if (!list || !list.length) return { period, value: null, n: null };
+    return { period, ...combineSamples(list, agg) };
+  });
+
   for (const k of keys) {
-    const gw = byGroupWeek.get(k);
-    const weekRows = [...allWeeks].map((period) => {
-      const list = gw?.get(period);
-      if (!list || !list.length) return { period, value: null, n: null };
-      return { period, ...combineSamples(list, agg) };
-    });
-    const shaped = shapeWeekRows(weekRows, opts);
+    const weekRows = toRows(byGroupWeek.get(k), allWeeks);
+    const shaped = allDays.size
+      ? shapeDayRows(toRows(byGroupDay.get(k), allDays), { ...opts, weekRows })
+      : shapeWeekRows(weekRows, opts);
     if (!periods.length && shaped.periods.length) {
       periods = shaped.periods;
       run = shaped.run;
@@ -191,29 +206,36 @@ export function groupSeriesBySuffix(results, measureId, classifyFn, opts = {}) {
  */
 export function shapeGuardFires(results, measureId, opts = {}) {
   const prefix = `${measureId}.`;
+  const byDay = /** @type {Map<string, { fires: number, platN: Map<string, number> }>} */ (new Map());
   const byWeek = /** @type {Map<string, { fires: number, platN: Map<string, number> }>} */ (new Map());
 
   for (const r of results || []) {
     if (!r || r.error || typeof r.id !== 'string') continue;
     const parsed = parseRowPeriod(r);
-    if (!parsed.baseId.startsWith(prefix) || parsed.kind !== 'week') continue;
+    if (!parsed.baseId.startsWith(prefix) || (parsed.kind !== 'day' && parsed.kind !== 'week')) continue;
     const suffix = parsed.baseId.slice(prefix.length);
     const dot = suffix.lastIndexOf('.');
     const platform = dot >= 0 ? suffix.slice(dot + 1) : suffix;
     const val = r.value == null || !Number.isFinite(Number(r.value)) ? null : Number(r.value);
     const n = typeof r.n === 'number' && Number.isFinite(r.n) ? r.n : 0;
     if (val == null || n <= 0) continue;
-    let w = byWeek.get(parsed.period);
-    if (!w) byWeek.set(parsed.period, w = { fires: 0, platN: new Map() });
+    const target = parsed.kind === 'day' ? byDay : byWeek;
+    let w = target.get(parsed.period);
+    if (!w) target.set(parsed.period, w = { fires: 0, platN: new Map() });
     w.fires += val * n;
     w.platN.set(platform, Math.max(w.platN.get(platform) || 0, n));
   }
 
-  const weekRows = [...byWeek.entries()].map(([period, w]) => {
+  /** @param {Map<string, { fires: number, platN: Map<string, number> }>} map */
+  const toRows = (map) => [...map.entries()].map(([period, w]) => {
     let sessions = 0;
     for (const n of w.platN.values()) sessions += n;
     return { period, value: sessions > 0 ? w.fires / sessions : null, n: sessions };
   });
+  const weekRows = toRows(byWeek);
+  if (byDay.size) {
+    return shapeDayRows(toRows(byDay), { ...opts, weekRows, agg: 'mean', unit: 'fires/session', allMissing: false });
+  }
   return shapeWeekRows(weekRows, { ...opts, agg: 'mean', unit: 'fires/session', allMissing: false });
 }
 
@@ -226,43 +248,55 @@ export function shapeGuardFires(results, measureId, opts = {}) {
  */
 export function extractBandSeries(results, measureId, parseFn, opts = {}) {
   const prefix = `${measureId}.`;
-  const byGroupStat = /** @type {Map<string, { p50: Array<{ period: string, value: number | null, n: number | null }>, p95: Array<{ period: string, value: number | null, n: number | null }> }>} */ (new Map());
+  /** @typedef {{ period: string, value: number | null, n: number | null }} BandRow */
+  const byGroupStat = /** @type {Map<string, { p50Day: BandRow[], p95Day: BandRow[], p50Week: BandRow[], p95Week: BandRow[] }>} */ (new Map());
+  const allDays = new Set();
   const allWeeks = new Set();
 
   for (const r of results || []) {
     if (!r || r.error || typeof r.id !== 'string') continue;
     const parsed = parseRowPeriod(r);
-    if (!parsed.baseId.startsWith(prefix) || parsed.kind !== 'week') continue;
+    if (!parsed.baseId.startsWith(prefix) || (parsed.kind !== 'day' && parsed.kind !== 'week')) continue;
     const info = parseFn(parsed.baseId.slice(prefix.length), r);
     if (!info) continue;
-    allWeeks.add(parsed.period);
+    (parsed.kind === 'day' ? allDays : allWeeks).add(parsed.period);
     let entry = byGroupStat.get(info.group);
-    if (!entry) byGroupStat.set(info.group, entry = { p50: [], p95: [] });
+    if (!entry) byGroupStat.set(info.group, entry = { p50Day: [], p95Day: [], p50Week: [], p95Week: [] });
     const val = r.value == null || !Number.isFinite(Number(r.value)) ? null : Number(r.value);
     const n = typeof r.n === 'number' && Number.isFinite(r.n) ? r.n : null;
-    entry[info.stat].push({ period: parsed.period, value: val, n });
+    const key = /** @type {'p50Day' | 'p95Day' | 'p50Week' | 'p95Week'} */ (`${info.stat}${parsed.kind === 'day' ? 'Day' : 'Week'}`);
+    entry[key].push({ period: parsed.period, value: val, n });
   }
 
+  const dayList = [...allDays].sort();
   const weekList = [...allWeeks].sort();
   let periods = /** @type {string[]} */ ([]);
   let run = /** @type {boolean[]} */ ([]);
+  let storedWeekly = false;
   const bands = /** @type {Map<string, { p50: Array<number | null>, p95: Array<number | null> }>} */ (new Map());
 
-  if (!weekList.length) return { periods, run, bands };
+  if (!dayList.length && !weekList.length) return { periods, run, storedWeekly, bands };
 
-  const dummy = shapeWeekRows(weekList.map((period) => ({ period, value: 0, n: 1 })), opts);
+  const dummy = dayList.length
+    ? shapeDayRows(dayList.map((period) => ({ period, value: 0, n: 1 })), { ...opts, weekRows: weekList.map((period) => ({ period, value: 0, n: 1 })) })
+    : shapeWeekRows(weekList.map((period) => ({ period, value: 0, n: 1 })), opts);
   periods = dummy.periods;
   run = dummy.run;
+  storedWeekly = dummy.storedWeekly;
 
   for (const [grp, entry] of byGroupStat) {
-    const s50 = shapeWeekRows(entry.p50, { ...opts, agg: 'mean' });
-    const s95 = shapeWeekRows(entry.p95, { ...opts, agg: 'mean' });
+    const s50 = entry.p50Day.length
+      ? shapeDayRows(entry.p50Day, { ...opts, weekRows: entry.p50Week, agg: 'mean' })
+      : shapeWeekRows(entry.p50Week, { ...opts, agg: 'mean' });
+    const s95 = entry.p95Day.length
+      ? shapeDayRows(entry.p95Day, { ...opts, weekRows: entry.p95Week, agg: 'mean' })
+      : shapeWeekRows(entry.p95Week, { ...opts, agg: 'mean' });
     bands.set(grp, {
       p50: periods.map((p) => { const i = s50.periods.indexOf(p); return i >= 0 ? s50.values[i] : null; }),
       p95: periods.map((p) => { const i = s95.periods.indexOf(p); return i >= 0 ? s95.values[i] : null; }),
     });
   }
-  return { periods, run, bands };
+  return { periods, run, storedWeekly, bands };
 }
 
 /**
@@ -272,6 +306,7 @@ export function extractBandSeries(results, measureId, parseFn, opts = {}) {
  */
 export function shapeSessionStartComposition(results, opts = {}) {
   const prefix = 'session-start-composition.';
+  const byDayScope = /** @type {Map<string, Map<string, { rules: number, index: number, skills: number, works: number }>>} */ (new Map());
   const byWeekScope = /** @type {Map<string, Map<string, { rules: number, index: number, skills: number, works: number }>>} */ (new Map());
   const missingSet = new Set();
   let matched = 0;
@@ -280,7 +315,7 @@ export function shapeSessionStartComposition(results, opts = {}) {
   for (const r of results || []) {
     if (!r || r.error || typeof r.id !== 'string') continue;
     const parsed = parseRowPeriod(r);
-    if (!parsed.baseId.startsWith(prefix) || parsed.kind !== 'week') continue;
+    if (!parsed.baseId.startsWith(prefix) || (parsed.kind !== 'day' && parsed.kind !== 'week')) continue;
     const rest = parsed.baseId.slice(prefix.length);
     const dot = rest.lastIndexOf('.');
     if (dot < 0) continue;
@@ -291,35 +326,45 @@ export function shapeSessionStartComposition(results, opts = {}) {
     if (Array.isArray(r.missing)) for (const f of r.missing) missingSet.add(f);
     if (r.value == null || !Number.isFinite(Number(r.value))) continue;
     hasNum = true;
-    let wm = byWeekScope.get(parsed.period);
-    if (!wm) byWeekScope.set(parsed.period, wm = new Map());
+    const target = parsed.kind === 'day' ? byDayScope : byWeekScope;
+    let wm = target.get(parsed.period);
+    if (!wm) target.set(parsed.period, wm = new Map());
     let sc = wm.get(scope);
     if (!sc) wm.set(scope, sc = { rules: 0, index: 0, skills: 0, works: 0 });
     sc[part] = Number(r.value);
   }
 
-  /** @type {Array<{ period: string, value: number | null, n: number | null }>} */
-  const ruleRows = [];
-  /** @type {Array<{ period: string, value: number | null, n: number | null }>} */
-  const indexRows = [];
-  /** @type {Array<{ period: string, value: number | null, n: number | null }>} */
-  const skillRows = [];
-  for (const [period, wm] of byWeekScope) {
-    let best = /** @type {{ rules: number, index: number, skills: number, works: number } | null} */ (null);
-    let bestTot = -1;
-    for (const sc of wm.values()) {
-      const tot = sc.rules + sc.index + sc.skills + sc.works;
-      if (tot > bestTot) { bestTot = tot; best = sc; }
+  /** @param {Map<string, Map<string, { rules: number, index: number, skills: number, works: number }>>} map */
+  const pickRows = (map) => {
+    /** @type {Array<{ period: string, value: number | null, n: number | null }>} */
+    const rules = [];
+    /** @type {Array<{ period: string, value: number | null, n: number | null }>} */
+    const index = [];
+    /** @type {Array<{ period: string, value: number | null, n: number | null }>} */
+    const skills = [];
+    for (const [period, wm] of map) {
+      let best = /** @type {{ rules: number, index: number, skills: number, works: number } | null} */ (null);
+      let bestTot = -1;
+      for (const sc of wm.values()) {
+        const tot = sc.rules + sc.index + sc.skills + sc.works;
+        if (tot > bestTot) { bestTot = tot; best = sc; }
+      }
+      if (!best) continue;
+      rules.push({ period, value: best.rules, n: 1 });
+      index.push({ period, value: best.index, n: 1 });
+      skills.push({ period, value: best.skills, n: 1 });
     }
-    if (!best) continue;
-    ruleRows.push({ period, value: best.rules, n: 1 });
-    indexRows.push({ period, value: best.index, n: 1 });
-    skillRows.push({ period, value: best.skills, n: 1 });
-  }
+    return { rules, index, skills };
+  };
 
-  const sR = shapeWeekRows(ruleRows, { ...opts, agg: 'mean' });
-  const sI = shapeWeekRows(indexRows, { ...opts, agg: 'mean' });
-  const sS = shapeWeekRows(skillRows, { ...opts, agg: 'mean' });
+  const wRows = pickRows(byWeekScope);
+  const dRows = pickRows(byDayScope);
+  const shapePart = (/** @type {Array<{ period: string, value: number | null, n: number | null }>} */ d, /** @type {Array<{ period: string, value: number | null, n: number | null }>} */ w) =>
+    (dRows.rules.length ? shapeDayRows(d, { ...opts, weekRows: w, agg: 'mean' }) : shapeWeekRows(w, { ...opts, agg: 'mean' }));
+
+  const sR = shapePart(dRows.rules, wRows.rules);
+  const sI = shapePart(dRows.index, wRows.index);
+  const sS = shapePart(dRows.skills, wRows.skills);
   return {
     periods: sR.periods,
     run: sR.run,
@@ -349,19 +394,21 @@ export function shapeRuleSkillStock(results, opts = {}) {
   });
 
   const prefix = 'rule-skill-stock.';
+  let latestDay = '';
   let latestWeek = '';
   for (const r of results || []) {
     const parsed = parseRowPeriod(r);
-    if (parsed.baseId.startsWith(prefix) && parsed.kind === 'week' && parsed.period > latestWeek) {
-      latestWeek = parsed.period;
-    }
+    if (!parsed.baseId.startsWith(prefix)) continue;
+    if (parsed.kind === 'day' && parsed.period > latestDay) latestDay = parsed.period;
+    else if (parsed.kind === 'week' && parsed.period > latestWeek) latestWeek = parsed.period;
   }
+  const latestPeriod = latestDay || latestWeek;
 
   const byScope = /** @type {Map<string, { scope: string, rules: number, skills: number, tokens: number }>} */ (new Map());
-  if (latestWeek) {
+  if (latestPeriod) {
     for (const r of results || []) {
       const parsed = parseRowPeriod(r);
-      if (!parsed.baseId.startsWith(prefix) || parsed.period !== latestWeek || r.value == null) continue;
+      if (!parsed.baseId.startsWith(prefix) || parsed.period !== latestPeriod || r.value == null) continue;
       const rest = parsed.baseId.slice(prefix.length);
       const dot = rest.lastIndexOf('.');
       if (dot < 0) continue;

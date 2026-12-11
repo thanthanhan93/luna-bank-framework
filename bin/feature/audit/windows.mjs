@@ -28,12 +28,21 @@ const groupBy = (rowsByKind, keyOf) => {
 /** @param {AuditRow} r @param {string} by @returns {number} */
 const stamp = (r, by) => (by === 'at' ? Date.parse(/** @type {string} */ (r.at)) : typeof r[by] === 'number' ? /** @type {number} */ (r[by]) : Date.parse(/** @type {string} */ (r[by])));
 
+/** @param {AuditRow} r @returns {string | null} */
+const rowDay = r => {
+  if (typeof r.day === 'string' && r.day) return r.day;
+  if (r.at == null) return null;
+  const ms = typeof r.at === 'number' ? r.at : Date.parse(/** @type {string} */ (r.at));
+  return Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : null;
+};
+
 /**
  * @param {string | { last?: number, group?: string, by?: string, of?: string, days?: [number, number] }} window
  * @param {RowsByKind} rowsByKind
  * @param {number} now
  */
 export function cut(window, rowsByKind, now) {
+  if (window === 'day') return Object.keys(rowsByKind).length ? groupBy(rowsByKind, rowDay) : [{ period: null, rowsByKind }];
   if (window === 'week') return Object.keys(rowsByKind).length ? groupBy(rowsByKind, r => /** @type {string | null} */ (r.week ?? null)) : [{ period: null, rowsByKind }];
   if (window === 'month') return Object.keys(rowsByKind).length ? groupBy(rowsByKind, r => (r.week ? weekMonth(/** @type {string} */ (r.week)) : null)) : [{ period: null, rowsByKind }];
   if (window === 'all') return [{ period: 'all', rowsByKind }];

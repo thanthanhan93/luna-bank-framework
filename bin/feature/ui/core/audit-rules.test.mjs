@@ -51,3 +51,20 @@ test('shapeFindingsByKind handles empty results and single ended week without pr
   assert.equal(one.kpi.prev, null);
   assert.equal(one.kpi.curWeek, '2026-W48');
 });
+
+test('shapeFindingsByKind accepts day periods and rolls up to week when per=week', () => {
+  const results = [
+    { id: 'reviewer-findings-by-kind.bug', period: '2026-12-08', value: 1.0, n: 2 },
+    { id: 'reviewer-findings-by-kind.bug', period: '2026-12-10', value: 2.0, n: 2 },
+  ];
+  const daily = shapeFindingsByKind(results, { per: 'day', nowDay: '2026-12-10' });
+  assert.deepEqual(daily.periods, ['2026-12-08', '2026-12-09', '2026-12-10']);
+  assert.deepEqual(daily.run, [false, false, true]);
+  assert.deepEqual(daily.byCli.all.totals, [1, null, 2]);
+  assert.equal(daily.kpi.cur, 1);
+  assert.equal(daily.kpi.curWeek, '2026-12-08');
+
+  const weekly = shapeFindingsByKind(results, { per: 'week', nowWeek: '2026-W51' });
+  assert.deepEqual(weekly.periods, ['2026-W50']);
+  assert.deepEqual(weekly.byCli.all.totals, [1.5]);
+});

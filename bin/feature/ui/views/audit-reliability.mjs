@@ -52,7 +52,7 @@ function hookLatencyPanel(queue, state) {
     const msg = latState.error || 'Reading hook latency…';
     return panel({ ...base, html: `<div class="row"><span class="grow mute">${esc(msg)}</span></div>` }, queue, { lens: state.lens });
   }
-  const shaped = shapeAuditHookLatency(latState.data.results);
+  const shaped = shapeAuditHookLatency(latState.data.results, { per: state.per });
   if (!shaped.weeks.length) {
     return panel({ ...base, html: '<div class="row"><span class="grow mute">No hook latency recorded yet.</span></div>', table: () => [['week', 'cli', 'p50 s', 'p95 s']] }, queue, { lens: state.lens });
   }
@@ -123,7 +123,7 @@ function renderAuditOrcaErrors({ state, drawQueue }) {
     return { say: msg, html: pHtml + hookLatencyPanel(queue, state) };
   }
 
-  const shaped = shapeAuditOrcaErrors(auditOrcaState.data);
+  const shaped = shapeAuditOrcaErrors(auditOrcaState.data, Date.now(), { per: state.per });
   if (!shaped.weeks.length) {
     const pHtml = panel({
       id: 'a-errkind',

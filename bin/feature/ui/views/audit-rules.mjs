@@ -79,7 +79,7 @@ function renderAuditRules({ state, drawQueue }) {
     return { say: msg, html: kpis + pHtml };
   }
 
-  const shaped = shapeFindingsByKind(auditRulesState.data.results);
+  const shaped = shapeFindingsByKind(auditRulesState.data.results, { per: state.per });
   const { kpi } = shaped;
   const cli = selectedCli;
   const cliData = shaped.byCli[cli] || shaped.byCli.all;

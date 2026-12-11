@@ -14,8 +14,10 @@ const CHANGE_ROWS = /** @type {const} */ ([
   ['Role-invariant violations', 'role-invariants', 'sum', 'violations', F.n],
 ]);
 
-/** @param {string} period `YYYY-Www` or `YYYY-MM`; returns the period start (UTC ms) or NaN */
+/** @param {string} period `YYYY-MM-DD`, `YYYY-Www` or `YYYY-MM`; returns the period start (UTC ms) or NaN */
 function periodStartMs(period) {
+  const dy = /^(\d{4})-(\d{2})-(\d{2})$/.exec(period);
+  if (dy) return Date.UTC(Number(dy[1]), Number(dy[2]) - 1, Number(dy[3]));
   const wk = /^(\d{4})-W(\d{2})$/.exec(period);
   if (wk) {
     const jan4 = Date.UTC(Number(wk[1]), 0, 4);
