@@ -110,7 +110,8 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 |---|---|---|---|---|
 | signal | normal | appends a local per-project, per-session record; unresolved project uses global scope | - | test: bin/entity/guard-signal.test.mjs "appendSignal: appends local per-project per-session records and routes unresolved project to global" |
 | new session signal file | normal | prunes signal files older than `windows.signal_days` | - | test: bin/entity/guard-signal.test.mjs "appendSignal: a new session file prunes signal files older than 30 days, keeps newer ones and other files" |
-| bank or signal destination | missing | signal is not written | counts can be lower than actual events | test: bin/entity/guard-signal.test.mjs "appendSignal: creates missing .cache/guards/<project>, but not a missing bank" |
+| bank | missing | signal is not written | counts can be lower than actual events | test: bin/entity/guard-signal.test.mjs "appendSignal: creates missing .cache/guards/<project>, but not a missing bank" |
+| signal destination directory | missing | creates `.cache/guards/<project>` and writes the signal | - | test: bin/entity/guard-signal.test.mjs "appendSignal: creates missing .cache/guards/<project>, but not a missing bank" |
 | bank or signal destination | unwritable | signal is not written | counts can be lower than actual events | test: bin/feature/guard-dispatch.test.mjs "dispatch: an unwritable signal store does not change the reply" |
 | signal after dispatch answer | deadline already passed | signal is discarded | counts omit late decisions | test: bin/feature/guard-dispatch.test.mjs "dispatch: signals arriving after dispatch deadline are discarded and omitted from counts" |
 
@@ -123,7 +124,7 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 | list | normal | prints a row per guard with signal counts, last fire date and behaviour | - | test: bin/feature/guard-list.test.mjs "list: one row per guard with counts, last fire date and behaviour" |
 | show | normal | prints declaration, message, fixture and signal counts and check source when present | - | test: bin/feature/guard-show.test.mjs "show: normal run prints declaration, message, fixture and signal counts, and check.mjs when present" |
 | `bank check` | in-scope eligible session lacks a dispatcher record | warns about missing dispatcher records | warning cannot distinguish a missing plugin from no routed event | test: bin/feature/check.test.mjs "check: in-scope eligible session without dispatcher record warns" |
-| show id | unknown | reports error and exits 2 | nothing shown; specify a valid scope and retry | test: bin/feature/guard-show.test.mjs "show: unknown id -> exit 2 and message on stderr, stdout empty" |
+| show id | unknown | prints `bank: guard show: unknown guard <id>` on stderr and exits 2 | nothing shown; pick an id from `bank guard list` and retry | test: bin/feature/guard-show.test.mjs "show: unknown id -> exit 2 and message on stderr, stdout empty" |
 | show id | ambiguous without scope | reports error and exits 2 | nothing shown; specify a valid scope and retry | test: bin/feature/guard-show.test.mjs "show: id in two scopes -> exit 2 naming both scopes; --scope picks one and exits 0" |
 | bank | missing | reports missing bank and exits 2 | no list or detail | test: bin/bank-cli.test.mjs "bank guard list and guard show on missing bank report NO_BANK and exit 2" |
 | signal file or line | unreadable | skips unreadable data | counts can be incomplete | test: bin/feature/guard-list.test.mjs "list and show: unreadable signal files are skipped without failing and valid counts remain" |

@@ -27,6 +27,7 @@ match-content: <regex>             # optional
 - `source` is a witness (glossary `Guard`: Witness).
 - A leftover `cli:` key is ignored: one declaration runs on every CLI, and `bank check` warns about it.
 - At least one `match-*` key or a `check.mjs` must be present. The `match-*` keys AND with each other; a list inside one key is any-of; an inline list splits on every comma, so a regex holding a comma goes in a YAML block list; regexes take no flags, so a multi-line command needs `(^|\n)`.
+- A guard's `match-command` tests the raw command text of the tool call; the learned-skill key of the same name follows its own rule (`rule-skill.md` `Frontmatter`).
 
 ## check.mjs(event, ctx)
 
@@ -46,7 +47,7 @@ Per-type caps of that example live in one table, `tool-cap-block/caps.mjs`, whic
 ## CLI limits
 
 One declaration runs on every CLI.
-On opencode, a guard that must spare a dispatched top-level worker passes an event whose `top_level_worker` is `true`.
+A guard that must spare a dispatched top-level worker reads `top_level_worker` on the event: the engine sets it to `true` on every CLI when the session's role is a worker, and the opencode adapter sets it for a parentless marked worker.
 
 ## Effects
 
