@@ -11,7 +11,8 @@ import { prCommitCount } from '../../../infra/gh.mjs';
 import { project as repoProject } from '../../../infra/git.mjs';
 import { opencodeDbPath } from '../../../infra/opencode-db.mjs';
 import { ROOT } from '../../../infra/roots.mjs';
-import { agyDir, userMessagesBySession as agyUserMessages } from '../../../source/agy-usage.mjs';
+import { agyDir } from '../../../infra/roots.mjs';
+import { userMessagesBySession as agyUserMessages } from '../../../source/agy-usage.mjs';
 import { recentTranscripts } from '../../../source/claude.mjs';
 import { userMessagesBySession as opencodeUserMessages } from '../../../source/opencode.mjs';
 

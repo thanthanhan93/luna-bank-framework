@@ -2,6 +2,7 @@
 import { BANK } from '../../infra/roots.mjs';
 import { project as projectOf } from '../../infra/git.mjs';
 import { prView, mergedPrs } from '../../infra/gh.mjs';
+import { cachedPrs, PR_FIELDS } from './forever.mjs';
 import { readHistory } from '../../entity/audit-history.mjs';
 import { readActions } from '../../entity/action-ledger.mjs';
 import { readProjectItems } from '../../entity/backlog.mjs';
@@ -140,7 +141,7 @@ function computeSessionCosts(sessions, historyRows) {
     const rows = bySession.get(id) ?? [];
     if (!rows.length) { missing.push(id); continue; }
     for (const r of rows) {
-      const k = r.key ?? `${r.platform}|${r.session}|${r.agent ?? ''}`;
+      const k = r.key;
       if (seenKeys.has(k)) continue;
       seenKeys.add(k);
       const pf = /** @type {string} */ (r.platform);
@@ -155,11 +156,14 @@ function computeSessionCosts(sessions, historyRows) {
   return { status: Object.keys(platforms).length ? 'ok' : 'missing', reason: Object.keys(platforms).length ? null : 'no history rows for sessions', platforms, missing };
 }
 
-/** @param {{ number: number, state: string } | null} pr @param {string | null} mergedAt @param {PeriodKind} periodKind @param {string} cwd @param {{ mergedPrs: typeof mergedPrs }} gh */
-function findSamePeriodPrs(pr, mergedAt, periodKind, cwd, gh) {
+/** @typedef {{ number: number, title: string, mergedAt?: string }} MergedPr */
+
+/** @param {{ number: number, state: string } | null} pr @param {string | null} mergedAt @param {PeriodKind} periodKind @param {string} cwd @param {{ mergedPrs: typeof mergedPrs }} gh @param {{ bank: string, offline: boolean }} o */
+function findSamePeriodPrs(pr, mergedAt, periodKind, cwd, gh, { bank, offline }) {
   if (!pr) return { status: 'missing', reason: 'no PR', prs: [] };
   if (pr.state !== 'MERGED' || !mergedAt) return { status: 'missing', reason: 'not merged', prs: [] };
-  const all = gh.mergedPrs(cwd, ['number', 'title', 'mergedAt']);
+  if (offline) return { status: 'missing', reason: '--offline', prs: [] };
+  const all = /** @type {MergedPr[] | null} */ (cachedPrs({ bank, repo: cwd, fetch: () => gh.mergedPrs(cwd, PR_FIELDS) }));
   if (!all) return { status: 'missing', reason: 'merged PRs unavailable', prs: [] };
   const targetPeriod = periodForDate(mergedAt, periodKind);
   const same = all
@@ -226,7 +230,7 @@ export async function prImpact({ pr: prNumber, bank = BANK, cwd = process.cwd(),
 
   const change = classifyChangeType(pr.files);
   const sessionCost = computeSessionCosts(ledger.sessions, readHistory(bank));
-  const samePeriodPrs = findSamePeriodPrs(pr, merged ? pr.mergedAt : null, targetMeasure.periodKind, cwd, gh);
+  const samePeriodPrs = findSamePeriodPrs(pr, merged ? pr.mergedAt : null, targetMeasure.periodKind, cwd, gh, { bank, offline });
 
   return {
     pr: { number: pr.number, title: pr.title, headRefName: pr.headRefName, mergedAt: pr.mergedAt ?? null, mergeDate, state: pr.state },
@@ -294,7 +298,7 @@ export function formatPrImpact(d) {
 
   const sp = d.samePeriodPrs;
   if (sp.status === 'missing') lines.push(`same-period PRs: missing (${sp.reason})`);
-  else lines.push(`same-period PRs: ${sp.prs.length ? sp.prs.map(p => `#${p.number} ${p.title} (${p.mergedDate})`).join('; ') : 'none'}`);
+  else lines.push(`same-period PRs: ${sp.prs.length ? sp.prs.map((/** @type {{ number: number, title: string, mergedDate: string }} */ p) => `#${p.number} ${p.title} (${p.mergedDate})`).join('; ') : 'none'}`);
 
   lines.push(d.fixItemsReason ? `fix items citing this PR: missing (${d.fixItemsReason})` : `fix items citing this PR: ${d.fixItemsCitingPr.length ? d.fixItemsCitingPr.join(', ') : 'none'}`);
   return lines;

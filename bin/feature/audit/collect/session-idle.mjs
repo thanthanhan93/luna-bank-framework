@@ -4,7 +4,7 @@ import { claudeSessionRecorded } from '../../../entity/audit-history.mjs';
 
 /** @param {Array<Record<string, any>>} scanned @param {Array<Record<string, any>>} history */
 export const freshRows = (scanned, history) => {
-  const written = new Set(history.filter(r => r.kind === 'session-idle').map(r => r.key ?? KIND_TABLE['session-idle'].key(r)));
+  const written = new Set(history.filter(r => r.kind === 'session-idle').map(r => r.key));
   return scanned.filter(r => !written.has(KIND_TABLE['session-idle'].key(r)));
 };
 

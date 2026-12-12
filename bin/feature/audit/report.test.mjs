@@ -99,6 +99,9 @@ test('audit report skips malformed and schema-invalid history rows while keeping
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /session-cost-usd-per-week\.claude-code\s+2026-W45\s+7\s+n=1\s+usd/);
   assert.match(r.stderr, /bank: audit report: row skipped: session-cost claude-code\|bad\|main:/);
+  const j = runT(b, 'audit', 'report', '--id', 'session-cost-usd-per-week', '--json');
+  assert.equal(j.status, 0, j.stderr);
+  assert.match(j.stderr, /bank: audit report: row skipped: session-cost claude-code\|bad\|main:/);
 });
 
 test('audit report without a user-set bar shows each measure number with no pass or fail verdict', () => {

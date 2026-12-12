@@ -1,14 +1,13 @@
 // agy session source for the log stub and log-sweep: conversation_summaries.db and brain transcript JSONL -> normalized records. Used by: bin/feature/session/log-stub.mjs, bin/feature/session/log-sweep.mjs
 import { closeSync, copyFileSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cfg } from '../infra/config.mjs';
 import { memoByStat } from '../infra/fs.mjs';
+import { AGY_SESSION_ID_RE, agyDir, logsTranscript } from '../infra/roots.mjs';
 
-const AGY_SESSION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/;
 const CHUNK = 64 * 1024;
-export const agyDir = () => cfg('paths.agy_dir') || join(homedir(), '.gemini', 'antigravity-cli');
 
 export const SWEEP_EVENT = 'agy sweep';
 export const idOf = sid => String(sid).slice(0, 8);
@@ -17,13 +16,6 @@ export function applies(h) {
   if (h?.cli === 'agy' || h?.hook_event_name === SWEEP_EVENT) return true;
   if (h?.transcriptPath || h?.artifactDirectoryPath || h?.artifact_dir) return true;
   return typeof h?.transcript_path === 'string' && h.transcript_path.includes('/.system_generated/logs/transcript');
-}
-
-function logsTranscript(logsDir) {
-  const short = join(logsDir, 'transcript.jsonl');
-  if (existsSync(short)) return short;
-  const full = join(logsDir, 'transcript_full.jsonl');
-  return existsSync(full) ? full : '';
 }
 
 function resolveTranscript(h, sid, dir) {

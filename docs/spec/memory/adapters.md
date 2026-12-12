@@ -184,7 +184,7 @@ Setup links global instructions: `~/.claude/CLAUDE.md` and `~/.gemini/GEMINI.md`
 | new worktree | main graph stamp differs from the new HEAD; update is available | copies main graph first, updates then stamps | - | test: bin/feature/setup-sheets-hooks.test.mjs "post-checkout hook: stale main graph stamp with update available copies main graph, runs update, and stamps" |
 | new worktree | main graph stamp differs from the new HEAD; update is unavailable | copies main graph first, extracts then stamps | - | test: bin/feature/setup-sheets-hooks.test.mjs "post-checkout hook: stale main graph stamp without update copies main graph, runs extract, and stamps" |
 | new worktree | main graph unavailable | extracts a graph and stamps it | - | test: bin/feature/setup-sheets-hooks.test.mjs "post-checkout hook: main graph unavailable extracts a graph and stamps it" |
-| post-merge | normal | extracts the graph, attempts clustering and stamps the extraction result | - | test: bin/feature/setup-sheets-hooks.test.mjs "post-merge hook: extracts graph, attempts clustering, and stamps extraction result" |
+| post-merge | normal | appends a ledger `merge` event for the local merge (branch, last commit subject; not `PR <n>`, so `isPrMerge` readers skip it), extracts the graph, attempts clustering and stamps the extraction result | - | test: bin/feature/work/ledger.test.mjs "git hooks post-commit and post-merge record commit and merge in action ledger with CLI/role resolution"; graph: bin/feature/setup/setup-sheets-hooks.test.mjs "post-merge hook: extracts graph, attempts clustering, and stamps extraction result" |
 | copy, graphify or hashing | fails | writes a failed stamp when possible; git action is not blocked | graph can be stale; repair and rebuild | test: bin/feature/setup-sheets-hooks.test.mjs "git graph hooks: copy, graphify, or hashing failure writes failed stamp when possible and does not block git" |
 | copy, graphify or hashing | times out | writes a failed stamp when possible; git action is not blocked | graph can be stale; repair and rebuild | test: bin/feature/setup-sheets-hooks.test.mjs "git graph hooks: graphify timeout writes failed timeout stamp and does not block git" |
 
@@ -208,7 +208,8 @@ On the `compaction` hook, the adapter clears cached session context and context-
 
 The agy adapter translates startup, invocation, tool and stop events to bank commands.
 Its setup, event mappings and agy-only event gaps are documented in [`adapters/agy/README.md`](../../../adapters/agy/README.md).
-Its `PostToolUse` payload and `canonicalEvent` omit `tool_response`, so AGY-originated `worker-start` and `pr:open` calls cannot satisfy the parsed `dispatchId` or `pr` gates in `ledger-hook`.
+Its `PostToolUse` payload and `canonicalEvent` omit `tool_response`, so AGY-originated `pr:open` calls cannot satisfy the parsed `pr` gate in `ledger-hook`.
+A `worker-start` with no parsed receipt takes its `dispatchId` from `recoverDispatches` (`bin/feature/work/ledger-hook.mjs`): the newest `ready` or `running` dispatch in `orca orchestration worker-list` whose workspace is the `--worktree` path and which has no ledger `dispatch` row yet.
 
 ## Parity
 
