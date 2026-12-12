@@ -1,13 +1,15 @@
 // `bank uninstall [--dry]`: reverse of `bank setup`. `uninstall()` returns the exit code.
-import { existsSync, lstatSync, readdirSync, readlinkSync, realpathSync, rmSync, unlinkSync, rmdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, unlinkSync, rmdirSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { BANK, HOME, CFG, ROOT } from '../../infra/roots.mjs';
 import { tryJson } from '../../infra/util.mjs';
 import { skillsHome, isOurs, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR } from '../../entity/skill.mjs';
 import { AGY_HOOK_KEY, agyHooksFile } from '../../entity/agy-hooks.mjs';
+import { BOTS, botBankPaths, orcaBotsDir } from '../../entity/bot.mjs';
 import { pluginSourceDir } from './setup-plugin.mjs';
-import { setupLockDir } from './setup.mjs';
+import { opencodeJson, opencodeSheet, pstackSheets } from './setup-pstack.mjs';
+import { GIT_HOOKS, gitHooksDir, hookChainBlock, setupLockDir } from './setup.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
 
@@ -115,6 +117,112 @@ function removeAgyLinks() {
   }
 }
 
+function removeGlobalInstructionLinks() {
+  const target = join(ROOT, 'prompts', 'global');
+  removeLink(join(HOME, '.claude', 'CLAUDE.md'), target);
+  removeLink(join(HOME, '.gemini', 'GEMINI.md'), target);
+}
+
+/** @param {string} dest @param {string} target */
+function stripHookChain(dest, target) {
+  const block = `\n${hookChainBlock(target)}`;
+  let content = '';
+  try { content = readFileSync(dest, 'utf8'); } catch {}
+  if (!content.includes(block)) return say('skip', dest);
+  if (DRY) return say('would update', dest);
+  try {
+    writeFileSync(dest, content.replace(block, ''));
+    say('updated', dest);
+  } catch (e) {
+    console.error(`bank uninstall: failed to update ${dest}: ${/** @type {Error} */ (e).message}`);
+  }
+}
+
+function removeGitHooks() {
+  const dir = gitHooksDir();
+  if (!dir) return;
+  const hooksSrc = join(ROOT, 'hooks', 'git');
+  for (const h of GIT_HOOKS) {
+    const dest = join(dir, h);
+    let st = null;
+    try { st = lstatSync(dest); } catch {}
+    if (!st) continue;
+    if (st.isSymbolicLink()) removeLink(dest, hooksSrc);
+    else stripHookChain(dest, join(hooksSrc, h));
+  }
+}
+
+/** @param {string} path @param {string} content @returns {boolean} true when the sheet is (or would be) gone */
+function removeSheet(path, content) {
+  let st = null;
+  try { st = lstatSync(path); } catch {}
+  if (!st) return true;
+  let current = null;
+  try { if (st.isFile()) current = readFileSync(path, 'utf8'); } catch {}
+  if (current !== content) { say('skip', path); return false; }
+  if (DRY) { say('would remove', path); return true; }
+  try {
+    unlinkSync(path);
+    say('removed', path);
+    return true;
+  } catch (e) {
+    console.error(`bank uninstall: failed to remove ${path}: ${/** @type {Error} */ (e).message}`);
+    return false;
+  }
+}
+
+function removeOpencodeSheetInstruction() {
+  const file = opencodeJson(), sheet = opencodeSheet();
+  const obj = tryJson(file);
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj) || !Array.isArray(obj.instructions) || !obj.instructions.includes(sheet)) return;
+  if (DRY) return say('would remove', `${file} ${sheet}`);
+  obj.instructions = obj.instructions.filter((/** @type {unknown} */ p) => p !== sheet);
+  if (!obj.instructions.length) delete obj.instructions;
+  try {
+    writeFileSync(file, JSON.stringify(obj, null, 2) + '\n');
+    say('removed', `${file} ${sheet}`);
+  } catch (e) {
+    console.error(`bank uninstall: failed to update ${file}: ${/** @type {Error} */ (e).message}`);
+  }
+}
+
+function removePstackSheets() {
+  for (const { path, content } of pstackSheets()) {
+    const gone = removeSheet(path, content);
+    if (gone && path === opencodeSheet()) removeOpencodeSheetInstruction();
+  }
+}
+
+/** @param {string} dest @param {string} bankPath @param {boolean} isDir */
+function restoreBotMemory(dest, bankPath, isDir) {
+  const bankReal = existsSync(bankPath) ? realpathSync(bankPath) : bankPath;
+  let st = null;
+  try { st = lstatSync(dest); } catch {}
+  if (!st?.isSymbolicLink() || !pointsTo(dest, bankReal)) return;
+  if (DRY) return say('would restore', dest);
+  try {
+    unlinkSync(dest);
+    if (isDir) {
+      if (existsSync(bankPath)) cpSync(bankPath, dest, { recursive: true });
+      else mkdirSync(dest, { recursive: true });
+    } else writeFileSync(dest, existsSync(bankPath) ? readFileSync(bankPath) : '');
+    say('restored', dest);
+  } catch (e) {
+    console.error(`bank uninstall: failed to restore ${dest}: ${/** @type {Error} */ (e).message}`);
+  }
+}
+
+function restoreBotMemories() {
+  const botsRoot = orcaBotsDir();
+  for (const bot of BOTS) {
+    const home = join(botsRoot, bot.name);
+    if (!existsSync(home)) continue;
+    const bank = botBankPaths(bot.name);
+    restoreBotMemory(join(home, 'MEMORY.md'), bank.file, false);
+    restoreBotMemory(join(home, 'memory'), bank.memDir, true);
+  }
+}
+
 function removePluginSource() {
   const dir = pluginSourceDir();
   if (!existsSync(dir)) return;
@@ -170,12 +278,16 @@ export function uninstall() {
   removeLink(join(CFG, 'framework'), ROOT);
   const bankTarget = existsSync(BANK) ? realpathSync(BANK) : resolve(BANK);
   removeLink(join(CFG, 'bank'), bankTarget);
+  removeGlobalInstructionLinks();
   removeClaudeLinks(bankTarget);
+  removePstackSheets();
   removeLink(join(HOME, '.agents', 'playbooks', 'bank.md'), ROOT);
   removeLink(join(HOME, '.agents', 'playbooks', 'orca.md'), ROOT);
   removeOpencodeLinks();
   removeAgyHooks();
   removeAgyLinks();
+  restoreBotMemories();
+  removeGitHooks();
   const { failed, confirmed } = removePlugin();
   if (confirmed) removePluginSource();
   removeEmptyConfigDir();

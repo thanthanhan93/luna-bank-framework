@@ -114,6 +114,20 @@ test('allows worker-start when ORCA_TERMINAL_HANDLE is unset or does not match a
   });
 });
 
+test('blocks the registered dispatcher session after an Orca restart changed its terminal handle; spares other sessions', () => {
+  const bank = mkBankWithDispatcher('proj-a', 'term_before_restart');
+  writeFileSync(join(bank, '.cache', 'roles', 'proj-a', 'dispatcher-session.json'), JSON.stringify({ sessionId: 'ses_disp_1', address: 'term_before_restart', registeredAt: '2026-12-01T00:00:00.000Z' }));
+  const workDir = tmp();
+  const cmd = 'orca orchestration worker-start --spec "Read prompts/agents/implementer.md and act."';
+  const ev = sid => ({ ...bashEv(cmd, workDir), session_id: sid });
+
+  withEnv({ MEMORY_BANK: bank, ORCA_TERMINAL_HANDLE: 'term_after_restart' }, () => {
+    assert.equal(check(ev('ses_disp_1')).fire, true);
+    assert.equal(check(ev('ses_lead_2')).fire, false);
+    assert.equal(check(ev(undefined)).fire, false);
+  });
+});
+
 test('blocks clause-prefixed worker-start and allows non-worker-start clause-prefixed commands', () => {
   const handle = 'term_disp_123';
   const bank = mkBankWithDispatcher('proj-a', handle);

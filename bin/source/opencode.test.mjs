@@ -332,6 +332,37 @@ test('opencode v2ToolSessions(): missing store or v2 tables -> []; a store that 
   assert.throws(() => v2ToolSessions(0, bad));
 });
 
+test('opencode v2ToolSessions(): tool calls come from session_part (2026-11-27 layout) and from message content (older rows); a child session folds into its root as subCalls', async () => {
+  const { v2ToolSessions } = await import('./opencode.mjs');
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = join(tmp(), 'oc-parts.db'), d = new DatabaseSync(db);
+  d.exec(`CREATE TABLE session_v2 (id text PRIMARY KEY, parent_id text, directory text, time_updated integer);
+    CREATE TABLE session_message (id text PRIMARY KEY, session_id text, type text, seq integer, time_created integer, time_updated integer, data text);
+    CREATE TABLE session_part (message_id text, session_id text, ordinal integer, type text, call_id text, time_created integer, time_updated integer, data text)`);
+  d.prepare('INSERT INTO session_v2 VALUES (?, ?, ?, ?)').run('ses_root', null, '/w/r', 1000);
+  d.prepare('INSERT INTO session_v2 VALUES (?, ?, ?, ?)').run('ses_kid', 'ses_root', '/w/r', 1000);
+  d.prepare('INSERT INTO session_v2 VALUES (?, ?, ?, ?)').run('ses_old', null, '/w/o', 1000);
+  const msg = d.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?, ?)'), part = d.prepare('INSERT INTO session_part VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  const tool = (name, input, created) => JSON.stringify({ type: 'tool', id: `t-${name}`, name, state: { status: 'completed', input }, time: { created } });
+  msg.run('m1', 'ses_root', 'assistant', 3, 5000, 5000, JSON.stringify({ type: 'assistant', content: [] }));
+  part.run('m1', 'ses_root', 0, 'text', null, 5000, 5000, JSON.stringify({ type: 'text', text: 'hi' }));
+  part.run('m1', 'ses_root', 1, 'tool', null, 5001, 5001, tool('skill', { id: 'pstack-poteto-mode' }, 5001));
+  part.run('m1', 'ses_root', 2, 'tool', null, 5002, 5002, tool('shell', { command: 'git status' }, 5002));
+  msg.run('m2', 'ses_kid', 'assistant', 1, 6000, 6000, JSON.stringify({ type: 'assistant', content: [] }));
+  part.run('m2', 'ses_kid', 0, 'tool', null, 6000, 6000, tool('read', { path: '/w/r/x/SKILL.md' }, 6000));
+  msg.run('m3', 'ses_old', 'assistant', 1, 7000, 7000, JSON.stringify({ type: 'assistant', content: [JSON.parse(tool('shell', { command: 'ls' }, 7000))] }));
+  msg.run('m4', 'ses_old', 'assistant', 2, 7500, 7500, JSON.stringify({ type: 'assistant', content: [] }));
+  part.run('m4', 'ses_old', 0, 'tool', null, 7500, 7500, tool('skill', { id: 'x' }, 7500));
+  d.close();
+  const got = v2ToolSessions(0, db).sort((a, b) => a.session.localeCompare(b.session));
+  assert.deepEqual(got.map(s => [s.session, s.cwd, s.calls.map(c => [c.name, c.line]), s.subCalls.map(c => c.name)]), [
+    ['ses_old', '/w/o', [['Bash', 1], ['Skill', 2]], []],
+    ['ses_root', '/w/r', [['Skill', 3], ['Bash', 3]], ['Read']],
+  ]);
+  assert.deepEqual(got[1].calls[0].input, { skill: 'pstack-poteto-mode' });
+  assert.equal(got[1].start, new Date(5001).toISOString());
+});
+
 test('opencode export failure: writes pointer-only stub that curate prep treats as noise', () => {
   const bank = mkbank(), repo = mkrepo('oc-fail'), logDir = join(bank, 'work/oc-fail/log'), failBin = tmp();
   writeFileSync(join(failBin, 'opencode'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });

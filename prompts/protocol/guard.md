@@ -1,6 +1,6 @@
 # Guard authoring
 
-The format of one bank file type: a guard folder `guards/<scope>/<id>/` holding `GUARD.md` (always), optional `check.mjs`, optional `fixtures/`. Definition of a guard: `glossary.md` `Guard`. Management: edit by hand under `guards/`, then `bank check`; `bank guard list|show` only read.
+The format of one bank file type: a guard folder `guards/<scope>/<id>/` holding `GUARD.md` (always), optional `check.mjs`, optional `fixtures/`. Definition of a guard: `glossary.md` `Guard`. Management: edit the repo folder under `guards/`, run `bank setup` to deploy it, then `bank check`; `bank guard list|show` only read.
 
 ## GUARD.md
 
@@ -32,16 +32,16 @@ match-content: <regex>             # optional
 
 - `export default (event, ctx) => boolean | { fire: boolean, detail?: string }`, sync or async.
 - `event` is the canonical Claude Code hook JSON; adapters normalise tool names (opencode `shell` arrives as `Bash`).
-- `ctx.state.dir` is the guard's state dir (`<bank>/.cache/guard-state/<scope>/<id>`) or `''` when unavailable; the check keeps its own files there (counters, markers).
+- `ctx.state.dir` is the guard's state dir (`<bank>/.cache/guard-state/<scope>/<id>`) or `''` when unavailable; the check keeps its own files there (counters, markers). A check that reads the bank takes the bank root as the part of `ctx.state.dir` before `/.cache/guard-state/`.
 - The check decides only; the engine performs the effect. `detail` is the guard's own words, appended to the message; it may carry the fact's value (a count, a path), and is clipped to 200 chars.
 - Keep the check fast: it runs in a child process with a time limit, its stdout and stderr are discarded, and any failure or timeout fails open.
-- A guard folder is copied by hand into `guards/<scope>/`: keep `check.mjs` free of imports outside `node:` builtins; a test file beside it may load the framework through `BANK_FRAMEWORK`.
+- A guard folder is deployed from the framework repo `guards/<scope>/<id>/` by `bank setup` (owner: `docs/map.md` `guards/`); the bank copy is never edited by hand; `bank setup` deploys every guard folder of a scope together. `check.mjs` and its modules import only `node:` builtins or a module of a sibling guard folder of the same scope by relative path (`../<id>/<file>.mjs`); a test file beside it may load the framework through `BANK_FRAMEWORK`.
 
 ## Stateful guard
 
 A guard that counts or remembers keeps its files in `ctx.state.dir`, writes nothing for a session it does not apply to, and decides in `check.mjs`.
 Worked example: `guards/global/tool-cap-block/` in the bank (counts attempts per subagent, appends one byte per attempt) and `tool-cap-warn/` (claims a marker with `openSync(file, 'wx')` so it fires once); each carries its own `*.test.mjs`.
-Per-type caps of that example live in a table inside each `check.mjs`; `BANK_TOOL_CAP_TABLE` (JSON, type to integer above 0) overrides it, used for smoke runs.
+Per-type caps of that example live in one table, `tool-cap-block/caps.mjs`, which `tool-cap-warn` and `tool-call-inject` import; `BANK_TOOL_CAP_TABLE` (JSON, type to integer above 0) overrides it, used for smoke runs.
 
 ## CLI limits
 
