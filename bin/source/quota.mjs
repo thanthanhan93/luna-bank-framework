@@ -2,11 +2,9 @@
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { cfg } from '../infra/config.mjs';
-
-const ROUTER_ORIGIN = 'http://127.0.0.1:20128';
+import { routerDir as defaultRouterDir } from './router.mjs';
 
 const defaultExec = (cmd, args, opts) => new Promise((ok, no) => {
   execFile(cmd, args, opts, (err, stdout) => (err ? no(err) : ok(String(stdout))));
@@ -116,7 +114,7 @@ function mapRouterQuotas(provider, quotas) {
  * @param {{ routerDir?: string, readFile?: (p: string) => string, fetch?: typeof globalThis.fetch, timeoutMs?: number }} [deps]
  */
 export async function readRouterQuota(deps = {}) {
-  const routerDir = deps.routerDir ?? join(homedir(), '.9router');
+  const routerDir = deps.routerDir ?? defaultRouterDir();
   const readFile = deps.readFile ?? defaultReadFile;
   const fetchImpl = deps.fetch ?? globalThis.fetch;
   const timeoutMs = deps.timeoutMs ?? cfg('timeouts.quota_ms');
@@ -143,7 +141,7 @@ export async function readRouterQuota(deps = {}) {
     const cli = String(c.provider);
     const name = String(c.name || c.email || c.id);
     try {
-      const res = await fetchImpl(`${ROUTER_ORIGIN}/api/usage/${encodeURIComponent(String(c.id))}`, {
+      const res = await fetchImpl(`${cfg('external.router_origin')}/api/usage/${encodeURIComponent(String(c.id))}`, {
         headers: { 'x-9r-cli-token': token },
         signal: AbortSignal.timeout(timeoutMs),
       });

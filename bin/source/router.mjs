@@ -6,7 +6,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { cfg } from '../infra/config.mjs';
 
-const defaultRouterDb = () => cfg('paths.router_db') || join(homedir(), '.9router/db/data.sqlite');
+export const routerDir = () => cfg('paths.router_dir') || join(homedir(), '.9router');
+const defaultRouterDb = () => cfg('paths.router_db') || join(routerDir(), 'db', 'data.sqlite');
 
 export async function loadRows(fromIso, toIso, db = defaultRouterDb()) {
   if (!existsSync(db)) return null;

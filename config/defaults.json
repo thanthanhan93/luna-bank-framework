@@ -116,10 +116,12 @@
   "test_lock_dir": { "default": "", "env": "BANK_TEST_LOCK_DIR" },
   "agy_bin": { "default": "agy", "env": "BANK_AGY_BIN" },
   "orca_bots_dir": { "default": "", "env": "BANK_ORCA_BOTS_DIR" },
+  "router_dir": { "default": "", "env": "BANK_ROUTER_DIR" },
   "router_db": { "default": "", "env": "SA_ROUTER_DB" }
  },
  "external": {
   "ollama_host": { "default": "http://127.0.0.1:11434", "env": "OLLAMA_HOST" },
+  "router_origin": { "default": "http://127.0.0.1:20128", "env": "BANK_ROUTER_ORIGIN" },
   "embed_model": { "default": "bge-m3", "env": "BANK_EMBED_MODEL" },
   "router_haiku_model": { "default": "role-fast", "env": "ANTHROPIC_DEFAULT_HAIKU_MODEL" },
   "router_sonnet_model": { "default": "role-strong[1m]", "env": "ANTHROPIC_DEFAULT_SONNET_MODEL" },
