@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkbank, tmp, mkrepo, GUARD_DEADLINE_MS } from '../../testkit.mjs';
-import { mkdirSync, writeFileSync, existsSync, renameSync, readFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, renameSync, readFileSync, copyFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readGuards } from '../../entity/guard.mjs';
 import { readSignals } from '../../entity/guard-signal.mjs';
@@ -637,10 +637,17 @@ T('role map: SessionStart runs subagent-start only for worker roles, marks regis
   assert.equal(nestedAgent.reply.hookSpecificOutput.permissionDecision, 'deny');
 });
 
+const stageCapTable = (/** @type {string} */ bank) => {
+  const dir = join(bank, 'guards', 'global', 'tool-cap-block');
+  mkdirSync(dir, { recursive: true });
+  copyFileSync(new URL('../../../guards/global/tool-cap-block/caps.mjs', import.meta.url), join(dir, 'caps.mjs'));
+};
+
 T('role map: main-role sessions are uncapped while their subagents and workers remain capped', async () => {
   const { writeRoleEntry } = await import('../../entity/role-map.mjs');
   const bank = mkbank();
   const load = /** @param {string} name */ name => readFileSync(new URL(`../../../guards/global/${name}/check.mjs`, import.meta.url), 'utf8');
+  stageCapTable(bank);
   addGuard(bank, 'tool-cap-block', { event: 'before-tool', effect: 'block' }, 'read budget spent', load('tool-cap-block'));
   addGuard(bank, 'tool-cap-warn', { event: 'after-tool', effect: 'inject' }, 'read budget warning', load('tool-cap-warn'));
   addGuard(bank, 'tool-call-inject', { event: 'subagent-start', effect: 'inject' }, 'read budget', load('tool-call-inject'));
@@ -681,6 +688,7 @@ T('role map: every worker role and prompt-defined agent gets its explicit defaul
   const { writeRoleEntry } = await import('../../entity/role-map.mjs');
   const bank = mkbank();
   const load = /** @param {string} name */ name => readFileSync(new URL(`../../../guards/global/${name}/check.mjs`, import.meta.url), 'utf8');
+  stageCapTable(bank);
   addGuard(bank, 'tool-call-inject', { event: 'subagent-start', effect: 'inject' }, 'read budget', load('tool-call-inject'));
   const workerCaps = {
     reviewer: 50,
@@ -697,7 +705,7 @@ T('role map: every worker role and prompt-defined agent gets its explicit defaul
       writeRoleEntry('term-cap-' + role, role, { bank });
       await withEnv({ ORCA_TERMINAL_HANDLE: 'term-cap-' + role }, async () => {
         const res = await dispatch({ moment: 'subagent-start', cli: 'claude', event: { session_id: `sid-${role}`, cwd: tmp(), hook_event_name: 'SessionStart' }, bank, now: NOW });
-        assert.match(res.reply?.hookSpecificOutput?.additionalContext || '', new RegExp(`Budget: ${cap} tool calls`), role);
+        assert.match(res.reply?.hookSpecificOutput?.additionalContext || '', new RegExp(`Budget: ${cap} read calls`), role);
       });
     }
     const subagentCaps = [
@@ -708,7 +716,7 @@ T('role map: every worker role and prompt-defined agent gets its explicit defaul
     ];
     for (const [type, cap] of /** @type {Array<[string, number]>} */ (subagentCaps)) {
       const res = await dispatch({ moment: 'subagent-start', cli: 'claude', event: { session_id: 'sid-sub', cwd: tmp(), hook_event_name: 'SubagentStart', agent_id: `ag-${type}`, agent_type: type }, bank, now: NOW });
-      assert.match(res.reply?.hookSpecificOutput?.additionalContext || '', new RegExp(`Budget: ${cap} tool calls`), type);
+      assert.match(res.reply?.hookSpecificOutput?.additionalContext || '', new RegExp(`Budget: ${cap} read calls`), type);
     }
   });
 });

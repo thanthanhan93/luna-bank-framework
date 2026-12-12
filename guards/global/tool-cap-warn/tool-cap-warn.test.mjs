@@ -72,24 +72,8 @@ test('SubagentHandback is not counted', async () => {
   assert.equal((await run(ev('h1', 'probe'), dir, t)).fire, true);
 });
 
-test('cap table by type, no env', async () => {
-  const types = [
-    ['critic', 40], ['luna-bank:critic', 40],
-    ['researcher', 40], ['luna-bank:researcher', 40], ['Explore', 40],
-    ['implementer', 48], ['luna-bank:implementer', 48],
-    ['general-purpose', 64],
-    ['curate-drafter', 48], ['curate-extractor', 48], ['curate-writer', 80],
-    ['poteto-agent', 64], ['pstack:poteto-agent', 64], ['luna-bank:poteto-agent', 64],
-    ['reviewer', 40], ['luna-bank:reviewer', 40],
-    ['thinker', 40], ['luna-bank:thinker', 40],
-    ['dumbee', 40], ['luna-bank:dumbee', 40],
-    ['comment-sicko', 40], ['pstack:comment-sicko', 40], ['luna-bank:comment-sicko', 40],
-    ['thermo-nuclear-reviewer', 40], ['luna-bank:thermo-nuclear-reviewer', 40],
-    ['thermo-nuclear-review-subagent', 40], ['pstack:thermo-nuclear-review-subagent', 40],
-    ['thermo-nuclear-code-quality-review-subagent', 40], ['pstack:thermo-nuclear-code-quality-review-subagent', 40],
-    ['zzz-unknown', 96], ['external:mystery', 96], [undefined, 96],
-  ];
-  for (const [type, at] of /** @type {Array<[string | undefined, number]>} */ (types)) {
+test('reviewer, thinker and pstack:poteto-agent are warned at 80 percent of their caps', async () => {
+  for (const [type, at] of /** @type {Array<[string | undefined, number]>} */ ([['reviewer', 40], ['thinker', 40], ['pstack:poteto-agent', 64], ['zzz-unknown', 96]])) {
     const dir = tmp(), id = 'cap-' + String(type).replace(/\W/g, '');
     for (let i = 1; i < at; i++) assert.equal((await run(ev(id, type), dir)).fire, false, `${type} call ${i}`);
     assert.equal((await run(ev(id, type), dir)).fire, true, `${type} call ${at}`);

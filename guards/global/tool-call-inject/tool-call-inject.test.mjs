@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { homedir } from 'node:os';
@@ -24,29 +24,23 @@ test('fixtures pass', async () => {
   assert.deepEqual(r, { pass: true, failed: [] });
 });
 
-test('cap table: each type gets its own budget, same as tool-cap-block', async () => {
-  const want = {
-    critic: 50, 'luna-bank:critic': 50,
-    researcher: 50, 'luna-bank:researcher': 50, Explore: 50,
-    implementer: 60, 'luna-bank:implementer': 60,
-    'general-purpose': 80,
-    'curate-drafter': 60, 'curate-extractor': 60, 'curate-writer': 100,
-    'poteto-agent': 80, 'pstack:poteto-agent': 80, 'luna-bank:poteto-agent': 80,
-    reviewer: 50, 'luna-bank:reviewer': 50,
-    thinker: 50, 'luna-bank:thinker': 50,
-    dumbee: 50, 'luna-bank:dumbee': 50,
-    'comment-sicko': 50, 'pstack:comment-sicko': 50, 'luna-bank:comment-sicko': 50,
-    'thermo-nuclear-reviewer': 50, 'luna-bank:thermo-nuclear-reviewer': 50,
-    'thermo-nuclear-review-subagent': 50, 'pstack:thermo-nuclear-review-subagent': 50,
-    'thermo-nuclear-code-quality-review-subagent': 50, 'pstack:thermo-nuclear-code-quality-review-subagent': 50,
-  };
-  for (const [type, cap] of Object.entries(want)) assert.match((await run(ev('a', type))).detail, new RegExp(`Budget: ${cap} tool calls`), type);
+test('reviewer, thinker and pstack:poteto-agent are told their read-call caps', async () => {
+  for (const [type, cap] of [['reviewer', 50], ['thinker', 50], ['pstack:poteto-agent', 80]]) {
+    assert.equal((await run(ev('a', type))).detail, `Budget: ${cap} read calls (Read, Grep, Bash cat/grep/rg) for subagent type ${type}; other tools do not count.`, type);
+  }
+});
+
+test('GUARD.md body promises a block on reads only, as tool-cap-block does', () => {
+  const body = readFileSync(join(HERE, 'GUARD.md'), 'utf8').split(/^---\n/m)[2];
+  assert.match(body, /read-call budget/);
+  assert.match(body, /every further read is blocked/);
+  assert.doesNotMatch(body, /every further tool call is blocked/);
 });
 
 test('unknown type: default 120; env table overrides', async () => {
-  assert.match((await run(ev('a', 'mystery'))).detail, /Budget: 120 /);
-  assert.match((await run(ev('a', 'external:mystery'))).detail, /Budget: 120 /);
-  assert.match((await run(ev('a', 'mystery'), '{"mystery":9}')).detail, /Budget: 9 /);
+  assert.match((await run(ev('a', 'mystery'))).detail, /Budget: 120 read calls /);
+  assert.match((await run(ev('a', 'external:mystery'))).detail, /Budget: 120 read calls /);
+  assert.match((await run(ev('a', 'mystery'), '{"mystery":9}')).detail, /Budget: 9 read calls /);
 });
 
 test('main session (no agent_id) never fires', async () => {
