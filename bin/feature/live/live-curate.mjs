@@ -6,7 +6,8 @@ import { RUN_RE, runDate, runDir, runProject } from '../../entity/run.mjs';
 import { readStatus, runState, STATES } from '../../entity/run-state.mjs';
 import { DAY_MS } from '../../infra/config.mjs';
 import { BANK } from '../../infra/roots.mjs';
-import { readCurateCache, readRunArtifacts } from '../audit/curate-cache.mjs';
+import { readCurateCache } from '../audit/curate-cache.mjs';
+import { readRunArtifacts } from '../../entity/curate-artifacts.mjs';
 
 const WIN_DAYS = /** @type {Record<string, number>} */ ({ today: 1, '7d': 7, '2w': 14, '1m': 30 });
 

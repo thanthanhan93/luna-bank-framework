@@ -83,6 +83,9 @@ Shared terms are in `prompts/protocol/glossary.md`.
 | A measure without a user-set bar has no pass or fail verdict. | test: bin/feature/audit/report.test.mjs "audit report without a user-set bar shows each measure number with no pass or fail verdict" |
 | Test-run week collector writes one row per day and counts flakes only on the same clean commit head within the day. | test: bin/feature/audit/collect/test-run-week.test.mjs "test-run-week: one row per day of an ended week, skips the current week, and detects flakyHeads only on the same clean head within the day" |
 | Test-run week collector records the day's maximum orphan-process count (not the sum) and omits it for a day no run measured. | test: bin/feature/audit/collect/test-run-week.test.mjs "test-run-week: orphansMax is the max of the day records that carry orphans, and absent when none does" |
+| A curate-run row carries claims, drafts by kind and accepted items by kind and scope from the run dir, and nulls for a ledger-only run. | test: bin/feature/audit/collect/curate-run.test.mjs "a run dir carries claims, drafts by kind and accepted items by kind and scope; a ledger-only run carries nulls" |
+| A curate-role row is filed under the day its run ended. | test: bin/feature/audit/collect/curate-role.test.mjs "each row is filed under the day its run ended, from the ledger, else the day the run id says it started" |
+| A stored curate-role row moves to its run's end day by the snapshot migration. | test: bin/feature/audit/curate-run-day-migrate.test.mjs "a stored curate-role row filed under its write day moves to the day its run ended and stays a valid v1 row" |
 
 ## Reference
 

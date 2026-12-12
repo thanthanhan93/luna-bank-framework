@@ -6,8 +6,9 @@ import { dayOf, weekOfDay } from '../../../entity/period.mjs';
 import { curateDir } from '../../../entity/cache.mjs';
 import { RUN_RE, runFilesOrFlat } from '../../../entity/run.mjs';
 import { countFindings } from '../../../entity/findings.mjs';
-import { readStatus, runState, readRunEnds, runDay } from '../../../entity/run-state.mjs';
+import { readStatus, runState, readRunEndsByRun, runDay } from '../../../entity/run-state.mjs';
 import { applyLists, entryKind } from '../../../entity/curate-apply.mjs';
+import { readRunArtifacts } from '../../../entity/curate-artifacts.mjs';
 
 const RUN_FILES = ['status', 'units', 'drafts', 'apply', 'committed', 'roles', 'findings'];
 
@@ -34,6 +35,13 @@ function applyCounts(a, drafts) {
   for (const e of applied) { const k = entryKind(e); if (k) byKind[k]++; }
   const skipped = Array.isArray(drafts) ? drafts.filter(e => e?.skip) : [];
   return { applied: applied.length, declined: declined.length, vetoed: vetoed.length, appliedByKind: byKind, declinedByKind: layerCounts(declined), vetoedByKind: layerCounts(vetoed), skippedByKind: layerCounts(skipped) };
+}
+
+/** Claims, drafts by kind and accepted items by kind and scope, as readRunArtifacts counts them; nulls for a run with no dir. @param {string | null} dir */
+function artifactCounts(dir) {
+  if (!dir) return { claimsFact: null, claimsLesson: null, draftedByKind: null, appliedByScope: null };
+  const a = readRunArtifacts(dir);
+  return { claimsFact: a.claimsFact, claimsLesson: a.claimsLesson, draftedByKind: { note: a.notesNew + a.notesUpdated + a.notesSkip, skill: a.draftsSkill, rule: a.draftsRule }, appliedByScope: a.scopeCounts };
 }
 
 /**
@@ -72,6 +80,7 @@ function runRow(run, dir, ends, now) {
     newNotes: s?.counts?.newNotes ?? null,
     updates: s?.counts?.updates ?? null,
     ...applyCounts(dir ? tryJson(files.apply) : null, drafts),
+    ...artifactCounts(dir),
     findings: dir ? countFindings(dir) : null,
     committed,
     files: ends.length ? [...has, 'runs.jsonl'] : has,
@@ -84,9 +93,7 @@ function runRow(run, dir, ends, now) {
  */
 function curateRunRows(bank, now) {
   const cache = curateDir(bank);
-  /** @type {Map<string, Array<Record<string, any>>>} */
-  const byRun = new Map();
-  for (const e of readRunEnds(cache)) if (typeof e?.run === 'string') byRun.set(e.run, [...(byRun.get(e.run) || []), e]);
+  const byRun = readRunEndsByRun(cache);
   /** @type {string[]} */
   let names = [];
   try { names = readdirSync(cache).filter(n => RUN_RE.test(n)); } catch {}

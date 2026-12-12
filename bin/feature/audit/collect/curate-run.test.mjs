@@ -91,3 +91,18 @@ test('a run that ended in a later week than it started is filed in the week of i
   writeFileSync(join(curateDir(b), 'runs.jsonl'), JSON.stringify({ run, state: 'ready', durationMs: 1, at: Date.UTC(2026, 10, 16, 0, 20) }) + '\n');
   assert.deepEqual([collect(b)[run].day, collect(b)[run].week], ['2026-11-16', '2026-W47']);
 });
+
+test('a run dir carries claims, drafts by kind and accepted items by kind and scope; a ledger-only run carries nulls', () => {
+  const b = tmp(), run = '20261120-101010-p', ledger = '20261120-111111-p';
+  put(b, run, 'validate/claims-fact.json', [{}, {}, {}]);
+  put(b, run, 'claims-lesson.json', [{}, {}]);
+  put(b, run, 'write/manifest.json', [{ status: 'new', target: 'global/n1.md' }, { status: 'updated', target: 'p/n2.md' }, { status: 'skip', target: 'p/n3.md' }]);
+  put(b, run, 'draft/drafts.json', [{ target: 'skills/global/a/SKILL.md', skip: 'dup' }, { target: 'skills/p/b/SKILL.md' }, { kind: 'rule', target: 'rules/global/c.md' }]);
+  put(b, run, 'apply/apply.json', { applied: [{ target: 'skills/p/b/SKILL.md' }, { kind: 'rule', target: 'rules/global/c.md' }], declined: [], vetoed: [] });
+  mkdirSync(curateDir(b), { recursive: true });
+  writeFileSync(join(curateDir(b), 'runs.jsonl'), JSON.stringify({ run: ledger, state: 'failed', durationMs: 1, at: 1 }) + '\n');
+  const rows = collect(b);
+  assert.deepEqual([rows[run].claimsFact, rows[run].claimsLesson, rows[run].draftedByKind], [3, 2, { note: 3, skill: 2, rule: 1 }]);
+  assert.deepEqual(rows[run].appliedByScope, { note: { project: 1, global: 1 }, skill: { project: 1, global: 0 }, rule: { project: 0, global: 1 } });
+  assert.deepEqual([rows[ledger].claimsFact, rows[ledger].claimsLesson, rows[ledger].draftedByKind, rows[ledger].appliedByScope], [null, null, null, null]);
+});
