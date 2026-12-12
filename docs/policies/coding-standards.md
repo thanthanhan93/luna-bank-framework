@@ -24,7 +24,7 @@ Scope: `bin/`, `adapters/`, `hooks/`, `tools/`, `eval/`, `guards/`. Reviewers an
 
 ### Outer folders
 - `tools/` and `eval/` are dev-only leaves: `bin/`, `adapters/`, `hooks/`, `guards/` never import them.
-- `adapters/` and `hooks/` reach `bin/` by spawning `bin/bank.mjs`; their one import is `bin/infra/detach.mjs`, a leaf that imports `node:` builtins only (`structure[boundary]`).
+- `adapters/` and `hooks/` reach `bin/` by spawning `bin/bank.mjs`; their one import is `bin/infra/detach.mjs`, a leaf that imports `node:` builtins only (`bin/infra/detach.test.mjs`); the adapter import is `structure[boundary]`.
 - A guard's `check.mjs` imports `node:` only; `bin/` reads guards as data, never imports them.
 
 ### Tools

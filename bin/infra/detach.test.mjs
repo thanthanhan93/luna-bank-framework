@@ -32,6 +32,18 @@ test('allowedEnv keeps every env override named in config/defaults.json', () => 
   assert.deepEqual(dropped, []);
 });
 
+test('allowedEnv keeps the variables detectCli and detectSession read', () => {
+  const names = ['ANTIGRAVITY_AGENT', 'ANTIGRAVITY_CONVERSATION_ID', 'AGY', 'OPENCODE', 'OPENCODE_CLIENT', 'OPENCODE_PID', 'OPENCODE_SESSION_ID', 'CLAUDECODE', 'CLAUDE_CODE_SESSION_ID'];
+  assert.deepEqual(names.filter(n => allowedEnv({ [n]: 'v' })[n] !== 'v'), []);
+});
+
+test('detach.mjs imports node: builtins only', () => {
+  const src = readFileSync(new URL('./detach.mjs', import.meta.url), 'utf8');
+  const specs = [...src.matchAll(/^import\s.*?from\s+'([^']+)'/gm)].map(m => m[1]);
+  assert.ok(specs.length > 0);
+  assert.deepEqual(specs.filter(sp => !sp.startsWith('node:')), []);
+});
+
 test('allowedEnv extra adds unfiltered and undefined deletes', () => {
   const env = allowedEnv({ PATH: '/bin', BANK_X: '1' }, { CUSTOM: 'y', BANK_X: undefined });
   assert.equal(env.CUSTOM, 'y');

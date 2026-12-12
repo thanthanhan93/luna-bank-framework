@@ -761,6 +761,7 @@ test('checkDetach: detached property on synthetic input', () => {
   assert.deepEqual(run("const a = 1;\nspawn('x', [], { detached: true, stdio: 'ignore' });\n"), ['bin/feature/x.mjs:2: `detached` property outside bin/infra/detach.mjs - spawn through spawnDetached or detachBg']);
   assert.deepEqual(run("spawn('x', [], { detached: true });\n", DETACH_OWNER), []);
   assert.deepEqual(run("// detached HEAD\nconst detachedHead = 1;\n"), []);
+  assert.equal(run("spawn('x', [], { 'detached': true });\n").length, 1);
   assert.ok(FAIL_MODE.has('detach'), 'detach must be in FAIL_MODE');
   const fakeT = { diagnostic() {} };
   assert.throws(() => report(fakeT, 'detach', run("spawn('x', [], { detached: true });\n"), true), /structure\[detach\]: 1 violation\(s\)/);
