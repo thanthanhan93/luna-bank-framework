@@ -261,7 +261,7 @@ test('curate-writer: single session, no overview writes, pointer skip, manifest 
   const wr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-writer.md'), 'utf8');
   const sk = readFileSync(join(root, 'prompts/commands/curate/SKILL.md'), 'utf8');
   const rf = readFileSync(join(root, 'prompts/commands/curate/references/report-format.md'), 'utf8');
-  assert.match(wr, /^model: sonnet$/m, 'writer is one sonnet session (commit a3e8bce)');
+  assert.doesNotMatch(wr, /^model:/m, 'writer model is owned by config curate.writer_model');
   assert.ok(!wr.includes('curate-dedup'), 'writer must not reference the removed dedup role');
   assert.ok(!wr.includes('overview.md'), 'writer never creates knowledge/<p>/overview.md (pointer-routing cut)');
   assert.ok(!wr.includes('First step: Read'), 'no Read mandates: protocol slices arrive with the task prompt');

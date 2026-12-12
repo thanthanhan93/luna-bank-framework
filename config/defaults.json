@@ -154,6 +154,8 @@
   "skip_notice_ms": { "default": 86400000, "env": "BANK_CURATE_SKIP_NOTICE_MS" },
   "tail_chars": { "default": 500, "env": "BANK_CURATE_TAIL_CHARS" },
   "out_stale_slack_ms": { "default": 2000, "env": "BANK_CURATE_OUT_STALE_SLACK_MS" },
+  "extractor_model": { "default": "haiku", "env": "BANK_CURATE_EXTRACTOR_MODEL" },
+  "extractor_effort": { "default": "low", "env": "BANK_CURATE_EXTRACTOR_EFFORT" },
   "writer_model": { "default": "sonnet", "env": "BANK_CURATE_WRITER_MODEL" },
   "writer_effort": { "default": "low", "env": "BANK_CURATE_WRITER_EFFORT" },
   "drafter_model": { "default": "sonnet", "env": "BANK_CURATE_DRAFTER_MODEL" },
