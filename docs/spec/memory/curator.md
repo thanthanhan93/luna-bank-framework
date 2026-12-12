@@ -128,7 +128,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 | logs | held by a running or ready run | left out | - | test: bin/feature/curate/prep.test.mjs "prep: a ready run holds its logs too; a failed run frees them" |
 | batches | normal | packed in file-name order up to `--budget` (`BATCH_BUDGET`); a unit over the budget is a batch alone | - | test: bin/feature/curate/prep.test.mjs "prep --budget: a unit larger than the budget goes alone in its own batch" |
 | `--one-batch` | normal | keeps the oldest units that fit one batch; the rest stay uncurated | later run | test: bin/feature/curate/prep.test.mjs "prep --one-batch: keeps only the oldest units that fit one budget, later ones stay uncurated; without it the bank splits" |
-| run | normal | `status.json` `running` (`manual` with `--manual`); `units.json` holds no `staged` key | - | test: bin/feature/curate/prep.test.mjs "prep: units.json has no staged key, status running with project and no manual" |
+| run | normal | `status.json` `running` (`manual` with `--manual`); `units.json` holds `project`, `run`, `batch`, `budget`, `batches`, `units`, `noise`, `started`, `startCommit` | - | test: bin/feature/curate/prep.test.mjs "prep: units.json holds the run fields, status running with project and no manual" |
 | `--skip-session` | id matches | that session's logs and stub left out | - | test: bin/feature/curate/prep.test.mjs "prep --skip-session: matching old log and stub leave units; commit does not stamp them" |
 | flags | bad `--batch`, `--budget`, `--latest`, short `--skip-session`, no project | exit 2 | none | test: bin/feature/curate/prep.test.mjs "prep --batch with --budget caps units per batch; bad --budget exits 2" |
 | any option | given twice | exit 2 naming it | none | test: bin/feature/curate/prep.test.mjs "a repeated single-value option exits 2 and names it, for every curate command" |
@@ -254,7 +254,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 | `--veto-notes` | normal | staged note discarded, bank untouched | its source log stays in `log/` | test: bin/feature/curate/apply.test.mjs "apply --veto-notes: staged new note veto exits 0, removes the staged file, bank knowledge/ untouched" |
 | flags | no mode flag, bad `--yes` token, malformed `--decline-reasons` | exit 2 | none | test: bin/feature/curate/apply.test.mjs "apply: no mode flag, non-numeric, out-of-range and valueless --yes exit 2 with usage" |
 | calls | several | `apply/apply.json` merges: vetoes union, later decision per target wins | - | test: bin/feature/curate/apply.test.mjs "apply: a later call merges into apply.json, vetoed from the earlier call is kept" |
-| run | not ready, or unreadable `status.json` | refused | - | test: bin/feature/curate/run-ready.test.mjs "apply AP1: a ready run is applied" |
+| run | not ready, or `status.json` missing or unreadable | refused | - | test: bin/feature/curate/run-ready.test.mjs "apply AP1: a ready run is applied" |
 | approval | normal | y/n/e per draft in batches of at most 10; notes reported, never asked | - | prompt: prompts/commands/curate/SKILL.md § Steps |
 
 ### 13. Commit

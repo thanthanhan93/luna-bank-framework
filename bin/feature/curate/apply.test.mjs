@@ -424,7 +424,7 @@ test('apply --yes: all approved creates no curate/decisions.jsonl', () => {
   assert.ok(!existsSync(join(b, 'curate', 'decisions.jsonl')));
 });
 
-test('apply --veto-notes: vetoed note restored to startCommit, vetoed section in apply.json, unvetoed note in applied', () => {
+test('apply --veto-notes: the vetoed staged note file is deleted and the bank note stays untouched, vetoed section in apply.json, unvetoed note in applied', () => {
   const { b, id, d } = flow((/** @type {string} */ bb) => {
     put(bb, 'knowledge/p/note-one.md', 'orig one\n');
     put(bb, 'knowledge/p/note-two.md', 'orig two\n');

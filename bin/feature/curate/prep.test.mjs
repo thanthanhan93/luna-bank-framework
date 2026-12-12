@@ -399,12 +399,12 @@ const runsOf = b => existsSync(join(b, '.cache/curate')) ? readdirSync(join(b, '
 /** @param {string} d @param {Record<string, unknown>} s */
 const setStatus = (d, s) => putIn(runFiles(d).status, JSON.stringify(s));
 
-test('prep: units.json has no staged key, status running with project and no manual', () => {
+test('prep: units.json holds the run fields, status running with project and no manual', () => {
   const b = prepBank();
   const r = run(b, 'curate', 'prep', '--project', 'p');
   assert.equal(r.status, 0, r.stderr);
   const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8')), s = readStatus(d);
-  assert.ok(!('staged' in u));
+  assert.deepEqual(Object.keys(u), ['project', 'run', 'batch', 'budget', 'batches', 'units', 'noise', 'started', 'startCommit']);
   assert.equal(s.state, 'running'); assert.equal(s.project, 'p'); assert.ok(!('manual' in s));
 });
 

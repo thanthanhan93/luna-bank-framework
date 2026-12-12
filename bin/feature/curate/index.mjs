@@ -76,8 +76,8 @@ export async function curateCmd(sub, args) {
         return 1;
       }
       const state = runState(R.dir);
-      if (state && state !== STATES.ready && !(sub === 'commit' && state === STATES.reviewed)) {
-        console.error(`bank: curate ${sub}: run ${run} is ${state}, not ready`);
+      if (state !== STATES.ready && !(sub === 'commit' && state === STATES.reviewed)) {
+        console.error(`bank: curate ${sub}: run ${run} is ${state ?? 'without status.json'}, not ready`);
         return 1;
       }
       recoverApply(R);
