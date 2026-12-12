@@ -10,17 +10,65 @@ const GIT = String.raw`\bgit(?:\s+(?:-[Cc]\s+${ARG}|--(?:git-dir|work-tree|names
 /** @param {string} v */
 const verb = v => new RegExp(GIT + v);
 
-/** Drops heredoc bodies so text inside them is never matched as a command.
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh']);
+
+/** Replaces quoted characters with `_`; `$(...)` and backticks inside double quotes stay unquoted.
+ * @param {string} line @param {string[]} open contexts open at line start (`'`, `"`, `$(`, `(`, backtick) */
+function maskQuotes(line, open) {
+  const stack = [...open];
+  let masked = '';
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i], top = stack[stack.length - 1];
+    if (top === "'") {
+      if (c === "'") stack.pop();
+      masked += '_';
+    } else if (c === '\\') {
+      masked += '__'; i++;
+    } else if (c === '$' && line[i + 1] === '(') {
+      stack.push('$('); masked += '$('; i++;
+    } else if (c === '`') {
+      if (top === '`') stack.pop(); else stack.push('`');
+      masked += c;
+    } else if (top === '"') {
+      if (c === '"') stack.pop();
+      masked += '_';
+    } else if (c === '"' || c === "'") {
+      stack.push(c); masked += '_';
+    } else {
+      if (c === '(' && (top === '$(' || top === '(')) stack.push('(');
+      else if (c === ')' && (top === '$(' || top === '(')) stack.pop();
+      masked += c;
+    }
+  }
+  return { masked: masked.slice(0, line.length), open: stack };
+}
+
+/** True when the pipeline stage holding the heredoc, or a later stage, runs a shell.
+ * @param {string} masked @param {number} at index of `<<` */
+function feedsShell(masked, at) {
+  const head = masked.slice(0, at).split(/;|&&|\|\||&/).pop() || '';
+  const tail = masked.slice(at).split(/;|&&|\|\||&/)[0];
+  return (head + tail).split('|').some(stage => {
+    const word = stage.trim().split(/\s+/).find(w => !/^\w+=/.test(w)) || '';
+    return SHELLS.has(word.slice(word.lastIndexOf('/') + 1));
+  });
+}
+
+/** Drops heredoc bodies so text inside them is never matched as a command; a body fed to a shell is kept.
  * @param {string} cmd */
 function stripHeredocs(cmd) {
-  const out = []; let end = '', dash = false;
+  const out = []; let end = '', dash = false, open = /** @type {string[]} */ ([]);
   for (const line of cmd.split('\n')) {
     if (end) {
       if ((dash ? line.replace(/^\t+/, '') : line).trimEnd() === end) end = '';
       continue;
     }
     out.push(line);
-    const hm = line.match(/<<(?!<)(-?)\s*(?:"([^"]+)"|'([^']+)'|\\?([\w.-]+))/);
+    const m = maskQuotes(line, open);
+    open = m.open;
+    const at = m.masked.search(/(?<!<)<<(?!<)/);
+    if (at < 0 || feedsShell(m.masked, at)) continue;
+    const hm = line.slice(at).match(/^<<(-?)\s*(?:"([^"]+)"|'([^']+)'|\\?([\w.-]+))/);
     if (hm) { dash = hm[1] === '-'; end = hm[2] || hm[3] || hm[4]; }
   }
   return out.join('\n');
