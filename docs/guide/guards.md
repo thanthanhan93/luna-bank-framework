@@ -73,7 +73,7 @@ Witness giải thích vì sao guard tồn tại và không ảnh hưởng đến
     | Phần | Vai trò |
     |---|---|
     | `GUARD.md` | Khai báo: hành vi cần giữ (`behaviour`), thời điểm (`event`), `effect`, điều kiện `match-*`, `fact`, `source` (witness) và thông điệp gửi khi kích hoạt. |
-    | `check.mjs` (tùy chọn) | Kiểm tra bằng code. Đọc sự kiện và trạng thái riêng của guard để quyết định có kích hoạt hay không. Chạy trong process riêng, stdout và stderr bị bỏ, bị giới hạn ở 75% của `guard_dispatch_ms` (mặc định 4s thì 3s); `detail` bị cắt ở 200 ký tự và không mang giá trị của fact. Guard cần đếm hoặc nhớ giữ file trong `ctx.state.dir`. |
+    | `check.mjs` (tùy chọn) | Kiểm tra bằng code. Đọc sự kiện và trạng thái riêng của guard để quyết định có kích hoạt hay không. Chạy trong process riêng, stdout và stderr bị bỏ, bị giới hạn ở 75% của `guard_dispatch_ms` (mặc định 4s thì 3s); `detail` có thể mang giá trị của fact (một số đếm, một đường dẫn) và bị cắt ở 200 ký tự. Guard cần đếm hoặc nhớ giữ file trong `ctx.state.dir`. |
     | `fixtures/` (tùy chọn) | Các sự kiện mẫu dạng JSON để kiểm tra guard kích hoạt (`fire`) hoặc bỏ qua (`pass`) đúng như dự kiến. |
 
 ## Ví dụ: vòng đời một guard chặn lệnh nguy hiểm
