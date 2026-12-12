@@ -25,7 +25,7 @@ import { eventsOf } from '../../entity/guard-view.mjs';
 import { runFixtures } from '../guard/guard-check.mjs';
 import { LAYERS, CONTEXT_LAYERS, WORK_DIR, DOCS_DIR, layerDirs } from '../../entity/layers.mjs';
 import { offSet } from '../../entity/context-switch.mjs';
-import { SECRET_PATTERNS, scanExempt } from '../../infra/secrets.mjs';
+import { secretHits, scanExempt } from '../../infra/secrets.mjs';
 import { sliceMarkdownSections } from '../../infra/sections.mjs';
 import { ROLE_SECTIONS } from '../../entity/role-prompt.mjs';
 import { registryProblems, versionProblems, PSTACK_MODELS_REL } from '../../entity/pstack-models.mjs';
@@ -229,7 +229,7 @@ export function checkData(allScopes = false, only = '') {
     }
     warn.push(...workDocsWarns(p));
   }
-  const scan = (/** @type {string} */ rel, /** @type {string} */ text) => scanExempt(rel) || text.split('\n').forEach((l, i) => { for (const [name, re] of /** @type {Array<[string, RegExp]>} */ (SECRET_PATTERNS)) if (re.test(l)) bad.push(`${rel}:${i + 1}: possible secret (${name}); remove or rotate`); });
+  const scan = (/** @type {string} */ rel, /** @type {string} */ text) => scanExempt(rel) || secretHits(text).forEach(({ line, name }) => bad.push(`${rel}:${line}: possible secret (${name}); remove or rotate`));
   for (const k of [...layerDirs(), WORK_DIR, DOCS_DIR]) for (const f of mdsDeep(join(BANK, k))) scan(join(k, f), load2(join(BANK, k, f)));
   for (const g of guardsInScope(selS)) {
     const rel = `guards/${g.scope}/${g.id}`, fx = join(g.dir, 'fixtures');
@@ -240,7 +240,7 @@ export function checkData(allScopes = false, only = '') {
   if (existsSync(ledF)) {
     const raw = readFileSync(ledF, 'utf8');
     for (const { line, problem } of parseLedgerLines(raw)) if (problem) bad.push(`${LEDGER_REL}:${line}: ${problem}`);
-    raw.split('\n').forEach((l, i) => { for (const [name, re] of /** @type {Array<[string, RegExp]>} */ (SECRET_PATTERNS)) if (re.test(l)) bad.push(`${LEDGER_REL}:${i + 1}: possible secret (${name}); remove or rotate`); });
+    secretHits(raw).forEach(({ line, name }) => bad.push(`${LEDGER_REL}:${line}: possible secret (${name}); remove or rotate`));
   }
   const pr = protocolOutput(), gl = glossaryOutput();
   shared.glossary = gl.length; shared.protocol = pr.length;
