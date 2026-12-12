@@ -21,7 +21,7 @@ import { projectList } from '../../entity/project.mjs';
 import { readSessionRoles } from '../../entity/role-map.mjs';
 import { CURATE_COMMIT_PREFIX } from '../curate/commit.mjs';
 
-const PR_FIELDS = ['number', 'title', 'createdAt', 'mergedAt', 'files'];
+export const PR_FIELDS = ['number', 'title', 'createdAt', 'mergedAt', 'files'];
 
 /** @type {Map<string, { stamp: string, value: unknown }>} */
 const foreverCache = new Map();

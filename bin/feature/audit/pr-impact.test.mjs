@@ -479,3 +479,19 @@ test('mixed week and day measure rows compare each row by its own kind and day m
   assert.match(r.stdout, /^same-period PRs: #701 fix: same day \(2026-12-10\)$/m);
   assert.doesNotMatch(r.stdout, /#702 fix: same week other day/);
 });
+
+test('same-period PRs read the merged-PRs cache once across runs and report --offline instead of calling gh', async () => {
+  const { prImpact } = await import('./pr-impact.mjs');
+  const bank = tmp();
+  const pr = { number: 701, title: 'feat: x', headRefName: 'b-x', mergedAt: '2026-11-10T10:00:00Z', state: 'MERGED', files: [] };
+  let calls = 0;
+  const gh = { prView: () => pr, mergedPrs: () => { calls++; return [{ number: 702, title: 'fix: y', mergedAt: '2026-11-11T10:00:00Z' }]; } };
+  const first = /** @type {any} */ (await prImpact({ pr: 701, bank, cwd: tmp(), project: 'proj', gh, runReport: async () => ({ skippedMeasures: [], results: [] }) }));
+  const second = /** @type {any} */ (await prImpact({ pr: 701, bank, cwd: tmp(), project: 'proj', gh, runReport: async () => ({ skippedMeasures: [], results: [] }) }));
+  assert.equal(first.samePeriodPrs.prs.length, 1);
+  assert.equal(second.samePeriodPrs.prs.length, 1);
+  assert.equal(calls, 1);
+  const off = /** @type {any} */ (await prImpact({ pr: 701, bank: tmp(), cwd: tmp(), project: 'proj', gh, offline: true, runReport: async () => ({ skippedMeasures: [], results: [] }) }));
+  assert.deepEqual(off.samePeriodPrs, { status: 'missing', reason: '--offline', prs: [] });
+  assert.equal(calls, 1);
+});
