@@ -1,4 +1,4 @@
-// PreToolUse Bash guard: blocks `orca orchestration worker-start` when its resolved spec carries no `prompts/agents/<role>.md` line whose role exists in `prompts/agents/*.md` (or `/lead <item-id>` / `prompts/commands/lead/SKILL.md`). Used by: guard dispatcher.
+// PreToolUse Bash guard: blocks `orca orchestration worker-start` when its resolved spec carries no `prompts/agents/<role>.md` line whose role exists in `prompts/agents/*.md` (or `/lead <item-id>` / `prompts/commands/lead/SKILL.md`), and a lead start without `--agent claude`, the lead row claude model of `prompts/pstack/models.md`, or with `--effort`. Used by: guard dispatcher.
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -202,6 +202,46 @@ function readRolesAt(startDir) {
   }
 }
 
+function parseRow(line) {
+  const t = line.trim();
+  if (!t.startsWith('|')) return null;
+  return t.replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+}
+
+function readLeadModelAt(startDir) {
+  if (!startDir) return null;
+  let dir = resolve(startDir);
+  while (true) {
+    try {
+      const rows = readFileSync(join(dir, 'prompts', 'pstack', 'models.md'), 'utf8').split(/\r?\n/).map(parseRow).filter(Boolean);
+      const col = rows.map(r => r.indexOf('claude')).find(i => i > 0);
+      const lead = rows.find(r => r[0] === 'lead');
+      const cell = col !== undefined && lead ? lead[col] : '';
+      if (cell && cell !== '-') return cell;
+    } catch {}
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+function evaluateLeadFlags(tokens, expectedModel) {
+  const agent = readFlag(tokens, '--agent');
+  if (agent !== 'claude') {
+    return { fire: true, detail: `lead must start with --agent claude (got ${agent || 'none'})` };
+  }
+  if (hasFlag(tokens, '--effort')) {
+    return { fire: true, detail: 'lead must start without --effort' };
+  }
+  if (expectedModel) {
+    const model = readFlag(tokens, '--model');
+    if (model !== expectedModel) {
+      return { fire: true, detail: `lead must start with --model ${expectedModel} (the lead row claude cell of prompts/pstack/models.md; got ${model || 'none'})` };
+    }
+  }
+  return { fire: false };
+}
+
 function resolveSpec(seg, prevSeg, heredocs, cwd) {
   const inline = readFlag(seg.tokens, '--spec');
   if (inline || hasFlag(seg.tokens, '--spec')) return { readable: true, text: inline };
@@ -224,7 +264,7 @@ function evaluateSpec(specText, roles) {
   const matches = [...text.matchAll(ROLE_LINE_RE)];
   const valid = matches.map(m => m[1].toLowerCase()).filter(r => roles.has(r));
   if (valid.length > 0) return { fire: false, scoped: valid.some(r => WORKTREE_SCOPED_ROLES.has(r)) };
-  if (LEAD_CMD_RE.test(text) || LEAD_SLASH_RE.test(text)) return { fire: false, scoped: false };
+  if (LEAD_CMD_RE.test(text) || LEAD_SLASH_RE.test(text)) return { fire: false, scoped: false, lead: true };
   if (matches.length === 0) {
     return { fire: true, detail: 'missing prompts/agents/<role>.md reference in worker-start spec' };
   }
@@ -345,6 +385,10 @@ export default function check(event, deps = {}) {
 
       const verdict = evaluateSpec(spec.text, roles);
       if (verdict.fire) return verdict;
+      if (verdict.lead) {
+        const leadVerdict = evaluateLeadFlags(cmdTokens, readLeadModelAt(cwd) || readLeadModelAt(wtDir) || readLeadModelAt(frameworkDir));
+        if (leadVerdict.fire) return leadVerdict;
+      }
       if (verdict.scoped) {
         const wtVerdict = evaluateWorktree(rawWt, cwd, deps);
         if (wtVerdict.fire) return wtVerdict;

@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "720d7888c76a0ab61661221eba5b4e838f3d43f4"
+      "revision": "37f19c6e4fd3e27060e738e9823d9fc51db109bf"
     },
     "legend": {
       "entries": {
@@ -6040,13 +6040,32 @@
       ]
     },
     {
+      "id": "bin_infra_host_timed_mjs",
+      "type": "security",
+      "label": "host-timed.mjs",
+      "sublabel": "Commands that hooks/hooks.json…",
+      "pos": [
+        718,
+        3440
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/infra/host-timed.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_infra_lock_mjs",
       "type": "security",
       "label": "lock.mjs",
       "sublabel": "Atomic mkdir lock: the global…",
       "pos": [
-        718,
-        3440
+        40,
+        3490
       ],
       "size": [
         214,
@@ -6064,7 +6083,7 @@
       "label": "opencode-db.mjs",
       "sublabel": "Path of opencode's own SQLite…",
       "pos": [
-        40,
+        266,
         3490
       ],
       "size": [
@@ -6083,7 +6102,7 @@
       "label": "orca.mjs",
       "sublabel": "Infra: the one owner of spawning…",
       "pos": [
-        266,
+        492,
         3490
       ],
       "size": [
@@ -6102,7 +6121,7 @@
       "label": "roots.mjs",
       "sublabel": "Infra: bank and framework…",
       "pos": [
-        492,
+        718,
         3490
       ],
       "size": [
@@ -6121,8 +6140,8 @@
       "label": "secrets.mjs",
       "sublabel": "secret-scan regexes",
       "pos": [
-        718,
-        3490
+        40,
+        3540
       ],
       "size": [
         214,
@@ -6140,7 +6159,7 @@
       "label": "sections.mjs",
       "sublabel": "Log and markdown section slicing…",
       "pos": [
-        40,
+        266,
         3540
       ],
       "size": [
@@ -6159,7 +6178,7 @@
       "label": "shell-parse.mjs",
       "sublabel": "Shell command, heredoc, and flag…",
       "pos": [
-        266,
+        492,
         3540
       ],
       "size": [
@@ -6178,7 +6197,7 @@
       "label": "stamp.mjs",
       "sublabel": "Infra: stat stamp, one string that…",
       "pos": [
-        492,
+        718,
         3540
       ],
       "size": [
@@ -6197,8 +6216,8 @@
       "label": "test-deadline-profile.mjs",
       "sublabel": "Test support: the one…",
       "pos": [
-        718,
-        3540
+        40,
+        3590
       ],
       "size": [
         214,
@@ -6216,7 +6235,7 @@
       "label": "time.mjs",
       "sublabel": "Local date formatting and…",
       "pos": [
-        40,
+        266,
         3590
       ],
       "size": [
@@ -6235,7 +6254,7 @@
       "label": "util.mjs",
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
-        266,
+        492,
         3590
       ],
       "size": [
@@ -7408,6 +7427,7 @@
         "bin_infra_git_mjs",
         "bin_infra_help_mjs",
         "bin_infra_hook_mjs",
+        "bin_infra_host_timed_mjs",
         "bin_infra_lock_mjs",
         "bin_infra_opencode_db_mjs",
         "bin_infra_orca_mjs",

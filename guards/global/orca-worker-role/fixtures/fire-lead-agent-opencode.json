@@ -1,0 +1,12 @@
+{
+  "expect": "fire",
+  "event": {
+    "hook_event_name": "PreToolUse",
+    "session_id": "fx-wr-fire-lead-agent-opencode",
+    "cwd": "fixtures/sample-repo",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "orca orchestration worker-start --agent opencode --model jet-planner/glm-5p3-flash --worktree path:/x --spec \"/lead lbf-259\""
+    }
+  }
+}
