@@ -54,6 +54,16 @@ test('SessionStart: bank context comes back as injectSteps system messages', asy
   assert.ok(texts.some(t => t.includes('# Memory bank protocol')), texts.join('\n---\n').slice(0, 300));
 });
 
+test('SessionStart: a main session gets glossary, protocol, rules and skills but no knowledge INDEX, as on the other CLIs', async () => {
+  const bank = fresh();
+  mkdirSync(join(bank, 'knowledge/global'), { recursive: true });
+  writeFileSync(join(bank, 'knowledge/global/n.md'), '---\nsource: x\ncreated: 2026-01-01\nsummary: AGY INDEX NOTE\n---\nbody\n');
+  const out = JSON.parse(await invoke(bank, fixture('SessionStart', fresh())));
+  const texts = out.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
+  assert.match(texts, /# Memory bank protocol/);
+  assert.doesNotMatch(texts, /# INDEX:|AGY INDEX NOTE/);
+});
+
 test('PreToolUse run_command: a matching before-tool guard denies; a non-matching call gets no reply, so agy proceeds', async () => {
   const bank = fresh(), cwd = fresh();
   guard(bank, 'no-probe', { event: 'before-tool', effect: 'block', 'match-tool': 'Bash', 'match-command': 'adapter_probe' });

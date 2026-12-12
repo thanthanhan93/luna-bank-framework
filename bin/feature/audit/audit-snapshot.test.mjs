@@ -329,7 +329,7 @@ test('lastSnapshotAt: newest complete snapshot wins; partial rows, torn lines, o
   assert.equal(lastSnapshotAt(mkBank()), null);
 });
 
-test('audit snapshot: curate-end rows are the raw ledger lines; curate-run v3 carries source and by-kind counts; the curate measures are not written as measure rows', () => {
+test('audit snapshot: curate-end rows are the raw ledger lines; curate-run v4 carries source, by-kind counts, claims, drafts by kind and accepted items by scope; the curate measures are not written as measure rows', () => {
   const b = mkBank();
   put(b, join(runDir(), 'apply.json'), { applied: [{ target: 'rules/global/a.md', kind: 'rule' }], declined: [{ target: 'rules/global/d.md', kind: 'rule' }, { target: 'p/n.md', kind: 'note' }], vetoed: [{ target: 'skills/global/v/SKILL.md', kind: 'skill' }] });
   put(b, join(runDir(), 'drafts.json'), [{ target: 'rules/global/s.md', kind: 'rule', skip: 'covered' }, { target: 'skills/global/t/SKILL.md', kind: 'skill', skip: 'not-rule' }, { target: 'rules/global/a.md', kind: 'rule' }]);
@@ -338,8 +338,9 @@ test('audit snapshot: curate-end rows are the raw ledger lines; curate-run v3 ca
   put(b, '.cache/curate/runs.jsonl', ends.map(e => JSON.stringify(e)).join('\n') + '\n');
   assert.equal(snap(b).status, 0);
   const [run] = rows(b, 'curate-run');
-  assert.equal(run.v, 3);
+  assert.equal(run.v, 4);
   assert.equal(run.source, 'dir');
+  assert.deepEqual([run.draftedByKind, run.appliedByScope.rule], [{ note: 0, skill: 1, rule: 2 }, { project: 0, global: 1 }]);
   assert.deepEqual([run.declinedByKind, run.vetoedByKind, run.skippedByKind], [{ rule: 1, skill: 0 }, { rule: 0, skill: 1 }, { rule: 1, skill: 1 }]);
   const ended = rows(b, 'curate-end');
   assert.deepEqual(ended.map(r => r.key), [`${RUN}|1794514852648`, `${RUN}|1794514952648`]);

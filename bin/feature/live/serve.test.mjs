@@ -89,7 +89,7 @@ const resetUiState = () => {
   kb.expandedTodos = new Set();
   kb.openWorkerBoxes = new Set();
   kb.pendingBlockedPrompt = null;
-  kb.kanbanState = { cols: {}, view: 'swimlane', swimBy: 'parent', collapsed: {}, parent: '', tags: [], sidebarOpen: false, sidebarTab: 'questions' };
+  kb.kanbanState = { cols: {}, view: 'swimlane', swimBy: 'parent', collapsed: {}, parent: '', tags: [], hiddenCols: [], sidebarOpen: false, sidebarTab: 'questions' };
   kb.kanbanBank = null;
   kb.showAllDone = false;
   kb.lastSidebarNarrow = false;
@@ -385,13 +385,10 @@ test('serve: walk never follows a symlinked dir, and a symlinked .md whose targe
 test('bank.mjs ui dispatch starts the server and serves /', async () => {
   const bank = tmp(); put(bank, 'rules/global/r.md', 'R\n');
   const srv = spawnProc('node', [new URL('../../bank.mjs', import.meta.url).pathname, 'ui', '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: join(tmp(), 'trash') } });
-  let guard;
   try {
-    const dead = new Promise((_, no) => { guard = setTimeout(() => no(new Error('no output in 2.5s')), 2500); srv.on('exit', c => no(new Error(`exited ${c} before printing`))); });
-    const [line] = await Promise.race([once(srv.stdout, 'data'), dead]);
-    const m = String(line).match(/:(\d+)/); assert.ok(m, `no port in: ${line}`);
+    const m = await srv.waitFor(/:(\d+)/);
     assert.equal((await fetch(`http://127.0.0.1:${m[1]}/`)).status, 200);
-  } finally { clearTimeout(guard); srv.kill('SIGKILL'); }
+  } finally { srv.kill('SIGKILL'); }
 });
 
 test('serve: POST /api/commit without x-bank header returns 403', async () => {
@@ -4190,28 +4187,6 @@ test('serve: GET /api/audit-measures returns kept measure results, excludes drop
   }
   assert.ok(Array.isArray(body.prs));
   assert.deepEqual(body.prs.map((/** @type {any} */ p) => [p.number, p.kind]), [[101, 'prompt'], [102, 'guard']]);
-});
-
-test('serve: GET /api/audit-curate returns curate cache stats with Maps serialized as arrays', async () => {
-  const { bank, base } = useBank();
-  put(bank, '.cache/curate/runs.jsonl', JSON.stringify({ run: '20261124-120000-proj', state: 'ready', costUsd: 1.5, durationMs: 12000 }) + '\n');
-  put(bank, '.cache/curate/20261124-120000-proj/roles.jsonl', [
-    JSON.stringify({ role: 'extractor', attempt: 1, ok: true, costUsd: 0.5 }),
-    JSON.stringify({ role: 'drafter', attempt: 2, ok: true, costUsd: 0.4 }),
-  ].join('\n') + '\n');
-  put(bank, '.cache/curate/20261124-120000-proj/validate/claims-fact.json', JSON.stringify([{ id: 1 }]));
-  put(bank, '.cache/curate/20261124-120000-proj/write/manifest.json', JSON.stringify([{ status: 'new', scope: 'project' }]));
-
-  const res = await fetch(`${base}/api/audit-curate`);
-  assert.equal(res.status, 200);
-  const body = await res.json();
-  assert.equal(body.totalRuns, 1);
-  assert.equal(body.claimsFact, 1);
-  assert.equal(body.notesNew, 1);
-  assert.ok(Array.isArray(body.retryByRole));
-  assert.deepEqual(body.retryByRole, [['drafter', 1]]);
-  assert.deepEqual(body.retryCostByRole, [['drafter', 0.4]]);
-  assert.deepEqual(body.scopeCounts.note, { project: 1, global: 0 });
 });
 
 test('serve: GET /api/live-curate returns live curate JSON for today and 7d windows', async () => {

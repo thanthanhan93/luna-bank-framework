@@ -24,7 +24,7 @@ Shared terms (item, item link, item status, log) are owned by `prompts/protocol/
 - `prompts/protocol/dispatch.md`: roles, presets, target CLI, route, and model start point, review and escalation.
 - `prompts/pstack/models.md`: model per role and CLI, `default effort`, `Effort levels`; `docs/adr/0045-orchestrator-picks-per-unit-effort.md` for the per-unit effort decision.
 - `prompts/protocol/protocol.md` "Dispatch" (subagent vs Orca worker, model start point; `docs/adr/0046-protocol-owns-orchestration.md`), "Backlog item" and "Log"; `prompts/protocol/backlog.md` (lanes, verbs, link); `prompts/protocol/log.md` "Handoff".
-- `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/thinker.md`, `prompts/agents/researcher.md`, `prompts/agents/dumbee.md`: role contracts.
+- `prompts/agents/*.md`: role contracts; `prompts/protocol/dispatch.md` § Roles is the role registry, `ROLE_MODES` in `bin/entity/role-map.mjs` is the code registry (test: `bin/entity/role-map.test.mjs` "role registry").
 - Bank guards `tool-cap-block`, `tool-cap-warn`, `tool-call-inject`, `no-nested-subagent`, `auto-mode-override`: maintained under `guards/global/` and run by the guard engine (`docs/spec/memory/guards.md`).
 
 ## Interfaces

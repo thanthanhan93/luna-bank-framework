@@ -49,6 +49,8 @@ let cb = {};
 
 /** @type {WeakSet<object>} */
 const boundWins = new WeakSet();
+/** @type {WeakSet<object>} */
+const boundDocs = new WeakSet();
 
 /** @returns {void} */
 export function saveKanbanState() {
@@ -74,10 +76,12 @@ export const isSidebarNarrow = () =>
  */
 export function init(callbacks) {
   cb = callbacks;
+  colMenuOpen = false;
   initSidebar({ kanbanView, saveKanbanState, getKanbanState: () => kb.kanbanState, now: callbacks.now ?? (() => Date.now()) });
   initDrawer({ kanbanView, saveKanbanState, getKanbanState: () => kb.kanbanState, load: callbacks.load });
   initCard({ kanbanView, saveKanbanState, getKanbanState: () => kb.kanbanState, load: callbacks.load });
   kb.lastSidebarNarrow = isSidebarNarrow();
+  bindColMenuDismiss();
   if (typeof window !== 'undefined' && window.addEventListener && !boundWins.has(window)) {
     boundWins.add(window);
     window.addEventListener('resize', () => {
@@ -89,10 +93,45 @@ export function init(callbacks) {
   }
 }
 
+let colMenuOpen = false;
+
+/** @returns {string[]} */
+const shownStates = () => KANBAN_STATES.filter((st) => !kb.kanbanState.hiddenCols.includes(st));
+
+/** @returns {void} */
+function closeColMenu() {
+  if (!colMenuOpen) return;
+  colMenuOpen = false;
+  if (location.hash === '#kanban') kanbanView();
+}
+
+/** @returns {void} */
+function bindColMenuDismiss() {
+  if (typeof document === 'undefined' || !document.addEventListener || boundDocs.has(document)) return;
+  boundDocs.add(document);
+  document.addEventListener('click', (e) => {
+    const target = /** @type {Element | null} */ (e.target);
+    if (!target?.closest?.('.kb-colmenu')) closeColMenu();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !colMenuOpen) return;
+    closeColMenu();
+    refocus('.kb-colmenu-btn');
+  });
+}
+
 /** @returns {void} */
 function rerender() {
   saveKanbanState();
   kanbanView();
+}
+
+/**
+ * @param {string} selector
+ * @returns {void}
+ */
+function refocus(selector) {
+  /** @type {HTMLElement | null} */ (ui.$('r').querySelector(selector))?.focus();
 }
 
 /**
@@ -128,7 +167,52 @@ function segEl(options, value, pick, label) {
 }
 
 /**
- * @param {{ chips: ReturnType<typeof parentChips>, activeParent: string, tags: string[], activeTags: string[], lanes: Lane[] }} m
+ * @param {Record<string, number>} counts
+ * @returns {HTMLElement}
+ */
+function colMenuEl(counts) {
+  const st = kb.kanbanState;
+  const shown = shownStates();
+  const wrap = el('span', null, 'kb-colmenu');
+  const toggle = /** @type {HTMLButtonElement} */ (el('button', `⚙ Columns ${shown.length}/${KANBAN_STATES.length} ▾`, 'btn kb-colmenu-btn'));
+  toggle.type = 'button';
+  toggle.setAttribute('aria-controls', 'kb-colmenu-pop');
+  toggle.setAttribute('aria-expanded', String(colMenuOpen));
+  toggle.onclick = () => { colMenuOpen = !colMenuOpen; kanbanView(); refocus('.kb-colmenu-btn'); };
+  wrap.append(toggle);
+  if (!colMenuOpen) return wrap;
+  const pop = el('div', null, 'kb-colmenu-pop');
+  pop.setAttribute('id', 'kb-colmenu-pop');
+  pop.setAttribute('role', 'group');
+  pop.setAttribute('aria-label', 'Visible columns');
+  for (const state of KANBAN_STATES) {
+    const on = shown.includes(state);
+    const row = el('label', null, 'kb-colmenu-row');
+    const box = /** @type {HTMLInputElement} */ (el('input'));
+    box.type = 'checkbox';
+    box.checked = on;
+    box.disabled = on && shown.length === 1;
+    box.setAttribute('data-state', state);
+    box.onchange = () => {
+      if (on && shown.length === 1) return;
+      st.hiddenCols = on ? [...st.hiddenCols, state] : st.hiddenCols.filter((x) => x !== state);
+      rerender();
+      refocus(`input[data-state="${state}"]`);
+    };
+    row.append(box, el('span', state, 'kb-colmenu-name'), el('span', String(counts[state] ?? 0), 'kb-colmenu-count'));
+    pop.append(row);
+  }
+  const all = /** @type {HTMLButtonElement} */ (el('button', 'Show all', 'btn kb-colmenu-all'));
+  all.type = 'button';
+  all.disabled = !st.hiddenCols.length;
+  all.onclick = () => { st.hiddenCols = []; rerender(); refocus('.kb-colmenu-btn'); };
+  pop.append(all);
+  wrap.append(pop);
+  return wrap;
+}
+
+/**
+ * @param {{ chips: ReturnType<typeof parentChips>, activeParent: string, tags: string[], activeTags: string[], lanes: Lane[], counts: Record<string, number> }} m
  * @returns {HTMLElement}
  */
 function toolbarEl(m) {
@@ -163,7 +247,7 @@ function toolbarEl(m) {
       b.onclick = () => { for (const l of m.lanes) st.collapsed[l.id] = collapse; rerender(); };
       return b;
     };
-    right.append(bulk('⊟ collapse all', true, 'kb-collapse-all'), bulk('⊞ expand all', false, 'kb-expand-all'));
+    right.append(colMenuEl(m.counts), bulk('⊟ collapse all', true, 'kb-collapse-all'), bulk('⊞ expand all', false, 'kb-expand-all'));
     bar.append(right);
   }
   return bar;
@@ -213,7 +297,7 @@ function laneHeaderEl(l, collapsed) {
     hdr.append(el('span', l.closed ? `${l.items.length} item` : `${open} open`, 'meta'));
   }
   const counts = el('span', null, 'counts');
-  for (const st of KANBAN_STATES) if (l.counts[st]) counts.append(el('span', `${st} ${l.counts[st]}`));
+  for (const st of KANBAN_STATES) if (l.counts[st]) counts.append(el('span', `${st} ${l.counts[st]}`, kb.kanbanState.hiddenCols.includes(st) ? 'hid' : ''));
   hdr.append(counts);
   const toggle = () => { kb.kanbanState.collapsed[l.id] = !collapsed; rerender(); };
   hdr.onclick = toggle;
@@ -228,7 +312,7 @@ function laneHeaderEl(l, collapsed) {
  * @returns {HTMLElement[]}
  */
 function laneCellEls(l, idx, byTag) {
-  return KANBAN_STATES.map((st) => {
+  return shownStates().map((st) => {
     const cell = el('div', null, 'cell');
     cell.setAttribute('data-state', st);
     dropTarget(cell, st);
@@ -262,7 +346,9 @@ function laneCellEls(l, idx, byTag) {
 function swimlanesEl(set, idx, byTag, hiddenDone) {
   const grid = el('div', null, 'lanes');
   grid.setAttribute('data-by', byTag ? 'tag' : 'parent');
-  for (const st of KANBAN_STATES) grid.append(el('div', st, 'lhead-cell'));
+  const shown = shownStates();
+  grid.style.cssText = `--cols:${shown.length}`;
+  for (const st of shown) grid.append(el('div', st, 'lhead-cell'));
   /** @param {Lane} l */
   const addLane = (l) => {
     const collapsed = isLaneCollapsed(l, kb.kanbanState.collapsed);
@@ -403,6 +489,17 @@ function keepScroll(root) {
   }));
 }
 
+/**
+ * @param {UiFile[]} list
+ * @returns {Record<string, number>}
+ */
+function stateCounts(list) {
+  /** @type {Record<string, number>} */
+  const counts = {};
+  for (const f of list) { const s = itemStateOf(f); counts[s] = (counts[s] ?? 0) + 1; }
+  return counts;
+}
+
 /** @returns {void} */
 export function kanbanView() {
   kb.lastSidebarNarrow = isSidebarNarrow();
@@ -436,7 +533,7 @@ export function kanbanView() {
   right.append(x);
   head.append(left, right);
   const note = list.length ? [`${openCount} open`, blocked ? `${blocked} blocked` : ''].filter(Boolean).join(' · ') : 'No backlog items.';
-  main.append(head, toolbarEl({ chips, activeParent, tags, activeTags, lanes: [...set.open, ...set.closed] }), el('div', note, 'hnote'));
+  main.append(head, toolbarEl({ chips, activeParent, tags, activeTags, lanes: [...set.open, ...set.closed], counts: stateCounts(list) }), el('div', note, 'hnote'));
 
   const prompt = pendingPromptEl();
   if (swim && prompt) main.append(prompt.wrap);

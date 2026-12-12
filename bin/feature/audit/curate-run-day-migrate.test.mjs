@@ -64,3 +64,16 @@ test('a stored row whose run left the ledger keeps its day', () => {
   assert.equal(migrateCurateRunDays(bank), 0);
   assert.equal(readHistory(bank)[0].day, '2026-11-14');
 });
+
+test('a stored curate-role row filed under its write day moves to the day its run ended and stays a valid v1 row', () => {
+  const bank = tmp(), run = '20261110-100000-p';
+  mkdirSync(join(bank, 'audit'), { recursive: true });
+  mkdirSync(curateDir(bank), { recursive: true });
+  const role = { v: 1, kind: 'curate-role', key: `${run}|writer|1`, week: '2026-W48', at: SNAPSHOT_AT, run, role: 'writer', attempt: 1, ok: true };
+  writeFileSync(join(bank, HISTORY_REL), JSON.stringify(role) + '\n');
+  writeFileSync(join(curateDir(bank), 'runs.jsonl'), JSON.stringify({ run, state: 'ready', durationMs: 5, at: Date.UTC(2026, 10, 11, 1) }) + '\n');
+  assert.equal(migrateCurateRunDays(bank), 1);
+  const [r] = readHistory(bank, { check: true }).filter(x => x.kind === 'curate-role');
+  assert.deepEqual([r.day, r.week, r.v], ['2026-11-11', '2026-W46', 1]);
+  assert.equal(migrateCurateRunDays(bank), 0);
+});

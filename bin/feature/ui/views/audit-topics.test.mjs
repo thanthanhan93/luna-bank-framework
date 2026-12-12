@@ -1,14 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createShellState, getScreen } from '../core/dashboard-shell.mjs';
-import { setAuditMeasuresData, resetAuditMeasuresData, setAuditCurateData, resetAuditCurateData } from '../core/audit-cache.mjs';
+import { setAuditMeasuresData, resetAuditMeasuresData } from '../core/audit-cache.mjs';
 import { setAuditRulesData, resetAuditRulesData } from './audit-rules.mjs';
 import './audit-workers.mjs';
 import './audit-cost.mjs';
 import './audit-reliability.mjs';
 import './audit-bank.mjs';
-import './audit-curate.mjs';
+import { setAuditCurateFunnelLayer } from './audit-curate.mjs';
 import { withKinds } from '../core/testkit.mjs';
+import { isoWeek, dayOf } from '../../../entity/period.mjs';
 
 test('audit/workers, audit/cost, audit/rules, and audit/reliability screens render KPIs, charts, and gap tags', () => {
   const results = withKinds([
@@ -112,7 +113,6 @@ test('audit/workers, audit/cost, audit/rules, and audit/reliability screens rend
   } finally {
     resetAuditMeasuresData();
     resetAuditRulesData();
-    resetAuditCurateData();
   }
 });
 
@@ -183,26 +183,8 @@ test('audit/bank and audit/curate render all topic panels, restored curate-cache
     { id: 'curate-decline-reasons-by-layer.reason.note.dup-note', period: '2026-W48', value: 6, n: 20 },
   ]);
 
-  /** @type {import('../core/audit-cache.mjs').AuditCuratePayload} */
-  const curateCache = {
-    totalRuns: 10, okRuns: 9, failRuns: 1, manualRuns: 4, totalCost: 12, failedCost: 1.5,
-    roleCalls: 30, totalRoleCost: 10, retryCalls: 3, retryCost: 2.5,
-    roleStats: [['extractor', { role: 'extractor', calls: 10, ok: 9, cost: 4 }]],
-    retryByRole: [['extractor', 2]],
-    retryCostByRole: [['extractor', 2.0]],
-    claimsFact: 100, claimsLesson: 80, notesNew: 20, notesUpdated: 5, notesSkip: 15,
-    draftsTotal: 40, draftsSkill: 30, draftsRule: 10,
-    appliedCount: 25, appliedSkill: 20, appliedRule: 5,
-    scopeCounts: {
-      note: { project: 10, global: 15 },
-      skill: { project: 8, global: 12 },
-      rule: { project: 2, global: 3 },
-    },
-  };
-
   try {
     setAuditMeasuresData({ results, prs: [] });
-    setAuditCurateData(curateCache);
     const state = createShellState();
     state.lens = 'audit';
     state.per = 'week';
@@ -238,16 +220,9 @@ test('audit/bank and audit/curate render all topic panels, restored curate-cache
     assert.match(cOut.html, /p-a-scope/);
     assert.match(cOut.html, /p-a-kept/);
     assert.match(cOut.html, /hatch/);
-
-    setAuditCurateData({ ...curateCache, totalRuns: 0, roleCalls: 0, claimsFact: 0, claimsLesson: 0, appliedCount: 0, notesNew: 0, notesUpdated: 0 });
-    const cEmpty = getScreen('audit', 'curate')?.({ state, drawQueue: [] });
-    assert.ok(cEmpty);
-    assert.match(cEmpty.html, /ghosted/);
-    assert.match(cEmpty.html, /needs collector/);
   } finally {
     resetAuditMeasuresData();
     resetAuditRulesData();
-    resetAuditCurateData();
   }
 });
 
@@ -306,6 +281,121 @@ test('audit/cost Context size per turn: dashed with its collector tag until rows
 
     const agy = render('day', withKinds([res('agy', 'agy-1', '2026-11-26', 1, [1000, 2000], [])]));
     assert.match(agy.html, /agy · 2 calls · peak 2k · no compaction record/);
+  } finally {
+    resetAuditMeasuresData();
+  }
+});
+
+/** @param {Record<string, Record<string, number>>} byId @returns {any[]} */
+const periodRows = (byId) => withKinds(Object.entries(byId).flatMap(([id, byPeriod]) => Object.entries(byPeriod).map(([period, value]) => ({ id, period, value, n: 1 }))));
+
+const TODAY = dayOf(Date.now());
+const NOW = { day: TODAY, week: isoWeek(), month: TODAY.slice(0, 7) };
+/** @param {number} v @returns {Record<string, number>} */
+const running = (v) => ({ [NOW.day]: v, [NOW.week]: v, [NOW.month]: v });
+
+const CURATE_ROWS = periodRows({
+  'curate-retry-cost-by-role.calls.drafter': { '2026-11-17': 4, '2026-11-24': 2, '2026-11-25': 3, [NOW.day]: 1 },
+  'curate-retry-cost-by-role.retries.drafter': { '2026-11-17': 1, '2026-11-24': 1, '2026-11-25': 1, [NOW.day]: 0 },
+  'curate-retry-cost-by-role.cost.drafter': { '2026-11-17': 2, '2026-11-24': 1, '2026-11-25': 1.5, [NOW.day]: 0.1 },
+  'curate-retry-cost-by-role.retry-cost.drafter': { '2026-11-17': 0.5, '2026-11-24': 0.4, '2026-11-25': 0.2, [NOW.day]: 0 },
+  'curate-retry-cost-by-role.calls.writer': { '2026-11-24': 1 },
+  'curate-retry-cost-by-role.retries.writer': { '2026-11-24': 0 },
+  'curate-retry-cost-by-role.cost.writer': { '2026-11-24': 0.5 },
+  'curate-retry-cost-by-role.retry-cost.writer': { '2026-11-24': 0 },
+  'curate-funnel.knowledge.claims': { '2026-11-17': 3, '2026-11-24': 5, '2026-11-25': 3, '2026-W47': 3, '2026-W48': 8, '2026-11': 11, ...running(7) },
+  'curate-funnel.knowledge.drafted': { '2026-11-17': 2, '2026-11-24': 3, '2026-11-25': 2, '2026-W47': 2, '2026-W48': 5, '2026-11': 7 },
+  'curate-funnel.knowledge.accepted': { '2026-11-17': 1, '2026-11-24': 2, '2026-11-25': 1, '2026-W47': 1, '2026-W48': 3, '2026-11': 4 },
+  'curate-funnel.skill.claims': { '2026-11-24': 4, '2026-11-25': 2, '2026-W48': 6, '2026-11': 6 },
+  'curate-funnel.skill.drafted': { '2026-11-24': 2, '2026-11-25': 1, '2026-W48': 3, '2026-11': 3 },
+  'curate-funnel.skill.accepted': { '2026-11-24': 1, '2026-11-25': 0, '2026-W48': 1, '2026-11': 1 },
+  'curate-accepted-by-scope.note.project': { '2026-11-17': 1, '2026-11-24': 2, '2026-11-25': 1, '2026-W47': 1, '2026-W48': 3, '2026-11': 4, ...running(1) },
+  'curate-accepted-by-scope.note.global': { '2026-11-24': 1, '2026-11-25': 0, '2026-W48': 1, '2026-11': 1 },
+  'curate-accepted-by-scope.skill.project': { '2026-11-24': 1, '2026-11-25': 1, '2026-W48': 2, '2026-11': 2 },
+  'curate-accepted-by-scope.skill.global': { '2026-11-24': 0, '2026-11-25': 2, '2026-W48': 2, '2026-11': 2 },
+});
+
+/** @param {'day' | 'week' | 'month'} per @param {any[]} rows */
+function renderCurate(per, rows) {
+  setAuditMeasuresData({ results: rows, prs: [] });
+  const state = createShellState();
+  state.lens = 'audit';
+  state.topic = 'curate';
+  state.per = per;
+  const queue = /** @type {any[]} */ ([]);
+  const out = getScreen('audit', 'curate')?.({ state, drawQueue: queue });
+  assert.ok(out);
+  /** @param {string} id */
+  const chart = (id) => String(queue.find((d) => d.id === id)?.draw(600));
+  return { html: out.html, chart };
+}
+
+/** @param {string[]} cells */
+const tr = (cells) => `<tr>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`;
+
+test('audit/curate retry, funnel and scope panels follow the period selector', () => {
+  try {
+    const day = renderCurate('day', CURATE_ROWS);
+    const week = renderCurate('week', CURATE_ROWS);
+    const month = renderCurate('month', CURATE_ROWS);
+
+    assert.match(day.html, /<b>\$0\.20<\/b> <span class="mute">\(13\.3% of \$1\.50 role cost in 2026-11-25 · 1\/3 calls were retries\)/);
+    assert.match(week.html, /<b>\$0\.60<\/b> <span class="mute">\(20\.0% of \$3\.00 role cost in 2026-W48 · 2\/6 calls were retries\)/);
+    assert.match(month.html, /<b>\$1\.10<\/b> <span class="mute">\(22\.0% of \$5\.00 role cost in 2026-11 · 3\/10 calls were retries\)/);
+    assert.ok(day.html.includes(tr(['2026-11-25', 'drafter', '$0.20', '1', '$1.50', '3'])));
+    assert.ok(week.html.includes(tr(['2026-W48', 'drafter', '$0.60', '2', '$2.50', '5'])));
+    assert.ok(month.html.includes(tr(['2026-11', 'drafter', '$1.10', '3', '$4.50', '9'])));
+
+    assert.ok(day.html.includes(tr(['2026-11-25', 'knowledge', '3', '2', '1'])));
+    assert.ok(week.html.includes(tr(['2026-W48', 'knowledge', '8', '5', '3'])));
+    assert.ok(month.html.includes(tr(['2026-11', 'knowledge', '11', '7', '4'])));
+    assert.ok(week.html.includes(tr(['2026-W48', 'skill', '6', '3', '1'])), 'the funnel table lists every layer');
+
+    assert.ok(day.html.includes(tr(['2026-11-25', 'note', 'project', '1'])));
+    assert.ok(week.html.includes(tr(['2026-W48', 'note', 'project', '3'])));
+    assert.ok(month.html.includes(tr(['2026-11', 'note', 'project', '4'])));
+    assert.ok(month.html.includes(tr(['2026-11', 'skill', 'global', '2'])));
+
+    for (const view of [day, week, month]) {
+      for (const id of ['a-retry-c', 'a-funnel-c', 'a-scope-c', 'a-scope-kind-c']) {
+        assert.match(view.chart(id), /\(running, not final\)/, `${id} marks the running period`);
+      }
+      assert.doesNotMatch(view.html, /id="p-a-(retry|funnel|scope)"[^>]*>[^]*?needs collector/);
+    }
+    assert.match(week.chart('a-retry-c'), /drafter \$0\.60, writer \$0\.00, total \$0\.60/);
+    assert.match(month.chart('a-scope-kind-c'), /note 5, skill 4, rule 0, total 9/);
+  } finally {
+    resetAuditMeasuresData();
+  }
+});
+
+test('audit/curate funnel layer toggle swaps the funnel steps drawn, the table keeps every layer', () => {
+  try {
+    const knowledge = renderCurate('week', CURATE_ROWS);
+    assert.match(knowledge.chart('a-funnel-c'), /fact claims 8, draft notes 5, accepted notes 3/);
+    assert.match(knowledge.html, /data-funl="knowledge" aria-pressed="true"/);
+    setAuditCurateFunnelLayer('skill');
+    const skill = renderCurate('week', CURATE_ROWS);
+    assert.match(skill.chart('a-funnel-c'), /lesson claims 6, skill drafts 3, owner-accepted 1/);
+    assert.doesNotMatch(skill.chart('a-funnel-c'), /draft notes/);
+    assert.match(skill.html, /data-funl="skill" aria-pressed="true"/);
+    assert.ok(skill.html.includes(tr(['2026-W48', 'knowledge', '8', '5', '3'])));
+  } finally {
+    setAuditCurateFunnelLayer('knowledge');
+    resetAuditMeasuresData();
+  }
+});
+
+test('audit/curate panels show a text line when their measures have no rows', () => {
+  try {
+    const { html } = renderCurate('week', []);
+    assert.match(html, /class="pn s12" id="p-a-retry"/);
+    assert.match(html, /class="pn s6" id="p-a-funnel"/);
+    assert.match(html, /class="pn s6" id="p-a-scope"/);
+    assert.match(html, /No curate role calls recorded yet\./);
+    assert.match(html, /No curate runs recorded yet\./);
+    assert.match(html, /No accepted items recorded yet\./);
+    assert.doesNotMatch(html, /id="p-a-(retry|funnel|scope)"[^>]*>[^]*?needs collector/);
   } finally {
     resetAuditMeasuresData();
   }

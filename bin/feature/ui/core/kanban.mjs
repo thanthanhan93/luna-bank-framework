@@ -314,6 +314,7 @@ export const kanbanStorageKey = (bank) => 'bank-ui-kanban:' + bank;
  */
 export const defaultKanbanState = () => ({
   cols: {},
+  hiddenCols: [],
   view: 'swimlane',
   swimBy: 'parent',
   collapsed: {},
@@ -352,6 +353,10 @@ export function parseKanbanState(raw) {
       for (const st of KANBAN_STATES) {
         if (typeof cols[st] === 'boolean') state.cols[st] = /** @type {boolean} */ (cols[st]);
       }
+    }
+    if (Array.isArray(obj.hiddenCols)) {
+      const hidden = KANBAN_STATES.filter((st) => /** @type {unknown[]} */ (obj.hiddenCols).includes(st));
+      if (hidden.length < KANBAN_STATES.length) state.hiddenCols = hidden;
     }
     if (obj.view === 'columns' || obj.view === 'swimlane') state.view = obj.view;
     if (obj.swimBy === 'tag' || obj.swimBy === 'parent') state.swimBy = obj.swimBy;
