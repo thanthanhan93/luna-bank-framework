@@ -3,7 +3,6 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { claudeProjectsDir, recentTranscripts, subagentTranscripts } from '../../bin/source/claude.mjs';
-import { ledgerMergesPerWeek, mergesCovered } from './ledger-measures.mjs';
 import { isoWeekOf, median, nearestRank, utcDay } from './raw.mjs';
 
 /** @typedef {import('./compare.mjs').CompareRow} CompareRow */
@@ -69,16 +68,4 @@ export function githubMergesPerWeek(root) {
   }
   githubByRoot.set(root, perWeek);
   return perWeek;
-}
-
-/** Weeks where the project's ledger counts fewer or more merged PRs than GitHub by over `limit`, or merged PRs where GitHub lists none. @param {{ bank: string, root: string }} ctx @param {string} project @param {string[]} weeks @param {number} [limit] */
-export function mergeCoverageGaps({ bank, root }, project, weeks, limit) {
-  const github = githubMergesPerWeek(root);
-  if (!github) return null;
-  const ledger = ledgerMergesPerWeek(bank, project);
-  return weeks.flatMap(w => {
-    const gh = github.get(w) ?? 0;
-    const led = ledger.get(w) ?? 0;
-    return mergesCovered(led, gh, limit) ? [] : [`${w}: ledger lists ${led} merged ${project} PRs, GitHub ${gh}`];
-  });
 }

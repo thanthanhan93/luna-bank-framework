@@ -17,9 +17,8 @@
 
 /** @type {Readonly<Record<string, string>>} */
 const COLLECTOR_ITEMS = {
-  'failing-tests-per-week': 'LBF-198',
+  'failing-tests-per-week': 'LBF-199',
   'flaky-tests-per-week': 'LBF-199',
-  'context-per-turn': 'LBF-233',
 };
 
 /**
