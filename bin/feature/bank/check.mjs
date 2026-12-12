@@ -4,7 +4,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { BANK, inRoot } from '../../infra/roots.mjs';
+import { BANK, CFG, ROOT, inRoot } from '../../infra/roots.mjs';
 import { git, gitMs, project } from '../../infra/git.mjs';
 import { cfg, DAY_MS } from '../../infra/config.mjs';
 import { mds, mdsDeep, dirs, load2, load, lines } from '../../infra/fs.mjs';
@@ -40,6 +40,7 @@ export function sharedSizes() {
 }
 
 const FRAMEWORK_DIR = fileURLToPath(new URL('../../..', import.meta.url));
+const isDeploySource = () => { try { return realpathSync(join(CFG, 'framework')) === ROOT; } catch { return false; } };
 
 const BANK_REF = fileURLToPath(new URL('../protocol', PROTOCOL)).replace(/\/$/, '');
 /** @param {string} rawProto */
@@ -214,7 +215,7 @@ export function checkData(allScopes = false, only = '') {
     bad.push(...r.bad); warn.push(...r.warn.map(w => `warn: ${w}`));
   }
   bad.push(...folderProblems(readGuards(BANK), guardFoldersWithoutDecl(BANK), selS));
-  if (existsSync(guardsDir(BANK))) bad.push(...guardDeployState(FRAMEWORK_DIR).filter(r => r.state !== 'same' && selS.includes(r.scope)).map(r => `guards/${r.scope}/${r.id}: bank copy ${r.state} (fix: bank setup)`));
+  if (existsSync(guardsDir(BANK)) && isDeploySource()) bad.push(...guardDeployState(FRAMEWORK_DIR).filter(r => r.state !== 'same' && selS.includes(r.scope)).map(r => `guards/${r.scope}/${r.id}: bank copy ${r.state} (fix: bank setup)`));
   warn.push(...dispatcherAbsence(BANK, guardsInScope(selS), selP).map(w => `warn: ${w}`));
   const cd = cfg('paths.claude_config_dir') || join(homedir(), '.claude');
   warn.push(...permissionRuleWarns(hookFiles(cd, git('rev-parse', '--show-toplevel'))).map(w => `warn: ${w}`));

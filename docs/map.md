@@ -75,7 +75,7 @@ Full per-layer layout (`knowledge/`, `work/`, `audit/`, `rules/`, `skills/`, `gu
 - `docs/`: spec, ADRs, proposals, reports, overview; touch with every design change.
 - `eval/`: unified runner `eval/run.mjs`, `eval/methods/` (`probe/`, `trigger/`), `eval/suites/` (`memory-protocol/`, `search/`, `curate/`, `skills/`), `eval/kit/`; detail → [Code Architecture](map/code-architecture.md).
 - `hooks/`: `hooks/hooks.json`; touch to add or change a hook event.
-- `guards/`: repo-owned guards (`guards/<scope>/<id>/`, scope `global` or this project's folder name; each with `GUARD.md`, optional `check.mjs`, tests, `fixtures/`); `bank setup` deploys each folder file for file to `<bank>/guards/<scope>/<id>/` and `bank check` fails a guard whose bank copy is missing or differs (`bin/entity/guard.mjs` `guardDeployState`).
+- `guards/`: repo-owned guards (`guards/<scope>/<id>/`, scope `global` or this project's folder name; each with `GUARD.md`, optional `check.mjs`, tests, `fixtures/`); `bank setup` deploys each folder file for file to `<bank>/guards/<scope>/<id>/` and `bank check`, run from the checkout `~/.config/luna-bank/framework` links to, fails a guard whose bank copy is missing or differs (`bin/entity/guard.mjs` `guardDeployState`).
 - `prompts/protocol/`: `glossary.md` (term definitions) then `protocol.md` printed at SessionStart, each by its own command; the other files are refs read on demand via `${BANK_REF}`.
 
 ## Code architecture

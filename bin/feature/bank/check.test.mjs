@@ -1185,15 +1185,33 @@ test('check: globalInstructionWarns unit — silent when the repo file is absent
   assert.deepEqual(globalInstructionWarns(home, repoRoot), []);
 });
 
-test('check: a repo guard whose bank copy is missing or differs fails by name, a matching copy passes', () => {
-  const bank = tmp(), repo = mkrepo('luna-bank-framework');
+const homeDeployingFrom = (/** @type {string} */ checkout) => {
+  const home = tmp();
+  mkdirSync(join(home, '.config', 'luna-bank'), { recursive: true });
+  symlinkSync(checkout, join(home, '.config', 'luna-bank', 'framework'));
+  return home;
+};
+const checkWithHome = (/** @type {string} */ bank, /** @type {string} */ cwd, /** @type {string} */ home) =>
+  spawnBank(['check'], { env: { ...process.env, MEMORY_BANK: bank, HOME: home }, cwd });
+
+test('check: from the deploy checkout, a repo guard whose bank copy is missing or differs fails by name, a matching copy passes', () => {
+  const bank = tmp(), repo = mkrepo('luna-bank-framework'), home = homeDeployingFrom(FRAMEWORK_ROOT);
   cpSync(join(FRAMEWORK_ROOT, 'guards'), join(bank, 'guards'), { recursive: true });
-  const ok = runBank(bank, repo, 'check');
+  const ok = checkWithHome(bank, repo, home);
   assert.doesNotMatch(ok.stdout, /bank copy/);
   writeFileSync(join(bank, 'guards/global/host-load-block/check.mjs'), '// changed\n');
   rmSync(join(bank, 'guards/global/tool-cap-warn'), { recursive: true });
-  const r = runBank(bank, repo, 'check');
+  const r = checkWithHome(bank, repo, home);
   assert.equal(r.status, 1);
   assert.match(r.stdout, /guards\/global\/host-load-block: bank copy differs/);
   assert.match(r.stdout, /guards\/global\/tool-cap-warn: bank copy missing/);
+});
+
+test('check: from a checkout that is not the deploy source, a differing or missing bank guard copy is not reported', () => {
+  const bank = tmp(), repo = mkrepo('luna-bank-framework'), home = homeDeployingFrom(tmp());
+  cpSync(join(FRAMEWORK_ROOT, 'guards'), join(bank, 'guards'), { recursive: true });
+  writeFileSync(join(bank, 'guards/global/host-load-block/check.mjs'), '// changed\n');
+  rmSync(join(bank, 'guards/global/tool-cap-warn'), { recursive: true });
+  const r = checkWithHome(bank, repo, home);
+  assert.doesNotMatch(r.stdout, /bank copy/);
 });

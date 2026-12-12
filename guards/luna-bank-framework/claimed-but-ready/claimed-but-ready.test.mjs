@@ -15,11 +15,11 @@ test('fixtures pass', async () => {
   assert.deepEqual(r, { pass: true, failed: [] });
 });
 
-const tempBank = (status, claim) => {
+const tempBank = (status, claim, project = 'luna-bank-framework') => {
   const bank = mkdtempSync(join(tmpdir(), 'cbr-bank-'));
-  const backlog = join(bank, 'work', 'proj', 'backlog');
+  const backlog = join(bank, 'work', project, 'backlog');
   mkdirSync(backlog, { recursive: true });
-  writeFileSync(join(backlog, 'P-1.md'), `---\nstatus: ${status}\n---\nbody\n`);
+  writeFileSync(join(backlog, 'P-1.md'), status === null ? '---\ntitle: t\n---\nbody\n' : `---\nstatus: ${status}\n---\nbody\n`);
   if (claim) writeFileSync(join(backlog, 'P-1.claim'), 'x');
   const stateDir = join(bank, '.cache', 'guard-state', 'luna-bank-framework', 'claimed-but-ready');
   mkdirSync(stateDir, { recursive: true });
@@ -52,5 +52,30 @@ test('stays silent for a claimed running item or an unclaimed ready item', async
     try {
       assert.deepEqual(await runCheck(stateDir), { fire: false });
     } finally { rmSync(bank, { recursive: true, force: true }); }
+  }
+});
+
+test('stays silent for a claimed item with no status line', async () => {
+  const { bank, stateDir } = tempBank(null, true);
+  try {
+    assert.deepEqual(await runCheck(stateDir), { fire: false });
+  } finally { rmSync(bank, { recursive: true, force: true }); }
+});
+
+test('stays silent for a claimed ready item in another project', async () => {
+  const { bank, stateDir } = tempBank('ready', true, 'other-project');
+  try {
+    assert.deepEqual(await runCheck(stateDir), { fire: false });
+  } finally { rmSync(bank, { recursive: true, force: true }); }
+});
+
+test('BANK_CLAIMED_READY_ROWS fires only for rows with status ready', async () => {
+  const saved = process.env.BANK_CLAIMED_READY_ROWS;
+  process.env.BANK_CLAIMED_READY_ROWS = JSON.stringify([{ id: 'a' }, { id: 'b', status: 'running' }]);
+  try {
+    const check = (await import(pathToFileURL(join(HERE, 'check.mjs')).href)).default;
+    assert.deepEqual(await check({ hook_event_name: 'UserPromptSubmit' }, { state: { dir: '' } }), { fire: false });
+  } finally {
+    if (saved === undefined) delete process.env.BANK_CLAIMED_READY_ROWS; else process.env.BANK_CLAIMED_READY_ROWS = saved;
   }
 });
