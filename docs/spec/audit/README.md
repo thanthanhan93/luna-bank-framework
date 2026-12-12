@@ -90,6 +90,7 @@ Shared terms are in `prompts/protocol/glossary.md`.
 - `docs/map.md`: audit data and code map.
 - `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md`: snapshot measure decisions.
 - [Instruments](instruments.md): measure definitions, proposed baseline methods.
+- [UI](../memory/ui.md): Audit lens screens, freshness chip and `Run now` rows.
 
 ## Open
 

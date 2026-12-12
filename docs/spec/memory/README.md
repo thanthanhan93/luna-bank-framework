@@ -28,6 +28,7 @@ Shared terms (Bank, Project, Scope, the five layers, Log, Stub, Backlog item, It
 | Which CLI event runs which command; subagent inject | [adapters](adapters.md) |
 | Which role receives which context part per CLI (observed, target) | [role context](role-context.md) |
 | Guards, dispatcher, `git-guard` | [guards](guards.md) |
+| `bank ui` views, Live and Audit dashboards, Kanban sidebar and drawer, theme and panel persistence, freshness chip, dashboard API | [UI](ui.md) |
 | Curate (reads logs and stubs, writes layers, archives logs) | [curator](curator.md) |
 
 ## Interfaces
