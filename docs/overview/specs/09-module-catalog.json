@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "bb6f00387d23e486a3abf9b5ed46022c67567a66"
+      "revision": "0be77ac8f8544dc66dd686fe1a3215a5984a7cfc"
     },
     "legend": {
       "entries": {
@@ -5777,7 +5777,7 @@
       "id": "bin_infra_bg_mjs",
       "type": "security",
       "label": "bg.mjs",
-      "sublabel": "Detached background bank.mjs…",
+      "sublabel": "Detached background bank.mjs child…",
       "pos": [
         40,
         3340
@@ -5850,12 +5850,31 @@
       ]
     },
     {
+      "id": "bin_infra_detach_mjs",
+      "type": "security",
+      "label": "detach.mjs",
+      "sublabel": "Detached child spawns: the one…",
+      "pos": [
+        40,
+        3390
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/infra/detach.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_infra_frontmatter_mjs",
       "type": "security",
       "label": "frontmatter.mjs",
       "sublabel": "Frontmatter parse/set shared by…",
       "pos": [
-        40,
+        266,
         3390
       ],
       "size": [
@@ -5874,7 +5893,7 @@
       "label": "fs.mjs",
       "sublabel": "Infra: generic fs and text helpers",
       "pos": [
-        266,
+        492,
         3390
       ],
       "size": [
@@ -5893,7 +5912,7 @@
       "label": "gh.mjs",
       "sublabel": "Infra: the one owner of spawning…",
       "pos": [
-        492,
+        718,
         3390
       ],
       "size": [
@@ -5912,8 +5931,8 @@
       "label": "git.mjs",
       "sublabel": "Infra: git wrappers and…",
       "pos": [
-        718,
-        3390
+        40,
+        3440
       ],
       "size": [
         214,
@@ -5931,7 +5950,7 @@
       "label": "help.mjs",
       "sublabel": "Help text formatter for top-level…",
       "pos": [
-        40,
+        266,
         3440
       ],
       "size": [
@@ -5950,7 +5969,7 @@
       "label": "hook.mjs",
       "sublabel": "Hook output envelope: one owner of…",
       "pos": [
-        266,
+        492,
         3440
       ],
       "size": [
@@ -5969,7 +5988,7 @@
       "label": "lock.mjs",
       "sublabel": "Atomic mkdir lock: the global…",
       "pos": [
-        492,
+        718,
         3440
       ],
       "size": [
@@ -5988,8 +6007,8 @@
       "label": "opencode-db.mjs",
       "sublabel": "Path of opencode's own SQLite…",
       "pos": [
-        718,
-        3440
+        40,
+        3490
       ],
       "size": [
         214,
@@ -6007,7 +6026,7 @@
       "label": "orca.mjs",
       "sublabel": "Infra: the one owner of spawning…",
       "pos": [
-        40,
+        266,
         3490
       ],
       "size": [
@@ -6026,7 +6045,7 @@
       "label": "roots.mjs",
       "sublabel": "Infra: bank and framework…",
       "pos": [
-        266,
+        492,
         3490
       ],
       "size": [
@@ -6045,7 +6064,7 @@
       "label": "secrets.mjs",
       "sublabel": "secret-scan regexes",
       "pos": [
-        492,
+        718,
         3490
       ],
       "size": [
@@ -6064,8 +6083,8 @@
       "label": "sections.mjs",
       "sublabel": "Log and markdown section slicing…",
       "pos": [
-        718,
-        3490
+        40,
+        3540
       ],
       "size": [
         214,
@@ -6083,7 +6102,7 @@
       "label": "shell-parse.mjs",
       "sublabel": "Shell command, heredoc, and flag…",
       "pos": [
-        40,
+        266,
         3540
       ],
       "size": [
@@ -6102,7 +6121,7 @@
       "label": "stamp.mjs",
       "sublabel": "Infra: stat stamp, one string that…",
       "pos": [
-        266,
+        492,
         3540
       ],
       "size": [
@@ -6121,7 +6140,7 @@
       "label": "time.mjs",
       "sublabel": "Local date formatting and…",
       "pos": [
-        492,
+        718,
         3540
       ],
       "size": [
@@ -6140,8 +6159,8 @@
       "label": "util.mjs",
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
-        718,
-        3540
+        40,
+        3590
       ],
       "size": [
         214,
@@ -7301,6 +7320,7 @@
         "bin_infra_checkout_mjs",
         "bin_infra_color_mjs",
         "bin_infra_config_mjs",
+        "bin_infra_detach_mjs",
         "bin_infra_frontmatter_mjs",
         "bin_infra_fs_mjs",
         "bin_infra_gh_mjs",
