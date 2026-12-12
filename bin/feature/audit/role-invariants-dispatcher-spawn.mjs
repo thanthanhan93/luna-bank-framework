@@ -37,7 +37,7 @@ export function checkD1(session) {
 }
 
 /**
- * D2: a lead `worker-start` missing `--agent claude`, missing a non-empty `--model`, carrying
+ * D2: a lead `worker-start` missing `--agent claude`, missing a non-empty `--model`, missing
  * `--effort`, missing `--worktree path:<worktree>`, or whose spec fails to read `lead/SKILL.md`
  * before invoking `/lead <id>`.
  *
@@ -65,7 +65,7 @@ export function checkD2(session) {
       if (readFlag(seg.argv, '--agent') !== 'claude') missing.push('--agent claude');
       const model = readFlag(seg.argv, '--model').trim();
       if (!model || model.startsWith('-')) missing.push('--model');
-      if (hasFlag(seg.argv, '--effort')) missing.push('no --effort');
+      if (!hasFlag(seg.argv, '--effort')) missing.push('--effort');
       const wt = readFlag(seg.argv, '--worktree');
       if (!(wt.startsWith('path:') && wt.length > 5)) missing.push('--worktree path:<worktree>');
       if (spec === null) {

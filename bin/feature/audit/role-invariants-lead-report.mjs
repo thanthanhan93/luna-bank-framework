@@ -1,6 +1,6 @@
-// Lead invariants L6-L11 and the lead check list: escalation rounds, forbidden calls, worker_done contents. Used by: bin/feature/audit/role-invariants-registry.mjs.
+// Lead invariants L6-L12 and the lead check list: escalation rounds, forbidden calls, worker_done contents. Used by: bin/feature/audit/role-invariants-registry.mjs.
 import { hasFlag, readFlag } from '../../infra/shell-parse.mjs';
-import { isLead, bashSegments, isWorkerStart, specRole, isOrcaSubcmd, ESCALATION_BLOCK_RE, isGhPrSubcmd, isBankSubcmd, isWorkerDoneSend, LOG_PATH_RE, subagentUnit } from './role-invariants-shared.mjs';
+import { isLead, bashSegments, isWorkerStart, specRole, isOrcaSubcmd, ESCALATION_BLOCK_RE, isGhPrSubcmd, isBankSubcmd, isWorkerDoneSend, LOG_PATH_RE, subagentUnit, isDispatcherSpawned } from './role-invariants-shared.mjs';
 import { trackWrittenFiles, resolveWorkerSpec, lookupWrittenFile } from './role-invariants-evidence.mjs';
 import { checkL1, checkL2, checkL3, checkL4, checkL5 } from './role-invariants-lead-spawn.mjs';
 /** @typedef {import('./role-normalize.mjs').NormalizedSession} NormalizedSession */
@@ -173,6 +173,34 @@ export function checkL11(session) {
   return out;
 }
 
+const STATUS_VALUE_FLAGS = new Set(['--intent', '--waits-on', '--measure', '--cause', '--catchable', '--dispatch', '--comment', '--by']);
+
+const STATUS_LANE_RE = /^(?:triage|todo|ready|running|review|blocked|done)$/;
+
+/** @param {string[]} argv `bank backlog status <id> [<lane>] [flags]`: true when a lane word follows the id. */
+function statusSetsLane(argv) {
+  const rest = argv.slice(argv.indexOf('status') + 2);
+  return rest.some((a, k) => STATUS_LANE_RE.test(a) && !(k > 0 && STATUS_VALUE_FLAGS.has(rest[k - 1])));
+}
+
+/**
+ * L12: a dispatcher-spawned lead (kickoff carries a Task ID) runs `backlog status <id> <lane>`; the dispatcher is the mover. An `--intent`-only call and a user-invoked lead do not fire.
+ *
+ * @param {NormalizedSession} session
+ * @returns {InvariantViolation[]}
+ */
+export function checkL12(session) {
+  if (!isLead(session) || !isDispatcherSpawned(session)) return [];
+  /** @type {InvariantViolation[]} */
+  const out = [];
+  for (let i = 0; i < session.toolCalls.length; i++) {
+    if (bashSegments(session.toolCalls[i]).some(s => isBankSubcmd(s.argv, 'backlog', 'status') && statusSetsLane(s.argv))) {
+      out.push({ invariant: 'L12', evidence: i, detail: 'dispatcher-spawned lead ran backlog status with a lane' });
+    }
+  }
+  return out;
+}
+
 export const PROTOCOL_TOPICS = [
   { id: 'kanban', label: 'Kanban lanes and Todo' },
   { id: 'worktree', label: 'Worktree and file scope' },
@@ -196,10 +224,11 @@ export const LEAD_CHECKS = [
   { id: 'L9', topic: 'merge', check: checkL9 },
   { id: 'L10', topic: 'kanban', check: checkL10 },
   { id: 'L11', topic: 'handoff', check: checkL11 },
+  { id: 'L12', topic: 'kanban', check: checkL12 },
 ];
 
 /**
- * Run all lead invariant checks L1-L11 on one normalized session.
+ * Run all lead invariant checks L1-L12 on one normalized session.
  *
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}

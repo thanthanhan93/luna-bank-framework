@@ -100,7 +100,7 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
 === "2. Create run & worker-start"
 
     The dispatcher session creates the run first, confirms it succeeded, and only then calls `orca orchestration worker-start` per unit with real `<worker-md>` and `<role-md>` paths on disk.
-    Effort is chosen per unit (starting from `medium`) and recorded as a `DEFAULT:` comment on the backlog item.
+    Effort is chosen per unit, the lead included (`medium` is a starting reference only), passed as `--effort`, and recorded as a `DEFAULT:` comment on the backlog item.
 
 === "3. Implement & review"
 
@@ -230,7 +230,7 @@ sequenceDiagram
 
 ## How do lead and sub-dispatch report?
 
-A lead must run in its own Orca session (one lead per item, running `claude`'s `role-lead` model with no `--effort`) because the `no-nested-subagent` rule stops in-session subagents from spawning further subagents.
+A lead must run in its own Orca session (one lead per item, running `claude`'s `role-lead` model with `--effort <level>`) because the `no-nested-subagent` rule stops in-session subagents from spawning further subagents.
 The lead coordinates its item via **sub-dispatch**: starting helper workers (`implementer`, `reviewer`), receiving their questions or `worker_done` in its own `check` inbox, and answering with `reply --id <message_id>`.
 
 ```mermaid
@@ -292,7 +292,7 @@ If `orca orchestration worker-start` fails, the lead asks the dispatcher session
 
     - Before the PR opens, the item stays `running` through review-fix cycles.
     - No prompt defines a backward move from `review` to `running` or from `blocked` to its earlier status, though `bin/feature/backlog.mjs` (lines 205-252 read) does not block it.
-    - Only the dispatcher session runs `backlog status`; other sessions write `backlog comment`.
+    - Only the item's mover runs `backlog status`: the dispatcher when it runs the item, else the session holding the item link; other sessions write `backlog comment`.
     - During reconciliation, a `running` item with an open PR becomes `review`; a `ready` item with a link and active owner becomes `running`.
     - To close an item manually with `backlog done`, run `git fetch` and confirm `origin/main` contains the commit.
 

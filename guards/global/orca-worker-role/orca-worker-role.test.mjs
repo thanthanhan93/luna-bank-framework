@@ -36,7 +36,7 @@ const mkAgentsRepo = (roles = ['implementer', 'reviewer', 'researcher'], leadCel
   return dir;
 };
 
-const LEAD_FLAGS = '--agent claude --model role-lead';
+const LEAD_FLAGS = '--agent claude --model role-lead --effort high';
 
 const bashEv = (command, cwd) => ({
   hook_event_name: 'PreToolUse',
@@ -394,7 +394,7 @@ test('reviewer on an item worktree with no Orca parent passes only when started 
   assert.equal(check(bashEv(`cd ${itemWorktree} && ${start}`, dispatcherCheckout), { lookupWorktree }).fire, false);
 });
 
-test('lead worker-start must carry --agent claude, the lead row claude model, and no --effort', () => {
+test('lead worker-start must carry --agent claude, the lead row claude model, and --effort', () => {
   const repo = mkAgentsRepo();
   writeFileSync(join(repo, 'lead-spec.md'), 'Read /abs/worker.md before anything else.\n/lead my-item-1\n');
   const spec = '--spec "/lead lbf-259"';
@@ -402,14 +402,14 @@ test('lead worker-start must carry --agent claude, the lead row claude model, an
 
   /** @type {[string, RegExp][]} */
   const fireCases = [
-    [`${start('--agent opencode --model jet-planner/glm-5p3-flash --worktree path:.')} ${spec}`, /--agent claude.*opencode/],
-    [`${start('--model role-lead')} ${spec}`, /--agent claude/],
-    [`${start('--agent claude --model opus')} ${spec}`, /--model role-lead.*opus/],
-    [`${start('--agent claude')} ${spec}`, /--model role-lead/],
-    [`${start('--agent claude --model role-lead --effort high')} ${spec}`, /--effort/],
-    [`${start('--agent claude --model opus --spec-file lead-spec.md')}`, /--model role-lead/],
-    [`${start('--agent opencode --spec-file - <<\'EOF\'')}\n/lead my-item-1\nEOF`, /--agent claude/],
-    [`${start('--agent claude --model sonnet --spec-file - <<\'EOF\'')}\nRead prompts/commands/lead/SKILL.md\nEOF`, /--model role-lead/],
+    [`${start('--agent opencode --effort high --model jet-planner/glm-5p3-flash --worktree path:.')} ${spec}`, /--agent claude.*opencode/],
+    [`${start('--model role-lead --effort high')} ${spec}`, /--agent claude/],
+    [`${start('--agent claude --effort high --model opus')} ${spec}`, /--model role-lead.*opus/],
+    [`${start('--agent claude --effort high')} ${spec}`, /--model role-lead/],
+    [`${start('--agent claude --model role-lead')} ${spec}`, /--effort/],
+    [`${start('--agent claude --effort high --model opus --spec-file lead-spec.md')}`, /--model role-lead/],
+    [`${start('--agent opencode --effort high --spec-file - <<\'EOF\'')}\n/lead my-item-1\nEOF`, /--agent claude/],
+    [`${start('--agent claude --effort high --model sonnet --spec-file - <<\'EOF\'')}\nRead prompts/commands/lead/SKILL.md\nEOF`, /--model role-lead/],
   ];
   for (const [cmd, detail] of fireCases) {
     const r = check(bashEv(cmd, repo));
@@ -420,7 +420,7 @@ test('lead worker-start must carry --agent claude, the lead row claude model, an
 
   const passCases = [
     `${start(`${LEAD_FLAGS} --worktree path:.`)} ${spec}`,
-    `${start('--agent=claude --model=role-lead')} ${spec}`,
+    `${start('--agent=claude --model=role-lead --effort=high')} ${spec}`,
     `${start(`${LEAD_FLAGS} --spec-file lead-spec.md`)}`,
     `${start(`${LEAD_FLAGS} --spec-file - <<'EOF'`)}\n/lead my-item-1\nEOF`,
     `${start('--agent opencode --model jet-executor/glm-5p3')} --spec "Read prompts/agents/researcher.md"`,
@@ -436,7 +436,7 @@ test('lead model check follows the lead row claude cell and fails open when mode
   const prevFw = process.env.BANK_FRAMEWORK;
   try {
     process.env.BANK_FRAMEWORK = emptyFw;
-    const cmd = model => `orca orchestration worker-start --agent claude --model ${model} --spec "/lead lbf-259"`;
+    const cmd = model => `orca orchestration worker-start --agent claude --model ${model} --effort high --spec "/lead lbf-259"`;
 
     const custom = mkAgentsRepo(['researcher'], 'lead-x');
     assert.equal(check(bashEv(cmd('lead-x'), custom)).fire, false);

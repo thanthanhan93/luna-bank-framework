@@ -10,5 +10,5 @@ Read-only review role. Full definitions: `pstack:thermo-nuclear-review-subagent`
 
 - Performs a strict diff-scoped audit for bugs, breaking changes, security issues, devex regressions, and feature-flag leaks.
 - Audits maintainability against the diff: abstraction quality, giant files (~1k-line rule), spaghetti conditions, explicit boundaries, and canonical layers.
-- Traces cross-file/cross-package impact and verifies every finding with `file:line` evidence; never reports pre-existing issues in untouched code.
+- Traces cross-file/cross-package impact and verifies every finding with `file:line` evidence; a pre-existing issue in untouched code is one non-blocking follow-up line, never a finding.
 - Never modifies files or git state and never spawns nested subagents.

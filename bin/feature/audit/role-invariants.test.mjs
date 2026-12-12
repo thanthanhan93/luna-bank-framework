@@ -22,6 +22,7 @@ import {
   checkL9,
   checkL10,
   checkL11,
+  checkL12,
   checkD1,
   checkD2,
   checkD3,
@@ -100,6 +101,7 @@ const LEAD_CHECK_BY_ID = {
   L9: checkL9,
   L10: checkL10,
   L11: checkL11,
+  L12: checkL12,
 };
 
 /** @type {Record<string, (s: import('./role-normalize.mjs').NormalizedSession, opts?: { bank?: string, project?: string }) => import('./role-invariants.mjs').InvariantViolation[]>} */
@@ -127,7 +129,7 @@ const BRAINSTORMER_CHECK_BY_ID = {
 
 const ALL_CHECK_BY_ID = { ...LEAD_CHECK_BY_ID, ...DISPATCHER_CHECK_BY_ID, ...BRAINSTORMER_CHECK_BY_ID };
 
-test('checkLeadSession runs all lead checks L1-L11 and reports each violation id', () => {
+test('checkLeadSession runs all lead checks L1-L12 and reports each violation id', () => {
   for (const id of Object.keys(LEAD_CHECK_BY_ID)) {
     const { session } = loadFixture(`${id}-fire.json`);
     assert.ok(session, `${id}-fire.json failed to normalize`);
@@ -153,7 +155,7 @@ test('checkDispatcherSession runs all dispatcher checks D1-D11 and reports each 
   }
   const cleanDispatcher = mkSession([
     bashCall('bank dispatcher register --project demo'),
-    bashCall('orca orchestration worker-start --agent claude --model role-lead --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md first.\n/lead lbf-1"'),
+    bashCall('orca orchestration worker-start --agent claude --model role-lead --effort high --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md first.\n/lead lbf-1"'),
   ], 'dispatcher');
   assert.deepEqual(checkDispatcherSession(cleanDispatcher), []);
   assert.deepEqual(checkDispatcherSession(mkSession([], 'lead')), []);
@@ -323,6 +325,17 @@ test('L11 reads --body-file written earlier in the same session', () => {
   assert.deepEqual(checkL11(withBodyFile), []);
 });
 
+test('L12 fires for a dispatcher-spawned lead that sets a lane; --intent-only and user-invoked leads do not fire', () => {
+  const kickoff = { text: 'You are working inside Orca, a multi-agent IDE. You are a dispatched worker.\nYour task ID is: task_abc123\n/lead LBF-1', at: null };
+  /** @param {import('./role-normalize.mjs').NormalizedToolCall[]} calls */
+  const spawned = calls => ({ ...mkSession(calls), ownerTurns: [kickoff] });
+  const out = checkL12(spawned([bashCall('node bin/bank.mjs backlog status item-1 review --by lead')]));
+  assert.equal(out.length, 1);
+  assert.equal(out[0].evidence, 0);
+  assert.deepEqual(checkL12(spawned([bashCall('node bin/bank.mjs backlog status item-1 --intent "new intent" && bank backlog comment item-1 "x"')])), []);
+  assert.deepEqual(checkL12(mkSession([bashCall('node bin/bank.mjs backlog status item-1 review')])), []);
+});
+
 test('D1 allows a lead spec mentioning prompts/agents/reviewer.md in scope and flags Read prompts/agents/implementer.md', () => {
   const leadScope = mkSession([
     bashCall('orca orchestration worker-start --agent claude --worktree path:/repo/.worktrees/lbf-109 --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-109\nScope: prompts/agents/reviewer.md"'),
@@ -334,27 +347,28 @@ test('D1 allows a lead spec mentioning prompts/agents/reviewer.md in scope and f
   assert.equal(checkD1(directImpl).length, 1);
 });
 
-test('D2 flags --effort, --worktree current, and missing/empty --model while ignoring --retry-of retries', () => {
-  const withEffort = mkSession([
-    bashCall('orca orchestration worker-start --agent claude --model role-lead --effort high --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"'),
+test('D2 flags a missing --effort, --worktree current, and missing/empty --model while ignoring --retry-of retries', () => {
+  const noEffort = mkSession([
+    bashCall('orca orchestration worker-start --agent claude --model role-lead --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"'),
   ], 'dispatcher');
-  assert.equal(checkD2(withEffort).length, 1);
+  assert.equal(checkD2(noEffort).length, 1);
+  assert.match(checkD2(noEffort)[0].detail, /--effort/);
   const withCurrent = mkSession([
-    bashCall('orca orchestration worker-start --agent claude --model role-lead --worktree current --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"'),
+    bashCall('orca orchestration worker-start --agent claude --model role-lead --effort high --worktree current --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"'),
   ], 'dispatcher');
   assert.equal(checkD2(withCurrent).length, 1);
   assert.match(checkD2(withCurrent)[0].detail, /--worktree path:<worktree>/);
   const missingModel = mkSession([
-    bashCall('orca orchestration worker-start --agent claude --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"'),
+    bashCall('orca orchestration worker-start --agent claude --effort high --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"'),
   ], 'dispatcher');
   assert.equal(checkD2(missingModel).length, 1);
   assert.match(checkD2(missingModel)[0].detail, /--model/);
   const emptyModel = mkSession([
-    bashCall('orca orchestration worker-start --agent claude --model "" --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"'),
+    bashCall('orca orchestration worker-start --agent claude --model "" --effort high --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"'),
   ], 'dispatcher');
   assert.equal(checkD2(emptyModel).length, 1);
   const valid = mkSession([
-    bashCall('orca orchestration worker-start --agent claude --model role-lead --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"'),
+    bashCall('orca orchestration worker-start --agent claude --model role-lead --effort high --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"'),
   ], 'dispatcher');
   assert.deepEqual(checkD2(valid), []);
   const retry = mkSession([
