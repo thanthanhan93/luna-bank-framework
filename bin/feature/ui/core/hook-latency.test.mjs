@@ -94,3 +94,29 @@ test('shapeAuditHookLatency gives a month of two recorded weeks no percentile an
   assert.deepEqual(monthly.series[0].v, [null, 0.5]);
   assert.deepEqual(monthly.series[0].hi, [null, 0.9]);
 });
+
+test('shapeAuditHookLatency per=month shows the engine month row over the weeks of that month', () => {
+  const rows = [
+    m('claude.SessionStart.p50', '2026-11', 300), m('claude.SessionStart.p95', '2026-11', 5000),
+    m('claude.SessionStart.p50', '2026-W45', 200), m('claude.SessionStart.p95', '2026-W45', 300),
+    m('claude.SessionStart.p50', '2026-W46', 1100), m('claude.SessionStart.p95', '2026-W46', 1200),
+    m('claude.SessionStart.p50', '2026-W47', 20), m('claude.SessionStart.p95', '2026-W47', 5000),
+    m('claude.SessionStart.p50', '2026-W50', 500), m('claude.SessionStart.p95', '2026-W50', 900),
+  ];
+  const monthly = shapeAuditHookLatency(rows, { per: 'month', nowMonth: '2026-12' });
+  assert.deepEqual(monthly.weeks, ['2026-11', '2026-12']);
+  assert.deepEqual(monthly.series[0].v, [0.3, 0.5]);
+  assert.deepEqual(monthly.series[0].hi, [5, 0.9]);
+});
+
+test('shapeAuditHookLatency per=week and per=day ignore month rows', () => {
+  const rows = [
+    m('claude.SessionStart.p50', '2026-11', 300), m('claude.SessionStart.p95', '2026-11', 5000),
+    m('claude.SessionStart.p50', '2026-W49', 5100), m('claude.SessionStart.p95', '2026-W49', 5400),
+  ];
+  const weekly = shapeAuditHookLatency(rows, { per: 'week', nowWeek: '2026-W49' });
+  assert.deepEqual(weekly.weeks, ['2026-W49']);
+  assert.deepEqual(weekly.series[0].v, [5.1]);
+  const daily = shapeAuditHookLatency([...rows, m('claude.SessionStart.p50', '2026-12-08', 2000)], { per: 'day', nowDay: '2026-12-08' });
+  assert.deepEqual(daily.weeks, ['2026-12-08']);
+});
