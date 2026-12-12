@@ -1,5 +1,5 @@
 // Run every non-excluded query in queries.tsv in 3 modes (--k 5 --json), record gold ranks and judged relevance of top 5.
-// Also checks INDEX: does `bank context index`, run from the query's project dir, list a live gold note with its summary row?
+// Also checks INDEX: does the INDEX (`indexOutput`, as `bank context index` builds it, bypassing the off switch), run from the query's project dir, list a live gold note with its summary row?
 // usage: node run-queries.mjs queries.tsv > results.tsv
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,9 +21,11 @@ const projDir = src => { // the session's cwd, read from its transcript (source 
   }
   return '';
 };
+// the session INDEX switch is off, so `bank context index` prints nothing: call the generator the command wraps
+const INDEX_JS = `import { indexOutput } from '${new URL('../../../../bin/feature/session/context.mjs', import.meta.url).href}'; import { sessionProjects } from '${new URL('../../../../bin/entity/session-projects.mjs', import.meta.url).href}'; process.stdout.write(indexOutput(sessionProjects()));`;
 const idxCache = new Map();
 const indexOf = dir => {
-  if (!idxCache.has(dir)) idxCache.set(dir, existsSync(dir) ? execFileSync('node', [CLI, 'context', 'index'], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }) : '');
+  if (!idxCache.has(dir)) idxCache.set(dir, existsSync(dir) ? execFileSync('node', ['--input-type=module', '-e', INDEX_JS], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }) : '');
   return idxCache.get(dir);
 };
 const MODES = { hybrid: [], fts: ['--fts-only'], sem: ['--sem-only'] };
