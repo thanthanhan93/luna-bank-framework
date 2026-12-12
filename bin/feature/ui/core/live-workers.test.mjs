@@ -15,7 +15,7 @@ test('shapeLiveWorkers computes KPIs, Gantt sessions, CLI liveness, silent exits
       idle: 20,
       workers: {
         leads: [
-          { dispatchId: 'd-live', cli: 'claude', role: 'lead', state: 'ready', liveness: 'live', modelShort: 'opus', startedAt: '2026-12-08T13:00:00.000Z', lastOutputAt: now },
+          { dispatchId: 'd-live', cli: 'claude', role: 'lead', state: 'ready', liveness: 'live', modelShort: 'opus', startedAt: '2026-12-08T13:00:00.000Z', lastProgressAt: now },
           { dispatchId: 'd-idle', cli: 'opencode', role: 'implementer', liveness: 'idle', startedAt: '2026-12-08T12:30:00.000Z', completedAt: '2026-12-08T13:35:00.000Z' },
         ],
       },
@@ -68,7 +68,7 @@ test('shapeLiveWorkers draws one lane per item with the lead on top, folds all-e
   const mk = (n, title, leads) => ({ p: `work/demo/backlog/lbf-${n}.md`, dir: 'work/demo/backlog', key: `LBF-${n}`, title, state: 'running', status: 'running', workers: { leads } });
   const files = [
     mk(154, 'header + sidebar', [
-      { dispatchId: 'lead-154', cli: 'claude', role: 'lead', state: 'ready', liveness: 'live', startedAt: '2026-12-08T12:00:00.000Z', lastOutputAt: now },
+      { dispatchId: 'lead-154', cli: 'claude', role: 'lead', state: 'ready', liveness: 'live', startedAt: '2026-12-08T12:00:00.000Z', lastProgressAt: now },
     ]),
     mk(155, 'quiet lead', [
       { dispatchId: 'lead-155', cli: 'claude', role: 'lead', state: 'ready', liveness: 'idle', startedAt: '2026-12-08T12:30:00.000Z', completedAt: '2026-12-08T13:30:00.000Z' },
@@ -222,11 +222,27 @@ test('shapeLiveWorkers: a finished worker with its terminal still open is ended 
     workers: {
       leads: [
         { dispatchId: 'done-open', cli: 'claude', role: 'researcher', state: 'succeeded', liveness: 'live', startedAt: '2026-12-08T13:00:00.000Z', completedAt: '2026-12-08T13:10:00.000Z' },
-        { dispatchId: 'working', cli: 'claude', role: 'lead', state: 'running', liveness: 'live', startedAt: '2026-12-08T13:00:00.000Z', lastOutputAt: now - 20 * 60_000 },
+        { dispatchId: 'working', cli: 'claude', role: 'lead', state: 'running', liveness: 'live', startedAt: '2026-12-08T13:00:00.000Z', lastProgressAt: now - 20 * 60_000 },
       ],
     },
   }];
   const out = shapeLiveWorkers({ files, apiData: null, win: 'today', pjv: '', now });
   assert.equal(out.ganttSessions.find((s) => s.id === 'done-open')?.state, 'ended');
   assert.deepEqual(out.idleWorkers.map((w) => [w.id, w.idleMin]), [['working', 20]]);
+});
+
+test('shapeLiveWorkers: a live lead waiting at its prompt since its last Orca progress 16m ago counts toward idle 15+', () => {
+  const now = Date.parse('2026-12-08T14:00:00.000Z');
+  const files = [{
+    p: 'work/demo/backlog/lbf-61.md', dir: 'work/demo/backlog', key: 'LBF-61', title: 'Waiting', state: 'running', status: 'running',
+    workers: {
+      leads: [
+        { dispatchId: 'waiting', cli: 'claude', role: 'lead', state: 'running', liveness: 'live', startedAt: '2026-12-08T13:00:00.000Z', lastProgressAt: now - 16 * 60_000 },
+        { dispatchId: 'busy', cli: 'claude', role: 'implementer', state: 'running', liveness: 'live', startedAt: '2026-12-08T13:00:00.000Z', lastProgressAt: now },
+      ],
+    },
+  }];
+  const out = shapeLiveWorkers({ files, apiData: null, win: 'today', pjv: '', now });
+  assert.deepEqual(out.idleWorkers.map((w) => [w.id, w.idleMin]), [['waiting', 16], ['busy', 0]]);
+  assert.equal(out.counts.idle15, 1);
 });
