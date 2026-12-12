@@ -86,21 +86,21 @@ export const shutdownCalls = async p => {
 
 const REAL_BANK_URL = new URL('../../bin/bank.mjs', import.meta.url).href;
 const STUB = `import { appendFileSync, readFileSync } from 'node:fs';
-if (process.env.STUB_REAL) {
-  const a = process.argv.slice(2), allow = process.env.STUB_REAL.split(',');
+if (process.env.BANK_STUB_REAL) {
+  const a = process.argv.slice(2), allow = process.env.BANK_STUB_REAL.split(',');
   if (allow.includes(a[0]) || allow.includes(a[0] + ':' + a[1]) || allow.includes(a[0] + ':' + a[1] + ':' + a[2])) await import(${JSON.stringify(REAL_BANK_URL)});
-} else if (process.env.STUB_CUSTOM) {
-  await import(process.env.STUB_CUSTOM);
+} else if (process.env.BANK_STUB_CUSTOM) {
+  await import(process.env.BANK_STUB_CUSTOM);
 } else {
   const a = process.argv.slice(2), input = readFileSync(0, 'utf8');
-  if (process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG, JSON.stringify({ a, input }) + '\\n');
-  if (process.env.STUB_LOG && (a[0] === 'curate-bg' || a[0] === 'audit')) appendFileSync(process.env.STUB_LOG + '.curate', JSON.stringify({ a, cwd: process.cwd() }) + '\\n');
-  const slowMs = Number(process.env.STUB_SLOW_MS);
-  if (a[0] === 'log-stub' && process.env.STUB_LOG_STUB === 'slow') await new Promise(f => setTimeout(f, slowMs || 150)).then(() => appendFileSync(process.env.STUB_LOG, JSON.stringify({ a: ['log-stub-done'], input }) + '\\n'));
-  if (a[0] === 'skills-sync' && process.env.STUB_SKILLS_SYNC === 'slow') await new Promise(f => setTimeout(f, slowMs || 200)).then(() => appendFileSync(process.env.STUB_LOG, JSON.stringify({ a: ['skills-sync-done'], input }) + '\\n'));
-  if (a[0] === 'log-stub' && process.env.STUB_LOG_STUB === 'hang') setTimeout(() => {}, 60000);
+  if (process.env.BANK_STUB_LOG) appendFileSync(process.env.BANK_STUB_LOG, JSON.stringify({ a, input }) + '\\n');
+  if (process.env.BANK_STUB_LOG && (a[0] === 'curate-bg' || a[0] === 'audit')) appendFileSync(process.env.BANK_STUB_LOG + '.curate', JSON.stringify({ a, cwd: process.cwd() }) + '\\n');
+  const slowMs = Number(process.env.BANK_STUB_SLOW_MS);
+  if (a[0] === 'log-stub' && process.env.BANK_STUB_LOG_STUB === 'slow') await new Promise(f => setTimeout(f, slowMs || 150)).then(() => appendFileSync(process.env.BANK_STUB_LOG, JSON.stringify({ a: ['log-stub-done'], input }) + '\\n'));
+  if (a[0] === 'skills-sync' && process.env.BANK_STUB_SKILLS_SYNC === 'slow') await new Promise(f => setTimeout(f, slowMs || 200)).then(() => appendFileSync(process.env.BANK_STUB_LOG, JSON.stringify({ a: ['skills-sync-done'], input }) + '\\n'));
+  if (a[0] === 'log-stub' && process.env.BANK_STUB_LOG_STUB === 'hang') setTimeout(() => {}, 60000);
   if (a[0] === 'guard' && a[1] === 'run') {
-    let m = process.env.STUB_MODE;
+    let m = process.env.BANK_STUB_MODE;
     if (m === 'by-sid') { try { m = JSON.parse(input).session_id.split('__')[1]; } catch {} }
     const h = { hookEventName: 'PreToolUse' };
     const moment = a[2];
@@ -186,7 +186,7 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
 
   async function withStubEnv(real, fn) {
     const b = t(), r = getPxRepo();
-    return withEnv({ MEMORY_BANK: b, TMPDIR: t(), STUB_REAL: real, STUB_CUSTOM: undefined, STUB_LOG: undefined }, async () => {
+    return withEnv({ MEMORY_BANK: b, TMPDIR: t(), BANK_STUB_REAL: real, BANK_STUB_CUSTOM: undefined, BANK_STUB_LOG: undefined }, async () => {
       const { plugin } = await getStubPlugin();
       const hooks = {}, children = new Set(), subs = [];
       const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
@@ -198,7 +198,7 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
   let sharedStubEnvInst = null;
   async function withSharedStubEnv(real, fn) {
     const b = t(), r = getPxRepo();
-    return withEnv({ MEMORY_BANK: b, TMPDIR: t(), STUB_REAL: real, STUB_CUSTOM: undefined, STUB_LOG: undefined }, async () => {
+    return withEnv({ MEMORY_BANK: b, TMPDIR: t(), BANK_STUB_REAL: real, BANK_STUB_CUSTOM: undefined, BANK_STUB_LOG: undefined }, async () => {
       if (!sharedStubEnvInst) {
         const { plugin } = await getStubPlugin();
         const hooks = {}, children = new Set(), subs = [];
@@ -213,7 +213,7 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
 
   async function withReal(real, fn, opt = {}) {
     const dir = opt.dir ?? repo;
-    return withEnv({ STUB_REAL: real, STUB_CUSTOM: undefined, STUB_LOG: undefined, ...opt.env }, async () => {
+    return withEnv({ BANK_STUB_REAL: real, BANK_STUB_CUSTOM: undefined, BANK_STUB_LOG: undefined, ...opt.env }, async () => {
       const { plugin } = await getStubPlugin();
       const hooks = {}, toolHooks = [], tools = {}, perms = {};
       const get = opt.get ?? (async () => { if (opt.getFails) throw new Error('down'); return { location: { directory: dir } }; });
@@ -244,8 +244,8 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
 
   async function stubPlugin(get, { dynamicLog = false } = {}) {
     const { plugin } = await getStubPlugin();
-    const fixedLog = process.env.STUB_LOG, tools = {}, perms = {}, hooks = {}, told = [], subs = [];
-    const logPath = () => (dynamicLog ? process.env.STUB_LOG : fixedLog);
+    const fixedLog = process.env.BANK_STUB_LOG, tools = {}, perms = {}, hooks = {}, told = [], subs = [];
+    const logPath = () => (dynamicLog ? process.env.BANK_STUB_LOG : fixedLog);
     const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
     await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, synthetic: async m => { told.push(m); return {}; }, get: get ?? (async (/** @type {{ sessionID?: string }} */ { sessionID } = {}) => ({ location: { directory: repo }, ...(String(sessionID).startsWith('ses_child') ? { parentID: 'ses_parent', ...(sessionID === 'ses_child_noagent' ? {} : { agent: 'probe-cap' }) } : {}) })) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe } });
     const emit = e => { for (const sub of subs) { sub.q.push(e); sub.wake?.(); } };
@@ -257,12 +257,12 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
   }
 
   async function withMode(mode, fn, get) {
-    return withEnv({ STUB_MODE: mode, STUB_LOG: join(t(), 'log'), STUB_CUSTOM: undefined, STUB_REAL: undefined }, async () => fn(await stubPlugin(get)));
+    return withEnv({ BANK_STUB_MODE: mode, BANK_STUB_LOG: join(t(), 'log'), BANK_STUB_CUSTOM: undefined, BANK_STUB_REAL: undefined }, async () => fn(await stubPlugin(get)));
   }
 
   let sharedPluginPromise = null;
   async function withSharedMode(mode, fn) {
-    return withEnv({ STUB_MODE: mode, STUB_LOG: join(t(), 'log'), STUB_CUSTOM: undefined, STUB_REAL: undefined }, async () => {
+    return withEnv({ BANK_STUB_MODE: mode, BANK_STUB_LOG: join(t(), 'log'), BANK_STUB_CUSTOM: undefined, BANK_STUB_REAL: undefined }, async () => {
       const p = await (sharedPluginPromise ??= stubPlugin(undefined, { dynamicLog: true }));
       p.told.length = 0;
       return fn(p);
@@ -272,7 +272,7 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
   async function withCustom(bankScript, fn, get) {
     const customPath = join(t(), 'custom-bank.mjs');
     writeFileSync(customPath, bankScript);
-    return withEnv({ STUB_CUSTOM: pathToFileURL(customPath).href, STUB_LOG: undefined, STUB_REAL: undefined }, async () => {
+    return withEnv({ BANK_STUB_CUSTOM: pathToFileURL(customPath).href, BANK_STUB_LOG: undefined, BANK_STUB_REAL: undefined }, async () => {
       const { plugin, root } = await getStubPlugin();
       const hooks = {}, tools = {}, perms = {}, subs = [];
       const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };

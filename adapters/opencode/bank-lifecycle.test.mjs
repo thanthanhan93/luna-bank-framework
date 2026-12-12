@@ -213,7 +213,7 @@ test('BANK_DISPATCH=0 and empty are not marked: the main set runs', () => withMo
   }
 }, recordedGet));
 
-test('context policy: the main session system text waits for a slow skills-sync to finish', () => withEnv({ STUB_SKILLS_SYNC: 'slow' }, () => withSharedMode('allow', async p => {
+test('context policy: the main session system text waits for a slow skills-sync to finish', () => withEnv({ BANK_STUB_SKILLS_SYNC: 'slow' }, () => withSharedMode('allow', async p => {
   await ctxCall(p, 'ses_slow_sync');
   assert.ok(p.allCalls().some(c => c.a[0] === 'skills-sync-done'), 'skills-sync had finished when the context call returned');
 })));

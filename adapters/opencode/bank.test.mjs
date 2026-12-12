@@ -33,13 +33,13 @@ const getMissingSys = () => (missingSysPromise ??= withReal('context', async p =
 }, { env: { MEMORY_BANK: join(t(), 'missing') } }));
 
 let rulesInst = null;
-const withRealRules = fn => withEnv({ STUB_REAL: 'context:rules', STUB_CUSTOM: undefined, STUB_LOG: undefined }, async () => {
+const withRealRules = fn => withEnv({ BANK_STUB_REAL: 'context:rules', BANK_STUB_CUSTOM: undefined, BANK_STUB_LOG: undefined }, async () => {
   if (!rulesInst) await withReal('context:rules', async p => { rulesInst = p; });
   return fn(rulesInst);
 });
 
 let gitGuardInst = null;
-const withGitGuard = fn => withEnv({ STUB_REAL: 'git-guard', STUB_CUSTOM: undefined, STUB_LOG: undefined }, async () => {
+const withGitGuard = fn => withEnv({ BANK_STUB_REAL: 'git-guard', BANK_STUB_CUSTOM: undefined, BANK_STUB_LOG: undefined }, async () => {
   if (!gitGuardInst) await withReal('git-guard', async p => { gitGuardInst = p; });
   return fn(gitGuardInst);
 });
@@ -228,7 +228,7 @@ test('findStub: ignores transient .tmp stub file until atomic rename completes',
 test('config: broken or missing defaults.json spawns nothing and logs one error', async () => {
   for (const mode of ['missing', 'malformed']) {
     const root = t();
-    mkdirSync(join(root, 'adapters/opencode'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true });
+    mkdirSync(join(root, 'adapters/opencode'), { recursive: true }); mkdirSync(join(root, 'bin/infra'), { recursive: true }); copyFileSync(new URL('../../bin/infra/detach.mjs', import.meta.url), join(root, 'bin/infra/detach.mjs'));
     copyFileSync(new URL('./bank.js', import.meta.url), join(root, 'adapters/opencode/bank.js'));
     const marker = join(root, 'spawned.log');
     writeFileSync(join(root, 'bin/bank.mjs'), `import { appendFileSync } from 'node:fs'; appendFileSync(${JSON.stringify(marker)}, process.argv.slice(2).join(' ') + '\\n');\n`);
@@ -288,7 +288,7 @@ test('config: adapter timeout comes from config/defaults.json', async () => {
   try {
     delete process.env.BANK_ADAPTER_TIMEOUT_MS;
     const root = t();
-    mkdirSync(join(root, 'adapters/opencode'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true }); mkdirSync(join(root, 'config'), { recursive: true });
+    mkdirSync(join(root, 'adapters/opencode'), { recursive: true }); mkdirSync(join(root, 'bin/infra'), { recursive: true }); copyFileSync(new URL('../../bin/infra/detach.mjs', import.meta.url), join(root, 'bin/infra/detach.mjs')); mkdirSync(join(root, 'config'), { recursive: true });
     copyFileSync(new URL('./bank.js', import.meta.url), join(root, 'adapters/opencode/bank.js'));
     const defaults = JSON.parse(readFileSync(new URL('../../config/defaults.json', import.meta.url), 'utf8'));
     defaults.timeouts.adapter_ms.default = 200;
