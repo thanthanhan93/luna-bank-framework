@@ -410,3 +410,17 @@ test('overview "Did my last changes help?" violations row counts only reliable i
   const [, measureId, aggMode] = row;
   assert.equal(extractMeasureSeries(results, { measureId, aggMode }, 'week').values.at(-1), 3);
 });
+
+test('overview Violations tile and the changes-row show the same reliable-only value', () => {
+  const results = withKinds([
+    { id: 'role-invariants.lead.L1', period: '2026-W48', value: 3, n: 3, unit: 'violations', missing: [], covers: { reportCard: true } },
+    { id: 'role-invariants.dispatcher.D6', period: '2026-W48', value: 2, n: 2, unit: 'violations', missing: [], covers: { reportCard: false } },
+  ]);
+  const tile = AUDIT_KPIS.overview.find((k) => k.measureId === 'role-invariants');
+  const row = CHANGE_ROWS.find(([, measureId]) => measureId === 'role-invariants');
+  assert.ok(tile && row);
+  const tileVal = extractMeasureSeries(results, tile, 'week').values.at(-1);
+  const rowVal = extractMeasureSeries(results, { measureId: row[1], aggMode: row[2] }, 'week').values.at(-1);
+  assert.equal(tileVal, 3);
+  assert.equal(tileVal, rowVal);
+});

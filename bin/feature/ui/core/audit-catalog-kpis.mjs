@@ -38,7 +38,7 @@ export const AUDIT_KPIS = {
     { label: 'PRs merged', measureId: 'backlog-throughput-and-merge-time', suffix: 'merge', good: 'up', unit: 'n' },
     { label: 'Session cost', measureId: 'session-cost-usd-per-week', aggMode: 'sum-suffix', good: 'down', unit: 'usd' },
     { label: 'Cost per merged PR', measureId: 'cost-per-merged-pr', good: 'down', unit: 'usd' },
-    { label: 'Violations', measureId: 'role-invariants', aggMode: 'violations', good: 'down', unit: 'n' },
+    { label: 'Violations', measureId: 'role-invariants', aggMode: 'reliable-violations', good: 'down', unit: 'n' },
     { label: 'Silent exits', measureId: 'silent-exits-by-role', aggMode: 'sum-suffix', good: 'down', unit: 'n' },
     { label: 'Curate runs that succeed', measureId: 'curate-success-share', good: 'up', unit: 'pct' },
   ],
