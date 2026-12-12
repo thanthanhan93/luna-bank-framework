@@ -91,7 +91,7 @@ test('permission.evaluate consumes the verdict: a second evaluate for the same c
 
 test('a later execute.before replaces the stale verdict', () => withSharedMode('deny', async p => {
   await exec(p, 'shell', { command: 'rm x' }, 'ses_deny_replace').catch(() => {});
-  await withEnv({ STUB_MODE: 'allow', STUB_LOG: join(t(), 'log2') }, () => exec(p, 'shell', { command: 'ls' }, 'ses_deny_replace'));
+  await withEnv({ BANK_STUB_MODE: 'allow', BANK_STUB_LOG: join(t(), 'log2') }, () => exec(p, 'shell', { command: 'ls' }, 'ses_deny_replace'));
   assert.equal((await evalPerm(p, 'shell', 'rm x', 'ses_deny_replace')).effect, 'allow');
 }));
 

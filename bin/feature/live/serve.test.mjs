@@ -3907,7 +3907,7 @@ test('serve: GET /api/live-cost returns live per-session cost JSON for today and
   const bank = tmp('srv-livecost-');
   const srv = await startSrv(bank, {
     BANK_TRASH: join(tmp(), 'trash'),
-    BANK_CLAUDE_CONFIG_DIR: join(tmp('no-claude-'), 'claude'),
+    CLAUDE_CONFIG_DIR: join(tmp('no-claude-'), 'claude'),
     BANK_OPENCODE_DB: join(tmp('no-oc-'), 'opencode.db'),
     BANK_AGY_DIR: join(tmp('no-agy-'), 'agy'),
   });

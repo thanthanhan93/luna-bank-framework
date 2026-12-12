@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
 import { cfg, HOUR_MS } from '../../infra/config.mjs';
 import { isBg } from '../../infra/util.mjs';
+import { detachBg } from '../../infra/detach.mjs';
 import { takeLock, lockToken, releaseLock } from '../../infra/lock.mjs';
 import { appendRows, readHistory, lastSnapshotAt, migrateAudit, migrateRoleInvariantKeys, HISTORY_REL } from '../../entity/audit-history.mjs';
 import { auditDir, initCacheDir } from '../../entity/cache.mjs';
@@ -67,9 +68,7 @@ export async function auditMain([sub, ...args], { bank = BANK, spawnFn = spawn }
     try {
       if ((await resolveSessionRole({ bank, logMiss: false, source: 'audit' })).mode === 'worker') return 0;
       if (!due || isDue(bank)) {
-        const c = spawnFn(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'audit', 'snapshot', ...(due ? ['--due'] : [])], { detached: true, stdio: 'ignore', env: process.env });
-        c.on('error', () => {});
-        c.unref();
+        detachBg(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'audit', 'snapshot', ...(due ? ['--due'] : [])], { spawnFn });
       }
     } catch {}
     return 0;
