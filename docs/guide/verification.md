@@ -142,7 +142,7 @@ flowchart LR
 
 **Prompt eval** thuộc tầng kiểm tra động vì test code thông thường không đo được liệu một câu chữ mới trong `prompts/` hay `rules/` có làm agent hành xử tốt hơn hoặc ít nhất không tệ đi hay không.
 
-Chính sách kiểm tra chia làm hai tầng (`docs/policies/prompt-standards.md`, `prompts/skills/evaluation/evaluate-prompt-change/SKILL.md`): tầng **check** (`tools/check-prompts/check-prompts.mjs`, `bin/prompt-refs.test.mjs`, `bank check`, `check-playbooks`) chạy tự động trên CI không tốn token; tầng **eval** chỉ chạy khi dòng Todo của item nêu rõ phương pháp và suite hoặc khi owner yêu cầu.
+Chính sách kiểm tra chia làm hai tầng (`docs/policies/prompt-standards.md`, `prompts/skills/evaluation/evaluate-prompt-change/SKILL.md`): tầng **check** (`tools/check-prompts/check-prompts.mjs`, `bin/prompt-refs.test.mjs`, `bank check`, `check-playbooks`) chạy tự động trên CI không tốn token; tầng **eval** chỉ được gợi ý kèm ước tính chi phí cho từng phạm vi (vài case, một phần, toàn bộ), và chỉ chạy phạm vi owner chọn, có thể là không chạy.
 
 | Phương pháp | Câu hỏi trả lời | Dùng model? | Harness / lệnh |
 |---|---|---|---|

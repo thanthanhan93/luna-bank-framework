@@ -12,7 +12,7 @@ A diagnosis identifies the first place a failure occurred; an eval measures beha
 ## Owners
 
 - `prompts/protocol/backlog.md` § Backlog item format: fix-item fields.
-- `docs/policies/prompt-standards.md` § Testing prompt changes: minimum eval per change and comparison rules.
+- `docs/policies/prompt-standards.md` § Testing prompt changes: suggested eval per change and comparison rules.
 - The `redesign` and `settle-decision` skills: design option, decision and ADR workflows.
 
 ## Interfaces
