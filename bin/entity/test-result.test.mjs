@@ -72,3 +72,14 @@ test('test-result: prunes records older than windows.signal_days on write', () =
   const files = readdirSync(dir).sort();
   assert.deepEqual(files, ['2026-11-10-120000-222.json', '2026-11-15-100000-333.json']);
 });
+
+test('test-result: keeps orphans only when it is a non-negative integer, else null', () => {
+  const bank = tmp('tr-orph-');
+  const base = { project: 'p', branch: 'b', head: 'h', dirty: false, mode: 'full', exit: 0, files: {}, failed: [] };
+  const cases = [[0, 0], [3, 3], [-1, null], [1.5, null], ['2', null], [undefined, null], [null, null]];
+  cases.forEach(([input], i) => {
+    assert.equal(writeTestResult({ ...base, orphans: input }, { bank, now: new Date(2026, 10, 15, 9, 0, i), pid: i }), true);
+  });
+  const got = readTestResults(bank).map((r) => r.orphans ?? null);
+  assert.deepEqual(got.sort(), cases.map(([, want]) => want).sort());
+});

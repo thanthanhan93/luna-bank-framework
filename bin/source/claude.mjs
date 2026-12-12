@@ -156,5 +156,11 @@ export function claudeTranscriptIndex(root = claudeProjectsDir()) {
   for (const t of rows) {
     if (t.session_id) byId.set(t.session_id, t.transcript_path);
   }
+  for (const t of rows) {
+    for (const path of subagentTranscripts(t.transcript_path)) {
+      const agentId = basename(path, '.jsonl').replace(/^agent-/, '');
+      if (!byId.has(agentId)) byId.set(agentId, path);
+    }
+  }
   return byId;
 }

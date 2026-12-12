@@ -494,5 +494,17 @@ export const AUDIT_PANELS = [
     good: 'down',
     unit: 'pct',
   },
+  {
+    id: 'a-orphans',
+    topic: 'reliability',
+    title: 'Orphan processes per test run',
+    help: 'see whether test runs leave processes running; the goal is zero.',
+    span: 6,
+    form: 'bar',
+    measureId: 'orphan-processes-per-run',
+    split: 'none',
+    good: 'down',
+    unit: 'n',
+  },
   ...AUDIT_PANELS_MORE,
 ];

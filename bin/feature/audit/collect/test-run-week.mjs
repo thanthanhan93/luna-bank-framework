@@ -1,4 +1,4 @@
-// Collector for kind `test-run-week`: one row per day of an ended ISO week and project from cached test-run results; a test's `flakyHeads` counts the clean heads that both failed and passed it within that day; `kind` is the test file's kind (TEST_KINDS in entity/test-kind.mjs) read from the file under repoRoot at collect time.
+// Collector for kind `test-run-week`: one row per day of an ended ISO week and project from cached test-run results; a test's `flakyHeads` counts the clean heads that both failed and passed it within that day; `kind` is the test file's kind (TEST_KINDS in entity/test-kind.mjs) read from the file under repoRoot at collect time; `orphansMax` is the most processes any of the day's runs left alive at suite end (omitted when no run recorded it).
 import { isoWeek, dayOf, comparePeriods } from '../../../entity/period.mjs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -50,7 +50,10 @@ function testRunWeekRows(bank, now, repoRoot) {
     let failedRuns = 0;
     /** @type {Map<string, { file: string, name: string }>} */
     const failingTests = new Map();
+    /** @type {number | null} */
+    let orphansMax = null;
     for (const r of g.records) {
+      if (typeof r.orphans === 'number') orphansMax = Math.max(orphansMax ?? 0, r.orphans);
       const failed = Array.isArray(r.failed) ? r.failed : [];
       if (r.exit !== 0 || failed.length > 0) failedRuns++;
       for (const f of failed) {
@@ -84,7 +87,7 @@ function testRunWeekRows(bank, now, repoRoot) {
       tests.push({ file, name, kind: kindOf(file), fails, passes, flakyHeads });
     }
     tests.sort((a, b) => b.fails - a.fails || a.file.localeCompare(b.file) || a.name.localeCompare(b.name));
-    out.push({ kind: 'test-run-week', week: g.week, day: g.day, project: g.project, runs: g.records.length, failedRuns, tests });
+    out.push({ kind: 'test-run-week', week: g.week, day: g.day, project: g.project, runs: g.records.length, failedRuns, tests, ...(orphansMax === null ? {} : { orphansMax }) });
   }
   return out;
 }

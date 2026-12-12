@@ -148,6 +148,78 @@ test('test-run-week: a head that fails on one day and passes on the next is flak
   assert.deepEqual(rows.map(r => [r.day, r.tests.map(/** @param {{ flakyHeads: number }} t */ t => t.flakyHeads)]), [['2026-11-10', [0]], ['2026-11-11', []]]);
 });
 
+test('test-run-week: orphansMax is the max of the day records that carry orphans, and absent when none does', () => {
+  const bank = tmp('col-trw-orph-');
+  const now = Date.parse('2026-11-18T12:00:00.000Z');
+  const result = (/** @type {string} */ ts, /** @type {number} */ pid, /** @type {Record<string, unknown>} */ extra) => writeTestResult({
+    ts, project: 'p1', branch: 'main', head: 'h', dirty: false, mode: 'full', exit: 0, files: {}, failed: [], ...extra,
+  }, { bank, now: new Date(ts), pid });
+  result('2026-11-10T10:00:00.000Z', 1, { orphans: 2 });
+  result('2026-11-10T11:00:00.000Z', 2, { orphans: 5 });
+  result('2026-11-10T12:00:00.000Z', 3, { orphans: 0 });
+  result('2026-11-10T13:00:00.000Z', 4, {});
+  result('2026-11-11T10:00:00.000Z', 5, {});
+  const rows = collector.collect({ bank, now }).sort((a, b) => (a.day < b.day ? -1 : 1));
+  assert.equal(rows[0].orphansMax, 5, 'max, not sum (7)');
+  assert.equal(rows[0].runs, 4);
+  assert.equal(Object.hasOwn(rows[1], 'orphansMax'), false, 'an unmeasured day stays a gap');
+});
+
+test('test-run-week e2e: orphans flow from snapshot to orphan-processes-per-run measure and panel', async () => {
+  const bank = tmp('col-trw-orph-e2e-');
+  const fakeBin = tmp('fakebin-');
+  writeFileSync(join(fakeBin, 'gh'), '#!/bin/sh\nexit 1\n');
+  chmodSync(join(fakeBin, 'gh'), 0o755);
+  const prevEnv = {
+    PATH: process.env.PATH,
+    CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
+    SA_ROUTER_DB: process.env.SA_ROUTER_DB,
+    BANK_OPENCODE_DB: process.env.BANK_OPENCODE_DB,
+    BANK_AGY_DIR: process.env.BANK_AGY_DIR,
+  };
+  process.env.PATH = `${fakeBin}:${prevEnv.PATH ?? ''}`;
+  process.env.CLAUDE_CONFIG_DIR = tmp('claude-');
+  process.env.SA_ROUTER_DB = join(tmp('sa-'), 'absent.sqlite');
+  process.env.BANK_OPENCODE_DB = join(tmp('oc-'), 'absent.db');
+  process.env.BANK_AGY_DIR = tmp('agy-');
+  try {
+    for (const [pid, orphans] of [[1, 1], [2, 3]]) {
+      const ts = `2026-12-03T1${pid}:00:00.000Z`;
+      assert.equal(writeTestResult({
+        ts, project: 'luna-bank-framework', branch: 'main', head: 'abc', dirty: false, mode: 'full', exit: 0, files: {}, failed: [], orphans,
+      }, { bank, now: new Date(ts), pid }), true);
+    }
+    const now = Date.parse('2026-12-11T12:00:00.000Z');
+    await snapshot(bank, now);
+    const histRows = readHistory(bank).filter((r) => r.kind === 'test-run-week');
+    assert.equal(histRows[0].orphansMax, 3);
+
+    const rep = await report({ bank, now, id: 'orphan-processes-per-run', all: true });
+    assert.deepEqual(
+      rep.results?.map((r) => ({ id: r.id, period: r.period, value: r.value, n: r.n, unit: r.unit })),
+      [{ id: 'orphan-processes-per-run', period: '2026-12-03', value: 3, n: 2, unit: 'processes' }],
+    );
+
+    const state = createShellState();
+    state.lens = 'audit';
+    state.topic = 'reliability';
+    state.per = 'week';
+    /** @type {import('../../ui/core/charts.mjs').PanelSpec[]} */
+    const drawQueue = [];
+    const rendered = renderCatalogTopic('reliability', /** @type {any[]} */ (rep.results), state, drawQueue);
+    const body = rendered.html.split('id="p-a-orphans"')[1]?.split('</section>')[0] ?? '';
+    assert.ok(body.length > 0, 'panel rendered');
+    assert.doesNotMatch(body, /needs collector/);
+    assert.match(drawQueue.find((d) => d.id === 'a-orphans')?.draw?.(640) ?? '', /<svg /);
+    assert.match(rendered.html, /Orphan processes/);
+  } finally {
+    for (const [k, v] of Object.entries(prevEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});
+
 test('test-run-week e2e: ended-week test results flow from snapshot to failing-tests-per-week measure and panel without needs-collector', async () => {
   const bank = tmp('col-trw-e2e-');
   const fakeBin = tmp('fakebin-');

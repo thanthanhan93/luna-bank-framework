@@ -163,8 +163,8 @@ export const KIND_TABLE = Object.freeze({
     } },
   },
   'test-run-week': {
-    name: 'test-run-week', v: 2, key: /** @param {AuditRow} r */ r => `${weekDayPrefix(r)}${r.project}`,
-    fields: { 1: TEST_RUN_WEEK_V1, 2: { ...TEST_RUN_WEEK_V1, day: 'string' } },
+    name: 'test-run-week', v: 3, key: /** @param {AuditRow} r */ r => `${weekDayPrefix(r)}${r.project}`,
+    fields: { 1: TEST_RUN_WEEK_V1, 2: { ...TEST_RUN_WEEK_V1, day: 'string' }, 3: { ...TEST_RUN_WEEK_V1, day: 'string', '?orphansMax': 'number' } },
   },
   'orca-dispatch-error': {
     name: 'orca-dispatch-error', v: 1, key: /** @param {AuditRow} r */ r => r.dispatch,

@@ -80,6 +80,7 @@ export const AUDIT_KPIS = {
     { label: 'Failing tests', measureId: 'failing-tests-per-week', good: 'down', unit: 'n' },
     { label: 'Flaky tests', measureId: 'flaky-tests-per-week', good: 'down', unit: 'n' },
     { label: 'Real-process share', measureId: 'real-process-share-of-failing-tests', good: 'down', unit: 'pct' },
+    { label: 'Orphan processes', measureId: 'orphan-processes-per-run', good: 'down', unit: 'n' },
   ],
   bank: [
     { label: 'Session-start context', measureId: 'session-start-chars', aggMode: 'max-suffix', good: 'down', unit: 'n' },
@@ -126,6 +127,7 @@ export const REPORT_CARD_MEASURES = [
   { topic: 'reliability', label: 'Failing tests', measureId: 'failing-tests-per-week', good: 'down', unit: 'n' },
   { topic: 'reliability', label: 'Flaky tests', measureId: 'flaky-tests-per-week', good: 'down', unit: 'n' },
   { topic: 'reliability', label: 'Real-process share', measureId: 'real-process-share-of-failing-tests', good: 'down', unit: 'pct' },
+  { topic: 'reliability', label: 'Orphan processes', measureId: 'orphan-processes-per-run', good: 'down', unit: 'n' },
   { topic: 'bank', label: 'Session-start chars', measureId: 'session-start-chars', aggMode: 'max-suffix', good: 'down', unit: 'n' },
   { topic: 'bank', label: 'Orchestrate prompt bytes', measureId: 'orchestrate-prompt-bytes', good: 'down', unit: 'n' },
   { topic: 'bank', label: 'Knowledge reads', measureId: 'knowledge-read-count', aggMode: 'sum-suffix', good: 'up', unit: 'n' },
