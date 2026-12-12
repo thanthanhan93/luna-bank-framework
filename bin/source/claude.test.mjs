@@ -132,6 +132,7 @@ test('claude source: claudeTranscriptIndex() maps a subagent id to its transcrip
   };
   const parent = put('projA/sess-parent.jsonl', jl({ type: 'user', sessionId: 'sess-parent', timestamp: '2026-01-01T00:00:00Z' }));
   const subOne = put('projA/sess-parent/subagents/agent-a1b2c3.jsonl', jl({ type: 'user', sessionId: 'sess-parent', agentId: 'a1b2c3', timestamp: '2026-01-01T00:01:00Z' }));
+  put('projB/sess-other.jsonl', jl({ type: 'user', sessionId: 'sess-other', timestamp: '2026-01-01T00:00:00Z' }));
   const subTwo = put('projB/sess-other/subagents/agent-d4e5f6.jsonl', jl({ type: 'user', sessionId: 'sess-other', agentId: 'd4e5f6', timestamp: '2026-01-01T00:02:00Z' }));
   put('projA/sess-parent/subagents/notes.txt', 'x');
   const index = claudeTranscriptIndex(root);

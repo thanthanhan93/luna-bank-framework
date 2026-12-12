@@ -29,7 +29,7 @@ export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now(), 
     const rows = reads.readActions({ project: p, since: '62d', bank, now: new Date(now) });
     /** @type {Map<string, { ms: number, childSession: string }>} */
     const doneByDispatchId = new Map();
-    /** @type {Map<string, { ms: number, childSession: string }>} */
+    /** @type {Map<string, Array<{ ms: number, childSession: string }>>} */
     const doneBySubagent = new Map();
     /** @type {Map<string, string>} */
     const lastSignByItem = new Map();
@@ -41,10 +41,14 @@ export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now(), 
       const did = typeof r.meta?.dispatch_id === 'string' ? r.meta.dispatch_id : '';
       if (r.action === 'unit:done' && Number.isFinite(ms)) {
         const childSession = typeof r.meta?.child_session === 'string' ? r.meta.child_session : '';
-        const doneMap = did ? doneByDispatchId : doneBySubagent;
-        const doneKey = did || (r.meta?.via === 'subagent' ? childSession : '');
-        const prev = doneMap.get(doneKey);
-        if (doneKey && (!prev || ms < prev.ms)) doneMap.set(doneKey, { ms, childSession });
+        if (did) {
+          const prev = doneByDispatchId.get(did);
+          if (!prev || ms < prev.ms) doneByDispatchId.set(did, { ms, childSession });
+        } else if (r.meta?.via === 'subagent' && childSession) {
+          const dones = doneBySubagent.get(childSession) ?? [];
+          dones.push({ ms, childSession });
+          doneBySubagent.set(childSession, dones);
+        }
       }
       if (r.action !== 'dispatch') {
         const sign = r.detail ? `${r.action}: ${r.detail}` : r.action;
@@ -53,13 +57,15 @@ export function readLiveWorkers({ bank = BANK, win = 'today', now = Date.now(), 
       }
     }
 
+    for (const dones of doneBySubagent.values()) dones.sort((a, b) => a.ms - b.ms);
+
     for (const r of rows) {
       if (r.action !== 'dispatch') continue;
       const startMs = Date.parse(r.t);
       if (!Number.isFinite(startMs)) continue;
       const did = typeof r.meta?.dispatch_id === 'string' ? r.meta.dispatch_id : '';
       const rowChild = typeof r.meta?.child_session === 'string' ? r.meta.child_session : '';
-      const done = did ? doneByDispatchId.get(did) : rowChild && r.meta?.via === 'subagent' ? doneBySubagent.get(rowChild) : undefined;
+      const done = did ? doneByDispatchId.get(did) : rowChild && r.meta?.via === 'subagent' ? doneBySubagent.get(rowChild)?.find((d) => d.ms >= startMs) : undefined;
       const finished = done !== undefined && done.ms >= startMs;
       const cli = String(r.meta?.target_cli || r.cli || '?');
       const lastSign = (did && lastSignByDispatch.get(did)) || (r.item && lastSignByItem.get(r.item)) || r.detail || 'dispatch';

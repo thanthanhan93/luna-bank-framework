@@ -194,6 +194,8 @@ test('shapeLiveWorkers draws one bar per subagent child id, and names why a runn
       { ...base, t: '2026-12-08T13:40:00.000Z', role: 'reviewer', via: 'subagent', session: 'sid-parent', dispatchId: '', childSession: 'sub-two' },
       { ...base, t: '2026-12-08T13:45:00.000Z', role: 'researcher', via: 'subagent', session: 'sid-parent', dispatchId: '', childSession: 'sub-gone' },
       { ...base, t: '2026-12-08T13:50:00.000Z', role: 'implementer', via: 'orca', session: 'sid-lead', dispatchId: 'd-orca', childSession: '' },
+      { ...base, t: '2026-12-08T13:10:00.000Z', role: 'researcher', via: 'subagent', session: 'sid-parent', dispatchId: '', childSession: 'sub-resumed', doneAt: '2026-12-08T13:12:00.000Z' },
+      { ...base, t: '2026-12-08T13:55:00.000Z', role: 'researcher', via: 'subagent', session: 'sid-parent', dispatchId: '', childSession: 'sub-resumed' },
     ],
     contextFill: [
       { session: 'sub-one', cli: /** @type {const} */ ('claude'), tokens: 31000, compactions: 0 },
@@ -202,11 +204,12 @@ test('shapeLiveWorkers draws one bar per subagent child id, and names why a runn
   };
   const out = shapeLiveWorkers({ files, apiData, win: 'today', pjv: '', now });
   const units = out.ganttLanes[0].units;
-  assert.deepEqual(units.map((s) => s.id).sort(), ['d-orca', 'sub-gone', 'sub-one', 'sub-two']);
+  assert.deepEqual(units.map((s) => s.id).sort(), ['d-orca', 'sub-gone', 'sub-one', 'sub-resumed', 'sub-two']);
   /** @param {string} id */
   const by = (id) => units.find((s) => s.id === id);
   assert.deepEqual(by('sub-one')?.fill, { tokens: 31000, compactions: 0 });
   assert.deepEqual(by('sub-two')?.fill, { tokens: 52000, compactions: 1 });
+  assert.equal(by('sub-resumed')?.state, 'live', 'a subagent resumed after its first finish draws as running');
   assert.equal(by('sub-one')?.noFill, '');
   assert.match(by('sub-gone')?.noFill || '', /transcript/);
   assert.match(by('d-orca')?.noFill || '', /Orca exposes no session id while the worker runs/);

@@ -239,7 +239,9 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
       }
     }
 
-    if (!sessionMap.has(id)) {
+    const priorState = sessionMap.get(id)?.state;
+    const resumed = !finished && running && (priorState === 'done' || priorState === 'ended') && d.via === 'subagent';
+    if (!sessionMap.has(id) || resumed) {
       const state = finished ? 'done' : FAILED_ORCA_STATES.has(orcaState) ? 'failed' : running ? 'live' : 'ended';
       const endMs = finished ? doneMs : running ? now : Math.min(now, startMs + 60_000);
       sessionMap.set(id, {
