@@ -320,6 +320,25 @@ test('swimlane: done cell is a chip that expands and collapses; the header click
   assert.deepEqual(cardPaths().filter((/** @type {string} */ p) => p.includes('shut')).length, 2, 'an opened closed group shows its done cards inside the window');
 });
 
+test('a re-render keeps the scroll position of the swimlane grid and of each column list', () => {
+  resetDom();
+  ui.S = { bank: '/tmp/bank', trash: [], kinds: [], files: swimFiles() };
+  const r = byId.get('r');
+  kanbanView();
+  Object.assign(r.querySelector('.lanes'), { scrollTop: 1500, scrollLeft: 40 });
+  kanbanView();
+  assert.equal(r.querySelector('.lanes').scrollTop, 1500);
+  assert.equal(r.querySelector('.lanes').scrollLeft, 40);
+
+  kb.kanbanState.view = 'columns';
+  kanbanView();
+  r.querySelector('.kanban-board').scrollLeft = 90;
+  r.querySelectorAll('.kanban-list')[2].scrollTop = 300;
+  kanbanView();
+  assert.equal(r.querySelector('.kanban-board').scrollLeft, 90);
+  assert.equal(r.querySelectorAll('.kanban-list')[2].scrollTop, 300);
+});
+
 test('swimlane: collapse all and expand all set every lane, closed ones included', () => {
   resetDom();
   ui.S = { bank: '/tmp/bank', trash: [], kinds: [], files: swimFiles() };
