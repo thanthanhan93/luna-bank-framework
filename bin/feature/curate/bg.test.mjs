@@ -143,6 +143,7 @@ test('burst: two parallel curateBg calls spawn once, the loser returns before th
       return c;
     }));
     const slowPing = async () => { await new Promise(r => setTimeout(r, 30)); return true; };
+    /** @type {number[]} */
     const finished = [];
     const run = async () => { await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: okGate(slowPing), spawnImpl }); finished.push(Date.now()); release(); };
     const t0 = Date.now();
