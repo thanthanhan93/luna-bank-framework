@@ -523,7 +523,7 @@ test('bank setup waits past BANK_LOCK_WAIT_MS using setup lock wait timeout and 
   }
 });
 
-const dirFiles = (/** @type {string} */ d, rel = '') => readdirSync(join(d, rel), { withFileTypes: true }).flatMap(e => e.isDirectory() ? dirFiles(d, join(rel, e.name)) : [join(rel, e.name)]).sort();
+const dirFiles = /** @returns {string[]} */ (/** @type {string} */ d, rel = '') => readdirSync(join(d, rel), { withFileTypes: true }).flatMap(e => e.isDirectory() ? dirFiles(d, join(rel, e.name)) : [join(rel, e.name)]).sort();
 
 test('setup deploys every repo guard folder to the bank file for file, drops extra files, leaves bank-only guards, is idempotent', () => {
   const home = tmp(); seedPinnedPstack(home);
