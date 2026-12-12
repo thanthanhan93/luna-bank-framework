@@ -26,6 +26,7 @@ import { classifyRole } from './audit-shaping.mjs';
  *   sizes: CheckSize[],
  *   shared: SharedSizes,
  *   scope: string,
+ *   limit: number,
  * }} CheckData
  * @typedef {{
  *   switchable: Array<keyof SwitchParts>,
@@ -54,8 +55,6 @@ import { classifyRole } from './audit-shaping.mjs';
  * @returns {string}
  */
 export const fmt = (n) => n.toLocaleString('en-US');
-
-export const CTX_LIMIT = 45000;
 
 /** @type {Record<keyof SwitchParts, string>} */
 export const CTX_SUB = {

@@ -1,5 +1,5 @@
 // Pure shaper for Live Bank screen: bank sync, leftover cleanup items, session-start context, and log stubs by CLI. Used by: bin/feature/ui/views/live-bank.mjs.
-import { CTX_LIMIT, scopeRow } from './dashboard.mjs';
+import { scopeRow } from './dashboard.mjs';
 import { CLIS } from './charts.mjs';
 
 /** @typedef {import('./dashboard.mjs').CheckData} CheckData */
@@ -105,7 +105,8 @@ export function shapeLiveBank({
   const ctx = pickContextSize(checkData, pjv);
   const ctxChars = ctx ? ctx.session : null;
   const ctxScope = ctx ? ctx.scope : '';
-  const ctxOver = ctxChars != null && ctxChars > CTX_LIMIT;
+  const ctxLimit = checkData?.limit ?? 0;
+  const ctxOver = ctxChars != null && ctxChars > ctxLimit;
 
   const stubsByCli = apiData?.stubs?.byCli || {};
   const endedByCli = apiData?.stubs?.endedByCli || {};
@@ -145,7 +146,7 @@ export function shapeLiveBank({
     sync: { ahead, hasUpstream: sync.hasUpstream, dirty, commits, pushed, dirtyFiles },
     leftovers,
     leftoverSub,
-    ctx: { chars: ctxChars, scope: ctxScope, over: ctxOver, limit: CTX_LIMIT },
+    ctx: { chars: ctxChars, scope: ctxScope, over: ctxOver, limit: ctxLimit },
     stubs: { cliRows, stubsTotal, logsTotal, unknown: unknownStubs, unknownEnded, unknownCovered, unknownPct, endedTotal, coveredTotal, openTotal, pct },
     say,
   };
