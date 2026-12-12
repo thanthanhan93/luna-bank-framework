@@ -10,7 +10,7 @@ const DIRECT_WORKER_ROLE_RE = /prompts\/agents\/implementer\.md/i;
 const LEAD_CMD_RE = /prompts\/commands\/lead\/SKILL\.md/i;
 const LEAD_SLASH_RE = /^[ \t]*\/lead[ \t]+[a-z0-9][a-z0-9_-]*/im;
 const ENV_ASSIGN_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
-const SHELL_CLAUSE_PREFIXES = new Set(['do', 'then', 'else']);
+const SHELL_CLAUSE_PREFIXES = new Set(['do', 'then', 'else', 'elif', 'if', 'while', 'until', '{']);
 
 function extractHeredocs(cmd) {
   const lines = String(cmd ?? '').split(/\r?\n/);
@@ -114,6 +114,8 @@ function tokenizeSegments(text) {
       continue;
     }
     if (ch === '&' && text[i + 1] === '&') { i++; startNext('&&'); continue; }
+    if (ch === '(' && cur === '') continue;
+    if (ch === ')') { pushToken(); continue; }
     if (/\s/.test(ch)) { pushToken(); continue; }
     cur += ch;
   }

@@ -11,7 +11,6 @@ Shared terms (Bank, Project, Scope, the five layers, Log, Stub, Backlog item, It
 - **Context block**: the text one `bank context <sub>` call prints for the CLI to inject; subs `glossary`, `protocol`, `rules`, `index`, `skills`.
 - **Context switch**: the bank-wide list of context blocks turned off, one list for the main session and one for subagents; a missing list means all on.
 - **Sync cache**: the per-item record of the last `gh` read for an item link (PR number, state, base, time, whether `gh` answered); rebuildable.
-- **Sync-fail marker**: one line under `.cache/` naming why the last `bank sync` left changes local; present only while that holds.
 - **Landing PR**: per `prompts/protocol/glossary.md` "Item status" (drift paragraph).
 
 ## Owners
@@ -151,7 +150,7 @@ Not checked: two sessions in one worktree claiming the same item.
 | one item | throws | stderr names the id; exit 0 | other items go on | test: bin/feature/backlog-sync.test.mjs "sync: a failing item is reported on stderr with its id; exit stays 0" |
 | cache | write fails | stderr line, exit 0 | old cache read next time | test: bin/feature/backlog-sync.test.mjs "sync: cache write failure logs to stderr, exits 0, and preserves old cache for next read" |
 | project | none | one stderr line, exit 0 | none | test: bin/feature/backlog.test.mjs "backlog sync: no resolvable project exits 0 with one stderr line" |
-| `--bg` | normal | returns before `gh` finishes; child output discarded | user sees moves in the next `list` | test: bin/feature/backlog.test.mjs "backlog sync --bg returns before a slow gh finishes" |
+| `--bg` | normal | returns before `gh` finishes; child output discarded | user sees moves in the next `list` | test: bin/feature/work/backlog.test.mjs "backlog sync --bg returns before a slow gh finishes" |
 
 ### 5. Session log and close
 
@@ -187,7 +186,7 @@ A stub holds, in order: header and pointers (`session:`, `transcript:`, `cwd:`, 
 | sweep | live session or already-closed record | left alone | - | test: bin/feature/log-sweep.test.mjs "sweep: live session and already-closed record are left alone" |
 | sweep | writer throws or writes nothing | session recorded by transcript time | not replayed until the transcript changes | test: bin/feature/log-sweep.test.mjs "sweep: a session that yields no record (writer false or throws) is ledgered by mtime and not re-read until the transcript moves" |
 | sweep | lock held, or no bank | exit 0, nothing written | next start retries | test: bin/feature/log-sweep.test.mjs "log-sweep CLI: held lock exits 0 without writing; no bank exits 0" |
-| `--bg` | normal | returns at once, empty stdout | - | test: bin/feature/log-sweep.test.mjs "log-sweep CLI: --bg returns at once with empty stdout and the stub appears" |
+| `--bg` | normal | returns at once, empty stdout | - | test: bin/feature/session/log-sweep.test.mjs "log-sweep CLI: --bg returns at once with empty stdout and the stub appears" |
 
 ### 7. Recent
 
@@ -231,19 +230,18 @@ Other projects' rules are found with `rg` per `prompts/protocol/protocol.md` § 
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| bank | normal | stages every changed file, commits with the `--msg` text or `bank: <project> <date>`, fetch, rebase with autostash when behind, push; prints `bank sync: pulled <n>, pushed <m>` or up to date | - | test: bin/feature/sync.test.mjs "bank sync: diverged" |
-| a changed file | matches a `SECRET_PATTERNS` pattern; assignment values that are calls or member chains do not match, and `.html` under `work/<p>/docs/` or `docs/` is not scanned | stderr `held back <file> (possible secret <name>)`; not staged; others committed | stays local | test: bin/feature/sync-commit.test.mjs "bank sync: secret file anywhere stays unstaged and named; non-ASCII path ok" + "bank sync: Archify html under work/<p>/docs/ is committed, same text in a note is held" |
-| `--msg` | no path or unreadable | stderr, exit 1 | nothing committed | test: bin/feature/sync-commit.test.mjs "bank sync: unreadable or missing --msg file exits 1, no commit" |
-| bank | not a repo, or detached HEAD | stderr, exit 1 | none | test: bin/feature/sync-commit.test.mjs "bank sync: not a git repo or detached HEAD" |
-| bank | merge in progress or unmerged paths | stderr, exit 0, nothing staged | resolved by hand; marker written | test: bin/feature/sync-commit.test.mjs "bank sync: merge in progress exits 0 and skips" |
-| commit | fails (e.g. index lock) | stderr, exit 0 | changes stay; next sync retries | test: bin/feature/sync-commit.test.mjs "bank sync: index.lock exits 0 with a stderr line" |
-| remote | none | `no remote, push skipped`, exit 0 | local commit only | test: bin/feature/sync.test.mjs "bank sync: no remote still snapshots" |
-| fetch | empty remote | first push of the branch | - | test: bin/feature/sync.test.mjs "bank sync: first sync into an empty bare remote pushes the branch" |
-| fetch, push | fails | stderr, exit 0 | commit local; marker names the reason; next sync retries | test: bin/feature/sync-commit.test.mjs "bank sync: unreachable remote exits 0 with one stderr line, local commit kept" |
-| rebase | conflict or untracked files in the way | rebase aborted, stderr names files, exit 0 | local edits restored; resolved by hand | test: bin/feature/sync.test.mjs "bank sync: rebase conflict on a dirty tree restores local edits" |
-| autostash | apply conflict | stderr names files and stash, exit 0, no push | changes kept in the stash | test: bin/feature/sync.test.mjs "bank sync: autostash conflict" |
-| any failure or hold-back | normal end | sync-fail marker written; `works` prints it (step 1) | removed by the next clean sync | test: bin/feature/sync.test.mjs "bank sync: a failed or held sync leaves a marker that context works prints until a sync succeeds" |
-| `--bg` | normal | detached child, returns at once | child failures reach the user only through the marker | test: bin/feature/sync-commit.test.mjs "bank sync --bg: returns fast, detached child commits" |
+| bank | normal | stages every changed file, commits with the `--msg` text or `bank: <project> <date>`, fetch, rebase with autostash when behind, push; prints `bank sync: pulled <n>, pushed <m>` or up to date | - | test: bin/feature/bank/sync.test.mjs "bank sync: diverged" |
+| a changed file | matches a `SECRET_PATTERNS` pattern; assignment values that are calls or member chains do not match, and `.html` under `work/<p>/docs/` or `docs/` is not scanned | stderr `held back <file> (possible secret <name>)`; not staged; others committed | stays local | test: bin/feature/bank/sync-commit.test.mjs "bank sync: secret file anywhere stays unstaged and named; non-ASCII path ok" + "bank sync: Archify html under work/<p>/docs/ is committed, same text in a note is held" |
+| `--msg` | no path or unreadable | stderr, exit 1 | nothing committed | test: bin/feature/bank/sync-commit.test.mjs "bank sync: unreadable or missing --msg file exits 1, no commit" |
+| bank | not a repo, or detached HEAD | stderr, exit 1 | none | test: bin/feature/bank/sync-commit.test.mjs "bank sync: not a git repo or detached HEAD" |
+| bank | merge in progress or unmerged paths | stderr, exit 0, nothing staged | resolved by hand | test: bin/feature/bank/sync-commit.test.mjs "bank sync: merge in progress exits 0 and skips" |
+| commit | fails (e.g. index lock) | stderr, exit 0 | changes stay; next sync retries | test: bin/feature/bank/sync-commit.test.mjs "bank sync: index.lock exits 0 with a stderr line" |
+| remote | none | `no remote, push skipped`, exit 0 | local commit only | test: bin/feature/bank/sync.test.mjs "bank sync: no remote still snapshots" |
+| fetch | empty remote | first push of the branch | - | test: bin/feature/bank/sync.test.mjs "bank sync: first sync into an empty bare remote pushes the branch" |
+| fetch, push | fails | stderr, exit 0 | commit local; the stderr line names the reason; next sync retries | test: bin/feature/bank/sync-commit.test.mjs "bank sync: unreachable remote exits 0 with one stderr line, local commit kept" |
+| rebase | conflict or untracked files in the way | rebase aborted, stderr names files, exit 0 | local edits restored; resolved by hand | test: bin/feature/bank/sync.test.mjs "bank sync: rebase conflict on a dirty tree restores local edits" |
+| autostash | apply conflict | stderr names files and stash, exit 0, no push | changes kept in the stash | test: bin/feature/bank/sync.test.mjs "bank sync: autostash conflict" |
+| `--bg` | normal | detached child with output discarded, returns at once | a background failure is not reported; the next foreground `bank sync` prints it | test: bin/feature/bank/sync-commit.test.mjs "bank sync --bg: returns fast, detached child commits" |
 
 ### 10. Check
 
@@ -295,7 +293,7 @@ Not checked: other projects' files when run inside a repo.
 | delete, read | traversal, symlink, not a bank file | 404 | file unchanged | test: bin/feature/serve.test.mjs "serve: list+refs, read, delete to trash, restore; refuses traversal, symlinks, foreign Host, headerless mutations" |
 | restore | bad id or path / not in trash / target exists / symlinked dir | 400 / 404 / 409 / 400 | trash copy stays | test: bin/feature/serve.test.mjs "serve: restore failure cases (400 bad id/path, 404 not in trash, 409 target exists, 400 symlinked dir) keep trash copy" |
 | commit | normal | local snapshot commit, never pushed; secret files held back | - | test: bin/feature/serve.test.mjs "serve: POST /api/commit creates snapshot commit and clears dirty count" |
-| commit | not a repo, detached HEAD, merge in progress, commit fails | 500 or 409 with the sync message | nothing committed | test: bin/feature/sync-commit.test.mjs "snapshotBank: not a git repo returns code 1 and stop true" |
+| commit | not a repo, detached HEAD, merge in progress, commit fails | 500 or 409 with the sync message | nothing committed | test: bin/feature/bank/sync-commit.test.mjs "snapshotBank: not a git repo returns code 1 and stop true" |
 | state | unpushed commits | `ahead` count; null without upstream | - | test: bin/feature/serve.test.mjs "serve: /api/state ahead counts unpushed commits, null without upstream" |
 | `GET /api/refs` | normal | JSON `{ v, refs }` mapping each listed bank file path to paths citing it (separate O(n²) scan); consumed by referenced-by badges loaded after first render | - | test: bin/feature/serve.test.mjs "serve: list+refs, read, delete to trash, restore; refuses traversal, symlinks, foreign Host, headerless mutations" |
 | `GET /api/guards` | normal | JSON row per guard with signal counts, `effect`, `fm`, declared `event` list and `body`; consumed by Guards view | unreadable signals leave zero counts, not a 500 | test: bin/feature/serve.test.mjs "serve: GET /api/guards lists guards with counts, fm and body; read-only" |
@@ -322,7 +320,7 @@ Not checked: other projects' files when run inside a repo.
 | Bank code writes no file into a project repo except the git-excluded project skill links of `skills-sync` | test: bin/feature/skills-sync.test.mjs "git status --porcelain is empty after sync" |
 | `context`, `log-stub`, `log-close`, `log-sweep`, `skills-sync` and `backlog sync` exit 0 on every runtime failure; a hook never blocks a session on bank state | test: bin/feature/log-stub.test.mjs "log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stub kept when a log appears, signals, never fails" |
 | Only `bank sync` and the `bank ui` snapshot commit in the bank; a session never runs git there | prompt: prompts/protocol/protocol.md § Bank |
-| A file matching a `SECRET_PATTERNS` pattern is never committed by sync or the UI snapshot, except `.html` under `work/<p>/docs/` or `docs/` (`scanExempt`) | test: bin/feature/sync-commit.test.mjs "snapshotBank: holds back file matching SECRET_PATTERNS pattern" + "bank sync: Archify html under work/<p>/docs/ is committed, same text in a note is held" |
+| A file matching a `SECRET_PATTERNS` pattern is never committed by sync or the UI snapshot, except `.html` under `work/<p>/docs/` or `docs/` (`scanExempt`) | test: bin/feature/bank/sync-commit.test.mjs "snapshotBank: holds back file matching SECRET_PATTERNS pattern" + "bank sync: Archify html under work/<p>/docs/ is committed, same text in a note is held" |
 | A note with `invalid_at` is in neither INDEX nor search | test: bin/feature/search-index.test.mjs "invalid_at notes are not searchable, also when invalidated after indexing" |
 | Two claims of one id never both succeed | test: bin/feature/backlog.test.mjs "backlog: concurrent claimants, context output, sort, tags, cap, unavailable" |
 | A stub is replaced only whole (temp file and rename) | test: bin/feature/log-stub.test.mjs "log-stub: stub is replaced atomically by temp file and rename (new inode, no leftover tmp)" |
