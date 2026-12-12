@@ -5,7 +5,6 @@ export const TEST_KIND_LABELS = /** @type {Record<string, string>} */ ({ process
 
 const PROCESS_RE = /\b(?:spawn|spawnSync|fork|createHarness|withReal|withMode|withSharedMode|spawnReal)\s*\(|\bdetached\b|process\.execPath/;
 const BG_FLAG_RE = /^(['"`])--bg\1$/;
-const BG_FLAG_RE = /^(['"`])--bg\1$/;
 const FOLDER_RE = /\b(?:mkdtemp|mkdtempSync|mkbank|mkrepo|mkput|prepBank|copyTree|tmp)\s*\(/;
 
 const LITERAL_OR_COMMENT_RE = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/g;
