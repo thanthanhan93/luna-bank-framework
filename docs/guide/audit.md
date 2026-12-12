@@ -35,7 +35,7 @@
     ---
 
     Hiển thị measure của các ngày, tuần, tháng đã kết thúc trong `bank ui`, mỗi chủ đề một màn hình.
-    Audit bổ sung câu hỏi, ngưỡng, đối chiếu độc lập và quyết định xử lý finding (kèm **Judge** cho mẫu cần gán nhãn).
+    Audit bổ sung câu hỏi, ngưỡng, đối chiếu độc lập và quyết định xử lý finding.
 
 </div>
 
@@ -44,7 +44,7 @@ flowchart LR
     S["Dữ liệu phiên, bank,<br/>Curate, PR"]:::source --> SN["Snapshot<br/>Ghi audit/history.jsonl"]:::collect
     SN --> RP["Report<br/>Tính 54 measure khi đọc"]:::compute
     RP --> DB["Dashboard<br/>Trang HTML 4 tab + thuật ngữ"]:::compute
-    RP --> AU["Audit & Judge<br/>Đối chiếu ngưỡng bạn duyệt"]:::decision
+    RP --> AU["Audit<br/>Đối chiếu ngưỡng bạn duyệt"]:::decision
 ```
 
 ## Khi nào snapshot chạy và thu thập gì?
@@ -251,18 +251,14 @@ Một lượt audit hoàn chỉnh đi theo vòng khép kín từ duyệt tiêu c
 
 ```mermaid
 flowchart TD
-    C["1. Duyệt charter<br/>(nhận định, ngưỡng, nguồn đối chiếu,<br/>baseline, loại trừ)"]:::decision --> M["2. Tính measure<br/>(+ chạy Judge nếu cần)"]:::compute
-    M --> J{"Cần Judge<br/>gán nhãn?"}:::compute
-    J -->|"Không"| P["3. Trình bày kết luận,<br/>bằng chứng & tác động"]:::compute
-    J -->|"Có"| SC["Bạn gán nhãn mù 5 item đầu<br/>mỗi khối 20 item"]:::decision
-    SC -->|"Không khớp"| STOP["Dừng dùng số của Judge<br/>đến khi kiểm tra lại"]:::warn
-    SC -->|"Khớp"| P
+    C["1. Duyệt charter<br/>(nhận định, ngưỡng, nguồn đối chiếu,<br/>baseline, loại trừ)"]:::decision --> M["2. Tính measure"]:::compute
+    M --> P["3. Trình bày kết luận,<br/>bằng chứng & tác động"]:::compute
     P --> DEC{"4. Bạn quyết định<br/>từng finding"}:::decision
     DEC -->|"Chấp nhận / Để sau"| BL["Ghi quyết định +<br/>tạo backlog item"]:::collect
     DEC -->|"Bác bỏ"| REJ["Ghi nhận bác bỏ<br/>cùng ngày"]:::source
 ```
 
-### Quy trình audit và kiểm tra Judge theo từng bước
+### Quy trình audit theo từng bước
 
 === "1. Duyệt charter trước khi đọc số"
 
@@ -274,35 +270,15 @@ flowchart TD
     4. Baseline, tức kết quả làm mốc để so sánh về sau.
     5. Các phần loại trừ.
 
-=== "2. Chạy Judge (nếu cần gán nhãn)"
-
-    **Judge** là một model gán nhãn cho mẫu dữ liệu theo câu hỏi cố định, ghi lại nhãn và bằng chứng cho từng item cùng prompt, model và mẫu đã dùng.
-    Một số measure của curate và bank-memory đã được owner đặt ngoài phạm vi.
-
-    Không có lệnh nào chạy Judge: `bank audit judge` đã bị gỡ.
-
-=== "3. Kiểm tra chéo mẫu Judge"
-
-    Bạn kiểm tra một phần mẫu của judge theo 3 bước:
-
-    1. Với mỗi khối 20 item, bạn gán nhãn item 1 đến 5 theo thứ tự đó khi chưa thấy nhãn của judge.
-    2. Một script so hai bộ nhãn.
-    3. Nếu hai bộ không khớp, không dùng số do judge tạo cho đến khi kiểm tra lại.
-
-=== "4. Trình bày finding và quyết định"
+=== "2. Trình bày finding và quyết định"
 
     Người thực hiện tính measure, trình bày kết luận cùng bằng chứng và ghi nhận tác động của từng finding.
     Bạn quyết định chấp nhận, bác bỏ hoặc để sau; finding được chấp nhận hoặc để sau được tạo backlog item tương ứng.
 
-!!! danger "Quy tắc giữ tính khách quan của Judge"
-    - Dùng một model cố định không thuộc họ Claude; nếu model lỗi, run thất bại cho cả tuần thay vì tự chuyển sang model khác.
-    - Item từng được chính model judge xử lý bị loại khỏi mẫu.
-    - Đổi prompt hoặc đổi model bắt buộc phải bắt đầu baseline mới, không so trực tiếp với baseline cũ.
-
 ## Nguồn
 
 - `docs/spec/audit/README.md` định nghĩa luồng snapshot, report, audit và dashboard.
-- `docs/spec/audit/instruments.md` định nghĩa measure, nguồn dữ liệu, giới hạn và judge.
+- `docs/spec/audit/instruments.md` định nghĩa measure, nguồn dữ liệu và giới hạn.
 - [Curate](curate.md) giải thích quá trình tạo và duyệt nháp được các measure Curate theo dõi.
 
 ## Thuật ngữ
@@ -321,6 +297,3 @@ Report
 
 Audit
 :   Quá trình kiểm tra một nhận định bằng measure, bằng chứng và ngưỡng đã được bạn duyệt trước khi đọc số.
-
-Judge
-:   Model cố định ngoài họ Claude dùng để gán nhãn kèm bằng chứng cho mẫu dữ liệu theo câu hỏi cố định, có đối chiếu mù với người dùng.

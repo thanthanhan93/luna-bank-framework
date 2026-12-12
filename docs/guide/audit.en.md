@@ -35,7 +35,7 @@
     ---
 
     Shows the measures of ended days, weeks and months in `bank ui`, one screen per topic.
-    Audit adds the claim, threshold, independent cross-check, and finding decisions (plus a **Judge** for labeled samples).
+    Audit adds the claim, threshold, independent cross-check, and finding decisions.
 
 </div>
 
@@ -44,7 +44,7 @@ flowchart LR
     S["Session, bank,<br/>Curate & PR data"]:::source --> SN["Snapshot<br/>Write audit/history.jsonl"]:::collect
     SN --> RP["Report<br/>Compute 54 measures on read"]:::compute
     RP --> DB["Dashboard<br/>HTML page: 4 tabs + glossary"]:::compute
-    RP --> AU["Audit & Judge<br/>Compare against approved threshold"]:::decision
+    RP --> AU["Audit<br/>Compare against approved threshold"]:::decision
 ```
 
 ## When does a snapshot run and what does it collect?
@@ -251,18 +251,14 @@ A complete audit follows a closed loop from approving criteria to deciding each 
 
 ```mermaid
 flowchart TD
-    C["1. Approve charter<br/>(claim, threshold, cross-check,<br/>baseline, exclusions)"]:::decision --> M["2. Compute measure<br/>(+ run Judge if needed)"]:::compute
-    M --> J{"Needs Judge<br/>labels?"}:::compute
-    J -->|"No"| P["3. Present conclusion,<br/>evidence & impact"]:::compute
-    J -->|"Yes"| SC["Blind-label first 5 items<br/>per 20-item block"]:::decision
-    SC -->|"Mismatch"| STOP["Do not use Judge numbers<br/>until rechecked"]:::warn
-    SC -->|"Match"| P
+    C["1. Approve charter<br/>(claim, threshold, cross-check,<br/>baseline, exclusions)"]:::decision --> M["2. Compute measure"]:::compute
+    M --> P["3. Present conclusion,<br/>evidence & impact"]:::compute
     P --> DEC{"4. Decide each<br/>finding"}:::decision
     DEC -->|"Accept / Defer"| BL["Record decision +<br/>create backlog item"]:::collect
     DEC -->|"Reject"| REJ["Record rejection<br/>with date"]:::source
 ```
 
-### Audit and Judge workflow step by step
+### Audit workflow step by step
 
 === "1. Approve the charter before reading data"
 
@@ -274,35 +270,15 @@ flowchart TD
     4. A baseline, meaning the result kept as the reference for later comparison.
     5. The exclusions.
 
-=== "2. Run the Judge (when labeling is needed)"
-
-    A **Judge** is a model that labels data samples against a fixed question, recording a label and evidence per item along with the prompt, model, and sample used.
-    Some Curate and bank-memory measures have been placed out of scope by the owner.
-
-    No command runs the Judge: `bank audit judge` was removed.
-
-=== "3. Spot-check the Judge's sample"
-
-    You spot-check part of the Judge's sample in three steps:
-
-    1. For each block of 20 items, you label items 1 to 5 in that order, before seeing the Judge's labels.
-    2. A script compares the two label sets.
-    3. If the two sets do not match, numbers produced by the Judge are not used until rechecked.
-
-=== "4. Present findings and decide"
+=== "2. Present findings and decide"
 
     The person performing the audit computes the measure, presents the conclusion with evidence, and records the impact of each finding.
     You decide to accept, reject, or defer; an accepted or deferred finding gets a backlog item.
 
-!!! danger "Rules to keep the Judge objective"
-    - Use one fixed model not from the Claude family; if the model fails, the run fails for the whole week rather than switching models.
-    - Items the Judge model itself handled are excluded from the sample.
-    - Changing the prompt or model starts a new baseline, with no direct comparison to the old baseline.
-
 ## Sources
 
 - `docs/spec/audit/README.md` defines the snapshot, report, audit and dashboard flow.
-- `docs/spec/audit/instruments.md` defines measures, data sources, limits and the Judge.
+- `docs/spec/audit/instruments.md` defines measures, data sources and limits.
 - [Curate](curate.md) explains how the drafts tracked by the Curate measures are created and reviewed.
 
 ## Glossary
@@ -321,6 +297,3 @@ Report
 
 Audit
 :   Checking a claim with a measure, evidence, and a threshold approved by you before reading data.
-
-Judge
-:   A fixed non-Claude model that labels data samples with evidence against a fixed question, spot-checked blind by the user.
