@@ -384,3 +384,14 @@ test('post-checkout: unavailable graphify lets new worktree checkout succeed and
   assert.equal(f2.status, 1);
   assert.equal(f2.stdout, 'STALE\n');
 });
+
+test('git hook sources end at their final top-level exit and carry no graphify-installed block or merge driver', () => {
+  for (const h of ['post-checkout', 'post-commit', 'post-merge']) {
+    const lines = readFileSync(join(ROOT, 'hooks/git', h), 'utf8').trimEnd().split('\n');
+    const lastExit = lines.lastIndexOf('exit 0');
+    assert.equal(lastExit, lines.length - 1, `${h}: lines after top-level exit 0 at ${lastExit + 1}`);
+    assert.doesNotMatch(lines.join('\n'), /graphify-(checkout|merge)-hook|_PINNED|\/Users\//, h);
+  }
+  const attrs = existsSync(join(ROOT, '.gitattributes')) ? readFileSync(join(ROOT, '.gitattributes'), 'utf8') : '';
+  assert.doesNotMatch(attrs, /merge=graphify/);
+});
