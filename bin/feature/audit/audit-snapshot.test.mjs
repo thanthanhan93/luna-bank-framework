@@ -443,6 +443,31 @@ test('audit snapshot: BANK_BG=1 exits 0 without writing audit/history.jsonl; wit
   assert.equal(existsSync(join(b, HISTORY_REL)), true);
 });
 
+test('audit snapshot --due --bg: a worker-role bot home starts no snapshot; a dispatcher bot home does', async () => {
+  const { auditMain } = await import('./audit-snapshot.mjs');
+  const b = mkBank();
+  const home = tmp(), workerCwd = join(home, '.orca', 'bots', 'reviewer'), mainCwd = join(home, '.orca', 'bots', 'dispatcher');
+  mkdirSync(workerCwd, { recursive: true });
+  mkdirSync(mainCwd, { recursive: true });
+  let spawns = 0;
+  const stubSpawn = () => { spawns++; return { on() {}, unref() {} }; };
+  const prevHome = process.env.HOME, prevHandle = process.env.ORCA_TERMINAL_HANDLE, prevCwd = process.cwd();
+  process.env.HOME = home;
+  delete process.env.ORCA_TERMINAL_HANDLE;
+  try {
+    process.chdir(workerCwd);
+    assert.equal(await auditMain(['snapshot', '--due', '--bg'], { bank: b, spawnFn: /** @type {any} */ (stubSpawn) }), 0);
+    assert.equal(spawns, 0);
+    process.chdir(mainCwd);
+    assert.equal(await auditMain(['snapshot', '--due', '--bg'], { bank: b, spawnFn: /** @type {any} */ (stubSpawn) }), 0);
+    assert.equal(spawns, 1);
+  } finally {
+    process.chdir(prevCwd);
+    if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
+    if (prevHandle === undefined) delete process.env.ORCA_TERMINAL_HANDLE; else process.env.ORCA_TERMINAL_HANDLE = prevHandle;
+  }
+});
+
 test('audit snapshot --due --bg: audit.bg_snapshot defaults on (16h freshness); off starts no snapshot while foreground still runs', async () => {
   const { auditMain, snapshot } = await import('./audit-snapshot.mjs');
   const b = mkBank();
