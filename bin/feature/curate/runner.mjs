@@ -29,7 +29,6 @@ const list = (/** @type {unknown} */ v) => (Array.isArray(v) ? v : String(v ?? '
 // `--bare` offers only Bash, Edit and Read, no Write tool (claude 2.1.318, live probe 2026-11-08). Edit with an empty old_string creates a file, so Edit stands in for Write; `--allowedTools` under dontAsk confines it to the run dir.
 export const BARE_NOTE = 'Runner note: this run has no Write tool. To write a file, call Edit with old_string "" and the full content as new_string. Edit is allowed only under the run directory.';
 
-// JSON for `--agents`: the role's agent file as an inline definition (`--bare` does not load ~/.claude/agents) plus BARE_NOTE. Bash is always disallowed on top of the agent file's own list; the file is the only contract for Edit (it replaces Write, scoped to the run dir by `--allowedTools`). `file` overrides the agent file (test seam).
 /**
  * @param {CurateRole} role
  * @param {string} [file]
@@ -95,7 +94,7 @@ export function agyArgv({ role, runDir, bank = join(runDir, '..'), prompt }) {
   const realRun = realOrSelf(runDir);
   const settings = {
     permissions: {
-      // agy --sandbox treats these as allow rules, not a deny: a read outside every read_file entry still succeeded (live probe 2026-12-12, /etc/hosts with read_file on another dir).
+      // agy --sandbox treats these as allow rules, not a deny: a read outside every read_file entry still succeeded (source: live probe 2026-12-12, /etc/hosts with read_file on another dir).
       allow: [
         `write_file(${realRun})`,
         `edit_file(${realRun})`,
