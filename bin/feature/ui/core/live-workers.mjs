@@ -1,6 +1,6 @@
 // Pure shaper for Live Workers screen: per-item Gantt lanes, CLI liveness, silent exits, and idle workers. Used by: bin/feature/ui/views/live-workers.mjs.
 import { sc, rowName } from './files.mjs';
-import { buildIdleWorkers } from './live-tasks.mjs';
+import { buildIdleWorkers, TERMINAL_ORCA_STATES } from './live-tasks.mjs';
 
 /** @typedef {import('./files.mjs').UiFile} UiFile */
 /** @typedef {'today' | '7d' | '2w' | '1m'} WorkersWindow */
@@ -75,7 +75,6 @@ const IDLE_ALARM_MIN = 15;
 const ITEM_ID_RE = /^([a-z]+-\d+)-(.+)$/i;
 const KNOWN_CLIS = ['claude', 'opencode', 'agy'];
 export const FAILED_ORCA_STATES = new Set(['failed', 'stopped']);
-const TERMINAL_ORCA_STATES = new Set(['succeeded', 'failed', 'stopped', 'abandoned']);
 const NO_FILL_ORCA = 'Orca exposes no session id while the worker runs; the id reaches the ledger at worker_done';
 const NO_FILL_TRANSCRIPT = 'no transcript with a usage record found for this session yet';
 const NO_FILL_NO_ID = 'no session id recorded for this dispatch';
@@ -85,8 +84,9 @@ function classifyLeadState(lead) {
   const orcaState = String(lead.state || '');
   const liveness = String(lead.liveness || 'idle');
   if (FAILED_ORCA_STATES.has(orcaState)) return 'failed';
+  if (TERMINAL_ORCA_STATES.has(orcaState)) return 'ended';
   if (liveness === 'live') return 'live';
-  if (TERMINAL_ORCA_STATES.has(orcaState) || liveness === 'exited' || liveness === 'unverifiable' || liveness === 'dead') return 'ended';
+  if (liveness === 'exited' || liveness === 'unverifiable' || liveness === 'dead') return 'ended';
   return 'idle';
 }
 
@@ -172,10 +172,8 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
       const startMs = Date.parse(String(l.startedAt || ''));
       if (!Number.isFinite(startMs)) continue;
       const state = classifyLeadState(l);
-      const rows = Array.isArray(l.rows) ? l.rows : [];
-      const lastRowMs = rows.reduce((mx, r) => Math.max(mx, Date.parse(r?.t || '') || 0), 0);
       const completedMs = Date.parse(String(l.completedAt || ''));
-      const endMs = state === 'live' ? now : (Number.isFinite(completedMs) ? completedMs : lastRowMs || startMs);
+      const endMs = state === 'live' ? now : (Number.isFinite(completedMs) ? completedMs : startMs);
       sessionMap.set(id, {
         id,
         item: key,

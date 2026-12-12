@@ -111,6 +111,7 @@ export const sumParts = (list, sh, z) => list.reduce((n, p) => n + partChars(p, 
  *   startedMs: number,
  *   updatedMs: number,
  *   running: boolean,
+ *   parent?: string,
  * }} LiveCostRow
  */
 
@@ -148,7 +149,8 @@ export function aggregateLiveCost(data, win, unit) {
   let totalTokens = 0;
   let totalIn = 0;
   let totalCacheRead = 0;
-  let runningCount = 0;
+  /** @type {Set<string>} */
+  const runningSessions = new Set();
   let hasRunningUsd = false;
   let burnRateUsd = 0;
   let burnRateTok = 0;
@@ -174,7 +176,7 @@ export function aggregateLiveCost(data, win, unit) {
       hasUsd = true;
     }
     if (r.running) {
-      runningCount += 1;
+      runningSessions.add(r.parent || r.session);
       const activeHours = Math.max(1 / 60, r.startedMs > 0 ? (now - r.startedMs) / 3600000 : 0);
       if (r.usd != null) {
         burnRateUsd += r.usd / activeHours;
@@ -183,7 +185,7 @@ export function aggregateLiveCost(data, win, unit) {
       burnRateTok += tok / activeHours;
     }
     const cliEntry = byCli[r.cli] || (byCli[r.cli] = { usd: 0, tokens: 0, sessions: 0 });
-    cliEntry.sessions += 1;
+    if (!r.parent) cliEntry.sessions += 1;
     cliEntry.tokens += tok;
     cliEntry.usd += r.usd ?? 0;
 
@@ -212,6 +214,7 @@ export function aggregateLiveCost(data, win, unit) {
     }
   }
 
+  const runningCount = runningSessions.size;
   const burnRateUsdOut = runningCount > 0 && !hasRunningUsd ? null : burnRateUsd;
 
   /** @type {string[]} */
@@ -281,7 +284,7 @@ export function aggregateLiveCost(data, win, unit) {
     totalIn,
     totalCacheRead,
     runningCount,
-    sessionCount: rows.length,
+    sessionCount: rows.filter((r) => !r.parent).length,
     burnRate: unit === 'usd' ? burnRateUsdOut : burnRateTok,
     byCli,
     series: { labels, values, run },

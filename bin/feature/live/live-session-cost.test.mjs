@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { appendAction } from '../../entity/action-ledger.mjs';
 import { markWorkerSession } from '../../entity/role-map.mjs';
 import { today } from '../../infra/time.mjs';
 import { createLiveCostReader, windowSinceMs } from './live-session-cost.mjs';
@@ -241,6 +242,130 @@ test('createLiveCostReader: two reads in one process agree, and a deleted worktr
     rmSync(wt, { recursive: true, force: true });
     const afterDelete = await reader.read(opts);
     assert.equal(afterDelete.rows.find((r) => r.session === 's-memo')?.item, 'unassigned');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+/** @param {string} root @param {Array<[string, number]>} costs */
+function writeRouterDb(root, costs) {
+  const routerDb = join(root, 'router.sqlite');
+  const rdb = new DatabaseSync(routerDb);
+  rdb.exec('CREATE TABLE usageHistory (timestamp TEXT, provider TEXT, model TEXT, promptTokens INTEGER, completionTokens INTEGER, cost REAL, tokens TEXT)');
+  for (const [ts, cost] of costs) {
+    rdb.prepare('INSERT INTO usageHistory VALUES (?, ?, ?, ?, ?, ?, ?)').run(ts, 'anthropic', 'claude-sonnet-4-5', 100, 50, cost, '{}');
+  }
+  rdb.close();
+  return routerDb;
+}
+
+/** @param {string} sid @param {string} cwd @param {string} ts @param {string} id */
+const claudeCall = (sid, cwd, ts, id) => JSON.stringify({
+  type: 'assistant', sessionId: sid, cwd, timestamp: ts,
+  message: { id, model: 'claude-sonnet-4-5', usage: { input_tokens: 100, output_tokens: 50, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+});
+
+test('createLiveCostReader charges each Claude subagent file to the role it was dispatched as, and the parent row keeps only MAIN calls', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'live-cost-sub-'));
+  try {
+    const now = new Date().setHours(12, 0, 0, 0);
+    const tMain = new Date(now - 3 * 60_000).toISOString();
+    const tImpl = new Date(now - 2 * 60_000).toISOString();
+    const tRev = new Date(now - 1 * 60_000).toISOString();
+    const bank = join(root, 'bank');
+    mkdirSync(join(bank, 'work', 'my-proj'), { recursive: true });
+    const repo = join(root, 'my-proj');
+    mkdirSync(repo, { recursive: true });
+
+    appendAction(
+      { project: 'my-proj', action: 'dispatch', cli: 'claude', session: 'cl-parent', role: 'implementer', meta: { via: 'subagent', child_session: 'aimpl01' } },
+      { bank, cwd: repo, now: new Date(now - 4 * 60_000) },
+    );
+
+    const proj = join(root, 'claude-projects', 'proj-sub');
+    const subDir = join(proj, 'cl-parent', 'subagents');
+    mkdirSync(subDir, { recursive: true });
+    writeFileSync(join(proj, 'cl-parent.jsonl'), [
+      JSON.stringify({ type: 'user', sessionId: 'cl-parent', cwd: repo, timestamp: tMain, message: { content: 'hi' } }),
+      claudeCall('cl-parent', repo, tMain, 'pm1'),
+    ].join('\n') + '\n');
+    writeFileSync(join(subDir, 'agent-aimpl01.jsonl'), claudeCall('cl-parent', repo, tImpl, 'im1') + '\n');
+    writeFileSync(join(subDir, 'agent-aimpl01.meta.json'), JSON.stringify({ agentType: 'general-purpose' }));
+    writeFileSync(join(subDir, 'agent-arev02.jsonl'), claudeCall('cl-parent', repo, tRev, 'rv1') + '\n');
+    writeFileSync(join(subDir, 'agent-arev02.meta.json'), JSON.stringify({ agentType: 'reviewer' }));
+
+    const res = await createLiveCostReader().read({
+      bank,
+      win: 'today',
+      now,
+      claudeRoot: join(root, 'claude-projects'),
+      routerDb: writeRouterDb(root, [[tMain, 0.25], [tImpl, 0.4], [tRev, 0.1]]),
+      opencodeDb: join(root, 'no-opencode.db'),
+      agyDir: join(root, 'no-agy'),
+      runningWindowMs: 900000,
+    });
+
+    const bySession = new Map(res.rows.map((r) => [r.session, r]));
+    assert.equal(res.rows.length, 3);
+    const parent = bySession.get('cl-parent');
+    const impl = bySession.get('aimpl01');
+    const rev = bySession.get('arev02');
+    assert.ok(parent && impl && rev);
+    assert.equal(parent.role, 'user');
+    assert.equal(parent.usd, 0.25);
+    assert.equal(parent.tokens.total, 150);
+    assert.equal(parent.startedMs, Date.parse(tMain));
+    assert.equal(parent.updatedMs, Date.parse(tMain));
+    assert.equal(impl.role, 'implementer');
+    assert.equal(impl.usd, 0.4);
+    assert.equal(impl.tokens.total, 150);
+    assert.equal(impl.startedMs, Date.parse(tImpl));
+    assert.equal(impl.parent, 'cl-parent');
+    assert.equal(rev.role, 'reviewer');
+    assert.equal(rev.usd, 0.1);
+    assert.equal(rev.parent, 'cl-parent');
+    assert.ok(Math.abs(res.rows.reduce((s, r) => s + (r.usd ?? 0), 0) - 0.75) < 1e-9);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('createLiveCostReader costs an Orca worker session at its earliest ledger dispatch role, not the last role-map line', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'live-cost-orca-role-'));
+  try {
+    const now = new Date().setHours(12, 0, 0, 0);
+    const ts = new Date(now - 60_000).toISOString();
+    const bank = join(root, 'bank');
+    mkdirSync(join(bank, 'work', 'my-proj'), { recursive: true });
+    const repo = join(root, 'my-proj');
+    mkdirSync(repo, { recursive: true });
+
+    markWorkerSession('w-orca', bank, 'implementer');
+    markWorkerSession('w-orca', bank, 'reviewer');
+    const ledger = (/** @type {Record<string, any>} */ ev, /** @type {number} */ ago) => appendAction({ project: 'my-proj', ...ev }, { bank, cwd: repo, now: new Date(now - ago) });
+    ledger({ action: 'dispatch', cli: 'claude', session: 'disp-1', actor: 'term_abc', role: 'implementer', meta: { via: 'orca', child_session: null, dispatch_id: 'ctx_impl1' } }, 10 * 60_000);
+    ledger({ action: 'dispatch', cli: 'claude', session: 'disp-1', actor: 'term_def', role: '?', meta: { via: 'orca', child_session: null, dispatch_id: 'ctx_later' } }, 5 * 60_000);
+    ledger({ action: 'unit:done', cli: 'claude', session: 'w-orca', role: 'implementer', meta: { via: 'orca', child_session: 'w-orca', dispatch_id: 'ctx_impl1' } }, 2 * 60_000);
+    ledger({ action: 'unit:done', cli: 'claude', session: 'w-orca', role: '?', meta: { via: 'orca', child_session: 'w-orca', dispatch_id: 'ctx_later' } }, 30_000);
+
+    const proj = join(root, 'claude-projects', 'proj-orca');
+    mkdirSync(proj, { recursive: true });
+    writeFileSync(join(proj, 'w-orca.jsonl'), claudeCall('w-orca', repo, ts, 'w1') + '\n');
+
+    const res = await createLiveCostReader().read({
+      bank,
+      win: 'today',
+      now,
+      claudeRoot: join(root, 'claude-projects'),
+      routerDb: writeRouterDb(root, [[ts, 0.3]]),
+      opencodeDb: join(root, 'no-opencode.db'),
+      agyDir: join(root, 'no-agy'),
+      runningWindowMs: 900000,
+    });
+
+    assert.equal(res.rows.length, 1);
+    assert.equal(res.rows[0].session, 'w-orca');
+    assert.equal(res.rows[0].role, 'implementer');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

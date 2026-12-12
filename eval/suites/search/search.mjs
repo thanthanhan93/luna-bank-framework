@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Bank search eval: rg baseline vs fts / sem / hybrid on eval/suites/search/search-queries.jsonl. Usage: see eval/README.md
+// Bank search eval: rg baseline vs fts / sem / hybrid on the eval/suites/search/suite.mjs query files. Usage: see eval/README.md
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { BANK } from '../../../bin/infra/roots.mjs';
 import { parseArgs as kitParseArgs } from '../../kit/pool.mjs';
 import { createOldCheckout } from '../../../bin/infra/checkout.mjs';
+import { queryFilePaths } from './suite.mjs';
 
 const REPO = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '');
 
@@ -70,7 +71,7 @@ function rgBaseline(bank, k) {
 
 export const queryFiles = argv => {
   const fs = argv.flatMap((x, i) => x === '--queries' && argv[i + 1] ? [argv[i + 1]] : []);
-  return fs.length ? fs : [fileURLToPath(new URL('./search-queries.jsonl', import.meta.url))];
+  return fs.length ? fs : queryFilePaths;
 };
 
 const pct = x => (x * 100).toFixed(0).padStart(3);

@@ -16,9 +16,11 @@ export const owns = [
   'bin/entity/index.mjs',
   'bin/infra/db.mjs',
 ];
-export const cases = [
-  ...readQueries('search-queries.jsonl'),
-  ...readQueries('search-queries-entity.jsonl'),
-  ...readQueries('search-queries-holdout.jsonl'),
-  ...readQueries('search-queries-xlang.jsonl'),
+export const queryFileNames = [
+  'search-queries.jsonl',
+  'search-queries-entity.jsonl',
+  'search-queries-holdout.jsonl',
+  'search-queries-xlang.jsonl',
 ];
+export const queryFilePaths = queryFileNames.map((f) => join(dir, f));
+export const cases = queryFileNames.flatMap(readQueries);

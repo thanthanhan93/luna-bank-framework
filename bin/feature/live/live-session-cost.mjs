@@ -1,12 +1,13 @@
 // Live per-session token and USD cost reader across claude, opencode and agy. Used by: bin/feature/live/serve.mjs, bin/feature/live/live-session-cost.test.mjs.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, join } from 'node:path';
 import { cfg, DAY_MS } from '../../infra/config.mjs';
-import { isDir, underTmp } from '../../infra/fs.mjs';
+import { dirs, isDir, underTmp } from '../../infra/fs.mjs';
 import { branch, project, resolveDir } from '../../infra/git.mjs';
 import { opencodeDbPath } from '../../infra/opencode-db.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { hourBuckets } from '../../infra/time.mjs';
+import { readActions } from '../../entity/action-ledger.mjs';
 import { claimedBy, itemForName, worktreeBranch } from '../../entity/backlog.mjs';
 import {
   readDispatcherRole,
@@ -49,7 +50,22 @@ import { readCallsIncremental } from '../../source/claude-calls.mjs';
  *   startedMs: number,
  *   updatedMs: number,
  *   running: boolean,
+ *   parent?: string,
  * }} LiveSessionCostRow
+ */
+/**
+ * One Claude transcript file's in-window calls: the session's MAIN file, or one subagent
+ * file (`parent` = the session that spawned it).
+ * @typedef {{
+ *   session: string,
+ *   parent: string,
+ *   role: string,
+ *   cwd: string,
+ *   calls: ReturnType<typeof readCallsIncremental>,
+ *   metaModels: string[],
+ *   startedMs: number,
+ *   updatedMs: number,
+ * }} ClaudeCostUnit
  */
 
 const UNASSIGNED = 'unassigned';
@@ -201,12 +217,69 @@ function buildRoleMap(bank) {
 }
 
 /**
+ * Role each dispatched child session was first dispatched as, from the action ledger.
+ * A Claude subagent dispatch row names its child in `meta.child_session`; an Orca dispatch row
+ * does not, so the worker session is joined to it through its `unit:done`/`review` rows'
+ * `meta.dispatch_id`. Only registered roles count; the earliest dispatch wins.
+ *
+ * @param {string} bank
+ * @param {number} now
+ * @returns {Map<string, string>}
+ */
+function readDispatchRoles(bank, now) {
+  /** @type {Map<string, { ms: number, role: string }>} */
+  const byDispatchId = new Map();
+  /** @type {Map<string, { ms: number, role: string }>} */
+  const byChild = new Map();
+  /** @type {Array<[string, string]>} */
+  const links = [];
+  const keepEarliest = (/** @type {Map<string, { ms: number, role: string }>} */ map, /** @type {string} */ key, /** @type {{ ms: number, role: string }} */ hit) => {
+    const prev = map.get(key);
+    if (!prev || hit.ms < prev.ms) map.set(key, hit);
+  };
+  for (const proj of dirs(join(bank, 'work'))) {
+    for (const row of readActions({ project: proj, since: '62d', bank, now: new Date(now) })) {
+      const child = typeof row.meta?.child_session === 'string' ? row.meta.child_session : '';
+      const dispatchId = typeof row.meta?.dispatch_id === 'string' ? row.meta.dispatch_id : '';
+      if (row.action !== 'dispatch') {
+        if (child && dispatchId) links.push([child, dispatchId]);
+        continue;
+      }
+      if (!roleMode(row.role)) continue;
+      const hit = { ms: Date.parse(row.t), role: row.role };
+      if (child) keepEarliest(byChild, child, hit);
+      if (dispatchId) keepEarliest(byDispatchId, dispatchId, hit);
+    }
+  }
+  for (const [child, dispatchId] of links) {
+    const hit = byDispatchId.get(dispatchId);
+    if (hit) keepEarliest(byChild, child, hit);
+  }
+  return new Map([...byChild].map(([child, { role }]) => [child, role]));
+}
+
+/**
  * @param {string} sid
  * @param {Map<string, string>} roleMap
+ * @param {Map<string, string>} dispatchRoles
  * @returns {string}
  */
-function resolveRole(sid, roleMap) {
-  return roleMap.get(sid) || roleMap.get(`structworker_${sid}`) || 'user';
+function resolveRole(sid, roleMap, dispatchRoles) {
+  return dispatchRoles.get(sid) || roleMap.get(sid) || roleMap.get(`structworker_${sid}`) || 'user';
+}
+
+/**
+ * @param {string} agentId
+ * @param {{ agentType?: unknown } | null} meta
+ * @param {Map<string, string>} dispatchRoles
+ * @param {string} parentRole
+ * @returns {string}
+ */
+function subagentRole(agentId, meta, dispatchRoles, parentRole) {
+  const fromLedger = dispatchRoles.get(agentId);
+  if (fromLedger) return fromLedger;
+  const agentType = String(meta?.agentType ?? '').split(':').pop() ?? '';
+  return roleMode(agentType) ? agentType : parentRole;
 }
 
 /**
@@ -287,6 +360,7 @@ export function createLiveCostReader() {
     } = {}) {
       const sinceMs = windowSinceMs(win, now);
       const roleMap = buildRoleMap(bank);
+      const dispatchRoles = readDispatchRoles(bank, now);
       const skipTmp = tmpSkipper(bank);
       /** @type {Map<string, string>} */
       const itemCache = new Map();
@@ -296,44 +370,48 @@ export function createLiveCostReader() {
       const rows = [];
 
       const claudeSessions = recentTranscripts(sinceMs, claudeRoot);
+      /** @type {ClaudeCostUnit[]} */
       const claudeInputs = [];
       for (const s of claudeSessions) {
         if (skipTmp(s.cwd)) continue;
-        const files = agentFiles(s.transcript_path);
-        /** @type {ReturnType<typeof readCallsIncremental>} */
-        const allCalls = [];
-        /** @type {string[]} */
-        const metaModels = [];
-        for (const a of files) {
-          allCalls.push(...readCallsIncremental(a.file, claudeFileCache));
-          if (a.id !== 'MAIN') {
-            const meta = readMeta(a.file);
-            if (meta?.model) metaModels.push(meta.model);
-          }
+        const session = s.session_id || basename(s.transcript_path, '.jsonl');
+        const parentRole = resolveRole(session, roleMap, dispatchRoles);
+        for (const a of agentFiles(s.transcript_path)) {
+          const isMain = a.id === 'MAIN';
+          const meta = isMain ? null : readMeta(a.file);
+          const calls = readCallsIncremental(a.file, claudeFileCache).filter((c) => {
+            const t = Date.parse(c.ts);
+            return !Number.isFinite(t) || t >= sinceMs;
+          });
+          if (!isMain && !calls.length) continue;
+          const callTimes = calls.map((c) => Date.parse(c.ts)).filter(Number.isFinite).sort((x, y) => x - y);
+          const updatedMs = callTimes.length ? callTimes[callTimes.length - 1] : (s.lastRecordTs || s.mtimeMs);
+          if (updatedMs < sinceMs) continue;
+          claudeInputs.push({
+            session: isMain ? session : a.id,
+            parent: isMain ? '' : session,
+            role: isMain ? parentRole : subagentRole(a.id, meta, dispatchRoles, parentRole),
+            cwd: s.cwd,
+            calls,
+            metaModels: meta?.model ? [meta.model] : [],
+            startedMs: callTimes.length ? callTimes[0] : updatedMs,
+            updatedMs,
+          });
         }
-        const calls = allCalls.filter((c) => {
-          const t = Date.parse(c.ts);
-          return !Number.isFinite(t) || t >= sinceMs;
-        });
-        const callTimes = calls.map((c) => Date.parse(c.ts)).filter(Number.isFinite).sort((a, b) => a - b);
-        const updatedMs = callTimes.length ? callTimes[callTimes.length - 1] : (s.lastRecordTs || s.mtimeMs);
-        if (updatedMs < sinceMs) continue;
-        const startedMs = callTimes.length ? callTimes[0] : updatedMs;
-        claudeInputs.push({ s, allCalls: calls, metaModels, startedMs, updatedMs });
       }
 
       if (claudeInputs.length) {
-        const allTs = claudeInputs.flatMap((x) => x.allCalls.map((c) => c.ts)).filter(Boolean).sort();
+        const allTs = claudeInputs.flatMap((x) => x.calls.map((c) => c.ts)).filter(Boolean).sort();
         const routerRows = allTs.length ? await loadRows(allTs[0], allTs[allTs.length - 1], routerDb) : null;
         if (allTs.length && routerRows === null) missing.push('router-db');
-        for (const { s, allCalls, metaModels, startedMs, updatedMs } of claudeInputs) {
+        for (const unit of claudeInputs) {
           let cost = 0;
           /** @type {Record<string, number>} */
           const servedCounts = {};
           /** @type {Array<[number, number, number]>} */
           const events = [];
           let ti = 0, to = 0, tcr = 0, tcw = 0;
-          for (const c of allCalls) {
+          for (const c of unit.calls) {
             const j = join9([c], routerRows);
             cost += j.cost;
             for (const [m, n] of Object.entries(j.served)) servedCounts[m] = (servedCounts[m] || 0) + n;
@@ -347,20 +425,20 @@ export function createLiveCostReader() {
             if (Number.isFinite(t)) events.push([t, j.cost, callTokens[0] + callTokens[1] + callTokens[2] + callTokens[3]]);
           }
           const served = topModel(Object.entries(servedCounts).flatMap(([m, n]) => Array(n).fill(m)));
-          const model = served || topModel([...allCalls.map((c) => c.model), ...metaModels]);
-          const session = s.session_id || basename(s.transcript_path, '.jsonl');
+          const model = served || topModel([...unit.calls.map((c) => c.model), ...unit.metaModels]);
           rows.push({
-            session,
+            session: unit.session,
             cli: 'claude',
-            role: resolveRole(session, roleMap),
-            item: resolveItem(s.cwd, bank, itemCache),
+            role: unit.role,
+            item: resolveItem(unit.cwd, bank, itemCache),
             model,
             tokens: mkTokens(ti, to, tcr, tcw),
             usd: routerRows === null ? null : cost,
             buckets: hourBuckets(events),
-            startedMs,
-            updatedMs,
-            running: now - updatedMs <= runningWindowMs,
+            startedMs: unit.startedMs,
+            updatedMs: unit.updatedMs,
+            running: now - unit.updatedMs <= runningWindowMs,
+            ...(unit.parent ? { parent: unit.parent } : {}),
           });
         }
       }
@@ -398,7 +476,7 @@ export function createLiveCostReader() {
         }
         rows.push({
           ...base.row,
-          role: resolveRole(session, roleMap),
+          role: resolveRole(session, roleMap, dispatchRoles),
           item: resolveItem(directory, bank, itemCache),
           running: now - updatedMs <= runningWindowMs,
         });
@@ -432,7 +510,7 @@ export function createLiveCostReader() {
         }
         rows.push({
           ...base.row,
-          role: resolveRole(session, roleMap),
+          role: resolveRole(session, roleMap, dispatchRoles),
           item: resolveItem(directory, bank, itemCache),
           running: now - updatedMs <= runningWindowMs,
         });

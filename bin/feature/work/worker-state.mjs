@@ -13,7 +13,7 @@ import { roleFromSpec } from './ledger-hook.mjs';
 const TERMINAL_STATES = new Set(['succeeded', 'failed', 'stopped']);
 const SHOW_CACHE_FILE = 'orca-worker-show.json';
 
-/** @typedef {{ depth: number, creatorDispatchId: string | null, retryOfDispatchId: string | null, followUpOf?: string | null, dispatchedAt: string | null, completedAt: string | null, cli: string, model: string, role: string }} ShowInfo */
+/** @typedef {{ depth: number, creatorDispatchId: string | null, retryOfDispatchId: string | null, followUpOf?: string | null, dispatchedAt: string | null, completedAt: string | null, cli: string, model: string, role: string, lastOutputAt?: number | null }} ShowInfo */
 /** Role by Orca task id: a task spec never changes, so a resolved role is kept for the process.
  * @type {Map<string, string>} */
 const roleByTask = new Map();
@@ -85,6 +85,7 @@ export function shortenModel(model = '') {
  *   modelShort: string,
  *   startedAt: string,
  *   completedAt: string | null,
+ *   lastOutputAt: number | null,
  *   runMs: number | null,
  *   retryOfDispatchId: string | null,
  *   followUpOf: string | null,
@@ -197,6 +198,7 @@ function foldFollowUpChains(records, metaByDispatch, nowMs) {
       modelShort: shortenModel(model),
       startedAt,
       completedAt,
+      lastOutputAt: TERMINAL_STATES.has(latest.w.state) ? null : (latest.show.lastOutputAt ?? null),
       runMs,
       retryOfDispatchId: retryRaw,
       followUpOf: null,
@@ -379,6 +381,7 @@ export async function workerStates(proj, { bank = BANK, orca = orcaJsonAsync, it
       model: String(effective?.model || ''),
       role: await taskRole(d.runId, d.taskId),
     };
+    if (!terminal) info.lastOutputAt = typeof res?.terminal?.lastOutputAt === 'number' ? res.terminal.lastOutputAt : null;
     if (terminal && info.cli && roleByTask.has(d.taskId)) {
       showMemCache.set(memKey, info);
       if (!diskCache) diskCache = readShowDiskCache(bank);
@@ -533,6 +536,7 @@ export async function workerStates(proj, { bank = BANK, orca = orcaJsonAsync, it
       modelShort: shortenModel(model),
       startedAt: startMs !== null ? new Date(startMs).toISOString() : '',
       completedAt: completedMs !== null ? new Date(completedMs).toISOString() : null,
+      lastOutputAt: null,
       runMs,
       retryOfDispatchId: null,
       followUpOf: null,
