@@ -102,7 +102,8 @@ export function killPids(pids, waitMs) {
   waitGone(own, waitMs);
 }
 
-function waitGone(pids, waitMs) {
+/** Polls until every pid is gone or waitMs passes; signals nothing. */
+export function waitGone(pids, waitMs) {
   const deadline = Date.now() + waitMs;
   while (pids.some(isAlive) && Date.now() < deadline) pause(20);
 }

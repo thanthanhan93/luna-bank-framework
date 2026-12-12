@@ -10,7 +10,7 @@ import { takeLock, lockPid, lockToken, releaseLock, lockPath } from '../../bin/i
 import { BANK } from '../../bin/infra/roots.mjs';
 import { applyDeadlineProfile } from '../../bin/infra/test-deadline-profile.mjs';
 import { RUN_ID_ENV } from '../../bin/infra/detach.mjs';
-import { RUN_TMP_PREFIX, listRunProcs, listStaleRunProcs, killPids, signalPids, waitForRunExit } from './run-procs.mjs';
+import { RUN_TMP_PREFIX, listRunProcs, listStaleRunProcs, killPids, signalPids, waitForRunExit, waitGone } from './run-procs.mjs';
 import { TEST_ROOTS, buildImportGraph, selectTests, collectRepoFiles, changedFilesFromGit } from './test-select.mjs';
 
 const REPO = process.cwd();
@@ -205,7 +205,11 @@ async function main() {
   const run = { id: runId, tmp: mkdtempSync(join(tmpdir(), `${RUN_TMP_PREFIX}${runId}-`)) };
   let child = null;
   let termCode = null;
-  const killRun = () => killPids(listRunProcs(runId).map((p) => p.pid), cfg('timeouts.test_run_kill_wait_ms'));
+  const stopSignalled = new Set();
+  const killRun = () => {
+    killPids(listRunProcs(runId).map((p) => p.pid), cfg('timeouts.test_run_kill_wait_ms'));
+    waitGone([...stopSignalled], cfg('timeouts.test_run_kill_wait_ms'));
+  };
   const cleanup = (exitCode) => {
     /** @type {[string, () => unknown][]} */
     const steps = [
@@ -232,7 +236,9 @@ async function main() {
     termCode ??= code;
     if (child && child.exitCode === null && child.signalCode === null) {
       child.kill(signal);
-      signalPids(listRunProcs(runId).map((p) => p.pid).filter((pid) => pid !== child.pid), 'SIGTERM');
+      const pids = listRunProcs(runId).map((p) => p.pid).filter((pid) => pid !== child.pid);
+      for (const pid of pids) stopSignalled.add(pid);
+      signalPids(pids, 'SIGTERM');
       setTimeout(forceKill, cfg('timeouts.test_run_kill_wait_ms')).unref();
       return;
     }

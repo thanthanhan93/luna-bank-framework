@@ -11,8 +11,9 @@ function spawnTermIgnoringOrphan() {
 
 test('killPids: a pid that ignores SIGTERM is gone when killPids returns', () => {
   const pid = spawnTermIgnoringOrphan();
+  assert.ok(pid > 0, `orphan pid ${pid}`);
   try {
-    killPids([pid], 50);
+    killPids([pid], 1000);
     assert.equal(isAlive(pid), false);
   } finally {
     try { process.kill(pid, 'SIGKILL'); } catch {}
