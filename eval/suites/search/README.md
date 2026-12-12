@@ -9,7 +9,7 @@ Scores `bin/feature/search.mjs` modes (`fts`, `sem`, `hybrid`) against an `rg` b
   - Compare (`origin/main` vs branch): `node eval/run.mjs search --mode compare`
 - Direct harness:
   - `node eval/suites/search/search.mjs [--k 5] [--bank DIR] [--queries FILE]... [--json [FILE]] [--fails] [--old] [--new]`
-  - `--queries` is repeatable and runs all given files together.
+  - Without `--queries`, runs every query file listed in `suite.mjs` (`queryFileNames`, 101 queries); `--queries` is repeatable, replaces that default and runs all given files together.
   - `--fails` lists hybrid misses.
 
 ## Query files
@@ -23,7 +23,7 @@ Scores `bin/feature/search.mjs` modes (`fts`, `sem`, `hybrid`) against an `rg` b
 
 - Metrics: `recall@k`, `hit@1`, `MRR` over queries with expected notes; queries with `expected: []` only count results returned. Broken down by `kind` and `lang`.
 - `sem` and `hybrid` show `n/a (no embeddings)` for queries where ollama was unreachable (per query; only the `"embeddings unavailable"` warning counts).
-- Unit test: `bin/feature/search-eval.test.mjs`.
+- Unit test: `eval/suites/search/search-eval.test.mjs`.
 
 ## Baseline
 
