@@ -170,6 +170,25 @@ test('git hooks: foreign real post-commit is chained without conflict; one commi
   assert.match(commits[0].detail, /chained commit/);
 });
 
+test('post-commit hook: finds bank.mjs only through BANK_FRAMEWORK or the framework link, as hooks.json does', () => {
+  const home = tmp(), bank = join(home, 'bank');
+  mkdirSync(bank, { recursive: true });
+  const { main } = gitRepoWithHook('post-commit');
+  const env = claudeEnv(home);
+  delete env.BANK_FRAMEWORK;
+  /** @param {string} msg @param {Record<string, string>} e */
+  const commit = (msg, e) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', msg], { cwd: main, env: e, encoding: 'utf8' });
+  const commits = () => readActions({ project: 'main', bank }).filter(a => a.action === 'commit').map(a => a.detail);
+
+  assert.equal(commit('no framework', env).status, 0);
+  assert.deepEqual(commits(), [], 'no ledger row when neither BANK_FRAMEWORK nor the framework link exists');
+
+  assert.equal(commit('with framework', { ...env, BANK_FRAMEWORK: ROOT_DIR }).status, 0);
+  const rows = commits();
+  assert.equal(rows.length, 1, JSON.stringify(rows));
+  assert.match(rows[0], /with framework/);
+});
+
 test('git hooks: setup re-appends a dropped chain block and leaves foreign content intact', () => {
   const { hook, env } = foreignHookFixture();
   assert.equal(run(env, 'setup').status, 0);
