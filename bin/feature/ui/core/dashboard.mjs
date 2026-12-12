@@ -188,7 +188,7 @@ export function aggregateLiveCost(data, win, unit) {
     cliEntry.usd += r.usd ?? 0;
 
     const item = r.item || 'unassigned';
-    const role = r.role || 'unassigned';
+    const role = r.role || 'user';
     const irKey = `${item}\0${role}`;
     const ir = byItemRole.get(irKey) || { item, role, clis: new Set(), sessions: 0, tokens: 0, usd: null, running: false };
     ir.clis.add(r.cli);
@@ -198,7 +198,7 @@ export function aggregateLiveCost(data, win, unit) {
     if (r.running) ir.running = true;
     byItemRole.set(irKey, ir);
 
-    const bucket = classifyRole(role);
+    const bucket = classifyRole(role, true);
     if (bucket !== null && bucket !== 'dispatcher') {
       const val = unit === 'usd' ? (r.usd ?? 0) : tok;
       const task = byTask.get(item) || {

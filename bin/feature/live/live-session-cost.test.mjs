@@ -94,7 +94,7 @@ test('createLiveCostReader reads claude, opencode, agy incrementally with attrib
     const oc1 = res1.rows.find((r) => r.session === 'ses_oc1');
     assert.ok(oc1);
     assert.equal(oc1.cli, 'opencode');
-    assert.equal(oc1.role, 'unassigned');
+    assert.equal(oc1.role, 'user');
     assert.equal(oc1.item, 'unassigned');
     assert.equal(oc1.usd, 0.12);
     assert.equal(oc1.running, false);
@@ -103,7 +103,7 @@ test('createLiveCostReader reads claude, opencode, agy incrementally with attrib
     assert.ok(agy1);
     assert.equal(agy1.cli, 'agy');
     assert.equal(agy1.item, 'lbf-138');
-    assert.equal(agy1.role, 'unassigned');
+    assert.equal(agy1.role, 'user');
     assert.equal(agy1.running, true);
     assert.ok(typeof agy1.usd === 'number' && agy1.usd > 0);
 
