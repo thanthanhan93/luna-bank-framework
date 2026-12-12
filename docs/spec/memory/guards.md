@@ -19,6 +19,7 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 - `prompts/protocol/guard.md` owns declarations, checks, effects, fixtures, commands and CLI limits.
 - `prompts/protocol/protocol.md` § Guards owns agent use of guards.
 - [adapters](adapters.md) owns event wiring and host reply translation.
+- Bank guards `host-load-block`, `skill-nudge`: maintained under `guards/global/` and run by this engine; Step 7 states what each does.
 
 ## Interfaces
 
@@ -127,6 +128,21 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 | bank | missing | reports missing bank and exits 2 | no list or detail | test: bin/bank-cli.test.mjs "bank guard list and guard show on missing bank report NO_BANK and exit 2" |
 | signal file or line | unreadable | skips unreadable data | counts can be incomplete | test: bin/feature/guard-list.test.mjs "list and show: unreadable signal files are skipped without failing and valid counts remain" |
 | signal file or line | malformed | skips unreadable data | counts can be incomplete | test: bin/feature/guard-list.test.mjs "list and show: malformed signal lines are skipped and valid counts remain" |
+
+### 7. Host-load and learned-skill guards
+
+**Trigger/Input**: a Bash command before the tool runs (`host-load-block`); a Bash, Read or Skill call after the tool runs (`skill-nudge`).
+
+| Input | Condition | Observable result | On failure | Proven by |
+|---|---|---|---|---|
+| Bash command | inline busy loop (`for(;;)` in `node -e`, `while true; do :; done`) or a stress tool (`stress-ng`) | blocked (`host-load-block`) | command not run; load the host with parallel copies of the real tests instead | test: guards/global/host-load-block/host-load-block.test.mjs "fixtures pass" |
+| Bash command | runs a script by path (`./x.mjs`, `dir/x.sh`) that holds a busy loop, directly or through one more script | blocked (`host-load-block`) | command not run | test: guards/global/host-load-block/host-load-block.test.mjs "blocks a command that runs a script file holding a busy loop, directly or through another script; allows a script without one" |
+| Bash command | a loop that breaks on a regex miss, a test run, or a script without a busy loop | allowed | - | test: guards/global/host-load-block/host-load-block.test.mjs "fixtures pass"; test: guards/global/host-load-block/host-load-block.test.mjs "blocks a command that runs a script file holding a busy loop, directly or through another script; allows a script without one" |
+| Bash command | matches the `match-command` of an in-scope learned skill the session has not loaded | `skill-nudge` injects after-tool context naming the skill, never the raw command, and never blocks; it fires as the framework skill matcher (`matchCommand`, `runsCommand`) decides on a probe table that includes quoted and heredoc mentions | - | test: guards/global/skill-nudge/skill-nudge.test.mjs "parity: check.mjs agrees with framework matchCommand/runsCommand on a probe table"; test: guards/global/skill-nudge/skill-nudge.test.mjs "GUARD.md passes guardProblems lint with zero errors and warnings, and never blocks" |
+| session | loaded the skill by the Skill tool, a Read of its `SKILL.md`, or a Bash command reading its `SKILL.md` | no nudge; a heredoc mention of `SKILL.md` does not count as loaded | - | test: guards/global/skill-nudge/skill-nudge.test.mjs "loaded-skill detection mirrors skill-use.mjs: Skill, Read SKILL.md, and Bash SKILL.md suppress fire; quoted/heredoc mention does not" |
+| project learned skill | cwd in another project | no nudge; it fires in its own project and that project's worktrees, and a global skill fires in every project | - | test: guards/global/skill-nudge/skill-nudge.test.mjs "scope: project skill fires only in its own project (including worktrees), global fires everywhere; parity with project(cwd)" |
+| subagent (own `agent_id`) | the main session loaded the skill | nudge still fires for the subagent until the subagent loads it | - | test: guards/global/skill-nudge/skill-nudge.test.mjs "subagent isolation: main loading a skill does not suppress fire for a subagent with distinct agent_id" |
+| session | loaded no skill, or no state directory | nothing written to the state directory; the nudge still fires without one | - | test: guards/global/skill-nudge/skill-nudge.test.mjs "writes nothing to ctx.state.dir when session does not load a skill; fails open without state dir" |
 
 ## Invariants
 
