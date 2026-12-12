@@ -62,6 +62,8 @@ test('git-guard: main checkout left on another branch may switch back to main, e
   isDeny(hook('git checkout -b x'), /switch back to main/);
   isDeny(hook('git switch -c main'), /switch back to main/);
   isDeny(hook('git checkout -B main'), /switch back to main/);
+  isDeny(hook('git switch --force-create main'), /switch back to main/);
+  isDeny(hook('git switch --create y'), /switch back to main/);
 });
 
 test('git-guard: push is denied only when gh lists a MERGED PR and no OPEN one; gh failure allows', () => {

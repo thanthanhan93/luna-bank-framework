@@ -37,7 +37,7 @@ function gitGuard(input) {
       if (!args.includes('--')) {
         const cur = run('git', ['rev-parse', '--abbrev-ref', 'HEAD']);
         if (!cur) return;
-        const hasCreate = args.some(a => /^-[bBcC]/.test(a));
+        const hasCreate = args.some(a => /^-[bBcC]/.test(a) || /^--(create|force-create)\b/.test(a));
         const nonFlag = args.find(a => a !== '-' && !a.startsWith('-'));
         const selfSwitch = !hasCreate && nonFlag === cur;
         const backToMain = !hasCreate && nonFlag === 'main';
