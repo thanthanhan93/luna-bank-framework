@@ -26,7 +26,7 @@ test('fixtures pass', async () => {
 
 test('reviewer, thinker and pstack:poteto-agent are told their read-call caps', async () => {
   for (const [type, cap] of [['reviewer', 50], ['thinker', 50], ['pstack:poteto-agent', 80]]) {
-    assert.equal((await run(ev('a', String(type)))).detail, `Budget: ${cap} read calls (Read, Grep, Bash cat/grep/rg) for subagent type ${type}; other tools do not count.`, type);
+    assert.equal((await run(ev('a', String(type)))).detail, `Budget: ${cap} read calls (Read, Grep, Bash cat/grep/rg) for subagent type ${String(type)}; other tools do not count.`, String(type));
   }
 });
 
