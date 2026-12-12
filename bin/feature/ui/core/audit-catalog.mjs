@@ -6,6 +6,7 @@ import {
 import { vsPreviousLabel } from "./dashboard-shell.mjs";
 import { extractSeries, computeKpi } from "./audit-data.mjs";
 import { periodKind } from "../../../entity/period.mjs";
+import { TEST_KINDS, TEST_KIND_LABELS } from "../../../entity/test-kind.mjs";
 import {
   aggregateSuffixSeries, groupSeriesBySuffix, shapeGuardFires, extractBandSeries,
   shapeRuleSkillStock, classifyCli, classifyRole, classifyModel,
@@ -103,6 +104,8 @@ export function buildKpiItem(results, def, per) {
   };
 }
 
+/** @param {string} k */
+const testKindC = (k) => `var(--tk-${k})`;
 const PROJ_COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c-other)'];
 
 /**
@@ -304,6 +307,18 @@ export function renderCatalogPanel(results, def, state, drawQueue) {
       v: grouped.groups.get(k) || [],
     }));
     if (chartSeries.length > 1) legHtml = grouped.groups.has('other') ? legend(chartSeries.map((s) => [s.name, s.c])) : modelLegend();
+  } else if (def.split === 'test-kind') {
+    const grouped = groupSeriesBySuffix(results, def.measureId, (s) => (s.startsWith('kind.') ? s.slice(5) : null), { per, merge: def.merge, keys: TEST_KINDS });
+    periods = grouped.periods;
+    run = grouped.run;
+    allMissing = grouped.allMissing;
+    storedWeekly = grouped.storedWeekly;
+    chartSeries = TEST_KINDS.filter((k) => grouped.groups.has(k)).map((k) => ({
+      name: TEST_KIND_LABELS[k],
+      c: testKindC(k),
+      v: grouped.groups.get(k) || [],
+    }));
+    if (chartSeries.length > 1) legHtml = legend(TEST_KINDS.map((k) => [TEST_KIND_LABELS[k], testKindC(k)]));
   } else if (def.split === 'project') {
     const totals = /** @type {Map<string, number>} */ (new Map());
     const prefix = `${def.measureId}.`;

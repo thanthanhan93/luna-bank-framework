@@ -488,6 +488,7 @@ const server = createServer(async (req, res) => {
     switch (`${req.method} ${u.pathname}`) {
       case 'GET /': return send(200, readFileSync(new URL('../ui/index.html', import.meta.url)), 'text/html; charset=utf-8');
       case 'GET /entity/period.mjs':
+      case 'GET /entity/test-kind.mjs':
       case 'GET /entity/audit-combine.mjs': return send(200, readFileSync(new URL(`../..${u.pathname}`, import.meta.url)), 'text/javascript; charset=utf-8');
       case 'GET /api/state': {
         let curate = '';
