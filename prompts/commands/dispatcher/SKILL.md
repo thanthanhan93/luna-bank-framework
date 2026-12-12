@@ -32,7 +32,7 @@ This session is the dispatcher of the current project until the user ends it.
      - Leave the lead worktree without an Orca parent.
      - Start its spec with `Read <worker-md> before anything else.`, then `Read <worktree>/prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.`, then `/lead <id>`: a pasted `/lead` is not a typed slash command, so the skill does not load by itself.
    - Track each lead by its Orca `dispatchId`, `taskId` and worktree path.
-   - An item tagged `host-load` (`prompts/protocol/backlog.md` `Host load`): start its lead only while no other `host-load` item is `running`.
+   - Before starting a lead for an item tagged `host-load` (`prompts/protocol/backlog.md` `Host load`), run `bank backlog show` on each `running` item: start the lead only when none carries that tag, else tell the user the item waits and start its lead once that item reaches `review` or `done`.
    - Never start a second lead for an item that has one, except to replace a stuck or failed lead, or one that handed off at its context limit (step 5): a fresh Orca lead on the same item worktree.
    - After each `orca orchestration worker-start`, rename the worker tab per `prompts/protocol/dispatch.md` (`Naming`) and `prompts/pstack/orca.md` (`Run and worker starts`).
    - Read `prompts/protocol/kanban.md` and move each item through its statuses per it: you are its status mover.
