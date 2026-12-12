@@ -46,7 +46,7 @@ Soft guidance for `prompts/pstack/orca.md`, not enforced.
 - Item lead: its own Orca session in the item worktree, one per item, CLI from the `lead` column.
 
 ## Model
-- Start from the `Models` cell for the target CLI and pstack role: `implementer` → `implementer`; `reviewer` → `reviewer`; `thinker` → `judgment and prose`, or `strongest judgment` when the user asks for the strongest; `researcher` → `judgment and prose`, or `explore` when the task only reads and sorts (search, sweep, label each file against a fixed rubric); two failed reviews → `escalation`; item lead → `lead`.
+- Start from the `Models` cell for the target CLI and pstack role: `implementer` → `feature, refactoring`, `bug-fix` or `perf-issue` by task; `reviewer` → `reviewer`; `thinker` → `judgment and prose`, or `strongest judgment` when the user asks for the strongest; `researcher` → `judgment and prose`, or `explore` when the task only reads and sorts (search, sweep, label each file against a fixed rubric); two failed reviews → `escalation`; item lead → `lead`.
 - A model the user names wins; any other deviation follows the protocol's Dispatch section.
 - Never go past the top of the target CLI's `Effort levels` ladder (the top level itself is allowed).
 
