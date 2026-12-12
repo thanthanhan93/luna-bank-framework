@@ -40,8 +40,9 @@ function normalizeRole(raw) {
   return clean;
 }
 
-/** @param {unknown} specText */
-function roleFromSpec(specText) {
+/** Role a worker task spec names (`prompts/agents/<role>.md` or the lead skill); `?` when none.
+ * @param {unknown} specText */
+export function roleFromSpec(specText) {
   const s = String(specText ?? '');
   if (/prompts\/commands\/lead\/SKILL\.md/i.test(s) || /^[ \t]*\/lead[ \t]+[a-z0-9][a-z0-9_-]*/im.test(s)) return 'lead';
   const m = s.match(/prompts\/agents\/([a-z0-9-]+)\.md/i);
