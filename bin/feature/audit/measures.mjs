@@ -11,10 +11,6 @@ export const MEASURES = [
   { name: 'sessions-per-week', load: () => import('./measure/sessions-per-week.mjs') },
   { name: 'orchestrate-prompt-bytes', load: () => import('./measure/orchestrate-prompt-bytes.mjs') },
   { name: 'orchestrate-owner-turns-per-run', load: () => import('./measure/orchestrate-owner-turns-per-run.mjs') },
-  { name: 'verified-body-complete', load: () => import('./measure/verified-body-complete.mjs') },
-  { name: 'consistency-run-kind-share', load: () => import('./measure/consistency-run-kind-share.mjs') },
-  { name: 'autonomy-turn-class-share', load: () => import('./measure/autonomy-turn-class-share.mjs') },
-  { name: 'unwanted-stop-or-workaround-share', load: () => import('./measure/unwanted-stop-or-workaround-share.mjs') },
   { name: 'session-start-chars', load: () => import('./measure/session-start-chars.mjs') },
   { name: 'knowledge-notes-created-per-week', load: () => import('./measure/knowledge-notes-created-per-week.mjs') },
   { name: 'corrects-lines-per-month', load: () => import('./measure/corrects-lines-per-month.mjs') },
@@ -76,16 +72,11 @@ export const MEASURES = [
   { name: 'session-cost-distribution-week', load: () => import('./measure/session-cost-distribution-week.mjs') },
 ];
 
-const JUDGE = 'LLM-judge measure; measures read data the system writes (owner 2026-12-07, dashboard-standards rule 21)';
 const NO_REASON_RECORDED = 'dropped by owner 2026-12-07; the docs record the decision and no reason (docs/proposals/2026-12-08-monitoring-dashboard-live-audit.md)';
 const NO_DIRECTION = 'a count of logged lines rises with diligence as much as with mistakes, so it has no good direction (owner 2026-12-08)';
 
 /** Dropped measure id -> why it is not drawn. Never rendered in `bank ui`. */
 export const DROPPED_MEASURES = new Map([
-  ['verified-body-complete', JUDGE],
-  ['consistency-run-kind-share', JUDGE],
-  ['unwanted-stop-or-workaround-share', JUDGE],
-  ['autonomy-turn-class-share', JUDGE],
   ['tokens-by-role-week', NO_REASON_RECORDED],
   ['knowledge-summary-defects-share', NO_REASON_RECORDED],
   ['curate-finding-share-by-kind', NO_REASON_RECORDED],

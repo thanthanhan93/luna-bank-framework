@@ -185,10 +185,6 @@ Mỗi measure trả lời một câu hỏi cụ thể; mở từng nhóm dưới
     | `subagent-cost-share` | Tỉ trọng chi phí dành cho subagent? |
     | `orchestrate-prompt-bytes` | Bộ file prompt orchestrate nặng bao nhiêu bytes hiện tại? |
     | `orchestrate-owner-turns-per-run` | Owner cần bao nhiêu lượt để điều hướng một run? |
-    | `autonomy-turn-class-share` | Agent có đang tự xử lý nhiều lượt hơn không? |
-    | `unwanted-stop-or-workaround-share` | Tỉ lệ run gặp dừng ngoài ý muốn hoặc workaround? |
-    | `consistency-run-kind-share` | Cơ cấu loại công việc (run kind) có ổn định qua các tuần? |
-    | `verified-body-complete` | Tỉ lệ PR có phần mô tả xác minh (verified body) đầy đủ? |
     | `hq-no-rework-share-proxy` | Tỉ lệ PR merge xong không phải mở PR sửa lại (rework)? |
     | `fix-prs-per-merged-pr` | Tỉ lệ fix PR trên mỗi PR đã merge? |
     | `reviewer-findings-by-kind` | Mỗi item phát sinh bao nhiêu finding theo loại và theo CLI implementer? |

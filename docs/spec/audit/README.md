@@ -15,7 +15,7 @@ Shared terms are in `prompts/protocol/glossary.md`.
 ## Owners
 
 - `prompts/skills/audit/audit-knowledge/SKILL.md`: knowledge audit questions and procedure.
-- [Instruments](instruments.md): measures, sources, baseline methods, judge instruments and proposed audit set.
+- [Instruments](instruments.md): measures, sources, baseline methods and proposed audit set.
 - `docs/spec/practices/README.md`: eval, diagnosis and design review.
 - `tools/dashboard-recompute/dashboard-recompute.mjs`: recomputes dashboard figures from the stored bank data (history, ledger, run log, transcripts, GitHub) with code that shares nothing with the dashboard, and prints `verified`, `wrong` or `unverifiable` per check with the dashboard and recomputed figures.
 
@@ -61,7 +61,7 @@ Shared terms are in `prompts/protocol/glossary.md`.
 | history row | malformed or invalid | warn on stderr for malformed lines and skip the bad row | valid rows remain available; repair the source and rerun | test: bin/feature/audit/report.test.mjs "audit report skips malformed and schema-invalid history rows while keeping valid rows" |
 | change impact (`--pr <n>`) | merged or unmerged PR | print PR metadata, change type, ledger item/CLI/sessions, item kind, target measure ended before/after periods (excluding merge period) with `n` (or `no dated series`), session cost per platform, same-period PRs, and fix items citing the PR; missing fields are named | invalid `--pr` or `--pr` with `--id`/`--all` prints usage on stderr and exits 2 | test: bin/feature/audit/pr-impact.test.mjs "full happy path: prints all fields, before/after series around merge, session costs, same-period PRs, and citing fix items" |
 
-### 3. Judge and record an audit
+### 3. Record an audit
 
 **Trigger/Input**: an audit question, its measure, evidence and user-set bar.
 
@@ -70,9 +70,6 @@ Shared terms are in `prompts/protocol/glossary.md`.
 | charter | normal: the user approves the claim, bar, data, independent ground truth, baseline and exclusions before data is read | compute the measure, present a verdict with evidence and record each finding's impact and user decision | - | none |
 | finding | accepted, rejected or deferred | record the decision and date; accepted and deferred findings get a backlog item | - | none |
 | measure | no approved bar | show its number without a verdict | user may set a bar before the next measurement | test: bin/feature/audit/report.test.mjs "audit report without a user-set bar shows each measure number with no pass or fail verdict" |
-| judge labels | normal | record one label and quoted evidence per item; record prompt, model and sample with the number; the user checks a sample | - | none |
-| judge labels | disagree with the user check | do not use the judge-produced number | review labels and repeat the check | none |
-| judge instrument | prompt or model changed | start a new baseline | do not compare with the old baseline | none |
 
 ## Invariants
 
@@ -88,7 +85,7 @@ Shared terms are in `prompts/protocol/glossary.md`.
 
 - `docs/map.md`: audit data and code map.
 - `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md`: snapshot measure decisions.
-- [Instruments](instruments.md): measure definitions, proposed baseline methods and judge prompts.
+- [Instruments](instruments.md): measure definitions, proposed baseline methods.
 
 ## Open
 
@@ -99,4 +96,4 @@ Shared terms are in `prompts/protocol/glossary.md`.
 ### Undecided
 
 - Instruments spec settled 2026-11-27 (owner reviewed it). Bars remain unset: out of scope, owner decision.
-- Background triggers settled 2026-12-07 (LBF-124): `audit snapshot --due --bg` (daily at the time, no model, `audit.bg_snapshot` default `on` — cadence is now 16h freshness via `audit.snapshot_hours`) and `curate-bg --quiet` keep their SessionStart hook triggers on every CLI; no cron or Orca automation; `bank ui` shows last snapshot and curate run in the freshness chip, raises a Needs-you line when either is older than its period, and offers Run now (`POST /api/run-bg`). A snapshot never starts `audit judge`.
+- Background triggers settled 2026-12-07 (LBF-124): `audit snapshot --due --bg` (daily at the time, no model, `audit.bg_snapshot` default `on` — cadence is now 16h freshness via `audit.snapshot_hours`) and `curate-bg --quiet` keep their SessionStart hook triggers on every CLI; no cron or Orca automation; `bank ui` shows last snapshot and curate run in the freshness chip, raises a Needs-you line when either is older than its period, and offers Run now (`POST /api/run-bg`).

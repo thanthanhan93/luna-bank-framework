@@ -185,10 +185,6 @@ Each measure answers one question; expand each group below to see the full list.
     | `subagent-cost-share` | Cost share going to subagents? |
     | `orchestrate-prompt-bytes` | How many bytes do orchestrate prompt files weigh now? |
     | `orchestrate-owner-turns-per-run` | How many owner turns to steer one run? |
-    | `autonomy-turn-class-share` | Are agents handling more turns autonomously? |
-    | `unwanted-stop-or-workaround-share` | Share of runs hitting unwanted stops or workarounds? |
-    | `consistency-run-kind-share` | Is the run-kind mix stable across weeks? |
-    | `verified-body-complete` | Share of PRs with a complete verified body? |
     | `hq-no-rework-share-proxy` | Share of merged PRs needing no rework PR? |
     | `fix-prs-per-merged-pr` | Fix PRs per merged PR? |
     | `reviewer-findings-by-kind` | How many reviewer findings per item by kind and implementer CLI? |
