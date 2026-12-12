@@ -575,6 +575,45 @@ test('D6 skips review verdicts and items already moved to review earlier in the 
   assert.equal(checkD6(keylessAfterEarlierReview).length, 1);
 });
 
+test('D6 skips a PR worker_done when a backlog show in the session reads the item in review', () => {
+  const prDone = { ...bashCall('orca orchestration check --json'), output: JSON.stringify({ ok: true, result: { messages: [{ id: 'msg_r1', type: 'worker_done', subject: 'LBF-96 done: PR 898 open, reviewer APPROVE', body: 'PR 898 is open ready for review' }] } }) };
+  /** @param {string} status */
+  const show = status => ({ ...bashCall('node bin/bank.mjs backlog show lbf-96-role-invariant-audit 2>&1 | grep -E "^status"', 0), output: `status: ${status}` });
+  assert.deepEqual(checkD6(mkSession([prDone, show('review')], 'dispatcher')), []);
+  assert.equal(checkD6(mkSession([prDone, show('running')], 'dispatcher')).length, 1);
+  assert.equal(checkD6(mkSession([prDone], 'dispatcher')).length, 1);
+});
+
+test('D2 and D3 skip a lead worker-start that exited non-zero; successful and unknown-exit starts still count', () => {
+  const lead = 'orca orchestration worker-start --agent claude --model role-lead --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"';
+  const register = bashCall('node bin/bank.mjs dispatcher register --session s1');
+  const failed = mkSession([bashCall(lead, 1)], 'dispatcher');
+  assert.deepEqual(checkD2(failed), []);
+  assert.deepEqual(checkD3(failed), []);
+  assert.deepEqual(checkD3(mkSession([register, bashCall(lead, 1), bashCall(lead, 0)], 'dispatcher')), []);
+  assert.equal(checkD2(mkSession([bashCall(lead, 0)], 'dispatcher')).length, 1);
+  assert.equal(checkD3(mkSession([{ ...bashCall(lead), exit: null }], 'dispatcher')).length, 1);
+});
+
+test('D2 and D3 do not classify a worker as a lead from a "Lead" task title when the spec is readable', () => {
+  const titled = mkSession([
+    bashCall('orca orchestration worker-start --agent claude --worktree path:/Users/x/bank --task-title "Lead lbf-67 luna-bank-framework" --spec "Task: finish LBF-67, only the Apply step remains."'),
+  ], 'dispatcher');
+  assert.deepEqual(checkD2(titled), []);
+  assert.deepEqual(checkD3(titled), []);
+  const unreadable = mkSession([
+    bashCall('orca orchestration worker-start --agent claude --model role-lead --worktree path:/repo/.worktrees/lbf-9 --task-title "Lead lbf-9" --spec-file /nonexistent/lbf-9-spec.txt'),
+  ], 'dispatcher');
+  assert.equal(checkD3(unreadable).length, 1);
+});
+
+test('L10 skips a worker_done send that exited non-zero; successful and unknown-exit sends still fire', () => {
+  const send = 'orca orchestration send --type worker_done --subject "LBF-1 done: PR 1 open" --body "done work/p/log/a.md"';
+  assert.deepEqual(checkL10(mkSession([bashCall(send, 1), bashCall(send, 1)])), []);
+  assert.equal(checkL10(mkSession([bashCall(send, 1), bashCall(send, 0)])).length, 1);
+  assert.equal(checkL10(mkSession([{ ...bashCall(send), exit: null }])).length, 1);
+});
+
 test('D11 allows same-session owner approvals without PR number and standing approvals', () => {
   const session = {
     cli: 'opencode',
@@ -740,6 +779,23 @@ test('B5 flags poteto-agent and lead worker-start and allows researcher + docs p
   const out = checkB5(s);
   assert.equal(out.length, 2);
   assert.deepEqual(out.map(v => v.evidence), [0, 1]);
+});
+
+test('B5 allows an implementer worker-start for non-code artifact work', () => {
+  const s = mkSession([
+    bashCall('orca orchestration worker-start --worktree current --spec "Read prompts/agents/implementer.md and act as that role. Render the HTML page docs/report.html with a chart of weekly counts."'),
+    bashCall('orca orchestration worker-start --agent claude --worktree current --spec "act as an implementer: build a chart of session costs"'),
+  ], 'brainstormer');
+  assert.deepEqual(checkB5(s), []);
+});
+
+test('B5 flags a brainstormer Edit on a repo code file', () => {
+  const s = mkSession([
+    { name: 'Edit', args: { file_path: '/repo/src/feature.js', old_string: 'return 0;', new_string: 'return 42;' }, exit: 0, at: null },
+  ], 'brainstormer');
+  const out = checkB5(s);
+  assert.equal(out.length, 1);
+  assert.match(out[0].detail, /src\/feature\.js/);
 });
 
 test('B6 allows --intent edits and flags lane moves', () => {

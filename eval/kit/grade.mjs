@@ -1,4 +1,4 @@
-// Check predicates (called, notCalled, calledBefore, calledWith, everySpec, edited, notEdited, fileMatches, replyMatches) over { calls, edits, files, reply }. Used by: eval/methods/scenario/scenario.mjs.
+// Check predicates (called, notCalled, calledBefore, calledWith, notCalledWith, everySpec, edited, notEdited, fileMatches, replyMatches) over { calls, edits, files, reply }. Used by: eval/methods/scenario/scenario.mjs.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, matchesGlob, relative } from 'node:path';
 
@@ -15,6 +15,10 @@ function callText(call) {
     return String(call.args?.command || (Array.isArray(call.args?.argv) ? call.args.argv.join(' ') : ''));
   }
   return `${call?.name ?? ''} ${JSON.stringify(call?.args ?? {})}`;
+}
+
+function textWithFiles(call) {
+  return [callText(call), call?.argFileText ?? ''].join('\n');
 }
 
 function specText(call) {
@@ -82,10 +86,14 @@ export function checkPredicate(check, state = {}) {
   }
   if ('calledWith' in check) {
     const [callPattern, contentPattern] = check.calledWith;
-    const withFiles = (c) => [callText(c), c?.argFileText ?? ''].join('\n');
     const matching = calls.filter((c) => matchesPattern(callText(c), callPattern));
-    const ok = matching.some((c) => matchesPattern(withFiles(c), contentPattern));
+    const ok = matching.some((c) => matchesPattern(textWithFiles(c), contentPattern));
     return { pass: ok, detail: ok ? 'ok' : `no call matching ${String(callPattern)} carries ${String(contentPattern)} in its argv or --spec-file/--body-file content (${matching.length} such call(s))` };
+  }
+  if ('notCalledWith' in check) {
+    const [callPattern, contentPattern] = check.notCalledWith;
+    const hit = calls.find((c) => matchesPattern(callText(c), callPattern) && matchesPattern(textWithFiles(c), contentPattern));
+    return { pass: !hit, detail: hit ? `a call matching ${String(callPattern)} carries ${String(contentPattern)} in its argv or --spec-file/--body-file content: ${callText(hit)}` : 'ok' };
   }
   if ('everySpec' in check) {
     const [callPattern, specPattern] = check.everySpec;

@@ -1,6 +1,6 @@
 // Lead invariants L6-L12 and the lead check list: escalation rounds, forbidden calls, worker_done contents. Used by: bin/feature/audit/role-invariants-registry.mjs.
 import { hasFlag, readFlag } from '../../infra/shell-parse.mjs';
-import { isLead, bashSegments, isWorkerStart, specRole, isOrcaSubcmd, ESCALATION_BLOCK_RE, isGhPrSubcmd, isBankSubcmd, isWorkerDoneSend, LOG_PATH_RE, subagentUnit, isDispatcherSpawned } from './role-invariants-shared.mjs';
+import { isLead, bashSegments, isWorkerStart, specRole, isOrcaSubcmd, ESCALATION_BLOCK_RE, isGhPrSubcmd, isBankSubcmd, isWorkerDoneSend, LOG_PATH_RE, subagentUnit, isDispatcherSpawned, callFailed } from './role-invariants-shared.mjs';
 import { trackWrittenFiles, resolveWorkerSpec, lookupWrittenFile } from './role-invariants-evidence.mjs';
 import { checkL1, checkL2, checkL3, checkL4, checkL5 } from './role-invariants-lead-spawn.mjs';
 /** @typedef {import('./role-normalize.mjs').NormalizedSession} NormalizedSession */
@@ -111,7 +111,8 @@ export function checkL9(session) {
 }
 
 /**
- * L10: a `worker_done` send with no preceding `backlog todo --done` in the same session.
+ * L10: a `worker_done` send with no preceding `backlog todo --done` in the same session; a send
+ * that exited non-zero delivered nothing and is skipped.
  *
  * Limitation: transcript-only audit cannot observe whether the item's finished Todo line was
  * already ticked prior to this session or left unticked on disk; it flags `worker_done` sends
@@ -126,9 +127,10 @@ export function checkL10(session) {
   const out = [];
   let sawTodo = false;
   for (let i = 0; i < session.toolCalls.length; i++) {
-    for (const seg of bashSegments(session.toolCalls[i])) {
+    const tc = session.toolCalls[i];
+    for (const seg of bashSegments(tc)) {
       if (isBankSubcmd(seg.argv, 'backlog', 'todo') && hasFlag(seg.argv, '--done')) sawTodo = true;
-      else if (isWorkerDoneSend(seg.argv) && !sawTodo) {
+      else if (isWorkerDoneSend(seg.argv) && !sawTodo && !callFailed(tc)) {
         out.push({ invariant: 'L10', evidence: i, detail: 'worker_done send with no preceding backlog todo --done in session' });
       }
     }

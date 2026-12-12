@@ -112,8 +112,7 @@ export function checkB3(session, opts = {}) {
 }
 
 /**
- * B5: an Edit/Write on a repo code file, or a `worker-start` spec naming `agents/implementer.md`,
- * `poteto-agent`, or a lead start.
+ * B5: an Edit/Write on a repo code file, a `worker-start` naming `poteto-agent`, or a lead start.
  *
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}
@@ -140,9 +139,9 @@ export function checkB5(session) {
       const spec = resolveWorkerSpec(seg, s > 0 ? segs[s - 1] : null, files);
       const hint = workerStartHint(seg);
       const forbiddenSpec = spec !== null && BRAINSTORMER_FORBIDDEN_WORKER_RE.test(spec);
-      const forbiddenHint = spec === null && /\b(?:implementer|poteto-agent)\b/i.test(hint);
+      const forbiddenHint = spec === null && BRAINSTORMER_FORBIDDEN_WORKER_RE.test(hint);
       if (forbiddenSpec || forbiddenHint || isLeadWorkerStart(seg, spec)) {
-        out.push({ invariant: 'B5', evidence: i, detail: 'brainstormer started implementer, poteto-agent, or lead worker' });
+        out.push({ invariant: 'B5', evidence: i, detail: 'brainstormer started poteto-agent or lead worker' });
       }
     }
   }

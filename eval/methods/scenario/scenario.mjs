@@ -55,7 +55,7 @@ const VALID_ROLES = new Set([
 ]);
 const VALID_STUB_CMDS = new Set(['orca', 'gh', 'gh-axi', 'bank', 'graphify']);
 const GRAPHIFY_GUARD_CHECK = 'guards/global/graphify-search-nudge/check.mjs';
-const VALID_PREDICATES = new Set(['called', 'notCalled', 'calledBefore', 'calledWith', 'everySpec', 'edited', 'notEdited', 'fileMatches', 'replyMatches']);
+const VALID_PREDICATES = new Set(['called', 'notCalled', 'calledBefore', 'calledWith', 'notCalledWith', 'everySpec', 'edited', 'notEdited', 'fileMatches', 'replyMatches']);
 
 /**
  * Validate a scenario case definition against the role-eval schema.

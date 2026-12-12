@@ -47,7 +47,7 @@ export const DIRECT_AGENT_ANY_RE = /(?:^|\W)agents\/(?:implementer|reviewer)\.md
 
 const AGENT_DIRECTIVE_RE = /(?:Read\s+\S*prompts\/agents\/[a-z0-9-]+\.md|\bact as (?:a |an |that )?(?:implementer|reviewer|researcher|thinker|dumbee)\b)/i;
 
-export const BRAINSTORMER_FORBIDDEN_WORKER_RE = /agents\/implementer\.md|\bpoteto-agent\b/i;
+export const BRAINSTORMER_FORBIDDEN_WORKER_RE = /\bpoteto-agent\b/i;
 
 export const STOP_FLAG_RE = /\[lead stopped\]|\[\d+\s+workers?\s+dead\]|\[no live worker\]/i;
 
@@ -150,6 +150,9 @@ export function isGhPrSubcmd(argv, action) {
     !hasFlag(argv, '--dry-run');
 }
 
+/** A call that exited non-zero had no effect (no worker started, no message sent); `exit === null` (unknown) counts as run. @param {NormalizedToolCall} tc */
+export const callFailed = tc => typeof tc?.exit === 'number' && tc.exit !== 0;
+
 /** @param {string[]} argv */
 export function isWorkerStart(argv) {
   return isOrcaSubcmd(argv, 'orchestration', 'worker-start') && !hasFlag(argv, '--dry-run');
@@ -205,7 +208,7 @@ export function isLeadWorkerStart(seg, spec) {
     if (AGENT_DIRECTIVE_RE.test(spec)) return false;
     if (LEAD_SKILL_RE.test(spec) || LEAD_CMD_WITH_ID_RE.test(spec)) return true;
     if (AGENT_ROLE_RE.test(spec)) return false;
-    if (LEAD_CMD_ANY_RE.test(spec)) return true;
+    return LEAD_CMD_ANY_RE.test(spec);
   }
   return /\blead\b/i.test(workerStartHint(seg));
 }
