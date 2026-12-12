@@ -141,7 +141,7 @@ function computeSessionCosts(sessions, historyRows) {
     const rows = bySession.get(id) ?? [];
     if (!rows.length) { missing.push(id); continue; }
     for (const r of rows) {
-      const k = r.key ?? `${r.platform}|${r.session}|${r.agent ?? ''}`;
+      const k = r.key;
       if (seenKeys.has(k)) continue;
       seenKeys.add(k);
       const pf = /** @type {string} */ (r.platform);
