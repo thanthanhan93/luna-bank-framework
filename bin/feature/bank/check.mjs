@@ -275,8 +275,7 @@ export function checkData(allScopes = false, only = '') {
   warn.push(...staleRefs([...selP]));
   return { bad, warn, sizes, shared };
 }
-const DURABLE_DOC_TYPE_FROM = '2026-11-26';
-const DURABLE_DOC_TYPE = /-(proposal|report|spec|adr)\.[^./]+$/;
+const DURABLE_DOC_TYPE = /-(proposal|report|spec|adr)\.[^/]+$/;
 /** @param {string} p */
 function workDocsWarns(p) {
   const root = join(BANK, 'work', p, 'docs');
@@ -286,7 +285,7 @@ function workDocsWarns(p) {
   return [
     ...readdirSync(root).filter(f => !dn.includes(f)).sort().map(f => `warn: work/${p}/docs/${f}: loose file; move it into an item or session folder`),
     ...dn.filter(d => !ids.has(d) && !isSessionDir(d)).sort().map(d => `warn: work/${p}/docs/${d}/: folder names no backlog item or session`),
-    ...filesDeep(root, { soft: true }).filter(f => DURABLE_DOC_TYPE.test(f) && (f.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? '') >= DURABLE_DOC_TYPE_FROM).sort().map(f => `warn: work/${p}/docs/${f}: durable type; a work doc type is plan|draft|eval|audit|decision (glossary \`Work doc\`)`),
+    ...filesDeep(root, { soft: true }).filter(f => DURABLE_DOC_TYPE.test(f)).sort().map(f => `warn: work/${p}/docs/${f}: durable type; a work doc type is plan|draft|eval|audit|decision (glossary \`Work doc\`)`),
   ];
 }
 const issueLines = (/** @type {string} */ l) => { const [head, ...rest] = l.split('\n'); return [head, ...rest.map(h => `  ${h}`)]; };
