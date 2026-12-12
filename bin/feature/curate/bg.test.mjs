@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { existsSync, rmSync, readFileSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs';
+import { existsSync, rmSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmp, put, mkbank, SCRIPT } from '../../testkit.mjs';
