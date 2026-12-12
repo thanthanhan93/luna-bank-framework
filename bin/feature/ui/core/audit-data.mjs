@@ -173,7 +173,7 @@ export function extractSeries(results, measureId, opts = {}) {
     return buildShapedSeries(byMonth, nowMonth, 'month', { unit, missingFields, allMissing, storedWeekly: false });
   }
 
-  return shapeWeekRows(weekRows, { per, agg, nowWeek, nowMonth, unit, missingFields, allMissing });
+  return shapeWeekRows(weekRows, { per, agg, nowWeek, nowMonth, monthRows, unit, missingFields, allMissing });
 }
 
 /**
@@ -246,7 +246,7 @@ export function shapeDayRows(dayRows, opts = {}) {
   const weekRows = opts.weekRows ?? [];
   const monthRows = opts.monthRows ?? [];
   if (!dayRows.length) {
-    return shapeWeekRows(weekRows, { per, agg, nowWeek, nowMonth, unit, missingFields, allMissing });
+    return shapeWeekRows(weekRows, { per, agg, nowWeek, nowMonth, monthRows, unit, missingFields, allMissing });
   }
   const meta = { unit, missingFields, allMissing, storedWeekly: false };
   if (per === 'day') {
@@ -272,7 +272,7 @@ export function shapeDayRows(dayRows, opts = {}) {
 
 /**
  * @param {Array<Sample & { period: string }>} weekRows
- * @param {{ per?: 'day' | 'week' | 'month', agg?: Agg, nowWeek?: string, nowMonth?: string, unit?: string | null, missingFields?: string[], allMissing?: boolean }} opts
+ * @param {{ per?: 'day' | 'week' | 'month', agg?: Agg, nowWeek?: string, nowMonth?: string, monthRows?: Array<Sample & { period: string }>, unit?: string | null, missingFields?: string[], allMissing?: boolean }} opts
  * @returns {ShapedSeries}
  */
 export function shapeWeekRows(weekRows, opts = {}) {
@@ -287,7 +287,9 @@ export function shapeWeekRows(weekRows, opts = {}) {
     return { kind: 'week', periods: [], run: [], values: [], counts: [], unit, missingFields, allMissing, storedWeekly: false, isNonPeriod: false };
   }
   if (per === 'month') {
-    return buildShapedSeries(rollupToBuckets(weekRows, monthOfWeek, agg), nowMonth, 'month', {
+    const byMonth = rollupToBuckets(weekRows, monthOfWeek, agg);
+    for (const r of opts.monthRows ?? []) byMonth.set(r.period, { val: r.value, n: r.n });
+    return buildShapedSeries(byMonth, nowMonth, 'month', {
       unit,
       missingFields,
       allMissing,
