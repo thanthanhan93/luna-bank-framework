@@ -13,7 +13,8 @@ A diagnosis identifies the first place a failure occurred; an eval measures beha
 
 - `prompts/protocol/backlog.md` § Backlog item format: fix-item fields.
 - `docs/policies/prompt-standards.md` § Testing prompt changes: suggested eval per change and comparison rules.
-- The `redesign` and `settle-decision` skills: design option, decision and ADR workflows.
+- `prompts/protocol/backlog.md` § Backlog item format: owner questions with options and a recommendation; item Notes `Settled:` and `Rejected:`.
+- `prompts/protocol/protocol.md` § Work (Work doc, `docs/` Write): a settled design choice is written to its repo `docs/` owner, one decision per PR.
 
 ## Interfaces
 
@@ -49,16 +50,16 @@ A diagnosis identifies the first place a failure occurred; an eval measures beha
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| design question | normal | options are evaluated against the user's goal using the `redesign` skill | - | none |
-| settled choice | normal | the `settle-decision` skill records the choice and whether an ADR is needed before dependent spec edits | - | none |
-| choice | not settled | no decision is recorded as settled | the question remains open | none |
+| design question | needs an owner choice | the question is asked through `bank question ask` with at least two options, each with its consequence, and one recommended option | - | prompt: prompts/protocol/backlog.md § Backlog item format |
+| settled choice | normal | the item Notes record `Settled:` and each `Rejected:` option; wording later work must keep is written to its repo `docs/` owner, one decision per PR, before dependent items are handed off | - | prompt: prompts/protocol/backlog.md § Backlog item format; prompt: prompts/protocol/protocol.md § Work (Work doc, `docs/` Write) |
+| choice | not settled | the question stays open under `## Questions`; no `Settled` line exists | the question remains open | prompt: prompts/protocol/backlog.md § Backlog item format |
 
 ## Invariants
 
 | Invariant | Proven by |
 |---|---|
 | A fix-item cause and catchability are retained in the item. | prompt: prompts/protocol/backlog.md § Backlog item format |
-| The owner chooses the design. | none |
+| The owner settles a design choice; later work cites the decision PR and never restates it. | prompt: prompts/protocol/protocol.md § Work (Work doc, `docs/` Write) |
 
 ## Reference
 
