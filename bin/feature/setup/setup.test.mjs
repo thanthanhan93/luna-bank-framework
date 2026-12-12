@@ -376,8 +376,9 @@ test('opencode setup: links bank-session-handle and idempotently registers ./ban
 
 /** @param {Record<string, string>} env @param {number} count */
 function runConcurrentSetup(env, count) {
+  const waitEnv = { ...env, BANK_SETUP_LOCK_WAIT_MS: '600000' };
   return Promise.all(Array.from({ length: count }, () => new Promise((resolve) => {
-    const child = spawn(process.execPath, [SCRIPT, 'setup'], { env });
+    const child = spawn(process.execPath, [SCRIPT, 'setup'], { env: waitEnv });
     let out = '';
     if (child.stdout) child.stdout.on('data', d => { out += String(d); });
     if (child.stderr) child.stderr.on('data', d => { out += String(d); });
