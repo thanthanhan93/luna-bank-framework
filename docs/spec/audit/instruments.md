@@ -488,7 +488,7 @@ The rater brief's classes are reusable; its set paths and blind rule are specifi
 
 **Script.**
 - Measure ids `curate-accept-share` (per layer) and `curate-review-seconds-per-draft`, units share and seconds.
-- Measure id `curate-accepted-items-per-run` (`bin/feature/audit/measure/curate-accepted-items-per-run.mjs`): per kind (`rule`, `skill`, `note`), the median and p90 of accepted items per run from `appliedByKind` of the newest v3 `curate-run` row per run, over all runs; `n` = runs counted.
+- Measure id `curate-accepted-items-per-run` (`bin/feature/audit/measure/curate-accepted-items-per-run.mjs`): per kind (`rule`, `skill`, `note`), the median and p90 of accepted items per run from `appliedByKind` of the newest v3 `curate-run` row per run, over all runs, and `median.total`, the median over runs of the items accepted across all three kinds (the Curate KPI Accepted per run); `n` = runs counted.
 - Inputs: per run dir, `apply/apply.json` `applied`, `declined`, `vetoed`; `draft/drafts.json` `[{target, claims, skip, reason, decline_hint}]`, `skip` in `covered`, `not-rule`, or absent; `apply/shown.json` `{targets, shownAt}`; `~/bank/curate/decisions.jsonl` (835 lines, `kind` `new`/`edit`/`skip`, `layer`, `run`, `date`).
 - Steps: (1) per layer, accepted = `applied` of rules and skills; declined = `declined` plus `vetoed`; skipped = drafts with `skip`; (2) share over accepted, declined and skipped drafts.
 - Missing: review seconds (R4): `applied[]` keys are `target`, `kind`, `status`, `sha256`, no `shownAt` or `appliedAt`.

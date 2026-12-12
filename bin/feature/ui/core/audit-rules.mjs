@@ -1,6 +1,7 @@
 // Audit rules data shaping: aggregates reviewer-findings-by-kind measure rows into periods, CLIs, and KPIs. Used by: bin/feature/ui/views/audit-rules.mjs.
 import { CLIS, FKINDS } from './charts.mjs';
 import { isoWeek, dayOf, monthOf, monthOfDay, periodKind, monthOfWeek, weekOfDay, expandRange, comparePeriods } from '../../../entity/period.mjs';
+import { combineSamples, commonCombineKind, sampleOf } from '../../../entity/audit-combine.mjs';
 
 const MEASURE_PREFIX = 'reviewer-findings-by-kind.';
 const CLI_PREFIX = 'reviewer-findings-by-kind.cli.';
@@ -9,7 +10,7 @@ const KIND_SET = new Set(KIND_KEYS);
 const CLI_KEYS = ['all', ...CLIS];
 
 /**
- * @typedef {{ id?: string, period?: string | null, value?: number | null, n?: number, unit?: string }} MeasureResultRow
+ * @typedef {import('../../../entity/audit-combine.mjs').MeasureRow} MeasureResultRow
  * @typedef {{
  *   kinds: Record<string, Array<number | null>>,
  *   totals: Array<number | null>,
@@ -32,11 +33,14 @@ const CLI_KEYS = ['all', ...CLIS];
  */
 export function shapeFindingsByKind(results, opts = {}) {
   const per = opts.per || 'week';
+  /** @typedef {{ kinds: Record<string, import('../../../entity/audit-combine.mjs').Sample>, n: number }} RowEntry */
   /** @typedef {{ kinds: Record<string, number>, n: number }} PeriodEntry */
-  /** @type {Map<string, Map<string, PeriodEntry>>} */
+  /** @type {Map<string, Map<string, RowEntry>>} */
   const dayBucket = new Map();
-  /** @type {Map<string, Map<string, PeriodEntry>>} */
+  /** @type {Map<string, Map<string, RowEntry>>} */
   const weekBucket = new Map();
+  /** @type {MeasureResultRow[]} */
+  const matched = [];
 
   for (const r of results || []) {
     if (!r || typeof r.id !== 'string' || typeof r.period !== 'string') continue;
@@ -59,39 +63,47 @@ export function shapeFindingsByKind(results, opts = {}) {
       continue;
     }
     if (!CLI_KEYS.includes(cli) || !KIND_SET.has(kind)) continue;
+    matched.push(r);
 
     const target = isDay ? dayBucket : weekBucket;
     let byPeriod = target.get(cli);
     if (!byPeriod) target.set(cli, byPeriod = new Map());
     let entry = byPeriod.get(r.period);
     if (!entry) byPeriod.set(r.period, entry = { kinds: {}, n: 0 });
-    entry.kinds[kind] = Number(r.value);
+    entry.kinds[kind] = sampleOf(r);
     if (typeof r.n === 'number' && Number.isFinite(r.n) && r.n > entry.n) entry.n = r.n;
   }
+  const agg = commonCombineKind(matched);
 
-  /** @param {Map<string, PeriodEntry>} src @param {(p: string) => string | null} bucketOf @param {Map<string, PeriodEntry>} dest */
-  const mergeRollup = (src, bucketOf, dest) => {
-    /** @type {Map<string, { wSum: Record<string, number>, wTot: Record<string, number>, n: number }>} */
-    const acc = new Map();
+  /**
+   * Join the period entries of one bucket by the measure's combine kind; a kind a period has no row for counts as no finding over that period's items.
+   * @param {RowEntry[]} entries @returns {PeriodEntry}
+   */
+  const combineEntries = (entries) => {
+    /** @type {Record<string, number>} */
+    const kinds = {};
+    for (const k of new Set(entries.flatMap((e) => Object.keys(e.kinds)))) {
+      const v = combineSamples(entries.map((e) => e.kinds[k] ?? { value: 0, n: e.n }), agg).value;
+      if (v != null) kinds[k] = v;
+    }
+    return { kinds, n: entries.reduce((a, e) => a + e.n, 0) };
+  };
+
+  /** @param {Map<string, RowEntry>} src @param {(p: string) => string | null} bucketOf @param {Map<string, PeriodEntry>} dest */
+  const rollup = (src, bucketOf, dest) => {
+    /** @type {Map<string, RowEntry[]>} */
+    const groups = new Map();
     for (const [p, entry] of src) {
       const b = bucketOf(p);
       if (b === null) continue;
-      let g = acc.get(b);
-      if (!g) acc.set(b, g = { wSum: {}, wTot: {}, n: 0 });
-      const w = entry.n > 0 ? entry.n : 1;
-      g.n += entry.n;
-      for (const [k, v] of Object.entries(entry.kinds)) {
-        g.wSum[k] = (g.wSum[k] || 0) + v * w;
-        g.wTot[k] = (g.wTot[k] || 0) + w;
-      }
+      let list = groups.get(b);
+      if (!list) groups.set(b, list = []);
+      list.push(entry);
     }
-    for (const [b, g] of acc) {
-      /** @type {Record<string, number>} */
-      const kinds = {};
-      for (const k of Object.keys(g.wSum)) kinds[k] = g.wSum[k] / g.wTot[k];
-      dest.set(b, { kinds, n: g.n });
-    }
+    for (const [b, list] of groups) if (!dest.has(b)) dest.set(b, combineEntries(list));
   };
+  /** @param {string} p */
+  const monthOfPeriod = (p) => (periodKind(p) === 'day' ? monthOfDay(p) : monthOfWeek(p));
 
   const hasDay = dayBucket.size > 0;
   const useDay = hasDay && per === 'day';
@@ -112,13 +124,12 @@ export function shapeFindingsByKind(results, opts = {}) {
     const wMap = weekBucket.get(cli);
     const dMap = dayBucket.get(cli);
     if (useDay) {
-      if (dMap) for (const [p, e] of dMap) merged.set(p, e);
+      if (dMap) for (const [p, e] of dMap) merged.set(p, combineEntries([e]));
     } else if (useMonth) {
-      if (wMap) mergeRollup(wMap, monthOfWeek, merged);
-      if (dMap) mergeRollup(dMap, monthOfDay, merged);
+      rollup(new Map([...(wMap ?? []), ...(dMap ?? [])]), monthOfPeriod, merged);
     } else {
-      if (wMap) for (const [p, e] of wMap) merged.set(p, e);
-      if (dMap) mergeRollup(dMap, weekOfDay, merged);
+      if (wMap) for (const [p, e] of wMap) merged.set(p, combineEntries([e]));
+      if (dMap) rollup(dMap, weekOfDay, merged);
     }
     if (merged.size) {
       bucket.set(cli, merged);

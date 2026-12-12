@@ -224,7 +224,7 @@ export function groupSeriesBySuffix(results, measureId, classifyFn, opts = {}) {
 
 /**
  * Shape guard-block-fires-per-session or guard-inject-fires-per-session rows:
- * each row is fires/session for (guard, platform); total rate = sum(value * n) / sum(distinct platform n).
+ * each row is fires/session for (guard, platform); the guards of one platform share its sessions, so they join by sum, and platforms join by the n-weighted mean over their sessions.
  * @param {MeasureRow[] | null | undefined} results
  * @param {string} measureId
  * @param {{ per?: 'day' | 'week' | 'month', nowDay?: string, nowWeek?: string, nowMonth?: string }} [opts]
@@ -234,8 +234,8 @@ export function shapeGuardFires(results, measureId, opts = {}) {
   const prefix = `${measureId}.`;
   /** @type {MeasureRow[]} */
   const kindRows = [];
-  const byDay = /** @type {Map<string, { fires: number, platN: Map<string, number> }>} */ (new Map());
-  const byWeek = /** @type {Map<string, { fires: number, platN: Map<string, number> }>} */ (new Map());
+  const byDay = /** @type {Map<string, Map<string, Sample[]>>} */ (new Map());
+  const byWeek = /** @type {Map<string, Map<string, Sample[]>>} */ (new Map());
 
   for (const r of results || []) {
     if (!r || r.error || typeof r.id !== 'string') continue;
@@ -244,22 +244,22 @@ export function shapeGuardFires(results, measureId, opts = {}) {
     const suffix = parsed.baseId.slice(prefix.length);
     const dot = suffix.lastIndexOf('.');
     const platform = dot >= 0 ? suffix.slice(dot + 1) : suffix;
-    const val = r.value == null || !Number.isFinite(Number(r.value)) ? null : Number(r.value);
-    const n = typeof r.n === 'number' && Number.isFinite(r.n) ? r.n : 0;
-    if (val == null || n <= 0) continue;
+    const sample = sampleOf(r);
+    if (sample.value == null || sample.n == null || sample.n <= 0) continue;
     kindRows.push(r);
     const target = parsed.kind === 'day' ? byDay : byWeek;
     let w = target.get(parsed.period);
-    if (!w) target.set(parsed.period, w = { fires: 0, platN: new Map() });
-    w.fires += val * n;
-    w.platN.set(platform, Math.max(w.platN.get(platform) || 0, n));
+    if (!w) target.set(parsed.period, w = new Map());
+    let list = w.get(platform);
+    if (!list) w.set(platform, list = []);
+    list.push(sample);
   }
 
-  /** @param {Map<string, { fires: number, platN: Map<string, number> }>} map */
+  /** @param {Map<string, Map<string, Sample[]>>} map */
   const toRows = (map) => [...map.entries()].map(([period, w]) => {
-    let sessions = 0;
-    for (const n of w.platN.values()) sessions += n;
-    return { period, value: sessions > 0 ? w.fires / sessions : null, n: sessions };
+    const platforms = [...w.values()].map((list) => ({ value: combineSamples(list, 'sum').value, n: Math.max(...list.map((x) => x.n ?? 0)) }));
+    const { value, n } = combineSamples(platforms, 'mean');
+    return { period, value, n };
   });
   const weekRows = toRows(byWeek);
   const agg = commonCombineKind(kindRows);
