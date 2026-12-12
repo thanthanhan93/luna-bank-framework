@@ -45,6 +45,13 @@ const capture = async (/** @type {() => Promise<number>} */ fn) => {
   console.error = (...a) => out.push(a.join(' ')); console.log = (...a) => out.push(a.join(' '));
   try { return { code: await fn(), out }; } finally { console.error = e; console.log = l; }
 };
+const withSpawnCap = async (/** @type {number} */ ms, /** @type {() => Promise<void>} */ fn) => {
+  const prev = process.env.BANK_BG_SPAWN_MS;
+  process.env.BANK_BG_SPAWN_MS = String(ms);
+  try { await fn(); } finally {
+    if (prev === undefined) delete process.env.BANK_BG_SPAWN_MS; else process.env.BANK_BG_SPAWN_MS = prev;
+  }
+};
 
 test('gate refusal with --quiet: exit 0, prints nothing', async () => {
   reset();
@@ -109,28 +116,61 @@ test('--bg-run with the right token runs the driver; wrong or missing token exit
   assert.equal(calls[0].mode, 'bg');
 });
 
-test('spawn error releases the lock; quiet exit 0, otherwise exit 1', async () => {
+test('spawn error within the cap releases the lock; quiet exit 0, otherwise exit 1 with the message', async () => {
   reset();
   const bad = /** @type {typeof import('node:child_process').spawn} */ (/** @type {unknown} */ (() => {
     const c = /** @type {import('node:child_process').ChildProcess} */ (/** @type {unknown} */ (Object.assign(new EventEmitter(), { unref: () => {} })));
     setImmediate(() => c.emit('error', new Error('ENOENT boom')));
     return c;
   }));
-  const q = await capture(() => curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: okGate(), spawnImpl: bad }));
-  assert.equal(q.code, 0);
-  assert.deepEqual(q.out, []);
-  assert.ok(!existsSync(lockDir));
-  const m = await capture(() => curateBg(['--bg', '--project', 'demo'], { gateImpl: okGate(), spawnImpl: bad }));
-  assert.equal(m.code, 1);
-  assert.match(m.out.join('\n'), /ENOENT boom/);
-  assert.ok(!existsSync(lockDir));
+  await withSpawnCap(5000, async () => {
+    const q = await capture(() => curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: okGate(), spawnImpl: bad }));
+    assert.equal(q.code, 0);
+    assert.deepEqual(q.out, []);
+    assert.ok(!existsSync(lockDir));
+    const m = await capture(() => curateBg(['--bg', '--project', 'demo'], { gateImpl: okGate(), spawnImpl: bad }));
+    assert.equal(m.code, 1);
+    assert.match(m.out.join('\n'), /ENOENT boom/);
+    assert.ok(!existsSync(lockDir));
+  });
+});
+
+/** @returns {{ child: import('node:child_process').ChildProcess, spawnImpl: typeof import('node:child_process').spawn }} */
+const silentSpawn = (emitSpawn = false) => {
+  const child = /** @type {import('node:child_process').ChildProcess} */ (/** @type {unknown} */ (Object.assign(new EventEmitter(), { unref: () => {} })));
+  const spawnImpl = /** @type {typeof import('node:child_process').spawn} */ (/** @type {unknown} */ (() => {
+    if (emitSpawn) setImmediate(() => child.emit('spawn'));
+    return child;
+  }));
+  return { child, spawnImpl };
+};
+
+test('a spawn error after the cap still releases the lock', async () => {
+  reset();
+  const { child, spawnImpl } = silentSpawn();
+  await withSpawnCap(10, async () => {
+    const code = await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: okGate(), spawnImpl });
+    assert.equal(code, 0);
+    assert.ok(existsSync(lockDir), 'the child has neither spawned nor failed yet');
+    assert.doesNotThrow(() => child.emit('error', new Error('ENOENT late')));
+    assert.ok(!existsSync(lockDir));
+  });
+});
+
+test('an error after a successful spawn keeps the lock of the running child', async () => {
+  reset();
+  const { child, spawnImpl } = silentSpawn(true);
+  await withSpawnCap(5000, async () => {
+    const code = await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: okGate(), spawnImpl });
+    assert.equal(code, 0);
+    assert.doesNotThrow(() => child.emit('error', new Error('kill failed')));
+    assert.ok(existsSync(lockDir));
+  });
 });
 
 test('burst: two parallel curateBg calls spawn once, the loser returns before the winner finishes spawning', async () => {
   reset();
-  const prev = process.env.BANK_BG_SPAWN_MS;
-  process.env.BANK_BG_SPAWN_MS = '5000';
-  try {
+  await withSpawnCap(5000, async () => {
     /** @type {() => void} */
     let release = () => {};
     const latch = new Promise(r => { release = () => r(undefined); });
@@ -151,9 +191,7 @@ test('burst: two parallel curateBg calls spawn once, the loser returns before th
     assert.equal(calls.length, 1);
     assert.ok(finished[1] - t0 < 4000, 'the winner waited for its spawn cap, so the loser was held behind it');
     assert.ok(existsSync(lockDir), 'the winner keeps the lock for its child');
-  } finally {
-    if (prev === undefined) delete process.env.BANK_BG_SPAWN_MS; else process.env.BANK_BG_SPAWN_MS = prev;
-  }
+  });
 });
 
 test('skip record: no-key refusal writes bg-skip.json {project, reason, at}; below-threshold writes none', async () => {

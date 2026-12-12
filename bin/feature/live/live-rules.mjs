@@ -10,6 +10,8 @@ import { today } from '../../infra/time.mjs';
 import { mapRoleSessions } from '../audit/role-sessions.mjs';
 import { normalizeSessionCached } from '../audit/role-normalize.mjs';
 import { checkRoleSession } from '../audit/role-invariants.mjs';
+import { invariantPrecisionGate } from '../audit/role-invariants-registry.mjs';
+import { INVARIANT_GROUPS } from '../ui/core/live-rules.mjs';
 import { readGraphifyUse, rulesWindowBounds } from './live-graphify-use.mjs';
 
 export { rulesWindowBounds };
@@ -258,6 +260,7 @@ export function readLiveRules({
     invariants: {
       sessionsChecked,
       byInv: violationsByInv,
+      unreliable: INVARIANT_GROUPS.flatMap((g) => g.ids).filter((id) => !invariantPrecisionGate(id).meetsBar),
       total: totalViolations,
       prevTotal: prevViolations,
       mergeWithoutApproval,
