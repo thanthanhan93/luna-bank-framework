@@ -47,6 +47,7 @@ import {
   PROTOCOL_TOPICS,
   invariantTopic,
   invariantPrecisionGate,
+  INVARIANT_PRECISION,
   loadInvariantPrecision,
 } from './role-invariants.mjs';
 import { measurePrecision } from './role-invariants-precision.mjs';
@@ -1123,6 +1124,18 @@ test('D11 allows AskUserQuestion merge approvals and review-before-verify standi
     ],
   };
   assert.equal(checkD11(reviewBeforeVerifyStanding).length, 1);
+});
+
+test('measurePrecision without a manifest summarizes the registry precision table and refuses verify', () => {
+  const res = measurePrecision();
+  assert.equal(res.verification, null);
+  for (const [id, { tp, n }] of Object.entries(INVARIANT_PRECISION)) {
+    assert.deepEqual(
+      { tp: res.summary[id].tp, n: res.summary[id].n, meetsBar: res.summary[id].meetsBar },
+      { tp, n, meetsBar: invariantPrecisionGate(id).meetsBar },
+    );
+  }
+  assert.throws(() => measurePrecision({ verify: true }), /manifest/);
 });
 
 test('measurePrecision verifies hits from source and flags unmatched samples', () => {
