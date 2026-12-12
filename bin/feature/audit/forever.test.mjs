@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -94,6 +94,20 @@ test('a forever loader runs once per report run and every measure reads the same
   assert.deepEqual(result.results.map(r => [r.id, r.value]), [['a', 1], ['b', 1]]);
 });
 
+test('cachedPrs: one cache entry per repo, so another repo neither evicts nor reads the default repo entry', () => {
+  const bank = mkdtempSync(join(tmpdir(), 'audit-prs-repos-'));
+  const other = mkdtempSync(join(tmpdir(), 'audit-prs-other-'));
+  try {
+    assert.deepEqual(cachedPrs({ bank, fetch: () => [{ number: 1 }] }), [{ number: 1 }]);
+    assert.deepEqual(cachedPrs({ bank, repo: other, fetch: () => [{ number: 6 }] }), [{ number: 6 }]);
+    assert.deepEqual(cachedPrs({ bank, ttl: Infinity, fetch: () => null }), [{ number: 1 }], 'default repo entry survives the other repo write');
+    assert.deepEqual(cachedPrs({ bank, repo: other, ttl: Infinity, fetch: () => null }), [{ number: 6 }]);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+    rmSync(other, { recursive: true, force: true });
+  }
+});
+
 test('cachedPrs: fresh cache skips the fetch, stale refetches, failed fetch falls back to the stale cache, corrupt cache refetches', () => {
   const bank = mkdtempSync(join(tmpdir(), 'audit-prs-cache-'));
   const ttl = 1000;
@@ -104,7 +118,8 @@ test('cachedPrs: fresh cache skips the fetch, stale refetches, failed fetch fall
   assert.deepEqual(cachedPrs({ bank, now: 5500, ttl, fetch: () => { throw new Error('must not fetch'); } }), [{ number: 1 }], 'fresh cache skips the fetch');
   assert.deepEqual(cachedPrs({ bank, now: 7000, ttl, fetch: () => null }), [{ number: 1 }], 'failed fetch falls back to the stale cache');
   assert.deepEqual(cachedPrs({ bank, now: 8000, ttl, fetch: () => [{ number: 2 }] }), [{ number: 2 }], 'stale cache refetches');
-  writeFileSync(join(bank, '.cache/audit/gh-merged-prs.json'), '{nope');
+  const [cacheFile] = readdirSync(join(bank, '.cache/audit')).filter(f => f.startsWith('gh-merged-prs-'));
+  writeFileSync(join(bank, '.cache/audit', cacheFile), '{nope');
   assert.deepEqual(cachedPrs({ bank, now: 9000, ttl, fetch: () => [{ number: 3 }] }), [{ number: 3 }], 'corrupt cache refetches');
 });
 

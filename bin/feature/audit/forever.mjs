@@ -1,4 +1,5 @@
 // Forever sources for measures that read durable trees and history.
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync, renameSync, mkdirSync, rmSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { ROOT, BANK } from '../../infra/roots.mjs';
@@ -91,14 +92,14 @@ function repo({ repo = ROOT } = {}) {
   };
 }
 
-/** @param {string} bank */
-const prsCachePath = bank => join(auditDir(bank), 'gh-merged-prs.json');
+/** @param {string} bank @param {string} key */
+const prsCachePath = (bank, key) => join(auditDir(bank), `gh-merged-prs-${createHash('sha1').update(key).digest('hex').slice(0, 12)}.json`);
 
 /** @param {{ bank?: string, repo?: string, now?: number, ttl?: number, fetch?: () => unknown[] | null }} [opts] */
 export function cachedPrs({ bank, repo = ROOT, now = Date.now(), ttl = cfg('gh.merged_prs_cache_ttl_ms'), fetch } = {}) {
   const b = /** @type {string} */ (bank);
   const key = repoRoot(repo) || repo;
-  const path = prsCachePath(b), tmpPath = `${path}.tmp-${process.pid}`;
+  const path = prsCachePath(b, key), tmpPath = `${path}.tmp-${process.pid}`;
   const read = () => { try { const c = JSON.parse(readFileSync(path, 'utf8')); return Array.isArray(c.prs) && c.repo === key ? c : null; } catch { return null; } };
   const cached = read();
   if (cached && now - cached.at < ttl) return cached.prs;

@@ -507,4 +507,5 @@ test('same-period PRs cache is keyed by repo: another repo neither reads nor ove
   assert.deepEqual((await run(repoA, 9001)).samePeriodPrs.prs.map((/** @type {any} */ p) => p.number), [9001]);
   assert.deepEqual((await run(repoB, 6)).samePeriodPrs.prs.map((/** @type {any} */ p) => p.number), [6]);
   assert.deepEqual((await run(repoB, 7)).samePeriodPrs.prs.map((/** @type {any} */ p) => p.number), [6], 'repo B reads its own fresh cache');
+  assert.deepEqual((await run(repoA, 9002)).samePeriodPrs.prs.map((/** @type {any} */ p) => p.number), [9001], 'repo A entry survives the repo B write');
 });
