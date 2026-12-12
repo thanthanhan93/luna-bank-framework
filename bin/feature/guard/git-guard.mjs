@@ -39,8 +39,14 @@ function gitGuard(input) {
         if (!cur) return;
         const hasCreate = args.some(a => /^-[bBcC]/.test(a));
         const nonFlag = args.find(a => a !== '-' && !a.startsWith('-'));
-        if (!(!hasCreate && nonFlag === cur) && !(m[1] === 'checkout' && !nonFlag && !hasCreate)) {
-          return deny(`git-guard: main checkout stays on ${cur} (parallel sessions share it). Use a worktree: git worktree add .worktrees/<b> -b <b>; restore files with git restore or checkout -- <file>.`);
+        const selfSwitch = !hasCreate && nonFlag === cur;
+        const backToMain = !hasCreate && nonFlag === 'main';
+        const restore = m[1] === 'checkout' && !nonFlag && !hasCreate;
+        if (!selfSwitch && !backToMain && !restore) {
+          const worktree = 'Use a worktree: git worktree add .worktrees/<b> -b <b>; restore files with git restore or checkout -- <file>.';
+          return deny(cur === 'main'
+            ? `git-guard: main checkout stays on ${cur} (parallel sessions share it). ${worktree}`
+            : `git-guard: main checkout is on ${cur}; switch back to main first (git switch main). ${worktree}`);
         }
       }
     }
