@@ -14,7 +14,7 @@ Reviewers and implementers check hook and adapter changes against this file.
    - hot-path commands (named in `hooks/hooks.json` or spawned by an adapter under `adapters/`) import nothing cold (`structure[hotpath]`);
    - `context` always exits 0, except when `config/defaults.json` is missing or unparsable (broken checkout: `bin/infra/config.mjs` throws on the first `cfg()` call, which `bin/infra/roots.mjs` makes at import);
    - adapter tests use fixtures recorded from the real CLI (`BANK_DUMP_EVENTS=<dir>`, fixtures in `adapters/*/fixtures/`), never hand-built ones; an event not yet recorded is named in the test file;
-   - a Live smoke (`prompts/skills/evaluation/evaluate-prompt-change/`, `references/live-smoke.md`) on each changed CLI before merge.
+   - a Live smoke (`prompts/skills/evaluation/evaluate-prompt-change/`, `references/live-smoke.md`) on each changed CLI is suggested before merge, with its estimate; it runs only in the scope the owner picks.
 
 7. Git hook chaining: setup never replaces or deletes a foreign git hook; it chains fail-open; owner = `gitHooksStep` in `bin/feature/setup.mjs`.
 

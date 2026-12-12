@@ -18,7 +18,7 @@ Question counts per group, live and dry run counts: `eval/README.md` and `eval/s
 
 | Behaviour | Owner |
 |---|---|
-| Which prompt change needs which minimum eval | `docs/policies/prompt-standards.md` § Testing prompt changes |
+| Which eval to suggest for which prompt change | `docs/policies/prompt-standards.md` § Testing prompt changes |
 
 ## Interfaces
 
