@@ -293,7 +293,7 @@ test('config: adapter timeout comes from config/defaults.json', async () => {
     const defaults = JSON.parse(readFileSync(new URL('../../config/defaults.json', import.meta.url), 'utf8'));
     defaults.timeouts.adapter_ms.default = 200;
     writeFileSync(join(root, 'config/defaults.json'), JSON.stringify(defaults));
-    writeFileSync(join(root, 'bin/bank.mjs'), "import { readFileSync } from 'node:fs'; readFileSync(0); if (process.argv[2] === 'guard') setInterval(() => {}, 1000);\n");
+    writeFileSync(join(root, 'bin/bank.mjs'), "import { readFileSync } from 'node:fs'; readFileSync(0); if (process.argv[2] === 'guard' && process.argv[3] === 'run') setInterval(() => {}, 1000);\n");
     const { default: plugin } = await import(pathToFileURL(join(root, 'adapters/opencode/bank.js')).href);
     const tools = {};
     await plugin.setup({ location: { directory: repo }, session: { hook() {}, get: async () => ({ location: { directory: repo } }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook() {} }, event: { subscribe: async function* () {} } });
