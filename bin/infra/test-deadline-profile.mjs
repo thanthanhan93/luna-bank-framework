@@ -10,7 +10,7 @@ export const DEADLINE_ENV_KEYS = [
   'BANK_GUARD_DISPATCH_TIMEOUT_MS',
 ];
 
-/** Fills each deadline key the caller has not set; an explicit value wins. */
+/** Fills each deadline key the caller has not set; an explicit value wins. @param {Record<string, string | undefined>} env @returns {Record<string, string | undefined>} */
 export function applyDeadlineProfile(env) {
   for (const key of DEADLINE_ENV_KEYS) env[key] ??= TEST_DEADLINE_MS;
   return env;
