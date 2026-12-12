@@ -1,8 +1,8 @@
 // Audit history entity: the one owner of the history file `audit/history.jsonl` (audit spec R6) and its row append/read.
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { WORK_DIR, AUDIT_DIR } from './layers.mjs';
+import { AUDIT_DIR } from './layers.mjs';
 import { KIND_TABLE, checkRow, grainProblems } from './audit-kinds.mjs';
 import { parseJsonLines } from '../infra/util.mjs';
 import { statStamp } from '../infra/stamp.mjs';
@@ -10,8 +10,6 @@ import { isoWeek, weekOfDay } from './period.mjs';
 
 
 export const HISTORY_REL = join(AUDIT_DIR, 'history.jsonl');
-/** @param {string} bank @param {string} week */
-const LEGACY_AUDIT_REL = join(WORK_DIR, 'global', 'audit');
 /** @param {string} bank */
 const historyPath = bank => join(bank, HISTORY_REL);
 
@@ -130,38 +128,6 @@ function writeAtomic(file, content, { writeFn = writeFileSync, renameFn = rename
 }
 
 /**
- * @param {string} bank
- * @param {{ writeFn?: typeof writeFileSync, renameFn?: typeof renameSync, unlinkFn?: typeof unlinkSync }} [ops]
- */
-export function migrateRoleInvariantKeys(bank, ops = {}) {
-  const file = historyPath(bank);
-  if (!existsSync(file)) return 0;
-  const raw = readFileSync(file, 'utf8');
-  if (!raw.includes('"role-invariants"')) return 0;
-  let changed = 0;
-  const seen = new Set();
-  const keep = [];
-  for (const l of raw.split('\n')) {
-    if (!l.trim()) continue;
-    let o = null;
-    try { o = JSON.parse(l); } catch (e) { console.error(`bank: ${file}: malformed line kept: ${/** @type {Error} */ (e).message}`); }
-    if (o && typeof o === 'object' && o.kind === 'role-invariants' && typeof o.week === 'string' && o.week) {
-      const canonical = KIND_TABLE['role-invariants'].key(o);
-      if (seen.has(canonical)) { changed++; continue; }
-      seen.add(canonical);
-      if (o.key !== canonical) {
-        changed++;
-        keep.push(JSON.stringify({ ...o, key: canonical }));
-        continue;
-      }
-    }
-    keep.push(l);
-  }
-  if (changed > 0) writeAtomic(file, keep.join('\n') + (keep.length ? '\n' : ''), ops);
-  return changed;
-}
-
-/**
  * Rewrite stored rows in place, keeping their order and every other line: `rewrite(row)` returns the replacement row, or null to keep the row as stored. One atomic replace; returns the number of rows replaced.
  * @param {string} bank @param {(row: Record<string, any>) => Record<string, any> | null} rewrite
  * @param {{ writeFn?: typeof writeFileSync, renameFn?: typeof renameSync, unlinkFn?: typeof unlinkSync }} [ops]
@@ -211,37 +177,4 @@ export function replaceRows(bank, drop, add, now = new Date(), ops = {}) {
   const lines = [...kept, ...out.map(r => JSON.stringify(r))];
   writeAtomic(file, lines.length ? lines.join('\n') + '\n' : '', ops);
   return out;
-}
-
-/** @param {string} bank */
-export function migrateAudit(bank) {
-  const res = { moved: /** @type {string[]} */ ([]), merged: 0 };
-  try {
-    const legacy = join(bank, LEGACY_AUDIT_REL), dest = join(bank, AUDIT_DIR), name = 'history.jsonl';
-    if (!existsSync(legacy)) return res;
-    for (const e of readdirSync(legacy)) {
-      if (e === name || existsSync(join(dest, e))) continue;
-      mkdirSync(dest, { recursive: true });
-      renameSync(join(legacy, e), join(dest, e));
-      res.moved.push(e);
-    }
-    const old = join(legacy, name);
-    if (!existsSync(old) || statSync(old).size === 0) return res;
-    const seen = new Set(readHistory(bank).map(r => `${r.kind}\n${r.key}`)), keep = /** @type {string[]} */ ([]);
-    for (const l of readFileSync(old, 'utf8').split('\n')) {
-      let o;
-      try { o = JSON.parse(l); } catch { continue; }
-      if (!o || typeof o !== 'object' || typeof o.kind !== 'string' || !Object.hasOwn(KIND_TABLE, o.kind) || seen.has(`${o.kind}\n${o.key}`)) continue;
-      seen.add(`${o.kind}\n${o.key}`);
-      keep.push(l);
-    }
-    if (keep.length) {
-      const file = historyPath(bank);
-      mkdirSync(dirname(file), { recursive: true });
-      appendFileSync(file, (existsSync(file) && !endsWithNewline(file) ? '\n' : '') + keep.join('\n') + '\n');
-    }
-    writeFileSync(old, '');
-    res.merged = keep.length;
-  } catch (e) { const err = /** @type {Error} */ (e); console.error(`bank: migrateAudit: ${err.message}`); }
-  return res;
 }

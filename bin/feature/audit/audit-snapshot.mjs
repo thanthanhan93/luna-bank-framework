@@ -7,7 +7,7 @@ import { cfg, HOUR_MS } from '../../infra/config.mjs';
 import { isBg } from '../../infra/util.mjs';
 import { detachBg } from '../../infra/detach.mjs';
 import { takeLock, lockToken, releaseLock } from '../../infra/lock.mjs';
-import { appendRows, readHistory, lastSnapshotAt, migrateAudit, migrateRoleInvariantKeys, HISTORY_REL } from '../../entity/audit-history.mjs';
+import { appendRows, readHistory, lastSnapshotAt, HISTORY_REL } from '../../entity/audit-history.mjs';
 import { auditDir, initCacheDir } from '../../entity/cache.mjs';
 import { resolveSessionRole } from '../../entity/role-map.mjs';
 
@@ -38,9 +38,7 @@ export async function snapshot(bank = BANK, now = Date.now()) {
   if (!takeLock(dir, now)) return { locked: true };
   const token = lockToken(dir);
   try {
-    migrateAudit(bank);
     removeMeasureRows(bank);
-    migrateRoleInvariantKeys(bank);
     const { migrateCurateRunDays } = await import('./curate-run-day-migrate.mjs');
     migrateCurateRunDays(bank);
     const { migrateCurateRunV4 } = await import('./curate-run-v4-migrate.mjs');
