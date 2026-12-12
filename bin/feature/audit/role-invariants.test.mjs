@@ -1338,6 +1338,7 @@ test('D14 flags short re-shows of a pending question and ignores a PR number onc
   const out = checkD14(mkReportSession([askCall], [HUMAN_TURN, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply(optionRef, 1, 2)]));
   assert.equal(out.length, 1);
   assert.equal(out[0].evidence, 0);
+  assert.deepEqual(checkD14(mkReportSession([askCall], [HUMAN_TURN, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply('#12 see DATA. later', 1, 2)])), []);
   const prNumber = mkReportSession([askCall], [HUMAN_TURN, { text: '12A', at: null }, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply('merged PR `#12` [LBF-9]', 1, 3)]);
   assert.deepEqual(checkD14(prNumber), []);
 });

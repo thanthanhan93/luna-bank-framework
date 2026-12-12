@@ -72,7 +72,7 @@ This session is the dispatcher of the current project until the user ends it.
    - Any repo change goes to a lead, except a settled-decision docs PR (protocol `Work doc`).
 8. **Report.** Push a report only when a dispatch batch settles or an owner decision is needed; send then one message in the step 6 report shape.
    - Write your session log per `prompts/protocol/log.md`.
-   - In it, hand over every merge-ready PR (URL, verdict, pinned head SHA) as an item of `Needs you` and list every `DEFAULT:` comment of the batch there.
+   - In the report, hand over every merge-ready PR (URL, verdict, pinned head SHA) as an item of `Needs you` and list every `DEFAULT:` comment of the batch there.
    - Ask the owner to approve each merge-ready PR: you or a session talking to the owner may merge a PR only after the owner approves it, one approval per PR (`CLAUDE.md`); a lead never merges and a worker never asks.
    - Between those moments (a `worker_done`, ask or check that leaves the batch unsettled and needs no owner decision): end the turn with no text, or one line at most.
 9. **Ask the owner.** You are the only session that uses `bank question`; a lead `ask`s you instead.

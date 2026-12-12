@@ -156,7 +156,7 @@ function closedQuestionId(argv) {
 function mentionsQuestion(reply, id) {
   const ref = new RegExp(`#${id}(?!\\d)`);
   const wrapped = new RegExp(`\`#${id}\`(?!\\d)`);
-  return nonEmptyLines(reply.text).some(l => ref.test(l) && (/A\./.test(l) || /\[[A-Za-z]+-\d+\]/.test(l) || wrapped.test(l)));
+  return nonEmptyLines(reply.text).some(l => ref.test(l) && (/\bA\./.test(l) || /\[[A-Za-z]+-\d+\]/.test(l) || wrapped.test(l)));
 }
 
 /**
