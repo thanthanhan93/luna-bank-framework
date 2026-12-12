@@ -758,25 +758,6 @@
       ]
     },
     {
-      "id": "bin_feature_audit_measure_autonomy_turn_class_share_mjs",
-      "type": "backend",
-      "label": "autonomy-turn-class-share.mjs",
-      "sublabel": "Measure: share of judged…",
-      "pos": [
-        492,
-        540
-      ],
-      "size": [
-        214,
-        40
-      ],
-      "sources": [
-        {
-          "path": "bin/feature/audit/measure/autonomy-turn-class-share.mjs"
-        }
-      ]
-    },
-    {
       "id": "bin_feature_audit_measure_backlog_throughput_and_merge_time_mjs",
       "type": "backend",
       "label": "backlog-throughput-and-merge-time.mjs",
@@ -887,25 +868,6 @@
       "sources": [
         {
           "path": "bin/feature/audit/measure/compactions-by-role.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_feature_audit_measure_consistency_run_kind_share_mjs",
-      "type": "backend",
-      "label": "consistency-run-kind-share.mjs",
-      "sublabel": "Measure: share of judged…",
-      "pos": [
-        944,
-        590
-      ],
-      "size": [
-        214,
-        40
-      ],
-      "sources": [
-        {
-          "path": "bin/feature/audit/measure/consistency-run-kind-share.mjs"
         }
       ]
     },
@@ -2107,25 +2069,6 @@
       ]
     },
     {
-      "id": "bin_feature_audit_measure_unwanted_stop_or_workaround_share_mjs",
-      "type": "backend",
-      "label": "unwanted-stop-or-workaround-share.mjs",
-      "sublabel": "Measure: share of judged…",
-      "pos": [
-        718,
-        1240
-      ],
-      "size": [
-        214,
-        40
-      ],
-      "sources": [
-        {
-          "path": "bin/feature/audit/measure/unwanted-stop-or-workaround-share.mjs"
-        }
-      ]
-    },
-    {
       "id": "bin_feature_audit_measure_useful_vs_waste_per_week_mjs",
       "type": "backend",
       "label": "useful-vs-waste-per-week.mjs",
@@ -2141,25 +2084,6 @@
       "sources": [
         {
           "path": "bin/feature/audit/measure/useful-vs-waste-per-week.mjs"
-        }
-      ]
-    },
-    {
-      "id": "bin_feature_audit_measure_verified_body_complete_mjs",
-      "type": "backend",
-      "label": "verified-body-complete.mjs",
-      "sublabel": "Measure: share of judged…",
-      "pos": [
-        40,
-        1290
-      ],
-      "size": [
-        214,
-        40
-      ],
-      "sources": [
-        {
-          "path": "bin/feature/audit/measure/verified-body-complete.mjs"
         }
       ]
     },
@@ -6882,14 +6806,12 @@
         "bin_feature_audit_measure_kit_mjs",
         "bin_feature_audit_measure_run_mjs",
         "bin_feature_audit_measure_adapter_fix_commit_rate_mjs",
-        "bin_feature_audit_measure_autonomy_turn_class_share_mjs",
         "bin_feature_audit_measure_backlog_throughput_and_merge_time_mjs",
         "bin_feature_audit_measure_bank_search_calls_per_session_mjs",
         "bin_feature_audit_measure_bank_search_zero_hit_share_mjs",
         "bin_feature_audit_measure_cleanup_actions_per_month_mjs",
         "bin_feature_audit_measure_cleanup_tokens_saved_per_batch_mjs",
         "bin_feature_audit_measure_compactions_by_role_mjs",
-        "bin_feature_audit_measure_consistency_run_kind_share_mjs",
         "bin_feature_audit_measure_context_per_turn_mjs",
         "bin_feature_audit_measure_corrects_lines_per_month_mjs",
         "bin_feature_audit_measure_cost_by_cli_mjs",
@@ -6953,9 +6875,7 @@
         "bin_feature_audit_measure_tokens_by_role_week_mjs",
         "bin_feature_audit_measure_tool_errors_per_session_mjs",
         "bin_feature_audit_measure_unit_minutes_by_role_mjs",
-        "bin_feature_audit_measure_unwanted_stop_or_workaround_share_mjs",
         "bin_feature_audit_measure_useful_vs_waste_per_week_mjs",
-        "bin_feature_audit_measure_verified_body_complete_mjs",
         "bin_feature_audit_measures_mjs",
         "bin_feature_audit_pr_impact_mjs",
         "bin_feature_audit_report_mjs",
@@ -7154,14 +7074,12 @@
         "bin_feature_audit_measure_kit_mjs",
         "bin_feature_audit_measure_run_mjs",
         "bin_feature_audit_measure_adapter_fix_commit_rate_mjs",
-        "bin_feature_audit_measure_autonomy_turn_class_share_mjs",
         "bin_feature_audit_measure_backlog_throughput_and_merge_time_mjs",
         "bin_feature_audit_measure_bank_search_calls_per_session_mjs",
         "bin_feature_audit_measure_bank_search_zero_hit_share_mjs",
         "bin_feature_audit_measure_cleanup_actions_per_month_mjs",
         "bin_feature_audit_measure_cleanup_tokens_saved_per_batch_mjs",
         "bin_feature_audit_measure_compactions_by_role_mjs",
-        "bin_feature_audit_measure_consistency_run_kind_share_mjs",
         "bin_feature_audit_measure_context_per_turn_mjs",
         "bin_feature_audit_measure_corrects_lines_per_month_mjs",
         "bin_feature_audit_measure_cost_by_cli_mjs",
@@ -7225,9 +7143,7 @@
         "bin_feature_audit_measure_tokens_by_role_week_mjs",
         "bin_feature_audit_measure_tool_errors_per_session_mjs",
         "bin_feature_audit_measure_unit_minutes_by_role_mjs",
-        "bin_feature_audit_measure_unwanted_stop_or_workaround_share_mjs",
         "bin_feature_audit_measure_useful_vs_waste_per_week_mjs",
-        "bin_feature_audit_measure_verified_body_complete_mjs",
         "bin_feature_audit_measures_mjs",
         "bin_feature_audit_pr_impact_mjs",
         "bin_feature_audit_report_mjs",

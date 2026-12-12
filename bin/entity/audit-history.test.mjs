@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
-import { HISTORY_REL, appendRows, replaceRows, readHistory, migrateAudit, migrateRoleInvariantKeys, judgeDir, lastSnapshotAt } from './audit-history.mjs';
+import { HISTORY_REL, appendRows, replaceRows, readHistory, migrateAudit, migrateRoleInvariantKeys, lastSnapshotAt } from './audit-history.mjs';
 import { KINDS, AUDIT_DIR, layerDirs } from './layers.mjs';
 
 const GUARD = { kind: 'guard', week: '2026-W40', day: '2026-09-30', platform: 'claude-code', effects: { block: 0, inject: 0 }, project: 'p', guard: 'g', kinds: { run: 0, fire: 0, error: 0, dispatcher: 0 }, results: { changed: 0, unchanged: 0, failed: 0 } };
@@ -135,10 +135,6 @@ test('migrate: nothing to do, a name clash and an old-only bank', () => {
 test('audit/ is not a serve tab or a layer', () => {
   assert.equal(KINDS.includes(AUDIT_DIR), false);
   assert.equal(layerDirs().includes(AUDIT_DIR), false);
-});
-
-test('judgeDir joins the bank, audit and week', () => {
-  assert.equal(judgeDir('/b', '2026-W40'), '/b/audit/judge/2026-W40');
 });
 
 test('lastSnapshotAt: returns latest non-partial finite snapshot timestamp, skips malformed/partial, logs bad lines', t => {

@@ -4181,8 +4181,7 @@ test('serve: GET /api/audit-measures returns kept measure results, excludes drop
   assert.ok(Array.isArray(body.results));
   assert.ok(body.results.some((/** @type {any} */ r) => r.id === 'reviewer-findings-by-kind.bug' && r.period === '2026-11-25' && r.value === 2));
   const dropped = new Set([
-    'verified-body-complete', 'consistency-run-kind-share', 'unwanted-stop-or-workaround-share',
-    'autonomy-turn-class-share', 'tokens-by-role-week', 'knowledge-summary-defects-share',
+    'tokens-by-role-week', 'knowledge-summary-defects-share',
     'curate-finding-share-by-kind', 'guard-pass-fail-and-top-5', 'recorded-mistakes', 'corrects-lines-per-month',
   ]);
   for (const r of body.results) {

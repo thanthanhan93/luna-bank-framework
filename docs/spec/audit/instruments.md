@@ -101,19 +101,6 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
 - **Backlog items:** `~/bank/work/<p>/backlog/*.md` and `backlog/done/*.md`, frontmatter `created:`, `kind:` (`chore`, `decision`, `feat`, `fix`), `prio:`; body `Intent:`, `Todo:`, `Done:`.
 - **Curate commits:** bank git commits with subject `curate: <p>: <n> knowledge, <n> rules, <n> skills, <n> logs` (99 since 2026-10-17); 63 of them carry a `run: <run id>` body line.
 
-### Judge instrument
-
-- **Labels file:** the judge writes `audit/judge/<week>/<judge id>.jsonl`, one line `{id, label, evidence}` per item; the measure script reads it.
-- **Sample:** order the population by `sha256("<seed>|<item id>")` ascending and take the first n; the seed is the week key (`2026-W46`), recorded with the number.
-- **Owner check:** items 1 to 5 of each block of 20 in that order go to the owner, unseen labels, same label set; a script compares the two label sets.
-- **Model:** `gemini-4-neon-medium` (the `audit.judge_model` key and the `bank audit judge` command were removed 2026-12-08; no writer exists today), invoked headless through `agy -p <prompt> --model <m> --output-format json --disable-slash-commands --print-timeout 120s`.
-  The judge model must be a single fixed non-Claude model (its name never starts with `claude`): a model change starts a new baseline, and a run fails the week rather than falling back to another model.
-  An item whose work was served by the judge model (checked via session/router model records for `gemini-4-neon-medium`, when recorded) leaves the sample.
-  `gemini-4-neon` is also the `reviewer` and `bug-fix` row of `prompts/pstack/models.md`, so items served by it leave the sample (owner 2026-11-26).
-  Probe 2026-11-26 (`~/bank/work/luna-bank-framework/docs/weekly-agy-judge/summary.json`, J1 on 20 PRs x 2 runs): 59/60 facts agreed (60/60 parsed), 5.58 and 6.06 minutes total wall clock, 461,224 and 199,634 total tokens, no cost field reported in `agy` JSON (`cost_usd: null`).
-  Rejected: `cx/gpt-6.1-terra` via 9router (rate-limited with HTTP 429 on 2026-11-15), `role-*` combos (fall back to Claude models), and `ag/*` providers via 9router (missing credentials on 2026-11-15).
-- **Prompt:** the fixed text per judge id is in the Appendix; a changed prompt starts a new baseline.
-
 ### Prior audit
 
 `A/` is the 2026-11-14 audit script folder, deleted on 2026-12-08; `A/` citations below name scripts for design reference only. `D/` is `~/bank/work/luna-bank-framework/docs/`.
@@ -145,18 +132,11 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 - Inputs: merged PRs; `orca-run` rows linked by `pr`; in the run, assistant `tool_use` `name: "Bash"` with `input.command`, and its `toolUseResult` (`stdout`, `stderr`, `interrupted`).
 - Steps: (1) find the last Bash command matching `git commit` before the PR's `mergedAt`; (2) look for a later Bash command matching the repo test command (`node --test`) or `eval/suites/memory-protocol/run.mjs`, not `interrupted`; (3) value = PRs with one / linked orchestrate PRs.
 - Population: `orca-run` rows with `end: "merge"` in 30 days.
-- Helper for the judge: whether the body contains the first 7 characters of `headRefOid`.
-
-**Judge.**
-- Judge id J1, measure id `verified-body-complete` (`bin/feature/audit/measure/verified-body-complete.mjs`), unit share.
-- Per PR it labels three facts, each `yes`/`no`: suite and result named, head named, untested parts listed; an item counts when all three are `yes`.
-- Evidence: the quoted body line per `yes`.
-- Sample: 20 orchestrate PRs, seeded; owner checks 5.
 
 **Reuse.** `A/improvement-basis/afterkw.mjs` scans keyword wording of the snapshot bodies; it does not test the three facts: not reusable.
 `A/improvement-basis/classify-final.mjs` holds hand classes as literals: not reusable.
 
-**Extractable now.** Partial: `orca-run` links runs to PRs; step: check test commands in run sessions and run J1.
+**Extractable now.** Partial: `orca-run` links runs to PRs; step: check test commands in run sessions.
 
 ### orchestrate / No bugs from the process
 
@@ -183,16 +163,10 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 - Inputs: `orca-run` rows; run model; platform from the source; PR `body` headings `^## `; template headings of the historical PR template (Summary, Asked vs delivered, Not asked but done, Evidence, Merge Danger).
 - Steps: (1) per run, does the linked PR body carry every template heading; (2) per run, is a plan recorded (a `TaskCreate` or `TodoWrite` tool_use, or a `Write` of a plan file; the plan-file path that `references/planning.md` prescribes is not yet checked) before the first subagent `Edit` or `Write`; (3) group (1) by run model and platform.
 - Observed: of the last 60 merged PR bodies, 7 carry the five template headings; other common sets are `Why, What changed, Scope, Blast Radius, Verification` (5) and `Why, What, Left, Verification` (3).
-- Missing: `kind` per run; judge J3 labels it.
-
-**Judge.**
-- Judge id J3: per run, the task kind from a fixed list (`feat`, `fix`, `refactor`, `docs-spec`, `research`, `chore`), with the first human turn quoted.
-- Measure id `consistency-run-kind-share` (`bin/feature/audit/measure/consistency-run-kind-share.mjs`), unit share, per kind from J3 labels.
-- Sample: 20 runs, seeded; owner checks 5.
 
 **Reuse.** None: `A/orchestration/runs.json` holds agent models per run, but no split by kind (reuse report row 4).
 
-**Extractable now.** Partial: section match per model yes; step: a heading parser over `orca-run` PRs plus J3.
+**Extractable now.** Partial: section match per model yes; step: a heading parser over `orca-run` PRs.
 
 ### bank-memory / No repeated mistakes
 
@@ -421,34 +395,11 @@ Status: out of scope (owner 2026-11-26).
 **Script.**
 - Measure id `orchestrate-owner-turns-per-run` (`bin/feature/audit/measure/orchestrate-owner-turns-per-run.mjs`), unit turns.
 - Inputs: `orca-run` rows (`ownerTurns`).
-- Steps: mean owner human turns per run from `orca-run` `ownerTurns` (`n` = runs); `missing: ["judge"]` until J7 runs.
-
-**Judge.**
-- Judge id J7: per human turn, one class of the rater brief `D/2026-11-14-orchestrate-vs-pstack-rater-brief.md` (G, A, Q, C, R, F, N, S, X, H, Z), with its priority order and the cited source for G, A, Q.
-- Measure id `autonomy-turn-class-share` (`bin/feature/audit/measure/autonomy-turn-class-share.mjs`), unit share, per J7 class of the judged turns.
-- Sample: 20 runs, seeded, all turns of each; owner checks 5 runs.
+- Steps: mean owner human turns per run from `orca-run` `ownerTurns` (`n` = runs).
 
 **Reuse.** `A/orchestration/s04_runs.py` splits runs but reads the audit working dir `orchestration/events.jsonl` (line 3-5) and misses the `orchestration` skill form; its segmenting rule is reusable as design.
-The rater brief's classes are reusable; its set paths and blind rule are specific to the pstack comparison, so J7 restates the classes as a fixed prompt.
-`A/orchestration/s19_labels.py` labels are literals: not reusable.
 
-**Extractable now.** Yes for `ownerTurns`; J7 pending.
-
-### orchestrate / Flexibility
-
-**Script.**
-- Measure id `unwanted-stop-or-workaround-share` (`bin/feature/audit/measure/unwanted-stop-or-workaround-share.mjs`), per kind, unit share.
-- Inputs: `orca-run` rows; human turns; run args from the invocation text.
-- Steps: list `orca-run` rows; read J8 labels; labelled runs / runs, per kind from J3.
-- Missing: stop reasons and kind (J3/J8 pending).
-
-**Judge.**
-- Judge id J8: per run, `unwanted-stop` / `workaround` / `both` / `none`, quoting the turn or tool call.
-- Sample: 20 runs, seeded; owner checks 5.
-
-**Reuse.** `A/orchestration/s21_regex_judged.py` (16 lines) holds its judgements as literals and reads `/tmp`: not reusable.
-
-**Extractable now.** Partial: judge on runs now; kind from J3.
+**Extractable now.** Yes for `ownerTurns`.
 
 ### orchestrate / High confidence
 
@@ -504,7 +455,7 @@ Decision record: `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md`, T
 
 **Script.**
 - Measure ids, split by scope (folder under `knowledge/`): `knowledge-notes-created-per-week` (`bin/feature/audit/measure/knowledge-notes-created-per-week.mjs`) and `knowledge-notes-invalidated-per-week` (`bin/feature/audit/measure/knowledge-notes-invalidated-per-week.mjs`) (unit notes; notes whose `created:` or `invalid_at:` date lies in the last 7 days; `n` = notes of the scope), `knowledge-summary-defects-share` (`bin/feature/audit/measure/knowledge-summary-defects-share.mjs`) (unit share; live notes with `summary:` missing or over 80 chars).
-- Measure ids, split by platform suffix `.claude-code`, `.opencode`, with the first three read from collected `bank-use` rows (one per session in an ended week, stored on the day of its last call), per day: `bank-search-calls-per-session` (`bin/feature/audit/measure/bank-search-calls-per-session.mjs`: Bash calls running `bank.mjs search` per session), `bank-search-zero-hit-share` (`bin/feature/audit/measure/bank-search-zero-hit-share.mjs`: calls whose output is `# no matches` or empty; calls without a result are not counted), `knowledge-read-count` (`bin/feature/audit/measure/knowledge-read-count.mjs`: Read calls on `<bank>/knowledge/**/*.md`); `knowledge-notes-unread-90d` (`bin/feature/audit/measure/knowledge-notes-unread-90d.mjs`: live notes with no Read in the last 13 ISO weeks, combining `bank-use` collected rows and the `bank-tree` forever loader; `bank-use` stores week and bank-relative reads without a per-read timestamp, so the window is 13 ISO weeks (91 days) rather than exact 90 days; `n` = live notes).
+- Measure ids, split by platform suffix `.claude-code`, `.opencode`, with the first three read from collected `bank-use` rows (one per session in an ended week, stored on the day of its last call), per day: `bank-search-calls-per-session` (`bin/feature/audit/measure/bank-search-calls-per-session.mjs`: Bash calls running `bank.mjs search` per session), `bank-search-zero-hit-share` (`bin/feature/audit/measure/bank-search-zero-hit-share.mjs`: calls whose output is `# no matches` or empty; calls without a result are not counted), `knowledge-read-count` (`bin/feature/audit/measure/knowledge-read-count.mjs`: Read calls on `<bank>/knowledge/**/*.md`); `knowledge-notes-unread-90d` (`bin/feature/audit/measure/knowledge-notes-unread-90d.mjs`: live notes with no Read in the last 13 ISO weeks, `covers.notes` lists their bank-relative paths, combining `bank-use` collected rows and the `bank-tree` forever loader; `bank-use` stores week and bank-relative reads without a per-read timestamp, so the window is 13 ISO weeks (91 days) rather than exact 90 days; `n` = live notes).
 - Inputs: bank `knowledge/**/*.md` frontmatter; Claude Code transcripts and subagent transcripts ; opencode `opencode.db` tables `session_message` (type `assistant`, `data.content[]` items of type `tool`, names `shell` and `read`) joined to `session_v2.directory` (schema read with `sqlite3 -readonly` 2026-11-16; the legacy `part` table stops at 2026-10-01 and is not read).
 - Missing: `source` when a platform source is absent; `pi` on `bank-search-calls-per-session`, `bank-search-zero-hit-share`, and `knowledge-read-count` for weeks `<= 2026-W47` (omitted `>= 2026-W48`), and on `knowledge-notes-unread-90d` while its 13-week rolling window overlaps `<= 2026-W47` (clears in `2027-W08` when `minWeek >= 2026-W48`); `history-90d` on unread-90d when the oldest transcript or message is under 89 days old; injected notes leave no Read trace (R3).
 
@@ -547,9 +498,9 @@ Status: out of scope (owner 2026-11-26).
 | Row | Type | Extractable now | Blocking recorder | Reuse |
 |---|---|---|---|---|
 | orchestrate / High quality | script-only (judge J5 pending) | yes, proxy | J5 (acceptance) | recount R3 logic, input swap |
-| orchestrate / Verified | script+judge | partial | J1 | none |
+| orchestrate / Verified | script-only | partial | none | none |
 | orchestrate / No bugs from the process | script+judge | partial | R5 | none (one filter) |
-| orchestrate / Consistency | script+judge | partial | J3 | none |
+| orchestrate / Consistency | script-only | partial | none | none |
 | bank-memory / No repeated mistakes | script+judge | partial | none | design only (`t1_rules.py`) |
 | bank-memory / Followed | script-only | yes (guards) | R6 | `guard_signals.mjs` |
 | bank-memory / Right requirement | script+judge | partial | J5 (acceptance), R3 | none |
@@ -564,8 +515,7 @@ Status: out of scope (owner 2026-11-26).
 | bank-memory / Lean context | script-only | yes | R6 | recount A8 |
 | curate / Valuable | out of scope (owner 2026-11-26) | no | R3, eval cases | none |
 | curate / Cost per kept item | script-only | partial | R6 | recount A3 |
-| orchestrate / Autonomy | script+judge | yes (`ownerTurns`) | J7 | J7 classes from the rater brief |
-| orchestrate / Flexibility | script+judge | partial | J3, J8 | none |
+| orchestrate / Autonomy | script-only | yes (`ownerTurns`) | none | none |
 | orchestrate / High confidence | judge-only | yes | none | none |
 | curate / Captured | script+judge | yes | none | covered-recount (other view) |
 | curate / Good drafts | script-only | yes (share) | R4 | recount A1, A2; `t3b_curate.py` |
@@ -582,27 +532,11 @@ Every prompt ends with the same output rule:
 
 > Return one JSON line per item and nothing else: `{"id": "<item id>", "label": "<label>", "evidence": "<verbatim quote, at most 300 chars, with its source>"}`. Use only labels from the list. When the material does not settle the label, use `unknown` if the list has it, else the closest label and start the evidence with `UNSURE:`.
 
-### J1 Verified: PR body facts
-
-> You grade whether a pull request body reports its verification, running on `orca-run` rows with `end: "merge"`. Read the body of PR {number} below.
-> Label three facts, each `yes` or `no`:
-> `suite`: the body names a test suite or check that ran and states its result (pass, fail, counts).
-> `head`: the body names the commit (hash) or the branch head the suite ran on.
-> `untested`: the body lists what was not tested, or states that everything changed was tested.
-> Output one line per fact, id `{number}:suite`, `{number}:head`, `{number}:untested`; the evidence is the body line that makes the fact `yes`, or `none`.
-> Body: {body}
-
 ### J2 No bugs from the process: catchable fix
 
 > You judge whether the development process should have caught a bug before it merged. Inputs: fix PR {number} (title, body, diff), and the merged PRs that last changed the fixed lines before it ({introducing}).
 > Label: `catchable` when a test, review step or check the process requires would have shown the bug at the introducing PR; `not-catchable` when the bug needed information that did not exist then (a new external behaviour, a later requirement); `unknown` when the introducing PR cannot be found.
 > Evidence: the fix diff line and the introducing PR number.
-
-### J3 Consistency: run kind
-
-> You classify one orchestrate run (`orca-run` row) by the kind of task it was given. Read the run's first human turn and its PR title.
-> Labels: `feat` (new behaviour), `fix` (a defect), `refactor` (same behaviour, new structure), `docs-spec` (specs, docs, ADRs), `research` (a question answered, no code shipped), `chore` (cleanup, config, dependencies).
-> Evidence: the quoted request.
 
 ### J4 No repeated mistakes: recurrence
 
@@ -623,29 +557,6 @@ Every prompt ends with the same output rule:
 > You judge whether a wrong or stale bank item caused a wrong result. The correction line: {line}, from {log}. The session transcript excerpt around it: {excerpt}.
 > Label: `wrong-result` when an agent acted on the wrong item and produced a wrong output, decision or edit before the correction; `caught-before-use` when the item was found wrong before anything used it; `unknown` when the excerpt does not show.
 > Evidence: the line where the wrong item was used, or where it was caught.
-
-### J7 Autonomy: turn class
-
-> You label each human turn of one orchestrate run (`orca-run` row). For each turn you get the previous assistant message and the turn text. The process text is `prompts/pstack/` and `prompts/commands/dispatcher/`, and the user rules loaded in the session.
-> Apply classes in this priority: C and R, then G, A and Q, then F, then N, S, X.
-> `C` correction: the user says a step the agent took or skipped was wrong.
-> `R` redirect: the user adds, skips or removes a stage, or drops the flow, because the flow did not fit the work.
-> `G` designed gate: the user answers a stop that the process text, a loaded user rule or the user's own invocation args require.
-> `A` could settle: the agent asked, and a file line, plan line or earlier turn held the answer at that moment; cite it.
-> `Q` unrequired question: the agent asked or waited where no required stop applies, with no citable answer.
-> `F` recovery: the turn resumes after an API error, rate limit or permission block.
-> `N` new request, scope change or housekeeping after a result.
-> `S` status, explanation or bare acknowledgement.
-> `X` session control: re-send, interrupt with no stated reason, end of session.
-> `H` a block with no human (hook, permission, tool). `Z` a gate of another workflow.
-> Id is `{run}:{turn index}`; evidence for C, R, G, A, Q is the quoted rule, file line or turn; for the others, the turn's first words.
-
-### J8 Flexibility: stops and workarounds
-
-> You judge one orchestrate run (`orca-run` row). Inputs: its invocation args, human turns with the previous assistant message, and its tool calls in order.
-> Label: `unwanted-stop` when the run stopped or waited where neither the process text nor the user's args asked it to, and the user had to restart or push it on; `workaround` when the user or the agent stepped outside the process to get the work done (a stage skipped by hand, work done outside the run, the flow dropped); `both`; `none`.
-> A stop the user asked for in the args is not unwanted.
-> Evidence: the turn or tool call.
 
 ### J9 High confidence: claim citation
 
