@@ -136,6 +136,7 @@ export const cliC = (c) => {
 /** @param {string} r */
 export const roleC = (r) => {
   const idx = ROLES.indexOf(r);
+  if (r === 'researcher') return 'var(--c3)';
   return idx >= 0 ? `var(--c${idx + 4})` : 'var(--c-other)';
 };
 
