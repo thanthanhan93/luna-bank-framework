@@ -9,7 +9,7 @@ import { COMBINE_KINDS, combineKindOf, combineSamples, isCombineKind, sampleOf }
 import { COLLECTORS } from './collectors.mjs';
 import { MEASURES } from './measures.mjs';
 import { runMeasure } from './measure-run.mjs';
-import { cut } from './windows.mjs';
+import { cut, COARSER as COARSER_GRAINS } from './windows.mjs';
 import { dayOf, monthOfWeek, periodBounds, shiftPeriod, weekOfDay } from '../../entity/period.mjs';
 import { latestPer, hasPreRemovalPi, hasPreRemovalPiWeek, hasPreRemovalPiDay, perPlatform, perPlatformSessions, guardFiresPerSession, perLogMonth } from './measure-kit.mjs';
 
@@ -130,6 +130,18 @@ for (const { entry, unit } of measures) {
     }
     const declaresRollup = unit.cases.some(/** @param {{ expected: Array<{ id: string }> }} c */ c => c.expected.some(r => combineKindOf(unit.combine, r.id.slice(entry.name.length + 1)) !== 'recompute'));
     if (declaresRollup) assert.ok(proven > 0, `no fixture rows spread over two ${unit.window}s of one ${coarse}: add a rollupCase or declare recompute`);
+  });
+}
+
+for (const { entry, unit } of measures) {
+  if (!unit?.coarser) continue;
+  test(`measure ${entry.name}: declares coarser only with history rows alone, a day-based window and a recompute result`, () => {
+    assert.equal(unit.coarser, true);
+    assert.ok(Object.keys(unit.inputs.kinds).length > 0, 'a coarser measure reads history rows');
+    assert.deepEqual(unit.inputs.forever ?? [], [], 'a forever source is not cut by period');
+    assert.ok(Object.hasOwn(COARSER_GRAINS, unit.window), `window ${unit.window} has no coarser grain`);
+    const suffixes = unit.cases.flatMap(/** @param {{ expected: Array<{ id: string }> }} c */ c => c.expected.map(r => String(r.id).slice(entry.name.length + 1)));
+    assert.ok(suffixes.some(/** @param {string} sfx */ sfx => combineKindOf(unit.combine, sfx) === 'recompute'), 'a measure with no recompute result has nothing to compute at a coarser grain');
   });
 }
 

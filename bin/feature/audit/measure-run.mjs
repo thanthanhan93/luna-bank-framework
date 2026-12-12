@@ -3,7 +3,7 @@ import { KIND_TABLE, checkRow } from '../../entity/audit-kinds.mjs';
 import { schemaPaths } from '../../entity/audit-schema.mjs';
 import { readHistoryCached } from '../../entity/audit-history.mjs';
 import { combineKindOf } from '../../entity/audit-combine.mjs';
-import { cut } from './windows.mjs';
+import { cut, cutCoarser, COARSER } from './windows.mjs';
 import { FOREVER } from './forever.mjs';
 import { MEASURES } from './measures.mjs';
 
@@ -79,19 +79,73 @@ const missingFields = (m, rowsByKind) => {
   return [...out].sort();
 };
 
+/** @typedef {{ id: string, unit: string, current?: boolean, coarser?: boolean, window: unknown, combine: unknown, inputs: { kinds: Record<string, string[]>, forever?: string[] }, compute: (rows: Record<string, unknown[]>, ctx: { period: string, now: number, forever: Record<string, unknown> }) => Array<{ suffix?: string, period?: string, value: number | null, n: number, num?: number, den?: number, samples?: number[], unit?: string, missing?: string[], covers?: Record<string, unknown> }> }} Measure */
+
 /**
- * @param {{ id: string, unit: string, current?: boolean, window: unknown, combine: unknown, inputs: { kinds: Record<string, string[]>, forever?: string[] }, compute: (rows: Record<string, unknown[]>, ctx: { period: string, now: number, forever: Record<string, unknown> }) => Array<{ suffix?: string, period?: string, value: number | null, n: number, num?: number, den?: number, samples?: number[], unit?: string, missing?: string[], covers?: Record<string, unknown> }> }} m
+ * A measure that declares `coarser: true` gets its recompute results computed at the coarser calendar grains of its window.
+ * Its compute must treat the rows of a period as a bag (a week holds seven days of rows), and its inputs are history rows only: a forever source is not cut by period.
+ * @param {Measure} m
+ * @returns {Array<'week' | 'month'>}
+ */
+const coarserGrains = m => (m.coarser === true && typeof m.window === 'string' ? COARSER[m.window] ?? [] : []);
+
+/**
+ * @typedef {{ id: string, period: string | null, value: number | null, n: number, unit: string, combine?: import('../../entity/audit-combine.mjs').CombineKind, missing: string[], num?: number, den?: number, samples?: number[], covers?: Record<string, unknown>, current?: boolean, coarser?: boolean, error?: string }} Result
+ * @typedef {Result & { explicitPeriod?: boolean }} PeriodResult
+ */
+
+/**
+ * One period's results.
+ * @returns {PeriodResult[]}
+ * @param {Measure} m @param {string} period @param {Record<string, Array<Record<string, unknown>>>} cutRows @param {number} now @param {Record<string, unknown>} forever
+ */
+function periodResults(m, period, cutRows, now, forever) {
+  const lacking = missingFields(m, cutRows);
+  const rows = Object.fromEntries(Object.entries(m.inputs.kinds).map(([k, fields]) => [k, (cutRows[k] ?? []).map(/** @param {Record<string, unknown>} r */ r => project(r, fields))]));
+  const ctx = { period, now, forever: Object.fromEntries((m.inputs.forever ?? []).map(n => [n, forever[n]])) };
+  return m.compute(rows, ctx).map(({ suffix, period: p, value, n, num, den, samples, unit, missing = [], covers }) => ({ id: suffix ? `${m.id}.${suffix}` : m.id, explicitPeriod: p !== undefined, period: p ?? period, value, n, unit: unit ?? m.unit, combine: combineKindOf(m.combine, suffix ?? ''), missing: [...missing, ...lacking], ...(num !== undefined && { num, den }), ...(samples && { samples }), ...(covers && { covers }), ...(m.current && { current: true }) }));
+}
+
+/** @param {PeriodResult} r @returns {Result} */
+const withoutExplicit = r => { const out = { ...r }; delete out.explicitPeriod; return out; };
+
+/**
+ * @param {Measure} m
  * @param {Record<string, Array<Record<string, unknown>>>} rowsByKind
  * @param {{ now?: number, forever?: Record<string, unknown> }} [opts]
  */
 export function runMeasure(m, rowsByKind, { now, forever = {} } = {}) {
+  /** @type {Result[]} */
   const out = [];
   try {
-    for (const { period, rowsByKind: cutRows } of cut(/** @type {string} */ (m.window), rowsByKind, /** @type {number} */ (now))) {
-      const lacking = missingFields(m, cutRows);
-      const rows = Object.fromEntries(Object.entries(m.inputs.kinds).map(([k, fields]) => [k, (cutRows[k] ?? []).map(/** @param {Record<string, unknown>} r */ r => project(r, fields))]));
-      const ctx = { period: /** @type {string} */ (period), now: /** @type {number} */ (now), forever: Object.fromEntries((m.inputs.forever ?? []).map(n => [n, forever[n]])) };
-      for (const { suffix, period: p, value, n, num, den, samples, unit, missing = [], covers } of m.compute(rows, ctx)) out.push({ id: suffix ? `${m.id}.${suffix}` : m.id, period: p ?? period, value, n, unit: unit ?? m.unit, combine: combineKindOf(m.combine, suffix ?? ''), missing: [...missing, ...lacking], ...(num !== undefined && { num, den }), ...(samples && { samples }), ...(covers && { covers }), ...(m.current && { current: true }) });
+    for (const { period, rowsByKind: cutRows } of cut(/** @type {string} */ (m.window), rowsByKind, /** @type {number} */ (now))) out.push(...periodResults(m, /** @type {string} */ (period), cutRows, /** @type {number} */ (now), forever).map(withoutExplicit));
+  } catch (e) { const err = /** @type {Error} */ (e); return [{ id: m.id, period: null, value: null, n: 0, unit: m.unit, missing: [], error: err.message }]; }
+  return out;
+}
+
+/**
+ * The `recompute` results of a measure at each coarser calendar grain than its window (`coarser: true`), computed over that period's own rows: finer results of a recompute measure cannot be joined, so the engine computes the week and the month itself.
+ * A result the window already gives for the same id and period is not repeated.
+ * @param {Measure} m
+ * @param {Record<string, Array<Record<string, unknown>>>} rowsByKind
+ * @param {{ now?: number, forever?: Record<string, unknown> }} [opts]
+ */
+export function runCoarserGrains(m, rowsByKind, { now, forever = {} } = {}) {
+  /** @type {Result[]} */
+  const out = [];
+  const grains = coarserGrains(m);
+  if (!grains.length) return [];
+  const own = runMeasure(m, rowsByKind, { now, forever });
+  if (own.some(r => r.error)) return [];
+  const seen = new Set(own.map(r => `${r.id}\0${r.period}`));
+  try {
+    for (const grain of grains) for (const { period, rowsByKind: cutRows } of cutCoarser(/** @type {string} */ (m.window), grain, rowsByKind)) {
+      for (const r of periodResults(m, /** @type {string} */ (period), cutRows, /** @type {number} */ (now), forever)) {
+        const key = `${r.id}\0${r.period}`;
+        if (r.combine !== 'recompute' || r.explicitPeriod || seen.has(key)) continue;
+        seen.add(key);
+        out.push({ ...withoutExplicit(r), coarser: true });
+      }
     }
   } catch (e) { const err = /** @type {Error} */ (e); return [{ id: m.id, period: null, value: null, n: 0, unit: m.unit, missing: [], error: err.message }]; }
   return out;
@@ -117,7 +171,7 @@ export async function runMeasures({ bank, now = Date.now(), ids = null, offline 
       if (foreverCache.has(n)) { forever[n] = foreverCache.get(n); continue; }
       try { const v = loaderMap[n]({ bank: b, now }); forever[n] = v; foreverCache.set(n, v); } catch (e) { const err = /** @type {Error} */ (e); failure = err.message; break; }
     }
-    results.push(...(failure ? [{ id: m.id, period: null, value: null, n: 0, unit: m.unit, missing: [], error: failure }] : runMeasure(m, byKind, { now, forever })));
+    results.push(...(failure ? [{ id: m.id, period: null, value: null, n: 0, unit: m.unit, missing: [], error: failure }] : [...runMeasure(m, byKind, { now, forever }), ...runCoarserGrains(m, byKind, { now, forever })]));
   }
   return { results, skippedRows: [...new Set(skippedRows)], skippedMeasures };
 }

@@ -22,6 +22,7 @@ const run = (name, at, durationMs, manual, day) => ({
 export default {
   id: 'curate-duration-and-manual-share',
   combine: 'recompute',
+  coarser: true,
   row: 'curate / Reliable',
   inputs: { kinds: { 'curate-run': ['run', 'durationMs', 'manual'] } },
   window: 'day',
