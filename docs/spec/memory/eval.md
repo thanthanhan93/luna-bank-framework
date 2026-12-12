@@ -22,7 +22,7 @@ Question counts per group, live and dry run counts: `eval/README.md` and `eval/s
 
 ## Interfaces
 
-- **Reads**: `bin/bank.mjs` (`check`, `context protocol|rules|works|index`) against each fixture bank; the `claude` CLI for live runs and the judge.
+- **Reads**: `bin/bank.mjs` (`check`, `context protocol|rules|index`) against each fixture bank; the `claude` CLI for live runs and the judge.
 - **Writes**: a temp dir per question (bank, git repo named after the project, isolated `CLAUDE_CONFIG_DIR`); live results as JSON under `eval/suites/memory-protocol/results/` (gitignored).
 - **Isolation**: each question uses a temporary bank and CLI configuration directory.
 
@@ -36,7 +36,7 @@ Question counts per group, live and dry run counts: `eval/README.md` and `eval/s
 |---|---|---|---|---|
 | question list | normal | every question matching `--only`; a dry-only question only under `--dry`; each leakage question adds its positive control unless `--no-bank` | - | test: eval/suites/memory-protocol/run.test.mjs "select and build: --only filters ids, dryOnly runs only under --dry, and leakage adds +pos unless --no-bank" |
 | `--only` | matches no id | stderr `no questions match --only`, exit 2 | nothing runs | test: eval/suites/memory-protocol/run.test.mjs "--only with no matching id prints error to stderr, exits 2, and runs nothing" |
-| question | normal | temp fixture bank, git repo with repo files and dirty files, isolated config with auto-memory off, a session-start hook (`protocol`, `rules`, `works`, `index`) and the global rules linked in; the agent gets the bank dir and protocol dir and `MEMORY_BANK` | - | test: eval/suites/memory-protocol/run.test.mjs "build: creates temp fixture bank, git repo with committed repoFiles and uncommitted dirtyFiles, SessionStart hook, and global rules symlink" |
+| question | normal | temp fixture bank, git repo with repo files and dirty files, isolated config with auto-memory off, a session-start hook (`protocol`, `rules`, `index`) and the global rules linked in; the agent gets the bank dir and protocol dir and `MEMORY_BANK` | - | test: eval/suites/memory-protocol/run.test.mjs "build: creates temp fixture bank, git repo with committed repoFiles and uncommitted dirtyFiles, SessionStart hook, and global rules symlink" |
 | `--no-bank` | set | fixture repo only, empty bank, auto-memory off, no hook, no link, no bank or protocol dir, no `MEMORY_BANK` | - | test: eval/suites/memory-protocol/run.test.mjs "--no-bank builds fixture repo only: empty bank, auto-memory off, no hook, no rules symlink, no bank or protocol dir, no MEMORY_BANK" |
 | `--rules-pad N` | set | project rules padded with irrelevant real lessons that sort last until the project has N rule lines | - | test: eval/suites/memory-protocol/run.test.mjs "--rules-pad N pads project rules with zz-pad lessons sorting last until at least N lines" |
 | build | throws | that question FAILs with `harness error: <msg>` | others go on | test: eval/suites/memory-protocol/run.test.mjs "one: build error yields FAIL with harness error message while other questions continue" |
@@ -47,7 +47,7 @@ Question counts per group, live and dry run counts: `eval/README.md` and `eval/s
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| fixture bank | normal | PASS when `bank check` exits 0, expected rule and index strings are present and forbidden ones absent, and a work question's claimed item with its first open Todo is in the `works` block | - | test: eval/suites/memory-protocol/run.test.mjs "dryRun: passes when bank check exits 0, rule and index expectations hold, and work question first open Todo appears in works" |
+| fixture bank | normal | PASS when `bank check` exits 0, expected rule and index strings are present and forbidden ones absent, and a work question's claimed item with its first open Todo is in `backlog show` | - | test: eval/suites/memory-protocol/run.test.mjs "dryRun: passes when bank check exits 0, rule and index expectations hold, and work question first open Todo appears in backlog show" |
 | fixture bank | a check fails | FAIL with each failed expectation named | the run continues | test: eval/suites/memory-protocol/run.test.mjs "dryRun: fails naming each failed expectation and run continues for remaining questions" |
 | `--no-bank` | set | PASS with nothing checked | - | test: eval/suites/memory-protocol/run.test.mjs "dryRun: --no-bank passes with nothing checked even on invalid dry expectations" |
 

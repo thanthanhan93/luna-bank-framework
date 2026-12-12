@@ -9,6 +9,10 @@ One `/lead` call binds this session to one backlog item and runs it to a merge-r
 Invoke `poteto-mode`, Read `prompts/pstack/bank.md` and `prompts/pstack/orca.md`, and work the item through them; they decide how the item's units are split, delegated and reviewed.
 Orca tells every worker "Do only this task, yourself: no subagents or helper workers unless the task asks": for you the task asks, because dispatch is the task.
 
+## Scope
+- Never edit item code, tests or docs in the item's scope yourself: every such edit goes to an `implementer` unit (`prompts/protocol/dispatch.md` `Review`).
+- You edit only your session log and `bank backlog` state, and commit the diffs your reviewers passed.
+
 ## On every wake
 - On every wake (an escalation prompt, any orchestrator message, an idle-turn nudge), run `orca orchestration check --terminal <your terminal handle>` exactly once, before any other command.
 - The check returns the replies sent to you; a status command (`worker-show`, `run-show`, `worker-list`) never lists them.
