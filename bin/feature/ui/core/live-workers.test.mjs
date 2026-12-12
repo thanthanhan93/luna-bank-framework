@@ -179,3 +179,34 @@ test('shapeLiveWorkers puts the lead and the units of a keyless item in one lane
   assert.equal(out.ganttLanes[0].itemTitle, 'AB harness');
   assert.deepEqual([out.ganttLanes[0].lead.length, out.ganttLanes[0].units.length], [1, 1]);
 });
+
+test('shapeLiveWorkers draws one bar per subagent child id, and names why a running row shows no context', () => {
+  const now = Date.parse('2026-12-08T14:00:00.000Z');
+  const files = [{ p: 'work/demo/backlog/lbf-20.md', dir: 'work/demo/backlog', key: 'LBF-20', title: 'Context', state: 'running', status: 'running', workers: { leads: [] } }];
+  const base = { project: 'demo', item: 'lbf-20', key: 'LBF-20', cli: 'claude', doneAt: null, lastSign: 'dispatch' };
+  const apiData = {
+    win: /** @type {const} */ ('today'),
+    now,
+    idleMs: 15 * 60_000,
+    dispatches: [
+      { ...base, t: '2026-12-08T13:30:00.000Z', role: 'implementer', via: 'subagent', session: 'sid-parent', dispatchId: '', childSession: 'sub-one' },
+      { ...base, t: '2026-12-08T13:30:01.000Z', role: 'implementer', via: 'subagent', session: 'sid-parent', dispatchId: '', childSession: 'sub-one' },
+      { ...base, t: '2026-12-08T13:40:00.000Z', role: 'reviewer', via: 'subagent', session: 'sid-parent', dispatchId: '', childSession: 'sub-two' },
+      { ...base, t: '2026-12-08T13:45:00.000Z', role: 'researcher', via: 'subagent', session: 'sid-parent', dispatchId: '', childSession: 'sub-gone' },
+      { ...base, t: '2026-12-08T13:50:00.000Z', role: 'implementer', via: 'orca', session: 'sid-lead', dispatchId: 'd-orca', childSession: '' },
+    ],
+    contextFill: [
+      { session: 'sub-one', cli: /** @type {const} */ ('claude'), tokens: 31000, compactions: 0 },
+      { session: 'sub-two', cli: /** @type {const} */ ('claude'), tokens: 52000, compactions: 1 },
+    ],
+  };
+  const out = shapeLiveWorkers({ files, apiData, win: 'today', pjv: '', now });
+  const units = out.ganttLanes[0].units;
+  assert.deepEqual(units.map((s) => s.id).sort(), ['d-orca', 'sub-gone', 'sub-one', 'sub-two']);
+  const by = (id) => units.find((s) => s.id === id);
+  assert.deepEqual(by('sub-one')?.fill, { tokens: 31000, compactions: 0 });
+  assert.deepEqual(by('sub-two')?.fill, { tokens: 52000, compactions: 1 });
+  assert.equal(by('sub-one')?.noFill, '');
+  assert.match(by('sub-gone')?.noFill || '', /transcript/);
+  assert.match(by('d-orca')?.noFill || '', /Orca exposes no session id while the worker runs/);
+});
