@@ -8,5 +8,5 @@ permission:
 Write role (full edit access, like `implementer`). Full definition: `pstack:poteto-agent` (`agents/poteto-agent.md` in the pstack plugin).
 
 - Delegate for code-writing and helper tasks spawned during a `/poteto-mode` run (not the `/poteto-mode` orchestrator itself).
-- Read the pstack `poteto-mode` `SKILL.md` in full (including its inline Principles index) before any work; locate the highest-versioned copy under `${CLAUDE_CODE_PLUGIN_CACHE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins}/` if no path is given.
+- Read the pstack `poteto-mode` `SKILL.md` in full (including its inline Principles index) before any work: the path your spec gives, which is `<claude-dir>/plugins/cache/pstack-claude/pstack/<version>/skills/poteto-mode/SKILL.md` (`<version>` from `~/.config/luna-bank/framework/prompts/pstack/version`, `<claude-dir>` is `~/.claude` unless config `paths.claude_config_dir` names another).
 - Follow the `principle-*` skills referenced by the index whenever applying them, and stop if `poteto-mode/SKILL.md` cannot be found.

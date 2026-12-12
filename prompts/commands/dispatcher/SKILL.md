@@ -30,7 +30,7 @@ This session is the dispatcher of the current project until the user ends it.
      - Read `prompts/pstack/models.md` `Models`.
      - Start the lead with `--agent claude --model <the claude cell of the lead row>`, `--effort <level>` (every dispatch passes it, `prompts/pstack/orca.md`), and `--worktree path:<worktree>`; record `bank backlog comment <id> "DEFAULT: effort <level> for lead - <reason>" --by dispatcher`.
      - Leave the lead worktree without an Orca parent.
-     - Start its spec with `Read <worker-md> before anything else.`, then `Read <worktree>/prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.`, then `/lead <id>`: a pasted `/lead` is not a typed slash command, so the skill does not load by itself.
+     - Start its spec with `Read <worker-md> before anything else.`, then `Read ~/.config/luna-bank/framework/prompts/commands/lead/SKILL.md and ~/.config/luna-bank/framework/prompts/pstack/orca.md first, before /lead.`, then `/lead <id>`: a pasted `/lead` is not a typed slash command, so the skill does not load by itself.
    - Track each lead by its Orca `dispatchId`, `taskId` and worktree path.
    - Before starting a lead for an item whose finish line needs a measured run that loads the host (parallel test copies, a stress run): add tag `stress-test` to it (`tag add`, `prompts/protocol/backlog.md` `Commands`).
    - Before starting a lead for an item tagged `stress-test`, run `bank backlog show` on each `running` item: start the lead only when none carries that tag, else tell the user the item waits and start its lead once that item reaches `review` or `done`.

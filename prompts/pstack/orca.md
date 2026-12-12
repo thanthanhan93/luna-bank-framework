@@ -22,9 +22,9 @@ The bank protocol's Dispatch section decides subagent or Orca worker and the mod
   - Never rely on Orca's inferred parent, which resolves to the main checkout.
   - On the item worktree itself, add `--pr <number>` via `orca worktree set` once the PR exists.
 - **Worker spec paths:** before dispatching, resolve each path to an existing file on disk.
-  - Resolve `<worker-md>` to an absolute `worker.md` path: this session's loaded `poteto-mode` skill folder first, else the installed plugin path `bank setup` derives from `prompts/pstack/version` (`bin/feature/setup/setup.mjs` owns the layout).
+  - Resolve `<worker-md>` to `<claude-dir>/plugins/cache/pstack-claude/pstack/<version>/skills/poteto-mode/worker.md`, the plugin `bank setup` installs: `<version>` from `prompts/pstack/version`, `<claude-dir>` is `~/.claude` unless config `paths.claude_config_dir` names another.
   - Never leave a placeholder or guess an unverified worker-CLI cache path.
-  - Resolve `<role-md>` to `<worktree>/prompts/agents/<role>.md` when present, else `~/.config/luna-bank/framework/prompts/agents/<role>.md`.
+  - Resolve `<role-md>` to `~/.config/luna-bank/framework/prompts/agents/<role>.md`.
 - **Worker spec template:** start every worker spec with `Read <worker-md> before anything else.`, then `Read <role-md> and act as that role.` (per `prompts/protocol/dispatch.md` `Roles`; invoke `poteto-mode` when the worker must follow playbooks), plus the task scope, files and checks.
 - **Run and worker starts:**
   - Run `orca orchestration run-create` as its own command and confirm it succeeds before the first `worker-start`: a failed run creation that still starts a worker duplicates workers.
