@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { chmodSync } from 'node:fs';
-import { tmp, runT, mkbank, g, putSignals } from '../../testkit.mjs';
+import { tmp, runT, mkbank, g, putSignals, waitUntil } from '../../testkit.mjs';
 import { today } from '../../infra/time.mjs';
 import { HISTORY_REL, readHistory, appendRows } from '../../entity/audit-history.mjs';
 import { isoWeek, dayOf } from '../../entity/period.mjs';
@@ -249,7 +249,7 @@ test('audit snapshot --due --bg: a due bank starts a detached child that writes 
   put(b, `${runDir()}/apply.json`, { applied: [] });
   const r = snap(b, '--due', '--bg');
   assert.equal(r.status, 0, r.stderr);
-  for (let i = 0; i < 100 && !rows(b, 'snapshot').length; i++) await new Promise(res => setTimeout(res, 100));
+  await waitUntil(() => rows(b, 'snapshot').length);
   assert.equal(rows(b, 'snapshot').length, 1);
   assert.ok(rows(b, 'curate-run').length >= 1);
 });
@@ -419,10 +419,7 @@ test('audit snapshot: unexpected snapshot failure reports error and exits 1 in f
   assert.equal(bg.status, 0);
   assert.equal(bg.stdout, '');
   assert.equal(bg.stderr, '');
-  const deadline = Date.now() + Number(process.env.BANK_AUDIT_TEST_WAIT_MS || 10000);
-  while (Date.now() < deadline && (!existsSync(join(b, '.cache', 'audit')) || existsSync(join(b, '.cache', 'audit', 'bg.lock')))) {
-    await new Promise(res => setTimeout(res, 50));
-  }
+  await waitUntil(() => existsSync(join(b, '.cache', 'audit')) && !existsSync(join(b, '.cache', 'audit', 'bg.lock')));
 });
 
 test('audit snapshot: BANK_BG=1 exits 0 without writing audit/history.jsonl; without BANK_BG writes it', () => {

@@ -7,7 +7,7 @@ import { spawnProc } from '../../testkit/proc.mjs';
 import { request } from 'node:http';
 import { gunzipSync } from 'node:zlib';
 import { once } from 'node:events';
-import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, spawnBank } from '../../testkit.mjs';
+import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, spawnBank, waitUntil } from '../../testkit.mjs';
 import { today } from '../../infra/time.mjs';
 import * as uiState from '../ui/core/state.mjs';
 import * as uiFilesCore from '../ui/core/files.mjs';
@@ -34,10 +34,11 @@ const unpackState = s => ({ ...s, files: s.files.map(([dir, name, flags, rest]) 
 /** @param {string} base @param {(s: UnpackedState) => boolean} ready @returns {Promise<UnpackedState>} */
 async function stateWhen(base, ready) {
   let s = unpackState(await (await fetch(base + '/api/state')).json());
-  for (let i = 0; i < 200 && !ready(s); i++) {
-    await new Promise(r => setTimeout(r, 25));
+  await waitUntil(async () => {
+    if (ready(s)) return true;
     s = unpackState(await (await fetch(base + '/api/state')).json());
-  }
+    return ready(s);
+  }, { pollMs: 25 });
   return s;
 }
 

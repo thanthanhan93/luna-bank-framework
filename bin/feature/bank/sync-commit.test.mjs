@@ -5,7 +5,7 @@ import { rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { spawnProc } from '../../testkit/proc.mjs';
-import { tmp, mkput, g, run, mkrepo, SCRIPT, mkEnv } from '../../testkit.mjs';
+import { tmp, mkput, g, run, mkrepo, SCRIPT, mkEnv, waitUntil } from '../../testkit.mjs';
 import { MOMENT_OF } from '../../entity/guard.mjs';
 
 
@@ -188,31 +188,28 @@ test('bank sync: not a git repo or detached HEAD', () => {
   }
 });
 
-test('bank sync --bg: returns fast, detached child commits', () => {
+test('bank sync --bg: returns fast, detached child commits', async () => {
   const repo = bareSync('bg');
   try {
     put(repo, 'knowledge/k.md', '# K\n');
     const t0 = Date.now(), r = run(repo, repo, 'sync', '--bg');
     assert.equal(r.status, 0, r.stderr);
     assert.ok(Date.now() - t0 < 10000, `took ${Date.now() - t0}ms`);
-    const end = Date.now() + 10000;
-    let ok = false;
-    while (Date.now() < end && !ok) { ok = spawnSync('git', ['-C', repo, 'rev-parse', '-q', '--verify', 'HEAD']).status === 0 && g(repo, 'ls-tree', '-r', '--name-only', 'HEAD').includes('knowledge/k.md'); if (!ok) spawnSync('sleep', ['0.1']); }
+    const ok = await waitUntil(() => spawnSync('git', ['-C', repo, 'rev-parse', '-q', '--verify', 'HEAD']).status === 0 && g(repo, 'ls-tree', '-r', '--name-only', 'HEAD').includes('knowledge/k.md'));
     assert.ok(ok, 'background commit not made');
   } finally { rmBg(repo); }
 });
 
-test('bank sync --bg --msg: path with space and non-ASCII reaches child', () => {
+test('bank sync --bg --msg: path with space and non-ASCII reaches child', async () => {
   const repo = bareSync('bgmsg');
   try {
     put(repo, 'knowledge/k.md', '# K\n');
     const d = join(tmp(), 'sp ace é'); mkdirSync(d, { recursive: true });
     const mf = join(d, 'm.txt'); writeFileSync(mf, 'bg: custom\n');
     assert.equal(run(repo, repo, 'sync', '--bg', '--msg', mf).status, 0);
-    const end = Date.now() + 10000;
-    let m = '';
-    while (Date.now() < end && m !== 'bg: custom') { const r = spawnSync('git', ['-C', repo, 'log', '-1', '--format=%s'], { encoding: 'utf8' }); m = r.status === 0 ? r.stdout.trim() : ''; if (m !== 'bg: custom') spawnSync('sleep', ['0.1']); }
-    assert.equal(m, 'bg: custom');
+    const lastMsg = () => { const r = spawnSync('git', ['-C', repo, 'log', '-1', '--format=%s'], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : ''; };
+    await waitUntil(() => lastMsg() === 'bg: custom');
+    assert.equal(lastMsg(), 'bg: custom');
   } finally { rmBg(repo); }
 });
 

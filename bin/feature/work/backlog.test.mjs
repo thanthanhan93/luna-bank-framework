@@ -4,7 +4,7 @@ import { readFileSync, existsSync, readdirSync, unlinkSync, realpathSync, mkdirS
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { spawnProc } from '../../testkit/proc.mjs';
-import { SCRIPT, tmp, mkput, g, mkrepo, BASE, runEnv, spawnBank } from '../../testkit.mjs';
+import { SCRIPT, tmp, mkput, g, mkrepo, BASE, runEnv, spawnBank, waitUntil } from '../../testkit.mjs';
 import { today as localToday } from '../../infra/time.mjs';
 const SHARED_BANK = tmp('bl-bank-');
 process.env.MEMORY_BANK = SHARED_BANK;
@@ -845,8 +845,7 @@ test('backlog sync --bg returns before a slow gh finishes', async () => {
   const r = runEnv(s.env({ GH_SLEEP: sleepS, GH_DONE: done, GH_PID: pidFile, BANK_GH_TIMEOUT_MS: String(Number(sleepS) * 1000 + 30000) }), 'backlog', 'sync', '--bg', '--project', 'p');
   assert.equal(r.status, 0, r.stderr);
   assert.equal(existsSync(done), false, 'sync --bg waited for gh to finish');
-  const end = Date.now() + 300;
-  while (!existsSync(pidFile) && Date.now() < end) await new Promise(ok => setTimeout(ok, 10));
+  await waitUntil(() => existsSync(pidFile));
   if (existsSync(pidFile)) {
     const pid = Number(readFileSync(pidFile, 'utf8').trim());
     if (pid > 0) try { process.kill(pid, 'SIGTERM'); } catch {}

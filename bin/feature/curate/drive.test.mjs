@@ -57,7 +57,7 @@ const capture = async fn => {
   try { return { code: await fn(), out }; } finally { console.error = e; console.log = l; }
 };
 /** @param {typeof import('node:child_process').spawn} spawnImpl */
-const opts = spawnImpl => ({ spawnImpl, cacheDir: cache, startMs: 300, pollMs: 10, killImpl: /** @type {typeof process.kill} */ (/** @type {unknown} */ (() => {})), killGraceMs: 20 });
+const opts = spawnImpl => ({ spawnImpl, cacheDir: cache, startMs: 30000, pollMs: 10, killImpl: /** @type {typeof process.kill} */ (/** @type {unknown} */ (() => {})), killGraceMs: 20 });
 /** @param {string[]} [diesOn] */
 const fakeGroup = (diesOn = ['SIGTERM']) => {
   /** @type {{ sent: [number, NodeJS.Signals | number | undefined][], dead: boolean, kill: typeof process.kill }} */

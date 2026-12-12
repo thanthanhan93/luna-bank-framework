@@ -87,7 +87,7 @@ export function readGraphifyUse({
   for (const e of mainEntries) {
     if (!e?.sessionId || sessions.has(e.sessionId)) continue;
     sessions.set(e.sessionId, {
-      role: e.role || 'unmapped',
+      role: e.role || 'user',
       cli: e.cli,
       sessionId: e.sessionId,
       transcriptPath: e.transcriptPath ?? null,
@@ -98,7 +98,7 @@ export function readGraphifyUse({
     if (sessions.has(sid)) continue;
     const resolved = resolveTranscript(sid, idx);
     sessions.set(sid, {
-      role: role || 'unmapped',
+      role: role || 'user',
       cli: resolved.cli,
       sessionId: sid,
       transcriptPath: resolved.transcriptPath,
@@ -108,7 +108,7 @@ export function readGraphifyUse({
   for (const t of claudeRows) {
     if (!t.session_id || sessions.has(t.session_id)) continue;
     sessions.set(t.session_id, {
-      role: 'unmapped',
+      role: 'user',
       cli: 'claude',
       sessionId: t.session_id,
       transcriptPath: t.transcript_path,
@@ -117,7 +117,7 @@ export function readGraphifyUse({
 
   for (const [sid, transcriptPath] of idx.agy.transcripts) {
     if (sessions.has(sid)) continue;
-    sessions.set(sid, { role: 'unmapped', cli: 'agy', sessionId: sid, transcriptPath });
+    sessions.set(sid, { role: 'user', cli: 'agy', sessionId: sid, transcriptPath });
   }
 
   for (const e of [...sessions.values()]) {

@@ -6,15 +6,12 @@ import assert from 'node:assert/strict';
 import { after } from 'node:test';
 import { today } from './infra/time.mjs';
 import { runFiles } from './entity/run.mjs';
+import { applyDeadlineProfile, TEST_DEADLINE_MS } from './infra/test-deadline-profile.mjs';
 
 export const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
 export const PSTACK_PIN = readFileSync(new URL('../prompts/pstack/version', import.meta.url), 'utf8').trim();
-process.env.BANK_GIT_TIMEOUT_MS ??= '60000';
-process.env.BANK_ADAPTER_TIMEOUT_MS ??= '60000';
-process.env.BANK_ORCA_TIMEOUT_MS ??= '60000';
-process.env.BANK_GUARD_CHECK_TIMEOUT_MS ??= '60000';
-process.env.BANK_GUARD_DISPATCH_TIMEOUT_MS ??= '60000';
-export const GUARD_DEADLINE_MS = process.env.BANK_TEST_GUARD_DEADLINE_MS ?? '4000';
+applyDeadlineProfile(process.env);
+export const GUARD_DEADLINE_MS = process.env.BANK_TEST_GUARD_DEADLINE_MS ?? TEST_DEADLINE_MS;
 process.env.MEMORY_BANK = '/nonexistent/bank-test-memory-bank';
 process.env.BANK_OPENCODE_DB ??= '/nonexistent/bank-test-opencode.db';
 process.env.BANK_AGY_DIR ??= '/nonexistent/bank-test-agy';
@@ -451,4 +448,15 @@ export function genSlugInput(rng) {
   if (rng.bool(0.1)) return '';
   if (rng.bool(0.1)) return rng.str('---___   !!!', 1, 12);
   return rng.str(SLUG_CHARS, 1, 90);
+}
+
+/** Polls `check` until it returns a truthy value; the ceiling is generous so a loaded host never fails a wait, a pass returns at once. @returns {Promise<any>} the truthy value, or the last falsy value at the ceiling */
+export async function waitUntil(check, { timeoutMs = 30000, pollMs = 10 } = {}) {
+  const end = Date.now() + timeoutMs;
+  let v = await check();
+  while (!v && Date.now() < end) {
+    await new Promise(r => setTimeout(r, pollMs));
+    v = await check();
+  }
+  return v;
 }

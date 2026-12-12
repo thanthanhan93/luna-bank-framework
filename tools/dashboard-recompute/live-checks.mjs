@@ -105,13 +105,13 @@ export async function graphifyUseByRole(ctx) {
   const perRole = new Map();
   const add = (/** @type {string} */ role, /** @type {number} */ n) => perRole.set(role, (perRole.get(role) ?? 0) + n);
   for (const t of recentTranscripts(from, claudeProjectsDir())) {
-    add(roles.get(t.session_id) ?? 'unmapped', countGraphifyCommands(t.transcript_path, from, until));
+    add(roles.get(t.session_id) ?? 'user', countGraphifyCommands(t.transcript_path, from, until));
     for (const sub of subagentTranscripts(t.transcript_path)) add('subagent', countGraphifyCommands(sub, from, until));
   }
   const brain = join(agyDir(), 'brain');
   for (const id of entries(brain)) {
     const file = join(brain, id, '.system_generated', 'logs', 'transcript_full.jsonl');
-    if (existsSync(file) && statSync(file).mtimeMs >= from) add(roles.get(id) ?? 'unmapped', countGraphifyCommands(file, from, until));
+    if (existsSync(file) && statSync(file).mtimeMs >= from) add(roles.get(id) ?? 'user', countGraphifyCommands(file, from, until));
   }
   const mismatches = [];
   const names = new Set([...perRole.keys(), ...api.graphify.roles.map((/** @type {{ role: string }} */ r) => r.role)]);
