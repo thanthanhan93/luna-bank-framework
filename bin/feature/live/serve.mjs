@@ -37,7 +37,6 @@ import { readLiveRules } from './live-rules.mjs';
 import { readLiveBank } from './live-bank.mjs';
 import { readLiveCurate } from './live-curate.mjs';
 import { runMeasures } from '../audit/measure-run.mjs';
-import { readCurateCache, serializeCurateCache } from '../audit/curate-cache.mjs';
 import { MEASURES, KEPT_MEASURE_IDS } from '../audit/measures.mjs';
 import { cachedPrs } from '../audit/forever.mjs';
 import { execFile, spawn } from 'node:child_process';
@@ -565,9 +564,6 @@ const server = createServer(async (req, res) => {
             })
           : [];
         return send(200, JSON.stringify({ results, prs }), 'application/json');
-      }
-      case 'GET /api/audit-curate': {
-        return send(200, JSON.stringify(serializeCurateCache(readCurateCache(BANK))), 'application/json');
       }
       case 'GET /api/questions': {
         const rows = projectList(BANK).flatMap(p => listQuestions(p, { bank: BANK })).map(row => {

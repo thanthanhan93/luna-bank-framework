@@ -33,6 +33,9 @@ const CURATE_RUN_V1 = {
 
 const CURATE_RUN_V2 = { ...CURATE_RUN_V1, findings: nullable({ bySeverity: 'object', byClass: 'object' }) };
 const BY_LAYER = nullable({ rule: 'number', skill: 'number' });
+const BY_SCOPE = { project: 'number', global: 'number' };
+const CURATE_RUN_V3 = { ...CURATE_RUN_V2, source: 'string', declinedByKind: BY_LAYER, vetoedByKind: BY_LAYER, skippedByKind: BY_LAYER };
+const CURATE_ROLE_V1 = { run: 'string', role: 'string', attempt: 'number', '?step': 'string|null', '?model': 'string|null', '?effort': 'string|null', ok: 'boolean', '?costUsd': 'number|null', '?durationMs': 'number|null' };
 
 /** @typedef {Record<string, any>} AuditRow */
 
@@ -44,16 +47,19 @@ const dayOf = r => (typeof r.at === 'string' && r.at.length >= 10 ? r.at.slice(0
 
 export const KIND_TABLE = Object.freeze({
   'curate-run': {
-    name: 'curate-run', v: 3, key: /** @param {AuditRow} r */ r => `${r.run}|${r.state}`,
-    fields: { 1: CURATE_RUN_V1, 2: CURATE_RUN_V2, 3: { ...CURATE_RUN_V2, source: 'string', declinedByKind: BY_LAYER, vetoedByKind: BY_LAYER, skippedByKind: BY_LAYER } },
+    name: 'curate-run', v: 4, key: /** @param {AuditRow} r */ r => `${r.run}|${r.state}`,
+    fields: {
+      1: CURATE_RUN_V1, 2: CURATE_RUN_V2, 3: CURATE_RUN_V3,
+      4: { ...CURATE_RUN_V3, claimsFact: 'number|null', claimsLesson: 'number|null', draftedByKind: nullable({ note: 'number', skill: 'number', rule: 'number' }), appliedByScope: nullable({ note: BY_SCOPE, skill: BY_SCOPE, rule: BY_SCOPE }) },
+    },
   },
   'curate-end': {
     name: 'curate-end', v: 1, key: /** @param {AuditRow} r */ r => `${r.run}|${r.endedAt}`,
     fields: { 1: { '?day': 'string', run: 'string', '?project': 'string|null', state: 'string', '?step': 'string|null', '?class': 'string|null', '?costUsd': 'number|null', '?costUnknown': 'number|null', '?durationMs': 'number|null', '?manual': 'boolean|null', endedAt: 'number' } },
   },
   'curate-role': {
-    name: 'curate-role', v: 1, key: /** @param {AuditRow} r */ r => `${r.run}|${r.role}|${r.attempt}`,
-    fields: { 1: { run: 'string', role: 'string', attempt: 'number', '?step': 'string|null', '?model': 'string|null', '?effort': 'string|null', ok: 'boolean', '?costUsd': 'number|null', '?durationMs': 'number|null' } },
+    name: 'curate-role', v: 2, key: /** @param {AuditRow} r */ r => `${r.run}|${r.role}|${r.attempt}`,
+    fields: { 1: { ...CURATE_ROLE_V1, '?day': 'string' }, 2: { ...CURATE_ROLE_V1, day: 'string' } },
   },
   'curate-units': {
     name: 'curate-units', v: 1, key: /** @param {AuditRow} r */ r => r.run,
