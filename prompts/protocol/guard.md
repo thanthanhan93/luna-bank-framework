@@ -33,7 +33,7 @@ match-content: <regex>             # optional
 - `export default (event, ctx) => boolean | { fire: boolean, detail?: string }`, sync or async.
 - `event` is the canonical Claude Code hook JSON; adapters normalise tool names (opencode `shell` arrives as `Bash`).
 - `ctx.state.dir` is the guard's state dir (`<bank>/.cache/guard-state/<scope>/<id>`) or `''` when unavailable; the check keeps its own files there (counters, markers).
-- The check decides only; the engine performs the effect. `detail` is the guard's own words, appended to the message; it must not carry the fact's value, and `detail` itself is clipped to 200 chars.
+- The check decides only; the engine performs the effect. `detail` is the guard's own words, appended to the message; it may carry the fact's value (a count, a path), and is clipped to 200 chars.
 - Keep the check fast: it runs in a child process with a time limit, its stdout and stderr are discarded, and any failure or timeout fails open.
 - A guard folder is copied by hand into `guards/<scope>/`: keep `check.mjs` free of imports outside `node:` builtins; a test file beside it may load the framework through `BANK_FRAMEWORK`.
 

@@ -73,8 +73,10 @@ Trigger/Input: an item about to be worked.
 | `backlog claim` | item linked to another branch | stdout `<id> taken by <branch>`, exit 1 | link unchanged | test: bin/feature/backlog.test.mjs "backlog: concurrent claimants, context output, sort, tags, cap, unavailable" |
 | `backlog claim --branch --checkout` | dispatcher claim from the main checkout | link written for the named branch; repeat is idempotent | conflict prints `taken by` | test: bin/feature/backlog.test.mjs "backlog claim --branch --checkout: delegated claim from main checkout, idempotent, conflict, validation" |
 | `backlog claim` | branch is not `<id>` | link written, stdout and exit unchanged; warning on stderr naming the expected branch | none | test: bin/feature/backlog.test.mjs "backlog claim: warns on a non-item branch name for both --branch and current-branch, silent when the branch is the id" |
-| `git worktree add -b` | branch has no claim | reminder to add and claim an item | worktree created | test: bin/feature/git-guard.test.mjs "git-guard: worktree add reminds on unclaimed branch, silent when a claim matches; deny paths untouched" |
-| `git checkout`/`switch` | in the main checkout, away from main | denied | branch unchanged | test: bin/feature/git-guard.test.mjs "git-guard: blocks checkout/switch away from main in main checkout, allows in worktrees, file restore, self-switch; allows push on main and in worktree without gh stub" |
+| `git worktree add -b` | branch has no claim | reminder to add and claim an item | worktree created | test: bin/feature/guard/git-guard.test.mjs "git-guard: worktree add reminds on unclaimed branch, silent when a claim matches; deny paths untouched" |
+| `git checkout`/`switch` | in the main checkout, away from main | denied | branch unchanged | test: bin/feature/guard/git-guard.test.mjs "git-guard: blocks checkout/switch away from main in main checkout, allows in worktrees, file restore, self-switch; allows push on main and in worktree without gh stub" |
+| `git checkout`/`switch` | in the main checkout left on another branch, to `main` without a create flag | allowed | none | test: bin/feature/guard/git-guard.test.mjs "git-guard: main checkout left on another branch may switch back to main, every other switch or create stays denied" |
+| `git checkout`/`switch` | in the main checkout left on another branch, to any other branch or with a create flag | denied, message says to switch back to main | branch unchanged | test: bin/feature/guard/git-guard.test.mjs "git-guard: main checkout left on another branch may switch back to main, every other switch or create stays denied" |
 
 ### 4. Dispatch
 
@@ -128,8 +130,8 @@ Trigger/Input: a reviewed branch.
 |---|---|---|---|---|
 | branch | normal | finished Todo lines ticked, `git fetch` and merge of `origin/<default-branch>`, PR opened ready with an `## Asked vs delivered` section, Todo ticked again | none | prompt: `prompts/pstack/bank.md` § Bank bridge; pstack `playbooks/opening-a-pr.md` |
 | pushed branch | update needed | merge of the default branch, never rebase | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
-| `git push` | the branch's PR is merged and none is open | denied | nothing pushed | test: bin/feature/git-guard.test.mjs "git-guard: push is denied only when gh lists a MERGED PR and no OPEN one; gh failure allows" |
-| `git push` | `gh` fails | allowed | none | test: bin/feature/git-guard.test.mjs "git-guard: push is denied only when gh lists a MERGED PR and no OPEN one; gh failure allows" |
+| `git push` | the branch's PR is merged and none is open | denied | nothing pushed | test: bin/feature/guard/git-guard.test.mjs "git-guard: push is denied only when gh lists a MERGED PR and no OPEN one; gh failure allows" |
+| `git push` | `gh` fails | allowed | none | test: bin/feature/guard/git-guard.test.mjs "git-guard: push is denied only when gh lists a MERGED PR and no OPEN one; gh failure allows" |
 | item | PR exists | dispatcher sets `review` | never before the PR exists | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
 | Orca lead | reports done | `worker_done` carries the session log path | missing log path: dispatcher rejects and sends the lead back | prompt: `prompts/commands/lead/SKILL.md` § Completion, `prompts/commands/dispatcher/SKILL.md` step 5 |
 
@@ -157,7 +159,7 @@ Trigger/Input: end of the run, a pause, or a pickup.
 
 ## Invariants
 
-- No item is claimed and no branch is switched in the main checkout without an explicit dispatcher claim. Proven by: test: bin/feature/backlog.test.mjs "backlog: add, duplicate exit 2, claim, release, drop, done, bad id"; test: bin/feature/git-guard.test.mjs "git-guard: blocks checkout/switch away from main in main checkout, allows in worktrees, file restore, self-switch; allows push on main and in worktree without gh stub".
+- No item is claimed and no branch is switched in the main checkout without an explicit dispatcher claim. Proven by: test: bin/feature/backlog.test.mjs "backlog: add, duplicate exit 2, claim, release, drop, done, bad id"; test: bin/feature/guard/git-guard.test.mjs "git-guard: blocks checkout/switch away from main in main checkout, allows in worktrees, file restore, self-switch; allows push on main and in worktree without gh stub".
 - A PR merges only on the owner's approval for that PR. Proven by: prompt: `prompts/pstack/bank.md` § Bank bridge.
 - Every diff gets an independent review before PR; self-review, tests or CI never count as that verdict. Proven by: prompt: pstack poteto-mode `SKILL.md` § Subagents.
 - Only the dispatcher writes item status. Proven by: prompt: `prompts/pstack/bank.md` § Bank bridge.
