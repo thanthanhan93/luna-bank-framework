@@ -1,12 +1,29 @@
-// Collector for kind `test-run-week`: one row per day of an ended ISO week and project from cached test-run results; a test's `flakyHeads` counts the clean heads that both failed and passed it within that day.
+// Collector for kind `test-run-week`: one row per day of an ended ISO week and project from cached test-run results; a test's `flakyHeads` counts the clean heads that both failed and passed it within that day; `kind` is the test file's kind (TEST_KINDS in entity/test-kind.mjs) read from the file under repoRoot at collect time.
 import { isoWeek, dayOf, comparePeriods } from '../../../entity/period.mjs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { readTestResults } from '../../../entity/test-result.mjs';
+import { testKindOf } from '../../../entity/test-kind.mjs';
+import { ROOT } from '../../../infra/roots.mjs';
 
 /**
  * @param {string} bank
  * @param {number | Date} now
+ * @param {string} repoRoot
  */
-function testRunWeekRows(bank, now) {
+function testRunWeekRows(bank, now, repoRoot) {
+  /** @type {Map<string, ReturnType<typeof testKindOf>>} */
+  const kinds = new Map();
+  /** @param {string} file */
+  const kindOf = file => {
+    let k = kinds.get(file);
+    if (!k) {
+      let source = /** @type {string | null} */ (null);
+      try { source = readFileSync(join(repoRoot, file), 'utf8'); } catch { source = null; }
+      kinds.set(file, k = testKindOf(source));
+    }
+    return k;
+  };
   const current = isoWeek(new Date(now));
   /** @type {Map<string, { week: string, day: string, project: string, records: ReturnType<typeof readTestResults> }>} */
   const groups = new Map();
@@ -58,7 +75,7 @@ function testRunWeekRows(bank, now) {
       }
       let flakyHeads = 0;
       for (const h of byHead.values()) if (h.fail && h.pass) flakyHeads++;
-      tests.push({ file, name, fails, passes, flakyHeads });
+      tests.push({ file, name, kind: kindOf(file), fails, passes, flakyHeads });
     }
     tests.sort((a, b) => b.fails - a.fails || a.file.localeCompare(b.file) || a.name.localeCompare(b.name));
     out.push({ kind: 'test-run-week', week: g.week, day: g.day, project: g.project, runs: g.records.length, failedRuns, tests });
@@ -68,6 +85,6 @@ function testRunWeekRows(bank, now) {
 
 export default {
   kind: 'test-run-week',
-  /** @param {{ bank: string, now: number | Date }} ctx */
-  collect({ bank, now }) { return testRunWeekRows(bank, now); },
+  /** @param {{ bank: string, now: number | Date, repoRoot?: string }} ctx */
+  collect({ bank, now, repoRoot = ROOT }) { return testRunWeekRows(bank, now, repoRoot); },
 };
