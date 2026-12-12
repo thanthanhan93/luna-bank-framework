@@ -55,7 +55,7 @@ test('the items panel draws one bar per item labelled with USD and PRs, and a ta
 
 test('the kind panel draws each band from p50 to p95 with its range as text', () => {
   const queue = /** @type {any[]} */ ([]);
-  renderKindBandsPanel(ROWS, { id: 'a-kind', title: 'Cost per item, by kind', span: 5, help: 'x' }, createShellState(), queue);
+  renderKindBandsPanel(ROWS, { id: 'a-kind', title: 'Item total cost, by kind', span: 5, help: 'x' }, createShellState(), queue);
   const drawn = queue[0].draw(400);
   assert.match(drawn, /\$5\.00 – \$10</);
   assert.match(drawn, /left:50%/);

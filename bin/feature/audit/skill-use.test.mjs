@@ -30,7 +30,7 @@ const snapshot = (bank, cfgDir) => { const r = spawnBank(['audit', 'snapshot'], 
 /** @param {ReturnType<typeof snapshot>} use @param {string} scope @param {string} skill */
 const row = (use, scope, skill) => { const r = use.find(x => x.week === WEEK && x.scope === scope && x.skill === skill); return r && [r.loads, r.sessions, r.misses]; };
 
-test('skill-use: running the match-command before loading the skill is a miss; loading first (Skill, Read, a Bash cat or a typed /wt) is not; text in a heredoc or quotes is not a run', () => {
+test('skill-use: a match-command run is a miss only when the agent never loads the skill, before or after (Skill, Read, a Bash cat or a typed /wt); text in a heredoc or quotes is not a run and a heredoc mention of SKILL.md is not a load', () => {
   const bank = mkbank(), cfgDir = tmp();
   put(bank, 'skills/global/wt/SKILL.md', skill('wt', "match-command: '(^|[;&|]\\s*)git worktree add\\b'\n"));
   /** @param {string} id @param {string[]} lines */
@@ -43,7 +43,7 @@ test('skill-use: running the match-command before loading the skill is a miss; l
   at('hmen0009', [bash("cat > n.md <<'EOF'\nsee skills/global/wt/SKILL.md\nEOF"), bash('git worktree add h')]);
   at('none0004', [bash('echo "use git worktree add"')]);
   at('hdoc0007', [bash("git commit -F - <<'EOF'\ngit worktree add docs\nEOF")]);
-  assert.deepEqual(row(snapshot(bank, cfgDir), 'global', 'wt'), [5, 6, 2]);
+  assert.deepEqual(row(snapshot(bank, cfgDir), 'global', 'wt'), [5, 6, 1]);
 });
 
 test('skill-use: a project skill counts only sessions in its project; the same name in two scopes is two rows', () => {
@@ -126,4 +126,32 @@ test('skill-use: opencode v2 sessions count; child sessions merge into the top-l
   assert.equal(r.status, 0, r.stderr);
   const row = readHistory(bank).find(x => x.kind === 'skill-use' && x.week === WEEK && x.skill === 'wt');
   assert.deepEqual([row.loads, row.subLoads, row.sessions, row.misses], [2, 1, 2, 1]);
+});
+
+/** @param {string} cfgDir @param {string} id @param {string[]} lines @param {string[]} [subLines] */
+const withSub = (cfgDir, id, lines, subLines) => { session(cfgDir, id, lines.map(dated)); if (subLines) put(cfgDir, `projects/-p/${id}/subagents/agent-a1.jsonl`, subLines.map(dated).join('\n') + '\n'); };
+const nudged = () => { const bank = mkbank(); put(bank, 'skills/global/wt/SKILL.md', skill('wt', "match-command: 'git worktree add'\n")); return { bank, cfgDir: tmp() }; };
+
+test('skill-use: a command followed by a load later in the same agent is not a miss', () => {
+  const { bank, cfgDir } = nudged();
+  withSub(cfgDir, 'late0001', [bash('git worktree add a'), call('Skill', { skill: 'wt' })]);
+  assert.deepEqual(row(snapshot(bank, cfgDir), 'global', 'wt'), [1, 1, 0]);
+});
+
+test('skill-use: a command and no load in the agent is a miss', () => {
+  const { bank, cfgDir } = nudged();
+  withSub(cfgDir, 'none0001', [bash('git worktree add a')]);
+  assert.deepEqual(row(snapshot(bank, cfgDir), 'global', 'wt'), [0, 1, 1]);
+});
+
+test('skill-use: a subagent run with no load is its own miss; a load in the main session does not rescue it', () => {
+  const { bank, cfgDir } = nudged();
+  withSub(cfgDir, 'subm0001', [call('Skill', { skill: 'wt' })], [bash('git worktree add a')]);
+  assert.deepEqual(row(snapshot(bank, cfgDir), 'global', 'wt'), [1, 1, 1]);
+});
+
+test('skill-use: a load before the command is not a miss', () => {
+  const { bank, cfgDir } = nudged();
+  withSub(cfgDir, 'before01', [call('Skill', { skill: 'wt' }), bash('git worktree add a')]);
+  assert.deepEqual(row(snapshot(bank, cfgDir), 'global', 'wt'), [1, 1, 0]);
 });

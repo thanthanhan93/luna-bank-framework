@@ -17,8 +17,8 @@ import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutp
 import { isStub } from '../../entity/stub.mjs';
 import { items, doneItems } from '../../entity/backlog.mjs';
 import { rulesOf } from '../../entity/rule.mjs';
-import { noteDir, noteRel, isInvalid, isInvalidFactLine, extractFactSource, isOverview } from '../../entity/note.mjs';
-import { lintSkills, skillsWarnings, readSkillOverrides, skillsDir, skillFile, fullDesc } from '../../entity/skill.mjs';
+import { noteDir, noteRel, isInvalid, isInvalidFactLine, extractFactSource, isOverview, summaryWarns } from '../../entity/note.mjs';
+import { lintSkills, skillsWarnings, readSettings, enabledPluginRoots, skillsDir, skillFile, fullDesc } from '../../entity/skill.mjs';
 import { readGuards, guardFoldersWithoutDecl } from '../../entity/guard.mjs';
 import { guardProblems, folderProblems } from '../../entity/guard-lint.mjs';
 import { eventsOf } from '../../entity/guard-view.mjs';
@@ -204,6 +204,7 @@ export function checkData(allScopes = false, only = '') {
     if (!p) { bad.push(`${rel}: unreadable`); continue; }
     const { fm, body, raw } = p;
     bad.push(...(/** @type {(rel: string, fm: unknown, body: string) => string[]} */ (lint))(rel, fm, body));
+    warn.push(...summaryWarns(rel, fm));
     if (k === 'knowledge' && !isOverview(f) && !isInvalid(fm) && raw.length > noteWarnChars) {
       warn.push(`warn: ${rel}: ${raw.length} chars, warn at ${noteWarnChars} (split into sub-subjects if multi-topic)`);
     }
@@ -267,7 +268,8 @@ export function checkData(allScopes = false, only = '') {
     if (selected && session > contextWarn) warn.push(`warn: context session (${tag}): session-start load ${session} chars, warn at ${contextWarn}`);
     sizes.push({ scope: tag, rules: r.length, index: i.length, lines: lines(i), skills: k.length, parts, session });
   }
-  warn.push(...skillsWarnings({ bank: BANK, scopes: selS, overrides: readSkillOverrides() }).map(m => `warn: ${m}`));
+  const settings = readSettings();
+  warn.push(...skillsWarnings({ bank: BANK, scopes: selS, overrides: settings.skillOverrides, budget: settings.env.SLASH_COMMAND_TOOL_CHAR_BUDGET, plugins: enabledPluginRoots(settings) }).map(m => `warn: ${m}`));
   warn.push(...staleRefs([...selP]));
   return { bad, warn, sizes, shared };
 }
@@ -287,6 +289,7 @@ const issueLines = (/** @type {string} */ l) => { const [head, ...rest] = l.spli
 const WARN_GROUPS = [
   ['Guards', /^warn: guards\//],
   ['Log format', /^warn: work\/.*\/log\//],
+  ['Summaries', /^warn: (knowledge|rules)\/[^:]*: summary \d+ chars/],
   ['Context size', /^warn: (context |rules\/)/],
   ['Skills', /^warn: skills/],
   ['Settings', /^warn: ~\//],
