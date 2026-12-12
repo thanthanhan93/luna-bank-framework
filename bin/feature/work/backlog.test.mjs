@@ -62,6 +62,23 @@ test('palette exhaustion rejects a new group without changing parent or creating
   assert.equal(existsSync(join(bank, 'work', proj, 'backlog', 'new-child.md')), false);
 });
 
+test('a done parent with an open child keeps its color in use for a new group', async () => {
+  const bank = SHARED_BANK, repo = mkrepo('bldoneheld'), proj = 'bldoneheld';
+  setPrefix(bank, proj, 'BD');
+  const colors = backlogEntity.COLORS, last = colors[colors.length - 1];
+  for (const [i, color] of colors.slice(0, -1).entries()) {
+    put(bank, `work/${proj}/backlog/p${i}.md`, `---\ncolor: ${color}\n---\n# Parent\n`);
+    put(bank, `work/${proj}/backlog/c${i}.md`, `# Child\nParent: p${i}\n`);
+  }
+  put(bank, `work/${proj}/backlog/done/closed-2026-01-01.md`, `---\ncolor: ${last}\n---\n# Closed parent\n`);
+  put(bank, `work/${proj}/backlog/open-child.md`, '# Child\nParent: closed\n');
+  put(bank, `work/${proj}/backlog/new-parent.md`, '# New parent\n');
+  const result = await bl(repo, 'add', 'New child', '--kind', 'feat', '--id', 'new-child', '--parent', 'new-parent', '--project', proj);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /palette exhausted/);
+  assert.equal(readFileSync(join(bank, 'work', proj, 'backlog/new-parent.md'), 'utf8'), '# New parent\n');
+});
+
 test('migration handles open and done parents across projects and is idempotent', async () => {
   const repo = mkrepo('blmigrate'), bank = tmp('migration-bank-');
   for (const proj of ['blmigrate', 'other-project']) {
