@@ -9,6 +9,7 @@ import {
   markWorkerSession,
   orcaTerminalHandle,
   readDispatcherSession,
+  sessionIdForHandle,
   sessionIdFromEnv,
   writeDispatcherRegistration,
 } from '../../entity/role-map.mjs';
@@ -64,7 +65,7 @@ export function dispatcherMain(args = [], { bank = BANK, env = process.env, cwd 
     return 2;
   }
   const prev = readDispatcherSession(proj, bank);
-  const explicitSession = (parsed.session || '').trim() || sessionIdFromEnv(env);
+  const explicitSession = (parsed.session || '').trim() || sessionIdFromEnv(env) || sessionIdForHandle(handle, bank);
   const epochMs = Number(now);
   const reusedSession = !explicitSession && prev?.address === address ? prev.sessionId : '';
   const sessionId = explicitSession || reusedSession || `reg-${handle || 'local'}-${Number.isFinite(epochMs) ? epochMs : Date.now()}`;

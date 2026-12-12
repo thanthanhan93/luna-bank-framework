@@ -1,5 +1,5 @@
 // Role map entity: the one owner of Orca terminal-handle -> role registration, spawning marker, polling lookup, miss logging and worker-session tracking under .cache.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
@@ -193,6 +193,21 @@ export function readSessionHandle(sid, bank = BANK) {
   const v = tryJson(file);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return '';
   return isValidHandle(v.handle) ? v.handle : '';
+}
+
+/** @param {string} handle @param {string} [bank] */
+export function sessionIdForHandle(handle, bank = BANK) {
+  if (!isValidHandle(handle)) return '';
+  let names = /** @type {string[]} */ ([]);
+  try { names = readdirSync(sessionHandleDir(bank)).filter(n => n.endsWith('.json')); } catch {}
+  let best = { sessionId: '', writtenAt: '' };
+  for (const name of names) {
+    const v = tryJson(join(sessionHandleDir(bank), name));
+    if (!v || v.handle !== handle || typeof v.sessionId !== 'string' || !SID_RE.test(v.sessionId)) continue;
+    const at = typeof v.writtenAt === 'string' ? v.writtenAt : '';
+    if (!best.sessionId || at > best.writtenAt) best = { sessionId: v.sessionId, writtenAt: at };
+  }
+  return best.sessionId;
 }
 /** @param {unknown} role */
 const isSessionWorkerRole = role => role === 'worker' || isWorkerRole(role);

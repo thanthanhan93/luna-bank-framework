@@ -40,6 +40,20 @@ async function captureLogs(fn) {
   }
 }
 
+test('dispatcher register on opencode records the session bound to the live terminal handle', async () => {
+  const b = mkbank();
+  put(b, '.cache/opencode-session-handles/ses_old_tab.json', JSON.stringify({ sessionId: 'ses_old_tab', handle: 'term-oc-1', writtenAt: '2026-12-01T00:00:00.000Z' }));
+  put(b, '.cache/opencode-session-handles/ses_disp_oc.json', JSON.stringify({ sessionId: 'ses_disp_oc', handle: 'term-oc-1', writtenAt: '2026-12-02T00:00:00.000Z' }));
+  put(b, '.cache/opencode-session-handles/ses_other.json', JSON.stringify({ sessionId: 'ses_other', handle: 'term-oc-9', writtenAt: '2026-12-03T00:00:00.000Z' }));
+
+  const r = await captureLogs(() => dispatcherMain(
+    ['register', '--project', 'demo'],
+    { bank: b, env: { ORCA_TERMINAL_HANDLE: 'term-oc-1' }, cwd: tmp() },
+  ));
+  assert.equal(r.code, 0);
+  assert.equal(readDispatcherSession('demo', b)?.sessionId, 'ses_disp_oc');
+});
+
 test('dispatcher register: writes role file, records session, closes previous session open questions and keeps skipped', async () => {
   const b = mkbank();
   const proj = 'demo';
