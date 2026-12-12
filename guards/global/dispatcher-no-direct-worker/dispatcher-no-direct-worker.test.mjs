@@ -139,6 +139,10 @@ test('blocks clause-prefixed worker-start and allows non-worker-start clause-pre
     assert.equal(check(bashEv(`for x in 1; do orca orchestration worker-start ${workerArgs}; done`, workDir)).fire, true);
     assert.equal(check(bashEv(`if false; then echo ok; else orca orchestration worker-start ${workerArgs}; fi`, workDir)).fire, true);
     assert.equal(check(bashEv(`if true; then FOO=1 orca orchestration worker-start ${workerArgs}; fi`, workDir)).fire, true);
+    assert.equal(check(bashEv(`(orca orchestration worker-start ${workerArgs})`, workDir)).fire, true);
+    assert.equal(check(bashEv(`{ orca orchestration worker-start ${workerArgs}; }`, workDir)).fire, true);
+    assert.equal(check(bashEv(`while true; do orca orchestration worker-start ${workerArgs}; done`, workDir)).fire, true);
+    assert.equal(check(bashEv(`if orca orchestration worker-start ${workerArgs}; then :; fi`, workDir)).fire, true);
     assert.equal(check(bashEv('if true; then echo "Read prompts/agents/implementer.md"; fi', workDir)).fire, false);
     assert.equal(check(bashEv('for x in 1; do orca orchestration status; done', workDir)).fire, false);
   });

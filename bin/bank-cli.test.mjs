@@ -185,6 +185,12 @@ test('hooks.json: every entry with a timeout leaves at least twice the guard dis
   }
 });
 
+test('hooks.json: every entry sets a timeout except the recorded git-guard and agent-isolation exceptions', () => {
+  const hooks = JSON.parse(readFileSync(join(REPO_ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks;
+  const untimed = Object.values(hooks).flat().flatMap(g => g.hooks).filter(h => h.timeout === undefined).map(h => h.command.split('bank.mjs"')[1]?.trim());
+  assert.deepEqual(untimed.sort(), ['agent-isolation', 'git-guard']);
+});
+
 test('bank guard run: SIGTERM from the host records one host-killed signal and exits 143', async t => {
   const b = hangBank();
   const c = spawnGuardRun(b, t);

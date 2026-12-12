@@ -3,7 +3,7 @@
 /** command -> sub-word that must follow it, and how many non-flag words name the moment in the label. */
 const TIMED = new Map([
   ['guard', { sub: 'run', keep: 3 }],
-  ['context', { sub: 'subagent', keep: 2 }],
+  ['context', { keep: 2 }],
   ['tool-event', { keep: 1 }],
   ['ledger-hook', { keep: 1 }],
   ['question-chat', { keep: 1 }],
@@ -11,6 +11,11 @@ const TIMED = new Map([
   ['question-close', { keep: 1 }],
   ['log-stub', { keep: 1 }],
   ['sync', { keep: 1 }],
+  ['skills-sync', { keep: 1 }],
+  ['log-sweep', { keep: 1 }],
+  ['backlog', { sub: 'sync', keep: 2 }],
+  ['audit', { sub: 'snapshot', keep: 2 }],
+  ['curate-bg', { keep: 1 }],
 ]);
 
 /** @param {string[]} args argv after the script. @returns {string | undefined} label of a host-timed command, else undefined */
