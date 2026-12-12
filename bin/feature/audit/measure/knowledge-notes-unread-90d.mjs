@@ -1,4 +1,4 @@
-// Measure knowledge-notes-unread-90d: live notes with no Read in the last 13 ISO weeks.
+// Measure knowledge-notes-unread-90d: live notes with no Read in the last 13 ISO weeks; `covers.notes` lists them.
 import { invalidDate } from '../../../entity/note.mjs';
 import { isoWeek } from '../../../entity/period.mjs';
 import { DAY_MS } from '../../../infra/config.mjs';
@@ -31,7 +31,8 @@ export function compute(rows, { now, forever }) {
     const oldest = mine.map(r => r.week).sort()[0];
     const missing = [...pi, ...(oldest > minWeek ? ['history-90d'] : [])];
     const read = new Set(mine.filter(r => weeks.has(r.week)).flatMap(r => r.reads ?? []));
-    return { suffix: pf, value: notes.filter(n => !read.has(n.rel)).length, n: notes.length, missing };
+    const unread = notes.filter(n => !read.has(n.rel)).map(n => n.rel);
+    return { suffix: pf, value: unread.length, n: notes.length, missing, covers: { notes: unread } };
   });
 }
 
@@ -55,15 +56,15 @@ export default {
     now: NOW,
     forever: TREE,
     expected: [
-      { id: 'knowledge-notes-unread-90d.claude-code', period: 'all', value: 1, n: 2, unit: 'notes', missing: ['pi'] },
-      { id: 'knowledge-notes-unread-90d.opencode', period: 'all', value: 2, n: 2, unit: 'notes', missing: ['pi', 'history-90d'] },
+      { id: 'knowledge-notes-unread-90d.claude-code', period: 'all', value: 1, n: 2, unit: 'notes', missing: ['pi'], covers: { notes: ['knowledge/alpha/b.md'] } },
+      { id: 'knowledge-notes-unread-90d.opencode', period: 'all', value: 2, n: 2, unit: 'notes', missing: ['pi', 'history-90d'], covers: { notes: ['knowledge/alpha/a.md', 'knowledge/alpha/b.md'] } },
     ],
   }, {
     rows: { 'bank-use': [{ platform: 'claude-code', session: 's1', week: '2026-W47', reads: ['knowledge/alpha/a.md'] }] },
     now: OVERLAP_POST_REMOVAL,
     forever: TREE,
     expected: [
-      { id: 'knowledge-notes-unread-90d.claude-code', period: 'all', value: 1, n: 2, unit: 'notes', missing: ['pi', 'history-90d'] },
+      { id: 'knowledge-notes-unread-90d.claude-code', period: 'all', value: 1, n: 2, unit: 'notes', missing: ['pi', 'history-90d'], covers: { notes: ['knowledge/alpha/b.md'] } },
       { id: 'knowledge-notes-unread-90d.opencode', period: 'all', value: null, n: 0, unit: 'notes', missing: ['pi', 'source'] },
     ],
   }, {
@@ -76,7 +77,7 @@ export default {
     now: OVERLAP_CUTOFF_EDGE,
     forever: TREE,
     expected: [
-      { id: 'knowledge-notes-unread-90d.claude-code', period: 'all', value: 1, n: 2, unit: 'notes', missing: ['pi'] },
+      { id: 'knowledge-notes-unread-90d.claude-code', period: 'all', value: 1, n: 2, unit: 'notes', missing: ['pi'], covers: { notes: ['knowledge/alpha/b.md'] } },
       { id: 'knowledge-notes-unread-90d.opencode', period: 'all', value: null, n: 0, unit: 'notes', missing: ['pi', 'source'] },
     ],
   }, {
@@ -89,7 +90,7 @@ export default {
     now: CLEARED,
     forever: TREE,
     expected: [
-      { id: 'knowledge-notes-unread-90d.claude-code', period: 'all', value: 1, n: 2, unit: 'notes', missing: [] },
+      { id: 'knowledge-notes-unread-90d.claude-code', period: 'all', value: 1, n: 2, unit: 'notes', missing: [], covers: { notes: ['knowledge/alpha/b.md'] } },
       { id: 'knowledge-notes-unread-90d.opencode', period: 'all', value: null, n: 0, unit: 'notes', missing: ['source'] },
     ],
   }],

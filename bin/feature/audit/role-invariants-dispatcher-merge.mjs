@@ -4,6 +4,7 @@ import { GH_PR_MERGE_VALUE_FLAGS, bashSegments, isGhPrSubcmd, PR_APPROVAL_WORD_R
 import { splitCheckMessages } from './role-invariants-evidence.mjs';
 import { checkD1, checkD2, checkD3, checkD5, checkD6 } from './role-invariants-dispatcher-spawn.mjs';
 import { checkD8, checkD9, checkD10 } from './role-invariants-dispatcher-ask.mjs';
+import { checkD12, checkD13, checkD14 } from './role-invariants-dispatcher-report.mjs';
 /** @typedef {import('./role-normalize.mjs').NormalizedSession} NormalizedSession */
 /** @typedef {import('./role-normalize.mjs').NormalizedToolCall} NormalizedToolCall */
 /** @typedef {{ invariant: string, evidence: number, detail: string }} InvariantViolation */
@@ -324,10 +325,13 @@ export const DISPATCHER_CHECKS = [
   { id: 'D9', topic: 'questions', check: checkD9 },
   { id: 'D10', topic: 'worktree', check: checkD10 },
   { id: 'D11', topic: 'merge', check: checkD11 },
+  { id: 'D12', topic: 'report', check: checkD12 },
+  { id: 'D13', topic: 'report', check: checkD13 },
+  { id: 'D14', topic: 'report', check: checkD14 },
 ];
 
 /**
- * Run all dispatcher invariant checks D1-D11 (excluding eval-only D4, D7) on one session.
+ * Run all dispatcher invariant checks D1-D14 (excluding eval-only D4, D7) on one session.
  *
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}

@@ -14,10 +14,17 @@ const weekKeyOf = r => /** @type {(r: Row) => string} */ (KIND_TABLE[/** @type {
 /** Fields the history stamps on a row when it is written. */
 const STAMPED = new Set(['v', 'key', 'at', 'week']);
 
-/** The day row for a week row: when raw holds that one row in the same week, the week row's stored values with the day raw gives (project and note paths resolve against files that may have moved since); otherwise the rows raw gives. @param {Row} legacy @param {Row[]} fresh */
+/** Top-level fields the current version of `kind` declares. @param {string} kind */
+const currentFields = kind => {
+  const k = KIND_TABLE[/** @type {keyof typeof KIND_TABLE} */ (kind)];
+  return new Set(['kind', ...Object.keys(/** @type {Record<number, Record<string, unknown>>} */ (k.fields)[k.v]).map(f => f.replace(/^\?/, ''))]);
+};
+
+/** The day row for a week row: when raw holds that one row in the same week, the week row's stored values of the fields the current version declares, with the day raw gives (project and note paths resolve against files that may have moved since); otherwise the rows raw gives. @param {Row} legacy @param {Row[]} fresh */
 const dayRowsFor = (legacy, fresh) => {
   if (fresh.length !== 1 || fresh[0].week !== legacy.week) return fresh;
-  const stored = Object.fromEntries(Object.entries(legacy).filter(([field]) => !STAMPED.has(field)));
+  const keep = currentFields(legacy.kind);
+  const stored = Object.fromEntries(Object.entries(legacy).filter(([field]) => !STAMPED.has(field) && keep.has(field)));
   return [{ ...stored, day: fresh[0].day }];
 };
 

@@ -133,7 +133,9 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
 
     | Role | claude | opencode | agy |
     |---|---|---|---|
-    | Implementer | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
+    | Implementer: feature, refactoring | sonnet | `jet-executor/glm-5p3-flash` | `gemini-4-hydrogen` |
+    | Implementer: bug-fix | sonnet | `jet-executor/glm-5p3` | `gemini-4-neon` |
+    | Implementer: perf-issue | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
     | Reviewer | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
     | Escalation (two failed reviews) | `opus` | `jet-planner/ember-1` | `gemini-4-argon` |
 

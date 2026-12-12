@@ -260,7 +260,6 @@ node bin/bank.mjs recent --days 3
     | `recorded-mistakes`, `corrects-lines-per-month` | Có bao nhiêu lỗi được ghi nhận và bao nhiêu dòng `CORRECTS` mỗi tháng? |
     | `skill-miss-share` | Skill được theo dõi có bị bỏ qua khi chạy lệnh khớp không? |
     | `guard-block-fires-per-session`, `guard-inject-fires-per-session` | Mỗi guard kích hoạt block hoặc inject bao nhiêu lần trên mỗi phiên? |
-    | `guard-pass-fail-and-top-5` | Tỉ lệ pass và fail của guard và năm guard kích hoạt nhiều nhất là gì? |
     | `session-start-chars`, `session-start-composition` | Context đầu phiên lớn bao nhiêu và chia giữa rules, index, skills thế nào? |
     | `backlog-throughput-and-merge-time` | Bao nhiêu item hoàn tất, dispatch và merge? |
 

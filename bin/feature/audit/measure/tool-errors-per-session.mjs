@@ -1,5 +1,6 @@
-// Measure tool-errors-per-session: tool errors per session and top categories from tool-events, per day (a week row of legacy history stays weekly). Used by: bin/feature/audit/measures.mjs.
+// Measure tool-errors-per-session: tool errors (toolErrorClass `error`, docs/adr/0035-session-error-signals.md) per session and top categories from tool-events, per day (a week row of legacy history stays weekly). Used by: bin/feature/audit/measures.mjs.
 import { share } from '../measure-kit.mjs';
+import { toolErrorClass } from '../../../entity/tool-event.mjs';
 
 /** @type {Array<[string, RegExp]>} */
 const CATEGORIES = [
@@ -20,7 +21,7 @@ const categorize = line => {
 
 /**
  * One period of tool events: errors per session, the share of sessions with an error, and the error count of every category. A session that works across days counts in each day, so the ratios are not additive.
- * @param {{ 'tool-events'?: Array<{ sid?: string, ok?: boolean, error?: string | null }> }} rows
+ * @param {{ 'tool-events'?: Array<{ sid?: string, tool?: string, ok?: boolean, error?: string | null }> }} rows
  */
 function compute(rows) {
   const events = rows?.['tool-events'] ?? [];
@@ -28,7 +29,7 @@ function compute(rows) {
   let errors = 0;
   for (const r of events) {
     if (r.sid) sids.add(r.sid);
-    if (r.ok === false) {
+    if (r.ok === false && toolErrorClass(r.tool, r.error) === 'error') {
       errors++;
       if (r.sid) errSids.add(r.sid);
       const c = categorize(r.error ?? '');
@@ -53,7 +54,7 @@ const ROLLUP = {
     { week: '2026-W48', day: '2026-11-25', at: '2026-11-25T00:00:00Z', sid: 's1', ok: true },
     { week: '2026-W48', day: '2026-11-26', at: '2026-11-26T00:00:00Z', sid: 's2', ok: false, error: 'EISDIR: illegal operation on a directory' },
     { week: '2026-W48', day: '2026-11-26', at: '2026-11-26T00:00:00Z', sid: 's2', ok: false, error: 'File does not exist' },
-    ...['timeout', 'hook blocked', 'string to replace not found', 'permission denied', 'exit code 1', 'file does not exist', 'zzz'].map(error => ({ week: '2026-W48', day: '2026-11-25', at: '2026-11-25T00:00:00Z', sid: 's1', ok: false, error: `${error} x` })),
+    ...['timeout', 'git-guard stopped', 'string to replace not found', 'permission denied', 'exit code 1', 'file does not exist', 'zzz'].map(error => ({ week: '2026-W48', day: '2026-11-25', at: '2026-11-25T00:00:00Z', sid: 's1', ok: false, error: `${error} x` })),
     ...Array.from({ length: 3 }, () => ({ week: '2026-W48', day: '2026-11-25', at: '2026-11-25T00:00:00Z', sid: 's1', ok: false, error: 'EISDIR again' })),
     ...Array.from({ length: 4 }, () => ({ week: '2026-W48', day: '2026-11-26', at: '2026-11-26T00:00:00Z', sid: 's2', ok: false, error: 'something else' })),
   ] },
@@ -64,7 +65,7 @@ export default {
   rollupCase: ROLLUP,
   combine: /** @param {string} s */ s => (s.startsWith('top.') ? 'sum' : 'recompute'),
   row: 'bank-memory / No repeated mistakes',
-  inputs: { kinds: { 'tool-events': ['sid', 'ok', 'error'] } },
+  inputs: { kinds: { 'tool-events': ['sid', 'tool', 'ok', 'error'] } },
   window: 'day-or-week',
   unit: 'errors/session',
   compute,
@@ -84,6 +85,22 @@ export default {
       { id: 'tool-errors-per-session.sessions-with-errors', period: '2026-W48', value: 0.5, n: 2, unit: 'share', missing: [] },
       { id: 'tool-errors-per-session.top.eisdir', period: '2026-W48', value: 2, n: 3, unit: 'errors', missing: [] },
       { id: 'tool-errors-per-session.top.file-not-found', period: '2026-W48', value: 1, n: 3, unit: 'errors', missing: [] },
+    ],
+  }, {
+    now: 0,
+    rows: {
+      'tool-events': [
+        { week: '2026-W48', sid: 's1', tool: 'Bash', ok: false, error: 'Exit code 1' },
+        { week: '2026-W48', sid: 's1', tool: 'Bash', ok: false, error: 'Exit code 128 fatal: bad revision' },
+        { week: '2026-W48', sid: 's1', tool: 'Bash', ok: false, error: 'Permission for this action has been denied by the auto mode classifier.' },
+        { week: '2026-W48', sid: 's1', tool: 'Bash', ok: false, error: 'Claude Code is temporarily unavailable, so auto mode cannot determine the safety of Bash right now.' },
+        { week: '2026-W48', sid: 's2', tool: 'Read', ok: false, error: 'Exit code 1' },
+      ],
+    },
+    expected: [
+      { id: 'tool-errors-per-session', period: '2026-W48', value: 1, n: 2, unit: 'errors/session', missing: [] },
+      { id: 'tool-errors-per-session.sessions-with-errors', period: '2026-W48', value: 1, n: 2, unit: 'share', missing: [] },
+      { id: 'tool-errors-per-session.top.command-exit', period: '2026-W48', value: 2, n: 2, unit: 'errors', missing: [] },
     ],
   }],
 };

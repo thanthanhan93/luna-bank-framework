@@ -44,24 +44,24 @@ test('findGuard: one match returns the guard; two scopes -> ambiguous with both 
 
 const SAMPLE = [
   rec('g', 'run'), rec('g', 'run'), rec('g', 'run'),
-  rec('g', 'fire', { result: 'changed' }), rec('g', 'fire', { result: 'unchanged' }), rec('g', 'fire', { result: 'failed' }),
+  rec('g', 'fire'), rec('g', 'fire'), rec('g', 'fire'),
   rec('g', 'error'),
-  rec('other', 'run'), rec('other', 'fire', { result: 'changed' }),
+  rec('other', 'run'), rec('other', 'fire'),
 ];
 
-test('tally: counts each kind, splits fire results, last is the newest fire ts', async () => {
+test('tally: counts each kind, last is the newest fire ts', async () => {
   const b = bank();
   await putSignals(b, 'p', SAMPLE.slice(0, 4), { now: at(1) });
   await putSignals(b, 'p', SAMPLE.slice(4, 6), { now: at(5) });
   await putSignals(b, 'p', SAMPLE.slice(6), { now: at(9) });
   await putSignals(b, 'p', [rec('g', 'run')], { now: at(20) });
   const t = tally(readSignals(b), 'g');
-  assert.deepEqual({ ...t, last: undefined }, { runs: 4, fires: 3, errors: 1, changed: 1, unchanged: 1, failed: 1, last: undefined });
+  assert.deepEqual({ ...t, last: undefined }, { runs: 4, fires: 3, errors: 1, last: undefined });
   assert.equal(t.last, at(5).toISOString());
 });
 
 test('tally: empty, malformed and foreign records are skipped, zero counts and last \'\'', () => {
-  const zero = { runs: 0, fires: 0, errors: 0, changed: 0, unchanged: 0, failed: 0, last: '' };
+  const zero = { runs: 0, fires: 0, errors: 0, last: '' };
   assert.deepEqual(tally([], 'g'), zero);
   assert.deepEqual(tally([null, 5, 'x', {}, { guard: 'g' }], 'g'), zero);
   assert.deepEqual(tally([rec('other', 'run')], 'g'), zero);
@@ -69,14 +69,14 @@ test('tally: empty, malformed and foreign records are skipped, zero counts and l
 
 test('tally: old cap, pending and delivered records are skipped, not counted', () => {
   const old = [rec('g', 'run'), rec('g', 'cap'), rec('g', 'pending'), rec('g', 'delivered')];
-  assert.deepEqual(tally(old, 'g'), { runs: 1, fires: 0, errors: 0, changed: 0, unchanged: 0, failed: 0, last: '' });
+  assert.deepEqual(tally(old, 'g'), { runs: 1, fires: 0, errors: 0, last: '' });
 });
 
 test('tally: a version filter counts only that version', () => {
   const recs = [
     { ts: 't1', guard: 'g', version: 'v1', kind: 'run' },
     { ts: 't2', guard: 'g', version: 'v2', kind: 'run' },
-    { ts: 't3', guard: 'g', version: 'v2', kind: 'fire', result: 'changed' },
+    { ts: 't3', guard: 'g', version: 'v2', kind: 'fire' },
   ];
   assert.equal(tally(recs, 'g', 'v1').runs, 1);
   assert.equal(tally(recs, 'g', 'v1').fires, 0);
@@ -89,7 +89,7 @@ test('byVersion: one row per version in first-seen order, missing version is ?',
     { ts: '2026-11-02T10:03:00Z', guard: 'g', version: 'v2', kind: 'run' },
     { ts: '2026-11-02T10:01:00Z', guard: 'g', version: 'v1', kind: 'run' },
     { ts: '2026-11-02T10:02:00Z', guard: 'g', kind: 'run' },
-    { ts: '2026-11-02T10:04:00Z', guard: 'g', version: 'v1', kind: 'fire', result: 'changed' },
+    { ts: '2026-11-02T10:04:00Z', guard: 'g', version: 'v1', kind: 'fire' },
     { ts: '2026-11-02T10:05:00Z', guard: 'other', version: 'v9', kind: 'run' },
   ];
   const rows = byVersion(recs, 'g');

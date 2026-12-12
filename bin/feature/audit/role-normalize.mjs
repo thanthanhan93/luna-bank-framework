@@ -13,7 +13,8 @@ const VAR_REF_RE = /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/
 /** @typedef {{ argv: string[], heredoc: string | null, op: string }} BashSegment */
 /** @typedef {{ name: string, args: Record<string, any>, exit: number | null, at: string | null, cwd?: string | null, output?: string, afterTurn?: number }} NormalizedToolCall */
 /** @typedef {{ text: string, at: string | null, assistantPrompt?: string }} NormalizedOwnerTurn */
-/** @typedef {{ cli: string, role: string | null, sessionId: string, transcriptPath: string | null, toolCalls: NormalizedToolCall[], ownerTurns: NormalizedOwnerTurn[] }} NormalizedSession */
+/** @typedef {{ text: string, at: string | null, afterCall: number, afterTurn: number }} NormalizedReply */
+/** @typedef {{ cli: string, role: string | null, sessionId: string, transcriptPath: string | null, toolCalls: NormalizedToolCall[], ownerTurns: NormalizedOwnerTurn[], replies?: NormalizedReply[] }} NormalizedSession */
 
 /** @param {string} raw */
 function unquoteValue(raw) {
@@ -102,6 +103,8 @@ export function normalizeRecords(entry, records) {
   const ownerTurns = [];
   /** @type {Map<string, number>} */
   const byToolId = new Map();
+  /** @type {NormalizedReply[]} */
+  const replies = [];
   let pendingAssistant = '';
 
   for (const o of records) {
@@ -110,6 +113,7 @@ export function normalizeRecords(entry, records) {
     const cwd = typeof o.cwd === 'string' && o.cwd ? o.cwd : null;
     const content = o.message?.content;
     const blocks = Array.isArray(content) ? content : [];
+    const callsBefore = toolCalls.length;
 
     for (const b of blocks) {
       if (b?.type === 'tool_use') {
@@ -129,7 +133,10 @@ export function normalizeRecords(entry, records) {
 
     if (o.type === 'assistant' && !o.isMeta && !o._noise) {
       const aText = extractText(content);
-      if (aText.trim()) pendingAssistant = pendingAssistant ? `${pendingAssistant}\n${aText}` : aText;
+      if (aText.trim()) {
+        pendingAssistant = pendingAssistant ? `${pendingAssistant}\n${aText}` : aText;
+        replies.push({ text: aText, at, afterCall: callsBefore, afterTurn: ownerTurns.length });
+      }
     } else if (o.type === 'user' && !o.isMeta && !o._noise && !hasToolResult(content)) {
       const text = extractText(content);
       if (text.trim()) {
@@ -146,6 +153,7 @@ export function normalizeRecords(entry, records) {
     transcriptPath: entry.transcriptPath ?? null,
     toolCalls,
     ownerTurns,
+    replies,
   };
 }
 

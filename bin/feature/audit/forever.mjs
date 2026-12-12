@@ -6,14 +6,12 @@ import { cfg } from '../../infra/config.mjs';
 import { git, project, worktrees } from '../../infra/git.mjs';
 import { mergedPrs } from '../../infra/gh.mjs';
 import { dirs, load, mds } from '../../infra/fs.mjs';
-import { parseJsonLines } from '../../infra/util.mjs';
 import { statStamp } from '../../infra/stamp.mjs';
 import { auditDir, initCacheDir } from '../../entity/cache.mjs';
 import { bdir, doneBranch, donePr, listDoneIn, readProjectItems } from '../../entity/backlog.mjs';
 import { knowledgeFiles, notesRoot } from '../../entity/note.mjs';
-import { WORK_DIR, AUDIT_DIR, layerDirs } from '../../entity/layers.mjs';
-import { judgeDir, readHistoryCached, clearHistoryCache } from '../../entity/audit-history.mjs';
-import { ISO_WEEK_RE } from '../../entity/period.mjs';
+import { WORK_DIR, layerDirs } from '../../entity/layers.mjs';
+import { readHistoryCached, clearHistoryCache } from '../../entity/audit-history.mjs';
 import { logDate, logPlatform } from '../../entity/log.mjs';
 import { isStub, stubLogWrites } from '../../entity/stub.mjs';
 import { GUARD_FILE, readGuards } from '../../entity/guard.mjs';
@@ -126,30 +124,6 @@ function prs({ repo = ROOT, bank = BANK, now = Date.now() } = {}) {
 }
 
 /** @param {{ bank: string }} opts */
-function judges({ bank }) {
-  /** @type {Record<string, Record<string, Array<{ id: string, label: string }>>>} */
-  const weeks = {};
-  let weekDirs;
-  try { weekDirs = readdirSync(join(bank, AUDIT_DIR, 'judge'), { withFileTypes: true }); } catch { return { weeks: {} }; }
-  for (const e of weekDirs) {
-    if (!e.isDirectory() || !ISO_WEEK_RE.test(e.name)) continue;
-    const dir = judgeDir(bank, e.name);
-    /** @type {Record<string, Array<{ id: string, label: string }>>} */
-    const labels = {};
-    for (const f of readdirSync(dir).filter(f => f.endsWith('.jsonl'))) {
-      const jf = join(dir, f);
-      let raw = '';
-      try { raw = readFileSync(jf, 'utf8'); } catch (e) { const err = /** @type {Error} */ (e); console.error(`bank: ${jf}: ${err.message}`); continue; }
-      labels[f.slice(0, -6)] = parseJsonLines(raw, jf)
-        .filter(o => o && typeof o.id === 'string' && typeof o.label === 'string')
-        .map(o => ({ id: o.id, label: o.label }));
-    }
-    if (Object.keys(labels).length) weeks[e.name] = labels;
-  }
-  return { weeks };
-}
-
-/** @param {{ bank: string }} opts */
 function decisions({ bank }) {
   try { return readLedger(bank); } catch (e) { const err = /** @type {NodeJS.ErrnoException} */ (e); if (err?.code === 'ENOENT') return []; throw e; }
 }
@@ -256,7 +230,6 @@ export const FOREVER = {
   'repo-project': repoProject,
   'bank-tree': bankTreeCached,
   repo: repoCached,
-  judges,
   decisions,
   'action-ledger': actionLedger,
   'session-roles': sessionRoles,
