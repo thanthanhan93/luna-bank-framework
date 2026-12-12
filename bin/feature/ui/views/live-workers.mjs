@@ -122,7 +122,7 @@ function drawLanes(id, w, lanes, now, { running }) {
         const tip = `${s.id} ${F.tok(s.fill.tokens)} last-call context tokens${s.fill.compactions > 0 ? `, ${compTxt}` : ''}`;
         body += `<text class="tick" x="${colX}" y="${ty}" data-tip="${esc(tip)}">${esc(truncateLabel(`${who} ${F.tok(s.fill.tokens)}${cmp}`, CW, 6.2))}</text>`;
       } else {
-        body += `<text class="tick" x="${colX}" y="${ty}" data-tip="${esc(`${s.id}: no context read: no session id recorded yet, or its transcript was not found`)}">${esc(truncateLabel(`${who}: no context data`, CW, 6.2))}</text>`;
+        body += `<text class="tick" x="${colX}" y="${ty}" data-tip="${esc(`${s.id}: no context read: ${s.noFill}`)}">${esc(truncateLabel(`${who}: no context data`, CW, 6.2))}</text>`;
       }
     });
     y += laneH;

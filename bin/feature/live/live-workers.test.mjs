@@ -61,3 +61,46 @@ test('readLiveWorkers collects dispatches, pairs unit:done by dispatch_id, attac
     rmSync(bank, { recursive: true, force: true });
   }
 });
+
+test('readLiveWorkers pairs a subagent unit:done by child session, and reads a subagent transcript kept under its parent session folder', () => {
+  const bank = mkdtempSync(join(tmpdir(), 'lbf-live-workers-sub-'));
+  try {
+    const pDir = join(bank, 'work', 'demo');
+    mkdirSync(join(pDir, 'ledger'), { recursive: true });
+    mkdirSync(join(bank, '.cache'), { recursive: true });
+    const now = Date.parse('2026-12-08T12:00:00.000Z');
+    /** @param {string} t @param {string} child @param {string} action @param {Record<string, unknown>} [extra] */
+    const sub = (t, child, action, extra = {}) => ({ t, cli: 'claude', session: 'sid-parent', role: 'implementer', item: 'lbf-12', action, detail: action, meta: { via: 'subagent', child_session: child, dispatch_id: null, ...extra } });
+    const ledgerRows = [
+      sub('2026-12-08T11:00:00.000Z', 'aaa111', 'dispatch'),
+      sub('2026-12-08T11:00:01.000Z', 'aaa111', 'dispatch'),
+      sub('2026-12-08T11:05:00.000Z', 'aaa111', 'unit:done', { status: 'stopped' }),
+      sub('2026-12-08T11:30:00.000Z', 'bbb222', 'dispatch'),
+      sub('2026-12-08T11:10:00.000Z', 'ccc333', 'dispatch'),
+      sub('2026-12-08T11:12:00.000Z', 'ccc333', 'unit:done', { status: 'stopped' }),
+      sub('2026-12-08T11:40:00.000Z', 'ccc333', 'dispatch'),
+    ];
+    writeFileSync(join(pDir, 'ledger', '2026-12.jsonl'), ledgerRows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    const claudeRoot = join(bank, 'claude-projects');
+    const subDir = join(claudeRoot, 'proj', 'sid-parent', 'subagents');
+    mkdirSync(subDir, { recursive: true });
+    writeFileSync(join(claudeRoot, 'proj', 'sid-parent.jsonl'), JSON.stringify({ type: 'user', sessionId: 'sid-parent', timestamp: '2026-12-08T10:59:00.000Z' }) + '\n');
+    /** @param {number} n */
+    const usage = (n) => JSON.stringify({ type: 'assistant', sessionId: 'sid-parent', timestamp: '2026-12-08T11:40:00.000Z', message: { id: `m${n}`, usage: { input_tokens: n, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } }) + '\n';
+    writeFileSync(join(subDir, 'agent-bbb222.jsonl'), usage(7000));
+
+    const out = readLiveWorkers({ bank, win: 'today', now, claudeRoot, opencodeDb: join(bank, 'missing.db'), agyDir: join(bank, 'missing-agy') });
+    /** @param {string} c */
+    const byChild = (c) => out.dispatches.filter((d) => d.childSession === c);
+    assert.equal(byChild('aaa111').length, 2);
+    assert.ok(byChild('aaa111').every((d) => d.doneAt === '2026-12-08T11:05:00.000Z'), 'both dispatch rows of a stopped subagent finish at its unit:done');
+    assert.equal(byChild('bbb222')[0].doneAt, null);
+    const resumed = byChild('ccc333');
+    assert.equal(resumed.length, 2);
+    assert.equal(resumed[0].doneAt, '2026-12-08T11:12:00.000Z');
+    assert.equal(resumed[1].doneAt, null, 'a subagent resumed after its unit:done is running again');
+    assert.deepEqual(out.contextFill, [{ session: 'bbb222', cli: 'claude', tokens: 7000, compactions: 0 }]);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
