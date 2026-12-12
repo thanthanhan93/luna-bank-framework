@@ -198,6 +198,12 @@ export function recentSessions(sinceMs, db = opencodeDbPath()) {
     .map(r => ({ session_id: r.id, cwd: r.directory, mtimeMs: r.time_updated, lastRecordTs: r.last ?? r.time_updated }));
 }
 
+/**
+ * Tool calls per top-level session, children folded in as `subCalls`; read from `session_part` (since 2026-11-27) and from the message content of messages that have no parts.
+ *
+ * @param {number} sinceMs
+ * @param {string} [db]
+ */
 export function v2ToolSessions(sinceMs, db = opencodeDbPath()) {
   const parent = new Map(), dir = new Map(), calls = new Map();
   if (!existsSync(db)) return [];
@@ -207,7 +213,6 @@ export function v2ToolSessions(sinceMs, db = opencodeDbPath()) {
     if (!tables.has('session_v2') || !tables.has('session_message')) return [];
     for (const r of h.prepare('SELECT id, parent_id, directory FROM session_v2').iterate()) { parent.set(r.id, r.parent_id); dir.set(r.id, r.directory); }
     const recent = 'session_id IN (SELECT id FROM session_v2 WHERE time_updated >= ?)';
-    // Tool parts live in session_part since 2026-11-27; a message from before then carries them in its own content and has no parts.
     const add = (sid, seq, created, c) => {
       for (const { name, input } of toolUses(c)) {
         if (!calls.has(sid)) calls.set(sid, []);
