@@ -18,7 +18,7 @@ import { isStub } from '../../entity/stub.mjs';
 import { items, doneItems } from '../../entity/backlog.mjs';
 import { rulesOf } from '../../entity/rule.mjs';
 import { noteDir, noteRel, isInvalid, isInvalidFactLine, extractFactSource, isOverview, summaryWarns } from '../../entity/note.mjs';
-import { lintSkills, skillsWarnings, readSkillOverrides, skillsDir, skillFile, fullDesc } from '../../entity/skill.mjs';
+import { lintSkills, skillsWarnings, readSettings, enabledPluginRoots, skillsDir, skillFile, fullDesc } from '../../entity/skill.mjs';
 import { readGuards, guardFoldersWithoutDecl } from '../../entity/guard.mjs';
 import { guardProblems, folderProblems } from '../../entity/guard-lint.mjs';
 import { eventsOf } from '../../entity/guard-view.mjs';
@@ -268,7 +268,8 @@ export function checkData(allScopes = false, only = '') {
     if (selected && session > contextWarn) warn.push(`warn: context session (${tag}): session-start load ${session} chars, warn at ${contextWarn}`);
     sizes.push({ scope: tag, rules: r.length, index: i.length, lines: lines(i), skills: k.length, parts, session });
   }
-  warn.push(...skillsWarnings({ bank: BANK, scopes: selS, overrides: readSkillOverrides() }).map(m => `warn: ${m}`));
+  const settings = readSettings();
+  warn.push(...skillsWarnings({ bank: BANK, scopes: selS, overrides: settings.skillOverrides, budget: settings.env.SLASH_COMMAND_TOOL_CHAR_BUDGET, plugins: enabledPluginRoots(settings) }).map(m => `warn: ${m}`));
   warn.push(...staleRefs([...selP]));
   return { bad, warn, sizes, shared };
 }
