@@ -11,6 +11,7 @@ export const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
 export const PSTACK_PIN = readFileSync(new URL('../prompts/pstack/version', import.meta.url), 'utf8').trim();
 process.env.BANK_GIT_TIMEOUT_MS ??= '60000';
 process.env.BANK_ADAPTER_TIMEOUT_MS ??= '60000';
+process.env.BANK_ORCA_TIMEOUT_MS ??= '60000';
 process.env.BANK_GUARD_CHECK_TIMEOUT_MS ??= '60000';
 process.env.BANK_GUARD_DISPATCH_TIMEOUT_MS ??= '60000';
 export const GUARD_DEADLINE_MS = process.env.BANK_TEST_GUARD_DEADLINE_MS ?? '4000';

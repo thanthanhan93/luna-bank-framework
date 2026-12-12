@@ -67,3 +67,17 @@ test('readLiveContextFill recounts a claude session\'s compactions when its tran
   assert.equal(read().compactions, 3);
   assert.equal(read().tokens, 100);
 });
+
+test('readLiveContextFill reports the last call and the compaction count of a multi-call session', () => {
+  const root = tmp();
+  const claudeRoot = join(root, 'claude-projects');
+  const projDir = join(claudeRoot, 'proj-d');
+  mkdirSync(projDir, { recursive: true });
+  /** @param {string} id @param {number} input */
+  const call = (id, input) => JSON.stringify({ type: 'assistant', message: { id, usage: { input_tokens: input } } });
+  const boundary = JSON.stringify({ type: 'system', subtype: 'compact_boundary' });
+  writeFileSync(join(projDir, 'multi.jsonl'), [call('a', 100), boundary, call('b', 40), boundary, call('c', 60)].join('\n') + '\n');
+  assert.deepEqual(readLiveContextFill({ sessions: ['multi'], claudeRoot, opencodeDb: join(root, 'none.db'), agyDir: join(root, 'none') }), [
+    { session: 'multi', cli: 'claude', tokens: 60, compactions: 2 },
+  ]);
+});
