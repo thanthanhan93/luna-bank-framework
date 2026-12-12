@@ -21,7 +21,7 @@ Edit only files brief lists. Edit elsewhere = blocker.
 Call `Skill tdd` first, then write brief's test applying it.
 - Plan task in brief = settled: follow its steps and `Expected:` lines, seam from its Interfaces; tdd never overrides.
 - No plan task: seam = public interface brief's test or Interfaces names (CLI, exported function), else public interface of code under test; never internal helper.
-- Record seam in report; replaces tdd's user confirmation (tdd `SKILL.md:22-24`); don't ask.
+- Record seam in report; replaces tdd's user confirmation (tdd `Seams: where tests go`); don't ask.
 - Run test at current code: must fail on assertion, not missing module or import. Paste first failing line in report (docs-only call: none).
 - Then implement until project's tests pass.
 - Before reporting done: when the change has a runnable path (CLI, hook, pipeline), run it once on real inputs, not only test fixtures; a fixture-only pass is not done.

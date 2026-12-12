@@ -1,6 +1,6 @@
 // Collector for kind `role-invariants`: weekly invariant checks and violations over mapped role transcripts. Used by: bin/feature/audit/collectors.mjs.
 import { statSync } from 'node:fs';
-import { isoWeek } from '../../../entity/period.mjs';
+import { comparePeriods, isoWeek } from '../../../entity/period.mjs';
 import { KIND_TABLE } from '../../../entity/audit-kinds.mjs';
 import { BANK } from '../../../infra/roots.mjs';
 import { mapRoleSessions } from '../role-sessions.mjs';
@@ -72,7 +72,7 @@ export default {
       const session = normalize(entry);
       if (!session) continue;
       const week = sessionWeek(entry, session, now);
-      if (week >= curWeek) continue;
+      if (comparePeriods(week, curWeek) >= 0) continue;
       const checked = {
         kind: 'role-invariants',
         week,

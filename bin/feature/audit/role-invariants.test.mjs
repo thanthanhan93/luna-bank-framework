@@ -47,6 +47,7 @@ import {
   PROTOCOL_TOPICS,
   invariantTopic,
   invariantPrecisionGate,
+  INVARIANT_PRECISION,
   loadInvariantPrecision,
 } from './role-invariants.mjs';
 import { measurePrecision } from './role-invariants-precision.mjs';
@@ -520,6 +521,20 @@ test('D11 passes when a prior owner turn approves that PR number and fires when 
     ],
   };
   assert.equal(checkD11(unapproved).length, 3);
+});
+
+test('D11 treats a Vietnamese negation before a connector word as no merge approval', () => {
+  for (const text of ['CI ok chưa để merge', '900 chưa để merge', 'PR 900 chưa được merge', 'PR 900 không cho merge', 'PR 900 chưa đc merge']) {
+    const session = {
+      cli: 'opencode',
+      role: 'dispatcher',
+      sessionId: 'd11-neg',
+      transcriptPath: null,
+      ownerTurns: [{ text, at: null }],
+      toolCalls: [{ ...bashCall('gh-axi pr merge 900 --merge'), afterTurn: 1 }],
+    };
+    assert.equal(checkD11(session).length, 1, text);
+  }
 });
 
 test('every role invariant carries a valid protocol topic label', () => {
@@ -1109,6 +1124,18 @@ test('D11 allows AskUserQuestion merge approvals and review-before-verify standi
     ],
   };
   assert.equal(checkD11(reviewBeforeVerifyStanding).length, 1);
+});
+
+test('measurePrecision without a manifest summarizes the registry precision table and refuses verify', () => {
+  const res = measurePrecision();
+  assert.equal(res.verification, null);
+  for (const [id, { tp, n }] of Object.entries(INVARIANT_PRECISION)) {
+    assert.deepEqual(
+      { tp: res.summary[id].tp, n: res.summary[id].n, meetsBar: res.summary[id].meetsBar },
+      { tp, n, meetsBar: invariantPrecisionGate(id).meetsBar },
+    );
+  }
+  assert.throws(() => measurePrecision({ verify: true }), /manifest/);
 });
 
 test('measurePrecision verifies hits from source and flags unmatched samples', () => {
