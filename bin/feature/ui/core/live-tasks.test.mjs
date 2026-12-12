@@ -15,6 +15,7 @@ test('shapeLiveTasks computes phases, review verdicts, lag, swimlane, idle worke
       status: 'review',
       pr: 901,
       idle: 18,
+      idleTier: 'orange',
       ci: { state: 'green', pushAt: '2026-12-08T12:00:00.000Z', greenAt: '2026-12-08T12:04:00.000Z', at: '2026-12-08T12:04:05.000Z' },
       workers: {
         leads: [
@@ -99,10 +100,10 @@ test('shapeLiveTasks recognizes real Orca liveness=live for idleMin and moving s
   assert.equal(out.idleWorkers[0].idleMin, 0);
 });
 
-test('shapeLiveTasks treats UiFile.idle as days for age, stuck and idle workers', () => {
+test('shapeLiveTasks ages items by UiFile.idle days and marks them stuck from the idle tier, not from one idle day', () => {
   const now = Date.parse('2026-12-08T14:00:00.000Z');
-  /** @param {number} n @param {number} idle */
-  const mk = (n, idle) => ({
+  /** @param {number} n @param {number} idle @param {string} idleTier */
+  const mk = (n, idle, idleTier) => ({
     p: `work/demo/backlog/lbf-${n}-x.md`,
     dir: 'work/demo/backlog',
     key: `LBF-${n}`,
@@ -110,17 +111,42 @@ test('shapeLiveTasks treats UiFile.idle as days for age, stuck and idle workers'
     state: 'running',
     status: 'running',
     idle,
+    idleTier,
   });
-  const out = shapeLiveTasks({ files: [mk(20, 1), mk(21, 0)], apiData: null, win: 'today', pjv: '', now });
+  const out = shapeLiveTasks({ files: [mk(20, 1, ''), mk(21, 0, ''), mk(22, 7, 'amber')], apiData: null, win: 'today', pjv: '', now });
   const idleOne = out.items.find((i) => i.key === 'LBF-20');
   const idleZero = out.items.find((i) => i.key === 'LBF-21');
+  const idleAmber = out.items.find((i) => i.key === 'LBF-22');
   assert.equal(idleOne?.ageMin, 1440);
   assert.equal(idleOne?.age, '24h');
-  assert.equal(idleOne?.word, 'stuck');
+  assert.notEqual(idleOne?.word, 'stuck');
   assert.equal(idleZero?.ageMin, 0);
   assert.notEqual(idleZero?.word, 'stuck');
-  assert.equal(out.idleWorkers.find((w) => w.item === 'LBF-20')?.idleMin, 1440);
-  assert.equal(out.idleWorkers.find((w) => w.item === 'LBF-21')?.idleMin, 0);
+  assert.equal(idleAmber?.word, 'stuck');
+  assert.equal(idleAmber?.st, 'act');
+  assert.equal(out.counts.stuck, 1);
+  assert.deepEqual(out.idleWorkers.map((w) => [w.item, w.idleMin, w.stuck]), [['LBF-22', 10080, true], ['LBF-20', 1440, false], ['LBF-21', 0, false]]);
+  const rows = String(idleWorkersPanel(out.idleWorkers, { queue: [], lens: '' })).split('class="idl"').slice(1);
+  assert.match(rows[0], /▲ /);
+  assert.doesNotMatch(rows[1], /▲/);
+});
+
+test('shapeLiveTasks counts previous-window merged PRs from the ledger and done files, the same sources as the current window', () => {
+  const now = Date.parse('2026-12-08T14:00:00.000Z');
+  const cur = new Date(now - 60 * 60_000).toISOString();
+  const prev = new Date(now - 24 * 3_600_000).toISOString();
+  /** @param {number} n @param {number} pr @param {string} finishedAt */
+  const doneFile = (n, pr, finishedAt) => ({
+    p: `work/demo/backlog/done/lbf-${n}-x-2026-12-08.md`, dir: 'work/demo/backlog/done', key: `LBF-${n}`, title: `Item ${n}`, state: 'done', status: 'done', pr, finishedAt,
+  });
+  const files = [doneFile(61, 901, cur), doneFile(62, 899, prev), doneFile(63, 898, prev)];
+  const merges = [
+    { project: 'demo', item: 'lbf-60-x', key: 'LBF-60', title: 'Item 60', pr: 900, t: cur },
+    { project: 'demo', item: 'lbf-63-x', key: 'LBF-63', title: 'Item 63', pr: 898, t: prev },
+  ];
+  const out = shapeLiveTasks({ files, apiData: { win: 'today', now, byItem: {}, merges }, win: 'today', pjv: '', now });
+  assert.equal(out.counts.merged, 2);
+  assert.equal(out.counts.prevMerged, 2);
 });
 
 test('shapeLiveTasks lagMed is the mean of the two middle values for an even count', () => {
