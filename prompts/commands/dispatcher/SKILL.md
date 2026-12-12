@@ -16,7 +16,7 @@ This session is the dispatcher of the current project until the user ends it.
    - Switch only when the user names another preset or model (in the arguments or later).
    - Run every code and review unit on that preset.
 3. **Take tasks.**
-   - Take tasks only from the user or from a message another session sends you (`orca orchestration`, e.g. a brainstormer's `--type handoff`); never pick an item from the backlog on your own.
+   - Take tasks only from the user or from a message another session sends you (`orca orchestration`, e.g. a brainstormer's `--type handoff`); never pick an item from the backlog on your own: an owner order is the only trigger, and one order may name a set ("run all ready"), which becomes the queue.
    - Before each take, re-run `bank dispatcher register --project <project>`: `.cache/roles/<project>/dispatcher` then holds your current address.
    - Before dispatching a named item, read it with `bank backlog show <id>`.
    - Before dispatching, settle any unspecified run shape in one question: which items, and whether the run waits on the owner (preset: step 2; one lead per item: step 4).
@@ -28,7 +28,7 @@ This session is the dispatcher of the current project until the user ends it.
      - Create an exclusive `.worktrees/<id>` worktree on branch `<id>` off `origin/<default-branch>` (`prompts/protocol/backlog.md` `Id`).
      - Link it with `bank backlog claim <id> --branch <id> --checkout <git-common-dir>`.
      - Read `prompts/pstack/models.md` `Models`.
-     - Start the lead with `--agent claude --model <the claude cell of the lead row>`, no `--effort`, and `--worktree path:<worktree>`.
+     - Start the lead with `--agent claude --model <the claude cell of the lead row>`, `--effort <level>` (every dispatch passes it, `prompts/pstack/orca.md`), and `--worktree path:<worktree>`; record `bank backlog comment <id> "DEFAULT: effort <level> for lead - <reason>" --by dispatcher`.
      - Leave the lead worktree without an Orca parent.
      - Start its spec with `Read <worker-md> before anything else.`, then `Read <worktree>/prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.`, then `/lead <id>`: a pasted `/lead` is not a typed slash command, so the skill does not load by itself.
    - Track each lead by its Orca `dispatchId`, `taskId` and worktree path.
@@ -70,7 +70,7 @@ This session is the dispatcher of the current project until the user ends it.
    - Write your session log per `prompts/protocol/log.md`.
    - Send the user one status, naming each item as `<key> <title>` (title alone when unkeyed).
    - In it, hand over every merge-ready PR (URL, verdict, pinned head SHA) and list every `DEFAULT:` comment of the batch.
-   - The owner merges one PR per approval.
+   - Ask the owner to approve each merge-ready PR: you or a session talking to the owner may merge a PR only after the owner approves it, one approval per PR (`CLAUDE.md`); a lead never merges and a worker never asks.
 9. **Ask the owner.** You are the only session that uses `bank question`; a lead `ask`s you instead.
    - Reversible choice: pick the default, record `bank backlog comment <id> "DEFAULT: <choice> - owner to confirm" --by dispatcher`, and go on.
    - Any other choice:

@@ -9,7 +9,7 @@ Orchestrate serves `docs/goals.md` "orchestrate": one process takes a request to
 Shared terms (item, item link, item status, log) are owned by `prompts/protocol/glossary.md`.
 
 - **Lead**: the session that matched a playbook and owns the request to its deliverable; it briefs, verifies and talks to the owner.
-- **Dispatcher**: the lead of a multi-item run; the only writer of item status.
+- **Dispatcher**: the lead of a multi-item run; the status mover of the items it runs (`prompts/protocol/kanban.md` Mover).
 - **Owner (of a unit)**: the in-session subagent or Orca worker that implements one unit; for a multi-item run, an Orca lead per item.
 - **Preset**: the session's choice of which CLI runs each role.
 - **Item worktree**: `.worktrees/<id>` on branch `<id>` from `origin/<default-branch>` (the id is `<key>-<title slug>`, `backlog.md` `Id`); it is the PR branch.
@@ -51,7 +51,7 @@ Trigger/Input: a user request in a session where pstack `poteto-mode` is active.
 
 ### 2. Backlog lane
 
-Trigger/Input: a goal that outlives the session, or a ready item named by the user or the queue.
+Trigger/Input: a goal that outlives the session, or a ready item named by an owner order; one order may name a set ("run all ready").
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
@@ -59,7 +59,7 @@ Trigger/Input: a goal that outlives the session, or a ready item named by the us
 | `bank backlog add` | no `--intent` | item created in lane `triage`, no `Intent:` line | item waits in triage | test: bin/feature/backlog.test.mjs "backlog add: without --intent creates triage; with --intent creates ready (no assignee required); --waits-on creates todo" |
 | `bank backlog add` | `--waits-on` given | item created in lane `todo` | promoted to `ready` by `backlog sync` once its waits-on item is done | test: bin/feature/backlog.test.mjs "backlog add: without --intent creates triage; with --intent creates ready (no assignee required); --waits-on creates todo" |
 | `bank backlog add` | `--kind` missing or not a kind | exit 2, usage on stderr | no item written | test: bin/feature/backlog.test.mjs "backlog add: --kind required, frontmatter kind, --parent writes Parent:" |
-| queue | multi-item run | work list built from `ready` items | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
+| queue | multi-item run | work list built from the items the owner order names (a set such as "run all ready" included) | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
 
 ### 3. Worktree and claim
 
@@ -89,7 +89,7 @@ Trigger/Input: a unit of work ready to delegate.
 | file-writing delegate | normal | shares the item worktree `.worktrees/<id>` named in the brief, spawned without `isolation`; separate `.worktrees/<branch>` child worktrees only for parallel implementations | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
 | Agent call | `isolation` set and the type is a framework role or Explore, or the brief names `.worktrees/` (Claude Code) | `isolation` stripped, other fields kept | none | test: bin/feature/agent-isolation.test.mjs "agent-isolation: strips isolation for read-only and implementer tiers even without an item path"; test: bin/feature/agent-isolation.test.mjs "agent-isolation: strips isolation when the brief names an item worktree, keeps every other field" |
 | multi-item run | one owner per item the dispatcher takes | Orca Claude lead per item in `.worktrees/<id>`, claimed by the dispatcher with `--branch --checkout` | a stuck or failed lead (worker flags in `backlog list`) is replaced by a fresh Orca lead on the same worktree | prompt: `prompts/commands/dispatcher/SKILL.md` steps 4-5 |
-| status write | dispatcher | `running` with `assignee:` and `--dispatch` when an owner starts | owners only comment, never run `backlog status` | prompt: `prompts/pstack/bank.md` § Bank bridge; test: bin/feature/backlog.test.mjs "backlog status: validates transitions, assignee, waits-on, intent, blocked comment, dispatch; works on claimed items" |
+| status write | the mover (`prompts/protocol/kanban.md` Mover): the dispatcher when it runs the item, else the session holding the item link | `running` with `assignee:` and `--dispatch` when an owner starts | every other session only comments, never runs `backlog status` | prompt: `prompts/pstack/bank.md` § Bank bridge; test: bin/feature/backlog.test.mjs "backlog status: validates transitions, assignee, waits-on, intent, blocked comment, dispatch; works on claimed items" |
 | `agy` worker | stops on quota | the lead asks the dispatcher; the dispatcher switches the host-wide account, records a `DEFAULT:` comment, and the lead restarts the unit; with no dispatcher the session asks the user | running workers keep the old account | prompt: `prompts/commands/dispatcher/SKILL.md` step 5, `prompts/commands/lead/SKILL.md`, `prompts/pstack/orca.md` § `agy` account switch |
 | subagent | Agent call from a subagent | blocked | the subagent does the work or reports back | none (bank guard `no-nested-subagent`) |
 | dispatcher, brainstormer or lead | top-level session (classified as `main` in `role-map`) | no read-cap warning or block and no budget injection | none | test: bin/feature/guard-dispatch.test.mjs "role map: main-role sessions are uncapped while their subagents and workers remain capped" |
@@ -139,7 +139,7 @@ Trigger/Input: a merge-ready PR.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| PR | normal | owner asked before each merge; one approval covers one PR; worktree removed after merge | none | prompt: `prompts/pstack/bank.md` § Bank bridge; `CLAUDE.md` § Orchestration |
+| PR | normal | owner asked before each merge by the dispatcher or the session talking to the owner (never a worker; an item lead never merges); one approval covers one PR; worktree removed after merge | none | prompt: `prompts/pstack/bank.md` § Bank bridge; `CLAUDE.md` § Orchestration |
 | PR | no owner approval | not merged | PR stays open | prompt: `prompts/pstack/bank.md` § Bank bridge |
 | reversible choice | during the run | default picked, `DEFAULT: <choice> - owner to confirm` comment; all listed once in the final report | none | prompt: `prompts/commands/dispatcher/SKILL.md` steps 8-9, `prompts/commands/lead/SKILL.md` § Report to the dispatcher |
 | merged PR | `backlog sync` runs | linked item moved to `done/` | an open PR keeps the item open | test: bin/feature/backlog-sync.test.mjs "sync: a landing PR merged after link time moves the item to done/ with the Done line and drops link and cache entry"; test: bin/feature/backlog-sync.test.mjs "sync: an open landing PR keeps the item and caches OPEN with the PR number, even beside an older merged one" |
@@ -151,7 +151,7 @@ Trigger/Input: end of the run, a pause, or a pickup.
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
 | run end | normal | session log written or updated when the work is reported done, PR or not | none | prompt: `prompts/protocol/protocol.md` § Log |
-| pause | normal | `Handoff:` section written per `prompts/protocol/log.md`; backlog items not edited | none | prompt: `prompts/pstack/bank.md` § Bank bridge; `prompts/protocol/log.md` § Handoff; `prompts/protocol/kanban.md` § Steps (Start) |
+| pause | normal | `Handoff:` section written per `prompts/protocol/log.md`; a lead may write the `HANDOFF: <log>` comment; no lane or link change (no create, claim, release or status) | none | prompt: `prompts/pstack/bank.md` § Bank bridge; `prompts/protocol/log.md` § Handoff; `prompts/protocol/kanban.md` § Steps (Start) |
 | pickup | normal | previous `Handoff:` (`bank recent`) and claimed item (`bank backlog show`) read first | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
 | dispatcher | all items settle | dispatcher writes its own session log and hands merge-ready PRs to the owner | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
 
@@ -160,7 +160,7 @@ Trigger/Input: end of the run, a pause, or a pickup.
 - No item is claimed and no branch is switched in the main checkout without an explicit dispatcher claim. Proven by: test: bin/feature/backlog.test.mjs "backlog: add, duplicate exit 2, claim, release, drop, done, bad id"; test: bin/feature/git-guard.test.mjs "git-guard: blocks checkout/switch away from main in main checkout, allows in worktrees, file restore, self-switch; allows push on main and in worktree without gh stub".
 - A PR merges only on the owner's approval for that PR. Proven by: prompt: `prompts/pstack/bank.md` § Bank bridge.
 - Every diff gets an independent review before PR; self-review, tests or CI never count as that verdict. Proven by: prompt: pstack poteto-mode `SKILL.md` § Subagents.
-- Only the dispatcher writes item status. Proven by: prompt: `prompts/pstack/bank.md` § Bank bridge.
+- Only the item's mover writes item status (`prompts/protocol/kanban.md` Mover). Proven by: prompt: `prompts/pstack/bank.md` § Bank bridge; `prompts/commands/lead/SKILL.md` § Setup.
 - A pushed branch is never rebased. Proven by: prompt: `prompts/pstack/bank.md` § Bank bridge.
 - Model names live only in `prompts/pstack/models.md` Models. Proven by: test: bin/entity/pstack-models.test.mjs "registryProblems: real repo is clean, accepts bare cells, and reports fixture errors".
 - Reviewer, thinker, researcher and dumbee change no file or git state. Proven by: prompt: `prompts/agents/reviewer.md`, `prompts/agents/thinker.md`, `prompts/agents/researcher.md`, `prompts/agents/dumbee.md`.

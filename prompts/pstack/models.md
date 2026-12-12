@@ -9,7 +9,7 @@ Model names live only in the Models section; every other file points here.
 
 Model per pstack role and CLI.
 A cell holds one model, or a comma list for a panel (one entry per spawned subagent).
-A cell names the model only: the orchestrator picks the effort per unit at dispatch, starting from the `default effort` row (per-CLI carry and level ladder: Effort levels below).
+A cell names the model only: the orchestrator picks the effort per unit at dispatch, starting from the `default effort` row, a starting reference only (every dispatch passes `--effort`; per-CLI carry and level ladder: Effort levels below).
 On agy the cell holds the base name; compose the exact full id `<base>-<level>` at dispatch (`agy models` lists the suffixed ids).
 On opencode the cell holds a `provider/model` id; two interchangeable budget prefixes, `jet-executor` and `jet-planner` (`jet-planner` lists more models), full ids from `opencode models`.
 Cell `-` omits the line from that CLI's sheet.
