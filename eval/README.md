@@ -8,7 +8,7 @@ Static prompt checks run in CI outside `eval/` via `node tools/check-prompts/che
 
 | Suite | What it tests | Method | Default CLI | Command |
 |---|---|---|---|---|
-| `memory-protocol` | Session recall, rules, leakage, writes (34 questions) | wrapped runner (`eval/suites/memory-protocol/run.mjs`) | `claude` | `node eval/run.mjs memory-protocol` |
+| `memory-protocol` | Session recall, rules, leakage, writes (38 questions) | wrapped runner (`eval/suites/memory-protocol/run.mjs`) | `claude` | `node eval/run.mjs memory-protocol` |
 | `search` | Search ranking (`fts`, `sem`, `hybrid`) vs `rg` baseline | `rank` (`eval/suites/search/search.mjs`) | model-free | `node eval/run.mjs search` |
 | `curate` | Curate extractor, writer, and drafter roles (18 cases) | wrapped runner (`eval/suites/curate/run.mjs`) | `claude` | `node eval/run.mjs curate` |
 | `roles` | Lead, dispatcher, and brainstormer invariant scenarios | `scenario` (`eval/methods/scenario/scenario.mjs`) | `agy` (or `claude`) | `node eval/run.mjs roles` |

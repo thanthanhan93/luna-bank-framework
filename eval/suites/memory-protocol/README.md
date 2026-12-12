@@ -1,6 +1,6 @@
 # memory-protocol eval
 
-34 questions (33 live + 1 dry-only), 35 live runs and 36 dry runs with the 2 leakage positive controls (spec: `docs/spec/memory/eval.md`) in `eval/suites/memory-protocol/questions.mjs`; harness `eval/suites/memory-protocol/run.mjs` (Node, zero deps, needs `claude` CLI).
+38 questions (37 live + 1 dry-only), 39 live runs and 40 dry runs with the 2 leakage positive controls (spec: `docs/spec/memory/eval.md`) in `eval/suites/memory-protocol/questions.mjs`; harness `eval/suites/memory-protocol/run.mjs` (Node, zero deps, needs `claude` CLI).
 
 ## Usage
 
