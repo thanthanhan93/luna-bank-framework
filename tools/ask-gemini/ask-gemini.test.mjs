@@ -880,6 +880,7 @@ test('askGemini uses --value-stdin without exposing hyphen or sensitive prompts 
 });
 
 test('askGemini reports clear timeout/killed diagnostics and does not leak prompt on set-value kill', async () => {
+  const hangTimeoutMs = 10000;
   const dir = mkdtempSync(join(tmpdir(), 'ask-gemini-cli-kill-'));
   try {
     const hangOrca = makeFakeOrcaSh(dir, 'hang-orca.sh', `
@@ -887,17 +888,17 @@ test('askGemini reports clear timeout/killed diagnostics and does not leak promp
         list-apps) printf '%s' ${JSON.stringify(JSON.stringify({ ok: true, result: { apps: [{ bundleId: 'com.google.GeminiMacOS' }] } }))} ;;
         list-windows) printf '%s' ${JSON.stringify(JSON.stringify({ ok: true, result: { windows: [{ id: 91768 }] } }))} ;;
         get-app-state) printf '%s' ${JSON.stringify(JSON.stringify({ ok: true, result: { snapshot: { treeText: NEW_CHAT_TREE } } }))} ;;
-        set-value) exec sleep 10 ;;
+        set-value) exec sleep 60 ;;
       esac
     `);
     const secret = 'TOP_SECRET_PROMPT_BODY';
     const timedOut = await runAskGeminiCli(['--no-lock', '--timeout', '2000'], {
       stdin: secret,
-      env: { ORCA_CLI_COMMAND: hangOrca, BANK_GEMINI_ORCA_TIMEOUT_MS: '1500' },
+      env: { ORCA_CLI_COMMAND: hangOrca, BANK_GEMINI_ORCA_TIMEOUT_MS: String(hangTimeoutMs) },
     });
     assert.equal(timedOut.exitCode, EXIT.ERROR);
     assert.match(timedOut.stderr, /orca computer set-value/i);
-    assert.match(timedOut.stderr, /timed out after 1500ms/i);
+    assert.match(timedOut.stderr, new RegExp(`timed out after ${hangTimeoutMs}ms`, 'i'));
     assert.match(timedOut.stderr, /SIGTERM/);
     assert.ok(!timedOut.stderr.includes(secret));
 
