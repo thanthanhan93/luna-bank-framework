@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SECRET_PATTERNS, redact, scanExempt } from './secrets.mjs';
+import { SECRET_PATTERNS, redact, scanExempt, secretHits } from './secrets.mjs';
 
 /** @param {string} label @returns {RegExp} */
 const pat = label => /** @type {[string, RegExp]} */ (SECRET_PATTERNS.find(([l]) => l === label))[1];
@@ -113,4 +113,9 @@ test('secrets: scanExempt covers only .html under docs/ and work/<p>/docs/', () 
 test('secrets: redact keeps the full list on exempt html text', () => {
   const t = 'ghp_' + 'a'.repeat(36);
   assert.equal(redact(t), '[redacted]');
+});
+
+test('secretHits: one hit per matching line and pattern, 1-based line, none for clean text', () => {
+  assert.deepEqual(secretHits(`clean\n${S['aws key']}\nx`), [{ line: 2, name: 'aws key' }]);
+  assert.deepEqual(secretHits('nothing here'), []);
 });
