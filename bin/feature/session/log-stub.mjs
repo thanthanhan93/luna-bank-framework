@@ -9,8 +9,7 @@ import { mds, isDir, load2, clip, underTmp } from '../../infra/fs.mjs';
 import { parse, setFm } from '../../infra/frontmatter.mjs';
 import { redact } from '../../infra/secrets.mjs';
 import { isBg } from '../../infra/util.mjs';
-import { setClosedFrontmatter } from '../../entity/log.mjs';
-import { closeLogFile } from './log-close.mjs';
+import { setClosedFrontmatter, closeLogRecorded } from '../../entity/log.mjs';
 import { isStub, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, backlogLine, renderFiles, renderItems } from '../../entity/stub.mjs';
 import { claimedItem } from '../../entity/backlog.mjs';
 import { toolErrorClass } from '../../entity/tool-event.mjs';
@@ -270,7 +269,7 @@ function stubRun(h, proj, cwdDir) {
   for (const f of stamp) {
     try {
       if (!existsSync(f)) continue;
-      if (isSessionEnd && S.writtenLogs.has(f)) { closeLogFile(f, endIso, { session: sid, cwd }); continue; }
+      if (isSessionEnd && S.writtenLogs.has(f)) { closeLogRecorded(f, endIso, { session: sid, cwd }); continue; }
       const t = readFileSync(f, 'utf8'), next = setFm(t, { session: sid, cwd });
       if (next === t) continue;
       const st = statSync(f);
