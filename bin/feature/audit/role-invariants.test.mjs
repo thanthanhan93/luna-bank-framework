@@ -32,6 +32,9 @@ import {
   checkD9,
   checkD10,
   checkD11,
+  checkD12,
+  checkD13,
+  checkD14,
   checkB1,
   checkB2,
   checkB3,
@@ -1219,4 +1222,104 @@ test('measurePrecision keeps resolved fp samples in n without shrinking the samp
   assert.equal(res.verification.ok, true);
   assert.equal(res.verification.verified, 2);
   assert.deepEqual(res.summary.D6, { tp: 1, n: 2, rate: 0.5, meetsBar: false });
+});
+
+const HUMAN_TURN = { text: 'go on', at: null };
+const WAKE_TURN = { text: 'You have 1 orchestration messages waiting. Run: orca orchestration check', at: null };
+/** @param {string} key */
+const LEAD_START = key => `orca orchestration worker-start --agent claude --model role-lead --effort high --worktree path:/repo/.worktrees/${key} --spec "Read prompts/commands/lead/SKILL.md first.\n/lead ${key}"`;
+/** @param {string} output @param {number} afterTurn */
+const checkCall = (output, afterTurn) => ({ ...bashCall('orca orchestration check'), output, afterTurn });
+const FIVE_LINES = 'one\ntwo\nthree\nfour\nfive';
+/** @param {Array<Record<string, any>>} toolCalls @param {Array<{ text: string, at: string | null }>} ownerTurns @param {Array<{ text: string, at: string | null, afterCall: number, afterTurn: number }>} replies @returns {import('./role-normalize.mjs').NormalizedSession} */
+const mkReportSession = (toolCalls, ownerTurns, replies) => ({ ...mkSession(/** @type {any} */ (toolCalls), 'dispatcher'), ownerTurns, replies });
+/** @param {string} text @param {number} afterCall @param {number} afterTurn */
+const reply = (text, afterCall, afterTurn) => ({ text, at: null, afterCall, afterTurn });
+
+test('D12 flags a long reply in a wake turn while a lead is outstanding', () => {
+  const session = mkReportSession(
+    [{ ...bashCall(LEAD_START('lbf-1')), afterTurn: 1 }, checkCall('msg_1 progress from term_a\nstill going', 2)],
+    [HUMAN_TURN, WAKE_TURN],
+    [reply(FIVE_LINES, 2, 2)],
+  );
+  const out = checkD12(session);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].invariant, 'D12');
+  assert.equal(out[0].evidence, 2);
+});
+
+test('D12 passes at a batch settle, with an owner decision, for one-line acks, in human turns and with no start evidence', () => {
+  const settle = mkReportSession(
+    [{ ...bashCall(LEAD_START('lbf-1')), afterTurn: 1 }, checkCall('msg_1 worker_done from term_a\nLBF-1 merged', 2)],
+    [HUMAN_TURN, WAKE_TURN],
+    [reply(FIVE_LINES, 2, 2)],
+  );
+  assert.deepEqual(checkD12(settle), []);
+  const partial = mkReportSession(
+    [{ ...bashCall(LEAD_START('lbf-1')), afterTurn: 1 }, { ...bashCall(LEAD_START('lbf-2')), afterTurn: 1 }, checkCall('msg_1 worker_done from term_a\nLBF-1 merged', 2)],
+    [HUMAN_TURN, WAKE_TURN],
+    [reply(FIVE_LINES, 3, 2)],
+  );
+  assert.equal(checkD12(partial).length, 1);
+  const asked = mkReportSession(
+    [{ ...bashCall(LEAD_START('lbf-1')), afterTurn: 1 }, { ...bashCall('bank question ask --opt a --opt b --rec a "pick"'), afterTurn: 2 }],
+    [HUMAN_TURN, WAKE_TURN],
+    [reply(FIVE_LINES, 2, 2)],
+  );
+  assert.deepEqual(checkD12(asked), []);
+  const oneLine = mkReportSession([{ ...bashCall(LEAD_START('lbf-1')), afterTurn: 1 }], [HUMAN_TURN, WAKE_TURN], [reply('ack', 1, 2)]);
+  assert.deepEqual(checkD12(oneLine), []);
+  const human = mkReportSession([{ ...bashCall(LEAD_START('lbf-1')), afterTurn: 1 }], [HUMAN_TURN], [reply(FIVE_LINES, 1, 1)]);
+  assert.deepEqual(checkD12(human), []);
+  assert.deepEqual(checkD12(mkReportSession([], [HUMAN_TURN, WAKE_TURN], [reply(FIVE_LINES, 0, 2)])), []);
+  assert.deepEqual(checkD12({ ...human, role: 'lead' }), []);
+});
+
+test('D13 flags a report that repeats an unchanged item line from the previous report', () => {
+  const first = 'Running\n1. LBF-1 Alpha - in review\n2. LBF-2 Beta - coding';
+  const second = 'Running\n- **LBF-1** alpha - in   review\n- LBF-2 Beta - PR open';
+  const out = checkD13(mkReportSession([], [HUMAN_TURN], [reply(first, 0, 1), reply(second, 0, 1)]));
+  assert.equal(out.length, 1);
+  assert.equal(out[0].invariant, 'D13');
+  assert.match(out[0].detail, /lbf-1/);
+});
+
+test('D13 passes when item text changed, when unchanged items are folded, and when the repeat is not in the previous report', () => {
+  const first = 'Running\n1. LBF-1 Alpha - in review\n2. LBF-2 Beta - coding';
+  const changed = 'Running\n- LBF-1 Alpha - merged\n- LBF-2 Beta - PR open';
+  assert.deepEqual(checkD13(mkReportSession([], [HUMAN_TURN], [reply(first, 0, 1), reply(changed, 0, 1)])), []);
+  const folded = 'Finished\n- LBF-3 Gamma - merged\n- LBF-4 Delta - merged\n2 unchanged';
+  assert.deepEqual(checkD13(mkReportSession([], [HUMAN_TURN], [reply(first, 0, 1), reply(folded, 0, 1)])), []);
+  const skip = 'Running\n- LBF-9 Other - x\n- LBF-8 Another - y';
+  assert.deepEqual(checkD13(mkReportSession([], [HUMAN_TURN], [reply(first, 0, 1), reply(skip, 0, 1), reply(first, 0, 1)])), []);
+});
+
+const ASK_OUT = '#12 LBF-5 pick a path\n  A. one\n  B. two';
+const askCall = { ...bashCall('bank question ask --opt a --opt b --rec a "pick"'), output: ASK_OUT, afterTurn: 1 };
+const SHOW_Q = 'Needs you\n1. #12 [LBF-5] pick a path\n   A. one';
+
+test('D14 flags a pending question id shown in two different replies', () => {
+  const out = checkD14(mkReportSession([askCall], [HUMAN_TURN, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply(SHOW_Q, 1, 2)]));
+  assert.equal(out.length, 1);
+  assert.equal(out[0].invariant, 'D14');
+  assert.match(out[0].detail, /#12/);
+});
+
+test('D14 passes when the question is shown once or the owner answered between replies', () => {
+  assert.deepEqual(checkD14(mkReportSession([askCall], [HUMAN_TURN], [reply(SHOW_Q, 1, 1)])), []);
+  const answered = mkReportSession([askCall], [HUMAN_TURN, { text: '12A', at: null }, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply(SHOW_Q, 1, 3)]);
+  assert.deepEqual(checkD14(answered), []);
+  const closed = mkReportSession([askCall, { ...bashCall('bank question withdraw 12'), afterTurn: 1 }], [HUMAN_TURN], [reply(SHOW_Q, 1, 1), reply(SHOW_Q, 2, 1)]);
+  assert.deepEqual(checkD14(closed), []);
+  const plain = mkReportSession([askCall], [HUMAN_TURN], [reply('see #12 later', 1, 1), reply('see #12 again', 1, 1)]);
+  assert.deepEqual(checkD14(plain), []);
+});
+
+test('report-shape invariants D12-D14 are registered under topic report and a clean session passes them', () => {
+  for (const id of ['D12', 'D13', 'D14']) {
+    const entry = DISPATCHER_CHECKS.find(c => c.id === id);
+    assert.equal(entry?.topic, 'report');
+  }
+  const clean = mkReportSession([], [HUMAN_TURN], [reply('done', 0, 1)]);
+  assert.deepEqual(checkDispatcherSession(clean), []);
 });

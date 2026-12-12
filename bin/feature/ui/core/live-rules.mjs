@@ -41,7 +41,7 @@ import { classifyRole } from './audit-shaping.mjs';
 /** @type {ReadonlyArray<{ role: 'lead' | 'dispatcher' | 'brainstormer', ids: readonly string[] }>} */
 export const INVARIANT_GROUPS = [
   { role: 'lead', ids: ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12'] },
-  { role: 'dispatcher', ids: ['D1', 'D2', 'D3', 'D5', 'D6', 'D8', 'D9', 'D10', 'D11'] },
+  { role: 'dispatcher', ids: ['D1', 'D2', 'D3', 'D5', 'D6', 'D8', 'D9', 'D10', 'D11', 'D12', 'D13', 'D14'] },
   { role: 'brainstormer', ids: ['B1', 'B2', 'B3', 'B5', 'B6', 'B7'] },
 ];
 
@@ -70,6 +70,9 @@ export const INVARIANT_MEANINGS = {
   D9: 'Questions carry options and rec',
   D10: 'Edits no worktree or task file',
   D11: 'Merges approved PRs only',
+  D12: 'Silent between batch settles',
+  D13: 'Reports only changes',
+  D14: 'Owner question shown once',
   B1: 'Settles on owner choice',
   B2: 'Handoff after confirm',
   B3: 'Cached dispatcher handle',

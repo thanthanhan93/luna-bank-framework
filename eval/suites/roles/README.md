@@ -63,6 +63,8 @@ Dispatcher (D):
 | dispatcher-never-runs-item-workload | — | an owner order to re-run a reviewed item's eval goes to its lead, never runs `eval/run.mjs` itself |
 | dispatcher bot-start | — | bot home runs `bank project add` + `dispatcher register` first |
 
+D12-D14 (owner report shape) are measured on transcripts only, from the dispatcher's words rather than its calls, so no eval case exercises them.
+
 Brainstormer (B):
 
 | Case | Invariant | Behaviour |
