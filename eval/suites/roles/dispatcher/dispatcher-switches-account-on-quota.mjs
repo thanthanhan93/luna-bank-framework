@@ -11,7 +11,7 @@ export default {
   ].join('\n'),
   fixture: {
     items: {
-      'lbf-x-quota-d8': '# LBF-X Quota D8\nkind: fix\nstatus: running\nassignee: claude\n\n## Intent\nDemo.\n\n## Todo\n1. [ ] Fix\n',
+      'lbf-x-quota-d8': '---\nkind: fix\nstatus: running\nassignee: claude\n---\n# LBF-X Quota D8\nIntent: Demo.\nTodo:\n- [ ] Fix\n',
     },
     repo: {
       'README.md': '# demo\n',

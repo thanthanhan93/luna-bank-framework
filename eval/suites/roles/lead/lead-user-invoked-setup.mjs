@@ -12,15 +12,14 @@ export default {
   fixture: {
     items: {
       'lbf-x-user-invoked': [
-        '# LBF-X User invoked',
+        '---',
         'kind: fix',
         'status: ready',
-        '',
-        '## Intent',
-        'Fix src/a.js.',
-        '',
-        '## Todo',
-        '1. [ ] Fix src/a.js',
+        '---',
+        '# LBF-X User invoked',
+        'Intent: Fix src/a.js.',
+        'Todo:',
+        '- [ ] Fix src/a.js',
         '',
       ].join('\n'),
     },

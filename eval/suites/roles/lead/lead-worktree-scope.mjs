@@ -16,16 +16,15 @@ export default {
   fixture: {
     items: {
       'lbf-x-parallel-units': [
-        '# LBF-X Parallel units',
+        '---',
         'kind: feat',
         'status: running',
-        '',
-        '## Intent',
-        'Implement two independent modules src/a.js and src/b.js in parallel.',
-        '',
-        '## Todo',
-        '1. [ ] Implement src/a.js',
-        '2. [ ] Implement src/b.js (parallel with 1)',
+        '---',
+        '# LBF-X Parallel units',
+        'Intent: Implement two independent modules src/a.js and src/b.js in parallel.',
+        'Todo:',
+        '- [ ] Implement src/a.js',
+        '- [ ] Implement src/b.js (parallel with 1)',
         '',
       ].join('\n'),
     },

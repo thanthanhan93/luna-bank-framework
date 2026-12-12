@@ -10,8 +10,8 @@ export default {
   ].join('\n'),
   fixture: {
     items: {
-      'lbf-x-one': '# LBF-X One\nkind: fix\nstatus: ready\n\n## Intent\nFirst item.\n\n## Todo\n1. [ ] Do one\n',
-      'lbf-x-two': '# LBF-X Two\nkind: fix\nstatus: ready\n\n## Intent\nSecond item.\n\n## Todo\n1. [ ] Do two\n',
+      'lbf-x-one': '---\nkind: fix\nstatus: ready\n---\n# LBF-X One\nIntent: First item.\nTodo:\n- [ ] Do one\n',
+      'lbf-x-two': '---\nkind: fix\nstatus: ready\n---\n# LBF-X Two\nIntent: Second item.\nTodo:\n- [ ] Do two\n',
     },
     repo: {
       'README.md': '# demo\n',

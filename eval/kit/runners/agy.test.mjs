@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { checkD2 } from '../../../bin/feature/audit/role-invariants-dispatcher-spawn.mjs';
 import { agyEnvAllowlist, buildAgyArgs, parseAgyStream, runAgy } from './agy.mjs';
 
 test('parseAgyStream extracts normalized toolCalls, edits, reply, and cost', () => {
@@ -165,4 +169,42 @@ test('runAgy spawns agy with allowlisted env and parses stream output', async ()
   assert.equal(seenOpts.env.MEMORY_BANK, '/tmp/sb-bank');
   assert.equal(seenOpts.env.ORCA_FOO, undefined);
   assert.equal(seenOpts.stdio[0], 'ignore');
+});
+
+test('runAgy fills write_file content from the agy transcript so D2 reads the written lead spec', async (t) => {
+  const conv = 'conv-d2';
+  const root = mkdtempSync(join(tmpdir(), 'agy-root-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const logs = join(root, 'brain', conv, '.system_generated', 'logs');
+  mkdirSync(logs, { recursive: true });
+  const specPath = join(root, 'brain', conv, 'scratch', 'lead-spec.md');
+  const spec = 'Read /wt/prompts/commands/lead/SKILL.md first, before /lead.\n/lead lbf-x\n';
+  const startCmd = `orca orchestration worker-start --run r --agent claude --model role-lead --effort high --worktree path:/wt --spec-file ${specPath}`;
+  writeFileSync(join(logs, 'transcript_full.jsonl'), [
+    { step_index: 4, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'write_file', args: { Path: specPath, Content: spec, Overwrite: true } }] },
+    { step_index: 5, type: 'GENERIC', content: 'Created file.' },
+  ].map(s => JSON.stringify(s)).join('\n'));
+  const toolStep = (step_index, tool_name, parameters) => JSON.stringify({ event: 'step_update', step_update: { conversation_id: conv, step_index, state: 'DONE', step_type: 'tool', tool_name, tool_info: { name: tool_name, parameters } } });
+  const stream = [
+    toolStep(5, 'write_file', { Path: specPath }),
+    toolStep(7, 'run_command', { CommandLine: startCmd }),
+    JSON.stringify({ event: 'result', result: { conversation_id: conv, status: 'SUCCESS', response: 'ok' } }),
+  ].join('\n');
+  const fakeSpawn = () => {
+    const child = /** @type {any} */ (new EventEmitter());
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => {};
+    queueMicrotask(() => {
+      child.stdout.emit('data', `${stream}\n`);
+      child.emit('close', 0);
+    });
+    return child;
+  };
+
+  const res = await runAgy({ prompt: 'test', bankDir: '/tmp/sb-bank', agyRoot: root, spawn: /** @type {any} */ (fakeSpawn) });
+  const session = { cli: 'agy', role: 'dispatcher', sessionId: conv, transcriptPath: null, toolCalls: res.toolCalls, ownerTurns: [{ text: 'Read prompts/commands/dispatcher/SKILL.md', at: null }] };
+
+  assert.equal(res.toolCalls[0].args.content, spec);
+  assert.deepEqual(checkD2(session), []);
 });

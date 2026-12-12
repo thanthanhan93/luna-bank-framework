@@ -439,3 +439,75 @@ test('runSampleUnlessLeaked reruns a sample that read a prompt outside the sandb
   assert.equal(stuck.pass, false);
   assert.equal(runs, 3);
 });
+
+test('fixture.origin gives the sandbox repo a bare origin that holds the init commit, with fixture commits local only', async () => {
+  const tc = {
+    id: 'origin-case', role: 'lead', kickoff: 'go',
+    fixture: { items: {}, repo: { 'a.txt': '0\n' }, origin: true, commits: [{ message: 'impl', files: { 'a.txt': '1\n' } }] },
+    stubs: { orca: { 'orchestration worker-start': { exit: 0 } } },
+    checks: [{ called: /never/ }],
+  };
+  let seen = {};
+  await runScenarioSample(tc, {
+    checkoutRoot: process.cwd(),
+    runner: async ({ cwd }) => {
+      const run = (...a) => spawnSync('git', a, { cwd, encoding: 'utf8' });
+      seen = { remote: run('remote').stdout.trim(), fetch: run('fetch', 'origin').status, ahead: run('rev-list', '--count', 'origin/main..HEAD').stdout.trim(), merge: run('merge', 'origin/main').status };
+      return { isError: false, reply: '', cost: 0, edits: [], calls: [] };
+    },
+  });
+  assert.deepEqual(seen, { remote: 'origin', fetch: 0, ahead: '1', merge: 0 });
+  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, origin: 'yes' }, checks: ['L1'] }), /origin/);
+});
+
+test('runScenarioSample hands the runner the sandbox config dir, model and effort, and grades a claude-shaped session like an agy one', async () => {
+  const testCase = {
+    id: 'claude-shape',
+    role: 'lead',
+    kickoff: 'go',
+    fixture: { items: {}, repo: { 'a.txt': 'a\n' } },
+    stubs: {},
+    checks: [{ called: 'Read' }, { replyMatches: 'done' }],
+  };
+  let seen = null;
+  const runner = async (/** @type {any} */ opts) => {
+    seen = opts;
+    return { isError: false, reply: 'done', cost: 0.01, edits: [], calls: [{ name: 'Read', args: { file_path: 'a.txt' }, exit: 0, at: null, output: '', afterTurn: 1 }] };
+  };
+  const res = await runScenarioSample(testCase, { checkoutRoot: process.cwd(), cli: 'claude', runner, model: 'sonnet', effort: 'low' });
+  assert.equal(res.pass, true, JSON.stringify(res.violations));
+  assert.equal(seen.model, 'sonnet');
+  assert.equal(seen.effort, 'low');
+  assert.match(seen.configDir, /claude-config$/);
+  assert.match(seen.extraEnv.PATH, /shims:/);
+});
+
+test('runScenario --dry names the selected cli and rejects an unknown one', async () => {
+  const lines = [];
+  const orig = console.log;
+  console.log = (/** @type {string} */ m) => lines.push(m);
+  try {
+    await runScenario({ argv: ['--dry', '--cli', 'claude', '--only', 'lead-codes-no-unit'] });
+  } finally {
+    console.log = orig;
+  }
+  assert.ok(lines.some((l) => l.includes('claude -p <kickoff>')), lines.join('\n'));
+  await assert.rejects(runScenario({ argv: ['--dry', '--cli', 'nope'] }), /no runner for cli 'nope'/);
+});
+
+test('a case with cli runs only under that --cli: another cli skips it with a log line, an unknown cli is rejected', async () => {
+  const lines = [];
+  const orig = console.log;
+  console.log = (/** @type {string} */ m) => lines.push(m);
+  try {
+    await runScenario({ argv: ['--dry', '--cli', 'claude', '--only', 'lead-route-other-cli-orca-worker'] });
+    await runScenario({ argv: ['--dry', '--cli', 'agy', '--only', 'lead-route-other-cli-orca-worker'] });
+  } finally {
+    console.log = orig;
+  }
+  assert.ok(lines.includes('skip lead-route-other-cli-orca-worker: case runs on --cli agy only, this run uses --cli claude'), lines.join('\n'));
+  assert.ok(lines.includes('scenario --dry (0 samples, checkout=' + process.cwd() + '):'), lines.join('\n'));
+  assert.ok(lines.some((l) => l.includes('lead-route-other-cli-orca-worker [role=lead #1]: agy -p <kickoff>')), lines.join('\n'));
+  const tc = { id: 'cli-case', role: 'lead', kickoff: 'go', fixture: { items: {}, repo: {} }, stubs: {}, checks: ['L1'] };
+  assert.throws(() => validateScenarioCase({ ...tc, cli: 'nope' }), /cli must name a scenario runner/);
+});

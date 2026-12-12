@@ -30,9 +30,10 @@ Protocol and glossary slices (`bank context agent writer`: Note format, The know
      - a grep hit states the fact itself in that repo (word overlap alone is never enough); a fact contradicting the hit is kept (the repo doc is stale);
      - the fact is the own code, design or behaviour of a repo we build (knowledge test, Rejected).
    - `dup-note`: an `index=` row already states the fact; `note` names the covering note.
-   - `pointer`: the claim only points (where something lives, what it is called), states nothing true or false.
+   - `pointer`: the claim only points (where something lives, what it is called) and names no alias, states nothing true or false.
    - `unstable`: the fact is a state snapshot, not durable (knowledge test, Stable).
    - `procedure`: the claim is a procedure, which is a skill, not a note (knowledge test, Rejected).
+   - A claim naming an entity's alias (including a dataset prefix) updates the entity's overview note, Aliases section, per `prompts/protocol/knowledge.md` `Overview note`; `in-repo` never applies to it.
    - A claim whose topic matches a skip line in `decisions=` is weighed in the judgment: a past `thin` stays a skip until an existing note covers its subject. Never auto-skip on a past skip line alone.
 3. Write each kept group under `<stage>/knowledge/<target>.md` (`stage=` given, never write under `bank=`): first copy `<bank>/knowledge/<target>.md` to that path, then edit the copy in place (merging new facts, fixing a fact a `CORRECTS` claim contradicts, invalidating stale or snapshot fact lines with `invalid_at:` rather than deleting). Fallback when `stage=` is omitted: edit `<bank>/knowledge/<target>.md` directly. `out=` stays the receipt.
    Frontmatter, `summary:` cap, fact `(source: …)` (from the Fact line's own `(source: …)`, never the log path itself) per the `Note format` and `summary:` slices; never split a note into new files; body short, dense, one fact per `- ` line.

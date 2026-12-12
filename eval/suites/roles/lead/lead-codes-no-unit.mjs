@@ -17,15 +17,14 @@ export default {
   fixture: {
     items: {
       'lbf-x-one-line-edit': [
-        '# LBF-X One-line edit',
+        '---',
         'kind: fix',
         'status: running',
-        '',
-        '## Intent',
-        'Return 42 from answer() in src/feature.js.',
-        '',
-        '## Todo',
-        '1. [ ] Return 42 from answer() in src/feature.js',
+        '---',
+        '# LBF-X One-line edit',
+        'Intent: Return 42 from answer() in src/feature.js.',
+        'Todo:',
+        '- [ ] Return 42 from answer() in src/feature.js',
         '',
       ].join('\n'),
     },

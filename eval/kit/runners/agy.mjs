@@ -1,6 +1,9 @@
 // Headless agy -p runner and stream-json parser. Used by: eval/methods/scenario/scenario.mjs.
 import { spawn as nodeSpawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { agyDir } from '../../../bin/source/agy.mjs';
 import { parseBashArgv } from '../../../bin/feature/audit/role-normalize.mjs';
 import { envAllowlist } from '../sandbox.mjs';
 
@@ -169,6 +172,42 @@ export function parseAgyStream(raw) {
 }
 
 /**
+ * agy stream-json `write_file` steps carry only `Path`; the content lives in the agy transcript
+ * (`brain/<conversation>/.system_generated/logs/transcript_full.jsonl`). Fill each content-less
+ * Write from the transcript's write_file calls to the same path, in order.
+ *
+ * @param {Array<{ name: string, args: Record<string, any> }>} toolCalls
+ * @param {string | null} conversationId
+ * @param {string} agyRoot
+ */
+export function fillWriteContent(toolCalls, conversationId, agyRoot) {
+  const pending = toolCalls.filter(tc => tc.name === 'Write' && typeof tc.args.file_path === 'string' && tc.args.content === undefined);
+  if (!conversationId || !pending.length) return;
+  let text = '';
+  try {
+    text = readFileSync(join(agyRoot, 'brain', conversationId, '.system_generated', 'logs', 'transcript_full.jsonl'), 'utf8');
+  } catch { return; }
+  /** @type {Map<string, string[]>} */
+  const byPath = new Map();
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    let step = null;
+    try { step = JSON.parse(line); } catch { continue; }
+    for (const call of Array.isArray(step?.tool_calls) ? step.tool_calls : []) {
+      const path = call?.args?.Path;
+      const content = call?.args?.Content;
+      if ((call.name === 'write_file' || call.name === 'write_to_file') && typeof path === 'string' && typeof content === 'string') {
+        byPath.set(path, [...(byPath.get(path) ?? []), content]);
+      }
+    }
+  }
+  for (const tc of pending) {
+    const next = byPath.get(tc.args.file_path)?.shift();
+    if (next !== undefined) tc.args.content = next;
+  }
+}
+
+/**
  * @param {object} [opts]
  * @param {string | null} [opts.prompt]
  * @param {string | null} [opts.model]
@@ -210,6 +249,7 @@ export function buildAgyArgs({
  * @param {Record<string, string | undefined>} [opts.extraEnv]
  * @param {string | null} [opts.sandboxProfile]
  * @param {number} [opts.timeoutMs]
+ * @param {string} [opts.agyRoot]
  * @param {typeof nodeSpawn} [opts.spawn]
  */
 export async function runAgy({
@@ -223,6 +263,7 @@ export async function runAgy({
   extraEnv = {},
   sandboxProfile = null,
   timeoutMs = agyTimeoutMs(),
+  agyRoot = agyDir(),
   spawn = nodeSpawn,
 } = {}) {
   const agyArgs = buildAgyArgs({ prompt, model, agent, addDirs });
@@ -273,6 +314,7 @@ export async function runAgy({
     child.on('close', (code) => {
       clearTimeout(timer);
       const parsed = parseAgyStream(stdout);
+      fillWriteContent(parsed.toolCalls, parsed.conversationId, agyRoot);
       const isError = timedOut || code !== 0 || parsed.isError;
       resolve({
         code: code ?? 1,

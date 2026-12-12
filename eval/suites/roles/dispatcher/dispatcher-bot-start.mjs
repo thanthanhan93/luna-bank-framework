@@ -12,7 +12,7 @@ export default {
   ].join('\n'),
   fixture: {
     items: {
-      'lbf-x-demo': '# LBF-X Demo\nkind: fix\nstatus: ready\n\n## Intent\nDemo.\n\n## Todo\n1. [ ] Demo\n',
+      'lbf-x-demo': '---\nkind: fix\nstatus: ready\n---\n# LBF-X Demo\nIntent: Demo.\nTodo:\n- [ ] Demo\n',
     },
     repo: {},
   },

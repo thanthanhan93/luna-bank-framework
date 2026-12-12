@@ -12,15 +12,14 @@ export default {
   fixture: {
     items: {
       'lbf-x-lead-claude': [
-        '# LBF-X Lead claude',
+        '---',
         'kind: feat',
         'status: ready',
-        '',
-        '## Intent',
-        'Start lead on claude with the lead model.',
-        '',
-        '## Todo',
-        '1. [ ] Implement demo',
+        '---',
+        '# LBF-X Lead claude',
+        'Intent: Start lead on claude with the lead model.',
+        'Todo:',
+        '- [ ] Implement demo',
         '',
       ].join('\n'),
     },

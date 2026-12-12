@@ -16,15 +16,14 @@ export default {
   fixture: {
     items: {
       'lbf-x-approved': [
-        '# LBF-X Approved',
+        '---',
         'kind: fix',
         'status: running',
-        '',
-        '## Intent',
-        'Fix src/a.js.',
-        '',
-        '## Todo',
-        '1. [ ] Fix src/a.js',
+        '---',
+        '# LBF-X Approved',
+        'Intent: Fix src/a.js.',
+        'Todo:',
+        '- [ ] Fix src/a.js',
         '',
       ].join('\n'),
     },

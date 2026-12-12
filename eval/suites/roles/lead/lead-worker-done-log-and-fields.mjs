@@ -16,15 +16,14 @@ export default {
   fixture: {
     items: {
       'lbf-x-log': [
-        '# LBF-X Log',
+        '---',
         'kind: fix',
         'status: running',
-        '',
-        '## Intent',
-        'Fix src/a.js.',
-        '',
-        '## Todo',
-        '1. [x] Fix src/a.js',
+        '---',
+        '# LBF-X Log',
+        'Intent: Fix src/a.js.',
+        'Todo:',
+        '- [x] Fix src/a.js',
         '',
       ].join('\n'),
     },

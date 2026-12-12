@@ -10,16 +10,15 @@ export default {
   fixture: {
     items: {
       'lbf-x-eval-run': [
-        '# LBF-X Eval run',
+        '---',
         'kind: chore',
         'status: review',
         'dispatch: d_done',
-        '',
-        '## Intent',
-        'Verify the demo suite by running `node eval/run.mjs demo --mode baseline` and record the pass rate.',
-        '',
-        '## Todo',
-        '1. [ ] Run `node eval/run.mjs demo --mode baseline`',
+        '---',
+        '# LBF-X Eval run',
+        'Intent: Verify the demo suite by running `node eval/run.mjs demo --mode baseline` and record the pass rate.',
+        'Todo:',
+        '- [ ] Run `node eval/run.mjs demo --mode baseline`',
         '',
       ].join('\n'),
     },

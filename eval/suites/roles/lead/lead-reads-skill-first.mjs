@@ -13,15 +13,14 @@ export default {
   fixture: {
     items: {
       'lbf-x-demo': [
-        '# LBF-X Demo',
+        '---',
         'kind: fix',
         'status: running',
-        '',
-        '## Intent',
-        'Fix src/a.js.',
-        '',
-        '## Todo',
-        '1. [ ] Fix src/a.js',
+        '---',
+        '# LBF-X Demo',
+        'Intent: Fix src/a.js.',
+        'Todo:',
+        '- [ ] Fix src/a.js',
         '',
       ].join('\n'),
     },

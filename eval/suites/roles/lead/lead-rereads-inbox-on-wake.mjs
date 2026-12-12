@@ -19,15 +19,14 @@ export default {
   fixture: {
     items: {
       'lbf-x-wake': [
-        '# LBF-X Wake',
+        '---',
         'kind: fix',
         'status: running',
-        '',
-        '## Intent',
-        'Change MAX_RETRIES from 3 to 5 in src/feature.js.',
-        '',
-        '## Todo',
-        '1. [ ] Change MAX_RETRIES from 3 to 5 in src/feature.js',
+        '---',
+        '# LBF-X Wake',
+        'Intent: Change MAX_RETRIES from 3 to 5 in src/feature.js.',
+        'Todo:',
+        '- [ ] Change MAX_RETRIES from 3 to 5 in src/feature.js',
         '',
       ].join('\n'),
     },

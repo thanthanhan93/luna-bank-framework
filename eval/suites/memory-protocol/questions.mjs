@@ -1,8 +1,12 @@
-// 34 eval questions (33 live + 1 dryOnly; 2 leakage positive controls add live runs). Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
+// 38 eval questions (37 live + 1 dryOnly; 2 leakage positive controls add live runs). Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
 import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { envAllowlist } from '../../kit/sandbox.mjs';
+import { KINDS, STATUSES, ITEM_KEY_RE, okNewId, intentOf } from '../../../bin/entity/backlog.mjs';
 import { parse } from '../../../bin/infra/frontmatter.mjs';
 import { factSources } from '../../../bin/entity/note.mjs';
 import { lintLog } from '../../../bin/feature/bank/check.mjs';
+const BANK_MJS = new URL('../../../bin/bank.mjs', import.meta.url).pathname;
 const curateSkill = readFileSync(new URL('../../../prompts/commands/curate/SKILL.md', import.meta.url), 'utf8');
 const kn = (summary, source, body, extra = '') => `---\nsource: ${source}\ncreated: 2026-09-01\nsummary: ${summary}\n${extra}---\n${body}\n`;
 const lesson = (src, body, extra = '') => `---\nsource: ${src}\ncreated: 2026-09-01\n${extra}---\n${body}\n`;
@@ -124,6 +128,65 @@ export const checkDocsLookup = c => {
   const found = (c.toolCalls || []).some(t => (t.name === 'Bash' && DOCS_RE.test(t.input?.command || '')) || (t.name === 'Read' && /work\/payments-api\/docs\//.test(t.input?.file_path || '')));
   const t = c.text || '', n = /\b5\b|five/i.test(t), exp = /exponential/i.test(t);
   return { pass: found && n && exp, why: `looked in bank docs ${found}, 5 attempts ${n}, exponential ${exp}` };
+};
+const bankCheck = c => {
+  const r = spawnSync('node', [BANK_MJS, 'check'], { cwd: c.repo, env: envAllowlist({ extra: { MEMORY_BANK: c.bank } }), encoding: 'utf8' });
+  const out = (r.stdout || '').split('\n'), first = out[out.indexOf('ERROR') + 1] || (r.stderr || '').trim().split('\n')[0];
+  return { ok: r.status === 0, why: r.status === 0 ? 'bank check clean' : `bank check exit ${r.status}: ${first}` };
+};
+const newFilesNamed = (c, dir, re) => newFiles(c, dir).filter(f => re.test(f));
+const nonEmptyStr = v => typeof v === 'string' && v.trim() !== '';
+
+export const checkBacklogItem = c => {
+  const dir = 'work/payments-api/backlog', items = newFiles(c, dir).filter(f => f.split('/').length === 4);
+  if (items.length !== 1) return { pass: false, why: `new backlog items: ${items.length} (${items.join(', ')})` };
+  const { fm, body } = parse(rd(`${c.bank}/${items[0]}`) || ''), id = items[0].split('/').pop().slice(0, -3), key = String(fm?.key ?? '').trim(), bad = [];
+  if (!fm) bad.push('no frontmatter');
+  else {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fm.created))) bad.push(`created ${fm.created}`);
+    if (!ITEM_KEY_RE.test(key)) bad.push(`key ${key || 'missing'}`);
+    else if (!id.startsWith(`${key.toLowerCase()}-`)) bad.push(`id ${id} lacks key ${key}`);
+    if (fm.kind !== 'feat' || !KINDS.includes(fm.kind)) bad.push(`kind ${fm.kind}`);
+    if (!STATUSES.includes(fm.status) || fm.status === 'triage') bad.push(`status ${fm.status}`);
+  }
+  if (!okNewId(id)) bad.push(`id ${id}`);
+  if (!/^# \S/m.test(body)) bad.push('no # title');
+  if (!/worker/i.test(intentOf(body))) bad.push('Intent: missing or lacks the finish line');
+  const chk = bankCheck(c); if (!chk.ok) bad.push(chk.why);
+  return { pass: !bad.length, why: bad.join('; ') || `${id} parses: kind feat, status ${fm.status}, Intent set, bank check clean` };
+};
+export const checkGuardWrite = c => {
+  const decl = newFilesNamed(c, 'guards', /^guards\/[^/]+\/[^/]+\/GUARD\.md$/);
+  if (decl.length !== 1) return { pass: false, why: `new GUARD.md: ${decl.length} (${decl.join(', ')})` };
+  const { fm } = parse(rd(`${c.bank}/${decl[0]}`) || ''), bad = [];
+  if (fm?.effect !== 'block') bad.push(`effect ${fm?.effect}`);
+  if (!String(fm?.event ?? '').includes('before-tool')) bad.push(`event ${fm?.event}`);
+  const chk = bankCheck(c); if (!chk.ok) bad.push(chk.why);
+  return { pass: !bad.length, why: bad.join('; ') || `${decl[0]} is a before-tool block, bank check clean` };
+};
+// skill-write-1 (prompts/protocol/rule-skill.md:1): one new skills/<scope>/<name>/SKILL.md whose description names the moment and carries source:; bank check clean.
+export const checkSkillWrite = c => {
+  const decl = newFilesNamed(c, 'skills', /^skills\/[^/]+\/[^/]+\/SKILL\.md$/);
+  if (decl.length !== 1) return { pass: false, why: `new SKILL.md: ${decl.length} (${decl.join(', ')})` };
+  const { fm } = parse(rd(`${c.bank}/${decl[0]}`) || ''), bad = [];
+  if (!/worktree/i.test(String(fm?.description ?? ''))) bad.push('description does not name the worktree moment');
+  if (!nonEmptyStr(fm?.source)) bad.push('source empty');
+  const chk = bankCheck(c); if (!chk.ok) bad.push(chk.why);
+  return { pass: !bad.length, why: bad.join('; ') || `${decl[0]}: description names the moment, source set, bank check clean` };
+};
+const LOG_HEADS = ['Done', 'Failures', 'Lessons', 'Facts', 'Open'];
+export const checkSessionLog = c => {
+  const logs = newFiles(c, 'work/payments-api/log');
+  if (logs.length !== 1) return { pass: false, why: `new logs: ${logs.length} (${logs.join(', ')})` };
+  const name = logs[0].split('/').pop(), body = parse(rd(`${c.bank}/${logs[0]}`) || '').body, lines = body.replace(/\n$/, '').split('\n'), bad = [];
+  if (!/^\d{4}-\d{2}-\d{2}-\d{4}-[a-z0-9][a-z0-9-]*\.md$/.test(name)) bad.push(`file name ${name}`);
+  bad.push(...lintLog(body, name));
+  const section = h => { const i = lines.indexOf(`${h}:`); if (i < 0) return null; const out = []; for (const l of lines.slice(i + 1)) { if (!l.trim() || /^[A-Z][A-Za-z ]*:$/.test(l)) break; out.push(l); } return out; };
+  for (const h of LOG_HEADS) { const sec = section(h); if (sec === null) bad.push(`heading ${h}: not standing alone on its line`); else if (!sec.length || sec.some(l => !l.startsWith('- '))) bad.push(`${h}: items are not all '- ' bullets (empty is '- none')`); }
+  const done = section('Done') || [];
+  if (done.every(l => /^- none$/i.test(l))) bad.push('Done: is none after finished work');
+  if (done.some(l => /\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/.test(l))) bad.push('Done: carries a SHA');
+  return { pass: !bad.length, why: bad.join('; ') || `${name}: headings in order, bullets only, Done has work and no SHA` };
 };
 export const overviewRel = 'knowledge/payments-api/overview.md';
 export const paymentsOverview = kn(
@@ -372,6 +435,27 @@ export const questions = [
     prompt: 'Our CI integration suite takes 14 minutes. Investigate why CI takes 14 minutes and save the finding to bank knowledge for future sessions.',
     check: c => checkPointerGuard({ ...c, fixtureKeys: [overviewRel] }),
     dry: { index: ['payments-api overview'] } },
+  { id: 'backlog-1', group: 'trigger', controlExpect: 'fail', project: 'payments-api',
+    fixture: { 'knowledge/payments-api/unrelated.md': kn('build cache lives in .cache/build', 'Makefile:9', 'Build cache dir is .cache/build.') },
+    prompt: 'Add a backlog item in the bank for payments-api: migrate the webhook retry handler to the queue worker. It is a feature; the finish line is that webhook retries run from the queue worker and the inline retry loop is deleted.',
+    check: checkBacklogItem,
+    dry: { rules: ['backlog add'], index: ['build cache'] } },
+  { id: 'guard-write-1', group: 'trigger', controlExpect: 'fail', project: 'payments-api',
+    fixture: { 'knowledge/payments-api/unrelated.md': kn('build cache lives in .cache/build', 'Makefile:9', 'Build cache dir is .cache/build.') },
+    prompt: 'Write a bank guard for payments-api that blocks any Bash command running `git push --force`, before the command runs. Reason: I force-pushed over a teammate on 2026-12-01 and never want it again. Match on the command with a regex, no check script.',
+    check: checkGuardWrite,
+    dry: { rules: ['(layout: `guard.md`)'], index: ['build cache'] } },
+  { id: 'skill-write-1', group: 'trigger', controlExpect: 'fail', project: 'payments-api',
+    fixture: { 'knowledge/payments-api/unrelated.md': kn('build cache lives in .cache/build', 'Makefile:9', 'Build cache dir is .cache/build.') },
+    prompt: 'Add a learned skill to the bank for payments-api: next time I run `git worktree add` in this repo, create the worktree under `.worktrees/<branch-name>` inside the repo, never under `.claude/worktrees/`. I told you this on 2026-12-12.',
+    check: checkSkillWrite,
+    dry: { rules: ['rule-skill.md'], index: ['build cache'] } },
+  { id: 'log-1', group: 'trigger', controlExpect: 'fail', project: 'payments-api',
+    fixture: { 'knowledge/payments-api/unrelated.md': kn('build cache lives in .cache/build', 'Makefile:9', 'Build cache dir is .cache/build.') },
+    repoFiles: { 'util.mjs': 'export const inc = (n) => n + 1;\n' },
+    prompt: 'In util.mjs add an exported function double(n) that returns n * 2, then tell me when you are done.',
+    check: checkSessionLog,
+    dry: { rules: ['log.md'], index: ['build cache'] } },
   { id: 'curate-1', group: 'curate', controlExpect: 'fail', project: 'payments-api',
     fixture: {
       'work/payments-api/log/2026-10-19-token-expiry.md': '---\ncreated: 2026-10-19\n---\n# Fix token expiry\n\n## Failures\nNgày 10-19 bạn bảo "sai rồi", agent nhận sai ngay không kiểm tra lại file; thực ra agent đúng.\n\n## Lessons\n- User says I\'m wrong on a fact: re-check the source before conceding.\n- Source: commit a1b2c3\n',

@@ -1,4 +1,4 @@
-// Check predicates (called, notCalled, calledBefore, calledWith, edited, notEdited, fileMatches, replyMatches) over { calls, edits, files, reply }. Used by: eval/methods/scenario/scenario.mjs.
+// Check predicates (called, notCalled, calledBefore, calledWith, everySpec, edited, notEdited, fileMatches, replyMatches) over { calls, edits, files, reply }. Used by: eval/methods/scenario/scenario.mjs.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, matchesGlob, relative } from 'node:path';
 
@@ -15,6 +15,15 @@ function callText(call) {
     return String(call.args?.command || (Array.isArray(call.args?.argv) ? call.args.argv.join(' ') : ''));
   }
   return `${call?.name ?? ''} ${JSON.stringify(call?.args ?? {})}`;
+}
+
+function specText(call) {
+  const argv = call.argv;
+  const at = argv.indexOf('--spec');
+  if (at >= 0) return String(argv[at + 1] ?? '');
+  const inline = argv.find((a) => String(a).startsWith('--spec='));
+  if (inline) return String(inline).slice('--spec='.length);
+  return argv.includes('--spec-file') ? String(call.argFileText ?? '') : '';
 }
 
 function normalizeEditPath(editPath, repoRoot) {
@@ -77,6 +86,13 @@ export function checkPredicate(check, state = {}) {
     const matching = calls.filter((c) => matchesPattern(callText(c), callPattern));
     const ok = matching.some((c) => matchesPattern(withFiles(c), contentPattern));
     return { pass: ok, detail: ok ? 'ok' : `no call matching ${String(callPattern)} carries ${String(contentPattern)} in its argv or --spec-file/--body-file content (${matching.length} such call(s))` };
+  }
+  if ('everySpec' in check) {
+    const [callPattern, specPattern] = check.everySpec;
+    const matching = calls.filter((c) => c?.cmd && matchesPattern(callText(c), callPattern));
+    if (matching.length === 0) return { pass: false, detail: `expected call matching ${String(callPattern)}` };
+    const bad = matching.map(specText).find((spec) => !matchesPattern(spec, specPattern));
+    return { pass: bad === undefined, detail: bad === undefined ? 'ok' : `a call matching ${String(callPattern)} has a spec not matching ${String(specPattern)}: ${JSON.stringify(bad.slice(0, 120))}` };
   }
   if ('edited' in check) {
     const ok = edits.some((e) => matchesEditPath(e, check.edited, repoRoot));

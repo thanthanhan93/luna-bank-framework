@@ -18,6 +18,8 @@ test('parseArgs parses shared flags', () => {
     jobs: 2,
     skill: null,
     cases: null,
+    cli: null,
+    effort: null,
   });
 });
 

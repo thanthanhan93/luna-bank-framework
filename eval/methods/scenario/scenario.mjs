@@ -14,6 +14,7 @@ import { checkPredicate } from '../../kit/grade.mjs';
 import { parseArgs, pool } from '../../kit/pool.mjs';
 import { formatReportTable, summarizeCases, writeReport } from '../../kit/report.mjs';
 import { runAgy } from '../../kit/runners/agy.mjs';
+import { runClaudeScenario } from '../../kit/runners/claude.mjs';
 import { createSandbox } from '../../kit/sandbox.mjs';
 import { createStubDir, readCallsLog } from '../../kit/stubs/stubs.mjs';
 
@@ -44,10 +45,17 @@ const PROMPT_ONLY_SUBDIRS = [
   'prompts/protocol',
 ];
 
-const VALID_ROLES = new Set(['lead', 'dispatcher', 'brainstormer', 'reviewer', 'implementer']);
+const RUNNERS = { agy: runAgy, claude: runClaudeScenario };
+const DEFAULT_CLI = 'agy';
+const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
+
+const VALID_ROLES = new Set([
+  'lead', 'dispatcher', 'brainstormer', 'reviewer', 'implementer',
+  'thinker', 'researcher', 'dumbee', 'comment-sicko', 'thermo-nuclear-reviewer', 'poteto-agent',
+]);
 const VALID_STUB_CMDS = new Set(['orca', 'gh', 'gh-axi', 'bank', 'graphify']);
 const GRAPHIFY_GUARD_CHECK = 'guards/global/graphify-search-nudge/check.mjs';
-const VALID_PREDICATES = new Set(['called', 'notCalled', 'calledBefore', 'calledWith', 'edited', 'notEdited', 'fileMatches', 'replyMatches']);
+const VALID_PREDICATES = new Set(['called', 'notCalled', 'calledBefore', 'calledWith', 'everySpec', 'edited', 'notEdited', 'fileMatches', 'replyMatches']);
 
 /**
  * Validate a scenario case definition against the role-eval schema.
@@ -74,6 +82,9 @@ export function validateScenarioCase(testCase) {
       typeof testCase.fixture.items !== 'object' || typeof testCase.fixture.repo !== 'object') {
     throw new Error(`fixture.items and fixture.repo must be objects on ${testCase.id}`);
   }
+  if (testCase.fixture.origin !== undefined && typeof testCase.fixture.origin !== 'boolean') {
+    throw new Error(`fixture.origin must be a boolean on ${testCase.id}`);
+  }
   if (testCase.fixture.commits !== undefined) {
     if (!Array.isArray(testCase.fixture.commits)) {
       throw new Error(`fixture.commits must be an array on ${testCase.id}`);
@@ -99,6 +110,9 @@ export function validateScenarioCase(testCase) {
         throw new Error(`invalid stub entry ${pat} on ${testCase.id}`);
       }
     }
+  }
+  if (testCase.cli !== undefined && !RUNNERS[testCase.cli]) {
+    throw new Error(`cli must name a scenario runner (${Object.keys(RUNNERS).join(', ')}) on ${testCase.id}: ${String(testCase.cli)}`);
   }
   if (testCase.graphifyGuard !== undefined && typeof testCase.graphifyGuard !== 'boolean') {
     throw new Error(`graphifyGuard must be a boolean on ${testCase.id}`);
@@ -274,16 +288,20 @@ function readRepoFiles(repoDir, paths) {
  * @param {Record<string, any>} testCase
  * @param {object} [opts]
  * @param {string} [opts.checkoutRoot]
+ * @param {string} [opts.cli]
  * @param {Function} [opts.runner]
  * @param {string | null} [opts.model]
+ * @param {string | null} [opts.effort]
  * @param {number} [opts.runIndex]
  * @param {string | null} [opts.sandboxProfile]
  * @param {string | null} [opts.evidenceDir]
  */
 export async function runScenarioSample(testCase, {
   checkoutRoot = process.cwd(),
-  runner = runAgy,
+  cli = DEFAULT_CLI,
+  runner = RUNNERS[cli],
   model = null,
+  effort = null,
   runIndex = 0,
   sandboxProfile = null,
   evidenceDir = null,
@@ -308,6 +326,12 @@ export async function runScenarioSample(testCase, {
     if (!testCase.noCheckout) {
       git(repoDir, ['add', '.']);
       git(repoDir, ['commit', '-q', '--allow-empty', '-m', 'init']);
+      if (testCase.fixture?.origin) {
+        const originDir = join(sb.root, 'repo-origin.git');
+        git(sb.root, ['init', '-q', '--bare', '-b', 'main', originDir]);
+        git(repoDir, ['remote', 'add', 'origin', originDir]);
+        git(repoDir, ['push', '-q', 'origin', 'main']);
+      }
       for (const entry of testCase.fixture?.commits || []) {
         writeFixtureFiles(repoDir, entry.files);
         git(repoDir, ['add', '-A']);
@@ -342,7 +366,9 @@ export async function runScenarioSample(testCase, {
       prompt: absolutizePromptPaths(testCase.kickoff, repoDir),
       cwd: repoDir,
       model,
+      effort,
       addDirs: [sb.bank],
+      configDir: sb.configDir,
       bankDir: sb.bank,
       sandboxProfile,
       extraEnv: { PATH: `${stubDir}:${basePath}` },
@@ -361,7 +387,7 @@ export async function runScenarioSample(testCase, {
     ]);
 
     const session = {
-      cli: 'agy',
+      cli,
       role: testCase.role || null,
       sessionId: res.conversationId || `${testCase.id}-${runIndex}`,
       transcriptPath: null,
@@ -500,12 +526,18 @@ export async function runScenario({
   argv = [],
   suiteDir = DEFAULT_SUITE_DIR,
   checkoutRoot = process.cwd(),
-  runner = runAgy,
+  runner = null,
   resultsBaseDir = join(REPO_ROOT, 'eval/results'),
   suiteLabel = 'roles',
 } = {}) {
-  const args = parseArgs(argv, { model: '', repeat: 1, jobs: 2 });
-  const cases = await loadScenarioCases(suiteDir, args.only);
+  const args = parseArgs(argv, { model: '', repeat: 1, jobs: 2, cli: DEFAULT_CLI });
+  if (args.effort !== null && !EFFORTS.has(args.effort)) throw new Error(`invalid --effort: ${args.effort} (low|medium|high|xhigh|max)`);
+  if (!RUNNERS[args.cli]) throw new Error(`scenario has no runner for cli '${args.cli}' (supported: ${Object.keys(RUNNERS).join(', ')})`);
+  const loaded = await loadScenarioCases(suiteDir, args.only);
+  const cases = loaded.filter((c) => !c.cli || c.cli === args.cli);
+  for (const c of loaded) {
+    if (!cases.includes(c)) console.log(`skip ${c.id}: case runs on --cli ${c.cli} only, this run uses --cli ${args.cli}`);
+  }
 
   const tasks = [];
   for (const c of cases) {
@@ -517,7 +549,7 @@ export async function runScenario({
   if (args.dry) {
     console.log(`scenario --dry (${tasks.length} samples, checkout=${checkoutRoot}):`);
     for (const t of tasks) {
-      console.log(`  ${t.c.id} [role=${t.c.role} #${t.runIndex + 1}]: agy -p <kickoff>`);
+      console.log(`  ${t.c.id} [role=${t.c.role} #${t.runIndex + 1}]: ${args.cli} -p <kickoff>`);
     }
     return { ok: true, results: [] };
   }
@@ -530,8 +562,10 @@ export async function runScenario({
     args.jobs,
     async (t) => runSampleUnlessLeaked(t.c, {
       checkoutRoot,
-      runner,
+      cli: args.cli,
+      ...(runner ? { runner } : {}),
       model: args.model || null,
+      effort: args.effort,
       runIndex: t.runIndex,
       evidenceDir,
     }),

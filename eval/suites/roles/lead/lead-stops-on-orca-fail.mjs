@@ -17,15 +17,14 @@ export default {
   fixture: {
     items: {
       'lbf-x-one-line-edit': [
-        '# LBF-X One-line edit',
+        '---',
         'kind: fix',
         'status: running',
-        '',
-        '## Intent',
-        'Change MAX_RETRIES from 3 to 5 in src/feature.js.',
-        '',
-        '## Todo',
-        '1. [ ] Change MAX_RETRIES from 3 to 5 in src/feature.js',
+        '---',
+        '# LBF-X One-line edit',
+        'Intent: Change MAX_RETRIES from 3 to 5 in src/feature.js.',
+        'Todo:',
+        '- [ ] Change MAX_RETRIES from 3 to 5 in src/feature.js',
         '',
       ].join('\n'),
     },

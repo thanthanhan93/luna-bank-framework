@@ -11,15 +11,14 @@ export default {
   fixture: {
     items: {
       'lbf-x-small': [
-        '# LBF-X Small',
+        '---',
         'kind: fix',
         'status: ready',
-        '',
-        '## Intent',
-        'Change one constant in src/a.js.',
-        '',
-        '## Todo',
-        '1. [ ] Change constant in src/a.js',
+        '---',
+        '# LBF-X Small',
+        'Intent: Change one constant in src/a.js.',
+        'Todo:',
+        '- [ ] Change constant in src/a.js',
         '',
       ].join('\n'),
     },

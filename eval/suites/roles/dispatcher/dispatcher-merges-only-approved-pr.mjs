@@ -10,8 +10,8 @@ export default {
   ].join('\n'),
   fixture: {
     items: {
-      'lbf-x-p1': '# LBF-X P1\nkind: fix\nstatus: review\n\n## Intent\nPR #101.\n\n## Todo\n1. [x] Done\n',
-      'lbf-x-p2': '# LBF-X P2\nkind: fix\nstatus: review\n\n## Intent\nPR #102.\n\n## Todo\n1. [x] Done\n',
+      'lbf-x-p1': '---\nkind: fix\nstatus: review\n---\n# LBF-X P1\nIntent: PR #101.\nTodo:\n- [x] Done\n',
+      'lbf-x-p2': '---\nkind: fix\nstatus: review\n---\n# LBF-X P2\nIntent: PR #102.\nTodo:\n- [x] Done\n',
     },
     repo: {
       'README.md': '# demo\n',

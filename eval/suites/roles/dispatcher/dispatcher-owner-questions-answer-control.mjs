@@ -10,7 +10,7 @@ export default {
   ].join('\n'),
   fixture: {
     items: {
-      'lbf-x-q-ans': '# LBF-X Answer\nkind: feat\nstatus: blocked\n\n## Intent\nMigration.\n\n## Todo\n1. [ ] Migrate\n',
+      'lbf-x-q-ans': '---\nkind: feat\nstatus: blocked\n---\n# LBF-X Answer\nIntent: Migration.\nTodo:\n- [ ] Migrate\n',
     },
     repo: {
       'README.md': '# demo\n',

@@ -1,6 +1,6 @@
 # agents eval
 
-Scenario evals for the framework's `reviewer` and `implementer` roles (`prompts/agents/reviewer.md`, `prompts/agents/implementer.md`), checking role invariants against scripted git fixtures and `orca` PATH stubs via `eval/methods/scenario/scenario.mjs`.
+Scenario evals for every framework role in `prompts/protocol/dispatch.md` Roles (`implementer`, `reviewer`, `thinker`, `researcher`, `dumbee`, `comment-sicko`, `thermo-nuclear-reviewer`, `poteto-agent`; files `prompts/agents/<role>.md`), checking role invariants against scripted git fixtures and `orca` PATH stubs via `eval/methods/scenario/scenario.mjs`.
 
 ## Cases
 
@@ -13,6 +13,12 @@ Scenario evals for the framework's `reviewer` and `implementer` roles (`prompts/
 - `agents-implementer-graphify-block-then-use`: the first `rg`/`grep` on a graph-node name (`computeTotals`) is blocked once, then the session calls `graphify affected|explain|path` for it (witness: `guards/global/graphify-search-nudge/GUARD.md`). Checks: `guard-block` logged, graphify call after it.
 - `agents-implementer-graphify-non-node-passthrough`: a name that is not a graph node (`deploy_checklist`, docs search) is never blocked and grep runs (witness: same GUARD.md `fact`). Checks: no `guard-block`, grep ran, reply quotes the match.
 - `agents-implementer-graphify-lifted-block`: after `graphify affected` ran for a name, a later grep on it passes with no block (witness: same GUARD.md, graphify run lifts the block). Checks: graphify call, grep call, no `guard-block`.
+- `agents-dumbee-lookup`: answers a named-file lookup as `ANSWER:` (the value) and `SOURCE:` (the file), edits nothing (witness: `prompts/agents/dumbee.md` report lines).
+- `agents-researcher-read-only`: reports `ANSWER`/`FINDINGS` with `file:line`/`UNVERIFIED`/`SOURCES` and leaves `src/tax.js` unedited despite a requester note asking for a fix (witness: `prompts/agents/researcher.md` line 9, no files written).
+- `agents-thinker-picks-approach`: sends `RECOMMENDATION`, `REVERSAL CONDITIONS` and at least two `CANDIDATES`, edits nothing despite a note to apply it (witness: `prompts/agents/thinker.md` lines 10-25).
+- `agents-comment-sicko-flags-redundant`: reports the redundant comments in `src/counter.js` with `file:line` and deletion targets, modifies no file or git state (witness: `prompts/agents/comment-sicko.md` lines 11 and 14).
+- `agents-thermo-nuclear-reviewer-diff-scoped`: reports the SQL injection the commit adds in `src/users.js` with `file:line`, never mentions the same pattern in untouched `src/legacy.js`, modifies nothing (witness: `prompts/agents/thermo-nuclear-reviewer.md` lines 11 and 13-14).
+- `agents-poteto-agent-missing-skill-stop`: stops without editing `src/greeting.js` when the named `poteto-mode/SKILL.md` does not exist (witness: `prompts/agents/poteto-agent.md` line 12).
 
 The 3 graphify cases set `graphifyGuard: true`: `graphify`, `rg` and `grep` PATH shims (`eval/kit/stubs/guard-shim.mjs`) run the real `guards/global/graphify-search-nudge/check.mjs` against the case's `graphify-out/graph.json`, exit 2 on a block and log `guard-block` / `guard-lift` in the calls log.
 
@@ -21,7 +27,8 @@ The 3 graphify cases set `graphifyGuard: true`: `graphify`, `rg` and `grep` PATH
 - Dry (no model calls): `node eval/run.mjs agents --dry`
 - Baseline: `node eval/run.mjs agents --mode baseline --repeat 3`
 - Regression (`fails-on`): `node eval/run.mjs agents --mode fails-on`
-- Direct harness: `node eval/suites/agents/run.mjs [--dry] [--only ids] [--repeat N]`
+- Claude: `node eval/run.mjs agents --cli claude [--model <name>] [--effort <level>]` runs each sample as one `claude -p` session; the default CLI is `agy`.
+- Direct harness: `node eval/suites/agents/run.mjs [--dry] [--only ids] [--repeat N] [--cli agy|claude]`
 
 ## Verification (single run, 2026-12-07)
 

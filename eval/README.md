@@ -1,17 +1,18 @@
 # Eval
 
-Single entry: `node eval/run.mjs <suite|--changed> [--mode baseline|compare|fails-on] [--cli agy|claude|opencode] [--only ids] [--repeat N] [--cap usd] [--jobs N] [--dry]`.
+Single entry: `node eval/run.mjs <suite|--changed> [--mode baseline|compare|fails-on] [--cli agy|claude|opencode] [--model name] [--effort low|medium|high|xhigh|max] [--only ids] [--repeat N] [--cap usd] [--jobs N] [--dry]`.
+`--model` and `--effort` apply only to a suite whose `suite.mjs` exports `acceptsModelEffort = true` (`roles`, `agents`) run with `--cli claude`; every other suite or CLI rejects them with exit 2. `roles` and `agents` accept `--cli agy` (default) and `--cli claude`.
 Static prompt checks run in CI outside `eval/` via `node tools/check-prompts/check-prompts.mjs origin/main`.
 
 ## Suites
 
 | Suite | What it tests | Method | Default CLI | Command |
 |---|---|---|---|---|
-| `memory-protocol` | Session recall, rules, leakage, writes (34 questions) | wrapped runner (`eval/suites/memory-protocol/run.mjs`) | `claude` | `node eval/run.mjs memory-protocol` |
+| `memory-protocol` | Session recall, rules, leakage, writes (38 questions) | wrapped runner (`eval/suites/memory-protocol/run.mjs`) | `claude` | `node eval/run.mjs memory-protocol` |
 | `search` | Search ranking (`fts`, `sem`, `hybrid`) vs `rg` baseline | `rank` (`eval/suites/search/search.mjs`) | model-free | `node eval/run.mjs search` |
 | `curate` | Curate extractor, writer, and drafter roles (18 cases) | wrapped runner (`eval/suites/curate/run.mjs`) | `claude` | `node eval/run.mjs curate` |
-| `roles` | Lead, dispatcher, and brainstormer invariant scenarios | `scenario` (`eval/methods/scenario/scenario.mjs`) | `agy` | `node eval/run.mjs roles` |
-| `agents` | Reviewer and implementer role invariants (scope discipline, report format, verdict format) | `scenario` (`eval/methods/scenario/scenario.mjs`) | `agy` | `node eval/run.mjs agents` |
+| `roles` | Lead, dispatcher, and brainstormer invariant scenarios | `scenario` (`eval/methods/scenario/scenario.mjs`) | `agy` (or `claude`) | `node eval/run.mjs roles` |
+| `agents` | Reviewer and implementer role invariants (scope discipline, report format, verdict format) | `scenario` (`eval/methods/scenario/scenario.mjs`) | `agy` (or `claude`) | `node eval/run.mjs agents` |
 | `skills/evaluate-prompt-change` | Skill `description` trigger and policy probe cases | `trigger` + `probe` | `claude` | `node eval/run.mjs skills/evaluate-prompt-change` |
 
 Per-suite purpose, case details, direct harness flags, and baselines live in each suite's `README.md` under `eval/suites/<suite>/`.
