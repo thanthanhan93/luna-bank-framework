@@ -325,3 +325,15 @@ test('appendAction resolves role from session-handle, worker-sessions, dispatche
   );
   assert.equal(dispRow?.role, 'dispatcher');
 });
+
+test('appendAction stores a bank role or the generic subagent role, and ? for any other role string', (t) => {
+  const { bank, repo, proj } = makeSandbox(t);
+  const now = new Date(2026, 10, 26, 9, 0, 0);
+  const write = (/** @type {string} */ role) => appendAction({ project: proj, action: 'unit:done', actor: 'solo', session: 'sess-x', role }, { bank, cwd: repo, env: cleanEnv(), now })?.role;
+  assert.equal(write('implementer'), 'implementer');
+  assert.equal(write('subagent'), 'subagent');
+  assert.equal(write('statusline-setup'), '?');
+  assert.equal(write('Explore'), '?');
+  assert.equal(write('?'), '?');
+  assert.deepEqual(readActions({ project: proj, bank }).map(r => r.role), ['implementer', 'subagent', '?', '?', '?']);
+});

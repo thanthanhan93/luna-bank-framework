@@ -56,6 +56,16 @@ export const actionLedgerFile = (proj, now = new Date(), bank = BANK) => {
   return join(actionLedgerDir(proj, bank), `${today(when).slice(0, 7)}.jsonl`);
 };
 
+/** Role a ledger row stores for an agent that runs no bank role (a general-purpose or built-in CLI agent type). */
+export const GENERIC_ROLE = 'subagent';
+
+/** Validated ledger role: a bank role (`ROLES`) or `GENERIC_ROLE` as given, `?` for any other string.
+ * @param {unknown} raw */
+export const ledgerRole = raw => {
+  const role = cleanToken(raw);
+  return roleMode(role) || role === GENERIC_ROLE ? role : '?';
+};
+
 const PR_MERGE_RE = /^PR\s+(\d+)\b/i;
 
 export const FINDING_KINDS = Object.freeze(['spec', 'bug', 'silent-failure', 'test', 'inventory', 'standards', 'docs']);
@@ -92,12 +102,11 @@ export function appendAction(event = {}, { bank = BANK, cwd = process.cwd(), env
     const roleEntry = handle ? readRoleEntry(handle, bank) : null;
     const explicitRole = cleanToken(event.role);
     const sessionRole = !explicitRole && !roleEntry?.role && session ? readSessionRoles(bank).get(session) : '';
-    const role = explicitRole
+    const role = ledgerRole(explicitRole
       || roleEntry?.role
       || (sessionRole && roleMode(sessionRole) ? sessionRole : '')
       || (session && readDispatcherSession(proj, bank)?.sessionId === session ? 'dispatcher' : '')
-      || botRoleFromCwd(cwd)
-      || '?';
+      || botRoleFromCwd(cwd));
     const claimed = br && br !== '?' && br !== 'HEAD' ? claimedBy(proj, br, bank) : '';
     const item = event.item !== undefined ? cleanToken(event.item) : (claimed || roleEntry?.item || '');
     const detail = clipUtf8(cleanLine(event.detail), cfg('ledger.detail_max_bytes', env));

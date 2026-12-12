@@ -4,12 +4,16 @@ import { resolve } from 'node:path';
 import { BANK } from '../../infra/roots.mjs';
 import { branch, project } from '../../infra/git.mjs';
 import { orcaJson } from '../../infra/orca.mjs';
-import { appendAction, FINDING_KINDS, readActions } from '../../entity/action-ledger.mjs';
+import { appendAction, FINDING_KINDS, GENERIC_ROLE, readActions } from '../../entity/action-ledger.mjs';
 import { bdir, claimedBy } from '../../entity/backlog.mjs';
-import { ROLES, isValidHandle, orcaTerminalHandle, readRoleEntry, roleMode, writeRoleEntry, writeSpawningMarker } from '../../entity/role-map.mjs';
+import { isValidHandle, orcaTerminalHandle, readRoleEntry, roleMode, writeRoleEntry, writeSpawningMarker } from '../../entity/role-map.mjs';
 import { hasFlag, readFlag, splitCommandSegments } from '../../infra/shell-parse.mjs';
 
-const REVIEWER_ROLES = new Set(['reviewer', 'thermo-nuclear-reviewer', 'thermo-nuclear-code-quality-review-subagent', 'thermo-nuclear-review-subagent']);
+const REVIEWER_ROLES = new Set(['reviewer', 'thermo-nuclear-reviewer']);
+const AGENT_TYPE_ROLES = /** @type {Record<string, string>} */ ({
+  'thermo-nuclear-code-quality-review-subagent': 'thermo-nuclear-reviewer',
+  'thermo-nuclear-review-subagent': 'thermo-nuclear-reviewer',
+});
 const AGENT_TOOLS = new Set(['Agent', 'Subagent', 'invoke_subagent']);
 const SHELL_CLAUSE_PREFIXES = new Set(['do', 'then', 'else']);
 const CLI_MAP = { antigravity: 'agy', claude: 'claude', opencode: 'opencode', agy: 'agy' };
@@ -31,13 +35,13 @@ const readStdin = () => {
 
 /** @typedef {{ bank: string, cwd: string, env: NodeJS.ProcessEnv, cli: string }} HookCtx */
 
-/** @param {unknown} raw */
+/** Ledger role of a CLI agent type: its bank role, `GENERIC_ROLE` for any other agent type, `?` when empty.
+ * @param {unknown} raw */
 function normalizeRole(raw) {
   const clean = String(raw ?? '').replace(/^(?:luna-bank|pstack):/, '').trim().toLowerCase();
   if (!clean) return '?';
-  if (ROLES.includes(clean)) return clean;
-  if (clean === 'general' || clean === 'general-purpose' || clean === 'self') return 'subagent';
-  return clean;
+  if (roleMode(clean)) return clean;
+  return AGENT_TYPE_ROLES[clean] || GENERIC_ROLE;
 }
 
 /** Role a worker task spec names (`prompts/agents/<role>.md` or the lead skill); `?` when none.
@@ -46,8 +50,8 @@ export function roleFromSpec(specText) {
   const s = String(specText ?? '');
   if (/prompts\/commands\/lead\/SKILL\.md/i.test(s) || /^[ \t]*\/lead[ \t]+[a-z0-9][a-z0-9_-]*/im.test(s)) return 'lead';
   const m = s.match(/prompts\/agents\/([a-z0-9-]+)\.md/i);
-  if (m) return normalizeRole(m[1]);
-  return '?';
+  const role = m ? normalizeRole(m[1]) : '?';
+  return roleMode(role) ? role : '?';
 }
 
 /** @param {unknown} text */
@@ -157,7 +161,7 @@ function parseOrcaWorkerStartOutputs(resp) {
 function handleSubagentStart(event, { bank, cwd, env, cli }) {
   const childSession = event.agent_id || null;
   let role = normalizeRole(event.agent_type);
-  if (role === '?' || role === 'subagent') {
+  if (role === '?' || role === GENERIC_ROLE) {
     const fromPrompt = roleFromSpec(event.prompt);
     if (fromPrompt !== '?') role = fromPrompt;
   }
@@ -187,7 +191,7 @@ function handleSubagentDispatch(event, { bank, cwd, env, cli }) {
   const childSession = resp.agentId ?? resp.sessionID ?? resp.metadata?.sessionID ?? resp.output?.sessionID ?? null;
   const rawType = input.subagent_type ?? input.type_name ?? input.agent ?? input.role ?? '';
   let role = normalizeRole(rawType);
-  if (role === '?' || role === 'subagent') {
+  if (role === '?' || role === GENERIC_ROLE) {
     const fromPrompt = roleFromSpec(input.prompt);
     if (fromPrompt !== '?') role = fromPrompt;
   }
@@ -516,7 +520,8 @@ function handleSubagentStop(event, { bank, cwd, env, cli }) {
   const actor = String(event.actor || orcaTerminalHandle(env) || '?');
   const matched = proj ? matchSubagentDispatch(readActions({ project: proj, bank }), { cli, actor, childSession }) : null;
   let role = normalizeRole(event.agent_type);
-  if (matched?.role && matched.role !== '?' && (role === '?' || role === 'subagent')) role = matched.role;
+  if (cli === 'claude' && role === '?' && !matched) return;
+  if (matched?.role && matched.role !== '?' && (role === '?' || role === GENERIC_ROLE)) role = matched.role;
   const br = branch(cwd) || '';
   const claimed = proj && br && br !== '?' && br !== 'HEAD' ? claimedBy(proj, br, bank) : '';
   const item = claimed || matched?.item || undefined;
