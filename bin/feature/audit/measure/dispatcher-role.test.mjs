@@ -14,6 +14,7 @@ const costRow = { ...base, kind: 'session-cost', model: 'sonnet', project: 'demo
 const ids = (m, rows) => runMeasure(m, rows, { now: 0, forever }).map(r => r.id);
 
 test('every role measure reports a Claude root session registered as dispatcher under role dispatcher', () => {
+  /** @type {Array<[any, Record<string, any[]>, string]>} */
   const cases = [
     [idle, { 'session-idle': [{ ...base, kind: 'session-idle', idleGaps: 1, idleMs: 60000, rewriteTokens: 5, rewriteUsd: 0.1 }] }, 'idle-time-and-cache-rewrite-by-role.dispatcher.idle-minutes'],
     [compactions, { compactions: [{ ...base, kind: 'compactions', count: 2 }] }, 'compactions-by-role.dispatcher'],
