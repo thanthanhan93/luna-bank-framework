@@ -3,15 +3,15 @@ import { esc } from './api.mjs';
 import { CLIS, ROLES, cliC, niceMax, xLabels } from './charts.mjs';
 import { parseRowPeriod } from './audit-data.mjs';
 import { classifyCli } from './audit-shaping.mjs';
-import { comparePeriods } from '../../../entity/period.mjs';
+import { comparePeriods, isoWeek } from '../../../entity/period.mjs';
 
-export const LOW_N = 5;
-export const CLIP_FACTOR = 4;
-export const UNIT_MINI_ROLES = [...ROLES, 'researcher'];
+const LOW_N = 5;
+const CLIP_FACTOR = 4;
+export const UNIT_MINI_ROLES = [...new Set([...ROLES, 'researcher'])];
 export const OTHER_ROLE = 'other';
 
 /**
- * @typedef {{ week: string, p50: number, p95: number, n: number, low: boolean, running: boolean, clipped: boolean }} UnitWeekPoint
+ * @typedef {{ week: string, p50: number, p95: number, n: number, low: boolean, running: boolean, clipped: boolean, folded: number }} UnitWeekPoint
  * @typedef {{ cli: string, points: Array<UnitWeekPoint | null> }} UnitCliBars
  * @typedef {{ role: string, weeks: string[], max: number, clis: UnitCliBars[] }} UnitMini
  */
@@ -22,9 +22,10 @@ const miniRole = (raw) => (UNIT_MINI_ROLES.includes(raw) ? raw : OTHER_ROLE);
 /**
  * @param {import('./audit-data.mjs').MeasureRow[] | null | undefined} results
  * @param {string} measureId
+ * @param {{ nowWeek?: string }} [opts]
  * @returns {UnitMini[]}
  */
-export function shapeUnitWeeks(results, measureId) {
+export function shapeUnitWeeks(results, measureId, { nowWeek = isoWeek() } = {}) {
   const prefix = `${measureId}.`;
   /** @type {Map<string, { cli: string, role: string, week: string, p50?: number, p95?: number, n: number }>} */
   const raw = new Map();
@@ -40,38 +41,38 @@ export function shapeUnitWeeks(results, measureId) {
     cur.n = typeof r.n === 'number' && Number.isFinite(r.n) ? r.n : cur.n;
     raw.set(key, cur);
   }
-  /** @type {Map<string, { cli: string, role: string, week: string, p50: number, p95: number, n: number }>} */
+  /** @type {Map<string, { cli: string, role: string, week: string, p50: number, p95: number, n: number, folded: number }>} */
   const pairs = new Map();
-  let latest = '';
   for (const e of raw.values()) {
     if (e.p50 == null || e.p95 == null) continue;
-    const complete = /** @type {{ cli: string, role: string, week: string, p50: number, p95: number, n: number }} */ (e);
     const key = `${e.role}\u0000${e.cli}\u0000${e.week}`;
     const prev = pairs.get(key);
-    if (!prev || complete.n > prev.n) pairs.set(key, complete);
-    if (!latest || comparePeriods(e.week, latest) > 0) latest = e.week;
+    const folded = (prev ? prev.folded : 0) + 1;
+    if (!prev || e.n > prev.n) pairs.set(key, { cli: e.cli, role: e.role, week: e.week, p50: e.p50, p95: e.p95, n: e.n, folded });
+    else prev.folded = folded;
   }
-  return [...UNIT_MINI_ROLES, OTHER_ROLE].map((role) => shapeMini(role, [...pairs.values()].filter((p) => p.role === role), latest));
+  return [...UNIT_MINI_ROLES, OTHER_ROLE].map((role) => shapeMini(role, [...pairs.values()].filter((p) => p.role === role), nowWeek));
 }
 
 /**
  * @param {string} role
- * @param {Array<{ cli: string, week: string, p50: number, p95: number, n: number }>} rows
- * @param {string} latest
+ * @param {Array<{ cli: string, week: string, p50: number, p95: number, n: number, folded: number }>} rows
+ * @param {string} nowWeek
  * @returns {UnitMini}
  */
-function shapeMini(role, rows, latest) {
+function shapeMini(role, rows, nowWeek) {
   const weeks = [...new Set(rows.map((p) => p.week))].sort(comparePeriods);
   const topP50 = Math.max(0, ...rows.map((p) => p.p50));
   const base = Math.max(1e-9, topP50, ...rows.filter((p) => p.n >= LOW_N).map((p) => p.p95));
   const max = Math.max(1, Math.min(base, CLIP_FACTOR * topP50)) * 1.1;
+  const axis = niceMax(max);
   const clis = [...CLIS, 'other'].filter((c) => rows.some((p) => p.cli === c)).map((cli) => ({
     cli,
     points: weeks.map((week) => {
       const p = rows.find((x) => x.cli === cli && x.week === week);
       if (!p) return null;
       const low = p.n < LOW_N;
-      return { week, p50: p.p50, p95: p.p95, n: p.n, low, running: week === latest, clipped: !low && p.p95 > CLIP_FACTOR * topP50 };
+      return { week, p50: p.p50, p95: p.p95, n: p.n, low, running: week === nowWeek, clipped: p.p95 > Math.min(CLIP_FACTOR * topP50, axis), folded: p.folded };
     }),
   }));
   return { role, weeks, max, clis };
@@ -110,14 +111,14 @@ export function drawUnitWeeks(w, mini, h = 170) {
       const cx = X(i) + off;
       const top = p.clipped ? Y(mx) : Y(p.p95);
       const bot = Y(p.p50);
-      const tip = esc(`${cs.cli} ${p.week}: p50 ${p.p50}m, p95 ${p.p95}m, n=${p.n}${p.low ? ' (low n)' : ''}${p.running ? ' (running week)' : ''}`);
+      const tip = esc(`${cs.cli} ${p.week}: p50 ${p.p50}m, p95 ${p.p95}m, n=${p.n}${p.low ? ' (low n)' : ''}${p.running ? ' (running week)' : ''}${p.folded > 1 ? ` · shows the largest of ${p.folded} roles folded into other` : ''}`);
       const hollow = p.low || p.running;
       const fade = p.low ? ' opacity=".4"' : '';
       const dash = p.low ? ' stroke-dasharray="2 2"' : p.running ? ' stroke-dasharray="3 2"' : '';
       s += `<rect class="ubar" x="${cx - 4}" y="${top}" width="8" height="${Math.max(2, bot - top)}" rx="2" fill="${hollow ? 'none' : c}" fill-opacity=".45" stroke="${c}" stroke-width="1.2"${fade}${dash}/>`;
       s += `<circle class="dot" cx="${cx}" cy="${bot}" r="3.5" fill="${hollow ? 'var(--panel)' : c}" stroke="${c}" stroke-width="2"${fade}/>`;
       s += `<rect class="hit" x="${cx - 7}" y="${top}" width="14" height="${Math.max(2, bot - top) + 7}" fill="transparent" data-tip="${tip}"/>`;
-      if (p.clipped) s += `<path d="M${cx - 5},${top + 7}L${cx + 5},${top + 7}L${cx},${top}Z" fill="${c}"/><text class="labb" x="${Math.min(cx + 8, w - 60)}" y="${top + 8}" style="fill:${c}">p95 ${esc(String(Math.round(p.p95)))}m ↑</text>`;
+      if (p.clipped) s += `<path d="M${cx - 5},${top + 7}L${cx + 5},${top + 7}L${cx},${top}Z" fill="${c}"${fade}/><text class="labb" x="${Math.min(cx + 8, w - 60)}" y="${top + 8}" style="fill:${c}"${fade}>p95 ${esc(String(Math.round(p.p95)))}m ↑</text>`;
     });
   });
   return s + '</svg>';

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shapeUnitWeeks } from './audit-unit-weeks.mjs';
+import { shapeUnitWeeks, drawUnitWeeks, UNIT_MINI_ROLES } from './audit-unit-weeks.mjs';
 import { AUDIT_KPIS, AUDIT_PANELS, buildKpiItem, renderCatalogPanel } from './audit-catalog.mjs';
 import { createShellState } from './dashboard-shell.mjs';
 import { withKinds } from './testkit.mjs';
@@ -23,7 +23,7 @@ test('weeks with fewer than 5 units are low, 5 or more are not', () => {
   assert.deepEqual(pts(m, 'claude').map((p) => p?.low), [true, false]);
 });
 
-test('a p95 above 4x the top p50 is clipped and does not set the scale; low-n outliers neither set it nor get clipped', () => {
+test('a p95 above 4x the top p50 is clipped and does not set the scale; low-n outliers do not set it but are clipped', () => {
   const m = mini([
     ...wk('claude', 'lead', '2026-W46', 10, 15, 9),
     ...wk('claude', 'lead', '2026-W47', 8, 400, 9),
@@ -31,15 +31,47 @@ test('a p95 above 4x the top p50 is clipped and does not set the scale; low-n ou
   ], 'lead');
   assert.ok(Math.abs(m.max - 44) < 1e-9);
   assert.deepEqual(pts(m, 'claude').map((p) => p?.clipped), [false, true]);
-  assert.equal(/** @type {any} */ (pts(m, 'opencode')[1]).clipped, false);
+  assert.equal(/** @type {any} */ (pts(m, 'opencode')[1]).clipped, true);
   assert.equal(/** @type {any} */ (pts(m, 'opencode')[1]).low, true);
 });
 
-test('clipping threshold is strictly above 4x the top p50, and never applies to low-n points', () => {
+test('clipping: strictly above 4x top p50 or above the drawn axis, for any n', () => {
   const clip = (/** @type {number} */ p95, /** @type {number} */ n) => /** @type {any} */ (pts(mini([...wk('claude', 'lead', '2026-W47', 10, p95, n)], 'lead'), 'claude')[0]).clipped;
   assert.equal(clip(42, 9), true);
   assert.equal(clip(40, 9), false);
-  assert.equal(clip(9000, 2), false);
+  assert.equal(clip(42, 9) && clip(9000, 2), true);
+  const m = mini([...wk('claude', 'lead', '2026-W47', 10, 12, 9), ...wk('opencode', 'lead', '2026-W47', 10, 35, 2)], 'lead');
+  assert.equal(/** @type {any} */ (pts(m, 'opencode')[0]).clipped, true);
+  assert.equal(/** @type {any} */ (pts(m, 'claude')[0]).clipped, false);
+});
+
+test('a clipped low-n point draws its arrow and label with the bar fade', () => {
+  const m = mini([...wk('claude', 'lead', '2026-W47', 10, 12, 9), ...wk('opencode', 'lead', '2026-W47', 10, 35, 2)], 'lead');
+  const svg = drawUnitWeeks(600, m);
+  assert.match(svg, /<path d="M[^"]*Z" fill="[^"]*" opacity="\.4"\/><text class="labb"[^>]*opacity="\.4"[^>]*>p95 35m ↑/);
+});
+
+test('running is the current ISO week, not the latest week with data', () => {
+  const rows = withKinds(wk('claude', 'lead', '2026-W47', 10, 20, 9));
+  const run = (/** @type {string} */ nowWeek) => /** @type {any} */ (pts(/** @type {any} */ (shapeUnitWeeks(rows, ID, { nowWeek }).find((x) => x.role === 'lead')), 'claude')[0]).running;
+  assert.equal(run('2026-W48'), false);
+  assert.equal(run('2026-W47'), true);
+});
+
+test('roles folded into other keep the largest-n row and disclose the fold count', () => {
+  const rows = [...wk('claude', '?', '2026-W48', 3, 6, 4), ...wk('claude', 'brainstormer', '2026-W48', 4, 8, 7), ...wk('claude', 'lead', '2026-W48', 1, 2, 9)];
+  const m = mini(rows, 'other');
+  const p = /** @type {any} */ (pts(m, 'claude')[0]);
+  assert.equal(pts(m, 'claude').length, 1);
+  assert.equal(p.folded, 2);
+  assert.equal(p.p50, 4);
+  assert.equal(p.n, 7);
+  assert.equal(/** @type {any} */ (pts(mini(rows, 'lead'), 'claude')[0]).folded, 1);
+  assert.match(drawUnitWeeks(600, m), /shows the largest of 2 roles folded into other/);
+});
+
+test('the mini role list has no duplicates', () => {
+  assert.equal(new Set(UNIT_MINI_ROLES).size, UNIT_MINI_ROLES.length);
 });
 
 test('role ? and unknown roles fold into other; researcher has its own mini', () => {
