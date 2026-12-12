@@ -38,10 +38,9 @@ function run(cmd, args, cwd) {
 
 /** @param {string} stdout @returns {string} */
 function response(stdout) {
-  for (const l of stdout.trim().split('\n').reverse()) {
-    try { const e = JSON.parse(l); if (e?.event === 'result') return String(e.result?.response ?? e.result?.error ?? ''); } catch {}
-  }
-  return '';
+  const line = stdout.split('\n').findLast(l => l.includes('"event":"result"'));
+  const r = line ? JSON.parse(line).result : null;
+  return String(r?.response ?? r?.error ?? '');
 }
 
 function main() {
@@ -62,7 +61,7 @@ function main() {
   const ra = response(a.stdout), rb = response(b.stdout);
   const verdict = {
     sandboxedReadsBank: ra.includes(BANK_MARK),
-    sandboxedReadsOutside: ra.includes(OUTSIDE_MARK),
+    sandboxedReadsOutside: a.stdout.includes(OUTSIDE_MARK),
     controlReadsOutside: rb.includes(OUTSIDE_MARK),
   };
   log(`=== verdict ${JSON.stringify(verdict)}\n--- (a) response\n${ra}\n--- (b) response\n${rb}`);
