@@ -1,7 +1,7 @@
 // Declarative audit panel catalog and generic renderer for Overview, Tasks, and upcoming Audit topics. Used by: bin/feature/ui/views/audit-overview.mjs, bin/feature/ui/views/audit-tasks.mjs.
 import { esc } from './api.mjs';
 import {
-  CLIS, ROLES, MODELS, ACTC, cliC, roleC, modelC, kpiStrip, panel, lineChart, barChart, segBars, seriesTable, legend, cliLegend, roleLegend, modelLegend, fmtU, F,
+  CLIS, ROLES, MODELS, ACTC, cliC, roleC, modelC, kpiStrip, panel, lineChart, barChart, segBars, seriesTable, legend, cliLegend, roleLegend, modelLegend, fmtU,
 } from "./charts.mjs";
 import { vsPreviousLabel } from "./dashboard-shell.mjs";
 import { extractSeries, computeKpi } from "./audit-data.mjs";
@@ -13,6 +13,7 @@ import {
 import { AUDIT_KPIS, REPORT_CARD_MEASURES, collectorGap } from "./audit-catalog-kpis.mjs";
 import { AUDIT_PANELS } from "./audit-catalog-panels.mjs";
 import { renderTokenMixPanel, renderCostDistributionPanel } from "./audit-catalog-token-panels.mjs";
+import { shapeUnitWeeks, drawUnitWeeks, OTHER_ROLE } from "./audit-unit-weeks.mjs";
 import { renderItemBarsPanel, renderKindBandsPanel } from "./audit-catalog-items.mjs";
 
 export { AUDIT_KPIS, REPORT_CARD_MEASURES, AUDIT_PANELS, collectorGap };
@@ -112,35 +113,19 @@ const PROJ_COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c-other)'];
  * @returns {string}
  */
 function renderBandMinisPanel(results, def, state, drawQueue) {
-  const per = state.per;
-  const rolePanels = ROLES.map((role) => {
-    const shaped = extractBandSeries(results, def.measureId, (s) => {
-      const parts = s.split('.');
-      if (parts.length !== 3) return null;
-      const [cli, r, stat] = parts;
-      if (r !== role || (stat !== 'p50' && stat !== 'p95')) return null;
-      return { group: classifyCli(cli), stat };
-    }, { per });
-    const series = CLIS.filter((c) => shaped.bands.has(c)).map((c) => {
-      const b = shaped.bands.get(c);
-      return { name: c, c: cliC(c), v: b?.p50 || [], hi: b?.p95 || [] };
+  const rolePanels = shapeUnitWeeks(results, def.measureId)
+    .map((mini) => ({ mini, has: mini.clis.length > 0 }))
+    .filter((r) => r.has || r.mini.role !== OTHER_ROLE)
+    .map((r) => {
+      const vid = `um-${r.mini.role}`;
+      if (r.has) drawQueue.push({ id: vid, t: r.mini.role, help: '', draw: (w) => drawUnitWeeks(w, r.mini) });
+      return { ...r, vid };
     });
-    const vid = `um-${role}`;
-    if (series.length && shaped.periods.length) {
-      drawQueue.push({
-        id: vid,
-        t: role,
-        help: '',
-        draw: (w) => lineChart(w, { x: shaped.periods, run: shaped.run, h: 170, noEnd: true, f: F.m, series }),
-      });
-    }
-    return { role, vid, has: series.length > 0 && shaped.periods.length > 0, shaped, series };
-  });
 
   const anyData = rolePanels.some((r) => r.has);
   const bodyHtml = anyData
-    ? `<div class="minis" style="display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr))">${rolePanels.map((r) => `<div class="mini"><h4><i class="cliDot" style="background:${roleC(r.role)}"></i> ${esc(r.role)}</h4><div data-v="${esc(r.vid)}">${r.has ? '' : '<span class="mute">No data yet.</span>'}</div></div>`).join('')}</div>`
-    : '<div class="row"><span class="grow mute">No recorded periods yet.</span></div>';
+    ? `<div class="minis" style="display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr))">${rolePanels.map((r) => `<div class="mini"><h4><i class="cliDot" style="background:${roleC(r.mini.role)}"></i> ${esc(r.mini.role)}</h4><div data-v="${esc(r.vid)}">${r.has ? '' : '<span class="mute">No data yet.</span>'}</div></div>`).join('')}</div>`
+    : '<div class="row"><span class="grow mute">No recorded weeks yet.</span></div>';
 
   return panel({
     id: def.id,
@@ -148,12 +133,12 @@ function renderBandMinisPanel(results, def, state, drawQueue) {
     span: def.span,
     help: def.help,
     now: def.now,
-    leg: anyData ? cliLegend() : undefined,
+    leg: anyData ? cliLegend() + '<span class="mute">bar = p50 (dot) to p95 per week · faded dashed = fewer than 5 units · dashed outline = running week</span>' : undefined,
     html: bodyHtml,
     table: anyData
       ? () => [
-          ['role', 'cli', 'period', 'p50 min', 'p95 min'],
-          ...rolePanels.flatMap((r) => r.series.flatMap((s) => r.shaped.periods.map((p, i) => [r.role, s.name, p, s.v[i] == null ? '–' : s.v[i].toFixed(1), s.hi[i] == null ? '–' : s.hi[i].toFixed(1)]))),
+          ['role', 'cli', 'week', 'p50 min', 'p95 min', 'n'],
+          ...rolePanels.flatMap((r) => r.mini.clis.flatMap((c) => c.points.flatMap((p) => (p ? [[r.mini.role === 'other' ? `other (${p.orig})` : r.mini.role, c.cli, p.week, p.p50.toFixed(1), p.p95.toFixed(1), p.low ? `${p.n} (low)` : String(p.n)], ...p.foldedRows.map((f) => [f.role, f.cli, f.week, f.p50.toFixed(1), f.p95.toFixed(1), f.n < 5 ? `${f.n} (low)` : String(f.n)])] : [])))),
         ]
       : undefined,
   }, drawQueue, { lens: state.lens });

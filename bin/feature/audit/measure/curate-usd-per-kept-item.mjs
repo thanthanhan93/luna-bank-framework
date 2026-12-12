@@ -27,6 +27,7 @@ const U = 'usd/item';
 export default {
   id: 'curate-usd-per-kept-item',
   combine: 'recompute',
+  coarser: true,
   row: 'curate / Cost per kept item',
   inputs: { kinds: { 'curate-run': ['run', 'costUsd', 'appliedByKind'] } },
   window: 'day',
