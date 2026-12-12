@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../../../testkit.mjs';
 import { readHistory } from '../../../entity/audit-history.mjs';
@@ -99,16 +99,39 @@ test('test-run-week: one row per day of an ended week, skips the current week, a
     failed: [{ file: 'e.test.mjs', name: 'testE' }],
   }, { bank, now: new Date('2026-11-17T10:00:00.000Z'), pid: 7 });
 
-  const rows = collector.collect({ bank, now }).sort((a, b) => (a.day < b.day ? -1 : 1));
+  const repoRoot = tmp('col-trw-repo-');
+  writeFileSync(join(repoRoot, 'a.test.mjs'), "spawn(process.execPath, ['x']);\n");
+  writeFileSync(join(repoRoot, 'c.test.mjs'), "import { mkbank } from './testkit.mjs';\nconst b = mkbank();\n");
+  writeFileSync(join(repoRoot, 'd.test.mjs'), "assert.equal(1, 1);\n");
+
+  const rows = collector.collect({ bank, now, repoRoot }).sort((a, b) => (a.day < b.day ? -1 : 1));
   assert.deepEqual(rows.map(r => [r.kind, r.week, r.day, r.project, r.runs, r.failedRuns]), [
     ['test-run-week', '2026-W46', '2026-11-10', 'p1', 2, 1],
     ['test-run-week', '2026-W46', '2026-11-11', 'p1', 2, 1],
     ['test-run-week', '2026-W46', '2026-11-12', 'p1', 2, 1],
   ], 'one row per day of the ended week; 2026-11-17 is in the current week and is left out');
   assert.deepEqual(rows.map(r => r.tests), [
-    [{ file: 'a.test.mjs', name: 'testA', fails: 1, passes: 1, flakyHeads: 1 }],
-    [{ file: 'c.test.mjs', name: 'testC', fails: 1, passes: 1, flakyHeads: 0 }],
-    [{ file: 'd.test.mjs', name: 'testD', fails: 1, passes: 1, flakyHeads: 0 }],
+    [{ file: 'a.test.mjs', name: 'testA', kind: 'process', fails: 1, passes: 1, flakyHeads: 1 }],
+    [{ file: 'c.test.mjs', name: 'testC', kind: 'folder', fails: 1, passes: 1, flakyHeads: 0 }],
+    [{ file: 'd.test.mjs', name: 'testD', kind: 'unit', fails: 1, passes: 1, flakyHeads: 0 }],
+  ]);
+});
+
+test('test-run-week: a failing test whose file no longer exists has kind removed, the others take the kind of their file', () => {
+  const bank = tmp('col-trw-kind-');
+  const repoRoot = tmp('col-trw-kind-repo-');
+  mkdirSync(join(repoRoot, 'bin'));
+  writeFileSync(join(repoRoot, 'bin', 'live.test.mjs'), 'assert.ok(true);\n');
+  writeTestResult({
+    ts: '2026-11-10T10:00:00.000Z', project: 'p1', branch: 'main', head: 'h', dirty: false, mode: 'full', exit: 1,
+    files: { 'bin/live.test.mjs': { pass: 0, fail: 2 }, 'bin/gone.test.mjs': { pass: 0, fail: 1 } },
+    failed: [{ file: 'bin/live.test.mjs', name: 'one' }, { file: 'bin/live.test.mjs', name: 'two' }, { file: 'bin/gone.test.mjs', name: 'x' }],
+  }, { bank, now: new Date('2026-11-10T10:00:00.000Z'), pid: 1 });
+  const [row] = collector.collect({ bank, now: Date.parse('2026-11-18T12:00:00.000Z'), repoRoot });
+  assert.deepEqual(row.tests.map(/** @param {{ file: string, name: string, kind: string }} t */ t => [t.file, t.name, t.kind]), [
+    ['bin/gone.test.mjs', 'x', 'removed'],
+    ['bin/live.test.mjs', 'one', 'unit'],
+    ['bin/live.test.mjs', 'two', 'unit'],
   ]);
 });
 
@@ -244,6 +267,10 @@ test('test-run-week e2e: ended-week test results flow from snapshot to failing-t
       rep.results?.map((r) => ({ id: r.id, period: r.period, value: r.value, n: r.n, unit: r.unit })),
       [
         { id: 'failing-tests-per-week', period: '2026-12-03', value: 1, n: 1, unit: 'tests' },
+        { id: 'failing-tests-per-week.kind.process', period: '2026-12-03', value: 0, n: 1, unit: 'tests' },
+        { id: 'failing-tests-per-week.kind.folder', period: '2026-12-03', value: 0, n: 1, unit: 'tests' },
+        { id: 'failing-tests-per-week.kind.unit', period: '2026-12-03', value: 0, n: 1, unit: 'tests' },
+        { id: 'failing-tests-per-week.kind.removed', period: '2026-12-03', value: 1, n: 1, unit: 'tests' },
         { id: 'failing-tests-per-week.top.bin/foo.test.mjs::failing test 1', period: '2026-12-03', value: 1, n: 1, unit: 'fails' },
       ],
     );
@@ -268,4 +295,16 @@ test('test-run-week e2e: ended-week test results flow from snapshot to failing-t
       else process.env[k] = v;
     }
   }
+});
+
+test('test-run-week: a test file that cannot be read for a reason other than absence surfaces the error instead of kind removed', () => {
+  const bank = tmp('col-trw-kind-err-');
+  const repoRoot = tmp('col-trw-kind-err-repo-');
+  mkdirSync(join(repoRoot, 'bin', 'dir.test.mjs'), { recursive: true });
+  writeTestResult({
+    ts: '2026-11-10T10:00:00.000Z', project: 'p1', branch: 'main', head: 'h', dirty: false, mode: 'full', exit: 1,
+    files: { 'bin/dir.test.mjs': { pass: 0, fail: 1 } },
+    failed: [{ file: 'bin/dir.test.mjs', name: 'x' }],
+  }, { bank, now: new Date('2026-11-10T10:00:00.000Z'), pid: 1 });
+  assert.throws(() => collector.collect({ bank, now: Date.parse('2026-11-18T12:00:00.000Z'), repoRoot }), { code: 'EISDIR' });
 });

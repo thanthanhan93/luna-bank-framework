@@ -339,8 +339,12 @@ test('workerStates: terminal worker-show results are cached, live ones are re-re
       if (args[1] === 'worker-show') {
         const id = args[3];
         counts[id]++;
-        return { dispatch: { depth: 1, creatorDispatchId: null } };
+        return {
+          dispatch: { depth: 1, creatorDispatchId: null, runId: 'r', taskId: 't' },
+          worker: { startOptions: { launch: { effective: { agent: 'claude', model: 'opus' } } } },
+        };
       }
+      if (args[1] === 'task-list') return { tasks: [{ id: 't', spec: 'act as prompts/agents/implementer.md' }] };
       return null;
     };
 
@@ -821,6 +825,91 @@ test('workerStates: a failed launch recorded in the ledger shows its cli, role a
     assert.equal(lead.cli, 'agy');
     assert.equal(lead.role, 'implementer');
     assert.equal(lead.model, 'gemini-4-neon-high');
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('workerStates: cli and role come from Orca for a worker with no dispatch ledger row', async () => {
+  const bank = makeBank();
+  try {
+    const items = [{ id: 'item-wrap', owner: 'LBF-77', checkout: '/repo/.worktrees/LBF-77', status: 'running' }];
+    const spec = 'Read /r/worker.md\nRead /r/.worktrees/LBF-77/prompts/agents/reviewer.md and act as that role.';
+    /** @param {string[]} args */
+    const orca = args => {
+      if (args[1] === 'worker-list') {
+        return { workers: [{ dispatchId: 'd-wrap', state: 'stopped', liveness: 'exited', workspace: 'ws::/repo/.worktrees/LBF-77' }] };
+      }
+      if (args[1] === 'worker-show') {
+        return {
+          dispatch: { depth: 1, creatorDispatchId: null, runId: 'run-1', taskId: 'task-1' },
+          worker: { startOptions: { launch: { effective: { agent: 'claude', model: 'opus' } } } },
+        };
+      }
+      if (args[1] === 'task-list') return { tasks: [{ id: 'task-1', spec }, { id: 'task-2', spec: 'no role here' }] };
+      return null;
+    };
+    const map = await workerStates('p', { bank, orca, items });
+    assert.ok(map);
+    const lead = map.get('item-wrap').leads[0];
+    assert.equal(lead.cli, 'claude');
+    assert.equal(lead.role, 'reviewer');
+    assert.equal(lead.model, 'opus');
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+/** @param {string} spec @param {{ calls: string[] }} rec @param {string} [taskId] */
+function wrapperOrca(spec, rec, taskId = 'task-x') {
+  /** @param {string[]} args */
+  return args => {
+    rec.calls.push(args[1]);
+    if (args[1] === 'worker-list') {
+      return { workers: [{ dispatchId: 'd-w', state: 'stopped', liveness: 'exited', workspace: 'ws::/repo/.worktrees/LBF-78' }] };
+    }
+    if (args[1] === 'worker-show') {
+      return {
+        dispatch: { depth: 1, creatorDispatchId: null, runId: 'run-x', taskId },
+        worker: { startOptions: { launch: { effective: { agent: 'claude', model: 'opus' } } } },
+      };
+    }
+    if (args[1] === 'task-list') return { tasks: [{ id: taskId, spec }] };
+    return null;
+  };
+}
+
+const ITEMS_78 = [{ id: 'item-78', owner: 'LBF-78', checkout: '/repo/.worktrees/LBF-78', status: 'running' }];
+
+test('workerStates: a ledger dispatch row with ? role or cli falls back to Orca; a known ledger value wins', async () => {
+  for (const [row, want] of [
+    [{ role: '?', cli: '?', meta: { dispatch_id: 'd-w', target_cli: '?' } }, { cli: 'claude', role: 'researcher' }],
+    [{ role: 'implementer', cli: 'agy', meta: { dispatch_id: 'd-w', target_cli: 'agy' } }, { cli: 'agy', role: 'implementer' }],
+  ]) {
+    const bank = makeBank();
+    try {
+      writeFileSync(join(bank, 'work', 'p', 'ledger', '2026-12.jsonl'), JSON.stringify({ t: '2026-12-05T05:00:00.000Z', action: 'dispatch', ...row }) + '\n');
+      const map = await workerStates('p', { bank, orca: wrapperOrca('Read /r/prompts/agents/researcher.md', { calls: [] }), items: ITEMS_78 });
+      assert.ok(map);
+      const lead = map.get('item-78').leads[0];
+      assert.deepEqual({ cli: lead.cli, role: lead.role }, want);
+    } finally {
+      rmSync(bank, { recursive: true, force: true });
+    }
+  }
+});
+
+test('workerStates: a terminal worker whose spec names no role stays ? and is cached after one lookup', async () => {
+  const bank = makeBank();
+  try {
+    const rec = { calls: /** @type {string[]} */ ([]) };
+    const orca = wrapperOrca('do the thing, no role named', rec, 'task-norole');
+    const first = await workerStates('p', { bank, orca, items: ITEMS_78 });
+    assert.ok(first);
+    assert.equal(first.get('item-78').leads[0].role, '?');
+    await workerStates('p', { bank, orca, items: ITEMS_78 });
+    assert.equal(rec.calls.filter(c => c === 'worker-show').length, 1);
+    assert.equal(rec.calls.filter(c => c === 'task-list').length, 1);
   } finally {
     rmSync(bank, { recursive: true, force: true });
   }

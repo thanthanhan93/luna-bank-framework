@@ -71,6 +71,7 @@ export const MEASURES = [
   { name: 'useful-vs-waste-per-week', load: () => import('./measure/useful-vs-waste-per-week.mjs') },
   { name: 'failing-tests-per-week', load: () => import('./measure/failing-tests-per-week.mjs') },
   { name: 'flaky-tests-per-week', load: () => import('./measure/flaky-tests-per-week.mjs') },
+  { name: 'real-process-share-of-failing-tests', load: () => import('./measure/real-process-share-of-failing-tests.mjs') },
   { name: 'orphan-processes-per-run', load: () => import('./measure/orphan-processes-per-run.mjs') },
   { name: 'token-mix-by-type-week', load: () => import('./measure/token-mix-by-type-week.mjs') },
   { name: 'session-cost-distribution-week', load: () => import('./measure/session-cost-distribution-week.mjs') },
