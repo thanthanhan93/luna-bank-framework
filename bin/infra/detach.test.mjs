@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { allowedEnv, spawnDetached, detachBg, RUN_ID_ENV } from './detach.mjs';
 
 const fakeChild = () => {
@@ -22,6 +23,13 @@ const recorder = child => {
 test('allowedEnv drops an unlisted var and keeps PATH, BANK_* and MEMORY_BANK', () => {
   const env = allowedEnv({ PATH: '/bin', BANK_X: '1', MEMORY_BANK: '/b', SECRET_TOKEN: 'x', LC_ALL: 'C' });
   assert.deepEqual(env, { PATH: '/bin', BANK_X: '1', MEMORY_BANK: '/b', LC_ALL: 'C', ...(process.env[RUN_ID_ENV] ? { [RUN_ID_ENV]: process.env[RUN_ID_ENV] } : {}) });
+});
+
+test('allowedEnv keeps every env override named in config/defaults.json', () => {
+  const names = [...readFileSync(new URL('../../config/defaults.json', import.meta.url), 'utf8').matchAll(/"env":\s*"([A-Z0-9_]+)"/g)].map(m => m[1]);
+  assert.ok(names.length > 0);
+  const dropped = names.filter(n => allowedEnv({ [n]: 'v' })[n] !== 'v');
+  assert.deepEqual(dropped, []);
 });
 
 test('allowedEnv extra adds unfiltered and undefined deletes', () => {

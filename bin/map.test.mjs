@@ -744,7 +744,7 @@ const checkDetach = files => {
   for (const [f, text] of files)
     if (f !== DETACH_OWNER)
       for (const [i, line] of text.split('\n').entries())
-        if (/\bdetached\s*:/.test(line)) bad.push(`${f}:${i + 1}: \`detached\` property outside ${DETACH_OWNER} - spawn through spawnDetached or detachBg`);
+        if (/\bdetached['"]?\s*:/.test(line)) bad.push(`${f}:${i + 1}: \`detached\` property outside ${DETACH_OWNER} - spawn through spawnDetached or detachBg`);
   return bad;
 };
 

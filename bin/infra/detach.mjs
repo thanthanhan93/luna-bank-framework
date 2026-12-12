@@ -12,7 +12,7 @@ export const ENV_ALLOW_NAMES = Object.freeze([
 
 export const ENV_ALLOW_PREFIXES = Object.freeze([
   'LC_', 'XDG_', 'GIT_', 'GH_', 'GITHUB_', 'NODE_', 'BANK_', 'ORCA_', 'CLAUDE', 'ANTHROPIC_',
-  'NINEROUTER_', 'OLLAMA_', 'AWS_', 'GOOGLE_', 'GEMINI_',
+  'NINEROUTER_', 'OLLAMA_', 'SA_', 'AWS_', 'GOOGLE_', 'GEMINI_',
 ]);
 
 /** @param {string} name */
