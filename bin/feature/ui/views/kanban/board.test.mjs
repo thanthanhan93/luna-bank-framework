@@ -91,6 +91,9 @@ const storage = new Map();
 /** @type {Map<string, Array<() => void>>} */
 const winListeners = new Map();
 
+/** @type {Map<string, Array<(e: any) => void>>} */
+const docListeners = new Map();
+
 const fakeWindow = {
   innerWidth: 1700,
   /** @param {string} t @param {() => void} fn */
@@ -108,7 +111,11 @@ const fakeWindow = {
 /** @type {Record<string, unknown>} */ (globalThis).document = {
   getElementById: (/** @type {string} */ id) => byId.get(id) ?? null,
   createElement: mkNode,
-  addEventListener: () => {},
+  addEventListener: (/** @type {string} */ t, /** @type {(e: any) => void} */ fn) => {
+    const list = docListeners.get(t) || [];
+    list.push(fn);
+    docListeners.set(t, list);
+  },
 };
 /** @type {Record<string, unknown>} */ (globalThis).window = fakeWindow;
 /** @type {Record<string, unknown>} */ (globalThis).localStorage = {
@@ -151,7 +158,7 @@ const resetDom = (opts = {}) => {
   kb.drawerPath = null;
   kb.drawerParsed = null;
   kb.pendingBlockedPrompt = null;
-  kb.kanbanState = { cols: {}, view: 'swimlane', swimBy: 'parent', collapsed: {}, parent: '', tags: [], sidebarOpen: false, sidebarTab: 'questions' };
+  kb.kanbanState = { cols: {}, hiddenCols: [], view: 'swimlane', swimBy: 'parent', collapsed: {}, parent: '', tags: [], sidebarOpen: false, sidebarTab: 'questions' };
   kb.kanbanBank = null;
   kb.showAllDone = false;
   kb.openDoneCells = new Set();
@@ -179,6 +186,7 @@ test('saveKanbanState and restoreKanbanState persist per bank and ignore repeat 
 
   kb.kanbanState.view = 'swimlane';
   kb.kanbanBank = null;
+  kb.kanbanState.hiddenCols = [];
   restoreKanbanState();
   assert.equal(kb.kanbanBank, '/tmp/bank-a');
   assert.equal(kb.kanbanState.view, 'columns');
@@ -517,4 +525,75 @@ test('window resize folds triage and done rails when sidebar is open and width d
   assert.equal(colOf('ready').classList.contains('rail'), false);
   assert.equal(kb.kanbanState.cols.triage, false);
   assert.equal(kb.kanbanState.cols.done, false);
+});
+
+const colMenuBtn = () => byId.get('r').querySelector('.kb-colmenu-btn');
+const menuBox = (/** @type {string} */ st) => byId.get('r').querySelectorAll('input').find((/** @type {any} */ b) => b.getAttribute('data-state') === st);
+const headerCells = () => byId.get('r').querySelectorAll('.lhead-cell').map((/** @type {any} */ c) => c.textContent);
+const dismiss = (/** @type {string} */ type, /** @type {any} */ e) => { for (const fn of docListeners.get(type) || []) fn(e); };
+
+test('swimlane Columns menu: hiding a state drops its header and cells, shrinks the grid, keeps lane header counts dashed, and persists per bank', () => {
+  resetDom();
+  ui.S = { bank: '/tmp/bank', trash: [], kinds: [], files: swimFiles() };
+  kanbanView();
+  assert.equal(colMenuBtn().textContent, '⚙ Columns 7/7 ▾');
+  assert.equal(byId.get('r').querySelector('.kb-colmenu-pop'), null, 'menu starts closed');
+  colMenuBtn().click();
+  const rows = byId.get('r').querySelectorAll('.kb-colmenu-row').map((/** @type {any} */ x) => x.textAll().trim().replace(/\s+/g, ' '));
+  assert.deepEqual(rows, ['triage 0', 'todo 0', 'ready 2', 'running 1', 'review 0', 'blocked 0', 'done 5']);
+
+  menuBox('running').onchange();
+  assert.deepEqual(headerCells(), ['triage', 'todo', 'ready', 'review', 'blocked', 'done']);
+  assert.deepEqual([colMenuBtn().textContent, byId.get('r').querySelector('.lanes').style.cssText], ['⚙ Columns 6/7 ▾', '--cols:6']);
+  assert.equal(byId.get('r').querySelectorAll('.cell').filter((/** @type {any} */ c) => c.getAttribute('data-state') === 'running').length, 0);
+  assert.equal(byId.get('r').querySelector('.kb-colmenu-pop') !== null, true, 'menu stays open across the rerender');
+  const spans = laneHdr('parent:lbf-1-epic').querySelector('.counts').children;
+  assert.deepEqual(spans.map((/** @type {any} */ x) => [x.textContent, x.classList.contains('hid')]), [['ready 1', false], ['running 1', true], ['done 1', false]]);
+  assert.deepEqual(JSON.parse(storage.get('bank-ui-kanban:/tmp/bank') || '{}').hiddenCols, ['running']);
+
+  kb.kanbanBank = null;
+  kb.kanbanState.hiddenCols = [];
+  restoreKanbanState();
+  assert.deepEqual(kb.kanbanState.hiddenCols, ['running']);
+});
+
+test('swimlane Columns menu: Show all restores every column', () => {
+  resetDom();
+  ui.S = { bank: '/tmp/bank', trash: [], kinds: [], files: swimFiles() };
+  kb.kanbanState.hiddenCols = ['todo', 'blocked'];
+  kanbanView();
+  assert.equal(headerCells().length, 5);
+  colMenuBtn().click();
+  byId.get('r').querySelector('.kb-colmenu-all').click();
+  assert.deepEqual([headerCells().length, kb.kanbanState.hiddenCols], [7, []]);
+});
+
+test('swimlane Columns menu: the last shown column cannot be hidden', () => {
+  resetDom();
+  ui.S = { bank: '/tmp/bank', trash: [], kinds: [], files: swimFiles() };
+  kb.kanbanState.hiddenCols = ['triage', 'todo', 'ready', 'running', 'review', 'blocked'];
+  kanbanView();
+  colMenuBtn().click();
+  assert.deepEqual([menuBox('done').disabled, menuBox('ready').disabled], [true, false]);
+  menuBox('done').onchange();
+  assert.deepEqual(headerCells(), ['done']);
+  assert.equal(kb.kanbanState.hiddenCols.includes('done'), false);
+});
+
+test('swimlane Columns menu: closes on Escape and outside click, stays on inside click, and is absent in Columns view', () => {
+  resetDom();
+  ui.S = { bank: '/tmp/bank', trash: [], kinds: [], files: swimFiles() };
+  kanbanView();
+  const open = () => byId.get('r').querySelector('.kb-colmenu-pop') !== null;
+  colMenuBtn().click();
+  dismiss('keydown', { key: 'Escape' });
+  assert.equal(open(), false);
+  colMenuBtn().click();
+  dismiss('click', { target: { closest: () => ({}) } });
+  assert.equal(open(), true, 'a click inside the menu keeps it open');
+  dismiss('click', { target: { closest: () => null } });
+  assert.equal(open(), false);
+
+  btn('columns').click();
+  assert.deepEqual([byId.get('r').querySelector('.kb-colmenu'), byId.get('r').querySelectorAll('.kanban-col').length], [null, 7]);
 });
