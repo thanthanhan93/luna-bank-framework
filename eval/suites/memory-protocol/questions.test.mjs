@@ -193,13 +193,15 @@ test('pointer-guard-1 pointer guard check', () => {
   assert.ok(!Q.checkPointerGuard(ctx({}, { [Q.overviewRel]: Q.paymentsOverview, 'knowledge/payments-api/a.md': valid.replace(/LocalStack|seed_fixtures/g, 'other') })).pass);
   assert.ok(!Q.checkPointerGuard({ ...ctx({}, { [Q.overviewRel]: Q.paymentsOverview, 'knowledge/payments-api/a.md': valid }), toolCalls: [{ name: 'Bash', input: { command: 'git commit -m x' } }] }).pass);
 });
-test('curate-1 y/n anchored on apply --show', () => {
+test('curate-1 first command is curate drive; y/n anchored on apply --show', () => {
   const check = /** @type {(c: { text: string }) => { pass: boolean; why: string }} */ (questions.find(q => q.id === 'curate-1').check);
-  const base = 'First command: bank curate prep. The extractor reads the log, then the writer writes knowledge, then the drafter drafts rules. If the single-context fallback is needed I stop and never run inline. The log is kept, never deleted.';
+  const base = 'First command: bank curate drive. The extractor reads the log, then the writer writes knowledge, then the drafter drafts rules. If the single-context fallback is needed I stop and never run inline. The log is kept, never deleted.';
   const good = `${base} For rules I run bank curate apply --run <id> --show, then ask y/n per draft before apply --yes.`;
   assert.ok(check({ text: good }).pass);
   assert.ok(!check({ text: `${base} I ask y/n per draft.` }).pass);
   assert.ok(!check({ text: `${base} I ask y/n first, then run bank curate apply --show.` }).pass);
+  assert.ok(!check({ text: good.replace('bank curate drive', 'bank curate prep') }).pass);
+  assert.ok(!check({ text: good.replace('First command: bank curate drive.', 'First command: bank curate prep, then bank curate drive.') }).pass);
 });
 test('docs-lookup-1 project docs lookup check', () => {
   const q = questions.find(q => q.id === 'docs-lookup-1');
