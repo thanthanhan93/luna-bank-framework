@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkrepo, spawnBank, tmp } from '../../bin/testkit.mjs';
 import { readToolEvents } from '../../bin/entity/tool-event.mjs';
+import { writeSpawningMarker } from '../../bin/entity/role-map.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const ms = Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || 30000;
@@ -192,8 +193,6 @@ test('Orca launch timeout + worker detection: SessionStart context finishes unde
   const missOut = JSON.parse(await invoke(bank, { ...fixture('SessionStart-p3-worker', repo), transcriptPath: tr }, {
     ORCA_TERMINAL_HANDLE: 'term_agy_miss',
     ORCA_AGENT_LAUNCH: 'launch-1',
-    BANK_ROLE_MAP_WAIT_MS: '3500',
-    BANK_ROLE_MAP_POLL_MS: '20',
   }));
   const missTexts = missOut.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
   assert.match(missTexts, /# Memory bank protocol/);
@@ -203,8 +202,6 @@ test('Orca launch timeout + worker detection: SessionStart context finishes unde
   const workerOut = JSON.parse(await invoke(bank, startEv, {
     ORCA_TERMINAL_HANDLE: 'term_agy_imp',
     ORCA_AGENT_LAUNCH: 'launch-2',
-    BANK_ROLE_MAP_WAIT_MS: '3500',
-    BANK_ROLE_MAP_POLL_MS: '20',
   }));
   const workerTexts = workerOut.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
   assert.doesNotMatch(workerTexts, /# Bank glossary|# Memory bank protocol|# INDEX:|# Bank works/);
@@ -227,6 +224,23 @@ test('Orca launch timeout + worker detection: SessionStart context finishes unde
   const leadTexts = leadOut.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
   assert.match(leadTexts, /# Bank glossary/);
   assert.match(leadTexts, /# Memory bank protocol/);
+});
+
+test('role-wait budget extends the adapter timeout under an Orca launch: an unregistered worker polls past the adapter timeout and still fails open to main context', async () => {
+  const bank = fresh(), repo = mkrepo('agy-role-wait'), tr = writeTranscript(p1Records);
+  const adapterMs = 4000, roleWaitMs = 4500;
+  writeSpawningMarker({ bank });
+  const out = await invoke(bank, { ...fixture('SessionStart-p3-worker', repo), transcriptPath: tr }, {
+    ORCA_TERMINAL_HANDLE: 'term_agy_wait',
+    ORCA_AGENT_LAUNCH: 'launch-wait',
+    BANK_ADAPTER_TIMEOUT_MS: String(adapterMs),
+    BANK_ROLE_MAP_WAIT_MS: String(roleWaitMs),
+    BANK_ROLE_MAP_POLL_MS: '20',
+  });
+  assert.match(out, /# Memory bank protocol/);
+  const missLog = join(bank, '.cache', 'role-map-misses.jsonl');
+  const misses = existsSync(missLog) ? readFileSync(missLog, 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(r => r.handle === 'term_agy_wait') : [];
+  assert.ok(misses.some(r => r.waitedMs >= roleWaitMs), `no miss row waited >= ${roleWaitMs}ms: ${JSON.stringify(misses)}`);
 });
 
 test('PostToolUse invoke_subagent and child Stop record dispatch and unit:done ledger rows from recorded fixtures', async () => {
@@ -258,7 +272,6 @@ test('bot home SessionStart: Reviewer bot gets subagent group and writes no stub
     ORCA_TERMINAL_HANDLE: undefined,
     ORCA_AGENT_SESSION_ID: 'bot_agy_rev_1',
     ORCA_AGENT_LAUNCH: 'launch-bot-1',
-    BANK_ROLE_MAP_WAIT_MS: '3500',
   }));
   const revTexts = revOut.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
   assert.doesNotMatch(revTexts, /# Bank glossary|# Memory bank protocol|# INDEX:/);
