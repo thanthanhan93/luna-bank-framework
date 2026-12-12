@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, existsSync, symlinkSync, cpSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, existsSync, symlinkSync, cpSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -11,12 +11,19 @@ const SLICE_MAX = cfgDefault('context.slice_max_chars');
 const RULES_WARN = cfgDefault('context.rules_warn_chars'), SKILLS_WARN = cfgDefault('context.skills_warn_chars');
 const DESC_N = Math.floor(SKILLS_WARN / 250) + 1;
 const TOTAL_WARN = cfgDefault('context.total_warn_chars');
-import { tmp, mkput, run, spawnBank, mkrepo, note, g, mkEnv, runEnv, stub } from '../../testkit.mjs';
+import { tmp, mkput, run as runBank, spawnBank, mkrepo, note, g, mkEnv, runEnv, stub } from '../../testkit.mjs';
 import { today } from '../../infra/time.mjs';
 
 process.env.HOME = tmp(); delete process.env.CLAUDE_CONFIG_DIR;
 const SIGNAL_DAYS_FOR_FIXED_DATE_FIXTURES = '36500';
 process.env.BANK_SIGNAL_DAYS = SIGNAL_DAYS_FOR_FIXED_DATE_FIXTURES;
+
+const FRAMEWORK_ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+// Banks here are synthetic: deploy the repo guards first (a bank with a guards/ folder must hold them) unless a test needs the raw state.
+const run = (/** @type {string} */ bank, /** @type {string} */ cwd, /** @type {string[]} */ ...a) => {
+  if (existsSync(join(bank, 'guards'))) for (const s of readdirSync(join(FRAMEWORK_ROOT, 'guards'))) cpSync(join(FRAMEWORK_ROOT, 'guards', s), join(bank, 'guards', s), { recursive: true, force: false });
+  return runBank(bank, cwd, ...a);
+};
 
 const FM = '---\nsource: s\ncreated: 2026-01-01\n---\n';
 const put = mkput(0);
@@ -1176,4 +1183,17 @@ test('check: globalInstructionWarns unit — silent when the repo file is absent
   symlinkSync(target, join(home, '.claude/CLAUDE.md'));
   symlinkSync(target, join(home, '.gemini/GEMINI.md'));
   assert.deepEqual(globalInstructionWarns(home, repoRoot), []);
+});
+
+test('check: a repo guard whose bank copy is missing or differs fails by name, a matching copy passes', () => {
+  const bank = tmp(), repo = mkrepo('luna-bank-framework');
+  cpSync(join(FRAMEWORK_ROOT, 'guards'), join(bank, 'guards'), { recursive: true });
+  const ok = runBank(bank, repo, 'check');
+  assert.doesNotMatch(ok.stdout, /bank copy/);
+  writeFileSync(join(bank, 'guards/global/host-load-block/check.mjs'), '// changed\n');
+  rmSync(join(bank, 'guards/global/tool-cap-warn'), { recursive: true });
+  const r = runBank(bank, repo, 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /guards\/global\/host-load-block: bank copy differs/);
+  assert.match(r.stdout, /guards\/global\/tool-cap-warn: bank copy missing/);
 });

@@ -1,6 +1,6 @@
 # Guard authoring
 
-The format of one bank file type: a guard folder `guards/<scope>/<id>/` holding `GUARD.md` (always), optional `check.mjs`, optional `fixtures/`. Definition of a guard: `glossary.md` `Guard`. Management: edit by hand under `guards/`, then `bank check`; `bank guard list|show` only read.
+The format of one bank file type: a guard folder `guards/<scope>/<id>/` holding `GUARD.md` (always), optional `check.mjs`, optional `fixtures/`. Definition of a guard: `glossary.md` `Guard`. Management: edit the repo folder under `guards/`, run `bank setup` to deploy it, then `bank check`; `bank guard list|show` only read.
 
 ## GUARD.md
 
@@ -35,7 +35,7 @@ match-content: <regex>             # optional
 - `ctx.state.dir` is the guard's state dir (`<bank>/.cache/guard-state/<scope>/<id>`) or `''` when unavailable; the check keeps its own files there (counters, markers).
 - The check decides only; the engine performs the effect. `detail` is the guard's own words, appended to the message; it must not carry the fact's value, and `detail` itself is clipped to 200 chars.
 - Keep the check fast: it runs in a child process with a time limit, its stdout and stderr are discarded, and any failure or timeout fails open.
-- A guard folder is copied by hand into `guards/<scope>/`: keep `check.mjs` free of imports outside `node:` builtins; a test file beside it may load the framework through `BANK_FRAMEWORK`.
+- A guard folder is deployed from the framework repo `guards/<scope>/<id>/` by `bank setup` (owner: `docs/map.md` `guards/`); the bank copy is never edited by hand. Keep `check.mjs` free of imports outside `node:` builtins; a test file beside it may load the framework through `BANK_FRAMEWORK`.
 
 ## Stateful guard
 

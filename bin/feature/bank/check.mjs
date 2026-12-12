@@ -19,7 +19,7 @@ import { items, doneItems } from '../../entity/backlog.mjs';
 import { rulesOf } from '../../entity/rule.mjs';
 import { noteDir, noteRel, isInvalid, isInvalidFactLine, extractFactSource, isOverview } from '../../entity/note.mjs';
 import { lintSkills, skillsWarnings, readSkillOverrides, skillsDir, skillFile, fullDesc } from '../../entity/skill.mjs';
-import { readGuards, guardFoldersWithoutDecl } from '../../entity/guard.mjs';
+import { readGuards, guardFoldersWithoutDecl, guardDeployState, guardsDir } from '../../entity/guard.mjs';
 import { guardProblems, folderProblems } from '../../entity/guard-lint.mjs';
 import { eventsOf } from '../../entity/guard-view.mjs';
 import { runFixtures } from '../guard/guard-check.mjs';
@@ -214,6 +214,7 @@ export function checkData(allScopes = false, only = '') {
     bad.push(...r.bad); warn.push(...r.warn.map(w => `warn: ${w}`));
   }
   bad.push(...folderProblems(readGuards(BANK), guardFoldersWithoutDecl(BANK), selS));
+  if (existsSync(guardsDir(BANK))) bad.push(...guardDeployState(FRAMEWORK_DIR).filter(r => r.state !== 'same' && selS.includes(r.scope)).map(r => `guards/${r.scope}/${r.id}: bank copy ${r.state} (fix: bank setup)`));
   warn.push(...dispatcherAbsence(BANK, guardsInScope(selS), selP).map(w => `warn: ${w}`));
   const cd = cfg('paths.claude_config_dir') || join(homedir(), '.claude');
   warn.push(...permissionRuleWarns(hookFiles(cd, git('rev-parse', '--show-toplevel'))).map(w => `warn: ${w}`));

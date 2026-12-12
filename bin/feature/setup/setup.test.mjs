@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnProc } from '../../testkit/proc.mjs';
-import { mkdirSync, writeFileSync, readFileSync, readlinkSync, existsSync, realpathSync, lstatSync, symlinkSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, readlinkSync, existsSync, realpathSync, lstatSync, symlinkSync, rmSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmp, mk, run, cleanPath, claudeEnv, seedPinnedPstack, ROOT_DIR, SCRIPT } from './setup-helpers.mjs';
+import { putGuard } from '../../testkit.mjs';
 import { frameworkSkills } from '../../entity/skill.mjs';
 
 test('agy setup preserves other hooks and is repeatable', () => {
@@ -520,4 +521,29 @@ test('bank setup waits past BANK_LOCK_WAIT_MS using setup lock wait timeout and 
   } finally {
     await blocker.release();
   }
+});
+
+const dirFiles = (/** @type {string} */ d, rel = '') => readdirSync(join(d, rel), { withFileTypes: true }).flatMap(e => e.isDirectory() ? dirFiles(d, join(rel, e.name)) : [join(rel, e.name)]).sort();
+
+test('setup deploys every repo guard folder to the bank file for file, drops extra files, leaves bank-only guards, is idempotent', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const bank = join(home, 'bank');
+  mkdirSync(join(bank, 'rules/global'), { recursive: true });
+  mkdirSync(join(bank, 'guards/global/host-load-block'), { recursive: true });
+  writeFileSync(join(bank, 'guards/global/host-load-block/GUARD.md'), 'stale\n');
+  writeFileSync(join(bank, 'guards/global/host-load-block/extra.txt'), 'extra\n');
+  putGuard(bank, 'global', 'bank-only', { fm: { fact: 'f', parent: 'bug' } });
+  const mine = readFileSync(join(bank, 'guards/global/bank-only/GUARD.md'), 'utf8');
+  const env = claudeEnv(home);
+  const first = run(env, 'setup'); assert.equal(first.status, 0, first.stdout + first.stderr);
+  for (const [scope, id] of [['global', 'host-load-block'], ['global', 'tool-cap-warn'], ['luna-bank-framework', 'claimed-but-ready']]) {
+    const src = join(ROOT_DIR, 'guards', scope, id), dest = join(bank, 'guards', scope, id);
+    assert.deepEqual(dirFiles(dest), dirFiles(src), `${scope}/${id} file list`);
+    for (const f of dirFiles(src)) assert.ok(readFileSync(join(src, f)).equals(readFileSync(join(dest, f))), `${scope}/${id}/${f}`);
+  }
+  assert.equal(readFileSync(join(bank, 'guards/global/bank-only/GUARD.md'), 'utf8'), mine);
+  const probe = join(bank, 'guards/global/tool-cap-warn/GUARD.md'), before = statSync(probe).mtimeMs;
+  const second = run(env, 'setup'); assert.equal(second.status, 0, second.stdout + second.stderr);
+  assert.doesNotMatch(second.stdout, /^(created|updated) .*guards\//m);
+  assert.equal(statSync(probe).mtimeMs, before);
 });
