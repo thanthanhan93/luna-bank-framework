@@ -32,7 +32,6 @@ export default {
       kind: 'context-size',
       scope,
       rules,
-      works: 0,
       index,
       lines,
       skills,

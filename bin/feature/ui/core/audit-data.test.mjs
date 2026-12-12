@@ -463,7 +463,6 @@ test('audit-shaping helpers accept day-period rows and set storedWeekly=false', 
     { id: 'session-start-composition.repo.rules', period: '2026-12-08', value: 100 },
     { id: 'session-start-composition.repo.index', period: '2026-12-08', value: 50 },
     { id: 'session-start-composition.repo.skills', period: '2026-12-08', value: 25 },
-    { id: 'session-start-composition.repo.works', period: '2026-12-08', value: 0 },
   ], 'last'), { per: 'day', nowDay: '2026-12-09' });
   assert.equal(ssc.storedWeekly, false);
   assert.deepEqual(ssc.periods, ['2026-12-08']);
