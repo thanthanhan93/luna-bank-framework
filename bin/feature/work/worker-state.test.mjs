@@ -339,8 +339,12 @@ test('workerStates: terminal worker-show results are cached, live ones are re-re
       if (args[1] === 'worker-show') {
         const id = args[3];
         counts[id]++;
-        return { dispatch: { depth: 1, creatorDispatchId: null } };
+        return {
+          dispatch: { depth: 1, creatorDispatchId: null, runId: 'r', taskId: 't' },
+          worker: { startOptions: { launch: { effective: { agent: 'claude', model: 'opus' } } } },
+        };
       }
+      if (args[1] === 'task-list') return { tasks: [{ id: 't', spec: 'act as prompts/agents/implementer.md' }] };
       return null;
     };
 
@@ -821,6 +825,35 @@ test('workerStates: a failed launch recorded in the ledger shows its cli, role a
     assert.equal(lead.cli, 'agy');
     assert.equal(lead.role, 'implementer');
     assert.equal(lead.model, 'gemini-4-neon-high');
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('workerStates: cli and role come from Orca for a worker with no dispatch ledger row', async () => {
+  const bank = makeBank();
+  try {
+    const items = [{ id: 'item-wrap', owner: 'LBF-77', checkout: '/repo/.worktrees/LBF-77', status: 'running' }];
+    const spec = 'Read /r/worker.md\nRead /r/.worktrees/LBF-77/prompts/agents/reviewer.md and act as that role.';
+    /** @param {string[]} args */
+    const orca = args => {
+      if (args[1] === 'worker-list') {
+        return { workers: [{ dispatchId: 'd-wrap', state: 'stopped', liveness: 'exited', workspace: 'ws::/repo/.worktrees/LBF-77' }] };
+      }
+      if (args[1] === 'worker-show') {
+        return {
+          dispatch: { depth: 1, creatorDispatchId: null, runId: 'run-1', taskId: 'task-1' },
+          worker: { startOptions: { launch: { effective: { agent: 'claude', model: 'opus' } } } },
+        };
+      }
+      if (args[1] === 'task-list') return { tasks: [{ id: 'task-1', spec }, { id: 'task-2', spec: 'no role here' }] };
+      return null;
+    };
+    const map = await workerStates('p', { bank, orca, items });
+    const lead = map.get('item-wrap').leads[0];
+    assert.equal(lead.cli, 'claude');
+    assert.equal(lead.role, 'reviewer');
+    assert.equal(lead.model, 'opus');
   } finally {
     rmSync(bank, { recursive: true, force: true });
   }

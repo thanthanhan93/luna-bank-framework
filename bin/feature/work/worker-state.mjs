@@ -8,11 +8,15 @@ import { DATE_RE } from '../../infra/time.mjs';
 import { cacheRoot, initCacheDir } from '../../entity/cache.mjs';
 import { items as readBacklogItems, claimedBy, worktreeBranch } from '../../entity/backlog.mjs';
 import { readActions } from '../../entity/action-ledger.mjs';
+import { roleFromSpec } from './ledger-hook.mjs';
 
 const TERMINAL_STATES = new Set(['succeeded', 'failed', 'stopped']);
 const SHOW_CACHE_FILE = 'orca-worker-show.json';
 
-/** @typedef {{ depth: number, creatorDispatchId: string | null, retryOfDispatchId: string | null, followUpOf?: string | null, dispatchedAt: string | null, completedAt: string | null }} ShowInfo */
+/** @typedef {{ depth: number, creatorDispatchId: string | null, retryOfDispatchId: string | null, followUpOf?: string | null, dispatchedAt: string | null, completedAt: string | null, cli: string, model: string, role: string }} ShowInfo */
+/** Role by Orca task id: a task spec never changes, so a resolved role is kept for the process.
+ * @type {Map<string, string>} */
+const roleByTask = new Map();
 /** @type {Map<string, ShowInfo>} */
 const showMemCache = new Map();
 
@@ -175,13 +179,13 @@ function foldFollowUpChains(records, metaByDispatch, nowMs) {
       : latestCompletedMs !== null
         ? Math.max(0, latestCompletedMs - firstStartMs)
         : (!TERMINAL_STATES.has(latest.w.state) ? Math.max(0, nowMs - firstStartMs) : null);
-    const model = meta?.model || '';
+    const model = meta?.model || root.show.model;
     const creatorRaw = root.show.creatorDispatchId ?? null;
     const retryRaw = root.show.retryOfDispatchId ?? null;
     sessions.set(rootId, {
       dispatchId: rootId,
-      cli: meta?.cli || '?',
-      role: meta?.role || '?',
+      cli: meta?.cli || root.show.cli || '?',
+      role: meta?.role || root.show.role,
       state: latest.w.state,
       liveness: latest.w.liveness,
       worktree: root.w.worktree,
@@ -327,6 +331,21 @@ export async function workerStates(proj, { bank = BANK, orca = orcaJsonAsync, it
   /** @type {Record<string, ShowInfo> | null} */
   let diskCache = null;
   let diskDirty = false;
+  /** Role named by the worker's task spec in Orca, so a worker started outside `worker-start` (wrapper script) still has one.
+   * @param {unknown} runId @param {unknown} taskId @returns {Promise<string>} */
+  const taskRole = async (runId, taskId) => {
+    if (typeof runId !== 'string' || typeof taskId !== 'string' || !runId || !taskId) return '?';
+    const known = roleByTask.get(taskId);
+    if (known) return known;
+    const list = await orca(['orchestration', 'task-list', '--run', runId, '--full']);
+    for (const t of Array.isArray(list?.tasks) ? list.tasks : []) {
+      if (typeof t?.id !== 'string' || typeof t.spec !== 'string') continue;
+      const role = roleFromSpec(t.spec);
+      if (role !== '?') roleByTask.set(t.id, role);
+    }
+    return roleByTask.get(taskId) || '?';
+  };
+
   /** @param {any} w */
   const fetchShow = async w => {
     const terminal = TERMINAL_STATES.has(w.state);
@@ -335,7 +354,7 @@ export async function workerStates(proj, { bank = BANK, orca = orcaJsonAsync, it
       if (showMemCache.has(memKey)) return showMemCache.get(memKey);
       if (!diskCache) diskCache = readShowDiskCache(bank);
       const cached = diskCache[w.dispatchId];
-      if (cached && Object.hasOwn(cached, 'dispatchedAt') && Object.hasOwn(cached, 'followUpOf')) {
+      if (cached && Object.hasOwn(cached, 'dispatchedAt') && Object.hasOwn(cached, 'followUpOf') && Object.hasOwn(cached, 'role')) {
         showMemCache.set(memKey, cached);
         return cached;
       }
@@ -343,6 +362,7 @@ export async function workerStates(proj, { bank = BANK, orca = orcaJsonAsync, it
     const res = await orca(['orchestration', 'worker-show', '--dispatch', w.dispatchId, '--full']);
     const d = res?.dispatch;
     if (!d) return null;
+    const effective = res?.worker?.startOptions?.launch?.effective;
     /** @type {ShowInfo} */
     const info = {
       depth: d.depth,
@@ -351,8 +371,11 @@ export async function workerStates(proj, { bank = BANK, orca = orcaJsonAsync, it
       followUpOf: d.followUpOf ?? null,
       dispatchedAt: d.dispatchedAt ?? null,
       completedAt: d.completedAt ?? null,
+      cli: String(effective?.agent || ''),
+      model: String(effective?.model || ''),
+      role: await taskRole(d.runId, d.taskId),
     };
-    if (terminal) {
+    if (terminal && info.role !== '?' && info.cli) {
       showMemCache.set(memKey, info);
       if (!diskCache) diskCache = readShowDiskCache(bank);
       diskCache[w.dispatchId] = info;
