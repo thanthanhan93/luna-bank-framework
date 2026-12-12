@@ -241,6 +241,8 @@
 .mon-shell svg .base, .mon-drawer svg .base { stroke: var(--axis); stroke-width: 1; }
 .mon-shell svg .hit { fill: transparent; cursor: crosshair; }
 .mon-shell svg .dot { pointer-events: none; }
+.mon-shell svg .tgrid { stroke-dasharray: 2 3; }
+.mon-shell svg .dim { opacity: .25; }
 .mon-shell svg .hit:hover + .dot, .mon-shell svg .dot:hover { r: 5; }
 .mon-shell .ctxg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .mon-shell .ctxm { min-width: 0; }

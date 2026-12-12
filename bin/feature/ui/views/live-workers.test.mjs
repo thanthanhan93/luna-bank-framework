@@ -40,7 +40,7 @@ for (const id of ['q', 'k', 'pj', 's', 'hd', 'uc', 't', 'r']) byId.set(id, mkNod
 const { ui } = await import('../core/state.mjs');
 const { getScreen, createShellState } = await import('../core/dashboard-shell.mjs');
 const { setLiveQuotaData } = await import('./live-quota.mjs');
-const { setLiveWorkersData, resetLiveWorkersData, setLiveWorkersRefresh } = await import('./live-workers.mjs');
+const { setLiveWorkersData, resetLiveWorkersData, setLiveWorkersRefresh, contextAxisMax } = await import('./live-workers.mjs');
 
 /** @param {'today' | '7d' | '2w' | '1m'} [win] */
 const liveState = (win = 'today') => ({ ...createShellState(), lens: /** @type {const} */ ('live'), topic: 'workers', win });
@@ -119,8 +119,11 @@ test('live workers screen renders KPIs, Gantt with G7 column, CLI liveness, sile
   assert.match(svg, /<svg /);
   assert.doesNotMatch(svg, /needs G7/);
   assert.doesNotMatch(svg, /context fill/);
-  assert.match(svg, /lead 142k · 1 compaction/);
-  assert.doesNotMatch(svg, /99k/, 'ended sessions carry no context figure');
+  assert.match(svg, /<rect data-sid="d-live"[^>]*data-tip="d-live lead: 142k last-call context, 1 compaction \(live\)"/, 'running lead is a square');
+  assert.match(svg, /<circle data-sid="d-live"[^>]*r="7\.5"[^>]*stroke="var\(--serious\)"/, 'compaction ring around the dot');
+  assert.match(svg, /<circle data-sid="d-silent"[^>]*data-tip="d-silent implementer: 99k last-call context, 3 compactions \(ended\)"/, 'finished lane draws its context dot too');
+  assert.match(svg, />99k<\/text>/, 'finished lane labels its peak');
+  assert.match(svg, />implementer<\/text>/, 'finished lane labels the peak role');
   assert.doesNotMatch(svg, /stroke-dasharray/, 'ended sessions draw no dashed tail');
 
   const order = ['workers-silent', 'workers-idle', 'workers-liveness', 'p-live-quota'].map((id) => out.html.indexOf(`id="${id.startsWith('p-') ? id : `p-${id}`}"`));
@@ -132,7 +135,7 @@ test('live workers screen renders KPIs, Gantt with G7 column, CLI liveness, sile
   assert.match(out.html, /<span[^>]*>role<\/span><span[^>]*>CLI<\/span><span[^>]*>last sign<\/span><span[^>]*>when<\/span>/);
 });
 
-test('workers-gantt SVG has no overlapping text boxes across 480, 800, 1400 px and draws one lane per item', () => {
+test('workers-gantt SVG has no overlapping or clipped text boxes across 374, 480, 800, 1400 px and draws one lane per item', () => {
   resetLiveWorkersData();
   const now = Date.now();
   const dispatches = [];
@@ -188,7 +191,7 @@ test('workers-gantt SVG has no overlapping text boxes across 480, 800, 1400 px a
   const ganttSpec = queue.find((p) => p.id === 'workers-gantt');
   assert.ok(ganttSpec && typeof ganttSpec.draw === 'function');
 
-  for (const w of [480, 800, 1400]) {
+  for (const w of [374, 480, 800, 1400]) {
     const svg = ganttSpec.draw(w);
     const svgs = svg.match(/<svg[\s\S]*?<\/svg>/g) || [];
     assert.equal(svgs.length, 2, `width ${w}: running lanes and the folded finished lanes are two SVGs`);
@@ -213,6 +216,7 @@ test('workers-gantt SVG has no overlapping text boxes across 480, 800, 1400 px a
         const overlapY = a.y0 < b.y1 && a.y1 > b.y0;
         assert.ok(!(overlapX && overlapY), `width ${w}: text overlap between "${a.rawText}" (${a.x0.toFixed(1)}..${a.x1.toFixed(1)}, y=${a.y1}) and "${b.rawText}" (${b.x0.toFixed(1)}..${b.x1.toFixed(1)}, y=${b.y1})`);
       }
+      assert.ok(texts[i].x1 <= w + 1, `width ${w}: text "${texts[i].rawText}" ends at ${texts[i].x1.toFixed(1)}, past the SVG edge`);
       assert.doesNotMatch(texts[i].rawText, /ctx_|[0-9a-f]{8}/, `width ${w}: session id leaked into visible text "${texts[i].rawText}"`);
     }
 
@@ -228,7 +232,9 @@ test('workers-gantt SVG has no overlapping text boxes across 480, 800, 1400 px a
     const runBars = [...svg.matchAll(/<rect\b[^>]*data-tip="[^"]*on [^"]*"[^>]*\/>/g)];
     assert.equal(runBars.length, 12, `width ${w}: expected 12 run bars`);
     assert.match(runSvg, />idle 1h 35m<\/text>/, `width ${w}: idle tag present beside the live unit's context line`);
-    assert.match(runSvg, /implementer 61k/, `width ${w}: live unit context line present`);
+    assert.match(runSvg, /<circle data-sid="ctx_impl_live0001"[^>]*data-tip="ctx_impl_live0001 implementer: 61k last-call context, 12 compactions \(live\)"/, `width ${w}: live unit context dot present`);
+    assert.match(runSvg, />61k<\/text>/, `width ${w}: peak labelled`);
+    assert.equal([...runSvg.matchAll(/<circle data-sid="[^"]*" cx="[^"]*" cy="[^"]*" r="3\.5" fill="none"/g)].length, 10, `width ${w}: every session without context data is a hollow ring`);
   }
 });
 
@@ -267,10 +273,113 @@ test('workers-gantt fades ended sessions, hatches an idle lead with its tag, and
   assert.match(runSvg, />idle 22m<\/text>/);
   assert.match(runSvg, /fill="url\(#wk-hatch-run\)"/);
   assert.match(runSvg, /<pattern id="wk-hatch-run"/);
-  assert.match(runSvg, />implementer: no context data<\/text>/);
-  assert.match(runSvg, /data-tip="impl-live: no context read: Orca exposes no session id while the worker runs/);
-  assert.match(runSvg, />lead: no context data<\/text>/, 'an idle lead still shows its context line');
-  assert.match(runSvg, />reviewer 61k<\/text>/, 'zero compactions are not printed');
+  assert.match(runSvg, /<circle data-sid="impl-live"[^>]*fill="none"[^>]*data-tip="impl-live implementer: no context data \(Orca exposes no session id while the worker runs/);
+  assert.match(runSvg, /<circle data-sid="lead-7"[^>]*fill="none"[^>]*data-tip="lead-7 lead: no context data/, 'an idle lead without a session id is a hollow ring');
+  assert.match(runSvg, /<circle data-sid="rev-live"[^>]*data-tip="rev-live reviewer: 61k last-call context \(live\)"/, 'zero compactions are not printed');
+  assert.doesNotMatch(runSvg, /r="7\.5"/, 'no compaction ring without compactions');
+  assert.doesNotMatch(runSvg, /no context data<\/text>/, 'the text column is gone');
+});
+
+/** @param {number} tokens */
+const sessionAt = (tokens) => ({ lead: [{ fill: { tokens, compactions: 0 } }], units: [] });
+
+test('contextAxisMax is 300k, or the largest last-call context rounded up to 100k', () => {
+  assert.equal(contextAxisMax([]), 300_000);
+  assert.equal(contextAxisMax([[/** @type {any} */ (sessionAt(297_685))]]), 300_000);
+  assert.equal(contextAxisMax([[/** @type {any} */ (sessionAt(300_001))]]), 400_000);
+  assert.equal(contextAxisMax([[/** @type {any} */ (sessionAt(120_000))], [/** @type {any} */ (sessionAt(850_000))]]), 900_000, 'the axis is shared by the running and finished charts');
+  assert.equal(contextAxisMax([[/** @type {any} */ ({ lead: [{ fill: null }], units: [] })]]), 300_000, 'a session without context data never moves the axis');
+});
+
+test('workers-gantt finished lane draws a dot strip: lead square, unit dot, peak and role, hollow ring, shared 0-300k axis, no limit line', () => {
+  resetLiveWorkersData();
+  const now = Date.now();
+  const at = (/** @type {number} */ minAgo) => new Date(now - minAgo * 60_000).toISOString();
+  setLiveWorkersData({
+    win: 'today',
+    now,
+    idleMs: 15 * 60_000,
+    dispatches: [
+      { t: at(120), project: 'p', item: 'lbf-9', key: 'LBF-9', role: 'lead', cli: 'claude', via: 'orca', dispatchId: 'lead-9', childSession: 'ses-lead', doneAt: at(60), lastSign: 'done' },
+      { t: at(110), project: 'p', item: 'lbf-9', key: 'LBF-9', role: 'reviewer', cli: 'claude', via: 'orca', dispatchId: 'rev-9', childSession: 'ses-rev', doneAt: at(100), lastSign: 'review' },
+      { t: at(90), project: 'p', item: 'lbf-9', key: 'LBF-9', role: 'implementer', cli: 'claude', via: 'orca', dispatchId: 'impl-9', doneAt: at(88), orcaState: 'failed', lastSign: 'dispatch' },
+    ],
+    contextFill: [
+      { session: 'ses-lead', cli: 'claude', tokens: 210_000, compactions: 0 },
+      { session: 'ses-rev', cli: 'claude', tokens: 60_000, compactions: 2 },
+    ],
+  }, 'today');
+  ui.S = { bank: '/bank', files: [], trash: [], kinds: ['work'] };
+  byId.get('pj').value = '';
+  /** @type {any[]} */
+  const queue = [];
+  const out = getScreen('live', 'workers')?.({ state: liveState(), drawQueue: queue });
+  const spec = queue.find((p) => p.id === 'workers-gantt');
+  const svg = spec.draw(1200);
+  const finSvg = svg.match(/<details[\s\S]*<\/details>/)?.[0] ?? '';
+
+  assert.match(finSvg, /<rect data-sid="lead-9" x="[^"]*" y="[^"]*" width="10" height="10"[^>]*data-tip="lead-9 lead: 210k last-call context \(done\)"/, 'lead is a square');
+  assert.match(finSvg, /<circle data-sid="rev-9" [^>]*r="4\.2"[^>]*data-tip="rev-9 reviewer: 60k last-call context, 2 compactions \(done\)"/, 'unit is a dot');
+  assert.match(finSvg, /<circle data-sid="rev-9" [^>]*r="7\.5"/, 'compacted unit has a ring');
+  assert.match(finSvg, /<circle data-sid="impl-9" [^>]*r="3\.5" fill="none"[^>]*data-tip="impl-9 implementer: no context data/, 'no-data session is a hollow ring, never a zero dot');
+  assert.match(finSvg, />210k<\/text><text[^>]*>lead<\/text>/, 'peak and its role are labelled');
+  assert.doesNotMatch(finSvg, /fill-opacity="\.5"[^>]*data-tip="[^"]*last-call/, 'finished lane is not faded');
+  for (const t of ['0', '100k', '200k', '300k']) assert.match(finSvg, new RegExp(`text-anchor="middle">${t}</text>`), `axis tick ${t}`);
+  assert.doesNotMatch(finSvg, />(400k|500k)</, 'axis stops at 300k');
+  assert.doesNotMatch(finSvg, /1M|200k limit|limit/i, 'no limit line');
+
+  const leadX = Number(finSvg.match(/<rect data-sid="lead-9" x="([^"]+)" y="[^"]+" width="10" height="10"/)?.[1]) + 5;
+  const revX = Number(finSvg.match(/<circle data-sid="rev-9" cx="([^"]+)"/)?.[1]);
+  const x0 = Number(finSvg.match(/<text class="tick" x="([^"]+)" y="10" text-anchor="middle">0<\/text>/)?.[1]);
+  const x300 = Number(finSvg.match(/<text class="tick" x="([^"]+)" y="10" text-anchor="middle">300k<\/text>/)?.[1]);
+  assert.ok(Math.abs(leadX - (x0 + (210 / 300) * (x300 - x0))) < 0.01, 'dot x is linear on the shared axis');
+  assert.ok(Math.abs(revX - (x0 + (60 / 300) * (x300 - x0))) < 0.01);
+
+  assert.match(out?.html ?? '', /right: last-call context of every session/);
+  assert.doesNotMatch(out?.html ?? '', /context of running sessions/);
+  assert.match(out?.html ?? '', /■ lead ● unit ◯ no data · orange ring = compacted/);
+  const table = spec.table();
+  assert.deepEqual(table[0], ['item', 'session', 'role', 'cli', 'model', 'state', 'minutes', 'context tokens', 'compactions'], 'Table view unchanged');
+});
+
+test('workers-gantt widens the shared axis to the data peak so a 1M-window session is not clamped', () => {
+  resetLiveWorkersData();
+  const now = Date.now();
+  const at = (/** @type {number} */ minAgo) => new Date(now - minAgo * 60_000).toISOString();
+  setLiveWorkersData({
+    win: 'today',
+    now,
+    idleMs: 15 * 60_000,
+    dispatches: [
+      { t: at(120), project: 'p', item: 'lbf-9', key: 'LBF-9', role: 'lead', cli: 'claude', via: 'orca', dispatchId: 'lead-9', childSession: 'ses-big', doneAt: at(60), lastSign: 'done' },
+      { t: at(5), project: 'p', item: 'lbf-8', key: 'LBF-8', role: 'implementer', cli: 'claude', via: 'orca', dispatchId: 'impl-8', childSession: 'ses-small', doneAt: null, orcaState: '', lastSign: 'commit' },
+    ],
+    contextFill: [
+      { session: 'ses-big', cli: 'claude', tokens: 940_000, compactions: 0 },
+      { session: 'ses-small', cli: 'claude', tokens: 100_000, compactions: 0 },
+    ],
+  }, 'today');
+  ui.S = { bank: '/bank', files: [], trash: [], kinds: ['work'] };
+  byId.get('pj').value = '';
+  /** @type {any[]} */
+  const queue = [];
+  getScreen('live', 'workers')?.({ state: liveState(), drawQueue: queue });
+  const svgs = queue.find((p) => p.id === 'workers-gantt').draw(1200).match(/<svg[\s\S]*?<\/svg>/g) || [];
+  assert.equal(svgs.length, 2);
+  for (const one of svgs) {
+    assert.match(one, /text-anchor="middle">900k<\/text>/, 'ticks reach past 300k up to the 1M axis');
+    assert.doesNotMatch(one, /y="10" text-anchor="middle">(100k|200k)<\/text>/, 'tick step widens so labels do not touch');
+    const x0 = Number(one.match(/<text class="tick" x="([^"]+)" y="10" text-anchor="middle">0<\/text>/)?.[1]);
+    const xs = [...one.matchAll(/<line class="grid tgrid" x1="([^"]+)"/g)].map((m) => Number(m[1]));
+    const xEnd = Math.max(...xs);
+    assert.ok(xEnd > x0, 'token ticks span the axis');
+  }
+  const big = Number(svgs[1].match(/<rect data-sid="lead-9" x="([^"]+)" y="[^"]+" width="10" height="10"/)?.[1]) + 5;
+  const small = Number(svgs[0].match(/<circle data-sid="impl-8" cx="([^"]+)"/)?.[1]);
+  const axisX0 = (/** @type {string} */ one) => Number(one.match(/<line class="grid" x1="([^"]+)" x2="[^"]+" y1="[^"]+" y2="[^"]+" style="stroke:var\(--line\)"/)?.[1]);
+  const axisX1 = (/** @type {string} */ one) => Number(one.match(/<line class="grid" x1="[^"]+" x2="([^"]+)" y1="[^"]+" y2="[^"]+" style="stroke:var\(--line\)"/)?.[1]);
+  assert.ok(Math.abs(big - (axisX0(svgs[1]) + 0.94 * (axisX1(svgs[1]) - axisX0(svgs[1])))) < 0.01, '940k sits at 94% of a 1M axis');
+  assert.ok(Math.abs(small - (axisX0(svgs[0]) + 0.1 * (axisX1(svgs[0]) - axisX0(svgs[0])))) < 0.01, 'the running chart shares the same 1M axis: 100k at 10%');
 });
 
 test('live workers screen fetches /api/live-workers?win= and triggers refresh', async () => {

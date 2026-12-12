@@ -57,8 +57,37 @@ function truncateLabel(text, maxPx, charPx = 6.2) {
 const GANTT_END_STATES = new Set(['ended', 'failed', 'done']);
 const FINISHED_LABEL = `Finished in the last ${hm(GANTT_SPAN_MIN)}`;
 
+const CTX_MIN_MAX = 300_000;
+const CTX_STEP = 100_000;
+const CTX_TICK_GAP_PX = 34;
+
+/**
+ * Shared token axis max: 300k, or the largest last-call context rounded up to 100k so a 1M-window session is not clamped.
+ * @param {GanttLane[][]} laneGroups
+ */
+export function contextAxisMax(laneGroups) {
+  let peak = 0;
+  for (const lanes of laneGroups) for (const lane of lanes) for (const s of [...lane.lead, ...lane.units]) peak = Math.max(peak, s.fill?.tokens ?? 0);
+  return Math.max(CTX_MIN_MAX, Math.ceil(peak / CTX_STEP) * CTX_STEP);
+}
+
 let finishedOpen = false;
 let toggleBound = false;
+let linkBound = false;
+
+/** Hovering a bar or a context dot dims every other session's marks in the same chart. */
+function bindSessionLink() {
+  if (linkBound || typeof document === 'undefined' || !document.addEventListener) return;
+  linkBound = true;
+  document.addEventListener('mouseover', (e) => {
+    const hit = /** @type {Element | null} */ (e.target)?.closest?.('[data-sid]');
+    const svg = /** @type {Element | null} */ (e.target)?.closest?.('svg');
+    document.querySelectorAll('svg .dim').forEach((n) => n.classList.remove('dim'));
+    if (!hit || !svg) return;
+    const sid = hit.getAttribute('data-sid');
+    svg.querySelectorAll('[data-sid]').forEach((n) => { if (n.getAttribute('data-sid') !== sid) n.classList.add('dim'); });
+  });
+}
 
 function bindFinishedToggle() {
   if (toggleBound || typeof document === 'undefined' || !document.addEventListener) return;
@@ -74,15 +103,19 @@ function bindFinishedToggle() {
  * @param {number} w
  * @param {GanttLane[]} lanes
  * @param {number} now
- * @param {{ running: boolean }} opts
+ * @param {{ running: boolean, maxT: number }} opts
  */
-function drawLanes(id, w, lanes, now, { running }) {
+function drawLanes(id, w, lanes, now, { running, maxT }) {
   const narrow = w < 700;
-  const L0 = narrow ? 120 : 250;
-  const GUT = 84;
-  const CW = narrow ? 120 : 200;
-  const iw = Math.max(80, w - L0 - GUT - CW);
+  const compact = w < 440;
+  const L0 = compact ? 90 : narrow ? 120 : 250;
+  const GUT = compact ? 24 : 84;
+  const CW = compact ? 150 : narrow ? 170 : 260;
+  const AXW = CW - 92;
+  const iw = Math.max(compact ? 60 : 80, w - L0 - GUT - CW);
   const colX = L0 + iw + GUT;
+  /** @param {number} t */
+  const TX = (t) => colX + 8 + (Math.min(t, maxT) / maxT) * AXW;
   /** @param {number} m */
   const X = (m) => L0 + (1 - m / GANTT_SPAN_MIN) * iw;
   const hatchId = `wk-hatch-${id}`;
@@ -93,8 +126,8 @@ function drawLanes(id, w, lanes, now, { running }) {
     const x2 = X(s.endMinAgo);
     const wd = Math.max(3, x2 - x1);
     const faded = running && GANTT_END_STATES.has(s.state);
-    const tip = `${s.id} ${s.role} on ${s.cli}${s.model ? ` (${s.model})` : ''}, ${s.durMin} min, ${s.state}${s.quiet ? `, idle ${s.idleMin} min` : ''}`;
-    let out = `<rect x="${x1}" y="${y}" width="${wd}" height="${h}" rx="2" fill="${roleC(s.role)}"${faded ? ' fill-opacity=".5"' : ''} data-tip="${esc(tip)}"/>`;
+    const tip = `${s.id} ${s.role} on ${s.cli}${s.model ? ` (${s.model})` : ''}, ${s.durMin} min, ${s.state}${s.quiet ? `, idle ${s.idleMin} min` : ''}${s.fill ? ` · context ${F.tok(s.fill.tokens)}` : ''}`;
+    let out = `<rect data-sid="${esc(s.id)}" x="${x1}" y="${y}" width="${wd}" height="${h}" rx="2" fill="${roleC(s.role)}"${faded ? ' fill-opacity=".5"' : ''} data-tip="${esc(tip)}"/>`;
     if (s.quiet) {
       const hw = Math.min(wd, (s.idleMin / GANTT_SPAN_MIN) * iw);
       out += `<rect x="${x1 + wd - hw}" y="${y}" width="${hw}" height="${h}" fill="url(#${hatchId})" data-tip="${esc(`idle ${s.idleMin} min since its last event`)}"/>`;
@@ -103,28 +136,42 @@ function drawLanes(id, w, lanes, now, { running }) {
     return out;
   };
 
+  /** @param {GanttLane} lane @param {number} cy */
+  const contextStrip = (lane, cy) => {
+    const sessions = [...lane.lead, ...lane.units];
+    let out = `<line class="grid" x1="${TX(0)}" x2="${TX(maxT)}" y1="${cy}" y2="${cy}" style="stroke:var(--line)"/>`;
+    for (const s of sessions.filter((x) => !x.fill)) {
+      out += `<circle data-sid="${esc(s.id)}" cx="${TX(0) - 6}" cy="${cy}" r="3.5" fill="none" stroke="var(--ink-3)" stroke-width="1.2" data-tip="${esc(`${s.id} ${s.role}: no context data (${s.noFill || s.state})`)}"/>`;
+    }
+    const withFill = sessions.flatMap((x) => (x.fill ? [{ s: x, fill: x.fill }] : [])).sort((a, b) => a.fill.tokens - b.fill.tokens);
+    for (const { s, fill } of withFill) {
+      const cx = TX(fill.tokens);
+      const compTxt = fill.compactions === 1 ? '1 compaction' : `${fill.compactions} compactions`;
+      const tip = `${s.id} ${s.role}: ${F.tok(fill.tokens)} last-call context${fill.compactions > 0 ? `, ${compTxt}` : ''} (${s.state})`;
+      const op = running && GANTT_END_STATES.has(s.state) ? ' fill-opacity=".5"' : '';
+      if (fill.compactions > 0) out += `<circle data-sid="${esc(s.id)}" cx="${cx}" cy="${cy}" r="7.5" fill="none" stroke="var(--serious)" stroke-width="1.5"/>`;
+      out += s.role === 'lead'
+        ? `<rect data-sid="${esc(s.id)}" x="${cx - 5}" y="${cy - 5}" width="10" height="10" rx="1.5" fill="${roleC(s.role)}" stroke="var(--panel)" stroke-width="1"${op} data-tip="${esc(tip)}"/>`
+        : `<circle data-sid="${esc(s.id)}" cx="${cx}" cy="${cy}" r="4.2" fill="${roleC(s.role)}" stroke="var(--panel)" stroke-width="1"${op} data-tip="${esc(tip)}"/>`;
+    }
+    const peak = withFill[withFill.length - 1];
+    if (peak) {
+      out += `<text class="tick" x="${TX(maxT) + 10}" y="${cy + 4}" style="fill:var(--ink-2)">${esc(F.tok(peak.fill.tokens))}</text>`;
+      out += `<text class="tick" x="${TX(maxT) + 10}" y="${cy + 17}">${esc(truncateLabel(peak.s.role, CW - AXW - 18, 6.2))}</text>`;
+    }
+    return out;
+  };
+
   let y = 22;
   let body = '';
   for (const lane of lanes) {
-    const live = running ? [...lane.lead, ...lane.units].filter((s) => s.state === 'live' || s.state === 'idle') : [];
-    const laneH = Math.max(46, 12 + live.length * 16);
+    const laneH = 46;
     const title = lane.itemTitle.toUpperCase().startsWith(`${lane.item.toUpperCase()} `) ? lane.itemTitle.slice(lane.item.length + 1) : lane.itemTitle;
     body += `<text class="lab" x="0" y="${y + 11}" style="font-weight:650" data-tip="${esc(lane.itemTitle ? `${lane.item} ${title}` : lane.item)}">${esc(truncateLabel(lane.item, L0 - 8, 6.5))}</text>`;
     if (title) body += `<text class="tick" x="0" y="${y + 27}">${esc(truncateLabel(title, L0 - 8, 6.2))}</text>`;
     for (const s of lane.lead) body += bar(s, y + 2, 14);
     for (const s of lane.units) body += bar(s, y + 22, 10);
-    live.forEach((s, i) => {
-      const ty = y + 11 + i * 16;
-      const who = s.role;
-      if (s.fill) {
-        const compTxt = s.fill.compactions === 1 ? '1 compaction' : `${s.fill.compactions} compactions`;
-        const cmp = s.fill.compactions > 0 ? ` · ${compTxt}` : '';
-        const tip = `${s.id} ${F.tok(s.fill.tokens)} last-call context tokens${s.fill.compactions > 0 ? `, ${compTxt}` : ''}`;
-        body += `<text class="tick" x="${colX}" y="${ty}" data-tip="${esc(tip)}">${esc(truncateLabel(`${who} ${F.tok(s.fill.tokens)}${cmp}`, CW, 6.2))}</text>`;
-      } else {
-        body += `<text class="tick" x="${colX}" y="${ty}" data-tip="${esc(`${s.id}: no context read: ${s.noFill}`)}">${esc(truncateLabel(`${who}: no context data`, CW, 6.2))}</text>`;
-      }
-    });
+    body += contextStrip(lane, y + 16);
     y += laneH;
     body += `<line class="grid" x1="0" x2="${w}" y1="${y - 2}" y2="${y - 2}"/>`;
   }
@@ -155,6 +202,10 @@ function drawLanes(id, w, lanes, now, { running }) {
     axis += `<line class="grid" x1="${t.x}" x2="${t.x}" y1="14" y2="${y}"/>`;
     if (labelByMin.has(t.m)) axis += `<text class="tick" x="${t.x}" y="10" text-anchor="${t.anchor}">${esc(t.label)}</text>`;
   }
+  const tickEvery = CTX_STEP * Math.max(1, Math.ceil((CTX_TICK_GAP_PX * maxT) / (AXW * CTX_STEP)));
+  for (let t = 0; t <= maxT; t += tickEvery) {
+    axis += `<line class="grid tgrid" x1="${TX(t)}" x2="${TX(t)}" y1="14" y2="${y}"/><text class="tick" x="${TX(t)}" y="10" text-anchor="middle">${t ? F.tok(t) : '0'}</text>`;
+  }
   const defs = `<defs><pattern id="${hatchId}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="var(--panel)"/><line x1="0" y1="0" x2="0" y2="5" stroke="var(--serious)" stroke-width="2.5"/></pattern></defs>`;
   return `<svg width="${w}" height="${y + 4}" role="img" aria-label="Sessions on a time axis, one lane per item">${defs}${axis}${body}</svg>`;
 }
@@ -169,10 +220,11 @@ function drawGantt(w, running, finished, now) {
   if (!running.length && !finished.length) {
     return `<svg width="${w}" height="60" role="img" aria-label="Sessions Gantt"><text class="tick" x="${Math.round(w / 2)}" y="34" text-anchor="middle">No active or recent sessions in the last ${hm(GANTT_SPAN_MIN)}.</text></svg>`;
   }
+  const maxT = contextAxisMax([running, finished]);
   const head = `<div class="mute" style="font-size:12px;margin:4px 0">Running · ${running.length} item${running.length === 1 ? '' : 's'}</div>`;
-  const runSvg = running.length ? drawLanes('run', w, running, now, { running: true }) : '';
+  const runSvg = running.length ? drawLanes('run', w, running, now, { running: true, maxT }) : '';
   const fin = finished.length
-    ? `<details class="gfin"${finishedOpen ? ' open' : ''}><summary>${FINISHED_LABEL} · ${finished.length} item${finished.length === 1 ? '' : 's'}</summary>${drawLanes('fin', w, finished, now, { running: false })}</details>`
+    ? `<details class="gfin"${finishedOpen ? ' open' : ''}><summary>${FINISHED_LABEL} · ${finished.length} item${finished.length === 1 ? '' : 's'}</summary>${drawLanes('fin', w, finished, now, { running: false, maxT })}</details>`
     : '';
   return head + runSvg + fin;
 }
@@ -209,10 +261,11 @@ function renderLiveWorkers({ state, drawQueue }) {
   ], vs);
 
   bindFinishedToggle();
+  bindSessionLink();
   /** @type {Array<[string, string]>} */
   const ganttLegendItems = [...ROLES.map((r) => /** @type {[string, string]} */ ([r, roleC(r)])), ['other', 'var(--c-other)']];
   const ganttLegend = legend(ganttLegendItems)
-    + '<div class="mute" style="font-size:11.5px;margin:-2px 0 6px">faded = ended, in a running lane · hatched = idle · right: last-call context of running sessions</div>';
+    + '<div class="mute" style="font-size:11.5px;margin:-2px 0 6px">faded = ended, in a running lane · hatched = idle · right: last-call context of every session · ■ lead ● unit ◯ no data · orange ring = compacted</div>';
   const ganttPanel = panel({
     id: 'workers-gantt',
     t: 'Sessions on a time axis, by item',
