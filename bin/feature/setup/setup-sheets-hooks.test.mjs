@@ -174,9 +174,10 @@ test('post-commit hook: finds bank.mjs only through BANK_FRAMEWORK or the framew
   const home = tmp(), bank = join(home, 'bank');
   mkdirSync(bank, { recursive: true });
   const { main } = gitRepoWithHook('post-commit');
+  /** @type {Record<string, string | undefined>} */
   const env = claudeEnv(home);
   delete env.BANK_FRAMEWORK;
-  /** @param {string} msg @param {Record<string, string>} e */
+  /** @param {string} msg @param {Record<string, string | undefined>} e */
   const commit = (msg, e) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', msg], { cwd: main, env: e, encoding: 'utf8' });
   const commits = () => readActions({ project: 'main', bank }).filter(a => a.action === 'commit').map(a => a.detail);
 

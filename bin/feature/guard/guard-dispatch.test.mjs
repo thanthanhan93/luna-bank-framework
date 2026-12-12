@@ -300,8 +300,10 @@ T('dispatch: an unknown match key records error and fails open while other guard
   const r = await go(bank, {}, { decide: c.decide });
   assert.ok(denied(r.reply));
   assert.deepEqual(c.ids, ['no-rm']);
-  assert.match(r.reply.hookSpecificOutput.permissionDecisionReason, /^no-rm/m);
-  assert.doesNotMatch(r.reply.hookSpecificOutput.permissionDecisionReason, /^odd-key:/m);
+  const reason = r.reply?.hookSpecificOutput?.permissionDecisionReason;
+  assert.ok(reason);
+  assert.match(reason, /^no-rm/m);
+  assert.doesNotMatch(reason, /^odd-key:/m);
   assert.ok(kinds(bank).includes('odd-key:error:unknown-match-key:match-foo'));
 });
 
