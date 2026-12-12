@@ -17,12 +17,13 @@ function parseRun(args) {
   return { moment, cli };
 }
 
-async function guardRun(args) {
+async function guardRun(args, ctx) {
   try {
     const { moment, cli } = parseRun(args);
     if (!moment || !cli || cli.startsWith('--')) return 0;
     const event = JSON.parse(readHookJson());
     if (event === null || typeof event !== 'object' || Array.isArray(event)) return 0;
+    if (typeof event.session_id === 'string') ctx.sid = event.session_id;
     const { dispatch } = /** @type {{ dispatch: (opts: { moment: string, cli: string, event: object, bank?: string, now?: Date }) => Promise<{ reply: unknown, sent: () => void }> }} */ (/** @type {unknown} */ (await import('../feature/guard/guard-dispatch.mjs')));
     const { reply, sent } = await dispatch({ moment, cli, event });
     if (reply && await new Promise(ok => process.stdout.write(JSON.stringify(reply) + '\n', e => ok(!e)))) sent();
@@ -58,7 +59,7 @@ export default {
   needsBank: false,
   stdin: false,
   async run([sub, ...rest], ctx) {
-    if (sub === 'run') return guardRun(rest);
+    if (sub === 'run') return guardRun(rest, ctx);
     if (sub === 'signal') return guardSignal(rest);
     if (!Object.hasOwn(SUBS, sub ?? '')) {
       console.error(ctx.usage);

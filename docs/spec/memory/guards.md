@@ -85,6 +85,7 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 | check | exits without a valid result | records an error and skips that guard | other guards can still decide | test: bin/feature/guard-dispatch.test.mjs "dispatch: check exiting without a valid result records error and lets other guards decide" |
 | check | exceeds its deadline | records an error and skips that guard | other guards can still decide; timed-out check is killed and its state may be partial | test: bin/feature/guard-dispatch.test.mjs "dispatch: a check.mjs that never settles ends as an error record before the deadline" |
 | dispatch | deadline passes | records timeout and replies with fires decided so far | undecided guards fail open; later signals are dropped | test: bin/feature/guard-dispatch.test.mjs "dispatch: a block decided before the deadline still holds when another guard runs past it" |
+| dispatch | host kills the hook (SIGTERM) | records host-killed and exits 143 | the host already treats the hook as failed open; the record keeps the kill visible | test: bin/bank-cli.test.mjs "bank guard run: SIGTERM from the host records one host-killed signal and exits 143" |
 | state directory | cannot be created | logs a diagnostic and runs the check without a state directory | check decides with empty state path | test: bin/feature/guard-dispatch.test.mjs "dispatch: unwritable state directory logs diagnostic and runs check with empty state path" |
 
 ### 4. Reply

@@ -3,7 +3,9 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { COMMANDS, ALIASES } from './registry.mjs';
 import { formatTopHelp, formatCmdHelp } from './infra/help.mjs';
+import { hostTimedLabel, sessionIdOf } from './infra/host-timed.mjs';
 
+const HOST_KILLED_EXIT = 143;
 let BANK, NO_BANK;
 try { ({ BANK, NO_BANK } = await import('./infra/roots.mjs')); } catch (e) {
   if (!String(e?.message).startsWith('bank: config')) throw e;
@@ -17,6 +19,15 @@ if (rawArgs[0] === '--help' || rawArgs[0] === '-h') {
   process.exit(0);
 }
 const [cmd, ...args] = rawArgs;
+const hostLabel = hostTimedLabel(rawArgs);
+const ctx = /** @type {{ rawStdin?: string, usage?: string, sid?: string }} */ ({});
+if (hostLabel) {
+  process.on('SIGTERM', async () => {
+    const guard = (await import('./cmd/guard.mjs')).default;
+    await guard.run(['signal', '--cli', 'claude', '--kind', 'dispatcher', '--detail', `host-killed: ${hostLabel}`, ...(ctx.sid ? ['--sid', ctx.sid] : [])], ctx);
+    process.exit(HOST_KILLED_EXIT);
+  });
+}
 const listed = COMMANDS.find(c => c.name === (ALIASES[cmd] ?? cmd));
 if (!listed) {
   console.error(formatTopHelp(COMMANDS));
@@ -26,7 +37,7 @@ if (args.includes('--help') || args.includes('-h')) {
   console.log(formatCmdHelp(listed));
   process.exit(0);
 }
-const entry = /** @type {{ name: string, needsBank?: boolean | number, stdin?: boolean, run: (args: string[], ctx: { rawStdin?: string, usage?: string }) => Promise<number | void> }} */ (/** @type {unknown} */ ({ name: listed.name, ...(await listed.load()).default }));
+const entry = /** @type {{ name: string, needsBank?: boolean | number, stdin?: boolean, run: (args: string[], ctx: { rawStdin?: string, usage?: string, sid?: string }) => Promise<number | void> }} */ (/** @type {unknown} */ ({ name: listed.name, ...(await listed.load()).default }));
 if (entry.needsBank && !existsSync(BANK)) {
   console.error(NO_BANK);
   process.exit(/** @type {number} */ (entry.needsBank));
@@ -38,6 +49,9 @@ if (entry.stdin) {
     process.exit(2);
   }
   rawStdin = readFileSync(0, 'utf8');
+  ctx.sid = sessionIdOf(rawStdin);
 }
-const code = await entry.run(args, { rawStdin, usage: formatCmdHelp(listed) });
+ctx.rawStdin = rawStdin;
+ctx.usage = formatCmdHelp(listed);
+const code = await entry.run(args, ctx);
 if (code !== undefined) process.exit(/** @type {number} */ (code));

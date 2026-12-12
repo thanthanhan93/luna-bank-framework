@@ -5,7 +5,10 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmp, mkbank, mkrepo, run, runT, put, SCRIPT } from './testkit.mjs';
+import { spawnProc } from './testkit/proc.mjs';
 import { today } from './infra/time.mjs';
+import { cfg } from './infra/config.mjs';
+import { hostTimedLabel } from './infra/host-timed.mjs';
 
 import { COMMANDS } from './registry.mjs';
 
@@ -163,6 +166,44 @@ test('bank.mjs guard run turn-end (stale plugin cache): exit 0, no output, nothi
   silent(guardRun(b, ['turn-end', '--cli', 'claude'], STOP));
   assert.deepEqual(signals(b), []);
   assert.equal(existsSync(join(b, 'work')), false);
+});
+
+const hostKilled = b => signals(b).flatMap(f => readFileSync(join(b, '.cache', 'guards', String(f)), 'utf8').split('\n').filter(l => l.includes('host-killed')));
+const hangBank = () => { const b = blockBank(); put(b, 'guards/global/no-rm/check.mjs', 'export default () => new Promise(() => { setTimeout(() => process.exit(0), 1500); });\n'); return b; };
+const spawnGuardRun = (b, t) => spawnProc('node', [SCRIPT, 'guard', 'run', 'before-tool', '--cli', 'claude'], { env: { ...process.env, MEMORY_BANK: b }, cwd: tmp(), stdio: ['pipe', 'pipe', 'pipe'], t });
+
+test('hooks.json: every entry with a timeout leaves at least twice the guard dispatch deadline', () => {
+  const hooks = JSON.parse(readFileSync(join(REPO_ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks;
+  const timed = Object.values(hooks).flat().flatMap(g => g.hooks).filter(h => h.timeout !== undefined);
+  assert.ok(timed.length > 0);
+  for (const h of timed) {
+    assert.ok(h.timeout * 1000 >= 2 * cfg('timeouts.guard_dispatch_ms', {}), `${h.command}: timeout ${h.timeout}s`);
+    for (const part of h.command.split(';')) {
+      const args = part.split('bank.mjs"')[1]?.trim().split(/\s+/);
+      assert.ok(args && hostTimedLabel(args), `${part}: a hook with a timeout must record host-killed`);
+    }
+  }
+});
+
+test('bank guard run: SIGTERM from the host records one host-killed signal and exits 143', async t => {
+  const b = hangBank();
+  const c = spawnGuardRun(b, t);
+  c.stdin.end(PRE);
+  await new Promise(r => setTimeout(r, 1000));
+  c.kill('SIGTERM');
+  const { code } = await c.done;
+  assert.equal(code, 143);
+  const rows = hostKilled(b);
+  assert.equal(rows.length, 1);
+  assert.match(rows[0], /host-killed: guard run before-tool/);
+  assert.equal(JSON.parse(rows[0]).kind, 'dispatcher');
+  assert.ok(signals(b).some(f => String(f).includes('sess0001')), 'record is filed under the event session id');
+});
+
+test('bank guard run: normal completion records no host-killed signal', () => {
+  const b = blockBank();
+  assertDeny(guardRun(b, ['before-tool', '--cli', 'claude'], PRE));
+  assert.equal(hostKilled(b).length, 0);
 });
 
 test('bank guard run: argument order is free', () => {

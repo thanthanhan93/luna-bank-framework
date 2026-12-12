@@ -8,6 +8,7 @@ Reviewers and implementers check hook and adapter changes against this file.
 4. Parity: a new or changed hook is wired on every CLI column of `docs/spec/memory/adapters.md` "Parity", or its parity cell says `gap` or `n/a` with the reason; the hook decides whether it runs for subagent or child sessions, and the cell records it (`structure[parity]`).
 5. Deadlines and deny:
    - the bank command's own deadline (`cfg`) is below the host deadline, and adapters hold no literal timeout or default (`structure[timeouts]`, `structure[adapter-defaults]`); the Claude `git-guard` and `agent-isolation` entries, which set no `timeout`, are recorded exceptions;
+   - every Claude entry with a `timeout` sets it to at least twice `timeouts.guard_dispatch_ms`, and its command records `host-killed` on SIGTERM and exits 143 (`bin/bank.mjs`, `bin/infra/host-timed.mjs`);
    - each check that can deny runs as its own Claude entry or its own parallel adapter call, never behind another check;
    - a reply never says `allow`.
 6. Hot path and verification:

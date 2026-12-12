@@ -158,7 +158,7 @@ test('config.mjs: imports node builtins only', () => {
   for (const s of specs) assert.ok(s.startsWith('node:'), `non-builtin import ${s}`);
 });
 
-test('hooks.json: guard run hooks equal adapter_ms and every timeout is at least adapter_ms', () => {
+test('hooks.json: every guard run hook has a timeout and every timeout is at least adapter_ms', () => {
   const hooksJson = /** @type {{ hooks: Record<string, { hooks?: { timeout?: number, command?: string }[] }[]> }} */ (JSON.parse(readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8')));
   const allHooks = Object.values(hooksJson.hooks).flatMap((groups) => groups.flatMap((g) => g.hooks || []));
   const withTimeout = allHooks.filter((h) => h.timeout !== undefined);
@@ -168,7 +168,6 @@ test('hooks.json: guard run hooks equal adapter_ms and every timeout is at least
   const adapterMs = cfgDefault('timeouts.adapter_ms');
   for (const h of guardHooks) {
     assert.ok(h.timeout !== undefined, 'guard run hook has a timeout');
-    assert.equal(h.timeout * 1000, adapterMs, `guard run hook timeout (${h.timeout}s) must equal timeouts.adapter_ms (${adapterMs}ms)`);
   }
   for (const h of withTimeout) {
     assert.ok(h.timeout !== undefined, 'hook has a timeout');
