@@ -99,7 +99,7 @@ export const SKILL_BUDGET_ENV = 'SLASH_COMMAND_TOOL_CHAR_BUDGET';
 export const SKILL_BUDGET_FALLBACK = 8000;
 const LISTING_ENTRY_OVERHEAD = 4;
 
-// Claude Code settings: user (<config dir>/settings.json), then project (<cwd>/.claude/settings.json, settings.local.json); a later file wins per key of each object setting.
+/** Claude Code settings: user (<config dir>/settings.json), then project (<cwd>/.claude/settings.json, settings.local.json); a later file wins per key of each object setting. */
 export const readSettings = (env = process.env, home = HOME, cwd = process.cwd()) => {
   const configDir = cfg('paths.claude_config_dir', env) || join(home, '.claude');
   /** @type {{ configDir: string, skillOverrides: Record<string, string>, env: Record<string, string>, enabledPlugins: Record<string, boolean> }} */
@@ -118,8 +118,10 @@ export const readSettings = (env = process.env, home = HOME, cwd = process.cwd()
 
 export const readSkillOverrides = (env = process.env, home = HOME, cwd = process.cwd()) => readSettings(env, home, cwd).skillOverrides;
 
-// Enabled plugins resolved through <config dir>/plugins/installed_plugins.json; an enabled plugin with no install entry is reported in `missing`.
-/** @param {ReturnType<typeof readSettings>} settings */
+/**
+ * Enabled plugins resolved through <config dir>/plugins/installed_plugins.json; an enabled plugin with no install entry is reported in `missing`.
+ * @param {ReturnType<typeof readSettings>} settings
+ */
 export const enabledPluginRoots = settings => {
   /** @type {{ name: string, root: string }[]} */
   const roots = [];
@@ -138,10 +140,12 @@ export const enabledPluginRoots = settings => {
 /** @param {string} dir @returns {[string, string][]} markdown command files of a plugin as [name, file] */
 const commandFiles = dir => { try { return readdirSync(dir).filter(f => f.endsWith('.md')).map(f => [f.slice(0, -3), join(dir, f)]); } catch { return []; } };
 
-// overrides: skill name -> `off` (not listed) or `name-only` (listed without its description); other values list the description in full.
-// budget: the settings env value of SLASH_COMMAND_TOOL_CHAR_BUDGET; unset or not a positive number means the harness fallback.
-// plugins: enabledPluginRoots(...) result; each listed entry costs name + description + 4 chars.
-/** @param {{ bank?: string, dest?: string, system?: string, framework?: string | string[], scopes?: string[], overrides?: Record<string, string>, budget?: string, plugins?: { roots: { name: string, root: string }[], missing: string[] } }} [opts] */
+/**
+ * overrides: skill name -> `off` (not listed) or `name-only` (listed without its description); other values list the description in full.
+ * budget: the settings env value of SLASH_COMMAND_TOOL_CHAR_BUDGET; unset or not a positive number means the harness fallback.
+ * plugins: enabledPluginRoots(...) result; each listed entry costs name + description + 4 chars.
+ * @param {{ bank?: string, dest?: string, system?: string, framework?: string | string[], scopes?: string[], overrides?: Record<string, string>, budget?: string, plugins?: { roots: { name: string, root: string }[], missing: string[] } }} [opts]
+ */
 export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYSTEM_SKILLS_DIR, framework = [FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR], scopes = dirs(skillsRoot(bank)), overrides = {}, budget: budgetEnv, plugins = { roots: [], missing: [] } } = {}) => {
   const w = [];
   let total = 0;
