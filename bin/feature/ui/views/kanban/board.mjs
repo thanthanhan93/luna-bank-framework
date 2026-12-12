@@ -123,6 +123,14 @@ function rerender() {
 }
 
 /**
+ * @param {string} selector
+ * @returns {void}
+ */
+function refocus(selector) {
+  /** @type {HTMLElement | null} */ (ui.$('r').querySelector(selector))?.focus();
+}
+
+/**
  * @param {number | null} hue
  * @param {HTMLElement} node
  * @returns {void}
@@ -164,12 +172,13 @@ function colMenuEl(counts) {
   const wrap = el('span', null, 'kb-colmenu');
   const toggle = /** @type {HTMLButtonElement} */ (el('button', `⚙ Columns ${shown.length}/${KANBAN_STATES.length} ▾`, 'btn kb-colmenu-btn'));
   toggle.type = 'button';
-  toggle.setAttribute('aria-haspopup', 'true');
+  toggle.setAttribute('aria-controls', 'kb-colmenu-pop');
   toggle.setAttribute('aria-expanded', String(colMenuOpen));
-  toggle.onclick = () => { colMenuOpen = !colMenuOpen; kanbanView(); };
+  toggle.onclick = () => { colMenuOpen = !colMenuOpen; kanbanView(); refocus('.kb-colmenu-btn'); };
   wrap.append(toggle);
   if (!colMenuOpen) return wrap;
   const pop = el('div', null, 'kb-colmenu-pop');
+  pop.setAttribute('id', 'kb-colmenu-pop');
   pop.setAttribute('role', 'group');
   pop.setAttribute('aria-label', 'Visible columns');
   for (const state of KANBAN_STATES) {
@@ -184,6 +193,7 @@ function colMenuEl(counts) {
       if (on && shown.length === 1) return;
       st.hiddenCols = on ? [...st.hiddenCols, state] : st.hiddenCols.filter((x) => x !== state);
       rerender();
+      refocus(`input[data-state="${state}"]`);
     };
     row.append(box, el('span', state, 'kb-colmenu-name'), el('span', String(counts[state] ?? 0), 'kb-colmenu-count'));
     pop.append(row);
@@ -191,7 +201,7 @@ function colMenuEl(counts) {
   const all = /** @type {HTMLButtonElement} */ (el('button', 'Show all', 'btn kb-colmenu-all'));
   all.type = 'button';
   all.disabled = !st.hiddenCols.length;
-  all.onclick = () => { st.hiddenCols = []; rerender(); };
+  all.onclick = () => { st.hiddenCols = []; rerender(); refocus('.kb-colmenu-btn'); };
   pop.append(all);
   wrap.append(pop);
   return wrap;

@@ -56,7 +56,7 @@ const mkNode = (tag) => {
     },
     /** @param {...unknown} xs */ replaceChildren: (...xs) => { node.children = []; node.append(...xs); },
     click: () => { node.onclick?.({ stopPropagation() {} }); },
-    focus: () => { node._focused = true; },
+    focus: () => { node._focused = true; /** @type {any} */ (globalThis.document).activeElement = node; },
     /** @param {string} sel */ querySelectorAll: (sel) => {
       /** @param {any} n @param {string} part */
       const matchPart = (n, part) => {
@@ -540,13 +540,13 @@ test('swimlane Columns menu: hiding a state drops its header and cells, shrinks 
   assert.equal(byId.get('r').querySelector('.kb-colmenu-pop'), null, 'menu starts closed');
   colMenuBtn().click();
   const rows = byId.get('r').querySelectorAll('.kb-colmenu-row').map((/** @type {any} */ x) => x.textAll().trim().replace(/\s+/g, ' '));
-  assert.deepEqual(rows, ['triage 0', 'todo 0', 'ready 2', 'running 1', 'review 0', 'blocked 0', 'done 5']);
+  assert.deepEqual([rows, /** @type {any} */ (document).activeElement === colMenuBtn()], [['triage 0', 'todo 0', 'ready 2', 'running 1', 'review 0', 'blocked 0', 'done 5'], true], 'toggle keeps focus on the button');
 
   menuBox('running').onchange();
   assert.deepEqual(headerCells(), ['triage', 'todo', 'ready', 'review', 'blocked', 'done']);
   assert.deepEqual([colMenuBtn().textContent, byId.get('r').querySelector('.lanes').style.cssText], ['⚙ Columns 6/7 ▾', '--cols:6']);
   assert.equal(byId.get('r').querySelectorAll('.cell').filter((/** @type {any} */ c) => c.getAttribute('data-state') === 'running').length, 0);
-  assert.equal(byId.get('r').querySelector('.kb-colmenu-pop') !== null, true, 'menu stays open across the rerender');
+  assert.deepEqual([byId.get('r').querySelector('.kb-colmenu-pop') !== null, /** @type {any} */ (document).activeElement === menuBox('running')], [true, true], 'menu stays open and the checkbox keeps focus');
   const spans = laneHdr('parent:lbf-1-epic').querySelector('.counts').children;
   assert.deepEqual(spans.map((/** @type {any} */ x) => [x.textContent, x.classList.contains('hid')]), [['ready 1', false], ['running 1', true], ['done 1', false]]);
   assert.deepEqual(JSON.parse(storage.get('bank-ui-kanban:/tmp/bank') || '{}').hiddenCols, ['running']);
@@ -565,7 +565,7 @@ test('swimlane Columns menu: Show all restores every column', () => {
   assert.equal(headerCells().length, 5);
   colMenuBtn().click();
   byId.get('r').querySelector('.kb-colmenu-all').click();
-  assert.deepEqual([headerCells().length, kb.kanbanState.hiddenCols], [7, []]);
+  assert.deepEqual([headerCells().length, kb.kanbanState.hiddenCols, /** @type {any} */ (document).activeElement === colMenuBtn()], [7, [], true]);
 });
 
 test('swimlane Columns menu: the last shown column cannot be hidden', () => {
