@@ -134,12 +134,12 @@ export function aggregateSuffixSeries(results, measureId, opts = {}) {
   }
 
   const weekRows = [...combineByPeriod(weekRecs)].map(([period, sample]) => ({ period, ...sample }));
+  const monthRows = [...combineByPeriod(monthRecs)].map(([period, sample]) => ({ period, ...sample }));
   if (dayRecs.length) {
     const dayRows = [...combineByPeriod(dayRecs)].map(([period, sample]) => ({ period, ...sample }));
-    const monthRows = [...combineByPeriod(monthRecs)].map(([period, sample]) => ({ period, ...sample }));
     return shapeDayRows(dayRows, { ...opts, agg, weekRows, monthRows, unit, missingFields, allMissing });
   }
-  return shapeWeekRows(weekRows, { ...opts, agg, unit, missingFields, allMissing });
+  return shapeWeekRows(weekRows, { ...opts, agg, monthRows, unit, missingFields, allMissing });
 }
 
 /**

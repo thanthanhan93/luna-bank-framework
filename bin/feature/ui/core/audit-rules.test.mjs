@@ -2,6 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { shapeFindingsByKind } from './audit-rules.mjs';
 import { withKinds } from './testkit.mjs';
+import { extractMeasureSeries } from './audit-catalog.mjs';
+import { runMeasure } from '../../audit/measure-run.mjs';
+import reviewerFindings from '../../audit/measure/reviewer-findings-by-kind.mjs';
 
 test('shapeFindingsByKind aggregates kinds, CLIs, missing weeks, running week, and KPI', () => {
   const results = withKinds([
@@ -53,7 +56,7 @@ test('shapeFindingsByKind handles empty results and single ended week without pr
   assert.equal(one.kpi.curWeek, '2026-W48');
 });
 
-test('shapeFindingsByKind keeps day rows per day and leaves a week of two days of the recompute measure without a value', () => {
+test('shapeFindingsByKind keeps day rows per day and joins a week of two days by the n-weighted mean', () => {
   const results = withKinds([
     { id: 'reviewer-findings-by-kind.bug', period: '2026-12-08', value: 1.0, n: 2 },
     { id: 'reviewer-findings-by-kind.bug', period: '2026-12-10', value: 2.0, n: 2 },
@@ -68,20 +71,37 @@ test('shapeFindingsByKind keeps day rows per day and leaves a week of two days o
 
   const weekly = shapeFindingsByKind(results, { per: 'week', nowWeek: '2026-W52' });
   assert.deepEqual(weekly.periods, ['2026-W50', '2026-W51']);
-  assert.deepEqual(weekly.byCli.all.kinds.bug, [null, 0.5]);
-  assert.deepEqual(weekly.byCli.all.totals, [null, 0.5]);
+  assert.deepEqual(weekly.byCli.all.kinds.bug, [1.5, 0.5]);
+  assert.deepEqual(weekly.byCli.all.totals, [1.5, 0.5]);
   assert.equal(weekly.kpi.cur, 0.5);
-  assert.equal(weekly.kpi.curWeek, '2026-W51');
+  assert.equal(weekly.kpi.prev, 1.5);
 });
 
-test('shapeFindingsByKind gives no week value for a kind seen on one of two days, since the other day counts its items', () => {
-  const results = withKinds([
-    { id: 'reviewer-findings-by-kind.cli.claude.bug', period: '2026-11-23', value: 1, n: 1, unit: 'findings/item' },
-    { id: 'reviewer-findings-by-kind.cli.claude.docs', period: '2026-11-24', value: 0.5, n: 2, unit: 'findings/item' },
-  ]);
-  const weekly = shapeFindingsByKind(results, { per: 'week', nowWeek: '2026-W49' });
-  assert.deepEqual(weekly.periods, ['2026-W48']);
-  assert.deepEqual(weekly.byCli.claude.kinds.bug, [null]);
-  assert.deepEqual(weekly.byCli.claude.kinds.docs, [null]);
-  assert.deepEqual(weekly.byCli.claude.totals, [null]);
+const LEDGER = [
+  ['2026-11-23T09:00:00.000Z', 'a', 'claude', { bug: 2 }],
+  ['2026-11-23T10:00:00.000Z', 'b', 'claude', null],
+  ['2026-11-24T09:00:00.000Z', 'c', 'agy', { docs: 1 }],
+  ['2026-11-24T10:00:00.000Z', 'd', 'claude', null],
+  ['2026-11-24T11:00:00.000Z', 'e', 'claude', null],
+  ['2026-11-25T09:00:00.000Z', 'f', 'claude', null],
+  ['2026-11-25T10:00:00.000Z', 'g', 'claude', undefined],
+  ['2026-11-26T09:00:00.000Z', 'h', 'claude', undefined],
+].flatMap(([t, item, cli, fbk]) => [
+  { project: 'p', t, action: 'dispatch', role: 'implementer', item, meta: { target_cli: cli } },
+  { project: 'p', t, action: 'review', item, meta: fbk === undefined ? { verdict: 'APPROVE' } : { verdict: fbk ? 'CHANGES' : 'APPROVE', findings_by_kind: fbk } },
+]);
+
+test('reviewer-findings-by-kind week and month values are total findings over all items of the period, on the Rules view and the report card', () => {
+  const results = runMeasure(/** @type {Parameters<typeof runMeasure>[0]} */ (reviewerFindings), {}, { now: 0, forever: { 'action-ledger': LEDGER, 'backlog-claims': { claims: {}, branches: {} } } });
+  for (const per of /** @type {const} */ (['week', 'month'])) {
+    const rules = shapeFindingsByKind(results, { per, nowWeek: '2026-W50', nowMonth: '2026-12' });
+    assert.deepEqual(rules.periods, [per === 'week' ? '2026-W48' : '2026-11']);
+    assert.deepEqual(rules.byCli.all.n, [6]);
+    assert.ok(Math.abs(/** @type {number} */ (rules.byCli.all.totals[0]) - 3 / 6) < 1e-12, `${per} all ${rules.byCli.all.totals[0]}`);
+    assert.ok(Math.abs(/** @type {number} */ (rules.byCli.all.kinds.bug[0]) - 2 / 6) < 1e-12, `${per} bug ${rules.byCli.all.kinds.bug[0]}`);
+    assert.ok(Math.abs(/** @type {number} */ (rules.byCli.claude.totals[0]) - 2 / 5) < 1e-12, `${per} claude ${rules.byCli.claude.totals[0]}`);
+    assert.equal(rules.byCli.agy.totals[0], 1);
+    const card = extractMeasureSeries(results, { measureId: 'reviewer-findings-by-kind', aggMode: 'sum-suffix' }, per);
+    assert.ok(Math.abs(/** @type {number} */ (card.values[card.periods.indexOf(rules.periods[0])]) - 3 / 6) < 1e-12, `${per} report card ${card.values}`);
+  }
 });

@@ -2,6 +2,7 @@
 import { FINDING_KINDS } from '../../../entity/action-ledger.mjs';
 
 const VALID_KINDS = new Set(/** @type {readonly string[]} */ (FINDING_KINDS));
+const ROW_KINDS = [...FINDING_KINDS, 'other'].sort((a, b) => a.localeCompare(b));
 
 /** @param {unknown} b */
 const usableBranch = b => typeof b === 'string' && b !== '' && b !== 'main' && b !== 'HEAD' && b !== '?';
@@ -40,7 +41,7 @@ function compute(_rows, { forever }) {
     }
   }
 
-  const byItem = /** @type {Map<string, { firstMs: number, counts: Record<string, number> }>} */ (new Map());
+  const byItem = /** @type {Map<string, { firstMs: number, recorded: boolean, counts: Record<string, number> }>} */ (new Map());
   for (const e of events) {
     if (e?.action !== 'review') continue;
     const ms = Date.parse(e.t);
@@ -52,8 +53,9 @@ function compute(_rows, { forever }) {
     if (!item) continue;
     const key = `${p}\0${item}`;
     let entry = byItem.get(key);
-    if (!entry) byItem.set(key, entry = { firstMs: ms, counts: {} });
+    if (!entry) byItem.set(key, entry = { firstMs: ms, recorded: false, counts: {} });
     else if (ms < entry.firstMs) entry.firstMs = ms;
+    if (e.meta && Object.hasOwn(e.meta, 'findings_by_kind')) entry.recorded = true;
     const fbk = e.meta?.findings_by_kind;
     if (fbk && typeof fbk === 'object') {
       for (const [rawKind, n] of Object.entries(fbk)) {
@@ -67,6 +69,7 @@ function compute(_rows, { forever }) {
 
   const byDay = /** @type {Map<string, Array<{ clis: string[], counts: Record<string, number> }>>} */ (new Map());
   for (const [key, entry] of byItem) {
+    if (!entry.recorded) continue;
     const d = new Date(entry.firstMs).toISOString().slice(0, 10);
     const clis = itemClis.has(key) ? [.../** @type {Set<string>} */ (itemClis.get(key))] : ['unknown'];
     let list = byDay.get(d);
@@ -92,12 +95,12 @@ function compute(_rows, { forever }) {
         }
       }
     }
-    for (const [kind, total] of [...kindTotals].sort((a, b) => a[0].localeCompare(b[0]))) {
-      out.push({ period: day, suffix: kind, value: total / n, n, unit: 'findings/item' });
+    for (const kind of ROW_KINDS) {
+      out.push({ period: day, suffix: kind, value: (kindTotals.get(kind) ?? 0) / n, n, unit: 'findings/item' });
     }
     for (const [cli, g] of [...byCli].sort((a, b) => a[0].localeCompare(b[0]))) {
-      for (const [kind, total] of [...g.counts].sort((a, b) => a[0].localeCompare(b[0]))) {
-        out.push({ period: day, suffix: `cli.${cli}.${kind}`, value: total / g.n, n: g.n, unit: 'findings/item' });
+      for (const kind of ROW_KINDS) {
+        out.push({ period: day, suffix: `cli.${cli}.${kind}`, value: (g.counts.get(kind) ?? 0) / g.n, n: g.n, unit: 'findings/item' });
       }
     }
   }
@@ -106,7 +109,7 @@ function compute(_rows, { forever }) {
 
 export default {
   id: 'reviewer-findings-by-kind',
-  combine: 'recompute',
+  combine: 'mean',
   row: 'orchestrate / High quality',
   inputs: { kinds: {}, forever: ['action-ledger', 'backlog-claims'] },
   window: 'week',
@@ -125,18 +128,44 @@ export default {
         { project: 'p', t: '2026-11-25T13:00:00.000Z', action: 'dispatch', role: 'implementer', cli: 'claude', item: 'c', meta: { target_cli: 'claude' } },
         { project: 'p', t: '2026-11-25T14:00:00.000Z', action: 'review', item: 'c', meta: { verdict: 'CHANGES', findings_by_kind: { spec: 1 } } },
         { project: 'p', t: '2026-11-25T15:00:00.000Z', action: 'review', item: 'd', meta: { verdict: 'CHANGES', findings_by_kind: { docs: 1 } } },
+        { project: 'p', t: '2026-11-25T16:00:00.000Z', action: 'review', item: 'e', meta: { verdict: 'APPROVE' } },
+        { project: 'p', t: '2026-11-26T09:00:00.000Z', action: 'review', item: 'f', meta: { verdict: 'CHANGES' } },
       ],
       'backlog-claims': { claims: {}, branches: {} },
     },
     expected: [
       { id: 'reviewer-findings-by-kind.bug', period: '2026-11-25', value: 0.5, n: 4, unit: 'findings/item', missing: [] },
       { id: 'reviewer-findings-by-kind.docs', period: '2026-11-25', value: 0.25, n: 4, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.inventory', period: '2026-11-25', value: 0, n: 4, unit: 'findings/item', missing: [] },
       { id: 'reviewer-findings-by-kind.other', period: '2026-11-25', value: 0.25, n: 4, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.silent-failure', period: '2026-11-25', value: 0, n: 4, unit: 'findings/item', missing: [] },
       { id: 'reviewer-findings-by-kind.spec', period: '2026-11-25', value: 0.25, n: 4, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.standards', period: '2026-11-25', value: 0, n: 4, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.test', period: '2026-11-25', value: 0, n: 4, unit: 'findings/item', missing: [] },
       { id: 'reviewer-findings-by-kind.cli.agy.bug', period: '2026-11-25', value: 2, n: 1, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.agy.docs', period: '2026-11-25', value: 0, n: 1, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.agy.inventory', period: '2026-11-25', value: 0, n: 1, unit: 'findings/item', missing: [] },
       { id: 'reviewer-findings-by-kind.cli.agy.other', period: '2026-11-25', value: 1, n: 1, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.agy.silent-failure', period: '2026-11-25', value: 0, n: 1, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.agy.spec', period: '2026-11-25', value: 0, n: 1, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.agy.standards', period: '2026-11-25', value: 0, n: 1, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.agy.test', period: '2026-11-25', value: 0, n: 1, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.claude.bug', period: '2026-11-25', value: 0, n: 2, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.claude.docs', period: '2026-11-25', value: 0, n: 2, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.claude.inventory', period: '2026-11-25', value: 0, n: 2, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.claude.other', period: '2026-11-25', value: 0, n: 2, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.claude.silent-failure', period: '2026-11-25', value: 0, n: 2, unit: 'findings/item', missing: [] },
       { id: 'reviewer-findings-by-kind.cli.claude.spec', period: '2026-11-25', value: 0.5, n: 2, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.claude.standards', period: '2026-11-25', value: 0, n: 2, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.claude.test', period: '2026-11-25', value: 0, n: 2, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.unknown.bug', period: '2026-11-25', value: 0, n: 1, unit: 'findings/item', missing: [] },
       { id: 'reviewer-findings-by-kind.cli.unknown.docs', period: '2026-11-25', value: 1, n: 1, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.unknown.inventory', period: '2026-11-25', value: 0, n: 1, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.unknown.other', period: '2026-11-25', value: 0, n: 1, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.unknown.silent-failure', period: '2026-11-25', value: 0, n: 1, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.unknown.spec', period: '2026-11-25', value: 0, n: 1, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.unknown.standards', period: '2026-11-25', value: 0, n: 1, unit: 'findings/item', missing: [] },
+      { id: 'reviewer-findings-by-kind.cli.unknown.test', period: '2026-11-25', value: 0, n: 1, unit: 'findings/item', missing: [] },
     ],
   }],
 };

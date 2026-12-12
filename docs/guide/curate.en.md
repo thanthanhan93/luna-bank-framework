@@ -311,7 +311,7 @@ Run these commands at the repo holding `bin/bank.mjs`.
     | `curate-omissions-per-run` | The average number of `class: omission` findings per run in that set (including before retry)? |
     | `curate-fix-prs-per-month` | How many PRs fixing curate code per month? |
     | `curate-accept-share` | Per layer, the applied share over applied, decline, veto, and skip (`curate-run` v3 only)? |
-    | `curate-accepted-items-per-run` | Median and p90 of accepted items by `rule`, `skill`, `note`? |
+    | `curate-accepted-items-per-run` | Median and p90 of accepted items by `rule`, `skill`, `note`, and the median of all items accepted per run (`median.total`)? |
     | `curate-duration-and-manual-share` | Median duration and the share of manual runs per week? |
     | `curate-decline-reasons-by-layer` | The decline/skip share and reasons per layer? |
     | `curate-role-cost-and-timeouts` | Average cost, failed role-invocation share, and median duration per role (timeout share lacks per-layer breakdown)? |

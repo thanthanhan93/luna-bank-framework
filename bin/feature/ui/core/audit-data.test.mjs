@@ -542,3 +542,13 @@ test('extractSeries per month: a native month row wins over re-rolled week or da
   assert.deepEqual(extractSeries(kinded([...days, mk('2026-11', 7)], 'recompute'), 'failing-tests-per-week', opts).values, [7, 4]);
   assert.deepEqual(extractSeries(kinded(days, 'recompute'), 'failing-tests-per-week', opts).values, [null, 4]);
 });
+
+test('aggregateSuffixSeries per month takes a native month row over the month rolled up from its week rows', () => {
+  const rows = kinded([
+    { id: 'x.a', period: '2026-W47', value: 2, n: 1 },
+    { id: 'x.a', period: '2026-W48', value: 3, n: 1 },
+    { id: 'x.a', period: '2026-11', value: 7, n: 1 },
+  ], 'sum');
+  const s = aggregateSuffixSeries(rows, 'x', { per: 'month', nowMonth: '2026-12' });
+  assert.equal(s.values[s.periods.indexOf('2026-11')], 7);
+});
