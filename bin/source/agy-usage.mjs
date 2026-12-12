@@ -1,14 +1,15 @@
 // agy usage source: tokens, model, agent and user inputs per session, read from antigravity-cli brain transcripts and conversation_summaries.db. Used by: bin/feature/audit/audit-session-cost.mjs, bin/feature/audit/collect/orca-run.mjs, bin/feature/live/live-context-fill.mjs.
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join, matchesGlob } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cfg } from '../infra/config.mjs';
 import { memoByStat, statKey } from '../infra/fs.mjs';
 import { hourBuckets } from '../infra/time.mjs';
+import { AGY_SESSION_ID_RE, agyDir, logsTranscript } from './agy.mjs';
 
-export const agyDir = () => cfg('paths.agy_dir') || join(homedir(), '.gemini', 'antigravity-cli');
+export { agyDir };
 
 function parseDirectory(urisJson) {
   try {
@@ -172,16 +173,13 @@ export async function sessionUsage(dir = agyDir(), sinceMs = 0) {
   return out;
 }
 
-const AGY_SESSION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/;
-
 export function userMessagesBySession(sessionIds, dir = agyDir()) {
   const out = new Map();
   if (!dir || !existsSync(dir)) return out;
   for (const id of new Set(sessionIds)) {
     if (typeof id !== 'string' || !AGY_SESSION_ID_RE.test(id)) continue;
-    const logsDir = join(dir, 'brain', id, '.system_generated', 'logs');
-    const file = existsSync(join(logsDir, 'transcript.jsonl')) ? join(logsDir, 'transcript.jsonl') : join(logsDir, 'transcript_full.jsonl');
-    if (!existsSync(file)) continue;
+    const file = logsTranscript(join(dir, 'brain', id, '.system_generated', 'logs'));
+    if (!file) continue;
     let raw = '';
     try { raw = readFileSync(file, 'utf8'); } catch { continue; }
     const msgs = [];

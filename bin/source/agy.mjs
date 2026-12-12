@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { cfg } from '../infra/config.mjs';
 import { memoByStat } from '../infra/fs.mjs';
 
-const AGY_SESSION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/;
+export const AGY_SESSION_ID_RE =/^[A-Za-z0-9][A-Za-z0-9_.:-]*$/;
 const CHUNK = 64 * 1024;
 export const agyDir = () => cfg('paths.agy_dir') || join(homedir(), '.gemini', 'antigravity-cli');
 
@@ -19,7 +19,7 @@ export function applies(h) {
   return typeof h?.transcript_path === 'string' && h.transcript_path.includes('/.system_generated/logs/transcript');
 }
 
-function logsTranscript(logsDir) {
+export function logsTranscript(logsDir) {
   const short = join(logsDir, 'transcript.jsonl');
   if (existsSync(short)) return short;
   const full = join(logsDir, 'transcript_full.jsonl');
