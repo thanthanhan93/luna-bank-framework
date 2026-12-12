@@ -1,6 +1,6 @@
 // Measure compactions-by-role: compactions per session by role from Claude compact_boundary and OpenCode compaction.
 import { hasPreRemovalPiWeek, share } from '../measure-kit.mjs';
-import { roleGroupOf } from './role-model-cost-week.mjs';
+import { roleGroupOf } from '../session-role.mjs';
 
 /** @param {Record<string, any>} rows @param {{ period: string, forever?: Record<string, any> }} ctx */
 function compute(rows, { period, forever }) {

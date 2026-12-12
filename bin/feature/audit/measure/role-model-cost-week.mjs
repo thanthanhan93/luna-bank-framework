@@ -1,47 +1,10 @@
 // Measure role-model-cost-week: weekly session cost and counts by CLI, role group, model, item, and coverage.
 import { hasPreRemovalPi, share } from '../measure-kit.mjs';
 import { worktreeBranch } from '../../../entity/backlog.mjs';
+import { isRootRow, roleGroupOf } from '../session-role.mjs';
 
-/** @type {Record<string, string>} */
-const AGENT_ROLE_GROUP = {
-  general: 'generic',
-  'general-purpose': 'generic',
-  explore: 'generic',
-  Explore: 'generic',
-  Plan: 'generic',
-  research: 'researcher',
-  worker: 'generic',
-};
-
-/** @param {string | null | undefined} agent */
-function mapAgentToGroup(agent) {
-  if (!agent) return 'generic';
-  if (Object.hasOwn(AGENT_ROLE_GROUP, agent)) return AGENT_ROLE_GROUP[agent];
-  if (agent.startsWith('luna-bank:')) return agent.slice('luna-bank:'.length);
-  if (agent.startsWith('pstack:')) return 'pstack';
-  return agent;
-}
-
-/** @param {string | undefined} role */
-const normalizeRole = role => (role && Object.hasOwn(AGENT_ROLE_GROUP, role) ? AGENT_ROLE_GROUP[role] : role);
 /** @param {Record<string, string>} roleMap @param {string} sid */
 const hasNamedRole = (roleMap, sid) => Boolean(roleMap[sid] && roleMap[sid] !== 'worker');
-
-/** @param {{ platform: string, agent?: string | null, parent?: string | null }} r */
-const isRootRow = r => (r.platform === 'claude-code' ? !r.agent || r.agent === 'main' : !r.parent);
-
-// Claude role coverage is 0% in <=2026-W47 because role-map-worker-sessions started recording Claude UUIDs in 2026-W48; basename/sessionId join matches.
-/** @param {{ platform: string, session: string, agent?: string | null, parent?: string | null }} r @param {Record<string, string>} roleMap */
-export function roleGroupOf(r, roleMap) {
-  if (isRootRow(r)) {
-    const reg = normalizeRole(roleMap[r.session]);
-    if (reg) return reg;
-    if (r.platform === 'opencode' && r.agent && r.agent !== 'build' && r.agent !== 'plan') return mapAgentToGroup(r.agent);
-    return 'user';
-  }
-  if (r.platform !== 'claude-code' && roleMap[r.session]) return /** @type {string} */ (normalizeRole(roleMap[r.session]));
-  return mapAgentToGroup(r.agent);
-}
 
 /** @param {{ directory?: string, project?: string }} r @param {{ branches?: Record<string, string>, claims?: Record<string, Record<string, string>> }} backlogClaims */
 export function resolveItem(r, backlogClaims) {
