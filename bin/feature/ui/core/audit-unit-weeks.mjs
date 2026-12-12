@@ -71,7 +71,7 @@ function shapeMini(role, rows, latest) {
       const p = rows.find((x) => x.cli === cli && x.week === week);
       if (!p) return null;
       const low = p.n < LOW_N;
-      return { week, p50: p.p50, p95: p.p95, n: p.n, low, running: week === latest, clipped: !low && p.p95 > max };
+      return { week, p50: p.p50, p95: p.p95, n: p.n, low, running: week === latest, clipped: !low && p.p95 > CLIP_FACTOR * topP50 };
     }),
   }));
   return { role, weeks, max, clis };
@@ -108,7 +108,7 @@ export function drawUnitWeeks(w, mini, h = 170) {
     cs.points.forEach((p, i) => {
       if (!p) return;
       const cx = X(i) + off;
-      const top = Y(p.p95);
+      const top = p.clipped ? Y(mx) : Y(p.p95);
       const bot = Y(p.p50);
       const tip = esc(`${cs.cli} ${p.week}: p50 ${p.p50}m, p95 ${p.p95}m, n=${p.n}${p.low ? ' (low n)' : ''}${p.running ? ' (running week)' : ''}`);
       const hollow = p.low || p.running;

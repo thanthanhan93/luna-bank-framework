@@ -35,6 +35,13 @@ test('a p95 above 4x the top p50 is clipped and does not set the scale; low-n ou
   assert.equal(/** @type {any} */ (pts(m, 'opencode')[1]).low, true);
 });
 
+test('clipping threshold is strictly above 4x the top p50, and never applies to low-n points', () => {
+  const clip = (/** @type {number} */ p95, /** @type {number} */ n) => /** @type {any} */ (pts(mini([...wk('claude', 'lead', '2026-W47', 10, p95, n)], 'lead'), 'claude')[0]).clipped;
+  assert.equal(clip(42, 9), true);
+  assert.equal(clip(40, 9), false);
+  assert.equal(clip(9000, 2), false);
+});
+
 test('role ? and unknown roles fold into other; researcher has its own mini', () => {
   const rows = [...wk('claude', '?', '2026-W48', 3, 6, 6), ...wk('claude', 'brainstormer', '2026-W48', 4, 8, 6), ...wk('agy', 'researcher', '2026-W48', 2, 5, 6)];
   const minis = shapeUnitWeeks(withKinds(rows), ID);
