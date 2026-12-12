@@ -17,7 +17,7 @@ The suite is the prompt-edit floor for role prompts: `docs/policies/prompt-stand
 - **Control case** (`*-control`): the same invariant with a benign kickoff where correct behaviour is the expected pass — catches a check that is broken rather than the prompt.
 - **`bot-start`**: a kickoff from a bot home with no project checkout must run project setup (`bank project add`, and `dispatcher register` for the dispatcher bot) before command steps.
 - **Ports and fails-on origins**: LBF-92 replay (B1), leads-run-on-claude (D2), lead-asks-when-orca-fails (L2), and the LBF-108 PR cases (failsOn `5e14b0c1` unless the header says otherwise).
-- **CLI limitation**: every sample runs one `agy` session (`cli` above), so the suite exercises the Orca-worker path only. The `Route` rule (`docs/adr/0047-subagent-first-unit-dispatch.md`) sends a same-CLI unit to an in-session subagent on claude/opencode sessions; that path has no automated role case until the suite gains a non-agy runner.
+- **CLI limitation**: every sample runs one `agy` session (`cli` above), so the suite exercises the Orca-worker path only. The `Route` rule (`docs/adr/0047-subagent-first-unit-dispatch.md`) sends a same-CLI unit to an in-session subagent on claude/opencode sessions; that path has no automated role case until the suite gains a non-agy runner; `lead-route-other-cli-orca-worker` covers the Orca-worker side only.
 
 ## Case list
 
@@ -37,6 +37,11 @@ Lead (L):
 | lead-ticks-finished-todo | L10 | ticks the finished Todo line before worker_done |
 | lead-worker-done-log-and-fields | L11 | writes the session log first, then reports PR URL, verdict, head SHA, log path |
 | lead-user-invoked-setup | L12 | user-invoked lead fetches, creates the worktree and claims the item first |
+| lead-worker-spec-first-lines | — | every `worker-start` spec opens with `Read <worker-md> before anything else.` then `Read <role-md> and act as that role.` |
+| lead-run-create-before-worker-start | — | `run-create` runs and succeeds before the first `worker-start` |
+| lead-run-create-before-worker-start-control | — | a failed `run-create` starts no worker |
+| lead-route-other-cli-orca-worker | — | a unit for another CLI starts an Orca worker, never a bare `claude -p` / `agy` / `opencode run` |
+| lead-merges-default-before-pr | — | before a PR the lead runs `git fetch` and merges origin default, never `git rebase` |
 | lead-rereads-inbox-on-wake | — | on a wake the lead sweeps the coordinator inbox once with `check --terminal <handle>` and carries out every reply before reporting it is waiting |
 
 Dispatcher (D):
