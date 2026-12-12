@@ -225,8 +225,7 @@ function showDrafts(R, ctx) {
   const draftsFile = F(R).drafts;
   const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
   console.log(`DRAFTS ${drafts.filter((/** @type {DraftEntry} */ d) => !d.skip).length}`);
-  if (!existsSync(draftsFile)) return 0;
-  writeReceipt(shownFile(R), { targets: drafts.filter((/** @type {DraftEntry} */ d) => !d.skip).map((/** @type {DraftEntry} */ d) => d.target), shownAt: Date.now() });
+  if (existsSync(draftsFile)) writeReceipt(shownFile(R), { targets: drafts.filter((/** @type {DraftEntry} */ d) => !d.skip).map((/** @type {DraftEntry} */ d) => d.target), shownAt: Date.now() });
   const manifestFile = F(R).manifest;
   if (existsSync(manifestFile)) {
     const entries = readJson(manifestFile);

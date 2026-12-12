@@ -212,6 +212,15 @@ test('sync: existing done/<id>-<today>.md survives; no second Done line', () => 
   assert.ok(!/^Done:/m.test(txt));
 });
 
+test('sync: a refused close (done file exists) prints a not-moved line and keeps the cache entry', () => {
+  const s = setup({ cache: { 'p/a': { pr: 7, prState: 'OPEN', base: 'main', at: 'x', ghOk: true } } });
+  put(s.bank, 'work/p/backlog/done/' + DAY, 'MARKER\n');
+  const r = sync(s, { GH_PR: JSON.stringify([pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z')]) });
+  assert.deepEqual(r.moved, []);
+  assert.deepEqual(r.lines, ['not moved a: PR 7 merged 2026-11-05; close refused: exists']);
+  assert.ok('p/a' in cacheOf(s));
+});
+
 test('sync: one failing item does not stop the others', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
   const s = setup();
   put(s.bank, 'work/p/backlog/b.md', '# b\n');

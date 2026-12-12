@@ -7,7 +7,7 @@ import { one } from '../infra/util.mjs';
 import { cfg, cfgDefault, DAY_MS } from '../infra/config.mjs';
 import { ITEM_ID } from './backlog.mjs';
 import { cacheRoot, initCacheDir } from './cache.mjs';
-import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
+import { withLock } from '../infra/lock.mjs';
 
 /** @typedef {{ layer: string | null, target: string, kind: string, skip?: string, reason: string, summary: string, claims: string[], src: string, run: string, date: string }} Decision */
 
@@ -134,13 +134,7 @@ export function recordDecisions(incoming, bank = BANK) {
 /** @template T @param {string} bank @param {() => T} fn @returns {T} */
 function withLedgerLock(bank, fn) {
   initCacheDir(bank);
-  const dir = join(cacheRoot(bank), 'ledger'), stale = cfg('timeouts.lock_stale_ms'), poll = cfg('timeouts.lock_poll_ms'), until = Date.now() + cfg('timeouts.lock_wait_ms');
-  while (!takeLock(dir, Date.now(), process.pid, stale)) {
-    if (Date.now() > until) throw new Error(`${LEDGER_REL}: lock held by another writer (${join(dir, 'bg.lock')})`);
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, poll);
-  }
-  const token = lockToken(dir);
-  try { return fn(); } finally { releaseLock(dir, token); }
+  return withLock(join(cacheRoot(bank), 'ledger'), fn, { waitMs: cfg('timeouts.lock_wait_ms'), staleMs: cfg('timeouts.lock_stale_ms'), pollMs: cfg('timeouts.lock_poll_ms'), label: LEDGER_REL });
 }
 
 

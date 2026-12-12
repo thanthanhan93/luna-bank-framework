@@ -730,16 +730,10 @@ export function parseChatAnswers(text) {
     const line = rawLine.trim();
     if (!line) continue;
     const lm = line.match(CHAT_LETTER_RE);
-    if (lm) {
-      const n = Number(lm[1]);
-      if (n > 0) out.push({ n, answer: lm[2].toUpperCase() });
-      continue;
-    }
-    const tm = line.match(CHAT_TEXT_RE);
-    if (tm) {
-      const n = Number(tm[1]);
-      if (n > 0) out.push({ n, answer: tm[2].trim() });
-    }
+    const tm = lm ? null : line.match(CHAT_TEXT_RE);
+    const n = Number((lm ?? tm)?.[1]);
+    if (!(n > 0)) return [];
+    out.push({ n, answer: lm ? lm[2].toUpperCase() : /** @type {RegExpMatchArray} */ (tm)[2].trim() });
   }
   return out;
 }

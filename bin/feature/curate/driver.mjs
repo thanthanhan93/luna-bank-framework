@@ -422,6 +422,7 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
   const X = makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, skipSession, spawnImpl, spawnRoleImpl, resume, lock });
   const { S, cost, attempts, unknown } = X;
   try {
+    if (resume && !readStatus(join(cacheDir, resume))) { console.error(`bank: curate resume ${resume}: unknown run`); return 1; }
     const bad = await preflightImpl();
     if (bad) return failNoRun(S, 'preflight', bad);
     const p = resume ? resumeStep(S, cost, attempts, unknown) : prepStep(S);
