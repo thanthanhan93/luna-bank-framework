@@ -118,3 +118,28 @@ test('test-reporter: prints diagnostic cause for post-run async failure', () => 
   assert.match(r.stdout, /async-fail\.test\.mjs/);
   assert.match(r.stdout, /post-run timer boom/);
 });
+
+test('test-reporter: a crashing file does not hide the timings of passing files', () => {
+  const d = tmp('rep-crash-timing-');
+  const crash = join(d, 'crash.test.mjs');
+  const ok = join(d, 'ok.test.mjs');
+  writeFileSync(crash, "throw new Error('boom');\n");
+  writeFileSync(ok, "import { test } from 'node:test'; test('ok', () => {});\n");
+  const r = spawnSync('node', ['--test', `--test-reporter=${REPORTER}`, crash, ok], {
+    encoding: 'utf8',
+    env: cleanEnv({ BANK_TEST_REPORTER_TOP_FILES: '15' }),
+  });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /\d+ms\s+.*crash\.test\.mjs/);
+  assert.match(r.stdout, /\d+ms\s+.*ok\.test\.mjs/);
+  assert.match(r.stdout, /Total:.*2 files/);
+});
+
+test('test-reporter: dots count leaf tests only, not a parent that has subtests', () => {
+  const d = tmp('rep-nested-');
+  const nest = join(d, 'nest.test.mjs');
+  writeFileSync(nest, "import test from 'node:test'; test('parent', async (t) => { await t.test('c1', () => {}); await t.test('c2', () => {}); });\n");
+  const r = spawnSync('node', ['--test', `--test-reporter=${REPORTER}`, nest], { encoding: 'utf8', env: cleanEnv() });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^\.\.\n/);
+});

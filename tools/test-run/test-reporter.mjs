@@ -20,6 +20,8 @@ export default async function* testReporter(source) {
   const failures = [];
   const fileComplete = new Map();
   const fileFallback = new Map();
+  /** @type {Array<{ nesting: number, hasChild: boolean }>} */
+  const stack = [];
   const stderrByFile = new Map();
   const diagByFile = new Map();
 
@@ -43,13 +45,25 @@ export default async function* testReporter(source) {
       fileComplete.set(data.file, data.details?.duration_ms ?? 0);
       continue;
     }
+    if (type === 'test:start') {
+      const nesting = data.nesting ?? 0;
+      if (stack.length > 0 && nesting > stack[stack.length - 1].nesting) stack[stack.length - 1].hasChild = true;
+      stack.push({ nesting, hasChild: false });
+      continue;
+    }
     if (type === 'test:pass' || type === 'test:fail') {
+      const nesting = data.nesting ?? 0;
+      let hasChild = false;
+      while (stack.length > 0 && stack[stack.length - 1].nesting >= nesting) {
+        const top = stack.pop();
+        if (top && top.nesting === nesting) hasChild = top.hasChild;
+      }
       if (data.nesting === 0 && data.file) {
         if (data.name === data.file) fileComplete.set(data.file, data.details?.duration_ms ?? 0);
         else fileFallback.set(data.file, (fileFallback.get(data.file) ?? 0) + (data.details?.duration_ms ?? 0));
       }
       const isFileCrash = type === 'test:fail' && data.name === data.file && data.details?.error?.failureType !== 'subtestsFailed';
-      if ((data.details?.type !== 'suite' && data.name !== data.file) || isFileCrash) {
+      if ((data.details?.type !== 'suite' && data.name !== data.file && !hasChild) || isFileCrash) {
         yield type === 'test:pass' ? '.' : 'X';
         if (++col % DOT_WRAP === 0) yield '\n';
       }
@@ -82,7 +96,8 @@ export default async function* testReporter(source) {
     }
   }
 
-  const fileTimes = fileComplete.size > 0 ? [...fileComplete.entries()] : [...fileFallback.entries()];
+  const fileTimes = [...fileComplete.entries()];
+  for (const [file, ms] of fileFallback) if (!fileComplete.has(file)) fileTimes.push([file, ms]);
   if (fileTimes.length > 0) {
     const topN = cfg('test.reporter_top_files');
     const sorted = fileTimes.map(([file, ms]) => ({ file, ms })).sort((a, b) => b.ms - a.ms);
