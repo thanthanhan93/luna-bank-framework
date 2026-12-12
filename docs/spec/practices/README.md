@@ -41,8 +41,8 @@ A diagnosis identifies the first place a failure occurred; an eval measures beha
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
 | fix item | normal | the item records `Cause: <path:line or PR n>` and `catchable: yes\|no` before closure, per `prompts/protocol/backlog.md` § Backlog item format | - | prompt: prompts/protocol/backlog.md § Backlog item format |
-| fix item | either field missing at `backlog done` | stderr warns and the item still closes | missing evidence remains missing | test: bin/feature/backlog.test.mjs "backlog done: a kind fix item without Cause: or catchable: warns on stderr and still closes; with both it is silent" |
-| fix item | either field missing at backlog sync | warning; merged item still closes | missing evidence remains missing | test: bin/feature/backlog-sync.test.mjs "sync: a merged kind fix item without Cause: adds a warn line; a kind fix item with both stays quiet" |
+| fix item | either field missing at `backlog done` | stderr warns and the item still closes | missing evidence remains missing | test: bin/feature/work/backlog.test.mjs "backlog done: a kind fix item without Cause: or catchable: warns on stderr and still closes; with both it is silent" |
+| fix item | either field missing at backlog sync | warning; merged item still closes | missing evidence remains missing | test: bin/feature/work/backlog-sync.test.mjs "sync: a merged kind fix item without Cause: adds a warn line; a kind fix item with both stays quiet" |
 
 ### Design review
 
