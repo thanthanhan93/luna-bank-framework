@@ -33,6 +33,7 @@ const NOW = Date.parse('2026-11-16T00:00:00Z');
 export default {
   id: 'flaky-tests-per-week',
   combine: 'recompute',
+  coarser: true,
   row: 'orchestrate / No bugs from the process',
   inputs: { kinds: { 'test-run-week': ['runs', 'tests'] } },
   window: 'day-or-week',
