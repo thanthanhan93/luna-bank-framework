@@ -790,7 +790,7 @@ test('driver: a step CLI exceeding cliTimeoutMs fails at that step with class ti
   assert.equal(JSON.parse(readFileSync(runFiles(runDir).status, 'utf8')).state, 'ready');
 });
 
-test('driver: backend=agy skips preflight with NINEROUTER_URL set and logs agy models with null effort in roles.jsonl', async () => {
+test('driver: backend=agy runs preflight (a listing failure ends failed at preflight) and logs agy models with null effort in roles.jsonl', async () => {
   const prevBackend = process.env.BANK_CURATE_BACKEND;
   const prevUrl = process.env.NINEROUTER_URL;
   const prevKey = process.env.NINEROUTER_KEY;
@@ -798,7 +798,13 @@ test('driver: backend=agy skips preflight with NINEROUTER_URL set and logs agy m
     process.env.BANK_CURATE_BACKEND = 'agy';
     process.env.NINEROUTER_URL = 'http://127.0.0.1:1';
     process.env.NINEROUTER_KEY = 'dead-key';
-    const w = world({ preflight: 'preflight: haiku (role-fast) HTTP 502 dead' });
+    const bad = world({ preflight: 'preflight: agy model x not listed' });
+    assert.equal(await bad.run(), 1);
+    const dir = readdirSync(bad.cacheDir).find(d => d.endsWith('-prepfail'));
+    assert.ok(dir);
+    const st = JSON.parse(readFileSync(join(bad.cacheDir, dir, 'status.json'), 'utf8'));
+    assert.deepEqual([st.state, st.step], ['failed', 'preflight']);
+    const w = world();
     assert.equal(await w.run(), 0);
     const L = jsonl(runFiles(w.runDir).roles).filter(l => !l.kind);
     assert.equal(L.find(l => l.role === 'extractor').model, cfg('curate.agy_extractor_model'));

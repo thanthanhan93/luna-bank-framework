@@ -72,6 +72,13 @@ export function extractMeasureSeries(results, def, per) {
       filter: (s, r) => !s.startsWith('checked.') && (r.unit === 'violations' || !s.startsWith('precision.')),
     });
   }
+  if (def.aggMode === 'reliable-violations') {
+    return aggregateSuffixSeries(results, def.measureId, {
+      per,
+      merge: 'sum',
+      filter: (s, r) => !s.startsWith('checked.') && !s.startsWith('precision.') && /** @type {{ covers?: { reportCard?: boolean } }} */ (r).covers?.reportCard === true,
+    });
+  }
   if (def.aggMode === 'guard-fires') return shapeGuardFires(results, def.measureId, { per });
   return extractSeries(results, def.measureId, { per, suffix: def.suffix });
 }

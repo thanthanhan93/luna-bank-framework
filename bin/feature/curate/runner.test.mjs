@@ -33,9 +33,10 @@ const fakeSpawn = emit => /** @type {typeof import('node:child_process').spawn} 
 const callSpawnRole = o => spawnRole(/** @type {Parameters<typeof spawnRole>[0]} */ (/** @type {unknown} */ (o)));
 const RESULT = [{ type: 'assistant' }, { type: 'result', is_error: false, subtype: 'success', total_cost_usd: 0.02 }];
 
-test('runner: ROLES models equal the agent files frontmatter model', () => {
+test('runner: curate agent files pin no model; config owns every role model', () => {
   for (const [role, r] of Object.entries(ROLES)) {
-    assert.equal(/** @type {{ model?: string }} */ (parse(readFileSync(agentFile(r.agent), 'utf8')).fm).model, r.model, role);
+    assert.equal(/** @type {{ model?: string }} */ (parse(readFileSync(agentFile(r.agent), 'utf8')).fm).model, undefined, role);
+    assert.ok(r.model, role);
   }
 });
 
@@ -95,11 +96,17 @@ test('claudeArgv: BANK_CURATE_WRITER_* and BANK_CURATE_DRAFTER_* env overrides c
   const runDir = tmp(), bank = tmp();
   const after = (/** @type {string[]} */ a, /** @type {string} */ f) => a[a.indexOf(f) + 1];
   const m = await loadRunnerWithEnv({
+    BANK_CURATE_EXTRACTOR_MODEL: 'sonnet',
+    BANK_CURATE_EXTRACTOR_EFFORT: 'high',
     BANK_CURATE_WRITER_MODEL: 'opus',
     BANK_CURATE_WRITER_EFFORT: 'high',
     BANK_CURATE_DRAFTER_MODEL: 'haiku',
     BANK_CURATE_DRAFTER_EFFORT: 'medium',
   });
+  const x = m.claudeArgv({ role: 'extractor', runDir, bank, prompt: 'p' });
+  assert.equal(after(x, '--model'), 'sonnet');
+  assert.equal(after(x, '--effort'), 'high');
+  assert.equal(JSON.parse(after(x, '--agents'))['curate-extractor'].model, 'sonnet');
   const w = m.claudeArgv({ role: 'writer', runDir, bank, prompt: 'p' });
   assert.equal(after(w, '--model'), 'opus');
   assert.equal(after(w, '--effort'), 'high');
@@ -128,6 +135,17 @@ test('claudeArgv: only the drafter may Read framework skills; writes stay in the
     for (const s of droppedScopes) assert.ok(!allowed(r).includes(s), r);
   }
   for (const r of /** @type {CurateRole[]} */ (Object.keys(ROLES))) assert.ok(!allowed(r).some(x => /^(Edit|Write)\(/.test(x) && /skills/.test(x)), r);
+});
+
+test('agentsJson: the drafter definition allows Edit and disallows Bash, as its agent file says', () => {
+  for (const role of /** @type {CurateRole[]} */ (['extractor', 'writer', 'drafter'])) {
+    const def = JSON.parse(agentsJson(role))[ROLES[role].agent];
+    assert.ok(!def.disallowedTools.includes('Edit'), role);
+    assert.ok(def.disallowedTools.includes('Bash'), role);
+  }
+  const f = join(tmp(), 'x.md');
+  writeFileSync(f, '---\ndescription: d\ndisallowedTools: Edit, Agent\n---\nbody\n');
+  assert.deepEqual(JSON.parse(agentsJson('drafter', f))['curate-drafter'].disallowedTools, ['Edit', 'Agent', 'Bash']);
 });
 
 test('agentsJson: body with quotes, backticks, newlines, unicode round-trips', () => {
@@ -381,13 +399,19 @@ test('agyArgv: embeds agent body without BARE_NOTE, reads model per role from cf
     const rd = realpathSync(runDir);
     assert.deepEqual(settings, {
       permissions: {
-        allow: [`write_file(${rd})`, `edit_file(${rd})`],
+        allow: [`write_file(${rd})`, `edit_file(${rd})`, `read_file(${realpathSync(bank)})`],
       },
     });
     assert.equal('deny' in settings.permissions, false, 'no deny array in agy settings');
     for (const p of settings.permissions.allow) {
       assert.ok(!p.includes('/**'), `no glob in settings path: ${p}`);
     }
+
+    const allow = (/** @type {CurateRole} */ role) => JSON.parse(agyArgv({ role, runDir, bank, prompt: 'p' }).at(-1) ?? '').permissions.allow;
+    const skillsRead = [FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR].map(d => `read_file(${realOrSelf(d)})`);
+    assert.deepEqual(allow('drafter'), [`write_file(${rd})`, `edit_file(${rd})`, `read_file(${realpathSync(bank)})`, ...skillsRead]);
+    for (const r of /** @type {CurateRole[]} */ (['extractor', 'writer'])) for (const e of skillsRead) assert.ok(!allow(r).includes(e), r);
+    assert.deepEqual(JSON.parse(agyArgv({ role: 'writer', runDir, prompt: 'p' }).at(-1) ?? '').permissions.allow.at(-1), `read_file(${realOrSelf(join(runDir, '..'))})`);
 
     process.env.BANK_CURATE_AGY_EXTRACTOR_MODEL = 'custom-agy-model';
     assert.equal(agyArgv({ role: 'extractor', runDir, bank, prompt: 'p' }).at(a.indexOf('--model') + 1), 'custom-agy-model');

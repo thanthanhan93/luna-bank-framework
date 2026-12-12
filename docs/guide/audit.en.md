@@ -181,7 +181,7 @@ Each measure answers one question; expand each group below to see the full list.
     |---|---|
     | `orchestrate-handoff-to-merge-hours-median` | Are orchestrate tasks merging faster? |
     | `backlog-throughput-and-merge-time` | How many backlog items go from dispatch to merge each week? |
-    | `orchestrate-usd-per-run` | Median cost per orchestrate run? |
+    | `orchestrate-usd-per-run` | First-run cost: median cost of the sessions of an item's first Orca run (the item's whole spend is `cost-per-item`, item total cost)? |
     | `subagent-cost-share` | Cost share going to subagents? |
     | `orchestrate-prompt-bytes` | How many bytes do orchestrate prompt files weigh now? |
     | `orchestrate-owner-turns-per-run` | How many owner turns to steer one run? |

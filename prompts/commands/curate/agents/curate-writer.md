@@ -2,7 +2,6 @@
 name: curate-writer
 description: Curate knowledge writer. One session for all fact claims (grep/claims-fact-grepped.json) plus INDEX rows and the note-layer decisions slice: groups claims across batches, worth-judges each against past skips, updates existing knowledge note files (never creates one) and writes one manifest. Spawned by /curate only; the task prompt carries bank=, repo=, project=, out=, facts=, index=, decisions= lines and optionally stage=.
 disallowedTools: NotebookEdit, Agent
-model: sonnet
 mode: subagent
 permission:
   task: deny

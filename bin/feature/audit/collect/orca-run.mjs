@@ -1,7 +1,8 @@
-// Collector for kind `orca-run`: one row per ended Orca run from first dispatch to PR merge, backlog drop or backlog done. Used by: bin/feature/audit/collectors.mjs.
+// Collector for kind `orca-run`: one row per ended Orca run from first dispatch to PR merge (a drop and re-dispatch before the merge stay inside the run), backlog drop or backlog done. Used by: bin/feature/audit/collectors.mjs.
 import { existsSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { actionLedgerDir, isPrMerge, parsePrMerge, readActions } from '../../../entity/action-ledger.mjs';
+import { replaceRows } from '../../../entity/audit-history.mjs';
 import { isoWeek } from '../../../entity/period.mjs';
 import { KIND_TABLE } from '../../../entity/audit-kinds.mjs';
 import { projectList } from '../../../entity/project.mjs';
@@ -25,6 +26,17 @@ const messageText = content => (typeof content === 'string'
 const isRunEnd = e => isPrMerge(e) || e.action === 'backlog:drop' || e.action === 'backlog:done';
 
 /**
+ * Index of the event that ends the run begun at `from`: the first merge, drop or done, except that a drop is passed over when a merge follows it (drops and re-dispatches between first dispatch and merge belong to one run).
+ * @param {Array<Record<string, any>>} events @param {number} from
+ */
+function runEndIndex(events, from) {
+  const first = events.findIndex((e, i) => i > from && isRunEnd(e));
+  if (first === -1 || events[first].action !== 'backlog:drop') return first;
+  const merge = events.findIndex((e, i) => i > first && isPrMerge(e));
+  return merge === -1 ? first : merge;
+}
+
+/**
  * @param {string} project
  * @param {string} bank
  */
@@ -41,7 +53,7 @@ function endedRunsForProject(project, bank) {
   for (const [item, events] of byItem) {
     const hIdx = events.findIndex(e => e.action === 'dispatch' && ROLES.includes(e.role));
     if (hIdx === -1) continue;
-    const eIdx = events.findIndex((e, i) => i > hIdx && isRunEnd(e));
+    const eIdx = runEndIndex(events, hIdx);
     if (eIdx === -1) continue;
     const handoff = events[hIdx], endEv = events[eIdx];
     const handoffMs = Date.parse(handoff.t), endedMs = Date.parse(endEv.t);
@@ -126,10 +138,16 @@ export default {
   kind: 'orca-run',
   /** @param {{ bank?: string, history?: Array<Record<string, unknown>>, commitCount?: (pr: number, cwd: string) => number | null, repoRoot?: string, frameworkProject?: string, transcriptRoot?: string, opencodeDb?: string | null, agyRoot?: string | null }} [opts] */
   collect({ bank, history = [], commitCount = prCommitCount, repoRoot = ROOT, frameworkProject = repoProject(repoRoot), transcriptRoot, opencodeDb, agyRoot } = {}) {
-    const written = new Set(history.filter(r => r.kind === 'orca-run').map(r => r.key ?? KIND_TABLE['orca-run'].key(r)));
-    const fresh = projectList(/** @type {string} */ (bank))
-      .flatMap(p => endedRunsForProject(p, /** @type {string} */ (bank)))
-      .filter(r => !written.has(KIND_TABLE['orca-run'].key(r)));
+    const stored = history.filter(r => r.kind === 'orca-run');
+    const written = new Set(stored.map(r => r.key ?? KIND_TABLE['orca-run'].key(r)));
+    const ended = projectList(/** @type {string} */ (bank)).flatMap(p => endedRunsForProject(p, /** @type {string} */ (bank)));
+    const droppedKeys = new Set(stored.filter(r => r.end === 'drop').map(r => r.key ?? KIND_TABLE['orca-run'].key(r)));
+    const merged = new Set(ended.filter(r => r.end === 'merge' && droppedKeys.has(KIND_TABLE['orca-run'].key(r))).map(r => KIND_TABLE['orca-run'].key(r)));
+    if (merged.size) {
+      replaceRows(/** @type {string} */ (bank), new Set([...merged].map(k => `orca-run\n${k}`)), []);
+      for (const k of merged) written.delete(k);
+    }
+    const fresh = ended.filter(r => !written.has(KIND_TABLE['orca-run'].key(r)));
     if (!fresh.length) return [];
     const minMs = transcriptRoot ? 0 : Math.min(...fresh.map(r => r.handoffMs).filter(Number.isFinite));
     const allSessions = [...new Set(fresh.flatMap(r => (r.dispatcherSession ? [...r.sessions, r.dispatcherSession] : r.sessions)))];

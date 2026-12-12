@@ -70,8 +70,8 @@ A project skill edit is read at its next use; a new project skill appears in the
 
 **Description limits and `bank check`.**
 Per skill: a `description` over 250 characters is an error.
-Total: Claude Code lists skill descriptions within a budget of 1% of the context window and, on overflow, drops the descriptions of the least-invoked skills first (code.claude.com/docs/en/skills.md, "Skill descriptions are cut short"); learned skills are the likely victims.
-`bank check` sums the `description` lengths of every entry in the Claude Code skills dir and warns when the sum passes the budget for the default context window, naming `skillListingBudgetFraction` and `skillOverrides` as the remedies.
+Total: Claude Code lists skill descriptions within a character budget (`SLASH_COMMAND_TOOL_CHAR_BUDGET`; fallback 8,000 when unset) and, on overflow, drops the descriptions of the least-invoked skills first (code.claude.com/docs/en/skills.md, "Skill descriptions are cut short"); learned skills are the likely victims.
+`bank check` sums name + description + 4 chars for every skill the harness lists (entries of the Claude Code skills dir, framework skills, enabled plugin skills and commands; `disable-model-invocation` and `skillOverrides` `off` skipped) and warns when the sum passes the budget read from `env.SLASH_COMMAND_TOOL_CHAR_BUDGET` in the Claude settings (8,000 when unset), naming that env key and `skillOverrides` as the remedies.
 `bank check` also lints skill frontmatter (`name` = folder, `description`, `source`, `created`), warns when a learned skill name equals one in `~/.agents/skills/` or `agent-skills/`, and includes `skills/` in its secret scan.
 
 **Migration.**

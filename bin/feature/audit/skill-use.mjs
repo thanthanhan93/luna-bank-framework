@@ -1,4 +1,4 @@
-// Learned-skill use per week for the audit history: loads per skill, and for a skill with `match-command` the sessions that ran it and the misses
+// Learned-skill use per week for the audit history: loads per skill, and for a skill with `match-command` the agents (main or subagent) that ran it and the misses (an agent that ran it and never loaded the skill, before or after)
 import { basename, dirname } from 'node:path';
 import { BANK } from '../../infra/roots.mjs';
 import { cfg, DAY_MS } from '../../infra/config.mjs';
@@ -18,15 +18,15 @@ const loadedSkills = c => {
 };
 
 /**
+ * One agent's transcript: a skill's first matching command is a hit, a miss only when that agent never loads the skill (before or after the command).
  * @param {{ proj: string, start: string, calls: { name: string, input: Record<string, unknown>, line?: number, ts?: string }[] }} ses
  * @param {ReturnType<typeof watchedSkills>} watched
  */
 function sessionHits({ proj, start, calls }, watched) {
   const day = start.slice(0, 10);
   const live = watched.filter(w => (w.scope === 'global' || w.scope === proj) && (!w.created || day >= w.created));
-  const loaded = new Set(), hits = new Map();
+  const loaded = new Set(calls.flatMap(loadedSkills)), hits = new Map();
   for (const c of calls) {
-    for (const n of loadedSkills(c)) loaded.add(n);
     if (c.name !== 'Bash' || typeof c.input.command !== 'string') continue;
     for (const w of live) if (!hits.has(w.key) && runsCommand(w.re, c.input.command)) hits.set(w.key, { key: w.key, skill: w.name, scope: w.scope, loaded: loaded.has(w.name), line: c.line, at: c.ts });
   }
@@ -46,7 +46,7 @@ const projectOf = cwd => { if (!projects.has(cwd)) { const d = resolveDir(cwd); 
 function* claudeSessions(sinceMs, root) {
   for (const s of recentTranscripts(sinceMs, ...(root ? [root] : []))) {
     const calls = toolCalls(s.transcript_path), start = calls.find(c => c.ts)?.ts;
-    if (start) yield { session: s.session_id, cwd: s.cwd, start, calls, subCalls: subagentTranscripts(s.transcript_path).flatMap(toolCalls) };
+    if (start) yield { session: s.session_id, cwd: s.cwd, start, calls, subCalls: subagentTranscripts(s.transcript_path).map(toolCalls) };
   }
 }
 
@@ -75,12 +75,13 @@ export function weeklyUse({ bank = BANK, days = cfg('windows.skill_use_days'), r
   for (const ses of sessions(bank, now - days * DAY_MS, root)) {
     const week = isoWeek(new Date(ses.start));
     if (!weeks.has(week)) continue;
-    const main = new Set(ses.calls.flatMap(loadedSkills)), sub = new Set(ses.subCalls.flatMap(loadedSkills));
+    const agents = ses.subCalls.length && Array.isArray(ses.subCalls[0]) ? ses.subCalls : (ses.subCalls.length ? [ses.subCalls] : []);
+    const main = new Set(ses.calls.flatMap(loadedSkills)), sub = new Set(agents.flat().flatMap(loadedSkills));
     for (const sk of skills) {
       if (!(sk.scope === 'global' || sk.scope === ses.proj) || !live(week, sk) || !(main.has(sk.name) || sub.has(sk.name))) continue;
       const c = cell(week, sk); c.loads++; if (!main.has(sk.name)) c.subLoads++;
     }
-    for (const h of sessionHits(ses, watched)) { const c = cell(week, { scope: h.scope, name: h.skill }); c.sessions++; if (!h.loaded) c.misses++; }
+    for (const calls of [ses.calls, ...agents]) for (const h of sessionHits({ ...ses, calls }, watched)) { const c = cell(week, { scope: h.scope, name: h.skill }); c.sessions++; if (!h.loaded) c.misses++; }
   }
   return [...cells.values()];
 }

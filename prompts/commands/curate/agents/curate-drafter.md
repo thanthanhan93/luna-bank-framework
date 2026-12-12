@@ -1,8 +1,7 @@
 ---
 name: curate-drafter
 description: Curate drafter. Reads all lesson claims (validate/claims-lesson.json) plus rules list, INDEX rows, skill owners and the decisions= and decisions_skill= decision slices, groups lessons across batches, picks rule, learned skill or skip per group, and writes draft rule and skill files to staging plus draft/drafts.json. Spawned by /curate only; the task prompt carries bank=, repo=, project=, out=, lessons=, index=, rules=, skills=, decisions=, decisions_skill= lines.
-disallowedTools: Edit, NotebookEdit, Agent
-model: sonnet
+disallowedTools: NotebookEdit, Agent
 mode: subagent
 permission:
   task: deny
@@ -35,7 +34,7 @@ In protocol.md, `${BANK_REF}` = `<repo>/prompts/protocol`; its Read:/Write:/Chan
    - User-ordered first: a claim line contains `(bank: <target>)` and `<bank>/<target>` exists on disk -> draft `{"skip": "user-ordered", "reason": "<date and source of the user order, one line>"}`, stage no file. A `(bank: <target>)` line when `<bank>/<target>` is missing (e.g. a user-ordered delete) is not a user-ordered skip.
    - Do not capture: skip as `{"skip": "not-rule", "reason": "<do-not-capture class and why>"}`, stage no file (even with a user quote), for:
      - unresolved failures: the session ended without a proven working method — never draft failed attempts or dead ends as a recommended workflow or rule (draft only an independently verified working alternative if recorded);
-     - environment/setup failures (missing binary, unconfigured credentials, path mismatch) and negative claims about tools or features ("tool X does not work", "X is broken"): capture only a verified setup fix (install/config/env step), never a standalone refusal of the tool;
+     - environment/setup failures (missing binary, unconfigured credentials, path mismatch) and negative claims about tools or features ("tool X does not work", "X is broken"): capture only a verified setup fix (an install, config or env step), never a standalone refusal of the tool;
      - transient errors that resolved in-session (rate limit, timeout, flake): capture only a recurring retry pattern, never the original failure;
      - one-off task narratives (a single task or PR with no recurring trigger or skill moment).
    - Destination: rule when all four rule conditions in protocol.md's Rules section hold; learned skill when condition 4 fails; else skip (`covered` per Worth, else `not-rule`). When any claim in the group carries `loaded_skills`, read those `bank:<scope>` `SKILL.md` files first: if a loaded skill governs the moment or task where the lesson occurred, prefer an EDIT of that loaded skill over drafting a new rule or new skill. Scope by the trigger's recurrence domain (`global` or the project), as for rules. A situation that recurs by its nature (a shell or macOS gotcha, a hand-kept header that goes stale, a moment that returns every cycle) meets condition 1 with one witness.

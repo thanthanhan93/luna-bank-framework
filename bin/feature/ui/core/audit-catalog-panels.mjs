@@ -320,7 +320,7 @@ export const AUDIT_PANELS = [
   {
     id: 'a-items',
     topic: 'cost',
-    title: 'Most expensive items, last 4 weeks',
+    title: 'Item total cost, most expensive items, last 4 weeks',
     help: 'find the backlog items that cost far more than their kind usually does, and open them to see why. USD of every session tied to the item (lead, workers, subagents), summed over the last four weeks; the label shows merged PRs, so a costly item with no merge stands out. Each week lists its ten costliest items, so an item outside every weekly top ten is not counted.',
     span: 7,
     form: 'item-bars',
@@ -332,7 +332,7 @@ export const AUDIT_PANELS = [
   {
     id: 'a-kind',
     topic: 'cost',
-    title: 'Cost per item, by kind',
+    title: 'Item total cost, by kind',
     help: 'know the normal price of a feature, a fix, a chore or a decision, and spot a kind whose price is drifting up. Band: p50 (left end, the usual price) to p95 (right end, the expensive tail) of USD per item and week, averaged over the last four weeks weighted by items.',
     span: 5,
     form: 'kind-bands',

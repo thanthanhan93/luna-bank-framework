@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
 import {
   SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR,
-  skillsHome, projectSkillsHome, skillsRoot, skillsDir, skillFile, skillRel, isOurs, lintSkills, skillBudgetChars, skillsWarnings,
+  skillsHome, projectSkillsHome, skillsRoot, skillsDir, skillFile, skillRel, isOurs, lintSkills, skillsWarnings, readSettings, enabledPluginRoots,
   skillIndexLine, firstDescLine, fullDesc, readSkillOverrides, frameworkSkills, skillLines,
   learnedSkillItem, learnedSkills, matchCommand, commandText, runsCommand, matchCommandProblem,
 } from './skill.mjs';
@@ -171,44 +171,51 @@ const mkDest = (bank, descs) => {
 
 const fwDirs = (/** @type {string} */ d) => /** @type {string[]} */ (/** @type {unknown} */ (d));
 
-test('skillBudgetChars defaults to 20000', () => {
-  assert.equal(skillBudgetChars(), 20000);
-});
+/** @param {string} dest @param {string} name @param {string} extra */
+const addSkill = (dest, name, extra = '') => {
+  mkdirSync(join(dest, name), { recursive: true });
+  writeFileSync(join(dest, name, 'SKILL.md'), `---\nname: ${name}\ndescription: dd\n${extra}---\nbody\n`);
+};
 
-test('skillsWarnings warns when descriptions pass the budget', () => {
+test('skillsWarnings: total over budget warns with total, budget, source and remedy', () => {
   const bank = tmp();
-  const w = skillsWarnings({ bank, dest: mkDest(bank, [10000, 10001]), system: tmp(), framework: fwDirs(tmp()) });
+  const w = skillsWarnings({ bank, dest: mkDest(bank, [6000, 6001]), system: tmp(), framework: fwDirs(tmp()), budget: '12000' });
   assert.equal(w.length, 1);
-  assert.match(w[0], /descriptions total 20001 chars > budget 20000/);
-  for (const s of ['context.skills_warn_chars', 'BANK_CTX_SKILLS_WARN_CHARS', 'skillOverrides', '4 chars/token', 'bank-served skills only']) assert.ok(w[0].includes(s), s);
+  assert.match(w[0], /listed skills total 12013 chars .* > budget 12000 \(SLASH_COMMAND_TOOL_CHAR_BUDGET in the Claude settings env\)/);
+  for (const s of ['set SLASH_COMMAND_TOOL_CHAR_BUDGET in the settings env to at least 12013', 'skillOverrides']) assert.ok(w[0].includes(s), s);
 });
 
-test('skillsWarnings counts bank skills only: skills outside the bank root are not counted', () => {
-  const bank = tmp(), outside = tmp(), dest = mkDest(bank, [10000]);
+test('skillsWarnings: unset budget uses the harness fallback 8000 and says so', () => {
+  const bank = tmp();
+  const w = skillsWarnings({ bank, dest: mkDest(bank, [4000, 4000]), system: tmp(), framework: fwDirs(tmp()) });
+  assert.equal(w.length, 1);
+  assert.match(w[0], /total 8012 chars .* > budget 8000 \(SLASH_COMMAND_TOOL_CHAR_BUDGET is unset in the Claude settings env, so the harness fallback 8000\)/);
+  assert.deepEqual(skillsWarnings({ bank, dest: mkDest(bank, [3988, 4000]), system: tmp(), framework: fwDirs(tmp()) }), []);
+});
+
+test('skillsWarnings counts every skill the harness lists, not only bank skills', () => {
+  const bank = tmp(), outside = tmp(), dest = mkDest(bank, [100]);
   mkdirSync(join(outside, 'ext')); writeFileSync(join(outside, 'ext', 'SKILL.md'), `---\nname: ext\ndescription: ${'x'.repeat(15000)}\n---\nbody\n`);
   symlinkSync(join(outside, 'ext'), join(dest, 'ext'));
-  mkdirSync(join(dest, 'plain')); writeFileSync(join(dest, 'plain', 'SKILL.md'), `---\nname: plain\ndescription: ${'x'.repeat(15000)}\n---\nbody\n`);
-  assert.match(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()) })[0], /total 25000 chars/);
+  assert.deepEqual(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()), budget: '100000' }), []);
+  assert.match(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()), budget: '15000' })[0], /total 15113 chars/);
 });
 
-test('skillBudgetChars and skillsWarnings honour BANK_CTX_SKILLS_WARN_CHARS', () => {
-  const prev = process.env.BANK_CTX_SKILLS_WARN_CHARS;
-  process.env.BANK_CTX_SKILLS_WARN_CHARS = '100';
-  try {
-    assert.equal(skillBudgetChars(), 100);
-    const bank = tmp();
-    const w = skillsWarnings({ bank, dest: mkDest(bank, [60, 41]), system: tmp(), framework: fwDirs(tmp()) });
-    assert.equal(w.length, 1);
-    assert.match(w[0], /descriptions total 101 chars > budget 100/);
-  } finally {
-    if (prev === undefined) delete process.env.BANK_CTX_SKILLS_WARN_CHARS;
-    else process.env.BANK_CTX_SKILLS_WARN_CHARS = prev;
-  }
+test('skillsWarnings counts framework skills once and enabled plugin skills and commands', () => {
+  const bank = tmp(), dest = tmp(), fw = tmp(), pl = tmp();
+  addSkill(fw, 'fw');
+  symlinkSync(join(fw, 'fw'), join(dest, 'fw'));
+  addSkill(join(pl, 'skills'), 'ps');
+  mkdirSync(join(pl, 'commands')); writeFileSync(join(pl, 'commands', 'pc.md'), '---\ndescription: dd\n---\nbody\n');
+  const plugins = { roots: [{ name: 'p', root: pl }], missing: ['gone@m'] };
+  const w = skillsWarnings({ bank, dest, system: tmp(), framework: [fw], budget: '1', plugins });
+  assert.match(w[0], /total 28 chars/);
+  assert.ok(w[0].includes('not counted: plugin gone@m'));
 });
 
 test('skillsWarnings is silent at exactly the budget', () => {
   const bank = tmp();
-  assert.deepEqual(skillsWarnings({ bank, dest: mkDest(bank, [10000, 10000]), system: tmp(), framework: fwDirs(tmp()) }), []);
+  assert.deepEqual(skillsWarnings({ bank, dest: mkDest(bank, [10000, 10000]), system: tmp(), framework: fwDirs(tmp()), budget: '20012' }), []);
 });
 
 test('skillsWarnings counts symlinked skills and skips entries without SKILL.md', () => {
@@ -216,26 +223,26 @@ test('skillsWarnings counts symlinked skills and skips entries without SKILL.md'
   mkdirSync(join(real, 'ln'), { recursive: true }); writeFileSync(join(real, 'ln', 'SKILL.md'), `---\nname: ln\ndescription: ${'x'.repeat(10001)}\n---\n`);
   symlinkSync(join(real, 'ln'), join(dest, 'ln'));
   mkdirSync(join(dest, 'empty'));
-  assert.match(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()) })[0], /total 20001 chars/);
+  assert.match(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()), budget: '20000' })[0], /total 20013 chars/);
 });
 
 test('skillsWarnings counts a block-scalar description in full', () => {
   const bank = tmp(), dest = mkDest(bank, [10000]), d = join(dest, 'blk');
   mkdirSync(d); writeFileSync(join(d, 'SKILL.md'), `---\nname: blk\ndescription: >-\n  ${'x'.repeat(5000)}\n\n  ${'y'.repeat(5001)}\n---\nbody\n`);
-  assert.match(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()) })[0], /total 20002 chars/);
+  assert.match(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()), budget: '20000' })[0], /total 20015 chars/);
 });
 
 test('skillsWarnings skips skills with disable-model-invocation: true', () => {
   const bank = tmp(), dest = mkDest(bank, [10000, 10000]), d = join(dest, 'off');
   mkdirSync(d); writeFileSync(join(d, 'SKILL.md'), `---\nname: off\ndescription: ${'x'.repeat(500)}\ndisable-model-invocation: true\n---\nbody\n`);
-  assert.deepEqual(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()) }), []);
+  assert.deepEqual(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()), budget: '20012' }), []);
 });
 
 test('skillsWarnings: override off drops a skill, name-only drops its description', () => {
   const bank = tmp(), dest = mkDest(bank, [10000, 10000, 10000]);
-  assert.equal(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()) }).length, 1);
-  assert.deepEqual(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()), overrides: { s0: 'off', s1: 'name-only' } }), []);
-  assert.equal(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()), overrides: { s0: 'on' } }).length, 1);
+  assert.equal(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()), budget: '20012' }).length, 1);
+  assert.deepEqual(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()), overrides: { s0: 'off', s1: 'name-only' }, budget: '20012' }), []);
+  assert.equal(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()), overrides: { s0: 'on' }, budget: '20012' }).length, 1);
 });
 
 test('readSkillOverrides merges user, project and local settings, later wins', () => {
@@ -437,4 +444,16 @@ test('frameworkSkills depth limit (5 ok, 6 skipped) and skillLines sorting/filte
   assert.deepEqual(allOwners, ['bank', 'bank', 'bank', 'bank', 'bank', 'bank', 'framework', 'framework', 'framework', 'framework', 'framework', 'system', 'system', 'system']);
   const inBankLines = skillLines({ frameworkDir: tmp(), skillsHome: join(bank, 'skills', 'other'), systemDir: tmp() }, bank, 'proj');
   assert.equal(inBankLines.some(l => l.startsWith('o-skill |')), false);
+});
+
+test('readSettings and enabledPluginRoots: budget env and enabled plugins come from the settings files, later wins', () => {
+  const home = tmp(), cwd = tmp(), plug = tmp();
+  mkdirSync(join(home, '.claude', 'plugins'), { recursive: true }); mkdirSync(join(cwd, '.claude'), { recursive: true });
+  writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ env: { SLASH_COMMAND_TOOL_CHAR_BUDGET: '1', K: 'v' }, enabledPlugins: { 'a@m': true, 'b@m': true, 'c@m': false } }));
+  writeFileSync(join(cwd, '.claude', 'settings.local.json'), JSON.stringify({ env: { SLASH_COMMAND_TOOL_CHAR_BUDGET: '60000' } }));
+  writeFileSync(join(home, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'a@m': [{ installPath: plug }], 'c@m': [{ installPath: plug }] } }));
+  const st = readSettings({}, home, cwd);
+  assert.equal(st.env.SLASH_COMMAND_TOOL_CHAR_BUDGET, '60000');
+  assert.equal(st.env.K, 'v');
+  assert.deepEqual(enabledPluginRoots(st), { roots: [{ name: 'a', root: plug }], missing: ['b@m'] });
 });

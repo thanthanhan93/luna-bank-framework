@@ -104,7 +104,7 @@ test('skill-use collect(): aggregates loads, subLoads, sessions, and misses from
   }
 
   const wt = rows.find(r => r.week === PAST_WEEK && r.scope === 'global' && r.skill === 'wt');
-  assert.deepEqual([wt.loads, wt.subLoads, wt.sessions, wt.misses], [3, 1, 3, 2]);
+  assert.deepEqual([wt.loads, wt.subLoads, wt.sessions, wt.misses], [3, 1, 3, 1]);
 
   const projSk = rows.find(r => r.week === PAST_WEEK && r.scope === projName && r.skill === 'proj-sk');
   assert.deepEqual([projSk.loads, projSk.subLoads, projSk.sessions, projSk.misses], [1, 1, null, null]);

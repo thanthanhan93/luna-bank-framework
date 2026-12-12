@@ -52,10 +52,21 @@ test('groupIndex: a child belongs to its parent, a parent with children to itsel
   assert.equal(idx.isParent(by('a-kid')), false);
 });
 
-test('groupIndex: a group whose parent item is gone takes its colour from a child', () => {
+test('groupIndex: a group whose parent item is gone has no hue even when a child has a colour', () => {
   const idx = groupIndex(/** @type {any} */ ([open('c1', 'ready', { parent: 'ghost', color: 'amber' }), open('c2', 'ready', { parent: 'ghost' })]));
-  assert.equal(idx.hueOfGroup('ghost'), COLOR_HUES.amber);
+  assert.equal(idx.hueOfGroup('ghost'), null);
   assert.equal(idx.parentOf('ghost'), undefined);
+});
+
+test('groupIndex: a parent without colour yields no hue despite a coloured child; a parent colour wins over its children', () => {
+  const idx = groupIndex(/** @type {any} */ ([
+    open('p1', 'ready', { color: undefined }),
+    open('c1', 'ready', { parent: 'p1', color: 'amber' }),
+    open('p2', 'ready', { color: 'teal' }),
+    open('c2', 'ready', { parent: 'p2', color: 'rose' }),
+  ]));
+  assert.equal(idx.hueOfGroup('p1'), null);
+  assert.equal(idx.hueOfGroup('p2'), COLOR_HUES.teal);
 });
 
 test('parentLanes: open parents first, then done parents with an open child, then no parent; closed groups and no-parent done sit apart', () => {
