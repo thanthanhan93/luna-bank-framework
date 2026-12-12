@@ -4273,6 +4273,18 @@ test('serve: GET /api/live-tasks, live-workers, live-overview, live-rules and li
   assert.ok(Array.isArray(workers.dispatches));
 });
 
+test('serve: GET /api/adapters returns the CLI x hook-event matrix with error counts', async () => {
+  const { base } = useBank();
+  const r = await fetch(`${base}/api/adapters`);
+  assert.equal(r.status, 200);
+  const d = await r.json();
+  assert.ok(d.clis.includes('claude') && d.clis.length > 1, 'clis');
+  assert.ok(Array.isArray(d.events) && d.events.length > 0, 'events');
+  assert.equal(typeof d.matrix, 'object');
+  assert.equal(typeof d.errors.total, 'number');
+  assert.ok(!Number.isNaN(Date.parse(d.updatedAt)));
+});
+
 test('ui: header #pj filters views, #l auto-collapses on dash/config, and #config toggles context', async () => {
   const { bank, base } = useBank();
   put(bank, 'knowledge/alpha/a.md', '---\nsummary: Alpha note\ncreated: 2026-12-01\n---\n# Alpha\n');
