@@ -9,6 +9,9 @@ import { scanTelemetry } from './audit-session-telemetry.mjs';
 import sessionIdleCollector from './collect/session-idle.mjs';
 import compactionsCollector from './collect/compactions.mjs';
 import hookLatencyCollector from './collect/hook-latency.mjs';
+import hookLatencyByEvent from './measure/hook-latency-by-event.mjs';
+import { runMeasure } from './measure-run.mjs';
+import { KIND_TABLE } from '../../entity/audit-kinds.mjs';
 
 const NOW = Date.parse('2026-12-07T12:00:00.000Z');
 
@@ -183,4 +186,30 @@ test('telemetry collectors skip claude-code sessions their kind already has in h
     if (prevCfg === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prevCfg;
     if (prevDb === undefined) delete process.env.BANK_OPENCODE_DB; else process.env.BANK_OPENCODE_DB = prevDb;
   }
+});
+
+test('hook-latency-by-event reports timed-out and failed bank hooks per event next to a percentile of completed hooks only', () => {
+  const root = tmp();
+  const bank = tmp();
+  const projDir = join(tmp(), 'repo');
+  const bankCmd = 'node "${BANK_FRAMEWORK}/bin/bank.mjs" guard run before-tool --cli claude';
+  writeClaudeTranscript(root, projDir, 'sid-timeouts', [
+    { type: 'attachment', timestamp: '2026-12-03T10:00:00.000Z', attachment: { type: 'hook_success', hookEvent: 'PreToolUse', command: bankCmd, durationMs: 100 } },
+    { type: 'attachment', timestamp: '2026-12-03T10:00:01.000Z', attachment: { type: 'hook_success', hookEvent: 'PreToolUse', command: bankCmd, durationMs: 300 } },
+    { type: 'attachment', timestamp: '2026-12-03T10:00:02.000Z', attachment: { type: 'hook_cancelled', hookEvent: 'PreToolUse', command: bankCmd, durationMs: 5033, timedOut: true, timeoutMs: 5000 } },
+    { type: 'attachment', timestamp: '2026-12-03T10:00:03.000Z', attachment: { type: 'hook_non_blocking_error', hookEvent: 'PreToolUse', command: bankCmd, durationMs: 40, exitCode: 1 } },
+    { type: 'attachment', timestamp: '2026-12-03T10:00:04.000Z', attachment: { type: 'hook_cancelled', hookEvent: 'UserPromptSubmit', command: 'node "${BANK_FRAMEWORK}/bin/bank.mjs" question-chat', durationMs: 5010, timedOut: true } },
+    { type: 'attachment', timestamp: '2026-12-03T10:00:05.000Z', attachment: { type: 'hook_cancelled', hookEvent: 'PreToolUse', command: '/bin/sh other-hook.sh', durationMs: 9000, timedOut: true } },
+    { type: 'assistant', timestamp: '2026-12-03T10:00:06.000Z', message: { id: 'm1', model: 'claude-sonnet-4', usage: { input_tokens: 1, output_tokens: 1 } } },
+  ]);
+
+  const { hookRows } = scanTelemetry({ bank, now: NOW, root, opencodeDb: join(tmp(), 'none.db'), modelCatalog: join(tmp(), 'none.json') });
+  const rows = hookRows.map(r => ({ v: KIND_TABLE['hook-latency'].v, at: '2026-12-03T00:00:00Z', ...r }));
+  const byId = Object.fromEntries(runMeasure(hookLatencyByEvent, { 'hook-latency': rows }, { now: NOW }).map(r => [r.id, r]));
+
+  assert.equal(byId['hook-latency-by-event.claude.PreToolUse.p95'].value, 300);
+  assert.equal(byId['hook-latency-by-event.claude.PreToolUse.p95'].n, 2);
+  assert.equal(byId['hook-latency-by-event.claude.PreToolUse.failed'].value, 2);
+  assert.equal(byId['hook-latency-by-event.claude.UserPromptSubmit.failed'].value, 1);
+  assert.equal(byId['hook-latency-by-event.claude.UserPromptSubmit.p95'], undefined);
 });

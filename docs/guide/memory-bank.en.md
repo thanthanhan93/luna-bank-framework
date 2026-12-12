@@ -260,7 +260,6 @@ node bin/bank.mjs recent --days 3
     | `recorded-mistakes`, `corrects-lines-per-month` | How many mistakes are recorded, and how many `CORRECTS` lines per month? |
     | `skill-miss-share` | Are tracked skills skipped when a matching command runs? |
     | `guard-block-fires-per-session`, `guard-inject-fires-per-session` | How often does each guard fire block or inject per session? |
-    | `guard-pass-fail-and-top-5` | What are the guards' pass and fail rates, and which five guards fire most? |
     | `session-start-chars`, `session-start-composition` | How large is the session-start context, and how is it split across rules, index and skills? |
     | `backlog-throughput-and-merge-time` | How many items complete, dispatch and merge? |
 

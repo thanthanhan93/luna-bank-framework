@@ -10,7 +10,6 @@ import { migrateGrain } from './grain-migrate.mjs';
 const NOW = Date.parse('2026-12-11T12:00:00Z');
 const TOK = { in: 10, out: 1, cacheRead: 80, cacheWrite: 10 };
 const COUNTS = { run: 0, fire: 0, error: 0, dispatcher: 0 };
-const RESULTS = { changed: 0, unchanged: 0, failed: 0 };
 
 /** @param {string} kind @param {Record<string, any>} f @param {number} v */
 const line = (kind, f, v) => JSON.stringify({ v, kind, key: KIND_TABLE[/** @type {keyof typeof KIND_TABLE} */ (kind)].key(f), at: '2026-11-23T00:00:00.000Z', ...f });
@@ -19,7 +18,7 @@ const line = (kind, f, v) => JSON.stringify({ v, kind, key: KIND_TABLE[/** @type
 const sessionCost = (session, f) => ({ kind: 'session-cost', platform: 'opencode', session, agent: null, model: 'm', project: 'p', directory: '/p', cost: 1, tokens: TOK, unmatched: 0, ...f });
 
 /** @param {string} week @param {string} platform @param {number} fire @param {string} [day] */
-const guard = (week, platform, fire, day) => ({ kind: 'guard', week, ...(day && { day }), platform, project: 'p', guard: 'g', kinds: { ...COUNTS, fire }, results: RESULTS, effects: { block: fire, inject: 0 } });
+const guard = (week, platform, fire, day) => ({ kind: 'guard', week, ...(day && { day }), platform, project: 'p', guard: 'g', kinds: { ...COUNTS, fire }, effects: { block: fire, inject: 0 } });
 
 /** @param {Array<Record<string, any>>} stored */
 function bankWith(stored) {

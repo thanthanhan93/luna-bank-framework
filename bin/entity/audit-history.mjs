@@ -11,7 +11,6 @@ import { isoWeek, weekOfDay } from './period.mjs';
 
 export const HISTORY_REL = join(AUDIT_DIR, 'history.jsonl');
 /** @param {string} bank @param {string} week */
-export const judgeDir = (bank, week) => join(bank, AUDIT_DIR, 'judge', week);
 const LEGACY_AUDIT_REL = join(WORK_DIR, 'global', 'audit');
 /** @param {string} bank */
 const historyPath = bank => join(bank, HISTORY_REL);

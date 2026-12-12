@@ -1,13 +1,14 @@
 // Audit kinds entity: the one owner of the history row kinds (audit spec R6): name, version, key function and one field schema per version.
 import { nullable, checkFields, sampleFields, schemaPaths } from './audit-schema.mjs';
-import { GUARD_KINDS, SIGNAL_RESULTS, SIGNAL_EFFECTS } from './guard-signal.mjs';
+import { GUARD_KINDS, SIGNAL_EFFECTS } from './guard-signal.mjs';
 import { comparePeriods, periodKind, weekOfDay } from './period.mjs';
 
 /** @param {readonly string[]} names */
 const counts = names => Object.fromEntries(names.map(n => [n, 'number']));
 
-const GUARD_V1 = { project: 'string', guard: 'string', kinds: counts(GUARD_KINDS), results: counts(SIGNAL_RESULTS) };
+const GUARD_V1 = { project: 'string', guard: 'string', kinds: counts(GUARD_KINDS), results: counts(['changed', 'unchanged', 'failed']) };
 const GUARD_V2 = { ...GUARD_V1, platform: 'string', effects: counts(SIGNAL_EFFECTS) };
+const GUARD_V4 = { project: 'string', guard: 'string', kinds: counts(GUARD_KINDS), platform: 'string', effects: counts(SIGNAL_EFFECTS), day: 'string' };
 
 const SESSION_COST_V1 = {
   platform: 'string', session: 'string', '?parent': 'string|null', agent: 'string|null', model: 'string|null', project: 'string|null', directory: 'string',
@@ -17,6 +18,8 @@ const SESSION_COST_V1 = {
 const BANK_USE_V1 = { platform: 'string', session: 'string', project: 'string', searches: { calls: 'number', known: 'number', zero: 'number' }, reads: 'array' };
 
 const TOOL_EVENTS_V1 = { ts: 'string', sid: 'string', seq: 'number', cli: 'string', tool: 'string', ok: 'boolean', '?exit': 'number|null', '?error': 'string|null', project: 'string' };
+
+const HOOK_LATENCY_V1 = { platform: 'string', session: 'string', hookEvent: 'string', durations: 'array' };
 
 const TEST_RUN_WEEK_V1 = { project: 'string', runs: 'number', failedRuns: 'number', tests: 'array' };
 
@@ -67,8 +70,8 @@ export const KIND_TABLE = Object.freeze({
     fields: { 1: { run: 'string', seq: 'number', severity: 'string', '?step': 'string|null', '?role': 'string|null', '?attempt': 'number|null', '?class': 'string|null' } },
   },
   guard: {
-    name: 'guard', v: 3, key: /** @param {AuditRow} r */ r => (r.platform === undefined ? `${r.week}|${r.project}|${r.guard}` : `${weekDayPrefix(r)}${r.platform}|${r.project}|${r.guard}`),
-    fields: { 1: GUARD_V1, 2: GUARD_V2, 3: { ...GUARD_V2, day: 'string' } },
+    name: 'guard', v: 4, key: /** @param {AuditRow} r */ r => (r.platform === undefined ? `${r.week}|${r.project}|${r.guard}` : `${weekDayPrefix(r)}${r.platform}|${r.project}|${r.guard}`),
+    fields: { 1: GUARD_V1, 2: GUARD_V2, 3: { ...GUARD_V2, day: 'string' }, 4: GUARD_V4 },
   },
   'guard-sessions': {
     name: 'guard-sessions', v: 2, key: /** @param {AuditRow} r */ r => `${weekDayPrefix(r)}${r.platform}`,
@@ -161,12 +164,9 @@ export const KIND_TABLE = Object.freeze({
     } },
   },
   'hook-latency': {
-    name: 'hook-latency', v: 1,
+    name: 'hook-latency', v: 2,
     key: /** @param {AuditRow} r */ r => `${r.platform}|${r.session}|${r.hookEvent}`,
-    fields: { 1: {
-      platform: 'string', session: 'string', hookEvent: 'string',
-      durations: 'array',
-    } },
+    fields: { 1: HOOK_LATENCY_V1, 2: { ...HOOK_LATENCY_V1, failed: 'number|null' } },
   },
   'test-run-week': {
     name: 'test-run-week', v: 3, key: /** @param {AuditRow} r */ r => `${weekDayPrefix(r)}${r.project}`,

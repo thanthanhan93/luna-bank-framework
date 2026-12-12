@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { BANK, ROOT } from '../../bin/infra/roots.mjs';
 import { compareRows } from './compare.mjs';
-import { adapterFixRate, curateDuration, hookLatency, sessionsPerRole, sessionsPerRoleWeekly, stockFlow, stockFlowMonthly, sumDaysToWeeks } from './history-measures.mjs';
+import { adapterFixRate, curateDuration, hookLatency, sessionsPerRole, sessionsPerRoleWeekly, stockFlow, stockFlowRollup, sumDaysToWeeks } from './history-measures.mjs';
 import { cleanupActions, cleanupBatches, costPerMergedPr, reviewerFindings, reviewRounds, silentExits, unitMinutes } from './ledger-measures.mjs';
 import { agyPriceTable, graphifyUseByRole, leftoversToTidy, sessionStartContext } from './live-checks.mjs';
 import { dashboardRows, projectNameOf } from './raw.mjs';
@@ -34,23 +34,6 @@ const weekRollup = (ctx, dashboard) => {
   const summed = sumDaysToWeeks(dashboard);
   const result = compareRows(summed, weekly.filter(r => summed.some(s => s.period === r.period)));
   return result.verdict === 'wrong' ? { wrong: true, details: [`week view (sum of day rows) against distinct root sessions per week: ${result.mismatches.join('; ')}`] } : { details: [`${summed.length} week cells with day rows equal the distinct root sessions of their week`] };
-};
-
-/** @type {(ctx: Ctx, dashboard: CompareRow[]) => Extra} */
-const monthSpec = (ctx, dashboard) => {
-  const spec = stockFlowMonthly(ctx);
-  const shown = new Map();
-  for (const r of dashboard) {
-    if (r.id !== 'rule-skill-stock-flow.total.added' && r.id !== 'rule-skill-stock-flow.total.removed') continue;
-    const key = `${r.period.slice(0, 7)}.${r.id.endsWith('added') ? 'added' : 'removed'}`;
-    shown.set(key, (shown.get(key) ?? 0) + (r.value ?? 0));
-  }
-  const lines = [];
-  for (const [month, m] of spec) for (const kind of /** @type {const} */ (['added', 'removed'])) {
-    const got = shown.get(`${month}.${kind}`) ?? 0;
-    if (got !== m[kind]) lines.push(`${month} ${kind}: day-over-day rows sum to ${got}, the spec's week-over-week reading gives ${m[kind]} (spec text lags the code)`);
-  }
-  return { details: lines };
 };
 
 /** @type {(ctx: Ctx, dashboard: CompareRow[]) => Extra} */
@@ -99,7 +82,7 @@ export const checks = ui => {
     { no: '49', id: 'sessions-per-cli-role-week', run: measureRun('sessions-per-cli-role-week', sessionsPerRole, weekRollup) },
     { no: '50', id: 'cleanup-actions-per-month', run: measureRun('cleanup-actions-per-month', cleanupActions) },
     { no: '51', id: 'cleanup-tokens-saved-per-batch', run: measureRun('cleanup-tokens-saved-per-batch', cleanupBatches) },
-    { no: '53', id: 'rule-skill-stock-flow', run: measureRun('rule-skill-stock-flow', stockFlow, monthSpec) },
+    { no: '53', id: 'rule-skill-stock-flow', run: measureRun('rule-skill-stock-flow', stockFlow, stockFlowRollup) },
     { no: '56', id: 'unit-minutes-by-role', run: measureRun('unit-minutes-by-role', unitMinutes) },
     { no: '57', id: 'silent-exits-by-role', run: measureRun('silent-exits-by-role', silentExits) },
     { no: '59', id: 'review-first-pass-and-rounds', run: measureRun('review-first-pass-and-rounds', reviewRounds) },

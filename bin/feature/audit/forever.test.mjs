@@ -371,3 +371,7 @@ test('backlog-claims: a branch switch in a claimed checkout busts the worktree c
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test('no forever loader reads judge labels, since nothing writes them', () => {
+  assert.equal('judges' in FOREVER, false);
+});

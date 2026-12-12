@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { tmp } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
 import { cfgDefault } from '../infra/config.mjs';
-import { appendSignal, readSignals, signalDir, sidSafe, signalStem, signalPlatform, SIGNAL_KINDS, SIGNAL_RESULTS, SIGNAL_EFFECTS, DETAIL_MAX } from './guard-signal.mjs';
+import { appendSignal, readSignals, signalDir, sidSafe, signalStem, signalPlatform, SIGNAL_KINDS, SIGNAL_EFFECTS, DETAIL_MAX } from './guard-signal.mjs';
 
 const NOW = new Date(2026, 10, 2, 10, 0, 0);
 /** @param {string} file */
@@ -100,7 +100,7 @@ test('appendSignal: unicode round-trips', () => {
 
 test('appendSignal: refuses an empty or invalid record and writes nothing', () => {
   const bank = tmp();
-  for (const rec of [undefined, null, {}, { guard: '' }, { guard: 'g' }, { guard: 'g', kind: 'bogus' }, { guard: 'g', kind: 'run', result: 'weird' }, { guard: 'g', kind: 'pending' }, { guard: 'g', kind: 'delivered' }, { guard: 'g', kind: 'cap' }])
+  for (const rec of [undefined, null, {}, { guard: '' }, { guard: 'g' }, { guard: 'g', kind: 'bogus' }, { guard: 'g', kind: 'pending' }, { guard: 'g', kind: 'delivered' }, { guard: 'g', kind: 'cap' }])
     assert.equal(appendSignal(rec, { bank, project: 'p', sid: 's', now: NOW }), false, JSON.stringify(rec));
   assert.equal(existsSync(join(bank, '.cache')), false);
 });
@@ -257,8 +257,7 @@ test('appendSignal: appends local per-project per-session records and routes unr
 
 test('signalStem, signalPlatform, clip surrogate, shape, prune boundary, withFile, and sort ties', () => {
   assert.deepEqual(signalStem('2026-11-02-ses_123'), { date: '2026-11-02', sid: 'ses_123' });
-  assert.equal(signalPlatform('2026-11-02-ses_123'), 'opencode');
-  assert.equal(signalPlatform('2026-11-02-abc12345'), 'claude-code');
+  assert.deepEqual(['claude', 'opencode', 'agy', undefined, 'bogus'].map(cli => signalPlatform({ cli })), ['claude-code', 'opencode', 'agy', null, null]);
 
   const b = tmp();
   assert.equal(appendSignal(null, { bank: b }), false);
@@ -315,17 +314,13 @@ test('appendSignal ignores gitignore error when .cache is unwritable', () => {
   }
 });
 
-test('signal tables: SIGNAL_EFFECTS and SIGNAL_RESULTS pinned; shape rejects bad results, accepts result-less records', () => {
+test('signal tables: SIGNAL_EFFECTS pinned; shape keeps no result field', () => {
   const b = tmp();
   assert.deepEqual(SIGNAL_EFFECTS, ['block', 'inject']);
-  assert.deepEqual(SIGNAL_RESULTS, ['changed', 'unchanged', 'failed']);
   assert.equal(appendSignal({ guard: 'g-one', version: 'v', kind: 'run', result: 'unchanged' }, { bank: b, sid: 's1', now: NOW }), true);
-  assert.equal(appendSignal({ guard: 'g-one', version: 'v', kind: 'run', result: 'failed' }, { bank: b, sid: 's1', now: NOW }), true);
-  assert.equal(appendSignal({ guard: 'g-one', version: 'v', kind: 'run', result: 'bogus' }, { bank: b, sid: 's1', now: NOW }), false);
-  assert.equal(appendSignal({ guard: 'g-one', version: 'v', kind: 'run' }, { bank: b, sid: 's1', now: NOW }), true);
   const recs = readSignals(b);
-  assert.equal(recs.length, 3);
-  assert.deepEqual(recs.map(r => r.result), ['unchanged', 'failed', undefined]);
+  assert.equal(recs.length, 1);
+  assert.ok(!('result' in recs[0]));
 });
 
 test('appendSignal: detail clips at exactly 200 bytes; an empty guard name is refused', () => {

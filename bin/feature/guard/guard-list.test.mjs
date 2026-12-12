@@ -104,7 +104,7 @@ test('list: --scope filters, --json prints one JSON line, unknown flag exits 2 w
   /** @type {{ id: string, runs: number, last: string }[]} */
   const arr = JSON.parse(json.out);
   assert.deepEqual(arr.map(x => x.id), ['g1', 'p1']);
-  assert.deepEqual(Object.keys(arr[0]), ['id', 'scope', 'effect', 'runs', 'fires', 'errors', 'last', 'changed', 'unchanged', 'failed', 'behaviour']);
+  assert.deepEqual(Object.keys(arr[0]), ['id', 'scope', 'effect', 'runs', 'fires', 'errors', 'last', 'behaviour']);
   assert.equal(arr[0].runs, 1);
   assert.equal(arr[0].last, DAY);
   const bad = await capture(() => main(['--nope'], { bank: b }));
@@ -185,14 +185,15 @@ test('list and show: malformed signal lines are skipped and valid counts remain'
   assert.match(sr.err, /malformed/);
 });
 
-test('list --json: a fire with result unchanged reports unchanged: 1', async () => {
+test('list --json: a fire counts as a fire; no guard writer records a result, so rows carry no result counts', async () => {
   const b = mkbank();
   putGuard(b, 'global', 'g1');
-  await putSignals(b, 'global', [sig('g1', 'fire', { result: 'unchanged' })], { now: NOW });
+  await putSignals(b, 'global', [sig('g1', 'fire')], { now: NOW });
   const json = await capture(() => main(['--json'], { bank: b }));
   assert.equal(json.code, 0);
   const [row] = JSON.parse(json.out);
-  assert.equal(row.unchanged, 1);
+  assert.equal(row.fires, 1);
+  assert.ok(!('changed' in row || 'unchanged' in row || 'failed' in row));
 });
 
 test('rowsOf: counts each guard from its own records, ignoring records without a guard name', () => {
@@ -203,15 +204,15 @@ test('rowsOf: counts each guard from its own records, ignoring records without a
   ];
   const recs = [
     { ts: '2026-11-02T10:00:00Z', guard: 'g-a', version: '1', kind: 'run' },
-    { ts: '2026-11-02T10:00:01Z', guard: 'g-a', version: '1', kind: 'fire', result: 'changed' },
+    { ts: '2026-11-02T10:00:01Z', guard: 'g-a', version: '1', kind: 'fire' },
     { ts: '2026-11-02T10:00:02Z', guard: 'g-b', version: '1', kind: 'error' },
     { ts: '2026-11-02T10:00:03Z', guard: '-', version: '1', kind: 'latency' },
     { ts: '2026-11-02T10:00:04Z', version: '1', kind: 'run' },
   ];
   const rows = rowsOf(/** @type {any} */ (guards), /** @type {any} */ (recs));
-  assert.deepEqual(rows.map(r => [r.id, r.runs, r.fires, r.errors, r.changed, r.last]), [
-    ['g-a', 1, 1, 0, 1, '2026-11-02'],
-    ['g-b', 0, 0, 1, 0, '-'],
-    ['g-idle', 0, 0, 0, 0, '-'],
+  assert.deepEqual(rows.map(r => [r.id, r.runs, r.fires, r.errors, r.last]), [
+    ['g-a', 1, 1, 0, '2026-11-02'],
+    ['g-b', 0, 0, 1, '-'],
+    ['g-idle', 0, 0, 0, '-'],
   ]);
 });

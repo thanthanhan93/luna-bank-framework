@@ -35,7 +35,7 @@
     ---
 
     Shows the measures of ended days, weeks and months in `bank ui`, one screen per topic.
-    Audit adds the claim, threshold, independent cross-check, and finding decisions (plus a **Judge** for labeled samples).
+    Audit adds the claim, threshold, independent cross-check, and finding decisions.
 
 </div>
 
@@ -44,7 +44,7 @@ flowchart LR
     S["Session, bank,<br/>Curate & PR data"]:::source --> SN["Snapshot<br/>Write audit/history.jsonl"]:::collect
     SN --> RP["Report<br/>Compute 54 measures on read"]:::compute
     RP --> DB["Dashboard<br/>HTML page: 4 tabs + glossary"]:::compute
-    RP --> AU["Audit & Judge<br/>Compare against approved threshold"]:::decision
+    RP --> AU["Audit<br/>Compare against approved threshold"]:::decision
 ```
 
 ## When does a snapshot run and what does it collect?
@@ -185,10 +185,6 @@ Each measure answers one question; expand each group below to see the full list.
     | `subagent-cost-share` | Cost share going to subagents? |
     | `orchestrate-prompt-bytes` | How many bytes do orchestrate prompt files weigh now? |
     | `orchestrate-owner-turns-per-run` | How many owner turns to steer one run? |
-    | `autonomy-turn-class-share` | Are agents handling more turns autonomously? |
-    | `unwanted-stop-or-workaround-share` | Share of runs hitting unwanted stops or workarounds? |
-    | `consistency-run-kind-share` | Is the run-kind mix stable across weeks? |
-    | `verified-body-complete` | Share of PRs with a complete verified body? |
     | `hq-no-rework-share-proxy` | Share of merged PRs needing no rework PR? |
     | `fix-prs-per-merged-pr` | Fix PRs per merged PR? |
     | `reviewer-findings-by-kind` | How many reviewer findings per item by kind and implementer CLI? |
@@ -211,7 +207,6 @@ Each measure answers one question; expand each group below to see the full list.
     | `cleanup-tokens-saved-per-batch` | How many tokens does each cleanup batch save? |
     | `rule-skill-stock-flow` | Growth vs cleanup: tokens added and removed per month? |
     | `guard-inject-fires-per-session` | How many guard injects fire per session? |
-    | `guard-pass-fail-and-top-5` | Which guards run most and what are the pass / fail shares? |
     | `corrects-lines-per-month` | How many CORRECTS lines are recorded per month? |
     | `recorded-mistakes` | How many mistakes are recorded per month? |
     | `tool-errors-per-session` | How many tool errors per session and which are most common? |
@@ -230,7 +225,6 @@ The five measures below illustrate how to read a measure together with its limit
 | Do Curate runs complete? | `curate-success-share` divides runs whose latest status is `ready`, `reviewed` or `committed` by all runs in the week. | A run still `running` is not yet counted as success; success does not mean every draft has been reviewed. |
 | How many Curate drafts are accepted? | `curate-accept-share` computes applied items over applied, declined, vetoed and skipped decisions, per layer. | The measure only reads Curate v3 lines; v1 and v2 runs lack the required data. |
 | Is knowledge found and read? | `bank-search-zero-hit-share` is the share of searches with no results; `knowledge-read-count` counts note reads. | Searches with no output are not counted in the share; injected notes leave no Read trace. |
-| How do guards behave? | `guard-pass-fail-and-top-5` gives the pass and fail shares and the busiest guards per week. | These are outcomes guards recorded; they do not by themselves prove every rule is followed. |
 
 !!! warning "Check `n`, period, platform and `missing` before comparing"
     A measure can be a **proxy**, meaning a number standing in for what you actually want to know, or hold only partial data.
@@ -257,18 +251,14 @@ A complete audit follows a closed loop from approving criteria to deciding each 
 
 ```mermaid
 flowchart TD
-    C["1. Approve charter<br/>(claim, threshold, cross-check,<br/>baseline, exclusions)"]:::decision --> M["2. Compute measure<br/>(+ run Judge if needed)"]:::compute
-    M --> J{"Needs Judge<br/>labels?"}:::compute
-    J -->|"No"| P["3. Present conclusion,<br/>evidence & impact"]:::compute
-    J -->|"Yes"| SC["Blind-label first 5 items<br/>per 20-item block"]:::decision
-    SC -->|"Mismatch"| STOP["Do not use Judge numbers<br/>until rechecked"]:::warn
-    SC -->|"Match"| P
+    C["1. Approve charter<br/>(claim, threshold, cross-check,<br/>baseline, exclusions)"]:::decision --> M["2. Compute measure"]:::compute
+    M --> P["3. Present conclusion,<br/>evidence & impact"]:::compute
     P --> DEC{"4. Decide each<br/>finding"}:::decision
     DEC -->|"Accept / Defer"| BL["Record decision +<br/>create backlog item"]:::collect
     DEC -->|"Reject"| REJ["Record rejection<br/>with date"]:::source
 ```
 
-### Audit and Judge workflow step by step
+### Audit workflow step by step
 
 === "1. Approve the charter before reading data"
 
@@ -280,35 +270,15 @@ flowchart TD
     4. A baseline, meaning the result kept as the reference for later comparison.
     5. The exclusions.
 
-=== "2. Run the Judge (when labeling is needed)"
-
-    A **Judge** is a model that labels data samples against a fixed question, recording a label and evidence per item along with the prompt, model, and sample used.
-    Some Curate and bank-memory measures have been placed out of scope by the owner.
-
-    No command runs the Judge: `bank audit judge` was removed.
-
-=== "3. Spot-check the Judge's sample"
-
-    You spot-check part of the Judge's sample in three steps:
-
-    1. For each block of 20 items, you label items 1 to 5 in that order, before seeing the Judge's labels.
-    2. A script compares the two label sets.
-    3. If the two sets do not match, numbers produced by the Judge are not used until rechecked.
-
-=== "4. Present findings and decide"
+=== "2. Present findings and decide"
 
     The person performing the audit computes the measure, presents the conclusion with evidence, and records the impact of each finding.
     You decide to accept, reject, or defer; an accepted or deferred finding gets a backlog item.
 
-!!! danger "Rules to keep the Judge objective"
-    - Use one fixed model not from the Claude family; if the model fails, the run fails for the whole week rather than switching models.
-    - Items the Judge model itself handled are excluded from the sample.
-    - Changing the prompt or model starts a new baseline, with no direct comparison to the old baseline.
-
 ## Sources
 
 - `docs/spec/audit/README.md` defines the snapshot, report, audit and dashboard flow.
-- `docs/spec/audit/instruments.md` defines measures, data sources, limits and the Judge.
+- `docs/spec/audit/instruments.md` defines measures, data sources and limits.
 - [Curate](curate.md) explains how the drafts tracked by the Curate measures are created and reviewed.
 
 ## Glossary
@@ -327,6 +297,3 @@ Report
 
 Audit
 :   Checking a claim with a measure, evidence, and a threshold approved by you before reading data.
-
-Judge
-:   A fixed non-Claude model that labels data samples with evidence against a fixed question, spot-checked blind by the user.
