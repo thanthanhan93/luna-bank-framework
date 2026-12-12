@@ -45,7 +45,9 @@ test('JSON report names offline skipped measures', async () => {
 test('text report --offline names each skipped measure on stderr and still prints the other measures', async () => {
   const oldLog = console.log, oldErr = console.error;
   /** @type {string[]} */
-  const out = [], err = [];
+  const out = [];
+  /** @type {string[]} */
+  const err = [];
   console.log = x => out.push(String(x));
   console.error = x => err.push(String(x));
   try {

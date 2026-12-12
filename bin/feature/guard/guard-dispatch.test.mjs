@@ -28,7 +28,7 @@ const go = async (bank, o = {}, deps) => { const r = await dispatch({ moment: 'b
 const kinds = bank => readSignals(bank).map(r => `${r.guard}:${r.kind}${r.detail ? ':' + r.detail : ''}`).filter(k => k !== '-:dispatcher:no-project' && k !== '-:dispatcher:heartbeat');
 /** Real decide that records the id of every guard it is asked to decide. */
 const counted = () => {
-  /** @type {string[]} */
+  /** @type {(string | undefined)[]} */
   const ids = [];
   /** @type {typeof decide} */
   const wrap = (g, e, o) => { ids.push(g.id); return decide(g, e, o); };
