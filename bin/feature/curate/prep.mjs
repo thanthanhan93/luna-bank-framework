@@ -46,7 +46,7 @@ function parseOptions(o) {
   const projs = all ? dirs(join(BANK, 'work')).sort() : [typeof o.project === 'string' ? o.project : project()];
   if (!all && !isProjectName(projs[0] || '')) return { error: 'bank: curate prep needs a project (git repo or --project <name>) or --all' };
   const latest = intFlag(o.latest, 0);
-  if (!Number.isInteger(latest) || latest < 0) return { error: 'bank: curate prep: --latest needs an integer >= 1' };
+  if (!Number.isInteger(latest) || (o.latest !== undefined && latest < 1)) return { error: 'bank: curate prep: --latest needs an integer >= 1' };
   const skip = /** @type {string | undefined} */ (o['skip-session']);
   const skipErr = skipSessionError(skip);
   if (skipErr) return { error: `bank: curate prep: ${skipErr}` };
