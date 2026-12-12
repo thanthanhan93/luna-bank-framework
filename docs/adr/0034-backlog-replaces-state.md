@@ -45,6 +45,8 @@ Spike F measured: one file per item, `linkSync` claim, 0 double claims in 10 rac
 - Parallel sessions never take the same item (OS-atomic link), single machine only (hard links, one filesystem).
 - Breaks today: `bank.mjs` context/statePath/check (:22-24, :78-83, :289), `bin/bank-cli.test.mjs` (18 state refs), `bin/feature/serve.test.mjs`, opencode adapter test, eval `run.mjs:76` + questions `work-1/2`, spec README/glossary/adapters/curator/eval, `/curate` step 3, `/handoff`, rule `bank-protocol.md:14` (user-approved edit). Migration: `state.md` Todo, 6 branch states, 7 spike items → items.
 - No board, no mobile, no comments thread: the user reads items in `bank.mjs ui` file view.
+
+  > Update (2026-12-12): the shipped code differs from this decision. (a) `backlog comment` exists (`bin/feature/work/backlog.mjs` `commentVerb`, line 330), so "no comments thread" and the rejected `comment` verb no longer hold (`docs/spec/memory/README.md` rows `assign`, `comment`). (b) Item ids are `<key>-<title slug>` (key `LBF-264` gives `lbf-264-...`; `bin/feature/work/backlog.mjs:190`; `docs/spec/memory/README.md:114`), not the bare title slug. (c) `bank ui` has a kanban board (`bin/feature/ui/core/kanban-lanes.mjs`, `bin/feature/ui/views/kanban/board.mjs`; `docs/spec/memory/README.md:286`), so "no board" no longer holds; lane states are the explicit `status:` lanes of [0039](0039-work-layer-derived-states.md) (Update 2026-11-28).
 - opencode adapter unchanged (same script); its per-session cache is already stale after a claim.
 
 ## Rejected options

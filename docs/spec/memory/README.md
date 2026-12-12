@@ -54,7 +54,7 @@ Which event runs which step is owned by [adapters](adapters.md); this file owns 
 | command | normal | the command runs; `--help` / `-h` prints grouped top-level usage on stdout (exit 0), and `<cmd> --help` / `-h` prints per-command help on stdout (exit 0) | - | test: bin/bank-cli.test.mjs "bank.mjs --help and -h print grouped top-level usage to stdout and exit 0", "bank.mjs <cmd> --help and -h print per-command help to stdout and exit 0" |
 | command | unknown or missing | grouped top-level usage on stderr, exit 2 | nothing runs | test: bin/bank-cli.test.mjs "bank.mjs unknown or missing command prints grouped top-level usage to stderr and exits 2" |
 | `config/defaults.json` | missing or unparsable | one stderr line naming the file, non-zero exit | nothing runs until the checkout is repaired | test: bin/bank-cli.test.mjs "bank context exits non-zero when config/defaults.json is missing" |
-| bank | missing | `NO_BANK` on stderr; exit code per command (stated per step) | none | test: bin/bank-cli.test.mjs "bank.mjs NO_BANK exit codes and byte-identical output per command" |
+| bank | missing | `NO_BANK` on stderr; exit code per command (stated per step); exception: `bank context` prints it on stdout, exit 0 (row 91), except `context rules`, which prints it on stderr, exit 0, because Claude Code adds hook stdout to the model context | none | test: bin/bank-cli.test.mjs "bank.mjs NO_BANK exit codes and byte-identical output per command" |
 | stdin of a hook command | a TTY | usage on stderr, exit 2 | none | test: bin/bank-cli.test.mjs "bank.mjs hook command with TTY stdin prints usage to stderr and exits 2" |
 
 ### 1. Session-start inject
@@ -257,6 +257,7 @@ Other projects' rules are found with `rg` per `prompts/protocol/protocol.md` § 
 | rule | no frontmatter, missing `source` or `created`, url source, `paths:` | error | - | test: bin/feature/check.test.mjs "check: budget, frontmatter, url source failures" |
 | note | missing `created` or `summary`, or `source` (frontmatter, or per fact) | error | - | test: bin/entity/note.test.mjs "noteProblems: subject note with per-fact (source: ...) needs no frontmatter source; overview still does" |
 | note | non-overview live note over `knowledge.note_warn_chars` | warn: split into sub-subjects | - | test: bin/feature/check.test.mjs "check: subject note with per-fact source passes, lints missing paths on live facts, skips invalid_at facts, and warns on oversized notes" |
+| note, rule | `summary:` over 80 chars (`SUMMARY_MAX`, `bin/entity/note.mjs`) | warn: `<path>: summary <n> chars`, shorten to one line | - | test: bin/feature/bank/check.test.mjs "check: summary over 80 chars warns with path and length for a note and a rule, 80 is fine" |
 | learned skill | name not the folder, description over `SKILL_DESC_MAX`, url source, missing file | error | - | test: bin/entity/skill.test.mjs "lintSkills: description over SKILL_DESC_MAX is an error" |
 | guard | lint problem or failing fixtures | error | - | test: bin/feature/check.test.mjs "check: a failing fixture prints an ERROR line naming it and exits 1" |
 | any layer, `work/`, bank docs, guard code, ledger | possible secret | error with path:line and pattern name, never the match | - | test: bin/feature/check.test.mjs "check: flags secrets without echoing them" |

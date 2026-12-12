@@ -1,5 +1,5 @@
 // Measure knowledge notes with missing or overlong summaries.
-import { isInvalid } from '../../../entity/note.mjs';
+import { isInvalid, SUMMARY_MAX } from '../../../entity/note.mjs';
 
 export default {
   id: 'knowledge-summary-defects-share', combine: 'recompute', row: 'bank-memory / Knowledge quality',
@@ -12,7 +12,7 @@ export default {
       const counts = scopes.get(note.scope) ?? { defects: 0, n: 0 };
       const summary = note.fm.summary;
       counts.n++;
-      if (typeof summary !== 'string' || !summary.trim() || summary.length > 80) counts.defects++;
+      if (typeof summary !== 'string' || !summary.trim() || summary.length > SUMMARY_MAX) counts.defects++;
       scopes.set(note.scope, counts);
     }
     return [...scopes].sort().map(([suffix, { defects, n }]) => ({ suffix, value: defects / n, n }));

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { existsSync, rmSync, readFileSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs';
+import { existsSync, rmSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmp, put, mkbank, SCRIPT } from '../../testkit.mjs';
@@ -86,7 +86,7 @@ test('passing gate spawns bg-run detached with log stdio and BANK_BG_LOCK=<lockT
   assert.equal(code, 0);
   assert.equal(sp.calls.length, 1);
   const { argv, opts } = sp.calls[0];
-  assert.deepEqual(argv.slice(1), ['curate-bg', '--bg-run', '--project', 'demo', '--once']);
+  assert.deepEqual(argv.slice(1), ['curate-bg', '--bg-run', '--project', 'demo']);
   assert.match(argv[0], /bin\/bank\.mjs$/);
   assert.equal(opts.detached, true);
   assert.equal(opts.env.BANK_BG, '1');
@@ -305,7 +305,6 @@ test('--bg-run without --project prints bg-run: no --project and exits 1', async
   assert.deepEqual(out, ['bg-run: no --project']);
 });
 
-const { runChain } = await import('./bg.mjs');
 const { writeJson } = await import('../../infra/util.mjs');
 const mkready = (/** @type {string} */ id, /** @type {string} */ project, state = 'ready', files = ['a.md']) => {
   const d = join(cache, id); mkdirSync(d, { recursive: true });
@@ -313,100 +312,19 @@ const mkready = (/** @type {string} */ id, /** @type {string} */ project, state 
   writeJson(runFiles(d).status, { project, state, at: Date.now() });
 };
 const { releaseLock } = await import('../../infra/lock.mjs');
-const chainFx = (/** @type {string[]} */ outcomes, /** @type {string[]} */ picks) => {
+test('curateBg --bg-run: runs the driver once and returns its exit code, even when the run ends ready', async () => {
   reset();
+  assert.ok(takeLock(cache));
+  process.env.BANK_BG_LOCK = lockToken(cache) || '';
   /** @type {string[]} */
   const ran = [];
-  const driver = async (/** @type {{ project: string }} */ { project }) => { releaseLock(cache, lockToken(cache)); ran.push(project); const o = outcomes.shift() ?? 'ready'; if (o === 'ready') mkready(`r${ran.length}`, project); else if (o === 'failed') mkready(`r${ran.length}`, project, 'failed'); return o === 'failed' ? 1 : 0; };
-  const gateImpl = async (/** @type {{ cacheDir: string }} */ { cacheDir }) => { const p = picks.shift(); if (!p) return { ok: false, reason: 'below-threshold' }; return takeLock(cacheDir) ? { ok: true, project: p } : { ok: false, reason: 'locked' }; };
-  return { ran, driver, gateImpl };
-};
-
-test('chain: run 1 ready, run 2 picked, none left -> stops', async () => {
-  const f = chainFx([], ['b']);
-  assert.equal(await runChain({ project: 'a', cacheDir: cache, run: f.driver, gateImpl: f.gateImpl }), 0);
-  assert.deepEqual(f.ran, ['a', 'b']);
-});
-
-test('chain: run 2 fails -> stops, run 3 not started', async () => {
-  const f = chainFx(['ready', 'failed'], ['b', 'c']);
-  assert.equal(await runChain({ project: 'a', cacheDir: cache, run: f.driver, gateImpl: f.gateImpl }), 1);
-  assert.deepEqual(f.ran, ['a', 'b']);
-});
-
-test('chain: a run that made nothing (nothing to curate) stops the chain', async () => {
-  const f = chainFx(['none'], ['b']);
-  assert.equal(await runChain({ project: 'a', cacheDir: cache, run: f.driver, gateImpl: f.gateImpl }), 0);
-  assert.deepEqual(f.ran, ['a']);
-});
-
-test('chain with the real gate: stops when a ready run exists; a cooling project is skipped; hyphenated names run', async () => {
-  reset();
-  for (const p of ['a-1', 'b-2', 'c-3']) for (let i = 0; i < 8; i++) put(bank, `work/${p}/log/2025-0${'abc'.indexOf(p[0]) + 1}-${String(i + 1).padStart(2, '0')}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx\n`);
-  mkready('old', 'b-2', 'failed');
-  assert.ok(takeLock(cache));
-  /** @type {string[]} */
-  const ran = [];
-  const driver = async (/** @type {{ project: string }} */ { project }) => { releaseLock(cache, lockToken(cache)); ran.push(project); mkready(`r${ran.length}`, project, 'ready', readdirSync(join(bank, 'work', project, 'log'))); return 0; };
-  const gateImpl = (/** @type {Parameters<typeof gate>[0]} */ o) => gate({ ...o, which: () => true, env, ping: async () => true });
-  await runChain({ project: 'a-1', cacheDir: cache, run: driver, gateImpl });
-  assert.deepEqual(ran, ['a-1']);
-  reset(); rmSync(join(bank, 'work'), { recursive: true, force: true });
-  for (let i = 0; i < 8; i++) put(bank, `work/demo/log/2026-01-${String(i + 1).padStart(2, '0')}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`);
-});
-
-test('chain: the first run in a chain is taken with the lock of the gate; a lock taken by another owner between runs survives and the chain stops (locked)', async () => {
-  const f = chainFx([], ['b']);
-  assert.ok(takeLock(cache));
-  const driver = async (/** @type {{ project: string }} */ o) => { const c = await f.driver(o); assert.ok(takeLock(cache)); return c; };
-  assert.equal(await runChain({ project: 'a', cacheDir: cache, run: driver, gateImpl: f.gateImpl }), 0);
-  assert.deepEqual(f.ran, ['a']);
-  assert.ok(existsSync(lockDir));
-  assert.equal(existsSync(skipFile), false);
-});
-
-test('chain: once stops after the explicit project even when it ends ready', async () => {
-  const f = chainFx([], ['b', 'c']);
-  assert.equal(await runChain({ project: 'aa', cacheDir: cache, run: f.driver, gateImpl: f.gateImpl, once: true }), 0);
-  assert.deepEqual(f.ran, ['aa']);
-});
-
-test('chain: a machine-wide gate refusal mid-chain writes bg-skip.json (no-router); unreviewed, below-threshold and running write none', async () => {
-  for (const reason of ['no-claude', 'no-key', 'no-router']) {
-    const f = chainFx([], ['b']);
-    await runChain({ project: 'a', cacheDir: cache, run: f.driver, gateImpl: refuse(reason) });
-    assert.equal(JSON.parse(readFileSync(skipFile, 'utf8')).reason, reason);
-  }
-  for (const reason of ['unreviewed', 'below-threshold', 'running']) {
-    const f = chainFx([], ['b']);
-    await runChain({ project: 'a', cacheDir: cache, run: f.driver, gateImpl: refuse(reason) });
-    assert.equal(existsSync(skipFile), false);
-  }
-});
-
-test('curateBg: --once is added to the child argv only for an explicit --project', async () => {
-  reset();
-  const a = fakeSpawn();
-  await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: async () => ({ ok: true, project: 'demo' }), spawnImpl: a });
-  assert.deepEqual(a.calls[0].argv.slice(1), ['curate-bg', '--bg-run', '--project', 'demo', '--once']);
-  reset();
-  const b = fakeSpawn();
-  await curateBg(['--bg', '--quiet'], { gateImpl: async () => ({ ok: true, project: 'demo' }), spawnImpl: b });
-  assert.equal(b.calls[0].argv.includes('--once'), false);
-});
-
-test('curateBg --bg-run --once: only the explicit project runs although others qualify', async () => {
-  const f = chainFx([], ['bb', 'cc']);
-  assert.ok(takeLock(cache));
-  const tok = lockToken(cache);
-  assert.ok(tok);
-  process.env.BANK_BG_LOCK = tok;
-  /** @type {string[]} */
-  const ran = [];
-  /** @type {(opts: Record<string, unknown>) => Promise<number>} */
-  const driver = async ({ project }) => { const p = /** @type {string} */ (project); releaseLock(cache, lockToken(cache)); ran.push(p); mkready(`r${ran.length}`, p); return 0; };
-  try { assert.equal(await curateBg(['--bg-run', '--project', 'aa', '--once'], { driver, gateImpl: f.gateImpl }), 0); } finally { delete process.env.BANK_BG_LOCK; delete process.env.BANK_BG; }
-  assert.deepEqual(ran, ['aa']);
+  /** @type {(code: number) => (opts: Record<string, unknown>) => Promise<number>} */
+  const driverWith = code => async ({ project }) => { const p = /** @type {string} */ (project); ran.push(p); mkready(`r${ran.length}`, p); return code; };
+  try {
+    assert.equal(await curateBg(['--bg-run', '--project', 'aa'], { driver: driverWith(0) }), 0);
+    assert.equal(await curateBg(['--bg-run', '--project', 'bb'], { driver: driverWith(3) }), 3);
+  } finally { delete process.env.BANK_BG_LOCK; delete process.env.BANK_BG; }
+  assert.deepEqual(ran, ['aa', 'bb']);
 });
 
 test('curateBg --bg-run: refreshes lock pid from exited parent to live child pid', async () => {
@@ -418,7 +336,7 @@ test('curateBg --bg-run: refreshes lock pid from exited parent to live child pid
   process.env.BANK_BG_LOCK = tok;
   let seenPid = null;
   const driver = async () => { seenPid = lockPid(cache); releaseLock(cache, lockToken(cache)); return 0; };
-  try { assert.equal(await curateBg(['--bg-run', '--project', 'demo', '--once'], { driver }), 0); } finally { delete process.env.BANK_BG_LOCK; delete process.env.BANK_BG; }
+  try { assert.equal(await curateBg(['--bg-run', '--project', 'demo'], { driver }), 0); } finally { delete process.env.BANK_BG_LOCK; delete process.env.BANK_BG; }
   assert.equal(seenPid, process.pid);
 });
 
@@ -439,12 +357,25 @@ test('skip record: a later notice replaces the earlier reason (N1)', async () =>
 
 test('gate: backend=agy skips claude binary and 9router key/ping checks; claude still requires them', async () => {
   reset();
-  const agyOk = await gate({ project: 'demo', cacheDir: cache, which: () => false, env: { BANK_CURATE_BACKEND: 'agy' }, ping: async () => false });
+  const agyOk = await gate({ project: 'demo', cacheDir: cache, which: name => name === 'agy', env: { BANK_CURATE_BACKEND: 'agy' }, ping: async () => false });
   assert.deepEqual(agyOk, { ok: true, project: 'demo' });
   releaseLock(cache, lockToken(cache));
 
   const claudeFail = await gate({ project: 'demo', cacheDir: cache, which: () => false, env, ping: async () => true });
   assert.deepEqual(claudeFail, { ok: false, reason: 'no-claude' });
+});
+
+test('gate: backend=agy refuses no-agy when the agy binary is missing, by name or by BANK_AGY_BIN path, and leaves a notice', async () => {
+  reset();
+  const agyEnv = { BANK_CURATE_BACKEND: 'agy' };
+  assert.deepEqual(await gate({ project: 'demo', cacheDir: cache, which: () => false, env: agyEnv }), { ok: false, reason: 'no-agy' });
+  /** @type {string[]} */
+  const asked = [];
+  const r = await gate({ project: 'demo', cacheDir: cache, which: n => { asked.push(n); return false; }, env: { ...agyEnv, BANK_AGY_BIN: '/nonexistent/agy' } });
+  assert.deepEqual(r, { ok: false, reason: 'no-agy' });
+  assert.deepEqual(asked, ['/nonexistent/agy']);
+  await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: refuse('no-agy') });
+  assert.equal(JSON.parse(readFileSync(skipFile, 'utf8')).reason, 'no-agy');
 });
 
 test('curateBg: reviewer bot home skips gate without handle; dispatcher bot home runs gate', async () => {
