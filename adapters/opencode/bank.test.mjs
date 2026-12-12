@@ -624,3 +624,25 @@ test('opencode subagent execute.after and session.inbox.enqueued record dispatch
     assert.match(rows, /opencode\s+ses_ddd7\s+\?\s+implementer\s+-\s+unit:done\s+child=ses_ddd750006ffeOPbQnoBMBJAnDD role=implementer status=completed/);
   });
 });
+
+test('opencode subagent execute.after: a result with only the recorded content text still yields the child session id from its "(sessionID: ses_...)" line', async () => {
+  const b = mkbank(), r = mkrepo('oc-sub-regex');
+  const afterFx = JSON.parse(readFileSync(new URL('./fixtures/hook.tool.execute.after-subagent.json', import.meta.url), 'utf8')).data;
+  const { default: plugin } = /** @type {{ default: { setup: (ctx: Record<string, unknown>) => Promise<void> } }} */ (/** @type {unknown} */ (await import('./bank.js')));
+  const tools = {};
+  await withEnv({ MEMORY_BANK: b }, async () => {
+    await plugin.setup({
+      location: { directory: r },
+      session: { hook() {}, get: async () => ({ location: { directory: r } }) },
+      tool: { hook: (n, f) => { tools[n] = f; } },
+      permission: { hook() {} },
+      event: { subscribe: async function* () {} },
+    });
+    await tools['execute.after']({ ...afterFx, input: { ...afterFx.input, prompt: 'Read prompts/agents/implementer.md' }, result: { content: afterFx.result.content } });
+    const rows = await pollUntil(() => {
+      const res = spawnBank(['ledger', '--project', 'oc-sub-regex'], { env: { ...process.env, MEMORY_BANK: b }, cwd: r });
+      return res.status === 0 && /dispatch/.test(res.stdout) ? res.stdout : null;
+    });
+    assert.match(rows ?? '', /dispatch\s+via=subagent role=implementer.*child=ses_ddd750006ffeOPbQnoBMBJAnDD/);
+  });
+});
