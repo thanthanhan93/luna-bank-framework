@@ -356,8 +356,62 @@ test('test-run: wall-clock cap SIGKILLs a child that ignores SIGTERM, releases t
   }
 });
 
+const READ_ONLY_DIR_TEST = `
+import { test } from 'node:test';
+import { mkdirSync, writeFileSync, chmodSync } from 'node:fs';
+import { join } from 'node:path';
+test('leaves a read-only dir with a file under TMPDIR', () => {
+  const locked = join(process.env.TMPDIR, 'locked');
+  mkdirSync(locked);
+  writeFileSync(join(locked, 'kept.txt'), 'x');
+  chmodSync(locked, 0o500);
+  writeFileSync(process.env.RUN_TMP_FILE, process.env.TMPDIR);
+});
+`;
+
+test('test-run: removes a run temp tree holding a read-only dir, releases the lock, keeps the exit code and names the dir', { skip: process.getuid?.() === 0 }, () => {
+  const repo = mkTestRepo();
+  writeFileSync(join(repo, 'bin/readonly.test.mjs'), READ_ONLY_DIR_TEST);
+  const lockDir = tmp('tr-ro-lock-');
+  const runTmpFile = join(repo, 'run-tmp');
+  const r = spawnSync('node', [RUNNER], {
+    cwd: repo,
+    encoding: 'utf8',
+    env: cleanEnv({ MEMORY_BANK: join(repo, '.no-bank'), BANK_TEST_LOCK_DIR: lockDir, RUN_TMP_FILE: runTmpFile }),
+  });
+  const runTmp = readFileSync(runTmpFile, 'utf8');
+  try {
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(existsSync(runTmp), false, `run temp dir removed:\n${r.stderr}`);
+    assert.equal(existsSync(join(lockDir, 'bg.lock')), false, 'lock released');
+    assert.match(r.stderr, new RegExp(`without owner write permission, left by a test: .*${join(runTmp, 'locked')}`));
+  } finally {
+    if (existsSync(runTmp)) chmodSync(join(runTmp, 'locked'), 0o700);
+  }
+});
+
+test('test-run: fails loudly when it cannot list processes', () => {
+  const repo = mkTestRepo();
+  const shimDir = join(repo, 'shim');
+  mkdirSync(shimDir);
+  writeFileSync(join(shimDir, 'ps'), '#!/bin/sh\nexit 1\n');
+  chmodSync(join(shimDir, 'ps'), 0o755);
+  const r = spawnSync(process.execPath, [RUNNER, '--no-lock'], {
+    cwd: repo,
+    encoding: 'utf8',
+    env: cleanEnv({ MEMORY_BANK: join(repo, '.no-bank'), BANK_TEST_LOCK_DIR: tmp('tr-ps-lock-'), PATH: `${shimDir}:${process.env.PATH}` }),
+  });
+  assert.notEqual(r.status, 0, r.stdout);
+  assert.match(r.stderr, /could not list processes/);
+});
+
 function spawnOrphan(runId) {
   const code = `const c = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore', env: { ...process.env, BANK_TEST_RUN_ID: ${JSON.stringify(runId)} } }); c.unref(); console.log(c.pid);`;
+  return Number(execFileSync(process.execPath, ['-e', code], { encoding: 'utf8' }).trim());
+}
+
+function spawnOrphanViewer(script) {
+  const code = `const c = require('node:child_process').spawn('sh', [${JSON.stringify(script)}], { detached: true, stdio: 'ignore', env: { PATH: process.env.PATH } }); c.unref(); console.log(c.pid);`;
   return Number(execFileSync(process.execPath, ['-e', code], { encoding: 'utf8' }).trim());
 }
 
@@ -365,6 +419,10 @@ test('test-run: at start reaps processes of a dead earlier run and spares a live
   const deadPid = spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], { encoding: 'utf8' }).stdout.trim();
   const stale = spawnOrphan(`${deadPid}-1`);
   const live = spawnOrphan(`${process.pid}-1`);
+  const viewerDir = join(tmp('tr-viewer-'), `bank-test-run-${deadPid}-1-x`);
+  mkdirSync(viewerDir);
+  writeFileSync(join(viewerDir, 'hold.sh'), 'sleep 30\n');
+  const viewer = spawnOrphanViewer(join(viewerDir, 'hold.sh'));
   try {
     const repo = mkTestRepo();
     const r = spawnSync('node', [RUNNER, '--no-lock'], {
@@ -375,7 +433,8 @@ test('test-run: at start reaps processes of a dead earlier run and spares a live
     assert.equal(r.status, 0, r.stderr);
     assert.equal(alive(stale), false, 'stale run process reaped');
     assert.equal(alive(live), true, 'live run process spared');
+    assert.equal(alive(viewer), true, 'a non-node process naming an old run temp dir is spared');
   } finally {
-    killQuietly([stale, live]);
+    killQuietly([stale, live, -viewer]);
   }
 });

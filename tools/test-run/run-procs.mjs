@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { basename } from 'node:path';
 
 export const RUN_ID_ENV = 'BANK_TEST_RUN_ID';
 export const RUN_TMP_PREFIX = 'bank-test-run-';
@@ -18,7 +19,10 @@ export function isAlive(pid) {
 
 function psLines(args) {
   const r = spawnSync('ps', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  return (r.stdout || '').split('\n').filter((l) => l.trim());
+  if (r.error || r.status !== 0) {
+    throw new Error(`could not list processes: ps ${args.join(' ')}: ${r.error?.message || r.stderr?.trim() || `exit ${r.status}`}`);
+  }
+  return r.stdout.split('\n').filter((l) => l.trim());
 }
 
 function listProcs() {
@@ -50,7 +54,12 @@ function runIdOf(env) {
   return m ? m[1] : null;
 }
 
+function isNodeCommand(args) {
+  return args.startsWith(process.execPath) || /^node(js)?$/.test(basename(args.split(/\s/)[0]));
+}
+
 function tmpRunIdsOf(args) {
+  if (!isNodeCommand(args)) return [];
   return [...args.matchAll(new RegExp(`${RUN_TMP_PREFIX}(\\d+-\\d+)`, 'g'))].map((m) => m[1]);
 }
 
@@ -62,7 +71,7 @@ function taggedProcs() {
     .filter((p) => p.runIds.length > 0);
 }
 
-/** Processes of one run: tagged with its id in the environment, or naming its temp dir in their args. */
+/** Processes of one run: tagged with its id in the environment, or node processes naming its temp dir in their args. */
 export function listRunProcs(runId) {
   return taggedProcs()
     .filter((p) => p.runIds.includes(runId))

@@ -1,5 +1,5 @@
 // Tool: runs serialized and change-scoped test suites with per-file timings. Run: node tools/test-run/test-run.mjs [--changed] [--no-lock]. Used by: CI.
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -107,6 +107,28 @@ function leakGate(runId) {
   return survivors.length;
 }
 
+const REMOVAL_BLOCKED = new Set(['EACCES', 'EPERM', 'ENOTEMPTY']);
+
+function grantOwnerAccess(dir) {
+  const mode = lstatSync(dir).mode;
+  if ((mode & 0o700) !== 0o700) chmodSync(dir, mode | 0o700);
+  const unwritable = mode & 0o200 ? [] : [dir];
+  const subdirs = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory());
+  return [...unwritable, ...subdirs.flatMap((e) => grantOwnerAccess(join(dir, e.name)))];
+}
+
+function removeRunTmp(dir) {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+    return;
+  } catch (err) {
+    if (!REMOVAL_BLOCKED.has(err.code)) throw err;
+  }
+  const unwritable = grantOwnerAccess(dir);
+  console.error(`test-run: run temp dirs without owner write permission, left by a test: ${unwritable.join(', ') || 'none'}`);
+  rmSync(dir, { recursive: true, force: true });
+}
+
 function recordTestResults(resultsFile, mode, exit) {
   try {
     if (!existsSync(BANK) || !existsSync(resultsFile)) return;
@@ -181,11 +203,22 @@ async function main() {
   let child = null;
   let termCode = null;
   const killRun = () => killPids(listRunProcs(runId).map((p) => p.pid), cfg('timeouts.test_run_kill_wait_ms'));
-  const cleanup = () => {
-    killRun();
-    rmSync(run.tmp, { recursive: true, force: true });
-    rmSync(resultsFile, { force: true });
-    if (token) releaseLock(lockDir, token);
+  const cleanup = (exitCode) => {
+    /** @type {[string, () => unknown][]} */
+    const steps = [
+      ['kill run processes', killRun],
+      ['release lock', () => token && releaseLock(lockDir, token)],
+      ['remove results file', () => rmSync(resultsFile, { force: true })],
+      ['remove run temp dir', () => removeRunTmp(run.tmp)],
+    ];
+    for (const [name, step] of steps) {
+      try {
+        step();
+      } catch (err) {
+        console.error(`test-run: cleanup: ${name} failed: ${err instanceof Error ? err.message : String(err)}`);
+        process.exitCode = exitCode || 1;
+      }
+    }
   };
   process.on('exit', cleanup);
   const forceKill = () => {
@@ -220,4 +253,9 @@ async function main() {
   process.exit(termCode ?? code);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url) && !process.env.NODE_TEST_CONTEXT) main();
+if (process.argv[1] === fileURLToPath(import.meta.url) && !process.env.NODE_TEST_CONTEXT) {
+  main().catch((err) => {
+    console.error(`test-run: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  });
+}
