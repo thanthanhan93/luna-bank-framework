@@ -592,7 +592,7 @@ test('D2 and D3 skip a lead worker-start that exited non-zero; successful and un
   assert.deepEqual(checkD3(failed), []);
   assert.deepEqual(checkD3(mkSession([register, bashCall(lead, 1), bashCall(lead, 0)], 'dispatcher')), []);
   assert.equal(checkD2(mkSession([bashCall(lead, 0)], 'dispatcher')).length, 1);
-  assert.equal(checkD3(mkSession([bashCall(lead, null)], 'dispatcher')).length, 1);
+  assert.equal(checkD3(mkSession([{ ...bashCall(lead), exit: null }], 'dispatcher')).length, 1);
 });
 
 test('D2 and D3 do not classify a worker as a lead from a "Lead" task title when the spec is readable', () => {
@@ -611,7 +611,7 @@ test('L10 skips a worker_done send that exited non-zero; successful and unknown-
   const send = 'orca orchestration send --type worker_done --subject "LBF-1 done: PR 1 open" --body "done work/p/log/a.md"';
   assert.deepEqual(checkL10(mkSession([bashCall(send, 1), bashCall(send, 1)])), []);
   assert.equal(checkL10(mkSession([bashCall(send, 1), bashCall(send, 0)])).length, 1);
-  assert.equal(checkL10(mkSession([bashCall(send, null)])).length, 1);
+  assert.equal(checkL10(mkSession([{ ...bashCall(send), exit: null }])).length, 1);
 });
 
 test('D11 allows same-session owner approvals without PR number and standing approvals', () => {
