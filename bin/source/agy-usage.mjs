@@ -198,22 +198,45 @@ export function userMessagesBySession(sessionIds, dir = agyDir()) {
   return out;
 }
 
-/** @type {Map<string, { key: string, value: number }>} */
-const lastStepCache = new Map();
+/** @type {Map<string, { key: string, value: number[] }>} */
+const stepSeriesCache = new Map();
 
-/** @param {string} file */
-function lastStepTokens(file) {
+/** @param {string} file @returns {number[]} */
+function stepContextSeriesOf(file) {
   let raw = '';
-  try { raw = readFileSync(file, 'utf8'); } catch { return 0; }
-  let lastTokens = 0;
+  try { raw = readFileSync(file, 'utf8'); } catch { return []; }
+  /** @type {number[]} */
+  const series = [];
   for (const line of raw.split('\n')) {
     if (!line) continue;
     let step;
     try { step = JSON.parse(line); } catch { continue; }
     const total = Number(step?.input_tokens || 0) + Number(step?.cache_read_tokens || 0);
-    if (total > 0) lastTokens = total;
+    if (total > 0) series.push(total);
   }
-  return lastTokens;
+  return series;
+}
+
+/**
+ * Read per-step context tokens (input_tokens + cache_read_tokens) per agy session, one entry per step with tokens.
+ * agy transcripts carry no compaction record.
+ *
+ * @param {string[]} sessionIds
+ * @param {string} [dir]
+ * @returns {Map<string, number[]>}
+ */
+export function stepContextSeries(sessionIds, dir = agyDir()) {
+  /** @type {Map<string, number[]>} */
+  const out = new Map();
+  if (!dir || !existsSync(dir)) return out;
+  for (const id of new Set(sessionIds)) {
+    if (typeof id !== 'string' || !AGY_SESSION_ID_RE.test(id)) continue;
+    const file = join(dir, 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl');
+    if (!existsSync(file)) continue;
+    const series = memoByStat(stepSeriesCache, file, [file], () => stepContextSeriesOf(file), { max: cfg('serve.stat_memo_small_max_count') });
+    if (series.length) out.set(id, series);
+  }
+  return out;
 }
 
 /**
@@ -224,15 +247,5 @@ function lastStepTokens(file) {
  * @returns {Map<string, number>}
  */
 export function lastStepContext(sessionIds, dir = agyDir()) {
-  /** @type {Map<string, number>} */
-  const out = new Map();
-  if (!dir || !existsSync(dir)) return out;
-  for (const id of new Set(sessionIds)) {
-    if (typeof id !== 'string' || !AGY_SESSION_ID_RE.test(id)) continue;
-    const file = join(dir, 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl');
-    if (!existsSync(file)) continue;
-    const lastTokens = memoByStat(lastStepCache, file, [file], () => lastStepTokens(file), { max: cfg('serve.stat_memo_small_max_count') });
-    if (lastTokens > 0) out.set(id, lastTokens);
-  }
-  return out;
+  return new Map([...stepContextSeries(sessionIds, dir)].map(([sid, series]) => [sid, /** @type {number} */ (series.at(-1))]));
 }
