@@ -1,6 +1,6 @@
 // Pure shaper for Live Workers screen: per-item Gantt lanes, CLI liveness, silent exits, and idle workers. Used by: bin/feature/ui/views/live-workers.mjs.
 import { sc, rowName } from './files.mjs';
-import { buildIdleWorkers, TERMINAL_ORCA_STATES } from './live-tasks.mjs';
+import { buildIdleWorkers, IDLE_ALARM_MIN, TERMINAL_ORCA_STATES } from './live-tasks.mjs';
 
 /** @typedef {import('./files.mjs').UiFile} UiFile */
 /** @typedef {'today' | '7d' | '2w' | '1m'} WorkersWindow */
@@ -71,7 +71,6 @@ import { buildIdleWorkers, TERMINAL_ORCA_STATES } from './live-tasks.mjs';
 export const GANTT_SPAN_MIN = 270;
 const DAY_MS = 86_400_000;
 const DEFAULT_IDLE_MS = 15 * 60_000;
-const IDLE_ALARM_MIN = 15;
 const ITEM_ID_RE = /^([a-z]+-\d+)-(.+)$/i;
 const KNOWN_CLIS = ['claude', 'opencode', 'agy'];
 export const FAILED_ORCA_STATES = new Set(['failed', 'stopped']);
@@ -330,7 +329,7 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
   });
 
   const aliveCount = allSessions.filter((s) => s.state === 'live').length;
-  const idle15 = idleWorkers.filter((w) => w.idleMin >= IDLE_ALARM_MIN).length;
+  const idle15 = idleWorkers.filter((w) => w.stuck).length;
   const counts = {
     alive: aliveCount,
     started: curStarted,

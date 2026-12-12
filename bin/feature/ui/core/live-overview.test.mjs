@@ -64,7 +64,7 @@ test('shapeLiveOverview builds needs-you queue, since-last-visit deltas, river l
       { cli: 'claude', item: 'lbf-10', role: 'lead', session: 's-c1', running: true, usd: 1.25, tokens: { in: 500, out: 200, cacheRead: 300, cacheWrite: 0, total: 1000 }, startedMs: now - 10 * 60_000, updatedMs: now - 5 * 60_000 },
     ],
   };
-  const questions = [{ proj: 'demo', item: 'LBF-10', q: 'Ship now?' }];
+  const questions = [{ proj: 'demo', item: 'lbf-10', key: 'LBF-10', title: 'Fix bug', n: 1, at: new Date(now - 5 * 60_000).toISOString(), text: 'Ship now?', opts: [{ key: 'a', text: 'yes' }], rec: 'a. yes', recLetter: 'a' }];
 
   const out = shapeLiveOverview({
     files,
@@ -86,6 +86,8 @@ test('shapeLiveOverview builds needs-you queue, since-last-visit deltas, river l
   assert.equal(out.since.counts.merged, 1);
   assert.equal(out.since.counts.silent, 1);
   assert.equal(out.since.counts.err, 1);
+  assert.equal(out.since.counts.q, 1);
+  assert.ok(out.needs.some((n) => n.kind === 'Open question' && n.msg === 'lbf-10: Ship now?'));
   assert.equal(out.river.lanes.length, 3);
   assert.equal(out.areas.length, 7);
   const costArea = out.areas.find((a) => a.id === 'cost');
@@ -255,4 +257,13 @@ test('shapeLiveOverview raises no Worker stuck for a finished worker and keeps W
   const out = shapeLiveOverview({ files, win: 'today', now });
   assert.equal(out.needs.some((n) => n.kind === 'Worker stuck'), false);
   assert.ok(out.needs.some((n) => n.kind === 'Worker dead' && n.msg.startsWith('d-dead')));
+});
+
+test('shapeLiveOverview raises Worker stuck for a running item with no worker only from its idle tier', () => {
+  const now = new Date().setHours(14, 0, 0, 0);
+  /** @param {number} n @param {number} idle @param {string} idleTier */
+  const mk = (n, idle, idleTier) => ({ p: `work/demo/backlog/lbf-${n}.md`, dir: 'work/demo/backlog', key: `LBF-${n}`, title: `Item ${n}`, status: 'running', state: 'running', idle, idleTier });
+  const stuck = (/** @type {any[]} */ files) => shapeLiveOverview({ files, win: 'today', now }).needs.filter((n) => n.kind === 'Worker stuck').map((n) => n.msg);
+  assert.deepEqual(stuck([mk(80, 1, '')]), []);
+  assert.deepEqual(stuck([mk(81, 7, 'amber')]), ['LBF-81 (? item) idle on LBF-81']);
 });
