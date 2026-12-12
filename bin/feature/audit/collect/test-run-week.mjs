@@ -6,6 +6,14 @@ import { readTestResults } from '../../../entity/test-result.mjs';
 import { testKindOf } from '../../../entity/test-kind.mjs';
 import { ROOT } from '../../../infra/roots.mjs';
 
+/** @param {string} path @returns {string | null} null only when the file does not exist */
+function readSource(path) {
+  try { return readFileSync(path, 'utf8'); } catch (e) {
+    if (/** @type {NodeJS.ErrnoException} */ (e).code === 'ENOENT') return null;
+    throw e;
+  }
+}
+
 /**
  * @param {string} bank
  * @param {number | Date} now
@@ -18,9 +26,7 @@ function testRunWeekRows(bank, now, repoRoot) {
   const kindOf = file => {
     let k = kinds.get(file);
     if (!k) {
-      let source = /** @type {string | null} */ (null);
-      try { source = readFileSync(join(repoRoot, file), 'utf8'); } catch { source = null; }
-      kinds.set(file, k = testKindOf(source));
+      kinds.set(file, k = testKindOf(readSource(join(repoRoot, file))));
     }
     return k;
   };

@@ -1,4 +1,5 @@
 // Measure real-process-share-of-failing-tests: share (0 to 1, rounded to 0.001) of the period's distinct failing tests whose file spawns real processes.
+import { PROCESS_KIND } from '../../../entity/test-kind.mjs';
 
 /** @param {{ 'test-run-week'?: Array<{ runs?: number, tests?: Array<{ file?: string, name?: string, kind?: string, fails?: number }> }> }} rows */
 function compute(rows) {
@@ -14,7 +15,7 @@ function compute(rows) {
     }
   }
   if (failing.size === 0) return [];
-  const real = [...failing.values()].filter(k => k === 'process').length;
+  const real = [...failing.values()].filter(k => k === PROCESS_KIND).length;
   return [{ value: Math.round(1000 * real / failing.size) / 1000, n: runs, unit: 'pct' }];
 }
 

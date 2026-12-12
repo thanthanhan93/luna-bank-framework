@@ -224,3 +224,15 @@ test('test-run-week e2e: ended-week test results flow from snapshot to failing-t
     }
   }
 });
+
+test('test-run-week: a test file that cannot be read for a reason other than absence surfaces the error instead of kind removed', () => {
+  const bank = tmp('col-trw-kind-err-');
+  const repoRoot = tmp('col-trw-kind-err-repo-');
+  mkdirSync(join(repoRoot, 'bin', 'dir.test.mjs'), { recursive: true });
+  writeTestResult({
+    ts: '2026-11-10T10:00:00.000Z', project: 'p1', branch: 'main', head: 'h', dirty: false, mode: 'full', exit: 1,
+    files: { 'bin/dir.test.mjs': { pass: 0, fail: 1 } },
+    failed: [{ file: 'bin/dir.test.mjs', name: 'x' }],
+  }, { bank, now: new Date('2026-11-10T10:00:00.000Z'), pid: 1 });
+  assert.throws(() => collector.collect({ bank, now: Date.parse('2026-11-18T12:00:00.000Z'), repoRoot }), { code: 'EISDIR' });
+});
