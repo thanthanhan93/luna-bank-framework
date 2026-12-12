@@ -64,6 +64,8 @@ import { sc, rowName } from './files.mjs';
  *   reviewVerdicts: Array<'x' | 'ok'>,
  * }} ShapedTaskItem
  */
+/** @typedef {{ id: string, item: string, role: string, cli: string, idleMin: number, liveness: string, stuck: boolean }} IdleWorkerRow */
+/** @typedef {{ pr: number | null, key: string, title: string, ms: number, ageH: number, ownerApproved?: boolean }} MergedRow */
 
 export const PHASES = /** @type {const} */ (['Dispatch', 'Implement', 'Review', 'PR/CI', 'Merge']);
 
@@ -77,6 +79,7 @@ export const CI_DISPLAY = {
 
 const DAY_MS = 86_400_000;
 const MIN_PER_DAY = 1440;
+export const IDLE_ALARM_MIN = 15;
 
 /** @param {number | null | undefined} m */
 export function hm(m) {
@@ -191,6 +194,7 @@ function shapeItem(f, events, now) {
   );
 
   const idleMin = (f.idle ?? 0) * MIN_PER_DAY;
+  const stuck = Boolean(f.idleTier);
   const roundCount = Math.max(implDispatches.length, reviewVerdicts.length, anyLive || anyDead ? 1 : 0);
   /** @type {ShapedTaskItem['rounds']} */
   const rounds = [];
@@ -198,7 +202,7 @@ function shapeItem(f, events, now) {
     const cli = String(implDispatches[i]?.cli || primaryCli);
     const verdict = reviewVerdicts[i] ?? null;
     const isLast = i === roundCount - 1;
-    const status = verdict ? 'done' : isLast && anyDead ? 'dead' : isLast && idleMin >= 15 ? 'stuck' : isLast && anyLive ? 'live' : 'done';
+    const status = verdict ? 'done' : isLast && anyDead ? 'dead' : isLast && stuck ? 'stuck' : isLast && anyLive ? 'live' : 'done';
     rounds.push({ cli, verdict, status });
   }
 
@@ -219,7 +223,7 @@ function shapeItem(f, events, now) {
   let word = String(f.status || f.state || 'open');
   if (ciState === 'failed') { st = 'act'; word = 'CI red'; }
   else if (anyDead) { st = 'act'; word = 'worker dead'; }
-  else if (idleMin >= 15) { st = 'act'; word = 'stuck'; }
+  else if (stuck) { st = 'act'; word = 'stuck'; }
   else if (ph === 4 && f.state !== 'done') { st = 'watch'; word = 'needs you'; }
   else if (ciState === 'pending') { st = 'watch'; word = 'CI pending'; }
   else if (anyLive) { st = 'ok'; word = 'moving'; }
@@ -270,13 +274,14 @@ function shapeItem(f, events, now) {
 /**
  * Lists unfinished leads; an item with no recorded lead sessions yields one `role: 'item'` row aged by its file's last change, unless `workersOnly` is set.
  * `keepDead` keeps a `dead` lead whose Orca state is not terminal.
+ * `stuck`: a lead idle `IDLE_ALARM_MIN` minutes or more; an item row at an idle tier (`idle.amber_days` or more).
  * @param {UiFile[]} files
  * @param {number} [now]
  * @param {{ workersOnly?: boolean, keepDead?: boolean }} [opts]
- * @returns {Array<{ id: string, item: string, role: string, cli: string, idleMin: number, liveness: string }>}
+ * @returns {IdleWorkerRow[]}
  */
 export function buildIdleWorkers(files, now = Date.now(), { workersOnly = false, keepDead = false } = {}) {
-  /** @type {Array<{ id: string, item: string, role: string, cli: string, idleMin: number, liveness: string }>} */
+  /** @type {IdleWorkerRow[]} */
   const idleWorkers = [];
   for (const f of files) {
     const key = f.key || rowName(f, false);
@@ -284,21 +289,56 @@ export function buildIdleWorkers(files, now = Date.now(), { workersOnly = false,
     if (leads.length) {
       for (const l of leads) {
         if (isFinishedLead(l, keepDead)) continue;
+        const idleMin = leadIdleMin(l, now);
         idleWorkers.push({
           id: String(l.dispatchId || key),
           item: key,
           role: String(l.role || 'lead'),
           cli: String(l.cli || '?'),
-          idleMin: leadIdleMin(l, now),
+          idleMin,
           liveness: String(l.liveness || 'idle'),
+          stuck: idleMin >= IDLE_ALARM_MIN,
         });
       }
     } else if (!workersOnly && typeof f.idle === 'number') {
-      idleWorkers.push({ id: key, item: key, role: 'item', cli: '?', idleMin: f.idle * MIN_PER_DAY, liveness: 'idle' });
+      idleWorkers.push({ id: key, item: key, role: 'item', cli: '?', idleMin: f.idle * MIN_PER_DAY, liveness: 'idle', stuck: Boolean(f.idleTier) });
     }
   }
   idleWorkers.sort((a, b) => b.idleMin - a.idleMin);
   return idleWorkers;
+}
+
+/**
+ * Merged PRs inside one window: ledger merges, then done files whose PR the ledger lacks.
+ * @param {MergeRecord[]} merges
+ * @param {Array<{ f: UiFile, ms: number }>} doneFiles
+ * @param {(ms: number) => boolean} inWindow
+ * @param {number} now
+ * @returns {MergedRow[]}
+ */
+function mergedRows(merges, doneFiles, inWindow, now) {
+  /** @type {MergedRow[]} */
+  const rows = [];
+  const seenPr = new Set();
+  for (const m of merges) {
+    const ms = Date.parse(m.t);
+    if (!Number.isFinite(ms) || !inWindow(ms)) continue;
+    seenPr.add(m.pr);
+    rows.push({
+      pr: m.pr,
+      key: m.key || m.item || `PR #${m.pr}`,
+      title: m.title || m.detail || `PR #${m.pr}`,
+      ms,
+      ageH: Math.max(0, (now - ms) / 3_600_000),
+      ...(m.ownerApproved !== undefined ? { ownerApproved: m.ownerApproved } : {}),
+    });
+  }
+  for (const { f, ms } of doneFiles) {
+    if (!inWindow(ms) || f.pr == null || seenPr.has(f.pr)) continue;
+    seenPr.add(f.pr);
+    rows.push({ pr: f.pr, key: f.key || rowName(f, false), title: f.title || rowName(f, false), ms, ageH: Math.max(0, (now - ms) / 3_600_000) });
+  }
+  return rows;
 }
 
 /**
@@ -370,55 +410,19 @@ export function shapeLiveTasks({ files = [], apiData = null, win = 'today', pjv 
     };
   });
 
-  const merges = Array.isArray(apiData?.merges) ? apiData.merges : [];
-  /** @type {Array<{ pr: number | null, key: string, title: string, ms: number, ageH: number, ownerApproved?: boolean }>} */
-  const doneRows = [];
-  const seenPr = new Set();
-  let prevMergedCount = 0;
-
-  for (const m of merges) {
-    if (pjv && m.project !== pjv) continue;
-    const ms = Date.parse(m.t);
-    if (!Number.isFinite(ms)) continue;
-    if (ms >= curStart && ms <= now) {
-      seenPr.add(m.pr);
-      doneRows.push({
-        pr: m.pr,
-        key: m.key || m.item || `PR #${m.pr}`,
-        title: m.title || m.detail || `PR #${m.pr}`,
-        ms,
-        ageH: Math.max(0, (now - ms) / 3_600_000),
-        ...(m.ownerApproved !== undefined ? { ownerApproved: m.ownerApproved } : {}),
-      });
-    } else if (ms >= prevStart && ms < curStart) {
-      prevMergedCount++;
-    }
-  }
-
-  let curDoneFiles = 0;
-  let prevDoneFiles = 0;
-  for (const f of scoped) {
-    if (f.state !== 'done' && !f.doneDate) continue;
-    const ts = f.finishedAt || (f.doneDate ? `${f.doneDate}T12:00:00` : '');
-    const ms = Date.parse(ts);
-    if (!Number.isFinite(ms)) continue;
-    if (ms >= curStart && ms <= now) {
-      curDoneFiles++;
-      if (f.pr != null && !seenPr.has(f.pr)) {
-        seenPr.add(f.pr);
-        doneRows.push({
-          pr: f.pr,
-          key: f.key || rowName(f, false),
-          title: f.title || rowName(f, false),
-          ms,
-          ageH: Math.max(0, (now - ms) / 3_600_000),
-        });
-      }
-    } else if (ms >= prevStart && ms < curStart) {
-      prevDoneFiles++;
-    }
-  }
-  doneRows.sort((a, b) => b.ms - a.ms);
+  const merges = (Array.isArray(apiData?.merges) ? apiData.merges : []).filter((m) => !pjv || m.project === pjv);
+  const doneFiles = scoped
+    .filter((f) => f.state === 'done' || f.doneDate)
+    .map((f) => ({ f, ms: Date.parse(f.finishedAt || (f.doneDate ? `${f.doneDate}T12:00:00` : '')) }))
+    .filter((d) => Number.isFinite(d.ms));
+  /** @param {number} ms */
+  const inCur = (ms) => ms >= curStart && ms <= now;
+  /** @param {number} ms */
+  const inPrev = (ms) => ms >= prevStart && ms < curStart;
+  const doneRows = mergedRows(merges, doneFiles, inCur, now).sort((a, b) => b.ms - a.ms);
+  const prevMergedCount = mergedRows(merges, doneFiles, inPrev, now).filter((d) => d.pr != null).length;
+  const curDoneFiles = doneFiles.filter((d) => inCur(d.ms)).length;
+  const prevDoneFiles = doneFiles.filter((d) => inPrev(d.ms)).length;
 
   const lags = items.map((i) => i.lagMin).filter((v) => v != null).sort((a, b) => a - b);
   const mid = Math.floor(lags.length / 2);
