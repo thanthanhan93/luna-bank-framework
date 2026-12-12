@@ -31,7 +31,7 @@ test('contract: every kept measure id is in AUDIT_PANELS, AUDIT_KPIS, or audit-r
     'reviewer-findings-by-kind',
     'hook-latency-by-event',
   ]);
-  assert.equal(KEPT_MEASURE_IDS.length, 63);
+  assert.equal(KEPT_MEASURE_IDS.length, 64);
   for (const id of KEPT_MEASURE_IDS) {
     assert.ok(covered.has(id), `kept measure missing from catalog: ${id}`);
   }
@@ -218,7 +218,7 @@ test('zero-row kept measures draw dashed panels and KPI tiles tagged with their 
   state.lens = 'audit';
   state.topic = 'reliability';
   state.per = 'week';
-  const collectors = { 'p-a-failtest': 'LBF-198', 'p-a-flaky': 'LBF-199' };
+  const collectors = { 'p-a-failtest': 'LBF-199', 'p-a-flaky': 'LBF-199' };
 
   const empty = renderCatalogTopic('reliability', [], state, []);
   for (const [panelId, item] of Object.entries(collectors)) {
@@ -254,7 +254,7 @@ test('zero-row kept measures draw dashed panels and KPI tiles tagged with their 
     { id: 'failing-tests-per-week', period: '2026-W48', value: 2, n: 6, unit: 'tests' },
     { id: 'flaky-tests-per-week', period: '2026-W48', value: 1, n: 6, unit: 'tests' },
   ]), state, []);
-  assert.doesNotMatch(withRows.html, /needs collector LBF-19[789]/);
+  assert.doesNotMatch(withRows.html, /needs collector LBF-199/);
   assert.doesNotMatch(withRows.html.split('id="p-a-tool"')[0].split('<section').at(-1) ?? '', /ghosted/);
 });
 
@@ -340,4 +340,14 @@ test('workers panels that fold several suffix rows of a recompute measure into o
     state.per = per;
     assert.doesNotThrow(() => renderCatalogTopic('workers', results, state, []), `per=${per}`);
   }
+});
+
+test('rows that declare max give a month Orphan processes KPI that is the largest weekly value, not the sum', () => {
+  const id = 'orphan-processes-per-run';
+  const results = asKind('max', [
+    wk(id, '2026-W45', { value: 2, n: 3 }),
+    wk(id, '2026-W46', { value: 5, n: 4 }),
+  ]);
+  const s = extractMeasureSeries(results, kpi('reliability', id), 'month');
+  assert.equal(s.values[0], 5);
 });

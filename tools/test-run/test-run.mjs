@@ -130,7 +130,7 @@ function removeRunTmp(dir) {
   rmSync(dir, { recursive: true, force: true });
 }
 
-function recordTestResults(resultsFile, mode, exit) {
+function recordTestResults(resultsFile, mode, exit, orphans) {
   try {
     if (!existsSync(BANK) || !existsSync(resultsFile)) return;
     const files = {};
@@ -154,6 +154,7 @@ function recordTestResults(resultsFile, mode, exit) {
       dirty: git('status', '--porcelain', { cwd: REPO }).length > 0,
       mode,
       exit,
+      orphans,
       files,
       failed,
     };
@@ -245,11 +246,12 @@ async function main() {
 
   let code = await runNodeTest(targets, resultsFile, run, (c) => { child = c; });
   if (termCode === null) {
-    if (leakGate(runId) > 0) {
+    const orphans = leakGate(runId);
+    if (orphans > 0) {
       console.error('test-run: failing the run: processes it spawned outlived it (see leaked process lines above)');
       code ||= 1;
     }
-    recordTestResults(resultsFile, targets === FULL_TARGETS ? 'full' : 'changed', code);
+    recordTestResults(resultsFile, targets === FULL_TARGETS ? 'full' : 'changed', code, orphans);
   }
   process.exit(termCode ?? code);
 }

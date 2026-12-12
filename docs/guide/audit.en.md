@@ -217,6 +217,7 @@ Each measure answers one question; expand each group below to see the full list.
     | `tool-errors-per-session` | How many tool errors per session and which are most common? |
     | `failing-tests-per-week` | How many tests fail per week and which fail most often? |
     | `flaky-tests-per-week` | How many flaky tests per week (same commit, mixed pass/fail)? |
+    | `orphan-processes-per-run` | What is the most processes a test run leaves alive at its end (goal: 0)? |
 
 ### Examples of reading with limits
 

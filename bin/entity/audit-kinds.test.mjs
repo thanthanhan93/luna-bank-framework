@@ -105,12 +105,14 @@ test('the six collector-gated kinds: the current version carries day, the versio
   for (const kind of ['session-cost', 'bank-use', 'guard', 'guard-sessions', 'tool-events', 'test-run-week']) {
     const { v, fields } = table[kind];
     assert.ok('day' in fields[v], `${kind} v${v} has day`);
-    assert.ok(!('day' in fields[v - 1]), `${kind} v${v - 1} has no day`);
+    const dayless = kind === 'test-run-week' ? 1 : v - 1;
+    assert.ok(!('day' in fields[dayless]), `${kind} v${dayless} has no day`);
   }
   const base = { week: '2026-W49', platform: 'claude-code', project: 'p', guard: 'g' };
   assert.equal(table.guard.key(base), '2026-W49|claude-code|p|g');
   assert.equal(table.guard.key({ ...base, day: '2026-12-01' }), '2026-W49|2026-12-01|claude-code|p|g');
   assert.equal(table['guard-sessions'].key({ week: '2026-W49', day: '2026-12-01', platform: 'opencode' }), '2026-W49|2026-12-01|opencode');
+  assert.deepEqual(Object.keys(table['test-run-week'].fields[3]).filter((f) => !(f in table['test-run-week'].fields[2])), ['?orphansMax']);
   assert.equal(table['test-run-week'].key({ week: '2026-W49', day: '2026-12-01', project: 'p' }), '2026-W49|2026-12-01|p');
   assert.equal(table['session-cost'].key({ platform: 'opencode', session: 's', day: '2026-12-01' }), 'opencode|s', 'a session keeps one key whatever its day');
 });

@@ -1,4 +1,4 @@
-// Context-size check run as a hook (UserPromptSubmit, Stop, PreCompact). Used by: bin/cmd/context-check.mjs (registry command `context-check`, hooks/hooks.json).
+// Context-size check run as a hook (UserPromptSubmit, Stop, PreCompact, PostToolUse for a lead). Used by: bin/cmd/context-check.mjs (registry command `context-check`, hooks/hooks.json).
 import { rmSync, existsSync, writeFileSync, openSync, fstatSync, readSync, closeSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -40,7 +40,7 @@ function contextCheck(input) {
 /** @param {Record<string, unknown> & { transcript_path: string }} h @param {string[]} out */
 function collect(h, out) {
   const san = String(h.session_id || '').replace(/\W/g, '');
-  const stop = h.hook_event_name === 'Stop', mark = join(tmpdir(), `bank-ctx-guard-${san}`);
+  const stop = h.hook_event_name === 'Stop', post = h.hook_event_name === 'PostToolUse', mark = join(tmpdir(), `bank-ctx-guard-${san}`);
   const stamp = join(tmpdir(), `bank-ctx-compact-${san}`);
   // PreCompact stdout (exit 0) is the summary instruction (Claude Code hooks doc, "PreCompact output"): the warning below sizes the pre-compact context, stale after it.
   if (h.hook_event_name === 'PreCompact') { if (h.session_id) { rmSync(mark, { force: true }); writeFileSync(stamp, String(Date.now())); } process.stdout.write(COMPACT_NOTE); return; }
@@ -49,13 +49,14 @@ function collect(h, out) {
   const isWorker = handle ? entry?.mode === 'worker' : isWorkerRole(botRoleFromCwd(typeof h.cwd === 'string' && h.cwd ? h.cwd : process.cwd()));
   if (isWorker) return;
   const lead = entry?.role === 'lead';
+  if (post && (!lead || !h.session_id || h.agent_id || existsSync(mark))) return;
   if (TURN_EVENTS.has(/** @type {string} */ (h.hook_event_name)) && san) turnNudge(h, san, out);
   const hasTok = typeof h.tokens === 'number';
   if ((!hasTok && (!h.transcript_path || !h.session_id)) || (stop && (!h.session_id || existsSync(mark) || (!lead && !h.stop_hook_active)))) return;
   /** @param {number} t */
   const warn = t => {
     if (t < cfg(lead ? 'context.lead_handoff_tokens' : 'context.warn_tokens')) return;
-    if (stop) writeFileSync(mark, '');
+    if (stop || post) writeFileSync(mark, '');
     const k = Math.round(t / 1000);
     const msg = (h.hook_event_name === 'opencode' ? 'context-check: ' : '') + (lead ? leadMessage(k) : `Context ${k}k tokens. Write bank log, then ask user to run /handoff and /clear.`);
     if (lead && stop) stopBlock(msg); else out.push(msg);

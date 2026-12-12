@@ -315,15 +315,17 @@ test('hooks.json: PreToolUse runs git-guard and ledger-hook on Bash, agent-isola
   assert.deepEqual(hookNames(groups[3]), [claudeRun('before-tool')]);
 });
 
-test('hooks.json: PostToolUse runs ledger-hook on Agent|Bash, tool-event, and the guard dispatcher on every tool', () => {
+test('hooks.json: PostToolUse runs ledger-hook on Agent|Bash, tool-event, context-check, and the guard dispatcher on every tool', () => {
   const groups = hooksOf('PostToolUse');
-  assert.equal(groups.length, 3);
+  assert.equal(groups.length, 4);
   assert.equal(groups[0].matcher, 'Agent|Bash');
   assert.deepEqual(hookNames(groups[0]), ['ledger-hook --cli=claude']);
   assert.equal(groups[1].matcher, undefined, 'no matcher: every tool');
   assert.deepEqual(hookNames(groups[1]), ['tool-event --cli=claude']);
   assert.equal(groups[2].matcher, undefined, 'no matcher: every tool');
-  assert.deepEqual(hookNames(groups[2]), [claudeRun('after-tool')]);
+  assert.deepEqual(hookNames(groups[2]), ['context-check']);
+  assert.equal(groups[3].matcher, undefined, 'no matcher: every tool');
+  assert.deepEqual(hookNames(groups[3]), [claudeRun('after-tool')]);
 });
 
 test('hooks.json: one dispatcher per MOMENT_OF event, last in its event, timeout 5, no onFailure anywhere', () => {
