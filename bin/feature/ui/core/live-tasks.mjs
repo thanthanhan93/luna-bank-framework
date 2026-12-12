@@ -132,7 +132,7 @@ function leadIdleMin(lead, now) {
   return lastActiveMs > 0 ? Math.max(0, Math.round((now - lastActiveMs) / 60_000)) : 0;
 }
 
-const FINISHED_ORCA_STATES = new Set(['succeeded', 'failed', 'stopped', 'abandoned']);
+export const TERMINAL_ORCA_STATES = new Set(['succeeded', 'failed', 'stopped', 'abandoned']);
 const FINISHED_LIVENESS = new Set(['exited', 'dead']);
 
 /**
@@ -140,7 +140,7 @@ const FINISHED_LIVENESS = new Set(['exited', 'dead']);
  * @param {boolean} keepDead
  */
 function isFinishedLead(lead, keepDead) {
-  if (FINISHED_ORCA_STATES.has(String(lead.state || ''))) return true;
+  if (TERMINAL_ORCA_STATES.has(String(lead.state || ''))) return true;
   const liveness = String(lead.liveness || '');
   if (keepDead && liveness === 'dead') return false;
   return FINISHED_LIVENESS.has(liveness);
