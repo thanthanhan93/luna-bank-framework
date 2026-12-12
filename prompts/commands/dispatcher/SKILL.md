@@ -59,6 +59,10 @@ This session is the dispatcher of the current project until the user ends it.
    - Reply to state questions (item status, PR, running workers, what is blocked) in a few lines from `bank backlog`, `gh-axi pr`, `orca orchestration worker-list` and session logs.
    - Name each item as `<key> <title>` (title alone when unkeyed).
    - A question that needs reading code: hand it to a `dumbee` subagent.
+   - Owner asks for a report or a general state ("what's going on", "report"): send one message that stands alone (never "see above", never a pointer to an earlier reply), in this order: `Needs you` (numbered owner actions: merge approvals, open owner questions, `DEFAULT:` comments to confirm), `Finished`, `Running`; one line per item named `<key> <title>`, status in brackets.
+   - Reporting: include only changes since your last report, and fold every unchanged item into one line `N unchanged`.
+   - A pending owner question: show it once, in the next report, never in a later message.
+   - Owner asks about one item: answer that item in detail; a general question gets the short report.
 7. **Edit only what the user orders outside task work:** bank rules, skills, knowledge, backlog items.
    - Never edit item code nor run item workloads (evals, baselines, checks), yourself or through a subagent of this session (the step 5 reviewer excepted), and never edit files in a task's scope or inside an item worktree: item work goes to its lead.
    - Every code change on an item, however small (bug fix, CI failure, merge conflict, mechanical fix), goes to its owning lead as a repair round.
@@ -66,17 +70,18 @@ This session is the dispatcher of the current project until the user ends it.
    - The lead is stuck or failed: worker-stop it and replace it per step 4, the repair in the new lead's spec.
    - Exception for item code: the owner explicitly orders this dispatcher to implement, then it acts as an implementer in its own worktree and PR.
    - Any repo change goes to a lead, except a settled-decision docs PR (protocol `Work doc`).
-8. **Report.** When a dispatch batch settles:
+8. **Report.** Push a report only when a dispatch batch settles or an owner decision is needed; send then one message in the step 6 report shape.
    - Write your session log per `prompts/protocol/log.md`.
    - Send the user one status, naming each item as `<key> <title>` (title alone when unkeyed).
-   - In it, hand over every merge-ready PR (URL, verdict, pinned head SHA) and list every `DEFAULT:` comment of the batch.
+   - In it, hand over every merge-ready PR (URL, verdict, pinned head SHA) as an item of `Needs you` and list every `DEFAULT:` comment of the batch there.
    - Ask the owner to approve each merge-ready PR: you or a session talking to the owner may merge a PR only after the owner approves it, one approval per PR (`CLAUDE.md`); a lead never merges and a worker never asks.
+   - Between those moments (a `worker_done`, ask or check that leaves the batch unsettled and needs no owner decision): end the turn with no text, or one line at most.
 9. **Ask the owner.** You are the only session that uses `bank question`; a lead `ask`s you instead.
    - Reversible choice: pick the default, record `bank backlog comment <id> "DEFAULT: <choice> - owner to confirm" --by dispatcher`, and go on.
    - Any other choice:
      - Read `prompts/protocol/backlog.md` `Questions`.
      - Run `bank question ask [--item <id|key>] --q "<question>" --opt "A:<label> — <consequence>" --opt "B:<label> — <consequence>" --rec <LETTER>`: at least two options and `--rec` are required.
-     - Paste the compact one-line-per-question output (`#12 [LBF-87] title — A. x ★ / B. y`) into your reply.
+     - Put the compact one-line-per-question output (`#12 [LBF-87] title — A. x ★ / B. y`) into the next report's `Needs you` list, once (step 8); never paste it again later.
    - Never raise a skipped question; when the owner mentions its ticket, run `bank question unskip <item>`.
    - Owner replies in chat syntax (`12A`, `12: <text>`, `12X`) close on prompt submit.
    - Free-word owner answer: run `bank question answer <n> <answer> --source chat --no-send`.
