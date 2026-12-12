@@ -150,6 +150,9 @@ export function isGhPrSubcmd(argv, action) {
     !hasFlag(argv, '--dry-run');
 }
 
+/** A call that exited non-zero had no effect (no worker started, no message sent); `exit === null` (unknown) counts as run. @param {NormalizedToolCall} tc */
+export const callFailed = tc => typeof tc?.exit === 'number' && tc.exit !== 0;
+
 /** @param {string[]} argv */
 export function isWorkerStart(argv) {
   return isOrcaSubcmd(argv, 'orchestration', 'worker-start') && !hasFlag(argv, '--dry-run');
@@ -205,7 +208,7 @@ export function isLeadWorkerStart(seg, spec) {
     if (AGENT_DIRECTIVE_RE.test(spec)) return false;
     if (LEAD_SKILL_RE.test(spec) || LEAD_CMD_WITH_ID_RE.test(spec)) return true;
     if (AGENT_ROLE_RE.test(spec)) return false;
-    if (LEAD_CMD_ANY_RE.test(spec)) return true;
+    return LEAD_CMD_ANY_RE.test(spec);
   }
   return /\blead\b/i.test(workerStartHint(seg));
 }
