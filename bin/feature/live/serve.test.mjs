@@ -89,7 +89,7 @@ const resetUiState = () => {
   kb.expandedTodos = new Set();
   kb.openWorkerBoxes = new Set();
   kb.pendingBlockedPrompt = null;
-  kb.kanbanState = { cols: {}, view: 'swimlane', swimBy: 'parent', collapsed: {}, parent: '', tags: [], sidebarOpen: false, sidebarTab: 'questions' };
+  kb.kanbanState = { cols: {}, view: 'swimlane', swimBy: 'parent', collapsed: {}, parent: '', tags: [], hiddenCols: [], sidebarOpen: false, sidebarTab: 'questions' };
   kb.kanbanBank = null;
   kb.showAllDone = false;
   kb.lastSidebarNarrow = false;
@@ -385,13 +385,10 @@ test('serve: walk never follows a symlinked dir, and a symlinked .md whose targe
 test('bank.mjs ui dispatch starts the server and serves /', async () => {
   const bank = tmp(); put(bank, 'rules/global/r.md', 'R\n');
   const srv = spawnProc('node', [new URL('../../bank.mjs', import.meta.url).pathname, 'ui', '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: join(tmp(), 'trash') } });
-  let guard;
   try {
-    const dead = new Promise((_, no) => { guard = setTimeout(() => no(new Error('no output in 2.5s')), 2500); srv.on('exit', c => no(new Error(`exited ${c} before printing`))); });
-    const [line] = await Promise.race([once(srv.stdout, 'data'), dead]);
-    const m = String(line).match(/:(\d+)/); assert.ok(m, `no port in: ${line}`);
+    const m = await srv.waitFor(/:(\d+)/);
     assert.equal((await fetch(`http://127.0.0.1:${m[1]}/`)).status, 200);
-  } finally { clearTimeout(guard); srv.kill('SIGKILL'); }
+  } finally { srv.kill('SIGKILL'); }
 });
 
 test('serve: POST /api/commit without x-bank header returns 403', async () => {
