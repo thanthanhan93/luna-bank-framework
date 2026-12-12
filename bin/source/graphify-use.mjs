@@ -1,4 +1,4 @@
-// Extract and summarize graphify, graph-node grep, block, and follow-up events from normalized tool calls. Used by: bin/feature/live-graphify-use.mjs, tools/graphify-use-measure/graphify-use-measure.mjs.
+// Extract and summarize graphify, graph-node grep, block, and follow-up events from normalized tool calls. Parser copy of guards/global/graphify-search-nudge/check.mjs (a guard imports node: builtins only), kept in step by bin/source/graphify-use.test.mjs. Used by: bin/feature/live/live-graphify-use.mjs, tools/graphify-use-measure/graphify-use-measure.mjs.
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { ROOT } from '../infra/roots.mjs';

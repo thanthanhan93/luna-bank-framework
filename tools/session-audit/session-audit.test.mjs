@@ -23,7 +23,7 @@ w(path.join(proj, 's1.jsonl'), [
   res('t1', 'y'.repeat(4000)),
   asst('m2', 1, U(10, 100, 2000, 20), [use('t2', 'Bash', { command: 'cd /x && rtk bypass grep -n foo' })]),
   res('t2', 'ok'),
-  asst('m3', 30, U(10, 40000, 2000, 10), []),
+  asst('m3', 30, U(10, 45000, 2000, 10), []),
   { timestamp: ts(31), subtype: 'compact_boundary', compactMetadata: { trigger: 'manual', preTokens: 90000 } },
   asst('m4', 32, U(10, 500, 0, 10), []),
 ]);
@@ -56,7 +56,7 @@ test('big Read without range flagged once per call id, re-read counted', () => {
 });
 test('cache rebuild bucketed by gap', () => {
   assert.equal(R.rebuilds['5-60m'].n, 1);
-  assert.equal(R.rebuilds['5-60m'].tokens, 40000);
+  assert.equal(R.rebuilds['5-60m'].tokens, 45000);
 });
 test('subagent grouped by type, requested and actual model', () => {
   assert.equal(R.subagents.groups[0].key, 'critic | sonnet -> gemini-3.8-flash');
