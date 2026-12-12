@@ -27,7 +27,7 @@ import {
 } from './reports.mjs';
 
 /**
- * @typedef {{ dir: string, staged?: boolean, project: string, started: number }} VerifyRun
+ * @typedef {{ dir: string, project: string, started: number }} VerifyRun
  * @typedef {{ o?: { final?: boolean, json?: boolean } }} VerifyCtx
  * @typedef {{ class: string, message: string, target?: string }} VerifyErr
  * @typedef {{ errs: { writer: VerifyErr[], drafter: VerifyErr[] }, warns: string[], warnTargets: (string | undefined)[], mark: (target?: string) => void, warn: (m: string) => void, wFormat: (m: string) => void, wItem: (m: string) => void, wOmit: (m: string) => void, dFormat: (m: string) => void, dItem: (m: string) => void, dOmit: (m: string) => void }} VerifySink
@@ -237,7 +237,7 @@ function checkManifest(R, { mark, wFormat, wOmit }, expectedClaimIds, seenClaimI
  * @param {VerifyReport[]} okReports
  */
 function checkWrittenNotes(R, { mark, warn, wItem }, okReports) {
-  const noteRoot = R.staged ? runFiles(R.dir).stage : BANK;
+  const noteRoot = runFiles(R.dir).stage;
   /** @param {string} rel */
   const mt = rel => {
     try {
@@ -508,10 +508,6 @@ export function verify(R, ctx) {
     return 1;
   }
   const final = ctx?.o?.final === true;
-  if (final && !R.staged) {
-    console.error('bank: curate verify: --final drops items from a staged run only; this run is not staged');
-    return 2;
-  }
   let c = check(R);
   /** @param {ReturnType<typeof check>} c2 */
   const record = c2 => {

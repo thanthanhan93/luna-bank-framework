@@ -8,7 +8,7 @@ import { LAYER, isDraftLayer } from '../../entity/ledger.mjs';
 import { linkNew } from './publish.mjs';
 
 /**
- * @typedef {{ dir?: string, staged?: boolean, units?: { log?: string, stub?: string }[], noise?: string[] }} ArchiveRun
+ * @typedef {{ dir?: string, units?: { log?: string, stub?: string }[], noise?: string[] }} ArchiveRun
  * @typedef {{ target?: string, kind?: string | null, status?: string, skip?: unknown, claims?: unknown[], src?: unknown, log?: unknown, reason?: string }} ArchiveEntry
  * @typedef {{ applied?: ArchiveEntry[], declined?: ArchiveEntry[], vetoed?: ArchiveEntry[], dropped?: ArchiveEntry[], refused?: ArchiveEntry[] }} ArchiveApply
  * @typedef {{ applied: ArchiveEntry[], declined: ArchiveEntry[], vetoed: ArchiveEntry[], dropped: { target: string, src: string[] }[], allRefused: { target: string, src: string[] }[], invalidLogs: string[], unreadable: boolean }} ArchiveOutcomes
@@ -115,13 +115,12 @@ function readOutcomes(R, ap, outcomeSrcFiles) {
 }
 
 /**
- * @param {ArchiveRun} R
  * @param {ArchiveEntry[]} reports
  * @param {ArchiveOutcomes} o
  * @param {Set<string>} unresolved
  * @param {ArchiveCtx} X
  */
-function holdUnresolvedReports(R, reports, o, unresolved, X) {
+function holdUnresolvedReports(reports, o, unresolved, X) {
   const appliedNotes = new Set(o.applied.filter(e => e?.kind === LAYER.note).map(e => e?.target));
   /** @type {Set<string | undefined>} */
   const refusedNotes = new Set(o.allRefused.map(e => e?.target));
@@ -135,8 +134,6 @@ function holdUnresolvedReports(R, reports, o, unresolved, X) {
       if (refusedNotes.has(r.target) || vetoedNotes.has(r.target)) {
         resolved = false;
       } else if (appliedNotes.has(r.target)) {
-        resolved = true;
-      } else if (!R?.staged) {
         resolved = true;
       }
     }
@@ -213,7 +210,7 @@ export function archiveProof(R, ap, reports = [], drafts = [], held = []) {
   const o = readOutcomes(R, ap, X.outcomeSrcFiles);
   /** @type {Set<string>} */
   const unresolved = new Set();
-  holdUnresolvedReports(R, reports, o, unresolved, X);
+  holdUnresolvedReports(reports, o, unresolved, X);
   holdUnresolvedDrafts(drafts, o, unresolved, X);
   holdEntries(o.dropped, drafts, reports, unresolved, X);
   for (const log of o.invalidLogs) hold(unresolved, log ? [log] : [], allFiles);

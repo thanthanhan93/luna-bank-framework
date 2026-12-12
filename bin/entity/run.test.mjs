@@ -60,13 +60,11 @@ test('runExists: needs a well-formed id and a units.json', () => {
   assert.ok(!runExists(b, ''));
 });
 
-test('writeUnits: staged appended last only when given', () => {
+test('writeUnits: units.json carries no staged key', () => {
   const b = tmp(), run = '20261031-120000-p', base = { project: 'p', batch: null, budget: 1, batches: [], units: [], noise: [], started: 1, startCommit: 'a' };
-  writeUnits(b, run, /** @type {Parameters<typeof writeUnits>[2]} */ (base));
+  writeUnits(b, run, base);
   assert.ok(!('staged' in readUnits(b, run)));
-  writeUnits(b, run, { ...base, staged: true });
-  assert.equal(Object.keys(readUnits(b, run)).at(-1), 'staged');
-  assert.equal(readUnits(b, run).staged, true);
+  assert.equal(Object.keys(readUnits(b, run)).at(-1), 'startCommit');
 });
 
 test('runProject, runDate, runFiles, roleSaveFiles, runFilesOrFlat, sourceFiles', () => {

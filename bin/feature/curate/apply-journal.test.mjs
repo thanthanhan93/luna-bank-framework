@@ -19,8 +19,6 @@ const rj = f => (existsSync(f) ? readJson(f) : null);
  */
 function staged(make, pre) {
   const f = flow(pre);
-  const uf = join(f.d, 'units.json');
-  writeFileSync(uf, JSON.stringify({ ...rj(uf), staged: true }));
   const add = make(f);
   putIn(runFiles(f.d).drafts, JSON.stringify([...(rj(runFiles(f.d).drafts) || []), ...add]));
   for (const x of add) { putIn(runFiles(f.d).draftFile(x.target), `body ${x.target}\n`); }

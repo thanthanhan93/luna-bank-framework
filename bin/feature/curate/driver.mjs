@@ -1,4 +1,4 @@
-// Curate run driver: prep --stage, extract, validate, grep, inputs, write+draft, repair+verify with one retry per failing role; one step list for background and foreground runs. Calls the bank only as CLI (`bank curate <sub>`), roles only via spawnRole.
+// Curate run driver: prep, extract, validate, grep, inputs, write+draft, repair+verify with one retry per failing role; one step list for background and foreground runs. Calls the bank only as CLI (`bank curate <sub>`), roles only via spawnRole.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, existsSync, readdirSync, appendFileSync, readFileSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
@@ -112,7 +112,7 @@ function failNoRun(S, step, error) {
  * @returns {{ done: number } | null}
  */
 function prepStep(S) {
-  const prep = S.curate('prep', '--project', S.project, '--stage', '--json', '--one-batch',
+  const prep = S.curate('prep', '--project', S.project, '--json', '--one-batch',
     ...(S.manual ? ['--manual'] : []), ...(S.skipSession ? ['--skip-session', S.skipSession] : []));
   const j = prep.code === 0 ? parsePrep(prep.stdout) : null;
   if (!j) {

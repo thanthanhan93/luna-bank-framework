@@ -39,10 +39,10 @@ export function cleanJson(text) {
   return t === text.trim() ? null : t + '\n';
 }
 
-/** @param {{ dir: string, staged?: boolean }} R */
+/** @param {{ dir: string }} R */
 function staleStagedNotes(R) {
   const mf = F(R).manifest;
-  if (!R.staged || !existsSync(mf) || manifestProblem(R)) return [];
+  if (!existsSync(mf) || manifestProblem(R)) return [];
   const entries = readReports(R).filter(r => r && typeof r.target === 'string');
   const named = new Set(entries.map(reportPath));
   const written = new Set(entries.filter(r => WRITES.includes(r.status)).map(reportPath));
@@ -55,9 +55,9 @@ function staleStagedNotes(R) {
     .map(p => ({ path: p, why: named.has(p) ? 'skip entry' : 'orphan' }));
 }
 
-/** @param {{ dir: string, staged?: boolean }} R */
+/** @param {{ dir: string }} R */
 function notesMissingCreated(R) {
-  if (!R.staged || manifestProblem(R)) return [];
+  if (manifestProblem(R)) return [];
   return readReports(R).filter(r => r && typeof r.target === 'string' && WRITES.includes(r.status)).map(reportPath)
     .filter(p => {
       try { const { fm } = parse(readFileSync(join(F(R).stage, p), 'utf8')); return !!fm && !(typeof fm.created === 'string' && fm.created.trim()); }
@@ -113,7 +113,7 @@ function dedupeManifestClaims(R) {
   return fixed;
 }
 
-/** @param {{ dir: string, staged?: boolean }} R */
+/** @param {{ dir: string }} R */
 export function repair(R) {
   /**
    * @param {string} message

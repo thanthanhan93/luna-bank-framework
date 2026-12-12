@@ -231,6 +231,7 @@ function buildFlow(pre, factLine) {
   const b = prepBank(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-c.md';
   pre(b);
   const r = runT(b, 'curate', 'prep', '--project', 'p'), id = runId(r.stdout), d = runDir(b, 'p');
+  putIn(runFiles(d).status, JSON.stringify({ state: 'ready', project: 'p', at: Date.now() }));
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
   mkdirSync(dirname(runFiles(d).extractOut(1)), { recursive: true });
   writeFileSync(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A), c(A, { line: factLine[A] ?? 9, scope: 'ghost' })], [B]: [c(B, { line: factLine[B] ?? 9, scope: 'ghost' })], [C]: [c(C, { line: factLine[C] ?? 9, scope: 'ghost' }), c(C, { label: 'lesson', scope: 'global' })] }));
@@ -248,7 +249,15 @@ function buildFlow(pre, factLine) {
 export const inHead = (b) => g(b, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
 
 export const verify = (b, id) => runT(b, 'curate', 'verify', '--run', id);
-export const commitC = (b, id) => runT(b, 'curate', 'commit', '--run', id);
+export const commitC = (b, id) => {
+  const ap = runFiles(join(b, '.cache/curate', id)).apply;
+  if (!existsSync(ap)) {
+    const mf = runFiles(join(b, '.cache/curate', id)).manifest;
+    const notes = existsSync(mf) ? JSON.parse(readFileSync(mf, 'utf8')) : [];
+    putIn(ap, JSON.stringify({ applied: notes.filter(e => e.status !== 'skip').map(e => ({ target: e.target, kind: 'note', status: e.status })), declined: [], vetoed: [] }));
+  }
+  return runT(b, 'curate', 'commit', '--run', id);
+};
 
 export const PROP_SEED = 1337;
 export const PROP_ITERS = 200;

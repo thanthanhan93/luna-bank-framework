@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { join } from 'node:path';
 import { dropItems } from './drop.mjs';
-import { verify } from './verify.mjs';
 import { runFiles } from '../../entity/run.mjs';
 import { putIn } from '../../testkit.mjs';
 
@@ -39,10 +38,4 @@ test('dropItems: a draft target that escapes the draft dir drops its entry and r
   assert.deepEqual(readJ(F.drafts), []);
   assert.equal(fs.existsSync(outside), true);
   assert.deepEqual(readJ(F.dropped).map((/** @type {{ target: string }} */ x) => x.target), [target]);
-});
-
-test('verify --final on an unstaged run exits 2 and drops nothing', () => {
-  const dir = fs.mkdtempSync(join(os.tmpdir(), 'verify-unstaged-'));
-  assert.equal(quiet(() => verify({ dir, started: 1, project: 'p', staged: false }, { o: { final: true } })), 2);
-  assert.equal(fs.existsSync(runFiles(dir).dropped), false);
 });
