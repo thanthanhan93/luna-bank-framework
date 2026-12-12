@@ -68,11 +68,12 @@ export function build(q, root, opt = {}) { // --no-bank = fixture repo only, emp
   sh(repo, 'git', ['-c', 'user.name=e', '-c', 'user.email=e@e', 'commit', '-q', '--allow-empty', '-m', 'init']);
   for (const [f, s] of Object.entries(q.dirtyFiles || {})) put(repo, f, s);
   const v = { BANK: bank, REPO: repo, HEAD: head(), BRANCH: branch(), PROJECT: q.project };
-  if (opt.noBank) return { bank, repo, cfg, v };
+  const settings = { autoMemoryEnabled: false };
+  if (opt.noBank) { put(cfg, 'settings.json', JSON.stringify(settings, null, 2)); return { bank, repo, cfg, v }; }
   for (const [f, s] of Object.entries(q.fixture)) put(bank, f, sub(s, v));
   if (opt.pad) padRules(bank, q.project, opt.pad);
   const hook = c => ({ type: 'command', command: `node ${bankMjs} context ${c}` });
-  put(cfg, 'settings.json', JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup', hooks: [hook('protocol'), hook('rules'), hook('index')] }] } }, null, 2));
+  put(cfg, 'settings.json', JSON.stringify({ ...settings, hooks: { SessionStart: [{ matcher: 'startup', hooks: [hook('protocol'), hook('rules'), hook('index')] }] } }, null, 2));
   symlinkSync(join(bank, 'rules/global'), join(cfg, 'rules/bank'));
   return { bank, repo, cfg, v };
 }
@@ -118,15 +119,17 @@ async function judge(q, text, e) {
 
 async function realRun(q, e, opt = {}) {
   const protocolDir = opt.protocolDir || PROTOCOL_DIR;
+  const bankAccess = opt.noBank
+    ? { addDirs: [], env: envAllowlist({ configDir: e.cfg, extra: { MEMORY_BANK: undefined } }) }
+    : { addDirs: [e.bank, protocolDir], bankDir: e.bank };
   const r = await runClaude({
     prompt: sub(q.prompt, e.v),
     model: opt.model || 'sonnet',
     allowedTools: TOOLS,
-    addDirs: [e.bank, protocolDir],
     cwd: e.repo,
     configDir: e.cfg,
-    bankDir: e.bank,
     timeoutMs: 180000,
+    ...bankAccess,
   });
   const toolCalls = r.toolUses;
   const resEv = r.resultEvent;

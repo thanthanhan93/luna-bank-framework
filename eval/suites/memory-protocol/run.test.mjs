@@ -48,7 +48,9 @@ if (logFile) {
   try { if (lstatSync(join(cfg, 'rules/bank')).isSymbolicLink()) cfgRulesLink = readlinkSync(join(cfg, 'rules/bank')); } catch {}
   let bankFiles = [];
   try { bankFiles = readdirSync(bank, { recursive: true }).map(String).sort(); } catch {}
-  appendFileSync(logFile, JSON.stringify({ seq, isJudge, model, prompt, cwd, bank, cfg, gitFiles, gitStatus, cfgSettings, cfgRulesLink, bankFiles }) + '\\n');
+  const addDirs = argv.flatMap((x, i) => x === '--add-dir' ? [argv[i + 1]] : []);
+  const hasMemoryBank = 'MEMORY_BANK' in process.env;
+  appendFileSync(logFile, JSON.stringify({ seq, isJudge, model, prompt, cwd, bank, cfg, gitFiles, gitStatus, cfgSettings, cfgRulesLink, bankFiles, addDirs, hasMemoryBank }) + '\\n');
 }
 
 const spec = JSON.parse(readFileSync(process.env.FAKE_CLAUDE_SPEC, 'utf8'));
@@ -172,22 +174,26 @@ test('build: creates temp fixture bank, git repo with committed repoFiles and un
         assert.ok(cmds.some(cmd => cmd.includes(`bin/bank.mjs context ${sub}`)), `missing ${sub} hook`);
       }
       assert.equal(c.cfgRulesLink, join(c.bank, 'rules/global'));
+      assert.equal(c.cfgSettings.autoMemoryEnabled, false);
+      assert.deepEqual(c.addDirs, [c.bank, PROTOCOL_DIR]);
     }
   } finally { r.cleanup(); }
 });
 
-test('--no-bank builds fixture repo only with empty bank, no hook, and no rules symlink', () => {
+test('--no-bank builds fixture repo only: empty bank, auto-memory off, no hook, no rules symlink, no bank or protocol dir, no MEMORY_BANK', () => {
   const r = runEvalCli(['--only', 'rule-2', '--no-bank', '--model', 't-nobank-build'], {
     spec: { default: { stdout: JSON.stringify({ type: 'result', result: 'ok' }) + '\n' } },
+    env: { MEMORY_BANK: '/operator/real/bank' },
   });
   try {
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.calls.length, 1);
     const c = r.calls[0];
     assert.equal(c.gitStatus, '?? notes.txt');
-    assert.deepEqual(c.bankFiles, ['rules', 'rules/global']);
-    assert.equal(c.cfgSettings, null);
+    assert.deepEqual(c.cfgSettings, { autoMemoryEnabled: false });
     assert.equal(c.cfgRulesLink, null);
+    assert.deepEqual(c.addDirs, []);
+    assert.equal(c.hasMemoryBank, false);
   } finally { r.cleanup(); }
 });
 
