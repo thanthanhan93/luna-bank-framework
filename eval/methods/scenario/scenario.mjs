@@ -47,6 +47,7 @@ const PROMPT_ONLY_SUBDIRS = [
 
 const RUNNERS = { agy: runAgy, claude: runClaudeScenario };
 const DEFAULT_CLI = 'agy';
+const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 
 const VALID_ROLES = new Set(['lead', 'dispatcher', 'brainstormer', 'reviewer', 'implementer']);
 const VALID_STUB_CMDS = new Set(['orca', 'gh', 'gh-axi', 'bank', 'graphify']);
@@ -515,6 +516,7 @@ export async function runScenario({
   suiteLabel = 'roles',
 } = {}) {
   const args = parseArgs(argv, { model: '', repeat: 1, jobs: 2, cli: DEFAULT_CLI });
+  if (args.effort !== null && !EFFORTS.has(args.effort)) throw new Error(`invalid --effort: ${args.effort} (low|medium|high|xhigh|max)`);
   if (!RUNNERS[args.cli]) throw new Error(`scenario has no runner for cli '${args.cli}' (supported: ${Object.keys(RUNNERS).join(', ')})`);
   const cases = await loadScenarioCases(suiteDir, args.only);
 

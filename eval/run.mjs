@@ -35,6 +35,7 @@ export async function discoverSuites(suitesRoot = join(REPO, 'eval/suites')) {
       cases: mod.cases || [],
       cli: mod.cli ?? null,
       supportedClis: mod.supportedClis || null,
+      acceptsModelEffort: mod.acceptsModelEffort === true,
       manifestPath,
       dir: relative(REPO, resolve(manifestPath, '..')),
     });
@@ -208,6 +209,10 @@ export async function runEval({
     return { ok: false, exitCode: 2 };
   }
 
+  if ((opts.model || opts.effort) && !suite.acceptsModelEffort) {
+    error(`suite '${suite.name}' does not accept --model or --effort`);
+    return { ok: false, exitCode: 2 };
+  }
   if ((opts.model || opts.effort) && effectiveCli !== 'claude') {
     error(`--model and --effort apply to cli 'claude' only (effective cli: ${effectiveCli ?? 'none'})`);
     return { ok: false, exitCode: 2 };

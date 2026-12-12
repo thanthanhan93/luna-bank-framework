@@ -294,3 +294,15 @@ test('runEval rejects --model and --effort for agy and an invalid effort level',
   assert.equal(badEffort.exitCode, 2);
   assert.match(errs[1], /invalid --effort: huge/);
 });
+
+test('runEval rejects --model and --effort for suites that do not accept them, roles accepts', async () => {
+  for (const name of ['memory-protocol', 'curate']) {
+    const errs = [];
+    const res = await runEval({ argv: [name, '--model', 'opus', '--effort', 'max', '--dry'], spawn: () => 0, error: (m) => errs.push(m) });
+    assert.equal(res.ok, false, name);
+    assert.equal(res.exitCode, 2, name);
+    assert.match(errs[0], /does not accept --model or --effort/);
+  }
+  const ok = await runEval({ argv: ['roles', '--cli', 'claude', '--model', 'opus', '--effort', 'max', '--dry'], spawn: () => 0 });
+  assert.equal(ok.ok, true);
+});

@@ -1,7 +1,7 @@
 # Eval
 
 Single entry: `node eval/run.mjs <suite|--changed> [--mode baseline|compare|fails-on] [--cli agy|claude|opencode] [--model name] [--effort low|medium|high|xhigh|max] [--only ids] [--repeat N] [--cap usd] [--jobs N] [--dry]`.
-`--model` and `--effort` apply to `--cli claude` only; any other effective CLI rejects them. `roles` and `agents` accept `--cli agy` (default) and `--cli claude`.
+`--model` and `--effort` apply only to a suite whose `suite.mjs` exports `acceptsModelEffort = true` (`roles`, `agents`) run with `--cli claude`; every other suite or CLI rejects them with exit 2. `roles` and `agents` accept `--cli agy` (default) and `--cli claude`.
 Static prompt checks run in CI outside `eval/` via `node tools/check-prompts/check-prompts.mjs origin/main`.
 
 ## Suites

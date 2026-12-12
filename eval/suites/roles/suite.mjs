@@ -9,6 +9,7 @@ export const name = 'roles';
 export const method = 'eval/methods/scenario/scenario.mjs';
 export const cli = 'agy';
 export const supportedClis = ['agy', 'claude'];
+export const acceptsModelEffort = true;
 export const owns = [
   'prompts/commands/lead/**',
   'prompts/commands/dispatcher/**',
