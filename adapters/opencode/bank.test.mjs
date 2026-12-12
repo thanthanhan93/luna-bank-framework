@@ -401,6 +401,32 @@ test('role map: ORCA_TERMINAL_HANDLE splits lead from worker role and fails open
   }, { dir: rDir });
 });
 
+test('role map: lead handle with legacy BANK_DISPATCH=1 keeps main session: main context, turn stub, backlog sync, curate-bg and audit', async () => {
+  const b = mkbank(), log = join(t(), 'lead-bg.log');
+  assert.equal(spawnReal(b, repo, ['role-register', '--terminal', 'term_oc_lead_bg', '--role', 'lead']).status, 0);
+  const script = `
+    import { appendFileSync } from 'node:fs';
+    const a = process.argv.slice(2);
+    if (a[0] === 'context' && a[1] === 'role') await import(${JSON.stringify(new URL('../../bin/bank.mjs', import.meta.url).href)});
+    else appendFileSync(${JSON.stringify(log)}, JSON.stringify(a) + '\\n');
+  `;
+  await withEnv({ MEMORY_BANK: b, ORCA_TERMINAL_HANDLE: 'term_oc_lead_bg', BANK_DISPATCH: '1', ORCA_AGENT_SESSION_ID: undefined, ORCA_AGENT_LAUNCH: undefined }, async () => {
+    await withCustom(script, async p => {
+      await p.hooks.context({ sessionID: 'ses_oc_lead_bg', system: [] });
+      p.emit(ev('session.execution.succeeded', 'ses_oc_lead_bg'));
+      const want = ['log-stub', 'backlog sync', 'curate-bg', 'audit snapshot'];
+      const cmds = await pollUntil(() => {
+        if (!existsSync(log)) return null;
+        const seen = new Set(readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)).flatMap(a => [a[0], a.slice(0, 2).join(' ')]));
+        return want.every(c => seen.has(c)) ? seen : null;
+      });
+      assert.ok(cmds, `expected ${want.join(', ')} spawns for the lead session`);
+      assert.ok(cmds.has('context glossary') && cmds.has('context protocol'), 'lead gets the main context set');
+      assert.equal(cmds.has('context subagent'), false, 'lead gets no subagent context');
+    });
+  });
+});
+
 test('role map under opencode serve: role comes from the session-handle map, never server env or prompt text; missing map keeps main', async () => {
   const b = mkbank(), rDir = mkrepo('oc-serve-role');
   putBank(b, 'rules/global/g.md', '---\nsource: x\ncreated: 2026-01-01\n---\nOC SERVE RULE\n');
@@ -413,7 +439,7 @@ test('role map under opencode serve: role comes from the session-handle map, nev
   process.argv = [...argv, 'serve', '--service'];
   try {
     await withReal('context:role,context:glossary,context:protocol,context:subagent', async p => {
-      await withEnv({ MEMORY_BANK: b, ORCA_TERMINAL_HANDLE: 'term_oc_srv_stale', BANK_DISPATCH: undefined, ORCA_AGENT_LAUNCH: undefined }, async () => {
+      await withEnv({ MEMORY_BANK: b, ORCA_TERMINAL_HANDLE: 'term_oc_srv_stale', ORCA_AGENT_SESSION_ID: 'agent_oc_srv_stale', BANK_DISPATCH: undefined, ORCA_AGENT_LAUNCH: undefined }, async () => {
         const turn = async (sid, text) => {
           if (text) await p.hooks.prompt({ sessionID: sid, messageID: 'm1', prompt: { text }, metadata: {}, delivery: 'immediate' });
           const e = { sessionID: sid, system: [] };
