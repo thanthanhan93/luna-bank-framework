@@ -6,6 +6,7 @@ import { isProjectName } from '../../entity/project.mjs';
 import { defaultProject } from '../../entity/session-projects.mjs';
 import {
   botRoleFromCwd,
+  markWorkerSession,
   orcaTerminalHandle,
   readDispatcherSession,
   sessionIdFromEnv,
@@ -72,6 +73,7 @@ export function dispatcherMain(args = [], { bank = BANK, env = process.env, cwd 
     closedCount = closeSession(prev.sessionId, { bank, proj, now }).closed;
   }
   const rec = writeDispatcherRegistration(proj, { address, sessionId, bank, now });
+  if (explicitSession) markWorkerSession(explicitSession, bank, 'dispatcher');
   const sidPart = rec.sessionId ? ` (session ${rec.sessionId})` : '';
   const closedPart = closedCount ? `; closed ${closedCount} open question(s) from previous session ${prev?.sessionId}` : '';
   console.log(`registered dispatcher for ${proj}: ${rec.address}${sidPart}${closedPart}`);
