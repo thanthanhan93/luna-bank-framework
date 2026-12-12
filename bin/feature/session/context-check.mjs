@@ -49,7 +49,7 @@ function collect(h, out) {
   const isWorker = handle ? entry?.mode === 'worker' : isWorkerRole(botRoleFromCwd(typeof h.cwd === 'string' && h.cwd ? h.cwd : process.cwd()));
   if (isWorker) return;
   const lead = entry?.role === 'lead';
-  if (post && (!lead || !h.session_id || existsSync(mark))) return; // mid-turn: only a lead, once per session, before any transcript read
+  if (post && (!lead || !h.session_id || h.agent_id || existsSync(mark))) return; // mid-turn: only the lead's own calls (a subagent call carries agent_id), once per session, before any transcript read
   if (TURN_EVENTS.has(/** @type {string} */ (h.hook_event_name)) && san) turnNudge(h, san, out);
   const hasTok = typeof h.tokens === 'number';
   if ((!hasTok && (!h.transcript_path || !h.session_id)) || (stop && (!h.session_id || existsSync(mark) || (!lead && !h.stop_hook_active)))) return;

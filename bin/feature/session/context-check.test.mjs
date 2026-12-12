@@ -364,6 +364,19 @@ test('context-check: a lead past 185k gets the handoff warning mid-turn on PostT
   }
 });
 
+test('context-check: a lead subagent PostToolUse (agent_id) is silent and leaves no mark, the lead call still warns once', () => {
+  const run = sessionsFor(['lead']);
+  const sid = `lead-sub${process.pid}`, h = { hook_event_name: 'PostToolUse', session_id: sid };
+  try {
+    assert.equal(run('lead', { ...h, agent_id: 'a1' }, 190000).stdout, '');
+    assert.equal(existsSync(markerOf(sid)), false);
+    assert.match(JSON.parse(run('lead', h, 190000).stdout).hookSpecificOutput.additionalContext, /Context 190k tokens/);
+    assert.equal(run('lead', h, 190000).stdout, '', 'once per session');
+  } finally {
+    cleanup(sid);
+  }
+});
+
 test('context-check: lead key env override fires mid-turn on PostToolUse at low tokens', () => {
   const run = sessionsFor(['lead']);
   const sid = `lead-ptuenv${process.pid}`;
