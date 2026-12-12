@@ -18,6 +18,7 @@ test('formatters and entity colour tokens return expected values', () => {
   assert.deepEqual(ROLES, ['lead', 'dispatcher', 'implementer', 'reviewer', 'curate', 'researcher']);
   assert.equal(roleC('curate'), 'var(--c8)');
   assert.equal(roleC('researcher'), 'var(--c9)');
+  assert.equal(roleC('user'), 'var(--c10)');
   assert.deepEqual(ROLES.map(roleC), ['var(--c4)', 'var(--c5)', 'var(--c6)', 'var(--c7)', 'var(--c8)', 'var(--c9)']);
   assert.equal(curateRoleC('extractor'), 'var(--cr1)');
   assert.equal(layerC('knowledge'), 'var(--ly1)');

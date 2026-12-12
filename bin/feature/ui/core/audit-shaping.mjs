@@ -18,12 +18,12 @@ export function classifyCli(raw) {
 const CURATE_AGENTS = new Set(['curate-extractor', 'curate-drafter', 'curate-writer', 'curate-dedup']);
 
 /**
- * Role bucket of a raw role name; the owner session (`user`) has none.
- * @param {string} raw
+ * Role bucket of a raw role name; the owner session (`user`) has none unless `keepUser` (Live views).
+ * @param {string} raw @param {boolean} [keepUser]
  * @returns {string | null}
  */
-export function classifyRole(raw) {
-  if (raw === 'user') return null;
+export function classifyRole(raw, keepUser = false) {
+  if (raw === 'user') return keepUser ? 'user' : null;
   if (CURATE_AGENTS.has(raw)) return 'curate';
   return ROLES.includes(raw) ? raw : 'other';
 }

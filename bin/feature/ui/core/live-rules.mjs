@@ -82,14 +82,14 @@ function shapeGraphify(graphify) {
   /** @type {Map<string, { graphify: number, grep: number }>} */
   const buckets = new Map();
   for (const r of g?.roles || []) {
-    const role = classifyRole(r.role);
+    const role = classifyRole(r.role, true);
     if (role === null) continue;
     const acc = buckets.get(role) ?? { graphify: 0, grep: 0 };
     acc.graphify += r.graphify;
     acc.grep += r.grep;
     buckets.set(role, acc);
   }
-  const rows = [...ROLES, 'other']
+  const rows = [...ROLES, 'user', 'other']
     .filter((role) => buckets.has(role))
     .map((role) => {
       const { graphify: gf, grep } = /** @type {{ graphify: number, grep: number }} */ (buckets.get(role));

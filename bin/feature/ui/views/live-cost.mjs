@@ -153,7 +153,7 @@ function renderLiveCost({ state, drawQueue }) {
     t: 'Cost per task, by role',
     span: 12,
     tools: unitSeg,
-    help: 'see which task costs money and whether it goes to lead, implementer, reviewer, researcher, curate or other; the dispatcher is excluded; unassigned is shown so no spend is hidden. Grain: Rollup by window.',
+    help: 'see which task costs money and whether it goes to lead, implementer, reviewer, researcher, curate or other; the dispatcher is excluded; the owner session shows as user so no spend is hidden. Grain: Rollup by window.',
     leg: roleLegend(COST_ROLES),
     html: scrollBox(
       [['Item', 'width:180px;flex:none'], ['Cost by role', 'flex:1'], [unit === 'usd' ? 'USD' : 'Tokens', 'width:70px;text-align:right']],

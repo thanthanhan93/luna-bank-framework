@@ -93,7 +93,7 @@ test('readGraphifyUse aggregates per-role counts, blocks.followed, window cuts, 
     assert.deepEqual(first.roles, [
       { role: 'implementer', graphify: 2, grep: 1 },
       { role: 'subagent', graphify: 0, grep: 1 },
-      { role: 'unmapped', graphify: 1, grep: 0 },
+      { role: 'user', graphify: 1, grep: 0 },
     ]);
 
     normalizeCalls = 0;
@@ -123,7 +123,7 @@ test('readGraphifyUse counts one event per graphify segment, including an agy se
     ]);
     const result = readGraphifyUse({ bank, win: 'today', now, claudeRoot: join(root, 'missing-claude'), opencodeDb: join(root, 'missing.db'), agyRoot, cache: new Map() });
     assert.deepEqual(result.total, { graphify: 4, grep: 0 });
-    assert.deepEqual(result.roles, [{ role: 'unmapped', graphify: 4, grep: 0 }]);
+    assert.deepEqual(result.roles, [{ role: 'user', graphify: 4, grep: 0 }]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
