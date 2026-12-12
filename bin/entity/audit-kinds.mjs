@@ -18,6 +18,8 @@ const BANK_USE_V1 = { platform: 'string', session: 'string', project: 'string', 
 
 const TOOL_EVENTS_V1 = { ts: 'string', sid: 'string', seq: 'number', cli: 'string', tool: 'string', ok: 'boolean', '?exit': 'number|null', '?error': 'string|null', project: 'string' };
 
+const HOOK_LATENCY_V1 = { platform: 'string', session: 'string', hookEvent: 'string', durations: 'array' };
+
 const TEST_RUN_WEEK_V1 = { project: 'string', runs: 'number', failedRuns: 'number', tests: 'array' };
 
 const CURATE_RUN_V1 = {
@@ -155,12 +157,9 @@ export const KIND_TABLE = Object.freeze({
     } },
   },
   'hook-latency': {
-    name: 'hook-latency', v: 1,
+    name: 'hook-latency', v: 2,
     key: /** @param {AuditRow} r */ r => `${r.platform}|${r.session}|${r.hookEvent}`,
-    fields: { 1: {
-      platform: 'string', session: 'string', hookEvent: 'string',
-      durations: 'array',
-    } },
+    fields: { 1: HOOK_LATENCY_V1, 2: { ...HOOK_LATENCY_V1, failed: 'number|null' } },
   },
   'test-run-week': {
     name: 'test-run-week', v: 3, key: /** @param {AuditRow} r */ r => `${weekDayPrefix(r)}${r.project}`,
