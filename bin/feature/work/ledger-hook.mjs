@@ -14,7 +14,7 @@ const AGENT_TYPE_ROLES = /** @type {Record<string, string>} */ ({
   'thermo-nuclear-code-quality-review-subagent': 'thermo-nuclear-reviewer',
   'thermo-nuclear-review-subagent': 'thermo-nuclear-reviewer',
 });
-const AGENT_TOOLS = new Set(['Agent', 'Subagent', 'invoke_subagent']);
+const AGENT_TOOLS = new Set(['Agent', 'invoke_subagent']);
 const SHELL_CLAUSE_PREFIXES = new Set(['do', 'then', 'else']);
 const CLI_MAP = { antigravity: 'agy', claude: 'claude', opencode: 'opencode', agy: 'agy' };
 const VERDICT_MAP = {

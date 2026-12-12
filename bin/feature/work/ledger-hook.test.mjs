@@ -184,7 +184,7 @@ test('opencode subagent and agy child Stop work and invalid input fails open wit
     hook_event_name: 'PostToolUse',
     session_id: 'ses_parent',
     cwd: wt,
-    tool_name: 'Subagent',
+    tool_name: 'Agent',
     tool_input: { agent: 'general', description: 'probe', prompt: 'Read prompts/agents/implementer.md' },
     tool_response: { sessionID: 'ses_child', status: 'running' },
   }, { cwd: wt, env });
