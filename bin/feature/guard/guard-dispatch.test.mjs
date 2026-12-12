@@ -292,6 +292,19 @@ T('dispatch: hand-edited bad regex in match-command records error and fails open
   assert.ok(kinds(both).includes('bad-re:error:bad-regex:match-command'));
 });
 
+T('dispatch: an unknown match key records error and fails open while other guards still decide', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'odd-key', { ...BLOCK, 'match-foo': 'zzz' });
+  addGuard(bank, 'no-rm', BLOCK);
+  const c = counted();
+  const r = await go(bank, {}, { decide: c.decide });
+  assert.ok(denied(r.reply));
+  assert.deepEqual(c.ids, ['no-rm']);
+  assert.match(r.reply.hookSpecificOutput.permissionDecisionReason, /^no-rm/m);
+  assert.doesNotMatch(r.reply.hookSpecificOutput.permissionDecisionReason, /^odd-key:/m);
+  assert.ok(kinds(bank).includes('odd-key:error:unknown-match-key:match-foo'));
+});
+
 T('dispatch: a single-effect guard fires the declared effect without a choice from check.mjs', async () => {
   const bank = mkbank();
   addGuard(bank, 'single', { event: 'before-tool', effect: 'block', 'match-tool': 'Bash' }, 'body', TRUE);
