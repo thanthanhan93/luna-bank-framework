@@ -203,6 +203,7 @@ test('shapeLiveWorkers draws one bar per subagent child id, and names why a runn
   const out = shapeLiveWorkers({ files, apiData, win: 'today', pjv: '', now });
   const units = out.ganttLanes[0].units;
   assert.deepEqual(units.map((s) => s.id).sort(), ['d-orca', 'sub-gone', 'sub-one', 'sub-two']);
+  /** @param {string} id */
   const by = (id) => units.find((s) => s.id === id);
   assert.deepEqual(by('sub-one')?.fill, { tokens: 31000, compactions: 0 });
   assert.deepEqual(by('sub-two')?.fill, { tokens: 52000, compactions: 1 });
