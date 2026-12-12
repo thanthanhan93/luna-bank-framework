@@ -70,7 +70,7 @@ export const KIND_TABLE = Object.freeze({
   },
   'context-size': {
     name: 'context-size', v: 1, key: /** @param {AuditRow} r */ r => (dayOf(r) ? `${r.week}|${dayOf(r)}|${r.scope}` : `${r.week}|${r.scope}`),
-    fields: { 1: { scope: 'string', rules: 'number', works: 'number', index: 'number', lines: 'number', skills: 'number', '?total': 'number', session: 'number', warn: 'number' } },
+    fields: { 1: { scope: 'string', rules: 'number', '?works': 'number', index: 'number', lines: 'number', skills: 'number', '?total': 'number', session: 'number', warn: 'number' } },
   },
   'session-cost': {
     name: 'session-cost', v: 2, key: /** @param {AuditRow} r */ r => (r.platform === 'opencode' || r.platform === 'agy' ? `${r.platform}|${r.session}` : `${r.platform}|${r.session}|${r.agent}`),

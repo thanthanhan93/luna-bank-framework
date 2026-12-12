@@ -334,7 +334,7 @@ export function extractBandSeries(results, measureId, parseFn, opts = {}) {
 }
 
 /**
- * Shape `session-start-composition.<scope>.{rules,index,skills,works}` by picking the largest scope per week.
+ * Shape `session-start-composition.<scope>.{rules,index,skills}` by picking the largest scope per week.
  * @param {MeasureRow[] | null | undefined} results
  * @param {{ per?: 'day' | 'week' | 'month', nowDay?: string, nowWeek?: string, nowMonth?: string }} [opts]
  */
@@ -342,8 +342,8 @@ export function shapeSessionStartComposition(results, opts = {}) {
   const prefix = 'session-start-composition.';
   /** @type {MeasureRow[]} */
   const kindRows = [];
-  const byDayScope = /** @type {Map<string, Map<string, { rules: number, index: number, skills: number, works: number }>>} */ (new Map());
-  const byWeekScope = /** @type {Map<string, Map<string, { rules: number, index: number, skills: number, works: number }>>} */ (new Map());
+  const byDayScope = /** @type {Map<string, Map<string, { rules: number, index: number, skills: number }>>} */ (new Map());
+  const byWeekScope = /** @type {Map<string, Map<string, { rules: number, index: number, skills: number }>>} */ (new Map());
   const missingSet = new Set();
   let matched = 0;
   let hasNum = false;
@@ -357,7 +357,7 @@ export function shapeSessionStartComposition(results, opts = {}) {
     if (dot < 0) continue;
     const scope = rest.slice(0, dot);
     const part = rest.slice(dot + 1);
-    if (part !== 'rules' && part !== 'index' && part !== 'skills' && part !== 'works') continue;
+    if (part !== 'rules' && part !== 'index' && part !== 'skills') continue;
     matched++;
     kindRows.push(r);
     if (Array.isArray(r.missing)) for (const f of r.missing) missingSet.add(f);
@@ -367,11 +367,11 @@ export function shapeSessionStartComposition(results, opts = {}) {
     let wm = target.get(parsed.period);
     if (!wm) target.set(parsed.period, wm = new Map());
     let sc = wm.get(scope);
-    if (!sc) wm.set(scope, sc = { rules: 0, index: 0, skills: 0, works: 0 });
+    if (!sc) wm.set(scope, sc = { rules: 0, index: 0, skills: 0 });
     sc[part] = Number(r.value);
   }
 
-  /** @param {Map<string, Map<string, { rules: number, index: number, skills: number, works: number }>>} map */
+  /** @param {Map<string, Map<string, { rules: number, index: number, skills: number }>>} map */
   const pickRows = (map) => {
     /** @type {Array<{ period: string, value: number | null, n: number | null }>} */
     const rules = [];
@@ -380,10 +380,10 @@ export function shapeSessionStartComposition(results, opts = {}) {
     /** @type {Array<{ period: string, value: number | null, n: number | null }>} */
     const skills = [];
     for (const [period, wm] of map) {
-      let best = /** @type {{ rules: number, index: number, skills: number, works: number } | null} */ (null);
+      let best = /** @type {{ rules: number, index: number, skills: number } | null} */ (null);
       let bestTot = -1;
       for (const sc of wm.values()) {
-        const tot = sc.rules + sc.index + sc.skills + sc.works;
+        const tot = sc.rules + sc.index + sc.skills;
         if (tot > bestTot) { bestTot = tot; best = sc; }
       }
       if (!best) continue;
