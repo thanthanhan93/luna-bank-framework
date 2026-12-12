@@ -150,7 +150,7 @@ Not checked: two sessions in one worktree claiming the same item.
 | one item | throws | stderr names the id; exit 0 | other items go on | test: bin/feature/backlog-sync.test.mjs "sync: a failing item is reported on stderr with its id; exit stays 0" |
 | cache | write fails | stderr line, exit 0 | old cache read next time | test: bin/feature/backlog-sync.test.mjs "sync: cache write failure logs to stderr, exits 0, and preserves old cache for next read" |
 | project | none | one stderr line, exit 0 | none | test: bin/feature/backlog.test.mjs "backlog sync: no resolvable project exits 0 with one stderr line" |
-| `--bg` | normal | detached child with output discarded, returns at once | a background failure is not reported; the next foreground `bank sync` prints it | test: bin/feature/bank/sync-commit.test.mjs "bank sync --bg: returns fast, detached child commits" |
+| `--bg` | normal | returns before `gh` finishes; child output discarded | user sees moves in the next `list` | test: bin/feature/work/backlog.test.mjs "backlog sync --bg returns before a slow gh finishes" |
 
 ### 5. Session log and close
 
@@ -186,7 +186,7 @@ A stub holds, in order: header and pointers (`session:`, `transcript:`, `cwd:`, 
 | sweep | live session or already-closed record | left alone | - | test: bin/feature/log-sweep.test.mjs "sweep: live session and already-closed record are left alone" |
 | sweep | writer throws or writes nothing | session recorded by transcript time | not replayed until the transcript changes | test: bin/feature/log-sweep.test.mjs "sweep: a session that yields no record (writer false or throws) is ledgered by mtime and not re-read until the transcript moves" |
 | sweep | lock held, or no bank | exit 0, nothing written | next start retries | test: bin/feature/log-sweep.test.mjs "log-sweep CLI: held lock exits 0 without writing; no bank exits 0" |
-| `--bg` | normal | detached child with output discarded, returns at once | a background failure is not reported; the next foreground `bank sync` prints it | test: bin/feature/bank/sync-commit.test.mjs "bank sync --bg: returns fast, detached child commits" |
+| `--bg` | normal | returns at once, empty stdout | - | test: bin/feature/session/log-sweep.test.mjs "log-sweep CLI: --bg returns at once with empty stdout and the stub appears" |
 
 ### 7. Recent
 
