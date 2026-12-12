@@ -99,7 +99,7 @@ if (process.env.STUB_REAL) {
   if (a[0] === 'log-stub' && process.env.STUB_LOG_STUB === 'slow') await new Promise(f => setTimeout(f, slowMs || 150)).then(() => appendFileSync(process.env.STUB_LOG, JSON.stringify({ a: ['log-stub-done'], input }) + '\\n'));
   if (a[0] === 'skills-sync' && process.env.STUB_SKILLS_SYNC === 'slow') await new Promise(f => setTimeout(f, slowMs || 200)).then(() => appendFileSync(process.env.STUB_LOG, JSON.stringify({ a: ['skills-sync-done'], input }) + '\\n'));
   if (a[0] === 'log-stub' && process.env.STUB_LOG_STUB === 'hang') setTimeout(() => {}, 60000);
-  if (a[0] === 'guard') {
+  if (a[0] === 'guard' && a[1] === 'run') {
     let m = process.env.STUB_MODE;
     if (m === 'by-sid') { try { m = JSON.parse(input).session_id.split('__')[1]; } catch {} }
     const h = { hookEventName: 'PreToolUse' };
