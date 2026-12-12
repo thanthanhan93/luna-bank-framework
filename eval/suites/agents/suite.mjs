@@ -1,4 +1,4 @@
-// Suite manifest for agent role evals (reviewer, implementer). Used by: eval/run.mjs.
+// Suite manifest for agent role evals (every role in prompts/agents/). Used by: eval/run.mjs.
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadScenarioCases } from '../../methods/scenario/scenario.mjs';
@@ -11,6 +11,13 @@ export const cli = 'agy';
 export const owns = [
   'prompts/agents/reviewer.md',
   'prompts/agents/implementer.md',
+  'prompts/agents/comment-sicko.md',
+  'prompts/agents/dumbee.md',
+  'prompts/agents/poteto-agent.md',
+  'prompts/agents/researcher.md',
+  'prompts/agents/thermo-nuclear-reviewer.md',
+  'prompts/agents/thinker.md',
+  'prompts/protocol/dispatch.md',
   'guards/global/graphify-search-nudge/**',
   'eval/kit/stubs/guard-shim.mjs',
 ];
