@@ -11,7 +11,6 @@ Shared terms (Bank, Project, Scope, the five layers, Log, Stub, Backlog item, It
 - **Context block**: the text one `bank context <sub>` call prints for the CLI to inject; subs `glossary`, `protocol`, `rules`, `index`, `skills`.
 - **Context switch**: the bank-wide list of context blocks turned off, one list for the main session and one for subagents; a missing list means all on.
 - **Sync cache**: the per-item record of the last `gh` read for an item link (PR number, state, base, time, whether `gh` answered); rebuildable.
-- **Sync-fail marker**: one line under `.cache/` naming why the last `bank sync` left changes local; present only while that holds.
 - **Landing PR**: per `prompts/protocol/glossary.md` "Item status" (drift paragraph).
 
 ## Owners
@@ -236,14 +235,14 @@ Other projects' rules are found with `rg` per `prompts/protocol/protocol.md` § 
 | a changed file | matches a `SECRET_PATTERNS` pattern; assignment values that are calls or member chains do not match, and `.html` under `work/<p>/docs/` or `docs/` is not scanned | stderr `held back <file> (possible secret <name>)`; not staged; others committed | stays local | test: bin/feature/sync-commit.test.mjs "bank sync: secret file anywhere stays unstaged and named; non-ASCII path ok" + "bank sync: Archify html under work/<p>/docs/ is committed, same text in a note is held" |
 | `--msg` | no path or unreadable | stderr, exit 1 | nothing committed | test: bin/feature/sync-commit.test.mjs "bank sync: unreadable or missing --msg file exits 1, no commit" |
 | bank | not a repo, or detached HEAD | stderr, exit 1 | none | test: bin/feature/sync-commit.test.mjs "bank sync: not a git repo or detached HEAD" |
-| bank | merge in progress or unmerged paths | stderr, exit 0, nothing staged | resolved by hand; marker written | test: bin/feature/sync-commit.test.mjs "bank sync: merge in progress exits 0 and skips" |
+| bank | merge in progress or unmerged paths | stderr, exit 0, nothing staged | resolved by hand | test: bin/feature/sync-commit.test.mjs "bank sync: merge in progress exits 0 and skips" |
 | commit | fails (e.g. index lock) | stderr, exit 0 | changes stay; next sync retries | test: bin/feature/sync-commit.test.mjs "bank sync: index.lock exits 0 with a stderr line" |
 | remote | none | `no remote, push skipped`, exit 0 | local commit only | test: bin/feature/sync.test.mjs "bank sync: no remote still snapshots" |
 | fetch | empty remote | first push of the branch | - | test: bin/feature/sync.test.mjs "bank sync: first sync into an empty bare remote pushes the branch" |
 | fetch, push | fails | stderr, exit 0 | commit local; next sync retries | test: bin/feature/sync-commit.test.mjs "bank sync: unreachable remote exits 0 with one stderr line, local commit kept" |
 | rebase | conflict or untracked files in the way | rebase aborted, stderr names files, exit 0 | local edits restored; resolved by hand | test: bin/feature/sync.test.mjs "bank sync: rebase conflict on a dirty tree restores local edits" |
 | autostash | apply conflict | stderr names files and stash, exit 0, no push | changes kept in the stash | test: bin/feature/sync.test.mjs "bank sync: autostash conflict" |
-| `--bg` | normal | detached child, returns at once | child failures reach the user only through the marker | test: bin/feature/sync-commit.test.mjs "bank sync --bg: returns fast, detached child commits" |
+| `--bg` | normal | detached child, returns at once | - | test: bin/feature/sync-commit.test.mjs "bank sync --bg: returns fast, detached child commits" |
 
 ### 10. Check
 
