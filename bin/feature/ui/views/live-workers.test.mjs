@@ -374,7 +374,8 @@ test('workers-gantt widens the shared axis to the data peak so a 1M-window sessi
   const svgs = queue.find((p) => p.id === 'workers-gantt').draw(1200).match(/<svg[\s\S]*?<\/svg>/g) || [];
   assert.equal(svgs.length, 2);
   for (const one of svgs) {
-    assert.match(one, /text-anchor="middle">900k<\/text>/, 'ticks reach past 300k up to the 1M axis');
+    assert.match(one, /text-anchor="middle">500k<\/text>/, 'ticks step by 500k on a 1M axis');
+    assert.match(one, /y="10" text-anchor="middle">1M<\/text>/, 'the axis end is labelled');
     assert.doesNotMatch(one, /y="10" text-anchor="middle">(100k|200k)<\/text>/, 'tick step widens so labels do not touch');
     const x0 = Number(one.match(/<text class="tick" x="([^"]+)" y="10" text-anchor="middle">0<\/text>/)?.[1]);
     const xs = [...one.matchAll(/<line class="grid tgrid" x1="([^"]+)"/g)].map((m) => Number(m[1]));
@@ -405,7 +406,7 @@ test('workers-gantt idle tag and peak labels stay clear of the context strip at 
     bank: '/bank',
     files: [{
       p: 'work/p/backlog/lbf-5.md', dir: 'work/p/backlog', key: 'LBF-5', title: 'Five', state: 'running', status: 'running',
-      workers: { leads: [{ dispatchId: 'lead-5', cli: 'claude', role: 'lead', state: 'ready', liveness: 'idle', startedAt: new Date(now - 260 * 60_000).toISOString(), completedAt: new Date(now - 200 * 60_000).toISOString() }] },
+      workers: { leads: [{ dispatchId: 'lead-5', cli: 'claude', role: 'lead', state: 'ready', liveness: 'idle', startedAt: new Date(now - 700 * 60_000).toISOString(), completedAt: new Date(now - 615 * 60_000).toISOString() }] },
     }],
     trash: [],
     kinds: ['work'],
@@ -425,6 +426,29 @@ test('workers-gantt idle tag and peak labels stay clear of the context strip at 
     const peak = runSvg.match(/<text class="tick" x="([^"]+)" y="[^"]+">implementer<\/text>/);
     assert.ok(peak, `width ${w}: peak role drawn in full`);
     assert.ok(Number(peak[1]) + 'implementer'.length * 6.2 <= Math.max(w, 370) + 1, `width ${w}: peak role label inside the SVG`);
+  }
+});
+
+test('workers-gantt labels the axis end at every width', () => {
+  resetLiveWorkersData();
+  const now = Date.now();
+  setLiveWorkersData({
+    win: 'today',
+    now,
+    idleMs: 15 * 60_000,
+    dispatches: [{ t: new Date(now - 5 * 60_000).toISOString(), project: 'p', item: 'lbf-4', key: 'LBF-4', role: 'implementer', cli: 'claude', via: 'orca', dispatchId: 'impl-4', childSession: 'ses-4', doneAt: null, orcaState: '', lastSign: 'commit' }],
+    contextFill: [{ session: 'ses-4', cli: 'claude', tokens: 298_000, compactions: 0 }],
+  }, 'today');
+  ui.S = { bank: '/bank', files: [], trash: [], kinds: ['work'] };
+  byId.get('pj').value = '';
+  /** @type {any[]} */
+  const queue = [];
+  getScreen('live', 'workers')?.({ state: liveState(), drawQueue: queue });
+  const spec = queue.find((p) => p.id === 'workers-gantt');
+  for (const w of [374, 480, 700, 1200]) {
+    const labels = [...spec.draw(w).matchAll(/y="10" text-anchor="middle">([0-9]+k?)<\/text>/g)].map((m) => m[1]);
+    assert.equal(labels[0], '0', `width ${w}: axis starts at 0`);
+    assert.equal(labels[labels.length - 1], '300k', `width ${w}: axis end labelled, got ${labels.join(',')}`);
   }
 });
 

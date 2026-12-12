@@ -109,7 +109,7 @@ function drawLanes(id, w, lanes, now, { running, maxT }) {
   const narrow = w < 700;
   const compact = w < 454;
   const L0 = compact ? 84 : narrow ? 120 : 250;
-  const GUT = compact ? 76 : 84;
+  const GUT = compact ? 80 : 84;
   const CW = compact ? 150 : narrow ? 170 : 260;
   const AXW = CW - 92;
   const iw = Math.max(compact ? 60 : 80, w - L0 - GUT - CW);
@@ -202,8 +202,15 @@ function drawLanes(id, w, lanes, now, { running, maxT }) {
     axis += `<line class="grid" x1="${t.x}" x2="${t.x}" y1="14" y2="${y}"/>`;
     if (labelByMin.has(t.m)) axis += `<text class="tick" x="${t.x}" y="10" text-anchor="${t.anchor}">${esc(t.label)}</text>`;
   }
-  const tickEvery = CTX_STEP * Math.max(1, Math.ceil((CTX_TICK_GAP_PX * maxT) / (AXW * CTX_STEP)));
-  for (let t = 0; t <= maxT; t += tickEvery) {
+  const units = maxT / CTX_STEP;
+  let every = units;
+  for (let k = 1; k < units; k++) {
+    if (units % k === 0 && (AXW * k) / units >= CTX_TICK_GAP_PX) {
+      every = k;
+      break;
+    }
+  }
+  for (let t = 0; t <= maxT; t += every * CTX_STEP) {
     axis += `<line class="grid tgrid" x1="${TX(t)}" x2="${TX(t)}" y1="14" y2="${y}"/><text class="tick" x="${TX(t)}" y="10" text-anchor="middle">${t ? F.tok(t) : '0'}</text>`;
   }
   const defs = `<defs><pattern id="${hatchId}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="var(--panel)"/><line x1="0" y1="0" x2="0" y2="5" stroke="var(--serious)" stroke-width="2.5"/></pattern></defs>`;
