@@ -176,3 +176,21 @@ test('git-guard: resolves project name inside a git submodule', () => {
   writeFileSync(join(subBd, 'feat-sub.claim'), 'feat-sub\n');
   assert.equal(gg('git worktree add .worktrees/feat-sub -b feat-sub'), '', 'open claim under submodule project silences reminder');
 });
+
+test('git-guard: denies the previous-branch dash form in the main checkout; heredoc body text is not a command', () => {
+  const repo = mkrepo('r-dash', 'main');
+  /** @param {string} command */
+  const hook = command => {
+    const r = spawnSync('node', [SCRIPT, 'git-guard'], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: repo }), encoding: 'utf8' });
+    assert.equal(r.status, 0);
+    return r.stdout;
+  };
+  for (const c of ['git checkout -', 'git switch -', 'git checkout - && ls']) {
+    assert.equal(JSON.parse(hook(c)).hookSpecificOutput?.permissionDecision, 'deny', c);
+  }
+  assert.equal(hook('git checkout -- f.txt'), '');
+  assert.equal(hook('cat <<EOF\ngit checkout feat\nEOF'), '');
+  assert.equal(hook("cat <<'EOF'\nreply: git switch -\nEOF\nls"), '');
+  assert.equal(hook('cat <<-EOF\n\tgit checkout feat\n\tEOF'), '');
+  assert.equal(JSON.parse(hook('cat <<EOF\nx\nEOF\ngit checkout feat')).hookSpecificOutput?.permissionDecision, 'deny');
+});
