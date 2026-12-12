@@ -342,6 +342,157 @@ test('uninstall preserves plugin-source and exits 1 when claude plugin marketpla
   assert.equal(existsSync(stageDir), true);
 });
 
+const roundTripEnv = (extra = {}) => {
+  const home = tmp(), sd = join(tmp(), 's');
+  stubClaude(sd, join(tmp(), 'l.txt'), 'other-plugin');
+  return { home, env: mk(home, extra, `${sd}:${BASE}`) };
+};
+
+test('uninstall removes the CLAUDE.md and GEMINI.md global-instruction links setup made; dry run keeps them', () => {
+  const { home, env } = roundTripEnv();
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+  const claudeMd = join(home, '.claude/CLAUDE.md'), geminiMd = join(home, '.gemini/GEMINI.md');
+  assert.equal(run(env, 'setup').status, 0);
+  assert.ok(lstatSync(claudeMd).isSymbolicLink());
+  assert.ok(lstatSync(geminiMd).isSymbolicLink());
+  const dry = run(env, 'uninstall', '--dry');
+  assert.match(dry.stdout, /^would remove .*\.claude\/CLAUDE\.md$/m);
+  assert.match(dry.stdout, /^would remove .*\.gemini\/GEMINI\.md$/m);
+  assert.ok(lstatSync(claudeMd).isSymbolicLink());
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.throws(() => lstatSync(claudeMd));
+  assert.throws(() => lstatSync(geminiMd));
+});
+
+test('uninstall keeps the user own CLAUDE.md file', () => {
+  const { home, env } = roundTripEnv();
+  const claudeMd = join(home, '.claude/CLAUDE.md');
+  mkdirSync(join(home, '.claude'), { recursive: true });
+  writeFileSync(claudeMd, '# my rules\n');
+  run(env, 'setup');
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(readFileSync(claudeMd, 'utf8'), '# my rules\n');
+  assert.match(r.stdout, /^skip .*\.claude\/CLAUDE\.md$/m);
+});
+
+test('uninstall removes git hook links, strips only the hook-chain block from a user hook, and leaves a hook that is not ours', () => {
+  const { home, env } = roundTripEnv();
+  const hooks = join(home, '.git-hooks');
+  mkdirSync(hooks, { recursive: true });
+  const userHook = '#!/bin/sh\necho mine\n';
+  writeFileSync(join(hooks, 'post-commit'), userHook);
+  assert.equal(run(env, 'setup').status, 0);
+  assert.ok(lstatSync(join(hooks, 'post-checkout')).isSymbolicLink());
+  assert.match(readFileSync(join(hooks, 'post-commit'), 'utf8'), /bank-hook-chain-start/);
+  rmSync(join(hooks, 'post-merge'));
+  writeFileSync(join(hooks, 'post-merge'), '#!/bin/sh\necho other\n');
+  const chained = readFileSync(join(hooks, 'post-commit'), 'utf8');
+  const dry = run(env, 'uninstall', '--dry');
+  assert.match(dry.stdout, /^would remove .*\.git-hooks\/post-checkout$/m);
+  assert.match(dry.stdout, /^would update .*\.git-hooks\/post-commit$/m);
+  assert.equal(readFileSync(join(hooks, 'post-commit'), 'utf8'), chained);
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.throws(() => lstatSync(join(hooks, 'post-checkout')));
+  assert.equal(readFileSync(join(hooks, 'post-commit'), 'utf8'), userHook);
+  assert.equal(readFileSync(join(hooks, 'post-merge'), 'utf8'), '#!/bin/sh\necho other\n');
+  assert.match(r.stdout, /^skip .*\.git-hooks\/post-merge$/m);
+});
+
+test('uninstall removes pstack-models sheets setup wrote and their opencode.json entry, keeps an edited sheet', () => {
+  const { home, env } = roundTripEnv();
+  const oc = join(home, '.config/opencode');
+  mkdirSync(oc, { recursive: true });
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+  writeFileSync(join(oc, 'opencode.json'), JSON.stringify({ instructions: ['mine.md'] }));
+  assert.equal(run(env, 'setup').status, 0);
+  const claudeSheet = join(home, '.claude/pstack-models.md'), ocSheet = join(oc, 'pstack-models.md'), agySheet = join(home, '.gemini/config/pstack-models.md');
+  for (const p of [claudeSheet, ocSheet, agySheet]) assert.ok(existsSync(p), p);
+  assert.deepEqual(JSON.parse(readFileSync(join(oc, 'opencode.json'), 'utf8')).instructions, ['mine.md', ocSheet]);
+  writeFileSync(claudeSheet, readFileSync(claudeSheet, 'utf8') + 'my edit\n');
+  const dry = run(env, 'uninstall', '--dry');
+  assert.match(dry.stdout, /^would remove .*opencode\/pstack-models\.md$/m);
+  assert.ok(existsSync(ocSheet));
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(existsSync(ocSheet), false);
+  assert.equal(existsSync(agySheet), false);
+  assert.match(readFileSync(claudeSheet, 'utf8'), /my edit/);
+  assert.match(r.stdout, /^skip .*\.claude\/pstack-models\.md$/m);
+  assert.deepEqual(JSON.parse(readFileSync(join(oc, 'opencode.json'), 'utf8')).instructions, ['mine.md']);
+});
+
+test('uninstall restores Orca bot memory links as real copies and keeps the bank copy', () => {
+  const botsDir = tmp();
+  const { home, env } = roundTripEnv({ BANK_ORCA_BOTS_DIR: botsDir });
+  const bot = join(botsDir, 'dispatcher');
+  mkdirSync(join(bot, 'memory'), { recursive: true });
+  writeFileSync(join(bot, 'MEMORY.md'), 'fact one\n');
+  writeFileSync(join(bot, 'memory/topic.md'), 'topic\n');
+  assert.equal(run(env, 'setup').status, 0);
+  assert.ok(lstatSync(join(bot, 'MEMORY.md')).isSymbolicLink());
+  assert.ok(lstatSync(join(bot, 'memory')).isSymbolicLink());
+  const dry = run(env, 'uninstall', '--dry');
+  assert.match(dry.stdout, /^would restore .*dispatcher\/MEMORY\.md$/m);
+  assert.ok(lstatSync(join(bot, 'MEMORY.md')).isSymbolicLink());
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(lstatSync(join(bot, 'MEMORY.md')).isFile());
+  assert.equal(readFileSync(join(bot, 'MEMORY.md'), 'utf8'), 'fact one\n');
+  assert.ok(lstatSync(join(bot, 'memory')).isDirectory());
+  assert.equal(readFileSync(join(bot, 'memory/topic.md'), 'utf8'), 'topic\n');
+  assert.equal(readFileSync(join(home, 'bank/work/global/bots/dispatcher/MEMORY.md'), 'utf8'), 'fact one\n');
+  assert.ok(existsSync(join(bot, 'SOUL.md')));
+});
+
+/** @param {Record<string, string>} env @param {string} bot */
+const setupThenUninstall = (env, bot) => {
+  mkdirSync(join(bot, 'memory'), { recursive: true });
+  writeFileSync(join(bot, 'MEMORY.md'), 'fact one\n');
+  writeFileSync(join(bot, 'memory/topic.md'), 'topic\n');
+  assert.equal(run(env, 'setup').status, 0);
+  const u = run(env, 'uninstall');
+  assert.equal(u.status, 0, u.stdout + u.stderr);
+};
+
+test('setup after uninstall relinks restored Orca bot memory that matches the bank copy', () => {
+  const botsDir = tmp();
+  const { home, env } = roundTripEnv({ BANK_ORCA_BOTS_DIR: botsDir });
+  const bot = join(botsDir, 'reviewer');
+  setupThenUninstall(env, bot);
+  const dry = run(env, 'setup', '--dry');
+  assert.match(dry.stdout, /^would relink .*reviewer\/MEMORY\.md/m);
+  assert.match(dry.stdout, /^would relink .*reviewer\/memory\b/m);
+  assert.ok(lstatSync(join(bot, 'MEMORY.md')).isFile());
+  const r = run(env, 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const bankBot = join(home, 'bank/work/global/bots/reviewer');
+  assert.equal(readlinkSync(join(bot, 'MEMORY.md')), join(bankBot, 'MEMORY.md'));
+  assert.equal(readlinkSync(join(bot, 'memory')), join(bankBot, 'memory'));
+  assert.equal(readFileSync(join(bot, 'MEMORY.md'), 'utf8'), 'fact one\n');
+  assert.equal(readFileSync(join(bot, 'memory/topic.md'), 'utf8'), 'topic\n');
+});
+
+test('setup after uninstall keeps an edited restored Orca bot memory as a conflict and leaves it untouched', () => {
+  const botsDir = tmp();
+  const { home, env } = roundTripEnv({ BANK_ORCA_BOTS_DIR: botsDir });
+  const bot = join(botsDir, 'reviewer');
+  setupThenUninstall(env, bot);
+  writeFileSync(join(bot, 'MEMORY.md'), 'fact one\nedited\n');
+  writeFileSync(join(bot, 'memory/new.md'), 'new\n');
+  const r = run(env, 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^conflict .*reviewer\/MEMORY\.md/m);
+  assert.match(r.stdout, /^conflict .*reviewer\/memory\b/m);
+  assert.ok(lstatSync(join(bot, 'MEMORY.md')).isFile());
+  assert.equal(readFileSync(join(bot, 'MEMORY.md'), 'utf8'), 'fact one\nedited\n');
+  assert.ok(lstatSync(join(bot, 'memory')).isDirectory());
+  assert.equal(readFileSync(join(home, 'bank/work/global/bots/reviewer/MEMORY.md'), 'utf8'), 'fact one\n');
+  assert.equal(existsSync(join(home, 'bank/work/global/bots/reviewer/memory/new.md')), false);
+});
+
 test('uninstall removes empty setup-lock and CFG when empty, but preserves non-empty setup-lock', () => {
   const home = tmp(), sd = join(tmp(), 's');
   stubClaude(sd, join(tmp(), 'l.txt'));

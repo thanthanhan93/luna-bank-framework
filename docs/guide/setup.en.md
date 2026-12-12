@@ -18,7 +18,7 @@ node bin/bank.mjs setup          # add --dry to preview
 The command prints per-item statuses (`ok`, `created`, `updated`, `installed`, `relinked`, `removed`, `conflict`, `failed`) and exits `1` on a regular-file conflict, failed `pstack` pin, failed dependency download, or failed `bank check`.
 
 !!! tip "Never overwrites regular files"
-    The link step never overwrites existing symlinks or regular files. If the target path is a regular file, setup leaves it untouched and reports `conflict`. For network-fetched dependency skills (`9router-web-search`, `9router-web-fetch`), a successful download replaces the previous copy and reports `overwritten`; offline runs keep a valid existing copy.
+    The link step never overwrites existing symlinks or regular files. If the target path is a regular file, setup leaves it untouched and reports `conflict`. The one exception is a bot `MEMORY.md` or `memory/` that `bank uninstall` restored and that still matches the bank copy byte for byte: setup relinks it and reports `relinked`. For network-fetched dependency skills (`9router-web-search`, `9router-web-fetch`), a successful download replaces the previous copy and reports `overwritten`; offline runs keep a valid existing copy.
 
 ### What `bank setup` does
 
@@ -63,3 +63,10 @@ claude plugin list | grep luna-bank         # confirm plugin on Claude Code
 ```
 
 To uninstall, run `node bin/bank.mjs uninstall` (add `--dry` to preview). It removes all symlinks created by setup, removes the `luna-bank` entry from `~/.gemini/config/hooks.json`, and uninstalls the Claude Code plugin; it **never** deletes the bank repo, framework files, or foreign symlinks.
+
+??? info "What else uninstall reverses, and what it leaves"
+    - **Global instructions**: removes `~/.claude/CLAUDE.md` and `~/.gemini/GEMINI.md` when they link into the framework; your own file stays.
+    - **Git hooks**: removes the `post-checkout`, `post-commit` and `post-merge` links setup made; in your own hook file it strips only the `bank-hook-chain` block setup appended, and leaves any other hook untouched.
+    - **pstack model sheets**: removes each `pstack-models.md` (Claude, opencode, agy) whose content equals what setup would write from the current checkout, plus its entry in `~/.config/opencode/opencode.json`; a sheet that differs (you edited it, or the checkout changed) stays and prints a `skip <path>` line.
+    - **Orca bots**: turns the bot `MEMORY.md` and `memory/` links back into real copies of the bank files, so the bot keeps its memory and the bank keeps its copy.
+    - **Left in place**: the pstack plugin (Claude and agy), the `opencode.json` pstack plugin entry, the graphify install, dependency skills and the bots' `SOUL.md`. These are shared tools or files you may use without the bank; setup overwrote the earlier `SOUL.md` without a backup, so removing it would leave the bot without one.

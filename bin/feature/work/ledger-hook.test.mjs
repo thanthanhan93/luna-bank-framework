@@ -460,7 +460,7 @@ exit 1
     ['ctx_reg1', 'implementer', 'term_reg_impl'],
     ['ctx_reg2', 'lead', 'term_reg_lead'],
     ['ctx_reg3', '?', 'term_reg_task'],
-    ['ctx_reg4', 'not-a-role', 'term_reg_unknown'],
+    ['ctx_reg4', '?', 'term_reg_unknown'],
     ['ctx_reg5', 'lead', 'term_reg_lead_slash'],
   ]);
 });
@@ -823,9 +823,34 @@ test('matchSubagentDispatch legacy fallback ignores child_session dispatches and
   }, { cwd: wt, env: { ...env, ORCA_TERMINAL_HANDLE: 'term_conc_1' } }).status, 0);
 
   const rows = readActions({ project: proj, bank });
-  assert.equal(rows.length, 2);
-  assert.equal(rows[1].action, 'unit:done');
-  assert.equal(rows[1].role, '?');
+  assert.deepEqual(rows.map(r => r.action), ['dispatch']);
+});
+
+test('claude SubagentStop of an internal fork (no agent_type, no dispatch row) writes no unit:done; built-in agent types store the generic subagent role', (t) => {
+  const { bank, wt, proj, env } = makeSandbox(t);
+  assert.equal(runHook('claude', {
+    hook_event_name: 'SubagentStop',
+    session_id: 'parent-fork-1',
+    cwd: wt,
+    agent_id: 'afork0000000001',
+    last_assistant_message: 'summary',
+  }, { cwd: wt, env }).status, 0);
+  for (const [id, type] of [['abuilt1', 'Explore'], ['abuilt2', 'statusline-setup'], ['abuilt3', 'fork']]) {
+    assert.equal(runHook('claude', { hook_event_name: 'SubagentStart', session_id: 'parent-fork-1', cwd: wt, agent_id: id, agent_type: type }, { cwd: wt, env }).status, 0);
+    assert.equal(runHook('claude', { hook_event_name: 'SubagentStop', session_id: 'parent-fork-1', cwd: wt, agent_id: id, agent_type: type, last_assistant_message: 'ok' }, { cwd: wt, env }).status, 0);
+  }
+  assert.equal(runHook('agy', { hook_event_name: 'Stop', session_id: 'agy-child-2', cwd: wt }, { cwd: wt, env }).status, 0);
+
+  const rows = readActions({ project: proj, bank });
+  assert.deepEqual(rows.map(r => [r.cli, r.action, r.role, r.meta?.child_session]), [
+    ['claude', 'dispatch', 'subagent', 'abuilt1'],
+    ['claude', 'unit:done', 'subagent', 'abuilt1'],
+    ['claude', 'dispatch', 'subagent', 'abuilt2'],
+    ['claude', 'unit:done', 'subagent', 'abuilt2'],
+    ['claude', 'dispatch', 'subagent', 'abuilt3'],
+    ['claude', 'unit:done', 'subagent', 'abuilt3'],
+    ['agy', 'unit:done', '?', 'agy-child-2'],
+  ]);
 });
 
 test('PreToolUse Bash writes spawning marker only for real orca orchestration worker-start', (t) => {

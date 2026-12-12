@@ -90,8 +90,8 @@ Optional overrides (no shell profile needed otherwise):
 ### Uninstall
 
 Run `node bin/bank.mjs uninstall` (`--dry` previews).
-It removes all framework symlinks created by setup and uninstalls the Claude plugin.
-It never deletes the bank repo, framework files, or foreign symlinks.
+It removes all framework symlinks created by setup (including the global `CLAUDE.md`/`GEMINI.md` links and git hooks), strips the hook-chain block setup appended to your own git hooks, removes unedited `pstack-models.md` sheets, restores Orca bot memory links as real copies, and uninstalls the Claude plugin.
+It never deletes the bank repo, framework files, or foreign symlinks; the pstack plugin, graphify and dependency skills stay (see `docs/guide/setup.md`).
 
 ## 2. Manual setup (and Windows)
 

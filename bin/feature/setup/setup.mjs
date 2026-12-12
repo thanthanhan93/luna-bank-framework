@@ -352,7 +352,7 @@ const HOOK_CHAIN_START = '# bank-hook-chain-start (luna-bank: appended by `bank 
 const HOOK_CHAIN_END = '# bank-hook-chain-end';
 
 /** @param {string} hookPath */
-const hookChainBlock = hookPath => [
+export const hookChainBlock = hookPath => [
   HOOK_CHAIN_START,
   `[ -f '${hookPath}' ] && '${hookPath}' "$@" >/dev/null 2>&1 || true`,
   HOOK_CHAIN_END,
@@ -371,11 +371,18 @@ function installGitHook(dest, target) {
   say('updated', dest, target);
 }
 
-function gitHooksStep() {
+export const GIT_HOOKS = ['post-checkout', 'post-commit', 'post-merge'];
+
+export function gitHooksDir() {
   const gp = cfg('paths.git_hooks_dir') || git('rev-parse', '--git-path', 'hooks', { cwd: ROOT });
-  if (!gp) return;
+  return gp ? resolve(ROOT, gp) : '';
+}
+
+function gitHooksStep() {
+  const dir = gitHooksDir();
+  if (!dir) return;
   section('Git Hooks');
-  for (const h of ['post-checkout', 'post-commit', 'post-merge']) installGitHook(join(resolve(ROOT, gp), h), join(ROOT, 'hooks', 'git', h));
+  for (const h of GIT_HOOKS) installGitHook(join(dir, h), join(ROOT, 'hooks', 'git', h));
 }
 
 async function dependencyStep() {
