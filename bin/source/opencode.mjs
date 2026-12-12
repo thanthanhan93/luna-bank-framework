@@ -27,19 +27,29 @@ const toolPartContentText = c => {
   return raw.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n');
 };
 
+/**
+ * The Claude-shaped tool_use calls one opencode tool part stands for: the single tool map for the export, `readDb` and `v2ToolSessions`.
+ *
+ * @param {Record<string, any>} c
+ * @param {boolean} [includeUnknown]
+ * @returns {Array<{ name: string, input: Record<string, any> }>}
+ */
+function toolUses(c, includeUnknown = false) {
+  const i = c.state?.input || {}, n = String(c.name || '').toLowerCase();
+  const abs = p => (p ? resolve(String(p)) : '');
+  if (n === 'shell' || n === 'bash') return [{ name: 'Bash', input: { command: i.command } }];
+  if (n === 'write') return [{ name: 'Write', input: { file_path: abs(i.path || i.filePath), content: i.content } }];
+  if (n === 'edit') return [{ name: 'Edit', input: { file_path: abs(i.path || i.filePath), ...(i.content !== undefined ? { content: i.content } : {}), ...(i.oldString ?? i.old_string ? { old_string: i.oldString ?? i.old_string } : {}), ...(i.newString ?? i.new_string ? { new_string: i.newString ?? i.new_string } : {}) } }];
+  if (n === 'read') return i.path || i.filePath ? [{ name: 'Read', input: { file_path: abs(i.path || i.filePath) } }] : [];
+  if (n === 'skill') return i.id || i.name ? [{ name: 'Skill', input: { skill: i.id ?? i.name } }] : [];
+  if (n === 'apply_patch' || n === 'patch') return [...String(i.patchText || '').matchAll(/^\*\*\* (?:Add|Update) File: (.+)$/gm)].map(([, f]) => ({ name: 'Write', input: { file_path: resolve(f.trim()), content: i.patchText } }));
+  return includeUnknown ? [{ name: String(c.name || ''), input: i }] : [];
+}
+
 function appendToolPart(out, c, fallbackTs, { includeUnknown = false, includeExit = false } = {}) {
   const rec = (type, t, x) => out.push({ type, timestamp: new Date(t || 0).toJSON(), message: { content: [x] } });
-  const i = c.state?.input || {}, n = String(c.name || '').toLowerCase();
   const created = c.time?.created || fallbackTs;
-  const use = (name, input) => rec('assistant', created, { type: 'tool_use', id: c.id, name, input });
-  const abs = p => (p ? resolve(String(p)) : '');
-  if (n === 'shell' || n === 'bash') use('Bash', { command: i.command });
-  else if (n === 'write') use('Write', { file_path: abs(i.path || i.filePath), content: i.content });
-  else if (n === 'edit') use('Edit', { file_path: abs(i.path || i.filePath), ...(i.content !== undefined ? { content: i.content } : {}), ...(i.oldString ?? i.old_string ? { old_string: i.oldString ?? i.old_string } : {}), ...(i.newString ?? i.new_string ? { new_string: i.newString ?? i.new_string } : {}) });
-  else if (n === 'read') { if (i.path || i.filePath) use('Read', { file_path: abs(i.path || i.filePath) }); }
-  else if (n === 'skill') { if (i.id || i.name) use('Skill', { skill: i.id ?? i.name }); }
-  else if (n === 'apply_patch' || n === 'patch') for (const [, f] of String(i.patchText || '').matchAll(/^\*\*\* (?:Add|Update) File: (.+)$/gm)) use('Write', { file_path: resolve(f.trim()), content: i.patchText });
-  else if (includeUnknown) use(String(c.name || ''), i);
+  for (const { name, input } of toolUses(c, includeUnknown)) rec('assistant', created, { type: 'tool_use', id: c.id, name, input });
   const content = includeExit ? (toolPartError(c) || toolPartContentText(c)) : toolPartError(c);
   rec('assistant', c.time?.completed || created, {
     type: 'tool_result',
@@ -188,31 +198,35 @@ export function recentSessions(sinceMs, db = opencodeDbPath()) {
     .map(r => ({ session_id: r.id, cwd: r.directory, mtimeMs: r.time_updated, lastRecordTs: r.last ?? r.time_updated }));
 }
 
-const V2_TOOLS = {
-  shell: i => ['Bash', { command: i.command }],
-  bash: i => ['Bash', { command: i.command }],
-  read: i => ['Read', { file_path: i.path ?? i.filePath }],
-  skill: i => ['Skill', { skill: i.id ?? i.name }],
-};
-
 export function v2ToolSessions(sinceMs, db = opencodeDbPath()) {
   const parent = new Map(), dir = new Map(), calls = new Map();
   if (!existsSync(db)) return [];
   const h = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(db, { readOnly: true });
   try {
-    if (/** @type {number} */ (h.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('session_v2', 'session_message')").get().n) < 2) return [];
+    const tables = new Set(h.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(r => r.name));
+    if (!tables.has('session_v2') || !tables.has('session_message')) return [];
     for (const r of h.prepare('SELECT id, parent_id, directory FROM session_v2').iterate()) { parent.set(r.id, r.parent_id); dir.set(r.id, r.directory); }
-    const msgs = h.prepare(`SELECT session_id, seq, time_created, data FROM session_message WHERE type = 'assistant' AND data LIKE '%"type":"tool"%'
-      AND session_id IN (SELECT id FROM session_v2 WHERE time_updated >= ?) ORDER BY session_id, seq`);
-    for (const m of msgs.iterate(sinceMs)) {
-      let d; try { d = JSON.parse(/** @type {string} */ (m.data)); } catch { continue; }
-      for (const c of Array.isArray(d?.content) ? d.content : []) {
-        const map = c?.type === 'tool' && V2_TOOLS[String(c.name).toLowerCase()];
-        if (!map) continue;
-        const [name, input] = map(c.state?.input || {});
-        if (!calls.has(m.session_id)) calls.set(m.session_id, []);
-        calls.get(m.session_id).push({ name, input, ts: new Date(c.time?.created || m.time_created).toISOString(), line: m.seq });
+    const recent = 'session_id IN (SELECT id FROM session_v2 WHERE time_updated >= ?)';
+    // Tool parts live in session_part since 2026-11-27; a message from before then carries them in its own content and has no parts.
+    const add = (sid, seq, created, c) => {
+      for (const { name, input } of toolUses(c)) {
+        if (!calls.has(sid)) calls.set(sid, []);
+        calls.get(sid).push({ name, input, ts: new Date(c.time?.created || created).toISOString(), line: seq });
       }
+    };
+    const parse = data => { try { return JSON.parse(/** @type {string} */ (data)); } catch { return null; } };
+    if (tables.has('session_part')) {
+      for (const p of h.prepare(`SELECT p.session_id, m.seq, p.time_created, p.data FROM session_part p JOIN session_message m ON m.id = p.message_id
+        WHERE p.type = 'tool' AND m.type = 'assistant' AND p.${recent} ORDER BY p.session_id, m.seq, p.ordinal`).iterate(sinceMs)) {
+        const c = parse(p.data);
+        if (c?.type === 'tool') add(p.session_id, p.seq, p.time_created, c);
+      }
+    }
+    const noParts = tables.has('session_part') ? 'AND NOT EXISTS (SELECT 1 FROM session_part p WHERE p.message_id = session_message.id)' : '';
+    for (const m of h.prepare(`SELECT session_id, seq, time_created, data FROM session_message WHERE type = 'assistant' AND data LIKE '%"type":"tool"%' ${noParts}
+      AND ${recent} ORDER BY session_id, seq`).iterate(sinceMs)) {
+      const d = parse(m.data);
+      for (const c of Array.isArray(d?.content) ? d.content : []) if (c?.type === 'tool') add(m.session_id, m.seq, m.time_created, c);
     }
   } finally { h.close(); }
   const root = id => { const seen = new Set(); while (parent.get(id) && !seen.has(id)) { seen.add(id); id = parent.get(id); } return id; };
