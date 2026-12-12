@@ -1,4 +1,4 @@
-// Collector for kind `orca-run`: one row per ended Orca run from first dispatch to PR merge, backlog drop or backlog done. Used by: bin/feature/audit/collectors.mjs.
+// Collector for kind `orca-run`: one row per ended Orca run from first dispatch to PR merge (a drop and re-dispatch before the merge stay inside the run), backlog drop or backlog done. Used by: bin/feature/audit/collectors.mjs.
 import { existsSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { actionLedgerDir, isPrMerge, parsePrMerge, readActions } from '../../../entity/action-ledger.mjs';
@@ -25,6 +25,17 @@ const messageText = content => (typeof content === 'string'
 const isRunEnd = e => isPrMerge(e) || e.action === 'backlog:drop' || e.action === 'backlog:done';
 
 /**
+ * Index of the event that ends the run begun at `from`: the first merge, drop or done, except that a drop is passed over when a merge follows it (drops and re-dispatches between first dispatch and merge belong to one run).
+ * @param {Array<Record<string, any>>} events @param {number} from
+ */
+function runEndIndex(events, from) {
+  const first = events.findIndex((e, i) => i > from && isRunEnd(e));
+  if (first === -1 || events[first].action !== 'backlog:drop') return first;
+  const merge = events.findIndex((e, i) => i > first && isPrMerge(e));
+  return merge === -1 ? first : merge;
+}
+
+/**
  * @param {string} project
  * @param {string} bank
  */
@@ -41,7 +52,7 @@ function endedRunsForProject(project, bank) {
   for (const [item, events] of byItem) {
     const hIdx = events.findIndex(e => e.action === 'dispatch' && ROLES.includes(e.role));
     if (hIdx === -1) continue;
-    const eIdx = events.findIndex((e, i) => i > hIdx && isRunEnd(e));
+    const eIdx = runEndIndex(events, hIdx);
     if (eIdx === -1) continue;
     const handoff = events[hIdx], endEv = events[eIdx];
     const handoffMs = Date.parse(handoff.t), endedMs = Date.parse(endEv.t);
