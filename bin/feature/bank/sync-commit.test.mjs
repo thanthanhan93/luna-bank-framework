@@ -252,7 +252,7 @@ test('hooks.json: SessionEnd runs log-stub then sync --bg, plus question-close',
   assert.ok(sync > stub, 'sync --bg after log-stub');
   assert.match(hook.command.slice(stub, sync), /;\s*node "[^"]*$/);
   assert.equal(qClose.type, 'command');
-  assert.equal(qClose.timeout, 5);
+  assert.equal(qClose.timeout, 10);
   assert.equal(qClose.command.split('bank.mjs" ')[1], 'question-close');
 });
 
@@ -326,7 +326,7 @@ test('hooks.json: PostToolUse runs ledger-hook on Agent|Bash, tool-event, contex
   assert.deepEqual(hookNames(groups[3]), [claudeRun('after-tool')]);
 });
 
-test('hooks.json: one dispatcher per MOMENT_OF event, last in its event, timeout 5, no onFailure anywhere', () => {
+test('hooks.json: one dispatcher per MOMENT_OF event, last in its event, timeout 10, no onFailure anywhere', () => {
   const all = readJson(new URL('../../../hooks/hooks.json', import.meta.url));
   assert.doesNotMatch(JSON.stringify(all), /onFailure/);
   for (const [ev, moment] of Object.entries(MOMENT_OF)) {
@@ -336,12 +336,12 @@ test('hooks.json: one dispatcher per MOMENT_OF event, last in its event, timeout
     assert.ok(last);
     assert.equal(last.hooks.length, 1, ev);
     assert.equal(last.hooks[0].command.split('bank.mjs" ')[1], claudeRun(moment), ev);
-    assert.equal(last.hooks[0].timeout, 5, ev);
+    assert.equal(last.hooks[0].timeout, 10, ev);
   }
   const ssGuards = hooksOf('SessionStart').flatMap((/** @type {HookGroup} */ g) => g.hooks).filter(h => / guard run /.test(h.command));
   assert.equal(ssGuards.length, 1);
   assert.equal(ssGuards[0].command.split('bank.mjs" ')[1], claudeRun('subagent-start'));
-  assert.equal(ssGuards[0].timeout, 5);
+  assert.equal(ssGuards[0].timeout, 10);
 });
 
 /** @param {string} bank @param {string} code */

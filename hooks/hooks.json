@@ -15,7 +15,7 @@
           {
             "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" guard run subagent-start --cli claude",
-            "timeout": 5
+            "timeout": 10
           }
         ]
       },
@@ -69,7 +69,7 @@
           {
             "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" question-close",
-            "timeout": 5
+            "timeout": 10
           }
         ]
       }
@@ -92,7 +92,7 @@
           {
             "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" guard run pre-compact --cli claude",
-            "timeout": 5
+            "timeout": 10
           }
         ]
       }
@@ -112,7 +112,7 @@
           {
             "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" ledger-hook --cli=claude",
-            "timeout": 5
+            "timeout": 10
           }
         ]
       },
@@ -121,7 +121,7 @@
           {
             "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" guard run subagent-start --cli claude",
-            "timeout": 5
+            "timeout": 10
           }
         ]
       }
@@ -136,7 +136,7 @@
           {
             "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" question-chat",
-            "timeout": 5
+            "timeout": 10
           }
         ]
       },
@@ -145,7 +145,7 @@
           {
             "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" guard run prompt-submit --cli claude",
-            "timeout": 5
+            "timeout": 10
           }
         ]
       }
@@ -167,7 +167,7 @@
           {
             "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" ledger-hook --cli=claude",
-            "timeout": 5
+            "timeout": 10
           }
         ]
       },
@@ -176,7 +176,7 @@
           {
             "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" tool-event --cli=claude",
-            "timeout": 5
+            "timeout": 10
           }
         ]
       },
@@ -185,7 +185,7 @@
           {
             "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context-check",
-            "timeout": 5
+            "timeout": 10
           }
         ]
       },
@@ -194,7 +194,7 @@
           {
             "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" guard run after-tool --cli claude",
-            "timeout": 5
+            "timeout": 10
           }
         ]
       }
@@ -206,7 +206,7 @@
           {
             "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" ledger-hook --cli=claude",
-            "timeout": 5
+            "timeout": 10
           }
         ]
       }
@@ -217,7 +217,7 @@
           {
             "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" ledger-hook --cli=claude",
-            "timeout": 5
+            "timeout": 10
           }
         ]
       }
@@ -233,7 +233,7 @@
           {
             "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" ledger-hook --cli=claude",
-            "timeout": 5
+            "timeout": 10
           }
         ]
       },
@@ -251,7 +251,7 @@
           {
             "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" tool-event --cli=claude --scan-transcript",
-            "timeout": 5
+            "timeout": 10
           }
         ]
       },
@@ -260,7 +260,7 @@
           {
             "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" guard run before-tool --cli claude",
-            "timeout": 5
+            "timeout": 10
           }
         ]
       }
