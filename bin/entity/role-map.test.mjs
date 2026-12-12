@@ -199,7 +199,7 @@ test('readRoleEntry, recordRoleMiss, resolveHandleRole, readSessionRoles edge ca
 
   writeFileSync(join(bank, '.cache', 'role-map-spawning'), new Date().toISOString());
   setTimeout(() => writeRoleEntry('h-late', 'reviewer', { bank }), 15);
-  const late = await resolveHandleRole('h-late', { bank, poll: true, waitMs: 200, pollMs: 5, logMiss: false });
+  const late = await resolveHandleRole('h-late', { bank, poll: true, waitMs: Number(process.env.BANK_ADAPTER_TIMEOUT_MS), pollMs: 5, logMiss: false });
   assert.equal(late.hit, true);
   assert.equal(late.role, 'reviewer');
   const zero = await resolveHandleRole('h-zero', { bank, poll: true, waitMs: 0, pollMs: 0, logMiss: false });
