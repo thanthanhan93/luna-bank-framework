@@ -1,4 +1,4 @@
-// Bank UI pure time-formatting helpers. Used by: bin/feature/ui/main.mjs, bin/feature/ui/views/trash.mjs.
+// Bank UI pure time-formatting helpers. Used by: bin/feature/ui/core/dashboard.mjs, bin/feature/ui/core/kanban.mjs, bin/feature/ui/views/kanban/worker-box.mjs, bin/feature/ui/views/trash.mjs.
 
 /**
  * @param {number} ms
