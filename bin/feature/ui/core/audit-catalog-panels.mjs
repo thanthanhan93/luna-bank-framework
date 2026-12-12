@@ -332,7 +332,7 @@ export const AUDIT_PANELS = [
   {
     id: 'a-kind',
     topic: 'cost',
-    title: 'Cost per item, by kind',
+    title: 'Item total cost, by kind',
     help: 'know the normal price of a feature, a fix, a chore or a decision, and spot a kind whose price is drifting up. Band: p50 (left end, the usual price) to p95 (right end, the expensive tail) of USD per item and week, averaged over the last four weeks weighted by items.',
     span: 5,
     form: 'kind-bands',
