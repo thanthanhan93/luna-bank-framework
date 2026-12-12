@@ -26,6 +26,10 @@ const normalizeRole = role => (role && Object.hasOwn(AGENT_ROLE_GROUP, role) ? A
 /** @param {{ platform: string, agent?: string | null, parent?: string | null }} r */
 export const isRootRow = r => (r.platform === 'claude-code' ? !r.agent || r.agent === 'main' : !r.parent);
 
+/** Whether the unit has a transcript series of its own: a root, or a child of a platform that gives each session its own id (a claude-code child shares its parent's transcript).
+ * @param {{ platform: string, agent?: string | null, parent?: string | null }} r */
+export const hasOwnSeries = r => r.platform !== 'claude-code' || isRootRow(r);
+
 // Claude role coverage is 0% in <=2026-W47 because role-map-worker-sessions started recording Claude UUIDs in 2026-W48; basename/sessionId join matches.
 /** The role of one session unit: a root takes its registered role, else `user`; a child takes its registered role (non-claude) or its agent type.
  * @param {{ platform: string, session: string, agent?: string | null, parent?: string | null }} r @param {Record<string, string>} roleMap */

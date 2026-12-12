@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { tmp } from '../../../testkit.mjs';
 import { ROOT } from '../../../infra/roots.mjs';
 import { project as repoProject } from '../../../infra/git.mjs';
+import { appendRows, readHistory } from '../../../entity/audit-history.mjs';
 import collector from './orca-run.mjs';
 
 /**
@@ -392,4 +393,28 @@ test('a backlog:done before any merge still ends the run at the done', async () 
   ]);
   const rows = await collector.collect({ bank, history: [], commitCount: () => null, frameworkProject: 'alpha', transcriptRoot: tmp() });
   assert.deepEqual(rows.map(r => [r.end, r.endedAt]), [['done', '2026-11-24T09:00:00.000Z']]);
+});
+
+test('a stored drop row is replaced by the merge row of the same run once the merge lands, and a merge row is not rewritten', async () => {
+  const bank = tmp();
+  const opts = () => ({ bank, history: readHistory(bank), commitCount: () => null, frameworkProject: 'alpha', transcriptRoot: tmp() });
+  const first = [
+    dispatch('2026-11-23T09:00:00.000Z', 'late-merge'),
+    ev('2026-11-24T09:00:00.000Z', 'late-merge', 'backlog:drop', { detail: 'parked' }),
+  ];
+  putLedger(bank, 'alpha', '2026-11', first);
+  appendRows(bank, await collector.collect(opts()));
+  assert.deepEqual(readHistory(bank).filter(r => r.kind === 'orca-run').map(r => r.end), ['drop']);
+
+  putLedger(bank, 'alpha', '2026-11', [
+    ...first,
+    dispatch('2026-11-26T09:00:00.000Z', 'late-merge'),
+    ev('2026-11-27T09:00:00.000Z', 'late-merge', 'merge', { detail: 'PR 700 merged 2026-11-27' }),
+  ]);
+  appendRows(bank, await collector.collect(opts()));
+  const merged = readHistory(bank).filter(r => r.kind === 'orca-run');
+  assert.deepEqual(merged.map(r => [r.end, r.handoffAt, r.endedAt, r.pr]), [['merge', '2026-11-23T09:00:00.000Z', '2026-11-27T09:00:00.000Z', 700]]);
+
+  assert.deepEqual(await collector.collect(opts()), []);
+  assert.deepEqual(readHistory(bank).filter(r => r.kind === 'orca-run'), merged);
 });

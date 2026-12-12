@@ -35,6 +35,7 @@ oc.exec('CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, seq
 const ins = oc.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?)');
 ins.run('1', 'oc-mid', 1, 'assistant', 10, JSON.stringify({ tokens: { input: 100, cache: { read: 0, write: 0 } } }));
 ins.run('2', 'oc-mid', 2, 'compaction', 20, JSON.stringify({ status: 'completed' }));
+ins.run('4', 'oc-child', 1, 'assistant', 10, JSON.stringify({ tokens: { input: 7, cache: { read: 0, write: 0 } } }));
 ins.run('3', 'oc-mid', 3, 'assistant', 30, JSON.stringify({ tokens: { input: 30, cache: { read: 0, write: 20 } } }));
 oc.close();
 
@@ -86,7 +87,7 @@ test('context-turns collect(): a re-run writes nothing new, and a larger N adds 
   assert.equal(more[0].cost, null);
 });
 
-test('context-turns: each session unit keeps its own cost, a child is no root, unpriced sessions rank after priced ones', () => {
+test('context-turns: each session unit keeps its own cost, a claude-code child has no series of its own, unpriced sessions rank after priced ones', () => {
   const history = [
     { ...costRow('claude-code', 's1', 'main', 1, W48, 5), week: '2026-W48', key: 'claude-code|s1|main' },
     { ...costRow('claude-code', 's1', 'Explore', 1.5, W48, 5), week: '2026-W48', key: 'claude-code|s1|Explore' },
@@ -95,6 +96,21 @@ test('context-turns: each session unit keeps its own cost, a child is no root, u
     { ...costRow('opencode', 's4', 'x', 2, W48, 1), week: '2026-W48', key: 'opencode|s4' },
   ].map(r => ({ ...r, kind: 'session-cost' }));
   const totals = sessionTotals(history);
-  assert.deepEqual(totals.filter(t => t.session === 's1').map(t => [t.agent, t.root, t.cost]), [['main', true, 1], ['Explore', false, 1.5]]);
-  assert.deepEqual(costliestPerWeek(totals.filter(t => t.root), 3).map(t => t.session), ['s4', 's1', 's3']);
+  assert.deepEqual(totals.filter(t => t.session === 's1').map(t => [t.agent, t.ownSeries, t.cost]), [['main', true, 1], ['Explore', false, 1.5]]);
+  assert.deepEqual(costliestPerWeek(totals.filter(t => t.ownSeries), 3).map(t => t.session), ['s4', 's1', 's3']);
+});
+
+test('context-turns collect(): an opencode child session has its own series and ranks among the costliest, a claude-code child does not', async () => {
+  const childBank = tmp();
+  const rank = (/** @type {Record<string, any>} */ r) => ({ ...r, week: '2026-W48' });
+  appendRows(childBank, [
+    rank(costRow('claude-code', 'c-big', 'Explore', 90, W48)),
+    rank({ ...costRow('opencode', 'oc-child', 'build', 50, W48), parent: 'oc-mid' }),
+    rank(costRow('opencode', 'oc-mid', 'build', 6, W48)),
+  ]);
+  process.env.BANK_AUDIT_CONTEXT_TURNS_TOP_COUNT = '1';
+  try {
+    const rows = await collector.collect({ history: readHistory(childBank) });
+    assert.deepEqual(rows.map(r => `${r.platform}|${r.session}`), ['opencode|oc-child']);
+  } finally { delete process.env.BANK_AUDIT_CONTEXT_TURNS_TOP_COUNT; }
 });
