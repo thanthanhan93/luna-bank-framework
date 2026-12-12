@@ -230,14 +230,14 @@ function evaluateLeadFlags(tokens, expectedModel) {
   if (agent !== 'claude') {
     return { fire: true, detail: `lead must start with --agent claude (got ${agent || 'none'})` };
   }
-  if (hasFlag(tokens, '--effort')) {
-    return { fire: true, detail: 'lead must start without --effort' };
-  }
   if (expectedModel) {
     const model = readFlag(tokens, '--model');
     if (model !== expectedModel) {
       return { fire: true, detail: `lead must start with --model ${expectedModel} (the lead row claude cell of prompts/pstack/models.md; got ${model || 'none'})` };
     }
+  }
+  if (!hasFlag(tokens, '--effort')) {
+    return { fire: true, detail: 'lead must start with --effort <level> (every dispatch passes its effort)' };
   }
   return { fire: false };
 }

@@ -1,8 +1,8 @@
 {
-  "expect": "fire",
+  "expect": "pass",
   "event": {
     "hook_event_name": "PreToolUse",
-    "session_id": "fx-wr-fire-lead-effort",
+    "session_id": "fx-wr-pass-lead-effort",
     "cwd": "fixtures/sample-repo",
     "tool_name": "Bash",
     "tool_input": {

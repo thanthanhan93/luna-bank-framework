@@ -6,7 +6,7 @@
     "cwd": "fixtures/sample-repo",
     "tool_name": "Bash",
     "tool_input": {
-      "command": "orca orchestration worker-start --agent opencode --model jet-planner/glm-5p3-flash --worktree path:/x --spec \"/lead lbf-259\""
+      "command": "orca orchestration worker-start --agent opencode --model jet-planner/glm-5p3-flash --effort high --worktree path:/x --spec \"/lead lbf-259\""
     }
   }
 }

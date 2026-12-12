@@ -327,6 +327,7 @@ test('L11 reads --body-file written earlier in the same session', () => {
 
 test('L12 fires for a dispatcher-spawned lead that sets a lane; --intent-only and user-invoked leads do not fire', () => {
   const kickoff = { text: 'You are working inside Orca, a multi-agent IDE. You are a dispatched worker.\nYour task ID is: task_abc123\n/lead LBF-1', at: null };
+  /** @param {import('./role-normalize.mjs').NormalizedToolCall[]} calls */
   const spawned = calls => ({ ...mkSession(calls), ownerTurns: [kickoff] });
   const out = checkL12(spawned([bashCall('node bin/bank.mjs backlog status item-1 review --by lead')]));
   assert.equal(out.length, 1);
