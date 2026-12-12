@@ -12,6 +12,7 @@ import { isBg } from '../../infra/util.mjs';
 import { setClosedFrontmatter, closeLogFile } from '../../entity/log.mjs';
 import { isStub, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, backlogLine, renderFiles, renderItems } from '../../entity/stub.mjs';
 import { claimedItem } from '../../entity/backlog.mjs';
+import { toolErrorClass } from '../../entity/tool-event.mjs';
 import { ruleItems } from '../../entity/rule.mjs';
 import { learnedSkillItem } from '../../entity/skill.mjs';
 import { bankItemOf, itemOfRel } from '../../entity/layers.mjs';
@@ -196,14 +197,14 @@ function noteToolUse(S, M, o, x) {
 /** @param {ScanState} S @param {any} x */
 function noteToolError(S, x) {
   const raw = typeof x.content === 'string' ? x.content : (Array.isArray(x.content) ? x.content.map((/** @type {any} */ b) => b?.text || '').join('\n') : JSON.stringify(x.content || ''));
-  if (/temporarily unavailable, so auto mode cannot determine the safety of/.test(raw)) return;
-  if (/denied by .*classifier|permission\.rejected|tool use was rejected|hook (?:error|block)|\bdenied\b.*safety check/i.test(raw)) {
+  const cls = toolErrorClass(S.tools[x.tool_use_id], raw);
+  if (cls === 'denial') {
     const i = S.tin[x.tool_use_id] || {}, what = i.command ?? i.file_path;
     if (what && S.denied.length < 10) S.denied.push(`- ${S.tools[x.tool_use_id]}: ${snip(what, 100)}`);
     return;
   }
-  if (raw === 'aborted') { S.afterIntr = 2; return; }
-  if (S.tools[x.tool_use_id] === 'Bash' && /^Exit code 1\b/.test(raw)) return;
+  if (cls === 'abort') { S.afterIntr = 2; return; }
+  if (cls !== 'error') return;
   S.errCount++;
   const ls = raw.split('\n').map((/** @type {string} */ s) => s.trim()).filter(Boolean);
   const line = redact(one(/^Exit code \d+/.test(ls[0]) && ls[1] ? `${ls[0]} | ${ls[1]}` : (ls[0] || raw))).slice(0, 160);

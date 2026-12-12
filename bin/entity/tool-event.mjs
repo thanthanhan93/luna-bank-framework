@@ -1,4 +1,4 @@
-// Tool event entity: the one owner of tool-event records, their folder and their read. Used by: bin/feature/work/tool-event.mjs and bin/feature/audit/collect/tool-events.mjs.
+// Tool event entity: the one owner of tool-event records, their folder, their read and the tool-error class of a failed tool result. Used by: bin/feature/work/tool-event.mjs, bin/feature/audit/collect/tool-events.mjs, bin/feature/audit/measure/tool-errors-per-session.mjs and bin/feature/session/log-stub.mjs.
 import { appendFileSync, mkdirSync, existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
@@ -12,6 +12,22 @@ import { sidSafe } from './guard-signal.mjs';
 
 export const TOOL_EVENT_CLIS = ['claude', 'opencode', 'agy'];
 export const ERROR_MAX = 200;
+
+const OUTAGE_RE = /temporarily unavailable, so auto mode cannot determine the safety of/;
+const DENIAL_RE = /denied by .*classifier|permission\.rejected|tool use was rejected|hook (?:error|block)|\bdenied\b.*safety check/i;
+
+/**
+ * Class of a failed tool result by its tool name and error text, per docs/adr/0035-session-error-signals.md decision 1; only `error` is a tool error.
+ * @param {unknown} tool @param {unknown} text @returns {'outage' | 'denial' | 'abort' | 'exit-1' | 'error'}
+ */
+export function toolErrorClass(tool, text) {
+  const t = String(text ?? '');
+  if (OUTAGE_RE.test(t)) return 'outage';
+  if (DENIAL_RE.test(t)) return 'denial';
+  if (t === 'aborted') return 'abort';
+  if (/^bash$/i.test(String(tool ?? '')) && /^Exit code 1\b/.test(t)) return 'exit-1';
+  return 'error';
+}
 
 /** @param {string} bank @param {unknown} [project] */
 export const toolEventDir = (bank, project) => join(toolEventsDir(bank), typeof project === 'string' && isProjectName(project) ? project : 'global');
