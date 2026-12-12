@@ -1,5 +1,7 @@
 // Bank UI pure dashboard check, context, and freshness helpers. Used by: bin/feature/ui/views/dashboard.mjs, bin/feature/ui/main.mjs.
 import { formatAge } from './time.mjs';
+import { COST_ROLES } from './charts.mjs';
+import { classifyRole } from './audit-shaping.mjs';
 
 /**
  * @typedef {{
@@ -128,6 +130,9 @@ const COST_WIN_DAYS = /** @type {Record<string, number>} */ ({ '7d': 7, '2w': 14
  */
 const rowBuckets = (r, now) => r.buckets ?? [[r.updatedMs || now, r.usd ?? 0, r.tokens?.total ?? 0]];
 
+/** @returns {Record<string, number>} */
+const emptyCostByRole = () => Object.fromEntries(COST_ROLES.map((r) => [r, 0]));
+
 /**
  * Aggregate live session cost rows for the Live Cost screen.
  *
@@ -156,7 +161,7 @@ export function aggregateLiveCost(data, win, unit) {
   };
   /** @type {Map<string, { item: string, role: string, clis: Set<string>, sessions: number, tokens: number, usd: number | null, running: boolean }>} */
   const byItemRole = new Map();
-  /** @type {Map<string, { item: string, total: number, byRole: { lead: number, implementer: number, reviewer: number, other: number } }>} */
+  /** @type {Map<string, { item: string, total: number, byRole: Record<string, number> }>} */
   const byTask = new Map();
 
   for (const r of rows) {
@@ -193,14 +198,14 @@ export function aggregateLiveCost(data, win, unit) {
     if (r.running) ir.running = true;
     byItemRole.set(irKey, ir);
 
-    if (role !== 'dispatcher') {
+    const bucket = classifyRole(role);
+    if (bucket !== null && bucket !== 'dispatcher') {
       const val = unit === 'usd' ? (r.usd ?? 0) : tok;
       const task = byTask.get(item) || {
         item,
         total: 0,
-        byRole: { lead: 0, implementer: 0, reviewer: 0, other: 0 },
+        byRole: emptyCostByRole(),
       };
-      const bucket = role === 'lead' || role === 'implementer' || role === 'reviewer' ? role : 'other';
       task.byRole[bucket] += val;
       task.total += val;
       byTask.set(item, task);
@@ -263,7 +268,7 @@ export function aggregateLiveCost(data, win, unit) {
     byTask.set('unassigned', {
       item: 'unassigned',
       total: 0,
-      byRole: { lead: 0, implementer: 0, reviewer: 0, other: 0 },
+      byRole: emptyCostByRole(),
     });
   }
   const costPerTask = [...byTask.values()]

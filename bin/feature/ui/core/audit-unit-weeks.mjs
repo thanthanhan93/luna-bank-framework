@@ -2,12 +2,11 @@
 import { esc } from './api.mjs';
 import { CLIS, ROLES, cliC, niceMax, xLabels } from './charts.mjs';
 import { parseRowPeriod } from './audit-data.mjs';
-import { classifyCli } from './audit-shaping.mjs';
+import { classifyCli, classifyRole } from './audit-shaping.mjs';
 import { comparePeriods, isoWeek } from '../../../entity/period.mjs';
 
 const LOW_N = 5;
 const CLIP_FACTOR = 4;
-export const UNIT_MINI_ROLES = [...new Set([...ROLES, 'researcher'])];
 export const OTHER_ROLE = 'other';
 
 /**
@@ -16,9 +15,6 @@ export const OTHER_ROLE = 'other';
  * @typedef {{ cli: string, points: Array<UnitWeekPoint | null> }} UnitCliBars
  * @typedef {{ role: string, weeks: string[], max: number, clis: UnitCliBars[] }} UnitMini
  */
-
-/** @param {string} raw */
-const miniRole = (raw) => (UNIT_MINI_ROLES.includes(raw) ? raw : OTHER_ROLE);
 
 /**
  * @param {import('./audit-data.mjs').MeasureRow[] | null | undefined} results
@@ -36,8 +32,10 @@ export function shapeUnitWeeks(results, measureId, { nowWeek = isoWeek() } = {})
     if (parsed.kind !== 'week' || !parsed.baseId.startsWith(prefix)) continue;
     const parts = parsed.baseId.slice(prefix.length).split('.');
     if (parts.length !== 3 || (parts[2] !== 'p50' && parts[2] !== 'p95')) continue;
+    const role = classifyRole(parts[1]);
+    if (role === null) continue;
     const key = `${parts[0]}\u0000${parts[1]}\u0000${parsed.period}`;
-    const cur = raw.get(key) || { cli: classifyCli(parts[0]), role: miniRole(parts[1]), orig: parts[1], week: parsed.period, n: 0 };
+    const cur = raw.get(key) || { cli: classifyCli(parts[0]), role, orig: parts[1], week: parsed.period, n: 0 };
     cur[/** @type {'p50' | 'p95'} */ (parts[2])] = Number(r.value);
     cur.n = typeof r.n === 'number' && Number.isFinite(r.n) ? r.n : cur.n;
     raw.set(key, cur);
@@ -55,7 +53,7 @@ export function shapeUnitWeeks(results, measureId, { nowWeek = isoWeek() } = {})
     const foldedRows = rows.filter((r) => r !== drawn).map((r) => ({ role: r.orig, cli: r.cli, week: r.week, p50: r.p50, p95: r.p95, n: r.n }));
     return { cli: drawn.cli, role: drawn.role, orig: drawn.orig, week: drawn.week, p50: drawn.p50, p95: drawn.p95, n: drawn.n, folded: new Set(rows.map((r) => r.orig)).size, foldedRows };
   });
-  return [...UNIT_MINI_ROLES, OTHER_ROLE].map((role) => shapeMini(role, pairs.filter((p) => p.role === role), nowWeek));
+  return [...ROLES, OTHER_ROLE].map((role) => shapeMini(role, pairs.filter((p) => p.role === role), nowWeek));
 }
 
 /**

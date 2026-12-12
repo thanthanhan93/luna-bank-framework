@@ -1,7 +1,7 @@
 // Live Workers dashboard screen: per-item session Gantt, CLI liveness, silent exits, idle worker age, and account quota. Used by: bin/feature/ui/views/dashboard.mjs.
 import { esc } from '../core/api.mjs';
 import { ui } from '../core/state.mjs';
-import { kpiStrip, panel, scrollBox, legend, cliC, roleC, stb, ST, F } from '../core/charts.mjs';
+import { kpiStrip, panel, scrollBox, legend, cliC, roleC, ROLES, stb, ST, F } from '../core/charts.mjs';
 import { vsPreviousLabel, registerScreen } from '../core/dashboard-shell.mjs';
 import { hm } from '../core/live-tasks.mjs';
 import { GANTT_SPAN_MIN, shapeLiveWorkers } from '../core/live-workers.mjs';
@@ -54,12 +54,8 @@ function truncateLabel(text, maxPx, charPx = 6.2) {
   return maxChars <= 1 ? '…' : `${text.slice(0, maxChars - 1)}…`;
 }
 
-const GANTT_ROLES = ['lead', 'dispatcher', 'implementer', 'reviewer', 'researcher'];
 const GANTT_END_STATES = new Set(['ended', 'failed', 'done']);
 const FINISHED_LABEL = `Finished in the last ${hm(GANTT_SPAN_MIN)}`;
-
-/** @param {string} role */
-const roleFill = (role) => (role === 'researcher' ? 'var(--role-researcher)' : roleC(role));
 
 let finishedOpen = false;
 let toggleBound = false;
@@ -98,7 +94,7 @@ function drawLanes(id, w, lanes, now, { running }) {
     const wd = Math.max(3, x2 - x1);
     const faded = running && GANTT_END_STATES.has(s.state);
     const tip = `${s.id} ${s.role} on ${s.cli}${s.model ? ` (${s.model})` : ''}, ${s.durMin} min, ${s.state}${s.quiet ? `, idle ${s.idleMin} min` : ''}`;
-    let out = `<rect x="${x1}" y="${y}" width="${wd}" height="${h}" rx="2" fill="${roleFill(s.role)}"${faded ? ' fill-opacity=".5"' : ''} data-tip="${esc(tip)}"/>`;
+    let out = `<rect x="${x1}" y="${y}" width="${wd}" height="${h}" rx="2" fill="${roleC(s.role)}"${faded ? ' fill-opacity=".5"' : ''} data-tip="${esc(tip)}"/>`;
     if (s.quiet) {
       const hw = Math.min(wd, (s.idleMin / GANTT_SPAN_MIN) * iw);
       out += `<rect x="${x1 + wd - hw}" y="${y}" width="${hw}" height="${h}" fill="url(#${hatchId})" data-tip="${esc(`idle ${s.idleMin} min since its last event`)}"/>`;
@@ -214,7 +210,7 @@ function renderLiveWorkers({ state, drawQueue }) {
 
   bindFinishedToggle();
   /** @type {Array<[string, string]>} */
-  const ganttLegendItems = [...GANTT_ROLES.map((r) => /** @type {[string, string]} */ ([r, roleFill(r)])), ['other', 'var(--c-other)']];
+  const ganttLegendItems = [...ROLES.map((r) => /** @type {[string, string]} */ ([r, roleC(r)])), ['other', 'var(--c-other)']];
   const ganttLegend = legend(ganttLegendItems)
     + '<div class="mute" style="font-size:11.5px;margin:-2px 0 6px">faded = ended, in a running lane · hatched = idle · right: last-call context of running sessions</div>';
   const ganttPanel = panel({
@@ -267,7 +263,7 @@ function renderLiveWorkers({ state, drawQueue }) {
   };
   const silentRowsHtml = shaped.silentExits.length
     ? shaped.silentExits.map((s) => (
-      `<div class="row"><span style="${SILENT_COLS.item};overflow:hidden;text-overflow:ellipsis;white-space:nowrap" data-tip="${esc(s.title ? `${s.item} ${s.title}` : s.item)}"><b>${esc(s.item)}</b>${s.title ? ` <span class="mute">${esc(s.title)}</span>` : ''}</span><span style="${SILENT_COLS.role}"><i class="cliDot" style="background:${roleFill(s.role)}"></i> ${esc(s.role)}</span><span style="${SILENT_COLS.cli}"><i class="cliDot" style="background:${cliC(s.cli)}"></i> ${esc(s.cli)}</span><span style="${SILENT_COLS.sign};overflow:hidden;text-overflow:ellipsis;white-space:nowrap" data-tip="${esc(s.lastSign)}">${esc(s.lastSign)}</span><span class="mute" style="${SILENT_COLS.when}">${esc(ageText(s.ageH))}</span></div>`
+      `<div class="row"><span style="${SILENT_COLS.item};overflow:hidden;text-overflow:ellipsis;white-space:nowrap" data-tip="${esc(s.title ? `${s.item} ${s.title}` : s.item)}"><b>${esc(s.item)}</b>${s.title ? ` <span class="mute">${esc(s.title)}</span>` : ''}</span><span style="${SILENT_COLS.role}"><i class="cliDot" style="background:${roleC(s.role)}"></i> ${esc(s.role)}</span><span style="${SILENT_COLS.cli}"><i class="cliDot" style="background:${cliC(s.cli)}"></i> ${esc(s.cli)}</span><span style="${SILENT_COLS.sign};overflow:hidden;text-overflow:ellipsis;white-space:nowrap" data-tip="${esc(s.lastSign)}">${esc(s.lastSign)}</span><span class="mute" style="${SILENT_COLS.when}">${esc(ageText(s.ageH))}</span></div>`
     )).join('')
     : '<div class="row"><span class="mute">None in this window.</span></div>';
 

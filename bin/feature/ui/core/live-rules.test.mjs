@@ -80,6 +80,8 @@ test('shapeLiveRules shapes graphify shares, role order, prev shares, and empty/
     graphify: {
       roles: [
         { role: 'unmapped', graphify: 1, grep: 9 },
+        { role: 'user', graphify: 6, grep: 6 },
+        { role: 'researcher', graphify: 2, grep: 2 },
         { role: 'reviewer', graphify: 3, grep: 1 },
         { role: 'subagent', graphify: 20, grep: 5 },
         { role: 'lead', graphify: 12, grep: 8 },
@@ -91,7 +93,8 @@ test('shapeLiveRules shapes graphify shares, role order, prev shares, and empty/
     },
   });
 
-  assert.deepEqual(out.graphify.rows.map((r) => r.role), ['lead', 'reviewer', 'subagent', 'unmapped']);
+  assert.deepEqual(out.graphify.rows.map((r) => r.role), ['lead', 'reviewer', 'researcher', 'other']);
+  assert.deepEqual(out.graphify.rows[3], { role: 'other', graphify: 21, grep: 14, share: 21 / 35 });
   assert.equal(out.graphify.rows[0].share, 12 / 20);
   assert.equal(out.graphify.kpis.graphifyShare, 36 / 59);
   assert.equal(out.graphify.kpis.prevGraphifyShare, 0.5);
