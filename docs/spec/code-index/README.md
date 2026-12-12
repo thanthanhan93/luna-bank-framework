@@ -18,7 +18,7 @@ The code index serves `docs/goals.md` § Framework by helping agents find the ri
 ## Interfaces
 
 - **Reads**: repository code, whitelisted documentation, Git HEAD and graph freshness stamp.
-- **Writes**: a per-worktree graph and freshness stamp; the module catalog is generated from repository modules.
+- **Writes**: a per-worktree graph and freshness stamp; `tools/graphify-fresh/graphify-fresh.mjs` alone writes and judges the stamp, and the git hooks call it; the module catalog is generated from repository modules.
 - **Consumers**: agents use the map for orientation, graphify for relationships, the catalog for module roles, specs for behaviour, ADRs for rationale and bank search for durable knowledge.
 
 ## Steps
@@ -47,10 +47,11 @@ The code index serves `docs/goals.md` § Framework by helping agents find the ri
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| new worktree | normal | its graph is copied or refreshed and stamped | - | test: tools/git-hooks.test.mjs "post-checkout: new worktree copies full main graphify-out without re-extracting when main stamp is fresh"; test: tools/git-hooks.test.mjs "post-checkout: new worktree copies main graphify-out and runs incremental update when main stamp mismatches"; test: bin/feature/setup.test.mjs "post-checkout hook: main graph unavailable extracts a graph and stamps it" |
+| new worktree | normal | its graph is copied from main, refreshed only when the copied stamp is not fresh for the new HEAD, and stamped | - | test: tools/graphify-fresh/git-hooks.test.mjs "post-checkout: new worktree reuses the main graph without update when commits since the main stamp touch no code dir, and updates when they touch one"; test: tools/git-hooks.test.mjs "post-checkout: new worktree copies full main graphify-out without re-extracting when main stamp is fresh"; test: tools/git-hooks.test.mjs "post-checkout: new worktree copies main graphify-out and runs incremental update when main stamp mismatches"; test: bin/feature/setup.test.mjs "post-checkout hook: main graph unavailable extracts a graph and stamps it" |
 | graphify | unavailable during new-worktree setup | checkout continues and freshness is marked unsuccessful | rebuild when graphify is available | test: tools/git-hooks.test.mjs "post-checkout: unavailable graphify lets new worktree checkout succeed and stamps ok:false (STALE)" |
 | manual freshness stamp | graph exists | successful stamp records current HEAD and graph digest | - | test: tools/graphify-fresh.test.mjs "graphify-fresh --stamp: writes ok:true meta.json when graph.json exists and makes check OK" |
 | manual freshness stamp | graph missing | `STALE`, exit 1 | build the graph before stamping | test: tools/graphify-fresh.test.mjs "graphify-fresh --stamp: prints STALE and exits 1 when graph.json is missing" |
+| failed build stamp | graph build or copy failed | `graphify-fresh --stamp-error <reason>` writes an unsuccessful stamp at HEAD; check prints `STALE` | - | test: tools/graphify-fresh/graphify-fresh.test.mjs "graphify-fresh --stamp-error: writes an ok:false stamp with the reason at HEAD and makes check STALE" |
 
 ### 4. Ask
 

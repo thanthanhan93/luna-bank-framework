@@ -191,6 +191,7 @@ test('git hooks: setup re-appends a dropped chain block and leaves foreign conte
 /** @param {string} mode */
 const hookEnv = (mode, extra = {}, pathTail = BASE) => ({
   ...process.env,
+  BANK_FRAMEWORK: ROOT_DIR,
   MEMORY_BANK: '/nonexistent/bank-test-memory-bank',
   PATH: `${graphifyBin()}:${pathTail}`,
   STUB_GRAPHIFY_MODE: mode,
@@ -307,7 +308,7 @@ test('post-merge hook: extracts graph, attempts clustering, and stamps extractio
   assert.match(meta.graph_sha256, /^[0-9a-f]{64}$/);
 });
 
-test('git graph hooks: copy, graphify, or hashing failure writes failed stamp when possible and does not block git', () => {
+test('git graph hooks: copy or graphify failure writes failed stamp when possible, a hook without node writes none, and none blocks git', () => {
   const { root, main } = gitRepoWithHook('post-checkout');
   const wt1 = join(root, 'wt1');
   const r1 = spawnSync('git', ['worktree', 'add', '-q', wt1, '-b', 'w-gfail'], {
@@ -356,9 +357,7 @@ test('git graph hooks: copy, graphify, or hashing failure writes failed stamp wh
     env: hookEnv('write-empty', {}, minBin),
   });
   assert.equal(r3.status, 0, r3.stderr);
-  const m3 = JSON.parse(readFileSync(join(wt3, 'graphify-out/meta.json'), 'utf8'));
-  assert.equal(m3.ok, false);
-  assert.equal(m3.error, 'sha256 failed');
+  assert.equal(existsSync(join(wt3, 'graphify-out/meta.json')), false, 'no stamp without node to run graphify-fresh');
 });
 
 test('git graph hooks: graphify timeout writes failed timeout stamp and does not block git', () => {

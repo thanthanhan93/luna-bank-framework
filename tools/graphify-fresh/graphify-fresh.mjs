@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Tool: checks or stamps graphify-out freshness against HEAD. Run: node tools/graphify-fresh/graphify-fresh.mjs [--stamp]. Used by: owner.
+// Tool: checks or stamps graphify-out freshness against HEAD. Run: node tools/graphify-fresh/graphify-fresh.mjs [--stamp | --stamp-error <reason>]. Used by: owner, hooks/git post-checkout and post-merge.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gitMs } from '../../bin/infra/git.mjs';
@@ -46,12 +46,22 @@ export function isGraphFresh(cwd = process.cwd()) {
   return !codeChangedSince(repo.top, meta.head_sha, repo.head);
 }
 
+const nowStamp = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+function writeMeta(top, stamp) {
+  const outDir = join(top, 'graphify-out');
+  mkdirSync(outDir, { recursive: true });
+  const metaPath = join(outDir, 'meta.json');
+  const tmpPath = `${metaPath}.tmp`;
+  writeFileSync(tmpPath, `${JSON.stringify(stamp)}\n`);
+  renameSync(tmpPath, metaPath);
+}
+
 /** Recompute head_sha and graph.json sha256 and write graphify-out/meta.json. */
 export function stampGraph(cwd = process.cwd()) {
   const repo = gitRepoState(cwd);
   if (!repo) return false;
-  const outDir = join(repo.top, 'graphify-out');
-  const graphPath = join(outDir, 'graph.json');
+  const graphPath = join(repo.top, 'graphify-out', 'graph.json');
   if (!existsSync(graphPath)) return false;
   let graphSha;
   try {
@@ -59,17 +69,15 @@ export function stampGraph(cwd = process.cwd()) {
   } catch {
     return false;
   }
-  const stamp = {
-    head_sha: repo.head,
-    graph_sha256: graphSha,
-    checked_at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
-    ok: true,
-  };
-  const metaPath = join(outDir, 'meta.json');
-  const tmpPath = `${metaPath}.tmp`;
-  writeFileSync(tmpPath, `${JSON.stringify(stamp)}\n`);
-  renameSync(tmpPath, metaPath);
+  writeMeta(repo.top, { head_sha: repo.head, graph_sha256: graphSha, checked_at: nowStamp(), ok: true });
   return true;
+}
+
+/** Write an ok:false graphify-out/meta.json at HEAD with the reason the graph could not be built. */
+export function stampGraphError(cwd = process.cwd(), reason = '') {
+  const repo = gitRepoState(cwd);
+  if (repo) writeMeta(repo.top, { ok: false, error: reason, head_sha: repo.head, checked_at: nowStamp() });
+  return false;
 }
 
 const isEntry = () => {
@@ -82,7 +90,11 @@ const isEntry = () => {
 };
 
 if (isEntry()) {
-  const ok = process.argv.includes('--stamp') ? stampGraph(process.cwd()) : isGraphFresh(process.cwd());
+  const args = process.argv.slice(2);
+  const errAt = args.indexOf('--stamp-error');
+  const ok = errAt >= 0 ? stampGraphError(process.cwd(), args[errAt + 1] ?? '')
+    : args.includes('--stamp') ? stampGraph(process.cwd())
+      : isGraphFresh(process.cwd());
   process.stdout.write(ok ? 'OK\n' : 'STALE\n');
   process.exit(ok ? 0 : 1);
 }

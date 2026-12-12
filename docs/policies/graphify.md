@@ -19,7 +19,7 @@ After `explain`, `grep -n` then `Read` with offset/limit.
 
 ## Freshness
 
-1. `node tools/graphify-fresh/graphify-fresh.mjs`: `OK` or `STALE` (`meta.json` `head_sha` vs HEAD).
+1. `node tools/graphify-fresh/graphify-fresh.mjs`: `OK` or `STALE`. `OK` when the `meta.json` stamp is successful and its `head_sha` is HEAD, or the commits since it touch no file under `bin/`, `adapters/`, `hooks/` or `tools/`.
 2. On `STALE`, rebuild:
    - Worktree: `graphify extract . --code-only --no-viz`.
    - Main: `graphify update . --force` (free, keeps semantic edges). `extract --force` (~$0.40) only for scope-wide rebuilds.

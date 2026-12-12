@@ -47,7 +47,7 @@ printf '%s\n' '${graphBody.trim()}' > graphify-out/graph.json
   const r = spawnSync('sh', [POST_CHECKOUT, ZEROS, head, '1'], {
     cwd: main,
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${stubDir}:${BASE}` },
+    env: { ...process.env, BANK_FRAMEWORK: ROOT, PATH: `${stubDir}:${BASE}` },
   });
   assert.equal(r.status, 0, r.stderr);
   assert.match(readFileSync(log, 'utf8'), /extract \. --code-only --no-viz/);
@@ -67,7 +67,7 @@ test('post-checkout: writes ok:false meta.json stamp on extract failure and time
   const rFail = spawnSync('sh', [POST_CHECKOUT, ZEROS, headFail, '1'], {
     cwd: mainFail,
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${stubFail}:${BASE}` },
+    env: { ...process.env, BANK_FRAMEWORK: ROOT, PATH: `${stubFail}:${BASE}` },
   });
   assert.equal(rFail.status, 0, rFail.stderr);
   const metaFail = JSON.parse(readFileSync(join(mainFail, 'graphify-out/meta.json'), 'utf8'));
@@ -82,7 +82,7 @@ test('post-checkout: writes ok:false meta.json stamp on extract failure and time
   const rTo = spawnSync('sh', [POST_CHECKOUT, ZEROS, headTo, '1'], {
     cwd: mainTo,
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${stubTo}:${BASE}`, GRAPHIFY_HOOK_TIMEOUT: '1' },
+    env: { ...process.env, BANK_FRAMEWORK: ROOT, PATH: `${stubTo}:${BASE}`, GRAPHIFY_HOOK_TIMEOUT: '1' },
   });
   assert.equal(rTo.status, 0, rTo.stderr);
   const metaTo = JSON.parse(readFileSync(join(mainTo, 'graphify-out/meta.json'), 'utf8'));
@@ -118,7 +118,7 @@ test('post-checkout: new worktree copies full main graphify-out without re-extra
   const r = spawnSync('git', ['worktree', 'add', '-q', wt, '-b', 'feat'], {
     cwd: main,
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${stubDir}:${BASE}` },
+    env: { ...process.env, BANK_FRAMEWORK: ROOT, PATH: `${stubDir}:${BASE}` },
   });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(existsSync(log), false, 'graphify CLI must not run when main graphify-out is fresh');
@@ -170,7 +170,7 @@ printf '%s\n' '${updatedGraph.trim()}' > graphify-out/graph.json
   const r = spawnSync('git', ['worktree', 'add', '-q', wt, '-b', 'feat', firstHead], {
     cwd: main,
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${stubDir}:${BASE}` },
+    env: { ...process.env, BANK_FRAMEWORK: ROOT, PATH: `${stubDir}:${BASE}` },
   });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(readFileSync(join(wt, 'graphify-out/cache/parse.bin'), 'utf8'), 'CACHED_PARSE');
@@ -182,6 +182,50 @@ printf '%s\n' '${updatedGraph.trim()}' > graphify-out/graph.json
   assert.equal(wtMeta.ok, true);
   assert.equal(wtMeta.head_sha, firstHead);
   assert.equal(wtMeta.graph_sha256, sha256(updatedGraph));
+});
+
+test('post-checkout: new worktree reuses the main graph without update when commits since the main stamp touch no code dir, and updates when they touch one', () => {
+  const root = tmp('hook-wt-docs-');
+  const main = initGitRepo(root);
+  const stampHead = g(main, 'rev-parse', 'HEAD').trim();
+  const log = join(root, 'calls.log');
+  const stubDir = makeStub(root, `
+if [ "$1" = "--help" ]; then
+  echo "  update <path>           re-extract code files and update the graph (no LLM needed)"
+  exit 0
+fi
+echo "$@" >> "${log}"
+printf '%s\\n' '{"nodes":[{"id":"updated"}]}' > graphify-out/graph.json
+`);
+  const graphBody = '{"nodes":[{"id":"main"}],"links":[]}\n';
+  mkdirSync(join(main, 'graphify-out'), { recursive: true });
+  writeFileSync(join(main, 'graphify-out/graph.json'), graphBody);
+  writeFileSync(join(main, 'graphify-out/meta.json'), JSON.stringify({ ok: true, head_sha: stampHead, graph_sha256: sha256(graphBody), checked_at: '2026-11-23T00:00:00Z' }));
+  writeFileSync(join(main, 'README.md'), 'docs\n');
+  g(main, 'add', 'README.md');
+  g(main, 'commit', '-q', '-m', 'docs only');
+  const docsHead = g(main, 'rev-parse', 'HEAD').trim();
+  mkdirSync(join(main, '.git/hooks'), { recursive: true });
+  symlinkSync(POST_CHECKOUT, join(main, '.git/hooks/post-checkout'));
+  const env = { ...process.env, BANK_FRAMEWORK: ROOT, PATH: `${stubDir}:${BASE}` };
+
+  const wtDocs = join(root, 'wt-docs');
+  const rDocs = spawnSync('git', ['worktree', 'add', '-q', wtDocs, '-b', 'feat-docs'], { cwd: main, encoding: 'utf8', env });
+  assert.equal(rDocs.status, 0, rDocs.stderr);
+  assert.equal(existsSync(log), false, 'graphify must not run when only docs changed since the main stamp');
+  assert.equal(readFileSync(join(wtDocs, 'graphify-out/graph.json'), 'utf8'), graphBody);
+  const metaDocs = JSON.parse(readFileSync(join(wtDocs, 'graphify-out/meta.json'), 'utf8'));
+  assert.equal(metaDocs.ok, true);
+  assert.equal(metaDocs.head_sha, docsHead);
+
+  mkdirSync(join(main, 'bin'), { recursive: true });
+  writeFileSync(join(main, 'bin/x.mjs'), 'export {};\n');
+  g(main, 'add', 'bin/x.mjs');
+  g(main, 'commit', '-q', '-m', 'code');
+  const wtCode = join(root, 'wt-code');
+  const rCode = spawnSync('git', ['worktree', 'add', '-q', wtCode, '-b', 'feat-code'], { cwd: main, encoding: 'utf8', env });
+  assert.equal(rCode.status, 0, rCode.stderr);
+  assert.equal(readFileSync(log, 'utf8').trim(), 'update .');
 });
 
 test('post-checkout: falls back to extract --code-only --no-viz when graphify --help lacks update', () => {
@@ -208,7 +252,7 @@ printf '%s' '{"nodes":[]}' > graphify-out/graph.json
   const r = spawnSync('git', ['worktree', 'add', '-q', wt, '-b', 'feat'], {
     cwd: main,
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${stubDir}:${BASE}` },
+    env: { ...process.env, BANK_FRAMEWORK: ROOT, PATH: `${stubDir}:${BASE}` },
   });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(readFileSync(log, 'utf8').trim(), 'extract . --code-only --no-viz');
@@ -231,7 +275,7 @@ printf '%s\n' '${graphBody.trim()}' > graphify-out/graph.json
   const rOk = spawnSync('sh', [POST_MERGE, '0'], {
     cwd: repoOk,
     encoding: 'utf8',
-    env: { ...process.env, MEMORY_BANK: join(root, 'no-bank'), PATH: `${stubOk}:${BASE}` },
+    env: { ...process.env, BANK_FRAMEWORK: ROOT, MEMORY_BANK: join(root, 'no-bank'), PATH: `${stubOk}:${BASE}` },
   });
   assert.equal(rOk.status, 0, rOk.stderr);
   const calls = readFileSync(log, 'utf8').trim().split('\n');
@@ -247,7 +291,7 @@ printf '%s\n' '${graphBody.trim()}' > graphify-out/graph.json
   const rFail = spawnSync('sh', [POST_MERGE, '0'], {
     cwd: repoFail,
     encoding: 'utf8',
-    env: { ...process.env, MEMORY_BANK: join(root, 'no-bank'), PATH: `${stubFail}:${BASE}` },
+    env: { ...process.env, BANK_FRAMEWORK: ROOT, MEMORY_BANK: join(root, 'no-bank'), PATH: `${stubFail}:${BASE}` },
   });
   assert.equal(rFail.status, 0, rFail.stderr);
   const metaFail = JSON.parse(readFileSync(join(repoFail, 'graphify-out/meta.json'), 'utf8'));
@@ -266,7 +310,7 @@ test('post-checkout and post-merge: exit 0 without creating graphify-out outside
   const rPc = spawnSync('sh', [POST_CHECKOUT, ZEROS, 'a'.repeat(40), '1'], {
     cwd: nonGit,
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${stubDir}:${BASE}` },
+    env: { ...process.env, BANK_FRAMEWORK: ROOT, PATH: `${stubDir}:${BASE}` },
   });
   assert.equal(rPc.status, 0, rPc.stderr);
   assert.equal(existsSync(join(nonGit, 'graphify-out')), false);
@@ -275,7 +319,7 @@ test('post-checkout and post-merge: exit 0 without creating graphify-out outside
   const rPm = spawnSync('sh', [POST_MERGE, '0'], {
     cwd: nonGit,
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${stubDir}:${BASE}` },
+    env: { ...process.env, BANK_FRAMEWORK: ROOT, PATH: `${stubDir}:${BASE}` },
   });
   assert.equal(rPm.status, 0, rPm.stderr);
   assert.equal(existsSync(join(nonGit, 'graphify-out')), false);
@@ -310,7 +354,7 @@ printf '%s\n' '{"nodes":[]}' > graphify-out/graph.json
   const rSep = spawnSync('sh', [POST_CHECKOUT, ZEROS, head, '1'], {
     cwd: repo,
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${stubDir}:${BASE}` },
+    env: { ...process.env, BANK_FRAMEWORK: ROOT, PATH: `${stubDir}:${BASE}` },
   });
   assert.equal(rSep.status, 0, rSep.stderr);
   assert.equal(existsSync(join(repo, 'graphify-out/sentinel')), false);
@@ -332,7 +376,7 @@ printf '%s\n' '{"nodes":[]}' > graphify-out/graph.json
   const rEmpty = spawnSync('sh', [POST_CHECKOUT, ZEROS, head2, '1'], {
     cwd: repo2,
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${stubDir2}:${BASE}` },
+    env: { ...process.env, BANK_FRAMEWORK: ROOT, PATH: `${stubDir2}:${BASE}` },
   });
   assert.equal(rEmpty.status, 0, rEmpty.stderr);
   assert.equal(existsSync(join(repo2, 'graphify-out/sentinel')), false);
@@ -349,7 +393,7 @@ test('post-checkout: unavailable graphify lets new worktree checkout succeed and
   const noG = join(root, 'nographify');
   mkdirSync(noG, { recursive: true });
   for (const name of ['git', 'node']) symlinkSync(join(bin(name), name), join(noG, name));
-  const envNoG = { ...process.env, PATH: `${noG}:/usr/bin:/bin` };
+  const envNoG = { ...process.env, BANK_FRAMEWORK: ROOT, PATH: `${noG}:/usr/bin:/bin` };
 
   const wt1 = join(root, 'wt1');
   const r1 = spawnSync('git', ['worktree', 'add', '-q', wt1, '-b', 'feat1'], {

@@ -15,53 +15,22 @@ if [ -f "$_bank" ] && command -v node >/dev/null 2>&1; then
   node "$_bank" ledger add --action merge --branch "$_br" --detail "$_det" >/dev/null 2>&1 || true
 fi
 
-_head_sha=$(git rev-parse HEAD 2>/dev/null || printf '')
-_checked_at=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || printf '')
+_fresh="${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/tools/graphify-fresh/graphify-fresh.mjs"
 
-_write_stamp() {
-  _ok="$1"
-  _val="$2"
-  mkdir -p graphify-out 2>/dev/null || return 0
-  if [ "$_ok" = "true" ]; then
-    printf '{"head_sha":"%s","graph_sha256":"%s","checked_at":"%s","ok":true}\n' \
-      "$_head_sha" "$_val" "$_checked_at" > graphify-out/meta.json.tmp 2>/dev/null && \
-      mv -f graphify-out/meta.json.tmp graphify-out/meta.json 2>/dev/null || true
-  else
-    _err=$(printf '%s' "$_val" | tr -d '\n\r"\\')
-    printf '{"ok":false,"error":"%s","head_sha":"%s","checked_at":"%s"}\n' \
-      "$_err" "$_head_sha" "$_checked_at" > graphify-out/meta.json.tmp 2>/dev/null && \
-      mv -f graphify-out/meta.json.tmp graphify-out/meta.json 2>/dev/null || true
-  fi
-}
-
-_sha256() {
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" 2>/dev/null | awk '{print $1}'
-  elif command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$1" 2>/dev/null | awk '{print $1}'
-  elif command -v node >/dev/null 2>&1; then
-    node -e 'const c=require("node:crypto"),fs=require("node:fs");process.stdout.write(c.createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex"))' "$1" 2>/dev/null
-  fi
+_fresh_run() {
+  [ -f "$_fresh" ] && command -v node >/dev/null 2>&1 || return 1
+  node "$_fresh" "$@" >/dev/null 2>&1
 }
 
 _stamp_after_graph() {
   _rc="$1"
   _label="$2"
   if [ "$_rc" -eq 0 ]; then
-    if [ -f graphify-out/graph.json ]; then
-      _gsha=$(_sha256 graphify-out/graph.json)
-      if [ -n "$_gsha" ]; then
-        _write_stamp true "$_gsha"
-      else
-        _write_stamp false "sha256 failed"
-      fi
-    else
-      _write_stamp false "missing graph.json"
-    fi
+    _fresh_run --stamp || _fresh_run --stamp-error "missing graph.json"
   elif [ "$_rc" -eq 124 ]; then
-    _write_stamp false "$_label timeout"
+    _fresh_run --stamp-error "$_label timeout"
   else
-    _write_stamp false "$_label failed (exit $_rc)"
+    _fresh_run --stamp-error "$_label failed (exit $_rc)"
   fi
 }
 
@@ -86,7 +55,7 @@ _run_timed() {
 }
 
 if ! command -v graphify >/dev/null 2>&1; then
-  _write_stamp false "graphify not found"
+  _fresh_run --stamp-error "graphify not found"
   exit 0
 fi
 _run_timed graphify extract . --code-only --no-viz
