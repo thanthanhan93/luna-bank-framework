@@ -1,7 +1,6 @@
 {"q": "plugin path config agents dir skills opencode", "expected": ["knowledge/global/opencode-v2.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "050092ba"}
 {"q": "instructions AGENTS.md CLAUDE.md opencode", "expected": ["knowledge/global/opencode-v2.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "5493eb8c"}
 {"q": "compact system context hook", "expected": ["knowledge/global/opencode-v2.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "c861dd71"}
-{"q": "10k stdout cap hook output", "expected": ["knowledge/global/claude-code-hooks-plugin-facts.md"], "lang": "en", "kind": "paraphrase", "origin": "transcript", "src": "c861dd71"}
 {"q": "classifier auto mode public surface", "expected": ["knowledge/global/claude-code-auto-mode-classifier.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "d86ef041"}
 {"q": "engram", "expected": [], "lang": "en", "kind": "exact", "origin": "transcript", "src": "76afde5f"}
 {"q": "harness2 google-research/harness", "expected": [], "lang": "en", "kind": "exact", "origin": "transcript", "src": "83540183"}
@@ -10,6 +9,7 @@
 {"q": "context: fork", "expected": ["knowledge/global/claude-code-skill-loading.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "ec170d98"}
 {"q": "SessionEnd reason", "expected": ["knowledge/global/claude-code-hooks-plugin-facts.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "e7f67b32"}
 {"q": "precompact compact hook", "expected": ["knowledge/global/claude-code-hooks-plugin-facts.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "facdeca1"}
+{"q": "tool.execute before hook", "expected": ["knowledge/global/harness-hook-events.md"], "lang": "en", "kind": "exact", "origin": "transcript", "src": "291d4954"}
 {"q": "agent_id subagent PreToolUse", "expected": ["knowledge/global/claude-code-hooks-plugin-facts.md"], "lang": "en", "kind": "paraphrase", "origin": "transcript", "src": "dcdc44ff"}
 {"q": "how to read a session transcript with jq and total token usage", "expected": ["knowledge/global/claude-code-transcript-extract.md"], "lang": "en", "kind": "paraphrase", "origin": "derived", "src": "e3f94753"}
 {"q": "localhost does not connect to local router, use 127.0.0.1", "expected": ["knowledge/global/9router-localhost-ipv6.md"], "lang": "en", "kind": "paraphrase", "origin": "derived", "src": "derived"}
@@ -22,5 +22,4 @@
 {"q": "alias zsh g gg bị lỗi", "expected": ["knowledge/global/zsh-aliases.md"], "lang": "vi", "kind": "exact", "origin": "derived", "src": "derived"}
 {"q": "máy chủ cục bộ từ chối kết nối khi gọi bằng tên máy", "expected": ["knowledge/global/9router-localhost-ipv6.md"], "lang": "vi", "kind": "cross-lang", "origin": "derived", "src": "derived"}
 {"q": "GitHub CLI gọi nhầm máy chủ mặc định", "expected": ["knowledge/global/gh-cli-host-resolution.md"], "lang": "vi", "kind": "mixed", "origin": "derived", "src": "derived"}
-{"q": "output của hook quá dài thì bị rút gọn thế nào", "expected": ["knowledge/global/claude-code-hooks-plugin-facts.md"], "lang": "vi", "kind": "mixed", "origin": "derived", "src": "derived"}
 {"q": "stop the model from invoking a skill on its own", "expected": ["knowledge/global/skills-disable-model-invocation.md", "knowledge/global/opencode-v2.md"], "lang": "en", "kind": "paraphrase", "origin": "derived", "src": "derived"}

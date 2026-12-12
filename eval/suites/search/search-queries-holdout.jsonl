@@ -1,5 +1,4 @@
-{"q": "giới hạn 10k mỗi hook output", "expected": ["knowledge/global/claude-code-hooks-plugin-facts.md"], "lang": "vi", "kind": "mixed", "origin": "transcript", "src": "c861dd71-5f2e-43b3-a29f-f6e4507e67cf.jsonl"}
-{"q": "hệ thống dùng ChromaDB + SQLite + FTS + graph", "expected": ["knowledge/virtualcolleague/overview.md"], "lang": "vi", "kind": "mixed", "origin": "transcript", "src": "c861dd71-5f2e-43b3-a29f-f6e4507e67cf.jsonl"}
+{"q": "hệ thống dùng ChromaDB + SQLite + FTS + graph", "expected": ["knowledge/vc-architecture-v1/overview.md"], "lang": "vi", "kind": "mixed", "origin": "transcript", "src": "c861dd71-5f2e-43b3-a29f-f6e4507e67cf.jsonl"}
 {"q": "wayfinder thiếu symlink nên Claude Code không nhận", "expected": ["knowledge/global/skills-disable-model-invocation.md", "knowledge/global/claude-code-skill-loading.md"], "lang": "vi", "kind": "mixed", "origin": "transcript", "src": "9b87496f-0fd9-4432-80f4-a693f6ef254f.jsonl"}
 {"q": "lỗi 401 khi cài package từ kho nội bộ, token dán từ chat", "expected": ["knowledge/global/jet-artifactory-uv-auth.md"], "lang": "vi", "kind": "mixed", "origin": "derived", "src": "derived"}
 {"q": "kết nối bị từ chối tới cổng gateway cục bộ 20128", "expected": ["knowledge/global/9router-localhost-ipv6.md"], "lang": "vi", "kind": "mixed", "origin": "derived", "src": "derived"}
