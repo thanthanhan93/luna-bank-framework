@@ -73,6 +73,11 @@ export function stripInvalidFacts(text) {
 /** @param {string} rel @param {Record<string, any> | null | undefined} fm @param {string[]} keys */
 export const fieldProblems = (rel, fm, keys) => fm ? keys.filter(k => !fm[k]).map(k => `${rel}: missing frontmatter field '${k}'`) : [`${rel}: missing frontmatter`];
 
+export const SUMMARY_MAX = 80;
+
+/** @param {string} rel @param {Record<string, any> | null | undefined} fm */
+export const summaryWarns = (rel, fm) => typeof fm?.summary === 'string' && fm.summary.length > SUMMARY_MAX ? [`warn: ${rel}: summary ${fm.summary.length} chars, over ${SUMMARY_MAX} (one line)`] : [];
+
 /** @param {string} rel @param {Record<string, any> | null | undefined} fm @param {string} [body] */
 export function noteProblems(rel, fm, body) {
   if (!fm) return [`${rel}: missing frontmatter`];

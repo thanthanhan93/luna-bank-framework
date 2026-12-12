@@ -1177,3 +1177,16 @@ test('check: globalInstructionWarns unit — silent when the repo file is absent
   symlinkSync(target, join(home, '.gemini/GEMINI.md'));
   assert.deepEqual(globalInstructionWarns(home, repoRoot), []);
 });
+
+test('check: summary over 80 chars warns with path and length for a note and a rule, 80 is fine', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/ok.md', `---\nsource: s\ncreated: 2026-01-01\nsummary: ${'a'.repeat(80)}\n---\nbody\n`);
+  put(bank, 'knowledge/p/long.md', `---\nsource: s\ncreated: 2026-01-01\nsummary: ${'a'.repeat(81)}\n---\nbody\n`);
+  put(bank, 'rules/p/ok.md', `---\nsource: s\ncreated: 2026-01-01\nsummary: ${'a'.repeat(80)}\n---\nL\n`);
+  put(bank, 'rules/p/long.md', `---\nsource: s\ncreated: 2026-01-01\nsummary: ${'a'.repeat(81)}\n---\nL\n`);
+  const r = run(bank, tmp(), 'check');
+  assert.match(r.stdout, /warn: knowledge\/p\/long\.md: summary 81 chars, over 80/);
+  assert.match(r.stdout, /warn: rules\/p\/long\.md: summary 81 chars, over 80/);
+  assert.doesNotMatch(r.stdout, /\/ok\.md: summary/);
+  assert.match(r.stdout, /\[Summaries\] 2/);
+});
