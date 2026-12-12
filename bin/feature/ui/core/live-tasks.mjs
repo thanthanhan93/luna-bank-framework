@@ -127,7 +127,7 @@ function itemIdFromPath(p) {
 function leadIdleMin(lead, now) {
   const startMs = Date.parse(String(lead.startedAt || ''));
   const lastActiveMs = lead.liveness === 'live'
-    ? (typeof lead.lastOutputAt === 'number' ? lead.lastOutputAt : startMs)
+    ? (typeof lead.lastProgressAt === 'number' ? lead.lastProgressAt : startMs)
     : Date.parse(String(lead.completedAt || '')) || startMs;
   return lastActiveMs > 0 ? Math.max(0, Math.round((now - lastActiveMs) / 60_000)) : 0;
 }

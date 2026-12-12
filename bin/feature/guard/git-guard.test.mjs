@@ -39,6 +39,33 @@ test('git-guard: blocks checkout/switch away from main in main checkout, allows 
   isDeny(hook('echo hi && git switch feat', repo), /main checkout stays on main/);
 });
 
+test('git-guard: main checkout left on another branch may switch back to main, every other switch or create stays denied', () => {
+  const repo = mkrepo('r-left', 'main');
+  /** @param {string} command */
+  const hook = command => {
+    const r = spawnSync('node', [SCRIPT, 'git-guard'], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: repo }), encoding: 'utf8' });
+    assert.equal(r.status, 0);
+    return r.stdout;
+  };
+  /** @param {string} stdout @param {RegExp} pat */
+  const isDeny = (stdout, pat) => {
+    const o = JSON.parse(stdout);
+    assert.equal(o.hookSpecificOutput?.permissionDecision, 'deny');
+    assert.match(o.hookSpecificOutput?.permissionDecisionReason, pat);
+  };
+  isDeny(hook('git checkout feat'), /main checkout stays on main/);
+  g(repo, 'checkout', '-q', '-b', 'left');
+  assert.equal(hook('git checkout main'), '');
+  assert.equal(hook('git switch main'), '');
+  isDeny(hook('git checkout other'), /switch back to main/);
+  isDeny(hook('git switch other'), /switch back to main/);
+  isDeny(hook('git checkout -b x'), /switch back to main/);
+  isDeny(hook('git switch -c main'), /switch back to main/);
+  isDeny(hook('git checkout -B main'), /switch back to main/);
+  isDeny(hook('git switch --force-create main'), /switch back to main/);
+  isDeny(hook('git switch --create y'), /switch back to main/);
+});
+
 test('git-guard: push is denied only when gh lists a MERGED PR and no OPEN one; gh failure allows', () => {
   const repo = mkrepo('r-merged', 'main');
   const wt = join(tmp(), 'wt');

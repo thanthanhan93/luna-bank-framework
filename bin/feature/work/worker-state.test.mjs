@@ -915,38 +915,53 @@ test('workerStates: a terminal worker whose spec names no role stays ? and is ca
   }
 });
 
-test('workerStates: a live worker carries Orca terminal.lastOutputAt on its lead; a terminal worker carries null', async () => {
+test('workerStates: a live lead ages from Orca projection progress, never from terminal redraws', async () => {
+  const now = 1_765_000_900_000;
+  const redrawAt = now - 5_000;
+  const observedAt = now - 30 * 60_000;
+  const modelSince = now - 10 * 60_000;
+  const bgSince = now - 40 * 60_000;
+  /** @type {Record<string, { state: string, projection?: any }>} */
+  const workers = {
+    idle: { state: 'running', projection: { stage: { activity: 'done' }, evidence: { lastObservedAt: observedAt } } },
+    working: { state: 'running', projection: { stage: { activity: 'working' }, evidence: { lastObservedAt: observedAt } } },
+    model: { state: 'running', projection: { stage: { activity: 'working', modelWait: { since: modelSince } }, evidence: { lastObservedAt: observedAt } } },
+    bg: { state: 'running', projection: { stage: { activity: 'working', backgroundWait: { since: bgSince, commands: ['sleep'] } }, evidence: { lastObservedAt: observedAt } } },
+    done: { state: 'succeeded', projection: { stage: { activity: 'done' }, evidence: { lastObservedAt: observedAt } } },
+    bare: { state: 'running' },
+  };
   const bank = makeBank();
   try {
     writeClaim(bank, 'p', 'item-1', 'LBF-1', '/repo/.worktrees/LBF-1');
     const items = [{ id: 'item-1', owner: 'LBF-1', checkout: '/repo/.worktrees/LBF-1', status: 'running' }];
-    const lastOutputAt = 1_765_000_000_000;
     /** @param {string[]} args */
     const orca = args => {
       if (args[1] === 'worker-list') {
-        return {
-          workers: [
-            { dispatchId: 'done', state: 'succeeded', liveness: 'live', workspace: 'w::/repo/.worktrees/LBF-1' },
-            { dispatchId: 'live', state: 'running', liveness: 'live', workspace: 'w::/repo/.worktrees/LBF-1' },
-          ],
-        };
+        return { workers: Object.entries(workers).map(([dispatchId, w]) => ({ dispatchId, state: w.state, liveness: 'live', workspace: 'w::/repo/.worktrees/LBF-1' })) };
       }
       if (args[1] === 'worker-show') {
+        const id = args[args.indexOf('--dispatch') + 1];
         return {
           dispatch: { depth: 1, creatorDispatchId: null, runId: 'r', taskId: 't' },
           worker: { startOptions: { launch: { effective: { agent: 'claude', model: 'opus' } } } },
-          terminal: { lastOutputAt },
+          terminal: { lastOutputAt: redrawAt },
+          projection: workers[id].projection,
         };
       }
       if (args[1] === 'task-list') return { tasks: [{ id: 't', spec: 'act as prompts/agents/implementer.md' }] };
       return null;
     };
 
-    const out = await workerStates('p', { bank, orca, items });
-    /** @type {Array<{ dispatchId: string, lastOutputAt: number | null }>} */
+    const out = await workerStates('p', { bank, orca, items, now });
+    /** @type {Array<{ dispatchId: string, lastProgressAt: number | null }>} */
     const leads = out?.get('item-1')?.leads ?? [];
-    assert.equal(leads.find(l => l.dispatchId === 'live')?.lastOutputAt, lastOutputAt);
-    assert.equal(leads.find(l => l.dispatchId === 'done')?.lastOutputAt, null);
+    const at = (/** @type {string} */ id) => leads.find(l => l.dispatchId === id)?.lastProgressAt;
+    assert.equal(at('idle'), observedAt);
+    assert.equal(at('working'), now);
+    assert.equal(at('model'), modelSince);
+    assert.equal(at('bg'), bgSince);
+    assert.equal(at('done'), null);
+    assert.equal(at('bare'), null);
   } finally {
     rmSync(bank, { recursive: true, force: true });
   }
