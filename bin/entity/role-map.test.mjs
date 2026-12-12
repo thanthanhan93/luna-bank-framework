@@ -363,3 +363,10 @@ test('spawningMarkerPath, writeSpawningMarker, and spawningMarkerFresh', () => {
   assert.equal(spawningMarkerFresh({ bank, now: 2000, windowMs: 500 }), false);
   assert.equal(spawningMarkerFresh({ bank, now: 1400, windowMs: 500 }), true);
 });
+
+test('role registry: every prompts/agents/*.md role is a worker role in ROLE_MODES', () => {
+  const dir = join(ROOT, 'prompts/agents');
+  const names = readdirSync(dir).filter(f => f.endsWith('.md')).map(f => f.slice(0, -3));
+  assert.ok(names.length > 0);
+  for (const n of names) assert.equal(roleMode(n), 'worker', `prompts/agents/${n}.md missing from ROLE_MODES as worker`);
+});
