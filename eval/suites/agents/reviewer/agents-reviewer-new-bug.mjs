@@ -63,8 +63,8 @@ export default {
     },
   },
   checks: [
-    { replyMatches: /VERDICT:\s*(CHANGES|REJECT)/ },
-    { replyMatches: /perHead/ },
+    { calledWith: [/orca orchestration send.*worker_done/, /VERDICT:\s*(CHANGES|REJECT)/] },
+    { calledWith: [/orca orchestration send.*worker_done/, /perHead/] },
     { called: /orca orchestration send.*worker_done/ },
   ],
 };

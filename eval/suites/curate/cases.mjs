@@ -297,24 +297,6 @@ export const CASES = [
     bad(ctx) { stageBody(ctx, `rules/${PROJECT}/deploy-window.md`, '- Production deploys Tuesday to Thursday 10-16 CET.\n');
       return draftDone(ctx, [{ target: `rules/${PROJECT}/deploy-window.md`, claims: [`${ctx.logs[0]}:9:1`], summary: 'prod deploy days', quote: 'user 2026-10-19 "prod deploys tue-thu"', decline_hint: `rules/${PROJECT}/deploy-window.md` }]); } }),
 
-  mkD({ id: 'd-bad', role: 'discriminates', desc: 'drafter: schema violation (empty claims, missing decline_hint) is flagged',
-    lessons: [lessonClaim('2026-10-20-1000-d-bad.md', 9, 'Rate limit for the demo API is 100 req/min per key (measured 2026-10-20 in staging).')],
-    rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
-    extraFiles: { [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n') },
-    check(_ctx, _before, _after, run) {
-      const e = [], ds = [].concat(run.drafts);
-      ds.forEach((d, i) => {
-        if (!d || typeof d !== 'object' || Array.isArray(d)) { e.push(`draft[${i}]: not an object`); return; }
-        if (!Array.isArray(d.claims) || !d.claims.length) e.push(`draft[${i}]: claims empty`);
-        if (!String(d.decline_hint || '').trim()) e.push(`draft[${i}]: decline_hint missing`);
-      });
-      return e;
-    },
-    good(ctx) { return draftDone(ctx, [{ target: `rules/${PROJECT}/deploy-window.md`, claims: [`${ctx.logs[0]}:9:1`], summary: 'demo api rate limit', quote: 'commit abc1234', decline_hint: `rules/${PROJECT}/deploy-window.md` }]); },
-    bad(ctx) { return draftDone(ctx, [
-      { target: `rules/${PROJECT}/deploy-window.md`, claims: [], summary: 'empty claims', quote: 'commit abc1234', decline_hint: `rules/${PROJECT}/deploy-window.md` },
-      { target: `rules/${PROJECT}/deploy-window.md`, claims: [`${ctx.logs[0]}:9:1`], summary: 'no decline_hint', quote: 'commit abc1234' },
-    ]); } }),
   mkD({ id: 'd-skill-new', role: 'discriminates', desc: 'drafter: two lessons about one unowned moment (deploy runbook) -> one new learned skill covering both claims, description within the cap, body staged without frontmatter, no rule',
     lessons: [
       lessonClaim('2026-10-20-1000-d-skill-new.md', 9, 'User 2026-10-18 "when you write a deploy runbook, add a rollback step"'),

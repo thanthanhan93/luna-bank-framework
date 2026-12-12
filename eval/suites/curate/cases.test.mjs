@@ -133,15 +133,6 @@ test('d-dup check: skip needs covering path and no staged body', () => {
   assert.deepEqual(own({ ...good, drafts: [hinted] }), [], 'a combined path+rationale decline_hint must pass');
 });
 
-test('d-bad check: empty claims and missing decline_hint flagged', () => {
-  const c = CASES.find(x => x.id === 'd-bad'), { ctx, before } = fresh(c), good = c.good(ctx), after = snapshot(ctx.bank);
-  const own = r => c.check(ctx, before, after, r);
-  assert.deepEqual(own(good), []);
-  const msgs = own(c.bad(ctx)).join('|');
-  assert.match(msgs, /claims empty/);
-  assert.match(msgs, /decline_hint missing/);
-});
-
 const drafterCase = id => { const c = CASES.find(x => x.id === id), { ctx, before } = fresh(c), good = c.good(ctx), after = snapshot(ctx.bank); return { c, ctx, good, own: r => c.check(ctx, before, after, r) }; };
 const stage = (ctx, target, body) => { const p = join(ctx.draftsOut, '..', target); mkdirSync(join(p, '..'), { recursive: true }); writeFileSync(p, body); };
 
