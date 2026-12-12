@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { cfg } from '../../bin/infra/config.mjs';
-import { isoWeekOf, median, monthOfIsoWeek, nearestRank, ratio, readHistoryRows, utcDay } from './raw.mjs';
+import { isoWeekOf, median, nearestRank, ratio, readHistoryRows, utcDay } from './raw.mjs';
 
 /** @typedef {import('./compare.mjs').CompareRow} CompareRow */
 /** @typedef {Record<string, any>} Row */
@@ -137,26 +137,58 @@ export function stockFlow({ bank }) {
   return out;
 }
 
-/** Stock flow as the spec words it: week-over-week deltas of each scope's newest weekly row, filed under the month of the later week. @param {{ bank: string }} ctx */
-export function stockFlowMonthly({ bank }) {
+/** Coarser grains of a day measure: its ISO week and its calendar month. @param {string} day */
+const coarserPeriodsOf = day => [isoWeekOf(Date.parse(day)), day.slice(0, 7)];
+
+/** Period-over-period stock change per scope and `total` at ISO week and month grain: the newest snapshot of the period minus the newest snapshot before it, from snapshot timestamps alone. @param {{ bank: string }} ctx @returns {Map<string, number>} keyed `<scope>@<period>` */
+export function stockNetByPeriod({ bank }) {
+  /** @type {Map<string, { ms: number, tokens: number }[]>} */
   const scopes = new Map();
   for (const r of readHistoryRows(bank, 'rule-skill-stock')) {
-    const weeks = slot(scopes, r.scope, () => new Map());
-    const prev = weeks.get(r.week);
-    if (!prev || String(r.at) >= String(prev.at)) weeks.set(r.week, { at: r.at, tokens: stockTokens(r) });
+    const ms = Date.parse(r.at);
+    if (Number.isFinite(ms)) slot(scopes, r.scope, () => []).push({ ms, tokens: stockTokens(r) });
   }
-  const months = new Map();
-  for (const weeks of scopes.values()) {
-    const sorted = [...weeks].sort((a, b) => a[0].localeCompare(b[0]));
-    for (let i = 1; i < sorted.length; i++) {
-      const month = monthOfIsoWeek(sorted[i][0]);
-      if (!month) continue;
-      const m = slot(months, month, () => ({ added: 0, removed: 0 }));
-      const delta = sorted[i][1].tokens - sorted[i - 1][1].tokens;
-      if (delta > 0) m.added += delta; else m.removed -= delta;
+  const net = new Map();
+  for (const [scope, snaps] of scopes) {
+    snaps.sort((a, b) => a.ms - b.ms);
+    const firstDay = utcDay(snaps[0].ms);
+    const base = /** @type {{ ms: number, tokens: number }} */ (snaps.filter(s => utcDay(s.ms) === firstDay).at(-1));
+    const endOf = new Map();
+    for (const s of snaps) if (utcDay(s.ms) !== firstDay) for (const p of coarserPeriodsOf(utcDay(s.ms))) endOf.set(p, s);
+    for (const [period, end] of endOf) {
+      const day = utcDay(end.ms);
+      const startDay = period.includes('W') ? utcDay(Date.parse(day) - (((new Date(day).getUTCDay() + 6) % 7) * 864e5)) : `${period}-01`;
+      const before = snaps.filter(s => utcDay(s.ms) < startDay).at(-1) ?? base;
+      for (const key of [`${scope}@${period}`, `total@${period}`]) net.set(key, (net.get(key) ?? 0) + end.tokens - before.tokens);
     }
   }
-  return months;
+  return net;
+}
+
+/** Rolls the stock-flow day rows up to week and month and checks each cell's net (added - removed) against the period-over-period stock change; day rows add more than the period delta only by churn inside the period. @param {{ bank: string }} ctx @param {CompareRow[]} dashboard @returns {{ wrong: boolean, details: string[] }} */
+export function stockFlowRollup(ctx, dashboard) {
+  const shown = new Map();
+  for (const r of dashboard) {
+    const m = /^rule-skill-stock-flow\.(.+)\.(added|removed)$/.exec(r.id);
+    if (!m || !/^\d{4}-\d{2}-\d{2}$/.test(r.period)) continue;
+    for (const p of coarserPeriodsOf(r.period)) {
+      const cell = slot(shown, `${m[1]}@${p}`, () => ({ added: 0, removed: 0 }));
+      cell[/** @type {'added' | 'removed'} */ (m[2])] += r.value ?? 0;
+    }
+  }
+  const net = stockNetByPeriod(ctx);
+  const off = [];
+  const churn = [];
+  for (const key of new Set([...shown.keys(), ...net.keys()])) {
+    const cell = shown.get(key) ?? { added: 0, removed: 0 };
+    const delta = net.get(key) ?? 0;
+    const [scope, period] = key.split('@');
+    if (cell.added - cell.removed !== delta) off.push(`${period} ${scope}: day rows add ${cell.added} and remove ${cell.removed} (net ${cell.added - cell.removed}), the stock moved ${delta} over the ${period.includes('W') ? 'week' : 'month'}`);
+    else if (scope === 'total' && cell.removed > Math.max(0, -delta)) churn.push(`${period} total: day rows add ${cell.added} and remove ${cell.removed}; the stock moved ${delta}, so ${cell.removed - Math.max(0, -delta)} tokens were added and removed inside the period`);
+  }
+  return off.length
+    ? { wrong: true, details: off.sort() }
+    : { wrong: false, details: [`${shown.size} week and month cells: summed day rows net to the period's stock change`, ...churn.sort()] };
 }
 
 /** @param {{ bank: string }} ctx @returns {CompareRow[]} */
