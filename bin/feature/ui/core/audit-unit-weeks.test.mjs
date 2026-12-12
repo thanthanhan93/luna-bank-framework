@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shapeUnitWeeks, drawUnitWeeks, UNIT_MINI_ROLES } from './audit-unit-weeks.mjs';
+import { shapeUnitWeeks, drawUnitWeeks } from './audit-unit-weeks.mjs';
 import { AUDIT_KPIS, AUDIT_PANELS, buildKpiItem, renderCatalogPanel } from './audit-catalog.mjs';
 import { createShellState } from './dashboard-shell.mjs';
 import { withKinds } from './testkit.mjs';
@@ -112,8 +112,30 @@ test('the drawn row in other keeps its original role on the point and in the too
   assert.doesNotMatch(drawUnitWeeks(600, mini([...wk('claude', 'lead', '2026-W50', 3, 6, 4)], 'lead')), /data-tip="claude 2026-W50 \(/);
 });
 
-test('the mini role list has no duplicates', () => {
-  assert.equal(new Set(UNIT_MINI_ROLES).size, UNIT_MINI_ROLES.length);
+test('a user row appears in no mini and is not counted in other', () => {
+  const rows = [...wk('claude', 'user', '2026-W48', 3, 6, 9), ...wk('claude', 'thinker', '2026-W48', 4, 8, 2)];
+  const minis = shapeUnitWeeks(withKinds(rows), ID);
+  const drawn = minis.flatMap((m) => m.clis.flatMap((c) => c.points.filter(Boolean)));
+  assert.equal(drawn.length, 1);
+  const p = /** @type {any} */ (pts(byRole(minis, 'other'), 'claude')[0]);
+  assert.equal(p.folded, 1);
+  assert.deepEqual(p.foldedRows, []);
+  assert.equal(p.orig, 'thinker');
+});
+
+test('curate-* roles land in the curate mini with the original role kept', () => {
+  const rows = [...wk('claude', 'curate-writer', '2026-W48', 3, 6, 9), ...wk('claude', 'curate-dedup', '2026-W48', 1, 2, 4)];
+  const minis = shapeUnitWeeks(withKinds(rows), ID);
+  const p = /** @type {any} */ (pts(byRole(minis, 'curate'), 'claude')[0]);
+  assert.equal(p.orig, 'curate-writer');
+  assert.equal(p.folded, 2);
+  assert.equal(p.foldedRows[0].role, 'curate-dedup');
+  assert.equal(byRole(minis, 'other').clis.length, 0);
+});
+
+test('thinker still folds into other', () => {
+  const p = /** @type {any} */ (pts(mini(wk('claude', 'thinker', '2026-W48', 3, 6, 9), 'other'), 'claude')[0]);
+  assert.equal(p.orig, 'thinker');
 });
 
 test('role ? and unknown roles fold into other; researcher has its own mini', () => {
