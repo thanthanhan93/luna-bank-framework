@@ -1,7 +1,10 @@
 // Log entity: the one owner of the session log file format - name, session id, cwd, date, closed state. Curated state is the folder: `log/` uncurated, `log/archive/` curated.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { basename } from 'node:path';
 import { parse, setFm } from '../infra/frontmatter.mjs';
+import { BANK } from '../infra/roots.mjs';
 import { ITEM_ID } from './backlog.mjs';
+import { appendAction } from './action-ledger.mjs';
 
 export const LOG_NAME_HEAD = String.raw`\d{4}-\d\d-\d\d-\d{4}-`;
 export const LOG_NAME_HEAD_RE = new RegExp('^' + LOG_NAME_HEAD);
@@ -65,6 +68,16 @@ export const setClosedFrontmatter = (content, iso = new Date().toISOString(), ex
 export function closeLogFile(file, iso = new Date().toISOString(), extra = {}) {
   if (!file || !existsSync(file)) throw new Error(`file not found: ${file}`);
   writeFileSync(file, setClosedFrontmatter(readFileSync(file, 'utf8'), iso, extra));
+}
+/** @param {string} file @param {string} [iso] @param {Record<string, string>} [extra] */
+export function closeLogRecorded(file, iso = new Date().toISOString(), extra = {}) {
+  closeLogFile(file, iso, extra);
+  const proj = String(file).replace(/\\/g, '/').match(/(?:^|\/)work\/([^/]+)\/log\/([^/]+)$/)?.[1];
+  const item = logBacklogId(readFileSync(file, 'utf8')) || undefined;
+  appendAction(
+    { ...(proj ? { project: proj } : {}), ...(item !== undefined ? { item } : {}), action: 'log:close', detail: basename(file) },
+    { bank: BANK },
+  );
 }
 /** @param {string} c */
 export const closedMs = c => Date.parse(parse(c).fm?.closed) || 0;

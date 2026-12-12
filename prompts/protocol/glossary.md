@@ -36,7 +36,7 @@ The bank has five layers, one top-level folder each: Rules, Knowledge, Work, Ski
 
 #### Lesson
 
-A line in a log's `Lessons:`: a candidate for a rule, a skill instruction or a knowledge note.
+A claim of the form "when X, do or avoid Y", labelled by content, usually from a log's `Lessons:`: a candidate for a rule, a skill instruction or a knowledge note.
 
 ### Knowledge: `knowledge/<scope>/`
 
@@ -74,7 +74,7 @@ Task and session state. Disposable.
 
 #### Fact
 
-A `Facts:` line in a log, with its source.
+A claim about the external world or the user, labelled by content, usually from a log's `Facts:` with its source.
 
 #### Stub
 

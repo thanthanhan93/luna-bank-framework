@@ -200,6 +200,12 @@ test('parseChatAnswers: parses <n><letter>, <n>: text, <n>X and ignores prose', 
   assert.deepEqual(parseChatAnswers(''), []);
 });
 
+test('parseChatAnswers: a prompt with any non-answer line settles nothing (numbered list in a multi-line prompt)', () => {
+  assert.deepEqual(parseChatAnswers('Steps:\n1: fix the header\n2: run tests\nthanks'), []);
+  assert.deepEqual(parseChatAnswers('1A\nthanks'), []);
+  assert.deepEqual(parseChatAnswers('1A\n\n2: ok\n'), [{ n: 1, answer: 'A' }, { n: 2, answer: 'ok' }]);
+});
+
 test('closeSession and closeSessionFromHook: closes only that session open questions as session đóng and keeps skipped', () => {
   const b = mkbank();
   const proj = 'demo';

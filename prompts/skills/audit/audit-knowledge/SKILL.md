@@ -20,7 +20,7 @@ Tell the owner whether knowledge notes are worth keeping (write side) and whethe
 3. **Duplicate.** Does a note repeat another note, a rule, a learned skill or a framework skill?
    Data: `bank search` with the note's summary terms, plus `rg` over rules and learned skills.
 4. **Summary.** Does the `summary:` line let an agent pick the note from the INDEX or a search hit?
-   Data: the INDEX the session shows (`bank context index` run from the project's checkout) and the summary line alone, judged against the note body.
+   Data: the INDEX rows `indexOutput` builds for the project's checkout (sessions no longer show it: `bank context status` lists `index` off and `bank context index` prints nothing; `scripts/run-queries.mjs` calls the generator directly) and the summary line alone, judged against the note body.
 5. **Scope and home.** Is the note in the right scope, and is a note its right home per Where behaviour facts live in `prompts/protocol/knowledge.md`?
    Data: `prompts/protocol/knowledge.md` Where behaviour facts live plus `bank search <p> docs` (owner decisions and any project overview `## Docs`) say whether the repo takes docs PRs; a repo that takes none keeps its facts in bank `docs/<p>/`, not in notes.
 6. **Leak.** Why did failing notes get in, and does the write path still let them in?

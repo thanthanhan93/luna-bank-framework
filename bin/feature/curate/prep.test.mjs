@@ -276,6 +276,14 @@ test('prep --latest: keeps the newest N units, older stay uncurated, bad value e
   assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--latest', 'x').status, 2);
 });
 
+test('prep --latest: 0 and negative values are refused, exit 2', () => {
+  const b = prepBank();
+  for (const v of ['0', '-1']) {
+    const r = run(b, 'curate', 'prep', '--project', 'p', '--latest', v);
+    assert.equal(r.status, 2); assert.match(r.stderr, /--latest needs an integer >= 1/);
+  }
+});
+
 test('prep --latest: orphan stubs are noise, never counted toward the newest N', () => {
   const b = mkbank(), L = 'work/p/log/';
   put(b, L + '2026-01-01-0050-stub-eeee5555.md', stub('sess-e5') + 'signals:\n- old orphan work\n');
