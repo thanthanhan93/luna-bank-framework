@@ -850,6 +850,7 @@ test('workerStates: cli and role come from Orca for a worker with no dispatch le
       return null;
     };
     const map = await workerStates('p', { bank, orca, items });
+    assert.ok(map);
     const lead = map.get('item-wrap').leads[0];
     assert.equal(lead.cli, 'claude');
     assert.equal(lead.role, 'reviewer');
