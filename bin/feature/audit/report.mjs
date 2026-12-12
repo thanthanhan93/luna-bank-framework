@@ -17,7 +17,7 @@ export function newest(results, all) {
 }
 
 /** @param {{ id: unknown, period?: unknown, error?: unknown, value?: unknown, n?: unknown, unit?: unknown, missing: unknown[], current?: unknown, covers?: { sessions?: unknown[], topic?: unknown, live?: unknown } }} r */
-export const line = r => `${r.id}  ${r.period ?? '-'}  ${r.error ? `error: ${r.error}` : `${r.value === null ? 'null' : r.value}  n=${r.n}  ${r.unit}`}${r.missing.length ? `  missing: ${r.missing.join(',')}` : ''}${Array.isArray(r.covers?.sessions) && r.covers.sessions.length ? `  sessions: ${r.covers.sessions.join(',')}` : ''}${r.covers?.topic ? `  topic: ${r.covers.topic}` : ''}${r.covers?.live === true ? '  live' : r.covers?.live === false ? '  weekly-only' : ''}${r.current ? '  (current)' : ''}`;
+export const line = r => `${r.id}  ${r.period ?? '-'}  ${r.error ? `error: ${r.error}` : `${r.value === null ? 'null' : r.value}  n=${r.n}  ${r.unit}`}${r.missing.length ? `  missing: ${r.missing.join(',')}` : ''}${Array.isArray(r.covers?.sessions) && r.covers.sessions.length ? `  sessions: ${r.covers.sessions.join(',')}` : ''}${r.covers?.topic ? `  topic: ${r.covers.topic}` : ''}${r.covers?.live === true ? '  live' : r.covers?.live === false ? '  not yet reliable' : ''}${r.current ? '  (current)' : ''}`;
 
 /**
  * One result per measure period of its own window: the coarser calendar grains of a recompute measure (`coarser: true`) are for `bank ui`, and would outrank the measure's own newest period.
