@@ -1038,12 +1038,18 @@ test('check: work docs layout warns on loose files and unknown folders', () => {
   put(bank, 'work/p/docs/2026-11-01-some-session/c.py', 'x\n');
   put(bank, 'work/p/docs/loose-plan.md', 'x\n');
   put(bank, 'work/p/docs/misc/d.md', 'x\n');
+  put(bank, 'work/p/docs/foo/c-gap-report.mjs.txt', 'x\n');
+  put(bank, 'work/p/docs/bar/2026-12-01-x-audit.md', 'x\n');
+  put(bank, 'work/p/docs/2026-12-06-sess/mock-spec.txt', 'x\n');
   put(bank, 'work/q/backlog/baz.md', '# baz\n');
   const r = run(bank, tmp(), 'check');
   const warns = r.stdout.split('\n').filter((/** @type {string} */ l) => /^warn: work\/\w+\/docs\//.test(l));
   assert.deepEqual(warns, [
     'warn: work/p/docs/loose-plan.md: loose file; move it into an item or session folder',
     'warn: work/p/docs/misc/: folder names no backlog item or session',
+    'warn: work/p/docs/2026-12-06-sess/mock-spec.txt: durable type; a work doc type is plan|draft|eval|audit|decision (glossary `Work doc`)',
+    'warn: work/p/docs/bar/b-report.md: durable type; a work doc type is plan|draft|eval|audit|decision (glossary `Work doc`)',
+    'warn: work/p/docs/foo/c-gap-report.mjs.txt: durable type; a work doc type is plan|draft|eval|audit|decision (glossary `Work doc`)',
   ]);
   assert.equal(r.status, 0);
 });
