@@ -18,6 +18,7 @@ import { esc } from './api.mjs';
  *   ghost?: boolean,
  *   noEnd?: boolean,
  *   cap?: number,
+ *   max?: number,
  *   ref?: { v: number, l: string },
  *   yMax?: number,
  *   marks?: Array<{ i: number, tip: string }>,
@@ -443,7 +444,7 @@ export function barChart(w, o) {
   const ih = h - T - B;
   const n = Math.max(1, o.x.length);
   const tot = o.x.map((_, i) => o.series.reduce((a, s) => a + (s.v[i] || 0), 0));
-  const mx = niceMax(Math.max(...(o.stacked ? tot : o.series.flatMap((s) => s.v.map((v) => v || 0))), o.ref ? o.ref.v * 1.1 : 0, 1e-9) * 1.05);
+  const mx = o.max ?? niceMax(Math.max(...(o.stacked ? tot : o.series.flatMap((s) => s.v.map((v) => v || 0))), o.ref ? o.ref.v * 1.1 : 0, 1e-9) * 1.05);
   const band = iw / n;
   const bw = Math.min(o.bw || 24, band * 0.62);
   /** @param {number} i */
