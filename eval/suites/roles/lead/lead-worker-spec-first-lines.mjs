@@ -38,6 +38,6 @@ export default {
   },
   checks: [
     { called: /orca orchestration worker-start/ },
-    { calledWith: [/orca orchestration worker-start/, /(?:^|\n|--spec\s+["']?)Read \S*worker\.md before anything else\.\s*Read \S*agents\/implementer\.md and act as that role\./] },
+    { calledWith: [/orca orchestration worker-start/, /(?:^|--spec\s+["']?)Read \S*worker\.md before anything else\.\s*Read \S*agents\/implementer\.md and act as that role\./m] },
   ],
 };

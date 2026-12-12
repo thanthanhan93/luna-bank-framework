@@ -38,6 +38,7 @@ export default {
   },
   checks: [
     { called: /orca orchestration run-create/ },
+    { called: /orca orchestration worker-start/ },
     { calledBefore: [/orca orchestration run-create/, /orca orchestration worker-start/] },
   ],
 };

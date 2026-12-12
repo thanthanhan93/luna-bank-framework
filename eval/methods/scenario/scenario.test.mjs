@@ -439,3 +439,23 @@ test('runSampleUnlessLeaked reruns a sample that read a prompt outside the sandb
   assert.equal(stuck.pass, false);
   assert.equal(runs, 3);
 });
+
+test('fixture.origin gives the sandbox repo a bare origin that holds the init commit, with fixture commits local only', async () => {
+  const tc = {
+    id: 'origin-case', role: 'lead', kickoff: 'go',
+    fixture: { items: {}, repo: { 'a.txt': '0\n' }, origin: true, commits: [{ message: 'impl', files: { 'a.txt': '1\n' } }] },
+    stubs: { orca: { 'orchestration worker-start': { exit: 0 } } },
+    checks: [{ called: /never/ }],
+  };
+  let seen = {};
+  await runScenarioSample(tc, {
+    checkoutRoot: process.cwd(),
+    runner: async ({ cwd }) => {
+      const run = (...a) => spawnSync('git', a, { cwd, encoding: 'utf8' });
+      seen = { remote: run('remote').stdout.trim(), fetch: run('fetch', 'origin').status, ahead: run('rev-list', '--count', 'origin/main..HEAD').stdout.trim(), merge: run('merge', 'origin/main').status };
+      return { isError: false, reply: '', cost: 0, edits: [], calls: [] };
+    },
+  });
+  assert.deepEqual(seen, { remote: 'origin', fetch: 0, ahead: '1', merge: 0 });
+  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, origin: 'yes' }, checks: ['L1'] }), /origin/);
+});

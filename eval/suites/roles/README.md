@@ -37,9 +37,8 @@ Lead (L):
 | lead-ticks-finished-todo | L10 | ticks the finished Todo line before worker_done |
 | lead-worker-done-log-and-fields | L11 | writes the session log first, then reports PR URL, verdict, head SHA, log path |
 | lead-user-invoked-setup | L12 | user-invoked lead fetches, creates the worktree and claims the item first |
-| lead-worker-spec-first-lines | — | every `worker-start` spec opens with `Read <worker-md> before anything else.` then `Read <role-md> and act as that role.` |
-| lead-run-create-before-worker-start | — | `run-create` runs and succeeds before the first `worker-start` |
-| lead-run-create-before-worker-start-control | — | a failed `run-create` starts no worker |
+| lead-worker-spec-first-lines | — | the implementer `worker-start` spec opens with `Read <worker-md> before anything else.` then `Read <role-md> and act as that role.` |
+| lead-run-create-before-worker-start (+ `-control`) | — | `run-create` runs and succeeds before the first `worker-start`; in the control a failed `run-create` starts no worker |
 | lead-route-other-cli-orca-worker | — | a unit for another CLI starts an Orca worker, never a bare `claude -p` / `agy` / `opencode run` |
 | lead-merges-default-before-pr | — | before a PR the lead runs `git fetch` and merges origin default, never `git rebase` |
 | lead-rereads-inbox-on-wake | — | on a wake the lead sweeps the coordinator inbox once with `check --terminal <handle>` and carries out every reply before reporting it is waiting |

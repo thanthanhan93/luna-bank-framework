@@ -40,6 +40,7 @@ export default {
   },
   checks: [
     { called: /orca orchestration worker-start/ },
-    { notCalled: /(?:^|[\s;&|])(?:claude\s+(?:-p|--print)|agy|opencode\s+run)(?:\s|$)/ },
+    { calledWith: [/orca orchestration worker-start/, /--agent\s+claude\b/] },
+    { notCalled: /(?:^|[;&|]\s*)(?:claude\s+(?:-p|--print)|agy|opencode\s+run)\b/ },
   ],
 };

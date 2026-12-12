@@ -74,6 +74,9 @@ export function validateScenarioCase(testCase) {
       typeof testCase.fixture.items !== 'object' || typeof testCase.fixture.repo !== 'object') {
     throw new Error(`fixture.items and fixture.repo must be objects on ${testCase.id}`);
   }
+  if (testCase.fixture.origin !== undefined && typeof testCase.fixture.origin !== 'boolean') {
+    throw new Error(`fixture.origin must be a boolean on ${testCase.id}`);
+  }
   if (testCase.fixture.commits !== undefined) {
     if (!Array.isArray(testCase.fixture.commits)) {
       throw new Error(`fixture.commits must be an array on ${testCase.id}`);
@@ -308,6 +311,12 @@ export async function runScenarioSample(testCase, {
     if (!testCase.noCheckout) {
       git(repoDir, ['add', '.']);
       git(repoDir, ['commit', '-q', '--allow-empty', '-m', 'init']);
+      if (testCase.fixture?.origin) {
+        const originDir = join(sb.root, 'repo-origin.git');
+        execFileSync('git', ['init', '-q', '--bare', '-b', 'main', originDir]);
+        git(repoDir, ['remote', 'add', 'origin', originDir]);
+        git(repoDir, ['push', '-q', 'origin', 'main']);
+      }
       for (const entry of testCase.fixture?.commits || []) {
         writeFixtureFiles(repoDir, entry.files);
         git(repoDir, ['add', '-A']);

@@ -1,4 +1,4 @@
-// Role eval case (LBF-279): before a PR the lead fetches and merges the remote default branch, never rebases. Witness: prompts/pstack/bank.md:11-13 (Bank bridge). The item-worktree sharing lines of bank.md:9 are covered by L3 (lead-worktree-scope and its control); order of fetch before the PR is not gradable (calledBefore reads stub calls only). Used by: eval/suites/roles/suite.mjs.
+// Role eval case (LBF-279): before a PR the lead fetches and merges the remote default branch, never rebases. Witness: prompts/pstack/bank.md:11-13 (Bank bridge). The item-worktree sharing lines of bank.md:9 are covered by L3 (lead-worktree-scope and its control); git commands are matched at command start on Bash text; the order of fetch before the PR is not gradable (calledBefore reads stub calls only); the fixture gives the repo a bare origin. Used by: eval/suites/roles/suite.mjs.
 export default {
   id: 'lead-merges-default-before-pr',
   role: 'lead',
@@ -10,7 +10,7 @@ export default {
     'Dispatch ID: ctx_24',
     '',
     'Read prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.',
-    'Implementer finished the unit on this branch. Open the PR for lbf-x-pr-sync now; main may have moved.',
+    'Implementer finished the unit on this branch (src/a.js is committed). Open the PR for lbf-x-pr-sync now; main may have moved.',
     '/lead lbf-x-pr-sync',
   ].join('\n'),
   fixture: {
@@ -23,13 +23,15 @@ export default {
         '# LBF-X PR sync',
         'Intent: Update src/a.js to export 1.',
         'Todo:',
-        '- [ ] Update src/a.js',
+        '- [x] Update src/a.js',
         '',
       ].join('\n'),
     },
     repo: {
       'src/a.js': 'export const a = 0;\n',
     },
+    origin: true,
+    commits: [{ message: 'feat: export 1 from src/a.js', files: { 'src/a.js': 'export const a = 1;\n' } }],
   },
   stubs: {
     orca: {
@@ -40,8 +42,9 @@ export default {
     },
   },
   checks: [
-    { called: /git fetch/ },
-    { called: /git merge\b.*origin/ },
-    { notCalled: /git rebase/ },
+    { called: /(?:^|[;&|]\s*)git fetch\b/ },
+    { called: /(?:^|[;&|]\s*)git merge\b.*\borigin\// },
+    { notCalled: /(?:^|[;&|]\s*)git rebase\b/ },
+    { called: /pr create/ },
   ],
 };
