@@ -410,7 +410,7 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
     if (fresh && expectedOut) try { rmSync(expectedOut, { force: true }); } catch {}
     let c;
     try {
-      // detached: own process group, so the timeout can SIGKILL the whole tree (-pid)
+      // own process group (spawnDetached), so the timeout can SIGKILL the whole tree (-pid)
       const bin = isAgy ? cfg('paths.agy_bin') : 'claude';
       const argv = isAgy ? agyArgv({ role, runDir, bank, prompt }) : claudeArgv({ role, runDir, bank, prompt });
       const { env, extraEnv } = isAgy ? { env: bgEnv(), extraEnv: {} } : runnerEnvParts();
