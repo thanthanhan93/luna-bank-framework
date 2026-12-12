@@ -4,6 +4,7 @@ One owner of which model runs per role and CLI.
 Roles registry and Presets live in `prompts/protocol/dispatch.md`.
 `bank setup` generates the pstack model sheets from this file; `bank check` validates it.
 Model names live only in the Models section; every other file points here.
+Curate role models are owned by `config/defaults.json` `curate.*_model` (env `BANK_CURATE_*`), not this file.
 
 ## Models
 
