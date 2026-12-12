@@ -307,6 +307,28 @@ test('log-stub: closed is the last record ts, not the run time; a later SessionE
   assert.match(text(), /^closed: 2026-01-01T00:20:00.000Z$/m);
 });
 
+test('log-stub: SessionEnd closing a log the session wrote appends the log:close ledger row, PreCompact does not', () => {
+  const bank = tmp(), repo = mkrepo('p11'), dir = join(bank, 'work/p11/log'), elsewhere = tmp(), tr = join(tmp(), 't.jsonl');
+  const logPath = join(dir, '2026-01-01-0000-real.md');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(logPath, '---\nbacklog: thing\n---\nbody\n');
+  const user = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi' } }) + '\n';
+  const write = JSON.stringify({ timestamp: '2026-01-01T00:01:00Z', message: { content: [{ type: 'tool_use', id: 'u', name: 'Write', input: { file_path: logPath } }] } }) + '\n';
+  writeFileSync(tr, user + write);
+  const go = (/** @type {string} */ hook) => spawnBank(['log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: 'abcdef12-3456', transcript_path: tr, cwd: repo, hook_event_name: hook }) });
+  const rows = () => {
+    const ld = join(bank, 'work/p11/ledger');
+    return existsSync(ld) ? readdirSync(ld).flatMap(f => readFileSync(join(ld, f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))) : [];
+  };
+  go('PreCompact');
+  assert.deepEqual(rows().filter(r => r.action === 'log:close'), []);
+  go('SessionEnd');
+  const closed = rows().filter(r => r.action === 'log:close');
+  assert.equal(closed.length, 1);
+  assert.equal(closed[0].detail, '2026-01-01-0000-real.md');
+  assert.match(readFileSync(logPath, 'utf8'), /^closed: /m);
+});
+
 const deadRun = (/** @type {string} */ bank, /** @type {string} */ spawnCwd, /** @type {Record<string, unknown>} */ h, /** @type {Record<string, unknown>[]} */ lines) => {
   const tr = join(tmp(), 't.jsonl');
   writeFileSync(tr, lines.map(o => JSON.stringify(o)).join('\n') + '\n');
