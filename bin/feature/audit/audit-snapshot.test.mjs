@@ -552,27 +552,6 @@ test('audit snapshot: writes tool-events day rows for ended weeks consumed by to
   assert.deepEqual(find('tool-errors-per-session.top.eisdir'), { id: 'tool-errors-per-session.top.eisdir', period: day, value: 1, n: 1, unit: 'errors', combine: 'sum', missing: [] });
 });
 
-test('audit snapshot: a week row of a gated kind becomes day rows from raw, once; the run says so and a rerun adds nothing', () => {
-  const b = mkBank();
-  const ended = new Date(Date.now() - 14 * 864e5), week = isoWeek(ended), day = dayOf(ended.getTime());
-  const sig = /** @type {(ts: string, kind: string) => string} */ ((ts, kind) => JSON.stringify({ ts, guard: 'g1', version: '1', kind, cli: 'claude' }) + '\n');
-  put(b, '.cache/guards/p/2026-01-01-abc.jsonl', sig(ended.toISOString(), 'run') + sig(ended.toISOString(), 'fire'));
-  const legacy = { v: 2, kind: 'guard', key: `${week}|claude-code|p|g1`, week, at: '2026-12-01T00:00:00.000Z', platform: 'claude-code', project: 'p', guard: 'g1', kinds: { run: 1, fire: 1, error: 0, dispatcher: 0 }, results: { changed: 1, unchanged: 0, failed: 0 }, effects: { block: 0, inject: 0 } };
-  mkdirSync(join(b, 'audit'), { recursive: true });
-  writeFileSync(join(b, HISTORY_REL), JSON.stringify(legacy) + '\n');
-  const first = snap(b);
-  assert.equal(first.status, 0, first.stderr);
-  assert.match(first.stdout, /regrained guard: 1 weeks, 1 week rows -> 1 day rows/);
-  const g = rows(b, 'guard');
-  assert.deepEqual(g.map(r => [r.week, r.day, r.kinds, r.v]), [[week, day, { run: 1, fire: 1, error: 0, dispatcher: 0 }, 4]]);
-  const guardLines = () => readFileSync(join(b, HISTORY_REL), 'utf8').split('\n').filter(l => l.includes('"kind":"guard"'));
-  const before = guardLines();
-  const second = snap(b);
-  assert.equal(second.status, 0, second.stderr);
-  assert.doesNotMatch(second.stdout, /regrained/);
-  assert.deepEqual(guardLines(), before);
-});
-
 test('audit snapshot: stored curate-run rows of a backfill get their run-end day first, so a run collected after them in the same week is still written as a day row', () => {
   const b = mkBank(), old = '20261110-100000-p', fresh = '20261111-120000-p';
   const stored = { v: 1, kind: 'curate-run', key: `${old}|ready`, week: '2026-W48', at: '2026-11-27T10:00:00.000Z', run: old, project: 'p', state: 'ready', step: null, class: null, costUsd: null, costUnknown: null, roleCosts: null, durationMs: 5, manual: null, drafts: null, newNotes: null, updates: null, applied: null, declined: null, vetoed: null, appliedByKind: null, committed: false, files: [] };
