@@ -10,7 +10,8 @@ import { createOldCheckout } from '../bin/infra/checkout.mjs';
 const REPO = resolve(new URL('..', import.meta.url).pathname);
 const VALID_MODES = new Set(['baseline', 'compare', 'fails-on']);
 const VALID_CLIS = new Set(['agy', 'claude', 'opencode']);
-const VALUE_FLAGS = new Set(['mode', 'cli', 'only', 'repeat', 'cap', 'jobs']);
+const VALID_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
+const VALUE_FLAGS = new Set(['mode', 'cli', 'only', 'repeat', 'cap', 'jobs', 'model', 'effort']);
 
 export async function discoverSuites(suitesRoot = join(REPO, 'eval/suites')) {
   if (!existsSync(suitesRoot)) return [];
@@ -34,6 +35,7 @@ export async function discoverSuites(suitesRoot = join(REPO, 'eval/suites')) {
       cases: mod.cases || [],
       cli: mod.cli ?? null,
       supportedClis: mod.supportedClis || null,
+      acceptsModelEffort: mod.acceptsModelEffort === true,
       manifestPath,
       dir: relative(REPO, resolve(manifestPath, '..')),
     });
@@ -51,6 +53,8 @@ export function parseRunArgs(argv = []) {
   let repeat = null;
   let cap = null;
   let jobs = null;
+  let model = null;
+  let effort = null;
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -68,6 +72,8 @@ export function parseRunArgs(argv = []) {
       else if (key === 'repeat') repeat = Number(val);
       else if (key === 'cap') cap = Number(val);
       else if (key === 'jobs') jobs = Number(val);
+      else if (key === 'model') model = val;
+      else if (key === 'effort') effort = val;
       continue;
     }
     if (!suite) suite = a;
@@ -80,7 +86,9 @@ export function parseRunArgs(argv = []) {
   if (cap !== null && (!Number.isFinite(cap) || cap <= 0)) throw new Error(`invalid --cap: ${cap}`);
   if (jobs !== null && (!Number.isFinite(jobs) || jobs < 1)) throw new Error(`invalid --jobs: ${jobs}`);
 
-  return { suite, changed, mode, cli, only, repeat, cap, jobs, dry };
+  if (effort !== null && !VALID_EFFORTS.has(effort)) throw new Error(`invalid --effort: ${effort} (low|medium|high|xhigh|max)`);
+
+  return { suite, changed, mode, cli, only, repeat, cap, jobs, model, effort, dry };
 }
 
 export function resolveSuite(suites, target) {
@@ -115,6 +123,8 @@ function appendCommonFlags(argv, opts) {
   if (opts.repeat !== null && opts.repeat !== undefined) argv.push('--repeat', String(opts.repeat));
   if (opts.cap !== null && opts.cap !== undefined) argv.push('--cap', String(opts.cap));
   if (opts.jobs !== null && opts.jobs !== undefined) argv.push('--jobs', String(opts.jobs));
+  if (opts.model) argv.push('--model', opts.model);
+  if (opts.effort) argv.push('--effort', opts.effort);
   if (opts.dry) argv.push('--dry');
 }
 
@@ -127,6 +137,7 @@ export function buildInvocations(suite, opts) {
       return [{ script: suite.method, argv }];
     }
     if (mode === 'compare') argv.push('--old', '--new');
+    if (opts.cli && suite.supportedClis?.length > 1) argv.push('--cli', opts.cli);
     appendCommonFlags(argv, opts);
     return [{ script: suite.method, argv }];
   }
@@ -169,7 +180,7 @@ export async function runEval({
   try {
     opts = parseRunArgs(argv);
   } catch (err) {
-    error(`usage: node eval/run.mjs <suite|--changed> [--mode baseline|compare|fails-on] [--cli agy|claude|opencode] [--only ids] [--repeat N] [--cap usd] [--jobs N] [--dry]\n${err.message}`);
+    error(`usage: node eval/run.mjs <suite|--changed> [--mode baseline|compare|fails-on] [--cli agy|claude|opencode] [--model name] [--effort low|medium|high|xhigh|max] [--only ids] [--repeat N] [--cap usd] [--jobs N] [--dry]\n${err.message}`);
     return { ok: false, exitCode: 2 };
   }
 
@@ -197,6 +208,16 @@ export async function runEval({
     error(`cli '${effectiveCli}' is not implemented yet for suite '${suite.name}' (supported: ${supported.join(', ')})`);
     return { ok: false, exitCode: 2 };
   }
+
+  if ((opts.model || opts.effort) && !suite.acceptsModelEffort) {
+    error(`suite '${suite.name}' does not accept --model or --effort`);
+    return { ok: false, exitCode: 2 };
+  }
+  if ((opts.model || opts.effort) && effectiveCli !== 'claude') {
+    error(`--model and --effort apply to cli 'claude' only (effective cli: ${effectiveCli ?? 'none'})`);
+    return { ok: false, exitCode: 2 };
+  }
+  opts = { ...opts, cli: effectiveCli };
 
   if (opts.mode === 'fails-on') {
     const onlySet = opts.only && opts.only.length > 0 ? new Set(opts.only) : null;

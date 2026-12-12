@@ -21,7 +21,8 @@ The 3 graphify cases set `graphifyGuard: true`: `graphify`, `rg` and `grep` PATH
 - Dry (no model calls): `node eval/run.mjs agents --dry`
 - Baseline: `node eval/run.mjs agents --mode baseline --repeat 3`
 - Regression (`fails-on`): `node eval/run.mjs agents --mode fails-on`
-- Direct harness: `node eval/suites/agents/run.mjs [--dry] [--only ids] [--repeat N]`
+- Claude: `node eval/run.mjs agents --cli claude [--model <name>] [--effort <level>]` runs each sample as one `claude -p` session; the default CLI is `agy`.
+- Direct harness: `node eval/suites/agents/run.mjs [--dry] [--only ids] [--repeat N] [--cli agy|claude]`
 
 ## Verification (single run, 2026-12-07)
 

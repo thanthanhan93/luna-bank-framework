@@ -260,22 +260,49 @@ test('fails-on reports infra failure when harness script does not exist', async 
   assert.match(errs[0], /missing script/i);
 });
 
-test('runEval accepts roles suite on default agy CLI and rejects unsupported --cli', async () => {
+test('runEval accepts roles suite on agy and claude, passes --cli, --model and --effort, rejects other CLIs', async () => {
   const calls = [];
-  const okRes = await runEval({
-    argv: ['roles', '--dry'],
-    spawn: (script, argv) => { calls.push({ script, argv }); return 0; },
-  });
+  const spawn = (script, argv) => { calls.push({ script, argv }); return 0; };
+  const okRes = await runEval({ argv: ['roles', '--dry'], spawn });
   assert.equal(okRes.ok, true);
   assert.equal(calls.length, 1);
   assert.ok(calls[0].script.endsWith('/eval/methods/scenario/scenario.mjs'));
+  assert.deepEqual(calls[0].argv.slice(0, 2), ['--cli', 'agy']);
+
+  const claudeRes = await runEval({ argv: ['roles', '--cli', 'claude', '--model', 'sonnet', '--effort', 'low', '--dry'], spawn });
+  assert.equal(claudeRes.ok, true);
+  assert.deepEqual(calls[1].argv, ['--cli', 'claude', '--model', 'sonnet', '--effort', 'low', '--dry']);
 
   const errs = [];
   const badRes = await runEval({
-    argv: ['roles', '--cli', 'claude'],
+    argv: ['roles', '--cli', 'opencode'],
     error: (m) => errs.push(m),
   });
   assert.equal(badRes.ok, false);
   assert.equal(badRes.exitCode, 2);
   assert.match(errs[0], /not implemented yet/);
+});
+
+test('runEval rejects --model and --effort for agy and an invalid effort level', async () => {
+  const errs = [];
+  const agyRes = await runEval({ argv: ['roles', '--model', 'sonnet', '--dry'], spawn: () => 0, error: (m) => errs.push(m) });
+  assert.equal(agyRes.ok, false);
+  assert.equal(agyRes.exitCode, 2);
+  assert.match(errs[0], /--model and --effort apply to cli 'claude' only/);
+
+  const badEffort = await runEval({ argv: ['roles', '--cli', 'claude', '--effort', 'huge'], error: (m) => errs.push(m) });
+  assert.equal(badEffort.exitCode, 2);
+  assert.match(errs[1], /invalid --effort: huge/);
+});
+
+test('runEval rejects --model and --effort for suites that do not accept them, roles accepts', async () => {
+  for (const name of ['memory-protocol', 'curate']) {
+    const errs = [];
+    const res = await runEval({ argv: [name, '--model', 'opus', '--effort', 'max', '--dry'], spawn: () => 0, error: (m) => errs.push(m) });
+    assert.equal(res.ok, false, name);
+    assert.equal(res.exitCode, 2, name);
+    assert.match(errs[0], /does not accept --model or --effort/);
+  }
+  const ok = await runEval({ argv: ['roles', '--cli', 'claude', '--model', 'opus', '--effort', 'max', '--dry'], spawn: () => 0 });
+  assert.equal(ok.ok, true);
 });
