@@ -1248,6 +1248,14 @@ test('D12 flags a long reply in a wake turn while a lead is outstanding', () => 
   assert.equal(out[0].evidence, 2);
 });
 
+test('D12 ignores narration followed by a tool call in the same turn but flags the same text as the turn-closing reply', () => {
+  const start = { ...bashCall(LEAD_START('lbf-1')), afterTurn: 1 };
+  const narration = mkReportSession([start, checkCall('msg_1 progress from term_a\nx', 2), { ...bashCall('ls'), afterTurn: 2 }], [HUMAN_TURN, WAKE_TURN], [reply(FIVE_LINES, 2, 2)]);
+  assert.deepEqual(checkD12(narration), []);
+  const closing = mkReportSession([start, checkCall('msg_1 progress from term_a\nx', 2)], [HUMAN_TURN, WAKE_TURN], [reply(FIVE_LINES, 2, 2)]);
+  assert.equal(checkD12(closing).length, 1);
+});
+
 test('D12 passes at a batch settle, with an owner decision, for one-line acks, in human turns and with no start evidence', () => {
   const settle = mkReportSession(
     [{ ...bashCall(LEAD_START('lbf-1')), afterTurn: 1 }, checkCall('msg_1 worker_done from term_a\nLBF-1 merged', 2)],

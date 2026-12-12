@@ -50,6 +50,11 @@ function repliesOf(session) {
   return session.replies ?? [];
 }
 
+/** @param {NormalizedSession} session @param {NormalizedReply} reply */
+function closesTurn(session, reply) {
+  return !session.toolCalls.some((tc, idx) => idx >= reply.afterCall && tc.afterTurn === reply.afterTurn);
+}
+
 /** @param {NormalizedSession} session @returns {(reply: NormalizedReply) => 'human' | 'auto' | null} */
 function turnOriginOf(session) {
   const human = new Set(humanTurns(session).map(h => h.rawIdx));
@@ -57,8 +62,9 @@ function turnOriginOf(session) {
 }
 
 /**
- * D12: a long reply in an Orca-wake turn that is neither a batch settle (a `worker_done` empties
- * the outstanding leads) nor an owner decision (`bank question ask` or an ask block in the check).
+ * D12: a long turn-closing reply in an Orca-wake turn that is neither a batch settle (a `worker_done`
+ * empties the outstanding leads) nor an owner decision (`bank question ask` or an ask block in the
+ * check). A reply followed by a tool call in the same turn is narration, never a push.
  *
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}
@@ -79,7 +85,7 @@ export function checkD12(session) {
   const flushReplies = (/** @type {number} */ callIdx) => {
     while (next < replies.length && replies[next].afterCall <= callIdx) {
       const r = replies[next++];
-      if (originOf(r) !== 'auto' || !isLongReply(r)) continue;
+      if (originOf(r) !== 'auto' || !isLongReply(r) || !closesTurn(session, r)) continue;
       if (outstanding.size === 0 || settledTurns.has(r.afterTurn) || decisionTurns.has(r.afterTurn)) continue;
       out.push({ invariant: 'D12', evidence: r.afterCall, detail: 'dispatcher pushed a report between batch settles with no owner decision' });
     }
