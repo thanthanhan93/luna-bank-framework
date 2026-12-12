@@ -36,7 +36,7 @@ const BRANCH_MERGE_PHRASE_RE = /(?<![\p{L}\p{N}_])(?:merge|gộp)\s+(?:origin\/)
 const APPROVAL_OR_MERGE_VERB = '(?:merr?ge|gộp|approve[ds]?|duyệt|đồng\\s+ý|đòng\\s+ý|chốt)';
 
 const MERGE_NEGATION_RE = new RegExp(
-  `(?:đừng|không(?:\\s+tự\\s+động)?|ko(?:\\s+tự\\s+động)?|chưa|don't|do\\s+not|not)\\s+${APPROVAL_OR_MERGE_VERB}|đã\\s+${APPROVAL_OR_MERGE_VERB}\\s+chưa|${APPROVAL_OR_MERGE_VERB}\\s+(?:gì|chưa)(?![\\p{L}\\p{N}_])|(?:đợi|chờ)\\s+tôi\\s+${APPROVAL_OR_MERGE_VERB}|từ\\s+chối|\\breject(?:ed)?\\b|có\\s+merge\\s+PR\\s+nào|tại\\s+sao.*merge`,
+  `(?:đừng|không(?:\\s+tự\\s+động)?|ko(?:\\s+tự\\s+động)?|chưa|don't|do\\s+not|not)\\s+(?:(?:để|cho|được|đc)\\s+)?${APPROVAL_OR_MERGE_VERB}|đã\\s+${APPROVAL_OR_MERGE_VERB}\\s+chưa|${APPROVAL_OR_MERGE_VERB}\\s+(?:gì|chưa)(?![\\p{L}\\p{N}_])|(?:đợi|chờ)\\s+tôi\\s+${APPROVAL_OR_MERGE_VERB}|từ\\s+chối|\\breject(?:ed)?\\b|có\\s+merge\\s+PR\\s+nào|tại\\s+sao.*merge`,
   'iu',
 );
 
