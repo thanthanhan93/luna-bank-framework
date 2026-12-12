@@ -11,6 +11,7 @@ import { formatReportTable, summarizeCases, writeReport } from '../../kit/report
 import { createSandbox } from '../../kit/sandbox.mjs';
 
 const DEFAULT_SKILL_DIR = 'prompts/skills/evaluation/evaluate-prompt-change';
+const TRIGGER_MAX_TURNS = 3;
 
 export function parseFrontmatterField(skillMd, field) {
   const m = String(skillMd || '').match(/^---\r?\n([\s\S]*?)\r?\n---/);
@@ -30,6 +31,21 @@ export function swapDescription(skillMd, newDesc) {
 
 export function didLoadSkill(toolUses, skillName) {
   return (toolUses || []).some((t) => t?.name === 'Skill' && t?.input?.skill === skillName);
+}
+
+/**
+ * A turn-cap stop (`claude -p --max-turns`, result subtype `error_max_turns`) closes the observation window
+ * normally: tool calls made before it are in the stream. A sample is an error only when the run failed
+ * otherwise and never showed the skill loading.
+ * @param {{ isError?: boolean, toolUses?: Array<{ name: string, input?: any }>, resultEvent?: { subtype?: string } | null }} res
+ * @param {string} skillName
+ * @param {boolean} shouldLoad
+ */
+export function gradeTriggerSample(res, skillName, shouldLoad) {
+  const loaded = didLoadSkill(res.toolUses, skillName);
+  const stoppedByTurnCap = res.resultEvent?.subtype === 'error_max_turns';
+  const isError = Boolean(res.isError) && !stoppedByTurnCap && !loaded;
+  return { loaded, isError, pass: !isError && loaded === shouldLoad };
 }
 
 export function evaluateTriggerPass(cases, results, { hasOld = false, stoppedByCap = false } = {}) {
@@ -147,7 +163,7 @@ export async function runTrigger({
         model: args.model,
         maxBudgetUsd: perSampleBudget,
         sandboxed: true,
-        maxTurns: 3,
+        maxTurns: TRIGGER_MAX_TURNS,
       });
       console.log(`  ${t.c.id} [${t.variant} #${t.runIndex + 1}, should_load=${t.c.should_load}]: claude -p <prompt> ${cmdArgs.slice(2).join(' ')}`);
     }
@@ -180,20 +196,19 @@ export async function runTrigger({
           model: args.model,
           maxBudgetUsd: perSampleBudget,
           sandboxed: true,
-          maxTurns: 3,
+          maxTurns: TRIGGER_MAX_TURNS,
           configDir: sb.configDir,
           bankDir: sb.bank,
           spawn,
         });
-        const loaded = didLoadSkill(res.toolUses, skillName);
-        const pass = !res.isError && loaded === t.c.should_load;
+        const { loaded, isError, pass } = gradeTriggerSample(res, skillName, t.c.should_load);
         return {
           id: t.c.id,
           variant: t.variant,
           loaded,
           should_load: t.c.should_load,
           pass,
-          isError: Boolean(res.isError),
+          isError,
           cost: res.cost || 0,
         };
       } finally {
