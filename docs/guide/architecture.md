@@ -174,7 +174,7 @@ Các bước dưới đây đối chiếu trực tiếp với lệnh thật `rec
 | `entity` import `feature`, import ngược lên trên, hoặc tạo vòng lặp import | `structure[imports]` |
 | `bin/registry.mjs` import tĩnh một file trong `bin/cmd/` | `structure[hotpath-registry]` |
 | Một hot command kéo theo module lạnh (`feature/` khác) trong import closure | `structure[hotpath]` |
-| `adapters/` hoặc `hooks/` import trực tiếp code trong `bin/` | `structure[boundary]` |
+| `adapters/` hoặc `hooks/` import code trong `bin/` ngoài `bin/infra/detach.mjs` | `structure[boundary]` |
 | Script trong `tools/` vi phạm quy tắc import (xem `docs/policies/coding-standards.md`) | `structure[tools]` |
 | Tự viết mảng tên layer `['rules', 'knowledge', 'skills']` ngoài `bin/entity/layers.mjs` | `structure[layers]` |
 | Copy regex hoặc path literal của một format (run id, project-name, `.cache`, stub marker) ra ngoài entity sở hữu | `structure[owners]` |
@@ -188,9 +188,9 @@ Các bước dưới đây đối chiếu trực tiếp với lệnh thật `rec
     Các **hot command** (được `bin/map.test.mjs` suy ra tự động từ `hooks/hooks.json`, `adapters/opencode/bank.js` và `adapters/agy/bank.mjs`: `agent-isolation`, `audit`, `backlog`, `context`, `context-check` với alias `context-guard`, `curate-bg`, `git-guard`, `guard`, `ledger-hook`, `log-stub`, `log-sweep`, `skills-sync`, `sync`) chạy ở mọi prompt hoặc mọi lần gọi tool.
     Import closure tĩnh của chúng chỉ được chạm `entity`, `infra` và `source`, không được kéo `feature` lạnh khác; riêng `context` phải luôn exit `0` vì một import chậm hoặc ném lỗi sẽ làm rơi context của agent.
 
-!!! danger "Ranh giới tiến trình: `adapters/` và `hooks/` không bao giờ import `bin/`"
-    `adapters/` và `hooks/` chỉ được phép spawn `bin/bank.mjs` như một tiến trình con (`structure[boundary]`).
-    Tuyệt đối không dùng `import` hay `require` từ `adapters/` hoặc `hooks/` trỏ vào `bin/`.
+!!! danger "Ranh giới tiến trình: `adapters/` và `hooks/` chạm `bin/` bằng cách spawn"
+    `adapters/` và `hooks/` spawn `bin/bank.mjs` như một tiến trình con; import duy nhất từ `bin/` là leaf `bin/infra/detach.mjs` (`structure[boundary]`).
+    Mọi `import` hay `require` khác từ `adapters/` hoặc `hooks/` trỏ vào `bin/` làm test fail.
 
 ## Thuật ngữ
 

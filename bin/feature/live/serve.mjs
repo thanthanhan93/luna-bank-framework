@@ -23,6 +23,7 @@ import { SKILLS_DIR } from '../../entity/skill.mjs';
 import { auditDir, cacheRoot, curateDir, initCacheDir, readSyncCache, syncKey } from '../../entity/cache.mjs';
 import { isLockHeld } from '../../infra/lock.mjs';
 import { BG_ENV } from '../../infra/util.mjs';
+import { detachBg } from '../../infra/detach.mjs';
 import { lastSnapshotAt } from '../../entity/audit-history.mjs';
 import { lastCurateAt } from '../../entity/run-state.mjs';
 import { snapshotBank, secretOf } from '../bank/sync.mjs';
@@ -699,13 +700,7 @@ const server = createServer(async (req, res) => {
           if (lastAt !== null && Date.now() - lastAt < cfg('audit.snapshot_hours') * HOUR_MS) {
             return send(409, JSON.stringify({ ok: false, kind, started: false, skipped: true, reason: 'not-due', message: 'audit snapshot is not due' }), 'application/json');
           }
-          const c = spawn(process.execPath, [join(repoRoot(), 'bin', 'bank.mjs'), 'audit', 'snapshot', '--due'], {
-            detached: true,
-            stdio: 'ignore',
-            env: runEnv,
-          });
-          c.on('error', () => {});
-          c.unref();
+          detachBg(process.execPath, [join(repoRoot(), 'bin', 'bank.mjs'), 'audit', 'snapshot', '--due'], { env: runEnv });
           return send(202, JSON.stringify({ ok: true, kind, started: true }), 'application/json');
         }
         try {

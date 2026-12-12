@@ -22,6 +22,7 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 - **Bank**: commands read context, guards, logs and configuration; write skill links, stubs, signals and background-job state.
 - **Git**: setup installs checkout and merge hooks; those maintain the local graph and its freshness stamp.
 - **Dispatch**: opencode reads `BANK_DISPATCH`; dispatch itself is owned by `prompts/pstack/orca.md`.
+- **Detached spawns**: every adapter background child (signals, stubs, sweeps, shutdown `sync`) starts through `bin/infra/detach.mjs`, the one `bin/` module an adapter imports; it passes the child an env allowlist and the `BANK_TEST_RUN_ID` tag (`structure[boundary]`, `structure[detach]`).
 
 ## Steps
 
@@ -193,6 +194,7 @@ Setup links global instructions: `~/.claude/CLAUDE.md` and `~/.gemini/GEMINI.md`
 
 The opencode plugin (`adapters/opencode/bank.js`) is symlinked to `~/.config/opencode/plugins/memory-bank.js` by `bank setup`, which also links `adapters/opencode/session-handle` to `~/.config/opencode/bank-session-handle`, adds `./bank-session-handle` to `~/.config/opencode/cli.json` when present (both removed by `bank uninstall`), links repo and curate agents into `~/.config/opencode/agents/`, and links framework commands (including `curate`) into `~/.config/opencode/commands/<name>.md`.
 `git-guard` runs in `ctx.tool.hook("execute.before")` on shell/bash calls, which requires opencode 2.1.0+ (opencode 2.0.26 has no before-tool hook).
+The plugin imports `../../bin/infra/detach.mjs` relatively; Node resolves the symlink to its real path first, so the import works from `~/.config/opencode/plugins/memory-bank.js` (probed 2026-12-12: a temp-dir symlink to `adapters/opencode/bank.js` loads under `node` and under `bun`). The shutdown `node -e` script loads the module by absolute file URL passed in argv.
 On the `compaction` hook, the adapter clears cached session context and context-guard warnings before starting a stub.
 
 ## agy

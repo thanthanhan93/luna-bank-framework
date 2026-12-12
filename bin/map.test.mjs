@@ -193,7 +193,7 @@ const layerOf = path => {
   return isDesignSource(path) ? 'unplaced' : null;
 };
 const STRICT = new Set((process.env.BANK_STRUCTURE_STRICT || '').split(',').filter(Boolean));
-const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'tools-leaf', 'tools-layout', 'tool-header', 'layers', 'timeouts', 'envnames', 'adapter-defaults', 'swallow', 'git-timeout', 'guard-parity', 'agent-caps', 'feature-acyclic']);
+const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'tools-leaf', 'tools-layout', 'tool-header', 'layers', 'timeouts', 'envnames', 'adapter-defaults', 'swallow', 'git-timeout', 'guard-parity', 'agent-caps', 'feature-acyclic', 'detach']);
 const NON_STRICT = {};
 const isStrict = rule => STRICT.has('1') || STRICT.has(rule) || FAIL_MODE.has(rule);
 const report = (t, rule, violations, strict = isStrict(rule)) => {
@@ -703,13 +703,15 @@ test('checkTimeoutLiterals: timeout literals on synthetic input', () => {
   assert.deepEqual(run('let timeoutMs = 60000;\n'), ['bin/x.mjs:1: timeout literal - use cfg (bin/infra/config.mjs)']);
 });
 
+const BOUNDARY_SHARED = 'bin/infra/detach.mjs';
+
 const checkBoundary = files => {
   const bad = [];
   for (const [f, text] of files)
     for (const [i, line] of text.split('\n').entries())
       for (const { spec } of importSpecs(line))
-        if (resolveSpec(f, spec).startsWith('bin/'))
-          bad.push(`${f}:${i + 1}: imports ${spec} - adapters and hooks spawn bin/bank.mjs, they never import bin/`);
+        if (resolveSpec(f, spec).startsWith('bin/') && resolveSpec(f, spec) !== BOUNDARY_SHARED)
+          bad.push(`${f}:${i + 1}: imports ${spec} - adapters and hooks spawn bin/bank.mjs and import only ${BOUNDARY_SHARED}`);
   return bad;
 };
 
@@ -717,21 +719,52 @@ const boundaryFiles = () => new Map(['adapters', 'hooks'].filter(dir => existsSy
   .flatMap(dir => walkFiles(dir, (_rel, name) => /\.(js|mjs|ts)$/.test(name) && !/\.test\.(js|mjs|ts)$/.test(name)))
   .map(rel => [rel, src(rel)]));
 
-test('structure[boundary]: adapters and hooks never import bin/', t => {
+test('structure[boundary]: adapters and hooks import only bin/infra/detach.mjs from bin/', t => {
   report(t, 'boundary', checkBoundary(boundaryFiles()));
 });
 
 test('checkBoundary: bin/ imports on synthetic input', () => {
   const run = (text, path = 'adapters/a/b.js') => checkBoundary(new Map([[path, text]]));
-  const tail = '- adapters and hooks spawn bin/bank.mjs, they never import bin/';
+  const tail = '- adapters and hooks spawn bin/bank.mjs and import only bin/infra/detach.mjs';
   assert.deepEqual(run("import fs from 'node:fs';\nimport { x } from '../../bin/paths.mjs';\n"), [`adapters/a/b.js:2: imports ../../bin/paths.mjs ${tail}`]);
   assert.deepEqual(run("import type { T } from '../../bin/x.mjs';\n", 'adapters/p/c.ts'), [`adapters/p/c.ts:1: imports ../../bin/x.mjs ${tail}`]);
   assert.deepEqual(run("const m = await import('../../bin/y.mjs');\n"), [`adapters/a/b.js:1: imports ../../bin/y.mjs ${tail}`]);
   assert.deepEqual(run("const SCRIPT = new URL('../../bin/bank.mjs', import.meta.url);\nconst P = join(ROOT, 'bin', 'bank.mjs');\n"), []);
   assert.deepEqual(run("import { execFile } from 'node:child_process';\nimport type { Plugin } from '@opencode-ai/plugin';\nimport './sibling.js';\n"), []);
+  assert.deepEqual(run("import { detachBg } from '../../bin/infra/detach.mjs';\n"), []);
   assert.equal(run("import '../../bin/z.mjs';\nconst r = require('../../bin/w.cjs');\n").length, 2);
   const fakeT = { diagnostic() {} };
   assert.throws(() => report(fakeT, 'boundary', run("import { x } from '../../bin/paths.mjs';\n"), true), /structure\[boundary\]: 1 violation\(s\)/);
+});
+
+const DETACH_OWNER = 'bin/infra/detach.mjs';
+
+const checkDetach = files => {
+  const bad = [];
+  for (const [f, text] of files)
+    if (f !== DETACH_OWNER)
+      for (const [i, line] of text.split('\n').entries())
+        if (/\bdetached['"]?\s*:/.test(line)) bad.push(`${f}:${i + 1}: \`detached\` property outside ${DETACH_OWNER} - spawn through spawnDetached or detachBg`);
+  return bad;
+};
+
+const detachFiles = () => new Map(['bin', 'adapters', 'hooks', 'guards'].filter(dir => existsSync(resolve(root, dir)))
+  .flatMap(dir => walkFiles(dir, (_rel, name) => /\.(js|mjs)$/.test(name) && !/\.test\.(js|mjs)$/.test(name)))
+  .map(rel => [rel, src(rel)]));
+
+test('structure[detach]: only bin/infra/detach.mjs sets a detached spawn option', t => {
+  report(t, 'detach', checkDetach(detachFiles()));
+});
+
+test('checkDetach: detached property on synthetic input', () => {
+  const run = (text, path = 'bin/feature/x.mjs') => checkDetach(new Map([[path, text]]));
+  assert.deepEqual(run("const a = 1;\nspawn('x', [], { detached: true, stdio: 'ignore' });\n"), ['bin/feature/x.mjs:2: `detached` property outside bin/infra/detach.mjs - spawn through spawnDetached or detachBg']);
+  assert.deepEqual(run("spawn('x', [], { detached: true });\n", DETACH_OWNER), []);
+  assert.deepEqual(run("// detached HEAD\nconst detachedHead = 1;\n"), []);
+  assert.equal(run("spawn('x', [], { 'detached': true });\n").length, 1);
+  assert.ok(FAIL_MODE.has('detach'), 'detach must be in FAIL_MODE');
+  const fakeT = { diagnostic() {} };
+  assert.throws(() => report(fakeT, 'detach', run("spawn('x', [], { detached: true });\n"), true), /structure\[detach\]: 1 violation\(s\)/);
 });
 
 const TOOL_FIXTURE_EXEMPTIONS = new Set([

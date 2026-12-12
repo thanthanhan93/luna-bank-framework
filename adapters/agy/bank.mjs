@@ -1,8 +1,9 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { detachBg } from '../../bin/infra/detach.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const script = join(root, 'bin/bank.mjs');
@@ -53,9 +54,7 @@ const sendSignal = (cwd, kind, { event, sid, detail, ms } = {}) => {
     let hasProcessCwd = false;
     try { hasProcessCwd = existsSync(process.cwd()); } catch {}
     const spawnCwd = cwd && existsSync(cwd) ? cwd : (hasProcessCwd ? undefined : root);
-    const c = spawn(process.execPath, args, { ...(spawnCwd ? { cwd: spawnCwd } : {}), detached: true, stdio: 'ignore' });
-    c.on('error', () => {});
-    c.unref();
+    detachBg(process.execPath, args, spawnCwd ? { cwd: spawnCwd } : {});
   } catch {}
 };
 

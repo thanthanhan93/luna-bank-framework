@@ -1,5 +1,4 @@
 // Guard check decision: match prefilter, then isolated check.mjs, plus the fixtures runner. Used by: guard dispatcher.
-import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +7,7 @@ import { hasMatch, matchError, matchGuard } from '../../entity/guard-match.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { redact } from '../../infra/secrets.mjs';
 import { one, readJson } from '../../infra/util.mjs';
+import { spawnDetached } from '../../infra/detach.mjs';
 
 export const checkTimeoutMs = () => cfg('timeouts.guard_check_ms');
 
@@ -53,8 +53,7 @@ function runChild(path, dir, event, timeoutMs, extraEnv = {}) {
     /** @param {ChildResult} r */
     const settle = r => { if (done) return; done = true; clearTimeout(timer); resolve(r); };
     try {
-      const env = { ...process.env, ...extraEnv };
-      child = spawn(process.execPath, ['--input-type=module', '-e', RUNNER, path], { cwd: dir, detached: true, env, stdio: ['pipe', 'ignore', 'ignore', 'pipe'] });
+      child = spawnDetached(process.execPath, ['--input-type=module', '-e', RUNNER, path], { cwd: dir, extraEnv, stdio: ['pipe', 'ignore', 'ignore', 'pipe'] });
     } catch { return settle({ spawnError: true }); }
     /** @type {Buffer[]} */
     const chunks = [];
