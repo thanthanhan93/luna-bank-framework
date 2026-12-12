@@ -11,12 +11,14 @@ Curate role models are owned by `config/defaults.json` `curate.*_model` (each ke
 Model per pstack role and CLI.
 A cell holds one model, or a comma list for a panel (one entry per spawned subagent).
 A cell names the model only: the orchestrator picks the effort per unit at dispatch, starting from the `default effort` row, a starting reference only (every dispatch passes `--effort`; per-CLI carry and level ladder: Effort levels below).
+Row `implementer` is the default model for an implementer unit; the lead may run the `feature, refactoring` row's model at `high` effort instead for a mechanical unit (migration or rename, assertion update, prompt wording, comment-gate fix).
 On agy the cell holds the base name; compose the exact full id `<base>-<level>` at dispatch (`agy models` lists the suffixed ids).
 On opencode the cell holds a `provider/model` id; two interchangeable budget prefixes, `jet-executor` and `jet-planner` (`jet-planner` lists more models), full ids from `opencode models`.
 Cell `-` omits the line from that CLI's sheet.
 
 | pstack role | claude | opencode | agy |
 | --- | --- | --- | --- |
+| implementer | opus | jet-executor/glm-5p3 | gemini-4-neon |
 | feature, refactoring | sonnet | jet-executor/glm-5p3-flash | gemini-4-hydrogen |
 | bug-fix | sonnet | jet-executor/glm-5p3 | gemini-4-neon |
 | perf-issue | opus | jet-executor/glm-5p3 | gemini-4-neon |
