@@ -46,7 +46,7 @@ test('context-size collect(): respects ctx.bank, computes numeric total, and emi
   assert.equal(g.lines, 3);
   assert.equal(g.skills, 0);
   assert.equal(typeof g.total, 'number');
-  assert.equal(g.total, g.rules + g.works + g.index + g.skills);
+  assert.equal(g.total, g.rules + g.index + g.skills);
   assert.ok(g.session > g.index);
 
   const p = byScopeA.get('proj-alpha');
@@ -54,12 +54,12 @@ test('context-size collect(): respects ctx.bank, computes numeric total, and emi
   assert.equal(p.kind, 'context-size');
   assert.equal(p.warn, 45000);
   assert.ok(p.rules > g.rules);
-  assert.equal(p.works, 0);
+  assert.equal('works' in p, false);
   assert.ok(p.index > g.index);
   assert.equal(p.lines, 5);
   assert.ok(p.skills > 0);
   assert.equal(typeof p.total, 'number');
-  assert.equal(p.total, p.rules + p.works + p.index + p.skills);
+  assert.equal(p.total, p.rules + p.index + p.skills);
   assert.ok(p.session > g.session);
 
   for (const row of rowsA) {
