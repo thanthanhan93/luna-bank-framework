@@ -11,7 +11,8 @@ export const UNIT_MINI_ROLES = [...new Set([...ROLES, 'researcher'])];
 export const OTHER_ROLE = 'other';
 
 /**
- * @typedef {{ week: string, p50: number, p95: number, n: number, low: boolean, running: boolean, clipped: boolean, folded: number }} UnitWeekPoint
+ * @typedef {{ role: string, cli: string, week: string, p50: number, p95: number, n: number }} FoldedRow
+ * @typedef {{ week: string, p50: number, p95: number, n: number, low: boolean, running: boolean, clipped: boolean, folded: number, foldedRows: FoldedRow[] }} UnitWeekPoint
  * @typedef {{ cli: string, points: Array<UnitWeekPoint | null> }} UnitCliBars
  * @typedef {{ role: string, weeks: string[], max: number, clis: UnitCliBars[] }} UnitMini
  */
@@ -27,7 +28,7 @@ const miniRole = (raw) => (UNIT_MINI_ROLES.includes(raw) ? raw : OTHER_ROLE);
  */
 export function shapeUnitWeeks(results, measureId, { nowWeek = isoWeek() } = {}) {
   const prefix = `${measureId}.`;
-  /** @type {Map<string, { cli: string, role: string, week: string, p50?: number, p95?: number, n: number }>} */
+  /** @type {Map<string, { cli: string, role: string, orig: string, week: string, p50?: number, p95?: number, n: number }>} */
   const raw = new Map();
   for (const r of results || []) {
     if (!r || r.error || typeof r.id !== 'string' || r.value == null || !Number.isFinite(Number(r.value))) continue;
@@ -36,27 +37,30 @@ export function shapeUnitWeeks(results, measureId, { nowWeek = isoWeek() } = {})
     const parts = parsed.baseId.slice(prefix.length).split('.');
     if (parts.length !== 3 || (parts[2] !== 'p50' && parts[2] !== 'p95')) continue;
     const key = `${parts[0]}\u0000${parts[1]}\u0000${parsed.period}`;
-    const cur = raw.get(key) || { cli: classifyCli(parts[0]), role: miniRole(parts[1]), week: parsed.period, n: 0 };
+    const cur = raw.get(key) || { cli: classifyCli(parts[0]), role: miniRole(parts[1]), orig: parts[1], week: parsed.period, n: 0 };
     cur[/** @type {'p50' | 'p95'} */ (parts[2])] = Number(r.value);
     cur.n = typeof r.n === 'number' && Number.isFinite(r.n) ? r.n : cur.n;
     raw.set(key, cur);
   }
-  /** @type {Map<string, { cli: string, role: string, week: string, p50: number, p95: number, n: number, folded: number }>} */
-  const pairs = new Map();
+  /** @type {Map<string, Array<{ cli: string, role: string, orig: string, week: string, p50: number, p95: number, n: number }>>} */
+  const groups = new Map();
   for (const e of raw.values()) {
     if (e.p50 == null || e.p95 == null) continue;
     const key = `${e.role}\u0000${e.cli}\u0000${e.week}`;
-    const prev = pairs.get(key);
-    const folded = (prev ? prev.folded : 0) + 1;
-    if (!prev || e.n > prev.n) pairs.set(key, { cli: e.cli, role: e.role, week: e.week, p50: e.p50, p95: e.p95, n: e.n, folded });
-    else prev.folded = folded;
+    const row = { cli: e.cli, role: e.role, orig: e.orig, week: e.week, p50: e.p50, p95: e.p95, n: e.n };
+    groups.set(key, [...(groups.get(key) || []), row]);
   }
-  return [...UNIT_MINI_ROLES, OTHER_ROLE].map((role) => shapeMini(role, [...pairs.values()].filter((p) => p.role === role), nowWeek));
+  const pairs = [...groups.values()].map((rows) => {
+    const drawn = rows.reduce((a, b) => (b.n > a.n ? b : a));
+    const foldedRows = rows.filter((r) => r !== drawn).map((r) => ({ role: r.orig, cli: r.cli, week: r.week, p50: r.p50, p95: r.p95, n: r.n }));
+    return { cli: drawn.cli, role: drawn.role, week: drawn.week, p50: drawn.p50, p95: drawn.p95, n: drawn.n, folded: new Set(rows.map((r) => r.orig)).size, foldedRows };
+  });
+  return [...UNIT_MINI_ROLES, OTHER_ROLE].map((role) => shapeMini(role, pairs.filter((p) => p.role === role), nowWeek));
 }
 
 /**
  * @param {string} role
- * @param {Array<{ cli: string, week: string, p50: number, p95: number, n: number, folded: number }>} rows
+ * @param {Array<{ cli: string, week: string, p50: number, p95: number, n: number, folded: number, foldedRows: FoldedRow[] }>} rows
  * @param {string} nowWeek
  * @returns {UnitMini}
  */
@@ -72,7 +76,7 @@ function shapeMini(role, rows, nowWeek) {
       const p = rows.find((x) => x.cli === cli && x.week === week);
       if (!p) return null;
       const low = p.n < LOW_N;
-      return { week, p50: p.p50, p95: p.p95, n: p.n, low, running: week === nowWeek, clipped: p.p95 > Math.min(CLIP_FACTOR * topP50, axis), folded: p.folded };
+      return { week, p50: p.p50, p95: p.p95, n: p.n, low, running: week === nowWeek, clipped: p.p95 > Math.min(CLIP_FACTOR * topP50, axis), folded: p.folded, foldedRows: p.foldedRows };
     }),
   }));
   return { role, weeks, max, clis };

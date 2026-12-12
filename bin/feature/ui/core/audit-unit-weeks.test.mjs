@@ -70,6 +70,37 @@ test('roles folded into other keep the largest-n row and disclose the fold count
   assert.match(drawUnitWeeks(600, m), /shows the largest of 2 roles folded into other/);
 });
 
+test('every folded row is carried with its original role and the drawn row is the larger n', () => {
+  const rows = [...wk('agy', '?', '2026-W50', 3, 6, 1), ...wk('agy', 'thinker', '2026-W50', 5, 9, 3)];
+  const p = /** @type {any} */ (pts(mini(rows, 'other'), 'agy')[0]);
+  assert.equal(p.n, 3);
+  assert.equal(p.folded, 2);
+  assert.deepEqual(p.foldedRows, [{ role: '?', cli: 'agy', week: '2026-W50', p50: 3, p95: 6, n: 1 }]);
+});
+
+test('a tie in n still lists the row that is not drawn', () => {
+  const rows = [...wk('opencode', '?', '2026-W48', 3, 6, 1), ...wk('opencode', 'thinker', '2026-W48', 5, 9, 1)];
+  const p = /** @type {any} */ (pts(mini(rows, 'other'), 'opencode')[0]);
+  assert.equal(p.foldedRows.length, 1);
+  assert.notEqual(p.foldedRows[0].p50, p.p50);
+});
+
+test('CLI aliases of one role are not a role fold', () => {
+  const rows = [...wk('claude', 'lead', '2026-W48', 3, 6, 4), ...wk('claude-code', 'lead', '2026-W48', 4, 8, 7)];
+  const m = mini(rows, 'lead');
+  const p = /** @type {any} */ (pts(m, 'claude')[0]);
+  assert.equal(p.folded, 1);
+  assert.doesNotMatch(drawUnitWeeks(600, m), /folded/);
+});
+
+test('the unit-minutes data table lists folded rows under their original role', () => {
+  const rows = withKinds([...wk('agy', '?', '2026-W50', 3, 6, 1), ...wk('agy', 'thinker', '2026-W50', 5, 9, 3)]);
+  const def = /** @type {any} */ (AUDIT_PANELS.find((p) => p.id === 'a-unit'));
+  const html = renderCatalogPanel(rows, def, createShellState(), []);
+  assert.match(html, /<td[^>]*>\?<\/td>/);
+  assert.match(html, /<td[^>]*>other<\/td>/);
+});
+
 test('the mini role list has no duplicates', () => {
   assert.equal(new Set(UNIT_MINI_ROLES).size, UNIT_MINI_ROLES.length);
 });
