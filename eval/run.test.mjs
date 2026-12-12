@@ -115,6 +115,13 @@ test('--changed selects suites whose owns intersects diff without running harnes
   assert.deepEqual(lines, ['curate']);
 });
 
+test('--changed selects roles for edits to the kanban, backlog and glossary protocols', async () => {
+  const suites = await discoverSuites();
+  for (const f of ['prompts/protocol/kanban.md', 'prompts/protocol/backlog.md', 'prompts/protocol/glossary.md']) {
+    assert.ok(findChangedSuites(suites, [f]).some((s) => s.name === 'roles'), `${f} must select roles`);
+  }
+});
+
 test('runEval spawns harness with mapped argv and propagates exit status', async () => {
   const calls = [];
   const res = await runEval({

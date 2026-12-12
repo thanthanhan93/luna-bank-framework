@@ -18,6 +18,9 @@ export const owns = [
   'prompts/pstack/bank.md',
   'prompts/pstack/models.md',
   'prompts/protocol/dispatch.md',
+  'prompts/protocol/kanban.md',
+  'prompts/protocol/backlog.md',
+  'prompts/protocol/glossary.md',
 ];
 export const cases = (await loadScenarioCases(dir)).map((c) => ({
   id: c.id,
