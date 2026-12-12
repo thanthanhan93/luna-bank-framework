@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../../bin/testkit.mjs';
 import { compareRows } from './compare.mjs';
-import { curateDuration, sessionsPerRole, sessionsPerRoleWeekly, stockFlow, sumDaysToWeeks } from './history-measures.mjs';
+import { curateDuration, sessionsPerRole, sessionsPerRoleWeekly, stockFlow, stockFlowRollup, sumDaysToWeeks } from './history-measures.mjs';
 import { cleanupBatches, costPerMergedPr, reviewRounds, silentExits, unitMinutes } from './ledger-measures.mjs';
 import { isoWeekOf, median, monthOfIsoWeek, nearestRank, utcDay } from './raw.mjs';
 import { agyCostByModel } from './live-checks.mjs';
@@ -126,6 +126,33 @@ test('stockFlow files each scope delta under the day of the later snapshot', () 
   const value = (/** @type {string} */ id, /** @type {number} */ days) => rows.find(r => r.id === id && r.period === utcDay(BASE + days * 864e5))?.value;
   assert.equal(value('rule-skill-stock-flow.total.added', 1), 30);
   assert.equal(value('rule-skill-stock-flow.total.removed', 2), 20);
+});
+
+const MONDAY = BASE - ((new Date(BASE).getUTCDay() + 6) % 7) * 864e5;
+/** @param {string} scope @param {number} days @param {number} tokens */
+const stockAt = (scope, days, tokens) => ({ scope, days, tokens });
+const CHURN_WEEK = [stockAt('p', -1, 100), stockAt('p', 0, 100), stockAt('p', 1, 130), stockAt('p', 2, 110), stockAt('q', 1, 50), stockAt('q', 2, 60)];
+/** @param {{ scope: string, days: number, tokens: number }[]} snaps */
+function stockBank(snaps) {
+  const bank = fixtureBank([]);
+  for (const s of snaps) appendRows(bank, [{ kind: 'rule-skill-stock', scope: s.scope, ruleCount: 1, ruleTokens: s.tokens, skillCount: 1, skillDescTokens: 0, skillBodyTokens: 0 }], new Date(MONDAY + s.days * 864e5 + 10 * HOUR));
+  return bank;
+}
+
+test('check 53 rolls the stock-flow day rows up to week and month: each cell nets to the stock change, churn inside the week is named', async () => {
+  const bank = stockBank(CHURN_WEEK);
+  const found = await checks(async () => { throw new Error('no ui'); }).find(c => c.no === '53')?.run({ bank, root: ROOT, now: BASE });
+  assert.equal(found?.verdict, 'verified', JSON.stringify(found));
+  assert.match(found?.details[0] ?? '', /week and month cells: summed day rows net to the period's stock change$/);
+  assert.ok(found?.details.includes(`${isoWeekOf(MONDAY)} total: day rows add 40 and remove 20; the stock moved 20, so 20 tokens were added and removed inside the period`), JSON.stringify(found?.details));
+});
+
+test('stockFlowRollup reports wrong when the day rows of a week do not net to the stock change of that week', () => {
+  const bank = stockBank(CHURN_WEEK);
+  const dropped = stockFlow({ bank }).filter(r => !(r.id === 'rule-skill-stock-flow.p.removed' && r.period === utcDay(MONDAY + 2 * 864e5)));
+  const result = stockFlowRollup({ bank }, dropped);
+  assert.equal(result.wrong, true);
+  assert.ok(result.details.includes(`${isoWeekOf(MONDAY)} p: day rows add 30 and remove 0 (net 30), the stock moved 10 over the week`), JSON.stringify(result.details));
 });
 
 test('sessionsPerRole counts a session with one role exactly and a session with two roles as a range', () => {

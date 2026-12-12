@@ -1,4 +1,4 @@
-// Count cleanup ledger actions and tokens saved per month by type.
+// Count cleanup ledger actions and tokens saved per UTC day by type (a month sums its days).
 import { CLEAN_TYPES, parseCleanTokens } from '../measure-kit.mjs';
 
 const CLEAN_TYPE_SET = new Set(CLEAN_TYPES);
