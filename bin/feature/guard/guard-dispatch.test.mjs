@@ -7,6 +7,7 @@ import { readGuards } from '../../entity/guard.mjs';
 import { readSignals } from '../../entity/guard-signal.mjs';
 import { tally } from '../../entity/guard-view.mjs';
 import { dispatch } from './guard-dispatch.mjs';
+import { decide } from './guard-check.mjs';
 
 /** @template T @param {Record<string, string | undefined>} vars @param {() => Promise<T>} fn @returns {Promise<T>} */
 const withEnv = async (vars, fn) => {
@@ -25,8 +26,14 @@ const ev = (o = {}) => ({ session_id: 'sess-aaaa1111', cwd: tmp(), hook_event_na
 const go = async (bank, o = {}, deps) => { const r = await dispatch({ moment: 'before-tool', cli: 'claude', event: ev(o.event), bank, now: NOW, ...o.args }, deps); const { sent = () => {}, ...rest } = r; sent(); return rest; };
 /** @param {string} bank */
 const kinds = bank => readSignals(bank).map(r => `${r.guard}:${r.kind}${r.detail ? ':' + r.detail : ''}`).filter(k => k !== '-:dispatcher:no-project' && k !== '-:dispatcher:heartbeat');
-/** @param {Record<string, unknown>} mods */
-const fake = mods => /** @param {string} name */ name => name in mods ? Promise.resolve({ default: mods[name] }) : Promise.reject(Object.assign(new Error('nope'), { code: 'ERR_MODULE_NOT_FOUND' }));
+/** Real decide that records the id of every guard it is asked to decide. */
+const counted = () => {
+  /** @type {(string | undefined)[]} */
+  const ids = [];
+  /** @type {typeof decide} */
+  const wrap = (g, e, o) => { ids.push(g.id); return decide(g, e, o); };
+  return { ids, decide: wrap };
+};
 const BLOCK = { event: 'before-tool', effect: 'block', 'match-tool': 'Bash', 'match-command': 'rm -rf' };
 const PROMPT = { event: 'prompt-submit' };
 const STOP = { hook_event_name: 'Stop' };
@@ -114,19 +121,32 @@ T('dispatch: a check.mjs that never settles ends as an error record before the d
 T('dispatch: an effect outside the vocabulary is an error and does nothing', async () => {
   const bank = mkbank();
   addGuard(bank, 'g', { event: 'before-tool', effect: 'telepathy', 'match-tool': 'Bash' });
-  let called = 0;
-  await go(bank, {}, { load: () => { called++; return fake({})('x'); } });
+  addGuard(bank, 'no-rm', BLOCK);
+  const c = counted();
+  const r = await go(bank, {}, { decide: c.decide });
   assert.ok(kinds(bank).includes('g:error:unknown-effect'));
-  assert.equal(called, 0);
+  assert.deepEqual(c.ids, ['no-rm']);
+  assert.ok(denied(r.reply));
 });
 
 T('dispatch: an effect name that is a path is refused', async () => {
   const bank = mkbank();
   addGuard(bank, 'g', { event: 'before-tool', effect: '../x', 'match-tool': 'Bash' });
-  let called = 0;
-  await go(bank, {}, { load: () => { called++; return fake({})('x'); } });
+  const c = counted();
+  await go(bank, {}, { decide: c.decide });
   assert.ok(kinds(bank).includes('g:error:unknown-effect'));
-  assert.equal(called, 0);
+  assert.deepEqual(c.ids, []);
+});
+
+T('dispatch: a guard declaring more than one effect is an unknown-effect error, never decided, and other guards still decide', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'multi', { event: 'before-tool', effect: '[block, inject]', 'match-tool': 'Bash' }, 'two', TRUE);
+  addGuard(bank, 'no-rm', BLOCK);
+  const c = counted();
+  const r = await go(bank, {}, { decide: c.decide });
+  assert.ok(kinds(bank).includes('multi:error:unknown-effect'));
+  assert.deepEqual(c.ids, ['no-rm']);
+  assert.ok(denied(r.reply));
 });
 
 T('dispatch: several inject guards join into one reply with every id', async () => {
@@ -254,7 +274,7 @@ T('dispatch: every record and message carries the guard id', async () => {
   for (const id of ['no-rm', 'no-rm-two']) assert.ok(reason.includes(id), id);
 });
 
-T('dispatch: hand-edited bad regex in match-command records error and fails open', async () => {
+T('dispatch: hand-edited bad regex in match-command records error and fails open while other guards still decide', async () => {
   const bank = mkbank();
   addGuard(bank, 'bad-re', { ...BLOCK, 'match-command': 'rm ((' });
   const r = await go(bank);
@@ -262,6 +282,14 @@ T('dispatch: hand-edited bad regex in match-command records error and fails open
   assert.ok(r.reply?.systemMessage);
   assert.match(r.reply.systemMessage, /bad-re: bad-regex:match-command/);
   assert.ok(kinds(bank).includes('bad-re:error:bad-regex:match-command'));
+  const both = mkbank();
+  addGuard(both, 'bad-re', { ...BLOCK, 'match-command': 'rm ((' });
+  addGuard(both, 'no-rm', BLOCK);
+  const c = counted();
+  const r2 = await go(both, {}, { decide: c.decide });
+  assert.ok(denied(r2.reply));
+  assert.deepEqual(c.ids, ['no-rm']);
+  assert.ok(kinds(both).includes('bad-re:error:bad-regex:match-command'));
 });
 
 T('dispatch: a single-effect guard fires the declared effect without a choice from check.mjs', async () => {
@@ -315,12 +343,21 @@ T('dispatch: a stale turn-end call is skipped even when a guard declares turn-en
   assert.deepEqual(await go(bank, { event: STOP, args: { moment: 'turn-end' } }), { reply: null, wrote: false });
   noWork(bank);
 });
-T('dispatch: a pair outside CELLS is skipped, recorded as not-a-cell, and gives no systemMessage', async () => {
+T('dispatch: a pair outside CELLS is skipped, recorded as not-a-cell, and gives no systemMessage while other guards still decide', async () => {
   const bank = mkbank();
   addGuard(bank, 'g', { event: 'before-tool', effect: 'inject', 'match-tool': 'Bash' }, 'later', TRUE);
   const r = await go(bank);
   assert.equal(r.reply, null);
   assert.ok(kinds(bank).includes('g:error:not-a-cell'));
+  const both = mkbank();
+  addGuard(both, 'g', { event: 'before-tool', effect: 'inject', 'match-tool': 'Bash' }, 'later', TRUE);
+  addGuard(both, 'no-rm', BLOCK);
+  const c = counted();
+  const r2 = await go(both, {}, { decide: c.decide });
+  assert.ok(denied(r2.reply));
+  assert.equal(r2.reply?.systemMessage, undefined);
+  assert.deepEqual(c.ids, ['no-rm']);
+  assert.ok(kinds(both).includes('g:error:not-a-cell'));
 });
 T('dispatch: after-tool block is also outside CELLS', async () => {
   const bank = mkbank();

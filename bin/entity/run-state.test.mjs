@@ -9,6 +9,7 @@ import { cfgDefault, DAY_MS } from '../infra/config.mjs';
 const FAILED_COOLDOWN_MS = cfgDefault('curate.failed_cooldown_ms'), PRUNE_AFTER_MS = cfgDefault('curate.prune_days') * DAY_MS;
 import { runFiles } from './run.mjs';
 import { putIn } from '../testkit.mjs';
+import { isLockHeld, lockPath } from '../infra/lock.mjs';
 
 const H = 36e5, D = 864e5;
 /**
@@ -73,6 +74,18 @@ test('runState: exact lock_stale_ms boundary stays running; writeStatus failed w
   const d = mkrun(c, 'r2');
   writeStatus(d, { state: 'failed' });
   assert.equal(readStatus(d).class, 'content');
+});
+
+test('runState and isLockHeld share curate.lock_stale_ms: a running run and a pid-less lock of one age turn stale together', () => {
+  const c = tmp(), now = Math.floor(Date.now() / 1000) * 1000, staleMs = cfgDefault('curate.lock_stale_ms');
+  const lockDir = join(c, 'lock');
+  mkdirSync(lockPath(lockDir), { recursive: true });
+  for (const [age, run, held] of [[staleMs, 'running', true], [staleMs + 1000, 'failed', false]]) {
+    const at = now - Number(age);
+    utimesSync(lockPath(lockDir), at / 1000, at / 1000);
+    assert.equal(runState(mkrun(c, `r${age}`, { status: { state: 'running', at } }), now), run, `run at age ${age}`);
+    assert.equal(isLockHeld(lockDir, now), held, `lock at age ${age}`);
+  }
 });
 
 test('openRuns: only running/ready runs with units.json; a 40-day-old ready run is listed', () => {

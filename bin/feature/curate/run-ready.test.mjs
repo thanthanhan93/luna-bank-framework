@@ -6,7 +6,7 @@ import { runT, flow, verify, put, KN, rep, putIn } from '../../testkit.mjs';
 import { runFiles } from '../../entity/run.mjs';
 
 for (const state of ['failed', 'running']) {
-  test(`apply and commit AP1: a ${state} run is refused, nothing promoted`, () => {
+  test(`apply and commit AP1: a ${state} run is refused, no apply.json and no committed.txt`, () => {
     const { b, id, d } = flow();
     put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
     assert.equal(verify(b, id).status, 0);
@@ -28,6 +28,7 @@ test('apply AP1: a ready run is applied', () => {
   putIn(runFiles(d).status, JSON.stringify({ state: 'ready', project: 'p', at: Date.now() }));
   const a = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none');
   assert.equal(a.status, 0, a.stderr);
+  assert.ok(existsSync(runFiles(d).apply), 'apply.json written');
 });
 
 for (const sub of ['apply', 'commit']) {

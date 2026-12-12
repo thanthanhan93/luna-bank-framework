@@ -431,6 +431,30 @@ test('serve: POST /api/commit on clean bank returns committed: false', async () 
   assert.equal(body.code, 0);
 });
 
+test('serve: POST /api/commit returns 500 outside a git repo and 409 during a merge, with the sync message and nothing committed', async () => {
+  const { bank: plain, base: plainBase } = useBank();
+  put(plain, 'knowledge/x/note.md', '# Note\n');
+  const notRepo = await fetch(`${plainBase}/api/commit`, { method: 'POST', headers: { 'x-bank': '1' } });
+  assert.equal(notRepo.status, 500);
+  const notRepoBody = await notRepo.json();
+  assert.equal(notRepoBody.committed, false);
+  assert.deepEqual(notRepoBody.messages, ['bank sync: not a git repository']);
+  assert.equal(existsSync(join(plain, '.git')), false);
+
+  const { bank, base } = useGitBank();
+  const head = g(bank, 'rev-parse', 'HEAD').trim();
+  writeFileSync(join(bank, '.git/MERGE_HEAD'), head + '\n');
+  try {
+    put(bank, 'knowledge/x/note.md', '# Note\n');
+    const merging = await fetch(`${base}/api/commit`, { method: 'POST', headers: { 'x-bank': '1' } });
+    assert.equal(merging.status, 409);
+    const mergingBody = await merging.json();
+    assert.equal(mergingBody.committed, false);
+    assert.deepEqual(mergingBody.messages, ['bank sync: merge in progress, skipped (finish or abort it)']);
+    assert.equal(g(bank, 'rev-parse', 'HEAD').trim(), head);
+  } finally { rmSync(join(bank, '.git/MERGE_HEAD'), { force: true }); }
+});
+
 test('serve: POST /api/commit holds back file with secret', async () => {
   const { bank, base } = useGitBank();
 
@@ -759,6 +783,22 @@ test('serve: GET /api/guards lists guards with counts, fm and body; read-only', 
   putGuard(lone, 'global', 'solo');
   const [solo] = await get();
   assert.equal(solo.runs, 0); assert.equal(solo.fires, 0); assert.equal(solo.errors, 0); assert.equal(solo.last, '-');
+});
+
+test('serve: GET /api/guards with unreadable signals returns 200 and zero counts', async () => {
+  const { bank, base } = useBank();
+  putGuard(bank, 'global', 'g-sig');
+  await putSignals(bank, 'global', [{ guard: 'g-sig', version: 'ffffffff', kind: 'run' }, { guard: 'g-sig', version: 'ffffffff', kind: 'fire' }]);
+  const sigDir = join(bank, '.cache/guards/global');
+  assert.equal(readdirSync(sigDir).some(f => f.endsWith('.jsonl')), true);
+  chmodSync(sigDir, 0o000);
+  try {
+    const res = await fetch(base + '/api/guards');
+    assert.equal(res.status, 200);
+    const [row] = await res.json();
+    assert.equal(row.id, 'g-sig');
+    assert.equal(row.runs, 0); assert.equal(row.fires, 0); assert.equal(row.errors, 0); assert.equal(row.last, '-');
+  } finally { chmodSync(sigDir, 0o755); }
 });
 
 const serveHtml = () => INDEX_HTML;
@@ -2831,6 +2871,46 @@ exit 1
   }
 });
 
+test('serve: /api/state serves cached workers within serve.worker_cache_ttl_ms and refreshes them once it has elapsed', async () => {
+  const bank = tmp('srv-ttlbank-'), fakeBin = tmp('srv-ttlorca-');
+  const stateFile = join(fakeBin, 'state'), callsFile = join(fakeBin, 'calls');
+  writeFileSync(stateFile, 'running');
+  writeFileSync(join(fakeBin, 'orca'), `#!/bin/sh
+if [ "$2" = "worker-list" ]; then
+  echo call >> "${callsFile}"
+  printf '{"result":{"workers":[{"dispatchId":"d-lead","state":"%s","liveness":"live","workspace":"local::/repo/.worktrees/LBF-60"}]}}' "$(cat "${stateFile}")"
+  exit 0
+fi
+if [ "$2" = "worker-show" ]; then echo '{"result":{"dispatch":{"depth":1,"creatorDispatchId":null}}}'; exit 0; fi
+exit 1
+`);
+  chmodSync(join(fakeBin, 'orca'), 0o755);
+  put(bank, 'work/p/backlog/ttl-item.md', '---\nkey: LBF-60\nkind: feat\nstatus: running\n---\n# TTL Item\nIntent: ship\n');
+  put(bank, 'work/p/backlog/ttl-item.claim', 'LBF-60\ncheckout: /repo\nlinked: 2026-12-01T00:00:00.000Z\n');
+  put(bank, 'work/p/ledger/2026-12.jsonl', JSON.stringify({ t: '2026-12-01T10:00:00.000Z', action: 'dispatch', role: 'lead', meta: { dispatch_id: 'd-lead' } }) + '\n');
+  /** @param {UnpackedState} s */
+  const leadState = s => /** @type {{ leads: Array<{ state: string }> } | undefined} */ (s.files.find(f => f.p === 'work/p/backlog/ttl-item.md')?.workers)?.leads[0]?.state;
+  const calls = () => readFileSync(callsFile, 'utf8').split('\n').filter(Boolean).length;
+  const env = { BANK_TRASH: join(tmp(), 'trash'), PATH: `${fakeBin}:${process.env.PATH}` };
+
+  const cached = await startSrv(bank, { ...env, BANK_SERVE_WORKER_CACHE_TTL_MS: '600000' });
+  try {
+    await stateWhen(cached.base, s => leadState(s) === 'running');
+    const filled = calls();
+    writeFileSync(stateFile, 'failed');
+    for (let i = 0; i < 5; i++) assert.equal(leadState(unpackState(await (await fetch(cached.base + '/api/state')).json())), 'running');
+    assert.equal(calls(), filled, 'no orca call while the cache is fresh');
+  } finally { cached.srv.kill(); }
+
+  writeFileSync(stateFile, 'running');
+  const expiring = await startSrv(bank, { ...env, BANK_SERVE_WORKER_CACHE_TTL_MS: '0' });
+  try {
+    await stateWhen(expiring.base, s => leadState(s) === 'running');
+    writeFileSync(stateFile, 'failed');
+    await stateWhen(expiring.base, s => leadState(s) === 'failed');
+  } finally { expiring.srv.kill(); }
+});
+
 test('serve: /api/state attaches workers to review items even when project has no running item', async () => {
   const bank = tmp('srv-revonly-');
   const fakeBin = tmp('srv-revorca-');
@@ -3394,6 +3474,43 @@ test('serve: GET /api/questions formats rec as "<LETTER>. <label>" and exposes r
   assert.equal(body.rows[0].rec, 'A. Ship today');
   assert.equal(body.rows[0].recLetter, 'A');
   assert.deepEqual(body.rows[0].opts, [{ key: 'A', text: 'Ship today' }, { key: 'B', text: 'Wait' }]);
+});
+
+test('serve: POST /api/questions/answer settles or skips an open question, /api/questions/done lists both, POST /api/questions/unskip reopens skipped ones; bad input and headerless calls are refused', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/alpha/backlog/item-one.md', `---\ncreated: ${today()}\nstatus: running\nkey: ALP-1\n---\n# Item One\n`);
+  for (const text of ['Ship now?', 'Rename?'])
+    assert.equal(ask('alpha', { item: 'ALP-1', text, options: [{ key: 'A', text: 'Yes' }, { key: 'B', text: 'No' }], rec: 'A' }, { bank }).ok, true);
+  const H = { method: 'POST', headers: { 'x-bank': '1' } };
+  /** @param {string} path */
+  const openNs = async path => (await (await fetch(`${base}${path}`)).json()).rows.map(/** @param {{ n: number }} r */ r => r.n).sort();
+  const [n1, n2] = await openNs('/api/questions');
+
+  assert.equal((await fetch(`${base}/api/questions/answer?proj=alpha&n=${n1}&answer=A`, { method: 'POST' })).status, 403);
+  assert.equal((await fetch(`${base}/api/questions/answer?proj=nope&n=${n1}&answer=A`, H)).status, 404);
+  assert.equal((await fetch(`${base}/api/questions/answer?proj=alpha&n=0&answer=A`, H)).status, 400);
+  assert.equal((await fetch(`${base}/api/questions/answer?proj=alpha&n=${n1}&answer=%20`, H)).status, 400);
+
+  const settled = await fetch(`${base}/api/questions/answer?proj=alpha&n=${n1}&answer=A`, H);
+  assert.equal(settled.status, 200);
+  const sBody = await settled.json();
+  assert.equal(sBody.status, 'settled');
+  assert.equal(sBody.sent, false);
+  assert.equal(sBody.sendReason, 'no dispatcher role file');
+  assert.equal((await fetch(`${base}/api/questions/answer?proj=alpha&n=${n1}&answer=A`, H)).status, 409, 'already answered');
+
+  const skipped = await fetch(`${base}/api/questions/answer?proj=alpha&n=${n2}&answer=X`, H);
+  assert.equal(skipped.status, 200);
+  assert.equal((await skipped.json()).status, 'skipped');
+  assert.deepEqual(await openNs('/api/questions'), []);
+  assert.deepEqual(await openNs('/api/questions/done'), [n1, n2]);
+
+  assert.equal((await fetch(`${base}/api/questions/unskip?proj=nope&item=ALP-1`, H)).status, 404);
+  assert.equal((await fetch(`${base}/api/questions/unskip?proj=alpha&item=NOPE-9`, H)).status, 409);
+  const reopened = await fetch(`${base}/api/questions/unskip?proj=alpha&item=ALP-1`, H);
+  assert.equal(reopened.status, 200);
+  assert.deepEqual((await reopened.json()).reopened.map(/** @param {{ n: number }} q */ q => q.n), [n2]);
+  assert.deepEqual(await openNs('/api/questions'), [n2]);
 });
 
 test('ui: kanban questions tab renders by project and item, respects #pj filter, badges, ordering, empty and error states', async () => {
@@ -4207,6 +4324,45 @@ test('serve: GET /api/live-curate returns live curate JSON for today and 7d wind
   assert.equal(r7d.status, 200);
   const d7d = await r7d.json();
   assert.equal(d7d.win, '7d');
+});
+
+test('serve: GET /api/live-tasks, live-workers, live-overview, live-rules and live-bank return JSON for the requested window; tasks clamp to today|7d, an unknown win is today', async () => {
+  const { base } = useBank();
+  /** @param {string} path */
+  const get = async path => {
+    const r = await fetch(`${base}${path}`);
+    assert.equal(r.status, 200, path);
+    assert.match(r.headers.get('content-type') ?? '', /application\/json/, path);
+    return r.json();
+  };
+  const tasks = await get('/api/live-tasks?win=7d');
+  assert.equal(tasks.win, '7d');
+  assert.ok(Array.isArray(tasks.merges), 'live-tasks merges');
+  assert.equal((await get('/api/live-tasks?win=2w')).win, 'today');
+  for (const name of ['live-workers', 'live-overview', 'live-rules', 'live-bank']) {
+    for (const win of ['7d', '2w', '1m']) {
+      const d = await get(`/api/${name}?win=${win}`);
+      assert.equal(d.win, win, `${name} win=${win}`);
+      assert.equal(typeof d.now, 'number', name);
+    }
+    assert.equal((await get(`/api/${name}?win=bogus`)).win, 'today', `${name} win=bogus`);
+  }
+  const bank = await get('/api/live-bank?win=today');
+  assert.ok('sync' in bank && 'leftovers' in bank && 'stubs' in bank);
+  const workers = await get('/api/live-workers?win=today');
+  assert.ok(Array.isArray(workers.dispatches));
+});
+
+test('serve: GET /api/adapters returns the CLI x hook-event matrix with error counts', async () => {
+  const { base } = useBank();
+  const r = await fetch(`${base}/api/adapters`);
+  assert.equal(r.status, 200);
+  const d = await r.json();
+  assert.ok(d.clis.includes('claude') && d.clis.length > 1, 'clis');
+  assert.ok(Array.isArray(d.events) && d.events.length > 0, 'events');
+  assert.equal(typeof d.matrix, 'object');
+  assert.equal(typeof d.errors.total, 'number');
+  assert.ok(!Number.isNaN(Date.parse(d.updatedAt)));
 });
 
 test('ui: header #pj filters views, #l auto-collapses on dash/config, and #config toggles context', async () => {

@@ -19,6 +19,7 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 - `prompts/protocol/guard.md` owns declarations, checks, effects, fixtures, commands and CLI limits.
 - `prompts/protocol/protocol.md` § Guards owns agent use of guards.
 - [adapters](adapters.md) owns event wiring and host reply translation.
+- Bank guards `host-load-block`, `skill-nudge`: maintained under `guards/global/` and run by this engine; Step 7 states what each does.
 
 ## Interfaces
 
@@ -41,8 +42,8 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 | id | invalid slug | reports validation error | declaration unchanged | test: bin/entity/guard-lint.test.mjs "guardProblems: id must equal the folder name, be a slug and fit the length cap" |
 | id | too long | reports validation error | declaration unchanged | test: bin/entity/guard-lint.test.mjs "guardProblems: id must equal the folder name, be a slug and fit the length cap" |
 | id | duplicated across scopes | reports validation error | declaration unchanged | test: bin/entity/guard-lint.test.mjs "folderProblems: an id in two scopes is named at each in-scope site" |
-| event and effect | unsupported pair | reports validation error | runtime skips the invalid guard at that moment | test: bin/entity/guard-lint.test.mjs "guardProblems: a pair outside CELLS is bad (before-tool inject, after-tool block, pre-compact inject, subagent-start block)" |
-| event and effect | multiple effects | reports validation error | runtime skips the invalid guard at that moment | test: bin/entity/guard-lint.test.mjs "guardProblems: more than one effect is bad even when each pair is a cell" |
+| event and effect | unsupported pair | reports validation error | runtime skips the invalid guard at that moment | test: bin/entity/guard-lint.test.mjs "guardProblems: a pair outside CELLS is bad (before-tool inject, after-tool block, pre-compact inject, subagent-start block)"; test: bin/feature/guard/guard-dispatch.test.mjs "dispatch: a pair outside CELLS is skipped, recorded as not-a-cell, and gives no systemMessage while other guards still decide" |
+| event and effect | multiple effects | reports validation error | runtime skips the invalid guard at that moment | test: bin/entity/guard-lint.test.mjs "guardProblems: more than one effect is bad even when each pair is a cell"; test: bin/feature/guard/guard-dispatch.test.mjs "dispatch: a guard declaring more than one effect is an unknown-effect error, never decided, and other guards still decide" |
 | opencode or agy pre-compact block | declared | warns that the cell is not routed on opencode and on agy | no pre-compact check on either CLI | test: bin/entity/guard-lint.test.mjs "guardProblems: pre-compact block warns as unrouted on opencode and agy, exit-safe (no bad)" |
 | `cli` field | present | warns that it is ignored | declaration is not limited to that CLI | test: bin/entity/guard-lint.test.mjs "guardProblems: a leftover cli key is a warning, not an error" |
 | match keys | invalid regex | reports validation error | runtime fails that guard open | test: bin/entity/guard-lint.test.mjs "guardProblems: match-command and match-content must compile" |
@@ -77,9 +78,9 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 | declarations | no guard declared | no signal and no reply | - | test: bin/bank-cli.test.mjs "bank guard run: no guard declared prints nothing and writes nothing" |
 | session with declarations | first routed event | records a dispatcher heartbeat even if no guard targets that moment | - | test: bin/feature/guard-dispatch.test.mjs "dispatch: one dispatcher heartbeat per session when any guard exists, whatever the moment" |
 | guard | unreadable | records an error and skips that guard | other targeted guards can still decide | test: bin/feature/guard-dispatch.test.mjs "dispatch: unreadable declaration is recorded and the other guards still run" |
-| guard | unknown effect | records an error and skips that guard | other targeted guards can still decide | test: bin/feature/guard-dispatch.test.mjs "dispatch: an effect outside the vocabulary is an error and does nothing" |
-| guard | invalid cell | records an error and skips that guard | other targeted guards can still decide; invalid-cell error is not included in user notice | test: bin/feature/guard-dispatch.test.mjs "dispatch: a pair outside CELLS is skipped, recorded as not-a-cell, and gives no systemMessage" |
-| guard | invalid regex | records an error and skips that guard | other targeted guards can still decide | test: bin/feature/guard-dispatch.test.mjs "dispatch: hand-edited bad regex in match-command records error and fails open" |
+| guard | unknown effect | records an error and skips that guard | other targeted guards can still decide | test: bin/feature/guard/guard-dispatch.test.mjs "dispatch: an effect outside the vocabulary is an error and does nothing" |
+| guard | invalid cell | records an error and skips that guard | other targeted guards can still decide; invalid-cell error is not included in user notice | test: bin/feature/guard/guard-dispatch.test.mjs "dispatch: a pair outside CELLS is skipped, recorded as not-a-cell, and gives no systemMessage while other guards still decide" |
+| guard | invalid regex | records an error and skips that guard | other targeted guards can still decide | test: bin/feature/guard/guard-dispatch.test.mjs "dispatch: hand-edited bad regex in match-command records error and fails open while other guards still decide" |
 | match prefilter | does not match | check is not run and guard does not fire | run remains recorded | test: bin/feature/guard-check.test.mjs "decide: match only, hit fires, miss does not, check.mjs not run on a miss" |
 | check | throws | records an error and skips that guard | other guards can still decide | test: bin/feature/guard-dispatch.test.mjs "dispatch: a check.mjs that throws is an error record and does not stop other guards" |
 | check | exits without a valid result | records an error and skips that guard | other guards can still decide | test: bin/feature/guard-dispatch.test.mjs "dispatch: check exiting without a valid result records error and lets other guards decide" |
@@ -127,6 +128,21 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 | bank | missing | reports missing bank and exits 2 | no list or detail | test: bin/bank-cli.test.mjs "bank guard list and guard show on missing bank report NO_BANK and exit 2" |
 | signal file or line | unreadable | skips unreadable data | counts can be incomplete | test: bin/feature/guard-list.test.mjs "list and show: unreadable signal files are skipped without failing and valid counts remain" |
 | signal file or line | malformed | skips unreadable data | counts can be incomplete | test: bin/feature/guard-list.test.mjs "list and show: malformed signal lines are skipped and valid counts remain" |
+
+### 7. Host-load and learned-skill guards
+
+**Trigger/Input**: a Bash command before the tool runs (`host-load-block`); a Bash, Read or Skill call after the tool runs (`skill-nudge`).
+
+| Input | Condition | Observable result | On failure | Proven by |
+|---|---|---|---|---|
+| Bash command | inline busy loop (`for(;;)` in `node -e`, `while true; do :; done`) or a stress tool (`stress-ng`) | blocked (`host-load-block`) | command not run; load the host with parallel copies of the real tests instead | test: guards/global/host-load-block/host-load-block.test.mjs "fixtures pass" |
+| Bash command | runs a script by path (`./x.mjs`, `dir/x.sh`) that holds a busy loop, directly or through one more script | blocked (`host-load-block`) | command not run | test: guards/global/host-load-block/host-load-block.test.mjs "blocks a command that runs a script file holding a busy loop, directly or through another script; allows a script without one" |
+| Bash command | a loop that breaks on a regex miss, a test run, or a script without a busy loop | allowed | - | test: guards/global/host-load-block/host-load-block.test.mjs "fixtures pass"; test: guards/global/host-load-block/host-load-block.test.mjs "blocks a command that runs a script file holding a busy loop, directly or through another script; allows a script without one" |
+| Bash command | matches the `match-command` of an in-scope learned skill the session has not loaded | `skill-nudge` injects after-tool context naming the skill, never the raw command, and never blocks; it fires as the framework skill matcher (`matchCommand`, `runsCommand`) decides on a probe table that includes quoted and heredoc mentions | - | test: guards/global/skill-nudge/skill-nudge.test.mjs "parity: check.mjs agrees with framework matchCommand/runsCommand on a probe table"; test: guards/global/skill-nudge/skill-nudge.test.mjs "GUARD.md passes guardProblems lint with zero errors and warnings, and never blocks" |
+| session | loaded the skill by the Skill tool, a Read of its `SKILL.md`, or a Bash command reading its `SKILL.md` | no nudge; a heredoc mention of `SKILL.md` does not count as loaded | - | test: guards/global/skill-nudge/skill-nudge.test.mjs "loaded-skill detection mirrors skill-use.mjs: Skill, Read SKILL.md, and Bash SKILL.md suppress fire; quoted/heredoc mention does not" |
+| project learned skill | cwd in another project | no nudge; it fires in its own project and that project's worktrees, and a global skill fires in every project | - | test: guards/global/skill-nudge/skill-nudge.test.mjs "scope: project skill fires only in its own project (including worktrees), global fires everywhere; parity with project(cwd)" |
+| subagent (own `agent_id`) | the main session loaded the skill | nudge still fires for the subagent until the subagent loads it | - | test: guards/global/skill-nudge/skill-nudge.test.mjs "subagent isolation: main loading a skill does not suppress fire for a subagent with distinct agent_id" |
+| session | loaded no skill, or no state directory | nothing written to the state directory; the nudge still fires without one | - | test: guards/global/skill-nudge/skill-nudge.test.mjs "writes nothing to ctx.state.dir when session does not load a skill; fails open without state dir" |
 
 ## Invariants
 

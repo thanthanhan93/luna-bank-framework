@@ -79,8 +79,12 @@ test('isBg() true: no-op returning 0, gate not called', async () => {
   assert.deepEqual(out, []);
 });
 
-test('passing gate spawns bg-run detached with log stdio and BANK_BG_LOCK=<lockToken>', async () => {
+test('passing gate spawns bg-run detached with log stdio and BANK_BG_LOCK=<lockToken>; prunes old runs and deletes bg-skip.json', async () => {
   reset();
+  const oldRun = join(cache, '20250101-000000-demo');
+  mkdirSync(oldRun, { recursive: true });
+  writeFileSync(join(oldRun, 'status.json'), JSON.stringify({ state: 'failed', project: 'demo', step: 'extract', at: Date.now() - 400 * 864e5 }));
+  writeFileSync(skipFile, JSON.stringify({ project: 'demo', reason: 'no-key', at: Date.now() }));
   const sp = fakeSpawn();
   const code = await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: okGate(), spawnImpl: sp });
   assert.equal(code, 0);
@@ -92,6 +96,8 @@ test('passing gate spawns bg-run detached with log stdio and BANK_BG_LOCK=<lockT
   assert.equal(opts.env.BANK_BG, '1');
   assert.ok(opts.env.BANK_BG_LOCK && opts.env.BANK_BG_LOCK === lockToken(cache));
   assert.ok(existsSync(join(cache, 'bg.log')));
+  assert.ok(!existsSync(oldRun), 'old failed run pruned');
+  assert.ok(!existsSync(skipFile), 'bg-skip.json deleted');
 });
 
 test('--bg-run with the right token runs the driver; wrong or missing token exits 0 and leaves the lock', async () => {
