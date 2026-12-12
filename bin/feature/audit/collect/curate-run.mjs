@@ -38,7 +38,7 @@ function applyCounts(a, drafts) {
 }
 
 /** Claims, drafts by kind and accepted items by kind and scope, as readRunArtifacts counts them; nulls for a run with no dir. @param {string | null} dir */
-function artifactCounts(dir) {
+export function artifactCounts(dir) {
   if (!dir) return { claimsFact: null, claimsLesson: null, draftedByKind: null, appliedByScope: null };
   const a = readRunArtifacts(dir);
   return { claimsFact: a.claimsFact, claimsLesson: a.claimsLesson, draftedByKind: { note: a.notesNew + a.notesUpdated + a.notesSkip, skill: a.draftsSkill, rule: a.draftsRule }, appliedByScope: a.scopeCounts };

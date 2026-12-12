@@ -86,6 +86,7 @@ Shared terms are in `prompts/protocol/glossary.md`.
 | A curate-run row carries claims, drafts by kind and accepted items by kind and scope from the run dir, and nulls for a ledger-only run. | test: bin/feature/audit/collect/curate-run.test.mjs "a run dir carries claims, drafts by kind and accepted items by kind and scope; a ledger-only run carries nulls" |
 | A curate-role row is filed under the day its run ended. | test: bin/feature/audit/collect/curate-role.test.mjs "each row is filed under the day its run ended, from the ledger, else the day the run id says it started" |
 | A stored curate-role row moves to its run's end day by the snapshot migration. | test: bin/feature/audit/curate-run-day-migrate.test.mjs "a stored curate-role row filed under its write day moves to the day its run ended and stays a valid v1 row" |
+| A stored v3 curate-run row whose run dir still exists is re-filed as v4 with the dir fields by the snapshot migration; a ledger-only row stays v3. | test: bin/feature/audit/curate-run-v4-migrate.test.mjs "a stored v3 curate-run row whose run dir exists is re-filed as v4 with the dir fields and its stored identity kept" |
 
 ## Reference
 
