@@ -18,7 +18,7 @@ node bin/bank.mjs setup          # thêm --dry để xem trước
 Lệnh in trạng thái từng mục (`ok`, `created`, `updated`, `installed`, `relinked`, `removed`, `conflict`, `failed`) và thoát mã `1` nếu gặp xung đột file thường, lỗi ghim `pstack`, lỗi tải skill phụ thuộc hoặc `bank check` báo lỗi.
 
 !!! tip "Không ghi đè file thường"
-    Bước link không bao giờ ghi đè symlink có sẵn hay file thường. Nếu đường dẫn đích đang là file thường, setup giữ nguyên và báo `conflict`. Với skill phụ thuộc tải từ mạng (`9router-web-search`, `9router-web-fetch`), khi tải thành công mới thay bản cũ và báo `overwritten`; khi mất mạng sẽ giữ lại bản hợp lệ hiện có.
+    Bước link không bao giờ ghi đè symlink có sẵn hay file thường. Nếu đường dẫn đích đang là file thường, setup giữ nguyên và báo `conflict`. Ngoại lệ duy nhất là `MEMORY.md` hay `memory/` của bot mà `bank uninstall` đã khôi phục và vẫn khớp từng byte với bản trong bank: setup link lại và báo `relinked`. Với skill phụ thuộc tải từ mạng (`9router-web-search`, `9router-web-fetch`), khi tải thành công mới thay bản cũ và báo `overwritten`; khi mất mạng sẽ giữ lại bản hợp lệ hiện có.
 
 ### `bank setup` làm gì
 

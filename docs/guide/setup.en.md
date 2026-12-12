@@ -18,7 +18,7 @@ node bin/bank.mjs setup          # add --dry to preview
 The command prints per-item statuses (`ok`, `created`, `updated`, `installed`, `relinked`, `removed`, `conflict`, `failed`) and exits `1` on a regular-file conflict, failed `pstack` pin, failed dependency download, or failed `bank check`.
 
 !!! tip "Never overwrites regular files"
-    The link step never overwrites existing symlinks or regular files. If the target path is a regular file, setup leaves it untouched and reports `conflict`. For network-fetched dependency skills (`9router-web-search`, `9router-web-fetch`), a successful download replaces the previous copy and reports `overwritten`; offline runs keep a valid existing copy.
+    The link step never overwrites existing symlinks or regular files. If the target path is a regular file, setup leaves it untouched and reports `conflict`. The one exception is a bot `MEMORY.md` or `memory/` that `bank uninstall` restored and that still matches the bank copy byte for byte: setup relinks it and reports `relinked`. For network-fetched dependency skills (`9router-web-search`, `9router-web-fetch`), a successful download replaces the previous copy and reports `overwritten`; offline runs keep a valid existing copy.
 
 ### What `bank setup` does
 
