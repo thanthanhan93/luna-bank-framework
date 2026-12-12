@@ -422,7 +422,7 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
   const X = makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, skipSession, spawnImpl, spawnRoleImpl, resume, lock });
   const { S, cost, attempts, unknown } = X;
   try {
-    const bad = cfg('curate.backend') === 'agy' ? null : await preflightImpl();
+    const bad = await preflightImpl();
     if (bad) return failNoRun(S, 'preflight', bad);
     const p = resume ? resumeStep(S, cost, attempts, unknown) : prepStep(S);
     if (p) return p.done;

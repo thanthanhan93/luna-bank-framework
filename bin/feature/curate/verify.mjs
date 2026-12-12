@@ -1,6 +1,6 @@
 // curate verify: check writer reports, staged rule and skill draft files, and claim id invariants, per role. Result {writer, drafter, warnings}: the errors of each role as {class, message, target?} (a non-empty list gets that role's retry) and lines for summary.txt only (summary over 80 chars, false receipt, staged file missing).
 import { runFiles } from '../../entity/run.mjs';
-import { factSources } from '../../entity/note.mjs';
+import { factSources, SUMMARY_MAX } from '../../entity/note.mjs';
 import { appendFinding, CLASSES } from '../../entity/findings.mjs';
 import { dropItems } from './drop.mjs';
 import { repair } from './repair.mjs';
@@ -96,7 +96,7 @@ const nonEmptyLineCount = t => t.split('\n').filter(l => l.trim()).length;
  */
 function summaryProblem(d, problem, warn) {
   if (typeof d.summary !== 'string' || !d.summary.trim()) problem('summary missing');
-  else if (d.summary.length > 80) warn(`summary over 80 chars (${d.summary.length})`);
+  else if (d.summary.length > SUMMARY_MAX) warn(`summary over ${SUMMARY_MAX} chars (${d.summary.length})`);
 }
 
 /**
@@ -195,7 +195,7 @@ function checkWriterReports(R, { mark, warn, wItem, wFormat }, reports, { expect
       (typeof r?.target === 'string' && r.target ? wItem : wFormat)(`bad writer report ${r?.target ?? '?'}: ${pr.join('; ')}`);
     } else {
       okReports.push(r);
-      if (r.summary.length > 80) warn(`warn: writer report ${r.target}: summary over 80 chars (${r.summary.length})`);
+      if (r.summary.length > SUMMARY_MAX) warn(`warn: writer report ${r.target}: summary over ${SUMMARY_MAX} chars (${r.summary.length})`);
       const targetScope = r.target.split('/')[0];
       if (WRITES.includes(r.status) && targetScope !== 'global' && targetScope !== p && !r.claims.some((/** @type {string} */ id) => factScopes.get(id) === targetScope)) {
         wItem(`scope of claims does not match writer target ${r.target}`);
@@ -275,8 +275,8 @@ function checkWrittenNotes(R, { mark, warn, wItem }, okReports) {
             }
             if (!fm.summary || typeof fm.summary !== 'string' || !fm.summary.trim()) {
               wItem(`note frontmatter summary missing in ${path}`);
-            } else if (fm.summary.length > 80) {
-              warn(`warn: note frontmatter summary over 80 chars in ${path}`);
+            } else if (fm.summary.length > SUMMARY_MAX) {
+              warn(`warn: note frontmatter summary over ${SUMMARY_MAX} chars in ${path}`);
             }
           }
         } catch (e) {

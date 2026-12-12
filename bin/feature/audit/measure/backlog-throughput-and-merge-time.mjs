@@ -1,6 +1,5 @@
-// Measure backlog-throughput-and-merge-time: daily ledger flow and merge hours.
+// Measure backlog-throughput-and-merge-time: daily ledger counts of backlog done, dispatches and first merges per PR.
 import { isPrMerge, parsePrMerge } from '../../../entity/action-ledger.mjs';
-import { median } from '../measure-kit.mjs';
 
 /** @param {{ project?: string, detail?: string }} e */
 const prKey = e => `${e.project ?? ''}\0${parsePrMerge(e.detail)}`;
@@ -12,10 +11,10 @@ const isFirstMerge = (firstMerge, e, ms) => firstMerge.get(prKey(e)) === ms && f
 function compute(_rows, { forever }) {
   const events = forever?.['action-ledger'] ?? [];
   if (!events.length) return [];
-  const byDay = /** @type {Map<string, { done: number, dispatch: number, merge: number, hours: number[] }>} */ (new Map());
+  const byDay = /** @type {Map<string, { done: number, dispatch: number, merge: number }>} */ (new Map());
   const ensure = (/** @type {string} */ d) => {
     let g = byDay.get(d);
-    if (!g) byDay.set(d, g = { done: 0, dispatch: 0, merge: 0, hours: [] });
+    if (!g) byDay.set(d, g = { done: 0, dispatch: 0, merge: 0 });
     return g;
   };
   const firstMerge = /** @type {Map<string, number>} */ (new Map());
@@ -25,28 +24,13 @@ function compute(_rows, { forever }) {
     const prev = firstMerge.get(prKey(e));
     if (prev === undefined || ms < prev) firstMerge.set(prKey(e), ms);
   }
-  const byItem = /** @type {Map<string, { action: string, ms: number, d: string }[]>} */ (new Map());
   for (const e of events) {
     const ms = Date.parse(e?.t);
     if (!Number.isFinite(ms)) continue;
     const d = new Date(ms).toISOString().slice(0, 10);
-    const isItemDispatch = e.action === 'dispatch' && e.meta?.via !== 'subagent';
-    const isMerge = isPrMerge(e);
     if (e.action === 'backlog:done') ensure(d).done++;
-    else if (isItemDispatch) ensure(d).dispatch++;
-    else if (isMerge && isFirstMerge(firstMerge, e, ms)) ensure(d).merge++;
-    if (e.item && e.item !== '?' && (isItemDispatch || isMerge)) {
-      const key = `${e.project ?? ''}\0${e.item}`;
-      const list = byItem.get(key);
-      if (list) list.push({ action: e.action, ms, d });
-      else byItem.set(key, [{ action: e.action, ms, d }]);
-    }
-  }
-  for (const list of byItem.values()) {
-    list.sort((a, b) => a.ms - b.ms);
-    const d = list.find(x => x.action === 'dispatch');
-    const m = d && list.find(x => x.action === 'merge' && x.ms >= d.ms);
-    if (d && m) ensure(m.d).hours.push((m.ms - d.ms) / 36e5);
+    else if (e.action === 'dispatch' && e.meta?.via !== 'subagent') ensure(d).dispatch++;
+    else if (isPrMerge(e) && isFirstMerge(firstMerge, e, ms)) ensure(d).merge++;
   }
   const out = [];
   for (const [day, g] of [...byDay].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
@@ -54,7 +38,6 @@ function compute(_rows, { forever }) {
       { period: day, suffix: 'backlog-done', value: g.done, n: g.done, unit: 'items' },
       { period: day, suffix: 'dispatch', value: g.dispatch, n: g.dispatch, unit: 'items' },
       { period: day, suffix: 'merge', value: g.merge, n: g.merge, unit: 'items' },
-      { period: day, suffix: 'dispatch-to-merge-hours-median', value: median(g.hours), n: g.hours.length, unit: 'hours' },
     );
   }
   return out;
@@ -62,7 +45,7 @@ function compute(_rows, { forever }) {
 
 export default {
   id: 'backlog-throughput-and-merge-time',
-  combine: /** @param {string} s */ s => (s.startsWith('dispatch-to-merge') ? 'recompute' : 'sum'),
+  combine: 'sum',
   row: 'orchestrate / Time',
   inputs: { kinds: {}, forever: ['action-ledger'] },
   window: 'week',
@@ -85,7 +68,6 @@ export default {
       { id: 'backlog-throughput-and-merge-time.backlog-done', period: '2026-11-25', value: 1, n: 1, unit: 'items', missing: [] },
       { id: 'backlog-throughput-and-merge-time.dispatch', period: '2026-11-25', value: 1, n: 1, unit: 'items', missing: [] },
       { id: 'backlog-throughput-and-merge-time.merge', period: '2026-11-25', value: 1, n: 1, unit: 'items', missing: [] },
-      { id: 'backlog-throughput-and-merge-time.dispatch-to-merge-hours-median', period: '2026-11-25', value: 2, n: 1, unit: 'hours', missing: [] },
     ],
   }, {
     now: 0,
@@ -101,7 +83,6 @@ export default {
       { id: 'backlog-throughput-and-merge-time.backlog-done', period: '2026-11-28', value: 0, n: 0, unit: 'items', missing: [] },
       { id: 'backlog-throughput-and-merge-time.dispatch', period: '2026-11-28', value: 0, n: 0, unit: 'items', missing: [] },
       { id: 'backlog-throughput-and-merge-time.merge', period: '2026-11-28', value: 2, n: 2, unit: 'items', missing: [] },
-      { id: 'backlog-throughput-and-merge-time.dispatch-to-merge-hours-median', period: '2026-11-28', value: null, n: 0, unit: 'hours', missing: [] },
     ],
   }],
 };

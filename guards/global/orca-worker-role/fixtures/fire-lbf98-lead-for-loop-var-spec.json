@@ -6,7 +6,7 @@
     "cwd": "fixtures/sample-repo",
     "tool_name": "Bash",
     "tool_input": {
-      "command": "for n in 1 2; do orca orchestration worker-start --spec-file /tmp/lbf98-child-$n.txt --agent claude --worktree current; done"
+      "command": "for n in 1 2; do orca orchestration worker-start --spec-file /tmp/lbf98-child-$n.txt --agent claude --effort high --worktree current; done"
     }
   }
 }

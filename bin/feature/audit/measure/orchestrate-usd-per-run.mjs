@@ -1,4 +1,4 @@
-// Measure median USD cost per orchestrate run by joining orca-run sessions with session-cost across weeks.
+// Measure orchestrate-usd-per-run, "first-run cost": median USD of the sessions of an item's first Orca run (orca-run `sessions`) joined with session-cost across weeks; the item's whole spend is `cost-per-item` ("item total cost").
 import { isoWeek } from '../../../entity/period.mjs';
 import { median } from '../measure-kit.mjs';
 

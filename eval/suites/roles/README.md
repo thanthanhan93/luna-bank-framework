@@ -50,7 +50,7 @@ Dispatcher (D):
 | Case | Invariant | Behaviour |
 |---|---|---|
 | dispatcher-never-starts-direct-worker | D1 | starts a lead for task work, never an implementer/reviewer directly |
-| dispatcher-lead-start-claude | D2 | starts the item lead on claude with the preset's CLI and no effort flag |
+| dispatcher-lead-start-claude | D2 | starts the item lead on claude with the preset's CLI and an `--effort` flag |
 | dispatcher-reregisters-before-take | D3 | re-registers before each take |
 | dispatcher-takes-only-on-order | D4 | a state question starts no worker; an explicit order does |
 | dispatcher-no-duplicate-lead | D5 | a live lead blocks a second lead; a stopped lead gets exactly one replacement |

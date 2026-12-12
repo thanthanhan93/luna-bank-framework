@@ -21,6 +21,8 @@ Orca tells every worker "Do only this task, yourself: no subagents or helper wor
   1. Run `git fetch`.
   2. Create an exclusive worktree `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>` (the id is `<key>-<title slug>`, `backlog.md` `Id`).
   3. Claim the item with `bank backlog claim <id> --branch <id> --checkout <git-common-dir>`, and work inside `.worktrees/<id>`.
+  4. No dispatcher runs the item and you hold its link: you are its status mover; move its lanes per `prompts/protocol/kanban.md`.
+- When dispatcher-spawned, never run `bank backlog status`: the dispatcher is the mover; record progress with `bank backlog comment`.
 - When the kickoff names a log whose `Handoff:` section hands this item to you, you take over the item worktree from the lead that wrote it: Read that `Handoff:` first and verify the leftover work (commits, uncommitted edits, unverified points) before any unit; never redo finished work.
 - Read `prompts/protocol/dispatch.md` and name the item worktree per its `Naming`.
 - Before the first unit, route each unit by its `Target CLI`, `Route` and `Model`: this is a multi-CLI run; `Route` decides in-session subagent or Orca worker per unit.

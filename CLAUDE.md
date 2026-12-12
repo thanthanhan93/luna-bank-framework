@@ -6,7 +6,7 @@ Read now, at session start:
 ## IMPORTANT Rules
 
 - Reader is an agent: short, dense, no filler.
-- Never work on `main` (parallel sessions; git-guard blocks branch switches there while allowing file checkout with `--`): one worktree per plan, merge via PR, then `git worktree remove`.
+- Never edit repo files on `main` (parallel sessions; git-guard blocks branch switches there while allowing file checkout with `--`): one worktree per plan, merge via PR, then `git worktree remove`.
 - Before opening a PR: `git fetch` and merge `origin/main` into the worktree branch; resolve conflicts before the review stack grows (parallel sessions move `main` under long-running worktrees).
 - Never merge a PR without owner approval; an approval covers that PR only.
 - `prompts/skills/` and `prompts/commands/` (skills/commands, and curate agents in `prompts/commands/curate/agents/`) are symlinked into `~/.claude/` from the main checkout by `bank setup`: merging to `main` makes them live.

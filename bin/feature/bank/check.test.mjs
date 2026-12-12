@@ -8,8 +8,7 @@ import { lintLog, checkProtocolRefs, checkRoleSections, formatCheck, globalInstr
 import { ROLE_SECTIONS } from '../../entity/role-prompt.mjs';
 import { cfgDefault } from '../../infra/config.mjs';
 const SLICE_MAX = cfgDefault('context.slice_max_chars');
-const RULES_WARN = cfgDefault('context.rules_warn_chars'), SKILLS_WARN = cfgDefault('context.skills_warn_chars');
-const DESC_N = Math.floor(SKILLS_WARN / 250) + 1;
+const RULES_WARN = cfgDefault('context.rules_warn_chars');
 const TOTAL_WARN = cfgDefault('context.total_warn_chars');
 import { tmp, mkput, run, spawnBank, mkrepo, note, g, mkEnv, runEnv, stub } from '../../testkit.mjs';
 import { today } from '../../infra/time.mjs';
@@ -454,9 +453,11 @@ test('check lints project skills of the current project only', () => {
 test('check prints the skills budget warning and still exits 0', () => {
   const home = tmp(), bank = tmp(), cfg = join(bank, 'cfg');
   for (const n of ['a', 'b']) put(cfg, `skills/${n}/SKILL.md`, `---\nname: ${n}\ndescription: ${'x'.repeat(10001)}\n---\nbody\n`);
+  put(cfg, 'settings.json', JSON.stringify({ env: { SLASH_COMMAND_TOOL_CHAR_BUDGET: '20000' } }));
   const r = runEnv(mkEnv(home, { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: cfg }), 'check');
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /skills: bank skill descriptions total 20002 chars > budget 20000/);
+  assert.match(r.stdout, /skills: listed skills total \d+ chars .* > budget 20000 \(SLASH_COMMAND_TOOL_CHAR_BUDGET in the Claude settings env\)/);
+  assert.match(r.stdout, /set SLASH_COMMAND_TOOL_CHAR_BUDGET in the settings env to at least/);
 });
 
 const skillsBank = (/** @type {boolean} */ withSkills) => {
@@ -557,21 +558,22 @@ test('check session grows by exactly the skills chars when skills exist', () => 
 });
 
 test('check: learned-skill descriptions over the warn limit warn, exit 0', () => {
-  const mkSkills = (/** @type {number} */ n) => {
+  const mkSkills = (/** @type {number} */ n, /** @type {number} */ budget) => {
     const bank = tmp(), cd = tmp();
     mkdirSync(join(cd, 'skills'), { recursive: true });
+    put(cd, 'settings.json', JSON.stringify({ env: { SLASH_COMMAND_TOOL_CHAR_BUDGET: String(budget) } }));
     for (let i = 0; i < n; i++) {
       put(bank, `skills/global/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: "${'d'.repeat(250)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
       symlinkSync(join(bank, `skills/global/s${i}`), join(cd, `skills/s${i}`));
     }
     return spawnBank(['check'], { env: mkEnv(tmp(), { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: cd }), cwd: tmp() });
   };
-  const over = mkSkills(DESC_N);
+  const over = mkSkills(5, 1000);
   assert.equal(over.status, 0);
-  assert.match(over.stdout, new RegExp(`^warn: skills: bank skill descriptions total ${DESC_N * 250} chars > budget ${SKILLS_WARN}`, 'm'));
-  const under = mkSkills(DESC_N - 2);
+  assert.match(over.stdout, /^warn: skills: listed skills total \d+ chars .* > budget 1000 /m);
+  const under = mkSkills(5, 10000000);
   assert.equal(under.status, 0);
-  assert.doesNotMatch(under.stdout, /bank skill descriptions total/);
+  assert.doesNotMatch(under.stdout, /listed skills total/);
 });
 
 const DECL = (id = 'g1', body = 'Do not force push.\n') => `---\nid: ${id}\nbehaviour: no force push\nfact: push command\nparent: bug\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: block\nmatch-command: git push .*--force\n---\n${body}`;
@@ -1176,4 +1178,17 @@ test('check: globalInstructionWarns unit — silent when the repo file is absent
   symlinkSync(target, join(home, '.claude/CLAUDE.md'));
   symlinkSync(target, join(home, '.gemini/GEMINI.md'));
   assert.deepEqual(globalInstructionWarns(home, repoRoot), []);
+});
+
+test('check: summary over 80 chars warns with path and length for a note and a rule, 80 is fine', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/ok.md', `---\nsource: s\ncreated: 2026-01-01\nsummary: ${'a'.repeat(80)}\n---\nbody\n`);
+  put(bank, 'knowledge/p/long.md', `---\nsource: s\ncreated: 2026-01-01\nsummary: ${'a'.repeat(81)}\n---\nbody\n`);
+  put(bank, 'rules/p/ok.md', `---\nsource: s\ncreated: 2026-01-01\nsummary: ${'a'.repeat(80)}\n---\nL\n`);
+  put(bank, 'rules/p/long.md', `---\nsource: s\ncreated: 2026-01-01\nsummary: ${'a'.repeat(81)}\n---\nL\n`);
+  const r = run(bank, tmp(), 'check');
+  assert.match(r.stdout, /warn: knowledge\/p\/long\.md: summary 81 chars, over 80/);
+  assert.match(r.stdout, /warn: rules\/p\/long\.md: summary 81 chars, over 80/);
+  assert.doesNotMatch(r.stdout, /\/ok\.md: summary/);
+  assert.match(r.stdout, /\[Summaries\] 2/);
 });

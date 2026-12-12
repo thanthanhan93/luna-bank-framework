@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "37f19c6e4fd3e27060e738e9823d9fc51db109bf"
+      "revision": "bc54bf47635b556b6ab6c5bb5e7c52b4ed2f641b"
     },
     "legend": {
       "entries": {
@@ -1008,7 +1008,7 @@
       "id": "bin_feature_audit_measure_cost_per_item_mjs",
       "type": "backend",
       "label": "cost-per-item.mjs",
-      "sublabel": "Measure cost-per-item: weekly USD…",
+      "sublabel": "Measure cost-per-item, \"item total…",
       "pos": [
         40,
         690
@@ -1635,7 +1635,7 @@
       "id": "bin_feature_audit_measure_orchestrate_usd_per_run_mjs",
       "type": "backend",
       "label": "orchestrate-usd-per-run.mjs",
-      "sublabel": "Measure median USD cost per…",
+      "sublabel": "Measure orchestrate-usd-per-run,…",
       "pos": [
         718,
         990
@@ -2319,7 +2319,7 @@
       "id": "bin_feature_audit_role_invariants_lead_report_mjs",
       "type": "backend",
       "label": "role-invariants-lead-report.mjs",
-      "sublabel": "Lead invariants L6-L11 and the…",
+      "sublabel": "Lead invariants L6-L12 and the…",
       "pos": [
         944,
         1340
@@ -5736,13 +5736,32 @@
       ]
     },
     {
+      "id": "bin_entity_session_unit_mjs",
+      "type": "cloud",
+      "label": "session-unit.mjs",
+      "sublabel": "Session unit and role: every…",
+      "pos": [
+        944,
+        3190
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/entity/session-unit.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_entity_skill_mjs",
       "type": "cloud",
       "label": "skill.mjs",
       "sublabel": "owns learned skills…",
       "pos": [
-        944,
-        3190
+        40,
+        3240
       ],
       "size": [
         214,
@@ -5760,7 +5779,7 @@
       "label": "stub.mjs",
       "sublabel": "owns log stub file format - name,…",
       "pos": [
-        40,
+        266,
         3240
       ],
       "size": [
@@ -5779,7 +5798,7 @@
       "label": "test-kind.mjs",
       "sublabel": "Test kind entity: the four kinds…",
       "pos": [
-        266,
+        492,
         3240
       ],
       "size": [
@@ -5798,7 +5817,7 @@
       "label": "test-result.mjs",
       "sublabel": "Test result entity: owns…",
       "pos": [
-        492,
+        718,
         3240
       ],
       "size": [
@@ -5817,7 +5836,7 @@
       "label": "tool-event.mjs",
       "sublabel": "Tool event entity: the one owner…",
       "pos": [
-        718,
+        944,
         3240
       ],
       "size": [
@@ -7404,6 +7423,7 @@
         "bin_entity_run_state_mjs",
         "bin_entity_run_mjs",
         "bin_entity_session_projects_mjs",
+        "bin_entity_session_unit_mjs",
         "bin_entity_skill_mjs",
         "bin_entity_stub_mjs",
         "bin_entity_test_kind_mjs",

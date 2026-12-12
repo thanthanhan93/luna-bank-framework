@@ -230,7 +230,7 @@ sequenceDiagram
 
 ## Lead và sub-dispatch báo cáo ra sao?
 
-Lead phải là một Orca session riêng (mỗi item một lead, chạy model `role-lead` của `claude`, không truyền `--effort`) vì quy tắc `no-nested-subagent` chặn subagent trong session tạo thêm subagent con.
+Lead phải là một Orca session riêng (mỗi item một lead, chạy model `role-lead` của `claude`, truyền `--effort <level>`) vì quy tắc `no-nested-subagent` chặn subagent trong session tạo thêm subagent con.
 Lead điều phối item qua **sub-dispatch**: tự khởi động helper worker (`implementer`, `reviewer`), nhận câu hỏi hoặc `worker_done` của helper trong hộp thư `check` của chính mình và trả lời bằng `reply --id <message_id>`.
 
 ```mermaid
@@ -292,7 +292,7 @@ Nếu `orca orchestration worker-start` thất bại, lead gửi `ask` lên sess
 
     - Trước khi mở PR, item giữ `running` xuyên suốt các vòng sửa và review lại.
     - Không prompt nào định nghĩa chuyển ngược `review` về `running` hay `blocked` về trạng thái cũ, dù code `bin/feature/backlog.mjs` (đã kiểm dòng 205-252) không chặn việc đó.
-    - Chỉ session điều phối chạy `backlog status`; các session khác ghi `backlog comment`.
+    - Chỉ mover của item chạy `backlog status`: session điều phối khi nó chạy item, nếu không thì session giữ link của item; các session khác ghi `backlog comment`.
     - Khi đối chiếu, `running` đã mở PR được chuyển sang `review`; `ready` đã có claim và chủ đang chạy được chuyển sang `running`.
     - Muốn đóng item tay bằng `backlog done`, phải `git fetch` và xác nhận `origin/main` đã chứa commit.
 

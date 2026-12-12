@@ -104,15 +104,15 @@ export function renderCostDistributionPanel(results, def, state, drawQueue) {
   const hasData = ended.length > 0 && sessions.some((v) => v != null);
   const title = `${def.title}, last ${ended.length > 1 ? `${ended.length} weeks` : 'week'}`;
 
-  /** @type {Array<{ week: string, platform: string, session: string, project: string, usd: number }>} */
+  /** @type {Array<{ week: string, platform: string, session: string, role: string, project: string, usd: number }>} */
   const topRows = [];
   const inWindow = new Set(ended);
   for (const r of results || []) {
     if (!r || r.error || typeof r.id !== 'string' || r.value == null) continue;
     const parsed = parseRowPeriod(r);
     if (parsed.kind !== 'week' || !inWindow.has(parsed.period) || !parsed.baseId.startsWith(`${def.measureId}.top.`)) continue;
-    const covers = /** @type {{ platform?: string, session?: string, project?: string } | undefined} */ (/** @type {Record<string, unknown>} */ (r).covers);
-    topRows.push({ week: parsed.period, platform: covers?.platform ?? '', session: covers?.session ?? '', project: covers?.project ?? '', usd: Number(r.value) });
+    const covers = /** @type {{ platform?: string, session?: string, role?: string, project?: string } | undefined} */ (/** @type {Record<string, unknown>} */ (r).covers);
+    topRows.push({ week: parsed.period, platform: covers?.platform ?? '', session: covers?.session ?? '', role: covers?.role ?? '', project: covers?.project ?? '', usd: Number(r.value) });
   }
   topRows.sort((a, b) => b.usd - a.usd || a.session.localeCompare(b.session));
   const top = topRows.slice(0, TOP_SESSIONS);
@@ -144,7 +144,7 @@ export function renderCostDistributionPanel(results, def, state, drawQueue) {
   }, drawQueue, { lens: state.lens });
   if (!top.length) return panelHtml;
   return panelHtml + detailTable(`Top ${top.length} sessions, last ${ended.length > 1 ? `${ended.length} weeks` : 'week'}`, [
-    ['#', 'session', 'week', 'CLI', 'project', 'USD'],
-    ...top.map((s, i) => [i + 1, s.session, s.week, s.platform, s.project, F.usd(s.usd)]),
+    ['#', 'session', 'role', 'week', 'CLI', 'project', 'USD'],
+    ...top.map((s, i) => [i + 1, s.session, s.role, s.week, s.platform, s.project, F.usd(s.usd)]),
   ]);
 }
