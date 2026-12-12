@@ -10,7 +10,7 @@ const GIT = String.raw`\bgit(?:\s+(?:-[Cc]\s+${ARG}|--(?:git-dir|work-tree|names
 /** @param {string} v */
 const verb = v => new RegExp(GIT + v);
 
-/** Drops heredoc bodies (and here-string-free `<<` markers' content) so text inside them is never matched as a command.
+/** Drops heredoc bodies so text inside them is never matched as a command.
  * @param {string} cmd */
 function stripHeredocs(cmd) {
   const out = []; let end = '', dash = false;
