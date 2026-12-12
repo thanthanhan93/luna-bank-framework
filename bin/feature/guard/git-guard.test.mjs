@@ -194,3 +194,43 @@ test('git-guard: denies the previous-branch dash form in the main checkout; here
   assert.equal(hook('cat <<-EOF\n\tgit checkout feat\n\tEOF'), '');
   assert.equal(JSON.parse(hook('cat <<EOF\nx\nEOF\ngit checkout feat')).hookSpecificOutput?.permissionDecision, 'deny');
 });
+
+test('git-guard: a heredoc fed to a shell is matched as commands; << inside quotes starts no heredoc', () => {
+  const repo = mkrepo('r-heredoc', 'main');
+  /** @param {string} command */
+  const decision = command => {
+    const r = spawnSync('node', [SCRIPT, 'git-guard'], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: repo }), encoding: 'utf8' });
+    assert.equal(r.status, 0);
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput?.permissionDecision : '';
+  };
+  for (const c of [
+    "cat <<'EOF' | bash\ngit checkout feat\nEOF",
+    'bash <<EOF\ngit checkout feat\nEOF',
+    'cat <<EOF | sh\ngit checkout feat\nEOF',
+    'cat <<-EOF | bash -s\n\tgit checkout feat\n\tEOF',
+    "/bin/bash <<'EOF'\ngit checkout feat\nEOF",
+    'zsh -s <<EOF\necho hi\ngit checkout feat\nEOF\nls',
+    'echo "a <<EOF"\ngit checkout feat',
+    "echo 'a <<EOF'\ngit checkout feat",
+    'echo "<<EOF"\ngit checkout feat',
+    'git commit -m "see <<EOF"\ngit checkout feat',
+    'echo "a\nb <<EOF\nc"\ngit checkout feat',
+    'echo "x \\" <<EOF"\ngit checkout feat',
+    'echo "q" && cat <<EOF\nbody\nEOF\ngit checkout feat',
+    "bash -c \"$(cat <<'EOF'\ngit checkout feat\nEOF\n)\"",
+    "git commit -m \"$(cat <<'EOF'\nmsg\nEOF\n)\"\ngit checkout feat",
+  ]) assert.equal(decision(c), 'deny', c);
+  for (const c of [
+    'cat <<EOF\ngit checkout feat\nEOF',
+    'python3 - <<EOF\ngit checkout feat\nEOF',
+    'ssh host <<EOF\ngit checkout feat\nEOF',
+    'cat bashrc.txt <<EOF\ngit checkout feat\nEOF',
+    'echo bash <<EOF\ngit checkout feat\nEOF',
+    'bashful <<EOF\ngit checkout feat\nEOF',
+    'echo "q" && cat <<EOF\ngit checkout feat\nEOF',
+    'cat <<<"x"\nls',
+    "git commit -m \"$(cat <<'EOF'\nfix: avoid git checkout feat in main\nEOF\n)\"",
+    "gh pr create --title t --body \"$(cat <<'EOF'\nrun git checkout feat later\nEOF\n)\"",
+    "git commit -m \"`cat <<'EOF'\ngit checkout feat\nEOF\n`\"",
+  ]) assert.equal(decision(c), '', c);
+});

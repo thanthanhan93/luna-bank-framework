@@ -87,6 +87,7 @@ export function liveHookLatencyTable(rows) {
 
 /**
  * Shape `hook-latency-by-event` measure rows for one event into per-CLI p50/p95 series in seconds.
+ * At per=month a month row the engine computed from raw durations wins over week and day rows rolled up into that month; per=week and per=day ignore month rows.
  *
  * @param {HookLatencyMeasureRow[] | null | undefined} results
  * @param {{ event?: string, per?: 'day' | 'week' | 'month', nowDay?: string, nowWeek?: string, nowMonth?: string }} [opts]
@@ -99,20 +100,21 @@ export function shapeAuditHookLatency(results, opts = {}) {
   const dayByCli = new Map();
   /** @type {Map<string, Map<string, RowCell>>} */
   const weekByCli = new Map();
+  /** @type {Map<string, Map<string, RowCell>>} */
+  const monthByCli = new Map();
   /** @type {HookLatencyMeasureRow[]} */
   const matched = [];
   for (const r of results || []) {
     if (!r || typeof r.id !== 'string' || !r.id.startsWith(MEASURE_PREFIX)) continue;
     if (typeof r.period !== 'string' || num(r.value) == null) continue;
     const own = periodKind(r.period);
-    const isDay = own === 'day';
-    if (!isDay && own !== 'week') continue;
+    if (own !== 'day' && own !== 'week' && own !== 'month') continue;
     const parts = r.id.slice(MEASURE_PREFIX.length).split('.');
     const stat = parts.pop();
     const cli = parts.shift();
     if (!cli || (stat !== 'p50' && stat !== 'p95') || parts.join('.') !== event || !CLIS.includes(cli)) continue;
     matched.push(r);
-    const target = isDay ? dayByCli : weekByCli;
+    const target = own === 'day' ? dayByCli : own === 'week' ? weekByCli : monthByCli;
     let periodsMap = target.get(cli);
     if (!periodsMap) target.set(cli, periodsMap = new Map());
     const cell = periodsMap.get(r.period) || {};
@@ -164,9 +166,11 @@ export function shapeAuditHookLatency(results, opts = {}) {
     const merged = new Map();
     const wMap = weekByCli.get(cli);
     const dMap = dayByCli.get(cli);
+    const mMap = monthByCli.get(cli);
     if (useDay) {
       if (dMap) for (const [p, cell] of dMap) merged.set(p, combineCells([cell]));
     } else if (useMonth) {
+      if (mMap) for (const [p, cell] of mMap) merged.set(p, combineCells([cell]));
       rollup(new Map([...(wMap ?? []), ...(dMap ?? [])]), monthOfPeriod, merged);
     } else {
       if (wMap) for (const [p, cell] of wMap) merged.set(p, combineCells([cell]));
