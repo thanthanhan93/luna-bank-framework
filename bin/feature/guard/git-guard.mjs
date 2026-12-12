@@ -79,7 +79,7 @@ function gitGuard(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
   if (!h || h.tool_name !== 'Bash' || !h.tool_input?.command) return;
   const cmd = stripHeredocs(String(h.tool_input.command));
-  if (!verb('(?:push|checkout|switch|commit|worktree)\\b').test(cmd)) return;
+  if (!verb('(?:push|checkout|switch|worktree)\\b').test(cmd)) return;
   const cwd = h.cwd || process.cwd();
   /** @param {string} bin @param {string[]} args @param {number} [timeout] */
   const run = (bin, args, timeout = gitMs()) => {

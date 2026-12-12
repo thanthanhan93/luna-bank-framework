@@ -27,11 +27,12 @@ match-content: <regex>             # optional
 - `source` is a witness (glossary `Guard`: Witness).
 - A leftover `cli:` key is ignored: one declaration runs on every CLI, and `bank check` warns about it.
 - At least one `match-*` key or a `check.mjs` must be present. The `match-*` keys AND with each other; a list inside one key is any-of; an inline list splits on every comma, so a regex holding a comma goes in a YAML block list; regexes take no flags, so a multi-line command needs `(^|\n)`.
+- A guard's `match-command` tests the raw command text of the tool call; the learned-skill key of the same name follows its own rule (`rule-skill.md` `Frontmatter`).
 
 ## check.mjs(event, ctx)
 
 - `export default (event, ctx) => boolean | { fire: boolean, detail?: string }`, sync or async.
-- `event` is the canonical Claude Code hook JSON; adapters normalise tool names (opencode `shell` arrives as `Bash`).
+- `event` is the canonical Claude Code hook JSON; adapters normalise tool names (opencode `shell` arrives as `Bash`, `subagent` as `Agent`).
 - `ctx.state.dir` is the guard's state dir (`<bank>/.cache/guard-state/<scope>/<id>`) or `''` when unavailable; the check keeps its own files there (counters, markers). A check that reads the bank takes the bank root as the part of `ctx.state.dir` before `/.cache/guard-state/`.
 - The check decides only; the engine performs the effect. `detail` is the guard's own words, appended to the message; it may carry the fact's value (a count, a path), and is clipped to 200 chars.
 - Keep the check fast: it runs in a child process with a time limit, its stdout and stderr are discarded, and any failure or timeout fails open.
@@ -46,7 +47,7 @@ Per-type caps of that example live in one table, `tool-cap-block/caps.mjs`, whic
 ## CLI limits
 
 One declaration runs on every CLI.
-On opencode, a guard that must spare a dispatched top-level worker passes an event whose `top_level_worker` is `true`.
+A guard that must spare a dispatched top-level worker reads `top_level_worker` on the event: the engine sets it to `true` on every CLI when the session's role is a worker, and the opencode adapter sets it for a parentless marked worker.
 
 ## Effects
 

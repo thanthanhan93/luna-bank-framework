@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmp, g } from '../../bin/testkit.mjs';
@@ -134,4 +134,19 @@ test('graphify-fresh --stamp: prints STALE and exits 1 when graph.json is missin
   const r = runFresh(dir, '--stamp');
   assert.equal(r.status, 1);
   assert.equal(r.stdout, 'STALE\n');
+});
+
+test('graphify-fresh --stamp-error: writes an ok:false stamp with the reason at HEAD and makes check STALE', () => {
+  const { dir, head } = initRepo();
+  const r = runFresh(dir, '--stamp-error', 'extract timeout');
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout, 'STALE\n');
+  const metaPath = join(dir, 'graphify-out/meta.json');
+  assert.ok(existsSync(metaPath), 'meta.json written');
+  const meta = JSON.parse(readFileSync(metaPath, 'utf8'));
+  assert.equal(meta.ok, false);
+  assert.equal(meta.error, 'extract timeout');
+  assert.equal(meta.head_sha, head);
+  assert.ok(!Number.isNaN(Date.parse(meta.checked_at)), `invalid checked_at: ${meta.checked_at}`);
+  assert.equal(runFresh(dir).stdout, 'STALE\n');
 });

@@ -170,6 +170,26 @@ test('git hooks: foreign real post-commit is chained without conflict; one commi
   assert.match(commits[0].detail, /chained commit/);
 });
 
+test('post-commit hook: finds bank.mjs only through BANK_FRAMEWORK or the framework link, as hooks.json does', () => {
+  const home = tmp(), bank = join(home, 'bank');
+  mkdirSync(bank, { recursive: true });
+  const { main } = gitRepoWithHook('post-commit');
+  /** @type {Record<string, string | undefined>} */
+  const env = claudeEnv(home);
+  delete env.BANK_FRAMEWORK;
+  /** @param {string} msg @param {Record<string, string | undefined>} e */
+  const commit = (msg, e) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', msg], { cwd: main, env: e, encoding: 'utf8' });
+  const commits = () => readActions({ project: 'main', bank }).filter(a => a.action === 'commit').map(a => a.detail);
+
+  assert.equal(commit('no framework', env).status, 0);
+  assert.deepEqual(commits(), [], 'no ledger row when neither BANK_FRAMEWORK nor the framework link exists');
+
+  assert.equal(commit('with framework', { ...env, BANK_FRAMEWORK: ROOT_DIR }).status, 0);
+  const rows = commits();
+  assert.equal(rows.length, 1, JSON.stringify(rows));
+  assert.match(rows[0], /with framework/);
+});
+
 test('git hooks: setup re-appends a dropped chain block and leaves foreign content intact', () => {
   const { hook, env } = foreignHookFixture();
   assert.equal(run(env, 'setup').status, 0);
@@ -191,6 +211,7 @@ test('git hooks: setup re-appends a dropped chain block and leaves foreign conte
 /** @param {string} mode */
 const hookEnv = (mode, extra = {}, pathTail = BASE) => ({
   ...process.env,
+  BANK_FRAMEWORK: ROOT_DIR,
   MEMORY_BANK: '/nonexistent/bank-test-memory-bank',
   PATH: `${graphifyBin()}:${pathTail}`,
   STUB_GRAPHIFY_MODE: mode,
@@ -307,7 +328,7 @@ test('post-merge hook: extracts graph, attempts clustering, and stamps extractio
   assert.match(meta.graph_sha256, /^[0-9a-f]{64}$/);
 });
 
-test('git graph hooks: copy, graphify, or hashing failure writes failed stamp when possible and does not block git', () => {
+test('git graph hooks: copy or graphify failure writes failed stamp when possible, a hook without node writes none, and none blocks git', () => {
   const { root, main } = gitRepoWithHook('post-checkout');
   const wt1 = join(root, 'wt1');
   const r1 = spawnSync('git', ['worktree', 'add', '-q', wt1, '-b', 'w-gfail'], {
@@ -356,9 +377,7 @@ test('git graph hooks: copy, graphify, or hashing failure writes failed stamp wh
     env: hookEnv('write-empty', {}, minBin),
   });
   assert.equal(r3.status, 0, r3.stderr);
-  const m3 = JSON.parse(readFileSync(join(wt3, 'graphify-out/meta.json'), 'utf8'));
-  assert.equal(m3.ok, false);
-  assert.equal(m3.error, 'sha256 failed');
+  assert.equal(existsSync(join(wt3, 'graphify-out/meta.json')), false, 'no stamp without node to run graphify-fresh');
 });
 
 test('git graph hooks: graphify timeout writes failed timeout stamp and does not block git', () => {
