@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { runT, flow, verify, put, KN, rep, putIn } from '../../testkit.mjs';
 import { runFiles } from '../../entity/run.mjs';
 
 for (const state of ['failed', 'running']) {
-  test(`apply and commit AP1: a ${state} run is refused, nothing promoted`, () => {
+  test(`apply and commit AP1: a ${state} run is refused, no apply.json and no committed.txt`, () => {
     const { b, id, d } = flow();
     put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
     assert.equal(verify(b, id).status, 0);
@@ -28,6 +28,7 @@ test('apply AP1: a ready run is applied', () => {
   putIn(runFiles(d).status, JSON.stringify({ state: 'ready', project: 'p', at: Date.now() }));
   const a = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none');
   assert.equal(a.status, 0, a.stderr);
+  assert.ok(existsSync(runFiles(d).apply), 'apply.json written');
 });
 
 for (const sub of ['apply', 'commit']) {
@@ -40,5 +41,9 @@ for (const sub of ['apply', 'commit']) {
     assert.notEqual(r.status, 0, r.stdout);
     assert.match(r.stderr, new RegExp(`run ${id} .*status\\.json`));
     assert.equal(existsSync(join(d, sub === 'apply' ? 'apply.json' : 'committed.txt')), false);
+    rmSync(runFiles(d).status);
+    const ok = runT(b, 'curate', sub, '--run', id, '--yes', 'none');
+    assert.doesNotMatch(ok.stderr, /status\.json|not ready/, ok.stderr);
+    if (sub === 'apply') assert.equal(ok.status, 0, ok.stderr);
   });
 }

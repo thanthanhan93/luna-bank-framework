@@ -447,6 +447,19 @@ test('commit: drafter covered skip is recorded', () => {
 });
 
 test('commit: rerun after a failed sync does not duplicate ledger lines', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(verify(b, id).status, 0);
+  const skips = () => readFileSync(join(b, 'curate', 'decisions.jsonl'), 'utf8').trim().split('\n').filter(l => JSON.parse(l).target === 'rules/global/c.md');
+  g(b, 'checkout', '-q', '--detach');
+  assert.equal(commitC(b, id).status, 1);
+  assert.equal(skips().length, 1);
+  g(b, 'checkout', '-q', '-');
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(skips().length, 1);
+});
+
+test('recordDecisions: recording the same skip decisions twice keeps one ledger line', () => {
   const b = tmp();
   const drafts = [{ target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', claims: [] }];
   const sk = skipDecisions({ run: 'r1' }, drafts, [], new Map());

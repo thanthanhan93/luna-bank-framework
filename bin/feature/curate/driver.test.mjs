@@ -134,6 +134,15 @@ test('driver: nothing to curate exits 0, no run, lock released, no role spawned'
   assert.ok(w.lockGone());
 });
 
+test('driver: a noise-only run (units: 0) runs validate and verify only, no role, then ready', async () => {
+  const w = world({ units: 0, batches: 0 });
+  assert.equal(await w.run(), 0);
+  assert.equal(w.status().state, 'ready');
+  assert.deepEqual(subs(w), ['prep', 'validate', 'verify']);
+  assert.deepEqual(w.roles, []);
+  assert.ok(w.lockGone());
+});
+
 test('driver: a step CLI exiting non-zero fails with the step and the stderr tail', async () => {
   const w = world({ grepCode: 1, grepErr: 'grep exploded' });
   assert.equal(await w.run(), 1);

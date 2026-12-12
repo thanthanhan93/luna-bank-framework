@@ -241,6 +241,8 @@ test('C5: a note held back as a possible secret keeps its source log in log/', (
   assert.equal(verify(b, id).status, 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stderr, /held back knowledge\/p\/note-one\.md/);
+  assert.ok(!inHead(b).includes('knowledge/p/note-one.md'), 'held note left out of the commit');
+  assert.match(g(b, 'status', '--porcelain', '--untracked-files=all'), /knowledge\/p\/note-one\.md/);
   assert.ok(existsSync(join(b, 'work/p/log', A)), 'source of the held note stays in log/');
   assert.ok(!existsSync(join(b, 'work/p/log/archive', A)));
   assert.ok(existsSync(join(b, 'work/p/log/archive', B)), 'a source with no held outcome is archived');
