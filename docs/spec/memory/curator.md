@@ -29,7 +29,7 @@ Scope, project: `prompts/protocol/glossary.md`.
 
 - `prompts/commands/curate/SKILL.md`: the orchestrator (drive, wait, report, y/n/e approval, commit) and its Rules.
 - `prompts/commands/curate/references/report-format.md`, `references/monitoring-debug.md`: report layout; failure inspection.
-- `prompts/commands/curate/agents/curate-extractor.md`: labels, scope, one candidate per curatable line.
+- `prompts/commands/curate/agents/curate-extractor.md`: labels, scope, one candidate per claim (a curatable line holding several claims splits).
 - `prompts/commands/curate/agents/curate-writer.md`: fact grouping, worth, skip reasons, note writing, manifest.
 - `prompts/commands/curate/agents/curate-drafter.md`: lesson grouping, destination, evidence, worth, `decline_hint`, `declined_before`, drafts.
 - `prompts/protocol/protocol.md` § Rules (rule conditions), `prompts/protocol/rule-skill.md` § Description, `prompts/protocol/knowledge.md` (note format, knowledge test, Repo path), `prompts/protocol/glossary.md` § Scope.
@@ -157,7 +157,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| batch | normal | `extract/batch-<k>.json`: one candidate per curatable line, label and scope per the extractor prompt | - | prompt: prompts/commands/curate/agents/curate-extractor.md § Procedure |
+| batch | normal | `extract/batch-<k>.json`: one candidate per claim (a curatable line holding several claims splits), label and scope per the extractor prompt | - | prompt: prompts/commands/curate/agents/curate-extractor.md § Procedure |
 | prompt | normal | `projects=` lists existing projects (not `global`) | - | test: bin/feature/curate/driver.test.mjs "driver: extractor prompt lists the existing projects (knowledge/ and work/ folders, not global)" |
 | context slice | `bank context agent extractor` fails | run fails at `extract` before any role call | resume | test: bin/feature/curate/driver.test.mjs "driver: failing context agent fails the step before any role call" |
 | output | output error | that batch re-runs once with the error; one `retry` finding | second failure: run fails at `extract`; resume reruns only batches without a parsable output | test: bin/feature/curate/driver.test.mjs "driver: output failing twice stops at extract" |
