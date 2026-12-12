@@ -121,14 +121,14 @@ test('aggregateLiveCost computes costPerTask excluding dispatcher, bucketing oth
       row('lbf-101', 'dispatcher', 9.0, 900),
       row('lbf-102', 'implementer', 5.0, 500),
       row('lbf-103', 'dispatcher', 4.0, 400),
-      row('unassigned', 'unassigned', 10.0, 1000),
+      row('unassigned', 'user', 10.0, 1000),
     ],
   }, 'today', 'usd');
 
   assert.deepEqual(agg.costPerTask, [
-    { item: 'lbf-102', total: 5.0, byRole: { lead: 0, implementer: 5.0, reviewer: 0, curate: 0, researcher: 0, other: 0 } },
-    { item: 'lbf-101', total: 3.75, byRole: { lead: 1.0, implementer: 2.0, reviewer: 0.5, curate: 0, researcher: 0, other: 0.25 } },
-    { item: 'unassigned', total: 10.0, byRole: { lead: 0, implementer: 0, reviewer: 0, curate: 0, researcher: 0, other: 10.0 } },
+    { item: 'lbf-102', total: 5.0, byRole: { lead: 0, implementer: 5.0, reviewer: 0, curate: 0, researcher: 0, user: 0, other: 0 } },
+    { item: 'lbf-101', total: 3.75, byRole: { lead: 1.0, implementer: 2.0, reviewer: 0.5, curate: 0, researcher: 0, user: 0, other: 0.25 } },
+    { item: 'unassigned', total: 10.0, byRole: { lead: 0, implementer: 0, reviewer: 0, curate: 0, researcher: 0, user: 10.0, other: 0 } },
   ]);
 
   const aggTok = aggregateLiveCost({
@@ -136,17 +136,17 @@ test('aggregateLiveCost computes costPerTask excluding dispatcher, bucketing oth
     rows: [row('lbf-101', 'lead', 1.0, 1200)],
   }, 'today', 'tok');
   assert.deepEqual(aggTok.costPerTask, [
-    { item: 'lbf-101', total: 1200, byRole: { lead: 1200, implementer: 0, reviewer: 0, curate: 0, researcher: 0, other: 0 } },
-    { item: 'unassigned', total: 0, byRole: { lead: 0, implementer: 0, reviewer: 0, curate: 0, researcher: 0, other: 0 } },
+    { item: 'lbf-101', total: 1200, byRole: { lead: 1200, implementer: 0, reviewer: 0, curate: 0, researcher: 0, user: 0, other: 0 } },
+    { item: 'unassigned', total: 0, byRole: { lead: 0, implementer: 0, reviewer: 0, curate: 0, researcher: 0, user: 0, other: 0 } },
   ]);
 
   const emptyAgg = aggregateLiveCost({ now, rows: [] }, 'today', 'usd');
   assert.deepEqual(emptyAgg.costPerTask, [
-    { item: 'unassigned', total: 0, byRole: { lead: 0, implementer: 0, reviewer: 0, curate: 0, researcher: 0, other: 0 } },
+    { item: 'unassigned', total: 0, byRole: { lead: 0, implementer: 0, reviewer: 0, curate: 0, researcher: 0, user: 0, other: 0 } },
   ]);
 });
 
-test('aggregateLiveCost gives researcher and curate their own segment and drops the owner session', () => {
+test('aggregateLiveCost gives researcher, curate and the owner session (user) their own segment', () => {
   const now = 1_700_000_000_000;
   /** @param {string} role @param {number} usd @returns {import('./dashboard.mjs').LiveCostRow} */
   const row = (role, usd) => ({
@@ -166,7 +166,7 @@ test('aggregateLiveCost gives researcher and curate their own segment and drops 
     rows: [row('researcher', 2), row('curate-writer', 3), row('user', 7), row('thinker', 1)],
   }, 'today', 'usd');
   const task = agg.costPerTask.find((t) => t.item === 'lbf-7');
-  assert.deepEqual(task, { item: 'lbf-7', total: 6, byRole: { lead: 0, implementer: 0, reviewer: 0, curate: 3, researcher: 2, other: 1 } });
+  assert.deepEqual(task, { item: 'lbf-7', total: 13, byRole: { lead: 0, implementer: 0, reviewer: 0, curate: 3, researcher: 2, user: 7, other: 1 } });
 });
 
 test('aggregateLiveCost builds daily series for 7d, 2w, and 1m windows', () => {

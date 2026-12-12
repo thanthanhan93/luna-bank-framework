@@ -206,7 +206,7 @@ function buildRoleMap(bank) {
  * @returns {string}
  */
 function resolveRole(sid, roleMap) {
-  return roleMap.get(sid) || roleMap.get(`structworker_${sid}`) || UNASSIGNED;
+  return roleMap.get(sid) || roleMap.get(`structworker_${sid}`) || 'user';
 }
 
 /**
