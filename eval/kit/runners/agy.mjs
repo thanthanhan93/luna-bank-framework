@@ -3,7 +3,7 @@ import { spawn as nodeSpawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { agyDir } from '../../../bin/source/agy.mjs';
+import { agyDir } from '../../../bin/infra/roots.mjs';
 import { parseBashArgv } from '../../../bin/feature/audit/role-normalize.mjs';
 import { envAllowlist } from '../sandbox.mjs';
 

@@ -55,11 +55,11 @@ export async function reportMain(args, bank = BANK, opts = {}) {
   const results = /** @type {Array<{ id: unknown, row?: unknown, missing: unknown[] }>} */ (r.results);
   const skippedRows = /** @type {string[]} */ (r.skippedRows);
   const skippedMeasures = /** @type {string[]} */ (r.skippedMeasures);
+  for (const s of skippedRows) console.error(`bank: audit report: row skipped: ${s}`);
   if (args.includes('--json')) { console.log(JSON.stringify({ results, skipped: skippedMeasures.sort() }, null, 2)); return 0; }
   const groups = new Map();
   for (const x of results) groups.set(x.row, [...(groups.get(x.row) ?? []), x]);
   for (const [row, xs] of [...groups].sort((a, b) => String(a[0]).localeCompare(String(b[0])))) { console.log(`${row}`); for (const x of xs) console.log(`  ${line(x)}`); }
-  for (const s of skippedRows) console.error(`bank: audit report: row skipped: ${s}`);
   for (const m of skippedMeasures) console.error(`bank: audit report: ${m} skipped (--offline)`);
   return 0;
 }

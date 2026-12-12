@@ -1,4 +1,4 @@
-// Audit data shaping helpers for suffix aggregation, grouping, guard fires, and p50-p95 bands. Used by: bin/feature/ui/core/audit-data.mjs, bin/feature/ui/core/audit-catalog.mjs.
+// Audit data shaping helpers for suffix aggregation, grouping, guard fires, and p50-p95 bands. Used by: bin/feature/ui/core/audit-unit-weeks.mjs, bin/feature/ui/core/dashboard.mjs, bin/feature/ui/core/live-rules.mjs, bin/feature/ui/views/audit-bank.mjs, bin/feature/ui/views/audit-cost.mjs.
 import { CLIS, ROLES } from './charts.mjs';
 import { parseRowPeriod, shapeDayRows, shapeWeekRows, extractSeries } from './audit-data.mjs';
 import { combineSamples, commonCombineKind, sampleOf } from '../../../entity/audit-combine.mjs';

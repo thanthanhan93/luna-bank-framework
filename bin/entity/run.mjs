@@ -5,6 +5,9 @@ import { curateDir } from './cache.mjs';
 import { readJson, writeJson } from '../infra/util.mjs';
 
 export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
+
+/** Names of the run dirs under a bank's curate cache; empty when the cache is missing. @param {string} bank @returns {string[]} */
+export const runNames = bank => { try { return readdirSync(curateDir(bank)).filter(n => RUN_RE.test(n)); } catch { return []; } };
 /** @param {string} run */
 export const runProject = run => (RUN_RE.test(run) ? run.slice(16).replace(/-\d+$/, '') : '');
 

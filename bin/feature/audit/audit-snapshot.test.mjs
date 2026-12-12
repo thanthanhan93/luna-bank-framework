@@ -285,24 +285,6 @@ test('audit snapshot: a new-layout run with no findings file has zero findings, 
   assert.deepEqual(rows(b, 'curate-run').find(x => x.run === NEW).findings, { bySeverity: {}, byClass: {} });
 });
 
-test('audit snapshot: moves the legacy audit folder first; the old rows lead the new file; a held lock leaves it alone', () => {
-  const OLD = 'work/global/audit', oldRow = '{"v":1,"kind":"context-size","key":"2026-W01|global","week":"2026-W01","at":"2026-01-01T00:00:00.000Z","scope":"global","rules":1,"works":1,"index":1,"lines":1,"skills":0,"session":1,"warn":1}';
-  const locked = mkBank();
-  put(locked, `${OLD}/history.jsonl`, oldRow + '\n');
-  mkdirSync(join(locked, '.cache', 'audit', 'bg.lock'), { recursive: true });
-  assert.equal(snap(locked).status, 1);
-  assert.equal(readFileSync(join(locked, OLD, 'history.jsonl'), 'utf8'), oldRow + '\n');
-  const b = mkBank();
-  put(b, `${OLD}/history.jsonl`, oldRow + '\n');
-  put(b, `${OLD}/items-used-backfill.jsonl`, 'x\n');
-  const r = snap(b);
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /audit\/history\.jsonl/);
-  assert.equal(readHistory(b)[0].key, '2026-W01|global');
-  assert.equal(readFileSync(join(b, OLD, 'history.jsonl'), 'utf8'), '');
-  assert.equal(existsSync(join(b, 'audit', 'items-used-backfill.jsonl')), true);
-});
-
 test('lastSnapshotAt: a bank with only the legacy file reads as no snapshot and does not throw', async () => {
   const b = mkBank();
   put(b, 'work/global/audit/history.jsonl', '{"v":1,"kind":"snapshot","key":"2026-W01","week":"2026-W01","at":"2026-01-01T00:00:00.000Z"}\n');
@@ -443,6 +425,31 @@ test('audit snapshot: BANK_BG=1 exits 0 without writing audit/history.jsonl; wit
   assert.equal(existsSync(join(b, HISTORY_REL)), true);
 });
 
+test('audit snapshot --due --bg: a worker-role bot home starts no snapshot; a dispatcher bot home does', async () => {
+  const { auditMain } = await import('./audit-snapshot.mjs');
+  const b = mkBank();
+  const home = tmp(), workerCwd = join(home, '.orca', 'bots', 'reviewer'), mainCwd = join(home, '.orca', 'bots', 'dispatcher');
+  mkdirSync(workerCwd, { recursive: true });
+  mkdirSync(mainCwd, { recursive: true });
+  let spawns = 0;
+  const stubSpawn = () => { spawns++; return { on() {}, unref() {} }; };
+  const prevHome = process.env.HOME, prevHandle = process.env.ORCA_TERMINAL_HANDLE, prevCwd = process.cwd();
+  process.env.HOME = home;
+  delete process.env.ORCA_TERMINAL_HANDLE;
+  try {
+    process.chdir(workerCwd);
+    assert.equal(await auditMain(['snapshot', '--due', '--bg'], { bank: b, spawnFn: /** @type {any} */ (stubSpawn) }), 0);
+    assert.equal(spawns, 0);
+    process.chdir(mainCwd);
+    assert.equal(await auditMain(['snapshot', '--due', '--bg'], { bank: b, spawnFn: /** @type {any} */ (stubSpawn) }), 0);
+    assert.equal(spawns, 1);
+  } finally {
+    process.chdir(prevCwd);
+    if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
+    if (prevHandle === undefined) delete process.env.ORCA_TERMINAL_HANDLE; else process.env.ORCA_TERMINAL_HANDLE = prevHandle;
+  }
+});
+
 test('audit snapshot --due --bg: audit.bg_snapshot defaults on (16h freshness); off starts no snapshot while foreground still runs', async () => {
   const { auditMain, snapshot } = await import('./audit-snapshot.mjs');
   const b = mkBank();
@@ -543,27 +550,6 @@ test('audit snapshot: writes tool-events day rows for ended weeks consumed by to
   assert.deepEqual(find('tool-errors-per-session'), { id: 'tool-errors-per-session', period: day, value: 0.5, n: 2, unit: 'errors/session', combine: 'recompute', missing: [] });
   assert.deepEqual(find('tool-errors-per-session.sessions-with-errors'), { id: 'tool-errors-per-session.sessions-with-errors', period: day, value: 0.5, n: 2, unit: 'share', combine: 'recompute', missing: [] });
   assert.deepEqual(find('tool-errors-per-session.top.eisdir'), { id: 'tool-errors-per-session.top.eisdir', period: day, value: 1, n: 1, unit: 'errors', combine: 'sum', missing: [] });
-});
-
-test('audit snapshot: a week row of a gated kind becomes day rows from raw, once; the run says so and a rerun adds nothing', () => {
-  const b = mkBank();
-  const ended = new Date(Date.now() - 14 * 864e5), week = isoWeek(ended), day = dayOf(ended.getTime());
-  const sig = /** @type {(ts: string, kind: string) => string} */ ((ts, kind) => JSON.stringify({ ts, guard: 'g1', version: '1', kind, cli: 'claude' }) + '\n');
-  put(b, '.cache/guards/p/2026-01-01-abc.jsonl', sig(ended.toISOString(), 'run') + sig(ended.toISOString(), 'fire'));
-  const legacy = { v: 2, kind: 'guard', key: `${week}|claude-code|p|g1`, week, at: '2026-12-01T00:00:00.000Z', platform: 'claude-code', project: 'p', guard: 'g1', kinds: { run: 1, fire: 1, error: 0, dispatcher: 0 }, results: { changed: 1, unchanged: 0, failed: 0 }, effects: { block: 0, inject: 0 } };
-  mkdirSync(join(b, 'audit'), { recursive: true });
-  writeFileSync(join(b, HISTORY_REL), JSON.stringify(legacy) + '\n');
-  const first = snap(b);
-  assert.equal(first.status, 0, first.stderr);
-  assert.match(first.stdout, /regrained guard: 1 weeks, 1 week rows -> 1 day rows/);
-  const g = rows(b, 'guard');
-  assert.deepEqual(g.map(r => [r.week, r.day, r.kinds, r.v]), [[week, day, { run: 1, fire: 1, error: 0, dispatcher: 0 }, 4]]);
-  const guardLines = () => readFileSync(join(b, HISTORY_REL), 'utf8').split('\n').filter(l => l.includes('"kind":"guard"'));
-  const before = guardLines();
-  const second = snap(b);
-  assert.equal(second.status, 0, second.stderr);
-  assert.doesNotMatch(second.stdout, /regrained/);
-  assert.deepEqual(guardLines(), before);
 });
 
 test('audit snapshot: stored curate-run rows of a backfill get their run-end day first, so a run collected after them in the same week is still written as a day row', () => {

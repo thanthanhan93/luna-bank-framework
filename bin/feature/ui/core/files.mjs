@@ -1,4 +1,4 @@
-// Bank UI pure file-metadata helpers. Used by: bin/feature/ui/main.mjs, bin/feature/ui/views/files.mjs, bin/feature/ui/views/dashboard.mjs, bin/feature/ui/views/kanban/board.mjs.
+// Bank UI pure file-metadata helpers. Used by: bin/feature/ui/core/kanban-lanes.mjs, bin/feature/ui/core/kanban.mjs, bin/feature/ui/core/live-overview.mjs, bin/feature/ui/core/live-tasks.mjs, bin/feature/ui/core/live-workers.mjs, bin/feature/ui/main.mjs, bin/feature/ui/views/config.mjs, bin/feature/ui/views/files.mjs, bin/feature/ui/views/kanban/board.mjs, bin/feature/ui/views/kanban/card.mjs, bin/feature/ui/views/kanban/drawer.mjs.
 
 /**
  * @typedef {{

@@ -1,7 +1,8 @@
 // Per-session context tokens of every model call and the call index of each compaction, across claude, opencode and agy. Used by: bin/feature/audit/collect/context-turns.mjs, bin/feature/live/live-context-fill.mjs.
 import { existsSync } from 'node:fs';
 import { opencodeDbPath } from '../../infra/opencode-db.mjs';
-import { agyDir as defaultAgyDir, stepContextSeries } from '../../source/agy-usage.mjs';
+import { agyDir as defaultAgyDir } from '../../infra/roots.mjs';
+import { stepContextSeries } from '../../source/agy-usage.mjs';
 import { compactionCallIndexes, readCallsIncremental } from '../../source/claude-calls.mjs';
 import { claudeProjectsDir, claudeTranscriptIndex } from '../../source/claude.mjs';
 import { assistantContextSeries } from '../../source/opencode-usage.mjs';

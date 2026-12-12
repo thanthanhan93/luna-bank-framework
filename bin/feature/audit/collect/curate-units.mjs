@@ -1,9 +1,8 @@
 // Collector for kind `curate-units`: one row per run dir with units.json (units and budget per run).
-import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tryJson } from '../../../infra/util.mjs';
 import { curateDir } from '../../../entity/cache.mjs';
-import { RUN_RE, runDate, runFiles } from '../../../entity/run.mjs';
+import { runNames, runDate, runFiles } from '../../../entity/run.mjs';
 import { isoWeek } from '../../../entity/period.mjs';
 
 /**
@@ -12,10 +11,7 @@ import { isoWeek } from '../../../entity/period.mjs';
  */
 function curateUnitsRows(bank, now) {
   const out = [];
-  /** @type {string[]} */
-  let names = [];
-  try { names = readdirSync(curateDir(bank)).filter(n => RUN_RE.test(n)); } catch {}
-  for (const run of names) {
+  for (const run of runNames(bank)) {
     const u = tryJson(runFiles(join(curateDir(bank), run)).units);
     if (!u || typeof u !== 'object') continue;
     out.push({

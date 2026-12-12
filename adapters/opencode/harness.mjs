@@ -16,6 +16,13 @@ export const fx = kind => {
 
 export const REC_SID = fx('hook.context').sessionID;
 
+/** Event-bus stand-in: each call registers a subscriber in `subs`; tests push events into `sub.q` and call `sub.wake`. */
+const makeSubscribe = subs => () => {
+  const sub = { q: [], wake: null };
+  subs.push(sub);
+  return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } };
+};
+
 export const ev = (type, sessionID, data = {}) => {
   const rec = existsSync(new URL(`./fixtures/event.${type}.json`, import.meta.url)) ? fx(`event.${type}`) : fx('event.session.execution.started');
   return { ...rec, type, data: { ...rec.data, sessionID, ...data } };
@@ -179,7 +186,7 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
     process.env.MEMORY_BANK = b;
     const { default: plugin } = /** @type {{ default: { id: string, setup: (ctx: unknown) => Promise<void> } }} */ (/** @type {unknown} */ (await import('./bank.js')));
     const hooks = {}, children = new Set(), subs = [];
-    const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
+    const subscribe = makeSubscribe(subs);
     await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async (/** @type {{ sessionID?: string }} */ { sessionID } = {}) => ({ ...fx('session.get'), location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe } });
     return makeStubEnvHelpers(b, r, hooks, children, subs);
   }
@@ -189,7 +196,7 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
     return withEnv({ MEMORY_BANK: b, TMPDIR: t(), BANK_STUB_REAL: real, BANK_STUB_CUSTOM: undefined, BANK_STUB_LOG: undefined }, async () => {
       const { plugin } = await getStubPlugin();
       const hooks = {}, children = new Set(), subs = [];
-      const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
+      const subscribe = makeSubscribe(subs);
       await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async (/** @type {{ sessionID?: string }} */ { sessionID } = {}) => ({ ...fx('session.get'), location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe } });
       return fn(makeStubEnvHelpers(b, r, hooks, children, subs));
     });
@@ -202,7 +209,7 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
       if (!sharedStubEnvInst) {
         const { plugin } = await getStubPlugin();
         const hooks = {}, children = new Set(), subs = [];
-        const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
+        const subscribe = makeSubscribe(subs);
         await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async (/** @type {{ sessionID?: string }} */ { sessionID } = {}) => ({ ...fx('session.get'), location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe } });
         sharedStubEnvInst = { hooks, children, subs };
       }
@@ -246,7 +253,7 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
     const { plugin } = await getStubPlugin();
     const fixedLog = process.env.BANK_STUB_LOG, tools = {}, perms = {}, hooks = {}, told = [], subs = [];
     const logPath = () => (dynamicLog ? process.env.BANK_STUB_LOG : fixedLog);
-    const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
+    const subscribe = makeSubscribe(subs);
     await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, synthetic: async m => { told.push(m); return {}; }, get: get ?? (async (/** @type {{ sessionID?: string }} */ { sessionID } = {}) => ({ location: { directory: repo }, ...(String(sessionID).startsWith('ses_child') ? { parentID: 'ses_parent', ...(sessionID === 'ses_child_noagent' ? {} : { agent: 'probe-cap' }) } : {}) })) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe } });
     const emit = e => { for (const sub of subs) { sub.q.push(e); sub.wake?.(); } };
     const allCalls = () => { const l = logPath(); return l && existsSync(l) ? readFileSync(l, 'utf8').split('\n').filter(Boolean).map(x => JSON.parse(x)).filter(c => !(c.a[0] === 'guard' && c.a[1] === 'signal')) : []; };
@@ -275,7 +282,7 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
     return withEnv({ BANK_STUB_CUSTOM: pathToFileURL(customPath).href, BANK_STUB_LOG: undefined, BANK_STUB_REAL: undefined }, async () => {
       const { plugin, root } = await getStubPlugin();
       const hooks = {}, tools = {}, perms = {}, subs = [];
-      const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
+      const subscribe = makeSubscribe(subs);
       await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, get: get ?? (async () => ({ location: { directory: repo } })) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe } });
       const emit = e => { for (const sub of subs) { sub.q.push(e); sub.wake?.(); } };
       return fn({ hooks, tools, perms, emit, root });

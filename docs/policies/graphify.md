@@ -15,6 +15,7 @@ After `explain`, `grep -n` then `Read` with offset/limit.
 
 - First commands when tracing callers or locating code: `graphify affected "<name>"`, `graphify explain <path>::<name>`, `graphify path "A" "B"` (before `query` or `grep`), never guessed.
 - `graphify query` is for broad natural-language questions about the corpus and is never the first command when tracing a specific caller.
+- When `affected` or `explain` finds nothing for a live function, `grep -rn` the name: graphify does not link a name taken by a destructured dynamic import (`const { f } = await import(...)`).
 - Never grep or Read inside `graphify-out/`. Sole exception: the confidence-mix script below.
 
 ## Freshness

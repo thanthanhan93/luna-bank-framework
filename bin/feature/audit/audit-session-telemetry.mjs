@@ -1,6 +1,5 @@
 // Audit history rows for session-idle, compactions, and hook-latency (Claude transcripts, opencode/agy latency signals). Used by: bin/feature/audit/collect/session-idle.mjs, bin/feature/audit/collect/compactions.mjs, bin/feature/audit/collect/hook-latency.mjs.
 import { existsSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { BANK } from '../../infra/roots.mjs';
@@ -12,6 +11,7 @@ import { readSignals, signalStem } from '../../entity/guard-signal.mjs';
 import { recentTranscripts } from '../../source/claude.mjs';
 import { opencodeDbPath } from '../../infra/opencode-db.mjs';
 import { COMPLETED_COMPACTION_SQL } from '../../source/opencode-usage.mjs';
+import { routerDir } from '../../infra/roots.mjs';
 import { isClaudeCompactBoundary } from '../../source/claude-calls.mjs';
 import { agentFiles, readJsonl } from '../../source/session-analysis.mjs';
 import { calls } from '../../source/signals.mjs';
@@ -20,7 +20,7 @@ export const IDLE_GAP_MS = 5 * 60_000;
 const BANK_HOOK_RE = /bank\.mjs|luna-bank/;
 const PREFERRED_PRICE_PROVIDERS = ['opencode', 'anthropic', 'claude', 'frogbot', 'azure'];
 
-const defaultCatalogPath = () => join(homedir(), '.9router', 'model-catalog.json');
+const defaultCatalogPath = () => join(routerDir(), 'model-catalog.json');
 
 /** @param {string} catalogPath */
 function loadPrices(catalogPath) {
