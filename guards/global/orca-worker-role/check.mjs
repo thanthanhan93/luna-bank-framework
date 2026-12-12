@@ -7,9 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 const DOUBLE_QUOTE_ESCAPES = new Set(['"', '\\', '$', '`', '\n', '\r']);
 const HEREDOC_RE = /^(-?)[ \t]*(?:'([^']+)'|"([^"]+)"|\\([^\s;&|<>]+)|([A-Za-z_][A-Za-z0-9_-]*))/;
 const HEREDOC_TOKEN_RE = /^__HEREDOC_(\d+)__$/;
-const ROLE_LINE_RE = /prompts\/agents\/([a-z0-9-]+)\.md/gi;
-const LEAD_CMD_RE = /prompts\/commands\/lead\/SKILL\.md/i;
-const LEAD_SLASH_RE = /^[ \t]*\/lead[ \t]+[a-z0-9][a-z0-9_-]*/im;
+const ROLE_MARKER_RE = /prompts\/commands\/lead\/SKILL\.md|^[ \t]*\/lead[ \t]+[a-z0-9][a-z0-9_-]*|prompts\/agents\/([a-z0-9-]+)\.md/gim;
 const ENV_ASSIGN_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const SHELL_KEYWORDS = new Set([
   'do', 'then', 'else', 'elif',
@@ -260,15 +258,16 @@ function resolveSpec(seg, prevSeg, heredocs, cwd) {
 }
 
 function evaluateSpec(specText, roles) {
-  const text = String(specText ?? '');
-  const matches = [...text.matchAll(ROLE_LINE_RE)];
-  const valid = matches.map(m => m[1].toLowerCase()).filter(r => roles.has(r));
-  if (valid.length > 0) return { fire: false, scoped: valid.some(r => WORKTREE_SCOPED_ROLES.has(r)) };
-  if (LEAD_CMD_RE.test(text) || LEAD_SLASH_RE.test(text)) return { fire: false, scoped: false, lead: true };
-  if (matches.length === 0) {
-    return { fire: true, detail: 'missing prompts/agents/<role>.md reference in worker-start spec' };
+  let named = false;
+  for (const m of String(specText ?? '').matchAll(ROLE_MARKER_RE)) {
+    if (m[1] === undefined) return { fire: false, scoped: false, lead: true };
+    const role = m[1].toLowerCase();
+    if (roles.has(role)) return { fire: false, scoped: WORKTREE_SCOPED_ROLES.has(role) };
+    named = true;
   }
-  return { fire: true, detail: 'unlisted role in worker-start spec (not in prompts/agents/*.md)' };
+  return named
+    ? { fire: true, detail: 'unlisted role in worker-start spec (not in prompts/agents/*.md)' }
+    : { fire: true, detail: 'missing prompts/agents/<role>.md reference in worker-start spec' };
 }
 
 function normalizePath(p) {
