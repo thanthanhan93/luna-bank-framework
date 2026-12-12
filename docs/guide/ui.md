@@ -30,7 +30,7 @@ Server chỉ lắng nghe trên `127.0.0.1` (cổng mặc định lấy từ `ser
 
     ---
 
-    Hiển thị lỗi/cảnh báo từ `bank check` cùng thanh 8 phần (`z.session`) so sánh tổng dung lượng context phiên sau với ngưỡng `45,000` ký tự.
+    Hiển thị lỗi/cảnh báo từ `bank check` cùng thanh 8 phần (`z.session`) so sánh tổng dung lượng context phiên sau với ngưỡng cấu hình `context.total_warn_chars` (mặc định `60,000` ký tự).
 
 -   :material-tune-variant:{ .lg } **Session context (`GET /api/context`)**
 

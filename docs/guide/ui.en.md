@@ -30,7 +30,7 @@ The server binds only to `127.0.0.1` (default port from `serve.http_port` in `co
 
     ---
 
-    Shows `bank check` errors/warnings and an 8-part stacked bar (`z.session`) comparing next-session context size against the `45,000` char limit.
+    Shows `bank check` errors/warnings and an 8-part stacked bar (`z.session`) comparing next-session context size against the configured `context.total_warn_chars` limit (default `60,000` chars).
 
 -   :material-tune-variant:{ .lg } **Session context (`GET /api/context`)**
 
