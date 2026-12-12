@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, existsSync, cpSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, cpSync, mkdirSync, writeFileSync, rmSync, watch } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -169,8 +169,17 @@ test('bank.mjs guard run turn-end (stale plugin cache): exit 0, no output, nothi
 });
 
 const hostKilled = b => signals(b).flatMap(f => readFileSync(join(b, '.cache', 'guards', String(f)), 'utf8').split('\n').filter(l => l.includes('host-killed')));
-const hangBank = () => { const b = blockBank(); put(b, 'guards/global/no-rm/check.mjs', 'export default () => new Promise(() => { setTimeout(() => process.exit(0), 1500); });\n'); return b; };
-const spawnGuardRun = (b, t, cli = 'claude') => spawnProc('node', [SCRIPT, 'guard', 'run', 'before-tool', '--cli', cli], { env: { ...process.env, MEMORY_BANK: b }, cwd: tmp(), stdio: ['pipe', 'pipe', 'pipe'], t });
+const HANG_READY = 'hang-ready';
+const hangBank = () => { const b = blockBank(); put(b, 'guards/global/no-rm/check.mjs', `import { writeFileSync } from 'node:fs';\nconst parent = process.ppid;\nexport default () => new Promise(() => { writeFileSync('${HANG_READY}', ''); setInterval(() => { if (process.ppid !== parent) process.exit(0); }, 50); });\n`); return b; };
+const spawnGuardRun = (b, t, cli = 'claude') => spawnProc('node', [SCRIPT, 'guard', 'run', 'before-tool', '--cli', cli], { env: { ...process.env, MEMORY_BANK: b, BANK_GUARD_CHECK_TIMEOUT_MS: '600000', BANK_GUARD_DISPATCH_TIMEOUT_MS: '600000' }, cwd: tmp(), stdio: ['pipe', 'pipe', 'pipe'], t });
+/** Resolves once the hanging check writes HANG_READY in its guard dir: the dispatcher is then past stdin parsing, so SIGTERM meets the installed handler and the event session id. */
+const hangReady = (b, c) => new Promise((res, rej) => {
+  const dir = join(b, 'guards', 'global', 'no-rm');
+  const file = join(dir, HANG_READY);
+  const w = watch(dir, () => { if (existsSync(file)) { w.close(); res(undefined); } });
+  c.done.then(() => { w.close(); rej(new Error(`guard run exited before the check started: ${c.out()}${c.err()}`)); });
+  if (existsSync(file)) { w.close(); res(undefined); }
+});
 
 test('hooks.json: every entry with a timeout leaves at least twice the guard dispatch deadline', () => {
   const hooks = JSON.parse(readFileSync(join(REPO_ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks;
@@ -189,7 +198,7 @@ test('bank guard run: SIGTERM from the host records one host-killed signal and e
   const b = hangBank();
   const c = spawnGuardRun(b, t);
   c.stdin.end(PRE);
-  await new Promise(r => setTimeout(r, 1000));
+  await hangReady(b, c);
   c.kill('SIGTERM');
   const { code } = await c.done;
   assert.equal(code, 143);
@@ -204,7 +213,7 @@ test('bank guard run: SIGTERM under another CLI is recorded under that CLI, not 
   const b = hangBank();
   const c = spawnGuardRun(b, t, 'opencode');
   c.stdin.end(PRE);
-  await new Promise(r => setTimeout(r, 1000));
+  await hangReady(b, c);
   c.kill('SIGTERM');
   const { code } = await c.done;
   assert.equal(code, 143);
