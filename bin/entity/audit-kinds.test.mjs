@@ -4,15 +4,15 @@ import { KIND_TABLE, DAY_GRAIN_FROM, checkRow, sampleRow, missingPaths, weekRowA
 import { periodKind, periodBounds } from './period.mjs';
 
 test('guard row without common fields passes; missing guard is named', () => {
-  const row = { platform: 'claude-code', day: '2026-11-10', effects: { block: 0, inject: 0 }, project: 'p', guard: 'g', kinds: { run: 0, fire: 0, error: 0, dispatcher: 0 }, results: { changed: 0, unchanged: 0, failed: 0 } };
+  const row = { platform: 'claude-code', day: '2026-11-10', effects: { block: 0, inject: 0 }, project: 'p', guard: 'g', kinds: { run: 0, fire: 0, error: 0, dispatcher: 0 } };
   assert.deepEqual(checkRow('guard', row), []);
-  const v1 = /** @type {Record<string, unknown>} */ ({ ...row });
+  const v1 = /** @type {Record<string, unknown>} */ ({ ...row, results: { changed: 0, unchanged: 0, failed: 0 } });
   delete v1.platform; delete v1.effects; delete v1.day;
   assert.deepEqual(checkRow('guard', v1, 1), [], 'a v1 row passes its own version');
-  const v2 = /** @type {Record<string, unknown>} */ ({ ...row });
+  const v2 = /** @type {Record<string, unknown>} */ ({ ...row, results: { changed: 0, unchanged: 0, failed: 0 } });
   delete v2.day;
   assert.deepEqual(checkRow('guard', v2, 2), [], 'a v2 (week-shaped) row passes its own version');
-  assert.deepEqual(checkRow('guard', v2), ['day: missing'], 'the current version needs the day');
+  assert.deepEqual(checkRow('guard', v2), ['day: missing', 'results: unexpected field'], 'the current version needs the day and has no results');
   const rest = /** @type {Record<string, unknown>} */ ({ ...row });
   delete rest.guard;
   const p = checkRow('guard', rest);
@@ -105,7 +105,7 @@ test('the six collector-gated kinds: the current version carries day, the versio
   for (const kind of ['session-cost', 'bank-use', 'guard', 'guard-sessions', 'tool-events', 'test-run-week']) {
     const { v, fields } = table[kind];
     assert.ok('day' in fields[v], `${kind} v${v} has day`);
-    const dayless = kind === 'test-run-week' ? 1 : v - 1;
+    const dayless = kind === 'test-run-week' ? 1 : kind === 'guard' ? 2 : v - 1;
     assert.ok(!('day' in fields[dayless]), `${kind} v${dayless} has no day`);
   }
   const base = { week: '2026-W49', platform: 'claude-code', project: 'p', guard: 'g' };

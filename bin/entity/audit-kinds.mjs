@@ -1,13 +1,15 @@
 // Audit kinds entity: the one owner of the history row kinds (audit spec R6): name, version, key function and one field schema per version.
 import { nullable, checkFields, sampleFields, schemaPaths } from './audit-schema.mjs';
-import { GUARD_KINDS, SIGNAL_RESULTS, SIGNAL_EFFECTS } from './guard-signal.mjs';
+import { GUARD_KINDS, SIGNAL_EFFECTS } from './guard-signal.mjs';
 import { comparePeriods, periodKind, weekOfDay } from './period.mjs';
 
 /** @param {readonly string[]} names */
 const counts = names => Object.fromEntries(names.map(n => [n, 'number']));
 
-const GUARD_V1 = { project: 'string', guard: 'string', kinds: counts(GUARD_KINDS), results: counts(SIGNAL_RESULTS) };
+const GUARD_V1 = { project: 'string', guard: 'string', kinds: counts(GUARD_KINDS), results: counts(['changed', 'unchanged', 'failed']) };
 const GUARD_V2 = { ...GUARD_V1, platform: 'string', effects: counts(SIGNAL_EFFECTS) };
+// v4 drops `results`: no guard writer records a result (ADR 0041 rejects the `fix` and `log` effects that would have one).
+const { results: _results, ...GUARD_V4 } = { ...GUARD_V2, day: 'string' };
 
 const SESSION_COST_V1 = {
   platform: 'string', session: 'string', '?parent': 'string|null', agent: 'string|null', model: 'string|null', project: 'string|null', directory: 'string',
@@ -61,8 +63,8 @@ export const KIND_TABLE = Object.freeze({
     fields: { 1: { run: 'string', seq: 'number', severity: 'string', '?step': 'string|null', '?role': 'string|null', '?attempt': 'number|null', '?class': 'string|null' } },
   },
   guard: {
-    name: 'guard', v: 3, key: /** @param {AuditRow} r */ r => (r.platform === undefined ? `${r.week}|${r.project}|${r.guard}` : `${weekDayPrefix(r)}${r.platform}|${r.project}|${r.guard}`),
-    fields: { 1: GUARD_V1, 2: GUARD_V2, 3: { ...GUARD_V2, day: 'string' } },
+    name: 'guard', v: 4, key: /** @param {AuditRow} r */ r => (r.platform === undefined ? `${r.week}|${r.project}|${r.guard}` : `${weekDayPrefix(r)}${r.platform}|${r.project}|${r.guard}`),
+    fields: { 1: GUARD_V1, 2: GUARD_V2, 3: { ...GUARD_V2, day: 'string' }, 4: GUARD_V4 },
   },
   'guard-sessions': {
     name: 'guard-sessions', v: 2, key: /** @param {AuditRow} r */ r => `${weekDayPrefix(r)}${r.platform}`,

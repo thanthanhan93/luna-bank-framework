@@ -6,7 +6,7 @@ import { tmp } from '../testkit.mjs';
 import { HISTORY_REL, appendRows, replaceRows, readHistory, migrateAudit, migrateRoleInvariantKeys, judgeDir, lastSnapshotAt } from './audit-history.mjs';
 import { KINDS, AUDIT_DIR, layerDirs } from './layers.mjs';
 
-const GUARD = { kind: 'guard', week: '2026-W40', day: '2026-09-30', platform: 'claude-code', effects: { block: 0, inject: 0 }, project: 'p', guard: 'g', kinds: { run: 0, fire: 0, error: 0, dispatcher: 0 }, results: { changed: 0, unchanged: 0, failed: 0 } };
+const GUARD = { kind: 'guard', week: '2026-W40', day: '2026-09-30', platform: 'claude-code', effects: { block: 0, inject: 0 }, project: 'p', guard: 'g', kinds: { run: 0, fire: 0, error: 0, dispatcher: 0 } };
 const NOW = new Date('2026-11-16T10:00:00Z');
 
 test('a bad row throws and nothing is written, even beside a good row', () => {
@@ -21,7 +21,7 @@ test('a bad row throws and nothing is written, even beside a good row', () => {
 test('a good row is stamped with the kind v; a rerun appends nothing', () => {
   const b = tmp();
   const [r] = appendRows(b, [GUARD], NOW);
-  assert.equal(r.v, 3);
+  assert.equal(r.v, 4);
   assert.deepEqual(appendRows(b, [GUARD], NOW), []);
   assert.equal(readHistory(b).length, 1);
 });

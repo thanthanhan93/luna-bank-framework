@@ -38,25 +38,25 @@ test('guard-sessions collect(): counts distinct raw signal files per day of an e
   const curDay = today(new Date(NOW));
 
   putSignalFile(bank, 'alpha', `${pastDay}-abcdef12`, [
-    { ts: PAST_ISO, guard: 'gd1', version: '1', kind: 'run', result: 'unchanged' },
-    { ts: PAST_ISO, guard: 'gd1', version: '1', kind: 'fire', effect: 'block' },
+    { ts: PAST_ISO, guard: 'gd1', version: '1', kind: 'run', cli: 'claude' },
+    { ts: PAST_ISO, guard: 'gd1', version: '1', kind: 'fire', effect: 'block', cli: 'claude' },
     { ts: PAST_ISO, guard: 'gd2', version: '1', kind: 'dispatcher', detail: 'ok' },
   ]);
   putSignalFile(bank, 'beta', `${pastDay}-99887766`, [
-    { ts: PAST_ISO, guard: 'gd1', version: '1', kind: 'run', result: 'changed' },
+    { ts: PAST_ISO, guard: 'gd1', version: '1', kind: 'run', cli: 'claude' },
   ]);
   putSignalFile(bank, 'alpha', `${pastDay}-nosid`, [
-    { ts: PAST_ISO, guard: 'gd1', version: '1', kind: 'run', result: 'unchanged' },
+    { ts: PAST_ISO, guard: 'gd1', version: '1', kind: 'run', cli: 'claude' },
   ]);
   putSignalFile(bank, 'beta', `${pastDay}-nosid`, [
-    { ts: PAST_ISO, guard: 'gd1', version: '1', kind: 'run', result: 'unchanged' },
+    { ts: PAST_ISO, guard: 'gd1', version: '1', kind: 'run', cli: 'claude' },
   ]);
   putSignalFile(bank, 'alpha', `${pastDay}-ses_1234`, [
-    { ts: PAST_ISO, guard: 'gd1', version: '1', kind: 'fire', effect: 'inject' },
+    { ts: PAST_ISO, guard: 'gd1', version: '1', kind: 'fire', effect: 'inject', cli: 'opencode' },
   ]);
   putSignalFile(bank, 'alpha', `${olderDay}-deadbeef`, [
     { ts: 'not-a-timestamp', guard: 'gd1', version: '1', kind: 'run' },
-    { ts: OLDER_ISO, guard: 'gd1', version: '1', kind: 'run', result: 'unchanged' },
+    { ts: OLDER_ISO, guard: 'gd1', version: '1', kind: 'run', cli: 'claude' },
   ]);
   putSignalFile(bank, 'alpha', `${curDay}-cur12345`, [
     { ts: NOW_ISO, guard: 'gd1', version: '1', kind: 'fire', effect: 'block' },
