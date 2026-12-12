@@ -82,6 +82,7 @@ Shared terms are in `prompts/protocol/glossary.md`.
 | A torn history line does not prevent reading the next complete row. | test: bin/feature/audit/audit-snapshot.test.mjs "audit history: a torn last line is skipped by the reader and does not swallow the next row" |
 | A measure without a user-set bar has no pass or fail verdict. | test: bin/feature/audit/report.test.mjs "audit report without a user-set bar shows each measure number with no pass or fail verdict" |
 | Test-run week collector writes one row per day and counts flakes only on the same clean commit head within the day. | test: bin/feature/audit/collect/test-run-week.test.mjs "test-run-week: one row per day of an ended week, skips the current week, and detects flakyHeads only on the same clean head within the day" |
+| Test-run week collector records the day's maximum orphan-process count (not the sum) and omits it for a day no run measured. | test: bin/feature/audit/collect/test-run-week.test.mjs "test-run-week: orphansMax is the max of the day records that carry orphans, and absent when none does" |
 
 ## Reference
 
