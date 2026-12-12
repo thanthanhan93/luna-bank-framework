@@ -311,7 +311,7 @@ Chạy các lệnh sau tại repo chứa `bin/bank.mjs`.
     | `curate-omissions-per-run` | Trung bình số finding `class: omission` của mỗi run trong tập đó (gồm cả trước retry)? |
     | `curate-fix-prs-per-month` | Mỗi tháng có bao nhiêu PR sửa mã curate? |
     | `curate-accept-share` | Theo lớp, phần được áp dụng trên tổng áp dụng, decline, veto và skip (chỉ `curate-run` v3)? |
-    | `curate-accepted-items-per-run` | Trung vị và p90 mục được nhận theo `rule`, `skill`, `note`? |
+    | `curate-accepted-items-per-run` | Trung vị và p90 mục được nhận theo `rule`, `skill`, `note`, và trung vị tổng mục được nhận mỗi run (`median.total`)? |
     | `curate-duration-and-manual-share` | Thời gian trung vị và tỷ lệ run thủ công theo tuần? |
     | `curate-decline-reasons-by-layer` | Tỷ lệ decline/skip và lý do theo lớp? |
     | `curate-role-cost-and-timeouts` | Chi phí trung bình, tỷ lệ gọi role lỗi và thời gian trung vị theo role (timeout hiện thiếu phân lớp)? |

@@ -96,7 +96,7 @@ export const AUDIT_KPIS = {
     { label: 'Run time, median', measureId: 'curate-duration-and-manual-share', suffix: 'duration-median', good: 'down', unit: 'ms' },
     { label: 'USD per kept item', measureId: 'curate-usd-per-kept-item', good: 'down', unit: 'usd' },
     { label: 'Kept share', measureId: 'curate-accept-share', merge: 'mean', aggMode: 'mean-suffix', good: 'up', unit: 'pct' },
-    { label: 'Accepted per run', measureId: 'curate-accepted-items-per-run', aggMode: 'sum-suffix', good: 'up', unit: 'n', nograde: true },
+    { label: 'Accepted per run', measureId: 'curate-accepted-items-per-run', suffix: 'median.total', good: 'up', unit: 'n', nograde: true },
     { label: 'Curate notes invalidated', measureId: 'curate-written-invalidated-share', good: 'down', unit: 'pct' },
   ],
 };

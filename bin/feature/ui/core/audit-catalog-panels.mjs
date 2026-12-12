@@ -125,7 +125,6 @@ export const AUDIT_PANELS = [
     span: 6,
     form: 'stacked-bar',
     measureId: 'sessions-per-cli-role-week',
-    merge: 'sum',
     split: 'cli-role',
     good: 'flat',
     unit: 'n',

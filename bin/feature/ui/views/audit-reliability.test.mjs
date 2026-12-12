@@ -42,7 +42,7 @@ const {
 const auditState = () => ({ ...createShellState(), lens: /** @type {const} */ ('audit'), topic: 'reliability', per: /** @type {const} */ ('week') });
 
 /** @param {string} id @param {string} period @param {number} value */
-const latRow = (id, period, value) => ({ id: `hook-latency-by-event.${id}`, period, value, n: 5, unit: 'ms', missing: false });
+const latRow = (id, period, value) => ({ id: `hook-latency-by-event.${id}`, period, value, n: 5, unit: 'ms', missing: false, combine: /** @type {const} */ ('recompute') });
 const latResults = () => ({
   results: [
     latRow('claude.SessionStart.p50', '2026-W49', 5100), latRow('claude.SessionStart.p95', '2026-W49', 5400),
