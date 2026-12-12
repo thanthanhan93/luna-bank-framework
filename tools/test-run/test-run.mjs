@@ -202,9 +202,12 @@ async function main() {
     stop(124, 'SIGTERM');
   }, capMs).unref();
 
-  const code = await runNodeTest(targets, resultsFile, run, (c) => { child = c; });
+  let code = await runNodeTest(targets, resultsFile, run, (c) => { child = c; });
   if (termCode === null) {
-    leakGate(runId);
+    if (leakGate(runId) > 0) {
+      console.error('test-run: failing the run: processes it spawned outlived it (see leaked process lines above)');
+      code ||= 1;
+    }
     recordTestResults(resultsFile, targets === FULL_TARGETS ? 'full' : 'changed', code);
   }
   process.exit(termCode ?? code);

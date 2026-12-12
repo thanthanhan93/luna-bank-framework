@@ -261,7 +261,7 @@ function mkLeakRepo() {
   return repo;
 }
 
-test('test-run: kills detached children a test leaks (tagged and scratch-env) and lists each one', () => {
+test('test-run: kills detached children a test leaks (tagged and scratch-env), lists each one and fails the run', () => {
   const repo = mkLeakRepo();
   const pidsFile = join(repo, 'pids');
   try {
@@ -274,6 +274,7 @@ test('test-run: kills detached children a test leaks (tagged and scratch-env) an
     assert.equal(pids.length, 2, r.stdout + r.stderr);
     assert.deepEqual(pids.filter(alive), [], 'no leaked child survives test-run');
     for (const pid of pids) assert.match(r.stdout + r.stderr, new RegExp(`leaked process pid ${pid}\\b`));
+    assert.equal(r.status, 1, 'a leak fails the run even when every test passed');
   } finally {
     killQuietly(readPids(pidsFile));
   }
