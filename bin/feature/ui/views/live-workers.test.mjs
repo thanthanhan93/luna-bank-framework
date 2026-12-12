@@ -23,6 +23,10 @@ const mkNode = (tag) => ({
   querySelectorAll: () => [],
 });
 
+/** @type {Array<[string, (e: any) => void]>} */
+const docListeners = [];
+/** @type {any[]} */
+let docMarks = [];
 /** @type {Map<string, any>} */
 const byId = new Map();
 for (const id of ['q', 'k', 'pj', 's', 'hd', 'uc', 't', 'r']) byId.set(id, mkNode('div'));
@@ -31,8 +35,8 @@ for (const id of ['q', 'k', 'pj', 's', 'hd', 'uc', 't', 'r']) byId.set(id, mkNod
   getElementById: (/** @type {string} */ id) => byId.get(id) || null,
   createElement: mkNode,
   body: { append: () => {} },
-  addEventListener: () => {},
-  querySelectorAll: () => [],
+  addEventListener: (/** @type {string} */ type, /** @type {(e: any) => void} */ fn) => { docListeners.push([type, fn]); },
+  querySelectorAll: () => docMarks,
   activeElement: null,
 };
 /** @type {Record<string, unknown>} */ (globalThis).location = { hash: '' };
@@ -246,11 +250,11 @@ test('workers-gantt fades ended sessions, hatches an idle lead with its tag, and
     now,
     idleMs: 15 * 60_000,
     dispatches: [
-      { t: new Date(now - 100 * 60_000).toISOString(), project: 'p', item: 'lbf-7', key: 'LBF-7', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 'rev-ended', doneAt: new Date(now - 90 * 60_000).toISOString(), lastSign: 'review: APPROVE' },
+      { t: new Date(now - 100 * 60_000).toISOString(), project: 'p', item: 'lbf-7', key: 'LBF-7', role: 'reviewer', cli: 'agy', via: 'orca', dispatchId: 'rev-ended', childSession: 'ses-ended', doneAt: new Date(now - 90 * 60_000).toISOString(), lastSign: 'review: APPROVE' },
       { t: new Date(now - 5 * 60_000).toISOString(), project: 'p', item: 'lbf-7', key: 'LBF-7', role: 'implementer', cli: 'claude', via: 'orca', dispatchId: 'impl-live', doneAt: null, orcaState: '', lastSign: 'commit' },
       { t: new Date(now - 4 * 60_000).toISOString(), project: 'p', item: 'lbf-7', key: 'LBF-7', role: 'reviewer', cli: 'claude', via: 'orca', dispatchId: 'rev-live', childSession: 'ses-rev', doneAt: null, orcaState: '', lastSign: 'review' },
     ],
-    contextFill: [{ session: 'ses-rev', cli: 'claude', tokens: 61000, compactions: 0 }],
+    contextFill: [{ session: 'ses-rev', cli: 'claude', tokens: 61000, compactions: 0 }, { session: 'ses-ended', cli: 'agy', tokens: 88000, compactions: 0 }],
   }, 'today');
   ui.S = {
     bank: '/bank',
@@ -268,7 +272,10 @@ test('workers-gantt fades ended sessions, hatches an idle lead with its tag, and
   const svg = queue.find((p) => p.id === 'workers-gantt').draw(1200);
   const runSvg = svg.match(/<svg[\s\S]*?<\/svg>/)[0];
 
-  assert.match(runSvg, /fill-opacity="\.5"[^>]*data-tip="rev-ended reviewer on agy, 10 min, done"/);
+  assert.match(runSvg, /fill-opacity="\.5"[^>]*data-tip="rev-ended reviewer on agy, 10 min, done · context 88k"/);
+  assert.match(runSvg, /<circle data-sid="rev-ended"[^>]*fill-opacity="\.5"[^>]*data-tip="rev-ended reviewer: 88k last-call context \(done\)"/, 'an ended session in a running lane has a faded dot');
+  assert.doesNotMatch(runSvg, /<circle data-sid="rev-live"[^>]*fill-opacity/, 'a live dot is not faded');
+  assert.match(runSvg, /<rect data-sid="lead-7"[^>]*fill="url\(#wk-hatch-run\)"/, 'the idle hatch shares its session id, so hover dims it with its bar');
   assert.doesNotMatch(runSvg, /fill-opacity="\.5"[^>]*data-tip="impl-live/, 'running session is not faded');
   assert.match(runSvg, />idle 22m<\/text>/);
   assert.match(runSvg, /fill="url\(#wk-hatch-run\)"/);
@@ -380,6 +387,65 @@ test('workers-gantt widens the shared axis to the data peak so a 1M-window sessi
   const axisX1 = (/** @type {string} */ one) => Number(one.match(/<line class="grid" x1="[^"]+" x2="([^"]+)" y1="[^"]+" y2="[^"]+" style="stroke:var\(--line\)"/)?.[1]);
   assert.ok(Math.abs(big - (axisX0(svgs[1]) + 0.94 * (axisX1(svgs[1]) - axisX0(svgs[1])))) < 0.01, '940k sits at 94% of a 1M axis');
   assert.ok(Math.abs(small - (axisX0(svgs[0]) + 0.1 * (axisX1(svgs[0]) - axisX0(svgs[0])))) < 0.01, 'the running chart shares the same 1M axis: 100k at 10%');
+});
+
+test('workers-gantt idle tag and peak labels stay clear of the context strip at every width', () => {
+  resetLiveWorkersData();
+  const now = Date.now();
+  setLiveWorkersData({
+    win: 'today',
+    now,
+    idleMs: 15 * 60_000,
+    dispatches: [
+      { t: new Date(now - 4 * 60_000).toISOString(), project: 'p', item: 'lbf-5', key: 'LBF-5', role: 'implementer', cli: 'claude', via: 'orca', dispatchId: 'impl-5', childSession: 'ses-5', doneAt: null, orcaState: '', lastSign: 'commit' },
+    ],
+    contextFill: [{ session: 'ses-5', cli: 'claude', tokens: 80_000, compactions: 0 }],
+  }, 'today');
+  ui.S = {
+    bank: '/bank',
+    files: [{
+      p: 'work/p/backlog/lbf-5.md', dir: 'work/p/backlog', key: 'LBF-5', title: 'Five', state: 'running', status: 'running',
+      workers: { leads: [{ dispatchId: 'lead-5', cli: 'claude', role: 'lead', state: 'ready', liveness: 'idle', startedAt: new Date(now - 260 * 60_000).toISOString(), completedAt: new Date(now - 200 * 60_000).toISOString() }] },
+    }],
+    trash: [],
+    kinds: ['work'],
+  };
+  byId.get('pj').value = '';
+  /** @type {any[]} */
+  const queue = [];
+  getScreen('live', 'workers')?.({ state: liveState(), drawQueue: queue });
+  const spec = queue.find((p) => p.id === 'workers-gantt');
+  for (const w of [370, 374, 439, 440, 453, 454, 480, 699, 700, 1400]) {
+    const runSvg = spec.draw(w).match(/<svg[\s\S]*?<\/svg>/)?.[0] ?? '';
+    const tag = runSvg.match(/<text class="tick" x="([^"]+)" y="[^"]+" style="fill:var\(--serious\);font-weight:600">(idle [^<]+)<\/text>/);
+    assert.ok(tag, `width ${w}: idle tag drawn`);
+    const tagEnd = Number(tag[1]) + tag[2].length * 6.2;
+    const ringLeft = Number(runSvg.match(/<circle data-sid="lead-5" cx="([^"]+)" cy="[^"]+" r="3\.5"/)?.[1]) - 3.5;
+    assert.ok(tagEnd < ringLeft, `width ${w}: idle tag ends at ${tagEnd.toFixed(1)}, strip starts at ${ringLeft.toFixed(1)}`);
+    const peak = runSvg.match(/<text class="tick" x="([^"]+)" y="[^"]+">implementer<\/text>/);
+    assert.ok(peak, `width ${w}: peak role drawn in full`);
+    assert.ok(Number(peak[1]) + 'implementer'.length * 6.2 <= Math.max(w, 370) + 1, `width ${w}: peak role label inside the SVG`);
+  }
+});
+
+test('hovering a bar or dot dims every other session in the same chart and leaving clears it', () => {
+  const over = docListeners.filter(([t]) => t === 'mouseover').map(([, fn]) => fn);
+  assert.ok(over.length >= 1, 'the view binds a document mouseover handler');
+  /** @param {string} sid */
+  const mark = (sid) => {
+    /** @type {Set<string>} */
+    const cls = new Set();
+    return { sid, cls, getAttribute: () => sid, classList: { add: (/** @type {string} */ c) => cls.add(c), remove: (/** @type {string} */ c) => cls.delete(c) } };
+  };
+  const marks = [mark('a'), mark('a'), mark('b'), mark('c')];
+  docMarks = marks;
+  const svg = { querySelectorAll: () => marks };
+  const target = (/** @type {any} */ hit) => ({ closest: (/** @type {string} */ sel) => (sel === 'svg' ? svg : hit) });
+  for (const fn of over) fn({ target: target(marks[0]) });
+  assert.deepEqual(marks.map((m) => m.cls.has('dim')), [false, false, true, true], 'every mark of another session is dimmed, both marks of the hovered session stay');
+  for (const fn of over) fn({ target: target(null) });
+  assert.deepEqual(marks.map((m) => m.cls.has('dim')), [false, false, false, false], 'leaving a mark clears the dimming');
+  docMarks = [];
 });
 
 test('live workers screen fetches /api/live-workers?win= and triggers refresh', async () => {

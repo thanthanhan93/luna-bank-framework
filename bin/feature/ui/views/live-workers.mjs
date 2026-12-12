@@ -107,9 +107,9 @@ function bindFinishedToggle() {
  */
 function drawLanes(id, w, lanes, now, { running, maxT }) {
   const narrow = w < 700;
-  const compact = w < 440;
-  const L0 = compact ? 90 : narrow ? 120 : 250;
-  const GUT = compact ? 24 : 84;
+  const compact = w < 454;
+  const L0 = compact ? 84 : narrow ? 120 : 250;
+  const GUT = compact ? 76 : 84;
   const CW = compact ? 150 : narrow ? 170 : 260;
   const AXW = CW - 92;
   const iw = Math.max(compact ? 60 : 80, w - L0 - GUT - CW);
@@ -130,7 +130,7 @@ function drawLanes(id, w, lanes, now, { running, maxT }) {
     let out = `<rect data-sid="${esc(s.id)}" x="${x1}" y="${y}" width="${wd}" height="${h}" rx="2" fill="${roleC(s.role)}"${faded ? ' fill-opacity=".5"' : ''} data-tip="${esc(tip)}"/>`;
     if (s.quiet) {
       const hw = Math.min(wd, (s.idleMin / GANTT_SPAN_MIN) * iw);
-      out += `<rect x="${x1 + wd - hw}" y="${y}" width="${hw}" height="${h}" fill="url(#${hatchId})" data-tip="${esc(`idle ${s.idleMin} min since its last event`)}"/>`;
+      out += `<rect data-sid="${esc(s.id)}" x="${x1 + wd - hw}" y="${y}" width="${hw}" height="${h}" fill="url(#${hatchId})" data-tip="${esc(`idle ${s.idleMin} min since its last event`)}"/>`;
       out += `<text class="tick" x="${x1 + wd + 4}" y="${y + h - 1}" style="fill:var(--serious);font-weight:600">idle ${esc(hm(s.idleMin))}</text>`;
     }
     return out;
