@@ -914,3 +914,40 @@ test('workerStates: a terminal worker whose spec names no role stays ? and is ca
     rmSync(bank, { recursive: true, force: true });
   }
 });
+
+test('workerStates: a live worker carries Orca terminal.lastOutputAt on its lead; a terminal worker carries null', async () => {
+  const bank = makeBank();
+  try {
+    writeClaim(bank, 'p', 'item-1', 'LBF-1', '/repo/.worktrees/LBF-1');
+    const items = [{ id: 'item-1', owner: 'LBF-1', checkout: '/repo/.worktrees/LBF-1', status: 'running' }];
+    const lastOutputAt = 1_765_000_000_000;
+    /** @param {string[]} args */
+    const orca = args => {
+      if (args[1] === 'worker-list') {
+        return {
+          workers: [
+            { dispatchId: 'done', state: 'succeeded', liveness: 'live', workspace: 'w::/repo/.worktrees/LBF-1' },
+            { dispatchId: 'live', state: 'running', liveness: 'live', workspace: 'w::/repo/.worktrees/LBF-1' },
+          ],
+        };
+      }
+      if (args[1] === 'worker-show') {
+        return {
+          dispatch: { depth: 1, creatorDispatchId: null, runId: 'r', taskId: 't' },
+          worker: { startOptions: { launch: { effective: { agent: 'claude', model: 'opus' } } } },
+          terminal: { lastOutputAt },
+        };
+      }
+      if (args[1] === 'task-list') return { tasks: [{ id: 't', spec: 'act as prompts/agents/implementer.md' }] };
+      return null;
+    };
+
+    const out = await workerStates('p', { bank, orca, items });
+    /** @type {Array<{ dispatchId: string, lastOutputAt: number | null }>} */
+    const leads = out?.get('item-1')?.leads ?? [];
+    assert.equal(leads.find(l => l.dispatchId === 'live')?.lastOutputAt, lastOutputAt);
+    assert.equal(leads.find(l => l.dispatchId === 'done')?.lastOutputAt, null);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
