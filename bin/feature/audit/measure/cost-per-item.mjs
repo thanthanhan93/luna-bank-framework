@@ -1,4 +1,4 @@
-// Measure cost-per-item: weekly USD of every session tied to a backlog item (top 10 items, merged PR count) and p50/p95 USD per item kind.
+// Measure cost-per-item, "item total cost": weekly USD of every session tied to a backlog item by directory or claim, not only its first Orca run (that is `orchestrate-usd-per-run`, "first-run cost"): (top 10 items, merged PR count) and p50/p95 USD per item kind.
 import { hasPreRemovalPiWeek, percentile } from '../measure-kit.mjs';
 import { resolveItem } from './role-model-cost-week.mjs';
 

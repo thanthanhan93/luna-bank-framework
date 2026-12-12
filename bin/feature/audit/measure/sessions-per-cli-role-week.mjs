@@ -1,6 +1,6 @@
 // Measure sessions-per-cli-role-week: weekly sessions split by CLI and role.
 import { hasPreRemovalPi } from '../measure-kit.mjs';
-import { roleGroupOf, unitKey } from '../session-role.mjs';
+import { roleGroupOf, unitKey } from '../../../entity/session-unit.mjs';
 
 /** @param {{ 'session-cost': { platform: string, session: string, agent?: string | null, parent?: string | null }[] }} rows @param {{ period: string, forever?: Record<string, any> }} ctx */
 function compute(rows, { period, forever }) {
@@ -15,7 +15,7 @@ function compute(rows, { period, forever }) {
   return [...counts].sort((a, b) => a[0].localeCompare(b[0])).map(([suffix, count]) => ({ suffix, value: count, n: count, missing: pi }));
 }
 
-/** @param {string} platform @param {string} session @param {string | null} [parent] @param {string} [agent] */
+/** @param {string} platform @param {string} session @param {string | null} [parent] @param {string | null} [agent] */
 const row = (platform, session, parent = null, agent = 'main') => ({
   v: 1, kind: 'session-cost', week: '2026-W48', at: '2026-11-26T00:00:00.000Z',
   platform, session, parent, agent, model: 'sonnet', project: 'p', directory: '/p',

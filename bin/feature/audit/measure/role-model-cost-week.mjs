@@ -1,7 +1,7 @@
 // Measure role-model-cost-week: weekly session cost and counts by CLI, role group, model, item, and coverage.
 import { hasPreRemovalPi, share } from '../measure-kit.mjs';
 import { worktreeBranch } from '../../../entity/backlog.mjs';
-import { isRootRow, roleGroupOf } from '../session-role.mjs';
+import { isRootRow, roleGroupOf } from '../../../entity/session-unit.mjs';
 
 /** @param {Record<string, string>} roleMap @param {string} sid */
 const hasNamedRole = (roleMap, sid) => Boolean(roleMap[sid] && roleMap[sid] !== 'worker');

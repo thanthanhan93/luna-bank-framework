@@ -2,7 +2,7 @@
 import { cfg } from '../../../infra/config.mjs';
 import { KIND_TABLE } from '../../../entity/audit-kinds.mjs';
 import { readContextSeries } from '../context-series.mjs';
-import { isRootRow } from '../session-role.mjs';
+import { isRootRow } from '../../../entity/session-unit.mjs';
 
 /** Platform name of `session-cost` rows per reader CLI name. */
 const PLATFORM_OF = /** @type {const} */ ({ claude: 'claude-code', opencode: 'opencode', agy: 'agy' });
@@ -19,7 +19,7 @@ export function sessionTotals(history) {
   const latest = new Map();
   for (const r of history) if (r.kind === 'session-cost' && typeof r.day === 'string') latest.set(r.key ?? KIND_TABLE['session-cost'].key(r), r);
   return [...latest.values()].map(r => ({
-    platform: r.platform, session: r.session, agent: r.agent ?? null, root: isRootRow(r), week: r.week, day: r.day,
+    platform: r.platform, session: r.session, agent: r.agent ?? null, root: isRootRow({ platform: r.platform, agent: r.agent, parent: r.parent }), week: r.week, day: r.day,
     cost: typeof r.cost === 'number' ? r.cost : null,
     tokens: r.tokens.in + r.tokens.out + r.tokens.cacheRead + r.tokens.cacheWrite,
   }));

@@ -181,7 +181,7 @@ Mỗi measure trả lời một câu hỏi cụ thể; mở từng nhóm dưới
     |---|---|
     | `orchestrate-handoff-to-merge-hours-median` | Các task orchestrate có đang merge nhanh hơn không? |
     | `backlog-throughput-and-merge-time` | Mỗi tuần có bao nhiêu backlog item đi từ dispatch tới merge? |
-    | `orchestrate-usd-per-run` | Chi phí trung vị mỗi run orchestrate? |
+    | `orchestrate-usd-per-run` | First-run cost: chi phí trung vị của các session trong run Orca đầu tiên của item (tổng chi phí cả item là `cost-per-item`, item total cost)? |
     | `subagent-cost-share` | Tỉ trọng chi phí dành cho subagent? |
     | `orchestrate-prompt-bytes` | Bộ file prompt orchestrate nặng bao nhiêu bytes hiện tại? |
     | `orchestrate-owner-turns-per-run` | Owner cần bao nhiêu lượt để điều hướng một run? |

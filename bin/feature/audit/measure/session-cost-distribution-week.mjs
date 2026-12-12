@@ -1,6 +1,6 @@
 // Measure session-cost-distribution-week: per week, session units (each child or separate session on its own) and USD per cost bucket, the top 5% sessions' share of the bill, and the top 10 sessions.
 import { hasPreRemovalPi } from '../measure-kit.mjs';
-import { roleGroupOf, unitKey } from '../session-role.mjs';
+import { roleGroupOf, unitKey } from '../../../entity/session-unit.mjs';
 
 /** Lower-inclusive bucket edges in USD: a session of exactly `lo` falls in that bucket. */
 const BUCKETS = [
