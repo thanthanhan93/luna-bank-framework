@@ -66,6 +66,7 @@ export function matchStubResponse(cmdStubs, argv) {
 function buildShimScript({ cmd, configPath, nodePath }) {
   return `#!${nodePath}
 import { appendFileSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const CMD = ${JSON.stringify(cmd)};
@@ -73,11 +74,26 @@ const CONFIG_PATH = ${JSON.stringify(configPath)};
 const cfg = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
 const argv = process.argv.slice(2);
 
+function readArgFileText() {
+  const texts = [];
+  for (const flag of ['--spec-file', '--body-file']) {
+    const at = argv.indexOf(flag);
+    if (at < 0 || !argv[at + 1]) continue;
+    try {
+      texts.push(readFileSync(resolve(process.cwd(), argv[at + 1]), 'utf8'));
+    } catch {
+      continue;
+    }
+  }
+  return texts.length ? texts.join('\\n') : undefined;
+}
+
 appendFileSync(cfg.callsFile, JSON.stringify({
   ts: new Date().toISOString(),
   cmd: CMD,
   argv,
   cwd: process.cwd(),
+  argFileText: readArgFileText(),
 }) + '\\n');
 
 function matchStub(table) {
@@ -171,7 +187,7 @@ export function createStubDir({
  * Read logged calls from calls.jsonl.
  *
  * @param {string} callsFile
- * @returns {Array<{ ts: string, cmd: string, argv: string[], cwd: string }>}
+ * @returns {Array<{ ts: string, cmd: string, argv: string[], cwd: string, argFileText?: string }>}
  */
 export function readCallsLog(callsFile) {
   if (!existsSync(callsFile)) return [];
