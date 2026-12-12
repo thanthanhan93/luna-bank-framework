@@ -152,21 +152,3 @@ export function readCurateCache(bank, now = Date.now()) {
     findingsCount, findingsSev, findingsByKind,
   };
 }
-
-/**
- * Serialize Map fields to entry arrays for JSON transport.
- * @param {ReturnType<typeof readCurateCache>} c
- */
-export function serializeCurateCache(c) {
-  return {
-    ...c,
-    failClasses: [...c.failClasses.entries()],
-    failSteps: [...c.failSteps.entries()],
-    roleStats: [...c.roleStats.entries()],
-    retryByRole: [...c.retryByRole.entries()],
-    retryCostByRole: [...c.retryCostByRole.entries()],
-    declineReasons: [...c.declineReasons.entries()],
-    findingsSev: [...c.findingsSev.entries()],
-    findingsByKind: [...c.findingsByKind.entries()],
-  };
-}
