@@ -11,6 +11,7 @@ import { stuckError } from '../../entity/run-state.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { realOrSelf, underDir } from '../../infra/fs.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
+import { agySandboxProfile, sandboxed, sandboxAvailable } from '../../infra/agy-sandbox.mjs';
 import { cleanJson } from './repair.mjs';
 
 /** @typedef {'extractor' | 'writer' | 'drafter'} CurateRole */
@@ -94,7 +95,7 @@ export function agyArgv({ role, runDir, bank = join(runDir, '..'), prompt }) {
   const realRun = realOrSelf(runDir);
   const settings = {
     permissions: {
-      // agy --sandbox treats these as allow rules, not a deny: a read outside every read_file entry still succeeded (source: live probe 2026-12-12, /etc/hosts with read_file on another dir).
+      // Advisory only: agy reads outside every read_file entry (source: live probe 2026-12-12, /etc/hosts); agySandboxCommand enforces the scope.
       allow: [
         `write_file(${realRun})`,
         `edit_file(${realRun})`,
@@ -111,6 +112,15 @@ export function agyArgv({ role, runDir, bank = join(runDir, '..'), prompt }) {
     '--sandbox',
     '--settings', JSON.stringify(settings),
   ];
+}
+
+/**
+ * @param {{ role: CurateRole, runDir: string, bank: string, bin: string, argv: string[] }} opts
+ * @returns {{ cmd: string, args: string[] }}
+ */
+function agySandboxCommand({ role, runDir, bank, bin, argv }) {
+  const readDirs = [bank, ...(role === 'drafter' ? [FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR] : [])];
+  return sandboxed(bin, argv, agySandboxProfile({ readDirs, writeDirs: [runDir] }));
 }
 
 export function runnerEnv(env = process.env) {
@@ -393,14 +403,18 @@ export function findOutOfRunWrites(bank, runDir, sinceMs) {
  *   out?: string,
  *   fresh?: boolean,
  *   spawnImpl?: typeof spawn,
+ *   canSandbox?: boolean,
  * }} opts
  * @returns {Promise<SpawnRoleResult>}
  */
-export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, timeoutMs = ROLES[role].timeoutMs, saveTo, out: expectedOut, fresh = true, spawnImpl = spawn }) {
+export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, timeoutMs = ROLES[role].timeoutMs, saveTo, out: expectedOut, fresh = true, spawnImpl = spawn, canSandbox = sandboxAvailable() }) {
   return new Promise(resolve => {
     const backend = cfg('curate.backend');
     if (backend !== 'claude' && backend !== 'agy') {
       return resolve({ ok: false, code: null, error: `unknown curate.backend: ${backend}` });
+    }
+    if (backend === 'agy' && !canSandbox) {
+      return resolve({ ok: false, code: null, error: 'curate.backend=agy needs macOS sandbox-exec to confine agy reads; not available on this host' });
     }
     let out = '', err = '', timedOut = false, done = false;
     /** @type {string | null} */
@@ -415,10 +429,11 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
     if (fresh && expectedOut) try { rmSync(expectedOut, { force: true }); } catch {}
     let c;
     try {
-      const bin = isAgy ? cfg('paths.agy_bin') : 'claude';
-      const argv = isAgy ? agyArgv({ role, runDir, bank, prompt }) : claudeArgv({ role, runDir, bank, prompt });
+      const { cmd, args } = isAgy
+        ? agySandboxCommand({ role, runDir, bank, bin: cfg('paths.agy_bin'), argv: agyArgv({ role, runDir, bank, prompt }) })
+        : { cmd: 'claude', args: claudeArgv({ role, runDir, bank, prompt }) };
       const { env, extraEnv } = isAgy ? { env: bgEnv(), extraEnv: {} } : runnerEnvParts();
-      c = /** @type {import('node:child_process').ChildProcessByStdio<null, import('node:stream').Readable, import('node:stream').Readable>} */ (spawnDetached(bin, argv, { cwd: runDir, env, extraEnv, stdio: ['ignore', 'pipe', 'pipe'], spawnFn: spawnImpl }));
+      c = /** @type {import('node:child_process').ChildProcessByStdio<null, import('node:stream').Readable, import('node:stream').Readable>} */ (spawnDetached(cmd, args, { cwd: runDir, env, extraEnv, stdio: ['ignore', 'pipe', 'pipe'], spawnFn: spawnImpl }));
     } catch (e) { return fin({ ok: false, code: null, error: /** @type {Error} */ (e).message }); }
     timer = setTimeout(() => {
       timedOut = true;
