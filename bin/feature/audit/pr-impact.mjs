@@ -161,7 +161,7 @@ function findSamePeriodPrs(pr, mergedAt, periodKind, cwd, gh, { bank, offline })
   if (!pr) return { status: 'missing', reason: 'no PR', prs: [] };
   if (pr.state !== 'MERGED' || !mergedAt) return { status: 'missing', reason: 'not merged', prs: [] };
   if (offline) return { status: 'missing', reason: '--offline', prs: [] };
-  const all = cachedPrs({ bank, fetch: () => gh.mergedPrs(cwd, PR_FIELDS) });
+  const all = cachedPrs({ bank, repo: cwd, fetch: () => gh.mergedPrs(cwd, PR_FIELDS) });
   if (!all) return { status: 'missing', reason: 'merged PRs unavailable', prs: [] };
   const targetPeriod = periodForDate(mergedAt, periodKind);
   const same = all

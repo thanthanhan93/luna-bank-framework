@@ -10,6 +10,8 @@ import { once } from 'node:events';
 import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, spawnBank, waitUntil } from '../../testkit.mjs';
 import { today } from '../../infra/time.mjs';
 import { cfgDefault } from '../../infra/config.mjs';
+import { ROOT } from '../../infra/roots.mjs';
+import { repoRoot } from '../../infra/git.mjs';
 import * as uiState from '../ui/core/state.mjs';
 import * as uiFilesCore from '../ui/core/files.mjs';
 import * as uiFilesView from '../ui/views/files.mjs';
@@ -4283,6 +4285,7 @@ test('serve: GET /api/audit-measures returns kept measure results, excludes drop
     JSON.stringify({ project: 'p', t: '2026-11-25T10:00:00.000Z', action: 'review', item: 'a', meta: { verdict: 'CHANGES', findings_by_kind: { bug: 2 } } }),
   ].join('\n') + '\n');
   put(bank, '.cache/audit/gh-merged-prs.json', JSON.stringify({
+    repo: repoRoot(ROOT),
     at: Date.now(),
     prs: [
       { number: 101, title: 'prompts(protocol): tighten rule', mergedAt: '2026-11-25T12:00:00Z', files: [{ path: 'prompts/protocol/lead.md' }] },

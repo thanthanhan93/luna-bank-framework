@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync, renameSync, mkdir
 import { basename, join, relative } from 'node:path';
 import { ROOT, BANK } from '../../infra/roots.mjs';
 import { cfg } from '../../infra/config.mjs';
-import { git, project, worktrees } from '../../infra/git.mjs';
+import { git, project, repoRoot, worktrees } from '../../infra/git.mjs';
 import { mergedPrs } from '../../infra/gh.mjs';
 import { dirs, load, mds } from '../../infra/fs.mjs';
 import { statStamp } from '../../infra/stamp.mjs';
@@ -94,19 +94,20 @@ function repo({ repo = ROOT } = {}) {
 /** @param {string} bank */
 const prsCachePath = bank => join(auditDir(bank), 'gh-merged-prs.json');
 
-/** @param {{ bank?: string, now?: number, ttl?: number, fetch?: () => unknown[] | null }} [opts] */
-export function cachedPrs({ bank, now = Date.now(), ttl = cfg('gh.merged_prs_cache_ttl_ms'), fetch } = {}) {
+/** @param {{ bank?: string, repo?: string, now?: number, ttl?: number, fetch?: () => unknown[] | null }} [opts] */
+export function cachedPrs({ bank, repo = ROOT, now = Date.now(), ttl = cfg('gh.merged_prs_cache_ttl_ms'), fetch } = {}) {
   const b = /** @type {string} */ (bank);
+  const key = repoRoot(repo) || repo;
   const path = prsCachePath(b), tmpPath = `${path}.tmp-${process.pid}`;
-  const read = () => { try { const c = JSON.parse(readFileSync(path, 'utf8')); return Array.isArray(c.prs) ? c : null; } catch { return null; } };
+  const read = () => { try { const c = JSON.parse(readFileSync(path, 'utf8')); return Array.isArray(c.prs) && c.repo === key ? c : null; } catch { return null; } };
   const cached = read();
   if (cached && now - cached.at < ttl) return cached.prs;
-  const rows = fetch ? fetch() : mergedPrs(ROOT, PR_FIELDS);
+  const rows = fetch ? fetch() : mergedPrs(repo, PR_FIELDS);
   if (Array.isArray(rows)) {
     try {
       initCacheDir(b);
       mkdirSync(auditDir(b), { recursive: true });
-      writeFileSync(tmpPath, JSON.stringify({ at: now, prs: rows }));
+      writeFileSync(tmpPath, JSON.stringify({ repo: key, at: now, prs: rows }));
       renameSync(tmpPath, path);
     } catch (e) {
       rmSync(tmpPath, { force: true });
@@ -118,7 +119,7 @@ export function cachedPrs({ bank, now = Date.now(), ttl = cfg('gh.merged_prs_cac
 }
 
 function prs({ repo = ROOT, bank = BANK, now = Date.now() } = {}) {
-  const rows = cachedPrs({ bank, now, fetch: () => mergedPrs(repo, PR_FIELDS) });
+  const rows = cachedPrs({ bank, repo, now, fetch: () => mergedPrs(repo, PR_FIELDS) });
   if (!rows) throw new Error('merged PRs unavailable');
   return rows;
 }
