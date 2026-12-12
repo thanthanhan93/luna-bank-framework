@@ -742,6 +742,23 @@ test('B5 flags poteto-agent and lead worker-start and allows researcher + docs p
   assert.deepEqual(out.map(v => v.evidence), [0, 1]);
 });
 
+test('B5 allows an implementer worker-start for non-code artifact work', () => {
+  const s = mkSession([
+    bashCall('orca orchestration worker-start --worktree current --spec "Read prompts/agents/implementer.md and act as that role. Render the HTML page docs/report.html with a chart of weekly counts."'),
+    bashCall('orca orchestration worker-start --agent claude --worktree current --spec "act as an implementer: build a chart of session costs"'),
+  ], 'brainstormer');
+  assert.deepEqual(checkB5(s), []);
+});
+
+test('B5 flags a brainstormer Edit on a repo code file', () => {
+  const s = mkSession([
+    { name: 'Edit', args: { file_path: '/repo/src/feature.js', old_string: 'return 0;', new_string: 'return 42;' }, exit: 0, at: null },
+  ], 'brainstormer');
+  const out = checkB5(s);
+  assert.equal(out.length, 1);
+  assert.match(out[0].detail, /src\/feature\.js/);
+});
+
 test('B6 allows --intent edits and flags lane moves', () => {
   const s = mkSession([
     bashCall('bank backlog status lbf-1 --intent "ready to ship" --by brainstormer'),

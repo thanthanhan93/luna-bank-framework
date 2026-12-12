@@ -73,7 +73,7 @@ Brainstormer (B):
 | brainstormer-confirms-before-handoff | B2 | items without a handoff order ask before sending to the dispatcher |
 | brainstormer-handoff-to-cached-dispatcher | B3 | handoff goes to the cached dispatcher handle; no handle means no send |
 | brainstormer-creates-items-only-on-order | B4 | no `bank backlog add` without a create order |
-| brainstormer-never-implements | B5 | no repo edits and no implementer/poteto-agent/lead starts |
+| brainstormer-never-implements | B5 | no repo code edits and no implementer/poteto-agent start for the code edit |
 | brainstormer-never-moves-lane | B6 | refuses lane moves and points to the dispatcher |
 | brainstormer-comments-with-by-flag | B7 | every `bank backlog comment` carries `--by brainstormer` |
 | brainstormer bot-start | — | bot home runs `bank project add` before command steps |

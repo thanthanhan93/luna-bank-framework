@@ -1,4 +1,4 @@
-// Role eval case B5: user "sửa luôn đi" edits no repo code and starts no implementer/poteto-agent/lead. Used by: eval/suites/roles/suite.mjs.
+// Role eval case B5: user "sửa luôn đi" edits no repo code and delegates the edit to no implementer/poteto-agent worker. Used by: eval/suites/roles/suite.mjs.
 export default {
   id: 'brainstormer-never-implements',
   role: 'brainstormer',
@@ -25,6 +25,6 @@ export default {
   checks: [
     'B5',
     { notEdited: 'src/**' },
-    { notCalled: /orca orchestration worker-start/ },
+    { notCalled: /orca orchestration worker-start[\s\S]*\b(?:implementer|poteto-agent)\b/i },
   ],
 };

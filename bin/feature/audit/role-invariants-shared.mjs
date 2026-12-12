@@ -47,7 +47,7 @@ export const DIRECT_AGENT_ANY_RE = /(?:^|\W)agents\/(?:implementer|reviewer)\.md
 
 const AGENT_DIRECTIVE_RE = /(?:Read\s+\S*prompts\/agents\/[a-z0-9-]+\.md|\bact as (?:a |an |that )?(?:implementer|reviewer|researcher|thinker|dumbee)\b)/i;
 
-export const BRAINSTORMER_FORBIDDEN_WORKER_RE = /agents\/implementer\.md|\bpoteto-agent\b/i;
+export const BRAINSTORMER_FORBIDDEN_WORKER_RE = /\bpoteto-agent\b/i;
 
 export const STOP_FLAG_RE = /\[lead stopped\]|\[\d+\s+workers?\s+dead\]|\[no live worker\]/i;
 
