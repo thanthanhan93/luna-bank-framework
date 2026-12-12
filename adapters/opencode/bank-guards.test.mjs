@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkbank, mkput, mkrepo, put as putBank, spawnBank } from '../../bin/testkit.mjs';
@@ -107,7 +108,13 @@ test('guard dispatcher timeout: a hanging bank lets the call through', () => wit
   await exec(p, 'shell', { command: 'rm x' }, 'ses_hang_before');
   assert.ok(Date.now() - t0 >= 1200, 'the adapter waited for the guard until its budget');
   assert.equal((await evalPerm(p, 'shell', 'rm x', 'ses_hang_before')).effect, 'allow');
+  await pollUntil(() => signalChildren().length === 0);
+  assert.deepEqual(signalChildren(), [], 'no guard signal process outlives the hang-mode call');
 })));
+
+const signalChildren = () => execFileSync('ps', ['-A', '-ww', '-o', 'pid=,ppid=,command='], { encoding: 'utf8' })
+  .split('\n')
+  .filter(l => Number(l.trim().split(/\s+/)[1]) === process.pid && l.includes('guard signal'));
 
 test('tool input with quotes, newlines and unicode reaches the guard intact', () => withSharedMode('allow', async p => {
   const command = 'echo "a b" \'c\'\n\u00e9cho \u00fc';

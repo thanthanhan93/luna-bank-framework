@@ -323,8 +323,8 @@ test('git graph hooks: copy, graphify, or hashing failure writes failed stamp wh
   if (process.getuid?.() !== 0) {
     mkdirSync(join(main, 'graphify-out'), { recursive: true });
     chmodSync(join(main, 'graphify-out'), 0o000);
+    const wt2 = join(root, 'wt2');
     try {
-      const wt2 = join(root, 'wt2');
       const r2 = spawnSync('git', ['worktree', 'add', '-q', wt2, '-b', 'w-cfail'], {
         cwd: main,
         encoding: 'utf8',
@@ -339,7 +339,10 @@ test('git graph hooks: copy, graphify, or hashing failure writes failed stamp wh
         assert.equal(m2.ok, false);
         assert.equal(m2.error, 'copy failed');
       }
-    } finally { chmodSync(join(main, 'graphify-out'), 0o755); }
+    } finally {
+      chmodSync(join(main, 'graphify-out'), 0o755);
+      if (existsSync(join(wt2, 'graphify-out'))) chmodSync(join(wt2, 'graphify-out'), 0o755);
+    }
   }
 
   const wt3 = join(root, 'wt3'), minBin = tmp();

@@ -345,3 +345,57 @@ test('context-check: dispatcher and other main sessions keep the old warning and
     cleanup(sid);
   }
 });
+
+test('context-check: a lead past 185k gets the handoff warning mid-turn on PostToolUse, once, and a later Stop stays silent', () => {
+  const run = sessionsFor(['lead']);
+  const sid = `lead-ptu${process.pid}`, h = { hook_event_name: 'PostToolUse', session_id: sid };
+  try {
+    assert.equal(run('lead', h, 150000).stdout, '');
+    const r = run('lead', h, 190000);
+    assert.equal(r.status, 0);
+    const out = JSON.parse(r.stdout).hookSpecificOutput;
+    assert.equal(out.hookEventName, 'PostToolUse');
+    assert.match(out.additionalContext, /Context 190k tokens/);
+    assert.match(out.additionalContext, /Handoff at context limit/);
+    assert.equal(run('lead', h, 190000).stdout, '', 'once per session');
+    assert.equal(run('lead', { hook_event_name: 'Stop', session_id: sid }, 190000).stdout, '', 'Stop does not warn again');
+  } finally {
+    cleanup(sid);
+  }
+});
+
+test('context-check: a lead subagent PostToolUse (agent_id) is silent and leaves no mark, the lead call still warns once', () => {
+  const run = sessionsFor(['lead']);
+  const sid = `lead-sub${process.pid}`, h = { hook_event_name: 'PostToolUse', session_id: sid };
+  try {
+    assert.equal(run('lead', { ...h, agent_id: 'a1' }, 190000).stdout, '');
+    assert.equal(existsSync(markerOf(sid)), false);
+    assert.match(JSON.parse(run('lead', h, 190000).stdout).hookSpecificOutput.additionalContext, /Context 190k tokens/);
+    assert.equal(run('lead', h, 190000).stdout, '', 'once per session');
+  } finally {
+    cleanup(sid);
+  }
+});
+
+test('context-check: lead key env override fires mid-turn on PostToolUse at low tokens', () => {
+  const run = sessionsFor(['lead']);
+  const sid = `lead-ptuenv${process.pid}`;
+  try {
+    assert.match(JSON.parse(run('lead', { hook_event_name: 'PostToolUse', session_id: sid }, 5000, { BANK_CTX_LEAD_HANDOFF_TOKENS: '1000' }).stdout).hookSpecificOutput.additionalContext, /Context 5k tokens/);
+  } finally {
+    cleanup(sid);
+  }
+});
+
+test('context-check: PostToolUse is silent for non-lead main sessions and worker roles', () => {
+  const run = sessionsFor(['dispatcher', 'brainstormer', 'researcher']);
+  for (const role of ['dispatcher', 'brainstormer', 'researcher']) {
+    const sid = `ptu-${role}${process.pid}`, h = { hook_event_name: 'PostToolUse', session_id: sid };
+    try {
+      assert.equal(run(role, h, 190000).stdout, '');
+      assert.equal(run(role, h, 190000, { BANK_CTX_LEAD_HANDOFF_TOKENS: '1000' }).stdout, '');
+    } finally {
+      cleanup(sid);
+    }
+  }
+});
