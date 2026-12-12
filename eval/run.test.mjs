@@ -127,6 +127,19 @@ test('runEval spawns harness with mapped argv and propagates exit status', async
   assert.deepEqual(calls[0].argv, ['--old', '--new', '--only', 'recall-1', '--dry']);
 });
 
+test('runEval runs every method invocation after one fails and exits with the first failure status', async () => {
+  const calls = [];
+  const res = await runEval({
+    argv: ['skills/evaluate-prompt-change', '--dry'],
+    spawn: (script) => { calls.push(script); return calls.length === 1 ? 3 : 0; },
+  });
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].endsWith('/eval/methods/trigger/trigger.mjs'));
+  assert.ok(calls[1].endsWith('/eval/methods/probe/probe.mjs'));
+  assert.equal(res.ok, false);
+  assert.equal(res.exitCode, 3);
+});
+
 test('fails-on reports no fails-on cases cleanly when none are declared', async () => {
   const lines = [];
   let spawned = false;
