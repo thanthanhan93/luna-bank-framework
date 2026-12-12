@@ -3396,6 +3396,43 @@ test('serve: GET /api/questions formats rec as "<LETTER>. <label>" and exposes r
   assert.deepEqual(body.rows[0].opts, [{ key: 'A', text: 'Ship today' }, { key: 'B', text: 'Wait' }]);
 });
 
+test('serve: POST /api/questions/answer settles or skips an open question, /api/questions/done lists both, POST /api/questions/unskip reopens skipped ones; bad input and headerless calls are refused', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/alpha/backlog/item-one.md', `---\ncreated: ${today()}\nstatus: running\nkey: ALP-1\n---\n# Item One\n`);
+  for (const text of ['Ship now?', 'Rename?'])
+    assert.equal(ask('alpha', { item: 'ALP-1', text, options: [{ key: 'A', text: 'Yes' }, { key: 'B', text: 'No' }], rec: 'A' }, { bank }).ok, true);
+  const H = { method: 'POST', headers: { 'x-bank': '1' } };
+  /** @param {string} path */
+  const openNs = async path => (await (await fetch(`${base}${path}`)).json()).rows.map(/** @param {{ n: number }} r */ r => r.n).sort();
+  const [n1, n2] = await openNs('/api/questions');
+
+  assert.equal((await fetch(`${base}/api/questions/answer?proj=alpha&n=${n1}&answer=A`, { method: 'POST' })).status, 403);
+  assert.equal((await fetch(`${base}/api/questions/answer?proj=nope&n=${n1}&answer=A`, H)).status, 404);
+  assert.equal((await fetch(`${base}/api/questions/answer?proj=alpha&n=0&answer=A`, H)).status, 400);
+  assert.equal((await fetch(`${base}/api/questions/answer?proj=alpha&n=${n1}&answer=%20`, H)).status, 400);
+
+  const settled = await fetch(`${base}/api/questions/answer?proj=alpha&n=${n1}&answer=A`, H);
+  assert.equal(settled.status, 200);
+  const sBody = await settled.json();
+  assert.equal(sBody.status, 'settled');
+  assert.equal(sBody.sent, false);
+  assert.equal(sBody.sendReason, 'no dispatcher role file');
+  assert.equal((await fetch(`${base}/api/questions/answer?proj=alpha&n=${n1}&answer=A`, H)).status, 409, 'already answered');
+
+  const skipped = await fetch(`${base}/api/questions/answer?proj=alpha&n=${n2}&answer=X`, H);
+  assert.equal(skipped.status, 200);
+  assert.equal((await skipped.json()).status, 'skipped');
+  assert.deepEqual(await openNs('/api/questions'), []);
+  assert.deepEqual(await openNs('/api/questions/done'), [n1, n2]);
+
+  assert.equal((await fetch(`${base}/api/questions/unskip?proj=nope&item=ALP-1`, H)).status, 404);
+  assert.equal((await fetch(`${base}/api/questions/unskip?proj=alpha&item=NOPE-9`, H)).status, 409);
+  const reopened = await fetch(`${base}/api/questions/unskip?proj=alpha&item=ALP-1`, H);
+  assert.equal(reopened.status, 200);
+  assert.deepEqual((await reopened.json()).reopened.map(/** @param {{ n: number }} q */ q => q.n), [n2]);
+  assert.deepEqual(await openNs('/api/questions'), [n2]);
+});
+
 test('ui: kanban questions tab renders by project and item, respects #pj filter, badges, ordering, empty and error states', async () => {
   const { bank, base } = useBank();
   const dOld = today(new Date(Date.now() - 3 * 86400000));
@@ -4207,6 +4244,45 @@ test('serve: GET /api/live-curate returns live curate JSON for today and 7d wind
   assert.equal(r7d.status, 200);
   const d7d = await r7d.json();
   assert.equal(d7d.win, '7d');
+});
+
+test('serve: GET /api/live-tasks, live-workers, live-overview, live-rules and live-bank return JSON for the requested window; tasks clamp to today|7d, an unknown win is today', async () => {
+  const { base } = useBank();
+  /** @param {string} path */
+  const get = async path => {
+    const r = await fetch(`${base}${path}`);
+    assert.equal(r.status, 200, path);
+    assert.match(r.headers.get('content-type') ?? '', /application\/json/, path);
+    return r.json();
+  };
+  const tasks = await get('/api/live-tasks?win=7d');
+  assert.equal(tasks.win, '7d');
+  assert.ok(Array.isArray(tasks.merges), 'live-tasks merges');
+  assert.equal((await get('/api/live-tasks?win=2w')).win, 'today');
+  for (const name of ['live-workers', 'live-overview', 'live-rules', 'live-bank']) {
+    for (const win of ['7d', '2w', '1m']) {
+      const d = await get(`/api/${name}?win=${win}`);
+      assert.equal(d.win, win, `${name} win=${win}`);
+      assert.equal(typeof d.now, 'number', name);
+    }
+    assert.equal((await get(`/api/${name}?win=bogus`)).win, 'today', `${name} win=bogus`);
+  }
+  const bank = await get('/api/live-bank?win=today');
+  assert.ok('sync' in bank && 'leftovers' in bank && 'stubs' in bank);
+  const workers = await get('/api/live-workers?win=today');
+  assert.ok(Array.isArray(workers.dispatches));
+});
+
+test('serve: GET /api/adapters returns the CLI x hook-event matrix with error counts', async () => {
+  const { base } = useBank();
+  const r = await fetch(`${base}/api/adapters`);
+  assert.equal(r.status, 200);
+  const d = await r.json();
+  assert.ok(d.clis.includes('claude') && d.clis.length > 1, 'clis');
+  assert.ok(Array.isArray(d.events) && d.events.length > 0, 'events');
+  assert.equal(typeof d.matrix, 'object');
+  assert.equal(typeof d.errors.total, 'number');
+  assert.ok(!Number.isNaN(Date.parse(d.updatedAt)));
 });
 
 test('ui: header #pj filters views, #l auto-collapses on dash/config, and #config toggles context', async () => {
