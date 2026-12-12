@@ -21,7 +21,7 @@ function makeAgyDb(agyRoot, rows) {
   db.close();
 }
 
-test('role-invariants collector walks mapped transcripts, normalizes, runs role checks, and skips history duplicates', () => {
+test('role-invariants collector walks mapped transcripts, normalizes, runs role checks, skips the open week, and skips history duplicates', () => {
   const root = tmp('collect-role-inv-');
   const bank = join(root, 'bank');
   const claudeRoot = join(root, 'claude-projects');

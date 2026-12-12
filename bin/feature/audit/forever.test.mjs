@@ -65,10 +65,15 @@ test('bank tree counts a curate move (skill folded into a rule) as a write of th
   } finally { rmSync(bank, { recursive: true, force: true }); }
 });
 
-test('offline skips measures requiring merged PRs', async () => {
-  const list = /** @type {NonNullable<Parameters<typeof runMeasures>[0]>['list']} */ (/** @type {unknown} */ ([{ name: 'example', load: async () => ({ default: { id: 'example', inputs: { kinds: {}, forever: ['prs'] } } }) }]));
+test('offline skips and names measures requiring merged PRs while other measures still run', async () => {
+  const local = { id: 'local', combine: 'sum', unit: 'count', inputs: { kinds: {} }, window: { days: [0, 7] }, compute: (/** @type {unknown} */ _rows, /** @type {{ period: string }} */ { period }) => [{ period, value: 3, n: 1 }] };
+  const list = /** @type {NonNullable<Parameters<typeof runMeasures>[0]>['list']} */ (/** @type {unknown} */ ([
+    { name: 'example', load: async () => ({ default: { id: 'example', inputs: { kinds: {}, forever: ['prs'] } } }) },
+    { name: 'local', load: async () => ({ default: local }) },
+  ]));
   const result = await runMeasures({ bank: tmpdir(), offline: true, list });
   assert.deepEqual(result.skippedMeasures, ['example']);
+  assert.deepEqual(result.results.map(r => [r.id, r.value]), [['local', 3]]);
 });
 
 test('loader failure is reported for its measure without stopping other measures', async () => {
