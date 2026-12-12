@@ -10,11 +10,27 @@ const GIT = String.raw`\bgit(?:\s+(?:-[Cc]\s+${ARG}|--(?:git-dir|work-tree|names
 /** @param {string} v */
 const verb = v => new RegExp(GIT + v);
 
+/** Drops heredoc bodies so text inside them is never matched as a command.
+ * @param {string} cmd */
+function stripHeredocs(cmd) {
+  const out = []; let end = '', dash = false;
+  for (const line of cmd.split('\n')) {
+    if (end) {
+      if ((dash ? line.replace(/^\t+/, '') : line).trimEnd() === end) end = '';
+      continue;
+    }
+    out.push(line);
+    const hm = line.match(/<<(?!<)(-?)\s*(?:"([^"]+)"|'([^']+)'|\\?([\w.-]+))/);
+    if (hm) { dash = hm[1] === '-'; end = hm[2] || hm[3] || hm[4]; }
+  }
+  return out.join('\n');
+}
+
 /** @param {string} input */
 function gitGuard(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
   if (!h || h.tool_name !== 'Bash' || !h.tool_input?.command) return;
-  const cmd = String(h.tool_input.command);
+  const cmd = stripHeredocs(String(h.tool_input.command));
   if (!verb('(?:push|checkout|switch|commit|worktree)\\b').test(cmd)) return;
   const cwd = h.cwd || process.cwd();
   /** @param {string} bin @param {string[]} args @param {number} [timeout] */
@@ -41,7 +57,7 @@ function gitGuard(input) {
         const nonFlag = args.find(a => a !== '-' && !a.startsWith('-'));
         const selfSwitch = !hasCreate && nonFlag === cur;
         const backToMain = !hasCreate && nonFlag === 'main';
-        const restore = m[1] === 'checkout' && !nonFlag && !hasCreate;
+        const restore = m[1] === 'checkout' && !nonFlag && !hasCreate && !args.includes('-');
         if (!selfSwitch && !backToMain && !restore) {
           const worktree = 'Use a worktree: git worktree add .worktrees/<b> -b <b>; restore files with git restore or checkout -- <file>.';
           return deny(cur === 'main'
