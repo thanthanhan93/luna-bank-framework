@@ -160,6 +160,9 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
     mkdirSync(cacheDir, { recursive: true });
     logFd = openSync(join(cacheDir, BG_LOG_FILE), 'a');
     const c = spawnDetached(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate-bg', '--bg-run', '--project', /** @type {string} */ (g.project)], { stdio: ['ignore', logFd, logFd], env: bgEnv(), extraEnv: { [LOCK_ENV]: lock || '' }, spawnFn: spawnImpl });
+    let started = false;
+    c.once('spawn', () => { started = true; });
+    c.on('error', () => { if (!started) releaseLock(cacheDir, lock); });
     const e = await spawned(c);
     if (e) err = e.message;
     c.unref();
