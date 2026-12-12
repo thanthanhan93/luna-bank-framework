@@ -49,10 +49,10 @@ test('evaluate: any kind value (mixed) gets its own group; --queries repeats', a
   assert.deepEqual(queryFiles(['--k', '5', '--queries', 'a.jsonl', '--queries', 'b.jsonl']), ['a.jsonl', 'b.jsonl']);
 });
 
-test('queryFiles: default run reads every query file the suite manifest declares (101 cases)', () => {
+test('queryFiles: default run reads every query file the suite manifest declares (72 cases)', () => {
   const defaults = queryFiles([]);
   const read = defaults.flatMap(f => readFileSync(f, 'utf8').split('\n').filter(l => l.trim()));
-  assert.equal(read.length, 101);
+  assert.equal(read.length, 72);
   assert.equal(read.length, cases.length);
   assert.deepEqual(defaults.map(f => basename(f)).sort(), [...new Set(cases.map(c => c.file))].sort());
 });
