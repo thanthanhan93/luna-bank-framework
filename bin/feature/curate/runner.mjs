@@ -95,6 +95,7 @@ export function agyArgv({ role, runDir, bank = join(runDir, '..'), prompt }) {
   const realRun = realOrSelf(runDir);
   const settings = {
     permissions: {
+      // agy --sandbox treats these as allow rules, not a deny: a read outside every read_file entry still succeeded (live probe 2026-12-12, /etc/hosts with read_file on another dir).
       allow: [
         `write_file(${realRun})`,
         `edit_file(${realRun})`,
