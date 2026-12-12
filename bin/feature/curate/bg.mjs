@@ -98,7 +98,7 @@ const TEXT = {
   'no-claude': 'the claude CLI is not on PATH',
   'no-key': 'NINEROUTER_KEY or NINEROUTER_URL is not set',
   'no-router': 'the 9router does not answer at NINEROUTER_URL',
-  'no-agy': 'the agy CLI is not on PATH',
+  'no-agy': 'the agy CLI (paths.agy_bin) is not executable',
   'below-threshold': 'too few settled logs to curate',
   running: 'a background run is in progress',
   unreviewed: 'runs are waiting for review; run /curate review',
