@@ -15,7 +15,8 @@ import {
 import { claudeProjectsDir, claudeTranscriptIndex } from '../../source/claude.mjs';
 import { opencodeDbPath } from '../../infra/opencode-db.mjs';
 import { opencodeSessionIndex } from '../../source/opencode.mjs';
-import { agyDir, agySessionIndex } from '../../source/agy.mjs';
+import { agyDir } from '../../infra/roots.mjs';
+import { agySessionIndex } from '../../source/agy.mjs';
 
 const TAB_ROLE_RE = /^(lead|dispatcher|brainstormer)(?:\s*[:\u2014-]|\s|$)/i;
 

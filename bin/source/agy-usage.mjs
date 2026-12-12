@@ -7,9 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { cfg } from '../infra/config.mjs';
 import { memoByStat, statKey } from '../infra/fs.mjs';
 import { hourBuckets } from '../infra/time.mjs';
-import { AGY_SESSION_ID_RE, agyDir, logsTranscript } from './agy.mjs';
-
-export { agyDir };
+import { AGY_SESSION_ID_RE, agyDir, logsTranscript } from '../infra/roots.mjs';
 
 function parseDirectory(urisJson) {
   try {

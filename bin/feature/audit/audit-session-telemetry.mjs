@@ -11,7 +11,7 @@ import { readSignals, signalStem } from '../../entity/guard-signal.mjs';
 import { recentTranscripts } from '../../source/claude.mjs';
 import { opencodeDbPath } from '../../infra/opencode-db.mjs';
 import { COMPLETED_COMPACTION_SQL } from '../../source/opencode-usage.mjs';
-import { routerDir } from '../../source/router.mjs';
+import { routerDir } from '../../infra/roots.mjs';
 import { isClaudeCompactBoundary } from '../../source/claude-calls.mjs';
 import { agentFiles, readJsonl } from '../../source/session-analysis.mjs';
 import { calls } from '../../source/signals.mjs';

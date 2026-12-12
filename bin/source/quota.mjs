@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cfg } from '../infra/config.mjs';
-import { routerDir as defaultRouterDir } from './router.mjs';
+import { routerDir as defaultRouterDir } from '../infra/roots.mjs';
 
 const defaultExec = (cmd, args, opts) => new Promise((ok, no) => {
   execFile(cmd, args, opts, (err, stdout) => (err ? no(err) : ok(String(stdout))));

@@ -2,11 +2,10 @@
 // Key: timestamp within JOIN_MS and equal output tokens. Prompt tokens are not a key:
 // non-Claude providers report about 2k more prompt tokens than the transcript usage.
 import { existsSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { cfg } from '../infra/config.mjs';
+import { routerDir } from '../infra/roots.mjs';
 
-export const routerDir = () => cfg('paths.router_dir') || join(homedir(), '.9router');
 const defaultRouterDb = () => cfg('paths.router_db') || join(routerDir(), 'db', 'data.sqlite');
 
 export async function loadRows(fromIso, toIso, db = defaultRouterDb()) {
