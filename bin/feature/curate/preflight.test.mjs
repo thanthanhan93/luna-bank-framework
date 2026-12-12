@@ -60,8 +60,33 @@ test('preflight: no router url or key -> null (the gate owns that refusal)', asy
   assert.equal(await preflight({ env: {}, fetchImpl: async () => { throw new Error('must not call'); } }), null);
 });
 
-test('preflight: backend=agy skips 9router check even with NINEROUTER_URL set and preflightWorstMs is 0', async () => {
-  const agyEnv = { ...env, BANK_CURATE_BACKEND: 'agy' };
-  assert.equal(preflightWorstMs(agyEnv), 0);
-  assert.equal(await preflight({ env: agyEnv, fetchImpl: async () => { throw new Error('must not call'); } }), null);
+const agyEnv = { BANK_CURATE_BACKEND: 'agy', BANK_AGY_BIN: 'agy-x', ...env };
+const agyModels = ['gemini-4-hydrogen-high', 'gemini-4-neon-medium'];
+/** @param {string[]} ids @returns {import('./preflight.mjs').AgyExec} */
+const listing = ids => async () => ({ stdout: `Fetching available models...\n${ids.map(m => `${m}\tLabel of ${m}`).join('\n')}\n` });
+
+test('preflight: backend=agy with every configured model listed -> null, never calls the router', async () => {
+  /** @type {Array<[string, string[], number]>} */
+  const seen = [];
+  const execImpl = /** @type {import('./preflight.mjs').AgyExec} */ (async (bin, args, ms) => { seen.push([bin, args, ms]); return listing(agyModels)(bin, args, ms); });
+  assert.equal(await preflight({ env: agyEnv, fetchImpl: async () => { throw new Error('must not call'); }, execImpl }), null);
+  assert.deepEqual(seen, [['agy-x', ['models'], cfg('curate.agent_timeout_ms', agyEnv) / 40]]);
+});
+
+test('preflight: backend=agy with a configured model missing -> reason names it', async () => {
+  const r = await preflight({ env: agyEnv, execImpl: listing(['gemini-4-hydrogen-high']) });
+  assert.equal(r, 'preflight: agy model gemini-4-neon-medium not listed');
+});
+
+test('preflight: backend=agy exec error and timeout -> reason', async () => {
+  const r1 = await preflight({ env: agyEnv, execImpl: async () => { throw new Error('spawn agy-x ENOENT'); } });
+  assert.equal(r1, 'preflight: agy models spawn agy-x ENOENT');
+  const t = Object.assign(new Error('x'), { name: 'TimeoutError' });
+  assert.equal(await preflight({ env: agyEnv, execImpl: async () => { throw t; } }), 'preflight: agy models timeout');
+});
+
+test('preflightWorstMs: backend=agy is one timeout, with or without a router', () => {
+  const one = cfg('curate.agent_timeout_ms', agyEnv) / 40;
+  assert.equal(preflightWorstMs(agyEnv), one);
+  assert.equal(preflightWorstMs({ BANK_CURATE_BACKEND: 'agy' }), one);
 });
