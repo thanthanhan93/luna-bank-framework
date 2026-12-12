@@ -135,6 +135,22 @@ test('migration stopped by a later project error writes nothing in earlier proje
   assert.deepEqual(snapshot(join(bank, 'work')), before);
 });
 
+test('migration with the palette exhausted by active groups exits 2, names the project, and writes nothing', async () => {
+  const repo = mkrepo('blmigexhaust'), bank = tmp('migration-exhaust-'), proj = 'blmigexhaust';
+  for (const [i, color] of backlogEntity.COLORS.entries()) {
+    put(bank, `work/${proj}/backlog/p${i}.md`, `---\ncolor: ${color}\n---\n# Parent\n`);
+    put(bank, `work/${proj}/backlog/c${i}.md`, `# Child\nParent: p${i}\n`);
+  }
+  put(bank, `work/${proj}/backlog/fresh.md`, '# Uncolored parent\n');
+  put(bank, `work/${proj}/backlog/fresh-child.md`, '# Child\nParent: fresh\n');
+  const before = snapshot(join(bank, 'work'));
+  const result = migrate(repo, bank);
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, new RegExp(`palette exhausted in ${proj}`));
+  assert.deepEqual(snapshot(join(bank, 'work')), before);
+});
+
 test('migration colors every open and done record of a repeated parent id, keeps existing colors, and reruns as a no-op', async () => {
   const repo = mkrepo('blmigrepeat'), bank = tmp('migration-repeat-'), proj = 'blmigrepeat';
   const file = (/** @type {string} */ rel) => join(bank, 'work', proj, 'backlog', rel);
@@ -241,6 +257,19 @@ test('tagging by id with several archives and no open item changes only the late
   assert.equal(readFileSync(join(dir, 'item-2026-01-01.md'), 'utf8'), '# Old\n');
   assert.equal(readFileSync(join(dir, 'item-x-2026-04-01.md'), 'utf8'), '# Other id\n');
   assert.match(readFileSync(join(dir, 'item-2026-03-01.md'), 'utf8'), /^tags: late$/m);
+});
+
+test('tagging an unknown key or id exits 2 and changes no item', async () => {
+  const repo = mkrepo('bltagunknown'), proj = 'bltagunknown';
+  put(SHARED_BANK, `work/${proj}/backlog/item.md`, '---\nkey: BU-1\n---\n# Item\n');
+  put(SHARED_BANK, `work/${proj}/backlog/done/old-2026-01-01.md`, '---\nkey: BU-2\n---\n# Old\n');
+  const before = snapshot(join(SHARED_BANK, 'work', proj));
+  for (const ref of ['BU-9', 'no-such-item']) {
+    const r = await bl(repo, 'tag', 'add', ref, 'x', '--project', proj);
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, new RegExp(`^unknown item ${ref}; run backlog list`));
+  }
+  assert.deepEqual(snapshot(join(SHARED_BANK, 'work', proj)), before);
 });
 
 test('tags require explicit valid slugs and preserve unrelated fields', async () => {
@@ -1076,6 +1105,21 @@ test('backlog todo: rejects empty --done lists, trailing commas, empty elements 
   const ok = await bl(repo, 'todo', 't', '--done', '1, 2', '--project', 'tdbad');
   assert.equal(ok.status, 0, ok.stderr);
   assert.match(readFileSync(f, 'utf8'), /- \[x\] one\n- \[x\] two/);
+});
+
+test('backlog waits-on: an item waiting on itself exits 2 on add and status, leaving no file or the item unchanged', async () => {
+  const repo = mkrepo('blwaitself'), proj = 'blwaitself', dir = join(SHARED_BANK, 'work', proj, 'backlog');
+  setPrefix(SHARED_BANK, proj, 'WS');
+  const add = await bl(repo, 'add', '--kind', 'feat', 'Self Wait', '--id', 'self-wait', '--intent', 'x', '--waits-on', 'self-wait', '--project', proj);
+  assert.equal(add.status, 2);
+  assert.match(add.stderr, /waits-on 'self-wait' is invalid/);
+  assert.equal(existsSync(join(dir, 'self-wait.md')), false);
+  put(SHARED_BANK, `work/${proj}/backlog/item.md`, '---\nkind: feat\nstatus: ready\n---\n# Item\nIntent: x\n');
+  const before = readFileSync(join(dir, 'item.md'), 'utf8');
+  const st = await bl(repo, 'status', 'item', 'todo', '--waits-on', 'item', '--project', proj);
+  assert.equal(st.status, 2);
+  assert.match(st.stderr, /waits-on 'item' is invalid/);
+  assert.equal(readFileSync(join(dir, 'item.md'), 'utf8'), before);
 });
 
 test('backlog waits-on: rejects malformed waits-on arrays and list flags rather than bypassing guards', async () => {
