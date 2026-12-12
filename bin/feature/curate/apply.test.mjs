@@ -137,7 +137,7 @@ test('apply --show: MANIFEST block prints when drafts.json is absent', () => {
   rep(d, 'note-one', { target: 'p/note-one', status: 'new', summary: 'adds note one', claims: ['x:1:1'] });
   const r = runT(b, 'curate', 'apply', '--run', id, '--show');
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /^DRAFTS 0\nMANIFEST\np\/note-one  new  claims=x:1:1  adds note one/, r.stdout);
+  assert.match(r.stdout, /^DRAFTS 0\nMANIFEST\np\/note-one {2}new {2}claims=x:1:1 {2}adds note one/, r.stdout);
 });
 
 test('apply --show: MANIFEST line carries skipped-before', () => {
