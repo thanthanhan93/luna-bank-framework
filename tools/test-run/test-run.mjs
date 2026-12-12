@@ -64,12 +64,14 @@ async function acquireLock(lockDir) {
   return token;
 }
 
+/** @returns {[string, string[]]} */
 function lowPriority(args) {
   return process.platform === 'darwin' ? ['taskpolicy', ['-c', 'utility', 'node', ...args]] : ['nice', ['-n', '10', 'node', ...args]];
 }
 
 function runNodeTest(targets, resultsFile, run, onChild) {
   return new Promise((resolve) => {
+    /** @type {NodeJS.ProcessEnv} */
     const env = { ...process.env, [RUN_ID_ENV]: run.id, TMPDIR: run.tmp };
     delete env.NODE_TEST_CONTEXT;
     const args = [

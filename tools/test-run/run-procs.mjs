@@ -28,7 +28,6 @@ function listProcs() {
   }).filter((p) => p !== null);
 }
 
-// macOS `ps -E` appends each process's initial environment after its args; Linux procps has no -E, so read /proc/<pid>/environ.
 function envReader() {
   if (process.platform === 'linux') {
     return (pid) => {
