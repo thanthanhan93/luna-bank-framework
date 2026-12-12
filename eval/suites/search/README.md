@@ -9,7 +9,7 @@ Scores `bin/feature/search.mjs` modes (`fts`, `sem`, `hybrid`) against an `rg` b
   - Compare (`origin/main` vs branch): `node eval/run.mjs search --mode compare`
 - Direct harness:
   - `node eval/suites/search/search.mjs [--k 5] [--bank DIR] [--queries FILE]... [--json [FILE]] [--fails] [--old] [--new]`
-  - Without `--queries`, runs every query file listed in `suite.mjs` (`queryFileNames`, 101 queries); `--queries` is repeatable, replaces that default and runs all given files together.
+  - Without `--queries`, runs every query file listed in `suite.mjs` (`queryFileNames`, 72 queries); `--queries` is repeatable, replaces that default and runs all given files together.
   - `--fails` lists hybrid misses.
 
 ## Query files
