@@ -137,7 +137,7 @@ Content plus a trigger `description` naming the moment it applies, held outside 
 
 A check that keeps one expected behaviour holding without relying on the agent to recall it. A guard iff all hold:
 1. **One behaviour.** It serves one behaviour the agent is expected to do or avoid; its message may list the steps that serve it.
-2. **Reads the fact the behaviour is about.** It runs as a side effect of an event of the agent's work, and fires only when a fact of that event or of the agent's state, one the behaviour is about, shows the behaviour may apply.
+2. **Tied to the behaviour's event.** It runs as a side effect of an event of the agent's work and either fires only when a fact of that event or of the agent's state, one the behaviour is about, shows the behaviour may apply, or, for an inject, fires at every occurrence of the event the behaviour is about.
 3. **Acts before the next step.** On firing, before the agent's next step, its effect reaches the agent or its user.
 
 Witness: `Lessons:` or `Failures:` lines with a user quote (`CORRECTS` lines are not witnesses), or a user order.
