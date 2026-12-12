@@ -139,7 +139,7 @@ function renderBandMinisPanel(results, def, state, drawQueue) {
 
   const anyData = rolePanels.some((r) => r.has);
   const bodyHtml = anyData
-    ? `<div class="minis" style="grid-template-columns:repeat(3,minmax(0,1fr))">${rolePanels.map((r) => `<div class="mini"><h4><i class="cliDot" style="background:${roleC(r.role)}"></i> ${esc(r.role)}</h4><div data-v="${esc(r.vid)}">${r.has ? '' : '<span class="mute">No data yet.</span>'}</div></div>`).join('')}</div>`
+    ? `<div class="minis" style="display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr))">${rolePanels.map((r) => `<div class="mini"><h4><i class="cliDot" style="background:${roleC(r.role)}"></i> ${esc(r.role)}</h4><div data-v="${esc(r.vid)}">${r.has ? '' : '<span class="mute">No data yet.</span>'}</div></div>`).join('')}</div>`
     : '<div class="row"><span class="grow mute">No recorded periods yet.</span></div>';
 
   return panel({

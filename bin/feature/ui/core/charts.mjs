@@ -91,7 +91,7 @@ export const F = {
 export const fmtU = (u, v) => (u === 'usd' ? F.usd(v) : u === 'pct' ? F.pct(v) : u === 'h' ? F.h(v) : u === 'm' ? F.m(v) : u === 'ms' ? F.ms(v) : u === 'tok' ? F.tok(v) : F.n(v));
 
 export const CLIS = ['claude', 'opencode', 'agy'];
-export const ROLES = ['lead', 'dispatcher', 'implementer', 'reviewer', 'researcher', 'curate'];
+export const ROLES = ['lead', 'dispatcher', 'implementer', 'reviewer', 'curate', 'researcher'];
 export const COST_ROLES = [...ROLES.filter((r) => r !== 'dispatcher'), 'other'];
 export const CURATE_ROLES = ['extractor', 'drafter', 'writer'];
 export const BANK_LAYERS = ['knowledge', 'rule', 'skill'];

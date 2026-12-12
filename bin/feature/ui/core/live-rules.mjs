@@ -79,24 +79,22 @@ export const INVARIANT_MEANINGS = {
 /** @param {LiveRulesPayload['graphify'] | undefined} graphify */
 function shapeGraphify(graphify) {
   const g = graphify ?? null;
-  const rows = (g?.roles || [])
-    .filter((r) => classifyRole(r.role) !== null)
-    .map((r) => {
-      const sum = r.graphify + r.grep;
-      return {
-        role: r.role,
-        graphify: r.graphify,
-        grep: r.grep,
-        share: sum > 0 ? r.graphify / sum : null,
-      };
-    })
-    .sort((a, b) => {
-      const ia = ROLES.indexOf(a.role);
-      const ib = ROLES.indexOf(b.role);
-      if (ia >= 0 && ib >= 0) return ia - ib;
-      if (ia >= 0) return -1;
-      if (ib >= 0) return 1;
-      return (b.graphify + b.grep) - (a.graphify + a.grep) || a.role.localeCompare(b.role);
+  /** @type {Map<string, { graphify: number, grep: number }>} */
+  const buckets = new Map();
+  for (const r of g?.roles || []) {
+    const role = classifyRole(r.role);
+    if (role === null) continue;
+    const acc = buckets.get(role) ?? { graphify: 0, grep: 0 };
+    acc.graphify += r.graphify;
+    acc.grep += r.grep;
+    buckets.set(role, acc);
+  }
+  const rows = [...ROLES, 'other']
+    .filter((role) => buckets.has(role))
+    .map((role) => {
+      const { graphify: gf, grep } = /** @type {{ graphify: number, grep: number }} */ (buckets.get(role));
+      const sum = gf + grep;
+      return { role, graphify: gf, grep, share: sum > 0 ? gf / sum : null };
     });
   const totalGraphify = g?.total?.graphify ?? 0;
   const totalGrep = g?.total?.grep ?? 0;
