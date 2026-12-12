@@ -400,6 +400,7 @@ test('lead worker-start must carry --agent claude, the lead row claude model, an
   const spec = '--spec "/lead lbf-259"';
   const start = flags => `orca orchestration worker-start ${flags}`;
 
+  /** @type {[string, RegExp][]} */
   const fireCases = [
     [`${start('--agent opencode --model jet-planner/glm-5p3-flash --worktree path:.')} ${spec}`, /--agent claude.*opencode/],
     [`${start('--model role-lead')} ${spec}`, /--agent claude/],
