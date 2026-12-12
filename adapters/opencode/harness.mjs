@@ -133,7 +133,7 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
   const kput = mkput(0);
   const put = (rel, s) => kput(bank, rel, s);
   const lesson = (paths, body) => `---\npaths: ${paths}\nsource: x\ncreated: 2026-01-01\n---\n${body}\n`;
-  const repo = mkrepo('p4');
+  const repo = mkrepo('p4', 'main');
   if (withDefaultBank) {
     put('rules/global/g.md', 'GLOBAL RULE\n');
     put('rules/global/go.md', lesson('["**/*.go"]', 'GO LESSON'));
