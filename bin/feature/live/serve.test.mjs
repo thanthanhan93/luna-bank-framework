@@ -2871,6 +2871,46 @@ exit 1
   }
 });
 
+test('serve: /api/state serves cached workers within serve.worker_cache_ttl_ms and refreshes them once it has elapsed', async () => {
+  const bank = tmp('srv-ttlbank-'), fakeBin = tmp('srv-ttlorca-');
+  const stateFile = join(fakeBin, 'state'), callsFile = join(fakeBin, 'calls');
+  writeFileSync(stateFile, 'running');
+  writeFileSync(join(fakeBin, 'orca'), `#!/bin/sh
+if [ "$2" = "worker-list" ]; then
+  echo call >> "${callsFile}"
+  printf '{"result":{"workers":[{"dispatchId":"d-lead","state":"%s","liveness":"live","workspace":"local::/repo/.worktrees/LBF-60"}]}}' "$(cat "${stateFile}")"
+  exit 0
+fi
+if [ "$2" = "worker-show" ]; then echo '{"result":{"dispatch":{"depth":1,"creatorDispatchId":null}}}'; exit 0; fi
+exit 1
+`);
+  chmodSync(join(fakeBin, 'orca'), 0o755);
+  put(bank, 'work/p/backlog/ttl-item.md', '---\nkey: LBF-60\nkind: feat\nstatus: running\n---\n# TTL Item\nIntent: ship\n');
+  put(bank, 'work/p/backlog/ttl-item.claim', 'LBF-60\ncheckout: /repo\nlinked: 2026-12-01T00:00:00.000Z\n');
+  put(bank, 'work/p/ledger/2026-12.jsonl', JSON.stringify({ t: '2026-12-01T10:00:00.000Z', action: 'dispatch', role: 'lead', meta: { dispatch_id: 'd-lead' } }) + '\n');
+  /** @param {UnpackedState} s */
+  const leadState = s => /** @type {{ leads: Array<{ state: string }> } | undefined} */ (s.files.find(f => f.p === 'work/p/backlog/ttl-item.md')?.workers)?.leads[0]?.state;
+  const calls = () => readFileSync(callsFile, 'utf8').split('\n').filter(Boolean).length;
+  const env = { BANK_TRASH: join(tmp(), 'trash'), PATH: `${fakeBin}:${process.env.PATH}` };
+
+  const cached = await startSrv(bank, { ...env, BANK_SERVE_WORKER_CACHE_TTL_MS: '600000' });
+  try {
+    await stateWhen(cached.base, s => leadState(s) === 'running');
+    const filled = calls();
+    writeFileSync(stateFile, 'failed');
+    for (let i = 0; i < 5; i++) assert.equal(leadState(unpackState(await (await fetch(cached.base + '/api/state')).json())), 'running');
+    assert.equal(calls(), filled, 'no orca call while the cache is fresh');
+  } finally { cached.srv.kill(); }
+
+  writeFileSync(stateFile, 'running');
+  const expiring = await startSrv(bank, { ...env, BANK_SERVE_WORKER_CACHE_TTL_MS: '0' });
+  try {
+    await stateWhen(expiring.base, s => leadState(s) === 'running');
+    writeFileSync(stateFile, 'failed');
+    await stateWhen(expiring.base, s => leadState(s) === 'failed');
+  } finally { expiring.srv.kill(); }
+});
+
 test('serve: /api/state attaches workers to review items even when project has no running item', async () => {
   const bank = tmp('srv-revonly-');
   const fakeBin = tmp('srv-revorca-');
