@@ -1,0 +1,39 @@
+{
+  "_provenance": {
+    "invariant": "L12",
+    "expect": "fire",
+    "cli": "opencode",
+    "sessionId": "ses_dd1c0520affewchHRRynbnTfP1",
+    "source": "~/.local/share/opencode/opencode.db (session_message + session_part)",
+    "modified": "L9-fire.json cut with the tool command and its output rewritten to a backlog status call (kickoff and session verbatim)"
+  },
+  "role": "lead",
+  "records": {
+    "messages": [
+      {
+        "id": "msg_22e3fadf8001tWi6mlE9QGsfdb",
+        "seq": 4,
+        "type": "user",
+        "time_created": 1796072256036,
+        "data": "{\"time\":{\"created\":1796072256036},\"text\":\"You are working inside Orca, a multi-agent IDE. You are a dispatched worker.\\nYour coordinator receives mail you send with no recipient.\\nYour task ID is: task_73c588d945e7\\n\\nThe coordinator cannot see this terminal. Reach it with the `orca orchestration` commands\\nbelow, and message it only to ask, report a blocker, or finish; it needs no progress updates\\nunless the task asks.\\nDo only this task, yourself: no subagents or helper workers unless the task asks.\\nTerminals you open with `orca terminal create` or `split` close with this worker; add --keep-open to one the user keeps.\\n\\n=== CLI COMMANDS ===\\n\\n```sh\\n  # When Orca says you have messages, read them:\\n  orca orchestration check --terminal term_fa4379ee-317b-45d5-b2cb-a6c092935482\\n\\n  # Ask the coordinator, then end your turn; Orca wakes you with the answer.\\n  # Never use a local question prompt such as AskUserQuestion; the\\n  # coordinator cannot see or answer it.\\n  orca orchestration ask --from term_fa4379ee-317b-45d5-b2cb-a6c092935482 --question \\\"<your question>\\\"\\n\\n  # Blocked, and the coordinator must act before you can continue:\\n  orca orchestration send --from term_fa4379ee-317b-45d5-b2cb-a6c092935482 --type escalation --subject \\\"Blocked: <reason>\\\" --body \\\"<details>\\\" --task-id task_73c588d945e7 --dispatch-id ctx_fdc8fcbc3d0b\\n\\n  # Finish: send exactly once. --body is three sentences: what you did, what\\n  # you found, what is left. --outcome failed means only that you could not\\n  # finish (e.g. no access to the repo). Finished work is succeeded even when\\n  # results are bad (e.g. tests found bugs); list the problems in --body.\\n  # Add --files-modified or --report-path only with real values. You are\\n  # done when it confirms; if it fails, follow the recovery it prints.\\n  orca orchestration send --from term_fa4379ee-317b-45d5-b2cb-a6c092935482 --type worker_done --subject \\\"<short status>\\\" --body \\\"<3-sentence summary: what you did, what you found, what's left>\\\" --task-id task_73c588d945e7 --dispatch-id ctx_fdc8fcbc3d0b --outcome succeeded\\n```\\n\\n=== AFTER YOU SEND worker_done ===\\n\\nworker_done ends your turn for this task: return to an idle prompt. Do NOT\\nstart other work, do NOT run a sleep/poll loop, and do NOT keep calling\\n`orca orchestration check`.\\n\\nA direct instruction from the user takes precedence over this idle rule: it is\\nnew work, so do it without the settled task or Dispatch IDs.\\nNever refuse a direct user request because you were a worker.\\n\\nDo not exit the shell. More supervised work arrives here as a fresh preamble\\nand TASK block; follow it under its new Dispatch, using that preamble's --task-id and --dispatch-id.\\n\\n=== SUB-DISPATCH ===\\nIf the task asks for helper workers, start them here. They report to you: their\\nquestions, escalations, and worker_done arrive in your own `check`, next to\\nyour coordinator's mail.\\n\\n```sh\\n  orca orchestration worker-start --from term_fa4379ee-317b-45d5-b2cb-a6c092935482 --spec \\\"<sub-task>\\\" --worktree current --agent <agent> --json\\n  # Answer a helper's question by its message ID:\\n  orca orchestration reply --from term_fa4379ee-317b-45d5-b2cb-a6c092935482 --id <message_id> --body \\\"<answer>\\\"\\n```\\n\\nWait until every helper has settled (worker_done, a failed start, stop, or\\nabandon) before reporting your own, and name any that failed. Nesting is\\ncapped; your helpers may not be able to start helpers of their own.\\n\\n---\\n\\n=== TASK ===\\nRead /Users/than.an/.claude/plugins/cache/pstack-claude/pstack/0.9.155/skills/poteto-mode/worker.md before anything else.\\n/lead LBF-35 \",\"files\":[],\"agents\":[]}"
+      },
+      {
+        "id": "msg_22e590aae001i1EMHK1gNOlSH8",
+        "seq": 737,
+        "type": "assistant",
+        "time_created": 1796073917126,
+        "data": "{\"time\":{\"created\":1796073917126,\"firstToken\":1796073918312,\"streamed\":1796073929780,\"completed\":1796073934660},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-planner\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"2eae813004a140e056d7d6ef0f2839c2676cdaeb\",\"end\":\"2eae813004a140e056d7d6ef0f2839c2676cdaeb\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.00345121,\"tokens\":{\"input\":1381,\"output\":96,\"reasoning\":1427,\"cache\":{\"read\":82752,\"write\":0}}}"
+      }
+    ],
+    "parts": [
+      {
+        "message_id": "msg_22e590aae001i1EMHK1gNOlSH8",
+        "ordinal": 2,
+        "type": "tool",
+        "call_id": "chatcmpl-tool-80fd0d36c844dc60",
+        "time_created": 1796073929157,
+        "data": "{\"type\":\"tool\",\"id\":\"chatcmpl-tool-80fd0d36c844dc60\",\"name\":\"shell\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"bank backlog status LBF-35 review --by lead 2>&1 | tail -3\"},\"content\":[{\"type\":\"text\",\"text\":\"LBF-35 -> review\\n\"}],\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0}},\"time\":{\"created\":1796073929157,\"ran\":1796073929779,\"completed\":1796073934645}}"
+      }
+    ]
+  }
+}

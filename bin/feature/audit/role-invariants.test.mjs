@@ -22,6 +22,7 @@ import {
   checkL9,
   checkL10,
   checkL11,
+  checkL12,
   checkD1,
   checkD2,
   checkD3,
@@ -100,6 +101,7 @@ const LEAD_CHECK_BY_ID = {
   L9: checkL9,
   L10: checkL10,
   L11: checkL11,
+  L12: checkL12,
 };
 
 /** @type {Record<string, (s: import('./role-normalize.mjs').NormalizedSession, opts?: { bank?: string, project?: string }) => import('./role-invariants.mjs').InvariantViolation[]>} */
@@ -127,7 +129,7 @@ const BRAINSTORMER_CHECK_BY_ID = {
 
 const ALL_CHECK_BY_ID = { ...LEAD_CHECK_BY_ID, ...DISPATCHER_CHECK_BY_ID, ...BRAINSTORMER_CHECK_BY_ID };
 
-test('checkLeadSession runs all lead checks L1-L11 and reports each violation id', () => {
+test('checkLeadSession runs all lead checks L1-L12 and reports each violation id', () => {
   for (const id of Object.keys(LEAD_CHECK_BY_ID)) {
     const { session } = loadFixture(`${id}-fire.json`);
     assert.ok(session, `${id}-fire.json failed to normalize`);
@@ -321,6 +323,16 @@ test('L11 reads --body-file written earlier in the same session', () => {
     bashCall('orca orchestration send --type worker_done --body-file /tmp/done.txt'),
   ]);
   assert.deepEqual(checkL11(withBodyFile), []);
+});
+
+test('L12 fires for a dispatcher-spawned lead that sets a lane; --intent-only and user-invoked leads do not fire', () => {
+  const kickoff = { text: 'You are working inside Orca, a multi-agent IDE. You are a dispatched worker.\nYour task ID is: task_abc123\n/lead LBF-1', at: null };
+  const spawned = calls => ({ ...mkSession(calls), ownerTurns: [kickoff] });
+  const out = checkL12(spawned([bashCall('node bin/bank.mjs backlog status item-1 review --by lead')]));
+  assert.equal(out.length, 1);
+  assert.equal(out[0].evidence, 0);
+  assert.deepEqual(checkL12(spawned([bashCall('node bin/bank.mjs backlog status item-1 --intent "new intent" && bank backlog comment item-1 "x"')])), []);
+  assert.deepEqual(checkL12(mkSession([bashCall('node bin/bank.mjs backlog status item-1 review')])), []);
 });
 
 test('D1 allows a lead spec mentioning prompts/agents/reviewer.md in scope and flags Read prompts/agents/implementer.md', () => {

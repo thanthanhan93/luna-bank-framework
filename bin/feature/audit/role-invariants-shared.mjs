@@ -106,6 +106,11 @@ export function subagentUnit(tc) {
 /** @param {NormalizedSession} session */
 export const isLead = session => !session?.role || session.role === 'lead';
 
+const DISPATCHED_KICKOFF_RE = /You are a dispatched worker\.[\s\S]*?Your task ID is:\s*task_/i;
+
+/** A lead the dispatcher spawned: its kickoff is the Orca dispatched-worker preamble carrying a Task ID; a user-invoked `/lead` has none. @param {NormalizedSession} session */
+export const isDispatcherSpawned = session => (session?.ownerTurns ?? []).some(t => DISPATCHED_KICKOFF_RE.test(String(t.text ?? '')));
+
 /** @param {NormalizedSession} session */
 export const isDispatcher = session => session?.role === 'dispatcher';
 
