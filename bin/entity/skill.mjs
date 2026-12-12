@@ -95,16 +95,20 @@ export const learnedSkills = (bank = BANK) => dirs(skillsRoot(bank)).flatMap(sco
   return p?.fm ? [{ scope, name, fm: p.fm }] : [];
 }));
 
-export const skillBudgetChars = () => cfg('context.skills_warn_chars');
+export const SKILL_BUDGET_ENV = 'SLASH_COMMAND_TOOL_CHAR_BUDGET';
+export const SKILL_BUDGET_FALLBACK = 8000;
+const LISTING_ENTRY_OVERHEAD = 4;
 
-// `skillOverrides` of Claude Code settings: user (<config dir>/settings.json), then project (<cwd>/.claude/settings.json, settings.local.json); a later file wins per skill.
-export const readSkillOverrides = (env = process.env, home = HOME, cwd = process.cwd()) => {
-  const dir = cfg('paths.claude_config_dir', env) || join(home, '.claude');
-  /** @type {Record<string, string>} */
-  const out = {};
-  for (const f of [join(dir, 'settings.json'), join(cwd, '.claude', 'settings.json'), join(cwd, '.claude', 'settings.local.json')]) {
-    try { Object.assign(out, readJson(f).skillOverrides); }
-    catch (err) {
+/** Claude Code settings: user (<config dir>/settings.json), then project (<cwd>/.claude/settings.json, settings.local.json); a later file wins per key of each object setting. */
+export const readSettings = (env = process.env, home = HOME, cwd = process.cwd()) => {
+  const configDir = cfg('paths.claude_config_dir', env) || join(home, '.claude');
+  /** @type {{ configDir: string, skillOverrides: Record<string, string>, env: Record<string, string>, enabledPlugins: Record<string, boolean> }} */
+  const out = { configDir, skillOverrides: {}, env: {}, enabledPlugins: {} };
+  for (const f of [join(configDir, 'settings.json'), join(cwd, '.claude', 'settings.json'), join(cwd, '.claude', 'settings.local.json')]) {
+    try {
+      const j = readJson(f);
+      for (const k of /** @type {const} */ (['skillOverrides', 'env', 'enabledPlugins'])) Object.assign(out[k], j[k]);
+    } catch (err) {
       const e = /** @type {NodeJS.ErrnoException} */ (err);
       if (e.code !== 'ENOENT') process.stderr.write(`bank: skill settings ${f}: ${e.message}\n`);
     }
@@ -112,26 +116,67 @@ export const readSkillOverrides = (env = process.env, home = HOME, cwd = process
   return out;
 };
 
-// overrides: skill name -> `off` (not listed) or `name-only` (listed without its description); other values list the description in full.
-/** @param {{ bank?: string, dest?: string, system?: string, framework?: string | string[], scopes?: string[], overrides?: Record<string, string> }} [opts] */
-export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYSTEM_SKILLS_DIR, framework = [FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR], scopes = dirs(skillsRoot(bank)), overrides = {} } = {}) => {
+export const readSkillOverrides = (env = process.env, home = HOME, cwd = process.cwd()) => readSettings(env, home, cwd).skillOverrides;
+
+/**
+ * Enabled plugins resolved through <config dir>/plugins/installed_plugins.json; an enabled plugin with no install entry is reported in `missing`.
+ * @param {ReturnType<typeof readSettings>} settings
+ */
+export const enabledPluginRoots = settings => {
+  /** @type {{ name: string, root: string }[]} */
+  const roots = [];
+  /** @type {string[]} */
+  const missing = [];
+  let installed = {};
+  try { installed = readJson(join(settings.configDir, 'plugins', 'installed_plugins.json')).plugins ?? {}; } catch { installed = {}; }
+  for (const [key, on] of Object.entries(settings.enabledPlugins)) {
+    if (!on) continue;
+    const root = /** @type {Record<string, { installPath?: string }[]>} */ (installed)[key]?.[0]?.installPath;
+    if (root && existsSync(root)) roots.push({ name: key.split('@')[0], root }); else missing.push(key);
+  }
+  return { roots, missing };
+};
+
+/** @param {string} dir @returns {[string, string][]} markdown command files of a plugin as [name, file] */
+const commandFiles = dir => { try { return readdirSync(dir).filter(f => f.endsWith('.md')).map(f => [f.slice(0, -3), join(dir, f)]); } catch { return []; } };
+
+/**
+ * overrides: skill name -> `off` (not listed) or `name-only` (listed without its description); other values list the description in full.
+ * budget: the settings env value of SLASH_COMMAND_TOOL_CHAR_BUDGET; unset or not a positive number means the harness fallback.
+ * plugins: enabledPluginRoots(...) result; each listed entry costs name + description + 4 chars.
+ * @param {{ bank?: string, dest?: string, system?: string, framework?: string | string[], scopes?: string[], overrides?: Record<string, string>, budget?: string, plugins?: { roots: { name: string, root: string }[], missing: string[] } }} [opts]
+ */
+export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYSTEM_SKILLS_DIR, framework = [FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR], scopes = dirs(skillsRoot(bank)), overrides = {}, budget: budgetEnv, plugins = { roots: [], missing: [] } } = {}) => {
   const w = [];
   let total = 0;
-  const bankRoot = realOrSelf(bank);
+  const seen = new Set();
+  /** @param {string} name @param {string} file @param {string} [real] */
+  const count = (name, file, real = file) => {
+    const key = realOrSelf(real);
+    if (seen.has(key) || !existsSync(file)) return;
+    seen.add(key);
+    const text = load2(file);
+    if (hiddenFromModel(text) || overrides[name] === 'off') return;
+    total += name.length + LISTING_ENTRY_OVERHEAD + (overrides[name] === 'name-only' ? 0 : fullDesc(text).length);
+  };
   try {
-    if (existsSync(dest)) for (const n of readdirSync(dest)) {
-      const f = skillFile(dest, n);
-      if (!underDir(realOrSelf(f), bankRoot)) continue;
-      const text = load2(f);
-      if (hiddenFromModel(text) || overrides[n] === 'off') continue;
-      total += overrides[n] === 'name-only' ? 0 : fullDesc(text).length;
-    }
+    if (existsSync(dest)) for (const n of readdirSync(dest)) count(n, skillFile(dest, n));
   } catch (e) {
     const err = /** @type {NodeJS.ErrnoException} */ (e);
     w.push(`skills: cannot read ${dest} (${err.code ?? err.message}); description budget not checked`);
   }
-  const budget = skillBudgetChars();
-  if (total > budget) w.push(`skills: bank skill descriptions total ${total} chars > budget ${budget} (1% of a 200k-token window, assuming 4 chars/token; counts bank-served skills only, descriptions not names or bodies)\nraise config context.skills_warn_chars (env BANK_CTX_SKILLS_WARN_CHARS), or set skillOverrides (name-only / off; changes this check's accounting only, not what the harness lists)`);
+  for (const [n, d] of frameworkSkills(framework)) count(n, join(d, 'SKILL.md'));
+  for (const { name, root } of plugins.roots) {
+    for (const [n, d] of skillDirs(join(root, 'skills'))) count(`${name}:${n}`, join(d, 'SKILL.md'));
+    for (const [n, f] of commandFiles(join(root, 'commands'))) count(`${name}:${n}`, f);
+  }
+  const fromEnv = Number(budgetEnv), set = Number.isFinite(fromEnv) && fromEnv > 0;
+  const budget = set ? fromEnv : SKILL_BUDGET_FALLBACK;
+  if (total > budget) {
+    const where = set ? `${SKILL_BUDGET_ENV} in the Claude settings env` : `${SKILL_BUDGET_ENV} is unset in the Claude settings env, so the harness fallback ${SKILL_BUDGET_FALLBACK}`;
+    const skipped = plugins.missing.length ? `; not counted: plugin ${plugins.missing.join(', ')}` : '';
+    w.push(`skills: listed skills total ${total} chars (name + description + ${LISTING_ENTRY_OVERHEAD} each, skills dir, framework skills, enabled plugins${skipped}) > budget ${budget} (${where}); Claude Code drops descriptions of the least-invoked skills first\nset ${SKILL_BUDGET_ENV} in the settings env to at least ${total}, or set skillOverrides (name-only / off)`);
+  }
   const taken = new Set([...dirs(system), ...frameworkSkills(framework).map(([n]) => n)]);
   for (const scope of scopes) for (const n of dirs(skillsDir(scope, bank))) if (taken.has(n)) w.push(`${SKILLS_DIR}/${scope}/${n}: same name as a system or framework skill`);
   return w;
