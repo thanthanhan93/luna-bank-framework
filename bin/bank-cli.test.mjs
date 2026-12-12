@@ -172,7 +172,7 @@ const hostKilled = b => signals(b).flatMap(f => readFileSync(join(b, '.cache', '
 const HANG_READY = 'hang-ready';
 const hangBank = () => { const b = blockBank(); put(b, 'guards/global/no-rm/check.mjs', `import { writeFileSync } from 'node:fs';\nexport default () => new Promise(() => { writeFileSync('${HANG_READY}', ''); setInterval(() => {}, 1000); });\n`); return b; };
 const spawnGuardRun = (b, t, cli = 'claude') => spawnProc('node', [SCRIPT, 'guard', 'run', 'before-tool', '--cli', cli], { env: { ...process.env, MEMORY_BANK: b, BANK_GUARD_CHECK_TIMEOUT_MS: '600000', BANK_GUARD_DISPATCH_TIMEOUT_MS: '600000' }, cwd: tmp(), stdio: ['pipe', 'pipe', 'pipe'], t });
-// Resolves once the hanging check runs (it writes HANG_READY in its guard dir): the dispatcher is then past stdin parsing, so SIGTERM meets the installed handler and the event session id.
+/** Resolves once the hanging check writes HANG_READY in its guard dir: the dispatcher is then past stdin parsing, so SIGTERM meets the installed handler and the event session id. */
 const hangReady = (b, c) => new Promise((res, rej) => {
   const dir = join(b, 'guards', 'global', 'no-rm');
   const file = join(dir, HANG_READY);
