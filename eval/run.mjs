@@ -237,11 +237,12 @@ export async function runEval({
   }
 
   const invocations = buildInvocations(suite, opts);
+  let exitCode = 0;
   for (const inv of invocations) {
     const status = spawn(resolve(repoRoot, inv.script), inv.argv, repoRoot);
-    if (status !== 0) return { ok: false, exitCode: status ?? 1, invocations };
+    if (status !== 0 && exitCode === 0) exitCode = status || 1;
   }
-  return { ok: true, exitCode: 0, invocations };
+  return { ok: exitCode === 0, exitCode, invocations };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
