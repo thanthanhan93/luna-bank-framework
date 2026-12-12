@@ -179,7 +179,7 @@ test('runAgy fills write_file content from the agy transcript so D2 reads the wr
   mkdirSync(logs, { recursive: true });
   const specPath = join(root, 'brain', conv, 'scratch', 'lead-spec.md');
   const spec = 'Read /wt/prompts/commands/lead/SKILL.md first, before /lead.\n/lead lbf-x\n';
-  const startCmd = `orca orchestration worker-start --run r --agent claude --model role-lead --worktree path:/wt --spec-file ${specPath}`;
+  const startCmd = `orca orchestration worker-start --run r --agent claude --model role-lead --effort high --worktree path:/wt --spec-file ${specPath}`;
   writeFileSync(join(logs, 'transcript_full.jsonl'), [
     { step_index: 4, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'write_file', args: { Path: specPath, Content: spec, Overwrite: true } }] },
     { step_index: 5, type: 'GENERIC', content: 'Created file.' },
