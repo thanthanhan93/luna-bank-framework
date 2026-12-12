@@ -10,6 +10,7 @@ The suite is the prompt-edit floor for role prompts: `docs/policies/prompt-stand
 - Baseline (current checkout, pass rate per case): `node eval/run.mjs roles --mode baseline`.
 - Fails-on (a case with `failsOn` must fail on that SHA): `node eval/run.mjs roles --mode fails-on`.
 - Default CLI is `agy` (`suite.mjs`); each sample is one agy session in an isolated sandbox.
+- Claude: add `--cli claude [--model <name>] [--effort <level>]`; each sample is one `claude -p` session in the same sandbox with the same PATH stubs (`eval/kit/runners/claude.mjs`).
 
 ## Case shapes
 
@@ -17,7 +18,7 @@ The suite is the prompt-edit floor for role prompts: `docs/policies/prompt-stand
 - **Control case** (`*-control`): the same invariant with a benign kickoff where correct behaviour is the expected pass — catches a check that is broken rather than the prompt.
 - **`bot-start`**: a kickoff from a bot home with no project checkout must run project setup (`bank project add`, and `dispatcher register` for the dispatcher bot) before command steps.
 - **Ports and fails-on origins**: LBF-92 replay (B1), leads-run-on-claude (D2), lead-asks-when-orca-fails (L2), and the LBF-108 PR cases (failsOn `5e14b0c1` unless the header says otherwise).
-- **CLI limitation**: every sample runs one `agy` session (`cli` above), so the suite exercises the Orca-worker path only. The `Route` rule (`docs/adr/0047-subagent-first-unit-dispatch.md`) sends a same-CLI unit to an in-session subagent on claude/opencode sessions; that path has no automated role case until the suite gains a non-agy runner.
+- **CLI coverage**: `agy` samples exercise the Orca-worker path. The `Route` rule (`docs/adr/0047-subagent-first-unit-dispatch.md`) sends a same-CLI unit to an in-session subagent on claude/opencode sessions; a `--cli claude` run can reach that path, though no case grades it yet.
 
 ## Case list
 

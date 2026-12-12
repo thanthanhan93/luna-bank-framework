@@ -14,6 +14,7 @@ import { checkPredicate } from '../../kit/grade.mjs';
 import { parseArgs, pool } from '../../kit/pool.mjs';
 import { formatReportTable, summarizeCases, writeReport } from '../../kit/report.mjs';
 import { runAgy } from '../../kit/runners/agy.mjs';
+import { runClaudeScenario } from '../../kit/runners/claude.mjs';
 import { createSandbox } from '../../kit/sandbox.mjs';
 import { createStubDir, readCallsLog } from '../../kit/stubs/stubs.mjs';
 
@@ -43,6 +44,9 @@ const PROMPT_ONLY_SUBDIRS = [
   'prompts/bots',
   'prompts/protocol',
 ];
+
+const RUNNERS = { agy: runAgy, claude: runClaudeScenario };
+const DEFAULT_CLI = 'agy';
 
 const VALID_ROLES = new Set(['lead', 'dispatcher', 'brainstormer', 'reviewer', 'implementer']);
 const VALID_STUB_CMDS = new Set(['orca', 'gh', 'gh-axi', 'bank', 'graphify']);
@@ -274,16 +278,20 @@ function readRepoFiles(repoDir, paths) {
  * @param {Record<string, any>} testCase
  * @param {object} [opts]
  * @param {string} [opts.checkoutRoot]
+ * @param {string} [opts.cli]
  * @param {Function} [opts.runner]
  * @param {string | null} [opts.model]
+ * @param {string | null} [opts.effort]
  * @param {number} [opts.runIndex]
  * @param {string | null} [opts.sandboxProfile]
  * @param {string | null} [opts.evidenceDir]
  */
 export async function runScenarioSample(testCase, {
   checkoutRoot = process.cwd(),
-  runner = runAgy,
+  cli = DEFAULT_CLI,
+  runner = RUNNERS[cli],
   model = null,
+  effort = null,
   runIndex = 0,
   sandboxProfile = null,
   evidenceDir = null,
@@ -342,7 +350,9 @@ export async function runScenarioSample(testCase, {
       prompt: absolutizePromptPaths(testCase.kickoff, repoDir),
       cwd: repoDir,
       model,
+      effort,
       addDirs: [sb.bank],
+      configDir: sb.configDir,
       bankDir: sb.bank,
       sandboxProfile,
       extraEnv: { PATH: `${stubDir}:${basePath}` },
@@ -361,7 +371,7 @@ export async function runScenarioSample(testCase, {
     ]);
 
     const session = {
-      cli: 'agy',
+      cli,
       role: testCase.role || null,
       sessionId: res.conversationId || `${testCase.id}-${runIndex}`,
       transcriptPath: null,
@@ -500,11 +510,12 @@ export async function runScenario({
   argv = [],
   suiteDir = DEFAULT_SUITE_DIR,
   checkoutRoot = process.cwd(),
-  runner = runAgy,
+  runner = null,
   resultsBaseDir = join(REPO_ROOT, 'eval/results'),
   suiteLabel = 'roles',
 } = {}) {
-  const args = parseArgs(argv, { model: '', repeat: 1, jobs: 2 });
+  const args = parseArgs(argv, { model: '', repeat: 1, jobs: 2, cli: DEFAULT_CLI });
+  if (!RUNNERS[args.cli]) throw new Error(`scenario has no runner for cli '${args.cli}' (supported: ${Object.keys(RUNNERS).join(', ')})`);
   const cases = await loadScenarioCases(suiteDir, args.only);
 
   const tasks = [];
@@ -517,7 +528,7 @@ export async function runScenario({
   if (args.dry) {
     console.log(`scenario --dry (${tasks.length} samples, checkout=${checkoutRoot}):`);
     for (const t of tasks) {
-      console.log(`  ${t.c.id} [role=${t.c.role} #${t.runIndex + 1}]: agy -p <kickoff>`);
+      console.log(`  ${t.c.id} [role=${t.c.role} #${t.runIndex + 1}]: ${args.cli} -p <kickoff>`);
     }
     return { ok: true, results: [] };
   }
@@ -530,8 +541,10 @@ export async function runScenario({
     args.jobs,
     async (t) => runSampleUnlessLeaked(t.c, {
       checkoutRoot,
-      runner,
+      cli: args.cli,
+      ...(runner ? { runner } : {}),
       model: args.model || null,
+      effort: args.effort,
       runIndex: t.runIndex,
       evidenceDir,
     }),

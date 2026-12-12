@@ -8,6 +8,7 @@ const dir = dirname(fileURLToPath(import.meta.url));
 export const name = 'agents';
 export const method = 'eval/suites/agents/run.mjs';
 export const cli = 'agy';
+export const supportedClis = ['agy', 'claude'];
 export const owns = [
   'prompts/agents/reviewer.md',
   'prompts/agents/implementer.md',

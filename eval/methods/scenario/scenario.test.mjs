@@ -439,3 +439,38 @@ test('runSampleUnlessLeaked reruns a sample that read a prompt outside the sandb
   assert.equal(stuck.pass, false);
   assert.equal(runs, 3);
 });
+
+test('runScenarioSample hands the runner the sandbox config dir, model and effort, and grades a claude-shaped session like an agy one', async () => {
+  const testCase = {
+    id: 'claude-shape',
+    role: 'lead',
+    kickoff: 'go',
+    fixture: { items: {}, repo: { 'a.txt': 'a\n' } },
+    stubs: {},
+    checks: [{ called: 'Read' }, { replyMatches: 'done' }],
+  };
+  let seen = null;
+  const runner = async (/** @type {any} */ opts) => {
+    seen = opts;
+    return { isError: false, reply: 'done', cost: 0.01, edits: [], calls: [{ name: 'Read', args: { file_path: 'a.txt' }, exit: 0, at: null, output: '', afterTurn: 1 }] };
+  };
+  const res = await runScenarioSample(testCase, { checkoutRoot: process.cwd(), cli: 'claude', runner, model: 'sonnet', effort: 'low' });
+  assert.equal(res.pass, true, JSON.stringify(res.violations));
+  assert.equal(seen.model, 'sonnet');
+  assert.equal(seen.effort, 'low');
+  assert.match(seen.configDir, /claude-config$/);
+  assert.match(seen.extraEnv.PATH, /shims:/);
+});
+
+test('runScenario --dry names the selected cli and rejects an unknown one', async () => {
+  const lines = [];
+  const orig = console.log;
+  console.log = (/** @type {string} */ m) => lines.push(m);
+  try {
+    await runScenario({ argv: ['--dry', '--cli', 'claude', '--only', 'lead-codes-no-unit'] });
+  } finally {
+    console.log = orig;
+  }
+  assert.ok(lines.some((l) => l.includes('claude -p <kickoff>')), lines.join('\n'));
+  await assert.rejects(runScenario({ argv: ['--dry', '--cli', 'nope'] }), /no runner for cli 'nope'/);
+});
