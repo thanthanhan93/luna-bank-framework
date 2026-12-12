@@ -8,7 +8,7 @@ import { AUDIT_KPIS, AUDIT_PANELS, REPORT_CARD_MEASURES, extractMeasureSeries, r
 import { groupSeriesBySuffix } from './audit-shaping.mjs';
 import { setAuditMeasuresData, resetAuditMeasuresData } from './audit-cache.mjs';
 import { createShellState, getScreen } from './dashboard-shell.mjs';
-import '../views/audit-overview.mjs';
+import { CHANGE_ROWS } from '../views/audit-overview.mjs';
 import { withKinds } from './testkit.mjs';
 
 const UI_DIR = join(fileURLToPath(new URL('..', import.meta.url)));
@@ -398,4 +398,29 @@ test('report card counts only role-invariants rows whose precision gate passed',
   const kpiDef = AUDIT_KPIS.rules.find((k) => k.measureId === 'role-invariants');
   assert.ok(kpiDef);
   assert.equal(extractMeasureSeries(results, kpiDef, 'week').values.at(-1), 5, 'the audit Rules KPI keeps every violation');
+});
+
+test('overview "Did my last changes help?" violations row counts only reliable invariants, like the report card', () => {
+  const results = withKinds([
+    { id: 'role-invariants.lead.L1', period: '2026-W48', value: 3, n: 3, unit: 'violations', missing: [], covers: { reportCard: true } },
+    { id: 'role-invariants.dispatcher.D6', period: '2026-W48', value: 2, n: 2, unit: 'violations', missing: [], covers: { reportCard: false } },
+  ]);
+  const row = CHANGE_ROWS.find(([, measureId]) => measureId === 'role-invariants');
+  assert.ok(row);
+  const [, measureId, aggMode] = row;
+  assert.equal(extractMeasureSeries(results, { measureId, aggMode }, 'week').values.at(-1), 3);
+});
+
+test('overview Violations tile and the changes-row show the same reliable-only value', () => {
+  const results = withKinds([
+    { id: 'role-invariants.lead.L1', period: '2026-W48', value: 3, n: 3, unit: 'violations', missing: [], covers: { reportCard: true } },
+    { id: 'role-invariants.dispatcher.D6', period: '2026-W48', value: 2, n: 2, unit: 'violations', missing: [], covers: { reportCard: false } },
+  ]);
+  const tile = AUDIT_KPIS.overview.find((k) => k.measureId === 'role-invariants');
+  const row = CHANGE_ROWS.find(([, measureId]) => measureId === 'role-invariants');
+  assert.ok(tile && row);
+  const tileVal = extractMeasureSeries(results, tile, 'week').values.at(-1);
+  const rowVal = extractMeasureSeries(results, { measureId: row[1], aggMode: row[2] }, 'week').values.at(-1);
+  assert.equal(tileVal, 3);
+  assert.equal(tileVal, rowVal);
 });

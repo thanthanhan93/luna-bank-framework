@@ -9,10 +9,10 @@ import {
 import { TOPICS, periodLabel, registerScreen, vsPreviousLabel } from '../core/dashboard-shell.mjs';
 import { periodStartMs } from '../../../entity/period.mjs';
 
-const CHANGE_ROWS = /** @type {const} */ ([
+export const CHANGE_ROWS = /** @type {const} */ ([
   ['Session cost', 'session-cost-usd-per-week', 'sum-suffix', F.usd],
   ['Guard blocks / session', 'guard-block-fires-per-session', 'guard-fires', F.n],
-  ['Role-invariant violations', 'role-invariants', 'violations', F.n],
+  ['Role-invariant violations', 'role-invariants', 'reliable-violations', F.n],
 ]);
 
 /**
