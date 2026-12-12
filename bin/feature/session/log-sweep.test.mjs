@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp } from '../../testkit.mjs';
+import { tmp, waitUntil } from '../../testkit.mjs';
 import { DAY_MS } from '../../infra/config.mjs';
 import { eligible, indexStubs, readSeen, markSeen, sweep } from './log-sweep.mjs';
 import { cfgDefault } from '../../infra/config.mjs';
@@ -212,7 +212,7 @@ test('log-sweep CLI: held lock exits 0 without writing; no bank exits 0', () => 
 test('log-sweep CLI: --bg returns at once with empty stdout and the stub appears', async () => {
   const e = cliEnv(), r = e.sweepRun('--bg');
   assert.equal(r.status, 0); assert.equal(r.stdout, '');
-  for (let i = 0; i < 100 && !e.stubs().length; i++) await new Promise(f => setTimeout(f, 50));
+  await waitUntil(() => e.stubs().length);
   assert.equal(e.stubs().length, 1);
 });
 

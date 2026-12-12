@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { deadlineEnv } from './test-deadline-profile.mjs';
 
 const GH = join(dirname(fileURLToPath(import.meta.url)), 'gh.mjs');
 const BASE_PATH = '/usr/bin:/bin';
@@ -31,7 +32,7 @@ const fake = () => {
 const call = (fn, args, { path, env = {} }) => {
   const r = spawnSync(process.execPath, ['--input-type=module', '-e',
     `import * as g from ${JSON.stringify(GH)}; process.stdout.write(JSON.stringify(g[${JSON.stringify(fn)}](...${JSON.stringify(args)})));`],
-  { encoding: 'utf8', env: { PATH: path, ...env } });
+  { encoding: 'utf8', env: { PATH: path, ...deadlineEnv(), ...env } });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout);
 };

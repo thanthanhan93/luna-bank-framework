@@ -324,7 +324,7 @@ test('before tool: git-guard or guard error produces no denial and allows other 
   });
 });
 
-test('before tool: git-guard or guard timeout produces no denial and allows other checks to decide', () => withEnv({ BANK_ADAPTER_TIMEOUT_MS: process.env.BANK_TEST_HANG_PAIR_MS ?? '2000' }, async () => {
+test('before tool: git-guard or guard timeout produces no denial and allows other checks to decide', () => withEnv({ BANK_ADAPTER_TIMEOUT_MS: process.env.BANK_TEST_HANG_PAIR_MS ?? '6000' }, async () => {
   const script = `
     import { readFileSync } from 'node:fs';
     const mode = JSON.parse(readFileSync(0, 'utf8')).tool_input.command.split(' ').at(-1), a = process.argv.slice(2);

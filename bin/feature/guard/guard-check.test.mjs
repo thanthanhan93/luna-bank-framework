@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tmp } from '../../testkit.mjs';
+import { tmp, waitUntil } from '../../testkit.mjs';
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { decide, runFixtures, checkTimeoutMs } from './guard-check.mjs';
@@ -337,13 +337,10 @@ const hangTimeoutMs = () => {
 };
 
 /** @param {number} pid */
-const waitDead = async (pid, maxMs = 500) => {
-  const end = Date.now() + maxMs;
-  while (Date.now() < end) {
-    try { process.kill(pid, 0); } catch (e) { const err = /** @type {NodeJS.ErrnoException} */ (e); if (err.code === 'ESRCH') return; throw e; }
-    await new Promise(ok => setTimeout(ok, 5));
-  }
-};
+const waitDead = (pid) => waitUntil(() => {
+  try { process.kill(pid, 0); } catch (e) { const err = /** @type {NodeJS.ErrnoException} */ (e); if (err.code === 'ESRCH') return true; throw e; }
+  return false;
+}, { pollMs: 5 });
 
 test('invariant: check.mjs runs in a separate killable process', async () => {
   const g = mk({}, `import { writeFileSync } from 'node:fs';

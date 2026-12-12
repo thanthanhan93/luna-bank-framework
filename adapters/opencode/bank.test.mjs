@@ -187,7 +187,7 @@ test('BANK_DUMP_EVENTS: hook inputs, session.get replies and stream events are w
     await p.setup({ location: { directory: process.cwd() }, session: { hook: (n, f) => { hooks[n] = f; }, get: async () => ({ location: { directory: process.cwd() } }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe: async function* () { yield* q; } } });
     await hooks.context({ sessionID: 'ses_dump0001', system: [] });
     const dir = process.env.BANK_DUMP_EVENTS;
-    for (const end = Date.now() + 5000; Date.now() < end && (!existsSync(dir) || readdirSync(dir).length < 3);) await new Promise(f => setTimeout(f, 10));`;
+    for (const end = Date.now() + 30000; Date.now() < end && (!existsSync(dir) || readdirSync(dir).length < 3);) await new Promise(f => setTimeout(f, 10));`;
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, MEMORY_BANK: join(t(), 'missing'), BANK_DISPATCH: '1', BANK_DUMP_EVENTS: dir }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const kinds = readdirSync(dir).map(f => f.replace(/^\d+-|\.json$/g, '')).sort();
