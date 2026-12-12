@@ -523,3 +523,32 @@ test('parseRowPeriod reads a day or month tail, ignores a week tail, and rejects
   assert.equal(parseRowPeriod({ id: 'cost.2026-02-30' }).kind, 'non-period');
   assert.equal(parseRowPeriod({ id: 'cost', period: '2025-W53' }).kind, 'non-period');
 });
+
+test('extractSeries per month: a native month row wins over re-rolled week or day rows of that month, other months still roll up', () => {
+  const mk = (/** @type {string} */ period, /** @type {number} */ value) => ({ id: 'failing-tests-per-week', period, value, n: 5, unit: 'n', missing: [] });
+  const opts = { per: /** @type {const} */ ('month'), nowWeek: '2026-W50', nowMonth: '2026-12' };
+  const weeks = [mk('2026-W47', 2), mk('2026-W48', 3), mk('2026-W49', 4)];
+
+  const withNative = extractSeries(kinded([...weeks, mk('2026-11', 7)], 'recompute'), 'failing-tests-per-week', opts);
+  assert.deepEqual({ kind: withNative.kind, periods: withNative.periods, values: withNative.values }, { kind: 'month', periods: ['2026-11', '2026-12'], values: [7, 4] });
+
+  const weekly = extractSeries(kinded([...weeks, mk('2026-11', 7)], 'recompute'), 'failing-tests-per-week', { ...opts, per: 'week' });
+  assert.deepEqual({ kind: weekly.kind, periods: weekly.periods, values: weekly.values }, { kind: 'week', periods: ['2026-W47', '2026-W48', '2026-W49'], values: [2, 3, 4] });
+
+  assert.deepEqual(extractSeries(kinded(weeks, 'recompute'), 'failing-tests-per-week', opts).values, [null, 4]);
+  assert.deepEqual(extractSeries(kinded(weeks, 'sum'), 'failing-tests-per-week', opts).values, [5, 4]);
+
+  const days = [mk('2026-11-16', 2), mk('2026-11-24', 3), mk('2026-12-01', 4)];
+  assert.deepEqual(extractSeries(kinded([...days, mk('2026-11', 7)], 'recompute'), 'failing-tests-per-week', opts).values, [7, 4]);
+  assert.deepEqual(extractSeries(kinded(days, 'recompute'), 'failing-tests-per-week', opts).values, [null, 4]);
+});
+
+test('aggregateSuffixSeries per month takes a native month row over the month rolled up from its week rows', () => {
+  const rows = kinded([
+    { id: 'x.a', period: '2026-W47', value: 2, n: 1 },
+    { id: 'x.a', period: '2026-W48', value: 3, n: 1 },
+    { id: 'x.a', period: '2026-11', value: 7, n: 1 },
+  ], 'sum');
+  const s = aggregateSuffixSeries(rows, 'x', { per: 'month', nowMonth: '2026-12' });
+  assert.equal(s.values[s.periods.indexOf('2026-11')], 7);
+});

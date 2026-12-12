@@ -95,7 +95,7 @@ function buildNeedsYou({ files, freshness, curate = '', tasksShaped, questions, 
   for (const w of buildIdleWorkers(liveFiles, now, { keepDead: true })) {
     if (w.liveness === 'dead') {
       needs.push({ lv: 'act', kind: 'Worker dead', msg: `${w.id} (${w.cli} ${w.role}) on ${w.item}`, to: 'workers', ageM: w.idleMin });
-    } else if (w.idleMin >= 15) {
+    } else if (w.stuck) {
       needs.push({ lv: 'act', kind: 'Worker stuck', msg: `${w.id} (${w.cli} ${w.role}) idle on ${w.item}`, to: 'workers', ageM: w.idleMin });
     }
   }
@@ -108,8 +108,7 @@ function buildNeedsYou({ files, freshness, curate = '', tasksShaped, questions, 
   for (const q of questions) {
     if (pjv && q.proj && q.proj !== pjv) continue;
     const label = q.item || q.proj || 'Question';
-    const text = q.q || q.question || q.text || 'waiting for answer';
-    needs.push({ lv: 'watch', kind: 'Open question', msg: `${label}: ${text}`, to: 'tasks', ageM: 0 });
+    needs.push({ lv: 'watch', kind: 'Open question', msg: `${label}: ${q.text}`, to: 'tasks', ageM: 0 });
   }
 
   const todayStr = new Date(now).toISOString().slice(0, 10);
@@ -174,7 +173,7 @@ function buildSince({ ledgerRows, dispatches, idleMs, orcaErrors, questions, las
   }
 
   for (const q of questions) {
-    const ms = Date.parse(q.t || q.createdAt || '');
+    const ms = Date.parse(q.at);
     if (Number.isFinite(ms) && ms > sinceMs && ms <= now) {
       counts.q++;
       evs.push({ ms, glyph: '?', label: `${q.item || q.proj || 'Question'}`, kind: 'q' });

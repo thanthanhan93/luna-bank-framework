@@ -401,8 +401,8 @@ const safe = rel => { try { const f = join(BANK, rel || ''), r = realpathSync(f)
 const taken = f => { try { lstatSync(f); return true; } catch { return false; } };
 
 async function checkState(scope = '') {
-  const { checkData } = await import('../bank/check.mjs'), { bad, warn, sizes, shared } = checkData(true, scope || project(process.cwd()) || 'global');
-  return { bad, warn, sizes, shared, scope: sizes.find(z => z.scope === project(process.cwd()))?.scope ?? 'global' };
+  const { checkData } = await import('../bank/check.mjs'), { bad, warn, sizes, shared, limit } = checkData(true, scope || project(process.cwd()) || 'global');
+  return { bad, warn, sizes, shared, limit, scope: sizes.find(z => z.scope === project(process.cwd()))?.scope ?? 'global' };
 }
 async function contextState() {
   const { sharedSizes } = await import('../bank/check.mjs'), shared = sharedSizes();

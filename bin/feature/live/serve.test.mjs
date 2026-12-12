@@ -9,6 +9,7 @@ import { gunzipSync } from 'node:zlib';
 import { once } from 'node:events';
 import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, spawnBank, waitUntil } from '../../testkit.mjs';
 import { today } from '../../infra/time.mjs';
+import { cfgDefault } from '../../infra/config.mjs';
 import * as uiState from '../ui/core/state.mjs';
 import * as uiFilesCore from '../ui/core/files.mjs';
 import * as uiFilesView from '../ui/views/files.mjs';
@@ -460,6 +461,7 @@ test('serve: /api/check returns checkData and /api/context reads and writes the 
 
   const c = await (await fetch(`${base}/api/check`)).json();
   assert.ok(Array.isArray(c.bad) && Array.isArray(c.warn));
+  assert.equal(c.limit, cfgDefault('context.total_warn_chars'));
   assert.ok(c.sizes.some(/** @param {{ scope: string }} z */ z => z.scope === 'global'));
   assert.ok(c.shared.glossary > 0 && c.shared.protocol > 0 && c.shared.globalRules > 0 && c.shared.globalSkills >= 0);
   assert.ok(c.sizes.some(/** @param {{ scope: string }} z */ z => z.scope === 'p'));

@@ -8,6 +8,7 @@ import { isoWeekOf, median, nearestRank, ratio, readHistoryRows, readLedgerRows,
 /** @typedef {Record<string, any>} Row */
 
 const FINDING_KINDS = ['spec', 'bug', 'silent-failure', 'test', 'inventory', 'standards', 'docs'];
+const ROW_KINDS = [...FINDING_KINDS, 'other'];
 const CLEAN_TYPES = ['merge', 'compress', 'demote', 'promote', 'remove'];
 
 /** @template K @template V @param {Map<K, V>} map @param {K} key @param {() => V} make */
@@ -184,7 +185,7 @@ function reviewsByItem(ledger, claims) {
     const p = e.project ?? '';
     const via = (e.meta?.dispatch_id ? dispatchBy.get(`${p}\0${e.meta.dispatch_id}`) : null) ?? (e.meta?.child_session ? childBy.get(`${p}\0${e.meta.child_session}`) : null) ?? null;
     const item = itemOf(e, claims, via);
-    if (item) slot(items, `${p}\0${item}`, () => /** @type {{ ms: number, verdict: string | undefined, findings: Record<string, number> | null }[]} */ ([])).push({ ms, verdict: e.meta?.verdict, findings: e.meta?.findings_by_kind ?? null });
+    if (item) slot(items, `${p}\0${item}`, () => /** @type {{ ms: number, verdict: string | undefined, recorded: boolean, findings: Record<string, number> | null }[]} */ ([])).push({ ms, verdict: e.meta?.verdict, recorded: Object.hasOwn(e.meta ?? {}, 'findings_by_kind'), findings: e.meta?.findings_by_kind ?? null });
   }
   return items;
 }
@@ -223,6 +224,7 @@ export function reviewerFindings({ bank }) {
   }
   const days = new Map();
   for (const [key, list] of reviewsByItem(ledger, claims)) {
+    if (!list.some(r => r.recorded)) continue;
     const counts = /** @type {Record<string, number>} */ ({});
     for (const r of list) {
       for (const [raw, n] of Object.entries(r.findings ?? {})) {
@@ -247,8 +249,8 @@ export function reviewerFindings({ bank }) {
         for (const [kind, c] of Object.entries(it.counts)) g.kinds.set(kind, (g.kinds.get(kind) ?? 0) + c);
       }
     }
-    for (const [kind, total] of kinds) out.push({ id: `reviewer-findings-by-kind.${kind}`, period: day, value: total / items.length, n: items.length });
-    for (const [cli, g] of byCli) for (const [kind, total] of g.kinds) out.push({ id: `reviewer-findings-by-kind.cli.${cli}.${kind}`, period: day, value: total / g.n, n: g.n });
+    for (const kind of ROW_KINDS) out.push({ id: `reviewer-findings-by-kind.${kind}`, period: day, value: (kinds.get(kind) ?? 0) / items.length, n: items.length });
+    for (const [cli, g] of byCli) for (const kind of ROW_KINDS) out.push({ id: `reviewer-findings-by-kind.cli.${cli}.${kind}`, period: day, value: (g.kinds.get(kind) ?? 0) / g.n, n: g.n });
   }
   return out;
 }

@@ -186,7 +186,7 @@ function scopes(allScopes = false) {
 const guardsInScope = (sel = scopes().skillScopes) => readGuards(BANK).filter(g => sel.includes(g.scope));
 /** @typedef {{ scope: string, rules: number, index: number, lines: number, skills: number, session: number }} CheckSizeRow */
 /** @typedef {CheckSizeRow & { parts: { rules: number, index: number, skills: number } }} CheckSize */
-/** @typedef {{ bad: string[], warn: string[], sizes: CheckSize[], shared: { glossary: number, protocol: number, globalRules: number, globalSkills: number } }} CheckResult */
+/** @typedef {{ bad: string[], warn: string[], sizes: CheckSize[], shared: { glossary: number, protocol: number, globalRules: number, globalSkills: number }, limit: number }} CheckResult */
 
 /** @param {boolean} [allScopes] @param {string} [only] `'global'` or one project name: bad/warn for that scope only; sizes/shared always cover every scope */
 export function checkData(allScopes = false, only = '') {
@@ -273,7 +273,7 @@ export function checkData(allScopes = false, only = '') {
   const settings = readSettings();
   warn.push(...skillsWarnings({ bank: BANK, scopes: selS, overrides: settings.skillOverrides, budget: settings.env.SLASH_COMMAND_TOOL_CHAR_BUDGET, plugins: enabledPluginRoots(settings) }).map(m => `warn: ${m}`));
   warn.push(...staleRefs([...selP]));
-  return { bad, warn, sizes, shared };
+  return { bad, warn, sizes, shared, limit: contextWarn };
 }
 const DURABLE_DOC_TYPE = /-(proposal|report|spec|adr)\.[^/]+$/;
 /** @param {string} p */

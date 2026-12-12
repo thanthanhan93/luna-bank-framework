@@ -84,7 +84,7 @@ test('live overview screen renders needs-you, since-you-last-looked, who-worked-
       missing: [],
       rows: [{ cli: 'claude', item: 'lbf-10', role: 'lead', session: 's-1', running: true, usd: 2.5, tokens: 1000, inTok: 500, outTok: 200, cacheReadTok: 300, ts: now - 60_000 }],
     },
-    questions: [{ proj: 'demo', item: 'LBF-10', q: 'Approve?' }],
+    questions: [{ proj: 'demo', item: 'LBF-10', key: 'q-1', title: 'Approve', n: 1, at: new Date(now - 5 * 60_000).toISOString(), text: 'Approve?', opts: [], rec: '' }],
   }, 'today');
 
   const screen = getScreen('live', 'overview');
@@ -94,6 +94,7 @@ test('live overview screen renders needs-you, since-you-last-looked, who-worked-
   const out = screen({ state: liveState(), drawQueue: queue });
 
   assert.match(out.html, /id="p-ov-needs"/);
+  assert.match(out.html, /LBF-10: Approve\?/);
   assert.match(out.html, /bank audit snapshot --due/);
   assert.match(out.html, /data-run-kind="snapshot"/);
   assert.match(out.html, /id="p-ov-since"/);

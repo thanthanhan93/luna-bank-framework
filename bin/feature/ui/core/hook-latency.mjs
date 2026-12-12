@@ -2,10 +2,12 @@
 import { esc as hEsc } from './api.mjs';
 import { CLIS, cliC } from './charts.mjs';
 import { isoWeek, dayOf, monthOf, periodKind, monthOfWeek, monthOfDay, weekOfDay, comparePeriods } from '../../../entity/period.mjs';
+import { combineSamples, commonCombineKind, sampleOf } from '../../../entity/audit-combine.mjs';
 
 /** @typedef {{ cli: string, event: string, p50: number | null, p95: number | null, n: number | null }} HookLatencyRow */
 /** @typedef {{ win?: string, rows?: HookLatencyRow[] }} HookLatencyPayload */
-/** @typedef {{ id?: string, period?: string | null, value?: number | null, n?: number, unit?: string, missing?: boolean | string[] }} HookLatencyMeasureRow */
+/** @typedef {Omit<import('../../../entity/audit-combine.mjs').MeasureRow, 'missing'> & { missing?: boolean | string[] }} HookLatencyMeasureRow */
+/** @typedef {import('../../../entity/audit-combine.mjs').Sample} Sample */
 
 const MEASURE_PREFIX = 'hook-latency-by-event.';
 const EMPTY_LABEL = 'no hook timing in this window';
@@ -92,10 +94,13 @@ export function liveHookLatencyTable(rows) {
 export function shapeAuditHookLatency(results, opts = {}) {
   const event = opts.event || 'SessionStart';
   const per = opts.per || 'week';
-  /** @type {Map<string, Map<string, { p50?: number, p95?: number }>>} */
+  /** @typedef {{ p50?: Sample, p95?: Sample }} RowCell */
+  /** @type {Map<string, Map<string, RowCell>>} */
   const dayByCli = new Map();
-  /** @type {Map<string, Map<string, { p50?: number, p95?: number }>>} */
+  /** @type {Map<string, Map<string, RowCell>>} */
   const weekByCli = new Map();
+  /** @type {HookLatencyMeasureRow[]} */
+  const matched = [];
   for (const r of results || []) {
     if (!r || typeof r.id !== 'string' || !r.id.startsWith(MEASURE_PREFIX)) continue;
     if (typeof r.period !== 'string' || num(r.value) == null) continue;
@@ -106,34 +111,43 @@ export function shapeAuditHookLatency(results, opts = {}) {
     const stat = parts.pop();
     const cli = parts.shift();
     if (!cli || (stat !== 'p50' && stat !== 'p95') || parts.join('.') !== event || !CLIS.includes(cli)) continue;
+    matched.push(r);
     const target = isDay ? dayByCli : weekByCli;
     let periodsMap = target.get(cli);
     if (!periodsMap) target.set(cli, periodsMap = new Map());
     const cell = periodsMap.get(r.period) || {};
-    cell[stat] = /** @type {number} */ (r.value) / 1000;
+    cell[stat] = sampleOf(/** @type {import('../../../entity/audit-combine.mjs').MeasureRow} */ (r));
     periodsMap.set(r.period, cell);
   }
+  const agg = commonCombineKind(matched);
 
-  /** @param {Map<string, { p50?: number, p95?: number }>} src @param {(p: string) => string | null} bucketOf @param {Map<string, { p50?: number, p95?: number }>} dest */
-  const mergeRollup = (src, bucketOf, dest) => {
-    /** @type {Map<string, { p50: number[], p95: number[] }>} */
-    const acc = new Map();
+  /** Join the cells of one bucket per stat by the measure's combine kind, in seconds. @param {RowCell[]} cells */
+  const combineCells = (cells) => {
+    /** @type {{ p50?: number, p95?: number }} */
+    const out = {};
+    for (const stat of /** @type {const} */ (['p50', 'p95'])) {
+      const list = cells.flatMap((c) => (c[stat] ? [c[stat]] : []));
+      const v = list.length ? combineSamples(list, agg).value : null;
+      if (v != null) out[stat] = v / 1000;
+    }
+    return out;
+  };
+
+  /** @param {Map<string, RowCell>} src @param {(p: string) => string | null} bucketOf @param {Map<string, { p50?: number, p95?: number }>} dest */
+  const rollup = (src, bucketOf, dest) => {
+    /** @type {Map<string, RowCell[]>} */
+    const groups = new Map();
     for (const [p, cell] of src) {
       const b = bucketOf(p);
       if (b === null) continue;
-      let g = acc.get(b);
-      if (!g) acc.set(b, g = { p50: [], p95: [] });
-      if (cell.p50 != null) g.p50.push(cell.p50);
-      if (cell.p95 != null) g.p95.push(cell.p95);
+      let list = groups.get(b);
+      if (!list) groups.set(b, list = []);
+      list.push(cell);
     }
-    for (const [b, g] of acc) {
-      /** @type {{ p50?: number, p95?: number }} */
-      const cell = {};
-      if (g.p50.length) cell.p50 = g.p50.reduce((a, v) => a + v, 0) / g.p50.length;
-      if (g.p95.length) cell.p95 = g.p95.reduce((a, v) => a + v, 0) / g.p95.length;
-      dest.set(b, cell);
-    }
+    for (const [b, list] of groups) if (!dest.has(b)) dest.set(b, combineCells(list));
   };
+  /** @param {string} p */
+  const monthOfPeriod = (p) => (periodKind(p) === 'day' ? monthOfDay(p) : monthOfWeek(p));
 
   const useDay = dayByCli.size > 0 && per === 'day';
   const useMonth = per === 'month';
@@ -151,13 +165,12 @@ export function shapeAuditHookLatency(results, opts = {}) {
     const wMap = weekByCli.get(cli);
     const dMap = dayByCli.get(cli);
     if (useDay) {
-      if (dMap) for (const [p, cell] of dMap) merged.set(p, cell);
+      if (dMap) for (const [p, cell] of dMap) merged.set(p, combineCells([cell]));
     } else if (useMonth) {
-      if (wMap) mergeRollup(wMap, monthOfWeek, merged);
-      if (dMap) mergeRollup(dMap, monthOfDay, merged);
+      rollup(new Map([...(wMap ?? []), ...(dMap ?? [])]), monthOfPeriod, merged);
     } else {
-      if (wMap) for (const [p, cell] of wMap) merged.set(p, cell);
-      if (dMap) mergeRollup(dMap, weekOfDay, merged);
+      if (wMap) for (const [p, cell] of wMap) merged.set(p, combineCells([cell]));
+      if (dMap) rollup(dMap, weekOfDay, merged);
     }
     if (merged.size) {
       byCli.set(cli, merged);

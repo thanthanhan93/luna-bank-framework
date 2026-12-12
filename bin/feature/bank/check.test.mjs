@@ -541,6 +541,7 @@ test('checkData: sizes carry parts and session that agree with total, switches z
   const sum = (/** @type {import('./check.mjs').CheckResult} */ d, /** @type {import('./check.mjs').CheckSize} */ s) => d.shared.glossary + d.shared.protocol + d.shared.globalRules + d.shared.globalSkills + s.parts.rules + s.parts.skills;
   const on = checkDataIn(bank, repo), p = /** @type {import('./check.mjs').CheckSize} */ (on.sizes.find(s => s.scope === 'p')), gl = /** @type {import('./check.mjs').CheckSize} */ (on.sizes.find(s => s.scope === 'global'));
   assert.ok(p.parts && gl.parts, 'sizes rows carry parts');
+  assert.equal(on.limit, TOTAL_WARN);
   assert.equal(p.session, sum(on, p));
   assert.equal(p.parts.rules, p.rules);
   assert.ok(p.parts.rules > 500 && p.parts.skills > 0);

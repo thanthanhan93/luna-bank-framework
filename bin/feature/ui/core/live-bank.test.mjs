@@ -42,6 +42,7 @@ test('shapeLiveBank computes sync, project-filtered leftovers sorted by severity
       bad: [],
       warn: [],
       scope: 'alpha',
+      limit: 60000,
       shared: { glossary: 1000, protocol: 2000, globalRules: 500, globalSkills: 500 },
       sizes: [
         { scope: 'alpha', rules: 1000, index: 2000, lines: 20, skills: 500, parts: { rules: 1000, index: 2000, skills: 500 }, session: 7500 },
@@ -57,6 +58,7 @@ test('shapeLiveBank computes sync, project-filtered leftovers sorted by severity
   assert.equal(shaped.leftovers[0].tone, 'act');
   assert.equal(shaped.ctx.scope, 'alpha');
   assert.equal(shaped.ctx.chars, 7500);
+  assert.equal(shaped.ctx.limit, 60000);
   assert.equal(shaped.stubs.stubsTotal, 8);
   assert.equal(shaped.stubs.endedTotal, 7);
   assert.equal(shaped.stubs.coveredTotal, 4);
@@ -96,4 +98,22 @@ test('shapeLiveBank returns null pct when endedTotal is 0', () => {
   assert.equal(shaped.stubs.openTotal, 2);
   assert.equal(shaped.stubs.pct, null);
   assert.equal(shaped.stubs.cliRows.find((r) => r.cli === 'claude')?.pct, null);
+});
+
+test('shapeLiveBank flags context over only above the configured limit from the check payload', () => {
+  /** @param {number} session @param {number} limit */
+  const shapeAt = (session, limit) => shapeLiveBank({
+    pjv: 'alpha',
+    apiData: { win: '7d', now: Date.now(), sync: { ahead: 0, hasUpstream: true, dirty: 0, commits: [], pushed: [], dirtyFiles: [] }, leftovers: [], stubs: { byCli: {}, endedByCli: {}, coveredByCli: {}, unknown: 0, logsTotal: 0, stubsTotal: 0, endedTotal: 0, coveredTotal: 0 } },
+    checkData: {
+      bad: [], warn: [], scope: 'alpha', limit,
+      shared: { glossary: 1, protocol: 1, globalRules: 1, globalSkills: 1 },
+      sizes: [{ scope: 'alpha', rules: 1, index: 1, lines: 1, skills: 1, parts: { rules: 1, index: 1, skills: 1 }, session }],
+    },
+  });
+  assert.equal(shapeAt(50000, 60000).ctx.over, false);
+  assert.equal(shapeAt(50000, 60000).ctx.limit, 60000);
+  assert.equal(shapeAt(65000, 60000).ctx.over, true);
+  assert.equal(shapeAt(50000, 40000).ctx.over, true);
+  assert.equal(shapeAt(50000, 40000).ctx.limit, 40000);
 });

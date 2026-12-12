@@ -32,7 +32,7 @@ test('liveHookLatencyTable lists cli, hook, p50, p95, n', () => {
 });
 
 /** @param {string} id @param {string} period @param {number | null} value */
-const m = (id, period, value) => ({ id: `hook-latency-by-event.${id}`, period, value, n: 3, unit: 'ms' });
+const m = (id, period, value) => ({ id: `hook-latency-by-event.${id}`, period, value, n: 3, unit: 'ms', combine: /** @type {const} */ ('recompute') });
 
 test('shapeAuditHookLatency builds per-CLI week series in seconds and omits absent CLIs', () => {
   const s = shapeAuditHookLatency([
@@ -66,7 +66,7 @@ test('shapeAuditHookLatency keeps rows the measure emits with an empty missing l
   assert.deepEqual(s.series.map((x) => x.cli), ['agy']);
 });
 
-test('shapeAuditHookLatency accepts day periods for per=day and rolls up for per=week', () => {
+test('shapeAuditHookLatency accepts day periods for per=day and leaves a week of two days without a value', () => {
   const rows = [
     m('claude.SessionStart.p50', '2026-12-08', 2000),
     m('claude.SessionStart.p95', '2026-12-08', 4000),
@@ -79,5 +79,18 @@ test('shapeAuditHookLatency accepts day periods for per=day and rolls up for per
 
   const weekly = shapeAuditHookLatency(rows, { per: 'week', nowWeek: '2026-W51' });
   assert.deepEqual(weekly.weeks, ['2026-W50']);
-  assert.deepEqual(weekly.series[0].v, [3]);
+  assert.deepEqual(weekly.series[0].v, [null]);
+  assert.deepEqual(weekly.series[0].hi, [4]);
+});
+
+test('shapeAuditHookLatency gives a month of two recorded weeks no percentile and passes a month of one week through', () => {
+  const rows = [
+    m('claude.SessionStart.p50', '2026-W47', 1000), m('claude.SessionStart.p95', '2026-W47', 2000),
+    m('claude.SessionStart.p50', '2026-W48', 3000), m('claude.SessionStart.p95', '2026-W48', 6000),
+    m('claude.SessionStart.p50', '2026-W50', 500), m('claude.SessionStart.p95', '2026-W50', 900),
+  ];
+  const monthly = shapeAuditHookLatency(rows, { per: 'month', nowMonth: '2026-12' });
+  assert.deepEqual(monthly.weeks, ['2026-11', '2026-12']);
+  assert.deepEqual(monthly.series[0].v, [null, 0.5]);
+  assert.deepEqual(monthly.series[0].hi, [null, 0.9]);
 });

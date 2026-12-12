@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DROPPED_MEASURES, KEPT_MEASURE_IDS } from '../../audit/measures.mjs';
-import { AUDIT_KPIS, AUDIT_PANELS, REPORT_CARD_MEASURES, extractMeasureSeries, renderCatalogTopic } from './audit-catalog.mjs';
+import { DROPPED_MEASURES, KEPT_MEASURE_IDS, MEASURES } from '../../audit/measures.mjs';
+import { runMeasure } from '../../audit/measure-run.mjs';
+import acceptedPerRun from '../../audit/measure/curate-accepted-items-per-run.mjs';
+import { combineKindOf } from '../../../entity/audit-combine.mjs';
+import { AUDIT_KPIS, AUDIT_PANELS, REPORT_CARD_MEASURES, buildKpiItem, extractMeasureSeries, renderCatalogTopic } from './audit-catalog.mjs';
 import { groupSeriesBySuffix } from './audit-shaping.mjs';
 import { setAuditMeasuresData, resetAuditMeasuresData } from './audit-cache.mjs';
 import { createShellState, getScreen } from './dashboard-shell.mjs';
@@ -426,4 +429,29 @@ test('overview Violations tile and the changes-row show the same reliable-only v
   const rowVal = extractMeasureSeries(results, { measureId: row[1], aggMode: row[2] }, 'week').values.at(-1);
   assert.equal(tileVal, 3);
   assert.equal(tileVal, rowVal);
+});
+
+/** @param {string} id */
+const loadMeasure = async (id) => {
+  const entry = MEASURES.find((m) => m.name === id);
+  assert.ok(entry, `no measure ${id}`);
+  return (await entry.load()).default;
+};
+
+test('catalog entries declare merge only on a measure whose combine kind is recompute', async () => {
+  const entries = [...Object.values(AUDIT_KPIS).flat(), ...REPORT_CARD_MEASURES, ...AUDIT_PANELS];
+  const withMerge = entries.filter((d) => d.merge);
+  assert.ok(withMerge.length > 0);
+  for (const d of withMerge) {
+    const m = await loadMeasure(d.measureId);
+    assert.equal(combineKindOf(m.combine, 'suffix' in d ? d.suffix ?? '' : ''), 'recompute', `${'id' in d ? d.id : d.label} declares merge ${d.merge} on ${d.measureId}`);
+  }
+});
+
+test('Accepted per run KPI is the median of items accepted per run over all kinds, not a sum of medians and p90s', () => {
+  const measure = /** @type {import('../../audit/measure-run.mjs').Measure} */ (/** @type {unknown} */ (acceptedPerRun));
+  const results = runMeasure(measure, acceptedPerRun.cases[0].rows, { now: 0 });
+  const def = AUDIT_KPIS.curate.find((k) => k.measureId === 'curate-accepted-items-per-run');
+  assert.ok(def);
+  assert.equal(buildKpiItem(results, def, 'week').v, '3');
 });
