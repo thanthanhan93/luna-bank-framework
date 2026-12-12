@@ -14,10 +14,10 @@ Scores `bin/feature/search.mjs` modes (`fts`, `sem`, `hybrid`) against an `rg` b
 
 ## Query files
 
-- `search-queries.jsonl` (38 queries): general queries (`q`, `expected` paths, `lang`, `kind`, `origin`).
+- `search-queries.jsonl` (26 queries): general queries (`q`, `expected` paths, `lang`, `kind`, `origin`).
 - `search-queries-entity.jsonl` (16 queries): `kind: entity`, `origin: overview` — entity-recall queries (alias, remote repo, dataset or DAG name) that must rank the project `knowledge/<p>/overview.md` in the top `k`.
-- `search-queries-holdout.jsonl` (24 queries): holdout queries (`mixed`, etc.) sourced from transcripts.
-- `search-queries-xlang.jsonl` (23 queries): `kind: cross-lang` — Vietnamese queries targeting English notes.
+- `search-queries-holdout.jsonl` (18 queries): holdout queries (`mixed`, etc.) sourced from transcripts.
+- `search-queries-xlang.jsonl` (14 queries): `kind: cross-lang` — Vietnamese queries targeting English notes.
 
 ## Metrics and tests
 
