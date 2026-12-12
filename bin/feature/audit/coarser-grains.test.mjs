@@ -8,7 +8,7 @@ import { HISTORY_REL } from '../../entity/audit-history.mjs';
 import { KIND_TABLE, sampleRow } from '../../entity/audit-kinds.mjs';
 import { combineSamples, sampleOf } from '../../entity/audit-combine.mjs';
 import { isoWeek } from '../../entity/period.mjs';
-import { extractSeries } from '../ui/core/audit-data.mjs';
+import { extractSeries, shapeDayRows } from '../ui/core/audit-data.mjs';
 import { aggregateSuffixSeries } from '../ui/core/audit-shaping.mjs';
 import { cutCoarser, COARSER } from './windows.mjs';
 import { runMeasure, runCoarserGrains, runMeasures } from './measure-run.mjs';
@@ -77,6 +77,21 @@ test('coarser grains: only a measure that declares coarser computes them, and an
   assert.deepEqual(coarse.map(r => [r.id, r.period, r.value]), [['m', '2026-12', 2]]);
   const own = synthetic({ compute: () => [{ period: '2026-12-01', value: 1, n: 1 }] });
   assert.deepEqual(runCoarserGrains(own, KROWS, { now: NOW }), [], 'a result that names its own period cannot be moved to another');
+});
+
+test('a native recompute week is the value of its bucket: one finer row of the week never replaces it', () => {
+  const day = [{ period: '2026-12-02', value: 1, n: 1 }];
+  const native = [{ period: '2026-W49', value: 5, n: 3 }];
+  const week = shapeDayRows(day, { per: 'week', agg: 'recompute', weekRows: native, nowWeek: '2026-W50' });
+  assert.deepEqual([week.periods, week.values], [['2026-W49'], [5]]);
+  const sum = shapeDayRows(day, { per: 'week', agg: 'sum', weekRows: native, nowWeek: '2026-W50' });
+  assert.deepEqual(sum.values, [1], 'a summable bucket still takes the rollup of its days');
+});
+
+test('coarser grains: a compute that throws gives one error row, not one per pass', () => {
+  const m = synthetic({ compute: () => { throw new Error('boom'); } });
+  assert.deepEqual(runMeasure(m, KROWS, { now: NOW }).map(r => r.error), ['boom']);
+  assert.deepEqual(runCoarserGrains(m, KROWS, { now: NOW }), []);
 });
 
 test('coarser grains: runMeasures returns them beside the window\'s results for a declared measure, and audit report keeps the newest period of the measure\'s own window', async () => {

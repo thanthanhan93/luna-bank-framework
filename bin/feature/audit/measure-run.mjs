@@ -135,7 +135,9 @@ export function runCoarserGrains(m, rowsByKind, { now, forever = {} } = {}) {
   const out = [];
   const grains = coarserGrains(m);
   if (!grains.length) return [];
-  const seen = new Set(runMeasure(m, rowsByKind, { now, forever }).map(r => `${r.id}\0${r.period}`));
+  const own = runMeasure(m, rowsByKind, { now, forever });
+  if (own.some(r => r.error)) return [];
+  const seen = new Set(own.map(r => `${r.id}\0${r.period}`));
   try {
     for (const grain of grains) for (const { period, rowsByKind: cutRows } of cutCoarser(/** @type {string} */ (m.window), grain, rowsByKind)) {
       for (const r of periodResults(m, /** @type {string} */ (period), cutRows, /** @type {number} */ (now), forever)) {
