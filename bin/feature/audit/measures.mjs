@@ -41,7 +41,6 @@ export const MEASURES = [
   { name: 'subagent-cost-share', load: () => import('./measure/subagent-cost-share.mjs') },
   { name: 'session-start-composition', load: () => import('./measure/session-start-composition.mjs') },
   { name: 'skill-miss-share', load: () => import('./measure/skill-miss-share.mjs') },
-  { name: 'guard-pass-fail-and-top-5', load: () => import('./measure/guard-pass-fail-and-top-5.mjs') },
   { name: 'curate-duration-and-manual-share', load: () => import('./measure/curate-duration-and-manual-share.mjs') },
   { name: 'curate-decline-reasons-by-layer', load: () => import('./measure/curate-decline-reasons-by-layer.mjs') },
   { name: 'backlog-throughput-and-merge-time', load: () => import('./measure/backlog-throughput-and-merge-time.mjs') },
@@ -90,7 +89,6 @@ export const DROPPED_MEASURES = new Map([
   ['tokens-by-role-week', NO_REASON_RECORDED],
   ['knowledge-summary-defects-share', NO_REASON_RECORDED],
   ['curate-finding-share-by-kind', NO_REASON_RECORDED],
-  ['guard-pass-fail-and-top-5', 'its result field is written by no guard and its top 5 repeats the Rules per-guard table (owner 2026-12-08)'],
   ['recorded-mistakes', NO_DIRECTION],
   ['corrects-lines-per-month', `${NO_DIRECTION}; CORRECTS lines are too sparse to trend`],
 ]);

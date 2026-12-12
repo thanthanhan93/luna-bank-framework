@@ -12,9 +12,9 @@ import { cacheRoot, initCacheDir } from './cache.mjs';
 export const GUARD_KINDS = ['run', 'fire', 'error', 'dispatcher'];
 export const SIGNAL_KINDS = [...GUARD_KINDS, 'latency'];
 export const SIGNAL_EFFECTS = ['block', 'inject'];
-/** @param {string} stem */
-export const signalPlatform = stem => (signalStem(stem).sid.startsWith('ses') ? 'opencode' : 'claude-code');
-export const SIGNAL_RESULTS = ['changed', 'unchanged', 'failed'];
+const PLATFORM_OF_CLI = /** @type {Readonly<Record<string, string>>} */ (Object.freeze({ claude: 'claude-code', opencode: 'opencode', agy: 'agy' }));
+/** The audit platform of a signal, from the record's own `cli`; null for a record without a known `cli` (written before 2026-12-07, when writers began to pass it). @param {{ cli?: unknown }} rec */
+export const signalPlatform = rec => (typeof rec.cli === 'string' && Object.hasOwn(PLATFORM_OF_CLI, rec.cli) ? PLATFORM_OF_CLI[rec.cli] : null);
 export const DETAIL_MAX = 200;
 /** @param {unknown} sid */
 export const sidSafe = sid => String(sid ?? '').replace(/\W/g, '');
@@ -32,15 +32,13 @@ const shape = rec => {
   const d = /** @type {Record<string, unknown>} */ (rec);
   if (typeof d.guard !== 'string' || !d.guard) return null;
   if (!SIGNAL_KINDS.includes(/** @type {string} */ (d.kind))) return null;
-  if (d.result !== undefined && !SIGNAL_RESULTS.includes(/** @type {string} */ (d.result))) return null;
   if (d.cli !== undefined && !CLIS.includes(/** @type {string} */ (d.cli))) return null;
   if (d.ms !== undefined && !(typeof d.ms === 'number' && Number.isFinite(d.ms) && d.ms >= 0)) return null;
-  /** @type {{ guard: string, version: string, kind: string, cli?: string, event?: string, effect?: string, result?: string, agent_id?: string, detail?: string, ms?: number }} */
+  /** @type {{ guard: string, version: string, kind: string, cli?: string, event?: string, effect?: string, agent_id?: string, detail?: string, ms?: number }} */
   const r = { guard: d.guard, version: String(d.version ?? ''), kind: /** @type {string} */ (d.kind) };
   if (d.cli !== undefined) r.cli = String(d.cli);
   if (typeof d.event === 'string' && d.event) r.event = d.event;
   if (d.effect !== undefined) r.effect = String(d.effect);
-  if (d.result !== undefined) r.result = /** @type {string} */ (d.result);
   if (d.agent_id !== undefined) r.agent_id = String(d.agent_id);
   if (d.detail !== undefined) r.detail = clip(d.detail);
   if (d.ms !== undefined) r.ms = Math.round(/** @type {number} */ (d.ms));
@@ -72,7 +70,7 @@ export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() 
   } catch { return false; }
 }
 
-/** @typedef {{ ts: string, guard: string, version: string, kind: string, cli?: string, event?: string, effect?: string, result?: string, agent_id?: string, detail?: string, ms?: number, project?: string, file?: string }} SignalRecord */
+/** @typedef {{ ts: string, guard: string, version: string, kind: string, cli?: string, event?: string, effect?: string, agent_id?: string, detail?: string, ms?: number, project?: string, file?: string }} SignalRecord */
 /** @type {Map<string, { mtimeMs: number, size: number, records: SignalRecord[], bad: number }>} */
 const parsedCache = new Map();
 

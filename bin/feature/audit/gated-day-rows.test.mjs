@@ -11,7 +11,6 @@ import { runMeasures } from './measure-run.mjs';
 const NOW = Date.parse('2026-12-11T12:00:00Z');
 const TOK = { in: 10, out: 1, cacheRead: 80, cacheWrite: 10 };
 const COUNTS = { run: 0, fire: 0, error: 0, dispatcher: 0 };
-const RESULTS = { changed: 0, unchanged: 0, failed: 0 };
 
 /** History as the real file holds it: the legacy week rows written before this change (v1, no `day`) beside day rows of the current version. */
 function mixedBank() {
@@ -21,7 +20,7 @@ function mixedBank() {
   /** @param {string} session @param {number} cost @param {Record<string, any>} f */
   const sc = (session, cost, f) => line('session-cost', { week: '2026-W49', platform: 'claude-code', session, agent: 'main', model: 'm', project: 'p', directory: '/p', cost, tokens: TOK, unmatched: 0, ...f });
   /** @param {string} day @param {number} block */
-  const guardDay = (day, block) => line('guard', { week: '2026-W49', day, platform: 'claude-code', project: 'p', guard: 'gd', kinds: { ...COUNTS, fire: block }, results: RESULTS, effects: { block, inject: 0 } });
+  const guardDay = (day, block) => line('guard', { week: '2026-W49', day, platform: 'claude-code', project: 'p', guard: 'gd', kinds: { ...COUNTS, fire: block }, effects: { block, inject: 0 } });
   /** @param {string} day */
   const sessionsDay = day => line('guard-sessions', { week: '2026-W49', day, platform: 'claude-code', sessions: 2 });
   mkdirSync(join(file, '..'), { recursive: true });

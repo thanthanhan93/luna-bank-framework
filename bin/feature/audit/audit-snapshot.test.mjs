@@ -74,16 +74,16 @@ test('audit snapshot: a run that moves ready to reviewed yields a second row; a 
 
 test('audit snapshot: guard counts cover ended weeks only', () => {
   const b = mkBank();
-  const sig = /** @type {(ts: string, kind: string, result?: string) => string} */ ((ts, kind, result) => JSON.stringify({ ts, guard: 'g1', version: '1', kind, ...(result ? { result } : {}) }) + '\n');
+  const sig = /** @type {(ts: string, kind: string) => string} */ ((ts, kind) => JSON.stringify({ ts, guard: 'g1', version: '1', kind, cli: 'claude' }) + '\n');
   const old = new Date(Date.now() - 14 * 864e5).toISOString(), now = new Date().toISOString();
-  put(b, '.cache/guards/p/2026-01-01-abc.jsonl', sig(old, 'run', 'changed') + sig(old, 'fire') + sig(now, 'run', 'unchanged'));
+  put(b, '.cache/guards/p/2026-01-01-abc.jsonl', sig(old, 'run') + sig(old, 'fire') + sig(now, 'run'));
   assert.equal(snap(b).status, 0);
   const g = rows(b, 'guard');
   assert.equal(g.length, 1);
   assert.equal(g[0].week, isoWeek(new Date(old)));
   assert.equal(g[0].project, 'p');
   assert.deepEqual(g[0].kinds, { run: 1, fire: 1, error: 0, dispatcher: 0 });
-  assert.equal(g[0].results.changed, 1);
+  assert.ok(!('results' in g[0]), 'no guard writer records a result');
 });
 
 test('audit snapshot --due: skips when the last snapshot is fresh, runs when it is older than audit.snapshot_hours', () => {
@@ -155,9 +155,9 @@ function measureBank() {
 
 test('audit snapshot: writes one measure row per script measure from bank data and merged PRs; a rerun adds none', async () => {
   const { b, gh, mo } = measureBank();
-  await putSignals(b, 'p', [{ guard: 'gd', kind: 'fire', effect: 'block' }, { guard: 'gd', kind: 'fire', effect: 'inject' }, { guard: 'gd', kind: 'run' }], { sid: 'abcdef12' });
-  await putSignals(b, 'p', [{ guard: 'gd', kind: 'run' }], { sid: '12345678' });
-  await putSignals(b, 'p', [{ guard: 'gd', kind: 'fire', effect: 'inject' }], { sid: 'ses_abcdef' });
+  await putSignals(b, 'p', [{ guard: 'gd', kind: 'fire', effect: 'block', cli: 'claude' }, { guard: 'gd', kind: 'fire', effect: 'inject', cli: 'claude' }, { guard: 'gd', kind: 'run', cli: 'claude' }], { sid: 'abcdef12' });
+  await putSignals(b, 'p', [{ guard: 'gd', kind: 'run', cli: 'claude' }], { sid: '12345678' });
+  await putSignals(b, 'p', [{ guard: 'gd', kind: 'fire', effect: 'inject', cli: 'opencode' }], { sid: 'ses_abcdef' });
   process.env.FAKE_GH_OUT = gh;
   try {
     const r1 = snap(b);
@@ -518,8 +518,8 @@ test('audit snapshot: writes tool-events day rows for ended weeks consumed by to
 test('audit snapshot: a week row of a gated kind becomes day rows from raw, once; the run says so and a rerun adds nothing', () => {
   const b = mkBank();
   const ended = new Date(Date.now() - 14 * 864e5), week = isoWeek(ended), day = dayOf(ended.getTime());
-  const sig = /** @type {(ts: string, kind: string, result?: string) => string} */ ((ts, kind, result) => JSON.stringify({ ts, guard: 'g1', version: '1', kind, ...(result ? { result } : {}) }) + '\n');
-  put(b, '.cache/guards/p/2026-01-01-abc.jsonl', sig(ended.toISOString(), 'run', 'changed') + sig(ended.toISOString(), 'fire'));
+  const sig = /** @type {(ts: string, kind: string) => string} */ ((ts, kind) => JSON.stringify({ ts, guard: 'g1', version: '1', kind, cli: 'claude' }) + '\n');
+  put(b, '.cache/guards/p/2026-01-01-abc.jsonl', sig(ended.toISOString(), 'run') + sig(ended.toISOString(), 'fire'));
   const legacy = { v: 2, kind: 'guard', key: `${week}|claude-code|p|g1`, week, at: '2026-12-01T00:00:00.000Z', platform: 'claude-code', project: 'p', guard: 'g1', kinds: { run: 1, fire: 1, error: 0, dispatcher: 0 }, results: { changed: 1, unchanged: 0, failed: 0 }, effects: { block: 0, inject: 0 } };
   mkdirSync(join(b, 'audit'), { recursive: true });
   writeFileSync(join(b, HISTORY_REL), JSON.stringify(legacy) + '\n');
@@ -527,7 +527,7 @@ test('audit snapshot: a week row of a gated kind becomes day rows from raw, once
   assert.equal(first.status, 0, first.stderr);
   assert.match(first.stdout, /regrained guard: 1 weeks, 1 week rows -> 1 day rows/);
   const g = rows(b, 'guard');
-  assert.deepEqual(g.map(r => [r.week, r.day, r.kinds, r.v]), [[week, day, { run: 1, fire: 1, error: 0, dispatcher: 0 }, 3]]);
+  assert.deepEqual(g.map(r => [r.week, r.day, r.kinds, r.v]), [[week, day, { run: 1, fire: 1, error: 0, dispatcher: 0 }, 4]]);
   const guardLines = () => readFileSync(join(b, HISTORY_REL), 'utf8').split('\n').filter(l => l.includes('"kind":"guard"'));
   const before = guardLines();
   const second = snap(b);

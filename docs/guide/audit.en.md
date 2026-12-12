@@ -211,7 +211,6 @@ Each measure answers one question; expand each group below to see the full list.
     | `cleanup-tokens-saved-per-batch` | How many tokens does each cleanup batch save? |
     | `rule-skill-stock-flow` | Growth vs cleanup: tokens added and removed per month? |
     | `guard-inject-fires-per-session` | How many guard injects fire per session? |
-    | `guard-pass-fail-and-top-5` | Which guards run most and what are the pass / fail shares? |
     | `corrects-lines-per-month` | How many CORRECTS lines are recorded per month? |
     | `recorded-mistakes` | How many mistakes are recorded per month? |
     | `tool-errors-per-session` | How many tool errors per session and which are most common? |
@@ -230,7 +229,6 @@ The five measures below illustrate how to read a measure together with its limit
 | Do Curate runs complete? | `curate-success-share` divides runs whose latest status is `ready`, `reviewed` or `committed` by all runs in the week. | A run still `running` is not yet counted as success; success does not mean every draft has been reviewed. |
 | How many Curate drafts are accepted? | `curate-accept-share` computes applied items over applied, declined, vetoed and skipped decisions, per layer. | The measure only reads Curate v3 lines; v1 and v2 runs lack the required data. |
 | Is knowledge found and read? | `bank-search-zero-hit-share` is the share of searches with no results; `knowledge-read-count` counts note reads. | Searches with no output are not counted in the share; injected notes leave no Read trace. |
-| How do guards behave? | `guard-pass-fail-and-top-5` gives the pass and fail shares and the busiest guards per week. | These are outcomes guards recorded; they do not by themselves prove every rule is followed. |
 
 !!! warning "Check `n`, period, platform and `missing` before comparing"
     A measure can be a **proxy**, meaning a number standing in for what you actually want to know, or hold only partial data.

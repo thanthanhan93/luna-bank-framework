@@ -211,7 +211,6 @@ Mỗi measure trả lời một câu hỏi cụ thể; mở từng nhóm dưới
     | `cleanup-tokens-saved-per-batch` | Mỗi đợt dọn dẹp tiết kiệm được bao nhiêu token? |
     | `rule-skill-stock-flow` | Tăng trưởng vs dọn dẹp: token thêm mới và cắt giảm mỗi tháng? |
     | `guard-inject-fires-per-session` | Guard inject kích hoạt bao nhiêu lần mỗi session? |
-    | `guard-pass-fail-and-top-5` | Guard nào chạy nhiều nhất và tỉ lệ pass / fail ra sao? |
     | `corrects-lines-per-month` | Mỗi tháng ghi nhận bao nhiêu dòng sửa sai (CORRECTS)? |
     | `recorded-mistakes` | Mỗi tháng ghi nhận bao nhiêu lỗi (recorded mistakes)? |
     | `tool-errors-per-session` | Mỗi session phát sinh bao nhiêu lỗi tool và lỗi nào nhiều nhất? |
@@ -230,7 +229,6 @@ Năm measure dưới đây minh họa cách đọc con số cùng giới hạn �
 | Curate chạy có hoàn tất? | `curate-success-share` chia số run có trạng thái mới nhất là `ready`, `reviewed` hoặc `committed` cho tất cả run trong tuần. | Run còn `running` chưa được tính là thành công; thành công không đồng nghĩa mọi nháp đã được duyệt. |
 | Nháp Curate được chấp nhận bao nhiêu? | `curate-accept-share` tính tỷ lệ mục được áp dụng trên các quyết định áp dụng, từ chối, veto và bỏ qua, theo layer. | Measure chỉ đọc các dòng Curate phiên bản v3; các run v1 và v2 thiếu dữ liệu cần thiết. |
 | Knowledge có được tìm và đọc? | `bank-search-zero-hit-share` là tỷ lệ lượt tìm không có kết quả; `knowledge-read-count` đếm lượt đọc note. | Lượt tìm không có output không được tính vào tỷ lệ; note được inject không để lại dấu Read. |
-| Guard hoạt động ra sao? | `guard-pass-fail-and-top-5` cho tỷ lệ pass, fail và các guard chạy nhiều nhất theo tuần. | Đây là kết quả guard ghi nhận, không tự chứng minh mọi rule đều được tuân thủ. |
 
 !!! warning "Kiểm tra `n`, kỳ, platform và `missing` trước khi so sánh"
     Một measure có thể là **proxy**, tức số đo thay thế cho điều muốn biết, hoặc chỉ có dữ liệu một phần.
