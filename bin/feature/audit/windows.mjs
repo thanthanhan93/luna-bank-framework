@@ -1,6 +1,6 @@
 // Windows (proposal "Windows"): a window decides the result key. `cut(window, rowsByKind, now)` returns [{period, rowsByKind}] oldest first; compute runs once per entry.
 import { DAY_MS } from '../../infra/config.mjs';
-import { dayOf, monthOfWeek, comparePeriods } from '../../entity/period.mjs';
+import { dayOf, monthOfDay, monthOfWeek, weekOfDay, periodKind, comparePeriods } from '../../entity/period.mjs';
 
 
 /** @typedef {Record<string, unknown>} AuditRow */
@@ -33,6 +33,34 @@ const rowDay = r => {
 
 /** The period a row stands for: its own day when it is a day row, else its week (a legacy week row). @param {AuditRow} r @returns {string | null} */
 const rowPeriod = r => (typeof r.day === 'string' && r.day ? r.day : /** @type {string | null} */ (r.week ?? null));
+
+/** The calendar grains a window's results also come in, finest first (`cutCoarser`). */
+export const COARSER = /** @type {Record<string, Array<'week' | 'month'>>} */ ({ day: ['week', 'month'], 'day-or-week': ['week', 'month'] });
+
+/** The finest period of a row under each window that has coarser grains. @type {Record<string, (r: AuditRow) => string | null>} */
+const FINE_PERIOD = { day: rowDay, 'day-or-week': rowPeriod };
+
+/**
+ * The coarser period a day or a week falls in: a day belongs to its ISO week and to its own calendar month, a week to the month of its Thursday.
+ * @param {string} p @param {'week' | 'month'} grain @returns {string | null}
+ */
+function coarsen(p, grain) {
+  const kind = periodKind(p);
+  if (grain === 'week') return kind === 'day' ? weekOfDay(p) : kind === 'week' ? p : null;
+  return kind === 'day' ? monthOfDay(p) : kind === 'week' ? monthOfWeek(p) : null;
+}
+
+/**
+ * Cut rows into a coarser grain than the window's own: every row of one week or month lands in one group, so a measure computed per group sees whole entities (a run, a session) once.
+ * @param {string} window a key of COARSER
+ * @param {'week' | 'month'} grain
+ * @param {RowsByKind} rowsByKind
+ */
+export function cutCoarser(window, grain, rowsByKind) {
+  const fine = FINE_PERIOD[window];
+  if (!fine || !COARSER[window].includes(grain)) throw new Error(`window ${window} has no ${grain} grain`);
+  return groupBy(rowsByKind, r => { const p = fine(r); return p === null ? null : coarsen(p, grain); });
+}
 
 /**
  * @param {string | { last?: number, group?: string, by?: string, of?: string, days?: [number, number] }} window

@@ -66,14 +66,14 @@ function rollupToBuckets(rows, bucketOf, agg) {
 }
 
 /**
- * A rolled-up bucket replaces a stored native one, except a recompute bucket that could not combine its rows.
+ * A rolled-up bucket replaces a stored native one, except a recompute bucket: finer rows cannot be joined, so a native bucket is the value and a passthrough of one finer row never replaces it.
  * @param {Map<string, { val: number | null, n: number | null }>} buckets
  * @param {string} key
  * @param {{ val: number | null, n: number | null }} sample
  * @param {Agg} agg
  */
 function setRolled(buckets, key, sample, agg) {
-  if (agg === 'recompute' && sample.val == null && buckets.has(key)) return;
+  if (agg === 'recompute' && buckets.has(key)) return;
   buckets.set(key, sample);
 }
 

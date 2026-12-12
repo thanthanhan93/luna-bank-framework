@@ -20,6 +20,7 @@ export function newest(results, all) {
 export const line = r => `${r.id}  ${r.period ?? '-'}  ${r.error ? `error: ${r.error}` : `${r.value === null ? 'null' : r.value}  n=${r.n}  ${r.unit}`}${r.missing.length ? `  missing: ${r.missing.join(',')}` : ''}${Array.isArray(r.covers?.sessions) && r.covers.sessions.length ? `  sessions: ${r.covers.sessions.join(',')}` : ''}${r.covers?.topic ? `  topic: ${r.covers.topic}` : ''}${r.covers?.live === true ? '  live' : r.covers?.live === false ? '  weekly-only' : ''}${r.current ? '  (current)' : ''}`;
 
 /**
+ * One result per measure period of its own window: the coarser calendar grains of a recompute measure (`coarser: true`) are for `bank ui`, and would outrank the measure's own newest period.
  * @param {{ bank?: string, now?: number, id?: string | null, all?: boolean, offline?: boolean }} opts
  * @returns {Promise<{ error?: string, results?: Array<Record<string, unknown>>, skippedRows?: string[], skippedMeasures?: string[] }>}
  */
@@ -29,7 +30,7 @@ export async function report({ bank, now = Date.now(), id = null, all = false, o
   if (id && !known.includes(id)) return { error: `unknown measure id ${id} (known: ${known.join(', ')})` };
   const run = await runMeasures({ bank, now, ids: id ? [id] : null, offline });
   const rows = new Map(await Promise.all(MEASURES.map(async m => /** @type {[string, string]} */ ([m.name, (await m.load()).default.row]))));
-  const tagged = run.results.map(r => ({ ...r, base: known.find(k => r.id === k || r.id.startsWith(`${k}.`)) ?? r.id }));
+  const tagged = run.results.filter(r => !r.coarser).map(r => ({ ...r, base: known.find(k => r.id === k || r.id.startsWith(`${k}.`)) ?? r.id }));
   return { ...run, results: newest(tagged, all).map(({ base, ...r }) => ({ ...r, row: rows.get(base) ?? null })) };
 }
 
