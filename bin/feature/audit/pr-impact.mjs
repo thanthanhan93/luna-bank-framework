@@ -156,12 +156,14 @@ function computeSessionCosts(sessions, historyRows) {
   return { status: Object.keys(platforms).length ? 'ok' : 'missing', reason: Object.keys(platforms).length ? null : 'no history rows for sessions', platforms, missing };
 }
 
+/** @typedef {{ number: number, title: string, mergedAt?: string }} MergedPr */
+
 /** @param {{ number: number, state: string } | null} pr @param {string | null} mergedAt @param {PeriodKind} periodKind @param {string} cwd @param {{ mergedPrs: typeof mergedPrs }} gh @param {{ bank: string, offline: boolean }} o */
 function findSamePeriodPrs(pr, mergedAt, periodKind, cwd, gh, { bank, offline }) {
   if (!pr) return { status: 'missing', reason: 'no PR', prs: [] };
   if (pr.state !== 'MERGED' || !mergedAt) return { status: 'missing', reason: 'not merged', prs: [] };
   if (offline) return { status: 'missing', reason: '--offline', prs: [] };
-  const all = cachedPrs({ bank, repo: cwd, fetch: () => gh.mergedPrs(cwd, PR_FIELDS) });
+  const all = /** @type {MergedPr[] | null} */ (cachedPrs({ bank, repo: cwd, fetch: () => gh.mergedPrs(cwd, PR_FIELDS) }));
   if (!all) return { status: 'missing', reason: 'merged PRs unavailable', prs: [] };
   const targetPeriod = periodForDate(mergedAt, periodKind);
   const same = all
@@ -296,7 +298,7 @@ export function formatPrImpact(d) {
 
   const sp = d.samePeriodPrs;
   if (sp.status === 'missing') lines.push(`same-period PRs: missing (${sp.reason})`);
-  else lines.push(`same-period PRs: ${sp.prs.length ? sp.prs.map(p => `#${p.number} ${p.title} (${p.mergedDate})`).join('; ') : 'none'}`);
+  else lines.push(`same-period PRs: ${sp.prs.length ? sp.prs.map((/** @type {{ number: number, title: string, mergedDate: string }} */ p) => `#${p.number} ${p.title} (${p.mergedDate})`).join('; ') : 'none'}`);
 
   lines.push(d.fixItemsReason ? `fix items citing this PR: missing (${d.fixItemsReason})` : `fix items citing this PR: ${d.fixItemsCitingPr.length ? d.fixItemsCitingPr.join(', ') : 'none'}`);
   return lines;
