@@ -75,6 +75,7 @@ test('live bank screen renders KPIs, Bank sync SVG, Left behind scrollBox, and r
     bad: [],
     warn: [],
     scope: 'p',
+    limit: 60000,
     shared: { glossary: 1000, protocol: 2000, globalRules: 500, globalSkills: 500 },
     sizes: [{ scope: 'p', rules: 1000, index: 2000, lines: 20, skills: 500, parts: { rules: 1000, index: 2000, skills: 500 }, session: 12000 }],
   });

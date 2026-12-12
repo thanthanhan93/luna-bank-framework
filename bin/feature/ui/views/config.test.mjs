@@ -73,7 +73,7 @@ const { checkCard, contextCard, healthRow, configView } = await import('./config
 
 test('checkCard, contextCard, healthRow, and configView render both cards, Dead knowledge, and toggle POST', async () => {
   const z = { scope: 'p', rules: 50, index: 60, lines: 2, skills: 70, parts: { rules: 50, index: 0, skills: 70 }, session: 46000 };
-  const c = { bad: [], warn: ['warn: high'], scope: 'p', shared: { glossary: 10, protocol: 20, globalRules: 30, globalSkills: 40 }, sizes: [z] };
+  const c = { bad: [], warn: ['warn: high'], scope: 'p', limit: 44000, shared: { glossary: 10, protocol: 20, globalRules: 30, globalSkills: 40 }, sizes: [z] };
   /** @type {import('../core/dashboard.mjs').ContextData} */
   const x = { switchable: ['rules', 'index', 'skills'], off: [], subagent: { switchable: ['rules', 'skills'], off: ['skills'] }, shared: c.shared };
 
@@ -90,7 +90,12 @@ test('checkCard, contextCard, healthRow, and configView render both cards, Dead 
   byId.get('pj').value = 'p';
 
   const cc = checkCard(c, x, z, 'p');
-  assert.equal(cc.querySelector('.over')?.textContent, 'over by 1,000');
+  assert.equal(cc.querySelector('.over')?.textContent, 'over by 2,000');
+  assert.match(cc.querySelector('.limit')?.children[0]?.textContent || '', /^Limit 44,000 /);
+  const roomy = checkCard({ ...c, limit: 60000 }, x, z, 'p');
+  assert.equal(roomy.querySelector('.over'), null);
+  assert.match(roomy.querySelector('.limit')?.children[0]?.textContent || '', /^Limit 60,000 /);
+  assert.equal(roomy.querySelector('.limit')?.children.at(-1)?.textContent, '14,000 left');
   const kvs = cc.querySelectorAll('.kv');
   const deadKv = Array.from(kvs).find((/** @type {any} */ k) => k.children[0]?.textContent === 'Dead knowledge');
   assert.ok(deadKv);

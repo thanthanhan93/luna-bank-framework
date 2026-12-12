@@ -2,7 +2,7 @@
 import { el } from '../core/api.mjs';
 import { sc } from '../core/files.mjs';
 import { ui } from '../core/state.mjs';
-import { fmt, CTX_LIMIT, CTX_SUB, PARTS, partChars, scopeRow, sumParts } from '../core/dashboard.mjs';
+import { fmt, CTX_SUB, PARTS, partChars, scopeRow, sumParts } from '../core/dashboard.mjs';
 
 /** @typedef {import('../core/dashboard.mjs').AlwaysPart} AlwaysPart */
 /** @typedef {import('../core/dashboard.mjs').SwitchPart} SwitchPart */
@@ -43,8 +43,8 @@ export function checkCard(c, x, z, scope, dead) {
     item.append(partDot(p), p.label, el('b', off ? 'off' : fmt(n)));
     legend.append(item);
   }
-  const limit = el('div', null, 'limit'), left = CTX_LIMIT - z.session;
-  limit.append(`Limit ${fmt(CTX_LIMIT)} counts the whole session-start load: `, el('strong', fmt(z.session)), ' ');
+  const limit = el('div', null, 'limit'), left = c.limit - z.session;
+  limit.append(`Limit ${fmt(c.limit)} counts the whole session-start load: `, el('strong', fmt(z.session)), ' ');
   limit.append(left < 0 ? el('span', `over by ${fmt(-left)}`, 'over') : el('span', `${fmt(left)} left`));
   const deadRow = el('div', null, 'kv');
   deadRow.append(el('span', 'Dead knowledge', 'kv-key'), el('span', String(deadCount), 'kv-val'));
