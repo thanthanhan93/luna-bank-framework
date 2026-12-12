@@ -188,11 +188,16 @@ async function main() {
     if (token) releaseLock(lockDir, token);
   };
   process.on('exit', cleanup);
+  const forceKill = () => {
+    child.kill('SIGKILL');
+    signalPids(listRunProcs(runId).map((p) => p.pid), 'SIGKILL');
+  };
   const stop = (code, signal) => {
     termCode ??= code;
     if (child && child.exitCode === null && child.signalCode === null) {
       child.kill(signal);
       signalPids(listRunProcs(runId).map((p) => p.pid).filter((pid) => pid !== child.pid), 'SIGTERM');
+      setTimeout(forceKill, cfg('timeouts.test_run_kill_wait_ms')).unref();
       return;
     }
     process.exit(termCode);

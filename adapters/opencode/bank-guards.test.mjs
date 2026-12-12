@@ -112,7 +112,7 @@ test('guard dispatcher timeout: a hanging bank lets the call through', () => wit
   assert.deepEqual(signalChildren(), [], 'no guard signal process outlives the hang-mode call');
 })));
 
-const signalChildren = () => execFileSync('ps', ['-A', '-o', 'pid=,ppid=,command='], { encoding: 'utf8' })
+const signalChildren = () => execFileSync('ps', ['-A', '-ww', '-o', 'pid=,ppid=,command='], { encoding: 'utf8' })
   .split('\n')
   .filter(l => Number(l.trim().split(/\s+/)[1]) === process.pid && l.includes('guard signal'));
 

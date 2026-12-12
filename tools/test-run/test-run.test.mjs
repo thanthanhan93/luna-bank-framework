@@ -304,6 +304,8 @@ test('test-run: SIGINT mid-run kills the run processes and exits 130', async () 
   }
 });
 
+const CAP_MS = 10000;
+
 test('test-run: wall-clock cap kills the run, says why and exits non-zero', () => {
   const repo = mkLeakRepo();
   const pidsFile = join(repo, 'pids');
@@ -311,11 +313,44 @@ test('test-run: wall-clock cap kills the run, says why and exits non-zero', () =
     const r = spawnSync('node', [RUNNER, '--no-lock'], {
       cwd: repo,
       encoding: 'utf8',
-      env: cleanEnv({ MEMORY_BANK: join(repo, '.no-bank'), BANK_TEST_LOCK_DIR: tmp('tr-cap-lock-'), LEAK_PIDS_FILE: pidsFile, LEAK_THEN_HANG: '1', BANK_TEST_RUN_CAP_MS: '3000' }),
+      env: cleanEnv({ MEMORY_BANK: join(repo, '.no-bank'), BANK_TEST_LOCK_DIR: tmp('tr-cap-lock-'), LEAK_PIDS_FILE: pidsFile, LEAK_THEN_HANG: '1', BANK_TEST_RUN_CAP_MS: String(CAP_MS) }),
     });
     assert.notEqual(r.status, 0);
-    assert.match(r.stderr, /wall-clock cap of 3000ms/);
+    assert.match(r.stderr, new RegExp(`wall-clock cap of ${CAP_MS}ms`));
+    assert.equal(readPids(pidsFile).length, 2, 'the leaking test ran before the cap');
     assert.deepEqual(readPids(pidsFile).filter(alive), [], 'no run process survives the cap');
+  } finally {
+    killQuietly(readPids(pidsFile));
+  }
+});
+
+test('test-run: wall-clock cap SIGKILLs a child that ignores SIGTERM, releases the lock and leaves nothing alive', () => {
+  const repo = mkTestRepo();
+  const lockDir = tmp('tr-wedge-lock-');
+  const pidsFile = join(repo, 'wedge-pids');
+  const wedged = join(repo, 'ignore-term.mjs');
+  writeFileSync(wedged, `import { appendFileSync } from 'node:fs';\nprocess.on('SIGTERM', () => {});\nappendFileSync(${JSON.stringify(pidsFile)}, process.pid + ' ');\nsetInterval(() => {}, 1000);\n`);
+  const shimDir = join(repo, 'shim');
+  mkdirSync(shimDir);
+  writeFileSync(join(shimDir, 'node'), `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(wedged)}\n`);
+  chmodSync(join(shimDir, 'node'), 0o755);
+  try {
+    const r = spawnSync(process.execPath, [RUNNER], {
+      cwd: repo,
+      encoding: 'utf8',
+      timeout: Number(process.env.BANK_ADAPTER_TIMEOUT_MS),
+      killSignal: 'SIGKILL',
+      env: cleanEnv({
+        MEMORY_BANK: join(repo, '.no-bank'),
+        BANK_TEST_LOCK_DIR: lockDir,
+        BANK_TEST_RUN_CAP_MS: String(CAP_MS),
+        PATH: `${shimDir}:${process.env.PATH}`,
+      }),
+    });
+    assert.equal(r.status, 124, `the cap ends the run despite a child that ignores SIGTERM:\n${r.stderr}`);
+    assert.equal(readPids(pidsFile).length, 1, 'the SIGTERM-ignoring child started before the cap');
+    assert.deepEqual(readPids(pidsFile).filter(alive), [], 'no run process survives the cap');
+    assert.equal(existsSync(join(lockDir, 'bg.lock')), false, 'lock released');
   } finally {
     killQuietly(readPids(pidsFile));
   }
