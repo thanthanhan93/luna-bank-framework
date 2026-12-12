@@ -10,6 +10,7 @@ const row = (week, end, handoffAt, endedAt) => ({
 export default {
   id: 'orchestrate-handoff-to-merge-hours-median',
   combine: 'recompute',
+  coarser: true,
   row: 'orchestrate / Time',
   inputs: { kinds: { 'orca-run': ['end', 'handoffAt', 'endedAt'] } },
   window: 'day',

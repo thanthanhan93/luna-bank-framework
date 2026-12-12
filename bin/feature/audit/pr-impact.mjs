@@ -68,7 +68,7 @@ const mergePeriodFor = (period, mergedAt) => periodForDate(mergedAt, kindOf(peri
 
 /** @param {Record<string, unknown>} row @returns {DatedRow | null} */
 function normalizeDatedRow(row) {
-  if (row.error) return null;
+  if (row.error || row.coarser) return null;
   const p = typeof row.period === 'string' ? row.period : '';
   if (kindOf(p)) return /** @type {DatedRow} */ (row);
   const split = splitPeriodId(String(row.id || ''));

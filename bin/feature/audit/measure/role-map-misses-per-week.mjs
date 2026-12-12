@@ -30,6 +30,7 @@ const row = (waitedMs, source) => ({
 export default {
   id: 'role-map-misses-per-week',
   combine: 'recompute',
+  coarser: true,
   row: 'orchestrate / Consistency',
   inputs: { kinds: { 'role-map-misses': ['waitedMs', 'source'] } },
   window: 'day',
