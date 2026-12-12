@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 if (!process.argv[2] || process.argv[2] === '--help') { console.error('usage: node run-queries.mjs queries.tsv'); process.exit(2); }
-const CLI = fileURLToPath(new URL('../../../../bin/bank.mjs', import.meta.url));
+const CLI = fileURLToPath(new URL('../../../../../bin/bank.mjs', import.meta.url));
 const rows = readFileSync(process.argv[2], 'utf8').trim().split('\n').slice(1).map(l => l.split('\t'))
   .map(([query, kind, source, gold, extra, summary_ok, why]) => ({ query, kind, source, gold, extra, summary_ok }));
 const list = s => !s || s === '-' ? [] : s.split(';').filter(Boolean);
@@ -22,7 +22,7 @@ const projDir = src => { // the session's cwd, read from its transcript (source 
   return '';
 };
 // the session INDEX switch is off, so `bank context index` prints nothing: call the generator the command wraps
-const INDEX_JS = `import { indexOutput } from '${new URL('../../../../bin/feature/session/context.mjs', import.meta.url).href}'; import { sessionProjects } from '${new URL('../../../../bin/entity/session-projects.mjs', import.meta.url).href}'; process.stdout.write(indexOutput(sessionProjects()));`;
+const INDEX_JS = `import { indexOutput } from '${new URL('../../../../../bin/feature/session/context.mjs', import.meta.url).href}'; import { sessionProjects } from '${new URL('../../../../../bin/entity/session-projects.mjs', import.meta.url).href}'; process.stdout.write(indexOutput(sessionProjects()));`;
 const idxCache = new Map();
 const indexOf = dir => {
   if (!idxCache.has(dir)) idxCache.set(dir, existsSync(dir) ? execFileSync('node', ['--input-type=module', '-e', INDEX_JS], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }) : '');
