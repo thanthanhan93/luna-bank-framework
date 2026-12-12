@@ -15,8 +15,16 @@ export function classifyCli(raw) {
   return CLIS.includes(s) ? s : 'other';
 }
 
-/** @param {string} raw */
+const CURATE_AGENTS = new Set(['curate-extractor', 'curate-drafter', 'curate-writer', 'curate-dedup']);
+
+/**
+ * Role bucket of a raw role name; the owner session (`user`) has none.
+ * @param {string} raw
+ * @returns {string | null}
+ */
 export function classifyRole(raw) {
+  if (raw === 'user') return null;
+  if (CURATE_AGENTS.has(raw)) return 'curate';
   return ROLES.includes(raw) ? raw : 'other';
 }
 

@@ -1,5 +1,6 @@
 // Pure shaper for Live Rules screen: invariant grid, violation feed, guard fire rates, and finding kinds. Used by: bin/feature/ui/views/live-rules.mjs.
 import { FKINDS, ROLES } from './charts.mjs';
+import { classifyRole } from './audit-shaping.mjs';
 
 /**
  * @typedef {{
@@ -43,7 +44,7 @@ export const INVARIANT_GROUPS = [
   { role: 'brainstormer', ids: ['B1', 'B2', 'B3', 'B5', 'B6', 'B7'] },
 ];
 
-export const ROLES_WITHOUT_INVARIANTS = ['implementer', 'reviewer'];
+export const ROLES_WITHOUT_INVARIANTS = ROLES.filter((r) => !INVARIANT_GROUPS.some((g) => g.role === r));
 
 /** @type {Record<string, string>} */
 export const INVARIANT_MEANINGS = {
@@ -79,6 +80,7 @@ export const INVARIANT_MEANINGS = {
 function shapeGraphify(graphify) {
   const g = graphify ?? null;
   const rows = (g?.roles || [])
+    .filter((r) => classifyRole(r.role) !== null)
     .map((r) => {
       const sum = r.graphify + r.grep;
       return {
