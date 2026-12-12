@@ -88,7 +88,7 @@ test('shapeLiveTasks recognizes real Orca liveness=live for idleMin and moving s
       idle: 0,
       workers: {
         leads: [
-          { dispatchId: 'ctx_lead_live', cli: 'claude', role: 'lead', liveness: 'live', startedAt: '2026-12-08T13:30:00.000Z', lastOutputAt: now },
+          { dispatchId: 'ctx_lead_live', cli: 'claude', role: 'lead', liveness: 'live', startedAt: '2026-12-08T13:30:00.000Z', lastProgressAt: now },
         ],
       },
     },
@@ -162,17 +162,17 @@ test('shapeLiveTasks idle panel drops finished workers: Orca terminal state or e
   const files = [runningItem('LBF-50', [
     { dispatchId: 'done-open-term', cli: 'claude', role: 'researcher', state: 'succeeded', liveness: 'live', startedAt, completedAt: '2026-12-08T13:10:00.000Z' },
     { dispatchId: 'exited', cli: 'claude', role: 'implementer', state: 'running', liveness: 'exited', startedAt },
-    { dispatchId: 'working', cli: 'claude', role: 'lead', state: 'running', liveness: 'live', startedAt, lastOutputAt: now },
+    { dispatchId: 'working', cli: 'claude', role: 'lead', state: 'running', liveness: 'live', startedAt, lastProgressAt: now },
   ])];
   const out = shapeLiveTasks({ files, apiData: null, win: 'today', pjv: '', now });
   assert.deepEqual(out.idleWorkers.map((w) => w.id), ['working']);
 });
 
-test('shapeLiveTasks ages a live worker from its last terminal output and the panel raises the alarm at 15m', () => {
+test('shapeLiveTasks ages a live worker from its last Orca progress and the panel raises the alarm at 15m', () => {
   const now = Date.parse('2026-12-08T14:00:00.000Z');
   const files = [runningItem('LBF-51', [
-    { dispatchId: 'quiet', cli: 'claude', role: 'lead', state: 'running', liveness: 'live', startedAt: '2026-12-08T12:00:00.000Z', lastOutputAt: now - 20 * 60_000 },
-    { dispatchId: 'busy', cli: 'claude', role: 'implementer', state: 'running', liveness: 'live', startedAt: '2026-12-08T12:00:00.000Z', lastOutputAt: now },
+    { dispatchId: 'quiet', cli: 'claude', role: 'lead', state: 'running', liveness: 'live', startedAt: '2026-12-08T12:00:00.000Z', lastProgressAt: now - 20 * 60_000 },
+    { dispatchId: 'busy', cli: 'claude', role: 'implementer', state: 'running', liveness: 'live', startedAt: '2026-12-08T12:00:00.000Z', lastProgressAt: now },
   ])];
   const out = shapeLiveTasks({ files, apiData: null, win: 'today', pjv: '', now });
   assert.deepEqual(out.idleWorkers.map((w) => [w.id, w.idleMin]), [['quiet', 20], ['busy', 0]]);
