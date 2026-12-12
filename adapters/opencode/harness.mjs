@@ -229,10 +229,11 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
       cachedStubPromise = (async () => {
         const root = t();
         mkdirSync(join(root, 'adapters/opencode'), { recursive: true });
-        mkdirSync(join(root, 'bin'), { recursive: true });
+        mkdirSync(join(root, 'bin/infra'), { recursive: true });
         mkdirSync(join(root, 'config'), { recursive: true });
         copyFileSync(new URL('./bank.js', import.meta.url), join(root, 'adapters/opencode/bank.js'));
         copyFileSync(new URL('../../config/defaults.json', import.meta.url), join(root, 'config/defaults.json'));
+        copyFileSync(new URL('../../bin/infra/detach.mjs', import.meta.url), join(root, 'bin/infra/detach.mjs'));
         writeFileSync(join(root, 'bin/bank.mjs'), STUB);
         const { default: plugin } = await import(pathToFileURL(join(root, 'adapters/opencode/bank.js')).href);
         return { plugin, root };

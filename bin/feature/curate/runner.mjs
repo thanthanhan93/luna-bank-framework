@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, statSync, lstatSync, readdirSync, rmSync }
 import { join, resolve, sep } from 'node:path';
 import { ROOT } from '../../infra/roots.mjs';
 import { bgEnv } from '../../infra/util.mjs';
+import { spawnDetached } from '../../infra/detach.mjs';
 import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR } from '../../entity/skill.mjs';
 import { cacheRoot } from '../../entity/cache.mjs';
 import { stuckError } from '../../entity/run-state.mjs';
@@ -108,12 +109,17 @@ export function agyArgv({ role, runDir, prompt }) {
 }
 
 export function runnerEnv(env = process.env) {
+  const { env: rest, extraEnv } = runnerEnvParts(env);
+  return { ...rest, ...extraEnv };
+}
+
+/** @param {NodeJS.ProcessEnv} [env] @returns {{ env: Record<string, string | undefined>, extraEnv: Record<string, string | undefined> }} */
+function runnerEnvParts(env = process.env) {
   const rest = /** @type {Record<string, string | undefined>} */ ({ ...bgEnv(env) });
   delete rest.ANTHROPIC_BASE_URL;
   delete rest.ANTHROPIC_API_KEY;
   const agentTimeoutMs = cfg('curate.agent_timeout_ms', env);
-  return {
-    ...rest,
+  return { env: rest, extraEnv: {
     CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS: String(agentTimeoutMs / 10), // derived from agent_timeout_ms (1/10): a stream that goes silent after the headers is aborted and re-sent after this
     API_TIMEOUT_MS: String(agentTimeoutMs / 6), // derived from agent_timeout_ms (1/6): a request the router never answers is re-sent after this, not after the CLI's 10 min default
     ...(env.NINEROUTER_URL && {
@@ -123,7 +129,7 @@ export function runnerEnv(env = process.env) {
       ANTHROPIC_DEFAULT_OPUS_MODEL: cfg('external.router_opus_model', env),
     }),
     ...(env.NINEROUTER_KEY && { ANTHROPIC_API_KEY: env.NINEROUTER_KEY }),
-  };
+  } };
 }
 
 /**
@@ -407,8 +413,8 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
       // detached: own process group, so the timeout can SIGKILL the whole tree (-pid)
       const bin = isAgy ? cfg('paths.agy_bin') : 'claude';
       const argv = isAgy ? agyArgv({ role, runDir, bank, prompt }) : claudeArgv({ role, runDir, bank, prompt });
-      const env = isAgy ? bgEnv() : runnerEnv();
-      c = spawnImpl(bin, argv, { cwd: runDir, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+      const { env, extraEnv } = isAgy ? { env: bgEnv(), extraEnv: {} } : runnerEnvParts();
+      c = /** @type {import('node:child_process').ChildProcessByStdio<null, import('node:stream').Readable, import('node:stream').Readable>} */ (spawnDetached(bin, argv, { cwd: runDir, env, extraEnv, stdio: ['ignore', 'pipe', 'pipe'], spawnFn: spawnImpl }));
     } catch (e) { return fin({ ok: false, code: null, error: /** @type {Error} */ (e).message }); }
     timer = setTimeout(() => {
       timedOut = true;

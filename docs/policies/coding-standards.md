@@ -9,7 +9,7 @@ Scope: `bin/`, `adapters/`, `hooks/`, `tools/`, `eval/`, `guards/`. Reviewers an
 
 ### Ownership & invariants
 - One owner per invariant: a bank file format, path or regex (run id, project name, `.cache` root, stub marker, layer list) lives in exactly one module; everyone else imports it. No private copies (copies cause drift and shotgun surgery) (`structure[owners]`, `structure[layers]`).
-- A shared mechanism has one owner too: reading, writing, parsing or spawning for a stored format goes through that format's owner. A swallowed error is a decision: the fallback is set before the `try` (fail-open for probes, cleanup and hook paths); an error that silently changes a stored-data result (a failed parse or write) is reported (`structure[swallow]`).
+- A shared mechanism has one owner too: reading, writing, parsing or spawning for a stored format goes through that format's owner; every detached or own-process-group child in `bin/`, `adapters/`, `hooks/`, `guards/` spawns through `bin/infra/detach.mjs` (env allowlist, injectable spawn), the only file with a `detached:` property (`structure[detach]`). A swallowed error is a decision: the fallback is set before the `try` (fail-open for probes, cleanup and hook paths); an error that silently changes a stored-data result (a failed parse or write) is reported (`structure[swallow]`).
 
 ### Module & function shape
 - Placement test: an answer that changes when a file format changes belongs in an entity module; one that changes when a flow changes belongs in a feature module.
@@ -24,7 +24,7 @@ Scope: `bin/`, `adapters/`, `hooks/`, `tools/`, `eval/`, `guards/`. Reviewers an
 
 ### Outer folders
 - `tools/` and `eval/` are dev-only leaves: `bin/`, `adapters/`, `hooks/`, `guards/` never import them.
-- `adapters/` and `hooks/` reach `bin/` only by spawning `bin/bank.mjs`.
+- `adapters/` and `hooks/` reach `bin/` by spawning `bin/bank.mjs`; their one import is `bin/infra/detach.mjs`, a leaf that imports `node:` builtins only (`structure[boundary]`).
 - A guard's `check.mjs` imports `node:` only; `bin/` reads guards as data, never imports them.
 
 ### Tools

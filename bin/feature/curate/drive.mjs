@@ -1,5 +1,6 @@
 // `bank curate drive|status|--drive-run`: start the driver detached and poll its run state, so one Bash call never passes the 600000 ms cap. Cold module: loaded lazily from index.mjs.
 import { spawn } from 'node:child_process';
+import { spawnDetached } from '../../infra/detach.mjs';
 import { openSync, closeSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
@@ -45,7 +46,7 @@ function startChild(cacheDir, argv, spawnImpl) {
   /** @type {{ exit: number | null, err: string | null, pid: number | null }} */
   const st = { exit: null, err: null, pid: null };
   try {
-    const c = spawnImpl(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate', '--drive-run', ...argv], { detached: true, stdio: ['ignore', fd, fd], env: process.env });
+    const c = spawnDetached(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate', '--drive-run', ...argv], { stdio: ['ignore', fd, fd], spawnFn: spawnImpl });
     st.pid = c.pid ?? null;
     c.once('exit', code => { st.exit = code ?? 1; });
     c.once('error', e => { st.err = e.message; st.exit = 1; });

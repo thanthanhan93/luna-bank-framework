@@ -1,9 +1,10 @@
 // opencode adapter for the memory bank (docs/spec/memory/adapters.md "Terms" and "Parity"). `.js`, not `.mjs`: opencode auto-loads only .js/.ts.
-import { spawn, execFile } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { detachBg } from '../../bin/infra/detach.mjs';
 
 /** @ts-expect-error ESM .js file loaded by opencode */
 const ROOT = fileURLToPath(new URL('../..', 'file://' + realpathSync(fileURLToPath(import.meta.url))));
@@ -65,9 +66,7 @@ const sendSignal = (cwd, kind, { event, sid, detail, ms } = {}) => {
     let hasProcessCwd = false;
     try { hasProcessCwd = existsSync(process.cwd()); } catch {}
     const spawnCwd = cwd && existsSync(cwd) ? cwd : (hasProcessCwd ? undefined : ROOT);
-    const c = spawn('node', args, { ...(spawnCwd ? { cwd: spawnCwd } : {}), ...(env ? { env } : {}), detached: true, stdio: 'ignore' });
-    c.on('error', () => {});
-    c.unref();
+    detachBg('node', args, { ...(spawnCwd ? { cwd: spawnCwd } : {}), ...(env ? { env } : {}) });
   } catch {}
 };
 
@@ -145,15 +144,7 @@ const isErrorResult = e => Number.isFinite(e?.result?.metadata?.exit) && e.resul
 
 // Detached fire-and-forget child, never awaited; a spawn failure is logged under `prefix` and never stops the caller. The prefix is a whole message ('bank: curate:'), never a bare command name: structure[hotpath] reads every quoted command name in this file as a hot command.
 const detach = (prefix, args, opts, input) => {
-  try {
-    const c = spawn('node', args, { detached: true, stdio: input !== undefined ? ['pipe', 'ignore', 'ignore'] : 'ignore', ...opts });
-    c.on('error', e => reportError(opts?.cwd, prefix, e.message, { event: args[1] }));
-    if (input !== undefined) {
-      c.stdin.on('error', () => {});
-      c.stdin.end(JSON.stringify(input));
-    }
-    c.unref();
-  } catch (e) { reportError(opts?.cwd, prefix, e.message, { event: args[1] }); }
+  detachBg('node', args, { ...opts, ...(input !== undefined ? { input: JSON.stringify(input) } : {}), onError: e => reportError(opts?.cwd, prefix, e.message, { event: args[1] }) });
 };
 
 function newWorld(ctx) {
@@ -223,25 +214,20 @@ function newWorld(ctx) {
       if (s.child) return;
       W.stubbed.add(sid);
       const env = serverEnv(sessionHandle(sid));
-      const c = spawn('node', [SCRIPT, 'log-stub'], { detached: true, stdio: ['pipe', 'ignore', 'ignore'], ...(env ? { env } : {}) });
-      c.on('error', err => reportError(s.dir, 'bank: log-stub:', err.message, { event: ev, sid }));
-      c.stdin.on('error', () => {});
-      c.stdin.end(JSON.stringify({ session_id: sid, cwd: s.dir, hook_event_name: ev }));
-      c.unref();
+      detachBg('node', [SCRIPT, 'log-stub'], { ...(env ? { env } : {}), input: JSON.stringify({ session_id: sid, cwd: s.dir, hook_event_name: ev }), onError: err => reportError(s.dir, 'bank: log-stub:', err.message, { event: ev, sid }) });
     } catch (e) { reportError(undefined, 'bank: log-stub:', e.message, { event: ev, sid }); }
   };
   // Not awaited here: opencode exits without waiting for this handler (live run 2026-11-15: an awaited log-stub left `sync` never spawned).
   // Session end = location.shutdown (no sessionID; probed 2026-11-14 on 2.2.6: fires at `opencode run` exit, export still works there): an end event for every main session stubbed in this process, then `sync --bg`.
-  const END = "const [s, ms, ...js] = process.argv.slice(1), cp = require('node:child_process'); for (const j of js) cp.spawnSync('node', [s, 'log-stub'], { input: j, stdio: ['pipe', 'ignore', 'ignore'], timeout: Number(ms) }); cp.spawn('node', [s, 'sync', '--bg'], { detached: true, stdio: 'ignore' }).unref();";
+  const END = "const [s, ms, d, ...js] = process.argv.slice(1), cp = require('node:child_process'); for (const j of js) cp.spawnSync('node', [s, 'log-stub'], { input: j, stdio: ['pipe', 'ignore', 'ignore'], timeout: Number(ms) }); import(d).then(m => m.detachBg('node', [s, 'sync', '--bg']));";
   W.end = async () => {
     const ids = [...W.stubbed]; W.stubbed.clear();
     if (adapterMs() === null) return;
     const inputs = [];
     for (const sid of ids) try { const s = await W.session(sid, { writePid: false }); if (!s.child) inputs.push(JSON.stringify({ session_id: sid, cwd: s.dir, hook_event_name: 'opencode SessionEnd' })); } catch (e) { reportError(undefined, 'bank: log-stub:', e.message, { event: 'location.shutdown', sid }); }
     try {
-      const c = spawn('node', ['-e', END, SCRIPT, String(Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || adapterMs()), ...inputs], { detached: true, stdio: 'ignore', ...(serverEnv('') ? { env: serverEnv('') } : {}) });
-      c.on('error', err => reportError(undefined, 'bank: sync:', err.message, { event: 'location.shutdown' }));
-      c.unref();
+      const env = serverEnv('');
+      detachBg('node', ['-e', END, SCRIPT, String(Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || adapterMs()), pathToFileURL(join(ROOT, 'bin', 'infra', 'detach.mjs')).href, ...inputs], { ...(env ? { env } : {}), onError: err => reportError(undefined, 'bank: sync:', err.message, { event: 'location.shutdown' }) });
     } catch (err) { reportError(undefined, 'bank: sync:', err.message, { event: 'location.shutdown' }); }
   };
   return W;
