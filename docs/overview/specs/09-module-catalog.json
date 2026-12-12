@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "37f19c6e4fd3e27060e738e9823d9fc51db109bf"
+      "revision": "7d3e71a14f684c5f297aa08b4f1fe7f47f49ecce"
     },
     "legend": {
       "entries": {
@@ -2319,7 +2319,7 @@
       "id": "bin_feature_audit_role_invariants_lead_report_mjs",
       "type": "backend",
       "label": "role-invariants-lead-report.mjs",
-      "sublabel": "Lead invariants L6-L11 and the…",
+      "sublabel": "Lead invariants L6-L12 and the…",
       "pos": [
         944,
         1340

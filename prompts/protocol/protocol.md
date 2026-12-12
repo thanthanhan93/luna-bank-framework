@@ -64,7 +64,7 @@
 
 ## Dispatch
 - Read `${BANK_REF}/dispatch.md` before a delegate when the user names a CLI or a model ("delegate to opencode planner") or asks for several CLIs.
-- Else: in-session subagent on the role's `Models` cell in `${BANK_REF}/../pstack/models.md`; another model needs a reason from this task (another task's result is none), recorded in a `DEFAULT:` backlog comment, else the reply; every dispatch passes `--effort` and records one `DEFAULT: effort <level> for <unit> - <reason>` comment (`prompts/pstack/orca.md`).
+- Else: in-session subagent on the role's `Models` cell in `${BANK_REF}/../pstack/models.md`; another model needs a reason from this task (another task's result is none), recorded in a `DEFAULT:` backlog comment, else the reply; each dispatch passes its effort per `prompts/pstack/orca.md` and records one `DEFAULT: effort <level> for <unit> - <reason>` comment (`prompts/pstack/orca.md`).
 
 ## Work
 `work/<project>/`:
