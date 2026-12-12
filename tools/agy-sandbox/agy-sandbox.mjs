@@ -38,7 +38,7 @@ function run(cmd, args, cwd) {
 
 /** @param {string} stdout @returns {string} */
 function response(stdout) {
-  const line = stdout.split('\n').findLast(l => l.includes('"event":"result"'));
+  const line = stdout.split('\n').reverse().find(l =>l.includes('"event":"result"'));
   const r = line ? JSON.parse(line).result : null;
   return String(r?.response ?? r?.error ?? '');
 }
