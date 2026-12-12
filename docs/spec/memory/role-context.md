@@ -17,23 +17,23 @@ Roles:
 
 Channels and markers:
 
-- **Claude Code main session**: `SessionStart` hooks inject the main set; when `ORCA_TERMINAL_HANDLE` is set, `SessionStart` checks `bank:.cache/role-map/<handle>.json` (written by `bank ledger-hook` on `PostToolUse` of `orca orchestration worker-start` from the spec role line, with optional `item` attribution and `orca orchestration worker-show` fallback when the output omits the terminal; `bank role-register` stays as the manual command), polling up to `BANK_ROLE_MAP_WAIT_MS` (default 5 s) only when `ORCA_AGENT_LAUNCH` is set and `bank:.cache/role-map-spawning` (written by `bank ledger-hook` on `PreToolUse` of `orca orchestration worker-start`) is fresh within `BANK_ROLE_MAP_SPAWNING_MS` (default 15 s), and returning main immediately with no miss log otherwise: `lead` or unregistered handles keep the full main set (`lead` still records its session role in `.cache/role-map-worker-sessions` for audit counts without skipping stubs), while worker roles (`reviewer`, `implementer`, `researcher`, `thinker`, `dumbee`) omit `glossary`, `protocol`, `index`, `works`, stubs, `curate-bg`, `audit snapshot`, and `context-check` nudges, inject `subagent-start` at `SessionStart`, mark `session_id` as a worker session for `log-sweep`, and carry `top_level_worker: true` in guard events.
+- **Claude Code main session**: `SessionStart` hooks inject the main set; when `ORCA_TERMINAL_HANDLE` is set, `SessionStart` checks `bank:.cache/role-map/<handle>.json` (written by `bank ledger-hook` on `PostToolUse` of `orca orchestration worker-start` from the spec role line, with optional `item` attribution and `orca orchestration worker-show` fallback when the output omits the terminal; `bank role-register` stays as the manual command), polling up to `BANK_ROLE_MAP_WAIT_MS` (default 5 s) only when `ORCA_AGENT_LAUNCH` is set and `bank:.cache/role-map-spawning` (written by `bank ledger-hook` on `PreToolUse` of `orca orchestration worker-start`) is fresh within `BANK_ROLE_MAP_SPAWNING_MS` (default 15 s), and returning main immediately with no miss log otherwise: `lead` or unregistered handles keep the full main set (`lead` still records its session role in `.cache/role-map-worker-sessions` for audit counts without skipping stubs), while worker roles (`reviewer`, `implementer`, `researcher`, `thinker`, `dumbee`) omit `glossary`, `protocol`, stubs, `curate-bg`, `audit snapshot`, and `context-check` nudges, inject `subagent-start` at `SessionStart`, mark `session_id` as a worker session for `log-sweep`, and carry `top_level_worker: true` in guard events.
 - **Claude Code subagent**: `SubagentStart` runs `context subagent --cli claude` and `guard run subagent-start`; the harness also loads `~/.claude/rules/bank` (symlink to `bank:rules/global/`) and the skills dir for subagents.
-- **opencode main session**: the plugin context hook joins glossary, protocol, rules `--global`, skills, INDEX, works (`adapters/opencode/bank.js:135-137`).
+- **opencode main session**: the plugin context hook joins glossary, protocol, rules `--global` and skills (`adapters/opencode/bank.js`); it never joins INDEX.
 - **opencode child session**: `parentID` set, `ORCA_TERMINAL_HANDLE` mapped to a worker role via `context role` (overrides `BANK_DISPATCH=1`; `lead` keeps main context), or the process marked `BANK_DISPATCH=1` without `ORCA_TERMINAL_HANDLE` (`adapters/opencode/bank.js`); it gets `context subagent --cli opencode` and `subagent-start` only.
   Under `opencode serve`, the `bank-session-handle` TUI plugin (`adapters/opencode/session-handle/tui.js`) binds only the non-child session shown by its tab (`ctx.ui.router.current().sessionID`, checked on events and a short interval tick) to `ORCA_TERMINAL_HANDLE` in `bank:.cache/opencode-session-handles/<sid>.json`, creating the file once and never overwriting an existing one; both `adapters/opencode/bank.js` and `bank context role --session <sid>` read that map instead of the server process env.
   Other env markers (`BANK_DISPATCH=1`) reach the plugin only when opencode runs in-process (`--standalone`); a plain `opencode run` attaches to the shared background service without inheriting the caller's env (probes P4, P5).
 - **agy**: adapter `adapters/agy/bank.mjs` is installed by `bank setup` as the `luna-bank` entry in `~/.gemini/config/hooks.json`; the probes P11 (before the adapter) and P12, P13 (with it) below show what reaches a session.
 - **bot session**: a session whose `ORCA_TERMINAL_HANDLE` is empty and whose `cwd` is `~/.orca/bots/<Name>` takes its role from the bot home (`Reviewer` → `reviewer`, `Dispatcher` → `dispatcher`, `Brainstormer` → `brainstormer`) at `SessionStart` with no pre-launch registration or role-map polling; when `ORCA_TERMINAL_HANDLE` is set, its role-map entry still takes precedence.
 
-Context parts: glossary, protocol, INDEX, works, rules project, rules global, skills project, skills global, guards; loaded by the commands owned by [adapters](adapters.md) steps 2 and 4.
+Context parts: glossary, protocol, rules project, rules global, skills project, skills global, guards; loaded by the commands owned by [adapters](adapters.md) steps 2 and 4. INDEX is no part of any session start (ADR 0032 update 2026-11-28): `bank context index` is a manual command, gated by the context switch. The `works` part was removed; probes below that list it are dated evidence.
 
 Cell marks:
 
 - **OK**: observed equals target.
 - **gap**: a target part is missing.
 - **over**: an owner-only part is present in a worker session.
-- **trial**: off by the owner's INDEX trial (backlog `index-off-trial`), not a role-axis gap.
+- **trial**: INDEX not injected, under the owner's INDEX trial (backlog `index-off-trial`), not a role-axis gap.
 
 ## Owners
 
@@ -46,14 +46,14 @@ Cell marks:
 
 ## Target (owner decision, 2026-11-24)
 
-- A session the user opens (dispatcher, brainstormer) and a dispatched lead keep the **full main set**: the six main parts as switched.
-  INDEX is off for every main session today under the `index-off-trial` owner trial; the keep-or-delete decision is that item's, not this file's.
+- A session the user opens (dispatcher, brainstormer) and a dispatched lead keep the **full main set**: glossary, protocol, rules and skills, as switched.
+  No CLI adapter injects INDEX (Claude Code hooks, opencode and agy omit it); the keep-or-delete decision is the `index-off-trial` item's, not this file's.
 - A Dispatcher or Brainstormer bot receives only the bank parts named in its behaviour file's `context:` frontmatter (`rules, skills, protocol` for Dispatcher; `rules, skills, protocol, glossary` for Brainstormer), and receives project rules and skills when it runs `bank project add <name>`.
-- Worker roles (reviewer, implementer, researcher) and a Reviewer bot get the **subagent group only**: rules and skills plus the subagent-start guard; no glossary, protocol, INDEX or works.
+- Worker roles (reviewer, implementer, researcher) and a Reviewer bot get the **subagent group only**: rules and skills plus the subagent-start guard; no glossary or protocol.
 - A bot session resolves its role from its bot home (`~/.orca/bots/<Name>`) at `SessionStart` across Claude Code, opencode and agy when `ORCA_TERMINAL_HANDLE` is empty, without waiting on the role-map poll.
 - Worker roles write no session log or stub; results travel via `worker_done` and `backlog comment`.
   Worker roles may spawn subagents (`no-nested-subagent` exempts `top_level_worker: true`).
-- On agy the delivery mechanism exists (the `SessionStart` hook injects the main set); it has no role marker, so every agy session gets the main set, and under an Orca launch the injection is lost to a timeout (P13).
+- On agy the `SessionStart` hook injects the main set, narrowed by `context role --session` as on the other CLIs: an Orca worker or Reviewer bot gets rules and skills, a Dispatcher or Brainstormer bot its `context:` list (`adapters/agy/bank.test.mjs`); P13 recorded the injection lost to a timeout under an Orca launch before that.
 
 ## Probes (2026-11-24, this run)
 
@@ -80,6 +80,8 @@ Persistent evidence: the Claude transcripts and subagent transcripts under `~/.c
 
 ## Observed vs target
 
+The `works` part was removed after these probes, so its rows are gone from the tables; P1, P3, P8 and P10 still name its sizes as dated evidence.
+
 A `[P#]` tag names the probe that observed the cell; an untagged cell inherits the probe of its column, named in the section's channel line.
 
 ### Claude Code — top-level sessions
@@ -91,7 +93,6 @@ The dispatcher and brainstormer columns hold the user-session channel (P1); the 
 | glossary | in, 6179 B [P1] OK | in [P1] OK | in [P6] OK | in [P7] over |
 | protocol | in, 8530 B [P1] OK | in [P1] OK | in [P6] OK | in [P7] over |
 | INDEX | off, trial [P1] | off, trial [P1] | off, trial [P6] | off, trial [P7] |
-| works | in, 941 B [P1] OK | in [P1] OK | in [P6] OK | in [P7] over |
 | rules project | in, 2257 B [P1] OK | in [P1] OK | in [P6] OK | in [P7] OK |
 | rules global | in via symlink, 18 files [P1] OK | in [P1] OK | in [P6] OK | in [P7] OK |
 | skills project | in, 6277 B [P1] OK | in [P1] OK | in [P6] OK | in [P7] OK |
@@ -105,7 +106,6 @@ The dispatcher and brainstormer columns hold the user-session channel (P1); the 
 | glossary | none [P2] OK |
 | protocol | none [P2] OK |
 | INDEX | none [P2] OK |
-| works | none (never to subagents) [P2] OK |
 | rules project | none today: subagent switch off, hook prints `{}` [P2, P10] gap |
 | rules global | in via symlink, 18 files [P2] OK |
 | skills project | none today: subagent switch off [P2, P10] gap |
@@ -123,7 +123,6 @@ The dispatcher and brainstormer columns hold the user-session channel (P3); the 
 | glossary | in, 6179 B [P3, P10] OK | in [P3] OK | in [P8] OK | in [P8 channel] over | none [P5] OK |
 | protocol | in [P3] OK | in [P3] OK | in [P8] OK | in over | none OK |
 | INDEX | off, trial [P3] | off, trial [P3] | off, trial [P8] | off, trial | none OK |
-| works | in, 943 B [P3, P10] OK | in [P3] OK | in [P8] OK | in over | none OK |
 | rules (global + project) | in, 13371 B [P3, P10] OK | in [P3] OK | in [P8] OK | in OK | none today (switch off) [P5, P10] gap |
 | skills project | in, 6277 B [P3, P10] OK | in [P3] OK | in [P8] OK | in OK | none today gap |
 | skills global | in, invocable skill list; the channel is install-level (skills dir linked once per machine, `bin/feature/skills-sync.mjs:73-77`), observed in an Orca-dispatched opencode session [P8] OK | in OK | in OK | in OK | unprobed (listing not asked) |
@@ -139,7 +138,6 @@ Under `opencode serve`, each session resolves its terminal handle from `bank:.ca
 | glossary | none [P9] OK |
 | protocol | none [P9] OK |
 | INDEX | none (never to children) [P9] OK |
-| works | none (never to children) [P9] OK |
 | rules (global + project) | none today: subagent switch off, `context subagent --cli opencode` prints 0 B [P9, P10] gap |
 | skills | none today: switch off [P9] gap |
 | skills global | unprobed: the invocable skill list was not asked of the child [P9] |
@@ -149,20 +147,18 @@ Repo files (`AGENTS.md` / `CLAUDE.md` of the checkout) load for children through
 
 ### agy — all roles
 
-Role-blind: no part differs by role, because agy hooks carry no role marker.
+Observed role-blind on 2026-11-25: no part differed by role (the adapter has narrowed by role since; see Target).
 
 | Part | Outside an Orca launch [P12] | Under an Orca launch [P13] |
 |---|---|---|
 | glossary | in OK | none (timeout) gap |
 | protocol | in OK | none gap |
-| INDEX | off (trial), as on other CLIs | off |
-| works | unconfirmed | none gap |
+| INDEX | none, as on other CLIs | none |
 | rules global | in OK | none gap |
 | skills project | unconfirmed | none gap |
 | guards | before-tool, prompt-submit (invocation 0), after-tool run; no inject channel after tools | same hooks fire; the timeout also hits guard calls that wait on the role map (unprobed) |
 
-Target for worker roles (subagent group only) is not met on agy: every role gets the main set when injection works, and none under Orca.
-The `cheap` preset (default) routes implementer, reviewer, thinker and researcher to agy (`prompts/protocol/dispatch.md` Presets), so in the default preset a dispatched worker gets either the full main set or nothing.
+The cells above are the 2026-11-25 observations (P12, P13); the adapter has since added role narrowing for Orca workers and bots, so the role-blind claim and the Orca timeout gap are historical until re-probed.
 
 ## Open
 
