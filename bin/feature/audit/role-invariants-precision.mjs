@@ -1,7 +1,5 @@
-// Measure and verify role-invariant precision from the labeled sample manifest without rerunning bank baselines. Used by: bin/feature/audit/role-invariants.test.mjs.
-import { join } from 'node:path';
+// Measure role-invariant precision from the registry table, or verify it against a labeled sample manifest, without rerunning bank baselines. Used by: bin/feature/audit/role-invariants.test.mjs.
 import { pathToFileURL } from 'node:url';
-import { BANK } from '../../infra/roots.mjs';
 import {
   INVARIANT_PRECISION,
   PRECISION_BAR,
@@ -13,19 +11,13 @@ import {
 import { normalizeSession } from './role-normalize.mjs';
 import { mapRoleSessions } from './role-sessions.mjs';
 
-const DEFAULT_MANIFEST = join(
-  BANK,
-  'work/luna-bank-framework/docs/lbf-135-invariant-topics-and-precision/role-invariants-precision.json',
-);
-
 /**
- * Build per-invariant precision summary `{ tp, n, rate, meetsBar }` from validated samples.
+ * Build per-invariant precision summary `{ tp, n, rate, meetsBar }` from a `{ tp, n }` table.
  *
- * @param {Array<{ invariant: string, label: string }>} samples
+ * @param {Record<string, { tp: number, n: number }>} table
  * @returns {Record<string, { tp: number, n: number, rate: number | null, meetsBar: boolean }>}
  */
-function summarizeSamples(samples) {
-  const table = loadInvariantPrecision(samples);
+function summarizeTable(table) {
   /** @type {Record<string, { tp: number, n: number, rate: number | null, meetsBar: boolean }>} */
   const summary = {};
   for (const id of Object.keys(table).sort()) {
@@ -35,8 +27,14 @@ function summarizeSamples(samples) {
   return summary;
 }
 
+/** @param {Array<{ invariant: string, label: string }>} samples */
+function summarizeSamples(samples) {
+  return summarizeTable(loadInvariantPrecision(samples));
+}
+
 /**
- * Summarize precision metrics from a labeled sample manifest and optionally verify each sample against local transcripts.
+ * Summarize precision metrics: the registry table `INVARIANT_PRECISION` without a manifest, or a labeled sample manifest
+ * (`manifestPath`) that can also be verified against local transcripts (`verify` requires `manifestPath`).
  *
  * @param {{
  *   manifestPath?: string | URL,
@@ -46,11 +44,15 @@ function summarizeSamples(samples) {
  * }} [opts]
  */
 export function measurePrecision({
-  manifestPath = DEFAULT_MANIFEST,
+  manifestPath,
   verify = false,
   mapSessions = mapRoleSessions,
   normalize = normalizeSession,
 } = {}) {
+  if (!manifestPath) {
+    if (verify) throw new Error('verify needs a manifestPath');
+    return { bar: PRECISION_BAR, summary: summarizeTable(INVARIANT_PRECISION), verification: null };
+  }
   const samples = readPrecisionSamples(manifestPath);
   if (!verify) return { bar: PRECISION_BAR, summary: summarizeSamples(samples), verification: null };
 
@@ -119,7 +121,7 @@ export function measurePrecision({
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const args = process.argv.slice(2);
   const mIdx = args.indexOf('--manifest');
-  const manifestPath = mIdx >= 0 && args[mIdx + 1] ? args[mIdx + 1] : DEFAULT_MANIFEST;
+  const manifestPath = mIdx >= 0 && args[mIdx + 1] ? args[mIdx + 1] : undefined;
   const res = measurePrecision({ manifestPath, verify: args.includes('--verify') });
   if (args.includes('--json')) {
     console.log(JSON.stringify(res, null, 2));
