@@ -55,6 +55,7 @@ import { buildIdleWorkers } from './live-tasks.mjs';
  *   idleMin: number,
  *   quiet: boolean,
  *   fill: { tokens: number, compactions: number } | null,
+ *   noFill: string,
  * }} GanttSession
  */
 /**
@@ -75,6 +76,9 @@ const ITEM_ID_RE = /^([a-z]+-\d+)-(.+)$/i;
 const KNOWN_CLIS = ['claude', 'opencode', 'agy'];
 export const FAILED_ORCA_STATES = new Set(['failed', 'stopped']);
 const TERMINAL_ORCA_STATES = new Set(['succeeded', 'failed', 'stopped', 'abandoned']);
+const NO_FILL_ORCA = 'Orca exposes no session id while the worker runs; the id reaches the ledger at worker_done';
+const NO_FILL_TRANSCRIPT = 'no transcript with a usage record found for this session yet';
+const NO_FILL_NO_ID = 'no session id recorded for this dispatch';
 
 /** @param {Record<string, any>} lead */
 function classifyLeadState(lead) {
@@ -197,6 +201,8 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
 
   /** @type {Map<string, string>} */
   const childSessionById = new Map();
+  /** @type {Map<string, string>} */
+  const viaById = new Map();
 
   for (const d of dispatches) {
     const startMs = Date.parse(d.t);
@@ -207,8 +213,10 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
     const doneMs = d.doneAt ? Date.parse(d.doneAt) : NaN;
     const finished = Number.isFinite(doneMs) && doneMs >= startMs;
     const orcaState = String(d.orcaState || '');
-    const id = d.dispatchId || d.session || `${d.item}-${d.t}`;
+    const subagentId = d.via === 'subagent' ? d.childSession || (d.session ? `${d.session}-${d.t}` : '') : '';
+    const id = d.dispatchId || subagentId || d.session || `${d.item}-${d.t}`;
     if (d.childSession) childSessionById.set(id, d.childSession);
+    if (!viaById.has(id)) viaById.set(id, d.via || '');
     const isAliveWorker = sessionMap.get(id)?.state === 'live';
     const running = isAliveWorker || (!finished && !TERMINAL_ORCA_STATES.has(orcaState) && (now - startMs) < idleMs);
     const cli = normalizeCli(d.cli);
@@ -231,7 +239,9 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
       }
     }
 
-    if (!sessionMap.has(id)) {
+    const priorState = sessionMap.get(id)?.state;
+    const resumed = !finished && running && (priorState === 'done' || priorState === 'ended') && d.via === 'subagent';
+    if (!sessionMap.has(id) || resumed) {
       const state = finished ? 'done' : FAILED_ORCA_STATES.has(orcaState) ? 'failed' : running ? 'live' : 'ended';
       const endMs = finished ? doneMs : running ? now : Math.min(now, startMs + 60_000);
       sessionMap.set(id, {
@@ -276,6 +286,8 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
       const reachesNow = s.state === 'live' || s.state === 'idle';
       const endMinAgo = reachesNow ? 0 : Math.min(GANTT_SPAN_MIN, Math.max(0, (now - s.endMs) / 60_000));
       const childSession = childSessionById.get(s.id);
+      const fill = (childSession && fillBySession.get(childSession)) || null;
+      const noFill = fill ? '' : childSession ? NO_FILL_TRANSCRIPT : viaById.get(s.id) === 'orca' ? NO_FILL_ORCA : NO_FILL_NO_ID;
       return {
         id: s.id,
         item,
@@ -289,7 +301,8 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
         durMin: Math.max(1, Math.round((s.endMs - s.startMs) / 60_000)),
         idleMin: s.idleMin,
         quiet: reachesNow && s.idleMin >= IDLE_ALARM_MIN,
-        fill: (childSession && fillBySession.get(childSession)) || null,
+        fill,
+        noFill,
       };
     });
 

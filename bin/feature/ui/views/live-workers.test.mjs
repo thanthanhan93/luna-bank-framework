@@ -268,6 +268,7 @@ test('workers-gantt fades ended sessions, hatches an idle lead with its tag, and
   assert.match(runSvg, /fill="url\(#wk-hatch-run\)"/);
   assert.match(runSvg, /<pattern id="wk-hatch-run"/);
   assert.match(runSvg, />implementer: no context data<\/text>/);
+  assert.match(runSvg, /data-tip="impl-live: no context read: Orca exposes no session id while the worker runs/);
   assert.match(runSvg, />lead: no context data<\/text>/, 'an idle lead still shows its context line');
   assert.match(runSvg, />reviewer 61k<\/text>/, 'zero compactions are not printed');
 });

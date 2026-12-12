@@ -31,7 +31,7 @@ test('contract: every kept measure id is in AUDIT_PANELS, AUDIT_KPIS, or audit-r
     'reviewer-findings-by-kind',
     'hook-latency-by-event',
   ]);
-  assert.equal(KEPT_MEASURE_IDS.length, 63);
+  assert.equal(KEPT_MEASURE_IDS.length, 64);
   for (const id of KEPT_MEASURE_IDS) {
     assert.ok(covered.has(id), `kept measure missing from catalog: ${id}`);
   }
@@ -340,4 +340,14 @@ test('workers panels that fold several suffix rows of a recompute measure into o
     state.per = per;
     assert.doesNotThrow(() => renderCatalogTopic('workers', results, state, []), `per=${per}`);
   }
+});
+
+test('rows that declare max give a month Orphan processes KPI that is the largest weekly value, not the sum', () => {
+  const id = 'orphan-processes-per-run';
+  const results = asKind('max', [
+    wk(id, '2026-W45', { value: 2, n: 3 }),
+    wk(id, '2026-W46', { value: 5, n: 4 }),
+  ]);
+  const s = extractMeasureSeries(results, kpi('reliability', id), 'month');
+  assert.equal(s.values[0], 5);
 });
