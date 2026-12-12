@@ -138,7 +138,7 @@ function renderBandMinisPanel(results, def, state, drawQueue) {
     table: anyData
       ? () => [
           ['role', 'cli', 'week', 'p50 min', 'p95 min', 'n'],
-          ...rolePanels.flatMap((r) => r.mini.clis.flatMap((c) => c.points.flatMap((p) => (p ? [[r.mini.role, c.cli, p.week, p.p50.toFixed(1), p.p95.toFixed(1), p.low ? `${p.n} (low)` : String(p.n)], ...p.foldedRows.map((f) => [f.role, f.cli, f.week, f.p50.toFixed(1), f.p95.toFixed(1), f.n < 5 ? `${f.n} (low)` : String(f.n)])] : [])))),
+          ...rolePanels.flatMap((r) => r.mini.clis.flatMap((c) => c.points.flatMap((p) => (p ? [[r.mini.role === 'other' ? `other (${p.orig})` : r.mini.role, c.cli, p.week, p.p50.toFixed(1), p.p95.toFixed(1), p.low ? `${p.n} (low)` : String(p.n)], ...p.foldedRows.map((f) => [f.role, f.cli, f.week, f.p50.toFixed(1), f.p95.toFixed(1), f.n < 5 ? `${f.n} (low)` : String(f.n)])] : [])))),
         ]
       : undefined,
   }, drawQueue, { lens: state.lens });

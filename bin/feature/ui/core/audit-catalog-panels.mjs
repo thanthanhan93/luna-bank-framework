@@ -162,7 +162,7 @@ export const AUDIT_PANELS = [
     id: 'a-unit',
     topic: 'workers',
     title: 'Unit minutes by role, weekly p50 to p95',
-    help: 'see which role and CLI has a long tail of stuck units; each weekly bar runs from the median (p50, dot) to the slow tail (p95), faded when a week has fewer than 5 units, with a p95 above 4x the top median clipped and labelled with its value.',
+    help: 'see which role and CLI has a long tail of stuck units; each weekly bar runs from the median (p50, dot) to the slow tail (p95), faded when a week has fewer than 5 units, with a p95 above 4x the top median or above the axis clipped and labelled with its value.',
     span: 12,
     form: 'band-minis',
     measureId: 'unit-minutes-by-role',

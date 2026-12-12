@@ -12,7 +12,7 @@ export const OTHER_ROLE = 'other';
 
 /**
  * @typedef {{ role: string, cli: string, week: string, p50: number, p95: number, n: number }} FoldedRow
- * @typedef {{ week: string, p50: number, p95: number, n: number, low: boolean, running: boolean, clipped: boolean, folded: number, foldedRows: FoldedRow[] }} UnitWeekPoint
+ * @typedef {{ week: string, orig: string, p50: number, p95: number, n: number, low: boolean, running: boolean, clipped: boolean, folded: number, foldedRows: FoldedRow[] }} UnitWeekPoint
  * @typedef {{ cli: string, points: Array<UnitWeekPoint | null> }} UnitCliBars
  * @typedef {{ role: string, weeks: string[], max: number, clis: UnitCliBars[] }} UnitMini
  */
@@ -53,14 +53,14 @@ export function shapeUnitWeeks(results, measureId, { nowWeek = isoWeek() } = {})
   const pairs = [...groups.values()].map((rows) => {
     const drawn = rows.reduce((a, b) => (b.n > a.n ? b : a));
     const foldedRows = rows.filter((r) => r !== drawn).map((r) => ({ role: r.orig, cli: r.cli, week: r.week, p50: r.p50, p95: r.p95, n: r.n }));
-    return { cli: drawn.cli, role: drawn.role, week: drawn.week, p50: drawn.p50, p95: drawn.p95, n: drawn.n, folded: new Set(rows.map((r) => r.orig)).size, foldedRows };
+    return { cli: drawn.cli, role: drawn.role, orig: drawn.orig, week: drawn.week, p50: drawn.p50, p95: drawn.p95, n: drawn.n, folded: new Set(rows.map((r) => r.orig)).size, foldedRows };
   });
   return [...UNIT_MINI_ROLES, OTHER_ROLE].map((role) => shapeMini(role, pairs.filter((p) => p.role === role), nowWeek));
 }
 
 /**
  * @param {string} role
- * @param {Array<{ cli: string, week: string, p50: number, p95: number, n: number, folded: number, foldedRows: FoldedRow[] }>} rows
+ * @param {Array<{ cli: string, orig: string, week: string, p50: number, p95: number, n: number, folded: number, foldedRows: FoldedRow[] }>} rows
  * @param {string} nowWeek
  * @returns {UnitMini}
  */
@@ -76,7 +76,7 @@ function shapeMini(role, rows, nowWeek) {
       const p = rows.find((x) => x.cli === cli && x.week === week);
       if (!p) return null;
       const low = p.n < LOW_N;
-      return { week, p50: p.p50, p95: p.p95, n: p.n, low, running: week === nowWeek, clipped: p.p95 > Math.min(CLIP_FACTOR * topP50, axis), folded: p.folded, foldedRows: p.foldedRows };
+      return { week, orig: p.orig, p50: p.p50, p95: p.p95, n: p.n, low, running: week === nowWeek, clipped: p.p95 > Math.min(CLIP_FACTOR * topP50, axis), folded: p.folded, foldedRows: p.foldedRows };
     }),
   }));
   return { role, weeks, max, clis };
@@ -115,7 +115,7 @@ export function drawUnitWeeks(w, mini, h = 170) {
       const cx = X(i) + off;
       const top = p.clipped ? Y(mx) : Y(p.p95);
       const bot = Y(p.p50);
-      const tip = esc(`${cs.cli} ${p.week}: p50 ${p.p50}m, p95 ${p.p95}m, n=${p.n}${p.low ? ' (low n)' : ''}${p.running ? ' (running week)' : ''}${p.folded > 1 ? ` · shows the largest of ${p.folded} roles folded into other` : ''}`);
+      const tip = esc(`${cs.cli} ${p.week}${mini.role === OTHER_ROLE ? ` (${p.orig})` : ''}: p50 ${p.p50}m, p95 ${p.p95}m, n=${p.n}${p.low ? ' (low n)' : ''}${p.running ? ' (running week)' : ''}${p.folded > 1 ? ` · shows the largest of ${p.folded} roles folded into other` : ''}`);
       const hollow = p.low || p.running;
       const fade = p.low ? ' opacity=".4"' : '';
       const dash = p.low ? ' stroke-dasharray="2 2"' : p.running ? ' stroke-dasharray="3 2"' : '';

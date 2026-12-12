@@ -98,7 +98,18 @@ test('the unit-minutes data table lists folded rows under their original role', 
   const def = /** @type {any} */ (AUDIT_PANELS.find((p) => p.id === 'a-unit'));
   const html = renderCatalogPanel(rows, def, createShellState(), []);
   assert.match(html, /<td[^>]*>\?<\/td>/);
-  assert.match(html, /<td[^>]*>other<\/td>/);
+  assert.match(html, /<td[^>]*>other \(thinker\)<\/td>/);
+  assert.doesNotMatch(html, /<td[^>]*>other<\/td>/);
+});
+
+test('the drawn row in other keeps its original role on the point and in the tooltip', () => {
+  const rows = [...wk('agy', '?', '2026-W50', 3, 6, 1), ...wk('agy', 'thinker', '2026-W50', 5, 9, 3)];
+  const m = mini(rows, 'other');
+  assert.equal(/** @type {any} */ (pts(m, 'agy')[0]).orig, 'thinker');
+  assert.match(drawUnitWeeks(600, m), /data-tip="agy 2026-W50 \(thinker\):/);
+  const q = mini([...wk('claude', '?', '2026-W50', 3, 6, 4)], 'other');
+  assert.match(drawUnitWeeks(600, q), /data-tip="claude 2026-W50 \(\?\):/);
+  assert.doesNotMatch(drawUnitWeeks(600, mini([...wk('claude', 'lead', '2026-W50', 3, 6, 4)], 'lead')), /data-tip="claude 2026-W50 \(/);
 });
 
 test('the mini role list has no duplicates', () => {
