@@ -392,6 +392,17 @@ function columnsEl(list, idx, prompt) {
   return board;
 }
 
+const SCROLLERS = ['.lanes', '.kanban-board', '.kanban-list'];
+
+/** @param {HTMLElement} root @returns {() => void} */
+function keepScroll(root) {
+  const saved = SCROLLERS.map((sel) => [...root.querySelectorAll(sel)].map((n) => [n.scrollTop, n.scrollLeft]));
+  return () => SCROLLERS.forEach((sel, i) => [...root.querySelectorAll(sel)].forEach((n, j) => {
+    const pos = saved[i][j];
+    if (pos) [n.scrollTop, n.scrollLeft] = pos;
+  }));
+}
+
 /** @returns {void} */
 export function kanbanView() {
   kb.lastSidebarNarrow = isSidebarNarrow();
@@ -432,7 +443,9 @@ export function kanbanView() {
   const hiddenDone = list.filter((f) => itemStateOf(f) === 'done').length - shown.filter((f) => itemStateOf(f) === 'done').length;
   main.append(swim ? swimlanesEl(set, idx, byTag, hiddenDone) : columnsEl(list, idx, prompt));
   v.append(main, ...kanbanSidebarEls(v));
+  const restoreScroll = keepScroll(ui.$('r'));
   ui.$('r').replaceChildren(v);
+  restoreScroll();
   if (prompt) prompt.input.focus();
   renderQuota();
   ensureQuotaLoaded();
