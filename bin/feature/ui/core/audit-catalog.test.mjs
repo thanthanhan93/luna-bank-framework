@@ -218,7 +218,7 @@ test('zero-row kept measures draw dashed panels and KPI tiles tagged with their 
   state.lens = 'audit';
   state.topic = 'reliability';
   state.per = 'week';
-  const collectors = { 'p-a-failtest': 'LBF-198', 'p-a-flaky': 'LBF-199', 'p-a-procshare': 'LBF-239' };
+  const collectors = { 'p-a-failtest': 'LBF-199', 'p-a-flaky': 'LBF-199', 'p-a-procshare': 'LBF-239' };
 
   const empty = renderCatalogTopic('reliability', [], state, []);
   for (const [panelId, item] of Object.entries(collectors)) {
@@ -263,7 +263,7 @@ test('zero-row kept measures draw dashed panels and KPI tiles tagged with their 
     { id: 'flaky-tests-per-week.kind.removed', period: '2026-W48', value: 0, n: 6, unit: 'tests' },
     { id: 'real-process-share-of-failing-tests', period: '2026-W48', value: 50, n: 6, unit: 'pct' },
   ]), state, []);
-  assert.doesNotMatch(withRows.html, /needs collector LBF-(19[789]|239)/);
+  assert.doesNotMatch(withRows.html, /needs collector LBF-(199|239)/);
   assert.doesNotMatch(withRows.html.split('id="p-a-tool"')[0].split('<section').at(-1) ?? '', /ghosted/);
 });
 
