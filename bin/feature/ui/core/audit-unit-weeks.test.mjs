@@ -75,6 +75,7 @@ test('the rendered panel draws range bars with a clipped arrow label, a faded da
   const def = /** @type {any} */ (AUDIT_PANELS.find((p) => p.id === 'a-unit'));
   const html = renderCatalogPanel(rows, def, state, queue);
   assert.match(html, /fewer than 5 units/);
+  assert.match(html, /class="minis" style="display:grid;/);
   const svg = queue.find((q) => q.id === 'um-lead').draw(600);
   assert.match(svg, /p95 500m ↑/);
   assert.match(svg, /stroke-dasharray="2 2"[^>]*opacity=".4"|opacity=".4"[^>]*stroke-dasharray="2 2"/);
