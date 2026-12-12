@@ -6,11 +6,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context glossary"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context glossary",
+            "timeout": 10
           },
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context protocol"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context protocol",
+            "timeout": 10
           },
           {
             "type": "command",
@@ -24,11 +26,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context rules"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context rules",
+            "timeout": 10
           },
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context skills"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context skills",
+            "timeout": 10
           }
         ]
       },
@@ -37,23 +41,28 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" skills-sync --hook"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" skills-sync --hook",
+            "timeout": 10
           },
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" log-sweep --bg"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" log-sweep --bg",
+            "timeout": 10
           },
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" backlog sync --bg"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" backlog sync --bg",
+            "timeout": 10
           },
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" audit snapshot --due --bg"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" audit snapshot --due --bg",
+            "timeout": 10
           },
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" curate-bg --quiet || true"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" curate-bg --quiet || true",
+            "timeout": 10
           }
         ]
       }
@@ -79,11 +88,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" log-stub"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" log-stub",
+            "timeout": 10
           },
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context-check"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context-check",
+            "timeout": 10
           }
         ]
       },
@@ -131,7 +142,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context-check"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context-check",
+            "timeout": 10
           },
           {
             "type": "command",
@@ -155,7 +167,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context-check"
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context-check",
+            "timeout": 10
           }
         ]
       }
