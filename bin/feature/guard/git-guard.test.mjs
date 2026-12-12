@@ -217,6 +217,8 @@ test('git-guard: a heredoc fed to a shell is matched as commands; << inside quot
     'echo "a\nb <<EOF\nc"\ngit checkout feat',
     'echo "x \\" <<EOF"\ngit checkout feat',
     'echo "q" && cat <<EOF\nbody\nEOF\ngit checkout feat',
+    "bash -c \"$(cat <<'EOF'\ngit checkout feat\nEOF\n)\"",
+    "git commit -m \"$(cat <<'EOF'\nmsg\nEOF\n)\"\ngit checkout feat",
   ]) assert.equal(decision(c), 'deny', c);
   for (const c of [
     'cat <<EOF\ngit checkout feat\nEOF',
@@ -227,5 +229,8 @@ test('git-guard: a heredoc fed to a shell is matched as commands; << inside quot
     'bashful <<EOF\ngit checkout feat\nEOF',
     'echo "q" && cat <<EOF\ngit checkout feat\nEOF',
     'cat <<<"x"\nls',
+    "git commit -m \"$(cat <<'EOF'\nfix: avoid git checkout feat in main\nEOF\n)\"",
+    "gh pr create --title t --body \"$(cat <<'EOF'\nrun git checkout feat later\nEOF\n)\"",
+    "git commit -m \"`cat <<'EOF'\ngit checkout feat\nEOF\n`\"",
   ]) assert.equal(decision(c), '', c);
 });

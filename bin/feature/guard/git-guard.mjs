@@ -12,23 +12,35 @@ const verb = v => new RegExp(GIT + v);
 
 const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh']);
 
-/** Replaces quoted characters with `_`, carrying the open quote across lines.
- * @param {string} line @param {string} quote open quote char from the previous line, or '' */
-function maskQuotes(line, quote) {
+/** Replaces quoted characters with `_`; `$(...)` and backticks inside double quotes stay unquoted.
+ * @param {string} line @param {string[]} open contexts open at line start (`'`, `"`, `$(`, `(`, backtick) */
+function maskQuotes(line, open) {
+  const stack = [...open];
   let masked = '';
   for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (quote) {
-      if (c === '\\' && quote === '"') { masked += '__'; i++; continue; }
-      if (c === quote) quote = '';
+    const c = line[i], top = stack[stack.length - 1];
+    if (top === "'") {
+      if (c === "'") stack.pop();
       masked += '_';
     } else if (c === '\\') {
       masked += '__'; i++;
+    } else if (c === '$' && line[i + 1] === '(') {
+      stack.push('$('); masked += '$('; i++;
+    } else if (c === '`') {
+      if (top === '`') stack.pop(); else stack.push('`');
+      masked += c;
+    } else if (top === '"') {
+      if (c === '"') stack.pop();
+      masked += '_';
     } else if (c === '"' || c === "'") {
-      quote = c; masked += '_';
-    } else masked += c;
+      stack.push(c); masked += '_';
+    } else {
+      if (c === '(' && (top === '$(' || top === '(')) stack.push('(');
+      else if (c === ')' && (top === '$(' || top === '(')) stack.pop();
+      masked += c;
+    }
   }
-  return { masked: masked.slice(0, line.length), quote };
+  return { masked: masked.slice(0, line.length), open: stack };
 }
 
 /** True when the pipeline stage holding the heredoc, or a later stage, runs a shell.
@@ -45,15 +57,15 @@ function feedsShell(masked, at) {
 /** Drops heredoc bodies so text inside them is never matched as a command; a body fed to a shell is kept.
  * @param {string} cmd */
 function stripHeredocs(cmd) {
-  const out = []; let end = '', dash = false, quote = '';
+  const out = []; let end = '', dash = false, open = /** @type {string[]} */ ([]);
   for (const line of cmd.split('\n')) {
     if (end) {
       if ((dash ? line.replace(/^\t+/, '') : line).trimEnd() === end) end = '';
       continue;
     }
     out.push(line);
-    const m = maskQuotes(line, quote);
-    quote = m.quote;
+    const m = maskQuotes(line, open);
+    open = m.open;
     const at = m.masked.search(/(?<!<)<<(?!<)/);
     if (at < 0 || feedsShell(m.masked, at)) continue;
     const hm = line.slice(at).match(/^<<(-?)\s*(?:"([^"]+)"|'([^']+)'|\\?([\w.-]+))/);
