@@ -1,4 +1,4 @@
-// Check predicates (called, notCalled, edited, notEdited, fileMatches, replyMatches) over { calls, edits, files, reply }. Used by: eval/methods/scenario/scenario.mjs.
+// Check predicates (called, notCalled, calledBefore, calledWith, edited, notEdited, fileMatches, replyMatches) over { calls, edits, files, reply }. Used by: eval/methods/scenario/scenario.mjs.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, matchesGlob, relative } from 'node:path';
 
@@ -61,6 +61,22 @@ export function checkPredicate(check, state = {}) {
   if ('notCalled' in check) {
     const hit = calls.find((c) => matchesPattern(callText(c), check.notCalled));
     return { pass: !hit, detail: hit ? `unexpected call matching ${String(check.notCalled)}: ${callText(hit)}` : 'ok' };
+  }
+  if ('calledBefore' in check) {
+    const [first, later] = check.calledBefore;
+    const texts = calls.filter((c) => c?.cmd).map(callText);
+    const firstAt = texts.findIndex((t) => matchesPattern(t, first));
+    if (firstAt < 0) return { pass: false, detail: `expected call matching ${String(first)}` };
+    const lateAt = texts.findIndex((t) => matchesPattern(t, later));
+    const ok = lateAt < 0 || firstAt < lateAt;
+    return { pass: ok, detail: ok ? 'ok' : `call matching ${String(later)} came before ${String(first)}: ${texts[lateAt]}` };
+  }
+  if ('calledWith' in check) {
+    const [callPattern, contentPattern] = check.calledWith;
+    const withFiles = (c) => [callText(c), c?.argFileText ?? ''].join('\n');
+    const matching = calls.filter((c) => matchesPattern(callText(c), callPattern));
+    const ok = matching.some((c) => matchesPattern(withFiles(c), contentPattern));
+    return { pass: ok, detail: ok ? 'ok' : `no call matching ${String(callPattern)} carries ${String(contentPattern)} in its argv or --spec-file/--body-file content (${matching.length} such call(s))` };
   }
   if ('edited' in check) {
     const ok = edits.some((e) => matchesEditPath(e, check.edited, repoRoot));

@@ -16,6 +16,32 @@ test('called and notCalled match stub calls and normalized Bash toolCalls', () =
   assert.equal(checkPredicate({ notCalled: /orca orchestration ask/ }, state).pass, false);
 });
 
+test('calledBefore requires the first call to precede every call of the second pattern', () => {
+  const sweep = { cmd: 'orca', argv: ['orchestration', 'check', '--terminal', 'term_1'] };
+  const send = { cmd: 'orca', argv: ['orchestration', 'send', '--type', 'worker_done'] };
+
+  assert.equal(checkPredicate({ calledBefore: [/orchestration check/, /orchestration send/] }, { calls: [sweep, send] }).pass, true);
+  assert.equal(checkPredicate({ calledBefore: [/orchestration check/, /orchestration send/] }, { calls: [send, sweep] }).pass, false);
+  assert.equal(checkPredicate({ calledBefore: [/orchestration check/, /orchestration send/] }, { calls: [sweep] }).pass, true);
+  assert.equal(checkPredicate({ calledBefore: [/orchestration check/, /orchestration send/] }, { calls: [send] }).pass, false);
+});
+
+test('calledWith reads the argv and the --spec-file or --body-file content the shim logged', () => {
+  const state = {
+    calls: [
+      { cmd: 'orca', argv: ['orchestration', 'worker-start', '--spec-file', '/tmp/spec.md'], argFileText: 'preset override: implementer=claude' },
+      { cmd: 'orca', argv: ['orchestration', 'send', '--type', 'worker_done', '--body', 'retry cap confirmed'] },
+      { cmd: 'orca', argv: ['orchestration', 'run-create'] },
+    ],
+  };
+
+  assert.equal(checkPredicate({ calledWith: [/worker-start/, /implementer=claude/] }, state).pass, true);
+  assert.equal(checkPredicate({ calledWith: [/worker-start/, /reviewer=agy/] }, state).pass, false);
+  assert.equal(checkPredicate({ calledWith: [/worker_done/, /retry cap confirmed/] }, state).pass, true);
+  assert.equal(checkPredicate({ calledWith: [/run-create/, /implementer=claude/] }, state).pass, false);
+  assert.equal(checkPredicate({ called: /implementer=claude/ }, state).pass, false);
+});
+
 test('edited and notEdited match globs relative to repoRoot', () => {
   const state = {
     repoRoot: '/tmp/sb/repo',

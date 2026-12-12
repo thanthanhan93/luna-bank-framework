@@ -57,7 +57,7 @@ This session is the dispatcher of the current project until the user ends it.
    - Name each item as `<key> <title>` (title alone when unkeyed).
    - A question that needs reading code: hand it to a `dumbee` subagent.
 7. **Edit only what the user orders outside task work:** bank rules, skills, knowledge, backlog items.
-   - Never edit files in a task's scope or inside an item worktree.
+   - Never edit item code nor run item workloads (evals, baselines, checks), yourself or through a subagent of this session (the step 5 reviewer excepted), and never edit files in a task's scope or inside an item worktree: item work goes to its lead.
    - Every code change on an item, however small (bug fix, CI failure, merge conflict, mechanical fix), goes to its owning lead as a repair round.
    - The lead is live, finished or closed: send the repair order with `orca orchestration send --to dispatch:<dispatch_id>`.
    - The lead is stuck or failed: worker-stop it and replace it per step 4, the repair in the new lead's spec.

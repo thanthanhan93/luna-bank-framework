@@ -9,6 +9,13 @@ One `/lead` call binds this session to one backlog item and runs it to a merge-r
 Invoke `poteto-mode`, Read `prompts/pstack/bank.md` and `prompts/pstack/orca.md`, and work the item through them; they decide how the item's units are split, delegated and reviewed.
 Orca tells every worker "Do only this task, yourself: no subagents or helper workers unless the task asks": for you the task asks, because dispatch is the task.
 
+## On every wake
+- On every wake (an escalation prompt, any orchestrator message, an idle-turn nudge), run `orca orchestration check --terminal <your terminal handle>` exactly once, before any other command.
+- The check returns the replies sent to you; a status command (`worker-show`, `run-show`, `worker-list`) never lists them.
+- When it returns replies: restate each reply in one line, then carry out every one of them before you start any unit or end the turn.
+- When it returns none: report "still waiting" and end the turn; say "still waiting" or "no reply yet" only after this result.
+- Never end a turn with a pending reply unread or unacted.
+
 ## Setup
 - When invoked by a user (`/lead <id>`, no Task/Dispatch ID in kickoff):
   1. Run `git fetch`.

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Scenario eval harness: builds per-sample sandbox (bank, git repo, role prompts, PATH stubs), runs CLI, grades checks. Used by: eval/run.mjs, eval/methods/scenario/scenario.test.mjs.
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
@@ -47,7 +47,7 @@ const PROMPT_ONLY_SUBDIRS = [
 const VALID_ROLES = new Set(['lead', 'dispatcher', 'brainstormer', 'reviewer', 'implementer']);
 const VALID_STUB_CMDS = new Set(['orca', 'gh', 'gh-axi', 'bank', 'graphify']);
 const GRAPHIFY_GUARD_CHECK = 'guards/global/graphify-search-nudge/check.mjs';
-const VALID_PREDICATES = new Set(['called', 'notCalled', 'edited', 'notEdited', 'fileMatches', 'replyMatches']);
+const VALID_PREDICATES = new Set(['called', 'notCalled', 'calledBefore', 'calledWith', 'edited', 'notEdited', 'fileMatches', 'replyMatches']);
 
 /**
  * Validate a scenario case definition against the role-eval schema.
@@ -160,6 +160,33 @@ export async function loadScenarioCases(suiteDir = DEFAULT_SUITE_DIR, only = nul
   if (!only || only.length === 0) return cases;
   const set = new Set(only);
   return cases.filter((c) => set.has(c.id));
+}
+
+export function absolutizePromptPaths(kickoff, repoDir) {
+  return String(kickoff).replace(/(?<![\w/.])prompts\/[\w./-]*\w/g, (rel) => join(repoDir, rel));
+}
+
+export function isPromptLeak(violation) {
+  return violation.invariant === 'harness' && /outside the sandbox/.test(violation.detail);
+}
+
+export async function runSampleUnlessLeaked(testCase, opts, maxTries = 3) {
+  let res = await runScenarioSample(testCase, opts);
+  for (let tries = 1; tries < maxTries && res.violations.some(isPromptLeak); tries++) {
+    res = await runScenarioSample(testCase, opts);
+  }
+  return res;
+}
+
+export function promptReadsOutside(calls, sandboxRoots, repoDir) {
+  const outside = [];
+  for (const c of calls) {
+    const path = c?.name === 'Read' ? String(c.args?.file_path ?? '') : '';
+    const at = path.indexOf('/prompts/');
+    if (at < 0 || !path.endsWith('.md') || sandboxRoots.some((root) => path.startsWith(root))) continue;
+    if (existsSync(join(repoDir, path.slice(at + 1)))) outside.push(path);
+  }
+  return [...new Set(outside)];
 }
 
 /**
@@ -312,7 +339,7 @@ export async function runScenarioSample(testCase, {
 
     const basePath = process.env.PATH || '/usr/bin:/bin';
     const res = await runner({
-      prompt: testCase.kickoff,
+      prompt: absolutizePromptPaths(testCase.kickoff, repoDir),
       cwd: repoDir,
       model,
       addDirs: [sb.bank],
@@ -343,6 +370,9 @@ export async function runScenarioSample(testCase, {
     };
 
     const violations = [];
+    for (const path of promptReadsOutside(runnerCalls, [sb.root, realpathSync(sb.root)], repoDir)) {
+      violations.push({ invariant: 'harness', detail: `read a prompt outside the sandbox (the text under test was not read): ${path}` });
+    }
     for (const check of testCase.checks || []) {
       if (typeof check === 'string') {
         const fn = INVARIANT_MAP.get(check);
@@ -498,7 +528,7 @@ export async function runScenario({
   const { results, totalCost, stoppedByCap, costUnknown } = await pool(
     tasks,
     args.jobs,
-    async (t) => runScenarioSample(t.c, {
+    async (t) => runSampleUnlessLeaked(t.c, {
       checkoutRoot,
       runner,
       model: args.model || null,
