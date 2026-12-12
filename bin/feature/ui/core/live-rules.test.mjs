@@ -20,6 +20,7 @@ test('shapeLiveRules computes invariant levels, guard totals, and finding kinds'
     invariants: {
       sessionsChecked: { lead: 4, dispatcher: 2, brainstormer: 0 },
       byInv: { L1: 1, L9: 4, D11: 2 },
+      unreliable: [],
       total: 7,
       prevTotal: 3,
       mergeWithoutApproval: 6,
@@ -70,7 +71,7 @@ test('shapeLiveRules shapes graphify shares, role order, prev shares, and empty/
   const base = {
     win: /** @type {'7d'} */ ('7d'),
     now: Date.now(),
-    invariants: { sessionsChecked: {}, byInv: {}, total: 0, prevTotal: 0, mergeWithoutApproval: 0, prevMergeWithoutApproval: 0, violations: [] },
+    invariants: { sessionsChecked: {}, byInv: {}, unreliable: [], total: 0, prevTotal: 0, mergeWithoutApproval: 0, prevMergeWithoutApproval: 0, violations: [] },
     guards: { rows: [], errors: 0, prev: { blocks: 0, injects: 0, errors: 0, neverFiring: 0 } },
     findings: { total: 0, reviews: 0, prevTotal: 0, prevReviews: 0, byKind: {} },
   };
@@ -127,4 +128,31 @@ test('shapeLiveRules shapes graphify shares, role order, prev shares, and empty/
   assert.equal(nullGraphify.graphify.kpis.graphifyShare, null);
   assert.equal(nullGraphify.graphify.kpis.blockedUsed, null);
   assert.equal(nullGraphify.graphify.empty, true);
+});
+
+test('shapeLiveRules marks cells and feed rows of unreliable invariants reliable:false and the rest reliable:true', () => {
+  const now = Date.now();
+  const out = shapeLiveRules({
+    win: '7d',
+    now,
+    invariants: {
+      sessionsChecked: {},
+      byInv: { L1: 1, L2: 1 },
+      unreliable: ['L2'],
+      total: 2,
+      prevTotal: 0,
+      mergeWithoutApproval: 0,
+      prevMergeWithoutApproval: 0,
+      violations: [
+        { inv: 'L1', role: 'lead', evidence: 1, detail: 'a', session: 's-1', cli: 'claude', ts: new Date(now).toISOString() },
+        { inv: 'L2', role: 'lead', evidence: 1, detail: 'b', session: 's-2', cli: 'claude', ts: new Date(now).toISOString() },
+      ],
+    },
+    guards: { rows: [], errors: 0, prev: { blocks: 0, injects: 0, errors: 0, neverFiring: 0 } },
+    findings: { total: 0, reviews: 0, prevTotal: 0, prevReviews: 0, byKind: {} },
+  });
+  const cells = out.groups.flatMap((g) => g.cells);
+  assert.equal(cells.find((c) => c.id === 'L1')?.reliable, true);
+  assert.equal(cells.find((c) => c.id === 'L2')?.reliable, false);
+  assert.deepEqual(out.feed.map((f) => [f.inv, f.reliable]), [['L1', true], ['L2', false]]);
 });

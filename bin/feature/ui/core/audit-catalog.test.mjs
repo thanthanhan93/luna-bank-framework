@@ -154,7 +154,7 @@ test('role-invariants precision.* rows do not double-count violations KPIs, repo
   const rcDef = REPORT_CARD_MEASURES.find((m) => m.measureId === 'role-invariants');
   assert.ok(rcDef);
   const rcSeries = extractMeasureSeries(results, rcDef, 'week');
-  assert.equal(rcSeries.values.at(-1), 5);
+  assert.equal(rcSeries.values.at(-1), undefined, 'rows without covers.reportCard stay out of the report card');
 
   const state = createShellState();
   state.lens = 'audit';
@@ -384,4 +384,18 @@ test('rows that declare max give a month Orphan processes KPI that is the larges
   ]);
   const s = extractMeasureSeries(results, kpi('reliability', id), 'month');
   assert.equal(s.values[0], 5);
+});
+
+test('report card counts only role-invariants rows whose precision gate passed', () => {
+  const results = withKinds([
+    { id: 'role-invariants.lead.L1', period: '2026-W48', value: 3, n: 3, unit: 'violations', missing: [], covers: { reportCard: true } },
+    { id: 'role-invariants.dispatcher.D6', period: '2026-W48', value: 2, n: 2, unit: 'violations', missing: [], covers: { reportCard: false } },
+    { id: 'role-invariants.precision.L1', period: '2026-W48', value: 1, n: 20, unit: 'share', missing: [] },
+  ]);
+  const rcDef = REPORT_CARD_MEASURES.find((m) => m.measureId === 'role-invariants');
+  assert.ok(rcDef);
+  assert.equal(extractMeasureSeries(results, rcDef, 'week').values.at(-1), 3);
+  const kpiDef = AUDIT_KPIS.rules.find((k) => k.measureId === 'role-invariants');
+  assert.ok(kpiDef);
+  assert.equal(extractMeasureSeries(results, kpiDef, 'week').values.at(-1), 5, 'the audit Rules KPI keeps every violation');
 });
