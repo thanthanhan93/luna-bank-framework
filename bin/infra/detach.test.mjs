@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { spawn } from 'node:child_process';
+import { trackedSpawn } from '../testkit/proc.mjs';
 import { readFileSync } from 'node:fs';
 import { allowedEnv, spawnDetached, detachBg, RUN_ID_ENV } from './detach.mjs';
 
@@ -104,7 +104,7 @@ test('detachBg reports an emitted error and a spawn throw to onError', () => {
 });
 
 test('a real detached child receives the run tag through the allowlist', async () => {
-  const c = spawnDetached(process.execPath, ['-e', 'console.log(process.env.BANK_TEST_RUN_ID)'], { env: { PATH: process.env.PATH, [RUN_ID_ENV]: '77-88' }, stdio: ['ignore', 'pipe', 'ignore'], spawnFn: spawn });
+  const c = spawnDetached(process.execPath, ['-e', 'console.log(process.env.BANK_TEST_RUN_ID)'], { env: { PATH: process.env.PATH, [RUN_ID_ENV]: '77-88' }, stdio: ['ignore', 'pipe', 'ignore'], spawnFn: trackedSpawn });
   let out = '';
   /** @type {import('node:stream').Readable} */ (c.stdout).on('data', d => { out += d; });
   await new Promise(r => c.on('close', r));

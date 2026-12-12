@@ -2,7 +2,8 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, readFileSync, existsSync, symlinkSync, rmSync, realpathSync, mkdirSync, chmodSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { spawnProc } from '../../testkit/proc.mjs';
 import { request } from 'node:http';
 import { gunzipSync } from 'node:zlib';
 import { once } from 'node:events';
@@ -144,12 +145,14 @@ let sharedGitTrash;
 /** @type {string} */
 let sharedGitHead;
 
+const SRV_HOME = tmp('srv-home-');
+
 /** @param {string} bank @param {Record<string, string | undefined>} [extraEnv] */
 const startSrv = async (bank, extraEnv = {}) => {
   /** @type {NodeJS.ProcessEnv} */
-  const env = { ...process.env, MEMORY_BANK: bank, ...extraEnv };
+  const env = { ...process.env, HOME: SRV_HOME, MEMORY_BANK: bank, ...extraEnv };
   if (!('BANK_TRASH' in extraEnv)) delete env.BANK_TRASH;
-  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env });
+  const srv = spawnProc('node', [SCRIPT, '0', '--no-open'], { env });
   const [line] = await once(srv.stdout, 'data');
   const port = +/** @type {RegExpMatchArray} */ (String(line).match(/:(\d+)/))[1];
   return { srv, port, base: `http://127.0.0.1:${port}` };
@@ -344,7 +347,7 @@ test('serve: /api/search returns hits and handles empty q', async () => {
   const bank = tmp(), trash = join(tmp(), 'trash');
   put(bank, 'knowledge/p/note.md', '---\nsummary: note about quokka\n---\nDistinctiveQuokkaWord in body\n');
 
-  const srv = spawn('node', [SCRIPT, '0', '--no-open'], {
+  const srv = spawnProc('node', [SCRIPT, '0', '--no-open'], {
     env: {
       ...process.env,
       MEMORY_BANK: bank,
@@ -381,7 +384,7 @@ test('serve: walk never follows a symlinked dir, and a symlinked .md whose targe
 
 test('bank.mjs ui dispatch starts the server and serves /', async () => {
   const bank = tmp(); put(bank, 'rules/global/r.md', 'R\n');
-  const srv = spawn('node', [new URL('../../bank.mjs', import.meta.url).pathname, 'ui', '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: join(tmp(), 'trash') }, stdio: ['ignore', 'pipe', 'ignore'] });
+  const srv = spawnProc('node', [new URL('../../bank.mjs', import.meta.url).pathname, 'ui', '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: join(tmp(), 'trash') } });
   let guard;
   try {
     const dead = new Promise((_, no) => { guard = setTimeout(() => no(new Error('no output in 2.5s')), 2500); srv.on('exit', c => no(new Error(`exited ${c} before printing`))); });
@@ -527,7 +530,7 @@ test('serve: /api/check filters bad/warn to the scope param, sizes stay all-scop
   assert.ok(!gl.bad.some(/** @param {string} m */ m => m.includes('knowledge/p/')) && !gl.warn.some(/** @param {string} m */ m => m.includes('knowledge/p/')), 'global scope hides project messages');
   assert.ok(p.sizes.some(/** @param {{ scope: string }} z */ z => z.scope === 'q') && gl.sizes.some(/** @param {{ scope: string }} z */ z => z.scope === 'p'), 'sizes still cover every scope');
 
-  const cli = spawnBank(['check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: mkrepo('p') });
+  const cli = spawnBank(['check'], { env: { ...process.env, HOME: SRV_HOME, MEMORY_BANK: bank }, cwd: mkrepo('p') });
   const [head] = String(cli.stdout).split('\n');
   const m = /** @type {RegExpMatchArray} */ (head.match(/bank check: (\d+) error, (\d+) warn/));
   assert.ok(m, `CLI header: ${head}`);

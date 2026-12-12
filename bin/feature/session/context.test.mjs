@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync, writeFileSync, chmodSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { spawnProc } from '../../testkit/proc.mjs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmp, mkput, g, run, mkrepo, note, SCRIPT, spawnBank } from '../../testkit.mjs';
@@ -870,16 +871,13 @@ test('context: ORCA_TERMINAL_HANDLE trims worker roles to subagent group, keeps 
 
 test('context role: resolves handle with delayed registration and marks worker sessions', async () => {
   const bank = tmp(), repo = mkrepo('role-cmd');
-  const { spawn } = await import('node:child_process');
   /** @param {string[]} args @param {Record<string, string>} [extraEnv] @param {() => void} [onSpawn] */
-  const runAsync = (args, extraEnv = {}, onSpawn) => new Promise(resolve => {
-    const c = spawn(process.execPath, [SCRIPT, ...args], { env: { ...process.env, MEMORY_BANK: bank, ...extraEnv }, cwd: repo });
+  const runAsync = async (args, extraEnv = {}, onSpawn) => {
+    const c = spawnProc(process.execPath, [SCRIPT, ...args], { env: { ...process.env, MEMORY_BANK: bank, ...extraEnv }, cwd: repo });
     if (onSpawn) c.once('spawn', onSpawn);
-    let out = '', err = '';
-    c.stdout.on('data', d => (out += d));
-    c.stderr.on('data', d => (err += d));
-    c.on('close', status => resolve({ status, stdout: out, stderr: err }));
-  });
+    const r = await c.done;
+    return { status: r.code, stdout: r.out, stderr: r.err };
+  };
 
   const { writeSpawningMarker } = await import('../../entity/role-map.mjs');
   writeSpawningMarker({ bank });

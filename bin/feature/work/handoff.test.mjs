@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawnProc } from '../../testkit/proc.mjs';
 import { SCRIPT, tmp, mkbank, mkrepo, run, put } from '../../testkit.mjs';
 
 const HEADER = [
@@ -16,18 +16,8 @@ const regPath = (bank, proj) => join(bank, 'work', proj, 'CURRENT_HANDOFF.md');
 
 /** @param {string} bank @param {string} cwd @param {...string} args */
 function spawnChild(bank, cwd, ...args) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [SCRIPT, 'handoff', ...args], {
-      cwd,
-      env: { ...process.env, MEMORY_BANK: bank },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let stdout = '', stderr = '';
-    child.stdout.on('data', d => { stdout += d; });
-    child.stderr.on('data', d => { stderr += d; });
-    child.on('error', reject);
-    child.on('close', status => resolve({ status, stdout, stderr }));
-  });
+  return spawnProc(process.execPath, [SCRIPT, 'handoff', ...args], { cwd, env: { ...process.env, MEMORY_BANK: bank } }).done
+    .then(r => ({ status: r.code, stdout: r.out, stderr: r.err }));
 }
 
 test('handoff add: creates CURRENT_HANDOFF.md with exact header on missing file', () => {

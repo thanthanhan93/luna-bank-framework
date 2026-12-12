@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync, unlinkSync, realpathSync, mkdirSync, writeFileSync, chmodSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnProc } from '../../testkit/proc.mjs';
 import { SCRIPT, tmp, mkput, g, mkrepo, BASE, runEnv, spawnBank, waitUntil } from '../../testkit.mjs';
 import { today as localToday } from '../../infra/time.mjs';
 const SHARED_BANK = tmp('bl-bank-');
@@ -199,10 +200,7 @@ test('concurrent reopening of conflicting closed groups admits only one', async 
   const repo = mkrepo('blcolorrace'), bank = tmp('color-race-'), proj = 'blcolorrace';
   setPrefix(bank, proj, 'BR');
   for (const id of ['one', 'two']) put(bank, `work/${proj}/backlog/done/${id}-2026-01-01.md`, `---\ncolor: teal\n---\n# ${id}\n`);
-  const run = (/** @type {string} */ id) => new Promise(/** @param {(value: number | null) => void} resolve */ resolve => {
-    const child = spawn(process.execPath, [SCRIPT, 'backlog', 'add', id, '--kind', 'feat', '--id', `child-${id}`, '--parent', id, '--project', proj], { cwd: repo, env: { ...process.env, MEMORY_BANK: bank }, stdio: 'ignore' });
-    child.on('exit', resolve);
-  });
+  const run = (/** @type {string} */ id) => spawnProc(process.execPath, [SCRIPT, 'backlog', 'add', id, '--kind', 'feat', '--id', `child-${id}`, '--parent', id, '--project', proj], { cwd: repo, env: { ...process.env, MEMORY_BANK: bank } }).done.then(r => r.code);
   const results = await Promise.all(['one', 'two'].map(run));
   assert.deepEqual(results.sort(), [0, 2]);
   assert.equal(['one', 'two'].filter(id => existsSync(join(bank, 'work', proj, 'backlog', `child-${id}.md`))).length, 1);

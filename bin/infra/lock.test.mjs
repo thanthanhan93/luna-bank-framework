@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { spawnProc } from '../testkit/proc.mjs';
 import { utimesSync, readdirSync, writeFileSync, rmSync, statSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
 import { takeLock, lockToken, lockPid, releaseLock, refreshLock, withLock, lockPath, isLockHeld } from './lock.mjs';
@@ -189,12 +190,12 @@ test('takeLock: concurrent removal of parent dir during recursive mkdir never th
   const root = tmp('lock-race-');
   const parent = join(root, 'p');
   const target = join(parent, 'a', 'b', 'c', 'd');
-  const killer = spawn(process.execPath, ['--input-type=module', '-e', `
+  const killer = spawnProc(process.execPath, ['--input-type=module', '-e', `
     import { rmSync } from 'node:fs';
     const end = Date.now() + 400;
     while (Date.now() < end) { try { rmSync(${JSON.stringify(parent)}, { recursive: true, force: true }); } catch {} }
   `]);
-  const closed = new Promise(resolve => killer.on('close', resolve));
+  const closed = killer.done;
   let took = 0;
   try {
     const end = Date.now() + 300;

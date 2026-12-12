@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawnProc } from '../../testkit/proc.mjs';
 import { mkdirSync, writeFileSync, readFileSync, readlinkSync, existsSync, realpathSync, lstatSync, symlinkSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmp, mk, run, cleanPath, claudeEnv, seedPinnedPstack, ROOT_DIR, SCRIPT } from './setup-helpers.mjs';
@@ -377,13 +377,7 @@ test('opencode setup: links bank-session-handle and idempotently registers ./ban
 /** @param {Record<string, string>} env @param {number} count */
 function runConcurrentSetup(env, count) {
   const waitEnv = { ...env, BANK_SETUP_LOCK_WAIT_MS: '600000' };
-  return Promise.all(Array.from({ length: count }, () => new Promise((resolve) => {
-    const child = spawn(process.execPath, [SCRIPT, 'setup'], { env: waitEnv });
-    let out = '';
-    if (child.stdout) child.stdout.on('data', d => { out += String(d); });
-    if (child.stderr) child.stderr.on('data', d => { out += String(d); });
-    child.on('close', code => resolve({ code, out }));
-  })));
+  return Promise.all(Array.from({ length: count }, () => spawnProc(process.execPath, [SCRIPT, 'setup'], { env: waitEnv }).done.then(r => ({ code: r.code, out: r.out + r.err }))));
 }
 
 test('concurrent bank setup removes archived skill links and dangling agent links without race errors while preserving foreign files', async () => {
@@ -502,19 +496,8 @@ function holdLockInChild(lockDir, releaseAfterMs) {
     }
   `;
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['pipe', 'pipe', 'pipe'] });
-    let out = '', err = '';
-    child.stderr.on('data', d => { err += String(d); });
-    child.stdout.on('data', d => {
-      out += String(d);
-      if (out.includes('LOCKED\n')) {
-        const exited = new Promise(res => child.on('close', res));
-        resolve({ release: () => { child.stdin.end(); return exited; }, exited });
-      }
-    });
-    child.on('close', code => {
-      if (!out.includes('LOCKED\n')) reject(new Error(`lock holder exited ${code}: ${err}`));
-    });
+    const child = spawnProc(process.execPath, ['--input-type=module', '-e', code], { stdio: ['pipe', 'pipe', 'pipe'] });
+    child.waitFor(/LOCKED\n/).then(() => resolve({ release: () => { child.stdin?.end(); return child.done; }, exited: child.done }), reject);
   });
 }
 
@@ -523,13 +506,7 @@ test('bank setup waits past BANK_LOCK_WAIT_MS using setup lock wait timeout and 
   const lockDir = join(home, '.config', 'luna-bank', 'setup-lock');
   const holder = await holdLockInChild(lockDir, 250);
   const env = claudeEnv(home, { extra: { BANK_LOCK_WAIT_MS: '50' } });
-  const r = await new Promise((resolve) => {
-    const child = spawn(process.execPath, [SCRIPT, 'setup'], { env });
-    let out = '';
-    child.stdout.on('data', d => { out += String(d); });
-    child.stderr.on('data', d => { out += String(d); });
-    child.on('close', code => resolve({ code, out }));
-  });
+  const r = await spawnProc(process.execPath, [SCRIPT, 'setup'], { env }).done.then(x => ({ code: x.code, out: x.out + x.err }));
   await holder.exited;
   assert.equal(r.code, 0, r.out);
   assert.equal(existsSync(lockDir), false);
@@ -537,13 +514,7 @@ test('bank setup waits past BANK_LOCK_WAIT_MS using setup lock wait timeout and 
   const blocker = await holdLockInChild(lockDir, null);
   try {
     const failEnv = claudeEnv(home, { extra: { BANK_SETUP_LOCK_WAIT_MS: '50' } });
-    const rFail = await new Promise((resolve) => {
-      const child = spawn(process.execPath, [SCRIPT, 'setup'], { env: failEnv });
-      let out = '';
-      child.stdout.on('data', d => { out += String(d); });
-      child.stderr.on('data', d => { out += String(d); });
-      child.on('close', code => resolve({ code, out }));
-    });
+    const rFail = await spawnProc(process.execPath, [SCRIPT, 'setup'], { env: failEnv }).done.then(x => ({ code: x.code, out: x.out + x.err }));
     assert.notEqual(rFail.code, 0, rFail.out);
     assert.match(rFail.out, /bank setup: lock held by another writer/);
   } finally {

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, spawnSync, execFileSync } from 'node:child_process';
+import { spawnSync, execFileSync } from 'node:child_process';
+import { spawnProc } from '../../bin/testkit/proc.mjs';
 import { mkdirSync, writeFileSync, existsSync, chmodSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../../bin/testkit.mjs';
@@ -26,14 +27,8 @@ function spawnHolder(lockDir) {
     console.log('LOCKED');
     setTimeout(() => {}, 30000);
   `;
-  return new Promise((resolve, reject) => {
-    const child = spawn('node', ['--input-type=module', '-e', code, lockDir], { stdio: ['ignore', 'pipe', 'pipe'] });
-    child.stdout.on('data', (chunk) => {
-      if (chunk.toString().includes('LOCKED')) resolve(child);
-    });
-    child.on('error', reject);
-    child.on('exit', (c) => reject(new Error(`holder exited early: ${c}`)));
-  });
+  const child = spawnProc('node', ['--input-type=module', '-e', code, lockDir]);
+  return child.waitFor(/LOCKED/).then(() => child, () => { throw new Error(`holder exited early: ${child.exitCode}`); });
 }
 
 function mkTestRepo() {
@@ -147,9 +142,8 @@ test('test-run: on SIGTERM, holds lock until child process exits', async () => {
   writeFileSync(shimNode, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(childScript)}\n`);
   chmodSync(shimNode, 0o755);
 
-  const runner = spawn(process.execPath, [RUNNER], {
+  const runner = spawnProc(process.execPath, [RUNNER], {
     cwd: repo,
-    stdio: 'ignore',
     env: cleanEnv({
       MEMORY_BANK: join(repo, '.no-bank'),
       BANK_TEST_LOCK_DIR: lockDir,
@@ -305,9 +299,8 @@ test('test-run: the written record counts the processes the run leaked in orphan
 test('test-run: SIGINT mid-run kills the run processes and exits 130', async () => {
   const repo = mkLeakRepo();
   const pidsFile = join(repo, 'pids');
-  const runner = spawn(process.execPath, [RUNNER, '--no-lock'], {
+  const runner = spawnProc(process.execPath, [RUNNER, '--no-lock'], {
     cwd: repo,
-    stdio: 'ignore',
     env: cleanEnv({ MEMORY_BANK: join(repo, '.no-bank'), BANK_TEST_LOCK_DIR: tmp('tr-int-lock-'), LEAK_PIDS_FILE: pidsFile, LEAK_THEN_HANG: '1' }),
   });
   const exited = new Promise((resolve) => runner.on('exit', (code) => resolve(code)));
