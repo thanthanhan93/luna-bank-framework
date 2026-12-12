@@ -18,7 +18,7 @@ import { cleanJson } from './repair.mjs';
 
 /** @type {Record<CurateRole, RoleSpec>} */
 export const ROLES = {
-  extractor: { agent: 'curate-extractor', model: 'haiku', effort: 'low', budgetUsd: cfg('curate.extractor_budget_cents') / 100, timeoutMs: cfg('curate.agent_timeout_ms') },
+  extractor: { agent: 'curate-extractor', model: cfg('curate.extractor_model'), effort: cfg('curate.extractor_effort') || undefined, budgetUsd: cfg('curate.extractor_budget_cents') / 100, timeoutMs: cfg('curate.agent_timeout_ms') },
   writer: { agent: 'curate-writer', model: cfg('curate.writer_model'), effort: cfg('curate.writer_effort') || undefined, budgetUsd: cfg('curate.writer_budget_cents') / 100, timeoutMs: cfg('curate.agent_timeout_ms') },
   drafter: { agent: 'curate-drafter', model: cfg('curate.drafter_model'), effort: cfg('curate.drafter_effort') || undefined, budgetUsd: cfg('curate.drafter_budget_cents') / 100, timeoutMs: cfg('curate.agent_timeout_ms') },
 };
@@ -29,7 +29,7 @@ const list = (/** @type {unknown} */ v) => (Array.isArray(v) ? v : String(v ?? '
 // `--bare` offers only Bash, Edit and Read, no Write tool (claude 2.1.318, live probe 2026-11-08). Edit with an empty old_string creates a file, so Edit stands in for Write; `--allowedTools` under dontAsk confines it to the run dir.
 export const BARE_NOTE = 'Runner note: this run has no Write tool. To write a file, call Edit with old_string "" and the full content as new_string. Edit is allowed only under the run directory.';
 
-// JSON for `--agents`: the role's agent file as an inline definition (`--bare` does not load ~/.claude/agents) plus BARE_NOTE. Bash is always disallowed; Edit is never disallowed (it replaces Write). `file` overrides the agent file (test seam).
+// JSON for `--agents`: the role's agent file as an inline definition (`--bare` does not load ~/.claude/agents) plus BARE_NOTE. Bash is always disallowed on top of the agent file's own list; the file is the only contract for Edit (it replaces Write, scoped to the run dir by `--allowedTools`). `file` overrides the agent file (test seam).
 /**
  * @param {CurateRole} role
  * @param {string} [file]
@@ -40,7 +40,7 @@ export function agentsJson(role, file = join(AGENT_DIR, `${ROLES[role].agent}.md
   const { fm, body } = parse(readFileSync(file, 'utf8'));
   const def = /** @type {{ description: unknown, prompt: string, model: string, tools?: string[], disallowedTools?: string[] }} */ ({ description: fm?.description ?? '', prompt: `${body.trim()}\n\n${BARE_NOTE}`, model: r.model });
   if (fm?.tools) def.tools = list(fm.tools);
-  def.disallowedTools = [...new Set([...list(fm?.disallowedTools).filter(t => t !== 'Edit'), 'Bash'])];
+  def.disallowedTools = [...new Set([...list(fm?.disallowedTools), 'Bash'])];
   return JSON.stringify({ [r.agent]: def });
 }
 
@@ -90,12 +90,17 @@ export function roleModel(role, env = process.env) {
  * @param {{ role: CurateRole, runDir: string, bank?: string, prompt: string }} opts
  * @returns {string[]}
  */
-export function agyArgv({ role, runDir, prompt }) {
+export function agyArgv({ role, runDir, bank = join(runDir, '..'), prompt }) {
   const { body } = parse(readFileSync(join(AGENT_DIR, `${ROLES[role].agent}.md`), 'utf8'));
   const realRun = realOrSelf(runDir);
   const settings = {
     permissions: {
-      allow: [`write_file(${realRun})`, `edit_file(${realRun})`],
+      allow: [
+        `write_file(${realRun})`,
+        `edit_file(${realRun})`,
+        `read_file(${realOrSelf(bank)})`,
+        ...(role === 'drafter' ? [FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR].map(d => `read_file(${realOrSelf(d)})`) : []),
+      ],
     },
   };
   return [
