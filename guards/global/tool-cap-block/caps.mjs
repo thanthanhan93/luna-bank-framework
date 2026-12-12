@@ -1,5 +1,4 @@
 // Owner of the tool-cap table and read rule: per-subagent-type read-call caps and what counts as a read, imported by tool-cap-block, tool-cap-warn and tool-call-inject.
-// BANK_TOOL_CAP_TABLE (JSON, type to integer above 0) overrides the table; lookup tries the type, then the part after its last colon.
 // Imports node: builtins only.
 export const CAPS = {
   critic: 50,

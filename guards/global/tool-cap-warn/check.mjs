@@ -1,6 +1,4 @@
 // Owner of the cap logic for tool-cap-warn: counts successful read calls per subagent (agent_id), warns once at 80 percent of the cap.
-// The cap table and read rule live in ../tool-cap-block/caps.mjs (sibling guard of the same scope, deployed together).
-// Imports node: builtins and ../tool-cap-block/caps.mjs only.
 import { appendFileSync, closeSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { capFor, isRead } from '../tool-cap-block/caps.mjs';

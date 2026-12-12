@@ -42,6 +42,7 @@ match-content: <regex>             # optional
 A guard that counts or remembers keeps its files in `ctx.state.dir`, writes nothing for a session it does not apply to, and decides in `check.mjs`.
 Worked example: `guards/global/tool-cap-block/` in the bank (counts attempts per subagent, appends one byte per attempt) and `tool-cap-warn/` (claims a marker with `openSync(file, 'wx')` so it fires once); each carries its own `*.test.mjs`.
 Per-type caps of that example live in one table, `tool-cap-block/caps.mjs`, which `tool-cap-warn` and `tool-call-inject` import; `BANK_TOOL_CAP_TABLE` (JSON, type to integer above 0) overrides it, used for smoke runs.
+`claimed-but-ready` reads `BANK_CLAIMED_READY_ROWS` (JSON array of `{id, status}`) in place of its backlog scan, used for fixture and smoke runs.
 
 ## CLI limits
 

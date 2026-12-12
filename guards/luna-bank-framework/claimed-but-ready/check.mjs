@@ -1,6 +1,4 @@
 // claimed-but-ready: fires while a backlog item of its own project has a .claim file but its status frontmatter is still ready.
-// ctx.state.dir is <bank><sep>.cache<sep>guard-state<sep><scope><sep><id> (layout: prompts/protocol/guard.md); the scan reads only <bank>/work/<scope>/backlog.
-// BANK_CLAIMED_READY_ROWS (JSON array of {id, status}) replaces the disk scan; fixture and smoke runs only.
 // Imports node: builtins only.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, sep } from 'node:path';

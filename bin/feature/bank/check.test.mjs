@@ -19,7 +19,6 @@ const SIGNAL_DAYS_FOR_FIXED_DATE_FIXTURES = '36500';
 process.env.BANK_SIGNAL_DAYS = SIGNAL_DAYS_FOR_FIXED_DATE_FIXTURES;
 
 const FRAMEWORK_ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-// Banks here are synthetic: deploy the repo guards first (a bank with a guards/ folder must hold them) unless a test needs the raw state.
 const run = (/** @type {string} */ bank, /** @type {string} */ cwd, /** @type {string[]} */ ...a) => {
   if (existsSync(join(bank, 'guards'))) for (const s of readdirSync(join(FRAMEWORK_ROOT, 'guards'))) cpSync(join(FRAMEWORK_ROOT, 'guards', s), join(bank, 'guards', s), { recursive: true, force: false });
   return runBank(bank, cwd, ...a);

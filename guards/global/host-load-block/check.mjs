@@ -1,5 +1,4 @@
 // Fires when a Bash command starts synthetic CPU load: a busy loop inline, a stress tool, or a script file
-// (named in the command, or one level of script paths named inside it) whose text holds a busy loop.
 // Imports node: builtins only.
 import { readFileSync, statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
