@@ -47,7 +47,7 @@ This session is the dispatcher of the current project until the user ends it.
    - On each orchestration check, read the Orca worker flags `bank backlog list` shows on `running` items (`[lead stopped]`, `[N worker dead]`, `[no live worker]`), and replace each stuck or failed lead per step 4.
    - A lead waiting on your answer or the owner's is not stuck: answer it.
    - A lead `ask` for a load window: grant it only when no other window is open, else reply that it waits and grant it when the open window closes; the grant names its closing time, 10 minutes after the grant, and the window closes then or at the lead's end report, whichever comes first.
-   - A load-window `ask` from a lead whose item lacks tag `host-load`: run `bank backlog tag add <id> host-load` before granting.
+   - A load-window `ask` from a lead whose item lacks tag `host-load`: add the tag per `prompts/protocol/backlog.md` `Host load` before granting.
    - A lead `ask` reporting an `agy` quota or account-changed stop: switch the account per `prompts/pstack/orca.md` (`agy` account switch) without asking the owner, then reply to the lead to restart the unit.
    - You are the only session that switches the `agy` account.
    - A lead `ask` reporting its context limit (a log path with a `Handoff:` section): replace it without asking the owner.
