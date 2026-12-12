@@ -48,12 +48,16 @@ function cacheWritePriceOf(model, prices) {
   return null;
 }
 
-/** @param {Record<string, any>} r @returns {{ event: string, ms: number } | null} */
+const HOOK_FAILED_TYPES = new Set(['hook_cancelled', 'hook_non_blocking_error']);
+
+/** A bank hook run from a Claude attachment: `ok` with its duration, or failed (host timeout cancel or non-blocking error) without one. @param {Record<string, any>} r @returns {{ event: string, ok: true, ms: number } | { event: string, ok: false } | null} */
 export function bankHookSample(r) {
   const a = r.attachment;
-  if (r.type !== 'attachment' || a?.type !== 'hook_success' || typeof a.durationMs !== 'number') return null;
-  if (!BANK_HOOK_RE.test(a.command || '')) return null;
-  return { event: a.hookEvent || 'unknown', ms: a.durationMs };
+  if (r.type !== 'attachment' || !BANK_HOOK_RE.test(a?.command || '')) return null;
+  const event = a.hookEvent || 'unknown';
+  if (a.type === 'hook_success' && typeof a.durationMs === 'number') return { event, ok: true, ms: a.durationMs };
+  if (HOOK_FAILED_TYPES.has(a.type)) return { event, ok: false };
+  return null;
 }
 
 const projects = new Map();
@@ -91,7 +95,7 @@ export function opencodeCompactionCounts(conn) {
 function scanClaudeSession(main, cwd, current, prices) {
   const sid = basename(main, '.jsonl');
   const groups = /** @type {Map<string, { calls: ReturnType<typeof calls>, compactions: number, models: string[], turns: number, idleGaps: number, idleMs: number, rewriteTokens: number, rewriteUsd: number, hasAllUsd: boolean, totalCacheWrite: number }>} */ (new Map());
-  const hookEvents = /** @type {Map<string, number[]>} */ (new Map());
+  const hookEvents = /** @type {Map<string, { durations: number[], failed: number }>} */ (new Map());
   let latestTs = '';
 
   for (const a of agentFiles(main)) {
@@ -128,9 +132,10 @@ function scanClaudeSession(main, cwd, current, prices) {
       if (isClaudeCompactBoundary(r)) g.compactions++;
       const hook = bankHookSample(r);
       if (hook) {
-        const list = hookEvents.get(hook.event);
-        if (list) list.push(hook.ms);
-        else hookEvents.set(hook.event, [hook.ms]);
+        const h = hookEvents.get(hook.event) ?? { durations: [], failed: 0 };
+        if (hook.ok) h.durations.push(hook.ms);
+        else h.failed++;
+        hookEvents.set(hook.event, h);
       }
     }
     groups.set(agent, g);
@@ -158,8 +163,8 @@ function scanClaudeSession(main, cwd, current, prices) {
     }
   }
 
-  const hookRows = [...hookEvents].map(([hookEvent, durations]) => ({
-    kind: 'hook-latency', week, platform: 'claude-code', session: sid, hookEvent, durations,
+  const hookRows = [...hookEvents].map(([hookEvent, { durations, failed }]) => ({
+    kind: 'hook-latency', week, platform: 'claude-code', session: sid, hookEvent, durations, failed,
   }));
 
   return { idleRows, compactionRows, hookRows };
@@ -222,7 +227,7 @@ function signalHookRows({ bank, current }) {
   }
   return [...groups.values()].flatMap(({ lastTs, ...g }) => {
     const week = isoWeek(new Date(lastTs));
-    return week < current ? [{ kind: 'hook-latency', week, ...g }] : [];
+    return week < current ? [{ kind: 'hook-latency', week, ...g, failed: null }] : [];
   });
 }
 

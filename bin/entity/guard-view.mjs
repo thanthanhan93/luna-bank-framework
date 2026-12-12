@@ -13,20 +13,19 @@ export function findGuard(guards, id, scope = '') {
   return { error: 'ambiguous', scopes: hits.map(g => g.scope) };
 }
 
-/** @typedef {{ guard?: unknown, version?: string, kind?: string, result?: string, ts?: unknown }} SignalRec */
+/** @typedef {{ guard?: unknown, version?: string, kind?: string, ts?: unknown }} SignalRec */
 /** @param {unknown[]} recs @param {string} id @returns {SignalRec[]} */
 const mine = (recs, id) => /** @type {SignalRec[]} */ (recs.filter(r => r && typeof r === 'object' && typeof (/** @type {SignalRec} */ (r)).guard === 'string' && (/** @type {SignalRec} */ (r)).guard === id));
 
 /** @param {unknown} recs @param {string} id @param {string} [version] */
 export function tally(recs, id, version) {
-  const t = { runs: 0, fires: 0, errors: 0, changed: 0, unchanged: 0, failed: 0, last: '' };
+  const t = { runs: 0, fires: 0, errors: 0, last: '' };
   /** @type {Record<string, 'runs' | 'errors'>} */
   const kinds = { run: 'runs', error: 'errors' };
   for (const r of mine(Array.isArray(recs) ? recs : [], id)) {
     if (version !== undefined && (r.version || '?') !== version) continue;
     if (r.kind === 'fire') {
       t.fires++;
-      if (r.result === 'changed' || r.result === 'unchanged' || r.result === 'failed') t[r.result]++;
       if (typeof r.ts === 'string' && r.ts > t.last) t.last = r.ts;
     } else if (kinds[/** @type {string} */ (r.kind)]) t[kinds[/** @type {string} */ (r.kind)]]++;
   }

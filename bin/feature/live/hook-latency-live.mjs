@@ -27,7 +27,7 @@ function readHookSamples(file) {
     let rec;
     try { rec = JSON.parse(line); } catch { continue; }
     const hook = bankHookSample(rec);
-    if (hook) out.push([Date.parse(rec.timestamp), hook.event, hook.ms]);
+    if (hook?.ok) out.push([Date.parse(rec.timestamp), hook.event, hook.ms]);
   }
   return out;
 }

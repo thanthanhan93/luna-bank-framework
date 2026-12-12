@@ -213,6 +213,19 @@ test('normalizeRecords attaches preceding assistantPrompt to ownerTurns when pre
   ]);
 });
 
+test('normalizeRecords exposes assistant replies with the tool-call and owner-turn counts before each', () => {
+  const got = normalizeRecords({ cli: 'claude', role: 'dispatcher', sessionId: 's-rp' }, [
+    { type: 'user', timestamp: '2026-12-02T00:00:00Z', message: { content: [{ type: 'text', text: 'go' }] } },
+    { type: 'assistant', timestamp: '2026-12-02T00:00:01Z', message: { content: [{ type: 'text', text: 'checking' }, { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'ls' } }] } },
+    { type: 'assistant', timestamp: '2026-12-02T00:00:02Z', message: { content: [{ type: 'text', text: '   ' }] } },
+    { type: 'assistant', timestamp: '2026-12-02T00:00:03Z', message: { content: [{ type: 'text', text: 'done' }] } },
+  ]);
+  assert.deepEqual(got.replies, [
+    { text: 'checking', at: '2026-12-02T00:00:01Z', afterCall: 0, afterTurn: 1 },
+    { text: 'done', at: '2026-12-02T00:00:03Z', afterCall: 1, afterTurn: 1 },
+  ]);
+});
+
 test('normalizeSessionCached: reuses a claude session until its transcript changes, keeps role and session id in the key', () => {
   const dir = tmp('norm-cache-');
   const trPath = join(dir, 'cached.jsonl');
