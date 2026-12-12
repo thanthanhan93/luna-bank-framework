@@ -59,10 +59,10 @@ export const actionLedgerFile = (proj, now = new Date(), bank = BANK) => {
 /** Role a ledger row stores for an agent that runs no bank role (a general-purpose or built-in CLI agent type). */
 export const GENERIC_ROLE = 'subagent';
 
-/** Validated ledger role: a bank role (`ROLES`) or `GENERIC_ROLE` as given, `?` for any other string.
+/** Validated ledger role: a bank role (`ROLES`) or `GENERIC_ROLE`, lower-cased, `?` for any other string.
  * @param {unknown} raw */
 export const ledgerRole = raw => {
-  const role = cleanToken(raw);
+  const role = cleanToken(raw).toLowerCase();
   return roleMode(role) || role === GENERIC_ROLE ? role : '?';
 };
 
