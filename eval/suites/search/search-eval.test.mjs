@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, symlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { evaluate, score, searchRunner, queryFiles } from './search.mjs';
+import { cases } from './suite.mjs';
 import { tmp } from '../../../bin/testkit.mjs';
 
 test('score: recall, hit@1, mrr', () => {
@@ -46,7 +47,14 @@ test('evaluate: any kind value (mixed) gets its own group; --queries repeats', a
   const { summary } = /** @type {{ summary: Record<string, any> }} */ (await evaluate(queries, { r: async (/** @type {string} */ q) => (q === 'one' ? ['a.md'] : ['x.md']) }, 1));
   assert.equal(summary.r['kind:mixed'].recall, 1); assert.equal(summary.r['kind:weird-kind'].recall, 0);
   assert.deepEqual(queryFiles(['--k', '5', '--queries', 'a.jsonl', '--queries', 'b.jsonl']), ['a.jsonl', 'b.jsonl']);
-  assert.equal(queryFiles([]).length, 1);
+});
+
+test('queryFiles: default run reads every query file the suite manifest declares (72 cases)', () => {
+  const defaults = queryFiles([]);
+  const read = defaults.flatMap(f => readFileSync(f, 'utf8').split('\n').filter(l => l.trim()));
+  assert.equal(read.length, 72);
+  assert.equal(read.length, cases.length);
+  assert.deepEqual(defaults.map(f => basename(f)).sort(), [...new Set(cases.map(c => c.file))].sort());
 });
 
 test('eval/suites/search default bank resolves via ~/.config/luna-bank/bank symlink when MEMORY_BANK unset', () => {

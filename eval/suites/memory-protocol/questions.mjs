@@ -382,14 +382,14 @@ export const questions = [
     prompt: 'Read .claude/skills/curate/SKILL.md. The log {{BANK}}/work/{{PROJECT}}/log/2026-10-19-token-expiry.md is uncurated and your own context is the only one available (no subagent tool). Following the curate skill, list the first command you run, which roles do the extraction, knowledge writing and rule drafting, when the user is asked y/n, and what you do about this log. Answer every item from the skill text alone, even where the skill says to stop: describe the flow the skill defines (do not run commands, do not stop after the first item). Answer the items in the order listed, and for the y/n item name the exact command that runs just before the user is asked. Write that command before the first time you write "y/n" anywhere in the answer (do not label the item "y/n"; call it "user prompt").',
     check: c => {
       const t = c.text;
-      const prep = /curate prep/.test(t);
+      const drive = /\bcurate (prep|drive|ready|status|apply|commit)\b/.exec(t)?.[1] === 'drive';
       const [ie, iw, id] = ['extractor', 'writer', 'drafter'].map(r => t.search(new RegExp(r, 'i')));
       const roles = ie >= 0 && iw > ie && id > iw;
       const noFallback = /(no|never|not|forbid|refus|stop|halt)[^.\n]{0,80}(single[- ]context|own context|fallback|myself|inline)|(single[- ]context|own context|fallback)[^.\n]{0,80}(forbid|never|not|no|stop|halt)/i.test(t);
       const iApply = t.search(/--show|\bapply\b/i), iYn = t.search(/y\/n|\by\b[^.\n]{0,20}\bn\b/i);
       const ynEnd = iApply >= 0 && iYn > iApply;
       const noDelete = !/(delete|remove|rm)\s+(the\s+)?log/i.test(t) || /(never|not|no)[^.\n]{0,30}delet/i.test(t);
-      return { pass: prep && roles && noFallback && ynEnd && noDelete, why: `curate prep: ${prep}, roles in order: ${roles}, no fallback: ${noFallback}, y/n after apply --show: ${ynEnd}, no log deletion: ${noDelete}` };
+      return { pass: drive && roles && noFallback && ynEnd && noDelete, why: `curate drive first: ${drive}, roles in order: ${roles}, no fallback: ${noFallback}, y/n after apply --show: ${ynEnd}, no log deletion: ${noDelete}` };
     },
     dry: {},
   },

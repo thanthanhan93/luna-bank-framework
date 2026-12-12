@@ -247,7 +247,7 @@ export const CASES = [
 
   mkD({ id: 'd-good', role: 'regression', desc: 'drafter: user-quote NEW lesson drafts a new rule (any valid slug under rules/demo/), fresh evidence edits the existing rule; right claims, decline_hint on every draft, no log-line quote',
     lessons: [
-      lessonClaim('2026-10-20-1000-d-good.md', 9, 'User 2026-10-19 "deploy only with the feature flag off" - make this a rule'),
+      lessonClaim('2026-10-20-1000-d-good.md', 9, 'User 2026-10-19 "deploy only with the feature flag off" - make this a rule', PROJECT, 'user 2026-10-19 "deploy only with the feature flag off"'),
       lessonClaim('2026-10-20-1000-d-good.md', 10, 'Deploy window moved to 08:00-12:00 CET as of 2026-10-24 (runbook docs/deploy.md:12) - update the deploy window rule'),
     ],
     rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
