@@ -1,5 +1,4 @@
-// Test process spawns: the one way a *.test.mjs starts a real child (`spawnProc`); guarded by bin/testkit/proc.test.mjs. Used by: every test file that runs a real process.
-// The child is tagged with BANK_TEST_RUN_ID (the runner kills tagged leftovers), leads its own process group, and is killed as a group when its test (or the file) ends. Callers wait on `done` or `waitFor`, never on a deadline.
+// Test process spawns: the one way a *.test.mjs starts a real child (`spawnProc`); guarded by bin/testkit/proc.test.mjs. Used by: every test file that runs a real process. The child is tagged with BANK_TEST_RUN_ID (the runner kills tagged leftovers), leads its own process group, and is killed as a group when its test (or the file) ends. Callers wait on `done` or `waitFor`, never on a deadline.
 import { spawn } from 'node:child_process';
 import { realpathSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,10 +25,10 @@ export const trackedSpawn = /** @type {any} */ (/** @param {string} cmd @param {
   return child;
 });
 
-/** @param {string} prefix */
 /** @type {string[]} */
 const dirs = [];
 after(() => { for (const d of dirs) try { rmSync(d, { recursive: true, force: true }); } catch {} });
+/** @param {string} prefix */
 const mkdir = prefix => { const d = realpathSync(mkdtempSync(join(tmpdir(), prefix))); dirs.push(d); return d; };
 
 /**
@@ -45,14 +44,14 @@ export function spawnProc(cmd, args, { cwd, env, stdio = ['ignore', 'pipe', 'pip
   if (full.HOME === process.env.HOME) full.HOME = mkdir('proc-home-');
   if (env === undefined) full.MEMORY_BANK = mkdir('proc-bank-');
   const child = /** @type {Proc} */ (spawnDetached(cmd, args, { cwd, env: {}, extraEnv: untagged ? { ...full, [RUN_ID_ENV]: undefined } : full, stdio, spawnFn: trackedSpawn }));
-  let out = '', err = '';
+  let out = '', err = '', closed = false;
   child.stdout?.on('data', d => { out += d; });
   child.stderr?.on('data', d => { err += d; });
   const waiters = new Set();
   child.stdout?.on('data', () => { for (const w of waiters) w(); });
   child.done = new Promise((res, rej) => {
     child.once('error', rej);
-    child.once('close', (code, signal) => res({ code, signal, out, err }));
+    child.once('close', (code, signal) => { closed = true; res({ code, signal, out, err }); });
   });
   child.done.catch(() => {});
   child.out = () => out;
@@ -61,7 +60,7 @@ export function spawnProc(cmd, args, { cwd, env, stdio = ['ignore', 'pipe', 'pip
     const check = () => { const m = out.match(re); if (m) { waiters.delete(check); res(m); } };
     waiters.add(check);
     const onClose = () => { waiters.delete(check); const m = out.match(re); if (m) res(m); else rej(new Error(`exited before output matched ${re}: ${out}${err}`)); };
-    if (child.exitCode !== null || child.signalCode !== null) onClose(); else child.once('close', onClose);
+    if (closed) onClose(); else child.once('close', onClose);
     check();
   });
   t?.after(() => killTree(child));
