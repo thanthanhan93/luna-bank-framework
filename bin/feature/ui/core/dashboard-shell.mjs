@@ -10,6 +10,7 @@
  *   win: LiveWindow,
  *   per: AuditPeriod,
  *   costUnit: 'usd' | 'tok',
+ *   mixMode: 'share' | 'tok',
  * }} DashShellState
  */
 /** @typedef {(ctx: { state: DashShellState, drawQueue: Array<{ id: string, draw?: (w: number) => string }> }) => { say: string, html: string }} ScreenRenderer */
@@ -45,7 +46,7 @@ const TOPIC_SET = new Set(TOPICS.map(([k]) => k));
 
 /** @returns {DashShellState} */
 export function createShellState() {
-  return { lens: 'live', topic: 'overview', win: 'today', per: 'week', costUnit: 'usd' };
+  return { lens: 'live', topic: 'overview', win: 'today', per: 'week', costUnit: 'usd', mixMode: 'share' };
 }
 
 /**

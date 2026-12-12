@@ -286,6 +286,15 @@ export function dash() {
       }
     };
   }
+  for (const mx of grid.querySelectorAll?.('button[data-mix]') || []) {
+    /** @type {HTMLButtonElement} */ (mx).onclick = () => {
+      const next = mx.getAttribute('data-mix') === 'tok' ? 'tok' : 'share';
+      if (shellState.mixMode !== next) {
+        shellState.mixMode = next;
+        dash();
+      }
+    };
+  }
   for (const fc of grid.querySelectorAll?.('button[data-fcli]') || []) {
     /** @type {HTMLButtonElement} */ (fc).onclick = () => {
       setAuditRulesCli(fc.getAttribute('data-fcli') || 'all');
