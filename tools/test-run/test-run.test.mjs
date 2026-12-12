@@ -204,6 +204,7 @@ test('test-run: writes condensed test-result record under temp MEMORY_BANK and p
   assert.equal(rec.exit, 1);
   assert.equal(rec.branch, 'main');
   assert.equal(rec.dirty, false);
+  assert.equal(rec.orphans, 0, 'a clean run leaves no process behind');
   assert.match(rec.head, /^[0-9a-f]{40}$/);
   assert.deepEqual(rec.files, {
     'bin/a.test.mjs': { pass: 1, fail: 0 },
@@ -275,6 +276,27 @@ test('test-run: kills detached children a test leaks (tagged and scratch-env), l
     assert.deepEqual(pids.filter(alive), [], 'no leaked child survives test-run');
     for (const pid of pids) assert.match(r.stdout + r.stderr, new RegExp(`leaked process pid ${pid}\\b`));
     assert.equal(r.status, 1, 'a leak fails the run even when every test passed');
+  } finally {
+    killQuietly(readPids(pidsFile));
+  }
+});
+
+test('test-run: the written record counts the processes the run leaked in orphans', () => {
+  const repo = mkLeakRepo();
+  const bank = tmp('tr-orph-bank-');
+  const pidsFile = join(repo, 'pids');
+  try {
+    spawnSync('node', [RUNNER, '--no-lock'], {
+      cwd: repo,
+      encoding: 'utf8',
+      env: cleanEnv({ MEMORY_BANK: bank, BANK_TEST_LOCK_DIR: tmp('tr-orph-lock-'), LEAK_PIDS_FILE: pidsFile }),
+    });
+    const projDir = join(bank, '.cache', 'test-results');
+    const [project] = readdirSync(projDir);
+    const [file] = readdirSync(join(projDir, project));
+    const rec = JSON.parse(readFileSync(join(projDir, project, file), 'utf8'));
+    assert.equal(rec.orphans, readPids(pidsFile).length);
+    assert.equal(rec.orphans, 2);
   } finally {
     killQuietly(readPids(pidsFile));
   }

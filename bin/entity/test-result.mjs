@@ -22,7 +22,7 @@ export const testResultDir = (bank, project) => join(testResultsRoot(bank), type
 
 /**
  * @typedef {{ file: string, name: string }} TestFailure
- * @typedef {{ ts: string, project: string, branch: string, head: string, dirty: boolean, mode: 'full' | 'changed', exit: number, files: Record<string, { pass: number, fail: number }>, failed: TestFailure[] }} TestResultRecord
+ * @typedef {{ ts: string, project: string, branch: string, head: string, dirty: boolean, mode: 'full' | 'changed', exit: number, orphans: number | null, files: Record<string, { pass: number, fail: number }>, failed: TestFailure[] }} TestResultRecord
  */
 
 /** @param {unknown} rec @param {Date} now @returns {TestResultRecord | null} */
@@ -43,6 +43,7 @@ function shape(rec, now) {
     dirty: Boolean(d.dirty),
     mode,
     exit: d.exit,
+    orphans: typeof d.orphans === 'number' && Number.isInteger(d.orphans) && d.orphans >= 0 ? d.orphans : null,
     files,
     failed,
   };
