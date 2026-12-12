@@ -73,7 +73,7 @@ The witness explains why the guard exists and does not affect when the guard act
     | Part | Role |
     |---|---|
     | `GUARD.md` | Declaration: the behavior to keep (`behaviour`), timing (`event`), `effect`, `match-*` conditions, `fact`, `source` (witness), and the message sent on activation. |
-    | `check.mjs` (optional) | Checks in code. Reads the event and the guard's own state to decide whether to activate. Runs in its own process, stdout and stderr dropped, limited to 75% of `guard_dispatch_ms` (3s of the default 4s); `detail` is cut at 200 characters and never carries a fact value. A guard that counts or remembers keeps files in `ctx.state.dir`. |
+    | `check.mjs` (optional) | Checks in code. Reads the event and the guard's own state to decide whether to activate. Runs in its own process, stdout and stderr dropped, limited to 75% of `guard_dispatch_ms` (3s of the default 4s); `detail` may carry a fact value (a count, a path) and is cut at 200 characters. A guard that counts or remembers keeps files in `ctx.state.dir`. |
     | `fixtures/` (optional) | Sample JSON events to verify that the guard activates (`fire`) or skips (`pass`) as expected. |
 
 ## Worked example: lifecycle of a blocking guard
