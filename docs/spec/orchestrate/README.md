@@ -96,7 +96,7 @@ Trigger/Input: a unit of work ready to delegate.
 | subagent | Agent call from a subagent | blocked | the subagent does the work or reports back | none (bank guard `no-nested-subagent`) |
 | dispatcher, brainstormer or lead | top-level session (classified as `main` in `role-map`) | no read-cap warning or block and no budget injection | none | test: bin/feature/guard-dispatch.test.mjs "role map: main-role sessions are uncapped while their subagents and workers remain capped" |
 | worker or subagent | prompt-defined agent (`prompts/agents/*.md`, `prompts/commands/curate/agents/*.md`) or namespaced alias | explicit read-call cap in one table (`guards/global/tool-cap-block/caps.mjs`) read by `tool-call-inject`, `tool-cap-warn`, and `tool-cap-block`; unknown external agents fall back to default cap `120` | none | test: bin/map.test.mjs "structure[agent-caps]: every prompt-defined agent and worker role has an explicit cap in the one tool-cap table every tool-cap guard imports"; test: bin/feature/guard-dispatch.test.mjs "role map: every worker role and prompt-defined agent gets its explicit default budget without env override" |
-| worker or subagent | read-call budget spent | further read calls blocked; subagents of all roles remain capped | report lists what is done and what remains; remainder goes to a fresh subagent | test: guards/global/tool-cap-block/tool-cap-block.test.mjs "sequence: every attempt counted, block holds after the cap, agents are separate" |
+| worker or subagent | read-call budget spent | further read calls blocked; subagents of all roles remain capped | report lists what is done and what remains; remainder goes to a fresh subagent | test: guards/global/tool-cap-block/tool-cap-block.test.mjs "sequence: every attempt counted, block holds after the cap, agents are separate"; test: bin/feature/guard/guard-dispatch.test.mjs "role map: main-role sessions are uncapped while their subagents and workers remain capped"; test: guards/global/tool-cap-block/tool-cap-block.test.mjs "GUARD.md body is the block reason" |
 
 ### 5. Implement
 
@@ -115,7 +115,7 @@ Trigger/Input: an implementer diff.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| diff | normal | an independent reviewer that did not write it returns `VERDICT: APPROVE \| CHANGES \| REJECT` and `REVIEWED: <base-sha>..<head-sha>` (`prompts/agents/reviewer.md:28-29`) after implementer `COMMIT: <sha>` / `TESTS: pass \| fail` (`prompts/agents/implementer.md:34-35`), before `worker_done` or PR | none | prompt: `prompts/protocol/dispatch.md` § Review; `prompts/agents/reviewer.md:28-29`; `prompts/agents/implementer.md:34-35` |
+| diff | normal | an independent reviewer that did not write it returns `VERDICT: APPROVE \| CHANGES \| REJECT` and `REVIEWED: <base-sha>..<head-sha>` (`prompts/agents/reviewer.md:29-30`) after implementer `COMMIT: <sha>` / `TESTS: pass \| fail` (`prompts/agents/implementer.md:34-35`), before `worker_done` or PR | none | prompt: `prompts/protocol/dispatch.md` § Review; `prompts/agents/reviewer.md:29-30`; `prompts/agents/implementer.md:34-35` |
 | diff | `prompts/protocol/dispatch.md` routes `reviewer` to another CLI | Orca reviewer worker with `prompts/agents/reviewer.md` and the `reviewer` row | none | prompt: `prompts/protocol/dispatch.md` § Review; `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
 | unit | fails review twice | implementer re-run on its CLI with the `escalation` model | none | prompt: `prompts/protocol/dispatch.md` § Review |
 | unit | a blocking finding survives the escalation round | lead stops the unit and reports it blocked with the finding and evidence; the owner chooses another round, a narrower PR, or closing | none | prompt: `prompts/protocol/dispatch.md` § Review, `prompts/commands/lead/SKILL.md` § Report to the dispatcher |
@@ -128,11 +128,11 @@ Trigger/Input: a reviewed branch.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| branch | normal | finished Todo lines ticked, `git fetch` and merge of `origin/<default-branch>`, PR opened ready with an `## Asked vs delivered` section, Todo ticked again | none | prompt: `prompts/pstack/bank.md` § Bank bridge; pstack `playbooks/opening-a-pr.md` |
+| branch | normal | finished Todo lines ticked, `git fetch` and merge of `origin/<default-branch>`, PR opened ready with an `## Asked vs delivered` section, Todo ticked again | none | prompt: `prompts/pstack/bank.md` § Bank bridge; pstack `playbooks/opening-a-pr.md`; `prompts/protocol/kanban.md` § Steps (Review) |
 | pushed branch | update needed | merge of the default branch, never rebase | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
 | `git push` | the branch's PR is merged and none is open | denied | nothing pushed | test: bin/feature/guard/git-guard.test.mjs "git-guard: push is denied only when gh lists a MERGED PR and no OPEN one; gh failure allows" |
 | `git push` | `gh` fails | allowed | none | test: bin/feature/guard/git-guard.test.mjs "git-guard: push is denied only when gh lists a MERGED PR and no OPEN one; gh failure allows" |
-| item | PR exists | dispatcher sets `review` | never before the PR exists | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
+| item | PR exists | dispatcher sets `review` | never before the PR exists | prompt: `prompts/protocol/kanban.md` § Steps (Review); `prompts/pstack/bank.md` § Bank bridge |
 | Orca lead | reports done | `worker_done` carries the session log path | missing log path: dispatcher rejects and sends the lead back | prompt: `prompts/commands/lead/SKILL.md` § Completion, `prompts/commands/dispatcher/SKILL.md` step 5 |
 
 ### 8. Merge approval
@@ -141,7 +141,7 @@ Trigger/Input: a merge-ready PR.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| PR | normal | owner asked before each merge by the dispatcher or the session talking to the owner (never a worker; an item lead never merges); one approval covers one PR; worktree removed after merge | none | prompt: `prompts/pstack/bank.md` § Bank bridge; `CLAUDE.md` § Orchestration |
+| PR | normal | owner asked before each merge by the dispatcher or the session talking to the owner (never a worker; an item lead never merges); one approval covers one PR; worktree removed after merge | none | prompt: `prompts/pstack/bank.md` § Bank bridge; `CLAUDE.md` § IMPORTANT Rules |
 | PR | no owner approval | not merged | PR stays open | prompt: `prompts/pstack/bank.md` § Bank bridge |
 | reversible choice | during the run | default picked, `DEFAULT: <choice> - owner to confirm` comment; all listed once in the final report | none | prompt: `prompts/commands/dispatcher/SKILL.md` steps 8-9, `prompts/commands/lead/SKILL.md` § Report to the dispatcher |
 | merged PR | `backlog sync` runs | linked item moved to `done/` | an open PR keeps the item open | test: bin/feature/backlog-sync.test.mjs "sync: a landing PR merged after link time moves the item to done/ with the Done line and drops link and cache entry"; test: bin/feature/backlog-sync.test.mjs "sync: an open landing PR keeps the item and caches OPEN with the PR number, even beside an older merged one" |
@@ -155,7 +155,7 @@ Trigger/Input: end of the run, a pause, or a pickup.
 | run end | normal | session log written or updated when the work is reported done, PR or not | none | prompt: `prompts/protocol/protocol.md` § Log |
 | pause | normal | `Handoff:` section written per `prompts/protocol/log.md`; a lead may write the `HANDOFF: <log>` comment; no lane or link change (no create, claim, release or status) | none | prompt: `prompts/pstack/bank.md` § Bank bridge; `prompts/protocol/log.md` § Handoff; `prompts/protocol/kanban.md` § Steps (Start) |
 | pickup | normal | previous `Handoff:` (`bank recent`) and claimed item (`bank backlog show`) read first | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
-| dispatcher | all items settle | dispatcher writes its own session log and hands merge-ready PRs to the owner | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
+| dispatcher | all items settle | dispatcher writes its own session log and hands merge-ready PRs to the owner | none | prompt: `prompts/commands/dispatcher/SKILL.md` step 8 |
 | dispatcher | owner asks for a report, or a batch settles | one self-contained message: `Needs you` (numbered), `Finished`, `Running`, one line per item, `Needs you` items relisted in every report until the owner handles them, `Finished` and `Running` only changes since the last report with unchanged items as one count line, the full list on request; silent between settles | none | prompt: `prompts/commands/dispatcher/SKILL.md` steps 6, 8, 9; measured by role invariants D12-D14 (`bin/feature/audit/role-invariants-dispatcher-report.mjs`) |
 
 ## Invariants
