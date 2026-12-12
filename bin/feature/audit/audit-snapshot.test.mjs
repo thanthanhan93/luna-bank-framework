@@ -457,6 +457,18 @@ test('audit snapshot --due --bg: audit.bg_snapshot defaults on (16h freshness); 
     assert.equal(await auditMain(['snapshot', '--due', '--bg'], { bank: b, spawnFn: /** @type {any} */ (stubSpawn) }), 0);
     assert.equal(spawns, 1);
     assert.equal(existsSync(join(b, HISTORY_REL)), false);
+    const fg = mkBank();
+    put(fg, join(runDir(), 'committed.txt'), 'abc\n');
+    assert.equal(await auditMain(['snapshot'], { bank: fg, spawnFn: /** @type {any} */ (stubSpawn) }), 0);
+    assert.equal(spawns, 1);
+    assert.equal(rows(fg, 'snapshot').length, 1);
+    process.env.BANK_AUDIT_BG_SNAPSHOT = 'on';
+    for (const [hoursAgo, spawned] of [[15, 1], [17, 2]]) {
+      const aged = mkBank();
+      appendRows(aged, [{ kind: 'snapshot', week: '2026-W01' }], new Date(Date.now() - hoursAgo * 36e5));
+      assert.equal(await auditMain(['snapshot', '--due', '--bg'], { bank: aged, spawnFn: /** @type {any} */ (stubSpawn) }), 0);
+      assert.equal(spawns, spawned, `snapshot ${hoursAgo}h old`);
+    }
   } finally {
     process.env.BANK_AUDIT_BG_SNAPSHOT = 'on';
   }
@@ -465,6 +477,23 @@ test('audit snapshot --due --bg: audit.bg_snapshot defaults on (16h freshness); 
   await snapshot(b, day1);
   await snapshot(b, day2);
   assert.equal(rows(b, 'snapshot').length, 2);
+});
+
+test('audit snapshot: runs on consecutive days of one week each record fresh snapshot, context-size and rule-skill-stock rows', async () => {
+  const { snapshot } = await import('./audit-snapshot.mjs');
+  const b = mkBank();
+  put(b, 'rules/global/r.md', 'a rule\n');
+  put(b, 'skills/global/s/SKILL.md', '---\nname: s\ndescription: d\n---\nbody\n');
+  const day1 = Date.parse('2026-12-07T10:00:00.000Z'), day2 = Date.parse('2026-12-08T10:00:00.000Z');
+  await snapshot(b, day1);
+  const once = { snapshot: rows(b, 'snapshot').length, 'context-size': rows(b, 'context-size').length, 'rule-skill-stock': rows(b, 'rule-skill-stock').length };
+  assert.ok(once.snapshot === 1 && once['context-size'] > 0 && once['rule-skill-stock'] > 0, JSON.stringify(once));
+  await snapshot(b, day2);
+  for (const [kind, n] of Object.entries(once)) {
+    const all = rows(b, kind);
+    assert.equal(all.length, 2 * n, kind);
+    assert.deepEqual([...new Set(all.map(r => String(r.at).slice(0, 10)))].sort(), ['2026-12-07', '2026-12-08'], kind);
+  }
 });
 
 test('audit snapshot --bg: reviewer bot home skips without handle; dispatcher bot home spawns', async () => {

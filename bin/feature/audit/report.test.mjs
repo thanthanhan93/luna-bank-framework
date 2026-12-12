@@ -37,7 +37,25 @@ test('JSON report names offline skipped measures', async () => {
     const output = JSON.parse(lines.join(''));
     assert.ok(Array.isArray(output.results));
     assert.deepEqual(output.skipped, ['hq-no-rework-share-proxy', 'fix-prs-per-merged-pr', 'curate-fix-prs-per-month', 'cost-per-merged-pr'].sort());
+    assert.ok(output.results.length > 0);
+    assert.ok(output.results.every((/** @type {{ id: string }} */ r) => !output.skipped.includes(r.id)));
   } finally { console.log = old; }
+});
+
+test('text report --offline names each skipped measure on stderr and still prints the other measures', async () => {
+  const oldLog = console.log, oldErr = console.error;
+  /** @type {string[]} */
+  const out = [], err = [];
+  console.log = x => out.push(String(x));
+  console.error = x => err.push(String(x));
+  try {
+    assert.equal(await reportMain(['--all', '--offline'], '/nonexistent'), 0);
+  } finally { console.log = oldLog; console.error = oldErr; }
+  for (const id of ['hq-no-rework-share-proxy', 'fix-prs-per-merged-pr', 'curate-fix-prs-per-month', 'cost-per-merged-pr']) {
+    assert.ok(err.includes(`bank: audit report: ${id} skipped (--offline)`), id);
+    assert.ok(!out.some(l => l.includes(id)), id);
+  }
+  assert.ok(out.length > 0);
 });
 
 test('audit report prints newest period per measure family by default and includes earlier periods with --all', () => {
