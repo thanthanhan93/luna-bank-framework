@@ -98,12 +98,13 @@ test('reviewRounds counts the verdicts of an item and the share approved first',
   assert.deepEqual(byId, { 'first-pass-approval': 0.5, 'rounds-median': 1.5, 'rounds-p95': 2 });
 });
 
-test('costPerMergedPr divides the known cost of a week by the PRs GitHub lists as merged in it', () => {
+test('costPerMergedPr divides the known cost of the checkout project in a week by the PRs GitHub lists as merged in it', () => {
   const week = isoWeekOf(BASE);
-  const sessionCost = (/** @type {string} */ key, /** @type {number | null} */ cost) => ({ kind: 'session-cost', key, week, platform: 'claude-code', session: key, cost });
-  const bank = fixtureBank([], [sessionCost('a', 6), sessionCost('b', 4), sessionCost('c', null)]);
-  assert.deepEqual(costPerMergedPr({ bank }, new Map([[week, 2]])), [{ id: 'cost-per-merged-pr', period: week, value: 5, n: 2 }]);
-  assert.deepEqual(costPerMergedPr({ bank }, new Map()), [{ id: 'cost-per-merged-pr', period: week, value: null, n: 0 }]);
+  const sessionCost = (/** @type {string} */ key, /** @type {number | null} */ cost, project = 'proj') => ({ kind: 'session-cost', key, week, platform: 'claude-code', session: key, project, cost });
+  const bank = fixtureBank([], [sessionCost('a', 6), sessionCost('b', 4), sessionCost('c', null), sessionCost('d', 90, 'other')]);
+  assert.deepEqual(costPerMergedPr({ bank }, new Map([[week, 2]]), 'proj'), [{ id: 'cost-per-merged-pr', period: week, value: 5, n: 2 }]);
+  assert.deepEqual(costPerMergedPr({ bank }, new Map(), 'proj'), [{ id: 'cost-per-merged-pr', period: week, value: null, n: 0 }]);
+  assert.deepEqual(costPerMergedPr({ bank }, new Map([[week, 2]]), 'none'), [{ id: 'cost-per-merged-pr', period: week, value: null, n: 2 }]);
 });
 
 test('curateDuration groups the newest row of a run under the day of the row, curateDurationsFromRunLog under the day the run ended; a backfill of two runs under one snapshot time gives each its own day', () => {

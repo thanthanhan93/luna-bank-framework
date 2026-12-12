@@ -6,7 +6,7 @@ import { compareRows } from './compare.mjs';
 import { adapterFixRate, curateDuration, hookLatency, sessionsPerRole, sessionsPerRoleWeekly, stockFlow, stockFlowMonthly, sumDaysToWeeks } from './history-measures.mjs';
 import { cleanupActions, cleanupBatches, costPerMergedPr, reviewerFindings, reviewRounds, silentExits, unitMinutes } from './ledger-measures.mjs';
 import { agyPriceTable, graphifyUseByRole, leftoversToTidy, sessionStartContext } from './live-checks.mjs';
-import { dashboardRows } from './raw.mjs';
+import { dashboardRows, projectNameOf } from './raw.mjs';
 import { claudeHookLatencyFromTranscripts, curateDurationsFromRunLog, githubMergesPerWeek } from './source-checks.mjs';
 import { startUi } from './ui-server.mjs';
 
@@ -72,11 +72,11 @@ const hookTranscripts = (_ctx, dashboard) => {
   return { wrong: off.length > 0, details: off.length ? off : [`${week}: ${events} Claude hook events match the raw transcripts within 5% on count and 3% on p50 and p95`] };
 };
 
-/** The cost per PR of a week: known cost divided by the PRs GitHub lists as merged in it. @type {(ctx: Ctx) => CompareRow[]} */
+/** The cost per PR of a week: known cost of the checkout's project divided by the PRs GitHub lists as merged in it. @type {(ctx: Ctx) => CompareRow[]} */
 const githubCostPerMergedPr = ctx => {
   const github = githubMergesPerWeek(ctx.root);
   if (!github) throw new Error('gh could not list merged PRs, so the divisor is not recomputed');
-  return costPerMergedPr(ctx, github);
+  return costPerMergedPr(ctx, github, projectNameOf(ctx.root));
 };
 
 /** @param {() => Promise<{ get: (path: string) => Promise<any> }>} ui @returns {Check[]} */

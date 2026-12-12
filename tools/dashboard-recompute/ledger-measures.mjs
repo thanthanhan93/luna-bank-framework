@@ -260,12 +260,12 @@ function sessionCostRows(bank) {
   return [...byKey.values()];
 }
 
-/** Cost per merged PR per week: the known cost of the week divided by the PRs GitHub lists as merged in it; a week with no merged PR or no known cost has no value. @param {{ bank: string }} ctx @param {Map<string, number>} github merged PRs per ISO week @returns {CompareRow[]} */
-export function costPerMergedPr({ bank }, github) {
+/** Cost per merged PR per week: the known cost of the `project` sessions divided by the PRs GitHub lists as merged in the week; a week with no merged PR or no known cost has no value. @param {{ bank: string }} ctx @param {Map<string, number>} github merged PRs per ISO week @param {string} project @returns {CompareRow[]} */
+export function costPerMergedPr({ bank }, github, project) {
   const weeks = new Map();
   for (const r of sessionCostRows(bank)) {
     const g = slot(weeks, r.week, () => ({ cost: 0, known: 0 }));
-    if (r.cost !== null && r.cost !== undefined) { g.cost += r.cost; g.known++; }
+    if (r.project === project && r.cost !== null && r.cost !== undefined) { g.cost += r.cost; g.known++; }
   }
   return [...weeks].map(([week, g]) => {
     const merges = github.get(week) ?? 0;

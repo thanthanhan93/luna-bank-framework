@@ -56,15 +56,19 @@ export function claudeHookLatencyFromTranscripts(week) {
 /** @type {Map<string, Map<string, number> | null>} */
 const githubByRoot = new Map();
 
-/** Merged PRs per ISO week as GitHub lists them for the checkout's repository (one `gh` call per root and process), or null when `gh` cannot answer. @param {string} root @returns {Map<string, number> | null} */
+const MERGED_PRS_LIMIT = 1000;
+
+/** Merged PRs per ISO week as GitHub lists them for the checkout's repository (one `gh` call per root and process), or null when `gh` cannot answer; when the list hits the limit its oldest week is partial and left out.  @param {string} root @returns {Map<string, number> | null} */
 export function githubMergesPerWeek(root) {
   if (githubByRoot.has(root)) return githubByRoot.get(root) ?? null;
-  const r = spawnSync('gh', ['pr', 'list', '--state', 'merged', '--limit', '1000', '--json', 'number,mergedAt'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync('gh', ['pr', 'list', '--state', 'merged', '--limit', String(MERGED_PRS_LIMIT), '--json', 'number,mergedAt'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   /** @type {Map<string, number> | null} */
   let perWeek = null;
   if (r.status === 0) {
     perWeek = new Map();
-    for (const pr of JSON.parse(r.stdout)) perWeek.set(isoWeekOf(Date.parse(pr.mergedAt)), (perWeek.get(isoWeekOf(Date.parse(pr.mergedAt))) ?? 0) + 1);
+    const listed = JSON.parse(r.stdout);
+    for (const pr of listed) perWeek.set(isoWeekOf(Date.parse(pr.mergedAt)), (perWeek.get(isoWeekOf(Date.parse(pr.mergedAt))) ?? 0) + 1);
+    if (listed.length >= MERGED_PRS_LIMIT) perWeek.delete([...perWeek.keys()].sort()[0]);
   }
   githubByRoot.set(root, perWeek);
   return perWeek;
