@@ -188,9 +188,9 @@ The steps below mirror the real `recent` command (`bin/cmd/recent.mjs`, `bin/fea
     **Hot commands** (derived automatically by `bin/map.test.mjs` from `hooks/hooks.json`, `adapters/opencode/bank.js`, and `adapters/agy/bank.mjs`: `agent-isolation`, `audit`, `backlog`, `context`, `context-check` aliased as `context-guard`, `curate-bg`, `git-guard`, `guard`, `ledger-hook`, `log-stub`, `log-sweep`, `skills-sync`, `sync`) run on every prompt or tool call.
     Their static import closure may reach only `entity`, `infra`, and `source`, never another cold `feature`; `context` must always exit `0` because a slow or throwing import drops agent context.
 
-!!! danger "Process boundary: `adapters/` and `hooks/` never import `bin/`"
-    `adapters/` and `hooks/` must only spawn `bin/bank.mjs` as a subprocess (`structure[boundary]`).
-    Never use `import` or `require` from `adapters/` or `hooks/` into `bin/`.
+!!! danger "Process boundary: `adapters/` and `hooks/` reach `bin/` by spawning it"
+    `adapters/` and `hooks/` spawn `bin/bank.mjs` as a subprocess; their one import from `bin/` is the leaf `bin/infra/detach.mjs` (`structure[boundary]`).
+    Any other `import` or `require` from `adapters/` or `hooks/` into `bin/` fails the test.
 
 ## Glossary
 

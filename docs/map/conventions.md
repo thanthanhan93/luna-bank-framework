@@ -4,7 +4,7 @@ Router: [docs/map.md](../map.md)
 
 ## Boundaries and conventions
 
-- `adapters/opencode/bank.js` talks to the bank only by spawning `node bin/bank.mjs`, never by import. The 5 s timeout (`timeouts.adapter_ms` in `config/defaults.json`, env `BANK_ADAPTER_TIMEOUT_MS`, read by the adapter) applies to the awaited `bin/bank.mjs` spawns only; detached spawns (`log-stub`, `log-sweep --bg`, `backlog sync --bg`, `sync --bg`) run without a timeout. If `config/defaults.json` is missing or unparsable, the adapter logs one `bank: config:` error line once per process and skips every `bin/bank.mjs` spawn.
+- `adapters/opencode/bank.js` talks to the bank by spawning `node bin/bank.mjs`; its one import from `bin/` is `bin/infra/detach.mjs`. The 5 s timeout (`timeouts.adapter_ms` in `config/defaults.json`, env `BANK_ADAPTER_TIMEOUT_MS`, read by the adapter) applies to the awaited `bin/bank.mjs` spawns only; detached spawns (`log-stub`, `log-sweep --bg`, `backlog sync --bg`, `sync --bg`) run without a timeout. If `config/defaults.json` is missing or unparsable, the adapter logs one `bank: config:` error line once per process and skips every `bin/bank.mjs` spawn.
 - Hook commands (`log-stub`, `context-check`, `git-guard`; `log-sweep --bg` takes no stdin) read JSON from stdin; `git-guard` answers by JSON on stdout. `guard run` also reads hook JSON on stdin and answers by JSON on stdout.
 - Exit codes:
   - `check`: 1 on problems or a missing bank.
