@@ -367,6 +367,18 @@ export const AUDIT_PANELS = [
     unit: 'n',
   },
   {
+    id: 'a-ctx',
+    topic: 'cost',
+    title: 'Context size per turn, 3 costliest sessions',
+    help: 'see where context swells inside a costly session (a large file read, a long tool output, injected hook text) and whether compaction came too late. Each point is the context tokens of one model call and re-bills the whole context as a cache read; ◆ marks a compaction (agy records none).',
+    span: 12,
+    form: 'custom',
+    measureId: 'context-per-turn',
+    split: 'none',
+    good: 'down',
+    unit: 'tok',
+  },
+  {
     id: 'a-viol',
     topic: 'rules',
     title: 'Invariant violations by role',

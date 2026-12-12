@@ -76,6 +76,10 @@ export const KIND_TABLE = Object.freeze({
     name: 'session-cost', v: 2, key: /** @param {AuditRow} r */ r => (r.platform === 'opencode' || r.platform === 'agy' ? `${r.platform}|${r.session}` : `${r.platform}|${r.session}|${r.agent}`),
     fields: { 1: SESSION_COST_V1, 2: { ...SESSION_COST_V1, day: 'string' } },
   },
+  'context-turns': {
+    name: 'context-turns', v: 1, key: /** @param {AuditRow} r */ r => `${r.platform}|${r.session}`,
+    fields: { 1: { day: 'string', platform: 'string', session: 'string', cost: 'number|null', context: 'array', compactions: 'array' } },
+  },
   'skill-use': {
     name: 'skill-use', v: 1, key: /** @param {AuditRow} r */ r => `${r.week}|${r.scope}/${r.skill}`,
     fields: { 1: { scope: 'string', skill: 'string', loads: 'number', subLoads: 'number', sessions: 'number|null', misses: 'number|null' } },

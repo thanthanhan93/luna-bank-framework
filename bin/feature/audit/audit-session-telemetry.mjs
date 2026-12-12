@@ -11,6 +11,8 @@ import { isoWeek } from '../../entity/period.mjs';
 import { readSignals, signalStem } from '../../entity/guard-signal.mjs';
 import { recentTranscripts } from '../../source/claude.mjs';
 import { opencodeDbPath } from '../../infra/opencode-db.mjs';
+import { COMPLETED_COMPACTION_SQL } from '../../source/opencode-usage.mjs';
+import { isClaudeCompactBoundary } from '../../source/claude-calls.mjs';
 import { agentFiles, readJsonl } from '../../source/session-analysis.mjs';
 import { calls } from '../../source/signals.mjs';
 
@@ -68,9 +70,6 @@ const lastWeekOf = recs => {
   return ts.length ? isoWeek(new Date(/** @type {string} */ (ts.at(-1)))) : null;
 };
 
-/** @param {Record<string, any>} r */
-export const isClaudeCompactBoundary = (r) => r?.type === 'system' && r?.subtype === 'compact_boundary';
-
 /** @param {Array<Record<string, any>>} recs */
 export function countClaudeCompactions(recs) {
   let n = 0;
@@ -83,7 +82,7 @@ export function opencodeCompactionCounts(conn) {
   /** @type {Map<string, number>} */
   const counts = new Map();
   for (const r of /** @type {Array<{ sid: string, n: number }>} */ (conn.prepare(
-    "SELECT session_id AS sid, count(*) AS n FROM session_message WHERE type = 'compaction' AND coalesce(json_extract(data, '$.status'), 'completed') = 'completed' GROUP BY session_id",
+    `SELECT session_id AS sid, count(*) AS n FROM session_message WHERE ${COMPLETED_COMPACTION_SQL} GROUP BY session_id`,
   ).all())) counts.set(r.sid, r.n);
   return counts;
 }

@@ -37,6 +37,7 @@ export const MEASURES = [
   { name: 'knowledge-notes-unread-90d', load: () => import('./measure/knowledge-notes-unread-90d.mjs') },
   { name: 'cost-by-model', load: () => import('./measure/cost-by-model.mjs') },
   { name: 'cost-by-project', load: () => import('./measure/cost-by-project.mjs') },
+  { name: 'context-per-turn', load: () => import('./measure/context-per-turn.mjs') },
   { name: 'subagent-cost-share', load: () => import('./measure/subagent-cost-share.mjs') },
   { name: 'session-start-composition', load: () => import('./measure/session-start-composition.mjs') },
   { name: 'skill-miss-share', load: () => import('./measure/skill-miss-share.mjs') },

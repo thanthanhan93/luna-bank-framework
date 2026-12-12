@@ -80,15 +80,20 @@ export async function sessionUsage(db = opencodeDbPath(), sinceMs = 0) {
   } catch { return null; } finally { try { h?.close(); } catch {} }
 }
 
+/** SQL predicate for a compaction row that finished (`session_message.data`); a row without a status counts as completed. */
+export const COMPLETED_COMPACTION_SQL = "type = 'compaction' AND coalesce(json_extract(data, '$.status'), 'completed') = 'completed'";
+
 /**
- * Read last assistant message context tokens (input + cache.read + cache.write) per session.
+ * Read per-call context tokens (input + cache.read + cache.write) of each session's assistant messages in order,
+ * and the call index each completed compaction precedes (the first call that runs on the compacted context).
+ * A message with no token total yields no call.
  *
  * @param {string} [db]
  * @param {string[]} [sessionIds]
- * @returns {Map<string, number>}
+ * @returns {Map<string, { series: number[], compactions: number[] }>}
  */
-export function lastAssistantContext(db = opencodeDbPath(), sessionIds = []) {
-  /** @type {Map<string, number>} */
+export function assistantContextSeries(db = opencodeDbPath(), sessionIds = []) {
+  /** @type {Map<string, { series: number[], compactions: number[] }>} */
   const out = new Map();
   if (!db || !existsSync(db) || !sessionIds.length) return out;
   const ids = [...new Set(sessionIds.filter((s) => typeof s === 'string' && s.length > 0))];
@@ -97,18 +102,37 @@ export function lastAssistantContext(db = opencodeDbPath(), sessionIds = []) {
   try {
     h = new DatabaseSync(db, { readOnly: true });
     const ph = ids.map(() => '?').join(', ');
-    const rows = /** @type {Array<{ session_id: string, data: string }>} */ (h.prepare(
-      `SELECT session_id, data FROM session_message WHERE type = 'assistant' AND session_id IN (${ph}) ORDER BY time_created DESC, seq DESC`,
+    const rows = /** @type {Array<{ session_id: string, type: string, data: string }>} */ (h.prepare(
+      `SELECT session_id, type, data FROM session_message WHERE session_id IN (${ph}) AND (type = 'assistant' OR (${COMPLETED_COMPACTION_SQL})) ORDER BY session_id, time_created, seq`,
     ).all(...ids));
     for (const r of rows) {
-      if (out.has(r.session_id)) continue;
+      let entry = out.get(r.session_id);
+      if (r.type === 'compaction') {
+        if (!entry) { entry = { series: [], compactions: [] }; out.set(r.session_id, entry); }
+        entry.compactions.push(entry.series.length);
+        continue;
+      }
       let data;
       try { data = JSON.parse(r.data); } catch { continue; }
       const t = data?.tokens;
       if (!t || typeof t !== 'object') continue;
       const total = Number(t.input || 0) + Number(t.cache?.read || 0) + Number(t.cache?.write || 0);
-      if (total > 0) out.set(r.session_id, total);
+      if (total <= 0) continue;
+      if (!entry) { entry = { series: [], compactions: [] }; out.set(r.session_id, entry); }
+      entry.series.push(total);
     }
+    for (const [sid, e] of out) if (!e.series.length) out.delete(sid);
     return out;
   } catch { return out; } finally { try { h?.close(); } catch {} }
+}
+
+/**
+ * Read last assistant message context tokens (input + cache.read + cache.write) per session.
+ *
+ * @param {string} [db]
+ * @param {string[]} [sessionIds]
+ * @returns {Map<string, number>}
+ */
+export function lastAssistantContext(db = opencodeDbPath(), sessionIds = []) {
+  return new Map([...assistantContextSeries(db, sessionIds)].map(([sid, e]) => [sid, /** @type {number} */ (e.series.at(-1))]));
 }
