@@ -126,7 +126,7 @@ const guardRun = async (p, tool, command, sessionID = 'ses_guard1') => {
 const SWITCH = 'git checkout -b feature-x';
 
 test('git-guard: a branch switch in the main checkout is blocked (throws the guard reason), for shell and bash', () => withGitGuard(p => Promise.all([
-  assert.rejects(guardRun(p, 'shell', SWITCH, 'ses_gg1'), /git-guard: main checkout (stays on|is on)/),
+  assert.rejects(guardRun(p, 'shell', SWITCH, 'ses_gg1'), /git-guard: main checkout stays on main/),
   assert.rejects(guardRun(p, 'Bash', 'git switch -c feature-y', 'ses_gg2'), /Use a worktree/),
 ])));
 
