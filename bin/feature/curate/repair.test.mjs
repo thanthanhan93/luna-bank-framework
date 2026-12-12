@@ -21,7 +21,7 @@ const run = (manifest, notes, drafts) => {
   if (manifest) putIn(runFiles(dir).manifest, typeof manifest === 'string' ? manifest : JSON.stringify(manifest));
   for (const n of notes) { mkdirSync(join(runFiles(dir).stage, 'knowledge/global'), { recursive: true }); writeFileSync(join(runFiles(dir).stage, `knowledge/${n}.md`), 'x'); }
   if (drafts) putIn(runFiles(dir).drafts, JSON.stringify(drafts));
-  return { dir, staged: true };
+  return { dir };
 };
 /**
  * @param {{ dir: string }} R
@@ -51,12 +51,6 @@ test('repair: a missing or malformed manifest deletes nothing', () => {
     quiet(() => repair(R));
     assert.ok(has(R, 'global/a'), String(m));
   }
-});
-
-test('repair: an unstaged run is left alone', () => {
-  const R = { ...run([], ['global/a']), staged: false };
-  quiet(() => repair(R));
-  assert.ok(has(R, 'global/a'));
 });
 
 test('repair: repeated draft targets merge into one entry: claims union, first non-skip entry wins, a skip only when all skip', () => {
@@ -109,7 +103,7 @@ test('repair: distinct draft targets leave drafts.json byte-identical', () => {
 
 test('repair: bank curate repair --run <id> runs through the CLI and removes an orphan staged note', () => {
   const b = prepBank();
-  const id = runId(runT(b, 'curate', 'prep', '--project', 'p', '--stage').stdout), d = runDir(b, 'p');
+  const id = runId(runT(b, 'curate', 'prep', '--project', 'p').stdout), d = runDir(b, 'p');
   mkdirSync(runFiles(d).dir + '/write', { recursive: true });
   putIn(runFiles(d).manifest, '[]');
   mkdirSync(join(runFiles(d).stage, 'knowledge/p'), { recursive: true });

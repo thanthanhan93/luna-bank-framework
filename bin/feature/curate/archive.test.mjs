@@ -141,7 +141,6 @@ test('archiveProof: dropped draft via droppedDrafts without ap.dropped also kept
 
 test('archiveProof: source outcome refused keeps source log in toKeep', () => {
   const R = {
-    staged: true,
     units: [{ log: 'refused-log.md' }],
     noise: [],
   };
@@ -161,7 +160,6 @@ test('archiveProof: source outcome refused keeps source log in toKeep', () => {
 
 test('archiveProof: undecided staged note outcome vetoes archiving and keeps log in toKeep', () => {
   const R = {
-    staged: true,
     units: [{ log: 'staged-log.md' }],
     noise: [],
   };
@@ -176,7 +174,6 @@ test('archiveProof: undecided staged note outcome vetoes archiving and keeps log
 
 test('archiveProof: vetoed note keeps its source for a later run', () => {
   const R = {
-    staged: true,
     units: [{ log: 'vetoed-note-log.md' }],
     noise: [],
   };
@@ -193,28 +190,8 @@ test('archiveProof: vetoed note keeps its source for a later run', () => {
   assert.deepEqual(toKeep, ['vetoed-note-log.md']);
 });
 
-test('archiveProof: nonstaged vetoed note keeps its source for a later run', () => {
-  const R = {
-    staged: false,
-    units: [{ log: 'nonstaged-vetoed-log.md' }],
-    noise: [],
-  };
-  const reports = [
-    { target: 'p/vetoed-note', status: 'updated', src: 'nonstaged-vetoed-log.md' },
-  ];
-  const ap = {
-    applied: [],
-    declined: [],
-    vetoed: [{ target: 'p/vetoed-note', status: 'updated' }],
-  };
-  const { toArchive, toKeep } = archiveProof(R, ap, reports, []);
-  assert.deepEqual(toArchive, []);
-  assert.deepEqual(toKeep, ['nonstaged-vetoed-log.md']);
-});
-
 test('archiveProof: refused outcome without src resolves log from reports matching target', () => {
   const R = {
-    staged: true,
     units: [{ log: 'refused-log.md' }, { log: 'ok-log.md' }],
     noise: [],
   };
@@ -235,7 +212,6 @@ test('archiveProof: refused outcome without src resolves log from reports matchi
 
 test('archiveProof: dropped draft without src resolves log from drafts matching target', () => {
   const R = {
-    staged: true,
     units: [{ log: 'dropped-log.md' }, { log: 'applied-log.md' }],
     noise: [],
   };
@@ -341,7 +317,7 @@ test('archiveProof: repeated unresolved targets retain every recorded source', (
     { target: 'rules/p/r.md', src: ['b.md'] },
   ]));
   putIn(runFiles(d).refused, JSON.stringify([{ target: 'p/n', src: ['c.md'] }]));
-  const R = { dir: d, staged: true, units: ['a.md', 'b.md', 'c.md', 'd.md', 'ok.md'].map(log => ({ log })), noise: [] };
+  const R = { dir: d, units: ['a.md', 'b.md', 'c.md', 'd.md', 'ok.md'].map(log => ({ log })), noise: [] };
   const ap = { refused: [{ target: 'p/n', src: ['d.md'] }] };
   assert.deepEqual(archiveProof(R, ap), { toArchive: ['ok.md'], toKeep: ['a.md', 'b.md', 'c.md', 'd.md'] });
 });
@@ -351,7 +327,6 @@ test('archiveProof: refused outcome resolves source from refused.json when manif
   putIn(runFiles(d).refused, JSON.stringify([{ target: 'p/refused-note', reason: 'exists', src: ['refused-log.md'] }]));
   const R = {
     dir: d,
-    staged: true,
     units: [{ log: 'ok-log.md' }, { log: 'refused-log.md' }],
     noise: [],
   };

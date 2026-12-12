@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { readJson } from '../../infra/util.mjs';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { validateBatch, validateReport, WRITES } from './schema.mjs';
 import { runT as run, runDir, runId, prepBank } from '../../testkit.mjs';
@@ -177,6 +177,7 @@ test('validate: size-packed batches of uneven size (2 units then 1) validate aga
   const b = prepBank(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-c.md';
   run(b, 'curate', 'prep', '--project', 'p', '--budget', '1');
   const sz = [1, 2, 3].map(k => readFileSync(runFiles(runDir(b, 'p')).prepPrompt(k), 'utf8').length);
+  for (const x of readdirSync(join(b, '.cache/curate')).filter(n => /^\d{8}-/.test(n))) putIn(join(b, '.cache/curate', x, 'status.json'), JSON.stringify({ state: 'failed', project: 'p', step: 'extract', at: Date.now() }));
   const r0 = run(b, 'curate', 'prep', '--project', 'p', '--budget', String(sz[0] + sz[1]));
   assert.match(r0.stdout, /3 units in 2 batches/);
   const id = runId(r0.stdout), d = runDir(b, 'p');

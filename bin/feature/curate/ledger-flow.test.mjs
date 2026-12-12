@@ -63,6 +63,7 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   assert.equal(r2.status, 0, r2.stdout + r2.stderr);
   const id2 = r2.stdout.match(/^run (\S+) /m)[1];
   const d2 = runDir(b, 'p');
+  putIn(runFiles(d2).status, JSON.stringify({ state: 'ready', project: 'p', at: Date.now() }));
   /** @param {string} log @param {Record<string, unknown>} [o] */
   const c2 = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
   putIn(runFiles(d2).extractOut(1), JSON.stringify({

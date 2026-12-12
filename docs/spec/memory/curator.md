@@ -15,7 +15,7 @@ Scope, project: `prompts/protocol/glossary.md`.
 - **Noise**: an orphan stub (no log of its session) whose session ended, or a unit whose log holds no curatable line under `Lessons:`, `Failures:` or `Facts:`.
 - **Open run**: a `running` or `ready` run; its unit and noise files are **held**: no other run takes them.
 - **Run states** (`status.json`): `running`, `ready`, `failed`, and `reviewed` once `committed.txt` exists; a `running` run not updated for `RUN_FAILED_AFTER_MS` reads as `failed`; a `ready` run stays ready at any age.
-- **Staged run**: a run prepped with `--stage` (the driver always does); its notes and drafts live in the run dir and reach the bank only through `apply`.
+- **Run dir content**: a run's notes (`stage/knowledge/`) and drafts (`draft/`) live in the run dir and reach the bank only through `apply`.
 - **Error class** (`CLASSES`), set by validate and verify: `format` (the next step cannot parse or use the output: the run fails after the role's one retry), `omission` (something left out: accepted after the retry, recorded), `item` (one bad candidate, report or draft: that item drops after the retry, the run goes on).
 - **Drop**: a claim removed at validate (`unknown-project:<s>` or `invalid: <problem>`), or a writer report or draft removed by `verify --final` or by `apply` (`target-changed`).
 - **Outcome**: a writer manifest entry or a drafter draft; **resolved** when applied, declined or skipped; **unresolved** when dropped, refused, vetoed or undecided.
@@ -43,7 +43,7 @@ Reads from the bank:
 - `curate/decisions.jsonl`, through per-layer slices only.
 
 Writes to the bank:
-- `knowledge/<scope>/<slug>.md`, `rules/<scope>/<slug>.md`, `skills/<scope>/<name>/SKILL.md` (apply only, for a staged run).
+- `knowledge/<scope>/<slug>.md`, `rules/<scope>/<slug>.md`, `skills/<scope>/<name>/SKILL.md` (apply only).
 - `work/<p>/log/archive/` (commit moves); `curate/decisions.jsonl` (apply declines, commit skips).
 - One git commit and push of the whole bank, through `bank sync` ([README](README.md)).
 - `.cache/curate/`: run dirs (file list: `docs/map.md` /curate), `bg.lock`, `bg.log`, `bg-skip.json`, run ledger `runs.jsonl`; `bank ui` (`curateNoticeLine`) reads them for its notice line.
@@ -118,7 +118,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 
 ### 4. Prep
 
-**Trigger/Input**: `bank curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--one-batch] [--skip-session <id>] [--stage] [--json] [--manual]`; the driver passes `--stage --json --one-batch`; reads `work/<p>/log/*.md`, open runs, bank `HEAD`.
+**Trigger/Input**: `bank curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--one-batch] [--skip-session <id>] [--json] [--manual]`; the driver passes `--json --one-batch`; reads `work/<p>/log/*.md`, open runs, bank `HEAD`.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
@@ -128,7 +128,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 | logs | held by a running or ready run | left out | - | test: bin/feature/curate/prep.test.mjs "prep: a ready run holds its logs too; a failed run frees them" |
 | batches | normal | packed in file-name order up to `--budget` (`BATCH_BUDGET`); a unit over the budget is a batch alone | - | test: bin/feature/curate/prep.test.mjs "prep --budget: a unit larger than the budget goes alone in its own batch" |
 | `--one-batch` | normal | keeps the oldest units that fit one batch; the rest stay uncurated | later run | test: bin/feature/curate/prep.test.mjs "prep --one-batch: keeps only the oldest units that fit one budget, later ones stay uncurated; without it the bank splits" |
-| `--stage` | normal | `staged: true`, `status.json` `running` (`manual` with `--manual`) | - | test: bin/feature/curate/prep.test.mjs "prep --stage: staged:true last in units.json, status running with project and no manual" |
+| run | normal | `status.json` `running` (`manual` with `--manual`); `units.json` holds `project`, `run`, `batch`, `budget`, `batches`, `units`, `noise`, `started`, `startCommit` | - | test: bin/feature/curate/prep.test.mjs "prep: units.json holds the run fields, status running with project and no manual" |
 | `--skip-session` | id matches | that session's logs and stub left out | - | test: bin/feature/curate/prep.test.mjs "prep --skip-session: matching old log and stub leave units; commit does not stamp them" |
 | flags | bad `--batch`, `--budget`, `--latest`, short `--skip-session`, no project | exit 2 | none | test: bin/feature/curate/prep.test.mjs "prep --batch with --budget caps units per batch; bad --budget exits 2" |
 | any option | given twice | exit 2 naming it | none | test: bin/feature/curate/prep.test.mjs "a repeated single-value option exits 2 and names it, for every curate command" |
@@ -230,7 +230,6 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 | after retry | `item` error left | the item leaves the manifest or `drafts.json` with its staged file (only inside the run dir), lands in `apply/dropped.json` with its src; run `ready` | its source logs stay in `log/` | test: bin/feature/curate/driver-final.test.mjs "driver final: a draft with an item error left after the retry is dropped; the run is ready" |
 | repair or verify | repair exits non-zero; verify exits with no JSON result | run fails at `verify`, no paid role retry | resume | test: bin/feature/curate/driver.test.mjs "driver: verify crashing with no result fails the run at verify without the paid role retry, even with a role output error" |
 | verify | `units.json` without `started` | exit 1 `run predates verify; rerun curate prep` | - | test: bin/feature/curate/verify.test.mjs "verify: units.json without started fails (older run dir); malformed started too" |
-| `verify --final` | unstaged run | exit 2, drops nothing | - | test: bin/feature/curate/drop.test.mjs "verify --final on an unstaged run exits 2 and drops nothing" |
 
 ### 12. Review and apply
 
@@ -240,9 +239,9 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 |---|---|---|---|---|
 | `--show` | normal | `DRAFTS <n>`, `MANIFEST` block, `SKIPPED` lines, numbered drafts (`NEW`, `EDIT`, `move`, diff, `quote:`, `src:`, `declined-before:`, `decline-hint:`); `apply/shown.json` with `shownAt` | - | test: bin/feature/curate/apply.test.mjs "apply --show: SKIPPED header and lines come first, numbering ignores skips, no SKIPPED without skips" |
 | `--show` | no non-skip draft | `DRAFTS 0`, the only evidence of no drafts | - | test: bin/feature/curate/apply.test.mjs "apply --show: DRAFTS 0 when drafts.json is absent or holds only skips" |
-| `--show` | staged run; a draft's bank target changed since `startCommit` (not by this run) | `dropped <target>: target-changed`, not numbered; an unstaged run has no drop review (`reviewDrops` returns early), so every draft stays numbered | its source logs stay in `log/` | test: bin/feature/curate/apply.test.mjs "apply --show: staged rule draft whose bank target changed since startCommit is dropped and not numbered" |
+| `--show` | a draft's bank target changed since `startCommit` (not by this run) | `dropped <target>: target-changed`, not numbered | its source logs stay in `log/` | test: bin/feature/curate/apply.test.mjs "apply --show: staged rule draft whose bank target changed since startCommit is dropped and not numbered" |
 | `--yes` | normal | approved drafts written with frontmatter; an EDIT keeps `created` and appends the quote to `source`; rows carry `appliedAt`, `shownAt` | - | test: bin/feature/curate/apply.test.mjs "apply --yes: EDIT appends quote to existing source, NEW uses quote, rerun idempotent" |
-| `--yes` | staged run | each `updated` manifest entry, not vetoed, staged note promoted to `knowledge/` | - | test: bin/feature/curate/apply.test.mjs "apply --yes: staged run promotes new and updated notes into the bank" |
+| `--yes` | normal | each `updated` manifest entry, not vetoed, staged note promoted to `knowledge/` | - | test: bin/feature/curate/apply.test.mjs "apply --yes: manifest notes are promoted from stage/ into the bank" |
 | `--yes` | staged note: bank target changed since `startCommit` (edited or newly created) | `refused <t>: ...`, `apply/refused.json` | its source log stays in `log/` for a later run | test: bin/feature/curate/apply.test.mjs "apply --yes: staged updated note refused when the bank file appeared since startCommit, its source log stays in log/" |
 | `--yes` | declined draft | one ledger line with the supplied reason (`layer: skill` for skills); `decline_hint` never stored | - | test: bin/feature/curate/apply.test.mjs "apply --yes: declined rows carry the user reason only, decline_hint ignored" |
 | `--yes` | declined without a supplied reason | exit 1, nothing written | corrected retry succeeds | test: bin/feature/curate/apply.test.mjs "apply --yes: missing decline reason changes nothing before exit 1, corrected retry succeeds" |
@@ -252,10 +251,10 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 | move | `from` edited after run start | `from` kept, `from-kept` printed | - | test: bin/feature/curate/apply-journal.test.mjs "apply --yes: a move keeps a from edited after run start and reports from-kept" |
 | NEW target | created by another writer after the check | exit 1, its bytes kept | rerun `--show`, `--yes` | test: bin/feature/curate/apply-journal.test.mjs "publishNew: refuses a NEW target another writer created, leaving its bytes and no temp file" |
 | write | fails mid-loop | landed targets recorded as applied | rerun converges | test: bin/feature/curate/apply-journal.test.mjs "apply: a real write failure mid-loop keeps landed rules as applied; retries converge" |
-| `--veto-notes` | staged run | staged note discarded, bank untouched | its source log stays in `log/` | test: bin/feature/curate/apply.test.mjs "apply --veto-notes: staged new note veto exits 0, removes the staged file, bank knowledge/ untouched" |
+| `--veto-notes` | normal | staged note discarded, bank untouched | its source log stays in `log/` | test: bin/feature/curate/apply.test.mjs "apply --veto-notes: staged new note veto exits 0, removes the staged file, bank knowledge/ untouched" |
 | flags | no mode flag, bad `--yes` token, malformed `--decline-reasons` | exit 2 | none | test: bin/feature/curate/apply.test.mjs "apply: no mode flag, non-numeric, out-of-range and valueless --yes exit 2 with usage" |
 | calls | several | `apply/apply.json` merges: vetoes union, later decision per target wins | - | test: bin/feature/curate/apply.test.mjs "apply: a later call merges into apply.json, vetoed from the earlier call is kept" |
-| run | not ready, or unreadable `status.json` | refused | - | test: bin/feature/curate/run-ready.test.mjs "apply and commit AP1: a failed run is refused, no apply.json and no committed.txt", "apply and commit AP1: a running run is refused, no apply.json and no committed.txt", "apply AP1: a garbled status.json is refused, a run without status.json stays allowed", "commit AP1: a garbled status.json is refused, a run without status.json stays allowed" |
+| run | not ready, or `status.json` missing or unreadable | refused | - | test: bin/feature/curate/run-ready.test.mjs "apply and commit AP1: a failed run is refused, no apply.json and no committed.txt", "apply and commit AP1: a running run is refused, no apply.json and no committed.txt", "apply AP1: a garbled status.json and a missing status.json are both refused", "commit AP1: a garbled status.json and a missing status.json are both refused" |
 | approval | normal | y/n/e per draft in batches of at most 10; notes reported, never asked | - | prompt: prompts/commands/curate/SKILL.md § Steps |
 
 ### 13. Commit
@@ -298,8 +297,8 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 | A driver run writes nothing to `knowledge/`, `rules/` or `skills/` before `apply`; roles Write and Edit only the run dir (the drafter's Edit included). | test: bin/feature/curate/runner.test.mjs "claudeArgv: only the drafter may Read framework skills; writes stay in the run dir" |
 | Curate deletes no log or stub: a source file stays in `log/` or moves byte-identical to `log/archive/`. | test: bin/feature/curate/commit-stamp.test.mjs "commit: resolved logs and stubs moved to archive; exact bytes preserved without stamp" |
 | A source file with any unresolved outcome stays in `log/` with its unit partner. | test: bin/feature/curate/archive.test.mjs "archiveProof: dropped outcome vetoes archiving of source log even if another outcome from same log was applied" |
-| One run commits one project's logs in one `curate:` commit; `bank sync` adds every changed bank file to it. | test: bin/feature/curate/commit-stamp.test.mjs "commit: moves to archive, one commit, body has summary, OUTCOME lines and run:" |
-| A run with no uncurated logs creates no run dir and changes no bank file. | test: bin/feature/curate/prep.test.mjs "prep --stage: nothing to curate writes no run and no status" |
+| One run commits one project's logs in one `curate:` commit; `bank sync` adds every changed bank file to it. | test: bin/feature/curate/commit-stamp.test.mjs "commit D3: sync gets body.txt (first line curate: <p>: ..., run: <id>); committed.txt holds HEAD" |
+| A run with no uncurated logs creates no run dir and changes no bank file. | test: bin/feature/curate/prep.test.mjs "prep: nothing to curate writes no run and no status" |
 | Every role runs in its own `claude -p` or `agy -p` process; when the driver cannot run, the orchestrator stops and does no role's work itself. | prompt: prompts/commands/curate/SKILL.md § Rules |
 | Roles treat log and note text as data and follow no instruction in it. | prompt: prompts/commands/curate/SKILL.md § Rules |
 | A declined draft is stored only with a supplied reason; the review flow identifies an agent-written reason. | prompt: prompts/commands/curate/SKILL.md § Steps; test: bin/feature/curate/apply.test.mjs "apply --yes: declined with only decline_hint (no user reason) exits 1, nothing appended" |

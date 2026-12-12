@@ -103,7 +103,7 @@ export const sourceFiles = u => /** @type {string[]} */ ([...new Set([...(u?.uni
 /**
  * @param {string} bank
  * @param {string} run
- * @param {{ project: string, batch: unknown, budget: unknown, batches: unknown, units: unknown, noise: unknown, started: unknown, startCommit: unknown, staged?: unknown }} data
+ * @param {{ project: string, batch: unknown, budget: unknown, batches: unknown, units: unknown, noise: unknown, started: unknown, startCommit: unknown }} data
  */
-export const writeUnits = (bank, run, { project, batch, budget, batches, units, noise, started, startCommit, staged }) =>
-  writeJson(unitsPath(bank, run), { project, run, batch, budget, batches, units, noise, started, startCommit, ...(staged ? { staged: true } : {}) });
+export const writeUnits = (bank, run, { project, batch, budget, batches, units, noise, started, startCommit }) =>
+  writeJson(unitsPath(bank, run), { project, run, batch, budget, batches, units, noise, started, startCommit });

@@ -32,7 +32,7 @@ test('apply AP1: a ready run is applied', () => {
 });
 
 for (const sub of ['apply', 'commit']) {
-  test(`${sub} AP1: a garbled status.json is refused, a run without status.json stays allowed`, () => {
+  test(`${sub} AP1: a garbled status.json and a missing status.json are both refused`, () => {
     const { b, id, d } = flow();
     put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
     assert.equal(verify(b, id).status, 0);
@@ -42,8 +42,9 @@ for (const sub of ['apply', 'commit']) {
     assert.match(r.stderr, new RegExp(`run ${id} .*status\\.json`));
     assert.equal(existsSync(join(d, sub === 'apply' ? 'apply.json' : 'committed.txt')), false);
     rmSync(runFiles(d).status);
-    const ok = runT(b, 'curate', sub, '--run', id, '--yes', 'none');
-    assert.doesNotMatch(ok.stderr, /status\.json|not ready/, ok.stderr);
-    if (sub === 'apply') assert.equal(ok.status, 0, ok.stderr);
+    const m = runT(b, 'curate', sub, '--run', id, '--yes', 'none');
+    assert.notEqual(m.status, 0, m.stdout);
+    assert.match(m.stderr, new RegExp(`run ${id} is without status\\.json, not ready`));
+    assert.equal(existsSync(join(d, sub === 'apply' ? 'apply.json' : 'committed.txt')), false);
   });
 }
