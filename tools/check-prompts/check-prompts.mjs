@@ -2,7 +2,7 @@
 // Tool: diff-only static prompt checks (keys, pointers, curate slices, bank commands, old wording). Run: node tools/check-prompts/check-prompts.mjs <base-ref>. Used by: CI, skill evaluate-prompt-change.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gitMs } from '../../bin/infra/git.mjs';
@@ -46,7 +46,7 @@ function runBuildRolePrompt(role, repoRoot) {
   );
 }
 const KEY_RE = /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b|(?<!\.)config\/[A-Za-z0-9_./-]+|\b[a-z]+\.[a-z]+_[a-z0-9_]+\b/g;
-const POINTER_RE = /`((?:prompts|docs|bin|adapters|hooks|eval|config|references)\/[A-Za-z0-9_./-]+(?:#[^`\n]+)?)`/g;
+const POINTER_RE = /`((?:prompts|docs|bin|adapters|hooks|eval|tools|guards|config|references)\/[A-Za-z0-9_./-]+(?:#[^`\n]+)?)`/g;
 const SUBCOMMAND_COMMANDS = new Set(['backlog', 'handoff', 'ledger', 'curate', 'audit', 'guard', 'context']);
 const INVOCATION_RES = [
   /node[ \t]+"\$\{BANK_BIN\}"[ \t]+([a-z][a-z-]*)(?:[ \t]+([a-z][a-z-]*))?/g,
@@ -137,9 +137,9 @@ export function compareBankCheckWarns(newOutput, oldOutput) {
 }
 
 function defaultRunBankCheck(dir) {
-  const bankFallback = existsSync(join(homedir(), 'bank')) ? null : mkdtempSync(join(tmpdir(), 'chk-prompts-bank-'));
+  const emptyBank = mkdtempSync(join(tmpdir(), 'chk-prompts-bank-'));
   try {
-    const env = bankFallback ? { MEMORY_BANK: bankFallback, ...process.env } : process.env;
+    const env = { ...process.env, MEMORY_BANK: emptyBank };
     return execFileSync('node', [join(dir, 'bin/bank.mjs'), 'check'], {
       cwd: dir,
       env,
@@ -147,7 +147,7 @@ function defaultRunBankCheck(dir) {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
   } finally {
-    if (bankFallback) rmSync(bankFallback, { recursive: true, force: true });
+    rmSync(emptyBank, { recursive: true, force: true });
   }
 }
 
@@ -499,7 +499,8 @@ export function checkPrompts({
       try {
         oldCo = oldCoFactory(repoRoot, baseRef);
         oldCheckOut = execBank(oldCo.path);
-      } catch {
+      } catch (err) {
+        findings.push(`old checkout bank check failed: ${err.stdout || err.message}`);
       } finally {
         try { oldCo?.remove(); } catch {}
       }
