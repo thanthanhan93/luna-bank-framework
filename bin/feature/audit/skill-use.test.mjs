@@ -128,7 +128,7 @@ test('skill-use: opencode v2 sessions count; child sessions merge into the top-l
   assert.deepEqual([row.loads, row.subLoads, row.sessions, row.misses], [2, 1, 2, 1]);
 });
 
-/** @param {string} id @param {string[]} lines @param {string[]} [subLines] */
+/** @param {string} cfgDir @param {string} id @param {string[]} lines @param {string[]} [subLines] */
 const withSub = (cfgDir, id, lines, subLines) => { session(cfgDir, id, lines.map(dated)); if (subLines) put(cfgDir, `projects/-p/${id}/subagents/agent-a1.jsonl`, subLines.map(dated).join('\n') + '\n'); };
 const nudged = () => { const bank = mkbank(); put(bank, 'skills/global/wt/SKILL.md', skill('wt', "match-command: 'git worktree add'\n")); return { bank, cfgDir: tmp() }; };
 
