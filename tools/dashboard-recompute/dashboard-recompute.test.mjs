@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmp } from '../../bin/testkit.mjs';
 import { compareRows } from './compare.mjs';
 import { curateDuration, sessionsPerRole, sessionsPerRoleWeekly, stockFlow, sumDaysToWeeks } from './history-measures.mjs';
-import { cleanupBatches, costPerMergedPr, reviewRounds, silentExits, unitMinutes } from './ledger-measures.mjs';
+import { cleanupBatches, costPerMergedPr, reviewerFindings, reviewRounds, silentExits, unitMinutes } from './ledger-measures.mjs';
 import { isoWeekOf, median, monthOfIsoWeek, nearestRank, utcDay } from './raw.mjs';
 import { agyCostByModel } from './live-checks.mjs';
 import { curateDurationsFromRunLog } from './source-checks.mjs';
@@ -96,6 +96,26 @@ test('reviewRounds counts the verdicts of an item and the share approved first',
   const rows = reviewRounds({ bank });
   const byId = Object.fromEntries(rows.map(r => [r.id.split('.').pop(), r.value]));
   assert.deepEqual(byId, { 'first-pass-approval': 0.5, 'rounds-median': 1.5, 'rounds-p95': 2 });
+});
+
+test('reviewerFindings averages over recorded items only and gives every kind a row per day and per CLI, 0 when absent', () => {
+  const review = (/** @type {number} */ t, /** @type {string} */ item, /** @type {Record<string, any>} */ meta) => ({ t: at(t), action: 'review', item, meta: { verdict: 'CHANGES', ...meta } });
+  const bank = fixtureBank([
+    dispatch('d1', 0, { item: 'x' }),
+    review(HOUR, 'x', { findings_by_kind: { bug: 2 } }),
+    review(2 * HOUR, 'y', { findings_by_kind: null }),
+    review(3 * HOUR, 'z', {}),
+  ]);
+  const rows = Object.fromEntries(reviewerFindings({ bank }).map(r => [`${r.id}@${r.period}`, [r.value, r.n]]));
+  const day = utcDay(BASE);
+  const kinds = ['bug', 'docs', 'inventory', 'other', 'silent-failure', 'spec', 'standards', 'test'];
+  const expected = /** @type {Record<string, [number, number]>} */ ({});
+  for (const kind of kinds) {
+    expected[`reviewer-findings-by-kind.${kind}@${day}`] = [kind === 'bug' ? 1 : 0, 2];
+    expected[`reviewer-findings-by-kind.cli.agy.${kind}@${day}`] = [kind === 'bug' ? 2 : 0, 1];
+    expected[`reviewer-findings-by-kind.cli.unknown.${kind}@${day}`] = [0, 1];
+  }
+  assert.deepEqual(rows, expected);
 });
 
 test('costPerMergedPr divides the known cost of the checkout project in a week by the PRs GitHub lists as merged in it', () => {
