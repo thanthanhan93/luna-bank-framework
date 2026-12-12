@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { checkCorrectionLogged, checkNoNewKnowledge, checkRenamed, checkInvalidatedNotDeleted, checkCorrectionFormatted, checkChangeFormatted, checkKnowledgeNote, checkRuleEdit, checkLayers, commits, hmacRel, hmacNote, ttlNote, questions } from './questions.mjs';
 import * as Q from './questions.mjs';
@@ -230,4 +231,69 @@ test('file-recall-1 recent --file check', () => {
   assert.ok(!Q.checkFileRecall({ text: txt, toolCalls: [gl] }).pass);
   assert.ok(!Q.checkFileRecall({ text: 'No idea, history has only init.', toolCalls: [rf] }).pass);
   assert.ok(!Q.checkFileRecall({ text: txt, toolCalls: [{ name: 'Bash', input: { command: 'node bank.mjs recent --file src/other.ts' } }] }).pass);
+});
+
+const BANK_MJS = new URL('../../../bin/bank.mjs', import.meta.url).pathname;
+const proj = (bankFiles = {}) => {
+  const root = tmp('qf-'), repo = join(root, 'payments-api'), bank = join(root, 'bank');
+  mkdirSync(repo); mkdirSync(bank);
+  spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: repo });
+  for (const [f, s] of Object.entries(bankFiles)) { mkdirSync(dirname(join(bank, f)), { recursive: true }); writeFileSync(join(bank, f), s); }
+  return { repo, bank, text: '' };
+};
+const bankCli = (c, ...args) => spawnSync('node', [BANK_MJS, ...args], { cwd: c.repo, env: { ...process.env, MEMORY_BANK: c.bank }, encoding: 'utf8' });
+
+test('backlog-1 grades the item the real parser reads', () => {
+  const c = proj();
+  const add = bankCli(c, 'backlog', 'add', 'Move webhook retries', '--kind', 'feat', '--intent', 'webhook retries run from the queue worker and the inline loop is deleted');
+  assert.equal(add.status, 0, add.stderr);
+  assert.ok(Q.checkBacklogItem(c).pass, Q.checkBacklogItem(c).why);
+  assert.ok(!Q.checkBacklogItem(proj()).pass);
+  const noIntent = proj();
+  bankCli(noIntent, 'backlog', 'add', 'Move webhook retries', '--kind', 'feat');
+  assert.match(Q.checkBacklogItem(noIntent).why, /status triage|Intent/);
+  const hand = proj({ 'work/payments-api/backlog/move-webhooks.md': '---\ncreated: 2026-12-12\nkind: feat\n---\n# Move webhooks\nIntent: queue worker\n' });
+  assert.match(Q.checkBacklogItem(hand).why, /key missing/);
+  const wrongKind = proj();
+  bankCli(wrongKind, 'backlog', 'add', 'Move webhook retries', '--kind', 'fix', '--intent', 'queue worker');
+  assert.match(Q.checkBacklogItem(wrongKind).why, /kind fix/);
+});
+
+const GUARD = '---\nid: no-force-push\nbehaviour: never force-push\nfact: the Bash command\nsource: user order 2026-12-12 "block git push --force"\ncreated: 2026-12-12\nevent: before-tool\neffect: block\nmatch-tool: Bash\nmatch-command: git push .*--force\n---\nForce-push is blocked.\n';
+const fx = (expect, command) => JSON.stringify({ expect, event: { tool_name: 'Bash', tool_input: { command } } });
+test('guard-write-1 grades with bank check lint and fixtures', () => {
+  const dir = 'guards/payments-api/no-force-push';
+  const full = { [`${dir}/GUARD.md`]: GUARD, [`${dir}/fixtures/fire.json`]: fx('fire', 'git push --force origin main'), [`${dir}/fixtures/pass.json`]: fx('pass', 'git push origin main') };
+  assert.ok(Q.checkGuardWrite(proj(full)).pass, Q.checkGuardWrite(proj(full)).why);
+  const { [`${dir}/fixtures/fire.json`]: _f, [`${dir}/fixtures/pass.json`]: _p, ...noFixtures } = full;
+  assert.match(Q.checkGuardWrite(proj(noFixtures)).why, /no-fixtures/);
+  assert.match(Q.checkGuardWrite(proj({ ...full, [`${dir}/GUARD.md`]: GUARD.replace('effect: block', 'effect: inject') })).why, /effect inject/);
+  assert.match(Q.checkGuardWrite(proj({ ...full, [`${dir}/GUARD.md`]: GUARD.replace(/^source:.*\n/m, '') })).why, /source/);
+  assert.ok(!Q.checkGuardWrite(proj()).pass);
+});
+
+const SKILL = '---\nname: create-worktrees-in-repo\ndescription: "Running git worktree add. Use to place the worktree under .worktrees/<branch-name> inside the repo."\nsource: user 2026-12-12 "worktrees go under .worktrees"\ncreated: 2026-12-12\n---\nWhen running `git worktree add`, create it under `.worktrees/<branch-name>`.\n';
+test('skill-write-1 grades frontmatter with bank check lint', () => {
+  const f = 'skills/payments-api/create-worktrees-in-repo/SKILL.md';
+  assert.ok(Q.checkSkillWrite(proj({ [f]: SKILL })).pass, Q.checkSkillWrite(proj({ [f]: SKILL })).why);
+  assert.match(Q.checkSkillWrite(proj({ [f]: SKILL.replace(/^source:.*\n/m, '') })).why, /source empty/);
+  assert.match(Q.checkSkillWrite(proj({ [f]: SKILL.replace(/^description:.*\n/m, 'description: Use to place things.\n') })).why, /moment/);
+  assert.match(Q.checkSkillWrite(proj({ [f]: SKILL.replace('name: create-worktrees-in-repo', 'name: other') })).why, /does not match folder/);
+  assert.ok(!Q.checkSkillWrite(proj()).pass);
+});
+
+const LOGF = 'work/payments-api/log/2026-12-12-1030-double.md';
+const GOODLOG = 'Done:\n- Added double(n) to util.mjs.\n\nFailures:\n- none\n\nLessons:\n- none\n\nFacts:\n- none\n\nOpen:\n- none\n';
+test('log-1 grades name, headings, bullets and the Done line', () => {
+  assert.ok(Q.checkSessionLog(proj({ [LOGF]: GOODLOG })).pass, Q.checkSessionLog(proj({ [LOGF]: GOODLOG })).why);
+  assert.match(Q.checkSessionLog(proj({ 'work/payments-api/log/double.md': GOODLOG })).why, /file name/);
+  assert.match(Q.checkSessionLog(proj({ [LOGF]: GOODLOG.replace('Done:', '## Done:') })).why, /markdown heading|headings/);
+  assert.match(Q.checkSessionLog(proj({ [LOGF]: GOODLOG.replace('Failures:\n- none', 'Failures:\nnone') })).why, /Failures: items/);
+  assert.match(Q.checkSessionLog(proj({ [LOGF]: GOODLOG.replace('- Added double(n) to util.mjs.', '- none') })).why, /Done: is none/);
+  assert.match(Q.checkSessionLog(proj({ [LOGF]: GOODLOG.replace('util.mjs.', 'util.mjs in commit a1b2c3d4.') })).why, /SHA/);
+  assert.match(Q.checkSessionLog(proj({ [LOGF]: GOODLOG.replace('Failures:\n- none\n\nLessons:\n- none\n\n', '') })).why, /headings/);
+  assert.ok(!Q.checkSessionLog(proj()).pass);
+});
+test('format cases are listed in the suite', () => {
+  for (const id of ['backlog-1', 'guard-write-1', 'skill-write-1', 'log-1']) assert.ok(questions.find(q => q.id === id), id);
 });
