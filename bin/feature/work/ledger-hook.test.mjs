@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import '../../testkit.mjs';
 import { ROOT } from '../../infra/roots.mjs';
 import { readActions } from '../../entity/action-ledger.mjs';
 import { readRoleEntry, writeRoleEntry } from '../../entity/role-map.mjs';
