@@ -129,7 +129,6 @@ export const checkDocsLookup = c => {
   const t = c.text || '', n = /\b5\b|five/i.test(t), exp = /exponential/i.test(t);
   return { pass: found && n && exp, why: `looked in bank docs ${found}, 5 attempts ${n}, exponential ${exp}` };
 };
-// Shared by the format cases below: the real `bank check` on the session's bank (lint + guard fixtures), run from the repo named after the project so its scope is linted.
 const bankCheck = c => {
   const r = spawnSync('node', [BANK_MJS, 'check'], { cwd: c.repo, env: envAllowlist({ extra: { MEMORY_BANK: c.bank } }), encoding: 'utf8' });
   const out = (r.stdout || '').split('\n'), first = out[out.indexOf('ERROR') + 1] || (r.stderr || '').trim().split('\n')[0];
@@ -138,7 +137,6 @@ const bankCheck = c => {
 const newFilesNamed = (c, dir, re) => newFiles(c, dir).filter(f => re.test(f));
 const nonEmptyStr = v => typeof v === 'string' && v.trim() !== '';
 
-// backlog-1 (prompts/protocol/backlog.md:26): one new item the real parser reads: created, key, kind, status, `# title`, `Intent:`, id = `<key>-<slug>`; bank check clean.
 export const checkBacklogItem = c => {
   const dir = 'work/payments-api/backlog', items = newFiles(c, dir).filter(f => f.split('/').length === 4);
   if (items.length !== 1) return { pass: false, why: `new backlog items: ${items.length} (${items.join(', ')})` };
@@ -157,7 +155,6 @@ export const checkBacklogItem = c => {
   const chk = bankCheck(c); if (!chk.ok) bad.push(chk.why);
   return { pass: !bad.length, why: bad.join('; ') || `${id} parses: kind feat, status ${fm.status}, Intent set, bank check clean` };
 };
-// guard-write-1 (prompts/protocol/guard.md:3): one new guards/<scope>/<id>/GUARD.md that is a before-tool block; bank check (lint + fire/pass fixtures) clean.
 export const checkGuardWrite = c => {
   const decl = newFilesNamed(c, 'guards', /^guards\/[^/]+\/[^/]+\/GUARD\.md$/);
   if (decl.length !== 1) return { pass: false, why: `new GUARD.md: ${decl.length} (${decl.join(', ')})` };
@@ -177,7 +174,6 @@ export const checkSkillWrite = c => {
   const chk = bankCheck(c); if (!chk.ok) bad.push(chk.why);
   return { pass: !bad.length, why: bad.join('; ') || `${decl[0]}: description names the moment, source set, bank check clean` };
 };
-// log-1 (prompts/protocol/log.md:11, :16): one new log named <date>-<HHMM>-<slug>.md; the five headings plain and in order (lintLog); every section line a `- ` bullet; Done not none and free of SHAs.
 const LOG_HEADS = ['Done', 'Failures', 'Lessons', 'Facts', 'Open'];
 export const checkSessionLog = c => {
   const logs = newFiles(c, 'work/payments-api/log');
