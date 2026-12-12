@@ -45,7 +45,16 @@ test('audit/workers, audit/cost, audit/rules, and audit/reliability screens rend
     { id: 'role-map-misses-per-week', period: '2026-W48', value: 5, n: 5 },
     { id: 'adapter-fix-commit-rate', period: '2026-W48', value: 0.1, n: 10 },
     { id: 'failing-tests-per-week', period: '2026-W48', value: 2, n: 6, unit: 'tests' },
+    { id: 'failing-tests-per-week.kind.process', period: '2026-W48', value: 1, n: 6, unit: 'tests' },
+    { id: 'failing-tests-per-week.kind.folder', period: '2026-W48', value: 0, n: 6, unit: 'tests' },
+    { id: 'failing-tests-per-week.kind.unit', period: '2026-W48', value: 1, n: 6, unit: 'tests' },
+    { id: 'failing-tests-per-week.kind.removed', period: '2026-W48', value: 0, n: 6, unit: 'tests' },
     { id: 'flaky-tests-per-week', period: '2026-W48', value: 1, n: 6, unit: 'tests' },
+    { id: 'flaky-tests-per-week.kind.process', period: '2026-W48', value: 1, n: 6, unit: 'tests' },
+    { id: 'flaky-tests-per-week.kind.folder', period: '2026-W48', value: 0, n: 6, unit: 'tests' },
+    { id: 'flaky-tests-per-week.kind.unit', period: '2026-W48', value: 0, n: 6, unit: 'tests' },
+    { id: 'flaky-tests-per-week.kind.removed', period: '2026-W48', value: 0, n: 6, unit: 'tests' },
+    { id: 'real-process-share-of-failing-tests', period: '2026-W48', value: 0.5, n: 6, unit: 'pct' },
   ]);
 
   try {
@@ -269,11 +278,12 @@ test('audit/cost Context size per turn: dashed with its collector tag until rows
   try {
     const empty = render('week', []);
     assert.match(empty.html, /class="pn s12 ghosted" id="p-a-ctx"/);
-    assert.match(empty.html, /needs collector LBF-233/);
+    assert.match(empty.html, /needs collector/);
+    assert.doesNotMatch(empty.html, /LBF-233/, 'LBF-233 is done: the empty panel names no item');
     assert.equal(empty.queue.length, 0);
 
     const week = render('week', results);
-    assert.doesNotMatch(week.html, /needs collector LBF-233/);
+    assert.doesNotMatch(week.html, /needs collector/);
     assert.match(week.html, /2026-W48 · ranked by session cost/);
     assert.deepEqual(week.queue.map((d) => d.id), ['a-ctx-0', 'a-ctx-1', 'a-ctx-2']);
     assert.ok([0, 1, 2].every((i) => week.html.includes(`data-v="a-ctx-${i}"`)));

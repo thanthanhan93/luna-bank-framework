@@ -217,6 +217,7 @@ Mỗi measure trả lời một câu hỏi cụ thể; mở từng nhóm dưới
     | `tool-errors-per-session` | Mỗi session phát sinh bao nhiêu lỗi tool và lỗi nào nhiều nhất? |
     | `failing-tests-per-week` | Mỗi tuần có bao nhiêu test fail và test nào fail nhiều nhất? |
     | `flaky-tests-per-week` | Mỗi tuần có bao nhiêu test flaky (cùng commit lúc pass lúc fail)? |
+    | `real-process-share-of-failing-tests` | Bao nhiêu phần test fail là test chạy process thật? |
     | `orphan-processes-per-run` | Mỗi lần chạy test để lại nhiều nhất bao nhiêu process còn sống (mục tiêu là 0)? |
 
 ### Ví dụ cách đọc kèm giới hạn

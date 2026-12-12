@@ -114,12 +114,12 @@ test('session end: location.shutdown sends opencode SessionEnd to log-stub for e
   assert.deepEqual(ends.sort(), [REC_SID, 'sync --bg'].sort());
 }));
 
-test('session end: sync --bg starts only after the end log-stub exited, so the pushed stub carries closed:', () => withEnv({ STUB_LOG_STUB: 'slow' }, () => withMode('allow', async p => {
+test('session end: sync --bg starts only after the end log-stub exited, so the pushed stub carries closed:', () => withEnv({ BANK_STUB_LOG_STUB: 'slow' }, () => withMode('allow', async p => {
   const a = await shutdownCalls(p);
   assert.ok(a.includes('sync') && a.indexOf('log-stub-done') !== -1 && a.indexOf('log-stub-done') < a.indexOf('sync'), a.join(' '));
 })));
 
-test('session end: a hung log-stub delays sync --bg by at most BANK_ADAPTER_TIMEOUT_MS, then sync runs', () => withEnv({ STUB_LOG_STUB: 'hang', BANK_ADAPTER_TIMEOUT_MS: process.env.BANK_TEST_SHORT_HANG_MS ?? '1500' }, () => withMode('allow', async p => {
+test('session end: a hung log-stub delays sync --bg by at most BANK_ADAPTER_TIMEOUT_MS, then sync runs', () => withEnv({ BANK_STUB_LOG_STUB: 'hang', BANK_ADAPTER_TIMEOUT_MS: process.env.BANK_TEST_SHORT_HANG_MS ?? '1500' }, () => withMode('allow', async p => {
   assert.ok((await shutdownCalls(p)).includes('sync'));
 })));
 
@@ -210,7 +210,7 @@ test('session end: Claude runs stub then sync --bg plus question-close; opencode
   assert.equal(hooksJson.SessionEnd.length, 1);
   assert.match(hooksJson.SessionEnd[0].hooks[0].command, /log-stub;\s*node .* sync --bg/);
   assert.match(hooksJson.SessionEnd[0].hooks[1].command, /question-close/);
-  await withEnv({ STUB_LOG_STUB: 'slow' }, () => withMode('allow', async p => {
+  await withEnv({ BANK_STUB_LOG_STUB: 'slow' }, () => withMode('allow', async p => {
     p.emit(ev('session.execution.succeeded', REC_SID));
     await pollUntil(() => p.allCalls().some(c => c.a[0] === 'log-stub-done'));
     p.emit(fx('event.location.shutdown'));

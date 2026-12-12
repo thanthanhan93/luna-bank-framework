@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { basename } from 'node:path';
+import { RUN_ID_ENV } from '../../bin/infra/detach.mjs';
 
-export const RUN_ID_ENV = 'BANK_TEST_RUN_ID';
 export const RUN_TMP_PREFIX = 'bank-test-run-';
 const RUN_ID_PATTERN = /(\d+)-(\d+)/;
 

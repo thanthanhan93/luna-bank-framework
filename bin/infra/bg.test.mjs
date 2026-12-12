@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
+import { allowedEnv } from './detach.mjs';
 import { spawnBankBg } from './bg.mjs';
 
 const BANK_MJS = fileURLToPath(new URL('../bank.mjs', import.meta.url));
@@ -25,7 +26,7 @@ test('spawnBankBg: detached bank.mjs child, ignored stdio, inherited env, unref'
   assert.equal(calls.length, 1);
   assert.equal(calls[0].cmd, process.execPath);
   assert.deepEqual(calls[0].args, [BANK_MJS, 'sync']);
-  assert.deepEqual(calls[0].opts, { detached: true, stdio: 'ignore', env: process.env });
+  assert.deepEqual(calls[0].opts, { detached: true, stdio: 'ignore', env: allowedEnv(process.env) });
   assert.equal(calls[0].c.unrefd, true);
 });
 

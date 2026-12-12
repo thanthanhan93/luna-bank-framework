@@ -253,14 +253,6 @@ export function reviewerFindings({ bank }) {
   return out;
 }
 
-/** @param {Row} e @returns {string | null} */
-function mergedPr(e) {
-  if (e.action !== 'merge') return null;
-  if (e.meta?.pr != null && Number.isFinite(Number(e.meta.pr))) return String(Number(e.meta.pr));
-  const detail = String(e.detail ?? '');
-  return /^\s*PR\s+(\d+)\b/i.exec(detail)?.[1] ?? /\bMerge pull request #(\d+)\b/.exec(detail)?.[1] ?? /^[0-9a-f]+\s+.*\(#(\d+)\)$/.exec(detail)?.[1] ?? null;
-}
-
 /** Session cost rows once per stored key, the newest write winning. @param {string} bank */
 function sessionCostRows(bank) {
   const byKey = new Map();
@@ -268,39 +260,15 @@ function sessionCostRows(bank) {
   return [...byKey.values()];
 }
 
-/** Merged PRs per ISO week of their first ledger merge row, over all projects or one. @param {string} bank @param {string} [project] @returns {Map<string, number>} */
-export function ledgerMergesPerWeek(bank, project) {
-  const firstMerge = new Map();
-  for (const e of readLedgerRows(bank)) {
-    const pr = mergedPr(e);
-    const ms = Date.parse(e.t);
-    if (!pr || !Number.isFinite(ms) || (project && e.project !== project)) continue;
-    const key = `${e.project ?? ''}\0${pr}`;
-    firstMerge.set(key, Math.min(firstMerge.get(key) ?? Infinity, ms));
-  }
-  const perWeek = new Map();
-  for (const ms of firstMerge.values()) perWeek.set(isoWeekOf(ms), (perWeek.get(isoWeekOf(ms)) ?? 0) + 1);
-  return perWeek;
-}
-
-/** Largest share by which a week's ledger merge count may differ from GitHub's before the week has no cost per PR. */
-export const MERGE_COVERAGE_LIMIT = 0.05;
-
-/** Whether a ledger merge count is within the limit of GitHub's count; a week GitHub lists no PR for is never covered. @param {number} ledger @param {number} github @param {number} [limit] */
-export const mergesCovered = (ledger, github, limit = MERGE_COVERAGE_LIMIT) => github > 0 && Math.abs(ledger - github) / github <= limit;
-
-/** Cost per merged PR per week; with `coverage`, a week whose ledger merges of `coverage.project` miss GitHub's count have no value. @param {{ bank: string }} ctx @param {{ project: string, github: Map<string, number> }} [coverage] @returns {CompareRow[]} */
-export function costPerMergedPr({ bank }, coverage) {
-  const mergesOf = ledgerMergesPerWeek(bank);
-  const projectMergesOf = coverage ? ledgerMergesPerWeek(bank, coverage.project) : null;
+/** Cost per merged PR per week: the known cost of the `project` sessions divided by the PRs GitHub lists as merged in the week; a week with no merged PR or no known cost has no value. @param {{ bank: string }} ctx @param {Map<string, number>} github merged PRs per ISO week @param {string} project @returns {CompareRow[]} */
+export function costPerMergedPr({ bank }, github, project) {
   const weeks = new Map();
   for (const r of sessionCostRows(bank)) {
     const g = slot(weeks, r.week, () => ({ cost: 0, known: 0 }));
-    if (r.cost !== null && r.cost !== undefined) { g.cost += r.cost; g.known++; }
+    if (r.project === project && r.cost !== null && r.cost !== undefined) { g.cost += r.cost; g.known++; }
   }
   return [...weeks].map(([week, g]) => {
-    const merges = mergesOf.get(week) ?? 0;
-    const covered = !coverage || mergesCovered(projectMergesOf?.get(week) ?? 0, coverage.github.get(week) ?? 0);
-    return { id: 'cost-per-merged-pr', period: week, value: merges && g.known && covered ? g.cost / merges : null, n: merges };
+    const merges = github.get(week) ?? 0;
+    return { id: 'cost-per-merged-pr', period: week, value: merges && g.known ? g.cost / merges : null, n: merges };
   });
 }

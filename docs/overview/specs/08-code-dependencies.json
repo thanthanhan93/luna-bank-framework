@@ -13,7 +13,7 @@
     "legend": {
       "entries": {
         "frontend": {
-          "label": "adapters / hooks: spawn bank.mjs, never import bin/"
+          "label": "adapters / hooks: spawn bank.mjs; import only infra/detach.mjs"
         },
         "backend": {
           "label": "bin/ entry, registry, cmd, feature"

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   F, fmtU, ROLES, cliC, roleC, curateRoleC, layerC, modelC,
   EKINDS, GAPS, ekBadge, ekLegend,
@@ -194,4 +195,11 @@ test('formatters and charts scale large minutes and USD values cleanly', () => {
   });
   assert.doesNotMatch(usdSvg, /25000\.0k/);
   assert.match(usdSvg, />\$25M</);
+});
+
+test('every theme block with a series palette defines the four --tk test kind tokens', () => {
+  const css = readFileSync(new URL('../styles/themes.css', import.meta.url), 'utf8');
+  const blocks = css.split(/\n(?=\S[^\n]*\{\s*\n)/).filter((b) => b.includes('--c1:'));
+  assert.ok(blocks.length >= 4, 'theme blocks with a palette');
+  for (const b of blocks) for (const k of ['process', 'folder', 'unit', 'removed']) assert.match(b, new RegExp(`--tk-${k}: #[0-9a-f]{6}`), b.split('\n')[0]);
 });

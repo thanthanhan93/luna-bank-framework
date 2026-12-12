@@ -11,7 +11,7 @@
  *   measureId: string,
  *   extraMeasureId?: string,
  *   series?: ReadonlyArray<{ suffix?: string, label: string, color?: string }>,
- *   split?: 'none' | 'cli' | 'role' | 'cli-role' | 'model' | 'project',
+ *   split?: 'none' | 'cli' | 'role' | 'cli-role' | 'model' | 'project' | 'test-kind',
  *   filterMode?: 'violations' | 'precision',
  *   metricSuffix?: string,
  *   good: 'up' | 'down' | 'flat',

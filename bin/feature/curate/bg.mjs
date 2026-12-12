@@ -7,6 +7,7 @@ import { cfg } from '../../infra/config.mjs';
 import { dirs } from '../../infra/fs.mjs';
 import { releaseLock, lockToken, takeLock, refreshLock } from '../../infra/lock.mjs';
 import { isBg, bgEnv, writeJson } from '../../infra/util.mjs';
+import { spawnDetached } from '../../infra/detach.mjs';
 import { curateDir, BG_SKIP_FILE, BG_LOG_FILE, BG_OFF_FILE } from '../../entity/cache.mjs';
 import { settledLogDates, readSessionPids } from '../../entity/log-list.mjs';
 import { STATES, openRuns, readyRuns, recentFailure, pruneRuns, infraBreaker } from '../../entity/run-state.mjs';
@@ -166,7 +167,7 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
   try {
     mkdirSync(cacheDir, { recursive: true });
     logFd = openSync(join(cacheDir, BG_LOG_FILE), 'a');
-    const c = spawnImpl(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate-bg', '--bg-run', '--project', /** @type {string} */ (g.project), ...(o.project ? ['--once'] : [])], { detached: true, stdio: ['ignore', logFd, logFd], env: { ...bgEnv(), [LOCK_ENV]: lock || '' } });
+    const c = spawnDetached(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate-bg', '--bg-run', '--project', /** @type {string} */ (g.project), ...(o.project ? ['--once'] : [])], { stdio: ['ignore', logFd, logFd], env: bgEnv(), extraEnv: { [LOCK_ENV]: lock || '' }, spawnFn: spawnImpl });
     const e = await spawned(c);
     if (e) err = e.message;
     c.unref();

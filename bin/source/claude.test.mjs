@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync, writeFileSync, utimesSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmp } from '../testkit.mjs';
-import { applies, read, recentTranscripts, idOf } from './claude.mjs';
+import { applies, read, recentTranscripts, idOf, claudeTranscriptIndex } from './claude.mjs';
 
 const jl = (...o) => o.map(x => JSON.stringify(x)).join('\n') + '\n';
 const uRec = (text, extra = {}) => ({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: text }, ...extra });
@@ -124,4 +124,20 @@ test('claude source: recentTranscripts() reads a transcript\'s head and tail onc
   appendFileSync(f, jl(uRec('y', { timestamp: '2026-01-01T00:30:00Z' })));
   assert.equal(lastTs(), Date.parse('2026-01-01T00:30:00Z'));
   assert.equal(recentTranscripts(0, root)[0].cwd, '/w/memo');
+});
+
+test('claude source: claudeTranscriptIndex() maps a subagent id to its transcript and keeps the parent session id on the parent transcript', () => {
+  const root = tmp(), put = (rel, body) => {
+    const f = join(root, rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, body); return f;
+  };
+  const parent = put('projA/sess-parent.jsonl', jl({ type: 'user', sessionId: 'sess-parent', timestamp: '2026-01-01T00:00:00Z' }));
+  const subOne = put('projA/sess-parent/subagents/agent-a1b2c3.jsonl', jl({ type: 'user', sessionId: 'sess-parent', agentId: 'a1b2c3', timestamp: '2026-01-01T00:01:00Z' }));
+  put('projB/sess-other.jsonl', jl({ type: 'user', sessionId: 'sess-other', timestamp: '2026-01-01T00:00:00Z' }));
+  const subTwo = put('projB/sess-other/subagents/agent-d4e5f6.jsonl', jl({ type: 'user', sessionId: 'sess-other', agentId: 'd4e5f6', timestamp: '2026-01-01T00:02:00Z' }));
+  put('projA/sess-parent/subagents/notes.txt', 'x');
+  const index = claudeTranscriptIndex(root);
+  assert.equal(index.get('sess-parent'), parent);
+  assert.equal(index.get('a1b2c3'), subOne);
+  assert.equal(index.get('d4e5f6'), subTwo);
+  assert.equal(index.has('agent-a1b2c3'), false);
 });

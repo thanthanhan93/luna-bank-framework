@@ -31,7 +31,7 @@ test('contract: every kept measure id is in AUDIT_PANELS, AUDIT_KPIS, or audit-r
     'reviewer-findings-by-kind',
     'hook-latency-by-event',
   ]);
-  assert.equal(KEPT_MEASURE_IDS.length, 64);
+  assert.equal(KEPT_MEASURE_IDS.length, 65);
   for (const id of KEPT_MEASURE_IDS) {
     assert.ok(covered.has(id), `kept measure missing from catalog: ${id}`);
   }
@@ -218,7 +218,7 @@ test('zero-row kept measures draw dashed panels and KPI tiles tagged with their 
   state.lens = 'audit';
   state.topic = 'reliability';
   state.per = 'week';
-  const collectors = { 'p-a-failtest': 'LBF-198', 'p-a-flaky': 'LBF-199' };
+  const collectors = { 'p-a-failtest': 'LBF-199', 'p-a-flaky': 'LBF-199', 'p-a-procshare': 'LBF-239' };
 
   const empty = renderCatalogTopic('reliability', [], state, []);
   for (const [panelId, item] of Object.entries(collectors)) {
@@ -252,9 +252,18 @@ test('zero-row kept measures draw dashed panels and KPI tiles tagged with their 
   const withRows = renderCatalogTopic('reliability', withKinds([
     { id: 'tool-errors-per-session', period: '2026-W48', value: 0.4, n: 10 },
     { id: 'failing-tests-per-week', period: '2026-W48', value: 2, n: 6, unit: 'tests' },
+    { id: 'failing-tests-per-week.kind.process', period: '2026-W48', value: 1, n: 6, unit: 'tests' },
+    { id: 'failing-tests-per-week.kind.folder', period: '2026-W48', value: 0, n: 6, unit: 'tests' },
+    { id: 'failing-tests-per-week.kind.unit', period: '2026-W48', value: 1, n: 6, unit: 'tests' },
+    { id: 'failing-tests-per-week.kind.removed', period: '2026-W48', value: 0, n: 6, unit: 'tests' },
     { id: 'flaky-tests-per-week', period: '2026-W48', value: 1, n: 6, unit: 'tests' },
+    { id: 'flaky-tests-per-week.kind.process', period: '2026-W48', value: 1, n: 6, unit: 'tests' },
+    { id: 'flaky-tests-per-week.kind.folder', period: '2026-W48', value: 0, n: 6, unit: 'tests' },
+    { id: 'flaky-tests-per-week.kind.unit', period: '2026-W48', value: 0, n: 6, unit: 'tests' },
+    { id: 'flaky-tests-per-week.kind.removed', period: '2026-W48', value: 0, n: 6, unit: 'tests' },
+    { id: 'real-process-share-of-failing-tests', period: '2026-W48', value: 50, n: 6, unit: 'pct' },
   ]), state, []);
-  assert.doesNotMatch(withRows.html, /needs collector LBF-19[789]/);
+  assert.doesNotMatch(withRows.html, /needs collector LBF-(199|239)/);
   assert.doesNotMatch(withRows.html.split('id="p-a-tool"')[0].split('<section').at(-1) ?? '', /ghosted/);
 });
 
@@ -340,6 +349,31 @@ test('workers panels that fold several suffix rows of a recompute measure into o
     state.per = per;
     assert.doesNotThrow(() => renderCatalogTopic('workers', results, state, []), `per=${per}`);
   }
+});
+
+test('reliability test panels stack failing and flaky tests by kind, one table column per kind adding up to the total, and a real-process share KPI and line panel', () => {
+  const state = createShellState();
+  state.lens = 'audit';
+  state.topic = 'reliability';
+  state.per = 'week';
+  const kinds = (/** @type {string} */ id, /** @type {number[]} */ [process, folder, unit, removed]) =>
+    Object.entries({ process, folder, unit, removed }).map(([k, value]) => ({ id: `${id}.kind.${k}`, period: '2026-W48', value, n: 6, unit: 'tests' }));
+  const out = renderCatalogTopic('reliability', withKinds([
+    { id: 'failing-tests-per-week', period: '2026-W48', value: 7, n: 6, unit: 'tests' },
+    ...kinds('failing-tests-per-week', [3, 2, 1, 1]),
+    { id: 'flaky-tests-per-week', period: '2026-W48', value: 2, n: 6, unit: 'tests' },
+    ...kinds('flaky-tests-per-week', [2, 0, 0, 0]),
+    { id: 'real-process-share-of-failing-tests', period: '2026-W48', value: 0.429, n: 6, unit: 'pct' },
+  ]), state, []);
+  const table = (/** @type {string} */ id) => out.html.split(`id="p-${id}"`)[1].split('</section>')[0].split('<div class="tbl">')[1];
+  const failing = table('a-failtest');
+  for (const label of ['Real process', 'Fake folder', 'Unit', 'File removed']) assert.match(failing, new RegExp(`<th>${label}</th>`));
+  const cells = [...failing.split('<tbody>')[1].matchAll(/<td>([^<]*)<\/td>/g)].map((m) => m[1]);
+  assert.deepEqual(cells.slice(1).map(Number), [3, 2, 1, 1], 'one column per kind');
+  assert.equal(cells.slice(1).reduce((a, c) => a + Number(c), 0), 7, 'kinds add up to the total');
+  assert.match(table('a-flaky'), /<th>Real process<\/th>/);
+  assert.match(table('a-procshare'), /43%/);
+  assert.match(out.html, /<span class="kl">Real-process share<\/span><span class="kv">43%<\/span>/);
 });
 
 test('rows that declare max give a month Orphan processes KPI that is the largest weekly value, not the sum', () => {
