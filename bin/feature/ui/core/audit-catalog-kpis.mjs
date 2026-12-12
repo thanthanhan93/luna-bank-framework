@@ -65,7 +65,7 @@ export const AUDIT_KPIS = {
     { label: 'Cache read share of input', measureId: 'session-cache-hit-share', aggMode: 'mean-suffix', good: 'up', unit: 'pct' },
     { label: 'Top 5% sessions share of bill', measureId: 'session-cost-distribution-week', suffix: 'top5-share', good: 'down', unit: 'pct' },
     { label: 'Subagent share', measureId: 'subagent-cost-share', good: 'flat', unit: 'pct' },
-    { label: 'Orchestrate USD / run', measureId: 'orchestrate-usd-per-run', good: 'down', unit: 'usd', nograde: true },
+    { label: 'First-run cost', measureId: 'orchestrate-usd-per-run', good: 'down', unit: 'usd', nograde: true },
   ],
   rules: [
     { label: 'Violations', measureId: 'role-invariants', aggMode: 'violations', good: 'down', unit: 'n' },
@@ -116,7 +116,7 @@ export const REPORT_CARD_MEASURES = [
   { topic: 'cost', label: 'Session cost', measureId: 'session-cost-usd-per-week', aggMode: 'sum-suffix', good: 'down', unit: 'usd' },
   { topic: 'cost', label: 'Cost per merged PR', measureId: 'cost-per-merged-pr', good: 'down', unit: 'usd' },
   { topic: 'cost', label: 'Cache hit share', measureId: 'session-cache-hit-share', aggMode: 'mean-suffix', good: 'up', unit: 'pct' },
-  { topic: 'cost', label: 'Cost per orchestrate run', measureId: 'orchestrate-usd-per-run', good: 'down', unit: 'usd' },
+  { topic: 'cost', label: 'First-run cost', measureId: 'orchestrate-usd-per-run', good: 'down', unit: 'usd' },
   { topic: 'rules', label: 'Role-invariant violations', measureId: 'role-invariants', aggMode: 'reliable-violations', good: 'down', unit: 'n' },
   { topic: 'rules', label: 'Guard blocks per session', measureId: 'guard-block-fires-per-session', aggMode: 'guard-fires', good: 'down', unit: 'n' },
   { topic: 'rules', label: 'Reviewer findings per PR', measureId: 'reviewer-findings-by-kind', aggMode: 'sum-suffix', good: 'down', unit: 'n' },

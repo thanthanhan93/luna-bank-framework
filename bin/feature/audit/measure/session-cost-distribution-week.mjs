@@ -1,5 +1,6 @@
-// Measure session-cost-distribution-week: per week, sessions and USD per session cost bucket, the top 5% sessions' share of the bill, and the top 10 sessions.
+// Measure session-cost-distribution-week: per week, session units (each child or separate session on its own) and USD per cost bucket, the top 5% sessions' share of the bill, and the top 10 sessions.
 import { hasPreRemovalPi } from '../measure-kit.mjs';
+import { roleGroupOf, unitKey } from '../../../entity/session-unit.mjs';
 
 /** Lower-inclusive bucket edges in USD: a session of exactly `lo` falls in that bucket. */
 const BUCKETS = [
@@ -23,26 +24,27 @@ const cents = usd => Math.round(usd * 1e9) / 1e9;
 
 /** @typedef {{ platform: string, session: string, parent?: string | null, agent?: string | null, project?: string, cost: number | null, costEstimated?: boolean }} CostRow */
 
-/** @param {{ 'session-cost': CostRow[] }} rows @param {{ period: string }} ctx */
-function compute(rows, { period }) {
+/** @param {{ 'session-cost': CostRow[] }} rows @param {{ period: string, forever?: Record<string, any> }} ctx */
+function compute(rows, { period, forever }) {
   const all = rows['session-cost'];
   if (!all.length) return [];
+  const roleMap = forever?.['session-roles'] ?? {};
   /** @type {Map<string, CostRow[]>} */
-  const sessions = new Map();
+  const units = new Map();
   for (const r of all) {
-    const key = `${r.platform}\t${r.parent ?? r.session}`;
-    const list = sessions.get(key);
-    if (list) list.push(r); else sessions.set(key, [r]);
+    const key = unitKey(r);
+    const list = units.get(key);
+    if (list) list.push(r); else units.set(key, [r]);
   }
-  /** @type {Array<{ platform: string, session: string, project: string, usd: number }>} */
+  /** @type {Array<{ key: string, platform: string, session: string, role: string, project: string, usd: number }>} */
   const priced = [];
   let unpriced = 0;
-  for (const [key, rs] of sessions) {
+  for (const [key, rs] of units) {
     if (rs.some(r => r.cost === null)) { unpriced++; continue; }
-    const root = rs.find(r => !r.parent && (r.agent == null || r.agent === 'main')) ?? rs[0];
-    priced.push({ platform: root.platform, session: key.slice(key.indexOf('\t') + 1), project: root.project ?? '', usd: cents(rs.reduce((a, r) => a + /** @type {number} */ (r.cost), 0)) });
+    const [first] = rs;
+    priced.push({ platform: first.platform, session: first.session, role: roleGroupOf(first, roleMap), project: first.project ?? '', usd: cents(rs.reduce((a, r) => a + /** @type {number} */ (r.cost), 0)), key });
   }
-  priced.sort((a, b) => b.usd - a.usd || a.session.localeCompare(b.session));
+  priced.sort((a, b) => b.usd - a.usd || a.key.localeCompare(b.key));
   const missing = [
     ...(hasPreRemovalPi(period) ? ['pi'] : []),
     ...(unpriced ? ['cost'] : []),
@@ -61,7 +63,7 @@ function compute(rows, { period }) {
       ];
     }),
     { suffix: 'top5-share', value: total > 0 ? topUsd / total : null, n: priced.length, num: topUsd, den: total, unit: 'share', missing },
-    ...priced.slice(0, TOP_N).map((s, i) => ({ suffix: `top.${i + 1}`, value: s.usd, n: 1, unit: 'usd', missing, covers: { platform: s.platform, session: s.session, project: s.project } })),
+    ...priced.slice(0, TOP_N).map((s, i) => ({ suffix: `top.${i + 1}`, value: s.usd, n: 1, unit: 'usd', missing, covers: { platform: s.platform, session: s.session, role: s.role, project: s.project } })),
   ];
 }
 
@@ -81,7 +83,7 @@ export default {
   combine: /** @param {string} s */ s => (s.startsWith('top.') || s === 'top5-share' ? 'recompute' : 'sum'),
   rollupCase: ROLLUP,
   row: 'orchestrate / Lower cost at kept quality',
-  inputs: { kinds: { 'session-cost': ['platform', 'session', 'parent', 'agent', 'project', 'cost', 'costEstimated'] } },
+  inputs: { kinds: { 'session-cost': ['platform', 'session', 'parent', 'agent', 'project', 'cost', 'costEstimated'] }, forever: ['session-roles'] },
   window: 'week',
   unit: 'usd',
   compute,
@@ -94,36 +96,38 @@ export default {
         row('claude-code', 's2', 50, { project: 'big' }),
         row('claude-code', 's3', null),
         row('claude-code', 's4', 0.0625),
-        row('opencode', 'ses_p', 3),
-        row('opencode', 'ses_c', 2, { parent: 'ses_p' }),
+        row('opencode', 'ses_p', 3, { agent: 'build' }),
+        row('opencode', 'ses_c', 2, { parent: 'ses_p', agent: 'explore' }),
         row('agy', 'a1', 0.25, { costEstimated: true }),
       ],
     },
     expected: [
       { id: 'session-cost-distribution-week.n.lt-0p10', period: '2026-W48', value: 1, n: 1, unit: 'sessions', missing: ['cost', 'cost-estimated'] },
       { id: 'session-cost-distribution-week.usd.lt-0p10', period: '2026-W48', value: 0.0625, n: 1, unit: 'usd', missing: ['cost', 'cost-estimated'] },
-      { id: 'session-cost-distribution-week.n.0p10-0p50', period: '2026-W48', value: 1, n: 1, unit: 'sessions', missing: ['cost', 'cost-estimated'] },
-      { id: 'session-cost-distribution-week.usd.0p10-0p50', period: '2026-W48', value: 0.25, n: 1, unit: 'usd', missing: ['cost', 'cost-estimated'] },
-      { id: 'session-cost-distribution-week.n.0p50-1', period: '2026-W48', value: 1, n: 1, unit: 'sessions', missing: ['cost', 'cost-estimated'] },
-      { id: 'session-cost-distribution-week.usd.0p50-1', period: '2026-W48', value: 0.5, n: 1, unit: 'usd', missing: ['cost', 'cost-estimated'] },
+      { id: 'session-cost-distribution-week.n.0p10-0p50', period: '2026-W48', value: 3, n: 3, unit: 'sessions', missing: ['cost', 'cost-estimated'] },
+      { id: 'session-cost-distribution-week.usd.0p10-0p50', period: '2026-W48', value: 0.75, n: 3, unit: 'usd', missing: ['cost', 'cost-estimated'] },
+      { id: 'session-cost-distribution-week.n.0p50-1', period: '2026-W48', value: 0, n: 0, unit: 'sessions', missing: ['cost', 'cost-estimated'] },
+      { id: 'session-cost-distribution-week.usd.0p50-1', period: '2026-W48', value: 0, n: 0, unit: 'usd', missing: ['cost', 'cost-estimated'] },
       { id: 'session-cost-distribution-week.n.1-2', period: '2026-W48', value: 0, n: 0, unit: 'sessions', missing: ['cost', 'cost-estimated'] },
       { id: 'session-cost-distribution-week.usd.1-2', period: '2026-W48', value: 0, n: 0, unit: 'usd', missing: ['cost', 'cost-estimated'] },
-      { id: 'session-cost-distribution-week.n.2-5', period: '2026-W48', value: 0, n: 0, unit: 'sessions', missing: ['cost', 'cost-estimated'] },
-      { id: 'session-cost-distribution-week.usd.2-5', period: '2026-W48', value: 0, n: 0, unit: 'usd', missing: ['cost', 'cost-estimated'] },
-      { id: 'session-cost-distribution-week.n.5-10', period: '2026-W48', value: 1, n: 1, unit: 'sessions', missing: ['cost', 'cost-estimated'] },
-      { id: 'session-cost-distribution-week.usd.5-10', period: '2026-W48', value: 5, n: 1, unit: 'usd', missing: ['cost', 'cost-estimated'] },
+      { id: 'session-cost-distribution-week.n.2-5', period: '2026-W48', value: 2, n: 2, unit: 'sessions', missing: ['cost', 'cost-estimated'] },
+      { id: 'session-cost-distribution-week.usd.2-5', period: '2026-W48', value: 5, n: 2, unit: 'usd', missing: ['cost', 'cost-estimated'] },
+      { id: 'session-cost-distribution-week.n.5-10', period: '2026-W48', value: 0, n: 0, unit: 'sessions', missing: ['cost', 'cost-estimated'] },
+      { id: 'session-cost-distribution-week.usd.5-10', period: '2026-W48', value: 0, n: 0, unit: 'usd', missing: ['cost', 'cost-estimated'] },
       { id: 'session-cost-distribution-week.n.10-20', period: '2026-W48', value: 0, n: 0, unit: 'sessions', missing: ['cost', 'cost-estimated'] },
       { id: 'session-cost-distribution-week.usd.10-20', period: '2026-W48', value: 0, n: 0, unit: 'usd', missing: ['cost', 'cost-estimated'] },
       { id: 'session-cost-distribution-week.n.20-50', period: '2026-W48', value: 0, n: 0, unit: 'sessions', missing: ['cost', 'cost-estimated'] },
       { id: 'session-cost-distribution-week.usd.20-50', period: '2026-W48', value: 0, n: 0, unit: 'usd', missing: ['cost', 'cost-estimated'] },
       { id: 'session-cost-distribution-week.n.ge-50', period: '2026-W48', value: 1, n: 1, unit: 'sessions', missing: ['cost', 'cost-estimated'] },
       { id: 'session-cost-distribution-week.usd.ge-50', period: '2026-W48', value: 50, n: 1, unit: 'usd', missing: ['cost', 'cost-estimated'] },
-      { id: 'session-cost-distribution-week.top5-share', period: '2026-W48', value: 50 / 55.8125, n: 5, num: 50, den: 55.8125, unit: 'share', missing: ['cost', 'cost-estimated'] },
-      { id: 'session-cost-distribution-week.top.1', period: '2026-W48', value: 50, n: 1, unit: 'usd', missing: ['cost', 'cost-estimated'], covers: { platform: 'claude-code', session: 's2', project: 'big' } },
-      { id: 'session-cost-distribution-week.top.2', period: '2026-W48', value: 5, n: 1, unit: 'usd', missing: ['cost', 'cost-estimated'], covers: { platform: 'opencode', session: 'ses_p', project: 'demo' } },
-      { id: 'session-cost-distribution-week.top.3', period: '2026-W48', value: 0.5, n: 1, unit: 'usd', missing: ['cost', 'cost-estimated'], covers: { platform: 'claude-code', session: 's1', project: 'demo' } },
-      { id: 'session-cost-distribution-week.top.4', period: '2026-W48', value: 0.25, n: 1, unit: 'usd', missing: ['cost', 'cost-estimated'], covers: { platform: 'agy', session: 'a1', project: 'demo' } },
-      { id: 'session-cost-distribution-week.top.5', period: '2026-W48', value: 0.0625, n: 1, unit: 'usd', missing: ['cost', 'cost-estimated'], covers: { platform: 'claude-code', session: 's4', project: 'demo' } },
+      { id: 'session-cost-distribution-week.top5-share', period: '2026-W48', value: 50 / 55.8125, n: 7, num: 50, den: 55.8125, unit: 'share', missing: ['cost', 'cost-estimated'] },
+      { id: 'session-cost-distribution-week.top.1', period: '2026-W48', value: 50, n: 1, unit: 'usd', missing: ['cost', 'cost-estimated'], covers: { platform: 'claude-code', session: 's2', role: 'user', project: 'big' } },
+      { id: 'session-cost-distribution-week.top.2', period: '2026-W48', value: 3, n: 1, unit: 'usd', missing: ['cost', 'cost-estimated'], covers: { platform: 'opencode', session: 'ses_p', role: 'user', project: 'demo' } },
+      { id: 'session-cost-distribution-week.top.3', period: '2026-W48', value: 2, n: 1, unit: 'usd', missing: ['cost', 'cost-estimated'], covers: { platform: 'opencode', session: 'ses_c', role: 'generic', project: 'demo' } },
+      { id: 'session-cost-distribution-week.top.4', period: '2026-W48', value: 0.25, n: 1, unit: 'usd', missing: ['cost', 'cost-estimated'], covers: { platform: 'agy', session: 'a1', role: 'user', project: 'demo' } },
+      { id: 'session-cost-distribution-week.top.5', period: '2026-W48', value: 0.25, n: 1, unit: 'usd', missing: ['cost', 'cost-estimated'], covers: { platform: 'claude-code', session: 's1', role: 'reviewer', project: 'demo' } },
+      { id: 'session-cost-distribution-week.top.6', period: '2026-W48', value: 0.25, n: 1, unit: 'usd', missing: ['cost', 'cost-estimated'], covers: { platform: 'claude-code', session: 's1', role: 'user', project: 'demo' } },
+      { id: 'session-cost-distribution-week.top.7', period: '2026-W48', value: 0.0625, n: 1, unit: 'usd', missing: ['cost', 'cost-estimated'], covers: { platform: 'claude-code', session: 's4', role: 'user', project: 'demo' } },
     ],
   }],
 };

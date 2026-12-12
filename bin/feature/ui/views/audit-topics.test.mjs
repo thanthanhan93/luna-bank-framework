@@ -76,7 +76,7 @@ test('audit/workers, audit/cost, audit/rules, and audit/reliability screens rend
     assert.ok(cOut);
     assert.match(cOut.html, /p-a-cost/);
     assert.match(cOut.html, /p-a-bymodel/);
-    assert.match(cOut.html, /Orchestrate USD \/ run/);
+    assert.match(cOut.html, /First-run cost/);
     assert.match(cOut.html, /Waste share/);
     for (const id of ['a-waste', 'a-items', 'a-kind']) assert.match(cOut.html, new RegExp(`p-${id}`));
     assert.match(cOut.html, /\$1\.85/);

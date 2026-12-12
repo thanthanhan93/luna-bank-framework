@@ -1,6 +1,6 @@
 // Measure idle-time-and-cache-rewrite-by-role: idle minutes (>=5m turn gaps) and next cache_creation_input_tokens by role.
 import { hasPreRemovalPiWeek } from '../measure-kit.mjs';
-import { roleGroupOf } from './role-model-cost-week.mjs';
+import { roleGroupOf } from '../../../entity/session-unit.mjs';
 
 /** @param {Record<string, any>} rows @param {{ period: string, forever?: Record<string, any> }} ctx */
 function compute(rows, { period, forever }) {

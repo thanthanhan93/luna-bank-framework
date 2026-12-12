@@ -4,11 +4,9 @@ import { BANK } from '../../infra/roots.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { readHistory } from '../../entity/audit-history.mjs';
 import { learnedSkills, matchCommand } from '../../entity/skill.mjs';
+import { isRootRow } from '../../entity/session-unit.mjs';
 
 const USAGE = 'usage: bank.mjs audit skill-idle [--weeks <n>] [--bank <dir>] [--json]';
-
-/** @param {{ platform: string, agent?: string | null, parent?: string | null }} r */
-const isRootRow = r => (r.platform === 'claude-code' ? !r.agent || r.agent === 'main' : !r.parent);
 
 /**
  * @param {any[]} rows
