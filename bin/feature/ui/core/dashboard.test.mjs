@@ -95,6 +95,39 @@ test('freshnessState, freshnessChipText, and needsYouLines reflect fresh, stale,
   assert.deepEqual(needsYouLines(running), []);
 });
 
+test('aggregateLiveCost counts a subagent row under its parent session for session and running counts while charging its spend to its own role', () => {
+  const now = 1_700_000_000_000;
+  /** @param {string} session @param {string} role @param {number} usd @param {boolean} running @param {string} [parent] @returns {import('./dashboard.mjs').LiveCostRow} */
+  const row = (session, role, usd, running, parent) => ({
+    session,
+    cli: 'claude',
+    role,
+    item: 'lbf-200',
+    model: 'claude-sonnet-4-5',
+    tokens: { in: 10, out: 0, cacheRead: 0, cacheWrite: 0, total: 10 },
+    usd,
+    startedMs: now - 60000,
+    updatedMs: now - 1000,
+    running,
+    ...(parent ? { parent } : {}),
+  });
+
+  const agg = aggregateLiveCost({
+    now,
+    rows: [
+      row('lead-1', 'lead', 1.0, false),
+      row('sub-a', 'implementer', 2.0, true, 'lead-1'),
+      row('sub-b', 'reviewer', 0.5, true, 'lead-1'),
+    ],
+  }, 'today', 'usd');
+
+  assert.equal(agg.sessionCount, 1);
+  assert.equal(agg.byCli.claude.sessions, 1);
+  assert.equal(agg.runningCount, 1);
+  assert.equal(agg.totalUsd, 3.5);
+  assert.deepEqual(agg.costPerTask[0].byRole, { lead: 1.0, implementer: 2.0, reviewer: 0.5, curate: 0, researcher: 0, user: 0, other: 0 });
+});
+
 test('aggregateLiveCost computes costPerTask excluding dispatcher, bucketing other roles, sorting by total desc with unassigned pinned last', () => {
   const now = 1_700_000_000_000;
   /** @param {string} item @param {string} role @param {number} usd @param {number} totalTok @returns {import('./dashboard.mjs').LiveCostRow} */
