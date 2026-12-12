@@ -38,6 +38,9 @@ Dispatcher-spawned: report each case below with `ask` and wait for the reply. Us
   - Never switch the `agy` account yourself: the account is shared by every session on the Orca host.
 - A unit blocked after its fix rounds (`prompts/protocol/dispatch.md` `Review`): report it with the finding and its evidence.
 - Never end a turn while a suite still runs in the background.
+- Before a unit runs a measured run that loads the host (parallel test copies, a stress run): `ask` for a load window and start that run only after the grant.
+  - Brief the unit to end the run before the closing time the grant names.
+  - Report the window's end with `ask` as soon as the run ends.
 
 ## Handoff at context limit
 When a hook line says `Context <N>k tokens, past the lead limit`, hand the item to a fresh lead: compaction loses your context.

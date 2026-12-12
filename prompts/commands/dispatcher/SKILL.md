@@ -32,6 +32,7 @@ This session is the dispatcher of the current project until the user ends it.
      - Leave the lead worktree without an Orca parent.
      - Start its spec with `Read <worker-md> before anything else.`, then `Read <worktree>/prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.`, then `/lead <id>`: a pasted `/lead` is not a typed slash command, so the skill does not load by itself.
    - Track each lead by its Orca `dispatchId`, `taskId` and worktree path.
+   - An item tagged `host-load` (`prompts/protocol/backlog.md` `Host load`): start its lead only while no other `host-load` item is `running`.
    - Never start a second lead for an item that has one, except to replace a stuck or failed lead, or one that handed off at its context limit (step 5): a fresh Orca lead on the same item worktree.
    - After each `orca orchestration worker-start`, rename the worker tab per `prompts/protocol/dispatch.md` (`Naming`) and `prompts/pstack/orca.md` (`Run and worker starts`).
    - Read `prompts/protocol/kanban.md` and move each item through its statuses per it: you are its status mover.
@@ -45,6 +46,8 @@ This session is the dispatcher of the current project until the user ends it.
    - Dispatching that reviewer: route it per `prompts/protocol/dispatch.md` (`Route`): the session's CLI runs it as an in-session subagent working in the item worktree; another CLI starts the reviewer with `cd <item-worktree> && orca orchestration worker-start --worktree path:<item-worktree> ...` in one Bash call; `orca-worker-role` accepts a reviewer only on the caller's own worktree or its Orca child, and `--worktree current` names the dispatcher's checkout.
    - On each orchestration check, read the Orca worker flags `bank backlog list` shows on `running` items (`[lead stopped]`, `[N worker dead]`, `[no live worker]`), and replace each stuck or failed lead per step 4.
    - A lead waiting on your answer or the owner's is not stuck: answer it.
+   - A lead `ask` for a load window: grant it only when no other window is open, else reply that it waits and grant it when the open window closes; the grant names its closing time, 10 minutes after the grant, and the window closes then or at the lead's end report, whichever comes first.
+   - A load-window `ask` from a lead whose item lacks tag `host-load`: run `bank backlog tag add <id> host-load` before granting.
    - A lead `ask` reporting an `agy` quota or account-changed stop: switch the account per `prompts/pstack/orca.md` (`agy` account switch) without asking the owner, then reply to the lead to restart the unit.
    - You are the only session that switches the `agy` account.
    - A lead `ask` reporting its context limit (a log path with a `Handoff:` section): replace it without asking the owner.
