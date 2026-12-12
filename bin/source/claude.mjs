@@ -145,6 +145,22 @@ export function recentTranscripts(sinceMs, root = claudeProjectsDir()) {
   return out.sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
 
+/** @param {string} root @returns {Array<[string, string]>} */
+function subagentTranscriptPaths(root) {
+  const out = [];
+  const list = dir => { try { return readdirSync(dir); } catch { return []; } };
+  for (const proj of list(root)) {
+    for (const session of list(join(root, proj))) {
+      const subDir = join(root, proj, session, 'subagents');
+      for (const f of list(subDir)) {
+        const m = /^agent-(.+)\.jsonl$/.exec(f);
+        if (m) out.push([m[1], join(subDir, f)]);
+      }
+    }
+  }
+  return out;
+}
+
 /** @param {string} [root] */
 export function claudeTranscriptIndex(root = claudeProjectsDir()) {
   const byId = new Map();
@@ -155,6 +171,9 @@ export function claudeTranscriptIndex(root = claudeProjectsDir()) {
   }
   for (const t of rows) {
     if (t.session_id) byId.set(t.session_id, t.transcript_path);
+  }
+  for (const [agentId, path] of subagentTranscriptPaths(root)) {
+    if (!byId.has(agentId)) byId.set(agentId, path);
   }
   return byId;
 }
