@@ -9,6 +9,7 @@ import { parse, bodyOf } from '../../infra/frontmatter.mjs';
 import { ROOT } from '../../infra/roots.mjs';
 import { SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, skillsHome } from '../../entity/skill.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
+import { SANDBOX_EXEC } from '../../infra/agy-sandbox.mjs';
 import { runFiles } from '../../entity/run.mjs';
 import { putIn } from '../../testkit.mjs';
 import { cfg } from '../../infra/config.mjs';
@@ -30,7 +31,7 @@ const fakeSpawn = emit => /** @type {typeof import('node:child_process').spawn} 
   return c;
 }));
 /** @param {Partial<Parameters<typeof spawnRole>[0]> & { role: string, runDir: string, prompt: string }} o */
-const callSpawnRole = o => spawnRole(/** @type {Parameters<typeof spawnRole>[0]} */ (/** @type {unknown} */ (o)));
+const callSpawnRole = o => spawnRole(/** @type {Parameters<typeof spawnRole>[0]} */ (/** @type {unknown} */ ({ canSandbox: true, ...o })));
 const RESULT = [{ type: 'assistant' }, { type: 'result', is_error: false, subtype: 'success', total_cost_usd: 0.02 }];
 
 test('runner: curate agent files pin no model; config owns every role model', () => {
@@ -442,13 +443,25 @@ test('spawnRole: backend=agy spawns agy binary with agyArgv; default spawns clau
 
     process.env.BANK_CURATE_BACKEND = 'agy';
     await callSpawnRole({ role: 'writer', runDir, bank, prompt: 'p', spawnImpl: captureSpawn });
-    assert.equal(calls[1].cmd, 'agy');
-    assert.deepEqual(calls[1].args, agyArgv({ role: 'writer', runDir, bank, prompt: 'p' }));
+    assert.equal(calls[1].cmd, SANDBOX_EXEC);
+    assert.deepEqual(calls[1].args.slice(2), ['agy', ...agyArgv({ role: 'writer', runDir, bank, prompt: 'p' })]);
+    const writerProfile = calls[1].args[1];
+    assert.equal(calls[1].args[0], '-p');
+    assert.ok(writerProfile.includes(`(subpath "${realOrSelf(bank)}")`), 'bank readable');
+    assert.ok(writerProfile.includes(`(subpath "${realOrSelf(runDir)}")`), 'run dir readable and writable');
+    assert.ok(!writerProfile.includes(realOrSelf(FRAMEWORK_SKILLS_DIR)), 'writer gets no framework dirs');
 
     process.env.BANK_AGY_BIN = '/custom/bin/agy';
     await callSpawnRole({ role: 'drafter', runDir, bank, prompt: 'p', spawnImpl: captureSpawn });
-    assert.equal(calls[2].cmd, '/custom/bin/agy');
-    assert.deepEqual(calls[2].args, agyArgv({ role: 'drafter', runDir, bank, prompt: 'p' }));
+    assert.equal(calls[2].cmd, SANDBOX_EXEC);
+    assert.deepEqual(calls[2].args.slice(2), ['/custom/bin/agy', ...agyArgv({ role: 'drafter', runDir, bank, prompt: 'p' })]);
+    for (const d of [FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR]) assert.ok(calls[2].args[1].includes(`(subpath "${realOrSelf(d)}")`), d);
+
+    const n = calls.length;
+    const closed = await callSpawnRole({ role: 'writer', runDir, bank, prompt: 'p', spawnImpl: captureSpawn, canSandbox: false });
+    assert.equal(closed.ok, false);
+    assert.match(/** @type {string} */ (closed.error), /sandbox-exec/);
+    assert.equal(calls.length, n, 'agy never spawned unsandboxed');
   } finally {
     if (prevBackend === undefined) delete process.env.BANK_CURATE_BACKEND;
     else process.env.BANK_CURATE_BACKEND = prevBackend;
