@@ -447,6 +447,52 @@ test('uninstall restores Orca bot memory links as real copies and keeps the bank
   assert.ok(existsSync(join(bot, 'SOUL.md')));
 });
 
+/** @param {Record<string, string>} env @param {string} bot */
+const setupThenUninstall = (env, bot) => {
+  mkdirSync(join(bot, 'memory'), { recursive: true });
+  writeFileSync(join(bot, 'MEMORY.md'), 'fact one\n');
+  writeFileSync(join(bot, 'memory/topic.md'), 'topic\n');
+  assert.equal(run(env, 'setup').status, 0);
+  const u = run(env, 'uninstall');
+  assert.equal(u.status, 0, u.stdout + u.stderr);
+};
+
+test('setup after uninstall relinks restored Orca bot memory that matches the bank copy', () => {
+  const botsDir = tmp();
+  const { home, env } = roundTripEnv({ BANK_ORCA_BOTS_DIR: botsDir });
+  const bot = join(botsDir, 'reviewer');
+  setupThenUninstall(env, bot);
+  const dry = run(env, 'setup', '--dry');
+  assert.match(dry.stdout, /^would relink .*reviewer\/MEMORY\.md/m);
+  assert.match(dry.stdout, /^would relink .*reviewer\/memory\b/m);
+  assert.ok(lstatSync(join(bot, 'MEMORY.md')).isFile());
+  const r = run(env, 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const bankBot = join(home, 'bank/work/global/bots/reviewer');
+  assert.equal(readlinkSync(join(bot, 'MEMORY.md')), join(bankBot, 'MEMORY.md'));
+  assert.equal(readlinkSync(join(bot, 'memory')), join(bankBot, 'memory'));
+  assert.equal(readFileSync(join(bot, 'MEMORY.md'), 'utf8'), 'fact one\n');
+  assert.equal(readFileSync(join(bot, 'memory/topic.md'), 'utf8'), 'topic\n');
+});
+
+test('setup after uninstall keeps an edited restored Orca bot memory as a conflict and leaves it untouched', () => {
+  const botsDir = tmp();
+  const { home, env } = roundTripEnv({ BANK_ORCA_BOTS_DIR: botsDir });
+  const bot = join(botsDir, 'reviewer');
+  setupThenUninstall(env, bot);
+  writeFileSync(join(bot, 'MEMORY.md'), 'fact one\nedited\n');
+  writeFileSync(join(bot, 'memory/new.md'), 'new\n');
+  const r = run(env, 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^conflict .*reviewer\/MEMORY\.md/m);
+  assert.match(r.stdout, /^conflict .*reviewer\/memory\b/m);
+  assert.ok(lstatSync(join(bot, 'MEMORY.md')).isFile());
+  assert.equal(readFileSync(join(bot, 'MEMORY.md'), 'utf8'), 'fact one\nedited\n');
+  assert.ok(lstatSync(join(bot, 'memory')).isDirectory());
+  assert.equal(readFileSync(join(home, 'bank/work/global/bots/reviewer/MEMORY.md'), 'utf8'), 'fact one\n');
+  assert.equal(existsSync(join(home, 'bank/work/global/bots/reviewer/memory/new.md')), false);
+});
+
 test('uninstall removes empty setup-lock and CFG when empty, but preserves non-empty setup-lock', () => {
   const home = tmp(), sd = join(tmp(), 's');
   stubClaude(sd, join(tmp(), 'l.txt'));
