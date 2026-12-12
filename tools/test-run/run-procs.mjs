@@ -93,13 +93,18 @@ export function signalPids(pids, signal) {
   }
 }
 
-/** SIGTERM each pid, wait up to waitMs for it to exit, then SIGKILL the rest. */
+/** SIGTERM each pid, wait up to waitMs for it to exit, SIGKILL the rest; returns once the pids are gone or a second waitMs passes. */
 export function killPids(pids, waitMs) {
   const own = pids.filter((pid) => pid !== process.pid);
   signalPids(own, 'SIGTERM');
-  const deadline = Date.now() + waitMs;
-  while (own.some(isAlive) && Date.now() < deadline) pause(20);
+  waitGone(own, waitMs);
   signalPids(own.filter(isAlive), 'SIGKILL');
+  waitGone(own, waitMs);
+}
+
+function waitGone(pids, waitMs) {
+  const deadline = Date.now() + waitMs;
+  while (pids.some(isAlive) && Date.now() < deadline) pause(20);
 }
 
 /** Polls until no process of the run is left or graceMs passes; returns the survivors. */
