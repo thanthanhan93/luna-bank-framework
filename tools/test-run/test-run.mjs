@@ -8,6 +8,7 @@ import { cfg } from '../../bin/infra/config.mjs';
 import { git, branch, project } from '../../bin/infra/git.mjs';
 import { takeLock, lockPid, lockToken, releaseLock, lockPath } from '../../bin/infra/lock.mjs';
 import { BANK } from '../../bin/infra/roots.mjs';
+import { applyDeadlineProfile } from '../../bin/infra/test-deadline-profile.mjs';
 import { RUN_ID_ENV } from '../../bin/infra/detach.mjs';
 import { RUN_TMP_PREFIX, listRunProcs, listStaleRunProcs, killPids, signalPids, waitForRunExit } from './run-procs.mjs';
 import { TEST_ROOTS, buildImportGraph, selectTests, collectRepoFiles, changedFilesFromGit } from './test-select.mjs';
@@ -73,7 +74,7 @@ function lowPriority(args) {
 function runNodeTest(targets, resultsFile, run, onChild) {
   return new Promise((resolve) => {
     /** @type {NodeJS.ProcessEnv} */
-    const env = { ...process.env, [RUN_ID_ENV]: run.id, TMPDIR: run.tmp };
+    const env = applyDeadlineProfile({ ...process.env, [RUN_ID_ENV]: run.id, TMPDIR: run.tmp });
     delete env.NODE_TEST_CONTEXT;
     const args = [
       '--test',
