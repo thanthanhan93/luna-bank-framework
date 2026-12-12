@@ -17,12 +17,26 @@ const { parse } = await load('bin/infra/frontmatter.mjs');
 const { guardProblems } = await load('bin/entity/guard-lint.mjs');
 const { runFixtures } = await load('bin/feature/guard/guard-check.mjs');
 
-const mkAgentsRepo = (roles = ['implementer', 'reviewer', 'researcher']) => {
+const MODELS_MD = cell => [
+  '| pstack role | claude | opencode | agy |',
+  '| --- | --- | --- | --- |',
+  '| reviewer | opus | jet-executor/glm-5p3 | gemini-4-neon |',
+  `| lead | ${cell} | jet-planner/glm-5p3-flash | - |`,
+  '',
+].join('\n');
+
+const mkAgentsRepo = (roles = ['implementer', 'reviewer', 'researcher'], leadCell = 'role-lead') => {
   const dir = tmp();
   mkdirSync(join(dir, 'prompts', 'agents'), { recursive: true });
   for (const r of roles) writeFileSync(join(dir, 'prompts', 'agents', `${r}.md`), `# ${r}\n`);
+  if (leadCell) {
+    mkdirSync(join(dir, 'prompts', 'pstack'), { recursive: true });
+    writeFileSync(join(dir, 'prompts', 'pstack', 'models.md'), MODELS_MD(leadCell));
+  }
   return dir;
 };
+
+const LEAD_FLAGS = '--agent claude --model role-lead';
 
 const bashEv = (command, cwd) => ({
   hook_event_name: 'PreToolUse',
@@ -63,15 +77,15 @@ test('blocks worker-start with missing or unlisted role across --spec, --spec-fi
     ['orca orchestration worker-start --spec-file=good.md', false],
     ['orca orchestration worker-start --spec-file bad.md', true],
     ['orca orchestration worker-start --spec-file ghost.md', true],
-    ['orca orchestration worker-start --spec "Read prompts/commands/lead/SKILL.md and act as item lead."', false],
-    ['orca orchestration worker-start --spec "Read /abs/worker.md before anything else.\n/lead lead-as-command"', false],
-    ['orca orchestration worker-start --spec "/lead lead-as-command"', false],
-    ["orca orchestration worker-start --agent claude --spec-file - <<'EOF'\nRead /abs/worker.md before anything else.\n/lead my-item-123\nEOF", false],
+    [`orca orchestration worker-start ${LEAD_FLAGS} --spec "Read prompts/commands/lead/SKILL.md and act as item lead."`, false],
+    [`orca orchestration worker-start ${LEAD_FLAGS} --spec "Read /abs/worker.md before anything else.\n/lead lead-as-command"`, false],
+    [`orca orchestration worker-start ${LEAD_FLAGS} --spec "/lead lead-as-command"`, false],
+    [`orca orchestration worker-start ${LEAD_FLAGS} --spec-file - <<'EOF'\nRead /abs/worker.md before anything else.\n/lead my-item-123\nEOF`, false],
     ['orca orchestration worker-start --spec "/lead"', true],
     ['orca orchestration worker-start --spec "See /lead foo in middle"', true],
     ['orca orchestration worker-start --spec "Read prompts/commands/other/SKILL.md"', true],
     ["orca orchestration worker-start --agent claude --spec-file - <<'EOF'\nRead prompts/agents/researcher.md\nEOF", false],
-    ["orca orchestration worker-start --agent claude --spec-file - <<-EOF\n\tRead prompts/commands/lead/SKILL.md\nEOF", false],
+    [`orca orchestration worker-start ${LEAD_FLAGS} --spec-file - <<-EOF\n\tRead prompts/commands/lead/SKILL.md\nEOF`, false],
     ["orca orchestration worker-start --agent claude --spec-file - <<-EOF\n\tRead prompts/agents/lead.md\nEOF", true],
     ["orca orchestration worker-start \\\n  --agent claude \\\n  --spec-file - <<'EOF'\nNo role here\nEOF", true],
     ["cat <<'EOF' | orca orchestration worker-start --agent claude --spec-file -\nRead prompts/agents/researcher.md\nEOF", false],
@@ -212,13 +226,13 @@ test('allows shared lead worktree for implementer and parallel reviewers, isolat
   assert.equal(passOtherRole.fire, false, 'researcher with --worktree current should pass');
 
   const passLead = check(
-    bashEv('orca orchestration worker-start --worktree current --spec "/lead lbf-93"', caller),
+    bashEv(`orca orchestration worker-start ${LEAD_FLAGS} --worktree current --spec "/lead lbf-93"`, caller),
     { lookupWorktree },
   );
   assert.equal(passLead.fire, false, 'lead spawn with --worktree current should pass');
 
   const passLeadSkill = check(
-    bashEv('orca orchestration worker-start --worktree current --spec "Read prompts/commands/lead/SKILL.md and act as item lead."', caller),
+    bashEv(`orca orchestration worker-start ${LEAD_FLAGS} --worktree current --spec "Read prompts/commands/lead/SKILL.md and act as item lead."`, caller),
     { lookupWorktree },
   );
   assert.equal(passLeadSkill.fire, false, 'pure lead SKILL.md spawn with --worktree current should pass');
@@ -378,4 +392,65 @@ test('reviewer on an item worktree with no Orca parent passes only when started 
 
   assert.equal(check(bashEv(start, dispatcherCheckout), { lookupWorktree }).fire, true);
   assert.equal(check(bashEv(`cd ${itemWorktree} && ${start}`, dispatcherCheckout), { lookupWorktree }).fire, false);
+});
+
+test('lead worker-start must carry --agent claude, the lead row claude model, and no --effort', () => {
+  const repo = mkAgentsRepo();
+  writeFileSync(join(repo, 'lead-spec.md'), 'Read /abs/worker.md before anything else.\n/lead my-item-1\n');
+  const spec = '--spec "/lead lbf-259"';
+  const start = flags => `orca orchestration worker-start ${flags}`;
+
+  const fireCases = [
+    [`${start('--agent opencode --model jet-planner/glm-5p3-flash --worktree path:.')} ${spec}`, /--agent claude.*opencode/],
+    [`${start('--model role-lead')} ${spec}`, /--agent claude/],
+    [`${start('--agent claude --model opus')} ${spec}`, /--model role-lead.*opus/],
+    [`${start('--agent claude')} ${spec}`, /--model role-lead/],
+    [`${start('--agent claude --model role-lead --effort high')} ${spec}`, /--effort/],
+    [`${start('--agent claude --model opus --spec-file lead-spec.md')}`, /--model role-lead/],
+    [`${start('--agent opencode --spec-file - <<\'EOF\'')}\n/lead my-item-1\nEOF`, /--agent claude/],
+    [`${start('--agent claude --model sonnet --spec-file - <<\'EOF\'')}\nRead prompts/commands/lead/SKILL.md\nEOF`, /--model role-lead/],
+  ];
+  for (const [cmd, detail] of fireCases) {
+    const r = check(bashEv(cmd, repo));
+    assert.equal(r.fire, true, cmd);
+    assert.match(r.detail, detail, cmd);
+    assert.ok(r.detail.length <= 200);
+  }
+
+  const passCases = [
+    `${start(`${LEAD_FLAGS} --worktree path:.`)} ${spec}`,
+    `${start('--agent=claude --model=role-lead')} ${spec}`,
+    `${start(`${LEAD_FLAGS} --spec-file lead-spec.md`)}`,
+    `${start(`${LEAD_FLAGS} --spec-file - <<'EOF'`)}\n/lead my-item-1\nEOF`,
+    `${start('--agent opencode --model jet-executor/glm-5p3')} --spec "Read prompts/agents/researcher.md"`,
+    `${start('--agent opencode --effort high --task t_1')} ${spec}`,
+  ];
+  for (const cmd of passCases) {
+    assert.equal(check(bashEv(cmd, repo)).fire, false, cmd);
+  }
+});
+
+test('lead model check follows the lead row claude cell and fails open when models.md or the row is unreadable', () => {
+  const emptyFw = tmp();
+  const prevFw = process.env.BANK_FRAMEWORK;
+  try {
+    process.env.BANK_FRAMEWORK = emptyFw;
+    const cmd = model => `orca orchestration worker-start --agent claude --model ${model} --spec "/lead lbf-259"`;
+
+    const custom = mkAgentsRepo(['researcher'], 'lead-x');
+    assert.equal(check(bashEv(cmd('lead-x'), custom)).fire, false);
+    assert.equal(check(bashEv(cmd('role-lead'), custom)).fire, true);
+
+    const noModels = mkAgentsRepo(['researcher'], '');
+    assert.equal(check(bashEv(cmd('anything'), noModels)).fire, false);
+    assert.equal(check(bashEv('orca orchestration worker-start --agent opencode --spec "/lead lbf-259"', noModels)).fire, true);
+
+    const noRow = mkAgentsRepo(['researcher'], '');
+    mkdirSync(join(noRow, 'prompts', 'pstack'), { recursive: true });
+    writeFileSync(join(noRow, 'prompts', 'pstack', 'models.md'), '| pstack role | claude |\n| --- | --- |\n| reviewer | opus |\n');
+    assert.equal(check(bashEv(cmd('anything'), noRow)).fire, false);
+  } finally {
+    if (prevFw === undefined) delete process.env.BANK_FRAMEWORK;
+    else process.env.BANK_FRAMEWORK = prevFw;
+  }
 });

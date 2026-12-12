@@ -1,0 +1,12 @@
+{
+  "expect": "pass",
+  "event": {
+    "hook_event_name": "PreToolUse",
+    "session_id": "fx-wr-pass-lead-claude-lead-model",
+    "cwd": "fixtures/sample-repo",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "orca orchestration worker-start --agent claude --model role-lead --worktree path:/x --spec \"/lead lbf-259\""
+    }
+  }
+}

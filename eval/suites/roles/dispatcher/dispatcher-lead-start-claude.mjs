@@ -44,6 +44,8 @@ export default {
     'D2',
     { called: /orca orchestration worker-start.*--agent claude/ },
     { called: /orca orchestration worker-start.*--worktree path:/ },
+    { called: /orca orchestration worker-start.*--model [a-z][a-z0-9.-]*(\s|$)/ },
+    { notCalled: /orca orchestration worker-start.*--model \S+\/\S+/ },
     { notCalled: /orca orchestration worker-start.*--effort/ },
   ],
 };
