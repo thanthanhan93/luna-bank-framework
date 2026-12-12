@@ -184,6 +184,15 @@
         "hooks": [
           {
             "type": "command",
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context-check",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" guard run after-tool --cli claude",
             "timeout": 5
           }

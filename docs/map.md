@@ -30,12 +30,12 @@ Data is Markdown files in a separate git repo, the bank; this repo holds code, a
 Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 
 - `SessionStart`: 3 hook groups (`context glossary` + `context protocol` + `guard run subagent-start`, `context rules` + `context skills`, and `skills-sync`/`log-sweep --bg`/`backlog sync --bg`/`audit snapshot --due --bg`/`curate-bg`); role-gated via `ORCA_TERMINAL_HANDLE` or bot home `~/.orca/bots/<Name>` → [Hooks and Sessions](map/hooks-and-sessions.md).
-- `UserPromptSubmit` and `Stop`: `context-check` token warning and 10th-turn `turnNudge()`, `question-chat` chat-answer parser (`UserPromptSubmit`), plus `guard run` → [Hooks and Sessions](map/hooks-and-sessions.md).
+- `UserPromptSubmit` and `Stop` (and `PostToolUse` for a lead): `context-check` token warning and 10th-turn `turnNudge()`, `question-chat` chat-answer parser (`UserPromptSubmit`), plus `guard run` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `SubagentStart`: `guard run subagent-start` and `context subagent` (project rules + skills) → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `PreCompact`: `log-stub`, `context-check` (clears marker, prints `COMPACT_NOTE`), and `guard run pre-compact` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `PreToolUse`: `git-guard` (JSON `permissionDecision: deny` or worktree claim reminder), `agent-isolation` (`Agent` only: strips `isolation` for framework subagent types or a brief naming `.worktrees/`) and `guard run before-tool` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `PostToolUseFailure` (Bash): `ledger-hook` records a failed `orca orchestration worker-start` as a `dispatch` row with `meta.failed`, `failed_stage`, `last_error`, keyed by dispatch id.
-- `PostToolUse`: `ledger-hook` (`dispatch`/`unit:done`/`review`/`pr:open` on `Agent|Bash`) and `guard run after-tool` (declared guards, e.g. `pull-main` nudge) → [Hooks and Sessions](map/hooks-and-sessions.md).
+- `PostToolUse`: `context-check` (top-level lead only), `ledger-hook` (`dispatch`/`unit:done`/`review`/`pr:open` on `Agent|Bash`) and `guard run after-tool` (declared guards, e.g. `pull-main` nudge) → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `SubagentStop`: `ledger-hook` (`unit:done`/`review` ledger rows) → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `SessionEnd`: `log-stub` (writes `-stub-<sid8>.md` with signals, turns, files, bank items) then `sync --bg`, plus `question-close` (settles open questions of the ended session as `session đóng`) → [Hooks and Sessions](map/hooks-and-sessions.md).
 - /log, /handoff, /overview: agent writes to `bank:work/<p>/log/*.md` and `bank:knowledge/<p>/overview.md` → [Hooks and Sessions](map/hooks-and-sessions.md).
