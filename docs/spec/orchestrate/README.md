@@ -156,7 +156,7 @@ Trigger/Input: end of the run, a pause, or a pickup.
 | pause | normal | `Handoff:` section written per `prompts/protocol/log.md`; a lead may write the `HANDOFF: <log>` comment; no lane or link change (no create, claim, release or status) | none | prompt: `prompts/pstack/bank.md` § Bank bridge; `prompts/protocol/log.md` § Handoff; `prompts/protocol/kanban.md` § Steps (Start) |
 | pickup | normal | previous `Handoff:` (`bank recent`) and claimed item (`bank backlog show`) read first | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
 | dispatcher | all items settle | dispatcher writes its own session log and hands merge-ready PRs to the owner | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
-| dispatcher | owner asks for a report, or a batch settles | one self-contained message: `Needs you` (numbered), `Finished`, `Running`, one line per item, only changes since the last report, unchanged items as one count line; silent between settles; a pending owner question once | none | prompt: `prompts/commands/dispatcher/SKILL.md` steps 6, 8, 9; measured by role invariants D12-D14 (`bin/feature/audit/role-invariants-dispatcher-report.mjs`) |
+| dispatcher | owner asks for a report, or a batch settles | one self-contained message: `Needs you` (numbered), `Finished`, `Running`, one line per item, `Needs you` items relisted in every report until the owner handles them, `Finished` and `Running` only changes since the last report with unchanged items as one count line, the full list on request; silent between settles | none | prompt: `prompts/commands/dispatcher/SKILL.md` steps 6, 8, 9; measured by role invariants D12-D14 (`bin/feature/audit/role-invariants-dispatcher-report.mjs`) |
 
 ## Invariants
 

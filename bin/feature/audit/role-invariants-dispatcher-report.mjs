@@ -1,4 +1,4 @@
-// Dispatcher invariants D12-D14: owner report shape (silent between settles, only changes, question shown once). Used by: bin/feature/audit/role-invariants-dispatcher-merge.mjs.
+// Dispatcher invariants D12-D14: owner report shape (silent between settles, only changes, owner question stays listed until handled). Used by: bin/feature/audit/role-invariants-dispatcher-merge.mjs.
 import { isDispatcher, bashSegments, isWorkerStart, isLeadWorkerStart, leadItemKey, isBankSubcmd, isOrcaSubcmd, humanTurns, itemKey, positionalAfter, PR_REF_RE } from './role-invariants-shared.mjs';
 import { trackWrittenFiles, resolveWorkerSpec, splitCheckMessages, extractAskBlocks } from './role-invariants-evidence.mjs';
 /** @typedef {import('./role-normalize.mjs').NormalizedSession} NormalizedSession */
@@ -32,11 +32,15 @@ function keysInLine(line) {
   return [...line.matchAll(ITEM_KEY_GLOBAL_RE)].map(m => itemKey(m[1]));
 }
 
-/** @param {NormalizedReply} reply @returns {Map<string, string>} item key to normalized line text */
+/** Item lines outside the `Needs you` section, which is relisted every report. @param {NormalizedReply} reply @returns {Map<string, string>} item key to normalized line text */
 function itemLines(reply) {
   /** @type {Map<string, string>} */
   const out = new Map();
+  let inNeeds = false;
   for (const line of nonEmptyLines(reply.text)) {
+    const heading = /^[\s#*_-]*(needs you|finished|running)\b/i.exec(line);
+    if (heading) inNeeds = heading[1].toLowerCase() === 'needs you';
+    if (inNeeds) continue;
     const keys = keysInLine(line);
     if (!keys.length) continue;
     const norm = line.toLowerCase().replace(/\*/g, '').replace(/^[\s\-0-9.)]+/, '').replace(/\s+/g, ' ').trim();
@@ -125,7 +129,7 @@ export function checkD12(session) {
 }
 
 /**
- * D13: a report reply that repeats an item line identical to the one in the previous report reply.
+ * D13: a report reply that repeats a `Finished` or `Running` item line identical to the one in the previous report reply (`Needs you` lines are relisted on purpose).
  *
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}
@@ -160,7 +164,7 @@ function mentionsQuestion(reply, id) {
 }
 
 /**
- * D14 (evidence = last tool call before the second reply): a pending owner question (asked, not yet answered, withdrawn or skipped) shown in a second reply.
+ * D14 (evidence = last tool call before the report): a report reply that drops a pending owner question (asked and shown in an earlier reply, not yet answered, withdrawn or skipped) from `Needs you`.
  *
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}
@@ -173,8 +177,8 @@ export function checkD14(session) {
   const out = [];
   /** @type {Set<string>} */
   const pending = new Set();
-  /** @type {Map<string, number>} */
-  const shownIn = new Map();
+  /** @type {Set<string>} */
+  const shownIn = new Set();
   const flagged = new Set();
   let turnsSeen = 0;
   const advanceTurns = (/** @type {number} */ upTo) => {
@@ -189,12 +193,12 @@ export function checkD14(session) {
       const r = replies[next];
       advanceTurns(r.afterTurn);
       for (const id of pending) {
-        if (!mentionsQuestion(r, id)) continue;
-        if (shownIn.has(id) && shownIn.get(id) !== next && !flagged.has(id)) {
+        if (mentionsQuestion(r, id)) {
+          shownIn.add(id);
+        } else if (shownIn.has(id) && isReportReply(r) && !flagged.has(id)) {
           flagged.add(id);
-          out.push({ invariant: 'D14', evidence: replyEvidence(r), detail: `owner question #${id} shown in more than one reply` });
+          out.push({ invariant: 'D14', evidence: replyEvidence(r), detail: `report dropped pending owner question #${id}` });
         }
-        if (!shownIn.has(id)) shownIn.set(id, next);
       }
       next++;
     }

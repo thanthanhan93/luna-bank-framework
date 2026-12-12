@@ -1300,12 +1300,14 @@ test('D13 flags a report that repeats an unchanged item line from the previous r
   assert.match(out[0].detail, /lbf-1/);
 });
 
-test('D13 passes when item text changed, when unchanged items are folded, and when the repeat is not in the previous report', () => {
+test('D13 passes when item text changed, when unchanged items are folded, when Needs you items are relisted, and when the repeat is not in the previous report', () => {
   const first = 'Running\n1. LBF-1 Alpha - in review\n2. LBF-2 Beta - coding';
   const changed = 'Running\n- LBF-1 Alpha - merged\n- LBF-2 Beta - PR open';
   assert.deepEqual(checkD13(mkReportSession([], [HUMAN_TURN], [reply(first, 0, 1), reply(changed, 0, 1)])), []);
   const folded = 'Finished\n- LBF-3 Gamma - merged\n- LBF-4 Delta - merged\n2 unchanged';
   assert.deepEqual(checkD13(mkReportSession([], [HUMAN_TURN], [reply(first, 0, 1), reply(folded, 0, 1)])), []);
+  const needs = 'Needs you\n1. LBF-1 Alpha - merge approval for PR 5\n2. LBF-2 Beta - confirm DEFAULT\nRunning\n- LBF-3 Gamma - coding';
+  assert.deepEqual(checkD13(mkReportSession([], [HUMAN_TURN], [reply(needs, 0, 1), reply(needs.replace('coding', 'review'), 0, 1)])), []);
   const skip = 'Running\n- LBF-9 Other - x\n- LBF-8 Another - y';
   assert.deepEqual(checkD13(mkReportSession([], [HUMAN_TURN], [reply(first, 0, 1), reply(skip, 0, 1), reply(first, 0, 1)])), []);
 });
@@ -1314,31 +1316,37 @@ const ASK_OUT = '#12 LBF-5 pick a path\n  A. one\n  B. two';
 const askCall = { ...bashCall('bank question ask --opt a --opt b --rec a "pick"'), output: ASK_OUT, afterTurn: 1 };
 const SHOW_Q = 'Needs you\n1. #12 [LBF-5] pick a path\n   A. one';
 
-test('D14 flags a pending question id shown in two different replies', () => {
-  const out = checkD14(mkReportSession([askCall], [HUMAN_TURN, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply(SHOW_Q, 1, 2)]));
+const OTHER_REPORT = 'Running\n- LBF-7 Alpha - coding\n- LBF-8 Beta - review';
+
+test('D14 flags a report that drops a pending question shown in an earlier reply', () => {
+  const out = checkD14(mkReportSession([askCall], [HUMAN_TURN, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply(OTHER_REPORT, 1, 2)]));
   assert.equal(out.length, 1);
   assert.equal(out[0].invariant, 'D14');
   assert.match(out[0].detail, /#12/);
 });
 
-test('D14 passes when the question is shown once or the owner answered between replies', () => {
+test('D14 passes when the question is relisted, handled, or the later reply is not a report', () => {
+  assert.deepEqual(checkD14(mkReportSession([askCall], [HUMAN_TURN, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply(SHOW_Q, 1, 2)])), []);
   assert.deepEqual(checkD14(mkReportSession([askCall], [HUMAN_TURN], [reply(SHOW_Q, 1, 1)])), []);
-  const answered = mkReportSession([askCall], [HUMAN_TURN, { text: '12A', at: null }, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply(SHOW_Q, 1, 3)]);
+  const answered = mkReportSession([askCall], [HUMAN_TURN, { text: '12A', at: null }, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply(OTHER_REPORT, 1, 3)]);
   assert.deepEqual(checkD14(answered), []);
-  const closed = mkReportSession([askCall, { ...bashCall('bank question withdraw 12'), afterTurn: 1 }], [HUMAN_TURN], [reply(SHOW_Q, 1, 1), reply(SHOW_Q, 2, 1)]);
+  const closed = mkReportSession([askCall, { ...bashCall('bank question withdraw 12'), afterTurn: 1 }], [HUMAN_TURN], [reply(SHOW_Q, 1, 1), reply(OTHER_REPORT, 2, 1)]);
   assert.deepEqual(checkD14(closed), []);
-  const plain = mkReportSession([askCall], [HUMAN_TURN], [reply('see #12 later', 1, 1), reply('see #12 again', 1, 1)]);
-  assert.deepEqual(checkD14(plain), []);
+  const shortReply = mkReportSession([askCall], [HUMAN_TURN, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply('ack', 1, 2)]);
+  assert.deepEqual(checkD14(shortReply), []);
+  const neverShown = mkReportSession([askCall], [HUMAN_TURN], [reply(OTHER_REPORT, 1, 1)]);
+  assert.deepEqual(checkD14(neverShown), []);
 });
 
-test('D14 flags short re-shows of a pending question and ignores a PR number once the question is closed', () => {
-  const plainRef = 'Still waiting on you: `#12` (pick a path)';
-  assert.equal(checkD14(mkReportSession([askCall], [HUMAN_TURN, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply(plainRef, 1, 2)])).length, 1);
-  const optionRef = '- `#12` \u2014 pick a path? (A. one \u2605)';
-  const out = checkD14(mkReportSession([askCall], [HUMAN_TURN, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply(optionRef, 1, 2)]));
+test('D14 counts a short or backticked relist as shown, ignores DATA., and ignores a PR number once the question is closed', () => {
+  const plainRef = 'Needs you\n1. `#12` (pick a path)\n' + OTHER_REPORT;
+  assert.deepEqual(checkD14(mkReportSession([askCall], [HUMAN_TURN, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply(plainRef, 1, 2)])), []);
+  const optionRef = '- `#12` \u2014 pick a path? (A. one \u2605)\n' + OTHER_REPORT;
+  assert.deepEqual(checkD14(mkReportSession([askCall], [HUMAN_TURN, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply(optionRef, 1, 2)])), []);
+  const dataRef = '#12 see DATA. later\n' + OTHER_REPORT;
+  const out = checkD14(mkReportSession([askCall], [HUMAN_TURN, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply(dataRef, 1, 2)]));
   assert.equal(out.length, 1);
   assert.equal(out[0].evidence, 0);
-  assert.deepEqual(checkD14(mkReportSession([askCall], [HUMAN_TURN, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply('#12 see DATA. later', 1, 2)])), []);
   const prNumber = mkReportSession([askCall], [HUMAN_TURN, { text: '12A', at: null }, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply('merged PR `#12` [LBF-9]', 1, 3)]);
   assert.deepEqual(checkD14(prNumber), []);
 });

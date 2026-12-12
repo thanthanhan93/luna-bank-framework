@@ -72,7 +72,7 @@ export const INVARIANT_MEANINGS = {
   D11: 'Merges approved PRs only',
   D12: 'Silent between batch settles',
   D13: 'Reports only changes',
-  D14: 'Owner question shown once',
+  D14: 'Owner question stays listed',
   B1: 'Settles on owner choice',
   B2: 'Handoff after confirm',
   B3: 'Cached dispatcher handle',

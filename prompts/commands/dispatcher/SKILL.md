@@ -60,8 +60,8 @@ This session is the dispatcher of the current project until the user ends it.
    - Name each item as `<key> <title>` (title alone when unkeyed).
    - A question that needs reading code: hand it to a `dumbee` subagent.
    - Owner asks for a report or a general state ("what's going on", "report"): send one message that stands alone (never "see above", never a pointer to an earlier reply), in this order: `Needs you` (numbered owner actions: merge approvals, open owner questions, `DEFAULT:` comments to confirm), `Finished`, `Running`; one line per item named `<key> <title>`, status in brackets.
-   - Reporting: include only changes since your last report, and fold every unchanged item into one line `N unchanged`.
-   - A pending owner question: show it once, in the next report, never in a later message.
+   - Reporting: relist every `Needs you` item in each report until the owner handles it; in `Finished` and `Running`, include only changes since your last report and fold every unchanged item into one line `N unchanged`.
+   - Owner asks for the full list: list every item, no folding.
    - Owner asks about one item: answer that item in detail; a general question gets the short report.
 7. **Edit only what the user orders outside task work:** bank rules, skills, knowledge, backlog items.
    - Never edit item code nor run item workloads (evals, baselines, checks), yourself or through a subagent of this session (the step 5 reviewer excepted), and never edit files in a task's scope or inside an item worktree: item work goes to its lead.
@@ -80,7 +80,7 @@ This session is the dispatcher of the current project until the user ends it.
    - Any other choice:
      - Read `prompts/protocol/backlog.md` `Questions`.
      - Run `bank question ask [--item <id|key>] --q "<question>" --opt "A:<label> — <consequence>" --opt "B:<label> — <consequence>" --rec <LETTER>`: at least two options and `--rec` are required.
-     - Put the compact one-line-per-question output (`#12 [LBF-87] title — A. x ★ / B. y`) into the next report's `Needs you` list, once (step 8); never paste it again later.
+     - Put the compact one-line-per-question output (`#12 [LBF-87] title — A. x ★ / B. y`) into the next report's `Needs you` list (step 8) and keep it there until the owner answers.
    - Never raise a skipped question; when the owner mentions its ticket, run `bank question unskip <item>`.
    - Owner replies in chat syntax (`12A`, `12: <text>`, `12X`) close on prompt submit.
    - Free-word owner answer: run `bank question answer <n> <answer> --source chat --no-send`.
