@@ -22,9 +22,7 @@ put({ guard: 'other', kind: 'run', cli: 'claude' }, 'abcdef12', '2026-11-10T10:0
 put({ guard: 'gd', kind: 'fire', effect: 'inject', cli: 'opencode' }, 'ses_abcdef', '2026-11-11T10:00:00Z');
 put({ guard: 'gd', kind: 'fire', effect: 'block', cli: 'claude' }, 'abcdef12', '2026-11-11T08:00:00Z');
 put({ guard: 'gd', kind: 'fire', effect: 'block', cli: 'claude' }, 'abcdef12', '2026-11-16T09:00:00Z');
-// An agy session id does not start with `ses`: its platform comes from the record's `cli`, not the file name.
 put({ guard: 'gd', kind: 'fire', effect: 'block', cli: 'agy' }, '7f3c9a21', '2026-11-11T09:00:00Z');
-// A record without `cli` predates the field (writers pass it since 2026-12-07): its platform is unknown, so neither collector counts it.
 put({ guard: 'gd', kind: 'fire', effect: 'block' }, '0badc0de', '2026-11-11T09:30:00Z');
 
 test('guard v4 rows: one per day of an ended week, platform (from the record cli), project and guard, effects counted from fire records; the current week and cli-less records are left out', () => {
@@ -37,7 +35,7 @@ test('guard v4 rows: one per day of an ended week, platform (from the record cli
     ['2026-W46', '2026-11-11', 'opencode', 'gd', { block: 0, inject: 1 }, 1],
   ]);
   assert.ok(rows.every(r => !('results' in r)), 'no writer records a guard result, so rows carry no results column');
-  assert.deepEqual(rows.flatMap(({ kind, week, ...fields }) => checkRow(kind, fields)), [], 'rows match the current guard kind schema');
+  assert.deepEqual(rows.flatMap(({ kind, ...row }) => { const fields = { ...row }; delete fields.week; return checkRow(kind, fields); }), [], 'rows match the current guard kind schema');
 });
 
 test('guard-sessions rows: distinct session files over all guards, per day and platform from the record cli', () => {

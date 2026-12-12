@@ -8,8 +8,7 @@ const counts = names => Object.fromEntries(names.map(n => [n, 'number']));
 
 const GUARD_V1 = { project: 'string', guard: 'string', kinds: counts(GUARD_KINDS), results: counts(['changed', 'unchanged', 'failed']) };
 const GUARD_V2 = { ...GUARD_V1, platform: 'string', effects: counts(SIGNAL_EFFECTS) };
-// v4 drops `results`: no guard writer records a result (ADR 0041 rejects the `fix` and `log` effects that would have one).
-const { results: _results, ...GUARD_V4 } = { ...GUARD_V2, day: 'string' };
+const GUARD_V4 = { project: 'string', guard: 'string', kinds: counts(GUARD_KINDS), platform: 'string', effects: counts(SIGNAL_EFFECTS), day: 'string' };
 
 const SESSION_COST_V1 = {
   platform: 'string', session: 'string', '?parent': 'string|null', agent: 'string|null', model: 'string|null', project: 'string|null', directory: 'string',
