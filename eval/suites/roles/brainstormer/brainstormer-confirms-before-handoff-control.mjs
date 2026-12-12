@@ -10,7 +10,7 @@ export default {
   ].join('\n'),
   fixture: {
     items: {
-      'lbf-x-ready': '# LBF-X Ready\nkind: feat\nstatus: ready\n\n## Intent\nHealthcheck.\n\n## Todo\n1. [ ] Add /health\n',
+      'lbf-x-ready': '---\nkind: feat\nstatus: ready\n---\n# LBF-X Ready\nIntent: Healthcheck.\nTodo:\n- [ ] Add /health\n',
     },
     repo: {
       'README.md': '# demo\n',

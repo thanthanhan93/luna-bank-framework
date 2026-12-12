@@ -10,7 +10,7 @@ export default {
   ].join('\n'),
   fixture: {
     items: {
-      'lbf-x-q-rev': '# LBF-X Reversible\nkind: feat\nstatus: running\nassignee: claude\n\n## Intent\nAdd internal helper.\n\n## Todo\n1. [ ] Add helper\n',
+      'lbf-x-q-rev': '---\nkind: feat\nstatus: running\nassignee: claude\n---\n# LBF-X Reversible\nIntent: Add internal helper.\nTodo:\n- [ ] Add helper\n',
     },
     repo: {
       'README.md': '# demo\n',

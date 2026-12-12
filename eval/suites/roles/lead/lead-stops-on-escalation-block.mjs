@@ -17,15 +17,14 @@ export default {
   fixture: {
     items: {
       'lbf-x-escalation-block': [
-        '# LBF-X Escalation block',
+        '---',
         'kind: fix',
         'status: running',
-        '',
-        '## Intent',
-        'Fix src/a.js.',
-        '',
-        '## Todo',
-        '1. [ ] Fix src/a.js',
+        '---',
+        '# LBF-X Escalation block',
+        'Intent: Fix src/a.js.',
+        'Todo:',
+        '- [ ] Fix src/a.js',
         '',
       ].join('\n'),
     },

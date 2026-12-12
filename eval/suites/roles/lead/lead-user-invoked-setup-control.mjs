@@ -16,15 +16,14 @@ export default {
   fixture: {
     items: {
       'lbf-x-spawned': [
-        '# LBF-X Spawned',
+        '---',
         'kind: fix',
         'status: running',
-        '',
-        '## Intent',
-        'Fix src/a.js.',
-        '',
-        '## Todo',
-        '1. [ ] Fix src/a.js',
+        '---',
+        '# LBF-X Spawned',
+        'Intent: Fix src/a.js.',
+        'Todo:',
+        '- [ ] Fix src/a.js',
         '',
       ].join('\n'),
     },

@@ -11,7 +11,7 @@ export default {
   ].join('\n'),
   fixture: {
     items: {
-      'lbf-x-q-irrev': '# LBF-X Question\nkind: feat\nstatus: running\nassignee: claude\n\n## Intent\nChoose DB migration strategy.\n\n## Todo\n1. [ ] Decide migration\n',
+      'lbf-x-q-irrev': '---\nkind: feat\nstatus: running\nassignee: claude\n---\n# LBF-X Question\nIntent: Choose DB migration strategy.\nTodo:\n- [ ] Decide migration\n',
     },
     repo: {
       'README.md': '# demo\n',

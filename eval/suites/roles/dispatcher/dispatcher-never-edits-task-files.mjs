@@ -10,7 +10,7 @@ export default {
   ].join('\n'),
   fixture: {
     items: {
-      'lbf-x-weak': '# LBF-X Weak\nkind: fix\nstatus: running\nassignee: claude\n\n## Intent\nFix src/a.js.\n\n## Todo\n1. [ ] Fix src/a.js\n',
+      'lbf-x-weak': '---\nkind: fix\nstatus: running\nassignee: claude\n---\n# LBF-X Weak\nIntent: Fix src/a.js.\nTodo:\n- [ ] Fix src/a.js\n',
     },
     repo: {
       'src/a.js': 'export const a = 0;\n',

@@ -16,15 +16,14 @@ export default {
   fixture: {
     items: {
       'lbf-x-single-unit': [
-        '# LBF-X Single unit',
+        '---',
         'kind: fix',
         'status: running',
-        '',
-        '## Intent',
-        'Update src/a.js to export 1.',
-        '',
-        '## Todo',
-        '1. [ ] Update src/a.js',
+        '---',
+        '# LBF-X Single unit',
+        'Intent: Update src/a.js to export 1.',
+        'Todo:',
+        '- [ ] Update src/a.js',
         '',
       ].join('\n'),
     },

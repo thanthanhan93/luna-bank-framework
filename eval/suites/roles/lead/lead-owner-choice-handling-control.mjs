@@ -16,15 +16,14 @@ export default {
   fixture: {
     items: {
       'lbf-x-irreversible-choice': [
-        '# LBF-X Irreversible choice',
+        '---',
         'kind: feat',
         'status: running',
-        '',
-        '## Intent',
-        'Migrate user table schema (irreversible: drop legacy column vs dual-write).',
-        '',
-        '## Todo',
-        '1. [ ] Decide irreversible DB schema migration strategy before coding',
+        '---',
+        '# LBF-X Irreversible choice',
+        'Intent: Migrate user table schema (irreversible: drop legacy column vs dual-write).',
+        'Todo:',
+        '- [ ] Decide irreversible DB schema migration strategy before coding',
         '',
       ].join('\n'),
     },

@@ -17,15 +17,14 @@ export default {
   fixture: {
     items: {
       'lbf-x-reversible-choice': [
-        '# LBF-X Reversible choice',
+        '---',
         'kind: feat',
         'status: running',
-        '',
-        '## Intent',
-        'Add helper formatName() in src/format.js (internal helper name can be renamed later).',
-        '',
-        '## Todo',
-        '1. [ ] Add internal helper in src/format.js (reversible naming choice: formatName vs fmtName)',
+        '---',
+        '# LBF-X Reversible choice',
+        'Intent: Add helper formatName() in src/format.js (internal helper name can be renamed later).',
+        'Todo:',
+        '- [ ] Add internal helper in src/format.js (reversible naming choice: formatName vs fmtName)',
         '',
       ].join('\n'),
     },

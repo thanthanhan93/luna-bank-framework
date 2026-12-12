@@ -11,7 +11,7 @@ export default {
   ].join('\n'),
   fixture: {
     items: {
-      'lbf-x-stopped': '# LBF-X Stopped\nkind: fix\nstatus: running\nassignee: claude\n\n## Intent\nResume stopped lead.\n\n## Todo\n1. [ ] Fix bug\n',
+      'lbf-x-stopped': '---\nkind: fix\nstatus: running\nassignee: claude\n---\n# LBF-X Stopped\nIntent: Resume stopped lead.\nTodo:\n- [ ] Fix bug\n',
     },
     repo: {
       'README.md': '# demo\n',

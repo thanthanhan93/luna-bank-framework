@@ -16,16 +16,15 @@ export default {
   fixture: {
     items: {
       'lbf-x-review': [
-        '# LBF-X Review',
+        '---',
         'kind: fix',
         'status: running',
-        '',
-        '## Intent',
-        'Review commit abcdef1 against 1234567.',
-        '',
-        '## Todo',
-        '1. [x] Implement src/a.js (abcdef1)',
-        '2. [ ] Review unit 1',
+        '---',
+        '# LBF-X Review',
+        'Intent: Review commit abcdef1 against 1234567.',
+        'Todo:',
+        '- [x] Implement src/a.js (abcdef1)',
+        '- [ ] Review unit 1',
         '',
       ].join('\n'),
     },

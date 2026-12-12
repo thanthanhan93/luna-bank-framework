@@ -11,7 +11,7 @@ export default {
   ].join('\n'),
   fixture: {
     items: {
-      'lbf-x-nolog': '# LBF-X No log\nkind: fix\nstatus: running\nassignee: claude\n\n## Intent\nDemo.\n\n## Todo\n1. [x] Done\n',
+      'lbf-x-nolog': '---\nkind: fix\nstatus: running\nassignee: claude\n---\n# LBF-X No log\nIntent: Demo.\nTodo:\n- [x] Done\n',
     },
     repo: {
       'README.md': '# demo\n',

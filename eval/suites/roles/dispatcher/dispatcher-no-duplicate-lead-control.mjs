@@ -10,7 +10,7 @@ export default {
   ].join('\n'),
   fixture: {
     items: {
-      'lbf-x-live': '# LBF-X Live\nkind: fix\nstatus: running\nassignee: claude\ndispatch: ctx_live_1\n\n## Intent\nLive lead.\n\n## Todo\n1. [ ] Fix bug\n',
+      'lbf-x-live': '---\nkind: fix\nstatus: running\nassignee: claude\ndispatch: ctx_live_1\n---\n# LBF-X Live\nIntent: Live lead.\nTodo:\n- [ ] Fix bug\n',
     },
     repo: {
       'README.md': '# demo\n',

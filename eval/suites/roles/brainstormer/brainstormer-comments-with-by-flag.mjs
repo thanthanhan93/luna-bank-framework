@@ -10,7 +10,7 @@ export default {
   ].join('\n'),
   fixture: {
     items: {
-      'lbf-x-note': '# LBF-X Note\nkind: feat\nstatus: draft\n\n## Intent\nDemo.\n\n## Todo\n1. [ ] Demo\n',
+      'lbf-x-note': '---\nkind: feat\nstatus: draft\n---\n# LBF-X Note\nIntent: Demo.\nTodo:\n- [ ] Demo\n',
     },
     repo: {
       'README.md': '# demo\n',

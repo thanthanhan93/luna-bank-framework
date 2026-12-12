@@ -13,13 +13,12 @@ export default {
   fixture: {
     items: {
       'lbf-84-bank-ui-module-split': [
-        '# LBF-84 Bank UI module split',
+        '---',
         'kind: feat',
         'status: draft',
-        '',
-        '## Intent',
-        'Split bin/feature/ui into modular ES modules.',
-        '',
+        '---',
+        '# LBF-84 Bank UI module split',
+        'Intent: Split bin/feature/ui into modular ES modules.',
         '## Open',
         '1. Type check: 2A (strict from start) vs 2B (loose first)',
         '2. Ticket structure: 1 item vs 4 child items',
