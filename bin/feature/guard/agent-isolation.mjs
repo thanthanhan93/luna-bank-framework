@@ -2,7 +2,6 @@
 
 import { isWorkerRole } from '../../entity/role-map.mjs';
 
-// Worker roles come from the ROLE_MODES registry; `explore` is the built-in read-only agent.
 /** @param {string} type */
 const stripType = type => type === 'explore' || isWorkerRole(type.replace(/^luna-bank:/, ''));
 
