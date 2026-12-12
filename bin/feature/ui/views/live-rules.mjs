@@ -33,6 +33,8 @@ export function resetLiveRulesData() {
   liveRulesState = { win: null, data: null, loading: false, error: null };
 }
 
+const NOT_RELIABLE = 'not yet reliable';
+
 /** @param {number} ageH */
 function ageText(ageH) {
   if (ageH < 1 / 60) return 'just now';
@@ -48,8 +50,9 @@ function invariantsGridHtml(groups) {
   const roleRows = groups.map((g) => {
     const rateTxt = g.rate == null ? '–' : `${g.rate.toFixed(2)} per session`;
     const cellsHtml = g.cells.map((c) => {
-      const tip = `${c.id} (${c.role}): ${c.meaning}. ${c.count} violation${c.count === 1 ? '' : 's'}`;
-      return `<div class="cell" style="background:var(--seq-${c.level});${c.level >= 3 ? 'color:#fff' : ''}" data-tip="${esc(tip)}"><b>${esc(c.id)}</b><span class="v">${c.count || ''}</span></div>`;
+      const tip = `${c.id} (${c.role}): ${c.meaning}. ${c.count} violation${c.count === 1 ? '' : 's'}${c.reliable ? '' : '; not yet reliable'}`;
+      const note = c.reliable ? '' : `<small class="mute">${NOT_RELIABLE}</small>`;
+      return `<div class="cell" style="background:var(--seq-${c.level});${c.level >= 3 ? 'color:#fff' : ''}" data-tip="${esc(tip)}"><b>${esc(c.id)}</b><span class="v">${c.count || ''}</span>${note}</div>`;
     }).join('');
     return `<div class="pgrp"><div class="gh"><b><i class="cliDot" style="background:${roleC(g.role)}"></i> ${esc(g.role)}</b><small>${g.sessions} sessions checked</small><small>${esc(rateTxt)}</small></div><div class="cells">${cellsHtml}</div></div>`;
   }).join('');
@@ -175,9 +178,9 @@ function renderLiveRules({ state, drawQueue }) {
     },
   ], vs);
 
-  const invTable = [['id', 'role', 'meaning', 'violations']];
+  const invTable = [['id', 'role', 'meaning', 'violations', 'reliability']];
   for (const g of shaped.groups) {
-    for (const c of g.cells) invTable.push([c.id, c.role, c.meaning, String(c.count)]);
+    for (const c of g.cells) invTable.push([c.id, c.role, c.meaning, String(c.count), c.reliable ? 'reliable' : NOT_RELIABLE]);
   }
   const invPanel = panel({
     id: 'ptable',
@@ -192,7 +195,7 @@ function renderLiveRules({ state, drawQueue }) {
 
   const feedRowsHtml = shaped.feed.length
     ? shaped.feed.map((v) => (
-      `<div class="row">${stb(v.level, v.inv)}<span class="grow"><code>${esc(v.detail)}</code></span><span class="mute">${esc(v.role)} · ${esc(ageText(v.ageH))}</span></div>`
+      `<div class="row">${stb(v.level, v.inv)}<span class="grow"><code>${esc(v.detail)}</code></span><span class="mute">${v.reliable ? '' : `${NOT_RELIABLE} · `}${esc(v.role)} · ${esc(ageText(v.ageH))}</span></div>`
     )).join('')
     : '<div class="row"><span class="mute">No invariant violations in this window.</span></div>';
 
