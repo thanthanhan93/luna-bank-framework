@@ -20,6 +20,10 @@ const roleByTask = new Map();
 /** @type {Map<string, ShowInfo>} */
 const showMemCache = new Map();
 
+/** A ledger value counts only when set: the ledger writes `?` for an unknown role or cli.
+ * @param {string | undefined} v */
+const known = v => (v && v !== '?' ? v : '');
+
 /** @param {string} bank @returns {Record<string, ShowInfo>} */
 function readShowDiskCache(bank) {
   const f = join(cacheRoot(bank), SHOW_CACHE_FILE);
@@ -184,8 +188,8 @@ function foldFollowUpChains(records, metaByDispatch, nowMs) {
     const retryRaw = root.show.retryOfDispatchId ?? null;
     sessions.set(rootId, {
       dispatchId: rootId,
-      cli: meta?.cli || root.show.cli || '?',
-      role: meta?.role || root.show.role,
+      cli: known(meta?.cli) || root.show.cli || '?',
+      role: known(meta?.role) || root.show.role,
       state: latest.w.state,
       liveness: latest.w.liveness,
       worktree: root.w.worktree,
@@ -335,15 +339,15 @@ export async function workerStates(proj, { bank = BANK, orca = orcaJsonAsync, it
    * @param {unknown} runId @param {unknown} taskId @returns {Promise<string>} */
   const taskRole = async (runId, taskId) => {
     if (typeof runId !== 'string' || typeof taskId !== 'string' || !runId || !taskId) return '?';
-    const known = roleByTask.get(taskId);
-    if (known) return known;
+    const cached = roleByTask.get(taskId);
+    if (cached !== undefined) return cached;
     const list = await orca(['orchestration', 'task-list', '--run', runId, '--full']);
     for (const t of Array.isArray(list?.tasks) ? list.tasks : []) {
       if (typeof t?.id !== 'string' || typeof t.spec !== 'string') continue;
       const role = roleFromSpec(t.spec);
-      if (role !== '?') roleByTask.set(t.id, role);
+      roleByTask.set(t.id, role);
     }
-    return roleByTask.get(taskId) || '?';
+    return roleByTask.get(taskId) ?? '?';
   };
 
   /** @param {any} w */
@@ -375,7 +379,7 @@ export async function workerStates(proj, { bank = BANK, orca = orcaJsonAsync, it
       model: String(effective?.model || ''),
       role: await taskRole(d.runId, d.taskId),
     };
-    if (terminal && info.role !== '?' && info.cli) {
+    if (terminal && info.cli && roleByTask.has(d.taskId)) {
       showMemCache.set(memKey, info);
       if (!diskCache) diskCache = readShowDiskCache(bank);
       diskCache[w.dispatchId] = info;
