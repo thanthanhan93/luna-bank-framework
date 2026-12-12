@@ -6,6 +6,7 @@ const SLICE_MAX = cfgDefault('context.ledger_slice_bytes');
 import { existsSync, readFileSync, statSync, utimesSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { mkbank, put } from '../testkit.mjs';
+import { spawnProc } from '../testkit/proc.mjs';
 import { cacheRoot, initCacheDir } from './cache.mjs';
 import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
 
@@ -381,12 +382,8 @@ test('recordDecisions: concurrent writers in separate processes keep every decis
   /** @param {number} i */
   const child = i => `import { recordDecisions } from ${JSON.stringify(mod)};
     for (let k = 0; k < ${each}; k++) recordDecisions([${JSON.stringify(ruleDecline())}].map(d => ({ ...d, target: 'rules/p/w${i}-' + k + '.md' })), ${JSON.stringify(b)});`;
-  const { spawn } = await import('node:child_process');
-  const codes = await Promise.all(Array.from({ length: procs }, (_, i) => new Promise(res => {
-    const p = spawn(process.execPath, ['--input-type=module', '-e', child(i)], { stdio: ['ignore', 'ignore', 'inherit'] });
-    p.on('exit', res);
-  })));
-  assert.deepEqual(codes, Array(procs).fill(0));
+  const results = await Promise.all(Array.from({ length: procs }, (_, i) => spawnProc(process.execPath, ['--input-type=module', '-e', child(i)]).done));
+  assert.deepEqual(results.map(r => r.code), Array(procs).fill(0), results.map(r => r.err).join(''));
   assert.equal(readLedger(b).length, procs * each);
 });
 

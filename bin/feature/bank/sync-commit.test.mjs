@@ -3,7 +3,8 @@ import { readJson } from '../../infra/util.mjs';
 import assert from 'node:assert/strict';
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { spawnSync, spawn } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { spawnProc } from '../../testkit/proc.mjs';
 import { tmp, mkput, g, run, mkrepo, SCRIPT, mkEnv } from '../../testkit.mjs';
 import { MOMENT_OF } from '../../entity/guard.mjs';
 
@@ -225,7 +226,7 @@ test('settle: true on idle repo and missing dir; false (bounded) while a process
   try {
     assert.equal(settle(repo), true);
     assert.equal(settle(join(repo, 'nope')), true);
-    const c = spawn(process.execPath, ['-e', 'setTimeout(()=>{},3000)'], { cwd: repo, stdio: 'ignore' });
+    const c = spawnProc(process.execPath, ['-e', 'setTimeout(()=>{},3000)'], { cwd: repo, stdio: 'ignore', t });
     try {
       spawnSync('sleep', ['0.3']);
       const t0 = Date.now();

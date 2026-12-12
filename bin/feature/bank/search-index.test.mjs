@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, rmSync, readFileSync, symlinkSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput } from '../../testkit.mjs';
-import { spawnSync, spawn } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { spawnProc } from '../../testkit/proc.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { search, searchFull, indexAll, chunkNote } from './search.mjs';
 
@@ -195,7 +196,7 @@ test('concurrency: 6 parallel CLI processes (--index and --fts-only) on a fresh 
   for (let i = 0; i < 200; i++) put(b, `knowledge/p/n${i}.md`, note(`Note ${i}`, 's', `keyword term ${i % 10}`));
   const script = new URL('../../bank.mjs', import.meta.url).pathname;
   const env = { ...process.env, MEMORY_BANK: b, OLLAMA_HOST: 'http://127.0.0.1:1' };
-  const go = (/** @type {string[]} */ args) => new Promise(res => { const c = spawn('node', [script, 'search', ...args], { env }); let out = '', err = ''; c.stdout.on('data', d => out += d); c.stderr.on('data', d => err += d); c.on('close', code => res({ code, out, err })); });
+  const go = (/** @type {string[]} */ args) => spawnProc('node', [script, 'search', ...args], { env }).done;
   const rs = await Promise.all(['--index', '--fts-only', '--index', '--fts-only', '--index', '--fts-only', '--fts-only'].map(a => go(a === '--index' ? [a] : ['keyword', a])));
   for (const r of rs) assert.equal(r.code, 0, r.err);
   const db = new DatabaseSync(join(b, '.cache', 'bank.db'));

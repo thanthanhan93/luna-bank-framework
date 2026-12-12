@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawnProc } from '../../testkit/proc.mjs';
 import { tmp, run, mk, BASE, SCRIPT, claudeEnv, seedPinnedPstack, ROOT_DIR } from './setup-helpers.mjs';
 import { stagePluginSource } from './setup-plugin.mjs';
 
@@ -198,13 +198,8 @@ test('concurrent stagePluginSource calls serialize without race errors', async (
     import { stagePluginSource } from ${JSON.stringify(modUrl)};
     for (let i = 0; i < 10; i++) stagePluginSource(${JSON.stringify(repo)}, ${JSON.stringify(stageDir)});
   `;
-  const results = await Promise.all(Array.from({ length: 6 }, () => new Promise((resolve) => {
-    const child = spawn(process.execPath, ['--input-type=module', '-e', workerCode]);
-    let stderr = '';
-    if (child.stderr) child.stderr.on('data', d => { stderr += String(d); });
-    child.on('close', code => resolve({ code, stderr }));
-  })));
-  for (const r of results) assert.equal(r.code, 0, r.stderr);
+  const results = await Promise.all(Array.from({ length: 6 }, () => spawnProc(process.execPath, ['--input-type=module', '-e', workerCode]).done));
+  for (const r of results) assert.equal(r.code, 0, r.err);
   assert.equal(existsSync(join(stageDir, '.claude-plugin', 'plugin.json')), true);
   assert.equal(existsSync(join(stageDir, '.worktrees')), false);
 });
@@ -231,14 +226,8 @@ test('concurrent bank setup runs serialize plugin stage, claude update, and cach
   chmodSync(claudeBin, 0o755);
   const env = mk(home, {}, `${binDir}:${BASE}`);
 
-  const runs = await Promise.all([0, 1, 2, 3].map(() => new Promise((resolve) => {
-    const child = spawn(process.execPath, [SCRIPT, 'setup'], { env });
-    let out = '';
-    if (child.stdout) child.stdout.on('data', d => { out += String(d); });
-    if (child.stderr) child.stderr.on('data', d => { out += String(d); });
-    child.on('close', code => resolve({ code, out }));
-  })));
-  for (const r of runs) assert.equal(r.code, 0, r.out);
+  const runs = await Promise.all([0, 1, 2, 3].map(() => spawnProc(process.execPath, [SCRIPT, 'setup'], { env }).done));
+  for (const r of runs) assert.equal(r.code, 0, r.out + r.err);
   assert.equal(existsSync(join(cacheRoot, 'v-active')), true);
   assert.equal(existsSync(join(cacheRoot, 'v-old-1')), false);
 });
@@ -250,13 +239,11 @@ test('stagePluginSource waits past BANK_LOCK_WAIT_MS using setup lock wait timeo
   const lockModUrl = new URL('../../infra/lock.mjs', import.meta.url).href;
   const modUrl = new URL('./setup-plugin.mjs', import.meta.url).href;
   /** @param {Record<string, string>} extraEnv */
-  const runStage = (extraEnv) => new Promise((resolve) => {
+  const runStage = async (extraEnv) => {
     const code = `import { stagePluginSource } from ${JSON.stringify(modUrl)}; stagePluginSource(${JSON.stringify(repo)}, ${JSON.stringify(stageDir)});`;
-    const child = spawn(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, ...extraEnv } });
-    let stderr = '';
-    child.stderr.on('data', d => { stderr += String(d); });
-    child.on('close', code => resolve({ code, stderr }));
-  });
+    const r = await spawnProc(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, ...extraEnv } }).done;
+    return { code: r.code, stderr: r.err };
+  };
   /** @param {number | null} releaseAfterMs */
   const startHolder = (releaseAfterMs) => new Promise((resolve, reject) => {
     const code = `
@@ -273,19 +260,8 @@ test('stagePluginSource waits past BANK_LOCK_WAIT_MS using setup lock wait timeo
         setTimeout(done, ${JSON.stringify(releaseAfterMs)});
       }
     `;
-    const child = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['pipe', 'pipe', 'pipe'] });
-    let out = '', err = '';
-    child.stderr.on('data', d => { err += String(d); });
-    child.stdout.on('data', d => {
-      out += String(d);
-      if (out.includes('LOCKED\n')) {
-        const exited = new Promise(res => child.on('close', res));
-        resolve({ release: () => { child.stdin.end(); return exited; }, exited });
-      }
-    });
-    child.on('close', code => {
-      if (!out.includes('LOCKED\n')) reject(new Error(`lock holder exited ${code}: ${err}`));
-    });
+    const child = spawnProc(process.execPath, ['--input-type=module', '-e', code], { stdio: ['pipe', 'pipe', 'pipe'] });
+    child.waitFor(/LOCKED\n/).then(() => resolve({ release: () => { child.stdin?.end(); return child.done; }, exited: child.done }), reject);
   });
 
   const holder = await startHolder(250);

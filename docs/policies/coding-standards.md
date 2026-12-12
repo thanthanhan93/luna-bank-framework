@@ -56,6 +56,7 @@ A tool is a script a developer, CI or a skill runs from the checkout; the bank n
 - No literal `pstack` or dependency versions (read `prompts/pstack/version`), no literal dates, and no network.
 - Dynamic dates: compare dates using `today()` from `bin/infra/time.mjs`, never a UTC `toISOString()` slice (production writes local dates, so UTC-sliced expectations fail between UTC and local midnight).
 - Timeouts: no bare sleeps or wall-clock asserts; use `BANK_GIT_TIMEOUT_MS` or `BANK_ADAPTER_TIMEOUT_MS` from `bin/testkit.mjs`.
+- Real processes: a `*.test.mjs` starts an asynchronous child only through `spawnProc` (`bin/testkit/proc.mjs`: run-id tag, temp HOME/bank, group kill at test end, `done`/`waitFor` instead of a deadline); `spawnSync`, `execFileSync` and the in-process `spawnBank` stay (`bin/testkit/proc.test.mjs`).
 - Fixtures: when a fixture cites evidence, stage the evidence in the fixture (unstaged citations select for parroting).
 
 ## Design philosophy

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
-import { spawn } from 'node:child_process';
+import { spawnProc } from '../testkit/proc.mjs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
@@ -28,9 +28,9 @@ test('writeJson: a reader polling during repeated writes never sees a partial fi
   const d = tmp(), f = join(d, 'status.json'), big = { pad: 'x'.repeat(4e6) };
   writeJson(f, big);
   const util = fileURLToPath(new URL('./util.mjs', import.meta.url));
-  const child = spawn(process.execPath, ['--input-type=module', '-e', `import { writeJson } from ${JSON.stringify(util)}; for (let i = 0; i < 60; i++) writeJson(${JSON.stringify(f)}, { pad: 'x'.repeat(4e6), i });`], { stdio: 'ignore' });
+  const child = spawnProc(process.execPath, ['--input-type=module', '-e', `import { writeJson } from ${JSON.stringify(util)}; for (let i = 0; i < 60; i++) writeJson(${JSON.stringify(f)}, { pad: 'x'.repeat(4e6), i });`], { stdio: 'ignore' });
   let running = true, bad = 0, reads = 0;
-  child.on('exit', () => { running = false; });
+  child.done.then(() => { running = false; });
   while (running) {
     reads++;
     try { JSON.parse(readFileSync(f, 'utf8')); } catch { bad++; }
