@@ -45,3 +45,10 @@ test('agent-isolation: strips isolation for read-only and implementer tiers even
     assert.equal(o.hookSpecificOutput.updatedInput.prompt, 'Investigate the failure with no item path.');
   }
 });
+
+test('agent-isolation: strips isolation for every framework worker role, incl. poteto-agent, comment-sicko, thermo-nuclear-reviewer', () => {
+  for (const type of ['luna-bank:poteto-agent', 'luna-bank:comment-sicko', 'luna-bank:thermo-nuclear-reviewer']) {
+    const out = hook({ hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: { subagent_type: type, isolation: 'worktree', prompt: 'Do the work with no item path.' } });
+    assert.equal(JSON.parse(out).hookSpecificOutput.updatedInput.isolation, undefined, `${type}: isolation stripped`);
+  }
+});
