@@ -1,6 +1,6 @@
-// Guard entity: the one owner of guards/<scope>/<id>/GUARD.md (declaration read, content-hash version) and of the cell map (the routed moment and effect pairs) and the effect names.
-import { join } from 'node:path';
-import { readFileSync, existsSync } from 'node:fs';
+// Guard entity: the one owner of guards/<scope>/<id>/GUARD.md (declaration read, content-hash version), of the repo-to-bank folder deploy (`bank setup`) and of its match check (`bank check`) and of the cell map (the routed moment and effect pairs) and the effect names.
+import { join, dirname } from 'node:path';
+import { readFileSync, existsSync, readdirSync, cpSync, rmSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { BANK } from '../infra/roots.mjs';
 import { dirs } from '../infra/fs.mjs';
@@ -28,7 +28,7 @@ export const declVersion = raw => createHash('sha256').update(String(raw).replac
 const visible = n => !n.startsWith('.');
 
 /** @param {string} bank */
-function* guardFolders(bank) {
+export function* guardFolders(bank) {
   const root = guardsDir(bank);
   for (const scope of dirs(root).filter(visible).sort()) {
     const sdir = join(root, scope);
@@ -50,4 +50,29 @@ export function readGuards(bank = BANK) {
     out.push({ id, scope, dir, fm, body, version: declVersion(raw), hasCheck: existsSync(join(dir, CHECK_FILE)) });
   }
   return out;
+}
+
+/** @param {string} dir @param {string} [rel] @returns {string[]} every file under dir as a sorted relative path */
+const filesUnder = (dir, rel = '') => readdirSync(join(dir, rel), { withFileTypes: true })
+  .flatMap(e => (e.isDirectory() ? filesUnder(dir, join(rel, e.name)) : [join(rel, e.name)])).sort();
+
+/** @param {string} src repo guard folder @param {string} dest bank guard folder @returns {'same' | 'missing' | 'differs'} */
+export function guardCopyState(src, dest) {
+  if (!existsSync(dest)) return 'missing';
+  const a = filesUnder(src), b = filesUnder(dest);
+  if (a.join('\n') !== b.join('\n')) return 'differs';
+  return a.every(f => readFileSync(join(src, f)).equals(readFileSync(join(dest, f)))) ? 'same' : 'differs';
+}
+
+/** @param {string} root framework repo root @param {string} [bank] @returns {Array<{ scope: string, id: string, src: string, dest: string, state: 'same' | 'missing' | 'differs' }>} one row per repo guard folder */
+export const guardDeployState = (root, bank = BANK) => [...guardFolders(root)].map(({ scope, id, dir }) => {
+  const dest = join(guardsDir(bank), scope, id);
+  return { scope, id, src: dir, dest, state: guardCopyState(dir, dest) };
+});
+
+/** Replaces dest with a file-for-file copy of src (extra files in dest are removed). @param {string} src @param {string} dest */
+export function deployGuardFolder(src, dest) {
+  rmSync(dest, { recursive: true, force: true });
+  mkdirSync(dirname(dest), { recursive: true });
+  cpSync(src, dest, { recursive: true });
 }

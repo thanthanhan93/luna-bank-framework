@@ -16,6 +16,7 @@ import { DEPENDENCY_SKILLS } from '../../entity/dependency-skill.mjs';
 import { installDependencySkills } from './dependency-install.mjs';
 import { LAYERS, WORK_DIR, DOCS_DIR } from '../../entity/layers.mjs';
 import { AGY_HOOK_KEY, agyHooksFile, agyHookSpec } from '../../entity/agy-hooks.mjs';
+import { guardDeployState, deployGuardFolder } from '../../entity/guard.mjs';
 import { check } from '../bank/check.mjs';
 import { pstackPinStep, pstackStep, pstackSheetsStep } from './setup-pstack.mjs';
 import { botsStep } from './setup-bots.mjs';
@@ -145,6 +146,17 @@ function bankSkeleton() {
     for (const d of [...LAYERS.map(l => join(l.dir, 'global')), WORK_DIR, DOCS_DIR]) mkdirSync(join(BANK, d), { recursive: true });
     spawnSync('git', ['init', '-q', BANK], { stdio: 'ignore', timeout: gitMs() });
     say('created', BANK);
+  }
+}
+
+function guardsStep() {
+  section('Guards');
+  for (const r of guardDeployState(ROOT)) {
+    if (r.state === 'same') { say('ok', r.dest); continue; }
+    const verb = r.state === 'missing' ? 'create' : 'update';
+    if (DRY) { say(`would ${verb}`, r.dest); continue; }
+    deployGuardFolder(r.src, r.dest);
+    say(verb === 'create' ? 'created' : 'updated', r.dest);
   }
 }
 
@@ -457,6 +469,7 @@ async function runSetup() {
   bankSkeleton();
   configAndCliLinks();
   globalInstructionsStep();
+  if (existsSync(BANK)) guardsStep();
   const claude = claudeLinks();
   if (!claude) return 1;
   const pstackCtx = { dry: DRY, say, section, shortPath, link, runClaude, addConflict: () => { conflicts++; } };

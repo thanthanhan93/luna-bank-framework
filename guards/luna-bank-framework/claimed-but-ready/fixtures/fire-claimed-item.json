@@ -1,0 +1,11 @@
+{
+  "expect": "fire",
+  "event": {
+    "hook_event_name": "UserPromptSubmit",
+    "session_id": "s1",
+    "prompt": "tiếp đi"
+  },
+  "env": {
+    "BANK_CLAIMED_READY_ROWS": "[{\"id\":\"demo-item\",\"status\":\"ready\"}]"
+  }
+}

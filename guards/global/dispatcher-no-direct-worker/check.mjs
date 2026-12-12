@@ -166,23 +166,34 @@ function resolveSpec(seg, prevSeg, heredocs, cwd) {
   }
 }
 
-function isDispatcherHandle() {
+function registeredSessionId(projectRolesDir) {
+  let sessionId = '';
+  try {
+    const rec = JSON.parse(readFileSync(join(projectRolesDir, 'dispatcher-session.json'), 'utf8'));
+    if (typeof rec?.sessionId === 'string') sessionId = rec.sessionId.trim();
+  } catch {}
+  return sessionId;
+}
+
+function registeredHandle(projectRolesDir) {
+  let handle = '';
+  try { handle = readFileSync(join(projectRolesDir, 'dispatcher'), 'utf8').trim(); } catch {}
+  return handle;
+}
+
+function isDispatcherSession(sessionId) {
   const handle = String(process.env.ORCA_TERMINAL_HANDLE || '').trim();
-  if (!handle) return false;
+  const sid = typeof sessionId === 'string' ? sessionId.trim() : '';
+  if (!handle && !sid) return false;
   const bankDir = resolve(process.env.MEMORY_BANK || join(homedir(), 'bank'));
   const rolesDir = join(bankDir, '.cache', 'roles');
-  let entries;
-  try {
-    entries = readdirSync(rolesDir, { withFileTypes: true });
-  } catch {
-    return false;
-  }
+  let entries = [];
+  try { entries = readdirSync(rolesDir, { withFileTypes: true }); } catch {}
   for (const entry of entries) {
     if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
-    try {
-      const registered = readFileSync(join(rolesDir, entry.name, 'dispatcher'), 'utf8').trim();
-      if (registered && registered === handle) return true;
-    } catch {}
+    const dir = join(rolesDir, entry.name);
+    if (sid && registeredSessionId(dir) === sid) return true;
+    if (handle && registeredHandle(dir) === handle) return true;
   }
   return false;
 }
@@ -198,7 +209,7 @@ export default function check(event) {
   if (!e || e.tool_name !== 'Bash') return { fire: false };
   const cmd = typeof e.tool_input?.command === 'string' ? e.tool_input.command : '';
   if (!cmd) return { fire: false };
-  if (!isDispatcherHandle()) return { fire: false };
+  if (!isDispatcherSession(e.session_id)) return { fire: false };
 
   const { text, heredocs } = extractHeredocs(cmd);
   const segments = tokenizeSegments(text);
