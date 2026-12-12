@@ -489,6 +489,7 @@ export const AUDIT_PANELS = [
     span: 6,
     form: 'line',
     measureId: 'real-process-share-of-failing-tests',
+    series: [{ label: 'Real-process share', color: 'var(--tk-process)' }],
     split: 'none',
     good: 'down',
     unit: 'pct',
