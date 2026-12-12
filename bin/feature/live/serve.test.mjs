@@ -431,6 +431,30 @@ test('serve: POST /api/commit on clean bank returns committed: false', async () 
   assert.equal(body.code, 0);
 });
 
+test('serve: POST /api/commit returns 500 outside a git repo and 409 during a merge, with the sync message and nothing committed', async () => {
+  const { bank: plain, base: plainBase } = useBank();
+  put(plain, 'knowledge/x/note.md', '# Note\n');
+  const notRepo = await fetch(`${plainBase}/api/commit`, { method: 'POST', headers: { 'x-bank': '1' } });
+  assert.equal(notRepo.status, 500);
+  const notRepoBody = await notRepo.json();
+  assert.equal(notRepoBody.committed, false);
+  assert.deepEqual(notRepoBody.messages, ['bank sync: not a git repository']);
+  assert.equal(existsSync(join(plain, '.git')), false);
+
+  const { bank, base } = useGitBank();
+  const head = g(bank, 'rev-parse', 'HEAD').trim();
+  writeFileSync(join(bank, '.git/MERGE_HEAD'), head + '\n');
+  try {
+    put(bank, 'knowledge/x/note.md', '# Note\n');
+    const merging = await fetch(`${base}/api/commit`, { method: 'POST', headers: { 'x-bank': '1' } });
+    assert.equal(merging.status, 409);
+    const mergingBody = await merging.json();
+    assert.equal(mergingBody.committed, false);
+    assert.deepEqual(mergingBody.messages, ['bank sync: merge in progress, skipped (finish or abort it)']);
+    assert.equal(g(bank, 'rev-parse', 'HEAD').trim(), head);
+  } finally { rmSync(join(bank, '.git/MERGE_HEAD'), { force: true }); }
+});
+
 test('serve: POST /api/commit holds back file with secret', async () => {
   const { bank, base } = useGitBank();
 
@@ -759,6 +783,22 @@ test('serve: GET /api/guards lists guards with counts, fm and body; read-only', 
   putGuard(lone, 'global', 'solo');
   const [solo] = await get();
   assert.equal(solo.runs, 0); assert.equal(solo.fires, 0); assert.equal(solo.errors, 0); assert.equal(solo.last, '-');
+});
+
+test('serve: GET /api/guards with unreadable signals returns 200 and zero counts', async () => {
+  const { bank, base } = useBank();
+  putGuard(bank, 'global', 'g-sig');
+  await putSignals(bank, 'global', [{ guard: 'g-sig', version: 'ffffffff', kind: 'run' }, { guard: 'g-sig', version: 'ffffffff', kind: 'fire' }]);
+  const sigDir = join(bank, '.cache/guards/global');
+  assert.equal(readdirSync(sigDir).some(f => f.endsWith('.jsonl')), true);
+  chmodSync(sigDir, 0o000);
+  try {
+    const res = await fetch(base + '/api/guards');
+    assert.equal(res.status, 200);
+    const [row] = await res.json();
+    assert.equal(row.id, 'g-sig');
+    assert.equal(row.runs, 0); assert.equal(row.fires, 0); assert.equal(row.errors, 0); assert.equal(row.last, '-');
+  } finally { chmodSync(sigDir, 0o755); }
 });
 
 const serveHtml = () => INDEX_HTML;
