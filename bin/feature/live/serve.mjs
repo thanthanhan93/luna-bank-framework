@@ -368,7 +368,7 @@ function uiStateSnapshot() {
               modelShort: l.modelShort,
               startedAt: l.startedAt,
               completedAt: l.completedAt,
-              lastOutputAt: l.lastOutputAt,
+              lastProgressAt: l.lastProgressAt,
               runMs: l.runMs,
               followUps: l.followUps,
               retryOfDispatchId: l.retryOfDispatchId,

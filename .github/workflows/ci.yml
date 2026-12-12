@@ -57,12 +57,7 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Run tests (pull_request)
-        if: github.event_name == 'pull_request'
-        run: node tools/test-run/test-run.mjs --changed
-
       - name: Run tests
-        if: github.event_name != 'pull_request'
         run: node tools/test-run/test-run.mjs --no-lock
 
       - name: Bank check

@@ -1,6 +1,7 @@
 // Measure tokens-by-role-week: weekly fresh tokens by CLI, role group, and item.
 import { hasPreRemovalPi } from '../measure-kit.mjs';
-import { resolveItem, roleGroupOf } from './role-model-cost-week.mjs';
+import { resolveItem } from './role-model-cost-week.mjs';
+import { roleGroupOf } from '../../../entity/session-unit.mjs';
 
 /** @param {{ tokens?: { in?: unknown, out?: unknown, cacheWrite?: unknown } | null }} r */
 function freshTokens(r) {

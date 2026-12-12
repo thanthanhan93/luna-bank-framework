@@ -1,7 +1,7 @@
 // `bank curate-bg` entry (hooks and adapters spawn it): start gate, then a detached self-spawn that runs the driver (--bg-run). Hot path: static imports are entity/infra only; the driver loads lazily.
 import { spawn } from 'node:child_process';
 import { openSync, closeSync, existsSync, rmSync, mkdirSync, accessSync, constants } from 'node:fs';
-import { join, delimiter } from 'node:path';
+import { join, delimiter, isAbsolute } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { dirs } from '../../infra/fs.mjs';
@@ -14,10 +14,12 @@ import { STATES, openRuns, readyRuns, recentFailure, pruneRuns, infraBreaker } f
 import { resolveSessionRole } from '../../entity/role-map.mjs';
 
 
-export const GATE_SKIP_NOTICE = ['off', 'no-claude', 'no-key', 'no-router', 'breaker'];
+export const GATE_SKIP_NOTICE = ['off', 'no-claude', 'no-key', 'no-router', 'no-agy', 'breaker'];
 
 /** @param {string} name */
-const onPath = name => (process.env.PATH || '').split(delimiter).some(d => { try { accessSync(join(d, name), constants.X_OK); return true; } catch { return false; } });
+const executable = name => { try { accessSync(name, constants.X_OK); return true; } catch { return false; } };
+/** @param {string} name */
+const onPath = name => isAbsolute(name) ? executable(name) : (process.env.PATH || '').split(delimiter).some(d => executable(join(d, name)));
 /** @param {string} url */
 const httpPing = async url => {
   try { await fetch(url, { signal: AbortSignal.timeout(cfg('timeouts.router_ping_ms')) }); return true; } catch { return false; }
@@ -53,6 +55,7 @@ async function pick(project, cacheDir, now, open = openRuns(cacheDir, now)) {
 export async function gate({ project, cacheDir, now = Date.now(), which = onPath, env = process.env, ping = httpPing }) {
   if (existsSync(join(cacheDir, BG_OFF_FILE))) return { ok: false, reason: 'off' };
   const isAgy = cfg('curate.backend', env) === 'agy';
+  if (isAgy && !which(cfg('paths.agy_bin', env))) return { ok: false, reason: 'no-agy' };
   if (!isAgy && !which('claude')) return { ok: false, reason: 'no-claude' };
   if (!isAgy && (!env.NINEROUTER_KEY || !env.NINEROUTER_URL)) return { ok: false, reason: 'no-key' };
   const open = openRuns(cacheDir, now);
@@ -88,18 +91,6 @@ function noteSkip(cacheDir, project, reason) {
   }
 }
 
-/** @param {{ project: string, cacheDir: string, run: (opts: { project: string, mode: string, cacheDir: string }) => Promise<number>, gateImpl?: typeof gate, once?: boolean }} opts */
-export async function runChain({ project, cacheDir, run, gateImpl = gate, once = false }) {
-  for (;;) {
-    const before = new Set(readyRuns(cacheDir).map(r => r.run));
-    const code = await run({ project, mode: 'bg', cacheDir });
-    if (code !== 0 || !readyRuns(cacheDir).some(r => !before.has(r.run) && r.project === project) || once) return code;
-    const g = await gateImpl({ cacheDir });
-    if (!g.ok) { noteSkip(cacheDir, null, /** @type {string} */ (g.reason)); return 0; }
-    project = /** @type {string} */ (g.project);
-  }
-}
-
 const LOCK_ENV = 'BANK_BG_LOCK';
 /** @type {Record<string, string>} */
 const TEXT = {
@@ -107,6 +98,7 @@ const TEXT = {
   'no-claude': 'the claude CLI is not on PATH',
   'no-key': 'NINEROUTER_KEY or NINEROUTER_URL is not set',
   'no-router': 'the 9router does not answer at NINEROUTER_URL',
+  'no-agy': 'the agy CLI (paths.agy_bin) is not executable',
   'below-threshold': 'too few settled logs to curate',
   running: 'a background run is in progress',
   unreviewed: 'runs are waiting for review; run /curate review',
@@ -147,7 +139,7 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
     if (!process.env[LOCK_ENV] || process.env[LOCK_ENV] !== lockToken(cacheDir)) return 0;
     refreshLock(cacheDir, process.env[LOCK_ENV]);
     const run = driver || /** @type {(opts: { project: string, mode: string, cacheDir: string }) => Promise<number>} */ (/** @type {unknown} */ ((await import('./driver.mjs')).runDriver));
-    return await runChain({ project, cacheDir, run, once: o.once === true });
+    return await run({ project, mode: 'bg', cacheDir });
   }
   if (isBg()) return 0;
   if ((await resolveSessionRole({ bank: BANK, logMiss: false, source: 'curate-bg' })).mode === 'worker') return 0;
@@ -167,7 +159,10 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
   try {
     mkdirSync(cacheDir, { recursive: true });
     logFd = openSync(join(cacheDir, BG_LOG_FILE), 'a');
-    const c = spawnDetached(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate-bg', '--bg-run', '--project', /** @type {string} */ (g.project), ...(o.project ? ['--once'] : [])], { stdio: ['ignore', logFd, logFd], env: bgEnv(), extraEnv: { [LOCK_ENV]: lock || '' }, spawnFn: spawnImpl });
+    const c = spawnDetached(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate-bg', '--bg-run', '--project', /** @type {string} */ (g.project)], { stdio: ['ignore', logFd, logFd], env: bgEnv(), extraEnv: { [LOCK_ENV]: lock || '' }, spawnFn: spawnImpl });
+    let started = false;
+    c.once('spawn', () => { started = true; });
+    c.on('error', () => { if (!started) releaseLock(cacheDir, lock); });
     const e = await spawned(c);
     if (e) err = e.message;
     c.unref();

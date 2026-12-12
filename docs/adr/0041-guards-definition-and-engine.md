@@ -64,6 +64,7 @@
     - Rejected: "propose when the user corrects the same behaviour twice" - a formulaic trigger (`07-passive-guard-writing.md:29`).
     - Rejected: `bank guard add`, `edit`, `remove`, removal records and atomic writes - no skill, agent or hook called them; bank git keeps history (`2026-11-06-guard-engine-v2.md:64,68`).
 14. **A fire record names the guard and effect, never the fact's value** (`2026-11-01-guard-definition-and-management.md:157`; `docs/spec/memory/guards.md:34`); rationale not recorded.
+    - Amended 2026-12-12 (LBF-265, A14): `detail` may carry the fact's value (a count, a path), clipped to 200 chars; the fire record copies `detail` (`bin/entity/guard-signal.mjs`).
 
 15. **A check keeps its state only in `ctx.state`:** the bank owns declaration and policy, the engine owns the runtime state, and a check imports nothing from the framework (`2026-11-06-guard-boundary-and-effect-model.md:34,73-83`; `2026-11-06-guard-engine-v2.md:49`; `prompts/protocol/guard.md:33,43`).
     - Rejected: dynamic-import hacks (`import(join(BANK_FRAMEWORK, ...))`) - eliminated by the engine-owned state (`2026-11-06-guard-boundary-and-effect-model.md:83`).

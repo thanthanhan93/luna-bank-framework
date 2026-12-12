@@ -137,3 +137,14 @@ test('readLiveRules guard error count skips adapter errors (guard "-")', () => {
     rmSync(bank, { recursive: true, force: true });
   }
 });
+
+test('readLiveRules lists below-bar invariants as unreliable and omits gate-passing ones', () => {
+  const bank = mkdtempSync(join(tmpdir(), 'lbf-live-rules-unreliable-'));
+  try {
+    const out = readLiveRules({ bank, win: 'today', now: Date.now(), mapSessions: () => [] });
+    assert.ok(out.invariants.unreliable.includes('D6'));
+    assert.ok(!out.invariants.unreliable.includes('L1'));
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});

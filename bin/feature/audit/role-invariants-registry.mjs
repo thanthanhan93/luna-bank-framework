@@ -99,8 +99,9 @@ export const INVARIANT_PRECISION = {
 
 /**
  * Evaluate whether an invariant meets the owner's precision bar (PRECISION_BAR = 0.9 with at least
- * PRECISION_MIN_SAMPLES = 10 labeled hits) before showing live or counting in the Report card.
- * Below either threshold, the invariant stays weekly-only.
+ * PRECISION_MIN_SAMPLES = 10 labeled hits).
+ * Live Rules shows every invariant; below either threshold it is labelled "not yet reliable" and
+ * excluded from the Report card.
  *
  * @param {string} id
  * @param {Record<string, { tp: number, n: number }>} [table]

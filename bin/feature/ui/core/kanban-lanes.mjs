@@ -62,10 +62,7 @@ export function groupIndex(files) {
   /** @param {string} g */
   const parentOf = (g) => byId.get(g);
   /** @param {string} g */
-  const hueOfGroup = (g) => {
-    const own = hueOfColor(parentOf(g)?.color);
-    return own ?? (kids.get(g) ?? []).map((k) => hueOfColor(k.color)).find((h) => h !== null) ?? null;
-  };
+  const hueOfGroup = (g) => hueOfColor(parentOf(g)?.color);
   /** @param {string} g */
   const progress = (g) => {
     const list = kids.get(g) ?? [];

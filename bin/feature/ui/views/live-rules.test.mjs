@@ -53,6 +53,7 @@ test('live rules screen renders KPIs, invariants by role, violation feed, guard 
     invariants: {
       sessionsChecked: { lead: 2, dispatcher: 1, brainstormer: 0 },
       byInv: { L9: 1 },
+      unreliable: [],
       total: 1,
       prevTotal: 0,
       mergeWithoutApproval: 1,
@@ -114,7 +115,7 @@ test('live rules screen fetches /api/live-rules when window changes', async () =
       json: async () => ({
         win: '7d',
         now: Date.now(),
-        invariants: { sessionsChecked: {}, byInv: {}, total: 0, prevTotal: 0, mergeWithoutApproval: 0, prevMergeWithoutApproval: 0, violations: [] },
+        invariants: { sessionsChecked: {}, byInv: {}, unreliable: [], total: 0, prevTotal: 0, mergeWithoutApproval: 0, prevMergeWithoutApproval: 0, violations: [] },
         guards: { rows: [], errors: 0, prev: { blocks: 0, injects: 0, errors: 0, neverFiring: 0 } },
         findings: { total: 0, reviews: 0, prevTotal: 0, prevReviews: 0, byKind: {} },
       }),
@@ -132,7 +133,7 @@ test('live rules screen renders graphify use panel, KPIs, empty state, and colle
   const basePayload = {
     win: /** @type {const} */ ('today'),
     now: Date.now(),
-    invariants: { sessionsChecked: {}, byInv: {}, total: 0, prevTotal: 0, mergeWithoutApproval: 0, prevMergeWithoutApproval: 0, violations: [] },
+    invariants: { sessionsChecked: {}, byInv: {}, unreliable: [], total: 0, prevTotal: 0, mergeWithoutApproval: 0, prevMergeWithoutApproval: 0, violations: [] },
     guards: { rows: [], errors: 0, prev: { blocks: 0, injects: 0, errors: 0, neverFiring: 0 } },
     findings: { total: 0, reviews: 0, prevTotal: 0, prevReviews: 0, byKind: {} },
   };
@@ -182,4 +183,36 @@ test('live rules screen renders graphify use panel, KPIs, empty state, and colle
   setLiveRulesData({ ...basePayload, graphify: null }, 'today');
   const errOut = screen({ state: liveState(), drawQueue: [] });
   assert.match(errOut.html, /Graphify use could not be read\./);
+});
+
+test('live rules screen shows "not yet reliable" only on unreliable invariant cells and feed rows', () => {
+  const now = Date.now();
+  const payload = (/** @type {string[]} */ unreliable) => ({
+    win: /** @type {const} */ ('today'),
+    now,
+    invariants: {
+      sessionsChecked: {},
+      byInv: { L1: 1 },
+      unreliable,
+      total: 1,
+      prevTotal: 0,
+      mergeWithoutApproval: 0,
+      prevMergeWithoutApproval: 0,
+      violations: [{ inv: 'L1', role: 'lead', evidence: 1, detail: 'edit other file', session: 's', cli: 'claude', ts: new Date(now).toISOString() }],
+    },
+    guards: { rows: [], errors: 0, prev: { blocks: 0, injects: 0, errors: 0, neverFiring: 0 } },
+    findings: { total: 0, reviews: 0, prevTotal: 0, prevReviews: 0, byKind: {} },
+  });
+  const screen = getScreen('live', 'rules');
+  assert.ok(screen);
+
+  resetLiveRulesData();
+  setLiveRulesData(payload([]), 'today');
+  assert.doesNotMatch(screen({ state: liveState(), drawQueue: [] }).html, /not yet reliable/);
+
+  resetLiveRulesData();
+  setLiveRulesData(payload(['L1']), 'today');
+  const html = screen({ state: liveState(), drawQueue: [] }).html;
+  assert.match(html, /<small class="mute">not yet reliable<\/small>/);
+  assert.match(html, /not yet reliable · lead/);
 });

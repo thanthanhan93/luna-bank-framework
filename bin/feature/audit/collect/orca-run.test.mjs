@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { tmp } from '../../../testkit.mjs';
 import { ROOT } from '../../../infra/roots.mjs';
 import { project as repoProject } from '../../../infra/git.mjs';
+import { appendRows, readHistory } from '../../../entity/audit-history.mjs';
 import collector from './orca-run.mjs';
 
 /**
@@ -344,4 +345,76 @@ test('excludes Orca automated prompts with origin.kind=human from Claude ownerTu
 
   assert.equal(rows.length, 1);
   assert.equal(rows[0].ownerTurns, 1);
+});
+
+/** @param {string} t @param {string} item @param {string} action @param {Record<string, unknown>} [extra] */
+const ev = (t, item, action, extra = {}) => ({ t, cli: 'claude', session: 'disp', actor: 'term_disp', role: '?', branch: 'main', item, action, detail: '', ...extra });
+/** @param {string} t @param {string} item */
+const dispatch = (t, item) => ev(t, item, 'dispatch', { role: 'implementer', actor: 'term_impl', detail: 'implementer' });
+/** @param {string} t @param {string} item @param {string} session */
+const workerCommit = (t, item, session) => ev(t, item, 'commit', { role: 'implementer', session, actor: 'term_impl', detail: 'abc1234 work' });
+
+test('a drop and re-dispatch between first dispatch and merge stay one run from the first dispatch to the merge, with sessions of both dispatches', async () => {
+  const bank = tmp();
+  putLedger(bank, 'alpha', '2026-11', [
+    dispatch('2026-11-23T09:00:00.000Z', 'redispatched'),
+    workerCommit('2026-11-23T10:00:00.000Z', 'redispatched', 'w1'),
+    ev('2026-11-24T09:00:00.000Z', 'redispatched', 'backlog:drop', { detail: 'parked' }),
+    dispatch('2026-11-26T09:00:00.000Z', 'redispatched'),
+    workerCommit('2026-11-26T10:00:00.000Z', 'redispatched', 'w2'),
+    ev('2026-11-27T09:00:00.000Z', 'redispatched', 'merge', { detail: 'PR 700 merged 2026-11-27' }),
+  ]);
+  const rows = await collector.collect({ bank, history: [], commitCount: () => null, frameworkProject: 'alpha', transcriptRoot: tmp() });
+  assert.equal(rows.length, 1);
+  assert.deepEqual([rows[0].end, rows[0].handoffAt, rows[0].endedAt, rows[0].pr], ['merge', '2026-11-23T09:00:00.000Z', '2026-11-27T09:00:00.000Z', 700]);
+  assert.deepEqual([...rows[0].sessions].sort(), ['w1', 'w2']);
+});
+
+test('an item dropped and never merged afterwards ends at its first drop, even if re-dispatched later', async () => {
+  const bank = tmp();
+  putLedger(bank, 'alpha', '2026-11', [
+    dispatch('2026-11-23T09:00:00.000Z', 'dropped-twice'),
+    workerCommit('2026-11-23T10:00:00.000Z', 'dropped-twice', 'w1'),
+    ev('2026-11-24T09:00:00.000Z', 'dropped-twice', 'backlog:drop', { detail: 'parked' }),
+    dispatch('2026-11-26T09:00:00.000Z', 'dropped-twice'),
+    workerCommit('2026-11-26T10:00:00.000Z', 'dropped-twice', 'w2'),
+    ev('2026-11-27T09:00:00.000Z', 'dropped-twice', 'backlog:drop', { detail: 'parked again' }),
+  ]);
+  const rows = await collector.collect({ bank, history: [], commitCount: () => null, frameworkProject: 'alpha', transcriptRoot: tmp() });
+  assert.deepEqual(rows.map(r => [r.end, r.endedAt, r.sessions]), [['drop', '2026-11-24T09:00:00.000Z', ['w1']]]);
+});
+
+test('a backlog:done before any merge still ends the run at the done', async () => {
+  const bank = tmp();
+  putLedger(bank, 'alpha', '2026-11', [
+    dispatch('2026-11-23T09:00:00.000Z', 'done-first'),
+    ev('2026-11-24T09:00:00.000Z', 'done-first', 'backlog:done'),
+    ev('2026-11-25T09:00:00.000Z', 'done-first', 'merge', { detail: 'PR 701 merged 2026-11-25' }),
+  ]);
+  const rows = await collector.collect({ bank, history: [], commitCount: () => null, frameworkProject: 'alpha', transcriptRoot: tmp() });
+  assert.deepEqual(rows.map(r => [r.end, r.endedAt]), [['done', '2026-11-24T09:00:00.000Z']]);
+});
+
+test('a stored drop row is replaced by the merge row of the same run once the merge lands, and a merge row is not rewritten', async () => {
+  const bank = tmp();
+  const opts = () => ({ bank, history: readHistory(bank), commitCount: () => null, frameworkProject: 'alpha', transcriptRoot: tmp() });
+  const first = [
+    dispatch('2026-11-23T09:00:00.000Z', 'late-merge'),
+    ev('2026-11-24T09:00:00.000Z', 'late-merge', 'backlog:drop', { detail: 'parked' }),
+  ];
+  putLedger(bank, 'alpha', '2026-11', first);
+  appendRows(bank, await collector.collect(opts()));
+  assert.deepEqual(readHistory(bank).filter(r => r.kind === 'orca-run').map(r => r.end), ['drop']);
+
+  putLedger(bank, 'alpha', '2026-11', [
+    ...first,
+    dispatch('2026-11-26T09:00:00.000Z', 'late-merge'),
+    ev('2026-11-27T09:00:00.000Z', 'late-merge', 'merge', { detail: 'PR 700 merged 2026-11-27' }),
+  ]);
+  appendRows(bank, await collector.collect(opts()));
+  const merged = readHistory(bank).filter(r => r.kind === 'orca-run');
+  assert.deepEqual(merged.map(r => [r.end, r.handoffAt, r.endedAt, r.pr]), [['merge', '2026-11-23T09:00:00.000Z', '2026-11-27T09:00:00.000Z', 700]]);
+
+  assert.deepEqual(await collector.collect(opts()), []);
+  assert.deepEqual(readHistory(bank).filter(r => r.kind === 'orca-run'), merged);
 });
