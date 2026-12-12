@@ -1,6 +1,6 @@
 // Dispatcher invariants D1-D6: direct workers, lead worker-start shape, register, duplicate takes, review status. Used by: bin/feature/audit/role-invariants-dispatcher-merge.mjs.
 import { hasFlag, readFlag } from '../../infra/shell-parse.mjs';
-import { isDispatcher, bashSegments, isWorkerStart, DIRECT_WORKER_SPEC_RE, DIRECT_AGENT_ANY_RE, LEAD_SKILL_RE, LEAD_CMD_WITH_ID_RE, isLeadWorkerStart, isBankSubcmd, leadItemKey, STOP_FLAG_RE, ITEM_KEY_RE, itemKey, humanTurns, humanTurnCountAt, positionalAfter, isOrcaSubcmd, PR_REF_RE } from './role-invariants-shared.mjs';
+import { isDispatcher, bashSegments, isWorkerStart, DIRECT_WORKER_SPEC_RE, DIRECT_AGENT_ANY_RE, LEAD_SKILL_RE, LEAD_CMD_WITH_ID_RE, isLeadWorkerStart, isBankSubcmd, leadItemKey, STOP_FLAG_RE, ITEM_KEY_RE, itemKey, humanTurns, humanTurnCountAt, positionalAfter, isOrcaSubcmd, PR_REF_RE, callFailed } from './role-invariants-shared.mjs';
 import { trackWrittenFiles, resolveWorkerSpec, splitCheckMessages } from './role-invariants-evidence.mjs';
 /** @typedef {import('./role-normalize.mjs').NormalizedSession} NormalizedSession */
 /** @typedef {{ invariant: string, evidence: number, detail: string }} InvariantViolation */
@@ -37,7 +37,7 @@ export function checkD1(session) {
 }
 
 /**
- * D2: a lead `worker-start` missing `--agent claude`, missing a non-empty `--model`, missing
+ * D2: a lead `worker-start` (that did not exit non-zero) missing `--agent claude`, missing a non-empty `--model`, missing
  * `--effort`, missing `--worktree path:<worktree>`, or whose spec fails to read `lead/SKILL.md`
  * before invoking `/lead <id>`.
  *
@@ -60,7 +60,7 @@ export function checkD2(session) {
     for (let s = 0; s < segs.length; s++) {
       const seg = segs[s];
       const spec = isWorkerStart(seg.argv) ? resolveWorkerSpec(seg, s > 0 ? segs[s - 1] : null, files) : null;
-      if (!isLeadWorkerStart(seg, spec)) continue;
+      if (!isLeadWorkerStart(seg, spec) || callFailed(tc)) continue;
       const missing = [];
       if (readFlag(seg.argv, '--agent') !== 'claude') missing.push('--agent claude');
       const model = readFlag(seg.argv, '--model').trim();
@@ -105,12 +105,12 @@ export function checkD3(session) {
     const segs = bashSegments(tc);
     for (let s = 0; s < segs.length; s++) {
       const seg = segs[s];
-      if (isBankSubcmd(seg.argv, 'dispatcher', 'register') && (tc.exit === null || tc.exit === 0)) {
+      if (isBankSubcmd(seg.argv, 'dispatcher', 'register') && !callFailed(tc)) {
         hasRegister = true;
         continue;
       }
       const spec = isWorkerStart(seg.argv) ? resolveWorkerSpec(seg, s > 0 ? segs[s - 1] : null, files) : null;
-      if (!isLeadWorkerStart(seg, spec)) continue;
+      if (!isLeadWorkerStart(seg, spec) || callFailed(tc)) continue;
       if (!hasRegister) {
         out.push({ invariant: 'D3', evidence: i, detail: 'lead worker-start without prior bank dispatcher register for this take' });
       }
@@ -150,7 +150,7 @@ export function checkD5(session) {
       if (!key) continue;
       if (activeLeads.has(key)) {
         out.push({ invariant: 'D5', evidence: i, detail: `second lead worker-start for ${key} with no stop flag between starts` });
-      } else if (tc.exit === null || tc.exit === 0) {
+      } else if (!callFailed(tc)) {
         activeLeads.add(key);
       }
     }
@@ -182,9 +182,29 @@ const D6_SUB_PR_RE = /\b(?:PR\s*[1-9]|PRs\s+\d+|batch\s+\d+)\b/i;
 
 const D6_SUBJECT_IN_REVIEW_RE = /\bitem\s+in\s+review\b/i;
 
+const SHOW_STATUS_REVIEW_RE = /^status:\s*review\b/m;
+
+/**
+ * The item a call's `backlog show` output reads in review; null when the call shows no item,
+ * shows several items (the status line cannot be attributed), or the output has no `status: review` line.
+ *
+ * @param {import('./role-normalize.mjs').NormalizedToolCall} tc
+ * @returns {{ segIdx: number, key: string } | null}
+ */
+function reviewStatusSeen(tc) {
+  if (!tc.output || !SHOW_STATUS_REVIEW_RE.test(String(tc.output))) return null;
+  const shows = bashSegments(tc)
+    .map((seg, segIdx) => ({ seg, segIdx }))
+    .filter(({ seg }) => isBankSubcmd(seg.argv, 'backlog', 'show'))
+    .map(({ seg, segIdx }) => ({ segIdx, key: itemKey(positionalAfter(seg.argv, seg.argv.indexOf('show') + 1)[0] ?? '') }));
+  const keys = new Set(shows.map(s => s.key));
+  return keys.size === 1 && shows[0].key ? shows[0] : null;
+}
+
 /**
  * D6: a `worker_done` message referencing a PR with no `backlog status <id> review` call
- * before the next owner turn (or earlier in the session).
+ * before the next owner turn (or earlier in the session). A `backlog show <id>` whose output
+ * reads `status: review` counts as the item being in review.
  *
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}
@@ -206,6 +226,8 @@ export function checkD6(session) {
         reviewMoves.push({ tcIdx: i, segIdx: s, turn: turnOfCall[i], key: itemKey(pos[0]) });
       }
     }
+    const seen = reviewStatusSeen(session.toolCalls[i]);
+    if (seen) reviewMoves.push({ tcIdx: i, segIdx: seen.segIdx, turn: turnOfCall[i], key: seen.key });
   }
   for (let i = 0; i < session.toolCalls.length; i++) {
     const tc = session.toolCalls[i];

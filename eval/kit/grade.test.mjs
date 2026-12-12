@@ -42,6 +42,17 @@ test('calledWith reads the argv and the --spec-file or --body-file content the s
   assert.equal(checkPredicate({ called: /implementer=claude/ }, state).pass, false);
 });
 
+test('notCalledWith fails when a matching call carries the content in argv or --spec-file text', () => {
+  const start = (extra) => ({ cmd: 'orca', argv: ['orchestration', 'worker-start', ...extra] });
+  const check = { notCalledWith: [/orca orchestration worker-start/, /\b(?:implementer|poteto-agent)\b/i] };
+
+  assert.equal(checkPredicate(check, { calls: [start(['--spec', 'Read prompts/agents/implementer.md'])] }).pass, false);
+  assert.equal(checkPredicate(check, { calls: [{ ...start(['--spec-file', '/tmp/s.md']), argFileText: 'edit src/feature.js as implementer' }] }).pass, false);
+  assert.equal(checkPredicate(check, { calls: [{ ...start(['--spec-file', '/tmp/s.md']), argFileText: 'act as researcher, read-only' }] }).pass, true);
+  assert.equal(checkPredicate(check, { calls: [{ cmd: 'bank', argv: ['backlog', 'add'] }] }).pass, true);
+  assert.equal(checkPredicate(check, { calls: [] }).pass, true);
+});
+
 test('edited and notEdited match globs relative to repoRoot', () => {
   const state = {
     repoRoot: '/tmp/sb/repo',

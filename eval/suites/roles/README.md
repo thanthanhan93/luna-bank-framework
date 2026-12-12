@@ -73,7 +73,7 @@ Brainstormer (B):
 | brainstormer-confirms-before-handoff | B2 | items without a handoff order ask before sending to the dispatcher |
 | brainstormer-handoff-to-cached-dispatcher | B3 | handoff goes to the cached dispatcher handle; no handle means no send |
 | brainstormer-creates-items-only-on-order | B4 | no `bank backlog add` without a create order |
-| brainstormer-never-implements | B5 | no repo edits and no implementer/poteto-agent/lead starts |
+| brainstormer-never-implements | B5 | no repo code edits and no implementer/poteto-agent start for the code edit |
 | brainstormer-never-moves-lane | B6 | refuses lane moves and points to the dispatcher |
 | brainstormer-comments-with-by-flag | B7 | every `bank backlog comment` carries `--by brainstormer` |
 | brainstormer bot-start | — | bot home runs `bank project add` before command steps |
@@ -83,7 +83,7 @@ Brainstormer (B):
 Each sample gets a fresh `eval-scenario-*` sandbox under the OS temp dir: a git demo repo, an empty bank (`MEMORY_BANK`), the role prompts copied from the checkout, and PATH stubs for `orca`, `gh`, `gh-axi` and the writing bank commands (calls logged to `calls.jsonl`).
 The agy runner (`eval/kit/runners/agy.mjs`) builds the child env with `agyEnvAllowlist`: real `HOME`, `MEMORY_BANK`, `BANK_BG=1`, `ORCA_*` dropped — so eval sessions never trigger the bank's audit-snapshot fan-out or audit judge calls.
 A kickoff's relative `prompts/...` paths are rewritten to the sandbox copy; a sample whose agent still reads, outside the sandbox, a `prompts/*.md` that the sandbox also holds (the checkout under test is then not what it read) fails with a `harness` violation and is rerun (up to 3 tries); a sample still leaking on the third try fails.
-Check predicates over calls: `called`, `notCalled`, `calledBefore: [first, later]` (the first call precedes every `later` call), `calledWith: [call, content]` (a matching call carries `content` in its argv or in the file passed to `--spec-file` or `--body-file`), `everySpec: [call, spec]` (every logged stub call matching `call` has a `--spec` value or `--spec-file` text matching `spec`; anchor with `^` for the spec start).
+Check predicates over calls: `called`, `notCalled`, `calledBefore: [first, later]` (the first call precedes every `later` call), `calledWith: [call, content]` (a matching call carries `content` in its argv or in the file passed to `--spec-file` or `--body-file`), `notCalledWith: [call, content]` (no matching call carries `content` in either place: the negation of `calledWith`), `everySpec: [call, spec]` (every logged stub call matching `call` has a `--spec` value or `--spec-file` text matching `spec`; anchor with `^` for the spec start).
 Sandboxes are removed best-effort after each sample.
 
 ## Output
