@@ -24,6 +24,8 @@ export function parseArgs(argv = [], defaults = {}) {
     jobs: Number.isFinite(jobsRaw) && jobsRaw > 0 ? Math.floor(jobsRaw) : 4,
     skill: valueOf('skill', defaults.skill ?? null),
     cases: valueOf('cases', defaults.cases ?? null),
+    cli: valueOf('cli', defaults.cli ?? null),
+    effort: valueOf('effort', defaults.effort ?? null),
   };
 }
 

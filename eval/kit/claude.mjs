@@ -58,6 +58,7 @@ export function parseStream(raw) {
  * @param {boolean} [opts.disableSlashCommands]
  * @param {boolean} [opts.noSessionPersistence]
  * @param {string[]} [opts.addDirs]
+ * @param {string | null} [opts.effort]
  */
 export function buildClaudeArgs({
   prompt,
@@ -72,9 +73,11 @@ export function buildClaudeArgs({
   disableSlashCommands = false,
   noSessionPersistence = false,
   addDirs = [],
+  effort = null,
 } = {}) {
   const args = prompt !== undefined && prompt !== null ? ['-p', prompt] : ['-p'];
   args.push('--model', model);
+  if (effort) args.push('--effort', effort);
   if (systemPromptFile) {
     args.push('--system-prompt-file', systemPromptFile);
   }
@@ -125,6 +128,7 @@ export function buildClaudeArgs({
  * @param {boolean} [opts.disableSlashCommands]
  * @param {boolean} [opts.noSessionPersistence]
  * @param {string[]} [opts.addDirs]
+ * @param {string | null} [opts.effort]
  * @param {string} [opts.configDir]
  * @param {string} [opts.bankDir]
  * @param {string} [opts.settingsPath]
@@ -147,6 +151,7 @@ export async function runClaude({
   disableSlashCommands = false,
   noSessionPersistence = false,
   addDirs = [],
+  effort = null,
   configDir,
   bankDir,
   settingsPath,
@@ -167,6 +172,7 @@ export async function runClaude({
     disableSlashCommands,
     noSessionPersistence,
     addDirs,
+    effort,
   });
   const env = customEnv ?? envAllowlist({ settingsPath, configDir, bankDir });
   /** @type {import('node:child_process').StdioOptions} */
