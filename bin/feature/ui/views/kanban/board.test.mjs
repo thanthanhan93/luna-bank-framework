@@ -587,7 +587,7 @@ test('swimlane Columns menu: closes on Escape and outside click, stays on inside
   const open = () => byId.get('r').querySelector('.kb-colmenu-pop') !== null;
   colMenuBtn().click();
   dismiss('keydown', { key: 'Escape' });
-  assert.equal(open(), false);
+  assert.deepEqual([open(), /** @type {any} */ (document).activeElement === colMenuBtn()], [false, true], 'Escape closes and keeps focus on the toggle');
   colMenuBtn().click();
   dismiss('click', { target: { closest: () => ({}) } });
   assert.equal(open(), true, 'a click inside the menu keeps it open');

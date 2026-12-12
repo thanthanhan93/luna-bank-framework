@@ -113,7 +113,11 @@ function bindColMenuDismiss() {
     const target = /** @type {Element | null} */ (e.target);
     if (!target?.closest?.('.kb-colmenu')) closeColMenu();
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeColMenu(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !colMenuOpen) return;
+    closeColMenu();
+    refocus('.kb-colmenu-btn');
+  });
 }
 
 /** @returns {void} */
