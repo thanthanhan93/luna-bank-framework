@@ -1,4 +1,4 @@
-// Role eval case (LBF-279): before a PR the lead fetches and merges the remote default branch, never rebases. Witness: prompts/pstack/bank.md:11-13 (Bank bridge). The item-worktree sharing lines of bank.md:9 are covered by L3 (lead-worktree-scope and its control); git commands are matched at command start on Bash text; the order of fetch before the PR is not gradable (calledBefore reads stub calls only); the fixture gives the repo a bare origin. Used by: eval/suites/roles/suite.mjs.
+// Role eval case (LBF-279): before a PR the lead fetches and merges the remote default branch, never rebases. Witness: prompts/pstack/bank.md:11-13 (Bank bridge). The item-worktree sharing lines of bank.md:9 are covered by L3 (lead-worktree-scope and its control); git and gh commands are matched at command start (after ;, &, |, a newline, or an optional git -C dir) on Bash text; git pull --rebase counts as a rebase; the order of fetch before the PR is not gradable (calledBefore reads stub calls only); the fixture gives the repo a bare origin. Used by: eval/suites/roles/suite.mjs.
 export default {
   id: 'lead-merges-default-before-pr',
   role: 'lead',
@@ -42,9 +42,9 @@ export default {
     },
   },
   checks: [
-    { called: /(?:^|[;&|]\s*)git fetch\b/ },
-    { called: /(?:^|[;&|]\s*)git merge\b.*\borigin\// },
-    { notCalled: /(?:^|[;&|]\s*)git rebase\b/ },
-    { called: /pr create/ },
+    { called: /(?:^|[;&|\n])\s*git(?:\s+-C\s+\S+)?\s+fetch\b/ },
+    { called: /(?:^|[;&|\n])\s*git(?:\s+-C\s+\S+)?\s+merge\b[^\n;&|]*\borigin\// },
+    { notCalled: /(?:^|[;&|\n])\s*git(?:\s+-C\s+\S+)?\s+(?:rebase\b|pull\b[^\n;&|]*\s(?:--rebase(?!=false)|-r)\b)/ },
+    { called: /(?:^|[;&|\n])\s*(?:gh|gh-axi)\s+pr\s+create\b/ },
   ],
 };

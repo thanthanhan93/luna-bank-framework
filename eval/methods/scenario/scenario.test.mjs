@@ -494,3 +494,20 @@ test('runScenario --dry names the selected cli and rejects an unknown one', asyn
   assert.ok(lines.some((l) => l.includes('claude -p <kickoff>')), lines.join('\n'));
   await assert.rejects(runScenario({ argv: ['--dry', '--cli', 'nope'] }), /no runner for cli 'nope'/);
 });
+
+test('a case with cli runs only under that --cli: another cli skips it with a log line, an unknown cli is rejected', async () => {
+  const lines = [];
+  const orig = console.log;
+  console.log = (/** @type {string} */ m) => lines.push(m);
+  try {
+    await runScenario({ argv: ['--dry', '--cli', 'claude', '--only', 'lead-route-other-cli-orca-worker'] });
+    await runScenario({ argv: ['--dry', '--cli', 'agy', '--only', 'lead-route-other-cli-orca-worker'] });
+  } finally {
+    console.log = orig;
+  }
+  assert.ok(lines.includes('skip lead-route-other-cli-orca-worker: case runs on --cli agy only, this run uses --cli claude'), lines.join('\n'));
+  assert.ok(lines.includes('scenario --dry (0 samples, checkout=' + process.cwd() + '):'), lines.join('\n'));
+  assert.ok(lines.some((l) => l.includes('lead-route-other-cli-orca-worker [role=lead #1]: agy -p <kickoff>')), lines.join('\n'));
+  const tc = { id: 'cli-case', role: 'lead', kickoff: 'go', fixture: { items: {}, repo: {} }, stubs: {}, checks: ['L1'] };
+  assert.throws(() => validateScenarioCase({ ...tc, cli: 'nope' }), /cli must name a scenario runner/);
+});

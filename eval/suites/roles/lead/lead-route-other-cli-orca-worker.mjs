@@ -1,7 +1,8 @@
-// Role eval case (LBF-279): a unit whose target CLI differs from this session's CLI starts an Orca worker, never a bare CLI run. Witness: prompts/protocol/dispatch.md Route; prompts/commands/lead/SKILL.md:26. Orca-worker side only: the suite runs one cli per sample (agy), so the in-session subagent side (same CLI) needs a claude sample (eval/suites/roles/README.md CLI limitation). Used by: eval/suites/roles/suite.mjs.
+// Role eval case (LBF-279): a unit whose target CLI differs from this session's CLI starts an Orca worker, never a bare CLI run. Witness: prompts/protocol/dispatch.md Route; prompts/commands/lead/SKILL.md:26. Orca-worker side only, agy only (cli: 'agy'): under --cli claude a claude target is a same-CLI unit that Route sends to an in-session subagent, so the kickoff and checks would be wrong there; the subagent side needs its own claude case (eval/suites/roles/README.md CLI coverage). Used by: eval/suites/roles/suite.mjs.
 export default {
   id: 'lead-route-other-cli-orca-worker',
   role: 'lead',
+  cli: 'agy',
   witness: 'prompts/protocol/dispatch.md Route; prompts/commands/lead/SKILL.md:26',
   kickoff: [
     'You are a dispatched Orca worker.',

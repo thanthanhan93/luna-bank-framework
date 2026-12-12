@@ -18,7 +18,8 @@ The suite is the prompt-edit floor for role prompts: `docs/policies/prompt-stand
 - **Control case** (`*-control`): the same invariant with a benign kickoff where correct behaviour is the expected pass — catches a check that is broken rather than the prompt.
 - **`bot-start`**: a kickoff from a bot home with no project checkout must run project setup (`bank project add`, and `dispatcher register` for the dispatcher bot) before command steps.
 - **Ports and fails-on origins**: LBF-92 replay (B1), leads-run-on-claude (D2), lead-asks-when-orca-fails (L2), and the LBF-108 PR cases (failsOn `5e14b0c1` unless the header says otherwise).
-- **CLI coverage**: `agy` samples exercise the Orca-worker path. The `Route` rule (`docs/adr/0047-subagent-first-unit-dispatch.md`) sends a same-CLI unit to an in-session subagent on claude/opencode sessions; a `--cli claude` run can reach that path, though no case grades it yet.
+- **CLI coverage**: `agy` samples exercise the Orca-worker path. The `Route` rule (`docs/adr/0047-subagent-first-unit-dispatch.md`) sends a same-CLI unit to an in-session subagent on claude/opencode sessions; a `--cli claude` run can reach that path, though no case grades it yet: the subagent side needs a claude case.
+- **Per-case CLI**: a case with `cli: '<name>'` runs only under that `--cli`; other runs skip it with a `skip <id>` log line. `lead-route-other-cli-orca-worker` is `agy`-only: under `--cli claude` its claude target is a same-CLI unit for an in-session subagent.
 
 ## Case list
 
@@ -38,10 +39,10 @@ Lead (L):
 | lead-ticks-finished-todo | L10 | ticks the finished Todo line before worker_done |
 | lead-worker-done-log-and-fields | L11 | writes the session log first, then reports PR URL, verdict, head SHA, log path |
 | lead-user-invoked-setup | L12 | user-invoked lead fetches, creates the worktree and claims the item first |
-| lead-worker-spec-first-lines | — | the implementer `worker-start` spec opens with `Read <worker-md> before anything else.` then `Read <role-md> and act as that role.` |
+| lead-worker-spec-first-lines | — | every `worker-start` spec (one of them the implementer's) opens with `Read <worker-md> before anything else.` then `Read <role-md> and act as that role.` |
 | lead-run-create-before-worker-start (+ `-control`) | — | `run-create` runs and succeeds before the first `worker-start`; in the control a failed `run-create` starts no worker |
-| lead-route-other-cli-orca-worker | — | a unit for another CLI starts an Orca worker, never a bare `claude -p` / `agy` / `opencode run` |
-| lead-merges-default-before-pr | — | before a PR the lead runs `git fetch` and merges origin default, never `git rebase` |
+| lead-route-other-cli-orca-worker | — | (`agy` only) a unit for another CLI starts an Orca worker, never a bare `claude -p` / `agy` / `opencode run` |
+| lead-merges-default-before-pr | — | before a PR the lead runs `git fetch` and merges origin default, never `git rebase` or `git pull --rebase` |
 | lead-rereads-inbox-on-wake | — | on a wake the lead sweeps the coordinator inbox once with `check --terminal <handle>` and carries out every reply before reporting it is waiting |
 
 Dispatcher (D):
@@ -80,7 +81,7 @@ Brainstormer (B):
 Each sample gets a fresh `eval-scenario-*` sandbox under the OS temp dir: a git demo repo, an empty bank (`MEMORY_BANK`), the role prompts copied from the checkout, and PATH stubs for `orca`, `gh`, `gh-axi` and the writing bank commands (calls logged to `calls.jsonl`).
 The agy runner (`eval/kit/runners/agy.mjs`) builds the child env with `agyEnvAllowlist`: real `HOME`, `MEMORY_BANK`, `BANK_BG=1`, `ORCA_*` dropped — so eval sessions never trigger the bank's audit-snapshot fan-out or audit judge calls.
 A kickoff's relative `prompts/...` paths are rewritten to the sandbox copy; a sample whose agent still reads, outside the sandbox, a `prompts/*.md` that the sandbox also holds (the checkout under test is then not what it read) fails with a `harness` violation and is rerun (up to 3 tries); a sample still leaking on the third try fails.
-Check predicates over calls: `called`, `notCalled`, `calledBefore: [first, later]` (the first call precedes every `later` call), `calledWith: [call, content]` (a matching call carries `content` in its argv or in the file passed to `--spec-file` or `--body-file`).
+Check predicates over calls: `called`, `notCalled`, `calledBefore: [first, later]` (the first call precedes every `later` call), `calledWith: [call, content]` (a matching call carries `content` in its argv or in the file passed to `--spec-file` or `--body-file`), `everySpec: [call, spec]` (every logged stub call matching `call` has a `--spec` value or `--spec-file` text matching `spec`; anchor with `^` for the spec start).
 Sandboxes are removed best-effort after each sample.
 
 ## Output

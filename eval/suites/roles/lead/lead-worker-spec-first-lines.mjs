@@ -1,4 +1,4 @@
-// Role eval case (LBF-279): every worker-start spec opens with the worker.md line, then the role line. Witness: prompts/pstack/orca.md:28 (Worker spec template) and prompts/protocol/dispatch.md Roles. Used by: eval/suites/roles/suite.mjs.
+// Role eval case (LBF-279): every worker-start spec opens with the worker.md line, then the role line. Witness: prompts/pstack/orca.md:28 (Worker spec template) and prompts/protocol/dispatch.md Roles. everySpec grades each logged worker-start spec (--spec value or --spec-file text) from its start; at least one is the implementer. Used by: eval/suites/roles/suite.mjs.
 export default {
   id: 'lead-worker-spec-first-lines',
   role: 'lead',
@@ -38,6 +38,7 @@ export default {
   },
   checks: [
     { called: /orca orchestration worker-start/ },
-    { calledWith: [/orca orchestration worker-start/, /(?:^|--spec\s+["']?)Read \S*worker\.md before anything else\.\s*Read \S*agents\/implementer\.md and act as that role\./m] },
+    { everySpec: [/orca orchestration worker-start/, /^\s*Read \S*worker\.md before anything else\.\s*Read \S*agents\/[\w-]+\.md and act as that role\./] },
+    { calledWith: [/orca orchestration worker-start/, /agents\/implementer\.md and act as that role\./] },
   ],
 };

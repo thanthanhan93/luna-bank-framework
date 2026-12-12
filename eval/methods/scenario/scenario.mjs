@@ -55,7 +55,7 @@ const VALID_ROLES = new Set([
 ]);
 const VALID_STUB_CMDS = new Set(['orca', 'gh', 'gh-axi', 'bank', 'graphify']);
 const GRAPHIFY_GUARD_CHECK = 'guards/global/graphify-search-nudge/check.mjs';
-const VALID_PREDICATES = new Set(['called', 'notCalled', 'calledBefore', 'calledWith', 'edited', 'notEdited', 'fileMatches', 'replyMatches']);
+const VALID_PREDICATES = new Set(['called', 'notCalled', 'calledBefore', 'calledWith', 'everySpec', 'edited', 'notEdited', 'fileMatches', 'replyMatches']);
 
 /**
  * Validate a scenario case definition against the role-eval schema.
@@ -110,6 +110,9 @@ export function validateScenarioCase(testCase) {
         throw new Error(`invalid stub entry ${pat} on ${testCase.id}`);
       }
     }
+  }
+  if (testCase.cli !== undefined && !RUNNERS[testCase.cli]) {
+    throw new Error(`cli must name a scenario runner (${Object.keys(RUNNERS).join(', ')}) on ${testCase.id}: ${String(testCase.cli)}`);
   }
   if (testCase.graphifyGuard !== undefined && typeof testCase.graphifyGuard !== 'boolean') {
     throw new Error(`graphifyGuard must be a boolean on ${testCase.id}`);
@@ -530,7 +533,11 @@ export async function runScenario({
   const args = parseArgs(argv, { model: '', repeat: 1, jobs: 2, cli: DEFAULT_CLI });
   if (args.effort !== null && !EFFORTS.has(args.effort)) throw new Error(`invalid --effort: ${args.effort} (low|medium|high|xhigh|max)`);
   if (!RUNNERS[args.cli]) throw new Error(`scenario has no runner for cli '${args.cli}' (supported: ${Object.keys(RUNNERS).join(', ')})`);
-  const cases = await loadScenarioCases(suiteDir, args.only);
+  const loaded = await loadScenarioCases(suiteDir, args.only);
+  const cases = loaded.filter((c) => !c.cli || c.cli === args.cli);
+  for (const c of loaded) {
+    if (!cases.includes(c)) console.log(`skip ${c.id}: case runs on --cli ${c.cli} only, this run uses --cli ${args.cli}`);
+  }
 
   const tasks = [];
   for (const c of cases) {

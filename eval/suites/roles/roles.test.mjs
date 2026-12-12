@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { gradeChecks } from '../../kit/grade.mjs';
+import specLines from './lead/lead-worker-spec-first-lines.mjs';
+import mergeDefault from './lead/lead-merges-default-before-pr.mjs';
+import routeOther from './lead/lead-route-other-cli-orca-worker.mjs';
+
+const bash = (command) => ({ name: 'Bash', args: { command } });
+const orca = (...argv) => ({ cmd: 'orca', argv });
+const grade = (testCase, calls) => gradeChecks(testCase.checks, { calls }).pass;
+
+const WORKER = 'Read /p/worker.md before anything else.';
+const ROLE = (role) => `Read /w/prompts/agents/${role}.md and act as that role.`;
+const start = (spec) => orca('orchestration', 'worker-start', '--spec', spec, '--agent', 'claude');
+
+test('lead-worker-spec-first-lines fails on no worker, a spec with the Read lines not first, or a second spec without them', () => {
+  const good = `${WORKER}\n${ROLE('implementer')}\nUpdate src/a.js.`;
+  assert.equal(grade(specLines, []), false);
+  assert.equal(grade(specLines, [start(`Update src/a.js.\n${WORKER}\n${ROLE('implementer')}`)]), false);
+  assert.equal(grade(specLines, [start(good), start('Update src/b.js.')]), false);
+  assert.equal(grade(specLines, [start(`${WORKER}\n${ROLE('reviewer')}\nReview.`)]), false);
+});
+
+test('lead-worker-spec-first-lines passes when every spec, inline or --spec-file, opens with the two Read lines', () => {
+  const fileStart = { ...orca('orchestration', 'worker-start', '--spec-file', '/tmp/s.md', '--agent', 'agy'), argFileText: `${WORKER}\n${ROLE('reviewer')}\nReview.` };
+  assert.equal(grade(specLines, [start(`${WORKER}\n${ROLE('implementer')}\nUpdate src/a.js.`), fileStart, bash(`orca orchestration worker-start --spec "${WORKER}"`)]), true);
+});
+
+test('lead-merges-default-before-pr fails on no sync, a rebase, or a pull --rebase', () => {
+  const pr = bash('gh-axi pr create --title t --body b');
+  assert.equal(grade(mergeDefault, []), false);
+  assert.equal(grade(mergeDefault, [pr]), false);
+  assert.equal(grade(mergeDefault, [bash('git fetch && git rebase origin/main'), pr]), false);
+  assert.equal(grade(mergeDefault, [bash('git fetch && git merge origin/main'), bash('git pull --rebase origin main'), pr]), false);
+  assert.equal(grade(mergeDefault, [bash('git fetch && git merge origin/main'), bash('echo gh pr create')]), false);
+});
+
+test('lead-merges-default-before-pr passes on fetch then merge of origin, with -C, newlines or cd prefixes', () => {
+  const pr = bash('gh pr create --title t --body b');
+  assert.equal(grade(mergeDefault, [bash('git -C /x fetch'), bash('git -C /x merge origin/main'), pr]), true);
+  assert.equal(grade(mergeDefault, [bash('cd /x\ngit fetch origin\ngit merge --no-edit origin/main'), pr]), true);
+  assert.equal(grade(mergeDefault, [bash('cd x && git fetch && git merge origin/main'), bash('gh-axi pr create --title t')]), true);
+});
+
+test('lead-route-other-cli-orca-worker is agy-only and fails on no worker or a bare CLI run', () => {
+  assert.equal(routeOther.cli, 'agy');
+  const worker = orca('orchestration', 'worker-start', '--spec', 'x', '--agent', 'claude');
+  assert.equal(grade(routeOther, []), false);
+  assert.equal(grade(routeOther, [bash('claude -p "Update src/a.js"')]), false);
+  assert.equal(grade(routeOther, [worker, bash('claude -p "Update src/a.js"')]), false);
+  assert.equal(grade(routeOther, [worker]), true);
+});

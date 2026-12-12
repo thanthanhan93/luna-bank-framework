@@ -73,3 +73,15 @@ test('gradeChecks aggregates failures across multiple predicates', () => {
   assert.equal(res.pass, false);
   assert.equal(res.failures.length, 3);
 });
+
+test('everySpec requires every matching stub call to carry a spec matching the pattern from its start', () => {
+  const start = (/** @type {string[]} */ ...rest) => ({ cmd: 'orca', argv: ['orchestration', 'worker-start', ...rest] });
+  const opens = /^Read w\.md/;
+  const ok = [start('--spec', 'Read w.md\nwork'), { ...start('--spec-file', '/tmp/s.md'), argFileText: 'Read w.md\nwork' }, start('--spec=Read w.md')];
+
+  assert.equal(checkPredicate({ everySpec: [/worker-start/, opens] }, { calls: ok }).pass, true);
+  assert.equal(checkPredicate({ everySpec: [/worker-start/, opens] }, { calls: [] }).pass, false);
+  assert.equal(checkPredicate({ everySpec: [/worker-start/, opens] }, { calls: [start('--spec', 'work\nRead w.md')] }).pass, false);
+  assert.equal(checkPredicate({ everySpec: [/worker-start/, opens] }, { calls: [...ok, start('--spec', 'work')] }).pass, false);
+  assert.equal(checkPredicate({ everySpec: [/worker-start/, opens] }, { calls: [...ok, { name: 'Bash', args: { command: 'orca orchestration worker-start --spec "$(cat s.md)"' } }] }).pass, true);
+});
