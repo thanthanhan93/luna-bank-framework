@@ -8,7 +8,7 @@ import { tmp, mkbank, mkrepo, run, runT, put, SCRIPT } from './testkit.mjs';
 import { spawnProc } from './testkit/proc.mjs';
 import { today } from './infra/time.mjs';
 import { cfg } from './infra/config.mjs';
-import { hostTimedLabel } from './infra/host-timed.mjs';
+import { hostTimedLabel, killedCli } from './infra/host-timed.mjs';
 
 import { COMMANDS } from './registry.mjs';
 
@@ -170,7 +170,7 @@ test('bank.mjs guard run turn-end (stale plugin cache): exit 0, no output, nothi
 
 const hostKilled = b => signals(b).flatMap(f => readFileSync(join(b, '.cache', 'guards', String(f)), 'utf8').split('\n').filter(l => l.includes('host-killed')));
 const hangBank = () => { const b = blockBank(); put(b, 'guards/global/no-rm/check.mjs', 'export default () => new Promise(() => { setTimeout(() => process.exit(0), 1500); });\n'); return b; };
-const spawnGuardRun = (b, t) => spawnProc('node', [SCRIPT, 'guard', 'run', 'before-tool', '--cli', 'claude'], { env: { ...process.env, MEMORY_BANK: b }, cwd: tmp(), stdio: ['pipe', 'pipe', 'pipe'], t });
+const spawnGuardRun = (b, t, cli = 'claude') => spawnProc('node', [SCRIPT, 'guard', 'run', 'before-tool', '--cli', cli], { env: { ...process.env, MEMORY_BANK: b }, cwd: tmp(), stdio: ['pipe', 'pipe', 'pipe'], t });
 
 test('hooks.json: every entry with a timeout leaves at least twice the guard dispatch deadline', () => {
   const hooks = JSON.parse(readFileSync(join(REPO_ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks;
@@ -198,6 +198,26 @@ test('bank guard run: SIGTERM from the host records one host-killed signal and e
   assert.match(rows[0], /host-killed: guard run before-tool/);
   assert.equal(JSON.parse(rows[0]).kind, 'dispatcher');
   assert.ok(signals(b).some(f => String(f).includes('sess0001')), 'record is filed under the event session id');
+});
+
+test('bank guard run: SIGTERM under another CLI is recorded under that CLI, not claude', async t => {
+  const b = hangBank();
+  const c = spawnGuardRun(b, t, 'opencode');
+  c.stdin.end(PRE);
+  await new Promise(r => setTimeout(r, 1000));
+  c.kill('SIGTERM');
+  const { code } = await c.done;
+  assert.equal(code, 143);
+  const rows = hostKilled(b);
+  assert.equal(rows.length, 1);
+  assert.equal(JSON.parse(rows[0]).cli, 'opencode');
+});
+
+test('killedCli: --cli value in both forms, else claude only inside a Claude Code hook', () => {
+  assert.equal(killedCli(['guard', 'run', 'before-tool', '--cli', 'agy'], {}), 'agy');
+  assert.equal(killedCli(['tool-event', '--cli=opencode'], { CLAUDECODE: '1' }), 'opencode');
+  assert.equal(killedCli(['log-stub'], { CLAUDECODE: '1' }), 'claude');
+  assert.equal(killedCli(['log-stub'], {}), undefined);
 });
 
 test('bank guard run: normal completion records no host-killed signal', () => {

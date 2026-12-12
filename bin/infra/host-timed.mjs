@@ -20,5 +20,12 @@ export function hostTimedLabel(args) {
   return args.filter(a => !a.startsWith('--')).slice(0, rule.keep).join(' ');
 }
 
+/** @param {string[]} args argv after the script. @param {NodeJS.ProcessEnv} env @returns {string | undefined} the `--cli` value, else `claude` inside a Claude Code hook (`CLAUDECODE` set), else undefined */
+export function killedCli(args, env) {
+  const i = args.findIndex(a => a === '--cli' || a.startsWith('--cli='));
+  if (i >= 0) return args[i] === '--cli' ? args[i + 1] : args[i].slice('--cli='.length);
+  return env.CLAUDECODE ? 'claude' : undefined;
+}
+
 /** @param {string | undefined} text hook event JSON. @returns {string | undefined} */
 export const sessionIdOf = text => /"session_id"\s*:\s*"([^"]+)"/.exec(text ?? '')?.[1];

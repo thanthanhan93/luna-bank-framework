@@ -3,7 +3,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { COMMANDS, ALIASES } from './registry.mjs';
 import { formatTopHelp, formatCmdHelp } from './infra/help.mjs';
-import { hostTimedLabel, sessionIdOf } from './infra/host-timed.mjs';
+import { hostTimedLabel, killedCli, sessionIdOf } from './infra/host-timed.mjs';
 
 const HOST_KILLED_EXIT = 143;
 let BANK, NO_BANK;
@@ -23,8 +23,11 @@ const hostLabel = hostTimedLabel(rawArgs);
 const ctx = /** @type {{ rawStdin?: string, usage?: string, sid?: string }} */ ({});
 if (hostLabel) {
   process.on('SIGTERM', async () => {
-    const guard = (await import('./cmd/guard.mjs')).default;
-    await guard.run(['signal', '--cli', 'claude', '--kind', 'dispatcher', '--detail', `host-killed: ${hostLabel}`, ...(ctx.sid ? ['--sid', ctx.sid] : [])], ctx);
+    const killed = killedCli(rawArgs, process.env);
+    if (killed) {
+      const guard = (await import('./cmd/guard.mjs')).default;
+      await guard.run(['signal', '--cli', killed, '--kind', 'dispatcher', '--detail', `host-killed: ${hostLabel}`, ...(ctx.sid ? ['--sid', ctx.sid] : [])], ctx);
+    }
     process.exit(HOST_KILLED_EXIT);
   });
 }
