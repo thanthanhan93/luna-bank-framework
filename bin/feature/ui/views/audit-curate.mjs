@@ -1,15 +1,18 @@
 // Audit curate dashboard screen. Used by: bin/feature/ui/views/dashboard.mjs.
 import { esc } from '../core/api.mjs';
-import { ensureAuditMeasuresLoaded, ensureAuditCurateLoaded } from '../core/audit-cache.mjs';
+import { ensureAuditMeasuresLoaded } from '../core/audit-cache.mjs';
 import { AUDIT_KPIS, AUDIT_PANELS, buildKpiItem, renderCatalogPanel } from '../core/audit-catalog.mjs';
 import { extractSeries } from '../core/audit-data.mjs';
 import {
   shapeCurateRoleCost,
   shapeCurateAcceptedPerRun,
   shapeCurateDeclineByLayer,
+  shapeCurateRetry,
+  shapeCurateFunnel,
+  shapeCurateScope,
 } from '../core/audit-shaping-curate.mjs';
 import {
-  F, kpiStrip, panel, lineChart, hbars, legend, seriesTable, tableHTML, groupHeader, curateRoleC, layerC,
+  F, kpiStrip, panel, lineChart, barChart, hbars, legend, seriesTable, groupHeader, curateRoleC, layerC,
 } from '../core/charts.mjs';
 import { vsPreviousLabel, periodLabel, registerScreen } from '../core/dashboard-shell.mjs';
 
@@ -139,110 +142,99 @@ function renderRoleCostPanel(results, state, queue) {
 }
 
 /**
- * @param {import('../core/audit-cache.mjs').AuditCuratePayload | null} curate
+ * Queue one chart of a panel under its own `data-v` id and return the placeholder.
+ * @param {import('../core/charts.mjs').PanelSpec[]} queue
+ * @param {string} id
+ * @param {string} title
+ * @param {(w: number) => string} draw
+ */
+function chartSlot(queue, id, title, draw) {
+  queue.push({ id, t: title, help: '', draw });
+  return `<div data-v="${id}"></div>`;
+}
+
+/**
+ * @param {import('../core/audit-data.mjs').MeasureRow[]} results
  * @param {import('../core/dashboard-shell.mjs').DashShellState} state
  * @param {import('../core/charts.mjs').PanelSpec[]} queue
  */
-function renderRetryMoneyPanel(curate, state, queue) {
-  const empty = !curate || !curate.roleCalls;
-  const costMap = new Map(curate?.retryCostByRole || []);
-  const countMap = new Map(curate?.retryByRole || []);
-  const statsMap = new Map(curate?.roleStats || []);
-  const roles = [...new Set([...costMap.keys(), ...countMap.keys(), ...statsMap.keys()])];
-  const retryShare = curate && curate.totalRoleCost > 0 ? ((curate.retryCost / curate.totalRoleCost) * 100).toFixed(1) : '0.0';
-
+function renderRetryMoneyPanel(results, state, queue) {
+  const title = 'Retry money and cost by curate role';
+  const s = shapeCurateRetry(results, state.per);
+  const series = s.roles.map((r) => ({ name: r.role, c: curateRoleC(r.role), v: r.retryCost }));
+  const l = s.latest;
+  const latestLine = l
+    ? `<div style="margin-bottom:8px;font-size:13px"><b>${F.usd(l.retryCost)}</b> <span class="mute">(${l.cost > 0 ? ((l.retryCost / l.cost) * 100).toFixed(1) : '0.0'}% of ${F.usd(l.cost)} role cost in ${esc(l.period)} · ${l.retries}/${l.calls} calls were retries)</span></div>`
+    : '';
   return panel({
     id: 'a-retry',
-    t: 'Retry money and cost by curate role',
+    t: title,
     span: 12,
-    gap: empty ? 'collector' : undefined,
-    help: 'see which curate role burns money on re-runs, next to what it costs per run.',
-    leg: roles.length ? legend(roles.map((r) => [r, curateRoleC(r)])) : undefined,
-    html: empty
-      ? '<div class="row"><span class="grow mute">No curate role calls recorded in .cache/curate yet.</span></div>'
-      : `<div style="margin-bottom:8px;font-size:13px"><b>${F.usd(curate.retryCost)}</b> <span class="mute">(${retryShare}% of ${F.usd(curate.totalRoleCost)} total role cost · ${curate.retryCalls}/${curate.roleCalls} calls were retries)</span></div>`
-        + `<div style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start">`
-        + `<div>${hbars(roles.map((r) => ({ l: r, v: costMap.get(r) ?? 0, c: curateRoleC(r), pre: `<i class="cliDot" style="background:${curateRoleC(r)};margin-right:6px"></i>`, sub: `${countMap.get(r) ?? 0} retries` })), { f: F.usd, lw: 90, vw: 110 })}</div>`
-        + `${tableHTML([['role', 'calls', 'total cost'], ...roles.map((r) => { const st = statsMap.get(r); return [r, st?.calls ?? 0, F.usd(st?.cost ?? 0)]; })])}</div>`,
-    table: empty
-      ? undefined
-      : () => [['role', 'retry USD', 'retries', 'total cost'], ...roles.map((r) => [r, F.usd(costMap.get(r) ?? 0), countMap.get(r) ?? 0, F.usd(statsMap.get(r)?.cost ?? 0)])],
+    help: 'see which curate role burns money on re-runs, next to what it costs per run. Grain: Rollup by period.',
+    leg: s.has ? legend(series.map((x) => [x.name, x.c])) : undefined,
+    html: s.has
+      ? latestLine + chartSlot(queue, 'a-retry-c', title, (w) => barChart(w, { x: s.periods, run: s.run, stacked: true, f: F.usd, h: 180, series }))
+      : '<div class="row"><span class="grow mute">No curate role calls recorded yet.</span></div>',
+    table: s.has
+      ? () => [['period', 'role', 'retry USD', 'retries', 'total cost', 'calls'], ...s.periods.flatMap((p, i) => s.roles.map((r) => [p, r.role, F.usd(r.retryCost[i]), F.n(r.retries[i]), F.usd(r.cost[i]), F.n(r.calls[i])]))]
+      : undefined,
   }, queue, { lens: state.lens });
 }
 
+/** Funnel step colours: three clearly distinct categorical hues. */
+const FUNNEL_COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)'];
+
 /**
- * @param {import('../core/audit-cache.mjs').AuditCuratePayload | null} curate
+ * @param {import('../core/audit-data.mjs').MeasureRow[]} results
  * @param {import('../core/dashboard-shell.mjs').DashShellState} state
  * @param {import('../core/charts.mjs').PanelSpec[]} queue
  */
-function renderFunnelPanel(curate, state, queue) {
-  const empty = !curate || !curate.totalRuns;
-  const notesAccepted = (curate?.notesNew ?? 0) + (curate?.notesUpdated ?? 0);
-  const notesDrafted = notesAccepted + (curate?.notesSkip ?? 0);
-  const funnels = {
-    knowledge: [['fact claims', curate?.claimsFact ?? 0], ['draft notes', notesDrafted], ['accepted notes', notesAccepted]],
-    skill: [['lesson claims', curate?.claimsLesson ?? 0], ['skill drafts', curate?.draftsSkill ?? 0], ['owner-accepted', curate?.appliedSkill ?? 0]],
-    rule: [['lesson claims', curate?.claimsLesson ?? 0], ['rule drafts', curate?.draftsRule ?? 0], ['owner-accepted', curate?.appliedRule ?? 0]],
-  };
-  const steps = funnels[funLayer];
+function renderFunnelPanel(results, state, queue) {
+  const title = 'Claim → draft → accepted';
+  const s = shapeCurateFunnel(results, state.per);
+  const series = s.layers[funLayer].map((x, i) => ({ name: x.name, c: FUNNEL_COLORS[i], v: x.v }));
   const fseg = `<span class="seg sm">${(['knowledge', 'skill', 'rule']).map((l) => `<button type="button" data-funl="${l}" aria-pressed="${funLayer === l}">${l}</button>`).join('')}</span>`;
-
   return panel({
     id: 'a-funnel',
-    t: 'Claim → draft → accepted',
+    t: title,
     span: 6,
-    gap: empty ? 'collector' : undefined,
     tools: fseg,
-    help: 'see where claims die on the way to the bank, per layer; switch between knowledge, skill and rule.',
-    html: empty
-      ? '<div class="row"><span class="grow mute">No curate runs recorded in .cache/curate yet.</span></div>'
-      : hbars(steps.map(([l, v]) => ({ l: String(l), v: Number(v), c: layerC(funLayer) })), { f: F.n, lw: 120, vw: 50 }),
-    table: empty
-      ? undefined
-      : () => [
-          ['layer', 'step', 'count'],
-          ...Object.entries(funnels).flatMap(([layer, rows]) => rows.map(([step, val]) => [layer, step, val])),
-        ],
+    help: 'see where claims die on the way to the bank, per layer; switch between knowledge, skill and rule. Grain: Rollup by period.',
+    leg: s.has ? legend(series.map((x) => [x.name, x.c])) : undefined,
+    html: s.has
+      ? chartSlot(queue, 'a-funnel-c', title, (w) => barChart(w, { x: s.periods, run: s.run, f: F.n, h: 180, series }))
+      : '<div class="row"><span class="grow mute">No curate runs recorded yet.</span></div>',
+    table: s.has
+      ? () => [['period', 'layer', 'claims', 'drafted', 'accepted'], ...s.periods.flatMap((p, i) => Object.entries(s.layers).map(([layer, steps]) => [p, layer, ...steps.map((x) => F.n(x.v[i]))]))]
+      : undefined,
   }, queue, { lens: state.lens });
 }
 
 /**
- * @param {import('../core/audit-cache.mjs').AuditCuratePayload | null} curate
+ * @param {import('../core/audit-data.mjs').MeasureRow[]} results
  * @param {import('../core/dashboard-shell.mjs').DashShellState} state
  * @param {import('../core/charts.mjs').PanelSpec[]} queue
  */
-function renderScopePanel(curate, state, queue) {
-  const sc = curate?.scopeCounts;
-  const totProj = sc ? sc.note.project + sc.skill.project + sc.rule.project : 0;
-  const totGlob = sc ? sc.note.global + sc.skill.global + sc.rule.global : 0;
-  const totScope = totProj + totGlob;
-  const empty = !curate || totScope === 0;
-  const byKind = sc
-    ? [
-        ['note', sc.note.project + sc.note.global, layerC('knowledge')],
-        ['skill', sc.skill.project + sc.skill.global, layerC('skill')],
-        ['rule', sc.rule.project + sc.rule.global, layerC('rule')],
-      ]
-    : [];
-
+function renderScopePanel(results, state, queue) {
+  const title = 'Accepted items by scope and by kind';
+  const s = shapeCurateScope(results, state.per);
+  const scopeSeries = s.byScope.map((x, i) => ({ name: x.name, c: i ? 'var(--c2)' : 'var(--c1)', v: x.v }));
+  const kindSeries = s.byKind.map((x) => ({ name: x.name, c: layerC(x.name === 'note' ? 'knowledge' : x.name), v: x.v }));
+  const chart = (/** @type {typeof scopeSeries} */ series) => (/** @type {number} */ w) => barChart(w, { x: s.periods, run: s.run, stacked: true, f: F.n, h: 150, series });
   return panel({
     id: 'a-scope',
-    t: 'Accepted items by scope and by kind',
+    t: title,
     span: 6,
-    gap: empty ? 'collector' : undefined,
-    help: 'see whether accepted items land in this project or go global, and which layer they belong to.',
-    leg: legend([['project', 'var(--c1)'], ['global', 'var(--c2)']]),
-    html: empty
-      ? '<div class="row"><span class="grow mute">No accepted items recorded in .cache/curate yet.</span></div>'
-      : hbars([
-          { l: 'project', v: totProj / totScope, c: 'var(--c1)' },
-          { l: 'global', v: totGlob / totScope, c: 'var(--c2)' },
-        ], { f: F.pct, max: 1, lw: 70, vw: 50 })
-        + `<div class="mute" style="font-size:12px;margin:8px 0 4px">by kind, of ${totScope} accepted</div>`
-        + hbars(byKind.map(([l, v, c]) => ({ l: String(l), v: Number(v), c: String(c), pre: `<i class="cliDot" style="background:${c};margin-right:6px"></i>` })), { f: F.n, lw: 70, vw: 50 }),
-    table: empty
-      ? undefined
-      : () => [['scope or kind', 'accepted'], ['project', totProj], ['global', totGlob], ...byKind.map(([l, v]) => [l, v])],
+    help: 'see whether accepted items land in this project or go global, and which layer they belong to. Grain: Rollup by period.',
+    leg: s.has ? legend(scopeSeries.map((x) => [x.name, x.c])) : undefined,
+    html: s.has
+      ? chartSlot(queue, 'a-scope-c', title, chart(scopeSeries))
+        + `<div class="mute" style="font-size:12px;margin:8px 0 4px">by kind</div>${legend(kindSeries.map((x) => [x.name, x.c]))}`
+        + chartSlot(queue, 'a-scope-kind-c', title, chart(kindSeries))
+      : '<div class="row"><span class="grow mute">No accepted items recorded yet.</span></div>',
+    table: s.has
+      ? () => [['period', 'kind', 'scope', 'accepted'], ...s.periods.flatMap((p, i) => s.cells.map((c) => [p, c.kind, c.scope, F.n(c.v[i])]))]
+      : undefined,
   }, queue, { lens: state.lens });
 }
 
@@ -303,7 +295,6 @@ function renderAcceptedPerRunPanel(results, state, queue) {
 function renderAuditCurate({ state, drawQueue }) {
   const queue = /** @type {import('../core/charts.mjs').PanelSpec[]} */ (drawQueue);
   const mCache = ensureAuditMeasuresLoaded();
-  const cCache = ensureAuditCurateLoaded();
 
   if (mCache.loading || !mCache.data) {
     const msg = mCache.error || 'Computing curate audit measures…';
@@ -319,7 +310,6 @@ function renderAuditCurate({ state, drawQueue }) {
   }
 
   const results = mCache.data.results || [];
-  const curate = cCache.data;
   const kpis = kpiStrip(
     (AUDIT_KPIS.curate || []).map((d) => buildKpiItem(results, d, state.per)),
     vsPreviousLabel(state),
@@ -336,10 +326,10 @@ function renderAuditCurate({ state, drawQueue }) {
     renderCatalogPanel(results, panelDef('a-fixpr'), state, queue),
     renderCatalogPanel(results, panelDef('a-burned'), state, queue),
     renderRoleCostPanel(results, state, queue),
-    renderRetryMoneyPanel(curate, state, queue),
+    renderRetryMoneyPanel(results, state, queue),
     groupHeader('Yield', 'how many claims become accepted notes, skills and rules'),
-    renderFunnelPanel(curate, state, queue),
-    renderScopePanel(curate, state, queue),
+    renderFunnelPanel(results, state, queue),
+    renderScopePanel(results, state, queue),
     renderKeptDeclinedPanel(results, state, queue),
     renderCatalogPanel(results, panelDef('a-acc'), state, queue),
     renderAcceptedPerRunPanel(results, state, queue),

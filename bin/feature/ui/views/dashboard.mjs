@@ -8,7 +8,7 @@ import {
 } from '../core/dashboard-shell.mjs';
 import { setLiveCostData, resetLiveCostData, setLiveCostRefresh } from './live-cost.mjs';
 import { setAuditRulesData, resetAuditRulesData, setAuditRulesRefresh, setAuditRulesCli } from './audit-rules.mjs';
-import { setAuditMeasuresData, resetAuditMeasuresData, setAuditMeasuresRefresh, setAuditCurateData, resetAuditCurateData, setAuditCurateRefresh } from '../core/audit-cache.mjs';
+import { setAuditMeasuresData, resetAuditMeasuresData, setAuditMeasuresRefresh } from '../core/audit-cache.mjs';
 import { setAuditCurateFunnelLayer } from './audit-curate.mjs';
 import { setLiveQuotaRefresh } from './live-quota.mjs';
 import { setLiveWorkersRefresh } from './live-workers.mjs';
@@ -92,7 +92,6 @@ const TOPIC_REFRESH = [
   [setLiveRulesRefresh, 'live', 'rules'],
   [setLiveBankRefresh, 'live', 'bank'],
   [setLiveCurateRefresh, 'live', 'curate'],
-  [setAuditCurateRefresh, 'audit', 'curate'],
 ];
 /** A late data refresh must not repaint the Dashboard over another view. */
 const onDashRoute = () => typeof location === 'undefined' || parseDashHash(location.hash).isDash;
@@ -106,7 +105,7 @@ setAuditMeasuresRefresh(() => {
   if (shellState.lens === 'audit' && ui.$('r') && onDashRoute()) dash();
 });
 
-export { setLiveCostData, resetLiveCostData, setAuditRulesData, resetAuditRulesData, setAuditMeasuresData, resetAuditMeasuresData, setAuditCurateData, resetAuditCurateData };
+export { setLiveCostData, resetLiveCostData, setAuditRulesData, resetAuditRulesData, setAuditMeasuresData, resetAuditMeasuresData };
 
 function bindTooltip() {
   if (tipBound || !document.body || !document.addEventListener) return;

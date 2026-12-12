@@ -34,14 +34,17 @@ test('every kind accepts its sample row', () => {
   }
 });
 
+const V4_PATHS = ['claimsFact', 'claimsLesson', 'draftedByKind', 'draftedByKind.note', 'draftedByKind.skill', 'draftedByKind.rule', 'appliedByScope', ...['note', 'skill', 'rule'].flatMap(k => [`appliedByScope.${k}`, `appliedByScope.${k}.project`, `appliedByScope.${k}.global`])];
+
 test('curate-run v1 rows (no findings) pass at v 1 and report findings missing', () => {
   const old = { ...sampleRow('curate-run') };
-  for (const k of ['findings', 'source', 'declinedByKind', 'vetoedByKind', 'skippedByKind']) delete old[k];
+  for (const k of ['findings', 'source', 'declinedByKind', 'vetoedByKind', 'skippedByKind', 'claimsFact', 'claimsLesson', 'draftedByKind', 'appliedByScope']) delete old[k];
   assert.deepEqual(checkRow('curate-run', old, 1), []);
   assert.match(checkRow('curate-run', old).join(), /findings/);
   assert.ok(missingPaths('curate-run', { v: 1 }).includes('findings'));
-  assert.deepEqual(missingPaths('curate-run', { v: 2 }), ['source', 'declinedByKind', 'declinedByKind.rule', 'declinedByKind.skill', 'vetoedByKind', 'vetoedByKind.rule', 'vetoedByKind.skill', 'skippedByKind', 'skippedByKind.rule', 'skippedByKind.skill']);
-  assert.deepEqual(missingPaths('curate-run', { v: 3 }), []);
+  assert.deepEqual(missingPaths('curate-run', { v: 2 }), ['source', 'declinedByKind', 'declinedByKind.rule', 'declinedByKind.skill', 'vetoedByKind', 'vetoedByKind.rule', 'vetoedByKind.skill', 'skippedByKind', 'skippedByKind.rule', 'skippedByKind.skill', ...V4_PATHS]);
+  assert.deepEqual(missingPaths('curate-run', { v: 3 }), V4_PATHS);
+  assert.deepEqual(missingPaths('curate-run', { v: 4 }), []);
 });
 
 test('snapshot key', () => {

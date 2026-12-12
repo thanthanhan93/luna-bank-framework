@@ -147,6 +147,14 @@ export function readRunEnds(cacheDir) {
   return parseJsonLines(raw, f);
 }
 
+/** The ledger lines of each run, by run id. @param {string} cacheDir @returns {Map<string, Array<Record<string, any>>>} */
+export function readRunEndsByRun(cacheDir) {
+  /** @type {Map<string, Array<Record<string, any>>>} */
+  const byRun = new Map();
+  for (const e of readRunEnds(cacheDir)) if (typeof e?.run === 'string') byRun.set(e.run, [...(byRun.get(e.run) ?? []), e]);
+  return byRun;
+}
+
 /** The UTC day of a curate run's newest ledger end; null when the ledger holds none. @param {Array<Record<string, any>>} ends */
 export function runEndDay(ends) {
   const stamps = ends.map(e => e?.at).filter(Number.isFinite);
