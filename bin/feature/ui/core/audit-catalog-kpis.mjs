@@ -7,7 +7,7 @@
  *   suffix?: string,
  *   metricSuffix?: string,
  *   merge?: import('../../../entity/audit-combine.mjs').Agg,
- *   aggMode?: 'exact' | 'sum-suffix' | 'mean-suffix' | 'max-suffix' | 'stock-total' | 'violations' | 'guard-fires',
+ *   aggMode?: 'exact' | 'sum-suffix' | 'mean-suffix' | 'max-suffix' | 'stock-total' | 'violations' | 'reliable-violations' | 'guard-fires',
  *   good: 'up' | 'down' | 'flat',
  *   unit: 'n' | 'usd' | 'pct' | 'h' | 'm' | 'ms' | 'tok',
  *   nograde?: boolean,
