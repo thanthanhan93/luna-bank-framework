@@ -10,7 +10,7 @@ import sessionIdleCollector from './collect/session-idle.mjs';
 import compactionsCollector from './collect/compactions.mjs';
 import hookLatencyCollector from './collect/hook-latency.mjs';
 import hookLatencyByEvent from './measure/hook-latency-by-event.mjs';
-import { runMeasure } from './measure-run.mjs';
+import { runMeasure, runCoarserGrains } from './measure-run.mjs';
 import { KIND_TABLE } from '../../entity/audit-kinds.mjs';
 
 const NOW = Date.parse('2026-12-07T12:00:00.000Z');
@@ -212,4 +212,39 @@ test('hook-latency-by-event reports timed-out and failed bank hooks per event ne
   assert.equal(byId['hook-latency-by-event.claude.PreToolUse.failed'].value, 2);
   assert.equal(byId['hook-latency-by-event.claude.UserPromptSubmit.failed'].value, 1);
   assert.equal(byId['hook-latency-by-event.claude.UserPromptSubmit.p95'], undefined);
+});
+
+/** @param {string} week @param {number[]} durations */
+const claudeStartRow = (week, durations) => ({ v: KIND_TABLE['hook-latency'].v, kind: 'hook-latency', week, at: '2026-12-03T00:00:00Z', platform: 'claude-code', session: `s-${week}`, hookEvent: 'SessionStart', durations, failed: 0 });
+
+/** @param {ReturnType<typeof runCoarserGrains>} results @param {string} period @param {string} stat */
+const resultOf = (results, period, stat) => results.find(r => r.id === `hook-latency-by-event.claude.SessionStart.${stat}` && r.period === period);
+
+test('hook-latency-by-event computes a month of three weeks from the pooled durations, not from the weekly percentiles', () => {
+  const rows = [
+    claudeStartRow('2026-W45', [100, 200, 300]),
+    claudeStartRow('2026-W46', [1000, 1100, 1200]),
+    claudeStartRow('2026-W47', [10, 20, 5000]),
+  ];
+  const results = runCoarserGrains(hookLatencyByEvent, { 'hook-latency': rows }, { now: NOW });
+  const p50 = resultOf(results, '2026-11', 'p50');
+  const p95 = resultOf(results, '2026-11', 'p95');
+  assert.equal(p50?.value, 300);
+  assert.equal(p95?.value, 5000);
+  assert.equal(p50?.n, 9);
+  assert.equal(p50?.coarser, true);
+  assert.notEqual(p50?.value, (200 + 1100 + 20) / 3);
+  assert.notEqual(p95?.value, (300 + 1200 + 5000) / 3);
+});
+
+test('hook-latency-by-event month results do not pool weeks across a calendar-month boundary', () => {
+  const rows = [
+    claudeStartRow('2026-W48', [100, 200]),
+    claudeStartRow('2026-W49', [4000, 6000]),
+  ];
+  const results = runCoarserGrains(hookLatencyByEvent, { 'hook-latency': rows }, { now: NOW });
+  assert.equal(resultOf(results, '2026-11', 'p50')?.value, 150);
+  assert.equal(resultOf(results, '2026-11', 'p50')?.n, 2);
+  assert.equal(resultOf(results, '2026-12', 'p50')?.value, 5000);
+  assert.equal(resultOf(results, '2026-12', 'p50')?.n, 2);
 });

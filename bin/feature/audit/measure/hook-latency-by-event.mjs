@@ -35,7 +35,8 @@ export default {
   combine: 'recompute',
   row: 'orchestrate / Time',
   inputs: { kinds: { 'hook-latency': ['platform', 'hookEvent', 'durations', 'failed'] } },
-  window: 'week',
+  window: 'day-or-week',
+  coarser: true,
   unit: 'ms',
   compute,
   cases: [{
