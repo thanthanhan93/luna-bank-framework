@@ -63,3 +63,10 @@ claude plugin list | grep luna-bank         # confirm plugin on Claude Code
 ```
 
 To uninstall, run `node bin/bank.mjs uninstall` (add `--dry` to preview). It removes all symlinks created by setup, removes the `luna-bank` entry from `~/.gemini/config/hooks.json`, and uninstalls the Claude Code plugin; it **never** deletes the bank repo, framework files, or foreign symlinks.
+
+??? info "What else uninstall reverses, and what it leaves"
+    - **Global instructions**: removes `~/.claude/CLAUDE.md` and `~/.gemini/GEMINI.md` when they link into the framework; your own file stays.
+    - **Git hooks**: removes the `post-checkout`, `post-commit` and `post-merge` links setup made; in your own hook file it strips only the `bank-hook-chain` block setup appended, and leaves any other hook untouched.
+    - **pstack model sheets**: removes each `pstack-models.md` (Claude, opencode, agy) whose content is still what setup wrote, plus its entry in `~/.config/opencode/opencode.json`; a sheet you edited stays.
+    - **Orca bots**: turns the bot `MEMORY.md` and `memory/` links back into real copies of the bank files, so the bot keeps its memory and the bank keeps its copy.
+    - **Left in place**: the pstack plugin (Claude and agy), the `opencode.json` pstack plugin entry, the graphify install, dependency skills and the bots' `SOUL.md`. These are shared tools or files you may use without the bank; setup overwrote the earlier `SOUL.md` without a backup, so removing it would leave the bot without one.

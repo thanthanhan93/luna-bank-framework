@@ -386,18 +386,22 @@ function syncOpencodeJson(ocJson, sheetPath, pstackRef, ctx) {
   ctx.say('updated', ocJson);
 }
 
+const opencodeDir = () => join(HOME, '.config', 'opencode');
+export const opencodeSheet = () => join(opencodeDir(), 'pstack-models.md');
+export const opencodeJson = () => join(opencodeDir(), 'opencode.json');
+
+/** @returns {Array<{ path: string, content: string }>} the model sheets setup writes on this machine */
+export function pstackSheets() {
+  const parsed = parseModels(readFileSync(join(ROOT, PSTACK_MODELS_REL), 'utf8'), readFileSync(join(ROOT, DISPATCH_REL), 'utf8'));
+  const sheets = [{ path: join(claudeConfigDir(), 'pstack-models.md'), content: renderSheet(parsed, 'claude') }];
+  if (existsSync(opencodeDir())) sheets.push({ path: opencodeSheet(), content: renderSheet(parsed, 'opencode') });
+  const geminiDir = join(HOME, '.gemini');
+  if (existsSync(geminiDir)) sheets.push({ path: join(geminiDir, 'config', 'pstack-models.md'), content: renderSheet(parsed, 'agy') });
+  return sheets;
+}
+
 /** @param {string} pinnedVer @param {SetupCtx} ctx */
 export function pstackSheetsStep(pinnedVer, ctx) {
-  const parsed = parseModels(readFileSync(join(ROOT, PSTACK_MODELS_REL), 'utf8'), readFileSync(join(ROOT, DISPATCH_REL), 'utf8'));
-  syncSheet(join(claudeConfigDir(), 'pstack-models.md'), renderSheet(parsed, 'claude'), ctx);
-  const ocDir = join(HOME, '.config', 'opencode');
-  if (existsSync(ocDir)) {
-    const ocSheet = join(ocDir, 'pstack-models.md');
-    syncSheet(ocSheet, renderSheet(parsed, 'opencode'), ctx);
-    syncOpencodeJson(join(ocDir, 'opencode.json'), ocSheet, pinnedVer ? `github:${PSTACK_REPO}#v${pinnedVer}` : '', ctx);
-  }
-  const geminiDir = join(HOME, '.gemini');
-  if (existsSync(geminiDir)) {
-    syncSheet(join(geminiDir, 'config', 'pstack-models.md'), renderSheet(parsed, 'agy'), ctx);
-  }
+  for (const { path, content } of pstackSheets()) syncSheet(path, content, ctx);
+  if (existsSync(opencodeDir())) syncOpencodeJson(opencodeJson(), opencodeSheet(), pinnedVer ? `github:${PSTACK_REPO}#v${pinnedVer}` : '', ctx);
 }
