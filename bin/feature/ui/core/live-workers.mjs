@@ -85,8 +85,9 @@ function classifyLeadState(lead) {
   const orcaState = String(lead.state || '');
   const liveness = String(lead.liveness || 'idle');
   if (FAILED_ORCA_STATES.has(orcaState)) return 'failed';
+  if (TERMINAL_ORCA_STATES.has(orcaState)) return 'ended';
   if (liveness === 'live') return 'live';
-  if (TERMINAL_ORCA_STATES.has(orcaState) || liveness === 'exited' || liveness === 'unverifiable' || liveness === 'dead') return 'ended';
+  if (liveness === 'exited' || liveness === 'unverifiable' || liveness === 'dead') return 'ended';
   return 'idle';
 }
 
@@ -172,10 +173,8 @@ export function shapeLiveWorkers({ files = [], apiData = null, win = 'today', pj
       const startMs = Date.parse(String(l.startedAt || ''));
       if (!Number.isFinite(startMs)) continue;
       const state = classifyLeadState(l);
-      const rows = Array.isArray(l.rows) ? l.rows : [];
-      const lastRowMs = rows.reduce((mx, r) => Math.max(mx, Date.parse(r?.t || '') || 0), 0);
       const completedMs = Date.parse(String(l.completedAt || ''));
-      const endMs = state === 'live' ? now : (Number.isFinite(completedMs) ? completedMs : lastRowMs || startMs);
+      const endMs = state === 'live' ? now : (Number.isFinite(completedMs) ? completedMs : startMs);
       sessionMap.set(id, {
         id,
         item: key,

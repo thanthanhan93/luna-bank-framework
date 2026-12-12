@@ -92,7 +92,7 @@ function buildNeedsYou({ files, freshness, curate = '', tasksShaped, questions, 
   }
 
   const liveFiles = files.filter((f) => (!pjv || sc(f) === pjv) && f.status === 'running');
-  for (const w of buildIdleWorkers(liveFiles, now)) {
+  for (const w of buildIdleWorkers(liveFiles, now, { keepDead: true })) {
     if (w.liveness === 'dead') {
       needs.push({ lv: 'act', kind: 'Worker dead', msg: `${w.id} (${w.cli} ${w.role}) on ${w.item}`, to: 'workers', ageM: w.idleMin });
     } else if (w.idleMin >= 15) {

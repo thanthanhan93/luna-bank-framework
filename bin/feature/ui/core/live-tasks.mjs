@@ -125,11 +125,25 @@ function itemIdFromPath(p) {
  * @param {number} now
  */
 function leadIdleMin(lead, now) {
-  if (lead.liveness === 'live') return 0;
-  const rows = Array.isArray(lead.rows) ? lead.rows : [];
-  const lastRowMs = rows.reduce((mx, r) => Math.max(mx, Date.parse(r?.t || '') || 0), 0);
-  const endMs = Date.parse(String(lead.completedAt || '')) || lastRowMs || Date.parse(String(lead.startedAt || '')) || 0;
-  return endMs > 0 ? Math.max(0, Math.round((now - endMs) / 60_000)) : 0;
+  const startMs = Date.parse(String(lead.startedAt || ''));
+  const lastActiveMs = lead.liveness === 'live'
+    ? (typeof lead.lastOutputAt === 'number' ? lead.lastOutputAt : startMs)
+    : Date.parse(String(lead.completedAt || '')) || startMs;
+  return lastActiveMs > 0 ? Math.max(0, Math.round((now - lastActiveMs) / 60_000)) : 0;
+}
+
+const FINISHED_ORCA_STATES = new Set(['succeeded', 'failed', 'stopped', 'abandoned']);
+const FINISHED_LIVENESS = new Set(['exited', 'dead']);
+
+/**
+ * @param {Record<string, unknown>} lead
+ * @param {boolean} keepDead
+ */
+function isFinishedLead(lead, keepDead) {
+  if (FINISHED_ORCA_STATES.has(String(lead.state || ''))) return true;
+  const liveness = String(lead.liveness || '');
+  if (keepDead && liveness === 'dead') return false;
+  return FINISHED_LIVENESS.has(liveness);
 }
 
 /**
@@ -254,13 +268,14 @@ function shapeItem(f, events, now) {
 }
 
 /**
- * An item with no recorded lead sessions yields one `role: 'item'` row aged by its file's last change, unless `workersOnly` is set.
+ * Lists unfinished leads; an item with no recorded lead sessions yields one `role: 'item'` row aged by its file's last change, unless `workersOnly` is set.
+ * `keepDead` keeps a `dead` lead whose Orca state is not terminal.
  * @param {UiFile[]} files
  * @param {number} [now]
- * @param {{ workersOnly?: boolean }} [opts]
+ * @param {{ workersOnly?: boolean, keepDead?: boolean }} [opts]
  * @returns {Array<{ id: string, item: string, role: string, cli: string, idleMin: number, liveness: string }>}
  */
-export function buildIdleWorkers(files, now = Date.now(), { workersOnly = false } = {}) {
+export function buildIdleWorkers(files, now = Date.now(), { workersOnly = false, keepDead = false } = {}) {
   /** @type {Array<{ id: string, item: string, role: string, cli: string, idleMin: number, liveness: string }>} */
   const idleWorkers = [];
   for (const f of files) {
@@ -268,6 +283,7 @@ export function buildIdleWorkers(files, now = Date.now(), { workersOnly = false 
     const leads = Array.isArray(f.workers?.leads) ? /** @type {Array<Record<string, any>>} */ (f.workers.leads) : [];
     if (leads.length) {
       for (const l of leads) {
+        if (isFinishedLead(l, keepDead)) continue;
         idleWorkers.push({
           id: String(l.dispatchId || key),
           item: key,

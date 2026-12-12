@@ -239,3 +239,20 @@ test('shapeLiveOverview counts silent exits only for unfinished dispatches in fa
   const out = shapeLiveOverview({ overviewData, win: 'today', lastVisitMs, now });
   assert.equal(out.since.counts.silent, 2);
 });
+
+test('shapeLiveOverview raises no Worker stuck for a finished worker and keeps Worker dead for a dead unfinished one', () => {
+  const now = new Date().setHours(14, 0, 0, 0);
+  const startedAt = new Date(now - 3600_000).toISOString();
+  const files = [{
+    p: 'work/demo/backlog/lbf-70.md', dir: 'work/demo/backlog', key: 'LBF-70', title: 'Mixed', status: 'running', state: 'running',
+    workers: {
+      leads: [
+        { dispatchId: 'd-finished', cli: 'claude', role: 'researcher', state: 'succeeded', liveness: 'exited', startedAt, completedAt: new Date(now - 40 * 60_000).toISOString() },
+        { dispatchId: 'd-dead', cli: 'claude', role: 'implementer', state: 'running', liveness: 'dead', startedAt },
+      ],
+    },
+  }];
+  const out = shapeLiveOverview({ files, win: 'today', now });
+  assert.equal(out.needs.some((n) => n.kind === 'Worker stuck'), false);
+  assert.ok(out.needs.some((n) => n.kind === 'Worker dead' && n.msg.startsWith('d-dead')));
+});
