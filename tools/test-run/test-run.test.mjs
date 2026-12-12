@@ -233,3 +233,113 @@ test('test-run: skips write when bank does not exist and capture error does not 
   });
   assert.equal(r2.status, 0, 'capture error must not change passing exit code');
 });
+
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return /** @type {NodeJS.ErrnoException} */ (e).code === 'EPERM'; } };
+const killQuietly = (pids) => { for (const pid of pids) { try { process.kill(pid, 'SIGKILL'); } catch {} } };
+const readPids = (file) => (existsSync(file) ? readFileSync(file, 'utf8').trim().split(/\s+/).filter(Boolean).map(Number) : []);
+
+const LEAK_TEST = `
+import { test } from 'node:test';
+import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+test('leaks two detached children', async () => {
+  const script = join(tmpdir(), 'leaker.mjs');
+  writeFileSync(script, 'setInterval(() => {}, 1000);');
+  const tagged = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });
+  const scratch = spawn(process.execPath, [script], { detached: true, stdio: 'ignore', env: { PATH: process.env.PATH } });
+  tagged.unref(); scratch.unref();
+  writeFileSync(process.env.LEAK_PIDS_FILE, tagged.pid + ' ' + scratch.pid);
+  if (process.env.LEAK_THEN_HANG) await new Promise((r) => setTimeout(r, 60000));
+});
+`;
+
+function mkLeakRepo() {
+  const repo = mkTestRepo();
+  writeFileSync(join(repo, 'bin/leak.test.mjs'), LEAK_TEST);
+  return repo;
+}
+
+test('test-run: kills detached children a test leaks (tagged and scratch-env) and lists each one', () => {
+  const repo = mkLeakRepo();
+  const pidsFile = join(repo, 'pids');
+  try {
+    const r = spawnSync('node', [RUNNER, '--no-lock'], {
+      cwd: repo,
+      encoding: 'utf8',
+      env: cleanEnv({ MEMORY_BANK: join(repo, '.no-bank'), BANK_TEST_LOCK_DIR: tmp('tr-leak-lock-'), LEAK_PIDS_FILE: pidsFile }),
+    });
+    const pids = readPids(pidsFile);
+    assert.equal(pids.length, 2, r.stdout + r.stderr);
+    assert.deepEqual(pids.filter(alive), [], 'no leaked child survives test-run');
+    for (const pid of pids) assert.match(r.stdout + r.stderr, new RegExp(`leaked process pid ${pid}\\b`));
+  } finally {
+    killQuietly(readPids(pidsFile));
+  }
+});
+
+test('test-run: SIGINT mid-run kills the run processes and exits 130', async () => {
+  const repo = mkLeakRepo();
+  const pidsFile = join(repo, 'pids');
+  const runner = spawn(process.execPath, [RUNNER, '--no-lock'], {
+    cwd: repo,
+    stdio: 'ignore',
+    env: cleanEnv({ MEMORY_BANK: join(repo, '.no-bank'), BANK_TEST_LOCK_DIR: tmp('tr-int-lock-'), LEAK_PIDS_FILE: pidsFile, LEAK_THEN_HANG: '1' }),
+  });
+  const exited = new Promise((resolve) => runner.on('exit', (code) => resolve(code)));
+  try {
+    const deadline = Date.now() + Number(process.env.BANK_ADAPTER_TIMEOUT_MS || 15000);
+    while (readPids(pidsFile).length < 2) {
+      if (Date.now() > deadline) throw new Error('leaking test did not start in time');
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    runner.kill('SIGINT');
+    assert.equal(await exited, 130);
+    assert.deepEqual(readPids(pidsFile).filter(alive), [], 'no run process survives SIGINT');
+  } finally {
+    runner.kill('SIGKILL');
+    killQuietly(readPids(pidsFile));
+  }
+});
+
+test('test-run: wall-clock cap kills the run, says why and exits non-zero', () => {
+  const repo = mkLeakRepo();
+  const pidsFile = join(repo, 'pids');
+  try {
+    const r = spawnSync('node', [RUNNER, '--no-lock'], {
+      cwd: repo,
+      encoding: 'utf8',
+      env: cleanEnv({ MEMORY_BANK: join(repo, '.no-bank'), BANK_TEST_LOCK_DIR: tmp('tr-cap-lock-'), LEAK_PIDS_FILE: pidsFile, LEAK_THEN_HANG: '1', BANK_TEST_RUN_CAP_MS: '3000' }),
+    });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /wall-clock cap of 3000ms/);
+    assert.deepEqual(readPids(pidsFile).filter(alive), [], 'no run process survives the cap');
+  } finally {
+    killQuietly(readPids(pidsFile));
+  }
+});
+
+function spawnOrphan(runId) {
+  const code = `const c = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore', env: { ...process.env, BANK_TEST_RUN_ID: ${JSON.stringify(runId)} } }); c.unref(); console.log(c.pid);`;
+  return Number(execFileSync(process.execPath, ['-e', code], { encoding: 'utf8' }).trim());
+}
+
+test('test-run: at start reaps processes of a dead earlier run and spares a live run', () => {
+  const deadPid = spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], { encoding: 'utf8' }).stdout.trim();
+  const stale = spawnOrphan(`${deadPid}-1`);
+  const live = spawnOrphan(`${process.pid}-1`);
+  try {
+    const repo = mkTestRepo();
+    const r = spawnSync('node', [RUNNER, '--no-lock'], {
+      cwd: repo,
+      encoding: 'utf8',
+      env: cleanEnv({ MEMORY_BANK: join(repo, '.no-bank'), BANK_TEST_LOCK_DIR: tmp('tr-reap-lock-') }),
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(alive(stale), false, 'stale run process reaped');
+    assert.equal(alive(live), true, 'live run process spared');
+  } finally {
+    killQuietly([stale, live]);
+  }
+});

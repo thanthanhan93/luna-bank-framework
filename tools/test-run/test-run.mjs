@@ -1,5 +1,5 @@
 // Tool: runs serialized and change-scoped test suites with per-file timings. Run: node tools/test-run/test-run.mjs [--changed] [--no-lock]. Used by: CI.
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -8,6 +8,7 @@ import { cfg } from '../../bin/infra/config.mjs';
 import { git, branch, project } from '../../bin/infra/git.mjs';
 import { takeLock, lockPid, lockToken, releaseLock, lockPath } from '../../bin/infra/lock.mjs';
 import { BANK } from '../../bin/infra/roots.mjs';
+import { RUN_ID_ENV, RUN_TMP_PREFIX, listRunProcs, listStaleRunProcs, killPids, signalPids, waitForRunExit } from './run-procs.mjs';
 import { TEST_ROOTS, buildImportGraph, selectTests, collectRepoFiles, changedFilesFromGit } from './test-select.mjs';
 
 const REPO = process.cwd();
@@ -63,9 +64,13 @@ async function acquireLock(lockDir) {
   return token;
 }
 
-function runNodeTest(targets, resultsFile, onChild) {
+function lowPriority(args) {
+  return process.platform === 'darwin' ? ['taskpolicy', ['-c', 'utility', 'node', ...args]] : ['nice', ['-n', '10', 'node', ...args]];
+}
+
+function runNodeTest(targets, resultsFile, run, onChild) {
   return new Promise((resolve) => {
-    const env = { ...process.env };
+    const env = { ...process.env, [RUN_ID_ENV]: run.id, TMPDIR: run.tmp };
     delete env.NODE_TEST_CONTEXT;
     const args = [
       '--test',
@@ -75,7 +80,8 @@ function runNodeTest(targets, resultsFile, onChild) {
       `--test-reporter-destination=${resultsFile}`,
       ...targets,
     ];
-    const child = spawn('node', args, {
+    const [cmd, cmdArgs] = lowPriority(args);
+    const child = spawn(cmd, cmdArgs, {
       cwd: REPO,
       env,
       stdio: 'inherit',
@@ -83,6 +89,20 @@ function runNodeTest(targets, resultsFile, onChild) {
     if (onChild) onChild(child);
     child.on('exit', (code, signal) => resolve(code ?? (signal ? 1 : 0)));
   });
+}
+
+function reapStaleRuns(runId) {
+  const stale = listStaleRunProcs(runId);
+  if (stale.length === 0) return;
+  console.error(`test-run: reaping ${stale.length} process(es) left by earlier runs`);
+  killPids(stale.map((p) => p.pid), cfg('timeouts.test_run_kill_wait_ms'));
+}
+
+function leakGate(runId) {
+  const survivors = waitForRunExit(runId, cfg('timeouts.test_run_leak_grace_ms'));
+  for (const p of survivors) console.error(`test-run: leaked process pid ${p.pid} (ppid ${p.ppid}): ${p.args}`);
+  killPids(survivors.map((p) => p.pid), cfg('timeouts.test_run_kill_wait_ms'));
+  return survivors.length;
 }
 
 function recordTestResults(resultsFile, mode, exit) {
@@ -152,29 +172,41 @@ async function main() {
 
   const resultsFile = join(tmpdir(), `luna-test-results-${process.pid}-${Date.now()}.jsonl`);
   const lockDir = cfg('paths.test_lock_dir') || join(tmpdir(), cfg('test.lock_name'));
+  const runId = `${process.pid}-${Date.now()}`;
+  reapStaleRuns(runId);
   const token = useLock ? await acquireLock(lockDir) : null;
+  const run = { id: runId, tmp: mkdtempSync(join(tmpdir(), `${RUN_TMP_PREFIX}${runId}-`)) };
   let child = null;
   let termCode = null;
+  const killRun = () => killPids(listRunProcs(runId).map((p) => p.pid), cfg('timeouts.test_run_kill_wait_ms'));
   const cleanup = () => {
+    killRun();
+    rmSync(run.tmp, { recursive: true, force: true });
     rmSync(resultsFile, { force: true });
     if (token) releaseLock(lockDir, token);
   };
   process.on('exit', cleanup);
-  for (const sig of ['SIGINT', 'SIGTERM']) {
-    process.on(sig, () => {
-      termCode ??= sig === 'SIGINT' ? 130 : 143;
-      if (child && child.exitCode === null && child.signalCode === null) {
-        child.kill(sig);
-        return;
-      }
-      cleanup();
-      process.exit(termCode);
-    });
-  }
+  const stop = (code, signal) => {
+    termCode ??= code;
+    if (child && child.exitCode === null && child.signalCode === null) {
+      child.kill(signal);
+      signalPids(listRunProcs(runId).map((p) => p.pid).filter((pid) => pid !== child.pid), 'SIGTERM');
+      return;
+    }
+    process.exit(termCode);
+  };
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => stop(sig === 'SIGINT' ? 130 : 143, sig));
+  const capMs = cfg('timeouts.test_run_cap_ms');
+  setTimeout(() => {
+    console.error(`test-run: wall-clock cap of ${capMs}ms reached; killing the run's processes (raise BANK_TEST_RUN_CAP_MS if the suite legitimately grew)`);
+    stop(124, 'SIGTERM');
+  }, capMs).unref();
 
-  const code = await runNodeTest(targets, resultsFile, (c) => { child = c; });
-  if (termCode === null) recordTestResults(resultsFile, targets === FULL_TARGETS ? 'full' : 'changed', code);
-  cleanup();
+  const code = await runNodeTest(targets, resultsFile, run, (c) => { child = c; });
+  if (termCode === null) {
+    leakGate(runId);
+    recordTestResults(resultsFile, targets === FULL_TARGETS ? 'full' : 'changed', code);
+  }
   process.exit(termCode ?? code);
 }
 
