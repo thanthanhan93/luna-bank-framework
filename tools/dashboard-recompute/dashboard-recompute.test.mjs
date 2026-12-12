@@ -57,7 +57,7 @@ test('period math: ISO week of a UTC day, the month of a week, nearest-rank perc
   assert.equal(median([1, 2, 3, 4]), 2.5);
 });
 
-test('unitMinutes and silentExits split paired and unpaired dispatches by day, cli and role', () => {
+test('unitMinutes pools raw minutes per ISO week and silentExits counts unpaired dispatches per day', () => {
   const bank = fixtureBank([
     dispatch('a', 0), done('a', 30 * 6e4),
     dispatch('b', HOUR), done('b', HOUR + 90 * 6e4),
@@ -65,10 +65,19 @@ test('unitMinutes and silentExits split paired and unpaired dispatches by day, c
   ]);
   const minutes = unitMinutes({ bank, now: 0 });
   const day = utcDay(BASE);
-  assert.deepEqual(minutes.find(r => r.id === 'unit-minutes-by-role.agy.implementer.p50' && r.period === day), { id: 'unit-minutes-by-role.agy.implementer.p50', period: day, value: 30, n: 2 });
+  const week = isoWeekOf(BASE);
+  assert.deepEqual(minutes.find(r => r.id === 'unit-minutes-by-role.agy.implementer.p50' && r.period === week), { id: 'unit-minutes-by-role.agy.implementer.p50', period: week, value: 30, n: 2 });
   assert.equal(minutes.find(r => r.id.endsWith('.p95'))?.value, 90);
   const silent = silentExits({ bank, now: BASE + 10 * 864e5 });
   assert.deepEqual(silent.find(r => r.period === day), { id: 'silent-exits-by-role.agy.implementer', period: day, value: 1, n: 3 });
+});
+
+test('a re-dispatched id pairs its done with the latest earlier dispatch and leaves the superseded one unfinished', () => {
+  const bank = fixtureBank([dispatch('r', 0), dispatch('r', HOUR), done('r', HOUR + 5 * 6e4)]);
+  const minutes = unitMinutes({ bank, now: 0 });
+  assert.deepEqual(minutes.find(r => r.id.endsWith('.p50')), { id: 'unit-minutes-by-role.agy.implementer.p50', period: isoWeekOf(BASE), value: 5, n: 1 });
+  const silent = silentExits({ bank, now: BASE + 10 * 864e5 });
+  assert.deepEqual(silent.find(r => r.period === utcDay(BASE)), { id: 'silent-exits-by-role.agy.implementer', period: utcDay(BASE), value: 1, n: 2 });
 });
 
 test('cleanupBatches groups clean rows by session within a project and files a batch under its last day', () => {

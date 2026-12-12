@@ -19,39 +19,41 @@ function slot(map, key, make) {
 
 /** @param {Row[]} ledger @param {number} now @param {number} idleMs */
 function pairDispatches(ledger, now, idleMs) {
-  const doneAt = new Map();
-  for (const e of ledger) {
-    const ms = Date.parse(e.t);
-    if (e.action === 'unit:done' && e.meta?.dispatch_id && Number.isFinite(ms) && !doneAt.has(e.meta.dispatch_id)) doneAt.set(e.meta.dispatch_id, ms);
-  }
-  const out = [];
+  const starts = [];
   for (const e of ledger) {
     const start = Date.parse(e.t);
-    if (e.action !== 'dispatch' || e.meta?.via !== 'orca' || !Number.isFinite(start)) continue;
-    const end = doneAt.get(e.meta?.dispatch_id);
-    const finished = end !== undefined && end >= start;
-    out.push({
-      day: utcDay(start),
-      cli: e.meta?.target_cli || e.cli || '?',
-      role: e.role || '?',
-      minutes: finished ? (end - start) / 6e4 : null,
-      running: !finished && now - start < idleMs,
-    });
+    if (e.action === 'dispatch' && e.meta?.via === 'orca' && Number.isFinite(start)) starts.push({ e, start, end: /** @type {number | null} */ (null) });
   }
-  return out;
+  const dones = ledger
+    .filter(e => e.action === 'unit:done' && e.meta?.dispatch_id && Number.isFinite(Date.parse(e.t)))
+    .map(e => ({ id: e.meta.dispatch_id, ms: Date.parse(e.t) }))
+    .sort((a, b) => a.ms - b.ms);
+  for (const d of dones) {
+    let pick = null;
+    for (const s of starts) if (s.e.meta?.dispatch_id === d.id && s.start <= d.ms && (!pick || s.start >= pick.start)) pick = s;
+    if (pick && pick.end === null) pick.end = d.ms;
+  }
+  return starts.map(({ e, start, end }) => ({
+    day: utcDay(start),
+    week: isoWeekOf(start),
+    cli: e.meta?.target_cli || e.cli || '?',
+    role: e.role || '?',
+    minutes: end === null ? null : (end - start) / 6e4,
+    running: end === null && now - start < idleMs,
+  }));
 }
 
 /** @param {{ bank: string, now: number }} ctx @returns {CompareRow[]} */
 export function unitMinutes({ bank }) {
   const groups = new Map();
   for (const p of pairDispatches(readLedgerRows(bank), 0, 0)) {
-    if (p.minutes !== null) slot(groups, `${p.day}\t${p.cli}\t${p.role}`, () => /** @type {number[]} */ ([])).push(p.minutes);
+    if (p.minutes !== null) slot(groups, `${p.week}\t${p.cli}\t${p.role}`, () => /** @type {number[]} */ ([])).push(p.minutes);
   }
   const out = [];
   for (const [k, mins] of groups) {
-    const [day, cli, role] = k.split('\t');
+    const [week, cli, role] = k.split('\t');
     for (const [name, p] of [['p50', 0.5], ['p95', 0.95]]) {
-      out.push({ id: `unit-minutes-by-role.${cli}.${role}.${name}`, period: day, value: nearestRank(mins, Number(p)), n: mins.length });
+      out.push({ id: `unit-minutes-by-role.${cli}.${role}.${name}`, period: week, value: nearestRank(mins, Number(p)), n: mins.length });
     }
   }
   return out;
