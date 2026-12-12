@@ -1256,6 +1256,14 @@ test('D12 ignores narration followed by a tool call in the same turn but flags t
   assert.equal(checkD12(closing).length, 1);
 });
 
+test('D12 treats a PR-carrying worker_done as an owner decision, a worker_done without a PR reference as a push', () => {
+  const starts = [{ ...bashCall(LEAD_START('lbf-1')), afterTurn: 1 }, { ...bashCall(LEAD_START('lbf-2')), afterTurn: 1 }];
+  const withPr = mkReportSession([...starts, checkCall('msg_1 worker_done from term_a\nLBF-1 opened PR #42', 2)], [HUMAN_TURN, WAKE_TURN], [reply(FIVE_LINES, 3, 2)]);
+  assert.deepEqual(checkD12(withPr), []);
+  const noPr = mkReportSession([...starts, checkCall('msg_1 worker_done from term_a\nLBF-1 finished the unit', 2)], [HUMAN_TURN, WAKE_TURN], [reply(FIVE_LINES, 3, 2)]);
+  assert.equal(checkD12(noPr).length, 1);
+});
+
 test('D12 passes at a batch settle, with an owner decision, for one-line acks, in human turns and with no start evidence', () => {
   const settle = mkReportSession(
     [{ ...bashCall(LEAD_START('lbf-1')), afterTurn: 1 }, checkCall('msg_1 worker_done from term_a\nLBF-1 merged', 2)],

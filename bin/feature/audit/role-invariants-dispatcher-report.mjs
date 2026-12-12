@@ -1,5 +1,5 @@
 // Dispatcher invariants D12-D14: owner report shape (silent between settles, only changes, question shown once). Used by: bin/feature/audit/role-invariants-dispatcher-merge.mjs.
-import { isDispatcher, bashSegments, isWorkerStart, isLeadWorkerStart, leadItemKey, isBankSubcmd, isOrcaSubcmd, humanTurns, itemKey, positionalAfter } from './role-invariants-shared.mjs';
+import { isDispatcher, bashSegments, isWorkerStart, isLeadWorkerStart, leadItemKey, isBankSubcmd, isOrcaSubcmd, humanTurns, itemKey, positionalAfter, PR_REF_RE } from './role-invariants-shared.mjs';
 import { trackWrittenFiles, resolveWorkerSpec, splitCheckMessages, extractAskBlocks } from './role-invariants-evidence.mjs';
 /** @typedef {import('./role-normalize.mjs').NormalizedSession} NormalizedSession */
 /** @typedef {import('./role-normalize.mjs').NormalizedReply} NormalizedReply */
@@ -63,8 +63,8 @@ function turnOriginOf(session) {
 
 /**
  * D12: a long turn-closing reply in an Orca-wake turn that is neither a batch settle (a `worker_done`
- * empties the outstanding leads) nor an owner decision (`bank question ask` or an ask block in the
- * check). A reply followed by a tool call in the same turn is narration, never a push.
+ * empties the outstanding leads) nor an owner decision (`bank question ask`, an ask block in the
+ * check, or a `worker_done` carrying a PR reference, which needs the owner's merge approval). A reply followed by a tool call in the same turn is narration, never a push.
  *
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}
@@ -110,6 +110,7 @@ export function checkD12(session) {
     let sawDone = false;
     for (const m of msgs.filter(x => x.type === 'worker_done')) {
       sawDone = true;
+      if (PR_REF_RE.test(m.body)) decisionTurns.add(turn);
       for (const k of keysInLine(m.body)) outstanding.delete(k);
     }
     if (sawDone && outstanding.size === 0) settledTurns.add(turn);
