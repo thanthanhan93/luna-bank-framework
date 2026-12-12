@@ -9,6 +9,7 @@ import { classifyRole } from './audit-shaping.mjs';
  *   invariants: {
  *     sessionsChecked: Record<string, number>,
  *     byInv: Record<string, number>,
+ *     unreliable: string[],
  *     total: number,
  *     prevTotal: number,
  *     mergeWithoutApproval: number,
@@ -133,12 +134,13 @@ export function shapeLiveRules(data, now = Date.now()) {
   const totalInjects = guardRows.reduce((a, g) => a + g.inject, 0);
   const neverFiring = guardRows.filter((g) => g.fires === 0).length;
 
+  const unreliable = new Set(inv?.unreliable ?? []);
   const groups = INVARIANT_GROUPS.map(({ role, ids }) => {
     const sessions = inv?.sessionsChecked?.[role] ?? 0;
     const cells = ids.map((id) => {
       const count = inv?.byInv?.[id] ?? 0;
       const level = count === 0 ? 0 : count < 2 ? 2 : count < 4 ? 3 : 4;
-      return { id, role, meaning: INVARIANT_MEANINGS[id] || id, count, level };
+      return { id, role, meaning: INVARIANT_MEANINGS[id] || id, count, level, reliable: !unreliable.has(id) };
     });
     const total = cells.reduce((a, c) => a + c.count, 0);
     return { role, sessions, total, rate: sessions > 0 ? total / sessions : null, cells };
@@ -148,7 +150,7 @@ export function shapeLiveRules(data, now = Date.now()) {
     const ms = Date.parse(v.ts);
     const ageH = Number.isFinite(ms) ? Math.max(0, (refNow - ms) / 3_600_000) : 0;
     const level = /** @type {'act' | 'watch'} */ (v.inv === 'D11' || v.inv === 'L9' || v.evidence >= 2 ? 'act' : 'watch');
-    return { ...v, ageH, level };
+    return { ...v, ageH, level, reliable: !unreliable.has(v.inv) };
   });
 
   const findingCounts = FKINDS.map(([key, label]) => ({
