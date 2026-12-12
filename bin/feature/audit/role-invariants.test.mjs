@@ -348,7 +348,7 @@ test('D1 allows a lead spec mentioning prompts/agents/reviewer.md in scope and f
 
 test('D2 flags a missing --effort, --worktree current, and missing/empty --model while ignoring --retry-of retries', () => {
   const noEffort = mkSession([
-    bashCall('orca orchestration worker-start --agent claude --model role-lead --effort high --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"'),
+    bashCall('orca orchestration worker-start --agent claude --model role-lead --worktree path:/repo/.worktrees/lbf-1 --spec "Read prompts/commands/lead/SKILL.md\n/lead lbf-1"'),
   ], 'dispatcher');
   assert.equal(checkD2(noEffort).length, 1);
   assert.match(checkD2(noEffort)[0].detail, /--effort/);
