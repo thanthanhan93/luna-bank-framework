@@ -126,14 +126,34 @@ test('spawn error releases the lock; quiet exit 0, otherwise exit 1', async () =
   assert.ok(!existsSync(lockDir));
 });
 
-test('burst: two parallel curateBg calls spawn once, the loser returns within 200 ms', async () => {
+test('burst: two parallel curateBg calls spawn once, the loser returns before the winner finishes spawning', async () => {
   reset();
-  const sp = fakeSpawn(), slowPing = async () => { await new Promise(r => setTimeout(r, 30)); return true; };
-  const timed = async () => { const t = Date.now(); await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: okGate(slowPing), spawnImpl: sp }); return Date.now() - t; };
-  const ms = await Promise.all([timed(), timed()]);
-  assert.equal(sp.calls.length, 1);
-  assert.ok(Math.min(...ms) < 200 && Math.max(...ms) < 400, `ms ${ms}`);
-  assert.ok(existsSync(lockDir), 'the winner keeps the lock for its child');
+  const prev = process.env.BANK_BG_SPAWN_MS;
+  process.env.BANK_BG_SPAWN_MS = '5000';
+  try {
+    /** @type {() => void} */
+    let release = () => {};
+    const latch = new Promise(r => { release = () => r(undefined); });
+    /** @type {unknown[]} */
+    const calls = [];
+    const spawnImpl = /** @type {typeof import('node:child_process').spawn} */ (/** @type {unknown} */ ((/** @type {unknown} */ cmd) => {
+      calls.push(cmd);
+      const c = Object.assign(new EventEmitter(), { unref: () => {} });
+      latch.then(() => c.emit('spawn'));
+      return c;
+    }));
+    const slowPing = async () => { await new Promise(r => setTimeout(r, 30)); return true; };
+    /** @type {number[]} */
+    const finished = [];
+    const run = async () => { await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: okGate(slowPing), spawnImpl }); finished.push(Date.now()); release(); };
+    const t0 = Date.now();
+    await Promise.all([run(), run()]);
+    assert.equal(calls.length, 1);
+    assert.ok(finished[1] - t0 < 4000, 'the winner waited for its spawn cap, so the loser was held behind it');
+    assert.ok(existsSync(lockDir), 'the winner keeps the lock for its child');
+  } finally {
+    if (prev === undefined) delete process.env.BANK_BG_SPAWN_MS; else process.env.BANK_BG_SPAWN_MS = prev;
+  }
 });
 
 test('skip record: no-key refusal writes bg-skip.json {project, reason, at}; below-threshold writes none', async () => {

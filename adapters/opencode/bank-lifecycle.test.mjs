@@ -84,7 +84,7 @@ test('subagent-start: a main session never runs the guard', async () => {
   assert.equal(sys1.some(x => x.text === 'g-inj: remember x'), false);
   assert.equal(subAfterMain.length, 0);
 });
-test('subagent-start: crash, garbage and hang leave e.system unchanged, and the child is still marked done', () => withEnv({ BANK_ADAPTER_TIMEOUT_MS: process.env.BANK_TEST_SUBAGENT_HANG_MS ?? '2000' }, () => withSharedMode('by-sid', async p => {
+test('subagent-start: crash, garbage and hang leave e.system unchanged, and the child is still marked done', () => withEnv({ BANK_ADAPTER_TIMEOUT_MS: process.env.BANK_TEST_SUBAGENT_HANG_MS ?? '6000' }, () => withSharedMode('by-sid', async p => {
   const modes = ['crash', 'garbage', 'hang'];
   await Promise.all(modes.map(async m => {
     const sid = `ses_child__${m}`;

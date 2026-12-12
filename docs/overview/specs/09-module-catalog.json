@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "4e96540eecd95169beca8502c769e498370df52a"
+      "revision": "720d7888c76a0ab61661221eba5b4e838f3d43f4"
     },
     "legend": {
       "entries": {
@@ -6192,13 +6192,32 @@
       ]
     },
     {
+      "id": "bin_infra_test_deadline_profile_mjs",
+      "type": "security",
+      "label": "test-deadline-profile.mjs",
+      "sublabel": "Test support: the one…",
+      "pos": [
+        718,
+        3540
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/infra/test-deadline-profile.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_infra_time_mjs",
       "type": "security",
       "label": "time.mjs",
       "sublabel": "Local date formatting and…",
       "pos": [
-        718,
-        3540
+        40,
+        3590
       ],
       "size": [
         214,
@@ -6216,7 +6235,7 @@
       "label": "util.mjs",
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
-        40,
+        266,
         3590
       ],
       "size": [
@@ -7397,6 +7416,7 @@
         "bin_infra_sections_mjs",
         "bin_infra_shell_parse_mjs",
         "bin_infra_stamp_mjs",
+        "bin_infra_test_deadline_profile_mjs",
         "bin_infra_time_mjs",
         "bin_infra_util_mjs"
       ],
