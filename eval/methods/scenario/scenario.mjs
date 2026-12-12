@@ -328,7 +328,7 @@ export async function runScenarioSample(testCase, {
       git(repoDir, ['commit', '-q', '--allow-empty', '-m', 'init']);
       if (testCase.fixture?.origin) {
         const originDir = join(sb.root, 'repo-origin.git');
-        execFileSync('git', ['init', '-q', '--bare', '-b', 'main', originDir]);
+        git(sb.root, ['init', '-q', '--bare', '-b', 'main', originDir]);
         git(repoDir, ['remote', 'add', 'origin', originDir]);
         git(repoDir, ['push', '-q', 'origin', 'main']);
       }
