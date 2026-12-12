@@ -91,7 +91,8 @@ export const F = {
 export const fmtU = (u, v) => (u === 'usd' ? F.usd(v) : u === 'pct' ? F.pct(v) : u === 'h' ? F.h(v) : u === 'm' ? F.m(v) : u === 'ms' ? F.ms(v) : u === 'tok' ? F.tok(v) : F.n(v));
 
 export const CLIS = ['claude', 'opencode', 'agy'];
-export const ROLES = ['lead', 'dispatcher', 'implementer', 'reviewer'];
+export const ROLES = ['lead', 'dispatcher', 'implementer', 'reviewer', 'curate', 'researcher'];
+export const COST_ROLES = [...ROLES.filter((r) => r !== 'dispatcher'), 'other'];
 export const CURATE_ROLES = ['extractor', 'drafter', 'writer'];
 export const BANK_LAYERS = ['knowledge', 'rule', 'skill'];
 export const MODELS = ['opus', 'sonnet', 'gemini'];
@@ -138,7 +139,6 @@ export const cliC = (c) => {
 /** @param {string} r */
 export const roleC = (r) => {
   const idx = ROLES.indexOf(r);
-  if (r === 'researcher') return 'var(--c3)';
   return idx >= 0 ? `var(--c${idx + 4})` : 'var(--c-other)';
 };
 

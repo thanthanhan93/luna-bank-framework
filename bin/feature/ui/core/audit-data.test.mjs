@@ -206,6 +206,10 @@ test('groupSeriesBySuffix classifies CLI, role, model, and top projects', () => 
   assert.equal(classifyCli('opencode'), 'opencode');
   assert.equal(classifyRole('lead'), 'lead');
   assert.equal(classifyRole('brainstormer'), 'other');
+  assert.equal(classifyRole('researcher'), 'researcher');
+  for (const n of ['curate-extractor', 'curate-drafter', 'curate-writer', 'curate-dedup']) assert.equal(classifyRole(n), 'curate');
+  for (const n of ['thinker', 'dumbee', '?', 'whatever']) assert.equal(classifyRole(n), 'other');
+  assert.equal(classifyRole('user'), null);
   assert.equal(classifyModel('claude/claude-opus-5-5'), 'opus');
   assert.equal(classifyModel('jet-helix/bedrock/eu.anthropic.claude-sonnet-4-6'), 'sonnet');
   assert.equal(classifyModel('antigravity/gemini-3.8-flash-high'), 'gemini');

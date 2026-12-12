@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mkbank, put, tmp } from '../../testkit.mjs';
-import { readDispatcherRole, readDispatcherSession } from '../../entity/role-map.mjs';
+import { readDispatcherRole, readDispatcherSession, readSessionRoles, workerSessionsPath } from '../../entity/role-map.mjs';
 import { ask, answer, list } from '../../entity/question.mjs';
 import { dispatcherMain } from './dispatcher.mjs';
+import { FOREVER } from '../audit/forever.mjs';
 import { questionMain } from '../work/question.mjs';
 
 const itemContent = ({ key = '', title = 'Item Title' } = {}) => [
@@ -206,4 +207,24 @@ test('dispatcher register (no session env): same address reuses session id and k
   const settled = list(proj, { bank: b, status: 'settled' });
   assert.equal(settled.length, 1);
   assert.equal(settled[0].source, 'session đóng');
+});
+
+test('dispatcher register: records the session id as role dispatcher in session-roles, once', async () => {
+  const b = mkbank();
+  const env = { ORCA_TERMINAL_HANDLE: 'term-x', CLAUDE_CODE_SESSION_ID: 'ses-disp-x' };
+  for (let i = 0; i < 2; i++) {
+    const r = await captureLogs(() => dispatcherMain(['register', '--project', 'demo'], { bank: b, env, cwd: tmp() }));
+    assert.equal(r.code, 0);
+  }
+  assert.equal(readSessionRoles(b).get('ses-disp-x'), 'dispatcher');
+  assert.equal(FOREVER['session-roles']({ bank: b })['ses-disp-x'], 'dispatcher');
+  const rows = readFileSync(workerSessionsPath(b), 'utf8').split('\n').filter(l => l.startsWith('ses-disp-x'));
+  assert.equal(rows.length, 1);
+});
+
+test('dispatcher register: a minted reg- id writes no session-roles row', async () => {
+  const b = mkbank();
+  const r = await captureLogs(() => dispatcherMain(['register', '--project', 'demo'], { bank: b, env: { ORCA_TERMINAL_HANDLE: 'term-y' }, cwd: tmp() }));
+  assert.equal(r.code, 0);
+  assert.equal(readSessionRoles(b).size, 0);
 });
