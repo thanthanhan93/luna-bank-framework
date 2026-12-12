@@ -398,7 +398,7 @@ Theo `prompts/commands/lead/SKILL.md`, `/lead` thêm ba thứ vào `poteto-mode`
 
 | Bước playbook | `poteto-mode` chạy một mình | Dưới `/lead` (preset `cheap`) |
 |---|---|---|
-| Viết code (`feature`, `refactoring` vs `bug-fix`, `perf-issue`) | Subagent trong phiên theo dòng tương ứng của CLI hiện tại | Subagent `implementer` trong phiên khi CLI của nó trùng CLI của lead (model theo hàng `implementer` của `prompts/pstack/models.md`); CLI khác thì worker Orca |
+| Viết code (`feature`, `refactoring` vs `bug-fix`, `perf-issue`) | Subagent trong phiên theo dòng tương ứng của CLI hiện tại | Subagent `implementer` trong phiên khi CLI của nó trùng CLI của lead (model theo hàng `feature, refactoring`, `bug-fix`, hoặc `perf-issue` của `prompts/pstack/models.md`); CLI khác thì worker Orca |
 | Review | Subagent độc lập trong phiên | Subagent `reviewer` độc lập trong phiên khi CLI của nó trùng CLI của lead (model theo hàng `reviewer` của `prompts/pstack/models.md`) đọc `prompts/agents/reviewer.md` và khoảng SHA; CLI khác thì worker Orca |
 | Fail review 2 lần → escalation | Quy tắc riêng của repo; `poteto-mode` độc lập chỉ dùng `strongest judgment` khi bạn chỉ định cho task hoặc 2 lượt `xhigh` cùng brief trên model gốc đã trượt kiểm tra | Chạy lại `implementer` theo hàng `escalation` của `prompts/pstack/models.md`: trong phiên nếu cùng CLI, còn không thì worker Orca |
 | `no-comments`, `/thermos` | Subagent trong phiên | Luôn chạy tại chỗ trong phiên lead (`prompts/pstack/orca.md`) |
