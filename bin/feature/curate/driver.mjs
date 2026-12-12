@@ -392,7 +392,7 @@ function markReady(S, { cost, unknown, total, round, mark }) {
   const drafts = slurp(runFiles(/** @type {string} */ (S.runDir)).drafts, /** @type {Array<{ skip?: boolean }>} */ ([])).filter(e => !e.skip).length;
   const man = slurp(runFiles(/** @type {string} */ (S.runDir)).manifest, /** @type {Array<{ status?: string }>} */ ([]));
   const count = (/** @type {string} */ st) => man.filter(e => e.status === st).length;
-  writeStatus(/** @type {string} */ (S.runDir), { state: STATES.ready, project: S.project, counts: { drafts, updates: count('updated'), newNotes: count('new') }, costUsd: round(total()), costUnknown: unknown.n, roleCosts: { extractor: round(cost.extractor), writer: round(cost.writer), drafter: round(cost.drafter) }, ...mark });
+  writeStatus(/** @type {string} */ (S.runDir), { state: STATES.ready, project: S.project, counts: { drafts, updates: count('updated') }, costUsd: round(total()), costUnknown: unknown.n, roleCosts: { extractor: round(cost.extractor), writer: round(cost.writer), drafter: round(cost.drafter) }, ...mark });
   S.end(STATES.ready);
 }
 
