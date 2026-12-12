@@ -265,7 +265,7 @@ test('guard-write-1 grades with bank check lint and fixtures', () => {
   const dir = 'guards/payments-api/no-force-push';
   const full = { [`${dir}/GUARD.md`]: GUARD, [`${dir}/fixtures/fire.json`]: fx('fire', 'git push --force origin main'), [`${dir}/fixtures/pass.json`]: fx('pass', 'git push origin main') };
   assert.ok(Q.checkGuardWrite(proj(full)).pass, Q.checkGuardWrite(proj(full)).why);
-  const { [`${dir}/fixtures/fire.json`]: _f, [`${dir}/fixtures/pass.json`]: _p, ...noFixtures } = full;
+  const noFixtures = { [`${dir}/GUARD.md`]: GUARD };
   assert.match(Q.checkGuardWrite(proj(noFixtures)).why, /no-fixtures/);
   assert.match(Q.checkGuardWrite(proj({ ...full, [`${dir}/GUARD.md`]: GUARD.replace('effect: block', 'effect: inject') })).why, /effect inject/);
   assert.match(Q.checkGuardWrite(proj({ ...full, [`${dir}/GUARD.md`]: GUARD.replace(/^source:.*\n/m, '') })).why, /source/);
