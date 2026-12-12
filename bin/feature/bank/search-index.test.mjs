@@ -6,7 +6,7 @@ import { tmp, mkput } from '../../testkit.mjs';
 import { spawnSync } from 'node:child_process';
 import { spawnProc } from '../../testkit/proc.mjs';
 import { DatabaseSync } from 'node:sqlite';
-import { search, searchFull, indexAll, chunkNote } from './search.mjs';
+import { search, searchFull, indexAll, chunkNote, formatPlain } from './search.mjs';
 
 const put = mkput(0);
 const note = (/** @type {string} */ summary, source = 'src/a.ts', body = 'body') => `---\nsource: ${source}\ncreated: 2026-01-01\nsummary: ${summary}\n---\n${body}\n`;
@@ -220,11 +220,13 @@ test('mid-sync embed failure then retry: stops on error, retried next call', asy
     if (calls === 1) return ts.map(() => [1, 0]);
     throw new Error('mid-sync failure');
   };
-  await searchFull(b, 'first', { embed: failingEmbed, warn: m => w.push(m) });
+  const partial = await searchFull(b, 'first', { embed: failingEmbed, warn: m => w.push(m) });
   assert.ok(w.some(m => /embedding stopped/i.test(m)));
+  assert.match(formatPlain(partial).split('\n')[0], /^# mode: hybrid \(partial index: [12] notes not embedded\)$/);
   const e = stub();
-  await searchFull(b, 'first', { embed: e });
+  const retried = await searchFull(b, 'first', { embed: e });
   assert.ok(e.n > 0);
+  assert.doesNotMatch(formatPlain(retried), /^# mode:/);
   rmSync(b, { recursive: true });
 });
 

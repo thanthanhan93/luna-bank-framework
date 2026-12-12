@@ -119,9 +119,14 @@ test('check: budget, frontmatter, url source failures', () => {
   put(bank, 'knowledge/p/nofm.md', 'bare\n');
   put(bank, 'knowledge/p/partial.md', '---\nsource: x\n---\n');
   put(bank, 'rules/p/lesson.md', '---\nsource: https://example.com/x\ncreated: 2026-01-01\n---\nL\n');
+  put(bank, 'rules/p/nosource.md', '---\ncreated: 2026-01-01\n---\nL\n');
+  put(bank, 'rules/p/scoped.md', '---\nsource: s\ncreated: 2026-01-01\npaths: src/**\n---\nL\n');
   const r = run(bank, tmp(), 'check');
   assert.notEqual(r.status, 0);
   for (const re of [new RegExp(`warn: rules\\/global: \\d+ chars, warn at ${RULES_WARN}`), /nofm\.md: missing frontmatter/, /partial\.md: missing frontmatter field 'created'/, /lesson\.md: lesson source .*not a url/]) assert.match(r.stdout, re);
+  const errors = r.stdout.split('\nWARN\n')[0];
+  assert.match(errors, /^rules\/p\/nosource\.md: missing frontmatter field 'source'$/m);
+  assert.match(errors, /^rules\/p\/scoped\.md: frontmatter 'paths:' is not supported/m);
 });
 
 test('check: a rule file without frontmatter is reported, exit 1', () => {
@@ -239,7 +244,7 @@ test('check: flags secrets without echoing them', () => {
 test('missing bank: check exits 1, backlog exits 2 and creates nothing', () => {
   const bank = join(tmp(), 'nope'), cwd = tmp();
   const c = run(bank, cwd, 'check');
-  assert.equal(c.status, 1); assert.ok(c.stderr.includes(bank));
+  assert.equal(c.status, 1); assert.ok(c.stderr.includes(bank)); assert.match(c.stderr, /^bank: no bank at /);
   const b = run(bank, cwd, 'backlog', 'add', '--kind', 'fix', 'z', '--project', 'p', '--intent', 'x done');
   assert.equal(b.status, 2); assert.equal(existsSync(bank), false);
 });

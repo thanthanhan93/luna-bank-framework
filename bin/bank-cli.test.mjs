@@ -117,6 +117,21 @@ test('bank.mjs NO_BANK exit codes and byte-identical output per command', () => 
   }
 });
 
+test('bank.mjs search: an unexpected error prints bank: search: <msg> on stderr and exits 2', () => {
+  const b = tmp();
+  mkdirSync(join(b, 'knowledge/p'), { recursive: true });
+  writeFileSync(join(b, 'knowledge/p/a.md'), '---\nsource: s\ncreated: 2026-01-01\nsummary: a\n---\nalpha\n');
+  writeFileSync(join(b, '.cache'), 'not a directory');
+  const r = spawnSync(process.execPath, [SCRIPT, 'search', 'alpha'], { env: { ...process.env, MEMORY_BANK: b, OLLAMA_HOST: '127.0.0.1:1' }, encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.equal(r.stdout, '');
+  assert.match(r.stderr, /^bank: search: EEXIST: .*\.cache/m);
+  const noSqlite = spawnSync(process.execPath, ['--no-experimental-sqlite', SCRIPT, 'search', 'alpha'], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  assert.equal(noSqlite.status, 2);
+  assert.equal(noSqlite.stdout, '');
+  assert.match(noSqlite.stderr, /^bank: search: .*node:sqlite/m);
+});
+
 test('bank.mjs usage errors and happy paths for context, log-close, recent, backlog, sync', () => {
   const b = mkbank();
   const repo = mkrepo('proj');
@@ -127,8 +142,10 @@ test('bank.mjs usage errors and happy paths for context, log-close, recent, back
   assert.equal(lcBad.stderr, runT(tmp(), 'log-close', '--help').stdout);
 
   const logFile = join(b, 'work/proj/log/2026-01-01-0100-x.md');
-  const lcOk = run(b, repo, 'log-close', logFile);
-  assert.equal(lcOk.status, 0);
+  const lcMissing = run(b, repo, 'log-close', logFile);
+  assert.equal(lcMissing.status, 0);
+  assert.equal(existsSync(logFile), false);
+  assert.match(lcMissing.stderr, /^bank: log-close: file not found/m);
 
   const recBadMissingBank = runT(missing, 'recent', '--days', '0');
   assert.equal(recBadMissingBank.status, 2);

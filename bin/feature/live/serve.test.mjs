@@ -431,6 +431,30 @@ test('serve: POST /api/commit on clean bank returns committed: false', async () 
   assert.equal(body.code, 0);
 });
 
+test('serve: POST /api/commit returns 500 outside a git repo and 409 during a merge, with the sync message and nothing committed', async () => {
+  const { bank: plain, base: plainBase } = useBank();
+  put(plain, 'knowledge/x/note.md', '# Note\n');
+  const notRepo = await fetch(`${plainBase}/api/commit`, { method: 'POST', headers: { 'x-bank': '1' } });
+  assert.equal(notRepo.status, 500);
+  const notRepoBody = await notRepo.json();
+  assert.equal(notRepoBody.committed, false);
+  assert.deepEqual(notRepoBody.messages, ['bank sync: not a git repository']);
+  assert.equal(existsSync(join(plain, '.git')), false);
+
+  const { bank, base } = useGitBank();
+  const head = g(bank, 'rev-parse', 'HEAD').trim();
+  writeFileSync(join(bank, '.git/MERGE_HEAD'), head + '\n');
+  try {
+    put(bank, 'knowledge/x/note.md', '# Note\n');
+    const merging = await fetch(`${base}/api/commit`, { method: 'POST', headers: { 'x-bank': '1' } });
+    assert.equal(merging.status, 409);
+    const mergingBody = await merging.json();
+    assert.equal(mergingBody.committed, false);
+    assert.deepEqual(mergingBody.messages, ['bank sync: merge in progress, skipped (finish or abort it)']);
+    assert.equal(g(bank, 'rev-parse', 'HEAD').trim(), head);
+  } finally { rmSync(join(bank, '.git/MERGE_HEAD'), { force: true }); }
+});
+
 test('serve: POST /api/commit holds back file with secret', async () => {
   const { bank, base } = useGitBank();
 
@@ -759,6 +783,22 @@ test('serve: GET /api/guards lists guards with counts, fm and body; read-only', 
   putGuard(lone, 'global', 'solo');
   const [solo] = await get();
   assert.equal(solo.runs, 0); assert.equal(solo.fires, 0); assert.equal(solo.errors, 0); assert.equal(solo.last, '-');
+});
+
+test('serve: GET /api/guards with unreadable signals returns 200 and zero counts', async () => {
+  const { bank, base } = useBank();
+  putGuard(bank, 'global', 'g-sig');
+  await putSignals(bank, 'global', [{ guard: 'g-sig', version: 'ffffffff', kind: 'run' }, { guard: 'g-sig', version: 'ffffffff', kind: 'fire' }]);
+  const sigDir = join(bank, '.cache/guards/global');
+  assert.equal(readdirSync(sigDir).some(f => f.endsWith('.jsonl')), true);
+  chmodSync(sigDir, 0o000);
+  try {
+    const res = await fetch(base + '/api/guards');
+    assert.equal(res.status, 200);
+    const [row] = await res.json();
+    assert.equal(row.id, 'g-sig');
+    assert.equal(row.runs, 0); assert.equal(row.fires, 0); assert.equal(row.errors, 0); assert.equal(row.last, '-');
+  } finally { chmodSync(sigDir, 0o755); }
 });
 
 const serveHtml = () => INDEX_HTML;
@@ -2829,6 +2869,46 @@ exit 1
   } finally {
     noOrca.srv.kill();
   }
+});
+
+test('serve: /api/state serves cached workers within serve.worker_cache_ttl_ms and refreshes them once it has elapsed', async () => {
+  const bank = tmp('srv-ttlbank-'), fakeBin = tmp('srv-ttlorca-');
+  const stateFile = join(fakeBin, 'state'), callsFile = join(fakeBin, 'calls');
+  writeFileSync(stateFile, 'running');
+  writeFileSync(join(fakeBin, 'orca'), `#!/bin/sh
+if [ "$2" = "worker-list" ]; then
+  echo call >> "${callsFile}"
+  printf '{"result":{"workers":[{"dispatchId":"d-lead","state":"%s","liveness":"live","workspace":"local::/repo/.worktrees/LBF-60"}]}}' "$(cat "${stateFile}")"
+  exit 0
+fi
+if [ "$2" = "worker-show" ]; then echo '{"result":{"dispatch":{"depth":1,"creatorDispatchId":null}}}'; exit 0; fi
+exit 1
+`);
+  chmodSync(join(fakeBin, 'orca'), 0o755);
+  put(bank, 'work/p/backlog/ttl-item.md', '---\nkey: LBF-60\nkind: feat\nstatus: running\n---\n# TTL Item\nIntent: ship\n');
+  put(bank, 'work/p/backlog/ttl-item.claim', 'LBF-60\ncheckout: /repo\nlinked: 2026-12-01T00:00:00.000Z\n');
+  put(bank, 'work/p/ledger/2026-12.jsonl', JSON.stringify({ t: '2026-12-01T10:00:00.000Z', action: 'dispatch', role: 'lead', meta: { dispatch_id: 'd-lead' } }) + '\n');
+  /** @param {UnpackedState} s */
+  const leadState = s => /** @type {{ leads: Array<{ state: string }> } | undefined} */ (s.files.find(f => f.p === 'work/p/backlog/ttl-item.md')?.workers)?.leads[0]?.state;
+  const calls = () => readFileSync(callsFile, 'utf8').split('\n').filter(Boolean).length;
+  const env = { BANK_TRASH: join(tmp(), 'trash'), PATH: `${fakeBin}:${process.env.PATH}` };
+
+  const cached = await startSrv(bank, { ...env, BANK_SERVE_WORKER_CACHE_TTL_MS: '600000' });
+  try {
+    await stateWhen(cached.base, s => leadState(s) === 'running');
+    const filled = calls();
+    writeFileSync(stateFile, 'failed');
+    for (let i = 0; i < 5; i++) assert.equal(leadState(unpackState(await (await fetch(cached.base + '/api/state')).json())), 'running');
+    assert.equal(calls(), filled, 'no orca call while the cache is fresh');
+  } finally { cached.srv.kill(); }
+
+  writeFileSync(stateFile, 'running');
+  const expiring = await startSrv(bank, { ...env, BANK_SERVE_WORKER_CACHE_TTL_MS: '0' });
+  try {
+    await stateWhen(expiring.base, s => leadState(s) === 'running');
+    writeFileSync(stateFile, 'failed');
+    await stateWhen(expiring.base, s => leadState(s) === 'failed');
+  } finally { expiring.srv.kill(); }
 });
 
 test('serve: /api/state attaches workers to review items even when project has no running item', async () => {
