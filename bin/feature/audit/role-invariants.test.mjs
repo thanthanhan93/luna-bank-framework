@@ -149,7 +149,7 @@ test('checkLeadSession runs all lead checks L1-L12 and reports each violation id
   assert.deepEqual(checkLeadSession(mkSession([], 'implementer')), []);
 });
 
-test('checkDispatcherSession runs all dispatcher checks D1-D11 and reports each violation id', () => {
+test('checkDispatcherSession runs all dispatcher checks D1-D14 and reports each violation id', () => {
   for (const id of Object.keys(DISPATCHER_CHECK_BY_ID)) {
     const { session } = loadFixture(`${id}-fire.json`);
     assert.ok(session, `${id}-fire.json failed to normalize`);
@@ -1245,7 +1245,7 @@ test('D12 flags a long reply in a wake turn while a lead is outstanding', () => 
   const out = checkD12(session);
   assert.equal(out.length, 1);
   assert.equal(out[0].invariant, 'D12');
-  assert.equal(out[0].evidence, 2);
+  assert.equal(out[0].evidence, 1);
 });
 
 test('D12 ignores narration followed by a tool call in the same turn but flags the same text as the turn-closing reply', () => {
@@ -1329,6 +1329,17 @@ test('D14 passes when the question is shown once or the owner answered between r
   assert.deepEqual(checkD14(closed), []);
   const plain = mkReportSession([askCall], [HUMAN_TURN], [reply('see #12 later', 1, 1), reply('see #12 again', 1, 1)]);
   assert.deepEqual(checkD14(plain), []);
+});
+
+test('D14 flags short re-shows of a pending question and ignores a PR number once the question is closed', () => {
+  const plainRef = 'Still waiting on you: `#12` (pick a path)';
+  assert.equal(checkD14(mkReportSession([askCall], [HUMAN_TURN, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply(plainRef, 1, 2)])).length, 1);
+  const optionRef = '- `#12` \u2014 pick a path? (A. one \u2605)';
+  const out = checkD14(mkReportSession([askCall], [HUMAN_TURN, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply(optionRef, 1, 2)]));
+  assert.equal(out.length, 1);
+  assert.equal(out[0].evidence, 0);
+  const prNumber = mkReportSession([askCall], [HUMAN_TURN, { text: '12A', at: null }, WAKE_TURN], [reply(SHOW_Q, 1, 1), reply('merged PR `#12` [LBF-9]', 1, 3)]);
+  assert.deepEqual(checkD14(prNumber), []);
 });
 
 test('report-shape invariants D12-D14 are registered under topic report and a clean session passes them', () => {

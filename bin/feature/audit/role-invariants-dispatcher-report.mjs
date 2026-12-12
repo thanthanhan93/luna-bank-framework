@@ -12,6 +12,11 @@ const OWNER_ANSWER_RE = /^\s*(\d+)\s*(?:[A-Za-z]|:)/;
 const QUESTION_ID_RE = /^\s*#(\d+)\s/gm;
 const QUESTION_CLOSE_SUBCMDS = ['answer', 'withdraw', 'skip'];
 
+/** @param {NormalizedReply} reply @returns {number} index of the last tool call before the reply */
+function replyEvidence(reply) {
+  return Math.max(0, reply.afterCall - 1);
+}
+
 /** @param {string} text */
 function nonEmptyLines(text) {
   return String(text ?? '').split(/\r?\n/).filter(l => l.trim());
@@ -87,7 +92,7 @@ export function checkD12(session) {
       const r = replies[next++];
       if (originOf(r) !== 'auto' || !isLongReply(r) || !closesTurn(session, r)) continue;
       if (outstanding.size === 0 || settledTurns.has(r.afterTurn) || decisionTurns.has(r.afterTurn)) continue;
-      out.push({ invariant: 'D12', evidence: r.afterCall, detail: 'dispatcher pushed a report between batch settles with no owner decision' });
+      out.push({ invariant: 'D12', evidence: replyEvidence(r), detail: 'dispatcher pushed a report between batch settles with no owner decision' });
     }
   };
   for (let i = 0; i < session.toolCalls.length; i++) {
@@ -134,7 +139,7 @@ export function checkD13(session) {
   for (const reply of repliesOf(session).filter(isReportReply)) {
     const lines = itemLines(reply);
     const repeated = prev ? [...lines].find(([key, text]) => prev?.get(key) === text) : undefined;
-    if (repeated) out.push({ invariant: 'D13', evidence: reply.afterCall, detail: `report repeats unchanged item line for ${repeated[0]}` });
+    if (repeated) out.push({ invariant: 'D13', evidence: replyEvidence(reply), detail: `report repeats unchanged item line for ${repeated[0]}` });
     prev = lines;
   }
   return out;
@@ -147,14 +152,15 @@ function closedQuestionId(argv) {
   return positionalAfter(argv, argv.indexOf(sub) + 1)[0] ?? '';
 }
 
-/** @param {NormalizedReply} reply @param {string} id */
+/** A reply shows question `id` on a line with `#id` plus an `A.` option marker, a `[KEY-n]` item key or the id in backticks. @param {NormalizedReply} reply @param {string} id */
 function mentionsQuestion(reply, id) {
   const ref = new RegExp(`#${id}(?!\\d)`);
-  return nonEmptyLines(reply.text).some(l => ref.test(l) && (/(?:^|\s)A\./.test(l) || /\[[A-Za-z]+-\d+\]/.test(l)));
+  const wrapped = new RegExp(`\`#${id}\`(?!\\d)`);
+  return nonEmptyLines(reply.text).some(l => ref.test(l) && (/A\./.test(l) || /\[[A-Za-z]+-\d+\]/.test(l) || wrapped.test(l)));
 }
 
 /**
- * D14: a pending owner question (asked, not yet answered, withdrawn or skipped) shown in a second reply.
+ * D14 (evidence = last tool call before the second reply): a pending owner question (asked, not yet answered, withdrawn or skipped) shown in a second reply.
  *
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}
@@ -186,7 +192,7 @@ export function checkD14(session) {
         if (!mentionsQuestion(r, id)) continue;
         if (shownIn.has(id) && shownIn.get(id) !== next && !flagged.has(id)) {
           flagged.add(id);
-          out.push({ invariant: 'D14', evidence: r.afterCall, detail: `owner question #${id} shown in more than one reply` });
+          out.push({ invariant: 'D14', evidence: replyEvidence(r), detail: `owner question #${id} shown in more than one reply` });
         }
         if (!shownIn.has(id)) shownIn.set(id, next);
       }
