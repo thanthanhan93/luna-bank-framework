@@ -25,13 +25,13 @@ const mixRows = (week, tokens, shares) => TYPES.flatMap((t, i) => [
   { id: `${MIX}.share.${t}`, period: week, value: shares[i], n: 2, num: shares[i] * 100, den: 100, unit: 'share', missing: [] },
 ]);
 
-/** @param {string} week @param {Record<string, [number, number]>} perBucket sessions and USD by bucket key @param {Array<[string, string, string, number]>} top */
+/** @param {string} week @param {Record<string, [number, number]>} perBucket sessions and USD by bucket key @param {Array<[string, string, string, number, string?]>} top */
 const distRows = (week, perBucket, top = []) => [
   ...BUCKETS.flatMap(b => [
     { id: `${DIST}.n.${b}`, period: week, value: perBucket[b]?.[0] ?? 0, n: perBucket[b]?.[0] ?? 0, unit: 'sessions', missing: [] },
     { id: `${DIST}.usd.${b}`, period: week, value: perBucket[b]?.[1] ?? 0, n: perBucket[b]?.[0] ?? 0, unit: 'usd', missing: [] },
   ]),
-  ...top.map(([platform, session, project, usd], i) => ({ id: `${DIST}.top.${i + 1}`, period: week, value: usd, n: 1, unit: 'usd', missing: [], covers: { platform, session, project } })),
+  ...top.map(([platform, session, project, usd, role], i) => ({ id: `${DIST}.top.${i + 1}`, period: week, value: usd, n: 1, unit: 'usd', missing: [], covers: { platform, session, project, role } })),
 ];
 
 test('Token mix: default est. cost share with four-type legend, toggle, and Table view columns', () => {
@@ -94,6 +94,16 @@ test('Session cost distribution: sums the last 4 ended weeks, draws two aligned 
   assert.ok(html.indexOf('sess-2026-W45') < html.indexOf('sess-2026-W44'), 'sorted by USD, highest first');
   assert.ok(!html.includes('sess-2026-W41'), 'weeks outside the window are left out');
   assert.ok(html.includes('data-tbl="a-dist"'), 'Table view is offered');
+});
+
+test('Session cost distribution: the top table has a role column, so a parent and its subagent of one session id read as two units', () => {
+  const results = withKinds(distRows('2026-W44', { 'ge-50': [2, 90] }, [
+    ['claude-code', 'shared-id', 'proj', 60, 'lead'],
+    ['claude-code', 'shared-id', 'proj', 30, 'implementer'],
+  ]));
+  const html = renderCatalogTopic('cost', results, costState(), []).html;
+  assert.ok(html.includes('<th>role</th>'), 'header names the role column');
+  assert.match(html, /shared-id[\s\S]*?lead[\s\S]*?shared-id[\s\S]*?implementer/);
 });
 
 test('Session cost distribution: the running week is left out of the window', () => {

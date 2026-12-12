@@ -320,7 +320,7 @@ export const AUDIT_PANELS = [
   {
     id: 'a-items',
     topic: 'cost',
-    title: 'Most expensive items, last 4 weeks',
+    title: 'Item total cost, most expensive items, last 4 weeks',
     help: 'find the backlog items that cost far more than their kind usually does, and open them to see why. USD of every session tied to the item (lead, workers, subagents), summed over the last four weeks; the label shows merged PRs, so a costly item with no merge stands out. Each week lists its ten costliest items, so an item outside every weekly top ten is not counted.',
     span: 7,
     form: 'item-bars',
