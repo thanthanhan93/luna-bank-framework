@@ -8,9 +8,9 @@ Orchestrate serves `docs/goals.md` "orchestrate": one process takes a request to
 
 Shared terms (item, item link, item status, log) are owned by `prompts/protocol/glossary.md`.
 
-- **Lead**: the session that matched a playbook and owns the request to its deliverable; it briefs, verifies and talks to the owner.
-- **Dispatcher**: the lead of a multi-item run; the status mover of the items it runs (`prompts/protocol/kanban.md` Mover).
-- **Owner (of a unit)**: the in-session subagent or Orca worker that implements one unit; for a multi-item run, an Orca lead per item.
+- **Lead**: the session that matched a playbook and owns the request to its deliverable; it briefs, verifies and talks to the owner (for one backlog item it is the glossary Item lead).
+- **Dispatcher**: the glossary Dispatcher session, which runs a multi-item run and is the status mover of the items it runs (`prompts/protocol/kanban.md` Mover); it starts an Item lead per item and works no task code.
+- **Unit worker**: the in-session subagent or glossary Worker that implements one unit; for a multi-item run, an Item lead per item. The glossary uses "owner" for the human only.
 - **Preset**: the session's choice of which CLI runs each role.
 - **Item worktree**: `.worktrees/<id>` on branch `<id>` from `origin/<default-branch>` (the id is `<key>-<title slug>`, `backlog.md` `Id`); it is the PR branch.
 - **Pstack**: the external pstack plugin, pinned by `prompts/pstack/version`; `poteto-mode` is its lead skill.
@@ -90,7 +90,7 @@ Trigger/Input: a unit of work ready to delegate.
 | effort choice | any dispatch | one `DEFAULT: effort <level> for <unit> - <reason>` backlog comment | none | prompt: `prompts/protocol/protocol.md` § Dispatch |
 | file-writing delegate | normal | shares the item worktree `.worktrees/<id>` named in the brief, spawned without `isolation`; separate `.worktrees/<branch>` child worktrees only for parallel implementations | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
 | Agent call | `isolation` set and the type is a framework role or Explore, or the brief names `.worktrees/` (Claude Code) | `isolation` stripped, other fields kept | none | test: bin/feature/agent-isolation.test.mjs "agent-isolation: strips isolation for read-only and implementer tiers even without an item path"; test: bin/feature/agent-isolation.test.mjs "agent-isolation: strips isolation when the brief names an item worktree, keeps every other field" |
-| multi-item run | one owner per item the dispatcher takes | Orca Claude lead per item in `.worktrees/<id>`, claimed by the dispatcher with `--branch --checkout` | a stuck or failed lead (worker flags in `backlog list`) is replaced by a fresh Orca lead on the same worktree | prompt: `prompts/commands/dispatcher/SKILL.md` steps 4-5 |
+| multi-item run | one Item lead per item the dispatcher takes | Orca Claude lead per item in `.worktrees/<id>`, claimed by the dispatcher with `--branch --checkout` | a stuck or failed lead (worker flags in `backlog list`) is replaced by a fresh Orca lead on the same worktree | prompt: `prompts/commands/dispatcher/SKILL.md` steps 4-5 |
 | status write | the item's mover (`prompts/protocol/kanban.md` Mover) | `running` with `assignee:` and `--dispatch` when an owner starts | a non-mover only comments | prompt: `prompts/pstack/bank.md` § Bank bridge; test: bin/feature/backlog.test.mjs "backlog status: validates transitions, assignee, waits-on, intent, blocked comment, dispatch; works on claimed items" |
 | `agy` worker | stops on quota | the lead asks the dispatcher; the dispatcher switches the host-wide account, records a `DEFAULT:` comment, and the lead restarts the unit; with no dispatcher the session asks the user | running workers keep the old account | prompt: `prompts/commands/dispatcher/SKILL.md` step 5, `prompts/commands/lead/SKILL.md`, `prompts/pstack/orca.md` § `agy` account switch |
 | subagent | Agent call from a subagent | blocked | the subagent does the work or reports back | none (bank guard `no-nested-subagent`) |
