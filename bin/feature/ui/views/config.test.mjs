@@ -95,7 +95,8 @@ test('checkCard, contextCard, healthRow, and configView render both cards, Dead 
   const roomy = checkCard({ ...c, limit: 60000 }, x, z, 'p');
   assert.equal(roomy.querySelector('.over'), null);
   assert.match(roomy.querySelector('.limit')?.children[0]?.textContent || '', /^Limit 60,000 /);
-  assert.equal(roomy.querySelector('.limit')?.children.at(-1)?.textContent, '14,000 left');
+  const limitKids = Array.from(roomy.querySelector('.limit')?.children || []);
+  assert.equal(limitKids[limitKids.length - 1]?.textContent, '14,000 left');
   const kvs = cc.querySelectorAll('.kv');
   const deadKv = Array.from(kvs).find((/** @type {any} */ k) => k.children[0]?.textContent === 'Dead knowledge');
   assert.ok(deadKv);
