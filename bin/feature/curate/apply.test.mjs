@@ -131,6 +131,15 @@ test('apply --show: writer manifest block first, one line per entry with reason'
   assert.ok(r.stdout.indexOf('p/note-one') < r.stdout.indexOf('1. NEW'), r.stdout);
 });
 
+test('apply --show: MANIFEST block prints when drafts.json is absent', () => {
+  const { b, id, d } = flow();
+  rmSync(runFiles(d).drafts, { force: true });
+  rep(d, 'note-one', { target: 'p/note-one', status: 'new', summary: 'adds note one', claims: ['x:1:1'] });
+  const r = runT(b, 'curate', 'apply', '--run', id, '--show');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^DRAFTS 0\nMANIFEST\np\/note-one  new  claims=x:1:1  adds note one/, r.stdout);
+});
+
 test('apply --show: MANIFEST line carries skipped-before', () => {
   const { b, id, d } = flow();
   const target = 'rules/p/my-rule.md';
