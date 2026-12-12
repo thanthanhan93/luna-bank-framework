@@ -209,6 +209,7 @@ export const PROTOCOL_TOPICS = [
   { id: 'review', label: 'Review' },
   { id: 'handoff', label: 'Handoff and worker start' },
   { id: 'memory', label: 'Memory (session log, notes)' },
+  { id: 'report', label: 'Owner report shape' },
 ];
 
 /** @type {ReadonlyArray<{ id: string, topic: string, check: (session: NormalizedSession) => InvariantViolation[] }>} */
