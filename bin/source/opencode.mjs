@@ -232,6 +232,7 @@ export function v2ToolSessions(sinceMs, db = opencodeDbPath()) {
   const root = id => { const seen = new Set(); while (parent.get(id) && !seen.has(id)) { seen.add(id); id = parent.get(id); } return id; };
   const out = new Map();
   for (const [id, cs] of calls) {
+    cs.sort((a, b) => a.line - b.line);
     const top = root(id);
     if (!out.has(top)) out.set(top, { session: top, cwd: dir.get(top) ?? '', calls: [], subCalls: [] });
     out.get(top)[top === id ? 'calls' : 'subCalls'].push(...cs);

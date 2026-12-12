@@ -351,10 +351,12 @@ test('opencode v2ToolSessions(): tool calls come from session_part (2026-11-27 l
   msg.run('m2', 'ses_kid', 'assistant', 1, 6000, 6000, JSON.stringify({ type: 'assistant', content: [] }));
   part.run('m2', 'ses_kid', 0, 'tool', null, 6000, 6000, tool('read', { path: '/w/r/x/SKILL.md' }, 6000));
   msg.run('m3', 'ses_old', 'assistant', 1, 7000, 7000, JSON.stringify({ type: 'assistant', content: [JSON.parse(tool('shell', { command: 'ls' }, 7000))] }));
+  msg.run('m4', 'ses_old', 'assistant', 2, 7500, 7500, JSON.stringify({ type: 'assistant', content: [] }));
+  part.run('m4', 'ses_old', 0, 'tool', null, 7500, 7500, tool('skill', { id: 'x' }, 7500));
   d.close();
   const got = v2ToolSessions(0, db).sort((a, b) => a.session.localeCompare(b.session));
   assert.deepEqual(got.map(s => [s.session, s.cwd, s.calls.map(c => [c.name, c.line]), s.subCalls.map(c => c.name)]), [
-    ['ses_old', '/w/o', [['Bash', 1]], []],
+    ['ses_old', '/w/o', [['Bash', 1], ['Skill', 2]], []],
     ['ses_root', '/w/r', [['Skill', 3], ['Bash', 3]], ['Read']],
   ]);
   assert.deepEqual(got[1].calls[0].input, { skill: 'pstack-poteto-mode' });
