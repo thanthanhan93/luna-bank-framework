@@ -165,7 +165,7 @@
           "path": "docs/spec/memory/curator.md",
           "line": 19,
           "end_line": 20,
-          "label": "staged run: notes reach knowledge only via apply"
+          "label": "run dir: notes reach knowledge only via apply"
         }
       ],
       "label": "Writer (sonnet)",

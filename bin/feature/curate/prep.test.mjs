@@ -99,6 +99,11 @@ test('prep: --batch splits, empty project prints nothing to curate, bad batch ex
 });
 
 const A0 = '2026-01-01-0100-a.md', B0 = '2026-01-01-0200-b.md', C0 = '2026-01-01-0300-c.md';
+/** @param {string} b mark every run of the bank failed, so a later prep takes its logs again */
+const freeRuns = b => {
+  const root = join(b, '.cache/curate');
+  for (const x of readdirSync(root).filter(n => /^\d{8}-/.test(n))) putIn(join(root, x, 'status.json'), JSON.stringify({ state: 'failed', project: 'p', step: 'extract', at: Date.now() }));
+};
 /** @param {string} d @param {number} k */
 const batchText = (d, k) => readFileSync(runFiles(d).prepPrompt(k), 'utf8');
 
@@ -107,6 +112,7 @@ test('prep --budget: packs units in time order, splits when the next unit would 
   const r1 = run(b, 'curate', 'prep', '--project', 'p', '--budget', '1'); assert.equal(r1.status, 0, r1.stderr);
   assert.match(r1.stdout, /3 units in 3 batches/);
   const d1 = runDir(b, 'p'), len = [1, 2, 3].map(k => batchText(d1, k).length);
+  freeRuns(b);
   const r = run(b, 'curate', 'prep', '--project', 'p', '--budget', String(len[0] + len[1])); assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /3 units in 2 batches/);
   const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
@@ -231,6 +237,8 @@ test('prep --skip-session: matching old log and stub leave units; commit does no
   putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A, { line: 9, scope: 'ghost' })], [B]: [c(B, { line: 9, scope: 'ghost' })], [C]: [c(C, { line: 9, scope: 'ghost' })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   assert.equal(run(b, 'curate', 'verify', '--run', id).status, 0);
+  setStatus(d, { state: 'ready', project: 'p', at: Date.now() });
+  putIn(runFiles(d).apply, JSON.stringify({ applied: [], declined: [], vetoed: [] }));
   const cm = run(b, 'curate', 'commit', '--run', id); assert.equal(cm.status, 0, cm.stderr + cm.stdout);
   for (const f of [SL, SS]) assert.ok(existsSync(join(b, L, f)));
   assert.ok(!existsSync(join(b, L, B)));
@@ -240,6 +248,7 @@ test('prep --skip-session: matching old log and stub leave units; commit does no
 test('prep --skip-session: no match prints no skip line; sid8 of stub name matches; id shorter than 8 chars exits 2', () => {
   const b = prepBank();
   assert.doesNotMatch(run(b, 'curate', 'prep', '--project', 'p', '--skip-session', 'nomatch-0000').stdout, /skip session/);
+  freeRuns(b);
   const r = run(b, 'curate', 'prep', '--project', 'p', '--skip-session', 'cccc3333-ffff');
   assert.match(r.stdout, /^skip session cccc3333-ffff: 1 files$/m); assert.match(r.stdout, /2 units/);
   assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--skip-session', 'sess-b2').status, 2);
@@ -285,7 +294,9 @@ test('prep --one-batch: keeps only the oldest units that fit one budget, later o
   const b = prepBank();
   run(b, 'curate', 'prep', '--project', 'p', '--budget', '1');
   const len = [1, 2, 3].map(k => batchText(runDir(b, 'p'), k).length), budget = String(len[0] + len[1]);
+  freeRuns(b);
   assert.match(run(b, 'curate', 'prep', '--project', 'p', '--budget', budget).stdout, /3 units in 2 batches/);
+  freeRuns(b);
   const r = run(b, 'curate', 'prep', '--project', 'p', '--budget', budget, '--one-batch'); assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^run \S+ p: 2 units in 1 batches, 1 noise/m);
   assert.match(r.stdout, /^left for a later run: 1 units$/m);
@@ -388,33 +399,25 @@ const runsOf = b => existsSync(join(b, '.cache/curate')) ? readdirSync(join(b, '
 /** @param {string} d @param {Record<string, unknown>} s */
 const setStatus = (d, s) => putIn(runFiles(d).status, JSON.stringify(s));
 
-test('prep --stage: staged:true last in units.json, status running with project and no manual', () => {
+test('prep: units.json holds the run fields, status running with project and no manual', () => {
   const b = prepBank();
-  const r = run(b, 'curate', 'prep', '--project', 'p', '--stage');
+  const r = run(b, 'curate', 'prep', '--project', 'p');
   assert.equal(r.status, 0, r.stderr);
   const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8')), s = readStatus(d);
-  assert.equal(u.staged, true); assert.equal(Object.keys(u).at(-1), 'staged');
+  assert.deepEqual(Object.keys(u), ['project', 'run', 'batch', 'budget', 'batches', 'units', 'noise', 'started', 'startCommit']);
   assert.equal(s.state, 'running'); assert.equal(s.project, 'p'); assert.ok(!('manual' in s));
 });
 
-test('prep --stage --manual: status carries manual:true', () => {
+test('prep --manual: status carries manual:true', () => {
   const b = prepBank();
-  assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--stage', '--manual').status, 0);
+  assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--manual').status, 0);
   assert.equal(readStatus(runDir(b, 'p')).manual, true);
-});
-
-test('prep without --stage: no staged key, no status.json', () => {
-  const b = prepBank();
-  assert.equal(run(b, 'curate', 'prep', '--project', 'p').status, 0);
-  const d = runDir(b, 'p');
-  assert.ok(!('staged' in JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'))));
-  assert.equal(readStatus(d), null);
 });
 
 test('prep: logs held by a running run are excluded from a second prep', () => {
   const b = prepBank();
-  assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--stage').status, 0);
-  const r = run(b, 'curate', 'prep', '--project', 'p', '--stage');
+  assert.equal(run(b, 'curate', 'prep', '--project', 'p').status, 0);
+  const r = run(b, 'curate', 'prep', '--project', 'p');
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /p: nothing to curate/);
   assert.equal(runsOf(b).length, 1);
@@ -422,36 +425,36 @@ test('prep: logs held by a running run are excluded from a second prep', () => {
 
 test('prep: a ready run holds its logs too; a failed run frees them', () => {
   const b = prepBank();
-  run(b, 'curate', 'prep', '--project', 'p', '--stage');
+  run(b, 'curate', 'prep', '--project', 'p');
   const d = runDir(b, 'p');
   setStatus(d, { state: 'ready', project: 'p', at: Date.now() });
-  assert.match(run(b, 'curate', 'prep', '--project', 'p', '--stage').stdout, /nothing to curate/);
+  assert.match(run(b, 'curate', 'prep', '--project', 'p').stdout, /nothing to curate/);
   assert.equal(runsOf(b).length, 1);
   setStatus(d, { state: 'failed', project: 'p', step: 'extract', at: Date.now() });
-  assert.match(run(b, 'curate', 'prep', '--project', 'p', '--stage').stdout, /^run \S+ p: 3 units/m);
+  assert.match(run(b, 'curate', 'prep', '--project', 'p').stdout, /^run \S+ p: 3 units/m);
   assert.equal(runsOf(b).length, 2);
 });
 
-test('prep --stage: --skip-session still skips', () => {
+test('prep: --skip-session still skips', () => {
   const b = prepBank();
-  const r = run(b, 'curate', 'prep', '--project', 'p', '--stage', '--skip-session', 'cccc3333');
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--skip-session', 'cccc3333');
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /skip session cccc3333: 1 files/);
   assert.match(r.stdout, /2 units/);
 });
 
-test('prep --stage --json: last stdout line is {run, dir, units, batches}', () => {
+test('prep --json: last stdout line is {run, dir, units, batches}', () => {
   const b = prepBank();
-  const r = run(b, 'curate', 'prep', '--project', 'p', '--stage', '--json'); assert.equal(r.status, 0, r.stderr);
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--json'); assert.equal(r.status, 0, r.stderr);
   const j = JSON.parse(r.stdout.trim().split('\n').at(-1));
   assert.deepEqual(Object.keys(j), ['run', 'dir', 'units', 'batches']);
   assert.equal(j.dir, runDir(b, 'p')); assert.equal(j.run, runId(r.stdout.replace(/^\{.*$/m, `run ${j.run} x`)));
   assert.equal(j.units, 3); assert.equal(j.batches, 1);
 });
 
-test('prep --stage: nothing to curate writes no run and no status', () => {
+test('prep: nothing to curate writes no run and no status', () => {
   const b = mkbank();
-  const r = run(b, 'curate', 'prep', '--project', 'p', '--stage', '--json'); assert.equal(r.status, 0, r.stderr);
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--json'); assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /p: nothing to curate/);
   assert.equal(runsOf(b).length, 0);
 });
@@ -521,7 +524,7 @@ test('prep: git rev-parse HEAD failure exits 1 after creating run dir without un
   const b = tmp();
   g(b, 'init', '-q');
   put(b, 'work/p/log/2026-01-01-0100-a.md', LOG('sess-a1'));
-  const r1 = run(b, 'curate', 'prep', '--project', 'p', '--stage');
+  const r1 = run(b, 'curate', 'prep', '--project', 'p');
   assert.equal(r1.status, 1);
   assert.match(r1.stderr, /git rev-parse/);
   const runs = runsOf(b);
@@ -530,7 +533,7 @@ test('prep: git rev-parse HEAD failure exits 1 after creating run dir without un
 
   g(b, 'add', '-A');
   g(b, 'commit', '-q', '-m', 'init');
-  const r2 = run(b, 'curate', 'prep', '--project', 'p', '--stage');
+  const r2 = run(b, 'curate', 'prep', '--project', 'p');
   assert.equal(r2.status, 0, r2.stderr);
   assert.match(r2.stdout, /1 units in 1 batches/);
 });

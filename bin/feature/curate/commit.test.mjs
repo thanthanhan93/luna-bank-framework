@@ -152,14 +152,6 @@ test('commit: body from writer manifest and apply.json; no todo or dedup artifac
   assert.doesNotMatch(body, /dedup/);
 });
 
-test('commit: apply.json absent -> rule-decision sections omitted', () => {
-  const { b, id, d } = verifiedFlow();
-  putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', claims: [] }]));
-  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  const body = g(b, 'log', '-1', '--format=%b');
-  assert.doesNotMatch(body, /^applied:/m); assert.doesNotMatch(body, /^declined /m); assert.doesNotMatch(body, /^vetoed /m);
-});
-
 /** @param {string} d @param {[string, string][]} rules */
 const decide = (d, rules) => {
   putIn(runFiles(d).drafts, JSON.stringify(rules.map(([target]) => ({ target, src: '2026-01-01-0100-a.md' }))));
@@ -217,7 +209,7 @@ const skillRun = applied => {
 
 test('commit: applied skill -> applied line, skills:<name>(approved) outcome, head counts skills', () => {
   const { subject, body } = skillRun([['skills/global/x/SKILL.md', 'skill', 'new']]);
-  assert.match(subject, /^curate: p: 0 knowledge, 0 rules, 1 skills, 5 logs$/);
+  assert.match(subject, /^curate: p: 0 knowledge, 0 rules, 1 skills, 3 logs$/);
   assert.match(body, /^applied: skills\/global\/x\/SKILL\.md \(new\)$/m);
   assert.match(body, /^- 2026-01-01-0100-a\.md -> .*skills:x\(approved\)/m);
 });
@@ -229,13 +221,13 @@ test('commit: applied skill edit -> applied line says edit', () => {
 
 test('commit: one rule and one skill -> head 1 rules, 1 skills', () => {
   const { subject, body } = skillRun([['rules/p/ok.md', 'rule', 'new'], ['skills/global/x/SKILL.md', 'skill', 'new']]);
-  assert.match(subject, /^curate: p: 0 knowledge, 1 rules, 1 skills, 5 logs$/);
+  assert.match(subject, /^curate: p: 0 knowledge, 1 rules, 1 skills, 3 logs$/);
   assert.match(body, /^applied: 1 rules \(new: 1\)$/m);
 });
 
 test('commit: rules only -> head unchanged, no skills count', () => {
   const { subject } = skillRun([['rules/p/ok.md', 'rule', 'new']]);
-  assert.equal(subject, 'curate: p: 0 knowledge, 1 rules, 5 logs');
+  assert.equal(subject, 'curate: p: 0 knowledge, 1 rules, 3 logs');
 });
 
 test('commit: drafter skip on a project skill target is a ledger row layer skill', () => {
@@ -303,18 +295,15 @@ test('commit: missing apply.json exit 1 when a draft is non-skip', () => {
     { target: 'rules/p/r1.md', quote: 'q1' },
   ]));
 
-  const r = commitC(b, id);
+  const r = run(b, 'curate', 'commit', '--run', id);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /^bank: curate commit: missing apply\.json; run curate apply first$/m);
 });
 
-test('commit: staged run with no drafts requires apply', () => {
+test('commit: a run with no drafts requires apply', () => {
   const { b, id, d } = verifiedFlow();
-  const units = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
-  units.staged = true;
-  writeFileSync(join(d, 'units.json'), JSON.stringify(units));
   putIn(runFiles(d).drafts, '[]');
-  const r = commitC(b, id);
+  const r = run(b, 'curate', 'commit', '--run', id);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /missing apply\.json/);
 });

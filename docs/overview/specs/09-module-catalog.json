@@ -2680,7 +2680,7 @@
       "id": "bin_feature_curate_driver_mjs",
       "type": "backend",
       "label": "driver.mjs",
-      "sublabel": "Curate run driver: prep --stage,…",
+      "sublabel": "Curate run driver: prep, extract,…",
       "pos": [
         718,
         1540

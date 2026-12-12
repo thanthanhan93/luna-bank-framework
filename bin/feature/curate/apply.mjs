@@ -18,7 +18,7 @@ import { runFiles } from '../../entity/run.mjs';
 import { appendFinding } from '../../entity/findings.mjs';
 
 /**
- * @typedef {{ dir: string, staged?: boolean, project: string, run?: number | string, startCommit: string }} ApplyRun
+ * @typedef {{ dir: string, project: string, run?: number | string, startCommit: string }} ApplyRun
  * @typedef {{ o: Record<string, unknown>, git: (...args: string[]) => string, has: (rel: string) => boolean }} ApplyCtx
  * @typedef {{ target: string, skip?: string, reason?: string, from?: string, description?: string, quote?: string, match_command?: string, summary?: string, src?: string, claims?: string[], decline_hint?: string, declined_before?: { date: string, run: string, src: string, summary: string } }} DraftEntry
  * @typedef {{ target: string, status: string, claims?: string[], summary?: string, reason?: string, skipped_before?: { date: string, reason: string } }} ManifestEntry
@@ -30,8 +30,6 @@ import { appendFinding } from '../../entity/findings.mjs';
 const F = R => runFiles(R.dir);
 import { today } from '../../infra/time.mjs';
 
-/** @param {ApplyRun} R */
-const noteRoot = R => R.staged ? F(R).stage : BANK;
 /** @param {ApplyRun} R */
 const tmpDir = R => F(R).tmp;
 /** @param {ApplyRun} R */
@@ -132,7 +130,6 @@ function changedSince(R, ctx, rel) {
  * @param {ApplyCtx} ctx
  */
 function reviewDrops(R, ctx) {
-  if (!R.staged) return;
   const df = F(R).drafts;
   if (!existsSync(df)) return;
   const drafts = readJson(df);
@@ -179,7 +176,7 @@ function promoteNotes(R, ctx, manifest, vetoTargets) {
   for (const e of Array.isArray(manifest) ? manifest : []) {
     if (!e?.target || !WRITES.includes(e.status) || vetoTargets.has(e.target)) continue;
     const rel = reportPath(e);
-    const dest = safePath(BANK, rel), src = safePath(noteRoot(R), rel);
+    const dest = safePath(BANK, rel), src = safePath(F(R).stage, rel);
     let reason = refMap.get(e.target)?.reason || '';
     if (!reason) {
       if (!dest || !src) reason = 'bad-target';
@@ -344,12 +341,10 @@ function parseDeclineReasons(o) {
 }
 
 /**
- * @param {ApplyRun} R
- * @param {ApplyCtx} ctx
  * @param {Record<string, unknown>} o
  * @param {ManifestEntry[]} manifest
  */
-function checkVetoes(R, ctx, o, manifest) {
+function checkVetoes(o, manifest) {
   /** @type {ManifestEntry[]} */
   const found = [];
   if (o['veto-notes'] === undefined) return { found };
@@ -367,14 +362,6 @@ function checkVetoes(R, ctx, o, manifest) {
       return { code: 1 };
     }
     found.push(e);
-  }
-  for (const e of found) {
-    if (R.staged) continue;
-    const rel = join('knowledge', `${e.target}.md`);
-    if (ctx.git('log', '--oneline', `${R.startCommit}..HEAD`, '--', rel).trim()) {
-      console.error(`bank: curate apply: veto refused: ${rel} changed after run start`);
-      return { code: 1 };
-    }
   }
   return { found };
 }
@@ -444,16 +431,14 @@ function buildPlan(R, nonSkip, chosen, userReasons) {
 
 /**
  * @param {ApplyRun} R
- * @param {ApplyCtx} ctx
  * @param {ManifestEntry[]} found
  */
-function applyVetoes(R, ctx, found) {
+function applyVetoes(R, found) {
   /** @type {{ target: string, status: string }[]} */
   const vetoed = [];
   for (const e of found) {
     const rel = join('knowledge', `${e.target}.md`);
-    if (R.staged) rmSync(join(noteRoot(R), rel), { force: true });
-    else ctx.git('checkout', R.startCommit, '--', rel);
+    rmSync(join(F(R).stage, rel), { force: true });
     vetoed.push({ target: e.target, status: e.status });
   }
   return vetoed;
@@ -519,7 +504,7 @@ function logApply(R, ctx, manifest, vetoed, declined) {
   let notes = Array.isArray(manifest) ? manifest : [];
   /** @type {{ target: string, reason: string }[]} */
   let refused = [];
-  if (R.staged) ({ promoted: notes, refused } = promoteNotes(R, ctx, manifest, vetoTargets));
+  ({ promoted: notes, refused } = promoteNotes(R, ctx, manifest, vetoTargets));
   const noteRows = notes
     .filter(e => e?.target && WRITES.includes(e.status) && !vetoTargets.has(e.target))
     .map(e => ({ target: e.target, kind: LAYER.note, status: e.status }));
@@ -534,7 +519,6 @@ function applyChosen(R, ctx) {
   const { o } = ctx;
   reviewDrops(R, ctx);
   const draftsFile = F(R).drafts;
-  if (!existsSync(draftsFile) && !R.staged) return 0;
   const loaded = loadDrafts(R, draftsFile);
   if (loaded.code) return loaded.code;
   const { nonSkip } = loaded;
@@ -542,7 +526,7 @@ function applyChosen(R, ctx) {
   if (reasons.code) return reasons.code;
   const manifestFile = F(R).manifest;
   const manifest = existsSync(manifestFile) ? readJson(manifestFile) : [];
-  const vetoes = checkVetoes(R, ctx, o, manifest);
+  const vetoes = checkVetoes(o, manifest);
   if (vetoes.code) return vetoes.code;
   const yes = checkYes(R, o, /** @type {DraftEntry[]} */ (nonSkip));
   if (yes.code) return yes.code;
@@ -551,7 +535,7 @@ function applyChosen(R, ctx) {
   const planned = buildPlan(R, /** @type {DraftEntry[]} */ (nonSkip), yes.chosen, reasons.userReasons);
   if (planned.code) return planned.code;
   const writes = /** @type {NonNullable<typeof planned.plan>} */ (planned.plan).filter(p => p.accept).map(({ d }) => draftWrite(R, ctx, d, now));
-  const vetoed = applyVetoes(R, ctx, /** @type {ManifestEntry[]} */ (vetoes.found));
+  const vetoed = applyVetoes(R, /** @type {ManifestEntry[]} */ (vetoes.found));
   writeDrafts(R, writes);
   const declined = recordDeclines(R, /** @type {NonNullable<typeof planned.plan>} */ (planned.plan), lg, now);
   logApply(R, ctx, manifest, vetoed, declined);

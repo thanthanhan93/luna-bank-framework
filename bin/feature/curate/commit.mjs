@@ -16,8 +16,8 @@ import { runFiles } from '../../entity/run.mjs';
 export const CURATE_COMMIT_PREFIX = 'curate: ';
 
 /**
- * @typedef {{ dir: string, project: string, run: string | number, staged?: boolean }} CommitRun
- * @typedef {{ dir?: string, project?: string, run?: string | number, staged?: boolean }} SkipRun
+ * @typedef {{ dir: string, project: string, run: string | number }} CommitRun
+ * @typedef {{ dir?: string, project?: string, run?: string | number }} SkipRun
  * @typedef {{ git: (...args: string[]) => string }} CommitCtx
  * @typedef {{ target: string, kind?: string | null, status?: string, reason?: string }} CommitApplyEntry
  * @typedef {{ applied?: CommitApplyEntry[], declined?: CommitApplyEntry[], vetoed?: CommitApplyEntry[] }} CommitApply
@@ -202,7 +202,7 @@ async function syncAndStamp(R, F, git, { head, body }) {
 export async function commit(R, ctx) {
   const F = runFiles(R.dir);
   const drafts = existsSync(F.drafts) ? readJson(F.drafts) : [];
-  if ((R.staged || (Array.isArray(drafts) && drafts.some(d => !d?.skip))) && !existsSync(F.apply)) return fail('missing apply.json; run curate apply first');
+  if (!existsSync(F.apply)) return fail('missing apply.json; run curate apply first');
   const lg = lessonGroups(R);
   const ap = existsSync(F.apply) ? readJson(F.apply) : null;
   const { applied, declined } = outcomesOf(ap);

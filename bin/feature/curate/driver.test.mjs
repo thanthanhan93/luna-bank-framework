@@ -123,7 +123,7 @@ test('driver: the prep call takes one batch (--one-batch), never --batch or --la
   assert.ok(prepHit);
   const prep = prepHit.a;
   assert.ok(prep.includes('--one-batch'));
-  assert.ok(!prep.includes('--batch') && !prep.includes('--latest'));
+  assert.ok(!prep.includes('--batch') && !prep.includes('--latest') && !prep.includes('--stage'));
 });
 
 test('driver: nothing to curate exits 0, no run, lock released, no role spawned', async () => {
@@ -385,7 +385,7 @@ test('driver: fg mode passes --manual to prep, bg does not; skipSession reaches 
   const prepHit = fg.cli.find(c => c.a[1] === 'prep');
   assert.ok(prepHit);
   const prep = prepHit.a;
-  assert.ok(prep.includes('--manual') && prep.includes('--stage') && prep.includes('--json'));
+  assert.ok(prep.includes('--manual') && prep.includes('--json'));
   assert.equal(prep[prep.indexOf('--skip-session') + 1], 'abcdef12');
   assert.equal(fg.status().manual, true);
   assert.ok(fg.lockGone());
@@ -564,7 +564,7 @@ test('driver: a drafter killed as stuck twice fails the run at draft with class 
 const failedRun = (w, { roles = [], batch = true } = {}) => {
   mkdirSync(w.runDir, { recursive: true });
   const f = join(w.runDir, 'log-a.md');
-  writeFileSync(join(w.runDir, 'units.json'), JSON.stringify({ project: 'demo', run: '20260101-000000-demo', batch: null, batches: [[0]], units: [{ log: 'a.md', stub: null }], noise: [], started: Date.now(), staged: true }));
+  writeFileSync(join(w.runDir, 'units.json'), JSON.stringify({ project: 'demo', run: '20260101-000000-demo', batch: null, batches: [[0]], units: [{ log: 'a.md', stub: null }], noise: [], started: Date.now() }));
   putIn(runFiles(w.runDir).status, JSON.stringify({ state: 'failed', project: 'demo', step: 'draft', error: 'timeout', run: '20260101-000000-demo', at: Date.now() }));
   if (batch) putIn(runFiles(w.runDir).extractOut(1), '[]');
   putIn(runFiles(w.runDir).roles, roles.map(r => JSON.stringify(r)).join('\n') + '\n');
@@ -758,7 +758,7 @@ test('driver: a step CLI exceeding cliTimeoutMs fails at that step with class ti
     "if (a[0] === 'context') { console.log('CTX-' + a[2]); process.exit(0); }",
     "if (a[1] === 'prep') {",
     '  mkdirSync(runDir, { recursive: true });',
-    "  writeFileSync(join(runDir, 'units.json'), JSON.stringify({ project: 'demo', batch: null, batches: [[0]], units: [{ log: 'a.md', stub: null }], noise: [], started: Date.now(), staged: true }));",
+    "  writeFileSync(join(runDir, 'units.json'), JSON.stringify({ project: 'demo', batch: null, batches: [[0]], units: [{ log: 'a.md', stub: null }], noise: [], started: Date.now() }));",
     "  writeFileSync(join(runDir, 'status.json'), JSON.stringify({ state: 'running', project: 'demo', at: Date.now() }));",
     "  console.log(JSON.stringify({ run: '20260101-000000-demo', dir: runDir, units: 1, batches: 1 }));",
     '  process.exit(0);',

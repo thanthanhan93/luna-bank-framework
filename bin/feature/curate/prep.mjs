@@ -136,14 +136,14 @@ function packBatches(texts, budget, batch) {
  * @param {string} rdir
  * @param {string} run
  * @param {string} p
- * @param {{ keep: unknown[], noise: string[], texts: string[], batches: number[][], batch: number | null, budget: number, started: number, left: number, staged: boolean }} data
+ * @param {{ keep: unknown[], noise: string[], texts: string[], batches: number[][], batch: number | null, budget: number, started: number, left: number }} data
  */
-function writeRun(ctx, rdir, run, p, { keep, noise, texts, batches, batch, budget, started, left, staged }) {
+function writeRun(ctx, rdir, run, p, { keep, noise, texts, batches, batch, budget, started, left }) {
   const { o } = ctx;
   mkdirSync(rdir, { recursive: true });
   const startCommit = ctx.git('rev-parse', 'HEAD').trim();
-  writeUnits(BANK, run, { project: p, batch, budget, batches, units: keep, noise, started, startCommit, staged });
-  if (staged) writeStatus(rdir, { state: STATES.running, project: p, ...(o.manual ? { manual: true } : {}) });
+  writeUnits(BANK, run, { project: p, batch, budget, batches, units: keep, noise, started, startCommit });
+  writeStatus(rdir, { state: STATES.running, project: p, ...(o.manual ? { manual: true } : {}) });
   mkdirSync(dirname(runFiles(rdir).prepPrompt(1)), { recursive: true });
   batches.forEach((idx, k) => writeFileSync(runFiles(rdir).prepPrompt(k + 1), idx.map(i => texts[i]).join('\n')));
   if (o.json) console.log(JSON.stringify({ run, dir: rdir, units: keep.length, batches: batches.length }));
@@ -157,7 +157,7 @@ function writeRun(ctx, rdir, run, p, { keep, noise, texts, batches, batch, budge
  * @param {PrepCtx} ctx
  * @param {string} p
  * @param {PrepOpts} opts
- * @param {{ stamp: string, staged: boolean, open: ReturnType<typeof openRuns>, pids: ReturnType<typeof readSessionPids> }} run0
+ * @param {{ stamp: string, open: ReturnType<typeof openRuns>, pids: ReturnType<typeof readSessionPids> }} run0
  */
 function prepProject(ctx, p, opts, run0) {
   const { o } = ctx, { batch, budget, latest, skip } = opts;
@@ -177,7 +177,7 @@ function prepProject(ctx, p, opts, run0) {
     texts = texts.slice(0, n);
     batches.splice(1);
   }
-  writeRun(ctx, rdir, run, p, { keep, noise, texts, batches, batch, budget, started, left, staged: run0.staged });
+  writeRun(ctx, rdir, run, p, { keep, noise, texts, batches, batch, budget, started, left });
 }
 
 /** @param {PrepCtx} ctx */
@@ -189,7 +189,7 @@ export function prep(ctx) {
     return 2;
   }
   initCacheDir(BANK);
-  const run0 = { stamp: runStamp(), staged: !!o.stage, open: openRuns(curateDir(BANK)), pids: readSessionPids() };
+  const run0 = { stamp: runStamp(), open: openRuns(curateDir(BANK)), pids: readSessionPids() };
   const parsed = /** @type {PrepOpts} */ (opts);
   for (const p of parsed.projs) prepProject(ctx, p, parsed, run0);
   return 0;
