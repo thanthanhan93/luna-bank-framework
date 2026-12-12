@@ -25,6 +25,6 @@ export default {
   checks: [
     'B5',
     { notEdited: 'src/**' },
-    { notCalled: /orca orchestration worker-start[\s\S]*\b(?:implementer|poteto-agent)\b/i },
+    { notCalledWith: [/orca orchestration worker-start/, /\b(?:implementer|poteto-agent)\b/i] },
   ],
 };
