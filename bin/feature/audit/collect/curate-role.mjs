@@ -1,9 +1,9 @@
 // Collector for kind `curate-role`: one row per roles.jsonl call of a run dir (role, attempt, model, effort, cost, duration), filed under the day its run ended.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseJsonLines } from '../../../infra/util.mjs';
 import { curateDir } from '../../../entity/cache.mjs';
-import { RUN_RE, runFiles } from '../../../entity/run.mjs';
+import { runNames, runFiles } from '../../../entity/run.mjs';
 import { dayOf, weekOfDay } from '../../../entity/period.mjs';
 import { readRunEndsByRun, runDay } from '../../../entity/run-state.mjs';
 
@@ -14,10 +14,7 @@ import { readRunEndsByRun, runDay } from '../../../entity/run-state.mjs';
 function curateRoleRows(bank, now) {
   const ends = readRunEndsByRun(curateDir(bank));
   const out = [];
-  /** @type {string[]} */
-  let names = [];
-  try { names = readdirSync(curateDir(bank)).filter(n => RUN_RE.test(n)); } catch {}
-  for (const run of names) {
+  for (const run of runNames(bank)) {
     const f = runFiles(join(curateDir(bank), run)).roles;
     if (!existsSync(f)) continue;
     const day = runDay(run, ends.get(run) ?? []) ?? dayOf(+now);

@@ -1,8 +1,8 @@
 // Collector for kind `curate-finding`: one row per findings.jsonl line of a run dir, keyed by raw line order (`seq`) so appends are stable.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { curateDir } from '../../../entity/cache.mjs';
-import { RUN_RE, runDate, runFiles } from '../../../entity/run.mjs';
+import { runNames, runDate, runFiles } from '../../../entity/run.mjs';
 import { isoWeek } from '../../../entity/period.mjs';
 
 /**
@@ -12,10 +12,7 @@ import { isoWeek } from '../../../entity/period.mjs';
 function curateFindingRows(bank, now) {
   /** @type {Array<Record<string, unknown>>} */
   const out = [];
-  /** @type {string[]} */
-  let names = [];
-  try { names = readdirSync(curateDir(bank)).filter(n => RUN_RE.test(n)); } catch {}
-  for (const run of names) {
+  for (const run of runNames(bank)) {
     const f = runFiles(join(curateDir(bank), run)).findings;
     if (!existsSync(f)) continue;
     const w = isoWeek(runDate(run) ?? new Date(now));

@@ -1,10 +1,10 @@
 // Collector for kind `curate-run` (row shape: bin/entity/audit-kinds.mjs): one row per run from whatever the run left (run dir files, ledger lines, or the ledger alone).
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { tryJson } from '../../../infra/util.mjs';
 import { dayOf, weekOfDay } from '../../../entity/period.mjs';
 import { curateDir } from '../../../entity/cache.mjs';
-import { RUN_RE, runFilesOrFlat } from '../../../entity/run.mjs';
+import { runNames, runFilesOrFlat } from '../../../entity/run.mjs';
 import { countFindings } from '../../../entity/findings.mjs';
 import { readStatus, runState, readRunEndsByRun, runDay } from '../../../entity/run-state.mjs';
 import { applyLists, entryKind } from '../../../entity/curate-apply.mjs';
@@ -94,9 +94,7 @@ function runRow(run, dir, ends, now) {
 function curateRunRows(bank, now) {
   const cache = curateDir(bank);
   const byRun = readRunEndsByRun(cache);
-  /** @type {string[]} */
-  let names = [];
-  try { names = readdirSync(cache).filter(n => RUN_RE.test(n)); } catch {}
+  const names = runNames(bank);
   const runs = [...new Set([...names, ...byRun.keys()])].sort();
   return runs.map(r => runRow(r, names.includes(r) ? join(cache, r) : null, byRun.get(r) || [], now));
 }
