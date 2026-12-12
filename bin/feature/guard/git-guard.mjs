@@ -10,17 +10,53 @@ const GIT = String.raw`\bgit(?:\s+(?:-[Cc]\s+${ARG}|--(?:git-dir|work-tree|names
 /** @param {string} v */
 const verb = v => new RegExp(GIT + v);
 
-/** Drops heredoc bodies so text inside them is never matched as a command.
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh']);
+
+/** Replaces quoted characters with `_`, carrying the open quote across lines.
+ * @param {string} line @param {string} quote open quote char from the previous line, or '' */
+function maskQuotes(line, quote) {
+  let masked = '';
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote) {
+      if (c === '\\' && quote === '"') { masked += '__'; i++; continue; }
+      if (c === quote) quote = '';
+      masked += '_';
+    } else if (c === '\\') {
+      masked += '__'; i++;
+    } else if (c === '"' || c === "'") {
+      quote = c; masked += '_';
+    } else masked += c;
+  }
+  return { masked: masked.slice(0, line.length), quote };
+}
+
+/** True when the pipeline stage holding the heredoc, or a later stage, runs a shell.
+ * @param {string} masked @param {number} at index of `<<` */
+function feedsShell(masked, at) {
+  const head = masked.slice(0, at).split(/;|&&|\|\||&/).pop() || '';
+  const tail = masked.slice(at).split(/;|&&|\|\||&/)[0];
+  return (head + tail).split('|').some(stage => {
+    const word = stage.trim().split(/\s+/).find(w => !/^\w+=/.test(w)) || '';
+    return SHELLS.has(word.slice(word.lastIndexOf('/') + 1));
+  });
+}
+
+/** Drops heredoc bodies so text inside them is never matched as a command; a body fed to a shell is kept.
  * @param {string} cmd */
 function stripHeredocs(cmd) {
-  const out = []; let end = '', dash = false;
+  const out = []; let end = '', dash = false, quote = '';
   for (const line of cmd.split('\n')) {
     if (end) {
       if ((dash ? line.replace(/^\t+/, '') : line).trimEnd() === end) end = '';
       continue;
     }
     out.push(line);
-    const hm = line.match(/<<(?!<)(-?)\s*(?:"([^"]+)"|'([^']+)'|\\?([\w.-]+))/);
+    const m = maskQuotes(line, quote);
+    quote = m.quote;
+    const at = m.masked.search(/(?<!<)<<(?!<)/);
+    if (at < 0 || feedsShell(m.masked, at)) continue;
+    const hm = line.slice(at).match(/^<<(-?)\s*(?:"([^"]+)"|'([^']+)'|\\?([\w.-]+))/);
     if (hm) { dash = hm[1] === '-'; end = hm[2] || hm[3] || hm[4]; }
   }
   return out.join('\n');
