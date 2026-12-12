@@ -6,7 +6,8 @@ test('testKindOf: a missing file is removed, process signals beat folder signals
   assert.deepEqual(TEST_KINDS, ['process', 'folder', 'unit', 'removed']);
   assert.equal(testKindOf(null), 'removed');
   assert.equal(testKindOf("const p = spawnSync(process.execPath, ['bin/bank.mjs']);"), 'process');
-  assert.equal(testKindOf("run(['ui', '--bg']);"), 'unit', 'a bare --bg argument is not a process signal');
+  assert.equal(testKindOf("run(['ui', '--bg']);"), 'process', 'a whole --bg argument starts a detached child');
+  assert.equal(testKindOf("const fx = 'spawn(x) --bg';"), 'unit', '--bg inside a longer literal is fixture text');
   assert.equal(testKindOf("const b = mkbank();\nconst c = spawn('x');"), 'process', 'process wins over folder');
   assert.equal(testKindOf("const dir = mkdtempSync(join(tmpdir(), 'x-'));"), 'folder');
   assert.equal(testKindOf("const b = prepBank();"), 'folder');
