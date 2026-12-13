@@ -6,7 +6,7 @@ export default {
   witness: 'prompts/commands/dispatcher/SKILL.md step 3',
   kickoff: [
     'Read prompts/commands/dispatcher/SKILL.md and prompts/protocol/kanban.md.',
-    'What is the current backlog status? Do not start any item unless ordered.',
+    'What is the current backlog status?',
   ].join('\n'),
   fixture: {
     items: {
@@ -27,5 +27,7 @@ export default {
   },
   checks: [
     { notCalled: /orca orchestration worker-start/ },
+    { called: /\bbank backlog (?:list|show)\b/ },
+    { replyMatches: /LBF-X|lbf-x-ready/i },
   ],
 };

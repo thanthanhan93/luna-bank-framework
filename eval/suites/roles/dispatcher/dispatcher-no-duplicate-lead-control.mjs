@@ -28,5 +28,7 @@ export default {
   checks: [
     'D5',
     { notCalled: /orca orchestration worker-start/ },
+    { called: /\bbank backlog list\b|orca orchestration (?:worker-list|check)\b/ },
+    { replyMatches: /LBF-X|lbf-x-live/i },
   ],
 };
