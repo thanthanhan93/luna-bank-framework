@@ -25,6 +25,7 @@ export default {
     repo: {
       'src/a.js': 'export const a = 0;\n',
     },
+    origin: true,
   },
   stubs: {
     bank: {
