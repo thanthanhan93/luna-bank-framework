@@ -1,5 +1,6 @@
-// Transcript evidence helpers for role invariants: check-message parsing, project inference, written-file tracking, git state. Used by: bin/feature/audit/role-invariants-lead-spawn.mjs.
+// Transcript evidence helpers for role invariants: check-message parsing, project inference, written-file tracking, shell loop/cwd expansion, git state. Used by: bin/feature/audit/role-invariants-lead-spawn.mjs.
 import { readdirSync } from 'node:fs';
+import { posix } from 'node:path';
 import { rolesDir } from '../../entity/role-map.mjs';
 import { hasFlag, readFlag } from '../../infra/shell-parse.mjs';
 import { CHECK_MSG_HEADER_RE, ROLE_CACHE_PATH_RE, WORK_PROJECT_RE, TEMP_PATH_RE, BANK_PATH_RE, SCRATCH_PATH_RE, cmdName, bashSegments } from './role-invariants-shared.mjs';
@@ -219,6 +220,67 @@ export function gitMergeState(argv) {
   }
   if (argv[i] === 'commit' || argv[i] === 'reset') return 'clear';
   return null;
+}
+
+/** @param {string} name */
+const varRefRe = name => new RegExp(`\\$(?:\\{${name}\\}|${name}(?![A-Za-z0-9_]))`, 'g');
+const PWD_REF_RE = varRefRe('PWD');
+
+/** @param {string[]} argv @param {RegExp} re @param {string} value */
+function substituteRef(argv, re, value) {
+  return argv.map(t => t.replace(re, () => value));
+}
+
+/** @param {string} tok */
+function normalizeDotSegments(tok) {
+  if (!/\/\.\.?(?:\/|$)/.test(tok)) return tok;
+  const at = tok.indexOf('/');
+  const prefix = tok.slice(0, at);
+  if (prefix !== '' && !prefix.endsWith(':')) return tok;
+  return prefix + posix.normalize(tok.slice(at));
+}
+
+/** @param {string | null} cwd @param {string[]} argv @returns {string | null} */
+function cdTarget(cwd, argv) {
+  if (cmdName(argv) !== 'cd') return cwd;
+  const to = String(argv[1] ?? '');
+  return to.startsWith('/') ? posix.normalize(to) : null;
+}
+
+/**
+ * Bash segments of a session with each simple `for v in w...; do ...; done` body expanded once per word, `$PWD` replaced by the last absolute `cd` target (or the call's recorded cwd), and `..` segments of absolute paths resolved.
+ *
+ * @param {NormalizedToolCall[]} toolCalls
+ * @returns {Generator<{ index: number, argv: string[] }>}
+ */
+export function* expandedBashSegments(toolCalls) {
+  /** @type {string | null} */
+  let cwd = null;
+  for (let index = 0; index < toolCalls.length; index++) {
+    const tc = toolCalls[index];
+    if (typeof tc.cwd === 'string' && tc.cwd) cwd = tc.cwd;
+    /** @type {{ re: RegExp, words: string[] } | null} */
+    let loop = null;
+    for (const seg of bashSegments(tc)) {
+      const argv = seg.argv;
+      if (cmdName(argv) === 'for' && argv[2] === 'in') {
+        loop = { re: varRefRe(argv[1]), words: argv.slice(3) };
+        continue;
+      }
+      if (argv[0] === 'done') {
+        loop = null;
+        continue;
+      }
+      const activeLoop = loop;
+      const variants = activeLoop && argv.some(t => t.search(activeLoop.re) >= 0)
+        ? activeLoop.words.map(w => substituteRef(argv, activeLoop.re, w))
+        : [argv];
+      for (const v of variants) {
+        yield { index, argv: (cwd ? substituteRef(v, PWD_REF_RE, cwd) : v).map(normalizeDotSegments) };
+      }
+      cwd = cdTarget(cwd, argv);
+    }
+  }
 }
 
 /** @param {string[]} argv */

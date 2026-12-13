@@ -1,0 +1,41 @@
+orca worktree set
+
+Usage: orca worktree set --worktree <selector> [--display-name <name>] [--issue <number|null>] [--pr <number|null>] [--linear-issue <identifier-or-url|null>] [--gitlab-issue <number-or-url|null>] [--gitlab-mr <number-or-url|null>] [--comment <text>] [--workspace-status <id>] [--unread|--read] [--parent-worktree <selector> [--parent-environment <environment>]|--no-parent] [--json]
+
+Update Orca metadata for a worktree
+
+Options:
+  --help                 Show this help message
+  --json                 Emit machine-readable JSON
+  --pairing-code <code>  Run against a remote Orca server using an orca://pair?... code
+  --environment <selector> Run against a saved paired Orca server (id or name), or `local` for this machine's own Orca over ORCA_ENVIRONMENT/ORCA_PAIRING_CODE; terminal handles belong to the server that issued them
+  --worktree <selector>  Worktree selector such as identity:<identity>, id:<repo-id>::<path>, folder:<id> (where the command takes folder workspaces), name:<displayName>, branch:<branch>, issue:<number>, path:<path>, or active/current
+  --display-name <name>  Override the Orca display name
+  --issue <number|null>  Linked GitHub issue number
+  --pr <number|null>     Linked GitHub pull request number; null clears on set
+  --linear-issue <id|url|null> Linked Linear issue identifier or URL; null clears on set
+  --gitlab-issue <number|url|null> Linked GitLab issue number or URL; null clears on set
+  --gitlab-mr <number|url|null> Linked GitLab merge request number or URL; null clears on set
+  --comment <text>       Comment stored in Orca metadata
+  --workspace-status <id> Board status id (defaults: todo, in-progress, in-review, completed)
+  --unread               Mark the workspace unread in the sidebar
+  --read                 Mark the workspace read, clearing the unread dot
+  --parent-worktree <selector> Parent worktree selector such as identity:<identity>, id:<repo-id>::<path>, folder:<id>, name:<displayName>, branch:<branch>, issue:<number>, path:<path>, or active/current
+  --parent-environment <environment> Environment holding --parent-worktree: local, or a saved environment id or name (default: the worktree's own)
+  --no-parent            Force no parent lineage for unrelated work
+
+Notes:
+  Workspace status ids match the board columns (defaults: todo, in-progress, in-review, completed); custom statuses use their configured id.
+  Pass --comment "" (or --comment=) to clear the comment.
+  Pass --display-name "" (or --display-name=) to return a worktree's name to automatic, following its branch.
+  Pass --linear-issue null to clear the Linear issue link.
+  --parent-worktree is looked up in the worktree's own environment; add --parent-environment <local|environment-id> for a parent in another environment. No other environment is searched.
+  Pass --pr null, --gitlab-issue null, or --gitlab-mr null to clear only the matching link.
+  Each link flag updates its own field and leaves unrelated links unchanged. GitLab URLs must match the stored source project or remote; they cannot select a foreign project.
+  On a folder workspace (folder:<id>, or a path:/name: selector that matches one), only --display-name, --comment, --workspace-status and --unread/--read apply. Parent and link flags are refused; link it with orca reference add. A folder workspace has no automatic name, so a blank --display-name is refused.
+
+Examples:
+  $ orca worktree set --worktree active --linear-issue STA-335 --json
+  $ orca worktree set --worktree active --linear-issue null --json
+  $ orca worktree set --worktree active --comment "" --json
+  $ orca worktree set --worktree active --workspace-status in-review --unread --json

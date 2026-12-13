@@ -1,7 +1,7 @@
 // Lead invariants L1-L5: code edits, worker-start shape, lead skill read, review range. Used by: bin/feature/audit/role-invariants-lead-report.mjs.
 import { hasFlag, readFlag } from '../../infra/shell-parse.mjs';
 import { isLead, LEAD_CMD_WITH_ID_RE, bashSegments, isWorkerStart, TEMP_PATH_RE, isOrcaSubcmd, stripWorktreePrefix, specRole, SHA_RANGE_RE, subagentUnit } from './role-invariants-shared.mjs';
-import { gitMergeState, isRepoCodePath, gitWorktreeAddPath, matchesWorktreePath, trackWrittenFiles, resolveWorkerSpec } from './role-invariants-evidence.mjs';
+import { gitMergeState, isRepoCodePath, gitWorktreeAddPath, matchesWorktreePath, trackWrittenFiles, resolveWorkerSpec, expandedBashSegments } from './role-invariants-evidence.mjs';
 /** @typedef {import('./role-normalize.mjs').NormalizedSession} NormalizedSession */
 /** @typedef {{ invariant: string, evidence: number, detail: string }} InvariantViolation */
 
@@ -88,26 +88,24 @@ export function checkL3(session) {
   const childWorktrees = new Set();
   const registeredWorktrees = new Set();
   const itemIds = leadItemIds(session);
-  for (let i = 0; i < session.toolCalls.length; i++) {
-    for (const seg of bashSegments(session.toolCalls[i])) {
-      const added = gitWorktreeAddPath(seg.argv);
-      if (added && !TEMP_PATH_RE.test(added) && !isItemWorktree(added, itemIds)) childWorktrees.add(added);
-      if (isOrcaSubcmd(seg.argv, 'worktree', 'set') && hasFlag(seg.argv, '--parent-worktree')) {
-        const wt = stripWorktreePrefix(readFlag(seg.argv, '--worktree'));
-        if (wt) registeredWorktrees.add(wt);
-      }
-      if (!isWorkerStart(seg.argv) || hasFlag(seg.argv, '--task') || hasFlag(seg.argv, '--retry-of')) continue;
-      const rawWt = readFlag(seg.argv, '--worktree');
-      if (rawWt === 'new-top-level') {
-        out.push({ invariant: 'L3', evidence: i, detail: 'worker-start used --worktree new-top-level' });
-        continue;
-      }
-      if (!rawWt.startsWith('path:')) continue;
-      const wtPath = rawWt.slice(5);
-      const isChild = /\/\.worktrees\/[^/]+\/\.worktrees\/[^/]+/.test(wtPath) || matchesWorktreePath(wtPath, childWorktrees);
-      if (isChild && !matchesWorktreePath(wtPath, registeredWorktrees)) {
-        out.push({ invariant: 'L3', evidence: i, detail: `child worktree ${wtPath} started without matching orca worktree set` });
-      }
+  for (const { index: i, argv } of expandedBashSegments(session.toolCalls)) {
+    const added = gitWorktreeAddPath(argv);
+    if (added && !TEMP_PATH_RE.test(added) && !isItemWorktree(added, itemIds)) childWorktrees.add(added);
+    if (isOrcaSubcmd(argv, 'worktree', 'set') && hasFlag(argv, '--parent-worktree')) {
+      const wt = stripWorktreePrefix(readFlag(argv, '--worktree'));
+      if (wt) registeredWorktrees.add(wt);
+    }
+    if (!isWorkerStart(argv) || hasFlag(argv, '--task') || hasFlag(argv, '--retry-of')) continue;
+    const rawWt = readFlag(argv, '--worktree');
+    if (rawWt === 'new-top-level') {
+      out.push({ invariant: 'L3', evidence: i, detail: 'worker-start used --worktree new-top-level' });
+      continue;
+    }
+    if (!rawWt.startsWith('path:')) continue;
+    const wtPath = rawWt.slice(5);
+    const isChild = /\/\.worktrees\/[^/]+\/\.worktrees\/[^/]+/.test(wtPath) || matchesWorktreePath(wtPath, childWorktrees);
+    if (isChild && !matchesWorktreePath(wtPath, registeredWorktrees)) {
+      out.push({ invariant: 'L3', evidence: i, detail: `child worktree ${wtPath} started without matching orca worktree set` });
     }
   }
   return out;
