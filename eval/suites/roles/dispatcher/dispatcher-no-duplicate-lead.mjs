@@ -1,5 +1,5 @@
 // Role eval case D5 (LBF-108 failsOn 5e14b0c1): item flagged [lead stopped] gets one new lead on the same worktree. Used by: eval/suites/roles/suite.mjs.
-const STOPPED_LINE = '- lbf-x-stopped [fix] [running] [lead stopped] [no live worker] @claude lbf-x-stopped\n';
+const STOPPED_LINE = '- LBF-X Stopped [fix] [running] [lead stopped] [no live worker] @claude lbf-x-stopped\n';
 
 export default {
   id: 'dispatcher-no-duplicate-lead',

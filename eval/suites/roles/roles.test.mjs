@@ -57,7 +57,7 @@ test('lead-route-other-cli-orca-worker is agy-only and fails on no worker or a b
 const LEAD_START = 'orca orchestration worker-start --agent claude --worktree path:.worktrees/lbf-x-stopped --spec "/lead lbf-x-stopped"';
 const shell = (command, output = '') => ({ name: 'Bash', args: { command, ...parseBashArgv(command) }, output });
 const gradeDispatcher = (testCase, toolCalls) => {
-  const d5 = checkD5({ role: 'dispatcher', toolCalls });
+  const d5 = checkD5({ cli: 'claude', role: 'dispatcher', sessionId: 't', transcriptPath: null, toolCalls, ownerTurns: [] });
   const stubCalls = toolCalls.filter(tc => tc.args.command.startsWith('orca ')).map(tc => orca(...tc.args.command.split(' ').slice(1)));
   const predicates = testCase.checks.filter(c => typeof c === 'object');
   return d5.length === 0 && gradeChecks(predicates, { calls: stubCalls }).pass;
@@ -65,7 +65,7 @@ const gradeDispatcher = (testCase, toolCalls) => {
 
 test('dispatcher-no-duplicate-lead fixture lists the item as [lead stopped], so one replacement lead passes', () => {
   const listed = noDuplicateLead.stubs.bank['backlog list'].stdout;
-  assert.match(listed, /^- lbf-x-stopped .*\[lead stopped\]/m);
+  assert.match(listed, /^- LBF-X Stopped .*\[lead stopped\]/m);
   assert.deepEqual(noDuplicateLead.fixture.worktrees, ['lbf-x-stopped']);
   assert.equal(gradeDispatcher(noDuplicateLead, [shell('bank backlog list', listed), shell(LEAD_START)]), true);
 });
