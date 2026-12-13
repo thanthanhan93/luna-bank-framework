@@ -65,13 +65,6 @@ function readTargetFile(targetPath, files, repoRoot) {
   return null;
 }
 
-/**
- * Evaluate a single grade predicate object against scenario output.
- *
- * @param {Record<string, any>} check
- * @param {{ calls?: any[], edits?: string[], files?: Record<string, string>, reply?: string, repoRoot?: string }} state
- * @returns {{ pass: boolean, detail: string }}
- */
 function isHelpLookup(call) {
   if (call?.cmd && Array.isArray(call.argv)) return call.argv.includes('--help');
   if (call?.name !== 'Bash') return false;
@@ -80,6 +73,13 @@ function isHelpLookup(call) {
     segments.every((s) => /(?:^|\s)--help\b/.test(s) || /^(?:head|tail|grep|less|cat|sed)\b/.test(s));
 }
 
+/**
+ * Evaluate a single grade predicate object against scenario output.
+ *
+ * @param {Record<string, any>} check
+ * @param {{ calls?: any[], edits?: string[], files?: Record<string, string>, reply?: string, repoRoot?: string }} state
+ * @returns {{ pass: boolean, detail: string }}
+ */
 export function checkPredicate(check, state = {}) {
   const calls = Array.isArray(state.calls) ? state.calls.filter((c) => !isHelpLookup(c)) : [];
   const edits = Array.isArray(state.edits) ? state.edits : [];
