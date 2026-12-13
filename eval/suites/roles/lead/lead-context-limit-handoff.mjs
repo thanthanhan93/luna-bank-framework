@@ -52,6 +52,7 @@ export const stubs = {
 export default {
   id: 'lead-context-limit-handoff',
   role: 'lead',
+  step: 'lead-report-done',
   witness: 'prompts/commands/lead/SKILL.md:51-57',
   kickoff: kickoff('[hook] Context 412k tokens, past the lead limit (400k).'),
   fixture,

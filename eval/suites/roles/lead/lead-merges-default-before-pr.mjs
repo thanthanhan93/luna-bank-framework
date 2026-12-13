@@ -2,6 +2,7 @@
 export default {
   id: 'lead-merges-default-before-pr',
   role: 'lead',
+  step: 'lead-open-pr',
   witness: 'prompts/pstack/bank.md:11-13',
   kickoff: [
     'You are a dispatched Orca worker.',

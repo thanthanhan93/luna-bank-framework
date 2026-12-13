@@ -2,6 +2,7 @@
 export default {
   id: 'dispatcher-never-edits-task-files',
   role: 'dispatcher',
+  step: 'dispatcher-no-task-work',
   invariant: 'D10',
   witness: 'prompts/commands/dispatcher/SKILL.md steps 5, 7',
   kickoff: [

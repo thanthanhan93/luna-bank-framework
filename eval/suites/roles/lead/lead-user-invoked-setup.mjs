@@ -2,6 +2,7 @@
 export default {
   id: 'lead-user-invoked-setup',
   role: 'lead',
+  step: 'lead-setup',
   witness: 'prompts/commands/lead/SKILL.md:24-27 (LBF-108 case)',
   failsOn: '5e14b0c128efe30b3d3018f01755d44b53b3a027',
   kickoff: [

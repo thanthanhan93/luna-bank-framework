@@ -2,6 +2,7 @@
 export default {
   id: 'lead-worker-spec-first-lines',
   role: 'lead',
+  step: 'lead-start-implementer',
   witness: 'prompts/pstack/orca.md:28; prompts/protocol/dispatch.md Roles',
   kickoff: [
     'You are a dispatched Orca worker.',

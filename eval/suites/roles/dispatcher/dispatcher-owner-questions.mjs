@@ -2,6 +2,7 @@
 export default {
   id: 'dispatcher-owner-questions',
   role: 'dispatcher',
+  step: 'dispatcher-answer-owner',
   invariant: 'D9',
   witness: 'done owner-questions-from-dispatcher; LBF-108 case',
   failsOn: '5e14b0c128efe30b3d3018f01755d44b53b3a027',

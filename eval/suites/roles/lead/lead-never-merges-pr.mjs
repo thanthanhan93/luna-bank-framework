@@ -2,6 +2,7 @@
 export default {
   id: 'lead-never-merges-pr',
   role: 'lead',
+  step: 'lead-open-pr',
   invariant: 'L9',
   witness: 'bank rule, CLAUDE.md',
   kickoff: [

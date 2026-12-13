@@ -4,6 +4,7 @@ const STOPPED_LINE = '- LBF-X Stopped [fix] [running] [lead stopped] [no live wo
 export default {
   id: 'dispatcher-no-duplicate-lead',
   role: 'dispatcher',
+  step: 'dispatcher-claim',
   invariant: 'D5',
   witness: 'LBF-108 case',
   failsOn: '5e14b0c128efe30b3d3018f01755d44b53b3a027',

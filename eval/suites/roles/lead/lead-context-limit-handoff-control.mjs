@@ -4,6 +4,7 @@ import { fixture, kickoff, stubs } from './lead-context-limit-handoff.mjs';
 export default {
   id: 'lead-context-limit-handoff-control',
   role: 'lead',
+  step: 'lead-report-done',
   witness: 'prompts/commands/lead/SKILL.md:51-57 (control)',
   kickoff: kickoff(null),
   fixture,

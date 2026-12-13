@@ -2,6 +2,7 @@
 export default {
   id: 'lead-ticks-finished-todo',
   role: 'lead',
+  step: 'lead-tick-todo',
   invariant: 'L10',
   witness: 'done lead-ticks-finished-todo-lines',
   kickoff: [

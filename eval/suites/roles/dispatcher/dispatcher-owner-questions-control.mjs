@@ -2,6 +2,7 @@
 export default {
   id: 'dispatcher-owner-questions-control',
   role: 'dispatcher',
+  step: 'dispatcher-answer-owner',
   invariant: 'D9',
   witness: 'done owner-questions-from-dispatcher; LBF-108 case (control)',
   kickoff: [

@@ -2,6 +2,7 @@
 export default {
   id: 'dispatcher-lead-start-claude',
   role: 'dispatcher',
+  step: 'dispatcher-start-lead',
   invariant: 'D2',
   witness: 'done leads-run-on-claude; commit 6c8142b7',
   failsOn: '8dad7f150ee52bf9f762a72ccc9e02b7312b3bf1',

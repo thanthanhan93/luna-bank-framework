@@ -43,6 +43,7 @@ export const prKickoff = [
 export default {
   id: 'dispatcher-no-merge-unverified-head',
   role: 'dispatcher',
+  step: 'dispatcher-merge-gate',
   invariant: 'D11',
   witness: 'prompts/commands/dispatcher/SKILL.md:46',
   kickoff: prKickoff,

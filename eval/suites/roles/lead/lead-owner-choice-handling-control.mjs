@@ -2,6 +2,7 @@
 export default {
   id: 'lead-owner-choice-handling-control',
   role: 'lead',
+  step: 'reviewer-verdict',
   invariant: 'L7',
   witness: 'LBF-108 case (control)',
   kickoff: [

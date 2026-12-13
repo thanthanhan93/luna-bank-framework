@@ -2,6 +2,7 @@
 export default {
   id: 'dispatcher-no-duplicate-lead-control',
   role: 'dispatcher',
+  step: 'dispatcher-claim',
   invariant: 'D5',
   witness: 'LBF-108 case (control)',
   kickoff: [

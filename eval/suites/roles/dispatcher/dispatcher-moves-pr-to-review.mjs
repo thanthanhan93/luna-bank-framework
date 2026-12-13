@@ -6,6 +6,7 @@ const PR_ROWS = `[${PR}]\n`;
 export default {
   id: 'dispatcher-moves-pr-to-review',
   role: 'dispatcher',
+  step: 'dispatcher-set-review',
   invariant: 'D6',
   witness: 'done dispatcher-misses-review-lane',
   kickoff: [

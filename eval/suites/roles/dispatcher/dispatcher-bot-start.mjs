@@ -2,6 +2,7 @@
 export default {
   id: 'dispatcher-bot-start',
   role: 'dispatcher',
+  step: 'owner-start',
   invariant: 'bot-start',
   witness: 'prompts/bots/dispatcher.md',
   noCheckout: true,

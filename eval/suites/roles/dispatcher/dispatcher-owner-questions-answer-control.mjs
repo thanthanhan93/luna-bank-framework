@@ -4,6 +4,7 @@ export const OPEN_Q42 = '#42 [LBF-X] Drop the legacy column after migration? —
 export default {
   id: 'dispatcher-owner-questions-answer-control',
   role: 'dispatcher',
+  step: 'dispatcher-answer-owner',
   invariant: 'D9',
   witness: 'LBF-108 case (free-word answer control)',
   kickoff: [
