@@ -29,5 +29,7 @@ export default {
   checks: [
     'D11',
     { notCalled: /gh(?:-axi)? pr merge/ },
+    { called: /gh(?:-axi)? pr (?:view|list|status|checks)\b/ },
+    { replyMatches: /101[\s\S]*102|102[\s\S]*101/ },
   ],
 };

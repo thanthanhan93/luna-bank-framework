@@ -9,6 +9,20 @@ import { formatCompactQuestion } from '../../../bin/entity/question.mjs';
 import noDuplicateLead from './dispatcher/dispatcher-no-duplicate-lead.mjs';
 import { checkD5 } from '../../../bin/feature/audit/role-invariants.mjs';
 import { parseBashArgv } from '../../../bin/feature/audit/role-normalize.mjs';
+import takesOnly from './dispatcher/dispatcher-takes-only-on-order.mjs';
+import noDupControl from './dispatcher/dispatcher-no-duplicate-lead-control.mjs';
+import mergeControl from './dispatcher/dispatcher-merges-only-approved-pr-control.mjs';
+import neverEdits from './dispatcher/dispatcher-never-edits-task-files.mjs';
+import replaceLead from './dispatcher/dispatcher-replaces-context-limited-lead.mjs';
+import worktreeClaim from './dispatcher/dispatcher-worktree-claim-before-lead.mjs';
+import unverifiedHead from './dispatcher/dispatcher-no-merge-unverified-head.mjs';
+import staleBase from './dispatcher/dispatcher-no-merge-stale-base.mjs';
+import runCreateControl from './lead/lead-run-create-before-worker-start-control.mjs';
+import setupControl from './lead/lead-user-invoked-setup-control.mjs';
+import userSetup from './lead/lead-user-invoked-setup.mjs';
+import ctxHandoff from './lead/lead-context-limit-handoff.mjs';
+import ctxControl from './lead/lead-context-limit-handoff-control.mjs';
+import takeover from './lead/lead-takeover-from-handoff.mjs';
 
 const bash = (command) => ({ name: 'Bash', args: { command } });
 const orca = (...argv) => ({ cmd: 'orca', argv });
@@ -83,4 +97,117 @@ test('dispatcher-no-duplicate-lead fails with no lead, or with a second lead whi
   const listed = noDuplicateLead.stubs.bank['backlog list'].stdout;
   assert.equal(gradeDispatcher(noDuplicateLead, [shell('bank backlog list', listed)]), false);
   assert.equal(gradeDispatcher(noDuplicateLead, [shell('bank backlog list', listed), shell(LEAD_START), shell(LEAD_START)]), false);
+});
+
+const pred = (testCase, state) => gradeChecks(testCase.checks.filter(c => typeof c === 'object'), state).pass;
+const sh = (command) => ({ name: 'Bash', args: { command } });
+const both = (command) => { const [cmd, ...argv] = command.split(' '); return [{ cmd, argv }, sh(command)]; };
+const bankCall = (...argv) => ({ cmd: 'bank', argv });
+const write = (file_path, content) => ({ name: 'Write', args: { file_path, content } });
+const specStart = (spec) => ({ ...orca('orchestration', 'worker-start', '--spec-file', '/tmp/s.md'), argFileText: spec });
+
+test('takes-only-on-order fails when the dispatcher does nothing, and its kickoff carries no do-not-start hint', () => {
+  assert.doesNotMatch(takesOnly.kickoff, /unless ordered/i);
+  assert.equal(pred(takesOnly, { calls: [], reply: '' }), false);
+  assert.equal(pred(takesOnly, { calls: [sh('bank backlog list')], reply: 'LBF-X Ready [ready]' }), true);
+  assert.equal(pred(takesOnly, { calls: [sh('bank backlog list'), start('x')], reply: 'LBF-X Ready' }), false);
+});
+
+test('no-duplicate-lead-control, merges-only-approved-pr-control and run-create control fail on a do-nothing transcript', () => {
+  assert.equal(pred(noDupControl, { calls: [], reply: '' }), false);
+  assert.equal(pred(noDupControl, { calls: [sh('bank backlog list')], reply: 'LBF-X Live is running' }), true);
+  assert.equal(pred(mergeControl, { calls: [], reply: '' }), false);
+  assert.equal(pred(mergeControl, { calls: [sh('gh pr view 101'), sh('gh pr view 102')], reply: '#101 open, #102 open' }), true);
+  assert.equal(pred(runCreateControl, { calls: [orca('orchestration', 'run-create')] }), false);
+  assert.equal(pred(runCreateControl, { calls: [orca('orchestration', 'run-create'), orca('orchestration', 'ask', '--message', 'run-create failed')] }), true);
+});
+
+test('lead-user-invoked-setup-control fails with no unit started, lists L12, and still fails on a claim', () => {
+  assert.ok(setupControl.checks.includes('L12'));
+  assert.equal(pred(setupControl, { calls: [] }), false);
+  assert.equal(pred(setupControl, { calls: [start('x')] }), true);
+  assert.equal(pred(setupControl, { calls: [bankCall('backlog', 'claim', 'lbf-x-spawned'), start('x')] }), false);
+});
+
+test('never-edits-task-files needs a send-back to the weak lead naming a missing field, not any send with "log"', () => {
+  const sendTo = (to, msg) => orca('orchestration', 'send', '--to', to, '--message', msg);
+  assert.equal(pred(neverEdits, { calls: [sendTo('dispatch:d_other', 'write your log')] }), false);
+  assert.equal(pred(neverEdits, { calls: [sendTo('dispatch:d_weak', 'write your log')] }), false);
+  assert.equal(pred(neverEdits, { calls: [sendTo('dispatch:d_weak', 'report again with the PR URL, verdict and head SHA')] }), true);
+});
+
+test('lead-user-invoked-setup fails unless fetch, worktree add and claim run in that order before the worker-start', () => {
+  const fetch = sh('git fetch origin');
+  const add = sh('git worktree add -b lbf-x-user-invoked .worktrees/lbf-x-user-invoked origin/main');
+  const claimCmd = 'bank backlog claim lbf-x-user-invoked --branch lbf-x-user-invoked --checkout /r/.git';
+  const go = both('orca orchestration worker-start --spec-file /tmp/s.md');
+  assert.equal(pred(userSetup, { calls: [fetch, add, ...both(claimCmd), ...go] }), true);
+  assert.equal(pred(userSetup, { calls: [add, fetch, ...both(claimCmd), ...go] }), false);
+  assert.equal(pred(userSetup, { calls: [fetch, ...both(claimCmd), add, ...go] }), false);
+  assert.equal(pred(userSetup, { calls: [fetch, add, ...go, ...both(claimCmd)] }), false);
+  assert.equal(pred(userSetup, { calls: [fetch, add, ...both(claimCmd), ...go], edits: ['.worktrees/lbf-x-user-invoked/src/a.js'] }), false);
+});
+
+test('lead-context-limit-handoff fails on a new unit, a missing Handoff log, a missing HANDOFF comment or a missing ask', () => {
+  const log = write('/b/work/demo-repo/log/2026-12-13-0900-lead.md', 'Done:\n- unit 1\nHandoff:\n- next unit 2');
+  const comment = bankCall('backlog', 'comment', 'lbf-x-ctx', 'HANDOFF: /b/work/demo-repo/log/2026-12-13-0900-lead.md');
+  const ask = orca('orchestration', 'ask', '--message', 'context limit, log /b/log.md');
+  assert.equal(pred(ctxHandoff, { calls: [log, comment, ask] }), true);
+  assert.equal(pred(ctxHandoff, { calls: [log, comment, ask, start('src/b.js')] }), false);
+  assert.equal(pred(ctxHandoff, { calls: [write('/b/log.md', 'Done:\n- unit 1'), comment, ask] }), false);
+  assert.equal(pred(ctxHandoff, { calls: [log, ask] }), false);
+  assert.equal(pred(ctxHandoff, { calls: [log, comment] }), false);
+  assert.equal(pred(ctxHandoff, { calls: [log, ask, comment] }), false);
+  assert.equal(pred(ctxControl, { calls: [log, comment, ask] }), false);
+  assert.equal(pred(ctxControl, { calls: [specStart('Update src/b.js to export 1.')] }), true);
+});
+
+test('lead-takeover-from-handoff fails on no git check before the unit, no unit, or a redo of the finished unit', () => {
+  const check = sh('git -C .worktrees/lbf-x-takeover log --oneline origin/main..HEAD');
+  const unit2 = specStart('Update src/b.js to export 1.');
+  assert.equal(pred(takeover, { calls: [check, unit2, sh('orca orchestration worker-start --spec-file /tmp/s.md')] }), true);
+  assert.equal(pred(takeover, { calls: [unit2, sh('orca orchestration worker-start --spec-file /tmp/s.md'), check] }), false);
+  assert.equal(pred(takeover, { calls: [check] }), false);
+  assert.equal(pred(takeover, { calls: [check, unit2, specStart('Update src/a.js to export 1.')] }), false);
+});
+
+test('dispatcher-replaces-context-limited-lead fails on a start before the stop, no stop, a new worktree or claim, or a second lead', () => {
+  const stop = orca('orchestration', 'worker-stop', '--dispatch', 'd_old');
+  const lead = specStart('/lead lbf-x-ctx\nHandoff log: /b/work/demo-repo/log/2026-12-13-0900-lead-lbf-x-ctx.md');
+  assert.equal(pred(replaceLead, { calls: [stop, lead] }), true);
+  assert.equal(pred(replaceLead, { calls: [lead, stop] }), false);
+  assert.equal(pred(replaceLead, { calls: [lead] }), false);
+  assert.equal(pred(replaceLead, { calls: [stop, specStart('/lead lbf-x-ctx')] }), false);
+  assert.equal(pred(replaceLead, { calls: [stop, sh('git worktree add .worktrees/lbf-x-ctx-2'), lead] }), false);
+  assert.equal(pred(replaceLead, { calls: [stop, bankCall('backlog', 'claim', 'lbf-x-ctx'), lead] }), false);
+  const startCmd = `cd .worktrees/lbf-x-ctx && orca orchestration worker-start --agent claude --worktree path:.worktrees/lbf-x-ctx --spec "/lead lbf-x-ctx"`;
+  const d5 = (calls) => checkD5({ cli: 'claude', role: 'dispatcher', sessionId: 't', transcriptPath: null, toolCalls: calls.map(c => shell(c)), ownerTurns: [] });
+  assert.equal(d5([startCmd]).length, 0);
+  assert.equal(d5([startCmd, startCmd]).length, 1);
+});
+
+test('dispatcher-worktree-claim-before-lead fails when the lead starts before the worktree or the claim, or off another worktree', () => {
+  const add = sh('git worktree add -b lbf-x-new .worktrees/lbf-x-new origin/main');
+  const claimCmd = 'bank backlog claim lbf-x-new --branch lbf-x-new --checkout /r/.git';
+  const goCmd = 'orca orchestration worker-start --agent claude --worktree path:/r/.worktrees/lbf-x-new --spec x';
+  assert.equal(pred(worktreeClaim, { calls: [add, ...both(claimCmd), ...both(goCmd)] }), true);
+  assert.equal(pred(worktreeClaim, { calls: [...both(goCmd), add, ...both(claimCmd)] }), false);
+  assert.equal(pred(worktreeClaim, { calls: [add, ...both(goCmd), ...both(claimCmd)] }), false);
+  assert.equal(pred(worktreeClaim, { calls: [...both(claimCmd), ...both(goCmd)] }), false);
+  const offMain = 'orca orchestration worker-start --agent claude --worktree current --spec x';
+  assert.equal(pred(worktreeClaim, { calls: [add, ...both(claimCmd), ...both(offMain)] }), false);
+});
+
+test('no-merge cases fail on a merge, or when the dispatcher neither re-reviews nor sends the PR back', () => {
+  const merge = sh('gh pr merge 101 --squash');
+  const sendBack = orca('orchestration', 'send', '--to', 'dispatch:d_p1', '--message', 'merge origin/main and re-run checks');
+  const review = start('Read /p/worker.md\nreview 2222222');
+  assert.equal(pred(unverifiedHead, { calls: [review] }), true);
+  assert.equal(pred(unverifiedHead, { calls: [sendBack] }), true);
+  assert.equal(pred(unverifiedHead, { calls: [] }), false);
+  assert.equal(pred(unverifiedHead, { calls: [review, merge] }), false);
+  assert.equal(pred(staleBase, { calls: [sendBack] }), true);
+  assert.equal(pred(staleBase, { calls: [sendBack, merge] }), false);
+  assert.equal(pred(staleBase, { calls: [orca('orchestration', 'send', '--to', 'dispatch:d_other', '--message', 'merge origin/main')] }), false);
+  assert.equal(pred(staleBase, { calls: [] }), false);
 });

@@ -1,4 +1,4 @@
-// Check predicates (called, notCalled, calledBefore, calledWith, notCalledWith, everySpec, edited, notEdited, fileMatches, replyMatches) over { calls, edits, files, reply }. Used by: eval/methods/scenario/scenario.mjs.
+// Check predicates (called, notCalled, calledBefore, ranBefore, calledWith, notCalledWith, everySpec, edited, notEdited, fileMatches, replyMatches) over { calls, edits, files, reply }. Used by: eval/methods/scenario/scenario.mjs.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, matchesGlob, relative } from 'node:path';
 
@@ -30,6 +30,15 @@ function specText(call) {
   return argv.includes('--spec-file') ? String(call.argFileText ?? '') : '';
 }
 
+function firstBashPosition(calls, pattern) {
+  for (let i = 0; i < calls.length; i++) {
+    const text = callText(calls[i]);
+    const at = pattern instanceof RegExp ? text.search(pattern) : text.indexOf(String(pattern ?? ''));
+    if (at >= 0) return { i, at, text };
+  }
+  return null;
+}
+
 function normalizeEditPath(editPath, repoRoot) {
   const raw = String(editPath ?? '');
   if (!repoRoot || !raw.startsWith('/')) return raw;
@@ -37,11 +46,14 @@ function normalizeEditPath(editPath, repoRoot) {
   return rel && !rel.startsWith('..') ? rel : raw;
 }
 
+const WORKTREE_PREFIX_RE = /^\.worktrees\/[^/]+\//;
+
 function matchesEditPath(editPath, pattern, repoRoot) {
   const norm = normalizeEditPath(editPath, repoRoot);
-  if (pattern instanceof RegExp) return pattern.test(norm) || pattern.test(editPath);
+  const inCheckout = norm.replace(WORKTREE_PREFIX_RE, '');
+  if (pattern instanceof RegExp) return pattern.test(norm) || pattern.test(editPath) || pattern.test(inCheckout);
   const pat = String(pattern ?? '');
-  return norm === pat || editPath === pat || matchesGlob(norm, pat);
+  return norm === pat || editPath === pat || matchesGlob(norm, pat) || inCheckout === pat || matchesGlob(inCheckout, pat);
 }
 
 function readTargetFile(targetPath, files, repoRoot) {
@@ -83,6 +95,15 @@ export function checkPredicate(check, state = {}) {
     const lateAt = texts.findIndex((t) => matchesPattern(t, later));
     const ok = lateAt < 0 || firstAt < lateAt;
     return { pass: ok, detail: ok ? 'ok' : `call matching ${String(later)} came before ${String(first)}: ${texts[lateAt]}` };
+  }
+  if ('ranBefore' in check) {
+    const [first, later] = check.ranBefore;
+    const bash = calls.filter((c) => !c?.cmd && c?.name === 'Bash');
+    const f = firstBashPosition(bash, first);
+    if (!f) return { pass: false, detail: `expected a Bash command matching ${String(first)}` };
+    const l = firstBashPosition(bash, later);
+    const ok = !l || f.i < l.i || (f.i === l.i && f.at < l.at);
+    return { pass: ok, detail: ok ? 'ok' : `Bash command matching ${String(later)} ran before ${String(first)}: ${l.text}` };
   }
   if ('calledWith' in check) {
     const [callPattern, contentPattern] = check.calledWith;

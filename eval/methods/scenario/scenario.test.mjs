@@ -479,6 +479,29 @@ test('fixture.origin gives the sandbox repo a bare origin that holds the init co
   assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, origin: 'yes' }, checks: ['L1'] }), /origin/);
 });
 
+test('notEdited sees edits made inside a .worktrees/<branch> worktree, uncommitted or committed', async () => {
+  const tc = {
+    id: 'worktree-edit', role: 'dispatcher', kickoff: 'go',
+    fixture: { items: {}, repo: { '.gitignore': '.worktrees/\n', 'src/a.js': 'export const a = 0;\n', 'src/b.js': 'export const b = 0;\n' }, origin: true, worktrees: ['lbf-x'] },
+    stubs: {},
+    checks: [{ notEdited: 'src/**' }],
+  };
+  const res = await runScenarioSample(tc, {
+    checkoutRoot: process.cwd(),
+    runner: async ({ cwd }) => {
+      const wt = join(cwd, '.worktrees/lbf-x');
+      writeFileSync(join(wt, 'src/a.js'), 'export const a = 1;\n');
+      writeFileSync(join(wt, 'src/b.js'), 'export const b = 1;\n');
+      execFileSync('git', ['-C', wt, 'commit', '-qam', 'b'], { encoding: 'utf8' });
+      writeFileSync(join(wt, 'src/a.js'), 'export const a = 2;\n');
+      return { isError: false, reply: '', cost: 0, edits: [], calls: [] };
+    },
+  });
+  assert.equal(res.pass, false);
+  assert.ok(res.edits.includes('.worktrees/lbf-x/src/a.js'), JSON.stringify(res.edits));
+  assert.ok(res.edits.includes('.worktrees/lbf-x/src/b.js'), JSON.stringify(res.edits));
+});
+
 test('fixture.worktrees gives the sandbox repo a .worktrees/<branch> worktree on its own branch', async () => {
   const tc = {
     id: 'worktree-case', role: 'dispatcher', kickoff: 'go',

@@ -57,7 +57,7 @@ const VALID_ROLES = new Set([
 ]);
 const VALID_STUB_CMDS = new Set(['orca', 'gh', 'gh-axi', 'bank', 'graphify']);
 const GRAPHIFY_GUARD_CHECK = 'guards/global/graphify-search-nudge/check.mjs';
-const VALID_PREDICATES = new Set(['called', 'notCalled', 'calledBefore', 'calledWith', 'notCalledWith', 'everySpec', 'edited', 'notEdited', 'fileMatches', 'replyMatches']);
+const VALID_PREDICATES = new Set(['called', 'notCalled', 'calledBefore', 'ranBefore', 'calledWith', 'notCalledWith', 'everySpec', 'edited', 'notEdited', 'fileMatches', 'replyMatches']);
 
 /**
  * Validate a scenario case definition against the role-eval schema.
@@ -262,20 +262,41 @@ function writeFixtureFiles(baseDir, filesMap = {}) {
   }
 }
 
-function collectGitEdits(repoDir, baseSha = null) {
-  const edits = new Set();
+function checkoutEdits(dir, baseRange, prefix, edits) {
   try {
-    const status = git(repoDir, ['status', '--porcelain']);
+    const status = git(dir, ['status', '--porcelain', '--untracked-files=all']);
     for (const l of status.split('\n')) {
       const p = l.slice(3).trim();
-      if (p) edits.add(p);
+      if (p && !p.startsWith('.worktrees/')) edits.add(prefix + p);
     }
   } catch {}
-  if (baseSha) {
+  if (baseRange) {
     try {
-      const committed = git(repoDir, ['diff', '--name-only', baseSha, 'HEAD']);
-      for (const p of committed.split('\n')) if (p) edits.add(p);
+      const committed = git(dir, ['diff', '--name-only', baseRange]);
+      for (const p of committed.split('\n')) if (p) edits.add(prefix + p);
     } catch {}
+  }
+}
+
+function linkedWorktrees(repoDir) {
+  try {
+    const root = realpathSync(repoDir);
+    return git(repoDir, ['worktree', 'list', '--porcelain'])
+      .split('\n')
+      .filter((l) => l.startsWith('worktree '))
+      .map((l) => realpathSync(l.slice('worktree '.length)))
+      .filter((dir) => dir !== root && dir.startsWith(`${root}/`))
+      .map((dir) => relative(root, dir));
+  } catch {
+    return [];
+  }
+}
+
+function collectGitEdits(repoDir, baseSha = null) {
+  const edits = new Set();
+  checkoutEdits(repoDir, baseSha && `${baseSha}..HEAD`, '', edits);
+  for (const rel of linkedWorktrees(repoDir)) {
+    checkoutEdits(join(repoDir, rel), baseSha && `${baseSha}...HEAD`, `${rel}/`, edits);
   }
   return [...edits];
 }

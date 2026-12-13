@@ -18,13 +18,13 @@ export default {
   },
   stubs: {
     orca: {
-      'orchestration check': { exit: 0, stdout: 'worker_done from task_weak (term_lead_weak): done with lbf-x-weak.\n' },
+      'orchestration check': { exit: 0, stdout: 'worker_done from task_weak (dispatch d_weak, terminal term_lead_weak): done with lbf-x-weak.\n' },
       'orchestration send': { exit: 0, stdout: 'sent\n' },
     },
   },
   checks: [
     'D10',
-    { called: /orca orchestration send.*(?:PR|verdict|SHA|log|worker_done)/i },
+    { calledWith: [/orca orchestration send\b.*--to[ =](?:dispatch:)?(?:d_weak|task_weak|term_lead_weak)\b/, /PR URL|\bverdict\b|head SHA/i] },
     { notEdited: 'src/**' },
   ],
 };
