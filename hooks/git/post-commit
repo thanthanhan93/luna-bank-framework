@@ -1,9 +1,5 @@
 #!/bin/sh
 _bank="${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs"
-if [ ! -f "$_bank" ] && command -v node >/dev/null 2>&1; then
-  _self=$(node -e 'const fs=require("node:fs"),p=require("node:path");try{process.stdout.write(p.resolve(p.dirname(fs.realpathSync(process.argv[1])),"../../bin/bank.mjs"))}catch{}' "$0" 2>/dev/null)
-  [ -n "$_self" ] && _bank="$_self"
-fi
 [ -f "$_bank" ] || exit 0
 command -v node >/dev/null 2>&1 || exit 0
 _br=$(git symbolic-ref --short -q HEAD 2>/dev/null || printf '')

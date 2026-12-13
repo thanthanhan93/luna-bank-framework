@@ -19,7 +19,8 @@ import {
   rolesDir,
   sessionHandleDir,
 } from '../../entity/role-map.mjs';
-import { agyDir as defaultAgyDir, sessionUsage as agySessionUsage } from '../../source/agy-usage.mjs';
+import { agyDir as defaultAgyDir } from '../../infra/roots.mjs';
+import { sessionUsage as agySessionUsage } from '../../source/agy-usage.mjs';
 import { claudeProjectsDir, recentTranscripts } from '../../source/claude.mjs';
 import { sessionUsage as opencodeSessionUsage } from '../../source/opencode-usage.mjs';
 import { join9, loadRows } from '../../source/router.mjs';

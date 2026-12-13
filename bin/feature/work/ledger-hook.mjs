@@ -14,7 +14,7 @@ const AGENT_TYPE_ROLES = /** @type {Record<string, string>} */ ({
   'thermo-nuclear-code-quality-review-subagent': 'thermo-nuclear-reviewer',
   'thermo-nuclear-review-subagent': 'thermo-nuclear-reviewer',
 });
-const AGENT_TOOLS = new Set(['Agent', 'Subagent', 'invoke_subagent']);
+const AGENT_TOOLS = new Set(['Agent', 'invoke_subagent']);
 const SHELL_CLAUSE_PREFIXES = new Set(['do', 'then', 'else']);
 const CLI_MAP = { antigravity: 'agy', claude: 'claude', opencode: 'opencode', agy: 'agy' };
 const VERDICT_MAP = {
@@ -44,14 +44,17 @@ function normalizeRole(raw) {
   return AGENT_TYPE_ROLES[clean] || GENERIC_ROLE;
 }
 
-/** Role a worker task spec names (`prompts/agents/<role>.md` or the lead skill); `?` when none.
+const ROLE_MARKER_RE = /prompts\/commands\/lead\/SKILL\.md|^[ \t]*\/lead[ \t]+[a-z0-9][a-z0-9_-]*|prompts\/agents\/([a-z0-9-]+)\.md/gim;
+
+/** Role a worker task spec names: its first lead marker (lead skill path, `/lead <id>`) or valid `prompts/agents/<role>.md`; `?` when none.
  * @param {unknown} specText */
 export function roleFromSpec(specText) {
-  const s = String(specText ?? '');
-  if (/prompts\/commands\/lead\/SKILL\.md/i.test(s) || /^[ \t]*\/lead[ \t]+[a-z0-9][a-z0-9_-]*/im.test(s)) return 'lead';
-  const m = s.match(/prompts\/agents\/([a-z0-9-]+)\.md/i);
-  const role = m ? normalizeRole(m[1]) : '?';
-  return roleMode(role) ? role : '?';
+  for (const m of String(specText ?? '').matchAll(ROLE_MARKER_RE)) {
+    if (m[1] === undefined) return 'lead';
+    const role = normalizeRole(m[1]);
+    if (roleMode(role)) return role;
+  }
+  return '?';
 }
 
 /** @param {unknown} text */

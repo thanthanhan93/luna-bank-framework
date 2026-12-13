@@ -55,7 +55,6 @@ After your `worker_done` under `Completion`, end the turn with no handoff: the i
 - Write the session log per `prompts/protocol/log.md` with a `Handoff:` section per its `## Handoff`, adding each in-flight worker's dispatch id, the PR and its pinned head SHA.
 - Run `bank backlog comment <id> "HANDOFF: <log path>"`.
 - Send the `ask` (context limit reached, the log path) and wait: the dispatcher stops you and starts the replacement.
-- Never compact or run `/clear` yourself.
 
 ## Completion
 - **Dispatcher-spawned** (kickoff carries a Task/Dispatch ID): write a session log per `prompts/protocol/log.md` and send `worker_done` with the PR URL, the reviewer verdict, the pinned head SHA and the log path.

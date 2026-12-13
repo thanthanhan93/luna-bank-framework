@@ -136,7 +136,7 @@ Mỗi kết quả nêu ID, kỳ, giá trị, đơn vị, cỡ mẫu `n` và danh
 ??? info "Khi report gặp sự cố (--offline, lỗi nguồn, dòng hỏng, sai cú pháp)"
     - **`--offline`.** Bỏ qua các measure cần dữ liệu PR đã merge và nêu tên các measure bị bỏ qua (cả ở stderr lẫn trường `skipped` trong JSON).
     - **Một nguồn (loader) lỗi.** Report nêu lỗi ở measure liên quan và tiếp tục tính các measure khác; các measure dùng chung một loader chỉ chạy loader đó một lần mỗi lượt report.
-    - **Cache PR đã merge.** Nếu `.cache/audit/gh-merged-prs.json` còn mới hơn `gh.merged_prs_cache_ttl_ms`, report đọc cache thay vì gọi `gh`; nếu gọi `gh` lỗi, report dùng lại cache cũ.
+    - **Cache PR đã merge.** Nếu file cache của repo (`.cache/audit/gh-merged-prs-<repo hash>.json`, mỗi repo một file) còn mới hơn `gh.merged_prs_cache_ttl_ms`, report đọc cache thay vì gọi `gh`; nếu gọi `gh` lỗi, report dùng lại cache cũ.
     - **Dòng lịch sử sai định dạng.** Bị bỏ qua kèm cảnh báo trên stderr; các dòng hợp lệ vẫn được đọc.
     - **Lỗi lệnh.** ID không tồn tại, thiếu giá trị `--id`, hoặc kết hợp `--pr` với `--id` hay `--all` đều báo lỗi usage trên stderr và exit `2`.
 

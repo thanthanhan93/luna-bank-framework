@@ -25,10 +25,6 @@ export function resetAuditMeasuresData() {
   auditState = { fetched: false, data: null, loading: false, error: null };
 }
 
-export function getAuditMeasuresState() {
-  return auditState;
-}
-
 export function ensureAuditMeasuresLoaded() {
   if (auditState.fetched || auditState.loading) return auditState;
   auditState = { fetched: true, data: null, loading: true, error: null };

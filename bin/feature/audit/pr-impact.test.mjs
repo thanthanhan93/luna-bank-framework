@@ -479,3 +479,33 @@ test('mixed week and day measure rows compare each row by its own kind and day m
   assert.match(r.stdout, /^same-period PRs: #701 fix: same day \(2026-12-10\)$/m);
   assert.doesNotMatch(r.stdout, /#702 fix: same week other day/);
 });
+
+test('same-period PRs read the merged-PRs cache once across runs and report --offline instead of calling gh', async () => {
+  const { prImpact } = await import('./pr-impact.mjs');
+  const bank = tmp();
+  const pr = { number: 701, title: 'feat: x', headRefName: 'b-x', mergedAt: '2026-11-10T10:00:00Z', state: 'MERGED', files: [] };
+  let calls = 0;
+  const gh = { prView: () => pr, mergedPrs: () => { calls++; return [{ number: 702, title: 'fix: y', mergedAt: '2026-11-11T10:00:00Z' }]; } };
+  const cwd = tmp();
+  const first = /** @type {any} */ (await prImpact({ pr: 701, bank, cwd, project: 'proj', gh, runReport: async () => ({ skippedMeasures: [], results: [] }) }));
+  const second = /** @type {any} */ (await prImpact({ pr: 701, bank, cwd, project: 'proj', gh, runReport: async () => ({ skippedMeasures: [], results: [] }) }));
+  assert.equal(first.samePeriodPrs.prs.length, 1);
+  assert.equal(second.samePeriodPrs.prs.length, 1);
+  assert.equal(calls, 1);
+  const off = /** @type {any} */ (await prImpact({ pr: 701, bank: tmp(), cwd: tmp(), project: 'proj', gh, offline: true, runReport: async () => ({ skippedMeasures: [], results: [] }) }));
+  assert.deepEqual(off.samePeriodPrs, { status: 'missing', reason: '--offline', prs: [] });
+  assert.equal(calls, 1);
+});
+
+test('same-period PRs cache is keyed by repo: another repo neither reads nor overwrites it', async () => {
+  const { prImpact } = await import('./pr-impact.mjs');
+  const bank = tmp();
+  const pr = { number: 701, title: 'feat: x', headRefName: 'b-x', mergedAt: '2026-11-10T10:00:00Z', state: 'MERGED', files: [] };
+  const ghFor = (/** @type {number} */ n) => ({ prView: () => pr, mergedPrs: () => [{ number: n, title: `pr ${n}`, mergedAt: '2026-11-11T10:00:00Z' }] });
+  const run = async (/** @type {string} */ cwd, /** @type {number} */ n) => /** @type {any} */ (await prImpact({ pr: 701, bank, cwd, project: 'proj', gh: ghFor(n), runReport: async () => ({ skippedMeasures: [], results: [] }) }));
+  const repoA = tmp(), repoB = tmp();
+  assert.deepEqual((await run(repoA, 9001)).samePeriodPrs.prs.map((/** @type {any} */ p) => p.number), [9001]);
+  assert.deepEqual((await run(repoB, 6)).samePeriodPrs.prs.map((/** @type {any} */ p) => p.number), [6]);
+  assert.deepEqual((await run(repoB, 7)).samePeriodPrs.prs.map((/** @type {any} */ p) => p.number), [6], 'repo B reads its own fresh cache');
+  assert.deepEqual((await run(repoA, 9002)).samePeriodPrs.prs.map((/** @type {any} */ p) => p.number), [9001], 'repo A entry survives the repo B write');
+});

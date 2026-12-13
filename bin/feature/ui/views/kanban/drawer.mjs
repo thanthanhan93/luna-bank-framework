@@ -55,8 +55,7 @@ export function appendChips(parent, text, proj) {
       parent.append(chip(tok.value, 'chip-pr'));
     } else if (tok.kind === 'ref') {
       const key = tok.value;
-      const target = ui.S.files.find((x) => isBacklogItem(x) && sc(x) === proj && x.key === key)
-        || ui.S.files.find((x) => isBacklogItem(x) && x.key === key);
+      const target = ui.S.files.find((x) => isBacklogItem(x) && sc(x) === proj && x.key === key);
       if (target) {
         const b = /** @type {HTMLButtonElement} */ (el('button', key, 'chip chip-ref'));
         b.type = 'button';
@@ -144,8 +143,7 @@ export function drawerHead(f, p) {
   const dispatch = fm.dispatch || '';
   const parentId = f.parent || p?.parent || '';
   const parentFile = parentId
-    ? (ui.S.files.find((x) => isBacklogItem(x) && sc(x) === proj && itemIdOf(x) === parentId)
-      || ui.S.files.find((x) => isBacklogItem(x) && itemIdOf(x) === parentId))
+    ? ui.S.files.find((x) => isBacklogItem(x) && sc(x) === proj && itemIdOf(x) === parentId)
     : null;
 
   const head = el('div', null, 'drawer-head');

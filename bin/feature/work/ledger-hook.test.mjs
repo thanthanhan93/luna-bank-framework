@@ -184,7 +184,7 @@ test('opencode subagent and agy child Stop work and invalid input fails open wit
     hook_event_name: 'PostToolUse',
     session_id: 'ses_parent',
     cwd: wt,
-    tool_name: 'Subagent',
+    tool_name: 'Agent',
     tool_input: { agent: 'general', description: 'probe', prompt: 'Read prompts/agents/implementer.md' },
     tool_response: { sessionID: 'ses_child', status: 'running' },
   }, { cwd: wt, env });
@@ -548,7 +548,7 @@ test('orca worker-start with --spec-file - heredoc and piped heredoc resolves ro
   ]);
 });
 
-test('orca worker-start records lead when spec has both prompts/agents/reviewer.md and prompts/commands/lead/SKILL.md (lead markers win)', (t) => {
+test('orca worker-start records the first role marker of the spec: a reviewer spec naming prompts/commands/lead/SKILL.md is a reviewer', (t) => {
   const { bank, repo, wt, proj, env } = makeSandbox(t);
   const r = runHook('claude', {
     hook_event_name: 'PostToolUse',
@@ -562,10 +562,9 @@ test('orca worker-start records lead when spec has both prompts/agents/reviewer.
   }, { cwd: repo, env });
   assert.equal(r.status, 0);
   const entry = readRoleEntry('term_rev_mention', bank);
-  assert.equal(entry?.role, 'lead');
-  assert.equal(entry?.mode, 'main');
+  assert.equal(entry?.role, 'reviewer');
   const rows = readActions({ project: proj, bank });
-  assert.equal(rows.at(-1)?.role, 'lead');
+  assert.equal(rows.at(-1)?.role, 'reviewer');
 });
 
 test('orca worker-start in a for-loop with unresolved variable --spec-file recovers role via orca fallback and writes role-map', (t) => {

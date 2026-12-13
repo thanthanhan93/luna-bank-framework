@@ -284,6 +284,13 @@ test('before tool: runs before-tool guard, git-guard on Bash/shell, and agent-is
   });
 });
 
+test('opencode subagent tool reaches before-tool guards as Agent, so match-tool Agent guards fire on opencode', () => withSharedMode('allow', async p => {
+  await exec(p, 'subagent', { agent: 'general', description: 'probe', prompt: 'x' }, 'ses_sub_before');
+  const run = p.allCalls().find(c => c.a[0] === 'guard' && c.a[2] === 'before-tool' && JSON.parse(c.input).session_id === 'ses_sub_before');
+  assert.ok(run, 'subagent execute.before runs guard run before-tool');
+  assert.equal(JSON.parse(run.input).tool_name, 'Agent');
+}));
+
 test('opencode git guard: deny throws git-guard reason before applying before-tool guard reply', async () => {
   const errs = [], prev = console.error;
   console.error = (...a) => errs.push(a.join(' '));
@@ -414,7 +421,7 @@ test('opencode subagent execute.after calls ledger-hook from recorded fixture', 
   assert.ok(disp, 'execute.after subagent calls ledger-hook');
   const payload = JSON.parse(disp.input);
   assert.equal(payload.hook_event_name, 'PostToolUse');
-  assert.equal(payload.tool_name, 'Subagent');
+  assert.equal(payload.tool_name, 'Agent');
   assert.equal(payload.tool_response.sessionID, 'ses_ddd750006ffeOPbQnoBMBJAnDD');
 }));
 

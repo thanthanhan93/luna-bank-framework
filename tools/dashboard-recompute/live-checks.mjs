@@ -4,8 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { cfg, DAY_MS } from '../../bin/infra/config.mjs';
 import { bodyOf, parse } from '../../bin/infra/frontmatter.mjs';
-import { HOME } from '../../bin/infra/roots.mjs';
-import { agyDir } from '../../bin/source/agy.mjs';
+import { HOME, agyDir } from '../../bin/infra/roots.mjs';
 import { claudeProjectsDir, recentTranscripts, subagentTranscripts } from '../../bin/source/claude.mjs';
 import { projectNameOf, readHistoryRows, readJsonl, readLedgerRows } from './raw.mjs';
 

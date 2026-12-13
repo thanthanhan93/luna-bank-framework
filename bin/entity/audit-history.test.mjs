@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
-import { HISTORY_REL, appendRows, replaceRows, readHistory, migrateAudit, migrateRoleInvariantKeys, lastSnapshotAt } from './audit-history.mjs';
+import { HISTORY_REL, appendRows, replaceRows, readHistory, lastSnapshotAt } from './audit-history.mjs';
 import { KINDS, AUDIT_DIR, layerDirs } from './layers.mjs';
 
 const GUARD = { kind: 'guard', week: '2026-W40', day: '2026-09-30', platform: 'claude-code', effects: { block: 0, inject: 0 }, project: 'p', guard: 'g', kinds: { run: 0, fire: 0, error: 0, dispatcher: 0 } };
@@ -77,60 +77,10 @@ test('a line whose kind is an array is not read', () => {
   assert.equal(readHistory(b).length, 0);
 });
 
-const OLD = 'work/global/audit';
 /** @param {unknown} kind @param {string} key */
 const row = (kind, key) => JSON.stringify({ v: 1, kind, key, week: '2026-W40', at: 'x' });
 /** @param {string} b @param {string} rel @param {string} s */
 const put = (b, rel, s) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, s); };
-
-test('migrate: the whole folder moves; the old history is emptied, not deleted', () => {
-  const b = tmp();
-  put(b, `${OLD}/history.jsonl`, `${row('snapshot', '2026-W40')}\n${row('snapshot', '2026-W41')}\n`);
-  put(b, `${OLD}/items-used-backfill.jsonl`, 'x\n');
-  put(b, `${OLD}/judge/w/j.jsonl`, 'y\n');
-  const r = migrateAudit(b);
-  assert.deepEqual(r.moved.sort(), ['items-used-backfill.jsonl', 'judge']);
-  assert.equal(r.merged, 2);
-  assert.equal(readFileSync(join(b, 'audit/judge/w/j.jsonl'), 'utf8'), 'y\n');
-  assert.equal(existsSync(join(b, OLD, 'items-used-backfill.jsonl')), false);
-  assert.equal(readFileSync(join(b, OLD, 'history.jsonl'), 'utf8'), '');
-  assert.equal(readHistory(b).length, 2);
-});
-
-test('migrate: a line whose kind is an array is not merged', () => {
-  const b = tmp();
-  put(b, `${OLD}/history.jsonl`, `${row(['snapshot'], 'k')}\n`);
-  assert.equal(migrateAudit(b).merged, 0);
-  assert.equal(readHistory(b).length, 0);
-});
-
-test('migrate: only rows the new file lacks are appended; a reappearing old file merges again without duplicates', t => {
-  /** @type {string[]} */
-  const errs = [];
-  t.mock.method(console, 'error', (/** @type {string} */ m) => errs.push(m));
-  const b = tmp(), shared = row('snapshot', '2026-W40');
-  put(b, `audit/history.jsonl`, `${shared}\n`);
-  put(b, `${OLD}/history.jsonl`, `${shared}\nnull\n123\n${row('snapshot', '2026-W41')}\n{torn\n${row('nope', 'k')}\n`);
-  assert.equal(migrateAudit(b).merged, 1);
-  assert.equal(errs.length, 0);
-  assert.deepEqual(readHistory(b).map(r => r.key), ['2026-W40', '2026-W41']);
-  put(b, `${OLD}/history.jsonl`, `${row('snapshot', '2026-W41')}\n${row('snapshot', '2026-W42')}\n`);
-  assert.equal(migrateAudit(b).merged, 1);
-  assert.deepEqual(readHistory(b).map(r => r.key), ['2026-W40', '2026-W41', '2026-W42']);
-  assert.equal(migrateAudit(b).merged, 0);
-});
-
-test('migrate: nothing to do, a name clash and an old-only bank', () => {
-  assert.deepEqual(migrateAudit(tmp()), { moved: [], merged: 0 });
-  const b = tmp();
-  put(b, `${OLD}/a.jsonl`, 'old\n');
-  put(b, 'audit/a.jsonl', 'new\n');
-  assert.deepEqual(migrateAudit(b), { moved: [], merged: 0 });
-  assert.equal(readFileSync(join(b, OLD, 'a.jsonl'), 'utf8'), 'old\n');
-  const c = tmp();
-  put(c, `${OLD}/history.jsonl`, `${row('snapshot', '2026-W40')}\n`);
-  assert.deepEqual(readHistory(c), []);
-});
 
 test('audit/ is not a serve tab or a layer', () => {
   assert.equal(KINDS.includes(AUDIT_DIR), false);
@@ -165,7 +115,7 @@ test('lastSnapshotAt: returns latest non-partial finite snapshot timestamp, skip
   assert.equal(errs.length, 3);
 });
 
-test('appendRows and migrateAudit handle missing trailing newline and empty history', t => {
+test('appendRows handles missing trailing newline and empty history', () => {
   const b = tmp();
   put(b, HISTORY_REL, '');
   appendRows(b, [{ kind: 'snapshot', week: '2026-W40' }, { kind: 'snapshot', week: '2026-W41' }], NOW);
@@ -178,67 +128,16 @@ test('appendRows and migrateAudit handle missing trailing newline and empty hist
   assert.equal(readHistory(b2).length, 2);
   appendRows(b2, [{ kind: 'snapshot', week: '2026-W42' }], NOW);
   assert.equal(readFileSync(join(b2, HISTORY_REL), 'utf8').includes('\n\n'), false);
-
-  const b3 = tmp();
-  put(b3, HISTORY_REL, row('snapshot', '2026-W40'));
-  put(b3, `${OLD}/history.jsonl`, `${row('snapshot', '2026-W41')}\n`);
-  assert.equal(migrateAudit(b3).merged, 1);
-  assert.equal(readHistory(b3).length, 2);
-  put(b3, `${OLD}/history.jsonl`, `${row('snapshot', '2026-W42')}\n`);
-  assert.equal(migrateAudit(b3).merged, 1);
-  assert.equal(readFileSync(join(b3, HISTORY_REL), 'utf8').includes('\n\n'), false);
-
-  const b4 = tmp();
-  put(b4, `${OLD}/history.jsonl`, '');
-  assert.equal(migrateAudit(b4).merged, 0);
-
-  const b5 = tmp();
-  /** @type {string[]} */
-  const errs = [];
-  t.mock.method(console, 'error', (/** @type {string} */ m) => errs.push(m));
-  put(b5, `${OLD}/other.jsonl`, 'x\n');
-  assert.deepEqual(migrateAudit(b5), { moved: ['other.jsonl'], merged: 0 });
-  assert.equal(errs.length, 0);
-
-  const b6 = tmp();
-  put(b6, `${OLD}/history.jsonl`, '\n');
-  assert.equal(migrateAudit(b6).merged, 0);
-  assert.equal(readFileSync(join(b6, OLD, 'history.jsonl'), 'utf8'), '');
 });
 
-test('migrateRoleInvariantKeys rewrites legacy unprefixed keys, dedupes duplicates, preserves other rows, and is idempotent', () => {
-  const b = tmp();
-  const legacyChecked = { v: 1, kind: 'role-invariants', key: 'lead|claude|s1|checked', week: '2026-W48', at: '2026-11-26T00:00:00.000Z', role: 'lead', cli: 'claude', session: 's1', checked: true };
-  const legacyHit = { v: 1, kind: 'role-invariants', key: 'lead|claude|s1|L1|0', week: '2026-W48', at: '2026-11-26T00:00:00.000Z', role: 'lead', cli: 'claude', session: 's1', invariant: 'L1', evidence: 0 };
-  const dupPrefixedHit = { ...legacyHit, key: '2026-W48|lead|claude|s1|L1|0' };
-  const snap = { v: 1, kind: 'snapshot', key: '2026-W48', week: '2026-W48', at: '2026-11-26T00:00:00.000Z' };
-  put(b, HISTORY_REL, `${JSON.stringify(legacyChecked)}\n${JSON.stringify(legacyHit)}\n${JSON.stringify(dupPrefixedHit)}\n${JSON.stringify(snap)}\n{torn\n`);
+const DROP_LEGACY = new Set(['role-invariants\nlead|claude|s1|checked']);
 
-  assert.equal(migrateRoleInvariantKeys(b), 3);
-  assert.equal(migrateRoleInvariantKeys(b), 0);
-
-  const rows = readHistory(b);
-  assert.deepEqual(rows.filter(r => r.kind === 'role-invariants').map(r => r.key), [
-    '2026-W48|lead|claude|s1|checked',
-    '2026-W48|lead|claude|s1|L1|0',
-  ]);
-  assert.equal(rows.filter(r => r.kind === 'snapshot').length, 1);
-  assert.ok(readFileSync(join(b, HISTORY_REL), 'utf8').includes('{torn\n'));
-
-  const appended = appendRows(b, [
-    { kind: 'role-invariants', week: '2026-W48', role: 'lead', cli: 'claude', session: 's1', checked: true },
-    { kind: 'role-invariants', week: '2026-W48', role: 'lead', cli: 'claude', session: 's1', invariant: 'L1', evidence: 0 },
-  ], NOW);
-  assert.deepEqual(appended, []);
-  assert.deepEqual(readdirSync(join(b, AUDIT_DIR)).filter(f => f.startsWith('.tmp-')), []);
-});
-
-test('migrateRoleInvariantKeys replaces history atomically and cleans up temp file on write or rename failure', () => {
+test('replaceRows replaces history atomically and cleans up temp file on write or rename failure', () => {
   const legacy = JSON.stringify({ v: 1, kind: 'role-invariants', key: 'lead|claude|s1|checked', week: '2026-W48', at: '2026-11-26T00:00:00.000Z', role: 'lead', cli: 'claude', session: 's1', checked: true }) + '\n';
 
   const bWrite = tmp();
   put(bWrite, HISTORY_REL, legacy);
-  assert.throws(() => migrateRoleInvariantKeys(bWrite, {
+  assert.throws(() => replaceRows(bWrite, DROP_LEGACY, [], NOW, {
     writeFn: (p, data) => { writeFileSync(p, String(data).slice(0, 10)); throw new Error('disk full'); },
   }), /disk full/);
   assert.equal(readFileSync(join(bWrite, HISTORY_REL), 'utf8'), legacy);
@@ -246,7 +145,7 @@ test('migrateRoleInvariantKeys replaces history atomically and cleans up temp fi
 
   const bRename = tmp();
   put(bRename, HISTORY_REL, legacy);
-  assert.throws(() => migrateRoleInvariantKeys(bRename, {
+  assert.throws(() => replaceRows(bRename, DROP_LEGACY, [], NOW, {
     renameFn: () => { throw new Error('rename failed'); },
   }), /rename failed/);
   assert.equal(readFileSync(join(bRename, HISTORY_REL), 'utf8'), legacy);

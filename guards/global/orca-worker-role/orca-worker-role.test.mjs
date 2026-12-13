@@ -394,6 +394,21 @@ test('reviewer on an item worktree with no Orca parent passes only when started 
   assert.equal(check(bashEv(`cd ${itemWorktree} && ${start}`, dispatcherCheckout), { lookupWorktree }).fire, false);
 });
 
+test('the first role marker in the spec picks the role: a lead naming a delegate role is a lead, a reviewer naming the lead skill is a reviewer', () => {
+  const repo = mkAgentsRepo();
+  const deps = { gitTopLevel: () => repo, lookupWorktree: dir => (dir === repo ? { id: 'caller' } : { notFound: true }) };
+  const start = (flags, spec) => `orca orchestration worker-start ${flags} --worktree path:/tmp/elsewhere --spec "${spec}"`;
+  const leadSpec = 'Read prompts/commands/lead/SKILL.md before /lead. Delegates read prompts/agents/reviewer.md';
+  const lead = check(bashEv(start('--agent opencode --effort high', leadSpec), repo), deps);
+  assert.equal(lead.fire, true);
+  assert.match(lead.detail, /--agent claude/);
+  assert.equal(check(bashEv(start(LEAD_FLAGS, leadSpec), repo), deps).fire, false);
+  const reviewerSpec = 'Read prompts/agents/reviewer.md and act as that role. Do not touch prompts/commands/lead/SKILL.md.';
+  const reviewer = check(bashEv(start('--agent opencode', reviewerSpec), repo), deps);
+  assert.equal(reviewer.fire, true);
+  assert.match(reviewer.detail, /worktree/);
+});
+
 test('lead worker-start must carry --agent claude, the lead row claude model, and --effort', () => {
   const repo = mkAgentsRepo();
   writeFileSync(join(repo, 'lead-spec.md'), 'Read /abs/worker.md before anything else.\n/lead my-item-1\n');

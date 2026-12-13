@@ -60,6 +60,8 @@ export function matchGuard(fm, event) {
 
 /** @param {GuardFrontmatter | null | undefined} fm */
 export const matchError = fm => {
+  const unknown = Object.keys(fm ?? {}).find(k => k.startsWith('match') && !MATCH_KEYS.includes(k));
+  if (unknown) return `unknown-match-key:${unknown}`;
   for (const k of ['match-command', 'match-content']) {
     for (const v of vals(fm, k)) {
       try { new RegExp(v); } catch { return `bad-regex:${k}`; }

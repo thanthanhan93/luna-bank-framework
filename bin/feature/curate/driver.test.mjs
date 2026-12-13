@@ -639,6 +639,13 @@ test('driver resume: an unknown run id refuses without spawning anything', async
   assert.deepEqual([w.roles.length, subs(w)], [0, []]);
 });
 
+test('driver resume: an unknown run id refuses before preflight and writes no -prepfail run', async () => {
+  const w = world({ preflight: 'router down' });
+  const e = console.error; console.error = () => {};
+  try { assert.equal(await w.run({ resume: '20260101-000000-nope' }), 1); } finally { console.error = e; }
+  assert.deepEqual(readdirSync(w.cacheDir).filter(n => n.endsWith('-prepfail')), []);
+});
+
 test('driver: a role call that times out is retried once; the second call passes and both costs count (E1)', async () => {
   const w = world({ role: (role, n) => role === 'extractor' && n === 1 ? { ok: false, code: null, error: 'timeout', costUsd: 0.5 } : null });
   assert.equal(await w.run(), 0);

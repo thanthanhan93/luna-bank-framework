@@ -8,11 +8,11 @@ import { cfg } from '../../infra/config.mjs';
 import { project, gitLongMs } from '../../infra/git.mjs';
 import { spawnBankBg } from '../../infra/bg.mjs';
 import { isDir } from '../../infra/fs.mjs';
-import { SECRET_PATTERNS, scanExempt } from '../../infra/secrets.mjs';
+import { secretHits, scanExempt } from '../../infra/secrets.mjs';
 import { today } from '../../infra/time.mjs';
 
 /** @param {string} text */
-const secretIn = text => { for (const l of text.split('\n')) for (const [name, re] of /** @type {Array<[string, RegExp]>} */ (SECRET_PATTERNS)) if (re.test(l)) return name; };
+const secretIn = text => secretHits(text)[0]?.name;
 /** @param {string} rel */
 export const secretOf = rel => { if (scanExempt(rel)) return; try { return secretIn(readFileSync(join(BANK, rel), 'utf8')); } catch {} };
 /** @param {{ stdout: string, stderr: string }} r */

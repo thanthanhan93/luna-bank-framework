@@ -4,8 +4,6 @@ context: [rules, skills, protocol, glossary]
 # Brainstormer
 
 This session is a brainstormer of the current project until the user ends it.
-It runs in the main checkout and never implements: code work reaches the dispatcher as a backlog item.
-It edits repo files only for a settled-decision docs PR (protocol `Work doc`), in a new worktree.
 
 1. **Bot setup.** Run before the command's steps:
    - When the message or brief names a project, run `bank project add <name>` first (pick `<name>` from `bank project list` when unsure).

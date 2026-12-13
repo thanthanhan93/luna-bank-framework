@@ -130,7 +130,7 @@ const writeSessionPid = (sid, cwd, bankDir = bankRoot()) => {
   } catch (e) { reportError(cwd, 'bank: session pid:', e.message, { event: 'session-pid', sid }); return false; }
 };
 
-const canonTool = name => /^(shell|bash)$/i.test(name) ? 'Bash' : String(name).replace(/^./, c => c.toUpperCase());
+const canonTool = name => /^(shell|bash)$/i.test(name) ? 'Bash' : /^subagent$/i.test(name) ? 'Agent' : String(name).replace(/^./, c => c.toUpperCase());
 const canonInput = input => Object.fromEntries(Object.entries(input ?? {}).map(([k, v]) => [k.replace(/[A-Z]/g, c => '_' + c.toLowerCase()), v]));
 const resourceOf = (tool, input) => tool === 'Bash' ? input?.command : (input?.filePath ?? input?.path ?? input?.file_path);
 /** @returns {{ kind: 'none' | 'block', text?: string, context?: string, systemMessage?: string }} */

@@ -3,7 +3,7 @@ Body = text after the frontmatter of `rules/<scope>/<slug>.md` and `skills/<scop
 
 ## Frontmatter
 - Rule: `source:` (required; glossary `source:` on a rule), `created:`, optional `summary:`.
-- Learned skill: `name` (= folder), `description` (trigger line and index line, at most 250 chars), `source`, `created`, optional `match-command` (regex over a shell command at which the skill should already be loaded).
+- Learned skill: `name` (= folder), `description` (trigger line and index line, at most 250 chars), `source`, `created`, optional `match-command` (regex over a shell command at which the skill should already be loaded; a guard's key of the same name follows its own rule, `guard.md` `GUARD.md`).
 
 ## Name
 - A rule file name states the behaviour as a short verb phrase (`confirm-project-mismatch`, not `project-mismatch-policy`).

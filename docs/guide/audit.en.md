@@ -136,7 +136,7 @@ Each result states the ID, period, value, unit, sample size `n`, and any missing
 ??? info "When a report hits a problem (--offline, loader errors, bad rows, usage errors)"
     - **`--offline`.** Skips measures that need merged-PR data and names the skipped measures (on stderr and in the JSON `skipped` field).
     - **One source loader fails.** The report states the error on the affected measures and keeps computing the others; measures sharing a loader only run that loader once per report run.
-    - **Merged-PR cache.** If `.cache/audit/gh-merged-prs.json` is younger than `gh.merged_prs_cache_ttl_ms`, the report serves the cache instead of calling `gh`; if a live fetch fails, it falls back to the stale cache.
+    - **Merged-PR cache.** If the repo's cache file (`.cache/audit/gh-merged-prs-<repo hash>.json`, one per repo) is younger than `gh.merged_prs_cache_ttl_ms`, the report serves the cache instead of calling `gh`; if a live fetch fails, it falls back to the stale cache.
     - **A history line with a bad format.** Is skipped with a warning on stderr; valid lines are still read.
     - **Command error.** An ID that does not exist, a missing `--id` value, or combining `--pr` with `--id` or `--all` prints usage on stderr and exits `2`.
 
