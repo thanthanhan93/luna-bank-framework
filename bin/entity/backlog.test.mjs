@@ -812,6 +812,8 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   const b3 = tmp();
   put(b3, 'work/p/backlog/a.md', '---\nkind: fix\nstatus: running\n---\n# Item A\nIntent: ship it\nTodo:\n- [ ] t1\n');
   put(b3, 'work/p/backlog/a.claim', 'br-a\n');
+  put(b3, 'work/p/backlog/tdo.md', '# Tdo\nIntent: t\nTodo:\n- [ ] left\n- [ ] left2\n');
+  put(b3, 'work/p/backlog/clean.md', '# Clean\nIntent: c\nTodo:\n- [x] done\n');
   put(b3, 'work/p/backlog/taken.md', '---\nstatus: running\n---\n# Taken\n');
   put(b3, 'work/p/backlog/taken.claim', 'br-taken\n');
   put(b3, 'work/p/backlog/already.md', '# Already\n');
@@ -848,6 +850,10 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
     const cTaken = closeItem('p', 'taken', { date: '2026-11-20', evidence: 'ev', checkOwner: o => o ? 'held by ' + o : '' });
     const cExists = closeItem('p', 'already', { date: '2026-11-20', evidence: 'ev' });
     const cOk = closeItem('p', 'a', { date: '2026-11-20', evidence: 'PR 1' });
+    const cTodosRefused = closeItem('p', 'tdo', { date: '2026-11-20', evidence: 'ev', refuseOpenTodos: true });
+    const tdoStays = existsSync(join(${JSON.stringify(b3)}, 'work/p/backlog/tdo.md'));
+    const cTodosForce = closeItem('p', 'tdo', { date: '2026-11-20', evidence: 'ev', refuseOpenTodos: true, force: true });
+    const cCleanRefuseOn = closeItem('p', 'clean', { date: '2026-11-20', evidence: 'ev', refuseOpenTodos: true });
     const cUnclaimed = closeItem('p', 'unclaimed', { date: '2026-11-20', evidence: 'PR 2' });
     const cChildren = closeItem('p', 'par', { date: '2026-11-20', evidence: 'ev' });
     const cChildrenForce = closeItem('p', 'par', { date: '2026-11-20', evidence: 'ev', force: true });
@@ -855,6 +861,7 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
     const cChildrenDone = closeItem('p', 'par2', { date: '2026-11-20', evidence: 'ev' });
     console.log(JSON.stringify({
       mMissing, mSame, sameRaw, mNoContent, lockHeld, mEdit, lockDirExists, cMissing, cTaken, cExists, cOk, cUnclaimed,
+      cTodosRefused, tdoStays, cTodosForce, cCleanRefuseOn,
       cChildren, cChildrenForce, kid2Closed, cChildrenDone,
       ciEmpty: claimedItem('p', ''), ciQ: claimedItem('p', '?'), ciHead: claimedItem('p', 'HEAD'),
       ciNone: claimedItem('p', 'nope'), ciNh: claimedItem('p', 'br-nh'),
@@ -882,6 +889,10 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   assert.equal(resM.cOk.openTodos, 1);
   assert.match(resM.cOk.warn, /^warn: a is kind fix/);
   assert.equal(resM.cUnclaimed.ok, true);
+  assert.deepEqual(resM.cTodosRefused, { ok: false, reason: 'todos', todos: 2 });
+  assert.equal(resM.tdoStays, true);
+  assert.equal(resM.cTodosForce.ok, true);
+  assert.equal(resM.cCleanRefuseOn.ok, true);
   assert.deepEqual(resM.cChildren, { ok: false, reason: 'children', children: ['kid'] });
   assert.equal(resM.cChildrenForce.ok, true);
   assert.equal(resM.kid2Closed.ok, true);

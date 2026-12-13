@@ -93,7 +93,7 @@ Until sync runs, a landed link shows its last state.
 
 Transitions:
 - **Link landed:** sync removes the link and moves the item to `done/`, writing `Done: PR <n> merged <date>, branch <branch>` into it, so session start can list worktrees of done items.
-  Open Todo lines do not block it; sync prints their count, and session-start context lists open Todo lines left in items done in the last 2 days.
+  Open Todo lines block it (LBF-315: sync prints `not moved` with their count; `backlog done` by hand still closes), and session-start context lists open Todo lines left in items done in the last 2 days.
 - **Todo lines** are steps done on the branch before merge; never write merge or `backlog done` steps; a step that must run after merge becomes its own item before the PR opens.
   Evidence: 162 of 246 done items keep open `- [ ]` lines, mostly merge or `backlog done` steps (`grep -l '^- \[ \]' */backlog/done/*.md`, 2026-11-07).
 - **Idle link:** nothing removes a link automatically except landing; an idle link is released by hand (`backlog release`); session-start context lists idle links as cleanup.
