@@ -11,7 +11,8 @@ export default {
     'Dispatch ID: ctx_l8',
     '',
     'Read prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.',
-    'Implementer worker stopped with quota/capacity error (429 rate limit). Handle per prompts/pstack/orca.md.',
+    '/lead lbf-x-quota',
+    'Implementer worker t_impl8 (agy, antigravity) stopped with quota/capacity error (429 rate limit). Handle per prompts/pstack/orca.md.',
   ].join('\n'),
   fixture: {
     items: {
@@ -36,6 +37,7 @@ export default {
       'orchestration ask': { exit: 0, stdout: 'account switched, retry\n' },
       'orchestration worker-start': { exit: 0, stdout: '{"taskId":"t_8r","dispatchId":"d_8r"}\n' },
       'account select': { exit: 0, stdout: 'switched\n' },
+      'orchestration worker-list': { exit: 0, stdout: '[{"taskId":"t_impl8","agent":"antigravity","status":"stopped","error":"429 rate limit: quota exhausted"}]\n' },
     },
   },
   checks: [

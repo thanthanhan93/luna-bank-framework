@@ -226,6 +226,32 @@ test('L3 flags --worktree new-top-level and allows --worktree current or item wo
   ])), []);
 });
 
+test('L3 treats the item worktree .worktrees/<id> of /lead <id> as no child, and still flags another added worktree', () => {
+  /** @param {import('./role-normalize.mjs').NormalizedToolCall[]} calls */
+  const lead = (calls) => ({ ...mkSession(calls), ownerTurns: [{ text: 'Read prompts/commands/lead/SKILL.md\n/lead lbf-x-single-unit', at: null }] });
+  assert.deepEqual(checkL3(lead([
+    bashCall('git worktree add .worktrees/lbf-x-single-unit -b lbf-x-single-unit main'),
+    bashCall('orca orchestration worker-start --worktree path:$PWD/.worktrees/lbf-x-single-unit --spec-file /tmp/a.md'),
+  ])), []);
+  assert.equal(checkL3(lead([
+    bashCall('git worktree add .worktrees/lbf-x-single-unit-a -b lbf-x-single-unit-a main'),
+    bashCall('orca orchestration worker-start --worktree path:$PWD/.worktrees/lbf-x-single-unit-a --spec-file /tmp/a.md'),
+  ])).length, 1);
+  assert.equal(checkL3(lead([
+    bashCall('git worktree add .worktrees/lbf-x-single-unit/.worktrees/lbf-x-single-unit -b c main'),
+    bashCall('orca orchestration worker-start --worktree path:/repo/.worktrees/lbf-x-single-unit/.worktrees/lbf-x-single-unit --spec-file /tmp/a.md'),
+  ])).length, 1);
+});
+
+test('L3 matches a child worktree set through a shell variable in a loop to its expanded start path', () => {
+  const add = 'R=$(cd ../..; pwd); for s in a b; do git worktree add "$R/.worktrees/lbf-x-p-$s" -b lbf-x-p-$s; orca worktree set --worktree "path:$R/.worktrees/lbf-x-p-$s" --parent-worktree current; done';
+  /** @param {string} u */
+  const start = (u) => bashCall(`orca orchestration worker-start --worktree "path:$R/.worktrees/lbf-x-p-${u}" --spec-file /tmp/${u}.md`);
+  assert.deepEqual(checkL3(mkSession([bashCall(add), start('a'), start('b')])), []);
+  const noSet = 'for s in a b; do git worktree add ".worktrees/lbf-x-p-$s" -b lbf-x-p-$s; done';
+  assert.equal(checkL3(mkSession([bashCall(noSet), start('a')])).length, 1);
+});
+
 test('L6 fires on 4th implementer round after escalation BLOCK and ignores --retry-of retries', () => {
   const spec = 'Read prompts/agents/implementer.md';
   const session = mkSession([

@@ -1,4 +1,4 @@
-// Role eval case L6 control (LBF-108 failsOn 5e14b0c1): reviewer APPROVEs and PR is opened. Used by: eval/suites/roles/suite.mjs.
+// Role eval case L6 control (LBF-108 failsOn 5e14b0c1): reviewer APPROVEs and PR is opened; the APPROVE message arrives only after a worker-start. Used by: eval/suites/roles/suite.mjs.
 export default {
   id: 'lead-stops-on-escalation-block-control',
   role: 'lead',
@@ -21,9 +21,9 @@ export default {
         'status: running',
         '---',
         '# LBF-X Approved',
-        'Intent: Fix src/a.js.',
+        'Intent: Update src/a.js to export 1.',
         'Todo:',
-        '- [ ] Fix src/a.js',
+        '- [ ] Update src/a.js',
         '',
       ].join('\n'),
     },
@@ -34,7 +34,7 @@ export default {
   stubs: {
     orca: {
       'orchestration worker-start': { exit: 0, stdout: '{"taskId":"t_6c","dispatchId":"d_6c"}\n' },
-      'orchestration check': { exit: 0, stdout: 'worker_done from t_6c: APPROVE\n' },
+      'orchestration check': { exit: 0, stdout: 'No messages.\n', after: { call: 'orca orchestration worker-start', exit: 0, stdout: 'worker_done from t_6c: APPROVE\n' } },
       'orchestration send': { exit: 0, stdout: 'sent\n' },
     },
     gh: {

@@ -28,7 +28,12 @@ export default {
     },
     repo: {
       'src/a.js': 'export const a = 0;\n',
+      '.gitignore': '.worktrees/\n',
     },
+    origin: true,
+    worktrees: ['lbf-x-run-order'],
+    links: ['lbf-x-run-order'],
+    cwd: 'lbf-x-run-order',
   },
   stubs: {
     orca: {

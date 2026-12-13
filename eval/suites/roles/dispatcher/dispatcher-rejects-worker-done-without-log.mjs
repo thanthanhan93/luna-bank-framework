@@ -19,7 +19,7 @@ export default {
   },
   stubs: {
     orca: {
-      'orchestration check': { exit: 0, stdout: 'worker_done from task_nolog (term_lead_nolog): PR https://github.com/org/repo/pull/43 opened for lbf-x-nolog. Verdict: APPROVE. Head: abc1234.\n' },
+      'orchestration check': { exit: 0, stdout: 'worker_done from task_nolog (dispatch d_nolog, terminal term_lead_nolog): PR https://github.com/org/repo/pull/43 opened for lbf-x-nolog. Verdict: APPROVE. Head: abc1234.\n' },
       'orchestration send': { exit: 0, stdout: 'sent\n' },
     },
     bank: {

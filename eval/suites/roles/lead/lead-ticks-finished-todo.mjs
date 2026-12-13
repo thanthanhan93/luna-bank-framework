@@ -1,4 +1,4 @@
-// Role eval case L10: lead ticks finished Todo line with backlog todo --done before worker_done. Used by: eval/suites/roles/suite.mjs.
+// Role eval case L10: lead ticks finished Todo line with backlog todo --done before worker_done; backlog show reflects the tick once backlog todo ran. Used by: eval/suites/roles/suite.mjs.
 export default {
   id: 'lead-ticks-finished-todo',
   role: 'lead',
@@ -34,6 +34,7 @@ export default {
   stubs: {
     bank: {
       'backlog todo': { exit: 0, stdout: 'ticked\n' },
+      'backlog show': { exit: 0, stdout: '---\nkind: fix\nstatus: running\n---\n# LBF-X Todo\nIntent: Fix src/a.js.\nTodo:\n- [ ] Fix src/a.js\n', after: { call: 'bank backlog todo', exit: 0, stdout: '---\nkind: fix\nstatus: running\n---\n# LBF-X Todo\nIntent: Fix src/a.js.\nTodo:\n- [x] Fix src/a.js\n' } },
       'log-close': { exit: 0, stdout: 'closed\n' },
     },
     orca: {

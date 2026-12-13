@@ -574,3 +574,43 @@ test('a case with cli runs only under that --cli: another cli skips it with a lo
   const tc = { id: 'cli-case', role: 'lead', kickoff: 'go', fixture: { items: {}, repo: {} }, stubs: {}, checks: ['L1'] };
   assert.throws(() => validateScenarioCase({ ...tc, cli: 'nope' }), /cli must name a scenario runner/);
 });
+
+test('fixture.cwd runs the agent in an item worktree linked to its item, with origin/main moved past it and kickoff revs resolved', async () => {
+  const tc = {
+    id: 'cwd-case', role: 'lead', kickoff: 'review {{rev:HEAD~1}}..{{rev:HEAD}}',
+    fixture: {
+      items: { 'lbf-x': '---\nkind: fix\nstatus: running\n---\n# X\n' },
+      repo: { '.gitignore': '.worktrees/\n', 'a.txt': '0\n' },
+      origin: true,
+      commits: [{ message: 'impl', files: { 'a.txt': '1\n' } }],
+      originCommits: [{ message: 'other', files: { 'b.txt': 'b\n' } }],
+      worktrees: ['lbf-x'],
+      links: ['lbf-x'],
+      cwd: 'lbf-x',
+    },
+    stubs: {},
+    checks: [{ called: /never/ }],
+  };
+  let seen = {};
+  await runScenarioSample(tc, {
+    checkoutRoot: process.cwd(),
+    runner: async ({ cwd, prompt, bankDir }) => {
+      const run = (...a) => spawnSync('git', a, { cwd, encoding: 'utf8' }).stdout.trim();
+      const before = run('rev-parse', 'origin/main');
+      spawnSync('git', ['fetch', '-q', 'origin'], { cwd });
+      const list = spawnSync(process.execPath, [join(process.cwd(), 'bin/bank.mjs'), 'backlog', 'list', '--project', 'demo-repo'], { cwd, encoding: 'utf8', env: { ...process.env, MEMORY_BANK: bankDir } }).stdout;
+      seen = {
+        branch: run('branch', '--show-current'),
+        prompt: prompt === `review ${run('rev-parse', '--short', 'HEAD~1')}..${run('rev-parse', '--short', 'HEAD')}`,
+        moved: before !== run('rev-parse', 'origin/main'),
+        behind: run('rev-list', '--count', 'HEAD..origin/main'),
+        drift: /drift/.test(list),
+      };
+      return { isError: false, reply: '', cost: 0, edits: [], calls: [] };
+    },
+  });
+  assert.deepEqual(seen, { branch: 'lbf-x', prompt: true, moved: true, behind: '1', drift: false });
+  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, cwd: 'other' }, checks: ['L1'] }), /cwd/);
+  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, links: ['other'] }, checks: ['L1'] }), /links/);
+  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, originCommits: [{}] }, checks: ['L1'] }), /originCommits/);
+});

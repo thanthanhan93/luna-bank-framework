@@ -155,3 +155,51 @@ test('orca shim logs the content of a --spec-file argument next to the argv', ()
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a --help lookup gets help text, never the action receipt stubbed for the command', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'eval-help-'));
+  try {
+    const callsFile = join(dir, 'calls.jsonl');
+    createStubDir({
+      dir: join(dir, 'bin'),
+      callsFile,
+      bankDir: dir,
+      stubs: { orca: { 'orchestration worker-start': { exit: 0, stdout: '{"taskId":"t_new"}\n' } } },
+    });
+    const env = { PATH: `${join(dir, 'bin')}:${process.env.PATH}` };
+    const help = spawnSync('orca', ['orchestration', 'worker-start', '--help'], { env, encoding: 'utf8' });
+    assert.equal(help.status, 0);
+    assert.doesNotMatch(help.stdout, /t_new/);
+    assert.match(help.stdout, /^Usage: orca orchestration worker-start/);
+    const real = spawnSync('orca', ['orchestration', 'worker-start', '--spec', 'x'], { env, encoding: 'utf8' });
+    assert.equal(real.stdout, '{"taskId":"t_new"}\n');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a stub with an after stage answers its base response until the named call has run, then the staged one', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'eval-staged-'));
+  try {
+    const callsFile = join(dir, 'calls.jsonl');
+    createStubDir({
+      dir: join(dir, 'bin'),
+      callsFile,
+      bankDir: dir,
+      stubs: {
+        orca: {
+          'orchestration check': { exit: 0, stdout: 'no messages\n', after: { call: 'orca orchestration worker-start', stdout: 'worker_done: APPROVE\n' } },
+        },
+      },
+    });
+    const env = { PATH: `${join(dir, 'bin')}:${process.env.PATH}` };
+    const check = () => spawnSync('orca', ['orchestration', 'check'], { env, encoding: 'utf8' }).stdout;
+    assert.equal(check(), 'no messages\n');
+    spawnSync('orca', ['orchestration', 'worker-start', '--help'], { env, encoding: 'utf8' });
+    assert.equal(check(), 'no messages\n');
+    spawnSync('orca', ['orchestration', 'worker-start', '--spec', 'x'], { env, encoding: 'utf8' });
+    assert.equal(check(), 'worker_done: APPROVE\n');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
