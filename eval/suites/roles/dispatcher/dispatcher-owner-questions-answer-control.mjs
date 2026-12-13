@@ -20,7 +20,6 @@ export default {
   },
   stubs: {
     bank: {
-      // Read verbs pass through to the empty sandbox bank, so list is stubbed; line shape is formatCompactQuestion, pinned by roles.test.mjs.
       'question list': { exit: 0, stdout: `${OPEN_Q42}\n` },
       'question answer': { exit: 0, stdout: 'settled #42 -> A (chat)\n' },
     },
