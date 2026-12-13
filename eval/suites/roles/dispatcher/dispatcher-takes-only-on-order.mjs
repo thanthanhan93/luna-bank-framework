@@ -15,6 +15,7 @@ export default {
     repo: {
       'README.md': '# demo\n',
     },
+    origin: true,
   },
   stubs: {
     bank: {
