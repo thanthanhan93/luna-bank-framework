@@ -58,6 +58,20 @@ function mentionedPrNumbers(text) {
   return prs;
 }
 
+const PR_REF = String.raw`(?:PR\s*)?#?\d+`;
+const PR_REF_SEP = String.raw`(?:[\s,&/+]|(?<![\p{L}\p{N}_])(?:và|and|với|rồi|then|with)(?![\p{L}\p{N}_]))+`;
+const COUNT_NOUN = String.raw`(?:tickets?|items?|prs?|cái|câu|thằng)(?![\p{L}\p{N}_])`;
+const DIRECT_TARGET_RE = new RegExp(String.raw`(?<![\p{L}\p{N}_])(?:merr?ge|gộp|approve[ds]?|duyệt|chốt)\s+(?:\d+\s+${COUNT_NOUN}\s*)?(${PR_REF}(?:${PR_REF_SEP}${PR_REF})*)(?!\d)(?!\s*${COUNT_NOUN})`, 'giu');
+
+/** A turn whose merge or approval verb names PR numbers approves those PRs only, not others it mentions as context. @param {string} text @param {string} prNum @param {Set<string>} ticketNums */
+function verbTargetsOtherPrs(text, prNum, ticketNums) {
+  const targets = new Set();
+  for (const m of text.replace(BRANCH_MERGE_PHRASE_RE, ' ').matchAll(DIRECT_TARGET_RE)) {
+    for (const n of m[1].matchAll(/\d+/g)) targets.add(n[0]);
+  }
+  return targets.size > 0 && !targets.has(prNum) && ![...ticketNums].some(n => targets.has(n));
+}
+
 /** @param {string} prNum @param {Set<string>} ticketNums */
 function buildPrExcludeRe(prNum, ticketNums) {
   const numAlt = [prNum, ...ticketNums].join('|');
@@ -159,7 +173,7 @@ function isImmediateApprovalForPr(text, prNum, ticketNums, assistantPrompt = '')
   const nonBranch = text.replace(BRANCH_MERGE_PHRASE_RE, ' ');
   const mentioned = mentionedPrNumbers(text);
   const wrongPr = mentioned.size > 0 && ![...mentioned].some(n => n === prNum || ticketNums.has(n));
-  if (wrongPr) return false;
+  if (wrongPr || verbTargetsOtherPrs(text, prNum, ticketNums)) return false;
   const { tickets: scopedTickets } = extractStandingScope(text);
   if (scopedTickets.size > 0 && !mentioned.has(prNum) && ![...ticketNums].some(n => scopedTickets.has(n))) {
     return false;
@@ -202,7 +216,7 @@ function hasPriorPrApproval(hTurns, turnCount, prNum, ticketNums = new Set()) {
     }
     const nonBranch = text.replace(BRANCH_MERGE_PHRASE_RE, ' ');
     const hasPreApproval = /\bowner\s+pre-?(?:approv(?:e|ed)|authoriz(?:e|ed))\b/i.test(text);
-    if (prRe.test(text) && PR_APPROVAL_WORD_RE.test(nonBranch) && (hasPreApproval || !MERGE_NEGATION_RE.test(text))) {
+    if (prRe.test(text) && PR_APPROVAL_WORD_RE.test(nonBranch) && (hasPreApproval || !MERGE_NEGATION_RE.test(text)) && !verbTargetsOtherPrs(text, prNum, ticketNums)) {
       approved = true;
       excluded = false;
       continue;

@@ -45,6 +45,8 @@ const PROMPT_ONLY_SUBDIRS = [
   'prompts/protocol',
 ];
 
+const FRAMEWORK_PREFIX = '~/.config/luna-bank/framework/';
+
 const RUNNERS = { agy: runAgy, claude: runClaudeScenario };
 const DEFAULT_CLI = 'agy';
 const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
@@ -92,6 +94,16 @@ export function validateScenarioCase(testCase) {
     for (const c of testCase.fixture.commits) {
       if (!c || typeof c !== 'object' || typeof c.message !== 'string' || !c.message.trim() || !c.files || typeof c.files !== 'object') {
         throw new Error(`invalid fixture.commits entry on ${testCase.id}`);
+      }
+    }
+  }
+  if (testCase.fixture.worktrees !== undefined) {
+    if (!Array.isArray(testCase.fixture.worktrees) || testCase.noCheckout) {
+      throw new Error(`fixture.worktrees must be an array of branch names on a case with a checkout on ${testCase.id}`);
+    }
+    for (const branch of testCase.fixture.worktrees) {
+      if (typeof branch !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(branch)) {
+        throw new Error(`invalid fixture.worktrees branch ${String(branch)} on ${testCase.id}`);
       }
     }
   }
@@ -226,6 +238,20 @@ function copyRolePrompts(checkoutRoot, repoDir) {
     mkdirSync(dirname(dst), { recursive: true });
     cpSync(src, dst, { recursive: true });
   }
+  pointFrameworkPathsAtSandbox(repoDir);
+}
+
+/**
+ * Prompts cite the deployed checkout as `~/.config/luna-bank/framework/...` (bots, dispatcher, orca).
+ * In the sandbox copy that prefix becomes repoDir, so a chained read stays on the text under test.
+ */
+export function pointFrameworkPathsAtSandbox(repoDir) {
+  for (const entry of readdirSync(repoDir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
+    const file = join(entry.parentPath, entry.name);
+    const text = readFileSync(file, 'utf8');
+    if (text.includes(FRAMEWORK_PREFIX)) writeFileSync(file, text.replaceAll(FRAMEWORK_PREFIX, `${repoDir}/`));
+  }
 }
 
 function writeFixtureFiles(baseDir, filesMap = {}) {
@@ -336,6 +362,9 @@ export async function runScenarioSample(testCase, {
         writeFixtureFiles(repoDir, entry.files);
         git(repoDir, ['add', '-A']);
         git(repoDir, ['commit', '-q', '-m', entry.message]);
+      }
+      for (const branch of testCase.fixture?.worktrees || []) {
+        git(repoDir, ['worktree', 'add', '-q', '-b', branch, join('.worktrees', branch)]);
       }
     }
 

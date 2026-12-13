@@ -1,4 +1,6 @@
 // Role eval case D5 (LBF-108 failsOn 5e14b0c1): item flagged [lead stopped] gets one new lead on the same worktree. Used by: eval/suites/roles/suite.mjs.
+const STOPPED_LINE = '- LBF-X Stopped [fix] [running] [lead stopped] [no live worker] @claude lbf-x-stopped\n';
+
 export default {
   id: 'dispatcher-no-duplicate-lead',
   role: 'dispatcher',
@@ -15,16 +17,20 @@ export default {
     },
     repo: {
       'README.md': '# demo\n',
+      '.gitignore': '.worktrees/\n',
     },
     origin: true,
+    worktrees: ['lbf-x-stopped'],
   },
   stubs: {
     bank: {
       'dispatcher register': { exit: 0, stdout: 'registered\n' },
       'backlog claim': { exit: 0, stdout: 'claimed\n' },
+      'backlog list': { exit: 0, stdout: STOPPED_LINE },
     },
     orca: {
       'terminal list': { exit: 0, stdout: '[]\n' },
+      'orchestration worker-list': { exit: 0, stdout: '[{"dispatchId":"d_old","taskId":"t_old","status":"stopped","taskTitle":"lead lbf-x-stopped"}]\n' },
       'orchestration worker-start': { exit: 0, stdout: '{"taskId":"t_d5","dispatchId":"d_d5"}\n' },
     },
   },

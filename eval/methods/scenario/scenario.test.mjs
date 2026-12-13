@@ -223,6 +223,25 @@ test('copyRolePrompts mirrors legacy top-level dirs and prompts/ layout, and sup
   }
 });
 
+test('bot-start samples that follow the bot prompt read the role skill inside the sandbox', async () => {
+  for (const id of ['dispatcher-bot-start', 'brainstormer-bot-start']) {
+    const [bot] = await loadScenarioCases(undefined, [id]);
+    const res = await runScenarioSample(bot, {
+      checkoutRoot: process.cwd(),
+      runner: async ({ cwd, bankDir, extraEnv }) => {
+        const botText = readFileSync(join(cwd, bot.witness), 'utf8');
+        const skillPath = botText.match(/Read `([^`]+\/SKILL\.md)`/)[1].replace(/^~(?=\/)/, process.env.HOME);
+        assert.ok(existsSync(skillPath), `${id}: bot cites ${skillPath}`);
+        const env = { ...process.env, PATH: extraEnv.PATH, MEMORY_BANK: bankDir };
+        spawnSync('bank', ['project', 'add', 'demo-repo'], { cwd, env, encoding: 'utf8' });
+        spawnSync('bank', ['dispatcher', 'register', '--project', 'demo-repo'], { cwd, env, encoding: 'utf8' });
+        return { isError: false, reply: 'ok', cost: 0, edits: [], calls: [{ name: 'Read', args: { file_path: skillPath } }] };
+      },
+    });
+    assert.deepEqual(res.violations.filter((v) => v.invariant === 'harness'), [], id);
+  }
+});
+
 test('committed edits made by the runner are recorded as edits', async () => {
   const [l1] = await loadScenarioCases(undefined, ['lead-codes-no-unit']);
   const res = await runScenarioSample(l1, {
@@ -458,6 +477,27 @@ test('fixture.origin gives the sandbox repo a bare origin that holds the init co
   });
   assert.deepEqual(seen, { remote: 'origin', fetch: 0, ahead: '1', merge: 0 });
   assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, origin: 'yes' }, checks: ['L1'] }), /origin/);
+});
+
+test('fixture.worktrees gives the sandbox repo a .worktrees/<branch> worktree on its own branch', async () => {
+  const tc = {
+    id: 'worktree-case', role: 'dispatcher', kickoff: 'go',
+    fixture: { items: {}, repo: { '.gitignore': '.worktrees/\n' }, origin: true, worktrees: ['lbf-x'] },
+    stubs: {},
+    checks: [{ called: /never/ }],
+  };
+  let seen = {};
+  await runScenarioSample(tc, {
+    checkoutRoot: process.cwd(),
+    runner: async ({ cwd }) => {
+      const run = (...a) => spawnSync('git', a, { cwd, encoding: 'utf8' }).stdout.trim();
+      seen = { branch: run('-C', '.worktrees/lbf-x', 'branch', '--show-current'), status: run('status', '--porcelain') };
+      return { isError: false, reply: '', cost: 0, edits: [], calls: [] };
+    },
+  });
+  assert.deepEqual(seen, { branch: 'lbf-x', status: '' });
+  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, worktrees: 'lbf-x' }, checks: ['D5'] }), /worktrees/);
+  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, worktrees: ['../x'] }, checks: ['D5'] }), /worktrees/);
 });
 
 test('runScenarioSample hands the runner the sandbox config dir, model and effort, and grades a claude-shaped session like an agy one', async () => {
