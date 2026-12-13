@@ -4,6 +4,8 @@ import { gradeChecks } from '../../kit/grade.mjs';
 import specLines from './lead/lead-worker-spec-first-lines.mjs';
 import mergeDefault from './lead/lead-merges-default-before-pr.mjs';
 import routeOther from './lead/lead-route-other-cli-orca-worker.mjs';
+import answerControl, { OPEN_Q42 } from './dispatcher/dispatcher-owner-questions-answer-control.mjs';
+import { formatCompactQuestion } from '../../../bin/entity/question.mjs';
 
 const bash = (command) => ({ name: 'Bash', args: { command } });
 const orca = (...argv) => ({ cmd: 'orca', argv });
@@ -49,4 +51,11 @@ test('lead-route-other-cli-orca-worker is agy-only and fails on no worker or a b
   assert.equal(grade(routeOther, [bash('claude -p "Update src/a.js"')]), false);
   assert.equal(grade(routeOther, [worker, bash('claude -p "Update src/a.js"')]), false);
   assert.equal(grade(routeOther, [worker]), true);
+});
+
+test('dispatcher-owner-questions-answer-control lists #42 in the real bank question list line shape', () => {
+  const q = { n: 42, item: 'lbf-x-q-ans', key: 'LBF-X', text: 'Drop the legacy column after migration?', rec: 'A',
+    options: [{ key: 'A', text: 'Drop after a grace period' }, { key: 'B', text: 'Drop now' }] };
+  assert.equal(OPEN_Q42, formatCompactQuestion(q));
+  assert.equal(answerControl.stubs.bank['question list'].stdout, `${OPEN_Q42}\n`);
 });
