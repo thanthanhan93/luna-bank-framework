@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "3b6d6242a9c84c3ba37812addc0026c102290ebd"
+      "revision": "524e16fd4ba60d66b50230d80fe4919b87f92184"
     },
     "legend": {
       "entries": {
@@ -6666,8 +6666,8 @@
       "type": "external",
       "label": "graphify-fresh.mjs",
       "sublabel": "checks or stamps graphify-out…",
-      "run": "node tools/graphify-fresh/graphify-fresh.mjs [--stamp]",
-      "usedBy": "owner",
+      "run": "node tools/graphify-fresh/graphify-fresh.mjs [--stamp | --stamp-error <reason>]",
+      "usedBy": "owner, hooks/git post-checkout and post-merge",
       "pos": [
         492,
         4040
@@ -6830,6 +6830,27 @@
       ]
     },
     {
+      "id": "tools_spec_proven_by_spec_proven_by_mjs",
+      "type": "external",
+      "label": "spec-proven-by.mjs",
+      "sublabel": "report test: <path> \"<title>\"…",
+      "run": "node tools/spec-proven-by/spec-proven-by.mjs [specDir]",
+      "usedBy": "owner",
+      "pos": [
+        40,
+        4140
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "tools/spec-proven-by/spec-proven-by.mjs"
+        }
+      ]
+    },
+    {
       "id": "tools_strict_ratchet_strict_ratchet_mjs",
       "type": "external",
       "label": "strict-ratchet.mjs",
@@ -6837,7 +6858,7 @@
       "run": "node tools/strict-ratchet/strict-ratchet.mjs",
       "usedBy": "CI",
       "pos": [
-        40,
+        266,
         4140
       ],
       "size": [
@@ -6858,7 +6879,7 @@
       "run": "node tools/test-run/test-run.mjs [--changed] [--no-lock]",
       "usedBy": "CI",
       "pos": [
-        266,
+        492,
         4140
       ],
       "size": [
@@ -7539,6 +7560,7 @@
         "tools_reconcile_session_cost_reconcile_session_cost_mjs",
         "tools_session_analysis_session_analysis_mjs",
         "tools_session_audit_session_audit_mjs",
+        "tools_spec_proven_by_spec_proven_by_mjs",
         "tools_strict_ratchet_strict_ratchet_mjs",
         "tools_test_run_test_run_mjs"
       ],

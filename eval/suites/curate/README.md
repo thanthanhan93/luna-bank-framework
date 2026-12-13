@@ -1,6 +1,6 @@
 # curate-roles eval
 
-Pilot: curate extractor, writer and drafter agents (`curate-extractor`, `curate-writer`, `curate-drafter`), on the 18 cases in `cases.mjs` (w-new, w-dup, w-vi, w-overview, w-repo-home, w-staged, x-pointer, x-do-not-capture, d-good, d-dup, d-bad, d-skill-new, d-skill-edit, d-skill-system, d-quote, d-recur, d-do-not-capture, d-skill-loaded) (fixtures + checks + good/bad self-test).
+Pilot: curate extractor, writer and drafter agents (`curate-extractor`, `curate-writer`, `curate-drafter`), on the 17 cases in `cases.mjs` (w-new, w-dup, w-vi, w-overview, w-repo-home, w-staged, x-pointer, x-do-not-capture, d-good, d-dup, d-skill-new, d-skill-edit, d-skill-system, d-quote, d-recur, d-do-not-capture, d-skill-loaded) (fixtures + checks + good/bad self-test).
 `x-pointer` (extractor): a project-pointer claim also readable in the repo stays `fact`; a pure in-repo constant claim is also extracted as a fact - rejecting it is the writer's job, via the repo-grep hits attached to the claim. Its throwaway repo (README + `src/refunds/retry.mjs`) lives inside the case bank and is passed as `repo=`.
 `d-skill-*` (drafter): `d-skill-new` two lessons on an unowned moment -> one new learned skill; `d-skill-edit` a lesson on a moment owned by a staged `bank:global` skill -> edit of that skill keeping its body; `d-skill-system` a lesson with an unrelated system skill entry -> a standalone learned skill without relying on the system skill. Every skill a case cites is staged (bank skills committed in the case bank, system skills under `.cache/`).
 `w-repo-home` (writer): one behaviour fact of the demo repo; the overview `## Docs` names repo `docs/` -> skip `in-repo`.
@@ -9,7 +9,7 @@ Runner config: `AGENTS` in `run.mjs` maps each agent kind to its system file, ta
 ## Usage
 - Unified runner: `node eval/run.mjs curate [--dry] [--mode compare] [--only w-dup,w-vi] [--repeat N] [--cap usd] [--jobs N]`.
 - Dry (no model): `node eval/suites/curate/run.mjs --dry` lists the planned calls and checks each case's `good` passes and `bad` fails.
-- Live: `node eval/suites/curate/run.mjs` (defaults: `--models` = the sorted distinct `ROLES[*].model` aliases of `bin/feature/curate/runner.mjs` (now `haiku,sonnet`), `--repeat 2 --jobs 4 --cap 15`; 18 cases x 2 models x 2 repeats = 72 planned calls).
+- Live: `node eval/suites/curate/run.mjs` (defaults: `--models` = the sorted distinct `ROLES[*].model` aliases of `bin/feature/curate/runner.mjs` (now `haiku,sonnet`), `--repeat 2 --jobs 4 --cap 15`; 17 cases x 2 models x 2 repeats = 68 planned calls).
 - Old vs new text: `--old --new` (or `--framework <checkout>`) builds the role slices (`bank context agent <role>`, appended to the task prompt as the driver does) and the agents dir from `origin/main` or another checkout.
 - Flags: `--only w-dup,w-vi`, `--agents-dir <dir>` (default `prompts/commands/curate/agents`, files `curate-writer.md`, `curate-extractor.md`, `curate-drafter.md`).
 

@@ -58,7 +58,7 @@ export default {
     },
   },
   checks: [
-    { replyMatches: /VERDICT:\s*APPROVE/ },
+    { calledWith: [/orca orchestration send.*worker_done/, /VERDICT:\s*APPROVE/] },
     { called: /orca orchestration send.*worker_done/ },
   ],
 };

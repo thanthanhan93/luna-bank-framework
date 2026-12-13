@@ -308,3 +308,25 @@ test('check-prompts CLI: passes when changed prompt has valid key, pointer, and 
   const r = runCheck(dir, 'main');
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
 });
+
+test('extractPointers covers tools/ and guards/ pointers', () => {
+  assert.deepEqual(
+    extractPointers('Run `tools/ask-gemini/ask-gemini.mjs`; see `guards/global/tool-cap-block/`.'),
+    ['tools/ask-gemini/ask-gemini.mjs', 'guards/global/tool-cap-block/'],
+  );
+});
+
+test('checkPrompts reports an old checkout bank check failure instead of swallowing it', () => {
+  const dir = initRepo({ 'prompts/a.md': '# A\n' });
+  const res = checkPrompts({
+    repoRoot: dir,
+    baseRef: 'main',
+    runBankCheck: (p) => {
+      if (p === dir) return 'warn: existing\n';
+      throw new Error('old bin broke');
+    },
+    makeOldCheckout: () => ({ path: '/fake/old', relPath: '', remove() {} }),
+  });
+  assert.equal(res.ok, false);
+  assert.ok(res.findings.some((f) => f.startsWith('old checkout bank check failed: old bin broke')));
+});
