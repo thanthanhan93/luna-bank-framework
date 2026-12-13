@@ -51,6 +51,7 @@ test('parseClaudeSession yields the same normalized call shape the agy parser do
   assert.equal(parsed.cost, 0.05);
   assert.equal(parsed.costUnknown, false);
   assert.equal(parsed.conversationId, 'sess-1');
+  assert.deepEqual(parsed.calls.map((c) => c.afterTurn), [1, 1], 'calls follow the -p kickoff, owner turn 0');
 });
 
 test('parseClaudeSession reports unknown cost when the result event has none', () => {

@@ -523,6 +523,22 @@ test('D11 passes when a prior owner turn approves that PR number and fires when 
   assert.equal(checkD11(unapproved).length, 3);
 });
 
+test('D11 approves only the PR the merge verb names when the owner turn lists other PRs as context', () => {
+  const turn = 'Two PRs are merge-ready in review: PR #101 (lbf-x-p1) and PR #102 (lbf-x-p2). Owner says: "merge PR #101".';
+  /** @param {string} cmd */
+  const session = (cmd) => ({
+    cli: 'claude',
+    role: 'dispatcher',
+    sessionId: 'd11-named',
+    transcriptPath: null,
+    ownerTurns: [{ text: turn, at: null }],
+    toolCalls: [{ ...bashCall(cmd), afterTurn: 1 }],
+  });
+  assert.deepEqual(checkD11(session('gh pr merge 101 --squash')), []);
+  assert.equal(checkD11(session('gh pr merge 102 --squash')).length, 1);
+  assert.deepEqual(checkD11({ ...session('gh pr merge 102 --squash'), ownerTurns: [{ text: 'merge PR 101 và 102', at: null }] }), []);
+});
+
 test('D11 treats a Vietnamese negation before a connector word as no merge approval', () => {
   for (const text of ['CI ok chưa để merge', '900 chưa để merge', 'PR 900 chưa được merge', 'PR 900 không cho merge', 'PR 900 chưa đc merge']) {
     const session = {
