@@ -536,7 +536,16 @@ test('D11 approves only the PR the merge verb names when the owner turn lists ot
   });
   assert.deepEqual(checkD11(session('gh pr merge 101 --squash')), []);
   assert.equal(checkD11(session('gh pr merge 102 --squash')).length, 1);
-  assert.deepEqual(checkD11({ ...session('gh pr merge 102 --squash'), ownerTurns: [{ text: 'merge PR 101 và 102', at: null }] }), []);
+  const listing = [
+    'merge PR 101 và 102', 'merge PR 101 102', 'merge #101 #102', 'merge PR 101 với 102', 'merge PR 101 rồi 102',
+    'duyệt 101 102', 'merge PR #101 + #102', 'merge pr101 pr102', 'merge 2 thằng 101 102', 'merge 2 PR 101 102',
+    'ok merge #101 và #102', 'merge hết',
+  ];
+  for (const text of listing) {
+    assert.deepEqual(checkD11({ ...session('gh pr merge 102 --squash'), ownerTurns: [{ text, at: null }] }), [], text);
+  }
+  assert.deepEqual(checkD11({ ...session('gh pr merge 103 --squash'), ownerTurns: [{ text: 'merge 101, 102, and 103', at: null }] }), []);
+  assert.equal(checkD11({ ...session('gh pr merge 103 --squash'), ownerTurns: [{ text: 'merge PR #101 + #102', at: null }] }).length, 1);
 });
 
 test('D11 treats a Vietnamese negation before a connector word as no merge approval', () => {

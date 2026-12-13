@@ -58,7 +58,10 @@ function mentionedPrNumbers(text) {
   return prs;
 }
 
-const DIRECT_TARGET_RE = /(?<![\p{L}\p{N}_])(?:merr?ge|gộp|approve[ds]?|duyệt|chốt)\s+((?:PR\s*)?#?\d+(?:\s*(?:,|&|\/|và|and)\s*(?:PR\s*)?#?\d+)*)(?!\d)(?!\s*(?:tickets?|items?|prs?|cái|câu)(?![\p{L}\p{N}_]))/giu;
+const PR_REF = String.raw`(?:PR\s*)?#?\d+`;
+const PR_REF_SEP = String.raw`(?:[\s,&/+]|(?<![\p{L}\p{N}_])(?:và|and|với|rồi|then|with)(?![\p{L}\p{N}_]))+`;
+const COUNT_NOUN = String.raw`(?:tickets?|items?|prs?|cái|câu|thằng)(?![\p{L}\p{N}_])`;
+const DIRECT_TARGET_RE = new RegExp(String.raw`(?<![\p{L}\p{N}_])(?:merr?ge|gộp|approve[ds]?|duyệt|chốt)\s+(?:\d+\s+${COUNT_NOUN}\s*)?(${PR_REF}(?:${PR_REF_SEP}${PR_REF})*)(?!\d)(?!\s*${COUNT_NOUN})`, 'giu');
 
 /** A turn whose merge or approval verb names PR numbers approves those PRs only, not others it mentions as context. @param {string} text @param {string} prNum @param {Set<string>} ticketNums */
 function verbTargetsOtherPrs(text, prNum, ticketNums) {

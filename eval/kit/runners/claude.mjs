@@ -31,7 +31,6 @@ export function parseClaudeSession(events) {
   const resultEv = [...events].reverse().find((ev) => ev?.type === 'result') ?? null;
   const conversationId = resultEv?.session_id ?? initEv?.session_id ?? null;
   const session = normalizeRecords({ cli: 'claude', sessionId: String(conversationId ?? '') }, records);
-  // stream-json omits the -p prompt, which is owner turn 0: every call follows it (agy sets afterTurn 1 the same way).
   const toolCalls = session.toolCalls.map((tc) => ({ ...tc, afterTurn: (tc.afterTurn ?? 0) + 1 }));
   const edits = [];
   for (const tc of toolCalls) {
