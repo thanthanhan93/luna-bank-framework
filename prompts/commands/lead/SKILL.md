@@ -57,5 +57,5 @@ After your `worker_done` under `Completion`, end the turn with no handoff: the i
 - Send the `ask` (context limit reached, the log path) and wait: the dispatcher stops you and starts the replacement.
 
 ## Completion
-- **Dispatcher-spawned** (kickoff carries a Task/Dispatch ID): write a session log per `prompts/protocol/log.md` and send `worker_done` with the PR URL, the reviewer verdict, the pinned head SHA and the log path.
+- **Dispatcher-spawned** (kickoff carries a Task/Dispatch ID): write a session log per `prompts/protocol/log.md`; Read `prompts/protocol/kanban.md` `Todo` and `Review` and tick each finished Todo line with `bank backlog todo --done`; then send `worker_done` with the PR URL, the reviewer verdict, the pinned head SHA and the log path.
 - **User-invoked**: report the result to the user and stay open.

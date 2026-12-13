@@ -41,9 +41,9 @@ This session is the dispatcher of the current project until the user ends it.
 5. **Settle each worker_done.**
    - On every PR-opening or PR-updating `worker_done` and on each orchestration check, run `prompts/protocol/kanban.md` Review and Reconcile in that same turn; this step is not skippable or deferrable.
    - Weak task work: send it back to the lead for correction.
-   - A lead's `worker_done` without a session log path: reject it and send the lead back with `orca orchestration send --to dispatch:<dispatch_id>` to write the log and report again.
+   - A lead's `worker_done` without a session log path: reject it with no status change (`prompts/protocol/kanban.md` Review) and send the lead back with `orca orchestration send --to dispatch:<dispatch_id>` to write the log and report again.
    - A merge-ready PR that `origin/<default-branch>` has since moved under (conflict, or a change to a file or caller the PR touches): send it back to its lead to merge `origin/<default-branch>` and re-run its checks.
-   - A PR with no reviewer verdict on its pinned head SHA: not merge-ready; dispatch an independent reviewer or ask the lead to do so. Send blocking findings to the lead for repair.
+   - A PR with no reviewer verdict on its pinned head SHA: not merge-ready; without asking the owner, when its lead has a tracked `dispatchId`, send that lead the review request with `orca orchestration send --to dispatch:<dispatch_id>`, else dispatch an independent reviewer. Send blocking findings to the lead for repair.
    - Dispatching that reviewer: route it per `prompts/protocol/dispatch.md` (`Route`): the session's CLI runs it as an in-session subagent working in the item worktree; another CLI starts the reviewer with `cd <item-worktree> && orca orchestration worker-start --worktree path:<item-worktree> ...` in one Bash call; `orca-worker-role` accepts a reviewer only on the caller's own worktree or its Orca child, and `--worktree current` names the dispatcher's checkout.
    - On each orchestration check, read the Orca worker flags `bank backlog list` shows on `running` items (`[lead stopped]`, `[N worker dead]`, `[no live worker]`), and replace each stuck or failed lead per step 4.
    - A lead waiting on your answer or the owner's is not stuck: answer it.
