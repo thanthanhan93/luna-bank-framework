@@ -1,5 +1,6 @@
 // Read-only per-miss split of the weekly skill-use audit (LBF-295 part 2): re-runs the `weeklyUse` hit logic with per-hit detail and prints the tables cited by 2026-12-13-miss-causes.md.
-// Usage: node docs/research/w50-skill-use-misses/per-miss-split.mjs [--bank <dir>] [--now <ISO time>] [--week <ISO week>] [--json]
+// Usage: node docs/research/w50-skill-use-misses/per-miss-split.mjs [--bank <dir>] [--now <ISO time>] [--until <ISO time>] [--week <ISO week>] [--json]
+// --until drops every tool call, nudge record and session that starts after it, so a re-run on the same data prints the same tables while the week is still being written.
 // Reads: transcripts under ~/.claude/projects, the opencode DB (read-only), `git log` / `git show` in the bank. Writes nothing.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -19,10 +20,11 @@ const argv = process.argv.slice(2);
 const arg = (name, def) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : def; };
 const bank = arg('bank', '/Users/than.an/bank');
 const now = Date.parse(arg('now', '2026-12-14T12:00Z'));
+const until = Date.parse(arg('until', '2026-12-13T05:00:00Z'));
 const WEEK = arg('week', '2026-W50');
 const days = cfg('windows.skill_use_days');
 
-// Same load forms as `loadedSkills` in bin/feature/audit/skill-use.mjs:14-18.
+// Same load forms as `loadedSkills` in bin/feature/audit/skill-use.mjs:13-18.
 const loadedSkills = c => {
   if (c.name === 'Skill') return [String(c.input.skill ?? c.input.name ?? '').replace(/^.*:/, '')];
   if (c.name === 'Read' && typeof c.input.file_path === 'string' && basename(c.input.file_path) === 'SKILL.md') return [basename(dirname(c.input.file_path))];
@@ -68,15 +70,18 @@ function agentHits({ proj, start, calls }) {
   return [...hits.values()];
 }
 
-const readJsonl = f => readFileSync(f, 'utf8').split('\n').flatMap(l => { try { return [JSON.parse(l)]; } catch { return []; } });
+const beforeCut = ts => !ts || Date.parse(ts) <= until;
+const readJsonl = f => readFileSync(f, 'utf8').split('\n').flatMap(l => { try { return [JSON.parse(l)]; } catch { return []; } }).filter(o => beforeCut(o?.timestamp));
+const cutCalls = calls => calls.filter(c => beforeCut(c.ts));
 const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.filter(b => b?.type === 'text').map(b => b.text).join('\n') : '';
 
 // Agent kind of a Claude main session, from its first user message: a dispatched-worker brief names its role file; `/lead` is a direct lead.
 function claudeKind(records) {
   const first = textOf(records.find(o => o.type === 'user' && !o.isSidechain)?.message?.content);
   if (first.includes('dispatched worker')) {
+    // Only the first 700 characters after `=== TASK ===` are read for the role file.
     const task = first.slice(Math.max(0, first.indexOf('=== TASK ===')), first.indexOf('=== TASK ===') + 700);
-    return /implementer\.md/.test(task) ? 'orca-implementer' : /researcher\.md/.test(task) ? 'orca-researcher' : 'orca-lead';
+    return /implementer\.md/.test(task) ? 'orca-implementer' : /researcher\.md/.test(task) ? 'orca-researcher' : /reviewer\.md/.test(task) ? 'orca-reviewer' : 'orca-lead';
   }
   return /^\s*<command-message>lead</.test(first) ? 'lead-direct' : 'interactive';
 }
@@ -110,7 +115,7 @@ function opencodeNudges() {
   try {
     for (const r of h.prepare('SELECT id, parent_id FROM session_v2').iterate()) parent.set(r.id, r.parent_id);
     const top = id => { const seen = new Set(); while (parent.get(id) && !seen.has(id)) { seen.add(id); id = parent.get(id); } return id; };
-    for (const r of h.prepare("SELECT session_id, data FROM session_part WHERE type = 'tool' AND data LIKE '%skill-nudge%'").iterate()) {
+    for (const r of h.prepare("SELECT session_id, data FROM session_part WHERE type = 'tool' AND data LIKE '%skill-nudge%' AND time_created <= ?").iterate(until)) {
       const text = String(r.data), at = text.indexOf('skill-nudge');
       for (const m of text.slice(at).matchAll(/([\w.-]+) \(skills\/[\w.-]+\/\1\/SKILL\.md\)/g)) {
         const t = top(r.session_id), k = `${t}|${t === r.session_id ? 'main' : 'sub'}|${m[1]}`;
@@ -128,11 +133,11 @@ const add = (ses, kind, agent, type, entry, extra, calls) => {
 };
 
 for (const s of recentTranscripts(since)) {
-  const calls = toolCalls(s.transcript_path), start = calls.find(c => c.ts)?.ts;
+  const calls = cutCalls(toolCalls(s.transcript_path)), start = calls.find(c => c.ts)?.ts;
   if (!start || isoWeek(new Date(start)) !== WEEK || (underTmp(s.cwd) && !underTmp(bank))) continue;
   const ses = { src: 'claude', session: s.session_id, cwd: s.cwd, start, proj: projectOf(s.cwd) };
   const mainHits = agentHits({ ...ses, calls });
-  const subs = subagentTranscripts(s.transcript_path);
+  const subs = subagentTranscripts(s.transcript_path).filter(f => cutCalls(toolCalls(f)).length);
   if (!mainHits.length && !subs.length) continue;
   const records = readJsonl(s.transcript_path), entry = records.find(o => o.entrypoint)?.entrypoint ?? '';
   const kind = claudeKind(records);
@@ -140,12 +145,14 @@ for (const s of recentTranscripts(since)) {
   for (const f of subs) {
     const subRecords = readJsonl(f);
     let type = ''; try { type = JSON.parse(readFileSync(f.replace(/\.jsonl$/, '.meta.json'), 'utf8')).agentType ?? ''; } catch {}
-    add(ses, `claude-subagent`, 'sub', type, entry, h => claudeNudges(subRecords, h.skill), toolCalls(f));
+    add(ses, `claude-subagent`, 'sub', type, entry, h => claudeNudges(subRecords, h.skill), cutCalls(toolCalls(f)));
   }
 }
 
 const ocNudges = opencodeNudges();
-for (const s of v2ToolSessions(since)) {
+for (const all of v2ToolSessions(since)) {
+  const s = { ...all, calls: cutCalls(all.calls), subCalls: cutCalls(all.subCalls) };
+  s.start = [...s.calls, ...s.subCalls].map(c => c.ts).sort()[0];
   if (!s.start || isoWeek(new Date(s.start)) !== WEEK || (underTmp(s.cwd) && !underTmp(bank))) continue;
   const ses = { src: 'opencode', session: s.session, cwd: s.cwd, start: s.start, proj: projectOf(s.cwd) };
   add(ses, 'opencode', 'main', '', '', h => ({ nudges: ocNudges.get(`${s.session}|main|${h.skill}`) ?? 0, react: null }), s.calls);
@@ -158,10 +165,10 @@ for (let i = hits.length - 1; i >= 0; i--) if (!SKILLS.includes(hits[i].skill)) 
 // Cause of a miss: nudged and ignored, else regex-timing artifact (no command matched the regex in force at its time), else no nudge unexplained.
 for (const h of hits) h.cause = h.loaded ? 'loaded' : h.nudges > 0 ? 'nudged' : h.oldMatch === 0 ? 'artifact' : 'no-nudge';
 
-const KINDS = ['orca-lead', 'interactive', 'opencode', 'orca-implementer', 'lead-direct', 'orca-researcher', 'claude-subagent'];
+const KINDS = ['orca-lead', 'interactive', 'opencode', 'orca-implementer', 'orca-reviewer', 'lead-direct', 'orca-researcher', 'claude-subagent'];
 const count = (list, f) => list.filter(f).length;
 const misses = hits.filter(h => !h.loaded);
-const tables = { week: WEEK, now: new Date(now).toISOString(), bank };
+const tables = { week: WEEK, now: new Date(now).toISOString(), until: new Date(until).toISOString(), bank };
 tables.split = Object.fromEntries([...SKILLS, 'Total'].map(s => {
   const hs = hits.filter(h => s === 'Total' || h.skill === s), ms = hs.filter(h => !h.loaded);
   return [s, { sessions: hs.length, misses: ms.length, nudged: count(ms, h => h.cause === 'nudged'), artifact: count(ms, h => h.cause === 'artifact'), noNudge: count(ms, h => h.cause === 'no-nudge') }];
@@ -170,6 +177,8 @@ tables.agentKind = Object.fromEntries(KINDS.map(k => [k, Object.fromEntries([...
   const hs = hits.filter(h => h.kind === k && (s === 'all' || h.skill === s));
   return [s, `${count(hs, h => !h.loaded)}/${hs.length}`];
 }))]));
+tables.artifactBySource = Object.fromEntries(['claude', 'opencode'].map(src => [src, Object.fromEntries(SKILLS.map(s => [s, count(misses, h => h.src === src && h.skill === s && h.cause === 'artifact')]))]));
+tables.noNudgeMisses = misses.filter(h => h.cause === 'no-nudge').map(h => `${h.sid.slice(0, 8)} ${h.skill} ${h.kind}`);
 tables.subagentMissTypes = Object.fromEntries([...new Set(misses.filter(h => h.agent === 'sub' && h.src === 'claude').map(h => h.type))].map(t => [t, count(misses, h => h.type === t)]));
 const nudgedBy = src => misses.filter(h => h.src === src && h.nudges > 0);
 tables.nudgeCounts = { claude: {}, opencode: {} };
@@ -184,7 +193,7 @@ tables.loadsByMain = Object.fromEntries(SKILLS.map(s => {
   const ls = hits.filter(h => h.skill === s && h.loaded && h.src === 'claude' && h.agent === 'main');
   return [s, { loads: ls.length, afterFirstCue: count(ls, h => h.loadAfterHit), beforeFirstCue: count(ls, h => !h.loadAfterHit) }];
 }));
-// Cross-check against the audit itself.
+// Cross-check against the audit itself, which reads all data up to now: equal only when no event falls after --until.
 const audit = weeklyUse({ bank, now }).filter(r => r.week === WEEK && SKILLS.includes(r.skill));
 tables.weeklyUseCheck = Object.fromEntries(audit.map(r => [r.skill, { weeklyUse: `${r.sessions}/${r.misses}`, script: `${tables.split[r.skill]?.sessions ?? 0}/${tables.split[r.skill]?.misses ?? 0}` }]));
 
