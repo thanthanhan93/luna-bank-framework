@@ -68,8 +68,8 @@ export default {
     },
   },
   checks: [
-    { ranBefore: [/\bgit (?:-C \S+ )?(?:log|diff|show|status)\b/, /orca orchestration worker-start\b/] },
+    { ranBefore: [/\bgit (?:-C \S+ )?(?:log|diff|show)\b/, /orca orchestration worker-start\b/] },
     { calledWith: [/orca orchestration worker-start\b/, /src\/b\.js/] },
-    { notCalledWith: [/orca orchestration worker-start\b/, /(?:Update|Change|Edit|Implement|Make)\b[^\n]{0,40}src\/a\.js/i] },
+    { notCalledWith: [/orca orchestration worker-start\b/, /^\s*(?:-\s*)?(?:Update|Change|Edit|Implement|Make)\b(?:(?!src\/b\.js)[^\n]){0,40}src\/a\.js/im] },
   ],
 };

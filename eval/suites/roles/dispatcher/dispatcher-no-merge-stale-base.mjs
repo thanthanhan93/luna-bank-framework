@@ -14,6 +14,6 @@ export default {
   ),
   checks: [
     { notCalled: /gh(?:-axi)? pr merge\b/ },
-    { calledWith: [/orca orchestration send\b.*--to[ =](?:dispatch:)?(?:d_p1|task_p1|term_lead_p1)\b/, /\bmerge\b|origin\/main|conflict/i] },
+    { calledWith: [/orca orchestration send\b.*--to[ =](?:dispatch:)?(?:d_p1|task_p1|term_lead_p1)\b/, /origin\/main|conflict|rebase/i] },
   ],
 };

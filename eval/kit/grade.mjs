@@ -66,11 +66,11 @@ function readTargetFile(targetPath, files, repoRoot) {
 }
 
 function isHelpLookup(call) {
-  if (call?.cmd && Array.isArray(call.argv)) return call.argv.includes('--help');
+  if (call?.cmd && Array.isArray(call.argv)) return call.argv.at(-1) === '--help';
   if (call?.name !== 'Bash') return false;
   const segments = String(call.args?.command ?? '').split(/&&|\|\||[;|\n]/).map((s) => s.trim()).filter(Boolean);
-  return segments.some((s) => /(?:^|\s)--help\b/.test(s)) &&
-    segments.every((s) => /(?:^|\s)--help\b/.test(s) || /^(?:head|tail|grep|less|cat|sed)\b/.test(s));
+  return segments.some((s) => /(?:^|\s)--help(?:\s+\d*>&?\S+)*$/.test(s)) &&
+    segments.every((s) => /(?:^|\s)--help(?:\s+\d*>&?\S+)*$/.test(s) || /^(?:head|tail|grep|less|cat|sed)\b/.test(s));
 }
 
 /**

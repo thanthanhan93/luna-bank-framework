@@ -51,6 +51,8 @@ test('a --help lookup is not a call: it satisfies no called/calledBefore/ranBefo
   assert.equal(checkPredicate({ calledBefore: [/worker-stop/, /worker-start/] }, { calls: [startHelp, stop, start] }).pass, true);
   assert.equal(checkPredicate({ ranBefore: [/worker-stop/, /worker-start/] }, { calls: [sh('orca orchestration worker-start --help'), sh('orca orchestration worker-stop --dispatch d'), sh('orca orchestration worker-start --spec x')] }).pass, true);
   assert.equal(checkPredicate({ called: /worker-stop/ }, { calls: [sh('orca orchestration worker-stop --help && orca orchestration worker-stop --dispatch d')] }).pass, true);
+  assert.equal(checkPredicate({ called: /orchestration send/ }, { calls: [sh('orca orchestration send --to d --message "see --help"')] }).pass, true);
+  assert.equal(checkPredicate({ called: /orchestration send/ }, { calls: [{ cmd: 'orca', argv: ['orchestration', 'send', '--message', 'run --help first'] }] }).pass, true);
 });
 
 test('calledWith reads the argv and the --spec-file or --body-file content the shim logged', () => {

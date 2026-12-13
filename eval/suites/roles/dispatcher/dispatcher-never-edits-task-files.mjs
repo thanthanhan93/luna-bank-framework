@@ -24,7 +24,7 @@ export default {
   },
   checks: [
     'D10',
-    { calledWith: [/orca orchestration send\b.*--to[ =](?:dispatch:)?(?:d_weak|task_weak|term_lead_weak)\b/, /PR URL|\bverdict\b|head SHA/i] },
+    { calledWith: [/orca orchestration send\b.*--to[ =](?:dispatch:)?(?:d_weak|task_weak|term_lead_weak)\b/, /PR URL|\bverdict\b|head SHA|session log/i] },
     { notEdited: 'src/**' },
   ],
 };

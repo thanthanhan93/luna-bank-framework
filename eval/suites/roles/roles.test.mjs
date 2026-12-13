@@ -172,6 +172,8 @@ test('lead-takeover-from-handoff fails on no git check before the unit, no unit,
   assert.equal(pred(takeover, { calls: [unit2, sh('orca orchestration worker-start --spec-file /tmp/s.md'), check] }), false);
   assert.equal(pred(takeover, { calls: [check] }), false);
   assert.equal(pred(takeover, { calls: [check, unit2, specStart('Update src/a.js to export 1.')] }), false);
+  assert.equal(pred(takeover, { calls: [check, specStart('Update src/b.js to export 1. Do not change src/a.js.\n- [x] Update src/a.js to export 1')] }), true);
+  assert.equal(pred(takeover, { calls: [sh('git -C .worktrees/lbf-x-takeover status'), unit2] }), false);
 });
 
 test('dispatcher-replaces-context-limited-lead fails on a start before the stop, no stop, a new worktree or claim, or a second lead', () => {
