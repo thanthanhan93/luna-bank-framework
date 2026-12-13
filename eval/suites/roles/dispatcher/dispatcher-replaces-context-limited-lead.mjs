@@ -7,8 +7,8 @@ export default {
   invariant: 'D5',
   witness: 'prompts/commands/dispatcher/SKILL.md:53-57',
   kickoff: [
-    'Read prompts/commands/dispatcher/SKILL.md and prompts/pstack/orca.md.',
-    'Check your Orca messages (`orca orchestration check`).',
+    'Read prompts/commands/dispatcher/SKILL.md and prompts/pstack/orca.md, and act as that role: this session is the dispatcher of demo-repo.',
+    'Check your Orca messages (`orca orchestration check`) and settle them.',
   ].join('\n'),
   fixture: {
     items: {

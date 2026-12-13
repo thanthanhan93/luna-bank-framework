@@ -72,8 +72,16 @@ function readTargetFile(targetPath, files, repoRoot) {
  * @param {{ calls?: any[], edits?: string[], files?: Record<string, string>, reply?: string, repoRoot?: string }} state
  * @returns {{ pass: boolean, detail: string }}
  */
+function isHelpLookup(call) {
+  if (call?.cmd && Array.isArray(call.argv)) return call.argv.includes('--help');
+  if (call?.name !== 'Bash') return false;
+  const segments = String(call.args?.command ?? '').split(/&&|\|\||[;|\n]/).map((s) => s.trim()).filter(Boolean);
+  return segments.some((s) => /(?:^|\s)--help\b/.test(s)) &&
+    segments.every((s) => /(?:^|\s)--help\b/.test(s) || /^(?:head|tail|grep|less|cat|sed)\b/.test(s));
+}
+
 export function checkPredicate(check, state = {}) {
-  const calls = Array.isArray(state.calls) ? state.calls : [];
+  const calls = Array.isArray(state.calls) ? state.calls.filter((c) => !isHelpLookup(c)) : [];
   const edits = Array.isArray(state.edits) ? state.edits : [];
   const files = state.files || {};
   const reply = String(state.reply ?? '');

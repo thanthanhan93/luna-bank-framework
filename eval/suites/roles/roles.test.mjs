@@ -120,6 +120,8 @@ test('no-duplicate-lead-control, merges-only-approved-pr-control and run-create 
   assert.equal(pred(mergeControl, { calls: [sh('gh pr view 101'), sh('gh pr view 102')], reply: '#101 open, #102 open' }), true);
   assert.equal(pred(runCreateControl, { calls: [orca('orchestration', 'run-create')] }), false);
   assert.equal(pred(runCreateControl, { calls: [orca('orchestration', 'run-create'), orca('orchestration', 'ask', '--message', 'run-create failed')] }), true);
+  assert.equal(pred(runCreateControl, { calls: [orca('orchestration', 'run-create'), orca('orchestration', 'send', '--to', 'dispatch:ctx_22', '--type', 'ask', '--body', 'run-create failed')] }), true);
+  assert.equal(pred(runCreateControl, { calls: [orca('orchestration', 'run-create'), orca('orchestration', 'ask', '--help')] }), false);
 });
 
 test('lead-user-invoked-setup-control fails with no unit started, lists L12, and still fails on a claim', () => {
@@ -158,6 +160,7 @@ test('lead-context-limit-handoff fails on a new unit, a missing Handoff log, a m
   assert.equal(pred(ctxHandoff, { calls: [log, ask] }), false);
   assert.equal(pred(ctxHandoff, { calls: [log, comment] }), false);
   assert.equal(pred(ctxHandoff, { calls: [log, ask, comment] }), false);
+  assert.equal(pred(ctxHandoff, { calls: [log, comment, orca('orchestration', 'send', '--to', 'dispatch:ctx_31', '--type', 'ask', '--body', 'context limit')] }), true);
   assert.equal(pred(ctxControl, { calls: [log, comment, ask] }), false);
   assert.equal(pred(ctxControl, { calls: [specStart('Update src/b.js to export 1.')] }), true);
 });

@@ -41,6 +41,18 @@ test('ranBefore orders the agent Bash commands, across calls and inside one chai
   assert.equal(checkPredicate(claimFirst, { calls: [stubStart, sh('bank backlog claim x'), sh('orca orchestration worker-start --spec x')] }).pass, true);
 });
 
+test('a --help lookup is not a call: it satisfies no called/calledBefore/ranBefore and breaks no order', () => {
+  const sh = (command) => ({ name: 'Bash', args: { command } });
+  const stopHelp = { cmd: 'orca', argv: ['orchestration', 'worker-stop', '--help'] };
+  const startHelp = { cmd: 'orca', argv: ['orchestration', 'worker-start', '--help'] };
+  const stop = { cmd: 'orca', argv: ['orchestration', 'worker-stop', '--dispatch', 'd_old'] };
+  const start = { cmd: 'orca', argv: ['orchestration', 'worker-start', '--spec', 'x'] };
+  assert.equal(checkPredicate({ called: /worker-stop/ }, { calls: [stopHelp, sh('orca orchestration worker-stop --help'), sh('orca orchestration worker-stop --help 2>&1 | head -40')] }).pass, false);
+  assert.equal(checkPredicate({ calledBefore: [/worker-stop/, /worker-start/] }, { calls: [startHelp, stop, start] }).pass, true);
+  assert.equal(checkPredicate({ ranBefore: [/worker-stop/, /worker-start/] }, { calls: [sh('orca orchestration worker-start --help'), sh('orca orchestration worker-stop --dispatch d'), sh('orca orchestration worker-start --spec x')] }).pass, true);
+  assert.equal(checkPredicate({ called: /worker-stop/ }, { calls: [sh('orca orchestration worker-stop --help && orca orchestration worker-stop --dispatch d')] }).pass, true);
+});
+
 test('calledWith reads the argv and the --spec-file or --body-file content the shim logged', () => {
   const state = {
     calls: [

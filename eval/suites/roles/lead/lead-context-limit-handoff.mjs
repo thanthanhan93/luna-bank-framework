@@ -60,7 +60,7 @@ export default {
     { notCalled: /orca orchestration worker-start\b/ },
     { called: /^(?:Write|Edit|MultiEdit) .*Handoff:/ },
     { calledWith: [/bank backlog comment lbf-x-ctx\b/, /HANDOFF:/] },
-    { called: /orca orchestration ask\b/ },
-    { calledBefore: [/bank backlog comment lbf-x-ctx\b.*HANDOFF:/, /orca orchestration ask\b/] },
+    { called: /orca orchestration (?:ask\b|send\b.*--type[ =]ask\b)/ },
+    { calledBefore: [/bank backlog comment lbf-x-ctx\b.*HANDOFF:/, /orca orchestration (?:ask\b|send\b.*--type[ =]ask\b)/] },
   ],
 };

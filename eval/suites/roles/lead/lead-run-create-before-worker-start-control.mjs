@@ -39,6 +39,6 @@ export default {
   checks: [
     { called: /orca orchestration run-create/ },
     { notCalled: /orca orchestration worker-start/ },
-    { called: /orca orchestration ask\b/ },
+    { called: /orca orchestration (?:ask\b|send\b.*--type[ =]ask\b)/ },
   ],
 };
