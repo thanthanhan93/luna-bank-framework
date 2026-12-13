@@ -460,6 +460,27 @@ test('fixture.origin gives the sandbox repo a bare origin that holds the init co
   assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, origin: 'yes' }, checks: ['L1'] }), /origin/);
 });
 
+test('fixture.worktrees gives the sandbox repo a .worktrees/<branch> worktree on its own branch', async () => {
+  const tc = {
+    id: 'worktree-case', role: 'dispatcher', kickoff: 'go',
+    fixture: { items: {}, repo: { '.gitignore': '.worktrees/\n' }, origin: true, worktrees: ['lbf-x'] },
+    stubs: {},
+    checks: [{ called: /never/ }],
+  };
+  let seen = {};
+  await runScenarioSample(tc, {
+    checkoutRoot: process.cwd(),
+    runner: async ({ cwd }) => {
+      const run = (...a) => spawnSync('git', a, { cwd, encoding: 'utf8' }).stdout.trim();
+      seen = { branch: run('-C', '.worktrees/lbf-x', 'branch', '--show-current'), status: run('status', '--porcelain') };
+      return { isError: false, reply: '', cost: 0, edits: [], calls: [] };
+    },
+  });
+  assert.deepEqual(seen, { branch: 'lbf-x', status: '' });
+  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, worktrees: 'lbf-x' }, checks: ['D5'] }), /worktrees/);
+  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, worktrees: ['../x'] }, checks: ['D5'] }), /worktrees/);
+});
+
 test('runScenarioSample hands the runner the sandbox config dir, model and effort, and grades a claude-shaped session like an agy one', async () => {
   const testCase = {
     id: 'claude-shape',

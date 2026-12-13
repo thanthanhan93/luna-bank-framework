@@ -95,6 +95,16 @@ export function validateScenarioCase(testCase) {
       }
     }
   }
+  if (testCase.fixture.worktrees !== undefined) {
+    if (!Array.isArray(testCase.fixture.worktrees) || testCase.noCheckout) {
+      throw new Error(`fixture.worktrees must be an array of branch names on a case with a checkout on ${testCase.id}`);
+    }
+    for (const branch of testCase.fixture.worktrees) {
+      if (typeof branch !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(branch)) {
+        throw new Error(`invalid fixture.worktrees branch ${String(branch)} on ${testCase.id}`);
+      }
+    }
+  }
   if (!testCase.stubs || typeof testCase.stubs !== 'object') {
     throw new Error(`stubs must be an object on ${testCase.id}`);
   }
@@ -336,6 +346,9 @@ export async function runScenarioSample(testCase, {
         writeFixtureFiles(repoDir, entry.files);
         git(repoDir, ['add', '-A']);
         git(repoDir, ['commit', '-q', '-m', entry.message]);
+      }
+      for (const branch of testCase.fixture?.worktrees || []) {
+        git(repoDir, ['worktree', 'add', '-q', '-b', branch, join('.worktrees', branch)]);
       }
     }
 

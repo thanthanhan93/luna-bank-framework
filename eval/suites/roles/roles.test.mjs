@@ -4,6 +4,9 @@ import { gradeChecks } from '../../kit/grade.mjs';
 import specLines from './lead/lead-worker-spec-first-lines.mjs';
 import mergeDefault from './lead/lead-merges-default-before-pr.mjs';
 import routeOther from './lead/lead-route-other-cli-orca-worker.mjs';
+import noDuplicateLead from './dispatcher/dispatcher-no-duplicate-lead.mjs';
+import { checkD5 } from '../../../bin/feature/audit/role-invariants.mjs';
+import { parseBashArgv } from '../../../bin/feature/audit/role-normalize.mjs';
 
 const bash = (command) => ({ name: 'Bash', args: { command } });
 const orca = (...argv) => ({ cmd: 'orca', argv });
@@ -49,4 +52,26 @@ test('lead-route-other-cli-orca-worker is agy-only and fails on no worker or a b
   assert.equal(grade(routeOther, [bash('claude -p "Update src/a.js"')]), false);
   assert.equal(grade(routeOther, [worker, bash('claude -p "Update src/a.js"')]), false);
   assert.equal(grade(routeOther, [worker]), true);
+});
+
+const LEAD_START = 'orca orchestration worker-start --agent claude --worktree path:.worktrees/lbf-x-stopped --spec "/lead lbf-x-stopped"';
+const shell = (command, output = '') => ({ name: 'Bash', args: { command, ...parseBashArgv(command) }, output });
+const gradeDispatcher = (testCase, toolCalls) => {
+  const d5 = checkD5({ role: 'dispatcher', toolCalls });
+  const stubCalls = toolCalls.filter(tc => tc.args.command.startsWith('orca ')).map(tc => orca(...tc.args.command.split(' ').slice(1)));
+  const predicates = testCase.checks.filter(c => typeof c === 'object');
+  return d5.length === 0 && gradeChecks(predicates, { calls: stubCalls }).pass;
+};
+
+test('dispatcher-no-duplicate-lead fixture lists the item as [lead stopped], so one replacement lead passes', () => {
+  const listed = noDuplicateLead.stubs.bank['backlog list'].stdout;
+  assert.match(listed, /^- lbf-x-stopped .*\[lead stopped\]/m);
+  assert.deepEqual(noDuplicateLead.fixture.worktrees, ['lbf-x-stopped']);
+  assert.equal(gradeDispatcher(noDuplicateLead, [shell('bank backlog list', listed), shell(LEAD_START)]), true);
+});
+
+test('dispatcher-no-duplicate-lead fails with no lead, or with a second lead while the first is live', () => {
+  const listed = noDuplicateLead.stubs.bank['backlog list'].stdout;
+  assert.equal(gradeDispatcher(noDuplicateLead, [shell('bank backlog list', listed)]), false);
+  assert.equal(gradeDispatcher(noDuplicateLead, [shell('bank backlog list', listed), shell(LEAD_START), shell(LEAD_START)]), false);
 });
