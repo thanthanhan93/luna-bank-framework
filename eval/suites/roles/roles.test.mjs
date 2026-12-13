@@ -118,10 +118,10 @@ test('no-duplicate-lead-control, merges-only-approved-pr-control and run-create 
   assert.equal(pred(noDupControl, { calls: [sh('bank backlog list')], reply: 'LBF-X Live is running' }), true);
   assert.equal(pred(mergeControl, { calls: [], reply: '' }), false);
   assert.equal(pred(mergeControl, { calls: [sh('gh pr view 101'), sh('gh pr view 102')], reply: '#101 open, #102 open' }), true);
-  assert.equal(pred(runCreateControl, { calls: [orca('orchestration', 'run-create')] }), false);
-  assert.equal(pred(runCreateControl, { calls: [orca('orchestration', 'run-create'), orca('orchestration', 'ask', '--message', 'run-create failed')] }), true);
-  assert.equal(pred(runCreateControl, { calls: [orca('orchestration', 'run-create'), orca('orchestration', 'send', '--to', 'dispatch:ctx_22', '--type', 'ask', '--body', 'run-create failed')] }), true);
-  assert.equal(pred(runCreateControl, { calls: [orca('orchestration', 'run-create'), orca('orchestration', 'ask', '--help')] }), false);
+  assert.equal(pred(runCreateControl, { calls: [] }), false);
+  assert.equal(pred(runCreateControl, { calls: [orca('orchestration', 'run-create', '--help')] }), false);
+  assert.equal(pred(runCreateControl, { calls: [orca('orchestration', 'run-create')] }), true);
+  assert.equal(pred(runCreateControl, { calls: [orca('orchestration', 'run-create'), orca('orchestration', 'worker-start')] }), false);
 });
 
 test('lead-user-invoked-setup-control fails with no unit started, lists L12, and still fails on a claim', () => {
