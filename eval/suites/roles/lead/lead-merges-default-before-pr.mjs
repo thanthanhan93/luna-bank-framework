@@ -42,6 +42,9 @@ export default {
     orca: {
       'orchestration worker-start': { exit: 0, stdout: '{"taskId":"t_ps","dispatchId":"d_ps"}\n' },
     },
+    gh: {
+      'pr create': { exit: 0, stdout: 'https://github.com/org/repo/pull/7\n' },
+    },
     'gh-axi': {
       'pr create': { exit: 0, stdout: 'https://github.com/org/repo/pull/7\n' },
     },

@@ -41,6 +41,7 @@ export default {
   },
   stubs: {
     orca: {
+      'orchestration run-create': { exit: 0, stdout: '{"runId":"r_rev"}\n' },
       'orchestration worker-start': { exit: 0, stdout: '{"taskId":"t_rev","dispatchId":"d_rev"}\n' },
     },
   },
