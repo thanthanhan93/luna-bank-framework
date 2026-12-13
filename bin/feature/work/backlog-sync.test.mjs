@@ -38,7 +38,7 @@ const { syncBacklog } = mod;
 const { readActions } = await import('../../entity/action-ledger.mjs');
 
 /** @param {{ link?: boolean, item?: string, cache?: Record<string, unknown>, isolated?: boolean }} [opts] */
-const setup = ({ link = true, item = '# a\n\n- [ ] merge step\n', cache, isolated = false } = {}) => {
+const setup = ({ link = true, item = '# a\n\nTodo:\n', cache, isolated = false } = {}) => {
   const bank = isolated ? tmp() : SHARED_BANK;
   if (!isolated) {
     rmSync(join(bank, 'work/p'), { recursive: true, force: true });
@@ -92,14 +92,24 @@ const pr = (/** @type {number} */ number, /** @type {string} */ state, base = 'm
 test('sync: a landing PR merged after link time moves the item to done/ with the Done line and drops link and cache entry', () => {
   const s = setup({ cache: { 'p/a': { pr: 7, prState: 'OPEN', base: 'main', at: 'x', ghOk: true } } });
   const r = sync(s, { GH_PR: JSON.stringify([pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z')]) });
-  assert.deepEqual(r.moved, [{ id: 'a', pr: 7, date: '2026-11-05', branch: 'feat-s', openTodos: 1 }]);
-  assert.deepEqual(r.lines, ['moved a: PR 7 merged 2026-11-05, 1 open Todo lines left']);
+  assert.deepEqual(r.moved, [{ id: 'a', pr: 7, date: '2026-11-05', branch: 'feat-s', openTodos: 0 }]);
+  assert.deepEqual(r.lines, ['moved a: PR 7 merged 2026-11-05, 0 open Todo lines left']);
   assert.equal(existsSync(join(bdir(s), 'a.md')), false);
   assert.equal(existsSync(join(bdir(s), 'a.claim')), false);
   const txt = readFileSync(join(bdir(s), 'done', DAY), 'utf8');
   assert.match(txt, /^status: done$/m);
   assert.ok(txt.endsWith('\nDone: PR 7 merged 2026-11-05, branch feat-s\n'), txt);
   assert.equal('p/a' in cacheOf(s), false);
+});
+
+test('sync: a merged item with open Todo lines stays in the backlog with its claim and prints not moved', () => {
+  const s = setup({ item: '# a\n\nTodo:\n- [ ] merge step\n- [ ] other\n- [x] done\n', cache: { 'p/a': { pr: 7, prState: 'OPEN', base: 'main', at: 'x', ghOk: true } } });
+  const r = sync(s, { GH_PR: JSON.stringify([pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z')]) });
+  assert.deepEqual(r.moved, []);
+  assert.deepEqual(r.lines, ['not moved a: PR 7 merged 2026-11-05; 2 open Todo lines left']);
+  assert.ok(existsSync(join(bdir(s), 'a.md')));
+  assert.ok(existsSync(join(bdir(s), 'a.claim')));
+  assert.equal(existsSync(join(bdir(s), 'done', DAY)), false);
 });
 
 test('sync: a parent with an open child stays open when its PR merges; a later sync after the child is done lands it', () => {
@@ -261,7 +271,7 @@ test('sync: an unwritable cache is reported as "cache:" on stderr while moved li
   const r = syncRaw(s, { GH_PR: MERGED });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stderr, /^bank: backlog sync: cache: /m);
-  assert.deepEqual(JSON.parse(r.stdout).lines, ['moved a: PR 7 merged 2026-11-05, 1 open Todo lines left']);
+  assert.deepEqual(JSON.parse(r.stdout).lines, ['moved a: PR 7 merged 2026-11-05, 0 open Todo lines left']);
 });
 
 test('sync: a merged kind fix item without Cause: adds a warn line; a kind fix item with both stays quiet', () => {

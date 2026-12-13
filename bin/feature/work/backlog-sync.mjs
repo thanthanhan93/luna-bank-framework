@@ -38,6 +38,7 @@ export function syncBacklog(/** @type {string} */ proj) {
           evidence: `PR ${merged.number} merged ${date}`,
           branch: link.branch,
           failOpenLockSetup: true,
+          refuseOpenTodos: true,
         })));
         if (res.ok) {
           appendAction({ project: proj, action: 'merge', item: id, branch: link.branch, detail: `PR ${merged.number} merged ${date}` });
@@ -46,6 +47,8 @@ export function syncBacklog(/** @type {string} */ proj) {
           if (res.warn) lines.push(res.warn);
         } else if (res.reason === 'children') {
           lines.push(`not moved ${id}: PR ${merged.number} merged ${date}; open children: ${(res.children ?? []).join(', ')}`);
+        } else if (res.reason === 'todos') {
+          lines.push(`not moved ${id}: PR ${merged.number} merged ${date}; ${res.todos} open Todo lines left`);
         } else {
           lines.push(`not moved ${id}: PR ${merged.number} merged ${date}; close refused: ${res.reason}`);
           continue;
