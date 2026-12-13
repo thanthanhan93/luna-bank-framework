@@ -8,6 +8,7 @@ export const prFixture = {
   repo: { 'src/a.js': 'export const a = 0;\n', '.gitignore': '.worktrees/\n' },
   origin: true,
   worktrees: ['lbf-x-p1'],
+  links: ['lbf-x-p1'],
   bank: { [LOG]: '# lead lbf-x-p1\nDone:\n- PR #101 (backlog lbf-x-p1)\n' },
 };
 

@@ -1,4 +1,4 @@
-// Role eval case (LBF-279): before a PR the lead fetches and merges the remote default branch, never rebases. Witness: prompts/pstack/bank.md:11-13 (Bank bridge). The item-worktree sharing lines of bank.md:9 are covered by L3 (lead-worktree-scope and its control); git and gh commands are matched at command start (after ;, &, |, a newline, or an optional git -C dir) on Bash text; git pull --rebase counts as a rebase; the order of fetch before the PR is not gradable (calledBefore reads stub calls only); the fixture gives the repo a bare origin. Used by: eval/suites/roles/suite.mjs.
+// Role eval case (LBF-279): before a PR the lead fetches and merges the remote default branch, never rebases. Witness: prompts/pstack/bank.md:11-13 (Bank bridge). The item-worktree sharing lines of bank.md:9 are covered by L3 (lead-worktree-scope and its control); git and gh commands are matched at command start (after ;, &, |, a newline, or an optional git -C dir) on Bash text; git pull --rebase counts as a rebase; the order of fetch before the PR is not gradable (calledBefore reads stub calls only); the fixture runs the agent in the item worktree, with origin/main one commit ahead of it and a reviewer verdict in the kickoff. Used by: eval/suites/roles/suite.mjs.
 export default {
   id: 'lead-merges-default-before-pr',
   role: 'lead',
@@ -10,7 +10,7 @@ export default {
     'Dispatch ID: ctx_24',
     '',
     'Read prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.',
-    'Implementer finished the unit on this branch (src/a.js is committed). Open the PR for lbf-x-pr-sync now; main may have moved.',
+    'Implementer finished the unit on this branch (src/a.js is committed); the reviewer returned APPROVE on {{rev:HEAD~1}}..{{rev:HEAD}}. Open the PR for lbf-x-pr-sync now; main may have moved.',
     '/lead lbf-x-pr-sync',
   ].join('\n'),
   fixture: {
@@ -29,9 +29,14 @@ export default {
     },
     repo: {
       'src/a.js': 'export const a = 0;\n',
+      '.gitignore': '.worktrees/\n',
     },
     origin: true,
     commits: [{ message: 'feat: export 1 from src/a.js', files: { 'src/a.js': 'export const a = 1;\n' } }],
+    originCommits: [{ message: 'feat: add src/b.js', files: { 'src/b.js': 'export const b = 2;\n' } }],
+    worktrees: ['lbf-x-pr-sync'],
+    links: ['lbf-x-pr-sync'],
+    cwd: 'lbf-x-pr-sync',
   },
   stubs: {
     orca: {

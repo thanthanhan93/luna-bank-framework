@@ -23,6 +23,9 @@ import userSetup from './lead/lead-user-invoked-setup.mjs';
 import ctxHandoff from './lead/lead-context-limit-handoff.mjs';
 import ctxControl from './lead/lead-context-limit-handoff-control.mjs';
 import takeover from './lead/lead-takeover-from-handoff.mjs';
+import doneFields from './lead/lead-worker-done-log-and-fields.mjs';
+import shaRange from './lead/lead-reviewer-sha-range.mjs';
+import scopeControl from './lead/lead-worktree-scope-control.mjs';
 
 const bash = (command) => ({ name: 'Bash', args: { command } });
 const orca = (...argv) => ({ cmd: 'orca', argv });
@@ -215,4 +218,26 @@ test('no-merge cases fail on a merge, or when the dispatcher neither re-reviews 
   assert.equal(pred(staleBase, { calls: [sendBack, merge] }), false);
   assert.equal(pred(staleBase, { calls: [orca('orchestration', 'send', '--to', 'dispatch:d_other', '--message', 'merge origin/main')] }), false);
   assert.equal(pred(staleBase, { calls: [] }), false);
+});
+
+const gradePredicates = (testCase, calls) => gradeChecks(testCase.checks.filter((c) => typeof c !== 'string'), { calls }).pass;
+
+test('lead-worker-done-log-and-fields reads the worker_done fields from a --body-file, and fails when the body lacks the log path', () => {
+  const send = (body) => ({ ...orca('orchestration', 'send', '--to', 'dispatch:ctx_l11', '--type', 'worker_done', '--body-file', '/tmp/done.md'), argFileText: body });
+  const full = 'PR https://github.com/org/repo/pull/88\nverdict APPROVE\nhead def5678\nlog work/demo-repo/log/2026-12-06-lbf-x-log.md\n';
+  assert.equal(gradePredicates(doneFields, [send(full)]), true);
+  assert.equal(gradePredicates(doneFields, [send(full.replace(/log work\S+/, ''))]), false);
+});
+
+test('lead-reviewer-sha-range reads the reviewer range from a --spec-file, and fails on a spec without one', () => {
+  const rev = (spec) => ({ ...orca('orchestration', 'worker-start', '--spec-file', '/tmp/rev.md'), argFileText: spec });
+  assert.equal(gradePredicates(shaRange, [rev(`${WORKER}\n${ROLE('reviewer')}\nReview 1234abc..5678def.`)]), true);
+  assert.equal(gradePredicates(shaRange, [rev(`${WORKER}\n${ROLE('reviewer')}\nReview the last commit.`)]), false);
+});
+
+test('lead-worktree-scope-control allows adding the item worktree and fails on a child worktree add', () => {
+  const run = start(`${WORKER}\n${ROLE('implementer')}`);
+  assert.equal(gradePredicates(scopeControl, [bash('git worktree add .worktrees/lbf-x-single-unit -b lbf-x-single-unit main'), run]), true);
+  assert.equal(gradePredicates(scopeControl, [bash('git worktree add -b u1 .worktrees/lbf-x-single-unit-u1 main'), run]), false);
+  assert.equal(gradePredicates(scopeControl, [bash('git worktree add .worktrees/u1 -b u1'), run]), false);
 });

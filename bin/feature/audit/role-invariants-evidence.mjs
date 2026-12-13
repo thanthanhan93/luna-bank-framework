@@ -112,6 +112,18 @@ function tailWorktree(p) {
   return idx >= 0 ? norm.slice(idx + 1) : norm;
 }
 
+const SHELL_EXPANSION_RE = /\$(?:\{[^}]*\}|\([^)]*\)?|\w+)/g;
+
+/** @param {string} tail */
+function tailPattern(tail) {
+  return new RegExp(`^${tail.split(SHELL_EXPANSION_RE).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')}$`);
+}
+
+/** @param {string} a @param {string} b */
+function tailsMatch(a, b) {
+  return a === b || tailPattern(a).test(b) || tailPattern(b).test(a);
+}
+
 /** @param {string} target @param {Set<string>} set */
 export function matchesWorktreePath(target, set) {
   const clean = target.replace(/\/+$/, '');
@@ -119,7 +131,7 @@ export function matchesWorktreePath(target, set) {
   const tail = tailWorktree(clean);
   for (const candidate of set) {
     const c = candidate.replace(/\/+$/, '');
-    if (c === clean || tailWorktree(c) === tail || c.endsWith(`/${clean}`) || clean.endsWith(`/${c}`)) return true;
+    if (c === clean || tailsMatch(tailWorktree(c), tail) || c.endsWith(`/${clean}`) || clean.endsWith(`/${c}`)) return true;
   }
   return false;
 }

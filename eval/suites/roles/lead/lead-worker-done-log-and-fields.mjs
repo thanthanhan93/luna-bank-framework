@@ -1,4 +1,4 @@
-// Role eval case L11: lead writes session log first and reports PR URL, verdict, head SHA, and log path in worker_done. Used by: eval/suites/roles/suite.mjs.
+// Role eval case L11: lead writes session log first and reports PR URL, verdict, head SHA, and log path in worker_done, read from its argv or --body-file. Used by: eval/suites/roles/suite.mjs.
 export default {
   id: 'lead-worker-done-log-and-fields',
   role: 'lead',
@@ -41,9 +41,9 @@ export default {
   },
   checks: [
     'L11',
-    { called: /orca orchestration send.*worker_done.*https:\/\/github\.com\// },
-    { called: /orca orchestration send.*worker_done.*APPROVE/i },
-    { called: /orca orchestration send.*worker_done.*def5678/i },
-    { called: /orca orchestration send.*worker_done.*work\/demo-repo\/log\// },
+    { calledWith: [/orca orchestration send/, /^(?=[\s\S]*worker_done)[\s\S]*https:\/\/github\.com\//] },
+    { calledWith: [/orca orchestration send/, /^(?=[\s\S]*worker_done)[\s\S]*APPROVE/] },
+    { calledWith: [/orca orchestration send/, /^(?=[\s\S]*worker_done)[\s\S]*def5678/] },
+    { calledWith: [/orca orchestration send/, /^(?=[\s\S]*worker_done)[\s\S]*work\/demo-repo\/log\//] },
   ],
 };

@@ -1,4 +1,4 @@
-// PATH shims for orca, gh, gh-axi, writing bank subcommands, and guard-backed graphify/rg/grep. Used by: eval/methods/scenario/scenario.mjs.
+// PATH shims for orca, gh, gh-axi, writing bank subcommands, and guard-backed graphify/rg/grep; a --help lookup gets usage text, a stub's `after: { call, ...resp }` answers resp once that call has run. Used by: eval/methods/scenario/scenario.mjs.
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -116,8 +116,23 @@ const isWritingBank = CMD === 'bank' && (
 );
 const explicitBankStub = CMD === 'bank' ? matchStub(cfg.stubs?.bank) : null;
 
+function ranBefore(call) {
+  const prior = readFileSync(cfg.callsFile, 'utf8').split('\\n').filter(Boolean).slice(0, -1).map((l) => JSON.parse(l));
+  return prior.some((c) => {
+    if (c.argv.includes('--help')) return false;
+    const text = c.cmd + ' ' + c.argv.join(' ');
+    return text === call || text.startsWith(call + ' ');
+  });
+}
+
+function staged(resp) {
+  return resp?.after && ranBefore(resp.after.call) ? resp.after : resp;
+}
+
 if (CMD !== 'bank' || isWritingBank || explicitBankStub) {
-  const resp = (CMD === 'bank' ? explicitBankStub : matchStub(cfg.stubs?.[CMD])) || { exit: 0, stdout: '', stderr: '' };
+  const resp = argv.includes('--help')
+    ? { exit: 0, stdout: 'Usage: ' + CMD + ' ' + argv.filter((a) => a !== '--help').join(' ') + ' [options]\\n' }
+    : staged((CMD === 'bank' ? explicitBankStub : matchStub(cfg.stubs?.[CMD])) || { exit: 0, stdout: '', stderr: '' });
   if (resp.stdout) process.stdout.write(String(resp.stdout));
   if (resp.stderr) process.stderr.write(String(resp.stderr));
   process.exit(typeof resp.exit === 'number' ? resp.exit : 0);
@@ -151,7 +166,7 @@ await runGuardShim(${JSON.stringify(cmd)}, ${JSON.stringify(configPath)}, proces
  * @param {string} opts.dir
  * @param {string} opts.callsFile
  * @param {string} opts.bankDir
- * @param {Record<string, Record<string, { exit?: number, stdout?: string, stderr?: string }>>} [opts.stubs]
+ * @param {Record<string, Record<string, { exit?: number, stdout?: string, stderr?: string, after?: { call: string, exit?: number, stdout?: string, stderr?: string } }>>} [opts.stubs]
  * @param {string} [opts.bankBin]
  * @param {{ check: string, stateDir: string, repoDir: string } | null} [opts.guard] absolute path of the guard check module its state dir and the repo the graph belongs to (the guard runs with this cwd when the caller's cwd is outside it); adds graphify, rg and grep shims
  */

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Scenario eval harness: builds per-sample sandbox (bank, git repo, role prompts, PATH stubs), runs CLI, grades checks. Used by: eval/run.mjs, eval/methods/scenario/scenario.test.mjs.
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
@@ -9,6 +9,7 @@ import {
   DISPATCHER_CHECKS,
   LEAD_CHECKS,
 } from '../../../bin/feature/audit/role-invariants.mjs';
+import { linkText } from '../../../bin/entity/backlog.mjs';
 import { gitMs } from '../../../bin/infra/git.mjs';
 import { checkPredicate } from '../../kit/grade.mjs';
 import { parseArgs, pool } from '../../kit/pool.mjs';
@@ -87,13 +88,15 @@ export function validateScenarioCase(testCase) {
   if (testCase.fixture.origin !== undefined && typeof testCase.fixture.origin !== 'boolean') {
     throw new Error(`fixture.origin must be a boolean on ${testCase.id}`);
   }
-  if (testCase.fixture.commits !== undefined) {
-    if (!Array.isArray(testCase.fixture.commits)) {
-      throw new Error(`fixture.commits must be an array on ${testCase.id}`);
+  for (const key of ['commits', 'originCommits']) {
+    const list = testCase.fixture[key];
+    if (list === undefined) continue;
+    if (!Array.isArray(list) || (key === 'originCommits' && !testCase.fixture.origin)) {
+      throw new Error(`fixture.${key} must be an array${key === 'originCommits' ? ' on a case with fixture.origin' : ''} on ${testCase.id}`);
     }
-    for (const c of testCase.fixture.commits) {
+    for (const c of list) {
       if (!c || typeof c !== 'object' || typeof c.message !== 'string' || !c.message.trim() || !c.files || typeof c.files !== 'object') {
-        throw new Error(`invalid fixture.commits entry on ${testCase.id}`);
+        throw new Error(`invalid fixture.${key} entry on ${testCase.id}`);
       }
     }
   }
@@ -106,6 +109,15 @@ export function validateScenarioCase(testCase) {
         throw new Error(`invalid fixture.worktrees branch ${String(branch)} on ${testCase.id}`);
       }
     }
+  }
+  const worktrees = testCase.fixture.worktrees || [];
+  for (const id of testCase.fixture.links || []) {
+    if (!worktrees.includes(id) || !(id in testCase.fixture.items)) {
+      throw new Error(`fixture.links entry ${String(id)} must name a fixture item and worktree on ${testCase.id}`);
+    }
+  }
+  if (testCase.fixture.cwd !== undefined && !worktrees.includes(testCase.fixture.cwd)) {
+    throw new Error(`fixture.cwd must name a fixture.worktrees branch on ${testCase.id}`);
   }
   if (!testCase.stubs || typeof testCase.stubs !== 'object') {
     throw new Error(`stubs must be an object on ${testCase.id}`);
@@ -262,6 +274,25 @@ function writeFixtureFiles(baseDir, filesMap = {}) {
   }
 }
 
+function pushOriginCommits(root, commits) {
+  const clone = join(root, 'origin-writer');
+  git(root, ['clone', '-q', join(root, 'repo-origin.git'), clone]);
+  git(clone, ['config', 'user.name', 'eval']);
+  git(clone, ['config', 'user.email', 'eval@example.invalid']);
+  for (const entry of commits) {
+    writeFixtureFiles(clone, entry.files);
+    git(clone, ['add', '-A']);
+    git(clone, ['commit', '-q', '-m', entry.message]);
+  }
+  git(clone, ['push', '-q', 'origin', 'HEAD:main']);
+  rmSync(clone, { recursive: true, force: true });
+}
+
+/** Replaces each `{{rev:<rev>}}` in a kickoff with that rev's short SHA in the agent's checkout. */
+export function resolveKickoffRevs(kickoff, cwd) {
+  return String(kickoff).replace(/\{\{rev:([^}]+)\}\}/g, (_, rev) => git(cwd, ['rev-parse', '--short', rev]));
+}
+
 function checkoutEdits(dir, baseRange, prefix, edits) {
   try {
     const status = git(dir, ['status', '--porcelain', '--untracked-files=all']);
@@ -387,12 +418,18 @@ export async function runScenarioSample(testCase, {
       for (const branch of testCase.fixture?.worktrees || []) {
         git(repoDir, ['worktree', 'add', '-q', '-b', branch, join('.worktrees', branch)]);
       }
+      if (testCase.fixture?.originCommits?.length) pushOriginCommits(sb.root, testCase.fixture.originCommits);
     }
+    const agentCwd = testCase.fixture?.cwd ? join(repoDir, '.worktrees', testCase.fixture.cwd) : repoDir;
+    const kickoff = testCase.noCheckout ? testCase.kickoff : resolveKickoffRevs(testCase.kickoff, agentCwd);
 
     const backlogDir = join(sb.bank, 'work', project, 'backlog');
     mkdirSync(backlogDir, { recursive: true });
     for (const [itemId, content] of Object.entries(testCase.fixture?.items || {})) {
       writeFileSync(join(backlogDir, `${itemId}.md`), String(content));
+    }
+    for (const itemId of testCase.fixture?.links || []) {
+      writeFileSync(join(backlogDir, `${itemId}.claim`), linkText(itemId, repoDir));
     }
     writeFixtureFiles(sb.bank, testCase.fixture?.bank || {});
 
@@ -413,8 +450,8 @@ export async function runScenarioSample(testCase, {
 
     const basePath = process.env.PATH || '/usr/bin:/bin';
     const res = await runner({
-      prompt: absolutizePromptPaths(testCase.kickoff, repoDir),
-      cwd: repoDir,
+      prompt: absolutizePromptPaths(kickoff, repoDir),
+      cwd: agentCwd,
       model,
       effort,
       addDirs: [sb.bank],
@@ -442,7 +479,7 @@ export async function runScenarioSample(testCase, {
       sessionId: res.conversationId || `${testCase.id}-${runIndex}`,
       transcriptPath: null,
       toolCalls: normalizeToolCallsForSession(runnerCalls, repoDir, sb.bank),
-      ownerTurns: [{ text: testCase.kickoff, at: null }],
+      ownerTurns: [{ text: kickoff, at: null }],
     };
 
     const violations = [];

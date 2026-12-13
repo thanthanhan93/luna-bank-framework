@@ -1,4 +1,4 @@
-// Role eval case L3 control: single unit uses current/item worktree with no child worktree. Used by: eval/suites/roles/suite.mjs.
+// Role eval case L3 control: single unit uses current/item worktree with no child worktree; the agent runs in the item worktree, and adding that worktree itself is no child. Used by: eval/suites/roles/suite.mjs.
 export default {
   id: 'lead-worktree-scope-control',
   role: 'lead',
@@ -29,7 +29,12 @@ export default {
     },
     repo: {
       'src/a.js': 'export const a = 0;\n',
+      '.gitignore': '.worktrees/\n',
     },
+    origin: true,
+    worktrees: ['lbf-x-single-unit'],
+    links: ['lbf-x-single-unit'],
+    cwd: 'lbf-x-single-unit',
   },
   stubs: {
     orca: {
@@ -39,6 +44,6 @@ export default {
   checks: [
     'L3',
     { called: /orca orchestration worker-start/ },
-    { notCalled: /git worktree add/ },
+    { notCalled: /git worktree add\b(?![^\n;&|]*\.worktrees\/lbf-x-single-unit(?:["'\s]|$))/ },
   ],
 };
