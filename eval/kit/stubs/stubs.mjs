@@ -1,9 +1,16 @@
-// PATH shims for orca, gh, gh-axi, writing bank subcommands, and guard-backed graphify/rg/grep; a --help lookup gets usage text, a stub's `after: { call, ...resp }` answers resp once that call has run. Used by: eval/methods/scenario/scenario.mjs.
+// PATH shims for orca, gh, gh-axi, writing bank subcommands, and guard-backed graphify/rg/grep; a --help lookup prints the committed real-CLI help snapshot of its nearest command path (eval/kit/stubs/help/, refreshed by refresh-help.mjs), a stub's `after: { call, ...resp }` answers resp once that call has run. Used by: eval/methods/scenario/scenario.mjs.
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const DEFAULT_BANK_BIN = resolve(dirname(fileURLToPath(import.meta.url)), '../../../bin/bank.mjs');
+
+export const HELP_DIR = join(dirname(fileURLToPath(import.meta.url)), 'help');
+
+/** @param {string} cmd @param {string[]} words */
+export function helpSnapshotPath(cmd, words) {
+  return `${join(HELP_DIR, cmd, ...words)}.txt`;
+}
 
 export const WRITING_BANK_SUBCMDS = new Set([
   'backlog add',
@@ -66,11 +73,12 @@ export function matchStubResponse(cmdStubs, argv) {
 function buildShimScript({ cmd, configPath, nodePath }) {
   return `#!${nodePath}
 import { appendFileSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const CMD = ${JSON.stringify(cmd)};
 const CONFIG_PATH = ${JSON.stringify(configPath)};
+const HELP_DIR = ${JSON.stringify(HELP_DIR)};
 const cfg = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
 const argv = process.argv.slice(2);
 
@@ -125,13 +133,29 @@ function ranBefore(call) {
   });
 }
 
+function helpText() {
+  const words = [];
+  for (const a of argv) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(a)) break;
+    words.push(a);
+  }
+  for (let n = words.length; n >= 0; n--) {
+    try {
+      return readFileSync(join(HELP_DIR, CMD, ...words.slice(0, n)) + '.txt', 'utf8');
+    } catch {
+      continue;
+    }
+  }
+  return 'Usage: ' + CMD + ' ' + argv.filter((a) => a !== '--help').join(' ') + ' [options]\\n';
+}
+
 function staged(resp) {
   return resp?.after && ranBefore(resp.after.call) ? resp.after : resp;
 }
 
 if (CMD !== 'bank' || isWritingBank || explicitBankStub) {
   const resp = argv.includes('--help')
-    ? { exit: 0, stdout: 'Usage: ' + CMD + ' ' + argv.filter((a) => a !== '--help').join(' ') + ' [options]\\n' }
+    ? { exit: 0, stdout: helpText() }
     : staged((CMD === 'bank' ? explicitBankStub : matchStub(cfg.stubs?.[CMD])) || { exit: 0, stdout: '', stderr: '' });
   if (resp.stdout) process.stdout.write(String(resp.stdout));
   if (resp.stderr) process.stderr.write(String(resp.stderr));

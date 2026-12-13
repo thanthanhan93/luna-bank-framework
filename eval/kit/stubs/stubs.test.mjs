@@ -170,9 +170,41 @@ test('a --help lookup gets help text, never the action receipt stubbed for the c
     const help = spawnSync('orca', ['orchestration', 'worker-start', '--help'], { env, encoding: 'utf8' });
     assert.equal(help.status, 0);
     assert.doesNotMatch(help.stdout, /t_new/);
-    assert.match(help.stdout, /^Usage: orca orchestration worker-start/);
+    assert.match(help.stdout, /^Usage: orca orchestration worker-start/m);
     const real = spawnSync('orca', ['orchestration', 'worker-start', '--spec', 'x'], { env, encoding: 'utf8' });
     assert.equal(real.stdout, '{"taskId":"t_new"}\n');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a --help lookup prints the real CLI help snapshot of its command path, falling back to the nearest parent snapshot', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'eval-help-snap-'));
+  try {
+    const callsFile = join(dir, 'calls.jsonl');
+    createStubDir({
+      dir: join(dir, 'bin'),
+      callsFile,
+      bankDir: dir,
+      stubs: {
+        orca: { 'orchestration send': { exit: 0, stdout: '{"messageId":"m_1"}\n' } },
+        'gh-axi': { 'pr merge': { exit: 0, stdout: 'merged\n' } },
+      },
+    });
+    const env = { PATH: `${join(dir, 'bin')}:${process.env.PATH}` };
+    const help = (/** @type {string} */ cmd, /** @type {string[]} */ args) => spawnSync(cmd, args, { env, encoding: 'utf8' });
+    const top = help('orca', ['orchestration', '--help']);
+    assert.equal(top.status, 0);
+    assert.match(top.stdout, /^\s*ask\s+Ask the coordinator/m);
+    assert.match(top.stdout, /^\s*send\s+Send an inter-agent message/m);
+    const send = help('orca', ['orchestration', 'send', '--to', 'term_lead_1', '--help']);
+    assert.match(send.stdout, /--body-file <path\|->/);
+    assert.doesNotMatch(send.stdout, /m_1/);
+    const unknown = help('orca', ['orchestration', 'no-such-sub', '--help']);
+    assert.equal(unknown.stdout, top.stdout);
+    const merge = help('gh-axi', ['pr', 'merge', '42', '--help']);
+    assert.match(merge.stdout, /--squash/);
+    assert.doesNotMatch(merge.stdout, /^merged/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

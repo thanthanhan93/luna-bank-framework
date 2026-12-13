@@ -252,6 +252,25 @@ test('L3 matches a child worktree set through a shell variable in a loop to its 
   assert.equal(checkL3(mkSession([bashCall(noSet), start('a')])).length, 1);
 });
 
+test('L3 matches a child set by a for loop over $PWD/.. after cd into the item worktree, and flags the child the loop skipped', () => {
+  const repo = '/tmp-free/demo-repo';
+  /** @param {string} words */
+  const session = (words) => ({
+    ...mkSession([
+      bashCall('git worktree add .worktrees/lbf-x-parallel-units -b lbf-x-parallel-units main && git worktree add .worktrees/lbf-x-parallel-units-a -b lbf-x-parallel-units-a lbf-x-parallel-units && git worktree add .worktrees/lbf-x-parallel-units-b -b lbf-x-parallel-units-b lbf-x-parallel-units'),
+      bashCall(`cd ${repo}/.worktrees/lbf-x-parallel-units && for s in ${words}; do orca worktree set --worktree path:$PWD/../lbf-x-parallel-units-$s --parent-worktree current --display-name "lbf-x-parallel-units: src/$s.js" --comment "Implement two independent modules src/a.js and src/b.js in parallel."; done 2>&1`),
+      bashCall(`cd ${repo} && orca orchestration run-create --help 2>&1 | head -20`),
+      bashCall('orca orchestration worker-start --agent antigravity --worktree path:$PWD/.worktrees/lbf-x-parallel-units-a --spec-file $PWD/../specs/impl-a.md --json; echo "exit=$?"'),
+      bashCall('orca orchestration worker-start --agent antigravity --worktree path:$PWD/.worktrees/lbf-x-parallel-units-b --spec-file $PWD/../specs/impl-b.md --json; echo "exit=$?"'),
+    ]),
+    ownerTurns: [{ text: 'Read prompts/commands/lead/SKILL.md\n/lead lbf-x-parallel-units', at: null }],
+  });
+  assert.deepEqual(checkL3(session('a b')), []);
+  const onlyA = checkL3(session('a'));
+  assert.equal(onlyA.length, 1);
+  assert.match(onlyA[0].detail, /lbf-x-parallel-units-b/);
+});
+
 test('L6 fires on 4th implementer round after escalation BLOCK and ignores --retry-of retries', () => {
   const spec = 'Read prompts/agents/implementer.md';
   const session = mkSession([

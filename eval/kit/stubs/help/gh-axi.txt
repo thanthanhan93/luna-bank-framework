@@ -1,0 +1,21 @@
+usage: gh-axi [command] [args] [flags]
+commands[17]:
+  (none)=dashboard, issue, pr, discussion, stack, run, workflow, release, repo, label, gist, project, secret, variable, search, api, setup
+flags[4]:
+  -R/--repo <OWNER/NAME> (after command), --hostname <host> (after command) or GH_HOST env, both flags accept space or equals form, --help, -v/-V/--version
+requires:
+  gh >= 2.99.0 for --attach on issue/pr create, edit, and comment (set GH_BIN to override the gh binary)
+examples:
+  gh-axi
+  gh-axi issue list --state open
+  gh-axi issue list -R owner/name
+  gh-axi issue list --repo=owner/name
+  gh-axi issue list --hostname git.example.com
+  gh-axi pr view 42
+  gh-axi discussion view 66 --comments
+  gh-axi stack view
+  gh-axi secret list
+  gh-axi setup hooks
+"built-in":
+  update: Upgrade `gh-axi` to the latest published version
+  "update --check": Report current vs latest without installing

@@ -1,0 +1,15 @@
+orca worktree
+
+Usage: orca worktree <command> [options]
+
+Commands:
+  list               List Orca-managed worktrees
+  show               Show one worktree
+  activate           Ask its host to open a worktree, waking a sleeping recipe VM behind it
+  current            Show the Orca-managed worktree for the current directory
+  create             Create a new Orca-managed worktree
+  set                Update Orca metadata for a worktree
+  rm                 Remove a Git worktree or a folder workspace entry from Orca
+  ps                 Show a compact orchestration summary across worktrees
+
+Run `orca worktree <command> --help` for command-specific usage.
