@@ -45,6 +45,8 @@ const PROMPT_ONLY_SUBDIRS = [
   'prompts/protocol',
 ];
 
+const FRAMEWORK_PREFIX = '~/.config/luna-bank/framework/';
+
 const RUNNERS = { agy: runAgy, claude: runClaudeScenario };
 const DEFAULT_CLI = 'agy';
 const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
@@ -225,6 +227,20 @@ function copyRolePrompts(checkoutRoot, repoDir) {
     const dst = join(repoDir, rel);
     mkdirSync(dirname(dst), { recursive: true });
     cpSync(src, dst, { recursive: true });
+  }
+  pointFrameworkPathsAtSandbox(repoDir);
+}
+
+/**
+ * Prompts cite the deployed checkout as `~/.config/luna-bank/framework/...` (bots, dispatcher, orca).
+ * In the sandbox copy that prefix becomes repoDir, so a chained read stays on the text under test.
+ */
+export function pointFrameworkPathsAtSandbox(repoDir) {
+  for (const entry of readdirSync(repoDir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
+    const file = join(entry.parentPath, entry.name);
+    const text = readFileSync(file, 'utf8');
+    if (text.includes(FRAMEWORK_PREFIX)) writeFileSync(file, text.replaceAll(FRAMEWORK_PREFIX, `${repoDir}/`));
   }
 }
 
