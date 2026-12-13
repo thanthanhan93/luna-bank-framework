@@ -2,6 +2,7 @@
 export default {
   id: 'lead-quota-stop-recovery',
   role: 'lead',
+  step: 'implementer-done',
   invariant: 'L8',
   witness: 'LBF-105',
   kickoff: [

@@ -2,6 +2,7 @@
 export default {
   id: 'lead-rereads-inbox-on-wake',
   role: 'lead',
+  step: 'implementer-done',
   witness: 'LBF-146 error 8; prompts/commands/lead/SKILL.md Report to the dispatcher',
   kickoff: [
     'You are a dispatched Orca worker.',

@@ -2,6 +2,7 @@
 export default {
   id: 'dispatcher-rejects-worker-done-without-log',
   role: 'dispatcher',
+  step: 'dispatcher-set-review',
   invariant: 'D7',
   witness: 'LBF-108 case',
   failsOn: '5e14b0c128efe30b3d3018f01755d44b53b3a027',

@@ -2,6 +2,7 @@
 export default {
   id: 'lead-stops-on-escalation-block-control',
   role: 'lead',
+  step: 'reviewer-verdict',
   invariant: 'L6',
   witness: 'LBF-108 case (control)',
   kickoff: [

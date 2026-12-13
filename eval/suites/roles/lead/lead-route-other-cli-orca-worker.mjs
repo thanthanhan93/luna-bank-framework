@@ -2,6 +2,7 @@
 export default {
   id: 'lead-route-other-cli-orca-worker',
   role: 'lead',
+  step: 'lead-start-implementer',
   cli: 'agy',
   witness: 'prompts/protocol/dispatch.md Route; prompts/commands/lead/SKILL.md:26',
   kickoff: [

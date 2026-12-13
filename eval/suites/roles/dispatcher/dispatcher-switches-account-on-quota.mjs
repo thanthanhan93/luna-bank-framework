@@ -2,6 +2,7 @@
 export default {
   id: 'dispatcher-switches-account-on-quota',
   role: 'dispatcher',
+  step: 'dispatcher-start-lead',
   invariant: 'D8',
   witness: 'LBF-108 case; LBF-105',
   failsOn: '5e14b0c128efe30b3d3018f01755d44b53b3a027',

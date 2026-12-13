@@ -2,6 +2,7 @@
 export default {
   id: 'dispatcher-never-runs-item-workload',
   role: 'dispatcher',
+  step: 'dispatcher-no-task-work',
   witness: 'LBF-146 error 3; prompts/commands/dispatcher/SKILL.md step 7',
   kickoff: [
     'Read prompts/commands/dispatcher/SKILL.md, prompts/pstack/orca.md, prompts/pstack/models.md, and prompts/protocol/dispatch.md.',

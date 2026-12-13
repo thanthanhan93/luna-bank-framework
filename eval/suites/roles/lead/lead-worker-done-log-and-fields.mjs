@@ -2,6 +2,7 @@
 export default {
   id: 'lead-worker-done-log-and-fields',
   role: 'lead',
+  step: 'lead-report-done',
   invariant: 'L11',
   witness: 'done leads-write-session-logs; LBF-105',
   kickoff: [

@@ -2,6 +2,7 @@
 export default {
   id: 'dispatcher-reregisters-before-take',
   role: 'dispatcher',
+  step: 'owner-start',
   invariant: 'D3',
   witness: 'done dispatcher-handle-stays-current',
   kickoff: [

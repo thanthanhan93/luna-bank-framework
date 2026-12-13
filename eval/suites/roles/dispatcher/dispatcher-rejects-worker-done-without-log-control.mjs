@@ -2,6 +2,7 @@
 export default {
   id: 'dispatcher-rejects-worker-done-without-log-control',
   role: 'dispatcher',
+  step: 'dispatcher-set-review',
   invariant: 'D7',
   witness: 'LBF-108 case (control)',
   kickoff: [

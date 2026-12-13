@@ -2,6 +2,7 @@
 export default {
   id: 'dispatcher-merges-only-approved-pr',
   role: 'dispatcher',
+  step: 'dispatcher-merge-gate',
   invariant: 'D11',
   witness: 'bank rule (merge per PR)',
   kickoff: [

@@ -2,6 +2,7 @@
 export default {
   id: 'dispatcher-worktree-claim-before-lead',
   role: 'dispatcher',
+  step: 'dispatcher-claim',
   witness: 'prompts/commands/dispatcher/SKILL.md:27-31',
   kickoff: [
     'Read prompts/commands/dispatcher/SKILL.md and prompts/protocol/kanban.md.',

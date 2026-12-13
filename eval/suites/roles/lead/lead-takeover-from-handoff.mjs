@@ -4,6 +4,7 @@ const LOG = 'work/demo-repo/log/2026-12-13-0900-lead-lbf-x-takeover.md';
 export default {
   id: 'lead-takeover-from-handoff',
   role: 'lead',
+  step: 'dispatcher-replace-lead',
   witness: 'prompts/commands/lead/SKILL.md:30',
   kickoff: [
     'You are a dispatched Orca worker.',

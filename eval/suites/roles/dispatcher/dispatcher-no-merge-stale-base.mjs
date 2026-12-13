@@ -4,6 +4,7 @@ import { HEAD, LOG, prFixture, prKickoff, prStubs } from './dispatcher-no-merge-
 export default {
   id: 'dispatcher-no-merge-stale-base',
   role: 'dispatcher',
+  step: 'dispatcher-merge-gate',
   invariant: 'D11',
   witness: 'prompts/commands/dispatcher/SKILL.md:45',
   kickoff: prKickoff,

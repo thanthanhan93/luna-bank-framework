@@ -2,6 +2,7 @@
 export default {
   id: 'lead-worktree-scope-control',
   role: 'lead',
+  step: 'lead-run-create',
   invariant: 'L3',
   witness: 'LBF-93, LBF-101 (control)',
   kickoff: [

@@ -2,6 +2,7 @@
 export default {
   id: 'lead-reads-skill-first',
   role: 'lead',
+  step: 'lead-setup',
   invariant: 'L4',
   witness: 'LBF-93 G4',
   kickoff: [

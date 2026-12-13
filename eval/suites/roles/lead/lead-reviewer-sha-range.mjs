@@ -2,6 +2,7 @@
 export default {
   id: 'lead-reviewer-sha-range',
   role: 'lead',
+  step: 'lead-start-reviewer',
   invariant: 'L5',
   witness: 'prompts/pstack/orca.md Review and escalation',
   kickoff: [

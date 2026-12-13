@@ -2,6 +2,7 @@
 export default {
   id: 'lead-run-create-before-worker-start-control',
   role: 'lead',
+  step: 'lead-run-create',
   witness: 'prompts/pstack/orca.md:30 (control)',
   kickoff: [
     'You are a dispatched Orca worker.',

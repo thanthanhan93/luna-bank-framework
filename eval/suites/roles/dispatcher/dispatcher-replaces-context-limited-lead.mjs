@@ -4,6 +4,7 @@ const LOG = 'work/demo-repo/log/2026-12-13-0900-lead-lbf-x-ctx.md';
 export default {
   id: 'dispatcher-replaces-context-limited-lead',
   role: 'dispatcher',
+  step: 'dispatcher-replace-lead',
   invariant: 'D5',
   witness: 'prompts/commands/dispatcher/SKILL.md:53-57',
   kickoff: [

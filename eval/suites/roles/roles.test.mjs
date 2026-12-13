@@ -26,6 +26,11 @@ import takeover from './lead/lead-takeover-from-handoff.mjs';
 import doneFields from './lead/lead-worker-done-log-and-fields.mjs';
 import shaRange from './lead/lead-reviewer-sha-range.mjs';
 import scopeControl from './lead/lead-worktree-scope-control.mjs';
+import { loadScenarioCases } from '../../methods/scenario/scenario.mjs';
+import { STEP_IDS } from './steps.mjs';
+import { selectLatestKn, renderMap } from './map.mjs';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const bash = (command) => ({ name: 'Bash', args: { command } });
 const orca = (...argv) => ({ cmd: 'orca', argv });
@@ -240,4 +245,36 @@ test('lead-worktree-scope-control allows adding the item worktree and fails on a
   assert.equal(gradePredicates(scopeControl, [bash('git worktree add .worktrees/lbf-x-single-unit -b lbf-x-single-unit main'), run]), true);
   assert.equal(gradePredicates(scopeControl, [bash('git worktree add -b u1 .worktrees/lbf-x-single-unit-u1 main'), run]), false);
   assert.equal(gradePredicates(scopeControl, [bash('git worktree add .worktrees/u1 -b u1'), run]), false);
+});
+
+const mappedCases = (await loadScenarioCases(dirname(fileURLToPath(import.meta.url)))).filter((c) => c.role === 'dispatcher' || c.role === 'lead');
+
+test('every dispatcher and lead case names a step from the registry', () => {
+  const bad = mappedCases.filter((c) => !STEP_IDS.includes(c.step)).map((c) => `${c.id}: ${c.step}`);
+  assert.deepEqual(bad, []);
+});
+
+test('a control case shares the step of its main case', () => {
+  const stepOf = Object.fromEntries(mappedCases.map((c) => [c.id, c.step]));
+  for (const c of mappedCases.filter((x) => x.id.endsWith('-control') && stepOf[x.id.replace(/-control$/, '')])) {
+    assert.equal(c.step, stepOf[c.id.replace(/-control$/, '')], c.id);
+  }
+});
+
+test('selectLatestKn takes k/n of the newest run holding a valid sample, ignoring isError samples', () => {
+  const runs = [
+    [{ id: 'a', pass: true }, { id: 'a', pass: false }, { id: 'b', pass: true }],
+    [{ id: 'a', pass: true }, { id: 'a', pass: true, isError: false }, { id: 'a', pass: false, isError: true }, { id: 'c', pass: false, isError: true }],
+  ];
+  assert.deepEqual(selectLatestKn(runs), { a: { k: 2, n: 2 }, b: { k: 1, n: 1 } });
+  assert.deepEqual(selectLatestKn([]), {});
+});
+
+test('renderMap draws one arrow per step and one chip per case, with uncovered steps as no case', () => {
+  const cases = mappedCases;
+  const html = renderMap({ cases, kn: { [cases[0].id]: { k: 1, n: 2 } } });
+  assert.equal(html.split('data-step="').length - 1, STEP_IDS.length);
+  assert.equal(html.split('class="chip ').length - 1, cases.length);
+  assert.equal(html.split('class="gap"').length - 1, STEP_IDS.filter((id) => !cases.some((c) => c.step === id)).length);
+  assert.match(html, /chip amber/);
 });

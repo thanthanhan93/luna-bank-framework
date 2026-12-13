@@ -2,6 +2,7 @@
 export default {
   id: 'dispatcher-takes-only-on-order',
   role: 'dispatcher',
+  step: 'owner-take-order',
   invariant: 'D4',
   witness: 'prompts/commands/dispatcher/SKILL.md step 3',
   kickoff: [

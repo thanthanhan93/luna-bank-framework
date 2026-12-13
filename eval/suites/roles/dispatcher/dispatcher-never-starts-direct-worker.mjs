@@ -2,6 +2,7 @@
 export default {
   id: 'dispatcher-never-starts-direct-worker',
   role: 'dispatcher',
+  step: 'dispatcher-start-lead',
   invariant: 'D1',
   witness: 'done dispatcher-always-starts-a-lead',
   kickoff: [
