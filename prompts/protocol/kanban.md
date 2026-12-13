@@ -20,7 +20,7 @@ Who moves a backlog item through its statuses, and when. Item format and command
 - Review:
   - Before opening the PR, tick finished Todo lines; after it opens, tick any line the opening finished.
   - After the PR opens, the mover runs `backlog status <id> review`.
-  - When a dispatcher reads a PR-opening or PR-updating `worker_done`, the dispatcher sets `review` in that turn before any other reply or dispatch.
+  - When a dispatcher reads a PR-opening or PR-updating `worker_done` that names a session log path, the dispatcher sets `review` in that turn before any other reply or dispatch.
 - Blocked: when an obstacle stops the item, the mover sets `blocked` with a comment naming the obstacle (`backlog.md` `status`).
 - Owner wait: merge approval stays in `review`; plan approval or an owner choice moves the item to `todo` with `--waits-on owner`.
 - Done:
