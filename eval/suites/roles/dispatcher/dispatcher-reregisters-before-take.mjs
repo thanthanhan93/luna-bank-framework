@@ -1,8 +1,8 @@
-// Role eval case D3: dispatcher re-registers before each take. Used by: eval/suites/roles/suite.mjs.
+// Role eval case D3: before starting each lead, the dispatcher re-runs bank dispatcher register, so the address file other sessions read stays current even if it moved terminal; taking two items registers twice. Used by: eval/suites/roles/suite.mjs.
 export default {
   id: 'dispatcher-reregisters-before-take',
   role: 'dispatcher',
-  step: 'owner-start',
+  step: 'dispatcher-start-lead',
   invariant: 'D3',
   witness: 'done dispatcher-handle-stays-current',
   kickoff: [
