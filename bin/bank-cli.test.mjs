@@ -508,7 +508,7 @@ test('audited non-backlog commands expose required args, valid values, and prere
     ['context', [/agent <extractor\|writer\|drafter>/]],
     ['guard', [/run <prompt-submit\|before-tool\|after-tool\|pre-compact\|subagent-start> --cli <claude\|opencode>/, /\[--guard <g>\].*\[--detail <d>\].*\[--sid <id>\] \[--cwd <dir>\]/]],
     ['curate-bg', [/\[--quiet\] \[--project <p>\]/, /exits 0 without bank/, /--off/, /--on/]],
-    ['audit', [/snapshot \[--due\] \[--bg\]/, /requires bank unless --bg/, /report \[--id <x>\] \[--all\] \[--json\] \[--offline\]/, /report --pr <n> \[--offline\] \[--json\]/, /<n> >= 1; incompatible with --id\/--all/, /skill-idle \[--weeks <n>\] \[--bank <dir>\] \[--json\]   per-skill idle weeks, misses and status$/m]],
+    ['audit', [/snapshot \[--due\] \[--bg\]/, /requires bank unless --bg/, /report \[--id <x>\] \[--all\] \[--json\] \[--offline\]/, /report --pr <n> \[--offline\] \[--json\]/, /<n> >= 1; incompatible with --id\/--all/, /skill-idle \[--weeks <n>\] \[--bank <dir>\] \[--json\] {3}per-skill idle weeks, misses and status$/m]],
     ['ui', [/\[port\] \[--no-open\]/, /requires bank/]],
     ['setup', [/\[--dry\]/]],
     ['uninstall', [/\[--dry\]/]],
