@@ -31,7 +31,7 @@ export const COMMANDS = [
       'add "<title>" --kind <fix|feat|chore|decision> [--intent "<finish line>"] [--parent <id>] [--assignee <agent>] [--waits-on <item|condition>] [--measure <id>] [--cause <path:line|PR n>] [--catchable yes|no] [--id <id>] [--source <s>]   create an item (title <=5 words; --waits-on requires --intent)',
       'tag <add|rm> <id|key> <tag>   add or remove a lowercase slug tag',
       'migrate-colors   backfill missing parent colors across all projects',
-      'status <id> [<triage|todo|ready|running|review|blocked>] [--intent <s>] [--waits-on <item|condition>] [--measure <id>] [--cause <path:line|PR n>] [--catchable yes|no] [--dispatch <id>] [--comment "<text>"] [--by <author>]   set status or fields (omitting <status> edits --intent/--waits-on/--measure/--cause/--catchable only without changing lane; running requires assignee:, blocked requires --comment, todo requires --waits-on, non-triage requires Intent:, --dispatch only for running)',
+      'status <id> [<triage|todo|ready|running|review|blocked>] [--intent <s>] [--waits-on <item|condition>] [--measure <id>] [--cause <path:line|PR n>] [--catchable yes|no] [--dispatch <id>] [--comment "<text>"] [--by <author>]   set status or fields (omitting <status> edits --intent/--waits-on/--measure/--cause/--catchable and re-derives triage/todo/ready (preserving running/review/blocked); running requires assignee:, blocked requires --comment, todo requires --waits-on, non-triage requires Intent:, --dispatch only for running)',
       'assign <id> <agent> [--reason "<text>" | --comment "<text>"] [--by <author>]   assign an item',
       'comment <id> "<text>" [--by <author>]   append a comment',
       'todo <id> --add "<text>"   add an open todo line',

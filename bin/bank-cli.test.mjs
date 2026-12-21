@@ -526,6 +526,6 @@ test('audited non-backlog commands expose required args, valid values, and prere
 
   const backlogHelp = spawnBank(['backlog', '--help']);
   assert.equal(backlogHelp.status, 0, backlogHelp.stderr);
-  assert.match(backlogHelp.stdout, /omitting <status> edits --intent\/--waits-on\/--measure\/--cause\/--catchable only without changing lane/);
+  assert.match(backlogHelp.stdout, /omitting <status> edits --intent\/--waits-on\/--measure\/--cause\/--catchable and re-derives triage\/todo\/ready \(preserving running\/review\/blocked\)/);
   assert.match(backlogHelp.stdout, /without --project, backlog\/question\/handoff target the cwd repo first or the session project \(bank project add\)/);
 });
