@@ -153,11 +153,11 @@ test('renderSheet renders header from fixture Effort levels table, drops bare-ar
 
 test('modelNames splits comma panels, strips @effort and #variant, and excludes default effort and session hook', () => {
   const names = modelNames([
-    { pstackRole: 'feature', claude: 'sonnet @high', opencode: 'm-a#high, m-b @xhigh, jet-executor/glm-5p3-flash#high', agy: '-' },
+    { pstackRole: 'feature', claude: 'sonnet @high', opencode: 'm-a#high, m-b @xhigh, jet-general/glm-5p3-flash#high', agy: '-' },
     { pstackRole: 'default effort', claude: 'session', opencode: '-', agy: '-' },
     { pstackRole: 'session hook', claude: 'on', opencode: 'on', agy: 'on' },
   ]);
-  assert.deepEqual([...names].sort(), ['jet-executor/glm-5p3-flash', 'm-a', 'm-b', 'sonnet']);
+  assert.deepEqual([...names].sort(), ['jet-general/glm-5p3-flash', 'm-a', 'm-b', 'sonnet']);
 });
 
 test('registryProblems: real repo is clean, accepts bare cells, and reports fixture errors', () => {
@@ -181,7 +181,7 @@ test('registryProblems: real repo is clean, accepts bare cells, and reports fixt
     '## Models',
     '| pstack role | claude | opencode | agy |',
     '| --- | --- | --- | --- |',
-    '| feature | sonnet | jet-executor/glm-5p3-flash | gemini-4-hydrogen |',
+    '| feature | sonnet | jet-general/glm-5p3-flash | gemini-4-hydrogen |',
     '| session hook | on | on | on |',
     EFFORT_SEC,
     '',
@@ -189,7 +189,7 @@ test('registryProblems: real repo is clean, accepts bare cells, and reports fixt
   assert.deepEqual(registryProblems(cleanText, clean), []);
 
   const badDir = tmp();
-  put(badDir, 'prompts/agents/x.md', 'line 1\nuse sonnet here\nand jet-executor/glm-5p3-flash#high here\n');
+  put(badDir, 'prompts/agents/x.md', 'line 1\nuse sonnet here\nand jet-general/glm-5p3-flash#high here\n');
   put(badDir, 'prompts/pstack/bank.md', 'use sonnet here\n');
   put(badDir, 'prompts/protocol/dispatch.md', [
     '## Roles',
@@ -207,7 +207,7 @@ test('registryProblems: real repo is clean, accepts bare cells, and reports fixt
     '## Models',
     '| pstack role | claude | opencode | agy |',
     '| --- | --- | --- | --- |',
-    '| feature | sonnet @high | jet-executor/glm-5p3-flash#high | gemini-4-hydrogen-high |',
+    '| feature | sonnet @high | jet-general/glm-5p3-flash#high | gemini-4-hydrogen-high |',
     EFFORT_SEC,
     '',
   ].join('\n');
@@ -216,7 +216,7 @@ test('registryProblems: real repo is clean, accepts bare cells, and reports fixt
   assert.ok(probs.includes('prompts/protocol/dispatch.md: preset "bad" names unknown role "ghost"'), probs.join('\n'));
   assert.ok(probs.includes('prompts/protocol/dispatch.md: preset "bad" role "implementer" names unknown CLI "unknowncli"'), probs.join('\n'));
   assert.ok(probs.includes('prompts/agents/x.md:2 model name "sonnet" outside prompts/pstack/models.md'), probs.join('\n'));
-  assert.ok(probs.includes('prompts/agents/x.md:3 model name "jet-executor/glm-5p3-flash" outside prompts/pstack/models.md'), probs.join('\n'));
+  assert.ok(probs.includes('prompts/agents/x.md:3 model name "jet-general/glm-5p3-flash" outside prompts/pstack/models.md'), probs.join('\n'));
   assert.ok(probs.includes('prompts/pstack/bank.md:1 model name "sonnet" outside prompts/pstack/models.md'), probs.join('\n'));
   assert.ok(probs.includes('prompts/protocol/dispatch.md:2 model name "sonnet" outside prompts/pstack/models.md'), probs.join('\n'));
 

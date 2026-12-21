@@ -15,7 +15,7 @@
         "seq": 1096,
         "type": "assistant",
         "time_created": 1796538443083,
-        "data": "{\"time\":{\"created\":1796538443083,\"firstToken\":1796538443969,\"streamed\":1796538445623,\"completed\":1796538445863},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-executor\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"e6c015869fd7e103dd8281439cfa3ad10bcf62c4\",\"end\":\"e6c015869fd7e103dd8281439cfa3ad10bcf62c4\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.00243078,\"tokens\":{\"input\":78,\"output\":87,\"reasoning\":333,\"cache\":{\"read\":73636,\"write\":0}}}"
+        "data": "{\"time\":{\"created\":1796538443083,\"firstToken\":1796538443969,\"streamed\":1796538445623,\"completed\":1796538445863},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-general\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"e6c015869fd7e103dd8281439cfa3ad10bcf62c4\",\"end\":\"e6c015869fd7e103dd8281439cfa3ad10bcf62c4\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.00243078,\"tokens\":{\"input\":78,\"output\":87,\"reasoning\":333,\"cache\":{\"read\":73636,\"write\":0}}}"
       }
     ],
     "parts": [

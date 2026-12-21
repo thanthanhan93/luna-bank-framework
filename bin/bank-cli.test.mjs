@@ -502,13 +502,13 @@ test('audited non-backlog commands expose required args, valid values, and prere
     ['project', [/requires ORCA_AGENT_SESSION_ID/, /name from list/]],
     ['question', [/\[--session <id>\] \[--project <p>\]/, />=2 --opt and --rec required/, /rejects items with ## Skipped until unskip/, /\[--by <author>\]/, /X skips; --by defaults to user/, /unskip <id\|key> \[--session <id>\]/]],
     ['dispatcher', [/requires git repo or --project/, /--address or ORCA_TERMINAL_HANDLE or bot cwd/]],
-    ['sync', [/--msg requires <file> path/]],
+    ['sync', [/\[--msg <file>\] \[--bg\]/, /commit and push bank changes$/m]],
     ['skills-sync', [/\[--hook\]/, /SessionStart reloadSkills JSON/]],
     ['curate', [/apply --run <id>.*requires ready state/, /commit --run <id>.*requires ready or reviewed state/]],
     ['context', [/agent <extractor\|writer\|drafter>/]],
     ['guard', [/run <prompt-submit\|before-tool\|after-tool\|pre-compact\|subagent-start> --cli <claude\|opencode>/, /\[--guard <g>\].*\[--detail <d>\].*\[--sid <id>\] \[--cwd <dir>\]/]],
     ['curate-bg', [/\[--quiet\] \[--project <p>\]/, /exits 0 without bank/, /--off/, /--on/]],
-    ['audit', [/snapshot \[--due\] \[--bg\]/, /requires bank unless --bg/, /report \[--id <x>\] \[--all\] \[--json\] \[--offline\]/, /report --pr <n> \[--offline\] \[--json\]/, /<n> >= 1; incompatible with --id\/--all/, /skill-idle \[--weeks <n>\] \[--bank <dir>\] \[--json\]/]],
+    ['audit', [/snapshot \[--due\] \[--bg\]/, /requires bank unless --bg/, /report \[--id <x>\] \[--all\] \[--json\] \[--offline\]/, /report --pr <n> \[--offline\] \[--json\]/, /<n> >= 1; incompatible with --id\/--all/, /skill-idle \[--weeks <n>\] \[--bank <dir>\] \[--json\] {3}per-skill idle weeks, misses and status$/m]],
     ['ui', [/\[port\] \[--no-open\]/, /requires bank/]],
     ['setup', [/\[--dry\]/]],
     ['uninstall', [/\[--dry\]/]],
@@ -523,4 +523,9 @@ test('audited non-backlog commands expose required args, valid values, and prere
       assert.match(r.stdout, pattern, `${cmd} --help missing ${pattern}`);
     }
   }
+
+  const backlogHelp = spawnBank(['backlog', '--help']);
+  assert.equal(backlogHelp.status, 0, backlogHelp.stderr);
+  assert.match(backlogHelp.stdout, /omitting <status> edits --intent\/--waits-on\/--measure\/--cause\/--catchable and re-derives triage\/todo\/ready \(preserving running\/review\/blocked\)/);
+  assert.match(backlogHelp.stdout, /without --project, backlog\/question\/handoff target the cwd repo first or the session project \(bank project add\)/);
 });
