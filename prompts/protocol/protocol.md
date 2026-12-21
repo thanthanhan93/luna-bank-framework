@@ -41,7 +41,7 @@
 ### Overview note
 `knowledge/<p>/overview.md`, one per project: the project's map; sections in `${BANK_REF}/knowledge.md` "Overview note".
 - Read:
-  - Starting a task in this project: read its `## Docs` and `## Entry points` before searching or opening files.
+  - Starting a task in this project: read its `## Docs`, `## Entry points` and `## Related` before searching or opening files.
   - User names another project, or the task touches a system outside this repo: `node "${BANK_BIN}" search <name>`, then read that project's whole overview; no name yet: `rg -m1 '^summary:' "${MEMORY_BANK:-$HOME/bank}"/knowledge/*/overview.md`.
 - Write (first Read `${BANK_REF}/knowledge.md`):
   - No overview for this project: write one.
