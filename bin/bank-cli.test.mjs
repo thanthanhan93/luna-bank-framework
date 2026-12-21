@@ -491,6 +491,7 @@ test('bank --help lists top-level command groups and summaries', () => {
 });
 
 test('audited non-backlog commands expose required args, valid values, and prerequisites in --help', () => {
+  /** @type {Array<[string, RegExp[]]>} */
   const cases = [
     ['search', [/--fts-only\|--sem-only/, /N >= 1/, /requires non-operator terms/]],
     ['recent', [/N >= 1, default 2/, /mutually exclusive with --file/, /requires git repo/]],
