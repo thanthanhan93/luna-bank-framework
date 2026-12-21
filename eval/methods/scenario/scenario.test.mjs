@@ -230,7 +230,7 @@ test('bot-start samples that follow the bot prompt read the role skill inside th
       checkoutRoot: process.cwd(),
       runner: async ({ cwd, bankDir, extraEnv }) => {
         const botText = readFileSync(join(cwd, bot.witness), 'utf8');
-        const skillPath = botText.match(/Read `([^`]+\/SKILL\.md)`/)[1].replace(/^~(?=\/)/, process.env.HOME);
+        const skillPath = botText.match(/`cat ([^`]+\/SKILL\.md)`/)[1].replace(/^~(?=\/)/, process.env.HOME);
         assert.ok(existsSync(skillPath), `${id}: bot cites ${skillPath}`);
         const env = { ...process.env, PATH: extraEnv.PATH, MEMORY_BANK: bankDir };
         spawnSync('bank', ['project', 'add', 'demo-repo'], { cwd, env, encoding: 'utf8' });
