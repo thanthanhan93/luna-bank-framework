@@ -506,6 +506,13 @@ test('audited non-backlog commands expose required args, valid values, and prere
     ['curate', [/apply --run <id>.*requires ready state/, /commit --run <id>.*requires ready or reviewed state/]],
     ['context', [/agent <extractor\|writer\|drafter>/]],
     ['guard', [/run <prompt-submit\|before-tool\|after-tool\|pre-compact\|subagent-start> --cli <claude\|opencode>/, /\[--guard <g>\].*\[--detail <d>\].*\[--sid <id>\] \[--cwd <dir>\]/]],
+    ['curate-bg', [/\[--quiet\] \[--project <p>\]/, /exits 0 without bank/, /--off/, /--on/]],
+    ['audit', [/snapshot \[--due\] \[--bg\]/, /requires bank unless --bg/, /report \[--id <x>\] \[--all\] \[--json\] \[--offline\]/, /report --pr <n> \[--offline\] \[--json\]/, /<n> >= 1; incompatible with --id\/--all/, /skill-idle \[--weeks <n>\] \[--bank <dir>\] \[--json\]/]],
+    ['ui', [/\[port\] \[--no-open\]/, /requires bank/]],
+    ['setup', [/\[--dry\]/]],
+    ['uninstall', [/\[--dry\]/]],
+    ['ledger-hook', [/\[--cli <claude\|opencode\|agy>\] < hook\.json/, /silent exit 0 on empty\/invalid stdin/]],
+    ['tool-event', [/\[--cli <claude\|opencode\|agy>\] \[--scan-transcript\] < hook\.json/, /defaults to claude; fail-open exit 0/]],
   ];
 
   for (const [cmd, patterns] of cases) {

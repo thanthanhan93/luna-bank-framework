@@ -165,7 +165,7 @@ export const COMMANDS = [
     group: 'admin',
     summary: 'trigger, pause, or resume background curate',
     help: [
-      '[--quiet] [--project <p>]   trigger background curate',
+      '[--quiet] [--project <p>]   trigger background curate (exits 0 without bank; --quiet suppresses skip errors)',
       '--off                       pause background curate',
       '--on                        resume background curate',
     ],
@@ -176,9 +176,10 @@ export const COMMANDS = [
     group: 'admin',
     summary: 'capture and report bank audit metrics',
     help: [
-      'snapshot [--due] [--bg]                          record audit history row (16h freshness by default)',
+      'snapshot [--due] [--bg]                          record audit history row (16h freshness by default; requires bank unless --bg)',
       'report [--id <x>] [--all] [--json] [--offline]   compute audit measures',
-      'skill-idle [--weeks n] [--bank dir] [--json]     per-skill idle weeks, misses and status from audit history',
+      'report --pr <n> [--offline] [--json]             estimate PR impact on audit measures (<n> >= 1; incompatible with --id/--all)',
+      'skill-idle [--weeks <n>] [--bank <dir>] [--json]   per-skill idle weeks, misses and status (<n> >= 1)',
     ],
     load: () => import('./cmd/audit.mjs'),
   },
@@ -186,7 +187,7 @@ export const COMMANDS = [
     name: 'ui',
     group: 'admin',
     summary: 'start the local bank web UI',
-    help: ['[port] [--no-open]   start local web server'],
+    help: ['[port] [--no-open]   start local web server on 127.0.0.1 (requires bank)'],
     load: () => import('./cmd/ui.mjs'),
   },
   {
@@ -238,14 +239,14 @@ export const COMMANDS = [
     name: 'ledger-hook',
     group: 'hooks',
     summary: 'record dispatch and outcome events in the ledger',
-    help: ['--cli <claude|opencode|agy> < hook.json   record hook event to ledger'],
+    help: ['[--cli <claude|opencode|agy>] < hook.json   record hook event to ledger (silent exit 0 on empty/invalid stdin)'],
     load: () => import('./cmd/ledger-hook.mjs'),
   },
   {
     name: 'tool-event',
     group: 'hooks',
     summary: 'record finished tool calls and errors',
-    help: ['--cli <claude|opencode|agy> [--scan-transcript] < hook.json   record tool call or scan Claude transcript errors'],
+    help: ['[--cli <claude|opencode|agy>] [--scan-transcript] < hook.json   record tool call or scan Claude transcript errors (defaults to claude; fail-open exit 0)'],
     load: () => import('./cmd/tool-event.mjs'),
   },
   {
