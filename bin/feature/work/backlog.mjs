@@ -19,7 +19,7 @@ const ADD_USAGE = `usage: bank backlog add "<title> (<=5 words)" --kind <${KINDS
 const DONE_REMINDER = 'reminder: update the session log in place; run log-close <logfile> if the user says the session is finished';
 const VERBS = ['list', 'show', 'add', 'tag', 'migrate-colors', 'status', 'assign', 'comment', 'todo', 'claim', 'done', 'release', 'drop', 'backfill-keys', 'sync'];
 
-const TODO_USAGE = 'usage: bank backlog todo <id> (--add "<text>" | --done <n> | --replace <n> "<text>")';
+const TODO_USAGE = 'usage: bank backlog todo <id> (--add "<text>" | --done <n,...> | --replace <n> "<text>")';
 const TODO_FLAGS = new Set(['--done', '--add', '--replace']);
 const VALUE_FLAGS = ['--id', '--source', '--intent', '--kind', '--parent', '--evidence', '--assignee', '--waits-on', '--dispatch', '--comment', '--reason', '--by', '--done', '--add', '--branch', '--checkout', '--measure', '--cause', '--catchable'];
 const TWO_VALUE_FLAGS = ['--replace'];
