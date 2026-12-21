@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, existsSync, cpSync, mkdirSync, writeFileSync
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tmp, mkbank, mkrepo, run, runT, put, SCRIPT } from './testkit.mjs';
+import { tmp, mkbank, mkrepo, run, runT, put, SCRIPT, spawnBank } from './testkit.mjs';
 import { spawnProc } from './testkit/proc.mjs';
 import { today } from './infra/time.mjs';
 import { cfg } from './infra/config.mjs';
@@ -14,8 +14,8 @@ import { COMMANDS } from './registry.mjs';
 
 const EXPECTED_SEARCH_HELP = [
   'usage: bank search <subcommand> [flags]',
-  '  <terms...> [--k N] [--fts-only] [--sem-only] [--json]   search notes (bm25/cos; usage error exits 0, error exits 2)',
-  '  --index                                                 build full search index (no embed budget)',
+  '  <terms...> [--k N] [--fts-only|--sem-only] [--json]   search notes and bank docs (N >= 1; requires non-operator terms; usage error exits 0, error exits 2)',
+  '  --index                                              build full search index (no embed budget)',
   '',
 ].join('\n');
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -479,4 +479,48 @@ test('bank guard signal records adapter error signal end-to-end and surfaces in 
   assert.equal(st.errors.total, 1);
   assert.equal(st.errors.byCli.agy, 1);
   assert.equal(st.errors.recent[0].detail, 'bank: timeout');
+});
+
+test('bank --help lists top-level command groups and summaries', () => {
+  const r = spawnBank(['--help']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /usage: bank <command> \[args\]/);
+  assert.match(r.stdout, /agent:/);
+  assert.match(r.stdout, /admin:/);
+  assert.match(r.stdout, /hooks \(internal, read hook JSON on stdin\):/);
+});
+
+test('audited non-backlog commands expose required args, valid values, and prerequisites in --help', () => {
+  /** @type {Array<[string, RegExp[]]>} */
+  const cases = [
+    ['search', [/--fts-only\|--sem-only/, /N >= 1/, /requires non-operator terms/]],
+    ['recent', [/N >= 1, default 2/, /mutually exclusive with --file/, /requires git repo/]],
+    ['handoff', [/no whitespace in <log-path>/, /list \[--project <p>\]/]],
+    ['ledger', [/--since <YYYY-MM-DD\|Nd\|ISO>/, /requires git repo or --project/, /\[--actor <h>\] \[--role <r>\]/, /--action required/]],
+    ['log-close', [/missing or omitted file exits 0/]],
+    ['check', [/\(no args\)/, /requires bank/]],
+    ['project', [/requires ORCA_AGENT_SESSION_ID/, /name from list/]],
+    ['question', [/\[--session <id>\] \[--project <p>\]/, />=2 --opt and --rec required/, /rejects items with ## Skipped until unskip/, /\[--by <author>\]/, /X skips; --by defaults to user/, /unskip <id\|key> \[--session <id>\]/]],
+    ['dispatcher', [/requires git repo or --project/, /--address or ORCA_TERMINAL_HANDLE or bot cwd/]],
+    ['sync', [/--msg requires <file> path/]],
+    ['skills-sync', [/\[--hook\]/, /SessionStart reloadSkills JSON/]],
+    ['curate', [/apply --run <id>.*requires ready state/, /commit --run <id>.*requires ready or reviewed state/]],
+    ['context', [/agent <extractor\|writer\|drafter>/]],
+    ['guard', [/run <prompt-submit\|before-tool\|after-tool\|pre-compact\|subagent-start> --cli <claude\|opencode>/, /\[--guard <g>\].*\[--detail <d>\].*\[--sid <id>\] \[--cwd <dir>\]/]],
+    ['curate-bg', [/\[--quiet\] \[--project <p>\]/, /exits 0 without bank/, /--off/, /--on/]],
+    ['audit', [/snapshot \[--due\] \[--bg\]/, /requires bank unless --bg/, /report \[--id <x>\] \[--all\] \[--json\] \[--offline\]/, /report --pr <n> \[--offline\] \[--json\]/, /<n> >= 1; incompatible with --id\/--all/, /skill-idle \[--weeks <n>\] \[--bank <dir>\] \[--json\]/]],
+    ['ui', [/\[port\] \[--no-open\]/, /requires bank/]],
+    ['setup', [/\[--dry\]/]],
+    ['uninstall', [/\[--dry\]/]],
+    ['ledger-hook', [/\[--cli <claude\|opencode\|agy>\] < hook\.json/, /silent exit 0 on empty\/invalid stdin/]],
+    ['tool-event', [/\[--cli <claude\|opencode\|agy>\] \[--scan-transcript\] < hook\.json/, /defaults to claude; fail-open exit 0/]],
+  ];
+
+  for (const [cmd, patterns] of cases) {
+    const r = spawnBank([cmd, '--help']);
+    assert.equal(r.status, 0, `${cmd} --help failed: ${r.stderr}`);
+    for (const pattern of patterns) {
+      assert.match(r.stdout, pattern, `${cmd} --help missing ${pattern}`);
+    }
+  }
 });
