@@ -1998,3 +1998,27 @@ test('backlog list: defaults project from session list when cwd is not a git rep
     if (prevHandle === undefined) delete process.env.ORCA_TERMINAL_HANDLE; else process.env.ORCA_TERMINAL_HANDLE = prevHandle;
   }
 });
+
+test('backlog --help and backlog add --help expose required args, valid kinds, and status prerequisites', () => {
+  for (const args of [['backlog', '--help'], ['backlog', 'add', '--help']]) {
+    const r = spawnBank(args, { env: { ...process.env, MEMORY_BANK: SHARED_BANK } });
+    assert.equal(r.status, 0, r.stderr);
+    const out = r.stdout;
+    assert.match(out, /add "<title>" --kind <fix\|feat\|chore\|decision>/);
+    assert.match(out, /--waits-on requires --intent/);
+    assert.match(out, /tag <add\|rm> <id\|key> <tag>/);
+    assert.match(out, /migrate-colors/);
+    assert.match(out, /status <id> \[<triage\|todo\|ready\|running\|review\|blocked>\]/);
+    assert.match(out, /running requires assignee:/);
+    assert.match(out, /blocked requires --comment/);
+    assert.match(out, /todo requires --waits-on/);
+    assert.match(out, /todo <id> --done <n,\.\.\.>/);
+    assert.match(out, /renumber/);
+    assert.match(out, /claim <id> \[--branch <b> --checkout <dir>\]/);
+    assert.match(out, /done <id> \[--evidence <path>\] \[--force\]/);
+    assert.match(out, /release <id> \[--force\]/);
+    assert.match(out, /drop <id> \[--force\]/);
+    assert.match(out, /backfill-keys/);
+    assert.match(out, /sync \[--bg\] \[--project <p>\]/);
+  }
+});
