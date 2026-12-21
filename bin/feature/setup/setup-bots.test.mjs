@@ -37,12 +37,12 @@ test('fresh run writes SOUL.md from behaviour files, links MEMORY.md and memory/
     dispatcher: [
       '# Dispatcher',
       'This session is the dispatcher of the current project until the user ends it.',
-      'Read `~/.config/luna-bank/framework/prompts/commands/dispatcher/SKILL.md`',
+      'cat ~/.config/luna-bank/framework/prompts/commands/dispatcher/SKILL.md',
     ],
     brainstormer: [
       '# Brainstormer',
       'This session is a brainstormer of the current project until the user ends it.',
-      'Read `~/.config/luna-bank/framework/prompts/commands/brainstormer/SKILL.md`',
+      'cat ~/.config/luna-bank/framework/prompts/commands/brainstormer/SKILL.md',
     ],
     reviewer: ['# Reviewer', 'You evaluate whether one settled artifact meets the goal under its chosen approach.'],
   };
@@ -51,6 +51,14 @@ test('fresh run writes SOUL.md from behaviour files, links MEMORY.md and memory/
     const { dir, preserved } = seeded[name];
     const soul = readFileSync(join(dir, 'SOUL.md'), 'utf8');
     for (const line of distinctive[name]) assert.ok(soul.includes(line), `${name} SOUL.md missing ${line}`);
+    if (name !== 'reviewer') {
+      const read = `cat ~/.config/luna-bank/framework/prompts/commands/${name}/SKILL.md`;
+      assert.equal(soul.split(read).length, 2, `${name} reads its role once`);
+      assert.ok(soul.indexOf(read) < soul.indexOf('**Bot setup.**'), `${name} reads its role before setup`);
+      assert.match(soul, /first tool call in every new chat, before any reply/);
+      assert.match(soul, /even when the first message comes from Orca/);
+      assert.match(soul, /first heading/);
+    }
     assert.doesNotMatch(soul, /^---/m);
     assert.doesNotMatch(soul, /^context:/m);
     assert.doesNotMatch(soul, /disable-model-invocation/);
