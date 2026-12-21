@@ -15,42 +15,42 @@
         "seq": 46,
         "type": "assistant",
         "time_created": 1796534843664,
-        "data": "{\"time\":{\"created\":1796534843664,\"firstToken\":1796534844423,\"streamed\":1796534845055,\"completed\":1796534845436},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-executor\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"end\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.0010069699999999998,\"tokens\":{\"input\":239,\"output\":35,\"reasoning\":137,\"cache\":{\"read\":29504,\"write\":0}}}"
+        "data": "{\"time\":{\"created\":1796534843664,\"firstToken\":1796534844423,\"streamed\":1796534845055,\"completed\":1796534845436},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-general\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"end\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.0010069699999999998,\"tokens\":{\"input\":239,\"output\":35,\"reasoning\":137,\"cache\":{\"read\":29504,\"write\":0}}}"
       },
       {
         "id": "msg_249d320d2001MFWTzXLjl7XfwC",
         "seq": 304,
         "type": "assistant",
         "time_created": 1796534903010,
-        "data": "{\"time\":{\"created\":1796534903010,\"firstToken\":1796534903761,\"streamed\":1796534904681,\"completed\":1796534904917},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-executor\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"end\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.00154499,\"tokens\":{\"input\":863,\"output\":289,\"reasoning\":0,\"cache\":{\"read\":42368,\"write\":0}}}"
+        "data": "{\"time\":{\"created\":1796534903010,\"firstToken\":1796534903761,\"streamed\":1796534904681,\"completed\":1796534904917},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-general\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"end\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.00154499,\"tokens\":{\"input\":863,\"output\":289,\"reasoning\":0,\"cache\":{\"read\":42368,\"write\":0}}}"
       },
       {
         "id": "msg_249d3285b001jR6MEplMZn4o2j",
         "seq": 312,
         "type": "assistant",
         "time_created": 1796534904940,
-        "data": "{\"time\":{\"created\":1796534904940,\"firstToken\":1796534906542,\"streamed\":1796534906911,\"completed\":1796534910864},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-executor\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"end\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.0014149999999999998,\"tokens\":{\"input\":370,\"output\":127,\"reasoning\":0,\"cache\":{\"read\":43200,\"write\":0}}}"
+        "data": "{\"time\":{\"created\":1796534904940,\"firstToken\":1796534906542,\"streamed\":1796534906911,\"completed\":1796534910864},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-general\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"end\":\"e6f4757d58ce9002b8ba145acd20d1f72a1886dc\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.0014149999999999998,\"tokens\":{\"input\":370,\"output\":127,\"reasoning\":0,\"cache\":{\"read\":43200,\"write\":0}}}"
       },
       {
         "id": "msg_249e0f8de001N5uHbtpzrZVqpi",
         "seq": 455,
         "type": "assistant",
         "time_created": 1796535810289,
-        "data": "{\"time\":{\"created\":1796535810289,\"firstToken\":1796535811216,\"streamed\":1796535812254,\"completed\":1796535812693},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-executor\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"90587b19662dc2659b4c2fc4e763a0510b9d9fd7\",\"end\":\"90587b19662dc2659b4c2fc4e763a0510b9d9fd7\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.0016984699999999999,\"tokens\":{\"input\":205,\"output\":65,\"reasoning\":233,\"cache\":{\"read\":50624,\"write\":0}}}"
+        "data": "{\"time\":{\"created\":1796535810289,\"firstToken\":1796535811216,\"streamed\":1796535812254,\"completed\":1796535812693},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-general\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"90587b19662dc2659b4c2fc4e763a0510b9d9fd7\",\"end\":\"90587b19662dc2659b4c2fc4e763a0510b9d9fd7\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.0016984699999999999,\"tokens\":{\"input\":205,\"output\":65,\"reasoning\":233,\"cache\":{\"read\":50624,\"write\":0}}}"
       },
       {
         "id": "msg_249e12289001vJ03Y8dTqB55IP",
         "seq": 507,
         "type": "assistant",
         "time_created": 1796535820962,
-        "data": "{\"time\":{\"created\":1796535820962,\"firstToken\":1796535822676,\"streamed\":1796535824126,\"completed\":1796535824424},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-executor\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"90587b19662dc2659b4c2fc4e763a0510b9d9fd7\",\"end\":\"90587b19662dc2659b4c2fc4e763a0510b9d9fd7\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.0018195799999999997,\"tokens\":{\"input\":76,\"output\":433,\"reasoning\":0,\"cache\":{\"read\":53056,\"write\":0}}}"
+        "data": "{\"time\":{\"created\":1796535820962,\"firstToken\":1796535822676,\"streamed\":1796535824126,\"completed\":1796535824424},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-general\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"90587b19662dc2659b4c2fc4e763a0510b9d9fd7\",\"end\":\"90587b19662dc2659b4c2fc4e763a0510b9d9fd7\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.0018195799999999997,\"tokens\":{\"input\":76,\"output\":433,\"reasoning\":0,\"cache\":{\"read\":53056,\"write\":0}}}"
       },
       {
         "id": "msg_249e13f72001sKrmDTTm4HlTkj",
         "seq": 523,
         "type": "assistant",
         "time_created": 1796535828365,
-        "data": "{\"time\":{\"created\":1796535828365,\"firstToken\":1796535829528,\"streamed\":1796535829840,\"completed\":1796535833291},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-executor\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"90587b19662dc2659b4c2fc4e763a0510b9d9fd7\",\"end\":\"90587b19662dc2659b4c2fc4e763a0510b9d9fd7\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.0016892399999999998,\"tokens\":{\"input\":168,\"output\":114,\"reasoning\":0,\"cache\":{\"read\":53568,\"write\":0}}}"
+        "data": "{\"time\":{\"created\":1796535828365,\"firstToken\":1796535829528,\"streamed\":1796535829840,\"completed\":1796535833291},\"agent\":\"build\",\"model\":{\"id\":\"glm-5p3-flash\",\"providerID\":\"jet-general\",\"variant\":\"default\"},\"content\":[],\"snapshot\":{\"start\":\"90587b19662dc2659b4c2fc4e763a0510b9d9fd7\",\"end\":\"90587b19662dc2659b4c2fc4e763a0510b9d9fd7\",\"files\":[]},\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0.0016892399999999998,\"tokens\":{\"input\":168,\"output\":114,\"reasoning\":0,\"cache\":{\"read\":53568,\"write\":0}}}"
       }
     ],
     "parts": [
@@ -84,7 +84,7 @@
         "type": "tool",
         "call_id": "chatcmpl-tool-b3deef51a9dec32d",
         "time_created": 1796534906543,
-        "data": "{\"type\":\"tool\",\"id\":\"chatcmpl-tool-b3deef51a9dec32d\",\"name\":\"shell\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"orca orchestration worker-start --run run_caff7b2fdf57 --agent claude --model jet-planner/glm-5p3-flash --worktree path:/Users/than.an/workspace/luna-bank-framework/.worktrees/lbf-100-plugin-cache-excludes-worktrees --task-title \\\"Lead LBF-100 plugin cache excludes worktrees\\\" --spec-file /private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/opencode/lbf-100-lead-spec.txt --json\"},\"content\":[{\"type\":\"text\",\"text\":\"{\\\"ok\\\":true,\\\"result\\\":{\\\"dispatchId\\\":\\\"ctx_6c0ebdb48c3f\\\",\\\"taskId\\\":\\\"task_fe6509d688b8\\\",\\\"runId\\\":\\\"run_caff7b2fdf57\\\",\\\"state\\\":\\\"ready\\\",\\\"agent\\\":\\\"claude\\\",\\\"model\\\":\\\"jet-planner/glm-5p3-flash\\\",\\\"mode\\\":\\\"terminal\\\",\\\"terminal\\\":\\\"term_5fd8a23a-d884-49c1-9f6c-a5b80fc2f782\\\",\\\"workspace\\\":\\\"7da0331e-7bc8-4567-a166-302ce179b05d::/Users/than.an/workspace/luna-bank-framework/.worktrees/lbf-100-plugin-cache-excludes-worktrees\\\",\\\"next\\\":\\\"Orca wakes you when workers report; end your turn when you're done.\\\"}}\\n\"}],\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0}},\"time\":{\"created\":1796534906543,\"ran\":1796534906910,\"completed\":1796534910847}}"
+        "data": "{\"type\":\"tool\",\"id\":\"chatcmpl-tool-b3deef51a9dec32d\",\"name\":\"shell\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"orca orchestration worker-start --run run_caff7b2fdf57 --agent claude --model jet-general/glm-5p3-flash --worktree path:/Users/than.an/workspace/luna-bank-framework/.worktrees/lbf-100-plugin-cache-excludes-worktrees --task-title \\\"Lead LBF-100 plugin cache excludes worktrees\\\" --spec-file /private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/opencode/lbf-100-lead-spec.txt --json\"},\"content\":[{\"type\":\"text\",\"text\":\"{\\\"ok\\\":true,\\\"result\\\":{\\\"dispatchId\\\":\\\"ctx_6c0ebdb48c3f\\\",\\\"taskId\\\":\\\"task_fe6509d688b8\\\",\\\"runId\\\":\\\"run_caff7b2fdf57\\\",\\\"state\\\":\\\"ready\\\",\\\"agent\\\":\\\"claude\\\",\\\"model\\\":\\\"jet-general/glm-5p3-flash\\\",\\\"mode\\\":\\\"terminal\\\",\\\"terminal\\\":\\\"term_5fd8a23a-d884-49c1-9f6c-a5b80fc2f782\\\",\\\"workspace\\\":\\\"7da0331e-7bc8-4567-a166-302ce179b05d::/Users/than.an/workspace/luna-bank-framework/.worktrees/lbf-100-plugin-cache-excludes-worktrees\\\",\\\"next\\\":\\\"Orca wakes you when workers report; end your turn when you're done.\\\"}}\\n\"}],\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0}},\"time\":{\"created\":1796534906543,\"ran\":1796534906910,\"completed\":1796534910847}}"
       },
       {
         "message_id": "msg_249e0f8de001N5uHbtpzrZVqpi",

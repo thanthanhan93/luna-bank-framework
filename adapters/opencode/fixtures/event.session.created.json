@@ -22,7 +22,7 @@
       "slug": "quick-sailor",
       "model": {
         "id": "claude-haiku-5-5",
-        "providerID": "jet-executor"
+        "providerID": "jet-general"
       },
       "version": "2.1.0"
     }

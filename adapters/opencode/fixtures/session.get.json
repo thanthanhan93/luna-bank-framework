@@ -5,7 +5,7 @@
     "projectID": "8fc12f28b7d2d0ed1e7eca3d4e1eb18fc3a1094a",
     "model": {
       "id": "claude-haiku-5-5",
-      "providerID": "jet-executor",
+      "providerID": "jet-general",
       "variant": "default"
     },
     "cost": 0,

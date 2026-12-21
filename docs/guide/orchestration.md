@@ -106,7 +106,7 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
 
     `implementer` viết test và code trên worktree được giao.
     Reviewer độc lập nhận `<base-sha>..<head-sha>` (không dùng tên branch) và trả `VERDICT: APPROVE`, `CHANGES` (sửa trong hướng đã chọn) hoặc `REJECT` (hướng đi không đạt mục tiêu).
-    Nếu một unit fail review hai lần, playbook chuyển `implementer` sang dòng `escalation` của `prompts/pstack/models.md` theo CLI của implementer (claude: `opus`, opencode: `jet-planner/ember-1`, agy: `gemini-4-argon`).
+    Nếu một unit fail review hai lần, playbook chuyển `implementer` sang dòng `escalation` của `prompts/pstack/models.md` theo CLI của implementer (claude: `opus`, opencode: `jet-general/ember-1`, agy: `gemini-4-argon`).
 
 === "4. Kiểm tra & báo cáo"
 
@@ -133,11 +133,11 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
 
     | Vai | claude | opencode | agy |
     |---|---|---|---|
-    | Implementer: feature, refactoring | sonnet | `jet-executor/glm-5p3-flash` | `gemini-4-hydrogen` |
-    | Implementer: bug-fix | sonnet | `jet-executor/glm-5p3` | `gemini-4-neon` |
-    | Implementer: perf-issue | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
-    | Reviewer | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
-    | Escalation (fail review 2 lần) | `opus` | `jet-planner/ember-1` | `gemini-4-argon` |
+    | Implementer: feature, refactoring | sonnet | `jet-general/glm-5p3-flash` | `gemini-4-hydrogen` |
+    | Implementer: bug-fix | sonnet | `jet-general/glm-5p3` | `gemini-4-neon` |
+    | Implementer: perf-issue | opus | `jet-general/glm-5p3` | `gemini-4-neon` |
+    | Reviewer | opus | `jet-general/glm-5p3` | `gemini-4-neon` |
+    | Escalation (fail review 2 lần) | `opus` | `jet-general/ember-1` | `gemini-4-argon` |
 
     Model bạn nêu thắng bảng mặc định; effort không bao giờ vượt đỉnh thang effort của CLI đích.
 

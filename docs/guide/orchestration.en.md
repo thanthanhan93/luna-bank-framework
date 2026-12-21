@@ -106,7 +106,7 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
 
     The `implementer` writes tests and code in its assigned worktree.
     An independent reviewer receives `<base-sha>..<head-sha>` (never branch names) and returns `VERDICT: APPROVE`, `CHANGES` (fix within the chosen approach), or `REJECT` (approach cannot meet the goal).
-    If a unit fails review twice, the playbook moves `implementer` to the `escalation` row of `prompts/pstack/models.md` on the implementer's CLI (claude: `opus`, opencode: `jet-planner/ember-1`, agy: `gemini-4-argon`).
+    If a unit fails review twice, the playbook moves `implementer` to the `escalation` row of `prompts/pstack/models.md` on the implementer's CLI (claude: `opus`, opencode: `jet-general/ember-1`, agy: `gemini-4-argon`).
 
 === "4. Verify & report"
 
@@ -133,11 +133,11 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
 
     | Role | claude | opencode | agy |
     |---|---|---|---|
-    | Implementer: feature, refactoring | sonnet | `jet-executor/glm-5p3-flash` | `gemini-4-hydrogen` |
-    | Implementer: bug-fix | sonnet | `jet-executor/glm-5p3` | `gemini-4-neon` |
-    | Implementer: perf-issue | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
-    | Reviewer | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
-    | Escalation (two failed reviews) | `opus` | `jet-planner/ember-1` | `gemini-4-argon` |
+    | Implementer: feature, refactoring | sonnet | `jet-general/glm-5p3-flash` | `gemini-4-hydrogen` |
+    | Implementer: bug-fix | sonnet | `jet-general/glm-5p3` | `gemini-4-neon` |
+    | Implementer: perf-issue | opus | `jet-general/glm-5p3` | `gemini-4-neon` |
+    | Reviewer | opus | `jet-general/glm-5p3` | `gemini-4-neon` |
+    | Escalation (two failed reviews) | `opus` | `jet-general/ember-1` | `gemini-4-argon` |
 
     A model you name overrides the default table; effort never exceeds the top of the target CLI's effort ladder.
 

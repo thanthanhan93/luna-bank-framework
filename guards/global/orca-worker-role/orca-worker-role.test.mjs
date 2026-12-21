@@ -20,8 +20,8 @@ const { runFixtures } = await load('bin/feature/guard/guard-check.mjs');
 const MODELS_MD = cell => [
   '| pstack role | claude | opencode | agy |',
   '| --- | --- | --- | --- |',
-  '| reviewer | opus | jet-executor/glm-5p3 | gemini-4-neon |',
-  `| lead | ${cell} | jet-planner/glm-5p3-flash | - |`,
+  '| reviewer | opus | jet-general/glm-5p3 | gemini-4-neon |',
+  `| lead | ${cell} | jet-general/glm-5p3-flash | - |`,
   '',
 ].join('\n');
 
@@ -417,7 +417,7 @@ test('lead worker-start must carry --agent claude, the lead row claude model, an
 
   /** @type {[string, RegExp][]} */
   const fireCases = [
-    [`${start('--agent opencode --effort high --model jet-planner/glm-5p3-flash --worktree path:.')} ${spec}`, /--agent claude.*opencode/],
+    [`${start('--agent opencode --effort high --model jet-general/glm-5p3-flash --worktree path:.')} ${spec}`, /--agent claude.*opencode/],
     [`${start('--model role-lead --effort high')} ${spec}`, /--agent claude/],
     [`${start('--agent claude --effort high --model opus')} ${spec}`, /--model role-lead.*opus/],
     [`${start('--agent claude --effort high')} ${spec}`, /--model role-lead/],
@@ -438,7 +438,7 @@ test('lead worker-start must carry --agent claude, the lead row claude model, an
     `${start('--agent=claude --model=role-lead --effort=high')} ${spec}`,
     `${start(`${LEAD_FLAGS} --spec-file lead-spec.md`)}`,
     `${start(`${LEAD_FLAGS} --spec-file - <<'EOF'`)}\n/lead my-item-1\nEOF`,
-    `${start('--agent opencode --model jet-executor/glm-5p3')} --spec "Read prompts/agents/researcher.md"`,
+    `${start('--agent opencode --model jet-general/glm-5p3')} --spec "Read prompts/agents/researcher.md"`,
     `${start('--agent opencode --effort high --task t_1')} ${spec}`,
   ];
   for (const cmd of passCases) {
