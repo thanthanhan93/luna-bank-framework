@@ -1,7 +1,7 @@
 # Orchestration và Orca
 
 !!! abstract "Tóm tắt trong 10 giây"
-    Orchestration chia công việc cho các agent qua **Orca**, luân chuyển thông điệp bằng hộp thư bất đồng bộ và gom kết quả về một session điều phối.
+    Orchestration chia công việc cho các agent qua **Orca**, luân chuyển thông điệp bằng hộp thư bất đồng bộ và gom kết quả về một bot dự án (hoặc session điều phối).
     Mỗi lần giao việc đi qua **worktree riêng**, **chuỗi nối role-map** và **review độc lập** trước khi mở PR để bạn duyệt merge từng cái một.
     Nguồn chính thức: `prompts/protocol/dispatch.md`, `prompts/pstack/orca.md`, `prompts/bots/bot.md`, `prompts/commands/lead/SKILL.md`, `docs/spec/memory/role-context.md` và `docs/spec/orchestrate/README.md`.
 
@@ -28,7 +28,7 @@
     ---
 
     Worker đọc tin qua `check`, hỏi khi vướng qua `ask` (kết thúc lượt chờ đánh thức) và chốt việc đúng một lần bằng `worker_done`.
-    Session điều phối không chạy vòng lặp chờ; Orca tự đánh thức khi có thông báo mới.
+    Bên điều phối (bot dự án hoặc coordinator) không chạy vòng lặp chờ; Orca tự đánh thức khi có thông báo mới.
 
 -   :material-source-branch:{ .lg } **Item lead (`/lead`)**
 
@@ -44,12 +44,12 @@
     Mỗi item có một nhánh và worktree độc quyền `.worktrees/<id>` tách từ `origin/main`, gắn với item qua `bank backlog claim`.
     Backlog item giữ trạng thái (`ready`, `running`, `review`, `blocked`, `done`), Todo và comment `DEFAULT:`.
 
--   :material-robot-outline:{ .lg } **Worker, Reviewer & Brainstormer**
+-   :material-robot-outline:{ .lg } **Worker & Reviewer**
 
     ---
 
     Worker (`implementer`, `researcher`, `thinker`, `dumbee`) thực thi task và báo kết quả hoặc lỗi.
-    Reviewer luôn độc lập với người viết; Brainstormer làm rõ `Intent` kiểm tra được đúng/sai rồi mới chuyển cho dispatcher; khi cần, nó có thể nghiên cứu, phân tích, đề xuất và gọi `researcher`, `thinker`, `reviewer`, `dumbee` — không viết code, không chạy `implementer` hay lead.
+    Reviewer luôn độc lập với người viết; khi cần làm rõ `Intent` kiểm tra được đúng/sai trước khi giao lead, bot dự án (`prompts/bots/bot.md`) thảo luận với bạn và viết ticket (hoặc gọi `researcher`, `thinker`, `reviewer`, `dumbee` để đọc sâu).
 
 </div>
 
@@ -57,20 +57,20 @@ Không phải công việc nào cũng đi qua Orca: việc chọn giữa Orca wo
 
 | Tình huống | Hình thức chạy | Kết quả trả về |
 |---|---|---|
-| Bạn yêu cầu dùng Orca hoặc một agent/CLI cụ thể | Orca worker | Trả về session điều phối để đọc và kiểm tra bằng chứng |
-| Chia thay đổi chạy song song giữa nhiều agent, worktree hoặc branch | Orca worker (mỗi phần một worktree riêng) | Gom về nhánh item hoặc session điều phối |
+| Bạn yêu cầu dùng Orca hoặc một agent/CLI cụ thể | Orca worker | Trả về bot hoặc coordinator để đọc và kiểm tra bằng chứng |
+| Chia thay đổi chạy song song giữa nhiều agent, worktree hoặc branch | Orca worker (mỗi phần một worktree riêng) | Gom về nhánh item hoặc bên điều phối |
 | Tìm kiếm, đọc hoặc nghiên cứu trong workspace hiện tại (cùng CLI) | Subagent trong session (`no-comments`, `/thermos` luôn trong session) | Trả trực tiếp trong session |
 | Chỉ muốn bàn giao sang chat khác và không cần kết quả gửi lại | Bàn giao workspace (handoff) | Không chờ `worker_done` |
 
 ## Công việc được giao và quay về thế nào?
 
-Session điều phối chỉ khởi động worker sau khi `orca orchestration run-create` thành công.
+Bên điều phối chỉ khởi động worker sau khi `orca orchestration run-create` thành công.
 Các task độc lập chạy song song, còn task phụ thuộc chờ việc trước hoàn thành để Orca báo sẵn sàng.
 Trước khi báo xong hoặc mở PR, mọi thay đổi của `implementer` phải qua **reviewer độc lập** kiểm tra trên khoảng commit SHA đã resolve (`<base-sha>..<head-sha>`).
 
 ```mermaid
 flowchart TD
-    O["Bạn<br/>Giao mục tiêu & duyệt PR"]:::owner --> D["Session điều phối<br/>run-create & chọn effort"]:::dispatcher
+    O["Bạn<br/>Giao mục tiêu & duyệt PR"]:::owner --> D["Bên điều phối<br/>run-create & chọn effort"]:::dispatcher
     D --> W["Worker (implementer / researcher)<br/>Thực hiện unit trong worktree"]:::worker
     W -->|"Cần quyết định"| A["Hỏi (ask) & kết thúc lượt"]:::dispatcher
     A -->|"Trong thẩm quyền"| D
@@ -88,7 +88,7 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
 
 === "1. Tạo worktree & claim"
 
-    Session điều phối tạo worktree từ `origin/main` và gắn liên kết với backlog item từ main checkout:
+    Bên điều phối tạo worktree từ `origin/main` và gắn liên kết với backlog item từ main checkout:
 
     ```sh
     git worktree add .worktrees/<id> -b <id> origin/main
@@ -99,7 +99,7 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
 
 === "2. Tạo run & worker-start"
 
-    Session điều phối tạo run trước, xác nhận thành công rồi mới gọi `orca orchestration worker-start` cho từng unit với đường dẫn `<worker-md>` và `<role-md>` có thật trên đĩa.
+    Bên điều phối tạo run trước, xác nhận thành công rồi mới gọi `orca orchestration worker-start` cho từng unit với đường dẫn `<worker-md>` và `<role-md>` có thật trên đĩa.
     Effort được chọn theo từng unit (bắt đầu từ `medium`) và ghi một comment `DEFAULT:` lên backlog item.
 
 === "3. Thực hiện & review"
@@ -110,7 +110,7 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
 
 === "4. Kiểm tra & báo cáo"
 
-    Muốn biết chính xác agent hay model nào đã chạy một unit, session điều phối đọc `worker.startOptions.launch.effective` (`agent`, `model`, `effort`) từ `orca orchestration worker-show --dispatch <id> --full --json`, vì `worker-list` bỏ trống `model` cho dispatch `agy`.
+    Muốn biết chính xác agent hay model nào đã chạy một unit, bên điều phối đọc `worker.startOptions.launch.effective` (`agent`, `model`, `effort`) từ `orca orchestration worker-show --dispatch <id> --full --json`, vì `worker-list` bỏ trống `model` cho dispatch `agy`.
     Báo cáo cuối tổng hợp các PR sẵn sàng merge, các comment `DEFAULT:` và bằng chứng đã kiểm.
 
 ??? info "Cách chọn CLI, preset, model, effort và đổi account `agy` khi hết quota"
@@ -151,12 +151,12 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
 
     **Đổi account `agy` khi hết quota hoặc lỗi đổi account (`prompts/pstack/orca.md`):**
 
-    Chỉ dispatcher mới đổi account `agy` (`orca account select` áp dụng toàn host và dùng chung cho mọi lead). Lead gặp quota gửi `ask` tới dispatcher rồi khởi động lại unit sau khi nhận trả lời; lead do bạn tự gọi hoặc brainstormer thì báo cho bạn thay vì tự đổi.
+    Chỉ bên điều phối (bot/coordinator) mới đổi account `agy` (`orca account select` áp dụng toàn host và dùng chung cho mọi lead). Lead gặp quota gửi `ask` tới bên điều phối rồi khởi động lại unit sau khi nhận trả lời; lead do bạn tự gọi thì báo cho bạn thay vì tự đổi.
 
-    1. **Dispatcher:** chạy `orca account list --json`, kiểm tra `session.usedPercent` (5 giờ) và `weekly.usedPercent`.
-    2. **Dispatcher:** chọn account có mức 5 giờ thấp nhất, mức tuần dưới 90 và khác account vừa chạm giới hạn.
-    3. **Dispatcher:** chạy `orca account select --agent antigravity --account <id>`, rồi list lại để xác nhận `activeAccountId`.
-    4. **Dispatcher:** ghi một comment item `DEFAULT: switched agy account ...` để bạn xác nhận ở báo cáo cuối, rồi trả lời lead.
+    1. **Bên điều phối:** chạy `orca account list --json`, kiểm tra `session.usedPercent` (5 giờ) và `weekly.usedPercent`.
+    2. **Bên điều phối:** chọn account có mức 5 giờ thấp nhất, mức tuần dưới 90 và khác account vừa chạm giới hạn.
+    3. **Bên điều phối:** chạy `orca account select --agent antigravity --account <id>`, rồi list lại để xác nhận `activeAccountId`.
+    4. **Bên điều phối:** ghi một comment item `DEFAULT: switched agy account ...` để bạn xác nhận ở báo cáo cuối, rồi trả lời lead.
     5. **Lead:** khởi động lại đúng unit trên `agy`, cùng model và worktree (worker đang chạy giữ account cũ).
 
 !!! danger "Không `worker-start` khi `run-create` lỗi và không dùng `send` cho việc nối tiếp trên Claude"
@@ -165,13 +165,13 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
 
 ## Worker gửi mail gì và khi nào?
 
-Worker giao tiếp với session điều phối qua hộp thư Orca gắn với `taskId` và `dispatchId` của lượt chạy.
-Session điều phối chỉ nhận thư gửi không có recipient hoặc gửi từ worker con qua các lệnh `orca orchestration`.
+Worker giao tiếp với bên điều phối qua hộp thư Orca gắn với `taskId` và `dispatchId` của lượt chạy.
+Bên điều phối chỉ nhận thư gửi không có recipient hoặc gửi từ worker con qua các lệnh `orca orchestration`.
 
 ```mermaid
 sequenceDiagram
     participant W as Worker
-    participant D as Session điều phối
+    participant D as Bên điều phối
     participant U as Bạn
 
     Note over W: Nhận TASK & đọc mail nếu có
@@ -198,7 +198,7 @@ sequenceDiagram
 
 !!! tip "Không chạy vòng lặp poll hộp thư"
     Sau khi gửi `worker_done`, worker quay về trạng thái chờ lệnh mới và không tự gọi `check` liên tục.
-    Ở phía trên, Orca cũng tự đánh thức session điều phối khi có thông báo mới nên điều phối viên không cần chạy vòng lặp ngủ chờ.
+    Ở phía trên, Orca cũng tự đánh thức bên điều phối khi có thông báo mới nên điều phối viên không cần chạy vòng lặp ngủ chờ.
     Các lệnh trong tài liệu này dùng executable `orca`; skill orchestration quy định cách chọn executable theo môi trường.
 
 === "1. Kiểm tra hộp thư"
@@ -230,7 +230,7 @@ sequenceDiagram
     ```
 
     Một báo cáo `worker_done` thất bại không bao giờ được tính là thành công.
-    Nếu báo cáo của lead mở PR thiếu đường dẫn session log, session điều phối từ chối và gửi lead quay lại bằng `orca orchestration send --to dispatch:<dispatch_id>` để ghi log rồi báo lại.
+    Nếu báo cáo của lead mở PR thiếu đường dẫn session log, bên điều phối từ chối và gửi lead quay lại bằng `orca orchestration send --to dispatch:<dispatch_id>` để ghi log rồi báo lại.
 
 ## Lead chạy một backlog item và báo cáo ra sao?
 
@@ -280,21 +280,21 @@ Nếu context vượt ngưỡng lead (`Context <N>k tokens, past the lead limit`
 ??? info "Vòng đời 10 bước của một backlog item và chuyển trạng thái"
     | # | Ai làm | Điều xảy ra | Trạng thái item |
     |---|---|---|---|
-    | 1 | Brainstormer | Làm rõ mục tiêu, viết item có `Intent` kiểm tra được đúng/sai. | `ready` |
-    | 2 | Brainstormer | Chuyển item cho session điều phối khi bạn bảo (hoặc bạn giao thẳng). | `ready` |
-    | 3 | Session điều phối | Tạo worktree từ `origin/main`, chạy `bank backlog claim`. | `ready` |
-    | 4 | Session điều phối | Tạo run (`run-create`), start lead, đăng ký role của lead. | `running` |
+    | 1 | Bot dự án / Bạn | Làm rõ mục tiêu, viết item có `Intent` kiểm tra được đúng/sai. | `ready` |
+    | 2 | Bot dự án / Bạn | Chuyển item sẵn sàng chạy (bot tự mở lead cho repo của mình, hoặc bạn giao thẳng). | `ready` |
+    | 3 | Bên điều phối | Tạo worktree từ `origin/main`, chạy `bank backlog claim`. | `ready` |
+    | 4 | Bên điều phối | Tạo run (`run-create`), start lead, đăng ký role của lead. | `running` |
     | 5 | Lead | Chia item thành unit, viết brief và thuê subagent `implementer` trong session. | `running` |
     | 6 | Implementer rồi reviewer | Implementer viết test và code; lead chạy check rồi thuê subagent `reviewer` độc lập kiểm tra SHA range. | `running` |
     | 7 | Lead | Merge `origin/main` vào branch, review độc lập trên head cuối, tick Todo, mở PR, ghi session log, gửi `worker_done`. | `running` rồi `review` |
-    | 8 | Session điều phối | Đọc `worker_done`, đặt `review` ngay trong turn đó và chỉ sau khi PR tồn tại, đối chiếu `bank backlog list` với `gh-axi pr list`. | `review` |
-    | 9 | Session điều phối | Báo PR sẵn sàng merge; mục chờ bạn duyệt merge ở lại `review`; mục chờ bạn duyệt kế hoạch hoặc chọn thì đặt `todo` với `waits-on: owner`; trở ngại chặn mục thì đặt `blocked` kèm trở ngại. | `review` |
+    | 8 | Bên điều phối | Đọc `worker_done`, đặt `review` ngay trong turn đó và chỉ sau khi PR tồn tại, đối chiếu `bank backlog list` với `gh-axi pr list`. | `review` |
+    | 9 | Bên điều phối | Báo PR sẵn sàng merge; mục chờ bạn duyệt merge ở lại `review`; mục chờ bạn duyệt kế hoạch hoặc chọn thì đặt `todo` với `waits-on: owner`; trở ngại chặn mục thì đặt `blocked` kèm trở ngại. | `review` |
     | 10 | Bạn | Duyệt và merge từng PR; `backlog sync` đóng item. | `done` |
 
     ```mermaid
     stateDiagram-v2
-        [*] --> ready: brainstormer viết item
-        ready --> running: dispatcher claim, giao lead
+        [*] --> ready: bot/bạn viết item
+        ready --> running: bot/coordinator claim, giao lead
         running --> review: PR đã mở
         running --> blocked: gặp trở ngại
         review --> blocked: gặp trở ngại
@@ -304,7 +304,7 @@ Nếu context vượt ngưỡng lead (`Context <N>k tokens, past the lead limit`
 
     - Trước khi mở PR, item giữ `running` xuyên suốt các vòng sửa và review lại.
     - Không prompt nào định nghĩa chuyển ngược `review` về `running` hay `blocked` về trạng thái cũ, dù code `bin/feature/backlog.mjs` (đã kiểm dòng 205-252) không chặn việc đó.
-    - Chỉ mover của item chạy `backlog status`: session điều phối khi nó chạy item, nếu không thì session giữ link của item; các session khác ghi `backlog comment`.
+    - Chỉ mover của item chạy `backlog status`: bên điều phối khi nó chạy item, nếu không thì session giữ link của item; các session khác ghi `backlog comment`.
     - Khi đối chiếu, `running` đã mở PR được chuyển sang `review`; `ready` đã có claim và chủ đang chạy được chuyển sang `running`.
     - Muốn đóng item tay bằng `backlog done`, phải `git fetch` và xác nhận `origin/main` đã chứa commit.
 
@@ -344,7 +344,7 @@ flowchart TD
 !!! warning "Giới hạn hiện tại trên `agy` và xử lý trạng thái `unverifiable`"
     Adapter `agy` đã tách context cho Orca worker qua `context role` ở `SessionStart` (nhận `rules` và `skills`), tự cộng thêm `role_map_wait_ms` vào timeout khi `ORCA_AGENT_LAUNCH` được đặt và nạp nhóm subagent (`context subagent --cli agy`) cho `invoke_subagent`, dù không có `SubagentStart` nên guard `subagent-start` không chạy.
     Tuy nhiên, `PostToolUse` của `agy` không trả `tool_response`, nên các lệnh `worker-start` hoặc mở PR xuất phát từ `agy` không lấy được `dispatchId` hay số PR để ghi ledger hoặc role-map (`docs/spec/memory/adapters.md`).
-    Ngoài ra, khi gặp timeout hoặc trạng thái `unverifiable`, chưa đủ bằng chứng để kết luận worker đã thoát nên session điều phối không tự thu hồi hay chạy lại chỉ vì im lặng; sau 3 lần khởi động thất bại trong cùng chuỗi retry, retry tự động bị chặn.
+    Ngoài ra, khi gặp timeout hoặc trạng thái `unverifiable`, chưa đủ bằng chứng để kết luận worker đã thoát nên bên điều phối không tự thu hồi hay chạy lại chỉ vì im lặng; sau 3 lần khởi động thất bại trong cùng chuỗi retry, retry tự động bị chặn.
 
 !!! danger "Tuyệt đối tránh `new-top-level` và rebase nhánh đang review"
     Không dùng Orca `new-top-level` để tạo chỗ làm vì nó checkout ở root repo và để lại thư mục rỗng; hãy tạo worktree trước bằng `git worktree add .worktrees/<id> -b <id> origin/main`.
@@ -355,14 +355,14 @@ flowchart TD
 
     | Tình huống | Cách hệ thống xử lý |
     |---|---|
-    | Worker cần quyết định của bạn | Session điều phối chuyển câu hỏi hoặc blocker cho bạn, rồi trả lời tiếp cho worker. |
-    | Worker báo lỗi | Session điều phối đọc lỗi và quyết định bước tiếp trong phạm vi được giao, hoặc hỏi bạn khi cần. |
-    | Worker dừng mà không báo xong | Orca gửi escalation; session điều phối kiểm tra trạng thái trước khi hướng dẫn tiếp, thử lại hoặc báo bạn. |
+    | Worker cần quyết định của bạn | Bên điều phối chuyển câu hỏi hoặc blocker cho bạn, rồi trả lời tiếp cho worker. |
+    | Worker báo lỗi | Bên điều phối đọc lỗi và quyết định bước tiếp trong phạm vi được giao, hoặc hỏi bạn khi cần. |
+    | Worker dừng mà không báo xong | Orca gửi escalation; bên điều phối kiểm tra trạng thái trước khi hướng dẫn tiếp, thử lại hoặc báo bạn. |
     | Timeout hoặc trạng thái `unverifiable` | Không tự thu hồi hay chạy lại chỉ vì im lặng vì chưa đủ bằng chứng worker đã thoát. |
     | Worker không khởi động được | Đọc giai đoạn lỗi và hướng dẫn recovery trước khi thử tiếp; 3 lần lỗi liên tiếp trong chuỗi retry sẽ tự chặn retry. |
-    | `agy` hết quota hoặc lỗi đổi account | Lead do dispatcher mở gửi `ask` tới dispatcher để đổi account toàn host (`prompts/pstack/orca.md`) và ghi `DEFAULT:`, rồi lead chạy lại unit. Lead tự gọi hoặc brainstormer báo cho bạn. |
+    | `agy` hết quota hoặc lỗi đổi account | Lead do bên điều phối mở gửi `ask` tới bên điều phối để đổi account toàn host (`prompts/pstack/orca.md`) và ghi `DEFAULT:`, rồi lead chạy lại unit. Lead tự gọi thì báo cho bạn. |
     | Review không đạt | Sửa và review lại; fail 2 lần chuyển sang dòng `escalation` của `prompts/pstack/models.md` theo CLI của implementer. |
-    | Lỗi chặn còn sau vòng escalation | Lead dừng unit và báo bị chặn kèm phát hiện và bằng chứng (`ask` tới dispatcher, hoặc trực tiếp cho bạn nếu bạn tự gọi); bạn chọn chạy thêm vòng, thu hẹp PR hay đóng. |
+    | Lỗi chặn còn sau vòng escalation | Lead dừng unit và báo bị chặn kèm phát hiện và bằng chứng (`ask` tới bên điều phối, hoặc trực tiếp cho bạn nếu bạn tự gọi); bạn chọn chạy thêm vòng, thu hẹp PR hay đóng. |
     | Việc theo sau trên worktree có sẵn | Khởi động một `implementer` mới theo `Route`; không dùng `send` trên dispatch Claude. |
     | `run-create` lỗi | Dừng ngay, không gọi `worker-start` vì sẽ sinh worker trùng. |
     | Lead kẹt hoặc hỏng | Bot đọc cờ worker trong `bank backlog list` ở mỗi lượt check (`prompts/bots/bot.md`) và thay bằng Orca lead mới trên cùng worktree (theo dõi qua `dispatchId`, `taskId`, đường dẫn worktree). |
