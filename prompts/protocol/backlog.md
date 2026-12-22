@@ -67,6 +67,7 @@ Plan: <path>                    # optional
     - Run `show <id>` first for current 1-based open-line numbers; they renumber after each call, so pass all finished indices in one `--done <n,...>` call.
     - `--replace` updates open line `<n>` in place without changing checkbox state.
   - `claim <id> [--branch <b> --checkout <dir>]`: links the item (see Link).
+  - `start <id> --assignee <agent> [--by <author>]`: one command for a bot or coordinator starting a ticket: `git fetch origin`, creates `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>`, claims, assigns and sets `running` through the `claim`/`assign`/`status` paths, then prints the absolute worktree path; checks first and changes nothing when the item is unknown, lacks `Intent:`, waits on an open item or is linked to another branch; a step failure exits non-zero naming the step and what is already done; a rerun keeps finished steps and prints the same path.
   - `release <id> [--force]`: frees the link; used for idle links (`--force` only if the owning branch is gone).
   - `done <id> [--evidence <path>] [--force]`: closes the item (see Done).
   - `drop <id> [--force]`: deletes the item.

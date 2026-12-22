@@ -86,6 +86,8 @@ Mục `fix` cần ghi `Cause:` (điểm đầu tiên hệ thống sai) và `catc
 
 ### Ai nhận việc và ghi tiến độ?
 
+Khi một bot hoặc coordinator khởi động ticket, nó chạy một lệnh duy nhất `bank backlog start <id> --assignee <agent>` từ repo của ticket: lệnh tự `git fetch`, tạo `.worktrees/<id>` trên nhánh `<id>` từ `origin/<default-branch>`, claim, giao agent và chuyển `running`, rồi in đường dẫn worktree tuyệt đối; `claim`, `assign`, `status` vẫn là các lệnh riêng cho handoff, đổi agent và bảng Kanban.
+
 1. Status mover gắn mục với nhánh bằng `bank backlog claim <id>` từ worktree của nhánh đó.
    Bot hoặc coordinator ở ngoài worktree có thể truyền cả `--branch <b> --checkout <dir>`.
 2. Mover chạy `bank backlog assign <id> <agent>`, rồi `bank backlog status <id> running` trước khi worker bắt đầu.
