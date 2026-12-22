@@ -30,8 +30,8 @@
   - User names a project, repo, table, DAG or other entity: `node "${BANK_BIN}" search <name>` first; nothing found: say so and ask.
 - Write (first Read `${BANK_REF}/knowledge.md`):
   - Re-read the note right before editing it (Write or Change): another session may have changed it.
-  - A probe, query or user answer gives a fact that passes the knowledge test: sessions get no note index, so `search` its subject first, then add the fact to the note that covers it with exact entity names, or create one when none does, and name the note path in the reply; never hold up the task for it. A fact about a project we build: suggest the doc edit instead.
-  - A fact the user states: the session can check it → check first, then write, fix or hold per what the check shows; it cannot check it, and no note says otherwise → write it with source `user <date> "<quote>"`; it cannot check it, and it contradicts a note → leave the note, log the claim in `Facts:` with the quote, and tell the user.
+  - A probe or query gives a fact that passes the knowledge test: `search` its subject first, then add the fact to the note that covers it with exact entity names, or create one when none does, and name the note path in the reply; never hold up the task for it. A fact about a project we build: suggest the doc edit instead.
+  - A fact the user states that passes the knowledge test: `search` its subject; the session can check it → check first, then write, fix or hold per what the check shows; it cannot check it, and no note says otherwise → write it as above with source `user <date> "<quote>"`; it cannot check it, and it contradicts a note → leave the note, log the claim in `Facts:` with the quote, and tell the user.
   - Entity that is not a project (table, dataset, DAG) whose owner project is unknown: a normal note in `knowledge/<current project>/` with exact entity names.
   - Any other unverified fact, or one that fails the knowledge test: log `Facts:` only.
 - Change (first Read `${BANK_REF}/knowledge.md`):

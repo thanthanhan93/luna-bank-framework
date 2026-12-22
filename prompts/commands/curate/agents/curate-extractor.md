@@ -25,9 +25,9 @@ Definitions (glossary terms, log-section meanings) arrive with your task prompt;
 - **lesson**: "when X, do or avoid Y", about how a future session behaves.
   Test: it reads naturally rewritten as an imperative.
 - A user correction "don't do X" is a lesson when it changes how a future session behaves.
-- A line that only describes the external world or the user (measurements, tool behaviour, a decision the user settled), an environment/setup failure, a transient error that resolved in-session, a one-off task narrative, and an unresolved failure with no working method yield no candidate.
+- A line that only describes the external world or the user (measurements, tool behaviour, a decision the user settled), an environment/setup failure, a transient error that resolved in-session, a one-off task narrative, and an unresolved failure with no working method yield no candidate; except that a verified setup fix, a recurring retry pattern or a working alternative recorded in the line is a `lesson`.
 
-No evidence filter: the drafter judges evidence. `Failures:` lines are context and evidence: a durable behavioural point inside one becomes a `lesson` — a verified setup fix, a recurring retry pattern, or a working alternative recorded in the line.
+No evidence filter: the drafter judges evidence. `Failures:` lines are context and evidence: a durable behavioural point inside one becomes a `lesson`.
 
 ### Scope
 Scope per glossary, chosen only from `projects=` plus `global`; a point about a project not in `projects=` takes `project=` or `global`, never an invented name.
