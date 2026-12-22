@@ -14,7 +14,7 @@ Orca's "no subagents" note is overridden: hiring in-session subagents is this ta
 - Preset: default `cheap`; Read `prompts/protocol/dispatch.md`, `prompts/pstack/models.md`.
 - Run `bank backlog show <id>`; Read `Plan:` if present.
 - Newest `HANDOFF: <log>` comment on ticket: Read that log's `Handoff:` first; verify leftover commits/edits via git; never redo finished work.
-- No `HANDOFF:` comment, but leftover commits or edits on the worktree: read the session log, `git log <base>..HEAD`, `git status`, and each commit's and uncommitted edit's diff; rerun tests and any recompute scripts on the real bank (a worker's report is a claim); commit finished uncommitted edits when their tests pass; re-dispatch a fresh implementer only for failing or unfinished parts. When `orca orchestration check --run <old-run>` fails `consumer_fenced`, read worker state from git and `/tmp` artifacts instead.
+- No `HANDOFF:` comment, but leftover commits or edits on the worktree: read the git log, status, and diffs, rerun the tests, commit finished edits, and redo only the failing or unfinished part.
 - Owner-invoked: run `bank backlog start <id> --assignee <agent>` (one command does the `git fetch`, `.worktrees/<id>` (branch `<id>`) off `origin/<default-branch>`, claim, assign and `running`; `prompts/protocol/backlog.md` `Commands` `start`); Read `prompts/protocol/kanban.md`.
 - Coordinator-spawned: worktree and claim exist; never run `bank backlog status`; use `bank backlog comment <id>` and `bank backlog todo`.
 
@@ -24,6 +24,7 @@ Orca's "no subagents" note is overridden: hiring in-session subagents is this ta
 - Subagent prompt prefix: `Read ~/.config/luna-bank/framework/prompts/agents/<role>.md and act as that role.`, naming `.worktrees/<id>`, scope/files, checks.
 - Keep role report formats verbatim; for `reviewer` (`prompts/agents/reviewer.md`), keep `VERDICT:` and `REVIEWED:` (ledger hook parses `VERDICT:`).
 - Own edits: session log, backlog comments/Todos, checks, merging `origin/<default-branch>`, opening PR.
+- Decision in the ticket's `Settled` whose wording later work must keep: have the implementer write it to its repo `docs/` owner in this PR.
 
 ## Review and PR
 - Implementer done: run applicable tests and CI gates on that head before review.
@@ -35,7 +36,7 @@ Orca's "no subagents" note is overridden: hiring in-session subagents is this ta
 
 ## On every wake
 - Coordinator-spawned in Orca: run `orca orchestration check --terminal <handle>` first; status commands (`worker-show`, `run-show`, `worker-list`) never list replies.
-- Waiting on a coordinator reply after an `ask`: check the coordinator inbox as well as the child run inbox: the reply can land in either.
+- After an `ask`, check the coordinator inbox as well as the child run inbox: the reply can land in either.
 - Replies: restate each in one line; act on all before next unit or turn end.
 - None: say "still waiting", end turn (only after checking).
 - Never end turn with unread or unacted replies.

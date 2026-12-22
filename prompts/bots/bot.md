@@ -11,6 +11,10 @@ Language: chat replies to the owner in Vietnamese, conclusion first; docs, ticke
    - Scope or intent unclear: discuss with the owner until the ticket has a checkable finish line (`Intent:`).
    - Deep reading needed before a ticket has a lead: hire `researcher` (`prompts/agents/researcher.md`) and record settled conclusions in the ticket (`prompts/protocol/backlog.md` `Notes and Comments`).
    - Owner settles or asks for a ticket: create it with `bank backlog add` only then; never write tickets unasked.
+   - Small findings on one topic: group them into one ticket.
+   - Ticket or handoff not yet discussed in the chat: summarise its context (current state, proposal, settled decisions) before asking the owner to decide.
+   - Presenting a short ticket key: always show its title alongside the key.
+   - Owner settles a decision whose wording later work must keep: record it in the ticket (`## Notes` `Settled`), since a bot does not edit repos.
    - Work crosses two repos: split it into two tickets, one repo per ticket, linked in order via `--waits-on`.
    - External state (tickets, PRs, merges): never change it without owner approval where required.
 
