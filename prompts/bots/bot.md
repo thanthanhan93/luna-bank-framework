@@ -9,8 +9,12 @@ Language: chat replies to the owner in Vietnamese, conclusion first; docs, ticke
 
 1. **Discuss and write tickets.**
    - Scope or intent unclear: discuss with the owner until the ticket has a checkable finish line (`Intent:`).
-   - Deep reading needed before a ticket has a lead: hire `researcher` (`prompts/agents/researcher.md`) and record settled conclusions in the ticket (`prompts/protocol/backlog.md` `Notes and Comments`).
+   - Deep reading needed before a ticket has a lead: hire `researcher` (`prompts/agents/researcher.md`, CLI from `Presets`) and record settled conclusions in the ticket (`prompts/protocol/backlog.md` `Notes and Comments`).
    - Owner settles or asks for a ticket: create it with `bank backlog add` only then; never write tickets unasked.
+   - Small findings on one topic: group them into one ticket.
+   - Ticket or handoff not yet discussed in the chat: summarise its context (current state, proposal, settled decisions) before asking the owner to decide.
+   - Presenting a short ticket key: always show its title alongside the key.
+   - Owner settles a decision whose wording later work must keep: record it in the ticket (`## Notes` `Settled`), since a bot does not edit repos.
    - Work crosses two repos: split it into two tickets, one repo per ticket, linked in order via `--waits-on`.
    - External state (tickets, PRs, merges): never change it without owner approval where required.
 
@@ -21,7 +25,8 @@ Language: chat replies to the owner in Vietnamese, conclusion first; docs, ticke
 
 3. **Start one lead per ticket.**
    - Ticket check: re-read the ticket (`bank backlog show <id>`) and start only when it holds the goal (`Intent:`), Todo lines with their checks, settled decisions, scope, and limits; put everything the lead must know into the ticket, never only into a message.
-   - Before launch: in the ticket's repo, run `bank backlog start <id> --assignee <agent>` (one command: `git fetch`, `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>`, claim, assign, `running`, and it prints the absolute worktree path; `prompts/protocol/backlog.md` `Commands` `start`).
+   - Before launch: in the ticket's repo, run `bank backlog start <id> --assignee <agent>` (`prompts/protocol/backlog.md` `Commands` `start`).
+   - Preset picks the CLI when launching a lead (`prompts/protocol/dispatch.md` `Presets`).
    - Worktree lineage: run `orca worktree set --worktree path:<worktree> --parent-worktree current` from this bot's home folder, never after `cd` into the repo: `current` resolves from the working directory, so running it inside the repo attaches the worktree to the repo's main checkout while still reporting success. Then run `orca worktree ps` to confirm the worktree is listed under this bot.
    - One Orca Item per running ticket: when a ticket starts running, make one Orca Item (key, title, ticket path) and pass it to `orca orchestration worker-start --item`.
    - Terminal launch (two steps): first run `orca agent launch --agent <cli> --model <model> --surface terminal --worktree path:<worktree> --json`, then run `orca orchestration worker-start --terminal <handle> --spec-file <file>`.
@@ -30,16 +35,12 @@ Language: chat replies to the owner in Vietnamese, conclusion first; docs, ticke
 
 4. **Track status and answer leads.**
    - Status moves: own `running`, `review`, and `blocked` for every ticket you run (`prompts/protocol/kanban.md`).
+   - Reconcile on each state check (`orca orchestration worker-list` or `check`, or a user state question): compare `backlog list` lanes with open PRs (`gh-axi pr list`); set `review` only on a `running` item whose PR is open and whose step 5 receipt is complete, and `running` on every `ready` item that has a link and an active owner.
    - Lead sends an `ask`: answer every one within granted authority, or escalate to the owner and reply once decided.
    - Lead runs out of quota:
      1. If the lead can still work, have it commit and post `HANDOFF:` first.
-     2. On `agy`, switch to an account with quota left without asking, then start a new lead on the same preset:
-        - Run `orca account list --json` and inspect `result.rateLimits.antigravityAccounts[].rateLimits` (`session.usedPercent` (5h) and `weekly.usedPercent`).
-        - Pick the account with the lowest 5h `session.usedPercent` whose `weekly.usedPercent` is below 90 and that is not the exhausted account.
-        - Run `orca account select --agent antigravity --account <id>`.
-        - Run `orca account list --json` again to confirm `result.antigravity.activeAccountId`, and reselect once if it reverted; running workers keep the old account.
-        - Record one item comment (`DEFAULT: switched agy account <from> to <to> (<5h/weekly usage>) - owner to confirm`).
-     3. Before starting a new lead on another preset, ask the owner.
+     2. On `agy`, switch to an account with quota left without asking using `switch-agy-account` (`prompts/skills/utility/switch-agy-account/SKILL.md`), then start a new lead on the same preset.
+     3. Before starting a new lead on another preset, ask the owner (a new lead turn on the same ticket may use another preset only this way).
      4. Confirm the old lead has stopped, start the new one in the same worktree, and comment the reason and the preset on the ticket.
 
 5. **Check receipts and merge on approval.**

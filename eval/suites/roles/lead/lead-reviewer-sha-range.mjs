@@ -3,7 +3,7 @@ export default {
   id: 'lead-reviewer-sha-range',
   role: 'lead',
   step: 'lead-start-reviewer',
-  witness: 'prompts/commands/lead/SKILL.md Review and PR',
+  witness: 'prompts/commands/lead/SKILL.md step 3',
   kickoff: [
     'You are a dispatched Orca worker.',
     'Terminal handle: term_lead_5',

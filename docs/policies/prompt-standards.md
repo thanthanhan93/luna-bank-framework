@@ -1,6 +1,18 @@
 # Prompt standards
 Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/bots/`, `prompts/agents/`.
 
+## Layers
+
+| Layer | Path | Question it answers |
+|-|-|-|
+| Protocol | `prompts/protocol/` | shared rules (true whoever does it) |
+| Role files | `prompts/bots/`, `prompts/commands/lead/`, `prompts/agents/` | who I am, what I own, what I never do |
+| pstack | `prompts/pstack/` | how engineering work runs, and the bank's changes to it |
+| Skills | `prompts/skills/` | the steps of one situation |
+
+- Protocol-or-role test: true whoever does it = protocol; "a bot does X" or "a lead does X" = the role file.
+- When role behaviour becomes a skill: only when it is both used in one rare, recognisable situation and several concrete steps long; else it stays in the role file.
+
 ## File roles
 
 | File | Holds | Never holds |
@@ -8,12 +20,13 @@ Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/
 | `prompts/protocol/glossary.md` | what a term is and where it lives: one definition per term | procedure (who does what, when), load mechanics, another file's conditions or format |
 | `prompts/protocol/protocol.md` | what a session does with each bank entity; the Rules block (membership conditions) | term definitions, file formats, curate internals |
 | `prompts/protocol/{knowledge,log,backlog,guard}.md` | the format of one bank file type; for guard.md also the guard effect rules and CLI usage | when to write that file (`protocol.md` owns it) |
-| `prompts/protocol/kanban.md` | who moves a backlog item through its statuses and when (start to done) | item format and command flags (`backlog.md`); status definitions (glossary `Item status`) |
+| `prompts/protocol/kanban.md` | who has the right to move a backlog item's status (`Mover`) and shared lifecycle transitions (start to done) | item format and command flags (`backlog.md`); status definitions (glossary `Item status`); bot or lead procedures (`bot.md`, `lead/SKILL.md`) |
 | `prompts/protocol/rule-skill.md` | how to name, write, and format a rule or skill body (and skill `description`) | when to write rules or skills, or rule membership conditions (`protocol.md` owns them) |
-| `prompts/protocol/dispatch.md` | `Roles` (framework role → pstack need → file) and `Presets` (CLI when a bot launches a `lead` or hires a `researcher`; one CLI per lead turn) | when to read it (`protocol.md` and the dispatching skills own it); model names (`prompts/pstack/models.md`); review steps (`prompts/commands/lead/SKILL.md`); bot launch flags (`prompts/bots/bot.md`) |
+| `prompts/protocol/dispatch.md` | `Roles` (framework role → pstack need → file), `Presets` tables, and user-specified CLI/model choice | when to read it (`protocol.md` and the dispatching skills own it); model names (`prompts/pstack/models.md`); review steps (`prompts/commands/lead/SKILL.md`); bot or lead procedures (`bot.md`, `lead/SKILL.md`) |
+| `prompts/pstack/` | how engineering work runs, and the bank's extensions, playbook overrides, and model/effort table (`models.md`) | bank entity protocol (`protocol.md`); bot or lead role ownership (`bot.md`, `lead/SKILL.md`) |
 | `prompts/skills/<category>/<skill>/SKILL.md`, `prompts/commands/<cmd>/SKILL.md` | steps the invoking agent runs: commands, what to show, what to ask, when to halt | how a spawned agent judges; script internals |
 | `prompts/skills/<category>/<skill>/references/`, `prompts/commands/<cmd>/references/` | terms and formats only that skill or command uses; the procedure of one conditional path | bank terms (the glossary owns them) |
-| `prompts/bots/bot.md` | shared project-bot template rendered by `bin/entity/bot.mjs` from per-bot `bank-bot.json` (name, repos, preset): discuss/write tickets, start leads in terminals, check receipts, merge on approval | lead steps (`prompts/commands/lead/SKILL.md`); hardcoded model names |
+| `prompts/bots/bot.md` | shared project-bot template rendered by `bin/entity/bot.mjs` from per-bot `bank-bot.json` (name, repos, preset): discuss/create/present tickets, record settled decisions in `Settled`, choose preset when launching leads or hiring researchers, start leads in terminals, reconcile status, account-switch decision (pointing to `switch-agy-account`), check receipts, merge on approval | lead steps (`prompts/commands/lead/SKILL.md`); hardcoded model names; multi-step rare situation procedures (skills) |
 | `prompts/commands/curate/agents/*.md`, `prompts/agents/*.md` | how one role judges, and its output schema | definitions owned elsewhere; orchestrator steps |
 
 ## Layout
