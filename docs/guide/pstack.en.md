@@ -1,7 +1,7 @@
 # pstack: playbooks, skills, principles, and agents
 
 !!! abstract "10-second summary"
-    **pstack** (pinned at `0.9.185` in `prompts/pstack/version`) is the workflow plugin that guides agents from request intake through verified PR delivery, comprising **22** playbooks, **44** active skills, **24** passive principles, and **4** specialized agents.
+    **pstack** (pinned at `0.9.185` in `prompts/pstack/version`) is the workflow plugin that guides agents from request intake through verified PR delivery, comprising **22** playbooks, **45** active skills, **24** passive principles, and **4** specialized agents.
     In this repository, `prompts/pstack/bank.md` integrates the workflow with the memory bank; `prompts/bots/bot.md` and `prompts/commands/lead/SKILL.md` run tickets using `prompts/protocol/dispatch.md` (`Roles` and `Presets`).
     Authoritative definitions live in `~/.claude/plugins/cache/pstack-claude/pstack/0.9.185/`.
 
@@ -16,7 +16,7 @@
     Step-by-step checklists per task type (bug fixing, feature work, investigation, worktree cleanup).
     Playbooks have no slash command; `/poteto-mode` matches the request and copies steps into the todo list.
 
--   :material-flash-outline:{ .lg } **44 Active Skills (`skills/*/SKILL.md`)**
+-   :material-flash-outline:{ .lg } **45 Active Skills (`skills/*/SKILL.md`)**
 
     ---
 

@@ -113,7 +113,8 @@ Các bước dưới đây đối chiếu trực tiếp với lệnh thật `rec
     },
     ```
 
-=== "2. Descriptor (`bin/cmd/stats.mjs`)" <!-- example-path -->
+    <!-- example-path -->
+=== "2. Descriptor (`bin/cmd/stats.mjs`)"
 
     Tạo descriptor mỏng `bin/cmd/stats.mjs` chỉ import từ `../feature/stats.mjs`, giống hệt cấu trúc của `bin/cmd/recent.mjs`: <!-- example-path -->
 
@@ -129,7 +130,8 @@ Các bước dưới đây đối chiếu trực tiếp với lệnh thật `rec
     };
     ```
 
-=== "3. Feature (`bin/feature/stats.mjs`)" <!-- example-path -->
+    <!-- example-path -->
+=== "3. Feature (`bin/feature/stats.mjs`)"
 
     Đặt toàn bộ luồng xử lý của lệnh (kiểm tra đối số, kiểm tra `BANK` tồn tại, gọi `entity` và `infra`, in ra stdout) vào `bin/feature/stats.mjs`, giống `bin/feature/session/recent.mjs`: <!-- example-path -->
 

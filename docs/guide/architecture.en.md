@@ -113,7 +113,8 @@ The steps below mirror the real `recent` command (`bin/cmd/recent.mjs`, `bin/fea
     },
     ```
 
-=== "2. Descriptor (`bin/cmd/stats.mjs`)" <!-- example-path -->
+    <!-- example-path -->
+=== "2. Descriptor (`bin/cmd/stats.mjs`)"
 
     Create a thin descriptor `bin/cmd/stats.mjs` that imports only from `../feature/stats.mjs`, matching `bin/cmd/recent.mjs`: <!-- example-path -->
 
@@ -129,7 +130,8 @@ The steps below mirror the real `recent` command (`bin/cmd/recent.mjs`, `bin/fea
     };
     ```
 
-=== "3. Feature (`bin/feature/stats.mjs`)" <!-- example-path -->
+    <!-- example-path -->
+=== "3. Feature (`bin/feature/stats.mjs`)"
 
     Put the command's workflow (argument validation, checking that `BANK` exists, calling `entity` and `infra`, printing output) in `bin/feature/stats.mjs`, matching `bin/feature/session/recent.mjs`: <!-- example-path -->
 

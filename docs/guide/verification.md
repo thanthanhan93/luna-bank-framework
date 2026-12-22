@@ -63,8 +63,9 @@ Những gì Luna chạy hôm nay:
 
     Nếu một file trong `bin/entity/` import `bin/feature/`, `bin/map.test.mjs` báo lỗi:
 
+    <!-- example-path -->
     ```text
-    bin/entity/a.mjs:1: entity imports feature (bin/feature/b.mjs) - ... <!-- example-path -->
+    bin/entity/a.mjs:1: entity imports feature (bin/feature/b.mjs) - ...
     ```
 
     Cách sửa: đẩy phần dùng chung xuống `bin/entity/` hoặc `bin/infra/`, hoặc đảo chiều để `feature/` gọi `entity/`.

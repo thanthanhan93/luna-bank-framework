@@ -1,7 +1,7 @@
 # pstack: playbook, skill, principle và agent
 
 !!! abstract "Tóm tắt trong 10 giây"
-    **pstack** (ghim ở bản `0.9.185` trong `prompts/pstack/version`) là plugin quy trình giúp agent đi từ lúc nhận yêu cầu đến khi mở PR đã kiểm chứng, gồm **22** playbook, **44** skill chủ động, **24** principle bị động và **4** agent chuyên biệt.
+    **pstack** (ghim ở bản `0.9.185` trong `prompts/pstack/version`) là plugin quy trình giúp agent đi từ lúc nhận yêu cầu đến khi mở PR đã kiểm chứng, gồm **22** playbook, **45** skill chủ động, **24** principle bị động và **4** agent chuyên biệt.
     Trong repo này, `prompts/pstack/bank.md` nối quy trình với memory bank; `prompts/bots/bot.md` và `prompts/commands/lead/SKILL.md` chạy ticket theo `prompts/protocol/dispatch.md` (`Roles` và `Presets`).
     Định nghĩa gốc nằm ở `~/.claude/plugins/cache/pstack-claude/pstack/0.9.185/`.
 
@@ -16,7 +16,7 @@
     Danh sách bước cụ thể theo từng loại việc (sửa bug, thêm feature, điều tra, dọn worktree).
     Playbook không có lệnh slash riêng; `/poteto-mode` tự khớp yêu cầu và chép các bước vào todo list.
 
--   :material-flash-outline:{ .lg } **44 Skill chủ động (`skills/*/SKILL.md`)**
+-   :material-flash-outline:{ .lg } **45 Skill chủ động (`skills/*/SKILL.md`)**
 
     ---
 

@@ -63,8 +63,9 @@ Rejected: **Prettier** is not used as a gate because it reformats most files in 
 
     When a file under `bin/entity/` imports `bin/feature/`, `bin/map.test.mjs` fails with:
 
+    <!-- example-path -->
     ```text
-    bin/entity/a.mjs:1: entity imports feature (bin/feature/b.mjs) - ... <!-- example-path -->
+    bin/entity/a.mjs:1: entity imports feature (bin/feature/b.mjs) - ...
     ```
 
     Fix: move the shared piece down into `bin/entity/` or `bin/infra/`, or reverse the dependency so `feature/` calls `entity/`.
