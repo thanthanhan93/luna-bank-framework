@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { tmp } from '../../testkit.mjs';
 import { normalizeRecords, normalizeSession, normalizeSessionCached, parseBashArgv } from './role-normalize.mjs';
 
-const FIX_DIR = new URL('./fixtures/role-invariants/', import.meta.url);
+const FIX_DIR = new URL('./fixtures/role-normalize/', import.meta.url);
 /** @param {string} name */
 const readFix = name => JSON.parse(readFileSync(new URL(name, FIX_DIR), 'utf8'));
 

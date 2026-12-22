@@ -1,4 +1,4 @@
-// Normalize mapped role transcripts from claude, opencode and agy into one session shape; `normalizeSessionCached` reuses a result until its transcript file changes. Used by: bin/feature/audit/role-invariants.mjs, bin/feature/live/live-rules.mjs, bin/feature/live/live-graphify-use.mjs.
+// Normalize mapped role transcripts from claude, opencode and agy into one session shape; `normalizeSessionCached` reuses a result until its transcript file changes. Used by: bin/feature/live/live-graphify-use.mjs, eval/kit/runners/claude.mjs, eval/kit/runners/agy.mjs.
 import { existsSync } from 'node:fs';
 import { read as readAgy } from '../../source/agy.mjs';
 import { read as readClaude, toolExit as claudeToolExit } from '../../source/claude.mjs';
