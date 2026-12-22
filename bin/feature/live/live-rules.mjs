@@ -1,5 +1,4 @@
-// Server-side reader for Live Rules dashboard data from guard signals, role invariants, and review ledger events. Used by: bin/feature/live/serve.mjs.
-import { statSync } from 'node:fs';
+// Server-side reader for Live Rules dashboard data from guard signals and review ledger events. Used by: bin/feature/live/serve.mjs.
 import { readGuards } from '../../entity/guard.mjs';
 import { readSignals } from '../../entity/guard-signal.mjs';
 import { readActions, FINDING_KINDS } from '../../entity/action-ledger.mjs';
@@ -7,11 +6,6 @@ import { projectList } from '../../entity/project.mjs';
 import { DAY_MS } from '../../infra/config.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { today } from '../../infra/time.mjs';
-import { mapRoleSessions } from '../audit/role-sessions.mjs';
-import { normalizeSessionCached } from '../audit/role-normalize.mjs';
-import { checkRoleSession } from '../audit/role-invariants.mjs';
-import { invariantPrecisionGate } from '../audit/role-invariants-registry.mjs';
-import { INVARIANT_GROUPS } from '../ui/core/live-rules.mjs';
 import { readGraphifyUse, rulesWindowBounds } from './live-graphify-use.mjs';
 
 export { rulesWindowBounds };
@@ -19,51 +13,16 @@ export { rulesWindowBounds };
 const VALID_FINDING_KINDS = new Set(/** @type {readonly string[]} */ (FINDING_KINDS));
 
 /**
- * @param {{ transcriptPath: string | null, cli: string }} entry
- * @param {{ toolCalls?: Array<{ at?: string | null }>, ownerTurns?: Array<{ at?: string | null }> }} session
- */
-function sessionLatestMs(entry, session) {
-  let latestMs = NaN;
-  /** @param {string | null | undefined} ts */
-  const consider = (ts) => {
-    if (typeof ts !== 'string' || !ts) return;
-    const ms = Date.parse(ts);
-    if (Number.isFinite(ms) && (!Number.isFinite(latestMs) || ms > latestMs)) latestMs = ms;
-  };
-  for (const tc of session.toolCalls ?? []) consider(tc.at);
-  for (const ot of session.ownerTurns ?? []) consider(ot.at);
-  if (!Number.isFinite(latestMs) && entry.transcriptPath && entry.cli !== 'opencode') {
-    const mtime = statSync(entry.transcriptPath, { throwIfNoEntry: false })?.mtimeMs;
-    if (typeof mtime === 'number' && Number.isFinite(mtime)) latestMs = mtime;
-  }
-  return latestMs;
-}
-
-/**
- * @param {{ toolCalls?: Array<{ at?: string | null }>, ownerTurns?: Array<{ at?: string | null }> }} session
- * @param {number} evidence
- */
-function hitEventMs(session, evidence) {
-  const at = session.toolCalls?.[evidence]?.at ?? session.ownerTurns?.[evidence]?.at;
-  const ms = typeof at === 'string' ? Date.parse(at) : NaN;
-  return Number.isFinite(ms) ? ms : null;
-}
-
-/**
  * @param {{
  *   bank?: string,
  *   win?: string,
  *   now?: number,
- *   mapSessions?: typeof mapRoleSessions,
- *   normalize?: typeof normalizeSessionCached,
  * }} [opts]
  */
 export function readLiveRules({
   bank = BANK,
   win = 'today',
   now = Date.now(),
-  mapSessions = mapRoleSessions,
-  normalize = normalizeSessionCached,
 } = {}) {
   const normWin = win === '7d' || win === '2w' || win === '1m' ? win : 'today';
   const { curStart, prevStart } = rulesWindowBounds(normWin, now);
@@ -167,54 +126,6 @@ export function readLiveRules({
   };
 
   /** @type {Record<string, number>} */
-  const sessionsChecked = { lead: 0, dispatcher: 0, brainstormer: 0 };
-  /** @type {Record<string, number>} */
-  const violationsByInv = {};
-  /** @type {Array<{ inv: string, role: string, evidence: number, detail: string, session: string, cli: string, ts: string }>} */
-  const violations = [];
-  let totalViolations = 0;
-  let prevViolations = 0;
-  let mergeWithoutApproval = 0;
-  let prevMergeWithoutApproval = 0;
-
-  let roleEntries = /** @type {ReturnType<typeof mapRoleSessions>} */ ([]);
-  try { roleEntries = mapSessions(bank); } catch {}
-  for (const entry of roleEntries) {
-    if (entry.transcriptPath && entry.cli !== 'opencode') {
-      const mtime = statSync(entry.transcriptPath, { throwIfNoEntry: false })?.mtimeMs;
-      if (typeof mtime === 'number' && Number.isFinite(mtime) && mtime < prevStart) continue;
-    }
-    const session = normalize(entry);
-    if (!session) continue;
-    const ms = sessionLatestMs(entry, session);
-    if (!Number.isFinite(ms) || ms < prevStart || ms > now) continue;
-    if (ms >= curStart && entry.role in sessionsChecked) sessionsChecked[entry.role]++;
-    for (const h of checkRoleSession(session, { bank })) {
-      const hitMs = hitEventMs(session, h.evidence) ?? ms;
-      if (hitMs < prevStart || hitMs > now) continue;
-      const isMerge = h.invariant === 'D11' || h.invariant === 'L9';
-      if (hitMs < curStart) {
-        prevViolations++;
-        if (isMerge) prevMergeWithoutApproval++;
-        continue;
-      }
-      totalViolations++;
-      violationsByInv[h.invariant] = (violationsByInv[h.invariant] ?? 0) + 1;
-      if (isMerge) mergeWithoutApproval++;
-      violations.push({
-        inv: h.invariant,
-        role: entry.role,
-        evidence: h.evidence,
-        detail: h.detail,
-        session: entry.sessionId,
-        cli: entry.cli,
-        ts: new Date(hitMs).toISOString(),
-      });
-    }
-  }
-  violations.sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts));
-
-  /** @type {Record<string, number>} */
   const findingsByKind = {};
   let curFindingsTotal = 0;
   let curReviewCount = 0;
@@ -257,16 +168,6 @@ export function readLiveRules({
     win: normWin,
     now,
     graphify,
-    invariants: {
-      sessionsChecked,
-      byInv: violationsByInv,
-      unreliable: INVARIANT_GROUPS.flatMap((g) => g.ids).filter((id) => !invariantPrecisionGate(id).meetsBar),
-      total: totalViolations,
-      prevTotal: prevViolations,
-      mergeWithoutApproval,
-      prevMergeWithoutApproval,
-      violations: violations.slice(0, 100),
-    },
     guards: {
       rows: guardRows,
       errors: curGuardErrors,

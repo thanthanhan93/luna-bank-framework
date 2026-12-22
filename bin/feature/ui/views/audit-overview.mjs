@@ -12,7 +12,6 @@ import { periodStartMs } from '../../../entity/period.mjs';
 export const CHANGE_ROWS = /** @type {const} */ ([
   ['Session cost', 'session-cost-usd-per-week', 'sum-suffix', F.usd],
   ['Guard blocks / session', 'guard-block-fires-per-session', 'guard-fires', F.n],
-  ['Role-invariant violations', 'role-invariants', 'reliable-violations', F.n],
 ]);
 
 /**

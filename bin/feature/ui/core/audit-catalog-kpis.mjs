@@ -7,7 +7,7 @@
  *   suffix?: string,
  *   metricSuffix?: string,
  *   merge?: import('../../../entity/audit-combine.mjs').Agg,
- *   aggMode?: 'exact' | 'sum-suffix' | 'mean-suffix' | 'max-suffix' | 'stock-total' | 'violations' | 'reliable-violations' | 'guard-fires',
+ *   aggMode?: 'exact' | 'sum-suffix' | 'mean-suffix' | 'max-suffix' | 'stock-total' | 'guard-fires',
  *   good: 'up' | 'down' | 'flat',
  *   unit: 'n' | 'usd' | 'pct' | 'h' | 'm' | 'ms' | 'tok',
  *   nograde?: boolean,
@@ -38,7 +38,6 @@ export const AUDIT_KPIS = {
     { label: 'PRs merged', measureId: 'backlog-throughput-and-merge-time', suffix: 'merge', good: 'up', unit: 'n' },
     { label: 'Session cost', measureId: 'session-cost-usd-per-week', aggMode: 'sum-suffix', good: 'down', unit: 'usd' },
     { label: 'Cost per merged PR', measureId: 'cost-per-merged-pr', good: 'down', unit: 'usd' },
-    { label: 'Violations', measureId: 'role-invariants', aggMode: 'reliable-violations', good: 'down', unit: 'n' },
     { label: 'Silent exits', measureId: 'silent-exits-by-role', aggMode: 'sum-suffix', good: 'down', unit: 'n' },
     { label: 'Curate runs that succeed', measureId: 'curate-success-share', good: 'up', unit: 'pct' },
   ],
@@ -68,7 +67,6 @@ export const AUDIT_KPIS = {
     { label: 'First-run cost', measureId: 'orchestrate-usd-per-run', good: 'down', unit: 'usd', nograde: true },
   ],
   rules: [
-    { label: 'Violations', measureId: 'role-invariants', aggMode: 'violations', good: 'down', unit: 'n' },
     { label: 'Guard blocks / session', measureId: 'guard-block-fires-per-session', aggMode: 'guard-fires', good: 'down', unit: 'n' },
     { label: 'Guard injects / session', measureId: 'guard-inject-fires-per-session', aggMode: 'guard-fires', good: 'down', unit: 'n' },
   ],
@@ -102,7 +100,7 @@ export const AUDIT_KPIS = {
 };
 
 
-/** @type {ReadonlyArray<{ topic: string, label: string, measureId: string, suffix?: string, merge?: import('../../../entity/audit-combine.mjs').Agg, aggMode?: 'exact' | 'sum-suffix' | 'mean-suffix' | 'max-suffix' | 'violations' | 'reliable-violations' | 'guard-fires', good: 'up' | 'down' | 'flat', unit: 'n' | 'usd' | 'pct' | 'h' | 'm' | 'ms' | 'tok' }>} */
+/** @type {ReadonlyArray<{ topic: string, label: string, measureId: string, suffix?: string, merge?: import('../../../entity/audit-combine.mjs').Agg, aggMode?: 'exact' | 'sum-suffix' | 'mean-suffix' | 'max-suffix' | 'guard-fires', good: 'up' | 'down' | 'flat', unit: 'n' | 'usd' | 'pct' | 'h' | 'm' | 'ms' | 'tok' }>} */
 export const REPORT_CARD_MEASURES = [
   { topic: 'tasks', label: 'PRs merged', measureId: 'backlog-throughput-and-merge-time', suffix: 'merge', good: 'up', unit: 'n' },
   { topic: 'tasks', label: 'Handoff to merge', measureId: 'orchestrate-handoff-to-merge-hours-median', good: 'down', unit: 'h' },
@@ -117,7 +115,6 @@ export const REPORT_CARD_MEASURES = [
   { topic: 'cost', label: 'Cost per merged PR', measureId: 'cost-per-merged-pr', good: 'down', unit: 'usd' },
   { topic: 'cost', label: 'Cache hit share', measureId: 'session-cache-hit-share', aggMode: 'mean-suffix', good: 'up', unit: 'pct' },
   { topic: 'cost', label: 'First-run cost', measureId: 'orchestrate-usd-per-run', good: 'down', unit: 'usd' },
-  { topic: 'rules', label: 'Role-invariant violations', measureId: 'role-invariants', aggMode: 'reliable-violations', good: 'down', unit: 'n' },
   { topic: 'rules', label: 'Guard blocks per session', measureId: 'guard-block-fires-per-session', aggMode: 'guard-fires', good: 'down', unit: 'n' },
   { topic: 'rules', label: 'Reviewer findings per PR', measureId: 'reviewer-findings-by-kind', aggMode: 'sum-suffix', good: 'down', unit: 'n' },
   { topic: 'reliability', label: 'Tool errors per session', measureId: 'tool-errors-per-session', good: 'down', unit: 'n' },

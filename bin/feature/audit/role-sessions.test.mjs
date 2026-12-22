@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { tmp } from '../../testkit.mjs';
-import { writeDispatcherRegistration, writeRoleEntry, writeSessionHandle } from '../../entity/role-map.mjs';
+import { writeRoleEntry, writeSessionHandle } from '../../entity/role-map.mjs';
 import { mapRoleSessions } from './role-sessions.mjs';
 
 /** @param {string} dbPath @param {Array<{ id: string, parentId?: string | null, dir?: string, title?: string }>} rows */
@@ -81,7 +81,10 @@ test('mapRoleSessions maps claude, opencode, agy, dispatcher, tab-title, exclude
   writeSessionHandle(ocBrainSid, 'term_brain_1', { bank });
   writeRoleEntry('term_worker_1', 'reviewer', { bank });
   writeSessionHandle('ses_worker_1', 'term_worker_1', { bank });
-  writeDispatcherRegistration('demo', { address: 'term_disp_1', sessionId: ocDispSid, bank });
+  mkdirSync(join(bank, '.cache', 'roles', 'demo'), { recursive: true });
+  writeFileSync(join(bank, '.cache', 'roles', 'demo', 'dispatcher-session.json'), JSON.stringify({
+    sessionId: ocDispSid, address: 'term_disp_1', registeredAt: new Date().toISOString(),
+  }));
 
   const got = mapRoleSessions(bank, { claudeRoot, opencodeDb, agyRoot });
   const byId = new Map(got.map(r => [r.sessionId, r]));
