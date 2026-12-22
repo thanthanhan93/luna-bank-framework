@@ -1334,3 +1334,46 @@ test('a terminal lead started without --agent/--model takes cli and model from i
   assert.equal(rows[0].meta.target_cli, 'opencode');
   assert.equal(rows[0].meta.model, 'jet-general/glm-5p3');
 });
+
+test('terminal worker-start with filtered output recovers its dispatch id from the launch worktree', (t) => {
+  const { root, bank, wt, proj, env } = makeSandbox(t);
+  const home = join(root, 'bot-home');
+  mkdirSync(home, { recursive: true });
+  const binDir = join(root, 'fake-bin-launch-rec');
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(join(binDir, 'orca'), `#!/bin/sh
+if [ "$1" = "orchestration" ] && [ "$2" = "worker-list" ]; then
+  printf '{"ok":true,"result":{"workers":[{"dispatchId":"ctx_other","state":"ready","workspace":"w::/elsewhere"},{"dispatchId":"ctx_launch_rec","state":"ready","terminal":"term_rec_lm","workspace":"w::${wt}"}]}}\\n'
+  exit 0
+fi
+exit 1
+`, { mode: 0o755 });
+  const runEnv = { ...env, PATH: `${binDir}:${/** @type {NodeJS.ProcessEnv} */ (process.env).PATH || ''}` };
+
+  const launch = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'bot-sess-rec',
+    cwd: home,
+    tool_name: 'Bash',
+    tool_input: { command: `orca agent launch --agent opencode --model jet-general/glm-5p3 --surface terminal --worktree ${wt} --json` },
+    tool_response: JSON.stringify({ result: { outcome: { kind: 'terminal', handle: 'term_rec_lm' } } }),
+  }, { cwd: home, env: runEnv });
+  assert.equal(launch.status, 0);
+
+  const start = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'bot-sess-rec',
+    cwd: home,
+    tool_name: 'Bash',
+    tool_input: { command: 'orca orchestration worker-start --terminal term_rec_lm --spec "Read prompts/agents/implementer.md" --json | grep -c xyz' },
+    tool_response: '0',
+  }, { cwd: home, env: runEnv });
+  assert.equal(start.status, 0);
+
+  const rows = readActions({ project: proj, bank }).filter(r => r.action === 'dispatch');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].meta.dispatch_id, 'ctx_launch_rec');
+  assert.equal(rows[0].role, 'implementer');
+  assert.equal(rows[0].actor, 'term_rec_lm');
+  assert.equal(rows[0].item, 'feat-ledger');
+});

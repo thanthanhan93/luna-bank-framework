@@ -343,7 +343,11 @@ function handleOrcaAgentLaunch(tokens, event, { bank, cwd }) {
   const cli = readFlag(tokens, '--agent');
   if (!handle || !cli) return;
   const rawWt = readFlag(tokens, '--worktree');
-  const worktree = rawWt.startsWith('path:') ? resolve(cwd, rawWt.slice(5)) : '';
+  const worktree = rawWt === 'current'
+    ? resolve(cwd)
+    : rawWt
+      ? resolve(cwd, rawWt.replace(/^path:/, ''))
+      : '';
   try {
     writeLaunchEntry(handle, { cli, model: readFlag(tokens, '--model'), worktree, bank });
   } catch {}
