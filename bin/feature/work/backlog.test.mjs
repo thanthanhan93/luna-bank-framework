@@ -410,7 +410,7 @@ test('backlog rename: removed verb exits 2 with usage; item, claim and logs unto
   put(bank, 'work/blren/log/2026-11-14-1000-s.md', '# L\nOpen:\n- thing (backlog old-topic)\n');
   const r = await bl(repo, 'rename', 'old-topic', 'new-topic');
   assert.equal(r.status, 2);
-  assert.match(r.stderr, /usage: bank backlog <list\|show\|add\|tag\|migrate-colors\|status\|assign\|comment\|todo\|claim\|done\|release\|drop\|backfill-keys\|sync>/);
+  assert.match(r.stderr, /usage: bank backlog <list\|show\|add\|tag\|migrate-colors\|status\|assign\|comment\|todo\|claim\|start\|done\|release\|drop\|backfill-keys\|sync>/);
   assert.equal(r.stdout, '');
   assert.equal(existsSync(join(bd, 'old-topic.md')), true);
   assert.equal(existsSync(join(bd, 'new-topic.md')), false);
@@ -517,7 +517,7 @@ test('backlog clean: removed verb exits 2 with usage; item and claim files untou
   for (const args of [['clean'], ['clean', '--apply']]) {
     const r = await bl(repo, ...args);
     assert.equal(r.status, 2);
-    assert.match(r.stderr, /usage: bank backlog <list\|show\|add\|tag\|migrate-colors\|status\|assign\|comment\|todo\|claim\|done\|release\|drop\|backfill-keys\|sync>/);
+    assert.match(r.stderr, /usage: bank backlog <list\|show\|add\|tag\|migrate-colors\|status\|assign\|comment\|todo\|claim\|start\|done\|release\|drop\|backfill-keys\|sync>/);
     assert.equal(r.stdout, '');
   }
   assert.deepEqual(readdirSync(join(bank, 'work/blgone/backlog')).sort(), before);
@@ -907,7 +907,7 @@ test('backlog sync: no resolvable project exits 0 with one stderr line', async (
 test('backlog: usage line names sync', async () => {
   const r = await bl(tmp());
   assert.equal(r.status, 2);
-  assert.match(r.stderr, /list\|show\|add\|tag\|migrate-colors\|status\|assign\|comment\|todo\|claim\|done\|release\|drop\|backfill-keys\|sync/);
+  assert.match(r.stderr, /list\|show\|add\|tag\|migrate-colors\|status\|assign\|comment\|todo\|claim\|start\|done\|release\|drop\|backfill-keys\|sync/);
 });
 
 test('backlog done: a kind fix item without Cause: or catchable: warns on stderr and still closes; with both it is silent', async () => {
@@ -2015,10 +2015,96 @@ test('backlog --help and backlog add --help expose required args, valid kinds, a
     assert.match(out, /todo <id> --done <n,\.\.\.>/);
     assert.match(out, /renumber/);
     assert.match(out, /claim <id> \[--branch <b> --checkout <dir>\]/);
+    assert.match(out, /start <id> --assignee <agent>/);
     assert.match(out, /done <id> \[--evidence <path>\] \[--force\]/);
     assert.match(out, /release <id> \[--force\]/);
     assert.match(out, /drop <id> \[--force\]/);
     assert.match(out, /backfill-keys/);
     assert.match(out, /sync \[--bg\] \[--project <p>\]/);
   }
+});
+
+const startRepo = (/** @type {string} */ name) => {
+  const repo = mkrepo(name, 'main');
+  const origin = tmp('start-origin-');
+  g(origin, 'init', '-q', '--bare');
+  g(repo, 'remote', 'add', 'origin', origin);
+  g(repo, 'push', '-q', 'origin', 'main');
+  g(repo, 'fetch', 'origin');
+  return repo;
+};
+
+test('backlog start: one command fetches, creates the worktree, claims, assigns and sets running, prints the worktree path', async () => {
+  const bank = SHARED_BANK, proj = 'st1', repo = startRepo(proj);
+  put(bank, `work/${proj}/backlog/start-item.md`, '---\nkind: feat\nstatus: ready\n---\n# Start item\nIntent: started and running\nTodo:\n');
+  const r = await bl(repo, 'start', 'start-item', '--assignee', 'bot-agent', '--by', 'owner', '--project', proj);
+  assert.equal(r.status, 0, r.stderr);
+  const wt = join(repo, '.worktrees', 'start-item');
+  assert.equal(r.stdout.trim().split('\n').at(-1), wt);
+  assert.equal(g(wt, 'symbolic-ref', '--short', 'HEAD').trim(), 'start-item');
+  const item = readFileSync(join(bank, `work/${proj}/backlog/start-item.md`), 'utf8');
+  assert.match(item, /^status: running$/m);
+  assert.match(item, /^assignee: bot-agent$/m);
+  const claim = readFileSync(join(bank, `work/${proj}/backlog/start-item.claim`), 'utf8');
+  assert.equal(claim.split('\n')[0], 'start-item');
+  assert.match(claim, /^checkout: /m);
+  assert.match(claim, /^linked: \d{4}-\d\d-\d\dT/m);
+
+  const r2 = await bl(repo, 'start', 'start-item', '--assignee', 'bot-agent', '--by', 'owner', '--project', proj);
+  assert.equal(r2.status, 0, r2.stderr);
+  assert.equal(r2.stdout.trim().split('\n').at(-1), wt);
+  assert.equal(stripTouched(readFileSync(join(bank, `work/${proj}/backlog/start-item.md`), 'utf8')), stripTouched(item));
+});
+
+test('backlog start: each refused precondition changes nothing', async () => {
+  const bank = SHARED_BANK, proj = 'st2', repo = startRepo(proj);
+  put(bank, `work/${proj}/backlog/no-intent.md`, '# No intent\nTodo:\n');
+  put(bank, `work/${proj}/backlog/blocker.md`, '# Blocker\nIntent: b\n');
+  put(bank, `work/${proj}/backlog/waiting.md`, '---\nstatus: todo\nwaits-on: blocker\n---\n# Waiting\nIntent: x\n');
+  put(bank, `work/${proj}/backlog/linked.md`, '---\nstatus: ready\n---\n# Linked\nIntent: x\n');
+  put(bank, `work/${proj}/backlog/linked.claim`, 'other-branch\n');
+  for (const [id, re] of [
+    ['no-intent', /no Intent: line/],
+    ['waiting', /waits-on open item 'blocker'/],
+    ['linked', /linked to branch 'other-branch', not 'linked'/],
+  ]) {
+    const r = await bl(repo, 'start', id, '--assignee', 'a', '--project', proj);
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, re);
+    assert.equal(existsSync(join(repo, '.worktrees', id)), false);
+  }
+  assert.equal(readFileSync(join(bank, `work/${proj}/backlog/linked.claim`), 'utf8'), 'other-branch\n');
+  const rNoAssignee = await bl(repo, 'start', 'linked', '--project', proj);
+  assert.equal(rNoAssignee.status, 2);
+  assert.match(rNoAssignee.stderr, /usage: bank backlog start/);
+  const rUnknown = await bl(repo, 'start', 'missing-item', '--assignee', 'a', '--project', proj);
+  assert.equal(rUnknown.status, 2);
+  assert.match(rUnknown.stderr, /unknown item/);
+});
+
+test('backlog start: a partial start is completed on rerun; existing worktree on another branch or own branch commits are never reset', async () => {
+  const bank = SHARED_BANK, proj = 'st3', repo = startRepo(proj);
+  put(bank, `work/${proj}/backlog/partial.md`, '---\nkind: feat\nstatus: ready\n---\n# Partial\nIntent: x done\nTodo:\n');
+  g(repo, 'worktree', 'add', '-q', join(repo, '.worktrees', 'partial'), '-b', 'partial');
+  const r = await bl(repo, 'start', 'partial', '--assignee', 'agent-x', '--project', proj);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim().split('\n').at(-1), join(repo, '.worktrees', 'partial'));
+  assert.match(readFileSync(join(bank, `work/${proj}/backlog/partial.md`), 'utf8'), /^status: running$/m);
+
+  put(bank, `work/${proj}/backlog/foreign.md`, '---\nstatus: ready\n---\n# Foreign\nIntent: x\n');
+  g(repo, 'worktree', 'add', '-q', join(repo, '.worktrees', 'foreign'), '-b', 'other-task');
+  const rf = await bl(repo, 'start', 'foreign', '--assignee', 'a', '--project', proj);
+  assert.equal(rf.status, 1);
+  assert.match(rf.stderr, /exists on branch 'other-task', not 'foreign'/);
+  assert.equal(existsSync(join(bank, `work/${proj}/backlog/foreign.claim`)), false);
+  assert.match(readFileSync(join(bank, `work/${proj}/backlog/foreign.md`), 'utf8'), /^status: ready$/m);
+
+  put(bank, `work/${proj}/backlog/reuse.md`, '---\nstatus: ready\n---\n# Reuse\nIntent: x\n');
+  const wtReuse = join(repo, '.worktrees', 'reuse');
+  g(repo, 'worktree', 'add', '-q', wtReuse, '-b', 'reuse');
+  g(wtReuse, 'commit', '-q', '--allow-empty', '-m', 'own work');
+  g(repo, 'worktree', 'remove', wtReuse);
+  const rr = await bl(repo, 'start', 'reuse', '--assignee', 'a', '--project', proj);
+  assert.equal(rr.status, 0, rr.stderr);
+  assert.match(g(join(repo, '.worktrees', 'reuse'), 'log', '--oneline'), /own work/);
 });
