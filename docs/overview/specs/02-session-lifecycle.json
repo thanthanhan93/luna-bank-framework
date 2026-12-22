@@ -209,7 +209,7 @@
       "from": "harness",
       "to": "bank_cli",
       "y": 785,
-      "label": "Stop hook: context-check cảnh báo token >= 185k (1 lần/session)",
+      "label": "Stop hook: context-check cảnh báo token >= 200k (1 lần/session)",
       "variant": "security"
     },
     {
@@ -382,9 +382,9 @@
     },
     {
       "dot": "violet",
-      "title": "Điểm căng thẳng: Giám sát Ngưỡng Token Context 185k",
+      "title": "Điểm căng thẳng: Giám sát Ngưỡng Token Context 200k",
       "items": [
-        "context-check cảnh báo token >= 185k (cfg context.warn_tokens) một lần mỗi session, ở UserPromptSubmit và Stop; cách mỗi adapter đọc token - chi tiết: trang 04"
+        "context-check cảnh báo token >= 200k (cfg context.warn_tokens) một lần mỗi session, ở UserPromptSubmit và Stop; cách mỗi adapter đọc token - chi tiết: trang 04"
       ]
     }
   ]

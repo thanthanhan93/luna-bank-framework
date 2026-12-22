@@ -57,12 +57,12 @@ test('child session: end events and compaction leave no stub', () => withSharedS
   assert.equal(got.some(x => x.includes('ses_child1')), false);
 }));
 
-test('context-check: checked at turn end from the last step tokens; >= 185k warns in later context calls, cleared by compaction', () => withSharedStubEnv('log-stub,context-check', async p => {
+test('context-check: checked at turn end from the last step tokens; >= 200k warns in later context calls, cleared by compaction', () => withSharedStubEnv('log-stub,context-check', async p => {
   p.emit(ev('session.step.ended', 'ses_main1', { tokens: { input: 40000, cache: { read: 10000 } } }));
   p.emit(ev('session.execution.succeeded', 'ses_main1'));
   await p.stubs(1);
   assert.doesNotMatch(await p.system('ses_main1'), /context-check: Context/);
-  p.emit(ev('session.step.ended', 'ses_main1', { tokens: { input: 120000, cache: { read: 70000 } } }));
+  p.emit(ev('session.step.ended', 'ses_main1', { tokens: { input: 130000, cache: { read: 75000 } } }));
   assert.doesNotMatch(await p.system('ses_main1'), /context-check: Context/);
   p.emit(ev('session.execution.succeeded', 'ses_main1'));
   await pollUntil(async () => (await p.system('ses_main1')).includes('context-check: Context'));
@@ -99,7 +99,7 @@ test('recorded events: the real stream and the recorded session.get reply run th
 
 test('recorded turn end: session.step.ended then session.execution.succeeded leave one stub for the recorded session and no guard warning below the threshold', () => withSharedStubEnv('log-stub,context-check', async p => {
   const end = fx('event.session.execution.succeeded'), step = fx('event.session.step.ended');
-  assert.ok(step.data.tokens.input < 185000);
+  assert.ok(step.data.tokens.input < 200000);
   p.emit(step); p.emit(end);
   const [s] = await p.stubs();
   assert.match(s, new RegExp(`session: ${end.data.sessionID}`));
@@ -138,14 +138,14 @@ test('stream events without a sessionID: no context-check, no log-stub; a later 
 
 test('turn end context check: main session emits context-size warning or log nudge, held by opencode for later context calls', () => withEnv({ BANK_TURN_NUDGE_TURNS: '1' }, () => withSharedStubEnv('context-check', async p => {
   const sid = 'ses_main1';
-  p.emit(ev('session.step.ended', sid, { tokens: { input: 120000, cache: { read: 70000 } } }));
+  p.emit(ev('session.step.ended', sid, { tokens: { input: 130000, cache: { read: 75000 } } }));
   p.emit(ev('session.execution.succeeded', sid));
   await pollUntil(async () => {
     const s = await p.system(sid);
     return s.includes('context-check: Context') && s.includes('user turns this session');
   });
   const out = await p.system(sid);
-  assert.match(out, /context-check: Context 190k tokens/);
+  assert.match(out, /context-check: Context 205k tokens/);
   assert.match(out, /1 user turns this session, no bank log written yet/);
 })));
 

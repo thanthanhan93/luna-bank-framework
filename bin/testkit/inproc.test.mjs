@@ -30,7 +30,7 @@ test('in-process run matches a node spawn: stdin payloads, HOME, chdir', () => {
   const sid = `sd${process.pid}`, turns = join(tmpdir(), `bank-turns-${sid}`);
   rmSync(turns, { force: true });
   const cases = [
-    ['context-check', ev({ hook_event_name: 'UserPromptSubmit', session_id: sid, tokens: 190000 })],
+    ['context-check', ev({ hook_event_name: 'UserPromptSubmit', session_id: sid, tokens: 205000 })],
     ['context-check', ''],
     ['context-check', 'not json'],
     ['log-stub', ev({ session_id: 'abcdef12-3456', hook_event_name: 'SessionEnd' })],
