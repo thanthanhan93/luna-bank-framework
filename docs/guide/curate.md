@@ -17,7 +17,7 @@ Một **run** là một lượt xử lý log của một dự án, đi qua các 
     ---
 
     Ghép log và **stub** (phiếu tóm tắt phiên do hook tạo) cùng `session:` thành một **unit**.
-    Phân loại **noise** và đóng gói batch cũ nhất trong ngưỡng `curate.batch_budget_chars` (`40.000` ký tự).
+    Phân loại **noise** và đóng gói batch cũ nhất trong ngưỡng `curate.batch_budget_chars` (`15.000` ký tự).
 
 -   :material-magnify-scan:{ .lg } **Extractor (`curate-extractor`)**
 
@@ -99,7 +99,7 @@ flowchart TD
 
 - **Chạy nền (`curate-bg`).** `gate()` đòi dự án có ít nhất `curate.trigger_logs_count` (`8`) log settled chưa bị giữ và đã hết `cooldown` (`6` giờ sau lỗi chạy nền). `pick()` chọn dự án có log settled cũ nhất.
 - **Chạy thủ công (`/curate`).** Gọi `drive`, không phụ thuộc ngưỡng `8` hay cooldown, và bỏ qua `breaker` cùng kiểm tra run `ready` của dự án khác. `/curate review` chỉ lấy run đã `ready`, không khởi động pipeline mới.
-- **Đóng gói & chống lấy trùng.** Driver dùng `prep --max-batches` (mặc định `curate.max_batches_per_run_count`, `3`) lấy các batch cũ nhất trong `curate.batch_budget_chars` (`40.000` ký tự); gọi `prep` trực tiếp không có `--max-batches` có thể tạo tất cả batch. Log thuộc run `running` hoặc `ready` bị giữ (`held`); run `failed` hoặc `reviewed` nhả log chưa lưu cho lượt sau.
+- **Đóng gói & chống lấy trùng.** Driver dùng `prep --max-batches` (mặc định `curate.max_batches_per_run_count`, `1`) lấy các batch cũ nhất trong `curate.batch_budget_chars` (`15.000` ký tự); gọi `prep` trực tiếp không có `--max-batches` có thể tạo tất cả batch. Log thuộc run `running` hoặc `ready` bị giữ (`held`); run `failed` hoặc `reviewed` nhả log chưa lưu cho lượt sau.
 
 === "1. Quét log và kiểm tra settled"
     `curate-bg` hoặc `prep` đọc `work/<p>/log/`.
@@ -110,7 +110,7 @@ flowchart TD
     Stub mồ côi đã đóng hoặc log rỗng không có nội dung trích xuất được xếp vào `noise` trong `units.json`.
 
 === "3. Đóng gói batch và giữ trạng thái"
-    `prep --max-batches` đánh số dòng các log cũ nhất cho tới ngưỡng `40.000` ký tự mỗi batch vào `prep/batch-<k>.prompt.md` (giới hạn mặc định `curate.max_batches_per_run_count`, `3`).
+    `prep --max-batches` đánh số dòng các log cũ nhất cho tới ngưỡng `15.000` ký tự mỗi batch vào `prep/batch-<k>.prompt.md` (giới hạn mặc định `curate.max_batches_per_run_count`, `1`).
     `units.json` ghi `startCommit`, `units`, `noise`; `status.json` chuyển sang `running`.
 
 ??? info "Kiểm tra kết quả của bước `prep`"
@@ -132,7 +132,7 @@ flowchart TD
     E -->|"Lỗi sau retry"| G["failed + findings.jsonl"]:::fail
 ```
 
-1. **Extract và validate.** `curate-extractor` ghi claim theo batch; pool chạy tối đa `curate.bg_parallel_count` (`4`) batch (run do driver khởi tạo lấy tối đa `curate.max_batches_per_run_count`, mặc định `3`). `validate` kiểm tra dòng nguồn và nhãn; batch lỗi được thử lại một lần. Một dòng `Lessons:`/`Failures:` không cho ra lesson nào bị đánh dấu drop `no-lesson` (không phải lỗi).
+1. **Extract và validate.** `curate-extractor` ghi claim theo batch; pool chạy tối đa `curate.bg_parallel_count` (`4`) batch (run do driver khởi tạo lấy tối đa `curate.max_batches_per_run_count`, mặc định `1`). `validate` kiểm tra dòng nguồn và nhãn; batch lỗi được thử lại một lần. Một dòng `Lessons:`/`Failures:` không cho ra lesson nào bị đánh dấu drop `no-lesson` (không phải lỗi).
 2. **Inputs.** `inputs` lấy INDEX (để drafter tránh nháp điều mà note đã có), danh sách rules/skills và lát cắt quyết định `90` ngày gần nhất từ `curate/decisions.jsonl` cho từng lớp.
 3. **Draft.** `curate-drafter` nhóm `lesson` thành `rule`, `skill` hoặc `skip`, ghi vào `draft/` cùng `drafts.json` và `decline_hint` tham khảo.
 4. **Repair và verify.** Driver đối chiếu claim ID, target scope, frontmatter và file nháp. Driver chỉ thử lại role một lần khi role quá hạn, bị dừng vì lặp một tool call lỗi (mặc định 5 lần lỗi liên tiếp cùng tool và input sẽ kill process group ngay, chi phí không rõ), hoặc output thiếu hay sai định dạng. Lỗi khởi động, thoát mã khác `0` hoặc `is_error` làm bước thất bại ngay, không thử lại.

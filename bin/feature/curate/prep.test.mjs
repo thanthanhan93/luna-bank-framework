@@ -16,7 +16,7 @@ test('prep: pairing, orphan, noise, curated and fresh skip, no git change', () =
   const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
   assert.deepEqual(u.units, [{ log: '2026-01-01-0100-a.md', stub: '2026-01-01-0101-stub-aaaa1111.md' }, { log: '2026-01-01-0200-b.md', stub: null }, { log: '2026-01-01-0300-c.md', stub: null }]);
   assert.deepEqual(u.noise, ['2026-01-01-0400-stub-dddd4444.md']);
-  assert.equal(u.batch, null); assert.equal(u.budget, 40000); assert.equal(u.project, 'p');
+  assert.equal(u.batch, null); assert.equal(u.budget, 15000); assert.equal(u.project, 'p');
   const pr = readFileSync(runFiles(d).prepPrompt(1), 'utf8');
   assert.match(pr, /=== UNIT 2026-01-01-0100-a\.md ===\n--- log 2026-01-01-0100-a\.md \(line-numbered\) ---\n6: Failures:\n7: Lessons:\n8: - a lesson\n/);
   assert.doesNotMatch(pr, /--- stub|signals:/);

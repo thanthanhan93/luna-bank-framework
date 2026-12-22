@@ -118,7 +118,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 
 ### 4. Prep
 
-**Trigger/Input**: `bank curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--max-batches N] [--skip-session <id>] [--json] [--manual]`; the driver passes `--json --max-batches <cfg>` from `curate.max_batches_per_run_count` (default `3`, env `BANK_CURATE_MAX_BATCHES_PER_RUN_COUNT`); reads `work/<p>/log/*.md`, open runs, bank `HEAD`.
+**Trigger/Input**: `bank curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--max-batches N] [--skip-session <id>] [--json] [--manual]`; the driver passes `--json --max-batches <cfg>` from `curate.max_batches_per_run_count` (default `1`, env `BANK_CURATE_MAX_BATCHES_PER_RUN_COUNT`); reads `work/<p>/log/*.md`, open runs, bank `HEAD`.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
@@ -126,8 +126,8 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 | unit text | normal | only `Lessons:`, `Failures:` lines, each with its log line number; a paired stub adds no text | - | test: bin/feature/curate/prep.test.mjs "unitText: every numbered line the extractor sees is a line of the unit log, so a cited line is never out of range" |
 | logs | live session pid (even idle > 2h) | every unclosed log of that session held out; dead pid settles at once; no traceable pid settles after 2h idle | stays for a later run | test: bin/feature/curate/prep.test.mjs "prep session-end gate: live pid idle >2h keeps log; dead pid curates at once; no-pid falls back to 2h" |
 | logs | held by a running or ready run | left out | - | test: bin/feature/curate/prep.test.mjs "prep: a ready run holds its logs too; a failed run frees them" |
-| batches | normal | packed in file-name order up to `--budget` (`BATCH_BUDGET`); a unit over the budget is a batch alone | - | test: bin/feature/curate/prep.test.mjs "prep --budget: a unit larger than the budget goes alone in its own batch" |
-| `--max-batches N` | normal | keeps at most `N` oldest batches (default cap `curate.max_batches_per_run_count`, `3`, env `BANK_CURATE_MAX_BATCHES_PER_RUN_COUNT`); logs over the cap stay uncurated and the run reports `left` | later run | test: bin/feature/curate/prep.test.mjs "prep --max-batches: keeps at most N oldest batches, reports the rest as left in text and json" |
+| batches | normal | packed in file-name order up to `--budget` (`BATCH_BUDGET`, from `curate.batch_budget_chars`, default `15000`, env `BANK_CURATE_BATCH_BUDGET_CHARS`: since PR #1105 a batch holds only Lessons and Failures, so 40,000 chars packed ~119 lesson claims and hit the $5 drafter budget; 15,000 keeps it near ~45 claims); a unit over the budget is a batch alone | - | test: bin/feature/curate/prep.test.mjs "prep --budget: a unit larger than the budget goes alone in its own batch" |
+| `--max-batches N` | normal | keeps at most `N` oldest batches (default cap `curate.max_batches_per_run_count`, `1`, env `BANK_CURATE_MAX_BATCHES_PER_RUN_COUNT`); logs over the cap stay uncurated and the run reports `left` | later run | test: bin/feature/curate/prep.test.mjs "prep --max-batches: keeps at most N oldest batches, reports the rest as left in text and json" |
 | run | normal | `status.json` `running` (`manual` with `--manual`); `units.json` holds `project`, `run`, `batch`, `budget`, `batches`, `units`, `noise`, `started`, `startCommit` | - | test: bin/feature/curate/prep.test.mjs "prep: units.json holds the run fields, status running with project and no manual" |
 | `--skip-session` | id matches | that session's logs and stub left out | - | test: bin/feature/curate/prep.test.mjs "prep --skip-session: matching old log and stub leave units; commit does not stamp them" |
 | flags | bad `--batch`, `--budget`, `--latest`, short `--skip-session`, no project | exit 2 | none | test: bin/feature/curate/prep.test.mjs "prep --batch with --budget caps units per batch; bad --budget exits 2" |
@@ -306,7 +306,7 @@ By design, counted as signals, not defects: orphan stubs, a session with two log
 - C2 `bin/feature/log-stub.mjs:249`: a session that continues after archive writes a new log at the old path and a fresh stub found only in `log/`; that stub is noise unless it pairs; intent: by design, a signal.
 - C3 `bin/feature/curate/archive.mjs:190-206`: a writer that replaces `log/<name>` between link and unlink loses that write; intent: accepted risk (owner, 2026-11-15), one syscall window.
 - R4/G1 `bin/feature/curate/prep.mjs:125-127`, `bin/entity/run-state.mjs:147`: a deterministic failure on the oldest batch repeats every cooldown, since only `infra` failures trip the breaker and `--max-batches` takes the same oldest batches; intent: watched (Undecided Q1).
-- G8 `bin/feature/curate/bg.mjs:50`: background curate takes up to `curate.max_batches_per_run_count` (`3`) batches per review cycle via `--max-batches`, so uncurated logs beyond the cap pile up behind an unreviewed run; intent: by design while only one run can be `ready` (owner, 2026-11-14).
+- G8 `bin/feature/curate/bg.mjs:50`: background curate takes up to `curate.max_batches_per_run_count` (`1`) batches per review cycle via `--max-batches`, so uncurated logs beyond the cap pile up behind an unreviewed run; intent: by design while only one run can be `ready` (owner, 2026-11-14).
 - A1 `bin/feature/curate/archive.mjs:122-134`: a declined draft is resolved, so its source is archived; intent: by design (owner, 2026-11-14): a later log with the same lesson is drafted again with `declined_before`.
 
 ### Undecided

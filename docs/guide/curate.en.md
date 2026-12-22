@@ -17,7 +17,7 @@ A **run** is one processing pass over a project's logs, moving through these par
     ---
 
     Pairs each log with the **stub** (a session summary card created by a hook) sharing its `session:` into a **unit**.
-    Classifies **noise** and packs the oldest batch within `curate.batch_budget_chars` (`40,000` characters).
+    Classifies **noise** and packs the oldest batch within `curate.batch_budget_chars` (`15,000` characters).
 
 -   :material-magnify-scan:{ .lg } **Extractor (`curate-extractor`)**
 
@@ -99,7 +99,7 @@ flowchart TD
 
 - **Background (`curate-bg`).** `gate()` requires a project with at least `curate.trigger_logs_count` (`8`) unheld settled logs and a passed `cooldown` (`6` hours after a background failure). `pick()` chooses the project with the oldest settled logs.
 - **Manual (`/curate`).** Calls `drive`, ignoring the `8`-log threshold, `cooldown`, `breaker`, and `ready`-run checks of other projects. `/curate review` only takes runs already `ready` and starts no new pipeline.
-- **Packaging & no double-picking.** The driver uses `prep --max-batches` (default `curate.max_batches_per_run_count`, `3`) to fetch the oldest batches within `curate.batch_budget_chars` (`40,000` characters); a direct `prep` call without `--max-batches` can create all batches. Logs in a `running` or `ready` run are `held`; a `failed` or `reviewed` run releases unpersisted logs for the next pass.
+- **Packaging & no double-picking.** The driver uses `prep --max-batches` (default `curate.max_batches_per_run_count`, `1`) to fetch the oldest batches within `curate.batch_budget_chars` (`15,000` characters); a direct `prep` call without `--max-batches` can create all batches. Logs in a `running` or `ready` run are `held`; a `failed` or `reviewed` run releases unpersisted logs for the next pass.
 
 === "1. Scan logs and check settled state"
     `curate-bg` or `prep` reads `work/<p>/log/`.
@@ -110,7 +110,7 @@ flowchart TD
     Closed orphaned stubs or empty logs with no extractable content are recorded as `noise` in `units.json`.
 
 === "3. Pack batch and hold state"
-    `prep --max-batches` line-numbers the oldest logs up to `40,000` characters per batch into `prep/batch-<k>.prompt.md` (default cap `curate.max_batches_per_run_count`, `3`).
+    `prep --max-batches` line-numbers the oldest logs up to `15,000` characters per batch into `prep/batch-<k>.prompt.md` (default cap `curate.max_batches_per_run_count`, `1`).
     `units.json` records `startCommit`, `units`, and `noise`; `status.json` becomes `running`.
 
 ??? info "Inspecting `prep` outputs"
@@ -132,7 +132,7 @@ flowchart TD
     E -->|"Fails after retry"| G["failed + findings.jsonl"]:::fail
 ```
 
-1. **Extract and validate.** `curate-extractor` writes claims per batch; the pool runs at most `curate.bg_parallel_count` (`4`) batches (a driver-started run takes up to `curate.max_batches_per_run_count`, default `3`). `validate` checks source lines and labels; a failing batch is retried once. A `Lessons:`/`Failures:` line that yields no lesson becomes a `no-lesson` drop (not an error).
+1. **Extract and validate.** `curate-extractor` writes claims per batch; the pool runs at most `curate.bg_parallel_count` (`4`) batches (a driver-started run takes up to `curate.max_batches_per_run_count`, default `1`). `validate` checks source lines and labels; a failing batch is retried once. A `Lessons:`/`Failures:` line that yields no lesson becomes a `no-lesson` drop (not an error).
 2. **Inputs.** `inputs` fetches the INDEX (so the drafter avoids drafting what a note already holds), rules/skills lists, and the most recent `90`-day decision slices from `curate/decisions.jsonl` per layer.
 3. **Draft.** The `curate-drafter` groups `lesson` claims into `rule`, `skill`, or `skip`, writing to `draft/` with `drafts.json` and a reference `decline_hint`.
 4. **Repair and verify.** The driver cross-checks claim IDs, target scope, frontmatter, and draft files. It retries a role once only when the role ran past its deadline, was stopped for repeating a failing tool call (by default, 5 consecutive failures with the same tool and input kill the process group immediately, cost unknown), or produced missing or malformed output. A startup error, nonzero exit, or `is_error` fails the step immediately with no retry.
