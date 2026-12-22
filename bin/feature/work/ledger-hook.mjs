@@ -12,7 +12,8 @@ import { hasFlag, readFlag, resolveToken, splitCommandSegments } from '../../inf
 const REVIEWER_ROLES = new Set(['reviewer', 'thermo-nuclear-reviewer']);
 const GENERIC_WORKER_TYPES = new Set(['poteto-agent']);
 /** @param {unknown} role */
-const isRefinableRole = role => role === '?' || role === GENERIC_ROLE || GENERIC_WORKER_TYPES.has(/** @type {string} */ (role));
+/** Role a later dispatch row cannot beat: unknown, the generic subagent role, or a generic worker type. @param {unknown} role */
+export const isRefinableRole = role => role === '?' || role === GENERIC_ROLE || GENERIC_WORKER_TYPES.has(/** @type {string} */ (role));
 const AGENT_TYPE_ROLES = /** @type {Record<string, string>} */ ({
   'thermo-nuclear-code-quality-review-subagent': 'thermo-nuclear-reviewer',
   'thermo-nuclear-review-subagent': 'thermo-nuclear-reviewer',
