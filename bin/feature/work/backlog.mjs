@@ -493,7 +493,8 @@ function startPrecheck(/** @type {BacklogCtx} */ X, /** @type {string} */ id) {
   if (waitsOn && okId(waitsOn) && isOpen(proj, waitsOn)) return { ok: false, error: `${id}: waits-on open item '${waitsOn}'` };
   const owner = ownerOf(proj, id);
   if (owner && owner !== id) return { ok: false, error: `${id}: linked to branch '${owner}', not '${id}'` };
-  return { ok: true, status: STATUSES.includes(parsed?.fm?.status) ? parsed.fm.status : '' };
+  const fmStatus = parsed?.fm?.status;
+  return { ok: true, status: STATUSES.includes(fmStatus) ? fmStatus : '' };
 }
 
 /** One command for a bot or coordinator starting a ticket: fetch, worktree, claim, assign, running; prints the absolute worktree path. */

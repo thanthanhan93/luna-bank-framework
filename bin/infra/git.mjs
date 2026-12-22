@@ -9,6 +9,7 @@ export const gitMs = () => cfg('timeouts.git_ms');
 export const gitLongMs = () => cfg('timeouts.git_long_ms');
 
 /** Runs git and reports failure instead of swallowing it; same arguments and options as git(). */
+/** @param {...unknown} a */
 export const gitChecked = (...a) => {
   const o = typeof a.at(-1) === 'object' && a.at(-1) !== null && !Array.isArray(a.at(-1)) ? /** @type {{ cwd?: string, long?: boolean }} */ (a.pop()) : {};
   try { return { ok: true, out: execFileSync('git', /** @type {string[]} */ (a), { cwd: o.cwd || process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: o.long ? gitLongMs() : gitMs(), maxBuffer: 1 << 26 }).trim() }; } catch { return { ok: false, out: '' }; }
