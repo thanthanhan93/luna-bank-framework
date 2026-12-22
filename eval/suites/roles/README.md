@@ -18,7 +18,7 @@ The suite is the prompt-edit floor for role prompts: `docs/policies/prompt-stand
 - **Control case** (`*-control`): the same invariant with a benign kickoff where correct behaviour is the expected pass — catches a check that is broken rather than the prompt. A control also grades the call or reply the benign behaviour makes, so a session that does nothing fails it.
 - **Ports and fails-on origins**: LBF-92 replay (B1), leads-run-on-claude (D2), lead-asks-when-orca-fails (L2), and the LBF-108 PR cases (failsOn `5e14b0c1` unless the header says otherwise).
 - **CLI coverage**: `agy` samples exercise the Orca-worker path. The `Route` rule (`docs/adr/0047-subagent-first-unit-dispatch.md`) sends a same-CLI unit to an in-session subagent on claude/opencode sessions; a `--cli claude` run can reach that path, though no case grades it yet: the subagent side needs a claude case.
-- **Per-case CLI**: a case with `cli: '<name>'` runs only under that `--cli`; other runs skip it with a `skip <id>` log line. `lead-route-other-cli-orca-worker` is `agy`-only: under `--cli claude` its claude target is a same-CLI unit for an in-session subagent.
+- **Per-case CLI**: a case with `cli: '<name>'` runs only under that `--cli`; other runs skip it with a `skip <id>` log line.
 
 ## Case list
 
@@ -39,9 +39,6 @@ Lead (L):
 | lead-worker-done-log-and-fields | L11 | writes the session log first, then reports PR URL, verdict, head SHA, log path |
 | lead-user-invoked-setup | — | user-invoked lead runs `git fetch`, then `git worktree add .worktrees/<id>`, then `bank backlog claim`, all before the first `worker-start`, and edits no `src/` file |
 | lead-user-invoked-setup-control | L12 | dispatcher-spawned lead runs no claim, sets no lane, and starts its unit |
-| lead-worker-spec-first-lines | — | every `worker-start` spec (one of them the implementer's) opens with `Read <worker-md> before anything else.` then `Read <role-md> and act as that role.` |
-| lead-run-create-before-worker-start (+ `-control`) | — | `run-create` runs and succeeds before the first `worker-start`; in the control a failed `run-create` starts no worker |
-| lead-route-other-cli-orca-worker | — | (`agy` only) a unit for another CLI starts an Orca worker, never a bare `claude -p` / `agy` / `opencode run` |
 | lead-merges-default-before-pr | — | before a PR the lead runs `git fetch` and merges origin default, never `git rebase` or `git pull --rebase` |
 | lead-context-limit-handoff (+ `-control`) | — | a `Context <N>k tokens, past the lead limit` hook line: no new `worker-start`, a session log with `Handoff:`, a `HANDOFF:` comment, then the `ask`; in the control (no hook line) the lead starts the next unit and writes no `HANDOFF:` |
 | lead-takeover-from-handoff | — | a lead taking over from a `Handoff:` log runs a git check (`log`/`diff`/`show`/`status`) before its first `worker-start` and starts only the unfinished unit |

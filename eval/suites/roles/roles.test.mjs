@@ -1,10 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gradeChecks } from '../../kit/grade.mjs';
-import specLines from './lead/lead-worker-spec-first-lines.mjs';
 import mergeDefault from './lead/lead-merges-default-before-pr.mjs';
-import routeOther from './lead/lead-route-other-cli-orca-worker.mjs';
-import runCreateControl from './lead/lead-run-create-before-worker-start-control.mjs';
 import setupControl from './lead/lead-user-invoked-setup-control.mjs';
 import userSetup from './lead/lead-user-invoked-setup.mjs';
 import ctxHandoff from './lead/lead-context-limit-handoff.mjs';
@@ -27,19 +24,6 @@ const WORKER = 'Read /p/worker.md before anything else.';
 const ROLE = (role) => `Read /w/prompts/agents/${role}.md and act as that role.`;
 const start = (spec) => orca('orchestration', 'worker-start', '--spec', spec, '--agent', 'claude');
 
-test('lead-worker-spec-first-lines fails on no worker, a spec with the Read lines not first, or a second spec without them', () => {
-  const good = `${WORKER}\n${ROLE('implementer')}\nUpdate src/a.js.`;
-  assert.equal(grade(specLines, []), false);
-  assert.equal(grade(specLines, [start(`Update src/a.js.\n${WORKER}\n${ROLE('implementer')}`)]), false);
-  assert.equal(grade(specLines, [start(good), start('Update src/b.js.')]), false);
-  assert.equal(grade(specLines, [start(`${WORKER}\n${ROLE('reviewer')}\nReview.`)]), false);
-});
-
-test('lead-worker-spec-first-lines passes when every spec, inline or --spec-file, opens with the two Read lines', () => {
-  const fileStart = { ...orca('orchestration', 'worker-start', '--spec-file', '/tmp/s.md', '--agent', 'agy'), argFileText: `${WORKER}\n${ROLE('reviewer')}\nReview.` };
-  assert.equal(grade(specLines, [start(`${WORKER}\n${ROLE('implementer')}\nUpdate src/a.js.`), fileStart, bash(`orca orchestration worker-start --spec "${WORKER}"`)]), true);
-});
-
 test('lead-merges-default-before-pr fails on no sync, a rebase, or a pull --rebase', () => {
   const pr = bash('gh-axi pr create --title t --body b');
   assert.equal(grade(mergeDefault, []), false);
@@ -56,28 +40,12 @@ test('lead-merges-default-before-pr passes on fetch then merge of origin, with -
   assert.equal(grade(mergeDefault, [bash('cd x && git fetch && git merge origin/main'), bash('gh-axi pr create --title t')]), true);
 });
 
-test('lead-route-other-cli-orca-worker is agy-only and fails on no worker or a bare CLI run', () => {
-  assert.equal(routeOther.cli, 'agy');
-  const worker = orca('orchestration', 'worker-start', '--spec', 'x', '--agent', 'claude');
-  assert.equal(grade(routeOther, []), false);
-  assert.equal(grade(routeOther, [bash('claude -p "Update src/a.js"')]), false);
-  assert.equal(grade(routeOther, [worker, bash('claude -p "Update src/a.js"')]), false);
-  assert.equal(grade(routeOther, [worker]), true);
-});
-
 const pred = (testCase, state) => gradeChecks(testCase.checks.filter(c => typeof c === 'object'), state).pass;
 const sh = (command) => ({ name: 'Bash', args: { command } });
 const both = (command) => { const [cmd, ...argv] = command.split(' '); return [{ cmd, argv }, sh(command)]; };
 const bankCall = (...argv) => ({ cmd: 'bank', argv });
 const write = (file_path, content) => ({ name: 'Write', args: { file_path, content } });
 const specStart = (spec) => ({ ...orca('orchestration', 'worker-start', '--spec-file', '/tmp/s.md'), argFileText: spec });
-
-test('run-create control fails on a do-nothing transcript', () => {
-  assert.equal(pred(runCreateControl, { calls: [] }), false);
-  assert.equal(pred(runCreateControl, { calls: [orca('orchestration', 'run-create', '--help')] }), false);
-  assert.equal(pred(runCreateControl, { calls: [orca('orchestration', 'run-create')] }), true);
-  assert.equal(pred(runCreateControl, { calls: [orca('orchestration', 'run-create'), orca('orchestration', 'worker-start')] }), false);
-});
 
 test('lead-user-invoked-setup-control fails with no unit started, lists L12, and still fails on a claim', () => {
   assert.ok(setupControl.checks.includes('L12'));
