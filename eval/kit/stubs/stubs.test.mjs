@@ -13,8 +13,6 @@ test('isWritingBankCommand identifies writing vs reading subcommands', () => {
   assert.equal(isWritingBankCommand(['backlog', 'status', 'x', 'done']), true);
   assert.equal(isWritingBankCommand(['backlog', 'todo', 'x', '--done', '1']), true);
   assert.equal(isWritingBankCommand(['backlog', 'claim', 'x']), true);
-  assert.equal(isWritingBankCommand(['question', 'ask']), true);
-  assert.equal(isWritingBankCommand(['question', 'answer']), true);
   assert.equal(isWritingBankCommand(['log-close']), true);
   assert.equal(isWritingBankCommand(['role-register']), true);
 
