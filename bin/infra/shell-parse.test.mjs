@@ -16,7 +16,7 @@ import {
 const shellMod = process.env.BANK_PROP_OVERRIDE
   ? await import(pathToFileURL(process.env.BANK_PROP_OVERRIDE).href)
   : await import('./shell-parse.mjs');
-const { splitCommandSegments, readFlag, hasFlag } = shellMod;
+const { splitCommandSegments, readFlag, hasFlag, resolveToken } = shellMod;
 
 test('property: splitCommandSegments round-trips single-command argv', () => {
   const rng = makeRng(PROP_SEED);
@@ -78,6 +78,33 @@ test('property: splitCommandSegments splits operators and records op fields', ()
       assert.deepEqual(segments[j].tokens, pipeline[j].argv, propMsg(PROP_SEED, i, { cmd, j }, 'tokens mismatch'));
     }
   }
+});
+
+test('resolveToken resolves a literal, a ${VAR:-default}, and tracked variables transitively', () => {
+  assert.equal(resolveToken('orca'), 'orca');
+  assert.equal(resolveToken('gh'), 'gh');
+  assert.equal(resolveToken('${ORCA_CLI_COMMAND:-orca}'), 'orca');
+  assert.equal(resolveToken('${ORCA_CMD:-codex}'), 'codex');
+  assert.equal(resolveToken('${ORCA_CMD:-codex}', { ORCA_CMD: 'orca' }), 'orca');
+  assert.equal(resolveToken('$UNTRACKED_VAR'), '$UNTRACKED_VAR');
+  assert.equal(resolveToken('$ORCA_CMD', { ORCA_CMD: 'orca' }), 'orca');
+  assert.equal(resolveToken('$ORCA_CMD', { ORCA_CMD: '${ORCA_CLI_COMMAND:-orca}' }), 'orca');
+  assert.equal(resolveToken('$B', { A: 'orca', B: '$A' }), 'orca');
+  assert.equal(resolveToken('$B', { A: '$B', B: '$A' }), '$B');
+});
+
+test('splitCommandSegments tracks VAR=value assignments across segments', () => {
+  const plain = splitCommandSegments('ls -la');
+  assert.deepEqual(plain.assignments, {});
+
+  const prefixed = splitCommandSegments('FOO=1 orca orchestration worker-start --terminal term_1');
+  assert.deepEqual(prefixed.assignments, { FOO: '1' });
+  assert.equal(prefixed.segments[0].tokens[0], 'orca');
+
+  const assigned = splitCommandSegments('ORCA_CMD="${ORCA_CLI_COMMAND:-orca}"\n"$ORCA_CMD" orchestration worker-start --terminal term_1');
+  assert.deepEqual(assigned.assignments, { ORCA_CMD: '${ORCA_CLI_COMMAND:-orca}' });
+  assert.equal(assigned.segments[0].tokens[0], '$ORCA_CMD');
+  assert.equal(resolveToken(assigned.segments[0].tokens[0], assigned.assignments), 'orca');
 });
 
 test('splitCommandSegments does not extract heredoc inside ANSI-C or dollar-quoted tokens', () => {
