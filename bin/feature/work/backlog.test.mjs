@@ -2063,11 +2063,11 @@ test('backlog start: each refused precondition changes nothing', async () => {
   put(bank, `work/${proj}/backlog/waiting.md`, '---\nstatus: todo\nwaits-on: blocker\n---\n# Waiting\nIntent: x\n');
   put(bank, `work/${proj}/backlog/linked.md`, '---\nstatus: ready\n---\n# Linked\nIntent: x\n');
   put(bank, `work/${proj}/backlog/linked.claim`, 'other-branch\n');
-  for (const [id, re] of [
+  for (const [id, re] of /** @type {[string, RegExp][]} */ ([
     ['no-intent', /no Intent: line/],
     ['waiting', /waits-on open item 'blocker'/],
     ['linked', /linked to branch 'other-branch', not 'linked'/],
-  ]) {
+  ])) {
     const r = await bl(repo, 'start', id, '--assignee', 'a', '--project', proj);
     assert.equal(r.status, 2, r.stderr);
     assert.match(r.stderr, re);
@@ -2130,4 +2130,17 @@ test('backlog start: a failed git fetch warns on stderr and still starts from th
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stderr, /warning: git fetch origin failed/);
   assert.equal(g(join(repo, '.worktrees', 'offline'), 'symbolic-ref', '--short', 'HEAD').trim(), 'offline');
+});
+
+test("backlog start: refuses when the current repo is not the item's project, changing nothing", async () => {
+  const bank = SHARED_BANK, proj = 'st6';
+  const other = mkrepo('st6-other', 'main');
+  put(bank, `work/${proj}/backlog/cross.md`, '---\nkind: feat\nstatus: ready\n---\n# Cross\nIntent: x\n');
+  const r = await bl(other, 'start', 'cross', '--assignee', 'a', '--project', proj);
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /project 'st6'/);
+  assert.match(r.stderr, /'st6-other'/);
+  assert.equal(existsSync(join(other, '.worktrees', 'cross')), false);
+  assert.equal(existsSync(join(bank, `work/${proj}/backlog/cross.claim`)), false);
+  assert.equal(stripTouched(readFileSync(join(bank, `work/${proj}/backlog/cross.md`), 'utf8')), stripTouched('---\nkind: feat\nstatus: ready\n---\n# Cross\nIntent: x\n'));
 });
