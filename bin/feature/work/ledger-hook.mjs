@@ -371,7 +371,7 @@ function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, 
       ? resolve(cwd, resolveToken(rawWt.replace(/^path:/, ''), assignments))
       : (launch?.worktree ? resolve(cwd, launch.worktree) : '');
   let recoveredAgent = '';
-  if (!wtPath && dispatches.length && (terminalFlag || replyTerm)) {
+  if ((!wtPath || !existsSync(wtPath)) && dispatches.length && (terminalFlag || replyTerm)) {
     const dispatchId = dispatches[0].dispatchId;
     const show = orcaJson(['orchestration', 'worker-show', '--dispatch', dispatchId, '--full'], { env });
     const startOptions = show?.worker?.startOptions;

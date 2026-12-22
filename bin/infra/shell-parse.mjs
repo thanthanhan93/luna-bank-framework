@@ -135,7 +135,7 @@ export function splitCommandSegments(cmd) {
   return { segments: parsed, heredocs, assignments };
 }
 
-/** The word a command token stands for: a literal, the default of ${VAR:-word}, or the value a VAR= assignment earlier in the same command holds (resolved transitively); the token itself when nothing resolves it.
+/** The word a command token stands for: every `$VAR` / `${VAR}` inside the token replaced by the value a VAR= assignment earlier in the same command holds (resolved transitively, iteratively), `${VAR:-default}` by the value or the default, and a variable with no tracked assignment left literal; the token itself when it has no `$`.
  * @param {string} token @param {Record<string, string> | Map<string, string>} [assignments] */
 export function resolveToken(token, assignments = {}) {
   const read = (/** @type {string} */ name) => (assignments instanceof Map ? assignments.get(name) : assignments[name]);
@@ -145,13 +145,17 @@ export function resolveToken(token, assignments = {}) {
   while (cur.includes('$')) {
     if (seen.has(cur)) return cur;
     seen.add(cur);
-    const withDefault = cur.match(/^\$\{([A-Za-z_][A-Za-z0-9_]*):-([^]*)\}$/);
-    const plain = cur.match(/^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/) || cur.match(/^\$([A-Za-z_][A-Za-z0-9_]*)$/);
-    const name = (withDefault || plain)?.[1];
-    if (!name) return cur;
-    const tracked = read(name);
-    if (tracked === undefined) return withDefault ? withDefault[2] : cur;
-    cur = tracked;
+    const next = cur
+      .replace(/\$\{([A-Za-z_][A-Za-z0-9_]*):-([^}]*)\}/g, (matched, name, dflt) => {
+        const tracked = read(name);
+        return tracked === undefined ? dflt : tracked;
+      })
+      .replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g, (matched, braced, plain) => {
+        const tracked = read(braced || plain);
+        return tracked === undefined ? matched : tracked;
+      });
+    if (next === cur) return cur;
+    cur = next;
   }
   return cur;
 }
