@@ -1233,8 +1233,9 @@ test('opencode poteto-agent child without role marker in prompt keeps poteto-age
 });
 
 /** A two-step terminal lead launch run by a bot from its own (non-repo) home: `agent launch` first, then `worker-start --terminal`.
- * @param {import('node:test').TestContext} t @param {(specFile: string) => string} startCmd builds the worker-start command in one CLI spelling */
-function runTerminalLeadLaunch(t, startCmd) {
+ * @param {import('node:test').TestContext} t @param {(specFile: string) => string} startCmd builds the worker-start command in one CLI spelling
+ * @param {{ launch?: boolean, launchCommand?: (wt: string) => string, launchResponse?: string, startResponse?: string }} [opts] */
+function runTerminalLeadLaunch(t, startCmd, opts = {}) {
   const { root, bank, wt, proj, env } = makeSandbox(t);
   const home = join(root, 'bot-home');
   mkdirSync(home, { recursive: true });
@@ -1242,15 +1243,22 @@ function runTerminalLeadLaunch(t, startCmd) {
   writeFileSync(specFile, 'Read prompts/commands/lead/SKILL.md and act as that role.\n');
   const handle = 'term_tl_1';
 
-  const launch = runHook('claude', {
-    hook_event_name: 'PostToolUse',
-    session_id: 'bot-sess-tl',
-    cwd: home,
-    tool_name: 'Bash',
-    tool_input: { command: `orca agent launch --agent opencode --model jet-general/glm-5p3 --surface terminal --worktree path:${wt} --json` },
-    tool_response: JSON.stringify({ result: { outcome: { kind: 'terminal', handle }, worktreeId: 'folder:x', receipt: { detail: 'Started a terminal agent, as requested.' } } }),
-  }, { cwd: home, env });
-  assert.equal(launch.status, 0);
+  if (opts.launch !== false) {
+    const launchCommand = opts.launchCommand
+      ? opts.launchCommand(wt)
+      : `orca agent launch --agent opencode --model jet-general/glm-5p3 --surface terminal --worktree path:${wt} --json`;
+    const launchResponse = opts.launchResponse
+      ?? JSON.stringify({ result: { outcome: { kind: 'terminal', handle }, worktreeId: 'folder:x', receipt: { detail: 'Started a terminal agent, as requested.' } } });
+    const launch = runHook('claude', {
+      hook_event_name: 'PostToolUse',
+      session_id: 'bot-sess-tl',
+      cwd: home,
+      tool_name: 'Bash',
+      tool_input: { command: launchCommand },
+      tool_response: launchResponse,
+    }, { cwd: home, env });
+    assert.equal(launch.status, 0);
+  }
 
   const command = startCmd(specFile);
   const pre = runHook('claude', {
@@ -1269,7 +1277,7 @@ function runTerminalLeadLaunch(t, startCmd) {
     cwd: home,
     tool_name: 'Bash',
     tool_input: { command },
-    tool_response: JSON.stringify({ ok: true, result: { dispatchId: 'ctx_tl_1', terminal: handle } }),
+    tool_response: opts.startResponse ?? JSON.stringify({ ok: true, result: { dispatchId: 'ctx_tl_1', terminal: handle } }),
   }, { cwd: home, env });
   assert.equal(start.status, 0);
 
@@ -1280,7 +1288,7 @@ function runTerminalLeadLaunch(t, startCmd) {
   assert.equal(rows[0].branch, 'feat-ledger');
   assert.equal(rows[0].actor, handle);
   assert.equal(readRoleEntry(handle, bank)?.role, 'lead');
-  return { rows };
+  return { rows, bank, wt };
 }
 
 test('terminal lead worker-start from a bot home: literal orca spelling records one lead dispatch row', (t) => {
@@ -1376,4 +1384,76 @@ exit 1
   assert.equal(rows[0].role, 'implementer');
   assert.equal(rows[0].actor, 'term_rec_lm');
   assert.equal(rows[0].item, 'feat-ledger');
+});
+
+test('terminal lead launch with --worktree path:$W resolves the variable and records one lead dispatch row', (t) => {
+  runTerminalLeadLaunch(t, specFile => `orca orchestration worker-start --terminal term_tl_1 --spec-file ${specFile} --json`, {
+    launchCommand: wt => 'W=' + wt + '\norca agent launch --agent opencode --model jet-general/glm-5p3 --surface terminal --worktree "path:$W" --json',
+  });
+});
+
+test('terminal lead launch with a cut reply records the launch entry and one lead dispatch row', (t) => {
+  const { bank } = runTerminalLeadLaunch(t, specFile => `orca orchestration worker-start --terminal term_tl_1 --spec-file ${specFile} --json`, {
+    launchResponse: '"ok": true, "handle": "term_tl_1"',
+  });
+  assert.equal(readLaunchEntry('term_tl_1', bank)?.cli, 'opencode');
+});
+
+test('terminal lead worker-start with --terminal $H resolves the variable and records one lead dispatch row', (t) => {
+  runTerminalLeadLaunch(t, specFile => 'H=term_tl_1\norca orchestration worker-start --terminal "$H" --spec-file ' + specFile + ' --json');
+});
+
+test('terminal lead worker-start whose --terminal variable was set in an earlier command finds the launch entry via the reply terminal', (t) => {
+  runTerminalLeadLaunch(t, specFile => `orca orchestration worker-start --terminal "$H" --spec-file ${specFile} --json`);
+});
+
+test('terminal lead with variable worktree, cut reply and variable handle together records one lead dispatch row', (t) => {
+  runTerminalLeadLaunch(t,
+    specFile => 'H=term_tl_1\norca orchestration worker-start --terminal "$H" --spec-file ' + specFile + ' --json',
+    {
+      launchCommand: wt => 'W=' + wt + '\norca agent launch --agent opencode --model jet-general/glm-5p3 --surface terminal --worktree "path:$W" --json',
+      launchResponse: '"ok": true, "handle": "term_tl_1"',
+    });
+});
+
+test('terminal worker-start with no launch entry records the row from worker-show worktree and worker-list agent', (t) => {
+  const { root, bank, wt, proj, env } = makeSandbox(t);
+  const home = join(root, 'bot-home');
+  mkdirSync(home, { recursive: true });
+  const specFile = join(root, 'lead-spec.md');
+  writeFileSync(specFile, 'Read prompts/commands/lead/SKILL.md and act as that role.\n');
+  const binDir = join(root, 'fake-bin-no-entry');
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(join(binDir, 'orca'), `#!/bin/sh
+if [ "$1" = "orchestration" ] && [ "$2" = "worker-show" ] && [ "$4" = "ctx_no_entry" ]; then
+  printf '{"ok":true,"result":{"dispatch":{"dispatchId":"ctx_no_entry"},"worker":{"startOptions":{"resolvedWorktreeId":"wt-uuid-1::${wt}","launch":{"effective":{"agent":"opencode","model":null}}}}}}\\n'
+  exit 0
+fi
+if [ "$1" = "orchestration" ] && [ "$2" = "worker-list" ]; then
+  printf '{"ok":true,"result":{"workers":[{"dispatchId":"ctx_no_entry","state":"ready","agent":"opencode","terminal":"term_no_entry","workspace":"w::${wt}"}]}}\\n'
+  exit 0
+fi
+exit 1
+`, { mode: 0o755 });
+  const runEnv = { ...env, PATH: `${binDir}:${/** @type {NodeJS.ProcessEnv} */ (process.env).PATH || ''}` };
+
+  const start = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'bot-sess-noentry',
+    cwd: home,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration worker-start --terminal term_no_entry --spec-file ${specFile} --json` },
+    tool_response: JSON.stringify({ ok: true, result: { dispatchId: 'ctx_no_entry', terminal: 'term_no_entry' } }),
+  }, { cwd: home, env: runEnv });
+  assert.equal(start.status, 0);
+
+  const rows = readActions({ project: proj, bank }).filter(r => r.action === 'dispatch');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].role, 'lead');
+  assert.equal(rows[0].cli, 'opencode');
+  assert.equal(rows[0].meta.target_cli, 'opencode');
+  assert.equal(rows[0].meta.model, null);
+  assert.equal(rows[0].item, 'feat-ledger');
+  assert.equal(rows[0].branch, 'feat-ledger');
+  assert.equal(rows[0].actor, 'term_no_entry');
 });
