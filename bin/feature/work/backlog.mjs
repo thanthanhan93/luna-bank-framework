@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync, rmSync, linkSync, unlinkSync, rea
 import { join, relative } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { clip } from '../../infra/fs.mjs';
-import { branch, git, repoRoot } from '../../infra/git.mjs';
+import { branch, git, gitChecked, repoRoot } from '../../infra/git.mjs';
 import { parse, setFm } from '../../infra/frontmatter.mjs';
 import { today } from '../../infra/time.mjs';
 import { BANK, NO_BANK } from '../../infra/roots.mjs';
@@ -461,14 +461,14 @@ function originDefaultBranch(/** @type {string} */ root) {
   return '';
 }
 
-/** Runs `git fetch origin` and resolves the base ref; git() swallows failures, so the effect (a resolvable origin base) is the check. */
+/** Runs `git fetch origin` and resolves the start ref `origin/<default-branch>`; a failed fetch warns on stderr and keeps the last-fetched refs, so an offline rerun still starts. */
 function ensureOriginBase(/** @type {string} */ root) {
-  git('fetch', 'origin', { cwd: root, long: true });
-  const base = originDefaultBranch(root);
-  return base ? { ok: true, base } : { ok: false, error: `no origin remote with a default-branch ref under ${root}` };
+  if (!gitChecked('fetch', 'origin', { cwd: root, long: true }).ok) console.error('bank: backlog start: warning: git fetch origin failed; starting from the last-fetched origin refs');
+  const name = originDefaultBranch(root);
+  return name ? { ok: true, base: `origin/${name}` } : { ok: false, error: `no origin remote with a default-branch ref under ${root}` };
 }
 
-/** Creates or reuses `.worktrees/<id>` on branch `<id>`; never resets or deletes an existing worktree or its commits. */
+/** Creates or reuses `.worktrees/<id>` on branch `<id>`, branched from `base` (a full ref like `origin/<default-branch>`); never resets or deletes an existing worktree or its commits. */
 function ensureWorktree(/** @type {string} */ root, /** @type {string} */ id, /** @type {string} */ base) {
   const wt = join(root, '.worktrees', id);
   if (existsSync(wt)) {

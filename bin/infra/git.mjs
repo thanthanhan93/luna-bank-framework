@@ -8,11 +8,13 @@ import { cfg } from './config.mjs';
 export const gitMs = () => cfg('timeouts.git_ms');
 export const gitLongMs = () => cfg('timeouts.git_long_ms');
 
-/** @param {...unknown} a */
-export const git = (...a) => {
+/** Runs git and reports failure instead of swallowing it; same arguments and options as git(). */
+export const gitChecked = (...a) => {
   const o = typeof a.at(-1) === 'object' && a.at(-1) !== null && !Array.isArray(a.at(-1)) ? /** @type {{ cwd?: string, long?: boolean }} */ (a.pop()) : {};
-  try { return execFileSync('git', /** @type {string[]} */ (a), { cwd: o.cwd || process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: o.long ? gitLongMs() : gitMs(), maxBuffer: 1 << 26 }).trim(); } catch { return ''; }
+  try { return { ok: true, out: execFileSync('git', /** @type {string[]} */ (a), { cwd: o.cwd || process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: o.long ? gitLongMs() : gitMs(), maxBuffer: 1 << 26 }).trim() }; } catch { return { ok: false, out: '' }; }
 };
+/** @param {...unknown} a */
+export const git = (...a) => gitChecked(...a).out;
 /** @param {string} [cwd] */
 export const branch = (cwd) => { const b = git('symbolic-ref', '--short', '-q', 'HEAD', { cwd }); return b && !b.split('/').includes('..') ? b : ''; };
 /** @param {string} [cwd] */

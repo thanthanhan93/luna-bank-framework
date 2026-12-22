@@ -2108,3 +2108,26 @@ test('backlog start: a partial start is completed on rerun; existing worktree on
   assert.equal(rr.status, 0, rr.stderr);
   assert.match(g(join(repo, '.worktrees', 'reuse'), 'log', '--oneline'), /own work/);
 });
+
+test('backlog start: branches the new worktree from origin/<default>, not a stale local main', async () => {
+  const bank = SHARED_BANK, proj = 'st4', repo = startRepo(proj);
+  g(repo, 'commit', '-q', '--allow-empty', '-m', 'origin-only work');
+  g(repo, 'push', '-q', 'origin', 'main');
+  g(repo, 'reset', '-q', '--hard', 'HEAD~1');
+  assert.doesNotMatch(g(repo, 'log', '--oneline'), /origin-only work/);
+  put(bank, `work/${proj}/backlog/fresh.md`, '---\nkind: feat\nstatus: ready\n---\n# Fresh\nIntent: x\n');
+  const r = await bl(repo, 'start', 'fresh', '--assignee', 'a', '--project', proj);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(g(join(repo, '.worktrees', 'fresh'), 'symbolic-ref', '--short', 'HEAD').trim(), 'fresh');
+  assert.match(g(join(repo, '.worktrees', 'fresh'), 'log', '--oneline'), /origin-only work/);
+});
+
+test('backlog start: a failed git fetch warns on stderr and still starts from the last-fetched origin refs', async () => {
+  const bank = SHARED_BANK, proj = 'st5', repo = startRepo(proj);
+  g(repo, 'remote', 'set-url', 'origin', join(tmp(), 'st5-missing-origin'));
+  put(bank, `work/${proj}/backlog/offline.md`, '---\nkind: feat\nstatus: ready\n---\n# Offline\nIntent: x\n');
+  const r = await bl(repo, 'start', 'offline', '--assignee', 'a', '--project', proj);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /warning: git fetch origin failed/);
+  assert.equal(g(join(repo, '.worktrees', 'offline'), 'symbolic-ref', '--short', 'HEAD').trim(), 'offline');
+});
