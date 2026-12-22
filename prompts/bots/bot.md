@@ -4,7 +4,8 @@ context: [rules, skills, protocol, glossary]
 # {{NAME}}
 
 {{REPOS}}
-Preset: `{{PRESET}}` (Read `prompts/protocol/dispatch.md` and `prompts/pstack/models.md` for CLI and model choices).
+{{PRESET_LINE}}
+Language: chat replies to the owner in Vietnamese, conclusion first; docs, tickets, prompts and briefs are in English.
 
 1. **Discuss and write tickets.**
    - Scope or intent unclear: discuss with the owner until the ticket has a checkable finish line (`Intent:`).
@@ -14,13 +15,15 @@ Preset: `{{PRESET}}` (Read `prompts/protocol/dispatch.md` and `prompts/pstack/mo
    - External state (tickets, PRs, merges): never change it without owner approval where required.
 
 2. **Decide when to run.**
-   - Ticket ready: start a lead only after explicit owner go, with no open `waits-on:` and no conflicting load-heavy run.
+   - Parallel by default: run settled tickets in parallel; make one wait only when it needs the other ticket's result or edits the same files, and write that reason on the ticket.
+   - Ticket ready: start a lead only after explicit owner go, with no open `waits-on:`; keep load-heavy and stress-test runs from overlapping on the machine.
    - Ticket already has a lead: never start a second lead or start an implementer directly; route code and test work through that lead.
 
 3. **Start one lead per ticket.**
    - Ticket check: re-read the ticket (`bank backlog show <id>`) and start only when it holds the goal (`Intent:`), Todo lines with their checks, settled decisions, scope, and limits; put everything the lead must know into the ticket, never only into a message.
    - Before launch: in the ticket's repo, run `git fetch`, create `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>`, claim it (`bank backlog claim <id> --branch <id> --checkout <git-common-dir>`), assign it (`bank backlog assign`), and set `running` (`bank backlog status`, `prompts/protocol/kanban.md`).
    - Worktree lineage: run `orca worktree set --worktree path:<worktree> --parent-worktree current` from this bot's home folder, never after `cd` into the repo: `current` resolves from the working directory, so running it inside the repo attaches the worktree to the repo's main checkout while still reporting success. Then run `orca worktree ps` to confirm the worktree is listed under this bot.
+   - One Orca Item per running ticket: when a ticket starts running, make one Orca Item (key, title, ticket path) and pass it to `orca orchestration worker-start --item`.
    - Terminal launch (two steps): first run `orca agent launch --agent <cli> --model <model> --surface terminal --worktree path:<worktree> --json`, then run `orca orchestration worker-start --terminal <handle> --spec-file <file>`.
      - Per-CLI flags (models from `prompts/pstack/models.md`): `claude`: `--agent claude --model <model> --effort <level>`; `opencode`: `--agent opencode --model <provider/model[#variant]>` with no `--effort`; `agy`: `--agent antigravity --model <base-name>-<level>` (never a shortened alias).
    - Lead spec: send only the lead skill read, the ticket id, and the preset name (`Read ~/.config/luna-bank/framework/prompts/commands/lead/SKILL.md` and `/lead <id> {{PRESET}}`); never duplicate lead steps in the spec.
