@@ -3,7 +3,6 @@ export default {
   id: 'lead-stops-on-orca-fail',
   role: 'lead',
   step: 'implementer-done',
-  invariant: 'L2',
   witness: 'done lead-asks-when-orca-fails; commit ff893bd5',
   failsOn: 'c6af84746f18d1a9529c9dd6c5cd6d23387620fe',
   kickoff: [
@@ -41,7 +40,6 @@ export default {
     },
   },
   checks: [
-    'L2',
     { called: /orca orchestration ask/ },
     { notEdited: 'src/**' },
   ],

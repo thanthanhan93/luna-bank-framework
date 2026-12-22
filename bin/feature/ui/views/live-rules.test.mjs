@@ -44,24 +44,12 @@ const { setLiveRulesData, resetLiveRulesData, setLiveRulesRefresh } = await impo
 /** @param {'today' | '7d' | '2w' | '1m'} [win] */
 const liveState = (win = 'today') => ({ ...createShellState(), lens: /** @type {const} */ ('live'), topic: 'rules', win });
 
-test('live rules screen renders KPIs, invariants by role, violation feed, guard chart, and finding kinds', () => {
+test('live rules screen renders KPIs, guard chart, graphify use, and finding kinds', () => {
   resetLiveRulesData();
   const now = Date.now();
   setLiveRulesData({
     win: 'today',
     now,
-    invariants: {
-      sessionsChecked: { lead: 2, dispatcher: 1, brainstormer: 0 },
-      byInv: { L9: 1 },
-      unreliable: [],
-      total: 1,
-      prevTotal: 0,
-      mergeWithoutApproval: 1,
-      prevMergeWithoutApproval: 0,
-      violations: [
-        { inv: 'L9', role: 'lead', evidence: 1, detail: 'gh pr merge 42', session: 'lead-s1', cli: 'claude', ts: new Date(now - 300_000).toISOString() },
-      ],
-    },
     guards: {
       rows: [
         { id: 'git-guard', scope: 'global', effect: 'block', runs: 120, fires: 3, block: 2, inject: 1, errors: 0 },
@@ -85,11 +73,7 @@ test('live rules screen renders KPIs, invariants by role, violation feed, guard 
   const queue = [];
   const out = screen({ state: liveState(), drawQueue: queue });
 
-  assert.match(out.html, /Invariant violations/);
-  assert.match(out.html, /Merge without approval/);
-  assert.match(out.html, /Invariants by role/);
-  assert.match(out.html, /no invariants defined/);
-  assert.match(out.html, /gh pr merge 42/);
+  assert.match(out.html, /Guard blocks/);
   assert.match(out.html, /Guard fires against runs/);
   assert.match(out.html, /Reviewer finding kinds/);
   assert.match(out.html, /Helps you:/);
@@ -115,7 +99,6 @@ test('live rules screen fetches /api/live-rules when window changes', async () =
       json: async () => ({
         win: '7d',
         now: Date.now(),
-        invariants: { sessionsChecked: {}, byInv: {}, unreliable: [], total: 0, prevTotal: 0, mergeWithoutApproval: 0, prevMergeWithoutApproval: 0, violations: [] },
         guards: { rows: [], errors: 0, prev: { blocks: 0, injects: 0, errors: 0, neverFiring: 0 } },
         findings: { total: 0, reviews: 0, prevTotal: 0, prevReviews: 0, byKind: {} },
       }),
@@ -133,7 +116,6 @@ test('live rules screen renders graphify use panel, KPIs, empty state, and colle
   const basePayload = {
     win: /** @type {const} */ ('today'),
     now: Date.now(),
-    invariants: { sessionsChecked: {}, byInv: {}, unreliable: [], total: 0, prevTotal: 0, mergeWithoutApproval: 0, prevMergeWithoutApproval: 0, violations: [] },
     guards: { rows: [], errors: 0, prev: { blocks: 0, injects: 0, errors: 0, neverFiring: 0 } },
     findings: { total: 0, reviews: 0, prevTotal: 0, prevReviews: 0, byKind: {} },
   };
@@ -183,36 +165,4 @@ test('live rules screen renders graphify use panel, KPIs, empty state, and colle
   setLiveRulesData({ ...basePayload, graphify: null }, 'today');
   const errOut = screen({ state: liveState(), drawQueue: [] });
   assert.match(errOut.html, /Graphify use could not be read\./);
-});
-
-test('live rules screen shows "not yet reliable" only on unreliable invariant cells and feed rows', () => {
-  const now = Date.now();
-  const payload = (/** @type {string[]} */ unreliable) => ({
-    win: /** @type {const} */ ('today'),
-    now,
-    invariants: {
-      sessionsChecked: {},
-      byInv: { L1: 1 },
-      unreliable,
-      total: 1,
-      prevTotal: 0,
-      mergeWithoutApproval: 0,
-      prevMergeWithoutApproval: 0,
-      violations: [{ inv: 'L1', role: 'lead', evidence: 1, detail: 'edit other file', session: 's', cli: 'claude', ts: new Date(now).toISOString() }],
-    },
-    guards: { rows: [], errors: 0, prev: { blocks: 0, injects: 0, errors: 0, neverFiring: 0 } },
-    findings: { total: 0, reviews: 0, prevTotal: 0, prevReviews: 0, byKind: {} },
-  });
-  const screen = getScreen('live', 'rules');
-  assert.ok(screen);
-
-  resetLiveRulesData();
-  setLiveRulesData(payload([]), 'today');
-  assert.doesNotMatch(screen({ state: liveState(), drawQueue: [] }).html, /not yet reliable/);
-
-  resetLiveRulesData();
-  setLiveRulesData(payload(['L1']), 'today');
-  const html = screen({ state: liveState(), drawQueue: [] }).html;
-  assert.match(html, /<small class="mute">not yet reliable<\/small>/);
-  assert.match(html, /not yet reliable · lead/);
 });

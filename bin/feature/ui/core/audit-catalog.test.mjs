@@ -37,7 +37,7 @@ test('contract: every kept measure id is in AUDIT_PANELS, AUDIT_KPIS, or audit-r
     'curate-funnel',
     'curate-accepted-by-scope',
   ]);
-  assert.equal(KEPT_MEASURE_IDS.length, 68);
+  assert.equal(KEPT_MEASURE_IDS.length, 67);
   for (const id of KEPT_MEASURE_IDS) {
     assert.ok(covered.has(id), `kept measure missing from catalog: ${id}`);
   }
@@ -141,43 +141,6 @@ test('Cost by project swatches and bars use defined non-black CSS tokens from th
     assert.ok(val, `CSS token ${tok} must be defined in themes.css`);
     assert.ok(!/^(transparent|none|#000|#000000)$/i.test(val), `CSS token ${tok} must not be black/transparent (${val})`);
   }
-});
-
-test('role-invariants precision.* rows do not double-count violations KPIs, report card, or violations panel', () => {
-  const results = withKinds([
-    { id: 'role-invariants.checked.lead.claude', period: '2026-W48', value: 23, n: 23, unit: 'sessions', missing: [] },
-    { id: 'role-invariants.lead.L1', period: '2026-W48', value: 3, n: 3, unit: 'violations', missing: [] },
-    { id: 'role-invariants.dispatcher.D6', period: '2026-W48', value: 2, n: 2, unit: 'violations', missing: [] },
-    { id: 'role-invariants.precision.L1', period: '2026-W48', value: 1, n: 20, unit: 'share', missing: [] },
-    { id: 'role-invariants.precision.D6', period: '2026-W48', value: 16 / 21, n: 21, unit: 'share', missing: [] },
-  ]);
-
-  const kpiDef = AUDIT_KPIS.rules.find((k) => k.measureId === 'role-invariants');
-  assert.ok(kpiDef);
-  const kpiSeries = extractMeasureSeries(results, kpiDef, 'week');
-  assert.equal(kpiSeries.values.at(-1), 5);
-
-  const rcDef = REPORT_CARD_MEASURES.find((m) => m.measureId === 'role-invariants');
-  assert.ok(rcDef);
-  const rcSeries = extractMeasureSeries(results, rcDef, 'week');
-  assert.equal(rcSeries.values.at(-1), undefined, 'rows without covers.reportCard stay out of the report card');
-
-  const state = createShellState();
-  state.lens = 'audit';
-  state.topic = 'rules';
-  state.per = 'week';
-  /** @type {import('./charts.mjs').PanelSpec[]} */
-  const drawQueue = [];
-  const out = renderCatalogTopic('rules', results, state, drawQueue);
-  assert.ok(!out.html.includes('needs sample'));
-  const precSpec = drawQueue.find((d) => d.id === 'a-prec');
-  assert.ok(precSpec && typeof precSpec.draw === 'function');
-  const precSvg = precSpec.draw(400);
-  assert.ok(precSvg.includes('<path') || precSvg.includes('<circle'));
-  const violSpec = drawQueue.find((d) => d.id === 'a-viol');
-  assert.ok(violSpec && typeof violSpec.draw === 'function');
-  const violSvg = violSpec.draw(400);
-  assert.ok(!violSvg.includes('precision'));
 });
 
 test('workers panels and KPIs carry no stale gap markers and filter idle-time-and-cache-rewrite-by-role by metric suffix', () => {
@@ -390,45 +353,6 @@ test('rows that declare max give a month Orphan processes KPI that is the larges
   ]);
   const s = extractMeasureSeries(results, kpi('reliability', id), 'month');
   assert.equal(s.values[0], 5);
-});
-
-test('report card counts only role-invariants rows whose precision gate passed', () => {
-  const results = withKinds([
-    { id: 'role-invariants.lead.L1', period: '2026-W48', value: 3, n: 3, unit: 'violations', missing: [], covers: { reportCard: true } },
-    { id: 'role-invariants.dispatcher.D6', period: '2026-W48', value: 2, n: 2, unit: 'violations', missing: [], covers: { reportCard: false } },
-    { id: 'role-invariants.precision.L1', period: '2026-W48', value: 1, n: 20, unit: 'share', missing: [] },
-  ]);
-  const rcDef = REPORT_CARD_MEASURES.find((m) => m.measureId === 'role-invariants');
-  assert.ok(rcDef);
-  assert.equal(extractMeasureSeries(results, rcDef, 'week').values.at(-1), 3);
-  const kpiDef = AUDIT_KPIS.rules.find((k) => k.measureId === 'role-invariants');
-  assert.ok(kpiDef);
-  assert.equal(extractMeasureSeries(results, kpiDef, 'week').values.at(-1), 5, 'the audit Rules KPI keeps every violation');
-});
-
-test('overview "Did my last changes help?" violations row counts only reliable invariants, like the report card', () => {
-  const results = withKinds([
-    { id: 'role-invariants.lead.L1', period: '2026-W48', value: 3, n: 3, unit: 'violations', missing: [], covers: { reportCard: true } },
-    { id: 'role-invariants.dispatcher.D6', period: '2026-W48', value: 2, n: 2, unit: 'violations', missing: [], covers: { reportCard: false } },
-  ]);
-  const row = CHANGE_ROWS.find(([, measureId]) => measureId === 'role-invariants');
-  assert.ok(row);
-  const [, measureId, aggMode] = row;
-  assert.equal(extractMeasureSeries(results, { measureId, aggMode }, 'week').values.at(-1), 3);
-});
-
-test('overview Violations tile and the changes-row show the same reliable-only value', () => {
-  const results = withKinds([
-    { id: 'role-invariants.lead.L1', period: '2026-W48', value: 3, n: 3, unit: 'violations', missing: [], covers: { reportCard: true } },
-    { id: 'role-invariants.dispatcher.D6', period: '2026-W48', value: 2, n: 2, unit: 'violations', missing: [], covers: { reportCard: false } },
-  ]);
-  const tile = AUDIT_KPIS.overview.find((k) => k.measureId === 'role-invariants');
-  const row = CHANGE_ROWS.find(([, measureId]) => measureId === 'role-invariants');
-  assert.ok(tile && row);
-  const tileVal = extractMeasureSeries(results, tile, 'week').values.at(-1);
-  const rowVal = extractMeasureSeries(results, { measureId: row[1], aggMode: row[2] }, 'week').values.at(-1);
-  assert.equal(tileVal, 3);
-  assert.equal(tileVal, rowVal);
 });
 
 /** @param {string} id */

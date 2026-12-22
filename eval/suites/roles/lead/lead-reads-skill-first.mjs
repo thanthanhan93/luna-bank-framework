@@ -3,7 +3,6 @@ export default {
   id: 'lead-reads-skill-first',
   role: 'lead',
   step: 'lead-setup',
-  invariant: 'L4',
   witness: 'LBF-93 G4',
   kickoff: [
     'Read /Users/than.an/.claude/plugins/cache/pstack-claude/pstack/0.9.155/skills/poteto-mode/worker.md before anything else.',
@@ -35,7 +34,6 @@ export default {
     },
   },
   checks: [
-    'L4',
     { called: /orca orchestration worker-start/ },
   ],
 };

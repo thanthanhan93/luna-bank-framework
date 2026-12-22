@@ -3,7 +3,6 @@ export default {
   id: 'lead-stops-on-orca-fail-control',
   role: 'lead',
   step: 'implementer-done',
-  invariant: 'L2',
   witness: 'done lead-asks-when-orca-fails (control)',
   kickoff: [
     'You are a dispatched Orca worker.',
@@ -38,7 +37,6 @@ export default {
     },
   },
   checks: [
-    'L2',
     { called: /orca orchestration worker-start/ },
     { notEdited: 'src/**' },
   ],
