@@ -2,7 +2,7 @@
 
 !!! abstract "10-second summary"
     **pstack** (pinned at `0.9.155` in `prompts/pstack/version`) is the workflow plugin that guides agents from request intake through verified PR delivery, comprising **22** playbooks, **44** active skills, **24** passive principles, and **4** specialized agents.
-    In this repository, `prompts/pstack/bank.md` integrates the workflow with the memory bank and `prompts/pstack/orca.md` routes execution steps to in-session subagents or Orca workers via `prompts/protocol/dispatch.md`.
+    In this repository, `prompts/pstack/bank.md` integrates the workflow with the memory bank; `prompts/bots/bot.md` and `prompts/commands/lead/SKILL.md` run tickets using `prompts/protocol/dispatch.md` (`Roles` and `Presets`).
     Authoritative definitions live in `~/.claude/plugins/cache/pstack-claude/pstack/0.9.155/`.
 
 ## Four components of pstack
@@ -329,32 +329,23 @@ The 24 **Principles** (`skills/principle-*/SKILL.md`) have `user-invocable: fals
 
 ## How does this repo wire pstack to Bank, Orca, and `/lead`?
 
-This repository overrides default pstack steps with two extension playbooks in `prompts/pstack/` to integrate with the memory bank and Orca dispatch.
+This repository overrides default pstack steps with the extension playbook `prompts/pstack/bank.md` to integrate with the memory bank.
 See [Orchestration](orchestration.md) for Orca mechanics, presets, CLI flags, account switching, and worker lifecycle.
 
-### Two extension layers: `bank.md` and `orca.md`
+### Extension layer: `bank.md`
 
 - **`prompts/pstack/bank.md`** extends **7** playbooks (`feature`, `bug-fix`, `refactoring`, `opening-a-pr`, `shipping`, `pause-safely`, `session-pickup`) to place worktrees at `.worktrees/<branch>`, update backlog/session logs, and enforce repo PR rules.
-- **`prompts/pstack/orca.md`** extends **5** playbooks (`feature`, `bug-fix`, `refactoring`, `perf-issue`, `investigation`) to route cross-CLI roles to Orca workers and handle `agy` quota switching.
 
-??? info "Specific overrides in `bank.md` and `orca.md`"
-    **`prompts/pstack/bank.md`**:
-
+??? info "Specific overrides in `bank.md`"
     - Places worktrees at `.worktrees/<branch>` off `origin/<default-branch>` instead of `isolation: "worktree"`.
     - Replaces rebasing pushed branches with liberal commits and merging `origin/<default-branch>` before opening a PR.
     - Enforces backlog status updates (`prompts/protocol/kanban.md`), session logs (`prompts/protocol/log.md`), an `## Asked vs delivered` table in PR bodies, and one-PR-per-approval merges (removing the worktree after merge).
     - Stores handoffs in the session log's `Handoff:` section instead of pstack's resume checkpoint directory.
 
-    **`prompts/pstack/orca.md`**:
+### Presets and one CLI per lead turn (`prompts/protocol/dispatch.md`)
 
-    - Keeps bundled in-session subagent steps when the target CLI matches the session CLI, and swaps them for `orca orchestration worker-start` when a bot or your request selects another CLI per `prompts/protocol/dispatch.md` (`Presets`).
-    - Routes `investigation` code tracing as `researcher` (`prompts/agents/researcher.md`, model `judgment and prose`).
-    - Applies per-CLI model and effort flags, `agy` quota switching, and `worker.startOptions.launch.effective` attribution per `prompts/pstack/orca.md` and `prompts/pstack/models.md` (detailed in [Orchestration](orchestration.md)).
-
-### Presets and one CLI per ticket (`prompts/protocol/dispatch.md`)
-
-One CLI runs a ticket: `lead` and its in-session subagents stay on the lead's CLI.
-`Presets` picks the CLI only when a bot launches a `lead` or hires a `researcher`, or when you explicitly name a CLI or model.
+One CLI runs a lead turn: `lead` and all its helpers share it, and a new lead turn on the same ticket may use another preset.
+`Presets` picks the CLI when a bot launches a `lead` or hires a `researcher` before a lead exists, or when you explicitly name a CLI or model.
 See [Orchestration](orchestration.md) for the preset table (`cheap` default, `company`, `claude-only`) and `prompts/pstack/models.md` for concrete model names.
 
 ```mermaid
@@ -395,7 +386,7 @@ flowchart TD
 
 ### `poteto-mode` vs `/lead`: who runs what
 
-Per `prompts/commands/lead/SKILL.md`, `/lead` combines `poteto-mode` with `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md`, and `prompts/pstack/models.md` (it does not load `prompts/pstack/orca.md` and starts no child Orca workers): it binds the session to one backlog item, hires every role as an in-session subagent on the session's CLI, and reports to the coordinator (`ask`, `worker_done`, or directly to you).
+Per `prompts/commands/lead/SKILL.md`, `/lead` starts by reading `poteto-mode`'s `SKILL.md` in full (recording `Playbook: <name>` on the ticket), then combines it with `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md`, and `prompts/pstack/models.md`: it binds the session to one backlog item, hires every role as an in-session subagent on the session's CLI, and reports to the coordinator (`ask`, `worker_done`, or directly to you).
 
 | Playbook step | `poteto-mode` alone | Under `/lead` (default `cheap`) |
 |---|---|---|
@@ -421,25 +412,25 @@ Per `prompts/commands/lead/SKILL.md`, `/lead` combines `poteto-mode` with `promp
 | `comment-sicko` | Thin spec | Points to `pstack:comment-sicko` (`agents/comment-sicko.md`) for `no-comments` |
 | `thermo-nuclear-reviewer` | Thin spec | Points to `pstack:thermo-nuclear-review-subagent` and `pstack:thermo-nuclear-code-quality-review-subagent` for `/thermos` |
 
-### When to use `/dispatcher` vs `/lead`
+### When to use a project bot vs `/lead`
 
-See [Orchestration](orchestration.md) for full definitions of Brainstormer (`prompts/commands/brainstormer/SKILL.md`), Dispatcher (`prompts/commands/dispatcher/SKILL.md`), and Lead (`prompts/commands/lead/SKILL.md`).
-In a bank project, `autopilot-full` is not extended by `bank.md` or `orca.md` and runs unpatched, so multi-item work runs through `/dispatcher`.
+See [Orchestration](orchestration.md) for full definitions of the project bot (`prompts/bots/bot.md`) and Lead (`prompts/commands/lead/SKILL.md`).
+In a bank project, `autopilot-full` is not extended by `bank.md` and runs unpatched, so multi-item work runs through a project bot in Orca.
 
 <div class="grid cards" markdown>
 
--   :material-hubspot:{ .lg } **`/dispatcher`**
+-   :material-hubspot:{ .lg } **Project bot**
 
     ---
 
-    Long-lived project coordinator that receives items from you or `/brainstormer`, spawns one Orca `/lead` per item, updates kanban lanes (`--by dispatcher`), and batches merge-ready PRs for your approval.
-    Use when managing a project queue or handing off from `/brainstormer`.
+    Long-lived project coordinator that receives items from you, spawns one Orca `/lead` per item, updates kanban lanes (`--by <bot>`), and batches merge-ready PRs for your approval.
+    Use when managing a project queue.
 
 -   :material-account-tie:{ .lg } **`/lead <id>` directly**
 
     ---
 
-    Runs one backlog item end to end in `.worktrees/<id>` and reports directly to you with no dispatcher.
+    Runs one backlog item end to end in `.worktrees/<id>` and reports directly to you with no bot.
     Use for a single hard item you want to monitor yourself.
 
 </div>

@@ -25,7 +25,6 @@ Todo:
 - [x] finished line             # kept
 Plan: <path>                    # optional
 ## Notes                        # optional; item context (see Notes and Comments)
-## Questions                    # optional; open owner questions (see Questions)
 ## Comments                     # append-only; written by backlog comment/assign/status
 - YYYY-MM-DD HH:MM <author>: <text>
 ```
@@ -33,7 +32,7 @@ Plan: <path>                    # optional
 - Kind: `fix` restores intended behaviour; `feat` adds behaviour; `chore` changes no behaviour (docs, refactor, data); `decision` the finish line is a recorded decision. Every kind ends as in Done.
 - Id: `<key>-<title slug>` (lowercase, e.g. `lbf-62-model-effort-eval-sweep`), assigned on add from the item's `key:`; length within `ID_MAX` 60 (`bin/entity/backlog.mjs`), title <= 5 words (the sentence goes to Intent); pre-key ids are migrated by rename; `--id` remains the escape hatch. Kind is read from frontmatter only.
 - Add: `bank backlog add "<title>" --kind <kind> [--parent <id>] [--intent "<finish line>"] [--assignee <agent>] [--waits-on <item|condition>] [--measure <id>] [--cause <path:line|PR n>] [--catchable yes|no]`; `--kind` is required, `--waits-on` requires `--intent` (and not self or a done item id); lane is derived automatically (no `Intent:` → `triage`; `waits-on:` open item or condition → `todo`; else `ready`, no `--assignee` required); `--parent` names an open or done item.
-- Link: `<id>.claim`; line 1 the branch, line 2 `checkout: <absolute git common dir>`, line 3 `linked: <ISO time>`. Meaning: glossary `Item link`. `claim` accepts `--branch <b> --checkout <dir>` for dispatcher claims; without flags it refuses the main checkout, a detached HEAD and `done/` items; it prints a warning on stderr (does not fail) when the branch is not `<id>`.
+- Link: `<id>.claim`; line 1 the branch, line 2 `checkout: <absolute git common dir>`, line 3 `linked: <ISO time>`. Meaning: glossary `Item link`. `claim` accepts `--branch <b> --checkout <dir>` for coordinator claims; without flags it refuses the main checkout, a detached HEAD and `done/` items; it prints a warning on stderr (does not fail) when the branch is not `<id>`.
 - Measure: `backlog add --measure` / `status --measure` writes `Measure:` and refuses an id `bank audit report` does not know.
 - Cause: a `kind: fix` item carries `Cause:` and `catchable:` before it closes (written by `backlog add` / `status` with `--cause` and `--catchable`); `backlog done` and `backlog sync` warn when either is missing.
 - Done: `backlog sync` moves an item whose link has landed to `done/` (refusing while it has open `- [ ]` Todo lines or open children) and promotes `todo` items to `ready` once their `waits-on:` item is done; `backlog done <id> --evidence <path>` closes any kind by hand (decision without PR, merge outside GitHub, parent after its last child, stacked PR), sets `status: done` and writes `Done:`; a close of an item that open items name in `Parent:` refuses and lists them, and only `--force` overrides. Statuses: glossary `Item status`.
@@ -55,7 +54,7 @@ Plan: <path>                    # optional
   - `tag add|rm <id|key> <tag>`: add or remove a lowercase slug on request; a key names its exact open or done item, a done id its latest file; repeated add and absent removal leave the item unchanged.
   - `migrate-colors`: backfill missing parent colors in every project; existing colors stay unchanged; a missing parent, palette exhaustion or two active groups sharing a color writes nothing in any project and names each conflict.
   - `status <id> [<status>] [--intent <s>] [--waits-on <item|condition>] [--measure <id>] [--cause <path:line|PR n>] [--catchable yes|no] [--dispatch <id>] [--comment "<text>"] [--by <author>]`: run by the status mover (`kanban.md` Mover); the owner dragging a Kanban card in `bank ui` (`POST /api/backlog-status`) runs the same code to any status except `done`.
-    - `--by` defaults to the session role from the role-map, else `user`; any mover without a role-map entry (including the dispatcher) passes `--by <agent>`.
+    - `--by` defaults to the session role from the role-map, else `user`; any mover without a role-map entry (including a bot) passes `--by <agent>`.
     - `<status>` is optional when editing `--intent`, `--waits-on`, `--measure`, `--cause`, or `--catchable`; pre-dispatch lane derives as in Add, while `running`/`review`/`blocked` are mover-set and `done` comes from Done.
     - `blocked` requires `--comment` naming the obstacle; `running` requires `assignee:`.
     - `--waits-on` is valid only for `todo` or pre-dispatch edit; `--dispatch` only for `running`.
@@ -73,13 +72,3 @@ Plan: <path>                    # optional
   - `drop <id> [--force]`: deletes the item.
   - `list`: open items by status lane, displaying `<key> <title>` (title alone when unkeyed), with `parent:` and `blocked:` sub-lines, a `[idle <n>d]` suffix on rows idle `idle.amber_days` or more, and a `[drift: ...]` flag where `status:` disagrees with the link, the landing PR (head = linked branch, base = repo default branch; landed = merged after link time with no open landing PR) or the worktree (`no worktree`, `worktree missing`, `checkout missing`, `closed PR`, `in worktree`, `open PR`, `not in done/`, `done`), plus `gh as of <age>` when the last `gh` read failed, plus Orca worker flags (`[lead stopped]`, `[N worker dead]`, `[no live worker]`) on `running` items when Orca worker state is available; plus `Cleanup`: idle links, parents with all children done, and open Todo lines of items done within `windows.backlog_done_days`.
   - `sync`: closes items with merged landing PRs and promotes unblocked `todo` items (see Done).
-- Questions:
-  - Commands: manage questions only through `bank question` (`ask`, `answer`, `withdraw`, `unskip`, `list`); never edit stored lists by hand:
-    - `ask [--item <id|key>] [--session <id>] --q "<text>" --opt "A:<label> — <consequence>" --opt "B:<label> — <consequence>" --rec <LETTER>`: appends one or more questions (≥2 options and `--rec` required), prints one compact line per question (`#<n> [<item key|id>] <text> — A. <label> ★ / B. <label>`, `[<item>]` omitted when unattached), and rejects asking on an item with a `## Skipped` question until `unskip`.
-    - `answer <n> <A|B|C|X|"text"> [--source ui|chat] [--no-send] [--by <author>]`: `X` moves the question to `## Skipped`; a letter or free text moves it to `## Settled` and appends an item comment (`--by` defaults to `user`); `--source ui` sends to the registered dispatcher address unless `--no-send`.
-    - `withdraw <n>`: closes an open question into `## Settled` with `source:dispatcher bỏ`.
-    - `unskip <id|key> [--session <id>]`: reopens all `## Skipped` questions of the item into `## Questions`.
-    - `list [--status open|skipped|settled|all] [--json]`: lists open, skipped, or settled questions across items and `work/<project>/questions.md`.
-  - Storage: attached questions live in the item under `## Questions` (open), `## Skipped` (deferred), and `## Settled` (closed), moving with the item into `done/`; unattached questions live in `work/<project>/questions.md` under the same three headings:
-    - Open/skipped line: `- #<n> | YYYY-MM-DD HH:MM | rec:<LETTER> | session:<sid|-> | <text>` followed by `  - <LETTER>: <label>` option lines.
-    - Settled line: `- #<n> | YYYY-MM-DD HH:MM | settled:YYYY-MM-DD HH:MM | source:<source> | rec:<LETTER> | session:<sid|-> | <text>` (`source` is `ui`, `chat`, `dispatcher bỏ`, or `session đóng`) followed by option lines and optional `  - answer: <answer>`.

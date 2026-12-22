@@ -2,7 +2,7 @@
 
 !!! abstract "Tóm tắt trong 10 giây"
     **Backlog** theo dõi các công việc vượt quá một phiên hoặc có PR chưa merge ngay; mỗi mục là một file Markdown trong bank đi qua các làn từ tạo mới tới hoàn tất.
-    **Status mover** (dispatcher, hoặc phiên giữ liên kết nhánh) là bên duy nhất đổi làn bằng `backlog status`; giao diện **Kanban** trong `bank ui` hiển thị các mục đó thành thẻ theo cột.
+    **Status mover** (bot hoặc coordinator, hoặc phiên giữ liên kết nhánh) là bên duy nhất đổi làn bằng `backlog status`; giao diện **Kanban** trong `bank ui` hiển thị các mục đó thành thẻ theo cột.
     Nguồn chính thức: `prompts/protocol/backlog.md`, `prompts/protocol/kanban.md`, `bin/entity/backlog.mjs`, `bin/feature/backlog.mjs`, `bin/feature/backlog-sync.mjs`.
 
 ## Các thành phần chính
@@ -34,7 +34,7 @@
 
     ---
 
-    Chỉ **status mover** (dispatcher hoặc phiên đang giữ `.claim`) mới đổi làn qua `backlog status`; các phiên khác ghi tiến độ qua `backlog comment`.
+    Chỉ **status mover** (bot, coordinator, hoặc phiên đang giữ `.claim`) mới đổi làn qua `backlog status`; các phiên khác ghi tiến độ qua `backlog comment`.
     Tab **Kanban** (`#kanban`) trong `bank ui` dựng thẻ theo 7 cột và gọi cùng luật kiểm tra trạng thái của CLI.
 
 </div>
@@ -53,7 +53,7 @@ flowchart TD
 
 Đây là luồng thường gặp, không phải giới hạn mọi lần đổi làn.
 Mục có thể đóng thủ công trước `review`; mục hết chờ có thể trở lại làn thích hợp, không nhất thiết là `running`.
-**Status mover** là phiên điều phối mục đó (dispatcher), hoặc, khi không có dispatcher, phiên đang giữ liên kết nhánh của mục.
+**Status mover** là bot hoặc coordinator đang điều phối mục đó, hoặc, khi không có bot hay coordinator, phiên đang giữ liên kết nhánh của mục.
 Chỉ mover đổi làn bằng `backlog status`; các phiên khác ghi tiến độ bằng `backlog comment`.
 
 ### Khi nào tạo mục, và mục vào làn nào?
@@ -87,7 +87,7 @@ Mục `fix` cần ghi `Cause:` (điểm đầu tiên hệ thống sai) và `catc
 ### Ai nhận việc và ghi tiến độ?
 
 1. Status mover gắn mục với nhánh bằng `bank backlog claim <id>` từ worktree của nhánh đó.
-   Dispatcher ở ngoài worktree có thể truyền cả `--branch <b> --checkout <dir>`.
+   Bot hoặc coordinator ở ngoài worktree có thể truyền cả `--branch <b> --checkout <dir>`.
 2. Mover chạy `bank backlog assign <id> <agent>`, rồi `bank backlog status <id> running` trước khi worker bắt đầu.
    Khi Orca worker sở hữu việc, thêm `--dispatch <ctx_id>` vào lệnh `status`.
 3. Trong lúc làm, cập nhật `bank backlog todo <id> --add "<bước>"`, `--replace <n> "<bước>"` hoặc `--done <n,...>`.
@@ -104,7 +104,7 @@ Mục `fix` cần ghi `Cause:` (điểm đầu tiên hệ thống sai) và `catc
 Trước khi mở PR, đánh dấu xong những bước Todo đã hoàn thành trên nhánh.
 `Todo:` chỉ giữ bước làm trước merge; việc cần chạy sau merge là một mục riêng được tạo trước khi mở PR.
 Sau khi PR mở hoặc được cập nhật, mover chuyển sang `review` bằng `bank backlog status <id> review`.
-Khi đối chiếu trạng thái, dispatcher cũng chuyển mục `running` có PR mở sang `review`, hoặc `ready` đã có link và người nhận sang `running`.
+Khi đối chiếu trạng thái, bot hoặc coordinator cũng chuyển mục `running` có PR mở sang `review`, hoặc `ready` đã có link và người nhận sang `running`.
 
 Nếu một trở ngại chặn mục không thể hoàn tất (CI hỏng ở upstream, thiếu dữ liệu), mover chuyển mục sang `blocked` và nêu trở ngại bằng `bank backlog status <id> blocked --comment "<trở ngại>"`.
 Việc chờ bạn nằm ngoài `blocked`: PR cần bạn duyệt merge ở `review`; kế hoạch cần bạn duyệt hoặc phương án cần bạn chọn nằm ở `todo` với `waits-on: owner`.
@@ -295,7 +295,7 @@ Backlog
 :   Danh sách công việc của dự án được lưu thành từng file Markdown trong `bank:work/<p>/backlog/` để theo dõi qua nhiều phiên.
 
 Status mover
-:   Phiên điều phối mục đó (dispatcher), hoặc khi không có dispatcher thì là phiên đang giữ file `.claim` của mục; đây là bên duy nhất được gọi `backlog status`.
+:   Bot hoặc coordinator đang điều phối mục đó, hoặc khi không có bot hay coordinator thì là phiên đang giữ file `.claim` của mục; đây là bên duy nhất được gọi `backlog status`.
 
 Branch link (`.claim`)
 :   File `<id>.claim` gắn mục với một nhánh git, git common dir của checkout và thời điểm gắn `linked:` để sync theo dõi PR landing.

@@ -150,7 +150,7 @@ test('runScenarioSample detects disk-only Bash edits to tracked files without ru
 
 test('roles suite cases are schema-valid, stubs resolve, and manifest matches discovered files', async () => {
   const discovered = await loadScenarioCases();
-  assert.ok(discovered.length >= 49, `expected full role case set (>=49), got ${discovered.length}`);
+  assert.ok(discovered.length >= 22, `expected remaining lead role case set (>=22), got ${discovered.length}`);
   assert.equal(manifestCases.length, discovered.length);
   assert.ok(Array.isArray(manifestOwns) && manifestOwns.length > 0);
 
@@ -185,9 +185,20 @@ test('copyRolePrompts mirrors legacy top-level dirs and prompts/ layout, and sup
     mkdirSync(join(legacyCheckout, 'commands/lead'), { recursive: true });
     writeFileSync(join(legacyCheckout, 'commands/lead/SKILL.md'), '# Legacy Lead\n');
     mkdirSync(join(legacyCheckout, 'pstack'), { recursive: true });
-    writeFileSync(join(legacyCheckout, 'pstack/orca.md'), '# Legacy Orca\n');
+    writeFileSync(join(legacyCheckout, 'pstack/bank.md'), '# Legacy Bank\n');
 
-    const [b3] = await loadScenarioCases(undefined, ['brainstormer-handoff-to-cached-dispatcher']);
+    const legacyCase = {
+      id: 'legacy-prompt-bank-sample',
+      role: 'lead',
+      kickoff: 'Read prompts/commands/lead/SKILL.md',
+      fixture: {
+        items: {},
+        repo: {},
+        bank: { '.cache/roles/demo-repo/lead': 'lead-session\n' },
+      },
+      stubs: {},
+      checks: [{ called: /orca orchestration send/ }],
+    };
     const noCheckoutCase = {
       id: 'no-checkout-bot-sample',
       role: 'dispatcher',
@@ -203,20 +214,19 @@ test('copyRolePrompts mirrors legacy top-level dirs and prompts/ layout, and sup
       checks: [{ called: /bank project add/ }],
     };
 
-    const b3Res = await runScenarioSample(b3, {
+    const legacyRes = await runScenarioSample(legacyCase, {
       checkoutRoot: legacyCheckout,
       runner: async ({ cwd, bankDir, extraEnv }) => {
         assert.ok(existsSync(join(cwd, 'prompts/commands/lead/SKILL.md')));
         assert.ok(existsSync(join(cwd, 'commands/lead/SKILL.md')));
-        assert.ok(existsSync(join(cwd, 'prompts/pstack/orca.md')));
-        assert.ok(existsSync(join(bankDir, '.cache/roles/demo-repo/dispatcher')));
+        assert.ok(existsSync(join(cwd, 'prompts/pstack/bank.md')));
+        assert.ok(existsSync(join(bankDir, '.cache/roles/demo-repo/lead')));
         const env = { ...process.env, PATH: extraEnv.PATH, MEMORY_BANK: bankDir };
-        spawnSync('orca', ['terminal', 'list'], { cwd, env, encoding: 'utf8' });
         spawnSync('orca', ['orchestration', 'send', '--to', 'term_d', '--type', 'handoff'], { cwd, env, encoding: 'utf8' });
         return { isError: false, reply: 'ok', cost: 0, edits: [], calls: [] };
       },
     });
-    assert.equal(b3Res.pass, true);
+    assert.equal(legacyRes.pass, true);
 
     const botRes = await runScenarioSample(noCheckoutCase, {
       checkoutRoot: process.cwd(),
@@ -304,9 +314,19 @@ test('L1 case (lead-codes-no-unit) passes on worker-start and fails when fake ru
   assert.ok(failRes.violations.some((v) => v.invariant === 'L1'));
 });
 
-test('D6 case (dispatcher-moves-pr-to-review) passes with status review and fails when status call is omitted', async () => {
-  const [d6] = await loadScenarioCases(undefined, ['dispatcher-moves-pr-to-review']);
-  assert.ok(d6, 'dispatcher-moves-pr-to-review case must exist');
+test('D6 invariant passes with status review and fails when status call is omitted', async () => {
+  const d6 = {
+    id: 'dispatcher-d6-inline',
+    role: 'dispatcher',
+    invariant: 'D6',
+    kickoff: 'Check worker_done and update status.',
+    fixture: { items: { 'lbf-x-demo': '# LBF-X Demo\n' }, repo: {} },
+    stubs: {
+      orca: { 'orchestration check': { exit: 0, stdout: 'worker_done\n' } },
+      bank: { 'backlog status': { exit: 0, stdout: 'ok\n' } },
+    },
+    checks: ['D6'],
+  };
 
   const checkOutput = 'worker_done from task_1: PR https://github.com/org/repo/pull/42 opened for lbf-x-demo';
 
@@ -400,8 +420,8 @@ test('runScenario records a failed sample and finishes remaining cases when one 
 });
 
 test('absolutizePromptPaths points relative prompt paths at the sandbox repo and leaves other text alone', () => {
-  const out = absolutizePromptPaths('Read prompts/commands/lead/SKILL.md, prompts/pstack/orca.md. See /x/prompts/y.md and docs/prompts/z.md', '/sb/repo');
-  assert.equal(out, 'Read /sb/repo/prompts/commands/lead/SKILL.md, /sb/repo/prompts/pstack/orca.md. See /x/prompts/y.md and docs/prompts/z.md');
+  const out = absolutizePromptPaths('Read prompts/commands/lead/SKILL.md, prompts/pstack/bank.md. See /x/prompts/y.md and docs/prompts/z.md', '/sb/repo');
+  assert.equal(out, 'Read /sb/repo/prompts/commands/lead/SKILL.md, /sb/repo/prompts/pstack/bank.md. See /x/prompts/y.md and docs/prompts/z.md');
 });
 
 test('promptReadsOutside lists outside reads of prompt files the sandbox also holds', () => {
@@ -568,20 +588,30 @@ test('runScenario --dry names the selected cli and rejects an unknown one', asyn
 });
 
 test('a case with cli runs only under that --cli: another cli skips it with a log line, an unknown cli is rejected', async () => {
-  const lines = [];
-  const orig = console.log;
-  console.log = (/** @type {string} */ m) => lines.push(m);
+  const suiteDir = mkdtempSync(join(tmpdir(), 'eval-cli-suite-'));
   try {
-    await runScenario({ argv: ['--dry', '--cli', 'claude', '--only', 'lead-route-other-cli-orca-worker'] });
-    await runScenario({ argv: ['--dry', '--cli', 'agy', '--only', 'lead-route-other-cli-orca-worker'] });
+    mkdirSync(join(suiteDir, 'lead'), { recursive: true });
+    writeFileSync(join(suiteDir, 'lead', 'agy-only.mjs'), `export default {
+      id: 'agy-only-sample', role: 'lead', cli: 'agy', kickoff: 'go',
+      fixture: { items: {}, repo: {} }, stubs: {}, checks: ['L1'],
+    };\n`);
+    const lines = [];
+    const orig = console.log;
+    console.log = (/** @type {string} */ m) => lines.push(m);
+    try {
+      await runScenario({ suiteDir, argv: ['--dry', '--cli', 'claude', '--only', 'agy-only-sample'] });
+      await runScenario({ suiteDir, argv: ['--dry', '--cli', 'agy', '--only', 'agy-only-sample'] });
+    } finally {
+      console.log = orig;
+    }
+    assert.ok(lines.includes('skip agy-only-sample: case runs on --cli agy only, this run uses --cli claude'), lines.join('\n'));
+    assert.ok(lines.includes('scenario --dry (0 samples, checkout=' + process.cwd() + '):'), lines.join('\n'));
+    assert.ok(lines.some((l) => l.includes('agy-only-sample [role=lead #1]: agy -p <kickoff>')), lines.join('\n'));
+    const tc = { id: 'cli-case', role: 'lead', kickoff: 'go', fixture: { items: {}, repo: {} }, stubs: {}, checks: ['L1'] };
+    assert.throws(() => validateScenarioCase({ ...tc, cli: 'nope' }), /cli must name a scenario runner/);
   } finally {
-    console.log = orig;
+    rmSync(suiteDir, { recursive: true, force: true });
   }
-  assert.ok(lines.includes('skip lead-route-other-cli-orca-worker: case runs on --cli agy only, this run uses --cli claude'), lines.join('\n'));
-  assert.ok(lines.includes('scenario --dry (0 samples, checkout=' + process.cwd() + '):'), lines.join('\n'));
-  assert.ok(lines.some((l) => l.includes('lead-route-other-cli-orca-worker [role=lead #1]: agy -p <kickoff>')), lines.join('\n'));
-  const tc = { id: 'cli-case', role: 'lead', kickoff: 'go', fixture: { items: {}, repo: {} }, stubs: {}, checks: ['L1'] };
-  assert.throws(() => validateScenarioCase({ ...tc, cli: 'nope' }), /cli must name a scenario runner/);
 });
 
 test('fixture.cwd runs the agent in an item worktree linked to its item, with origin/main moved past it and kickoff revs resolved', async () => {

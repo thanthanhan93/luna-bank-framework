@@ -98,7 +98,7 @@ test('bank ledger add/read round-trips in time order, fails open on add, and joi
   assert.equal(stored[0].detail, 'abc1234 first commit');
 });
 
-test('capture points: backlog mutating verbs, handoff add/remove, log-close; role-register writes no duplicate dispatch; ledger survives log deletion', (t) => {
+test('capture points: backlog mutating verbs, log-close; role-register writes no duplicate dispatch; ledger survives log deletion', (t) => {
   const { bank, wt, proj } = makeEnvSandbox(t);
   writeRoleEntry('term_lead1', 'lead', { bank });
   const env = cleanCliEnv(bank, { ORCA_TERMINAL_HANDLE: 'term_lead1', CLAUDECODE: '1' });
@@ -118,8 +118,6 @@ test('capture points: backlog mutating verbs, handoff add/remove, log-close; rol
   const logAbs = join(bank, logRel);
   mkdirSync(dirname(logAbs), { recursive: true });
   writeFileSync(logAbs, '# Log\nDone:\n- did stuff (backlog demo-item)\n');
-  assert.equal(runBank(['handoff', 'add', logRel, 'continue'], { cwd: wt, env }).status, 0);
-  assert.equal(runBank(['handoff', 'remove', logRel], { cwd: wt, env }).status, 0);
 
   assert.equal(runBank(['role-register', '--terminal', 'term_worker1', '--role', 'implementer'], { cwd: wt, env }).status, 0);
 
@@ -138,8 +136,6 @@ test('capture points: backlog mutating verbs, handoff add/remove, log-close; rol
       ['backlog:done', 'demo-item'],
       ['backlog:add', 'drop-me'],
       ['backlog:drop', 'drop-me'],
-      ['handoff:add', ''],
-      ['handoff:remove', ''],
       ['log:close', 'demo-item'],
     ],
   );

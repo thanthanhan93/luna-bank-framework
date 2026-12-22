@@ -84,7 +84,6 @@ test('live overview screen renders needs-you, since-you-last-looked, who-worked-
       missing: [],
       rows: [{ cli: 'claude', item: 'lbf-10', role: 'lead', session: 's-1', running: true, usd: 2.5, tokens: 1000, inTok: 500, outTok: 200, cacheReadTok: 300, ts: now - 60_000 }],
     },
-    questions: [{ proj: 'demo', item: 'LBF-10', key: 'q-1', title: 'Approve', n: 1, at: new Date(now - 5 * 60_000).toISOString(), text: 'Approve?', opts: [], rec: '' }],
   }, 'today');
 
   const screen = getScreen('live', 'overview');
@@ -94,7 +93,6 @@ test('live overview screen renders needs-you, since-you-last-looked, who-worked-
   const out = screen({ state: liveState(), drawQueue: queue });
 
   assert.match(out.html, /id="p-ov-needs"/);
-  assert.match(out.html, /LBF-10: Approve\?/);
   assert.match(out.html, /bank audit snapshot --due/);
   assert.match(out.html, /data-run-kind="snapshot"/);
   assert.match(out.html, /id="p-ov-since"/);
@@ -111,7 +109,7 @@ test('live overview screen renders needs-you, since-you-last-looked, who-worked-
   assert.ok(queue.some((p) => p.id === 'ov-river' && typeof p.draw === 'function'));
 });
 
-test('live overview screen fetches /api/live-overview, /api/live-cost, and /api/questions and triggers refresh', async () => {
+test('live overview screen fetches /api/live-overview and /api/live-cost and triggers refresh', async () => {
   resetLiveOverviewData();
   ui.S = { bank: '/bank', files: [], trash: [], kinds: ['work'] };
   let refreshed = 0;
@@ -130,7 +128,6 @@ test('live overview screen fetches /api/live-overview, /api/live-cost, and /api/
 
   assert.ok(calls.includes('/api/live-overview?win=7d'));
   assert.ok(calls.includes('/api/live-cost?win=7d'));
-  assert.ok(calls.includes('/api/questions'));
   assert.equal(refreshed, 1);
 });
 
@@ -151,7 +148,6 @@ test('live overview needs-you panel renders curate notice', () => {
   setLiveOverviewData({
     overviewData: { win: 'today', now, ledgerRows: [], dispatches: [], guardSignals: [], orcaErrors: [], curateRuns: [] },
     costData: { now, missing: [], rows: [] },
-    questions: [],
   }, 'today');
   const screen = getScreen('live', 'overview');
   assert.ok(screen);

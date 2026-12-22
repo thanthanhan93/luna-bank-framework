@@ -80,10 +80,6 @@ A claim about the external world or the user, labelled by content, usually from 
 
 `work/<project>/log/<YYYY-MM-DD>-<HHMM>-stub-<id>.md`. A hook-written placeholder log: excerpts, tool-error signals and the path of the transcript.
 
-#### Handoff registry
-
-`work/<project>/CURRENT_HANDOFF.md`. Index of session logs with an unconsumed `Handoff:` section, one line per pending handoff.
-
 #### Backlog item
 
 `work/<project>/backlog/<id>.md`. One topic of open work; outside triage, its Intent states a finish line one can check true or false. Todo lists the actions toward it; it has a `kind` (`backlog.md`).
@@ -108,10 +104,6 @@ Explicit `status:` frontmatter lane (or `done` under `backlog/done/`):
 7. **done:** finished; item file is in `backlog/done/`.
 
 Which lane an owner wait takes: `kanban.md` Owner wait.
-
-#### Owner question
-
-A question that waits on the owner's choice, with lettered options and a recommended one; held on its backlog item, or in `work/<project>/questions.md` when attached to no item. Commands and storage: `backlog.md` Questions.
 
 #### Work doc
 
@@ -148,17 +140,13 @@ Avoid: script, trigger, enforcement hook, hard/soft.
 
 Framework paths below are relative to the framework repo.
 
-### Dispatcher
-
-The session that runs a project's backlog: takes tasks, starts one item lead per item, reports state; never works task code. Steps: `prompts/commands/dispatcher/SKILL.md`.
-
 ### Item lead
 
 The session that runs one backlog item to a merge-ready PR from the item's worktree using in-session subagents; never merges. Steps: `prompts/commands/lead/SKILL.md`.
 
 ### Worker
 
-An Orca agent session a dispatcher starts for one unit of work, acting as one role. Orca mechanics: `prompts/pstack/orca.md`.
+An Orca agent session a bot or item lead starts for one unit of work, acting as one role.
 
 ### Role
 

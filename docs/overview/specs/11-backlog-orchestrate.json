@@ -66,7 +66,6 @@
   ],
   "mainPath": [
     "d_route",
-    "h_guard_role",
     "o_start",
     "o_boot",
     "o_work",
@@ -92,10 +91,10 @@
           "label": "Route: subagent vs Orca"
         },
         {
-          "path": "prompts/pstack/orca.md",
-          "line": 7,
-          "end_line": 9,
-          "label": "Orca cross-CLI dispatch"
+          "path": "prompts/bots/bot.md",
+          "line": 24,
+          "end_line": 30,
+          "label": "Bot terminal launch"
         }
       ]
     },
@@ -123,30 +122,6 @@
       ]
     },
     {
-      "id": "h_guard_role",
-      "lane": "hooks",
-      "col": 0,
-      "type": "security",
-      "label": "Guard orca-worker-role",
-      "sublabel": "PreToolUse chặn spec thiếu role",
-      "width": 170,
-      "tag": "PR 716",
-      "sources": [
-        {
-          "path": "guards/global/orca-worker-role/GUARD.md",
-          "line": 1,
-          "end_line": 13,
-          "label": "orca-worker-role contract"
-        },
-        {
-          "path": "guards/global/orca-worker-role/check.mjs",
-          "line": 194,
-          "end_line": 228,
-          "label": "check() blocks role-less spec"
-        }
-      ]
-    },
-    {
       "id": "o_start",
       "lane": "orca",
       "col": 1,
@@ -162,10 +137,10 @@
           "label": "spec role line, no role-register"
         },
         {
-          "path": "prompts/pstack/orca.md",
-          "line": 15,
-          "end_line": 17,
-          "label": "worker spec template"
+          "path": "prompts/commands/lead/SKILL.md",
+          "line": 12,
+          "end_line": 22,
+          "label": "Lead setup and delegation"
         }
       ]
     },
@@ -261,9 +236,9 @@
           "label": "logStub skips worker stubs"
         },
         {
-          "path": "prompts/pstack/orca.md",
-          "line": 30,
-          "end_line": 32,
+          "path": "prompts/commands/lead/SKILL.md",
+          "line": 55,
+          "end_line": 61,
           "label": "lead flow & session log"
         }
       ]
@@ -457,21 +432,9 @@
     {
       "id": "e2",
       "from": "d_route",
-      "to": "h_guard_role",
-      "label": "Orca worker",
-      "variant": "security",
-      "fromSide": "left",
-      "toSide": "left",
-      "channelX": 32,
-      "labelSegment": 1
-    },
-    {
-      "id": "e3",
-      "from": "h_guard_role",
       "to": "o_start",
-      "label": "hợp lệ",
-      "variant": "security",
-      "fromSide": "right"
+      "label": "Orca worker",
+      "variant": "security"
     },
     {
       "id": "e4",
@@ -608,7 +571,7 @@
       "items": [
         "PR 711: chuẩn hoá output COMMIT:/TESTS: (prompts/agents/implementer.md:33-36) và VERDICT:/REVIEWED: base..head (prompts/agents/reviewer.md:27-29)",
         "PR 715: gate worker-start theo dispatchId, pr:open theo PR# (bỏ dry-run/help), đọc --body-file ở worker_done, map verdict alias + đếm [critical|high|medium|low|nit], chỉ reviewer mới ghi review, sửa coverage & backlogClaims",
-        "PR 716 + /lead: guard orca-worker-role chặn spec thiếu role (hỗ trợ /lead <item-id>, prompts/commands/lead/SKILL.md), ledger-hook tự ghi role-map với lookupOrcaTerminal, đánh dấu lead trong role-map-worker-sessions",
+        "PR 716 + /lead: hỗ trợ /lead <item-id> (prompts/commands/lead/SKILL.md), ledger-hook tự ghi role-map với lookupOrcaTerminal, đánh dấu lead trong role-map-worker-sessions",
         "Còn mở: handleSubagentDispatch (bin/feature/ledger-hook.mjs:219-245) vẫn ghi dispatch cho mọi lần gọi subagent kể cả explore vặt"
       ]
     }

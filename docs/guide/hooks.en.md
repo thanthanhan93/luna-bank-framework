@@ -35,7 +35,7 @@ During a session, hooks and adapters coordinate across five groups of work:
 
     ---
 
-    Warns at `200,000` tokens (asking for a log, `/handoff`, `/clear`) and reminds to write a log every `10` counted user turns without a real log.
+    Warns at `200,000` tokens (asking for a log, `/handoff`, `/compact`) and reminds to write a log every `10` counted user turns without a real log.
 
 -   :material-content-save-outline:{ .lg } **Tracing & Sync (`PreCompact`, `SessionEnd`, `PostToolUse`)**
 
@@ -124,7 +124,7 @@ flowchart TD
 
 ### Long sessions and compaction
 
-- **Token-based `context-check`:** warns by default at `200,000` tokens (the bank's configurable threshold, not the model's context limit), asking the agent to write the log and suggesting `/handoff` and `/clear`. Claude Code reads input + cache input of the latest model call in the transcript (skipping if missing or unreadable) at `UserPromptSubmit`, `PreCompact`, and conditionally at `Stop` (using a flag to avoid repeat warnings); opencode checks at turn end and holds the prompt for the next call. An item lead has its own threshold (`context.lead_handoff_tokens`, `220,000` by default, env `BANK_CTX_LEAD_HANDOFF_TOKENS`): instead of `/handoff` and `/clear` it is told to finish its current unit and hand off to the dispatcher, it gets the warning once mid-turn at `PostToolUse` (its own calls, not its subagents'), and at `Stop` it is held for one more turn to do so if not yet warned.
+- **Token-based `context-check`:** warns by default at `200,000` tokens (the bank's configurable threshold, not the model's context limit), asking the agent to write the log and suggesting `/handoff` and `/compact`. Claude Code reads input + cache input of the latest model call in the transcript (skipping if missing or unreadable) at `UserPromptSubmit`, `PreCompact`, and conditionally at `Stop` (using a flag to avoid repeat warnings); opencode checks at turn end and holds the prompt for the next call. An item lead has its own threshold (`context.lead_handoff_tokens`, `220,000` by default, env `BANK_CTX_LEAD_HANDOFF_TOKENS`): instead of `/handoff` and `/compact` it is told to finish its current unit and hand off to the bot/coordinator, it gets the warning once mid-turn at `PostToolUse` (its own calls, not its subagents'), and at `Stop` it is held for one more turn to do so if not yet warned.
 - **Turn-based log reminder:** every `10` counted user turns without a real log modified since counting began, the agent receives a prompt to write the log once a decision settles or work finishes (a stub does not count as a real log). Identified Orca workers skip `context-check`.
 - **Compaction (`PreCompact`):** on Claude Code, the hook calls `log-stub`, `context-check`, clears the old warning flag, records the compaction marker, asks the summary to drop pre-compaction token warnings, and runs the `pre-compact` guard (which can block). After compaction, the `compact` matcher reloads session-start context; the adapter spec notes host auto-compaction behavior still needs a current live probe before relying on it.
 
@@ -164,7 +164,6 @@ Inspect guards with `node bin/bank.mjs guard list` (lists guards and activity si
     | Check at tool call | `git-guard`, `agent-isolation` | Block or remind on git operations; rewrite `Agent` input (never blocks). |
     | Record traces | `ledger-hook`, `log-stub`, `log-sweep` | Write ledger and logs; never block or remind. |
     | Background sync | `sync`, `backlog sync`, `skills-sync`, `audit snapshot`, `curate-bg` | Keep bank and cache current. |
-    | Owner questions | `question-chat`, `question-close` | Parse chat answers; close questions when the session ends. |
     | Declared guards | `guard run <moment>` | Run the guards in the bank. |
 
 !!! danger "Failure boundaries and user authority"

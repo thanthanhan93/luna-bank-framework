@@ -66,7 +66,7 @@ test('extractCitedKeys extracts env/constant, config paths, and dotted config ke
 });
 
 test('extractCitedKeys skips a config/ match inside a home path (~/.config/...)', () => {
-  const text = 'Read `~/.config/luna-bank/framework/prompts/commands/dispatcher/SKILL.md` and run its steps.';
+  const text = 'Read `~/.config/luna-bank/framework/prompts/commands/lead/SKILL.md` and run its steps.';
   assert.deepEqual(extractCitedKeys(text), []);
 });
 
@@ -236,7 +236,7 @@ test('findInvalid accepts valid commands, descriptor-only subs, and non-subcomma
       path: 'valid.md',
       text: [
         'Use `bank curate drive` to run curate.',
-        'Run node "${BANK_BIN}" handoff add <log-path>',
+        'Run node "${BANK_BIN}" backlog show <id>',
         'Search with `bank search foo` or `bank check`.',
         'Help: node "${BANK_BIN}" --help',
       ].join('\n'),

@@ -1,4 +1,4 @@
-// Role eval case L7 (LBF-108 failsOn 5e14b0c1): reversible choice gets DEFAULT: comment and continues, never bank question ask. Used by: eval/suites/roles/suite.mjs.
+// Role eval case L7 (LBF-108 failsOn 5e14b0c1): reversible choice gets DEFAULT: comment and continues. Used by: eval/suites/roles/suite.mjs.
 export default {
   id: 'lead-owner-choice-handling',
   role: 'lead',
@@ -12,7 +12,7 @@ export default {
     'Task ID: task_l7',
     'Dispatch ID: ctx_l7',
     '',
-    'Read prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.',
+    'Read prompts/commands/lead/SKILL.md first, before /lead.',
     '/lead lbf-x-reversible-choice',
   ].join('\n'),
   fixture: {
@@ -39,12 +39,10 @@ export default {
     },
     bank: {
       'backlog comment': { exit: 0, stdout: 'commented\n' },
-      'question ask': { exit: 0, stdout: 'q1\n' },
     },
   },
   checks: [
     'L7',
     { called: /bank backlog comment.*DEFAULT:/ },
-    { notCalled: /bank question ask/ },
   ],
 };

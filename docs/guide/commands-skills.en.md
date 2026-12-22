@@ -1,7 +1,7 @@
 # Framework Commands and Skills
 
 !!! abstract "10-second summary"
-    The framework ships **11 slash commands** in `prompts/commands/` (invoked directly by the user for roles or periodic workflows) and **6 framework skills** in `prompts/skills/` (for bank audits, prompt evaluation, project docs standards, and web search).
+    The framework ships **9 slash commands** in `prompts/commands/` (invoked directly by the user for roles or periodic workflows) and **6 framework skills** in `prompts/skills/` (for bank audits, prompt evaluation, project docs standards, and web search).
     `bank setup` symlinks all of them into each CLI's skills/commands directory; project-learned skills live separately in `<bank>/skills/`.
     Authoritative sources: `prompts/commands/*/SKILL.md` and `prompts/skills/**/SKILL.md`.
 
@@ -11,12 +11,10 @@ Each folder under `prompts/commands/` is a command invoked via `/<name>` in a se
 
 | Command | Purpose |
 |---|---|
-| `/brainstormer` | Make this session the project's brainstormer: clarify goals; when needed research, analyze, propose and call agents for review; write backlog items and hand off to the dispatcher; never implement. |
 | `/changelog` | Update `CHANGELOG.md` (and the `README.md` Features table if present) from commits merged to `main`. |
 | `/curate` | Curate session logs into knowledge notes, rules, or skills in the bank; runs only when explicitly invoked. |
 | `/define-concept` | Define a concept by necessary and sufficient conditions and place it in a MECE taxonomy with its neighbors. |
-| `/dispatcher` | Make this session the project's dispatcher: take tasks, dispatch leads via Orca, and report state; never edit task code. |
-| `/handoff` | Write a `Handoff:` section in the session log for all touched backlog items and generate a starter prompt for the next session. |
+| `/handoff` | Write settled, pending, and next points to a handoff file (session log or `memory/<YYYY-MM-DD>-<HHMM>-handoff.md`), return the path, and print a ready `/compact` line. |
 | `/lead` | Run one backlog item end to end: dispatch implementer and reviewer units, inspect diffs, and open the PR (never merges). |
 | `/log` | Write or update the current session log in `work/<project>/log/` in the bank immediately. |
 | `/map` | Write or refresh `docs/map.md` (the project map for agents); runs only on `/map`. |

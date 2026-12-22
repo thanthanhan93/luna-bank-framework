@@ -77,6 +77,15 @@ test('renderBotSoul and renderSoul: renders single-repo, multi-repo, and static 
   assert.ok(single.includes('orca worktree set --worktree path:<worktree> --parent-worktree current'), single);
   assert.ok(single.includes('orca agent launch --agent <cli> --model <model> --surface terminal --worktree path:<worktree> --json'), single);
   assert.ok(single.includes('orca orchestration worker-start --terminal <handle> --spec-file <file>'), single);
+  assert.ok(single.includes('--agent claude --model <model> --effort <level>'), single);
+  assert.ok(single.includes('--agent opencode --model <provider/model[#variant]>'), single);
+  assert.ok(single.includes('--agent antigravity --model <base-name>-<level>'), single);
+  assert.ok(single.includes('commit and post `HANDOFF:`'), single);
+  assert.ok(single.includes('orca account list --json'), single);
+  assert.ok(single.includes('orca account select --agent antigravity --account <id>'), single);
+  assert.ok(single.includes('DEFAULT: switched agy account'), single);
+  assert.ok(single.includes('ask the owner'), single);
+  assert.ok(single.includes('comment the reason and the preset on the ticket'), single);
   assert.doesNotMatch(single, /^---/m);
   assert.doesNotMatch(single, /\{\{[A-Z]+\}\}/);
   assert.ok(single.endsWith('\n') && !single.endsWith('\n\n'));

@@ -287,8 +287,8 @@ async function subagentStart(W, e) {
   } catch (err) { reportError(undefined, 'bank: guard:', err.message, { event: 'SubagentStart', sid: e.sessionID }); }
 }
 
-async function hookContext(W) {
-  await W.ctx.session.hook('context', async e => {
+function hookContext(W) {
+  return W.ctx.session.hook('context', async e => {
     dump('hook.context', { sessionID: e.sessionID });
     const t = await systemText(W, e.sessionID);
     if (t) e.system.push({ type: 'text', text: t });
@@ -299,18 +299,15 @@ async function hookContext(W) {
 }
 
 // prompt-submit guards: block throws (the CLI shows UnexpectedStatus: 500 and the reason is lost: recorded limit in docs/spec/memory/guards.md "Recorded CLI limits"), inject appends to the prompt text.
-async function hookPrompt(W) {
-  await W.ctx.session.hook('prompt', async e => {
+function hookPrompt(W) {
+  return W.ctx.session.hook('prompt', async e => {
     let blocked;
     try {
       const text = e.prompt?.text;
       if (typeof text !== 'string' || !text) return;
       dump('hook.prompt', { sessionID: e.sessionID, prompt: e.prompt });
       const s = await W.session(e.sessionID);
-      const [guardOut] = await Promise.all([
-        W.bank(e.sessionID, s.dir, { hook_event_name: 'UserPromptSubmit', session_id: e.sessionID, cwd: s.dir, prompt: text }, 'guard', 'run', 'prompt-submit', '--cli', 'opencode'),
-        !s.child ? W.bank(e.sessionID, s.dir, { hook_event_name: 'UserPromptSubmit', session_id: e.sessionID, cwd: s.dir, prompt: text }, 'question-chat') : '',
-      ]);
+      const guardOut = await W.bank(e.sessionID, s.dir, { hook_event_name: 'UserPromptSubmit', session_id: e.sessionID, cwd: s.dir, prompt: text }, 'guard', 'run', 'prompt-submit', '--cli', 'opencode');
       const v = verdictOf(guardOut);
       if (v.systemMessage) W.tell(v.systemMessage);
       if (v.kind === 'block') { blocked = new Error(v.text); throw blocked; }
@@ -320,8 +317,8 @@ async function hookPrompt(W) {
 }
 
 // Event shape { tool, sessionID, input } from the opencode 2.1.0 binary (`trigger("tool","execute.before",{tool,sessionID,agent,messageID,id,input})`; the adapter reads `agent` from `session.get`, not the event); the bash tool is `shell` there.
-async function hookBeforeTool(W) {
-  await W.ctx.tool.hook('execute.before', async e => {
+function hookBeforeTool(W) {
+  return W.ctx.tool.hook('execute.before', async e => {
     let blocked;
     try {
       const tool = canonTool(e.tool), input = e.input ?? {};
@@ -346,8 +343,8 @@ async function hookBeforeTool(W) {
 }
 
 // after-tool inject: only after a successful call (errors skipped: Claude PostToolUse fires on success only). The context joins the tool result the model reads next.
-async function hookAfterTool(W) {
-  await W.ctx.tool.hook('execute.after', async e => {
+function hookAfterTool(W) {
+  return W.ctx.tool.hook('execute.after', async e => {
     try {
       const tool = canonTool(e.tool), input = e.input ?? {};
       dump('hook.tool.execute.after', { tool: e.tool, sessionID: e.sessionID, input: e.input, status: e.status, result: e.result });
@@ -386,8 +383,8 @@ async function hookAfterTool(W) {
 }
 
 // Deny path: apply the verdict cached by execute.before to the matching permission call (opencode hooks mutate their input; the return is ignored). Spawns nothing.
-async function hookPermission(W) {
-  await W.ctx.permission.hook('evaluate', async e => {
+function hookPermission(W) {
+  return W.ctx.permission.hook('evaluate', async e => {
     dump('hook.permission.evaluate', { sessionID: e.sessionID, action: e.action, resources: e.resources, effect: e.effect });
     const v = W.verdicts.get(e.sessionID);
     if (!v || canonTool(e.action) !== v.tool || !(e.resources ?? []).includes(v.resource)) return;
@@ -397,8 +394,8 @@ async function hookPermission(W) {
   });
 }
 
-async function hookCompaction(W) {
-  await W.ctx.session.hook('compaction', async e => {
+function hookCompaction(W) {
+  return W.ctx.session.hook('compaction', async e => {
     dump('hook.compaction', { sessionID: e.sessionID });
     W.guards.delete(e.sessionID); W.lastTokens.delete(e.sessionID); W.sys.delete(e.sessionID);
     await W.stub(e.sessionID, 'opencode compaction');
@@ -406,15 +403,20 @@ async function hookCompaction(W) {
 }
 
 // ponytail: assumes ctx.event.subscribe() is an async iterable (verified 2.0.26 by probe); the stream ends at shutdown.
-function watchShutdown(W) {
-  (async () => { for await (const e of W.ctx.event.subscribe()) {
+function watchShutdown(W, signal) {
+  return (async () => { for await (const e of W.ctx.event.subscribe({ signal })) {
+    if (signal.aborted) break;
     if (e.type === 'session.execution.succeeded') W.stubbed.add(e.properties?.sessionID || e.data?.sessionID);
     if (e.type === 'location.shutdown') { dump('event.location.shutdown', e); await W.end(); }
-  } })().catch(err => reportError(undefined, 'bank: events:', err.message, { event: 'events' }));
+  } })().catch(err => {
+    if (signal.aborted || err?.name === 'AbortError') return;
+    reportError(undefined, 'bank: events:', err.message, { event: 'events' });
+  });
 }
 
-function watchTurns(W) {
-  (async () => { for await (const e of W.ctx.event.subscribe()) {
+function watchTurns(W, signal) {
+  return (async () => { for await (const e of W.ctx.event.subscribe({ signal })) {
+    if (signal.aborted) break;
     const sid = e.properties?.sessionID || e.data?.sessionID;
     if (!sid) continue;
     dump('event.' + e.type, e);
@@ -424,6 +426,7 @@ function watchTurns(W) {
       const p = e.data?.item?.payload, m = p?.metadata;
       if (m?.source === 'subagent' && (m.state === 'completed' || m.state === 'failed')) {
         const s = await W.session(sid);
+        if (signal.aborted) break;
         await W.bank(sid, s.dir, { hook_event_name: 'SubagentStop', session_id: sid, cwd: s.dir, agent_id: m.childID, agent_type: m.agent, status: m.state, last_assistant_message: p?.text ?? '' }, 'ledger-hook', '--cli', 'opencode');
       }
       continue;
@@ -431,27 +434,43 @@ function watchTurns(W) {
     if (e.type === 'session.created' || e.type === 'session.execution.started') { await W.session(sid); continue; }
     if (e.type !== 'session.execution.succeeded') continue;
     const s = await W.session(sid);
+    if (signal.aborted) break;
     if (!s.child) {
       let res; try { res = JSON.parse(await W.bank(sid, s.dir, { hook_event_name: 'opencode', session_id: sid, cwd: s.dir, tokens: W.lastTokens.get(sid) }, 'context-check')); } catch {}
       const extra = res?.hookSpecificOutput?.additionalContext;
       if (extra) W.guards.set(sid, extra); else W.guards.delete(sid);
     }
+    if (signal.aborted) break;
     await W.stub(sid, 'opencode ' + e.type);
-  } })().catch(err => reportError(undefined, 'bank: events:', err.message, { event: 'events' }));
+  } })().catch(err => {
+    if (signal.aborted || err?.name === 'AbortError') return;
+    reportError(undefined, 'bank: events:', err.message, { event: 'events' });
+  });
 }
 
 // opencode v2 (verified 2.0.26): default `{ id, setup }`; v1 hooks are never called.
 async function setup(ctx) {
   startSweep();
   const W = newWorld(ctx);
-  await hookContext(W);
-  await hookPrompt(W);
-  await hookBeforeTool(W);
-  await hookAfterTool(W);
-  await hookPermission(W);
-  await hookCompaction(W);
-  watchShutdown(W);
-  watchTurns(W);
+  const ac = new AbortController();
+  const regs = [];
+  for (const h of [hookContext, hookPrompt, hookBeforeTool, hookAfterTool, hookPermission, hookCompaction]) {
+    regs.push(await h(W));
+  }
+  const tasks = [
+    watchShutdown(W, ac.signal),
+    watchTurns(W, ac.signal),
+  ];
+  return async () => {
+    ac.abort();
+    for (const r of regs) {
+      try {
+        if (typeof r === 'function') await r();
+        else if (typeof r?.dispose === 'function') await r.dispose();
+      } catch {}
+    }
+    await Promise.allSettled(tasks);
+  };
 }
 
 export default { id: 'memory-bank', setup };

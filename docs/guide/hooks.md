@@ -35,7 +35,7 @@ Trong một phiên làm việc, các hook và adapter phối hợp qua năm nhó
 
     ---
 
-    Cảnh báo ở `200.000` token (đề nghị viết log, `/handoff`, `/clear`) và nhắc ghi log sau mỗi `10` lượt người dùng nếu chưa có log thực.
+    Cảnh báo ở `200.000` token (đề nghị viết log, `/handoff`, `/compact`) và nhắc ghi log sau mỗi `10` lượt người dùng nếu chưa có log thực.
 
 -   :material-content-save-outline:{ .lg } **Ghi dấu vết & Đồng bộ (`PreCompact`, `SessionEnd`, `PostToolUse`)**
 
@@ -124,7 +124,7 @@ flowchart TD
 
 ### Khi phiên dài và khi nén hội thoại
 
-- **`context-check` theo token:** mặc định cảnh báo ở `200.000` token (ngưỡng của bank, không phải giới hạn model), yêu cầu agent viết log và đề nghị `/handoff`, `/clear`. Claude Code đọc input + cache input của lần gọi model gần nhất trong transcript (bỏ qua nếu thiếu/không đọc được) tại `UserPromptSubmit`, `PreCompact` và có điều kiện tại `Stop` (dùng cờ tránh lặp); opencode kiểm tra cuối lượt và giữ lời nhắc cho lần gọi sau. Lead của một item có ngưỡng riêng (`context.lead_handoff_tokens`, mặc định `220.000`, env `BANK_CTX_LEAD_HANDOFF_TOKENS`): thay vì `/handoff` và `/clear`, lead được yêu cầu xong unit hiện tại rồi bàn giao qua dispatcher, ở `PostToolUse` (giữa lượt; chỉ lời gọi của chính lead, không tính subagent) nhận lời nhắc một lần, và ở `Stop` bị giữ thêm một lượt để làm việc đó nếu chưa được nhắc.
+- **`context-check` theo token:** mặc định cảnh báo ở `200.000` token (ngưỡng của bank, không phải giới hạn model), yêu cầu agent viết log và đề nghị `/handoff`, `/compact`. Claude Code đọc input + cache input của lần gọi model gần nhất trong transcript (bỏ qua nếu thiếu/không đọc được) tại `UserPromptSubmit`, `PreCompact` và có điều kiện tại `Stop` (dùng cờ tránh lặp); opencode kiểm tra cuối lượt và giữ lời nhắc cho lần gọi sau. Lead của một item có ngưỡng riêng (`context.lead_handoff_tokens`, mặc định `220.000`, env `BANK_CTX_LEAD_HANDOFF_TOKENS`): thay vì `/handoff` và `/compact`, lead được yêu cầu xong unit hiện tại rồi bàn giao qua bot/coordinator, ở `PostToolUse` (giữa lượt; chỉ lời gọi của chính lead, không tính subagent) nhận lời nhắc một lần, và ở `Stop` bị giữ thêm một lượt để làm việc đó nếu chưa được nhắc.
 - **Nhắc log theo lượt:** sau mỗi `10` lượt người dùng được đếm mà dự án chưa có log thực sửa từ đầu kỳ đếm, agent nhận lời nhắc ghi log khi chốt quyết định hoặc xong việc (stub không thay cho log thực). Worker Orca được nhận diện bỏ qua `context-check`.
 - **Nén hội thoại (`PreCompact`):** trên Claude Code, hook gọi `log-stub`, `context-check`, xóa cờ cảnh báo cũ, ghi mốc nén, yêu cầu bản tóm tắt bỏ cảnh báo token trước nén và chạy guard `pre-compact` (có thể chặn). Sau nén, matcher `compact` nạp lại context đầu phiên; đặc tả adapter lưu ý hành vi host khi Claude Code tự nén vẫn cần live probe hiện tại trước khi dựa vào nó.
 
@@ -164,7 +164,6 @@ Kiểm tra cấu hình guard bằng `node bin/bank.mjs guard list` (liệt kê g
     | Kiểm tra lúc gọi tool | `git-guard`, `agent-isolation` | Chặn hoặc nhắc thao tác git; sửa input `Agent` (không chặn). |
     | Ghi dấu vết | `ledger-hook`, `log-stub`, `log-sweep` | Ghi sổ và log, không chặn, không nhắc. |
     | Đồng bộ nền | `sync`, `backlog sync`, `skills-sync`, `audit snapshot`, `curate-bg` | Giữ bank và cache cập nhật. |
-    | Câu hỏi cho owner | `question-chat`, `question-close` | Đọc câu trả lời chat; đóng câu hỏi khi phiên kết thúc. |
     | Guard khai báo | `guard run <moment>` | Chạy các guard trong bank. |
 
 !!! danger "Ranh giới lỗi và quyền người dùng"

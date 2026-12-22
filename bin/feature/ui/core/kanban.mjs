@@ -1,5 +1,4 @@
 // Bank UI pure kanban helpers for board, card, sidebar, and drawer. Used by: bin/feature/ui/views/kanban/sidebar.mjs, bin/feature/ui/views/kanban/drawer.mjs, bin/feature/ui/views/kanban/card.mjs, bin/feature/ui/views/kanban/worker-box.mjs, bin/feature/ui/views/kanban/board.mjs.
-import { formatAge } from './time.mjs';
 import { KANBAN_STATES } from './chips.mjs';
 import { itemIdOf } from './files.mjs';
 import { parseComment } from './item.mjs';
@@ -7,10 +6,8 @@ import { parseComment } from './item.mjs';
 /** @typedef {import('./files.mjs').UiFile} UiFile */
 /** @typedef {import('./kanban-state.mjs').QuotaData} QuotaData */
 /** @typedef {import('./kanban-state.mjs').QuotaSlot} QuotaSlot */
-/** @typedef {import('./kanban-state.mjs').QuestionRow} QuestionRow */
 /** @typedef {import('./kanban-state.mjs').KanbanState} KanbanState */
 /** @typedef {import('./item.mjs').ParsedComment} ParsedComment */
-/** @typedef {{ item: string, hdrText: string, qs: QuestionRow[], oldest: string }} QuestionItemGroup */
 /** @typedef {{ kind: 'text' | 'code' | 'pr' | 'ref' | 'ctx', value: string }} ChipToken */
 /** @typedef {{ date: string, items: ParsedComment[] }} CommentDayGroup */
 /** @typedef {{ totalCount: number, latestOrder: ParsedComment | null, authors: string[], groups: CommentDayGroup[] }} DrawerCommentsView */
@@ -22,7 +19,6 @@ import { parseComment } from './item.mjs';
 
 export const DONE_DAYS = 14;
 export const QUOTA_CACHE_MS = 30000;
-export const QUESTIONS_CACHE_MS = 30000;
 
 export const WORKER_LIVE_STATES = new Set(['live', 'ready', 'running']);
 export const WORKER_FAIL_STATES = new Set(['failed', 'stopped']);
@@ -64,47 +60,6 @@ export function formatQuotaReset(resetsAt, now = Date.now()) {
   const days = Math.floor(diff / 86400000);
   const h = Math.floor((diff % 86400000) / 3600000);
   return h ? `in ${days}d ${h}h` : `in ${days}d`;
-}
-
-/**
- * @param {string | null | undefined} at
- * @param {number} [now]
- * @returns {string}
- */
-export function questionAge(at, now = Date.now()) {
-  if (!at) return '';
-  const ms = new Date(at.replace(' ', 'T')).getTime();
-  return Number.isFinite(ms) ? formatAge(now - ms) : at;
-}
-
-/**
- * @param {QuestionRow[]} list
- * @returns {QuestionItemGroup[]}
- */
-export function buildQuestionItemGroups(list) {
-  /** @type {Map<string, QuestionRow[]>} */
-  const byItem = new Map();
-  for (const q of list) {
-    const k = q.item || '';
-    let bucket = byItem.get(k);
-    if (!bucket) {
-      bucket = [];
-      byItem.set(k, bucket);
-    }
-    bucket.push(q);
-  }
-  return [...byItem.entries()].map(([item, qs]) => {
-    const sorted = qs.slice().sort((a, b) => a.at.localeCompare(b.at));
-    const first = sorted[0];
-    const hdrText = !item ? 'không gắn item' : (first.key ? `${first.key} · ${first.title}` : item);
-    return { item, hdrText, qs: sorted, oldest: first.at };
-  }).sort((a, b) => {
-    const cmp = a.oldest.localeCompare(b.oldest);
-    if (cmp !== 0) return cmp;
-    if (!a.item) return 1;
-    if (!b.item) return -1;
-    return a.item.localeCompare(b.item);
-  });
 }
 
 /**
@@ -321,7 +276,7 @@ export const defaultKanbanState = () => ({
   parent: '',
   tags: [],
   sidebarOpen: false,
-  sidebarTab: 'questions',
+  sidebarTab: 'quota',
 });
 
 /**
@@ -366,7 +321,7 @@ export function parseKanbanState(raw) {
     if (typeof obj.parent === 'string') state.parent = obj.parent;
     if (Array.isArray(obj.tags)) state.tags = obj.tags.filter((/** @type {unknown} */ t) => typeof t === 'string');
     if (typeof obj.sidebarOpen === 'boolean') state.sidebarOpen = obj.sidebarOpen;
-    if (obj.sidebarTab === 'questions' || obj.sidebarTab === 'quota') state.sidebarTab = obj.sidebarTab;
+    if (obj.sidebarTab === 'quota') state.sidebarTab = obj.sidebarTab;
   }
   return state;
 }

@@ -23,7 +23,6 @@ import * as uiKanbanSidebar from '../ui/views/kanban/sidebar.mjs';
 import * as uiKanbanDrawer from '../ui/views/kanban/drawer.mjs';
 import * as uiKanbanCard from '../ui/views/kanban/card.mjs';
 import * as uiKanbanBoard from '../ui/views/kanban/board.mjs';
-import { ask } from '../../entity/question.mjs';
 
 let putAge = 0;
 /** @param {string} root @param {string} rel @param {string} s @param {number} [age] */
@@ -59,7 +58,6 @@ const GLOBAL_KEYS = ['document', 'window', 'localStorage', 'location', 'history'
 /** @type {Map<string, PropertyDescriptor | undefined>} */
 const BASELINE_GLOBALS = new Map(GLOBAL_KEYS.map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
 const restoreGlobals = () => {
-  uiKanbanSidebar.stopQuestionsPoll();
   for (const [k, desc] of BASELINE_GLOBALS) {
     if (desc) Object.defineProperty(globalThis, k, desc);
     else Reflect.deleteProperty(globalThis, k);
@@ -83,7 +81,6 @@ const resetUiState = () => {
   uiTrashView.init({});
   const { kb } = uiKanbanState;
   kb.quotaState = { data: null, error: null, fetchedAt: 0, inFlight: null };
-  kb.questionsState = { data: null, error: null, fetchedAt: 0, inFlight: null };
   kb.drawerPath = null;
   kb.drawerParsed = null;
   kb.commentOrder = 'newest';
@@ -91,7 +88,7 @@ const resetUiState = () => {
   kb.expandedTodos = new Set();
   kb.openWorkerBoxes = new Set();
   kb.pendingBlockedPrompt = null;
-  kb.kanbanState = { cols: {}, view: 'swimlane', swimBy: 'parent', collapsed: {}, parent: '', tags: [], hiddenCols: [], sidebarOpen: false, sidebarTab: 'questions' };
+  kb.kanbanState = { cols: {}, view: 'swimlane', swimBy: 'parent', collapsed: {}, parent: '', tags: [], hiddenCols: [], sidebarOpen: false, sidebarTab: 'quota' };
   kb.kanbanBank = null;
   kb.showAllDone = false;
   kb.lastSidebarNarrow = false;
@@ -3077,16 +3074,13 @@ test('ui: kanban right sidebar rail closed by default, opens on clicked tab, per
     assert.equal(kanban.classList.contains('sidebar-open'), false, 'sidebar closed by default');
     const rail = /** @type {DomNode} */ (dom.byId.get('right-rail'));
     assert.ok(rail, 'right rail present');
-    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-q-count')).textContent, '0');
     assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, true);
     assert.ok(dom.byId.get('kquota'), 'kquota placeholder present');
 
     /** @type {DomNode} */ (dom.byId.get('rail-btn-quota')).click();
     assert.equal(/** @type {DomNode} */ (r.querySelector('.kanban')).classList.contains('sidebar-open'), true, 'clicking quota rail opens sidebar');
     const quotaTab = /** @type {DomNode} */ (r.querySelector('button[data-sb-tab="quota"]'));
-    const qTab = /** @type {DomNode} */ (r.querySelector('button[data-sb-tab="questions"]'));
     assert.equal(quotaTab.classList.contains('on'), true, 'quota tab active');
-    assert.equal(qTab.classList.contains('on'), false);
 
     const saved = JSON.parse(/** @type {string} */ (dom.localStorage.getItem('bank-ui-kanban:' + st.bank)));
     assert.equal(saved.sidebarOpen, true);
@@ -3122,10 +3116,6 @@ test('ui: kanban right sidebar rail closed by default, opens on clicked tab, per
     const r2 = /** @type {DomNode} */ (dom2.byId.get('r'));
     assert.equal(/** @type {DomNode} */ (r2.querySelector('.kanban')).classList.contains('sidebar-open'), true, 'persisted sidebarOpen');
     assert.equal(/** @type {DomNode} */ (r2.querySelector('button[data-sb-tab="quota"]')).classList.contains('on'), true, 'persisted sidebarTab');
-
-    /** @type {DomNode} */ (r2.querySelector('button[data-sb-tab="questions"]')).click();
-    const saved2 = JSON.parse(/** @type {string} */ (dom2.localStorage.getItem('bank-ui-kanban:' + st.bank)));
-    assert.equal(saved2.sidebarTab, 'questions');
 
     /** @type {DomNode} */ (dom2.byId.get('sb-close')).click();
     assert.equal(/** @type {DomNode} */ (r2.querySelector('.kanban')).classList.contains('sidebar-open'), false, 'close button closes sidebar');
@@ -3243,14 +3233,12 @@ test('ui: kanban quota tab renders grouped CLI blocks, bar colour thresholds 49/
     let fakeNow = origNow() + 31000;
     dom.Date.now = () => fakeNow;
 
-    /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="questions"]')).click();
     /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="quota"]')).click();
     await dom.settled();
     assert.equal(quotaCalls, 2, 'refetches after 30s cache expiry');
     assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, true, 'rail dot hides when all slots < 90');
 
     fakeNow += 31000;
-    /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="questions"]')).click();
     /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="quota"]')).click();
     await dom.settled();
     assert.equal(quotaCalls, 3, 'refetches on third expiry');
@@ -3316,7 +3304,6 @@ test('ui: renderQuota shows .qt-card.qt-err for missing-CLI errors alongside wor
 
     const origNow = dom.Date.now;
     dom.Date.now = () => origNow() + 31000;
-    /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="questions"]')).click();
     /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('r')).querySelector('button[data-sb-tab="quota"]')).click();
     await dom.settled();
 
@@ -3434,214 +3421,6 @@ test('ui: hasHighQuota rounds usedPercent to match bar colour and ignores error 
     await dom.settled();
 
     assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-quota-dot')).hidden, true, 'error rows are ignored by hasHighQuota');
-  } finally {
-    await dom?.dispose();
-  }
-});
-
-test('serve: GET /api/questions returns rows from item ## Questions and work/<p>/questions.md across projects', async () => {
-  const { bank, base } = useBank();
-  const d1 = today(new Date(Date.now() - 2 * 86400000));
-  const d2 = today(new Date(Date.now() - 86400000));
-  put(bank, 'work/alpha/backlog/item-one.md', `---\ncreated: ${d1}\nstatus: running\nkey: ALP-1\n---\n# Item One\n\n## Questions\n- #1 | ${d1} 09:00 | rec:A | session:- | First Q?\n  - A: Do A\n  - B: No\n`);
-  put(bank, 'work/alpha/questions.md', `# Questions\n\n## Questions\n- #2 | ${d2} 10:00 | rec:A | session:- | Unattached Q?\n  - A: Do B\n  - B: No\n`);
-  put(bank, 'work/beta/backlog/item-two.md', `---\ncreated: ${d2}\nstatus: ready\n---\n# Item Two\n\n## Questions\n- #3 | ${d2} 11:00 | rec:A | session:- | Beta Q?\n  - A: Do C\n  - B: No\n`);
-
-  const res = await fetch(`${base}/api/questions`);
-  assert.equal(res.status, 200);
-  const body = await res.json();
-  assert.ok(Array.isArray(body.rows));
-  assert.equal(body.rows.length, 3);
-  assert.deepEqual(body.rows[0], { proj: 'alpha', item: 'item-one', key: 'ALP-1', title: 'Item One', n: 1, at: `${d1} 09:00`, text: 'First Q?', opts: [{ key: 'A', text: 'Do A' }, { key: 'B', text: 'No' }], rec: 'A. Do A', recLetter: 'A' });
-  assert.deepEqual(body.rows[1], { proj: 'alpha', item: '', key: '', title: '', n: 2, at: `${d2} 10:00`, text: 'Unattached Q?', opts: [{ key: 'A', text: 'Do B' }, { key: 'B', text: 'No' }], rec: 'A. Do B', recLetter: 'A' });
-  assert.deepEqual(body.rows[2], { proj: 'beta', item: 'item-two', key: '', title: 'Item Two', n: 3, at: `${d2} 11:00`, text: 'Beta Q?', opts: [{ key: 'A', text: 'Do C' }, { key: 'B', text: 'No' }], rec: 'A. Do C', recLetter: 'A' });
-});
-
-test('serve: GET /api/questions formats rec as "<LETTER>. <label>" and exposes recLetter', async () => {
-  const { bank, base } = useBank();
-  put(bank, 'work/alpha/backlog/item-one.md', `---\ncreated: ${today()}\nstatus: running\nkey: ALP-1\n---\n# Item One\n`);
-  const seeded = ask('alpha', {
-    item: 'ALP-1',
-    text: 'Ship now?',
-    options: [{ key: 'A', text: 'Ship today' }, { key: 'B', text: 'Wait' }],
-    rec: 'A',
-  }, { bank });
-  assert.equal(seeded.ok, true);
-
-  const res = await fetch(`${base}/api/questions`);
-  assert.equal(res.status, 200);
-  const body = await res.json();
-  assert.equal(body.rows.length, 1);
-  assert.equal(body.rows[0].rec, 'A. Ship today');
-  assert.equal(body.rows[0].recLetter, 'A');
-  assert.deepEqual(body.rows[0].opts, [{ key: 'A', text: 'Ship today' }, { key: 'B', text: 'Wait' }]);
-});
-
-test('serve: POST /api/questions/answer settles or skips an open question, /api/questions/done lists both, POST /api/questions/unskip reopens skipped ones; bad input and headerless calls are refused', async () => {
-  const { bank, base } = useBank();
-  put(bank, 'work/alpha/backlog/item-one.md', `---\ncreated: ${today()}\nstatus: running\nkey: ALP-1\n---\n# Item One\n`);
-  for (const text of ['Ship now?', 'Rename?'])
-    assert.equal(ask('alpha', { item: 'ALP-1', text, options: [{ key: 'A', text: 'Yes' }, { key: 'B', text: 'No' }], rec: 'A' }, { bank }).ok, true);
-  const H = { method: 'POST', headers: { 'x-bank': '1' } };
-  /** @param {string} path */
-  const openNs = async path => (await (await fetch(`${base}${path}`)).json()).rows.map(/** @param {{ n: number }} r */ r => r.n).sort();
-  const [n1, n2] = await openNs('/api/questions');
-
-  assert.equal((await fetch(`${base}/api/questions/answer?proj=alpha&n=${n1}&answer=A`, { method: 'POST' })).status, 403);
-  assert.equal((await fetch(`${base}/api/questions/answer?proj=nope&n=${n1}&answer=A`, H)).status, 404);
-  assert.equal((await fetch(`${base}/api/questions/answer?proj=alpha&n=0&answer=A`, H)).status, 400);
-  assert.equal((await fetch(`${base}/api/questions/answer?proj=alpha&n=${n1}&answer=%20`, H)).status, 400);
-
-  const settled = await fetch(`${base}/api/questions/answer?proj=alpha&n=${n1}&answer=A`, H);
-  assert.equal(settled.status, 200);
-  const sBody = await settled.json();
-  assert.equal(sBody.status, 'settled');
-  assert.equal(sBody.sent, false);
-  assert.equal(sBody.sendReason, 'no dispatcher role file');
-  assert.equal((await fetch(`${base}/api/questions/answer?proj=alpha&n=${n1}&answer=A`, H)).status, 409, 'already answered');
-
-  const skipped = await fetch(`${base}/api/questions/answer?proj=alpha&n=${n2}&answer=X`, H);
-  assert.equal(skipped.status, 200);
-  assert.equal((await skipped.json()).status, 'skipped');
-  assert.deepEqual(await openNs('/api/questions'), []);
-  assert.deepEqual(await openNs('/api/questions/done'), [n1, n2]);
-
-  assert.equal((await fetch(`${base}/api/questions/unskip?proj=nope&item=ALP-1`, H)).status, 404);
-  assert.equal((await fetch(`${base}/api/questions/unskip?proj=alpha&item=NOPE-9`, H)).status, 409);
-  const reopened = await fetch(`${base}/api/questions/unskip?proj=alpha&item=ALP-1`, H);
-  assert.equal(reopened.status, 200);
-  assert.deepEqual((await reopened.json()).reopened.map(/** @param {{ n: number }} q */ q => q.n), [n2]);
-  assert.deepEqual(await openNs('/api/questions'), [n2]);
-});
-
-test('ui: kanban questions tab renders by project and item, respects #pj filter, badges, ordering, empty and error states', async () => {
-  const { bank, base } = useBank();
-  const dOld = today(new Date(Date.now() - 3 * 86400000));
-  const dMid = today(new Date(Date.now() - 2 * 86400000));
-  const dNew = today(new Date(Date.now() - 86400000));
-  put(bank, 'work/alpha/backlog/a-one.md', `---\ncreated: ${dOld}\nstatus: running\nkey: ALP-1\n---\n# Alpha One\n\n## Questions\n- #2 | ${dNew} 12:00 | rec:A | session:- | Newer on a-one\n  - A: Rec 2\n  - B: No\n- #1 | ${dOld} 08:00 | rec:A | session:- | Older on a-one\n  - A: Rec 1\n  - B: No\n`);
-  put(bank, 'work/alpha/backlog/a-two.md', `---\ncreated: ${dMid}\nstatus: ready\n---\n# Alpha Two\n\n## Questions\n- #4 | ${dMid} 09:00 | rec:A | session:- | Mid on a-two\n  - A: Rec 3\n  - B: No\n`);
-  put(bank, 'work/alpha/questions.md', `# Questions\n\n## Questions\n- #3 | ${dOld} 08:00 | rec:A | session:- | Tied unattached\n  - A: Rec 0\n  - B: No\n`);
-  put(bank, 'work/beta/backlog/b-one.md', `---\ncreated: ${dNew}\nstatus: blocked\nkey: BET-2\n---\n# Beta One\n\n## Questions\n- #5 | ${dNew} 14:00 | rec:A | session:- | Beta question\n  - A: Rec B\n  - B: No\n`);
-  put(bank, 'work/gamma/backlog/g-one.md', `---\ncreated: ${dNew}\nstatus: triage\n---\n# Gamma Empty\n`);
-
-  let dom;
-  try {
-    dom = createDom(INDEX_HTML, base);
-    await dom.run();
-    await dom.settled();
-
-    dom.location.hash = '#kanban';
-    await dom.settled();
-
-    const railBadge = /** @type {DomNode} */ (dom.byId.get('rail-q-count'));
-    const sbBadge = /** @type {DomNode} */ (dom.byId.get('sb-q-count'));
-    assert.equal(railBadge.textContent, '5', 'rail badge shows total across projects while sidebar closed');
-    assert.equal(railBadge.classList.contains('empty'), false);
-    assert.equal(sbBadge.textContent, '5');
-
-    /** @type {DomNode} */ (dom.byId.get('rail-btn-questions')).click();
-    await dom.settled();
-
-    const panel = /** @type {DomNode} */ (dom.byId.get('sb-panel-questions'));
-    const projHdrs = panel.querySelectorAll('.q-proj-hdr').map(n => n.textAll().trim());
-    assert.deepEqual(projHdrs, ['alpha · 4', 'beta · 1']);
-    assert.ok(panel.querySelectorAll('.q-settle').length >= 1, 'focused card has a settle button');
-    assert.equal(panel.querySelectorAll('input').length, 0, 'free-answer input stays hidden until requested');
-    const foot = /** @type {DomNode} */ (dom.byId.get('sb-foot-questions'));
-    assert.ok(foot.textAll().includes('Trả lời tại đây hoặc trong chat'));
-
-    const pj = /** @type {DomNode} */ (dom.byId.get('pj'));
-    pj.value = 'alpha';
-    /** @type {() => void} */ (pj.oninput)();
-    await dom.settled();
-
-    const railBadge2 = /** @type {DomNode} */ (dom.byId.get('rail-q-count'));
-    const sbBadge2 = /** @type {DomNode} */ (dom.byId.get('sb-q-count'));
-    const panel2 = /** @type {DomNode} */ (dom.byId.get('sb-panel-questions'));
-    assert.equal(railBadge2.textContent, '4');
-    assert.equal(sbBadge2.textContent, '4');
-    assert.equal(panel2.querySelectorAll('.q-proj-hdr').length, 0, 'single project hides project headers');
-    const itemHdrs = panel2.querySelectorAll('.q-item-hdr').map(n => n.textAll().trim());
-    assert.deepEqual(itemHdrs, ['ALP-1 · Alpha One · 2', 'không gắn item · 1', 'a-two · 1'], 'oldest first, unattached last on tie, fallback id');
-
-    const itemGroups = panel2.querySelectorAll('.q-item-grp');
-    const focusedText = itemGroups[0].querySelectorAll('.q-card-text').map(n => n.textAll().trim());
-    const otherRows = itemGroups[0].querySelectorAll('.q-row-text').map(n => n.textAll().trim());
-    assert.deepEqual([...focusedText, ...otherRows], ['Older on a-one', 'Newer on a-one'], 'oldest is the focused card, the rest collapse to rows');
-    assert.ok(itemGroups[0].querySelector('.q-tile-rec')?.textAll().includes('đề xuất'));
-    assert.ok(/\d+[smhd]/.test(itemGroups[0].querySelector('.q-card-age')?.textAll() || ''), 'card shows age');
-
-    pj.value = 'gamma';
-    /** @type {() => void} */ (pj.oninput)();
-    await dom.settled();
-    const railBadge3 = /** @type {DomNode} */ (dom.byId.get('rail-q-count'));
-    const sbBadge3 = /** @type {DomNode} */ (dom.byId.get('sb-q-count'));
-    const panel3 = /** @type {DomNode} */ (dom.byId.get('sb-panel-questions'));
-    assert.equal(railBadge3.textContent, '0');
-    assert.equal(railBadge3.classList.contains('empty'), true);
-    assert.equal(sbBadge3.textContent, '0');
-    assert.ok(panel3.textAll().includes('Không có câu hỏi nào đang chờ.'));
-  } finally {
-    await dom?.dispose();
-  }
-});
-
-test('ui: kanban questions tab shows load error when /api/questions fails', async () => {
-  const { base } = useBank();
-  let dom;
-  try {
-    dom = createDom(INDEX_HTML, base);
-    const origFetch = dom.fetch;
-    dom.fetch = /** @type {typeof origFetch} */ ((p, o) => {
-      if (p === '/api/questions') {
-        return Promise.resolve(/** @type {Awaited<ReturnType<typeof origFetch>>} */ (/** @type {unknown} */ ({ ok: false, status: 500, json: async () => ({ error: 'boom' }) })));
-      }
-      return origFetch(p, o);
-    });
-    await dom.run();
-    await dom.settled();
-    dom.location.hash = '#kanban';
-    await dom.settled();
-    /** @type {DomNode} */ (dom.byId.get('rail-btn-questions')).click();
-    await dom.settled();
-    const panel = /** @type {DomNode} */ (dom.byId.get('sb-panel-questions'));
-    assert.ok(panel.textAll().includes('Failed to load questions.'));
-  } finally {
-    await dom?.dispose();
-  }
-});
-
-test('ui: focus reload invalidates questions cache and updates panel and badges', async () => {
-  const { bank, base } = useBank();
-  const dNew = today(new Date(Date.now() - 86400000));
-  put(bank, 'work/alpha/backlog/a-one.md', `---\ncreated: ${dNew}\nstatus: running\nkey: ALP-1\n---\n# Alpha One\n\n## Questions\n- #1 | ${dNew} 12:00 | rec:A | session:- | Pending Q\n  - A: Rec 1\n  - B: No\n`);
-  let dom;
-  try {
-    dom = createDom(INDEX_HTML, base);
-    await dom.run();
-    await dom.settled();
-
-    dom.location.hash = '#kanban';
-    await dom.settled();
-
-    /** @type {DomNode} */ (dom.byId.get('rail-btn-questions')).click();
-    await dom.settled();
-
-    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-q-count')).textContent, '1');
-    assert.equal(/** @type {DomNode} */ (dom.byId.get('sb-q-count')).textContent, '1');
-    assert.ok(/** @type {DomNode} */ (dom.byId.get('sb-panel-questions')).textAll().includes('Pending Q'));
-
-    put(bank, 'work/alpha/backlog/a-one.md', `---\ncreated: ${dNew}\nstatus: running\nkey: ALP-1\n---\n# Alpha One\n`);
-    dom.win.dispatchEvent(new dom.Event('focus'));
-    await dom.settled();
-
-    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-q-count')).textContent, '0');
-    assert.equal(/** @type {DomNode} */ (dom.byId.get('rail-q-count')).classList.contains('empty'), true);
-    assert.equal(/** @type {DomNode} */ (dom.byId.get('sb-q-count')).textContent, '0');
-    const panel = /** @type {DomNode} */ (dom.byId.get('sb-panel-questions'));
-    assert.equal(panel.textAll().includes('Pending Q'), false);
-    assert.ok(panel.textAll().includes('Không có câu hỏi nào đang chờ.'));
   } finally {
     await dom?.dispose();
   }
@@ -3985,42 +3764,6 @@ test('serve: served ui/index.html markup has no inline on<event>= attributes', a
   const servedHtml = await res.text();
   const markup = servedHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
   assert.equal(/ on[a-z]+=/i.test(markup), false, 'served ui/index.html markup has no inline on<event>= attributes');
-});
-
-test('ui: kanban sidebar poll timer is cleared on DOM cleanup', async () => {
-  const { bank, base } = useBank();
-  put(bank, 'work/p/backlog/item.md', '---\nkey: LBF-116\ncreated: 2026-12-05\nkind: fix\nstatus: ready\n---\n# Item\nIntent: test\n');
-
-  const active = new Set();
-  const origSetInterval = globalThis.setInterval;
-  const origClearInterval = globalThis.clearInterval;
-  let dom;
-  try {
-    dom = createDom(INDEX_HTML, base);
-    await dom.run();
-    await dom.settled();
-
-    /** @type {any} */ (globalThis).setInterval = () => {
-      const handle = { unref() {} };
-      active.add(handle);
-      return handle;
-    };
-    /** @type {any} */ (globalThis).clearInterval = (/** @type {unknown} */ handle) => {
-      active.delete(handle);
-    };
-
-    dom.location.hash = '#kanban';
-    await dom.settled();
-    assert.equal(active.size, 1, 'kanban sidebar schedules a poll interval');
-
-    await dom.dispose();
-    dom = undefined;
-    assert.equal(active.size, 0, 'DOM cleanup clears the kanban sidebar poll interval');
-  } finally {
-    globalThis.setInterval = origSetInterval;
-    globalThis.clearInterval = origClearInterval;
-    await dom?.dispose();
-  }
 });
 
 test('serve: GET /api/live-cost returns live per-session cost JSON for today and 7d windows', async () => {

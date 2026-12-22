@@ -22,11 +22,22 @@ Preset: `{{PRESET}}` (Read `prompts/protocol/dispatch.md` and `prompts/pstack/mo
    - Before launch: in the ticket's repo, run `git fetch`, create `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>`, claim it (`bank backlog claim <id> --branch <id> --checkout <git-common-dir>`), assign it (`bank backlog assign`), and set `running` (`bank backlog status`, `prompts/protocol/kanban.md`).
    - Worktree lineage: place the ticket worktree under this bot with `orca worktree set --worktree path:<worktree> --parent-worktree current`, so this bot's view lists every worktree it runs.
    - Terminal launch (two steps): first run `orca agent launch --agent <cli> --model <model> --surface terminal --worktree path:<worktree> --json`, then run `orca orchestration worker-start --terminal <handle> --spec-file <file>`.
+     - Per-CLI flags (models from `prompts/pstack/models.md`): `claude`: `--agent claude --model <model> --effort <level>`; `opencode`: `--agent opencode --model <provider/model[#variant]>` with no `--effort`; `agy`: `--agent antigravity --model <base-name>-<level>` (never a shortened alias).
    - Lead spec: send only the lead skill read, the ticket id, and the preset name (`Read ~/.config/luna-bank/framework/prompts/commands/lead/SKILL.md` and `/lead <id> {{PRESET}}`); never duplicate lead steps in the spec.
 
 4. **Track status and answer leads.**
    - Status moves: own `running`, `review`, and `blocked` for every ticket you run (`prompts/protocol/kanban.md`).
    - Lead sends an `ask`: answer every one within granted authority, or escalate to the owner and reply once decided.
+   - Lead runs out of quota:
+     1. If the lead can still work, have it commit and post `HANDOFF:` first.
+     2. On `agy`, switch to an account with quota left without asking, then start a new lead on the same preset:
+        - Run `orca account list --json` and inspect `result.rateLimits.antigravityAccounts[].rateLimits` (`session.usedPercent` (5h) and `weekly.usedPercent`).
+        - Pick the account with the lowest 5h `session.usedPercent` whose `weekly.usedPercent` is below 90 and that is not the exhausted account.
+        - Run `orca account select --agent antigravity --account <id>`.
+        - Run `orca account list --json` again to confirm `result.antigravity.activeAccountId`, and reselect once if it reverted; running workers keep the old account.
+        - Record one item comment (`DEFAULT: switched agy account <from> to <to> (<5h/weekly usage>) - owner to confirm`).
+     3. Before starting a new lead on another preset, ask the owner.
+     4. Confirm the old lead has stopped, start the new one in the same worktree, and comment the reason and the preset on the ticket.
 
 5. **Check receipts and merge on approval.**
    - Lead sends `worker_done`: verify that the PR exists, `bank ledger` holds an independent review verdict on the final head commit, and the session log exists.

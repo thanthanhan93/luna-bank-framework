@@ -64,7 +64,7 @@
 
 ## Dispatch
 - Read `${BANK_REF}/dispatch.md` before a delegate when the user names a CLI or a model ("delegate to opencode planner") or asks for several CLIs.
-- Else: in-session subagent on the role's `Models` cell in `${BANK_REF}/../pstack/models.md`; another model needs a reason from this task (another task's result is none), recorded in a `DEFAULT:` backlog comment, else the reply; each dispatch passes its effort per `prompts/pstack/orca.md` and records one `DEFAULT: effort <level> for <unit> - <reason>` comment (`prompts/pstack/orca.md`).
+- Else: in-session subagent on the role's `Models` cell in `${BANK_REF}/../pstack/models.md`; another model needs a reason from this task (another task's result is none), recorded in a `DEFAULT:` backlog comment, else the reply; each dispatch passes its effort within the CLI's `Effort levels` ladder in `${BANK_REF}/../pstack/models.md` and records one `DEFAULT: effort <level> for <unit> - <reason>` comment.
 
 ## Work
 `work/<project>/`:
@@ -77,11 +77,6 @@
   - Close: the session's log file is closed with `node "${BANK_BIN}" log-close <logfile>` only when the user says close, finish or end session ("đóng", "kết thúc", "end session"); never on a merge or `backlog done` alone, since a session can merge several PRs.
 - Change: never delete or move a log or stub, even on user order; say log curation handles logs.
 - Curation: an agent starts log curation only on the user's request; never offer to run it.
-
-### Handoff registry
-`CURRENT_HANDOFF.md` (one `- <log path> - <focus>` line per pending handoff, under the header the command creates):
-- Read: when the user asks for pending handoffs, run `node "${BANK_BIN}" handoff list`, let the user choose, read that log's `Handoff:` section, then run `node "${BANK_BIN}" handoff remove <log path>`; never load the registry at session startup.
-- Write: only `/handoff` writes the registry.
 
 ### Backlog item
 `backlog/`:

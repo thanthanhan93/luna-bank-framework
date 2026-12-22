@@ -70,13 +70,12 @@ function bucketIndex(ms, b) {
  *   freshness: any,
  *   curate?: string,
  *   tasksShaped: ReturnType<typeof shapeLiveTasks>,
- *   questions: any[],
  *   guardSignals: any[],
  *   pjv: string,
  *   now: number,
  * }} opts
  */
-function buildNeedsYou({ files, freshness, curate = '', tasksShaped, questions, guardSignals, pjv, now }) {
+function buildNeedsYou({ files, freshness, curate = '', tasksShaped, guardSignals, pjv, now }) {
   /** @type {Array<{ lv: 'act' | 'watch', kind: string, msg: string, to: string, ageM: number, command?: string, runKind?: 'snapshot' | 'curate' }>} */
   const needs = [];
 
@@ -105,12 +104,6 @@ function buildNeedsYou({ files, freshness, curate = '', tasksShaped, questions, 
     needs.push({ lv: 'watch', kind: 'PR approval', msg: `PR #${pr.pr} (${pr.key}) waits for your merge OK`, to: 'tasks', ageM: 0 });
   }
 
-  for (const q of questions) {
-    if (pjv && q.proj && q.proj !== pjv) continue;
-    const label = q.item || q.proj || 'Question';
-    needs.push({ lv: 'watch', kind: 'Open question', msg: `${label}: ${q.text}`, to: 'tasks', ageM: 0 });
-  }
-
   const todayStr = new Date(now).toISOString().slice(0, 10);
   const errSignals = guardSignals.filter((g) => g.kind === 'error' && (!g.date || g.date >= todayStr));
   for (const g of errSignals.slice(0, 3)) {
@@ -127,16 +120,15 @@ function buildNeedsYou({ files, freshness, curate = '', tasksShaped, questions, 
  *   dispatches: any[],
  *   idleMs: number,
  *   orcaErrors: any[],
- *   questions: any[],
  *   lastVisitMs: number | null,
  *   now: number,
  * }} opts
  */
-function buildSince({ ledgerRows, dispatches, idleMs, orcaErrors, questions, lastVisitMs, now }) {
+function buildSince({ ledgerRows, dispatches, idleMs, orcaErrors, lastVisitMs, now }) {
   const sinceMs = typeof lastVisitMs === 'number' && Number.isFinite(lastVisitMs) && lastVisitMs < now
     ? lastVisitMs
     : now - HOUR_MS;
-  const counts = { merged: 0, viol: 0, silent: 0, err: 0, q: 0 };
+  const counts = { merged: 0, viol: 0, silent: 0, err: 0 };
   /** @type {Array<{ ms: number, glyph: string, label: string, kind: string }>} */
   const evs = [];
 
@@ -170,14 +162,6 @@ function buildSince({ ledgerRows, dispatches, idleMs, orcaErrors, questions, las
     if (!Number.isFinite(ms) || ms <= sinceMs || ms > now) continue;
     counts.err++;
     evs.push({ ms, glyph: '!', label: `${e.class || 'error'}: ${e.error || ''}`.trim(), kind: 'err' });
-  }
-
-  for (const q of questions) {
-    const ms = Date.parse(q.at);
-    if (Number.isFinite(ms) && ms > sinceMs && ms <= now) {
-      counts.q++;
-      evs.push({ ms, glyph: '?', label: `${q.item || q.proj || 'Question'}`, kind: 'q' });
-    }
   }
 
   evs.sort((a, b) => a.ms - b.ms);
@@ -331,7 +315,6 @@ function buildAreas({ b, river, ledgerRows, guardSignals, orcaErrors, curateRuns
  *   ahead?: number | null,
  *   overviewData?: any,
  *   costData?: any,
- *   questions?: any[],
  *   win?: string,
  *   pjv?: string,
  *   lastVisitMs?: number | null,
@@ -346,7 +329,6 @@ export function shapeLiveOverview({
   ahead = null,
   overviewData = null,
   costData = null,
-  questions = [],
   win = 'today',
   pjv = '',
   lastVisitMs = null,
@@ -366,13 +348,12 @@ export function shapeLiveOverview({
 
   const taskWin = win === '7d' ? '7d' : 'today';
   const tasksShaped = shapeLiveTasks({ files, apiData: overviewData, win: taskWin, pjv, now });
-  const needs = buildNeedsYou({ files, freshness, curate, tasksShaped, questions, guardSignals, pjv, now });
+  const needs = buildNeedsYou({ files, freshness, curate, tasksShaped, guardSignals, pjv, now });
   const since = buildSince({
     ledgerRows,
     dispatches,
     idleMs: Number(overviewData?.idleMs) || 0,
     orcaErrors,
-    questions,
     lastVisitMs,
     now,
   });

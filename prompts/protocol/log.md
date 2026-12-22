@@ -36,4 +36,4 @@
 ## Handoff
 
 - Optional, at handoff; plain `Handoff:` after `Open:` with `- ` bullets (overwritten on each handoff of the session).
-- Holds: where the session stopped, every touched backlog item as a `(backlog <id>)` pointer (never edit or restate the item), next step, and unverified points or constraints (plus suggested skills if any).
+- Holds three groups: **Settled** (decisions and finished work with pointers such as `(backlog <id>)`, PRs, and paths; never edit or restate a backlog item), **Pending** (open items, running leads, and unverified points), and **Next** (immediate next actions and hard constraints, plus suggested skills if any).

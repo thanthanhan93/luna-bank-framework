@@ -6,16 +6,15 @@ import { spawnSync } from 'node:child_process';
 import { readActions } from '../../entity/action-ledger.mjs';
 import { tmp, bin, BASE, run, cleanPath, claudeEnv, graphifyBin, seedPinnedPstack, gitRepoWithHook, ROOT_DIR, PSTACK_PIN } from './setup-helpers.mjs';
 
-test('pstack bank and orca playbooks linked for every project, rerun ok', () => {
+test('pstack bank playbook linked for every project and orca.md is not linked, rerun ok', () => {
   const home = tmp(); seedPinnedPstack(home);
   const env = claudeEnv(home);
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
-  for (const name of ['bank.md', 'orca.md']) {
-    const src = join(ROOT_DIR, 'prompts', 'pstack', name);
-    const dst = join(home, '.agents/playbooks', name);
-    assert.ok(lstatSync(dst).isSymbolicLink());
-    assert.equal(realpathSync(dst), realpathSync(src));
-  }
+  const src = join(ROOT_DIR, 'prompts', 'pstack', 'bank.md');
+  const dst = join(home, '.agents/playbooks', 'bank.md');
+  assert.ok(lstatSync(dst).isSymbolicLink());
+  assert.equal(realpathSync(dst), realpathSync(src));
+  assert.equal(existsSync(join(home, '.agents/playbooks', 'orca.md')), false);
   assert.ok(lstatSync(join(home, '.claude/pstack-models.md')).isFile());
   assert.equal(existsSync(join(home, '.claude/rules/pstack-models.md')), false);
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^(created|updated) .*pstack/m);
@@ -23,12 +22,12 @@ test('pstack bank and orca playbooks linked for every project, rerun ok', () => 
 
 test('pstack playbook conflict leaves foreign file untouched and exits 1', () => {
   const home = tmp(); seedPinnedPstack(home);
-  const dst = join(home, '.agents/playbooks/orca.md');
+  const dst = join(home, '.agents/playbooks/bank.md');
   mkdirSync(dirname(dst), { recursive: true });
   writeFileSync(dst, 'foreign playbook');
   const r = run(claudeEnv(home), 'setup');
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stdout, /^conflict ~\/\.agents\/playbooks\/orca\.md -> <repo>\/prompts\/pstack\/orca\.md/m);
+  assert.match(r.stdout, /^conflict ~\/\.agents\/playbooks\/bank\.md -> <repo>\/prompts\/pstack\/bank\.md/m);
   assert.equal(readFileSync(dst, 'utf8'), 'foreign playbook');
 });
 

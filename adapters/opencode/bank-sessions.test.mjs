@@ -206,11 +206,11 @@ test('compaction: Claude Code runs stub, context-check and pre-compact guard; op
   });
 });
 
-test('session end: Claude runs stub then sync --bg plus question-close; opencode writes turn stubs and shutdown runs end stubs then sync --bg', async () => {
+test('session end: Claude runs stub then sync --bg; opencode writes turn stubs and shutdown runs end stubs then sync --bg', async () => {
   const hooksJson = JSON.parse(readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8')).hooks;
   assert.equal(hooksJson.SessionEnd.length, 1);
   assert.match(hooksJson.SessionEnd[0].hooks[0].command, /log-stub;\s*node .* sync --bg/);
-  assert.match(hooksJson.SessionEnd[0].hooks[1].command, /question-close/);
+  assert.equal(hooksJson.SessionEnd[0].hooks.length, 1);
   await withEnv({ BANK_STUB_LOG_STUB: 'slow' }, () => withMode('allow', async p => {
     p.emit(ev('session.execution.succeeded', REC_SID));
     await pollUntil(() => p.allCalls().some(c => c.a[0] === 'log-stub-done'));
@@ -345,18 +345,43 @@ test('opencode reviewer subagent dispatch and inbox completion record APPROVE, C
   }), async () => ({ location: { directory: repo } }));
 });
 
-test('opencode prompt hook: spawns question-chat for main session and skips child sessions', () => withMode('allow', async p => {
-  await p.hooks.prompt({ sessionID: 'ses_child_q', prompt: { text: '12A' } });
-  await p.hooks.prompt({ sessionID: REC_SID, prompt: { text: '12A' } });
-  const chatCalls = p.allCalls().filter(c => c.a[0] === 'question-chat');
-  assert.equal(chatCalls.length, 1, 'main-session prompt must spawn question-chat once');
-  const parsed = JSON.parse(chatCalls[0].input);
-  assert.equal(parsed.session_id, REC_SID);
-  assert.equal(parsed.hook_event_name, 'UserPromptSubmit');
-  assert.equal(parsed.prompt, '12A');
-  assert.ok(typeof parsed.cwd === 'string' && parsed.cwd.length > 0);
+test('opencode plugin reload disposes previous event subscriptions and hooks so one subagent completion writes one SubagentStop and one unit:done/review row', async () => {
+  await withMode('allow', async p => {
+    await p.reload();
+    const enq = fx('event.session.inbox.enqueued-subagent');
+    p.emit({ ...enq, data: { ...enq.data, sessionID: 'ses_parent_reload' } });
+    await p.flush();
+    const stops = p.allCalls().filter(c => {
+      if (c.a[0] !== 'ledger-hook') return false;
+      try { const j = JSON.parse(c.input); return j.hook_event_name === 'SubagentStop' && j.session_id === 'ses_parent_reload'; } catch { return false; }
+    });
+    assert.equal(stops.length, 1, `expected 1 SubagentStop after reload, got ${stops.length}`);
+    assert.ok(p.hookDisposed.includes('session:context'), 'expected previous hook disposers to run on reload');
+  });
 
-  p.emit(ev('session.execution.succeeded', REC_SID));
-  await pollUntil(() => p.allCalls().some(c => c.a[0] === 'log-stub'));
-  assert.equal(p.allCalls().filter(c => c.a[0] === 'questions-hook').length, 0);
-}));
+  const bank = t(), repo = mkrepo('oc-reload-ledger');
+  await withMode('allow', p => withEnv({ MEMORY_BANK: bank, BANK_STUB_REAL: 'ledger-hook', ORCA_TERMINAL_HANDLE: '' }, async () => {
+    await p.reload();
+    const parentSid = 'ses_parent_oc_reload';
+    const childID = 'ses_rev_reload_once';
+    const afterEv = fx('hook.tool.execute.after-subagent');
+    afterEv.sessionID = parentSid;
+    afterEv.input.prompt = 'Read prompts/agents/reviewer.md and act as that role.';
+    afterEv.result.output.sessionID = childID;
+    afterEv.result.metadata.sessionID = childID;
+    await p.tools['execute.after'](afterEv);
+
+    const enqEv = fx('event.session.inbox.enqueued-subagent');
+    enqEv.data.sessionID = parentSid;
+    enqEv.data.item.payload.metadata.childID = childID;
+    enqEv.data.item.payload.text = `<background-result kind="subagent" sessionID="${childID}" state="completed" description="review">\nVERDICT: APPROVE\nREVIEWED: 1111111..2222222\n</background-result>`;
+    p.emit(enqEv);
+    await p.flush();
+
+    const rows = readActions({ project: 'oc-reload-ledger', bank });
+    const unitDone = rows.filter(r => r.action === 'unit:done' && r.meta?.child_session === childID);
+    const reviews = rows.filter(r => r.action === 'review' && r.meta?.child_session === childID);
+    assert.equal(unitDone.length, 1, `expected 1 unit:done row, got ${unitDone.length}`);
+    assert.equal(reviews.length, 1, `expected 1 review row, got ${reviews.length}`);
+  }), async () => ({ location: { directory: repo } }));
+});

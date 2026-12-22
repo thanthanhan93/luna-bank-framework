@@ -16,11 +16,35 @@ export const fx = kind => {
 
 export const REC_SID = fx('hook.context').sessionID;
 
-/** Event-bus stand-in: each call registers a subscriber in `subs`; tests push events into `sub.q` and call `sub.wake`. */
-const makeSubscribe = subs => () => {
-  const sub = { q: [], wake: null };
+const makeSubscribe = subs => (/** @type {{ signal?: AbortSignal }} */ { signal } = {}) => {
+  const sub = { q: [], wake: null, signal, waiting: false, done: false };
   subs.push(sub);
-  return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } };
+  if (signal) {
+    if (signal.aborted) {
+      sub.done = true;
+      return { async *[Symbol.asyncIterator]() {} };
+    }
+    signal.addEventListener('abort', () => { sub.done = true; sub.wake?.(); }, { once: true });
+  }
+  return {
+    async *[Symbol.asyncIterator]() {
+      try {
+        for (;;) {
+          if (sub.signal?.aborted) return;
+          while (sub.q.length) {
+            if (sub.signal?.aborted) return;
+            yield sub.q.shift();
+          }
+          if (sub.signal?.aborted) return;
+          await new Promise(f => { sub.waiting = true; sub.wake = f; });
+          sub.waiting = false;
+        }
+      } finally {
+        sub.done = true;
+        sub.waiting = false;
+      }
+    },
+  };
 };
 
 export const ev = (type, sessionID, data = {}) => {
@@ -251,16 +275,24 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
 
   async function stubPlugin(get, { dynamicLog = false } = {}) {
     const { plugin } = await getStubPlugin();
-    const fixedLog = process.env.BANK_STUB_LOG, tools = {}, perms = {}, hooks = {}, told = [], subs = [];
+    const fixedLog = process.env.BANK_STUB_LOG, tools = {}, perms = {}, hooks = {}, told = [], subs = [], hookDisposed = [];
     const logPath = () => (dynamicLog ? process.env.BANK_STUB_LOG : fixedLog);
     const subscribe = makeSubscribe(subs);
-    await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, synthetic: async m => { told.push(m); return {}; }, get: get ?? (async (/** @type {{ sessionID?: string }} */ { sessionID } = {}) => ({ location: { directory: repo }, ...(String(sessionID).startsWith('ses_child') ? { parentID: 'ses_parent', ...(sessionID === 'ses_child_noagent' ? {} : { agent: 'probe-cap' }) } : {}) })) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe } });
-    const emit = e => { for (const sub of subs) { sub.q.push(e); sub.wake?.(); } };
+    const regHook = (map, kind) => (n, f) => {
+      map[n] = f;
+      return { dispose: () => { hookDisposed.push(`${kind}:${n}`); } };
+    };
+    const ctx = { location: { directory: repo }, session: { hook: regHook(hooks, 'session'), synthetic: async m => { told.push(m); return {}; }, get: get ?? (async (/** @type {{ sessionID?: string }} */ { sessionID } = {}) => ({ location: { directory: repo }, ...(String(sessionID).startsWith('ses_child') ? { parentID: 'ses_parent', ...(sessionID === 'ses_child_noagent' ? {} : { agent: 'probe-cap' }) } : {}) })) }, tool: { hook: regHook(tools, 'tool') }, permission: { hook: regHook(perms, 'permission') }, event: { subscribe } };
+    let disposeFn = await plugin.setup(ctx);
+    const dispose = async () => { if (typeof disposeFn === 'function') await disposeFn(); disposeFn = undefined; };
+    const reload = async () => { await dispose(); disposeFn = await plugin.setup(ctx); };
+    const emit = e => { for (const sub of subs) { if (sub.done) continue; sub.q.push(e); sub.waiting = false; sub.wake?.(); } };
+    const flush = () => pollUntil(() => subs.every(s => s.done || (s.waiting && s.q.length === 0)));
     const allCalls = () => { const l = logPath(); return l && existsSync(l) ? readFileSync(l, 'utf8').split('\n').filter(Boolean).map(x => JSON.parse(x)).filter(c => !(c.a[0] === 'guard' && c.a[1] === 'signal')) : []; };
     const calls = () => allCalls().filter(c => c.a[0] === 'guard');
     const bgAll = () => { const l = logPath(); return l && existsSync(l + '.curate') ? readFileSync(l + '.curate', 'utf8').split('\n').filter(Boolean).map(x => JSON.parse(x)) : []; };
     const curates = () => bgAll().filter(x => x.a[0] === 'curate-bg'), audits = () => bgAll().filter(x => x.a[0] === 'audit');
-    return { tools, perms, hooks, calls, allCalls, curates, audits, emit, told };
+    return { tools, perms, hooks, calls, allCalls, curates, audits, emit, flush, reload, dispose, hookDisposed, told };
   }
 
   async function withMode(mode, fn, get) {

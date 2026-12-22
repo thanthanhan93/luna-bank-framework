@@ -30,8 +30,6 @@ import { baseSort, filterFiles } from '../files.mjs';
 import {
   renderQuota,
   ensureQuotaLoaded,
-  renderQuestions,
-  ensureQuestionsLoaded,
   kanbanSidebarEls,
   init as initSidebar,
 } from './sidebar.mjs';
@@ -546,6 +544,4 @@ export function kanbanView() {
   if (prompt) prompt.input.focus();
   renderQuota();
   ensureQuotaLoaded();
-  renderQuestions();
-  ensureQuestionsLoaded();
 }

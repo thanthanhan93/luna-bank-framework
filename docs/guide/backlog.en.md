@@ -2,7 +2,7 @@
 
 !!! abstract "10-second summary"
     The **Backlog** tracks work that spans multiple sessions or leaves a PR unmerged; each item is a Markdown file in the bank moving through lanes from creation to close.
-    The **status mover** (the dispatcher, or the session holding the branch link) is the only actor that changes lanes via `backlog status`; the **Kanban** board in `bank ui` renders those items as cards by column.
+    The **status mover** (the bot or coordinator, or the session holding the branch link) is the only actor that changes lanes via `backlog status`; the **Kanban** board in `bank ui` renders those items as cards by column.
     Authoritative sources: `prompts/protocol/backlog.md`, `prompts/protocol/kanban.md`, `bin/entity/backlog.mjs`, `bin/feature/backlog.mjs`, `bin/feature/backlog-sync.mjs`.
 
 ## Main parts
@@ -34,7 +34,7 @@
 
     ---
 
-    Only the **status mover** (the dispatcher or the session holding `.claim`) changes lanes via `backlog status`; other sessions record progress with `backlog comment`.
+    Only the **status mover** (the bot, coordinator, or session holding `.claim`) changes lanes via `backlog status`; other sessions record progress with `backlog comment`.
     The **Kanban** tab (`#kanban`) in `bank ui` renders cards across 7 columns and enforces the same CLI status rules.
 
 </div>
@@ -53,7 +53,7 @@ flowchart TD
 
 This is the common flow, not a limit on every lane change.
 An item can be closed manually before `review`; an item whose wait cleared can return to the fitting lane, not necessarily `running`.
-The **status mover** is the session coordinating that item (the dispatcher), or, when there is no dispatcher, the session currently holding the item's branch link.
+The **status mover** is the bot or coordinator running that item, or, when none runs it, the session currently holding the item's branch link.
 Only the mover changes lanes with `backlog status`; other sessions record progress with `backlog comment`.
 
 ### When is an item created, and which lane does it enter?
@@ -87,7 +87,7 @@ An item with kind `fix` needs `Cause:` recorded (the first point where the syste
 ### Who takes the work and records progress?
 
 1. The status mover attaches the item to a branch with `bank backlog claim <id>` from that branch's worktree.
-   A dispatcher outside the worktree can pass `--branch <b> --checkout <dir>` as well.
+   A bot or coordinator outside the worktree can pass `--branch <b> --checkout <dir>` as well.
 2. The mover runs `bank backlog assign <id> <agent>`, then `bank backlog status <id> running` before the worker starts.
    When an Orca worker owns the work, add `--dispatch <ctx_id>` to the `status` command.
 3. While working, update with `bank backlog todo <id> --add "<step>"`, `--replace <n> "<step>"` or `--done <n,...>`.
@@ -104,7 +104,7 @@ An item with kind `fix` needs `Cause:` recorded (the first point where the syste
 Before opening a PR, mark the finished Todo steps done on the branch.
 `Todo:` only holds steps to do before merge; work that must run after merge is a separate item created before the PR opens.
 After the PR opens or is updated, the mover moves to `review` with `bank backlog status <id> review`.
-When reconciling status, the dispatcher also moves `running` items with an open PR to `review`, or `ready` items that have a link and an assignee to `running`.
+When reconciling status, the bot or coordinator also moves `running` items with an open PR to `review`, or `ready` items that have a link and an assignee to `running`.
 
 If an obstacle stops the item from finishing (CI broken upstream, missing data), the mover moves it to `blocked` and names the obstacle with `bank backlog status <id> blocked --comment "<the obstacle>"`.
 Waiting on you is not `blocked`: a PR waiting for your merge approval sits in `review`; a plan waiting for your approval or an option waiting for your choice sits in `todo` with `waits-on: owner`.
@@ -295,7 +295,7 @@ Backlog
 :   The project's list of work stored as individual Markdown files under `bank:work/<p>/backlog/` to track across sessions.
 
 Status mover
-:   The session coordinating that item (the dispatcher), or the session holding the item's `.claim` file when there is no dispatcher; only the mover calls `backlog status`.
+:   The bot or coordinator running that item, or the session holding the item's `.claim` file when none runs it; only the mover calls `backlog status`.
 
 Branch link (`.claim`)
 :   The `<id>.claim` file attaching an item to a git branch, the checkout's git common dir, and the `linked:` timestamp so sync can track landing PRs.

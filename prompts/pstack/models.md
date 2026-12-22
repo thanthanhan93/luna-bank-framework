@@ -11,8 +11,11 @@ Curate role models are owned by `config/defaults.json` `curate.*_model` (each ke
 Model per pstack role and CLI.
 A cell holds one model, or a comma list for a panel (one entry per spawned subagent).
 A cell names the model only: the orchestrator picks the effort per unit at dispatch, starting from the `default effort` row, a starting reference only (every dispatch passes `--effort`; per-CLI carry and level ladder: Effort levels below).
+The bot (for a lead) and the lead (for its helpers) pick another effort level by the complexity of the work.
 On agy the cell holds the base name; compose the exact full id `<base>-<level>` at dispatch (`agy models` lists the suffixed ids).
-For an in-session subagent on agy (`invoke_subagent`), pass `TypeName: "self"`, `Workspace: "inherit"`, and the display name from `agy models` matching `<base>-<level>` (for example, `"Gemini Helium (Medium)"` for medium effort on `feature, refactoring`, or `"Gemini Neon (Medium)"` for medium effort on `reviewer` and `lead`).
+On agy, `escalation` runs at `high` effort.
+For an in-session subagent on agy (`invoke_subagent`), pass `TypeName: "self"`, `Workspace: "inherit"`, and the display name from `agy models` matching `<base>-<level>` (for example, `"Gemini Helium (Medium)"` for medium effort on `feature, refactoring` and `lead`).
+Because an agy subagent launched with no `Model` inherits the lead's model, `reviewer` must always name `"Gemini Neon (<Level>)"` explicitly.
 On opencode the cell holds a `provider/model` id under the `jet-general` provider (`opencode models` lists the full ids).
 Cell `-` omits the line from that CLI's sheet.
 
@@ -20,21 +23,21 @@ Cell `-` omits the line from that CLI's sheet.
 | --- | --- | --- | --- |
 | feature, refactoring | sonnet | jet-general/glm-5p3-flash | gemini-helium |
 | bug-fix | sonnet | jet-general/glm-5p3 | gemini-helium |
-| perf-issue | opus | jet-general/glm-5p3 | gemini-4-neon |
+| perf-issue | opus | jet-general/glm-5p3 | gemini-helium |
 | hillclimb | opus | jet-general/glm-5p3 | gemini-4-neon |
 | judgment and prose | opus | jet-general/glm-5p3 | gemini-4-neon |
 | strongest judgment | opus | jet-general/glm-5p3 | gemini-4-neon |
-| arena runners | opus, sonnet | jet-general/glm-5p3, jet-general/glm-5p3-flash | gemini-4-neon, gemini-4-hydrogen |
-| arena cross-judge pool | opus, sonnet | jet-general/glm-5p3, jet-general/glm-5p3-flash | gemini-4-neon, gemini-4-hydrogen |
-| swarm workers | sonnet | jet-general/glm-5p3-flash | gemini-4-hydrogen |
-| interrogate reviewers | opus, sonnet | jet-general/glm-5p3, jet-general/glm-5p3-flash | gemini-4-neon, gemini-4-hydrogen |
+| arena runners | opus, sonnet | jet-general/glm-5p3, jet-general/glm-5p3-flash | gemini-4-neon, gemini-helium |
+| arena cross-judge pool | opus, sonnet | jet-general/glm-5p3, jet-general/glm-5p3-flash | gemini-4-neon, gemini-helium |
+| swarm workers | sonnet | jet-general/glm-5p3-flash | gemini-helium |
+| interrogate reviewers | opus, sonnet | jet-general/glm-5p3, jet-general/glm-5p3-flash | gemini-4-neon, gemini-helium |
 | thermos reviewers | opus | jet-general/glm-5p3 | gemini-4-neon |
-| no-comments reviewer | sonnet | jet-general/glm-5p3-flash | gemini-4-hydrogen |
+| no-comments reviewer | sonnet | jet-general/glm-5p3-flash | gemini-helium |
 | reviewer | opus | jet-general/glm-5p3 | gemini-4-neon |
-| dumbee | sonnet | jet-general/glm-5p3-flash | gemini-4-hydrogen |
-| explore | sonnet | jet-general/glm-5p3-flash | gemini-4-hydrogen |
-| lead | role-lead | jet-general/glm-5p3-flash | gemini-4-neon |
-| escalation | opus | jet-general/ember-1 | gemini-4-argon |
+| dumbee | sonnet | jet-general/glm-5p3-flash | gemini-helium |
+| explore | sonnet | jet-general/glm-5p3-flash | gemini-helium |
+| lead | role-lead | jet-general/glm-5p3-flash | gemini-helium |
+| escalation | opus | jet-general/ember-1 | gemini-4-neon |
 | default effort | medium | - | medium |
 | session hook | on | on | on |
 

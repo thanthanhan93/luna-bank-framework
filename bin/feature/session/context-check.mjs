@@ -11,7 +11,7 @@ import { cfg } from '../../infra/config.mjs';
 const CTX_TAIL = 1 << 20;
 const TURN_EVENTS = new Set(['UserPromptSubmit', 'opencode']);
 const LEAD_KICKOFF_RE = /^[ \t]*(?:\/lead(?:\s|$)|read\s+\S*prompts\/commands\/lead\/SKILL\.md\b)/im;
-const COMPACT_NOTE = 'Leave out of the summary any context size or token count and any advice to run /handoff or /clear taken from a "Context <N>k tokens" warning: it measured the context before this compaction.\n';
+const COMPACT_NOTE = 'Leave out of the summary any context size or token count and any advice to run /handoff or /compact taken from a "Context <N>k tokens" warning: it measured the context before this compaction.\n';
 /** @param {number} k */
 const leadMessage = k => `Context ${k}k tokens, past the lead limit. Do not compact: run "Handoff at context limit" in prompts/commands/lead/SKILL.md.`;
 /** @param {Record<string, unknown>} h @param {string} san @param {string[]} out */
@@ -66,7 +66,7 @@ function collect(h, out) {
     if (t < cfg(lead ? 'context.lead_handoff_tokens' : 'context.warn_tokens')) return;
     if (stop || post) writeFileSync(mark, '');
     const k = Math.round(t / 1000);
-    const msg = (h.hook_event_name === 'opencode' ? 'context-check: ' : '') + (lead ? leadMessage(k) : `Context ${k}k tokens. Write bank log, then ask user to run /handoff and /clear.`);
+    const msg = (h.hook_event_name === 'opencode' ? 'context-check: ' : '') + (lead ? leadMessage(k) : `Context ${k}k tokens. Write bank log, then ask user to run /handoff and /compact.`);
     if (lead && stop) stopBlock(msg); else out.push(msg);
   };
   if (hasTok) return warn(/** @type {number} */ (h.tokens));

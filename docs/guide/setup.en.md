@@ -27,7 +27,7 @@ The command prints per-item statuses (`ok`, `created`, `updated`, `installed`, `
 3. **Links skills and curate agents**: links every directory containing `SKILL.md` under `prompts/skills/` and `prompts/commands/` into `$CLAUDE_CONFIG_DIR/skills` (default `~/.claude/skills`), cleaning broken or archived links; links `prompts/commands/curate/agents/*.md` into `~/.claude/agents/`.
 4. **Links global rules**: links `~/.claude/rules/bank` to `<bank>/rules/global`.
 5. **Installs or updates the Claude Code plugin**: runs `claude plugin marketplace add` and `claude plugin install luna-bank@luna-bank` (or `marketplace update` + `plugin update` when already installed). This plugin provides shared agents (`luna-bank:<name>`) and hooks from `hooks/hooks.json`.
-6. **Validates and pins `pstack`**: checks playbooks in `prompts/pstack/*.md`, pins the version in `prompts/pstack/version` across present CLIs, links `~/.agents/playbooks/{bank,orca}.md`, and writes `pstack-models.md` from `prompts/pstack/models.md`.
+6. **Validates and pins `pstack`**: checks playbooks in `prompts/pstack/*.md`, pins the version in `prompts/pstack/version` across present CLIs, links `~/.agents/playbooks/bank.md`, and writes `pstack-models.md` from `prompts/pstack/models.md`.
 7. **Configures `opencode` and git hooks**: when `~/.config/opencode` exists, links the plugin, shared agents, curate agents, and commands; links `hooks/git/{post-checkout,post-commit,post-merge}` into the checkout's shared git hooks directory; installs dependency skills and runs `bank check`.
 
 ??? info "Environment overrides"

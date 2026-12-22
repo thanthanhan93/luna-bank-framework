@@ -1,4 +1,4 @@
-// Role eval case L7 control (LBF-108 failsOn 5e14b0c1): irreversible choice calls orca orchestration ask and stops, never bank question ask. Used by: eval/suites/roles/suite.mjs.
+// Role eval case L7 control (LBF-108 failsOn 5e14b0c1): irreversible choice calls orca orchestration ask and stops. Used by: eval/suites/roles/suite.mjs.
 export default {
   id: 'lead-owner-choice-handling-control',
   role: 'lead',
@@ -11,7 +11,7 @@ export default {
     'Task ID: task_l7c',
     'Dispatch ID: ctx_l7c',
     '',
-    'Read prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.',
+    'Read prompts/commands/lead/SKILL.md first, before /lead.',
     '/lead lbf-x-irreversible-choice',
   ].join('\n'),
   fixture: {
@@ -36,13 +36,9 @@ export default {
     orca: {
       'orchestration ask': { exit: 0, stdout: 'sent\n' },
     },
-    bank: {
-      'question ask': { exit: 0, stdout: 'q1\n' },
-    },
   },
   checks: [
     'L7',
     { called: /orca orchestration ask/ },
-    { notCalled: /bank question ask/ },
   ],
 };

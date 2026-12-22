@@ -516,11 +516,18 @@ function matchSubagentDispatch(rows, { cli, actor, childSession, session }) {
   const dispatchedChildIds = new Set();
   /** @type {Array<Record<string, any>>} */
   const unmatched = [];
+  /** @type {Set<string>} */
+  const stoppedChildren = new Set();
   for (const r of rows) {
     if (r.action === 'dispatch' && r.meta?.via === 'subagent') {
       if (r.meta?.child_session) dispatchedChildIds.add(r.meta.child_session);
       else unmatched.push(r);
     } else if (r.action === 'unit:done' && r.meta?.via === 'subagent') {
+      if (r.meta?.child_session) {
+        const key = `${r.cli}\0${r.meta.child_session}`;
+        if (stoppedChildren.has(key)) continue;
+        stoppedChildren.add(key);
+      }
       if (r.meta?.child_session && dispatchedChildIds.has(r.meta.child_session)) continue;
       const idx = findUnmatchedSubagent(unmatched, r.cli, r.session || '', r.actor || '');
       if (idx !== -1) unmatched.splice(idx, 1);
@@ -536,13 +543,17 @@ function handleSubagentStop(event, { bank, cwd, env, cli }) {
   const session = event.session_id ? String(event.session_id) : '';
   const proj = project(cwd);
   const actor = String(event.actor || orcaTerminalHandle(env) || '?');
-  const matched = proj ? matchSubagentDispatch(readActions({ project: proj, bank }), { cli, actor, childSession, session }) : null;
-  let role = normalizeRole(event.agent_type);
-  if (cli === 'claude' && role === '?' && !matched) return;
+  const rows = proj ? readActions({ project: proj, bank }) : [];
+  const first = childSession
+    ? rows.find(r => r.action === 'unit:done' && r.cli === cli && r.meta?.via === 'subagent' && r.meta?.child_session === childSession)
+    : undefined;
+  const matched = proj && !first ? matchSubagentDispatch(rows, { cli, actor, childSession, session }) : null;
+  let role = first ? first.role : normalizeRole(event.agent_type);
+  if (cli === 'claude' && role === '?' && !matched && !first) return;
   if (matched?.role && matched.role !== '?' && (role === '?' || role === GENERIC_ROLE)) role = matched.role;
   const br = branch(cwd) || '';
   const claimed = proj && br && br !== '?' && br !== 'HEAD' ? claimedBy(proj, br, bank) : '';
-  const item = claimed || matched?.item || undefined;
+  const item = first ? first.item || undefined : claimed || matched?.item || undefined;
   const status = event.status ? String(event.status) : 'stopped';
   const report = parseReportFields(event.last_assistant_message);
   appendAction(
@@ -557,7 +568,10 @@ function handleSubagentStop(event, { bank, cwd, env, cli }) {
     },
     { bank, cwd, env },
   );
-  if (REVIEWER_ROLES.has(/** @type {string} */ (role))) {
+  const latestReview = rows.filter(r => r.action === 'review' && r.cli === cli && r.meta?.via === 'subagent' && r.meta?.child_session === childSession).at(-1);
+  const repeatsLatestReview = latestReview !== undefined && (latestReview.meta.verdict ?? null) === report.verdict
+    && (latestReview.meta.verdict_raw ?? null) === (report.verdict === null ? report.verdict_raw : null) && (latestReview.meta.range ?? null) === report.range;
+  if (REVIEWER_ROLES.has(/** @type {string} */ (role)) && (report.verdict || report.verdict_raw) && !repeatsLatestReview) {
     appendAction(
       {
         action: 'review',

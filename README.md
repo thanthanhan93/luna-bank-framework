@@ -28,7 +28,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | **Session end: capture** | | | |
 | `log-sweep` | stubs sessions that never ended; `--bg` at session start | SessionStart hook | spawned at setup |
 | `log-stub` | session ended without a log → pointer stub with last assistant text and user turns | SessionEnd, PreCompact | turn end, compaction |
-| `/handoff` | session report (`Handoff:`) into the session log + starter prompt | skill | command symlink to SKILL.md |
+| `/handoff` | settled, pending, and next points written to a handoff file + path + ready `/compact` line | skill | command symlink to SKILL.md |
 | `/log` | session log now to bank `work/<project>/log/...`, updates claimed item Todo | skill | command symlink to SKILL.md |
 | `sync` | one git writer for the bank: `add -A` (possible secrets held back), commit, rebase `--autostash`, push; SessionEnd runs `sync --bg` | SessionEnd hook, CLI | CLI |
 | `/map` | refresh `docs/map.md` after code changes; user-invoked | skill | command symlink to SKILL.md |
@@ -75,7 +75,7 @@ It does these steps:
 4. Links each leaf skill (a dir holding `SKILL.md`, at any depth under `prompts/skills/` and `prompts/commands/`) by name into the skills dir (`$CLAUDE_CONFIG_DIR/skills`, else `~/.claude/skills`; relinks dangling framework links and removes links for archived skills; opencode reads them too) and the curate agents `prompts/commands/curate/agents/*.md` into `~/.claude/agents/`.
 5. Links `~/.claude/rules/bank` to `<bank>/rules/global` (plugins can't ship rules).
 6. Runs `claude plugin marketplace add` and `claude plugin install luna-bank@luna-bank` (prints them when `claude` is missing); when the plugin is already installed it runs `claude plugin marketplace update luna-bank` and `claude plugin update luna-bank@luna-bank` instead. The plugin ships the shared agents as `luna-bank:<name>`; the curate agents come from step 4.
-7. Validates `prompts/pstack/*.md` playbooks against `check-playbooks.mjs` (staged before linking), pins `pstack` from `prompts/pstack/version` across Claude (`pstack-claude` marketplace git ref `#v<version>` at `user` scope), OpenCode (`opencode.json` `plugins`), and Antigravity (`agy plugin install` when `~/.gemini` exists), links `~/.agents/playbooks/{bank,orca}.md` to `prompts/pstack/{bank,orca}.md`, and writes `pstack-models.md` from `prompts/pstack/models.md` for each present CLI (adding it to OpenCode's `opencode.json` `instructions`).
+7. Validates `prompts/pstack/*.md` playbooks against `check-playbooks.mjs` (staged before linking), pins `pstack` from `prompts/pstack/version` across Claude (`pstack-claude` marketplace git ref `#v<version>` at `user` scope), OpenCode (`opencode.json` `plugins`), and Antigravity (`agy plugin install` when `~/.gemini` exists), links `~/.agents/playbooks/bank.md` to `prompts/pstack/bank.md`, and writes `pstack-models.md` from `prompts/pstack/models.md` for each present CLI (adding it to OpenCode's `opencode.json` `instructions`).
 8. Only when `~/.config/opencode` exists: links the plugin, shared agents (`prompts/agents/*.md`), curate agents (`~/.config/opencode/agents/`, cleaning dangling old framework agent links), and each `prompts/commands/<name>/SKILL.md` into `~/.config/opencode/commands/<name>.md`.
 9. Links `hooks/git/{post-checkout,post-commit,post-merge}` into the checkout's shared git hooks dir, installs dependency skills, and runs `bank check`.
 
@@ -128,7 +128,7 @@ Page: `bin/feature/ui/index.html` and ES modules under `bin/feature/ui/` (styles
 ## 4. Daily use
 
 - Work as usual. Rules, claimed backlog item and project skills load by themselves.
-- Past 200k tokens of context the agent is told to write its log and hand off. Then `/clear`.
+- Past 200k tokens of context the agent is told to write its log and hand off. Then `/compact`.
 - Every few days run `/curate`. It commits and pushes the bank.
 
 ## 5. Behavior guide

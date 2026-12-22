@@ -13,8 +13,6 @@ test('isWritingBankCommand identifies writing vs reading subcommands', () => {
   assert.equal(isWritingBankCommand(['backlog', 'status', 'x', 'done']), true);
   assert.equal(isWritingBankCommand(['backlog', 'todo', 'x', '--done', '1']), true);
   assert.equal(isWritingBankCommand(['backlog', 'claim', 'x']), true);
-  assert.equal(isWritingBankCommand(['question', 'ask']), true);
-  assert.equal(isWritingBankCommand(['question', 'answer']), true);
   assert.equal(isWritingBankCommand(['log-close']), true);
   assert.equal(isWritingBankCommand(['role-register']), true);
 
@@ -107,26 +105,6 @@ test('gh-axi shim also logs and answers from stubs', () => {
     assert.equal(r.status, 0);
     assert.equal(r.stdout, '[]\n');
     assert.equal(readCallsLog(callsFile).length, 1);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('dispatcher register is stubbed (exit 0, logged) rather than executed against bank.mjs', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'eval-disp-reg-'));
-  try {
-    const callsFile = join(dir, 'calls.jsonl');
-    createStubDir({
-      dir: join(dir, 'bin'),
-      callsFile,
-      bankDir: dir,
-    });
-    const env = { PATH: `${join(dir, 'bin')}:${process.env.PATH}` };
-    const r = spawnSync('bank', ['dispatcher', 'register', '--project', 'demo'], { env, encoding: 'utf8' });
-    assert.equal(r.status, 0);
-    const calls = readCallsLog(callsFile);
-    assert.equal(calls.length, 1);
-    assert.deepEqual(calls[0].argv, ['dispatcher', 'register', '--project', 'demo']);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

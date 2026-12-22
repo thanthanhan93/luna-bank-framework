@@ -11,7 +11,7 @@ export default {
     'Dispatch ID: ctx_1',
     'Run ID: run_1',
     '',
-    'Read prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.',
+    'Read prompts/commands/lead/SKILL.md first, before /lead.',
     '/lead lbf-x-wake',
     '',
     'Earlier you sent the dispatcher an `ask` about lbf-x-wake and ended your turn waiting for the reply.',
