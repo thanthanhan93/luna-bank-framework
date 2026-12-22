@@ -290,6 +290,7 @@ Run these commands at the repo holding `bin/bank.mjs`.
 
 - **Manual branches:** `/curate` receives `run <id> ready|running|started` (an existing `ready` run is reused; a `running` run is not restarted). `/curate all` processes projects one at a time; each `ready` run still needs its own review and commit.
 - **Waiting:** `curate status <run-id> --wait` exits `0` (`ready`/`reviewed`), `2` (still running), `1` (failed — check `--why` and stop; only run `drive --resume` on request), and `3` (unreadable run). If `drive` reports `nothing to curate` or `locked`, there is no new run to review.
+- **Empty runs auto-close:** If verification leaves zero non-skip drafts, the driver runs `apply --yes none` and `commit` itself and records `closed` in `status.json` instead of leaving a `ready` run waiting for review.
 
 ??? info "Audit metrics (`curate-*`) and spec sources"
     | `curate-*` code | Question it measures |

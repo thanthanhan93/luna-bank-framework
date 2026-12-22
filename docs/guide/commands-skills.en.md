@@ -1,7 +1,7 @@
 # Framework Commands and Skills
 
 !!! abstract "10-second summary"
-    The framework ships **7 slash commands** in `prompts/commands/` (invoked directly by the user for roles or periodic workflows) and **6 framework skills** in `prompts/skills/` (for bank audits, prompt evaluation, project docs standards, and web search).
+    The framework ships **7 slash commands** in `prompts/commands/` (invoked directly by the user for roles or periodic workflows) and **9 framework skills** in `prompts/skills/` (for bank audits, prompt evaluation, project docs standards, and utilities).
     `bank setup` symlinks all of them into each CLI's skills/commands directory; project-learned skills live separately in `<bank>/skills/`.
     Authoritative sources: `prompts/commands/*/SKILL.md` and `prompts/skills/**/SKILL.md`.
 
@@ -11,7 +11,7 @@ Each folder under `prompts/commands/` is a command invoked via `/<name>` in a se
 
 | Command | Purpose |
 |---|---|
-| `/curate` | Curate session logs into knowledge notes, rules, or skills in the bank; runs only when explicitly invoked. |
+| `/curate` | Curate session logs into rules or skills in the bank; runs only when explicitly invoked. |
 | `/handoff` | Write settled, pending, and next points to a handoff file (session log or `memory/<YYYY-MM-DD>-<HHMM>-handoff.md`), return the path, and print a ready `/compact` line. |
 | `/lead` | Run one backlog item end to end: dispatch implementer and reviewer units, inspect diffs, and open the PR (never merges). |
 | `/log` | Write or update the current session log in `work/<project>/log/` in the bank immediately. |
@@ -30,7 +30,10 @@ Skills under `prompts/skills/` ship with the framework for auditing, evaluation,
 | `session-analysis` | `audit` | Measure per-agent cost, context usage, and waste from session transcripts and explain flagged agents. |
 | `evaluate-prompt-change` | `evaluation` | Select evaluation methods, run Static checks, and propose model checks when editing prompts, skills, commands, agents, or hook outputs. |
 | `9router-web-tool` | `utility` | Unified web search and URL fetch via 9Router (dispatches to `9router-web-search` and `9router-web-fetch`). |
+| `gemini-research` | `utility` | Research questions, external docs, library comparisons, or second-opinion analysis via the Gemini macOS app without consuming Antigravity quota. |
 | `project-standard` | `utility` | Standards for writing or editing project `goal`, `spec`, `ADR`, `map`, or `measures` documents. |
+| `switch-agy-account` | `utility` | Switch the active Antigravity (`agy`) account when a lead or worker hits quota and another account has quota left. |
+| `ui-verification` | `utility` | Check rendered UI (`bin/feature/ui/`, mocks, or `docs/guide/`) by numbers first and take screenshots only where visual inspection is needed. |
 
 !!! tip "Distinction from `pstack` and bank skills"
     - Playbooks, skills, and principles from the `pstack` plugin are documented on the [pstack](pstack.md) page.

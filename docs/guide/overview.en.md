@@ -39,7 +39,7 @@ hide:
 
 -   :material-recycle:{ .lg } **Curate**
 
-    Write path of `/curate`: logs into notes, rules, and skills.
+    Write path of `/curate`: logs into rules and skills.
 
     [:octicons-link-external-16: Open diagram](/overview/06-curate.html){ target=_blank }
 

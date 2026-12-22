@@ -302,7 +302,7 @@ If context passes the lead limit (`Context <N>k tokens, past the lead limit`), t
     ```
 
     - Before the PR opens, the item stays `running` through review-fix cycles.
-    - No prompt defines a backward move from `review` to `running` or from `blocked` to its earlier status, though `bin/feature/backlog.mjs` (lines 205-252 read) does not block it.
+    - No prompt defines a backward move from `review` to `running` or from `blocked` to its earlier status, though `bin/feature/work/backlog.mjs` (lines 205-252 read) does not block it.
     - Only the item's mover runs `backlog status`: the coordinator when it runs the item, else the session holding the item link; other sessions write `backlog comment`.
     - During reconciliation, a `running` item with an open PR becomes `review`; a `ready` item with a link and active owner becomes `running`.
     - To close an item manually with `backlog done`, run `git fetch` and confirm `origin/main` contains the commit.

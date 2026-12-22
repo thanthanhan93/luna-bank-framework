@@ -229,7 +229,7 @@ Cả ba layer đều kiểm soát hành vi của agent, nhưng khác nhau ở c�
 
 | Vị trí | Nội dung | Quan hệ với bank |
 |---|---|---|
-| Trong bank | Năm layer, `docs/<project>/`, `curate/decisions.jsonl`, `audit/` | Lưu trong kho git của bank; `bank sync` đảm nhận đồng bộ, phiên làm việc không tự chạy git trong bank. |
+| Trong bank | Năm layer, `docs/<project>/`, `curate/decisions.jsonl`, `audit/` | Lưu trong kho git của bank; `bank sync` đảm nhận đồng bộ (mỗi bước mạng `fetch`, `ls-remote`, `push` có giới hạn `timeouts.git_network_ms`, mặc định `600000` ms / 10 phút, env `BANK_GIT_NETWORK_TIMEOUT_MS`), phiên làm việc không tự chạy git trong bank. |
 | `bank/.cache/` | Chỉ mục tìm kiếm, dữ liệu curate tạm, tín hiệu và trạng thái guard | Dữ liệu cục bộ, không đưa vào git; `.cache/bank.db` có thể tạo lại. |
 | Repo dự án `docs/` | Tài liệu thuộc repo | Ngoài bank; overview có thể trỏ tới repo docs. |
 | Transcript của CLI | Bản ghi đầy đủ của phiên | Ngoài bank; stub trỏ tới transcript. |

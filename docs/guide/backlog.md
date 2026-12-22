@@ -3,7 +3,7 @@
 !!! abstract "Tóm tắt trong 10 giây"
     **Backlog** theo dõi các công việc vượt quá một phiên hoặc có PR chưa merge ngay; mỗi mục là một file Markdown trong bank đi qua các làn từ tạo mới tới hoàn tất.
     **Status mover** (bot hoặc coordinator, hoặc phiên giữ liên kết nhánh) là bên duy nhất đổi làn bằng `backlog status`; giao diện **Kanban** trong `bank ui` hiển thị các mục đó thành thẻ theo cột.
-    Nguồn chính thức: `prompts/protocol/backlog.md`, `prompts/protocol/kanban.md`, `bin/entity/backlog.mjs`, `bin/feature/backlog.mjs`, `bin/feature/backlog-sync.mjs`.
+    Nguồn chính thức: `prompts/protocol/backlog.md`, `prompts/protocol/kanban.md`, `bin/entity/backlog.mjs`, `bin/feature/work/backlog.mjs`, `bin/feature/work/backlog-sync.mjs`.
 
 ## Các thành phần chính
 
@@ -170,7 +170,7 @@ Sync còn quét các mục `todo` chờ một mã mục đã đóng, xóa `waits
 
     ```sh
     node bin/bank.mjs backlog status fix-search-timeout review \
-      --cause "bin/feature/search.mjs:180" \
+      --cause "bin/feature/bank/search.mjs:180" \
       --catchable yes
     ```
 
@@ -316,8 +316,8 @@ Idle
 - Quy trình mover, PR, đóng tay và reconcile: `prompts/protocol/kanban.md:5-32`.
 - Cấu trúc mục, làn, link và lệnh: `prompts/protocol/backlog.md:3-60`.
 - Luật trạng thái, drift, idle, đóng mục: `bin/entity/backlog.mjs:316-349`, `bin/entity/backlog.mjs:392-520`.
-- Luật đổi làn, claim, release, drop, done, sync: `bin/feature/backlog.mjs:201-254`, `bin/feature/backlog.mjs:344-494`.
-- Kiểm tra PR và mở khóa mục phụ thuộc: `bin/feature/backlog-sync.mjs:11-69`.
+- Luật đổi làn, claim, release, drop, done, sync: `bin/feature/work/backlog.mjs:201-254`, `bin/feature/work/backlog.mjs:344-494`.
+- Kiểm tra PR và mở khóa mục phụ thuộc: `bin/feature/work/backlog-sync.mjs:11-69`.
 - Thẻ, cột và thao tác Kanban: `bin/feature/ui/views/kanban/` (`board.mjs`, `card.mjs`, `drawer.mjs`, `sidebar.mjs`, `worker-box.mjs`) và `bin/feature/ui/core/kanban.mjs`.
-- API chuyển thẻ: `bin/feature/serve.mjs:489-501`.
-- Ngưỡng idle và các lệnh kiểm: `config/defaults.json`, `bin/feature/backlog.mjs`.
+- API chuyển thẻ: `bin/feature/live/serve.mjs:489-501`.
+- Ngưỡng idle và các lệnh kiểm: `config/defaults.json`, `bin/feature/work/backlog.mjs`.

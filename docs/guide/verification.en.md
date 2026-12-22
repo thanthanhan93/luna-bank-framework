@@ -64,7 +64,7 @@ Rejected: **Prettier** is not used as a gate because it reformats most files in 
     When a file under `bin/entity/` imports `bin/feature/`, `bin/map.test.mjs` fails with:
 
     ```text
-    bin/entity/a.mjs:1: entity imports feature (bin/feature/b.mjs) - ...
+    bin/entity/a.mjs:1: entity imports feature (bin/feature/b.mjs) - ... <!-- example-path -->
     ```
 
     Fix: move the shared piece down into `bin/entity/` or `bin/infra/`, or reverse the dependency so `feature/` calls `entity/`.
@@ -163,7 +163,7 @@ For headless model methods, the default runner is `agy -p` due to its larger bud
 Four built-in suites live under `eval/suites/` (all run via `node eval/run.mjs <suite>`):
 
 - **Memory protocol eval** (`memory-protocol`): run the model-free self-check with `node eval/run.mjs memory-protocol --dry`, then run live with `node eval/run.mjs memory-protocol --jobs 4` (compare old/new with `--mode compare`; see `eval/suites/memory-protocol/README.md`).
-- **Search eval** (`search`): run `node eval/run.mjs search` to score `bin/feature/search.mjs` search modes (see `eval/suites/search/README.md` for `--queries`).
+- **Search eval** (`search`): run `node eval/run.mjs search` to score `bin/feature/bank/search.mjs` search modes (see `eval/suites/search/README.md` for `--queries`).
 - **Curate eval** (`curate`): run the curate role eval with `node eval/run.mjs curate` or sandbox `eval/suites/curate/sandbox.sh` (see `eval/suites/curate/README.md`).
 - **Skill evals** (`skills/`): run per-skill probe or trigger suites, such as `node eval/run.mjs skills/evaluate-prompt-change`.
 

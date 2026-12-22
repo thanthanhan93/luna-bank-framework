@@ -290,6 +290,7 @@ Chạy các lệnh sau tại repo chứa `bin/bank.mjs`.
 
 - **Các nhánh thủ công:** `/curate` nhận `run <id> ready|running|started` (run `ready` có sẵn được dùng lại, run `running` không khởi động lại). `/curate all` xử lý từng dự án một, mỗi run `ready` vẫn duyệt và commit riêng.
 - **Chờ tiến trình:** `curate status <run-id> --wait` trả mã `0` (`ready`/`reviewed`), mã `2` (còn chạy), mã `1` (lỗi — xem `--why` rồi dừng, chỉ `drive --resume` khi bạn yêu cầu) và mã `3` (không đọc được run). Nếu `drive` báo `nothing to curate` hoặc `locked`, không có run mới.
+- **Run rỗng tự đóng:** Nếu sau khi verify không còn draft nào (0 draft), driver tự chạy `apply --yes none` và `commit`, ghi trạng thái `closed` trong `status.json` thay vì giữ run `ready` chờ duyệt.
 
 ??? info "Các chỉ số audit (`curate-*`) và nguồn đặc tả"
     | Mã `curate-*` | Câu hỏi được đo |

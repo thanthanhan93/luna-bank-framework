@@ -98,7 +98,7 @@ flowchart TD
 ## Ví dụ: thêm lệnh `bank stats` từ đầu đến cuối
 
 Giả sử bạn cần thêm lệnh giả định `bank stats` để in ra số lượng note theo từng layer (`rules`, `knowledge`, `skills`).
-Các bước dưới đây đối chiếu trực tiếp với lệnh thật `recent` (`bin/cmd/recent.mjs`, `bin/feature/recent.mjs`) đang có trong repo.
+Các bước dưới đây đối chiếu trực tiếp với lệnh thật `recent` (`bin/cmd/recent.mjs`, `bin/feature/session/recent.mjs`) đang có trong repo.
 
 === "1. Registry (`bin/registry.mjs`)"
 
@@ -113,9 +113,9 @@ Các bước dưới đây đối chiếu trực tiếp với lệnh thật `rec
     },
     ```
 
-=== "2. Descriptor (`bin/cmd/stats.mjs`)"
+=== "2. Descriptor (`bin/cmd/stats.mjs`)" <!-- example-path -->
 
-    Tạo descriptor mỏng `bin/cmd/stats.mjs` chỉ import từ `../feature/stats.mjs`, giống hệt cấu trúc của `bin/cmd/recent.mjs`:
+    Tạo descriptor mỏng `bin/cmd/stats.mjs` chỉ import từ `../feature/stats.mjs`, giống hệt cấu trúc của `bin/cmd/recent.mjs`: <!-- example-path -->
 
     ```js
     import { statsMain } from '../feature/stats.mjs';
@@ -129,9 +129,9 @@ Các bước dưới đây đối chiếu trực tiếp với lệnh thật `rec
     };
     ```
 
-=== "3. Feature (`bin/feature/stats.mjs`)"
+=== "3. Feature (`bin/feature/stats.mjs`)" <!-- example-path -->
 
-    Đặt toàn bộ luồng xử lý của lệnh (kiểm tra đối số, kiểm tra `BANK` tồn tại, gọi `entity` và `infra`, in ra stdout) vào `bin/feature/stats.mjs`, giống `bin/feature/recent.mjs`:
+    Đặt toàn bộ luồng xử lý của lệnh (kiểm tra đối số, kiểm tra `BANK` tồn tại, gọi `entity` và `infra`, in ra stdout) vào `bin/feature/stats.mjs`, giống `bin/feature/session/recent.mjs`: <!-- example-path -->
 
     ```js
     import { existsSync } from 'node:fs';
@@ -162,7 +162,7 @@ Các bước dưới đây đối chiếu trực tiếp với lệnh thật `rec
     node --test bin/map.test.mjs
     ```
 
-    Nếu đặt nhầm thư mục hoặc copy regex/mảng layer sang `bin/feature/stats.mjs`, bảng đối chiếu ở mục ngay dưới đây cho biết test nào sẽ chặn lại.
+    Nếu đặt nhầm thư mục hoặc copy regex/mảng layer sang `bin/feature/stats.mjs`, bảng đối chiếu ở mục ngay dưới đây cho biết test nào sẽ chặn lại. <!-- example-path -->
 
 ## Đặt sai chỗ thì test nào bắt?
 

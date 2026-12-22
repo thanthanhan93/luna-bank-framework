@@ -16,8 +16,8 @@ Một vòng lặp bốn chặng; mỗi chặng có một trang riêng.
 ```mermaid
 flowchart LR
   S["Phiên làm việc<br/>agent + hook"]:::cli --> L["Log và stub<br/>work/&lt;project&gt;/log"]:::store
-  L --> C["Curate<br/>log thành tri thức"]:::feature
-  C --> K["Knowledge, rules, skills<br/>trong bank"]:::knowledge
+  L --> C["Curate<br/>log thành rule và skill"]:::feature
+  C --> K["Rules, skills<br/>(phiên tự ghi knowledge)"]:::knowledge
   K -->|"context lúc mở phiên"| S
 ```
 
@@ -106,7 +106,7 @@ flowchart LR
 
     ---
 
-    54 measure từ `audit/history.jsonl`, đối chiếu số đo với ngưỡng bạn duyệt để ra kết luận.
+    72 measure từ `audit/history.jsonl`, đối chiếu số đo với ngưỡng bạn duyệt để ra kết luận.
 
     [:octicons-arrow-right-24: Audit](audit.md)
 

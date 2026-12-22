@@ -229,7 +229,7 @@ All three layers govern agent behavior, but differ in how they trigger: a **Rule
 
 | Location | Content | Relationship to the bank |
 |---|---|---|
-| Inside the bank | The five layers, `docs/<project>/`, `curate/decisions.jsonl`, `audit/` | Data is kept in the bank's git repository; `bank sync` handles synchronization, and sessions do not run git in the bank themselves. |
+| Inside the bank | The five layers, `docs/<project>/`, `curate/decisions.jsonl`, `audit/` | Data is kept in the bank's git repository; `bank sync` handles synchronization (each network step — `fetch`, `ls-remote`, `push` — is bounded by `timeouts.git_network_ms`, default `600000` ms / 10 min, env `BANK_GIT_NETWORK_TIMEOUT_MS`), and sessions do not run git in the bank themselves. |
 | `bank/.cache/` | Search index, temporary curate data, guard signals and state | Local data, not committed to git; `.cache/bank.db` can be rebuilt. |
 | Project repo `docs/` | Documentation that belongs to the repo | Outside the bank; the overview may point to repo docs. |
 | CLI transcripts | The full recording of a session | Outside the bank; stubs point to the transcript. |

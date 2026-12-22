@@ -1,9 +1,9 @@
 # pstack: playbooks, skills, principles, and agents
 
 !!! abstract "10-second summary"
-    **pstack** (pinned at `0.9.155` in `prompts/pstack/version`) is the workflow plugin that guides agents from request intake through verified PR delivery, comprising **22** playbooks, **44** active skills, **24** passive principles, and **4** specialized agents.
+    **pstack** (pinned at `0.9.185` in `prompts/pstack/version`) is the workflow plugin that guides agents from request intake through verified PR delivery, comprising **22** playbooks, **44** active skills, **24** passive principles, and **4** specialized agents.
     In this repository, `prompts/pstack/bank.md` integrates the workflow with the memory bank; `prompts/bots/bot.md` and `prompts/commands/lead/SKILL.md` run tickets using `prompts/protocol/dispatch.md` (`Roles` and `Presets`).
-    Authoritative definitions live in `~/.claude/plugins/cache/pstack-claude/pstack/0.9.155/`.
+    Authoritative definitions live in `~/.claude/plugins/cache/pstack-claude/pstack/0.9.185/`.
 
 ## Four components of pstack
 
@@ -40,8 +40,8 @@
 
 ## How does a run start and flow?
 
-At session start, `hooks/hooks.json` runs `hooks/session-start.sh` on `startup|resume|clear|compact`.
-Unless disabled, the script injects `hooks/session-start-context.md` (or the runtime-specific variant) to drive the routing flow below.
+At session start, the pstack plugin's `hooks/hooks.json` (in `~/.claude/plugins/cache/pstack-claude/pstack/0.9.185/`) runs `hooks/session-start.sh` on `startup|resume|clear|compact`. <!-- example-path -->
+Unless disabled, the script injects `hooks/session-start-context.md` (also in the plugin cache, or the runtime-specific variant) to drive the routing flow below. <!-- example-path -->
 
 ```mermaid
 flowchart TD
@@ -56,8 +56,8 @@ flowchart TD
 
 ### Three main entry paths
 
-1. **Automatic routing via `poteto-mode`**: per `hooks/session-start-context.md`, the agent must invoke `poteto-mode` whenever a task touches more than one file, changes a signature called elsewhere, involves a design or architecture choice, is a bug with an unknown cause, or is a performance issue.
-2. **Direct skill or playbook invocation**: when intent is already specific, `hooks/session-start-context.md` allows entering `/tdd`, `/architect`, `/how`, `/why`, `/arena`, `/interrogate` directly, or any `/<skill-name>`. Inside `/poteto-mode`, `skills/poteto-help/SKILL.md` documents direct playbook phrases: `"babysit this pr"`, `"land the stack"`, `"take over this branch"`, `"pause safely"`, `"full autopilot on this queue"`, `"stack them, don't ship"`, and `"run the eval playbook"`.
+1. **Automatic routing via `poteto-mode`**: per `hooks/session-start-context.md` (plugin cache), the agent must invoke `poteto-mode` whenever a task touches more than one file, changes a signature called elsewhere, involves a design or architecture choice, is a bug with an unknown cause, or is a performance issue. <!-- example-path -->
+2. **Direct skill or playbook invocation**: when intent is already specific, `hooks/session-start-context.md` (plugin cache) allows entering `/tdd`, `/architect`, `/how`, `/why`, `/arena`, `/interrogate` directly, or any `/<skill-name>`. Inside `/poteto-mode`, `skills/poteto-help/SKILL.md` documents direct playbook phrases: `"babysit this pr"`, `"land the stack"`, `"take over this branch"`, `"pause safely"`, `"full autopilot on this queue"`, `"stack them, don't ship"`, and `"run the eval playbook"`. <!-- example-path -->
 3. **Session autonomy overrides**: `skills/poteto-mode/SKILL.md` (`Autonomy`) defines `"Don't stop"`, `"going to bed"`, `"run until done"`, and `"be fully autonomous"` to keep the agent running through reversible steps without asking.
 
 If you forget a command or need setup guidance, use `/poteto-help` (`skills/poteto-help/SKILL.md`); it answers with guidance and a prompt to send without starting token-heavy work on its own.
@@ -76,7 +76,7 @@ If you forget a command or need setup guidance, use `/poteto-help` (`skills/pote
 === "1. Hook injection & routing"
 
     You open a session and ask to add a new CLI flag spanning 3 files.
-    The `SessionStart` hook has injected `hooks/session-start-context.md`, which sees more than one file touched and routes the agent into `poteto-mode`.
+    The pstack `SessionStart` hook has injected `hooks/session-start-context.md` (plugin cache), which sees more than one file touched and routes the agent into `poteto-mode`. <!-- example-path -->
 
 === "2. Matching the `feature` playbook"
 

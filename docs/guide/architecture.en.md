@@ -98,7 +98,7 @@ flowchart TD
 ## Worked example: adding a `bank stats` command end to end
 
 Suppose you want to add a hypothetical `bank stats` command that prints note counts across layers (`rules`, `knowledge`, `skills`).
-The steps below mirror the real `recent` command (`bin/cmd/recent.mjs`, `bin/feature/recent.mjs`) already in the repo.
+The steps below mirror the real `recent` command (`bin/cmd/recent.mjs`, `bin/feature/session/recent.mjs`) already in the repo.
 
 === "1. Registry (`bin/registry.mjs`)"
 
@@ -113,9 +113,9 @@ The steps below mirror the real `recent` command (`bin/cmd/recent.mjs`, `bin/fea
     },
     ```
 
-=== "2. Descriptor (`bin/cmd/stats.mjs`)"
+=== "2. Descriptor (`bin/cmd/stats.mjs`)" <!-- example-path -->
 
-    Create a thin descriptor `bin/cmd/stats.mjs` that imports only from `../feature/stats.mjs`, matching `bin/cmd/recent.mjs`:
+    Create a thin descriptor `bin/cmd/stats.mjs` that imports only from `../feature/stats.mjs`, matching `bin/cmd/recent.mjs`: <!-- example-path -->
 
     ```js
     import { statsMain } from '../feature/stats.mjs';
@@ -129,9 +129,9 @@ The steps below mirror the real `recent` command (`bin/cmd/recent.mjs`, `bin/fea
     };
     ```
 
-=== "3. Feature (`bin/feature/stats.mjs`)"
+=== "3. Feature (`bin/feature/stats.mjs`)" <!-- example-path -->
 
-    Put the command's workflow (argument validation, checking that `BANK` exists, calling `entity` and `infra`, printing output) in `bin/feature/stats.mjs`, matching `bin/feature/recent.mjs`:
+    Put the command's workflow (argument validation, checking that `BANK` exists, calling `entity` and `infra`, printing output) in `bin/feature/stats.mjs`, matching `bin/feature/session/recent.mjs`: <!-- example-path -->
 
     ```js
     import { existsSync } from 'node:fs';
@@ -162,7 +162,7 @@ The steps below mirror the real `recent` command (`bin/cmd/recent.mjs`, `bin/fea
     node --test bin/map.test.mjs
     ```
 
-    If a file lands in the wrong directory or duplicates a regex or layer array into `bin/feature/stats.mjs`, the mapping table below shows which test fails.
+    If a file lands in the wrong directory or duplicates a regex or layer array into `bin/feature/stats.mjs`, the mapping table below shows which test fails. <!-- example-path -->
 
 ## Misplacement to failing test mapping
 

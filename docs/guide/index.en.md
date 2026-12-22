@@ -16,8 +16,8 @@ A four-stage loop; each stage has its own page.
 ```mermaid
 flowchart LR
   S["Work session<br/>agent + hook"]:::cli --> L["Logs and stubs<br/>work/&lt;project&gt;/log"]:::store
-  L --> C["Curate<br/>logs into knowledge"]:::feature
-  C --> K["Knowledge, rules, skills<br/>in the bank"]:::knowledge
+  L --> C["Curate<br/>logs into rules and skills"]:::feature
+  C --> K["Rules, skills<br/>(sessions write knowledge)"]:::knowledge
   K -->|"context at session start"| S
 ```
 
@@ -106,7 +106,7 @@ flowchart LR
 
     ---
 
-    54 measures from `audit/history.jsonl`, compared against thresholds you approve before reading numbers.
+    72 measures from `audit/history.jsonl`, compared against thresholds you approve before reading numbers.
 
     [:octicons-arrow-right-24: Audit](audit.md)
 

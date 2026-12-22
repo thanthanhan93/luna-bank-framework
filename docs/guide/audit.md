@@ -42,7 +42,7 @@
 ```mermaid
 flowchart LR
     S["Dữ liệu phiên, bank,<br/>Curate, PR"]:::source --> SN["Snapshot<br/>Ghi audit/history.jsonl"]:::collect
-    SN --> RP["Report<br/>Tính 54 measure khi đọc"]:::compute
+    SN --> RP["Report<br/>Tính 72 measure khi đọc"]:::compute
     RP --> DB["Dashboard<br/>Trang HTML 4 tab + thuật ngữ"]:::compute
     RP --> AU["Audit<br/>Đối chiếu ngưỡng bạn duyệt"]:::decision
 ```
@@ -140,10 +140,9 @@ Mỗi kết quả nêu ID, kỳ, giá trị, đơn vị, cỡ mẫu `n` và danh
     - **Dòng lịch sử sai định dạng.** Bị bỏ qua kèm cảnh báo trên stderr; các dòng hợp lệ vẫn được đọc.
     - **Lỗi lệnh.** ID không tồn tại, thiếu giá trị `--id`, hoặc kết hợp `--pr` với `--id` hay `--all` đều báo lỗi usage trên stderr và exit `2`.
 
-## 54 measure đo lường những gì?
+## 72 measure đo lường những gì?
 
-Report và dashboard có 54 measure, chia vào 4 tab của dashboard.
-Mỗi measure trả lời một câu hỏi cụ thể; mở từng nhóm dưới đây để xem danh sách đầy đủ.
+Report có 72 measure (xem danh sách đầy đủ trong `docs/spec/audit/instruments.md` và `bin/feature/audit/measures.mjs`). Các bảng dưới đây liệt kê các measure chính trên 4 tab của dashboard.
 
 ??? info "Tab Tổng quan (10 measure)"
     | Measure | Trả lời câu hỏi |
@@ -217,7 +216,7 @@ Mỗi measure trả lời một câu hỏi cụ thể; mở từng nhóm dưới
 
 ### Ví dụ cách đọc kèm giới hạn
 
-Năm measure dưới đây minh họa cách đọc con số cùng giới hạn đi kèm; định nghĩa đầy đủ của cả 54 measure nằm trong `docs/spec/audit/instruments.md`.
+Năm measure dưới đây minh họa cách đọc con số cùng giới hạn đi kèm; định nghĩa đầy đủ của cả 72 measure nằm trong `docs/spec/audit/instruments.md`.
 
 | Câu hỏi | Measure và cách đọc | Giới hạn cần xem |
 |---|---|---|
