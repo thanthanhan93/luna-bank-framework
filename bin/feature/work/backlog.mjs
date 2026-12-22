@@ -1,9 +1,9 @@
-// backlogCmd: the `backlog list|show|add|status|assign|comment|todo|claim|release|drop|done` flows (`sync` is routed in backlogMain). Layout, ids and claim keys live in bin/entity/backlog.mjs.
+// backlogCmd: the `backlog list|show|add|status|assign|comment|todo|claim|start|done|release|drop` flows (`sync` is routed in backlogMain). Layout, ids and claim keys live in bin/entity/backlog.mjs.
 import { existsSync, mkdirSync, writeFileSync, rmSync, linkSync, unlinkSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { clip } from '../../infra/fs.mjs';
-import { git } from '../../infra/git.mjs';
+import { branch, git, gitChecked, project, repoRoot } from '../../infra/git.mjs';
 import { parse, setFm } from '../../infra/frontmatter.mjs';
 import { today } from '../../infra/time.mjs';
 import { BANK, NO_BANK } from '../../infra/roots.mjs';
@@ -17,7 +17,7 @@ import { planParentColors, writeParentColors, assignParentColors, mutateItemRef,
 
 const ADD_USAGE = `usage: bank backlog add "<title> (<=5 words)" --kind <${KINDS.join('|')}> [--parent <id>] [--id <id>] [--source <s>] [--intent "<finish line>"] [--assignee <agent>] [--waits-on <item|condition>] [--measure <id>] [--cause <path:line|PR n>] [--catchable yes|no]`;
 const DONE_REMINDER = 'reminder: update the session log in place; run log-close <logfile> if the user says the session is finished';
-const VERBS = ['list', 'show', 'add', 'tag', 'migrate-colors', 'status', 'assign', 'comment', 'todo', 'claim', 'done', 'release', 'drop', 'backfill-keys', 'sync'];
+const VERBS = ['list', 'show', 'add', 'tag', 'migrate-colors', 'status', 'assign', 'comment', 'todo', 'claim', 'start', 'done', 'release', 'drop', 'backfill-keys', 'sync'];
 
 const TODO_USAGE = 'usage: bank backlog todo <id> (--add "<text>" | --done <n,...> | --replace <n> "<text>")';
 const TODO_FLAGS = new Set(['--done', '--add', '--replace']);
@@ -451,6 +451,98 @@ function claimVerb(/** @type {BacklogCtx} */ X, /** @type {string} */ a) {
   }
 }
 
+const START_USAGE = 'usage: bank backlog start <id> --assignee <agent> [--by <author>]';
+
+/** Resolves origin's default branch; an unset origin/HEAD falls back to the usual names. */
+function originDefaultBranch(/** @type {string} */ root) {
+  const head = git('symbolic-ref', '--short', 'refs/remotes/origin/HEAD', { cwd: root });
+  if (head.startsWith('origin/')) return head.slice('origin/'.length);
+  for (const b of ['main', 'master']) if (git('rev-parse', '--verify', '-q', `refs/remotes/origin/${b}`, { cwd: root })) return b;
+  return '';
+}
+
+/** Runs `git fetch origin` and resolves the start ref `origin/<default-branch>`; a failed fetch warns on stderr and keeps the last-fetched refs, so an offline rerun still starts. */
+function ensureOriginBase(/** @type {string} */ root) {
+  if (!gitChecked('fetch', 'origin', { cwd: root, long: true }).ok) console.error('bank: backlog start: warning: git fetch origin failed; starting from the last-fetched origin refs');
+  const name = originDefaultBranch(root);
+  return name ? { ok: true, base: `origin/${name}` } : { ok: false, error: `no origin remote with a default-branch ref under ${root}` };
+}
+
+/** Creates or reuses `.worktrees/<id>` on branch `<id>`, branched from `base` (a full ref like `origin/<default-branch>`); never resets or deletes an existing worktree or its commits. */
+function ensureWorktree(/** @type {string} */ root, /** @type {string} */ id, /** @type {string} */ base) {
+  const wt = join(root, '.worktrees', id);
+  if (existsSync(wt)) {
+    const b = branch(wt);
+    return b === id ? { ok: true, wt } : { ok: false, error: `.worktrees/${id} exists on branch '${b || 'unknown'}', not '${id}'; not touched` };
+  }
+  const own = git('rev-parse', '--verify', '-q', `refs/heads/${id}`, { cwd: root });
+  mkdirSync(join(root, '.worktrees'), { recursive: true });
+  git('worktree', 'add', wt, ...(own ? [id] : ['-b', id, base]), { cwd: root, long: true });
+  return existsSync(wt) && branch(wt) === id ? { ok: true, wt } : { ok: false, error: `git worktree add failed (branch '${id}' may be checked out elsewhere)` };
+}
+
+/** Start preconditions, all checked before anything changes. */
+function startPrecheck(/** @type {BacklogCtx} */ X, /** @type {string} */ id) {
+  const { proj, p } = X;
+  const cwdProject = project();
+  if (cwdProject && cwdProject !== proj) return { ok: false, error: `item ${id} belongs to project '${proj}' but this checkout is '${cwdProject}'; run backlog start from that project's checkout` };
+  if (!existsSync(p(id))) return { ok: false, error: `unknown item ${id}; run backlog list` };
+  const parsed = parse(readFileSync(p(id), 'utf8'));
+  if (!intentOf(parsed?.body || '')) return { ok: false, error: `${id}: no Intent: line; set one with backlog status ${id} --intent "<finish line>"` };
+  const waitsOn = typeof parsed?.fm?.['waits-on'] === 'string' ? parsed.fm['waits-on'].trim() : '';
+  if (waitsOn && okId(waitsOn) && isOpen(proj, waitsOn)) return { ok: false, error: `${id}: waits-on open item '${waitsOn}'` };
+  const owner = ownerOf(proj, id);
+  if (owner && owner !== id) return { ok: false, error: `${id}: linked to branch '${owner}', not '${id}'` };
+  const fmStatus = parsed?.fm?.status;
+  return { ok: true, status: STATUSES.includes(fmStatus) ? fmStatus : '' };
+}
+
+/** One command for a bot or coordinator starting a ticket: fetch, worktree, claim, assign, running; prints the absolute worktree path. */
+async function startVerb(/** @type {BacklogCtx} */ X, /** @type {string} */ a) {
+  const { hasFlag, flag } = X;
+  if (badToken(flag('--assignee'))) { console.error(START_USAGE); return 2; }
+  if (hasFlag('--by') && badToken(flag('--by'))) { console.error('bank: backlog start: --by needs a non-empty author'); return 2; }
+  const pre = startPrecheck(X, a);
+  if (!pre.ok) { console.error(`bank: backlog start: ${pre.error}`); return 2; }
+  const root = repoRoot();
+  if (!root) { console.error('bank: backlog start: not a git checkout'); return 2; }
+  /** @type {string[]} */
+  const doneSteps = [];
+  /** @param {string} name @param {() => Record<string, any> | Promise<Record<string, any>>} fn */
+  const step = async (name, fn) => {
+    const r = await fn();
+    if (r.ok) { doneSteps.push(name); return r; }
+    console.error(`bank: backlog start: step '${name}' failed: ${r.error}; done before the failure: ${doneSteps.join(', ') || 'none'}`);
+    return null;
+  };
+  /** @param {string[]} xs */
+  const verbCtx = xs => ({ ...X, args: xs, ...parseVerbArgs(xs) });
+  const byArgs = hasFlag('--by') ? ['--by', flag('--by')] : [];
+  const fetched = await step('git fetch origin', () => ensureOriginBase(root));
+  if (!fetched) return 1;
+  const wtd = await step(`git worktree add .worktrees/${a}`, () => ensureWorktree(root, a, fetched.base));
+  if (!wtd) return 1;
+  const claimArgs = ['--branch', a, '--checkout', root];
+  const claimed = await step('backlog claim', () => (claimVerb(verbCtx(claimArgs), a) === 0
+    ? { ok: true }
+    : { ok: false, error: `claim ${a} refused, see the message above` }));
+  if (!claimed) return 1;
+  const assignArgs = [a, flag('--assignee'), ...byArgs];
+  const assigned = await step('backlog assign', () => (assignVerb(verbCtx(assignArgs), a) === 0
+    ? { ok: true }
+    : { ok: false, error: 'assign refused, see the message above' }));
+  if (!assigned) return 1;
+  if (pre.status !== 'running') {
+    const statusArgs = [a, 'running', ...byArgs];
+    const moved = await step('backlog status running', async () => (await statusVerb(verbCtx(statusArgs), a) === 0
+      ? { ok: true }
+      : { ok: false, error: 'status running refused, see the message above' }));
+    if (!moved) return 1;
+  }
+  console.log(wtd.wt);
+  return 0;
+}
+
 function releaseVerb(/** @type {BacklogCtx} */ X, /** @type {string} */ a) {
   const { proj, c, args } = X;
   return withItemLock(proj, a, () => {
@@ -550,6 +642,7 @@ async function backlogCmd(proj, [verb, ...args]) {
   if (verb === 'comment') return commentVerb(X, id);
   if (verb === 'todo') return todoVerb(X, id);
   if (verb === 'claim') return claimVerb(X, id);
+  if (verb === 'start') return await startVerb(X, id);
   return Object.hasOwn(TAKEN_VERBS, verb) ? TAKEN_VERBS[verb](X, id) : 2;
 }
 

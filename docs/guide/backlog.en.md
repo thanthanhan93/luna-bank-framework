@@ -86,6 +86,8 @@ An item with kind `fix` needs `Cause:` recorded (the first point where the syste
 
 ### Who takes the work and records progress?
 
+When a bot or coordinator starts a ticket, it runs one command `bank backlog start <id> --assignee <agent>` from the ticket's repo: it fetches, creates `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>`, claims, assigns and sets `running`, then prints the absolute worktree path; `claim`, `assign` and `status` stay as separate verbs for handoff, reassignment and the Kanban board.
+
 1. The status mover attaches the item to a branch with `bank backlog claim <id>` from that branch's worktree.
    A bot or coordinator outside the worktree can pass `--branch <b> --checkout <dir>` as well.
 2. The mover runs `bank backlog assign <id> <agent>`, then `bank backlog status <id> running` before the worker starts.
