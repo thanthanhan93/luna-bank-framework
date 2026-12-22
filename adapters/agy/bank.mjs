@@ -229,7 +229,6 @@ const HANDLERS = {
     const reason = outs.map(denyOf).find(Boolean);
     return reason ? { decision: 'deny', reason } : null;
   },
-  // PreInvocation fires before every model call; only invocation 0 runs prompt-submit guards, while later calls run the lead-only mid-turn context-check.
   async PreInvocation({ run, ev, input }) {
     if (input.invocationNum > 0) {
       ev.hook_event_name = 'PostToolUse';
