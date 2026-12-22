@@ -22,7 +22,8 @@ Orca's "no subagents" note is overridden: hiring in-session subagents is this ta
 - No Orca worker; stay on this CLI; `prompts/pstack/models.md` is the starting point, and a change of model follows `prompts/protocol/protocol.md` `Dispatch` (reason recorded in a `DEFAULT:` comment).
 - Subagent prompt prefix: `Read ~/.config/luna-bank/framework/prompts/agents/<role>.md and act as that role.`, naming `.worktrees/<id>`, scope/files, checks.
 - Keep role report formats verbatim; for `reviewer` (`prompts/agents/reviewer.md`), keep `VERDICT:` and `REVIEWED:` (ledger hook parses `VERDICT:`).
-- Own edits: session log, backlog comments/Todos, checks, merging `origin/<default-branch>`, opening PR.
+- Own edits: session log, backlog comments/Todos, checks, merging `origin/<default-branch>`, opening PR, knowledge notes (`knowledge/`).
+- Subagent reports a verified fact for the knowledge bank: the lead writes it into the note itself (protocol `Knowledge` `Write`) and names the note path in the reply.
 
 ## Review and PR
 - Implementer done: run applicable tests and CI gates on that head before review.
@@ -57,5 +58,5 @@ Coordinator-spawned: `orca orchestration ask` and wait. Owner-invoked: ask owner
 ## Completion
 - Read `prompts/protocol/kanban.md` (`Todo`, `Review`), run `bank backlog show <id>`, tick finished Todos (`bank backlog todo <id> --done ...`).
 - Read `prompts/protocol/log.md`; write log before reporting.
-- Coordinator-spawned: send `worker_done` once with PR URL, final head SHA, reviewer verdict on that head, log path, exact checks + results, what was not checked.
+- Coordinator-spawned: send `worker_done` once with PR URL, final head SHA, reviewer verdict on that head, log path, exact checks + results, what was not checked, and one `Knowledge:` line naming each note added, corrected or invalidated with its source (`Knowledge: none` when no note changed).
 - Owner-invoked: report same summary; stay open.
