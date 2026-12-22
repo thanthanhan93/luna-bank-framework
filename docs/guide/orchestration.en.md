@@ -228,42 +228,41 @@ sequenceDiagram
     A failed `worker_done` report never counts as success.
     If a lead's PR report omits the session log path, the dispatcher session rejects it and sends the lead back via `orca orchestration send --to dispatch:<dispatch_id>` to write the log and report again.
 
-## How do lead and sub-dispatch report?
+## How does a lead run an item and report?
 
-A lead must run in its own Orca session (one lead per item, running `claude`'s `role-lead` model with `--effort <level>`) because the `no-nested-subagent` rule stops in-session subagents from spawning further subagents.
-The lead coordinates its item via **sub-dispatch**: starting helper workers (`implementer`, `reviewer`), receiving their questions or `worker_done` in its own `check` inbox, and answering with `reply --id <message_id>`.
+A single `/lead <id> [preset]` kickoff (default `cheap`) is enough to bind a session to one backlog item and run it to a merge-ready PR; the lead never merges.
+The lead reports to **the coordinator** (a bot or you): when the kickoff carries a Task/Dispatch ID, the worktree and claim already exist and the coordinator moves item lanes; when you invoke it directly, the lead creates `.worktrees/<id>`, runs `bank backlog claim`, and moves lanes per `prompts/protocol/kanban.md`.
+The lead never edits item code, tests, or repo docs itself; it hires every `implementer`, `reviewer`, and `researcher` as an **in-session subagent** sharing `.worktrees/<id>` (no `isolation`, no Orca helper workers, and no CLI or model switches).
 
 ```mermaid
 flowchart TD
-    D["Dispatcher session<br/>Create run & start lead"]:::dispatcher --> L["Lead (/lead &lt;id&gt;)<br/>Split units & own item worktree"]:::lead
-    L -->|"worker-start"| HW1["Implementer (child worktree)<br/>Write tests & code"]:::worker
-    L -->|"worker-start"| HW2["Independent reviewer<br/>Check &lt;base-sha&gt;..&lt;head-sha&gt;"]:::reviewer
-    HW1 -->|"ask / worker_done"| L
-    HW2 -->|"VERDICT + evidence"| L
-    L -->|"All helpers settled"| PR["Merge child branches, open PR,<br/>write session log"]:::lead
-    PR -->|"worker_done (PR URL, verdict, SHA, log)"| D
+    C["Coordinator<br/>(bot or you)"]:::dispatcher --> L["Lead (/lead &lt;id&gt; [preset])<br/>Read item, split units, own .worktrees/&lt;id&gt;"]:::lead
+    L -->|"In-session subagent"| IMP["Implementer<br/>Write tests & code in .worktrees/&lt;id&gt;"]:::worker
+    IMP -->|"Commit on branch"| CHK["Lead runs tests & CI gates"]:::lead
+    CHK -->|"Independent subagent"| REV["Reviewer<br/>Check &lt;base-sha&gt;..&lt;head-sha&gt;"]:::reviewer
+    REV -->|"CHANGES / REJECT"| IMP
+    REV -->|"APPROVE final head"| PR["Tick Todo, write session log,<br/>open PR (never merge)"]:::lead
+    PR -->|"worker_done or direct report"| C
 ```
 
-The lead must wait until **every helper worker has settled** (`worker_done`, failed start, stop, or abandon) before sending its own `worker_done` to the dispatcher session, and must name any helper that failed.
-If `orca orchestration worker-start` fails, the lead asks the dispatcher session via `ask` and stops, never coding the unit itself.
+When facing a non-reversible choice, an `agy` quota or account-changed error, or a unit still blocked after escalation, the lead reports to the coordinator (`orca orchestration ask` when bot-spawned, or asks you directly) and waits.
+If context passes the lead limit (`Context <N>k tokens, past the lead limit`), the lead finishes the current unit, writes a `Handoff:` section in the session log, posts `HANDOFF: <log path>` on the item, and asks the coordinator for a replacement.
 
-=== "1. Lead receives the item"
+=== "1. Receive item & set up"
 
-    The lead's spec starts with `Read <worker-md> before anything else.`, then `/lead <id>` (`<worker-md>` must be an existing absolute path; `prompts/commands/lead/SKILL.md` owns the lead workflow).
-    The lead follows `poteto-mode` and its bank and Orca extensions to split, delegate and review the work.
+    The kickoff needs only `/lead <id>` and an optional preset name (default `cheap`); `prompts/commands/lead/SKILL.md` owns the full procedure.
+    The lead reads the item with `bank backlog show <id>`, reads any `Plan:` file and named `Handoff:` log (verifying leftover git state so finished work is never redone), then loads `poteto-mode`, `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md`, and `prompts/pstack/models.md`.
 
-=== "2. Dispatch helpers & reply"
+=== "2. Hire subagents & review"
 
-    The lead creates a child worktree per parallel unit, runs `orca worktree set --worktree path:<worktree> --parent-worktree current` from the item worktree, and runs `orca orchestration worker-start`.
-    When a helper sends a question to `check`, the lead answers using:
+    Each unit goes to an in-session `implementer` subagent (and `researcher` when needed), starting its prompt with `Read ~/.config/luna-bank/framework/prompts/agents/<role>.md and act as that role.` plus the `.worktrees/<id>` path, file scope, and checks.
+    The lead runs the tests and CI gates itself on the new head, then hires an independent `reviewer` subagent on the resolved SHA range `<base-sha>..<head-sha>` (preserving its `VERDICT:` and `REVIEWED:` format).
+    After two failed review rounds on a unit, the lead re-runs `implementer` with the `escalation` row of `prompts/pstack/models.md`; if a blocking finding still survives, it stops and reports blocked to the coordinator.
 
-    ```sh
-    orca orchestration reply --from <terminal-id> --id <message_id> --body "<answer>"
-    ```
+=== "3. Open PR, log & report"
 
-=== "3. Merge & report"
-
-    Once an independent reviewer returns `VERDICT: APPROVE` on resolved SHAs, the lead merges child branches into the item branch, removes child worktrees (`git worktree remove`), merges `origin/main` into the item branch, opens the PR, writes its session log, and sends `worker_done` with the PR URL, verdict, pinned head SHA, and session log path.
+    Before opening the PR, the lead runs `git fetch` and merges `origin/<default-branch>` into the item branch (never rebases), runs the full check suite on the final head, and gets an independent `reviewer` `APPROVE` on that exact commit.
+    It then opens the PR (owning it until CI is green with no conflicts or open review threads), ticks finished Todo lines via `bank backlog show <id>` and `bank backlog todo <id> --done ...`, writes the session log per `prompts/protocol/log.md`, and sends `worker_done` (or reports directly to you) with the PR URL, final head SHA, verdict, session log path, exact check commands with results, and what was not checked.
 
 ??? info "10-step backlog item lifecycle and status transitions"
     | # | Who | What happens | Item status |
@@ -272,9 +271,9 @@ If `orca orchestration worker-start` fails, the lead asks the dispatcher session
     | 2 | Brainstormer | Hands the item to the dispatcher session when you ask (or you hand it over directly). | `ready` |
     | 3 | Dispatcher session | Creates worktree from `origin/main`, runs `bank backlog claim`. | `ready` |
     | 4 | Dispatcher session | Creates run (`run-create`), starts lead, registers lead's role. | `running` |
-    | 5 | Lead | Splits item into units, writes briefs, dispatches implementers. | `running` |
-    | 6 | Implementer, then reviewer | Implementer writes test and code; independent reviewer checks SHA range. | `running` |
-    | 7 | Lead | Merges `origin/main` into branch, opens PR, writes session log, sends `worker_done`. | `running`, then `review` |
+    | 5 | Lead | Splits item into units, writes briefs, hires in-session `implementer` subagents. | `running` |
+    | 6 | Implementer, then reviewer | Implementer writes test and code; lead runs checks and hires an independent `reviewer` subagent on the SHA range. | `running` |
+    | 7 | Lead | Merges `origin/main` into branch, gets independent review on final head, ticks Todo, opens PR, writes session log, sends `worker_done`. | `running`, then `review` |
     | 8 | Dispatcher session | Reads `worker_done`, sets `review` in that same turn and only after the PR exists, reconciles `bank backlog list` with `gh-axi pr list`. | `review` |
     | 9 | Dispatcher session | Reports merge-ready PRs; items waiting on your merge approval stay in `review`; items waiting on your plan approval or choice are set to `todo` with `waits-on: owner`; an item stopped by an obstacle is set to `blocked` with the obstacle. | `review` |
     | 10 | You | Approve and merge each PR; `backlog sync` closes the item. | `done` |

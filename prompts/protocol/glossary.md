@@ -154,7 +154,7 @@ The session that runs a project's backlog: takes tasks, starts one item lead per
 
 ### Item lead
 
-The session that runs one backlog item to a merge-ready PR from the item's worktree by dispatching its units to delegates; never merges. Steps: `prompts/commands/lead/SKILL.md`.
+The session that runs one backlog item to a merge-ready PR from the item's worktree using in-session subagents; never merges. Steps: `prompts/commands/lead/SKILL.md`.
 
 ### Worker
 

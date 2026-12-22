@@ -1,62 +1,66 @@
 ---
 name: lead
-description: Runs one backlog item end to end by dispatching implementer and reviewer units, reviewing their diffs, and opening the PR; never merges. Use when asked to "run this backlog item as lead" or in dispatcher spawn specs.
-argument-hint: "<item-id>"
+description: Runs one backlog item end to end by hiring in-session subagents, verifying checks, getting independent review on the final head, updating Todo and session log, and opening a merge-ready PR; never merges. Use when running a backlog item as lead via /lead <item-id> [preset].
+argument-hint: "<item-id> [preset]"
 disable-model-invocation: true
 ---
 
-One `/lead` call binds this session to one backlog item and runs it to a merge-ready PR (never merge).
-Invoke `poteto-mode`, Read `prompts/pstack/bank.md` and `prompts/pstack/orca.md`, and work the item through them; they decide how the item's units are split, delegated and reviewed.
-Orca tells every worker "Do only this task, yourself: no subagents or helper workers unless the task asks": for you the task asks, because dispatch is the task.
-
-## Scope
-- Never edit item code, tests or docs in the item's scope yourself: every such edit goes to an `implementer` unit (`prompts/protocol/dispatch.md` `Review`).
-- You edit only your session log and `bank backlog` state, and commit the diffs your reviewers passed.
-- When briefing a reviewer subagent or worker (`prompts/agents/reviewer.md`), keep the role's own report format (`VERDICT:` line included) and never redefine `VERDICT:` in the prompt: the ledger hook parses the verdict from that format.
-
-## On every wake
-- On every wake (an escalation prompt, any orchestrator message, an idle-turn nudge), run `orca orchestration check --terminal <your terminal handle>` exactly once, before any other command.
-- The check returns the replies sent to you; a status command (`worker-show`, `run-show`, `worker-list`) never lists them.
-- When it returns replies: restate each reply in one line, then carry out every one of them before you start any unit or end the turn.
-- When it returns none: report "still waiting" and end the turn; say "still waiting" or "no reply yet" only after this result.
-- Never end a turn with a pending reply unread or unacted.
+One `/lead <item-id> [preset]` call binds this session to one backlog item and runs it to a merge-ready PR (never merge).
+The caller that started this session is the **coordinator** (a bot or the owner): **coordinator-spawned** when the kickoff carries a Task/Dispatch ID, **owner-invoked** otherwise.
+Orca tells every worker "Do only this task, yourself: no subagents or helper workers unless the task asks": for you the task asks, because hiring in-session subagents is the task.
 
 ## Setup
-- When invoked by a user (`/lead <id>`, no Task/Dispatch ID in kickoff):
+- Pick the preset named in the kickoff (default `cheap`); Read `prompts/protocol/dispatch.md` and `prompts/pstack/models.md` for role models and effort.
+- Invoke `poteto-mode` and Read `prompts/pstack/bank.md` for worktree and PR flow.
+- Run `bank backlog show <id>` and Read the item's `Plan:` file when present.
+- Kickoff names a `Handoff:` log: Read that `Handoff:` first and verify leftover commits, uncommitted edits, and unverified points via git before starting any unit; never redo finished work.
+- Owner-invoked (no Task/Dispatch ID):
   1. Run `git fetch`.
-  2. Create an exclusive worktree `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>` (the id is `<key>-<title slug>`, `backlog.md` `Id`).
-  3. Claim the item with `bank backlog claim <id> --branch <id> --checkout <git-common-dir>`, and work inside `.worktrees/<id>`.
-  4. No dispatcher runs the item and you hold its link: you are its status mover; move its lanes per `prompts/protocol/kanban.md`.
-- When dispatcher-spawned, never run `bank backlog status`: the dispatcher is the mover; record progress with `bank backlog comment`.
-- When the kickoff names a log whose `Handoff:` section hands this item to you, you take over the item worktree from the lead that wrote it: Read that `Handoff:` first and verify the leftover work (commits, uncommitted edits, unverified points) before any unit; never redo finished work.
-- Read `prompts/protocol/dispatch.md` and name the item worktree per its `Naming`.
-- Before the first unit, route each unit by its `Target CLI`, `Route` and `Model`: this is a multi-CLI run; `Route` decides in-session subagent or Orca worker per unit.
+  2. Create an exclusive worktree `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>` (id format: `prompts/protocol/backlog.md` `Id`).
+  3. Run `bank backlog claim <id> --branch <id> --checkout <git-common-dir>`, work inside `.worktrees/<id>`, and Read `prompts/protocol/kanban.md` to move item lanes.
+- Coordinator-spawned (Task/Dispatch ID present): worktree and claim already exist; never run `bank backlog status` (the coordinator moves lanes); record progress with `bank backlog comment <id> ...` and update Todo lines with `bank backlog todo`.
 
-## Report to the dispatcher
-Dispatcher-spawned: report each case below with `ask` and wait for the reply. User-invoked: ask the user instead.
-- `orca orchestration worker-start` fails: report it and stop; never code the unit.
-- A choice the owner must make:
-  - Reversible: pick the default, record `bank backlog comment <id> "DEFAULT: <choice> - owner to confirm"`, and go on.
-  - Otherwise: report it and wait.
-  - Never run `bank question ask`.
-- An `agy` worker stops on a quota limit or an account-changed error:
-  - Report it.
-  - After the reply, restart the same unit on the same model and worktree.
-  - Never switch the `agy` account yourself: the account is shared by every session on the Orca host.
-- A unit blocked after its fix rounds (`prompts/protocol/dispatch.md` `Review`): report it with the finding and its evidence.
-- Never end a turn while a suite still runs in the background.
-- Before a measured run that loads the host (parallel test copies, a stress run): add tag `stress-test` to the item when it lacks it (`tag add`, `prompts/protocol/backlog.md` `Commands`), then `ask` for a load window; after the grant, start that run as its own unit.
-  - Brief that unit to end the run before the closing time the grant names.
-  - Report the window's end with `ask` as soon as the run ends.
+## Scope and delegation
+- Item code, tests, or repo docs in scope: never edit them yourself; hire every `implementer`, `reviewer`, and `researcher` as an in-session subagent in your own session, sharing `.worktrees/<id>` (no `isolation`).
+- Start no Orca worker and do not switch CLI or model yourself.
+- Every subagent prompt: start with `Read ~/.config/luna-bank/framework/prompts/agents/<role>.md and act as that role.`, naming the `.worktrees/<id>` path, the unit's scope and files, and its verification checks.
+- Every role's report format: keep it verbatim; when hiring a `reviewer` (`prompts/agents/reviewer.md`), keep `VERDICT:` and `REVIEWED:` and never redefine `VERDICT:` in the prompt, because the ledger hook parses it.
+- Own edits: edit only your session log and `bank backlog` comments and Todos, run verification checks yourself, commit reviewed diffs, and open the PR.
+
+## Review and PR
+- Implementer finishes a unit: run the applicable tests and CI gates yourself on the implementer's head before review.
+- Unit ready for review: hire an independent `reviewer` subagent that did not write the diff, passing resolved commit SHAs `<base-sha>..<head-sha>` (never branch or ref names).
+- Reviewer returns `CHANGES` or `REJECT`: hire an `implementer` subagent to fix (commit on top, never amend).
+- Unit fails two review rounds: re-run `implementer` with the `escalation` model (`prompts/pstack/models.md`); if a blocking finding still survives, stop and report blocked to the coordinator with the finding and evidence.
+- Before opening the PR: run `git fetch`, merge `origin/<default-branch>` into the branch (never rebase), run the full check suite on the final head, and get an independent `reviewer` `APPROVE` on that exact final head commit.
+- PR ownership: open the PR ready (`prompts/pstack/bank.md`) and own it until merge-ready (CI green, no conflict, no open review thread); never merge, because only the owner approves a merge.
+
+## On every wake
+- Coordinator-spawned in Orca (an escalation prompt, coordinator message, or idle-turn nudge): run `orca orchestration check --terminal <your terminal handle>` once before any other command; status commands (`worker-show`, `run-show`, `worker-list`) never list inbox replies.
+- Replies returned: restate each reply in one line, then carry out every one before starting any unit or ending the turn.
+- No replies returned: report "still waiting" and end the turn; say "still waiting" or "no reply yet" only after this result.
+- Pending replies: never end a turn with a reply unread or unacted.
+
+## Report to the coordinator
+Coordinator-spawned: report each case below with `orca orchestration ask` and wait for the reply. Owner-invoked: ask the owner directly.
+- Choice the owner must make:
+  - Reversible: pick the default, record `bank backlog comment <id> "DEFAULT: <choice> - owner to confirm"`, and continue.
+  - Non-reversible or unable to meet the finish line: ask the coordinator and wait.
+- `agy` quota limit or account-changed error: report to the coordinator and wait; never switch the `agy` account yourself, because the account is shared by every session on the host.
+- Unit blocked after the escalation round: report it with the finding and its evidence.
+- Load-heavy or stress run (parallel test copies, stress run): add tag `stress-test` when missing (`bank backlog tag add`, `prompts/protocol/backlog.md` `Commands`), ask the coordinator for a load window, end the run before the granted closing time, and report the window's end as soon as it finishes.
+- Suite still running in the background: never end a turn until it completes.
 
 ## Handoff at context limit
-When a hook line says `Context <N>k tokens, past the lead limit`, hand the item to a fresh lead: compaction loses your context.
-After your `worker_done` under `Completion`, end the turn with no handoff: the item is finished.
-- Start no new unit; finish the current one (its worker's `worker_done` read, its diff reviewed and committed).
-- Write the session log per `prompts/protocol/log.md` with a `Handoff:` section per its `## Handoff`, adding each in-flight worker's dispatch id, the PR and its pinned head SHA.
+- Hook line says `Context <N>k tokens, past the lead limit`: hand the item to a fresh lead, because compaction loses context.
+- `worker_done` already sent under `Completion`: end the turn with no handoff, because the item is finished.
+- Start no new unit; finish the current one (subagent done, diff reviewed and committed).
+- Read `prompts/protocol/log.md` and write the session log with a `Handoff:` section (`prompts/protocol/log.md` `Handoff`), including the PR and its pinned head SHA.
 - Run `bank backlog comment <id> "HANDOFF: <log path>"`.
-- Send the `ask` (context limit reached, the log path) and wait: the dispatcher stops you and starts the replacement.
+- Ask the coordinator to replace you (context limit reached and log path) and wait.
 
 ## Completion
-- **Dispatcher-spawned** (kickoff carries a Task/Dispatch ID): write a session log per `prompts/protocol/log.md`; Read `prompts/protocol/kanban.md` `Todo` and `Review` and tick each finished Todo line with `bank backlog todo --done`; then send `worker_done` with the PR URL, the reviewer verdict, the pinned head SHA and the log path.
-- **User-invoked**: report the result to the user and stay open.
+- Todo update: Read `prompts/protocol/kanban.md` `Todo` and `Review`, run `bank backlog show <id>`, and tick every finished Todo line with `bank backlog todo <id> --done ...`.
+- Session log: Read `prompts/protocol/log.md` and write the session log before reporting done.
+- Coordinator-spawned: send `worker_done` once with the PR URL, final head SHA, reviewer verdict on that head, session log path, exact check commands with results, and what was not checked.
+- Owner-invoked: report the same summary to the owner and stay open.
