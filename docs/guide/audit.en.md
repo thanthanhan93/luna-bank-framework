@@ -170,11 +170,11 @@ Each measure answers one question; expand each group below to see the full list.
     | `curate-usd-burned` | How much USD does curate burn per week? |
     | `curate-role-cost-and-timeouts` | Which role costs the most per call and times out most often? |
     | `curate-usd-per-kept-item` | Curate cost per kept item? |
-    | `curate-written-invalidated-share` | Share of curate-written notes later invalidated? |
+    | `curate-written-invalidated-share` | Share of bank knowledge notes later invalidated? |
     | `curate-accept-share` | Share of drafts accepted? |
     | `curate-accepted-items-per-run` | Items accepted per run? |
     | `curate-finding-share-by-kind` | Breakdown of findings curate catches itself? |
-    | `curate-decline-reasons-by-layer` | Why are rules, skills and notes declined / skipped? |
+    | `curate-decline-reasons-by-layer` | Why are rules and skills declined / skipped? |
 
 ??? info "Tab Orchestrate (14 measures)"
     | Measure | Answers the question |

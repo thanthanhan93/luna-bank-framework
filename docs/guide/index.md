@@ -98,7 +98,7 @@ flowchart LR
 
     ---
 
-    Biến log phiên thành note, rule và skill; `curate-bg` tự chạy khi đủ `8` log đã kết thúc.
+    Biến log phiên thành rule và skill; curate không ghi note (phiên tự ghi khi xác minh fact). `curate-bg` tự chạy khi đủ `8` log đã kết thúc.
 
     [:octicons-arrow-right-24: Curate](curate.md)
 

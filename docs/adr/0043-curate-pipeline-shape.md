@@ -1,6 +1,8 @@
 # 0043: Curate pipeline shape: split roles, script mechanics, user gate, background runs
 
 - **Status:** accepted; the decline-reason decision is superseded by [ADR 0049](0049-curate-review-reasons.md) (proposals below, all merged: merged = accepted, ADR 0039 "Proposal status"; wayfinder `docs/wayfinder/curate-simplify/` tickets 01-04 resolved 2026-11-13; bank docs `bg-proposal`, `ledger-plan` settled by the user).
+
+  > Update (2026-12-22, LBF-336): the curate knowledge branch is removed. The writer role, the grep step, `write/manifest.json`, note staging and apply, `--veto-notes`, and the writer half of verify and repair are gone; the extractor reads only `Lessons:` and `Failures:` and emits only `lesson` candidates. Curate keeps rules and learned skills; the session that verifies a fact writes the knowledge note itself at once (`prompts/protocol/knowledge.md`). This supersedes the writer parts of decisions 3, 5 and 10, and the `knowledge/` half of decision 15.
 - **Date:** 2026-11-14
 - **Source:** `docs/proposals/2026-*-<stem>.md`, cited as `<stem>:<line>`: `curate-reread`, `curate-prep-all`, `curate-rule-prompt`, `session-close-curate`, `curate-protocol-review`, `curate-role-split`, `curate-agents-dedup`, `curate-simplify`, `curate-declined-ledger`, `curate-funnel`, `curate-skill-route`, `curate-writer-writes-once`, `curate-runner-patch`, `curate-prep-stub-drop`, `curate-backlog-split`.
   `wf/0N` = `docs/wayfinder/curate-simplify/0N-*.md`.
@@ -62,6 +64,9 @@
    - Rejected `pi -p` json: reported success on an error stop (`headless-report:50`).
    - Rejected a direct 9router call: rebuilds an agent loop; reversal conditions not met (`headless-report:51`).
 10. **Writer model:** the writer runs on sonnet with its prompt unchanged (`curate-writer-writes-once:101-104`).
+
+    > Update (2026-12-22, LBF-336): the writer role is removed; sessions write knowledge notes themselves. See the update under Status.
+
     - Rejected haiku with a new prompt: 70% of baseline tokens, one double write (`curate-writer-writes-once:105`).
     - Rejected sonnet with a new prompt: no token gain, two summaries over 80 chars (`curate-writer-writes-once:106`).
     - Deferred, not rejected: a judge plus writer split and a scripted write step, as larger changes (`curate-writer-writes-once:63-64`).
@@ -90,6 +95,9 @@
     - Rejected options: rationale not recorded.
 
 15. **Project scope: curate owns `knowledge/` and `rules/` of every project, and a claim for an unknown project is dropped as `unknown-project`:** sessions write points about other projects, so one run cannot be bound to one project's files (`curate-protocol-review:149,153,171-173`; `curator.md:21`).
+
+    > Update (2026-12-22, LBF-336): curate owns `rules/` only; sessions write `knowledge/` notes themselves the moment they verify a fact. The `unknown-project` drop for a claim whose scope has no folders stays.
+
     - Rejected options: rationale not recorded.
 
 ## Superseded

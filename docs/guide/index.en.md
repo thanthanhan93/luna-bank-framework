@@ -98,7 +98,7 @@ flowchart LR
 
     ---
 
-    Turn session logs into notes, rules, and skills; `curate-bg` runs automatically after `8` settled logs.
+    Turn session logs into rules and skills; curate writes no notes (sessions write them when they verify a fact). `curate-bg` runs automatically after `8` settled logs.
 
     [:octicons-arrow-right-24: Curate](curate.md)
 

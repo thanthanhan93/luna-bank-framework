@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Curate serves `docs/goals.md` "curate": it turns settled session logs into knowledge notes, rules and learned skills in the bank, with the user approving every rule and skill.
+Curate serves `docs/goals.md` "curate": it turns settled session logs into rules and learned skills in the bank, with the user approving every rule and skill. Curate writes no knowledge notes: the session that verifies a fact writes it into the note at once (`prompts/protocol/protocol.md` § Knowledge, `prompts/protocol/knowledge.md`).
 
 ## Terms
 
@@ -12,13 +12,13 @@ Scope, project: `prompts/protocol/glossary.md`.
 - **Closed**: frontmatter `closed: <timestamp>`; a stub with it is always closed; a log is closed while its mtime is at most `closed` plus `windows.log_closed_tolerance_ms`.
 - **Session ended**: two-question gate shared by curate (`prep`, `curate-bg`) and `log-sweep` (`bin/entity/log-list.mjs`): (1) closed and unmodified within `windows.log_closed_tolerance_ms` settles at once; (2) otherwise, if `session:` traces to a Claude (`~/.claude/sessions/<pid>.json`) or opencode (`.cache/opencode-sessions/<pid>.json`) pid, live holds (even idle over 2h) and dead (`ESRCH`) settles at once; with no traceable pid, idle at least `windows.session_idle_ms` (2h) settles.
 - **Settled log**: a readable non-stub log whose session ended and that is not held by an open run.
-- **Noise**: an orphan stub (no log of its session) whose session ended, or a unit whose log holds no curatable line under `Lessons:`, `Failures:` or `Facts:`.
+- **Noise**: an orphan stub (no log of its session) whose session ended, or a unit whose log holds no curatable line under `Lessons:` or `Failures:`.
 - **Open run**: a `running` or `ready` run; its unit and noise files are **held**: no other run takes them.
 - **Run states** (`status.json`): `running`, `ready`, `failed`, and `reviewed` once `committed.txt` exists; a `running` run not updated for `curate.lock_stale_ms` reads as `failed`; a `ready` run stays ready at any age.
-- **Run dir content**: a run's notes (`stage/knowledge/`) and drafts (`draft/`) live in the run dir and reach the bank only through `apply`.
-- **Error class** (`CLASSES`), set by validate and verify: `format` (the next step cannot parse or use the output: the run fails after the role's one retry), `omission` (something left out: accepted after the retry, recorded), `item` (one bad candidate, report or draft: that item drops after the retry, the run goes on).
-- **Drop**: a claim removed at validate (`unknown-project:<s>` or `invalid: <problem>`), or a writer report or draft removed by `verify --final` or by `apply` (`target-changed`).
-- **Outcome**: a writer manifest entry or a drafter draft; **resolved** when applied, declined or skipped; **unresolved** when dropped, refused, vetoed or undecided.
+- **Run dir content**: a run's drafts (`draft/`) live in the run dir and reach the bank only through `apply`.
+- **Error class** (`CLASSES`), set by validate and verify: `format` (the next step cannot parse or use the output: the run fails after the role's one retry), `omission` (something left out: accepted after the retry, recorded), `item` (one bad candidate or draft: that item drops after the retry, the run goes on).
+- **Drop**: a claim removed at validate (`unknown-project:<s>`, `invalid: <problem>`, or `no-lesson` for a curatable line that yielded no extractor candidate), or a draft removed by `verify --final` or by `apply` (`target-changed`).
+- **Outcome**: a drafter draft; **resolved** when applied, declined or skipped; **unresolved** when dropped, refused or undecided.
 - **Failure class**: `infra` (model, auth, budget, router, preflight: a retry cannot help), `timeout` (a timed-out or stuck-killed role call), else `content`.
 - **Cooldown**: the project's newest non-manual failed run is younger than `FAILED_COOLDOWN_MS`.
 - **Breaker**: the `BREAKER_FAILS` newest run-ledger lines of any project are all `infra` failures.
@@ -29,8 +29,7 @@ Scope, project: `prompts/protocol/glossary.md`.
 
 - `prompts/commands/curate/SKILL.md`: the orchestrator (drive, wait, report, y/n/e approval, commit) and its Rules.
 - `prompts/commands/curate/references/report-format.md`, `references/monitoring-debug.md`: report layout; failure inspection.
-- `prompts/commands/curate/agents/curate-extractor.md`: labels, scope, one candidate per claim (a curatable line holding several claims splits).
-- `prompts/commands/curate/agents/curate-writer.md`: fact grouping, worth, skip reasons, note writing, manifest.
+- `prompts/commands/curate/agents/curate-extractor.md`: labels, scope, one candidate per lesson (a curatable line holding several lessons splits; a line with no lesson yields none and validate drops it as `no-lesson`).
 - `prompts/commands/curate/agents/curate-drafter.md`: lesson grouping, destination, evidence, worth, `decline_hint`, `declined_before`, drafts.
 - `prompts/protocol/protocol.md` § Rules (rule conditions), `prompts/protocol/rule-skill.md` § Description, `prompts/protocol/knowledge.md` (note format, knowledge test, Repo path), `prompts/protocol/glossary.md` § Scope.
 
@@ -38,12 +37,12 @@ Scope, project: `prompts/protocol/glossary.md`.
 
 Reads from the bank:
 - `work/<p>/log/*.md`: logs and stubs (`session:`, `cwd:`, `transcript:`, `closed:`, extract sections); never `log/archive/`.
-- `knowledge/`: INDEX rows, `knowledge/<scope>/overview.md` `## Repo path`, existing notes; `knowledge/<s>` or `work/<s>` existence for scope drops.
+- `knowledge/`: INDEX rows, existing notes through the INDEX (`knowledge/<s>` or `work/<s>` existence for scope drops).
 - `rules/global/`, `rules/<p>/`, `skills/<scope>/` and framework skills under `prompts/skills/` and `prompts/commands/`.
 - `curate/decisions.jsonl`, through per-layer slices only.
 
 Writes to the bank:
-- `knowledge/<scope>/<slug>.md`, `rules/<scope>/<slug>.md`, `skills/<scope>/<name>/SKILL.md` (apply only).
+- `rules/<scope>/<slug>.md`, `skills/<scope>/<name>/SKILL.md` (apply only).
 - `work/<p>/log/archive/` (commit moves); `curate/decisions.jsonl` (apply declines, commit skips).
 - One git commit and push of the whole bank, through `bank sync` ([README](README.md)).
 - `.cache/curate/`: run dirs (file list: `docs/map.md` /curate), `bg.lock`, `bg.log`, `bg-skip.json`, run ledger `runs.jsonl`; `bank ui` (`curateNoticeLine`) reads them for its notice line.
@@ -108,7 +107,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 | project | normal | preflight, prep (or resume), steps 5-10; `status.json` `ready` with `counts`, `costUsd`, `costUnknown`, `roleCosts`; one run-ledger line; lock released | - | test: bin/feature/curate/driver.test.mjs "driver: full pipeline reaches ready with counts and roleCosts, lock released" |
 | each step | normal | `status.json` `running` with `step` (plus `role`, `attempt` during a role call) | - | test: bin/feature/curate/driver.test.mjs "driver: status names the role and attempt while a call runs" |
 | preflight | normal, backend `claude` | one streamed call per distinct role model alias within `curate.agent_timeout_ms / 40`; skipped when URL or key is unset | - | test: bin/feature/curate/preflight.test.mjs "preflight: every role model answers 2xx -> null, one call per distinct model alias" |
-| preflight | backend `agy` | `agy models` must list the three `curate.agy_extractor_model`, `agy_writer_model`, `agy_drafter_model` within `curate.agent_timeout_ms / 40`; the router is not called | a missing model, exec error or timeout fails the run at `preflight` (class `infra`, reason names the model) | test: bin/feature/curate/preflight.test.mjs "preflight: backend=agy with every configured model listed -> null, never calls the router", "preflight: backend=agy with a configured model missing -> reason names it", "preflight: backend=agy exec error and timeout -> reason"; test: bin/feature/curate/driver.test.mjs "driver: backend=agy runs preflight (a listing failure ends failed at preflight) and logs agy models with null effort in roles.jsonl" |
+| preflight | backend `agy` | `agy models` must list the two `curate.agy_extractor_model`, `agy_drafter_model` within `curate.agent_timeout_ms / 40`; the router is not called | a missing model, exec error or timeout fails the run at `preflight` (class `infra`, reason names the model) | test: bin/feature/curate/preflight.test.mjs "preflight: backend=agy with every configured model listed -> null, never calls the router", "preflight: backend=agy with a configured model missing -> reason names it", "preflight: backend=agy exec error and timeout -> reason"; test: bin/feature/curate/driver.test.mjs "driver: backend=agy runs preflight (a listing failure ends failed at preflight) and logs agy models with null effort in roles.jsonl" |
 | preflight | non-2xx, error or timeout (backend `claude`) | run fails at `preflight`, class `infra`, error names alias, model and status; no prep, no role | `-prepfail` dir; counts toward cooldown and breaker; cannot resume | test: bin/feature/curate/driver.test.mjs "driver: preflight failure ends failed at preflight with class infra, no prep, no role, lock released" |
 | foreground | lock held | exit 1 `curate: locked`, lock kept | none | test: bin/feature/curate/driver.test.mjs "driver: fg mode with a held lock returns 1 and keeps the lock" |
 | a step CLI | non-zero exit | run fails at that step with the stderr tail | resume | test: bin/feature/curate/driver.test.mjs "driver: a step CLI exiting non-zero fails with the step and the stderr tail" |
@@ -124,7 +123,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
 | logs | normal | units (log plus first unpaired stub of its `session:`, plus `loadedSkills` when the paired stub loaded existing `global`/`<project>` bank skills); orphan stubs and sectionless units to `noise`; active-session logs left out; `units.json` with `startCommit`; makes no commit | - | test: bin/feature/curate/prep.test.mjs "prep: pairing, orphan, noise, curated and fresh skip, no git change" |
-| unit text | normal | only `Lessons:`, `Failures:`, `Facts:` lines, each with its log line number; a paired stub adds no text | - | test: bin/feature/curate/prep.test.mjs "unitText: every numbered line the extractor sees is a line of the unit log, so a cited line is never out of range" |
+| unit text | normal | only `Lessons:`, `Failures:` lines, each with its log line number; a paired stub adds no text | - | test: bin/feature/curate/prep.test.mjs "unitText: every numbered line the extractor sees is a line of the unit log, so a cited line is never out of range" |
 | logs | live session pid (even idle > 2h) | every unclosed log of that session held out; dead pid settles at once; no traceable pid settles after 2h idle | stays for a later run | test: bin/feature/curate/prep.test.mjs "prep session-end gate: live pid idle >2h keeps log; dead pid curates at once; no-pid falls back to 2h" |
 | logs | held by a running or ready run | left out | - | test: bin/feature/curate/prep.test.mjs "prep: a ready run holds its logs too; a failed run frees them" |
 | batches | normal | packed in file-name order up to `--budget` (`BATCH_BUDGET`); a unit over the budget is a batch alone | - | test: bin/feature/curate/prep.test.mjs "prep --budget: a unit larger than the budget goes alone in its own batch" |
@@ -139,11 +138,11 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 
 ### 5. Role call
 
-**Trigger/Input**: every extractor, writer and drafter call: one process of the `curate.backend` (env `BANK_CURATE_BACKEND`): `claude -p --bare` on 9router (default), or `agy -p --sandbox` (Antigravity CLI) launched under macOS `sandbox-exec` with the profile from `bin/infra/agy-sandbox.mjs`, with the role's agent prompt, run data lines and its protocol slice from `bank context agent <role>`.
+**Trigger/Input**: every extractor and drafter call: one process of the `curate.backend` (env `BANK_CURATE_BACKEND`): `claude -p --bare` on 9router (default), or `agy -p --sandbox` (Antigravity CLI) launched under macOS `sandbox-exec` with the profile from `bin/infra/agy-sandbox.mjs`, with the role's agent prompt, run data lines and its protocol slice from `bank context agent <role>`.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| role | normal | model from `curate.<role>_model` (claude) or `curate.agy_<role>_model` (agy), env overridable (`BANK_CURATE_*`); the agent files pin no model; cost cap: a per-role dollar budget on claude, none on agy (its cap is the agy quota, cost unknown); Bash disallowed; Read allowed for the bank (drafter also framework skills and commands), enforced on claude (`dontAsk`); on agy the `--settings` allow rules are advisory and the `sandbox-exec` profile enforces it: file reads only in the bank, the run dir (drafter also framework skills and commands) and what agy needs to run (`/System`, the `/` listing, the login keychain, `/dev/null`, `/dev/urandom`, `~/.gemini/antigravity-cli`, `~/.gemini/config`), file writes only in the run dir and those two agy state dirs; without `sandbox-exec` (non-macOS) an agy call fails closed, agy is never run unsandboxed; Write and Edit limited to the run dir on both (an agy write outside it fails the call); the drafter may Edit, scoped to the run dir | - | test: bin/feature/curate/runner.test.mjs "claudeArgv: only the drafter may Read framework skills; writes stay in the run dir", "claudeArgv: BANK_CURATE_WRITER_* and BANK_CURATE_DRAFTER_* env overrides change model and effort; empty effort omits --effort", "agyArgv: embeds agent body without BARE_NOTE, reads model per role from cfg, realpath settings without globs", "spawnRole(agy): fails when agy writes outside runDir; control run writing inside runDir stays ok", "spawnRole: backend=agy spawns agy binary with agyArgv; default spawns claude with claudeArgv", bin/infra/agy-sandbox.test.mjs "agySandboxProfile under real sandbox-exec: cat reads the allowed dir, not /etc/hosts or another tmp dir", bin/feature/curate/runner.test.mjs "roleModel: returns agy cfg models with null effort for agy, and ROLES models/efforts for claude" |
+| role | normal | model from `curate.<role>_model` (claude) or `curate.agy_<role>_model` (agy), env overridable (`BANK_CURATE_*`); the agent files pin no model; cost cap: a per-role dollar budget on claude, none on agy (its cap is the agy quota, cost unknown); Bash disallowed; Read allowed for the bank (drafter also framework skills and commands), enforced on claude (`dontAsk`); on agy the `--settings` allow rules are advisory and the `sandbox-exec` profile enforces it: file reads only in the bank, the run dir (drafter also framework skills and commands) and what agy needs to run (`/System`, the `/` listing, the login keychain, `/dev/null`, `/dev/urandom`, `~/.gemini/antigravity-cli`, `~/.gemini/config`), file writes only in the run dir and those two agy state dirs; without `sandbox-exec` (non-macOS) an agy call fails closed, agy is never run unsandboxed; Write and Edit limited to the run dir on both (an agy write outside it fails the call); the drafter may Edit, scoped to the run dir | - | test: bin/feature/curate/runner.test.mjs "claudeArgv: only the drafter may Read framework skills; writes stay in the run dir", "claudeArgv: BANK_CURATE_EXTRACTOR_* and BANK_CURATE_DRAFTER_* env overrides change model and effort; empty effort omits --effort", "agyArgv: embeds agent body without BARE_NOTE, reads model per role from cfg, realpath settings without globs", "spawnRole(agy): fails when agy writes outside runDir; control run writing inside runDir stays ok", "spawnRole: backend=agy spawns agy binary with agyArgv; default spawns claude with claudeArgv", bin/infra/agy-sandbox.test.mjs "agySandboxProfile under real sandbox-exec: cat reads the allowed dir, not /etc/hosts or another tmp dir", bin/feature/curate/runner.test.mjs "roleModel: returns agy cfg models with null effort for agy, and ROLES models/efforts for claude" |
 | env | normal | `API_TIMEOUT_MS` from `curate.agent_timeout_ms / 6`; `CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS` from `curate.agent_timeout_ms / 10` | - | test: bin/feature/curate/runner.test.mjs "runnerEnv: API_TIMEOUT_MS derives from agent_timeout_ms / 6; BANK_CURATE_AGENT_TIMEOUT_MS scales it, ambient API_TIMEOUT_MS does not leak" |
 | stream | `curate_stuck_turns` failed tool calls in a row with the same tool and input | process group killed at once; call fails `stuck: ...`, cost unknown | retried once as a timeout | test: bin/feature/curate/runner.test.mjs "spawnRole: a model repeating one failing tool call is killed as stuck, long before the timeout" |
 | process | timeout (role timeout `curate.agent_timeout_ms`, uniform) | process group killed; call fails `timeout`; cost counted unknown, never 0, in `status.json`, `roles.jsonl` and the ledger | retried once; a second timeout fails the step | test: bin/feature/curate/driver.test.mjs "driver: a timed-out call is counted as unknown cost, never 0, in status.json, roles.jsonl and the ledger (W1)" |
@@ -158,7 +157,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| batch | normal | `extract/batch-<k>.json`: one candidate per claim (a curatable line holding several claims splits), label and scope per the extractor prompt | - | prompt: prompts/commands/curate/agents/curate-extractor.md § Procedure |
+| batch | normal | `extract/batch-<k>.json`: one candidate per lesson (a curatable line holding several lessons splits), label and scope per the extractor prompt | - | prompt: prompts/commands/curate/agents/curate-extractor.md § Procedure |
 | prompt | normal | `projects=` lists existing projects (not `global`) | - | test: bin/feature/curate/driver.test.mjs "driver: extractor prompt lists the existing projects (knowledge/ and work/ folders, not global)" |
 | context slice | `bank context agent extractor` fails | run fails at `extract` before any role call | resume | test: bin/feature/curate/driver.test.mjs "driver: failing context agent fails the step before any role call" |
 | output | output error | that batch re-runs once with the error; one `retry` finding | second failure: run fails at `extract`; resume reruns only batches without a parsable output | test: bin/feature/curate/driver.test.mjs "driver: output failing twice stops at extract" |
@@ -169,102 +168,83 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| batches | normal | `validate/claims-fact.json`, `validate/claims-lesson.json` (with `quote` and unit `loaded_skills` when present), `validate/drops.json`; ids `<log>:<line>:<k>`; exit 0 | - | test: bin/feature/curate/validate.test.mjs "validate: writes claims-fact.json and claims-lesson.json with {id, line, section, claim, scope, log}" |
+| batch | normal | `validate/claims-lesson.json` (with `quote` and unit `loaded_skills` when present), `validate/drops.json`; ids `<log>:<line>:<k>`; exit 0 | - | test: bin/feature/curate/validate.test.mjs "validate: success writes claims-lesson and drops, no fact files" |
+| curatable line | no extractor candidate for it | auto drop candidate `no-lesson` (its text stays in `validate/drops.json` only), not an error | - | test: bin/feature/curate/validate.test.mjs "validateBatch: a curatable log line with no lesson candidate ends as a no-lesson drop, not a batch error" |
 | candidate | scope names a project with neither `knowledge/<s>` nor `work/<s>` | drop `unknown-project:<s>`; run goes on; verify lists it as a `warn:` line | - | test: bin/feature/curate/validate.test.mjs "validate: scope of a missing project becomes drop unknown-project:<p>, run goes on" |
-| batch | bad shape, bad label, empty claim, `target`/`match` key, foreign log, line out of range, curatable line with no candidate | each error `batch-<k>: <log>: <problem>`, `failed: <k,...>`, exit 1, no claims file | the driver re-runs each failed batch once with its errors | test: bin/feature/curate/driver.test.mjs "driver: validate failure retries the failed extractor batch once with its error lines" |
+| batch | bad shape, bad label, empty claim, `target`/`match` key, foreign log, line out of range | each error `batch-<k>: <log>: <problem>`, `failed: <k,...>`, exit 1, no claims file | the driver re-runs each failed batch once with its errors | test: bin/feature/curate/driver.test.mjs "driver: validate failure retries the failed extractor batch once with its error lines" |
 | after retry | `format` error left | run fails at `validate` | resume | test: bin/feature/curate/driver.test.mjs "driver: validate failing twice ends failed at validate" |
 | after retry | `item` error left | that candidate drops `invalid: <problem>`; its log stays in `log/`; run goes on | - | test: bin/feature/curate/driver-final.test.mjs "driver final: a bad label left after the extractor retry drops that candidate at validate; the run is ready" |
 | after retry | only `omission` errors | accepted, recorded with class | - | test: bin/feature/curate/driver-final.test.mjs "driver final: only omission errors left after the retry: run ready, findings carry class omission" |
 
-### 8. Grep
+### 8. Inputs
 
-**Trigger/Input**: `bank curate grep --run <id>`; reads `validate/claims-fact.json` and per claim the git repo named by its scope's overview `## Repo path`.
-
-| Input | Condition | Observable result | On failure | Proven by |
-|---|---|---|---|---|
-| fact claim | normal | `grep {hits, count, generic}` from literal `rg` passes and `git log --grep`, top hits by keywords matched; `grep/claims-fact-grepped.json` | - | test: bin/feature/curate/repo-grep.test.mjs "curate-repo-grep: hits rank by keywords matched, so the line stating the fact leads" |
-| fact claim | output larger than any buffer | still grepped, memory bounded | - | test: bin/feature/curate/repo-grep.test.mjs "curate-repo-grep: a claim whose rg output is larger than any buffer is grepped and finds the fact past the 50th match" |
-| project claim | overview without `## Repo path` (stub `cwd:` never used), or a non-git path | `ungrepped: true, gap: no-repo-path`; verify prints one `warn:` per scope | the fact can still become a note | test: bin/feature/curate/repo-grep.test.mjs "curate-repo-grep: a project overview without ## Repo path is a gap; stub cwd is never used" |
-| `global` claim | - | never grepped | - | test: bin/feature/curate/repo-grep.test.mjs "curate-repo-grep: global claims are never grepped, even when knowledge/global/overview.md names a repo" |
-| tool call | `rg` or `git` fails or exceeds `grep_ms` | claim `ungrepped: true` | - | test: bin/feature/curate/repo-grep.test.mjs "curate-repo-grep: each failed tool call makes the claim ungrepped" |
-| input | `claims-fact.json` missing | exit 1; run fails at `grep` | resume | test: bin/feature/curate/repo-grep.test.mjs "curate-repo-grep: missing claims-fact.json exits 1" |
-
-### 9. Inputs
-
-**Trigger/Input**: `bank curate inputs --run <id>`; reads the decision ledger, rules, INDEX, skill dirs, fact claims.
+**Trigger/Input**: `bank curate inputs --run <id>`; reads the decision ledger, rules, INDEX, skill dirs.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| bank | normal | `inputs/rules.json`, `inputs/index.txt`, `inputs/skills.txt`, and one decision slice per layer (`decisions-note.txt`, `decisions-rule.txt`, `decisions-skill.txt`) | - | test: bin/feature/curate/inputs.test.mjs "curate-inputs: writes index.txt, rules.json, skills.txt into the run dir" |
-| INDEX | normal | rows for `global`, the project and every fact scope, full summary on one line | - | test: bin/feature/curate/inputs.test.mjs "curate-inputs: index.txt rows carry the full summary, collapsed to one line, not clipped at 80" |
+| bank | normal | `inputs/rules.json`, `inputs/index.txt`, `inputs/skills.txt`, and one decision slice per layer (`decisions-rule.txt`, `decisions-skill.txt`) | - | test: bin/feature/curate/inputs.test.mjs "curate-inputs: writes index.txt, rules.json, skills.txt into the run dir" |
+| INDEX | normal | rows for `global` and the project, full summary on one line | - | test: bin/feature/curate/inputs.test.mjs "curate-inputs: index.txt rows carry the full summary, collapsed to one line, not clipped at 80" |
 | ledger | slice | one layer, last `SLICE_DAYS`, newest first, bounded by `SLICE_MAX` | - | test: bin/entity/ledger.test.mjs "sliceFor: drops lines older than 90 days, keeps day 90 (cutoff 2026-08-01)" |
 | ledger | a line not JSON or invalid | exit 1 naming the line; run fails at `inputs` | every project fails here until the line is fixed by hand | test: bin/feature/curate/inputs.test.mjs "curate-inputs: bad ledger line fails through bank curate inputs with exit 1 naming the line" |
 
-### 10. Write and draft
+### 9. Draft
 
-**Trigger/Input**: driver; writer and drafter in parallel, one call each; writer lines `facts=`, `index=`, `decisions=`, `out=`, `stage=`; drafter lines `lessons=`, `index=`, `rules=`, `skills=`, `decisions=`, `decisions_skill=`, `out=`.
+**Trigger/Input**: driver; one drafter call; drafter lines `lessons=`, `index=`, `rules=`, `skills=`, `decisions=`, `decisions_skill=`, `out=`.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| fact claims | normal | every claim id in one `write/manifest.json` entry (`updated`, `skip` + reason); notes under `stage=` only | - | prompt: prompts/commands/curate/agents/curate-writer.md § Steps |
-| writer prompt | normal | carries `stage=<run>/write/stage` | - | test: bin/feature/curate/driver.test.mjs "driver: writer prompt carries stage=<runDir>/stage and every prompt the stub context output" |
 | lesson claims | normal | `draft/drafts.json`: each group a rule, a learned skill (preferring EDIT of a `loaded_skills` bank skill that governs the moment) or a skip (`DRAFT_SKIPS`; do-not-capture classes skip as `not-rule`); staged bodies under the run's `draft/`; every draft carries `decline_hint` | - | prompt: prompts/commands/curate/agents/curate-drafter.md § Steps |
 | lesson | matches a declined ledger line | still drafted, with `declined_before` | - | prompt: prompts/commands/curate/agents/curate-drafter.md § Steps |
 | lesson | a rule, protocol heading or skill already holds it | skip `covered`, reason `covered by <path>` | - | test: bin/feature/session/context.test.mjs "curate-drafter: an already-covered lesson skips as covered, never no-evidence" |
-| role | timeout or stuck kill | retried once; a second fails the run at `write` or `draft` | resume reruns only the failed role | test: bin/feature/curate/driver.test.mjs "driver: a drafter killed as stuck twice fails the run at draft with class timeout in status and ledger" |
-| role | output error | kept for that role's one retry in step 11 | - | test: bin/feature/curate/driver.test.mjs "driver: a writer with no output goes straight to its one retry with the output error; the drafter is not re-run" |
+| role | timeout or stuck kill | retried once; a second fails the run at `draft` | resume reruns only the failed role | test: bin/feature/curate/driver.test.mjs "driver: a drafter killed as stuck twice fails the run at draft with class timeout in status and ledger" |
+| role | output error | kept for the drafter's one retry in step 10 | - | test: bin/feature/curate/driver.test.mjs "driver: drafter output failing twice stops at verify after one retry" |
 
-### 11. Repair and verify
+### 10. Repair and verify
 
-**Trigger/Input**: driver: `bank curate repair --run <id>`, then `bank curate verify --run <id> --json`; reads manifest, staged notes, drafts, claims, `started`.
+**Trigger/Input**: driver: `bank curate repair --run <id>`, then `bank curate verify --run <id> --json`; reads drafts, claims, `started`.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| repair | normal | one `repaired:` line per fix: deletes staged notes no write entry names, adds missing `created:`, merges repeated draft targets, dedups a claim id inside one entry; exit 0 | - | test: bin/feature/curate/repair.test.mjs "repair: orphan and skip-entry staged notes go, written notes stay" |
-| verify | normal | `verify/summary.txt`, `verified <n> reports`, exit 0, last line `{writer, drafter, warnings}`; no git command | - | test: bin/feature/curate/verify.test.mjs "verify: success writes summary, index untouched, rerun ok" |
-| verify | summary over 80 chars, false receipt, draft without staged file, skill edit removing over half its lines, unknown-project drop, scope without repo path | `warn:` line in `verify/summary.txt`, not a failure | - | test: bin/feature/curate/verify.test.mjs "verify: false receipt (new/updated note missing or mtime before started) is a warning, not a failure" |
-| writer | schema error, invented, duplicate or missing claim id, scope not `global`/project/claim scope, note without frontmatter `created`, `summary` or `source`, `source` under `work/<p>/log` | writer error | driver re-runs the writer once with its errors | test: bin/feature/curate/verify.test.mjs "verify: manifest id invariant (missing, duplicate, invented)" |
+| repair | normal | one `repaired:` line per fix: adds missing `created:`, merges repeated draft targets, dedups a claim id inside one entry; exit 0 | - | test: bin/feature/curate/repair.test.mjs "repair: bank curate repair --run <id> runs through the CLI and merges repeated draft targets" |
+| verify | normal | `verify/summary.txt`, exit 0, last line `{drafter, warnings}`; no git command | - | test: bin/feature/curate/verify.test.mjs "verify: success writes summary with input-drop warns, rerun ok" |
+| verify | summary over 80 chars, draft without staged file, skill edit removing over half its lines | `warn:` line in `verify/summary.txt`, not a failure | - | test: bin/feature/curate/verify.test.mjs "verify: draft without staged file warns" |
 | drafter | missing or bad `drafts.json`, duplicate target, claim in no or two drafts, `decline_hint` missing, bad skip, target outside the rule and skill layers, bad scope, bad `from`, rule frontmatter problem, bad skill `description`, skill body with frontmatter, bad `declined_before` | drafter error | driver re-runs the drafter once with its errors | test: bin/feature/curate/verify.test.mjs "verify: non-skip draft requires decline_hint and valid non-log evidence quote" |
-| drafter | `quote` not Evidence (Terms); a `user` quote absent from the cited log; a `commit` sha absent from the scope's repo | drafter error | as above | test: bin/feature/curate/verify.test.mjs "verify: a user quote must occur in the cited log; a commit sha must exist in the claim scope repo" |
-| both roles | errors | each failing role re-runs once with only its own errors; the other is untouched | - | test: bin/feature/curate/driver.test.mjs "driver: both roles failing verify each re-run once with only their own error lines" |
+| drafter | `quote` not Evidence (Terms); a `user` quote absent from the cited log; a `commit` sha absent from the scope's repo | drafter error | as above | test: bin/feature/curate/verify.test.mjs "verify: non-skip draft requires decline_hint and valid non-log evidence quote" |
 | after retry | `format` error left | run fails at `verify` | resume | test: bin/feature/curate/driver-final.test.mjs "driver final: a format error left after the retry fails the run at verify" |
-| after retry | `item` error left | the item leaves the manifest or `drafts.json` with its staged file (only inside the run dir), lands in `apply/dropped.json` with its src; run `ready` | its source logs stay in `log/` | test: bin/feature/curate/driver-final.test.mjs "driver final: a draft with an item error left after the retry is dropped; the run is ready" |
+| after retry | `item` error left | the item leaves `drafts.json` with its staged file (only inside the run dir), lands in `apply/dropped.json` with its src; run `ready` | its source logs stay in `log/` | test: bin/feature/curate/driver-final.test.mjs "driver final: a draft with an item error left after the retry is dropped; the run is ready" |
 | repair or verify | repair exits non-zero; verify exits with no JSON result | run fails at `verify`, no paid role retry | resume | test: bin/feature/curate/driver.test.mjs "driver: verify crashing with no result fails the run at verify without the paid role retry, even with a role output error" |
 | verify | `units.json` without `started` | exit 1 `run predates verify; rerun curate prep` | - | test: bin/feature/curate/verify.test.mjs "verify: units.json without started fails (older run dir); malformed started too" |
 
-### 12. Review and apply
+### 11. Review and apply
 
-**Trigger/Input**: the orchestrator with the user (`SKILL.md` § Steps 3): `bank curate apply --run <id> --show`, then `--yes <numbers|none> [--decline-reasons <json>] [--veto-notes <targets>]`; each call first finishes a pending apply journal.
+**Trigger/Input**: the orchestrator with the user (`SKILL.md` § Steps 3): `bank curate apply --run <id> --show`, then `--yes <numbers|none> [--decline-reasons <json>]`; each call first finishes a pending apply journal.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| `--show` | normal | `DRAFTS <n>`, `MANIFEST` block, `SKIPPED` lines, numbered drafts (`NEW`, `EDIT`, `move`, diff, `quote:`, `src:`, `declined-before:`, `decline-hint:`); `apply/shown.json` with `shownAt` | - | test: bin/feature/curate/apply.test.mjs "apply --show: SKIPPED header and lines come first, numbering ignores skips, no SKIPPED without skips" |
+| `--show` | normal | `DRAFTS <n>`, `SKIPPED` lines, numbered drafts (`NEW`, `EDIT`, `move`, diff, `quote:`, `src:`, `declined-before:`, `decline-hint:`); `apply/shown.json` with `shownAt` | - | test: bin/feature/curate/apply.test.mjs "apply --show: SKIPPED header and lines come first, numbering ignores skips, no SKIPPED without skips" |
 | `--show` | no non-skip draft | `DRAFTS 0`, the only evidence of no drafts | - | test: bin/feature/curate/apply.test.mjs "apply --show: DRAFTS 0 when drafts.json is absent or holds only skips" |
 | `--show` | a draft's bank target changed since `startCommit` (not by this run) | `dropped <target>: target-changed`, not numbered | its source logs stay in `log/` | test: bin/feature/curate/apply.test.mjs "apply --show: staged rule draft whose bank target changed since startCommit is dropped and not numbered" |
 | `--yes` | normal | approved drafts written with frontmatter; an EDIT keeps `created` and appends the quote to `source`; rows carry `appliedAt`, `shownAt` | - | test: bin/feature/curate/apply.test.mjs "apply --yes: EDIT appends quote to existing source, NEW uses quote, rerun idempotent" |
-| `--yes` | normal | each `updated` manifest entry, not vetoed, staged note promoted to `knowledge/` | - | test: bin/feature/curate/apply.test.mjs "apply --yes: manifest notes are promoted from stage/ into the bank" |
-| `--yes` | staged note: bank target changed since `startCommit` (edited or newly created) | `refused <t>: ...`, `apply/refused.json` | its source log stays in `log/` for a later run | test: bin/feature/curate/apply.test.mjs "apply --yes: staged updated note refused when the bank file appeared since startCommit, its source log stays in log/" |
 | `--yes` | declined draft | one ledger line with the supplied reason (`layer: skill` for skills); `decline_hint` never stored | - | test: bin/feature/curate/apply.test.mjs "apply --yes: declined rows carry the user reason only, decline_hint ignored" |
-| `--yes` | declined without a supplied reason | exit 1, nothing written | corrected retry succeeds | test: bin/feature/curate/apply.test.mjs "apply --yes: missing decline reason changes nothing before exit 1, corrected retry succeeds" |
+| `--yes` | declined without a supplied reason | exit 1, nothing written | corrected retry succeeds | test: bin/feature/curate/apply.test.mjs "apply --yes: declined draft with no reason exits 1, nothing appended" |
 | `--yes` | numbers differ from the last `--show` list | exit 1 `drafts changed since --show; rerun --show` | none | test: bin/feature/curate/apply-journal.test.mjs "apply --yes: numbers from --show refuse when the draft list changed since" |
 | `--yes` | target outside the rule and skill layers | refused, nothing written | none | test: bin/feature/curate/apply.test.mjs "apply --yes: staged draft target escaping rules/ and skills/ is refused" |
 | move | `from` unchanged since run start | target written, `from` removed | - | test: bin/feature/curate/apply-journal.test.mjs "apply --yes: an approved move writes the target and removes an unchanged from" |
 | move | `from` edited after run start | `from` kept, `from-kept` printed | - | test: bin/feature/curate/apply-journal.test.mjs "apply --yes: a move keeps a from edited after run start and reports from-kept" |
 | NEW target | created by another writer after the check | exit 1, its bytes kept | rerun `--show`, `--yes` | test: bin/feature/curate/apply-journal.test.mjs "publishNew: refuses a NEW target another writer created, leaving its bytes and no temp file" |
 | write | fails mid-loop | landed targets recorded as applied | rerun converges | test: bin/feature/curate/apply-journal.test.mjs "apply: a real write failure mid-loop keeps landed rules as applied; retries converge" |
-| `--veto-notes` | normal | staged note discarded, bank untouched | its source log stays in `log/` | test: bin/feature/curate/apply.test.mjs "apply --veto-notes: staged new note veto exits 0, removes the staged file, bank knowledge/ untouched" |
 | flags | no mode flag, bad `--yes` token, malformed `--decline-reasons` | exit 2 | none | test: bin/feature/curate/apply.test.mjs "apply: no mode flag, non-numeric, out-of-range and valueless --yes exit 2 with usage" |
-| calls | several | `apply/apply.json` merges: vetoes union, later decision per target wins | - | test: bin/feature/curate/apply.test.mjs "apply: a later call merges into apply.json, vetoed from the earlier call is kept" |
+| calls | several | `apply/apply.json` merges: later decision per target wins | - | test: bin/feature/curate/apply.test.mjs "apply --yes: a decline of the same target+summary in a later run merges into one line (run/date updated)" |
 | run | not ready, or `status.json` missing or unreadable | refused | - | test: bin/feature/curate/run-ready.test.mjs "apply and commit AP1: a failed run is refused, no apply.json and no committed.txt", "apply and commit AP1: a running run is refused, no apply.json and no committed.txt", "apply AP1: a garbled status.json and a missing status.json are both refused", "commit AP1: a garbled status.json and a missing status.json are both refused" |
 | approval | normal | y/n/e per draft in batches of at most 10; notes reported, never asked | - | prompt: prompts/commands/curate/SKILL.md § Steps |
 
-### 13. Commit
+### 12. Commit
 
-**Trigger/Input**: `bank curate commit --run <id>`; reads `apply/apply.json`, drafts, manifest, `apply/dropped.json`, `apply/refused.json`, `units.json`, `verify/summary.txt`.
+**Trigger/Input**: `bank curate commit --run <id>`; reads `apply/apply.json`, drafts, `apply/dropped.json`, `units.json`.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| run | normal | skips recorded in the ledger; resolved files archived; `commit/body.txt` (`curate: <project>: ...`, outcome lines, `run: <id>`); `bank sync`; `committed.txt` with the sha; `committed <sha>: <head>` | - | test: bin/feature/curate/commit-stamp.test.mjs "commit: moves to archive, one commit, body has summary, OUTCOME lines and run:", "commit D3: sync gets body.txt (first line curate: <p>: ..., run: <id>); committed.txt holds HEAD"; test: bin/feature/curate/commit.test.mjs "commit: writer skip lands in curate/decisions.jsonl and in the commit" |
+| run | normal | skips recorded in the ledger; resolved files archived; `commit/body.txt` (`curate: <project>: ...`, outcome lines, `run: <id>`); `bank sync`; `committed.txt` with the sha; `committed <sha>: <head>` | - | test: bin/feature/curate/commit-stamp.test.mjs "commit: moves to archive, one commit, body has summary, OUTCOME lines and run:", "commit D3: sync gets body.txt (first line curate: <p>: ..., run: <id>); committed.txt holds HEAD"; test: bin/feature/curate/commit.test.mjs "commit: drafter skip on a project skill target is a ledger row layer skill" |
 | archive | normal | a file moves only when every outcome sourced by its claims is resolved; a unit's log and stub move together; noise archived | unresolved sources stay in `log/` | test: bin/feature/curate/archive.test.mjs "archiveProof: unit atomicity keeps both log and stub when only log has unresolved outcome" |
 | archive | outcome source unknown or drop file unreadable | every run log kept | - | test: bin/feature/curate/archive.test.mjs "archiveProof: fail-closed keeps all source files when dropped outcome has no determinable source" |
 | archive | name already in `log/archive/` | first free suffixed name; never overwritten; bytes kept | - | test: bin/feature/curate/archive.test.mjs "collision: existing archive names are never overwritten" |
@@ -279,9 +259,9 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 | sync | non-zero | exit 1, no `committed.txt`; archive stays | rerun after the fix | test: bin/feature/curate/commit-stamp.test.mjs "commit D3: sync failure returns 1 without committed.txt; archive stays; rerun after fix succeeds" |
 | sync | exit 0 without a `run: <id>` commit | exit 1, no `committed.txt` | rerun | test: bin/feature/curate/commit-stamp.test.mjs "commit: sync exits 0 but makes no commit (index.lock) -> 1, no committed.txt; rerun after unlock holds the run commit sha" |
 | sync | push rejected | `committed.txt` written; `<sha> not pushed: ...` | a later `bank sync` pushes | test: bin/feature/curate/commit-stamp.test.mjs "C5: a rejected push still writes committed.txt and tells the user the commit is not pushed" |
-| sync | a written file held back as a possible secret | file left out of the commit | its source log stays in `log/` | test: bin/feature/curate/commit-stamp.test.mjs "C5: a note held back as a possible secret keeps its source log in log/" |
+| sync | a written file held back as a possible secret | file left out of the commit | its source log stays in `log/` | test: bin/feature/curate/commit-stamp.test.mjs "C5: an applied draft held back as a possible secret keeps its source log in log/" |
 
-### 14. Resume
+### 13. Resume
 
 **Trigger/Input**: `bank curate drive --resume <run>`, on the user's order (`SKILL.md` § Steps 2); reads `status.json`, `units.json`, `roles.jsonl`, batch outputs.
 
@@ -295,7 +275,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 
 | Invariant | Proven by |
 |---|---|
-| A driver run writes nothing to `knowledge/`, `rules/` or `skills/` before `apply`; roles Write and Edit only the run dir (the drafter's Edit included). | test: bin/feature/curate/runner.test.mjs "claudeArgv: only the drafter may Read framework skills; writes stay in the run dir" |
+| A driver run writes nothing to `rules/` or `skills/` before `apply` and never writes `knowledge/`; roles Write and Edit only the run dir (the drafter's Edit included). | test: bin/feature/curate/runner.test.mjs "claudeArgv: only the drafter may Read framework skills; writes stay in the run dir" |
 | Curate deletes no log or stub: a source file stays in `log/` or moves byte-identical to `log/archive/`. | test: bin/feature/curate/commit-stamp.test.mjs "commit: resolved logs and stubs moved to archive; exact bytes preserved without stamp" |
 | A source file with any unresolved outcome stays in `log/` with its unit partner. | test: bin/feature/curate/archive.test.mjs "archiveProof: dropped outcome vetoes archiving of source log even if another outcome from same log was applied" |
 | One run commits one project's logs in one `curate:` commit; `bank sync` adds every changed bank file to it. | test: bin/feature/curate/commit-stamp.test.mjs "commit D3: sync gets body.txt (first line curate: <p>: ..., run: <id>); committed.txt holds HEAD" |
@@ -313,7 +293,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 - ADR: `docs/adr/0043-curate-pipeline-shape.md`, `docs/adr/0033-curate-trace-and-signals.md`.
 - Proposals: `docs/proposals/2026-10-24-curate-role-split.md`, `docs/proposals/2026-10-28-curate-funnel.md`.
 - Map: `docs/map.md` /curate (commands, run dir files).
-- Timeouts and windows: `config/defaults.json` (`curate.*`, `timeouts.grep_ms`, `timeouts.router_ping_ms`, `windows.*`).
+- Timeouts and windows: `config/defaults.json` (`curate.*`, `timeouts.router_ping_ms`, `windows.*`).
 - Failure audit: bank `docs/luna-bank-framework/reports/2026-11-14-curate-failure-modes-audit.md` (row ids below).
 
 ## Open
