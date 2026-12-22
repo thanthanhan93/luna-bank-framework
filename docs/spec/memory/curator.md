@@ -236,7 +236,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 | flags | no mode flag, bad `--yes` token, malformed `--decline-reasons` | exit 2 | none | test: bin/feature/curate/apply.test.mjs "apply: no mode flag, non-numeric, out-of-range and valueless --yes exit 2 with usage" |
 | calls | several | `apply/apply.json` merges: later decision per target wins | - | test: bin/feature/curate/apply.test.mjs "apply --yes: a decline of the same target+summary in a later run merges into one line (run/date updated)" |
 | run | not ready, or `status.json` missing or unreadable | refused | - | test: bin/feature/curate/run-ready.test.mjs "apply and commit AP1: a failed run is refused, no apply.json and no committed.txt", "apply and commit AP1: a running run is refused, no apply.json and no committed.txt", "apply AP1: a garbled status.json and a missing status.json are both refused", "commit AP1: a garbled status.json and a missing status.json are both refused" |
-| approval | normal | y/n/e per draft in batches of at most 10; notes reported, never asked | - | prompt: prompts/commands/curate/SKILL.md § Steps |
+| approval | normal | y/n/e per draft in batches of at most 10; curate reports rule/skill drafts and writes no notes (sessions write notes) | - | prompt: prompts/commands/curate/SKILL.md § Steps |
 
 ### 12. Commit
 

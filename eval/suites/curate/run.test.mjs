@@ -34,7 +34,7 @@ test('plan: case-major, models interleaved', () => {
   assert.deepEqual(p.slice(0, 4), ['x-do-not-capture:haiku:1', 'x-do-not-capture:sonnet:1', 'x-do-not-capture:haiku:2', 'x-do-not-capture:sonnet:2']);
 });
 
-test('--dry exits 0, states 52 planned calls, all cases ok', () => {
+test('--dry exits 0, states 40 planned calls, all cases ok', () => {
   const r = spawnSync('node', [new URL('./run.mjs', import.meta.url).pathname, '--dry'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, new RegExp(`^${CASES.length * 2 * 2} planned calls`, 'm'));

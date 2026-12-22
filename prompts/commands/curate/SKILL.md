@@ -43,7 +43,7 @@ Auditing past runs: read the run's `apply/apply.json` and `draft/drafts.json`, n
    Then the draft flow (rules and skills):
    Run `bank curate apply --run <id> --show` first and read its `DRAFTS <n>` line.
    `DRAFTS 0` is the only evidence for "no drafts": never conclude it from `verify/summary.txt` or the run dir.
-   `DRAFTS <n>` with n > 0: render every draft per that ref's Rule drafts and Skill drafts sections (MANIFEST block, Skipped block, then drafts in batches of at most 10) and ask y/n/e before any `apply`.
+   `DRAFTS <n>` with n > 0: render every draft per that ref's Rule drafts and Skill drafts sections (Skipped block, then drafts in batches of at most 10) and ask y/n/e before any `apply`.
    A skill draft is reviewed in the same y/n/e batches as rule drafts, with the same `[i/n]` numbering.
    Decline hints in `--show` are context, not decisions.
    Ask `y` write, `n` skip, `e` edit per draft in the current batch; ask the next batch only when the user says to continue.

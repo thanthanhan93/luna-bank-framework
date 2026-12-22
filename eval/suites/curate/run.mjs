@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Curate writer pilot runner (haiku vs sonnet on the cases in cases.mjs). Usage: README.md
+// Curate extractor/drafter eval runner (haiku vs sonnet on the cases in cases.mjs). Usage: README.md
 // Isolation: every call gets MEMORY_BANK=<fresh case bank under /tmp/curate-roles>, an empty CLAUDE_CONFIG_DIR (no hooks, skills, settings),
 // cwd = that bank; Write/Edit are scoped to /tmp/curate-roles (covers the case's stage dir). The real bank is never passed to a call.
 // Env goes through envAllowlist (eval/kit/sandbox.mjs: 9router, BANK_BG=1) like the driver; models default to the distinct ROLES models.
