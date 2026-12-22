@@ -180,14 +180,18 @@ const RENAME = { command_line: 'command', path: 'file_path', replacement: 'new_s
 function canonicalEvent(input) {
   const call = input.toolCall || {};
   const args = Object.fromEntries(Object.entries(call.args || {}).map(([k, v]) => [RENAME[snake(k)] ?? snake(k), v]));
+  const transcriptPath = typeof input.transcriptPath === 'string' && input.transcriptPath
+    ? input.transcriptPath
+    : (input.conversationId || input.artifactDirectoryPath ? findTranscript(input) : '');
   return {
     cli: 'agy',
     hook_event_name: input.hookEventName === 'PreInvocation' ? 'UserPromptSubmit' : input.hookEventName,
     session_id: input.conversationId,
     cwd: input.cwd,
-    ...(input.transcriptPath ? { transcript_path: input.transcriptPath } : {}),
+    ...(transcriptPath ? { transcript_path: transcriptPath } : {}),
     ...(input.artifactDirectoryPath ? { artifact_dir: input.artifactDirectoryPath } : {}),
     ...(input.hookEventName === 'PreInvocation' ? { prompt: input.lastUserInput } : {}),
+    ...(input.hookEventName === 'Stop' ? { stop_hook_active: Boolean(input.continuationActive) } : {}),
     ...(call.name ? { tool_name: TOOLS[call.name] ?? call.name, tool_input: args } : {}),
     ...(input.hookEventName === 'PostToolUse' ? { tool_response: input.error ? { is_error: true, error: String(input.error) } : { is_error: false } } : {}),
   };
@@ -225,8 +229,13 @@ const HANDLERS = {
     const reason = outs.map(denyOf).find(Boolean);
     return reason ? { decision: 'deny', reason } : null;
   },
-  // PreInvocation fires before every model call; only invocation 0 is the user's prompt, so prompt-submit guards run there only.
-  async PreInvocation({ run, input }) {
+  // PreInvocation fires before every model call; only invocation 0 runs prompt-submit guards, while later calls run the lead-only mid-turn context-check.
+  async PreInvocation({ run, ev, input }) {
+    if (input.invocationNum > 0) {
+      ev.hook_event_name = 'PostToolUse';
+      const reply = parse(await run('context-check'));
+      return inject([reply.hookSpecificOutput?.additionalContext].filter(Boolean));
+    }
     if (input.invocationNum !== 0) return null;
     const replies = (await Promise.all([run('context-check'), run('guard', 'run', 'prompt-submit', '--cli', 'agy')])).map(parse);
     const blocked = replies.find(r => r.decision === 'block');
@@ -261,8 +270,10 @@ const HANDLERS = {
       return null;
     }
     writeSessionPid(input.conversationId, input.cwd);
-    await Promise.all([run('context-check'), run('log-stub')]);
+    const [ctxOut] = await Promise.all([run('context-check'), run('log-stub')]);
     await run('sync', '--bg');
+    const r = parse(ctxOut);
+    if (r.decision === 'block') return { decision: 'continue', reason: r.reason || '' };
     return null;
   },
 };

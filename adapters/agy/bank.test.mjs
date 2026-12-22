@@ -122,6 +122,63 @@ test('Stop: no reply and exit 0', async () => {
   assert.equal(await invoke(fresh(), fixture('Stop', fresh())), '');
 });
 
+test('PreInvocation invocationNum > 0: lead crossing 185k in PLANNER_RESPONSE transcript gets injectSteps without turn nudge', async () => {
+  const bank = fresh(), repo = mkrepo('agy-lead-ctx');
+  const sid = `agy-lead-mid-${process.pid}`;
+  const tr = writeTranscript([
+    { step_index: 1, type: 'USER_INPUT', content: '/lead lbf-327' },
+    { step_index: 2, type: 'PLANNER_RESPONSE', created_at: new Date().toISOString(), input_tokens: 1000, cache_read_tokens: 189000 },
+  ]);
+  const env = { ORCA_TERMINAL_HANDLE: 'term_agy_ctx_lead', BANK_TURN_NUDGE_TURNS: '1' };
+  assert.equal(spawnBank(['role-register', '--terminal', env.ORCA_TERMINAL_HANDLE, '--role', 'lead'], { env: { ...baseEnv, MEMORY_BANK: bank }, cwd: repo }).status, 0);
+  const { rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  try {
+    const ev = { ...fixture('PreInvocation-1', repo), conversationId: sid, transcriptPath: tr };
+    const out = JSON.parse(await invoke(bank, ev, env));
+    const msg = out.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
+    assert.match(msg, /Context 190k tokens/);
+    assert.match(msg, /Handoff at context limit/);
+    assert.doesNotMatch(msg, /user turns this session/);
+    assert.equal(await invoke(bank, ev, env), '', 'once per compaction window');
+  } finally {
+    rmSync(join(tmpdir(), `bank-ctx-guard-${sid.replace(/\W/g, '')}`), { force: true });
+    rmSync(join(tmpdir(), `bank-turns-${sid.replace(/\W/g, '')}`), { force: true });
+  }
+});
+
+test('Stop: translates lead context-check block to continue and forwards continuationActive as stop_hook_active', async () => {
+  const bank = fresh(), repo = mkrepo('agy-lead-stop');
+  const sid = `agy-lead-stop-${process.pid}`;
+  const tr = writeTranscript([
+    { step_index: 1, type: 'USER_INPUT', content: '/lead lbf-327' },
+    { step_index: 2, type: 'PLANNER_RESPONSE', created_at: new Date().toISOString(), input_tokens: 1000, cache_read_tokens: 189000 },
+  ]);
+  const env = { ORCA_TERMINAL_HANDLE: 'term_agy_stop_lead' };
+  assert.equal(spawnBank(['role-register', '--terminal', env.ORCA_TERMINAL_HANDLE, '--role', 'lead'], { env: { ...baseEnv, MEMORY_BANK: bank }, cwd: repo }).status, 0);
+  const { rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  try {
+    const stop0 = JSON.parse(await invoke(bank, { ...fixture('Stop', repo), conversationId: sid, transcriptPath: tr, continuationActive: false }, env));
+    assert.equal(stop0.decision, 'continue');
+    assert.match(stop0.reason, /Handoff at context limit/);
+    assert.equal(await invoke(bank, { ...fixture('Stop', repo), conversationId: sid, transcriptPath: tr, continuationActive: true }, env), '');
+
+    const sidLoop = `agy-loop-stop-${process.pid}`;
+    const loopMark = join(tmpdir(), `bank-ctx-guard-${sidLoop.replace(/\W/g, '')}`);
+    const nonLeadEnv = { ORCA_TERMINAL_HANDLE: '' };
+    const noLoop = await invoke(bank, { ...fixture('Stop', repo), conversationId: sidLoop, transcriptPath: tr, continuationActive: false }, nonLeadEnv);
+    assert.equal(noLoop, '');
+    assert.equal(existsSync(loopMark), false, 'continuationActive false leaves stop_hook_active false');
+    const withLoop = await invoke(bank, { ...fixture('Stop', repo), conversationId: sidLoop, transcriptPath: tr, continuationActive: true }, nonLeadEnv);
+    assert.equal(withLoop, '', 'non-lead warning is additionalContext, not a Stop block');
+    assert.equal(existsSync(loopMark), true, 'continuationActive true forwards stop_hook_active true to context-check');
+    rmSync(loopMark, { force: true });
+  } finally {
+    rmSync(join(tmpdir(), `bank-ctx-guard-${sid.replace(/\W/g, '')}`), { force: true });
+  }
+});
+
 const p1Records = JSON.parse(readFileSync(join(here, 'fixtures', 'transcript-p1-records.json'), 'utf8'));
 const writeTranscript = rows => {
   const dir = tmp('agy-tr-');

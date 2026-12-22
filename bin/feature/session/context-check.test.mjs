@@ -399,3 +399,87 @@ test('context-check: PostToolUse is silent for non-lead main sessions and worker
     }
   }
 });
+
+test('context-check: parses agy PLANNER_RESPONSE tokens and created_at post-compact cutoff', () => {
+  const bank = tmp(), repo = mkrepo('cc-agy-tr'), f = join(tmp(), 'transcript.jsonl');
+  const sid = `agy-tr-${process.pid}`;
+  const stamp = join(tmpdir(), `bank-ctx-compact-${sid.replace(/\W/g, '')}`);
+  /** @param {number} tok @param {number} ms */
+  const planner = (tok, ms) => JSON.stringify({ type: 'PLANNER_RESPONSE', created_at: new Date(ms).toISOString(), input_tokens: 1000, cache_read_tokens: tok - 1000 });
+  /** @param {string[]} lines @param {Record<string, unknown>} h */
+  const run = (lines, h) => {
+    writeFileSync(f, lines.join('\n') + '\n');
+    return spawnBank(['context-check'], { input: JSON.stringify({ transcript_path: f, session_id: sid, cwd: repo, ...h }), env: { ...process.env, MEMORY_BANK: bank, ORCA_TERMINAL_HANDLE: 'term_agy_l' } });
+  };
+  assert.equal(spawnBank(['role-register', '--terminal', 'term_agy_l', '--role', 'lead'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: repo }).status, 0);
+  rmSync(stamp, { force: true });
+  try {
+    assert.equal(run([planner(150000, Date.now())], { hook_event_name: 'PostToolUse' }).stdout, '', 'below 185k lead threshold');
+    const old = planner(190000, Date.now() - 60000);
+    const over = run([old], { hook_event_name: 'PostToolUse' });
+    assert.equal(over.status, 0);
+    assert.match(JSON.parse(over.stdout).hookSpecificOutput.additionalContext, /Context 190k tokens/);
+    cleanup(sid);
+    spawnBank(['context-check'], { input: JSON.stringify({ hook_event_name: 'PreCompact', session_id: sid }), env: { ...process.env, MEMORY_BANK: bank } });
+    assert.equal(run([old], { hook_event_name: 'PostToolUse' }).stdout, '', 'created_at older than PreCompact is ignored');
+    const newer = run([old, planner(186000, Date.now() + 60000)], { hook_event_name: 'PostToolUse' });
+    assert.match(JSON.parse(newer.stdout).hookSpecificOutput.additionalContext, /Context 186k tokens/);
+  } finally {
+    cleanup(sid);
+    rmSync(stamp, { force: true });
+  }
+});
+
+test('context-check: kickoff prompts mark a session as lead across PostToolUse and Stop without role-map handle; casual mentions do not', () => {
+  const bank = tmp(), repo = mkrepo('cc-kickoff'), f = join(tmp(), 't.jsonl');
+  writeFileSync(f, usage(190000) + '\n');
+  /** @param {string} sid @param {Record<string, unknown>} h */
+  const run = (sid, h) => spawnBank(['context-check'], { input: JSON.stringify({ transcript_path: f, session_id: sid, cwd: repo, ...h }), env: { ...process.env, MEMORY_BANK: bank, ORCA_TERMINAL_HANDLE: '' } });
+  const kickoffs = [
+    ['owner', '/lead lbf-327 cheap'],
+    ['bot', 'Read ~/.config/luna-bank/framework/prompts/commands/lead/SKILL.md and act as that role.'],
+  ];
+  for (const [kind, prompt] of kickoffs) {
+    const sid = `kick-${kind}-${process.pid}`;
+    try {
+      const ups = run(sid, { hook_event_name: 'UserPromptSubmit', prompt });
+      assert.equal(ups.status, 0);
+      assert.match(JSON.parse(ups.stdout).hookSpecificOutput.additionalContext, /Handoff at context limit/, `${kind} kickoff prompt warns as lead`);
+      const ptu = run(sid, { hook_event_name: 'PostToolUse' });
+      assert.match(JSON.parse(ptu.stdout).hookSpecificOutput.additionalContext, /Handoff at context limit/, `${kind} PostToolUse persists lead role`);
+      cleanup(sid);
+      const stop = run(sid, { hook_event_name: 'Stop' });
+      assert.equal(JSON.parse(stop.stdout).decision, 'block', `${kind} Stop blocks as lead`);
+    } finally {
+      cleanup(sid);
+    }
+  }
+  const casual = [
+    ['mid-slash', 'Please inspect /lead behavior later'],
+    ['mid-skill', 'Edit prompts/commands/lead/SKILL.md to clarify handoff'],
+  ];
+  for (const [kind, prompt] of casual) {
+    const sid = `casual-${kind}-${process.pid}`;
+    try {
+      const ups = run(sid, { hook_event_name: 'UserPromptSubmit', prompt });
+      assert.doesNotMatch(JSON.parse(ups.stdout).hookSpecificOutput.additionalContext, /Handoff at context limit/, `${kind} must not mark lead`);
+      assert.equal(run(sid, { hook_event_name: 'PostToolUse' }).stdout, '', `${kind} PostToolUse stays silent`);
+      assert.equal(run(sid, { hook_event_name: 'Stop' }).stdout, '', `${kind} Stop stays silent`);
+    } finally {
+      cleanup(sid);
+    }
+  }
+  const sidHandle = `kick-handle-${process.pid}`, handle = `term_kick_${process.pid}`;
+  try {
+    const r = spawnBank(['context-check'], {
+      input: JSON.stringify({ transcript_path: f, session_id: sidHandle, cwd: repo, hook_event_name: 'UserPromptSubmit', prompt: '/lead lbf-327 cheap' }),
+      env: { ...process.env, MEMORY_BANK: bank, ORCA_TERMINAL_HANDLE: handle },
+    });
+    assert.equal(r.status, 0);
+    assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /Handoff at context limit/);
+    const roleFile = join(bank, '.cache', 'role-map', `${handle}.json`);
+    assert.equal(existsSync(roleFile), true, 'role-map entry written for unregistered Orca handle');
+  } finally {
+    cleanup(sidHandle);
+  }
+});
