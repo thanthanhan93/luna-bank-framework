@@ -231,12 +231,16 @@ const HANDLERS = {
   },
   async PreInvocation({ run, ev, input }) {
     if (input.invocationNum > 0) {
+      if (isChild(input)) return null;
       ev.hook_event_name = 'PostToolUse';
       const reply = parse(await run('context-check'));
       return inject([reply.hookSpecificOutput?.additionalContext].filter(Boolean));
     }
     if (input.invocationNum !== 0) return null;
-    const replies = (await Promise.all([run('context-check'), run('guard', 'run', 'prompt-submit', '--cli', 'agy')])).map(parse);
+    const replies = (await Promise.all([
+      isChild(input) ? '' : run('context-check'),
+      run('guard', 'run', 'prompt-submit', '--cli', 'agy'),
+    ])).map(parse);
     const blocked = replies.find(r => r.decision === 'block');
     if (blocked) return { terminationBehavior: 'terminate', injectSteps: [{ errorMessage: { userMessage: blocked.reason || 'bank guard denied' } }] };
     return inject(replies.map(r => r.hookSpecificOutput?.additionalContext).filter(Boolean));

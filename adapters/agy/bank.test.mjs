@@ -147,6 +147,29 @@ test('PreInvocation invocationNum > 0: lead crossing 185k in PLANNER_RESPONSE tr
   }
 });
 
+test('PreInvocation invocationNum > 0: agy child subagent sharing lead handle does not receive lead handoff warning', async () => {
+  const bank = fresh(), repo = mkrepo('agy-child-ctx');
+  const sid = `agy-child-mid-${process.pid}`;
+  const tr = writeTranscript([
+    { step_index: 1, type: 'PLANNER_RESPONSE', created_at: new Date().toISOString(), input_tokens: 1000, cache_read_tokens: 189000 },
+  ]);
+  const env = { ORCA_TERMINAL_HANDLE: 'term_agy_child_ctx_lead' };
+  assert.equal(spawnBank(['role-register', '--terminal', env.ORCA_TERMINAL_HANDLE, '--role', 'lead'], { env: { ...baseEnv, MEMORY_BANK: bank }, cwd: repo }).status, 0);
+  const { rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  try {
+    const ev = { ...fixture('PreInvocation-1', repo), conversationId: sid, transcriptPath: tr, lastUserInput: '', parentConversationId: 'parent-lead-id' };
+    const out = await invoke(bank, ev, env);
+    assert.equal(out, '');
+    const ev0 = { ...fixture('PreInvocation-0', repo), conversationId: sid, transcriptPath: tr, lastUserInput: '', parentConversationId: 'parent-lead-id' };
+    const out0 = await invoke(bank, ev0, env);
+    assert.equal(out0, '');
+  } finally {
+    rmSync(join(tmpdir(), `bank-ctx-guard-${sid.replace(/\W/g, '')}`), { force: true });
+    rmSync(join(tmpdir(), `bank-turns-${sid.replace(/\W/g, '')}`), { force: true });
+  }
+});
+
 test('Stop: translates lead context-check block to continue and forwards continuationActive as stop_hook_active', async () => {
   const bank = fresh(), repo = mkrepo('agy-lead-stop');
   const sid = `agy-lead-stop-${process.pid}`;

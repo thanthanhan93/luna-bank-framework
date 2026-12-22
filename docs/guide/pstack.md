@@ -364,7 +364,7 @@ flowchart TD
     U -->|"Không"| B{"Bot mở lead /<br/>thuê researcher?"}
     B -->|"Có"| Pre["Lấy cột trong Presets"]:::mode
     B -->|"Không (trong ticket)"| Cur["Giữ CLI của phiên lead<br/>(subagent trong phiên)"]:::mode
-    PickU --> R{"CLI đích ==<br/>CLI phiên?"}
+    PickU --> R{"Cùng CLI với<br/>phiên hiện tại?"}
     Pre --> R
     Cur --> R
     R -->|"Trùng"| Sub["Subagent trong phiên"]:::skill

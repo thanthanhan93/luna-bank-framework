@@ -364,7 +364,7 @@ flowchart TD
     U -->|"No"| B{"Bot launching lead /<br/>hiring researcher?"}
     B -->|"Yes"| Pre["Pick Presets column"]:::mode
     B -->|"No (inside ticket)"| Cur["Stay on lead's CLI<br/>(in-session subagent)"]:::mode
-    PickU --> R{"Target CLI ==<br/>session CLI?"}
+    PickU --> R{"Same CLI as<br/>current session?"}
     Pre --> R
     Cur --> R
     R -->|"Same"| Sub["In-session subagent"]:::skill

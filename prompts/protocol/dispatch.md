@@ -39,8 +39,8 @@ Soft guidance for `prompts/pstack/orca.md`, not enforced.
 - `cheap` (default): personal projects.
 - `company`: company projects.
 - `claude-only`: on the owner's request.
-- One CLI runs a ticket: `lead` and its in-session subagents stay on the lead's CLI.
-- `Presets` chooses the CLI when a bot launches a `lead` or hires a `researcher`, or when the user explicitly names a CLI or model (`provider/model` runs on `opencode`).
+- One CLI runs a ticket: `lead` and every helper inside the ticket (including `researcher`) run as in-session subagents on the lead's CLI with their model from `prompts/pstack/models.md`.
+- `Presets` chooses the CLI when a bot launches a `lead` or hires a `researcher` before a lead exists, or when the user explicitly names a CLI or model (`provider/model` runs on `opencode`).
 
 ## Model
 - Start from the `Models` cell for the target CLI and pstack role: `implementer` → `feature, refactoring`, `bug-fix` or `perf-issue` by task; `reviewer` → `reviewer`; `thinker` → `judgment and prose`, or `strongest judgment` when the user asks for the strongest; `researcher` → `judgment and prose`, or `explore` when the task only reads and sorts (search, sweep, label each file against a fixed rubric); two failed reviews → `escalation`; item lead → `lead`.
