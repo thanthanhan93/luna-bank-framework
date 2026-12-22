@@ -85,8 +85,8 @@
       "width": 170,
       "sources": [
         {
-          "path": "prompts/protocol/dispatch.md",
-          "label": "Route: subagent vs Orca"
+          "path": "prompts/protocol/protocol.md",
+          "label": "## Dispatch"
         },
         {
           "path": "prompts/bots/bot.md",
