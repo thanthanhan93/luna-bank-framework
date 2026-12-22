@@ -341,8 +341,7 @@ function launchHandleFromResponse(resp) {
  * @param {string[]} tokens @param {Record<string, any>} event @param {HookCtx} ctx @param {Record<string, string>} assignments */
 function handleOrcaAgentLaunch(tokens, event, { bank, cwd }, assignments) {
   const handle = launchHandleFromResponse(event.tool_response);
-  const cli = resolveToken(readFlag(tokens, '--agent'), assignments);
-  if (!handle || !cli) return;
+  if (!handle) return;
   const rawWt = readFlag(tokens, '--worktree');
   const wtValue = rawWt === 'current' ? 'current' : rawWt.replace(/^path:/, '');
   const worktree = wtValue === 'current'
@@ -351,7 +350,7 @@ function handleOrcaAgentLaunch(tokens, event, { bank, cwd }, assignments) {
       ? resolve(cwd, resolveToken(wtValue, assignments))
       : '';
   try {
-    writeLaunchEntry(handle, { cli, model: resolveToken(readFlag(tokens, '--model'), assignments), worktree, bank });
+    writeLaunchEntry(handle, { cli: readCliFlag(tokens, '--agent', assignments), model: readCliFlag(tokens, '--model', assignments), worktree, bank });
   } catch {}
 }
 
@@ -385,9 +384,9 @@ function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, 
       if (w?.dispatchId === dispatchId && typeof w.agent === 'string' && w.agent) { recoveredAgent = w.agent; break; }
     }
   }
-  const rawAgent = readFlag(tokens, '--agent') || launch?.cli || recoveredAgent || '';
+  const rawAgent = readCliFlag(tokens, '--agent', assignments) || launch?.cli || recoveredAgent || '';
   const targetCli = CLI_MAP[/** @type {keyof typeof CLI_MAP} */ (rawAgent.toLowerCase())] || rawAgent || cli;
-  const model = readFlag(tokens, '--model') || launch?.model || null;
+  const model = readCliFlag(tokens, '--model', assignments) || launch?.model || null;
   const effort = readFlag(tokens, '--effort') || null;
   const specFile = readFlag(tokens, '--spec-file');
   let specText = readFlag(tokens, '--spec');
@@ -688,6 +687,13 @@ function normalizeBashSegments(cmd) {
 /** The orca CLI a segment's first token names: literal `orca`, `${ORCA_CLI_COMMAND:-orca}`, or a tracked variable holding either.
  * @param {{ tokens: string[] }} seg @param {Record<string, string>} assignments */
 const isOrcaCli = (seg, assignments) => resolveToken(seg.tokens[0], assignments) === 'orca';
+
+/** An agent or model flag value with same-command variables resolved; '' when the value still names a variable, so it is never persisted as cli or model.
+ * @param {string[]} tokens @param {string} name @param {Record<string, string>} assignments */
+const readCliFlag = (tokens, name, assignments) => {
+  const v = resolveToken(readFlag(tokens, name), assignments);
+  return v.includes('$') ? '' : v;
+};
 
 /**
  * @param {Record<string, unknown>} event

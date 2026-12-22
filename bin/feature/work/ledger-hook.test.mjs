@@ -1416,6 +1416,21 @@ test('terminal lead with variable worktree, cut reply and variable handle togeth
     });
 });
 
+test('an untracked --agent variable is treated as unset: the launch entry stores cli "" and no row records a $-bearing cli or model', (t) => {
+  const { rows, bank, wt } = runTerminalLeadLaunch(t,
+    specFile => `orca orchestration worker-start --terminal term_tl_1 --agent "$A" --spec-file ${specFile} --json`,
+    {
+      launchCommand: wt => `orca agent launch --agent "$A" --model jet-general/glm-5p3 --surface terminal --worktree path:${wt} --json`,
+    });
+  const entry = readLaunchEntry('term_tl_1', bank);
+  assert.equal(entry?.cli, '');
+  assert.equal(entry?.model, 'jet-general/glm-5p3');
+  assert.equal(entry?.worktree, wt);
+  assert.equal(rows[0].cli.includes('$'), false);
+  assert.equal(rows[0].meta.target_cli.includes('$'), false);
+  assert.equal(rows[0].meta.model, 'jet-general/glm-5p3');
+});
+
 test('terminal worker-start with no launch entry records the row from worker-show worktree and worker-list agent', (t) => {
   const { root, bank, wt, proj, env } = makeSandbox(t);
   const home = join(root, 'bot-home');
@@ -1430,7 +1445,7 @@ if [ "$1" = "orchestration" ] && [ "$2" = "worker-show" ] && [ "$4" = "ctx_no_en
   exit 0
 fi
 if [ "$1" = "orchestration" ] && [ "$2" = "worker-list" ]; then
-  printf '{"ok":true,"result":{"workers":[{"dispatchId":"ctx_no_entry","state":"ready","agent":"opencode","terminal":"term_no_entry","workspace":"w::${wt}"}]}}\\n'
+  printf '{"ok":true,"result":{"workers":[{"dispatchId":"ctx_no_entry","state":"ready","terminal":"term_no_entry","workspace":"w::${wt}"}]}}\\n'
   exit 0
 fi
 exit 1
