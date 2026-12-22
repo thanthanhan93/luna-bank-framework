@@ -88,11 +88,10 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
 
 === "1. Tạo worktree & claim"
 
-    Bên điều phối tạo worktree từ `origin/main` và gắn liên kết với backlog item từ main checkout:
+    Bên điều phối chạy một lệnh từ main checkout của repo; lệnh tự `git fetch`, tạo `.worktrees/<id>` trên nhánh `<id>` từ `origin/<default-branch>`, claim, giao agent và chuyển `running`, rồi in đường dẫn worktree tuyệt đối:
 
     ```sh
-    git worktree add .worktrees/<id> -b <id> origin/main
-    bank backlog claim <id> --branch <id> --checkout <git-common-dir>
+    bank backlog start <id> --assignee <agent>
     ```
 
     Item không có `key:` dùng `<id>` cho cả nhánh và tên worktree.
@@ -235,7 +234,7 @@ sequenceDiagram
 ## Lead chạy một backlog item và báo cáo ra sao?
 
 Một lệnh `/lead <id> [preset]` đủ để gắn session với một backlog item và chạy trọn vòng đến PR sẵn sàng merge; lead không bao giờ tự merge.
-Lead nhận lệnh từ **bên điều phối** (một bot hoặc chính bạn): nếu kickoff có Task/Dispatch ID thì worktree và claim đã sẵn sàng và bên điều phối chuyển trạng thái item; nếu bạn tự gọi trực tiếp thì lead tự tạo `.worktrees/<id>`, chạy `bank backlog claim` và tự chuyển làn theo `prompts/protocol/kanban.md`.
+Lead nhận lệnh từ **bên điều phối** (một bot hoặc chính bạn): nếu kickoff có Task/Dispatch ID thì worktree và claim đã sẵn sàng và bên điều phối chuyển trạng thái item; nếu bạn tự gọi trực tiếp thì lead tự chạy `bank backlog start` và tự chuyển làn theo `prompts/protocol/kanban.md`.
 Lead không tự sửa code, test hay tài liệu của item, mà thuê mọi `implementer`, `reviewer` và `researcher` dưới dạng **subagent ngay trong session**, dùng chung worktree `.worktrees/<id>` (không bật `isolation`); lead không mở Orca worker và giữ nguyên CLI của phiên, lấy `prompts/pstack/models.md` làm điểm khởi đầu, và chỉ đổi model theo `prompts/protocol/protocol.md` `Dispatch` (lý do ghi trong một comment `DEFAULT:`).
 
 ```mermaid
@@ -273,7 +272,7 @@ Nếu context vượt ngưỡng lead (`Context <N>k tokens, past the lead limit`
 
     - **Một ticket, một repo:** việc đi qua hai repo được tách thành hai ticket theo thứ tự nối bằng `--waits-on`; bot chỉ thuê `researcher` khi cần đọc sâu trước khi ticket có lead.
     - **Kiểm tra ticket trước khi chạy:** bot đọc lại ticket bằng `bank backlog show <id>` và chỉ khởi chạy lead khi ticket đủ mục tiêu (`Intent:`), các dòng Todo kèm cách kiểm, quyết định đã chốt, phạm vi và giới hạn; mọi điều lead cần biết phải nằm trong ticket, không chỉ gửi qua tin nhắn.
-    - **Đặt worktree dưới bot:** sau khi tạo `.worktrees/<id>` và chạy `bank backlog claim`, bot chạy `orca worktree set --worktree path:<worktree> --parent-worktree current` để màn hình của bot liệt kê đủ mọi worktree nó đang chạy. Chạy lệnh này từ thư mục nhà của bot, không bao giờ sau khi `cd` vào repo: `current` được resolve từ thư mục làm việc, nên chạy trong repo sẽ gắn worktree vào main checkout của repo trong khi lệnh vẫn báo thành công.
+    - **Đặt worktree dưới bot:** sau khi chạy `bank backlog start <id> --assignee <agent>` (lệnh in đường dẫn worktree tuyệt đối), bot chạy `orca worktree set --worktree path:<worktree> --parent-worktree current` để màn hình của bot liệt kê đủ mọi worktree nó đang chạy. Chạy lệnh này từ thư mục nhà của bot, không bao giờ sau khi `cd` vào repo: `current` được resolve từ thư mục làm việc, nên chạy trong repo sẽ gắn worktree vào main checkout của repo trong khi lệnh vẫn báo thành công.
     - **Khởi chạy lead hai bước:** mở terminal bằng `orca agent launch --agent <cli> --model <model> --surface terminal --worktree path:<worktree> --json`, rồi gắn spec bằng `orca orchestration worker-start --terminal <handle> --spec-file <file>`.
     - **Spec tối giản:** bot chỉ gửi `/lead <id> <preset>` kèm lệnh đọc `prompts/commands/lead/SKILL.md`, không lặp lại quy trình của lead; khi nhận `worker_done`, bot kiểm tra PR, review verdict trong `bank ledger` trên head cuối và session log rồi mới báo bạn duyệt merge.
 
@@ -282,7 +281,7 @@ Nếu context vượt ngưỡng lead (`Context <N>k tokens, past the lead limit`
     |---|---|---|---|
     | 1 | Bot dự án / Bạn | Làm rõ mục tiêu, viết item có `Intent` kiểm tra được đúng/sai. | `ready` |
     | 2 | Bot dự án / Bạn | Chuyển item sẵn sàng chạy (bot tự mở lead cho repo của mình, hoặc bạn giao thẳng). | `ready` |
-    | 3 | Bên điều phối | Tạo worktree từ `origin/main`, chạy `bank backlog claim`. | `ready` |
+    | 3 | Bên điều phối | Chạy `bank backlog start <id> --assignee <agent>`: tạo worktree từ `origin/main`, claim, giao agent, chuyển `running`. | `running` |
     | 4 | Bên điều phối | Tạo run (`run-create`), start lead, đăng ký role của lead. | `running` |
     | 5 | Lead | Chia item thành unit, viết brief và thuê subagent `implementer` trong session. | `running` |
     | 6 | Implementer rồi reviewer | Implementer viết test và code; lead chạy check rồi thuê subagent `reviewer` độc lập kiểm tra SHA range. | `running` |
@@ -327,7 +326,7 @@ flowchart TD
 
 === "1. Tạo & claim worktree"
 
-    Tạo worktree và `claim` là hai bước tách biệt: `git worktree add` tạo thư mục checkout trên nhánh mới, còn `bank backlog claim` chỉ ghi file liên kết `<id>.claim` chứa tên nhánh, đường dẫn tuyệt đối của `git-common-dir` (thư mục `.git` dùng chung) và thời điểm.
+    Tạo worktree và `claim` là hai bước tách biệt: `git worktree add` tạo thư mục checkout trên nhánh mới, còn `bank backlog claim` chỉ ghi file liên kết `<id>.claim` chứa tên nhánh, đường dẫn tuyệt đối của `git-common-dir` (thư mục `.git` dùng chung) và thời điểm; `bank backlog start` gói cả hai vào một lệnh cho bên điều phối.
     Từ main checkout bắt buộc truyền đủ `--branch` và `--checkout`; chạy lại `claim` không đổi gì, còn item đã bị người khác claim sẽ in `taken by`, và `bank backlog list` dựa vào liên kết này để gắn cờ `[drift: ...]` khi `status:` lệch với PR hoặc worktree.
     Thứ tự claim trước `worker-start` là suy luận từ cách đặt `--worktree` trong playbook.
 
