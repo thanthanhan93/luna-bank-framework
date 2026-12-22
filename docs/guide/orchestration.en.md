@@ -255,7 +255,7 @@ If context passes the lead limit (`Context <N>k tokens, past the lead limit`), t
 === "1. Receive item & set up"
 
     The kickoff needs only `/lead <id>` and an optional preset name (default `cheap`); `prompts/commands/lead/SKILL.md` owns the full procedure.
-    The lead reads the item with `bank backlog show <id>`, reads any `Plan:` file and named `Handoff:` log (verifying leftover git state so finished work is never redone), then loads `poteto-mode`, `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md`, and `prompts/pstack/models.md`.
+    The lead reads the item with `bank backlog show <id>`, reads any `Plan:` file, and checks the newest `HANDOFF: <log>` comment on the ticket to read its `Handoff:` section first (verifying leftover git state so finished work is never redone), then loads `poteto-mode`, `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md`, and `prompts/pstack/models.md`.
 
 === "2. Hire subagents & review"
 

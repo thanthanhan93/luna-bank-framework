@@ -13,7 +13,7 @@ Orca's "no subagents" note is overridden: hiring in-session subagents is this ta
 - Preset: default `cheap`; Read `prompts/protocol/dispatch.md`, `prompts/pstack/models.md`.
 - Invoke `poteto-mode`; Read `prompts/pstack/bank.md`.
 - Run `bank backlog show <id>`; Read `Plan:` if present.
-- `Handoff:` log: Read first; verify leftover commits/edits/points via git; never redo finished work.
+- Newest `HANDOFF: <log>` comment on ticket: Read that log's `Handoff:` first; verify leftover commits/edits via git; never redo finished work.
 - Owner-invoked: `git fetch`; create `.worktrees/<id>` (branch `<id>`) off `origin/<default-branch>` (`prompts/protocol/backlog.md` `Id`); `bank backlog claim <id> --branch <id> --checkout <git-common-dir>`; Read `prompts/protocol/kanban.md`.
 - Coordinator-spawned: worktree and claim exist; never run `bank backlog status`; use `bank backlog comment <id>` and `bank backlog todo`.
 
@@ -52,7 +52,7 @@ Coordinator-spawned: `orca orchestration ask` and wait. Owner-invoked: ask owner
 - No new unit; finish current (subagent done, reviewed, committed).
 - Read `prompts/protocol/log.md`; write log with `Handoff:` (`prompts/protocol/log.md` `Handoff`), incl. PR and pinned head SHA.
 - Run `bank backlog comment <id> "HANDOFF: <log path>"`.
-- Ask coordinator to replace you (limit reached, log path) and wait.
+- Ask coordinator to replace you (limit reached; `HANDOFF:` comment posted) and wait.
 
 ## Completion
 - Read `prompts/protocol/kanban.md` (`Todo`, `Review`), run `bank backlog show <id>`, tick finished Todos (`bank backlog todo <id> --done ...`).

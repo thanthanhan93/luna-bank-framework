@@ -375,7 +375,7 @@ flowchart TD
 
 === "1. Worktree setup & reading the item"
 
-    `/lead <item-id> [preset]` (`prompts/commands/lead/SKILL.md`) loads `poteto-mode`, `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md`, and `prompts/pstack/models.md`, then reads the item via `bank backlog show <id>` (plus any `Plan:` and named `Handoff:` log).
+    `/lead <item-id> [preset]` (`prompts/commands/lead/SKILL.md`) loads `poteto-mode`, `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md`, and `prompts/pstack/models.md`, then reads the item via `bank backlog show <id>` (plus any `Plan:` and the `Handoff:` section from the newest `HANDOFF: <log>` comment on the ticket).
     When owner-invoked, the lead runs `git fetch`, creates `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>`, and runs `bank backlog claim`; when coordinator-spawned, the worktree and claim already exist.
 
 === "2. Hiring `implementer` in-session"

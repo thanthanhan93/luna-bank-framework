@@ -375,7 +375,7 @@ flowchart TD
 
 === "1. Thiết lập worktree & đọc item"
 
-    `/lead <item-id> [preset]` (`prompts/commands/lead/SKILL.md`) nạp `poteto-mode`, `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md` và `prompts/pstack/models.md`, rồi đọc item qua `bank backlog show <id>` (cùng `Plan:` và `Handoff:` nếu có).
+    `/lead <item-id> [preset]` (`prompts/commands/lead/SKILL.md`) nạp `poteto-mode`, `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md` và `prompts/pstack/models.md`, rồi đọc item qua `bank backlog show <id>` (cùng `Plan:` nếu có và mục `Handoff:` trong comment `HANDOFF: <log>` mới nhất trên ticket).
     Nếu bạn tự gọi trực tiếp, lead tự `git fetch`, tạo `.worktrees/<id>` trên nhánh `<id>` từ `origin/<default-branch>` và chạy `bank backlog claim`; nếu được bên điều phối mở, worktree và claim đã sẵn sàng.
 
 === "2. Thuê `implementer` trong phiên"

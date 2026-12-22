@@ -255,7 +255,7 @@ Nếu context vượt ngưỡng lead (`Context <N>k tokens, past the lead limit`
 === "1. Nhận item & thiết lập"
 
     Kickoff chỉ cần `/lead <id>` cùng tên preset tùy chọn (mặc định `cheap`); quy trình đầy đủ nằm tại `prompts/commands/lead/SKILL.md`.
-    Lead đọc item qua `bank backlog show <id>`, đọc file `Plan:` và log `Handoff:` (nếu kickoff nêu, đối chiếu git để không làm lại việc đã xong), rồi nạp `poteto-mode`, `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md` và `prompts/pstack/models.md`.
+    Lead đọc item qua `bank backlog show <id>`, đọc file `Plan:` nếu có, rồi tìm comment `HANDOFF: <log>` mới nhất trên ticket để đọc mục `Handoff:` trước (đối chiếu git để không làm lại việc đã xong), rồi nạp `poteto-mode`, `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md` và `prompts/pstack/models.md`.
 
 === "2. Thuê subagent & review"
 
