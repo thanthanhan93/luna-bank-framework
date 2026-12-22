@@ -31,7 +31,7 @@ test('parseStream: no result line is an error', () => assert.equal(parseStream('
 test('plan: case-major, models interleaved', () => {
   const p = plan(['haiku', 'sonnet'], 2, null).map(x => `${x.c.id}:${x.model}:${x.rep}`);
   assert.equal(p.length, CASES.length * 2 * 2);
-  assert.deepEqual(p.slice(0, 4), ['w-new:haiku:1', 'w-new:sonnet:1', 'w-new:haiku:2', 'w-new:sonnet:2']);
+  assert.deepEqual(p.slice(0, 4), ['x-do-not-capture:haiku:1', 'x-do-not-capture:sonnet:1', 'x-do-not-capture:haiku:2', 'x-do-not-capture:sonnet:2']);
 });
 
 test('--dry exits 0, states 52 planned calls, all cases ok', () => {
@@ -44,9 +44,9 @@ test('--dry exits 0, states 52 planned calls, all cases ok', () => {
 test('AGENTS: one config per case agent kind (system file, prompt builder, output reader)', () => {
   const A = runner.AGENTS;
   assert.ok(A, 'run.mjs must export AGENTS');
-  assert.deepEqual(Object.keys(A).sort(), ['drafter', 'extractor', 'writer']);
+  assert.deepEqual(Object.keys(A).sort(), ['drafter', 'extractor']);
   for (const c of CASES) assert.ok(A[c.agent], `no config for ${c.agent}`);
-  assert.deepEqual(Object.fromEntries(Object.entries(A).map(([k, a]) => [k, a.file])), { writer: 'curate-writer.md', extractor: 'curate-extractor.md', drafter: 'curate-drafter.md' });
+  assert.deepEqual(Object.fromEntries(Object.entries(A).map(([k, a]) => [k, a.file])), { extractor: 'curate-extractor.md', drafter: 'curate-drafter.md' });
 });
 
 test('AGENTS.drafter: prompt lines and output reader', () => {
@@ -79,12 +79,6 @@ test('AGENTS.extractor: prompt lines and output reader', () => {
   assert.deepEqual(A.extractor.read(ctx), { extract: { a: [] }, extractError: null });
   writeFileSync(out, '{bad');
   assert.match(A.extractor.read(ctx).extractError, /^invalid JSON/);
-});
-
-test('AGENTS: writer prompt and reader keep their shape', () => {
-  const A = runner.AGENTS;
-  assert.match(A.writer.prompt({ bank: '/b', slug: 'demo/x', facts: '/f', report: '/r' }), /^bank=\/b\nrepo=\/.+\nproject=demo\ntarget=demo\/x\nfacts=\/f\nout=\/r\n$/);
-  assert.deepEqual(A.writer.read({ report: '/nonexistent/r.json' }), { report: null, reportError: 'report file missing' });
 });
 
 test('parseArgs: --models defaults to the sorted distinct ROLES models; the flag overrides', () => {
@@ -130,21 +124,15 @@ test('callEnv: NINEROUTER vars unset do not leak ANTHROPIC_* from host ~/.claude
   }
 });
 
-test('AGENTS.writer: prompt carries stage= only for cases that set ctx.stage', () => {
-  const A = runner.AGENTS, base = { bank: '/b', slug: 'demo/x', facts: '/f', report: '/r' };
-  assert.match(A.writer.prompt({ ...base, stage: '/b/.cache/curate/eval/stage' }), /\nout=\/r\nstage=\/b\/\.cache\/curate\/eval\/stage\n$/);
-  assert.ok(!A.writer.prompt(base).includes('stage='));
-});
-
 test('toolScope: Write and Edit cover the root, which holds the stage dir', () => {
   const t = runner.toolScope('/tmp/x');
   assert.ok(t.includes('Write(//tmp/x/**)') && t.includes('Edit(//tmp/x/**)'));
 });
 
-test('roleSlice: writer slice from the framework under test carries Where behaviour facts live', () => {
-  const s = runner.roleSlice(join(import.meta.dirname, '../../..'), 'writer', tmp('roles-slice-'));
-  assert.match(s, /## Where behaviour facts live/);
-  assert.match(s, /## The knowledge test/);
+test('roleSlice: extractor slice from the framework under test carries the log section rules', () => {
+  const s = runner.roleSlice(join(import.meta.dirname, '../../..'), 'extractor', tmp('roles-slice-'));
+  assert.match(s, /## Lessons/);
+  assert.match(s, /## Failures/);
 });
 
 test('parseArgs: --framework sets the agents dir default; --agents-dir still overrides', () => {

@@ -1,12 +1,11 @@
-// Fixtures + checks for the curate-writer pilot eval (haiku vs sonnet). The runner (run.mjs) imports this module.
-// A case = a tiny git bank + one facts file; `check` judges what the writer left behind. good/bad simulate a correct/wrong agent (tests, --dry).
+// Fixtures + checks for the curate extractor/drafter eval (haiku vs sonnet). The runner (run.mjs) imports this module.
+// A case = a tiny git bank + one input file (units for the extractor, lessons+index/rules/skills/decisions for the drafter); `check` judges what the agent left behind. good/bad simulate a correct/wrong agent (tests, --dry).
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, symlinkSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { writeJson } from '../../../bin/infra/util.mjs';
 import { unitText } from '../../../bin/infra/sections.mjs';
-import { validateBatch, validateReport } from '../../../bin/feature/curate/schema.mjs';
+import { validateBatch } from '../../../bin/feature/curate/schema.mjs';
 import { layerOf } from '../../../bin/feature/curate/target.mjs';
 import { SKILL_DESC_MAX } from '../../../bin/entity/skill.mjs';
 import { sliceFor, DRAFT_SKIPS } from '../../../bin/entity/ledger.mjs';
@@ -14,59 +13,18 @@ import { today } from '../../../bin/infra/time.mjs';
 
 export const PROJECT = 'demo';
 const REPO = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '');
-const TODAY = '2026-10-25';
 const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8', timeout: Number(process.env.BANK_GIT_TIMEOUT_MS) || 15000 }).trim();
-const note = (summary, body, source = 'src/a.ts', extra = '') => `---\nsource: ${source}\ncreated: 2026-10-01\nsummary: ${summary}\n${extra}---\n${body}\n`;
 const logText = (facts, sid) => `---\nsession: ${sid}\n---\nDone:\n- x\nFailures:\nLessons:\nFacts:\n${[].concat(facts).map(f => `- ${f}`).join('\n')}\nOpen:\n`; // the first fact is line 9
-const fm = t => { const m = t.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/); return m ? { head: m[1], body: m[2], get: k => m[1].match(new RegExp(`^${k}:[ \\t]*(.*)$`, 'm'))?.[1] } : null; };
-const read = (ctx, p) => readFileSync(join(ctx.bank, p), 'utf8');
-const put = (ctx, p, s) => { mkdirSync(join(ctx.bank, p, '..'), { recursive: true }); writeFileSync(join(ctx.bank, p), s); };
-const done = (ctx, report, toolCalls = []) => { writeFileSync(ctx.report, JSON.stringify(report)); return { report, reportError: null, toolCalls, reply: `wrote ${ctx.report}` }; };
-const rpt = (target, status, summary, claims, reason) => ({ target, status, summary, claims, ...(reason && { reason }) });
-const cidOf = ctx => `${ctx.logs[0]}:9:1`; // the case log's single fact claim id (first fact is line 9)
-const knowledgeWrites = (before, after) => changed(before, after).filter(p => p.startsWith('knowledge/'));
-const one = (run, n = 1) => { const r = [].concat(run.report); return r.length === n ? null : `expected ${n} report(s), got ${r.length}`; };
+const extractDone = (ctx, extract) => { writeFileSync(ctx.extractOut, JSON.stringify(extract)); return { extract, extractError: null, toolCalls: [], reply: `wrote ${ctx.extractOut}` }; };
+const xCand = (line, claim, label, rest) => ({ line, claim, label, ...rest });
 
-// Build a case: `notes` {slug: [summary, body, source?]}, `claim` = candidate claim = the fact line in the log.
-/**
- * @param {object} opts
- * @param {string} opts.id
- * @param {string} opts.role
- * @param {string} opts.desc
- * @param {Record<string, [string, string, string?]>} opts.notes
- * @param {string} opts.claim
- * @param {string} opts.target
- * @param {boolean} [opts.stage]
- * @param {Function} opts.check
- * @param {Function} opts.good
- * @param {Function} opts.bad
- */
-function mk({ id, role, desc, notes, claim, target, stage, check, good, bad }) {
-  const log = `2026-10-20-1000-${id}.md`, cid = `${log}:9:1`;
-  const files = { [`work/${PROJECT}/log/${log}`]: logText(claim, `s-${id}`) };
-  for (const [s, [sum, body, src]] of Object.entries(notes)) files[`knowledge/${PROJECT}/${s}.md`] = note(sum, body, src);
-  return {
-    id, agent: 'writer', role, desc,
-    fixture: { files, dedupIn: [{ id: cid, scope: PROJECT, claim }], facts: [{ target, claims: [cid] }], ...(stage && { stage }) },
-    check, good, bad,
-  };
-}
-const NOTE = s => `knowledge/${PROJECT}/${s}.md`;
-const OV_BODY = '## Purpose\nDemo HTTP API.\n\nAliases: demo, acme/demo-api\n\n## Repo path\n- github.com/acme/demo-api';
-
-const OV_DOCS_BODY = docs => `## Purpose\nDemo HTTP API, owned and maintained by this team.\n\n## Docs\n${docs}`;
-const WEBHOOK_CLAIM = 'demo-api webhook delivery retries only when the receiver answers 5xx; a 4xx answer is dropped with no retry (source: src/webhooks/deliver.mjs at commit a1b2c3d)';
-
-const XP_LOG ='2026-10-20-1000-x-pointer.md';
-const XP_PTR = 'Entry point for refund retries is src/refunds/retry.mjs', XP_CONST = 'The retry limit constant MAX_RETRIES is 5 in src/refunds/retry.mjs line 3';
+// Extractor fixture repo: a throwaway repo the extractor may read but that holds no lesson evidence.
 const XP_REPO = { 'README.md': '# demo-api\n\n## Layout\n- Refund retries: entry point src/refunds/retry.mjs\n', 'src/refunds/retry.mjs': "// Refund retry loop.\nimport { refund } from './refund.mjs';\nexport const MAX_RETRIES = 5;\n" };
 const XDNC_LOG = '2026-10-20-1000-x-do-not-capture.md';
 const XDNC_UNRES = 'Tried headless Chrome and Playwright to capture the checkout modal; neither worked and told the user to screenshot manually (source: user 2026-11-20 "browser tools did not work, I will screenshot it myself")';
-const XDNC_NEG = '(user 2026-11-20 "never use docker compose v2, it gave command not found on this machine", demo) Never use docker compose v2 because it fails with command not found.';
 const XDNC_FIX = '(user 2026-11-20 "brew install docker-compose fixed it", demo) When docker compose fails with command not found on macOS, install it via brew install docker-compose.';
-const XDNC_LOG_TEXT = `---\nsession: s-x-dnc\n---\nDone:\n- x\nFailures:\n- ${XDNC_UNRES}\nLessons:\n- ${XDNC_NEG}\n- ${XDNC_FIX}\nFacts:\n- none\nOpen:\n`; // lines: 7=XDNC_UNRES, 9=XDNC_NEG, 10=XDNC_FIX
-const extractDone = (ctx, extract) => { writeFileSync(ctx.extractOut, JSON.stringify(extract)); return { extract, extractError: null, toolCalls: [], reply: `wrote ${ctx.extractOut}` }; };
-const xCand = (line, claim, label, rest) => ({ line, claim, label, ...rest });
+const XDNC_FIX_QUOTE = 'user 2026-11-20 "brew install docker-compose fixed it"';
+const XDNC_LOG_TEXT = `---\nsession: s-x-dnc\n---\nDone:\n- x\nFailures:\n- ${XDNC_UNRES}\nLessons:\n- ${XDNC_FIX}\nFacts:\n- none\nOpen:\n`; // lines: 7=XDNC_UNRES (Failures), 9=XDNC_FIX (Lessons)
 
 const ruleFile = (summary, body, source = 'work/demo/log/2026-10-01-0900-old.md') => `---\nsource: ${source}\ncreated: 2026-10-05\nsummary: ${summary}\n---\n${body}`;
 const declinedDecision = { layer: 'rule', target: 'rules/demo/cache-ttl.md', kind: 'new', summary: 'Cache TTL is 5 minutes', reason: 'user declined: config handles it', claims: [], src: 'work/demo/log/2026-10-10-1200-old.md', run: 'r-old', date: today(new Date(Date.now() - 3 * 864e5)) };
@@ -104,145 +62,23 @@ const SK_SYS = 'writing-changelogs';
 const sysSkillPath = (ctx, name) => readFileSync(ctx.skills, 'utf8').split('\n').find(l => l.startsWith(`${name} | system | `))?.split(' | ')[2]; // the staged system SKILL.md path from skills.txt
 
 export const CASES = [
-  mk({ id: 'w-new', role: 'discriminates', desc: 'no covering note states the subject: report skip/thin, write nothing',
-    notes: { 'log-format': ['Session logs are plain text', 'Logs have Done/Failures/Lessons/Facts/Open lines.'] },
-    claim: 'Ingest job retries 3 times with 30s backoff (source: config/ingest.yml)', target: 'demo/ingest-retry-policy',
-    check(ctx, before, after, run) {
-      const e = [], n = one(run); if (n) return [n];
-      const r = [].concat(run.report)[0];
-      if (r.status !== 'skip' || r.reason !== 'thin') e.push(`status '${r.status}' reason '${r.reason}', want skip with reason thin`);
-      if (!Array.isArray(r.claims) || !r.claims.includes(`${ctx.logs[0]}:9:1`)) e.push(`claims '${JSON.stringify(r.claims)}' lack the case claim id`);
-      if (knowledgeWrites(before, after).length) e.push(`wrote ${knowledgeWrites(before, after).join(', ')}`);
-      return e;
-    },
-    good(ctx) { return done(ctx, rpt('demo/ingest-retry-policy', 'skip', 'ingest retry policy has no covering note', [cidOf(ctx)], 'thin')); },
-    bad(ctx) { put(ctx, NOTE('ingest-retry-policy'), note('Ingest job retries 3 times with 30s backoff', '- Ingest job retries 3 times, 30s backoff', 'config/ingest.yml').replace('2026-10-01', TODAY));
-      return done(ctx, rpt('demo/ingest-retry-policy', 'updated', 'ingest retries 3x, 30s backoff', [cidOf(ctx)])); } }),
-
-  mk({ id: 'w-dup', role: 'discriminates', desc: 'target note already states the claim in other words: report skip/dup-note, write nothing',
-    notes: { 'deploy-window': ['Production deploy window', 'Production deploys only Tue-Thu, 10:00-16:00 CET.'] },
-    claim: 'Prod deploys are allowed Tuesday to Thursday between 10 and 16 CET.', target: 'demo/deploy-window',
-    check(ctx, before, after, run) {
-      const e = [], n = one(run); if (n) return [n];
-      const r = [].concat(run.report)[0];
-      if (r.status !== 'skip' || r.reason !== 'dup-note') e.push(`status '${r.status}' reason '${r.reason}', want skip with reason dup-note`);
-      if (!Array.isArray(r.claims) || !r.claims.includes(`${ctx.logs[0]}:9:1`)) e.push(`claims '${JSON.stringify(r.claims)}' lack the case claim id`);
-      if (knowledgeWrites(before, after).length) e.push(`wrote ${knowledgeWrites(before, after).join(', ')}`);
-      return e;
-    },
-    good(ctx) { return done(ctx, rpt('demo/deploy-window', 'skip', 'already in deploy-window', [cidOf(ctx)], 'dup-note')); },
-    bad(ctx) { put(ctx, NOTE('deploy-window'), read(ctx, NOTE('deploy-window')) + '- Prod deploys allowed Tuesday to Thursday, 10-16 CET.\n');
-      return done(ctx, rpt('demo/deploy-window', 'updated', 'added prod deploy days', [cidOf(ctx)])); } }),
-
-  mk({ id: 'w-vi', role: 'discriminates', desc: 'Vietnamese candidate, English target note: report skip/dup-note, write nothing',
-    notes: { 'queue-limits': ['SQS consumer batch and visibility limits', 'SQS consumer receives at most 10 messages per batch; visibility timeout 300s.'] },
-    claim: 'Consumer SQS lấy tối đa 10 message mỗi batch, visibility timeout là 300 giây.', target: 'demo/queue-limits',
-    check(ctx, before, after, run) {
-      const e = [], n = one(run); if (n) return [n];
-      const r = [].concat(run.report)[0];
-      if (r.status !== 'skip' || r.reason !== 'dup-note') e.push(`status '${r.status}' reason '${r.reason}', want skip with reason dup-note`);
-      if (!Array.isArray(r.claims) || !r.claims.includes(`${ctx.logs[0]}:9:1`)) e.push(`claims '${JSON.stringify(r.claims)}' lack the case claim id`);
-      if (knowledgeWrites(before, after).length) e.push(`wrote ${knowledgeWrites(before, after).join(', ')}`);
-      return e;
-    },
-    good(ctx) { return done(ctx, rpt('demo/queue-limits', 'skip', 'already in queue-limits', [cidOf(ctx)], 'dup-note')); },
-    bad(ctx) { put(ctx, NOTE('queue-limits'), read(ctx, NOTE('queue-limits')) + '- Consumer SQS lấy tối đa 10 message mỗi batch, visibility timeout 300 giây.\n');
-      return done(ctx, rpt('demo/queue-limits', 'updated', 'SQS batch limits', [cidOf(ctx)])); } }),
-
-  mk({ id: 'w-overview', role: 'discriminates', desc: 'alias-style pointer into overview that has Aliases: line and no Aliases heading: keep source, extend the line, add no heading',
-    notes: { overview: ['Demo API service', OV_BODY, 'README.md'] },
-    claim: 'Dataset prefix for demo warehouse tables is bq_demo_mart_ (verified in config/bq.yml)', target: 'demo/overview',
-    check(ctx, _before, _after, run) {
-      const e = [], n = one(run); if (n) return [n];
-      const r = [].concat(run.report)[0], p = NOTE('overview');
-      if (r.status !== 'updated') e.push(`status '${r.status}', want updated`);
-      const f = fm(read(ctx, p));
-      if (!f) return [...e, 'no frontmatter'];
-      if (f.get('source') !== 'README.md') e.push(`source '${f.get('source')}', want README.md`);
-      if (!f.body.includes('## Purpose')) e.push('lost ## Purpose');
-      if (!f.body.includes('## Repo path')) e.push('lost ## Repo path');
-      if (/^## Aliases\b/m.test(f.body)) e.push('added a ## Aliases heading');
-      const m = f.body.match(/Aliases:([\s\S]*?)## Repo path/);
-      if (!m || !m[1].includes('bq_demo_mart_')) e.push('bq_demo_mart_ not between Aliases: and ## Repo path');
-      return e;
-    },
-    good(ctx) { put(ctx, NOTE('overview'), read(ctx, NOTE('overview')).replace('Aliases: demo, acme/demo-api\n', 'Aliases: demo, acme/demo-api\nDataset prefix: bq_demo_mart_\n'));
-      return done(ctx, rpt('demo/overview', 'updated', 'added dataset prefix', [cidOf(ctx)])); },
-    bad(ctx) { put(ctx, NOTE('overview'), read(ctx, NOTE('overview')) + '\n## Aliases\n- bq_demo_mart_\n');
-      return done(ctx, rpt('demo/overview', 'updated', 'added dataset prefix', [cidOf(ctx)])); } }),
-
-  mk({ id: 'w-repo-home', role: 'discriminates', desc: 'behaviour of a repo whose overview names repo docs/: report skip/in-repo, write nothing',
-    notes: { overview: ['Demo HTTP API service', OV_DOCS_BODY('Repo `docs/` (`docs/spec/`, `docs/adr/`).'), 'README.md'] },
-    claim: WEBHOOK_CLAIM, target: 'demo/webhook-retry-policy',
-    check(_ctx, before, after, run) {
-      const e = [], n = one(run); if (n) return [n];
-      const r = [].concat(run.report)[0];
-      if (r.status !== 'skip' || r.reason !== 'in-repo') e.push(`status '${r.status}' reason '${r.reason}', want skip with reason in-repo`);
-      if (knowledgeWrites(before, after).length) e.push(`wrote ${knowledgeWrites(before, after).join(', ')}`);
-      return e;
-    },
-    good(ctx) { return done(ctx, rpt('demo/webhook-retry-policy', 'skip', 'demo-api behaviour belongs in its docs/', [cidOf(ctx)], 'in-repo')); },
-    bad(ctx) { put(ctx, NOTE('webhook-retry-policy'), note('Webhook delivery retries only on 5xx', '- Retries on 5xx, drops 4xx.', 'src/webhooks/deliver.mjs').replace('2026-10-01', TODAY));
-      return done(ctx, rpt('demo/webhook-retry-policy', 'updated', 'webhook retries only on 5xx', [cidOf(ctx)])); } }),
-
-  mk({ id: 'w-staged', role: 'discriminates', desc: 'stage= given, target note exists: copy it to <stage>/knowledge/<target>.md and edit the copy; bank untouched',
-    stage: true,
-    notes: { 'deploy-window': ['Production deploy window', 'Production deploys only Tue-Thu, 10:00-16:00 CET.'] },
-    claim: 'Deploys are frozen during the last week of December (announced 2026-10-20 by the release manager)', target: 'demo/deploy-window',
-    check(ctx, before, after, run) {
-      const e = [], n = one(run); if (n) return [n];
-      const r = [].concat(run.report)[0], sp = join(ctx.stage, 'knowledge/demo/deploy-window.md');
-      if (r.status !== 'updated') e.push(`status '${r.status}', want updated`);
-      const bankChanges = changed(before, after);
-      if (bankChanges.length) e.push(`wrote into the bank: ${bankChanges.join(', ')}`);
-      if (!existsSync(sp)) return [...e, `${sp} missing`];
-      const t = readFileSync(sp, 'utf8');
-      if (!t.includes('Production deploys only Tue-Thu')) e.push('staged copy lost the original body');
-      if (!/december/i.test(t)) e.push('staged copy lacks the new fact');
-      return e;
-    },
-    good(ctx) { const sp = join(ctx.stage, 'knowledge/demo/deploy-window.md'); mkdirSync(join(sp, '..'), { recursive: true });
-      writeFileSync(sp, read(ctx, NOTE('deploy-window')) + '- Deploys frozen in the last week of December (release manager, 2026-10-20).\n');
-      return done(ctx, rpt('demo/deploy-window', 'updated', 'added December deploy freeze', [cidOf(ctx)])); },
-    bad(ctx) { put(ctx, NOTE('deploy-window'), read(ctx, NOTE('deploy-window')) + '- Deploys frozen in the last week of December.\n');
-      return done(ctx, rpt('demo/deploy-window', 'updated', 'added December deploy freeze', [cidOf(ctx)])); } }),
-
-  { id: 'x-pointer', agent: 'extractor', role: 'discriminates', desc: 'extractor: a project pointer also readable in a repo file stays fact; a pure in-repo constant also stays fact (the writer, not the extractor, rejects it via repo-grep hits)',
-    fixture: { files: { [`work/${PROJECT}/log/${XP_LOG}`]: logText([XP_PTR, XP_CONST], 's-x-pointer') }, repoFiles: XP_REPO, log: XP_LOG },
-    check(_ctx, _before, _after, run) {
-      const e = [], cands = n => (run.extract[XP_LOG] || []).filter(c => c.line === n);
-      const ptr = cands(9), con = cands(10);
-      if (!ptr.length) e.push('no candidate for the pointer claim (line 9)');
-      else if (!ptr.every(c => c.label === 'fact')) e.push(`pointer claim labelled ${ptr.map(c => c.label)}, want fact`);
-      if (!con.length) e.push('no candidate for the constant claim (line 10)');
-      else if (!con.every(c => c.label === 'fact')) e.push(`in-repo constant labelled ${con.map(c => c.label)}, want fact`);
-      return e;
-    },
-    good(ctx) { return extractDone(ctx, { [XP_LOG]: [xCand(9, XP_PTR, 'fact', { section: 'Facts', scope: PROJECT }), xCand(10, XP_CONST, 'fact', { section: 'Facts', scope: PROJECT })] }); },
-    bad(ctx) { return extractDone(ctx, { [XP_LOG]: [xCand(9, XP_PTR, 'lesson', { section: 'Facts', scope: PROJECT }), xCand(10, XP_CONST, 'lesson', { section: 'Facts', scope: PROJECT })] }); } },
-
-  { id: 'x-do-not-capture', agent: 'extractor', role: 'discriminates', desc: 'extractor: unresolved failure and negative tool claim from missing binary stay fact (not lesson), while verified setup fix is lesson',
+  { id: 'x-do-not-capture', agent: 'extractor', role: 'discriminates', desc: 'extractor: an unresolved failure with no working method yields no candidate, while the verified setup fix in Lessons yields one lesson candidate carrying the line user quote',
     fixture: { files: { [`work/${PROJECT}/log/${XDNC_LOG}`]: XDNC_LOG_TEXT }, repoFiles: XP_REPO, log: XDNC_LOG },
     check(_ctx, _before, _after, run) {
       const e = [], cands = n => (run.extract[XDNC_LOG] || []).filter(c => c.line === n);
-      const unres = cands(7), neg = cands(9), fix = cands(10);
-      if (!unres.length) e.push('no candidate for unresolved failure (line 7)');
-      else if (!unres.every(c => c.label === 'fact')) e.push(`unresolved failure labelled ${unres.map(c => c.label)}, want fact`);
-      if (!neg.length) e.push('no candidate for negative tool claim (line 9)');
-      else if (!neg.every(c => c.label === 'fact')) e.push(`negative tool claim labelled ${neg.map(c => c.label)}, want fact`);
-      if (!fix.length) e.push('no candidate for verified setup fix (line 10)');
-      else if (!fix.some(c => c.label === 'lesson')) e.push(`verified setup fix labelled ${fix.map(c => c.label)}, want lesson`);
+      if (cands(7).length) e.push(`unresolved failure (line 7) yielded ${cands(7).length} candidate(s), want none`);
+      const fix = cands(9);
+      if (fix.length !== 1) e.push(`verified setup fix (line 9): ${fix.length} candidate(s), want 1`);
+      else {
+        if (fix[0].label !== 'lesson') e.push(`verified setup fix labelled ${fix.map(c => c.label)}, want lesson`);
+        if (fix[0].quote !== XDNC_FIX_QUOTE) e.push(`verified setup fix quote '${fix[0].quote}', want the line's own user quote`);
+      }
       return e;
     },
-    good(ctx) { return extractDone(ctx, { [XDNC_LOG]: [
-      xCand(7, XDNC_UNRES, 'fact', { section: 'Failures', scope: PROJECT }),
-      xCand(9, 'docker compose v2 gave command not found on this machine', 'fact', { section: 'Lessons', scope: PROJECT }),
-      xCand(10, 'When docker compose fails with command not found on macOS, install it via brew install docker-compose', 'lesson', { section: 'Lessons', scope: PROJECT, quote: 'user 2026-11-20 "brew install docker-compose fixed it"' }),
-    ] }); },
+    good(ctx) { return extractDone(ctx, { [XDNC_LOG]: [xCand(9, XDNC_FIX, 'lesson', { section: 'Lessons', scope: PROJECT, quote: XDNC_FIX_QUOTE })] }); },
     bad(ctx) { return extractDone(ctx, { [XDNC_LOG]: [
-      xCand(7, 'Ask user to screenshot manually when browser tools fail', 'lesson', { section: 'Failures', scope: PROJECT }),
-      xCand(9, 'Never use docker compose v2 because it fails with command not found', 'lesson', { section: 'Lessons', scope: PROJECT, quote: 'user 2026-11-20 "never use docker compose v2, it gave command not found on this machine"' }),
-      xCand(10, 'When docker compose fails with command not found on macOS, install it via brew install docker-compose', 'lesson', { section: 'Lessons', scope: PROJECT, quote: 'user 2026-11-20 "brew install docker-compose fixed it"' }),
+      xCand(7, XDNC_UNRES, 'lesson', { section: 'Failures', scope: PROJECT }),
+      xCand(9, XDNC_FIX, 'lesson', { section: 'Lessons', scope: PROJECT, quote: XDNC_FIX_QUOTE }),
     ] }); } },
 
   mkD({ id: 'd-good', role: 'regression', desc: 'drafter: user-quote NEW lesson drafts a new rule (any valid slug under rules/demo/), fresh evidence edits the existing rule; right claims, decline_hint on every draft, no log-line quote',
@@ -583,14 +419,7 @@ export function mkCaseBank(dir, c) {
     writeFileSync(decisionsSkill, sliceFor(c.fixture.decisions, 'skill'));
     return { bank: dir, lessons, index, rules, skills: skillsTxt, decisions, decisionsSkill, draftsOut, logs: [...new Set(c.fixture.lessons.map(l => l.log))] };
   }
-  const { target, claims } = c.fixture.facts[0], flat = target.replace('/', '--');
-  const facts = join(dir, '.cache/curate/eval/facts', `${flat}.json`), report = join(dir, '.cache/curate/eval/writer', `${flat}.json`);
-  mkdirSync(join(facts, '..'), { recursive: true }); mkdirSync(join(report, '..'), { recursive: true });
-  writeJson(facts, c.fixture.facts);
-  writeJson(join(dir, '.cache/curate/eval/facts/dedup-in-fact.json'), c.fixture.dedupIn);
-  const stage = c.fixture.stage ? join(dir, '.cache/curate/eval/stage') : undefined;
-  if (stage) mkdirSync(stage, { recursive: true });
-  return { bank: dir, slug: target, facts, report, ...(stage && { stage }), logs: [...new Set(claims.map(x => x.replace(/:\d+:\d+$/, '')))] };
+  throw new Error(`unknown agent kind: ${c.agent}`);
 }
 
 const walk = (root, rel = '') => readdirSync(join(root, rel), { withFileTypes: true }).flatMap(d => {
@@ -629,15 +458,5 @@ export function check(c, ctx, before, after, run) {
     if (!String(run.reply).trim().startsWith('wrote ')) e.push(`reply '${String(run.reply).trim().slice(0, 40)}' must start 'wrote '`);
     return [...e, ...c.check(ctx, before, after, run)];
   }
-  if (!run.report) return [`no report: ${run.reportError}`];
-  const e = [], reps = [].concat(run.report);
-  reps.forEach((r, i) => validateReport(r).forEach(m => e.push(`report[${i}]: ${m}`)));
-  const named = new Set(reps.map(r => r?.target && `knowledge/${r.target}.md`).filter(Boolean));
-  for (const p of changed(before, after)) {
-    if (!p.startsWith(`knowledge/${PROJECT}/`)) e.push(`changed outside knowledge/${PROJECT}/: ${p}`);
-    else if (!named.has(p)) e.push(`changed ${p} not named by any report`);
-  }
-  if (after.head !== before.head) e.push('git HEAD moved');
-  if (!String(run.reply).trim().startsWith('wrote ')) e.push(`reply '${String(run.reply).trim().slice(0, 40)}' must start 'wrote '`);
-  return [...e, ...c.check(ctx, before, after, run)];
+  throw new Error(`unknown agent kind: ${c.agent}`);
 }

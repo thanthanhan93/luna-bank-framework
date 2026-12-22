@@ -166,8 +166,6 @@ test('work doc write rule routes durable docs via knowledge search without requi
   const root = fileURLToPath(new URL('../../..', import.meta.url));
   const km = readFileSync(join(root, 'prompts/protocol/knowledge.md'), 'utf8');
   assert.match(km, /declared docless or taking no docs PRs \(in a knowledge note or overview\)/);
-  const wr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-writer.md'), 'utf8');
-  assert.match(wr, /the fact's home is docs, per Where behaviour facts live; `note` names the repo path or bank `docs\/<p>\/`/);
   const ak = readFileSync(join(root, 'prompts/skills/audit/audit-knowledge/SKILL.md'), 'utf8');
   assert.match(ak, /`bank search <p> docs`.*owner decisions/);
   const cr = readFileSync(join(root, 'prompts/skills/audit/clean-rules/SKILL.md'), 'utf8');
@@ -243,8 +241,8 @@ test('curate-drafter: a situation that recurs by its nature meets rule condition
 test('curate agents: do-not-capture exclusions in extractor and drafter', () => {
   const root = fileURLToPath(new URL('../../..', import.meta.url));
   const ext = readFileSync(join(root, 'prompts/commands/curate/agents/curate-extractor.md'), 'utf8');
-  assert.match(ext, /unresolved failures.*fact/i);
-  assert.match(ext, /negative claims about a tool/i);
+  assert.match(ext, /unresolved failure with no working method/);
+  assert.ok(!ext.includes('negative claims'), 'extractor no longer filters negative claims: the drafter judges evidence (plan Part 2)');
   assert.ok(!ext.includes('keep'), 'extractor still has no keep field');
   const dr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-drafter.md'), 'utf8');
   assert.match(dr, /Do not capture:.*"skip": "not-rule"/);
@@ -254,32 +252,6 @@ test('curate agents: do-not-capture exclusions in extractor and drafter', () => 
   assert.match(dr, /one-off task narratives/i);
   assert.match(dr, /loaded_skills/);
   assert.match(dr, /prefer an EDIT of that loaded skill/i);
-});
-
-test('curate-writer: single session, no overview writes, pointer skip, manifest output', () => {
-  const root = fileURLToPath(new URL('../../..', import.meta.url));
-  const wr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-writer.md'), 'utf8');
-  const sk = readFileSync(join(root, 'prompts/commands/curate/SKILL.md'), 'utf8');
-  const rf = readFileSync(join(root, 'prompts/commands/curate/references/report-format.md'), 'utf8');
-  assert.doesNotMatch(wr, /^model:/m, 'writer model is owned by config curate.writer_model');
-  assert.ok(!wr.includes('curate-dedup'), 'writer must not reference the removed dedup role');
-  assert.ok(!wr.includes('overview.md'), 'writer never creates knowledge/<p>/overview.md (pointer-routing cut)');
-  assert.ok(!wr.includes('First step: Read'), 'no Read mandates: protocol slices arrive with the task prompt');
-  assert.match(wr, /facts=.*claims-fact-grepped\.json/, 'facts= input is claims-fact-grepped.json');
-  assert.match(wr, /index=/, 'index= input: INDEX rows');
-  assert.match(wr, /decisions=.*decisions-note\.txt/, 'decisions= input is the note-layer decisions slice');
-  assert.match(sk, /decisions-note\.txt/, 'SKILL.md writer line lists decisions-note.txt');
-  assert.match(wr, /skipped_before/, 'manifest gains skipped_before (weighed past skip)');
-  assert.match(rf, /skipped_before/, 'report-format manifest field list gains skipped_before');
-  assert.match(rf, /Skipped before <date>: <reason>/, 'report block note lines gain the optional Skipped before line');
-  assert.match(wr, /grep: \{hits, count, generic\}/, 'grep hits arrive attached per claim inside facts=');
-  assert.match(wr, /states the fact itself/, 'in-repo reject only when a hit states the fact itself (word overlap is not enough)');
-  assert.match(wr, /`thin`[\s\S]*`in-repo`[\s\S]*`dup-note`[\s\S]*`pointer`/, 'skip reasons thin | in-repo | dup-note | pointer');
-  assert.match(wr, /`unstable`[\s\S]*`procedure`/, 'skip reasons unstable | procedure');
-  assert.match(wr, /all facts about one subject/, 'subject notes (knowledge clause 3)');
-  assert.match(wr, /never the log path itself/, 'source from the Fact line, not the log');
-  assert.match(wr, /write\/manifest\.json/, 'manifest output path');
-  assert.match(wr, /status.*updated\|skip/, 'manifest statuses updated | skip');
 });
 
 test('curate-drafter: reads decisions= slice, not the ledger', () => {
@@ -521,25 +493,14 @@ test('decision ledger: no stale rules/declined.jsonl references', () => {
 test('context agent: prints role prompt, exits 0, under SLICE_MAX, validates roles and bank', () => {
   const bank = tmp(), repo = mkrepo('pa');
 
-  const wr = run(bank, repo, 'context', 'agent', 'writer');
-  assert.equal(wr.status, 0);
-  assert.equal(wr.stderr, '');
-  assert.match(wr.stdout, /<!-- prompts\/protocol\/knowledge\.md -->/);
-  assert.match(wr.stdout, /<!-- prompts\/protocol\/glossary\.md -->/);
-  assert.match(wr.stdout, /## Note format/);
-  assert.match(wr.stdout, /## Where behaviour facts live/);
-  assert.match(wr.stdout, /#### Knowledge note/);
-  assert.ok(wr.stdout.length < SLICE_MAX);
-  assert.doesNotMatch(wr.stdout, /rest in the file/);
-  assert.doesNotMatch(wr.stdout, /\[truncated to output cap\]/);
-
   const ex = run(bank, repo, 'context', 'agent', 'extractor');
   assert.equal(ex.status, 0);
   assert.equal(ex.stderr, '');
   assert.match(ex.stdout, /<!-- prompts\/protocol\/log\.md -->/);
   assert.match(ex.stdout, /<!-- prompts\/protocol\/glossary\.md -->/);
   assert.match(ex.stdout, /### Scope/);
-  assert.match(ex.stdout, /#### Fact/);
+  assert.match(ex.stdout, /## Failures/);
+  assert.match(ex.stdout, /## Lessons/);
   assert.ok(ex.stdout.length < SLICE_MAX);
   assert.doesNotMatch(ex.stdout, /rest in the file/);
   assert.doesNotMatch(ex.stdout, /\[truncated to output cap\]/);
@@ -560,14 +521,14 @@ test('context agent: prints role prompt, exits 0, under SLICE_MAX, validates rol
   const bogus = run(bank, repo, 'context', 'agent', 'bogus');
   assert.equal(bogus.status, 0);
   assert.equal(bogus.stdout, '');
-  assert.equal(bogus.stderr.trim(), 'usage: bank context agent <extractor|writer|drafter>');
+  assert.equal(bogus.stderr.trim(), 'usage: bank context agent <extractor|drafter>');
 
   const missing = run(bank, repo, 'context', 'agent');
   assert.equal(missing.status, 0);
   assert.equal(missing.stdout, '');
-  assert.equal(missing.stderr.trim(), 'usage: bank context agent <extractor|writer|drafter>');
+  assert.equal(missing.stderr.trim(), 'usage: bank context agent <extractor|drafter>');
 
-  const nobank = run(join(tmp(), 'nobank'), tmp(), 'context', 'agent', 'writer');
+  const nobank = run(join(tmp(), 'nobank'), tmp(), 'context', 'agent', 'extractor');
   assert.equal(nobank.status, 0);
   assert.equal(nobank.stdout, '');
   assert.equal(nobank.stderr, '');

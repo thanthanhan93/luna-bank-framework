@@ -134,9 +134,10 @@ test('findOldWording finds remaining occurrences by file without line numbers', 
 test('affectedCurateRoles maps changed curate files and curate-<role>.md agent files to roles', () => {
   assert.deepEqual(affectedCurateRoles(['prompts/protocol/log.md']), ['extractor']);
   assert.deepEqual(
-    affectedCurateRoles(['prompts/commands/curate/agents/curate-writer.md']),
-    ['writer'],
+    affectedCurateRoles(['prompts/commands/curate/agents/curate-drafter.md']),
+    ['drafter'],
   );
+  assert.deepEqual(affectedCurateRoles(['prompts/commands/curate/agents/curate-writer.md']), [], 'writer role removed: its agent file maps to no role');
 });
 
 test('checkCurateSliceValues fails when cited number or key in changed sliced lines is absent from sliceOut', () => {

@@ -188,7 +188,7 @@ export const setupEnv = () => {
 export const oldLinks = home => {
   const l = [
     [join(home, '.claude/skills/handoff'), join(ROOT_DIR, 'agent-skills/handoff')],
-    [join(home, '.claude/agents/curate-writer.md'), join(ROOT_DIR, 'agent-skills/curate/agents/curate-writer.md')],
+    [join(home, '.claude/agents/curate-extractor.md'), join(ROOT_DIR, 'agent-skills/curate/agents/curate-extractor.md')],
     [join(home, '.config/opencode/commands/handoff.md'), join(ROOT_DIR, 'agent-skills/handoff/SKILL.md')],
   ];
   for (const [p, t] of l) { mkdirSync(dirname(p), { recursive: true }); symlinkSync(t, p); }
