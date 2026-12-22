@@ -23,8 +23,9 @@ Orca's "no subagents" note is overridden: hiring in-session subagents is this ta
 2. **Delegate.**
    - Run helpers as in-session subagents in `.worktrees/<id>` (no `isolation`), letting `poteto-mode` pick which helper and when, with `reviewer` independent of the author.
    - `prompts/pstack/models.md` is the starting point, and a change of model follows `prompts/protocol/protocol.md` `Dispatch` (reason recorded in a `DEFAULT:` comment).
-   - Subagent prompt prefix: `Read ~/.config/luna-bank/framework/prompts/agents/<role>.md and act as that role.`, naming `.worktrees/<id>`, scope/files, checks.
+   - Subagent prompt prefix: `Read ~/.config/luna-bank/framework/prompts/agents/<role>.md and act as that role.`, naming `.worktrees/<id>`, scope/files, checks; ask each subagent for any new fact about a tool or system we do not build, with the command or source that proves it.
    - Keep role report formats verbatim; for `reviewer` (`prompts/agents/reviewer.md`), keep `VERDICT:` and `REVIEWED:` (ledger hook parses `VERDICT:`).
+   - Subagent reports such a fact: write it per protocol `Knowledge` `Write` and name the note path in the reply; no proof, log `Facts:` only.
    - Decision in the ticket's `Settled` whose wording later work must keep: have the implementer write it to its repo `docs/` owner in this PR.
 
 3. **Check and review.**
@@ -41,12 +42,12 @@ Orca's "no subagents" note is overridden: hiring in-session subagents is this ta
    - Start this step only when step 4 holds in full on the final head, CI green included.
    - Read `prompts/protocol/kanban.md` (`Todo`, `Review`), run `bank backlog show <id>`, tick finished Todos (`bank backlog todo <id> --done ...`).
    - Read `prompts/protocol/log.md`; write log before reporting.
-   - Coordinator-spawned: send `worker_done` once with PR URL, final head SHA, reviewer verdict on that head, log path, exact checks + results, what was not checked.
+   - Coordinator-spawned: send `worker_done` once with PR URL, final head SHA, reviewer verdict on that head, log path, exact checks + results, what was not checked, and one `Knowledge:` line naming each note added, corrected or invalidated with its source (`Knowledge: none` when no note changed).
    - Owner-invoked: report same summary; stay open.
 
 ## Always
 - Item code, tests, repo docs: never edit yourself.
-- Own edits: session log, backlog comments/Todos, checks, merging `origin/<default-branch>`, opening PR.
+- Own edits: session log, backlog comments/Todos, checks, merging `origin/<default-branch>`, opening PR, knowledge notes (`knowledge/`).
 - No Orca worker; stay on this CLI.
 - Never merge.
 - Background suite running: never end turn until done.

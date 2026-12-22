@@ -24,30 +24,27 @@ Definitions (glossary terms, log-section meanings) arrive with your task prompt;
 ### Labels
 - **lesson**: "when X, do or avoid Y", about how a future session behaves.
   Test: it reads naturally rewritten as an imperative.
-- **fact**: describes the external world or the user, external and stable: measurements, tool behaviour, decisions the user settled.
-- A user correction "don't do X" is a lesson; "X is wrong, Y is right" about a thing is a fact.
-- A mixed point (a fact plus steps in one line) is extracted as two claims, one per label, each citing its own evidence; never fold both halves into one claim.
-- Environment/setup failures (missing binary, unconfigured credentials, path mismatch), negative claims about a tool ("tool X does not work", "never use X" due to setup/missing binary), transient errors that resolved in-session, one-off task narratives, and unresolved failures where no working method was found are `fact` only (even when phrased as a user "don't/never" or under `Lessons:`; do not split a `lesson` out of them); label as `lesson` only a verified setup fix, recurring retry pattern, or working alternative.
+- A user correction "don't do X" is a lesson when it changes how a future session behaves.
+- A line that only describes the external world or the user (measurements, tool behaviour, a decision the user settled), an environment/setup failure, a transient error that resolved in-session, a one-off task narrative, and an unresolved failure with no working method yield no candidate; except that a verified setup fix, a recurring retry pattern or a working alternative recorded in the line is a `lesson`.
 
-No evidence filter: the drafter judges evidence. `Failures:` lines are context and evidence: a durable point inside one becomes `fact` or `lesson`.
+No evidence filter: the drafter judges evidence. `Failures:` lines are context and evidence: a durable behavioural point inside one becomes a `lesson`.
 
 ### Scope
 Scope per glossary, chosen only from `projects=` plus `global`; a point about a project not in `projects=` takes `project=` or `global`, never an invented name.
 
 ## Procedure
 1. Read only your units.
-2. Every line under `Facts:`, `Lessons:` and `Failures:`, and every user correction, pushback or interrupt-redirect quote (in `Lessons:` or `Failures:`), yields one candidate. A placeholder line (`- none`, or `- (self, <scope>) none`) yields none. Split a line that holds several claims.
+2. Every line under `Lessons:` and `Failures:`, and every user correction, pushback or interrupt-redirect quote in them, yields one candidate when it holds a lesson. A placeholder line (`- none`, or `- (self, <scope>) none`) yields none. Split a line that holds several lessons.
 3. Assign `label`, `section` and `scope`.
 
 ## Output
-- `section` = the heading the line sits under: `Facts`, `Lessons` or `Failures`.
+- `section` = the heading the line sits under: `Lessons` or `Failures`.
 - `line` = the embedded `N:` prefix of the log line, never the Read tool's line number.
 - Never edit, create or delete files, except writing `out` once. Do not run `curate`, `sync`, `backlog add`, git writes.
-- Write one JSON object and nothing else (no prose, no code fence) to `out`, then reply with exactly one line: `wrote <out>`. Keys are the `<log file>` names of the `=== UNIT <log file> ===` headers, copied verbatim, one key per unit, no other keys; values are arrays of candidates `{line, section, claim, label, scope, quote?}` with `label` in `fact|lesson`:
+- Write one JSON object and nothing else (no prose, no code fence) to `out`, then reply with exactly one line: `wrote <out>`. Keys are the `<log file>` names of the `=== UNIT <log file> ===` headers, copied verbatim, one key per unit, no other keys; values are arrays of candidates `{line, section, claim, label, scope, quote?}` with `label` `lesson`:
 - `quote` (optional; lesson candidates from `Lessons:` or `Failures:` lines): the `user <YYYY-MM-DD> "<text>"` of the line's own `(user <date> "<text>", <scope>)` tag or the user quote it cites, copied verbatim; omit it when the line has none (`self` lessons).
 ```json
 {"<log file>": [
-  {"line": 14, "section": "Facts", "claim": "writer haiku 10/10, 40% cheaper than sonnet", "label": "fact", "scope": "luna-bank-framework"},
   {"line": 18, "section": "Lessons", "claim": "fetch before creating a worktree", "label": "lesson", "scope": "global", "quote": "user 2026-10-30 \"fetch first\""}
 ]}
 ```

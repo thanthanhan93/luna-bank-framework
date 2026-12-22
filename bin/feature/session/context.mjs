@@ -161,8 +161,8 @@ async function roleMain(args) {
 export async function contextMain([sub, ...rest]) {
   if (sub === 'agent') {
     const role = rest[0];
-    if (!['extractor', 'writer', 'drafter'].includes(role)) {
-      console.error('usage: bank context agent <extractor|writer|drafter>');
+    if (!['extractor', 'drafter'].includes(role)) {
+      console.error('usage: bank context agent <extractor|drafter>');
       return 0;
     }
     if (!existsSync(BANK)) return 0;

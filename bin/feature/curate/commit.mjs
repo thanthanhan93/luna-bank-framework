@@ -5,9 +5,8 @@ import { BANK } from '../../infra/roots.mjs';
 import { checkData } from '../bank/check.mjs';
 import { syncBank, secretOf } from '../bank/sync.mjs';
 import { readJson, one } from '../../infra/util.mjs';
-import { WRITES } from './schema.mjs';
 import { archiveProof, archiveSourceFiles } from './archive.mjs';
-import { readReports, lessonGroups, groupSrc, reportPath, reportSrc, summaryLines, outcomeLines } from './reports.mjs';
+import { lessonGroups, groupSrc, outcomeLines } from './reports.mjs';
 import { layerOf } from './target.mjs';
 import { recordDecisions, LAYER, isDraftLayer } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
@@ -22,7 +21,6 @@ export const CURATE_COMMIT_PREFIX = 'curate: ';
  * @typedef {{ target: string, kind?: string | null, status?: string, reason?: string }} CommitApplyEntry
  * @typedef {{ applied?: CommitApplyEntry[], declined?: CommitApplyEntry[], vetoed?: CommitApplyEntry[] }} CommitApply
  * @typedef {{ target: string, skip?: string, reason?: string, summary?: string, claims?: string[], src?: string }} CommitDraft
- * @typedef {{ target: string, status?: string, reason?: string, note?: string, summary?: string, claims?: string[] }} CommitReport
  * @typedef {{ path: string, outcome: string, src: string }} CommitDecision
  */
 
@@ -33,14 +31,13 @@ function applyLines(ap) {
   const declined = Array.isArray(ap.declined) ? ap.declined : [];
   const vetoed = Array.isArray(ap.vetoed) ? ap.vetoed : [];
   const lines = [];
-  for (const [kind, plural] of [[LAYER.rule, 'rules'], [LAYER.note, 'notes']]) {
-    const es = applied.filter(e => e?.kind === kind);
-    if (!es.length) continue;
-    const by = (kind === LAYER.note ? WRITES : ['new', 'updated'])
-      .map(s => [s, es.filter(e => e?.status === s).length])
+  const rules = applied.filter(e => e?.kind === LAYER.rule);
+  if (rules.length) {
+    const by = ['new', 'updated']
+      .map(s => [s, rules.filter(e => e?.status === s).length])
       .filter(([, n]) => n)
       .map(([s, n]) => `${s}: ${n}`);
-    lines.push(`applied: ${es.length} ${plural} (${by.join(', ')})`);
+    lines.push(`applied: ${rules.length} rules (${by.join(', ')})`);
   }
   for (const e of applied.filter(e => e?.kind === LAYER.skill)) lines.push(`applied: ${e.target} (${e.status === 'updated' ? 'edit' : 'new'})`);
   for (const d of declined) lines.push(`declined ${d?.target}: ${one(d?.reason || '?')}`);
@@ -51,19 +48,14 @@ function applyLines(ap) {
 /**
  * @param {SkipRun} R
  * @param {CommitDraft[]} drafts
- * @param {CommitReport[]} reports
  * @param {Map<string, unknown>} lg
  * @returns {import('../../entity/ledger.mjs').Decision[]}
  */
-export function skipDecisions(R, drafts, reports, lg) {
+export function skipDecisions(R, drafts, lg) {
   const out = [];
   for (const d of Array.isArray(drafts) ? drafts : []) {
     if (!d || typeof d !== 'object' || !d.skip) continue;
     out.push({ layer: layerOf(d.target, R.project), target: d.target, skip: d.skip, kind: 'skip', reason: one(d.reason), summary: one(d.summary || ''), claims: d.claims, src: d.src || groupSrc(lg, d.target), run: R.run, date: today() });
-  }
-  for (const r of Array.isArray(reports) ? reports : []) {
-    if (!r || typeof r !== 'object' || r.status !== 'skip') continue;
-    out.push({ layer: LAYER.note, target: reportPath(r), skip: r.reason, kind: 'skip', reason: one(r.note || r.reason), summary: one(r.summary), claims: r.claims, src: reportSrc(r)[0] || '(none)', run: R.run, date: today() });
   }
   return /** @type {import('../../entity/ledger.mjs').Decision[]} */ (out);
 }
@@ -74,7 +66,9 @@ const fail = msg => { console.error(`bank: curate commit: ${msg}`); return 1; };
 /** @template T @param {T[] | unknown} v @returns {T[]} */
 const listOf = v => Array.isArray(v) ? v : [];
 
-/** @param {CommitApply | unknown[] | null | undefined} ap */
+/**
+ * @param {CommitApply | null | undefined} ap
+ */
 function outcomesOf(ap) {
   const ok = ap && !Array.isArray(ap);
   return { applied: ok && Array.isArray(ap.applied) ? ap.applied : [], declined: ok && Array.isArray(ap.declined) ? ap.declined : [] };
@@ -110,11 +104,10 @@ function decisionsOf(drafts, lg, applied, declined) {
 /**
  * @param {CommitRun} R
  * @param {CommitDraft[]} drafts
- * @param {CommitReport[]} reports
  * @param {Map<string, unknown>} lg
  */
-function recordSkips(R, drafts, reports, lg) {
-  const sk = skipDecisions(R, drafts, reports, lg);
+function recordSkips(R, drafts, lg) {
+  const sk = skipDecisions(R, drafts, lg);
   try {
     recordDecisions(sk);
   } catch (e) {
@@ -127,16 +120,12 @@ function recordSkips(R, drafts, reports, lg) {
 /**
  * @param {CommitRun} R
  * @param {CommitApply | null | undefined} ap
- * @param {CommitReport[]} reports
  * @param {CommitDraft[]} drafts
  * @param {CommitDecision[]} dec
  */
-function archiveResolved(R, ap, reports, drafts, dec) {
-  const held = [
-    ...reports.filter(r => r && typeof r === 'object' && WRITES.includes(/** @type {string} */ (r.status)) && secretOf(reportPath(r))),
-    ...dec.filter(d => d.outcome === 'approved' && secretOf(d.path)),
-  ];
-  const { toArchive } = archiveProof(R, ap, reports, drafts, held);
+function archiveResolved(R, ap, drafts, dec) {
+  const held = dec.filter(d => d.outcome === 'approved' && secretOf(d.path));
+  const { toArchive } = archiveProof(R, ap, [], drafts, held);
   archiveSourceFiles(BANK, R.project, toArchive);
   return toArchive;
 }
@@ -151,28 +140,20 @@ function printDataWarnings() {
 /**
  * @param {CommitRun} R
  * @param {CommitApply | null | undefined} ap
- * @param {CommitApplyEntry[]} applied
- * @param {CommitReport[]} reports
  * @param {CommitDecision[]} dec
  * @param {string[]} toArchive
  */
-function commitMessage(R, ap, applied, reports, dec, toArchive) {
+function commitMessage(R, ap, dec, toArchive) {
   const p = R.project;
-  const noteApplied = new Set(applied.filter(e => e?.kind === LAYER.note).map(e => e?.target));
-  const shown = ap
-    ? reports.filter(r => !r || typeof r !== 'object' || r.status === 'skip' || noteApplied.has(r.target))
-    : reports;
-  const nk = shown.filter(r => WRITES.includes(/** @type {string} */ (r.status))).length;
   /** @param {string} layer */
   const approvedCount = layer => dec.filter(d => d.outcome === 'approved' && layerOf(d.path, p) === layer).length;
   const ruleCount = approvedCount(LAYER.rule), skillCount = approvedCount(LAYER.skill);
-  const head = `${CURATE_COMMIT_PREFIX}${p}: ${nk} knowledge, ${ruleCount} rules, ${skillCount > 0 ? `${skillCount} skills, ` : ''}${toArchive.length} logs`;
+  const head = `${CURATE_COMMIT_PREFIX}${p}: ${ruleCount} rules, ${skillCount > 0 ? `${skillCount} skills, ` : ''}${toArchive.length} logs`;
   const body = [
     head,
     '',
-    ...summaryLines(shown),
     ...applyLines(ap),
-    ...outcomeLines(R, shown, dec),
+    ...outcomeLines(R, dec),
     `run: ${R.run}`,
   ].join('\n') + '\n';
   return { head, body };
@@ -214,10 +195,9 @@ export async function commit(R, ctx) {
   for (const d of dec) {
     if (d.outcome === 'approved' && layerOf(d.path, R.project) === null) return fail(`approved path not allowed: ${d.path}`);
   }
-  const reports = readReports(R);
-  const ledgerError = recordSkips(R, drafts, reports, lg);
+  const ledgerError = recordSkips(R, drafts, lg);
   if (ledgerError) return fail(ledgerError);
-  const toArchive = archiveResolved(R, ap, reports, drafts, dec);
+  const toArchive = archiveResolved(R, ap, drafts, dec);
   printDataWarnings();
-  return syncAndStamp(R, F, ctx.git, commitMessage(R, ap, applied, reports, dec, toArchive));
+  return syncAndStamp(R, F, ctx.git, commitMessage(R, ap, dec, toArchive));
 }

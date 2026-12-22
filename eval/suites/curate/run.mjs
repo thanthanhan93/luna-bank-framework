@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Curate writer pilot runner (haiku vs sonnet on the cases in cases.mjs). Usage: README.md
+// Curate extractor/drafter eval runner (haiku vs sonnet on the cases in cases.mjs). Usage: README.md
 // Isolation: every call gets MEMORY_BANK=<fresh case bank under /tmp/curate-roles>, an empty CLAUDE_CONFIG_DIR (no hooks, skills, settings),
 // cwd = that bank; Write/Edit are scoped to /tmp/curate-roles (covers the case's stage dir). The real bank is never passed to a call.
 // Env goes through envAllowlist (eval/kit/sandbox.mjs: 9router, BANK_BG=1) like the driver; models default to the distinct ROLES models.
@@ -43,8 +43,6 @@ const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
 const reader = (key, fileKey, name) => ctx => { try { return { [key]: JSON.parse(readFileSync(ctx[fileKey], 'utf8')), [`${key}Error`]: null }; } catch (e) { return { [key]: null, [`${key}Error`]: e.code === 'ENOENT' ? `${name} file missing` : `invalid JSON: ${e.message}` }; } };
 
 export const AGENTS = {
-  writer: { file: 'curate-writer.md', read: reader('report', 'report', 'report'),
-    prompt: ctx => `bank=${ctx.bank}\nrepo=${REPO}\nproject=${PROJECT}\ntarget=${ctx.slug}\nfacts=${ctx.facts}\nout=${ctx.report}\n${ctx.stage ? `stage=${ctx.stage}\n` : ''}` },
   extractor: { file: 'curate-extractor.md', read: reader('extract', 'extractOut', 'extractor'),
     prompt: ctx => `bank=${ctx.bank}\nrepo=${ctx.repo}\nproject=${PROJECT}\nout=${ctx.extractOut}\nunits=${ctx.units}\n` },
   drafter: { file: 'curate-drafter.md', read: reader('drafts', 'draftsOut', 'drafter'),

@@ -1,7 +1,8 @@
 # How Curate works
 
 !!! abstract "10-second summary"
-    **Curate** turns session logs into knowledge notes (`knowledge/`), rules (`rules/`), and learned skills (`skills/`) in the bank.
+    **Curate** turns session logs into rules (`rules/`) and learned skills (`skills/`) in the bank.
+    Knowledge notes (`knowledge/`) are written by the session itself the moment it verifies a fact; curate writes none.
     `curate-bg` runs automatically once a project has `8` finished (`settled`) logs, while `/curate` lets you run and review manually.
     Each session pairs into a **unit** (log + stub); only when every derived output is resolved does **archive proof** move the pair into `work/<p>/log/archive/`.
 
@@ -22,14 +23,8 @@ A **run** is one processing pass over a project's logs, moving through these par
 
     ---
 
-    Reads the line-numbered log batch and extracts **claims** labeled `fact` or `lesson`.
+    Reads the line-numbered log batch and extracts **claims** labeled `lesson` from the `Lessons:` and `Failures:` sections.
     Runs up to `curate.bg_parallel_count` (`4`) batches in parallel; `validate` checks source lines and labels.
-
--   :material-notebook-edit-outline:{ .lg } **Writer (`curate-writer`)**
-
-    ---
-
-    Uses `grep` results (cross-checked against the project repo, not `global`) and `inputs` to draft or update notes in `write/stage/` with `write/manifest.json`.
 
 -   :material-shield-edit-outline:{ .lg } **Drafter (`curate-drafter`)**
 
@@ -41,7 +36,7 @@ A **run** is one processing pass over a project's logs, moving through these par
 
     ---
 
-    A `ready` run waits with no expiry; `apply --show` presents up to `10` drafts per batch for you to choose `y`, `n`, `e`, or veto notes (`--veto-notes`).
+    A `ready` run waits with no expiry; `apply --show` presents up to `10` drafts per batch for you to choose `y`, `n`, or `e`.
 
 -   :material-archive-check-outline:{ .lg } **Routing & Archive (`commit`)**
 
@@ -54,7 +49,7 @@ A **run** is one processing pass over a project's logs, moving through these par
 ```mermaid
 flowchart LR
     L["Settled logs"]:::prep --> P["prep: pack batch"]:::prep
-    P --> A["Extractor, Writer, Drafter"]:::agent
+    P --> A["Extractor, Drafter"]:::agent
     A --> H["You review (apply)"]:::human
     H -->|"Resolved"| C["Archive and sync bank"]:::bank
     H -->|"Held items remain"| K["Logs stay in log/"]:::fail
@@ -125,39 +120,35 @@ flowchart TD
 
 ### 1. The driver pipeline
 
-A **claim** is a proposition taken from a log, labeled `fact` or `lesson`.
+A **claim** is a proposition taken from a log, labeled `lesson`.
 The driver runs four steps in order; only roles listed in the same step run in parallel:
 
 ```mermaid
 flowchart TD
-    A["1. Extract & Validate<br/>curate-extractor splits fact/lesson"]:::agent --> B["2. Grep & Inputs<br/>cross-check project repo + 90-day decisions"]:::prep
-    B --> C["3. Writer<br/>draft notes into write/stage/"]:::agent
-    B --> D["3. Drafter<br/>group lessons into rule/skill/skip"]:::agent
+    A["1. Extract & Validate<br/>curate-extractor splits lessons"]:::agent --> B["2. Inputs<br/>INDEX + 90-day decisions"]:::prep
+    B --> C["3. Drafter<br/>group lessons into rule/skill/skip"]:::agent
     C --> E["4. Repair & Verify<br/>check claim IDs, scope, frontmatter"]:::gate
-    D --> E
     E -->|"Pass"| F["ready: wait for your review"]:::human
     E -->|"Fails after retry"| G["failed + findings.jsonl"]:::fail
 ```
 
-1. **Extract and validate.** `curate-extractor` writes claims per batch; the pool runs at most `curate.bg_parallel_count` (`4`) batches (a driver-started run has 1 batch). `validate` checks source lines and labels; a failing batch is retried once.
-2. **Grep and inputs.** `grep` cross-checks `fact` claims against the project scope's repo, not `global`. `inputs` fetches the INDEX, rules/skills lists, and the most recent `90`-day decision slices from `curate/decisions.jsonl` per layer.
-3. **Write and draft.** `curate-writer` and `curate-drafter` run at the same time. The writer creates notes in `write/stage/` and `write/manifest.json`. The drafter groups `lesson` claims into `rule`, `skill`, or `skip`, writing to `draft/` with `drafts.json` and a reference `decline_hint`.
+1. **Extract and validate.** `curate-extractor` writes claims per batch; the pool runs at most `curate.bg_parallel_count` (`4`) batches (a driver-started run has 1 batch). `validate` checks source lines and labels; a failing batch is retried once. A `Lessons:`/`Failures:` line that yields no lesson becomes a `no-lesson` drop (not an error).
+2. **Inputs.** `inputs` fetches the INDEX (so the drafter avoids drafting what a note already holds), rules/skills lists, and the most recent `90`-day decision slices from `curate/decisions.jsonl` per layer.
+3. **Draft.** The `curate-drafter` groups `lesson` claims into `rule`, `skill`, or `skip`, writing to `draft/` with `drafts.json` and a reference `decline_hint`.
 4. **Repair and verify.** The driver cross-checks claim IDs, target scope, frontmatter, and draft files. It retries a role once only when the role ran past its deadline, was stopped for repeating a failing tool call (by default, 5 consecutive failures with the same tool and input kill the process group immediately, cost unknown), or produced missing or malformed output. A startup error, nonzero exit, or `is_error` fails the step immediately with no retry.
 
 !!! tip "Noise-only runs and resuming on failure (`--resume`)"
-    A noise-only run skips the three agents, still passes verification, and becomes `ready`.
+    A noise-only run calls no agent, still passes verification, and becomes `ready`.
     If a run is `failed`, only run `drive --resume <run-id>` at your request: completed steps and outputs are reused, and only the failed role runs again; a resume does not recheck logs edited after `prep`.
 
 === "1. Split and validate claims"
-    `curate-extractor` reads `prep/batch-0.prompt.md` and outputs claims with source line references (`fact` or `lesson`).
+    `curate-extractor` reads `prep/batch-0.prompt.md` and outputs claims with source line references (label `lesson`).
     `validate` verifies line numbers and valid labels; on failure, the batch is retried once.
 
-=== "2. Cross-check repo and gather context"
-    `grep` checks `fact` claims against the project repo (skipping `global`).
-    `inputs` loads `INDEX`, existing rules/skills lists, and `90`-day slices from `curate/decisions.jsonl` (`decisions-note.txt`, `decisions-rule.txt`, `decisions-skill.txt`).
+=== "2. Gather context"
+    `inputs` loads `INDEX`, existing rules/skills lists, and `90`-day slices from `curate/decisions.jsonl` (`decisions-rule.txt`, `decisions-skill.txt`).
 
-=== "3. Writer and Drafter in parallel"
-    `curate-writer` creates or updates notes in `write/stage/` and writes `write/manifest.json`.
+=== "3. Drafter"
     `curate-drafter` groups `lesson` claims into rule/skill drafts under `draft/`, with `drafts.json` and `decline_hint` (display-only).
 
 === "4. Verify and handle failures"
@@ -200,20 +191,19 @@ The first matching reason decides the outcome.
     | `below-threshold` | No project has enough `8` settled, unheld logs yet | Wait for more logs or call `/curate` manually. |
     | `cooldown` | A project with enough logs failed a background run within `6` hours | Wait out the cooldown or use `curate drive --project <p>`. |
 
-## How do drafts become notes, rules, and skills?
+## How do drafts become rules and skills, and how are they archived?
 
 ### 1. Your review and `apply` decisions
 
 A `ready` run waits indefinitely and does not expire on its own.
-`/curate` always presents a Report block about notes and excluded items before commit, even when `DRAFTS 0`.
+`/curate` always presents a Report block about excluded items before commit, even when `DRAFTS 0`.
 `curate apply --run <run-id> --show` prints `DRAFTS <n>` and numbered drafts in batches of at most `10` items with diffs, `quote:`, `src:`, `declined-before:`, and `decline-hint:`.
 
 | Decision / Case | What happens |
 |---|---|
-| `y` or `--yes` | Writes the selected draft rules/skills to the bank; writer notes you approved move from the staging area into `knowledge/`. |
+| `y` or `--yes` | Writes the selected draft rules/skills to the bank. |
 | `n` or `--decline-reasons` | The draft is not written. You may give a reason; otherwise the agent writes one prefixed `agent:`. When using the CLI directly, you must supply a reason. `decline_hint` cannot substitute. The decision goes into `curate/decisions.jsonl` so later runs avoid repeating it. |
 | `e` | The agent proposes an edit; your confirmation also approves writing it. The agent updates the staged file and displays it again before writing. If you reject the edit, the staged file stays unchanged and you choose again. |
-| Veto notes (`--veto-notes`) | Notes are not brought into the bank; the notes' source logs stay in `log/` for next time. |
 | The `from` file of a move was edited after the run started | `apply` keeps `from` and prints `from-kept`. |
 | Write fails mid-run | Targets already written count as applied; rerunning `apply` converges to the same result. |
 | Target changed after `startCommit` | `apply` reports `dropped` or `refused` with `target-changed`; the source stays in `log/` for reprocessing. |
@@ -228,8 +218,8 @@ Even with `DRAFTS 0`, `apply --yes none` is still required before `commit`.
 ```mermaid
 flowchart LR
     A["Log and stub of the same session"] --> B{"All outputs resolved?"}:::gate
-    B -->|"Notes applied/skipped<br/>Drafts approved/declined/skipped<br/>Or noise"| C["Move byte-for-byte to archive/"]:::bank
-    B -->|"Dropped, refused, vetoed,<br/>secret, or undecided items remain"| D["Both stay in log/"]:::fail
+    B -->|"Drafts approved/declined/skipped<br/>Or noise"| C["Move byte-for-byte to archive/"]:::bank
+    B -->|"Dropped, refused,<br/>secret, or undecided items remain"| D["Both stay in log/"]:::fail
 ```
 
 !!! danger "Logs are never deleted or modified on archive"
@@ -241,10 +231,10 @@ The run moves to `reviewed`; unpersisted logs leave the `held` state.
 If sync fails, `commit` returns an error; if the local commit succeeded but the push failed, `<sha> not pushed: ...` must be reported.
 
 === "1. Preview with `--show`"
-    Run `node bin/bank.mjs curate apply --run <run-id> --show` to read `DRAFTS <n>` and each batch of up to `10` drafts alongside notes in the Report block.
+    Run `node bin/bank.mjs curate apply --run <run-id> --show` to read `DRAFTS <n>` and each batch of up to `10` drafts.
 
 === "2. Apply decisions (`apply`)"
-    Run `curate apply --run <run-id> --yes <list|none>` with `--decline-reasons` (required for any `n`) and `--veto-notes` if needed.
+    Run `curate apply --run <run-id> --yes <list|none>` with `--decline-reasons` (required for any `n`).
     Outcomes are recorded in `apply/shown.json`, `apply/apply.json`, `apply/dropped.json`, or `apply/refused.json`.
 
 === "3. Archive and sync (`commit`)"
@@ -267,9 +257,8 @@ Shared across runs, `bg.lock`, `bg.log`, `bg-skip.json`, and `runs.jsonl` sit di
     | Units, noise, and original commit | `units.json` | Holding sources and checking targets at `apply`. |
     | Status `running`, `ready`, `failed`, `reviewed` | `status.json` | `gate()`, `curate status`, and session notifications. |
     | Line-numbered batch logs | `prep/batch-<k>.prompt.md` | Extractor input. |
-    | Claims and claim rejection reasons | `extract/`, `validate/` | Grep and the draft-writing agents. |
-    | Cross-check results and context | `grep/`, `inputs/` | Writer and drafter. |
-    | Draft notes and manifest | `write/stage/`, `write/manifest.json` | Verify and apply. |
+    | Claims and claim rejection reasons | `extract/`, `validate/` | Drafter input; drops record why a claim was rejected. |
+    | INDEX, rules/skills, and decision slices | `inputs/` | Drafter. |
     | Draft rules/skills and index | `draft/`, `draft/drafts.json` | Display, review, and apply. |
     | Review outcomes and blocked targets | `apply/` | Archive proof and audit. |
     | Check results, commit body, commit SHA | `verify/summary.txt`, `commit/body.txt`, `committed.txt` | Commit and the `reviewed` state. |
@@ -279,9 +268,9 @@ Shared across runs, `bg.lock`, `bg.log`, `bg-skip.json`, and `runs.jsonl` sit di
 
     | Data | Path | Who uses it |
     |---|---|---|
-    | New or updated notes | `knowledge/<scope>/<slug>.md` | Search and session context. |
     | Approved rules | `rules/<scope>/<slug>.md` | Rules-loading hooks and the drafter. |
     | Approved skills | `skills/<scope>/<name>/SKILL.md` | Skills-loading agents and the drafter. |
+    | Knowledge notes | `knowledge/<scope>/<slug>.md` | Written directly by the session that verified the fact; search and session context. |
     | Decline reasons and skipped items | `curate/decisions.jsonl` | Later runs read decision slices; audit. |
     | Resolved logs/stubs | `work/<p>/log/archive/` | Recent activity; skipped by `prep`. |
     | The run's commit | Bank git history | Sync, check, and audit. |
@@ -339,7 +328,7 @@ Noise
 :   A closed orphaned stub or an empty log with no extractable content; skipped by agents but still checked for archive proof.
 
 Claim
-:   A proposition extracted from a log by `curate-extractor`, labeled `fact` or `lesson`.
+:   A proposition extracted from a log by `curate-extractor`, labeled `lesson`.
 
 Held
 :   State of a log belonging to a `running` or `ready` run so another run cannot pick it twice.

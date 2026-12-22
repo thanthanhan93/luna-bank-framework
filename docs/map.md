@@ -41,7 +41,7 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 - /log, /handoff, /overview: agent writes to `bank:work/<p>/log/*.md` (or bot `memory/*-handoff.md`) and `bank:knowledge/<p>/overview.md` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `bank ledger [add]`: append-only per-project action ledger (`bin/entity/action-ledger.mjs`, `bin/feature/work/ledger.mjs`, `bin/cmd/ledger.mjs`); read filters `--item`, `--since`, `--actor` and joins PRs on commits via `bin/infra/gh.mjs`.
 - `bank project list|add <name>|show`: manages per-session registered project lists in `bank:.cache/session-projects/<key>.json` (keyed on `ORCA_AGENT_SESSION_ID` only; terminal handle is metadata, never identity), matched from `orca repo list` by path (`bin/cmd/project.mjs`, `bin/feature/session/project-cmd.mjs`, `bin/entity/session-projects.mjs`); read by `context.mjs` and the `session-project-edit` guard.
-- /curate: `prep` → `curate-extractor` → `validate` → `grep`/`inputs` → `curate-writer` & `curate-drafter` → `verify` → `apply` → `commit` (run dir `bank:.cache/curate/<run>/`) → [Curate](map/curate.md).
+- /curate: `prep` → `curate-extractor` → `validate` → `inputs` → `curate-drafter` → `verify` → `apply` → `commit` (run dir `bank:.cache/curate/<run>/`; curate writes no knowledge notes — sessions write them when they verify a fact) → [Curate](map/curate.md).
 - Backlog: `add`, `status`, `assign`, `comment`, `todo`, `show`, `claim`, `done`, `sync [--bg]` → [Backlog and Orchestration](map/backlog-and-orchestrate.md).
 - `bank setup`: bank skeleton, symlinks, `pstack` pin/playbooks/sheets, Orca bot `SOUL.md` from behaviour files and bot memory in bank `work/global/bots/<name>/` (`bin/feature/setup/setup-bots.mjs`, `bin/entity/bot.mjs`), `graphify`, git hooks → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `bank ui`: local web UI (`bin/feature/live/serve.mjs` + `bin/feature/ui/index.html`, `bin/feature/ui/main.mjs`, `ui/core/`, `ui/views/`, `ui/styles/`), Kanban, search, Bank check, Session context, Guards, trash → [Bank UI](map/bank-ui.md).
@@ -93,7 +93,7 @@ Structure checks, HTML explainer diagrams (`docs/overview/`, including `12-retri
 ## Boundaries and conventions
 
 - Adapter process boundary, hook stdin/stdout, exit codes, tests, workflow/code rules → [Boundaries, Conventions, and Gotchas](map/conventions.md).
-- Writer manifest schema, uncurated vs archived logs, run paths → [Curate](map/curate.md).
+- Curate pipeline, run dir files, uncurated vs archived logs, run paths → [Curate](map/curate.md).
 - Worktree kinds (item worktree vs agent isolation copy) → [Backlog and Orchestration](map/backlog-and-orchestrate.md).
 - Log/stub/backlog file naming → [Data and Storage Layout](map/data-layout.md).
 

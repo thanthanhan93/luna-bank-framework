@@ -170,11 +170,11 @@ Mỗi measure trả lời một câu hỏi cụ thể; mở từng nhóm dưới
     | `curate-usd-burned` | Mỗi tuần đốt bao nhiêu USD cho curate? |
     | `curate-role-cost-and-timeouts` | Role nào tốn tiền nhất mỗi lần gọi và hay bị timeout? |
     | `curate-usd-per-kept-item` | Chi phí curate cho mỗi mục được giữ lại? |
-    | `curate-written-invalidated-share` | Tỉ lệ note do curate viết bị hủy (invalidated)? |
+    | `curate-written-invalidated-share` | Tỉ lệ note trong bank bị hủy (invalidated) sau khi đã ghi? |
     | `curate-accept-share` | Tỉ lệ bản nháp được chấp nhận? |
     | `curate-accepted-items-per-run` | Số mục được chấp nhận mỗi run? |
     | `curate-finding-share-by-kind` | Phân loại lỗi curate tự bắt được (findings)? |
-    | `curate-decline-reasons-by-layer` | Lý do rule, skill và note bị từ chối / bỏ qua? |
+    | `curate-decline-reasons-by-layer` | Lý do rule và skill bị từ chối / bỏ qua? |
 
 ??? info "Tab Orchestrate (14 measure)"
     | Measure | Trả lời câu hỏi |

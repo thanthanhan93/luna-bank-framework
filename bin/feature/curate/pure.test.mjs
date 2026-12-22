@@ -3,46 +3,30 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { pairUnits, unitText, outcomeLines, summaryLines } from './index.mjs';
-import { sliceSections, sliceMarkdownSections, curatableLines } from '../../infra/sections.mjs';
+import { pairUnits, unitText, outcomeLines } from './index.mjs';
+import { sliceSections, sliceMarkdownSections } from '../../infra/sections.mjs';
 import { ROLE_SECTIONS, buildRolePrompt } from '../../entity/role-prompt.mjs';
-import { validateReport } from './schema.mjs';
 import { layerOf, skillName } from './target.mjs';
 import { put, mkrepo, mkbank, SCRIPT } from '../../testkit.mjs';
 
 test('pure helpers: pairUnits, unitText', () => {
   const p = pairUnits([{ f: 'l1', session: 's1' }, { f: 'l2', session: '' }], [{ f: 's-1', session: 's1' }, { f: 's-2', session: 's9' }]);
   assert.deepEqual(p, { units: [{ log: 'l1', stub: 's-1' }, { log: 'l2', stub: null }], orphans: ['s-2'] });
-  assert.equal(unitText({ log: 'l', stub: null }, 'Facts:\n- a\n- b'), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: Facts:\n2: - a\n3: - b\n');
-  assert.equal(unitText({ log: 'l', stub: 's' }, 'Facts:\n- a'), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: Facts:\n2: - a\n');
+  assert.equal(unitText({ log: 'l', stub: null }, 'Lessons:\n- a\n- b'), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: Lessons:\n2: - a\n3: - b\n');
+  assert.equal(unitText({ log: 'l', stub: 's' }, 'Facts:\n- a'), '=== UNIT l ===\n--- log l (line-numbered) ---\n');
 });
 
 test('outcomeLines: reports attribute by claim log, rule decisions by src', () => {
   const R = { units: [{ log: 'l1.md', stub: 's1.md' }, { log: 'l2.md', stub: null }], noise: [] };
-  const out = outcomeLines(R, [], []);
+  const out = outcomeLines(R, []);
   assert.deepEqual(out, ['- l1.md -> none', '- l2.md -> none']);
 });
 
-test('summaryLines: writes print one line each, skips print one count line per reason', () => {
-  const reports = [
-    { target: 'p/note-one', status: 'skip', reason: 'in-repo', summary: 'in repo', claims: ['a.md:2:1', 'a.md:5:1'] },
-    { target: 'p/note-two', status: 'updated', summary: 'adds note two', claims: ['b.md:3:1'] },
-    { target: 'p/note-three', status: 'skip', reason: 'thin', summary: 'thin', claims: ['a.md:9:1'] },
-    { target: 'p/note-four', status: 'updated', summary: 'updates note four', claims: ['b.md:4:1'] }
-  ];
-  assert.deepEqual(summaryLines(reports), [
-    'updated note-two: adds note two (src: b.md)',
-    'updated note-four: updates note four (src: b.md)',
-    'skip in-repo: 1',
-    'skip thin: 1'
-  ]);
-  assert.deepEqual(summaryLines([]), []);
-});
 
-test('outcomeLines: stub-attributed report and rule decision land in the unit outcome line', () => {
+test('outcomeLines: a stub-attributed draft decision lands in the unit outcome line', () => {
   const R = { units: [{ log: 'l1.md', stub: 's1.md' }, { log: 'l2.md', stub: null }], noise: [] };
-  const out = outcomeLines(R, [{ claims: ['s1.md:3:1'], status: 'updated', target: 'p/note-one' }], [{ src: 's1.md', path: 'rules/x/r.md', outcome: 'added' }]);
-  assert.equal(out[0], '- l1.md -> knowledge:note-one, rules:r.md(added)');
+  const out = outcomeLines(R, [{ src: 's1.md', path: 'rules/x/r.md', outcome: 'added' }]);
+  assert.equal(out[0], '- l1.md -> rules:r.md(added)');
   assert.equal(out[1], '- l2.md -> none');
 });
 
@@ -78,7 +62,7 @@ test('skillName agrees with layerOf for any project scope layerOf accepts (upper
 
 test('outcomeLines: skill path renders skills:<name>(outcome), rule path keeps rules:<basename>(outcome)', () => {
   const R = { units: [{ log: 'l1.md', stub: null }], noise: [] };
-  const out = outcomeLines(R, [], [
+  const out = outcomeLines(R, [
     { path: 'skills/global/x/SKILL.md', outcome: 'approved', src: 'l1.md' },
     { path: 'rules/global/a.md', outcome: 'added', src: 'l1.md' },
   ]);
@@ -407,9 +391,9 @@ test('sliceMarkdownSections: first occurrence wins when heading name occurs twic
   assert.equal(sliceMarkdownSections(text, ['Scope']), '## Scope\nfirst occurrence');
 });
 
-test('buildRolePrompt: extractor, writer, drafter outputs slices with file markers and throws on unknown role', () => {
+test('buildRolePrompt: extractor, drafter outputs slices with file markers and throws on unknown role', () => {
   const frameworkDir = join(import.meta.dirname, '..', '..', '..');
-  const roles = ['extractor', 'writer', 'drafter'];
+  const roles = ['extractor', 'drafter'];
 
   for (const role of roles) {
     const prompt = buildRolePrompt(role, frameworkDir);
@@ -425,43 +409,4 @@ test('buildRolePrompt: extractor, writer, drafter outputs slices with file marke
   }
 
   assert.throws(() => buildRolePrompt('unknown', frameworkDir), { message: 'unknown role: unknown' });
-});
-
-test('validateReport: skipped_before accepted when {date, reason}; rejected when a string, missing date, bad date, or empty reason', () => {
-  const base = { target: 'p/n', status: 'updated', claims: ['a:1:1'], summary: 's' };
-  assert.deepEqual(validateReport({ ...base, skipped_before: { date: '2026-10-01', reason: 'thin: one-off' } }), []);
-  assert.deepEqual(validateReport({ ...base, skipped_before: '2026-10-01' }), ['skipped_before must be {date, reason}']);
-  assert.deepEqual(validateReport({ ...base, skipped_before: { reason: 'r' } }), ['skipped_before must be {date, reason}']);
-  assert.deepEqual(validateReport({ ...base, skipped_before: { date: '2026-1-1', reason: 'r' } }), ['skipped_before must be {date, reason}']);
-  assert.deepEqual(validateReport({ ...base, skipped_before: { date: '2026-10-01', reason: '  ' } }), ['skipped_before must be {date, reason}']);
-});
-
-
-
-test('sliceSections R2: lines under a markdown `## Lessons` heading are read as that section', () => {
-  const res = sliceSections(['## Lessons', '- lesson under md heading', '## Open', '- x'].join('\n'), ['Lessons', 'Failures', 'Facts']);
-  assert.deepEqual(res.map(r => [r.section, r.line]), [['Lessons', 1], ['Lessons', 2]]);
-});
-
-test('sliceSections R3: a `Word: text` line that is no known label stays in the section', () => {
-  const res = sliceSections(['Lessons:', '- a', 'Note: inline aside', '- b', 'Open:', '- o'].join('\n'), ['Lessons']);
-  assert.deepEqual(res.map(r => r.line), [1, 2, 3, 4]);
-});
-
-test('sliceSections R3: a free heading with a hyphen, digit or parenthesis ends the section', () => {
-  for (const [h, name] of [['## Follow-ups', 'md hyphen'], ['## Open (2)', 'md paren'], ['Follow-ups:', 'plain hyphen'], ['Phase 2:', 'plain digit']]) {
-    const res = sliceSections(['## Lessons', '- a', h, '- d'].join('\n'), ['Lessons']);
-    assert.deepEqual(res.map(r => r.line), [1, 2], name);
-  }
-  const inline = sliceSections(['Lessons:', '- a', 'Phase 2: inline aside', '- b'].join('\n'), ['Lessons']);
-  assert.deepEqual(inline.map(r => r.line), [1, 2, 3, 4], 'text after the colon keeps the line in the section');
-});
-
-test('curatableLines R3: lines after a hyphenated free heading are not owed a candidate', () => {
-  assert.deepEqual(curatableLines(['## Lessons', '- a', '## Follow-ups', '- d'].join('\n'), ['Lessons']), [2]);
-});
-
-test('curatableLines: a tagged `none` placeholder is not owed a candidate', () => {
-  const t = ['Lessons:', '- (self, x) none', '- (user 2026-11-15 "q", x) none.', '- none', '- (self, x) none of this holds', '- real'].join('\n');
-  assert.deepEqual(curatableLines(t, ['Lessons']), [5, 6]);
 });

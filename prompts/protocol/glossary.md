@@ -36,7 +36,7 @@ The bank has five layers, one top-level folder each: Rules, Knowledge, Work, Ski
 
 #### Lesson
 
-A claim of the form "when X, do or avoid Y", labelled by content, usually from a log's `Lessons:`: a candidate for a rule, a skill instruction or a knowledge note.
+A claim of the form "when X, do or avoid Y", labelled by content, usually from a log's `Lessons:`: a candidate for a rule or a skill.
 
 ### Knowledge: `knowledge/<scope>/`
 

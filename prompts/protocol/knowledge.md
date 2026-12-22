@@ -11,11 +11,11 @@ summary: <glossary `summary:`>
 invalid_at: YYYY-MM-DD          # only once the whole note is no longer true
 ---
 - <fact, short> (source: <file path, no line | url | commit | cmd <command>, <YYYY-MM-DD> | user <YYYY-MM-DD> "<quote>">)
-- <fact, short> (source: <...>; invalid_at: YYYY-MM-DD)   # once this fact is no longer true
+- <fact, short> (source: <...>; invalid_at: YYYY-MM-DD, <short reason>)   # once this fact is no longer true
 ```
 
 - `source` per fact line = where that fact was verified: prefer file path or commit (anyone can re-check them) over url; `user <date> "<quote>"` is the weakest (cannot be re-checked). Legacy notes and `overview.md` carry `source:` in frontmatter.
-- Invalidate: add `(invalid_at: <today>)` (or `; invalid_at: <today>` inside the source parens) to a stale fact line, or `invalid_at: <today>` in frontmatter when the whole note is no longer true; keep the file and its text; an invalidated fact or note counts as gone.
+- Invalidate: add `invalid_at:` as the template shows, on the fact line (in its own parens when the line has no source) or in frontmatter for the whole note; keep the file and its text; an invalidated fact or note counts as gone.
 - Size & split: keep one coherent subject per note; when `bank check` warns that a note is too long or it spans distinct sub-subjects, split into sub-subject notes, never into loose single-fact notes.
 - Cross-project subjects: place a cross-project flow in its primary caller/owner project and link from other projects' `overview.md` `## Related`; place a platform-wide subject with no single caller in `global` (or its infra project).
 - Refs in a note body name the file and a heading or term, never a line number (`bank check` warns).

@@ -1,7 +1,10 @@
-// Note entity: the one owner of knowledge/<scope>/<slug>.md (paths, listing, INDEX row, required frontmatter, invalidation).
+// Note entity: the one owner of knowledge/<scope>/<slug>.md (paths, listing, INDEX row, required frontmatter, invalidation) and of a project scope's repo path from its overview note.
 import { join } from 'node:path';
-import { realpathSync, lstatSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, lstatSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { homedir } from 'node:os';
 import { BANK, ROOT } from '../infra/roots.mjs';
+import { gitMs } from '../infra/git.mjs';
 import { mds, mdsDeep, load, clip } from '../infra/fs.mjs';
 
 export const notesRoot = (bank = BANK) => join(bank, 'knowledge');
@@ -114,3 +117,59 @@ export function knowledgeFiles(bank) {
   return out.sort();
 }
 
+
+/** @param {string} p */
+function expandHome(p) {
+  if (p === '~') return homedir();
+  if (p.startsWith('~/')) return join(homedir(), p.slice(2));
+  return p;
+}
+
+/** @param {string} d */
+function gitRoot(d) {
+  try {
+    return execFileSync('git', ['-C', d, 'rev-parse', '--show-toplevel'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: gitMs(),
+    }).trim();
+  } catch {
+    return '';
+  }
+}
+
+/** The git repo of a project scope, from the `## Repo path` section (or legacy `Repo:` line) of its overview note; '' when none. @param {string} project */
+export function resolveRepoPath(project) {
+  if (project === 'global') return '';
+  const overviewFile = overviewPath(project);
+  if (existsSync(overviewFile)) {
+    try {
+      const lines = readFileSync(overviewFile, 'utf8').split('\n');
+      let inRepoSection = false;
+      for (const line of lines) {
+        if (/^##\s+Repo\s+path/i.test(line)) {
+          inRepoSection = true;
+          continue;
+        }
+        if (inRepoSection && /^##\s+/.test(line)) {
+          inRepoSection = false;
+        }
+        const isLegacyRepo = /^Repo:\s*/i.test(line);
+        if (inRepoSection || isLegacyRepo) {
+          const content = isLegacyRepo ? line.replace(/^Repo:\s*/i, '') : line;
+          for (const m of content.matchAll(/(?:^|[\s`])(~?\/[^\s`]+)/g)) {
+            let p = expandHome(m[1].replace(/[.,;:)\]>'"`]+$/, ''));
+            try {
+              if (existsSync(p) && statSync(p).isDirectory()) {
+                const root = gitRoot(p);
+                if (root) return root;
+              }
+            } catch {}
+          }
+        }
+      }
+    } catch {}
+  }
+
+  return '';
+}

@@ -1,15 +1,14 @@
 // curate inputs: write the run-dir input files the drafter prompts read.
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { indexItems, INDEX_HEADER } from '../../entity/note.mjs';
 import { rulesOf } from '../../entity/rule.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, SYSTEM_SKILLS_DIR, skillsHome, skillLines } from '../../entity/skill.mjs';
-import { readJson, writeJson } from '../../infra/util.mjs';
+import { writeJson } from '../../infra/util.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
 import { readLedger, sliceFor } from '../../entity/ledger.mjs';
 import { runFiles } from '../../entity/run.mjs';
-
 /**
  * @param {{ path: string }} a
  * @param {{ path: string }} b
@@ -30,17 +29,13 @@ export function curateInputs(R, _ctx, opts = {}) {
     for (const [path, p] of /** @type {Array<[string, { fm?: { summary?: string } }]>} */ (rulesOf(scope))) rules.push({ path, summary: p.fm?.summary || '' });
   rules.sort(byPath);
   writeJson(F.rules, rules);
-  const factsPath = F.claimsFact;
-  /** @type {Array<{ scope?: string }>} */
-  const facts = existsSync(factsPath) ? readJson(factsPath) : [];
-  const scopes = /** @type {string[]} */ ([...new Set([R.project, 'global', ...facts.map(f => f.scope)].filter(Boolean))]);
+  const scopes = /** @type {string[]} */ ([...new Set([R.project, 'global'].filter(Boolean))]);
   const index = scopes.flatMap(scope => {
     const items = indexItems(scope, Infinity);
     return items.length ? [`## ${scope}`, ...items] : [];
   });
   writeFileSync(F.index, index.length ? `${INDEX_HEADER}\n${index.join('\n')}\n` : '');
   writeFileSync(F.decisions('rule'), sliceFor(led, 'rule'));
-  writeFileSync(F.decisions('note'), sliceFor(led, 'note'));
   writeFileSync(F.decisions('skill'), sliceFor(led, 'skill'));
   const skills = skillLines({
     skillsHome: opts.skillsHome ?? skillsHome(),
