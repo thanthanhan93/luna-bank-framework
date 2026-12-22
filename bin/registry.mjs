@@ -170,7 +170,7 @@ export const COMMANDS = [
       'skills                                  print learned skills',
       'glossary                                print bank glossary',
       'protocol                                print memory bank protocol',
-      'agent <extractor|writer|drafter>        print role prompt',
+      'agent <extractor|drafter>              print role prompt',
       'role [--session <id>]                   print session role',
       'off [--subagent] [rules|index|skills]   disable context blocks',
       'on [--subagent] [rules|index|skills]    enable context blocks',

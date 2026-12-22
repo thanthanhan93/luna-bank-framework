@@ -8,10 +8,9 @@ import { readJson, one } from '../../infra/util.mjs';
 import { safePath } from '../../infra/fs.mjs';
 import { gitMs } from '../../infra/git.mjs';
 import { fromProblem } from './verify.mjs';
-import { lessonGroups, groupSrc, reportPath, reportSrc } from './reports.mjs';
+import { lessonGroups, groupSrc, reportSrc } from './reports.mjs';
 import { writeReceipt } from './archive.mjs';
 import { sha256, replaceFile, publishNew, removeIfSha } from './publish.mjs';
-import { WRITES } from './schema.mjs';
 import { layerOf, skillName, setDraftFm } from './target.mjs';
 import { recordDecisions, LAYER } from '../../entity/ledger.mjs';
 import { runFiles } from '../../entity/run.mjs';
@@ -21,7 +20,6 @@ import { appendFinding } from '../../entity/findings.mjs';
  * @typedef {{ dir: string, project: string, run?: number | string, startCommit: string }} ApplyRun
  * @typedef {{ o: Record<string, unknown>, git: (...args: string[]) => string, has: (rel: string) => boolean }} ApplyCtx
  * @typedef {{ target: string, skip?: string, reason?: string, from?: string, description?: string, quote?: string, match_command?: string, summary?: string, src?: string, claims?: string[], decline_hint?: string, declined_before?: { date: string, run: string, src: string, summary: string } }} DraftEntry
- * @typedef {{ target: string, status: string, claims?: string[], summary?: string, reason?: string, skipped_before?: { date: string, reason: string } }} ManifestEntry
  * @typedef {{ target: string, kind: string | null, status: string, sha256: string, appliedAt: number, content?: string, from?: string, fromSha?: string | null }} WriteEntry
  * @typedef {{ target: string, kind?: string | null, status?: string, sha256?: string, from?: string, appliedAt?: number, shownAt?: number, reason?: string }} ApplyLogRow
  */
@@ -80,23 +78,19 @@ const appliedRow = (R, e) => ({ target: e.target, kind: e.kind, status: e.status
 
 /**
  * @param {ApplyRun} R
- * @param {{ applied?: ApplyLogRow[], declined?: ApplyLogRow[], vetoed?: { target: string, status: string }[], refused?: { target: string, reason: string }[], fromKept?: { from: string, target: string, reason: string, copy?: string }[] }} opts
+ * @param {{ applied?: ApplyLogRow[], declined?: ApplyLogRow[], fromKept?: { from: string, target: string, reason: string, copy?: string }[] }} opts
  */
-function mergeApplyLog(R, { applied = [], declined = [], vetoed = [], refused = [], fromKept = [] }) {
+function mergeApplyLog(R, { applied = [], declined = [], fromKept = [] }) {
   const prev = existsSync(apFile(R)) ? readJson(apFile(R)) : {};
-  const vetoAll = new Map([...(prev.vetoed || []), ...vetoed].map(v => [v.target, v]));
   const decided = new Set([...applied, ...declined].map(x => x.target));
   /** @param {ApplyLogRow[]} old @param {ApplyLogRow} x */
   const firstStamps = (old, x) => { const o = (old || []).find((/** @type {ApplyLogRow} */ p) => p.target === x.target); return o?.appliedAt ? { ...x, appliedAt: o.appliedAt, ...(o.shownAt ? { shownAt: o.shownAt } : {}) } : x; };
   /** @param {ApplyLogRow[]} old @param {ApplyLogRow[]} add */
   const mergeBy = (old, add) => new Map([...(old || []).filter((/** @type {ApplyLogRow} */ x) => !decided.has(x.target)).map((/** @type {ApplyLogRow} */ x) => /** @type {[string, ApplyLogRow]} */ ([x.target, x])), ...add.map((/** @type {ApplyLogRow} */ x) => /** @type {[string, ApplyLogRow]} */ ([x.target, firstStamps(old, x)]))]).values();
-  const allRefused = [...new Map([...(prev.refused || []), ...refused].map(r => [r.target, r])).values()];
   const allKept = [...new Map([...(prev.fromKept || []), ...fromKept].map(k => [k.from, k])).values()];
   writeReceipt(apFile(R), {
-    applied: [...mergeBy(prev.applied, applied)].filter(x => !vetoAll.has(x.target)),
+    applied: [...mergeBy(prev.applied, applied)],
     declined: [...mergeBy(prev.declined, declined)],
-    vetoed: [...vetoAll.values()],
-    ...(allRefused.length ? { refused: allRefused } : {}),
     ...(allKept.length ? { fromKept: allKept } : {}),
   });
 }
@@ -159,65 +153,6 @@ function reviewDrops(R, ctx) {
 /**
  * @param {ApplyRun} R
  * @param {ApplyCtx} ctx
- * @param {ManifestEntry[]} manifest
- * @param {Set<string>} vetoTargets
- */
-function promoteNotes(R, ctx, manifest, vetoTargets) {
-  /** @type {ManifestEntry[]} */
-  const promoted = [];
-  /** @type {{ target: string, reason: string }[]} */
-  const refused = [];
-  const mf = F(R).manifest;
-
-  const refFile = F(R).refused;
-  const previous = existsSync(refFile) ? readJson(refFile) : [];
-  const refMap = new Map((Array.isArray(previous) ? previous : []).map(r => [r.target, r]));
-
-  for (const e of Array.isArray(manifest) ? manifest : []) {
-    if (!e?.target || !WRITES.includes(e.status) || vetoTargets.has(e.target)) continue;
-    const rel = reportPath(e);
-    const dest = safePath(BANK, rel), src = safePath(F(R).stage, rel);
-    let reason = refMap.get(e.target)?.reason || '';
-    if (!reason) {
-      if (!dest || !src) reason = 'bad-target';
-      else if (!existsSync(src)) reason = 'staged-missing';
-      else if (existsSync(dest) && readFileSync(dest).equals(readFileSync(src))) {
-        promoted.push(e);
-        continue;
-      } else if (changedSince(R, ctx, rel)) reason = 'target-changed';
-    }
-
-    if (!reason) {
-      try {
-        replaceFile(/** @type {string} */ (dest), readFileSync(/** @type {string} */ (src)), tmpDir(R));
-        promoted.push(e);
-      } catch (err) {
-        const error = /** @type {NodeJS.ErrnoException} */ (err);
-        reason = error.code === 'EEXIST' ? 'exists' : 'write-failure';
-      }
-    }
-
-    if (reason) {
-      const prev = refMap.get(e.target);
-      const combinedSrc = prev ? [...new Set([...(prev.src || []), ...reportSrc(e)])] : reportSrc(e);
-      const finalReason = (prev?.reason && prev.reason !== 'staged-missing') ? prev.reason : reason;
-      const entry = { target: e.target, reason: finalReason, src: combinedSrc };
-      refMap.set(e.target, entry);
-      writeReceipt(refFile, [...refMap.values()]);
-      if (src) rmSync(src, { force: true });
-      writeReceipt(mf, readJson(mf).filter((/** @type {ManifestEntry} */ x) => x?.target !== e.target));
-      console.log(`refused ${e.target}: ${reason}; units re-staged by a later run`);
-      appendFinding(R.dir, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'apply', severity: 'dropped', message: `refused ${e.target}: ${reason}`, target: e.target })));
-      refused.push({ target: e.target, reason });
-      continue;
-    }
-  }
-  return { promoted, refused };
-}
-
-/**
- * @param {ApplyRun} R
- * @param {ApplyCtx} ctx
  */
 function showDrafts(R, ctx) {
   const { has } = ctx;
@@ -226,21 +161,6 @@ function showDrafts(R, ctx) {
   const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
   console.log(`DRAFTS ${drafts.filter((/** @type {DraftEntry} */ d) => !d.skip).length}`);
   if (existsSync(draftsFile)) writeReceipt(shownFile(R), { targets: drafts.filter((/** @type {DraftEntry} */ d) => !d.skip).map((/** @type {DraftEntry} */ d) => d.target), shownAt: Date.now() });
-  const manifestFile = F(R).manifest;
-  if (existsSync(manifestFile)) {
-    const entries = readJson(manifestFile);
-    if (Array.isArray(entries) && entries.length) {
-      console.log('MANIFEST');
-      for (const e of entries) {
-        const claims = Array.isArray(e.claims) && e.claims.length ? e.claims.join(',') : '0';
-        let line = `${e.target}  ${e.status}  claims=${claims}  ${e.summary || ''}`;
-        if (e.reason) line += `  reason=${e.reason}`;
-        if (e.skipped_before) line += `  skipped-before=${e.skipped_before.date} ${one(e.skipped_before.reason)}`;
-        console.log(line);
-      }
-      console.log('---');
-    }
-  }
   const lg = lessonGroups(R);
   const skips = drafts.filter((/** @type {DraftEntry} */ d) => d.skip);
   if (skips.length) {
@@ -287,7 +207,7 @@ function showDrafts(R, ctx) {
   return 0;
 }
 
-const USAGE = 'usage: bank curate apply --run <id> (--show | --yes <numbers|none> [--decline-reasons <json>] [--veto-notes <targets>])';
+const USAGE = 'usage: bank curate apply --run <id> (--show | --yes <numbers|none> [--decline-reasons <json>])';
 
 /**
  * @param {unknown} v
@@ -337,32 +257,6 @@ function parseDeclineReasons(o) {
     console.error('bank: curate apply: --decline-reasons must be a JSON object {"<n>": "<reason>"}');
     return { code: 2 };
   }
-}
-
-/**
- * @param {Record<string, unknown>} o
- * @param {ManifestEntry[]} manifest
- */
-function checkVetoes(o, manifest) {
-  /** @type {ManifestEntry[]} */
-  const found = [];
-  if (o['veto-notes'] === undefined) return { found };
-  if (o['veto-notes'] === true) {
-    console.error('bank: curate apply: --veto-notes needs a comma-separated list of note targets');
-    return { code: 2 };
-  }
-  const byTarget = new Map(
-    (Array.isArray(manifest) ? manifest : []).filter(e => e && e.target).map(e => [e.target, e]),
-  );
-  for (const t of String(o['veto-notes']).split(',').map(s => s.trim()).filter(Boolean)) {
-    const e = byTarget.get(t);
-    if (!e || e.status !== 'updated') {
-      console.error(`bank: curate apply: --veto-notes: no vetoable note "${t}" in writer manifest`);
-      return { code: 1 };
-    }
-    found.push(e);
-  }
-  return { found };
 }
 
 /**
@@ -430,21 +324,6 @@ function buildPlan(R, nonSkip, chosen, userReasons) {
 
 /**
  * @param {ApplyRun} R
- * @param {ManifestEntry[]} found
- */
-function applyVetoes(R, found) {
-  /** @type {{ target: string, status: string }[]} */
-  const vetoed = [];
-  for (const e of found) {
-    const rel = join('knowledge', `${e.target}.md`);
-    rmSync(join(F(R).stage, rel), { force: true });
-    vetoed.push({ target: e.target, status: e.status });
-  }
-  return vetoed;
-}
-
-/**
- * @param {ApplyRun} R
  * @param {WriteEntry[]} writes
  */
 function writeDrafts(R, writes) {
@@ -493,21 +372,10 @@ function recordDeclines(R, plan, lg, now) {
 /**
  * @param {ApplyRun} R
  * @param {ApplyCtx} ctx
- * @param {ManifestEntry[]} manifest
- * @param {{ target: string, status: string }[]} vetoed
  * @param {ApplyLogRow[]} declined
  */
-function logApply(R, ctx, manifest, vetoed, declined) {
-  const prevVetoed = existsSync(apFile(R)) ? readJson(apFile(R)).vetoed || [] : [];
-  const vetoTargets = new Set([...prevVetoed, ...vetoed].map(v => v.target));
-  let notes = Array.isArray(manifest) ? manifest : [];
-  /** @type {{ target: string, reason: string }[]} */
-  let refused = [];
-  ({ promoted: notes, refused } = promoteNotes(R, ctx, manifest, vetoTargets));
-  const noteRows = notes
-    .filter(e => e?.target && WRITES.includes(e.status) && !vetoTargets.has(e.target))
-    .map(e => ({ target: e.target, kind: LAYER.note, status: e.status }));
-  mergeApplyLog(R, { applied: noteRows, declined, vetoed, refused });
+function logApply(R, ctx, declined) {
+  mergeApplyLog(R, { applied: [], declined });
 }
 
 /**
@@ -523,10 +391,6 @@ function applyChosen(R, ctx) {
   const { nonSkip } = loaded;
   const reasons = parseDeclineReasons(o);
   if (reasons.code) return reasons.code;
-  const manifestFile = F(R).manifest;
-  const manifest = existsSync(manifestFile) ? readJson(manifestFile) : [];
-  const vetoes = checkVetoes(o, manifest);
-  if (vetoes.code) return vetoes.code;
   const yes = checkYes(R, o, /** @type {DraftEntry[]} */ (nonSkip));
   if (yes.code) return yes.code;
   const now = today();
@@ -534,10 +398,9 @@ function applyChosen(R, ctx) {
   const planned = buildPlan(R, /** @type {DraftEntry[]} */ (nonSkip), yes.chosen, reasons.userReasons);
   if (planned.code) return planned.code;
   const writes = /** @type {NonNullable<typeof planned.plan>} */ (planned.plan).filter(p => p.accept).map(({ d }) => draftWrite(R, ctx, d, now));
-  const vetoed = applyVetoes(R, /** @type {ManifestEntry[]} */ (vetoes.found));
   writeDrafts(R, writes);
   const declined = recordDeclines(R, /** @type {NonNullable<typeof planned.plan>} */ (planned.plan), lg, now);
-  logApply(R, ctx, manifest, vetoed, declined);
+  logApply(R, ctx, declined);
   return 0;
 }
 
@@ -577,9 +440,9 @@ export function apply(R, ctx) {
   if (o.show) {
     return showDrafts(R, ctx);
   }
-  if (o.yes !== undefined || o['veto-notes'] !== undefined) {
+  if (o.yes !== undefined) {
     return applyChosen(R, ctx);
   }
-  console.error(`bank: curate apply: need --show, --yes or --veto-notes\n${USAGE}`);
+  console.error(`bank: curate apply: need --show or --yes\n${USAGE}`);
   return 2;
 }

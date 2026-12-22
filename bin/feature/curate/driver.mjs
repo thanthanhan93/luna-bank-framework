@@ -1,4 +1,4 @@
-// Curate run driver: prep, extract, validate, grep, inputs, write+draft, repair+verify with one retry per failing role; one step list for background and foreground runs. Calls the bank only as CLI (`bank curate <sub>`), roles only via spawnRole.
+// Curate run driver: prep, extract, validate, inputs, draft, repair+verify with one retry per failing role; one step list for background and foreground runs. Calls the bank only as CLI (`bank curate <sub>`), roles only via spawnRole.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, existsSync, readdirSync, appendFileSync, readFileSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
@@ -218,14 +218,14 @@ async function validateStep(S, exPrompt, exOut) {
  * @returns {Promise<number | null>}
  */
 async function writeDraftStep(S) {
-  for (const s of ['grep', 'inputs']) { S.step(s); const r = S.curate(s, '--run', /** @type {string} */ (S.id)); if (r.code !== 0) return S.fail(s, why(r)); }
-  S.step('write');
-  const wCtx = S.ctxOf('writer'), dCtx = S.ctxOf('drafter'), { runDir } = S;
-  if (wCtx === null) return S.fail('write', 'context agent writer failed');
+  S.step('inputs');
+  const r = S.curate('inputs', '--run', /** @type {string} */ (S.id));
+  if (r.code !== 0) return S.fail('inputs', why(r));
+  S.step('draft');
+  const dCtx = S.ctxOf('drafter'), { runDir } = S;
   if (dCtx === null) return S.fail('draft', 'context agent drafter failed');
   const F = runFiles(/** @type {string} */ (runDir));
   S.roleRun = {
-    writer: { step: 'write', out: F.manifest, prompt: lines({ ...S.common, facts: F.claimsGrepped, index: F.index, decisions: F.decisions('note'), out: F.manifest, stage: F.stage }) + '\n' + wCtx },
     drafter: { step: 'draft', out: F.drafts, prompt: lines({ ...S.common, lessons: F.claimsLesson, index: F.index, rules: F.rules, skills: F.skills, decisions: F.decisions('rule'), decisions_skill: F.decisions('skill'), out: F.drafts }) + '\n' + dCtx },
   };
 
@@ -238,7 +238,7 @@ async function writeDraftStep(S) {
   return null;
 }
 
-const verifyResult = (/** @type {CliResult} */ v) => { try { const j = JSON.parse(/** @type {string} */ (v.stdout.trim().split('\n').pop())); return Array.isArray(j?.writer) && Array.isArray(j?.drafter) ? j : null; } catch { return null; } };
+const verifyResult = (/** @type {CliResult} */ v) => { try { const j = JSON.parse(/** @type {string} */ (v.stdout.trim().split('\n').pop())); return Array.isArray(j?.drafter) ? j : null; } catch { return null; } };
 
 /**
  * @param {DriverState} S
@@ -321,7 +321,7 @@ function noiseOnlySteps(S) {
  */
 function makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, skipSession, spawnImpl, spawnRoleImpl, resume, lock }) {
   /** @type {Record<CurateRole, number>} */
-  const cost = { extractor: 0, writer: 0, drafter: 0 };
+  const cost = { extractor: 0, drafter: 0 };
   const unknown = { n: 0 };
   /** @type {Partial<Record<CurateRole, number>>} */
   const attempts = {};
@@ -390,9 +390,7 @@ function makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, sk
  */
 function markReady(S, { cost, unknown, total, round, mark }) {
   const drafts = slurp(runFiles(/** @type {string} */ (S.runDir)).drafts, /** @type {Array<{ skip?: boolean }>} */ ([])).filter(e => !e.skip).length;
-  const man = slurp(runFiles(/** @type {string} */ (S.runDir)).manifest, /** @type {Array<{ status?: string }>} */ ([]));
-  const count = (/** @type {string} */ st) => man.filter(e => e.status === st).length;
-  writeStatus(/** @type {string} */ (S.runDir), { state: STATES.ready, project: S.project, counts: { drafts, updates: count('updated') }, costUsd: round(total()), costUnknown: unknown.n, roleCosts: { extractor: round(cost.extractor), writer: round(cost.writer), drafter: round(cost.drafter) }, ...mark });
+  writeStatus(/** @type {string} */ (S.runDir), { state: STATES.ready, project: S.project, counts: { drafts }, costUsd: round(total()), costUnknown: unknown.n, roleCosts: { extractor: round(cost.extractor), drafter: round(cost.drafter) }, ...mark });
   S.end(STATES.ready);
 }
 

@@ -13,7 +13,7 @@ const routed = env => cfg('curate.backend', env) !== 'agy' && Boolean(env.NINERO
 
 /** @param {NodeJS.ProcessEnv} env */
 const isAgy = env => cfg('curate.backend', env) === 'agy';
-const AGY_MODEL_KEYS = ['curate.agy_extractor_model', 'curate.agy_writer_model', 'curate.agy_drafter_model'];
+const AGY_MODEL_KEYS = ['curate.agy_extractor_model', 'curate.agy_drafter_model'];
 
 /** @typedef {(bin: string, args: string[], timeoutMs: number) => Promise<{ stdout: string }>} AgyExec */
 /** @type {AgyExec} */

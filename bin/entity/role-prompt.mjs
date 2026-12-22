@@ -1,4 +1,4 @@
-// Role prompt slicing for curate extractor, writer and drafter.
+// Role prompt slicing for curate extractor and drafter.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sliceMarkdownSections } from '../infra/sections.mjs';
@@ -6,12 +6,8 @@ import { sliceMarkdownSections } from '../infra/sections.mjs';
 /** @type {Record<string, Array<{ file: string, headings: string[] }>>} */
 export const ROLE_SECTIONS = {
   extractor: [
-    { file: 'prompts/protocol/log.md', headings: ['Failures', 'Lessons', 'Facts'] },
-    { file: 'prompts/protocol/glossary.md', headings: ['Scope', 'Lesson', 'Pointer', 'Fact'] }
-  ],
-  writer: [
-    { file: 'prompts/protocol/knowledge.md', headings: ['Note format', 'The knowledge test', 'Where behaviour facts live'] },
-    { file: 'prompts/protocol/glossary.md', headings: ['Knowledge note', 'Explaining fact', 'Pointer', 'INDEX', 'Invalidate', 'Slug', '`summary:`', 'Scope'] }
+    { file: 'prompts/protocol/log.md', headings: ['Failures', 'Lessons'] },
+    { file: 'prompts/protocol/glossary.md', headings: ['Scope', 'Lesson', 'Pointer'] }
   ],
   drafter: [
     { file: 'prompts/protocol/protocol.md', headings: ['Rules'] },

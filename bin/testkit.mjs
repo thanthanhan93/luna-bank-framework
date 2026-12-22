@@ -187,35 +187,6 @@ export function prepBank() {
 export const putIn = (f, c) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, c); };
 export const KN = (s = 'a note') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n---\nbody\n`;
 
-export const rep = (d, name, o = {}) => {
-  const F = runFiles(d), mf = F.manifest;
-  mkdirSync(dirname(mf), { recursive: true });
-  let claims = o.claims;
-  if (!claims) {
-    const fIn = F.claimsGrepped;
-    const fFact = F.claimsFact;
-    const fDedupIn = join(d, 'dedup-in-fact.json');
-    const src = existsSync(fIn) ? fIn : (existsSync(fFact) ? fFact : (existsSync(fDedupIn) ? fDedupIn : null));
-    claims = src ? JSON.parse(readFileSync(src, 'utf8')).map(x => x.id) : [];
-  }
-  const entry = { target: 'p/note-one', status: 'updated', summary: 'adds note one', claims, ...o };
-  let entries = [];
-  if (existsSync(mf)) {
-    try {
-      entries = JSON.parse(readFileSync(mf, 'utf8'));
-    } catch {}
-  }
-  const key = name || entry.target;
-  const idx = entries.findIndex(e => e._name === key);
-  const record = { ...entry, _name: key };
-  if (idx >= 0) {
-    entries[idx] = record;
-  } else {
-    entries.push(record);
-  }
-  writeFileSync(mf, JSON.stringify(entries, null, 1) + '\n');
-};
-
 let flowTmpl = null;
 export function flow(pre, factLine) {
   const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-c.md';
@@ -232,9 +203,9 @@ function buildFlow(pre, factLine) {
   pre(b);
   const r = runT(b, 'curate', 'prep', '--project', 'p'), id = runId(r.stdout), d = runDir(b, 'p');
   putIn(runFiles(d).status, JSON.stringify({ state: 'ready', project: 'p', at: Date.now() }));
-  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
+  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'lesson', scope: 'p', section: 's', ...o });
   mkdirSync(dirname(runFiles(d).extractOut(1)), { recursive: true });
-  writeFileSync(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A), c(A, { line: factLine[A] ?? 9, scope: 'ghost' })], [B]: [c(B, { line: factLine[B] ?? 9, scope: 'ghost' })], [C]: [c(C, { line: factLine[C] ?? 9, scope: 'ghost' }), c(C, { label: 'lesson', scope: 'global' })] }));
+  writeFileSync(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A), c(A, { line: factLine[A] ?? 9, scope: 'ghost' })], [B]: [c(B, { line: factLine[B] ?? 9, scope: 'ghost' })], [C]: [c(C, { line: factLine[C] ?? 9, scope: 'ghost' }), c(C, { scope: 'global' })] }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id).status, 0);
   const lessons = JSON.parse(readFileSync(runFiles(d).claimsLesson, 'utf8'));
   if (lessons.length) {
@@ -251,11 +222,7 @@ export const inHead = (b) => g(b, 'show', '--name-only', '--format=', 'HEAD').tr
 export const verify = (b, id) => runT(b, 'curate', 'verify', '--run', id);
 export const commitC = (b, id) => {
   const ap = runFiles(join(b, '.cache/curate', id)).apply;
-  if (!existsSync(ap)) {
-    const mf = runFiles(join(b, '.cache/curate', id)).manifest;
-    const notes = existsSync(mf) ? JSON.parse(readFileSync(mf, 'utf8')) : [];
-    putIn(ap, JSON.stringify({ applied: notes.filter(e => e.status !== 'skip').map(e => ({ target: e.target, kind: 'note', status: e.status })), declined: [], vetoed: [] }));
-  }
+  if (!existsSync(ap)) putIn(ap, JSON.stringify({ applied: [], declined: [] }));
   return runT(b, 'curate', 'commit', '--run', id);
 };
 
