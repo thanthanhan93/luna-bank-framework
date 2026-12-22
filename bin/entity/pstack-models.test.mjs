@@ -327,8 +327,11 @@ test('versionProblems: validates missing, empty, invalid, and valid pstack/versi
   assert.deepEqual(versionProblems(ROOT), []);
 });
 
-test('prompts/bots/bot.md: specifies agy quota recovery procedure and 4-step quota rule without literal model names', () => {
+test('prompts/bots/bot.md: points to switch-agy-account skill and has no literal model names; skill holds agy quota recovery procedure', () => {
   const bot = readFileSync(join(ROOT, 'prompts', 'bots', 'bot.md'), 'utf8');
+  assert.ok(bot.includes('prompts/skills/utility/switch-agy-account/SKILL.md'), 'prompts/bots/bot.md missing switch-agy-account pointer');
+  assert.ok(bot.includes('a new lead turn on the same ticket may use another preset only this way'), 'prompts/bots/bot.md missing preset-switch rule');
+  const skill = readFileSync(join(ROOT, 'prompts', 'skills', 'utility', 'switch-agy-account', 'SKILL.md'), 'utf8');
   for (const needle of [
     'orca account list --json',
     'result.rateLimits.antigravityAccounts[].rateLimits',
@@ -338,7 +341,7 @@ test('prompts/bots/bot.md: specifies agy quota recovery procedure and 4-step quo
     'result.antigravity.activeAccountId',
     'DEFAULT: switched agy account',
   ]) {
-    assert.ok(bot.includes(needle), `prompts/bots/bot.md missing "${needle}"`);
+    assert.ok(skill.includes(needle), `switch-agy-account SKILL.md missing "${needle}"`);
   }
   const names = [...modelNames(parseModels(realText(), '').models)];
   for (const name of names) {
@@ -567,7 +570,7 @@ test('real dispatch.md has only Roles and Presets sections and parses 3-column R
   const headings = [...dispatchText.matchAll(/^##\s+(.+)$/gm)].map(m => m[1].trim());
   assert.deepEqual(headings, ['Roles', 'Presets']);
   assert.doesNotMatch(dispatchText, /orca\.md/);
-  assert.match(dispatchText, /One CLI runs a lead turn: the lead and all its helpers share it, and a new lead turn on the same ticket may use another preset\./);
+  assert.doesNotMatch(dispatchText, /One CLI runs a lead turn/);
   assert.match(dispatchText, /^\| role \| pstack need \| file \|$/m);
 
   const { roles } = parseModels(realText(), dispatchText);

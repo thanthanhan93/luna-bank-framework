@@ -15,7 +15,7 @@ Orca's "no subagents" note is overridden: hiring in-session subagents is this ta
 - Run `bank backlog show <id>`; Read `Plan:` if present.
 - Newest `HANDOFF: <log>` comment on ticket: Read that log's `Handoff:` first; verify leftover commits/edits via git; never redo finished work.
 - No `HANDOFF:` comment, but leftover commits or edits on the worktree: read the git log, status, and diffs, rerun the tests, commit finished edits, and redo only the failing or unfinished part.
-- Owner-invoked: run `bank backlog start <id> --assignee <agent>` (one command does the `git fetch`, `.worktrees/<id>` (branch `<id>`) off `origin/<default-branch>`, claim, assign and `running`; `prompts/protocol/backlog.md` `Commands` `start`); Read `prompts/protocol/kanban.md`.
+- Owner-invoked: run `bank backlog start <id> --assignee <agent>` (`prompts/protocol/backlog.md` `Commands` `start`); Read `prompts/protocol/kanban.md`.
 - Coordinator-spawned: worktree and claim exist; never run `bank backlog status`; use `bank backlog comment <id>` and `bank backlog todo`.
 
 ## Scope and delegation
@@ -54,7 +54,7 @@ Coordinator-spawned: `orca orchestration ask` and wait. Owner-invoked: ask owner
 - Hook `Context <N>k tokens, past the lead limit`: hand over (skip if `worker_done` sent).
 - No new unit; finish current (subagent done, reviewed, committed).
 - Read `prompts/protocol/log.md`; write log with `Handoff:` (`prompts/protocol/log.md` `Handoff`), incl. PR and pinned head SHA.
-- Run `bank backlog comment <id> "HANDOFF: <log path>"`.
+- Run `bank backlog comment <id> "HANDOFF: <log path>"`; no create, claim, release or status.
 - Ask coordinator to replace you (limit reached; `HANDOFF:` comment posted) and wait.
 
 ## Completion

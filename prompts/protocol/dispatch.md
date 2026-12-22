@@ -31,5 +31,4 @@ The `lead` column names the CLI that runs each item lead; the `lead` row of `pro
 - `cheap` (default): personal projects.
 - `company`: company projects.
 - `claude-only`: on the owner's request.
-- One CLI runs a lead turn: the lead and all its helpers share it, and a new lead turn on the same ticket may use another preset.
-- `Presets` chooses the CLI when a bot launches a `lead` or hires a `researcher` before a lead exists, or when the user explicitly names a CLI or model (`provider/model` runs on `opencode`).
+- `Presets` chooses the CLI when the user explicitly names a CLI or model (`provider/model` runs on `opencode`).
