@@ -29,6 +29,7 @@ import { preflight } from './preflight.mjs';
  *   id?: string,
  *   units?: number,
  *   nb?: number,
+ *   left?: number,
  *   common?: { bank: string, repo: string, project: string },
  *   roleRun?: Partial<Record<CurateRole, { step: string, out: string, prompt: string }>>,
  *   retried: Set<string>,
@@ -112,14 +113,14 @@ function failNoRun(S, step, error) {
  * @returns {{ done: number } | null}
  */
 function prepStep(S) {
-  const prep = S.curate('prep', '--project', S.project, '--json', '--one-batch',
+  const prep = S.curate('prep', '--project', S.project, '--json', '--max-batches', String(cfg('curate.max_batches_per_run_count')),
     ...(S.manual ? ['--manual'] : []), ...(S.skipSession ? ['--skip-session', S.skipSession] : []));
   const j = prep.code === 0 ? parsePrep(prep.stdout) : null;
   if (!j) {
     if (prep.code === 0 && /nothing to curate/.test(prep.stdout)) return { done: 0 };
     return { done: failNoRun(S, 'prep', prep.code === 0 ? `unparsed prep output: ${prep.stdout.trim().slice(0, 150)}` : why(prep)) };
   }
-  S.id = j.run; S.units = j.units; S.nb = j.batches;
+  S.id = j.run; S.units = j.units; S.nb = j.batches; S.left = Number.isInteger(j.left) ? j.left : 0;
   S.runDir = realOrSelf(j.dir || join(S.cacheDir, /** @type {string} */ (S.id)));
   S.common = { bank: S.bank, repo: ROOT, project: S.project };
   return null;
@@ -387,11 +388,27 @@ function makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, sk
 /**
  * @param {DriverState} S
  * @param {{ cost: Record<CurateRole, number>, unknown: { n: number }, total: () => number, round: (n: number) => number, mark: Record<string, unknown> }} ctx
+ * @param {number} drafts
  */
-function markReady(S, { cost, unknown, total, round, mark }) {
-  const drafts = slurp(runFiles(/** @type {string} */ (S.runDir)).drafts, /** @type {Array<{ skip?: boolean }>} */ ([])).filter(e => !e.skip).length;
-  writeStatus(/** @type {string} */ (S.runDir), { state: STATES.ready, project: S.project, counts: { drafts }, costUsd: round(total()), costUnknown: unknown.n, roleCosts: { extractor: round(cost.extractor), drafter: round(cost.drafter) }, ...mark });
-  S.end(STATES.ready);
+function markReady(S, { cost, unknown, total, round, mark }, drafts) {
+  const left = S.left ? { left: S.left } : {};
+  writeStatus(/** @type {string} */ (S.runDir), { state: STATES.ready, project: S.project, counts: { drafts }, ...left, costUsd: round(total()), costUnknown: unknown.n, roleCosts: { extractor: round(cost.extractor), drafter: round(cost.drafter) }, ...mark });
+  S.end(STATES.ready, left);
+}
+
+/**
+ * @param {DriverState} S
+ * @param {{ cost: Record<CurateRole, number>, unknown: { n: number }, total: () => number, round: (n: number) => number, mark: Record<string, unknown> }} ctx
+ */
+function closeEmptyRun(S, { cost, unknown, total, round, mark }) {
+  const a = S.curate('apply', '--run', /** @type {string} */ (S.id), '--yes', 'none');
+  if (a.code !== 0) return S.fail('apply', why(a));
+  const c = S.curate('commit', '--run', /** @type {string} */ (S.id));
+  if (c.code !== 0) return S.fail('commit', why(c));
+  const left = S.left ? { left: S.left } : {};
+  writeStatus(/** @type {string} */ (S.runDir), { state: STATES.closed, project: S.project, counts: { drafts: 0 }, ...left, costUsd: round(total()), costUnknown: unknown.n, roleCosts: { extractor: round(cost.extractor), drafter: round(cost.drafter) }, ...mark });
+  S.end(STATES.closed, left);
+  return 0;
 }
 
 /**
@@ -429,7 +446,9 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
       ? (await extractStep(S)) ?? (await writeDraftStep(S)) ?? (await verifyStep(S))
       : noiseOnlySteps(S);
     if (failed) return failed;
-    markReady(S, X);
+    const drafts = slurp(runFiles(/** @type {string} */ (S.runDir)).drafts, /** @type {Array<{ skip?: boolean }>} */ ([])).filter(e => !e.skip).length;
+    if (drafts === 0) return closeEmptyRun(S, X);
+    markReady(S, X, drafts);
     return 0;
   } catch (e) {
     const err = /** @type {Error | undefined} */ (e);

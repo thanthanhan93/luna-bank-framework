@@ -140,6 +140,7 @@
   "breaker_fails_count": { "default": 2, "env": "BANK_CURATE_BREAKER_FAILS_COUNT" },
   "runs_default_count": { "default": 10, "env": "BANK_CURATE_RUNS_DEFAULT_COUNT" },
   "bg_parallel_count": { "default": 4, "env": "BANK_CURATE_BG_PARALLEL_COUNT" },
+  "max_batches_per_run_count": { "default": 3, "env": "BANK_CURATE_MAX_BATCHES_PER_RUN_COUNT" },
   "extractor_budget_cents": { "default": 500, "env": "BANK_CURATE_EXTRACTOR_BUDGET_CENTS" },
   "drafter_budget_cents": { "default": 500, "env": "BANK_CURATE_DRAFTER_BUDGET_CENTS" },
   "batch_budget_chars": { "default": 40000, "env": "BANK_CURATE_BATCH_BUDGET_CHARS" },

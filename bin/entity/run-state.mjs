@@ -7,7 +7,7 @@ import { runFiles, sourceFiles, RUN_RE, runDate } from './run.mjs';
 import { dayOf } from './period.mjs';
 import { RUNS_LOG_FILE } from './cache.mjs';
 
-export const STATES = Object.freeze({ running: 'running', ready: 'ready', failed: 'failed', reviewed: 'reviewed' });
+export const STATES = Object.freeze({ running: 'running', ready: 'ready', failed: 'failed', reviewed: 'reviewed', closed: 'closed' });
 export const ERROR_MAX = 300;
 /** @param {number} at @param {number} windowMs @param {number} now */
 const within = (at, windowMs, now) => now - at < windowMs;
@@ -47,7 +47,7 @@ export function statusUnreadable(runDir) {
 export function runState(runDir, now = Date.now()) {
   const s = readStatus(runDir);
   if (!s) return null;
-  if (existsSync(runFiles(runDir).committed)) return STATES.reviewed;
+  if (existsSync(runFiles(runDir).committed)) return s.state === STATES.closed ? STATES.closed : STATES.reviewed;
   if (s.state === STATES.running) return now - s.at > cfg('curate.lock_stale_ms') ? STATES.failed : STATES.running;
   if (s.state === STATES.ready) return STATES.ready;
   return s.state === STATES.failed ? STATES.failed : null;
@@ -127,7 +127,7 @@ export function pruneRuns(cacheDir, now = Date.now()) {
       if (!within(at, pruneMs, now)) rmSync(dir, { recursive: true, force: true });
       continue;
     }
-    if ((state === STATES.failed || state === STATES.reviewed) && !within(s.at, pruneMs, now)) rmSync(dir, { recursive: true, force: true });
+    if ((state === STATES.failed || state === STATES.reviewed || state === STATES.closed) && !within(s.at, pruneMs, now)) rmSync(dir, { recursive: true, force: true });
   }
 }
 
@@ -173,14 +173,14 @@ export function lastCurateAt(cacheDir, now = Date.now()) {
   /** @param {unknown} v */
   const consider = v => { if (typeof v === 'number' && Number.isFinite(v) && (best === null || v > best)) best = v; };
   for (const e of readRunEnds(cacheDir)) {
-    if (e?.state === STATES.ready || e?.state === STATES.reviewed) consider(e?.at);
+    if (e?.state === STATES.ready || e?.state === STATES.reviewed || e?.state === STATES.closed) consider(e?.at);
   }
   if (existsSync(cacheDir)) {
     for (const run of readdirSync(cacheDir)) {
       if (!RUN_RE.test(run)) continue;
       const dir = join(cacheDir, run);
       const state = runState(dir, now);
-      if (state === STATES.ready || state === STATES.reviewed) consider(readStatus(dir)?.at);
+      if (state === STATES.ready || state === STATES.reviewed || state === STATES.closed) consider(readStatus(dir)?.at);
     }
   }
   return best;

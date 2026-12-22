@@ -20,7 +20,7 @@ import { pairUnits, unitText, hasCuratable, EXTRACT_SECTIONS } from '../../infra
 
 /**
  * @typedef {{ f: string, text: string, session: string, fm: Record<string, unknown> | null, S: ReturnType<typeof logState> }} PrepEntry
- * @typedef {{ batch: number | null, budget: number, projs: string[], latest: number, skip: string | undefined }} PrepOpts
+ * @typedef {{ batch: number | null, budget: number, projs: string[], latest: number, maxBatches: number | null, skip: string | undefined }} PrepOpts
  * @typedef {{ o: Record<string, unknown>, git: (...args: string[]) => string }} PrepCtx
  */
 
@@ -47,10 +47,12 @@ function parseOptions(o) {
   if (!all && !isProjectName(projs[0] || '')) return { error: 'bank: curate prep needs a project (git repo or --project <name>) or --all' };
   const latest = intFlag(o.latest, 0);
   if (!Number.isInteger(latest) || (o.latest !== undefined && latest < 1)) return { error: 'bank: curate prep: --latest needs an integer >= 1' };
+  const maxBatches = intFlag(o['max-batches'], null);
+  if (maxBatches !== null && (!Number.isInteger(maxBatches) || maxBatches < 1)) return { error: 'bank: curate prep: --max-batches needs an integer >= 1' };
   const skip = /** @type {string | undefined} */ (o['skip-session']);
   const skipErr = skipSessionError(skip);
   if (skipErr) return { error: `bank: curate prep: ${skipErr}` };
-  return { batch, budget, projs, latest, skip };
+  return { batch, budget, projs, latest, maxBatches, skip };
 }
 
 /**
@@ -142,11 +144,11 @@ function writeRun(ctx, rdir, run, p, { keep, noise, texts, batches, batch, budge
   const { o } = ctx;
   mkdirSync(rdir, { recursive: true });
   const startCommit = ctx.git('rev-parse', 'HEAD').trim();
-  writeUnits(BANK, run, { project: p, batch, budget, batches, units: keep, noise, started, startCommit });
+  writeUnits(BANK, run, { project: p, batch, budget, batches, units: keep, noise, started, startCommit, ...(left > 0 ? { left } : {}) });
   writeStatus(rdir, { state: STATES.running, project: p, ...(o.manual ? { manual: true } : {}) });
   mkdirSync(dirname(runFiles(rdir).prepPrompt(1)), { recursive: true });
   batches.forEach((idx, k) => writeFileSync(runFiles(rdir).prepPrompt(k + 1), idx.map(i => texts[i]).join('\n')));
-  if (o.json) console.log(JSON.stringify({ run, dir: rdir, units: keep.length, batches: batches.length }));
+  if (o.json) console.log(JSON.stringify({ run, dir: rdir, units: keep.length, batches: batches.length, ...(left > 0 ? { left } : {}) }));
   else {
     console.log(`run ${run} ${p}: ${keep.length} units in ${batches.length} batches, ${noise.length} noise, dir ${rdir}`);
     if (left > 0) console.log(`left for a later run: ${left} units`);
@@ -160,7 +162,7 @@ function writeRun(ctx, rdir, run, p, { keep, noise, texts, batches, batch, budge
  * @param {{ stamp: string, open: ReturnType<typeof openRuns>, pids: ReturnType<typeof readSessionPids> }} run0
  */
 function prepProject(ctx, p, opts, run0) {
-  const { o } = ctx, { batch, budget, latest, skip } = opts;
+  const { batch, budget, latest, skip } = opts;
   const E = collectEntries(p, skip, run0.open, run0.pids);
   if (!E.length) { console.log(`${p}: nothing to curate`); return; }
   const { keep, noise, byF } = classifyUnits(E, p, latest);
@@ -170,12 +172,12 @@ function prepProject(ctx, p, opts, run0) {
   let texts = keep.map(u => unitText(u, byF[u.log].text));
   const batches = packBatches(texts, budget, batch);
   let left = 0;
-  if (o['one-batch'] && batches.length) {
-    const n = batches[0].length;
+  if (opts.maxBatches !== null && batches.length > opts.maxBatches) {
+    const n = batches.slice(0, opts.maxBatches).reduce((acc, b) => acc + b.length, 0);
     left = keep.length - n;
     keep.splice(n);
     texts = texts.slice(0, n);
-    batches.splice(1);
+    batches.splice(opts.maxBatches);
   }
   writeRun(ctx, rdir, run, p, { keep, noise, texts, batches, batch, budget, started, left });
 }

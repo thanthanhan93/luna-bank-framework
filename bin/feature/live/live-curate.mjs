@@ -69,7 +69,7 @@ function summarizeRuns(bank, rows, memo) {
   let spendUsd = 0;
   let accepted = 0;
   for (const r of rows) {
-    const ok = r.state === STATES.ready || r.state === 'ok';
+    const ok = r.state === STATES.ready || r.state === STATES.closed || r.state === 'ok';
     if (!ok) failed++;
     if (Number.isFinite(r.costUsd)) spendUsd += Number(r.costUsd);
     if (typeof r.run === 'string' && RUN_RE.test(r.run)) {
@@ -211,7 +211,7 @@ export function readLiveCurate({ bank = BANK, win = 'today', now = Date.now() } 
 
   const runs = winRuns.slice(-30).map((r) => {
     const runId = String(r.run || '');
-    const ok = r.state === STATES.ready || r.state === 'ok';
+    const ok = r.state === STATES.ready || r.state === STATES.closed || r.state === 'ok';
     const applied = RUN_RE.test(runId) ? getArtifacts(bank, runId, memo).appliedCount : 0;
     return {
       run: runId,

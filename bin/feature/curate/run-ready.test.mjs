@@ -6,9 +6,10 @@ import { runT, flow, verify, putIn } from '../../testkit.mjs';
 import { runFiles } from '../../entity/run.mjs';
 
 for (const state of ['failed', 'running']) {
-  test(`apply and commit AP1: a ${state} run is refused, no apply.json and no committed.txt`, () => {
+  test(`apply and commit AP1: a ${state} run with non-skip draft is refused, no apply.json and no committed.txt`, () => {
     const { b, id, d } = flow();
     assert.equal(verify(b, id).status, 0);
+    putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/r.md' }]));
     putIn(runFiles(d).status, JSON.stringify({ state, project: 'p', step: 'verify', at: Date.now() }));
     const a = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none');
     assert.notEqual(a.status, 0, a.stdout);
@@ -19,6 +20,23 @@ for (const state of ['failed', 'running']) {
     assert.equal(existsSync(runFiles(d).committed), false);
   });
 }
+
+test('apply and commit LBF-337: a running run with 0 non-skip drafts allows apply --yes none and commit, refuses apply --yes 1', () => {
+  const { b, id, d } = flow();
+  assert.equal(verify(b, id).status, 0);
+  putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/r.md', claims: ['2026-01-01-0100-a.md:8'], skip: 'covered', reason: 'dup' }]));
+  putIn(runFiles(d).status, JSON.stringify({ state: 'running', project: 'p', step: 'verify', at: Date.now() }));
+  const bad = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+  assert.notEqual(bad.status, 0, bad.stdout);
+  assert.match(bad.stderr, new RegExp(`run ${id} is running, not ready`));
+  assert.equal(existsSync(runFiles(d).apply), false);
+  const a = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none');
+  assert.equal(a.status, 0, a.stderr);
+  assert.ok(existsSync(runFiles(d).apply), 'apply.json written');
+  const c = runT(b, 'curate', 'commit', '--run', id);
+  assert.equal(c.status, 0, c.stderr);
+  assert.ok(existsSync(runFiles(d).committed), 'committed.txt written');
+});
 
 test('apply AP1: a ready run is applied', () => {
   const { b, id, d } = flow();

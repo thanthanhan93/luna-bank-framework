@@ -118,6 +118,25 @@ test('readLiveCurate treats stale running status as idle and maps ground/draft/w
   }
 });
 
+test('readLiveCurate counts a closed run as ok (not failed)', () => {
+  const root = mkdtempSync(join(tmpdir(), 'lbf-live-curate-closed-'));
+  const bank = join(root, 'bank');
+  const cache = join(bank, '.cache', 'curate');
+  try {
+    const now = Date.parse('2026-12-08T12:00:00.000Z');
+    const r = '20261208-100000-alpha';
+    mkdirSync(join(cache, r), { recursive: true });
+    wjson(join(cache, r, 'status.json'), { state: 'closed', at: now - 60_000 });
+    writeFileSync(join(cache, 'runs.jsonl'), JSON.stringify({ run: r, project: 'alpha', state: 'closed', costUsd: 0.05, durationMs: 1000, at: now - 60_000 }) + '\n');
+    const res = readLiveCurate({ bank, win: 'today', now });
+    assert.equal(res.summary.runs, 1);
+    assert.equal(res.summary.failed, 0);
+    assert.equal(res.runs[0].ok, true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('readLiveCurate counts a run id once when runs.jsonl repeats it, keeping the latest row', () => {
   const root = mkdtempSync(join(tmpdir(), 'lbf-live-curate-dedupe-'));
   const bank = join(root, 'bank');

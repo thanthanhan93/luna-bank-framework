@@ -288,37 +288,49 @@ test('prep --latest: orphan stubs are noise, never counted toward the newest N',
   assert.deepEqual(u.noise, ['2026-01-01-0050-stub-eeee5555.md', '2026-01-01-0300-stub-cccc3333.md']);
 });
 
-test('prep --one-batch: keeps only the oldest units that fit one budget, later ones stay uncurated; without it the bank splits', () => {
-  const b = prepBank();
-  run(b, 'curate', 'prep', '--project', 'p', '--budget', '1');
-  const len = [1, 2, 3].map(k => batchText(runDir(b, 'p'), k).length), budget = String(len[0] + len[1]);
-  freeRuns(b);
-  assert.match(run(b, 'curate', 'prep', '--project', 'p', '--budget', budget).stdout, /3 units in 2 batches/);
-  freeRuns(b);
-  const r = run(b, 'curate', 'prep', '--project', 'p', '--budget', budget, '--one-batch'); assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /^run \S+ p: 2 units in 1 batches, 1 noise/m);
+test('prep --max-batches: keeps at most N oldest batches, reports the rest as left in text and json', () => {
+  const b = mkbank(), L = 'work/p/log/';
+  for (const [i, id] of ['a', 'b', 'c', 'd'].entries()) {
+    put(b, L + `2026-01-01-0${i + 1}00-${id}.md`, LOG(`sess-${id}${i + 1}`));
+  }
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--budget', '1', '--max-batches', '3');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^run \S+ p: 3 units in 3 batches, 0 noise/m);
   assert.match(r.stdout, /^left for a later run: 1 units$/m);
   const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
-  assert.deepEqual(u.units.map((/** @type {{ log: string }} */ x) => x.log), [A0, B0]);
-  assert.deepEqual(u.batches, [[0, 1]]);
-  assert.ok(!existsSync(runFiles(d).prepPrompt(2))); assert.doesNotMatch(batchText(d, 1), /cccc3333/);
-  assert.deepEqual(u.noise, ['2026-01-01-0400-stub-dddd4444.md']);
+  assert.deepEqual(u.units.map((/** @type {{ log: string }} */ x) => x.log), [
+    '2026-01-01-0100-a.md',
+    '2026-01-01-0200-b.md',
+    '2026-01-01-0300-c.md',
+  ]);
+  assert.equal(u.batches.length, 3);
+  assert.equal(u.left, 1);
+  assert.ok(!existsSync(runFiles(d).prepPrompt(4)));
+  freeRuns(b);
+  const rj = run(b, 'curate', 'prep', '--project', 'p', '--budget', '1', '--max-batches', '3', '--json');
+  assert.equal(rj.status, 0, rj.stderr);
+  const j = JSON.parse(rj.stdout.trim().split('\n').pop());
+  assert.deepEqual([j.units, j.batches, j.left], [3, 3, 1]);
+  assert.doesNotMatch(rj.stdout, /left for a later run/);
 });
 
-test('prep --one-batch: an oversize first unit alone makes the one batch', () => {
+test('prep --max-batches: invalid values exit 2', () => {
   const b = prepBank();
-  const r = run(b, 'curate', 'prep', '--project', 'p', '--budget', '1', '--one-batch'); assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /1 units in 1 batches/); assert.match(r.stdout, /^left for a later run: 2 units$/m);
+  for (const v of ['0', '-1', 'x', '1.5']) {
+    const r = run(b, 'curate', 'prep', '--project', 'p', '--max-batches', v);
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /--max-batches needs an integer >= 1/);
+  }
+});
+
+test('prep --max-batches: an oversize first unit alone makes 1 batch', () => {
+  const b = prepBank();
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--budget', '1', '--max-batches', '1');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /1 units in 1 batches/);
+  assert.match(r.stdout, /^left for a later run: 2 units$/m);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
   assert.deepEqual(u.units.map((/** @type {{ log: string }} */ x) => x.log), [A0]);
-});
-
-test('prep --one-batch --json: prints {run, dir, units, batches: 1} with kept counts only, no left line', () => {
-  const b = prepBank();
-  const r = run(b, 'curate', 'prep', '--project', 'p', '--budget', '1', '--one-batch', '--json'); assert.equal(r.status, 0, r.stderr);
-  const j = JSON.parse(r.stdout.trim().split('\n').pop());
-  assert.deepEqual([j.units, j.batches, typeof j.run, typeof j.dir], [1, 1, 'string', 'string']);
-  assert.doesNotMatch(r.stdout, /left for a later run/);
 });
 
 test('prep: an orphan old-format stub (no user turns counter) is noise, not a unit', () => {

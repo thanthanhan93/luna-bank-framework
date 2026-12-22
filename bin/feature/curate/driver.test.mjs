@@ -20,6 +20,7 @@ import { putIn } from '../../testkit.mjs';
  *   nothing?: boolean,
  *   units?: number,
  *   batches?: number,
+ *   left?: number,
  *   noOut?: (role: string, n: number) => boolean,
  *   role?: (role: string, n: number) => unknown,
  *   drafts?: unknown[],
@@ -53,7 +54,7 @@ const world = (cfg = {}) => {
       mkdirSync(runDir, { recursive: true });
       writeFileSync(join(runDir, 'units.json'), JSON.stringify({ project: 'demo', batch: 3, units: [] }));
       putIn(runFiles(runDir).status, JSON.stringify({ state: 'running', project: 'demo', at: Date.now() }));
-      return out(JSON.stringify({ run: '20260101-000000-demo', dir: runDir, units: cfg.units ?? 1, batches: cfg.batches ?? 1 }) + '\n');
+      return out(JSON.stringify({ run: '20260101-000000-demo', dir: runDir, units: cfg.units ?? 1, batches: cfg.batches ?? 1, ...(cfg.left ? { left: cfg.left } : {}) }) + '\n');
     }
     return out('');
   };
@@ -63,7 +64,7 @@ const world = (cfg = {}) => {
     const n = roles.filter(r => r.role === role).length;
     if (cfg.noOut?.(role, n)) return { ok: false, code: 0, output: true, error: `output ${out}: missing; result: r`, costUsd: 0.01 };
     if (cfg.role?.(role, n)) return cfg.role(role, n);
-    if (role === 'drafter') putIn(runFiles(rd).drafts, JSON.stringify(cfg.drafts ?? []));
+    if (role === 'drafter') putIn(runFiles(rd).drafts, JSON.stringify(cfg.drafts ?? [{ target: 'rules/demo/r.md' }]));
     return { ok: true, costUsd: cfg.noCost ? undefined : 0.01 };
   };
   const run = (extra = {}) => runDriver(/** @type {Parameters<typeof runDriver>[0]} */ (/** @type {unknown} */ ({ project: 'demo', mode: 'bg', cacheDir, bank: join(cacheDir, '..'), bankJs: '/stub/bank.mjs', spawnImpl, spawnRoleImpl, preflightImpl: async () => cfg.preflight ?? null, ...extra })));
@@ -81,7 +82,7 @@ test('driver: full pipeline reaches ready with counts and roleCosts, lock releas
   assert.equal(await w.run(), 0);
   const s = w.status();
   assert.equal(s.state, 'ready');
-  assert.deepEqual(s.counts, { drafts: 0 });
+  assert.deepEqual(s.counts, { drafts: 1 });
   assert.deepEqual(s.roleCosts, { extractor: 0.01, drafter: 0.01 });
   assert.equal(s.costUsd, 0.02);
   assert.deepEqual(subs(w), ['prep', 'validate', 'inputs', 'repair', 'verify']);
@@ -108,14 +109,16 @@ test('driver: preflight failure ends failed at preflight with class infra, no pr
   assert.ok(w.lockGone());
 });
 
-test('driver: the prep call takes one batch (--one-batch), never --batch or --latest', async () => {
+test('driver: the prep call passes --max-batches with configured value, never --one-batch, --batch or --latest', async () => {
   const w = world();
   assert.equal(await w.run(), 0);
   const prepHit = w.cli.find(c => c.a[0] === 'curate' && c.a[1] === 'prep');
   assert.ok(prepHit);
   const prep = prepHit.a;
-  assert.ok(prep.includes('--one-batch'));
-  assert.ok(!prep.includes('--batch') && !prep.includes('--latest') && !prep.includes('--stage'));
+  const idx = prep.indexOf('--max-batches');
+  assert.ok(idx >= 0);
+  assert.equal(prep[idx + 1], String(cfg('curate.max_batches_per_run_count')));
+  assert.ok(!prep.includes('--one-batch') && !prep.includes('--batch') && !prep.includes('--latest') && !prep.includes('--stage'));
 });
 
 test('driver: nothing to curate exits 0, no run, lock released, no role spawned', async () => {
@@ -126,13 +129,40 @@ test('driver: nothing to curate exits 0, no run, lock released, no role spawned'
   assert.ok(w.lockGone());
 });
 
-test('driver: a noise-only run (units: 0) runs validate and verify only, no role, then ready', async () => {
+test('driver: a noise-only run (units: 0) auto-closes via apply --yes none and commit, never ready', async () => {
   const w = world({ units: 0, batches: 0 });
   assert.equal(await w.run(), 0);
-  assert.equal(w.status().state, 'ready');
-  assert.deepEqual(subs(w), ['prep', 'validate', 'verify']);
+  assert.equal(w.status().state, 'closed');
+  assert.deepEqual(w.status().counts, { drafts: 0 });
+  assert.deepEqual(subs(w), ['prep', 'validate', 'verify', 'apply', 'commit']);
+  const applyHit = w.cli.find(c => c.a[0] === 'curate' && c.a[1] === 'apply');
+  assert.ok(applyHit && applyHit.a.includes('--yes') && applyHit.a[applyHit.a.indexOf('--yes') + 1] === 'none');
   assert.deepEqual(w.roles, []);
+  assert.equal(takeReady(w.cacheDir, 'demo'), null);
+  assert.deepEqual(readRunEnds(w.cacheDir).map(e => e.state), ['closed']);
   assert.ok(w.lockGone());
+});
+
+test('driver: a skip-only run auto-closes via apply --yes none and commit, never ready', async () => {
+  const w = world({ drafts: [{ target: 'rules/demo/r.md', skip: 'covered', reason: 'already exists' }] });
+  assert.equal(await w.run(), 0);
+  assert.equal(w.status().state, 'closed');
+  assert.deepEqual(w.status().counts, { drafts: 0 });
+  assert.deepEqual(subs(w), ['prep', 'validate', 'inputs', 'repair', 'verify', 'apply', 'commit']);
+  assert.equal(takeReady(w.cacheDir, 'demo'), null);
+  assert.deepEqual(readRunEnds(w.cacheDir).map(e => e.state), ['closed']);
+});
+
+test('driver: when prep JSON includes left, status.json and runs.jsonl record left', async () => {
+  const w = world({ left: 2 });
+  assert.equal(await w.run(), 0);
+  assert.equal(w.status().left, 2);
+  assert.equal(readRunEnds(w.cacheDir)[0].left, 2);
+  const w2 = world({ units: 0, batches: 0, left: 4 });
+  assert.equal(await w2.run(), 0);
+  assert.equal(w2.status().state, 'closed');
+  assert.equal(w2.status().left, 4);
+  assert.equal(readRunEnds(w2.cacheDir)[0].left, 4);
 });
 
 test('driver: a step CLI exiting non-zero fails with the step and the stderr tail', async () => {
@@ -736,7 +766,7 @@ test('driver: a step CLI exceeding cliTimeoutMs fails at that step with class ti
   ].join('\n'));
   /** @param {{ role: string, runDir: string }} opts */
   const spawnRoleImpl = async ({ role, runDir: rd }) => {
-    if (role === 'drafter') putIn(runFiles(rd).drafts, '[]');
+    if (role === 'drafter') putIn(runFiles(rd).drafts, JSON.stringify([{ target: 'rules/demo/r.md' }]));
     return { ok: true, costUsd: 0.01 };
   };
   const timeoutMs = cliTestTimeoutMs();
