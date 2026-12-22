@@ -190,22 +190,26 @@ async function main() {
 
   const runBoth = opt.old && opt.new;
   const oldCo = opt.old ? createOldCheckout(REPO) : null;
+  let exitCode = null;
   try {
     if (runBoth) {
       const oldRes = await runVariant({ ...opt, variant: 'old', framework: oldCo.path, agentsDir: join(oldCo.path, 'prompts/commands/curate/agents') });
       const newRes = await runVariant({ ...opt, variant: 'new' });
-      if (opt.dry) process.exit(oldRes.ok && newRes.ok ? 0 : 1);
-      const samples = [...oldRes.recs, ...newRes.recs].map(r => ({ id: `${r.model}:${r.case}`, variant: r.variant, pass: r.pass, cost: r.cost ?? 0 }));
-      console.log('\n' + formatReportTable(summarizeCases(samples)));
+      if (opt.dry) exitCode = oldRes.ok && newRes.ok ? 0 : 1;
+      else {
+        const samples = [...oldRes.recs, ...newRes.recs].map(r => ({ id: `${r.model}:${r.case}`, variant: r.variant, pass: r.pass, cost: r.cost ?? 0 }));
+        console.log('\n' + formatReportTable(summarizeCases(samples)));
+      }
     } else {
       const fw = oldCo ? oldCo.path : opt.framework;
       const ad = oldCo && !opt.hasExplicitAgentsDir ? join(oldCo.path, 'prompts/commands/curate/agents') : opt.agentsDir;
       const res = await runVariant({ ...opt, variant: null, framework: fw, agentsDir: ad });
-      if (opt.dry) process.exit(res.ok ? 0 : 1);
+      if (opt.dry) exitCode = res.ok ? 0 : 1;
     }
   } finally {
     oldCo?.remove();
   }
+  if (exitCode !== null) process.exit(exitCode);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

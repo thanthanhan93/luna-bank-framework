@@ -502,7 +502,11 @@ export function checkPrompts({
       } catch (err) {
         findings.push(`old checkout bank check failed: ${err.stdout || err.message}`);
       } finally {
-        try { oldCo?.remove(); } catch {}
+        try {
+          oldCo?.remove();
+        } catch (err) {
+          findings.push(`old checkout removal failed: ${err.message}`);
+        }
       }
       const norm = (s, root) => String(s || '').replaceAll(root, '<REPO>');
       for (const w of compareBankCheckWarns(norm(newCheckOut, repoRoot), norm(oldCheckOut, oldCo?.path ?? repoRoot))) {
