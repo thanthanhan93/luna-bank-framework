@@ -4,14 +4,6 @@ description: Write or refresh docs/map.md, the project map for agents. Run only 
 disable-model-invocation: true
 ---
 
-# Update graphify 
-
-graphify extract . \
-  --backend ollama \
-  --model qwen3.8:latest \
-  --max-concurrency 1 \
-  --allow-partial
-
 # Project map for agents
 
 `docs/map.md` tells an agent that has not read the code where to go for a task and what it must not break.
@@ -65,6 +57,8 @@ Leave out:
 
 1. No `docs/map.md`: read README, manifests, entry points and top-level tree. Without README or docs, build from manifests and entry points; never invent. Write the sections per the frame.
 2. Map exists: `git log -1 --format=%H -- docs/map.md docs/map/`, then `git diff --stat <sha>..HEAD` and `git status --short` for uncommitted work; update every entry naming a changed, renamed or deleted file or symbol, in the main map and each sub-map file, per the frame and the split rule.
+   Then list the directories, entry files and CLI commands and compare them with the map by name, whatever the diff shows.
+   Open only the mismatches: add each missing entry that passes the inclusion test, and remove each entry that is gone.
 3. Verify every claim at its source: locate the symbol, read the flow, check the exit code, env var and CLI. Mark what you cannot verify `UNVERIFIED`.
 4. Run the inclusion test on every line you added or changed, in the main map and any sub-map file.
 5. Run the repo's map test if one exists (e.g. `node --test bin/map.test.mjs`); fix what it reports.
