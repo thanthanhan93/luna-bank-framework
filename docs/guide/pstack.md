@@ -347,22 +347,23 @@ Xem [Orchestration](orchestration.md) để biết cơ chế Orca, bảng preset
 
     **`prompts/pstack/orca.md`**:
 
-    - Giữ bước subagent trong phiên khi CLI đích trùng CLI của phiên, và chỉ đổi sang `orca orchestration worker-start` khi `prompts/protocol/dispatch.md` (`Target CLI` và `Route`) định tuyến vai trò sang CLI khác.
+    - Giữ bước subagent trong phiên khi CLI đích trùng CLI của phiên, và chỉ đổi sang `orca orchestration worker-start` khi bot hoặc yêu cầu của bạn chọn CLI khác theo `prompts/protocol/dispatch.md` (`Presets`).
     - Định tuyến bước truy vết code của `investigation` bằng vai trò `researcher` (`prompts/agents/researcher.md`, model `judgment and prose`).
     - Áp dụng cờ model/effort theo từng CLI, tự đổi account khi `agy` chạm quota, và kiểm tra qua `worker.startOptions.launch.effective` theo `prompts/pstack/orca.md` và `prompts/pstack/models.md` (chi tiết tại [Orchestration](orchestration.md)).
 
-### Định tuyến có điều kiện và preset (`prompts/protocol/dispatch.md`)
+### Preset và một CLI cho mỗi ticket (`prompts/protocol/dispatch.md`)
 
-`Target CLI` chọn CLI đích qua ba bước, sau đó `Route` quyết định chạy subagent trong phiên hay mở Orca worker.
-Xem [Orchestration](orchestration.md) cho bảng preset (`cheap` mặc định, `cross-family`, `claude-only`) và `prompts/pstack/models.md` cho tên model cụ thể.
+Một CLI chạy trọn một ticket: `lead` và các subagent trong phiên đều giữ CLI của `lead`.
+`Presets` chỉ chọn CLI khi bot mở `lead` hoặc thuê `researcher`, hoặc khi bạn nêu đích danh CLI/model.
+Xem [Orchestration](orchestration.md) cho bảng preset (`cheap` mặc định, `company`, `claude-only`) và `prompts/pstack/models.md` cho tên model cụ thể.
 
 ```mermaid
 flowchart TD
-    Role["Bước playbook cần gọi role"]:::playbook --> U{"User có chỉ định<br/>CLI hoặc model?"}
+    Role["Bước cần chọn CLI"]:::playbook --> U{"User có chỉ định<br/>CLI hoặc model?"}
     U -->|"Có"| PickU["Dùng CLI / model user nêu"]:::mode
-    U -->|"Không"| M{"Phiên đa CLI<br/>(/dispatcher, /lead, nhiều CLI)?"}
-    M -->|"Có & role có cột Presets"| Pre["Lấy cột trong preset<br/>(cùng CLI với lead -> subagent)"]:::mode
-    M -->|"Không / thiếu cột"| Cur["Dùng CLI của phiên hiện tại"]:::mode
+    U -->|"Không"| B{"Bot mở lead /<br/>thuê researcher?"}
+    B -->|"Có"| Pre["Lấy cột trong Presets"]:::mode
+    B -->|"Không (trong ticket)"| Cur["Giữ CLI của phiên lead<br/>(subagent trong phiên)"]:::mode
     PickU --> R{"CLI đích ==<br/>CLI phiên?"}
     Pre --> R
     Cur --> R
@@ -464,8 +465,8 @@ Non-negotiables
 Autonomy override
 :   Cụm từ khóa phiên (`"Don't stop"`, `"going to bed"`, `"run until done"`, `"be fully autonomous"`) cho phép agent chạy liên tục qua mọi bước đảo ngược được.
 
-Target CLI & Route
-:   Hai quy tắc trong `prompts/protocol/dispatch.md` quyết định role chạy trên CLI nào và bằng subagent trong phiên hay Orca worker.
+Presets
+:   Bảng trong `prompts/protocol/dispatch.md` chọn CLI khi bot mở `lead` hoặc thuê `researcher`; trong một ticket, `lead` và các subagent giữ nguyên CLI của `lead`.
 
 Escalation
 :   Mức model dự phòng (`prompts/pstack/models.md`) dùng khi `implementer` dưới `/lead` trượt review 2 lần.

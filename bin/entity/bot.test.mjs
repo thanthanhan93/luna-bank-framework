@@ -23,13 +23,13 @@ test('readBotConfig: parses single-repo and multi-repo configs, applies defaults
   writeFileSync(join(multiDir, BOT_CONFIG_FILE), JSON.stringify({
     name: 'Orcafy',
     repos: ['/repos/orca', '/repos/luna-bank-framework'],
-    preset: 'cross-family',
+    preset: 'company',
   }));
   assert.deepEqual(readBotConfig(multiDir), {
     slug: 'orcafy',
     name: 'Orcafy',
     repos: ['/repos/orca', '/repos/luna-bank-framework'],
-    preset: 'cross-family',
+    preset: 'company',
   });
 
   const defaultDir = join(root, 'solo-bot');

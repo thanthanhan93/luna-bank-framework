@@ -114,17 +114,20 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
     Báo cáo cuối tổng hợp các PR sẵn sàng merge, các comment `DEFAULT:` và bằng chứng đã kiểm.
 
 ??? info "Cách chọn CLI, preset, model, effort và đổi account `agy` khi hết quota"
-    **Chọn CLI (dừng ở bước đầu tiên khớp):**
+    **Chọn CLI (`prompts/protocol/dispatch.md` `Presets`):**
 
-    1. Bạn nêu đích danh CLI hoặc model: dùng CLI đó (`provider/model` chạy trên `opencode`).
-    2. Chạy nhiều CLI (session điều phối, lead, hoặc bạn yêu cầu nhiều CLI): lấy cột của vai trong preset; vai có CLI trùng CLI của phiên giao việc chạy thành subagent trong phiên; vai ở CLI khác chạy thành Orca worker (`prompts/protocol/dispatch.md` `Route`).
-    3. Còn lại: CLI của session hiện tại.
+    Một CLI chạy trọn một ticket: `lead` và các subagent trong phiên đều giữ CLI của `lead`.
+    `Presets` chỉ chọn CLI khi bot mở `lead` hoặc thuê `researcher`, hoặc khi bạn nêu đích danh CLI/model (`provider/model` chạy trên `opencode`).
 
-    | Preset | lead | implementer | reviewer | thinker | researcher |
-    |---|---|---|---|---|---|
-    | `cheap` (mặc định) | claude | agy | agy | agy | agy |
-    | `cross-family` | claude | opencode | agy | claude | agy |
-    | `claude-only` | claude | claude | claude | claude | claude |
+    | Preset | lead | implementer | reviewer | researcher |
+    |---|---|---|---|---|
+    | `cheap` (mặc định) | agy | agy | agy | claude |
+    | `company` | opencode | opencode | opencode | opencode |
+    | `claude-only` | claude | claude | claude | claude |
+
+    - `cheap` (mặc định): dự án cá nhân.
+    - `company`: dự án công ty.
+    - `claude-only`: khi chủ yêu cầu.
 
     Preset là hướng dẫn mềm cho playbook Orca, không có code ép.
     Khi CLI đích khác CLI hiện tại, luôn chạy bằng Orca worker, không chạy CLI trần như `opencode run` từ shell.
@@ -133,10 +136,11 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
 
     | Vai | claude | opencode | agy |
     |---|---|---|---|
-    | Implementer: feature, refactoring | sonnet | `jet-general/glm-5p3-flash` | `gemini-4-hydrogen` |
-    | Implementer: bug-fix | sonnet | `jet-general/glm-5p3` | `gemini-4-neon` |
+    | Implementer: feature, refactoring | sonnet | `jet-general/glm-5p3-flash` | `gemini-helium` |
+    | Implementer: bug-fix | sonnet | `jet-general/glm-5p3` | `gemini-helium` |
     | Implementer: perf-issue | opus | `jet-general/glm-5p3` | `gemini-4-neon` |
     | Reviewer | opus | `jet-general/glm-5p3` | `gemini-4-neon` |
+    | Lead | `role-lead` | `jet-general/glm-5p3-flash` | `gemini-4-neon` |
     | Escalation (fail review 2 lần) | `opus` | `jet-general/ember-1` | `gemini-4-argon` |
 
     Model bạn nêu thắng bảng mặc định; effort không bao giờ vượt đỉnh thang effort của CLI đích.

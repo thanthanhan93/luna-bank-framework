@@ -347,22 +347,23 @@ See [Orchestration](orchestration.md) for Orca mechanics, presets, CLI flags, ac
 
     **`prompts/pstack/orca.md`**:
 
-    - Keeps bundled in-session subagent steps when the target CLI matches the session CLI, and swaps them for `orca orchestration worker-start` when `prompts/protocol/dispatch.md` (`Target CLI` and `Route`) routes a role to another CLI.
+    - Keeps bundled in-session subagent steps when the target CLI matches the session CLI, and swaps them for `orca orchestration worker-start` when a bot or your request selects another CLI per `prompts/protocol/dispatch.md` (`Presets`).
     - Routes `investigation` code tracing as `researcher` (`prompts/agents/researcher.md`, model `judgment and prose`).
     - Applies per-CLI model and effort flags, `agy` quota switching, and `worker.startOptions.launch.effective` attribution per `prompts/pstack/orca.md` and `prompts/pstack/models.md` (detailed in [Orchestration](orchestration.md)).
 
-### Conditional routing and presets (`prompts/protocol/dispatch.md`)
+### Presets and one CLI per ticket (`prompts/protocol/dispatch.md`)
 
-`Target CLI` resolves in three steps, and `Route` then decides between an in-session subagent and an Orca worker.
-See [Orchestration](orchestration.md) for the preset table (`cheap` default, `cross-family`, `claude-only`) and `prompts/pstack/models.md` for concrete model names.
+One CLI runs a ticket: `lead` and its in-session subagents stay on the lead's CLI.
+`Presets` picks the CLI only when a bot launches a `lead` or hires a `researcher`, or when you explicitly name a CLI or model.
+See [Orchestration](orchestration.md) for the preset table (`cheap` default, `company`, `claude-only`) and `prompts/pstack/models.md` for concrete model names.
 
 ```mermaid
 flowchart TD
-    Role["Playbook step needs a role"]:::playbook --> U{"User named a CLI<br/>or model?"}
+    Role["Step choosing a CLI"]:::playbook --> U{"User named a CLI<br/>or model?"}
     U -->|"Yes"| PickU["Use user-named CLI / model"]:::mode
-    U -->|"No"| M{"Multi-CLI run<br/>(/dispatcher, /lead, multi-CLI)?"}
-    M -->|"Yes & role in Presets"| Pre["Pick preset column<br/>(same CLI as lead -> subagent)"]:::mode
-    M -->|"No / no Presets column"| Cur["Use this session's CLI"]:::mode
+    U -->|"No"| B{"Bot launching lead /<br/>hiring researcher?"}
+    B -->|"Yes"| Pre["Pick Presets column"]:::mode
+    B -->|"No (inside ticket)"| Cur["Stay on lead's CLI<br/>(in-session subagent)"]:::mode
     PickU --> R{"Target CLI ==<br/>session CLI?"}
     Pre --> R
     Cur --> R
@@ -464,8 +465,8 @@ Non-negotiables
 Autonomy override
 :   Session phrases (`"Don't stop"`, `"going to bed"`, `"run until done"`, `"be fully autonomous"`) that let the agent proceed through reversible steps without stopping to ask.
 
-Target CLI & Route
-:   Rules in `prompts/protocol/dispatch.md` that decide which CLI runs a role and whether it runs as an in-session subagent or an Orca worker.
+Presets
+:   Table in `prompts/protocol/dispatch.md` that chooses the CLI when a bot launches a `lead` or hires a `researcher`; inside a ticket, `lead` and its subagents stay on the lead's CLI.
 
 Escalation
 :   Fallback model tier (`prompts/pstack/models.md`) used when an `implementer` under `/lead` fails review twice.

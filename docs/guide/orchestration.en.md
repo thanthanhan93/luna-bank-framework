@@ -114,17 +114,20 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
     The final report summarizes merge-ready PRs, `DEFAULT:` comments, and verified evidence.
 
 ??? info "Choosing CLI, presets, models, effort, and `agy` quota recovery"
-    **Target CLI (stop at the first match):**
+    **Choosing CLI (`prompts/protocol/dispatch.md` `Presets`):**
 
-    1. You named a CLI or model: use that CLI (`provider/model` runs on `opencode`).
-    2. Multi-CLI run (dispatcher session, lead, or you asked for several CLIs): take the role's column in the preset; a role whose CLI equals the dispatching session's CLI runs as an in-session subagent; a role on another CLI runs as an Orca worker (`prompts/protocol/dispatch.md` `Route`).
-    3. Otherwise: the CLI of the current session.
+    One CLI runs a ticket: `lead` and its in-session subagents stay on the lead's CLI.
+    `Presets` picks the CLI when a bot launches a `lead` or hires a `researcher`, or when you explicitly name a CLI or model (`provider/model` runs on `opencode`).
 
-    | Preset | lead | implementer | reviewer | thinker | researcher |
-    |---|---|---|---|---|---|
-    | `cheap` (default) | claude | agy | agy | agy | agy |
-    | `cross-family` | claude | opencode | agy | claude | agy |
-    | `claude-only` | claude | claude | claude | claude | claude |
+    | Preset | lead | implementer | reviewer | researcher |
+    |---|---|---|---|---|
+    | `cheap` (default) | agy | agy | agy | claude |
+    | `company` | opencode | opencode | opencode | opencode |
+    | `claude-only` | claude | claude | claude | claude |
+
+    - `cheap` (default): personal projects.
+    - `company`: company projects.
+    - `claude-only`: on the owner's request.
 
     A preset is soft guidance for the Orca playbook; no code enforces it.
     When the target CLI differs from the current session's CLI, always run an Orca worker, never a bare CLI command such as `opencode run` from a shell.
@@ -133,10 +136,11 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
 
     | Role | claude | opencode | agy |
     |---|---|---|---|
-    | Implementer: feature, refactoring | sonnet | `jet-general/glm-5p3-flash` | `gemini-4-hydrogen` |
-    | Implementer: bug-fix | sonnet | `jet-general/glm-5p3` | `gemini-4-neon` |
+    | Implementer: feature, refactoring | sonnet | `jet-general/glm-5p3-flash` | `gemini-helium` |
+    | Implementer: bug-fix | sonnet | `jet-general/glm-5p3` | `gemini-helium` |
     | Implementer: perf-issue | opus | `jet-general/glm-5p3` | `gemini-4-neon` |
     | Reviewer | opus | `jet-general/glm-5p3` | `gemini-4-neon` |
+    | Lead | `role-lead` | `jet-general/glm-5p3-flash` | `gemini-4-neon` |
     | Escalation (two failed reviews) | `opus` | `jet-general/ember-1` | `gemini-4-argon` |
 
     A model you name overrides the default table; effort never exceeds the top of the target CLI's effort ladder.

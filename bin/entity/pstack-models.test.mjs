@@ -513,3 +513,29 @@ test('registryProblems: flags plugin.json agents carrying an entry no Roles row 
   assert.equal(probs.length, 1, probs.join('\n'));
   assert.match(probs[0], /^\.claude-plugin\/plugin\.json: .*prompts\/agents\/ghost\.md/);
 });
+
+test('real dispatch.md presets and models.md agy rows match LBF-327 Part 4', () => {
+  const dispatchText = readFileSync(join(ROOT, DISPATCH_REL), 'utf8');
+  const parsed = parseModels(realText(), dispatchText);
+
+  assert.deepEqual(parsed.presets, [
+    { preset: 'cheap', cells: { lead: 'agy', implementer: 'agy', reviewer: 'agy', researcher: 'claude' } },
+    { preset: 'company', cells: { lead: 'opencode', implementer: 'opencode', reviewer: 'opencode', researcher: 'opencode' } },
+    { preset: 'claude-only', cells: { lead: 'claude', implementer: 'claude', reviewer: 'claude', researcher: 'claude' } },
+  ]);
+  assert.doesNotMatch(dispatchText, /cross-family/);
+  assert.doesNotMatch(dispatchText, /^## Target CLI$/m);
+  assert.doesNotMatch(dispatchText, /^## Route$/m);
+
+  const byRole = Object.fromEntries(parsed.models.map(row => [row.pstackRole, row]));
+  assert.equal(byRole['feature, refactoring']?.agy, 'gemini-helium');
+  assert.equal(byRole['bug-fix']?.agy, 'gemini-helium');
+  assert.equal(byRole.reviewer?.agy, 'gemini-4-neon');
+  assert.equal(byRole.lead?.agy, 'gemini-4-neon');
+
+  const agySheet = renderSheet(parsed, 'agy');
+  assert.match(agySheet, /^feature, refactoring: gemini-helium$/m);
+  assert.match(agySheet, /^bug-fix: gemini-helium$/m);
+  assert.match(agySheet, /^reviewer: gemini-4-neon$/m);
+  assert.match(agySheet, /^lead: gemini-4-neon$/m);
+});
