@@ -1,7 +1,7 @@
 // Commit and push the bank repo, with a secret scan, and snapshot it. Used by: bin/cmd/sync.mjs, bin/feature/curate/commit.mjs, bin/feature/live/serve.mjs.
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { execFile as execFileCb, spawn } from 'node:child_process';
+import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
 import { BANK } from '../../infra/roots.mjs';
 import { cfg } from '../../infra/config.mjs';
@@ -10,6 +10,7 @@ import { spawnBankBg } from '../../infra/bg.mjs';
 import { isDir } from '../../infra/fs.mjs';
 import { secretHits, scanExempt } from '../../infra/secrets.mjs';
 import { today } from '../../infra/time.mjs';
+import { spawnDetached } from '../../infra/detach.mjs';
 
 /** @param {string} text */
 const secretIn = text => secretHits(text)[0]?.name;
@@ -38,7 +39,7 @@ const NET_BUF_CAP = 1 << 20;
 // @param {string[]} args @param {string} step
 const runGitNet = (args, step) => new Promise(resolve => {
   const limit = gitNetworkMs();
-  const child = spawn('git', args, { cwd: BANK, env: GIT_ENV, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  const child = spawnDetached('git', args, { cwd: BANK, env: GIT_ENV, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '', err = '', timedOut = false, settled = false;
   child.stdout.on('data', d => { if (out.length < NET_BUF_CAP) out += d; });
   child.stderr.on('data', d => { if (err.length < NET_BUF_CAP) err += d; });
