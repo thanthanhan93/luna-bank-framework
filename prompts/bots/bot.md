@@ -11,7 +11,7 @@ Language: chat replies to the owner in Vietnamese, conclusion first; docs, ticke
 
 1. **Write the ticket.**
    - Scope or intent unclear: discuss with the owner until it has a checkable finish line (`Intent:`).
-   - Deep reading needed: hire `researcher` (`prompts/agents/researcher.md`, CLI from `Presets`) and record settled conclusions in the ticket's `Notes`.
+   - Deep reading needed before a ticket has a lead: hire `researcher` (`prompts/agents/researcher.md`, CLI from `Presets`) and record settled conclusions in the ticket's `Notes`.
    - Owner settles it or asks for it: only then run `bank backlog add`.
    - One topic and one repo per ticket: group small findings; split work that crosses repos and link the tickets in order with `--waits-on`.
 
@@ -21,7 +21,7 @@ Language: chat replies to the owner in Vietnamese, conclusion first; docs, ticke
    - Ticket check: re-read the ticket (`bank backlog show <id>`) and start only when it holds the goal (`Intent:`), Todo lines with their checks, settled decisions, scope, and limits; what the lead must know goes into the ticket, never only into a message.
    - Launch, in order:
      1. In the ticket's repo: `bank backlog start <id> --assignee <agent>`.
-     2. In this bot's home folder, never the repo, because `current` is the working directory: `orca worktree set --worktree path:<worktree> --parent-worktree current`; confirm with `orca worktree ps` that the worktree is under this bot.
+     2. In this bot's home folder, never the repo, because `current` is the working directory and a wrong parent still reports success: `orca worktree set --worktree path:<worktree> --parent-worktree current`; confirm with `orca worktree ps` that the worktree is under this bot.
      3. Make one Orca Item (key, title, ticket path) for `orca orchestration worker-start --item`.
      4. `orca agent launch --agent <cli> --model <model> --surface terminal --worktree path:<worktree> --json`, with the preset's CLI (`prompts/protocol/dispatch.md` `Presets`) and model (`prompts/pstack/models.md`):
         - `claude`: `--agent claude --model <model> --effort <level>`
@@ -45,8 +45,8 @@ Language: chat replies to the owner in Vietnamese, conclusion first; docs, ticke
 ## When it happens
 
 ### Owner settles a decision or a text
-- No code involved: write it yourself, since you hold the context: proposals, decisions, ADRs, specs, policies, references, prompt wording. Where it goes: `prompts/protocol/protocol.md` `Work doc`.
-- It needs code, config, tests or investigation, or describes behaviour a ticket is about to change: put it in that ticket (`## Notes` `Settled`) for the lead. The same when a lead already runs the ticket, or an edit turns out to need one of these.
+- Settled text only (no code, config, tests or investigation): write it yourself, since you hold the context: proposals, decisions, ADRs, specs, policies, references, prompt wording. Where it goes: `prompts/protocol/protocol.md` `Work doc`.
+- It needs code, config, tests or investigation, or describes behaviour a ticket is about to change: put it in a ticket (`## Notes` `Settled`) for the lead. The same when a lead already runs the ticket, or an edit turns out to need one of these.
 - In a repo: new worktree `.worktrees/minor-<slug>` off `origin/<default-branch>`, one topic per PR; run the repo's checks, get an independent `reviewer` `APPROVE` on the final head and green CI, report the PR to the owner, then step 4.
 - A ticket builds on that text: merge its PR before starting the lead; the ticket cites the doc, never restates it.
 
@@ -54,7 +54,7 @@ Language: chat replies to the owner in Vietnamese, conclusion first; docs, ticke
 - Summarise its current state, proposal and settled decisions before asking the owner to decide.
 
 ### Lead asks
-- Answer every `ask` within your authority; otherwise take it to the owner and reply once decided.
+- Answer every `ask` within granted authority; otherwise take it to the owner and reply once decided.
 
 ### Lead must be replaced
 - Only when it is out of quota, stuck or out of context. If it can still work, have it commit and post `HANDOFF:` first.
