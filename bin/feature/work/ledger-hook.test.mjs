@@ -365,7 +365,7 @@ test('verdict normalization maps aliases, handles bold **VERDICT:**, and stores 
       hook_event_name: 'SubagentStop',
       session_id: 'parent-v',
       cwd: wt,
-      agent_id: 'rev-v',
+      agent_id: `rev-v-${cases.indexOf(c)}`,
       agent_type: 'reviewer',
       last_assistant_message: c.msg,
     }, { cwd: wt, env });
@@ -1099,4 +1099,63 @@ test('failed worker-start does not duplicate a dispatch row already written on s
   runHook('claude', dup, { cwd: repo, env });
   runHook('claude', { ...dup, tool_input: { command: 'ls /nope' }, error: 'Exit code 2' }, { cwd: repo, env });
   assert.equal(readActions({ project: proj, bank }).filter(x => x.action === 'dispatch').length, 1);
+});
+
+/** @param {string} cwd @param {NodeJS.ProcessEnv} env @param {string} session @param {string} child @param {string} msg */
+function agyStop(cwd, env, session, child, msg) {
+  assert.equal(runHook('agy', {
+    hook_event_name: 'SubagentStop',
+    session_id: session,
+    cwd,
+    agent_id: child,
+    agent_type: 'self',
+    last_assistant_message: msg,
+  }, { cwd, env }).status, 0);
+}
+
+/** @param {string} cwd @param {NodeJS.ProcessEnv} env @param {string} session @param {string} role */
+function agyDispatch(cwd, env, session, role) {
+  assert.equal(runHook('agy', {
+    hook_event_name: 'PostToolUse',
+    session_id: session,
+    cwd,
+    tool_name: 'Agent',
+    tool_input: { type_name: 'self', prompt: `Read prompts/agents/${role}.md and act as that role.` },
+  }, { cwd, env }).status, 0);
+}
+
+test('repeat stop of one agy reviewer: pause stop then verdict stop leaves one review row with the final verdict and range, both unit:done keep role reviewer', (t) => {
+  const { bank, wt, proj, env } = makeSandbox(t);
+  agyDispatch(wt, env, 'parent-r1', 'reviewer');
+  agyStop(wt, env, 'parent-r1', 'child-r1', 'Waiting for the full test suite...');
+  agyStop(wt, env, 'parent-r1', 'child-r1', 'VERDICT: APPROVE\nREVIEWED: 1111111..2222222');
+  agyStop(wt, env, 'parent-r1', 'child-r1', 'VERDICT: APPROVE\nREVIEWED: 1111111..2222222');
+  const rows = readActions({ project: proj, bank });
+  assert.deepEqual(rows.map(r => [r.action, r.role, r.meta?.verdict ?? null, r.meta?.range ?? null]), [
+    ['dispatch', 'reviewer', null, null],
+    ['unit:done', 'reviewer', null, null],
+    ['unit:done', 'reviewer', null, null],
+    ['review', 'reviewer', 'APPROVE', '1111111..2222222'],
+    ['unit:done', 'reviewer', null, null],
+  ]);
+});
+
+test('a later different verdict from the same child is a new review row', (t) => {
+  const { bank, wt, proj, env } = makeSandbox(t);
+  agyDispatch(wt, env, 'parent-r2', 'reviewer');
+  agyStop(wt, env, 'parent-r2', 'child-r2', 'VERDICT: CHANGES\nREVIEWED: 1111111..2222222');
+  agyStop(wt, env, 'parent-r2', 'child-r2', 'VERDICT: APPROVE\nREVIEWED: 1111111..3333333');
+  const reviews = readActions({ project: proj, bank }).filter(r => r.action === 'review');
+  assert.deepEqual(reviews.map(r => [r.meta.verdict, r.meta.range]), [['CHANGES', '1111111..2222222'], ['APPROVE', '1111111..3333333']]);
+});
+
+test('a repeat stop does not take another in-flight subagent dispatch', (t) => {
+  const { bank, wt, proj, env } = makeSandbox(t);
+  agyDispatch(wt, env, 'parent-r3', 'implementer');
+  agyDispatch(wt, env, 'parent-r3', 'reviewer');
+  agyStop(wt, env, 'parent-r3', 'child-r3', 'Waiting...');
+  agyStop(wt, env, 'parent-r3', 'child-r3', 'VERDICT: APPROVE\nREVIEWED: 1111111..2222222');
+  agyStop(wt, env, 'parent-r3', 'child-i3', 'COMMIT: abcdef1\nTESTS: pass');
+  const done = readActions({ project: proj, bank }).filter(r => r.action === 'unit:done');
+  assert.deepEqual(done.map(r => [r.meta.child_session, r.role]), [['child-r3', 'reviewer'], ['child-r3', 'reviewer'], ['child-i3', 'implementer']]);
 });
