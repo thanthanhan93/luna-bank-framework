@@ -20,9 +20,6 @@ const LIVING_TARGETS = [
   'docs/reference',
 ];
 const EXAMPLE_MARKER = '<!-- example-path -->';
-const SKIP_FILES = new Set([
-  'docs/overview/09-module-catalog.html',
-]);
 const PATH_RE = /(?<![A-Za-z0-9_./~-])((?:bin|tools|prompts|config|guards|adapters|hooks|eval)\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\.(?:mjs|json|js|ts|md|sh|html))(?![A-Za-z0-9_])/g;
 const PLACEHOLDER_RE = /<[^>]*>|\$\{[^}]*\}|\*/;
 const DOC_EXT_RE = /\.(md|json|html)$/;
@@ -46,7 +43,7 @@ const walk = target => {
   return readdirSync(full, { withFileTypes: true }).flatMap(e => {
     const child = join(target, e.name);
     if (e.isDirectory()) return walk(child);
-    return e.isFile() && DOC_EXT_RE.test(e.name) && !SKIP_FILES.has(child) ? [child] : [];
+    return e.isFile() && DOC_EXT_RE.test(e.name) ? [child] : [];
   });
 };
 
