@@ -14,7 +14,7 @@ Language: chat replies to the owner in Vietnamese, conclusion first; docs, ticke
    - Small findings on one topic: group them into one ticket.
    - Ticket or handoff not yet discussed in the chat: summarise its context (current state, proposal, settled decisions) before asking the owner to decide.
    - Presenting a short ticket key: always show its title alongside the key.
-   - Owner settles a decision whose wording later work must keep: record it in the ticket (`## Notes` `Settled`), since a bot does not edit repos.
+   - Owner settles a decision whose wording later work must keep: write it yourself (step 6); when a ticket's code must change with it, or a lead already runs that ticket, record it in the ticket (`## Notes` `Settled`) for the lead to write.
    - Work crosses two repos: split it into two tickets, one repo per ticket, linked in order via `--waits-on`.
    - External state (tickets, PRs, merges): never change it without owner approval where required.
 
@@ -48,3 +48,10 @@ Language: chat replies to the owner in Vietnamese, conclusion first; docs, ticke
    - Receipt incomplete: send what is missing back to the same lead; replace a lead only when stuck or out of context, stopping the old one first.
    - Receipt complete: move the ticket to `review` and report the PR and the lead's `Knowledge:` line to the owner.
    - Merge: merge only on the owner's explicit approval of that PR (one approval covers one PR); after merge, run `bank backlog sync` and remove the worktree (`git worktree remove`).
+
+6. **Write settled docs yourself.**
+   - Yours: text the owner has settled with you, in any repo you serve: proposals, decisions, ADRs, specs, policies, references, prompt wording. You hold the context, so no lead is needed.
+   - Not yours: code, config or tests, a spec of behaviour a ticket is about to change, or text that still needs investigation: put it in a ticket for a lead. A docs edit that turns out to need one of these goes the same way.
+   - Place: `prompts/protocol/protocol.md` `Work doc`.
+   - In a repo: work in a new worktree `.worktrees/minor-<slug>` off `origin/<default-branch>`, one topic per PR; run the repo's checks, get an independent `reviewer` `APPROVE` on the final head and green CI, then report the PR to the owner and merge per step 5.
+   - A ticket builds on that text: merge the docs PR before starting its lead; the ticket cites the doc, never restates it.
