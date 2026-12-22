@@ -47,7 +47,7 @@
         },
         {
           "path": "bin/entity/log-list.mjs",
-          "line": 49,
+          "line": 54,
           "label": "readSessionPids: claude, opencode, agy"
         },
         {

@@ -38,7 +38,7 @@
       "sources": [
         {
           "path": "bin/feature/session/context.mjs",
-          "line": 25,
+          "line": 21,
           "end_line": 28
         }
       ]
@@ -70,11 +70,11 @@
       "sources": [
         {
           "path": "bin/feature/session/context.mjs",
-          "line": 72
+          "line": 83
         },
         {
           "path": "bin/feature/setup/skills-sync.mjs",
-          "line": 57,
+          "line": 60,
           "end_line": 73
         }
       ]
@@ -90,7 +90,7 @@
       "sources": [
         {
           "path": "bin/entity/note.mjs",
-          "line": 7
+          "line": 10
         }
       ]
     },
@@ -121,7 +121,7 @@
       "sources": [
         {
           "path": "bin/feature/session/context.mjs",
-          "line": 140,
+          "line": 161,
           "end_line": 179
         }
       ]
@@ -137,11 +137,11 @@
       "sources": [
         {
           "path": "bin/entity/note.mjs",
-          "line": 13
+          "line": 23
         },
         {
           "path": "bin/feature/bank/search.mjs",
-          "line": 134
+          "line": 141
         }
       ]
     },
@@ -156,7 +156,7 @@
       "sources": [
         {
           "path": "bin/feature/bank/search.mjs",
-          "line": 60
+          "line": 55
         },
         {
           "path": "bin/feature/bank/search.mjs",
@@ -191,8 +191,8 @@
       "sources": [
         {
           "path": "adapters/opencode/bank.js",
-          "line": 179,
-          "end_line": 214
+          "line": 254,
+          "end_line": 276
         }
       ]
     },
@@ -207,8 +207,8 @@
       "sources": [
         {
           "path": "adapters/agy/bank.mjs",
-          "line": 105,
-          "end_line": 120
+          "line": 207,
+          "end_line": 222
         }
       ]
     },

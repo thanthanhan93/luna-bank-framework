@@ -109,13 +109,13 @@
       "sources": [
         {
           "path": "hooks/hooks.json",
-          "line": 144,
+          "line": 120,
           "end_line": 153,
           "label": "PostToolUse Agent|Bash"
         },
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 219,
+          "line": 194,
           "end_line": 245,
           "label": "handleSubagentDispatch"
         }
@@ -156,8 +156,8 @@
       "sources": [
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 268,
-          "end_line": 316,
+          "line": 358,
+          "end_line": 462,
           "label": "handleOrcaWorkerStart"
         },
         {
@@ -179,7 +179,7 @@
       "sources": [
         {
           "path": "hooks/hooks.json",
-          "line": 95,
+          "line": 106,
           "end_line": 113,
           "label": "SubagentStart context + guard"
         },
@@ -277,19 +277,19 @@
       "sources": [
         {
           "path": "hooks/hooks.json",
-          "line": 165,
-          "end_line": 175,
+          "line": 217,
+          "end_line": 225,
           "label": "SubagentStop ledger-hook"
         },
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 392,
-          "end_line": 429,
+          "line": 617,
+          "end_line": 674,
           "label": "handleSubagentStop"
         },
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 457,
+          "line": 617,
           "label": "Stop when cli === agy"
         }
       ]
@@ -305,8 +305,8 @@
       "sources": [
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 318,
-          "end_line": 369,
+          "line": 464,
+          "end_line": 544,
           "label": "handleOrcaWorkerDone"
         },
         {
@@ -335,14 +335,14 @@
         },
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 171,
-          "end_line": 194,
+          "line": 617,
+          "end_line": 674,
           "label": "parseReportFields"
         },
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 347,
-          "end_line": 368,
+          "line": 464,
+          "end_line": 544,
           "label": "REVIEWER_ROLES gate"
         }
       ]
@@ -380,14 +380,14 @@
       "sources": [
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 371,
-          "end_line": 390,
+          "line": 546,
+          "end_line": 566,
           "label": "handlePrOpen"
         },
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 449,
-          "end_line": 450,
+          "line": 546,
+          "end_line": 566,
           "label": "gh / gh-axi pr create"
         }
       ]
@@ -548,10 +548,10 @@
       "dot": "cyan",
       "title": "Dữ liệu nằm ở đâu (Data layout)",
       "items": [
-        "work/<p>/ledger/<YYYY-MM>.jsonl: appendAction từ ledger-hook (dispatch, unit:done, review, pr:open), post-commit/merge, backlog, handoff, log-close (docs/map/data-layout.md:32)",
-        ".cache/role-map/<handle>.json: ledger-hook tự ghi từ spec line khi worker-start (kèm worker-show fallback); bank role-register chỉ là lệnh thủ công (bin/feature/work/ledger-hook.mjs:290-295, prompts/protocol/dispatch.md:25)",
-        ".cache/role-map-worker-sessions: ghi mọi role đã đăng ký kể cả lead (mode main); isWorkerSession chỉ true với worker nên lead vẫn có log-stub (bin/entity/role-map.mjs:111-126, bin/feature/session/log-stub.mjs:32-34)",
-        ".cache/role-map-misses.jsonl: ghi khi SessionStart không tìm thấy role-map sau timeout, fail-open về main (bin/entity/role-map.mjs:54-61, :65-93)",
+        "work/<p>/ledger/<YYYY-MM>.jsonl: appendAction từ ledger-hook (dispatch, unit:done, review, pr:open), post-commit/merge, backlog, handoff, log-close (docs/map/data-layout.md:31)",
+        ".cache/role-map/<handle>.json: ledger-hook tự ghi từ spec line khi worker-start (kèm worker-show fallback); bank role-register chỉ là lệnh thủ công (bin/feature/work/ledger-hook.mjs:427-440, prompts/protocol/dispatch.md:17)",
+        ".cache/role-map-worker-sessions: ghi mọi role đã đăng ký kể cả lead (mode main); isWorkerSession chỉ true với worker nên lead vẫn có log-stub (bin/entity/role-map.mjs:271-286, bin/feature/session/log-stub.mjs:39-41)",
+        ".cache/role-map-misses.jsonl: ghi khi SessionStart không tìm thấy role-map sau timeout, fail-open về main (bin/entity/role-map.mjs:128-135, :141-175)",
         "Transcript CLI (Claude, opencode, agy): nguồn token, model thật và quan hệ cha-con cho audit cost"
       ]
     },
@@ -559,10 +559,10 @@
       "dot": "amber",
       "title": "Nguồn số liệu Dashboard",
       "items": [
-        "role (role-model-cost-week, sessions-per-cli-role-week): subagent lấy từ agent/subagent_type; Orca lấy từ role-map-worker-sessions; lead tách riêng khỏi main/user (role-model-cost-week.mjs:28-37, forever.mjs:118-128)",
+        "role (role-model-cost-week, sessions-per-cli-role-week): subagent lấy từ agent/subagent_type; Orca lấy từ role-map-worker-sessions; lead tách riêng khỏi main/user (role-model-cost-week.mjs:50-58, forever.mjs:143-153)",
         "model & cost: từ transcript Claude + meta.json + 9router, opencode session_v2, hoặc agy DB (bin/feature/audit/collect/session-cost.mjs)",
-        "sessions & coverage: chỉ đếm root session (isRootRow), loại bỏ child mồ côi khỏi mẫu số coverage (role-model-cost-week.mjs:100-146)",
-        "item: forever.mjs:130-160 đọc cả claim đang mở (.claim) và item đã đóng (backlog/done/), không còn trống ở tuần cũ"
+        "sessions & coverage: chỉ đếm root session (isRootRow), loại bỏ child mồ côi khỏi mẫu số coverage (role-model-cost-week.mjs:69-116)",
+        "item: forever.mjs:170-204 đọc cả claim đang mở (.claim) và item đã đóng (backlog/done/), không còn trống ở tuần cũ"
       ]
     },
     {
@@ -572,7 +572,7 @@
         "PR 711: chuẩn hoá output COMMIT:/TESTS: (prompts/agents/implementer.md:33-36) và VERDICT:/REVIEWED: base..head (prompts/agents/reviewer.md:27-29)",
         "PR 715: gate worker-start theo dispatchId, pr:open theo PR# (bỏ dry-run/help), đọc --body-file ở worker_done, map verdict alias + đếm [critical|high|medium|low|nit], chỉ reviewer mới ghi review, sửa coverage & backlogClaims",
         "PR 716 + /lead: hỗ trợ /lead <item-id> (prompts/commands/lead/SKILL.md), ledger-hook tự ghi role-map với lookupOrcaTerminal, đánh dấu lead trong role-map-worker-sessions",
-        "Còn mở: handleSubagentDispatch (bin/feature/work/ledger-hook.mjs:219-245) vẫn ghi dispatch cho mọi lần gọi subagent kể cả explore vặt"
+        "Còn mở: handleSubagentDispatch (bin/feature/work/ledger-hook.mjs:194-224) vẫn ghi dispatch cho mọi lần gọi subagent kể cả explore vặt"
       ]
     }
   ]

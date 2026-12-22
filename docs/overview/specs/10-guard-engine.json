@@ -30,8 +30,8 @@
       "sources": [
         {
           "path": "hooks/hooks.json",
-          "line": 83,
-          "end_line": 182
+          "line": 265,
+          "end_line": 272
         }
       ]
     },
@@ -52,8 +52,8 @@
       "sources": [
         {
           "path": "adapters/opencode/bank.js",
-          "line": 107,
-          "end_line": 172
+          "line": 278,
+          "end_line": 383
         }
       ]
     },
@@ -74,8 +74,8 @@
       "sources": [
         {
           "path": "adapters/agy/bank.mjs",
-          "line": 121,
-          "end_line": 143
+          "line": 223,
+          "end_line": 262
         }
       ]
     },
@@ -149,7 +149,7 @@
         },
         {
           "path": "bin/entity/guard.mjs",
-          "line": 37,
+          "line": 31,
           "end_line": 49
         }
       ]
@@ -193,7 +193,7 @@
       "sources": [
         {
           "path": "bin/feature/guard/guard-check.mjs",
-          "line": 78,
+          "line": 76,
           "end_line": 97
         },
         {
@@ -263,7 +263,7 @@
       "sources": [
         {
           "path": "bin/feature/guard/guard-list.mjs",
-          "line": 36
+          "line": 29
         },
         {
           "path": "bin/feature/guard/guard-show.mjs",
@@ -431,8 +431,8 @@
       "items": [
         "bin/entity/guard.mjs:10: prompt-submit = block, inject; before-tool = block; after-tool = inject; pre-compact = block; subagent-start = inject",
         "MOMENT_OF ánh xạ UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, SubagentStart sang moment (guard.mjs:12)",
-        "Declaration có effect ngoài CELLS: bị ghi error not-a-cell (quiet) và không fire (guard-dispatch.mjs:52)",
-        "Guard scope <project> chỉ chạy trong project đó; global chạy mọi nơi (guard-dispatch.mjs:109)"
+        "Declaration có effect ngoài CELLS: bị ghi error not-a-cell (quiet) và không fire (guard-dispatch.mjs:67)",
+        "Guard scope <project> chỉ chạy trong project đó; global chạy mọi nơi (guard-dispatch.mjs:128)"
       ]
     },
     {
@@ -456,8 +456,8 @@
       "dot": "rose",
       "title": "Fail-open",
       "items": [
-        "guard-dispatch.mjs:96-123: lỗi đọc declaration, quá deadline 4000ms hoặc crash: reply chỉ giữ fire đã quyết, kèm notice",
-        "guard-check.mjs: check.mjs chạy trong child node; lỗi, bad-return hoặc timeout: fire false. Timeout = 75% deadline (3000ms, guard-dispatch.mjs:92); fixtures dùng BANK_GUARD_CHECK_TIMEOUT_MS, mặc định 2000",
+        "guard-dispatch.mjs:115-143: lỗi đọc declaration, quá deadline 4000ms hoặc crash: reply chỉ giữ fire đã quyết, kèm notice",
+        "guard-check.mjs: check.mjs chạy trong child node; lỗi, bad-return hoặc timeout: fire false. Timeout = 75% deadline (3000ms, guard-dispatch.mjs:110); fixtures dùng BANK_GUARD_CHECK_TIMEOUT_MS, mặc định 2000",
         "bin/cmd/guard.mjs:21-32: mọi ngoại lệ của guard run bị nuốt, exit 0",
         "Lỗi đầu tiên mỗi (session, guard) báo qua systemMessage; marker claim chỉ sau khi reply ra stdout (guard-limits.mjs:11-14)"
       ]
@@ -467,10 +467,10 @@
       "title": "Ba trụ: NHỚ, LẤY, CHẶN",
       "items": [
         "Guard là trụ CHẶN: khai báo trong bank (guards/<scope>/<id>/GUARD.md, check.mjs, fixtures/), engine đọc lúc chạy, thêm hoặc bỏ guard không sửa config harness (docs/spec/memory/guards.md)",
-        "NHỚ: source của guard là witness lấy từ Lessons:/Failures: trong log (protocol/glossary.md:129, protocol/guard.md:14)",
+        "NHỚ: source của guard là witness lấy từ Lessons:/Failures: trong log (protocol/glossary.md:135, protocol/guard.md:14)",
         "Reply inject đưa message của guard (bài học đã nhớ) ngược vào agent; block chặn hành động kèm reason",
-        "check.mjs có state dir riêng .cache/guard-state/<scope>/<id> (BANK_GUARD_STATE_DIR, guard-dispatch.mjs:56-64)",
-        "bank check chạy lại fixtures/<name>.json {expect: fire|pass, event} (check.mjs:283) và cảnh báo session không có record dispatcher (heartbeat, check.mjs:107)"
+        "check.mjs có state dir riêng .cache/guard-state/<scope>/<id> (BANK_GUARD_STATE_DIR, guard-dispatch.mjs:72-78)",
+        "bank check chạy lại fixtures/<name>.json {expect: fire|pass, event} (check.mjs:334-341) và cảnh báo session không có record dispatcher (heartbeat, check.mjs:90-117)"
       ]
     }
   ]

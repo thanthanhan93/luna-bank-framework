@@ -93,7 +93,7 @@
       "sources": [
         {
           "path": "adapters/agy/bank.mjs",
-          "line": 169,
+          "line": 206,
           "label": "execFile node bank.mjs"
         }
       ]
@@ -243,7 +243,7 @@
       "sources": [
         {
           "path": "bin/infra/roots.mjs",
-          "line": 7,
+          "line": 8,
           "end_line": 13
         },
         {
@@ -269,7 +269,7 @@
       "sources": [
         {
           "path": "bin/source/opencode.mjs",
-          "line": 14,
+          "line": 9,
           "end_line": 14,
           "label": "opencode session export"
         }
@@ -312,7 +312,7 @@
       "sources": [
         {
           "path": "bin/infra/roots.mjs",
-          "line": 13,
+          "line": 11,
           "end_line": 13,
           "label": "BANK path"
         }

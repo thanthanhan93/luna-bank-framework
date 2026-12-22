@@ -21,7 +21,7 @@
         240,
         68
       ],
-      "tag": "hooks.json:3-59"
+      "tag": "hooks/hooks.json:3-69"
     },
     {
       "id": "core_context",
@@ -36,7 +36,7 @@
         240,
         68
       ],
-      "tag": "bin/feature/session/context.mjs:140"
+      "tag": "bin/feature/session/context.mjs:161"
     },
     {
       "id": "oc_context",
@@ -51,7 +51,7 @@
         240,
         68
       ],
-      "tag": "adapters/opencode/bank.js:179-214"
+      "tag": "adapters/opencode/bank.js:254-299"
     },
     {
       "id": "agy_context",
@@ -66,7 +66,7 @@
         240,
         68
       ],
-      "tag": "adapters/agy/bank.mjs:105-120"
+      "tag": "adapters/agy/bank.mjs:207-222"
     },
     {
       "id": "cc_guard",
@@ -81,7 +81,7 @@
         240,
         68
       ],
-      "tag": "hooks.json:85-204"
+      "tag": "hooks/hooks.json:100-265"
     },
     {
       "id": "core_guard",
@@ -111,7 +111,7 @@
         240,
         68
       ],
-      "tag": "adapters/opencode/bank.js:217-260"
+      "tag": "adapters/opencode/bank.js:278-383"
     },
     {
       "id": "agy_guard",
@@ -126,7 +126,7 @@
         240,
         68
       ],
-      "tag": "adapters/agy/bank.mjs:121-143"
+      "tag": "adapters/agy/bank.mjs:223-262"
     },
     {
       "id": "cc_ctx_guard",
@@ -141,7 +141,7 @@
         240,
         68
       ],
-      "tag": "hooks.json:72-143"
+      "tag": "hooks/hooks.json:91-190"
     },
     {
       "id": "core_tokens",
@@ -186,7 +186,7 @@
         240,
         68
       ],
-      "tag": "adapters/agy/bank.mjs:127-153"
+      "tag": "adapters/agy/bank.mjs:232-247,263-281"
     },
     {
       "id": "cc_log_stub",
@@ -201,7 +201,7 @@
         240,
         68
       ],
-      "tag": "hooks.json:43-93"
+      "tag": "hooks/hooks.json:70-89"
     },
     {
       "id": "core_capture",
@@ -216,7 +216,7 @@
         240,
         68
       ],
-      "tag": "bin/feature/session/log-stub.mjs:22"
+      "tag": "bin/feature/session/log-stub.mjs:24"
     },
     {
       "id": "oc_log_stub",
@@ -231,7 +231,7 @@
         240,
         68
       ],
-      "tag": "adapters/opencode/bank.js:136-162"
+      "tag": "adapters/opencode/bank.js:216-234,397-403"
     },
     {
       "id": "agy_log_stub",
@@ -246,7 +246,7 @@
         240,
         68
       ],
-      "tag": "adapters/agy/bank.mjs:29-44,144-153"
+      "tag": "adapters/agy/bank.mjs:65-77,263-281"
     },
     {
       "id": "cc_skills",
@@ -261,7 +261,7 @@
         240,
         68
       ],
-      "tag": "hooks.json:40, setup.mjs"
+      "tag": "hooks/hooks.json:44, setup.mjs"
     },
     {
       "id": "core_setup",
@@ -291,7 +291,7 @@
         240,
         68
       ],
-      "tag": "setup.mjs, bank.js:185"
+      "tag": "setup.mjs, bank.js:269"
     },
     {
       "id": "agy_skills",
@@ -468,7 +468,7 @@
       "title": "Guard: chỗ các CLI khác nhau",
       "items": [
         "Claude Code route 5 moment; opencode thiếu pre-compact; agy thiếu pre-compact và subagent-start (UNROUTED, bin/entity/guard.mjs:12)",
-        "opencode không có SubagentStart: chạy guard subagent-start ở lượt context đầu của session con (bank.js:193-203)",
+        "opencode không có SubagentStart: chạy guard subagent-start ở lượt context đầu của session con (bank.js:278-288)",
         "agy PreToolUse phải im lặng khi allow (in JSON không có allow/ask sẽ bị chặn); after-tool không có kênh inject (adapters/agy/README.md)",
         "Chi tiết engine: trang 10 (guard engine)"
       ]
@@ -477,19 +477,19 @@
       "dot": "violet",
       "title": "Context check: trạng thái mỗi CLI",
       "items": [
-        "3 CLI gọi cùng context-check: cảnh báo ở 200k token và nudge viết log mỗi 10 lượt (TURN_EVENTS, context-check.mjs:11)",
+        "3 CLI gọi cùng context-check: cảnh báo ở 200k token và nudge viết log mỗi 10 lượt (TURN_EVENTS, context-check.mjs:12)",
         "Claude Code đọc 1MB cuối transcript; opencode gửi token qua stdin; agy đọc transcript JSONL của conversation",
-        "agy chỉ chạy prompt-submit & context-check ở PreInvocation invocation 0 và Stop (adapters/agy/bank.mjs:127-153)"
+        "agy chỉ chạy prompt-submit & context-check ở PreInvocation invocation 0 và Stop (adapters/agy/bank.mjs:232-247,263-281)"
       ]
     },
     {
       "dot": "cyan",
       "title": "Session start, session con và gaps",
       "items": [
-        "agy nhận diện invoke_subagent child khi lastUserInput rỗng và transcript chưa có USER_INPUT; chỉ inject context subagent --cli agy (bank.mjs:76,106)",
-        "agy SessionStart không chạy khi --resume; curate/log-sweep kiểm tra agy-sessions/<pid>.json thay vì tin Stop (bin/entity/log-list.mjs:55)",
-        "log-sweep quét session của cả 3 CLI (SOURCES, log-stub.mjs:22)",
-        "Chỉ Claude Code: PreToolUse agent-isolation (hooks.json:187-193)"
+        "agy nhận diện invoke_subagent child khi lastUserInput rỗng và transcript chưa có USER_INPUT; chỉ inject context subagent --cli agy (bank.mjs:144-164,208-211)",
+        "agy SessionStart không chạy khi --resume; curate/log-sweep kiểm tra agy-sessions/<pid>.json thay vì tin Stop (bin/entity/log-list.mjs:54)",
+        "log-sweep quét session của cả 3 CLI (SOURCES, log-stub.mjs:24)",
+        "Chỉ Claude Code: PreToolUse agent-isolation (hooks/hooks.json:244-248)"
       ]
     }
   ]

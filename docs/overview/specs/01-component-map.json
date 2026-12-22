@@ -34,11 +34,11 @@
         },
         {
           "path": "adapters/opencode/bank.js",
-          "line": 243
+          "line": 242
         },
         {
           "path": "adapters/agy/bank.mjs",
-          "line": 104
+          "line": 206
         }
       ]
     },
@@ -59,7 +59,7 @@
       "sources": [
         {
           "path": "bin/feature/session/log-stub.mjs",
-          "line": 34
+          "line": 33
         },
         {
           "path": "bin/feature/session/log-sweep.mjs",
@@ -88,7 +88,7 @@
         },
         {
           "path": "bin/entity/backlog.mjs",
-          "line": 16
+          "line": 36
         }
       ]
     },
@@ -109,11 +109,11 @@
       "sources": [
         {
           "path": "bin/feature/curate/index.mjs",
-          "line": 43
+          "line": 55
         },
         {
           "path": "bin/feature/curate/bg.mjs",
-          "line": 109
+          "line": 125
         }
       ]
     },
@@ -138,7 +138,7 @@
         },
         {
           "path": "bin/feature/session/context.mjs",
-          "line": 37
+          "line": 34
         }
       ]
     },
@@ -163,7 +163,7 @@
         },
         {
           "path": "bin/feature/session/context.mjs",
-          "line": 72
+          "line": 83
         }
       ]
     },
@@ -184,11 +184,11 @@
       "sources": [
         {
           "path": "bin/entity/note.mjs",
-          "line": 7
+          "line": 10
         },
         {
           "path": "bin/entity/note.mjs",
-          "line": 13
+          "line": 23
         }
       ]
     },
@@ -230,7 +230,7 @@
       "sources": [
         {
           "path": "bin/feature/session/context.mjs",
-          "line": 140
+          "line": 161
         }
       ]
     },
@@ -272,12 +272,12 @@
       "sources": [
         {
           "path": "bin/feature/bank/search.mjs",
-          "line": 18
+          "line": 23
         },
         {
           "path": "config/defaults.json",
-          "line": 47,
-          "end_line": 48
+          "line": 124,
+          "end_line": 124
         }
       ]
     },
@@ -302,7 +302,7 @@
         },
         {
           "path": "bin/entity/guard.mjs",
-          "line": 37
+          "line": 31
         }
       ]
     },
@@ -488,10 +488,10 @@
       "dot": "cyan",
       "title": "Vòng lặp: session → NHO → bank → LAY → session",
       "items": [
-        "bin/feature/session/log-stub.mjs:34 viết stub cuối phiên (SessionEnd, PreCompact); bin/feature/session/log-sweep.mjs:104 viết bù stub cho phiên không chạy SessionEnd",
+        "bin/feature/session/log-stub.mjs:33 viết stub cuối phiên (SessionEnd, PreCompact); bin/feature/session/log-sweep.mjs:104 viết bù stub cho phiên không chạy SessionEnd",
         "curate-bg (bin/feature/curate/bg.mjs:125) tự chạy ở SessionStart khi đủ log; drafter soạn rules/skills, user duyệt qua apply; run 0 draft tự đóng (closed)",
-        "bin/feature/session/context.mjs:140 nạp glossary, protocol, rules, skills khi SessionStart; bin/feature/bank/search.mjs:259 tra cứu khi cần",
-        "bin/entity/note.mjs:13 note có invalid_at bị loại khỏi INDEX và search"
+        "bin/feature/session/context.mjs:161 nạp glossary, protocol, rules, skills khi SessionStart; bin/feature/bank/search.mjs:259 tra cứu khi cần",
+        "bin/entity/note.mjs:23 note có invalid_at bị loại khỏi INDEX và search"
       ]
     },
     {

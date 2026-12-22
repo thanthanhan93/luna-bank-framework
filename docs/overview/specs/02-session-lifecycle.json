@@ -37,13 +37,13 @@
       "sources": [
         {
           "path": "bin/feature/session/context.mjs",
-          "line": 140,
+          "line": 161,
           "end_line": 179,
           "label": "context outputs"
         },
         {
           "path": "bin/feature/session/log-stub.mjs",
-          "line": 34,
+          "line": 33,
           "end_line": 43,
           "label": "log stub"
         },
