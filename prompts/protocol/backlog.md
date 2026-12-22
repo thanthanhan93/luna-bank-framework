@@ -25,7 +25,6 @@ Todo:
 - [x] finished line             # kept
 Plan: <path>                    # optional
 ## Notes                        # optional; item context (see Notes and Comments)
-## Questions                    # optional; open owner questions (see Questions)
 ## Comments                     # append-only; written by backlog comment/assign/status
 - YYYY-MM-DD HH:MM <author>: <text>
 ```

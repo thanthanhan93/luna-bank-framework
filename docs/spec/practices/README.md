@@ -13,7 +13,7 @@ A diagnosis identifies the first place a failure occurred; an eval measures beha
 
 - `prompts/protocol/backlog.md` § Backlog item format: fix-item fields.
 - `docs/policies/prompt-standards.md` § Testing prompt changes: suggested eval per change and comparison rules.
-- `prompts/protocol/backlog.md` § Backlog item format: owner questions with options and a recommendation; item Notes `Settled:` and `Rejected:`.
+- `prompts/protocol/backlog.md` § Backlog item format: item Notes `Settled:` and `Rejected:`.
 - `prompts/protocol/protocol.md` § Work (Work doc, `docs/` Write): a settled design choice is written to its repo `docs/` owner, one decision per PR.
 
 ## Interfaces
@@ -50,9 +50,8 @@ A diagnosis identifies the first place a failure occurred; an eval measures beha
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| design question | needs an owner choice | the question states at least two options, each with its consequence, and one recommended option | - | prompt: prompts/protocol/backlog.md § Backlog item format |
 | settled choice | normal | the item Notes record `Settled:` and each `Rejected:` option; wording later work must keep is written to its repo `docs/` owner, one decision per PR, before dependent items are handed off | - | prompt: prompts/protocol/backlog.md § Backlog item format; prompt: prompts/protocol/protocol.md § Work (Work doc, `docs/` Write) |
-| choice | not settled | the question stays open under `## Questions`; no `Settled` line exists | the question remains open | prompt: prompts/protocol/backlog.md § Backlog item format |
+| choice | not settled | the item Notes hold no `Settled:` line for it | the choice remains open | prompt: prompts/protocol/backlog.md § Backlog item format |
 
 ## Invariants
 
