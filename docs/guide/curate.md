@@ -1,7 +1,8 @@
 # Curate hoạt động như thế nào
 
 !!! abstract "Tóm tắt trong 10 giây"
-    **Curate** chuyển log phiên làm việc thành ghi chú kiến thức (`knowledge/`), quy tắc (`rules/`) và kỹ năng (`skills/`) trong bank.
+    **Curate** chuyển log phiên làm việc thành quy tắc (`rules/`) và kỹ năng (`skills/`) trong bank.
+    Ghi chú kiến thức (`knowledge/`) do phiên làm việc tự ghi ngay khi xác minh được một fact; curate không ghi note.
     `curate-bg` tự chạy khi một dự án có đủ `8` log đã kết thúc (`settled`), còn `/curate` cho phép chạy và duyệt thủ công.
     Mỗi phiên ghép thành một **unit** (log + stub); chỉ khi mọi đầu ra bắt nguồn từ unit đã giải quyết xong thì **archive proof** mới chuyển cả cặp vào `work/<p>/log/archive/`.
 
@@ -22,14 +23,8 @@ Một **run** là một lượt xử lý log của một dự án, đi qua các 
 
     ---
 
-    Đọc batch log đã đánh số dòng và tách các **claim** gắn nhãn `fact` hoặc `lesson`.
+    Đọc batch log đã đánh số dòng và tách các **claim** gắn nhãn `lesson` từ mục `Lessons:` và `Failures:`.
     Chạy song song tối đa `curate.bg_parallel_count` (`4`) batch; bước `validate` kiểm tra dòng nguồn và nhãn.
-
--   :material-notebook-edit-outline:{ .lg } **Writer (`curate-writer`)**
-
-    ---
-
-    Dùng kết quả `grep` (đối chiếu repo dự án, không grep `global`) và `inputs` để soạn hoặc cập nhật ghi chú vào `write/stage/` cùng `write/manifest.json`.
 
 -   :material-shield-edit-outline:{ .lg } **Drafter (`curate-drafter`)**
 
@@ -41,7 +36,7 @@ Một **run** là một lượt xử lý log của một dự án, đi qua các 
 
     ---
 
-    Run `ready` chờ vô thời hạn; `apply --show` hiển thị tối đa `10` nháp mỗi lượt để bạn chọn `y`, `n`, `e` hoặc phủ quyết ghi chú (`--veto-notes`).
+    Run `ready` chờ vô thời hạn; `apply --show` hiển thị tối đa `10` nháp mỗi lượt để bạn chọn `y`, `n` hoặc `e`.
 
 -   :material-archive-check-outline:{ .lg } **Định tuyến & Lưu kho (`commit`)**
 
@@ -54,7 +49,7 @@ Một **run** là một lượt xử lý log của một dự án, đi qua các 
 ```mermaid
 flowchart LR
     L["Log đã kết thúc"]:::prep --> P["prep: đóng batch"]:::prep
-    P --> A["Extractor, Writer, Drafter"]:::agent
+    P --> A["Extractor, Drafter"]:::agent
     A --> H["Bạn duyệt (apply)"]:::human
     H -->|"Đã giải quyết"| C["Lưu archive và sync bank"]:::bank
     H -->|"Còn mục bị giữ"| K["Log ở lại log/"]:::fail
@@ -125,39 +120,35 @@ flowchart TD
 
 ### 1. Luồng xử lý của driver
 
-Một **claim** là mệnh đề trích từ log, gắn nhãn `fact` (dữ kiện) hoặc `lesson` (bài học).
+Một **claim** là mệnh đề trích từ log, gắn nhãn `lesson` (bài học hành vi).
 Driver chạy tuần tự theo 4 bước; chỉ những role nằm cùng bước mới chạy song song:
 
 ```mermaid
 flowchart TD
-    A["1. Extract & Validate<br/>curate-extractor tách fact/lesson"]:::agent --> B["2. Grep & Inputs<br/>đối chiếu repo dự án + đọc 90 ngày decisions"]:::prep
-    B --> C["3. Writer<br/>soạn note vào write/stage/"]:::agent
-    B --> D["3. Drafter<br/>nhóm lesson thành rule/skill/skip"]:::agent
+    A["1. Extract & Validate<br/>curate-extractor tách lesson"]:::agent --> B["2. Inputs<br/>đọc INDEX + 90 ngày decisions"]:::prep
+    B --> C["3. Drafter<br/>nhóm lesson thành rule/skill/skip"]:::agent
     C --> E["4. Repair & Verify<br/>kiểm claim ID, scope, frontmatter"]:::gate
-    D --> E
     E -->|"Đạt"| F["ready: chờ bạn duyệt"]:::human
     E -->|"Lỗi sau retry"| G["failed + findings.jsonl"]:::fail
 ```
 
-1. **Extract và validate.** `curate-extractor` ghi claim theo batch; pool chạy tối đa `curate.bg_parallel_count` (`4`) batch (run do driver khởi tạo chỉ có 1 batch). `validate` kiểm tra dòng nguồn và nhãn; batch lỗi được thử lại một lần.
-2. **Grep và inputs.** `grep` đối chiếu `fact` với repo của scope dự án, không grep `global`. `inputs` lấy INDEX, danh sách rules/skills và lát cắt quyết định `90` ngày gần nhất từ `curate/decisions.jsonl` cho từng lớp.
-3. **Write và draft.** `curate-writer` và `curate-drafter` chạy đồng thời. Writer tạo ghi chú trong `write/stage/` và `write/manifest.json`. Drafter nhóm `lesson` thành `rule`, `skill` hoặc `skip`, ghi vào `draft/` cùng `drafts.json` và `decline_hint` tham khảo.
+1. **Extract và validate.** `curate-extractor` ghi claim theo batch; pool chạy tối đa `curate.bg_parallel_count` (`4`) batch (run do driver khởi tạo chỉ có 1 batch). `validate` kiểm tra dòng nguồn và nhãn; batch lỗi được thử lại một lần. Một dòng `Lessons:`/`Failures:` không cho ra lesson nào bị đánh dấu drop `no-lesson` (không phải lỗi).
+2. **Inputs.** `inputs` lấy INDEX (để drafter tránh nháp điều mà note đã có), danh sách rules/skills và lát cắt quyết định `90` ngày gần nhất từ `curate/decisions.jsonl` cho từng lớp.
+3. **Draft.** `curate-drafter` nhóm `lesson` thành `rule`, `skill` hoặc `skip`, ghi vào `draft/` cùng `drafts.json` và `decline_hint` tham khảo.
 4. **Repair và verify.** Driver đối chiếu claim ID, target scope, frontmatter và file nháp. Driver chỉ thử lại role một lần khi role quá hạn, bị dừng vì lặp một tool call lỗi (mặc định 5 lần lỗi liên tiếp cùng tool và input sẽ kill process group ngay, chi phí không rõ), hoặc output thiếu hay sai định dạng. Lỗi khởi động, thoát mã khác `0` hoặc `is_error` làm bước thất bại ngay, không thử lại.
 
 !!! tip "Run chỉ có noise và chạy lại khi lỗi (`--resume`)"
-    Run chỉ có `noise` không gọi ba agent nhưng vẫn qua bước verify để thành `ready`.
+    Run chỉ có `noise` không gọi agent nào nhưng vẫn qua bước verify để thành `ready`.
     Nếu run `failed`, chỉ chạy `drive --resume <run-id>` khi bạn yêu cầu: các bước và đầu ra đã xong được dùng lại, chỉ role lỗi chạy lại; lần resume không kiểm tra lại log đã sửa sau `prep`.
 
 === "1. Tách và kiểm tra claim"
-    `curate-extractor` đọc `prep/batch-0.prompt.md` và xuất danh sách claim kèm dòng trích dẫn (`fact` hoặc `lesson`).
+    `curate-extractor` đọc `prep/batch-0.prompt.md` và xuất danh sách claim kèm dòng trích dẫn (nhãn `lesson`).
     `validate` xác minh số dòng và nhãn hợp lệ; nếu lỗi, batch được chạy lại một lần.
 
-=== "2. Đối chiếu repo và lấy ngữ cảnh"
-    `grep` kiểm tra các `fact` trên repo dự án (bỏ qua `global`).
-    `inputs` nạp `INDEX`, danh sách rules/skills hiện có và lát cắt `90` ngày từ `curate/decisions.jsonl` (`decisions-note.txt`, `decisions-rule.txt`, `decisions-skill.txt`).
+=== "2. Lấy ngữ cảnh"
+    `inputs` nạp `INDEX`, danh sách rules/skills hiện có và lát cắt `90` ngày từ `curate/decisions.jsonl` (`decisions-rule.txt`, `decisions-skill.txt`).
 
-=== "3. Writer và Drafter chạy song song"
-    `curate-writer` tạo hoặc cập nhật ghi chú vào `write/stage/` và ghi `write/manifest.json`.
+=== "3. Drafter"
     `curate-drafter` gom `lesson` thành nháp rule/skill trong `draft/`, kèm `drafts.json` và `decline_hint` (chỉ để hiển thị).
 
 === "4. Verify và xử lý lỗi"
@@ -200,20 +191,19 @@ Lý do đầu tiên khớp sẽ quyết định kết quả.
     | `below-threshold` | Chưa dự án nào có đủ `8` log settled chưa bị giữ | Chờ thêm log hoặc gọi `/curate` thủ công. |
     | `cooldown` | Dự án đủ log vừa lỗi chạy nền trong `6` giờ | Chờ hết cooldown hoặc dùng `curate drive --project <p>`. |
 
-## Bản nháp thành note, rule, skill và lưu kho thế nào?
+## Bản nháp thành rule, skill và lưu kho thế nào?
 
 ### 1. Bạn duyệt và `apply` quyết định
 
 Run `ready` chờ vô thời hạn, không tự hết hạn.
-`/curate` luôn trình bày Report block về ghi chú và các mục bị loại trước khi commit, kể cả khi `DRAFTS 0`.
+`/curate` luôn trình bày Report block về các mục bị loại trước khi commit, kể cả khi `DRAFTS 0`.
 `curate apply --run <run-id> --show` in `DRAFTS <n>`, các bản nháp đánh số theo nhóm tối đa `10` mục kèm diff, `quote:`, `src:`, `declined-before:` và `decline-hint:`.
 
 | Quyết định / Tình huống | Điều xảy ra |
 |---|---|
-| `y` hoặc `--yes` | Ghi bản nháp rule/skill đã chọn vào bank; ghi chú writer được duyệt chuyển từ vùng nháp vào `knowledge/`. |
+| `y` hoặc `--yes` | Ghi bản nháp rule/skill đã chọn vào bank. |
 | `n` hoặc `--decline-reasons` | Không ghi bản nháp. Bạn có thể nêu lý do; nếu không, agent viết lý do có tiền tố `agent:`. Khi dùng CLI trực tiếp, bạn phải cung cấp lý do. `decline_hint` không thay thế lý do. Quyết định vào `curate/decisions.jsonl` để run sau tránh lặp. |
 | `e` | Agent đề xuất bản sửa; xác nhận của bạn cũng là đồng ý ghi bản đó. Agent cập nhật file nháp và hiển thị lại trước khi ghi. Nếu từ chối bản sửa, file nháp không đổi và bạn chọn lại. |
-| Phủ quyết ghi chú (`--veto-notes`) | Không đưa ghi chú vào bank; log nguồn của ghi chú ở lại `log/` cho lần sau. |
 | File `from` của move bị sửa sau khi run bắt đầu | `apply` giữ `from` và in `from-kept`. |
 | Ghi lỗi giữa chừng | Target đã ghi tính là applied; chạy lại `apply` hội tụ về cùng kết quả. |
 | Target đổi sau `startCommit` | `apply` báo `dropped` hoặc `refused` với `target-changed`; nguồn ở lại `log/` để xử lý lại. |
@@ -228,8 +218,8 @@ Ngay cả khi `DRAFTS 0`, vẫn bắt buộc chạy `apply --yes none` trước 
 ```mermaid
 flowchart LR
     A["Cặp log và stub cùng session"] --> B{"Mọi đầu ra đã giải quyết?"}:::gate
-    B -->|"Notes applied/skipped<br/>Drafts approved/declined/skipped<br/>Hoặc noise"| C["Chuyển nguyên byte vào archive/"]:::bank
-    B -->|"Còn mục dropped, refused,<br/>vetoed, secret hoặc chưa duyệt"| D["Cả cặp ở lại log/"]:::fail
+    B -->|"Drafts approved/declined/skipped<br/>Hoặc noise"| C["Chuyển nguyên byte vào archive/"]:::bank
+    B -->|"Còn mục dropped, refused,<br/>secret hoặc chưa duyệt"| D["Cả cặp ở lại log/"]:::fail
 ```
 
 !!! danger "Log không bao giờ bị xóa hay sửa nội dung khi lưu kho"
@@ -241,10 +231,10 @@ Run chuyển sang `reviewed`; các log chưa lưu thoát trạng thái `held`.
 Nếu sync lỗi, `commit` trả lỗi; nếu đã commit tại chỗ nhưng push lỗi, dòng `<sha> not pushed: ...` phải được báo lại cho bạn.
 
 === "1. Xem trước với `--show`"
-    Chạy `node bin/bank.mjs curate apply --run <run-id> --show` để đọc `DRAFTS <n>` và từng nhóm tối đa `10` bản nháp cùng ghi chú trong Report block.
+    Chạy `node bin/bank.mjs curate apply --run <run-id> --show` để đọc `DRAFTS <n>` và từng nhóm tối đa `10` bản nháp.
 
 === "2. Áp dụng quyết định (`apply`)"
-    Chạy `curate apply --run <run-id> --yes <danh-sách|none>` kèm `--decline-reasons` (bắt buộc khi có `n`) và `--veto-notes` nếu cần.
+    Chạy `curate apply --run <run-id> --yes <danh-sách|none>` kèm `--decline-reasons` (bắt buộc khi có `n`).
     Kết quả ghi vào `apply/shown.json`, `apply/apply.json`, `apply/dropped.json` hoặc `apply/refused.json`.
 
 === "3. Lưu kho và đồng bộ (`commit`)"
@@ -267,9 +257,8 @@ Dùng chung cho mọi run có `bg.lock`, `bg.log`, `bg-skip.json` và `runs.json
     | Unit, noise và commit gốc | `units.json` | Giữ nguồn và kiểm target ở `apply`. |
     | Trạng thái `running`, `ready`, `failed`, `reviewed` | `status.json` | `gate()`, `curate status` và thông báo phiên. |
     | Batch log có đánh số dòng | `prep/batch-<k>.prompt.md` | Đầu vào extractor. |
-    | Claim và lý do loại claim | `extract/`, `validate/` | Grep và các agent viết nháp. |
-    | Kết quả đối chiếu và ngữ cảnh | `grep/`, `inputs/` | Writer và drafter. |
-    | Ghi chú nháp và manifest | `write/stage/`, `write/manifest.json` | Verify và apply. |
+    | Claim và lý do loại claim | `extract/`, `validate/` | Drafter đọc claim; drop ghi lý do loại. |
+    | INDEX, rules/skills và lát cắt quyết định | `inputs/` | Drafter. |
     | Rule/skill nháp và chỉ mục | `draft/`, `draft/drafts.json` | Hiển thị, duyệt và apply. |
     | Kết quả duyệt và target bị chặn | `apply/` | Archive proof và audit. |
     | Kết quả kiểm, nội dung commit, mã commit | `verify/summary.txt`, `commit/body.txt`, `committed.txt` | Commit và trạng thái reviewed. |
@@ -279,9 +268,9 @@ Dùng chung cho mọi run có `bg.lock`, `bg.log`, `bg-skip.json` và `runs.json
 
     | Dữ liệu | Đường dẫn | Ai dùng |
     |---|---|---|
-    | Ghi chú mới hoặc cập nhật | `knowledge/<scope>/<slug>.md` | Tìm kiếm và ngữ cảnh phiên. |
     | Rule được duyệt | `rules/<scope>/<slug>.md` | Hook nạp rule và drafter. |
     | Skill được duyệt | `skills/<scope>/<name>/SKILL.md` | Agent nạp skill và drafter. |
+    | Ghi chú kiến thức | `knowledge/<scope>/<slug>.md` | Ghi trực tiếp bởi phiên khi xác minh fact; tìm kiếm và ngữ cảnh phiên. |
     | Lý do decline và các mục skip | `curate/decisions.jsonl` | Run sau đọc lát cắt quyết định, audit. |
     | Log/stub đã giải quyết | `work/<p>/log/archive/` | Hoạt động gần đây; `prep` bỏ qua. |
     | Commit của run | Lịch sử git bank | Đồng bộ, kiểm tra và audit. |
@@ -339,7 +328,7 @@ Noise
 :   Stub mồ côi đã đóng hoặc log rỗng không có nội dung trích xuất; bỏ qua các agent nhưng vẫn xét archive proof.
 
 Claim
-:   Một mệnh đề trích từ log bởi `curate-extractor`, gắn nhãn `fact` hoặc `lesson`.
+:   Một mệnh đề trích từ log bởi `curate-extractor`, gắn nhãn `lesson`.
 
 Held
 :   Trạng thái log đang nằm trong run `running` hoặc `ready` nên không bị run khác lấy trùng.

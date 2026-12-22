@@ -27,7 +27,7 @@
 
 ## Facts
 
-- Each ends `(source: <file:line | url | cmd | user <date> "<quote>">)`; a fact describing current repo or bank state carries its as-of date, so it stays true after the state changes. A fact contradicting a knowledge note or rule: `CORRECTS <path>: <wrong> -> <right> (<source>)`; when the wrong item caused a wrong result, end the line with `harm: <the wrong result>`.
+- Each ends `(source: <file:line | url | cmd | user <date> "<quote>">)`; a fact describing current repo or bank state carries its as-of date, so it stays true after the state changes. A fact contradicting a rule: `CORRECTS <path>: <wrong> -> <right> (<source>)`; when the wrong rule caused a wrong result, end the line with `harm: <the wrong result>`. A fact contradicting a knowledge note: no `CORRECTS` line; when the session verified the fact, the note is fixed (protocol Knowledge `Change`) and named on the `Done:` line; when it could not, the note stays, the claim carries its quote, and the user is told.
 
 ## Open
 

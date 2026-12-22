@@ -55,12 +55,17 @@ const NONE_LINE = /^(?:-\s*)?(?:\((?:self|user)\b.*\)\s*)?none\.?$/i;
  * @param {string} text
  * @param {string[]} allowedSections
  */
-export function curatableLines(text, allowedSections) {
+export function curatableItems(text, allowedSections) {
   return sliceSections(text, allowedSections).filter(({ text: t }) => {
     const body = (headingParts(t)?.rest ?? t).trim();
     return body.length > 0 && !NONE_LINE.test(body);
-  }).map(x => x.line);
+  });
 }
+/**
+ * @param {string} text
+ * @param {string[]} allowedSections
+ */
+export const curatableLines = (text, allowedSections) => curatableItems(text, allowedSections).map(x => x.line);
 /**
  * @param {string} text
  * @param {string[]} allowedSections
@@ -149,7 +154,7 @@ export function pairUnits(logs, stubs) {
   return { units, orphans: stubs.filter(s => !used.has(s.f)).map(s => s.f) };
 }
 
-export const EXTRACT_SECTIONS = ['Lessons', 'Failures', 'Facts'];
+export const EXTRACT_SECTIONS = ['Lessons', 'Failures'];
 
 /**
  * @param {string} text

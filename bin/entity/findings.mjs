@@ -1,6 +1,6 @@
 // Findings entity: the one owner of a curate run's findings.jsonl, the uncapped ledger of every bad event in the run.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { parseJsonLines } from '../infra/util.mjs';
 import { runFiles } from './run.mjs';
 
@@ -25,7 +25,7 @@ export function readFindings(dir) {
 }
 
 /** @param {string} dir */
-const stepFolders = dir => { const F = runFiles(dir); return [F.claimsFact, F.claimsGrepped, F.index, F.manifest, F.drafts, F.summary, F.apply, F.body].map(dirname); };
+const stepFolders = dir => ['validate', 'grep', 'write', 'draft', 'verify', 'apply', 'commit'].map(step => join(dir, step));
 
 /** @param {string} dir */
 export function countFindings(dir) {

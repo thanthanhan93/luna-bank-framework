@@ -15,7 +15,7 @@ test('curate agents linked into claude and opencode, rerun ok', () => {
   const home = tmp(); seedPinnedPstack(home); mkdirSync(join(home, '.config/opencode'), { recursive: true });
   const env = claudeEnv(home), src = join(ROOT_DIR, 'prompts/commands/curate/agents');
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
-  for (const f of ['curate-extractor.md', 'curate-writer.md', 'curate-drafter.md']) for (const d of ['.claude/agents', '.config/opencode/agents']) {
+  for (const f of ['curate-extractor.md', 'curate-drafter.md']) for (const d of ['.claude/agents', '.config/opencode/agents']) {
     const p = join(home, d, f); assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(join(src, f)));
   }
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*curate-/m);

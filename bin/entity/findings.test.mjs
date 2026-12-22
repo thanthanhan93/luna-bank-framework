@@ -12,7 +12,7 @@ test('readFindings and countFindings handle missing run dir and missing findings
     assert.deepEqual(readFindings(dir), []);
     assert.equal(countFindings(dir), null);
 
-    mkdirSync(dirname(runFiles(dir).manifest), { recursive: true });
+    mkdirSync(dirname(runFiles(dir).drops), { recursive: true });
     assert.deepEqual(countFindings(dir), { bySeverity: {}, byClass: {} });
   } finally {
     rmSync(dir, { recursive: true });

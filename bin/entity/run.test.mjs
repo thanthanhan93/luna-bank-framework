@@ -82,16 +82,12 @@ test('runProject, runDate, runFiles, roleSaveFiles, runFilesOrFlat, sourceFiles'
   assert.equal(f.committed, join(d, 'committed.txt'));
   assert.equal(f.prepPrompt(1), join(d, 'prep', 'batch-1.prompt.md'));
   assert.equal(f.extractOut(2), join(d, 'extract', 'batch-2.json'));
-  assert.equal(f.claimsFact, join(d, 'validate', 'claims-fact.json'));
   assert.equal(f.claimsLesson, join(d, 'validate', 'claims-lesson.json'));
   assert.equal(f.drops, join(d, 'validate', 'drops.json'));
-  assert.equal(f.claimsGrepped, join(d, 'grep', 'claims-fact-grepped.json'));
   assert.equal(f.index, join(d, 'inputs', 'index.txt'));
   assert.equal(f.rules, join(d, 'inputs', 'rules.json'));
   assert.equal(f.skills, join(d, 'inputs', 'skills.txt'));
   assert.equal(f.decisions(0), join(d, 'inputs', 'decisions-0.txt'));
-  assert.equal(f.manifest, join(d, 'write', 'manifest.json'));
-  assert.equal(f.stage, join(d, 'write', 'stage'));
   assert.equal(f.drafts, join(d, 'draft', 'drafts.json'));
   assert.equal(f.draftDir, join(d, 'draft'));
   assert.equal(f.draftFile('a.md'), join(d, 'draft', 'a.md'));
@@ -104,7 +100,7 @@ test('runProject, runDate, runFiles, roleSaveFiles, runFilesOrFlat, sourceFiles'
   assert.equal(f.tmp, join(d, 'apply', 'tmp'));
   assert.equal(f.moving, join(d, 'apply', 'moving'));
   assert.equal(f.body, join(d, 'commit', 'body.txt'));
-  assert.equal(f.roleSave('writer', 1), join(d, 'write', 'role-writer-1.json'));
+  assert.equal(f.roleSave('drafter', 1), join(d, 'draft', 'role-drafter-1.json'));
 
   const dir = tmp();
   mkdirSync(join(dir, 'extract'), { recursive: true });

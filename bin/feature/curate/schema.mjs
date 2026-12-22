@@ -1,15 +1,11 @@
-// Curate batch and report schemas and validation.
+// Curate batch schema and validation.
 import { one } from '../../infra/util.mjs';
-import { DATE_RE } from '../../infra/time.mjs';
-import { SKIP_REASONS } from '../../entity/ledger.mjs';
 import { isProjectName } from '../../entity/project.mjs';
 import { CLASSES } from '../../entity/findings.mjs';
-import { curatableLines, EXTRACT_SECTIONS } from '../../infra/sections.mjs';
+import { curatableItems, EXTRACT_SECTIONS } from '../../infra/sections.mjs';
 
-const LABELS = ['fact', 'lesson'];
+const LABELS = ['lesson'];
 const DROP = 'drop';
-const STATUSES = ['updated', 'skip'];
-export const WRITES = ['updated'];
 
 /**
  * @param {Record<string, unknown>} obj
@@ -62,37 +58,10 @@ export function validateBatch(obj, unitsInfo, proj, has) {
       if (lineOk && !invalid) { const key = `${u.log}:${c.line}`, n = (seen.get(key) || 0) + 1; seen.set(key, n); out.id = `${key}:${n}`; }
       cands.push(out);
     });
-    if (typeof u.logText === 'string') for (const l of curatableLines(u.logText, EXTRACT_SECTIONS)) if (!seen.has(`${u.log}:${l}`)) fail(CLASSES.omission, `${u.log}: line ${l} of ${u.log} has no candidate`, `${u.log}:${l}`);
-  }
-  return { errors, cands };
-}
-
-/** @param {{ target?: unknown, status?: unknown, summary?: unknown, claims?: unknown, reason?: unknown, ungrepped?: unknown, skipped_before?: unknown }} r */
-export function validateReport(r) {
-  /** @type {string[]} */
-  const e = [];
-  if (!r || typeof r !== 'object') return ['not an object'];
-  const tOk = typeof r.target === 'string' && /^[^/]+\/[^/]+$/.test(r.target) && !r.target.split('/').some(s => s === '.' || s === '..');
-  if (!tOk) e.push(`target '${r.target}' must be <scope>/<slug>`);
-  if (!STATUSES.includes(/** @type {string} */ (r.status))) e.push(`status '${r.status}' not in ${STATUSES.join('|')}`);
-  if (typeof r.summary !== 'string' || !r.summary.trim()) e.push('summary missing');
-  if (!Array.isArray(r.claims) || r.claims.length === 0 || !r.claims.every(id => typeof id === 'string' && id.trim())) {
-    e.push('claims must be a non-empty array');
-  }
-  if (r.status === 'skip') {
-    if (!r.reason || !SKIP_REASONS.includes(/** @type {string} */ (r.reason))) {
-      e.push(`skip needs reason in ${SKIP_REASONS.join('|')}`);
+    if (typeof u.logText === 'string') for (const it of curatableItems(u.logText, EXTRACT_SECTIONS)) {
+      if (seen.has(`${u.log}:${it.line}`)) continue;
+      cands.push({ log: u.log, line: it.line, section: it.section, claim: it.text.trim(), label: DROP, reason: 'no-lesson', id: `${u.log}:${it.line}:1` });
     }
   }
-  if (r.ungrepped !== undefined && typeof r.ungrepped !== 'boolean') {
-    e.push('ungrepped must be boolean');
-  }
-  if (r.skipped_before !== undefined) {
-    const sb = /** @type {{ date?: unknown, reason?: unknown } | null} */ (r.skipped_before);
-    const ok = sb && typeof sb === 'object' && !Array.isArray(sb)
-      && typeof sb.date === 'string' && DATE_RE.test(sb.date)
-      && typeof sb.reason === 'string' && sb.reason.trim() !== '';
-    if (!ok) e.push('skipped_before must be {date, reason}');
-  }
-  return e;
+  return { errors, cands };
 }

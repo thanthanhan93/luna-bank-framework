@@ -64,13 +64,10 @@ test('claudeArgv: prompt position, inline agents, scoped permissions', () => {
   assert.ok(!allowed.some(x => x.startsWith('Write(') && x.includes(realpathSync(bank))));
 });
 
-test('claudeArgv: writer and extractor run at effort low, drafter carries no --effort, prompt and --bare keep their slots', () => {
-  const w = claudeArgv({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'do it' });
-  assert.equal(w[w.indexOf('--effort') + 1], 'low');
-  assert.ok(w.includes('--effort'));
-  assert.equal(w[1], 'do it'); assert.equal(w[2], '--bare');
+test('claudeArgv: extractor runs at effort low, drafter carries no --effort, prompt and --bare keep their slots', () => {
   const e = claudeArgv({ role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p' });
   assert.equal(e[e.indexOf('--effort') + 1], 'low');
+  assert.equal(e[1], 'p'); assert.equal(e[2], '--bare');
   assert.ok(!claudeArgv({ role: 'drafter', runDir: tmp(), bank: tmp(), prompt: 'p' }).includes('--effort'));
 });
 
@@ -93,14 +90,12 @@ async function loadRunnerWithEnv(vars) {
   }
 }
 
-test('claudeArgv: BANK_CURATE_WRITER_* and BANK_CURATE_DRAFTER_* env overrides change model and effort; empty effort omits --effort', async () => {
+test('claudeArgv: BANK_CURATE_EXTRACTOR_* and BANK_CURATE_DRAFTER_* env overrides change model and effort; empty effort omits --effort', async () => {
   const runDir = tmp(), bank = tmp();
   const after = (/** @type {string[]} */ a, /** @type {string} */ f) => a[a.indexOf(f) + 1];
   const m = await loadRunnerWithEnv({
     BANK_CURATE_EXTRACTOR_MODEL: 'sonnet',
     BANK_CURATE_EXTRACTOR_EFFORT: 'high',
-    BANK_CURATE_WRITER_MODEL: 'opus',
-    BANK_CURATE_WRITER_EFFORT: 'high',
     BANK_CURATE_DRAFTER_MODEL: 'haiku',
     BANK_CURATE_DRAFTER_EFFORT: 'medium',
   });
@@ -108,10 +103,6 @@ test('claudeArgv: BANK_CURATE_WRITER_* and BANK_CURATE_DRAFTER_* env overrides c
   assert.equal(after(x, '--model'), 'sonnet');
   assert.equal(after(x, '--effort'), 'high');
   assert.equal(JSON.parse(after(x, '--agents'))['curate-extractor'].model, 'sonnet');
-  const w = m.claudeArgv({ role: 'writer', runDir, bank, prompt: 'p' });
-  assert.equal(after(w, '--model'), 'opus');
-  assert.equal(after(w, '--effort'), 'high');
-  assert.equal(JSON.parse(after(w, '--agents'))['curate-writer'].model, 'opus');
   const d = m.claudeArgv({ role: 'drafter', runDir, bank, prompt: 'p' });
   assert.equal(after(d, '--model'), 'haiku');
   assert.equal(after(d, '--effort'), 'medium');
@@ -130,7 +121,7 @@ test('claudeArgv: only the drafter may Read framework skills; writes stay in the
   assert.ok(allowed('drafter').includes(fwScope));
   assert.ok(allowed('drafter').includes(cmdScope));
   for (const s of droppedScopes) assert.ok(!allowed('drafter').includes(s));
-  for (const r of /** @type {CurateRole[]} */ (['extractor', 'writer'])) {
+  for (const r of /** @type {CurateRole[]} */ (['extractor'])) {
     assert.ok(!allowed(r).includes(fwScope), r);
     assert.ok(!allowed(r).includes(cmdScope), r);
     for (const s of droppedScopes) assert.ok(!allowed(r).includes(s), r);
@@ -139,7 +130,7 @@ test('claudeArgv: only the drafter may Read framework skills; writes stay in the
 });
 
 test('agentsJson: the drafter definition allows Edit and disallows Bash, as its agent file says', () => {
-  for (const role of /** @type {CurateRole[]} */ (['extractor', 'writer', 'drafter'])) {
+  for (const role of /** @type {CurateRole[]} */ (['extractor', 'drafter'])) {
     const def = JSON.parse(agentsJson(role))[ROLES[role].agent];
     assert.ok(!def.disallowedTools.includes('Edit'), role);
     assert.ok(def.disallowedTools.includes('Bash'), role);
@@ -222,12 +213,12 @@ test('parseResult: is_error with a non-error subtype reports the result text, no
 
 test('spawnRole: is_error stdout with subtype success reports the result text over the stderr warning', async () => {
   const stdout = JSON.stringify([{ type: 'result', subtype: 'success', is_error: true, result: 'API Error 404 model not found' }]);
-  const r = await callSpawnRole({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.stderr.emit('data', '[claude-code:unrecognized_model] {}'); c.emit('close', 1); }) });
+  const r = await callSpawnRole({ role: 'drafter', runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.stderr.emit('data', '[claude-code:unrecognized_model] {}'); c.emit('close', 1); }) });
   assert.equal(r.ok, false); assert.match(/** @type {string} */ (r.error), /API Error 404/);
 });
 
 test('spawnRole: returns model from the first system init event, undefined when missing', async () => {
-  const base = { role: /** @type {CurateRole} */ ('writer'), runDir: tmp(), bank: tmp(), prompt: 'p' };
+  const base = { role: /** @type {CurateRole} */ ('drafter'), runDir: tmp(), bank: tmp(), prompt: 'p' };
   const stream = [
     { type: 'system', subtype: 'init', model: 'role-strong[1m]' },
     { type: 'system', subtype: 'init', model: 'other-model' },
@@ -250,7 +241,7 @@ test('spawnRole: returns model from the first system init event, undefined when 
 });
 
 test('spawnRole: timeout path preserves init model when system init event was emitted', async () => {
-  const base = { role: /** @type {CurateRole} */ ('writer'), runDir: tmp(), bank: tmp(), prompt: 'p' };
+  const base = { role: /** @type {CurateRole} */ ('drafter'), runDir: tmp(), bank: tmp(), prompt: 'p' };
   const initLine = JSON.stringify({ type: 'system', subtype: 'init', model: 'role-strong[1m]' }) + '\n';
   const r = await callSpawnRole({ ...base, timeoutMs: 20, spawnImpl: fakeSpawn(c => c.stdout.emit('data', initLine)) });
   assert.equal(r.ok, false);
@@ -270,15 +261,15 @@ test('spawnRole: success, nonzero exit, timeout', async () => {
 
 test('spawnRole: saveTo receives the raw stdout, result shape unchanged; an unwritable saveTo changes nothing', async () => {
   const stdout = '{"type":"result","total_cost_usd":0.02}';
-  const base = { role: /** @type {CurateRole} */ ('writer'), runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.emit('close', 0); }) };
-  const saveTo = join(tmp(), 'role-writer-1.json');
+  const base = { role: /** @type {CurateRole} */ ('drafter'), runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.emit('close', 0); }) };
+  const saveTo = join(tmp(), 'role-drafter-1.json');
   assert.deepEqual(await callSpawnRole({ ...base, saveTo }), { ok: true, code: 0, costUsd: 0.02 });
   assert.equal(readFileSync(saveTo, 'utf8'), stdout);
   assert.deepEqual(await callSpawnRole({ ...base, saveTo: join(tmp(), 'missing-dir', 'x.json') }), { ok: true, code: 0, costUsd: 0.02 });
 });
 
 test('spawnRole: saveTo holds the stdout collected so far on timeout, and is not written on spawn error', async () => {
-  const base = { role: /** @type {CurateRole} */ ('writer'), runDir: tmp(), bank: tmp(), prompt: 'p' };
+  const base = { role: /** @type {CurateRole} */ ('drafter'), runDir: tmp(), bank: tmp(), prompt: 'p' };
   const to = join(tmp(), 'to.json');
   const r = await callSpawnRole({ ...base, saveTo: to, timeoutMs: 20, spawnImpl: fakeSpawn(c => c.stdout.emit('data', 'partial')) });
   assert.equal(r.error, 'timeout');
@@ -290,7 +281,7 @@ test('spawnRole: saveTo holds the stdout collected so far on timeout, and is not
 });
 
 test('spawnRole: non-zero exit reports the stdout result subtype, not the stderr warning; cost kept', async () => {
-  const base = { role: /** @type {CurateRole} */ ('writer'), runDir: tmp(), bank: tmp(), prompt: 'p' };
+  const base = { role: /** @type {CurateRole} */ ('drafter'), runDir: tmp(), bank: tmp(), prompt: 'p' };
   const stdout = JSON.stringify([{ type: 'result', subtype: 'error_max_budget_usd', total_cost_usd: 0.4 }]);
   const r = await callSpawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.stderr.emit('data', '[claude-code:unrecognized_model] {"model":"role-strong[1m]"}'); c.emit('close', 1); }) });
   assert.equal(r.ok, false); assert.match(/** @type {string} */ (r.error), /error_max_budget_usd/); assert.equal(r.costUsd, 0.4); assert.equal(r.code, 1);
@@ -351,13 +342,13 @@ test('resultText: extracts result text from stdout; garbage gives empty string',
 test('spawnRole: out missing, stale or not JSON fails with path, reason and result text; a fenced value is repaired in place; cost kept; valid passes', async () => {
   const stdout = JSON.stringify([{ type: 'result', subtype: 'success', is_error: false, result: 'wrote it', total_cost_usd: 0.02 }]);
   /** @param {string} out @param {() => void} [write] @param {Record<string, unknown>} [extra] */
-  const go = (out, write, extra = {}) => callSpawnRole({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', out, ...extra, spawnImpl: fakeSpawn(c => { write?.(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
-  const d = tmp(), f = join(d, 'manifest.json');
+  const go = (out, write, extra = {}) => callSpawnRole({ role: 'drafter', runDir: tmp(), bank: tmp(), prompt: 'p', out, ...extra, spawnImpl: fakeSpawn(c => { write?.(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
+  const d = tmp(), f = join(d, 'drafts.json');
   const miss = await go(f);
   assert.equal(miss.ok, false); assert.equal(miss.output, true); assert.equal(miss.costUsd, 0.02);
   assert.match(/** @type {string} */ (miss.error), new RegExp(`output ${f}: missing; result: wrote it`));
   const bad = await go(f, () => writeFileSync(f, '[] [{"a":1}]'));
-  assert.equal(bad.ok, false); assert.match(/** @type {string} */ (bad.error), /output .*manifest\.json: .*JSON/);
+  assert.equal(bad.ok, false); assert.match(/** @type {string} */ (bad.error), /output .*drafts\.json: .*JSON/);
   const fenced = await go(f, () => writeFileSync(f, 'Here it is:\n```json\n[{"a":"]"}]\n```\nDone.'));
   assert.equal(fenced.ok, true, fenced.error); assert.equal(readFileSync(f, 'utf8'), '[{"a":"]"}]\n');
   writeFileSync(f, '[]'); utimesSync(f, new Date(0), new Date(0));
@@ -411,12 +402,10 @@ test('agyArgv: embeds agent body without BARE_NOTE, reads model per role from cf
     const allow = (/** @type {CurateRole} */ role) => JSON.parse(agyArgv({ role, runDir, bank, prompt: 'p' }).at(-1) ?? '').permissions.allow;
     const skillsRead = [FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR].map(d => `read_file(${realOrSelf(d)})`);
     assert.deepEqual(allow('drafter'), [`write_file(${rd})`, `edit_file(${rd})`, `read_file(${realpathSync(bank)})`, ...skillsRead]);
-    for (const r of /** @type {CurateRole[]} */ (['extractor', 'writer'])) for (const e of skillsRead) assert.ok(!allow(r).includes(e), r);
-    assert.deepEqual(JSON.parse(agyArgv({ role: 'writer', runDir, prompt: 'p' }).at(-1) ?? '').permissions.allow.at(-1), `read_file(${realOrSelf(join(runDir, '..'))})`);
+    for (const r of /** @type {CurateRole[]} */ (['extractor'])) for (const e of skillsRead) assert.ok(!allow(r).includes(e), r);
 
     process.env.BANK_CURATE_AGY_EXTRACTOR_MODEL = 'custom-agy-model';
     assert.equal(agyArgv({ role: 'extractor', runDir, bank, prompt: 'p' }).at(a.indexOf('--model') + 1), 'custom-agy-model');
-    assert.equal(agyArgv({ role: 'writer', runDir, bank, prompt: 'p' })[a.indexOf('--model') + 1], cfg('curate.agy_writer_model'));
     assert.equal(agyArgv({ role: 'drafter', runDir, bank, prompt: 'p' })[a.indexOf('--model') + 1], cfg('curate.agy_drafter_model'));
   } finally {
     if (prev === undefined) delete process.env.BANK_CURATE_AGY_EXTRACTOR_MODEL;
@@ -442,23 +431,23 @@ test('spawnRole: backend=agy spawns agy binary with agyArgv; default spawns clau
     assert.deepEqual(calls[0].args, claudeArgv({ role: 'extractor', runDir, bank, prompt: 'p' }));
 
     process.env.BANK_CURATE_BACKEND = 'agy';
-    await callSpawnRole({ role: 'writer', runDir, bank, prompt: 'p', spawnImpl: captureSpawn });
+    await callSpawnRole({ role: 'drafter', runDir, bank, prompt: 'p', spawnImpl: captureSpawn });
     assert.equal(calls[1].cmd, SANDBOX_EXEC);
-    assert.deepEqual(calls[1].args.slice(2), ['agy', ...agyArgv({ role: 'writer', runDir, bank, prompt: 'p' })]);
-    const writerProfile = calls[1].args[1];
+    assert.deepEqual(calls[1].args.slice(2), ['agy', ...agyArgv({ role: 'drafter', runDir, bank, prompt: 'p' })]);
+    const drafterProfile = calls[1].args[1];
     assert.equal(calls[1].args[0], '-p');
-    assert.ok(writerProfile.includes(`(subpath "${realOrSelf(bank)}")`), 'bank readable');
-    assert.ok(writerProfile.includes(`(subpath "${realOrSelf(runDir)}")`), 'run dir readable and writable');
-    assert.ok(!writerProfile.includes(realOrSelf(FRAMEWORK_SKILLS_DIR)), 'writer gets no framework dirs');
+    assert.ok(drafterProfile.includes(`(subpath "${realOrSelf(bank)}")`), 'bank readable');
+    assert.ok(drafterProfile.includes(`(subpath "${realOrSelf(runDir)}")`), 'run dir readable and writable');
+    assert.ok(drafterProfile.includes(realOrSelf(FRAMEWORK_SKILLS_DIR)), 'drafter reads framework skills');
 
     process.env.BANK_AGY_BIN = '/custom/bin/agy';
-    await callSpawnRole({ role: 'drafter', runDir, bank, prompt: 'p', spawnImpl: captureSpawn });
+    await callSpawnRole({ role: 'extractor', runDir, bank, prompt: 'p', spawnImpl: captureSpawn });
     assert.equal(calls[2].cmd, SANDBOX_EXEC);
-    assert.deepEqual(calls[2].args.slice(2), ['/custom/bin/agy', ...agyArgv({ role: 'drafter', runDir, bank, prompt: 'p' })]);
-    for (const d of [FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR]) assert.ok(calls[2].args[1].includes(`(subpath "${realOrSelf(d)}")`), d);
+    assert.deepEqual(calls[2].args.slice(2), ['/custom/bin/agy', ...agyArgv({ role: 'extractor', runDir, bank, prompt: 'p' })]);
+    for (const d of [FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR]) assert.ok(!calls[2].args[1].includes(`(subpath "${realOrSelf(d)}")`), d);
 
     const n = calls.length;
-    const closed = await callSpawnRole({ role: 'writer', runDir, bank, prompt: 'p', spawnImpl: captureSpawn, canSandbox: false });
+    const closed = await callSpawnRole({ role: 'drafter', runDir, bank, prompt: 'p', spawnImpl: captureSpawn, canSandbox: false });
     assert.equal(closed.ok, false);
     assert.match(/** @type {string} */ (closed.error), /sandbox-exec/);
     assert.equal(calls.length, n, 'agy never spawned unsandboxed');
@@ -674,12 +663,10 @@ test('spawnRole: unknown BANK_CURATE_BACKEND resolves ok:false naming the bad va
 
 test('roleModel: returns agy cfg models with null effort for agy, and ROLES models/efforts for claude', () => {
   assert.deepEqual(roleModel('extractor', {}), { model: 'haiku', effort: 'low' });
-  assert.deepEqual(roleModel('writer', {}), { model: 'sonnet', effort: 'low' });
   assert.deepEqual(roleModel('drafter', {}), { model: 'sonnet', effort: null });
 
   const agyEnv = { BANK_CURATE_BACKEND: 'agy' };
   assert.deepEqual(roleModel('extractor', agyEnv), { model: cfg('curate.agy_extractor_model', agyEnv), effort: null });
-  assert.deepEqual(roleModel('writer', agyEnv), { model: cfg('curate.agy_writer_model', agyEnv), effort: null });
   assert.deepEqual(roleModel('drafter', agyEnv), { model: cfg('curate.agy_drafter_model', agyEnv), effort: null });
 });
 

@@ -1,4 +1,4 @@
-// Curate dispatcher; commands live in <cmd>.mjs beside it (grep in repo-grep.mjs, inputs in inputs.mjs). Spec: docs/proposals/2026-10-24-curate-role-split.md (decisions 3, 6, 8, 9, 10).
+// Curate dispatcher; commands live in <cmd>.mjs beside it (inputs in inputs.mjs). Spec: docs/proposals/2026-10-24-curate-role-split.md (decisions 3, 6, 8, 9, 10).
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../../infra/roots.mjs';
@@ -12,13 +12,11 @@ import { verify } from './verify.mjs';
 import { repair } from './repair.mjs';
 import { apply, recoverApply } from './apply.mjs';
 import { commit } from './commit.mjs';
-import { repoGrep } from './repo-grep.mjs';
 import { curateInputs } from './inputs.mjs';
 
 export { pairUnits, unitText } from '../../infra/sections.mjs';
-export { validateReport } from './schema.mjs';
 export {
-  summaryLines, appendTodo, outcomeLines,
+  appendTodo, outcomeLines,
 } from './reports.mjs';
 
 
@@ -83,7 +81,7 @@ export async function curateCmd(sub, args) {
       recoverApply(R);
     }
     /** @type {Record<string, (R: any, ctx: any) => unknown>} */
-    const handlers = { validate, verify, repair, apply, commit, grep: repoGrep, inputs: curateInputs };
+    const handlers = { validate, verify, repair, apply, commit, inputs: curateInputs };
     return await handlers[sub](R, ctx);
   } catch (e) {
     const err = /** @type {Error} */ (e);

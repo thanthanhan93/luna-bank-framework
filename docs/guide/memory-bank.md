@@ -145,14 +145,14 @@ flowchart TD
 
 === "3. Ghi note và overview"
 
-    Phiên ghi fact đã xác minh và đạt test, hoặc cập nhật pointer; Curate đề xuất note từ log; `/overview` viết lại overview theo yêu cầu.
+    Phiên ghi fact đã xác minh và đạt test, hoặc cập nhật pointer; `/overview` viết lại overview theo yêu cầu.
     Frontmatter có `created:` và `summary:` tối đa 80 ký tự; fact thường có `(source: ...)` trên từng dòng, còn overview và note cũ có thể dùng `source:` trong frontmatter.
 
 === "4. Sửa sai và đánh dấu hết hiệu lực"
 
     Nếu một fact cũ không còn đúng, đánh dấu `invalid_at:` trên dòng fact; nếu cả note không còn đúng, đặt trường đó trong frontmatter.
     File và nội dung được giữ lại: fact đã đánh dấu rời khỏi search, còn note đã đánh dấu rời khỏi cả INDEX và search.
-    Khi bạn chỉ nói một note hoặc rule sai mà chưa yêu cầu sửa, protocol ghi `CORRECTS` vào log và kiểm chứng lại trước khi sửa.
+    Khi bạn chỉ nói một rule sai mà chưa yêu cầu sửa, protocol ghi `CORRECTS` vào log và kiểm chứng lại trước khi sửa; note sai do phiên kiểm chứng và sửa ngay.
 
 ??? info "Chi tiết cấu trúc overview và kiểm tra bằng `bank check`"
     - **Overview (`knowledge/<project>/overview.md`).** Chứa `Purpose` và các pointer như `Aliases`, `Docs`, `Entry points`, `Related`.
@@ -168,7 +168,7 @@ flowchart LR
     ST["Mở phiên<br/>Nạp glossary, protocol,<br/>rules, skills + log-sweep"]:::work --> WR["Trong phiên<br/>Cập nhật Done, Failures,<br/>Lessons, Facts, Open"]:::work
     WR -->|"Chuyển giao"| HO["Ghi Handoff:<br/>vào log hoặc memory/"]:::rule
     WR -->|"Đóng phiên"| CL["Đóng log khi bạn báo kết thúc"]:::work
-    CL --> CU["Curate archive log & stub<br/>+ đề xuất note/rule/skill"]:::skill
+    CL --> CU["Curate archive log & stub<br/>+ đề xuất rule/skill"]:::skill
     WR -->|"Backlog item"| BL["todo → ready → running<br/>→ review / blocked → done"]:::store
 ```
 

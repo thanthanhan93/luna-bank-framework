@@ -14,13 +14,12 @@ import { parse } from '../../infra/frontmatter.mjs';
 import { agySandboxProfile, sandboxed, sandboxAvailable } from '../../infra/agy-sandbox.mjs';
 import { cleanJson } from './repair.mjs';
 
-/** @typedef {'extractor' | 'writer' | 'drafter'} CurateRole */
+/** @typedef {'extractor' | 'drafter'} CurateRole */
 /** @typedef {{ agent: string, model: string, effort?: string, budgetUsd: number, timeoutMs: number }} RoleSpec */
 
 /** @type {Record<CurateRole, RoleSpec>} */
 export const ROLES = {
   extractor: { agent: 'curate-extractor', model: cfg('curate.extractor_model'), effort: cfg('curate.extractor_effort') || undefined, budgetUsd: cfg('curate.extractor_budget_cents') / 100, timeoutMs: cfg('curate.agent_timeout_ms') },
-  writer: { agent: 'curate-writer', model: cfg('curate.writer_model'), effort: cfg('curate.writer_effort') || undefined, budgetUsd: cfg('curate.writer_budget_cents') / 100, timeoutMs: cfg('curate.agent_timeout_ms') },
   drafter: { agent: 'curate-drafter', model: cfg('curate.drafter_model'), effort: cfg('curate.drafter_effort') || undefined, budgetUsd: cfg('curate.drafter_budget_cents') / 100, timeoutMs: cfg('curate.agent_timeout_ms') },
 };
 
@@ -70,7 +69,6 @@ export function claudeArgv({ role, runDir, bank, prompt }) {
 /** @type {Record<CurateRole, string>} */
 const AGY_MODEL_KEYS = {
   extractor: 'curate.agy_extractor_model',
-  writer: 'curate.agy_writer_model',
   drafter: 'curate.agy_drafter_model',
 };
 

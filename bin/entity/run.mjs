@@ -36,16 +36,12 @@ export function runFiles(dir) {
     prepPrompt: k => at('prep', `batch-${k}.prompt.md`),
     /** @param {string | number} k */
     extractOut: k => at('extract', `batch-${k}.json`),
-    claimsFact: at('validate', 'claims-fact.json'),
     claimsLesson: at('validate', 'claims-lesson.json'),
     drops: at('validate', 'drops.json'),
-    claimsGrepped: at('grep', 'claims-fact-grepped.json'),
     index: at('inputs', 'index.txt'),
     rules: at('inputs', 'rules.json'),
     skills: at('inputs', 'skills.txt'),
     decisions,
-    manifest: at('write', 'manifest.json'),
-    stage: at('write', 'stage'),
     drafts: at('draft', 'drafts.json'),
     draftDir,
     /** @param {string} target */
@@ -64,10 +60,11 @@ export function runFiles(dir) {
   };
 }
 /** @type {Record<string, string>} */
-const ROLE_STEP = { extractor: 'extract', writer: 'write', drafter: 'draft' };
+const ROLE_STEP = { extractor: 'extract', drafter: 'draft' };
+const ROLE_STEPS_ALL = ['extract', 'write', 'draft'];
 
 /** @param {string} dir */
-export const roleSaveFiles = dir => Object.values(ROLE_STEP).flatMap(step => {
+export const roleSaveFiles = dir => ROLE_STEPS_ALL.flatMap(step => {
   try { return readdirSync(join(dir, step)).filter(f => /^role-.*\.json$/.test(f)).sort().map(f => join(dir, step, f)); } catch { return []; }
 });
 

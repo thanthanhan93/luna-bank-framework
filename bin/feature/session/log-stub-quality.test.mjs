@@ -226,7 +226,7 @@ test('B9 stub: redaction in denied and backlog arg', () => {
 test('log-stub: stamp write error is swallowed, log stays unstamped and curate prep waits for fresh window', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
   const bank = mkbank(), repo = mkrepo('sterr'), dir = join(bank, 'work/sterr/log'), tr = join(tmp(), 't.jsonl');
   const logRel = 'work/sterr/log/2026-01-01-0900-w.md', logFile = join(bank, logRel);
-  put(bank, logRel, '# w\nFacts:\n- a fact\n');
+  put(bank, logRel, '# w\nFacts:\n- a fact\nLessons:\n- a lesson\n');
   g(bank, 'add', '-A'); g(bank, 'commit', '-q', '-m', 'seed');
   writeFileSync(tr, jl(uMsg('go'), tUse('Write', { file_path: logFile, content: 'x' }, 'w1')));
   chmodSync(logFile, 0o444);

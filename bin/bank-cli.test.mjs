@@ -502,7 +502,7 @@ test('audited non-backlog commands expose required args, valid values, and prere
     ['sync', [/\[--msg <file>\] \[--bg\]/, /commit and push bank changes$/m]],
     ['skills-sync', [/\[--hook\]/, /SessionStart reloadSkills JSON/]],
     ['curate', [/apply --run <id>.*requires ready state/, /commit --run <id>.*requires ready or reviewed state/]],
-    ['context', [/agent <extractor\|writer\|drafter>/]],
+    ['context', [/agent <extractor\|drafter>/]],
     ['guard', [/run <prompt-submit\|before-tool\|after-tool\|pre-compact\|subagent-start> --cli <claude\|opencode>/, /\[--guard <g>\].*\[--detail <d>\].*\[--sid <id>\] \[--cwd <dir>\]/]],
     ['curate-bg', [/\[--quiet\] \[--project <p>\]/, /exits 0 without bank/, /--off/, /--on/]],
     ['audit', [/snapshot \[--due\] \[--bg\]/, /requires bank unless --bg/, /report \[--id <x>\] \[--all\] \[--json\] \[--offline\]/, /report --pr <n> \[--offline\] \[--json\]/, /<n> >= 1; incompatible with --id\/--all/, /skill-idle \[--weeks <n>\] \[--bank <dir>\] \[--json\] {3}per-skill idle weeks, misses and status$/m]],

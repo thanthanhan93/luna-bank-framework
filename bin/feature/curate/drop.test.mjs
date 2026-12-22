@@ -22,7 +22,7 @@ test('dropItems: a resume that drops the same target again merges it into one ap
   const F = runFiles(dir);
   putIn(F.dropped, JSON.stringify([{ target: 'rules/p/r.md', reason: 'verify: x', src: ['a.md'] }]));
   putIn(F.drafts, JSON.stringify([{ target: 'rules/p/r.md', claims: ['b.md:1:1'] }]));
-  quiet(() => dropItems({ dir }, { writer: [], drafter: [item('rules/p/r.md', 'x')] }));
+  quiet(() => dropItems({ dir }, { drafter: [item('rules/p/r.md', 'x')] }));
   assert.deepEqual(readJ(F.dropped), [{ target: 'rules/p/r.md', reason: 'verify: x', src: ['a.md', 'b.md'] }]);
 });
 
@@ -34,7 +34,7 @@ test('dropItems: a draft target that escapes the draft dir drops its entry and r
   fs.writeFileSync(outside, 'x');
   const target = '../../keep.md';
   putIn(F.drafts, JSON.stringify([{ target, claims: ['a.md:1:1'] }]));
-  quiet(() => dropItems({ dir }, { writer: [], drafter: [item(target, 'bad target')] }));
+  quiet(() => dropItems({ dir }, { drafter: [item(target, 'bad target')] }));
   assert.deepEqual(readJ(F.drafts), []);
   assert.equal(fs.existsSync(outside), true);
   assert.deepEqual(readJ(F.dropped).map((/** @type {{ target: string }} */ x) => x.target), [target]);

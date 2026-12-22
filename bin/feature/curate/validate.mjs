@@ -1,4 +1,4 @@
-// curate validate: checks batch JSONs from extractors and writes claims-<kind>.json
+// curate validate: checks batch JSONs from extractors and writes claims-lesson.json
 import { runFiles } from '../../entity/run.mjs';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,8 +20,8 @@ export function validate(R, ctx) {
   const errs = [];
   /** @type {number[]} */
   const failed = [];
-  /** @type {{ fact: Map<unknown, Array<Record<string, unknown>>>, lesson: Array<Record<string, unknown>>, drop: Array<Record<string, unknown>> }} */
-  const c = { fact: new Map(), lesson: [], drop: [] };
+  /** @type {{ lesson: Array<Record<string, unknown>>, drop: Array<Record<string, unknown>> }} */
+  const c = { lesson: [], drop: [] };
 
   for (let k = 1; k <= n; k++) {
     /** @param {string} f */
@@ -46,13 +46,7 @@ export function validate(R, ctx) {
       failed.push(k);
       errs.push(...v.errors.map(x => `batch-${k}: ${x.message}`));
     } else {
-      for (const x of v.cands) {
-        if (x.label === 'fact') {
-          (c.fact.get(x.scope) || /** @type {Array<Record<string, unknown>>} */ (c.fact.set(x.scope, []).get(x.scope))).push(x);
-        } else {
-          c[/** @type {'lesson' | 'drop'} */ (x.label)].push(x);
-        }
-      }
+      for (const x of v.cands) c[/** @type {'lesson' | 'drop'} */ (x.label)].push(x);
     }
   }
 
@@ -66,8 +60,6 @@ export function validate(R, ctx) {
   const claimObj = x => ({ id: x.id, line: x.line, section: x.section, claim: x.claim, scope: x.scope, log: x.log });
   const loadedByLog = new Map((R.units || []).filter(u => Array.isArray(u.loadedSkills) && u.loadedSkills.length).map(u => [u.log, u.loadedSkills]));
 
-  const facts = [...c.fact.values()].flat();
-  writeJson(runFiles(R.dir).claimsFact, facts.map(claimObj));
   writeJson(runFiles(R.dir).claimsLesson, c.lesson.map(x => {
     const loaded = loadedByLog.get(/** @type {string} */ (x.log));
     return { ...claimObj(x), ...(x.quote ? { quote: x.quote } : {}), ...(loaded ? { loaded_skills: loaded } : {}) };
@@ -75,10 +67,8 @@ export function validate(R, ctx) {
   writeJson(runFiles(R.dir).drops, c.drop);
   for (const x of c.drop) appendFinding(R.dir, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'validate', severity: 'dropped', message: `dropped ${x.reason} ${x.id ?? x.src ?? x.log}: ${x.claim}`, src: x.src ?? `${x.log}:${x.line}` })));
 
-  const factCount = facts.length;
   console.log(
-    `validated ${n} batches: ${factCount} facts in ${c.fact.size} scopes, ` +
-    `${c.lesson.length} lessons, ${c.drop.length} drops`
+    `validated ${n} batches: ${c.lesson.length} lessons, ${c.drop.length} drops`
   );
   return 0;
 }
