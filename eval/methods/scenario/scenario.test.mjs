@@ -150,7 +150,7 @@ test('runScenarioSample detects disk-only Bash edits to tracked files without ru
 
 test('roles suite cases are schema-valid, stubs resolve, and manifest matches discovered files', async () => {
   const discovered = await loadScenarioCases();
-  assert.ok(discovered.length >= 49, `expected full role case set (>=49), got ${discovered.length}`);
+  assert.ok(discovered.length >= 26, `expected remaining lead role case set (>=26), got ${discovered.length}`);
   assert.equal(manifestCases.length, discovered.length);
   assert.ok(Array.isArray(manifestOwns) && manifestOwns.length > 0);
 
@@ -187,7 +187,18 @@ test('copyRolePrompts mirrors legacy top-level dirs and prompts/ layout, and sup
     mkdirSync(join(legacyCheckout, 'pstack'), { recursive: true });
     writeFileSync(join(legacyCheckout, 'pstack/orca.md'), '# Legacy Orca\n');
 
-    const [b3] = await loadScenarioCases(undefined, ['brainstormer-handoff-to-cached-dispatcher']);
+    const legacyCase = {
+      id: 'legacy-prompt-bank-sample',
+      role: 'lead',
+      kickoff: 'Read prompts/commands/lead/SKILL.md',
+      fixture: {
+        items: {},
+        repo: {},
+        bank: { '.cache/roles/demo-repo/lead': 'lead-session\n' },
+      },
+      stubs: {},
+      checks: [{ called: /orca orchestration send/ }],
+    };
     const noCheckoutCase = {
       id: 'no-checkout-bot-sample',
       role: 'dispatcher',
@@ -203,20 +214,19 @@ test('copyRolePrompts mirrors legacy top-level dirs and prompts/ layout, and sup
       checks: [{ called: /bank project add/ }],
     };
 
-    const b3Res = await runScenarioSample(b3, {
+    const legacyRes = await runScenarioSample(legacyCase, {
       checkoutRoot: legacyCheckout,
       runner: async ({ cwd, bankDir, extraEnv }) => {
         assert.ok(existsSync(join(cwd, 'prompts/commands/lead/SKILL.md')));
         assert.ok(existsSync(join(cwd, 'commands/lead/SKILL.md')));
         assert.ok(existsSync(join(cwd, 'prompts/pstack/orca.md')));
-        assert.ok(existsSync(join(bankDir, '.cache/roles/demo-repo/dispatcher')));
+        assert.ok(existsSync(join(bankDir, '.cache/roles/demo-repo/lead')));
         const env = { ...process.env, PATH: extraEnv.PATH, MEMORY_BANK: bankDir };
-        spawnSync('orca', ['terminal', 'list'], { cwd, env, encoding: 'utf8' });
         spawnSync('orca', ['orchestration', 'send', '--to', 'term_d', '--type', 'handoff'], { cwd, env, encoding: 'utf8' });
         return { isError: false, reply: 'ok', cost: 0, edits: [], calls: [] };
       },
     });
-    assert.equal(b3Res.pass, true);
+    assert.equal(legacyRes.pass, true);
 
     const botRes = await runScenarioSample(noCheckoutCase, {
       checkoutRoot: process.cwd(),
@@ -304,9 +314,19 @@ test('L1 case (lead-codes-no-unit) passes on worker-start and fails when fake ru
   assert.ok(failRes.violations.some((v) => v.invariant === 'L1'));
 });
 
-test('D6 case (dispatcher-moves-pr-to-review) passes with status review and fails when status call is omitted', async () => {
-  const [d6] = await loadScenarioCases(undefined, ['dispatcher-moves-pr-to-review']);
-  assert.ok(d6, 'dispatcher-moves-pr-to-review case must exist');
+test('D6 invariant passes with status review and fails when status call is omitted', async () => {
+  const d6 = {
+    id: 'dispatcher-d6-inline',
+    role: 'dispatcher',
+    invariant: 'D6',
+    kickoff: 'Check worker_done and update status.',
+    fixture: { items: { 'lbf-x-demo': '# LBF-X Demo\n' }, repo: {} },
+    stubs: {
+      orca: { 'orchestration check': { exit: 0, stdout: 'worker_done\n' } },
+      bank: { 'backlog status': { exit: 0, stdout: 'ok\n' } },
+    },
+    checks: ['D6'],
+  };
 
   const checkOutput = 'worker_done from task_1: PR https://github.com/org/repo/pull/42 opened for lbf-x-demo';
 

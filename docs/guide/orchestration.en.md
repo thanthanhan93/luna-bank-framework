@@ -315,9 +315,7 @@ Alongside git isolation, every `worker-start` passes through a four-link join ch
 
 ```mermaid
 flowchart TD
-    S["worker-start spec<br/>with prompts/agents/&lt;role&gt;.md or /lead"]:::dispatcher --> G{"Guard orca-worker-role<br/>(PreToolUse on Bash)"}:::gate
-    G -->|"Missing valid role"| B["Blocked before launch"]:::error
-    G -->|"Valid"| L["bank ledger-hook (PostToolUse)<br/>Write dispatch row to ledger"]:::gate
+    S["worker-start spec<br/>with prompts/agents/&lt;role&gt;.md or /lead"]:::dispatcher --> L["bank ledger-hook (PostToolUse)<br/>Write dispatch row to ledger"]:::gate
     L --> H["Resolve ORCA_TERMINAL_HANDLE<br/>& write .cache/role-map/&lt;handle&gt;.json"]:::gate
     H --> SS{"Worker SessionStart<br/>Lookup role-map by handle"}:::gate
     SS -->|"Hit"| M["Record session_id + role in<br/>.cache/role-map-worker-sessions"]:::lead
@@ -326,7 +324,6 @@ flowchart TD
 
 - **Per-role context ownership:** When `SessionStart` finds the role in `.cache/role-map/<handle>.json`, `lead` keeps the full main context and writes session logs, while worker roles (`implementer`, `reviewer`, `researcher`, `thinker`, `dumbee`) switch to subagent context and skip stubs and logs.
 - **Automatic role-map creation:** `bank ledger-hook` reads `Read .../prompts/agents/<role>.md` (or `/lead <id>` / `prompts/commands/lead/SKILL.md`), gets `ORCA_TERMINAL_HANDLE` from the output (or `orca orchestration worker-show`), and writes the `dispatch` row to `work/<project>/ledger/<YYYY-MM>.jsonl` plus `.cache/role-map/<handle>.json`. `bank role-register` remains only for manual use when the hook did not run.
-- **Pre-launch blocking:** The `orca-worker-role` guard blocks `worker-start` if the spec lacks a valid role line (unless passing `--task` or `--retry-of` with no spec).
 
 === "1. Create & claim worktree"
 
@@ -368,7 +365,7 @@ flowchart TD
     | Blocking finding survives escalation | Lead stops the unit and reports it blocked with the finding and evidence (`ask` to dispatcher, or to you if user-invoked); you choose another round, a narrower PR, or closing it. |
     | Follow-up on an existing worktree | Start a new `implementer` per `Route`; never use `send` on a Claude dispatch. |
     | `run-create` fails | Stop immediately; do not `worker-start` because that duplicates workers. |
-    | Lead is stuck or failed | Dispatcher reads worker flags in `bank backlog list` on each check (`prompts/commands/dispatcher/SKILL.md` steps 4-5) and replaces with a fresh Orca lead on the same worktree (tracked by `dispatchId`, `taskId`, worktree path). |
+    | Lead is stuck or failed | The bot reads worker flags in `bank backlog list` on each check (`prompts/bots/bot.md`) and replaces with a fresh Orca lead on the same worktree (tracked by `dispatchId`, `taskId`, worktree path). |
     | Lead hits context limit | Lead starts no new unit, finishes the current one, writes a `Handoff:` section in the session log, posts `HANDOFF: <log path>`, and asks the coordinator for a replacement. |
     | Empty folder left at repo root | Caused by `new-top-level`; delete by hand and create the worktree first next time. |
     | `origin/main` moves before merge | Merge `origin/main` into the branch in an Orca worker, never rebase. |
@@ -410,7 +407,7 @@ Escalation
 - Conditions for using Orca, communication, workers, and safety: the binary's guide via `orca skills get orchestration` and `orca skills get orchestration --reference references/coordinator-loop.md`.
 - Worktrees, review, quota, attribution, and reporting: `prompts/pstack/orca.md`.
 - Presets, role registry, and CLI routing: `prompts/protocol/dispatch.md`; model table and effort ladders: `prompts/pstack/models.md`.
-- Role-map join chain, per-role context, and role-less spec guard: `docs/spec/memory/role-context.md`, `guards/global/orca-worker-role/GUARD.md`, `docs/spec/memory/adapters.md`.
+- Role-map join chain and per-role context: `docs/spec/memory/role-context.md`, `docs/spec/memory/adapters.md`.
 - Backlog status, item linking, and merge authority: `prompts/pstack/bank.md`, `prompts/protocol/kanban.md`, `prompts/protocol/backlog.md`.
-- Roles and workflows: `prompts/bots/bot.md`, `prompts/commands/lead/SKILL.md`, `prompts/commands/brainstormer/SKILL.md`, `prompts/commands/dispatcher/SKILL.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
+- Roles and workflows: `prompts/bots/bot.md`, `prompts/commands/lead/SKILL.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
 - Verified behavior: `docs/spec/orchestrate/README.md`.

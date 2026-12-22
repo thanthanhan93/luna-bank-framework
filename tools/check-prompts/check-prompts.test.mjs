@@ -66,7 +66,7 @@ test('extractCitedKeys extracts env/constant, config paths, and dotted config ke
 });
 
 test('extractCitedKeys skips a config/ match inside a home path (~/.config/...)', () => {
-  const text = 'Read `~/.config/luna-bank/framework/prompts/commands/dispatcher/SKILL.md` and run its steps.';
+  const text = 'Read `~/.config/luna-bank/framework/prompts/commands/lead/SKILL.md` and run its steps.';
   assert.deepEqual(extractCitedKeys(text), []);
 });
 

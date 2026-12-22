@@ -501,7 +501,6 @@ test('audited non-backlog commands expose required args, valid values, and prere
     ['check', [/\(no args\)/, /requires bank/]],
     ['project', [/requires ORCA_AGENT_SESSION_ID/, /name from list/]],
     ['question', [/\[--session <id>\] \[--project <p>\]/, />=2 --opt and --rec required/, /rejects items with ## Skipped until unskip/, /\[--by <author>\]/, /X skips; --by defaults to user/, /unskip <id\|key> \[--session <id>\]/]],
-    ['dispatcher', [/requires git repo or --project/, /--address or ORCA_TERMINAL_HANDLE or bot cwd/]],
     ['sync', [/\[--msg <file>\] \[--bg\]/, /commit and push bank changes$/m]],
     ['skills-sync', [/\[--hook\]/, /SessionStart reloadSkills JSON/]],
     ['curate', [/apply --run <id>.*requires ready state/, /commit --run <id>.*requires ready or reviewed state/]],

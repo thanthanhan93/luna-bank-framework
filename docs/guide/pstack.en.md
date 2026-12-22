@@ -421,25 +421,25 @@ Per `prompts/commands/lead/SKILL.md`, `/lead` combines `poteto-mode` with `promp
 | `comment-sicko` | Thin spec | Points to `pstack:comment-sicko` (`agents/comment-sicko.md`) for `no-comments` |
 | `thermo-nuclear-reviewer` | Thin spec | Points to `pstack:thermo-nuclear-review-subagent` and `pstack:thermo-nuclear-code-quality-review-subagent` for `/thermos` |
 
-### When to use `/dispatcher` vs `/lead`
+### When to use a project bot vs `/lead`
 
-See [Orchestration](orchestration.md) for full definitions of Brainstormer (`prompts/commands/brainstormer/SKILL.md`), Dispatcher (`prompts/commands/dispatcher/SKILL.md`), and Lead (`prompts/commands/lead/SKILL.md`).
-In a bank project, `autopilot-full` is not extended by `bank.md` or `orca.md` and runs unpatched, so multi-item work runs through `/dispatcher`.
+See [Orchestration](orchestration.md) for full definitions of the project bot (`prompts/bots/bot.md`) and Lead (`prompts/commands/lead/SKILL.md`).
+In a bank project, `autopilot-full` is not extended by `bank.md` or `orca.md` and runs unpatched, so multi-item work runs through a project bot in Orca.
 
 <div class="grid cards" markdown>
 
--   :material-hubspot:{ .lg } **`/dispatcher`**
+-   :material-hubspot:{ .lg } **Project bot**
 
     ---
 
-    Long-lived project coordinator that receives items from you or `/brainstormer`, spawns one Orca `/lead` per item, updates kanban lanes (`--by dispatcher`), and batches merge-ready PRs for your approval.
-    Use when managing a project queue or handing off from `/brainstormer`.
+    Long-lived project coordinator that receives items from you, spawns one Orca `/lead` per item, updates kanban lanes (`--by <bot>`), and batches merge-ready PRs for your approval.
+    Use when managing a project queue.
 
 -   :material-account-tie:{ .lg } **`/lead <id>` directly**
 
     ---
 
-    Runs one backlog item end to end in `.worktrees/<id>` and reports directly to you with no dispatcher.
+    Runs one backlog item end to end in `.worktrees/<id>` and reports directly to you with no bot.
     Use for a single hard item you want to monitor yourself.
 
 </div>

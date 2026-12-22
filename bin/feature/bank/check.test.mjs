@@ -322,7 +322,7 @@ test('protocol: glossary.md headings follow original layering without tables', (
     { heading: '### Work: `work/<project>/`', prefix: '### Work: ', level: '####', terms: ['Log', 'Fact', 'Stub', 'Backlog item', 'Item link', 'Item status', 'Owner question', 'Work doc'] },
     { heading: '### Skills: `skills/<scope>/`', prefix: '### Skills: ', level: '####', terms: ['Learned skill', 'Skill: outside the bank'] },
     { heading: '### Guards: `guards/<scope>/`', prefix: '### Guards: ', level: '####', terms: ['Guard'] },
-    { heading: '## Orchestration', level: '###', terms: ['Dispatcher', 'Item lead', 'Worker', 'Role', 'Preset', 'Status mover'] },
+    { heading: '## Orchestration', level: '###', terms: ['Item lead', 'Worker', 'Role', 'Preset', 'Status mover'] },
     { heading: '## Shared fields', level: '###', terms: ['Slug', '`summary:`', '`source:` on a rule'] },
     { heading: '## Writers', level: '###', terms: ['Overview rewrite'] },
   ];

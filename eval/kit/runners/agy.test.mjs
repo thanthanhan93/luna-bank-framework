@@ -203,7 +203,7 @@ test('runAgy fills write_file content from the agy transcript so D2 reads the wr
   };
 
   const res = await runAgy({ prompt: 'test', bankDir: '/tmp/sb-bank', agyRoot: root, spawn: /** @type {any} */ (fakeSpawn) });
-  const session = { cli: 'agy', role: 'dispatcher', sessionId: conv, transcriptPath: null, toolCalls: res.toolCalls, ownerTurns: [{ text: 'Read prompts/commands/dispatcher/SKILL.md', at: null }] };
+  const session = { cli: 'agy', role: 'dispatcher', sessionId: conv, transcriptPath: null, toolCalls: res.toolCalls, ownerTurns: [{ text: 'Run dispatcher', at: null }] };
 
   assert.equal(res.toolCalls[0].args.content, spec);
   assert.deepEqual(checkD2(session), []);

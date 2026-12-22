@@ -12,8 +12,6 @@ export const supportedClis = ['agy', 'claude'];
 export const acceptsModelEffort = true;
 export const owns = [
   'prompts/commands/lead/**',
-  'prompts/commands/dispatcher/**',
-  'prompts/commands/brainstormer/**',
   'prompts/bots/bot.md',
   'prompts/pstack/orca.md',
   'prompts/pstack/bank.md',

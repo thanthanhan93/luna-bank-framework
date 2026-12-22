@@ -22,7 +22,6 @@ export const WRITING_BANK_SUBCMDS = new Set([
   'backlog release',
   'backlog drop',
   'backlog done',
-  'dispatcher register',
   'project add',
   'question ask',
   'question answer',

@@ -148,17 +148,13 @@ Avoid: script, trigger, enforcement hook, hard/soft.
 
 Framework paths below are relative to the framework repo.
 
-### Dispatcher
-
-The session that runs a project's backlog: takes tasks, starts one item lead per item, reports state; never works task code. Steps: `prompts/commands/dispatcher/SKILL.md`.
-
 ### Item lead
 
 The session that runs one backlog item to a merge-ready PR from the item's worktree using in-session subagents; never merges. Steps: `prompts/commands/lead/SKILL.md`.
 
 ### Worker
 
-An Orca agent session a dispatcher starts for one unit of work, acting as one role. Orca mechanics: `prompts/pstack/orca.md`.
+An Orca agent session a bot or item lead starts for one unit of work, acting as one role. Orca mechanics: `prompts/pstack/orca.md`.
 
 ### Role
 

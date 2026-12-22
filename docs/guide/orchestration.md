@@ -315,9 +315,7 @@ Song song với cấu trúc git, mọi lần `worker-start` đi qua một chuỗ
 
 ```mermaid
 flowchart TD
-    S["Spec worker-start<br/>có prompts/agents/&lt;role&gt;.md hoặc /lead"]:::dispatcher --> G{"Guard orca-worker-role<br/>(PreToolUse trên Bash)"}:::gate
-    G -->|"Thiếu role hợp lệ"| B["Chặn trước khi chạy"]:::error
-    G -->|"Hợp lệ"| L["bank ledger-hook (PostToolUse)<br/>Ghi dispatch row vào ledger"]:::gate
+    S["Spec worker-start<br/>có prompts/agents/&lt;role&gt;.md hoặc /lead"]:::dispatcher --> L["bank ledger-hook (PostToolUse)<br/>Ghi dispatch row vào ledger"]:::gate
     L --> H["Lấy ORCA_TERMINAL_HANDLE<br/>& ghi .cache/role-map/&lt;handle&gt;.json"]:::gate
     H --> SS{"SessionStart của worker<br/>Tra role-map theo handle"}:::gate
     SS -->|"Tìm thấy"| M["Ghi session_id + role vào<br/>.cache/role-map-worker-sessions"]:::lead
@@ -326,7 +324,6 @@ flowchart TD
 
 - **Quyền sở hữu và context theo role:** Khi `SessionStart` tìm thấy role trong `.cache/role-map/<handle>.json`, `lead` giữ bộ context chính và vẫn ghi session log, còn các worker role (`implementer`, `reviewer`, `researcher`, `thinker`, `dumbee`) chuyển sang bộ context subagent và bỏ qua stub hoặc log.
 - **Tạo role-map tự động:** `bank ledger-hook` tự đọc dòng `Read .../prompts/agents/<role>.md` (hoặc `/lead <id>` / `prompts/commands/lead/SKILL.md`), lấy `ORCA_TERMINAL_HANDLE` từ output (hoặc qua `orca orchestration worker-show`) rồi ghi dòng `dispatch` vào `work/<project>/ledger/<YYYY-MM>.jsonl` cùng file `.cache/role-map/<handle>.json`. `bank role-register` chỉ giữ lại để chạy tay khi hook không chạy.
-- **Lệnh bị chặn trước khi chạy:** Guard `orca-worker-role` chặn `worker-start` nếu spec thiếu dòng role hợp lệ (trừ lệnh truyền `--task` hoặc `--retry-of` không gửi spec).
 
 === "1. Tạo & claim worktree"
 
@@ -368,7 +365,7 @@ flowchart TD
     | Lỗi chặn còn sau vòng escalation | Lead dừng unit và báo bị chặn kèm phát hiện và bằng chứng (`ask` tới dispatcher, hoặc trực tiếp cho bạn nếu bạn tự gọi); bạn chọn chạy thêm vòng, thu hẹp PR hay đóng. |
     | Việc theo sau trên worktree có sẵn | Khởi động một `implementer` mới theo `Route`; không dùng `send` trên dispatch Claude. |
     | `run-create` lỗi | Dừng ngay, không gọi `worker-start` vì sẽ sinh worker trùng. |
-    | Lead kẹt hoặc hỏng | Dispatcher đọc cờ worker trong `bank backlog list` ở mỗi lượt check (`prompts/commands/dispatcher/SKILL.md` bước 4-5) và thay bằng Orca lead mới trên cùng worktree (theo dõi qua `dispatchId`, `taskId`, đường dẫn worktree). |
+    | Lead kẹt hoặc hỏng | Bot đọc cờ worker trong `bank backlog list` ở mỗi lượt check (`prompts/bots/bot.md`) và thay bằng Orca lead mới trên cùng worktree (theo dõi qua `dispatchId`, `taskId`, đường dẫn worktree). |
     | Lead chạm giới hạn context | Lead không mở unit mới, hoàn tất unit đang chạy, ghi mục `Handoff:` trong session log, thêm comment `HANDOFF: <log path>` rồi báo bên điều phối thay phiên. |
     | Thư mục rỗng sót ở root repo | Do dùng `new-top-level`; xóa tay và tạo worktree trước cho lần sau. |
     | `origin/main` đi tiếp trước khi merge | Merge `origin/main` vào branch trong một Orca worker, không rebase. |
@@ -410,7 +407,7 @@ Escalation
 - Điều kiện dùng Orca, giao tiếp, worker và an toàn: hướng dẫn của binary qua `orca skills get orchestration` và `orca skills get orchestration --reference references/coordinator-loop.md`.
 - Worktree, review, quota, attribution và báo cáo: `prompts/pstack/orca.md`.
 - Preset, role registry và điều phối CLI: `prompts/protocol/dispatch.md`; bảng model và thang effort: `prompts/pstack/models.md`.
-- Chuỗi nối role-map, context theo role và guard chặn spec thiếu role: `docs/spec/memory/role-context.md`, `guards/global/orca-worker-role/GUARD.md`, `docs/spec/memory/adapters.md`.
+- Chuỗi nối role-map và context theo role: `docs/spec/memory/role-context.md`, `docs/spec/memory/adapters.md`.
 - Trạng thái backlog, liên kết item và quyền merge: `prompts/pstack/bank.md`, `prompts/protocol/kanban.md`, `prompts/protocol/backlog.md`.
-- Vai trò và quy trình: `prompts/bots/bot.md`, `prompts/commands/lead/SKILL.md`, `prompts/commands/brainstormer/SKILL.md`, `prompts/commands/dispatcher/SKILL.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
+- Vai trò và quy trình: `prompts/bots/bot.md`, `prompts/commands/lead/SKILL.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
 - Hành vi đã kiểm: `docs/spec/orchestrate/README.md`.

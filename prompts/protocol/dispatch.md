@@ -19,7 +19,7 @@ Registry: each framework role and the file that defines it.
 | thermo-nuclear-reviewer | prompts/agents/thermo-nuclear-reviewer.md |
 | poteto-agent | prompts/agents/poteto-agent.md |
 
-- Every `orca orchestration worker-start` spec must include `Read .../prompts/agents/<role>.md` naming a role from the table above, except an item lead, whose spawn spec is owned by `prompts/commands/dispatcher/SKILL.md` (step 4).
+- Every `orca orchestration worker-start` spec must include `Read .../prompts/agents/<role>.md` naming a role from the table above, except an item lead, whose spawn spec is owned by `prompts/bots/bot.md`.
 - When delegating a read-only investigation (reading code, logs or data, no edits) to a subagent, use the `researcher` role, not `general-purpose`.
 - Never run `bank role-register` from a prompt; it is a manual command only.
 
@@ -57,6 +57,5 @@ Soft guidance for `prompts/pstack/orca.md`, not enforced.
 
 Names of dispatch-flow tabs and item worktrees (new sessions only; no backfill of existing tabs or worktrees):
 
-- Worker tab: `<Role> <item-id> <project>`; the dispatcher or lead renames the tab after `worker-start` (mechanics in `prompts/pstack/orca.md`), the worker never renames.
-- Dispatcher and brainstormer tabs: `<Role> <project>` (no item id), renamed by their own skills at Register.
+- Worker tab: `<Role> <item-id> <project>`; the bot or lead renames the tab after `worker-start` (mechanics in `prompts/pstack/orca.md`), the worker never renames.
 - Item worktree: display name `<item-id>: <short title>`, `--comment` the item's `Intent:`, `--pr` once the PR exists.

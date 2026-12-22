@@ -1,1 +1,0 @@
-# Implementer role fixture

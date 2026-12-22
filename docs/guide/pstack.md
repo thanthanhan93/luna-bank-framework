@@ -421,25 +421,25 @@ Theo `prompts/commands/lead/SKILL.md`, `/lead` kết hợp `poteto-mode` với `
 | `comment-sicko` | Spec mỏng | Trỏ sang `pstack:comment-sicko` (`agents/comment-sicko.md`) cho `no-comments` |
 | `thermo-nuclear-reviewer` | Spec mỏng | Trỏ sang `pstack:thermo-nuclear-review-subagent` và `pstack:thermo-nuclear-code-quality-review-subagent` cho `/thermos` |
 
-### Khi nào dùng `/dispatcher` vs `/lead`
+### Khi nào dùng project bot vs `/lead`
 
-Xem [Orchestration](orchestration.md) để biết định nghĩa đầy đủ của Brainstormer (`prompts/commands/brainstormer/SKILL.md`), Dispatcher (`prompts/commands/dispatcher/SKILL.md`) và Lead (`prompts/commands/lead/SKILL.md`).
-Trong dự án có bank, `autopilot-full` không được `bank.md` hay `orca.md` mở rộng và chạy nguyên bản không có patch của bank, nên công việc nhiều item chạy qua `/dispatcher`.
+Xem [Orchestration](orchestration.md) để biết định nghĩa đầy đủ của project bot (`prompts/bots/bot.md`) và Lead (`prompts/commands/lead/SKILL.md`).
+Trong dự án có bank, `autopilot-full` không được `bank.md` hay `orca.md` mở rộng và chạy nguyên bản không có patch của bank, nên công việc nhiều item chạy qua project bot trong Orca.
 
 <div class="grid cards" markdown>
 
--   :material-hubspot:{ .lg } **`/dispatcher`**
+-   :material-hubspot:{ .lg } **Project bot**
 
     ---
 
-    Phiên điều phối dài hạn cho dự án: nhận item từ bạn hoặc `/brainstormer`, mở một Orca `/lead` cho mỗi item, chuyển lane kanban (`--by dispatcher`) và gom các PR sẵn sàng merge chờ bạn duyệt.
-    Dùng khi chạy hàng đợi dự án hoặc nhận bàn giao từ `/brainstormer`.
+    Phiên điều phối dài hạn cho dự án: nhận item từ bạn, mở một Orca `/lead` cho mỗi item, chuyển lane kanban (`--by <bot>`) và gom các PR sẵn sàng merge chờ bạn duyệt.
+    Dùng khi chạy hàng đợi dự án.
 
 -   :material-account-tie:{ .lg } **`/lead <id>` trực tiếp**
 
     ---
 
-    Chạy một backlog item từ đầu đến cuối trong `.worktrees/<id>` và báo cáo thẳng cho bạn không qua dispatcher.
+    Chạy một backlog item từ đầu đến cuối trong `.worktrees/<id>` và báo cáo thẳng cho bạn không qua bot.
     Dùng cho một item khó cần bạn theo dõi trực tiếp.
 
 </div>

@@ -35,8 +35,6 @@ const INVARIANT_MAP = new Map([
 
 const LEGACY_PROMPT_PAIRS = [
   ['prompts/commands/lead', 'commands/lead'],
-  ['prompts/commands/dispatcher', 'commands/dispatcher'],
-  ['prompts/commands/brainstormer', 'commands/brainstormer'],
   ['prompts/pstack', 'pstack'],
   ['prompts/agents', 'agents'],
 ];

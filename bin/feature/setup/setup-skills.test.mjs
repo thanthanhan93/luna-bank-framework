@@ -61,7 +61,7 @@ test('graphify step: installs per-CLI skills, fail-open without the CLI', () => 
 test('every leaf skill and command linked by name, no group folder linked, archived skills excluded, rerun creates nothing', () => {
   const { home, env } = setupEnv();
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
-  const commands = ['brainstormer', 'changelog', 'curate', 'define-concept', 'dispatcher', 'handoff', 'log', 'map', 'overview', 'shot'];
+  const commands = ['changelog', 'curate', 'define-concept', 'handoff', 'log', 'map', 'overview', 'shot'];
   for (const n of commands) {
     assert.ok(existsSync(join(home, '.claude/skills', n, 'SKILL.md')), `claude ${n}`);
     assert.ok(existsSync(join(home, '.config/opencode/commands', `${n}.md`)), `opencode ${n}`);
@@ -71,20 +71,6 @@ test('every leaf skill and command linked by name, no group folder linked, archi
   }
   for (const g of ['audit', 'orchestration', 'user-invoked', 'utility']) assert.equal(existsSync(join(home, '.claude/skills', g)), false, g);
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created /m);
-});
-
-test('bank setup links dispatcher and brainstormer for both Claude Code and opencode', () => {
-  const { home, env } = setupEnv();
-  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
-  for (const n of ['dispatcher', 'brainstormer']) {
-    const src = join(ROOT_DIR, 'prompts', 'commands', n);
-    const cs = join(home, '.claude/skills', n);
-    const oc = join(home, '.config/opencode/commands', `${n}.md`);
-    assert.ok(lstatSync(cs).isSymbolicLink(), cs);
-    assert.equal(realpathSync(cs), realpathSync(src));
-    assert.ok(lstatSync(oc).isSymbolicLink(), oc);
-    assert.equal(realpathSync(oc), realpathSync(join(src, 'SKILL.md')));
-  }
 });
 
 test('stale links of the old flat layout are relinked, exit 0', () => {

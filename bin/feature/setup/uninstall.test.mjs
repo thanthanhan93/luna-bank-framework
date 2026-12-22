@@ -92,7 +92,7 @@ test('setup then uninstall removes symlinks and runs plugin uninstall; bank data
   assert.throws(() => lstatSync(join(home, '.agents/playbooks/orca.md')));
   assert.equal(existsSync(join(home, '.claude/agents/curate-extractor.md')), false);
   assert.equal(existsSync(join(home, '.config/opencode/plugins/memory-bank.js')), false);
-  for (const cmd of ['dispatcher', 'brainstormer', 'handoff']) {
+  for (const cmd of ['curate', 'log', 'handoff']) {
     assert.equal(existsSync(join(home, '.claude/skills', cmd)), false, `claude ${cmd}`);
     assert.equal(existsSync(join(home, '.config/opencode/commands', `${cmd}.md`)), false, `opencode ${cmd}`);
   }

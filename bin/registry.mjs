@@ -107,13 +107,6 @@ export const COMMANDS = [
     load: () => import('./cmd/question.mjs'),
   },
   {
-    name: 'dispatcher',
-    group: 'agent',
-    summary: 'register current dispatcher role and session',
-    help: ['register [--project <p>] [--session <id>] [--address <addr>]   write dispatcher role and close prior session (requires git repo or --project, and --address or ORCA_TERMINAL_HANDLE or bot cwd)'],
-    load: () => import('./cmd/dispatcher.mjs'),
-  },
-  {
     name: 'setup',
     group: 'admin',
     summary: 'install bank hooks, skills, and config',
