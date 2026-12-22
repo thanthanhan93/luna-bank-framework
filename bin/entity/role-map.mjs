@@ -1,4 +1,4 @@
-// Role map entity: the one owner of Orca terminal-handle -> role registration, spawning marker, polling lookup, miss logging and worker-session tracking under .cache.
+// Role map entity: the one owner of Orca terminal-handle -> role registration, agent-launch records, spawning marker, polling lookup, miss logging and worker-session tracking under .cache.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -87,6 +87,39 @@ export function readRoleEntry(handle, bank = BANK) {
     role: v.role,
     mode,
     ...(item ? { item } : {}),
+    registeredAt: typeof v.registeredAt === 'string' ? v.registeredAt : '',
+  };
+}
+
+/** @param {string} handle @param {string} [bank] */
+export const launchEntryPath = (handle, bank = BANK) => (isValidHandle(handle) ? join(roleMapDir(bank), `${handle}.launch.json`) : '');
+
+/** @param {string} handle @param {{ cli: string, model?: string, worktree?: string, bank?: string, now?: number }} [opts] */
+export function writeLaunchEntry(handle, { cli, model = '', worktree = '', bank = BANK, now = Date.now() } = {}) {
+  if (!isValidHandle(handle)) throw new Error(`invalid terminal handle: ${String(handle || '')}`);
+  initCacheDir(bank);
+  const entry = {
+    handle,
+    cli: String(cli ?? ''),
+    model: typeof model === 'string' ? model : '',
+    worktree: typeof worktree === 'string' ? worktree : '',
+    registeredAt: new Date(now).toISOString(),
+  };
+  writeJson(launchEntryPath(handle, bank), entry);
+  return entry;
+}
+
+/** @param {string} handle @param {string} [bank] */
+export function readLaunchEntry(handle, bank = BANK) {
+  const file = launchEntryPath(handle, bank);
+  if (!file) return null;
+  const v = tryJson(file);
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  return {
+    handle: typeof v.handle === 'string' && v.handle ? v.handle : handle,
+    cli: typeof v.cli === 'string' ? v.cli : '',
+    model: typeof v.model === 'string' ? v.model : '',
+    worktree: typeof v.worktree === 'string' ? v.worktree : '',
     registeredAt: typeof v.registeredAt === 'string' ? v.registeredAt : '',
   };
 }

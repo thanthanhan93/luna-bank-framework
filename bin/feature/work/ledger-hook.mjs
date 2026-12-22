@@ -6,8 +6,8 @@ import { branch, project } from '../../infra/git.mjs';
 import { orcaJson } from '../../infra/orca.mjs';
 import { appendAction, FINDING_KINDS, GENERIC_ROLE, readActions } from '../../entity/action-ledger.mjs';
 import { bdir, claimedBy } from '../../entity/backlog.mjs';
-import { isValidHandle, orcaTerminalHandle, readRoleEntry, roleMode, writeRoleEntry, writeSpawningMarker } from '../../entity/role-map.mjs';
-import { hasFlag, readFlag, splitCommandSegments } from '../../infra/shell-parse.mjs';
+import { isValidHandle, orcaTerminalHandle, readLaunchEntry, readRoleEntry, roleMode, writeLaunchEntry, writeRoleEntry, writeSpawningMarker } from '../../entity/role-map.mjs';
+import { hasFlag, readFlag, resolveToken, splitCommandSegments } from '../../infra/shell-parse.mjs';
 
 const REVIEWER_ROLES = new Set(['reviewer', 'thermo-nuclear-reviewer']);
 const GENERIC_WORKER_TYPES = new Set(['poteto-agent']);
@@ -305,16 +305,66 @@ function startFailureFromText(resp) {
   return { ...(m[1] ? { failedStage: m[1] } : {}), lastError: m[2].trim() };
 }
 
+/** Terminal handle a `orca agent launch` reply names: `outcome.handle` of the JSON receipt, direct or `result`-wrapped; '' when absent.
+ * @param {unknown} obj @returns {string} */
+function extractLaunchHandle(obj) {
+  if (!obj || typeof obj !== 'object') return '';
+  const rec = /** @type {Record<string, any>} */ (obj);
+  const r = rec.result && typeof rec.result === 'object' ? rec.result : rec;
+  const handle = r.outcome && typeof r.outcome === 'object' && typeof r.outcome.handle === 'string' ? r.outcome.handle : '';
+  return isValidHandle(handle) ? handle : '';
+}
+
+/** @param {unknown} resp @returns {string} */
+function launchHandleFromResponse(resp) {
+  const direct = extractLaunchHandle(resp);
+  if (direct) return direct;
+  const text = responseText(resp);
+  if (!text) return '';
+  try {
+    const parsed = extractLaunchHandle(JSON.parse(text));
+    if (parsed) return parsed;
+  } catch {}
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('{')) continue;
+    try {
+      const parsed = extractLaunchHandle(JSON.parse(trimmed));
+      if (parsed) return parsed;
+    } catch {}
+  }
+  return '';
+}
+
+/** Records a terminal launch for the later `worker-start --terminal`: cli, model and worktree of the launched agent, keyed by the reply's terminal handle. Writes no ledger row.
+ * @param {string[]} tokens @param {Record<string, any>} event @param {HookCtx} ctx */
+function handleOrcaAgentLaunch(tokens, event, { bank, cwd }) {
+  const handle = launchHandleFromResponse(event.tool_response);
+  const cli = readFlag(tokens, '--agent');
+  if (!handle || !cli) return;
+  const rawWt = readFlag(tokens, '--worktree');
+  const worktree = rawWt.startsWith('path:') ? resolve(cwd, rawWt.slice(5)) : '';
+  try {
+    writeLaunchEntry(handle, { cli, model: readFlag(tokens, '--model'), worktree, bank });
+  } catch {}
+}
+
 /** @param {{ tokens: string[], heredocIdx: number, op?: string }} seg @param {{ heredocIdx: number } | null} prevSeg @param {string[]} heredocs @param {Record<string, any>} event @param {HookCtx} ctx @param {StartEntry[]} dispatches @param {boolean} [failed] a failed launch: dedupe by dispatch id, never recover an id from worker-list */
 function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, cli }, dispatches, failed = false) {
   const { tokens } = seg;
-  if (!dispatches.length && (hasFlag(tokens, '--help') || hasFlag(tokens, '--dry-run') || !readFlag(tokens, '--worktree'))) return;
-  const rawAgent = readFlag(tokens, '--agent');
-  const targetCli = CLI_MAP[/** @type {keyof typeof CLI_MAP} */ (rawAgent.toLowerCase())] || rawAgent || cli;
-  const model = readFlag(tokens, '--model') || null;
-  const effort = readFlag(tokens, '--effort') || null;
+  const terminalFlag = readFlag(tokens, '--terminal');
+  const launch = terminalFlag ? readLaunchEntry(terminalFlag, bank) : null;
   const rawWt = readFlag(tokens, '--worktree');
-  const wtPath = rawWt === 'current' ? resolve(cwd) : (rawWt ? resolve(cwd, rawWt.replace(/^path:/, '')) : '');
+  if (!dispatches.length && (hasFlag(tokens, '--help') || hasFlag(tokens, '--dry-run') || (!rawWt && !launch?.worktree))) return;
+  const rawAgent = readFlag(tokens, '--agent') || launch?.cli || '';
+  const targetCli = CLI_MAP[/** @type {keyof typeof CLI_MAP} */ (rawAgent.toLowerCase())] || rawAgent || cli;
+  const model = readFlag(tokens, '--model') || launch?.model || null;
+  const effort = readFlag(tokens, '--effort') || null;
+  const wtPath = rawWt === 'current'
+    ? resolve(cwd)
+    : rawWt
+      ? resolve(cwd, rawWt.replace(/^path:/, ''))
+      : (launch?.worktree ? resolve(cwd, launch.worktree) : '');
   const specFile = readFlag(tokens, '--spec-file');
   let specText = readFlag(tokens, '--spec');
   if (!specText && specFile) {
@@ -349,7 +399,7 @@ function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, 
   for (const { dispatchId, terminal: parsedTerminal, failedStage, lastError } of dispatches) {
     if (failed && recordedIds.has(dispatchId)) continue;
     let role = baseRole;
-    let terminal = parsedTerminal;
+    let terminal = parsedTerminal || terminalFlag || null;
     let item = baseItem;
     if (needSpec || needItemSpec) {
       const looked = lookupOrcaWorker(dispatchId, env, { needSpec: true, taskCache });
@@ -601,15 +651,19 @@ function handleSubagentStop(event, { bank, cwd, env, cli }) {
 
 /** @param {string} cmd */
 function normalizeBashSegments(cmd) {
-  const { segments, heredocs } = splitCommandSegments(cmd);
+  const { segments, heredocs, assignments } = splitCommandSegments(cmd);
   const normalized = segments.map(seg => {
     let tokens = seg.tokens;
     while (tokens.length && SHELL_CLAUSE_PREFIXES.has(tokens[0])) tokens = tokens.slice(1);
     while (tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[0])) tokens = tokens.slice(1);
     return { ...seg, tokens };
   });
-  return { normalized, heredocs };
+  return { normalized, heredocs, assignments };
 }
+
+/** The orca CLI a segment's first token names: literal `orca`, `${ORCA_CLI_COMMAND:-orca}`, or a tracked variable holding either.
+ * @param {{ tokens: string[] }} seg @param {Record<string, string>} assignments */
+const isOrcaCli = (seg, assignments) => resolveToken(seg.tokens[0], assignments) === 'orca';
 
 /**
  * @param {Record<string, unknown>} event
@@ -623,13 +677,13 @@ export function processLedgerHook(event, { cli: cliArg, bank = BANK, env = proce
   if (hook === 'PreToolUse') {
     if (event.tool_name !== 'Bash') return;
     const cmd = String(/** @type {{ command?: unknown } | undefined} */ (event.tool_input)?.command ?? '');
-    const { normalized } = normalizeBashSegments(cmd);
-    const isWorkerStart = normalized.some(({ tokens }) => (
-      tokens[0] === 'orca'
-      && tokens[1] === 'orchestration'
-      && tokens[2] === 'worker-start'
-      && !hasFlag(tokens, '--help')
-      && !hasFlag(tokens, '--dry-run')
+    const { normalized, assignments } = normalizeBashSegments(cmd);
+    const isWorkerStart = normalized.some(seg => (
+      isOrcaCli(seg, assignments)
+      && seg.tokens[1] === 'orchestration'
+      && seg.tokens[2] === 'worker-start'
+      && !hasFlag(seg.tokens, '--help')
+      && !hasFlag(seg.tokens, '--dry-run')
     ));
     if (isWorkerStart) {
       try { writeSpawningMarker({ bank }); } catch (e) {
@@ -644,20 +698,22 @@ export function processLedgerHook(event, { cli: cliArg, bank = BANK, env = proce
     if (AGENT_TOOLS.has(tool)) return handleSubagentDispatch(event, { bank, cwd, env, cli });
     if (tool === 'Bash') {
       const cmd = String(/** @type {{ command?: unknown } | undefined} */ (event.tool_input)?.command ?? '');
-      const { normalized, heredocs } = normalizeBashSegments(cmd);
-      const workerStartCount = normalized.filter(s => s.tokens[0] === 'orca' && s.tokens[1] === 'orchestration' && s.tokens[2] === 'worker-start').length;
+      const { normalized, heredocs, assignments } = normalizeBashSegments(cmd);
+      const workerStartCount = normalized.filter(s => isOrcaCli(s, assignments) && s.tokens[1] === 'orchestration' && s.tokens[2] === 'worker-start').length;
       const startOutputs = workerStartCount > 0 ? parseOrcaWorkerStartOutputs(event.tool_response) : [];
       let workerStartIdx = 0;
       for (let i = 0; i < normalized.length; i++) {
         const seg = normalized[i];
         const { tokens } = seg;
-        if (tokens[0] === 'orca' && tokens[1] === 'orchestration' && tokens[2] === 'worker-start') {
+        if (isOrcaCli(seg, assignments) && tokens[1] === 'orchestration' && tokens[2] === 'worker-start') {
           const dispatches = workerStartCount === 1
             ? startOutputs
             : (startOutputs[workerStartIdx] ? [startOutputs[workerStartIdx]] : []);
           workerStartIdx++;
           handleOrcaWorkerStart(seg, i > 0 ? normalized[i - 1] : null, heredocs, event, { bank, cwd, env, cli }, dispatches);
-        } else if (tokens[0] === 'orca' && tokens[1] === 'orchestration' && tokens[2] === 'send' && hasFlag(tokens, '--type')) {
+        } else if (isOrcaCli(seg, assignments) && tokens[1] === 'agent' && tokens[2] === 'launch') {
+          handleOrcaAgentLaunch(tokens, event, { bank, cwd, env, cli });
+        } else if (isOrcaCli(seg, assignments) && tokens[1] === 'orchestration' && tokens[2] === 'send' && hasFlag(tokens, '--type')) {
           handleOrcaWorkerDone(tokens, event, { bank, cwd, env, cli });
         } else if ((tokens[0] === 'gh' || tokens[0] === 'gh-axi') && tokens[1] === 'pr' && tokens[2] === 'create') {
           handlePrOpen(tokens, event, { bank, cwd, env, cli });
@@ -670,8 +726,8 @@ export function processLedgerHook(event, { cli: cliArg, bank = BANK, env = proce
   if (hook === 'PostToolUseFailure') {
     if (event.tool_name !== 'Bash') return;
     const cmd = String(/** @type {{ command?: unknown } | undefined} */ (event.tool_input)?.command ?? '');
-    const { normalized, heredocs } = normalizeBashSegments(cmd);
-    const starts = normalized.filter(s => s.tokens[0] === 'orca' && s.tokens[1] === 'orchestration' && s.tokens[2] === 'worker-start');
+    const { normalized, heredocs, assignments } = normalizeBashSegments(cmd);
+    const starts = normalized.filter(s => isOrcaCli(s, assignments) && s.tokens[1] === 'orchestration' && s.tokens[2] === 'worker-start');
     if (starts.length !== 1) return;
     const resp = event.error ?? event.tool_response;
     const fromText = startFailureFromText(resp);

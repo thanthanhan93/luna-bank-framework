@@ -966,3 +966,42 @@ test('workerStates: a live lead ages from Orca projection progress, never from t
     rmSync(bank, { recursive: true, force: true });
   }
 });
+
+test('workerStates: a terminal lead takes cli and model from its ledger dispatch row when orca reports none', async () => {
+  const bank = makeBank();
+  try {
+    writeClaim(bank, 'p', 'LBF-335', 'LBF-335', '/repo/.worktrees/LBF-335');
+    const row = {
+      t: '2026-12-22T10:00:00.000Z',
+      action: 'dispatch',
+      role: 'lead',
+      cli: 'claude',
+      meta: { dispatch_id: 'd-term-lead', target_cli: 'opencode', model: 'jet-general/glm-5p3', terminal: 'term_335_1' },
+    };
+    writeFileSync(join(bank, 'work', 'p', 'ledger', '2026-12.jsonl'), JSON.stringify(row) + '\n');
+    const items = [{ id: 'LBF-335', owner: 'LBF-335', checkout: '/repo/.worktrees/LBF-335', status: 'running' }];
+    /** @param {string[]} args */
+    const orca = args => {
+      if (args[1] === 'worker-list') {
+        return { workers: [{ dispatchId: 'd-term-lead', state: 'running', liveness: 'live', terminal: 'term_335_1', workspace: 'w::/repo/.worktrees/LBF-335' }] };
+      }
+      if (args[1] === 'worker-show') {
+        return {
+          dispatch: { depth: 1, creatorDispatchId: null, runId: 'r', taskId: 't', dispatchedAt: '2026-12-22 10:00:00' },
+          worker: { startOptions: { launch: { effective: { agent: 'opencode', model: null } } } },
+        };
+      }
+      if (args[1] === 'task-list') return { tasks: [{ id: 't', spec: 'Read prompts/commands/lead/SKILL.md and act as that role.' }] };
+      return null;
+    };
+
+    const map = await workerStates('p', { bank, orca, items, now: Date.parse('2026-12-22T10:05:00.000Z') });
+    const lead = /** @type {any} */ (map?.get('LBF-335')?.leads[0]);
+    assert.equal(lead.role, 'lead');
+    assert.equal(lead.cli, 'opencode');
+    assert.equal(lead.model, 'jet-general/glm-5p3');
+    assert.equal(lead.modelShort, 'jet-general/glm-5p3');
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
