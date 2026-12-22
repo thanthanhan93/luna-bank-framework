@@ -11,7 +11,7 @@ import { AUDIT_KPIS, AUDIT_PANELS, REPORT_CARD_MEASURES, buildKpiItem, extractMe
 import { groupSeriesBySuffix } from './audit-shaping.mjs';
 import { setAuditMeasuresData, resetAuditMeasuresData } from './audit-cache.mjs';
 import { createShellState, getScreen } from './dashboard-shell.mjs';
-import { CHANGE_ROWS } from '../views/audit-overview.mjs';
+import '../views/audit-overview.mjs'; // side effect: registers the audit/overview screen
 import { withKinds } from './testkit.mjs';
 
 const UI_DIR = join(fileURLToPath(new URL('..', import.meta.url)));
