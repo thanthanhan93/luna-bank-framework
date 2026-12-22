@@ -122,12 +122,12 @@ test('Stop: no reply and exit 0', async () => {
   assert.equal(await invoke(fresh(), fixture('Stop', fresh())), '');
 });
 
-test('PreInvocation invocationNum > 0: lead crossing 185k in PLANNER_RESPONSE transcript gets injectSteps without turn nudge', async () => {
+test('PreInvocation invocationNum > 0: lead crossing 220k in PLANNER_RESPONSE transcript gets injectSteps without turn nudge', async () => {
   const bank = fresh(), repo = mkrepo('agy-lead-ctx');
   const sid = `agy-lead-mid-${process.pid}`;
   const tr = writeTranscript([
     { step_index: 1, type: 'USER_INPUT', content: '/lead lbf-327' },
-    { step_index: 2, type: 'PLANNER_RESPONSE', created_at: new Date().toISOString(), input_tokens: 1000, cache_read_tokens: 189000 },
+    { step_index: 2, type: 'PLANNER_RESPONSE', created_at: new Date().toISOString(), input_tokens: 1000, cache_read_tokens: 224000 },
   ]);
   const env = { ORCA_TERMINAL_HANDLE: 'term_agy_ctx_lead', BANK_TURN_NUDGE_TURNS: '1' };
   assert.equal(spawnBank(['role-register', '--terminal', env.ORCA_TERMINAL_HANDLE, '--role', 'lead'], { env: { ...baseEnv, MEMORY_BANK: bank }, cwd: repo }).status, 0);
@@ -137,7 +137,7 @@ test('PreInvocation invocationNum > 0: lead crossing 185k in PLANNER_RESPONSE tr
     const ev = { ...fixture('PreInvocation-1', repo), conversationId: sid, transcriptPath: tr };
     const out = JSON.parse(await invoke(bank, ev, env));
     const msg = out.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
-    assert.match(msg, /Context 190k tokens/);
+    assert.match(msg, /Context 225k tokens/);
     assert.match(msg, /Handoff at context limit/);
     assert.doesNotMatch(msg, /user turns this session/);
     assert.equal(await invoke(bank, ev, env), '', 'once per compaction window');
@@ -151,7 +151,7 @@ test('PreInvocation invocationNum > 0: agy child subagent sharing lead handle do
   const bank = fresh(), repo = mkrepo('agy-child-ctx');
   const sid = `agy-child-mid-${process.pid}`;
   const tr = writeTranscript([
-    { step_index: 1, type: 'PLANNER_RESPONSE', created_at: new Date().toISOString(), input_tokens: 1000, cache_read_tokens: 189000 },
+    { step_index: 1, type: 'PLANNER_RESPONSE', created_at: new Date().toISOString(), input_tokens: 1000, cache_read_tokens: 224000 },
   ]);
   const env = { ORCA_TERMINAL_HANDLE: 'term_agy_child_ctx_lead' };
   assert.equal(spawnBank(['role-register', '--terminal', env.ORCA_TERMINAL_HANDLE, '--role', 'lead'], { env: { ...baseEnv, MEMORY_BANK: bank }, cwd: repo }).status, 0);
@@ -175,7 +175,7 @@ test('Stop: translates lead context-check block to continue and forwards continu
   const sid = `agy-lead-stop-${process.pid}`;
   const tr = writeTranscript([
     { step_index: 1, type: 'USER_INPUT', content: '/lead lbf-327' },
-    { step_index: 2, type: 'PLANNER_RESPONSE', created_at: new Date().toISOString(), input_tokens: 1000, cache_read_tokens: 189000 },
+    { step_index: 2, type: 'PLANNER_RESPONSE', created_at: new Date().toISOString(), input_tokens: 1000, cache_read_tokens: 224000 },
   ]);
   const env = { ORCA_TERMINAL_HANDLE: 'term_agy_stop_lead' };
   assert.equal(spawnBank(['role-register', '--terminal', env.ORCA_TERMINAL_HANDLE, '--role', 'lead'], { env: { ...baseEnv, MEMORY_BANK: bank }, cwd: repo }).status, 0);

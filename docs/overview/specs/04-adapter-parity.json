@@ -93,7 +93,7 @@
       "id": "core_tokens",
       "type": "backend",
       "label": "context-check",
-      "sublabel": "warn_tokens 185k + nudge mỗi 10 lượt",
+      "sublabel": "warn_tokens 200k + nudge mỗi 10 lượt",
       "pos": [420, 320],
       "size": [240, 68],
       "tag": "bin/feature/context-check.mjs"
@@ -243,7 +243,7 @@
       "dot": "violet",
       "title": "Context check: trạng thái mỗi CLI",
       "items": [
-        "3 CLI gọi cùng context-check: cảnh báo ở 185k token và nudge viết log mỗi 10 lượt (TURN_EVENTS, context-check.mjs:11)",
+        "3 CLI gọi cùng context-check: cảnh báo ở 200k token và nudge viết log mỗi 10 lượt (TURN_EVENTS, context-check.mjs:11)",
         "Claude Code đọc 1MB cuối transcript; opencode gửi token qua stdin; agy đọc transcript JSONL của conversation",
         "agy chỉ chạy prompt-submit & context-check ở PreInvocation invocation 0 và Stop (adapters/agy/bank.mjs:127-153)"
       ]

@@ -249,11 +249,11 @@ test('prompt submit: runs prompt-submit guard on both CLIs and context-check on 
   const hooksJson = JSON.parse(readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8')).hooks;
   assert.deepEqual(hooksJson.UserPromptSubmit.flatMap(g => g.hooks.map(h => h.command.split('bank.mjs" ')[1])), ['context-check', 'guard run prompt-submit --cli claude']);
   const b = t(), r = mkrepo('psboth'), tr = join(t(), 'tr.jsonl');
-  writeFileSync(tr, JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: 189990, cache_creation_input_tokens: 0 } } }) + '\n');
+  writeFileSync(tr, JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: 204990, cache_creation_input_tokens: 0 } } }) + '\n');
   mkput(0)(b, 'guards/global/pg/GUARD.md', '---\nid: pg\nbehaviour: p\nfact: p\nparent: p\nsource: user\ncreated: 2026-11-01\nevent: prompt-submit\neffect: inject\n---\nprompt note\n');
   mkput(0)(b, 'guards/global/pg/check.mjs', 'export default () => ({ fire: true });\n');
   const cc = spawnReal(b, r, ['context-check'], { hook_event_name: 'UserPromptSubmit', session_id: 'ps-1', transcript_path: tr, cwd: r });
-  assert.match(JSON.parse(cc.stdout).hookSpecificOutput.additionalContext, /Context 190k tokens/);
+  assert.match(JSON.parse(cc.stdout).hookSpecificOutput.additionalContext, /Context 205k tokens/);
   const cg = spawnReal(b, r, ['guard', 'run', 'prompt-submit', '--cli', 'claude'], { hook_event_name: 'UserPromptSubmit', session_id: 'ps-1', cwd: r, prompt: 'hi' });
   assert.match(JSON.parse(cg.stdout).hookSpecificOutput.additionalContext, /prompt note/);
   await withSharedMode('inject', async p => {

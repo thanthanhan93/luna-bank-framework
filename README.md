@@ -23,7 +23,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `context off\|on\|status` | switch SessionStart output blocks on or off (`--subagent`: the rules and skills a subagent gets); `bank ui` shows live switches | CLI | CLI |
 | `recent` | read-only session timeline across projects; `--days N` defaults to 2, `--file` finds sessions associated with a file | CLI | CLI |
 | **During session** | | | |
-| `context-check` | warns at 185k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
+| `context-check` | warns at 200k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
 | `guard` | declared guards (`guards/<scope>/<id>/GUARD.md`) run by one dispatcher per hook event in Claude Code and opencode; `guard list\|show` manage them; `guard run <moment> --cli <cli>` is the hook entry | SessionStart, PreToolUse, PostToolUse, UserPromptSubmit, PreCompact, SubagentStart | each CLI adapter |
 | **Session end: capture** | | | |
 | `log-sweep` | stubs sessions that never ended; `--bg` at session start | SessionStart hook | spawned at setup |
@@ -128,7 +128,7 @@ Page: `bin/feature/ui/index.html` and ES modules under `bin/feature/ui/` (styles
 ## 4. Daily use
 
 - Work as usual. Rules, claimed backlog item and project skills load by themselves.
-- Past 185k tokens of context the agent is told to write its log and hand off. Then `/compact`.
+- Past 200k tokens of context the agent is told to write its log and hand off. Then `/compact`.
 - Every few days run `/curate`. It commits and pushes the bank.
 
 ## 5. Behavior guide
