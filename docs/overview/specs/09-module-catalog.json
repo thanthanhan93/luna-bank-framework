@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "49d4a96862aef7d1515b368ee27a51e9678e062b"
+      "revision": "8afd7411599dd5afcffcb3e5eadcad1f9fe42d0c"
     },
     "legend": {
       "entries": {
@@ -35,7 +35,7 @@
     {
       "id": "cmd",
       "type": "frontend",
-      "label": "26 command descriptors",
+      "label": "25 command descriptors",
       "sublabel": "one per bank command; loads feature/<x>.mjs lazily",
       "pos": [
         40,
@@ -4938,31 +4938,12 @@
       ]
     },
     {
-      "id": "bin_feature_work_handoff_mjs",
-      "type": "backend",
-      "label": "handoff.mjs",
-      "sublabel": "handoffCmd: atomic add|remove|list…",
-      "pos": [
-        492,
-        2740
-      ],
-      "size": [
-        214,
-        40
-      ],
-      "sources": [
-        {
-          "path": "bin/feature/work/handoff.mjs"
-        }
-      ]
-    },
-    {
       "id": "bin_feature_work_ledger_hook_mjs",
       "type": "backend",
       "label": "ledger-hook.mjs",
       "sublabel": "Dispatch and outcome ledger hook…",
       "pos": [
-        718,
+        492,
         2740
       ],
       "size": [
@@ -4981,7 +4962,7 @@
       "label": "ledger.mjs",
       "sublabel": "Action ledger CLI (bank ledger):…",
       "pos": [
-        944,
+        718,
         2740
       ],
       "size": [
@@ -5000,8 +4981,8 @@
       "label": "tool-event.mjs",
       "sublabel": "Tool event feature: parses hook…",
       "pos": [
-        40,
-        2790
+        944,
+        2740
       ],
       "size": [
         214,
@@ -5019,7 +5000,7 @@
       "label": "worker-state.mjs",
       "sublabel": "Worker-state feature: joins Orca…",
       "pos": [
-        266,
+        40,
         2790
       ],
       "size": [
@@ -7106,7 +7087,6 @@
         "bin_feature_ui_views_trash_mjs",
         "bin_feature_work_backlog_sync_mjs",
         "bin_feature_work_backlog_mjs",
-        "bin_feature_work_handoff_mjs",
         "bin_feature_work_ledger_hook_mjs",
         "bin_feature_work_ledger_mjs",
         "bin_feature_work_tool_event_mjs",
@@ -7375,7 +7355,6 @@
         "bin_feature_ui_views_trash_mjs",
         "bin_feature_work_backlog_sync_mjs",
         "bin_feature_work_backlog_mjs",
-        "bin_feature_work_handoff_mjs",
         "bin_feature_work_ledger_hook_mjs",
         "bin_feature_work_ledger_mjs",
         "bin_feature_work_tool_event_mjs",

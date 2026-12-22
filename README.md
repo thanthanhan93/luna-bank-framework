@@ -28,7 +28,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | **Session end: capture** | | | |
 | `log-sweep` | stubs sessions that never ended; `--bg` at session start | SessionStart hook | spawned at setup |
 | `log-stub` | session ended without a log → pointer stub with last assistant text and user turns | SessionEnd, PreCompact | turn end, compaction |
-| `/handoff` | session report (`Handoff:`) into the session log + starter prompt | skill | command symlink to SKILL.md |
+| `/handoff` | settled, pending, and next points written to a handoff file + path + ready `/compact` line | skill | command symlink to SKILL.md |
 | `/log` | session log now to bank `work/<project>/log/...`, updates claimed item Todo | skill | command symlink to SKILL.md |
 | `sync` | one git writer for the bank: `add -A` (possible secrets held back), commit, rebase `--autostash`, push; SessionEnd runs `sync --bg` | SessionEnd hook, CLI | CLI |
 | `/map` | refresh `docs/map.md` after code changes; user-invoked | skill | command symlink to SKILL.md |
@@ -128,7 +128,7 @@ Page: `bin/feature/ui/index.html` and ES modules under `bin/feature/ui/` (styles
 ## 4. Daily use
 
 - Work as usual. Rules, claimed backlog item and project skills load by themselves.
-- Past 185k tokens of context the agent is told to write its log and hand off. Then `/clear`.
+- Past 185k tokens of context the agent is told to write its log and hand off. Then `/compact`.
 - Every few days run `/curate`. It commits and pushes the bank.
 
 ## 5. Behavior guide

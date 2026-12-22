@@ -38,8 +38,7 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 - `PostToolUse`: `context-check` (top-level lead only), `ledger-hook` (`dispatch`/`unit:done`/`review`/`pr:open` on `Agent|Bash`) and `guard run after-tool` (declared guards, e.g. `pull-main` nudge) → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `SubagentStop`: `ledger-hook` (`unit:done`/`review` ledger rows) → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `SessionEnd`: `log-stub` (writes `-stub-<sid8>.md` with signals, turns, files, bank items) then `sync --bg` → [Hooks and Sessions](map/hooks-and-sessions.md).
-- /log, /handoff, /overview: agent writes to `bank:work/<p>/log/*.md` and `bank:knowledge/<p>/overview.md` → [Hooks and Sessions](map/hooks-and-sessions.md).
-- `bank handoff add|remove|list`: atomic `CURRENT_HANDOFF.md` pending-handoff registry edits.
+- /log, /handoff, /overview: agent writes to `bank:work/<p>/log/*.md` (or bot `memory/*-handoff.md`) and `bank:knowledge/<p>/overview.md` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `bank ledger [add]`: append-only per-project action ledger (`bin/entity/action-ledger.mjs`, `bin/feature/work/ledger.mjs`, `bin/cmd/ledger.mjs`); read filters `--item`, `--since`, `--actor` and joins PRs on commits via `bin/infra/gh.mjs`.
 - `bank project list|add <name>|show`: manages per-session registered project lists in `bank:.cache/session-projects/<key>.json` (keyed on `ORCA_AGENT_SESSION_ID` only; terminal handle is metadata, never identity), matched from `orca repo list` by path (`bin/cmd/project.mjs`, `bin/feature/session/project-cmd.mjs`, `bin/entity/session-projects.mjs`); read by `context.mjs` and the `session-project-edit` guard.
 - /curate: `prep` → `curate-extractor` → `validate` → `grep`/`inputs` → `curate-writer` & `curate-drafter` → `verify` → `apply` → `commit` (run dir `bank:.cache/curate/<run>/`) → [Curate](map/curate.md).

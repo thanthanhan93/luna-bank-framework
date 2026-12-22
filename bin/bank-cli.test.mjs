@@ -495,7 +495,6 @@ test('audited non-backlog commands expose required args, valid values, and prere
   const cases = [
     ['search', [/--fts-only\|--sem-only/, /N >= 1/, /requires non-operator terms/]],
     ['recent', [/N >= 1, default 2/, /mutually exclusive with --file/, /requires git repo/]],
-    ['handoff', [/no whitespace in <log-path>/, /list \[--project <p>\]/]],
     ['ledger', [/--since <YYYY-MM-DD\|Nd\|ISO>/, /requires git repo or --project/, /\[--actor <h>\] \[--role <r>\]/, /--action required/]],
     ['log-close', [/missing or omitted file exits 0/]],
     ['check', [/\(no args\)/, /requires bank/]],
@@ -525,5 +524,5 @@ test('audited non-backlog commands expose required args, valid values, and prere
   const backlogHelp = spawnBank(['backlog', '--help']);
   assert.equal(backlogHelp.status, 0, backlogHelp.stderr);
   assert.match(backlogHelp.stdout, /omitting <status> edits --intent\/--waits-on\/--measure\/--cause\/--catchable and re-derives triage\/todo\/ready \(preserving running\/review\/blocked\)/);
-  assert.match(backlogHelp.stdout, /without --project, backlog\/handoff target the cwd repo first or the session project \(bank project add\)/);
+  assert.match(backlogHelp.stdout, /without --project, backlog targets the cwd repo first or the session project \(bank project add\)/);
 });

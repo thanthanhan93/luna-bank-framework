@@ -43,20 +43,9 @@ export const COMMANDS = [
       'drop <id> [--force]   delete an item (--force if claimed by another branch)',
       'backfill-keys   backfill missing item keys in project',
       'sync [--bg] [--project <p>]   close merged items and promote unblocked todo items',
-      'note: without --project, backlog/handoff target the cwd repo first or the session project (bank project add) when outside a repo — running in another repo silently writes there',
+      'note: without --project, backlog targets the cwd repo first or the session project (bank project add) when outside a repo — running in another repo silently writes there',
     ],
     load: () => import('./cmd/backlog.mjs'),
-  },
-  {
-    name: 'handoff',
-    group: 'agent',
-    summary: 'manage pending session handoffs',
-    help: [
-      'add <log-path> [focus]   register a pending handoff (no whitespace in <log-path>)',
-      'remove <log-path>        clear a pending handoff (no whitespace in <log-path>)',
-      'list [--project <p>]     list pending handoffs',
-    ],
-    load: () => import('./cmd/handoff.mjs'),
   },
   {
     name: 'ledger',

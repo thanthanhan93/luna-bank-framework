@@ -55,7 +55,7 @@ test('context-check: stops at compact boundary, PreCompact resets Stop-loop mark
   assert.equal(guard([a(190000)], stopH), '', 'second Stop is silent');
   const pc = cg({ hook_event_name: 'PreCompact', session_id: sid });
   assert.equal(pc.status, 0);
-  assert.match(pc.stdout, /^Leave out of the summary any context size or token count .*\/handoff or \/clear/, 'PreCompact stdout tells the summary to drop the stale warning');
+  assert.match(pc.stdout, /^Leave out of the summary any context size or token count .*\/handoff or \/compact/, 'PreCompact stdout tells the summary to drop the stale warning');
   assert.ok(!pc.stdout.startsWith('{'), 'plain text, not a hook JSON envelope');
   assert.match(JSON.parse(guard([a(190000), cb(10000), a(186000)], stopH)).hookSpecificOutput.additionalContext, /Context 186k tokens/);
   rmSync(mark, { force: true });
@@ -305,7 +305,7 @@ test('context-check: a lead past 185k gets the handoff warning on UserPromptSubm
     const msg = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
     assert.match(msg, /Context 190k tokens/);
     assert.match(msg, /Handoff at context limit/);
-    assert.doesNotMatch(msg, /\/handoff and \/clear/, 'no user to run /clear');
+    assert.doesNotMatch(msg, /\/handoff and \/compact/, 'lead does not get non-lead compact message');
     assert.match(JSON.parse(run('lead', h, 5000, { BANK_CTX_LEAD_HANDOFF_TOKENS: '1000' }).stdout).hookSpecificOutput.additionalContext, /Context 5k tokens/, 'lead key env override');
   } finally {
     cleanup(sid);
@@ -334,7 +334,7 @@ test('context-check: dispatcher and other main sessions keep the old warning and
   for (const role of ['dispatcher', 'brainstormer']) {
     const sid = `main-${role}${process.pid}`, ups = { hook_event_name: 'UserPromptSubmit', session_id: sid };
     const msg = JSON.parse(run(role, ups, 190000).stdout).hookSpecificOutput.additionalContext;
-    assert.match(msg, /Context 190k tokens\. Write bank log, then ask user to run \/handoff and \/clear\./);
+    assert.match(msg, /Context 190k tokens\. Write bank log, then ask user to run \/handoff and \/compact\./);
     assert.doesNotMatch(msg, /Handoff at context limit/);
     assert.equal(run(role, ups, 190000, { BANK_CTX_WARN_TOKENS: '1000000000' }).stdout, '', 'the main key still governs a non-lead');
     assert.equal(run(role, ups, 190000, { BANK_CTX_LEAD_HANDOFF_TOKENS: '1000', BANK_CTX_WARN_TOKENS: '1000000000' }).stdout, '', 'the lead key never reaches a non-lead');

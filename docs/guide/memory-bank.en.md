@@ -21,7 +21,7 @@
 
     ---
 
-    Holds session and work state: `log/`, `CURRENT_HANDOFF.md`, `backlog/`, `.claim`, temporary `docs/`, and `ledger/`.
+    Holds session and work state: `log/`, `backlog/`, `.claim`, temporary `docs/`, and `ledger/`.
     Mostly disposable after completion, though agents do not delete logs or stubs on their own; Curate archives processed files.
 
 -   :material-gavel:{ .lg } **`rules/` (`rules/<scope>/`)**
@@ -166,7 +166,7 @@ Most of this state can be discarded after completion, but the agent does not del
 ```mermaid
 flowchart LR
     ST["Session start<br/>Load glossary, protocol,<br/>rules, skills + log-sweep"]:::work --> WR["During session<br/>Update Done, Failures,<br/>Lessons, Facts, Open"]:::work
-    WR -->|"Handoff"| HO["Write Handoff:<br/>to CURRENT_HANDOFF.md"]:::rule
+    WR -->|"Handoff"| HO["Write Handoff:<br/>to log or memory/"]:::rule
     WR -->|"Close session"| CL["Close log when you say session ends"]:::work
     CL --> CU["Curate archives log & stub<br/>+ proposes note/rule/skill"]:::skill
     WR -->|"Backlog item"| BL["todo → ready → running<br/>→ review / blocked → done"]:::store
@@ -177,7 +177,7 @@ flowchart LR
 === "1. At session start"
 
     At `SessionStart`, hooks load glossary, protocol, rules, and skills for the current scope into context, and run `log-sweep --bg` to create stubs for prior idle sessions (`log-stub` runs at `PreCompact`/`SessionEnd`).
-    Past logs are read on demand via `bank recent`; `CURRENT_HANDOFF.md` is not loaded automatically at session start, and when you ask about pending handoffs, the agent runs `bank handoff list` to list them.
+    Past logs are read on demand via `bank recent`.
 
 === "2. Update the log during the session"
 
@@ -186,20 +186,18 @@ flowchart LR
 
 === "3. Hand off work"
 
-    When handing off unfinished work, the log adds a `Handoff:` section and is registered in `CURRENT_HANDOFF.md`.
-    After you pick a handoff and the agent reads the `Handoff:` section, `bank handoff remove` drops the entry from the registry.
+    When handing off unfinished work, `/handoff` writes Settled, Pending, and Next points to the log's `Handoff:` section (or `memory/<YYYY-MM-DD>-<HHMM>-handoff.md` in a bot session), returns the file path, and prints a ready `/compact` line.
 
 === "4. Close the session and sync backlog"
 
     The agent only closes the log when you say the session is ending, not when a PR merges.
     `bank backlog sync` moves items with merged branches into `backlog/done/` and promotes items whose dependencies cleared from `todo` to `ready`; `bank backlog done` also closes items by hand, such as a decision with no PR.
 
-??? info "Seven file kinds in `work/<project>/` and backlog statuses"
+??? info "Six file kinds in `work/<project>/` and backlog statuses"
     | Kind | Path | Content and lifecycle |
     |---|---|---|
     | Log | `work/<project>/log/<YYYY-MM-DD>-<HHMM>-<slug>.md` | One log per session, with `Done:`, `Failures:`, `Lessons:`, `Facts:`, `Open:` in order; `Handoff:` may be added. |
     | Stub | `work/<project>/log/<YYYY-MM-DD>-<HHMM>-stub-<id>.md` | A hook creates a summary with excerpts, tool error signals, and transcript paths. |
-    | Handoff registry | `work/<project>/CURRENT_HANDOFF.md` | A list of logs with unread `Handoff:` sections; only handoff commands update it. |
     | Backlog item | `work/<project>/backlog/<id>.md` | One work item with `created:`, `kind:`, `status:`, `Intent:`, and `Todo:`; completed items move to `backlog/done/`. |
     | Item link | `work/<project>/backlog/<id>.claim` | Three lines recording the branch, `checkout:`, and `linked:`, linking the item to where the work happens. |
     | Work doc | `work/<project>/docs/<item-id or date-slug>/<date>-<slug>-<type>.<ext>` | Temporary documents such as `plan`, `draft`, `eval`, `audit`, `decision`; durable documents are not placed here. |

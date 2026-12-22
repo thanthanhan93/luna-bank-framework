@@ -14,7 +14,7 @@ Mỗi thư mục dưới `prompts/commands/` là một lệnh có thể gọi b�
 | `/changelog` | Cập nhật `CHANGELOG.md` (và bảng Features trong `README.md` nếu có) từ các commit đã merge vào `main`. |
 | `/curate` | Xử lý log phiên thành knowledge note, rule hoặc skill trong bank; chỉ chạy khi người dùng gọi hoặc yêu cầu rõ ràng. |
 | `/define-concept` | Định nghĩa một khái niệm bằng điều kiện cần và đủ, đồng thời đặt vào phân loại MECE cùng các khái niệm lân cận. |
-| `/handoff` | Viết mục `Handoff:` trong session log cho mọi backlog item đã chạm và tạo starter prompt cho phiên kế tiếp. |
+| `/handoff` | Ghi các mục Settled, Pending và Next vào file handoff (log phiên hoặc `memory/<YYYY-MM-DD>-<HHMM>-handoff.md`), trả về đường dẫn và in một dòng `/compact` sẵn dùng. |
 | `/lead` | Chạy trọn một backlog item từ đầu đến cuối: giao implementer/reviewer, kiểm tra diff và mở PR (không tự merge). |
 | `/log` | Ghi hoặc cập nhật session log hiện tại vào `work/<project>/log/` trong bank ngay lập tức. |
 | `/map` | Viết hoặc làm mới `docs/map.md` (bản đồ dự án cho agent); chỉ chạy khi gọi `/map`. |

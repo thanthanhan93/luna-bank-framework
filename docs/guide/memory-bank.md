@@ -21,7 +21,7 @@
 
     ---
 
-    Giữ trạng thái phiên và công việc: `log/`, `CURRENT_HANDOFF.md`, `backlog/`, `.claim`, `docs/` tạm và `ledger/`.
+    Giữ trạng thái phiên và công việc: `log/`, `backlog/`, `.claim`, `docs/` tạm và `ledger/`.
     Phần lớn có thể bỏ sau khi xong, nhưng agent không tự xóa log và stub; Curate lưu file đã xử lý vào archive.
 
 -   :material-gavel:{ .lg } **`rules/` (`rules/<scope>/`)**
@@ -166,7 +166,7 @@ Phần lớn trạng thái này có thể bỏ sau khi hoàn tất, nhưng agent
 ```mermaid
 flowchart LR
     ST["Mở phiên<br/>Nạp glossary, protocol,<br/>rules, skills + log-sweep"]:::work --> WR["Trong phiên<br/>Cập nhật Done, Failures,<br/>Lessons, Facts, Open"]:::work
-    WR -->|"Chuyển giao"| HO["Ghi Handoff:<br/>vào CURRENT_HANDOFF.md"]:::rule
+    WR -->|"Chuyển giao"| HO["Ghi Handoff:<br/>vào log hoặc memory/"]:::rule
     WR -->|"Đóng phiên"| CL["Đóng log khi bạn báo kết thúc"]:::work
     CL --> CU["Curate archive log & stub<br/>+ đề xuất note/rule/skill"]:::skill
     WR -->|"Backlog item"| BL["todo → ready → running<br/>→ review / blocked → done"]:::store
@@ -177,7 +177,7 @@ flowchart LR
 === "1. Khi mở phiên"
 
     Hook ở `SessionStart` nạp glossary, protocol, rules và skills theo scope vào context, đồng thời chạy `log-sweep --bg` để gom stub cho các phiên trước đã idle (`log-stub` chạy ở `PreCompact`/`SessionEnd`).
-    Log cũ được đọc theo yêu cầu qua `bank recent`; `CURRENT_HANDOFF.md` không tự nạp đầu phiên, và khi bạn hỏi các handoff đang chờ, agent chạy `bank handoff list` để liệt kê.
+    Log cũ được đọc theo yêu cầu qua `bank recent`.
 
 === "2. Cập nhật log trong phiên"
 
@@ -186,20 +186,18 @@ flowchart LR
 
 === "3. Chuyển giao bằng handoff"
 
-    Khi chuyển giao việc dở dang, log thêm mục `Handoff:` và được ghi vào `CURRENT_HANDOFF.md`.
-    Sau khi bạn chọn một handoff và agent đọc phần `Handoff:`, `bank handoff remove` bỏ mục đó khỏi registry.
+    Khi chuyển giao việc dở dang, `/handoff` ghi các mục Settled, Pending, Next vào phần `Handoff:` của log (hoặc `memory/<YYYY-MM-DD>-<HHMM>-handoff.md` trong phiên bot), trả về đường dẫn file và một dòng `/compact` sẵn dùng.
 
 === "4. Đóng phiên và đồng bộ backlog"
 
     Agent chỉ đóng log khi bạn nói kết thúc phiên, không phải khi một PR merge.
     `bank backlog sync` chuyển item có nhánh đã merge vào `backlog/done/` và đưa item hết phụ thuộc từ `todo` sang `ready`; `bank backlog done` đóng item bằng tay (ví dụ một quyết định không có PR).
 
-??? info "Bảy loại file trong `work/<project>/` và các trạng thái backlog"
+??? info "Sáu loại file trong `work/<project>/` và các trạng thái backlog"
     | Loại | Đường dẫn | Nội dung và vòng đời |
     |---|---|---|
     | Log | `work/<project>/log/<YYYY-MM-DD>-<HHMM>-<slug>.md` | Một log mỗi phiên, gồm `Done:`, `Failures:`, `Lessons:`, `Facts:`, `Open:` theo thứ tự; có thể thêm `Handoff:`. |
     | Stub | `work/<project>/log/<YYYY-MM-DD>-<HHMM>-stub-<id>.md` | Hook tạo bản tóm tắt có trích đoạn, tín hiệu lỗi tool và đường dẫn transcript. |
-    | Handoff registry | `work/<project>/CURRENT_HANDOFF.md` | Danh mục log có `Handoff:` chưa đọc; chỉ lệnh handoff cập nhật. |
     | Backlog item | `work/<project>/backlog/<id>.md` | Một đầu việc có `created:`, `kind:`, `status:`, `Intent:` và `Todo:`; hoàn tất chuyển vào `backlog/done/`. |
     | Item link | `work/<project>/backlog/<id>.claim` | Ba dòng ghi branch, `checkout:` và `linked:`, liên kết item với nơi làm việc. |
     | Work doc | `work/<project>/docs/<item-id hoặc date-slug>/<date>-<slug>-<type>.<ext>` | Tài liệu tạm như `plan`, `draft`, `eval`, `audit`, `decision`; tài liệu bền vững không đặt ở đây. |
