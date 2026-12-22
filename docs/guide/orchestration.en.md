@@ -236,7 +236,7 @@ sequenceDiagram
 
 A single `/lead <id> [preset]` kickoff is enough to bind a session to one backlog item and run it to a merge-ready PR; the lead never merges.
 The lead reports to **the coordinator** (a bot or you): when the kickoff carries a Task/Dispatch ID, the worktree and claim already exist and the coordinator moves item lanes; when you invoke it directly, the lead creates `.worktrees/<id>`, runs `bank backlog claim`, and moves lanes per `prompts/protocol/kanban.md`.
-The lead never edits item code, tests, or repo docs itself; it hires every `implementer`, `reviewer`, and `researcher` as an **in-session subagent** sharing `.worktrees/<id>` (no `isolation`); it starts no Orca worker and stays on the session's CLI, using only the role models from `prompts/pstack/models.md` (including `escalation`) and never switching CLI or overriding models outside the table itself.
+The lead never edits item code, tests, or repo docs itself; it hires every `implementer`, `reviewer`, and `researcher` as an **in-session subagent** sharing `.worktrees/<id>` (no `isolation`); it starts no Orca worker and stays on the session's CLI, treats `prompts/pstack/models.md` as the starting point, and changes a model only per `prompts/protocol/protocol.md` `Dispatch` (reason recorded in a `DEFAULT:` comment).
 
 ```mermaid
 flowchart TD

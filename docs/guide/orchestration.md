@@ -236,7 +236,7 @@ sequenceDiagram
 
 Một lệnh `/lead <id> [preset]` đủ để gắn session với một backlog item và chạy trọn vòng đến PR sẵn sàng merge; lead không bao giờ tự merge.
 Lead nhận lệnh từ **bên điều phối** (một bot hoặc chính bạn): nếu kickoff có Task/Dispatch ID thì worktree và claim đã sẵn sàng và bên điều phối chuyển trạng thái item; nếu bạn tự gọi trực tiếp thì lead tự tạo `.worktrees/<id>`, chạy `bank backlog claim` và tự chuyển làn theo `prompts/protocol/kanban.md`.
-Lead không tự sửa code, test hay tài liệu của item, mà thuê mọi `implementer`, `reviewer` và `researcher` dưới dạng **subagent ngay trong session**, dùng chung worktree `.worktrees/<id>` (không bật `isolation`); lead không mở Orca worker và giữ nguyên CLI của phiên, chỉ dùng model theo vai trong `prompts/pstack/models.md` (gồm cả `escalation`), không tự đổi CLI hay ghi đè model ngoài bảng.
+Lead không tự sửa code, test hay tài liệu của item, mà thuê mọi `implementer`, `reviewer` và `researcher` dưới dạng **subagent ngay trong session**, dùng chung worktree `.worktrees/<id>` (không bật `isolation`); lead không mở Orca worker và giữ nguyên CLI của phiên, lấy `prompts/pstack/models.md` làm điểm khởi đầu, và chỉ đổi model theo `prompts/protocol/protocol.md` `Dispatch` (lý do ghi trong một comment `DEFAULT:`).
 
 ```mermaid
 flowchart TD
