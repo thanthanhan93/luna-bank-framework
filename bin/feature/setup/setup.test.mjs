@@ -375,6 +375,50 @@ test('opencode setup: links bank-session-handle and idempotently registers ./ban
   assert.equal(readFileSync(cliJson, 'utf8'), '{bad');
 });
 
+test('opencode setup: removes dangling framework command links, --dry would remove and changes nothing', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const cmds = join(home, '.config/opencode/commands');
+  mkdirSync(cmds, { recursive: true });
+  const current = join(cmds, 'gone-current.md'), legacy = join(cmds, 'gone-legacy.md');
+  symlinkSync(join(ROOT_DIR, 'prompts', 'commands', 'gone-current', 'SKILL.md'), current);
+  symlinkSync(join(ROOT_DIR, 'commands', 'gone-legacy', 'SKILL.md'), legacy);
+  const env = claudeEnv(home);
+
+  const dry = run(env, 'setup', '--dry');
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /^would remove ~\/\.config\/opencode\/commands\/gone-current\.md$/m);
+  assert.match(dry.stdout, /^would remove ~\/\.config\/opencode\/commands\/gone-legacy\.md$/m);
+  assert.ok(lstatSync(current).isSymbolicLink(), 'dry must leave the current-layout link');
+  assert.ok(lstatSync(legacy).isSymbolicLink(), 'dry must leave the legacy-layout link');
+
+  const r = run(env, 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^removed ~\/\.config\/opencode\/commands\/gone-current\.md$/m);
+  assert.match(r.stdout, /^removed ~\/\.config\/opencode\/commands\/gone-legacy\.md$/m);
+  assert.throws(() => lstatSync(current), { code: 'ENOENT' });
+  assert.throws(() => lstatSync(legacy), { code: 'ENOENT' });
+});
+
+test('opencode setup: dangling foreign command link, live foreign link and regular file stay', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const cmds = join(home, '.config/opencode/commands');
+  mkdirSync(cmds, { recursive: true });
+  const foreignGone = join(tmp(), 'gone-foreign.md');
+  const foreignLive = join(tmp(), 'live-foreign.md');
+  writeFileSync(foreignLive, '# foreign\n');
+  const dangling = join(cmds, 'foreign-dangling.md');
+  const live = join(cmds, 'foreign-live.md');
+  const file = join(cmds, 'user-file.md');
+  symlinkSync(foreignGone, dangling);
+  symlinkSync(foreignLive, live);
+  writeFileSync(file, 'user command\n');
+  const r = run(claudeEnv(home), 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(readlinkSync(dangling), foreignGone);
+  assert.equal(realpathSync(live), realpathSync(foreignLive));
+  assert.equal(readFileSync(file, 'utf8'), 'user command\n');
+});
+
 /** @param {Record<string, string>} env @param {number} count */
 function runConcurrentSetup(env, count) {
   const waitEnv = { ...env, BANK_SETUP_LOCK_WAIT_MS: '600000' };
