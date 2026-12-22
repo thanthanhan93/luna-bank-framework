@@ -39,7 +39,7 @@ Auditing past runs: read the run's `apply/apply.json` and `draft/drafts.json`, n
 3. **Report changes, approve rules and skills**:
    Read `references/report-format.md` (this skill's dir) before rendering anything: the report block layout and the rule-draft and skill-draft template live there.
    **Report**: show the user one block, in the user's language, of every bank change of this run, in that ref's Report block layout.
-   The Report block is information: it names the run's rule and skill drafts; curate writes no knowledge notes.
+   The Report block is information: it holds the run's drops; the rule and skill drafts follow it in their own blocks; curate writes no knowledge notes.
    Then the draft flow (rules and skills):
    Run `bank curate apply --run <id> --show` first and read its `DRAFTS <n>` line.
    `DRAFTS 0` is the only evidence for "no drafts": never conclude it from `verify/summary.txt` or the run dir.

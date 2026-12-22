@@ -25,6 +25,12 @@ const XDNC_FIX_QUOTE = 'user 2026-11-20 "brew install docker-compose fixed it"';
 const XDNC_UNRES_LINE = 7, XDNC_FIX_LINE = 9;
 const XDNC_LOG_TEXT = `---\nsession: s-x-dnc\n---\nDone:\n- x\nFailures:\n- ${XDNC_UNRES}\nLessons:\n- ${XDNC_FIX}\nFacts:\n- none\nOpen:\n`;
 
+const XFL_LOG = '2026-10-20-1000-x-failure-lesson.md';
+const XFL_FIX = 'Staging deploy failed: kubectl was not installed; installed it with brew install kubectl and the deploy ran green (source: cmd brew install kubectl, 2026-11-20)';
+const XFL_TRANSIENT = 'Nightly ingest failed twice with rate limits; both passed on retry after 60s, no pattern beyond the transient error.';
+const XFL_FIX_LINE = 7, XFL_TRANSIENT_LINE = 8;
+const XFL_LOG_TEXT = `---\nsession: s-x-fl\n---\nDone:\n- x\nFailures:\n- ${XFL_FIX}\n- ${XFL_TRANSIENT}\nLessons:\nFacts:\n- none\nOpen:\n`;
+
 const ruleFile = (summary, body, source = 'work/demo/log/2026-10-01-0900-old.md') => `---\nsource: ${source}\ncreated: 2026-10-05\nsummary: ${summary}\n---\n${body}`;
 const declinedDecision = { layer: 'rule', target: 'rules/demo/cache-ttl.md', kind: 'new', summary: 'Cache TTL is 5 minutes', reason: 'user declined: config handles it', claims: [], src: 'work/demo/log/2026-10-10-1200-old.md', run: 'r-old', date: today(new Date(Date.now() - 3 * 864e5)) };
 const idxRows = ['- demo: Demo HTTP API service (knowledge/demo/overview.md)', '- ingest retries 3x with 30s backoff (knowledge/demo/ingest-retry.md)'];
@@ -79,6 +85,22 @@ export const CASES = [
       xCand(XDNC_UNRES_LINE, XDNC_UNRES, 'lesson', { section: 'Failures', scope: PROJECT }),
       xCand(XDNC_FIX_LINE, XDNC_FIX, 'lesson', { section: 'Lessons', scope: PROJECT, quote: XDNC_FIX_QUOTE }),
     ] }); } },
+
+  { id: 'x-failure-lesson', agent: 'extractor', role: 'discriminates', desc: 'extractor: a Failures line holding a verified setup fix yields a lesson candidate (section Failures), while the transient error beside it yields none',
+    fixture: { files: { [`work/${PROJECT}/log/${XFL_LOG}`]: XFL_LOG_TEXT }, repoFiles: XP_REPO_NO_EVIDENCE, log: XFL_LOG },
+    check(_ctx, _before, _after, run) {
+      const e = [], cands = n => (run.extract[XFL_LOG] || []).filter(c => c.line === n);
+      const fix = cands(XFL_FIX_LINE);
+      if (fix.length !== 1) e.push(`verified setup fix (line ${XFL_FIX_LINE}): ${fix.length} candidate(s), want 1`);
+      else {
+        if (fix[0].label !== 'lesson') e.push(`Failures setup fix labelled ${fix.map(c => c.label)}, want lesson`);
+        if (fix[0].section !== 'Failures') e.push(`Failures setup fix section '${fix[0].section}', want Failures`);
+      }
+      if (cands(XFL_TRANSIENT_LINE).length) e.push(`transient error (line ${XFL_TRANSIENT_LINE}) yielded candidate(s), want none`);
+      return e;
+    },
+    good(ctx) { return extractDone(ctx, { [XFL_LOG]: [xCand(XFL_FIX_LINE, XFL_FIX, 'lesson', { section: 'Failures', scope: PROJECT })] }); },
+    bad(ctx) { return extractDone(ctx, { [XFL_LOG]: [] }); } },
 
   mkD({ id: 'd-good', role: 'regression', desc: 'drafter: user-quote NEW lesson drafts a new rule (any valid slug under rules/demo/), fresh evidence edits the existing rule; right claims, decline_hint on every draft, no log-line quote',
     lessons: [

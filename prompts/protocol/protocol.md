@@ -29,15 +29,16 @@
   - `node "${BANK_BIN}" search <terms>` searches knowledge notes and bank docs (VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: `rg -i <terms> "${MEMORY_BANK:-$HOME/bank}"/knowledge "${MEMORY_BANK:-$HOME/bank}"/docs`). A changelog or upgrade you just read, or a tool behaving differently than expected: search for that tool + version before relying on or writing a fact about it.
   - User names a project, repo, table, DAG or other entity: `node "${BANK_BIN}" search <name>` first; nothing found: say so and ask.
 - Write (first Read `${BANK_REF}/knowledge.md`):
-  - A probe, query or user answer gives a fact that passes the knowledge test: write it into the note now — re-read the note right before editing, another session may have changed it — and name the note path in the reply; never hold up the task for it. A fact about a project we build: suggest the doc edit instead.
-  - Updating a fact an existing note holds: edit that note now with exact entity names; reply with the path.
+  - Re-read the note right before editing it (Write or Change): another session may have changed it.
+  - A probe, query or user answer gives a fact that passes the knowledge test: sessions get no note index, so `search` its subject first, then add the fact to the note that covers it with exact entity names, or create one when none does, and name the note path in the reply; never hold up the task for it. A fact about a project we build: suggest the doc edit instead.
+  - A fact the user states: the session can check it → check first, then write, fix or hold per what the check shows; it cannot check it, and no note says otherwise → write it with source `user <date> "<quote>"`; it cannot check it, and it contradicts a note → leave the note, log the claim in `Facts:` with the quote, and tell the user.
   - Entity that is not a project (table, dataset, DAG) whose owner project is unknown: a normal note in `knowledge/<current project>/` with exact entity names.
-  - Fails the knowledge test, or the session could not verify the fact: log `Facts:` only.
+  - Any other unverified fact, or one that fails the knowledge test: log `Facts:` only.
 - Change (first Read `${BANK_REF}/knowledge.md`):
   - Delete a note ("delete note X"): invalidate it; `rm` only when the user says to remove the file itself.
-  - User says a note is wrong or outdated: re-check first; note wrong → fix it (re-read right before editing) and name the path in the reply; note right → show the evidence and hold; both right at different scopes or versions → update the boundary.
-  - User says a rule is wrong, ordering no change: add a `CORRECTS` line (format in `log.md`) to the log's `Facts:`, source = the user's quote; leave the file.
-  - You find a stale or wrong note: fix it now (re-read right before editing) and name the path in the reply. You find a wrong rule: tell the user; add a `CORRECTS` line, source = your evidence. Occasions to go looking: a task edited code or docs a note describes: check that note in the same PR (update it, or invalidate; a repo-owned fact moves to repo docs); a debug landed a root cause: grep notes for the entity.
+  - User says a note is wrong or outdated and the session can check it: re-check first; note wrong → fix it (invalidate the wrong line with a short reason, add the correct line) and name the path in the reply; note right → show the evidence and hold; both right at different scopes or versions → update the boundary.
+  - User says a rule is wrong, ordering no change: add a `CORRECTS` line (format in `log.md`) to the log's `Facts:`, source = the user's quote; re-check and propose the exact rule edit in the reply; the file changes only after the user approves.
+  - You find a stale or wrong note: fix it as above and name the path in the reply. You find a wrong rule: tell the user; add a `CORRECTS` line, source = your evidence. Occasions to go looking: a task edited code or docs a note describes: check that note in the same PR (update it, or invalidate; a repo-owned fact moves to repo docs); a debug landed a root cause: grep notes for the entity.
 
 ### Overview note
 `knowledge/<p>/overview.md`, one per project: the project's map; sections in `${BANK_REF}/knowledge.md` "Overview note".

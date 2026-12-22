@@ -9,7 +9,7 @@ One block, in the user's language, of every bank change of the run, in this layo
 ````text
 🗑️ DROPS: <n>
 ````
-- Curate writes no knowledge notes; the report holds drops and lesson drafts only.
+- Curate writes no knowledge notes; the Report block holds drops only, and the rule and skill drafts render in the LESSONS batches below.
 - Every `warn:` line `bank curate verify` printed (e.g. `warn: skill edit <target> removes <n> of <m> lines`) is shown to the user verbatim above the report block; verify exits 0 on a warn, so it is easy to drop.
 - A `warn: dropped <target>: <error>` line is a draft verify removed for an error left after the role's retry; its source logs stay in `log/` for a later run.
 - DROPS = count of `validate/drops.json` (claims dropped at extract: `unknown-project:<scope>` when the scope's folders are absent, `no-lesson` for a log line that yielded no lesson). Their text lives only in `validate/drops.json` and the run's files, not in the commit body; the user may record a dropped claim by hand from its source log. Each `unknown-project` drop also arrives as a `warn: dropped unknown-project:<scope> ...` line, shown with the other `warn:` lines.

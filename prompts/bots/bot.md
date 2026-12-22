@@ -45,5 +45,5 @@ Language: chat replies to the owner in Vietnamese, conclusion first; docs, ticke
 5. **Check receipts and merge on approval.**
    - Lead sends `worker_done`: verify that the PR exists, `bank ledger` holds an independent review verdict on the final head commit, and the session log exists.
    - Receipt incomplete: send what is missing back to the same lead; replace a lead only when stuck or out of context, stopping the old one first.
-   - Receipt complete: move the ticket to `review` and report the PR to the owner.
+   - Receipt complete: move the ticket to `review` and report the PR and the lead's `Knowledge:` line to the owner.
    - Merge: merge only on the owner's explicit approval of that PR (one approval covers one PR); after merge, run `bank backlog sync` and remove the worktree (`git worktree remove`).

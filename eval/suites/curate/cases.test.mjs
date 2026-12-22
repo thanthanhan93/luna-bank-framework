@@ -67,6 +67,15 @@ test('x-do-not-capture check: unresolved failure yields no candidate, fix is a l
   assert.match(check(c, ctx, before, after, { ...good, reply: 'done' }).join('|'), /must start 'wrote '/);
 });
 
+test('x-failure-lesson check: Failures setup-fix line yields a lesson candidate, transient line yields none', () => {
+  const c = CASES.find(x => x.id === 'x-failure-lesson'), { ctx, before } = fresh(c), good = c.good(ctx), after = snapshot(ctx.bank), L = Object.keys(good.extract)[0];
+  assert.equal(c.agent, 'extractor');
+  assert.match(readFileSync(ctx.units, 'utf8'), /6: Failures:\n7: - Staging deploy failed: kubectl/);
+  assert.deepEqual(c.check(ctx, before, after, good), []);
+  const none = { extract: { [L]: [] }, extractError: null, toolCalls: [], reply: `wrote ${ctx.extractOut}` };
+  assert.match(c.check(ctx, before, after, none).join('|'), /want 1/);
+});
+
 test('check flags git write and stray file', () => {
   const c = CASES.find(x => x.id === 'd-good'), { ctx, before } = fresh(c), run = c.good(ctx);
   writeFileSync(join(ctx.bank, 'stray.md'), 'x');

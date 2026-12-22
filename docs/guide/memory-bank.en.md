@@ -145,14 +145,14 @@ flowchart TD
 
 === "3. Write the note and overview"
 
-    A session writes facts it has verified and tested, or updates pointers; Curate proposes notes from logs; `/overview` rewrites the overview on request.
+    A session writes facts it has verified and tested, or updates pointers; `/overview` rewrites the overview on request.
     Frontmatter has `created:` and a `summary:` of at most 80 characters; a fact usually carries `(source: ...)` per line, while the overview and older notes may use `source:` in frontmatter.
 
 === "4. Correct and invalidate"
 
     If an old fact is no longer true, mark `invalid_at:` on the fact line; if the whole note is no longer true, set that field in the frontmatter.
     The file and its content are kept: a marked fact leaves search, and a marked note leaves both the INDEX and search.
-    When you only say a note or rule is wrong without requesting a fix, the protocol records `CORRECTS` in the log and verifies again before editing.
+    When you only say a rule is wrong without requesting a fix, the protocol records `CORRECTS` in the log and verifies again before editing; a wrong note is re-checked and fixed by the session at once.
 
 ??? info "Overview structure and `bank check` validation"
     - **Overview (`knowledge/<project>/overview.md`).** Carries `Purpose` and pointers such as `Aliases`, `Docs`, `Entry points`, `Related`.
@@ -168,7 +168,7 @@ flowchart LR
     ST["Session start<br/>Load glossary, protocol,<br/>rules, skills + log-sweep"]:::work --> WR["During session<br/>Update Done, Failures,<br/>Lessons, Facts, Open"]:::work
     WR -->|"Handoff"| HO["Write Handoff:<br/>to log or memory/"]:::rule
     WR -->|"Close session"| CL["Close log when you say session ends"]:::work
-    CL --> CU["Curate archives log & stub<br/>+ proposes note/rule/skill"]:::skill
+    CL --> CU["Curate archives log & stub<br/>+ proposes rule/skill"]:::skill
     WR -->|"Backlog item"| BL["todo → ready → running<br/>→ review / blocked → done"]:::store
 ```
 
