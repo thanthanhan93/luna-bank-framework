@@ -123,7 +123,7 @@ function validateSetup() {
    * @param {string} log
    * @param {Record<string, unknown>} [o]
    */
-  const c = (log, o) => ({ log, line: 9, section: 's', claim: 'claim', label: 'lesson', scope: 'p', ...o });
+  const c = (log, o) => ({ log, line: 8, section: 's', claim: 'claim', label: 'lesson', scope: 'p', ...o });
   return { b, id, d, A, B, C, c };
 }
 /**
@@ -161,7 +161,7 @@ test('validate: failures per batch with failed line, success writes grouped file
   putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A), c(A, { claim: 'l2' })], [B]: [c(B)] }));
   putIn(runFiles(d).extractOut(2), JSON.stringify({ [C]: [c(C, { scope: 'global' }), c(C, { scope: 'p' }), c(C, { scope: 'global' })] }));
   r = run(b, 'curate', 'validate', '--run', id);
-  assert.equal(r.status, 0, r.stdout); assert.match(r.stdout, /validated 2 batches: 5 lessons, 0 drops/);
+  assert.equal(r.status, 0, r.stdout); assert.match(r.stdout, /validated 2 batches: 6 lessons, 0 drops/);
   assert.ok(!existsSync(join(d, 'facts')));
   assert.ok(!existsSync(join(d, 'lessons.json')));
   assert.ok(!existsSync(join(d, 'todos.json')));
@@ -190,7 +190,7 @@ test('validate: size-packed batches of uneven size (2 units then 1) validate aga
    * @param {string} log
    * @param {Record<string, unknown>} [o]
    */
-  const c = (log, o) => ({ log, line: 9, section: 's', claim: 'claim', label: 'lesson', scope: 'p', ...o });
+  const c = (log, o) => ({ log, line: 8, section: 's', claim: 'claim', label: 'lesson', scope: 'p', ...o });
   putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A)], [B]: [c(B)] }));
   putIn(runFiles(d).extractOut(2), JSON.stringify({ [C]: [c(C)], [B]: [c(B)] }));
   let r = run(b, 'curate', 'validate', '--run', id);
@@ -207,27 +207,27 @@ test('validate: writes claims-lesson, drops excluded', () => {
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   /** @type {Array<{ id: string, scope: string, claim: string }>} */
   const lessons = readJson(runFiles(d).claimsLesson);
-  assert.deepEqual(lessons.map(x => [x.id, x.scope, x.claim]), [[`${A}:9:1`, 'p', 'l1'], [`${A}:9:2`, 'global', 'l2'], [`${C}:9:1`, 'p', 'l3']]);
+  assert.deepEqual(lessons.map(x => [x.id, x.scope, x.claim]), [[`${A}:8:1`, 'p', 'l1'], [`${A}:8:2`, 'global', 'l2'], [`${C}:8:1`, 'p', 'l3']]);
   assert.ok(!existsSync(join(d, 'dedup-in-fact.json')) && !existsSync(join(d, 'dedup-in-lesson.json')));
   /** @type {Array<{ id: string, reason: string }>} */
   const drops = readJson(runFiles(d).drops);
-  assert.deepEqual(drops.map(x => [x.id, x.reason]), [[`${B}:9:1`, 'unknown-project:ghost']]);
+  assert.deepEqual(drops.map(x => [x.id, x.reason]), [[`${B}:8:1`, 'unknown-project:ghost']]);
 });
 
 test('validate: claims-lesson.json rows carry {id, line, section, claim, scope, log}', () => {
   const { b, id, d, A, B, C, c } = validateSetup();
   putIn(runFiles(d).extractOut(1), JSON.stringify({
-    [A]: [c(A, { line: 9, section: 'secA', claim: 'l1' })],
-    [B]: [c(B, { line: 9, section: 'secB', scope: 'ghost', claim: 'gone' })],
+    [A]: [c(A, { line: 8, section: 'secA', claim: 'l1' })],
+    [B]: [c(B, { line: 8, section: 'secB', scope: 'ghost', claim: 'gone' })],
   }));
   putIn(runFiles(d).extractOut(2), JSON.stringify({
-    [C]: [c(C, { line: 9, section: 'secC', claim: 'l2' })],
+    [C]: [c(C, { line: 8, section: 'secC', claim: 'l2' })],
   }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   assert.ok(existsSync(runFiles(d).claimsLesson));
   assert.deepEqual(readJson(runFiles(d).claimsLesson), [
-    { id: `${A}:9:1`, line: 9, section: 'secA', claim: 'l1', scope: 'p', log: A },
-    { id: `${C}:9:1`, line: 9, section: 'secC', claim: 'l2', scope: 'p', log: C },
+    { id: `${A}:8:1`, line: 8, section: 'secA', claim: 'l1', scope: 'p', log: A },
+    { id: `${C}:8:1`, line: 8, section: 'secC', claim: 'l2', scope: 'p', log: C },
   ]);
 });
 
@@ -241,8 +241,8 @@ test('validate: lesson quote is written to claims-lesson.json verbatim, key abse
    * @param {Record<string, unknown>} [o]
    */
   const L = (line, claim, o = {}) => c(A, { line, scope: 'global', claim, ...o });
-  putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [L(9, 'l1', { quote: q1 }), L(9, 'l2', { quote: q2 }), L(9, 'l3'), L(9, 'l4', { quote: '  ' })], [B]: [c(B)] }));
-  putIn(runFiles(d).extractOut(2), JSON.stringify({ [C]: [c(C)] }));
+  putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [L(8, 'l1', { quote: q1 }), L(8, 'l2', { quote: q2 }), L(8, 'l3'), L(8, 'l4', { quote: '  ' })], [B]: [] }));
+  putIn(runFiles(d).extractOut(2), JSON.stringify({ [C]: [] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   /** @type {Array<{ quote?: string }>} */
   const ls = readJson(runFiles(d).claimsLesson);
@@ -272,17 +272,17 @@ test('findings: validate records each dropped claim with its log line', () => {
   putIn(runFiles(d).extractOut(2), JSON.stringify({ [C]: [c(C)] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   const D = readFindings(d).filter(f => f.severity === 'dropped');
-  assert.deepEqual(D.map(f => [f.step, f.src]), [['validate', `${A}:9`]]);
+  assert.deepEqual(D.map(f => [f.step, f.src]), [['validate', `${A}:8`]]);
   assert.match(D[0].message, /unknown-project:ghost/);
 });
 
 test('findings: validate records each no-lesson drop with its log line', () => {
   const { b, id, d, A, B, C, c } = validateSetup();
-  putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A)], [B]: [c(B)] }));
-  putIn(runFiles(d).extractOut(2), JSON.stringify({ [C]: [c(C)] }));
+  putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A, { line: 2 })], [B]: [c(B, { line: 2 })] }));
+  putIn(runFiles(d).extractOut(2), JSON.stringify({ [C]: [c(C, { line: 2 })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   const D = readFindings(d).filter(f => f.severity === 'dropped');
-  assert.deepEqual(D.map(f => [f.step, f.src]), [['validate', `${A}:9`], ['validate', `${B}:9`], ['validate', `${C}:9`]]);
+  assert.deepEqual(D.map(f => [f.step, f.src]), [['validate', `${A}:8`], ['validate', `${B}:8`], ['validate', `${C}:8`]]);
   assert.ok(D.every(f => /no-lesson/.test(f.message)), JSON.stringify(D));
 });
 

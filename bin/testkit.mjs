@@ -154,7 +154,7 @@ export const putGuard = (bank, scope, id, { fm = {}, body = 'msg', check, fixtur
 };
 export const putSignals = async (bank, project, recs, { sid = 'abcdef12', now = new Date() } = {}) => { const { appendSignal } = await import('./entity/guard-signal.mjs'); for (const r of recs) appendSignal(r, { bank, project, sid, now }); };
 
-export const LOG = (extra = '') => `---\nsession: ${extra}\n---\nDone:\nx hello\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n`;
+export const LOG = (extra = '') => `---\nsession: ${extra}\n---\nDone:\nx hello\nFailures:\nLessons:\n- a lesson\nFacts:\n- a fact\nOpen:\n`;
 export const stub = (sid, turns = 3, tools = 2) => `# Log stub (SessionEnd): session left no log\n\nsession: ${sid}\ntranscript: /tmp/missing-${sid}.jsonl\ncwd: /tmp\nbranch: main\nuser turns: ${turns}\ntool uses: ${tools}\nuser:\n- L1: hello\nCurator: triage\n`;
 export const runDir = (bank, proj) => { const d = join(bank, '.cache/curate'), re = new RegExp(`-${proj.replace(/[.\\]/g, '\\$&')}(?:-\\d+)?$`), hits = readdirSync(d).filter(x => re.test(x)).sort((a, b) => statSync(join(d, b)).mtimeMs - statSync(join(d, a)).mtimeMs); return join(d, hits[0]); };
 export const runId = out => out.match(/^run (\S+) /m)[1];
@@ -205,7 +205,7 @@ function buildFlow(pre, factLine) {
   putIn(runFiles(d).status, JSON.stringify({ state: 'ready', project: 'p', at: Date.now() }));
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'lesson', scope: 'p', section: 's', ...o });
   mkdirSync(dirname(runFiles(d).extractOut(1)), { recursive: true });
-  writeFileSync(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A), c(A, { line: factLine[A] ?? 9, scope: 'ghost' })], [B]: [c(B, { line: factLine[B] ?? 9, scope: 'ghost' })], [C]: [c(C, { line: factLine[C] ?? 9, scope: 'ghost' }), c(C, { scope: 'global' })] }));
+  writeFileSync(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A), c(A, { line: factLine[A] ?? 8, scope: 'ghost' })], [B]: [c(B, { line: factLine[B] ?? 8, scope: 'ghost' })], [C]: [c(C, { line: factLine[C] ?? 8, scope: 'ghost' }), c(C, { scope: 'global' })] }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id).status, 0);
   const lessons = JSON.parse(readFileSync(runFiles(d).claimsLesson, 'utf8'));
   if (lessons.length) {

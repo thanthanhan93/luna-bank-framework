@@ -1,6 +1,6 @@
 // Findings entity: the one owner of a curate run's findings.jsonl, the uncapped ledger of every bad event in the run.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { parseJsonLines } from '../infra/util.mjs';
 import { runFiles } from './run.mjs';
 

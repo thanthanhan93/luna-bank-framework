@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { runT, flow, rep, verify, commitC, inHead, put, LOG, runDir, putIn } from '../../testkit.mjs';
+import { runT, flow, verify, commitC, inHead, put, LOG, runDir, putIn } from '../../testkit.mjs';
 import { validateDecision } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
 import { runFiles } from '../../entity/run.mjs';
@@ -13,13 +13,11 @@ const wDrafts = (d, arr) => putIn(runFiles(d).drafts, JSON.stringify(arr));
 const wStaged = (d, target, content) => { const f = runFiles(d).draftFile(target); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, content); };
 const SKIP_TARGET = 'rules/global/no-evidence-skip.md';
 const DECLINE_TARGET = 'rules/p/decline-me.md';
-const NOTE_TARGET = 'p/note-one';
 
 test('curate ledger flow: skips and declines persist across runs, slices stay bounded', () => {
   const T = today();
   const { b, id, d, A, B, C } = flow();
 
-  rep(d, 'skip-note', { target: NOTE_TARGET, status: 'skip', reason: 'dup-note', summary: 'covered by x' });
   /** @param {string} log @param {Record<string, unknown>} [o] */
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
   putIn(runFiles(d).extractOut(1), JSON.stringify({
@@ -47,14 +45,14 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   assert.equal(commitC(b, id).status, 0);
   assert.ok(inHead(b).includes('curate/decisions.jsonl'), 'commit carries the ledger');
   const stepFiles = Object.fromEntries(readdirSync(d, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => [e.name, readdirSync(join(d, e.name)).sort()]));
-  for (const [step, file] of [['prep', 'batch-1.prompt.md'], ['extract', 'batch-1.json'], ['validate', 'claims-lesson.json'], ['inputs', 'index.txt'], ['write', 'manifest.json'], ['draft', 'drafts.json'], ['verify', 'summary.txt'], ['apply', 'apply.json'], ['commit', 'body.txt']]) {
+  for (const [step, file] of [['prep', 'batch-1.prompt.md'], ['extract', 'batch-1.json'], ['validate', 'claims-lesson.json'], ['inputs', 'index.txt'], ['draft', 'drafts.json'], ['verify', 'summary.txt'], ['apply', 'apply.json'], ['commit', 'body.txt']]) {
     assert.ok(stepFiles[step]?.includes(file), `${step}/${file} in ${JSON.stringify(stepFiles)}`);
   }
   assert.deepEqual(readdirSync(d).filter(f => !(f in stepFiles)).sort(), ['committed.txt', 'findings.jsonl', 'status.json', 'units.json'].filter(f => existsSync(join(d, f))), 'run level holds only units, status, committed, findings');
   const rows = () => readFileSync(ledgerFile, 'utf8').trim().split('\n').map(l => JSON.parse(l));
   let rs = rows();
-  assert.equal(rs.length, 3);
-  assert.deepEqual(rs.map(r => r.target), [DECLINE_TARGET, SKIP_TARGET, `knowledge/${NOTE_TARGET}.md`]);
+  assert.equal(rs.length, 2);
+  assert.deepEqual(rs.map(r => r.target), [DECLINE_TARGET, SKIP_TARGET]);
   assert.deepEqual(rs.map(r => r.run), [id, id, id]);
   for (const r of rs) assert.deepEqual(validateDecision(r), [], JSON.stringify(r));
 
@@ -70,7 +68,6 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
     '2026-01-02-0100-e.md': [c2('2026-01-02-0100-e.md'), c2('2026-01-02-0100-e.md', { line: 5, label: 'lesson', scope: 'p' }), c2('2026-01-02-0100-e.md', { line: 8, label: 'lesson', scope: 'global' }), c2('2026-01-02-0100-e.md', { line: 9, scope: 'ghost' })],
   }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id2).status, 0);
-  rep(d2, 'skip-note', { target: NOTE_TARGET, status: 'skip', reason: 'dup-note', summary: 'covered by x' });
   const lessons2 = Object.fromEntries(JSON.parse(readFileSync(runFiles(d2).claimsLesson, 'utf8')).map((/** @type {{ line: number, id: string }} */ x) => [x.line, x.id]));
   wDrafts(d2, [
     { target: SKIP_TARGET, skip: 'no-evidence', reason: 'no quote or file:line', decline_hint: 'h', claims: [lessons2[5]] },
@@ -83,7 +80,7 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   assert.equal(verify(b, id2).status, 0);
   assert.equal(commitC(b, id2).status, 0);
   rs = rows();
-  assert.equal(rs.length, 3, 'merge keeps one line per root cause');
+  assert.equal(rs.length, 2, 'merge keeps one line per root cause');
   assert.deepEqual(rs.map(r => r.run), [id2, id2, id2], 'repeated decisions carry the new run id');
 
   const extra = [];

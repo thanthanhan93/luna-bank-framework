@@ -3,14 +3,13 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { put, g, runT as run, runId, KN, rep, inHead, verify, commitC, flow, putIn } from '../../testkit.mjs';
+import { put, g, runT as run, runId, KN, inHead, verify, commitC, flow, putIn } from '../../testkit.mjs';
 import { runFiles } from '../../entity/run.mjs';
 
 test('commit: resolved logs and stubs moved to archive; exact bytes preserved without stamp', () => {
   const { b, id, d, A, B } = flow();
   const origA = readFileSync(join(b, 'work/p/log', A), 'utf8');
   const origB = readFileSync(join(b, 'work/p/log', B), 'utf8');
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0); assert.equal(commitC(b, id).status, 0);
   /** @param {string} f */
   const rdArch = f => readFileSync(join(b, 'work/p/log/archive', f), 'utf8');
@@ -27,11 +26,10 @@ test('commit: resolved logs and stubs moved to archive; exact bytes preserved wi
 });
 
 test('commit: logs with varied frontmatter formatting are moved to archive with bytes preserved', () => {
-  const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', body = 'Done:\nx\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n';
+  const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', body = 'Done:\nx\nFailures:\nLessons:\n- l\nFacts:\n- a fact\nOpen:\n';
   const textA = `---\nsession: sess-a1   \n\n---\n${body}`;
   const textB = `---\n---\n${body}`;
-  const { b, id, d } = flow((/** @type {string} */ b) => { put(b, 'work/p/log/' + A, textA); put(b, 'work/p/log/' + B, textB); }, { [A]: 10, [B]: 8 });
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  const { b, id, d } = flow((/** @type {string} */ b) => { put(b, 'work/p/log/' + A, textA); put(b, 'work/p/log/' + B, textB); }, { [A]: 9, [B]: 7 });
   assert.equal(verify(b, id).status, 0); const r = commitC(b, id); assert.equal(r.status, 0, r.stderr + r.stdout);
   for (const f of [A, B]) {
     assert.ok(!existsSync(join(b, 'work/p/log', f)));
@@ -43,7 +41,6 @@ test('commit: logs with varied frontmatter formatting are moved to archive with 
 
 test('new log created after commit is curated in next run; archived logs stay archived', () => {
   const { b, id, d } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0); assert.equal(commitC(b, id).status, 0);
   const f = join(b, 'work/p/log/2026-01-01-0200-b.md'), L = 'work/p/log/';
   put(b, L + 'archive/2026-01-01-0700-legacy.md', `Done:\nx\n`);
@@ -51,7 +48,7 @@ test('new log created after commit is curated in next run; archived logs stay ar
   const uncurated = () => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e', `import { logs } from ${JSON.stringify(logListUrl)}; process.stdout.write(JSON.stringify(logs('p')));`], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' }).stdout).real.length;
   assert.equal(uncurated(), 1);
   assert.match(run(b, 'curate', 'prep', '--project', 'p').stdout, /nothing to curate/);
-  writeFileSync(f, '---\nsession: sess-b2\n---\nDone:\nx\nFacts:\n- a fact\nLater:\n- more\n'); const old = Date.now() / 1000 - 2 * 3600; utimesSync(f, old, old);
+  writeFileSync(f, '---\nsession: sess-b2\n---\nDone:\nx\nLessons:\n- l\nLater:\n- more\n'); const old = Date.now() / 1000 - 2 * 3600; utimesSync(f, old, old);
   assert.equal(uncurated(), 2);
   const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
   const u = JSON.parse(readFileSync(join(b, '.cache/curate', runId(r.stdout), 'units.json'), 'utf8'));
@@ -60,15 +57,13 @@ test('new log created after commit is curated in next run; archived logs stay ar
 
 test('commit: moves to archive, one commit, body has summary, OUTCOME lines and run:', () => {
   const { b, id, d, A, B, C } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
   const n0 = +g(b, 'rev-list', '--count', 'HEAD');
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(+g(b, 'rev-list', '--count', 'HEAD'), n0 + 1);
-  assert.match(g(b, 'log', '-1', '--format=%s'), /^curate: p: 1 knowledge, 0 rules, 5 logs$/m);
+  assert.match(g(b, 'log', '-1', '--format=%s'), /^curate: p: 0 rules, 5 logs$/m);
   const body = g(b, 'log', '-1', '--format=%b');
-  assert.match(body, /^updated note-one: adds note one \(src: /m);
-  assert.match(body, new RegExp(`^- ${A.replace(/\./g, '\\.')} -> knowledge:note-one$`, 'm'));
+  assert.match(body, new RegExp(`^- ${A.replace(/\./g, '\\.')} -> none$`, 'm'));
   assert.match(body, new RegExp(`^- ${B.replace(/\./g, '\\.')} -> none$`, 'm'));
   assert.match(body, /^- 2026-01-01-0400-stub-dddd4444\.md -> noise$/m);
   assert.match(body, new RegExp(`^run: ${id}$`, 'm'));
@@ -78,7 +73,7 @@ test('commit: moves to archive, one commit, body has summary, OUTCOME lines and 
     assert.ok(!existsSync(join(b, 'work/p/log', f)));
     assert.ok(existsSync(join(b, 'work/p/log/archive', f)));
   }
-  assert.ok(changed.includes('knowledge/p/note-one.md')); assert.ok(!changed.some(x => x.includes('fresh')));
+  assert.ok(!changed.some(x => x.includes('fresh')));
   assert.equal(g(b, 'status', '--porcelain'), '');
   assert.equal(commitC(b, id).status, 1);
   const rc = run(b, 'curate', 'prep', '--project', 'p'); assert.match(rc.stdout, /nothing to curate/);
@@ -86,11 +81,10 @@ test('commit: moves to archive, one commit, body has summary, OUTCOME lines and 
 
 test('commit D3: sync gets body.txt (first line curate: <p>: ..., run: <id>); committed.txt holds HEAD', () => {
   const { b, id, d, A } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   const body = readFileSync(runFiles(d).body, 'utf8').split('\n');
-  assert.match(body[0], /^curate: p: 1 knowledge, 0 rules, 5 logs$/); assert.equal(body[1], '');
+  assert.match(body[0], /^curate: p: 0 rules, 5 logs$/); assert.equal(body[1], '');
   assert.ok(body.includes(`run: ${id}`)); assert.doesNotMatch(body.join('\n'), /session-written|held-back/);
   const sha = g(b, 'rev-parse', '--short', 'HEAD').trim();
   assert.equal(readFileSync(runFiles(d).committed, 'utf8').trim(), sha); assert.match(r.stdout, new RegExp(`^committed ${sha}: curate: p: `, 'm'));
@@ -101,7 +95,6 @@ test('commit D3: sync gets body.txt (first line curate: <p>: ..., run: <id>); co
 
 test('commit: sync exits 0 but makes no commit (index.lock) -> 1, no committed.txt; rerun after unlock holds the run commit sha', () => {
   const { b, id, d } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
   const head = g(b, 'rev-parse', 'HEAD'), lock = join(b, '.git', 'index.lock'); writeFileSync(lock, '');
   const r = commitC(b, id); assert.equal(r.status, 1, r.stdout + r.stderr);
@@ -115,7 +108,6 @@ test('commit: sync exits 0 but makes no commit (index.lock) -> 1, no committed.t
 
 test('commit D3: a check error is printed as warn and the commit still succeeds', () => {
   const { b, id, d } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   put(b, 'knowledge/p/broken.md', 'no frontmatter at all\n', 0);
   assert.equal(verify(b, id).status, 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -124,7 +116,6 @@ test('commit D3: a check error is printed as warn and the commit still succeeds'
 
 test('commit D3: sync failure returns 1 without committed.txt; archive stays; rerun after fix succeeds', () => {
   const { b, id, d, A } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
   g(b, 'checkout', '-q', '--detach');
   const r = commitC(b, id); assert.equal(r.status, 1); assert.match(r.stderr, /detached HEAD/);
@@ -141,7 +132,6 @@ test('commit D3: sync failure returns 1 without committed.txt; archive stays; re
 
 test('regression: writer recreate during or after archive is never stamped by commit', () => {
   const { b, id, d, A } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
   assert.equal(commitC(b, id).status, 0);
   const freshContent = '---\nsession: s1\n---\n# new session\nNEW LESSON\n';
@@ -151,23 +141,21 @@ test('regression: writer recreate during or after archive is never stamped by co
 });
 
 test('commit D4: unknown-project candidate is dropped, run goes on; drops stay out of the body', () => {
-  const { b, id, d, A } = flow(), c = (/** @type {string} */ log, /** @type {Record<string, unknown>} */ o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
+  const { b, id, d, A } = flow(), c = (/** @type {string} */ log, /** @type {Record<string, unknown>} */ o) => ({ log, line: 2, claim: 'claim text', label: 'lesson', scope: 'p', section: 's', ...o });
   const batch = JSON.parse(readFileSync(runFiles(d).extractOut(1), 'utf8'));
   batch[A].push(c(A, { scope: 'ghost' }));
   putIn(runFiles(d).extractOut(1), JSON.stringify(batch));
   const v = run(b, 'curate', 'validate', '--run', id); assert.equal(v.status, 0, v.stdout);
   assert.match(v.stdout, /4 drops/);
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   const body = g(b, 'log', '-1', '--format=%b');
   assert.doesNotMatch(body, /dropped:unknown-project/);
-  assert.match(body, new RegExp(`^- ${A.replace(/\./g, '\\.')} -> knowledge:note-one$`, 'm'));
+  assert.match(body, new RegExp(`^- ${A.replace(/\./g, '\\.')} -> none$`, 'm'));
 });
 
 test('commit: rules decisions staged, declined recorded; check error in a file the run did not write is a warning, file committed', () => {
   const { b, id, d } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
   put(b, 'rules/p/ok.md', '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n', 0);
   putIn(runFiles(d).drafts, JSON.stringify([
@@ -175,17 +163,13 @@ test('commit: rules decisions staged, declined recorded; check error in a file t
     { target: 'rules/p/no.md', src: '2026-01-01-0200-b.md' },
   ]));
   putIn(runFiles(d).apply, JSON.stringify({
-    applied: [
-      { target: 'rules/p/ok.md', kind: 'rule', status: 'new' },
-      { target: 'p/note-one', kind: 'note', status: 'updated' },
-    ],
+    applied: [{ target: 'rules/p/ok.md', kind: 'rule', status: 'new' }],
     declined: [{ target: 'rules/p/no.md', reason: 'user declined' }],
-    vetoed: [],
   }));
   put(b, 'knowledge/p/unrelated-bad.md', 'no frontmatter\n', 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /warn: knowledge\/p\/unrelated-bad\.md: missing frontmatter/); assert.ok(inHead(b).includes('knowledge/p/unrelated-bad.md'));
-  assert.match(g(b, 'log', '-1', '--format=%s'), /1 knowledge, 1 rules, 5 logs/);
+  assert.match(g(b, 'log', '-1', '--format=%s'), /1 rules, 5 logs/);
   assert.match(g(b, 'log', '-1', '--format=%b'), /^declined rules\/p\/no\.md: user declined$/m);
   assert.ok(g(b, 'show', '--name-only', '--format=', 'HEAD').includes('rules/p/ok.md'));
 });
@@ -196,10 +180,9 @@ test('commit: outcome none and approved rules line', () => {
    * @param {string} log
    * @param {Record<string, unknown>} [o]
    */
-  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
-  putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A), c(A, { line: 9, scope: 'ghost' })], [B]: [c(B, { label: 'lesson', scope: 'p' }), c(B, { line: 9, scope: 'ghost' })], [C]: [c(C, { line: 9, scope: 'ghost' })] }));
+  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'lesson', scope: 'p', section: 's', ...o });
+  putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A), c(A, { line: 8, scope: 'ghost' })], [B]: [c(B), c(B, { line: 8, scope: 'ghost' })], [C]: [c(C, { line: 8, scope: 'ghost' })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   const lessons = JSON.parse(readFileSync(runFiles(d).claimsLesson, 'utf8'));
   const staged = join(runFiles(d).draftDir, 'rules/p/ok.md');
   mkdirSync(join(staged, '..'), { recursive: true });
@@ -208,17 +191,13 @@ test('commit: outcome none and approved rules line', () => {
   assert.equal(verify(b, id).status, 0);
   put(b, 'rules/p/ok.md', '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n', 0);
   putIn(runFiles(d).apply, JSON.stringify({
-    applied: [
-      { target: 'rules/p/ok.md', kind: 'rule', status: 'new' },
-      { target: 'p/note-one', kind: 'note', status: 'updated' },
-    ],
+    applied: [{ target: 'rules/p/ok.md', kind: 'rule', status: 'new' }],
     declined: [],
-    vetoed: [],
   }));
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   const body = g(b, 'log', '-1', '--format=%b');
   assert.match(body, new RegExp(`^- ${B.replace(/\./g, '\\.')} -> none$`, 'm'));
-  assert.match(body, new RegExp(`^- ${A.replace(/\./g, '\\.')} -> knowledge:note-one, rules:ok\\.md\\(approved\\)$`, 'm'));
+  assert.match(body, new RegExp(`^- ${A.replace(/\./g, '\\.')} -> rules:ok\\.md\\(approved\\)$`, 'm'));
 });
 
 
@@ -228,22 +207,25 @@ test('C5: a rejected push still writes committed.txt and tells the user the comm
   g(b, 'init', '-q', '--bare', origin); g(b, 'remote', 'add', 'origin', origin);
   g(b, 'push', '-q', '-u', 'origin', g(b, 'symbolic-ref', '--short', 'HEAD').trim());
   writeFileSync(join(origin, 'hooks', 'pre-receive'), '#!/bin/sh\necho "rejected by test" >&2\nexit 1\n', { mode: 0o755 });
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   const sha = readFileSync(runFiles(d).committed, 'utf8').trim();
   assert.match(r.stderr, new RegExp(`^bank: curate commit: ${sha} not pushed: `, 'm'));
 });
 
-test('C5: a note held back as a possible secret keeps its source log in log/', () => {
+test('C5: an applied draft held back as a possible secret keeps its source log in log/', () => {
   const { b, id, d, A, B } = flow();
-  put(b, 'knowledge/p/note-one.md', KN() + `token ghp_${'a'.repeat(36)}\n`, 0); rep(d, 'w1', {});
+  const lessons = JSON.parse(readFileSync(runFiles(d).claimsLesson, 'utf8')).map((/** @type {{ id: string }} */ x) => x.id);
+  const target = 'rules/p/secret.md';
+  putIn(runFiles(d).drafts, JSON.stringify([{ target, summary: 's', quote: 'user 2026-01-01 "hello"', decline_hint: 'h', src: A, claims: lessons }]));
+  putIn(runFiles(d).apply, JSON.stringify({ applied: [{ target, kind: 'rule', status: 'new' }], declined: [] }));
+  put(b, target, '---\nsource: user\ncreated: 2026-01-01\n---\nrule\ntoken ghp_' + 'a'.repeat(36) + '\n', 0);
   assert.equal(verify(b, id).status, 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stderr, /held back knowledge\/p\/note-one\.md/);
-  assert.ok(!inHead(b).includes('knowledge/p/note-one.md'), 'held note left out of the commit');
-  assert.match(g(b, 'status', '--porcelain', '--untracked-files=all'), /knowledge\/p\/note-one\.md/);
-  assert.ok(existsSync(join(b, 'work/p/log', A)), 'source of the held note stays in log/');
+  assert.match(r.stderr, /held back rules\/p\/secret\.md/);
+  assert.ok(!inHead(b).includes(target), 'held draft left out of the commit');
+  assert.match(g(b, 'status', '--porcelain', '--untracked-files=all'), new RegExp(target.replace(/\//g, '\\/')));
+  assert.ok(existsSync(join(b, 'work/p/log', A)), 'source of the held outcome stays in log/');
   assert.ok(!existsSync(join(b, 'work/p/log/archive', A)));
   assert.ok(existsSync(join(b, 'work/p/log/archive', B)), 'a source with no held outcome is archived');
 });
