@@ -92,10 +92,10 @@
           "label": "Route: subagent vs Orca"
         },
         {
-          "path": "prompts/pstack/orca.md",
-          "line": 7,
-          "end_line": 9,
-          "label": "Orca cross-CLI dispatch"
+          "path": "prompts/bots/bot.md",
+          "line": 24,
+          "end_line": 30,
+          "label": "Bot terminal launch"
         }
       ]
     },
@@ -162,10 +162,10 @@
           "label": "spec role line, no role-register"
         },
         {
-          "path": "prompts/pstack/orca.md",
-          "line": 15,
-          "end_line": 17,
-          "label": "worker spec template"
+          "path": "prompts/commands/lead/SKILL.md",
+          "line": 12,
+          "end_line": 22,
+          "label": "Lead setup and delegation"
         }
       ]
     },
@@ -261,9 +261,9 @@
           "label": "logStub skips worker stubs"
         },
         {
-          "path": "prompts/pstack/orca.md",
-          "line": 30,
-          "end_line": 32,
+          "path": "prompts/commands/lead/SKILL.md",
+          "line": 55,
+          "end_line": 61,
           "label": "lead flow & session log"
         }
       ]

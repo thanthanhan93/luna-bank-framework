@@ -327,8 +327,8 @@ test('versionProblems: validates missing, empty, invalid, and valid pstack/versi
   assert.deepEqual(versionProblems(ROOT), []);
 });
 
-test('pstack/orca.md: specifies agy quota recovery procedure without literal model names', () => {
-  const orca = readFileSync(join(ROOT, 'prompts', 'pstack', 'orca.md'), 'utf8');
+test('prompts/bots/bot.md: specifies agy quota recovery procedure and 4-step quota rule without literal model names', () => {
+  const bot = readFileSync(join(ROOT, 'prompts', 'bots', 'bot.md'), 'utf8');
   for (const needle of [
     'orca account list --json',
     'result.rateLimits.antigravityAccounts[].rateLimits',
@@ -338,7 +338,11 @@ test('pstack/orca.md: specifies agy quota recovery procedure without literal mod
     'result.antigravity.activeAccountId',
     'DEFAULT: switched agy account',
   ]) {
-    assert.ok(orca.includes(needle), `pstack/orca.md missing "${needle}"`);
+    assert.ok(bot.includes(needle), `prompts/bots/bot.md missing "${needle}"`);
+  }
+  const names = [...modelNames(parseModels(realText(), '').models)];
+  for (const name of names) {
+    assert.ok(!bot.includes(name), `prompts/bots/bot.md leaked model name "${name}"`);
   }
 });
 
@@ -538,4 +542,30 @@ test('real dispatch.md presets and models.md agy rows match LBF-327 Part 4', () 
   assert.match(agySheet, /^bug-fix: gemini-helium$/m);
   assert.match(agySheet, /^reviewer: gemini-4-neon$/m);
   assert.match(agySheet, /^lead: gemini-4-neon$/m);
+});
+
+test('real dispatch.md has only Roles and Presets sections and parses 3-column Roles table (LBF-327 Part 8)', () => {
+  const dispatchText = readFileSync(join(ROOT, DISPATCH_REL), 'utf8');
+  const headings = [...dispatchText.matchAll(/^##\s+(.+)$/gm)].map(m => m[1].trim());
+  assert.deepEqual(headings, ['Roles', 'Presets']);
+  assert.doesNotMatch(dispatchText, /orca\.md/);
+  assert.match(dispatchText, /One CLI runs a lead turn: the lead and all its helpers share it, and a new lead turn on the same ticket may use another preset\./);
+  assert.match(dispatchText, /^\| role \| pstack need \| file \|$/m);
+
+  const { roles } = parseModels(realText(), dispatchText);
+  assert.equal(roles.length, 8);
+  assert.ok(roles.some(r => r.role === 'implementer' && r.file === 'prompts/agents/implementer.md'));
+  assert.ok(roles.some(r => r.role === 'reviewer' && r.file === 'prompts/agents/reviewer.md'));
+  assert.ok(roles.some(r => r.role === 'researcher' && r.file === 'prompts/agents/researcher.md'));
+});
+
+test('lead SKILL.md Setup opens with reading poteto-mode SKILL.md in full and recording Playbook comment (LBF-327 Part 8)', () => {
+  const lead = readFileSync(join(ROOT, 'prompts', 'commands', 'lead', 'SKILL.md'), 'utf8');
+  const setupMatch = lead.match(/^## Setup\n([\s\S]*?)(?=^## |$(?![\s\S]))/m);
+  assert.ok(setupMatch, 'lead SKILL.md missing ## Setup');
+  const firstBullet = setupMatch[1].split('\n').find(l => l.startsWith('- ')) || '';
+  assert.match(firstBullet, /poteto-mode.*SKILL\.md/);
+  assert.match(firstBullet, /in full/);
+  assert.match(firstBullet, /bank backlog comment <id> "Playbook: <name>"/);
+  assert.match(firstBullet, /prompts\/pstack\/bank\.md/);
 });

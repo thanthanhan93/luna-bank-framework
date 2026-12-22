@@ -10,8 +10,8 @@ Binds this session to one item through a merge-ready PR (never merge).
 Orca's "no subagents" note is overridden: hiring in-session subagents is this task.
 
 ## Setup
+- First, before any other step: read the `poteto-mode` skill's `SKILL.md` in full (via the skill tool, or the file-read tool where the CLI has none), then record the chosen playbook with `bank backlog comment <id> "Playbook: <name>"`; also Read `prompts/pstack/bank.md`.
 - Preset: default `cheap`; Read `prompts/protocol/dispatch.md`, `prompts/pstack/models.md`.
-- Invoke `poteto-mode`; Read `prompts/pstack/bank.md`.
 - Run `bank backlog show <id>`; Read `Plan:` if present.
 - Newest `HANDOFF: <log>` comment on ticket: Read that log's `Handoff:` first; verify leftover commits/edits via git; never redo finished work.
 - Owner-invoked: `git fetch`; create `.worktrees/<id>` (branch `<id>`) off `origin/<default-branch>` (`prompts/protocol/backlog.md` `Id`); `bank backlog claim <id> --branch <id> --checkout <git-common-dir>`; Read `prompts/protocol/kanban.md`.

@@ -2,7 +2,7 @@
 
 !!! abstract "Tóm tắt trong 10 giây"
     **pstack** (ghim ở bản `0.9.155` trong `prompts/pstack/version`) là plugin quy trình giúp agent đi từ lúc nhận yêu cầu đến khi mở PR đã kiểm chứng, gồm **22** playbook, **44** skill chủ động, **24** principle bị động và **4** agent chuyên biệt.
-    Trong repo này, `prompts/pstack/bank.md` nối quy trình với memory bank và `prompts/pstack/orca.md` định tuyến bước thực thi sang subagent trong phiên hoặc worker Orca theo `prompts/protocol/dispatch.md`.
+    Trong repo này, `prompts/pstack/bank.md` nối quy trình với memory bank; `prompts/bots/bot.md` và `prompts/commands/lead/SKILL.md` chạy ticket theo `prompts/protocol/dispatch.md` (`Roles` và `Presets`).
     Định nghĩa gốc nằm ở `~/.claude/plugins/cache/pstack-claude/pstack/0.9.155/`.
 
 ## Bốn thành phần của pstack
@@ -329,32 +329,23 @@ Với các việc chuyên biệt không cần cả playbook, bạn gọi thẳng
 
 ## Repo này nối pstack với Bank, Orca và `/lead` thế nào?
 
-Repo này ghi đè hành vi mặc định của pstack bằng hai file mở rộng trong `prompts/pstack/` để khớp memory bank và điều phối qua Orca.
+Repo này ghi đè hành vi mặc định của pstack bằng playbook mở rộng `prompts/pstack/bank.md` để khớp memory bank.
 Xem [Orchestration](orchestration.md) để biết cơ chế Orca, bảng preset, cờ CLI, đổi account và vòng đời worker.
 
-### Hai lớp mở rộng: `bank.md` và `orca.md`
+### Lớp mở rộng: `bank.md`
 
 - **`prompts/pstack/bank.md`** mở rộng **7** playbook (`feature`, `bug-fix`, `refactoring`, `opening-a-pr`, `shipping`, `pause-safely`, `session-pickup`) để đặt worktree ở `.worktrees/<branch>`, ghi backlog/session log và giữ quy tắc PR của repo.
-- **`prompts/pstack/orca.md`** mở rộng **5** playbook (`feature`, `bug-fix`, `refactoring`, `perf-issue`, `investigation`) để định tuyến role sang Orca worker khi khác CLI và tự đổi account `agy` khi chạm quota.
 
-??? info "Các thay thế cụ thể trong `bank.md` và `orca.md`"
-    **`prompts/pstack/bank.md`**:
-
+??? info "Các thay thế cụ thể trong `bank.md`"
     - Chuyển worktree sang `.worktrees/<branch>` off `origin/<default-branch>` thay vì `isolation: "worktree"`.
     - Bỏ rebase nhánh đã push; thay bằng commit thoải mái rồi merge `origin/<default-branch>` trước khi mở PR.
     - Bắt buộc cập nhật trạng thái backlog (`prompts/protocol/kanban.md`), ghi session log (`prompts/protocol/log.md`), thêm bảng `## Asked vs delivered` vào PR body, và hỏi duyệt từng PR trước khi merge (xóa worktree sau khi merge).
     - Lưu handoff trong session log (`Handoff:`) thay vì cơ chế resume checkpoint riêng của pstack.
 
-    **`prompts/pstack/orca.md`**:
+### Preset và một CLI cho mỗi lượt lead (`prompts/protocol/dispatch.md`)
 
-    - Giữ bước subagent trong phiên khi CLI đích trùng CLI của phiên, và chỉ đổi sang `orca orchestration worker-start` khi bot hoặc yêu cầu của bạn chọn CLI khác theo `prompts/protocol/dispatch.md` (`Presets`).
-    - Định tuyến bước truy vết code của `investigation` bằng vai trò `researcher` (`prompts/agents/researcher.md`, model `judgment and prose`).
-    - Áp dụng cờ model/effort theo từng CLI, tự đổi account khi `agy` chạm quota, và kiểm tra qua `worker.startOptions.launch.effective` theo `prompts/pstack/orca.md` và `prompts/pstack/models.md` (chi tiết tại [Orchestration](orchestration.md)).
-
-### Preset và một CLI cho mỗi ticket (`prompts/protocol/dispatch.md`)
-
-Một CLI chạy trọn một ticket: `lead` và các subagent trong phiên đều giữ CLI của `lead`.
-`Presets` chỉ chọn CLI khi bot mở `lead` hoặc thuê `researcher`, hoặc khi bạn nêu đích danh CLI/model.
+Một CLI chạy trọn một lượt lead: `lead` và mọi helper trong lượt đều dùng chung CLI đó; một lượt lead mới trên cùng ticket có thể dùng preset khác.
+`Presets` chọn CLI khi bot mở `lead` hoặc thuê `researcher` trước khi có lead, hoặc khi bạn nêu đích danh CLI/model.
 Xem [Orchestration](orchestration.md) cho bảng preset (`cheap` mặc định, `company`, `claude-only`) và `prompts/pstack/models.md` cho tên model cụ thể.
 
 ```mermaid
@@ -395,7 +386,7 @@ flowchart TD
 
 ### `poteto-mode` vs `/lead`: ai chạy việc gì?
 
-Theo `prompts/commands/lead/SKILL.md`, `/lead` kết hợp `poteto-mode` với `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md` và `prompts/pstack/models.md` (không nạp `prompts/pstack/orca.md` và không mở Orca worker con): nó gắn phiên vào một backlog item, thuê mọi vai trò dưới dạng subagent trong phiên trên CLI hiện tại và báo cáo về bên điều phối (`ask`, `worker_done` hoặc trực tiếp cho bạn).
+Theo `prompts/commands/lead/SKILL.md`, `/lead` bắt đầu bằng việc đọc đầy đủ `SKILL.md` của `poteto-mode` (ghi comment `Playbook: <name>` trên ticket), rồi kết hợp với `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md` và `prompts/pstack/models.md`: nó gắn phiên vào một backlog item, thuê mọi vai trò dưới dạng subagent trong phiên trên CLI hiện tại và báo cáo về bên điều phối (`ask`, `worker_done` hoặc trực tiếp cho bạn).
 
 | Bước playbook | `poteto-mode` chạy một mình | Dưới `/lead` (mặc định `cheap`) |
 |---|---|---|
@@ -424,7 +415,7 @@ Theo `prompts/commands/lead/SKILL.md`, `/lead` kết hợp `poteto-mode` với `
 ### Khi nào dùng project bot vs `/lead`
 
 Xem [Orchestration](orchestration.md) để biết định nghĩa đầy đủ của project bot (`prompts/bots/bot.md`) và Lead (`prompts/commands/lead/SKILL.md`).
-Trong dự án có bank, `autopilot-full` không được `bank.md` hay `orca.md` mở rộng và chạy nguyên bản không có patch của bank, nên công việc nhiều item chạy qua project bot trong Orca.
+Trong dự án có bank, `autopilot-full` không được `bank.md` mở rộng và chạy nguyên bản không có patch của bank, nên công việc nhiều item chạy qua project bot trong Orca.
 
 <div class="grid cards" markdown>
 

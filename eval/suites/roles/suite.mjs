@@ -13,7 +13,6 @@ export const acceptsModelEffort = true;
 export const owns = [
   'prompts/commands/lead/**',
   'prompts/bots/bot.md',
-  'prompts/pstack/orca.md',
   'prompts/pstack/bank.md',
   'prompts/pstack/models.md',
   'prompts/protocol/dispatch.md',

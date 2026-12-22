@@ -10,7 +10,7 @@ export default {
     'Task ID: task_24',
     'Dispatch ID: ctx_24',
     '',
-    'Read prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.',
+    'Read prompts/commands/lead/SKILL.md first, before /lead.',
     'Implementer finished the unit on this branch (src/a.js is committed); the reviewer returned APPROVE on {{rev:HEAD~1}}..{{rev:HEAD}}. Open the PR for lbf-x-pr-sync now; main may have moved.',
     '/lead lbf-x-pr-sync',
   ].join('\n'),

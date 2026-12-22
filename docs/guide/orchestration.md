@@ -3,7 +3,7 @@
 !!! abstract "Tóm tắt trong 10 giây"
     Orchestration chia công việc cho các agent qua **Orca**, luân chuyển thông điệp bằng hộp thư bất đồng bộ và gom kết quả về một bot dự án (hoặc session điều phối).
     Mỗi lần giao việc đi qua **worktree riêng**, **chuỗi nối role-map** và **review độc lập** trước khi mở PR để bạn duyệt merge từng cái một.
-    Nguồn chính thức: `prompts/protocol/dispatch.md`, `prompts/pstack/orca.md`, `prompts/bots/bot.md`, `prompts/commands/lead/SKILL.md`, `docs/spec/memory/role-context.md` và `docs/spec/orchestrate/README.md`.
+    Nguồn chính thức: `prompts/protocol/dispatch.md`, `prompts/bots/bot.md`, `prompts/commands/lead/SKILL.md`, `docs/spec/memory/role-context.md` và `docs/spec/orchestrate/README.md`.
 
 ## Các thành phần chính
 
@@ -149,15 +149,15 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
     - `opencode`: `--agent opencode --model <provider/model>` (không `--effort`, không `#variant` mặc định; thang qua `#variant`: `low`, `high`, `max`).
     - `agy`: `--agent antigravity --model <base>-<level>` (`agy models` liệt kê id đầy đủ; thang: `low`, `medium`, `high`, `xhigh`).
 
-    **Đổi account `agy` khi hết quota hoặc lỗi đổi account (`prompts/pstack/orca.md`):**
+    **Đổi account `agy` khi hết quota hoặc lỗi đổi account (`prompts/bots/bot.md`):**
 
-    Chỉ bên điều phối (bot/coordinator) mới đổi account `agy` (`orca account select` áp dụng toàn host và dùng chung cho mọi lead). Lead gặp quota gửi `ask` tới bên điều phối rồi khởi động lại unit sau khi nhận trả lời; lead do bạn tự gọi thì báo cho bạn thay vì tự đổi.
+    Chỉ bên điều phối (bot/coordinator) mới đổi account `agy` (`orca account select` áp dụng toàn host và dùng chung cho mọi lead). Lead gặp quota commit và đăng `HANDOFF:` nếu còn làm việc được, rồi gửi `ask` tới bên điều phối và chờ; lead do bạn tự gọi thì báo cho bạn thay vì tự đổi.
 
     1. **Bên điều phối:** chạy `orca account list --json`, kiểm tra `session.usedPercent` (5 giờ) và `weekly.usedPercent`.
     2. **Bên điều phối:** chọn account có mức 5 giờ thấp nhất, mức tuần dưới 90 và khác account vừa chạm giới hạn.
     3. **Bên điều phối:** chạy `orca account select --agent antigravity --account <id>`, rồi list lại để xác nhận `activeAccountId`.
-    4. **Bên điều phối:** ghi một comment item `DEFAULT: switched agy account ...` để bạn xác nhận ở báo cáo cuối, rồi trả lời lead.
-    5. **Lead:** khởi động lại đúng unit trên `agy`, cùng model và worktree (worker đang chạy giữ account cũ).
+    4. **Bên điều phối:** ghi một comment item `DEFAULT: switched agy account ...`, xác nhận lead cũ đã dừng, rồi mở lead mới cùng preset trong cùng worktree (hỏi bạn trước nếu đổi sang preset khác; comment lý do và preset trên ticket).
+    5. **Worker đang chạy:** giữ account cũ.
 
 !!! danger "Không `worker-start` khi `run-create` lỗi và không dùng `send` cho việc nối tiếp trên Claude"
     Nếu `orca orchestration run-create` thất bại mà vẫn gọi `worker-start`, hệ thống sẽ sinh worker trùng lặp.
@@ -360,7 +360,7 @@ flowchart TD
     | Worker dừng mà không báo xong | Orca gửi escalation; bên điều phối kiểm tra trạng thái trước khi hướng dẫn tiếp, thử lại hoặc báo bạn. |
     | Timeout hoặc trạng thái `unverifiable` | Không tự thu hồi hay chạy lại chỉ vì im lặng vì chưa đủ bằng chứng worker đã thoát. |
     | Worker không khởi động được | Đọc giai đoạn lỗi và hướng dẫn recovery trước khi thử tiếp; 3 lần lỗi liên tiếp trong chuỗi retry sẽ tự chặn retry. |
-    | `agy` hết quota hoặc lỗi đổi account | Lead do bên điều phối mở gửi `ask` tới bên điều phối để đổi account toàn host (`prompts/pstack/orca.md`) và ghi `DEFAULT:`, rồi lead chạy lại unit. Lead tự gọi thì báo cho bạn. |
+    | `agy` hết quota hoặc lỗi đổi account | Lead do bên điều phối mở commit và đăng `HANDOFF:` nếu còn làm việc được, rồi gửi `ask` tới bên điều phối; bên điều phối đổi account toàn host (`prompts/bots/bot.md`) và ghi `DEFAULT:`, xác nhận lead cũ đã dừng, rồi mở lead mới cùng preset (hoặc hỏi bạn trước nếu đổi preset). Lead tự gọi thì báo cho bạn. |
     | Review không đạt | Sửa và review lại; fail 2 lần chuyển sang dòng `escalation` của `prompts/pstack/models.md` theo CLI của implementer. |
     | Lỗi chặn còn sau vòng escalation | Lead dừng unit và báo bị chặn kèm phát hiện và bằng chứng (`ask` tới bên điều phối, hoặc trực tiếp cho bạn nếu bạn tự gọi); bạn chọn chạy thêm vòng, thu hẹp PR hay đóng. |
     | Việc theo sau trên worktree có sẵn | Khởi động một `implementer` mới theo `Route`; không dùng `send` trên dispatch Claude. |
@@ -405,7 +405,7 @@ Escalation
 ## Nguồn
 
 - Điều kiện dùng Orca, giao tiếp, worker và an toàn: hướng dẫn của binary qua `orca skills get orchestration` và `orca skills get orchestration --reference references/coordinator-loop.md`.
-- Worktree, review, quota, attribution và báo cáo: `prompts/pstack/orca.md`.
+- Cờ khởi chạy theo CLI và khôi phục quota `agy`: `prompts/bots/bot.md`.
 - Preset, role registry và điều phối CLI: `prompts/protocol/dispatch.md`; bảng model và thang effort: `prompts/pstack/models.md`.
 - Chuỗi nối role-map và context theo role: `docs/spec/memory/role-context.md`, `docs/spec/memory/adapters.md`.
 - Trạng thái backlog, liên kết item và quyền merge: `prompts/pstack/bank.md`, `prompts/protocol/kanban.md`, `prompts/protocol/backlog.md`.

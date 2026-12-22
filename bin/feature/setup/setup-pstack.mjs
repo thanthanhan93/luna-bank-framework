@@ -23,7 +23,6 @@ import { parseModels, renderSheet, readPstackVersion, versionProblems, DISPATCH_
 /** @param {SetupCtx} ctx */
 export function pstackStep(ctx) {
   ctx.link(join(HOME, '.agents', 'playbooks', 'bank.md'), join(ROOT, 'prompts', 'pstack', 'bank.md'));
-  ctx.link(join(HOME, '.agents', 'playbooks', 'orca.md'), join(ROOT, 'prompts', 'pstack', 'orca.md'));
 }
 
 const claudeConfigDir = () => cfg('paths.claude_config_dir') || join(HOME, '.claude');

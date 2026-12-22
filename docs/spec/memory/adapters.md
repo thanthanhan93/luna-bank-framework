@@ -12,7 +12,7 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 
 ## Owners
 
-- `prompts/pstack/orca.md` § Orca cross-CLI dispatch owns dispatch behaviour.
+- `prompts/bots/bot.md` and `prompts/commands/lead/SKILL.md` own dispatch behaviour.
 - `prompts/protocol/protocol.md` § Bank and Guards owns agent use of the bank and guards.
 - [README](README.md) owns context blocks, backlog sync and bank sync; [curator](curator.md) owns background curate; [guards](guards.md) owns guard decisions.
 
@@ -21,7 +21,7 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 - **Hosts**: Claude Code hooks and the opencode plugin receive session, prompt, tool, compaction and shutdown events; replies supply context or deny decisions.
 - **Bank**: commands read context, guards, logs and configuration; write skill links, stubs, signals and background-job state.
 - **Git**: setup installs checkout and merge hooks; those maintain the local graph and its freshness stamp.
-- **Dispatch**: opencode reads `BANK_DISPATCH`; dispatch itself is owned by `prompts/pstack/orca.md`.
+- **Dispatch**: opencode reads `BANK_DISPATCH`; dispatch itself is owned by `prompts/bots/bot.md` and `prompts/commands/lead/SKILL.md`.
 - **Detached spawns**: every adapter background child (signals, stubs, sweeps, shutdown `sync`) starts through `bin/infra/detach.mjs`, the one `bin/` module an adapter imports; it passes the child an env allowlist and the `BANK_TEST_RUN_ID` tag (`structure[boundary]`, `structure[detach]`).
 
 ## Steps

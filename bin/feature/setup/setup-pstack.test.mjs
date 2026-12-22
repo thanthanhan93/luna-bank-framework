@@ -61,7 +61,7 @@ test('pstack pin: check-playbooks validates actual proposed playbooks in staged 
     'const arg = process.argv[2];',
     'const dir = join(arg, ".agents/playbooks");',
     'const files = readdirSync(dir).sort();',
-    `writeFileSync(${JSON.stringify(checkLog)}, JSON.stringify({ arg, home: process.env.HOME, files, orca: readFileSync(join(dir, "orca.md"), "utf8").slice(0, 40) }));`,
+    `writeFileSync(${JSON.stringify(checkLog)}, JSON.stringify({ arg, home: process.env.HOME, files, bank: readFileSync(join(dir, "bank.md"), "utf8").slice(0, 40) }));`,
   ].join('\n');
   seedPinnedPstack(home, PIN, scriptBody);
 
@@ -69,20 +69,20 @@ test('pstack pin: check-playbooks validates actual proposed playbooks in staged 
   assert.equal(rFresh.status, 0, rFresh.stdout + rFresh.stderr);
   const freshSnap = JSON.parse(readFileSync(checkLog, 'utf8'));
   assert.equal(freshSnap.arg, freshSnap.home);
-  assert.deepEqual(freshSnap.files, ['bank.md', 'orca.md']);
-  assert.match(freshSnap.orca, /^---\nextends: feature/);
+  assert.deepEqual(freshSnap.files, ['bank.md']);
+  assert.match(freshSnap.bank, /^---\nextends: /);
 
   const home2 = tmp(), checkLog2 = join(tmp(), 'chk2.txt');
   seedPinnedPstack(home2, PIN, scriptBody.replace(JSON.stringify(checkLog), JSON.stringify(checkLog2)));
-  const conflictPlaybook = join(home2, '.agents/playbooks/orca.md');
+  const conflictPlaybook = join(home2, '.agents/playbooks/bank.md');
   mkdirSync(dirname(conflictPlaybook), { recursive: true });
   writeFileSync(conflictPlaybook, 'foreign invalid playbook without frontmatter');
   const rConf = run(claudeEnv(home2, { log: cLog, list: 'luna-bank' }), 'setup');
   assert.equal(rConf.status, 1, rConf.stdout + rConf.stderr);
   assert.match(rConf.stdout, /^ok check-playbooks\.mjs$/m);
-  assert.match(rConf.stdout, /^conflict ~\/\.agents\/playbooks\/orca\.md/m);
+  assert.match(rConf.stdout, /^conflict ~\/\.agents\/playbooks\/bank\.md/m);
   const confSnap = JSON.parse(readFileSync(checkLog2, 'utf8'));
-  assert.match(confSnap.orca, /^---\nextends: feature/);
+  assert.match(confSnap.bank, /^---\nextends: /);
   assert.equal(readFileSync(conflictPlaybook, 'utf8'), 'foreign invalid playbook without frontmatter');
 });
 
@@ -103,7 +103,7 @@ test('pstack pin: fresh install preflights pinned source and runs check-playbook
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /^failed check-playbooks\.mjs$/m);
   assert.doesNotMatch(readFileSync(cLog, 'utf8'), /pstack-claude/);
-  assert.equal(existsSync(join(home, '.agents/playbooks/orca.md')), false);
+  assert.equal(existsSync(join(home, '.agents/playbooks/bank.md')), false);
   assert.equal(existsSync(aLog), false);
   assert.deepEqual(JSON.parse(readFileSync(ocJson, 'utf8')).plugins, ['github:michael-denyer/pstack-claude#main']);
 });
@@ -312,7 +312,7 @@ test('setup: pstack source or proposed playbooks preflight failure skips pstack 
   assert.equal(r1.status, 1, r1.stdout + r1.stderr);
   assert.match(r1.stdout, /^failed check-playbooks\.mjs$/m);
   assert.doesNotMatch(readFileSync(cLog1, 'utf8'), /pstack/);
-  assert.equal(existsSync(join(home1, '.agents/playbooks/orca.md')), false);
+  assert.equal(existsSync(join(home1, '.agents/playbooks/bank.md')), false);
 
   const home2 = tmp(), cLog2 = join(tmp(), 'c2.log');
   const badPlaybooks = pstackGitFixture(PIN, 'console.error("bad"); process.exit(1);\n');
@@ -320,5 +320,5 @@ test('setup: pstack source or proposed playbooks preflight failure skips pstack 
   assert.equal(r2.status, 1, r2.stdout + r2.stderr);
   assert.match(r2.stdout, /^failed check-playbooks\.mjs$/m);
   assert.doesNotMatch(readFileSync(cLog2, 'utf8'), /pstack/);
-  assert.equal(existsSync(join(home2, '.agents/playbooks/orca.md')), false);
+  assert.equal(existsSync(join(home2, '.agents/playbooks/bank.md')), false);
 });

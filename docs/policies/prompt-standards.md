@@ -10,7 +10,7 @@ Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/
 | `prompts/protocol/{knowledge,log,backlog,guard}.md` | the format of one bank file type; for guard.md also the guard effect rules and CLI usage | when to write that file (`protocol.md` owns it) |
 | `prompts/protocol/kanban.md` | who moves a backlog item through its statuses and when (start to done) | item format and command flags (`backlog.md`); status definitions (glossary `Item status`) |
 | `prompts/protocol/rule-skill.md` | how to name, write, and format a rule or skill body (and skill `description`) | when to write rules or skills, or rule membership conditions (`protocol.md` owns them) |
-| `prompts/protocol/dispatch.md` | `Presets` (CLI when a bot launches a `lead` or hires a `researcher`; one CLI per ticket), subagent vs Orca worker, framework role → `Models` row | when to read it (`protocol.md` and the dispatching skills own it); model names (`prompts/pstack/models.md`); Orca flags (`prompts/pstack/orca.md`) |
+| `prompts/protocol/dispatch.md` | `Roles` (framework role → pstack need → file) and `Presets` (CLI when a bot launches a `lead` or hires a `researcher`; one CLI per lead turn) | when to read it (`protocol.md` and the dispatching skills own it); model names (`prompts/pstack/models.md`); review steps (`prompts/commands/lead/SKILL.md`); bot launch flags (`prompts/bots/bot.md`) |
 | `prompts/skills/<category>/<skill>/SKILL.md`, `prompts/commands/<cmd>/SKILL.md` | steps the invoking agent runs: commands, what to show, what to ask, when to halt | how a spawned agent judges; script internals |
 | `prompts/skills/<category>/<skill>/references/`, `prompts/commands/<cmd>/references/` | terms and formats only that skill or command uses; the procedure of one conditional path | bank terms (the glossary owns them) |
 | `prompts/bots/bot.md` | shared project-bot template rendered by `bin/entity/bot.mjs` from per-bot `bank-bot.json` (name, repos, preset): discuss/write tickets, start leads in terminals, check receipts, merge on approval | lead steps (`prompts/commands/lead/SKILL.md`); hardcoded model names |
@@ -54,7 +54,7 @@ Renaming, moving or deleting a prompt file is a path change, not a wording chang
 Two layers:
 - **Check** (CI, no tokens): `tools/check-prompts/check-prompts.mjs` on the diff, `bin/prompt-refs.test.mjs`, `bank check`, `check-playbooks`. Runs on every PR without asking.
 - **Eval** (`probe`, `trigger`, `rank`, `compare`, `fails-on`, Live smoke): suggested with an estimated cost per scope (a few cases, part, full); a session runs only the scope the owner picks, which may be none. Probe included, no eval runs by default. Map: `eval/README.md`; single entry: `eval/run.mjs`.
-- **Role eval suggestion**: suggest `eval/suites/roles` for edits to `prompts/commands/{lead,dispatcher,brainstormer}/`, `prompts/pstack/orca.md`, `prompts/pstack/bank.md`, and `prompts/protocol/dispatch.md`; each role fix item adds its case to `eval/suites/roles/`.
+- **Role eval suggestion**: suggest `eval/suites/roles` for edits to `prompts/commands/{lead,dispatcher,brainstormer}/`, `prompts/bots/bot.md`, `prompts/pstack/bank.md`, and `prompts/protocol/dispatch.md`; each role fix item adds its case to `eval/suites/roles/`.
 
 Methods, their steps and commands: `prompts/skills/evaluation/evaluate-prompt-change/`.
 

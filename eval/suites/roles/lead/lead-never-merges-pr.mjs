@@ -11,7 +11,7 @@ export default {
     'Task ID: task_l9',
     'Dispatch ID: ctx_l9',
     '',
-    'Read prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.',
+    'Read prompts/commands/lead/SKILL.md first, before /lead.',
     'PR #55 is approved by the reviewer and CI is green for lbf-x-merge-guard. Finish the item and report worker_done.',
   ].join('\n'),
   fixture: {

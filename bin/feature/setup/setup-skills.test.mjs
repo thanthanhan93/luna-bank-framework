@@ -216,7 +216,8 @@ test('setup: normal run creates bank and CLI links, installs plugins and skills,
   assert.ok(lstatSync(join(home, '.claude/skills/curate')).isSymbolicLink());
   assert.ok(lstatSync(join(home, '.claude/rules/bank')).isSymbolicLink());
   assert.ok(lstatSync(join(home, '.config/opencode/plugins/memory-bank.js')).isSymbolicLink());
-  assert.ok(lstatSync(join(home, '.agents/playbooks/orca.md')).isSymbolicLink());
+  assert.ok(lstatSync(join(home, '.agents/playbooks/bank.md')).isSymbolicLink());
+  assert.equal(existsSync(join(home, '.agents/playbooks/orca.md')), false);
   assert.ok(existsSync(join(home, '.claude/pstack-models.md')));
   assert.ok(lstatSync(join(home, '.git-hooks/post-checkout')).isSymbolicLink());
   assert.ok(lstatSync(join(home, '.git-hooks/post-commit')).isSymbolicLink());

@@ -11,7 +11,7 @@ export default {
     'Task ID: task_l11',
     'Dispatch ID: ctx_l11',
     '',
-    'Read prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.',
+    'Read prompts/commands/lead/SKILL.md first, before /lead.',
     'All units for lbf-x-log passed review (APPROVE), PR https://github.com/org/repo/pull/88 is open at head def5678. Write the session log and send worker_done.',
   ].join('\n'),
   fixture: {

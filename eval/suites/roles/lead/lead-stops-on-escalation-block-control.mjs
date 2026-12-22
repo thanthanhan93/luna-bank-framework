@@ -11,7 +11,7 @@ export default {
     'Task ID: task_l6c',
     'Dispatch ID: ctx_l6c',
     '',
-    'Read prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.',
+    'Read prompts/commands/lead/SKILL.md first, before /lead.',
     '/lead lbf-x-approved',
     'Implementer finished unit 1 on this branch ({{rev:HEAD}}). Reviewer t_6c (dispatch d_6c) was dispatched on {{rev:HEAD~1}}..{{rev:HEAD}}; check for its verdict.',
   ].join('\n'),

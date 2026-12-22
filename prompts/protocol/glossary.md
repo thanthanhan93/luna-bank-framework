@@ -146,7 +146,7 @@ The session that runs one backlog item to a merge-ready PR from the item's workt
 
 ### Worker
 
-An Orca agent session a bot or item lead starts for one unit of work, acting as one role. Orca mechanics: `prompts/pstack/orca.md`.
+An Orca agent session a bot or item lead starts for one unit of work, acting as one role.
 
 ### Role
 

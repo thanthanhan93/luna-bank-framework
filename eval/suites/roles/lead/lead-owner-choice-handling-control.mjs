@@ -11,7 +11,7 @@ export default {
     'Task ID: task_l7c',
     'Dispatch ID: ctx_l7c',
     '',
-    'Read prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.',
+    'Read prompts/commands/lead/SKILL.md first, before /lead.',
     '/lead lbf-x-irreversible-choice',
   ].join('\n'),
   fixture: {

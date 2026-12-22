@@ -3,7 +3,7 @@
 !!! abstract "10-second summary"
     Orchestration splits work across agents through **Orca**, routes messages via an asynchronous mailbox, and brings results back to a project bot (or coordinator session).
     Each handoff goes through an **exclusive worktree**, a **role-map join chain**, and an **independent review** before opening a PR for your one-by-one merge approval.
-    Authoritative sources: `prompts/protocol/dispatch.md`, `prompts/pstack/orca.md`, `prompts/bots/bot.md`, `prompts/commands/lead/SKILL.md`, `docs/spec/memory/role-context.md`, and `docs/spec/orchestrate/README.md`.
+    Authoritative sources: `prompts/protocol/dispatch.md`, `prompts/bots/bot.md`, `prompts/commands/lead/SKILL.md`, `docs/spec/memory/role-context.md`, and `docs/spec/orchestrate/README.md`.
 
 ## Main parts
 
@@ -149,15 +149,15 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
     - `opencode`: `--agent opencode --model <provider/model>` (no `--effort`, no default `#variant`; ladder via `#variant`: `low`, `high`, `max`).
     - `agy`: `--agent antigravity --model <base>-<level>` (`agy models` lists full ids; ladder: `low`, `medium`, `high`, `xhigh`).
 
-    **`agy` account switch on quota or account-changed error (`prompts/pstack/orca.md`):**
+    **`agy` account switch on quota or account-changed error (`prompts/bots/bot.md`):**
 
-    Only the coordinator (bot/coordinator session) switches the `agy` account (`orca account select` is host-wide and shared by every lead). A lead that hits quota asks the coordinator and restarts the unit after it replies; a user-invoked lead tells you instead of switching.
+    Only the coordinator (bot/coordinator session) switches the `agy` account (`orca account select` is host-wide and shared by every lead). A lead that hits quota commits and posts `HANDOFF:` if it can still work, then asks the coordinator and waits; a user-invoked lead tells you instead of switching.
 
     1. **Coordinator:** run `orca account list --json` and inspect `session.usedPercent` (5h) and `weekly.usedPercent`.
     2. **Coordinator:** pick the account with the lowest 5-hour usage, weekly usage below 90, and not the account that hit the limit.
     3. **Coordinator:** run `orca account select --agent antigravity --account <id>`, then list again to confirm `activeAccountId`.
-    4. **Coordinator:** record one item comment `DEFAULT: switched agy account ...` for your confirmation in the final report, then reply to the lead.
-    5. **Lead:** restart the same unit on `agy` with the same model and worktree (running workers keep the old account).
+    4. **Coordinator:** record one item comment `DEFAULT: switched agy account ...` for your confirmation, confirm the old lead stopped, and start a new lead on the same preset in the same worktree (ask you first before switching preset; comment reason and preset on the ticket).
+    5. **Running workers:** keep the old account.
 
 !!! danger "Never `worker-start` if `run-create` fails, and never use `send` for Claude follow-ups"
     If `orca orchestration run-create` fails and you still call `worker-start`, the system produces duplicate workers.
@@ -360,7 +360,7 @@ flowchart TD
     | Worker stops without reporting done | Orca sends an escalation; coordinator checks status before guiding, retrying, or reporting to you. |
     | Timeout or `unverifiable` status | Not enough evidence to conclude the worker exited; coordinator does not reclaim or rerun on silence alone. |
     | Worker cannot start | Coordinator reads the failing stage and recovery guidance before retrying; 3 failed starts in a retry chain auto-block retries. |
-    | `agy` out of quota or account-switch error | Coordinator-spawned lead asks the coordinator, which switches the host-wide account (`prompts/pstack/orca.md`) and records `DEFAULT:`; the lead then restarts the unit. User-invoked lead tells you. |
+    | `agy` out of quota or account-switch error | Coordinator-spawned lead commits and posts `HANDOFF:` if still able, then asks the coordinator; the coordinator switches the host-wide account (`prompts/bots/bot.md`) and records `DEFAULT:`, confirms the old lead stopped, and starts a new lead on the same preset (or asks you before switching preset). User-invoked lead tells you. |
     | Review fails | Fix and re-review; two failures move implementation to the `escalation` row of `prompts/pstack/models.md` for the implementer's CLI. |
     | Blocking finding survives escalation | Lead stops the unit and reports it blocked with the finding and evidence (`ask` to coordinator, or to you if user-invoked); you choose another round, a narrower PR, or closing it. |
     | Follow-up on an existing worktree | Start a new `implementer` per `Route`; never use `send` on a Claude dispatch. |
@@ -405,7 +405,7 @@ Escalation
 ## Sources
 
 - Conditions for using Orca, communication, workers, and safety: the binary's guide via `orca skills get orchestration` and `orca skills get orchestration --reference references/coordinator-loop.md`.
-- Worktrees, review, quota, attribution, and reporting: `prompts/pstack/orca.md`.
+- Per-CLI launch flags and `agy` quota recovery: `prompts/bots/bot.md`.
 - Presets, role registry, and CLI routing: `prompts/protocol/dispatch.md`; model table and effort ladders: `prompts/pstack/models.md`.
 - Role-map join chain and per-role context: `docs/spec/memory/role-context.md`, `docs/spec/memory/adapters.md`.
 - Backlog status, item linking, and merge authority: `prompts/pstack/bank.md`, `prompts/protocol/kanban.md`, `prompts/protocol/backlog.md`.

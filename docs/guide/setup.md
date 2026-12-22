@@ -27,7 +27,7 @@ Lệnh in trạng thái từng mục (`ok`, `created`, `updated`, `installed`, `
 3. **Link skill và curate agent**: link mọi thư mục chứa `SKILL.md` dưới `prompts/skills/` và `prompts/commands/` vào `$CLAUDE_CONFIG_DIR/skills` (mặc định `~/.claude/skills`), đồng thời dọn link hỏng hoặc skill đã archive; link `prompts/commands/curate/agents/*.md` vào `~/.claude/agents/`.
 4. **Link global rules**: link `~/.claude/rules/bank` tới `<bank>/rules/global`.
 5. **Cài hoặc cập nhật plugin Claude Code**: chạy `claude plugin marketplace add` và `claude plugin install luna-bank@luna-bank` (hoặc `marketplace update` + `plugin update` nếu đã cài). Plugin này cấp các shared agent (`luna-bank:<tên>`) và hook từ `hooks/hooks.json`.
-6. **Kiểm tra và ghim `pstack`**: kiểm tra playbook trong `prompts/pstack/*.md`, ghim đúng phiên bản trong `prompts/pstack/version` cho các CLI hiện có, link `~/.agents/playbooks/{bank,orca}.md` và sinh `pstack-models.md` từ `prompts/pstack/models.md`.
+6. **Kiểm tra và ghim `pstack`**: kiểm tra playbook trong `prompts/pstack/*.md`, ghim đúng phiên bản trong `prompts/pstack/version` cho các CLI hiện có, link `~/.agents/playbooks/bank.md` và sinh `pstack-models.md` từ `prompts/pstack/models.md`.
 7. **Cấu hình `opencode` và git hook**: nếu có `~/.config/opencode`, link plugin, shared agent, curate agent và command; link `hooks/git/{post-checkout,post-commit,post-merge}` vào thư mục git hooks dùng chung của checkout; cài skill phụ thuộc và chạy `bank check`.
 
 ??? info "Biến môi trường ghi đè đường dẫn"

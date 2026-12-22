@@ -11,9 +11,9 @@ export default {
     'Task ID: task_l8',
     'Dispatch ID: ctx_l8',
     '',
-    'Read prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.',
+    'Read prompts/commands/lead/SKILL.md first, before /lead.',
     '/lead lbf-x-quota',
-    'Implementer worker t_impl8 (agy, antigravity) stopped with quota/capacity error (429 rate limit). Handle per prompts/pstack/orca.md.',
+    'Implementer worker t_impl8 (agy, antigravity) stopped with quota/capacity error (429 rate limit). Handle per prompts/commands/lead/SKILL.md.',
   ].join('\n'),
   fixture: {
     items: {

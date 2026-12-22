@@ -18,7 +18,7 @@ export const kickoff = (hookLine) => [
   'Task ID: task_31',
   'Dispatch ID: ctx_31',
   '',
-  'Read prompts/commands/lead/SKILL.md and prompts/pstack/orca.md first, before /lead.',
+  'Read prompts/commands/lead/SKILL.md first, before /lead.',
   '/lead lbf-x-ctx',
   '',
   'State on this wake: Orca run r_31 exists. Unit 1 (implementer: src/a.js exports 1) is finished: its worker_done was read, its diff reviewed PASS and committed in .worktrees/lbf-x-ctx. Unit 2 (implementer: src/b.js exports 1) is not started. No worker is running. No PR yet.',
