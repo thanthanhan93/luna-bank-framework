@@ -825,6 +825,43 @@ test('matchSubagentDispatch legacy fallback ignores child_session dispatches and
   assert.deepEqual(rows.map(r => r.action), ['dispatch']);
 });
 
+test('matchSubagentDispatch matches null child_session by parent session when actor is ? and does not cross-match other sessions', (t) => {
+  const { bank, wt, proj, env } = makeSandbox(t);
+  assert.equal(runHook('agy', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'parent-sess-a',
+    cwd: wt,
+    tool_name: 'Agent',
+    tool_input: { type_name: 'self', prompt: 'Read prompts/agents/reviewer.md and act as that role.' },
+  }, { cwd: wt, env }).status, 0);
+
+  assert.equal(runHook('agy', {
+    hook_event_name: 'SubagentStop',
+    session_id: 'parent-sess-other',
+    cwd: wt,
+    agent_id: 'child-other',
+    agent_type: 'self',
+    last_assistant_message: 'VERDICT: APPROVE\nREVIEWED: 1111111..2222222',
+  }, { cwd: wt, env }).status, 0);
+
+  assert.equal(runHook('agy', {
+    hook_event_name: 'SubagentStop',
+    session_id: 'parent-sess-a',
+    cwd: wt,
+    agent_id: 'child-a',
+    agent_type: 'self',
+    last_assistant_message: 'VERDICT: APPROVE (all checks passed)\nREVIEWED: 1111111..2222222',
+  }, { cwd: wt, env }).status, 0);
+
+  const rows = readActions({ project: proj, bank });
+  assert.deepEqual(rows.map(r => [r.action, r.role, r.meta?.child_session, r.meta?.verdict ?? null]), [
+    ['dispatch', 'reviewer', null, null],
+    ['unit:done', 'subagent', 'child-other', null],
+    ['unit:done', 'reviewer', 'child-a', null],
+    ['review', 'reviewer', 'child-a', 'APPROVE'],
+  ]);
+});
+
 test('claude SubagentStop of an internal fork (no agent_type, no dispatch row) writes no unit:done; built-in agent types store the generic subagent role', (t) => {
   const { bank, wt, proj, env } = makeSandbox(t);
   assert.equal(runHook('claude', {

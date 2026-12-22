@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { detachBg } from '../../bin/infra/detach.mjs';
 
@@ -76,20 +76,67 @@ const writeSessionPid = (sid, cwd, bankDir = bankRoot()) => {
   } catch (e) { reportError(cwd, 'bank: session pid:', e.message, { event: 'SessionStart', sid }); return false; }
 };
 
-function findTranscript(input) {
-  if (typeof input.transcriptPath === 'string' && input.transcriptPath && existsSync(input.transcriptPath)) return input.transcriptPath;
+function findTranscript(input, { preferFull = false } = {}) {
+  if (typeof input.transcriptPath === 'string' && input.transcriptPath) {
+    if (preferFull && basename(input.transcriptPath) === 'transcript.jsonl') {
+      const full = join(dirname(input.transcriptPath), 'transcript_full.jsonl');
+      if (existsSync(full)) return full;
+    }
+    if (existsSync(input.transcriptPath)) return input.transcriptPath;
+  }
   const dirs = [];
   if (typeof input.artifactDirectoryPath === 'string' && input.artifactDirectoryPath) dirs.push(input.artifactDirectoryPath);
   if (typeof input.conversationId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/.test(input.conversationId)) {
     dirs.push(join(agyDir(), 'brain', input.conversationId));
   }
+  const names = preferFull ? ['transcript_full.jsonl', 'transcript.jsonl'] : ['transcript.jsonl', 'transcript_full.jsonl'];
   for (const d of dirs) {
-    for (const name of ['transcript.jsonl', 'transcript_full.jsonl']) {
+    for (const name of names) {
       const p = join(d, '.system_generated', 'logs', name);
       if (existsSync(p)) return p;
     }
   }
   return '';
+}
+
+function unwrapString(val) {
+  if (typeof val !== 'string') return '';
+  const trimmed = val.trim();
+  if (trimmed.startsWith('"')) {
+    if (trimmed.endsWith('"')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (typeof parsed === 'string') return parsed.trim();
+      } catch {}
+    }
+    if (!trimmed.includes('\n')) return trimmed.slice(1).replace(/\\r\\n|\\n/g, '\n').replace(/\\"/g, '"').trim();
+  }
+  return trimmed;
+}
+
+function readChildReport(input) {
+  const file = findTranscript(input, { preferFull: true });
+  if (!file) return '';
+  let lastSendMessage = '';
+  let lastContent = '';
+  try {
+    const raw = readFileSync(file, 'utf8');
+    for (const line of raw.split('\n')) {
+      if (!line.includes('PLANNER_RESPONSE')) continue;
+      let rec = null;
+      try { rec = JSON.parse(line); } catch {}
+      if (rec?.type !== 'PLANNER_RESPONSE') continue;
+      if (Array.isArray(rec.tool_calls)) {
+        for (const tc of rec.tool_calls) {
+          if (tc?.name !== 'send_message') continue;
+          const msg = unwrapString(tc.args?.Message ?? tc.args?.message);
+          if (msg) lastSendMessage = msg;
+        }
+      }
+      if (typeof rec.content === 'string' && rec.content.trim()) lastContent = rec.content.trim();
+    }
+  } catch {}
+  return [lastSendMessage, lastContent].filter(Boolean).join('\n');
 }
 
 function hasUserInput(input) {
@@ -207,6 +254,8 @@ const HANDLERS = {
       ev.agent_id = input.conversationId;
       if (info?.parent) ev.session_id = info.parent;
       if (info?.agent) ev.agent_type = info.agent;
+      const report = readChildReport(input);
+      if (report) ev.last_assistant_message = report;
       await run('ledger-hook', '--cli', 'agy');
       return null;
     }

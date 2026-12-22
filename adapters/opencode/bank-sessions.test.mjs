@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, mkrepo } from '../../bin/testkit.mjs';
+import { readActions } from '../../bin/entity/action-ledger.mjs';
 import {
   fx, REC_SID, ev, withEnv, withMarker, pollUntil,
   ctxOnce, curatesAfter, shutdownCalls,
@@ -312,6 +313,37 @@ test('opencode subagent session.inbox.enqueued (completed and failed) calls ledg
   assert.equal(failPayload.session_id, 'ses_parent_fx');
   assert.equal(failPayload.status, 'failed');
 }));
+
+test('opencode reviewer subagent dispatch and inbox completion record APPROVE, CHANGES and REJECT in the real ledger', async () => {
+  const bank = t(), repo = mkrepo('oc-review-verdicts');
+  await withMode('allow', p => withEnv({ MEMORY_BANK: bank, BANK_STUB_REAL: 'ledger-hook', ORCA_TERMINAL_HANDLE: '' }, async () => {
+    const parentSid = 'ses_parent_oc_rev';
+    const verdicts = ['APPROVE', 'CHANGES', 'REJECT'];
+    for (const verdict of verdicts) {
+      const childID = `ses_rev_${verdict.toLowerCase()}`;
+      const afterEv = fx('hook.tool.execute.after-subagent');
+      afterEv.sessionID = parentSid;
+      afterEv.input.prompt = 'Read prompts/agents/reviewer.md and act as that role.';
+      afterEv.result.output.sessionID = childID;
+      afterEv.result.metadata.sessionID = childID;
+      await p.tools['execute.after'](afterEv);
+
+      const enqEv = fx('event.session.inbox.enqueued-subagent');
+      enqEv.data.sessionID = parentSid;
+      enqEv.data.item.payload.metadata.childID = childID;
+      enqEv.data.item.payload.text = `<background-result kind="subagent" sessionID="${childID}" state="completed" description="review">\nVERDICT: ${verdict}\nREVIEWED: 1111111..2222222\n</background-result>`;
+      p.emit(enqEv);
+
+      const hit = await pollUntil(() => readActions({ project: 'oc-review-verdicts', bank }).find(r => r.action === 'review' && r.meta?.child_session === childID));
+      assert.ok(hit, `expected review row for ${verdict}`);
+    }
+    const reviews = readActions({ project: 'oc-review-verdicts', bank }).filter(r => r.action === 'review');
+    assert.deepEqual(
+      reviews.map(r => [r.action, r.meta?.child_session, r.meta?.verdict]),
+      verdicts.map(v => ['review', `ses_rev_${v.toLowerCase()}`, v]),
+    );
+  }), async () => ({ location: { directory: repo } }));
+});
 
 test('opencode prompt hook: spawns question-chat for main session and skips child sessions', () => withMode('allow', async p => {
   await p.hooks.prompt({ sessionID: 'ses_child_q', prompt: { text: '12A' } });

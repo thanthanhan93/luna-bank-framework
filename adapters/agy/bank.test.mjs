@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkrepo, spawnBank, tmp } from '../../bin/testkit.mjs';
+import { readActions } from '../../bin/entity/action-ledger.mjs';
 import { readToolEvents } from '../../bin/entity/tool-event.mjs';
 import { writeSpawningMarker } from '../../bin/entity/role-map.mjs';
 
@@ -331,6 +332,106 @@ test('agy child Stop resolves parent conversation_id and agent_name from convers
   assert.equal(led.status, 0, led.stderr);
   assert.match(led.stdout, /agy\s+d603e46f\s+\?\s+subagent\s+-\s+dispatch\s+via=subagent role=subagent/);
   assert.match(led.stdout, /agy\s+d603e46f\s+\?\s+subagent\s+-\s+unit:done\s+child=f11d454f/);
+});
+
+test('agy reviewer subagent Stop records APPROVE, CHANGES and REJECT verdicts from send_message (full and compact transcript) and PLANNER_RESPONSE content', async () => {
+  const bank = fresh(), repo = mkrepo('agy-review-verdicts'), agyDir = tmp('agy-rev-db-');
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+  const db = new DatabaseSync(join(agyDir, 'conversation_summaries.db'));
+  db.exec('CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, parent_conversation_id TEXT, agent_name TEXT)');
+  const parentId = 'd603e46f-6907-4515-8114-09732b5a9394';
+  const insertChild = db.prepare('INSERT INTO conversation_summaries (conversation_id, parent_conversation_id, agent_name) VALUES (?, ?, ?)');
+
+  const makeChildTranscript = (name, rows, { compactOnly = false, withCompactSibling = false } = {}) => {
+    const dir = tmp(`agy-rev-tr-${name}-`);
+    const logs = join(dir, '.system_generated', 'logs');
+    mkdirSync(logs, { recursive: true });
+    const fullPath = join(logs, 'transcript_full.jsonl');
+    const compactPath = join(logs, 'transcript.jsonl');
+    const body = rows.map(r => JSON.stringify(r)).join('\n') + '\n';
+    if (compactOnly) {
+      writeFileSync(compactPath, body);
+      return { dir, transcriptPath: compactPath };
+    }
+    writeFileSync(fullPath, body);
+    if (withCompactSibling) {
+      writeFileSync(compactPath, JSON.stringify({ step_index: 1, type: 'PLANNER_RESPONSE', content: 'truncated compact' }) + '\n');
+      return { dir, transcriptPath: compactPath };
+    }
+    return { dir, transcriptPath: fullPath };
+  };
+
+  const cases = [
+    {
+      id: 'rev-approve-full',
+      expected: 'APPROVE',
+      tr: makeChildTranscript('approve', [
+        { step_index: 1, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'send_message', args: { Recipient: parentId, Message: 'VERDICT: APPROVE\nREVIEWED: 1111111..2222222' } }] },
+        { step_index: 2, type: 'PLANNER_RESPONSE', content: 'Review complete and sent to the caller.' },
+      ], { withCompactSibling: true }),
+    },
+    {
+      id: 'rev-changes-full',
+      expected: 'CHANGES',
+      tr: makeChildTranscript('changes', [
+        { step_index: 1, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'send_message', args: { Recipient: parentId, Message: 'VERDICT: CHANGES\nREVIEWED: 1111111..3333333\n- [high][bug] broken check - a.mjs:1 - fix' } }] },
+        { step_index: 2, type: 'PLANNER_RESPONSE', content: 'Review complete and sent to the caller.' },
+      ]),
+    },
+    {
+      id: 'rev-reject-full',
+      expected: 'REJECT',
+      tr: makeChildTranscript('reject', [
+        { step_index: 1, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'send_message', args: { Recipient: parentId, Message: 'VERDICT: REJECT\nREVIEWED: 1111111..4444444\n- [critical][spec] wrong approach' } }] },
+        { step_index: 2, type: 'PLANNER_RESPONSE', content: 'Review complete and sent to the caller.' },
+      ]),
+    },
+    {
+      id: 'rev-compact-quoted',
+      expected: 'APPROVE',
+      tr: makeChildTranscript('compact', [
+        { step_index: 1, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'send_message', args: { Recipient: JSON.stringify(parentId), Message: JSON.stringify('VERDICT: APPROVE\nREVIEWED: 1111111..5555555') } }] },
+        { step_index: 2, type: 'PLANNER_RESPONSE', content: 'Done.' },
+      ], { compactOnly: true }),
+    },
+    {
+      id: 'rev-content-fallback',
+      expected: 'CHANGES',
+      tr: makeChildTranscript('content', [
+        { step_index: 1, type: 'PLANNER_RESPONSE', content: 'VERDICT: CHANGES\nREVIEWED: 1111111..6666666\n- [medium][test] add case' },
+      ]),
+    },
+  ];
+
+  for (const c of cases) insertChild.run(c.id, parentId, 'self');
+  db.close();
+
+  for (const c of cases) {
+    const postEv = fixture('PostToolUse-invoke_subagent', repo);
+    postEv.conversationId = parentId;
+    postEv.toolCall.args = { TypeName: 'self', Role: 'Reviewer', Prompt: 'Read prompts/agents/reviewer.md and act as that role.' };
+    assert.equal(await invoke(bank, postEv, { BANK_AGY_DIR: agyDir }), '{}');
+
+    const stopEv = {
+      ...fixture('Stop-p4-child', repo),
+      conversationId: c.id,
+      artifactDirectoryPath: c.tr.dir,
+      transcriptPath: c.tr.transcriptPath,
+    };
+    assert.equal(await invoke(bank, stopEv, { BANK_AGY_DIR: agyDir }), '');
+  }
+
+  const led = spawnBank(['ledger', '--project', 'agy-review-verdicts'], { env: { ...baseEnv, MEMORY_BANK: bank }, cwd: repo });
+  assert.equal(led.status, 0, led.stderr);
+  assert.match(led.stdout, /review\s+child=rev-approve-full verdict=APPROVE/);
+  assert.match(led.stdout, /review\s+child=rev-changes-full verdict=CHANGES/);
+  assert.match(led.stdout, /review\s+child=rev-reject-full verdict=REJECT/);
+
+  const reviews = readActions({ project: 'agy-review-verdicts', bank }).filter(r => r.action === 'review');
+  assert.deepEqual(
+    reviews.map(r => [r.action, r.meta?.child_session, r.meta?.verdict]),
+    cases.map(c => ['review', c.id, c.expected]),
+  );
 });
 
 test('PreToolUse run_command spawns ledger-hook and writes spawning marker for worker-start; write_file does not', async () => {

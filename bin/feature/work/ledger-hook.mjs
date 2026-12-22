@@ -488,40 +488,55 @@ function handlePrOpen(tokens, event, { bank, cwd, env, cli }) {
   );
 }
 
-/** @param {Array<Record<string, any>>} rows @param {{ cli: string, actor: string, childSession: string | null }} target */
-function matchSubagentDispatch(rows, { cli, actor, childSession }) {
+/** @param {Array<Record<string, any>>} arr @param {string} cli @param {string} session @param {string} actor */
+function findUnmatchedSubagent(arr, cli, session, actor) {
+  if (session) {
+    for (let i = arr.length - 1; i >= 0; i--) {
+      if (arr[i].cli === cli && arr[i].session === session) return i;
+    }
+  }
+  if (actor && actor !== '?') {
+    for (let i = arr.length - 1; i >= 0; i--) {
+      if (arr[i].cli === cli && arr[i].actor === actor) return i;
+    }
+  }
+  return -1;
+}
+
+/** @param {Array<Record<string, any>>} rows @param {{ cli: string, actor: string, childSession: string | null, session?: string }} target */
+function matchSubagentDispatch(rows, { cli, actor, childSession, session }) {
   if (childSession) {
     for (let i = rows.length - 1; i >= 0; i--) {
       const r = rows[i];
       if (r.action === 'dispatch' && r.meta?.via === 'subagent' && r.meta?.child_session === childSession) return r;
     }
   }
-  if (!actor || actor === '?') return null;
+  if (!session && (!actor || actor === '?')) return null;
+  /** @type {Set<string>} */
+  const dispatchedChildIds = new Set();
   /** @type {Array<Record<string, any>>} */
   const unmatched = [];
   for (const r of rows) {
     if (r.action === 'dispatch' && r.meta?.via === 'subagent') {
-      if (!r.meta?.child_session) unmatched.push(r);
-    } else if (r.action === 'unit:done' && r.meta?.via === 'subagent' && !r.meta?.child_session && r.actor && r.actor !== '?') {
-      let idx = -1;
-      for (let i = unmatched.length - 1; i >= 0; i--) {
-        if (unmatched[i].cli === r.cli && unmatched[i].actor === r.actor) { idx = i; break; }
-      }
+      if (r.meta?.child_session) dispatchedChildIds.add(r.meta.child_session);
+      else unmatched.push(r);
+    } else if (r.action === 'unit:done' && r.meta?.via === 'subagent') {
+      if (r.meta?.child_session && dispatchedChildIds.has(r.meta.child_session)) continue;
+      const idx = findUnmatchedSubagent(unmatched, r.cli, r.session || '', r.actor || '');
       if (idx !== -1) unmatched.splice(idx, 1);
     }
   }
-  for (let i = unmatched.length - 1; i >= 0; i--) {
-    if (unmatched[i].cli === cli && unmatched[i].actor === actor) return unmatched[i];
-  }
-  return null;
+  const idx = findUnmatchedSubagent(unmatched, cli, session || '', actor);
+  return idx !== -1 ? unmatched[idx] : null;
 }
 
 /** @param {Record<string, any>} event @param {HookCtx} ctx */
 function handleSubagentStop(event, { bank, cwd, env, cli }) {
   const childSession = event.agent_id || event.session_id || null;
+  const session = event.session_id ? String(event.session_id) : '';
   const proj = project(cwd);
   const actor = String(event.actor || orcaTerminalHandle(env) || '?');
-  const matched = proj ? matchSubagentDispatch(readActions({ project: proj, bank }), { cli, actor, childSession }) : null;
+  const matched = proj ? matchSubagentDispatch(readActions({ project: proj, bank }), { cli, actor, childSession, session }) : null;
   let role = normalizeRole(event.agent_type);
   if (cli === 'claude' && role === '?' && !matched) return;
   if (matched?.role && matched.role !== '?' && (role === '?' || role === GENERIC_ROLE)) role = matched.role;

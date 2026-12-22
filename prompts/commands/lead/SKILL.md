@@ -12,6 +12,7 @@ Orca tells every worker "Do only this task, yourself: no subagents or helper wor
 ## Scope
 - Never edit item code, tests or docs in the item's scope yourself: every such edit goes to an `implementer` unit (`prompts/protocol/dispatch.md` `Review`).
 - You edit only your session log and `bank backlog` state, and commit the diffs your reviewers passed.
+- When briefing a reviewer subagent or worker (`prompts/agents/reviewer.md`), keep the role's own report format (`VERDICT:` line included) and never redefine `VERDICT:` in the prompt: the ledger hook parses the verdict from that format.
 
 ## On every wake
 - On every wake (an escalation prompt, any orchestrator message, an idle-turn nudge), run `orca orchestration check --terminal <your terminal handle>` exactly once, before any other command.
