@@ -310,6 +310,22 @@ function removeDanglingAgentLinks(dest, liveNames) {
   }
 }
 
+/** @param {string} dest @param {Set<string>} liveNames */
+function removeDanglingCommandLinks(dest, liveNames) {
+  if (!existsSync(dest)) return;
+  for (const name of readdirSync(dest)) {
+    if (liveNames.has(name)) continue;
+    const p = join(dest, name);
+    let st; try { st = lstatSync(p); } catch { continue; }
+    if (!st.isSymbolicLink() || existsSync(p)) continue;
+    let target; try { target = resolve(dirname(p), readlinkSync(p)); } catch { continue; }
+    if (!underDir(target, FRAMEWORK_COMMANDS_DIR) && !LEGACY_PROMPTS_DIRS.some(d => underDir(target, d))) continue;
+    if (DRY) { say('would remove', p); continue; }
+    unlinkSync(p);
+    say('removed', p);
+  }
+}
+
 const OPENCODE_SESSION_HANDLE_PLUGIN = './bank-session-handle';
 
 /** @param {string} cliJson */
@@ -345,9 +361,11 @@ function opencodeStep({ agents }) {
   for (const f of repoAgents) link(join(oc, 'agents', f), join(ROOT, 'prompts', 'agents', f));
   for (const [d, f] of agents) link(join(oc, 'agents', f), join(d, f));
   removeDanglingAgentLinks(join(oc, 'agents'), new Set([...repoAgents, ...agents.map(([, f]) => f)]));
-  for (const [name, dir] of /** @type {(dirs?: string | string[]) => Array<[string, string]>} */ (frameworkSkills)(FRAMEWORK_COMMANDS_DIR)) {
+  const commands = /** @type {(dirs?: string | string[]) => Array<[string, string]>} */ (frameworkSkills)(FRAMEWORK_COMMANDS_DIR);
+  for (const [name, dir] of commands) {
     link(join(oc, 'commands', `${name}.md`), join(dir, 'SKILL.md'));
   }
+  removeDanglingCommandLinks(join(oc, 'commands'), new Set(commands.map(([name]) => `${name}.md`)));
 }
 
 const GRAPHIFY_PLATFORMS = ['claude', 'opencode'];
