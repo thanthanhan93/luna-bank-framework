@@ -30,8 +30,7 @@
       "sources": [
         {
           "path": "hooks/hooks.json",
-          "line": 100,
-          "end_line": 272
+          "label": "guard hook bindings"
         }
       ]
     },
@@ -52,8 +51,7 @@
       "sources": [
         {
           "path": "adapters/opencode/bank.js",
-          "line": 278,
-          "end_line": 383
+          "label": "subagentStart & hook dispatch"
         }
       ]
     },
@@ -74,8 +72,7 @@
       "sources": [
         {
           "path": "adapters/agy/bank.mjs",
-          "line": 223,
-          "end_line": 262
+          "label": "HANDLERS.PreToolUse"
         }
       ]
     },
@@ -96,8 +93,7 @@
       "sources": [
         {
           "path": "bin/cmd/guard.mjs",
-          "line": 21,
-          "end_line": 32
+          "label": "guard run handler"
         }
       ]
     },
@@ -118,13 +114,11 @@
       "sources": [
         {
           "path": "bin/feature/guard/guard-dispatch.mjs",
-          "line": 125,
-          "end_line": 130
+          "label": "run / dispatch"
         },
         {
           "path": "bin/feature/guard/guard-dispatch.mjs",
-          "line": 45,
-          "end_line": 70
+          "label": "rec"
         }
       ]
     },
@@ -145,12 +139,11 @@
       "sources": [
         {
           "path": "bin/entity/guard.mjs",
-          "line": 10
+          "label": "CELLS"
         },
         {
           "path": "bin/entity/guard.mjs",
-          "line": 31,
-          "end_line": 49
+          "label": "guardFolders"
         }
       ]
     },
@@ -171,8 +164,7 @@
       "sources": [
         {
           "path": "bin/entity/guard.mjs",
-          "line": 22,
-          "end_line": 33
+          "label": "guardsDir & GUARD_BODY_MAX"
         }
       ]
     },
@@ -193,13 +185,11 @@
       "sources": [
         {
           "path": "bin/feature/guard/guard-check.mjs",
-          "line": 76,
-          "end_line": 97
+          "label": "normalise & decide"
         },
         {
           "path": "bin/entity/guard-match.mjs",
-          "line": 44,
-          "end_line": 51
+          "label": "matchGuard"
         }
       ]
     },
@@ -220,7 +210,7 @@
       "sources": [
         {
           "path": "bin/feature/guard/guard-reply.mjs",
-          "line": 19
+          "label": "composeReply"
         }
       ]
     },
@@ -241,8 +231,7 @@
       "sources": [
         {
           "path": "bin/feature/guard/guard-limits.mjs",
-          "line": 7,
-          "end_line": 18
+          "label": "DISPATCH_TIMEOUT_MS"
         }
       ]
     },
@@ -263,11 +252,11 @@
       "sources": [
         {
           "path": "bin/feature/guard/guard-list.mjs",
-          "line": 29
+          "label": "rowsOf"
         },
         {
           "path": "bin/feature/guard/guard-show.mjs",
-          "line": 41
+          "label": "guard show tally"
         }
       ]
     },
@@ -288,11 +277,11 @@
       "sources": [
         {
           "path": "prompts/protocol/guard.md",
-          "line": 14
+          "label": "## GUARD.md"
         },
         {
           "path": "prompts/protocol/glossary.md",
-          "line": 122
+          "label": "#### Skill: outside the bank"
         }
       ]
     },
@@ -313,13 +302,11 @@
       "sources": [
         {
           "path": "bin/entity/guard-signal.mjs",
-          "line": 12,
-          "end_line": 16
+          "label": "GUARD_KINDS & SIGNAL_KINDS"
         },
         {
           "path": "bin/feature/guard/guard-dispatch.mjs",
-          "line": 23,
-          "end_line": 34
+          "label": "dispatch helpers"
         }
       ]
     }

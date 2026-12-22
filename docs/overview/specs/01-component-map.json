@@ -30,15 +30,15 @@
       "sources": [
         {
           "path": "hooks/hooks.json",
-          "line": 3
+          "label": "SessionStart hook"
         },
         {
           "path": "adapters/opencode/bank.js",
-          "line": 242
+          "label": "startBackground"
         },
         {
           "path": "adapters/agy/bank.mjs",
-          "line": 206
+          "label": "HANDLERS.SessionStart"
         }
       ]
     },
@@ -59,11 +59,11 @@
       "sources": [
         {
           "path": "bin/feature/session/log-stub.mjs",
-          "line": 33
+          "label": "logStub"
         },
         {
           "path": "bin/feature/session/log-sweep.mjs",
-          "line": 104
+          "label": "sweep"
         }
       ]
     },
@@ -84,11 +84,11 @@
       "sources": [
         {
           "path": "bin/entity/log-list.mjs",
-          "line": 17
+          "label": "logs"
         },
         {
           "path": "bin/entity/backlog.mjs",
-          "line": 36
+          "label": "bdir"
         }
       ]
     },
@@ -109,11 +109,11 @@
       "sources": [
         {
           "path": "bin/feature/curate/index.mjs",
-          "line": 55
+          "label": "curateCmd"
         },
         {
           "path": "bin/feature/curate/bg.mjs",
-          "line": 125
+          "label": "curateBg"
         }
       ]
     },
@@ -134,11 +134,11 @@
       "sources": [
         {
           "path": "bin/entity/rule.mjs",
-          "line": 8
+          "label": "rulesRoot"
         },
         {
           "path": "bin/feature/session/context.mjs",
-          "line": 34
+          "label": "rulesOutput"
         }
       ]
     },
@@ -159,11 +159,11 @@
       "sources": [
         {
           "path": "bin/entity/skill.mjs",
-          "line": 26
+          "label": "skillsRoot"
         },
         {
           "path": "bin/feature/session/context.mjs",
-          "line": 83
+          "label": "skillsOutput"
         }
       ]
     },
@@ -184,11 +184,11 @@
       "sources": [
         {
           "path": "bin/entity/note.mjs",
-          "line": 10
+          "label": "notesRoot"
         },
         {
           "path": "bin/entity/note.mjs",
-          "line": 23
+          "label": "isInvalid"
         }
       ]
     },
@@ -209,7 +209,7 @@
       "sources": [
         {
           "path": "bin/entity/cache.mjs",
-          "line": 6
+          "label": "cacheRoot"
         }
       ]
     },
@@ -230,7 +230,7 @@
       "sources": [
         {
           "path": "bin/feature/session/context.mjs",
-          "line": 161
+          "label": "contextMain"
         }
       ]
     },
@@ -251,7 +251,7 @@
       "sources": [
         {
           "path": "bin/feature/bank/search.mjs",
-          "line": 259
+          "label": "withRebuild"
         }
       ]
     },
@@ -272,12 +272,11 @@
       "sources": [
         {
           "path": "bin/feature/bank/search.mjs",
-          "line": 23
+          "label": "ollamaEmbed"
         },
         {
           "path": "config/defaults.json",
-          "line": 124,
-          "end_line": 124
+          "label": "external.ollama_host"
         }
       ]
     },
@@ -298,11 +297,11 @@
       "sources": [
         {
           "path": "bin/entity/guard.mjs",
-          "line": 9
+          "label": "GUARD_FILE & CELLS"
         },
         {
           "path": "bin/entity/guard.mjs",
-          "line": 31
+          "label": "guardFolders"
         }
       ]
     },
@@ -323,11 +322,11 @@
       "sources": [
         {
           "path": "bin/feature/guard/guard-dispatch.mjs",
-          "line": 125
+          "label": "dispatch"
         },
         {
           "path": "bin/feature/guard/git-guard.mjs",
-          "line": 13
+          "label": "gitGuard"
         }
       ]
     }

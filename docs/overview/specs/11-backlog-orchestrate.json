@@ -86,14 +86,10 @@
       "sources": [
         {
           "path": "prompts/protocol/dispatch.md",
-          "line": 1,
-          "end_line": 34,
           "label": "Route: subagent vs Orca"
         },
         {
           "path": "prompts/bots/bot.md",
-          "line": 24,
-          "end_line": 30,
           "label": "Bot terminal launch"
         }
       ]
@@ -109,14 +105,10 @@
       "sources": [
         {
           "path": "hooks/hooks.json",
-          "line": 120,
-          "end_line": 153,
           "label": "PostToolUse Agent|Bash"
         },
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 194,
-          "end_line": 224,
           "label": "handleSubagentDispatch"
         }
       ]
@@ -132,15 +124,11 @@
       "sources": [
         {
           "path": "prompts/protocol/dispatch.md",
-          "line": 23,
-          "end_line": 25,
-          "label": "spec role line, no role-register"
+          "label": "preset routing table"
         },
         {
           "path": "prompts/commands/lead/SKILL.md",
-          "line": 12,
-          "end_line": 22,
-          "label": "Lead setup and delegation"
+          "label": "## Steps"
         }
       ]
     },
@@ -156,14 +144,10 @@
       "sources": [
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 358,
-          "end_line": 462,
           "label": "handleOrcaWorkerStart"
         },
         {
           "path": "bin/entity/role-map.mjs",
-          "line": 34,
-          "end_line": 42,
           "label": "writeRoleEntry"
         }
       ]
@@ -179,15 +163,11 @@
       "sources": [
         {
           "path": "hooks/hooks.json",
-          "line": 106,
-          "end_line": 113,
           "label": "SubagentStart context + guard"
         },
         {
-          "path": "bin/feature/audit/measure/role-model-cost-week.mjs",
-          "line": 25,
-          "end_line": 37,
-          "label": "roleGroupOf from transcript"
+          "path": "bin/entity/session-unit.mjs",
+          "label": "roleGroupOf"
         }
       ]
     },
@@ -202,21 +182,15 @@
       "sources": [
         {
           "path": "bin/entity/role-map.mjs",
-          "line": 65,
-          "end_line": 93,
           "label": "resolveHandleRole"
         },
         {
           "path": "bin/feature/session/context.mjs",
-          "line": 163,
-          "end_line": 168,
-          "label": "worker vs main context"
+          "label": "contextMain"
         },
         {
           "path": "bin/feature/guard/guard-dispatch.mjs",
-          "line": 132,
-          "end_line": 143,
-          "label": "markWorkerSession all roles"
+          "label": "markWorkerSession call"
         }
       ]
     },
@@ -231,15 +205,11 @@
       "sources": [
         {
           "path": "bin/feature/session/log-stub.mjs",
-          "line": 27,
-          "end_line": 40,
           "label": "logStub skips worker stubs"
         },
         {
           "path": "prompts/commands/lead/SKILL.md",
-          "line": 55,
-          "end_line": 61,
-          "label": "lead flow & session log"
+          "label": "## When it happens"
         }
       ]
     },
@@ -254,14 +224,10 @@
       "sources": [
         {
           "path": "hooks/git/post-commit",
-          "line": 1,
-          "end_line": 8,
           "label": "bank ledger add --action commit"
         },
         {
           "path": "hooks/git/post-merge",
-          "line": 12,
-          "end_line": 16,
           "label": "bank ledger add --action merge"
         }
       ]
@@ -277,20 +243,15 @@
       "sources": [
         {
           "path": "hooks/hooks.json",
-          "line": 217,
-          "end_line": 225,
           "label": "SubagentStop ledger-hook"
         },
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 617,
-          "end_line": 674,
           "label": "handleSubagentStop"
         },
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 770,
-          "label": "Stop when cli === agy"
+          "label": "processLedgerHook: agy Stop"
         }
       ]
     },
@@ -305,14 +266,10 @@
       "sources": [
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 464,
-          "end_line": 544,
           "label": "handleOrcaWorkerDone"
         },
         {
           "path": "prompts/agents/implementer.md",
-          "line": 33,
-          "end_line": 36,
           "label": "COMMIT / TESTS format"
         }
       ]
@@ -329,20 +286,14 @@
       "sources": [
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 15,
-          "end_line": 24,
           "label": "VERDICT_MAP & SEVERITY_TAG_RE"
         },
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 64,
-          "end_line": 94,
           "label": "parseReportFields"
         },
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 464,
-          "end_line": 544,
           "label": "REVIEWER_ROLES gate"
         }
       ]
@@ -358,14 +309,11 @@
       "sources": [
         {
           "path": "prompts/agents/reviewer.md",
-          "line": 27,
-          "end_line": 29,
           "label": "VERDICT & REVIEWED range"
         },
         {
           "path": "docs/spec/orchestrate/README.md",
-          "line": 111,
-          "label": "review join contract"
+          "label": "Steps: review verdict gate"
         }
       ]
     },
@@ -380,15 +328,11 @@
       "sources": [
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 546,
-          "end_line": 566,
           "label": "handlePrOpen"
         },
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 748,
-          "end_line": 749,
-          "label": "gh / gh-axi pr create"
+          "label": "processLedgerHook: pr create"
         }
       ]
     },
@@ -403,18 +347,14 @@
       "sources": [
         {
           "path": "docs/map/data-layout.md",
-          "line": 14,
-          "label": "action ledger layout"
+          "label": "## Bank storage: action ledger"
         },
         {
           "path": "docs/map/data-layout.md",
-          "line": 32,
-          "label": "ledger writers & measures"
+          "label": "## Persisted signals"
         },
         {
           "path": "bin/entity/action-ledger.mjs",
-          "line": 44,
-          "end_line": 73,
           "label": "appendAction"
         }
       ]

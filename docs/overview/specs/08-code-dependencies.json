@@ -47,8 +47,7 @@
       "sources": [
         {
           "path": "hooks/hooks.json",
-          "line": 1,
-          "end_line": 12
+          "label": "SessionStart hook"
         }
       ]
     },
@@ -68,12 +67,11 @@
       "sources": [
         {
           "path": "adapters/opencode/bank.js",
-          "line": 9
+          "label": "ROOT / SCRIPT paths"
         },
         {
           "path": "adapters/opencode/bank.js",
-          "line": 26,
-          "label": "execFile node bank.mjs"
+          "label": "bankEnv: execFile bank.mjs"
         }
       ]
     },
@@ -93,8 +91,7 @@
       "sources": [
         {
           "path": "adapters/agy/bank.mjs",
-          "line": 298,
-          "label": "execFile node bank.mjs"
+          "label": "run: execFile bank.mjs"
         }
       ]
     },
@@ -114,14 +111,11 @@
       "sources": [
         {
           "path": "bin/bank.mjs",
-          "line": 4,
-          "end_line": 4
+          "label": "COMMANDS / ALIASES import"
         },
         {
           "path": "bin/bank.mjs",
-          "line": 28,
-          "end_line": 28,
-          "label": "loads matched cmd"
+          "label": "COMMANDS dispatch"
         }
       ]
     },
@@ -141,8 +135,7 @@
       "sources": [
         {
           "path": "bin/registry.mjs",
-          "line": 1,
-          "end_line": 3
+          "label": "COMMANDS registry"
         }
       ]
     },
@@ -162,13 +155,10 @@
       "sources": [
         {
           "path": "bin/cmd/check.mjs",
-          "line": 1,
-          "end_line": 9
+          "label": "check command"
         },
         {
           "path": "bin/cmd/ui.mjs",
-          "line": 1,
-          "end_line": 7,
           "label": "lazy import in run"
         }
       ]
@@ -189,19 +179,14 @@
       "sources": [
         {
           "path": "bin/feature/bank/check.mjs",
-          "line": 7,
-          "end_line": 12
+          "label": "infra imports"
         },
         {
           "path": "bin/feature/session/log-stub.mjs",
-          "line": 13,
-          "end_line": 15,
-          "label": "imports the sources"
+          "label": "entity imports"
         },
         {
           "path": "bin/map.test.mjs",
-          "line": 251,
-          "end_line": 251,
           "label": "ALLOWED table"
         }
       ]
@@ -222,8 +207,7 @@
       "sources": [
         {
           "path": "bin/entity/layers.mjs",
-          "line": 1,
-          "end_line": 15
+          "label": "layers entity"
         }
       ]
     },
@@ -243,13 +227,11 @@
       "sources": [
         {
           "path": "bin/infra/roots.mjs",
-          "line": 8,
-          "end_line": 13
+          "label": "HOME / CFG / ROOT"
         },
         {
           "path": "bin/infra/git.mjs",
-          "line": 5,
-          "end_line": 7
+          "label": "infra/git.mjs"
         }
       ]
     },
@@ -269,9 +251,7 @@
       "sources": [
         {
           "path": "bin/source/opencode.mjs",
-          "line": 64,
-          "end_line": 75,
-          "label": "opencode session export"
+          "label": "opencodeRecords"
         }
       ]
     },
@@ -291,8 +271,7 @@
       "sources": [
         {
           "path": "bin/source/claude.mjs",
-          "line": 1,
-          "end_line": 5
+          "label": "claude source"
         }
       ]
     },
@@ -312,8 +291,6 @@
       "sources": [
         {
           "path": "bin/infra/roots.mjs",
-          "line": 11,
-          "end_line": 13,
           "label": "BANK path"
         }
       ]

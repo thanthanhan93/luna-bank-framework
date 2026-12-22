@@ -38,8 +38,7 @@
       "sources": [
         {
           "path": "bin/feature/session/context.mjs",
-          "line": 21,
-          "end_line": 28
+          "label": "PROTOCOL & GLOSSARY"
         }
       ]
     },
@@ -54,8 +53,7 @@
       "sources": [
         {
           "path": "bin/feature/session/context.mjs",
-          "line": 31,
-          "end_line": 42
+          "label": "RULES_HEAD & rulesOutput"
         }
       ]
     },
@@ -70,12 +68,11 @@
       "sources": [
         {
           "path": "bin/feature/session/context.mjs",
-          "line": 83
+          "label": "skillsOutput"
         },
         {
           "path": "bin/feature/setup/skills-sync.mjs",
-          "line": 60,
-          "end_line": 73
+          "label": "syncProjectPass"
         }
       ]
     },
@@ -90,7 +87,7 @@
       "sources": [
         {
           "path": "bin/entity/note.mjs",
-          "line": 10
+          "label": "notesRoot"
         }
       ]
     },
@@ -105,8 +102,7 @@
       "sources": [
         {
           "path": "bin/entity/context-switch.mjs",
-          "line": 7,
-          "end_line": 8
+          "label": "SWITCHABLE & SUBAGENT_SWITCHABLE"
         }
       ]
     },
@@ -121,8 +117,7 @@
       "sources": [
         {
           "path": "bin/feature/session/context.mjs",
-          "line": 161,
-          "end_line": 179
+          "label": "contextMain"
         }
       ]
     },
@@ -137,11 +132,11 @@
       "sources": [
         {
           "path": "bin/entity/note.mjs",
-          "line": 23
+          "label": "isInvalid"
         },
         {
           "path": "bin/feature/bank/search.mjs",
-          "line": 141
+          "label": "syncNotes: isInvalid"
         }
       ]
     },
@@ -156,11 +151,11 @@
       "sources": [
         {
           "path": "bin/feature/bank/search.mjs",
-          "line": 55
+          "label": "ftsQuery"
         },
         {
           "path": "bin/feature/bank/search.mjs",
-          "line": 259
+          "label": "withRebuild"
         }
       ]
     },
@@ -175,8 +170,7 @@
       "sources": [
         {
           "path": "hooks/hooks.json",
-          "line": 3,
-          "end_line": 59
+          "label": "SessionStart hook"
         }
       ]
     },
@@ -191,8 +185,7 @@
       "sources": [
         {
           "path": "adapters/opencode/bank.js",
-          "line": 254,
-          "end_line": 276
+          "label": "systemText"
         }
       ]
     },
@@ -207,8 +200,7 @@
       "sources": [
         {
           "path": "adapters/agy/bank.mjs",
-          "line": 207,
-          "end_line": 222
+          "label": "HANDLERS.SessionStart"
         }
       ]
     },
@@ -223,8 +215,7 @@
       "sources": [
         {
           "path": "bin/feature/bank/search.mjs",
-          "line": 128,
-          "end_line": 146
+          "label": "open1: DatabaseSync"
         }
       ]
     },

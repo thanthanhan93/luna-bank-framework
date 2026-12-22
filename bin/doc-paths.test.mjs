@@ -113,3 +113,28 @@ test('doc-paths: every repo file path in living docs resolves at the repo root',
   });
   assert.deepEqual(bad, []);
 });
+
+const collectSourceLineRefs = (node, file, out = []) => {
+  if (Array.isArray(node)) {
+    for (const item of node) collectSourceLineRefs(item, file, out);
+  } else if (node && typeof node === 'object') {
+    if (Array.isArray(node.sources)) {
+      for (const src of node.sources) {
+        if (src && typeof src === 'object' && ('line' in src || 'end_line' in src)) {
+          out.push(`${file}: ${src.path ?? '(no path)'} has line/end_line`);
+        }
+      }
+    }
+    for (const val of Object.values(node)) collectSourceLineRefs(val, file, out);
+  }
+  return out;
+};
+
+test('doc-paths: overview spec sources use symbol labels, never line or end_line', () => {
+  const specDir = resolve(root, 'docs/overview/specs');
+  const files = readdirSync(specDir).filter(f => f.endsWith('.json')).sort();
+  const bad = files.flatMap(f =>
+    collectSourceLineRefs(JSON.parse(readFileSync(resolve(specDir, f), 'utf8')), `docs/overview/specs/${f}`),
+  );
+  assert.deepEqual(bad, []);
+});

@@ -42,18 +42,15 @@
       "sources": [
         {
           "path": "bin/feature/curate/bg.mjs",
-          "line": 37,
-          "label": "trigger_logs_count = 8 settled logs"
+          "label": "curate.trigger_logs_count"
         },
         {
           "path": "bin/entity/log-list.mjs",
-          "line": 54,
           "label": "readSessionPids: claude, opencode, agy"
         },
         {
           "path": "bin/feature/curate/prep.mjs",
-          "line": 50,
-          "label": "--max-batches: cap batches per run"
+          "label": "--max-batches cap"
         }
       ],
       "label": "Chọn log (prep)",
@@ -68,19 +65,14 @@
       "sources": [
         {
           "path": "bin/feature/curate/driver.mjs",
-          "line": 169,
           "label": "extractStep"
         },
         {
           "path": "bin/feature/curate/runner.mjs",
-          "line": 15,
-          "end_line": 18,
-          "label": "ROLES: models"
+          "label": "ROLES"
         },
         {
           "path": "prompts/commands/curate/agents/curate-extractor.md",
-          "line": 28,
-          "end_line": 30,
           "label": "lesson extraction"
         }
       ],
@@ -96,12 +88,10 @@
       "sources": [
         {
           "path": "bin/feature/curate/validate.mjs",
-          "line": 15,
           "label": "validate: claims-lesson, drops"
         },
         {
           "path": "bin/feature/curate/inputs.mjs",
-          "line": 23,
           "label": "curateInputs"
         }
       ],
@@ -117,19 +107,15 @@
       "sources": [
         {
           "path": "prompts/commands/curate/agents/curate-drafter.md",
-          "line": 35,
-          "end_line": 40,
           "label": "destination, evidence, skips"
         },
         {
           "path": "docs/spec/memory/curator.md",
-          "line": 58,
-          "label": "drafter role"
+          "label": "§ 9. Draft"
         },
         {
           "path": "bin/feature/curate/driver.mjs",
-          "line": 221,
-          "label": "writeDraftStep: drafter"
+          "label": "writeDraftStep"
         }
       ],
       "label": "Drafter (sonnet)",
@@ -144,17 +130,14 @@
       "sources": [
         {
           "path": "bin/feature/curate/driver.mjs",
-          "line": 269,
           "label": "verifyStep"
         },
         {
           "path": "bin/feature/curate/verify.mjs",
-          "line": 368,
           "label": "verify"
         },
         {
           "path": "bin/feature/curate/repair.mjs",
-          "line": 61,
           "label": "repair"
         }
       ],
@@ -170,12 +153,10 @@
       "sources": [
         {
           "path": "bin/feature/curate/apply.mjs",
-          "line": 438,
           "label": "apply"
         },
         {
           "path": "bin/feature/curate/commit.mjs",
-          "line": 183,
           "label": "commit"
         }
       ],
@@ -191,12 +172,10 @@
       "sources": [
         {
           "path": "bin/feature/curate/apply.mjs",
-          "line": 416,
           "label": "draftWrite"
         },
         {
           "path": "docs/spec/memory/curator.md",
-          "line": 1,
           "label": "apply writes approved drafts"
         }
       ],

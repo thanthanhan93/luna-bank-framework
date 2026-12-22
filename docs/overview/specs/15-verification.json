@@ -30,7 +30,7 @@
       "sources": [
         {
           "path": "bin/map.test.mjs",
-          "line": 251
+          "label": "ALLOWED layer table"
         }
       ]
     },
@@ -51,8 +51,7 @@
       "sources": [
         {
           "path": "eslint.config.mjs",
-          "line": 1,
-          "end_line": 39
+          "label": "ESLint flat config"
         }
       ]
     },
@@ -73,8 +72,7 @@
       "sources": [
         {
           "path": ".github/workflows/ci.yml",
-          "line": 1,
-          "end_line": 58
+          "label": "CI workflow"
         }
       ]
     },
@@ -110,8 +108,7 @@
       "sources": [
         {
           "path": "tools/test-run/test-run.mjs",
-          "line": 1,
-          "end_line": 30
+          "label": "test-run CLI"
         }
       ]
     },
@@ -132,8 +129,7 @@
       "sources": [
         {
           "path": ".claude/skills/verify/SKILL.md",
-          "line": 1,
-          "end_line": 40
+          "label": "verify skill"
         }
       ]
     },
@@ -154,8 +150,7 @@
       "sources": [
         {
           "path": "eval/README.md",
-          "line": 1,
-          "end_line": 38
+          "label": "Eval entry: eval/run.mjs"
         }
       ]
     },
@@ -221,8 +216,7 @@
       "sources": [
         {
           "path": ".claude/skills/curate-run-model/SKILL.md",
-          "line": 1,
-          "end_line": 35
+          "label": "curate-run-model skill"
         }
       ]
     }

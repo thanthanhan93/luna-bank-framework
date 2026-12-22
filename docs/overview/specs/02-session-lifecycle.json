@@ -23,8 +23,6 @@
       "sources": [
         {
           "path": "hooks/hooks.json",
-          "line": 1,
-          "end_line": 184,
           "label": "hooks config"
         }
       ]
@@ -37,21 +35,15 @@
       "sources": [
         {
           "path": "bin/feature/session/context.mjs",
-          "line": 161,
-          "end_line": 179,
-          "label": "context outputs"
+          "label": "contextMain"
         },
         {
           "path": "bin/feature/session/log-stub.mjs",
-          "line": 33,
-          "end_line": 43,
-          "label": "log stub"
+          "label": "logStub"
         },
         {
           "path": "bin/feature/guard/guard-dispatch.mjs",
-          "line": 125,
-          "end_line": 130,
-          "label": "guard dispatcher"
+          "label": "dispatch"
         }
       ]
     },
@@ -63,8 +55,6 @@
       "sources": [
         {
           "path": "prompts/commands/log/SKILL.md",
-          "line": 1,
-          "end_line": 18,
           "label": "/log skill"
         }
       ]
@@ -83,9 +73,7 @@
       "sources": [
         {
           "path": "prompts/protocol/protocol.md",
-          "line": 1,
-          "end_line": 73,
-          "label": "protocol"
+          "label": "Memory bank protocol"
         }
       ]
     }
