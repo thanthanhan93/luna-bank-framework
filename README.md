@@ -5,7 +5,7 @@ A shared memory for coding agents. Claude Code and opencode read and write the s
 - **Bank** (data): a git repo of markdown files, default `~/bank`. Owner's copy: [luna-knowledge-bank](https://github.com/thanthanhan93/luna-knowledge-bank) (private).
 - **Framework** (code, this repo): `bin/bank.mjs` plus a small adapter per CLI.
 
-How it works: at session start the agent gets the bank's glossary, protocol, project rules, and project skills. At session end it writes a short log. `/curate` turns logs into rules and knowledge, asking you before each rule change. Spec: [docs/spec/memory/README.md](docs/spec/memory/README.md).
+How it works: at session start the agent gets the bank's glossary, protocol, project rules, and project skills. At session end it writes a short log. `/curate` turns logs into rules and skills, asking you before each rule or skill change (sessions write knowledge notes when verified). Spec: [docs/spec/memory/README.md](docs/spec/memory/README.md).
 
 ## Features
 
@@ -19,7 +19,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `context index` | INDEX of knowledge notes from `summary:` | CLI | CLI |
 | `context skills` | project skills index (`skills/<project>/<name>/SKILL.md`: name, description, path) | SessionStart hook | `context` hook |
 | `skills-sync` | links global bank skills into the harness skills dir and project skills into each checkout; heals moved links | SessionStart hook; reloads project skills | `context` hook (output discarded) |
-| backlog & claims | `work/<project>/backlog/<id>.md`, explicit status lanes, atomic link (`.claim`) per branch; `backlog list\|show\|add\|status\|assign\|comment\|todo\|claim\|release\|drop\|done\|sync` | yes | yes |
+| backlog & claims | `work/<project>/backlog/<id>.md`, explicit status lanes, atomic link (`.claim`) per branch; `backlog list\|show\|add\|status\|assign\|comment\|todo\|claim\|start\|release\|drop\|done\|sync` | yes | yes |
 | `context off\|on\|status` | switch SessionStart output blocks on or off (`--subagent`: the rules and skills a subagent gets); `bank ui` shows live switches | CLI | CLI |
 | `recent` | read-only session timeline across projects; `--days N` defaults to 2, `--file` finds sessions associated with a file | CLI | CLI |
 | **During session** | | | |
@@ -34,10 +34,10 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `/map` | refresh `docs/map.md` after code changes; user-invoked | skill | command symlink to SKILL.md |
 | stub `signals:` | repeated Bash, outage, denials, tool errors, interrupts, long waits → hint for curate; `closed:` marker lets curate skip its wait | yes | yes |
 | **Curate: logs → memory** | | | |
-| `/curate` | logs → knowledge/rules (trace, cross-run patterns); moves curated logs to `log/archive/`, one `curate:` commit per run; pushes bank; spawns the agents `curate-extractor`, `curate-writer`, `curate-drafter` (linked by `bank setup`) | skill + agents in `~/.claude/agents/` | command symlink to SKILL.md + `~/.config/opencode/agents/` |
+| `/curate` | logs → rules and skills (trace, cross-run patterns); moves curated logs to `log/archive/`, one `curate:` commit per run; pushes bank; spawns the agents `curate-extractor` and `curate-drafter` (linked by `bank setup`) | skill + agents in `~/.claude/agents/` | command symlink to SKILL.md + `~/.config/opencode/agents/` |
 | `curate prep` | pairs logs and stubs into units, writes run dir `.cache/curate/<run>/`, no commit; `--all` runs across repo-backed projects; `--skip-session <id>` leaves out the live session | CLI | CLI |
-| background curate | processes eligible projects in the background and stages notes and drafts for review | SessionStart hook | session start |
-| `curate validate\|verify\|commit` | check extractor output, verify writer notes, archive resolved logs to `log/archive/`, commit via `bank sync`; skips and declines go to the ledger `curate/decisions.jsonl` | CLI | CLI |
+| background curate | processes eligible projects in the background and stages drafts (rules and skills) for review | SessionStart hook | session start |
+| `curate validate\|verify\|commit` | check extractor output, verify drafts, archive resolved logs to `log/archive/`, commit via `bank sync`; skips and declines go to the ledger `curate/decisions.jsonl` | CLI | CLI |
 | **Maintain the bank** | | | |
 | `check` | lint: budgets, frontmatter, lesson sources, stale refs, secrets | CLI | CLI |
 | `search` | hybrid FTS5 + ollama `bge-m3` (RRF) over `knowledge/`; each hit shows `via`, `cos=`/`bm25=` strength, snippet; FTS-only when ollama is down; `--index` builds the cache | CLI | CLI |
@@ -47,7 +47,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `git-guard` | denies `git push` on a branch whose PR is merged and branch switches in the main checkout | PreToolUse hook (also `agy` PreToolUse) | - |
 | `/overview` | keeps project pointer overviews current | skill | command symlink to SKILL.md |
 | `/audit-knowledge` | audits knowledge notes (write side) and their retrieval (read side) over two adjacent windows; scripts in `scripts/` | skill | same skill dir |
-| Shared agents | 5 roles: `lead` runs backlog items, `researcher` finds facts, `thinker` selects approaches, `reviewer` assesses artifacts, `implementer` makes changes | plugin `luna-bank:<name>` | symlinks in `prompts/agents/` |
+| Shared agents | 4 roles in `prompts/agents/`: `researcher` finds facts, `thinker` selects approaches, `reviewer` assesses artifacts, `implementer` makes changes (`lead` is a command at `prompts/commands/lead/SKILL.md`) | plugin `luna-bank:<name>` | symlinks in `prompts/agents/` |
 | eval | 38 questions, bank vs `--no-bank`, `--repeat N` | - | - |
 
 ## 1. Setup

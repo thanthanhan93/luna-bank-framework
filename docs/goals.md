@@ -40,15 +40,15 @@ Bank, guards, backlog (work layer) and adapters.
 ## curate
 
 - **Serves:** the user and the coding agents that work for them.
-- **Outcome:** the rules, knowledge and skills learned while working with the user, in coding agent sessions, reach the bank automatically: the user does not write them by hand.
-  The user approves each rule and skill draft; knowledge notes are written without approval.
+- **Outcome:** the rules and skills learned while working with the user, in coding agent sessions, reach the bank automatically: the user does not write them by hand.
+  The user approves each rule and skill draft; sessions write knowledge notes directly when verified.
 - **Success is observed as:**
   - **Captured:** a fact, correction or practice the user gives in one session reaches the bank, so the user does not give it again in a later session. (automation)
   - **Good drafts:** the user's review time per rule and skill draft falls, and the share accepted rises. (automation)
   - **Survives:** the share of written content later corrected or invalidated falls. (quality)
   - **Valuable:** what curate writes helps an agent do a task, not only gets loaded or read. (cost)
   - **Reliable:** runs complete without failure, and the user fixes no pipeline bugs. (quality)
-  - **Cost per kept item:** cost per accepted rule or skill, and per surviving note, falls. (cost)
+  - **Cost per kept item:** cost per accepted rule or skill falls. (cost)
 
 ## orchestrate
 

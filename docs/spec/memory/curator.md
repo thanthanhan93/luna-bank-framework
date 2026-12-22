@@ -303,7 +303,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 By design, counted as signals, not defects: orphan stubs, a session with two logs, files edited between prep and commit.
 
 - C1 `bin/feature/curate/archive.mjs:186`: archives resolved files with no check against prep, so lines added after prep (or before a resume) are archived unread; intent: by design, a signal.
-- C2 `bin/feature/log-stub.mjs:249`: a session that continues after archive writes a new log at the old path and a fresh stub found only in `log/`; that stub is noise unless it pairs; intent: by design, a signal.
+- C2 `bin/feature/session/log-stub.mjs:249`: a session that continues after archive writes a new log at the old path and a fresh stub found only in `log/`; that stub is noise unless it pairs; intent: by design, a signal.
 - C3 `bin/feature/curate/archive.mjs:190-206`: a writer that replaces `log/<name>` between link and unlink loses that write; intent: accepted risk (owner, 2026-11-15), one syscall window.
 - R4/G1 `bin/feature/curate/prep.mjs:125-127`, `bin/entity/run-state.mjs:147`: a deterministic failure on the oldest batch repeats every cooldown, since only `infra` failures trip the breaker and `--max-batches` takes the same oldest batches; intent: watched (Undecided Q1).
 - G8 `bin/feature/curate/bg.mjs:50`: background curate takes up to `curate.max_batches_per_run_count` (`1`) batches per review cycle via `--max-batches`, so uncurated logs beyond the cap pile up behind an unreviewed run; intent: by design while only one run can be `ready` (owner, 2026-11-14).

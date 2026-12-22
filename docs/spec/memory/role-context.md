@@ -44,7 +44,7 @@ Cell marks:
 
 ## Target (owner decision, 2026-11-24)
 
-- A session the user opens (dispatcher, brainstormer) and a dispatched lead keep the **full main set**: glossary, protocol, rules and skills, as switched.
+- A session the user opens and a dispatched lead keep the **full main set**: glossary, protocol, rules and skills, as switched.
   No CLI adapter injects INDEX (Claude Code hooks, opencode and agy omit it); the keep-or-delete decision is the `index-off-trial` item's, not this file's.
 - A managed project bot (`bank-bot.json` in its bot home) receives only the bank parts named in `prompts/bots/bot.md`'s `context:` frontmatter (`rules, skills, protocol, glossary`), and receives project rules and skills when it runs `bank project add <name>`.
 - Worker roles (`ROLE_MODES` in `bin/entity/role-map.mjs`) and a Reviewer bot get the **subagent group only**: rules and skills plus the subagent-start guard; no glossary or protocol.
@@ -123,7 +123,7 @@ The dispatcher and brainstormer columns hold the user-session channel (P3); the 
 | INDEX | off, trial [P3] | off, trial [P3] | off, trial [P8] | off, trial | none OK |
 | rules (global + project) | in, 13371 B [P3, P10] OK | in [P3] OK | in [P8] OK | in OK | none today (switch off) [P5, P10] gap |
 | skills project | in, 6277 B [P3, P10] OK | in [P3] OK | in [P8] OK | in OK | none today gap |
-| skills global | in, invocable skill list; the channel is install-level (skills dir linked once per machine, `bin/feature/skills-sync.mjs:73-77`), observed in an Orca-dispatched opencode session [P8] OK | in OK | in OK | in OK | unprobed (listing not asked) |
+| skills global | in, invocable skill list; the channel is install-level (skills dir linked once per machine, `bin/feature/setup/skills-sync.mjs:73-77`), observed in an Orca-dispatched opencode session [P8] OK | in OK | in OK | in OK | unprobed (listing not asked) |
 | guards | moments routed [P9 signals] OK | OK | OK | main moments, not subagent-start only (`bank.js:147` fires it for children only) [P8 channel] over | subagent-start guard runs (`bank.js:145-155`, test-proven); live fire unprobed |
 
 A lead launched the old way (marker set, `--standalone`) would land in the marked-worker column and lose the main set; `worker-sessions-get-subagent-context` owns splitting lead from worker there.
