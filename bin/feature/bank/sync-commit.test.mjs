@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { readJson } from '../../infra/util.mjs';
 import assert from 'node:assert/strict';
-import { rmSync, mkdirSync, writeFileSync } from 'node:fs';
+import { rmSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
@@ -167,7 +167,7 @@ test('bank sync: hung remote ends at BANK_GIT_NETWORK_TIMEOUT_MS, names the step
       timeout: 60000,
     });
     assert.equal(r.status, 0, `signal ${r.signal}: ${r.stderr}`);
-    assert.ok(Date.now() - t0 < 30000, `sync took ${Date.now() - t0}ms`);
+    assert.ok(Date.now() - t0 < 7000, `sync took ${Date.now() - t0}ms`);
     assert.equal(r.stderr.trim().split('\n').length, 1, r.stderr);
     assert.match(r.stderr.trim(), /^bank sync: fetch timed out after 2s/);
     assert.match(g(repo, 'log', '-1', '--format=%s').trim(), /^bank: /);
@@ -178,6 +178,42 @@ test('bank sync: hung remote ends at BANK_GIT_NETWORK_TIMEOUT_MS, names the step
     killGitChildrenOfPort(port);
     close();
     rmBg(repo);
+  }
+});
+
+test('bank sync: hung push past a fast fetch ends at the limit, names push, keeps the commit, no git child left', async () => {
+  const repo = bareSync('pushhang');
+  const remote = join(tmp(), 'pushhang-remote.git');
+  mkdirSync(remote);
+  const branch = `p${Math.random().toString(36).slice(2, 8)}`;
+  g(repo, 'branch', '-m', branch);
+  try {
+    g(remote, 'init', '--bare', '-q', '-b', branch);
+    g(repo, 'remote', 'add', 'origin', remote);
+    g(repo, 'push', '-q', '-u', 'origin', branch);
+    const remoteHead = g(remote, 'rev-parse', branch).trim();
+    writeFileSync(join(repo, '.git/hooks/pre-push'), '#!/bin/sh\nsleep 30\n');
+    chmodSync(join(repo, '.git/hooks/pre-push'), 0o755);
+    put(repo, 'knowledge/k.md', '# K\n');
+    const t0 = Date.now();
+    const r = spawnSync(process.execPath, [SCRIPT, 'sync'], {
+      cwd: repo,
+      env: { ...process.env, MEMORY_BANK: repo, BANK_GIT_NETWORK_TIMEOUT_MS: '2000' },
+      encoding: 'utf8',
+      timeout: 60000,
+    });
+    assert.equal(r.status, 0, `signal ${r.signal}: ${r.stderr}`);
+    assert.ok(Date.now() - t0 < 7000, `sync took ${Date.now() - t0}ms`);
+    assert.equal(r.stderr.trim().split('\n').length, 1, r.stderr);
+    assert.match(r.stderr.trim(), /^bank sync: push timed out after 2s \(BANK_GIT_NETWORK_TIMEOUT_MS\)$/);
+    assert.match(g(repo, 'log', '-1', '--format=%s').trim(), /^bank: /);
+    assert.equal(g(remote, 'rev-parse', branch).trim(), remoteHead);
+    const live = psLines().filter(l => l.includes(branch) && /\bgit\s+(fetch|push|ls-remote)\b/.test(l));
+    assert.deepEqual(live, []);
+    assert.equal(settle(repo), true);
+  } finally {
+    rmBg(repo);
+    rmBg(remote);
   }
 });
 

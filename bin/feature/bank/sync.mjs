@@ -43,7 +43,7 @@ const runGitNet = (args, step) => new Promise(resolve => {
   let out = '', err = '', timedOut = false, settled = false;
   child.stdout.on('data', d => { if (out.length < NET_BUF_CAP) out += d; });
   child.stderr.on('data', d => { if (err.length < NET_BUF_CAP) err += d; });
-  const done = (status, stderr) => { if (!settled) { settled = true; clearTimeout(timer); resolve({ status, stdout: out, stderr }); } };
+  const done = (status, stderr) => { if (!settled) { settled = true; clearTimeout(timer); resolve({ status, stdout: out, stderr, timedOut }); } };
   const timer = setTimeout(() => {
     timedOut = true;
     try { process.kill(-/** @type {number} */ (child.pid), 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch {} }
@@ -142,6 +142,8 @@ async function pushBank() {
 
   const fetchRes = await runGitNet(['fetch', '-q', 'origin', branch], 'fetch');
   if (fetchRes.status !== 0) {
+    const fetchFail = () => fail((fetchRes.stderr || fetchRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'fetch failed');
+    if (fetchRes.timedOut) return fetchFail();
     const heads = await runGitNet(['ls-remote', '--heads', 'origin', branch], 'ls-remote');
     if (heads.status === 0 && !heads.stdout.trim()) {
       const firstRes = await runGitNet(['push', '-u', 'origin', branch], 'push');
@@ -149,7 +151,7 @@ async function pushBank() {
       console.log(`bank sync: pulled 0, pushed ${parseInt((await runGit(['rev-list', '--count', 'HEAD'])).stdout.trim(), 10) || 0}`);
       return ok;
     }
-    return fail((fetchRes.stderr || fetchRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'fetch failed');
+    return fetchFail();
   }
 
   const pulledRes = await runGit(['rev-list', '--count', `HEAD..origin/${branch}`]);
