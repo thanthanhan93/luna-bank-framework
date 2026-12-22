@@ -31,4 +31,4 @@ The `lead` column names the CLI that runs each item lead; the `lead` row of `pro
 - `cheap` (default): personal projects.
 - `company`: company projects.
 - `claude-only`: on the owner's request.
-- `Presets` chooses the CLI when the user explicitly names a CLI or model (`provider/model` runs on `opencode`).
+- A CLI or model the user explicitly names wins over the preset (`provider/model` runs on `opencode`).

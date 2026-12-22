@@ -35,7 +35,7 @@ Language: chat replies to the owner in Vietnamese, conclusion first; docs, ticke
 
 4. **Track status and answer leads.**
    - Status moves: own `running`, `review`, and `blocked` for every ticket you run (`prompts/protocol/kanban.md`).
-   - Reconcile on each state check (`orca orchestration worker-list` or `check`, or a user state question): compare `backlog list` lanes with open PRs (`gh-axi pr list`); set `review` on every `running` item whose PR is open, and `running` on every `ready` item that has a link and an active owner.
+   - Reconcile on each state check (`orca orchestration worker-list` or `check`, or a user state question): compare `backlog list` lanes with open PRs (`gh-axi pr list`); set `review` only on a `running` item whose PR is open and whose step 5 receipt is complete, and `running` on every `ready` item that has a link and an active owner.
    - Lead sends an `ask`: answer every one within granted authority, or escalate to the owner and reply once decided.
    - Lead runs out of quota:
      1. If the lead can still work, have it commit and post `HANDOFF:` first.
