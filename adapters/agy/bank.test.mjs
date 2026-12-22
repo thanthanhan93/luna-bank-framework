@@ -395,6 +395,14 @@ test('agy reviewer subagent Stop records APPROVE, CHANGES and REJECT verdicts fr
       ], { compactOnly: true }),
     },
     {
+      id: 'rev-compact-truncated',
+      expected: 'APPROVE',
+      tr: makeChildTranscript('compact-truncated', [
+        { step_index: 1, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'send_message', args: { Recipient: JSON.stringify(parentId), Message: '"VERDICT: APPROVE\\nREVIEWED: 1111111..7777777\\nNotes: \\"truncated' } }] },
+        { step_index: 2, type: 'PLANNER_RESPONSE', content: 'Done.' },
+      ], { compactOnly: true }),
+    },
+    {
       id: 'rev-content-fallback',
       expected: 'CHANGES',
       tr: makeChildTranscript('content', [
@@ -426,12 +434,52 @@ test('agy reviewer subagent Stop records APPROVE, CHANGES and REJECT verdicts fr
   assert.match(led.stdout, /review\s+child=rev-approve-full verdict=APPROVE/);
   assert.match(led.stdout, /review\s+child=rev-changes-full verdict=CHANGES/);
   assert.match(led.stdout, /review\s+child=rev-reject-full verdict=REJECT/);
+  assert.match(led.stdout, /review\s+child=rev-compact-truncated verdict=APPROVE/);
 
   const reviews = readActions({ project: 'agy-review-verdicts', bank }).filter(r => r.action === 'review');
   assert.deepEqual(
     reviews.map(r => [r.action, r.meta?.child_session, r.meta?.verdict]),
     cases.map(c => ['review', c.id, c.expected]),
   );
+});
+
+test('agy reviewer subagent Stop does not double-count findings when send_message and PLANNER_RESPONSE content echo the same report', async () => {
+  const bank = fresh(), repo = mkrepo('agy-review-dedupe'), agyDir = tmp('agy-dedupe-db-');
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+  const db = new DatabaseSync(join(agyDir, 'conversation_summaries.db'));
+  db.exec('CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, parent_conversation_id TEXT, agent_name TEXT)');
+  const parentId = 'd603e46f-6907-4515-8114-09732b5a9394';
+  const childId = 'rev-echoed-report';
+  db.prepare('INSERT INTO conversation_summaries (conversation_id, parent_conversation_id, agent_name) VALUES (?, ?, ?)').run(childId, parentId, 'self');
+  db.close();
+
+  const report = 'VERDICT: CHANGES\nREVIEWED: 1111111..8888888\n- [high][bug] duplicated report - a.mjs:1 - pick one';
+  const dir = tmp('agy-dedupe-tr-');
+  const logs = join(dir, '.system_generated', 'logs');
+  mkdirSync(logs, { recursive: true });
+  const trPath = join(logs, 'transcript_full.jsonl');
+  writeFileSync(trPath, [
+    { step_index: 1, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'send_message', args: { Recipient: parentId, Message: report } }] },
+    { step_index: 2, type: 'PLANNER_RESPONSE', content: report },
+  ].map(r => JSON.stringify(r)).join('\n') + '\n');
+
+  const postEv = fixture('PostToolUse-invoke_subagent', repo);
+  postEv.conversationId = parentId;
+  postEv.toolCall.args = { TypeName: 'self', Role: 'Reviewer', Prompt: 'Read prompts/agents/reviewer.md and act as that role.' };
+  assert.equal(await invoke(bank, postEv, { BANK_AGY_DIR: agyDir }), '{}');
+
+  const stopEv = {
+    ...fixture('Stop-p4-child', repo),
+    conversationId: childId,
+    artifactDirectoryPath: dir,
+    transcriptPath: trPath,
+  };
+  assert.equal(await invoke(bank, stopEv, { BANK_AGY_DIR: agyDir }), '');
+
+  const reviews = readActions({ project: 'agy-review-dedupe', bank }).filter(r => r.action === 'review');
+  assert.equal(reviews.length, 1);
+  assert.equal(reviews[0].meta?.verdict, 'CHANGES');
+  assert.deepEqual(reviews[0].meta?.findings, { high: 1 });
 });
 
 test('PreToolUse run_command spawns ledger-hook and writes spawning marker for worker-start; write_file does not', async () => {

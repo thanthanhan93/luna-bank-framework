@@ -99,15 +99,16 @@ function findTranscript(input, { preferFull = false } = {}) {
   return '';
 }
 
+const parse = s => { try { return JSON.parse(s); } catch { return {}; } };
+const REPORT_FIELD_RE = /^\*{0,2}(?:VERDICT|COMMIT|TESTS)\*{0,2}:/mi;
+
 function unwrapString(val) {
   if (typeof val !== 'string') return '';
   const trimmed = val.trim();
   if (trimmed.startsWith('"')) {
     if (trimmed.endsWith('"')) {
-      try {
-        const parsed = JSON.parse(trimmed);
-        if (typeof parsed === 'string') return parsed.trim();
-      } catch {}
+      const parsed = parse(trimmed);
+      if (typeof parsed === 'string') return parsed.trim();
     }
     if (!trimmed.includes('\n')) return trimmed.slice(1).replace(/\\r\\n|\\n/g, '\n').replace(/\\"/g, '"').trim();
   }
@@ -123,8 +124,7 @@ function readChildReport(input) {
     const raw = readFileSync(file, 'utf8');
     for (const line of raw.split('\n')) {
       if (!line.includes('PLANNER_RESPONSE')) continue;
-      let rec = null;
-      try { rec = JSON.parse(line); } catch {}
+      const rec = parse(line);
       if (rec?.type !== 'PLANNER_RESPONSE') continue;
       if (Array.isArray(rec.tool_calls)) {
         for (const tc of rec.tool_calls) {
@@ -136,7 +136,9 @@ function readChildReport(input) {
       if (typeof rec.content === 'string' && rec.content.trim()) lastContent = rec.content.trim();
     }
   } catch {}
-  return [lastSendMessage, lastContent].filter(Boolean).join('\n');
+  if (REPORT_FIELD_RE.test(lastSendMessage)) return lastSendMessage;
+  if (REPORT_FIELD_RE.test(lastContent)) return lastContent;
+  return lastSendMessage || lastContent;
 }
 
 function hasUserInput(input) {
@@ -191,7 +193,6 @@ function canonicalEvent(input) {
   };
 }
 
-const parse = s => { try { return JSON.parse(s); } catch { return {}; } };
 const denyOf = out => { const r = parse(out), h = r.hookSpecificOutput || {}; return h.permissionDecision === 'deny' || r.decision === 'block' ? (h.permissionDecisionReason || r.reason || 'bank guard denied') : null; };
 const inject = texts => texts.length ? { injectSteps: texts.map(text => ({ systemMessage: { systemMessage: text } })) } : null;
 
