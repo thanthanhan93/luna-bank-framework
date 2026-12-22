@@ -13,8 +13,14 @@
       "type": "frontend",
       "label": "Context Claude Code",
       "sublabel": "SessionStart: 4 lệnh context, resume/fork bỏ 2",
-      "pos": [40, 80],
-      "size": [240, 68],
+      "pos": [
+        40,
+        80
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "hooks.json:3-59"
     },
     {
@@ -22,17 +28,29 @@
       "type": "backend",
       "label": "Bộ tạo Context",
       "sublabel": "glossary|protocol|rules|skills|index|subagent",
-      "pos": [420, 80],
-      "size": [240, 68],
-      "tag": "bin/feature/context.mjs:140"
+      "pos": [
+        420,
+        80
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "bin/feature/session/context.mjs:140"
     },
     {
       "id": "oc_context",
       "type": "frontend",
       "label": "Context Opencode",
       "sublabel": "session.hook(context), cache 1 lần/session",
-      "pos": [800, 80],
-      "size": [240, 68],
+      "pos": [
+        800,
+        80
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "adapters/opencode/bank.js:179-214"
     },
     {
@@ -40,8 +58,14 @@
       "type": "frontend",
       "label": "Context agy",
       "sublabel": "SessionStart injectSteps; worker rules+skills",
-      "pos": [1180, 80],
-      "size": [240, 68],
+      "pos": [
+        1180,
+        80
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "adapters/agy/bank.mjs:105-120"
     },
     {
@@ -49,8 +73,14 @@
       "type": "security",
       "label": "Guard Claude Code",
       "sublabel": "PreToolUse git-guard + guard run 5 moment",
-      "pos": [40, 200],
-      "size": [240, 68],
+      "pos": [
+        40,
+        200
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "hooks.json:85-204"
     },
     {
@@ -58,8 +88,14 @@
       "type": "security",
       "label": "git-guard + Guard Dispatcher",
       "sublabel": "deny push PR merged/checkout ở main; CELLS",
-      "pos": [420, 200],
-      "size": [240, 68],
+      "pos": [
+        420,
+        200
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "git-guard.mjs, guard-dispatch.mjs"
     },
     {
@@ -67,8 +103,14 @@
       "type": "security",
       "label": "Guard Opencode",
       "sublabel": "prompt, execute.before/after, context; deny → throw",
-      "pos": [800, 200],
-      "size": [240, 68],
+      "pos": [
+        800,
+        200
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "adapters/opencode/bank.js:217-260"
     },
     {
@@ -76,8 +118,14 @@
       "type": "security",
       "label": "Guard agy",
       "sublabel": "PreToolUse(deny), PreInvocation(0), PostToolUse",
-      "pos": [1180, 200],
-      "size": [240, 68],
+      "pos": [
+        1180,
+        200
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "adapters/agy/bank.mjs:121-143"
     },
     {
@@ -85,8 +133,14 @@
       "type": "backend",
       "label": "Context Check CC",
       "sublabel": "UserPromptSubmit/Stop/PreCompact",
-      "pos": [40, 320],
-      "size": [240, 68],
+      "pos": [
+        40,
+        320
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "hooks.json:72-143"
     },
     {
@@ -94,17 +148,29 @@
       "type": "backend",
       "label": "context-check",
       "sublabel": "warn_tokens 200k + nudge mỗi 10 lượt",
-      "pos": [420, 320],
-      "size": [240, 68],
-      "tag": "bin/feature/context-check.mjs"
+      "pos": [
+        420,
+        320
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "bin/feature/session/context-check.mjs"
     },
     {
       "id": "oc_token_guard",
       "type": "backend",
       "label": "Context Check Opencode",
       "sublabel": "tokens từ step.ended, gọi ở turn end",
-      "pos": [800, 320],
-      "size": [240, 68],
+      "pos": [
+        800,
+        320
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "adapters/opencode/bank.js"
     },
     {
@@ -112,8 +178,14 @@
       "type": "backend",
       "label": "Context Check agy",
       "sublabel": "PreInvocation(0) + Stop; transcript JSONL",
-      "pos": [1180, 320],
-      "size": [240, 68],
+      "pos": [
+        1180,
+        320
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "adapters/agy/bank.mjs:127-153"
     },
     {
@@ -121,8 +193,14 @@
       "type": "database",
       "label": "Log Stub CC",
       "sublabel": "SessionEnd + sync --bg, PreCompact, sweep",
-      "pos": [40, 440],
-      "size": [240, 68],
+      "pos": [
+        40,
+        440
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "hooks.json:43-93"
     },
     {
@@ -130,17 +208,29 @@
       "type": "database",
       "label": "log-stub & log-sweep",
       "sublabel": "3 source: claude | opencode | agy",
-      "pos": [420, 440],
-      "size": [240, 68],
-      "tag": "bin/feature/log-stub.mjs:22"
+      "pos": [
+        420,
+        440
+      ],
+      "size": [
+        240,
+        68
+      ],
+      "tag": "bin/feature/session/log-stub.mjs:22"
     },
     {
       "id": "oc_log_stub",
       "type": "database",
       "label": "Log Stub Opencode",
       "sublabel": "turn end, compaction, shutdown + sync --bg",
-      "pos": [800, 440],
-      "size": [240, 68],
+      "pos": [
+        800,
+        440
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "adapters/opencode/bank.js:136-162"
     },
     {
@@ -148,8 +238,14 @@
       "type": "database",
       "label": "Log Stub agy",
       "sublabel": "Stop + sync --bg; pid liveness cho sweep",
-      "pos": [1180, 440],
-      "size": [240, 68],
+      "pos": [
+        1180,
+        440
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "adapters/agy/bank.mjs:29-44,144-153"
     },
     {
@@ -157,8 +253,14 @@
       "type": "frontend",
       "label": "Skills & Agent CC",
       "sublabel": "skills-sync + plugin + curate agents",
-      "pos": [40, 560],
-      "size": [240, 68],
+      "pos": [
+        40,
+        560
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "hooks.json:40, setup.mjs"
     },
     {
@@ -166,8 +268,14 @@
       "type": "backend",
       "label": "bank setup & skills-sync",
       "sublabel": "symlink lúc cài + mỗi session; agy hooks",
-      "pos": [420, 560],
-      "size": [240, 68],
+      "pos": [
+        420,
+        560
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "setup.mjs, agy-hooks.mjs, skills-sync.mjs"
     },
     {
@@ -175,8 +283,14 @@
       "type": "frontend",
       "label": "Plugin, Agent & Skills Opencode",
       "sublabel": "symlink plugin, agents; skills-sync (bỏ output)",
-      "pos": [800, 560],
-      "size": [240, 68],
+      "pos": [
+        800,
+        560
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "setup.mjs, bank.js:185"
     },
     {
@@ -184,8 +298,14 @@
       "type": "frontend",
       "label": "Hooks & Skills agy",
       "sublabel": "~/.gemini/config/hooks.json; .agents/skills",
-      "pos": [1180, 560],
-      "size": [240, 68],
+      "pos": [
+        1180,
+        560
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "agy-hooks.mjs, .agents/skills"
     }
   ],
@@ -193,40 +313,154 @@
     {
       "kind": "region",
       "label": "Claude Code (hooks/hooks.json)",
-      "wraps": ["cc_context", "cc_guard", "cc_ctx_guard", "cc_log_stub", "cc_skills"]
+      "wraps": [
+        "cc_context",
+        "cc_guard",
+        "cc_ctx_guard",
+        "cc_log_stub",
+        "cc_skills"
+      ]
     },
     {
       "kind": "security-group",
       "label": "Bank Core dùng chung (bin/bank.mjs, feature/, entity/)",
-      "wraps": ["core_context", "core_guard", "core_tokens", "core_capture", "core_setup"]
+      "wraps": [
+        "core_context",
+        "core_guard",
+        "core_tokens",
+        "core_capture",
+        "core_setup"
+      ]
     },
     {
       "kind": "region",
       "label": "Plugin Opencode (adapters/opencode/bank.js)",
-      "wraps": ["oc_context", "oc_guard", "oc_token_guard", "oc_log_stub", "oc_commands"]
+      "wraps": [
+        "oc_context",
+        "oc_guard",
+        "oc_token_guard",
+        "oc_log_stub",
+        "oc_commands"
+      ]
     },
     {
       "kind": "region",
       "label": "Adapter agy (adapters/agy/bank.mjs)",
-      "wraps": ["agy_context", "agy_guard", "agy_token_guard", "agy_log_stub", "agy_skills"]
+      "wraps": [
+        "agy_context",
+        "agy_guard",
+        "agy_token_guard",
+        "agy_log_stub",
+        "agy_skills"
+      ]
     }
   ],
   "connections": [
-    { "id": "c_cc_ctx", "from": "cc_context", "to": "core_context", "label": "stdout (<=10k/lệnh)", "variant": "emphasis" },
-    { "id": "c_oc_ctx", "from": "oc_context", "to": "core_context", "label": "execFile → e.system", "variant": "emphasis" },
-    { "id": "c_agy_ctx", "from": "agy_context", "to": "core_context", "label": "execFile → injectSteps", "variant": "emphasis" },
-    { "id": "c_cc_guard", "from": "cc_guard", "to": "core_guard", "label": "--cli claude", "variant": "security" },
-    { "id": "c_oc_guard", "from": "oc_guard", "to": "core_guard", "label": "--cli opencode", "variant": "security" },
-    { "id": "c_agy_guard", "from": "agy_guard", "to": "core_guard", "label": "--cli agy", "variant": "security" },
-    { "id": "c_cc_token", "from": "cc_ctx_guard", "to": "core_tokens", "label": "1MB transcript tail", "variant": "default" },
-    { "id": "c_oc_token", "from": "oc_token_guard", "to": "core_tokens", "label": "stdin tokens", "variant": "default" },
-    { "id": "c_agy_token", "from": "agy_token_guard", "to": "core_tokens", "label": "transcript path", "variant": "default" },
-    { "id": "c_cc_stub", "from": "cc_log_stub", "to": "core_capture", "label": "hook command", "variant": "default" },
-    { "id": "c_oc_stub", "from": "oc_log_stub", "to": "core_capture", "label": "spawn detached", "variant": "default" },
-    { "id": "c_agy_stub", "from": "agy_log_stub", "to": "core_capture", "label": "execFile Stop", "variant": "default" },
-    { "id": "c_cc_skills", "from": "core_setup", "to": "cc_skills", "label": "symlink skills, agents", "variant": "dashed" },
-    { "id": "c_oc_skills", "from": "core_setup", "to": "oc_commands", "label": "symlink plugin, agents", "variant": "dashed" },
-    { "id": "c_agy_skills", "from": "core_setup", "to": "agy_skills", "label": "hooks.json + .agents", "variant": "dashed" }
+    {
+      "id": "c_cc_ctx",
+      "from": "cc_context",
+      "to": "core_context",
+      "label": "stdout (<=10k/lệnh)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "c_oc_ctx",
+      "from": "oc_context",
+      "to": "core_context",
+      "label": "execFile → e.system",
+      "variant": "emphasis"
+    },
+    {
+      "id": "c_agy_ctx",
+      "from": "agy_context",
+      "to": "core_context",
+      "label": "execFile → injectSteps",
+      "variant": "emphasis"
+    },
+    {
+      "id": "c_cc_guard",
+      "from": "cc_guard",
+      "to": "core_guard",
+      "label": "--cli claude",
+      "variant": "security"
+    },
+    {
+      "id": "c_oc_guard",
+      "from": "oc_guard",
+      "to": "core_guard",
+      "label": "--cli opencode",
+      "variant": "security"
+    },
+    {
+      "id": "c_agy_guard",
+      "from": "agy_guard",
+      "to": "core_guard",
+      "label": "--cli agy",
+      "variant": "security"
+    },
+    {
+      "id": "c_cc_token",
+      "from": "cc_ctx_guard",
+      "to": "core_tokens",
+      "label": "1MB transcript tail",
+      "variant": "default"
+    },
+    {
+      "id": "c_oc_token",
+      "from": "oc_token_guard",
+      "to": "core_tokens",
+      "label": "stdin tokens",
+      "variant": "default"
+    },
+    {
+      "id": "c_agy_token",
+      "from": "agy_token_guard",
+      "to": "core_tokens",
+      "label": "transcript path",
+      "variant": "default"
+    },
+    {
+      "id": "c_cc_stub",
+      "from": "cc_log_stub",
+      "to": "core_capture",
+      "label": "hook command",
+      "variant": "default"
+    },
+    {
+      "id": "c_oc_stub",
+      "from": "oc_log_stub",
+      "to": "core_capture",
+      "label": "spawn detached",
+      "variant": "default"
+    },
+    {
+      "id": "c_agy_stub",
+      "from": "agy_log_stub",
+      "to": "core_capture",
+      "label": "execFile Stop",
+      "variant": "default"
+    },
+    {
+      "id": "c_cc_skills",
+      "from": "core_setup",
+      "to": "cc_skills",
+      "label": "symlink skills, agents",
+      "variant": "dashed"
+    },
+    {
+      "id": "c_oc_skills",
+      "from": "core_setup",
+      "to": "oc_commands",
+      "label": "symlink plugin, agents",
+      "variant": "dashed"
+    },
+    {
+      "id": "c_agy_skills",
+      "from": "core_setup",
+      "to": "agy_skills",
+      "label": "hooks.json + .agents",
+      "variant": "dashed"
+    }
   ],
   "cards": [
     {

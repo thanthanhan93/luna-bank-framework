@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "82cb864ba494a0269dea3ef310e7cf479a19736e"
+      "revision": "7dee416d20624ce7b5a7bb637cb02eecb1131243"
     }
   },
   "components": [
@@ -58,11 +58,11 @@
       "tag": "log-stub, log-sweep",
       "sources": [
         {
-          "path": "bin/feature/log-stub.mjs",
+          "path": "bin/feature/session/log-stub.mjs",
           "line": 34
         },
         {
-          "path": "bin/feature/log-sweep.mjs",
+          "path": "bin/feature/session/log-sweep.mjs",
           "line": 104
         }
       ]
@@ -137,7 +137,7 @@
           "line": 8
         },
         {
-          "path": "bin/feature/context.mjs",
+          "path": "bin/feature/session/context.mjs",
           "line": 37
         }
       ]
@@ -162,7 +162,7 @@
           "line": 26
         },
         {
-          "path": "bin/feature/context.mjs",
+          "path": "bin/feature/session/context.mjs",
           "line": 72
         }
       ]
@@ -229,7 +229,7 @@
       "tag": "context.mjs",
       "sources": [
         {
-          "path": "bin/feature/context.mjs",
+          "path": "bin/feature/session/context.mjs",
           "line": 140
         }
       ]
@@ -250,7 +250,7 @@
       "tag": "search.mjs",
       "sources": [
         {
-          "path": "bin/feature/search.mjs",
+          "path": "bin/feature/bank/search.mjs",
           "line": 259
         }
       ]
@@ -271,7 +271,7 @@
       "tag": "ADR 0036",
       "sources": [
         {
-          "path": "bin/feature/search.mjs",
+          "path": "bin/feature/bank/search.mjs",
           "line": 18
         },
         {
@@ -322,11 +322,11 @@
       "tag": "guard-dispatch.mjs",
       "sources": [
         {
-          "path": "bin/feature/guard-dispatch.mjs",
+          "path": "bin/feature/guard/guard-dispatch.mjs",
           "line": 125
         },
         {
-          "path": "bin/feature/git-guard.mjs",
+          "path": "bin/feature/guard/git-guard.mjs",
           "line": 13
         }
       ]
@@ -403,13 +403,6 @@
       "from": "curate",
       "to": "skills",
       "label": "drafter",
-      "variant": "default"
-    },
-    {
-      "id": "cur-know",
-      "from": "curate",
-      "to": "know",
-      "label": "writer",
       "variant": "default"
     },
     {
@@ -495,9 +488,9 @@
       "dot": "cyan",
       "title": "Vòng lặp: session → NHO → bank → LAY → session",
       "items": [
-        "bin/feature/log-stub.mjs:34 viết stub cuối phiên (SessionEnd, PreCompact); bin/feature/log-sweep.mjs:104 viết bù stub cho phiên không chạy SessionEnd",
-        "curate-bg (bin/feature/curate/bg.mjs:109) tự chạy ở SessionStart khi đủ log; writer ghi notes, drafter soạn rules/skills, user duyệt qua apply",
-        "bin/feature/context.mjs:140 nạp glossary, protocol, rules, skills khi SessionStart; bin/feature/search.mjs:259 tra cứu khi cần",
+        "bin/feature/session/log-stub.mjs:34 viết stub cuối phiên (SessionEnd, PreCompact); bin/feature/session/log-sweep.mjs:104 viết bù stub cho phiên không chạy SessionEnd",
+        "curate-bg (bin/feature/curate/bg.mjs:125) tự chạy ở SessionStart khi đủ log; drafter soạn rules/skills, user duyệt qua apply; run 0 draft tự đóng (closed)",
+        "bin/feature/session/context.mjs:140 nạp glossary, protocol, rules, skills khi SessionStart; bin/feature/bank/search.mjs:259 tra cứu khi cần",
         "bin/entity/note.mjs:13 note có invalid_at bị loại khỏi INDEX và search"
       ]
     },

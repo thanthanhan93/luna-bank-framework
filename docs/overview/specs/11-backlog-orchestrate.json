@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "82cb864ba494a0269dea3ef310e7cf479a19736e"
+      "revision": "7dee416d20624ce7b5a7bb637cb02eecb1131243"
     }
   },
   "lanes": [
@@ -86,8 +86,8 @@
       "sources": [
         {
           "path": "prompts/protocol/dispatch.md",
-          "line": 45,
-          "end_line": 48,
+          "line": 1,
+          "end_line": 34,
           "label": "Route: subagent vs Orca"
         },
         {
@@ -114,7 +114,7 @@
           "label": "PostToolUse Agent|Bash"
         },
         {
-          "path": "bin/feature/ledger-hook.mjs",
+          "path": "bin/feature/work/ledger-hook.mjs",
           "line": 219,
           "end_line": 245,
           "label": "handleSubagentDispatch"
@@ -155,7 +155,7 @@
       "tag": "PostToolUse",
       "sources": [
         {
-          "path": "bin/feature/ledger-hook.mjs",
+          "path": "bin/feature/work/ledger-hook.mjs",
           "line": 268,
           "end_line": 316,
           "label": "handleOrcaWorkerStart"
@@ -207,13 +207,13 @@
           "label": "resolveHandleRole"
         },
         {
-          "path": "bin/feature/context.mjs",
+          "path": "bin/feature/session/context.mjs",
           "line": 163,
           "end_line": 168,
           "label": "worker vs main context"
         },
         {
-          "path": "bin/feature/guard-dispatch.mjs",
+          "path": "bin/feature/guard/guard-dispatch.mjs",
           "line": 132,
           "end_line": 143,
           "label": "markWorkerSession all roles"
@@ -230,7 +230,7 @@
       "width": 170,
       "sources": [
         {
-          "path": "bin/feature/log-stub.mjs",
+          "path": "bin/feature/session/log-stub.mjs",
           "line": 27,
           "end_line": 40,
           "label": "logStub skips worker stubs"
@@ -254,8 +254,8 @@
       "sources": [
         {
           "path": "hooks/git/post-commit",
-          "line": 9,
-          "end_line": 12,
+          "line": 1,
+          "end_line": 8,
           "label": "bank ledger add --action commit"
         },
         {
@@ -282,13 +282,13 @@
           "label": "SubagentStop ledger-hook"
         },
         {
-          "path": "bin/feature/ledger-hook.mjs",
+          "path": "bin/feature/work/ledger-hook.mjs",
           "line": 392,
           "end_line": 429,
           "label": "handleSubagentStop"
         },
         {
-          "path": "bin/feature/ledger-hook.mjs",
+          "path": "bin/feature/work/ledger-hook.mjs",
           "line": 457,
           "label": "Stop when cli === agy"
         }
@@ -304,7 +304,7 @@
       "width": 165,
       "sources": [
         {
-          "path": "bin/feature/ledger-hook.mjs",
+          "path": "bin/feature/work/ledger-hook.mjs",
           "line": 318,
           "end_line": 369,
           "label": "handleOrcaWorkerDone"
@@ -328,19 +328,19 @@
       "tag": "PR 715",
       "sources": [
         {
-          "path": "bin/feature/ledger-hook.mjs",
+          "path": "bin/feature/work/ledger-hook.mjs",
           "line": 15,
           "end_line": 24,
           "label": "VERDICT_MAP & SEVERITY_TAG_RE"
         },
         {
-          "path": "bin/feature/ledger-hook.mjs",
+          "path": "bin/feature/work/ledger-hook.mjs",
           "line": 171,
           "end_line": 194,
           "label": "parseReportFields"
         },
         {
-          "path": "bin/feature/ledger-hook.mjs",
+          "path": "bin/feature/work/ledger-hook.mjs",
           "line": 347,
           "end_line": 368,
           "label": "REVIEWER_ROLES gate"
@@ -379,13 +379,13 @@
       "width": 155,
       "sources": [
         {
-          "path": "bin/feature/ledger-hook.mjs",
+          "path": "bin/feature/work/ledger-hook.mjs",
           "line": 371,
           "end_line": 390,
           "label": "handlePrOpen"
         },
         {
-          "path": "bin/feature/ledger-hook.mjs",
+          "path": "bin/feature/work/ledger-hook.mjs",
           "line": 449,
           "end_line": 450,
           "label": "gh / gh-axi pr create"
@@ -549,8 +549,8 @@
       "title": "Dữ liệu nằm ở đâu (Data layout)",
       "items": [
         "work/<p>/ledger/<YYYY-MM>.jsonl: appendAction từ ledger-hook (dispatch, unit:done, review, pr:open), post-commit/merge, backlog, handoff, log-close (docs/map/data-layout.md:32)",
-        ".cache/role-map/<handle>.json: ledger-hook tự ghi từ spec line khi worker-start (kèm worker-show fallback); bank role-register chỉ là lệnh thủ công (bin/feature/ledger-hook.mjs:290-295, prompts/protocol/dispatch.md:25)",
-        ".cache/role-map-worker-sessions: ghi mọi role đã đăng ký kể cả lead (mode main); isWorkerSession chỉ true với worker nên lead vẫn có log-stub (bin/entity/role-map.mjs:111-126, bin/feature/log-stub.mjs:32-34)",
+        ".cache/role-map/<handle>.json: ledger-hook tự ghi từ spec line khi worker-start (kèm worker-show fallback); bank role-register chỉ là lệnh thủ công (bin/feature/work/ledger-hook.mjs:290-295, prompts/protocol/dispatch.md:25)",
+        ".cache/role-map-worker-sessions: ghi mọi role đã đăng ký kể cả lead (mode main); isWorkerSession chỉ true với worker nên lead vẫn có log-stub (bin/entity/role-map.mjs:111-126, bin/feature/session/log-stub.mjs:32-34)",
         ".cache/role-map-misses.jsonl: ghi khi SessionStart không tìm thấy role-map sau timeout, fail-open về main (bin/entity/role-map.mjs:54-61, :65-93)",
         "Transcript CLI (Claude, opencode, agy): nguồn token, model thật và quan hệ cha-con cho audit cost"
       ]
@@ -572,7 +572,7 @@
         "PR 711: chuẩn hoá output COMMIT:/TESTS: (prompts/agents/implementer.md:33-36) và VERDICT:/REVIEWED: base..head (prompts/agents/reviewer.md:27-29)",
         "PR 715: gate worker-start theo dispatchId, pr:open theo PR# (bỏ dry-run/help), đọc --body-file ở worker_done, map verdict alias + đếm [critical|high|medium|low|nit], chỉ reviewer mới ghi review, sửa coverage & backlogClaims",
         "PR 716 + /lead: hỗ trợ /lead <item-id> (prompts/commands/lead/SKILL.md), ledger-hook tự ghi role-map với lookupOrcaTerminal, đánh dấu lead trong role-map-worker-sessions",
-        "Còn mở: handleSubagentDispatch (bin/feature/ledger-hook.mjs:219-245) vẫn ghi dispatch cho mọi lần gọi subagent kể cả explore vặt"
+        "Còn mở: handleSubagentDispatch (bin/feature/work/ledger-hook.mjs:219-245) vẫn ghi dispatch cho mọi lần gọi subagent kể cả explore vặt"
       ]
     }
   ]

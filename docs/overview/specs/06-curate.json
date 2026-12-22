@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "82cb864ba494a0269dea3ef310e7cf479a19736e"
+      "revision": "7dee416d20624ce7b5a7bb637cb02eecb1131243"
     },
     "legend": {
       "mode": "hidden"
@@ -42,7 +42,7 @@
       "sources": [
         {
           "path": "bin/feature/curate/bg.mjs",
-          "line": 25,
+          "line": 37,
           "label": "trigger_logs_count = 8 settled logs"
         },
         {
@@ -52,8 +52,8 @@
         },
         {
           "path": "bin/feature/curate/prep.mjs",
-          "line": 104,
-          "label": "--max-batches: cap batches per run (default 1), rest stays uncurated"
+          "line": 50,
+          "label": "--max-batches: cap batches per run"
         }
       ],
       "label": "Chọn log (prep)",
@@ -68,7 +68,7 @@
       "sources": [
         {
           "path": "bin/feature/curate/driver.mjs",
-          "line": 96,
+          "line": 169,
           "label": "extractStep"
         },
         {
@@ -96,12 +96,12 @@
       "sources": [
         {
           "path": "bin/feature/curate/validate.mjs",
-          "line": 14,
+          "line": 15,
           "label": "validate: claims-lesson, drops"
         },
         {
           "path": "bin/feature/curate/inputs.mjs",
-          "line": 20,
+          "line": 23,
           "label": "curateInputs"
         }
       ],
@@ -128,7 +128,7 @@
         },
         {
           "path": "bin/feature/curate/driver.mjs",
-          "line": 141,
+          "line": 221,
           "label": "writeDraftStep: drafter"
         }
       ],
@@ -144,17 +144,17 @@
       "sources": [
         {
           "path": "bin/feature/curate/driver.mjs",
-          "line": 182,
+          "line": 269,
           "label": "verifyStep"
         },
         {
           "path": "bin/feature/curate/verify.mjs",
-          "line": 390,
+          "line": 368,
           "label": "verify"
         },
         {
           "path": "bin/feature/curate/repair.mjs",
-          "line": 105,
+          "line": 61,
           "label": "repair"
         }
       ],
@@ -170,12 +170,12 @@
       "sources": [
         {
           "path": "bin/feature/curate/apply.mjs",
-          "line": 459,
+          "line": 438,
           "label": "apply"
         },
         {
           "path": "bin/feature/curate/commit.mjs",
-          "line": 56,
+          "line": 183,
           "label": "commit"
         }
       ],
@@ -191,12 +191,12 @@
       "sources": [
         {
           "path": "bin/feature/curate/apply.mjs",
-          "line": 441,
+          "line": 416,
           "label": "draftWrite"
         },
         {
           "path": "docs/spec/memory/curator.md",
-          "line": 333,
+          "line": 1,
           "label": "apply writes approved drafts"
         }
       ],

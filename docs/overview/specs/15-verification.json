@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "70ae1ac891f1d10470b22dad69d60331c4054a6e"
+      "revision": "7dee416d20624ce7b5a7bb637cb02eecb1131243"
     }
   },
   "components": [
@@ -18,11 +18,20 @@
       "type": "security",
       "label": "Structure tests",
       "sublabel": "bin/map.test.mjs (layers, swallow, owners)",
-      "pos": [40, 60],
-      "size": [220, 68],
+      "pos": [
+        40,
+        60
+      ],
+      "size": [
+        220,
+        68
+      ],
       "tag": "node --test",
       "sources": [
-        { "path": "bin/map.test.mjs", "line": 234 }
+        {
+          "path": "bin/map.test.mjs",
+          "line": 251
+        }
       ]
     },
     {
@@ -30,11 +39,21 @@
       "type": "security",
       "label": "ESLint 9, bank check & docs",
       "sublabel": "eslint.config.mjs, bank check, mkdocs, playbooks",
-      "pos": [40, 160],
-      "size": [220, 68],
+      "pos": [
+        40,
+        160
+      ],
+      "size": [
+        220,
+        68
+      ],
       "tag": "CLI + lint",
       "sources": [
-        { "path": "eslint.config.mjs", "line": 1, "end_line": 39 }
+        {
+          "path": "eslint.config.mjs",
+          "line": 1,
+          "end_line": 39
+        }
       ]
     },
     {
@@ -42,20 +61,36 @@
       "type": "backend",
       "label": "GitHub CI",
       "sublabel": "ESLint 9 + suite + bank check + mkdocs + playbooks",
-      "pos": [40, 260],
-      "size": [220, 68],
+      "pos": [
+        40,
+        260
+      ],
+      "size": [
+        220,
+        68
+      ],
       "tag": "PR + push main",
       "sources": [
-        { "path": ".github/workflows/ci.yml", "line": 1, "end_line": 58 }
+        {
+          "path": ".github/workflows/ci.yml",
+          "line": 1,
+          "end_line": 58
+        }
       ]
     },
     {
       "id": "static_planned",
       "type": "cloud",
       "label": "Planned static",
-      "sublabel": "tsc --checkJs, comment-check-in-ci",
-      "pos": [40, 360],
-      "size": [220, 68],
+      "sublabel": "prettier (rejected)",
+      "pos": [
+        40,
+        360
+      ],
+      "size": [
+        220,
+        68
+      ],
       "tag": "Prettier rejected"
     },
     {
@@ -63,11 +98,21 @@
       "type": "backend",
       "label": "Unit / Integration",
       "sublabel": "tools/test-run/test-run.mjs (coverage không làm gate)",
-      "pos": [360, 60],
-      "size": [240, 68],
+      "pos": [
+        360,
+        60
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "node --test",
       "sources": [
-        { "path": "tools/test-run/test-run.mjs", "line": 1, "end_line": 30 }
+        {
+          "path": "tools/test-run/test-run.mjs",
+          "line": 1,
+          "end_line": 30
+        }
       ]
     },
     {
@@ -75,11 +120,21 @@
       "type": "backend",
       "label": "verify skill",
       "sublabel": "CLI, hooks, bank ui trên temp bank",
-      "pos": [360, 160],
-      "size": [240, 68],
+      "pos": [
+        360,
+        160
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": ".claude/skills/verify",
       "sources": [
-        { "path": ".claude/skills/verify/SKILL.md", "line": 1, "end_line": 40 }
+        {
+          "path": ".claude/skills/verify/SKILL.md",
+          "line": 1,
+          "end_line": 40
+        }
       ]
     },
     {
@@ -87,11 +142,21 @@
       "type": "backend",
       "label": "Prompt eval",
       "sublabel": "Static, Probe, A/B, Trigger, Live smoke",
-      "pos": [360, 260],
-      "size": [240, 68],
+      "pos": [
+        360,
+        260
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "eval/",
       "sources": [
-        { "path": "eval/README.md", "line": 1, "end_line": 45 }
+        {
+          "path": "eval/README.md",
+          "line": 1,
+          "end_line": 38
+        }
       ]
     },
     {
@@ -99,8 +164,14 @@
       "type": "database",
       "label": "Audit, Guards & Ledger",
       "sublabel": "guard fixtures, signals, action-ledger",
-      "pos": [360, 360],
-      "size": [240, 68],
+      "pos": [
+        360,
+        360
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "runtime checks"
     },
     {
@@ -108,8 +179,14 @@
       "type": "cloud",
       "label": "Planned dynamic",
       "sublabel": "mutation tests, property tests",
-      "pos": [360, 460],
-      "size": [240, 68],
+      "pos": [
+        360,
+        460
+      ],
+      "size": [
+        240,
+        68
+      ],
       "tag": "bin/entity & parsers"
     },
     {
@@ -117,8 +194,14 @@
       "type": "external",
       "label": "Eval runners",
       "sublabel": "agy -p (default) | claude -p",
-      "pos": [700, 260],
-      "size": [220, 68],
+      "pos": [
+        700,
+        260
+      ],
+      "size": [
+        220,
+        68
+      ],
       "tag": "agy smoke: real HOME"
     },
     {
@@ -126,11 +209,21 @@
       "type": "security",
       "label": "TLA+ curate lifecycle",
       "sublabel": "curate-run-model (TLC model checker)",
-      "pos": [700, 60],
-      "size": [220, 68],
+      "pos": [
+        700,
+        60
+      ],
+      "size": [
+        220,
+        68
+      ],
       "tag": ".claude/skills/curate-run-model",
       "sources": [
-        { "path": ".claude/skills/curate-run-model/SKILL.md", "line": 1, "end_line": 35 }
+        {
+          "path": ".claude/skills/curate-run-model/SKILL.md",
+          "line": 1,
+          "end_line": 35
+        }
       ]
     }
   ],
@@ -138,32 +231,69 @@
     {
       "kind": "region",
       "label": "Static layer",
-      "wraps": ["structure", "bank_check", "ci", "static_planned"]
+      "wraps": [
+        "structure",
+        "bank_check",
+        "ci",
+        "static_planned"
+      ]
     },
     {
       "kind": "security-group",
       "label": "Dynamic layer",
-      "wraps": ["tests", "verify_skill", "prompt_eval", "runtime_obs", "dyn_planned"]
+      "wraps": [
+        "tests",
+        "verify_skill",
+        "prompt_eval",
+        "runtime_obs",
+        "dyn_planned"
+      ]
     },
     {
       "kind": "region",
       "label": "Formal layer",
-      "wraps": ["tla"]
+      "wraps": [
+        "tla"
+      ]
     }
   ],
   "connections": [
-    { "id": "c1", "from": "structure", "to": "ci", "label": "runs in", "variant": "default" },
-    { "id": "c2", "from": "bank_check", "to": "ci", "label": "runs in", "variant": "default" },
-    { "id": "c3", "from": "tests", "to": "ci", "label": "runs in", "variant": "emphasis" },
-    { "id": "c4", "from": "eval_runners", "to": "prompt_eval", "label": "agy -p | claude -p", "variant": "emphasis" }
+    {
+      "id": "c1",
+      "from": "structure",
+      "to": "ci",
+      "label": "runs in",
+      "variant": "default"
+    },
+    {
+      "id": "c2",
+      "from": "bank_check",
+      "to": "ci",
+      "label": "runs in",
+      "variant": "default"
+    },
+    {
+      "id": "c3",
+      "from": "tests",
+      "to": "ci",
+      "label": "runs in",
+      "variant": "emphasis"
+    },
+    {
+      "id": "c4",
+      "from": "eval_runners",
+      "to": "prompt_eval",
+      "label": "agy -p | claude -p",
+      "variant": "emphasis"
+    }
   ],
   "cards": [
     {
       "dot": "emerald",
       "title": "Static layer (chặn trước khi chạy)",
       "items": [
-        "Hiện có: structure tests (bin/map.test.mjs), ESLint 9 (eslint.config.mjs), bank check, mkdocs --strict, check-playbooks, CI trên mọi PR và push main.",
-        "Planned: tsc --checkJs (tsc-checkjs-in-ci), comment-check-in-ci. Prettier rejected vì reformat phần lớn file."
+        "Hiện có: structure tests (bin/map.test.mjs), ESLint 9 (eslint.config.mjs), tsc --checkJs, strict-ratchet, check-added-comments, check-prompts, bank check, mkdocs --strict, check-playbooks, CI trên mọi PR và push main.",
+        "Prettier rejected vì reformat phần lớn file."
       ]
     },
     {
