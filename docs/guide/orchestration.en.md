@@ -346,7 +346,7 @@ flowchart TD
     Also, on timeout or `unverifiable` status, there is not enough evidence that the worker exited, so the coordinator does not reclaim or rerun on silence alone; after three failed starts in the same retry chain, retries are blocked automatically.
 
 !!! danger "Never use `new-top-level` or rebase an open PR branch"
-    Never use Orca `new-top-level` to create a workspace because it checks out at the repo root and leaves an empty folder behind; create the worktree first with `git worktree add .worktrees/<id> -b <id> origin/main`.
+    Never use Orca `new-top-level` to create a workspace because it checks out at the repo root and leaves an empty folder behind; let `bank backlog start <id> --assignee <agent>` create the worktree for the item.
     Never rebase an open PR branch when `origin/main` moves ahead; always `git fetch` and merge `origin/main` in an Orca worker.
 
 ??? info "Interruption recovery reference and progress commands"

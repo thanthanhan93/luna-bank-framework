@@ -346,7 +346,7 @@ flowchart TD
     Ngoài ra, khi gặp timeout hoặc trạng thái `unverifiable`, chưa đủ bằng chứng để kết luận worker đã thoát nên bên điều phối không tự thu hồi hay chạy lại chỉ vì im lặng; sau 3 lần khởi động thất bại trong cùng chuỗi retry, retry tự động bị chặn.
 
 !!! danger "Tuyệt đối tránh `new-top-level` và rebase nhánh đang review"
-    Không dùng Orca `new-top-level` để tạo chỗ làm vì nó checkout ở root repo và để lại thư mục rỗng; hãy tạo worktree trước bằng `git worktree add .worktrees/<id> -b <id> origin/main`.
+    Không dùng Orca `new-top-level` để tạo chỗ làm vì nó checkout ở root repo và để lại thư mục rỗng; hãy để `bank backlog start <id> --assignee <agent>` tạo worktree cho item.
     Không bao giờ rebase nhánh đang mở PR khi `origin/main` tiến lên; luôn dùng `git fetch` rồi merge `origin/main` trong một Orca worker.
 
 ??? info "Bảng tra cứu gián đoạn, khôi phục và lệnh xem tiến độ"
