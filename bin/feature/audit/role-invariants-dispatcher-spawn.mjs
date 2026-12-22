@@ -8,9 +8,6 @@ import { trackWrittenFiles, resolveWorkerSpec, splitCheckMessages } from './role
 /**
  * D1: a `worker-start` whose spec names `agents/implementer.md` or `agents/reviewer.md`.
  *
- * Limitation: guard-block counting (`dispatcher-no-direct-worker`) is not visible in one
- * session transcript; this check counts the transcript-visible `worker-start` calls only.
- *
  * @param {NormalizedSession} session
  * @returns {InvariantViolation[]}
  */

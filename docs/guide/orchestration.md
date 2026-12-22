@@ -48,8 +48,8 @@
 
     ---
 
-    Worker (`implementer`, `researcher`, `thinker`, `dumbee`) thực thi task và báo kết quả hoặc lỗi.
-    Reviewer luôn độc lập với người viết; khi cần làm rõ `Intent` kiểm tra được đúng/sai trước khi giao lead, bot dự án (`prompts/bots/bot.md`) thảo luận với bạn và viết ticket (hoặc gọi `researcher`, `thinker`, `reviewer`, `dumbee` để đọc sâu).
+    Worker (`implementer`, `researcher`, `thinker`) thực thi task và báo kết quả hoặc lỗi.
+    Reviewer luôn độc lập với người viết; khi cần làm rõ `Intent` kiểm tra được đúng/sai trước khi giao lead, bot dự án (`prompts/bots/bot.md`) thảo luận với bạn và viết ticket (hoặc gọi `researcher`, `thinker`, `reviewer` để đọc sâu).
 
 </div>
 
@@ -322,7 +322,7 @@ flowchart TD
     SS -->|"Miss sau 5 giây"| F["Ghi .cache/role-map-misses.jsonl<br/>Fail-open về chế độ main"]:::error
 ```
 
-- **Quyền sở hữu và context theo role:** Khi `SessionStart` tìm thấy role trong `.cache/role-map/<handle>.json`, `lead` giữ bộ context chính và vẫn ghi session log, còn các worker role (`implementer`, `reviewer`, `researcher`, `thinker`, `dumbee`) chuyển sang bộ context subagent và bỏ qua stub hoặc log.
+- **Quyền sở hữu và context theo role:** Khi `SessionStart` tìm thấy role trong `.cache/role-map/<handle>.json`, `lead` giữ bộ context chính và vẫn ghi session log, còn các worker role (`implementer`, `reviewer`, `researcher`, `thinker`) chuyển sang bộ context subagent và bỏ qua stub hoặc log.
 - **Tạo role-map tự động:** `bank ledger-hook` tự đọc dòng `Read .../prompts/agents/<role>.md` (hoặc `/lead <id>` / `prompts/commands/lead/SKILL.md`), lấy `ORCA_TERMINAL_HANDLE` từ output (hoặc qua `orca orchestration worker-show`) rồi ghi dòng `dispatch` vào `work/<project>/ledger/<YYYY-MM>.jsonl` cùng file `.cache/role-map/<handle>.json`. `bank role-register` chỉ giữ lại để chạy tay khi hook không chạy.
 
 === "1. Tạo & claim worktree"

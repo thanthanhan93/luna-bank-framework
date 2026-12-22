@@ -110,15 +110,14 @@ test('runScenario uses suiteLabel for evidenceDir and report filename', async ()
   }
 });
 
-test('agents suite manifest loads name agents and 15 validated cases, one role folder per prompts/agents role', async () => {
+test('agents suite manifest loads name agents and 11 validated cases, one role folder per prompts/agents role', async () => {
   assert.equal(suiteName, 'agents');
-  assert.equal(manifestCases.length, 15);
+  assert.equal(manifestCases.length, 11);
   const loaded = await loadScenarioCases(SUITE_DIR);
-  assert.equal(loaded.length, 15);
+  assert.equal(loaded.length, 11);
   const roles = new Set(loaded.map((c) => c.role));
   assert.deepEqual([...roles].sort(), [
-    'comment-sicko', 'dumbee', 'implementer', 'poteto-agent', 'researcher',
-    'reviewer', 'thermo-nuclear-reviewer', 'thinker',
+    'implementer', 'researcher', 'reviewer', 'thinker',
   ]);
   for (const c of loaded) {
     assert.doesNotThrow(() => validateScenarioCase(c));

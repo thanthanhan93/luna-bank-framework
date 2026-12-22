@@ -13,11 +13,7 @@ export const acceptsModelEffort = true;
 export const owns = [
   'prompts/agents/reviewer.md',
   'prompts/agents/implementer.md',
-  'prompts/agents/comment-sicko.md',
-  'prompts/agents/dumbee.md',
-  'prompts/agents/poteto-agent.md',
   'prompts/agents/researcher.md',
-  'prompts/agents/thermo-nuclear-reviewer.md',
   'prompts/agents/thinker.md',
   'prompts/protocol/dispatch.md',
   'guards/global/graphify-search-nudge/**',

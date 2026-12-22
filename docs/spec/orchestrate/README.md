@@ -169,7 +169,7 @@ Trigger/Input: end of the run, a pause, or a pickup.
 - Only the item's mover writes item status (`prompts/protocol/kanban.md` Mover). Proven by: prompt: `prompts/pstack/bank.md` § Bank bridge; `prompts/commands/lead/SKILL.md` § Setup.
 - A pushed branch is never rebased. Proven by: prompt: `prompts/pstack/bank.md` § Bank bridge.
 - Model names live only in `prompts/pstack/models.md` Models. Proven by: test: bin/entity/pstack-models.test.mjs "registryProblems: real repo is clean, accepts bare cells, and reports fixture errors".
-- Reviewer, thinker, researcher and dumbee change no file or git state. Proven by: prompt: `prompts/agents/reviewer.md`, `prompts/agents/thinker.md`, `prompts/agents/researcher.md`, `prompts/agents/dumbee.md`.
+- Reviewer, thinker and researcher change no file or git state. Proven by: prompt: `prompts/agents/reviewer.md`, `prompts/agents/thinker.md`, `prompts/agents/researcher.md`.
 
 ## Reference
 
