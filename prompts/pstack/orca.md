@@ -8,7 +8,7 @@ The bank protocol's Dispatch section decides subagent or Orca worker and the mod
 
 #### Mechanics
 
-- **CLI routing:** follow `prompts/protocol/dispatch.md` (`Target CLI` and `Route`).
+- **CLI routing:** follow `prompts/protocol/dispatch.md` (`Presets`): one CLI runs a ticket (`lead` and its in-session subagents stay on the lead's CLI); `Presets` chooses the CLI when a bot launches a `lead` or hires a `researcher`, or when the user explicitly names another CLI or model.
 - **Model and effort split:** follow `prompts/protocol/dispatch.md` (`Model`, including the effort ceiling); pass per-CLI flags:
   - `claude` `<model>`: pass `--agent claude --model <model> --effort <level>`.
   - `opencode` `<provider/model>`: pass `--agent opencode --model <provider/model[#variant]>` with no `--effort`.
@@ -44,8 +44,8 @@ The bank protocol's Dispatch section decides subagent or Orca worker and the mod
 
 #### Changes
 
-- **In** "Delegate code-writing to a subagent using your configured feature model": When the protocol's Dispatch section routes `implementer` to an Orca worker (`Route`), dispatch an Orca worker as above using the model per `prompts/protocol/dispatch.md` (`Model`) instead of the bundled delegate call; otherwise keep the bundled step.
-- **In** "Delegate implementation to a subagent using your configured bug-fix model": When the protocol's Dispatch section routes `implementer` to an Orca worker (`Route`), dispatch an Orca worker as above using the model per `prompts/protocol/dispatch.md` (`Model`) instead of the bundled delegate call; otherwise keep the bundled step.
-- **In** "Delegate the mechanical edits to a subagent using your configured refactoring model": When the protocol's Dispatch section routes `implementer` to an Orca worker (`Route`), dispatch an Orca worker as above using the model per `prompts/protocol/dispatch.md` (`Model`) instead of the bundled delegate call; otherwise keep the bundled step.
-- **In** "Delegate implementation to a subagent using your configured perf-issue model": When the protocol's Dispatch section routes `implementer` to an Orca worker (`Route`), dispatch an Orca worker as above using the model per `prompts/protocol/dispatch.md` (`Model`) instead of the bundled delegate call; otherwise keep the bundled step.
-- **In** "Trace the code the question is about.": Run the trace as role `researcher` (`prompts/agents/researcher.md`), routed by `prompts/protocol/dispatch.md` (`Target CLI` and `Route`): same CLI as the session, an in-session subagent; another CLI, an Orca worker as above; the model follows `prompts/protocol/dispatch.md` (`Model`).
+- **In** "Delegate code-writing to a subagent using your configured feature model": When a bot or the user explicitly chooses another CLI per `prompts/protocol/dispatch.md` (`Presets`), dispatch an Orca worker as above using the model per `prompts/protocol/dispatch.md` (`Model`) instead of the bundled delegate call; otherwise keep the bundled in-session subagent step.
+- **In** "Delegate implementation to a subagent using your configured bug-fix model": When a bot or the user explicitly chooses another CLI per `prompts/protocol/dispatch.md` (`Presets`), dispatch an Orca worker as above using the model per `prompts/protocol/dispatch.md` (`Model`) instead of the bundled delegate call; otherwise keep the bundled in-session subagent step.
+- **In** "Delegate the mechanical edits to a subagent using your configured refactoring model": When a bot or the user explicitly chooses another CLI per `prompts/protocol/dispatch.md` (`Presets`), dispatch an Orca worker as above using the model per `prompts/protocol/dispatch.md` (`Model`) instead of the bundled delegate call; otherwise keep the bundled in-session subagent step.
+- **In** "Delegate implementation to a subagent using your configured perf-issue model": When a bot or the user explicitly chooses another CLI per `prompts/protocol/dispatch.md` (`Presets`), dispatch an Orca worker as above using the model per `prompts/protocol/dispatch.md` (`Model`) instead of the bundled delegate call; otherwise keep the bundled in-session subagent step.
+- **In** "Trace the code the question is about.": Run the trace as role `researcher` (`prompts/agents/researcher.md`), following `prompts/protocol/dispatch.md` (`Presets`): same CLI as the session, an in-session subagent; another CLI chosen by a bot or the user, an Orca worker as above; the model follows `prompts/protocol/dispatch.md` (`Model`).
