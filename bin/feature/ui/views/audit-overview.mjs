@@ -213,7 +213,7 @@ function renderAuditOverview({ state, drawQueue }) {
     t: 'Did my last changes help?',
     span: 12,
     gap: hasPrs ? undefined : 'collector',
-    help: 'line up every prompt and guard PR with cost, guard blocks and violations, to see whether a change moved them. Ticks are coloured by PR kind; click one to pin its name.',
+    help: 'line up every prompt and guard PR with cost and guard blocks, to see whether a change moved them. Ticks are coloured by PR kind; click one to pin its name.',
     leg: legend([['prompt PR', PRKIND.prompt], ['guard PR', PRKIND.guard]]),
     draw: hasPrs ? (w) => drawChanges(w, prs, results, per) : undefined,
     html: hasPrs ? '' : '<div class="row"><span class="grow mute">No merged prompt/guard PRs cached in bank yet.</span></div>',
