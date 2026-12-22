@@ -330,3 +330,21 @@ test('checkPrompts reports an old checkout bank check failure instead of swallow
   assert.equal(res.ok, false);
   assert.ok(res.findings.some((f) => f.startsWith('old checkout bank check failed: old bin broke')));
 });
+
+test('checkPrompts reports an old checkout removal failure instead of swallowing it', () => {
+  const dir = initRepo({ 'prompts/a.md': '# A\n' });
+  const res = checkPrompts({
+    repoRoot: dir,
+    baseRef: 'main',
+    runBankCheck: () => 'warn: existing\n',
+    makeOldCheckout: () => ({
+      path: '/fake/old',
+      relPath: '.worktrees/fw-old-fake',
+      remove() {
+        throw new Error('worktree busy');
+      },
+    }),
+  });
+  assert.equal(res.ok, false);
+  assert.ok(res.findings.some((f) => f === 'old checkout removal failed: worktree busy'));
+});
