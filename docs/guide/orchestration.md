@@ -116,8 +116,8 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
 ??? info "Cách chọn CLI, preset, model, effort và đổi account `agy` khi hết quota"
     **Chọn CLI (`prompts/protocol/dispatch.md` `Presets`):**
 
-    Một CLI chạy trọn một ticket: `lead` và các subagent trong phiên đều giữ CLI của `lead`.
-    `Presets` chỉ chọn CLI khi bot mở `lead` hoặc thuê `researcher`, hoặc khi bạn nêu đích danh CLI/model (`provider/model` chạy trên `opencode`).
+    Một CLI chạy trọn một lượt lead: lead và mọi helper dùng chung CLI đó, và một lượt lead mới trên cùng ticket có thể dùng preset khác.
+    `Presets` chỉ chọn CLI khi bot mở `lead` hoặc thuê `researcher` trước khi ticket có lead, hoặc khi bạn nêu đích danh CLI/model (`provider/model` chạy trên `opencode`).
 
     | Preset | lead | implementer | reviewer | researcher |
     |---|---|---|---|---|
@@ -142,7 +142,7 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
     | Lead | `role-lead` | `jet-general/glm-5p3-flash` | `gemini-helium` |
     | Escalation (fail review 2 lần) | `opus` | `jet-general/ember-1` | `gemini-4-neon` (mức `high`) |
 
-    Effort mặc định là `medium`, bot (cho lead) và lead (cho helper) chọn mức khác theo độ phức tạp; trên `agy`, `reviewer` luôn phải nêu đích danh `Gemini Neon` vì bỏ trống model sẽ kế thừa model của lead.
+    Effort mặc định là `medium` (riêng `opencode` dùng `-` — variant mặc định của model, truyền `provider/model` không kèm `#variant`), bot (cho lead) và lead (cho helper) chọn mức khác theo độ phức tạp; trên `agy`, `reviewer` luôn phải nêu đích danh `Gemini Neon` vì bỏ trống model sẽ kế thừa model của lead.
     Model bạn nêu thắng bảng mặc định; effort không bao giờ vượt đỉnh thang effort của CLI đích.
 
     - `claude`: `--agent claude --model <model> --effort <level>` (thang: `low`, `medium`, `high`, `xhigh`, `max`).
@@ -234,7 +234,7 @@ sequenceDiagram
 
 ## Lead chạy một backlog item và báo cáo ra sao?
 
-Một lệnh `/lead <id> [preset]` (mặc định `cheap`) đủ để gắn session với một backlog item và chạy trọn vòng đến PR sẵn sàng merge; lead không bao giờ tự merge.
+Một lệnh `/lead <id> [preset]` đủ để gắn session với một backlog item và chạy trọn vòng đến PR sẵn sàng merge; lead không bao giờ tự merge.
 Lead nhận lệnh từ **bên điều phối** (một bot hoặc chính bạn): nếu kickoff có Task/Dispatch ID thì worktree và claim đã sẵn sàng và bên điều phối chuyển trạng thái item; nếu bạn tự gọi trực tiếp thì lead tự tạo `.worktrees/<id>`, chạy `bank backlog claim` và tự chuyển làn theo `prompts/protocol/kanban.md`.
 Lead không tự sửa code, test hay tài liệu của item, mà thuê mọi `implementer`, `reviewer` và `researcher` dưới dạng **subagent ngay trong session**, dùng chung worktree `.worktrees/<id>` (không bật `isolation`); lead không mở Orca worker và giữ nguyên CLI của phiên, chỉ dùng model theo vai trong `prompts/pstack/models.md` (gồm cả `escalation`), không tự đổi CLI hay ghi đè model ngoài bảng.
 
@@ -254,7 +254,7 @@ Nếu context vượt ngưỡng lead (`Context <N>k tokens, past the lead limit`
 
 === "1. Nhận item & thiết lập"
 
-    Kickoff chỉ cần `/lead <id>` cùng tên preset tùy chọn (mặc định `cheap`); quy trình đầy đủ nằm tại `prompts/commands/lead/SKILL.md`.
+    Kickoff chỉ cần `/lead <id>` cùng tên preset tùy chọn; quy trình đầy đủ nằm tại `prompts/commands/lead/SKILL.md`.
     Lead đọc item qua `bank backlog show <id>`, đọc file `Plan:` nếu có, rồi tìm comment `HANDOFF: <log>` mới nhất trên ticket để đọc mục `Handoff:` trước (đối chiếu git để không làm lại việc đã xong), rồi nạp `poteto-mode`, `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md` và `prompts/pstack/models.md`.
 
 === "2. Thuê subagent & review"
@@ -269,11 +269,11 @@ Nếu context vượt ngưỡng lead (`Context <N>k tokens, past the lead limit`
     Sau đó lead mở PR (giữ PR xanh CI, không conflict, không còn thread mở), tick các dòng Todo đã xong qua `bank backlog show <id>` và `bank backlog todo <id> --done ...`, ghi session log theo `prompts/protocol/log.md` rồi gửi `worker_done` (hoặc báo trực tiếp cho bạn) kèm PR URL, head SHA cuối, verdict, đường dẫn log, các lệnh kiểm tra đã chạy kèm kết quả và phần chưa kiểm.
 
 ??? info "Bot dự án khởi chạy lead trong terminal thế nào? (`bank-bot.json` + `prompts/bots/bot.md`)"
-    Mỗi bot dự án có một file `bank-bot.json` trong thư mục bot (`~/.orca/bots/<slug>/bank-bot.json`) chứa `name`, `repos` (một hoặc nhiều repo) và `preset` (mặc định `cheap`); `bank setup` render `SOUL.md` từ mẫu chung `prompts/bots/bot.md` và nối `MEMORY.md`, `memory/` vào bank (các thư mục bot không có `bank-bot.json` và không phải `reviewer` được giữ nguyên).
+    Mỗi bot dự án có một file `bank-bot.json` trong thư mục bot (`~/.orca/bots/<slug>/bank-bot.json`) chứa `name`, `repos` (một hoặc nhiều repo) và `preset` (bỏ trống hoặc để rỗng nghĩa là bot đề xuất một preset kèm lý do và chờ bạn xác nhận trước mỗi lead; có preset là lựa chọn đứng, mọi preset khác cần bạn xác nhận trước mỗi lead); `bank setup` render `SOUL.md` từ mẫu chung `prompts/bots/bot.md` và nối `MEMORY.md`, `memory/` vào bank (các thư mục bot không có `bank-bot.json` và không phải `reviewer` được giữ nguyên).
 
     - **Một ticket, một repo:** việc đi qua hai repo được tách thành hai ticket theo thứ tự nối bằng `--waits-on`; bot chỉ thuê `researcher` khi cần đọc sâu trước khi ticket có lead.
     - **Kiểm tra ticket trước khi chạy:** bot đọc lại ticket bằng `bank backlog show <id>` và chỉ khởi chạy lead khi ticket đủ mục tiêu (`Intent:`), các dòng Todo kèm cách kiểm, quyết định đã chốt, phạm vi và giới hạn; mọi điều lead cần biết phải nằm trong ticket, không chỉ gửi qua tin nhắn.
-    - **Đặt worktree dưới bot:** sau khi tạo `.worktrees/<id>` và chạy `bank backlog claim`, bot chạy `orca worktree set --worktree path:<worktree> --parent-worktree current` để màn hình của bot liệt kê đủ mọi worktree nó đang chạy.
+    - **Đặt worktree dưới bot:** sau khi tạo `.worktrees/<id>` và chạy `bank backlog claim`, bot chạy `orca worktree set --worktree path:<worktree> --parent-worktree current` để màn hình của bot liệt kê đủ mọi worktree nó đang chạy. Chạy lệnh này từ thư mục nhà của bot, không bao giờ sau khi `cd` vào repo: `current` được resolve từ thư mục làm việc, nên chạy trong repo sẽ gắn worktree vào main checkout của repo trong khi lệnh vẫn báo thành công.
     - **Khởi chạy lead hai bước:** mở terminal bằng `orca agent launch --agent <cli> --model <model> --surface terminal --worktree path:<worktree> --json`, rồi gắn spec bằng `orca orchestration worker-start --terminal <handle> --spec-file <file>`.
     - **Spec tối giản:** bot chỉ gửi `/lead <id> <preset>` kèm lệnh đọc `prompts/commands/lead/SKILL.md`, không lặp lại quy trình của lead; khi nhận `worker_done`, bot kiểm tra PR, review verdict trong `bank ledger` trên head cuối và session log rồi mới báo bạn duyệt merge.
 
