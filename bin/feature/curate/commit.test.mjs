@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, linkSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp, copyTree, put, g, runT as run, KN, rep, inHead, verify, commitC, flow, putIn } from '../../testkit.mjs';
+import { spawnSync } from 'node:child_process';
+import { createServer } from 'node:net';
+import { tmp, copyTree, put, g, runT as run, KN, rep, inHead, verify, commitC, flow, putIn, SCRIPT } from '../../testkit.mjs';
 import { skipDecisions } from './commit.mjs';
 import { recordDecisions } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
@@ -48,6 +50,49 @@ const headCommit = b => {
   const [subject, body = ''] = g(b, 'log', '-1', '--format=%s%x00%b').split('\0');
   return { subject: subject.trim(), body };
 };
+
+// A TCP server that accepts connections and never answers: the remote a network git step hangs on.
+// @returns {Promise<{ port: number, close: () => void }>}
+const hungServer = () => new Promise(resolve => {
+  /** @type {import('node:net').Socket[]} */
+  const socks = [];
+  const srv = createServer(s => { socks.push(s); s.on('error', () => {}); });
+  srv.listen(0, '127.0.0.1', () => resolve({
+    port: /** @type {import('node:net').AddressInfo} */ (srv.address()).port,
+    close: () => { for (const s of socks) s.destroy(); srv.close(); },
+  }));
+});
+
+test('commit: hung remote sync ends with a not-pushed line; next sync to a working remote pushes the commit', async () => {
+  const { b, id } = verifiedFlow();
+  const { port, close } = await hungServer();
+  try {
+    g(b, 'remote', 'add', 'origin', `http://127.0.0.1:${port}/bank.git`);
+    const ap = runFiles(join(b, '.cache/curate', id)).apply;
+    if (!existsSync(ap)) {
+      const mf = runFiles(join(b, '.cache/curate', id)).manifest;
+      const notes = existsSync(mf) ? JSON.parse(readFileSync(mf, 'utf8')) : [];
+      putIn(ap, JSON.stringify({ applied: notes.filter(e => e.status !== 'skip').map(e => ({ target: e.target, kind: 'note', status: e.status })), declined: [], vetoed: [] }));
+    }
+    const r = spawnSync(process.execPath, [SCRIPT, 'curate', 'commit', '--run', id], {
+      cwd: tmp(),
+      env: { ...process.env, MEMORY_BANK: b, BANK_GIT_NETWORK_TIMEOUT_MS: '2000' },
+      encoding: 'utf8',
+      timeout: 60000,
+    });
+    assert.equal(r.status, 0, `signal ${r.signal}: ${r.stdout} ${r.stderr}`);
+    assert.match(r.stderr, /not pushed: fetch timed out after 2s/);
+    assert.match(g(b, 'log', '-1', '--format=%B').trim(), new RegExp(`run: ${id}`));
+  } finally { close(); }
+  const remote = join(tmp(), 'pushafter.git');
+  mkdirSync(remote);
+  const branch = g(b, 'symbolic-ref', '--short', 'HEAD').trim();
+  g(remote, 'init', '--bare', '-q', '-b', branch);
+  g(b, 'remote', 'set-url', 'origin', remote);
+  const r2 = run(b, 'sync');
+  assert.equal(r2.status, 0, r2.stderr);
+  assert.equal(g(remote, 'rev-parse', 'HEAD').trim(), g(b, 'rev-parse', 'HEAD').trim());
+});
 
 test('commit: AD note (staged then deleted, never in HEAD) is skipped; run paths still commit', () => {
   const { b, id } = verifiedFlow();

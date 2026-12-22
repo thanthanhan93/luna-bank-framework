@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createServer } from 'node:net';
 import { spawnProc } from '../../testkit/proc.mjs';
 import { tmp, mkput, g, run, mkrepo, SCRIPT, mkEnv, waitUntil } from '../../testkit.mjs';
 import { MOMENT_OF } from '../../entity/guard.mjs';
@@ -28,6 +29,28 @@ const settle = (repo, ms = 10000) => {
 };
 /** @param {string} repo */
 const rmBg = repo => { settle(repo); rmSync(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); };
+
+// A TCP server that accepts connections and never answers: the remote a network git step hangs on.
+// @returns {Promise<{ port: number, close: () => void }>}
+const hungServer = () => new Promise(resolve => {
+  /** @type {import('node:net').Socket[]} */
+  const socks = [];
+  const srv = createServer(s => { socks.push(s); s.on('error', () => {}); });
+  srv.listen(0, '127.0.0.1', () => resolve({
+    port: /** @type {import('node:net').AddressInfo} */ (srv.address()).port,
+    close: () => { for (const s of socks) s.destroy(); srv.close(); },
+  }));
+});
+const psLines = () => (spawnSync('ps', ['-axo', 'pid= command='], { encoding: 'utf8' }).stdout || '').split('\n');
+// Kill by PID only after verifying the command line names our remote port (a bare name match could hit another job).
+// @param {number} port
+const killGitChildrenOfPort = port => {
+  for (const l of psLines()) {
+    if (!l.includes(String(port)) || !/git-remote-https?\b/.test(l)) continue;
+    const pid = parseInt(l.trim(), 10);
+    if (Number.isInteger(pid)) try { process.kill(pid, 'SIGKILL'); } catch {}
+  }
+};
 
 test('bank sync: commits a dirty knowledge/ file', () => {
   const repo = bareSync('kn');
@@ -126,6 +149,36 @@ test('bank sync: unreachable remote exits 0 with one stderr line, local commit k
     assert.match(r.stderr, /^bank sync: /);
     assert.match(g(repo, 'log', '-1', '--format=%s').trim(), /^bank: offline /);
   } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('bank sync: hung remote ends at BANK_GIT_NETWORK_TIMEOUT_MS, names the step, keeps the commit, no git child left', async () => {
+  const repo = bareSync('hungnet');
+  const branch = `h${Math.random().toString(36).slice(2, 8)}`;
+  g(repo, 'branch', '-m', branch);
+  const { port, close } = await hungServer();
+  try {
+    g(repo, 'remote', 'add', 'origin', `http://127.0.0.1:${port}/bank.git`);
+    put(repo, 'knowledge/k.md', '# K\n');
+    const t0 = Date.now();
+    const r = spawnSync(process.execPath, [SCRIPT, 'sync'], {
+      cwd: repo,
+      env: { ...process.env, MEMORY_BANK: repo, BANK_GIT_NETWORK_TIMEOUT_MS: '2000' },
+      encoding: 'utf8',
+      timeout: 60000,
+    });
+    assert.equal(r.status, 0, `signal ${r.signal}: ${r.stderr}`);
+    assert.ok(Date.now() - t0 < 30000, `sync took ${Date.now() - t0}ms`);
+    assert.equal(r.stderr.trim().split('\n').length, 1, r.stderr);
+    assert.match(r.stderr.trim(), /^bank sync: fetch timed out after 2s/);
+    assert.match(g(repo, 'log', '-1', '--format=%s').trim(), /^bank: /);
+    const live = psLines().filter(l => (/git-remote-https?\b/.test(l) && l.includes(String(port))) || (l.includes(branch) && /\bgit\s+(fetch|push|ls-remote)\b/.test(l)));
+    assert.deepEqual(live, []);
+    assert.equal(settle(repo), true);
+  } finally {
+    killGitChildrenOfPort(port);
+    close();
+    rmBg(repo);
+  }
 });
 
 test('bank sync: staged-then-deleted file (AD) commits fine', () => {
