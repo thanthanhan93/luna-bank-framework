@@ -407,10 +407,6 @@ Theo `prompts/commands/lead/SKILL.md`, `/lead` bắt đầu bằng việc đọc
 | `reviewer` | Vai trò lõi | Review độc lập diff/artifact trước `worker_done` hoặc PR (`APPROVE` / `CHANGES` / `REJECT`) |
 | `researcher` | Vai trò lõi | Bước truy vết code của `investigation` ("Trace the code the question is about.") |
 | `thinker` | Vai trò lõi | Vai trò đã đăng ký và có cột trong `Presets`; hiện chưa có bước pstack nào định tuyến tới |
-| `dumbee` | Vai trò lõi | Trả lời một tra cứu đơn giản (file, grep, liệt kê hoặc output ngắn được chỉ định) trực tiếp từ nguồn |
-| `poteto-agent` | Spec mỏng | Trỏ sang `pstack:poteto-agent` (`agents/poteto-agent.md`) cho delegate viết code/hỗ trợ trong `/poteto-mode` |
-| `comment-sicko` | Spec mỏng | Trỏ sang `pstack:comment-sicko` (`agents/comment-sicko.md`) cho `no-comments` |
-| `thermo-nuclear-reviewer` | Spec mỏng | Trỏ sang `pstack:thermo-nuclear-review-subagent` và `pstack:thermo-nuclear-code-quality-review-subagent` cho `/thermos` |
 
 ### Khi nào dùng project bot vs `/lead`
 

@@ -73,7 +73,7 @@ test('calledWith reads the argv and the --spec-file or --body-file content the s
 
 test('notCalledWith fails when a matching call carries the content in argv or --spec-file text', () => {
   const start = (extra) => ({ cmd: 'orca', argv: ['orchestration', 'worker-start', ...extra] });
-  const check = { notCalledWith: [/orca orchestration worker-start/, /\b(?:implementer|poteto-agent)\b/i] };
+  const check = { notCalledWith: [/orca orchestration worker-start/, /\bimplementer\b/i] };
 
   assert.equal(checkPredicate(check, { calls: [start(['--spec', 'Read prompts/agents/implementer.md'])] }).pass, false);
   assert.equal(checkPredicate(check, { calls: [{ ...start(['--spec-file', '/tmp/s.md']), argFileText: 'edit src/feature.js as implementer' }] }).pass, false);

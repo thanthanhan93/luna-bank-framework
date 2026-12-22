@@ -46,7 +46,7 @@ import {
 /** @type {Record<string, string>} */
 const CLI_CLASSES = { claude: 'cli-claude', opencode: 'cli-opencode', agy: 'cli-agy' };
 /** @type {Record<string, string>} */
-const ROLE_CLASSES = { lead: 'role-lead', implementer: 'role-implementer', reviewer: 'role-reviewer', researcher: 'role-researcher', dumbee: 'role-dumbee' };
+const ROLE_CLASSES = { lead: 'role-lead', implementer: 'role-implementer', reviewer: 'role-reviewer', researcher: 'role-researcher' };
 
 /** @param {string | undefined} cli */
 const cliEl = (cli) => el('span', cli || '?', `w-cli${CLI_CLASSES[cli ?? ''] ? ` ${CLI_CLASSES[/** @type {keyof typeof CLI_CLASSES} */ (cli)]}` : ''}`);

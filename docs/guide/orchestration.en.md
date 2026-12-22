@@ -48,8 +48,8 @@
 
     ---
 
-    Workers (`implementer`, `researcher`, `thinker`, `dumbee`) execute assigned tasks and report results or errors.
-    The reviewer is always independent of the writer; when a testable `Intent` needs clarifying before launching a lead, the project bot (`prompts/bots/bot.md`) discusses scope with you and writes the ticket (or hires `researcher`, `thinker`, `reviewer`, or `dumbee` for deep reading).
+    Workers (`implementer`, `researcher`, `thinker`) execute assigned tasks and report results or errors.
+    The reviewer is always independent of the writer; when a testable `Intent` needs clarifying before launching a lead, the project bot (`prompts/bots/bot.md`) discusses scope with you and writes the ticket (or hires `researcher`, `thinker`, `reviewer` for deep reading).
 
 </div>
 
@@ -322,7 +322,7 @@ flowchart TD
     SS -->|"Miss after 5 s"| F["Log .cache/role-map-misses.jsonl<br/>Fail open to main mode"]:::error
 ```
 
-- **Per-role context ownership:** When `SessionStart` finds the role in `.cache/role-map/<handle>.json`, `lead` keeps the full main context and writes session logs, while worker roles (`implementer`, `reviewer`, `researcher`, `thinker`, `dumbee`) switch to subagent context and skip stubs and logs.
+- **Per-role context ownership:** When `SessionStart` finds the role in `.cache/role-map/<handle>.json`, `lead` keeps the full main context and writes session logs, while worker roles (`implementer`, `reviewer`, `researcher`, `thinker`) switch to subagent context and skip stubs and logs.
 - **Automatic role-map creation:** `bank ledger-hook` reads `Read .../prompts/agents/<role>.md` (or `/lead <id>` / `prompts/commands/lead/SKILL.md`), gets `ORCA_TERMINAL_HANDLE` from the output (or `orca orchestration worker-show`), and writes the `dispatch` row to `work/<project>/ledger/<YYYY-MM>.jsonl` plus `.cache/role-map/<handle>.json`. `bank role-register` remains only for manual use when the hook did not run.
 
 === "1. Create & claim worktree"
