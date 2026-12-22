@@ -116,8 +116,8 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
 ??? info "Choosing CLI, presets, models, effort, and `agy` quota recovery"
     **Choosing CLI (`prompts/protocol/dispatch.md` `Presets`):**
 
-    One CLI runs a ticket: `lead` and its in-session subagents stay on the lead's CLI.
-    `Presets` picks the CLI when a bot launches a `lead` or hires a `researcher`, or when you explicitly name a CLI or model (`provider/model` runs on `opencode`).
+    One CLI runs a lead turn: the lead and all its helpers share it, and a new lead turn on the same ticket may use another preset.
+    `Presets` picks the CLI when a bot launches a `lead` or hires a `researcher` before a lead exists, or when you explicitly name a CLI or model (`provider/model` runs on `opencode`).
 
     | Preset | lead | implementer | reviewer | researcher |
     |---|---|---|---|---|
@@ -142,7 +142,7 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
     | Lead | `role-lead` | `jet-general/glm-5p3-flash` | `gemini-helium` |
     | Escalation (two failed reviews) | `opus` | `jet-general/ember-1` | `gemini-4-neon` (`high` effort) |
 
-    Default effort is `medium`, and the bot (for a lead) or the lead (for its helpers) picks another level by complexity; on `agy`, `reviewer` must always name `Gemini Neon` explicitly because omitting the model inherits the lead's model.
+    Default effort is `medium` (except `opencode`, which uses `-` — the model's own default variant, passing bare `provider/model` with no `#variant`), and the bot (for a lead) or the lead (for its helpers) picks another level by complexity; on `agy`, `reviewer` must always name `Gemini Neon` explicitly because omitting the model inherits the lead's model.
     A model you name overrides the default table; effort never exceeds the top of the target CLI's effort ladder.
 
     - `claude`: `--agent claude --model <model> --effort <level>` (ladder: `low`, `medium`, `high`, `xhigh`, `max`).
