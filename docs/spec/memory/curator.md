@@ -285,7 +285,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 | A declined draft is stored only with a supplied reason; the review flow identifies an agent-written reason. | prompt: prompts/commands/curate/SKILL.md § Steps; test: bin/feature/curate/apply.test.mjs "apply --yes: declined with only decline_hint (no user reason) exits 1, nothing appended" |
 | The lock-staleness age and the running-to-failed age are one value, `curate.lock_stale_ms`, and it exceeds the worst-case run. | test: bin/entity/run-state.test.mjs "runState and isLockHeld share curate.lock_stale_ms: a running run and a pid-less lock of one age turn stale together"; test: bin/feature/curate/driver.test.mjs "driver: RUN_FAILED_AFTER_MS exceeds the worst-case run (every stage respawned once, one extractor batch)" |
 | The decision ledger is replaced whole under a per-bank lock; concurrent writers keep every decision; a stale lock is reclaimed. | test: bin/entity/ledger.test.mjs "recordDecisions: concurrent writers in separate processes keep every decision" |
-| A ready run never expires; prune deletes only failed, reviewed and closed runs, and status-less run dirs, older than `curate.prune_days`. | test: bin/entity/run-state.test.mjs "pruneRuns: failed and reviewed runs older than 30 days go; ready (even 40 days), running, fresh, legacy and non-run entries stay" |
+| A ready run never expires; prune deletes only failed, reviewed and closed runs, and status-less run dirs, older than `curate.prune_days`. | test: bin/entity/run-state.test.mjs "pruneRuns: failed, reviewed and closed runs older than 30 days go; ready (even 40 days), running, fresh, legacy and non-run entries stay" |
 
 ## Reference
 
@@ -306,7 +306,7 @@ By design, counted as signals, not defects: orphan stubs, a session with two log
 - C2 `bin/feature/log-stub.mjs:249`: a session that continues after archive writes a new log at the old path and a fresh stub found only in `log/`; that stub is noise unless it pairs; intent: by design, a signal.
 - C3 `bin/feature/curate/archive.mjs:190-206`: a writer that replaces `log/<name>` between link and unlink loses that write; intent: accepted risk (owner, 2026-11-15), one syscall window.
 - R4/G1 `bin/feature/curate/prep.mjs:125-127`, `bin/entity/run-state.mjs:147`: a deterministic failure on the oldest batch repeats every cooldown, since only `infra` failures trip the breaker and `--max-batches` takes the same oldest batches; intent: watched (Undecided Q1).
-- G8 `bin/feature/curate/bg.mjs:50`: background curate takes one batch per review cycle, so uncurated logs pile up behind an unreviewed run; intent: by design while only one run can be `ready` (owner, 2026-11-14).
+- G8 `bin/feature/curate/bg.mjs:50`: background curate takes up to `curate.max_batches_per_run_count` (`3`) batches per review cycle via `--max-batches`, so uncurated logs beyond the cap pile up behind an unreviewed run; intent: by design while only one run can be `ready` (owner, 2026-11-14).
 - A1 `bin/feature/curate/archive.mjs:122-134`: a declined draft is resolved, so its source is archived; intent: by design (owner, 2026-11-14): a later log with the same lesson is drafted again with `declined_before`.
 
 ### Undecided

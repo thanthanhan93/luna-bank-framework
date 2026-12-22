@@ -33,6 +33,7 @@ test('readCurateCache aggregates runs, role retries, funnels, scopeCounts, and f
     const day24 = new Date(2026, 10, 24, 10, 0, 0).getTime();
     writeFileSync(join(curateRoot, 'runs.jsonl'), [
       { run: '20261124-120000-proj', state: 'ready', manual: true, costUsd: 1.2, durationMs: 60000, at: day24 },
+      { run: '20261124-123000-proj', state: 'closed', costUsd: 0.2, durationMs: 10000, at: day24 },
       { run: '20261124-130000-proj', state: 'failed', class: 'timeout', step: 'draft', costUsd: 0.5, durationMs: 30000, at: day24 },
     ].map((r) => JSON.stringify(r)).join('\n') + '\n');
 
@@ -60,12 +61,13 @@ test('readCurateCache aggregates runs, role retries, funnels, scopeCounts, and f
     writeFileSync(join(r1, 'findings.jsonl'), JSON.stringify({ step: 'verify', severity: 'fail', message: 'verify failed' }) + '\n');
 
     const c = readCurateCache(root, NOW_MS);
-    assert.equal(c.totalRuns, 2);
-    assert.equal(c.okRuns, 1);
+    assert.equal(c.totalRuns, 3);
+    assert.equal(c.okRuns, 2);
     assert.equal(c.failRuns, 1);
     assert.equal(c.manualRuns, 1);
     assert.equal(c.failedCost, 0.5);
     assert.equal(c.failClasses.get('timeout'), 1);
+    assert.equal(c.failClasses.get('unknown'), undefined);
     assert.equal(c.roleCalls, 2);
     assert.equal(c.retryCalls, 1);
     assert.equal(c.retryByRole.get('drafter'), 1);

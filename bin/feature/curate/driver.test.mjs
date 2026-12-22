@@ -676,6 +676,16 @@ test('driver resume: unknown-cost calls of the failed run carry over (W1)', asyn
   assert.equal(readRunEnds(w.cacheDir)[0].costUnknown, 0);
 });
 
+test('driver resume: preserves left from units.json in status.json and runs.jsonl', async () => {
+  const w = world();
+  failedRun(w, { roles: [R('extractor', 1, true), R('drafter', 1, false)] });
+  const u = JSON.parse(readFileSync(join(w.runDir, 'units.json'), 'utf8'));
+  writeFileSync(join(w.runDir, 'units.json'), JSON.stringify({ ...u, left: 4 }));
+  assert.equal(await w.run({ resume: '20260101-000000-demo' }), 0);
+  assert.equal(w.status().left, 4);
+  assert.equal(readRunEnds(w.cacheDir)[0].left, 4);
+});
+
 test('driver: extractor prompt lists the existing projects (knowledge/ and work/ folders, not global)', async () => {
   const w = world();
   const bank = join(w.cacheDir, '..');

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { runT, flow, verify, putIn } from '../../testkit.mjs';
 import { runFiles } from '../../entity/run.mjs';
@@ -36,6 +36,26 @@ test('apply and commit LBF-337: a running run with 0 non-skip drafts allows appl
   const c = runT(b, 'curate', 'commit', '--run', id);
   assert.equal(c.status, 0, c.stderr);
   assert.ok(existsSync(runFiles(d).committed), 'committed.txt written');
+});
+
+test('apply LBF-337: a running run without verify/summary.txt refuses apply --yes none even when drafts.json is absent', () => {
+  const { b, id, d } = flow();
+  const origDrafts = readFileSync(runFiles(d).drafts, 'utf8');
+  rmSync(runFiles(d).drafts, { force: true });
+  assert.equal(existsSync(runFiles(d).summary), false);
+  assert.equal(existsSync(runFiles(d).drafts), false);
+  putIn(runFiles(d).status, JSON.stringify({ state: 'running', project: 'p', step: 'draft', at: Date.now() }));
+  const bad = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none');
+  assert.notEqual(bad.status, 0, bad.stdout);
+  assert.match(bad.stderr, new RegExp(`run ${id} is running, not ready`));
+  assert.equal(existsSync(runFiles(d).apply), false);
+  putIn(runFiles(d).drafts, origDrafts);
+  assert.equal(verify(b, id).status, 0);
+  putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/r.md', claims: ['2026-01-01-0100-a.md:8'], skip: 'covered', reason: 'dup' }]));
+  assert.ok(existsSync(runFiles(d).summary), 'verify/summary.txt written');
+  const ok = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none');
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.ok(existsSync(runFiles(d).apply), 'apply.json written');
 });
 
 test('apply AP1: a ready run is applied', () => {

@@ -56,12 +56,12 @@
         },
         {
           "path": "bin/feature/curate/prep.mjs",
-          "line": 104,
-          "label": "--one-batch: rest stays uncurated"
+          "line": 175,
+          "label": "--max-batches (default 3): rest stays uncurated"
         }
       ],
       "label": "Chọn log (prep)",
-      "sublabel": "logs + stubs, >= 8 log, 1 batch",
+      "sublabel": "logs + stubs, >= 8 log, <= 3 batch",
       "tag": "curate-bg | /curate"
     },
     {

@@ -150,7 +150,7 @@ function resumeStep(S, cost, attempts, unknown) {
     if (l.costUnknown) unknown.n++;
     if (l.ok) S.done.add(role); else S.done.delete(role);
   }
-  S.id = st.run || S.resume; S.units = R.units.length; S.nb = R.batches.length; S.runDir = realOrSelf(dir);
+  S.id = st.run || S.resume; S.units = R.units.length; S.nb = R.batches.length; S.left = Number.isInteger(R.left) ? R.left : 0; S.runDir = realOrSelf(dir);
   S.common = { bank: S.bank, repo: ROOT, project: S.project };
   return null;
 }
