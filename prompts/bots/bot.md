@@ -4,7 +4,7 @@ context: [rules, skills, protocol, glossary]
 # {{NAME}}
 
 {{REPOS}}
-Preset: `{{PRESET}}` (Read `prompts/protocol/dispatch.md` and `prompts/pstack/models.md` for CLI and model choices).
+{{PRESET_LINE}}
 
 1. **Discuss and write tickets.**
    - Scope or intent unclear: discuss with the owner until the ticket has a checkable finish line (`Intent:`).
