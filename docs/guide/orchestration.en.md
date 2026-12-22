@@ -136,13 +136,13 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
     | Role | claude | opencode | agy |
     |---|---|---|---|
     | Implementer: feature, refactoring | sonnet | `jet-general/glm-5p3-flash` | `gemini-helium` |
-    | Implementer: bug-fix | sonnet | `jet-general/glm-5p3` | `gemini-helium` |
-    | Implementer: perf-issue | opus | `jet-general/glm-5p3` | `gemini-helium` |
+    | Implementer: bug-fix | sonnet | `jet-general/glm-5p3-flash` | `gemini-helium` |
+    | Implementer: perf-issue | opus | `jet-general/glm-5p3-flash` | `gemini-helium` |
     | Reviewer | opus | `jet-general/glm-5p3` | `gemini-4-neon` |
     | Lead | `role-lead` | `jet-general/glm-5p3-flash` | `gemini-helium` |
     | Escalation (two failed reviews) | `opus` | `jet-general/ember-1` | `gemini-4-neon` (`high` effort) |
 
-    Default effort is `medium` (except `opencode`, which uses `-` — the model's own default variant, passing bare `provider/model` with no `#variant`), and the bot (for a lead) or the lead (for its helpers) picks another level by complexity; on `agy`, `reviewer` must always name `Gemini Neon` explicitly because omitting the model inherits the lead's model.
+    Default effort is `medium` (except `opencode`, which uses `-` — the model's own default variant, passing bare `provider/model` with no `#variant`), and the bot (for a lead) or the lead (for its helpers) picks another level by complexity; on `agy`, an in-session subagent must always name the model explicitly (the display name from `agy models`) because an omitted `Model` inherits the lead's model.
     A model you name overrides the default table; effort never exceeds the top of the target CLI's effort ladder.
 
     - `claude`: `--agent claude --model <model> --effort <level>` (ladder: `low`, `medium`, `high`, `xhigh`, `max`).

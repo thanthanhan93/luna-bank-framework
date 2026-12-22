@@ -136,13 +136,13 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
     | Vai | claude | opencode | agy |
     |---|---|---|---|
     | Implementer: feature, refactoring | sonnet | `jet-general/glm-5p3-flash` | `gemini-helium` |
-    | Implementer: bug-fix | sonnet | `jet-general/glm-5p3` | `gemini-helium` |
-    | Implementer: perf-issue | opus | `jet-general/glm-5p3` | `gemini-helium` |
+    | Implementer: bug-fix | sonnet | `jet-general/glm-5p3-flash` | `gemini-helium` |
+    | Implementer: perf-issue | opus | `jet-general/glm-5p3-flash` | `gemini-helium` |
     | Reviewer | opus | `jet-general/glm-5p3` | `gemini-4-neon` |
     | Lead | `role-lead` | `jet-general/glm-5p3-flash` | `gemini-helium` |
     | Escalation (fail review 2 lần) | `opus` | `jet-general/ember-1` | `gemini-4-neon` (mức `high`) |
 
-    Effort mặc định là `medium` (riêng `opencode` dùng `-` — variant mặc định của model, truyền `provider/model` không kèm `#variant`), bot (cho lead) và lead (cho helper) chọn mức khác theo độ phức tạp; trên `agy`, `reviewer` luôn phải nêu đích danh `Gemini Neon` vì bỏ trống model sẽ kế thừa model của lead.
+    Effort mặc định là `medium` (riêng `opencode` dùng `-` — variant mặc định của model, truyền `provider/model` không kèm `#variant`), bot (cho lead) và lead (cho helper) chọn mức khác theo độ phức tạp; trên `agy`, subagent gọi trong session luôn phải nêu đích danh model (tên hiển thị từ `agy models`) vì bỏ trống `Model` sẽ kế thừa model của lead.
     Model bạn nêu thắng bảng mặc định; effort không bao giờ vượt đỉnh thang effort của CLI đích.
 
     - `claude`: `--agent claude --model <model> --effort <level>` (thang: `low`, `medium`, `high`, `xhigh`, `max`).
