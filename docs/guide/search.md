@@ -3,7 +3,7 @@
 !!! abstract "Tóm tắt trong 10 giây"
     `bank search` tìm kiếm các **knowledge note** trong `knowledge/` bằng cách kết hợp khớp từ khóa (**FTS**) và khớp theo nghĩa (**semantic**), rồi trả về tối đa 5 note mặc định để bạn mở đọc và kiểm chứng `source`.
     Khi embedding lỗi hoặc `OLLAMA_HOST` không phải loopback, lệnh tự rơi về `fts-only`; nếu cả `bank search` lỗi, chuỗi fallback chuyển sang `rg -i` trực tiếp trên `knowledge/`.
-    Nguồn chính thức: `docs/spec/memory/README.md` (mục Search), `prompts/protocol/knowledge.md` và `bin/feature/search.mjs`.
+    Nguồn chính thức: `docs/spec/memory/README.md` (mục Search), `prompts/protocol/knowledge.md` và `bin/feature/bank/search.mjs`.
 
 ## Các thành phần chính
 
@@ -202,4 +202,4 @@ RRF (Reciprocal Rank Fusion)
 
 - Đặc tả Search: `docs/spec/memory/README.md` (mục Search).
 - Protocol tra cứu knowledge: `prompts/protocol/protocol.md` (mục Knowledge) và `prompts/protocol/knowledge.md`.
-- Implementation search và index: `bin/feature/search.mjs:15-287`.
+- Implementation search và index: `bin/feature/bank/search.mjs`.

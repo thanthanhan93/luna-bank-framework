@@ -1,9 +1,9 @@
 # pstack: playbook, skill, principle và agent
 
 !!! abstract "Tóm tắt trong 10 giây"
-    **pstack** (ghim ở bản `0.9.155` trong `prompts/pstack/version`) là plugin quy trình giúp agent đi từ lúc nhận yêu cầu đến khi mở PR đã kiểm chứng, gồm **22** playbook, **44** skill chủ động, **24** principle bị động và **4** agent chuyên biệt.
+    **pstack** (ghim ở bản `0.9.185` trong `prompts/pstack/version`) là plugin quy trình giúp agent đi từ lúc nhận yêu cầu đến khi mở PR đã kiểm chứng, gồm **22** playbook, **45** skill chủ động, **24** principle bị động và **4** agent chuyên biệt.
     Trong repo này, `prompts/pstack/bank.md` nối quy trình với memory bank; `prompts/bots/bot.md` và `prompts/commands/lead/SKILL.md` chạy ticket theo `prompts/protocol/dispatch.md` (`Roles` và `Presets`).
-    Định nghĩa gốc nằm ở `~/.claude/plugins/cache/pstack-claude/pstack/0.9.155/`.
+    Định nghĩa gốc nằm ở `~/.claude/plugins/cache/pstack-claude/pstack/0.9.185/`.
 
 ## Bốn thành phần của pstack
 
@@ -16,7 +16,7 @@
     Danh sách bước cụ thể theo từng loại việc (sửa bug, thêm feature, điều tra, dọn worktree).
     Playbook không có lệnh slash riêng; `/poteto-mode` tự khớp yêu cầu và chép các bước vào todo list.
 
--   :material-flash-outline:{ .lg } **44 Skill chủ động (`skills/*/SKILL.md`)**
+-   :material-flash-outline:{ .lg } **45 Skill chủ động (`skills/*/SKILL.md`)**
 
     ---
 
@@ -40,8 +40,8 @@
 
 ## Một phiên chạy bắt đầu và đi qua các bước nào?
 
-Khi mở phiên, `hooks/hooks.json` chạy `hooks/session-start.sh` cho các sự kiện `startup|resume|clear|compact`.
-Nếu chưa tắt hook, script nạp `hooks/session-start-context.md` (hoặc bản tương ứng theo runtime) vào đầu phiên để kích hoạt cơ chế chọn luồng dưới đây.
+Khi mở phiên, `hooks/hooks.json` của plugin pstack (trong `~/.claude/plugins/cache/pstack-claude/pstack/0.9.185/`) chạy `hooks/session-start.sh` cho các sự kiện `startup|resume|clear|compact`. <!-- example-path -->
+Nếu chưa tắt hook, script nạp `hooks/session-start-context.md` (cũng trong plugin cache, hoặc bản tương ứng theo runtime) vào đầu phiên để kích hoạt cơ chế chọn luồng dưới đây. <!-- example-path -->
 
 ```mermaid
 flowchart TD
@@ -56,8 +56,8 @@ flowchart TD
 
 ### Ba đường kích hoạt chính
 
-1. **Tự động qua `poteto-mode`**: theo `hooks/session-start-context.md`, agent bắt buộc gọi `poteto-mode` khi việc chạm hơn một file, đổi signature được chỗ khác gọi, cần quyết định kiến trúc/thiết kế, là bug chưa rõ nguyên nhân hoặc bài toán hiệu năng.
-2. **Gọi thẳng skill hoặc playbook**: khi ý định đã rõ, `hooks/session-start-context.md` cho phép vào thẳng `/tdd`, `/architect`, `/how`, `/why`, `/arena`, `/interrogate`, hoặc bạn gõ `/<tên-skill>`. Bên trong `/poteto-mode`, `skills/poteto-help/SKILL.md` ghi nhận các cụm gọi thẳng playbook: `"babysit this pr"`, `"land the stack"`, `"take over this branch"`, `"pause safely"`, `"full autopilot on this queue"`, `"stack them, don't ship"`, `"run the eval playbook"`.
+1. **Tự động qua `poteto-mode`**: theo `hooks/session-start-context.md` (plugin cache), agent bắt buộc gọi `poteto-mode` khi việc chạm hơn một file, đổi signature được chỗ khác gọi, cần quyết định kiến trúc/thiết kế, là bug chưa rõ nguyên nhân hoặc bài toán hiệu năng. <!-- example-path -->
+2. **Gọi thẳng skill hoặc playbook**: khi ý định đã rõ, `hooks/session-start-context.md` (plugin cache) cho phép vào thẳng `/tdd`, `/architect`, `/how`, `/why`, `/arena`, `/interrogate`, hoặc bạn gõ `/<tên-skill>`. Bên trong `/poteto-mode`, `skills/poteto-help/SKILL.md` ghi nhận các cụm gọi thẳng playbook: `"babysit this pr"`, `"land the stack"`, `"take over this branch"`, `"pause safely"`, `"full autopilot on this queue"`, `"stack them, don't ship"`, `"run the eval playbook"`. <!-- example-path -->
 3. **Override tự hành trong phiên**: `skills/poteto-mode/SKILL.md` (`Autonomy`) quy định các cụm `"Don't stop"`, `"going to bed"`, `"run until done"`, `"be fully autonomous"` giữ agent chạy tiếp qua các bước có thể đảo ngược mà không dừng hỏi.
 
 Nếu quên lệnh hoặc cần hỏi cách cấu hình, dùng `/poteto-help` (`skills/poteto-help/SKILL.md`); lệnh này chỉ trả lời cách dùng và gợi ý prompt mẫu, không tự khởi chạy tác vụ tốn token.
@@ -76,7 +76,7 @@ Nếu quên lệnh hoặc cần hỏi cách cấu hình, dùng `/poteto-help` (`
 === "1. Nạp hook & định tuyến"
 
     Bạn mở phiên và yêu cầu thêm một cờ CLI mới chạm 3 file.
-    `SessionStart` hook đã nạp `hooks/session-start-context.md`, thấy điều kiện sửa hơn 1 file nên agent tự kích hoạt `poteto-mode`.
+    `SessionStart` hook của pstack đã nạp `hooks/session-start-context.md` (plugin cache), thấy điều kiện sửa hơn 1 file nên agent tự kích hoạt `poteto-mode`. <!-- example-path -->
 
 === "2. Khớp playbook `feature`"
 
@@ -197,11 +197,11 @@ flowchart LR
 ```
 
 !!! warning "Playbook `babysit` thay thế skill `babysit`"
-    Playbook `babysit` thay thế trực tiếp skill `babysit` đi kèm plugin (`babysit.md:3`, `poteto-mode/SKILL.md:30`), nên yêu cầu trong `poteto-mode` không định tuyến sang skill đó.
+    Playbook `babysit` thay thế trực tiếp skill `babysit` đi kèm plugin (`playbooks/babysit.md` `### Babysit`, `poteto-mode/SKILL.md` `## Non-negotiables`), nên yêu cầu trong `poteto-mode` không định tuyến sang skill đó.
 
 ??? info "Chi tiết của `opening-a-pr`, `shipping` và `worktree-cleanup`"
     - **`opening-a-pr`**: chạy `deslop` trước khi commit; không tự gọi `why` hay `babysit`.
-    - **`shipping`**: ở bước 5 (`shipping.md:15`), chuyển các lý do `BLOCKER` từ watcher sang `playbooks/babysit.md` để xử lý.
+    - **`shipping`**: ở bước 5 (`playbooks/shipping.md` `### Shipping`), chuyển các lý do `BLOCKER` từ watcher sang `playbooks/babysit.md` để xử lý.
     - **`worktree-cleanup`**: dùng `principle-build-the-lever`, `principle-encode-lessons-in-structure`, `principle-guard-the-context-window`, `principle-prove-it-works` để kiểm tra transcript trước khi xóa worktree.
 
 #### Nhóm Chạy dài, Đa pha, Meta & Eval

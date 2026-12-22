@@ -11,7 +11,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "82cb864ba494a0269dea3ef310e7cf479a19736e"
+      "revision": "7dee416d20624ce7b5a7bb637cb02eecb1131243"
     }
   },
   "participants": [
@@ -23,8 +23,6 @@
       "sources": [
         {
           "path": "hooks/hooks.json",
-          "line": 1,
-          "end_line": 184,
           "label": "hooks config"
         }
       ]
@@ -36,22 +34,16 @@
       "sublabel": "bin/ cmd → feature → entity",
       "sources": [
         {
-          "path": "bin/feature/context.mjs",
-          "line": 140,
-          "end_line": 179,
-          "label": "context outputs"
+          "path": "bin/feature/session/context.mjs",
+          "label": "contextMain"
         },
         {
-          "path": "bin/feature/log-stub.mjs",
-          "line": 34,
-          "end_line": 43,
-          "label": "log stub"
+          "path": "bin/feature/session/log-stub.mjs",
+          "label": "logStub"
         },
         {
-          "path": "bin/feature/guard-dispatch.mjs",
-          "line": 125,
-          "end_line": 130,
-          "label": "guard dispatcher"
+          "path": "bin/feature/guard/guard-dispatch.mjs",
+          "label": "dispatch"
         }
       ]
     },
@@ -63,8 +55,6 @@
       "sources": [
         {
           "path": "prompts/commands/log/SKILL.md",
-          "line": 1,
-          "end_line": 18,
           "label": "/log skill"
         }
       ]
@@ -83,9 +73,7 @@
       "sources": [
         {
           "path": "prompts/protocol/protocol.md",
-          "line": 1,
-          "end_line": 73,
-          "label": "protocol"
+          "label": "Memory bank protocol"
         }
       ]
     }

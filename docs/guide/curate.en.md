@@ -290,6 +290,7 @@ Run these commands at the repo holding `bin/bank.mjs`.
 
 - **Manual branches:** `/curate` receives `run <id> ready|running|started` (an existing `ready` run is reused; a `running` run is not restarted). `/curate all` processes projects one at a time; each `ready` run still needs its own review and commit.
 - **Waiting:** `curate status <run-id> --wait` exits `0` (`ready`/`reviewed`), `2` (still running), `1` (failed — check `--why` and stop; only run `drive --resume` on request), and `3` (unreadable run). If `drive` reports `nothing to curate` or `locked`, there is no new run to review.
+- **Empty runs auto-close:** If verification leaves zero non-skip drafts, the driver runs `apply --yes none` and `commit` itself and records `closed` in `status.json` instead of leaving a `ready` run waiting for review.
 
 ??? info "Audit metrics (`curate-*`) and spec sources"
     | `curate-*` code | Question it measures |
@@ -311,7 +312,7 @@ Run these commands at the repo holding `bin/bank.mjs`.
 
     `curate-review-seconds-per-draft` is in the audit spec but has no dedicated measuring script in `bin/feature/audit/measure/` yet.
 
-    **Sources:** `docs/map/curate.md:4-25`, `prompts/commands/curate/SKILL.md:20-60`, `bin/entity/log-list.mjs:48-84`, `config/defaults.json:75-90` and `118-129`, `bin/feature/curate/bg.mjs:22-54` and `101-147`, `bin/feature/curate/prep.mjs:40-144`, `bin/entity/run-state.mjs:38-68` and `93-118`, `bin/feature/curate/driver.mjs:90-168` and `267-289`, `bin/feature/curate/apply.mjs:57-150` and `282-448`, `bin/feature/curate/archive.mjs:89-188`, `bin/feature/curate/commit.mjs:16-158`, `docs/spec/audit/instruments.md:27-37`, `222-240`, `344-447`.
+    **Sources:** `docs/map/curate.md`, `prompts/commands/curate/SKILL.md`, `bin/entity/log-list.mjs` (`readSessionPids`, `sessionEnded`, `logState`), `config/defaults.json` (`curate`, `windows`, `timeouts`), `bin/feature/curate/bg.mjs` (`pick`, `gate`, `curateBg`), `bin/feature/curate/prep.mjs` (`parseOptions`, `collectEntries`, `classifyUnits`, `packBatches`, `writeRun`), `bin/entity/run-state.mjs` (`STATES`, `runState`, `openRuns`, `recentFailure`), `bin/feature/curate/driver.mjs` (`prepStep`, `resumeStep`, `verifyStep`), `bin/feature/curate/apply.mjs` (`mergeApplyLog`, `recoverApply`, `reviewDrops`, `buildPlan`, `writeDrafts`, `recordDeclines`, `applyChosen`, `draftWrite`, `apply`), `bin/feature/curate/archive.mjs` (`readOutcomes`, `holdUnresolvedReports`, `holdUnresolvedDrafts`, `holdUnitPairs`, `archiveOne`), `bin/feature/curate/commit.mjs` (`skipDecisions`, `outcomesOf`, `hasUndecidedDraft`, `decisionsOf`, `recordSkips`, `archiveResolved`, `commitMessage`), `docs/spec/audit/instruments.md`.
 
 ## Glossary
 

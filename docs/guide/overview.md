@@ -39,7 +39,7 @@ hide:
 
 -   :material-recycle:{ .lg } **Curate**
 
-    Write path của `/curate`: log thành note, rule, skill.
+    Write path của `/curate`: log thành rule và skill.
 
     [:octicons-link-external-16: Mở sơ đồ](/overview/06-curate.html){ target=_blank }
 

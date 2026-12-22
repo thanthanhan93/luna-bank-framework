@@ -60,7 +60,7 @@ Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/
 - Adding to `prompts/protocol/protocol.md` or `prompts/protocol/glossary.md`: run `node bin/bank.mjs check`: the session-start load stays under the context limit (no `warn: context session` line).
 
 ## Testing prompt changes
-Applies to any edit of text an agent reads (`prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/bots/`, `prompts/agents/`, `rules/`, hook output in `bin/feature/context.mjs`).
+Applies to any edit of text an agent reads (`prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/bots/`, `prompts/agents/`, `rules/`, hook output in `bin/feature/session/context.mjs`).
 Question answered: is the new text better, or at least not worse, than the old.
 Renaming, moving or deleting a prompt file is a path change, not a wording change: run `node --test bin/prompt-refs.test.mjs` and fix every reported reference in the same commit (owner rule: `docs/policies/coding-standards.md`, `structure[prompt-refs]`).
 

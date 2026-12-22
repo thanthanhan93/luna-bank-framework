@@ -290,6 +290,7 @@ Chạy các lệnh sau tại repo chứa `bin/bank.mjs`.
 
 - **Các nhánh thủ công:** `/curate` nhận `run <id> ready|running|started` (run `ready` có sẵn được dùng lại, run `running` không khởi động lại). `/curate all` xử lý từng dự án một, mỗi run `ready` vẫn duyệt và commit riêng.
 - **Chờ tiến trình:** `curate status <run-id> --wait` trả mã `0` (`ready`/`reviewed`), mã `2` (còn chạy), mã `1` (lỗi — xem `--why` rồi dừng, chỉ `drive --resume` khi bạn yêu cầu) và mã `3` (không đọc được run). Nếu `drive` báo `nothing to curate` hoặc `locked`, không có run mới.
+- **Run rỗng tự đóng:** Nếu sau khi verify không còn draft nào (0 draft), driver tự chạy `apply --yes none` và `commit`, ghi trạng thái `closed` trong `status.json` thay vì giữ run `ready` chờ duyệt.
 
 ??? info "Các chỉ số audit (`curate-*`) và nguồn đặc tả"
     | Mã `curate-*` | Câu hỏi được đo |
@@ -311,7 +312,7 @@ Chạy các lệnh sau tại repo chứa `bin/bank.mjs`.
 
     `curate-review-seconds-per-draft` có trong đặc tả audit nhưng chưa có script đo riêng trong `bin/feature/audit/measure/`.
 
-    **Nguồn:** `docs/map/curate.md:4-25`, `prompts/commands/curate/SKILL.md:20-60`, `bin/entity/log-list.mjs:48-84`, `config/defaults.json:75-90` và `118-129`, `bin/feature/curate/bg.mjs:22-54` và `101-147`, `bin/feature/curate/prep.mjs:40-144`, `bin/entity/run-state.mjs:38-68` và `93-118`, `bin/feature/curate/driver.mjs:90-168` và `267-289`, `bin/feature/curate/apply.mjs:57-150` và `282-448`, `bin/feature/curate/archive.mjs:89-188`, `bin/feature/curate/commit.mjs:16-158`, `docs/spec/audit/instruments.md:27-37`, `222-240`, `344-447`.
+    **Nguồn:** `docs/map/curate.md`, `prompts/commands/curate/SKILL.md`, `bin/entity/log-list.mjs` (`readSessionPids`, `sessionEnded`, `logState`), `config/defaults.json` (`curate`, `windows`, `timeouts`), `bin/feature/curate/bg.mjs` (`pick`, `gate`, `curateBg`), `bin/feature/curate/prep.mjs` (`parseOptions`, `collectEntries`, `classifyUnits`, `packBatches`, `writeRun`), `bin/entity/run-state.mjs` (`STATES`, `runState`, `openRuns`, `recentFailure`), `bin/feature/curate/driver.mjs` (`prepStep`, `resumeStep`, `verifyStep`), `bin/feature/curate/apply.mjs` (`mergeApplyLog`, `recoverApply`, `reviewDrops`, `buildPlan`, `writeDrafts`, `recordDeclines`, `applyChosen`, `draftWrite`, `apply`), `bin/feature/curate/archive.mjs` (`readOutcomes`, `holdUnresolvedReports`, `holdUnresolvedDrafts`, `holdUnitPairs`, `archiveOne`), `bin/feature/curate/commit.mjs` (`skipDecisions`, `outcomesOf`, `hasUndecidedDraft`, `decisionsOf`, `recordSkips`, `archiveResolved`, `commitMessage`), `docs/spec/audit/instruments.md`.
 
 ## Thuật ngữ
 

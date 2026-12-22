@@ -80,7 +80,7 @@ Witness giải thích vì sao guard tồn tại và không ảnh hưởng đến
 
 === "1. Khai báo `GUARD.md`"
 
-    Tạo `guards/global/no-force-push/GUARD.md` với frontmatter khai báo thời điểm, effect và điều kiện `match-*`, còn phần thân là thông điệp gửi cho agent:
+    Tạo `guards/global/no-force-push/GUARD.md` với frontmatter khai báo thời điểm, effect và điều kiện `match-*`, còn phần thân là thông điệp gửi cho agent: <!-- example-path -->
 
     ```markdown
     ---

@@ -3,7 +3,7 @@
 !!! abstract "10-second summary"
     `bank search` finds **knowledge notes** under `knowledge/` by combining keyword matching (**FTS**) and meaning-based matching (**semantic**), returning up to 5 notes by default so you can open them and verify `source`.
     When embeddings fail or `OLLAMA_HOST` is not loopback, it falls back to `fts-only`; if `bank search` itself errors, the fallback chain switches to `rg -i` directly on `knowledge/`.
-    Authoritative sources: `docs/spec/memory/README.md` (Search), `prompts/protocol/knowledge.md`, and `bin/feature/search.mjs`.
+    Authoritative sources: `docs/spec/memory/README.md` (Search), `prompts/protocol/knowledge.md`, and `bin/feature/bank/search.mjs`.
 
 ## Main parts
 
@@ -202,4 +202,4 @@ RRF (Reciprocal Rank Fusion)
 
 - Search specification: `docs/spec/memory/README.md` (Search).
 - Knowledge lookup protocol: `prompts/protocol/protocol.md` (Knowledge) and `prompts/protocol/knowledge.md`.
-- Search and index implementation: `bin/feature/search.mjs:15-287`.
+- Search and index implementation: `bin/feature/bank/search.mjs`.

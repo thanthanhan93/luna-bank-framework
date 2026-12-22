@@ -9,14 +9,22 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "82cb864ba494a0269dea3ef310e7cf479a19736e"
+      "revision": "7dee416d20624ce7b5a7bb637cb02eecb1131243"
     }
   },
   "stages": [
-    { "label": "Nguồn trong bank" },
-    { "label": "Producer" },
-    { "label": "Kênh theo CLI" },
-    { "label": "Session / Subagent" }
+    {
+      "label": "Nguồn trong bank"
+    },
+    {
+      "label": "Producer"
+    },
+    {
+      "label": "Kênh theo CLI"
+    },
+    {
+      "label": "Session / Subagent"
+    }
   ],
   "nodes": [
     {
@@ -28,7 +36,10 @@
       "row": 0,
       "tag": "framework",
       "sources": [
-        { "path": "bin/feature/context.mjs", "line": 25, "end_line": 28 }
+        {
+          "path": "bin/feature/session/context.mjs",
+          "label": "PROTOCOL & GLOSSARY"
+        }
       ]
     },
     {
@@ -40,7 +51,10 @@
       "row": 1,
       "tag": "nguyên rule, không cắt",
       "sources": [
-        { "path": "bin/feature/context.mjs", "line": 31, "end_line": 42 }
+        {
+          "path": "bin/feature/session/context.mjs",
+          "label": "RULES_HEAD & rulesOutput"
+        }
       ]
     },
     {
@@ -52,8 +66,14 @@
       "row": 2,
       "tag": "skills-sync",
       "sources": [
-        { "path": "bin/feature/context.mjs", "line": 72 },
-        { "path": "bin/feature/skills-sync.mjs", "line": 57, "end_line": 73 }
+        {
+          "path": "bin/feature/session/context.mjs",
+          "label": "skillsOutput"
+        },
+        {
+          "path": "bin/feature/setup/skills-sync.mjs",
+          "label": "syncProjectPass"
+        }
       ]
     },
     {
@@ -65,7 +85,10 @@
       "row": 3,
       "tag": "invalid_at",
       "sources": [
-        { "path": "bin/entity/note.mjs", "line": 7 }
+        {
+          "path": "bin/entity/note.mjs",
+          "label": "notesRoot"
+        }
       ]
     },
     {
@@ -77,7 +100,10 @@
       "row": 0,
       "tag": "context-switch.mjs",
       "sources": [
-        { "path": "bin/entity/context-switch.mjs", "line": 7, "end_line": 8 }
+        {
+          "path": "bin/entity/context-switch.mjs",
+          "label": "SWITCHABLE & SUBAGENT_SWITCHABLE"
+        }
       ]
     },
     {
@@ -89,7 +115,10 @@
       "row": 1,
       "tag": "context.mjs",
       "sources": [
-        { "path": "bin/feature/context.mjs", "line": 140, "end_line": 179 }
+        {
+          "path": "bin/feature/session/context.mjs",
+          "label": "contextMain"
+        }
       ]
     },
     {
@@ -101,8 +130,14 @@
       "row": 2,
       "tag": "note.mjs",
       "sources": [
-        { "path": "bin/entity/note.mjs", "line": 13 },
-        { "path": "bin/feature/search.mjs", "line": 134 }
+        {
+          "path": "bin/entity/note.mjs",
+          "label": "isInvalid"
+        },
+        {
+          "path": "bin/feature/bank/search.mjs",
+          "label": "syncNotes: isInvalid"
+        }
       ]
     },
     {
@@ -114,8 +149,14 @@
       "row": 3,
       "tag": "search.mjs",
       "sources": [
-        { "path": "bin/feature/search.mjs", "line": 60 },
-        { "path": "bin/feature/search.mjs", "line": 259 }
+        {
+          "path": "bin/feature/bank/search.mjs",
+          "label": "ftsQuery"
+        },
+        {
+          "path": "bin/feature/bank/search.mjs",
+          "label": "withRebuild"
+        }
       ]
     },
     {
@@ -127,7 +168,10 @@
       "row": 0,
       "tag": "OUT_MAX 10k",
       "sources": [
-        { "path": "hooks/hooks.json", "line": 3, "end_line": 59 }
+        {
+          "path": "hooks/hooks.json",
+          "label": "SessionStart hook"
+        }
       ]
     },
     {
@@ -139,7 +183,10 @@
       "row": 1,
       "tag": "e.system",
       "sources": [
-        { "path": "adapters/opencode/bank.js", "line": 179, "end_line": 214 }
+        {
+          "path": "adapters/opencode/bank.js",
+          "label": "systemText"
+        }
       ]
     },
     {
@@ -151,7 +198,10 @@
       "row": 2,
       "tag": ".agents/skills",
       "sources": [
-        { "path": "adapters/agy/bank.mjs", "line": 105, "end_line": 120 }
+        {
+          "path": "adapters/agy/bank.mjs",
+          "label": "HANDLERS.SessionStart"
+        }
       ]
     },
     {
@@ -163,7 +213,10 @@
       "row": 3,
       "tag": "sync khi stale",
       "sources": [
-        { "path": "bin/feature/search.mjs", "line": 128, "end_line": 146 }
+        {
+          "path": "bin/feature/bank/search.mjs",
+          "label": "open1: DatabaseSync"
+        }
       ]
     },
     {
@@ -186,24 +239,132 @@
     }
   ],
   "flows": [
-    { "id": "f1", "from": "protocol", "to": "ctx", "label": "glossary, protocol", "variant": "emphasis" },
-    { "id": "f2", "from": "rules", "to": "ctx", "label": "rules nguyên văn", "variant": "emphasis" },
-    { "id": "f3", "from": "skills", "to": "ctx", "label": "skills ≤40 dòng", "variant": "emphasis" },
-    { "id": "f4", "from": "knowledge", "to": "valid", "label": "notes", "variant": "default" },
-    { "id": "f5", "from": "valid", "to": "ctx", "label": "INDEX (agy)", "variant": "default" },
-    { "id": "f6", "from": "valid", "to": "search", "label": "note hợp lệ", "variant": "default" },
-    { "id": "f7", "from": "switch", "to": "ctx", "label": "off: im lặng", "variant": "security" },
-    { "id": "f8", "from": "ctx", "to": "cc_hook", "label": "stdout", "variant": "emphasis" },
-    { "id": "f9", "from": "ctx", "to": "oc_hook", "label": "execFile", "variant": "emphasis" },
-    { "id": "f10", "from": "ctx", "to": "agy_hook", "label": "execFile", "variant": "emphasis" },
-    { "id": "f11", "from": "cc_hook", "to": "main", "label": "SessionStart", "variant": "emphasis" },
-    { "id": "f12", "from": "oc_hook", "to": "main", "label": "e.system", "variant": "emphasis" },
-    { "id": "f13", "from": "agy_hook", "to": "main", "label": "injectSteps", "variant": "emphasis" },
-    { "id": "f14", "from": "cc_hook", "to": "child", "label": "SubagentStart", "variant": "dashed" },
-    { "id": "f15", "from": "oc_hook", "to": "child", "label": "parentID/worker", "variant": "dashed" },
-    { "id": "f16", "from": "agy_hook", "to": "child", "label": "isChild/worker", "variant": "dashed" },
-    { "id": "f17", "from": "search", "to": "db", "label": "sync", "variant": "dashed" },
-    { "id": "f18", "from": "search", "to": "main", "label": "KÉO: hits", "variant": "default" }
+    {
+      "id": "f1",
+      "from": "protocol",
+      "to": "ctx",
+      "label": "glossary, protocol",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f2",
+      "from": "rules",
+      "to": "ctx",
+      "label": "rules nguyên văn",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f3",
+      "from": "skills",
+      "to": "ctx",
+      "label": "skills ≤40 dòng",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f4",
+      "from": "knowledge",
+      "to": "valid",
+      "label": "notes",
+      "variant": "default"
+    },
+    {
+      "id": "f5",
+      "from": "valid",
+      "to": "ctx",
+      "label": "INDEX (agy)",
+      "variant": "default"
+    },
+    {
+      "id": "f6",
+      "from": "valid",
+      "to": "search",
+      "label": "note hợp lệ",
+      "variant": "default"
+    },
+    {
+      "id": "f7",
+      "from": "switch",
+      "to": "ctx",
+      "label": "off: im lặng",
+      "variant": "security"
+    },
+    {
+      "id": "f8",
+      "from": "ctx",
+      "to": "cc_hook",
+      "label": "stdout",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f9",
+      "from": "ctx",
+      "to": "oc_hook",
+      "label": "execFile",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f10",
+      "from": "ctx",
+      "to": "agy_hook",
+      "label": "execFile",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f11",
+      "from": "cc_hook",
+      "to": "main",
+      "label": "SessionStart",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f12",
+      "from": "oc_hook",
+      "to": "main",
+      "label": "e.system",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f13",
+      "from": "agy_hook",
+      "to": "main",
+      "label": "injectSteps",
+      "variant": "emphasis"
+    },
+    {
+      "id": "f14",
+      "from": "cc_hook",
+      "to": "child",
+      "label": "SubagentStart",
+      "variant": "dashed"
+    },
+    {
+      "id": "f15",
+      "from": "oc_hook",
+      "to": "child",
+      "label": "parentID/worker",
+      "variant": "dashed"
+    },
+    {
+      "id": "f16",
+      "from": "agy_hook",
+      "to": "child",
+      "label": "isChild/worker",
+      "variant": "dashed"
+    },
+    {
+      "id": "f17",
+      "from": "search",
+      "to": "db",
+      "label": "sync",
+      "variant": "dashed"
+    },
+    {
+      "id": "f18",
+      "from": "search",
+      "to": "main",
+      "label": "KÉO: hits",
+      "variant": "default"
+    }
   ],
   "cards": [
     {

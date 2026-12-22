@@ -17,6 +17,6 @@ Reviewers and implementers check hook and adapter changes against this file.
    - adapter tests use fixtures recorded from the real CLI (`BANK_DUMP_EVENTS=<dir>`, fixtures in `adapters/*/fixtures/`), never hand-built ones; an event not yet recorded is named in the test file;
    - a Live smoke (`prompts/skills/evaluation/evaluate-prompt-change/`, `references/live-smoke.md`) on each changed CLI is suggested before merge, with its estimate; it runs only in the scope the owner picks.
 
-7. Git hook chaining: setup never replaces or deletes a foreign git hook; it chains fail-open; owner = `gitHooksStep` in `bin/feature/setup.mjs`.
+7. Git hook chaining: setup never replaces or deletes a foreign git hook; it chains fail-open; owner = `gitHooksStep` in `bin/feature/setup/setup.mjs`.
 
 A rule with no named test (`bin/map.test.mjs`) is a review item.

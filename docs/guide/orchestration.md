@@ -302,7 +302,7 @@ Nếu context vượt ngưỡng lead (`Context <N>k tokens, past the lead limit`
     ```
 
     - Trước khi mở PR, item giữ `running` xuyên suốt các vòng sửa và review lại.
-    - Không prompt nào định nghĩa chuyển ngược `review` về `running` hay `blocked` về trạng thái cũ, dù code `bin/feature/backlog.mjs` (đã kiểm dòng 205-252) không chặn việc đó.
+    - Không prompt nào định nghĩa chuyển ngược `review` về `running` hay `blocked` về trạng thái cũ, dù code `bin/feature/work/backlog.mjs` (đã kiểm dòng 205-252) không chặn việc đó.
     - Chỉ mover của item chạy `backlog status`: bên điều phối khi nó chạy item, nếu không thì session giữ link của item; các session khác ghi `backlog comment`.
     - Khi đối chiếu, `running` đã mở PR được chuyển sang `review`; `ready` đã có claim và chủ đang chạy được chuyển sang `running`.
     - Muốn đóng item tay bằng `backlog done`, phải `git fetch` và xác nhận `origin/main` đã chứa commit.

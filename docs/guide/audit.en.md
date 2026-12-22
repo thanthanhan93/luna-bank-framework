@@ -42,7 +42,7 @@
 ```mermaid
 flowchart LR
     S["Session, bank,<br/>Curate & PR data"]:::source --> SN["Snapshot<br/>Write audit/history.jsonl"]:::collect
-    SN --> RP["Report<br/>Compute 54 measures on read"]:::compute
+    SN --> RP["Report<br/>Compute 72 measures on read"]:::compute
     RP --> DB["Dashboard<br/>HTML page: 4 tabs + glossary"]:::compute
     RP --> AU["Audit<br/>Compare against approved threshold"]:::decision
 ```
@@ -140,10 +140,9 @@ Each result states the ID, period, value, unit, sample size `n`, and any missing
     - **A history line with a bad format.** Is skipped with a warning on stderr; valid lines are still read.
     - **Command error.** An ID that does not exist, a missing `--id` value, or combining `--pr` with `--id` or `--all` prints usage on stderr and exits `2`.
 
-## What do the 54 measures measure?
+## What do the 72 measures measure?
 
-The report and dashboard have 54 measures, split across the dashboard's 4 tabs.
-Each measure answers one question; expand each group below to see the full list.
+The report computes 72 measures (full list in `docs/spec/audit/instruments.md` and `bin/feature/audit/measures.mjs`). The tables below list the core measures across the dashboard's 4 tabs.
 
 ??? info "Tab Overview (10 measures)"
     | Measure | Answers the question |
@@ -217,7 +216,7 @@ Each measure answers one question; expand each group below to see the full list.
 
 ### Examples of reading with limits
 
-The five measures below illustrate how to read a measure together with its limits; full definitions for all 54 measures are in `docs/spec/audit/instruments.md`.
+The five measures below illustrate how to read a measure together with its limits; full definitions for all 72 measures are in `docs/spec/audit/instruments.md`.
 
 | Question | Measure and how to read it | Limits to keep in view |
 |---|---|---|

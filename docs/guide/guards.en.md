@@ -80,7 +80,7 @@ The witness explains why the guard exists and does not affect when the guard act
 
 === "1. Declare `GUARD.md`"
 
-    Create `guards/global/no-force-push/GUARD.md` with frontmatter declaring timing, effect, and `match-*` filters, and the body holding the message sent to the agent:
+    Create `guards/global/no-force-push/GUARD.md` with frontmatter declaring timing, effect, and `match-*` filters, and the body holding the message sent to the agent: <!-- example-path -->
 
     ```markdown
     ---

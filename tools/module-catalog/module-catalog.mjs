@@ -70,11 +70,11 @@ const short = (r) => {
   return `${head.slice(0, head.lastIndexOf(' '))}…`;
 };
 
-const W = 214;
+const W = 300;
 const H = 40;
-const PITCH = 226;
+const PITCH = 312;
 const STEP = 50;
-const COLS = 5;
+const COLS = 4;
 const X0 = 40;
 const LABEL = 30;
 const PAD = 12;
@@ -94,7 +94,6 @@ function buildSpec(modules, revision) {
   let y = 24;
   const place = (m, row, col, x0 = X0, y0 = y) => ({
     id: id(m.path), type: TYPE[m.layer], label: basename(m.path), sublabel: short(m.role),
-    ...(m.run ? { run: m.run, usedBy: m.usedBy } : {}),
     pos: [x0 + col * PITCH, y0 + row * STEP], size: [W, H], sources: [{ path: m.path }],
   });
   const grid = (list, cols, x0, y0) => list.map((m, i) => place(m, Math.floor(i / cols), i % cols, x0, y0));
@@ -128,8 +127,8 @@ function buildSpec(modules, revision) {
 
   const inf = by('infra');
   const src = by('source');
-  const infCols = 4;
-  const srcX = X0 + 4 * PITCH + 2 * PAD;
+  const infCols = 3;
+  const srcX = X0 + 3 * PITCH + 2 * PAD;
   components.push(...grid(inf, infCols, X0, y + LABEL));
   components.push(...src.map((m, i) => place(m, i, 0, srcX, y + LABEL)));
   boundaries.push({ kind: 'region', label: BAND.infra, wraps: inf.map((m) => id(m.path)), pad: PAD });

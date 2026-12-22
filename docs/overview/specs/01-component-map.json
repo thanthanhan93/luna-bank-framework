@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "82cb864ba494a0269dea3ef310e7cf479a19736e"
+      "revision": "7dee416d20624ce7b5a7bb637cb02eecb1131243"
     }
   },
   "components": [
@@ -30,15 +30,15 @@
       "sources": [
         {
           "path": "hooks/hooks.json",
-          "line": 3
+          "label": "SessionStart hook"
         },
         {
           "path": "adapters/opencode/bank.js",
-          "line": 243
+          "label": "startBackground"
         },
         {
           "path": "adapters/agy/bank.mjs",
-          "line": 104
+          "label": "HANDLERS.SessionStart"
         }
       ]
     },
@@ -58,12 +58,12 @@
       "tag": "log-stub, log-sweep",
       "sources": [
         {
-          "path": "bin/feature/log-stub.mjs",
-          "line": 34
+          "path": "bin/feature/session/log-stub.mjs",
+          "label": "logStub"
         },
         {
-          "path": "bin/feature/log-sweep.mjs",
-          "line": 104
+          "path": "bin/feature/session/log-sweep.mjs",
+          "label": "sweep"
         }
       ]
     },
@@ -84,11 +84,11 @@
       "sources": [
         {
           "path": "bin/entity/log-list.mjs",
-          "line": 17
+          "label": "logs"
         },
         {
           "path": "bin/entity/backlog.mjs",
-          "line": 16
+          "label": "bdir"
         }
       ]
     },
@@ -109,11 +109,11 @@
       "sources": [
         {
           "path": "bin/feature/curate/index.mjs",
-          "line": 43
+          "label": "curateCmd"
         },
         {
           "path": "bin/feature/curate/bg.mjs",
-          "line": 109
+          "label": "curateBg"
         }
       ]
     },
@@ -134,11 +134,11 @@
       "sources": [
         {
           "path": "bin/entity/rule.mjs",
-          "line": 8
+          "label": "rulesRoot"
         },
         {
-          "path": "bin/feature/context.mjs",
-          "line": 37
+          "path": "bin/feature/session/context.mjs",
+          "label": "rulesOutput"
         }
       ]
     },
@@ -159,11 +159,11 @@
       "sources": [
         {
           "path": "bin/entity/skill.mjs",
-          "line": 26
+          "label": "skillsRoot"
         },
         {
-          "path": "bin/feature/context.mjs",
-          "line": 72
+          "path": "bin/feature/session/context.mjs",
+          "label": "skillsOutput"
         }
       ]
     },
@@ -184,11 +184,11 @@
       "sources": [
         {
           "path": "bin/entity/note.mjs",
-          "line": 7
+          "label": "notesRoot"
         },
         {
           "path": "bin/entity/note.mjs",
-          "line": 13
+          "label": "isInvalid"
         }
       ]
     },
@@ -209,7 +209,7 @@
       "sources": [
         {
           "path": "bin/entity/cache.mjs",
-          "line": 6
+          "label": "cacheRoot"
         }
       ]
     },
@@ -229,8 +229,8 @@
       "tag": "context.mjs",
       "sources": [
         {
-          "path": "bin/feature/context.mjs",
-          "line": 140
+          "path": "bin/feature/session/context.mjs",
+          "label": "contextMain"
         }
       ]
     },
@@ -250,8 +250,8 @@
       "tag": "search.mjs",
       "sources": [
         {
-          "path": "bin/feature/search.mjs",
-          "line": 259
+          "path": "bin/feature/bank/search.mjs",
+          "label": "withRebuild"
         }
       ]
     },
@@ -271,13 +271,12 @@
       "tag": "ADR 0036",
       "sources": [
         {
-          "path": "bin/feature/search.mjs",
-          "line": 18
+          "path": "bin/feature/bank/search.mjs",
+          "label": "ollamaEmbed"
         },
         {
           "path": "config/defaults.json",
-          "line": 47,
-          "end_line": 48
+          "label": "external.ollama_host"
         }
       ]
     },
@@ -298,11 +297,11 @@
       "sources": [
         {
           "path": "bin/entity/guard.mjs",
-          "line": 9
+          "label": "GUARD_FILE & CELLS"
         },
         {
           "path": "bin/entity/guard.mjs",
-          "line": 37
+          "label": "guardFolders"
         }
       ]
     },
@@ -322,12 +321,12 @@
       "tag": "guard-dispatch.mjs",
       "sources": [
         {
-          "path": "bin/feature/guard-dispatch.mjs",
-          "line": 125
+          "path": "bin/feature/guard/guard-dispatch.mjs",
+          "label": "dispatch"
         },
         {
-          "path": "bin/feature/git-guard.mjs",
-          "line": 13
+          "path": "bin/feature/guard/git-guard.mjs",
+          "label": "gitGuard"
         }
       ]
     }
@@ -403,13 +402,6 @@
       "from": "curate",
       "to": "skills",
       "label": "drafter",
-      "variant": "default"
-    },
-    {
-      "id": "cur-know",
-      "from": "curate",
-      "to": "know",
-      "label": "writer",
       "variant": "default"
     },
     {
@@ -495,10 +487,10 @@
       "dot": "cyan",
       "title": "Vòng lặp: session → NHO → bank → LAY → session",
       "items": [
-        "bin/feature/log-stub.mjs:34 viết stub cuối phiên (SessionEnd, PreCompact); bin/feature/log-sweep.mjs:104 viết bù stub cho phiên không chạy SessionEnd",
-        "curate-bg (bin/feature/curate/bg.mjs:109) tự chạy ở SessionStart khi đủ log; writer ghi notes, drafter soạn rules/skills, user duyệt qua apply",
-        "bin/feature/context.mjs:140 nạp glossary, protocol, rules, skills khi SessionStart; bin/feature/search.mjs:259 tra cứu khi cần",
-        "bin/entity/note.mjs:13 note có invalid_at bị loại khỏi INDEX và search"
+        "bin/feature/session/log-stub.mjs:33 viết stub cuối phiên (SessionEnd, PreCompact); bin/feature/session/log-sweep.mjs:104 viết bù stub cho phiên không chạy SessionEnd",
+        "curate-bg (bin/feature/curate/bg.mjs:125) tự chạy ở SessionStart khi đủ log; drafter soạn rules/skills, user duyệt qua apply; run 0 draft tự đóng (closed)",
+        "bin/feature/session/context.mjs:161 nạp glossary, protocol, rules, skills khi SessionStart; bin/feature/bank/search.mjs:259 tra cứu khi cần",
+        "bin/entity/note.mjs:23 note có invalid_at bị loại khỏi INDEX và search"
       ]
     },
     {

@@ -63,6 +63,7 @@ Những gì Luna chạy hôm nay:
 
     Nếu một file trong `bin/entity/` import `bin/feature/`, `bin/map.test.mjs` báo lỗi:
 
+    <!-- example-path -->
     ```text
     bin/entity/a.mjs:1: entity imports feature (bin/feature/b.mjs) - ...
     ```
@@ -163,7 +164,7 @@ Khi chạy headless cho các phương pháp dùng model, runner mặc định l�
 Bốn bộ eval có sẵn trong `eval/suites/` (đều chạy qua `node eval/run.mjs <suite>`):
 
 - **Memory protocol eval** (`memory-protocol`): chạy kiểm tra không tốn model bằng `node eval/run.mjs memory-protocol --dry`, sau đó chạy thật với `node eval/run.mjs memory-protocol --jobs 4` (so sánh cũ/mới bằng `--mode compare`, chi tiết trong `eval/suites/memory-protocol/README.md`).
-- **Search eval** (`search`): chạy `node eval/run.mjs search` để chấm các chế độ tìm kiếm của `bin/feature/search.mjs` (chi tiết `--queries` trong `eval/suites/search/README.md`).
+- **Search eval** (`search`): chạy `node eval/run.mjs search` để chấm các chế độ tìm kiếm của `bin/feature/bank/search.mjs` (chi tiết `--queries` trong `eval/suites/search/README.md`).
 - **Curate eval** (`curate`): chạy role eval của curate với `node eval/run.mjs curate` hoặc sandbox `eval/suites/curate/sandbox.sh` (chi tiết trong `eval/suites/curate/README.md`).
 - **Skill evals** (`skills/`): chạy probe/trigger cho từng skill, ví dụ `node eval/run.mjs skills/evaluate-prompt-change`.
 

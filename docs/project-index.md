@@ -10,7 +10,7 @@ Each spec lists its known code-versus-intent gaps and undecided questions under 
 
 The framework has three parts, one goal each (owner, 2026-11-14; goals in `docs/goals.md`):
 - **bank-memory:** the bank, its guards, its work layer (backlog), and the adapters that bring it into each CLI.
-- **curate:** turns session logs into rules, skills and knowledge notes.
+- **curate:** turns session logs into rules and skills.
 - **orchestrate:** runs every kind of work with coding agents from a request to its deliverable.
 
 A part has one goal and its own measures; a component inside a part has its own spec, ADRs and map, and shares the part's goal and measures.

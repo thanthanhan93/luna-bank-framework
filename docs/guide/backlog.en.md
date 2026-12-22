@@ -3,7 +3,7 @@
 !!! abstract "10-second summary"
     The **Backlog** tracks work that spans multiple sessions or leaves a PR unmerged; each item is a Markdown file in the bank moving through lanes from creation to close.
     The **status mover** (the bot or coordinator, or the session holding the branch link) is the only actor that changes lanes via `backlog status`; the **Kanban** board in `bank ui` renders those items as cards by column.
-    Authoritative sources: `prompts/protocol/backlog.md`, `prompts/protocol/kanban.md`, `bin/entity/backlog.mjs`, `bin/feature/backlog.mjs`, `bin/feature/backlog-sync.mjs`.
+    Authoritative sources: `prompts/protocol/backlog.md`, `prompts/protocol/kanban.md`, `bin/entity/backlog.mjs`, `bin/feature/work/backlog.mjs`, `bin/feature/work/backlog-sync.mjs`.
 
 ## Main parts
 
@@ -170,7 +170,7 @@ Sync also sweeps `todo` items waiting on a closed item id, removes `waits-on:` a
 
     ```sh
     node bin/bank.mjs backlog status fix-search-timeout review \
-      --cause "bin/feature/search.mjs:180" \
+      --cause "bin/feature/bank/search.mjs:180" \
       --catchable yes
     ```
 
@@ -313,11 +313,11 @@ Idle
 
 ## Sources
 
-- Mover procedure, PRs, manual close and reconcile: `prompts/protocol/kanban.md:5-32`.
-- Item structure, lanes, links and commands: `prompts/protocol/backlog.md:3-60`.
-- Status rules, drift, idle, closing items: `bin/entity/backlog.mjs:316-349`, `bin/entity/backlog.mjs:392-520`.
-- Lane change, claim, release, drop, done, sync rules: `bin/feature/backlog.mjs:201-254`, `bin/feature/backlog.mjs:344-494`.
-- PR checking and unlocking dependencies: `bin/feature/backlog-sync.mjs:11-69`.
+- Mover procedure, PRs, manual close and reconcile: `prompts/protocol/kanban.md` (`## Mover`).
+- Item structure, lanes, links and commands: `prompts/protocol/backlog.md`.
+- Status rules, drift, idle, closing items: `bin/entity/backlog.mjs` (`updateTodos`, `formatShow`, `mutateItem`, `closeItem`).
+- Lane change, claim, release, drop, done, sync rules: `bin/feature/work/backlog.mjs` (`statusVerb`, `applyStatus`, `claimVerb`, `releaseVerb`, `dropVerb`, `doneVerb`, `syncVerb`).
+- PR checking and unlocking dependencies: `bin/feature/work/backlog-sync.mjs` `syncBacklog`.
 - Cards, columns and Kanban interactions: `bin/feature/ui/views/kanban/` (`board.mjs`, `card.mjs`, `drawer.mjs`, `sidebar.mjs`, `worker-box.mjs`) and `bin/feature/ui/core/kanban.mjs`.
-- Card-move API: `bin/feature/serve.mjs:489-501`.
-- Idle thresholds and check commands: `config/defaults.json`, `bin/feature/backlog.mjs`.
+- Card-move API: `bin/feature/live/serve.mjs` `POST /api/backlog-status`, `POST /api/backlog-tag`.
+- Idle thresholds and check commands: `config/defaults.json`, `bin/feature/work/backlog.mjs`.
