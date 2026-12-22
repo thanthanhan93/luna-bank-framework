@@ -22,8 +22,8 @@ Cell `-` omits the line from that CLI's sheet.
 | pstack role | claude | opencode | agy |
 | --- | --- | --- | --- |
 | feature, refactoring | sonnet | jet-general/glm-5p3-flash | gemini-helium |
-| bug-fix | sonnet | jet-general/glm-5p3 | gemini-helium |
-| perf-issue | opus | jet-general/glm-5p3 | gemini-helium |
+| bug-fix | sonnet | jet-general/glm-5p3-flash                      | gemini-helium |
+| perf-issue | opus | jet-general/glm-5p3-flash                      | gemini-helium |
 | hillclimb | opus | jet-general/glm-5p3 | gemini-4-neon |
 | judgment and prose | opus | jet-general/glm-5p3 | gemini-4-neon |
 | strongest judgment | opus | jet-general/glm-5p3 | gemini-4-neon |
@@ -33,7 +33,7 @@ Cell `-` omits the line from that CLI's sheet.
 | interrogate reviewers | opus, sonnet | jet-general/glm-5p3, jet-general/glm-5p3-flash | gemini-4-neon, gemini-helium |
 | thermos reviewers | opus | jet-general/glm-5p3 | gemini-4-neon |
 | no-comments reviewer | sonnet | jet-general/glm-5p3-flash | gemini-helium |
-| reviewer | opus | jet-general/glm-5p3 | gemini-4-neon |
+| reviewer | opus, sonnet | jet-general/glm-5p3, jet-general/glm-5p3-flash | gemini-4-neon, gemini-helium |
 | explore | sonnet | jet-general/glm-5p3-flash | gemini-helium |
 | lead | role-lead | jet-general/glm-5p3-flash | gemini-helium |
 | escalation | opus | jet-general/ember-1 | gemini-4-neon |
