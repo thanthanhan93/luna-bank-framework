@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync, rmSync, linkSync, unlinkSync, rea
 import { join, relative } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { clip } from '../../infra/fs.mjs';
-import { branch, git, gitChecked, repoRoot } from '../../infra/git.mjs';
+import { branch, git, gitChecked, project, repoRoot } from '../../infra/git.mjs';
 import { parse, setFm } from '../../infra/frontmatter.mjs';
 import { today } from '../../infra/time.mjs';
 import { BANK, NO_BANK } from '../../infra/roots.mjs';
@@ -484,6 +484,8 @@ function ensureWorktree(/** @type {string} */ root, /** @type {string} */ id, /*
 /** Start preconditions, all checked before anything changes. */
 function startPrecheck(/** @type {BacklogCtx} */ X, /** @type {string} */ id) {
   const { proj, p } = X;
+  const cwdProject = project();
+  if (cwdProject && cwdProject !== proj) return { ok: false, error: `item ${id} belongs to project '${proj}' but this checkout is '${cwdProject}'; run backlog start from that project's checkout` };
   if (!existsSync(p(id))) return { ok: false, error: `unknown item ${id}; run backlog list` };
   const parsed = parse(readFileSync(p(id), 'utf8'));
   if (!intentOf(parsed?.body || '')) return { ok: false, error: `${id}: no Intent: line; set one with backlog status ${id} --intent "<finish line>"` };
