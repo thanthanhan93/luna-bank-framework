@@ -73,3 +73,11 @@ Plan: <path>                    # optional
   - `drop <id> [--force]`: deletes the item.
   - `list`: open items by status lane, displaying `<key> <title>` (title alone when unkeyed), with `parent:` and `blocked:` sub-lines, a `[idle <n>d]` suffix on rows idle `idle.amber_days` or more, and a `[drift: ...]` flag where `status:` disagrees with the link, the landing PR (head = linked branch, base = repo default branch; landed = merged after link time with no open landing PR) or the worktree (`no worktree`, `worktree missing`, `checkout missing`, `closed PR`, `in worktree`, `open PR`, `not in done/`, `done`), plus `gh as of <age>` when the last `gh` read failed, plus Orca worker flags (`[lead stopped]`, `[N worker dead]`, `[no live worker]`) on `running` items when Orca worker state is available; plus `Cleanup`: idle links, parents with all children done, and open Todo lines of items done within `windows.backlog_done_days`.
   - `sync`: closes items with merged landing PRs and promotes unblocked `todo` items (see Done).
+
+## Creating and presenting
+- Group small findings on one topic into one ticket; include one-line fixes in a related themed item instead of creating separate items.
+- Create the ticket in the project where the PR will land (`work/<work-project>/backlog/`), not where the analysis session ran.
+- When planning multi-step work the owner will not watch (overnight setup, work ending in a handoff), put the plan in the item's Todo before starting work: a plan only in the reply is lost at handoff.
+- When a newly settled artifact (mock, spec, design, proposal) supersedes an already-settled one, inventory every delta and map each to an owned ticket before work starts; close fidelity and review gates against the newest settled artifact.
+- When picking up an item or handoff not yet discussed in this session, summarise its context (current state, what it proposes, decisions already made) before asking the owner to decide.
+- Always show the title alongside the short item key.
