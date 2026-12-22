@@ -93,7 +93,7 @@
       "sources": [
         {
           "path": "adapters/agy/bank.mjs",
-          "line": 206,
+          "line": 298,
           "label": "execFile node bank.mjs"
         }
       ]
@@ -269,8 +269,8 @@
       "sources": [
         {
           "path": "bin/source/opencode.mjs",
-          "line": 9,
-          "end_line": 14,
+          "line": 64,
+          "end_line": 75,
           "label": "opencode session export"
         }
       ]

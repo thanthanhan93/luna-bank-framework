@@ -116,7 +116,7 @@
         {
           "path": "bin/feature/work/ledger-hook.mjs",
           "line": 194,
-          "end_line": 245,
+          "end_line": 224,
           "label": "handleSubagentDispatch"
         }
       ]
@@ -289,7 +289,7 @@
         },
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 617,
+          "line": 770,
           "label": "Stop when cli === agy"
         }
       ]
@@ -335,8 +335,8 @@
         },
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 617,
-          "end_line": 674,
+          "line": 64,
+          "end_line": 94,
           "label": "parseReportFields"
         },
         {
@@ -386,8 +386,8 @@
         },
         {
           "path": "bin/feature/work/ledger-hook.mjs",
-          "line": 546,
-          "end_line": 566,
+          "line": 748,
+          "end_line": 749,
           "label": "gh / gh-axi pr create"
         }
       ]
