@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { today } from '../../../../infra/time.mjs';
 
 /** @param {string} tag */
 const mkNode = (tag) => {
@@ -91,13 +90,11 @@ const {
   quotaErrorCard,
   renderQuota,
   ensureQuotaLoaded,
-  renderQuestions,
-  ensureQuestionsLoaded,
   kanbanSidebarEls,
 } = await import('./sidebar.mjs');
 
 /** @param {{ sidebarOpen?: boolean, sidebarTab?: string }} [st] @param {import('./sidebar.mjs').SidebarCallbacks} [extraCb] */
-const mountSidebar = (st = { sidebarOpen: false, sidebarTab: 'questions' }, extraCb = {}) => {
+const mountSidebar = (st = { sidebarOpen: false, sidebarTab: 'quota' }, extraCb = {}) => {
   byId.clear();
   pjNode.value = '';
   byId.set('pj', pjNode);
@@ -175,73 +172,11 @@ test('renderQuota and ensureQuotaLoaded group CLIs, show rail dot, cache 30s, an
   assert.match(byId.get('kquota').textAll(), /Failed to load quota\./);
 });
 
-test('renderQuestions and ensureQuestionsLoaded filter by #pj, update badges, cache 30s, and handle failure', async () => {
-  let fakeNow = 1_700_000_000_000;
-  mountSidebar({ sidebarOpen: true, sidebarTab: 'questions' }, { now: () => fakeNow });
-  const d1 = today();
-  let calls = 0;
-  let failNext = false;
-  ui.api = async () => {
-    calls += 1;
-    if (failNext) return /** @type {Response} */ (/** @type {unknown} */ ({ ok: false, status: 500 }));
-    return /** @type {Response} */ (/** @type {unknown} */ ({
-      ok: true,
-      json: async () => ({
-        rows: [
-          { proj: 'alpha', item: 'a-1', key: 'ALP-1', title: 'One', at: `${d1} 08:00`, text: 'Q alpha', rec: 'A. Yes' },
-          { proj: 'beta', item: 'b-1', key: 'BET-1', title: 'Two', at: `${d1} 09:00`, text: 'Q beta' },
-        ],
-      }),
-    }));
-  };
-  kb.questionsState = { data: null, error: null, fetchedAt: 0, inFlight: null };
-
-  await ensureQuestionsLoaded();
-  assert.equal(calls, 2);
-  assert.equal(byId.get('rail-q-count').textContent, '2');
-  assert.equal(byId.get('sb-q-count').textContent, '2');
-  assert.deepEqual(byId.get('sb-panel-questions').querySelectorAll('.q-proj-hdr').map((/** @type {any} */ n) => n.textAll().trim()), ['alpha · 1', 'beta · 1']);
-
-  pjNode.value = 'alpha';
-  renderQuestions();
-  assert.equal(byId.get('rail-q-count').textContent, '1');
-  assert.equal(byId.get('sb-panel-questions').querySelectorAll('.q-proj-hdr').length, 0);
-
-  pjNode.value = 'gamma';
-  renderQuestions();
-  assert.equal(byId.get('rail-q-count').classList.contains('empty'), true);
-  assert.match(byId.get('sb-panel-questions').textAll(), /Không có câu hỏi nào đang chờ\./);
-
-  fakeNow += 31_000;
-  failNext = true;
-  await ensureQuestionsLoaded();
-  assert.equal(calls, 3);
-  assert.match(byId.get('sb-panel-questions').textAll(), /Failed to load questions\./);
-});
-
-test('questions focus survives a tile click when several projects are shown', async () => {
-  mountSidebar({ sidebarOpen: true, sidebarTab: 'questions' }, { now: () => 1_700_000_000_000 });
-  const d1 = today();
-  const mk = (/** @type {string} */ proj, /** @type {number} */ n) => ({ proj, n, item: `${proj}-i`, key: '', title: '', at: `${d1} 0${n}:00`, text: `Q ${proj}${n}`, recLetter: 'A', rec: 'A', opts: [{ key: 'A', text: 'Yes' }, { key: 'B', text: 'No' }] });
-  ui.api = async (/** @type {string} */ path) => /** @type {Response} */ (/** @type {unknown} */ ({ ok: true, json: async () => (path.includes('done') ? { rows: [] } : { rows: [mk('alpha', 1), mk('alpha', 2), mk('beta', 1)] }) }));
-  kb.questionsState = { data: null, error: null, fetchedAt: 0, inFlight: null };
-  pjNode.value = '';
-  await ensureQuestionsLoaded();
-  const panel = byId.get('sb-panel-questions');
-  assert.equal(panel.querySelectorAll('.q-card').length, 1);
-  assert.match(panel.textAll(), /Q alpha1/);
-  panel.querySelectorAll('.q-row')[0].onclick();
-  assert.match(panel.querySelectorAll('.q-card')[0].textAll(), /Q alpha2/);
-  panel.querySelectorAll('.q-tile')[1].onclick();
-  assert.equal(panel.querySelectorAll('.q-card').length, 1);
-  assert.match(panel.querySelectorAll('.q-card')[0].textAll(), /Q alpha2/);
-});
-
-test('kanbanSidebarEls wires rail buttons, tabs, and close button through callbacks', () => {
-  const st = { sidebarOpen: false, sidebarTab: 'questions' };
+test('kanbanSidebarEls wires quota rail button, tab, and close button through callbacks', () => {
+  const st = { sidebarOpen: false, sidebarTab: 'quota' };
   const { root, rail, sb, getSaved, getRendered } = mountSidebar(st);
   assert.equal(root.classList.contains('sidebar-open'), false);
-  assert.ok(rail.querySelector('#rail-btn-questions') || byId.get('rail-btn-questions'));
+  assert.ok(rail.querySelector('#rail-btn-quota') || byId.get('rail-btn-quota'));
 
   byId.get('rail-btn-quota').onclick();
   assert.equal(st.sidebarOpen, true);
@@ -250,11 +185,10 @@ test('kanbanSidebarEls wires rail buttons, tabs, and close button through callba
   assert.equal(getRendered(), 1);
 
   kb.quotaState = { data: { rows: [] }, error: null, fetchedAt: Date.now(), inFlight: null };
-  kb.questionsState = { data: { rows: [] }, error: null, fetchedAt: Date.now(), inFlight: null };
-  const tabQ = /** @type {any} */ (sb.querySelector('button[data-sb-tab="questions"]'));
-  tabQ.onclick();
-  assert.equal(st.sidebarTab, 'questions');
-  assert.equal(tabQ.classList.contains('on'), true);
+  const tabQt = /** @type {any} */ (sb.querySelector('button[data-sb-tab="quota"]'));
+  assert.equal(tabQt.classList.contains('on'), true);
+  tabQt.onclick();
+  assert.equal(st.sidebarTab, 'quota');
 
   byId.get('sb-close').onclick();
   assert.equal(st.sidebarOpen, false);

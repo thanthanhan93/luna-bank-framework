@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "9a2959a886a40a8b398f9fdb1c1c02bd3ae5538b"
+      "revision": "49d4a96862aef7d1515b368ee27a51e9678e062b"
     },
     "legend": {
       "entries": {
@@ -35,7 +35,7 @@
     {
       "id": "cmd",
       "type": "frontend",
-      "label": "29 command descriptors",
+      "label": "26 command descriptors",
       "sublabel": "one per bank command; loads feature/<x>.mjs lazily",
       "pos": [
         40,
@@ -4995,31 +4995,12 @@
       ]
     },
     {
-      "id": "bin_feature_work_question_mjs",
-      "type": "backend",
-      "label": "question.mjs",
-      "sublabel": "Question CLI feature (bank question…",
-      "pos": [
-        40,
-        2790
-      ],
-      "size": [
-        214,
-        40
-      ],
-      "sources": [
-        {
-          "path": "bin/feature/work/question.mjs"
-        }
-      ]
-    },
-    {
       "id": "bin_feature_work_tool_event_mjs",
       "type": "backend",
       "label": "tool-event.mjs",
       "sublabel": "Tool event feature: parses hook…",
       "pos": [
-        266,
+        40,
         2790
       ],
       "size": [
@@ -5038,7 +5019,7 @@
       "label": "worker-state.mjs",
       "sublabel": "Worker-state feature: joins Orca…",
       "pos": [
-        492,
+        266,
         2790
       ],
       "size": [
@@ -5584,31 +5565,12 @@
       ]
     },
     {
-      "id": "bin_entity_question_mjs",
-      "type": "cloud",
-      "label": "question.mjs",
-      "sublabel": "owns Questions/Skipped/Settled…",
-      "pos": [
-        718,
-        3140
-      ],
-      "size": [
-        214,
-        40
-      ],
-      "sources": [
-        {
-          "path": "bin/entity/question.mjs"
-        }
-      ]
-    },
-    {
       "id": "bin_entity_role_map_mjs",
       "type": "cloud",
       "label": "role-map.mjs",
       "sublabel": "Role map entity: the one owner of…",
       "pos": [
-        944,
+        718,
         3140
       ],
       "size": [
@@ -5627,8 +5589,8 @@
       "label": "role-prompt.mjs",
       "sublabel": "Role prompt slicing for curate…",
       "pos": [
-        40,
-        3190
+        944,
+        3140
       ],
       "size": [
         214,
@@ -5646,7 +5608,7 @@
       "label": "rule.mjs",
       "sublabel": "owns rules/<scope>/<slug>.md…",
       "pos": [
-        266,
+        40,
         3190
       ],
       "size": [
@@ -5665,7 +5627,7 @@
       "label": "run-state.mjs",
       "sublabel": "owns a curate run's status.json,…",
       "pos": [
-        492,
+        266,
         3190
       ],
       "size": [
@@ -5684,7 +5646,7 @@
       "label": "run.mjs",
       "sublabel": "owns a curate run's id format, its…",
       "pos": [
-        718,
+        492,
         3190
       ],
       "size": [
@@ -5703,7 +5665,7 @@
       "label": "session-projects.mjs",
       "sublabel": "Session projects entity: the one…",
       "pos": [
-        944,
+        718,
         3190
       ],
       "size": [
@@ -5722,8 +5684,8 @@
       "label": "session-unit.mjs",
       "sublabel": "Session unit and role: every…",
       "pos": [
-        40,
-        3240
+        944,
+        3190
       ],
       "size": [
         214,
@@ -5741,7 +5703,7 @@
       "label": "skill.mjs",
       "sublabel": "owns learned skills…",
       "pos": [
-        266,
+        40,
         3240
       ],
       "size": [
@@ -5760,7 +5722,7 @@
       "label": "stub.mjs",
       "sublabel": "owns log stub file format - name,…",
       "pos": [
-        492,
+        266,
         3240
       ],
       "size": [
@@ -5779,7 +5741,7 @@
       "label": "test-kind.mjs",
       "sublabel": "Test kind entity: the four kinds…",
       "pos": [
-        718,
+        492,
         3240
       ],
       "size": [
@@ -5798,7 +5760,7 @@
       "label": "test-result.mjs",
       "sublabel": "Test result entity: owns…",
       "pos": [
-        944,
+        718,
         3240
       ],
       "size": [
@@ -5817,8 +5779,8 @@
       "label": "tool-event.mjs",
       "sublabel": "Tool event entity: the one owner…",
       "pos": [
-        40,
-        3290
+        944,
+        3240
       ],
       "size": [
         214,
@@ -5837,7 +5799,7 @@
       "sublabel": "Infra: macOS sandbox-exec profile…",
       "pos": [
         40,
-        3390
+        3340
       ],
       "size": [
         214,
@@ -5856,7 +5818,7 @@
       "sublabel": "Detached background bank.mjs child…",
       "pos": [
         266,
-        3390
+        3340
       ],
       "size": [
         214,
@@ -5875,7 +5837,7 @@
       "sublabel": "Old-ref worktree checkout and git…",
       "pos": [
         492,
-        3390
+        3340
       ],
       "size": [
         214,
@@ -5894,7 +5856,7 @@
       "sublabel": "TTY color: styleText on a…",
       "pos": [
         718,
-        3390
+        3340
       ],
       "size": [
         214,
@@ -5913,7 +5875,7 @@
       "sublabel": "Infra: central config reader:…",
       "pos": [
         40,
-        3440
+        3390
       ],
       "size": [
         214,
@@ -5932,7 +5894,7 @@
       "sublabel": "Detached child spawns: the one…",
       "pos": [
         266,
-        3440
+        3390
       ],
       "size": [
         214,
@@ -5951,7 +5913,7 @@
       "sublabel": "Frontmatter parse/set shared by…",
       "pos": [
         492,
-        3440
+        3390
       ],
       "size": [
         214,
@@ -5970,7 +5932,7 @@
       "sublabel": "Infra: generic fs and text helpers",
       "pos": [
         718,
-        3440
+        3390
       ],
       "size": [
         214,
@@ -5989,7 +5951,7 @@
       "sublabel": "Infra: the one owner of spawning…",
       "pos": [
         40,
-        3490
+        3440
       ],
       "size": [
         214,
@@ -6008,7 +5970,7 @@
       "sublabel": "Infra: git wrappers and…",
       "pos": [
         266,
-        3490
+        3440
       ],
       "size": [
         214,
@@ -6027,7 +5989,7 @@
       "sublabel": "Help text formatter for top-level…",
       "pos": [
         492,
-        3490
+        3440
       ],
       "size": [
         214,
@@ -6046,7 +6008,7 @@
       "sublabel": "Hook output envelope: one owner of…",
       "pos": [
         718,
-        3490
+        3440
       ],
       "size": [
         214,
@@ -6065,7 +6027,7 @@
       "sublabel": "Commands that hooks/hooks.json…",
       "pos": [
         40,
-        3540
+        3490
       ],
       "size": [
         214,
@@ -6084,7 +6046,7 @@
       "sublabel": "Atomic mkdir lock: the global…",
       "pos": [
         266,
-        3540
+        3490
       ],
       "size": [
         214,
@@ -6103,7 +6065,7 @@
       "sublabel": "Path of opencode's own SQLite…",
       "pos": [
         492,
-        3540
+        3490
       ],
       "size": [
         214,
@@ -6122,7 +6084,7 @@
       "sublabel": "Infra: the one owner of spawning…",
       "pos": [
         718,
-        3540
+        3490
       ],
       "size": [
         214,
@@ -6141,7 +6103,7 @@
       "sublabel": "Infra: bank and framework…",
       "pos": [
         40,
-        3590
+        3540
       ],
       "size": [
         214,
@@ -6160,7 +6122,7 @@
       "sublabel": "secret-scan regexes",
       "pos": [
         266,
-        3590
+        3540
       ],
       "size": [
         214,
@@ -6179,7 +6141,7 @@
       "sublabel": "Log and markdown section slicing…",
       "pos": [
         492,
-        3590
+        3540
       ],
       "size": [
         214,
@@ -6198,7 +6160,7 @@
       "sublabel": "Shell command, heredoc, and flag…",
       "pos": [
         718,
-        3590
+        3540
       ],
       "size": [
         214,
@@ -6217,7 +6179,7 @@
       "sublabel": "Infra: stat stamp, one string that…",
       "pos": [
         40,
-        3640
+        3590
       ],
       "size": [
         214,
@@ -6236,7 +6198,7 @@
       "sublabel": "Test support: the one…",
       "pos": [
         266,
-        3640
+        3590
       ],
       "size": [
         214,
@@ -6255,7 +6217,7 @@
       "sublabel": "Local date formatting and…",
       "pos": [
         492,
-        3640
+        3590
       ],
       "size": [
         214,
@@ -6274,7 +6236,7 @@
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
         718,
-        3640
+        3590
       ],
       "size": [
         214,
@@ -6293,7 +6255,7 @@
       "sublabel": "agy usage source: tokens, model,…",
       "pos": [
         968,
-        3390
+        3340
       ],
       "size": [
         214,
@@ -6312,7 +6274,7 @@
       "sublabel": "agy session source for the log…",
       "pos": [
         968,
-        3440
+        3390
       ],
       "size": [
         214,
@@ -6331,7 +6293,7 @@
       "sublabel": "Claude transcript call reader:…",
       "pos": [
         968,
-        3490
+        3440
       ],
       "size": [
         214,
@@ -6350,7 +6312,7 @@
       "sublabel": "Claude Code session source for the…",
       "pos": [
         968,
-        3540
+        3490
       ],
       "size": [
         214,
@@ -6369,7 +6331,7 @@
       "sublabel": "Extract and summarize graphify,…",
       "pos": [
         968,
-        3590
+        3540
       ],
       "size": [
         214,
@@ -6388,7 +6350,7 @@
       "sublabel": "opencode usage source: cost,…",
       "pos": [
         968,
-        3640
+        3590
       ],
       "size": [
         214,
@@ -6407,7 +6369,7 @@
       "sublabel": "opencode session source for the…",
       "pos": [
         968,
-        3690
+        3640
       ],
       "size": [
         214,
@@ -6426,7 +6388,7 @@
       "sublabel": "Account quota source: reads agy…",
       "pos": [
         968,
-        3740
+        3690
       ],
       "size": [
         214,
@@ -6445,7 +6407,7 @@
       "sublabel": "9router SQLite usageHistory reader…",
       "pos": [
         968,
-        3790
+        3740
       ],
       "size": [
         214,
@@ -6464,7 +6426,7 @@
       "sublabel": "Claude transcript JSONL reader and…",
       "pos": [
         968,
-        3840
+        3790
       ],
       "size": [
         214,
@@ -6483,7 +6445,7 @@
       "sublabel": "Session transcript waste and phase…",
       "pos": [
         968,
-        3890
+        3840
       ],
       "size": [
         214,
@@ -6504,7 +6466,7 @@
       "usedBy": "owner",
       "pos": [
         40,
-        3990
+        3940
       ],
       "size": [
         214,
@@ -6525,7 +6487,7 @@
       "usedBy": "owner",
       "pos": [
         266,
-        3990
+        3940
       ],
       "size": [
         214,
@@ -6546,7 +6508,7 @@
       "usedBy": "skill gemini-research",
       "pos": [
         492,
-        3990
+        3940
       ],
       "size": [
         214,
@@ -6567,7 +6529,7 @@
       "usedBy": "owner",
       "pos": [
         718,
-        3990
+        3940
       ],
       "size": [
         214,
@@ -6588,7 +6550,7 @@
       "usedBy": "CI",
       "pos": [
         944,
-        3990
+        3940
       ],
       "size": [
         214,
@@ -6609,7 +6571,7 @@
       "usedBy": "CI, skill evaluate-prompt-change",
       "pos": [
         40,
-        4040
+        3990
       ],
       "size": [
         214,
@@ -6630,7 +6592,7 @@
       "usedBy": "owner",
       "pos": [
         266,
-        4040
+        3990
       ],
       "size": [
         214,
@@ -6651,7 +6613,7 @@
       "usedBy": "owner, hooks/git post-checkout and post-merge",
       "pos": [
         492,
-        4040
+        3990
       ],
       "size": [
         214,
@@ -6672,7 +6634,7 @@
       "usedBy": "owner",
       "pos": [
         718,
-        4040
+        3990
       ],
       "size": [
         214,
@@ -6693,7 +6655,7 @@
       "usedBy": "owner",
       "pos": [
         944,
-        4040
+        3990
       ],
       "size": [
         214,
@@ -6714,7 +6676,7 @@
       "usedBy": "owner",
       "pos": [
         40,
-        4090
+        4040
       ],
       "size": [
         214,
@@ -6735,7 +6697,7 @@
       "usedBy": "owner",
       "pos": [
         266,
-        4090
+        4040
       ],
       "size": [
         214,
@@ -6756,7 +6718,7 @@
       "usedBy": "owner",
       "pos": [
         492,
-        4090
+        4040
       ],
       "size": [
         214,
@@ -6777,7 +6739,7 @@
       "usedBy": "skill session-analysis",
       "pos": [
         718,
-        4090
+        4040
       ],
       "size": [
         214,
@@ -6798,7 +6760,7 @@
       "usedBy": "owner",
       "pos": [
         944,
-        4090
+        4040
       ],
       "size": [
         214,
@@ -6819,7 +6781,7 @@
       "usedBy": "owner",
       "pos": [
         40,
-        4140
+        4090
       ],
       "size": [
         214,
@@ -6840,7 +6802,7 @@
       "usedBy": "CI",
       "pos": [
         266,
-        4140
+        4090
       ],
       "size": [
         214,
@@ -6861,7 +6823,7 @@
       "usedBy": "CI",
       "pos": [
         492,
-        4140
+        4090
       ],
       "size": [
         214,
@@ -7147,7 +7109,6 @@
         "bin_feature_work_handoff_mjs",
         "bin_feature_work_ledger_hook_mjs",
         "bin_feature_work_ledger_mjs",
-        "bin_feature_work_question_mjs",
         "bin_feature_work_tool_event_mjs",
         "bin_feature_work_worker_state_mjs"
       ],
@@ -7417,7 +7378,6 @@
         "bin_feature_work_handoff_mjs",
         "bin_feature_work_ledger_hook_mjs",
         "bin_feature_work_ledger_mjs",
-        "bin_feature_work_question_mjs",
         "bin_feature_work_tool_event_mjs",
         "bin_feature_work_worker_state_mjs"
       ],
@@ -7455,7 +7415,6 @@
         "bin_entity_period_mjs",
         "bin_entity_project_mjs",
         "bin_entity_pstack_models_mjs",
-        "bin_entity_question_mjs",
         "bin_entity_role_map_mjs",
         "bin_entity_role_prompt_mjs",
         "bin_entity_rule_mjs",

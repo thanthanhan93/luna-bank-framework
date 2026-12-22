@@ -164,7 +164,6 @@ Kiểm tra cấu hình guard bằng `node bin/bank.mjs guard list` (liệt kê g
     | Kiểm tra lúc gọi tool | `git-guard`, `agent-isolation` | Chặn hoặc nhắc thao tác git; sửa input `Agent` (không chặn). |
     | Ghi dấu vết | `ledger-hook`, `log-stub`, `log-sweep` | Ghi sổ và log, không chặn, không nhắc. |
     | Đồng bộ nền | `sync`, `backlog sync`, `skills-sync`, `audit snapshot`, `curate-bg` | Giữ bank và cache cập nhật. |
-    | Câu hỏi cho owner | `question-chat`, `question-close` | Đọc câu trả lời chat; đóng câu hỏi khi phiên kết thúc. |
     | Guard khai báo | `guard run <moment>` | Chạy các guard trong bank. |
 
 !!! danger "Ranh giới lỗi và quyền người dùng"

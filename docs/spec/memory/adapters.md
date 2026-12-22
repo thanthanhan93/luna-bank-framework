@@ -166,7 +166,7 @@ Setup links global instructions: `~/.claude/CLAUDE.md` and `~/.gemini/GEMINI.md`
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| end | normal | Claude Code runs stub then background sync; opencode writes main-session turn stubs and on shutdown starts end stubs followed by sync | - | test: adapters/opencode/bank-sessions.test.mjs "session end: Claude runs stub then sync --bg plus question-close; opencode writes turn stubs and shutdown runs end stubs then sync --bg" |
+| end | normal | Claude Code runs stub then background sync; opencode writes main-session turn stubs and on shutdown starts end stubs followed by sync | - | test: adapters/opencode/bank-sessions.test.mjs "session end: Claude runs stub then sync --bg; opencode writes turn stubs and shutdown runs end stubs then sync --bg" |
 | session | missing bank | no stub | later sweep can retry eligible sessions | test: bin/feature/session/log-stub.test.mjs "log-stub: missing bank writes no stub and exits 0; later sweep retries once bank exists" |
 | session | invalid id | no stub | later sweep can retry eligible sessions | test: bin/feature/session/log-stub.test.mjs "log-stub: invalid session id writes no stub and exits 0" |
 | session | no project | no stub | later sweep can retry eligible sessions | test: bin/feature/session/log-stub.test.mjs "log-stub: no project writes no stub and exits 0" |
@@ -187,15 +187,6 @@ Setup links global instructions: `~/.claude/CLAUDE.md` and `~/.gemini/GEMINI.md`
 | post-merge | normal | appends a ledger `merge` event for the local merge (branch, last commit subject; not `PR <n>`, so `isPrMerge` readers skip it), extracts the graph, attempts clustering and stamps the extraction result | - | test: bin/feature/work/ledger.test.mjs "git hooks post-commit and post-merge record commit and merge in action ledger with CLI/role resolution"; graph: bin/feature/setup/setup-sheets-hooks.test.mjs "post-merge hook: extracts graph, attempts clustering, and stamps extraction result" |
 | copy, graphify or hashing | fails | writes a failed stamp when possible; git action is not blocked | graph can be stale; repair and rebuild | test: bin/feature/setup/setup-sheets-hooks.test.mjs "git graph hooks: copy or graphify failure writes failed stamp when possible, a hook without node writes none, and none blocks git" |
 | copy, graphify or hashing | times out | writes a failed stamp when possible; git action is not blocked | graph can be stale; repair and rebuild | test: bin/feature/setup/setup-sheets-hooks.test.mjs "git graph hooks: graphify timeout writes failed timeout stamp and does not block git" |
-
-### 12. Questions: chat answers and session close
-
-**Trigger/Input**: Claude Code `UserPromptSubmit` or opencode `prompt` (`question-chat`: `prompt`, `cwd`, `session_id`), and Claude Code `SessionEnd` (`question-close`: `session_id`); `bank` and `MEMORY_BANK`.
-
-| Input | Condition | Observable result | On failure | Proven by |
-|---|---|---|---|---|
-| `question-chat` prompt | every non-blank line matches `<n><letter>`, `<n>: <text>`, or `<n>X` | calls `answer --source chat` on open question `#<n>` (moves to `## Settled` or `## Skipped`, writes user comment), exits 0 silently | any other line in the prompt (prose, a numbered list), missing bank, or invalid JSON exits 0 without changing questions | test: bin/feature/work/question.test.mjs "UserPromptSubmit hook (question-chat): prose closes nothing; 1A, 2: text, 3X settle/skip without failing prompt"; test: adapters/opencode/bank-sessions.test.mjs "opencode prompt hook: spawns question-chat for main session and skips child sessions" |
-| `question-close` stdin | valid JSON with `session_id` | moves open questions owned by `session_id` to `## Settled` (`source:session đóng`), keeps `## Skipped`, exits 0 | missing bank or invalid JSON logs error to stderr (on bad JSON) and exits 0 | test: bin/feature/work/question.test.mjs "SessionEnd hook (question-close): closes asking session open questions, keeps skipped, exits 0 on garbage/missing bank" |
 
 ## opencode
 
@@ -235,8 +226,6 @@ One row per bank command a hook or adapter calls; cells are machine-parsed.
 | `ledger-hook` | done: PreToolUse (Bash), PostToolUse (Agent, Bash), PostToolUseFailure (Bash), SubagentStart, SubagentStop | done: execute.before (shell), execute.after (subagent, shell; failed shell as PostToolUseFailure), session.inbox.enqueued (subagent) | done: PreToolUse (run_command), PostToolUse (invoke_subagent, run_command; error as PostToolUseFailure), Stop (child) |
 | `log-stub` | done: SessionEnd, PreCompact | done: turn end, compaction, location.shutdown | done: Stop |
 | `log-sweep` | done: SessionStart | done: setup | done: SessionStart |
-| `question-chat` | done: UserPromptSubmit | done: prompt | gap: PreInvocation parses no chat answers |
-| `question-close` | done: SessionEnd | n/a: no per-tab end event | gap: no SessionEnd event |
 | `skills-sync` | done: SessionStart | done: context hook | done: SessionStart |
 | `sync` | done: SessionEnd | done: location.shutdown | done: Stop (approximates SessionEnd) |
 | `tool-event` | done: PostToolUse, PreToolUse (--scan-transcript) | done: execute.after | done: PostToolUse |

@@ -303,7 +303,6 @@ async function load() {
     /** @type {any} */
     const raw = await (await api('/api/state')).json();
     ui.S = raw;
-    kb.questionsState.fetchedAt = 0;
     ui.S.files = raw.files.map((/** @type {[number, string, number, Record<string, unknown>?]} */ [dir, name, flags, rest]) => {
       const path = raw.dirs[dir] + '/' + name;
       return /** @type {import('./core/files.mjs').UiFile} */ ({

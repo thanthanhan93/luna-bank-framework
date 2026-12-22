@@ -43,7 +43,7 @@ export const COMMANDS = [
       'drop <id> [--force]   delete an item (--force if claimed by another branch)',
       'backfill-keys   backfill missing item keys in project',
       'sync [--bg] [--project <p>]   close merged items and promote unblocked todo items',
-      'note: without --project, backlog/question/handoff target the cwd repo first or the session project (bank project add) when outside a repo — running in another repo silently writes there',
+      'note: without --project, backlog/handoff target the cwd repo first or the session project (bank project add) when outside a repo — running in another repo silently writes there',
     ],
     load: () => import('./cmd/backlog.mjs'),
   },
@@ -92,19 +92,6 @@ export const COMMANDS = [
       'show                  show projects registered for this session (requires ORCA_AGENT_SESSION_ID)',
     ],
     load: () => import('./cmd/project.mjs'),
-  },
-  {
-    name: 'question',
-    group: 'agent',
-    summary: 'ask, answer, withdraw, unskip, or list questions',
-    help: [
-      'ask [--item <id|key>] [--session <id>] [--project <p>] --q "<text>" --opt "A:<label>" --opt "B:<label>" --rec <LETTER>   ask question(s) (>=2 --opt and --rec required; rejects items with ## Skipped until unskip)',
-      'answer <n> <A|B|X|"text"> [--source ui|chat] [--no-send] [--by <author>] [--project <p>]   answer or skip (X skips; --by defaults to user; --source ui sends unless --no-send)',
-      'withdraw <n> [--project <p>]   withdraw open question',
-      'unskip <id|key> [--session <id>] [--project <p>]   reopen skipped questions',
-      'list [--status open|skipped|settled|all] [--json] [--project <p>]   list questions (default open)',
-    ],
-    load: () => import('./cmd/question.mjs'),
   },
   {
     name: 'setup',
@@ -270,20 +257,6 @@ export const COMMANDS = [
     summary: 'enforce agent worktree isolation',
     help: ['< hook.json   check agent worktree isolation'],
     load: () => import('./cmd/agent-isolation.mjs'),
-  },
-  {
-    name: 'question-close',
-    group: 'hooks',
-    summary: 'close open dispatcher questions when session ends',
-    help: ['< hook.json   close open questions for the ended session'],
-    load: () => import('./cmd/question-close.mjs'),
-  },
-  {
-    name: 'question-chat',
-    group: 'hooks',
-    summary: 'parse chat question answers from user prompt',
-    help: ['< hook.json   record chat answers from UserPromptSubmit'],
-    load: () => import('./cmd/question-chat.mjs'),
   },
 ];
 export const ALIASES = { 'context-guard': 'context-check' };

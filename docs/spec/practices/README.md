@@ -50,7 +50,7 @@ A diagnosis identifies the first place a failure occurred; an eval measures beha
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| design question | needs an owner choice | the question is asked through `bank question ask` with at least two options, each with its consequence, and one recommended option | - | prompt: prompts/protocol/backlog.md § Backlog item format |
+| design question | needs an owner choice | the question states at least two options, each with its consequence, and one recommended option | - | prompt: prompts/protocol/backlog.md § Backlog item format |
 | settled choice | normal | the item Notes record `Settled:` and each `Rejected:` option; wording later work must keep is written to its repo `docs/` owner, one decision per PR, before dependent items are handed off | - | prompt: prompts/protocol/backlog.md § Backlog item format; prompt: prompts/protocol/protocol.md § Work (Work doc, `docs/` Write) |
 | choice | not settled | the question stays open under `## Questions`; no `Settled` line exists | the question remains open | prompt: prompts/protocol/backlog.md § Backlog item format |
 

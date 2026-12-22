@@ -154,11 +154,10 @@ const resetDom = (opts = {}) => {
   /** @type {Record<string, unknown>} */ (globalThis).location = { hash: '#kanban' };
 
   kb.quotaState = { data: null, error: null, fetchedAt: 0, inFlight: null };
-  kb.questionsState = { data: null, error: null, fetchedAt: 0, inFlight: null };
   kb.drawerPath = null;
   kb.drawerParsed = null;
   kb.pendingBlockedPrompt = null;
-  kb.kanbanState = { cols: {}, hiddenCols: [], view: 'swimlane', swimBy: 'parent', collapsed: {}, parent: '', tags: [], sidebarOpen: false, sidebarTab: 'questions' };
+  kb.kanbanState = { cols: {}, hiddenCols: [], view: 'swimlane', swimBy: 'parent', collapsed: {}, parent: '', tags: [], sidebarOpen: false, sidebarTab: 'quota' };
   kb.kanbanBank = null;
   kb.showAllDone = false;
   kb.openDoneCells = new Set();
@@ -167,7 +166,6 @@ const resetDom = (opts = {}) => {
   ui.$ = (id) => byId.get(id) ?? null;
   ui.api = async (path) => {
     if (path === '/api/quota') return /** @type {any} */ ({ ok: true, status: 200, json: async () => ({ rows: [], errors: {} }) });
-    if (path === '/api/questions') return /** @type {any} */ ({ ok: true, status: 200, json: async () => ({ rows: [] }) });
     return /** @type {any} */ ({ ok: true, status: 200, json: async () => ({}), text: async () => '' });
   };
   init({ home: opts.home, load: opts.load, now: () => 1_700_000_000_000 });

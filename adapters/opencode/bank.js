@@ -307,10 +307,7 @@ async function hookPrompt(W) {
       if (typeof text !== 'string' || !text) return;
       dump('hook.prompt', { sessionID: e.sessionID, prompt: e.prompt });
       const s = await W.session(e.sessionID);
-      const [guardOut] = await Promise.all([
-        W.bank(e.sessionID, s.dir, { hook_event_name: 'UserPromptSubmit', session_id: e.sessionID, cwd: s.dir, prompt: text }, 'guard', 'run', 'prompt-submit', '--cli', 'opencode'),
-        !s.child ? W.bank(e.sessionID, s.dir, { hook_event_name: 'UserPromptSubmit', session_id: e.sessionID, cwd: s.dir, prompt: text }, 'question-chat') : '',
-      ]);
+      const guardOut = await W.bank(e.sessionID, s.dir, { hook_event_name: 'UserPromptSubmit', session_id: e.sessionID, cwd: s.dir, prompt: text }, 'guard', 'run', 'prompt-submit', '--cli', 'opencode');
       const v = verdictOf(guardOut);
       if (v.systemMessage) W.tell(v.systemMessage);
       if (v.kind === 'block') { blocked = new Error(v.text); throw blocked; }

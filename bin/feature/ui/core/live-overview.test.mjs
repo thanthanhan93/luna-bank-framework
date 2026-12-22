@@ -64,8 +64,6 @@ test('shapeLiveOverview builds needs-you queue, since-last-visit deltas, river l
       { cli: 'claude', item: 'lbf-10', role: 'lead', session: 's-c1', running: true, usd: 1.25, tokens: { in: 500, out: 200, cacheRead: 300, cacheWrite: 0, total: 1000 }, startedMs: now - 10 * 60_000, updatedMs: now - 5 * 60_000 },
     ],
   };
-  const questions = [{ proj: 'demo', item: 'lbf-10', key: 'LBF-10', title: 'Fix bug', n: 1, at: new Date(now - 5 * 60_000).toISOString(), text: 'Ship now?', opts: [{ key: 'a', text: 'yes' }], rec: 'a. yes', recLetter: 'a' }];
-
   const out = shapeLiveOverview({
     files,
     freshness,
@@ -73,7 +71,6 @@ test('shapeLiveOverview builds needs-you queue, since-last-visit deltas, river l
     ahead: 3,
     overviewData,
     costData,
-    questions,
     win: 'today',
     lastVisitMs,
     now,
@@ -82,12 +79,9 @@ test('shapeLiveOverview builds needs-you queue, since-last-visit deltas, river l
   assert.ok(out.needs.some((n) => n.kind === 'Background run' && n.lv === 'act'));
   assert.ok(out.needs.some((n) => n.kind === 'Worker dead' && n.lv === 'act'));
   assert.ok(out.needs.some((n) => n.kind === 'PR approval' && n.lv === 'watch'));
-  assert.ok(out.needs.some((n) => n.kind === 'Open question' && n.lv === 'watch'));
   assert.equal(out.since.counts.merged, 1);
   assert.equal(out.since.counts.silent, 1);
   assert.equal(out.since.counts.err, 1);
-  assert.equal(out.since.counts.q, 1);
-  assert.ok(out.needs.some((n) => n.kind === 'Open question' && n.msg === 'lbf-10: Ship now?'));
   assert.equal(out.river.lanes.length, 3);
   assert.equal(out.areas.length, 7);
   const costArea = out.areas.find((a) => a.id === 'cost');

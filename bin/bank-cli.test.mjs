@@ -500,7 +500,6 @@ test('audited non-backlog commands expose required args, valid values, and prere
     ['log-close', [/missing or omitted file exits 0/]],
     ['check', [/\(no args\)/, /requires bank/]],
     ['project', [/requires ORCA_AGENT_SESSION_ID/, /name from list/]],
-    ['question', [/\[--session <id>\] \[--project <p>\]/, />=2 --opt and --rec required/, /rejects items with ## Skipped until unskip/, /\[--by <author>\]/, /X skips; --by defaults to user/, /unskip <id\|key> \[--session <id>\]/]],
     ['sync', [/\[--msg <file>\] \[--bg\]/, /commit and push bank changes$/m]],
     ['skills-sync', [/\[--hook\]/, /SessionStart reloadSkills JSON/]],
     ['curate', [/apply --run <id>.*requires ready state/, /commit --run <id>.*requires ready or reviewed state/]],
@@ -526,5 +525,5 @@ test('audited non-backlog commands expose required args, valid values, and prere
   const backlogHelp = spawnBank(['backlog', '--help']);
   assert.equal(backlogHelp.status, 0, backlogHelp.stderr);
   assert.match(backlogHelp.stdout, /omitting <status> edits --intent\/--waits-on\/--measure\/--cause\/--catchable and re-derives triage\/todo\/ready \(preserving running\/review\/blocked\)/);
-  assert.match(backlogHelp.stdout, /without --project, backlog\/question\/handoff target the cwd repo first or the session project \(bank project add\)/);
+  assert.match(backlogHelp.stdout, /without --project, backlog\/handoff target the cwd repo first or the session project \(bank project add\)/);
 });

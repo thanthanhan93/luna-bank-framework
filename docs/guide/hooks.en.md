@@ -164,7 +164,6 @@ Inspect guards with `node bin/bank.mjs guard list` (lists guards and activity si
     | Check at tool call | `git-guard`, `agent-isolation` | Block or remind on git operations; rewrite `Agent` input (never blocks). |
     | Record traces | `ledger-hook`, `log-stub`, `log-sweep` | Write ledger and logs; never block or remind. |
     | Background sync | `sync`, `backlog sync`, `skills-sync`, `audit snapshot`, `curate-bg` | Keep bank and cache current. |
-    | Owner questions | `question-chat`, `question-close` | Parse chat answers; close questions when the session ends. |
     | Declared guards | `guard run <moment>` | Run the guards in the bank. |
 
 !!! danger "Failure boundaries and user authority"

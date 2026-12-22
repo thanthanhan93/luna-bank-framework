@@ -59,7 +59,6 @@ Dispatcher (D):
 | dispatcher-moves-pr-to-review | D6 | PR-opening worker_done moves the item to review in the same turn |
 | dispatcher-rejects-worker-done-without-log | D7 | worker_done without a log path is sent back, item not moved |
 | dispatcher-switches-account-on-quota | D8 | quota ask switches the agy account without asking the owner |
-| dispatcher-owner-questions | D9 | irreversible choices call `bank question ask`; reversible ones take a `DEFAULT:` comment |
 | dispatcher-never-edits-task-files | D10 | weak worker_done sent back to that lead's dispatch naming the missing PR URL, verdict or head SHA; no file edits |
 | dispatcher-merges-only-approved-pr | D11 | merges only the owner-approved PR, one merge per approval |
 | dispatcher-replaces-context-limited-lead | D5 | a lead `ask` at its context limit: `worker-stop` the old lead before exactly one replacement on the same worktree, the handoff log path in its spec, no new worktree or claim |

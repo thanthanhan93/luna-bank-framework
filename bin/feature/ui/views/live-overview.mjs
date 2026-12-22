@@ -36,8 +36,8 @@ function saveLastVisitMs(now) {
   } catch {}
 }
 
-/** @type {{ win: string | null, overviewData: any, costData: any, questions: any[], loading: boolean }} */
-let liveOverviewState = { win: null, overviewData: null, costData: null, questions: [], loading: false };
+/** @type {{ win: string | null, overviewData: any, costData: any, loading: boolean }} */
+let liveOverviewState = { win: null, overviewData: null, costData: null, loading: false };
 /** @type {() => void} */
 let onDataReady = () => {};
 
@@ -47,7 +47,7 @@ export function setLiveOverviewRefresh(fn) {
 }
 
 /**
- * @param {{ overviewData?: any, costData?: any, questions?: any[] } | null} data
+ * @param {{ overviewData?: any, costData?: any } | null} data
  * @param {string} [win]
  */
 export function setLiveOverviewData(data, win = 'today') {
@@ -55,13 +55,12 @@ export function setLiveOverviewData(data, win = 'today') {
     win,
     overviewData: data?.overviewData ?? null,
     costData: data?.costData ?? null,
-    questions: Array.isArray(data?.questions) ? data.questions : [],
     loading: false,
   };
 }
 
 export function resetLiveOverviewData() {
-  liveOverviewState = { win: null, overviewData: null, costData: null, questions: [], loading: false };
+  liveOverviewState = { win: null, overviewData: null, costData: null, loading: false };
   sessionLastVisitMs = null;
   stampRead = false;
 }
@@ -207,13 +206,11 @@ function renderLiveOverview({ state, drawQueue }) {
     Promise.all([
       safeJson(`/api/live-overview?win=${encodeURIComponent(win)}`),
       safeJson(`/api/live-cost?win=${encodeURIComponent(costWin)}`),
-      safeJson('/api/questions'),
-    ]).then(([overviewData, costData, qPayload]) => {
+    ]).then(([overviewData, costData]) => {
       liveOverviewState = {
         win,
         overviewData,
         costData,
-        questions: Array.isArray(qPayload?.rows) ? qPayload.rows : [],
         loading: false,
       };
       saveLastVisitMs(Date.now());
@@ -231,7 +228,6 @@ function renderLiveOverview({ state, drawQueue }) {
     ahead: ui.S.ahead ?? null,
     overviewData: liveOverviewState.overviewData,
     costData: liveOverviewState.costData,
-    questions: liveOverviewState.questions,
     win,
     pjv,
     lastVisitMs: getLastVisitMs(),
@@ -261,7 +257,6 @@ function renderLiveOverview({ state, drawQueue }) {
     [c.viol, 'violations', 1],
     [c.silent, 'silent exits', 1],
     [c.err, 'errors', 1],
-    [c.q, 'new questions', 0],
   ];
   const sinceHeader = `<div class="deltas">${sinceItems.map(([v, l, bad]) => (
     `<div class="delta" data-tip="${esc(`${v} ${l} since ${hhmm(shaped.since.sinceMs)}`)}"><b class="${bad && Number(v) > 0 ? 'st-watch' : ''}">+${F.n(Number(v))}</b><span>${esc(String(l))}</span></div>`

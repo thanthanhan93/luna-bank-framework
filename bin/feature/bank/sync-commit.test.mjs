@@ -239,11 +239,11 @@ test('bank sync --bg: missing bank and --msg without path never fail the hook', 
   assert.equal(run(join(tmp(), 'nope'), tmp(), 'sync', '--bg', '--msg').status, 1);
 });
 
-test('hooks.json: SessionEnd runs log-stub then sync --bg, plus question-close', () => {
+test('hooks.json: SessionEnd runs log-stub then sync --bg', () => {
   const groups = readJson(new URL('../../../hooks/hooks.json', import.meta.url)).hooks.SessionEnd;
   assert.equal(groups.length, 1);
-  assert.equal(groups[0].hooks.length, 2);
-  const [hook, qClose] = groups[0].hooks;
+  assert.equal(groups[0].hooks.length, 1);
+  const [hook] = groups[0].hooks;
   assert.equal(hook.type, 'command');
   assert.equal(hook.timeout, 10);
   const stub = hook.command.indexOf('bank.mjs" log-stub');
@@ -251,9 +251,6 @@ test('hooks.json: SessionEnd runs log-stub then sync --bg, plus question-close',
   assert.ok(stub >= 0, 'command runs log-stub');
   assert.ok(sync > stub, 'sync --bg after log-stub');
   assert.match(hook.command.slice(stub, sync), /;\s*node "[^"]*$/);
-  assert.equal(qClose.type, 'command');
-  assert.equal(qClose.timeout, 10);
-  assert.equal(qClose.command.split('bank.mjs" ')[1], 'question-close');
 });
 
 /** @typedef {{ hooks: { type: string, command: string, timeout?: number }[], matcher?: string }} HookGroup */
@@ -287,10 +284,10 @@ test('hooks.json: PreCompact runs log-stub then context-check, then the guard di
   assert.deepEqual(hookNames(groups[1]), [claudeRun('pre-compact')]);
 });
 
-test('hooks.json: UserPromptSubmit runs context-check and question-chat, then the guard dispatcher', () => {
+test('hooks.json: UserPromptSubmit runs context-check, then the guard dispatcher', () => {
   const groups = hooksOf('UserPromptSubmit');
   assert.equal(groups.length, 2);
-  assert.deepEqual(hookNames(groups[0]), ['context-check', 'question-chat']);
+  assert.deepEqual(hookNames(groups[0]), ['context-check']);
   assert.deepEqual(hookNames(groups[1]), [claudeRun('prompt-submit')]);
 });
 
