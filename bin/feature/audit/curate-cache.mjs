@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { today } from '../../infra/time.mjs';
 import { curateDir } from '../../entity/cache.mjs';
 import { RUN_RE } from '../../entity/run.mjs';
+import { STATES } from '../../entity/run-state.mjs';
 import { readJsonLines, readRunArtifacts } from '../../entity/curate-artifacts.mjs';
 
 /** @param {{ message?: unknown, step?: string }} f */
@@ -45,7 +46,7 @@ export function readCurateCache(bank, now = Date.now()) {
   let okRuns = 0, failRuns = 0, manualRuns = 0, totalCost = 0, failedCost = 0, totalDurationMs = 0, durCount = 0;
 
   for (const r of runs) {
-    const ok = r.state === 'ready' || r.state === 'ok';
+    const ok = r.state === STATES.ready || r.state === STATES.closed || r.state === 'ok';
     if (ok) okRuns++;
     else {
       failRuns++;

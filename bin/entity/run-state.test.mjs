@@ -30,10 +30,11 @@ test('runState: no status.json is a legacy run (null)', () => {
   assert.equal(runState(mkrun(tmp(), 'r1')), null);
 });
 
-test('runState: ready, reviewed; a ready run 40 days old is still ready', () => {
+test('runState: ready, reviewed, closed; a ready run 40 days old is still ready', () => {
   const c = tmp(), now = Date.now();
   assert.equal(runState(mkrun(c, 'r1', { status: { state: 'ready', at: now } }), now), 'ready');
   assert.equal(runState(mkrun(c, 'r2', { status: { state: 'ready', at: now }, committed: true }), now), 'reviewed');
+  assert.equal(runState(mkrun(c, 'r4', { status: { state: 'closed', at: now }, committed: true }), now), 'closed');
   assert.equal(runState(mkrun(c, 'r3', { status: { state: 'ready', at: now - 40 * D } }), now), 'ready');
 });
 
@@ -243,10 +244,11 @@ test('noticeRun: the own project notice wins over a newer ready run elsewhere', 
   assert.equal(n.run, 'r1');
 });
 
-test('pruneRuns: failed and reviewed runs older than 30 days go; ready (even 40 days), running, fresh, legacy and non-run entries stay', () => {
+test('pruneRuns: failed, reviewed and closed runs older than 30 days go; ready (even 40 days), running, fresh, legacy and non-run entries stay', () => {
   const c = tmp(), now = Date.now(), old = now - PRUNE_AFTER_MS - D;
   mkrun(c, 'failed-old', { status: { state: 'failed', step: 'x', at: old } });
   mkrun(c, 'reviewed-old', { status: { state: 'ready', at: old }, committed: true });
+  mkrun(c, 'closed-old', { status: { state: 'closed', at: old }, committed: true });
   mkrun(c, 'ready-old', { status: { state: 'ready', at: now - 40 * D } });
   mkrun(c, 'failed-new', { status: { state: 'failed', step: 'x', at: now - D } });
   mkrun(c, 'running-new', { status: { state: 'running', at: now - H } });
@@ -254,7 +256,7 @@ test('pruneRuns: failed and reviewed runs older than 30 days go; ready (even 40 
   mkdirSync(join(c, 'bg.lock'));
   writeFileSync(join(c, 'bg.log'), 'x');
   pruneRuns(c, now);
-  for (const gone of ['failed-old', 'reviewed-old']) assert.ok(!existsSync(join(c, gone)), gone);
+  for (const gone of ['failed-old', 'reviewed-old', 'closed-old']) assert.ok(!existsSync(join(c, gone)), gone);
   for (const kept of ['ready-old', 'failed-new', 'running-new', 'legacy', 'bg.lock', 'bg.log']) assert.ok(existsSync(join(c, kept)), kept);
   pruneRuns(join(c, 'missing'), now);
 });
@@ -339,13 +341,16 @@ test('READY_NOTICE_TAIL is pinned', () => {
   assert.equal(READY_NOTICE_TAIL, ' - run /curate review - background curate paused');
 });
 
-test('lastCurateAt: counts ready/reviewed runs and ignores failed or stale running records', () => {
+test('lastCurateAt: counts ready/reviewed/closed runs and ignores failed or stale running records', () => {
   const c = tmp(), now = Date.now();
   assert.equal(lastCurateAt(c, now), null);
   const oldReady = now - 10 * D;
+  const newerClosed = now - 2 * D;
   mkrun(c, '20261101-000000-p', { status: { state: 'ready', project: 'p', at: oldReady } });
   mkrun(c, '20261110-000000-p', { status: { state: 'running', project: 'p', at: now - 4 * H } });
   mkrun(c, '20261111-000000-p', { status: { state: 'failed', project: 'p', at: now - H } });
   writeFileSync(join(c, 'runs.jsonl'), JSON.stringify({ run: '20261111-000000-p', state: 'failed', at: now - H }) + '\n');
   assert.equal(lastCurateAt(c, now), oldReady);
+  mkrun(c, '20261109-000000-p', { status: { state: 'closed', project: 'p', at: newerClosed }, committed: true });
+  assert.equal(lastCurateAt(c, now), newerClosed);
 });

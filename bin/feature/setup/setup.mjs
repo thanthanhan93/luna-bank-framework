@@ -268,6 +268,7 @@ function claudeLinks() {
   /** @type {Array<[string, string]>} */
   const agents = agentDirs.flatMap(d => readdirSync(d).filter(f => f.endsWith('.md')).map(f => /** @type {[string, string]} */ ([d, f])));
   for (const [d, f] of agents) link(join(HOME, '.claude', 'agents', f), join(d, f));
+  removeDanglingAgentLinks(join(HOME, '.claude', 'agents'), new Set(agents.map(([, f]) => f)));
   link(join(HOME, '.claude', 'rules', 'bank'), rulesDir('global'), true);
   return { skills, agents };
 }

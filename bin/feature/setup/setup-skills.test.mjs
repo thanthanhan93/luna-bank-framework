@@ -204,6 +204,32 @@ test('opencode setup cleans dangling framework agent symlinks (e.g. removed crit
   assert.equal(readlinkSync(foreignLink), foreignTarget);
 });
 
+test('claude setup removes dangling framework agent symlinks while keeping regular files and foreign symlinks', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const claudeAgents = join(home, '.claude/agents');
+  mkdirSync(claudeAgents, { recursive: true });
+  const dangling = join(claudeAgents, 'curate-writer.md');
+  symlinkSync(join(ROOT_DIR, 'prompts/commands/curate/agents/curate-writer.md'), dangling);
+  const regularFile = join(claudeAgents, 'local-agent.md');
+  writeFileSync(regularFile, 'local\n');
+  const foreignGone = join(tmp(), 'gone-foreign-agent.md');
+  const foreignDangling = join(claudeAgents, 'foreign-dangling.md');
+  symlinkSync(foreignGone, foreignDangling);
+
+  const env = claudeEnv(home);
+  const dry = run(env, 'setup', '--dry');
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /^would remove ~\/\.claude\/agents\/curate-writer\.md$/m);
+  assert.ok(lstatSync(dangling).isSymbolicLink());
+
+  const r = run(env, 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^removed ~\/\.claude\/agents\/curate-writer\.md$/m);
+  assert.throws(() => lstatSync(dangling));
+  assert.equal(readFileSync(regularFile, 'utf8'), 'local\n');
+  assert.equal(readlinkSync(foreignDangling), foreignGone);
+});
+
 test('setup: normal run creates bank and CLI links, installs plugins and skills, configures pstack, installs git hooks and runs bank check', () => {
   const home = tmp(), clog = join(tmp(), 'c.log'), glog = join(tmp(), 'g.log');
   mkdirSync(join(home, '.config/opencode'), { recursive: true });

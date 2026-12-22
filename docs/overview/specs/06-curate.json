@@ -23,10 +23,6 @@
     {
       "id": "main",
       "label": "Luồng chung"
-    },
-    {
-      "id": "fact",
-      "label": "Nhánh sự thật (fact)"
     }
   ],
   "mainPath": [
@@ -57,11 +53,11 @@
         {
           "path": "bin/feature/curate/prep.mjs",
           "line": 104,
-          "label": "--one-batch: rest stays uncurated"
+          "label": "--max-batches: cap batches per run (default 1), rest stays uncurated"
         }
       ],
       "label": "Chọn log (prep)",
-      "sublabel": "logs + stubs, >= 8 log, 1 batch",
+      "sublabel": "logs + stubs, >= 8 log, <= 1 batch",
       "tag": "curate-bg | /curate"
     },
     {
@@ -85,11 +81,11 @@
           "path": "prompts/commands/curate/agents/curate-extractor.md",
           "line": 28,
           "end_line": 30,
-          "label": "fact vs lesson"
+          "label": "lesson extraction"
         }
       ],
       "label": "Extractor (haiku)",
-      "sublabel": "gán fact | lesson",
+      "sublabel": "rút bài học (lesson)",
       "tag": "curate-extractor"
     },
     {
@@ -101,12 +97,7 @@
         {
           "path": "bin/feature/curate/validate.mjs",
           "line": 14,
-          "label": "validate: claims-fact, claims-lesson, drops"
-        },
-        {
-          "path": "bin/feature/curate/repo-grep.mjs",
-          "line": 223,
-          "label": "repoGrep"
+          "label": "validate: claims-lesson, drops"
         },
         {
           "path": "bin/feature/curate/inputs.mjs",
@@ -114,9 +105,9 @@
           "label": "curateInputs"
         }
       ],
-      "label": "validate + grep",
-      "sublabel": "tách lesson, fact; đối chiếu repo",
-      "tag": "curate/{validate,repo-grep,inputs}"
+      "label": "validate",
+      "sublabel": "kiểm tra claims-lesson, drops",
+      "tag": "curate/{validate,inputs}"
     },
     {
       "id": "drafter",
@@ -138,39 +129,12 @@
         {
           "path": "bin/feature/curate/driver.mjs",
           "line": 141,
-          "label": "writeDraftStep: writer and drafter in parallel"
+          "label": "writeDraftStep: drafter"
         }
       ],
       "label": "Drafter (sonnet)",
       "sublabel": "rule | skill | skip",
       "tag": "đọc ledger 90 ngày"
-    },
-    {
-      "id": "writer",
-      "lane": "fact",
-      "col": 3,
-      "type": "backend",
-      "sources": [
-        {
-          "path": "prompts/commands/curate/agents/curate-writer.md",
-          "line": 47,
-          "label": "manifest entry and skip reasons"
-        },
-        {
-          "path": "docs/spec/memory/curator.md",
-          "line": 57,
-          "label": "writer role"
-        },
-        {
-          "path": "docs/spec/memory/curator.md",
-          "line": 19,
-          "end_line": 20,
-          "label": "run dir: notes reach knowledge only via apply"
-        }
-      ],
-      "label": "Writer (sonnet)",
-      "sublabel": "note staged | skip",
-      "tag": "curate-writer"
     },
     {
       "id": "verify",
@@ -210,11 +174,6 @@
           "label": "apply"
         },
         {
-          "path": "bin/feature/curate/apply.mjs",
-          "line": 130,
-          "label": "promoteNotes"
-        },
-        {
           "path": "bin/feature/curate/commit.mjs",
           "line": 56,
           "label": "commit"
@@ -244,27 +203,6 @@
       "label": "RULES + SKILLS",
       "sublabel": "draft được duyệt",
       "tag": "rules/ | skills/<scope>/<name>/"
-    },
-    {
-      "id": "knowledge",
-      "lane": "fact",
-      "col": 5,
-      "type": "database",
-      "sources": [
-        {
-          "path": "bin/feature/curate/apply.mjs",
-          "line": 130,
-          "label": "staged notes promoted at apply"
-        },
-        {
-          "path": "bin/entity/note.mjs",
-          "line": 13,
-          "label": "isInvalid: invalid_at"
-        }
-      ],
-      "label": "KNOWLEDGE",
-      "sublabel": "note mới | cập nhật",
-      "tag": "knowledge/<scope>/<slug>.md"
     }
   ],
   "edges": [
@@ -290,13 +228,6 @@
       "variant": "emphasis"
     },
     {
-      "id": "e5",
-      "from": "validate",
-      "to": "writer",
-      "label": "fact + repo hits",
-      "variant": "default"
-    },
-    {
       "id": "e6",
       "from": "drafter",
       "to": "verify",
@@ -304,17 +235,10 @@
       "variant": "emphasis"
     },
     {
-      "id": "e7",
-      "from": "writer",
-      "to": "verify",
-      "label": "notes",
-      "variant": "default"
-    },
-    {
       "id": "e8",
       "from": "verify",
       "to": "user_gate",
-      "label": "run ready",
+      "label": ">= 1 draft: ready · 0: closed",
       "variant": "emphasis"
     },
     {
@@ -323,30 +247,24 @@
       "to": "rules_skills",
       "label": "duyệt",
       "variant": "emphasis"
-    },
-    {
-      "id": "e10",
-      "from": "user_gate",
-      "to": "knowledge",
-      "label": "duyệt",
-      "variant": "default"
     }
   ],
   "cards": [
     {
       "dot": "cyan",
-      "title": "Hai nhánh",
+      "title": "Luồng bài học",
       "items": [
-        "Extractor gán mỗi dòng log là lesson hoặc fact",
-        "Lesson: Drafter chọn rule, learned skill hoặc skip; đọc các lần bạn từ chối trong 90 ngày (ledger)",
-        "Fact: grep đối chiếu repo, Writer soạn note trong thư mục run, chưa vào knowledge/"
+        "Extractor rút các bài học (lesson) từ log phiên làm việc",
+        "validate kiểm tra claims-lesson và ghi nhận các item bị drop",
+        "Drafter chọn rule, learned skill hoặc skip; đọc các lần bạn từ chối trong 90 ngày (ledger)"
       ]
     },
     {
       "dot": "emerald",
       "title": "Duyệt & commit",
       "items": [
-        "Chỉ khi bạn trả lời y trong /curate thì rule, skill, note mới được ghi; decline cần lý do và vào ledger",
+        "Run có 0 draft tự đóng (closed); chỉ khi có >= 1 draft thì run ở trạng thái ready chờ bạn duyệt",
+        "Chỉ khi bạn trả lời y trong /curate thì rule hoặc skill mới được ghi; decline cần lý do và vào ledger",
         "commit chuyển log đã xử lý sang log/archive/ (không xóa), rồi bank sync"
       ]
     },
@@ -355,8 +273,7 @@
       "title": "Khi lỗi",
       "items": [
         "Role lỗi: hỏi lại một lần, item còn lỗi bị drop; chỉ lỗi format làm run fail",
-        "Run fail: chạy lại chỉ khi bạn ra lệnh (drive --resume); hai run infra fail liên tiếp thì curate nền dừng",
-        "Note sai: thêm invalid_at, giữ file; note rời INDEX và search"
+        "Run fail: chạy lại chỉ khi bạn ra lệnh (drive --resume); hai run infra fail liên tiếp thì curate nền dừng"
       ]
     }
   ]

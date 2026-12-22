@@ -3,9 +3,9 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../../infra/roots.mjs';
 import { gitBank } from '../../infra/git.mjs';
-import { runDir, runExists, readUnits } from '../../entity/run.mjs';
+import { runDir, runExists, readUnits, runFiles } from '../../entity/run.mjs';
 import { runState, statusUnreadable, STATES } from '../../entity/run-state.mjs';
-import { one } from '../../infra/util.mjs';
+import { one, readJson } from '../../infra/util.mjs';
 import { prep } from './prep.mjs';
 import { validate } from './validate.mjs';
 import { verify } from './verify.mjs';
@@ -19,6 +19,18 @@ export {
   appendTodo, outcomeLines,
 } from './reports.mjs';
 
+
+/** @param {string} dir */
+function hasNonSkipDrafts(dir) {
+  const f = runFiles(dir).drafts;
+  if (!existsSync(f)) return false;
+  try {
+    const d = readJson(f);
+    return !Array.isArray(d) || d.some(e => !e?.skip);
+  } catch {
+    return true;
+  }
+}
 
 /** @param {string[]} a */
 const parseArgs = a => {
@@ -74,7 +86,11 @@ export async function curateCmd(sub, args) {
         return 1;
       }
       const state = runState(R.dir);
-      if (state !== STATES.ready && !(sub === 'commit' && state === STATES.reviewed)) {
+      const emptyRunning = state === STATES.running && existsSync(runFiles(R.dir).summary) && !hasNonSkipDrafts(R.dir);
+      const allowed = sub === 'apply'
+        ? state === STATES.ready || (emptyRunning && o.yes === 'none')
+        : state === STATES.ready || state === STATES.reviewed || emptyRunning;
+      if (!allowed) {
         console.error(`bank: curate ${sub}: run ${run} is ${state ?? 'without status.json'}, not ready`);
         return 1;
       }
