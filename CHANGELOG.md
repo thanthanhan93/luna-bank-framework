@@ -1,7 +1,7 @@
 # Changelog
 <!-- covered through: 4c97b568 -->
 
-User-visible changes to the framework, newest first. Format: [Keep a Changelog](https://keepachangelog.com); one section per merge to `main`, headed by date and a short name. Each line: `area: what the tool now does (commit)`. Update with `/changelog` (`.claude/skills/changelog/SKILL.md`). Current features: [README](README.md#features).
+User-visible changes to the framework, newest first. Format: [Keep a Changelog](https://keepachangelog.com); one section per merge to `main`, headed by date and a short name. Each line: `area: what the tool now does (commit)`. Current features: [README](README.md#features).
 
 ## 2026-11-10 · project skill links
 ### Added

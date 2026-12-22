@@ -45,7 +45,6 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | **Install and tooling** | | | |
 | plugin | one install for hooks (they run `bank.mjs` from `$BANK_FRAMEWORK`, default `~/.config/luna-bank/framework`, so a `git pull` takes effect without plugin update); warns when bank missing | marketplace `luna-bank` | symlinked `bank.js` |
 | `git-guard` | denies `git push` on a branch whose PR is merged and branch switches in the main checkout | PreToolUse hook (also `agy` PreToolUse) | - |
-| `/define-concept`, `/changelog` | concept definition and taxonomy, changelog update | skill | command symlink to SKILL.md |
 | `/overview` | keeps project pointer overviews current | skill | command symlink to SKILL.md |
 | `/audit-knowledge` | audits knowledge notes (write side) and their retrieval (read side) over two adjacent windows; scripts in `scripts/` | skill | same skill dir |
 | Shared agents | 5 roles: `lead` runs backlog items, `researcher` finds facts, `thinker` selects approaches, `reviewer` assesses artifacts, `implementer` makes changes | plugin `luna-bank:<name>` | symlinks in `prompts/agents/` |

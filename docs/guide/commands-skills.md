@@ -1,7 +1,7 @@
 # Commands và Skills của framework
 
 !!! abstract "Tóm tắt trong 10 giây"
-    Framework cung cấp **9 slash command** trong `prompts/commands/` (để người dùng gọi trực tiếp vai trò hoặc thao tác định kỳ) và **6 framework skill** trong `prompts/skills/` (cho tác vụ kiểm toán, đánh giá prompt, chuẩn tài liệu và tra cứu web).
+    Framework cung cấp **7 slash command** trong `prompts/commands/` (để người dùng gọi trực tiếp vai trò hoặc thao tác định kỳ) và **6 framework skill** trong `prompts/skills/` (cho tác vụ kiểm toán, đánh giá prompt, chuẩn tài liệu và tra cứu web).
     Tất cả được `bank setup` symlink vào thư mục skill/command của CLI; kỹ năng học từ dự án nằm riêng trong `<bank>/skills/`.
     Nguồn chính thức: `prompts/commands/*/SKILL.md` và `prompts/skills/**/SKILL.md`.
 
@@ -11,9 +11,7 @@ Mỗi thư mục dưới `prompts/commands/` là một lệnh có thể gọi b�
 
 | Lệnh | Mục đích |
 |---|---|
-| `/changelog` | Cập nhật `CHANGELOG.md` (và bảng Features trong `README.md` nếu có) từ các commit đã merge vào `main`. |
 | `/curate` | Xử lý log phiên thành knowledge note, rule hoặc skill trong bank; chỉ chạy khi người dùng gọi hoặc yêu cầu rõ ràng. |
-| `/define-concept` | Định nghĩa một khái niệm bằng điều kiện cần và đủ, đồng thời đặt vào phân loại MECE cùng các khái niệm lân cận. |
 | `/handoff` | Ghi các mục Settled, Pending và Next vào file handoff (log phiên hoặc `memory/<YYYY-MM-DD>-<HHMM>-handoff.md`), trả về đường dẫn và in một dòng `/compact` sẵn dùng. |
 | `/lead` | Chạy trọn một backlog item từ đầu đến cuối: giao implementer/reviewer, kiểm tra diff và mở PR (không tự merge). |
 | `/log` | Ghi hoặc cập nhật session log hiện tại vào `work/<project>/log/` trong bank ngay lập tức. |
