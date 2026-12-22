@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "524e16fd4ba60d66b50230d80fe4919b87f92184"
+      "revision": "fce309774603634107d6ad5bff1d3070ec91a532"
     },
     "legend": {
       "entries": {
@@ -5207,7 +5207,7 @@
       "id": "bin_entity_bot_mjs",
       "type": "cloud",
       "label": "bot.mjs",
-      "sublabel": "Orca role-bot table, SOUL.md…",
+      "sublabel": "Orca bot config, template SOUL.md…",
       "pos": [
         492,
         2940

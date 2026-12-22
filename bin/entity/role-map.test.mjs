@@ -26,6 +26,8 @@ test('ROLES covers every role in protocol/dispatch.md Roles table', () => {
     assert.equal(isWorkerRole(w), true, w);
   }
   assert.equal(isWorkerRole('lead'), false);
+  assert.equal(roleMode('bot'), 'main');
+  assert.equal(isWorkerRole('bot'), false);
   assert.equal(roleMode('dispatcher'), 'main');
   assert.equal(roleMode('brainstormer'), 'main');
   assert.equal(isWorkerRole('dispatcher'), false);
@@ -275,31 +277,40 @@ test('readSessionRoles keeps worker role when a later lead line arrives for the 
   assert.equal(isWorkerSession('sess-mark-keep', bank), true);
 });
 
-test('botRoleFromCwd: maps ~/.orca/bots/<Name> case-insensitively and returns null elsewhere', () => {
-  const home = '/Users/tester';
-  assert.equal(botRoleFromCwd('/Users/tester/.orca/bots/Reviewer', home), 'reviewer');
-  assert.equal(botRoleFromCwd('/Users/tester/.orca/bots/Dispatcher', home), 'dispatcher');
-  assert.equal(botRoleFromCwd('/Users/tester/.orca/bots/Brainstormer', home), 'brainstormer');
-  assert.equal(botRoleFromCwd('/Users/tester/.orca/bots/reviewer/subdir/nested', home), 'reviewer');
-  assert.equal(botRoleFromCwd('/Users/tester/.orca/bots/DISPATCHER/', home), 'dispatcher');
-  assert.equal(botRoleFromCwd('/Users/tester/.orca/bots', home), null);
-  assert.equal(botRoleFromCwd('/Users/tester/.orca/bots/OtherBot', home), null);
-  assert.equal(botRoleFromCwd('/Users/tester/.orca/bots-other/Reviewer', home), null);
+test('botRoleFromCwd: maps static Reviewer and bank-bot.json homes, returns null elsewhere', () => {
+  const home = mkbank();
+  const projectBot = join(home, '.orca', 'bots', 'Orcafy');
+  mkdirSync(projectBot, { recursive: true });
+  writeFileSync(join(projectBot, 'bank-bot.json'), JSON.stringify({ name: 'Orcafy', repos: ['/repos/a'], preset: 'cheap' }));
+  const unmanagedBot = join(home, '.orca', 'bots', 'OtherBot');
+  mkdirSync(unmanagedBot, { recursive: true });
+
+  assert.equal(botRoleFromCwd(join(home, '.orca', 'bots', 'Reviewer'), home), 'reviewer');
+  assert.equal(botRoleFromCwd(join(home, '.orca', 'bots', 'reviewer', 'subdir', 'nested'), home), 'reviewer');
+  assert.equal(botRoleFromCwd(projectBot, home), 'bot');
+  assert.equal(botRoleFromCwd(join(projectBot, 'subdir', 'nested'), home), 'bot');
+  assert.equal(botRoleFromCwd(join(home, '.orca', 'bots'), home), null);
+  assert.equal(botRoleFromCwd(unmanagedBot, home), null);
+  assert.equal(botRoleFromCwd(join(home, '.orca', 'bots', 'Dispatcher'), home), null);
+  assert.equal(botRoleFromCwd(join(home, '.orca', 'bots-other', 'Reviewer'), home), null);
   assert.equal(botRoleFromCwd('/tmp/some-repo', home), null);
   assert.equal(botRoleFromCwd('', home), null);
 });
 
 test('resolveSessionRole: handle entry beats cwd, empty handle falls back to bot home without polling, non-bot returns miss', async () => {
   const bank = mkbank();
-  const home = '/Users/tester';
-  const revCwd = '/Users/tester/.orca/bots/Reviewer';
+  const home = mkbank();
+  const revCwd = join(home, '.orca', 'bots', 'Reviewer');
+  const projCwd = join(home, '.orca', 'bots', 'Orcafy');
+  mkdirSync(projCwd, { recursive: true });
+  writeFileSync(join(projCwd, 'bank-bot.json'), JSON.stringify({ name: 'Orcafy', repos: ['/repos/a'], preset: 'cheap' }));
 
   const botHit = await resolveSessionRole({ handle: '', cwd: revCwd, home, bank, poll: true, waitMs: 5000 });
   assert.deepEqual(botHit, { hit: true, role: 'reviewer', mode: 'worker', waitedMs: 0 });
   assert.equal(existsSync(roleMissLogPath(bank)), false);
 
-  const dispHit = await resolveSessionRole({ handle: '', cwd: '/Users/tester/.orca/bots/Dispatcher', home, bank, poll: true });
-  assert.deepEqual(dispHit, { hit: true, role: 'dispatcher', mode: 'main', waitedMs: 0 });
+  const projHit = await resolveSessionRole({ handle: '', cwd: projCwd, home, bank, poll: true });
+  assert.deepEqual(projHit, { hit: true, role: 'bot', mode: 'main', waitedMs: 0 });
 
   const nonBot = await resolveSessionRole({ handle: '', cwd: '/tmp/repo', home, bank, poll: true });
   assert.deepEqual(nonBot, { hit: false, role: null, mode: 'main', waitedMs: 0 });

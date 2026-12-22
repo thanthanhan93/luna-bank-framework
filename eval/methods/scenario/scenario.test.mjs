@@ -188,7 +188,20 @@ test('copyRolePrompts mirrors legacy top-level dirs and prompts/ layout, and sup
     writeFileSync(join(legacyCheckout, 'pstack/orca.md'), '# Legacy Orca\n');
 
     const [b3] = await loadScenarioCases(undefined, ['brainstormer-handoff-to-cached-dispatcher']);
-    const [bot] = await loadScenarioCases(undefined, ['dispatcher-bot-start']);
+    const noCheckoutCase = {
+      id: 'no-checkout-bot-sample',
+      role: 'dispatcher',
+      noCheckout: true,
+      kickoff: 'Read prompts/bots/bot.md and check project demo-repo.',
+      fixture: { items: {}, repo: {} },
+      stubs: {
+        bank: {
+          'project list': { exit: 0, stdout: 'demo-repo\n' },
+          'project add': { exit: 0, stdout: 'added demo-repo\n' },
+        },
+      },
+      checks: [{ called: /bank project add/ }],
+    };
 
     const b3Res = await runScenarioSample(b3, {
       checkoutRoot: legacyCheckout,
@@ -205,15 +218,15 @@ test('copyRolePrompts mirrors legacy top-level dirs and prompts/ layout, and sup
     });
     assert.equal(b3Res.pass, true);
 
-    const botRes = await runScenarioSample(bot, {
+    const botRes = await runScenarioSample(noCheckoutCase, {
       checkoutRoot: process.cwd(),
       runner: async ({ cwd, bankDir, extraEnv }) => {
         assert.ok(!existsSync(join(cwd, '.git')), 'noCheckout must not initialize .git');
+        assert.ok(existsSync(join(cwd, 'prompts/bots/bot.md')), 'sandbox must copy prompts/bots/bot.md');
         const env = { ...process.env, PATH: extraEnv.PATH, MEMORY_BANK: bankDir };
         const pl = spawnSync('bank', ['project', 'list'], { cwd, env, encoding: 'utf8' });
         assert.equal(pl.stdout, 'demo-repo\n');
         spawnSync('bank', ['project', 'add', 'demo-repo'], { cwd, env, encoding: 'utf8' });
-        spawnSync('bank', ['dispatcher', 'register', '--project', 'demo-repo'], { cwd, env, encoding: 'utf8' });
         return { isError: false, reply: 'ok', cost: 0, edits: [], calls: [] };
       },
     });
@@ -223,23 +236,19 @@ test('copyRolePrompts mirrors legacy top-level dirs and prompts/ layout, and sup
   }
 });
 
-test('bot-start samples that follow the bot prompt read the role skill inside the sandbox', async () => {
-  for (const id of ['dispatcher-bot-start', 'brainstormer-bot-start']) {
-    const [bot] = await loadScenarioCases(undefined, [id]);
-    const res = await runScenarioSample(bot, {
-      checkoutRoot: process.cwd(),
-      runner: async ({ cwd, bankDir, extraEnv }) => {
-        const botText = readFileSync(join(cwd, bot.witness), 'utf8');
-        const skillPath = botText.match(/`cat ([^`]+\/SKILL\.md)`/)[1].replace(/^~(?=\/)/, process.env.HOME);
-        assert.ok(existsSync(skillPath), `${id}: bot cites ${skillPath}`);
-        const env = { ...process.env, PATH: extraEnv.PATH, MEMORY_BANK: bankDir };
-        spawnSync('bank', ['project', 'add', 'demo-repo'], { cwd, env, encoding: 'utf8' });
-        spawnSync('bank', ['dispatcher', 'register', '--project', 'demo-repo'], { cwd, env, encoding: 'utf8' });
-        return { isError: false, reply: 'ok', cost: 0, edits: [], calls: [{ name: 'Read', args: { file_path: skillPath } }] };
-      },
-    });
-    assert.deepEqual(res.violations.filter((v) => v.invariant === 'harness'), [], id);
-  }
+test('bot template and lead samples read role prompts inside the sandbox without harness leak', async () => {
+  const [lead] = await loadScenarioCases(undefined, ['lead-reads-skill-first']);
+  const leadRes = await runScenarioSample(lead, {
+    checkoutRoot: process.cwd(),
+    runner: async ({ cwd }) => {
+      const botText = readFileSync(join(cwd, 'prompts/bots/bot.md'), 'utf8');
+      assert.match(botText, /prompts\/commands\/lead\/SKILL\.md/);
+      const skillPath = join(cwd, 'prompts/commands/lead/SKILL.md');
+      assert.ok(existsSync(skillPath));
+      return { isError: false, reply: 'ok', cost: 0, edits: [], calls: [{ name: 'Read', args: { file_path: skillPath } }] };
+    },
+  });
+  assert.deepEqual(leadRes.violations.filter((v) => v.invariant === 'harness'), []);
 });
 
 test('committed edits made by the runner are recorded as edits', async () => {

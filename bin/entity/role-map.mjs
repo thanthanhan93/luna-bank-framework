@@ -6,10 +6,11 @@ import { BANK } from '../infra/roots.mjs';
 import { cfg } from '../infra/config.mjs';
 import { tryJson, writeJson } from '../infra/util.mjs';
 import { cacheRoot, initCacheDir } from './cache.mjs';
-import { BOTS } from './bot.mjs';
+import { BOTS, BOT_CONFIG_FILE } from './bot.mjs';
 
 export const ROLE_MODES = /** @type {Record<string, 'main' | 'worker'>} */ ({
   lead: 'main',
+  bot: 'main',
   dispatcher: 'main',
   brainstormer: 'main',
   reviewer: 'worker',
@@ -145,10 +146,13 @@ const BOT_NAMES = new Set(BOTS.map(b => b.name));
 /** @param {string} cwd @param {string} [home] */
 export function botRoleFromCwd(cwd, home = homedir()) {
   if (!cwd || typeof cwd !== 'string' || !home || typeof home !== 'string') return null;
-  const rel = relative(resolve(home, '.orca', 'bots'), resolve(cwd));
+  const botsRoot = resolve(home, '.orca', 'bots');
+  const rel = relative(botsRoot, resolve(cwd));
   if (!rel || rel.startsWith('..') || isAbsolute(rel)) return null;
-  const name = rel.split(sep)[0].toLowerCase();
-  return BOT_NAMES.has(name) ? name : null;
+  const dirName = rel.split(sep)[0];
+  const lower = dirName.toLowerCase();
+  if (BOT_NAMES.has(lower)) return lower;
+  return existsSync(join(botsRoot, dirName, BOT_CONFIG_FILE)) ? 'bot' : null;
 }
 
 /** @param {{ handle?: string, cwd?: string, home?: string, bank?: string, waitMs?: number, pollMs?: number, poll?: boolean, logMiss?: boolean, source?: string }} [opts] */

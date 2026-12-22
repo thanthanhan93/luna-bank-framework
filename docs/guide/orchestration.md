@@ -3,18 +3,18 @@
 !!! abstract "Tóm tắt trong 10 giây"
     Orchestration chia công việc cho các agent qua **Orca**, luân chuyển thông điệp bằng hộp thư bất đồng bộ và gom kết quả về một session điều phối.
     Mỗi lần giao việc đi qua **worktree riêng**, **chuỗi nối role-map** và **review độc lập** trước khi mở PR để bạn duyệt merge từng cái một.
-    Nguồn chính thức: `prompts/protocol/dispatch.md`, `prompts/pstack/orca.md`, `prompts/commands/lead/SKILL.md`, `docs/spec/memory/role-context.md` và `docs/spec/orchestrate/README.md`.
+    Nguồn chính thức: `prompts/protocol/dispatch.md`, `prompts/pstack/orca.md`, `prompts/bots/bot.md`, `prompts/commands/lead/SKILL.md`, `docs/spec/memory/role-context.md` và `docs/spec/orchestrate/README.md`.
 
 ## Các thành phần chính
 
 <div class="grid cards" markdown>
 
--   :material-account-tie:{ .lg } **Bạn & Session điều phối (Dispatcher)**
+-   :material-account-tie:{ .lg } **Bạn & Bot dự án (`prompts/bots/bot.md`)**
 
     ---
 
-    Bạn giao mục tiêu, trả lời quyết định ngoài thẩm quyền và duyệt riêng từng PR trước khi merge.
-    Session điều phối chia việc, giao task, theo dõi tiến độ và đọc bằng chứng trước khi báo cáo lại cho bạn.
+    Bạn trao đổi mục tiêu, chốt ticket và duyệt riêng từng PR trước khi merge.
+    Bot dự án (render từ `prompts/bots/bot.md` và `bank-bot.json` gồm tên, danh sách repo và preset) thảo luận, viết ticket một repo mỗi ticket, mở một lead cho mỗi ticket trong terminal và kiểm tra PR, review verdict cùng session log trước khi báo bạn.
 
 -   :material-identifier:{ .lg } **Run, Task & Dispatch ID**
 
@@ -264,6 +264,14 @@ Nếu context vượt ngưỡng lead (`Context <N>k tokens, past the lead limit`
     Trước khi mở PR, lead chạy `git fetch` và merge `origin/<default-branch>` vào nhánh item (không rebase), chạy đủ bộ kiểm tra trên commit cuối cùng và lấy `VERDICT: APPROVE` của `reviewer` độc lập trên đúng commit đó.
     Sau đó lead mở PR (giữ PR xanh CI, không conflict, không còn thread mở), tick các dòng Todo đã xong qua `bank backlog show <id>` và `bank backlog todo <id> --done ...`, ghi session log theo `prompts/protocol/log.md` rồi gửi `worker_done` (hoặc báo trực tiếp cho bạn) kèm PR URL, head SHA cuối, verdict, đường dẫn log, các lệnh kiểm tra đã chạy kèm kết quả và phần chưa kiểm.
 
+??? info "Bot dự án khởi chạy lead trong terminal thế nào? (`bank-bot.json` + `prompts/bots/bot.md`)"
+    Mỗi bot dự án có một file `bank-bot.json` trong thư mục bot (`~/.orca/bots/<slug>/bank-bot.json`) chứa `name`, `repos` (một hoặc nhiều repo) và `preset` (mặc định `cheap`); `bank setup` render `SOUL.md` từ mẫu chung `prompts/bots/bot.md` và nối `MEMORY.md`, `memory/` vào bank (các thư mục bot không có `bank-bot.json` và không phải `reviewer` được giữ nguyên).
+
+    - **Một ticket, một repo:** việc đi qua hai repo được tách thành hai ticket theo thứ tự nối bằng `--waits-on`; bot chỉ thuê `researcher` khi cần đọc sâu trước khi ticket có lead.
+    - **Đặt worktree dưới bot:** sau khi tạo `.worktrees/<id>` và chạy `bank backlog claim`, bot chạy `orca worktree set --worktree path:<worktree> --parent-worktree current` để màn hình của bot liệt kê đủ mọi worktree nó đang chạy.
+    - **Khởi chạy lead hai bước:** mở terminal bằng `orca agent launch --agent <cli> --model <model> --surface terminal --worktree path:<worktree> --json`, rồi gắn spec bằng `orca orchestration worker-start --terminal <handle> --spec-file <file>`.
+    - **Spec tối giản:** bot chỉ gửi `/lead <id> <preset>` kèm lệnh đọc `prompts/commands/lead/SKILL.md`, không lặp lại quy trình của lead; khi nhận `worker_done`, bot kiểm tra PR, review verdict trong `bank ledger` trên head cuối và session log rồi mới báo bạn duyệt merge.
+
 ??? info "Vòng đời 10 bước của một backlog item và chuyển trạng thái"
     | # | Ai làm | Điều xảy ra | Trạng thái item |
     |---|---|---|---|
@@ -399,5 +407,5 @@ Escalation
 - Preset, role registry và điều phối CLI: `prompts/protocol/dispatch.md`; bảng model và thang effort: `prompts/pstack/models.md`.
 - Chuỗi nối role-map, context theo role và guard chặn spec thiếu role: `docs/spec/memory/role-context.md`, `guards/global/orca-worker-role/GUARD.md`, `docs/spec/memory/adapters.md`.
 - Trạng thái backlog, liên kết item và quyền merge: `prompts/pstack/bank.md`, `prompts/protocol/kanban.md`, `prompts/protocol/backlog.md`.
-- Vai trò và quy trình: `prompts/commands/lead/SKILL.md`, `prompts/commands/brainstormer/SKILL.md`, `prompts/commands/dispatcher/SKILL.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
+- Vai trò và quy trình: `prompts/bots/bot.md`, `prompts/commands/lead/SKILL.md`, `prompts/commands/brainstormer/SKILL.md`, `prompts/commands/dispatcher/SKILL.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
 - Hành vi đã kiểm: `docs/spec/orchestrate/README.md`.

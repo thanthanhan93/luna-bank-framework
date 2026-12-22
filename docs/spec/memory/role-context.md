@@ -24,7 +24,7 @@ Channels and markers:
   Under `opencode serve`, the `bank-session-handle` TUI plugin (`adapters/opencode/session-handle/tui.js`) binds only the non-child session shown by its tab (`ctx.ui.router.current().sessionID`, checked on events and a short interval tick) to `ORCA_TERMINAL_HANDLE` in `bank:.cache/opencode-session-handles/<sid>.json`, creating the file once and never overwriting an existing one; both `adapters/opencode/bank.js` and `bank context role --session <sid>` read that map instead of the server process env.
   Other env markers (`BANK_DISPATCH=1`) reach the plugin only when opencode runs in-process (`--standalone`); a plain `opencode run` attaches to the shared background service without inheriting the caller's env (probes P4, P5).
 - **agy**: adapter `adapters/agy/bank.mjs` is installed by `bank setup` as the `luna-bank` entry in `~/.gemini/config/hooks.json`; the probes P11 (before the adapter) and P12, P13 (with it) below show what reaches a session.
-- **bot session**: a session whose `ORCA_TERMINAL_HANDLE` is empty and whose `cwd` is `~/.orca/bots/<Name>` takes its role from the bot home (`Reviewer` → `reviewer`, `Dispatcher` → `dispatcher`, `Brainstormer` → `brainstormer`) at `SessionStart` with no pre-launch registration or role-map polling; when `ORCA_TERMINAL_HANDLE` is set, its role-map entry still takes precedence.
+- **bot session**: a session whose `ORCA_TERMINAL_HANDLE` is empty and whose `cwd` is `~/.orca/bots/<Name>` takes its role from the bot home (`Reviewer` → `reviewer`, or a bot home holding `bank-bot.json` → `bot`) at `SessionStart` with no pre-launch registration or role-map polling; when `ORCA_TERMINAL_HANDLE` is set, its role-map entry still takes precedence.
 
 Context parts: glossary, protocol, rules project, rules global, skills project, skills global, guards; loaded by the commands owned by [adapters](adapters.md) steps 2 and 4. INDEX is no part of any session start (ADR 0032 update 2026-11-28): `bank context index` is a manual command, gated by the context switch. The `works` part was removed; probes below that list it are dated evidence.
 
@@ -48,12 +48,12 @@ Cell marks:
 
 - A session the user opens (dispatcher, brainstormer) and a dispatched lead keep the **full main set**: glossary, protocol, rules and skills, as switched.
   No CLI adapter injects INDEX (Claude Code hooks, opencode and agy omit it); the keep-or-delete decision is the `index-off-trial` item's, not this file's.
-- A Dispatcher or Brainstormer bot receives only the bank parts named in its behaviour file's `context:` frontmatter (`rules, skills, protocol` for Dispatcher; `rules, skills, protocol, glossary` for Brainstormer), and receives project rules and skills when it runs `bank project add <name>`.
+- A managed project bot (`bank-bot.json` in its bot home) receives only the bank parts named in `prompts/bots/bot.md`'s `context:` frontmatter (`rules, skills, protocol, glossary`), and receives project rules and skills when it runs `bank project add <name>`.
 - Worker roles (`ROLE_MODES` in `bin/entity/role-map.mjs`) and a Reviewer bot get the **subagent group only**: rules and skills plus the subagent-start guard; no glossary or protocol.
 - A bot session resolves its role from its bot home (`~/.orca/bots/<Name>`) at `SessionStart` across Claude Code, opencode and agy when `ORCA_TERMINAL_HANDLE` is empty, without waiting on the role-map poll.
 - Worker roles write no session log or stub; results travel via `worker_done` and `backlog comment`.
   Worker roles may spawn subagents (`no-nested-subagent` exempts `top_level_worker: true`).
-- On agy the `SessionStart` hook injects the main set, narrowed by `context role --session` as on the other CLIs: an Orca worker or Reviewer bot gets rules and skills, a Dispatcher or Brainstormer bot its `context:` list (`adapters/agy/bank.test.mjs`); P13 recorded the injection lost to a timeout under an Orca launch before that.
+- On agy the `SessionStart` hook injects the main set, narrowed by `context role --session` as on the other CLIs: an Orca worker or Reviewer bot gets rules and skills, a project bot gets its `prompts/bots/bot.md` `context:` list (`adapters/agy/bank.test.mjs`); P13 recorded the injection lost to a timeout under an Orca launch before that.
 
 ## Probes (2026-11-24, this run)
 

@@ -214,10 +214,17 @@ function restoreBotMemory(dest, bankPath, isDir) {
 
 function restoreBotMemories() {
   const botsRoot = orcaBotsDir();
-  for (const bot of BOTS) {
-    const home = join(botsRoot, bot.name);
-    if (!existsSync(home)) continue;
-    const bank = botBankPaths(bot.name);
+  if (!existsSync(botsRoot)) return;
+  for (const entry of readdirSync(botsRoot, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const home = join(botsRoot, entry.name);
+    let isDir = entry.isDirectory();
+    if (!isDir && entry.isSymbolicLink()) {
+      try { isDir = lstatSync(realpathSync(home)).isDirectory(); } catch {}
+    }
+    if (!isDir) continue;
+    const staticBot = BOTS.find(b => b.name === entry.name.toLowerCase());
+    const slug = staticBot ? staticBot.name : entry.name;
+    const bank = botBankPaths(slug);
     restoreBotMemory(join(home, 'MEMORY.md'), bank.file, false);
     restoreBotMemory(join(home, 'memory'), bank.memDir, true);
   }

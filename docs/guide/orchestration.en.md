@@ -3,18 +3,18 @@
 !!! abstract "10-second summary"
     Orchestration splits work across agents through **Orca**, routes messages via an asynchronous mailbox, and brings results back to one dispatcher session.
     Each handoff goes through an **exclusive worktree**, a **role-map join chain**, and an **independent review** before opening a PR for your one-by-one merge approval.
-    Authoritative sources: `prompts/protocol/dispatch.md`, `prompts/pstack/orca.md`, `prompts/commands/lead/SKILL.md`, `docs/spec/memory/role-context.md`, and `docs/spec/orchestrate/README.md`.
+    Authoritative sources: `prompts/protocol/dispatch.md`, `prompts/pstack/orca.md`, `prompts/bots/bot.md`, `prompts/commands/lead/SKILL.md`, `docs/spec/memory/role-context.md`, and `docs/spec/orchestrate/README.md`.
 
 ## Main parts
 
 <div class="grid cards" markdown>
 
--   :material-account-tie:{ .lg } **You & Dispatcher session**
+-   :material-account-tie:{ .lg } **You & Project bot (`prompts/bots/bot.md`)**
 
     ---
 
-    You hand over goals, answer decisions outside granted authority, and approve each PR individually before merge.
-    The dispatcher session splits work, hands out tasks, tracks progress, and checks evidence before reporting back to you.
+    You discuss goals, settle tickets, and approve each PR individually before merge.
+    A project bot (rendered from `prompts/bots/bot.md` and `bank-bot.json` with name, repos, and preset) discusses scope, writes single-repo tickets, starts one lead per ticket in a terminal, and verifies PR, review verdict, and session log before reporting to you.
 
 -   :material-identifier:{ .lg } **Run, Task & Dispatch IDs**
 
@@ -264,6 +264,14 @@ If context passes the lead limit (`Context <N>k tokens, past the lead limit`), t
     Before opening the PR, the lead runs `git fetch` and merges `origin/<default-branch>` into the item branch (never rebases), runs the full check suite on the final head, and gets an independent `reviewer` `APPROVE` on that exact commit.
     It then opens the PR (owning it until CI is green with no conflicts or open review threads), ticks finished Todo lines via `bank backlog show <id>` and `bank backlog todo <id> --done ...`, writes the session log per `prompts/protocol/log.md`, and sends `worker_done` (or reports directly to you) with the PR URL, final head SHA, verdict, session log path, exact check commands with results, and what was not checked.
 
+??? info "How does a project bot launch a lead in a terminal? (`bank-bot.json` + `prompts/bots/bot.md`)"
+    Each managed project bot holds a `bank-bot.json` inside its home (`~/.orca/bots/<slug>/bank-bot.json`) with `name`, `repos` (one or several repos), and `preset` (default `cheap`); `bank setup` renders `SOUL.md` from the shared template `prompts/bots/bot.md` and links `MEMORY.md` and `memory/` into the bank (bot homes without `bank-bot.json` other than `reviewer` are left untouched).
+
+    - **One ticket, one repo:** work spanning two repos splits into two ordered tickets linked with `--waits-on`; the bot hires `researcher` only for deep reading before a ticket has a lead.
+    - **Attach worktree under the bot:** after creating `.worktrees/<id>` and running `bank backlog claim`, the bot runs `orca worktree set --worktree path:<worktree> --parent-worktree current` so its own view lists every worktree it runs.
+    - **Two-step terminal launch:** launch the terminal with `orca agent launch --agent <cli> --model <model> --surface terminal --worktree path:<worktree> --json`, then start the worker with `orca orchestration worker-start --terminal <handle> --spec-file <file>`.
+    - **Minimal lead spec:** send only `/lead <id> <preset>` plus the `prompts/commands/lead/SKILL.md` read without duplicating lead steps; on `worker_done`, verify the PR, ledger review verdict on the final head, and session log before presenting the PR for merge approval.
+
 ??? info "10-step backlog item lifecycle and status transitions"
     | # | Who | What happens | Item status |
     |---|---|---|---|
@@ -399,5 +407,5 @@ Escalation
 - Presets, role registry, and CLI routing: `prompts/protocol/dispatch.md`; model table and effort ladders: `prompts/pstack/models.md`.
 - Role-map join chain, per-role context, and role-less spec guard: `docs/spec/memory/role-context.md`, `guards/global/orca-worker-role/GUARD.md`, `docs/spec/memory/adapters.md`.
 - Backlog status, item linking, and merge authority: `prompts/pstack/bank.md`, `prompts/protocol/kanban.md`, `prompts/protocol/backlog.md`.
-- Roles and workflows: `prompts/commands/lead/SKILL.md`, `prompts/commands/brainstormer/SKILL.md`, `prompts/commands/dispatcher/SKILL.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
+- Roles and workflows: `prompts/bots/bot.md`, `prompts/commands/lead/SKILL.md`, `prompts/commands/brainstormer/SKILL.md`, `prompts/commands/dispatcher/SKILL.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
 - Verified behavior: `docs/spec/orchestrate/README.md`.
