@@ -116,7 +116,7 @@ export const COMMANDS = [
     group: 'admin',
     summary: 'run or inspect bank log curation',
     help: [
-      'prep [--project <p>|--all] [--batch N] [--budget N] [--latest N] [--one-batch] [--skip-session <id>] [--json] [--manual]   prepare a run',
+      'prep [--project <p>|--all] [--batch N] [--budget N] [--latest N] [--max-batches N] [--skip-session <id>] [--json] [--manual]   prepare a run',
       'drive [--project <p>|--all] [--skip-session <id>]   run prep through apply',
       'ready                                              list ready runs',
       'runs [n]                                           list last n run ends',
@@ -124,7 +124,6 @@ export const COMMANDS = [
       'validate --run <id>                                validate run outputs',
       'verify --run <id>                                  verify run outputs',
       'repair --run <id>                                  repair run outputs',
-      'grep --run <id>                                    grep run inputs',
       'inputs --run <id>                                  list run inputs',
       'apply --run <id>                                   apply run outputs (requires ready state)',
       'commit --run <id>                                  commit run outputs (requires ready or reviewed state)',

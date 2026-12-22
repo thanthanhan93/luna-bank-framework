@@ -148,7 +148,7 @@ const TRUTHS = [
   } },
   { measure: successShare, id: 'curate-success-share', kinds: ['curate-run'], truth: rows => {
     const runs = newestPerRun(rows);
-    return runs.length ? runs.filter(r => ['ready', 'reviewed', 'committed'].includes(r.state)).length / runs.length : null;
+    return runs.length ? runs.filter(r => ['ready', 'reviewed', 'committed', 'closed'].includes(r.state)).length / runs.length : null;
   } },
   { measure: usdBurned, id: 'curate-usd-burned', kinds: ['curate-run'], truth: rows => (rows.length ? newestPerRun(rows).filter(r => r.state === 'failed' && r.costUsd !== null).reduce((a, r) => a + r.costUsd, 0) : null) },
   ...['rule', 'skill'].map(layer => ({ measure: acceptShare, id: `curate-accept-share.${layer}`, kinds: ['curate-run'], truth: (/** @type {Row[]} */ rows) => {
