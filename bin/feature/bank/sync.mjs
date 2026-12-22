@@ -10,6 +10,7 @@ import { spawnBankBg } from '../../infra/bg.mjs';
 import { isDir } from '../../infra/fs.mjs';
 import { secretHits, scanExempt } from '../../infra/secrets.mjs';
 import { today } from '../../infra/time.mjs';
+import { spawnDetached } from '../../infra/detach.mjs';
 
 /** @param {string} text */
 const secretIn = text => secretHits(text)[0]?.name;
@@ -30,6 +31,31 @@ const runGit = async (args, timeout = gitLongMs()) => {
     return { status: 0, stdout, stderr };
   } catch (e) { const err = /** @type {NodeJS.ErrnoException & { stdout?: string, stderr?: string }} */ (e); return { status: typeof err.code === 'number' ? err.code : 1, stdout: err.stdout || '', stderr: err.stderr || err.message }; }
 };
+
+const gitNetworkMs = () => cfg('timeouts.git_network_ms');
+const NET_BUF_CAP = 1 << 20;
+/**
+ * One network git step with its own limit: execFile's timeout kills only the direct child, and a
+ * hung git-remote-http can outlive it. Runs detached (own process group); on timeout SIGKILLs the group.
+ * @param {string[]} args
+ * @param {string} step
+ * @returns {Promise<{ status: number, stdout: string, stderr: string, timedOut: boolean, error?: Error }>}
+ */
+const runGitNet = (args, step) => new Promise(resolve => {
+  const limit = gitNetworkMs();
+  const child = spawnDetached('git', args, { cwd: BANK, env: GIT_ENV, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '', err = '', timedOut = false, settled = false;
+  child.stdout?.on('data', d => { if (out.length < NET_BUF_CAP) out += d; });
+  child.stderr?.on('data', d => { if (err.length < NET_BUF_CAP) err += d; });
+  /** @param {number} status @param {string} stderr */
+  const done = (status, stderr) => { if (!settled) { settled = true; clearTimeout(timer); resolve({ status, stdout: out, stderr, timedOut }); } };
+  const timer = setTimeout(() => {
+    timedOut = true;
+    try { process.kill(-/** @type {number} */ (child.pid), 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch {} }
+  }, limit);
+  child.on('close', code => done(typeof code === 'number' ? code : 1, timedOut ? `${step} timed out after ${Math.round(limit / 1000)}s (BANK_GIT_NETWORK_TIMEOUT_MS)${err ? `: ${err.split(/\r?\n/)[0]}` : ''}` : err));
+  child.on('error', e => done(1, timedOut ? err : e.message));
+});
 
 export async function snapshotBank(msgFile = '') {
   /** @type {Array<{ level: 'error' | 'warn', text: string }>} */
@@ -119,16 +145,18 @@ async function pushBank() {
     return ok;
   }
 
-  const fetchRes = await runGit(['fetch', '-q', 'origin', branch], 0);
+  const fetchRes = await runGitNet(['fetch', '-q', 'origin', branch], 'fetch');
   if (fetchRes.status !== 0) {
-    const heads = await runGit(['ls-remote', '--heads', 'origin', branch], 0);
+    const fetchFail = () => fail((fetchRes.stderr || fetchRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'fetch failed');
+    if (fetchRes.timedOut) return fetchFail();
+    const heads = await runGitNet(['ls-remote', '--heads', 'origin', branch], 'ls-remote');
     if (heads.status === 0 && !heads.stdout.trim()) {
-      const firstRes = await runGit(['push', '-u', 'origin', branch], 0);
+      const firstRes = await runGitNet(['push', '-u', 'origin', branch], 'push');
       if (firstRes.status !== 0) return fail(firstLine(firstRes));
       console.log(`bank sync: pulled 0, pushed ${parseInt((await runGit(['rev-list', '--count', 'HEAD'])).stdout.trim(), 10) || 0}`);
       return ok;
     }
-    return fail((fetchRes.stderr || fetchRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'fetch failed');
+    return fetchFail();
   }
 
   const pulledRes = await runGit(['rev-list', '--count', `HEAD..origin/${branch}`]);
@@ -171,7 +199,7 @@ async function pushBank() {
   pushed = parseInt(repushedRes.stdout.trim(), 10) || 0;
 
   if (pushed > 0) {
-    const pushRes = await runGit(['push', 'origin', branch], 0);
+    const pushRes = await runGitNet(['push', 'origin', branch], 'push');
     if (pushRes.status !== 0) {
       return fail((pushRes.stderr || pushRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'push failed');
     }
