@@ -97,6 +97,10 @@ test('renderBotSoul and renderSoul: renders single-repo, multi-repo, and static 
   assert.ok(single.includes('DEFAULT: switched agy account'), single);
   assert.ok(single.includes('ask the owner'), single);
   assert.ok(single.includes('comment the reason and the preset on the ticket'), single);
+  const count = (s, sub) => s.split(sub).length - 1;
+  assert.equal(count(single, 'chat replies to the owner in Vietnamese'), 1, single);
+  assert.equal(count(single, 'one Orca Item (key, title, ticket path)'), 1, single);
+  assert.ok(single.includes('orca orchestration worker-start --item'), single);
   assert.doesNotMatch(single, /^---/m);
   assert.doesNotMatch(single, /\{\{[A-Z]+\}\}/);
   assert.ok(single.endsWith('\n') && !single.endsWith('\n\n'));
