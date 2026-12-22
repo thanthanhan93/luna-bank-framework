@@ -12,10 +12,6 @@ Registry: each framework role, its pstack need, and the file that defines it.
 | reviewer | `reviewer` | prompts/agents/reviewer.md |
 | researcher | `judgment and prose`, or `explore` | prompts/agents/researcher.md |
 | thinker | `judgment and prose`, or `strongest judgment` | prompts/agents/thinker.md |
-| dumbee | — | prompts/agents/dumbee.md |
-| comment-sicko | — | prompts/agents/comment-sicko.md |
-| thermo-nuclear-reviewer | — | prompts/agents/thermo-nuclear-reviewer.md |
-| poteto-agent | — | prompts/agents/poteto-agent.md |
 
 - When delegating a read-only investigation (reading code, logs or data, no edits) to a subagent, use the `researcher` role, not `general-purpose`.
 - Never run `bank role-register` from a prompt; it is a manual command only.

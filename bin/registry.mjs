@@ -183,7 +183,7 @@ export const COMMANDS = [
     name: 'role-register',
     group: 'admin',
     summary: 'register an agent terminal role',
-    help: ['--terminal <handle> --role <lead|reviewer|implementer|researcher|thinker|dumbee|comment-sicko|thermo-nuclear-reviewer|poteto-agent> [--item <id>]   register role'],
+    help: ['--terminal <handle> --role <lead|reviewer|implementer|researcher|thinker> [--item <id>]   register role'],
     load: () => import('./cmd/role-register.mjs'),
   },
   {

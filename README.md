@@ -48,7 +48,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `/define-concept`, `/changelog` | concept definition and taxonomy, changelog update | skill | command symlink to SKILL.md |
 | `/overview` | keeps project pointer overviews current | skill | command symlink to SKILL.md |
 | `/audit-knowledge` | audits knowledge notes (write side) and their retrieval (read side) over two adjacent windows; scripts in `scripts/` | skill | same skill dir |
-| Shared agents | 9 roles: `lead` runs backlog items, `researcher` finds facts, `thinker` selects approaches, `reviewer` assesses artifacts, `implementer` makes changes, `dumbee` answers trivial lookups, plus pstack roles (`comment-sicko`, `poteto-agent`, `thermo-nuclear-reviewer`) | plugin `luna-bank:<name>` | symlinks in `prompts/agents/` |
+| Shared agents | 5 roles: `lead` runs backlog items, `researcher` finds facts, `thinker` selects approaches, `reviewer` assesses artifacts, `implementer` makes changes | plugin `luna-bank:<name>` | symlinks in `prompts/agents/` |
 | eval | 38 questions, bank vs `--no-bank`, `--repeat N` | - | - |
 
 ## 1. Setup

@@ -407,10 +407,6 @@ Per `prompts/commands/lead/SKILL.md`, `/lead` starts by reading `poteto-mode`'s 
 | `reviewer` | Core role | Independent diff/artifact review before `worker_done` or PR (`APPROVE` / `CHANGES` / `REJECT`) |
 | `researcher` | Core role | `investigation` ("Trace the code the question is about.") |
 | `thinker` | Core role | Registered role and `Presets` column; no current pstack step routes to it |
-| `dumbee` | Core role | Answers one trivial lookup (named file, grep, listing, or short output) straight from the source |
-| `poteto-agent` | Thin spec | Points to `pstack:poteto-agent` (`agents/poteto-agent.md`) for `/poteto-mode` coding/helper delegates |
-| `comment-sicko` | Thin spec | Points to `pstack:comment-sicko` (`agents/comment-sicko.md`) for `no-comments` |
-| `thermo-nuclear-reviewer` | Thin spec | Points to `pstack:thermo-nuclear-review-subagent` and `pstack:thermo-nuclear-code-quality-review-subagent` for `/thermos` |
 
 ### When to use a project bot vs `/lead`
 

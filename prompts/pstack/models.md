@@ -34,7 +34,6 @@ Cell `-` omits the line from that CLI's sheet.
 | thermos reviewers | opus | jet-general/glm-5p3 | gemini-4-neon |
 | no-comments reviewer | sonnet | jet-general/glm-5p3-flash | gemini-helium |
 | reviewer | opus | jet-general/glm-5p3 | gemini-4-neon |
-| dumbee | sonnet | jet-general/glm-5p3-flash | gemini-helium |
 | explore | sonnet | jet-general/glm-5p3-flash | gemini-helium |
 | lead | role-lead | jet-general/glm-5p3-flash | gemini-helium |
 | escalation | opus | jet-general/ember-1 | gemini-4-neon |

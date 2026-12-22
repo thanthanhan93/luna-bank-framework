@@ -538,7 +538,6 @@ test('real dispatch.md presets and models.md agy rows match LBF-327 Part 4', () 
   assert.equal(byRole.lead?.agy, 'gemini-helium');
   assert.equal(byRole['swarm workers']?.agy, 'gemini-helium');
   assert.equal(byRole['no-comments reviewer']?.agy, 'gemini-helium');
-  assert.equal(byRole.dumbee?.agy, 'gemini-helium');
   assert.equal(byRole.explore?.agy, 'gemini-helium');
   assert.equal(byRole.reviewer?.agy, 'gemini-4-neon');
   assert.equal(byRole.escalation?.agy, 'gemini-4-neon');
@@ -572,10 +571,11 @@ test('real dispatch.md has only Roles and Presets sections and parses 3-column R
   assert.match(dispatchText, /^\| role \| pstack need \| file \|$/m);
 
   const { roles } = parseModels(realText(), dispatchText);
-  assert.equal(roles.length, 8);
+  assert.equal(roles.length, 4);
   assert.ok(roles.some(r => r.role === 'implementer' && r.file === 'prompts/agents/implementer.md'));
   assert.ok(roles.some(r => r.role === 'reviewer' && r.file === 'prompts/agents/reviewer.md'));
   assert.ok(roles.some(r => r.role === 'researcher' && r.file === 'prompts/agents/researcher.md'));
+  assert.ok(roles.some(r => r.role === 'thinker' && r.file === 'prompts/agents/thinker.md'));
 });
 
 test('lead SKILL.md Setup opens with reading poteto-mode SKILL.md in full and recording Playbook comment (LBF-327 Part 8)', () => {

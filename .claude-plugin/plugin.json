@@ -7,10 +7,6 @@
     "./prompts/agents/reviewer.md",
     "./prompts/agents/thinker.md",
     "./prompts/agents/implementer.md",
-    "./prompts/agents/researcher.md",
-    "./prompts/agents/dumbee.md",
-    "./prompts/agents/comment-sicko.md",
-    "./prompts/agents/poteto-agent.md",
-    "./prompts/agents/thermo-nuclear-reviewer.md"
+    "./prompts/agents/researcher.md"
   ]
 }

@@ -52,7 +52,7 @@ const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 
 const VALID_ROLES = new Set([
   'lead', 'dispatcher', 'brainstormer', 'reviewer', 'implementer',
-  'thinker', 'researcher', 'dumbee', 'comment-sicko', 'thermo-nuclear-reviewer', 'poteto-agent',
+  'thinker', 'researcher',
 ]);
 const VALID_STUB_CMDS = new Set(['orca', 'gh', 'gh-axi', 'bank', 'graphify']);
 const GRAPHIFY_GUARD_CHECK = 'guards/global/graphify-search-nudge/check.mjs';
