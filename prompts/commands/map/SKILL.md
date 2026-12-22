@@ -58,7 +58,7 @@ Leave out:
 1. No `docs/map.md`: read README, manifests, entry points and top-level tree. Without README or docs, build from manifests and entry points; never invent. Write the sections per the frame.
 2. Map exists: `git log -1 --format=%H -- docs/map.md docs/map/`, then `git diff --stat <sha>..HEAD` and `git status --short` for uncommitted work; update every entry naming a changed, renamed or deleted file or symbol, in the main map and each sub-map file, per the frame and the split rule.
    Then, whatever the diff shows, compare by name with the main map and every sub-map: root directories, the direct children of each directory the map lists, entry files and CLI commands.
-   Skip a name that a pointer or catalog in the map covers, or that clearly fails the inclusion test.
+   Skip a name that clearly fails the inclusion test, or that the map covers by a pointer or catalog while naming none of its siblings.
    Open only the remaining mismatches: add each missing entry that passes the inclusion test, and remove each entry that is gone.
 3. Verify every claim at its source: locate the symbol, read the flow, check the exit code, env var and CLI. Mark what you cannot verify `UNVERIFIED`.
 4. Run the inclusion test on every line you added or changed, in the main map and any sub-map file.
