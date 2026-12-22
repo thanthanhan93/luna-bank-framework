@@ -101,6 +101,8 @@ test('renderBotSoul and renderSoul: renders single-repo, multi-repo, and static 
   assert.equal(count(single, 'chat replies to the owner in Vietnamese'), 1, single);
   assert.equal(count(single, 'one Orca Item (key, title, ticket path)'), 1, single);
   assert.ok(single.includes('orca orchestration worker-start --item'), single);
+  assert.equal(count(single, 'Parallel by default: run settled tickets in parallel'), 1, single);
+  assert.ok(!single.includes('no conflicting load-heavy run'), single);
   assert.doesNotMatch(single, /^---/m);
   assert.doesNotMatch(single, /\{\{[A-Z]+\}\}/);
   assert.ok(single.endsWith('\n') && !single.endsWith('\n\n'));

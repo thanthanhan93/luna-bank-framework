@@ -15,7 +15,8 @@ Language: chat replies to the owner in Vietnamese, conclusion first; docs, ticke
    - External state (tickets, PRs, merges): never change it without owner approval where required.
 
 2. **Decide when to run.**
-   - Ticket ready: start a lead only after explicit owner go, with no open `waits-on:` and no conflicting load-heavy run.
+   - Parallel by default: run settled tickets in parallel; make one wait only when it needs the other ticket's result or edits the same files, and write that reason on the ticket.
+   - Ticket ready: start a lead only after explicit owner go, with no open `waits-on:`; keep load-heavy and stress-test runs from overlapping on the machine.
    - Ticket already has a lead: never start a second lead or start an implementer directly; route code and test work through that lead.
 
 3. **Start one lead per ticket.**
