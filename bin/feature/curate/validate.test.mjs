@@ -107,7 +107,9 @@ test('validateBatch: a curatable log line with no lesson candidate ends as a no-
   const r = validateBatch({ 'l1.md': [cand({ line: 7 })] }, UT, 'p', () => true);
   assert.deepEqual(r.errors.map(e => e.message), []);
   const drop = r.cands.find(x => x.label === 'drop');
+  assert.ok(drop, 'expected a no-lesson drop candidate');
   assert.deepEqual([drop.log, drop.line, drop.section, drop.reason, drop.id], ['l1.md', 4, 'Failures', 'no-lesson', 'l1.md:4:1']);
+  assert.ok(typeof drop.claim === 'string', 'drop claim should be a string');
   assert.match(drop.claim, /failure one/);
   const ok = validateBatch({ 'l1.md': [cand({ line: 7 }), cand({ line: 4 })] }, UT, 'p', () => true);
   assert.deepEqual(ok.errors.map(e => e.message), []);

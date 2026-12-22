@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { tmp, prepBank, runT, runId, runDir } from '../../testkit.mjs';
 import { repair, cleanJson } from './repair.mjs';
 import { runFiles } from '../../entity/run.mjs';

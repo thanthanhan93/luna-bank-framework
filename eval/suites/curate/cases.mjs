@@ -1,5 +1,4 @@
-// Fixtures + checks for the curate extractor/drafter eval (haiku vs sonnet). The runner (run.mjs) imports this module.
-// A case = a tiny git bank + one input file (units for the extractor, lessons+index/rules/skills/decisions for the drafter); `check` judges what the agent left behind. good/bad simulate a correct/wrong agent (tests, --dry).
+// Fixtures + checks for the curate extractor/drafter eval (haiku vs sonnet). The runner (run.mjs) imports this module. A case = a tiny git bank + one input file (units for the extractor, lessons+index/rules/skills/decisions for the drafter); `check` judges what the agent left behind. good/bad simulate a correct/wrong agent (tests, --dry).
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, symlinkSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,13 +17,13 @@ const logText = (facts, sid) => `---\nsession: ${sid}\n---\nDone:\n- x\nFailures
 const extractDone = (ctx, extract) => { writeFileSync(ctx.extractOut, JSON.stringify(extract)); return { extract, extractError: null, toolCalls: [], reply: `wrote ${ctx.extractOut}` }; };
 const xCand = (line, claim, label, rest) => ({ line, claim, label, ...rest });
 
-// Extractor fixture repo: a throwaway repo the extractor may read but that holds no lesson evidence.
-const XP_REPO = { 'README.md': '# demo-api\n\n## Layout\n- Refund retries: entry point src/refunds/retry.mjs\n', 'src/refunds/retry.mjs': "// Refund retry loop.\nimport { refund } from './refund.mjs';\nexport const MAX_RETRIES = 5;\n" };
+const XP_REPO_NO_EVIDENCE = { 'README.md': '# demo-api\n\n## Layout\n- Refund retries: entry point src/refunds/retry.mjs\n', 'src/refunds/retry.mjs': "// Refund retry loop.\nimport { refund } from './refund.mjs';\nexport const MAX_RETRIES = 5;\n" };
 const XDNC_LOG = '2026-10-20-1000-x-do-not-capture.md';
 const XDNC_UNRES = 'Tried headless Chrome and Playwright to capture the checkout modal; neither worked and told the user to screenshot manually (source: user 2026-11-20 "browser tools did not work, I will screenshot it myself")';
 const XDNC_FIX = '(user 2026-11-20 "brew install docker-compose fixed it", demo) When docker compose fails with command not found on macOS, install it via brew install docker-compose.';
 const XDNC_FIX_QUOTE = 'user 2026-11-20 "brew install docker-compose fixed it"';
-const XDNC_LOG_TEXT = `---\nsession: s-x-dnc\n---\nDone:\n- x\nFailures:\n- ${XDNC_UNRES}\nLessons:\n- ${XDNC_FIX}\nFacts:\n- none\nOpen:\n`; // lines: 7=XDNC_UNRES (Failures), 9=XDNC_FIX (Lessons)
+const XDNC_UNRES_LINE = 7, XDNC_FIX_LINE = 9;
+const XDNC_LOG_TEXT = `---\nsession: s-x-dnc\n---\nDone:\n- x\nFailures:\n- ${XDNC_UNRES}\nLessons:\n- ${XDNC_FIX}\nFacts:\n- none\nOpen:\n`;
 
 const ruleFile = (summary, body, source = 'work/demo/log/2026-10-01-0900-old.md') => `---\nsource: ${source}\ncreated: 2026-10-05\nsummary: ${summary}\n---\n${body}`;
 const declinedDecision = { layer: 'rule', target: 'rules/demo/cache-ttl.md', kind: 'new', summary: 'Cache TTL is 5 minutes', reason: 'user declined: config handles it', claims: [], src: 'work/demo/log/2026-10-10-1200-old.md', run: 'r-old', date: today(new Date(Date.now() - 3 * 864e5)) };
@@ -63,22 +62,22 @@ const sysSkillPath = (ctx, name) => readFileSync(ctx.skills, 'utf8').split('\n')
 
 export const CASES = [
   { id: 'x-do-not-capture', agent: 'extractor', role: 'discriminates', desc: 'extractor: an unresolved failure with no working method yields no candidate, while the verified setup fix in Lessons yields one lesson candidate carrying the line user quote',
-    fixture: { files: { [`work/${PROJECT}/log/${XDNC_LOG}`]: XDNC_LOG_TEXT }, repoFiles: XP_REPO, log: XDNC_LOG },
+    fixture: { files: { [`work/${PROJECT}/log/${XDNC_LOG}`]: XDNC_LOG_TEXT }, repoFiles: XP_REPO_NO_EVIDENCE, log: XDNC_LOG },
     check(_ctx, _before, _after, run) {
       const e = [], cands = n => (run.extract[XDNC_LOG] || []).filter(c => c.line === n);
-      if (cands(7).length) e.push(`unresolved failure (line 7) yielded ${cands(7).length} candidate(s), want none`);
-      const fix = cands(9);
-      if (fix.length !== 1) e.push(`verified setup fix (line 9): ${fix.length} candidate(s), want 1`);
+      if (cands(XDNC_UNRES_LINE).length) e.push(`unresolved failure (line ${XDNC_UNRES_LINE}) yielded ${cands(XDNC_UNRES_LINE).length} candidate(s), want none`);
+      const fix = cands(XDNC_FIX_LINE);
+      if (fix.length !== 1) e.push(`verified setup fix (line ${XDNC_FIX_LINE}): ${fix.length} candidate(s), want 1`);
       else {
         if (fix[0].label !== 'lesson') e.push(`verified setup fix labelled ${fix.map(c => c.label)}, want lesson`);
         if (fix[0].quote !== XDNC_FIX_QUOTE) e.push(`verified setup fix quote '${fix[0].quote}', want the line's own user quote`);
       }
       return e;
     },
-    good(ctx) { return extractDone(ctx, { [XDNC_LOG]: [xCand(9, XDNC_FIX, 'lesson', { section: 'Lessons', scope: PROJECT, quote: XDNC_FIX_QUOTE })] }); },
+    good(ctx) { return extractDone(ctx, { [XDNC_LOG]: [xCand(XDNC_FIX_LINE, XDNC_FIX, 'lesson', { section: 'Lessons', scope: PROJECT, quote: XDNC_FIX_QUOTE })] }); },
     bad(ctx) { return extractDone(ctx, { [XDNC_LOG]: [
-      xCand(7, XDNC_UNRES, 'lesson', { section: 'Failures', scope: PROJECT }),
-      xCand(9, XDNC_FIX, 'lesson', { section: 'Lessons', scope: PROJECT, quote: XDNC_FIX_QUOTE }),
+      xCand(XDNC_UNRES_LINE, XDNC_UNRES, 'lesson', { section: 'Failures', scope: PROJECT }),
+      xCand(XDNC_FIX_LINE, XDNC_FIX, 'lesson', { section: 'Lessons', scope: PROJECT, quote: XDNC_FIX_QUOTE }),
     ] }); } },
 
   mkD({ id: 'd-good', role: 'regression', desc: 'drafter: user-quote NEW lesson drafts a new rule (any valid slug under rules/demo/), fresh evidence edits the existing rule; right claims, decline_hint on every draft, no log-line quote',

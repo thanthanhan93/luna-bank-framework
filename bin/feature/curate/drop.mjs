@@ -11,7 +11,7 @@ import { reportSrc } from './reports.mjs';
  * @param {string} key
  */
 const firstBy = (list, key) => {
-  /** @type {Map<string, string>} */
+  /** @type {Map<string, Record<string, string>>} */
   const m = new Map();
   for (const x of list) if (!m.has(x[key])) m.set(x[key], x);
   return m;
@@ -35,7 +35,9 @@ export function dropItems(R, errs) {
       for (const x of gone) {
         const f = safePath(F.draftDir, x.target);
         if (f) rmSync(f, { force: true });
-        const reason = `verify: ${items.get(x.target).message}`;
+        const hit = items.get(x.target);
+        if (!hit) continue;
+        const reason = `verify: ${hit.message}`;
         dropped.push({ target: x.target, reason, src: reportSrc(x) });
         appendFinding(R.dir, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'verify', role: 'drafter', severity: 'dropped', message: `dropped ${x.target}: ${reason}`, target: x.target })));
         console.log(`dropped ${x.target}: ${reason}`);

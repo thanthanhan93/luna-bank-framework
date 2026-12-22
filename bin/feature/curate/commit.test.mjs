@@ -403,7 +403,7 @@ test('commit: drafter covered skip is recorded', () => {
 });
 
 test('commit: rerun after a failed sync does not duplicate ledger lines', () => {
-  const { b, id, d } = flow();
+  const { b, id } = flow();
   assert.equal(verify(b, id).status, 0);
   const skips = () => readFileSync(join(b, 'curate', 'decisions.jsonl'), 'utf8').trim().split('\n').filter(l => JSON.parse(l).target === 'rules/global/c.md');
   g(b, 'checkout', '-q', '--detach');
@@ -454,7 +454,7 @@ test('commit: an invalid skip decision exits 1 naming the ledger problem, nothin
 });
 
 test('commit: prints the check output: a rules size warn and a frontmatter error', () => {
-  const { b, id, d } = flow();
+  const { b, id } = flow();
   put(b, 'rules/global/long.md', RULE + 'x'.repeat(RULES_WARN + 1), 0);
   put(b, 'rules/global/plain.md', 'just text\n', 0);
   assert.equal(verify(b, id).status, 0);

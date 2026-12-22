@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, mkdirSync, readFileSync, existsSync, symlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp, mkbank, runT, put, KN, putIn } from '../../testkit.mjs';
+import { tmp, mkbank, runT, put, KN } from '../../testkit.mjs';
 import { today } from '../../infra/time.mjs';
 import { runFiles } from '../../entity/run.mjs';
 

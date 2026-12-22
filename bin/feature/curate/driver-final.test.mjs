@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { join, basename } from 'node:path';
-import { prepBank, putIn, KN, runT, spawnBank } from '../../testkit.mjs';
+import { basename } from 'node:path';
+import { prepBank, putIn, spawnBank } from '../../testkit.mjs';
 import { runDriver } from './driver.mjs';
 import { runFiles } from '../../entity/run.mjs';
 import { readFindings } from '../../entity/findings.mjs';

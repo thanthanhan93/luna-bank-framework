@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { put, g, runT as run, runId, KN, inHead, verify, commitC, flow, putIn } from '../../testkit.mjs';
+import { put, g, runT as run, runId, inHead, verify, commitC, flow, putIn } from '../../testkit.mjs';
 import { runFiles } from '../../entity/run.mjs';
 
 test('commit: resolved logs and stubs moved to archive; exact bytes preserved without stamp', () => {
-  const { b, id, d, A, B } = flow();
+  const { b, id, A, B } = flow();
   const origA = readFileSync(join(b, 'work/p/log', A), 'utf8');
   const origB = readFileSync(join(b, 'work/p/log', B), 'utf8');
   assert.equal(verify(b, id).status, 0); assert.equal(commitC(b, id).status, 0);
@@ -29,7 +29,7 @@ test('commit: logs with varied frontmatter formatting are moved to archive with 
   const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', body = 'Done:\nx\nFailures:\nLessons:\n- l\nFacts:\n- a fact\nOpen:\n';
   const textA = `---\nsession: sess-a1   \n\n---\n${body}`;
   const textB = `---\n---\n${body}`;
-  const { b, id, d } = flow((/** @type {string} */ b) => { put(b, 'work/p/log/' + A, textA); put(b, 'work/p/log/' + B, textB); }, { [A]: 9, [B]: 7 });
+  const { b, id } = flow((/** @type {string} */ b) => { put(b, 'work/p/log/' + A, textA); put(b, 'work/p/log/' + B, textB); }, { [A]: 9, [B]: 7 });
   assert.equal(verify(b, id).status, 0); const r = commitC(b, id); assert.equal(r.status, 0, r.stderr + r.stdout);
   for (const f of [A, B]) {
     assert.ok(!existsSync(join(b, 'work/p/log', f)));
@@ -40,7 +40,7 @@ test('commit: logs with varied frontmatter formatting are moved to archive with 
 });
 
 test('new log created after commit is curated in next run; archived logs stay archived', () => {
-  const { b, id, d } = flow();
+  const { b, id } = flow();
   assert.equal(verify(b, id).status, 0); assert.equal(commitC(b, id).status, 0);
   const f = join(b, 'work/p/log/2026-01-01-0200-b.md'), L = 'work/p/log/';
   put(b, L + 'archive/2026-01-01-0700-legacy.md', `Done:\nx\n`);
@@ -56,7 +56,7 @@ test('new log created after commit is curated in next run; archived logs stay ar
 });
 
 test('commit: moves to archive, one commit, body has summary, OUTCOME lines and run:', () => {
-  const { b, id, d, A, B, C } = flow();
+  const { b, id, A, B, C } = flow();
   assert.equal(verify(b, id).status, 0);
   const n0 = +g(b, 'rev-list', '--count', 'HEAD');
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -131,7 +131,7 @@ test('commit D3: sync failure returns 1 without committed.txt; archive stays; re
 });
 
 test('regression: writer recreate during or after archive is never stamped by commit', () => {
-  const { b, id, d, A } = flow();
+  const { b, id, A } = flow();
   assert.equal(verify(b, id).status, 0);
   assert.equal(commitC(b, id).status, 0);
   const freshContent = '---\nsession: s1\n---\n# new session\nNEW LESSON\n';

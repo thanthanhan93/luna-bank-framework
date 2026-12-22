@@ -3,7 +3,7 @@ import { runFiles } from '../../entity/run.mjs';
 import { appendFinding } from '../../entity/findings.mjs';
 /** @param {{ dir: string }} R */
 const F = R => runFiles(R.dir);
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { readJson } from '../../infra/util.mjs';
 
 /** @param {string} t */

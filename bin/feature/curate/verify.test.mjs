@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { readJson } from '../../infra/util.mjs';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { appendTodo, outcomeLines, lessonGroups } from './reports.mjs';
 import { repair } from './repair.mjs';
@@ -9,12 +9,11 @@ import { tmp, put, g, runT, runT as run, runId, runDir, prepBank, putIn, verify,
 import { runFiles } from '../../entity/run.mjs';
 import { readdirSync } from 'node:fs';
 
-const started = (/** @type {string} */ d) => JSON.parse(readFileSync(join(d, 'units.json'), 'utf8')).started;
 const lessonsOf = (/** @type {string} */ d) => JSON.parse(readFileSync(runFiles(d).claimsLesson, 'utf8'));
 const lid = (/** @type {string} */ d) => lessonsOf(d)[0].id;
 /** every lesson claim must sit in some draft; a skip draft covers the ids the case draft does not */
 const coverRest = (/** @type {string} */ d, /** @type {string[]} */ claims) => {
-  const rest = lessonsOf(d).map((/** @type {{ id: string }} */ x) => x.id).filter(id => !claims.includes(id));
+  const rest = lessonsOf(d).map((/** @type {{ id: string }} */ x) => x.id).filter((/** @type {string} */ id) => !claims.includes(id));
   return rest.length ? [{ target: 'rules/global/zz-rest.md', skip: 'no-evidence', reason: 'covered by the case draft', decline_hint: 'rules/global/zz-rest.md', claims: rest }] : [];
 };
 const wDrafts = (/** @type {string} */ d, /** @type {unknown[]} */ arr) => putIn(runFiles(d).drafts, JSON.stringify(arr));
@@ -307,7 +306,7 @@ test('verify: draft claims invariant vs claims-lesson.json', () => {
   const target = 'rules/p/my-rule.md';
   mkdirSync(join(runFiles(d).draftDir, 'rules', 'p'), { recursive: true });
   putIn(runFiles(d).draftFile(target), 'rule content');
-  const first = lid(d), rest = lessonsOf(d).map((/** @type {{ id: string }} */ x) => x.id).filter(x => x !== first);
+  const first = lid(d), rest = lessonsOf(d).map((/** @type {{ id: string }} */ x) => x.id).filter((/** @type {string} */ x) => x !== first);
 
   wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "hello"', decline_hint: 'h' }]);
   let r = verify(b, id); assert.equal(r.status, 1, r.stdout);

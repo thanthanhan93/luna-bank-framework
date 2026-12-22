@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pairUnits, unitText, outcomeLines } from './index.mjs';
-import { sliceSections, sliceMarkdownSections, curatableLines } from '../../infra/sections.mjs';
+import { sliceSections, sliceMarkdownSections } from '../../infra/sections.mjs';
 import { ROLE_SECTIONS, buildRolePrompt } from '../../entity/role-prompt.mjs';
 import { layerOf, skillName } from './target.mjs';
 import { put, mkrepo, mkbank, SCRIPT } from '../../testkit.mjs';

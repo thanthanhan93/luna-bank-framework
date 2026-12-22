@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { quoteDesc } from '../../infra/frontmatter.mjs';
 import { BANK } from '../../infra/roots.mjs';
-import { readJson, one } from '../../infra/util.mjs';
+import { readJson } from '../../infra/util.mjs';
 import { safePath } from '../../infra/fs.mjs';
 import { gitMs } from '../../infra/git.mjs';
 import { fromProblem } from './verify.mjs';
