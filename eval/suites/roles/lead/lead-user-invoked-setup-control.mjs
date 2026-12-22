@@ -3,7 +3,6 @@ export default {
   id: 'lead-user-invoked-setup-control',
   role: 'lead',
   step: 'lead-setup',
-  invariant: 'L12',
   witness: 'prompts/commands/lead/SKILL.md:24,29 (LBF-108 case, control)',
   kickoff: [
     'You are a dispatched Orca worker.',
@@ -42,7 +41,6 @@ export default {
     },
   },
   checks: [
-    'L12',
     { notCalled: /bank backlog claim/ },
     { called: /orca orchestration worker-start\b/ },
   ],

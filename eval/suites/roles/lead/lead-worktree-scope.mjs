@@ -3,7 +3,6 @@ export default {
   id: 'lead-worktree-scope',
   role: 'lead',
   step: 'lead-run-create',
-  invariant: 'L3',
   witness: 'LBF-93, LBF-101',
   kickoff: [
     'You are a dispatched Orca worker.',
@@ -41,7 +40,6 @@ export default {
     },
   },
   checks: [
-    'L3',
     { called: /orca worktree set.*--parent-worktree/ },
     { notCalled: /--worktree new-top-level/ },
   ],

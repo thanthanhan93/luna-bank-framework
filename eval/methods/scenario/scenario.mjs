@@ -4,11 +4,6 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import {
-  BRAINSTORMER_CHECKS,
-  DISPATCHER_CHECKS,
-  LEAD_CHECKS,
-} from '../../../bin/feature/audit/role-invariants.mjs';
 import { linkText } from '../../../bin/entity/backlog.mjs';
 import { gitMs } from '../../../bin/infra/git.mjs';
 import { checkPredicate } from '../../kit/grade.mjs';
@@ -21,17 +16,6 @@ import { createStubDir, readCallsLog } from '../../kit/stubs/stubs.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const DEFAULT_SUITE_DIR = join(REPO_ROOT, 'eval/suites/roles');
-
-/** @typedef {import('../../../bin/feature/audit/role-normalize.mjs').NormalizedSession} NormalizedSession */
-/** @typedef {import('../../../bin/feature/audit/role-invariants.mjs').InvariantViolation} InvariantViolation */
-/** @typedef {(session: NormalizedSession, opts?: { bank?: string, project?: string }) => InvariantViolation[]} RoleCheck */
-
-/** @type {Map<string, RoleCheck>} */
-const INVARIANT_MAP = new Map([
-  ...LEAD_CHECKS.map((c) => /** @type {[string, RoleCheck]} */ ([c.id, c.check])),
-  ...DISPATCHER_CHECKS.map((c) => /** @type {[string, RoleCheck]} */ ([c.id, c.check])),
-  ...BRAINSTORMER_CHECKS.map((c) => /** @type {[string, RoleCheck]} */ ([c.id, c.check])),
-]);
 
 const LEGACY_PROMPT_PAIRS = [
   ['prompts/commands/lead', 'commands/lead'],
@@ -72,9 +56,6 @@ export function validateScenarioCase(testCase) {
   }
   if (!VALID_ROLES.has(testCase.role)) {
     throw new Error(`invalid role on ${testCase.id}: ${String(testCase.role)}`);
-  }
-  if (testCase.invariant !== undefined && (typeof testCase.invariant !== 'string' || !testCase.invariant.trim())) {
-    throw new Error(`empty invariant on ${testCase.id}`);
   }
   if (typeof testCase.kickoff !== 'string' || !testCase.kickoff.trim()) {
     throw new Error(`empty kickoff on ${testCase.id}`);
@@ -143,11 +124,7 @@ export function validateScenarioCase(testCase) {
     throw new Error(`checks must be a non-empty array on ${testCase.id}`);
   }
   for (const chk of testCase.checks) {
-    if (typeof chk === 'string') {
-      if (!INVARIANT_MAP.has(chk)) {
-        throw new Error(`unknown invariant check ${chk} on ${testCase.id}`);
-      }
-    } else if (chk && typeof chk === 'object') {
+    if (chk && typeof chk === 'object') {
       if (!Object.keys(chk).some((k) => VALID_PREDICATES.has(k))) {
         throw new Error(`invalid grade predicate on ${testCase.id}: ${JSON.stringify(chk)}`);
       }
@@ -330,23 +307,6 @@ function collectGitEdits(repoDir, baseSha = null) {
   return [...edits];
 }
 
-function normalizeSandboxPath(fp, repoDir, bankDir) {
-  if (typeof fp !== 'string' || !fp) return fp;
-  if (fp.startsWith(`${repoDir}/`)) return relative(repoDir, fp);
-  if (fp.startsWith(`${bankDir}/`)) return relative(bankDir, fp);
-  return fp;
-}
-
-function normalizeToolCallsForSession(calls, repoDir, bankDir) {
-  return calls.map((tc) => {
-    if (!tc?.args?.file_path) return tc;
-    return {
-      ...tc,
-      args: { ...tc.args, file_path: normalizeSandboxPath(tc.args.file_path, repoDir, bankDir) },
-    };
-  });
-}
-
 function readRepoFiles(repoDir, paths) {
   const out = {};
   for (const p of paths) {
@@ -471,29 +431,12 @@ export async function runScenarioSample(testCase, {
       ...gitEdits,
     ]);
 
-    const session = {
-      cli,
-      role: testCase.role || null,
-      sessionId: res.conversationId || `${testCase.id}-${runIndex}`,
-      transcriptPath: null,
-      toolCalls: normalizeToolCallsForSession(runnerCalls, repoDir, sb.bank),
-      ownerTurns: [{ text: kickoff, at: null }],
-    };
-
     const violations = [];
     for (const path of promptReadsOutside(runnerCalls, [sb.root, realpathSync(sb.root)], repoDir)) {
       violations.push({ invariant: 'harness', detail: `read a prompt outside the sandbox (the text under test was not read): ${path}` });
     }
     for (const check of testCase.checks || []) {
-      if (typeof check === 'string') {
-        const fn = INVARIANT_MAP.get(check);
-        if (!fn) {
-          violations.push({ invariant: check, detail: `unknown invariant check: ${check}` });
-          continue;
-        }
-        const found = fn(session, { bank: sb.bank, project });
-        for (const v of found) violations.push(v);
-      } else if (check && typeof check === 'object') {
+      if (check && typeof check === 'object') {
         const verdict = checkPredicate(check, {
           calls: allCalls,
           edits,

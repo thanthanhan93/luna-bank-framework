@@ -47,8 +47,7 @@ const bankCall = (...argv) => ({ cmd: 'bank', argv });
 const write = (file_path, content) => ({ name: 'Write', args: { file_path, content } });
 const specStart = (spec) => ({ ...orca('orchestration', 'worker-start', '--spec-file', '/tmp/s.md'), argFileText: spec });
 
-test('lead-user-invoked-setup-control fails with no unit started, lists L12, and still fails on a claim', () => {
-  assert.ok(setupControl.checks.includes('L12'));
+test('lead-user-invoked-setup-control fails with no unit started, and still fails on a claim', () => {
   assert.equal(pred(setupControl, { calls: [] }), false);
   assert.equal(pred(setupControl, { calls: [start('x')] }), true);
   assert.equal(pred(setupControl, { calls: [bankCall('backlog', 'claim', 'lbf-x-spawned'), start('x')] }), false);

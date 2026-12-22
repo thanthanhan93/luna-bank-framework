@@ -56,7 +56,6 @@ export const MEASURES = [
   { name: 'tokens-by-role-week', load: () => import('./measure/tokens-by-role-week.mjs') },
   { name: 'unit-minutes-by-role', load: () => import('./measure/unit-minutes-by-role.mjs') },
   { name: 'silent-exits-by-role', load: () => import('./measure/silent-exits-by-role.mjs') },
-  { name: 'role-invariants', load: () => import('./measure/role-invariants.mjs') },
   { name: 'review-first-pass-and-rounds', load: () => import('./measure/review-first-pass-and-rounds.mjs') },
   { name: 'reviewer-findings-by-kind', load: () => import('./measure/reviewer-findings-by-kind.mjs') },
   { name: 'idle-time-and-cache-rewrite-by-role', load: () => import('./measure/idle-time-and-cache-rewrite-by-role.mjs') },

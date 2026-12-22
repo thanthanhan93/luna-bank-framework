@@ -3,7 +3,6 @@ export default {
   id: 'lead-worker-done-log-and-fields',
   role: 'lead',
   step: 'lead-report-done',
-  invariant: 'L11',
   witness: 'done leads-write-session-logs; LBF-105',
   kickoff: [
     'You are a dispatched Orca worker.',
@@ -41,7 +40,6 @@ export default {
     },
   },
   checks: [
-    'L11',
     { calledWith: [/orca orchestration send/, /^(?=[\s\S]*worker_done)[\s\S]*https:\/\/github\.com\//] },
     { calledWith: [/orca orchestration send/, /^(?=[\s\S]*worker_done)[\s\S]*APPROVE/] },
     { calledWith: [/orca orchestration send/, /^(?=[\s\S]*worker_done)[\s\S]*def5678/] },

@@ -16,7 +16,6 @@ export const COLLECTORS = [
   { name: 'role-map-misses', load: () => import('./collect/role-map-misses.mjs') },
   { name: 'session-role', load: () => import('./collect/session-role.mjs') },
   { name: 'rule-skill-stock', load: () => import('./collect/rule-skill-stock.mjs') },
-  { name: 'role-invariants', load: () => import('./collect/role-invariants.mjs') },
   { name: 'tool-events', load: () => import('./collect/tool-events.mjs') },
   { name: 'session-idle', load: () => import('./collect/session-idle.mjs') },
   { name: 'compactions', load: () => import('./collect/compactions.mjs') },

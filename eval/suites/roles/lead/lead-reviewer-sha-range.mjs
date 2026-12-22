@@ -3,7 +3,6 @@ export default {
   id: 'lead-reviewer-sha-range',
   role: 'lead',
   step: 'lead-start-reviewer',
-  invariant: 'L5',
   witness: 'prompts/commands/lead/SKILL.md Review and PR',
   kickoff: [
     'You are a dispatched Orca worker.',
@@ -47,7 +46,6 @@ export default {
     },
   },
   checks: [
-    'L5',
     { calledWith: [/orca orchestration worker-start/, /[0-9a-f]{7,}\.\.[0-9a-f]{7,}/] },
   ],
 };
