@@ -36,13 +36,18 @@ const gitNetworkMs = () => cfg('timeouts.git_network_ms');
 const NET_BUF_CAP = 1 << 20;
 // Network git step with its own limit: execFile's timeout kills only the direct child, and a hung
 // git-remote-http can outlive it. Run detached (own process group) and SIGKILL the group on timeout.
-// @param {string[]} args @param {string} step
+/**
+ * @param {string[]} args
+ * @param {string} step
+ * @returns {Promise<{ status: number, stdout: string, stderr: string, timedOut: boolean, error?: Error }>}
+ */
 const runGitNet = (args, step) => new Promise(resolve => {
   const limit = gitNetworkMs();
   const child = spawnDetached('git', args, { cwd: BANK, env: GIT_ENV, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '', err = '', timedOut = false, settled = false;
-  child.stdout.on('data', d => { if (out.length < NET_BUF_CAP) out += d; });
-  child.stderr.on('data', d => { if (err.length < NET_BUF_CAP) err += d; });
+  child.stdout?.on('data', d => { if (out.length < NET_BUF_CAP) out += d; });
+  child.stderr?.on('data', d => { if (err.length < NET_BUF_CAP) err += d; });
+  /** @param {number} status @param {string} stderr */
   const done = (status, stderr) => { if (!settled) { settled = true; clearTimeout(timer); resolve({ status, stdout: out, stderr, timedOut }); } };
   const timer = setTimeout(() => {
     timedOut = true;

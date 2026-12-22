@@ -43,7 +43,7 @@ const hungServer = () => new Promise(resolve => {
 });
 const psLines = () => (spawnSync('ps', ['-axo', 'pid= command='], { encoding: 'utf8' }).stdout || '').split('\n');
 // Kill by PID only after verifying the command line names our remote port (a bare name match could hit another job).
-// @param {number} port
+/** @param {number} port */
 const killGitChildrenOfPort = port => {
   for (const l of psLines()) {
     if (!l.includes(String(port)) || !/git-remote-https?\b/.test(l)) continue;

@@ -71,6 +71,7 @@ test('commit: hung remote sync ends with a not-pushed line; next sync to a worki
     const ap = runFiles(join(b, '.cache/curate', id)).apply;
     if (!existsSync(ap)) {
       const mf = runFiles(join(b, '.cache/curate', id)).manifest;
+      /** @type {{ status: string, target: string }[]} */
       const notes = existsSync(mf) ? JSON.parse(readFileSync(mf, 'utf8')) : [];
       putIn(ap, JSON.stringify({ applied: notes.filter(e => e.status !== 'skip').map(e => ({ target: e.target, kind: 'note', status: e.status })), declined: [], vetoed: [] }));
     }
