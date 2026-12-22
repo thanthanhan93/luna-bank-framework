@@ -793,14 +793,15 @@ T('role map: non-SessionStart dispatch marks registered session roles including 
   assert.equal(isWorkerSession('ses-agy-lead', bank), false);
 });
 
-T('role map: bot home cwd without handle gates reviewer bot as worker and leaves dispatcher bot as main', async () => {
+T('role map: bot home cwd without handle gates reviewer bot as worker and leaves project bot as main', async () => {
   const { readSessionRoles, isWorkerSession } = await import('../../entity/role-map.mjs');
   const bank = mkbank();
   const home = tmp('bot-home-');
   const revCwd = join(home, '.orca', 'bots', 'reviewer');
-  const dispCwd = join(home, '.orca', 'bots', 'dispatcher');
+  const botCwd = join(home, '.orca', 'bots', 'orcafy');
   mkdirSync(revCwd, { recursive: true });
-  mkdirSync(dispCwd, { recursive: true });
+  mkdirSync(botCwd, { recursive: true });
+  writeFileSync(join(botCwd, 'bank-bot.json'), JSON.stringify({ name: 'Orcafy', repos: ['/repos/a'], preset: 'cheap' }));
   addGuard(bank, 'sub-inj', { event: 'subagent-start', effect: 'inject' }, 'budget', 'export default e => ({ fire: !!e.agent_id, detail: String(e.agent_type || "") });');
   addGuard(bank, 'no-nest', { event: 'before-tool', effect: 'block', 'match-tool': 'Agent' }, 'blocked', 'export default e => ({ fire: !!e.agent_id && e.top_level_worker !== true });');
 
@@ -810,11 +811,11 @@ T('role map: bot home cwd without handle gates reviewer bot as worker and leaves
   assert.match(revStart.reply?.hookSpecificOutput?.additionalContext || '', /sub-inj: budget\nreviewer/);
   assert.equal(isWorkerSession('ses-bot-rev', bank), true);
 
-  const dispStart = await withEnv({ HOME: home, ORCA_TERMINAL_HANDLE: undefined }, () =>
-    dispatch({ moment: 'subagent-start', cli: 'claude', event: { hook_event_name: 'SessionStart', session_id: 'ses-bot-disp', cwd: dispCwd }, bank, now: NOW })
+  const botStart = await withEnv({ HOME: home, ORCA_TERMINAL_HANDLE: undefined }, () =>
+    dispatch({ moment: 'subagent-start', cli: 'claude', event: { hook_event_name: 'SessionStart', session_id: 'ses-bot-proj', cwd: botCwd }, bank, now: NOW })
   );
-  assert.equal(dispStart.reply, null);
-  assert.equal(isWorkerSession('ses-bot-disp', bank), false);
+  assert.equal(botStart.reply, null);
+  assert.equal(isWorkerSession('ses-bot-proj', bank), false);
 
   const revTool = await withEnv({ HOME: home, ORCA_TERMINAL_HANDLE: undefined }, () =>
     dispatch({ moment: 'before-tool', cli: 'claude', event: ev({ session_id: 'ses-bot-rev-2', tool_name: 'Agent', cwd: revCwd }), bank, now: NOW })
@@ -823,10 +824,10 @@ T('role map: bot home cwd without handle gates reviewer bot as worker and leaves
   assert.equal(readSessionRoles(bank).get('ses-bot-rev-2'), 'reviewer');
 
   await withEnv({ HOME: home, ORCA_TERMINAL_HANDLE: undefined }, () =>
-    dispatch({ moment: 'before-tool', cli: 'claude', event: ev({ session_id: 'ses-bot-disp-2', tool_name: 'Agent', cwd: dispCwd }), bank, now: NOW })
+    dispatch({ moment: 'before-tool', cli: 'claude', event: ev({ session_id: 'ses-bot-proj-2', tool_name: 'Agent', cwd: botCwd }), bank, now: NOW })
   );
-  assert.equal(readSessionRoles(bank).get('ses-bot-disp-2'), 'dispatcher');
-  assert.equal(isWorkerSession('ses-bot-disp-2', bank), false);
+  assert.equal(readSessionRoles(bank).get('ses-bot-proj-2'), 'bot');
+  assert.equal(isWorkerSession('ses-bot-proj-2', bank), false);
 });
 
 T('dispatch: records cli and event moment on guard signals', async () => {

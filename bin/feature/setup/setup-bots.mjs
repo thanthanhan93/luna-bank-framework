@@ -1,7 +1,7 @@
 // Orca role-bot SOUL.md generation and bank memory linking for setup. Used by: bin/feature/setup/setup.mjs.
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { BOTS, DEFAULT_BOT_MEMORY, botBankPaths, orcaBotsDir, renderSoul } from '../../entity/bot.mjs';
+import { DEFAULT_BOT_MEMORY, botBankPaths, discoverManagedBots, orcaBotsDir, renderBotSoul, renderSoul } from '../../entity/bot.mjs';
 
 /**
  * @typedef {{
@@ -102,15 +102,19 @@ function syncMemoryDir(dest, target, ctx) {
 
 /** @param {BotSetupCtx} ctx */
 export function botsStep(ctx) {
-  const botsRoot = orcaBotsDir();
-  const existing = BOTS.filter(b => existsSync(join(botsRoot, b.name)));
-  if (!existing.length) return;
+  const bots = discoverManagedBots(orcaBotsDir());
+  if (!bots.length) return;
   ctx.section('Orca bots');
-  for (const bot of existing) {
-    const home = join(botsRoot, bot.name);
-    const bank = botBankPaths(bot.name);
-    syncSoul(join(home, 'SOUL.md'), renderSoul(bot.name), ctx);
-    syncMemoryFile(join(home, 'MEMORY.md'), bank.file, ctx);
-    syncMemoryDir(join(home, 'memory'), bank.memDir, ctx);
+  for (const entry of bots) {
+    if (entry.kind === 'invalid') {
+      ctx.addConflict();
+      ctx.say('conflict', entry.configPath, entry.error);
+      continue;
+    }
+    const bank = botBankPaths(entry.slug);
+    const soul = entry.kind === 'static' ? renderSoul(entry.bot.name) : renderBotSoul(entry.config);
+    syncSoul(join(entry.dir, 'SOUL.md'), soul, ctx);
+    syncMemoryFile(join(entry.dir, 'MEMORY.md'), bank.file, ctx);
+    syncMemoryDir(join(entry.dir, 'memory'), bank.memDir, ctx);
   }
 }

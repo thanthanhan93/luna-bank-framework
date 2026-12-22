@@ -988,7 +988,7 @@ test('checkEnvReaders: env reads on synthetic input', () => {
 
 test('structure[adapter-defaults]: adapters hold no literal copy of adapter_ms or warn_tokens', t => {
   const adapterFiles = walkFiles('adapters', (_rel, name) => /\.(js|mjs|ts)$/.test(name) && !/\.test\./.test(name));
-  report(t, 'adapter-defaults', checkAdapterDefaults(new Map(adapterFiles.map(f => [f, src(f)])), [5000, 185000]));
+  report(t, 'adapter-defaults', checkAdapterDefaults(new Map(adapterFiles.map(f => [f, src(f)])), [5000, 200000]));
 });
 
 test('structure[adapter-defaults]: the rule fails by default (FAIL_MODE)', () => {
@@ -996,11 +996,11 @@ test('structure[adapter-defaults]: the rule fails by default (FAIL_MODE)', () =>
 });
 
 test('checkAdapterDefaults: adapter defaults on synthetic input', () => {
-  const run = (text, path = 'adapters/x/bank.js') => checkAdapterDefaults(new Map([[path, text]]), [5000, 185000]);
-  assert.deepEqual(run('const t = 5000;\nconst w = 185000;\nconst w2 = 185_000;\n'), [
+  const run = (text, path = 'adapters/x/bank.js') => checkAdapterDefaults(new Map([[path, text]]), [5000, 200000]);
+  assert.deepEqual(run('const t = 5000;\nconst w = 200000;\nconst w2 = 200_000;\n'), [
     'adapters/x/bank.js:1: literal 5000 copies a config default - read config/defaults.json',
-    'adapters/x/bank.js:2: literal 185000 copies a config default - read config/defaults.json',
-    'adapters/x/bank.js:3: literal 185000 copies a config default - read config/defaults.json',
+    'adapters/x/bank.js:2: literal 200000 copies a config default - read config/defaults.json',
+    'adapters/x/bank.js:3: literal 200000 copies a config default - read config/defaults.json',
   ]);
   assert.deepEqual(run('JSON.stringify(v, null, 2);\n// 5000 ms\n'), []);
   assert.deepEqual(run('const a = 50000;\nconst b = 15000;\n'), []);

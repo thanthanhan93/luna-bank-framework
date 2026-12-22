@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mkbank, put, tmp } from '../../testkit.mjs';
 import { readDispatcherRole, readDispatcherSession, readSessionRoles, workerSessionsPath } from '../../entity/role-map.mjs';
@@ -98,14 +98,16 @@ test('dispatcher register: writes role file, records session, closes previous se
 test('dispatcher register: uses bot:<name> in bot home and rejects outside Orca/bot home', async () => {
   const b = mkbank();
   const home = tmp();
-  const botCwd = join(home, '.orca', 'bots', 'Dispatcher');
+  const botCwd = join(home, '.orca', 'bots', 'Orcafy');
+  mkdirSync(botCwd, { recursive: true });
+  writeFileSync(join(botCwd, 'bank-bot.json'), JSON.stringify({ name: 'Orcafy', repos: ['/repos/demo'], preset: 'cheap' }));
 
   const ok = await captureLogs(() => dispatcherMain(
     ['register', '--project', 'demo', '--session', 'ses-bot-1'],
     { bank: b, env: {}, cwd: botCwd, home },
   ));
   assert.equal(ok.code, 0);
-  assert.equal(readDispatcherRole('demo', b), 'bot:dispatcher');
+  assert.equal(readDispatcherRole('demo', b), 'bot:bot');
 
   const fail = await captureLogs(() => dispatcherMain(
     ['register', '--project', 'demo'],
@@ -161,7 +163,9 @@ test('dispatcher register (opencode-shaped): mints per-registration id without s
   const sidC = readDispatcherSession(proj, b)?.sessionId;
   assert.equal(sidC, sidB);
 
-  const botHome = join(tmp(), '.orca', 'bots', 'Dispatcher');
+  const botHome = join(tmp(), '.orca', 'bots', 'Orcafy');
+  mkdirSync(botHome, { recursive: true });
+  writeFileSync(join(botHome, 'bank-bot.json'), JSON.stringify({ name: 'Orcafy', repos: ['/repos/demo'], preset: 'cheap' }));
   const rLocal = await captureLogs(() => dispatcherMain(
     ['register', '--project', proj],
     { bank: b, env: { ORCA_AGENT_SESSION_ID: 'shared-oc-server' }, cwd: botHome, home: join(botHome, '..', '..', '..'), now: t0 + 5020 },

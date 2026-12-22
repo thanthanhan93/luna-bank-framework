@@ -12,13 +12,14 @@ Model per pstack role and CLI.
 A cell holds one model, or a comma list for a panel (one entry per spawned subagent).
 A cell names the model only: the orchestrator picks the effort per unit at dispatch, starting from the `default effort` row, a starting reference only (every dispatch passes `--effort`; per-CLI carry and level ladder: Effort levels below).
 On agy the cell holds the base name; compose the exact full id `<base>-<level>` at dispatch (`agy models` lists the suffixed ids).
+For an in-session subagent on agy (`invoke_subagent`), pass `TypeName: "self"`, `Workspace: "inherit"`, and the display name from `agy models` matching `<base>-<level>` (for example, `"Gemini Helium (Medium)"` for medium effort on `feature, refactoring`, or `"Gemini Neon (Medium)"` for medium effort on `reviewer` and `lead`).
 On opencode the cell holds a `provider/model` id under the `jet-general` provider (`opencode models` lists the full ids).
 Cell `-` omits the line from that CLI's sheet.
 
 | pstack role | claude | opencode | agy |
 | --- | --- | --- | --- |
-| feature, refactoring | sonnet | jet-general/glm-5p3-flash | gemini-4-hydrogen |
-| bug-fix | sonnet | jet-general/glm-5p3 | gemini-4-neon |
+| feature, refactoring | sonnet | jet-general/glm-5p3-flash | gemini-helium |
+| bug-fix | sonnet | jet-general/glm-5p3 | gemini-helium |
 | perf-issue | opus | jet-general/glm-5p3 | gemini-4-neon |
 | hillclimb | opus | jet-general/glm-5p3 | gemini-4-neon |
 | judgment and prose | opus | jet-general/glm-5p3 | gemini-4-neon |
@@ -32,7 +33,7 @@ Cell `-` omits the line from that CLI's sheet.
 | reviewer | opus | jet-general/glm-5p3 | gemini-4-neon |
 | dumbee | sonnet | jet-general/glm-5p3-flash | gemini-4-hydrogen |
 | explore | sonnet | jet-general/glm-5p3-flash | gemini-4-hydrogen |
-| lead | role-lead | jet-general/glm-5p3-flash | - |
+| lead | role-lead | jet-general/glm-5p3-flash | gemini-4-neon |
 | escalation | opus | jet-general/ember-1 | gemini-4-argon |
 | default effort | medium | - | medium |
 | session hook | on | on | on |

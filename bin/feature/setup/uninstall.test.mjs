@@ -427,15 +427,16 @@ test('uninstall removes pstack-models sheets setup wrote and their opencode.json
 test('uninstall restores Orca bot memory links as real copies and keeps the bank copy', () => {
   const botsDir = tmp();
   const { home, env } = roundTripEnv({ BANK_ORCA_BOTS_DIR: botsDir });
-  const bot = join(botsDir, 'dispatcher');
+  const bot = join(botsDir, 'orcafy');
   mkdirSync(join(bot, 'memory'), { recursive: true });
+  writeFileSync(join(bot, 'bank-bot.json'), JSON.stringify({ name: 'Orcafy', repos: ['/repos/a'], preset: 'cheap' }));
   writeFileSync(join(bot, 'MEMORY.md'), 'fact one\n');
   writeFileSync(join(bot, 'memory/topic.md'), 'topic\n');
   assert.equal(run(env, 'setup').status, 0);
   assert.ok(lstatSync(join(bot, 'MEMORY.md')).isSymbolicLink());
   assert.ok(lstatSync(join(bot, 'memory')).isSymbolicLink());
   const dry = run(env, 'uninstall', '--dry');
-  assert.match(dry.stdout, /^would restore .*dispatcher\/MEMORY\.md$/m);
+  assert.match(dry.stdout, /^would restore .*orcafy\/MEMORY\.md$/m);
   assert.ok(lstatSync(join(bot, 'MEMORY.md')).isSymbolicLink());
   const r = run(env, 'uninstall');
   assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -443,7 +444,7 @@ test('uninstall restores Orca bot memory links as real copies and keeps the bank
   assert.equal(readFileSync(join(bot, 'MEMORY.md'), 'utf8'), 'fact one\n');
   assert.ok(lstatSync(join(bot, 'memory')).isDirectory());
   assert.equal(readFileSync(join(bot, 'memory/topic.md'), 'utf8'), 'topic\n');
-  assert.equal(readFileSync(join(home, 'bank/work/global/bots/dispatcher/MEMORY.md'), 'utf8'), 'fact one\n');
+  assert.equal(readFileSync(join(home, 'bank/work/global/bots/orcafy/MEMORY.md'), 'utf8'), 'fact one\n');
   assert.ok(existsSync(join(bot, 'SOUL.md')));
 });
 

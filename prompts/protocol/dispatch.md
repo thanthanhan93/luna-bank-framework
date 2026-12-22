@@ -1,6 +1,6 @@
 # Dispatch
 
-Which CLI runs a delegate and which model it gets, when work crosses CLIs.
+Which CLI runs a delegate and which model it gets.
 `Roles` and `Presets` below; `Models` and `Effort levels` in `prompts/pstack/models.md`.
 Orca mechanics (flags, worktree, monitor): `prompts/pstack/orca.md`.
 
@@ -30,21 +30,17 @@ Cells name the CLI that runs the role.
 The `lead` column names the CLI that runs each item lead; the `lead` row of `prompts/pstack/models.md` `Models` holds its model.
 Soft guidance for `prompts/pstack/orca.md`, not enforced.
 
-| preset | lead | implementer | reviewer | thinker | researcher |
-| --- | --- | --- | --- | --- | --- |
-| cheap (default) | claude | agy | agy | agy | agy |
-| cross-family | claude | opencode | agy | claude | agy |
-| claude-only | claude | claude | claude | claude | claude |
+| preset | lead | implementer | reviewer | researcher |
+| --- | --- | --- | --- | --- |
+| cheap (default) | agy | agy | agy | claude |
+| company | opencode | opencode | opencode | opencode |
+| claude-only | claude | claude | claude | claude |
 
-## Target CLI
-- User-named: the CLI the user names (`claude`; `opencode`; `agy` or antigravity), or the CLI whose `Models` column or model family holds a model the user names; a `provider/model` id runs on `opencode`.
-- Else, in a multi-CLI run (`/dispatcher`, an item lead, or the user asks for several CLIs): the role's column in the session's preset in `Presets` above (default `cheap`);
-- Else, or a role with no `Presets` column above: this session's CLI.
-
-## Route
-- Target is this session's CLI: in-session subagent.
-- Target is another CLI: Orca worker via the `orchestration` skill, even where a playbook says subagent; never a bare CLI run from a shell (`opencode run`, `agy`).
-- Item lead: its own Orca session in the item worktree, one per item, CLI from the `lead` column.
+- `cheap` (default): personal projects.
+- `company`: company projects.
+- `claude-only`: on the owner's request.
+- One CLI runs a ticket: `lead` and every helper inside the ticket (including `researcher`) run as in-session subagents on the lead's CLI with their model from `prompts/pstack/models.md`.
+- `Presets` chooses the CLI when a bot launches a `lead` or hires a `researcher` before a lead exists, or when the user explicitly names a CLI or model (`provider/model` runs on `opencode`).
 
 ## Model
 - Start from the `Models` cell for the target CLI and pstack role: `implementer` → `feature, refactoring`, `bug-fix` or `perf-issue` by task; `reviewer` → `reviewer`; `thinker` → `judgment and prose`, or `strongest judgment` when the user asks for the strongest; `researcher` → `judgment and prose`, or `explore` when the task only reads and sorts (search, sweep, label each file against a fixed rubric); two failed reviews → `escalation`; item lead → `lead`.

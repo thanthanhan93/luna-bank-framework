@@ -3,18 +3,18 @@
 !!! abstract "Tóm tắt trong 10 giây"
     Orchestration chia công việc cho các agent qua **Orca**, luân chuyển thông điệp bằng hộp thư bất đồng bộ và gom kết quả về một session điều phối.
     Mỗi lần giao việc đi qua **worktree riêng**, **chuỗi nối role-map** và **review độc lập** trước khi mở PR để bạn duyệt merge từng cái một.
-    Nguồn chính thức: `prompts/protocol/dispatch.md`, `prompts/pstack/orca.md`, `prompts/commands/lead/SKILL.md`, `docs/spec/memory/role-context.md` và `docs/spec/orchestrate/README.md`.
+    Nguồn chính thức: `prompts/protocol/dispatch.md`, `prompts/pstack/orca.md`, `prompts/bots/bot.md`, `prompts/commands/lead/SKILL.md`, `docs/spec/memory/role-context.md` và `docs/spec/orchestrate/README.md`.
 
 ## Các thành phần chính
 
 <div class="grid cards" markdown>
 
--   :material-account-tie:{ .lg } **Bạn & Session điều phối (Dispatcher)**
+-   :material-account-tie:{ .lg } **Bạn & Bot dự án (`prompts/bots/bot.md`)**
 
     ---
 
-    Bạn giao mục tiêu, trả lời quyết định ngoài thẩm quyền và duyệt riêng từng PR trước khi merge.
-    Session điều phối chia việc, giao task, theo dõi tiến độ và đọc bằng chứng trước khi báo cáo lại cho bạn.
+    Bạn trao đổi mục tiêu, chốt ticket và duyệt riêng từng PR trước khi merge.
+    Bot dự án (render từ `prompts/bots/bot.md` và `bank-bot.json` gồm tên, danh sách repo và preset) thảo luận, viết ticket một repo mỗi ticket, mở một lead cho mỗi ticket trong terminal và kiểm tra PR, review verdict cùng session log trước khi báo bạn.
 
 -   :material-identifier:{ .lg } **Run, Task & Dispatch ID**
 
@@ -30,12 +30,12 @@
     Worker đọc tin qua `check`, hỏi khi vướng qua `ask` (kết thúc lượt chờ đánh thức) và chốt việc đúng một lần bằng `worker_done`.
     Session điều phối không chạy vòng lặp chờ; Orca tự đánh thức khi có thông báo mới.
 
--   :material-source-branch:{ .lg } **Lead & Sub-dispatch**
+-   :material-source-branch:{ .lg } **Item lead (`/lead`)**
 
     ---
 
-    Mỗi backlog item có một **lead** chạy trên session Orca riêng để chia unit, gọi helper worker và chờ tất cả lắng xuống trước khi gửi `worker_done`.
-    Lead chạy item qua `poteto-mode`, nơi giao code cho implementer; lead báo cáo về dispatcher.
+    Mỗi backlog item có một **lead** chạy trọn vòng trong worktree `.worktrees/<id>`, chia unit và thuê `implementer`, `reviewer`, `researcher` dưới dạng **subagent ngay trong session** (không mở Orca worker con).
+    Lead chạy qua `poteto-mode`, tự chạy kiểm tra, mở PR (không merge) rồi gửi `worker_done` về bên điều phối.
 
 -   :material-folder-multiple-outline:{ .lg } **Worktree & Backlog item**
 
@@ -114,17 +114,20 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
     Báo cáo cuối tổng hợp các PR sẵn sàng merge, các comment `DEFAULT:` và bằng chứng đã kiểm.
 
 ??? info "Cách chọn CLI, preset, model, effort và đổi account `agy` khi hết quota"
-    **Chọn CLI (dừng ở bước đầu tiên khớp):**
+    **Chọn CLI (`prompts/protocol/dispatch.md` `Presets`):**
 
-    1. Bạn nêu đích danh CLI hoặc model: dùng CLI đó (`provider/model` chạy trên `opencode`).
-    2. Chạy nhiều CLI (session điều phối, lead, hoặc bạn yêu cầu nhiều CLI): lấy cột của vai trong preset; vai có CLI trùng CLI của phiên giao việc chạy thành subagent trong phiên; vai ở CLI khác chạy thành Orca worker (`prompts/protocol/dispatch.md` `Route`).
-    3. Còn lại: CLI của session hiện tại.
+    Một CLI chạy trọn một ticket: `lead` và các subagent trong phiên đều giữ CLI của `lead`.
+    `Presets` chỉ chọn CLI khi bot mở `lead` hoặc thuê `researcher`, hoặc khi bạn nêu đích danh CLI/model (`provider/model` chạy trên `opencode`).
 
-    | Preset | lead | implementer | reviewer | thinker | researcher |
-    |---|---|---|---|---|---|
-    | `cheap` (mặc định) | claude | agy | agy | agy | agy |
-    | `cross-family` | claude | opencode | agy | claude | agy |
-    | `claude-only` | claude | claude | claude | claude | claude |
+    | Preset | lead | implementer | reviewer | researcher |
+    |---|---|---|---|---|
+    | `cheap` (mặc định) | agy | agy | agy | claude |
+    | `company` | opencode | opencode | opencode | opencode |
+    | `claude-only` | claude | claude | claude | claude |
+
+    - `cheap` (mặc định): dự án cá nhân.
+    - `company`: dự án công ty.
+    - `claude-only`: khi chủ yêu cầu.
 
     Preset là hướng dẫn mềm cho playbook Orca, không có code ép.
     Khi CLI đích khác CLI hiện tại, luôn chạy bằng Orca worker, không chạy CLI trần như `opencode run` từ shell.
@@ -133,10 +136,11 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
 
     | Vai | claude | opencode | agy |
     |---|---|---|---|
-    | Implementer: feature, refactoring | sonnet | `jet-general/glm-5p3-flash` | `gemini-4-hydrogen` |
-    | Implementer: bug-fix | sonnet | `jet-general/glm-5p3` | `gemini-4-neon` |
+    | Implementer: feature, refactoring | sonnet | `jet-general/glm-5p3-flash` | `gemini-helium` |
+    | Implementer: bug-fix | sonnet | `jet-general/glm-5p3` | `gemini-helium` |
     | Implementer: perf-issue | opus | `jet-general/glm-5p3` | `gemini-4-neon` |
     | Reviewer | opus | `jet-general/glm-5p3` | `gemini-4-neon` |
+    | Lead | `role-lead` | `jet-general/glm-5p3-flash` | `gemini-4-neon` |
     | Escalation (fail review 2 lần) | `opus` | `jet-general/ember-1` | `gemini-4-argon` |
 
     Model bạn nêu thắng bảng mặc định; effort không bao giờ vượt đỉnh thang effort của CLI đích.
@@ -228,42 +232,50 @@ sequenceDiagram
     Một báo cáo `worker_done` thất bại không bao giờ được tính là thành công.
     Nếu báo cáo của lead mở PR thiếu đường dẫn session log, session điều phối từ chối và gửi lead quay lại bằng `orca orchestration send --to dispatch:<dispatch_id>` để ghi log rồi báo lại.
 
-## Lead và sub-dispatch báo cáo ra sao?
+## Lead chạy một backlog item và báo cáo ra sao?
 
-Lead phải là một Orca session riêng (mỗi item một lead, chạy model `role-lead` của `claude`, truyền `--effort <level>`) vì quy tắc `no-nested-subagent` chặn subagent trong session tạo thêm subagent con.
-Lead điều phối item qua **sub-dispatch**: tự khởi động helper worker (`implementer`, `reviewer`), nhận câu hỏi hoặc `worker_done` của helper trong hộp thư `check` của chính mình và trả lời bằng `reply --id <message_id>`.
+Một lệnh `/lead <id> [preset]` (mặc định `cheap`) đủ để gắn session với một backlog item và chạy trọn vòng đến PR sẵn sàng merge; lead không bao giờ tự merge.
+Lead nhận lệnh từ **bên điều phối** (một bot hoặc chính bạn): nếu kickoff có Task/Dispatch ID thì worktree và claim đã sẵn sàng và bên điều phối chuyển trạng thái item; nếu bạn tự gọi trực tiếp thì lead tự tạo `.worktrees/<id>`, chạy `bank backlog claim` và tự chuyển làn theo `prompts/protocol/kanban.md`.
+Lead không tự sửa code, test hay tài liệu của item, mà thuê mọi `implementer`, `reviewer` và `researcher` dưới dạng **subagent ngay trong session**, dùng chung worktree `.worktrees/<id>` (không bật `isolation`); lead không mở Orca worker và giữ nguyên CLI của phiên, chỉ dùng model theo vai trong `prompts/pstack/models.md` (gồm cả `escalation`), không tự đổi CLI hay ghi đè model ngoài bảng.
 
 ```mermaid
 flowchart TD
-    D["Session điều phối<br/>Tạo run & start lead"]:::dispatcher --> L["Lead (/lead &lt;id&gt;)<br/>Chia unit & giữ item worktree"]:::lead
-    L -->|"worker-start"| HW1["Implementer (worktree con)<br/>Viết test & code"]:::worker
-    L -->|"worker-start"| HW2["Reviewer độc lập<br/>Kiểm tra &lt;base-sha&gt;..&lt;head-sha&gt;"]:::reviewer
-    HW1 -->|"ask / worker_done"| L
-    HW2 -->|"VERDICT + bằng chứng"| L
-    L -->|"Tất cả helper đã settle"| PR["Merge nhánh con, mở PR,<br/>ghi session log"]:::lead
-    PR -->|"worker_done (PR URL, verdict, SHA, log)"| D
+    C["Bên điều phối<br/>(bot hoặc bạn)"]:::dispatcher --> L["Lead (/lead &lt;id&gt; [preset])<br/>Đọc item, chia unit, giữ .worktrees/&lt;id&gt;"]:::lead
+    L -->|"Subagent trong session"| IMP["Implementer<br/>Viết test & code trong .worktrees/&lt;id&gt;"]:::worker
+    IMP -->|"Commit trên nhánh"| CHK["Lead tự chạy test & CI gate"]:::lead
+    CHK -->|"Subagent độc lập"| REV["Reviewer<br/>Kiểm tra &lt;base-sha&gt;..&lt;head-sha&gt;"]:::reviewer
+    REV -->|"CHANGES / REJECT"| IMP
+    REV -->|"APPROVE head cuối"| PR["Tick Todo, ghi session log,<br/>mở PR (không merge)"]:::lead
+    PR -->|"worker_done hoặc báo trực tiếp"| C
 ```
 
-Lead phải đợi **mọi helper worker đã settle** (`worker_done`, khởi động thất bại, dừng hoặc abandon) trước khi gửi `worker_done` của mình lên session điều phối, và phải nêu rõ tên các helper thất bại nếu có.
-Nếu `orca orchestration worker-start` thất bại, lead gửi `ask` lên session điều phối rồi dừng, tuyệt đối không tự code thay unit.
+Khi gặp lựa chọn không thể đảo ngược, lỗi hết quota hoặc đổi account `agy`, hay unit vẫn bị chặn sau vòng escalation, lead báo cho bên điều phối (`orca orchestration ask` nếu được bot mở, hoặc hỏi thẳng bạn) và chờ trả lời.
+Nếu context vượt ngưỡng lead (`Context <N>k tokens, past the lead limit`), lead hoàn tất unit đang chạy, ghi mục `Handoff:` vào session log, thêm comment `HANDOFF: <log path>` lên item rồi báo bên điều phối thay phiên.
 
-=== "1. Lead nhận item"
+=== "1. Nhận item & thiết lập"
 
-    Spec của lead mở đầu bằng `Read <worker-md> before anything else.` rồi `/lead <id>` (`<worker-md>` là đường dẫn tuyệt đối tồn tại thật; `prompts/commands/lead/SKILL.md` giữ quy trình của lead).
-    Lead theo `poteto-mode` cùng các extension bank và Orca để chia, giao và review công việc.
+    Kickoff chỉ cần `/lead <id>` cùng tên preset tùy chọn (mặc định `cheap`); quy trình đầy đủ nằm tại `prompts/commands/lead/SKILL.md`.
+    Lead đọc item qua `bank backlog show <id>`, đọc file `Plan:` nếu có, rồi tìm comment `HANDOFF: <log>` mới nhất trên ticket để đọc mục `Handoff:` trước (đối chiếu git để không làm lại việc đã xong), rồi nạp `poteto-mode`, `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md` và `prompts/pstack/models.md`.
 
-=== "2. Giao helper & kiểm tra"
+=== "2. Thuê subagent & review"
 
-    Lead tạo worktree con cho từng unit song song, gọi `orca worktree set --worktree path:<worktree> --parent-worktree current` từ worktree item, rồi gọi `orca orchestration worker-start`.
-    Khi helper gửi câu hỏi vào `check`, lead trả lời bằng:
+    Mỗi unit được giao cho subagent `implementer` (và `researcher` khi cần) ngay trong session, mở đầu prompt bằng `Read ~/.config/luna-bank/framework/prompts/agents/<role>.md and act as that role.` kèm đường dẫn `.worktrees/<id>`, phạm vi file và bước kiểm tra.
+    Lead tự chạy test và CI gate trên head mới, rồi thuê subagent `reviewer` độc lập kiểm tra dải commit SHA đã resolve `<base-sha>..<head-sha>` (giữ nguyên định dạng `VERDICT:` và `REVIEWED:`).
+    Nếu unit fail review hai lần, lead chạy lại `implementer` với model ở dòng `escalation` của `prompts/pstack/models.md`; nếu lỗi chặn vẫn còn, lead dừng và báo bên điều phối.
 
-    ```sh
-    orca orchestration reply --from <terminal-id> --id <message_id> --body "<câu trả lời>"
-    ```
+=== "3. Mở PR, ghi log & báo cáo"
 
-=== "3. Hợp nhất & báo cáo"
+    Trước khi mở PR, lead chạy `git fetch` và merge `origin/<default-branch>` vào nhánh item (không rebase), chạy đủ bộ kiểm tra trên commit cuối cùng và lấy `VERDICT: APPROVE` của `reviewer` độc lập trên đúng commit đó.
+    Sau đó lead mở PR (giữ PR xanh CI, không conflict, không còn thread mở), tick các dòng Todo đã xong qua `bank backlog show <id>` và `bank backlog todo <id> --done ...`, ghi session log theo `prompts/protocol/log.md` rồi gửi `worker_done` (hoặc báo trực tiếp cho bạn) kèm PR URL, head SHA cuối, verdict, đường dẫn log, các lệnh kiểm tra đã chạy kèm kết quả và phần chưa kiểm.
 
-    Sau khi reviewer độc lập trả `VERDICT: APPROVE` trên dải SHA đã resolve, lead merge nhánh con vào nhánh item, xóa worktree con (`git worktree remove`), merge `origin/main` vào nhánh item, mở PR, ghi session log và gửi `worker_done` kèm PR URL, verdict, head SHA đã ghim và đường dẫn session log.
+??? info "Bot dự án khởi chạy lead trong terminal thế nào? (`bank-bot.json` + `prompts/bots/bot.md`)"
+    Mỗi bot dự án có một file `bank-bot.json` trong thư mục bot (`~/.orca/bots/<slug>/bank-bot.json`) chứa `name`, `repos` (một hoặc nhiều repo) và `preset` (mặc định `cheap`); `bank setup` render `SOUL.md` từ mẫu chung `prompts/bots/bot.md` và nối `MEMORY.md`, `memory/` vào bank (các thư mục bot không có `bank-bot.json` và không phải `reviewer` được giữ nguyên).
+
+    - **Một ticket, một repo:** việc đi qua hai repo được tách thành hai ticket theo thứ tự nối bằng `--waits-on`; bot chỉ thuê `researcher` khi cần đọc sâu trước khi ticket có lead.
+    - **Kiểm tra ticket trước khi chạy:** bot đọc lại ticket bằng `bank backlog show <id>` và chỉ khởi chạy lead khi ticket đủ mục tiêu (`Intent:`), các dòng Todo kèm cách kiểm, quyết định đã chốt, phạm vi và giới hạn; mọi điều lead cần biết phải nằm trong ticket, không chỉ gửi qua tin nhắn.
+    - **Đặt worktree dưới bot:** sau khi tạo `.worktrees/<id>` và chạy `bank backlog claim`, bot chạy `orca worktree set --worktree path:<worktree> --parent-worktree current` để màn hình của bot liệt kê đủ mọi worktree nó đang chạy.
+    - **Khởi chạy lead hai bước:** mở terminal bằng `orca agent launch --agent <cli> --model <model> --surface terminal --worktree path:<worktree> --json`, rồi gắn spec bằng `orca orchestration worker-start --terminal <handle> --spec-file <file>`.
+    - **Spec tối giản:** bot chỉ gửi `/lead <id> <preset>` kèm lệnh đọc `prompts/commands/lead/SKILL.md`, không lặp lại quy trình của lead; khi nhận `worker_done`, bot kiểm tra PR, review verdict trong `bank ledger` trên head cuối và session log rồi mới báo bạn duyệt merge.
 
 ??? info "Vòng đời 10 bước của một backlog item và chuyển trạng thái"
     | # | Ai làm | Điều xảy ra | Trạng thái item |
@@ -272,9 +284,9 @@ Nếu `orca orchestration worker-start` thất bại, lead gửi `ask` lên sess
     | 2 | Brainstormer | Chuyển item cho session điều phối khi bạn bảo (hoặc bạn giao thẳng). | `ready` |
     | 3 | Session điều phối | Tạo worktree từ `origin/main`, chạy `bank backlog claim`. | `ready` |
     | 4 | Session điều phối | Tạo run (`run-create`), start lead, đăng ký role của lead. | `running` |
-    | 5 | Lead | Chia item thành unit, viết brief và giao từng unit cho implementer. | `running` |
-    | 6 | Implementer rồi reviewer | Implementer viết test và code; reviewer độc lập kiểm tra SHA range. | `running` |
-    | 7 | Lead | Merge `origin/main` vào branch, mở PR, ghi session log, gửi `worker_done`. | `running` rồi `review` |
+    | 5 | Lead | Chia item thành unit, viết brief và thuê subagent `implementer` trong session. | `running` |
+    | 6 | Implementer rồi reviewer | Implementer viết test và code; lead chạy check rồi thuê subagent `reviewer` độc lập kiểm tra SHA range. | `running` |
+    | 7 | Lead | Merge `origin/main` vào branch, review độc lập trên head cuối, tick Todo, mở PR, ghi session log, gửi `worker_done`. | `running` rồi `review` |
     | 8 | Session điều phối | Đọc `worker_done`, đặt `review` ngay trong turn đó và chỉ sau khi PR tồn tại, đối chiếu `bank backlog list` với `gh-axi pr list`. | `review` |
     | 9 | Session điều phối | Báo PR sẵn sàng merge; mục chờ bạn duyệt merge ở lại `review`; mục chờ bạn duyệt kế hoạch hoặc chọn thì đặt `todo` với `waits-on: owner`; trở ngại chặn mục thì đặt `blocked` kèm trở ngại. | `review` |
     | 10 | Bạn | Duyệt và merge từng PR; `backlog sync` đóng item. | `done` |
@@ -357,7 +369,7 @@ flowchart TD
     | Việc theo sau trên worktree có sẵn | Khởi động một `implementer` mới theo `Route`; không dùng `send` trên dispatch Claude. |
     | `run-create` lỗi | Dừng ngay, không gọi `worker-start` vì sẽ sinh worker trùng. |
     | Lead kẹt hoặc hỏng | Dispatcher đọc cờ worker trong `bank backlog list` ở mỗi lượt check (`prompts/commands/dispatcher/SKILL.md` bước 4-5) và thay bằng Orca lead mới trên cùng worktree (theo dõi qua `dispatchId`, `taskId`, đường dẫn worktree). |
-    | `worker-start` lỗi dưới lead | Lead gửi `ask` rồi dừng, không tự code. |
+    | Lead chạm giới hạn context | Lead không mở unit mới, hoàn tất unit đang chạy, ghi mục `Handoff:` trong session log, thêm comment `HANDOFF: <log path>` rồi báo bên điều phối thay phiên. |
     | Thư mục rỗng sót ở root repo | Do dùng `new-top-level`; xóa tay và tạo worktree trước cho lần sau. |
     | `origin/main` đi tiếp trước khi merge | Merge `origin/main` vào branch trong một Orca worker, không rebase. |
 
@@ -387,8 +399,8 @@ Claim
 Role-map
 :   File `.cache/role-map/<handle>.json` ánh xạ `ORCA_TERMINAL_HANDLE` sang role của worker để `SessionStart` nạp đúng bộ context.
 
-Sub-dispatch
-:   Cơ chế cho phép một worker (thường là lead) tự khởi động helper worker qua `worker-start` và nhận báo cáo của chúng trong `check`.
+Item lead
+:   Phiên `/lead <id> [preset]` chạy một backlog item từ đầu đến cuối trong `.worktrees/<id>` bằng các subagent trong phiên (`implementer`, `reviewer`, `researcher`), mở PR và không tự merge.
 
 Escalation
 :   Mức model dự phòng (dòng `escalation` của `prompts/pstack/models.md`, theo từng CLI) được kích hoạt khi một unit fail review hai lần liên tiếp, hoặc loại thư báo bị chặn cần điều phối viên can thiệp.
@@ -400,5 +412,5 @@ Escalation
 - Preset, role registry và điều phối CLI: `prompts/protocol/dispatch.md`; bảng model và thang effort: `prompts/pstack/models.md`.
 - Chuỗi nối role-map, context theo role và guard chặn spec thiếu role: `docs/spec/memory/role-context.md`, `guards/global/orca-worker-role/GUARD.md`, `docs/spec/memory/adapters.md`.
 - Trạng thái backlog, liên kết item và quyền merge: `prompts/pstack/bank.md`, `prompts/protocol/kanban.md`, `prompts/protocol/backlog.md`.
-- Vai trò và quy trình: `prompts/commands/lead/SKILL.md`, `prompts/commands/brainstormer/SKILL.md`, `prompts/commands/dispatcher/SKILL.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
+- Vai trò và quy trình: `prompts/bots/bot.md`, `prompts/commands/lead/SKILL.md`, `prompts/commands/brainstormer/SKILL.md`, `prompts/commands/dispatcher/SKILL.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
 - Hành vi đã kiểm: `docs/spec/orchestrate/README.md`.

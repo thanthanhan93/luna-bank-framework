@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkrepo, spawnBank, tmp } from '../../bin/testkit.mjs';
+import { readActions } from '../../bin/entity/action-ledger.mjs';
 import { readToolEvents } from '../../bin/entity/tool-event.mjs';
 import { writeSpawningMarker } from '../../bin/entity/role-map.mjs';
 
@@ -119,6 +120,86 @@ test('PostToolUse: tool-event records both success and error (unrecorded input.e
 
 test('Stop: no reply and exit 0', async () => {
   assert.equal(await invoke(fresh(), fixture('Stop', fresh())), '');
+});
+
+test('PreInvocation invocationNum > 0: lead crossing 220k in PLANNER_RESPONSE transcript gets injectSteps without turn nudge', async () => {
+  const bank = fresh(), repo = mkrepo('agy-lead-ctx');
+  const sid = `agy-lead-mid-${process.pid}`;
+  const tr = writeTranscript([
+    { step_index: 1, type: 'USER_INPUT', content: '/lead lbf-327' },
+    { step_index: 2, type: 'PLANNER_RESPONSE', created_at: new Date().toISOString(), input_tokens: 1000, cache_read_tokens: 224000 },
+  ]);
+  const env = { ORCA_TERMINAL_HANDLE: 'term_agy_ctx_lead', BANK_TURN_NUDGE_TURNS: '1' };
+  assert.equal(spawnBank(['role-register', '--terminal', env.ORCA_TERMINAL_HANDLE, '--role', 'lead'], { env: { ...baseEnv, MEMORY_BANK: bank }, cwd: repo }).status, 0);
+  const { rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  try {
+    const ev = { ...fixture('PreInvocation-1', repo), conversationId: sid, transcriptPath: tr };
+    const out = JSON.parse(await invoke(bank, ev, env));
+    const msg = out.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
+    assert.match(msg, /Context 225k tokens/);
+    assert.match(msg, /Handoff at context limit/);
+    assert.doesNotMatch(msg, /user turns this session/);
+    assert.equal(await invoke(bank, ev, env), '', 'once per compaction window');
+  } finally {
+    rmSync(join(tmpdir(), `bank-ctx-guard-${sid.replace(/\W/g, '')}`), { force: true });
+    rmSync(join(tmpdir(), `bank-turns-${sid.replace(/\W/g, '')}`), { force: true });
+  }
+});
+
+test('PreInvocation invocationNum > 0: agy child subagent sharing lead handle does not receive lead handoff warning', async () => {
+  const bank = fresh(), repo = mkrepo('agy-child-ctx');
+  const sid = `agy-child-mid-${process.pid}`;
+  const tr = writeTranscript([
+    { step_index: 1, type: 'PLANNER_RESPONSE', created_at: new Date().toISOString(), input_tokens: 1000, cache_read_tokens: 224000 },
+  ]);
+  const env = { ORCA_TERMINAL_HANDLE: 'term_agy_child_ctx_lead' };
+  assert.equal(spawnBank(['role-register', '--terminal', env.ORCA_TERMINAL_HANDLE, '--role', 'lead'], { env: { ...baseEnv, MEMORY_BANK: bank }, cwd: repo }).status, 0);
+  const { rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  try {
+    const ev = { ...fixture('PreInvocation-1', repo), conversationId: sid, transcriptPath: tr, lastUserInput: '', parentConversationId: 'parent-lead-id' };
+    const out = await invoke(bank, ev, env);
+    assert.equal(out, '');
+    const ev0 = { ...fixture('PreInvocation-0', repo), conversationId: sid, transcriptPath: tr, lastUserInput: '', parentConversationId: 'parent-lead-id' };
+    const out0 = await invoke(bank, ev0, env);
+    assert.equal(out0, '');
+  } finally {
+    rmSync(join(tmpdir(), `bank-ctx-guard-${sid.replace(/\W/g, '')}`), { force: true });
+    rmSync(join(tmpdir(), `bank-turns-${sid.replace(/\W/g, '')}`), { force: true });
+  }
+});
+
+test('Stop: translates lead context-check block to continue and forwards continuationActive as stop_hook_active', async () => {
+  const bank = fresh(), repo = mkrepo('agy-lead-stop');
+  const sid = `agy-lead-stop-${process.pid}`;
+  const tr = writeTranscript([
+    { step_index: 1, type: 'USER_INPUT', content: '/lead lbf-327' },
+    { step_index: 2, type: 'PLANNER_RESPONSE', created_at: new Date().toISOString(), input_tokens: 1000, cache_read_tokens: 224000 },
+  ]);
+  const env = { ORCA_TERMINAL_HANDLE: 'term_agy_stop_lead' };
+  assert.equal(spawnBank(['role-register', '--terminal', env.ORCA_TERMINAL_HANDLE, '--role', 'lead'], { env: { ...baseEnv, MEMORY_BANK: bank }, cwd: repo }).status, 0);
+  const { rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  try {
+    const stop0 = JSON.parse(await invoke(bank, { ...fixture('Stop', repo), conversationId: sid, transcriptPath: tr, continuationActive: false }, env));
+    assert.equal(stop0.decision, 'continue');
+    assert.match(stop0.reason, /Handoff at context limit/);
+    assert.equal(await invoke(bank, { ...fixture('Stop', repo), conversationId: sid, transcriptPath: tr, continuationActive: true }, env), '');
+
+    const sidLoop = `agy-loop-stop-${process.pid}`;
+    const loopMark = join(tmpdir(), `bank-ctx-guard-${sidLoop.replace(/\W/g, '')}`);
+    const nonLeadEnv = { ORCA_TERMINAL_HANDLE: '' };
+    const noLoop = await invoke(bank, { ...fixture('Stop', repo), conversationId: sidLoop, transcriptPath: tr, continuationActive: false }, nonLeadEnv);
+    assert.equal(noLoop, '');
+    assert.equal(existsSync(loopMark), false, 'continuationActive false leaves stop_hook_active false');
+    const withLoop = await invoke(bank, { ...fixture('Stop', repo), conversationId: sidLoop, transcriptPath: tr, continuationActive: true }, nonLeadEnv);
+    assert.equal(withLoop, '', 'non-lead warning is additionalContext, not a Stop block');
+    assert.equal(existsSync(loopMark), true, 'continuationActive true forwards stop_hook_active true to context-check');
+    rmSync(loopMark, { force: true });
+  } finally {
+    rmSync(join(tmpdir(), `bank-ctx-guard-${sid.replace(/\W/g, '')}`), { force: true });
+  }
 });
 
 const p1Records = JSON.parse(readFileSync(join(here, 'fixtures', 'transcript-p1-records.json'), 'utf8'));
@@ -255,15 +336,14 @@ test('PostToolUse invoke_subagent and child Stop record dispatch and unit:done l
   assert.match(led.stdout, /agy\s+f11d454f\s+\?\s+\?\s+-\s+unit:done\s+child=f11d454f/);
 });
 
-test('bot home SessionStart: Reviewer bot gets subagent group and writes no stub; Dispatcher/Brainstormer bots get context: list; checkout keeps main set', async () => {
+test('bot home SessionStart: Reviewer bot gets subagent group and writes no stub; project bot gets context: list; checkout keeps main set', async () => {
   const bank = fresh(), tr = writeTranscript(p1Records);
   const revCwd = join(home, '.orca', 'bots', 'Reviewer');
-  const dispCwd = join(home, '.orca', 'bots', 'Dispatcher');
-  const brainCwd = join(home, '.orca', 'bots', 'Brainstormer');
+  const projBotCwd = join(home, '.orca', 'bots', 'Orcafy');
   const repo = mkrepo('agy-bot-checkout');
   mkdirSync(revCwd, { recursive: true });
-  mkdirSync(dispCwd, { recursive: true });
-  mkdirSync(brainCwd, { recursive: true });
+  mkdirSync(projBotCwd, { recursive: true });
+  writeFileSync(join(projBotCwd, 'bank-bot.json'), JSON.stringify({ name: 'Orcafy', repos: [repo], preset: 'cheap' }));
   mkdirSync(join(bank, 'rules/global'), { recursive: true });
   writeFileSync(join(bank, 'rules/global/g.md'), '---\nsource: x\ncreated: 2026-01-01\n---\nAGY BOT GLOBAL\n');
 
@@ -282,26 +362,16 @@ test('bot home SessionStart: Reviewer bot gets subagent group and writes no stub
   assert.equal(await invoke(bank, stopEv, { ORCA_TERMINAL_HANDLE: undefined, ORCA_AGENT_SESSION_ID: 'bot_agy_rev_1' }), '');
   assert.equal(existsSync(join(bank, 'work')), false);
 
-  const dispEv = { ...fixture('SessionStart-p3-worker', dispCwd), transcriptPath: tr };
-  const dispOut = JSON.parse(await invoke(bank, dispEv, {
+  const projEv = { ...fixture('SessionStart-p3-worker', projBotCwd), transcriptPath: tr };
+  const projOut = JSON.parse(await invoke(bank, projEv, {
     ORCA_TERMINAL_HANDLE: undefined,
-    ORCA_AGENT_SESSION_ID: 'bot_agy_disp_1',
+    ORCA_AGENT_SESSION_ID: 'bot_agy_proj_1',
   }));
-  const dispTexts = dispOut.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
-  assert.doesNotMatch(dispTexts, /# Bank glossary|# INDEX:/);
-  assert.match(dispTexts, /# Memory bank protocol/);
-  assert.match(dispTexts, /AGY BOT GLOBAL/);
-
-  const brainEv = { ...fixture('SessionStart-p3-worker', brainCwd), transcriptPath: tr };
-  const brainOut = JSON.parse(await invoke(bank, brainEv, {
-    ORCA_TERMINAL_HANDLE: undefined,
-    ORCA_AGENT_SESSION_ID: 'bot_agy_brain_1',
-  }));
-  const brainTexts = brainOut.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
-  assert.match(brainTexts, /# Bank glossary/);
-  assert.match(brainTexts, /# Memory bank protocol/);
-  assert.match(brainTexts, /AGY BOT GLOBAL/);
-  assert.doesNotMatch(brainTexts, /# INDEX:/);
+  const projTexts = projOut.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
+  assert.match(projTexts, /# Bank glossary/);
+  assert.match(projTexts, /# Memory bank protocol/);
+  assert.match(projTexts, /AGY BOT GLOBAL/);
+  assert.doesNotMatch(projTexts, /# INDEX:/);
 
   const repoEv = { ...fixture('SessionStart-p3-worker', repo), transcriptPath: tr };
   const repoOut = JSON.parse(await invoke(bank, repoEv, {
@@ -331,6 +401,154 @@ test('agy child Stop resolves parent conversation_id and agent_name from convers
   assert.equal(led.status, 0, led.stderr);
   assert.match(led.stdout, /agy\s+d603e46f\s+\?\s+subagent\s+-\s+dispatch\s+via=subagent role=subagent/);
   assert.match(led.stdout, /agy\s+d603e46f\s+\?\s+subagent\s+-\s+unit:done\s+child=f11d454f/);
+});
+
+test('agy reviewer subagent Stop records APPROVE, CHANGES and REJECT verdicts from send_message (full and compact transcript) and PLANNER_RESPONSE content', async () => {
+  const bank = fresh(), repo = mkrepo('agy-review-verdicts'), agyDir = tmp('agy-rev-db-');
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+  const db = new DatabaseSync(join(agyDir, 'conversation_summaries.db'));
+  db.exec('CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, parent_conversation_id TEXT, agent_name TEXT)');
+  const parentId = 'd603e46f-6907-4515-8114-09732b5a9394';
+  const insertChild = db.prepare('INSERT INTO conversation_summaries (conversation_id, parent_conversation_id, agent_name) VALUES (?, ?, ?)');
+
+  const makeChildTranscript = (name, rows, { compactOnly = false, withCompactSibling = false } = {}) => {
+    const dir = tmp(`agy-rev-tr-${name}-`);
+    const logs = join(dir, '.system_generated', 'logs');
+    mkdirSync(logs, { recursive: true });
+    const fullPath = join(logs, 'transcript_full.jsonl');
+    const compactPath = join(logs, 'transcript.jsonl');
+    const body = rows.map(r => JSON.stringify(r)).join('\n') + '\n';
+    if (compactOnly) {
+      writeFileSync(compactPath, body);
+      return { dir, transcriptPath: compactPath };
+    }
+    writeFileSync(fullPath, body);
+    if (withCompactSibling) {
+      writeFileSync(compactPath, JSON.stringify({ step_index: 1, type: 'PLANNER_RESPONSE', content: 'truncated compact' }) + '\n');
+      return { dir, transcriptPath: compactPath };
+    }
+    return { dir, transcriptPath: fullPath };
+  };
+
+  const cases = [
+    {
+      id: 'rev-approve-full',
+      expected: 'APPROVE',
+      tr: makeChildTranscript('approve', [
+        { step_index: 1, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'send_message', args: { Recipient: parentId, Message: 'VERDICT: APPROVE\nREVIEWED: 1111111..2222222' } }] },
+        { step_index: 2, type: 'PLANNER_RESPONSE', content: 'Review complete and sent to the caller.' },
+      ], { withCompactSibling: true }),
+    },
+    {
+      id: 'rev-changes-full',
+      expected: 'CHANGES',
+      tr: makeChildTranscript('changes', [
+        { step_index: 1, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'send_message', args: { Recipient: parentId, Message: 'VERDICT: CHANGES\nREVIEWED: 1111111..3333333\n- [high][bug] broken check - a.mjs:1 - fix' } }] },
+        { step_index: 2, type: 'PLANNER_RESPONSE', content: 'Review complete and sent to the caller.' },
+      ]),
+    },
+    {
+      id: 'rev-reject-full',
+      expected: 'REJECT',
+      tr: makeChildTranscript('reject', [
+        { step_index: 1, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'send_message', args: { Recipient: parentId, Message: 'VERDICT: REJECT\nREVIEWED: 1111111..4444444\n- [critical][spec] wrong approach' } }] },
+        { step_index: 2, type: 'PLANNER_RESPONSE', content: 'Review complete and sent to the caller.' },
+      ]),
+    },
+    {
+      id: 'rev-compact-quoted',
+      expected: 'APPROVE',
+      tr: makeChildTranscript('compact', [
+        { step_index: 1, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'send_message', args: { Recipient: JSON.stringify(parentId), Message: JSON.stringify('VERDICT: APPROVE\nREVIEWED: 1111111..5555555') } }] },
+        { step_index: 2, type: 'PLANNER_RESPONSE', content: 'Done.' },
+      ], { compactOnly: true }),
+    },
+    {
+      id: 'rev-compact-truncated',
+      expected: 'APPROVE',
+      tr: makeChildTranscript('compact-truncated', [
+        { step_index: 1, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'send_message', args: { Recipient: JSON.stringify(parentId), Message: '"VERDICT: APPROVE\\nREVIEWED: 1111111..7777777\\nNotes: \\"truncated' } }] },
+        { step_index: 2, type: 'PLANNER_RESPONSE', content: 'Done.' },
+      ], { compactOnly: true }),
+    },
+    {
+      id: 'rev-content-fallback',
+      expected: 'CHANGES',
+      tr: makeChildTranscript('content', [
+        { step_index: 1, type: 'PLANNER_RESPONSE', content: 'VERDICT: CHANGES\nREVIEWED: 1111111..6666666\n- [medium][test] add case' },
+      ]),
+    },
+  ];
+
+  for (const c of cases) insertChild.run(c.id, parentId, 'self');
+  db.close();
+
+  for (const c of cases) {
+    const postEv = fixture('PostToolUse-invoke_subagent', repo);
+    postEv.conversationId = parentId;
+    postEv.toolCall.args = { TypeName: 'self', Role: 'Reviewer', Prompt: 'Read prompts/agents/reviewer.md and act as that role.' };
+    assert.equal(await invoke(bank, postEv, { BANK_AGY_DIR: agyDir }), '{}');
+
+    const stopEv = {
+      ...fixture('Stop-p4-child', repo),
+      conversationId: c.id,
+      artifactDirectoryPath: c.tr.dir,
+      transcriptPath: c.tr.transcriptPath,
+    };
+    assert.equal(await invoke(bank, stopEv, { BANK_AGY_DIR: agyDir }), '');
+  }
+
+  const led = spawnBank(['ledger', '--project', 'agy-review-verdicts'], { env: { ...baseEnv, MEMORY_BANK: bank }, cwd: repo });
+  assert.equal(led.status, 0, led.stderr);
+  assert.match(led.stdout, /review\s+child=rev-approve-full verdict=APPROVE/);
+  assert.match(led.stdout, /review\s+child=rev-changes-full verdict=CHANGES/);
+  assert.match(led.stdout, /review\s+child=rev-reject-full verdict=REJECT/);
+  assert.match(led.stdout, /review\s+child=rev-compact-truncated verdict=APPROVE/);
+
+  const reviews = readActions({ project: 'agy-review-verdicts', bank }).filter(r => r.action === 'review');
+  assert.deepEqual(
+    reviews.map(r => [r.action, r.meta?.child_session, r.meta?.verdict]),
+    cases.map(c => ['review', c.id, c.expected]),
+  );
+});
+
+test('agy reviewer subagent Stop does not double-count findings when send_message and PLANNER_RESPONSE content echo the same report', async () => {
+  const bank = fresh(), repo = mkrepo('agy-review-dedupe'), agyDir = tmp('agy-dedupe-db-');
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+  const db = new DatabaseSync(join(agyDir, 'conversation_summaries.db'));
+  db.exec('CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, parent_conversation_id TEXT, agent_name TEXT)');
+  const parentId = 'd603e46f-6907-4515-8114-09732b5a9394';
+  const childId = 'rev-echoed-report';
+  db.prepare('INSERT INTO conversation_summaries (conversation_id, parent_conversation_id, agent_name) VALUES (?, ?, ?)').run(childId, parentId, 'self');
+  db.close();
+
+  const report = 'VERDICT: CHANGES\nREVIEWED: 1111111..8888888\n- [high][bug] duplicated report - a.mjs:1 - pick one';
+  const dir = tmp('agy-dedupe-tr-');
+  const logs = join(dir, '.system_generated', 'logs');
+  mkdirSync(logs, { recursive: true });
+  const trPath = join(logs, 'transcript_full.jsonl');
+  writeFileSync(trPath, [
+    { step_index: 1, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'send_message', args: { Recipient: parentId, Message: report } }] },
+    { step_index: 2, type: 'PLANNER_RESPONSE', content: report },
+  ].map(r => JSON.stringify(r)).join('\n') + '\n');
+
+  const postEv = fixture('PostToolUse-invoke_subagent', repo);
+  postEv.conversationId = parentId;
+  postEv.toolCall.args = { TypeName: 'self', Role: 'Reviewer', Prompt: 'Read prompts/agents/reviewer.md and act as that role.' };
+  assert.equal(await invoke(bank, postEv, { BANK_AGY_DIR: agyDir }), '{}');
+
+  const stopEv = {
+    ...fixture('Stop-p4-child', repo),
+    conversationId: childId,
+    artifactDirectoryPath: dir,
+    transcriptPath: trPath,
+  };
+  assert.equal(await invoke(bank, stopEv, { BANK_AGY_DIR: agyDir }), '');
+
+  const reviews = readActions({ project: 'agy-review-dedupe', bank }).filter(r => r.action === 'review');
+  assert.equal(reviews.length, 1);
+  assert.equal(reviews[0].meta?.verdict, 'CHANGES');
+  assert.deepEqual(reviews[0].meta?.findings, { high: 1 });
 });
 
 test('PreToolUse run_command spawns ledger-hook and writes spawning marker for worker-start; write_file does not', async () => {

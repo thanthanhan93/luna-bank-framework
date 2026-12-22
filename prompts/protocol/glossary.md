@@ -154,11 +154,11 @@ The session that runs a project's backlog: takes tasks, starts one item lead per
 
 ### Item lead
 
-The session that runs one backlog item to a merge-ready PR from the item's worktree by dispatching its units to delegates; never merges. Steps: `prompts/commands/lead/SKILL.md`.
+The session that runs one backlog item to a merge-ready PR from the item's worktree using in-session subagents; never merges. Steps: `prompts/commands/lead/SKILL.md`.
 
 ### Worker
 
-An Orca agent session a dispatcher or item lead starts for one unit of work, acting as one role. Orca mechanics: `prompts/pstack/orca.md`.
+An Orca agent session a dispatcher starts for one unit of work, acting as one role. Orca mechanics: `prompts/pstack/orca.md`.
 
 ### Role
 

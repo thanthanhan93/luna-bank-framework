@@ -25,8 +25,8 @@
   "note_warn_chars": { "default": 10000, "env": "BANK_NOTE_WARN_CHARS" }
  },
  "context": {
-  "warn_tokens": { "default": 185000, "env": "BANK_CTX_WARN_TOKENS" },
-  "lead_handoff_tokens": { "default": 185000, "env": "BANK_CTX_LEAD_HANDOFF_TOKENS" },
+  "warn_tokens": { "default": 200000, "env": "BANK_CTX_WARN_TOKENS" },
+  "lead_handoff_tokens": { "default": 220000, "env": "BANK_CTX_LEAD_HANDOFF_TOKENS" },
   "slice_max_chars": { "default": 20000, "env": "BANK_CTX_SLICE_MAX_CHARS" },
   "warn_percent": { "default": 80, "env": "BANK_CTX_WARN_PERCENT" },
   "total_warn_chars": { "default": 60000, "env": "BANK_CTX_TOTAL_WARN_CHARS" },

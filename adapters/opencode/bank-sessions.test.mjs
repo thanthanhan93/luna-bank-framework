@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, mkrepo } from '../../bin/testkit.mjs';
+import { readActions } from '../../bin/entity/action-ledger.mjs';
 import {
   fx, REC_SID, ev, withEnv, withMarker, pollUntil,
   ctxOnce, curatesAfter, shutdownCalls,
@@ -56,12 +57,12 @@ test('child session: end events and compaction leave no stub', () => withSharedS
   assert.equal(got.some(x => x.includes('ses_child1')), false);
 }));
 
-test('context-check: checked at turn end from the last step tokens; >= 185k warns in later context calls, cleared by compaction', () => withSharedStubEnv('log-stub,context-check', async p => {
+test('context-check: checked at turn end from the last step tokens; >= 200k warns in later context calls, cleared by compaction', () => withSharedStubEnv('log-stub,context-check', async p => {
   p.emit(ev('session.step.ended', 'ses_main1', { tokens: { input: 40000, cache: { read: 10000 } } }));
   p.emit(ev('session.execution.succeeded', 'ses_main1'));
   await p.stubs(1);
   assert.doesNotMatch(await p.system('ses_main1'), /context-check: Context/);
-  p.emit(ev('session.step.ended', 'ses_main1', { tokens: { input: 120000, cache: { read: 70000 } } }));
+  p.emit(ev('session.step.ended', 'ses_main1', { tokens: { input: 130000, cache: { read: 75000 } } }));
   assert.doesNotMatch(await p.system('ses_main1'), /context-check: Context/);
   p.emit(ev('session.execution.succeeded', 'ses_main1'));
   await pollUntil(async () => (await p.system('ses_main1')).includes('context-check: Context'));
@@ -98,7 +99,7 @@ test('recorded events: the real stream and the recorded session.get reply run th
 
 test('recorded turn end: session.step.ended then session.execution.succeeded leave one stub for the recorded session and no guard warning below the threshold', () => withSharedStubEnv('log-stub,context-check', async p => {
   const end = fx('event.session.execution.succeeded'), step = fx('event.session.step.ended');
-  assert.ok(step.data.tokens.input < 185000);
+  assert.ok(step.data.tokens.input < 200000);
   p.emit(step); p.emit(end);
   const [s] = await p.stubs();
   assert.match(s, new RegExp(`session: ${end.data.sessionID}`));
@@ -137,14 +138,14 @@ test('stream events without a sessionID: no context-check, no log-stub; a later 
 
 test('turn end context check: main session emits context-size warning or log nudge, held by opencode for later context calls', () => withEnv({ BANK_TURN_NUDGE_TURNS: '1' }, () => withSharedStubEnv('context-check', async p => {
   const sid = 'ses_main1';
-  p.emit(ev('session.step.ended', sid, { tokens: { input: 120000, cache: { read: 70000 } } }));
+  p.emit(ev('session.step.ended', sid, { tokens: { input: 130000, cache: { read: 75000 } } }));
   p.emit(ev('session.execution.succeeded', sid));
   await pollUntil(async () => {
     const s = await p.system(sid);
     return s.includes('context-check: Context') && s.includes('user turns this session');
   });
   const out = await p.system(sid);
-  assert.match(out, /context-check: Context 190k tokens/);
+  assert.match(out, /context-check: Context 205k tokens/);
   assert.match(out, /1 user turns this session, no bank log written yet/);
 })));
 
@@ -312,6 +313,37 @@ test('opencode subagent session.inbox.enqueued (completed and failed) calls ledg
   assert.equal(failPayload.session_id, 'ses_parent_fx');
   assert.equal(failPayload.status, 'failed');
 }));
+
+test('opencode reviewer subagent dispatch and inbox completion record APPROVE, CHANGES and REJECT in the real ledger', async () => {
+  const bank = t(), repo = mkrepo('oc-review-verdicts');
+  await withMode('allow', p => withEnv({ MEMORY_BANK: bank, BANK_STUB_REAL: 'ledger-hook', ORCA_TERMINAL_HANDLE: '' }, async () => {
+    const parentSid = 'ses_parent_oc_rev';
+    const verdicts = ['APPROVE', 'CHANGES', 'REJECT'];
+    for (const verdict of verdicts) {
+      const childID = `ses_rev_${verdict.toLowerCase()}`;
+      const afterEv = fx('hook.tool.execute.after-subagent');
+      afterEv.sessionID = parentSid;
+      afterEv.input.prompt = 'Read prompts/agents/reviewer.md and act as that role.';
+      afterEv.result.output.sessionID = childID;
+      afterEv.result.metadata.sessionID = childID;
+      await p.tools['execute.after'](afterEv);
+
+      const enqEv = fx('event.session.inbox.enqueued-subagent');
+      enqEv.data.sessionID = parentSid;
+      enqEv.data.item.payload.metadata.childID = childID;
+      enqEv.data.item.payload.text = `<background-result kind="subagent" sessionID="${childID}" state="completed" description="review">\nVERDICT: ${verdict}\nREVIEWED: 1111111..2222222\n</background-result>`;
+      p.emit(enqEv);
+
+      const hit = await pollUntil(() => readActions({ project: 'oc-review-verdicts', bank }).find(r => r.action === 'review' && r.meta?.child_session === childID));
+      assert.ok(hit, `expected review row for ${verdict}`);
+    }
+    const reviews = readActions({ project: 'oc-review-verdicts', bank }).filter(r => r.action === 'review');
+    assert.deepEqual(
+      reviews.map(r => [r.action, r.meta?.child_session, r.meta?.verdict]),
+      verdicts.map(v => ['review', `ses_rev_${v.toLowerCase()}`, v]),
+    );
+  }), async () => ({ location: { directory: repo } }));
+});
 
 test('opencode prompt hook: spawns question-chat for main session and skips child sessions', () => withMode('allow', async p => {
   await p.hooks.prompt({ sessionID: 'ses_child_q', prompt: { text: '12A' } });

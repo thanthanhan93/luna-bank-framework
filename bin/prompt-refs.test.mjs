@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SCAN_DIRS = ['bin', 'hooks', 'adapters', 'guards', 'eval', 'tools'];
-const SKIP_DIRS = new Set(['node_modules', '.worktrees', 'graphify-out']);
+const SKIP_DIRS = new Set(['node_modules', '.worktrees', 'graphify-out', 'fixtures']);
 const REF_RE = /(?<![A-Za-z0-9_-])prompts\/[A-Za-z0-9_./<>-]*(?:\$\{[^}]*\}[A-Za-z0-9_./<>-]*)*/g;
 const PLACEHOLDER_RE = /<[^>]*>|\$\{[^}]*\}|\*/;
 

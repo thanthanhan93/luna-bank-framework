@@ -1004,22 +1004,22 @@ test('context rules, skills, index, subagent: session project list wins over cwd
   assert.doesNotMatch(fallback.stdout, /ALPHA RULE/);
 });
 
-test('context and context role: bot home cwd trims Reviewer to rules+skills, Dispatcher/Brainstormer to context: list, and keeps checkout full', async () => {
+test('context and context role: bot home cwd trims Reviewer to rules+skills, project bot to context: list, and keeps checkout full', async () => {
   const { addSessionProject } = await import('../../entity/session-projects.mjs');
   const bank = tmp(), home = tmp(), repo = mkrepo('proj-bot');
   const revCwd = join(home, '.orca', 'bots', 'Reviewer');
-  const dispCwd = join(home, '.orca', 'bots', 'Dispatcher');
-  const brainCwd = join(home, '.orca', 'bots', 'Brainstormer');
+  const botCwd = join(home, '.orca', 'bots', 'Orcafy');
+  const unmanagedCwd = join(home, '.orca', 'bots', 'Unmanaged');
   mkdirSync(revCwd, { recursive: true });
-  mkdirSync(dispCwd, { recursive: true });
-  mkdirSync(brainCwd, { recursive: true });
+  mkdirSync(botCwd, { recursive: true });
+  mkdirSync(unmanagedCwd, { recursive: true });
+  writeFileSync(join(botCwd, 'bank-bot.json'), JSON.stringify({ name: 'Orcafy', repos: [repo], preset: 'cheap' }));
 
   put(bank, 'rules/proj-bot/r.md', 'BOT PROJ RULE\n');
   put(bank, 'skills/proj-bot/sk/SKILL.md', '---\ndescription: bot skill\n---\nbody\n');
   put(bank, 'knowledge/proj-bot/k.md', note('bot note'));
   addSessionProject('bot_rev_1', { name: 'proj-bot', path: repo }, bank);
-  addSessionProject('bot_disp_1', { name: 'proj-bot', path: repo }, bank);
-  addSessionProject('bot_brain_1', { name: 'proj-bot', path: repo }, bank);
+  addSessionProject('bot_proj_1', { name: 'proj-bot', path: repo }, bank);
 
   /** @param {string[]} args @param {string} cwd @param {string} sid */
   const runBot = (args, cwd, sid) => spawnBank(args, {
@@ -1044,23 +1044,17 @@ test('context and context role: bot home cwd trims Reviewer to rules+skills, Dis
   assert.equal(revSkills.status, 0);
   assert.match(revSkills.stdout, /bot skill/);
 
-  const dispRole = runBot(['context', 'role', '--session', 'ses_bot_disp'], dispCwd, 'bot_disp_1');
-  assert.equal(dispRole.status, 0, dispRole.stderr);
-  assert.deepEqual(JSON.parse(dispRole.stdout), { hit: true, role: 'dispatcher', mode: 'main', context: ['rules', 'skills', 'protocol'] });
-  assert.equal(runBot(['context', 'glossary'], dispCwd, 'bot_disp_1').stdout, '');
-  assert.equal(runBot(['context', 'index'], dispCwd, 'bot_disp_1').stdout, '');
-  assert.match(runBot(['context', 'protocol'], dispCwd, 'bot_disp_1').stdout, /# Memory bank protocol/);
-  assert.match(runBot(['context', 'rules'], dispCwd, 'bot_disp_1').stdout, /BOT PROJ RULE/);
-  assert.match(runBot(['context', 'skills'], dispCwd, 'bot_disp_1').stdout, /bot skill/);
+  const projRole = runBot(['context', 'role', '--session', 'ses_bot_proj'], botCwd, 'bot_proj_1');
+  assert.equal(projRole.status, 0, projRole.stderr);
+  assert.deepEqual(JSON.parse(projRole.stdout), { hit: true, role: 'bot', mode: 'main', context: ['rules', 'skills', 'protocol', 'glossary'] });
+  assert.match(runBot(['context', 'glossary'], botCwd, 'bot_proj_1').stdout, /# Bank glossary/);
+  assert.match(runBot(['context', 'protocol'], botCwd, 'bot_proj_1').stdout, /# Memory bank protocol/);
+  assert.match(runBot(['context', 'rules'], botCwd, 'bot_proj_1').stdout, /BOT PROJ RULE/);
+  assert.match(runBot(['context', 'skills'], botCwd, 'bot_proj_1').stdout, /bot skill/);
+  assert.equal(runBot(['context', 'index'], botCwd, 'bot_proj_1').stdout, '');
 
-  const brainRole = runBot(['context', 'role', '--session', 'ses_bot_brain'], brainCwd, 'bot_brain_1');
-  assert.equal(brainRole.status, 0, brainRole.stderr);
-  assert.deepEqual(JSON.parse(brainRole.stdout), { hit: true, role: 'brainstormer', mode: 'main', context: ['rules', 'skills', 'protocol', 'glossary'] });
-  assert.match(runBot(['context', 'glossary'], brainCwd, 'bot_brain_1').stdout, /# Bank glossary/);
-  assert.match(runBot(['context', 'protocol'], brainCwd, 'bot_brain_1').stdout, /# Memory bank protocol/);
-  assert.match(runBot(['context', 'rules'], brainCwd, 'bot_brain_1').stdout, /BOT PROJ RULE/);
-  assert.match(runBot(['context', 'skills'], brainCwd, 'bot_brain_1').stdout, /bot skill/);
-  assert.equal(runBot(['context', 'index'], brainCwd, 'bot_brain_1').stdout, '');
+  const unmanagedRole = runBot(['context', 'role'], unmanagedCwd, '');
+  assert.deepEqual(JSON.parse(unmanagedRole.stdout), { hit: false, role: null, mode: 'main' });
 
   assert.match(runBot(['context', 'glossary'], repo, '').stdout, /# Bank glossary/);
   assert.match(runBot(['context', 'index'], repo, '').stdout, /## proj-bot/);

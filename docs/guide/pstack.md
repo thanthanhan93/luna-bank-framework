@@ -347,65 +347,66 @@ Xem [Orchestration](orchestration.md) để biết cơ chế Orca, bảng preset
 
     **`prompts/pstack/orca.md`**:
 
-    - Giữ bước subagent trong phiên khi CLI đích trùng CLI của phiên, và chỉ đổi sang `orca orchestration worker-start` khi `prompts/protocol/dispatch.md` (`Target CLI` và `Route`) định tuyến vai trò sang CLI khác.
+    - Giữ bước subagent trong phiên khi CLI đích trùng CLI của phiên, và chỉ đổi sang `orca orchestration worker-start` khi bot hoặc yêu cầu của bạn chọn CLI khác theo `prompts/protocol/dispatch.md` (`Presets`).
     - Định tuyến bước truy vết code của `investigation` bằng vai trò `researcher` (`prompts/agents/researcher.md`, model `judgment and prose`).
     - Áp dụng cờ model/effort theo từng CLI, tự đổi account khi `agy` chạm quota, và kiểm tra qua `worker.startOptions.launch.effective` theo `prompts/pstack/orca.md` và `prompts/pstack/models.md` (chi tiết tại [Orchestration](orchestration.md)).
 
-### Định tuyến có điều kiện và preset (`prompts/protocol/dispatch.md`)
+### Preset và một CLI cho mỗi ticket (`prompts/protocol/dispatch.md`)
 
-`Target CLI` chọn CLI đích qua ba bước, sau đó `Route` quyết định chạy subagent trong phiên hay mở Orca worker.
-Xem [Orchestration](orchestration.md) cho bảng preset (`cheap` mặc định, `cross-family`, `claude-only`) và `prompts/pstack/models.md` cho tên model cụ thể.
+Một CLI chạy trọn một ticket: `lead` và các subagent trong phiên đều giữ CLI của `lead`.
+`Presets` chỉ chọn CLI khi bot mở `lead` hoặc thuê `researcher`, hoặc khi bạn nêu đích danh CLI/model.
+Xem [Orchestration](orchestration.md) cho bảng preset (`cheap` mặc định, `company`, `claude-only`) và `prompts/pstack/models.md` cho tên model cụ thể.
 
 ```mermaid
 flowchart TD
-    Role["Bước playbook cần gọi role"]:::playbook --> U{"User có chỉ định<br/>CLI hoặc model?"}
+    Role["Bước cần chọn CLI"]:::playbook --> U{"User có chỉ định<br/>CLI hoặc model?"}
     U -->|"Có"| PickU["Dùng CLI / model user nêu"]:::mode
-    U -->|"Không"| M{"Phiên đa CLI<br/>(/dispatcher, /lead, nhiều CLI)?"}
-    M -->|"Có & role có cột Presets"| Pre["Lấy cột trong preset<br/>(cùng CLI với lead -> subagent)"]:::mode
-    M -->|"Không / thiếu cột"| Cur["Dùng CLI của phiên hiện tại"]:::mode
-    PickU --> R{"CLI đích ==<br/>CLI phiên?"}
+    U -->|"Không"| B{"Bot mở lead /<br/>thuê researcher?"}
+    B -->|"Có"| Pre["Lấy cột trong Presets"]:::mode
+    B -->|"Không (trong ticket)"| Cur["Giữ CLI của phiên lead<br/>(subagent trong phiên)"]:::mode
+    PickU --> R{"Cùng CLI với<br/>phiên hiện tại?"}
     Pre --> R
     Cur --> R
     R -->|"Trùng"| Sub["Subagent trong phiên"]:::skill
     R -->|"Khác"| Orca["Orca worker<br/>(orca orchestration worker-start)"]:::agent
 ```
 
-### Ví dụ: `/lead` chạy một backlog item qua pstack + Orca
+### Ví dụ: `/lead` chạy một backlog item qua pstack + Bank
 
-=== "1. Khởi tạo worktree & claim"
+=== "1. Thiết lập worktree & đọc item"
 
-    `/lead <item-id>` (`prompts/commands/lead/SKILL.md`) tạo worktree `.worktrees/<id>` trên nhánh `<id>` từ `origin/<default-branch>`, chạy `bank backlog claim` và gọi `poteto-mode`.
-    Với công việc code, `poteto-mode` giao phần implementation cho implementer, kể cả khi item nhỏ.
+    `/lead <item-id> [preset]` (`prompts/commands/lead/SKILL.md`) nạp `poteto-mode`, `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md` và `prompts/pstack/models.md`, rồi đọc item qua `bank backlog show <id>` (cùng `Plan:` nếu có và mục `Handoff:` trong comment `HANDOFF: <log>` mới nhất trên ticket).
+    Nếu bạn tự gọi trực tiếp, lead tự `git fetch`, tạo `.worktrees/<id>` trên nhánh `<id>` từ `origin/<default-branch>` và chạy `bank backlog claim`; nếu được bên điều phối mở, worktree và claim đã sẵn sàng.
 
-=== "2. Giao `implementer` (subagent hoặc Orca)"
+=== "2. Thuê `implementer` trong phiên"
 
-    Việc giao theo `Route` trong `prompts/protocol/dispatch.md`: khi CLI của `implementer` trùng CLI của phiên lead, bước viết code của `feature` hay `bug-fix` chạy subagent trong phiên (model theo hàng tương ứng của `prompts/pstack/models.md`). Ở preset `cheap` cột `implementer` là `agy`, nên lead claude khởi động worker Orca.
-    Khi `Target CLI` là CLI khác (user chỉ định, cột của preset), `/lead` tạo run và gọi `orca orchestration worker-start` kèm `worker.md` và `prompts/agents/implementer.md`; nếu `worker-start` lỗi thì báo blocker và dừng, không tự code thay.
+    Lead không tự sửa code, test hay tài liệu của item và không mở Orca worker con: mọi `implementer` (và `researcher` khi cần) được thuê dưới dạng subagent ngay trong session, dùng chung `.worktrees/<id>` (không bật `isolation`).
+    Mỗi prompt subagent mở đầu bằng `Read ~/.config/luna-bank/framework/prompts/agents/<role>.md and act as that role.`, chọn model theo dòng vai trò trong `prompts/pstack/models.md` trên CLI của phiên hiện tại; implementer tự commit trong nhánh trước khi lead chạy kiểm tra.
 
-=== "3. Review & escalation"
+=== "3. Review độc lập & escalation"
 
-    Diff của `implementer` được review bởi một `reviewer` độc lập không tự viết diff (`prompts/agents/reviewer.md`) cùng khoảng commit SHA `<base-sha>..<head-sha>`: subagent trong phiên khi reviewer cùng CLI, còn không thì worker Orca.
-    Nếu fail review 2 lần, `/lead` chạy lại `implementer` theo hàng `escalation` của `prompts/pstack/models.md` (trong phiên nếu cùng CLI, qua Orca nếu khác).
+    Lead tự chạy test và CI gate trên head của `implementer`, rồi thuê một subagent `reviewer` độc lập trong phiên (`prompts/agents/reviewer.md`) kiểm tra khoảng commit SHA đã resolve `<base-sha>..<head-sha>` (giữ nguyên `VERDICT:` và `REVIEWED:`).
+    Nếu fail review 2 lần, `/lead` chạy lại subagent `implementer` theo dòng `escalation` của `prompts/pstack/models.md`; nếu lỗi chặn vẫn còn, lead dừng và báo bên điều phối.
 
-=== "4. Kiểm tra tại chỗ & mở PR"
+=== "4. Kiểm tra head cuối & mở PR"
 
-    Các bước `no-comments` và `/thermos` luôn chạy tại chỗ trong phiên Claude (`prompts/pstack/orca.md`).
-    `/lead` merge `origin/<default-branch>` (không rebase), mở PR kèm `## Asked vs delivered`, ghi session log và gửi `worker_done` (không tự merge); nếu thiếu đường dẫn session log trong `worker_done`, `/dispatcher` trả về qua `orca orchestration send` để ghi bổ sung.
+    Các bước `no-comments` và `/thermos` cũng chạy dưới dạng subagent ngay trong phiên lead.
+    Trước khi mở PR, `/lead` chạy `git fetch` và merge `origin/<default-branch>` (không rebase), chạy đủ bộ kiểm tra, lấy `APPROVE` của `reviewer` độc lập trên đúng commit cuối, rồi mở PR kèm `## Asked vs delivered`, tick Todo, ghi session log và gửi `worker_done` (hoặc báo thẳng bạn); không tự merge.
 
 ### `poteto-mode` vs `/lead`: ai chạy việc gì?
 
-Theo `prompts/commands/lead/SKILL.md`, `/lead` thêm ba thứ vào `poteto-mode`: gắn session với một item (setup và preset), quyền delegate khi là Orca worker, và báo cáo về dispatcher (`ask`, `worker_done`). Cách chia unit, delegate và review do `poteto-mode`, `prompts/pstack/bank.md` và `prompts/pstack/orca.md` quyết.
+Theo `prompts/commands/lead/SKILL.md`, `/lead` kết hợp `poteto-mode` với `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md` và `prompts/pstack/models.md` (không nạp `prompts/pstack/orca.md` và không mở Orca worker con): nó gắn phiên vào một backlog item, thuê mọi vai trò dưới dạng subagent trong phiên trên CLI hiện tại và báo cáo về bên điều phối (`ask`, `worker_done` hoặc trực tiếp cho bạn).
 
-| Bước playbook | `poteto-mode` chạy một mình | Dưới `/lead` (preset `cheap`) |
+| Bước playbook | `poteto-mode` chạy một mình | Dưới `/lead` (mặc định `cheap`) |
 |---|---|---|
-| Viết code (`feature`, `refactoring` vs `bug-fix`, `perf-issue`) | Subagent trong phiên theo dòng tương ứng của CLI hiện tại | Subagent `implementer` trong phiên khi CLI của nó trùng CLI của lead (model theo hàng `feature, refactoring`, `bug-fix`, hoặc `perf-issue` của `prompts/pstack/models.md`); CLI khác thì worker Orca |
-| Review | Subagent độc lập trong phiên | Subagent `reviewer` độc lập trong phiên khi CLI của nó trùng CLI của lead (model theo hàng `reviewer` của `prompts/pstack/models.md`) đọc `prompts/agents/reviewer.md` và khoảng SHA; CLI khác thì worker Orca |
-| Fail review 2 lần → escalation | Quy tắc riêng của repo; `poteto-mode` độc lập chỉ dùng `strongest judgment` khi bạn chỉ định cho task hoặc 2 lượt `xhigh` cùng brief trên model gốc đã trượt kiểm tra | Chạy lại `implementer` theo hàng `escalation` của `prompts/pstack/models.md`: trong phiên nếu cùng CLI, còn không thì worker Orca |
-| `no-comments`, `/thermos` | Subagent trong phiên | Luôn chạy tại chỗ trong phiên lead (`prompts/pstack/orca.md`) |
-| `investigation` (truy vết code) | Subagent trong phiên trên CLI hiện tại | `researcher` (`prompts/agents/researcher.md`, `judgment and prose`): subagent trong phiên nếu cùng CLI của lead, còn không thì worker Orca (`agy` ở preset `cheap`) |
-| `arena` | Subagent của skill `arena` trong phiên | Chạy trên CLI của phiên qua subagent `arena` (không có cột trong `Presets` của `dispatch.md`) |
-| Follow-up cơ học (như chạy lại check) | Xử lý trong phiên hoặc qua subagent | `implementer` mới: trong phiên nếu cùng CLI của lead, còn không thì worker Orca mới; không dùng `orca orchestration send` trên dispatch Claude |
-| `opening-a-pr` / `shipping` | Commit, rebase (hoặc merge theo `bank.md`), mở PR, land khi được duyệt | Lead merge `origin/<default-branch>` (không rebase), mở PR, ghi log, gửi `worker_done`; không tự merge |
+| Viết code (`feature`, `refactoring` vs `bug-fix`, `perf-issue`) | Subagent trong phiên theo dòng tương ứng của CLI hiện tại | Subagent `implementer` trong phiên trên CLI của lead (model theo dòng `feature, refactoring`, `bug-fix` hoặc `perf-issue` của `prompts/pstack/models.md`), dùng chung `.worktrees/<id>` |
+| Review | Subagent độc lập trong phiên | Subagent `reviewer` độc lập trong phiên trên CLI của lead (model theo dòng `reviewer` của `prompts/pstack/models.md`) đọc `prompts/agents/reviewer.md` và khoảng SHA `<base-sha>..<head-sha>` |
+| Fail review 2 lần → escalation | Quy tắc riêng của repo; `poteto-mode` độc lập chỉ dùng `strongest judgment` khi bạn chỉ định cho task hoặc 2 lượt `xhigh` cùng brief trên model gốc đã trượt kiểm tra | Chạy lại subagent `implementer` trong phiên theo dòng `escalation` của `prompts/pstack/models.md`; nếu vẫn còn lỗi chặn thì báo bên điều phối |
+| `no-comments`, `/thermos` | Subagent trong phiên | Subagent trong phiên lead |
+| `investigation` (truy vết code) | Subagent trong phiên trên CLI hiện tại | Subagent `researcher` trong phiên trên CLI của lead (`prompts/agents/researcher.md`, model theo `prompts/pstack/models.md`) |
+| `arena` | Subagent của skill `arena` trong phiên | Subagent `arena` trong phiên trên CLI của lead |
+| Follow-up cơ học (như chạy lại check hoặc sửa review) | Xử lý trong phiên hoặc qua subagent | Lead tự chạy check; nếu cần sửa code/test thì thuê subagent `implementer` mới trong phiên (commit chồng lên, không amend) |
+| `opening-a-pr` / `shipping` | Commit, rebase (hoặc merge theo `bank.md`), mở PR, land khi được duyệt | Lead merge `origin/<default-branch>` (không rebase), chạy đủ check và lấy `APPROVE` trên head cuối, mở PR, tick Todo, ghi log, gửi `worker_done` (hoặc báo bạn); không tự merge |
 
 ### Vai trò của repo vs agent của pstack (`prompts/agents/`)
 
@@ -464,8 +465,8 @@ Non-negotiables
 Autonomy override
 :   Cụm từ khóa phiên (`"Don't stop"`, `"going to bed"`, `"run until done"`, `"be fully autonomous"`) cho phép agent chạy liên tục qua mọi bước đảo ngược được.
 
-Target CLI & Route
-:   Hai quy tắc trong `prompts/protocol/dispatch.md` quyết định role chạy trên CLI nào và bằng subagent trong phiên hay Orca worker.
+Presets
+:   Bảng trong `prompts/protocol/dispatch.md` chọn CLI khi bot mở `lead` hoặc thuê `researcher`; trong một ticket, `lead` và các subagent giữ nguyên CLI của `lead`.
 
 Escalation
 :   Mức model dự phòng (`prompts/pstack/models.md`) dùng khi `implementer` dưới `/lead` trượt review 2 lần.

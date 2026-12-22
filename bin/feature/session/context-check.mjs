@@ -6,10 +6,11 @@ import { BANK } from '../../infra/roots.mjs';
 import { project } from '../../infra/git.mjs';
 import { say, stopBlock } from '../../infra/hook.mjs';
 import { isStub } from '../../entity/stub.mjs';
-import { botRoleFromCwd, isWorkerRole, orcaTerminalHandle, readRoleEntry } from '../../entity/role-map.mjs';
+import { botRoleFromCwd, isValidHandle, isWorkerRole, markWorkerSession, orcaTerminalHandle, readRoleEntry, readSessionRoles, writeRoleEntry } from '../../entity/role-map.mjs';
 import { cfg } from '../../infra/config.mjs';
 const CTX_TAIL = 1 << 20;
 const TURN_EVENTS = new Set(['UserPromptSubmit', 'opencode']);
+const LEAD_KICKOFF_RE = /^[ \t]*(?:\/lead(?:\s|$)|read\s+\S*prompts\/commands\/lead\/SKILL\.md\b)/im;
 const COMPACT_NOTE = 'Leave out of the summary any context size or token count and any advice to run /handoff or /clear taken from a "Context <N>k tokens" warning: it measured the context before this compaction.\n';
 /** @param {number} k */
 const leadMessage = k => `Context ${k}k tokens, past the lead limit. Do not compact: run "Handoff at context limit" in prompts/commands/lead/SKILL.md.`;
@@ -48,9 +49,16 @@ function collect(h, out) {
   const entry = handle ? readRoleEntry(handle, BANK) : null;
   const isWorker = handle ? entry?.mode === 'worker' : isWorkerRole(botRoleFromCwd(typeof h.cwd === 'string' && h.cwd ? h.cwd : process.cwd()));
   if (isWorker) return;
-  const lead = entry?.role === 'lead';
+  const turn = TURN_EVENTS.has(/** @type {string} */ (h.hook_event_name));
+  const sessionRole = h.session_id ? readSessionRoles(BANK).get(h.session_id) : undefined;
+  let lead = entry?.role === 'lead' || sessionRole === 'lead';
+  if (!lead && turn && typeof h.prompt === 'string' && LEAD_KICKOFF_RE.test(h.prompt)) {
+    lead = true;
+    if (h.session_id) markWorkerSession(h.session_id, BANK, 'lead');
+    if (handle && !entry && isValidHandle(handle) && existsSync(BANK)) writeRoleEntry(handle, 'lead', { bank: BANK });
+  }
   if (post && (!lead || !h.session_id || h.agent_id || existsSync(mark))) return;
-  if (TURN_EVENTS.has(/** @type {string} */ (h.hook_event_name)) && san) turnNudge(h, san, out);
+  if (turn && san) turnNudge(h, san, out);
   const hasTok = typeof h.tokens === 'number';
   if ((!hasTok && (!h.transcript_path || !h.session_id)) || (stop && (!h.session_id || existsSync(mark) || (!lead && !h.stop_hook_active)))) return;
   /** @param {number} t */
@@ -70,9 +78,11 @@ function collect(h, out) {
     let o; try { o = JSON.parse(l); } catch { continue; }
     if (o?.subtype === 'compact_boundary') return warn(o.compactMetadata?.postTokens || 0);
     const u = o.type === 'assistant' && !o.isSidechain && o.message?.usage;
-    const t = u ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) : 0;
+    const t = u
+      ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0)
+      : (o.type === 'PLANNER_RESPONSE' ? (o.input_tokens || 0) + (o.cache_read_tokens || 0) : 0);
     if (!t) continue;
-    if (Date.parse(o.timestamp) < cutoff) return;
+    if (Date.parse(o.timestamp || o.created_at) < cutoff) return;
     return warn(t);
   }
 }

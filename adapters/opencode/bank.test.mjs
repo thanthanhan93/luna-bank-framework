@@ -498,14 +498,13 @@ test('role map under opencode serve: map file written after first W.session (ses
   } finally { process.argv = argv; }
 });
 
-test('bot home session: Reviewer bot gets subagent context + guard; Dispatcher/Brainstormer bots get context: list; checkout keeps main set', async () => {
+test('bot home session: Reviewer bot gets subagent context + guard; project bot gets context: list; checkout keeps main set', async () => {
   const b = mkbank(), home = t(), repo = t();
   const revDir = join(home, '.orca', 'bots', 'Reviewer');
-  const dispDir = join(home, '.orca', 'bots', 'Dispatcher');
-  const brainDir = join(home, '.orca', 'bots', 'Brainstormer');
+  const projBotDir = join(home, '.orca', 'bots', 'Orcafy');
   mkdirSync(revDir, { recursive: true });
-  mkdirSync(dispDir, { recursive: true });
-  mkdirSync(brainDir, { recursive: true });
+  mkdirSync(projBotDir, { recursive: true });
+  writeFileSync(join(projBotDir, 'bank-bot.json'), JSON.stringify({ name: 'Orcafy', repos: [repo], preset: 'cheap' }));
   putBank(b, 'rules/global/g.md', '---\nsource: x\ncreated: 2026-01-01\n---\nOC BOT GLOBAL\n');
   putBank(b, 'guards/global/inj/GUARD.md', `---\nid: inj\nbehaviour: b\nfact: f\nsource: user order\ncreated: ${today()}\nevent: subagent-start\neffect: inject\n---\nrole guard\n`);
   putBank(b, 'guards/global/inj/check.mjs', 'export default e => ({ fire: !!e.agent_id, detail: String(e.agent_type || "") + ":" + String(!!e.top_level_worker) });\n');
@@ -522,20 +521,8 @@ test('bot home session: Reviewer bot gets subagent context + guard; Dispatcher/B
   }, { dir: revDir });
 
   await withReal('context:role,context:glossary,context:protocol,context:rules,context:skills,context:subagent,guard:run:subagent-start', async p => {
-    await withEnv({ MEMORY_BANK: b, HOME: home, ORCA_TERMINAL_HANDLE: undefined, ORCA_AGENT_SESSION_ID: 'bot_oc_disp', BANK_DISPATCH: undefined }, async () => {
-      const e = { sessionID: 'ses_bot_disp1', system: [] };
-      await p.hooks.context(e);
-      const text = e.system.map(x => x.text).join('\n');
-      assert.doesNotMatch(text, /# Bank glossary/);
-      assert.match(text, /# Memory bank protocol/);
-      assert.match(text, /OC BOT GLOBAL/);
-      assert.doesNotMatch(text, /role guard/);
-    });
-  }, { dir: dispDir });
-
-  await withReal('context:role,context:glossary,context:protocol,context:rules,context:skills,context:subagent,guard:run:subagent-start', async p => {
-    await withEnv({ MEMORY_BANK: b, HOME: home, ORCA_TERMINAL_HANDLE: undefined, ORCA_AGENT_SESSION_ID: 'bot_oc_brain', BANK_DISPATCH: undefined }, async () => {
-      const e = { sessionID: 'ses_bot_brain1', system: [] };
+    await withEnv({ MEMORY_BANK: b, HOME: home, ORCA_TERMINAL_HANDLE: undefined, ORCA_AGENT_SESSION_ID: 'bot_oc_proj', BANK_DISPATCH: undefined }, async () => {
+      const e = { sessionID: 'ses_bot_proj1', system: [] };
       await p.hooks.context(e);
       const text = e.system.map(x => x.text).join('\n');
       assert.match(text, /# Bank glossary/);
@@ -543,7 +530,7 @@ test('bot home session: Reviewer bot gets subagent context + guard; Dispatcher/B
       assert.match(text, /OC BOT GLOBAL/);
       assert.doesNotMatch(text, /role guard/);
     });
-  }, { dir: brainDir });
+  }, { dir: projBotDir });
 
   await withReal('context:role,context:glossary,context:protocol,context:rules,context:skills,context:subagent,guard:run:subagent-start', async p => {
     await withEnv({ MEMORY_BANK: b, HOME: home, ORCA_TERMINAL_HANDLE: undefined, ORCA_AGENT_SESSION_ID: 'bot_oc_repo', BANK_DISPATCH: undefined }, async () => {

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { detachBg } from '../../bin/infra/detach.mjs';
 
@@ -76,20 +76,69 @@ const writeSessionPid = (sid, cwd, bankDir = bankRoot()) => {
   } catch (e) { reportError(cwd, 'bank: session pid:', e.message, { event: 'SessionStart', sid }); return false; }
 };
 
-function findTranscript(input) {
-  if (typeof input.transcriptPath === 'string' && input.transcriptPath && existsSync(input.transcriptPath)) return input.transcriptPath;
+function findTranscript(input, { preferFull = false } = {}) {
+  if (typeof input.transcriptPath === 'string' && input.transcriptPath) {
+    if (preferFull && basename(input.transcriptPath) === 'transcript.jsonl') {
+      const full = join(dirname(input.transcriptPath), 'transcript_full.jsonl');
+      if (existsSync(full)) return full;
+    }
+    if (existsSync(input.transcriptPath)) return input.transcriptPath;
+  }
   const dirs = [];
   if (typeof input.artifactDirectoryPath === 'string' && input.artifactDirectoryPath) dirs.push(input.artifactDirectoryPath);
   if (typeof input.conversationId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/.test(input.conversationId)) {
     dirs.push(join(agyDir(), 'brain', input.conversationId));
   }
+  const names = preferFull ? ['transcript_full.jsonl', 'transcript.jsonl'] : ['transcript.jsonl', 'transcript_full.jsonl'];
   for (const d of dirs) {
-    for (const name of ['transcript.jsonl', 'transcript_full.jsonl']) {
+    for (const name of names) {
       const p = join(d, '.system_generated', 'logs', name);
       if (existsSync(p)) return p;
     }
   }
   return '';
+}
+
+const parse = s => { try { return JSON.parse(s); } catch { return {}; } };
+const REPORT_FIELD_RE = /^\*{0,2}(?:VERDICT|COMMIT|TESTS)\*{0,2}:/mi;
+
+function unwrapString(val) {
+  if (typeof val !== 'string') return '';
+  const trimmed = val.trim();
+  if (trimmed.startsWith('"')) {
+    if (trimmed.endsWith('"')) {
+      const parsed = parse(trimmed);
+      if (typeof parsed === 'string') return parsed.trim();
+    }
+    if (!trimmed.includes('\n')) return trimmed.slice(1).replace(/\\r\\n|\\n/g, '\n').replace(/\\"/g, '"').trim();
+  }
+  return trimmed;
+}
+
+function readChildReport(input) {
+  const file = findTranscript(input, { preferFull: true });
+  if (!file) return '';
+  let lastSendMessage = '';
+  let lastContent = '';
+  try {
+    const raw = readFileSync(file, 'utf8');
+    for (const line of raw.split('\n')) {
+      if (!line.includes('PLANNER_RESPONSE')) continue;
+      const rec = parse(line);
+      if (rec?.type !== 'PLANNER_RESPONSE') continue;
+      if (Array.isArray(rec.tool_calls)) {
+        for (const tc of rec.tool_calls) {
+          if (tc?.name !== 'send_message') continue;
+          const msg = unwrapString(tc.args?.Message ?? tc.args?.message);
+          if (msg) lastSendMessage = msg;
+        }
+      }
+      if (typeof rec.content === 'string' && rec.content.trim()) lastContent = rec.content.trim();
+    }
+  } catch {}
+  if (REPORT_FIELD_RE.test(lastSendMessage)) return lastSendMessage;
+  if (REPORT_FIELD_RE.test(lastContent)) return lastContent;
+  return lastSendMessage || lastContent;
 }
 
 function hasUserInput(input) {
@@ -131,20 +180,23 @@ const RENAME = { command_line: 'command', path: 'file_path', replacement: 'new_s
 function canonicalEvent(input) {
   const call = input.toolCall || {};
   const args = Object.fromEntries(Object.entries(call.args || {}).map(([k, v]) => [RENAME[snake(k)] ?? snake(k), v]));
+  const transcriptPath = typeof input.transcriptPath === 'string' && input.transcriptPath
+    ? input.transcriptPath
+    : (input.conversationId || input.artifactDirectoryPath ? findTranscript(input) : '');
   return {
     cli: 'agy',
     hook_event_name: input.hookEventName === 'PreInvocation' ? 'UserPromptSubmit' : input.hookEventName,
     session_id: input.conversationId,
     cwd: input.cwd,
-    ...(input.transcriptPath ? { transcript_path: input.transcriptPath } : {}),
+    ...(transcriptPath ? { transcript_path: transcriptPath } : {}),
     ...(input.artifactDirectoryPath ? { artifact_dir: input.artifactDirectoryPath } : {}),
     ...(input.hookEventName === 'PreInvocation' ? { prompt: input.lastUserInput } : {}),
+    ...(input.hookEventName === 'Stop' ? { stop_hook_active: Boolean(input.continuationActive) } : {}),
     ...(call.name ? { tool_name: TOOLS[call.name] ?? call.name, tool_input: args } : {}),
     ...(input.hookEventName === 'PostToolUse' ? { tool_response: input.error ? { is_error: true, error: String(input.error) } : { is_error: false } } : {}),
   };
 }
 
-const parse = s => { try { return JSON.parse(s); } catch { return {}; } };
 const denyOf = out => { const r = parse(out), h = r.hookSpecificOutput || {}; return h.permissionDecision === 'deny' || r.decision === 'block' ? (h.permissionDecisionReason || r.reason || 'bank guard denied') : null; };
 const inject = texts => texts.length ? { injectSteps: texts.map(text => ({ systemMessage: { systemMessage: text } })) } : null;
 
@@ -177,10 +229,18 @@ const HANDLERS = {
     const reason = outs.map(denyOf).find(Boolean);
     return reason ? { decision: 'deny', reason } : null;
   },
-  // PreInvocation fires before every model call; only invocation 0 is the user's prompt, so prompt-submit guards run there only.
-  async PreInvocation({ run, input }) {
+  async PreInvocation({ run, ev, input }) {
+    if (input.invocationNum > 0) {
+      if (isChild(input)) return null;
+      ev.hook_event_name = 'PostToolUse';
+      const reply = parse(await run('context-check'));
+      return inject([reply.hookSpecificOutput?.additionalContext].filter(Boolean));
+    }
     if (input.invocationNum !== 0) return null;
-    const replies = (await Promise.all([run('context-check'), run('guard', 'run', 'prompt-submit', '--cli', 'agy')])).map(parse);
+    const replies = (await Promise.all([
+      isChild(input) ? '' : run('context-check'),
+      run('guard', 'run', 'prompt-submit', '--cli', 'agy'),
+    ])).map(parse);
     const blocked = replies.find(r => r.decision === 'block');
     if (blocked) return { terminationBehavior: 'terminate', injectSteps: [{ errorMessage: { userMessage: blocked.reason || 'bank guard denied' } }] };
     return inject(replies.map(r => r.hookSpecificOutput?.additionalContext).filter(Boolean));
@@ -207,12 +267,16 @@ const HANDLERS = {
       ev.agent_id = input.conversationId;
       if (info?.parent) ev.session_id = info.parent;
       if (info?.agent) ev.agent_type = info.agent;
+      const report = readChildReport(input);
+      if (report) ev.last_assistant_message = report;
       await run('ledger-hook', '--cli', 'agy');
       return null;
     }
     writeSessionPid(input.conversationId, input.cwd);
-    await Promise.all([run('context-check'), run('log-stub')]);
+    const [ctxOut] = await Promise.all([run('context-check'), run('log-stub')]);
     await run('sync', '--bg');
+    const r = parse(ctxOut);
+    if (r.decision === 'block') return { decision: 'continue', reason: r.reason || '' };
     return null;
   },
 };
