@@ -196,6 +196,14 @@ function linksTo(dest, target) {
   } catch { return false; }
 }
 
+/** @param {string} path @param {string} target */
+function unlinkStale(path, target) {
+  if (!linksTo(path, target)) return;
+  if (DRY) return say('would remove', path);
+  unlinkSync(path);
+  say('removed', path);
+}
+
 function globalInstructionsStep() {
   section('Global Instructions');
   const target = join(ROOT, 'prompts', 'global', 'CLAUDE.md');
@@ -472,7 +480,7 @@ async function runSetup() {
   if (existsSync(BANK)) guardsStep();
   const claude = claudeLinks();
   if (!claude) return 1;
-  const pstackCtx = { dry: DRY, say, section, shortPath, link, runClaude, addConflict: () => { conflicts++; } };
+  const pstackCtx = { dry: DRY, say, section, shortPath, link, unlinkStale, runClaude, addConflict: () => { conflicts++; } };
   pluginStep(pstackCtx);
   const pinnedVer = pstackPinStep(pstackCtx);
   if (pinnedVer) pstackStep(pstackCtx);

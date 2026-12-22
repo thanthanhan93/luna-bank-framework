@@ -289,6 +289,7 @@ export function uninstall() {
   removeClaudeLinks(bankTarget);
   removePstackSheets();
   removeLink(join(HOME, '.agents', 'playbooks', 'bank.md'), ROOT);
+  removeLink(join(HOME, '.agents', 'playbooks', 'orca.md'), ROOT);
   removeOpencodeLinks();
   removeAgyHooks();
   removeAgyLinks();

@@ -12,6 +12,7 @@ import { parseModels, renderSheet, readPstackVersion, versionProblems, DISPATCH_
  * @typedef {{
  *   dry: boolean,
  *   link: (dest: string, target: string) => void,
+ *   unlinkStale: (dest: string, target: string) => void,
  *   say: (st: string, p: string) => void,
  *   section: (title: string) => void,
  *   addConflict: () => void,
@@ -23,6 +24,7 @@ import { parseModels, renderSheet, readPstackVersion, versionProblems, DISPATCH_
 /** @param {SetupCtx} ctx */
 export function pstackStep(ctx) {
   ctx.link(join(HOME, '.agents', 'playbooks', 'bank.md'), join(ROOT, 'prompts', 'pstack', 'bank.md'));
+  ctx.unlinkStale(join(HOME, '.agents', 'playbooks', 'orca.md'), join(ROOT, 'prompts', 'pstack', 'orca.md'));
 }
 
 const claudeConfigDir = () => cfg('paths.claude_config_dir') || join(HOME, '.claude');

@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, lstatSync, symlinkSync, readlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { tmp, run, claudeEnv, seedPinnedPstack, seedMarketplace, pstackGitFixture, PSTACK_PIN } from './setup-helpers.mjs';
+import { tmp, run, claudeEnv, seedPinnedPstack, seedMarketplace, pstackGitFixture, PSTACK_PIN, ROOT_DIR } from './setup-helpers.mjs';
 
 const PIN = PSTACK_PIN;
 const PIN_RE = PIN.replaceAll('.', '\\.');
@@ -321,4 +321,27 @@ test('setup: pstack source or proposed playbooks preflight failure skips pstack 
   assert.match(r2.stdout, /^failed check-playbooks\.mjs$/m);
   assert.doesNotMatch(readFileSync(cLog2, 'utf8'), /pstack/);
   assert.equal(existsSync(join(home2, '.agents/playbooks/bank.md')), false);
+});
+
+test('setup removes the dangling orca playbook link into the framework and keeps a foreign one', () => {
+  const stale = join(ROOT_DIR, 'prompts/pstack/orca.md');
+  const home = tmp(), cLog = join(tmp(), 'c.txt');
+  seedPinnedPstack(home, PIN);
+  const link = join(home, '.agents/playbooks/orca.md');
+  mkdirSync(dirname(link), { recursive: true });
+  symlinkSync(stale, link);
+  const r = run(claudeEnv(home, { log: cLog, list: 'luna-bank' }), 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.throws(() => lstatSync(link));
+  assert.match(r.stdout, /removed .*\.agents\/playbooks\/orca\.md/);
+
+  const home2 = tmp(), foreign = join(tmp(), 'orca.md');
+  writeFileSync(foreign, 'mine');
+  seedPinnedPstack(home2, PIN);
+  const link2 = join(home2, '.agents/playbooks/orca.md');
+  mkdirSync(dirname(link2), { recursive: true });
+  symlinkSync(foreign, link2);
+  const r2 = run(claudeEnv(home2, { log: cLog, list: 'luna-bank' }), 'setup');
+  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.equal(readlinkSync(link2), foreign);
 });

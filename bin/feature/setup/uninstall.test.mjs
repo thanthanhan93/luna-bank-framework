@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, lstatSync, symlinkSync, readlinkSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { ROOT_DIR } from './setup-helpers.mjs';
 import { tmp as kitTmp, BASE, mkEnv, runEnv } from '../../testkit.mjs';
 
 const tmp = () => kitTmp('uninstall-t-');
@@ -235,6 +236,22 @@ test('uninstall keeps a foreign symlink at the pstack bank playbook path', () =>
   assert.ok(lstatSync(playbook).isSymbolicLink());
   assert.equal(readlinkSync(playbook), foreign);
   assert.match(r.stdout, /skip .*\.agents\/playbooks\/bank\.md/);
+});
+
+test('uninstall removes the dangling orca playbook link into the framework and keeps a foreign one', () => {
+  const { env, playbook } = playbookSetup();
+  const orca = join(dirname(playbook), 'orca.md');
+  mkdirSync(dirname(orca), { recursive: true });
+  symlinkSync(join(ROOT_DIR, 'prompts/pstack/orca.md'), orca);
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.throws(() => lstatSync(orca));
+  assert.match(r.stdout, /removed .*\.agents\/playbooks\/orca\.md/);
+
+  const foreign = join(tmp(), 'orca.md'); writeFileSync(foreign, 'x');
+  symlinkSync(foreign, orca);
+  assert.equal(run(env, 'uninstall').status, 0);
+  assert.equal(readlinkSync(orca), foreign);
 });
 
 test('--dry previews the pstack bank playbook removal and leaves the link', () => {
