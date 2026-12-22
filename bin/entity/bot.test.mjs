@@ -71,6 +71,9 @@ test('renderBotSoul and renderSoul: renders single-repo, multi-repo, and static 
   assert.ok(single.includes('Repo: `/repos/solo`.'), single);
   assert.ok(single.includes('Preset: `claude-only`'), single);
   assert.ok(single.includes('/lead <id> claude-only'), single);
+  assert.ok(single.includes('Ticket check: re-read the ticket (`bank backlog show <id>`)'), single);
+  assert.ok(single.includes('Todo lines with their checks, settled decisions, scope, and limits'), single);
+  assert.ok(single.includes('never only into a message'), single);
   assert.ok(single.includes('orca worktree set --worktree path:<worktree> --parent-worktree current'), single);
   assert.ok(single.includes('orca agent launch --agent <cli> --model <model> --surface terminal --worktree path:<worktree> --json'), single);
   assert.ok(single.includes('orca orchestration worker-start --terminal <handle> --spec-file <file>'), single);
