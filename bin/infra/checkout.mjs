@@ -11,6 +11,7 @@ function localMmdd(date = new Date()) {
   return `${m}${d}`;
 }
 
+/** @param {string} repoRoot @param {string} relPath @param {string} absPath @param {number} timeout */
 function cleanupPartialCheckout(repoRoot, relPath, absPath, timeout) {
   try {
     execFileSync('git', ['worktree', 'remove', '--force', relPath], { cwd: repoRoot, stdio: 'ignore', timeout });
