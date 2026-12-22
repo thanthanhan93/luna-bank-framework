@@ -30,12 +30,12 @@
     Workers read mail with `check`, ask when stuck with `ask` (ending the turn to await wakeup), and finish once with `worker_done`.
     The dispatcher session does not run a polling loop; Orca wakes it automatically when a notification arrives.
 
--   :material-source-branch:{ .lg } **Lead & Sub-dispatch**
+-   :material-source-branch:{ .lg } **Item lead (`/lead`)**
 
     ---
 
-    Each backlog item has one **lead** in its own Orca session that splits units, starts helper workers, and waits for all of them to settle before sending `worker_done`.
-    The lead runs its item through `poteto-mode`, which delegates code to implementers; the lead reports to the dispatcher.
+    Each backlog item has one **lead** running end to end in `.worktrees/<id>`, splitting units and hiring `implementer`, `reviewer`, and `researcher` as **in-session subagents** (no child Orca workers).
+    The lead runs through `poteto-mode`, verifies checks itself, opens a PR (never merges), and sends `worker_done` back to the coordinator.
 
 -   :material-folder-multiple-outline:{ .lg } **Worktrees & Backlog items**
 
@@ -232,7 +232,7 @@ sequenceDiagram
 
 A single `/lead <id> [preset]` kickoff (default `cheap`) is enough to bind a session to one backlog item and run it to a merge-ready PR; the lead never merges.
 The lead reports to **the coordinator** (a bot or you): when the kickoff carries a Task/Dispatch ID, the worktree and claim already exist and the coordinator moves item lanes; when you invoke it directly, the lead creates `.worktrees/<id>`, runs `bank backlog claim`, and moves lanes per `prompts/protocol/kanban.md`.
-The lead never edits item code, tests, or repo docs itself; it hires every `implementer`, `reviewer`, and `researcher` as an **in-session subagent** sharing `.worktrees/<id>` (no `isolation`, no Orca helper workers, and no CLI or model switches).
+The lead never edits item code, tests, or repo docs itself; it hires every `implementer`, `reviewer`, and `researcher` as an **in-session subagent** sharing `.worktrees/<id>` (no `isolation`); it starts no Orca worker and stays on the session's CLI, using only the role models from `prompts/pstack/models.md` (including `escalation`) and never switching CLI or overriding models outside the table itself.
 
 ```mermaid
 flowchart TD
@@ -356,7 +356,7 @@ flowchart TD
     | Follow-up on an existing worktree | Start a new `implementer` per `Route`; never use `send` on a Claude dispatch. |
     | `run-create` fails | Stop immediately; do not `worker-start` because that duplicates workers. |
     | Lead is stuck or failed | Dispatcher reads worker flags in `bank backlog list` on each check (`prompts/commands/dispatcher/SKILL.md` steps 4-5) and replaces with a fresh Orca lead on the same worktree (tracked by `dispatchId`, `taskId`, worktree path). |
-    | `worker-start` fails under a lead | Lead sends `ask` and stops; never codes the unit. |
+    | Lead hits context limit | Lead starts no new unit, finishes the current one, writes a `Handoff:` section in the session log, posts `HANDOFF: <log path>`, and asks the coordinator for a replacement. |
     | Empty folder left at repo root | Caused by `new-top-level`; delete by hand and create the worktree first next time. |
     | `origin/main` moves before merge | Merge `origin/main` into the branch in an Orca worker, never rebase. |
 
@@ -386,8 +386,8 @@ Claim
 Role-map
 :   The `.cache/role-map/<handle>.json` file mapping `ORCA_TERMINAL_HANDLE` to a worker's role so `SessionStart` loads the right context.
 
-Sub-dispatch
-:   The mechanism allowing a worker (typically a lead) to start helper workers via `worker-start` and receive their mail in `check`.
+Item lead
+:   A `/lead <id> [preset]` session that runs one backlog item end to end in `.worktrees/<id>` using in-session subagents (`implementer`, `reviewer`, `researcher`), opens a PR, and never merges.
 
 Escalation
 :   The fallback model tier (the `escalation` row of `prompts/pstack/models.md`, per CLI) triggered after two consecutive failed reviews, or the mail type sent when blocked needing coordinator action.

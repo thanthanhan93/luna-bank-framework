@@ -22,10 +22,10 @@ Orca tells every worker "Do only this task, yourself: no subagents or helper wor
 
 ## Scope and delegation
 - Item code, tests, or repo docs in scope: never edit them yourself; hire every `implementer`, `reviewer`, and `researcher` as an in-session subagent in your own session, sharing `.worktrees/<id>` (no `isolation`).
-- Start no Orca worker and do not switch CLI or model yourself.
+- Start no Orca worker and stay on this session's CLI; use only the role models from `prompts/pstack/models.md` (including `escalation`), never switch CLI or override models outside the table yourself.
 - Every subagent prompt: start with `Read ~/.config/luna-bank/framework/prompts/agents/<role>.md and act as that role.`, naming the `.worktrees/<id>` path, the unit's scope and files, and its verification checks.
 - Every role's report format: keep it verbatim; when hiring a `reviewer` (`prompts/agents/reviewer.md`), keep `VERDICT:` and `REVIEWED:` and never redefine `VERDICT:` in the prompt, because the ledger hook parses it.
-- Own edits: edit only your session log and `bank backlog` comments and Todos, run verification checks yourself, commit reviewed diffs, and open the PR.
+- Own edits: edit only your session log and `bank backlog` comments and Todos, run verification checks yourself, merge `origin/<default-branch>`, and open the PR.
 
 ## Review and PR
 - Implementer finishes a unit: run the applicable tests and CI gates yourself on the implementer's head before review.

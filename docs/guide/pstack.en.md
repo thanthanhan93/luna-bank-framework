@@ -370,42 +370,42 @@ flowchart TD
     R -->|"Different"| Orca["Orca worker<br/>(orca orchestration worker-start)"]:::agent
 ```
 
-### Worked example: `/lead` driving a backlog item via pstack + Orca
+### Worked example: `/lead` driving a backlog item via pstack + Bank
 
-=== "1. Worktree setup & claim"
+=== "1. Worktree setup & reading the item"
 
-    `/lead <item-id>` (`prompts/commands/lead/SKILL.md`) creates `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>`, runs `bank backlog claim`, and invokes `poteto-mode`.
-    For code work, `poteto-mode` delegates implementation to an implementer, even for a small item.
+    `/lead <item-id> [preset]` (`prompts/commands/lead/SKILL.md`) loads `poteto-mode`, `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md`, and `prompts/pstack/models.md`, then reads the item via `bank backlog show <id>` (plus any `Plan:` and named `Handoff:` log).
+    When owner-invoked, the lead runs `git fetch`, creates `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>`, and runs `bank backlog claim`; when coordinator-spawned, the worktree and claim already exist.
 
-=== "2. Dispatching `implementer` (subagent or Orca)"
+=== "2. Hiring `implementer` in-session"
 
-    Dispatch follows `Route` in `prompts/protocol/dispatch.md`: when the `implementer` CLI equals the lead session's CLI, coding steps in `feature` or `bug-fix` run as an in-session subagent (model from the matching row of `prompts/pstack/models.md`). Under `cheap` the `implementer` column is `agy`, so a claude lead starts an Orca worker.
-    When `Target CLI` is another CLI (user-named, the preset column), `/lead` creates the run and calls `orca orchestration worker-start` with `worker.md` and `prompts/agents/implementer.md`; if `worker-start` fails, it reports the blocker and stops without coding the unit itself.
+    The lead never edits item code, tests, or repo docs itself and starts no child Orca workers: every `implementer` (and `researcher` when needed) is hired as an in-session subagent sharing `.worktrees/<id>` (no `isolation`).
+    Each subagent prompt starts with `Read ~/.config/luna-bank/framework/prompts/agents/<role>.md and act as that role.`, using the matching role model from `prompts/pstack/models.md` on this session's CLI; the implementer commits on the branch before the lead runs verification.
 
-=== "3. Review & escalation"
+=== "3. Independent review & escalation"
 
-    The `implementer` diff is reviewed by an independent `reviewer` that did not write it (`prompts/agents/reviewer.md`) with the commit range `<base-sha>..<head-sha>`: an in-session subagent when the reviewer shares the session's CLI, otherwise an Orca worker.
-    If review fails twice, `/lead` re-runs `implementer` using the `escalation` row of `prompts/pstack/models.md` (in-session on the same CLI, else via Orca).
+    The lead runs the applicable tests and CI gates itself on the `implementer`'s head, then hires an independent in-session `reviewer` subagent (`prompts/agents/reviewer.md`) on the resolved commit SHA range `<base-sha>..<head-sha>` (preserving `VERDICT:` and `REVIEWED:`).
+    If review fails twice, `/lead` re-runs the `implementer` subagent using the `escalation` row of `prompts/pstack/models.md`; if a blocking finding still survives, it stops and reports blocked to the coordinator.
 
-=== "4. In-session checks & PR delivery"
+=== "4. Final-head checks & PR delivery"
 
-    `no-comments` and `/thermos` always stay in-session on Claude (`prompts/pstack/orca.md`).
-    `/lead` merges `origin/<default-branch>` (never rebasing), opens the PR with `## Asked vs delivered`, writes the session log, and sends `worker_done` (never merging); if `worker_done` omits the session log path, `/dispatcher` sends the lead back via `orca orchestration send`.
+    `no-comments` and `/thermos` also run as in-session subagents in the lead session.
+    Before opening the PR, `/lead` runs `git fetch` and merges `origin/<default-branch>` (never rebasing), runs the full check suite, gets an independent `reviewer` `APPROVE` on that exact final head, then opens the PR with `## Asked vs delivered`, ticks finished Todo lines, writes the session log, and sends `worker_done` (or reports directly to you); it never merges.
 
 ### `poteto-mode` vs `/lead`: who runs what
 
-Per `prompts/commands/lead/SKILL.md`, `/lead` adds three things to `poteto-mode`: binding the session to one item (setup and preset), the right to delegate as an Orca worker, and reporting to the dispatcher (`ask`, `worker_done`). How units are split, delegated and reviewed stays with `poteto-mode`, `prompts/pstack/bank.md` and `prompts/pstack/orca.md`.
+Per `prompts/commands/lead/SKILL.md`, `/lead` combines `poteto-mode` with `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md`, and `prompts/pstack/models.md` (it does not load `prompts/pstack/orca.md` and starts no child Orca workers): it binds the session to one backlog item, hires every role as an in-session subagent on the session's CLI, and reports to the coordinator (`ask`, `worker_done`, or directly to you).
 
-| Playbook step | `poteto-mode` alone | Under `/lead` (`cheap` preset) |
+| Playbook step | `poteto-mode` alone | Under `/lead` (default `cheap`) |
 |---|---|---|
-| Code-writing (`feature`, `refactoring` vs `bug-fix`, `perf-issue`) | In-session subagent on current CLI's task row | In-session `implementer` subagent when its CLI is the lead's (model from the `feature, refactoring`, `bug-fix`, or `perf-issue` row of `prompts/pstack/models.md`); another CLI means an Orca worker |
-| Review | In-session independent subagent | Independent in-session `reviewer` subagent when its CLI is the lead's (model from the `reviewer` row of `prompts/pstack/models.md`) with `prompts/agents/reviewer.md` and SHA range; another CLI means an Orca worker |
-| 2 failed reviews → escalation | Repo-only rule; standalone `poteto-mode` uses `strongest judgment` only if user-named for the task or two `xhigh` runs of the same brief on the role model failed their check | Re-runs `implementer` using the `escalation` row of `prompts/pstack/models.md`: in-session on the same CLI, else an Orca worker |
-| `no-comments`, `/thermos` | In-session subagents | Always stays in-session lead (`prompts/pstack/orca.md`) |
-| `investigation` (code trace) | In-session subagent on current CLI | `researcher` (`prompts/agents/researcher.md`, `judgment and prose`): in-session subagent on the lead's CLI, else an Orca worker (`agy` under `cheap`) |
-| `arena` | In-session `arena` subagents | Runs on session's CLI via `arena` subagents (no `Presets` column in `dispatch.md`) |
-| Mechanical follow-ups (e.g. rerun checks) | Handled in-session or via subagent | Fresh `implementer`: in-session when its CLI is the lead's, else a fresh Orca worker; never `orca orchestration send` on Claude dispatches |
-| `opening-a-pr` / `shipping` | Commit, rebase (or merge under `bank.md`), open PR, land when approved | Lead merges `origin/<default-branch>` (no rebase), opens PR, logs session, sends `worker_done`; never merges |
+| Code-writing (`feature`, `refactoring` vs `bug-fix`, `perf-issue`) | In-session subagent on current CLI's task row | In-session `implementer` subagent on the lead's CLI (model from the `feature, refactoring`, `bug-fix`, or `perf-issue` row of `prompts/pstack/models.md`), sharing `.worktrees/<id>` |
+| Review | In-session independent subagent | Independent in-session `reviewer` subagent on the lead's CLI (model from the `reviewer` row of `prompts/pstack/models.md`) with `prompts/agents/reviewer.md` and SHA range `<base-sha>..<head-sha>` |
+| 2 failed reviews → escalation | Repo-only rule; standalone `poteto-mode` uses `strongest judgment` only if user-named for the task or two `xhigh` runs of the same brief on the role model failed their check | Re-runs an in-session `implementer` subagent using the `escalation` row of `prompts/pstack/models.md`; if a blocking finding still survives, reports blocked to the coordinator |
+| `no-comments`, `/thermos` | In-session subagents | In-session subagents in the lead session |
+| `investigation` (code trace) | In-session subagent on current CLI | In-session `researcher` subagent on the lead's CLI (`prompts/agents/researcher.md`, model from `prompts/pstack/models.md`) |
+| `arena` | In-session `arena` subagents | In-session `arena` subagents on the lead's CLI |
+| Mechanical follow-ups (e.g. rerun checks or review fixes) | Handled in-session or via subagent | Lead runs checks itself; for code/test edits, hires a fresh in-session `implementer` subagent (commits on top, never amends) |
+| `opening-a-pr` / `shipping` | Commit, rebase (or merge under `bank.md`), open PR, land when approved | Lead merges `origin/<default-branch>` (no rebase), runs full checks and gets `APPROVE` on the final head, opens PR, ticks Todo, logs session, sends `worker_done` (or reports to you); never merges |
 
 ### Repo roles vs pstack agents (`prompts/agents/`)
 

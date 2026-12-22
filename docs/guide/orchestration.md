@@ -30,12 +30,12 @@
     Worker đọc tin qua `check`, hỏi khi vướng qua `ask` (kết thúc lượt chờ đánh thức) và chốt việc đúng một lần bằng `worker_done`.
     Session điều phối không chạy vòng lặp chờ; Orca tự đánh thức khi có thông báo mới.
 
--   :material-source-branch:{ .lg } **Lead & Sub-dispatch**
+-   :material-source-branch:{ .lg } **Item lead (`/lead`)**
 
     ---
 
-    Mỗi backlog item có một **lead** chạy trên session Orca riêng để chia unit, gọi helper worker và chờ tất cả lắng xuống trước khi gửi `worker_done`.
-    Lead chạy item qua `poteto-mode`, nơi giao code cho implementer; lead báo cáo về dispatcher.
+    Mỗi backlog item có một **lead** chạy trọn vòng trong worktree `.worktrees/<id>`, chia unit và thuê `implementer`, `reviewer`, `researcher` dưới dạng **subagent ngay trong session** (không mở Orca worker con).
+    Lead chạy qua `poteto-mode`, tự chạy kiểm tra, mở PR (không merge) rồi gửi `worker_done` về bên điều phối.
 
 -   :material-folder-multiple-outline:{ .lg } **Worktree & Backlog item**
 
@@ -232,7 +232,7 @@ sequenceDiagram
 
 Một lệnh `/lead <id> [preset]` (mặc định `cheap`) đủ để gắn session với một backlog item và chạy trọn vòng đến PR sẵn sàng merge; lead không bao giờ tự merge.
 Lead nhận lệnh từ **bên điều phối** (một bot hoặc chính bạn): nếu kickoff có Task/Dispatch ID thì worktree và claim đã sẵn sàng và bên điều phối chuyển trạng thái item; nếu bạn tự gọi trực tiếp thì lead tự tạo `.worktrees/<id>`, chạy `bank backlog claim` và tự chuyển làn theo `prompts/protocol/kanban.md`.
-Lead không tự sửa code, test hay tài liệu của item, mà thuê mọi `implementer`, `reviewer` và `researcher` dưới dạng **subagent ngay trong session**, dùng chung worktree `.worktrees/<id>` (không bật `isolation`, không tự mở Orca worker hay đổi CLI/model).
+Lead không tự sửa code, test hay tài liệu của item, mà thuê mọi `implementer`, `reviewer` và `researcher` dưới dạng **subagent ngay trong session**, dùng chung worktree `.worktrees/<id>` (không bật `isolation`); lead không mở Orca worker và giữ nguyên CLI của phiên, chỉ dùng model theo vai trong `prompts/pstack/models.md` (gồm cả `escalation`), không tự đổi CLI hay ghi đè model ngoài bảng.
 
 ```mermaid
 flowchart TD
@@ -262,7 +262,7 @@ Nếu context vượt ngưỡng lead (`Context <N>k tokens, past the lead limit`
 === "3. Mở PR, ghi log & báo cáo"
 
     Trước khi mở PR, lead chạy `git fetch` và merge `origin/<default-branch>` vào nhánh item (không rebase), chạy đủ bộ kiểm tra trên commit cuối cùng và lấy `VERDICT: APPROVE` của `reviewer` độc lập trên đúng commit đó.
-    Sau đó lead mở PR (giữ PR xanh CI, không conflict, không còn thread mở), tick các dòng Todo đã xong qua `bank backlog show <id>` và `bank backlog todo <id> --done ...`, ghi session log theo `prompts/protocol/log.md` rồi gửi `worker_done` (hoặc báo trực tiếp cho bạn) kèm PR URL, head SHA cuối, verdict, đường dẫn log và các lệnh đã chạy cùng phần chưa kiểm.
+    Sau đó lead mở PR (giữ PR xanh CI, không conflict, không còn thread mở), tick các dòng Todo đã xong qua `bank backlog show <id>` và `bank backlog todo <id> --done ...`, ghi session log theo `prompts/protocol/log.md` rồi gửi `worker_done` (hoặc báo trực tiếp cho bạn) kèm PR URL, head SHA cuối, verdict, đường dẫn log, các lệnh kiểm tra đã chạy kèm kết quả và phần chưa kiểm.
 
 ??? info "Vòng đời 10 bước của một backlog item và chuyển trạng thái"
     | # | Ai làm | Điều xảy ra | Trạng thái item |
@@ -356,7 +356,7 @@ flowchart TD
     | Việc theo sau trên worktree có sẵn | Khởi động một `implementer` mới theo `Route`; không dùng `send` trên dispatch Claude. |
     | `run-create` lỗi | Dừng ngay, không gọi `worker-start` vì sẽ sinh worker trùng. |
     | Lead kẹt hoặc hỏng | Dispatcher đọc cờ worker trong `bank backlog list` ở mỗi lượt check (`prompts/commands/dispatcher/SKILL.md` bước 4-5) và thay bằng Orca lead mới trên cùng worktree (theo dõi qua `dispatchId`, `taskId`, đường dẫn worktree). |
-    | `worker-start` lỗi dưới lead | Lead gửi `ask` rồi dừng, không tự code. |
+    | Lead chạm giới hạn context | Lead không mở unit mới, hoàn tất unit đang chạy, ghi mục `Handoff:` trong session log, thêm comment `HANDOFF: <log path>` rồi báo bên điều phối thay phiên. |
     | Thư mục rỗng sót ở root repo | Do dùng `new-top-level`; xóa tay và tạo worktree trước cho lần sau. |
     | `origin/main` đi tiếp trước khi merge | Merge `origin/main` vào branch trong một Orca worker, không rebase. |
 
@@ -386,8 +386,8 @@ Claim
 Role-map
 :   File `.cache/role-map/<handle>.json` ánh xạ `ORCA_TERMINAL_HANDLE` sang role của worker để `SessionStart` nạp đúng bộ context.
 
-Sub-dispatch
-:   Cơ chế cho phép một worker (thường là lead) tự khởi động helper worker qua `worker-start` và nhận báo cáo của chúng trong `check`.
+Item lead
+:   Phiên `/lead <id> [preset]` chạy một backlog item từ đầu đến cuối trong `.worktrees/<id>` bằng các subagent trong phiên (`implementer`, `reviewer`, `researcher`), mở PR và không tự merge.
 
 Escalation
 :   Mức model dự phòng (dòng `escalation` của `prompts/pstack/models.md`, theo từng CLI) được kích hoạt khi một unit fail review hai lần liên tiếp, hoặc loại thư báo bị chặn cần điều phối viên can thiệp.
