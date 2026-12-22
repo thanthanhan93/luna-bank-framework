@@ -1170,3 +1170,64 @@ test('a repeat stop does not take another in-flight subagent dispatch', (t) => {
   const done = readActions({ project: proj, bank }).filter(r => r.action === 'unit:done');
   assert.deepEqual(done.map(r => [r.meta.child_session, r.role]), [['child-r3', 'reviewer'], ['child-r3', 'reviewer'], ['child-i3', 'implementer']]);
 });
+
+test('opencode poteto-agent child briefed via prompts/agents/reviewer.md records reviewer role and review row', (t) => {
+  const { bank, wt, proj, env } = makeSandbox(t);
+  const d1 = runHook('opencode', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'ses_parent_pa',
+    cwd: wt,
+    tool_name: 'Agent',
+    tool_input: { agent: 'pstack:poteto-agent', description: 'review', prompt: 'Read prompts/agents/reviewer.md and review the diff.' },
+    tool_response: { sessionID: 'ses_rev_pa', status: 'running' },
+  }, { cwd: wt, env });
+  assert.equal(d1.status, 0);
+
+  const s1 = runHook('opencode', {
+    hook_event_name: 'SubagentStop',
+    session_id: 'ses_parent_pa',
+    cwd: wt,
+    agent_id: 'ses_rev_pa',
+    agent_type: 'poteto-agent',
+    status: 'completed',
+    last_assistant_message: 'VERDICT: APPROVE\nREVIEWED: 1111111..2222222',
+  }, { cwd: wt, env });
+  assert.equal(s1.status, 0);
+
+  const rows = readActions({ project: proj, bank });
+  assert.deepEqual(rows.map(r => [r.action, r.role, r.meta?.verdict ?? null, r.meta?.range ?? null]), [
+    ['dispatch', 'reviewer', null, null],
+    ['unit:done', 'reviewer', null, null],
+    ['review', 'reviewer', 'APPROVE', '1111111..2222222'],
+  ]);
+});
+
+test('opencode poteto-agent child without role marker in prompt keeps poteto-agent role and writes no review row', (t) => {
+  const { bank, wt, proj, env } = makeSandbox(t);
+  const d1 = runHook('opencode', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'ses_parent_pa2',
+    cwd: wt,
+    tool_name: 'Agent',
+    tool_input: { agent: 'poteto-agent', description: 'helper', prompt: 'Check something quick.' },
+    tool_response: { sessionID: 'ses_help_pa2', status: 'running' },
+  }, { cwd: wt, env });
+  assert.equal(d1.status, 0);
+
+  const s1 = runHook('opencode', {
+    hook_event_name: 'SubagentStop',
+    session_id: 'ses_parent_pa2',
+    cwd: wt,
+    agent_id: 'ses_help_pa2',
+    agent_type: 'poteto-agent',
+    status: 'completed',
+    last_assistant_message: 'VERDICT: APPROVE\nREVIEWED: 1111111..2222222',
+  }, { cwd: wt, env });
+  assert.equal(s1.status, 0);
+
+  const rows = readActions({ project: proj, bank });
+  assert.deepEqual(rows.map(r => [r.action, r.role]), [
+    ['dispatch', 'poteto-agent'],
+    ['unit:done', 'poteto-agent'],
+  ]);
+});
