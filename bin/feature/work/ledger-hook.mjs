@@ -568,10 +568,10 @@ function handleSubagentStop(event, { bank, cwd, env, cli }) {
     },
     { bank, cwd, env },
   );
-  const sameReview = (/** @type {Record<string, any>} */ r) => r.action === 'review' && r.cli === cli && r.meta?.via === 'subagent'
-    && r.meta?.child_session === childSession && (r.meta?.verdict ?? null) === report.verdict
-    && (r.meta?.verdict_raw ?? null) === (report.verdict === null ? report.verdict_raw : null) && (r.meta?.range ?? null) === report.range;
-  if (REVIEWER_ROLES.has(/** @type {string} */ (role)) && (report.verdict || report.verdict_raw) && !rows.some(sameReview)) {
+  const latestReview = rows.filter(r => r.action === 'review' && r.cli === cli && r.meta?.via === 'subagent' && r.meta?.child_session === childSession).at(-1);
+  const repeatsLatestReview = latestReview !== undefined && (latestReview.meta.verdict ?? null) === report.verdict
+    && (latestReview.meta.verdict_raw ?? null) === (report.verdict === null ? report.verdict_raw : null) && (latestReview.meta.range ?? null) === report.range;
+  if (REVIEWER_ROLES.has(/** @type {string} */ (role)) && (report.verdict || report.verdict_raw) && !repeatsLatestReview) {
     appendAction(
       {
         action: 'review',

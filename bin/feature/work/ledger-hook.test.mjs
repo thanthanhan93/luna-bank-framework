@@ -1149,6 +1149,17 @@ test('a later different verdict from the same child is a new review row', (t) =>
   assert.deepEqual(reviews.map(r => [r.meta.verdict, r.meta.range]), [['CHANGES', '1111111..2222222'], ['APPROVE', '1111111..3333333']]);
 });
 
+test('a child returning to an earlier verdict on one range is a new review row: CHANGES, APPROVE, CHANGES keeps all three', (t) => {
+  const { bank, wt, proj, env } = makeSandbox(t);
+  agyDispatch(wt, env, 'parent-r4', 'reviewer');
+  agyStop(wt, env, 'parent-r4', 'child-r4', 'VERDICT: CHANGES\nREVIEWED: 1111111..2222222');
+  agyStop(wt, env, 'parent-r4', 'child-r4', 'VERDICT: APPROVE\nREVIEWED: 1111111..2222222');
+  agyStop(wt, env, 'parent-r4', 'child-r4', 'VERDICT: CHANGES\nREVIEWED: 1111111..2222222');
+  agyStop(wt, env, 'parent-r4', 'child-r4', 'VERDICT: CHANGES\nREVIEWED: 1111111..2222222');
+  const reviews = readActions({ project: proj, bank }).filter(r => r.action === 'review');
+  assert.deepEqual(reviews.map(r => r.meta.verdict), ['CHANGES', 'APPROVE', 'CHANGES']);
+});
+
 test('a repeat stop does not take another in-flight subagent dispatch', (t) => {
   const { bank, wt, proj, env } = makeSandbox(t);
   agyDispatch(wt, env, 'parent-r3', 'implementer');
