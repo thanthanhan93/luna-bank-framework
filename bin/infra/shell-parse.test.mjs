@@ -93,6 +93,15 @@ test('resolveToken resolves a literal, a ${VAR:-default}, and tracked variables 
   assert.equal(resolveToken('$B', { A: '$B', B: '$A' }), '$B');
 });
 
+test('resolveToken substitutes variables inside a token mixing text and variables, iteratively', () => {
+  assert.equal(resolveToken('repo/.worktrees/$ID', { ID: 'LBF-336' }), 'repo/.worktrees/LBF-336');
+  assert.equal(resolveToken('$WT', { ID: 'LBF-336', WT: 'repo/.worktrees/$ID' }), 'repo/.worktrees/LBF-336');
+  assert.equal(resolveToken('${ROOT}/sub', { ROOT: '/repo' }), '/repo/sub');
+  assert.equal(resolveToken('${A:-def}/x', {}), 'def/x');
+  assert.equal(resolveToken('path:$D/x', { D: '/repo' }), 'path:/repo/x');
+  assert.equal(resolveToken('$D/missing', { UNRELATED: 'x' }), '$D/missing');
+});
+
 test('splitCommandSegments tracks VAR=value assignments across segments', () => {
   const plain = splitCommandSegments('ls -la');
   assert.deepEqual(plain.assignments, {});

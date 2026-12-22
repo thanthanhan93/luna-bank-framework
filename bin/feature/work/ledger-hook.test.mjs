@@ -1472,3 +1472,103 @@ exit 1
   assert.equal(rows[0].branch, 'feat-ledger');
   assert.equal(rows[0].actor, 'term_no_entry');
 });
+
+/** Launch + worker-start sequence from a bot home with a `--worktree` value built from shell variables.
+ * @param {import('node:test').TestContext} t @param {(base: string) => string} launchCommand builds the launch command from the worktree's parent dir @param {string} sessionId */
+function runVariableWorktreeLaunch(t, launchCommand, sessionId) {
+  const { root, bank, wt, proj, env } = makeSandbox(t);
+  const home = join(root, 'bot-home');
+  mkdirSync(home, { recursive: true });
+  const specFile = join(root, 'lead-spec.md');
+  writeFileSync(specFile, 'Read prompts/commands/lead/SKILL.md and act as that role.\n');
+  const base = wt.slice(0, wt.lastIndexOf('/'));
+  const handle = `term_${sessionId}`;
+
+  const launch = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: sessionId,
+    cwd: home,
+    tool_name: 'Bash',
+    tool_input: { command: launchCommand(base) },
+    tool_response: JSON.stringify({ result: { outcome: { kind: 'terminal', handle }, worktreeId: 'folder:x' } }),
+  }, { cwd: home, env });
+  assert.equal(launch.status, 0);
+  assert.equal(readLaunchEntry(handle, bank)?.worktree, wt);
+
+  const start = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: sessionId,
+    cwd: home,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration worker-start --terminal ${handle} --spec-file ${specFile} --json` },
+    tool_response: JSON.stringify({ ok: true, result: { dispatchId: `ctx_${sessionId}`, terminal: handle } }),
+  }, { cwd: home, env });
+  assert.equal(start.status, 0);
+
+  const rows = readActions({ project: proj, bank }).filter(r => r.action === 'dispatch');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].branch, 'feat-ledger');
+  assert.equal(rows[0].item, 'feat-ledger');
+  return { bank, wt };
+}
+
+test('a launch whose --worktree mixes text with a shell variable records the real path on the entry and the row', (t) => {
+  runVariableWorktreeLaunch(t,
+    base => `D=${base}\norca agent launch --agent opencode --model jet-general/glm-5p3 --surface terminal --worktree "path:$D/wt" --json`,
+    'sess-wt-mix');
+});
+
+test('a launch whose --worktree uses a variable built from another variable records the real path on the entry and the row', (t) => {
+  runVariableWorktreeLaunch(t,
+    base => `D=${base}\nWT=$D/wt\norca agent launch --agent opencode --model jet-general/glm-5p3 --surface terminal --worktree "path:$WT" --json`,
+    'sess-wt-chain');
+});
+
+test('a launch whose resolved worktree path does not exist records the row from the Orca worker-show worktree', (t) => {
+  const { root, bank, wt, proj, env } = makeSandbox(t);
+  const home = join(root, 'bot-home');
+  mkdirSync(home, { recursive: true });
+  const specFile = join(root, 'lead-spec.md');
+  writeFileSync(specFile, 'Read prompts/commands/lead/SKILL.md and act as that role.\n');
+  const base = wt.slice(0, wt.lastIndexOf('/'));
+  const binDir = join(root, 'fake-bin-wt-fb');
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(join(binDir, 'orca'), `#!/bin/sh
+if [ "$1" = "orchestration" ] && [ "$2" = "worker-show" ] && [ "$4" = "ctx_wt_fb" ]; then
+  printf '{"ok":true,"result":{"dispatch":{"dispatchId":"ctx_wt_fb"},"worker":{"startOptions":{"resolvedWorktreeId":"wt-uuid-2::${wt}","launch":{"effective":{"agent":"opencode","model":null}}}}}}\\n'
+  exit 0
+fi
+if [ "$1" = "orchestration" ] && [ "$2" = "worker-list" ]; then
+  printf '{"ok":true,"result":{"workers":[{"dispatchId":"ctx_wt_fb","state":"ready","terminal":"term_wt_fb","workspace":"w::${wt}"}]}}\\n'
+  exit 0
+fi
+exit 1
+`, { mode: 0o755 });
+  const runEnv = { ...env, PATH: `${binDir}:${/** @type {NodeJS.ProcessEnv} */ (process.env).PATH || ''}` };
+
+  const launch = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'bot-sess-wt-fb',
+    cwd: home,
+    tool_name: 'Bash',
+    tool_input: { command: `D=${base}\norca agent launch --agent opencode --model jet-general/glm-5p3 --surface terminal --worktree "path:$D/missing" --json` },
+    tool_response: JSON.stringify({ result: { outcome: { kind: 'terminal', handle: 'term_wt_fb' } } }),
+  }, { cwd: home, env: runEnv });
+  assert.equal(launch.status, 0);
+
+  const start = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'bot-sess-wt-fb',
+    cwd: home,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration worker-start --terminal term_wt_fb --spec-file ${specFile} --json` },
+    tool_response: JSON.stringify({ ok: true, result: { dispatchId: 'ctx_wt_fb', terminal: 'term_wt_fb' } }),
+  }, { cwd: home, env: runEnv });
+  assert.equal(start.status, 0);
+
+  const rows = readActions({ project: proj, bank }).filter(r => r.action === 'dispatch');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].branch, 'feat-ledger');
+  assert.equal(rows[0].item, 'feat-ledger');
+  assert.equal(rows[0].actor, 'term_wt_fb');
+});

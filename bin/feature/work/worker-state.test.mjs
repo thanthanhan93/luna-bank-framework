@@ -797,6 +797,77 @@ test('workerStates: enriched subagent dispatch preserves SubagentStart timestamp
   }
 });
 
+test('workerStates: a resumed subagent row (second dispatch, same child session, null model, generic role) keeps the earlier row model and specific role', async () => {
+  const bank = makeBank();
+  try {
+    writeClaim(bank, 'p', 'LBF-112', 'LBF-112', '/repo/.worktrees/LBF-112');
+    const ledgerRows = [
+      { t: '2026-12-06T10:00:00.000Z', action: 'dispatch', role: 'lead', cli: 'claude', session: 'ses-dispatcher', actor: 'term_dispatcher', meta: { dispatch_id: 'd-lead', target_cli: 'claude', terminal: 'term_lead_own', model: 'role-lead' } },
+      { t: '2026-12-06T10:01:00.000Z', action: 'dispatch', role: 'implementer', cli: 'opencode', session: 'ses-lead-own', actor: 'term_lead_own', meta: { via: 'subagent', child_session: 'sub-resume-1', dispatch_id: null, model: 'jet-general/glm-5p3-flash' } },
+      { t: '2026-12-06T10:02:00.000Z', action: 'dispatch', role: 'poteto-agent', cli: 'opencode', session: 'ses-lead-own', actor: 'term_lead_own', meta: { via: 'subagent', child_session: 'sub-resume-1', dispatch_id: null, model: null } },
+    ];
+    writeFileSync(join(bank, 'work', 'p', 'ledger', '2026-12.jsonl'), ledgerRows.map(r => JSON.stringify(r)).join('\n') + '\n');
+    const items = [{ id: 'LBF-112', owner: 'LBF-112', checkout: '/repo/.worktrees/LBF-112', status: 'running' }];
+    /** @param {string[]} args */
+    const orca = args => {
+      if (args[1] === 'worker-list') {
+        return {
+          workers: [{ dispatchId: 'd-lead', state: 'running', liveness: 'live', terminal: 'term_lead_own', workspace: 'w::/repo/.worktrees/LBF-112' }],
+        };
+      }
+      if (args[1] === 'worker-show') {
+        return { dispatch: { depth: 1, creatorDispatchId: null, dispatchedAt: '2026-12-06 10:00:00' } };
+      }
+      return null;
+    };
+
+    const summary = (await workerStates('p', { bank, orca, items, now: Date.parse('2026-12-06T10:05:00.000Z') }))?.get('LBF-112');
+    assert.ok(summary);
+    const subRow = summary.leads[0].rows.find((/** @type {any} */ r) => r.isSubagent);
+    assert.ok(subRow);
+    assert.equal(subRow.role, 'implementer');
+    assert.equal(subRow.model, 'jet-general/glm-5p3-flash');
+    assert.equal(subRow.startedAt, '2026-12-06T10:01:00.000Z');
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('workerStates: a resumed subagent row that names a model or a specific role wins over the earlier generic row', async () => {
+  const bank = makeBank();
+  try {
+    writeClaim(bank, 'p', 'LBF-112', 'LBF-112', '/repo/.worktrees/LBF-112');
+    const ledgerRows = [
+      { t: '2026-12-06T10:00:00.000Z', action: 'dispatch', role: 'lead', cli: 'claude', session: 'ses-dispatcher', actor: 'term_dispatcher', meta: { dispatch_id: 'd-lead', target_cli: 'claude', terminal: 'term_lead_own', model: 'role-lead' } },
+      { t: '2026-12-06T10:01:00.000Z', action: 'dispatch', role: 'subagent', cli: 'opencode', session: 'ses-lead-own', actor: 'term_lead_own', meta: { via: 'subagent', child_session: 'sub-resume-2', dispatch_id: null, model: null } },
+      { t: '2026-12-06T10:02:00.000Z', action: 'dispatch', role: 'implementer', cli: 'opencode', session: 'ses-lead-own', actor: 'term_lead_own', meta: { via: 'subagent', child_session: 'sub-resume-2', dispatch_id: null, model: 'sonnet' } },
+    ];
+    writeFileSync(join(bank, 'work', 'p', 'ledger', '2026-12.jsonl'), ledgerRows.map(r => JSON.stringify(r)).join('\n') + '\n');
+    const items = [{ id: 'LBF-112', owner: 'LBF-112', checkout: '/repo/.worktrees/LBF-112', status: 'running' }];
+    /** @param {string[]} args */
+    const orca = args => {
+      if (args[1] === 'worker-list') {
+        return {
+          workers: [{ dispatchId: 'd-lead', state: 'running', liveness: 'live', terminal: 'term_lead_own', workspace: 'w::/repo/.worktrees/LBF-112' }],
+        };
+      }
+      if (args[1] === 'worker-show') {
+        return { dispatch: { depth: 1, creatorDispatchId: null, dispatchedAt: '2026-12-06 10:00:00' } };
+      }
+      return null;
+    };
+
+    const summary = (await workerStates('p', { bank, orca, items, now: Date.parse('2026-12-06T10:05:00.000Z') }))?.get('LBF-112');
+    assert.ok(summary);
+    const subRow = summary.leads[0].rows.find((/** @type {any} */ r) => r.isSubagent);
+    assert.ok(subRow);
+    assert.equal(subRow.role, 'implementer');
+    assert.equal(subRow.model, 'sonnet');
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
 test('workerStates: a failed launch recorded in the ledger shows its cli, role and model, with no retry', async () => {
   const bank = makeBank();
   try {
