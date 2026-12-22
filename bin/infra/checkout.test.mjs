@@ -87,3 +87,34 @@ test('createOldCheckout: cleans up partial worktree when git worktree add fails 
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test('createOldCheckout: falls back to rmSync and git worktree prune when git worktree remove fails', () => {
+  const repo = initTempRepo();
+  const binDir = mkdtempSync(join(tmpdir(), 'eval-git-shim-'));
+  const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+  const origPath = process.env.PATH;
+  try {
+    const shim = join(binDir, 'git');
+    writeFileSync(
+      shim,
+      `#!/bin/sh\ncase "$*" in\n  *"worktree remove"*) exit 1 ;;\nesac\n"${realGit}" "$@"\nrc=$?\ncase "$*" in\n  *"worktree add"*) exit 1 ;;\nesac\nexit $rc\n`,
+    );
+    chmodSync(shim, 0o755);
+    process.env.PATH = `${binDir}:${origPath}`;
+
+    assert.throws(() => createOldCheckout(repo, 'HEAD'));
+
+    process.env.PATH = origPath;
+    const wtDir = join(repo, '.worktrees');
+    const leftover = existsSync(wtDir) ? readdirSync(wtDir).filter((n) => n.startsWith('fw-old-')) : [];
+    assert.deepEqual(leftover, [], `leftover worktree dirs: ${leftover.join(', ')}`);
+
+    const wtList = execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: repo, encoding: 'utf8' });
+    const count = wtList.split('\n').filter((l) => l.startsWith('worktree ')).length;
+    assert.equal(count, 1, `expected only main worktree in list, got:\n${wtList}`);
+  } finally {
+    process.env.PATH = origPath;
+    rmSync(binDir, { recursive: true, force: true });
+    rmSync(repo, { recursive: true, force: true });
+  }
+});

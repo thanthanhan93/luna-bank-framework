@@ -15,7 +15,9 @@ function cleanupPartialCheckout(repoRoot, relPath, absPath, timeout) {
   try {
     execFileSync('git', ['worktree', 'remove', '--force', relPath], { cwd: repoRoot, stdio: 'ignore', timeout });
   } catch {}
-  if (existsSync(absPath)) rmSync(absPath, { recursive: true, force: true });
+  try {
+    if (existsSync(absPath)) rmSync(absPath, { recursive: true, force: true });
+  } catch {}
   try {
     execFileSync('git', ['worktree', 'prune'], { cwd: repoRoot, stdio: 'ignore', timeout });
   } catch {}
