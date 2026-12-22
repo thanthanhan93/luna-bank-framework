@@ -197,11 +197,11 @@ flowchart LR
 ```
 
 !!! warning "The `babysit` playbook supersedes the `babysit` skill"
-    The `babysit` playbook supersedes the bundled `babysit` skill (`babysit.md:3`, `poteto-mode/SKILL.md:30`), so requests inside `poteto-mode` do not route to that skill.
+    The `babysit` playbook supersedes the bundled `babysit` skill (`playbooks/babysit.md` `### Babysit`, `poteto-mode/SKILL.md` `## Non-negotiables`), so requests inside `poteto-mode` do not route to that skill.
 
 ??? info "Details for `opening-a-pr`, `shipping`, and `worktree-cleanup`"
     - **`opening-a-pr`**: runs `deslop` before commit; does not start `why` or `babysit`.
-    - **`shipping`**: in step 5 (`shipping.md:15`), routes watcher `BLOCKER` reasons through `playbooks/babysit.md`.
+    - **`shipping`**: in step 5 (`playbooks/shipping.md` `### Shipping`), routes watcher `BLOCKER` reasons through `playbooks/babysit.md`.
     - **`worktree-cleanup`**: uses `principle-build-the-lever`, `principle-encode-lessons-in-structure`, `principle-guard-the-context-window`, and `principle-prove-it-works` to verify active chats before deleting worktrees.
 
 #### Long-running, Multi-phase, Meta & Eval

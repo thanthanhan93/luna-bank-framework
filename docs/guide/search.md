@@ -202,4 +202,4 @@ RRF (Reciprocal Rank Fusion)
 
 - Đặc tả Search: `docs/spec/memory/README.md` (mục Search).
 - Protocol tra cứu knowledge: `prompts/protocol/protocol.md` (mục Knowledge) và `prompts/protocol/knowledge.md`.
-- Implementation search và index: `bin/feature/bank/search.mjs:15-287`.
+- Implementation search và index: `bin/feature/bank/search.mjs`.

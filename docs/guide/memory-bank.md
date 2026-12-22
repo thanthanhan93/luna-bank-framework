@@ -263,15 +263,15 @@ node bin/bank.mjs recent --days 3
 
 ## Nguồn
 
-- Định nghĩa layer, scope, các loại file và metadata: `prompts/protocol/glossary.md:4-154`.
-- Các nhánh đọc, ghi, sửa và chọn nơi lưu: `prompts/protocol/protocol.md:2-85`.
-- Knowledge test, nguồn fact, invalidate và overview: `prompts/protocol/knowledge.md:2-71`.
-- Nội dung và trigger của rule, skill: `prompts/protocol/rule-skill.md:3-39`.
-- Cấu trúc log và handoff: `prompts/protocol/log.md:2-38`.
-- Cấu trúc, trạng thái và lệnh backlog: `prompts/protocol/backlog.md:2-59`.
-- Khai báo guard, cặp sự kiện và effect, fixture: `prompts/protocol/guard.md:2-82`.
-- Lưu trữ, archive, cache và ledger: `docs/map/data-layout.md:4-20`.
-- Nguồn dữ liệu và ý nghĩa các measure: `docs/spec/audit/instruments.md:40-45`, `docs/spec/audit/instruments.md:159-160`, `docs/spec/audit/instruments.md:175-176`, `docs/spec/audit/instruments.md:209`, `docs/spec/audit/instruments.md:323`, `docs/spec/audit/instruments.md:465-468`.
+- Định nghĩa layer, scope, các loại file và metadata: `prompts/protocol/glossary.md`.
+- Các nhánh đọc, ghi, sửa và chọn nơi lưu: `prompts/protocol/protocol.md`.
+- Knowledge test, nguồn fact, invalidate và overview: `prompts/protocol/knowledge.md`.
+- Nội dung và trigger của rule, skill: `prompts/protocol/rule-skill.md`.
+- Cấu trúc log và handoff: `prompts/protocol/log.md`.
+- Cấu trúc, trạng thái và lệnh backlog: `prompts/protocol/backlog.md`.
+- Khai báo guard, cặp sự kiện và effect, fixture: `prompts/protocol/guard.md`.
+- Lưu trữ, archive, cache và ledger: `docs/map/data-layout.md`.
+- Nguồn dữ liệu và ý nghĩa các measure: `docs/spec/audit/instruments.md`.
 
 ## Thuật ngữ
 

@@ -2,7 +2,7 @@
 
 - **Status:** superseded 2026-11-23: the pi adapter was removed in e6b15f27 (accepted 2026-10-30)
 - **Date:** 2026-10-30
-- **Source:** decision of the user 2026-10-30; [research](../reference/pi-agent-support-research.md); backlog item `pi-coding-agent-adapter`
+- **Source:** decision of the user 2026-10-30; [research](https://github.com/thanthanhan93/luna-bank-framework/blob/7dee416d20624ce7b5a7bb637cb02eecb1131243/docs/reference/pi-agent-support-research.md); backlog item `pi-coding-agent-adapter`
 
 ## Context
 The bank runs in two harnesses: Claude Code (hooks) and opencode (in-process plugin, `adapters/opencode/bank.js`).

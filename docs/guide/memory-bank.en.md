@@ -263,15 +263,15 @@ node bin/bank.mjs recent --days 3
 
 ## Sources
 
-- Layer, scope, file kinds and metadata definitions: `prompts/protocol/glossary.md:4-154`.
-- Read, write, edit and placement branches: `prompts/protocol/protocol.md:2-85`.
-- Knowledge test, fact sources, invalidation and overview: `prompts/protocol/knowledge.md:2-71`.
-- Rule and skill content and triggers: `prompts/protocol/rule-skill.md:3-39`.
-- Log structure and handoff: `prompts/protocol/log.md:2-38`.
-- Backlog structure, statuses and commands: `prompts/protocol/backlog.md:2-59`.
-- Guard declaration, event and effect pairs, fixtures: `prompts/protocol/guard.md:2-82`.
-- Storage, archive, cache and ledger: `docs/map/data-layout.md:4-20`.
-- Measure data sources and meaning: `docs/spec/audit/instruments.md:40-45`, `docs/spec/audit/instruments.md:159-160`, `docs/spec/audit/instruments.md:175-176`, `docs/spec/audit/instruments.md:209`, `docs/spec/audit/instruments.md:323`, `docs/spec/audit/instruments.md:465-468`.
+- Layer, scope, file kinds and metadata definitions: `prompts/protocol/glossary.md`.
+- Read, write, edit and placement branches: `prompts/protocol/protocol.md`.
+- Knowledge test, fact sources, invalidation and overview: `prompts/protocol/knowledge.md`.
+- Rule and skill content and triggers: `prompts/protocol/rule-skill.md`.
+- Log structure and handoff: `prompts/protocol/log.md`.
+- Backlog structure, statuses and commands: `prompts/protocol/backlog.md`.
+- Guard declaration, event and effect pairs, fixtures: `prompts/protocol/guard.md`.
+- Storage, archive, cache and ledger: `docs/map/data-layout.md`.
+- Measure data sources and meaning: `docs/spec/audit/instruments.md`.
 
 ## Glossary
 

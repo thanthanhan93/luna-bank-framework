@@ -123,8 +123,8 @@ The dispatcher and brainstormer columns hold the user-session channel (P3); the 
 | INDEX | off, trial [P3] | off, trial [P3] | off, trial [P8] | off, trial | none OK |
 | rules (global + project) | in, 13371 B [P3, P10] OK | in [P3] OK | in [P8] OK | in OK | none today (switch off) [P5, P10] gap |
 | skills project | in, 6277 B [P3, P10] OK | in [P3] OK | in [P8] OK | in OK | none today gap |
-| skills global | in, invocable skill list; the channel is install-level (skills dir linked once per machine, `bin/feature/setup/skills-sync.mjs:73-77`), observed in an Orca-dispatched opencode session [P8] OK | in OK | in OK | in OK | unprobed (listing not asked) |
-| guards | moments routed [P9 signals] OK | OK | OK | main moments, not subagent-start only (`bank.js:147` fires it for children only) [P8 channel] over | subagent-start guard runs (`bank.js:145-155`, test-proven); live fire unprobed |
+| skills global | in, invocable skill list; the channel is install-level (skills dir linked once per machine, `bin/feature/setup/skills-sync.mjs` `syncSkillsReport` / `linkScope`), observed in an Orca-dispatched opencode session [P8] OK | in OK | in OK | in OK | unprobed (listing not asked) |
+| guards | moments routed [P9 signals] OK | OK | OK | main moments, not subagent-start only (`adapters/opencode/bank.js` `subagentStart` fires it for children only) [P8 channel] over | subagent-start guard runs (`adapters/opencode/bank.js` `subagentStart`, test-proven); live fire unprobed |
 
 A lead launched the old way (marker set, `--standalone`) would land in the marked-worker column and lose the main set; `worker-sessions-get-subagent-context` owns splitting lead from worker there.
 Under `opencode serve`, each session resolves its terminal handle from `bank:.cache/opencode-session-handles/<sid>.json` written by `bank-session-handle`, overriding any server env handle; sessions without a map file keep the main set.
@@ -173,6 +173,6 @@ The cells above are the 2026-11-25 observations (P12, P13); the adapter has sinc
 ## Reference
 
 - Decision: `bank:work/luna-bank-framework/backlog/role-session-context-spec.md` ## Notes (owner decisions 2026-11-24); `worker-sessions-get-subagent-context.md` ## Notes.
-- Delivery channels: [adapters](adapters.md) steps 2 and 4; `hooks/hooks.json`; `adapters/opencode/bank.js:25,72,129-155`.
+- Delivery channels: [adapters](adapters.md) steps 2 and 4; `hooks/hooks.json`; `adapters/opencode/bank.js` (`adapterCfg`, `bankEnv`, `newWorld`, `subagentStart`).
 - Context load paths (Claude Code, opencode, agy): `docs/overview/12-retrieval-context.html`; `bank:knowledge/luna-bank-framework/sessionstart-context-not-in-subagents.md`.
 - Prior research: `~/bank/docs/luna-bank-framework/reports/2026-11-08-subagent-bank-context-policy-report.md`; `~/bank/docs/luna-bank-framework/reports/2026-11-22-pstack-opencode-agy-sheets-roles` probe in `~/bank/docs/luna-bank-framework/reports/2026-11-22-pstack-opencode-agy-probe-report.md`.

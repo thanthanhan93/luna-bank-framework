@@ -202,4 +202,4 @@ RRF (Reciprocal Rank Fusion)
 
 - Search specification: `docs/spec/memory/README.md` (Search).
 - Knowledge lookup protocol: `prompts/protocol/protocol.md` (Knowledge) and `prompts/protocol/knowledge.md`.
-- Search and index implementation: `bin/feature/bank/search.mjs:15-287`.
+- Search and index implementation: `bin/feature/bank/search.mjs`.

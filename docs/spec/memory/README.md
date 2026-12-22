@@ -345,7 +345,7 @@ Not checked: other projects' files when run inside a repo.
 
 ### Code versus intent
 
-- `bin/bank.mjs:7-11`: a missing `config/defaults.json` exits 1 from every command, including hook commands that otherwise always exit 0 (invariant above); a broken checkout blocks hooks that must fail open.
+- `bin/bank.mjs:10-14`: a missing `config/defaults.json` exits 1 from every command, including hook commands that otherwise always exit 0 (invariant above); a broken checkout blocks hooks that must fail open.
 
 ### Undecided
 

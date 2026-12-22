@@ -197,11 +197,11 @@ flowchart LR
 ```
 
 !!! warning "Playbook `babysit` thay thế skill `babysit`"
-    Playbook `babysit` thay thế trực tiếp skill `babysit` đi kèm plugin (`babysit.md:3`, `poteto-mode/SKILL.md:30`), nên yêu cầu trong `poteto-mode` không định tuyến sang skill đó.
+    Playbook `babysit` thay thế trực tiếp skill `babysit` đi kèm plugin (`playbooks/babysit.md` `### Babysit`, `poteto-mode/SKILL.md` `## Non-negotiables`), nên yêu cầu trong `poteto-mode` không định tuyến sang skill đó.
 
 ??? info "Chi tiết của `opening-a-pr`, `shipping` và `worktree-cleanup`"
     - **`opening-a-pr`**: chạy `deslop` trước khi commit; không tự gọi `why` hay `babysit`.
-    - **`shipping`**: ở bước 5 (`shipping.md:15`), chuyển các lý do `BLOCKER` từ watcher sang `playbooks/babysit.md` để xử lý.
+    - **`shipping`**: ở bước 5 (`playbooks/shipping.md` `### Shipping`), chuyển các lý do `BLOCKER` từ watcher sang `playbooks/babysit.md` để xử lý.
     - **`worktree-cleanup`**: dùng `principle-build-the-lever`, `principle-encode-lessons-in-structure`, `principle-guard-the-context-window`, `principle-prove-it-works` để kiểm tra transcript trước khi xóa worktree.
 
 #### Nhóm Chạy dài, Đa pha, Meta & Eval

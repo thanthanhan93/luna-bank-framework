@@ -313,11 +313,11 @@ Idle
 
 ## Nguồn
 
-- Quy trình mover, PR, đóng tay và reconcile: `prompts/protocol/kanban.md:5-32`.
-- Cấu trúc mục, làn, link và lệnh: `prompts/protocol/backlog.md:3-60`.
-- Luật trạng thái, drift, idle, đóng mục: `bin/entity/backlog.mjs:316-349`, `bin/entity/backlog.mjs:392-520`.
-- Luật đổi làn, claim, release, drop, done, sync: `bin/feature/work/backlog.mjs:201-254`, `bin/feature/work/backlog.mjs:344-494`.
-- Kiểm tra PR và mở khóa mục phụ thuộc: `bin/feature/work/backlog-sync.mjs:11-69`.
+- Quy trình mover, PR, đóng tay và reconcile: `prompts/protocol/kanban.md` (`## Mover`).
+- Cấu trúc mục, làn, link và lệnh: `prompts/protocol/backlog.md`.
+- Luật trạng thái, drift, idle, đóng mục: `bin/entity/backlog.mjs` (`updateTodos`, `formatShow`, `mutateItem`, `closeItem`).
+- Luật đổi làn, claim, release, drop, done, sync: `bin/feature/work/backlog.mjs` (`statusVerb`, `applyStatus`, `claimVerb`, `releaseVerb`, `dropVerb`, `doneVerb`, `syncVerb`).
+- Kiểm tra PR và mở khóa mục phụ thuộc: `bin/feature/work/backlog-sync.mjs` `syncBacklog`.
 - Thẻ, cột và thao tác Kanban: `bin/feature/ui/views/kanban/` (`board.mjs`, `card.mjs`, `drawer.mjs`, `sidebar.mjs`, `worker-box.mjs`) và `bin/feature/ui/core/kanban.mjs`.
-- API chuyển thẻ: `bin/feature/live/serve.mjs:489-501`.
+- API chuyển thẻ: `bin/feature/live/serve.mjs` `POST /api/backlog-status`, `POST /api/backlog-tag`.
 - Ngưỡng idle và các lệnh kiểm: `config/defaults.json`, `bin/feature/work/backlog.mjs`.
