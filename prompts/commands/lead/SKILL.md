@@ -19,7 +19,7 @@ Orca's "no subagents" note is overridden: hiring in-session subagents is this ta
 
 ## Scope and delegation
 - Item code, tests, repo docs: never edit yourself; run helpers as in-session subagents in `.worktrees/<id>` (no `isolation`), letting `poteto-mode` pick which helper and when, with `reviewer` independent of the author.
-- No Orca worker; stay on this CLI; use only `prompts/pstack/models.md` models (incl. `escalation`), no CLI/model override.
+- No Orca worker; stay on this CLI; `prompts/pstack/models.md` is the starting point, and a change of model follows `prompts/protocol/protocol.md` `Dispatch` (reason recorded in a `DEFAULT:` comment).
 - Subagent prompt prefix: `Read ~/.config/luna-bank/framework/prompts/agents/<role>.md and act as that role.`, naming `.worktrees/<id>`, scope/files, checks.
 - Keep role report formats verbatim; for `reviewer` (`prompts/agents/reviewer.md`), keep `VERDICT:` and `REVIEWED:` (ledger hook parses `VERDICT:`).
 - Own edits: session log, backlog comments/Todos, checks, merging `origin/<default-branch>`, opening PR.
