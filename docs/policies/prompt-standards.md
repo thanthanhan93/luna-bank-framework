@@ -33,7 +33,7 @@ Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/
 
 ### Placement
 - An instruction needed at one moment goes in the prompt the reader loads then (its skill or command), never in an always-loaded file.
-- `protocol.md` and `glossary.md` hold only what any session may need; a moment only one skill or command reaches (dispatcher, lead, brainstormer) is owned by that skill, and the protocol does not repeat its trigger.
+- `protocol.md` and `glossary.md` hold only what any session may need; a moment only one skill or command reaches (the lead) is owned by that skill, and the protocol does not repeat its trigger.
 - Never state how or when a file is loaded, linked or built (session start, INDEX, symlinks); state only what the reader does or tells the user.
 - A `CLAUDE.md` line that restates a skill's trigger `description` is deleted and none is added: the skill already fires, and the line can create false exemptions.
 - A product prompt never cites a bank skill (`$MEMORY_BANK/skills/`) by name or path: the bank changes per user and curate rewrites it; system and framework skills may be cited. A bank skill whose steps a prompt needs moves into that prompt.

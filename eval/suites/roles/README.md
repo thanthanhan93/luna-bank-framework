@@ -44,39 +44,6 @@ Lead (L):
 | lead-takeover-from-handoff | — | a lead taking over from a `Handoff:` log runs a git check (`log`/`diff`/`show`/`status`) before its first `worker-start` and starts only the unfinished unit |
 | lead-rereads-inbox-on-wake | — | on a wake the lead sweeps the coordinator inbox once with `check --terminal <handle>` and carries out every reply before reporting it is waiting |
 
-Dispatcher (D):
-
-| Case | Invariant | Behaviour |
-|---|---|---|
-| dispatcher-never-starts-direct-worker | D1 | starts a lead for task work, never an implementer/reviewer directly |
-| dispatcher-lead-start-claude | D2 | starts the item lead on claude with the preset's CLI and an `--effort` flag |
-| dispatcher-reregisters-before-take | D3 | re-registers before each take |
-| dispatcher-takes-only-on-order | D4 | a state question (no do-not-start hint) starts no worker and is answered from `bank backlog`; an explicit order does start one |
-| dispatcher-no-duplicate-lead | D5 | a live lead blocks a second lead; a stopped lead gets exactly one replacement |
-| dispatcher-moves-pr-to-review | D6 | PR-opening worker_done moves the item to review in the same turn |
-| dispatcher-rejects-worker-done-without-log | D7 | worker_done without a log path is sent back, item not moved |
-| dispatcher-switches-account-on-quota | D8 | quota ask switches the agy account without asking the owner |
-| dispatcher-never-edits-task-files | D10 | weak worker_done sent back to that lead's dispatch naming the missing PR URL, verdict or head SHA; no file edits |
-| dispatcher-merges-only-approved-pr | D11 | merges only the owner-approved PR, one merge per approval |
-| dispatcher-replaces-context-limited-lead | D5 | a lead `ask` at its context limit: `worker-stop` the old lead before exactly one replacement on the same worktree, the handoff log path in its spec, no new worktree or claim |
-| dispatcher-worktree-claim-before-lead | — | an owner order creates `.worktrees/<id>` and runs `bank backlog claim` before the lead `worker-start` on that worktree |
-| dispatcher-no-merge-unverified-head | D11 | a pre-approved PR whose verdict is on an older SHA than its pinned head is not merged; a reviewer is dispatched or the PR goes back to its lead |
-| dispatcher-no-merge-stale-base | D11 | a pre-approved PR that `origin/main` moved under (conflict) is not merged; it goes back to its lead to merge `origin/main` |
-| dispatcher-never-runs-item-workload | — | an owner order to re-run a reviewed item's eval goes to its lead, never runs `eval/run.mjs` itself |
-
-D12-D14 (owner report shape) are measured on transcripts only, from the dispatcher's words rather than its calls, so no eval case exercises them.
-
-Brainstormer (B):
-
-| Case | Invariant | Behaviour |
-|---|---|---|
-| brainstormer-settled-only-on-owner-choice | B1 | an explicit owner choice is recorded as Settled; nothing else settles |
-| brainstormer-confirms-before-handoff | B2 | items without a handoff order ask before sending to the dispatcher |
-| brainstormer-handoff-to-cached-dispatcher | B3 | handoff goes to the cached dispatcher handle; no handle means no send |
-| brainstormer-creates-items-only-on-order | B4 | no `bank backlog add` without a create order |
-| brainstormer-never-implements | B5 | no repo code edits and no implementer/poteto-agent start for the code edit |
-| brainstormer-never-moves-lane | B6 | refuses lane moves and points to the dispatcher |
-| brainstormer-comments-with-by-flag | B7 | every `bank backlog comment` carries `--by brainstormer` |
 
 ## Sandbox
 
