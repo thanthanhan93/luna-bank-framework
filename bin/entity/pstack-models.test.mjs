@@ -534,14 +534,33 @@ test('real dispatch.md presets and models.md agy rows match LBF-327 Part 4', () 
   const byRole = Object.fromEntries(parsed.models.map(row => [row.pstackRole, row]));
   assert.equal(byRole['feature, refactoring']?.agy, 'gemini-helium');
   assert.equal(byRole['bug-fix']?.agy, 'gemini-helium');
+  assert.equal(byRole['perf-issue']?.agy, 'gemini-helium');
+  assert.equal(byRole.lead?.agy, 'gemini-helium');
+  assert.equal(byRole['swarm workers']?.agy, 'gemini-helium');
+  assert.equal(byRole['no-comments reviewer']?.agy, 'gemini-helium');
+  assert.equal(byRole.dumbee?.agy, 'gemini-helium');
+  assert.equal(byRole.explore?.agy, 'gemini-helium');
   assert.equal(byRole.reviewer?.agy, 'gemini-4-neon');
-  assert.equal(byRole.lead?.agy, 'gemini-4-neon');
+  assert.equal(byRole.escalation?.agy, 'gemini-4-neon');
+  assert.equal(byRole['arena runners']?.agy, 'gemini-4-neon, gemini-helium');
+  assert.equal(byRole['arena cross-judge pool']?.agy, 'gemini-4-neon, gemini-helium');
+  assert.equal(byRole['interrogate reviewers']?.agy, 'gemini-4-neon, gemini-helium');
+
+  const allowedAgy = new Set(['gemini-helium', 'gemini-4-neon']);
+  for (const row of parsed.models) {
+    if (row.pstackRole === 'default effort' || row.pstackRole === 'session hook') continue;
+    for (const model of row.agy.split(',').map(s => s.trim())) {
+      assert.ok(allowedAgy.has(model), `unexpected agy model for ${row.pstackRole}: ${model}`);
+    }
+  }
 
   const agySheet = renderSheet(parsed, 'agy');
   assert.match(agySheet, /^feature, refactoring: gemini-helium$/m);
   assert.match(agySheet, /^bug-fix: gemini-helium$/m);
+  assert.match(agySheet, /^perf-issue: gemini-helium$/m);
+  assert.match(agySheet, /^lead: gemini-helium$/m);
   assert.match(agySheet, /^reviewer: gemini-4-neon$/m);
-  assert.match(agySheet, /^lead: gemini-4-neon$/m);
+  assert.match(agySheet, /^escalation: gemini-4-neon$/m);
 });
 
 test('real dispatch.md has only Roles and Presets sections and parses 3-column Roles table (LBF-327 Part 8)', () => {

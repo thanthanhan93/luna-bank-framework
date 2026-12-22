@@ -106,7 +106,7 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
 
     `implementer` viết test và code trên worktree được giao.
     Reviewer độc lập nhận `<base-sha>..<head-sha>` (không dùng tên branch) và trả `VERDICT: APPROVE`, `CHANGES` (sửa trong hướng đã chọn) hoặc `REJECT` (hướng đi không đạt mục tiêu).
-    Nếu một unit fail review hai lần, playbook chuyển `implementer` sang dòng `escalation` của `prompts/pstack/models.md` theo CLI của implementer (claude: `opus`, opencode: `jet-general/ember-1`, agy: `gemini-4-argon`).
+    Nếu một unit fail review hai lần, playbook chuyển `implementer` sang dòng `escalation` của `prompts/pstack/models.md` theo CLI của implementer (claude: `opus`, opencode: `jet-general/ember-1`, agy: `gemini-4-neon` mức `high`).
 
 === "4. Kiểm tra & báo cáo"
 
@@ -130,7 +130,6 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
     - `claude-only`: khi chủ yêu cầu.
 
     Preset là hướng dẫn mềm cho playbook Orca, không có code ép.
-    Khi CLI đích khác CLI hiện tại, luôn chạy bằng Orca worker, không chạy CLI trần như `opencode run` từ shell.
 
     **Bảng model mặc định (`prompts/pstack/models.md`):**
 
@@ -138,11 +137,12 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
     |---|---|---|---|
     | Implementer: feature, refactoring | sonnet | `jet-general/glm-5p3-flash` | `gemini-helium` |
     | Implementer: bug-fix | sonnet | `jet-general/glm-5p3` | `gemini-helium` |
-    | Implementer: perf-issue | opus | `jet-general/glm-5p3` | `gemini-4-neon` |
+    | Implementer: perf-issue | opus | `jet-general/glm-5p3` | `gemini-helium` |
     | Reviewer | opus | `jet-general/glm-5p3` | `gemini-4-neon` |
-    | Lead | `role-lead` | `jet-general/glm-5p3-flash` | `gemini-4-neon` |
-    | Escalation (fail review 2 lần) | `opus` | `jet-general/ember-1` | `gemini-4-argon` |
+    | Lead | `role-lead` | `jet-general/glm-5p3-flash` | `gemini-helium` |
+    | Escalation (fail review 2 lần) | `opus` | `jet-general/ember-1` | `gemini-4-neon` (mức `high`) |
 
+    Effort mặc định là `medium`, bot (cho lead) và lead (cho helper) chọn mức khác theo độ phức tạp; trên `agy`, `reviewer` luôn phải nêu đích danh `Gemini Neon` vì bỏ trống model sẽ kế thừa model của lead.
     Model bạn nêu thắng bảng mặc định; effort không bao giờ vượt đỉnh thang effort của CLI đích.
 
     - `claude`: `--agent claude --model <model> --effort <level>` (thang: `low`, `medium`, `high`, `xhigh`, `max`).

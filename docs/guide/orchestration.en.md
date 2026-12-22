@@ -106,7 +106,7 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
 
     The `implementer` writes tests and code in its assigned worktree.
     An independent reviewer receives `<base-sha>..<head-sha>` (never branch names) and returns `VERDICT: APPROVE`, `CHANGES` (fix within the chosen approach), or `REJECT` (approach cannot meet the goal).
-    If a unit fails review twice, the playbook moves `implementer` to the `escalation` row of `prompts/pstack/models.md` on the implementer's CLI (claude: `opus`, opencode: `jet-general/ember-1`, agy: `gemini-4-argon`).
+    If a unit fails review twice, the playbook moves `implementer` to the `escalation` row of `prompts/pstack/models.md` on the implementer's CLI (claude: `opus`, opencode: `jet-general/ember-1`, agy: `gemini-4-neon` at `high` effort).
 
 === "4. Verify & report"
 
@@ -130,7 +130,6 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
     - `claude-only`: on the owner's request.
 
     A preset is soft guidance for the Orca playbook; no code enforces it.
-    When the target CLI differs from the current session's CLI, always run an Orca worker, never a bare CLI command such as `opencode run` from a shell.
 
     **Default model table (`prompts/pstack/models.md`):**
 
@@ -138,11 +137,12 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
     |---|---|---|---|
     | Implementer: feature, refactoring | sonnet | `jet-general/glm-5p3-flash` | `gemini-helium` |
     | Implementer: bug-fix | sonnet | `jet-general/glm-5p3` | `gemini-helium` |
-    | Implementer: perf-issue | opus | `jet-general/glm-5p3` | `gemini-4-neon` |
+    | Implementer: perf-issue | opus | `jet-general/glm-5p3` | `gemini-helium` |
     | Reviewer | opus | `jet-general/glm-5p3` | `gemini-4-neon` |
-    | Lead | `role-lead` | `jet-general/glm-5p3-flash` | `gemini-4-neon` |
-    | Escalation (two failed reviews) | `opus` | `jet-general/ember-1` | `gemini-4-argon` |
+    | Lead | `role-lead` | `jet-general/glm-5p3-flash` | `gemini-helium` |
+    | Escalation (two failed reviews) | `opus` | `jet-general/ember-1` | `gemini-4-neon` (`high` effort) |
 
+    Default effort is `medium`, and the bot (for a lead) or the lead (for its helpers) picks another level by complexity; on `agy`, `reviewer` must always name `Gemini Neon` explicitly because omitting the model inherits the lead's model.
     A model you name overrides the default table; effort never exceeds the top of the target CLI's effort ladder.
 
     - `claude`: `--agent claude --model <model> --effort <level>` (ladder: `low`, `medium`, `high`, `xhigh`, `max`).
