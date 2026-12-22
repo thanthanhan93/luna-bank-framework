@@ -12,8 +12,9 @@ Who moves a backlog item through its statuses, and when. Item format and command
   - When opening a PR the session will not see merged, or stopping with the finish line unmet, create an item with `backlog add` and its Intent if none exists.
   - When work finishes in-session without meeting those conditions, no item is needed.
   - Once in the item worktree, run `backlog claim <id>` and name the id and Intent in that turn's reply.
+  - A bot or coordinator starting the ticket runs `backlog start <id> --assignee <agent>` instead (`backlog.md` `Commands` `start`): fetch, worktree, claim, assign and `running` in one command, with the absolute worktree path printed.
   - At handoff, a lead writes only the `HANDOFF: <log>` comment; no create, claim, release or status.
-- Running: right after the claim, the mover runs `backlog assign <id> <agent>`, then `backlog status <id> running`; when an Orca worker owns the item, record its dispatch id on the item (`backlog.md` `status`) once `worker-start` returns it.
+- Running: unless the ticket was started with `backlog start`, right after the claim the mover runs `backlog assign <id> <agent>`, then `backlog status <id> running`; when an Orca worker owns the item, record its dispatch id on the item (`backlog.md` `status`) once `worker-start` returns it.
 - Todo:
   - After each log write, before opening the item's PR, before reporting a unit done, and before turning away from an unfinished item, update the linked item's Todo through `backlog todo`.
   - Before each `backlog todo --done` call, run `backlog show <id>` (`backlog.md` Commands `todo`).

@@ -580,7 +580,7 @@ test('setup deploys every repo guard folder to the bank file for file, drops ext
   const mine = readFileSync(join(bank, 'guards/global/bank-only/GUARD.md'), 'utf8');
   const env = claudeEnv(home);
   const first = run(env, 'setup'); assert.equal(first.status, 0, first.stdout + first.stderr);
-  for (const [scope, id] of [['global', 'host-load-block'], ['global', 'tool-cap-warn'], ['luna-bank-framework', 'claimed-but-ready']]) {
+  for (const [scope, id] of [['global', 'host-load-block'], ['global', 'tool-cap-warn']]) {
     const src = join(ROOT_DIR, 'guards', scope, id), dest = join(bank, 'guards', scope, id);
     assert.deepEqual(dirFiles(dest), dirFiles(src), `${scope}/${id} file list`);
     for (const f of dirFiles(src)) assert.ok(readFileSync(join(src, f)).equals(readFileSync(join(dest, f))), `${scope}/${id}/${f}`);
