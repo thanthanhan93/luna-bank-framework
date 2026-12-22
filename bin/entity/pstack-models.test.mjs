@@ -583,9 +583,9 @@ test('real dispatch.md has only Roles and Presets sections and parses 3-column R
 
 test('lead SKILL.md Setup opens with reading poteto-mode SKILL.md in full and recording Playbook comment (LBF-327 Part 8)', () => {
   const lead = readFileSync(join(ROOT, 'prompts', 'commands', 'lead', 'SKILL.md'), 'utf8');
-  const setupMatch = lead.match(/^## Setup\n([\s\S]*?)(?=^## |$(?![\s\S]))/m);
-  assert.ok(setupMatch, 'lead SKILL.md missing ## Setup');
-  const firstBullet = setupMatch[1].split('\n').find(l => l.startsWith('- ')) || '';
+  const setupMatch = lead.match(/^1\. \*\*Set up\.\*\*\n([\s\S]*?)(?=^2\. \*\*|^## |$(?![\s\S]))/m);
+  assert.ok(setupMatch, 'lead SKILL.md missing 1. **Set up.**');
+  const firstBullet = setupMatch[1].split('\n').find(l => l.trimStart().startsWith('- ')) || '';
   assert.match(firstBullet, /poteto-mode.*SKILL\.md/);
   assert.match(firstBullet, /in full/);
   assert.match(firstBullet, /bank backlog comment <id> "Playbook: <name>"/);
