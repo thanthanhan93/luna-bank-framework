@@ -158,7 +158,6 @@ test('curate-inputs: wired through bank curate inputs --run <id>', async () => {
   assert.ok(existsSync(runFiles(dir).rules));
   assert.ok(existsSync(runFiles(dir).skills));
   assert.ok(existsSync(runFiles(dir).decisions('rule')), 'decisions-rule.txt written');
-  assert.ok(existsSync(runFiles(dir).decisions('note')), 'decisions-note.txt written');
 });
 
 const clearLedger = () => { rmSync(join(b, 'curate', 'decisions.jsonl'), { force: true }); };
@@ -166,7 +165,7 @@ const T = today();
 /** @param {Record<string, unknown>} o */
 const DEC = (o) => ({ layer: 'rule', target: 'rules/p/x.md', kind: 'new', summary: 's', reason: 'nope', claims: ['a:1:1'], src: 'work/p/log/x.md', run: '20260101-120000-p', date: T, ...o });
 
-test('curate-inputs: writes decisions-rule.txt and decisions-note.txt (layer-filtered, header first)', async () => {
+test('curate-inputs: writes decisions-rule.txt (layer-filtered, header first)', async () => {
   clearLedger();
   const RUN3 = '20260101-140000-p';
   const dir = join(b, '.cache', 'curate', RUN3);
@@ -174,20 +173,15 @@ test('curate-inputs: writes decisions-rule.txt and decisions-note.txt (layer-fil
   put(b, 'curate/decisions.jsonl', [
     JSON.stringify(DEC({})),
     JSON.stringify(DEC({ target: 'rules/p/y.md', kind: 'skip', skip: 'no-evidence', summary: '', reason: 'no evidence', claims: [] })),
-    JSON.stringify(DEC({ layer: 'note', target: 'knowledge/p/n.md', kind: 'skip', skip: 'dup-note', summary: 'dup', reason: 'covered', claims: [] })),
+    JSON.stringify(DEC({ layer: 'skill', target: 'skills/global/s.md', summary: 'skill sum' })),
   ].join('\n') + '\n');
   const code = await curateInputs({ run: RUN3, dir, project: 'p' }, {});
   assert.equal(code, 0);
   const ruleTxt = readFileSync(runFiles(dir).decisions('rule'), 'utf8');
-  const noteTxt = readFileSync(runFiles(dir).decisions('note'), 'utf8');
   assert.match(ruleTxt, /^# decisions \(layer=rule/m, 'header first');
   assert.match(ruleTxt, /declined-new rules\/p\/x\.md/);
   assert.match(ruleTxt, /skip:no-evidence rules\/p\/y\.md/);
-  assert.doesNotMatch(ruleTxt, /knowledge\/p\/n\.md/);
-  assert.match(noteTxt, /^# decisions \(layer=note/m, 'header first');
-  assert.match(noteTxt, /skip:dup-note knowledge\/p\/n\.md/);
-  assert.doesNotMatch(noteTxt, /rules\/p\/x\.md/);
-  assert.doesNotMatch(noteTxt, /rules\/p\/y\.md/);
+  assert.doesNotMatch(ruleTxt, /skills\/global\/s\.md/);
 });
 
 test('curate-inputs: decisions-skill.txt holds skill rows only; header-only file when none', async () => {
@@ -206,7 +200,7 @@ test('curate-inputs: decisions-skill.txt holds skill rows only; header-only file
   assert.doesNotMatch(txt, /rules\/p\/x\.md/);
 });
 
-test('curate-inputs: no ledger -> both files exist with only the header', async () => {
+test('curate-inputs: no ledger -> rule and skill files exist with only the header', async () => {
   clearLedger();
   const RUN4 = '20260101-150000-p';
   const dir = join(b, '.cache', 'curate', RUN4);
@@ -214,7 +208,7 @@ test('curate-inputs: no ledger -> both files exist with only the header', async 
   const code = await curateInputs({ run: RUN4, dir, project: 'p' }, {});
   assert.equal(code, 0);
   assert.equal(readFileSync(runFiles(dir).decisions('rule'), 'utf8'), '# decisions (layer=rule, last 90 days, newest first; one line each)\n');
-  assert.equal(readFileSync(runFiles(dir).decisions('note'), 'utf8'), '# decisions (layer=note, last 90 days, newest first; one line each)\n');
+  assert.equal(readFileSync(runFiles(dir).decisions('skill'), 'utf8'), '# decisions (layer=skill, last 90 days, newest first; one line each)\n');
 });
 
 test('curate-inputs: bad ledger line fails through bank curate inputs with exit 1 naming the line', () => {
@@ -230,19 +224,18 @@ test('curate-inputs: bad ledger line fails through bank curate inputs with exit 
 });
 
 
-test('curate-inputs: index includes every fact scope and global without collapsing notes', async () => {
+test('curate-inputs: index covers the run project and global, not other scopes', async () => {
   rmSync(join(b, 'curate', 'decisions.jsonl'), { force: true });
   const dir = join(b, '.cache', 'curate', 'cross-scope');
   mkdirSync(dir, { recursive: true });
   for (const [scope, summary] of [['p', 'Run scope fact'], ['other', 'Other scope fact'], ['global', 'Global fact']]) {
     put(b, `knowledge/${scope}/cross-scope.md`, `---\nsummary: ${summary}\nsource: user\ncreated: 2020-01-01\n---\n`);
   }
-  for (let i = 0; i < 120; i++) put(b, `knowledge/other/extra-${i}.md`, `---\nsummary: extra ${i}\nsource: user\ncreated: 2020-01-01\n---\n`);
-  putIn(runFiles(dir).claimsFact, JSON.stringify([{ scope: 'other' }, { scope: 'other' }]));
   await curateInputs({ dir, project: 'p' }, {}, emptyHome());
   const index = readFileSync(runFiles(dir).index, 'utf8');
-  for (const summary of ['Run scope fact', 'Other scope fact', 'Global fact', 'extra 119']) assert.ok(index.includes(summary), summary);
-  assert.equal(index.split('Other scope fact').length - 1, 1);
+  assert.ok(index.includes('Run scope fact'), index);
+  assert.ok(index.includes('Global fact'), index);
+  assert.ok(!index.includes('Other scope fact'), index);
 });
 
 test('curate-inputs: index.txt rows carry the full summary, collapsed to one line, not clipped at 80', async () => {
