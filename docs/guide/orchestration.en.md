@@ -136,13 +136,13 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
     | Role | claude | opencode | agy |
     |---|---|---|---|
     | Implementer: feature, refactoring | sonnet | `jet-general/glm-5p3-flash` | `gemini-helium` |
-    | Implementer: bug-fix | sonnet | `jet-general/glm-5p3` | `gemini-helium` |
-    | Implementer: perf-issue | opus | `jet-general/glm-5p3` | `gemini-helium` |
+    | Implementer: bug-fix | sonnet | `jet-general/glm-5p3-flash` | `gemini-helium` |
+    | Implementer: perf-issue | opus | `jet-general/glm-5p3-flash` | `gemini-helium` |
     | Reviewer | opus | `jet-general/glm-5p3` | `gemini-4-neon` |
     | Lead | `role-lead` | `jet-general/glm-5p3-flash` | `gemini-helium` |
     | Escalation (two failed reviews) | `opus` | `jet-general/ember-1` | `gemini-4-neon` (`high` effort) |
 
-    Default effort is `medium` (except `opencode`, which uses `-` — the model's own default variant, passing bare `provider/model` with no `#variant`), and the bot (for a lead) or the lead (for its helpers) picks another level by complexity; on `agy`, `reviewer` must always name `Gemini Neon` explicitly because omitting the model inherits the lead's model.
+    Default effort is `medium` (except `opencode`, which uses `-` — the model's own default variant, passing bare `provider/model` with no `#variant`), and the bot (for a lead) or the lead (for its helpers) picks another level by complexity; on `agy`, an in-session subagent must always name the model explicitly (the display name from `agy models`) because an omitted `Model` inherits the lead's model.
     A model you name overrides the default table; effort never exceeds the top of the target CLI's effort ladder.
 
     - `claude`: `--agent claude --model <model> --effort <level>` (ladder: `low`, `medium`, `high`, `xhigh`, `max`).
@@ -234,9 +234,9 @@ sequenceDiagram
 
 ## How does a lead run an item and report?
 
-A single `/lead <id> [preset]` kickoff (default `cheap`) is enough to bind a session to one backlog item and run it to a merge-ready PR; the lead never merges.
+A single `/lead <id> [preset]` kickoff is enough to bind a session to one backlog item and run it to a merge-ready PR; the lead never merges.
 The lead reports to **the coordinator** (a bot or you): when the kickoff carries a Task/Dispatch ID, the worktree and claim already exist and the coordinator moves item lanes; when you invoke it directly, the lead creates `.worktrees/<id>`, runs `bank backlog claim`, and moves lanes per `prompts/protocol/kanban.md`.
-The lead never edits item code, tests, or repo docs itself; it hires every `implementer`, `reviewer`, and `researcher` as an **in-session subagent** sharing `.worktrees/<id>` (no `isolation`); it starts no Orca worker and stays on the session's CLI, using only the role models from `prompts/pstack/models.md` (including `escalation`) and never switching CLI or overriding models outside the table itself.
+The lead never edits item code, tests, or repo docs itself; it hires every `implementer`, `reviewer`, and `researcher` as an **in-session subagent** sharing `.worktrees/<id>` (no `isolation`); it starts no Orca worker and stays on the session's CLI, treats `prompts/pstack/models.md` as the starting point, and changes a model only per `prompts/protocol/protocol.md` `Dispatch` (reason recorded in a `DEFAULT:` comment).
 
 ```mermaid
 flowchart TD
@@ -254,7 +254,7 @@ If context passes the lead limit (`Context <N>k tokens, past the lead limit`), t
 
 === "1. Receive item & set up"
 
-    The kickoff needs only `/lead <id>` and an optional preset name (default `cheap`); `prompts/commands/lead/SKILL.md` owns the full procedure.
+    The kickoff needs only `/lead <id>` and an optional preset name; `prompts/commands/lead/SKILL.md` owns the full procedure.
     The lead reads the item with `bank backlog show <id>`, reads any `Plan:` file, and checks the newest `HANDOFF: <log>` comment on the ticket to read its `Handoff:` section first (verifying leftover git state so finished work is never redone), then loads `poteto-mode`, `prompts/pstack/bank.md`, `prompts/protocol/dispatch.md`, and `prompts/pstack/models.md`.
 
 === "2. Hire subagents & review"
@@ -269,11 +269,11 @@ If context passes the lead limit (`Context <N>k tokens, past the lead limit`), t
     It then opens the PR (owning it until CI is green with no conflicts or open review threads), ticks finished Todo lines via `bank backlog show <id>` and `bank backlog todo <id> --done ...`, writes the session log per `prompts/protocol/log.md`, and sends `worker_done` (or reports directly to you) with the PR URL, final head SHA, verdict, session log path, exact check commands with results, and what was not checked.
 
 ??? info "How does a project bot launch a lead in a terminal? (`bank-bot.json` + `prompts/bots/bot.md`)"
-    Each managed project bot holds a `bank-bot.json` inside its home (`~/.orca/bots/<slug>/bank-bot.json`) with `name`, `repos` (one or several repos), and `preset` (default `cheap`); `bank setup` renders `SOUL.md` from the shared template `prompts/bots/bot.md` and links `MEMORY.md` and `memory/` into the bank (bot homes without `bank-bot.json` other than `reviewer` are left untouched).
+    Each managed project bot holds a `bank-bot.json` inside its home (`~/.orca/bots/<slug>/bank-bot.json`) with `name`, `repos` (one or several repos), and `preset` (absent or empty means the bot proposes one with a reason and waits for you before each lead; a preset in the config is the standing choice, and any other preset needs you before each lead); `bank setup` renders `SOUL.md` from the shared template `prompts/bots/bot.md` and links `MEMORY.md` and `memory/` into the bank (bot homes without `bank-bot.json` other than `reviewer` are left untouched).
 
     - **One ticket, one repo:** work spanning two repos splits into two ordered tickets linked with `--waits-on`; the bot hires `researcher` only for deep reading before a ticket has a lead.
     - **Ticket check before launch:** the bot re-reads the ticket with `bank backlog show <id>` and starts a lead only when it holds the goal (`Intent:`), Todo lines with their checks, settled decisions, scope, and limits; everything the lead must know goes into the ticket, never only into a message.
-    - **Attach worktree under the bot:** after creating `.worktrees/<id>` and running `bank backlog claim`, the bot runs `orca worktree set --worktree path:<worktree> --parent-worktree current` so its own view lists every worktree it runs.
+    - **Attach worktree under the bot:** after creating `.worktrees/<id>` and running `bank backlog claim`, the bot runs `orca worktree set --worktree path:<worktree> --parent-worktree current` so its own view lists every worktree it runs. Run it from the bot's home folder, never after `cd` into the repo: `current` resolves from the working directory, so running it inside the repo attaches the worktree to the repo's main checkout while still reporting success.
     - **Two-step terminal launch:** launch the terminal with `orca agent launch --agent <cli> --model <model> --surface terminal --worktree path:<worktree> --json`, then start the worker with `orca orchestration worker-start --terminal <handle> --spec-file <file>`.
     - **Minimal lead spec:** send only `/lead <id> <preset>` plus the `prompts/commands/lead/SKILL.md` read without duplicating lead steps; on `worker_done`, verify the PR, ledger review verdict on the final head, and session log before presenting the PR for merge approval.
 

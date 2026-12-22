@@ -33,7 +33,7 @@ function validateRepos(repos) {
 }
 
 /**
- * @typedef {{ slug: string, name: string, repos: string[], preset: string }} BotConfig
+ * @typedef {{ slug: string, name: string, repos: string[], preset: string | null }} BotConfig
  * @param {string} botDir
  * @returns {BotConfig | null}
  */
@@ -55,7 +55,7 @@ export function readBotConfig(botDir) {
   }
   const name = raw.name && raw.name.trim() ? raw.name.trim() : slug;
   const repos = validateRepos(raw.repos);
-  const preset = raw.preset && raw.preset.trim() ? raw.preset.trim() : 'cheap';
+  const preset = raw.preset && raw.preset.trim() ? raw.preset.trim() : null;
   return { slug, name, repos, preset };
 }
 
@@ -66,20 +66,30 @@ function formatRepos(repos) {
     : `Repos:\n${repos.map(r => `- \`${r}\``).join('\n')}`;
 }
 
-/** @param {{ name: string, repos: string[], preset?: string }} config */
-export function renderBotSoul({ name, repos, preset = 'cheap' }) {
+/** @param {string | null} preset */
+function presetLine(preset) {
+  const refs = '(Read `prompts/protocol/dispatch.md` and `prompts/pstack/models.md` for CLI and model choices).';
+  return preset
+    ? `Preset: \`${preset}\` is the standing choice; any other preset needs the owner before each lead ${refs}`
+    : `Preset: none yet. Propose a preset with a reason and wait for the owner before each lead ${refs}`;
+}
+
+/** @param {{ name: string, repos: string[], preset?: string | null }} config */
+export function renderBotSoul({ name, repos, preset = null }) {
   if (typeof name !== 'string' || !name.trim()) throw new Error('bot name must be a non-empty string');
-  if (typeof preset !== 'string' || !preset.trim()) throw new Error('bot preset must be a non-empty string');
+  if (preset != null && (typeof preset !== 'string' || !preset.trim())) throw new Error('bot preset must be a non-empty string');
   const cleanRepos = validateRepos(repos);
+  const cleanPreset = preset == null ? null : preset.trim();
   const raw = readFileSync(join(ROOT, BOT_TEMPLATE), 'utf8');
   const body = bodyOf(raw).trim()
     .replaceAll('{{NAME}}', name.trim())
     .replaceAll('{{REPOS}}', formatRepos(cleanRepos))
-    .replaceAll('{{PRESET}}', preset.trim());
+    .replaceAll('{{PRESET_LINE}}', presetLine(cleanPreset))
+    .replaceAll('{{PRESET}}', cleanPreset ?? '<preset settled with the owner>');
   return `${body}\n`;
 }
 
-/** @param {string | { name: string, repos: string[], preset?: string }} nameOrConfig */
+/** @param {string | { name: string, repos: string[], preset?: string | null }} nameOrConfig */
 export function renderSoul(nameOrConfig) {
   if (nameOrConfig && typeof nameOrConfig === 'object') return renderBotSoul(nameOrConfig);
   const bot = BOTS.find(b => b.name === nameOrConfig);
