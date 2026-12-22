@@ -16,7 +16,7 @@ export const fx = kind => {
 
 export const REC_SID = fx('hook.context').sessionID;
 
-const makeSubscribe = subs => ({ signal } = {}) => {
+const makeSubscribe = subs => (/** @type {{ signal?: AbortSignal }} */ { signal } = {}) => {
   const sub = { q: [], wake: null, signal, waiting: false, done: false };
   subs.push(sub);
   if (signal) {
