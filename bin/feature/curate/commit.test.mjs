@@ -51,8 +51,10 @@ const headCommit = b => {
   return { subject: subject.trim(), body };
 };
 
-// A TCP server that accepts connections and never answers: the remote a network git step hangs on.
-// @returns {Promise<{ port: number, close: () => void }>}
+/**
+ * A TCP server that accepts connections and never answers: the remote a network git step hangs on.
+ * @returns {Promise<{ port: number, close: () => void }>}
+ */
 const hungServer = () => new Promise(resolve => {
   /** @type {import('node:net').Socket[]} */
   const socks = [];

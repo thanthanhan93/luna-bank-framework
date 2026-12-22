@@ -34,9 +34,9 @@ const runGit = async (args, timeout = gitLongMs()) => {
 
 const gitNetworkMs = () => cfg('timeouts.git_network_ms');
 const NET_BUF_CAP = 1 << 20;
-// Network git step with its own limit: execFile's timeout kills only the direct child, and a hung
-// git-remote-http can outlive it. Run detached (own process group) and SIGKILL the group on timeout.
 /**
+ * One network git step with its own limit: execFile's timeout kills only the direct child, and a
+ * hung git-remote-http can outlive it. Runs detached (own process group); on timeout SIGKILLs the group.
  * @param {string[]} args
  * @param {string} step
  * @returns {Promise<{ status: number, stdout: string, stderr: string, timedOut: boolean, error?: Error }>}

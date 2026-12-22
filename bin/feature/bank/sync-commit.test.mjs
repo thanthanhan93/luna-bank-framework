@@ -30,8 +30,10 @@ const settle = (repo, ms = 10000) => {
 /** @param {string} repo */
 const rmBg = repo => { settle(repo); rmSync(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); };
 
-// A TCP server that accepts connections and never answers: the remote a network git step hangs on.
-// @returns {Promise<{ port: number, close: () => void }>}
+/**
+ * A TCP server that accepts connections and never answers: the remote a network git step hangs on.
+ * @returns {Promise<{ port: number, close: () => void }>}
+ */
 const hungServer = () => new Promise(resolve => {
   /** @type {import('node:net').Socket[]} */
   const socks = [];
@@ -42,8 +44,10 @@ const hungServer = () => new Promise(resolve => {
   }));
 });
 const psLines = () => (spawnSync('ps', ['-axo', 'pid= command='], { encoding: 'utf8' }).stdout || '').split('\n');
-// Kill by PID only after verifying the command line names our remote port (a bare name match could hit another job).
-/** @param {number} port */
+/**
+ * Kill by PID only after verifying the command line names our remote port (a bare name match could hit another job).
+ * @param {number} port
+ */
 const killGitChildrenOfPort = port => {
   for (const l of psLines()) {
     if (!l.includes(String(port)) || !/git-remote-https?\b/.test(l)) continue;
