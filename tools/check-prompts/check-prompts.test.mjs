@@ -236,7 +236,7 @@ test('findInvalid accepts valid commands, descriptor-only subs, and non-subcomma
       path: 'valid.md',
       text: [
         'Use `bank curate drive` to run curate.',
-        'Run node "${BANK_BIN}" handoff add <log-path>',
+        'Run node "${BANK_BIN}" backlog show <id>',
         'Search with `bank search foo` or `bank check`.',
         'Help: node "${BANK_BIN}" --help',
       ].join('\n'),

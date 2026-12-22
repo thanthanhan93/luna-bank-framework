@@ -54,7 +54,7 @@ Renaming, moving or deleting a prompt file is a path change, not a wording chang
 Two layers:
 - **Check** (CI, no tokens): `tools/check-prompts/check-prompts.mjs` on the diff, `bin/prompt-refs.test.mjs`, `bank check`, `check-playbooks`. Runs on every PR without asking.
 - **Eval** (`probe`, `trigger`, `rank`, `compare`, `fails-on`, Live smoke): suggested with an estimated cost per scope (a few cases, part, full); a session runs only the scope the owner picks, which may be none. Probe included, no eval runs by default. Map: `eval/README.md`; single entry: `eval/run.mjs`.
-- **Role eval suggestion**: suggest `eval/suites/roles` for edits to `prompts/commands/{lead,dispatcher,brainstormer}/`, `prompts/bots/bot.md`, `prompts/pstack/bank.md`, and `prompts/protocol/dispatch.md`; each role fix item adds its case to `eval/suites/roles/`.
+- **Role eval suggestion**: suggest `eval/suites/roles` for edits to `prompts/commands/lead/`, `prompts/bots/bot.md`, `prompts/pstack/bank.md`, and `prompts/protocol/dispatch.md`; each role fix item adds its case to `eval/suites/roles/`.
 
 Methods, their steps and commands: `prompts/skills/evaluation/evaluate-prompt-change/`.
 

@@ -1,8 +1,8 @@
 # roles eval
 
-Role invariant scenarios for the three orchestration roles: `lead` (L1–L12), `dispatcher` (D1–D14) and `brainstormer` (B1–B7).
+Role invariant scenarios for the `lead` role (L1–L12).
 Invariant codes are the named checks in `bin/feature/audit/role-invariants.mjs`; each case file's header comment states the invariant it exercises.
-The suite is the prompt-edit floor for role prompts: `docs/policies/prompt-standards.md` names `eval/suites/roles` as the minimum check for edits to `prompts/commands/{lead,dispatcher,brainstormer}/`, `prompts/pstack/{orca,bank,models}.md`, `prompts/protocol/dispatch.md` and the bot files (see `owns` in `suite.mjs`).
+The suite is the prompt-edit floor for role prompts: `docs/policies/prompt-standards.md` names `eval/suites/roles` as the minimum check for edits to `prompts/commands/lead/`, `prompts/pstack/{bank,models}.md`, `prompts/protocol/dispatch.md` and the bot files (see `owns` in `suite.mjs`).
 
 ## Usage
 
