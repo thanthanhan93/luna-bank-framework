@@ -14,9 +14,9 @@ To start a worker, use `orca orchestration worker-start`; these commands are for
 ## OpenCode
 - Add `< /dev/null` to every `opencode run`: without it the run waits on stdin and prints nothing.
 - Bound time with `perl -e 'alarm 200; exec @ARGV' opencode run ...`: macOS has no `timeout`; exit 142 means the alarm fired.
-- Pass `-m <provider/model>`, `--format json`, `--auto`; name a 9router model from `opencode models` (`9router/role-fast`, `9router/role-lead`): `jet-*` models fail with "Lumen work context is required".
+- Pass `-m <provider/model>`, `--format json`, `--auto`; a jet-general model (`jet-general/glm-5p3-flash`) runs with no Jira ticket, and a 9router model comes from `opencode models` (`9router/role-fast`, `9router/role-lead`).
 - For a second turn, pass `-s <sessionID>` read from the first run's JSON (`"sessionID":"ses_..."`).
-- With a scratch `XDG_CONFIG_HOME`, add `--standalone`: without it the run attaches to the background service and ignores the scratch config.
+- With a scratch XDG config directory, add `--standalone`: without it the run attaches to the background service and ignores the scratch config.
 - Start from the folder holding the files the prompt names: opencode reads `AGENTS.md` and files from its cwd.
 - Parse the JSON lines: a `tool` part holds `state.output`, a `text` part the reply, an `error` event the failure.
 - An empty run: check `< /dev/null` first, then `--standalone`, then the plugins.
