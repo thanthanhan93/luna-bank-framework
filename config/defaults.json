@@ -183,8 +183,7 @@
   "worker_cache_ttl_ms": { "default": 5000, "env": "BANK_SERVE_WORKER_CACHE_TTL_MS" },
   "stat_memo_max_count": { "default": 1000, "env": "BANK_SERVE_STAT_MEMO_MAX_COUNT" },
   "stat_memo_small_max_count": { "default": 20000, "env": "BANK_SERVE_STAT_MEMO_SMALL_MAX_COUNT" },
-  "signal_settle_ms": { "default": 2000, "env": "BANK_SERVE_SIGNAL_SETTLE_MS" },
-  "opencode_probe_idle_ms": { "default": 1000, "env": "BANK_SERVE_OPENCODE_PROBE_IDLE_MS" }
+  "signal_settle_ms": { "default": 2000, "env": "BANK_SERVE_SIGNAL_SETTLE_MS" }
  },
  "backlog": {
   "done_todo_max_count": { "default": 5, "env": "BANK_BACKLOG_DONE_TODO_MAX_COUNT" },

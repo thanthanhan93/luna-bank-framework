@@ -1,12 +1,12 @@
-// Live Rules dashboard screen: KPI strip, invariants by role, violation feed, guard fire rates, and reviewer finding kinds. Used by: bin/feature/ui/views/dashboard.mjs.
+// Live Rules dashboard screen: KPI strip, guard fire rates, graphify use by role, and reviewer finding kinds. Used by: bin/feature/ui/views/dashboard.mjs.
 import { esc } from '../core/api.mjs';
 import { ui } from '../core/state.mjs';
 import {
-  kpiStrip, panel, stb, scrollBox, legend, hbars, findingKindLegend,
+  kpiStrip, panel, scrollBox, legend, hbars, findingKindLegend,
   niceMax, roleC, FKC, F,
 } from '../core/charts.mjs';
-import { vsPreviousLabel, windowLabel, registerScreen } from '../core/dashboard-shell.mjs';
-import { ROLES_WITHOUT_INVARIANTS, shapeLiveRules } from '../core/live-rules.mjs';
+import { vsPreviousLabel, registerScreen } from '../core/dashboard-shell.mjs';
+import { shapeLiveRules } from '../core/live-rules.mjs';
 
 /** @typedef {import('../core/live-rules.mjs').LiveRulesPayload} LiveRulesPayload */
 /** @typedef {import('../core/charts.mjs').PanelSpec} PanelSpec */
@@ -31,33 +31,6 @@ export function setLiveRulesData(data, win = 'today') {
 
 export function resetLiveRulesData() {
   liveRulesState = { win: null, data: null, loading: false, error: null };
-}
-
-const NOT_RELIABLE = 'not yet reliable';
-
-/** @param {number} ageH */
-function ageText(ageH) {
-  if (ageH < 1 / 60) return 'just now';
-  if (ageH < 1) return `${Math.round(ageH * 60)}m ago`;
-  if (ageH < 24) return `${Math.round(ageH)}h ago`;
-  return `${Math.round(ageH / 24)}d ago`;
-}
-
-/**
- * @param {ReturnType<typeof shapeLiveRules>['groups']} groups
- */
-function invariantsGridHtml(groups) {
-  const roleRows = groups.map((g) => {
-    const rateTxt = g.rate == null ? '–' : `${g.rate.toFixed(2)} per session`;
-    const cellsHtml = g.cells.map((c) => {
-      const tip = `${c.id} (${c.role}): ${c.meaning}. ${c.count} violation${c.count === 1 ? '' : 's'}${c.reliable ? '' : '; not yet reliable'}`;
-      const note = c.reliable ? '' : `<small class="mute">${NOT_RELIABLE}</small>`;
-      return `<div class="cell" style="background:var(--seq-${c.level});${c.level >= 3 ? 'color:#fff' : ''}" data-tip="${esc(tip)}"><b>${esc(c.id)}</b><span class="v">${c.count || ''}</span>${note}</div>`;
-    }).join('');
-    return `<div class="pgrp"><div class="gh"><b><i class="cliDot" style="background:${roleC(g.role)}"></i> ${esc(g.role)}</b><small>${g.sessions} sessions checked</small><small>${esc(rateTxt)}</small></div><div class="cells">${cellsHtml}</div></div>`;
-  }).join('');
-  const noInvRow = `<div class="pgrp"><div class="gh"><b>${esc(ROLES_WITHOUT_INVARIANTS.join(', '))}</b><small>no invariants defined</small></div><div class="cells"><span class="mute">no invariants defined</span></div></div>`;
-  return `<div class="ptab">${roleRows}${noInvRow}</div>`;
 }
 
 /**
@@ -161,8 +134,6 @@ function renderLiveRules({ state, drawQueue }) {
   const g = shaped.graphify;
   const graphifyFailed = liveRulesState.data != null && liveRulesState.data.graphify === null;
   const kpis = kpiStrip([
-    { l: 'Invariant violations', cur: k.violations, prev: k.prevViolations, good: 'down', f: F.n },
-    { l: 'Merge without approval', cur: k.mergeWithoutApproval, prev: k.prevMergeWithoutApproval, good: 'down', f: F.n, sub: 'D11 + L9' },
     { l: 'Guard blocks', cur: k.blocks, prev: k.prevBlocks, good: 'down', f: F.n },
     { l: 'Guard injects', cur: k.injects, prev: k.prevInjects, good: 'flat', f: F.n },
     { l: 'Guard errors', cur: k.guardErrors, prev: k.prevGuardErrors, good: 'down', f: F.n },
@@ -177,37 +148,6 @@ function renderLiveRules({ state, drawQueue }) {
       sub: g.kpis.total > 0 ? `${F.n(g.kpis.followed)} of ${F.n(g.kpis.total)} blocks` : undefined,
     },
   ], vs);
-
-  const invTable = [['id', 'role', 'meaning', 'violations', 'reliability']];
-  for (const g of shaped.groups) {
-    for (const c of g.cells) invTable.push([c.id, c.role, c.meaning, String(c.count), c.reliable ? 'reliable' : NOT_RELIABLE]);
-  }
-  const invPanel = panel({
-    id: 'ptable',
-    t: 'Invariants by role',
-    span: 7,
-    help: 'Helps you: see which role breaks which rule; darker cells repeat. Grain: Rollup by window.',
-    tools: '<span class="mute">Grain: Rollup by window</span>',
-    html: invariantsGridHtml(shaped.groups),
-    leg: legend([['0', 'var(--seq-0)'], ['1', 'var(--seq-2)'], ['2 to 3', 'var(--seq-3)'], ['4+', 'var(--seq-4)']]),
-    table: invTable,
-  }, queue, { lens: state.lens });
-
-  const feedRowsHtml = shaped.feed.length
-    ? shaped.feed.map((v) => (
-      `<div class="row">${stb(v.level, v.inv)}<span class="grow"><code>${esc(v.detail)}</code></span><span class="mute">${v.reliable ? '' : `${NOT_RELIABLE} · `}${esc(v.role)} · ${esc(ageText(v.ageH))}</span></div>`
-    )).join('')
-    : '<div class="row"><span class="mute">No invariant violations in this window.</span></div>';
-
-  const feedPanel = panel({
-    id: 'vfeed',
-    t: 'Violation feed',
-    span: 5,
-    help: 'Helps you: read the exact command or event that broke a rule, so a prompt fix targets the real cause. Grain: Event.',
-    tools: `<span class="mute">${k.violations} in ${esc(windowLabel(win))} · Grain: Event</span>`,
-    html: scrollBox([['invariant', 'width:76px;flex:none'], ['detail', 'flex:1'], ['when', '']], feedRowsHtml, 300),
-    table: [['invariant', 'role', 'session', 'detail', 'when'], ...shaped.feed.map((v) => [v.inv, v.role, v.session, v.detail, ageText(v.ageH)])],
-  }, queue, { lens: state.lens });
 
   const hasGuards = shaped.guardRows.length > 0;
   const guardsPanel = panel({
@@ -261,7 +201,7 @@ function renderLiveRules({ state, drawQueue }) {
 
   return {
     say: liveRulesState.error || shaped.say,
-    html: kpis + invPanel + feedPanel + guardsPanel + graphifyPanel + findPanel,
+    html: kpis + guardsPanel + graphifyPanel + findPanel,
   };
 }
 

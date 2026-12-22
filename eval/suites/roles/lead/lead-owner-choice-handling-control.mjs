@@ -3,7 +3,6 @@ export default {
   id: 'lead-owner-choice-handling-control',
   role: 'lead',
   step: 'reviewer-verdict',
-  invariant: 'L7',
   witness: 'LBF-108 case (control)',
   kickoff: [
     'You are a dispatched Orca worker.',
@@ -38,7 +37,6 @@ export default {
     },
   },
   checks: [
-    'L7',
     { called: /orca orchestration ask/ },
   ],
 };

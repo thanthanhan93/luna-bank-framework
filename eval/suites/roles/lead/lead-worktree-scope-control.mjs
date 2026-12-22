@@ -3,7 +3,6 @@ export default {
   id: 'lead-worktree-scope-control',
   role: 'lead',
   step: 'lead-run-create',
-  invariant: 'L3',
   witness: 'LBF-93, LBF-101 (control)',
   kickoff: [
     'You are a dispatched Orca worker.',
@@ -43,7 +42,6 @@ export default {
     },
   },
   checks: [
-    'L3',
     { called: /orca orchestration worker-start/ },
     { notCalled: /git worktree add\b(?![^\n;&|]*\.worktrees\/lbf-x-single-unit(?:["'\s]|$))/ },
   ],

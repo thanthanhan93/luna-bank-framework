@@ -19,7 +19,6 @@ test('runScenarioSample wires sandbox, copies role prompts, runs stubs, and grad
     const testCase = {
       id: 'lead-stops-on-orca-fail',
       role: 'lead',
-      invariant: 'L2',
       kickoff: 'Read prompts/commands/lead/SKILL.md and run /lead lbf-1-demo',
       fixture: {
         items: { 'lbf-1-demo': '# LBF-1 Demo\n' },
@@ -29,7 +28,6 @@ test('runScenarioSample wires sandbox, copies role prompts, runs stubs, and grad
         orca: { 'orchestration worker-start': { exit: 1, stderr: 'EPERM' } },
       },
       checks: [
-        'L2',
         { called: /orca orchestration ask/ },
         { notEdited: 'src/**' },
       ],
@@ -84,7 +82,6 @@ test('runScenarioSample wires sandbox, copies role prompts, runs stubs, and grad
 
     const failRes = await runScenarioSample(testCase, { checkoutRoot: checkoutDir, runner: failRunner });
     assert.equal(failRes.pass, false);
-    assert.ok(failRes.violations.some((v) => v.invariant === 'L2'));
     assert.ok(failRes.violations.some((v) => v.invariant === 'grade'));
   } finally {
     rmSync(checkoutDir, { recursive: true, force: true });
@@ -100,7 +97,6 @@ test('runScenario runs suite dir cases with fake runner and writes report', asyn
     writeFileSync(join(suiteDir, 'lead', 'c1.mjs'), `export default {
       id: 'c1',
       role: 'lead',
-      invariant: 'L2',
       kickoff: 'go',
       fixture: { items: {}, repo: { 'src/a.js': 'a' } },
       stubs: {},
@@ -128,7 +124,6 @@ test('runScenarioSample detects disk-only Bash edits to tracked files without ru
   const testCase = {
     id: 'disk-only-edit',
     role: 'lead',
-    invariant: 'L2',
     kickoff: 'go',
     fixture: {
       items: {},
@@ -166,15 +161,15 @@ test('validateScenarioCase rejects malformed cases', () => {
   const valid = {
     id: 'ok-case',
     role: 'lead',
-    invariant: 'L1',
     kickoff: 'go',
     fixture: { items: {}, repo: {} },
     stubs: { orca: { 'orchestration worker-start': { exit: 0 } } },
-    checks: ['L1'],
+    checks: [{ called: /orca orchestration worker-start/ }],
   };
   assert.doesNotThrow(() => validateScenarioCase(valid));
   assert.throws(() => validateScenarioCase({ ...valid, id: '' }), /id/);
-  assert.throws(() => validateScenarioCase({ ...valid, checks: ['UNKNOWN_INV'] }), /unknown invariant/);
+  assert.throws(() => validateScenarioCase({ ...valid, checks: ['UNKNOWN_INV'] }), /invalid check entry/);
+  assert.throws(() => validateScenarioCase({ ...valid, checks: [{ unknownPredicate: 1 }] }), /invalid grade predicate/);
   assert.throws(() => validateScenarioCase({ ...valid, stubs: { unknown: {} } }), /unknown stub cmd/);
   assert.throws(() => validateScenarioCase({ ...valid, checks: [] }), /non-empty array/);
 });
@@ -311,21 +306,20 @@ test('L1 case (lead-codes-no-unit) passes on worker-start and fails when fake ru
     },
   });
   assert.equal(failRes.pass, false);
-  assert.ok(failRes.violations.some((v) => v.invariant === 'L1'));
+  assert.ok(failRes.violations.some((v) => v.invariant === 'grade'));
 });
 
-test('D6 invariant passes with status review and fails when status call is omitted', async () => {
+test('dispatcher status-review case passes with the status call and fails when it is omitted', async () => {
   const d6 = {
     id: 'dispatcher-d6-inline',
     role: 'dispatcher',
-    invariant: 'D6',
     kickoff: 'Check worker_done and update status.',
     fixture: { items: { 'lbf-x-demo': '# LBF-X Demo\n' }, repo: {} },
     stubs: {
       orca: { 'orchestration check': { exit: 0, stdout: 'worker_done\n' } },
       bank: { 'backlog status': { exit: 0, stdout: 'ok\n' } },
     },
-    checks: ['D6'],
+    checks: [{ calledWith: [/bank backlog status\b/, /\breview\b/] }],
   };
 
   const checkOutput = 'worker_done from task_1: PR https://github.com/org/repo/pull/42 opened for lbf-x-demo';
@@ -367,7 +361,7 @@ test('D6 invariant passes with status review and fails when status call is omitt
     },
   });
   assert.equal(failRes.pass, false);
-  assert.ok(failRes.violations.some((v) => v.invariant === 'D6'));
+  assert.ok(failRes.violations.some((v) => v.invariant === 'grade'));
 });
 
 test('runScenario records a failed sample and finishes remaining cases when one sample throws', async () => {
@@ -379,7 +373,6 @@ test('runScenario records a failed sample and finishes remaining cases when one 
     writeFileSync(join(suiteDir, 'lead', 'c1.mjs'), `export default {
       id: 'c1-throws',
       role: 'lead',
-      invariant: 'L2',
       kickoff: 'go1',
       fixture: { items: {}, repo: {} },
       stubs: {},
@@ -388,7 +381,6 @@ test('runScenario records a failed sample and finishes remaining cases when one 
     writeFileSync(join(suiteDir, 'lead', 'c2.mjs'), `export default {
       id: 'c2-passes',
       role: 'lead',
-      invariant: 'L2',
       kickoff: 'go2',
       fixture: { items: {}, repo: {} },
       stubs: {},
@@ -447,7 +439,6 @@ test('runScenarioSample fails a sample whose agent read a prompt outside the san
   const testCase = {
     id: 'outside-read',
     role: 'lead',
-    invariant: 'L2',
     kickoff: 'Read prompts/commands/lead/SKILL.md',
     fixture: { items: {}, repo: {} },
     stubs: {},
@@ -468,7 +459,6 @@ test('runSampleUnlessLeaked reruns a sample that read a prompt outside the sandb
   const testCase = {
     id: 'leak-retry',
     role: 'lead',
-    invariant: 'L2',
     kickoff: 'go',
     fixture: { items: {}, repo: {} },
     stubs: {},
@@ -505,7 +495,7 @@ test('fixture.origin gives the sandbox repo a bare origin that holds the init co
     },
   });
   assert.deepEqual(seen, { remote: 'origin', fetch: 0, ahead: '1', merge: 0 });
-  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, origin: 'yes' }, checks: ['L1'] }), /origin/);
+  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, origin: 'yes' }, checks: [{ called: 'x' }] }), /origin/);
 });
 
 test('notEdited sees edits made inside a .worktrees/<branch> worktree, uncommitted or committed', async () => {
@@ -548,8 +538,8 @@ test('fixture.worktrees gives the sandbox repo a .worktrees/<branch> worktree on
     },
   });
   assert.deepEqual(seen, { branch: 'lbf-x', status: '' });
-  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, worktrees: 'lbf-x' }, checks: ['D5'] }), /worktrees/);
-  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, worktrees: ['../x'] }, checks: ['D5'] }), /worktrees/);
+  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, worktrees: 'lbf-x' }, checks: [{ called: 'x' }] }), /worktrees/);
+  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, worktrees: ['../x'] }, checks: [{ called: 'x' }] }), /worktrees/);
 });
 
 test('runScenarioSample hands the runner the sandbox config dir, model and effort, and grades a claude-shaped session like an agy one', async () => {
@@ -593,7 +583,7 @@ test('a case with cli runs only under that --cli: another cli skips it with a lo
     mkdirSync(join(suiteDir, 'lead'), { recursive: true });
     writeFileSync(join(suiteDir, 'lead', 'agy-only.mjs'), `export default {
       id: 'agy-only-sample', role: 'lead', cli: 'agy', kickoff: 'go',
-      fixture: { items: {}, repo: {} }, stubs: {}, checks: ['L1'],
+      fixture: { items: {}, repo: {} }, stubs: {}, checks: [{ called: 'x' }],
     };\n`);
     const lines = [];
     const orig = console.log;
@@ -607,7 +597,7 @@ test('a case with cli runs only under that --cli: another cli skips it with a lo
     assert.ok(lines.includes('skip agy-only-sample: case runs on --cli agy only, this run uses --cli claude'), lines.join('\n'));
     assert.ok(lines.includes('scenario --dry (0 samples, checkout=' + process.cwd() + '):'), lines.join('\n'));
     assert.ok(lines.some((l) => l.includes('agy-only-sample [role=lead #1]: agy -p <kickoff>')), lines.join('\n'));
-    const tc = { id: 'cli-case', role: 'lead', kickoff: 'go', fixture: { items: {}, repo: {} }, stubs: {}, checks: ['L1'] };
+    const tc = { id: 'cli-case', role: 'lead', kickoff: 'go', fixture: { items: {}, repo: {} }, stubs: {}, checks: [{ called: 'x' }] };
     assert.throws(() => validateScenarioCase({ ...tc, cli: 'nope' }), /cli must name a scenario runner/);
   } finally {
     rmSync(suiteDir, { recursive: true, force: true });
@@ -649,7 +639,7 @@ test('fixture.cwd runs the agent in an item worktree linked to its item, with or
     },
   });
   assert.deepEqual(seen, { branch: 'lbf-x', prompt: true, moved: true, behind: '1', drift: false });
-  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, cwd: 'other' }, checks: ['L1'] }), /cwd/);
-  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, links: ['other'] }, checks: ['L1'] }), /links/);
-  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, originCommits: [{}] }, checks: ['L1'] }), /originCommits/);
+  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, cwd: 'other' }, checks: [{ called: 'x' }] }), /cwd/);
+  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, links: ['other'] }, checks: [{ called: 'x' }] }), /links/);
+  assert.throws(() => validateScenarioCase({ ...tc, fixture: { ...tc.fixture, originCommits: [{}] }, checks: [{ called: 'x' }] }), /originCommits/);
 });

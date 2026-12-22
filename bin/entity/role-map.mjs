@@ -1,7 +1,7 @@
 // Role map entity: the one owner of Orca terminal-handle -> role registration, agent-launch records, spawning marker, polling lookup, miss logging and worker-session tracking under .cache.
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { cfg } from '../infra/config.mjs';
 import { tryJson, writeJson } from '../infra/util.mjs';
@@ -316,19 +316,4 @@ export function readDispatcherSession(proj, bank = BANK) {
     address: typeof v.address === 'string' ? v.address.trim() : '',
     registeredAt: typeof v.registeredAt === 'string' ? v.registeredAt : '',
   };
-}
-
-/** @param {string} proj @param {{ address: string, sessionId?: string, bank?: string, now?: number }} opts */
-export function writeDispatcherRegistration(proj, { address, sessionId = '', bank = BANK, now = Date.now() }) {
-  if (!proj || typeof proj !== 'string') throw new Error('project name required');
-  const cleanAddr = String(address || '').trim();
-  if (!cleanAddr) throw new Error('dispatcher address required');
-  const cleanSid = String(sessionId || '').trim();
-  initCacheDir(bank);
-  const roleFile = dispatcherRolePath(proj, bank);
-  mkdirSync(dirname(roleFile), { recursive: true });
-  writeFileSync(roleFile, `${cleanAddr}\n`);
-  const rec = { sessionId: cleanSid, address: cleanAddr, registeredAt: new Date(now).toISOString() };
-  writeJson(dispatcherSessionPath(proj, bank), rec);
-  return rec;
 }

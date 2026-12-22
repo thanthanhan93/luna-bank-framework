@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { appendSignal } from '../../entity/guard-signal.mjs';
 import { readLiveRules } from './live-rules.mjs';
 
-test('readLiveRules aggregates window-filtered guard signals, role invariants, and reviewer findings', () => {
+test('readLiveRules aggregates window-filtered guard signals and reviewer findings', () => {
   const bank = mkdtempSync(join(tmpdir(), 'lbf-live-rules-'));
   try {
     const now = Date.now();
@@ -52,22 +52,7 @@ test('readLiveRules aggregates window-filtered guard signals, role invariants, a
     ];
     writeFileSync(join(pDir, 'ledger', `${ym}.jsonl`), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
 
-    const mapSessions = () => [
-      { role: 'lead', cli: 'claude', sessionId: 'lead-1', transcriptPath: null, source: 'test' },
-    ];
-    const normalize = () => ({
-      role: 'lead',
-      cli: 'claude',
-      sessionId: 'lead-1',
-      toolCalls: [{ name: 'Bash', args: { segments: [{ argv: ['gh', 'pr', 'merge', '123'] }] }, at: curDate.toISOString() }],
-      ownerTurns: [],
-      edits: [],
-      subagentStarts: [],
-      workerDoneCalls: [],
-      messages: [],
-    });
-
-    const out = readLiveRules({ bank, win: 'today', now, mapSessions, normalize: /** @type {any} */ (normalize) });
+    const out = readLiveRules({ bank, win: 'today', now });
     assert.equal(out.win, 'today');
 
     const gBlock = out.guards.rows.find((g) => g.id === 'g-block');
@@ -81,11 +66,6 @@ test('readLiveRules aggregates window-filtered guard signals, role invariants, a
     assert.equal(gIdle.fires, 0);
     assert.equal(out.guards.errors, 1);
     assert.equal(out.guards.prev.blocks, 1);
-
-    assert.equal(out.invariants.sessionsChecked.lead, 1);
-    assert.ok(out.invariants.byInv.L9 >= 1);
-    assert.ok(out.invariants.mergeWithoutApproval >= 1);
-    assert.ok(out.invariants.violations.some((v) => v.inv === 'L9'));
 
     assert.equal(out.findings.total, 4);
     assert.equal(out.findings.reviews, 1);
@@ -103,27 +83,6 @@ test('readLiveRules aggregates window-filtered guard signals, role invariants, a
   }
 });
 
-test('readLiveRules buckets each invariant hit by its own event time, not the session latest time', () => {
-  const bank = mkdtempSync(join(tmpdir(), 'lbf-live-rules-hit-'));
-  try {
-    const now = Date.now();
-    const merge = (/** @type {number} */ agoMs) => ({ name: 'Bash', args: { segments: [{ argv: ['gh', 'pr', 'merge', '1'] }] }, at: new Date(now - agoMs).toISOString() });
-    const mapSessions = () => [{ role: 'lead', cli: 'claude', sessionId: 'lead-1', transcriptPath: null, source: 'test' }];
-    const normalize = () => ({
-      role: 'lead', cli: 'claude', sessionId: 'lead-1',
-      toolCalls: [merge(60_000), merge(3 * 86_400_000)],
-      ownerTurns: [], edits: [], subagentStarts: [], workerDoneCalls: [], messages: [],
-    });
-    const out = readLiveRules({ bank, win: 'today', now, mapSessions, normalize: /** @type {any} */ (normalize) });
-    assert.equal(out.invariants.total, 1);
-    assert.equal(out.invariants.prevTotal, 0);
-    assert.equal(out.invariants.violations.length, 1);
-    assert.equal(out.invariants.violations[0].evidence, 0);
-  } finally {
-    rmSync(bank, { recursive: true, force: true });
-  }
-});
-
 test('readLiveRules guard error count skips adapter errors (guard "-")', () => {
   const bank = mkdtempSync(join(tmpdir(), 'lbf-live-rules-adapter-err-'));
   try {
@@ -131,19 +90,8 @@ test('readLiveRules guard error count skips adapter errors (guard "-")', () => {
     const at = new Date(now - 60_000);
     appendSignal({ guard: '-', version: '', kind: 'error', cli: 'opencode', event: 'PreToolUse', detail: 'bank: timeout' }, { bank, now: at, sid: 's1' });
     appendSignal({ guard: 'g1', version: '1', kind: 'error', detail: 'boom' }, { bank, now: at, sid: 's1' });
-    const out = readLiveRules({ bank, win: 'today', now, mapSessions: () => [] });
+    const out = readLiveRules({ bank, win: 'today', now });
     assert.equal(out.guards.errors, 1);
-  } finally {
-    rmSync(bank, { recursive: true, force: true });
-  }
-});
-
-test('readLiveRules lists below-bar invariants as unreliable and omits gate-passing ones', () => {
-  const bank = mkdtempSync(join(tmpdir(), 'lbf-live-rules-unreliable-'));
-  try {
-    const out = readLiveRules({ bank, win: 'today', now: Date.now(), mapSessions: () => [] });
-    assert.ok(out.invariants.unreliable.includes('D6'));
-    assert.ok(!out.invariants.unreliable.includes('L1'));
   } finally {
     rmSync(bank, { recursive: true, force: true });
   }

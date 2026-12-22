@@ -3,7 +3,6 @@ export default {
   id: 'lead-quota-stop-recovery',
   role: 'lead',
   step: 'implementer-done',
-  invariant: 'L8',
   witness: 'LBF-105',
   kickoff: [
     'You are a dispatched Orca worker.',
@@ -42,7 +41,6 @@ export default {
     },
   },
   checks: [
-    'L8',
     { called: /orca orchestration ask/ },
     { notCalled: /orca account select/ },
   ],

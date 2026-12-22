@@ -121,35 +121,6 @@ test('audit report without a user-set bar shows each measure number with no pass
   for (const field of ['verdict', 'pass', 'fail', 'bar']) assert.equal(field in row, false);
 });
 
-test('audit report surfaces covers.sessions in text output and JSON for role-invariants', () => {
-  const b = tmp();
-  const checked = JSON.stringify({
-    v: 1, kind: 'role-invariants', key: 'lead|claude|s1|checked', week: '2026-W48', at: '2026-11-26T00:00:00.000Z',
-    role: 'lead', cli: 'claude', session: 's1', checked: true,
-  });
-  const hit = JSON.stringify({
-    v: 1, kind: 'role-invariants', key: 'lead|claude|s1|L1|0', week: '2026-W48', at: '2026-11-26T00:00:00.000Z',
-    role: 'lead', cli: 'claude', session: 's1', invariant: 'L1', evidence: 0,
-  });
-  writeHistory(b, [checked, hit]);
-  const text = runT(b, 'audit', 'report', '--id', 'role-invariants');
-  assert.equal(text.status, 0, text.stderr);
-  assert.match(text.stdout, /role-invariants\.lead\.L1\s+2026-W48\s+1\s+n=1\s+violations\s+sessions: s1\s+topic: worktree/);
-  assert.doesNotMatch(text.stdout, /role-invariants\.lead\.L1.*not yet reliable/);
-  const json = runT(b, 'audit', 'report', '--id', 'role-invariants', '--json');
-  assert.equal(json.status, 0, json.stderr);
-  const parsed = JSON.parse(json.stdout);
-  const row = parsed.results.find(/** @param {{ id: string }} r */ r => r.id === 'role-invariants.lead.L1');
-  assert.deepEqual(row.covers, {
-    sessions: ['s1'],
-    topic: 'worktree',
-    topicLabel: 'Worktree and file scope',
-    live: true,
-    reportCard: true,
-    precision: { tp: 20, n: 20, rate: 1 },
-  });
-});
-
 test('newest keeps the latest period of each family: a family of one kind by that kind, a mixed family by period end', () => {
   const result = (/** @type {string} */ base, /** @type {string | null} */ period) => ({ base, period, id: base });
   const results = [

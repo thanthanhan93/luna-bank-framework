@@ -125,16 +125,12 @@ test('extractSeries matches non-period rows with trailing ISO week in id', () =>
   assert.deepEqual(shaped.counts, [74]);
 });
 
-test('aggregateSuffixSeries sums or means across real suffixes and filters role-invariants violations', () => {
+test('aggregateSuffixSeries sums or means across real suffixes', () => {
   const rows = [
     { id: 'session-cost-usd-per-week.claude-code', period: '2026-W47', value: 10, n: 5, unit: 'usd' },
     { id: 'session-cost-usd-per-week.opencode', period: '2026-W47', value: 20, n: 10, unit: 'usd' },
     { id: 'session-cache-hit-share.claude-code', period: '2026-W47', value: 0.8, n: 10, unit: 'share' },
     { id: 'session-cache-hit-share.opencode', period: '2026-W47', value: 0.4, n: 10, unit: 'share' },
-    { id: 'role-invariants.checked.lead.claude', period: '2026-W48', value: 23, n: 23, unit: 'sessions' },
-    { id: 'role-invariants.lead.L1', period: '2026-W48', value: 3, n: 3, unit: 'violations' },
-    { id: 'role-invariants.dispatcher.D2', period: '2026-W48', value: 8, n: 8, unit: 'violations' },
-    { id: 'role-invariants.precision.L1', period: '2026-W48', value: 1, n: 20, unit: 'share' },
   ];
 
   const cost = aggregateSuffixSeries(kinded(rows, 'sum'), 'session-cost-usd-per-week', { per: 'week', nowWeek: '2026-W49' });
@@ -142,13 +138,6 @@ test('aggregateSuffixSeries sums or means across real suffixes and filters role-
 
   const cache = aggregateSuffixSeries(kinded(rows, 'mean'), 'session-cache-hit-share', { per: 'week', nowWeek: '2026-W49' });
   assert.ok(Math.abs((cache.values[0] ?? 0) - 0.6) < 1e-9);
-
-  const viol = aggregateSuffixSeries(kinded(rows, 'sum'), 'role-invariants', {
-    per: 'week',
-    nowWeek: '2026-W49',
-    filter: (suffix, r) => !suffix.startsWith('checked.') && r.unit === 'violations',
-  });
-  assert.deepEqual(viol.values, [11]);
 });
 
 test('aggregateSuffixSeries keeps non-week suffix rows: non-period sums latest row per suffix, month-only shapes a month series', () => {

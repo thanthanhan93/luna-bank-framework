@@ -187,7 +187,6 @@ export const GAPS = {
   G9: 'G9: hook latency for opencode and agy',
   G10: 'G10: local test run results',
   collector: 'New collector: adapters write each error or hook heartbeat as a signal row with cli and event',
-  sample: 'Hand-labelled precision sample per invariant (LBF-104)',
 };
 
 /** @param {string} g */

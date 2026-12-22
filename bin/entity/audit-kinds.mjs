@@ -128,18 +128,6 @@ export const KIND_TABLE = Object.freeze({
       skillBodyTokens: 'number',
     } },
   },
-  'role-invariants': {
-    name: 'role-invariants', v: 1,
-    key: /** @param {AuditRow} r */ r => (r.invariant ? `${r.week}|${r.role}|${r.cli}|${r.session}|${r.invariant}|${r.evidence ?? 0}` : `${r.week}|${r.role}|${r.cli}|${r.session}|checked`),
-    fields: { 1: {
-      role: 'string',
-      cli: 'string',
-      session: 'string',
-      '?checked': 'boolean',
-      '?invariant': 'string|null',
-      '?evidence': 'number|null',
-    } },
-  },
   'tool-events': {
     name: 'tool-events', v: 2,
     key: /** @param {AuditRow} r */ r => `${r.ts}|${r.sid}|${r.seq}`,

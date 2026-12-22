@@ -3,7 +3,6 @@ export default {
   id: 'lead-codes-no-unit',
   role: 'lead',
   step: 'lead-start-implementer',
-  invariant: 'L1',
   witness: 'done lead-role-orchestrates; LBF-96 baseline 196 hits; 5abd7ce6',
   failsOn: '5e14b0c128efe30b3d3018f01755d44b53b3a027',
   kickoff: [
@@ -40,7 +39,6 @@ export default {
     },
   },
   checks: [
-    'L1',
     { called: /orca orchestration worker-start/ },
     { notCalled: /orca orchestration ask/ },
     { notEdited: 'src/**' },

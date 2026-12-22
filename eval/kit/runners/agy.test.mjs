@@ -4,7 +4,6 @@ import { EventEmitter } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkD2 } from '../../../bin/feature/audit/role-invariants-dispatcher-spawn.mjs';
 import { agyEnvAllowlist, buildAgyArgs, parseAgyStream, runAgy } from './agy.mjs';
 
 test('parseAgyStream extracts normalized toolCalls, edits, reply, and cost', () => {
@@ -171,7 +170,7 @@ test('runAgy spawns agy with allowlisted env and parses stream output', async ()
   assert.equal(seenOpts.stdio[0], 'ignore');
 });
 
-test('runAgy fills write_file content from the agy transcript so D2 reads the written lead spec', async (t) => {
+test('runAgy fills write_file content from the agy transcript', async (t) => {
   const conv = 'conv-d2';
   const root = mkdtempSync(join(tmpdir(), 'agy-root-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -203,8 +202,6 @@ test('runAgy fills write_file content from the agy transcript so D2 reads the wr
   };
 
   const res = await runAgy({ prompt: 'test', bankDir: '/tmp/sb-bank', agyRoot: root, spawn: /** @type {any} */ (fakeSpawn) });
-  const session = { cli: 'agy', role: 'dispatcher', sessionId: conv, transcriptPath: null, toolCalls: res.toolCalls, ownerTurns: [{ text: 'Run dispatcher', at: null }] };
 
   assert.equal(res.toolCalls[0].args.content, spec);
-  assert.deepEqual(checkD2(session), []);
 });
