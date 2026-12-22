@@ -94,8 +94,8 @@ export function readRoleEntry(handle, bank = BANK) {
 /** @param {string} handle @param {string} [bank] */
 export const launchEntryPath = (handle, bank = BANK) => (isValidHandle(handle) ? join(roleMapDir(bank), `${handle}.launch.json`) : '');
 
-/** @param {string} handle @param {{ cli: string, model?: string, worktree?: string, bank?: string, now?: number }} [opts] */
-export function writeLaunchEntry(handle, { cli, model = '', worktree = '', bank = BANK, now = Date.now() } = {}) {
+/** @param {string} handle @param {{ cli?: string, model?: string, worktree?: string, bank?: string, now?: number }} [opts] */
+export function writeLaunchEntry(handle, { cli = '', model = '', worktree = '', bank = BANK, now = Date.now() } = {}) {
   if (!isValidHandle(handle)) throw new Error(`invalid terminal handle: ${String(handle || '')}`);
   initCacheDir(bank);
   const entry = {
