@@ -113,7 +113,7 @@ async function runVariant({ variant, framework, agentsDir, models, repeat, jobs,
   const used = [...new Set(CASES.filter(c => !only || only.includes(c.id)).map(c => c.agent))], files = {};
   for (const k of used) {
     files[k] = join(agentsDir, AGENTS[k].file);
-    if (!existsSync(files[k])) { console.error(`${k} agent not found: ${files[k]}`); process.exit(2); }
+    if (!existsSync(files[k])) { console.error(`${k} agent not found: ${files[k]}`); return { ok: false, exitCode: 2, recs: [] }; }
   }
   const calls = plan(models, repeat, only);
 
@@ -190,22 +190,32 @@ async function main() {
 
   const runBoth = opt.old && opt.new;
   const oldCo = opt.old ? createOldCheckout(REPO) : null;
+  let exitCode = null;
   try {
     if (runBoth) {
       const oldRes = await runVariant({ ...opt, variant: 'old', framework: oldCo.path, agentsDir: join(oldCo.path, 'prompts/commands/curate/agents') });
-      const newRes = await runVariant({ ...opt, variant: 'new' });
-      if (opt.dry) process.exit(oldRes.ok && newRes.ok ? 0 : 1);
-      const samples = [...oldRes.recs, ...newRes.recs].map(r => ({ id: `${r.model}:${r.case}`, variant: r.variant, pass: r.pass, cost: r.cost ?? 0 }));
-      console.log('\n' + formatReportTable(summarizeCases(samples)));
+      if (oldRes.exitCode) {
+        exitCode = oldRes.exitCode;
+      } else {
+        const newRes = await runVariant({ ...opt, variant: 'new' });
+        if (newRes.exitCode) exitCode = newRes.exitCode;
+        else if (opt.dry) exitCode = oldRes.ok && newRes.ok ? 0 : 1;
+        else {
+          const samples = [...oldRes.recs, ...newRes.recs].map(r => ({ id: `${r.model}:${r.case}`, variant: r.variant, pass: r.pass, cost: r.cost ?? 0 }));
+          console.log('\n' + formatReportTable(summarizeCases(samples)));
+        }
+      }
     } else {
       const fw = oldCo ? oldCo.path : opt.framework;
       const ad = oldCo && !opt.hasExplicitAgentsDir ? join(oldCo.path, 'prompts/commands/curate/agents') : opt.agentsDir;
       const res = await runVariant({ ...opt, variant: null, framework: fw, agentsDir: ad });
-      if (opt.dry) process.exit(res.ok ? 0 : 1);
+      if (res.exitCode) exitCode = res.exitCode;
+      else if (opt.dry) exitCode = res.ok ? 0 : 1;
     }
   } finally {
     oldCo?.remove();
   }
+  if (exitCode !== null) process.exit(exitCode);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
