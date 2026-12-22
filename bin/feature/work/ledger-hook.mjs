@@ -10,6 +10,9 @@ import { isValidHandle, orcaTerminalHandle, readRoleEntry, roleMode, writeRoleEn
 import { hasFlag, readFlag, splitCommandSegments } from '../../infra/shell-parse.mjs';
 
 const REVIEWER_ROLES = new Set(['reviewer', 'thermo-nuclear-reviewer']);
+const GENERIC_WORKER_TYPES = new Set(['poteto-agent']);
+/** @param {unknown} role */
+const isRefinableRole = role => role === '?' || role === GENERIC_ROLE || GENERIC_WORKER_TYPES.has(/** @type {string} */ (role));
 const AGENT_TYPE_ROLES = /** @type {Record<string, string>} */ ({
   'thermo-nuclear-code-quality-review-subagent': 'thermo-nuclear-reviewer',
   'thermo-nuclear-review-subagent': 'thermo-nuclear-reviewer',
@@ -164,7 +167,7 @@ function parseOrcaWorkerStartOutputs(resp) {
 function handleSubagentStart(event, { bank, cwd, env, cli }) {
   const childSession = event.agent_id || null;
   let role = normalizeRole(event.agent_type);
-  if (role === '?' || role === GENERIC_ROLE) {
+  if (isRefinableRole(role)) {
     const fromPrompt = roleFromSpec(event.prompt);
     if (fromPrompt !== '?') role = fromPrompt;
   }
@@ -194,7 +197,7 @@ function handleSubagentDispatch(event, { bank, cwd, env, cli }) {
   const childSession = resp.agentId ?? resp.sessionID ?? resp.metadata?.sessionID ?? resp.output?.sessionID ?? null;
   const rawType = input.subagent_type ?? input.type_name ?? input.agent ?? input.role ?? '';
   let role = normalizeRole(rawType);
-  if (role === '?' || role === GENERIC_ROLE) {
+  if (isRefinableRole(role)) {
     const fromPrompt = roleFromSpec(input.prompt);
     if (fromPrompt !== '?') role = fromPrompt;
   }
@@ -550,7 +553,7 @@ function handleSubagentStop(event, { bank, cwd, env, cli }) {
   const matched = proj && !first ? matchSubagentDispatch(rows, { cli, actor, childSession, session }) : null;
   let role = first ? first.role : normalizeRole(event.agent_type);
   if (cli === 'claude' && role === '?' && !matched && !first) return;
-  if (matched?.role && matched.role !== '?' && (role === '?' || role === GENERIC_ROLE)) role = matched.role;
+  if (matched?.role && matched.role !== '?' && isRefinableRole(role)) role = matched.role;
   const br = branch(cwd) || '';
   const claimed = proj && br && br !== '?' && br !== 'HEAD' ? claimedBy(proj, br, bank) : '';
   const item = first ? first.item || undefined : claimed || matched?.item || undefined;
