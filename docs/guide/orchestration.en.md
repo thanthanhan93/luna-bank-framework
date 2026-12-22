@@ -88,11 +88,10 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
 
 === "1. Create worktree & claim"
 
-    The coordinator creates the worktree off `origin/main` and records the link to the backlog item from the main checkout:
+    The coordinator runs one command from the repo's main checkout; it fetches, creates `.worktrees/<id>` on branch `<id>` off `origin/<default-branch>`, claims, assigns and sets `running`, then prints the absolute worktree path:
 
     ```sh
-    git worktree add .worktrees/<id> -b <id> origin/main
-    bank backlog claim <id> --branch <id> --checkout <git-common-dir>
+    bank backlog start <id> --assignee <agent>
     ```
 
     An item without a `key:` uses `<id>` for both the branch and the worktree name.
@@ -235,7 +234,7 @@ sequenceDiagram
 ## How does a lead run an item and report?
 
 A single `/lead <id> [preset]` kickoff is enough to bind a session to one backlog item and run it to a merge-ready PR; the lead never merges.
-The lead reports to **the coordinator** (a bot or you): when the kickoff carries a Task/Dispatch ID, the worktree and claim already exist and the coordinator moves item lanes; when you invoke it directly, the lead creates `.worktrees/<id>`, runs `bank backlog claim`, and moves lanes per `prompts/protocol/kanban.md`.
+The lead reports to **the coordinator** (a bot or you): when the kickoff carries a Task/Dispatch ID, the worktree and claim already exist and the coordinator moves item lanes; when you invoke it directly, the lead runs `bank backlog start` itself and moves lanes per `prompts/protocol/kanban.md`.
 The lead never edits item code, tests, or repo docs itself; it hires every `implementer`, `reviewer`, and `researcher` as an **in-session subagent** sharing `.worktrees/<id>` (no `isolation`); it starts no Orca worker and stays on the session's CLI, treats `prompts/pstack/models.md` as the starting point, and changes a model only per `prompts/protocol/protocol.md` `Dispatch` (reason recorded in a `DEFAULT:` comment).
 
 ```mermaid
@@ -273,7 +272,7 @@ If context passes the lead limit (`Context <N>k tokens, past the lead limit`), t
 
     - **One ticket, one repo:** work spanning two repos splits into two ordered tickets linked with `--waits-on`; the bot hires `researcher` only for deep reading before a ticket has a lead.
     - **Ticket check before launch:** the bot re-reads the ticket with `bank backlog show <id>` and starts a lead only when it holds the goal (`Intent:`), Todo lines with their checks, settled decisions, scope, and limits; everything the lead must know goes into the ticket, never only into a message.
-    - **Attach worktree under the bot:** after creating `.worktrees/<id>` and running `bank backlog claim`, the bot runs `orca worktree set --worktree path:<worktree> --parent-worktree current` so its own view lists every worktree it runs. Run it from the bot's home folder, never after `cd` into the repo: `current` resolves from the working directory, so running it inside the repo attaches the worktree to the repo's main checkout while still reporting success.
+    - **Attach worktree under the bot:** after running `bank backlog start <id> --assignee <agent>` (the command prints the absolute worktree path), the bot runs `orca worktree set --worktree path:<worktree> --parent-worktree current` so its own view lists every worktree it runs. Run it from the bot's home folder, never after `cd` into the repo: `current` resolves from the working directory, so running it inside the repo attaches the worktree to the repo's main checkout while still reporting success.
     - **Two-step terminal launch:** launch the terminal with `orca agent launch --agent <cli> --model <model> --surface terminal --worktree path:<worktree> --json`, then start the worker with `orca orchestration worker-start --terminal <handle> --spec-file <file>`.
     - **Minimal lead spec:** send only `/lead <id> <preset>` plus the `prompts/commands/lead/SKILL.md` read without duplicating lead steps; on `worker_done`, verify the PR, ledger review verdict on the final head, and session log before presenting the PR for merge approval.
 
@@ -282,7 +281,7 @@ If context passes the lead limit (`Context <N>k tokens, past the lead limit`), t
     |---|---|---|---|
     | 1 | Project bot / You | Clarifies the goal and writes an item with a testable `Intent`. | `ready` |
     | 2 | Project bot / You | Hands the item off to run (the bot launches a lead for its repo, or you hand it over directly). | `ready` |
-    | 3 | Coordinator | Creates worktree from `origin/main`, runs `bank backlog claim`. | `ready` |
+    | 3 | Coordinator | Runs `bank backlog start <id> --assignee <agent>`: creates worktree from `origin/main`, claims, assigns, sets `running`. | `running` |
     | 4 | Coordinator | Creates run (`run-create`), starts lead, registers lead's role. | `running` |
     | 5 | Lead | Splits item into units, writes briefs, hires in-session `implementer` subagents. | `running` |
     | 6 | Implementer, then reviewer | Implementer writes test and code; lead runs checks and hires an independent `reviewer` subagent on the SHA range. | `running` |
@@ -327,7 +326,7 @@ flowchart TD
 
 === "1. Create & claim worktree"
 
-    Creating a worktree and `claim` are separate steps: `git worktree add` creates the checkout directory on a new branch, while `bank backlog claim` only writes `<id>.claim` holding the branch name, the absolute path of `git-common-dir` (the shared `.git` directory), and a timestamp.
+    Creating a worktree and `claim` are separate steps: `git worktree add` creates the checkout directory on a new branch, while `bank backlog claim` only writes `<id>.claim` holding the branch name, the absolute path of `git-common-dir` (the shared `.git` directory), and a timestamp; `bank backlog start` bundles both into one command for the coordinator.
     From the main checkout, `--branch` and `--checkout` are required; rerunning `claim` is a no-op, claiming an already-claimed item prints `taken by`, and `bank backlog list` uses this link to flag `[drift: ...]` when `status:` disagrees with the PR or worktree.
     The claim-before-`worker-start` order is inferred from how the playbook places `--worktree`.
 
@@ -347,7 +346,7 @@ flowchart TD
     Also, on timeout or `unverifiable` status, there is not enough evidence that the worker exited, so the coordinator does not reclaim or rerun on silence alone; after three failed starts in the same retry chain, retries are blocked automatically.
 
 !!! danger "Never use `new-top-level` or rebase an open PR branch"
-    Never use Orca `new-top-level` to create a workspace because it checks out at the repo root and leaves an empty folder behind; create the worktree first with `git worktree add .worktrees/<id> -b <id> origin/main`.
+    Never use Orca `new-top-level` to create a workspace because it checks out at the repo root and leaves an empty folder behind; let `bank backlog start <id> --assignee <agent>` create the worktree for the item.
     Never rebase an open PR branch when `origin/main` moves ahead; always `git fetch` and merge `origin/main` in an Orca worker.
 
 ??? info "Interruption recovery reference and progress commands"

@@ -8,7 +8,7 @@ import { DATE_RE } from '../../infra/time.mjs';
 import { cacheRoot, initCacheDir } from '../../entity/cache.mjs';
 import { items as readBacklogItems, claimedBy, worktreeBranch } from '../../entity/backlog.mjs';
 import { readActions } from '../../entity/action-ledger.mjs';
-import { roleFromSpec } from './ledger-hook.mjs';
+import { isRefinableRole, roleFromSpec } from './ledger-hook.mjs';
 
 const TERMINAL_STATES = new Set(['succeeded', 'failed', 'stopped']);
 const SHOW_CACHE_FILE = 'orca-worker-show.json';
@@ -483,7 +483,11 @@ export async function workerStates(proj, { bank = BANK, orca = orcaJsonAsync, it
     if (cs) {
       const existingIdx = runIdxByChild.get(cs);
       if (existingIdx !== undefined) {
-        subagentRuns[existingIdx].disp = { ...disp, t: subagentRuns[existingIdx].disp.t || disp.t };
+        const prev = subagentRuns[existingIdx].disp;
+        const meta = { ...disp.meta };
+        if (!meta.model && prev.meta?.model) meta.model = prev.meta.model;
+        const role = isRefinableRole(disp.role) && !isRefinableRole(prev.role) ? prev.role : disp.role;
+        subagentRuns[existingIdx].disp = { ...disp, role, t: prev.t || disp.t, meta };
         continue;
       }
       runIdxByChild.set(cs, subagentRuns.length);

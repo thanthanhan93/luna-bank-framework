@@ -14,7 +14,7 @@ Orca's "no subagents" note is overridden: hiring in-session subagents is this ta
 - Preset: default `cheap`; Read `prompts/protocol/dispatch.md`, `prompts/pstack/models.md`.
 - Run `bank backlog show <id>`; Read `Plan:` if present.
 - Newest `HANDOFF: <log>` comment on ticket: Read that log's `Handoff:` first; verify leftover commits/edits via git; never redo finished work.
-- Owner-invoked: `git fetch`; create `.worktrees/<id>` (branch `<id>`) off `origin/<default-branch>` (`prompts/protocol/backlog.md` `Id`); `bank backlog claim <id> --branch <id> --checkout <git-common-dir>`; Read `prompts/protocol/kanban.md`.
+- Owner-invoked: run `bank backlog start <id> --assignee <agent>` (one command does the `git fetch`, `.worktrees/<id>` (branch `<id>`) off `origin/<default-branch>`, claim, assign and `running`; `prompts/protocol/backlog.md` `Commands` `start`); Read `prompts/protocol/kanban.md`.
 - Coordinator-spawned: worktree and claim exist; never run `bank backlog status`; use `bank backlog comment <id>` and `bank backlog todo`.
 
 ## Scope and delegation

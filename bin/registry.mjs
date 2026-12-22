@@ -38,6 +38,7 @@ export const COMMANDS = [
       'todo <id> --done <n,...>   mark 1-based open todo(s) done (open lines renumber after each call)',
       'todo <id> --replace <n> "<text>"   replace 1-based open todo n in place',
       'claim <id> [--branch <b> --checkout <dir>]   claim an item (--branch and --checkout together; without flags refuses main or detached HEAD)',
+      'start <id> --assignee <agent> [--by <author>]   one-command ticket start: git fetch origin, worktree .worktrees/<id> on branch <id> off origin/<default-branch>, claim, assign, status running; prints the absolute worktree path; rerun keeps finished steps and exits 0',
       'done <id> [--evidence <path>] [--force]   mark item done (--force overrides open children or gone-branch lock)',
       'release <id> [--force]   release item claim (--force only if owning branch is gone)',
       'drop <id> [--force]   delete an item (--force if claimed by another branch)',
