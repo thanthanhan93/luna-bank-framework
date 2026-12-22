@@ -110,6 +110,8 @@ export function splitCommandSegments(cmd) {
     cur += ch;
   }
   pushToken();
+  /** @type {Record<string, string>} */
+  const assignments = {};
   const parsed = segments
     .filter(seg => seg.tokens.length > 0)
     .map(seg => {
@@ -123,10 +125,35 @@ export function splitCommandSegments(cmd) {
       }
       let k = 0;
       while (k < filtered.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(filtered[k])) k++;
+      for (let a = 0; a < k; a++) {
+        const m = filtered[a].match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
+        if (m) assignments[m[1]] = m[2];
+      }
       return { tokens: filtered.slice(k), op: seg.op, heredocIdx };
     })
     .filter(seg => seg.tokens.length > 0);
-  return { segments: parsed, heredocs };
+  return { segments: parsed, heredocs, assignments };
+}
+
+/** The word a command token stands for: a literal, the default of ${VAR:-word}, or the value a VAR= assignment earlier in the same command holds (resolved transitively); the token itself when nothing resolves it.
+ * @param {string} token @param {Record<string, string> | Map<string, string>} [assignments] */
+export function resolveToken(token, assignments = {}) {
+  const read = (/** @type {string} */ name) => (assignments instanceof Map ? assignments.get(name) : assignments[name]);
+  /** @type {Set<string>} */
+  const seen = new Set();
+  let cur = String(token ?? '');
+  while (cur.includes('$')) {
+    if (seen.has(cur)) return cur;
+    seen.add(cur);
+    const withDefault = cur.match(/^\$\{([A-Za-z_][A-Za-z0-9_]*):-([^]*)\}$/);
+    const plain = cur.match(/^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/) || cur.match(/^\$([A-Za-z_][A-Za-z0-9_]*)$/);
+    const name = (withDefault || plain)?.[1];
+    if (!name) return cur;
+    const tracked = read(name);
+    if (tracked === undefined) return withDefault ? withDefault[2] : cur;
+    cur = tracked;
+  }
+  return cur;
 }
 
 /** @param {string[]} tokens @param {string} name */
