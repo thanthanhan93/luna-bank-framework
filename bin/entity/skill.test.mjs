@@ -295,7 +295,7 @@ test('frameworkSkills lists leaf skills only: no group folders, no walk into a s
 
 test('skillLines lists a nested framework skill with owner framework', () => {
   const fw = tmp(); mkFw(fw, 'grp/nested');
-  const out = skillLines({ frameworkDir: fw, skillsHome: tmp(), systemDir: tmp() }, tmp(), 'p');
+  const out = skillLines({ frameworkDir: fw, skillsHome: tmp(), systemDir: tmp() }, tmp(), ['p']);
   assert.deepEqual(out, [`nested | framework | ${join(fw, 'grp/nested/SKILL.md')} | d`]);
 });
 
@@ -306,7 +306,7 @@ test('skillLines excludes skillsHome and systemDir symlinks pointing into ARCHIV
   const archived = join(ARCHIVE_SKILLS_DIR, 'orchestration', 'orchestrate');
   symlinkSync(archived, join(home, 'orchestrate'));
   symlinkSync(archived, join(sys, 'orchestrate-sys'));
-  const out = skillLines({ frameworkDir: fw, skillsHome: home, systemDir: sys }, tmp(), 'p');
+  const out = skillLines({ frameworkDir: fw, skillsHome: home, systemDir: sys }, tmp(), ['p']);
   assert.deepEqual(out, []);
 });
 
@@ -321,7 +321,7 @@ test('real agent-skills and commands: top level holds only group/command folders
   for (const archived of ['pr', 'coordinator', 'orchestrate', 'orca-dispatch', 'writing-plans', 'pick-model', 'implementer-brief', 'delegate-to-subagent']) {
     assert.ok(!names.includes(archived), `archived skill must not be discovered: ${archived}`);
   }
-  const listed = skillLines({ frameworkDir: [FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR], skillsHome: tmp(), systemDir: tmp() }, tmp(), 'p');
+  const listed = skillLines({ frameworkDir: [FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR], skillsHome: tmp(), systemDir: tmp() }, tmp(), ['p']);
   for (const cmd of ['curate']) assert.ok(listed.some(l => l.startsWith(`${cmd} | framework |`)), `skillLines includes ${cmd}`);
   for (const archived of ['pr', 'coordinator', 'orchestrate', 'orca-dispatch', 'writing-plans', 'pick-model', 'implementer-brief', 'delegate-to-subagent']) {
     assert.ok(!listed.some(l => l.startsWith(`${archived} |`)), `archived skill must not appear in skillLines: ${archived}`);
@@ -427,7 +427,7 @@ test('frameworkSkills depth limit (5 ok, 6 skipped) and skillLines sorting/filte
   mkdirSync(join(sys, 'aaa-sys'), { recursive: true });
   writeFileSync(join(sys, 'aaa-sys', 'SKILL.md'), '---\nname: aaa-sys\ndescription: as\n---\n');
 
-  const lines = skillLines({ frameworkDir: fw, commandsDir: cmd, skillsHome: home, systemDir: sys }, bank, 'proj');
+  const lines = skillLines({ frameworkDir: fw, commandsDir: cmd, skillsHome: home, systemDir: sys }, bank, ['global', 'proj']);
   assert.equal(lines.some(l => l.startsWith('o-skill |')), false);
   assert.equal(lines.some(l => l.startsWith('my-cmd | framework |')), true);
   assert.equal(lines.some(l => l.startsWith('home-sys | system |') && l.includes('/SKILL.md |')), true);
@@ -442,8 +442,21 @@ test('frameworkSkills depth limit (5 ok, 6 skipped) and skillLines sorting/filte
   assert.deepEqual(sysNames, ['aaa-sys', 'home-sys', 'same']);
   const allOwners = lines.map(l => l.split(' | ')[1].split(':')[0]);
   assert.deepEqual(allOwners, ['bank', 'bank', 'bank', 'bank', 'bank', 'bank', 'framework', 'framework', 'framework', 'framework', 'framework', 'system', 'system', 'system']);
-  const inBankLines = skillLines({ frameworkDir: tmp(), skillsHome: join(bank, 'skills', 'other'), systemDir: tmp() }, bank, 'proj');
+  const inBankLines = skillLines({ frameworkDir: tmp(), skillsHome: join(bank, 'skills', 'other'), systemDir: tmp() }, bank, ['global', 'proj']);
   assert.equal(inBankLines.some(l => l.startsWith('o-skill |')), false);
+});
+
+test('skillLines lists bank skills of every passed scope', () => {
+  const bank = tmp();
+  mkSkill(bank, 'alpha');
+  mkdirSync(join(bank, 'skills', 'proj', 'p-skill'), { recursive: true });
+  writeFileSync(join(bank, 'skills', 'proj', 'p-skill', 'SKILL.md'), '---\nname: p-skill\ndescription: pd\n---\n');
+  mkdirSync(join(bank, 'skills', 'other', 'o-skill'), { recursive: true });
+  writeFileSync(join(bank, 'skills', 'other', 'o-skill', 'SKILL.md'), '---\nname: o-skill\ndescription: od\n---\n');
+  const owners = (/** @type {string[]} */ scopes) => skillLines({ frameworkDir: tmp(), skillsHome: tmp(), systemDir: tmp() }, bank, scopes)
+    .filter(l => l.includes(' | bank:')).map(l => l.split(' | ')[1]);
+  assert.deepEqual(owners(['global', 'proj', 'other']), ['bank:global', 'bank:other', 'bank:proj']);
+  assert.deepEqual(owners(['global', 'proj']), ['bank:global', 'bank:proj']);
 });
 
 test('readSettings and enabledPluginRoots: budget env and enabled plugins come from the settings files, later wins', () => {

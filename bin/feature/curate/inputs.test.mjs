@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, mkdirSync, readFileSync, existsSync, symlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp, mkbank, runT, put, KN } from '../../testkit.mjs';
+import { tmp, mkbank, runT, put, KN, putIn } from '../../testkit.mjs';
 import { today } from '../../infra/time.mjs';
 import { runFiles } from '../../entity/run.mjs';
 
@@ -236,6 +236,28 @@ test('curate-inputs: index covers the run project and global, not other scopes',
   assert.ok(index.includes('Run scope fact'), index);
   assert.ok(index.includes('Global fact'), index);
   assert.ok(!index.includes('Other scope fact'), index);
+});
+
+test('curate-inputs: rules, INDEX and skills cover claim-scope bank projects; a scope that is not a bank project is excluded', async () => {
+  clearSkills();
+  put(b, 'knowledge/other/note-o.md', KN('other note'));
+  put(b, 'rules/other/rule-o.md', '---\nsource: src/a.ts\n---\nother rule body\n');
+  mkSkill(b, 'skills/other/o1', SK('o1', 'Other scope skill.'));
+  mkSkill(b, 'skills/ghost/g1', SK('g1', 'Ghost scope skill.'));
+  const dir = join(b, '.cache', 'curate', 'claim-scope');
+  mkdirSync(dir, { recursive: true });
+  putIn(runFiles(dir).claimsLesson, JSON.stringify([{ id: 'a:1:1', scope: 'other' }, { id: 'g:1:1', scope: 'ghost' }]));
+  const code = await curateInputs({ run: 'claim-scope', dir, project: 'p' }, {}, emptyHome());
+  assert.equal(code, 0);
+  const rules = JSON.parse(readFileSync(runFiles(dir).rules, 'utf8')).map((/** @type {{ path: string }} */ r) => r.path);
+  assert.ok(rules.includes('rules/other/rule-o.md'), rules.join(','));
+  const index = readFileSync(runFiles(dir).index, 'utf8');
+  assert.ok(index.includes('## other'), index);
+  assert.ok(index.includes('- note-o: other note'), index);
+  assert.ok(!index.includes('## ghost'), index);
+  const skills = readFileSync(runFiles(dir).skills, 'utf8').split('\n').filter(Boolean);
+  assert.ok(skills.some(l => l.startsWith('o1 | bank:other |')), skills.join(','));
+  assert.ok(!skills.some(l => l.startsWith('g1 |')), skills.join(','));
 });
 
 test('curate-inputs: index.txt rows carry the full summary, collapsed to one line, not clipped at 80', async () => {

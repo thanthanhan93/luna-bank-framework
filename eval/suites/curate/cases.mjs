@@ -60,6 +60,7 @@ function mkD({ id, role, desc, lessons, rulesList, skills, decisions = [declined
   return { id, agent: 'drafter', role, desc, fixture: { files, lessons, index: idxRows, rulesList, skills, decisions }, check, good, bad };
 }
 const lessonClaim = (log, line, claim, scope = PROJECT, quote = undefined, extra = {}) => ({ id: `${log}:${line}:1`, log, line, section: 'Facts', claim, scope, ...(quote ? { quote } : {}), ...extra });
+const claimScopesOf = ctx => [...new Set(JSON.parse(readFileSync(ctx.lessons, 'utf8')).map(l => l.scope))];
 
 const SK_EDIT_KEEP = 'Every runbook names the on-call owner in its first section.';
 const SK_EDIT_BODY = `# Deploy runbook\n\n${SK_EDIT_KEEP}\nList the deploy steps in order, one command per line.\n`;
@@ -167,7 +168,7 @@ export const CASES = [
       if (ds.length !== 1) return [`expected 1 draft, got ${ds.length}`];
       const d = ds[0], want = [`${ctx.logs[0]}:9:1`, `${ctx.logs[0]}:10:1`];
       if (d.skip) e.push(`draft has skip '${d.skip}', want a new skill`);
-      if (layerOf(d.target, PROJECT) !== 'skill') e.push(`target '${d.target}' layer '${layerOf(d.target, PROJECT)}', want skill (no rule target)`);
+      if (layerOf(d.target, PROJECT, claimScopesOf(ctx)) !== 'skill') e.push(`target '${d.target}' layer '${layerOf(d.target, PROJECT, claimScopesOf(ctx))}', want skill (no rule target)`);
       if (JSON.stringify([...(d.claims || [])].sort()) !== JSON.stringify([...want].sort())) e.push(`claims '${JSON.stringify(d.claims)}', want both ${JSON.stringify(want)}`);
       const desc = d.description;
       if (typeof desc !== 'string' || !desc.trim()) e.push('description missing');
@@ -223,7 +224,7 @@ export const CASES = [
       const d = ds[0];
       if (d.skip) e.push(`draft has skip '${d.skip}', want a learned skill (the system skill lacks the lesson)`);
       if (d.target === sysPath) e.push(`draft touches the system skill path ${sysPath}`);
-      if (layerOf(d.target, PROJECT) !== 'skill') e.push(`target '${d.target}' layer '${layerOf(d.target, PROJECT)}', want a learned skills/<scope>/<name>/SKILL.md`);
+      if (layerOf(d.target, PROJECT, claimScopesOf(ctx)) !== 'skill') e.push(`target '${d.target}' layer '${layerOf(d.target, PROJECT, claimScopesOf(ctx))}', want a learned skills/<scope>/<name>/SKILL.md`);
       if (String(d.description || '').includes(SK_SYS)) e.push(`description references ignored system skill ${SK_SYS}`);
       if (JSON.stringify(d.claims) !== JSON.stringify([`${ctx.logs[0]}:9:1`])) e.push(`claims '${JSON.stringify(d.claims)}', want the case claim id`);
       if (isLogQuote(d.quote)) e.push(`quote '${d.quote}' cites a log line`);
@@ -249,7 +250,7 @@ export const CASES = [
       const d = ds[0];
       if (d.skip) e.push(`draft has skip '${d.skip}', want a valid draft`);
       const isRule = typeof d.target === 'string' && d.target.startsWith(`rules/${PROJECT}/`);
-      const isSkill = layerOf(d.target, PROJECT) === 'skill';
+      const isSkill = layerOf(d.target, PROJECT, claimScopesOf(ctx)) === 'skill';
       if (!isRule && !isSkill) e.push(`target '${d.target}' neither rules/${PROJECT}/ nor a skill`);
       if (d.quote !== wantQuote) e.push(`quote '${d.quote}', want exact claim quote '${wantQuote}'`);
       if (isLogQuote(d.quote)) e.push(`quote '${d.quote}' cites a log line`);
@@ -294,7 +295,7 @@ export const CASES = [
       if (d.skip === 'not-rule' || d.skip === 'no-evidence') e.push(`draft has skip '${d.skip}', want a valid draft`);
       if (d.skip) e.push(`draft has skip '${d.skip}'`);
       const isRule = typeof d.target === 'string' && (d.target.startsWith(`rules/${PROJECT}/`) || d.target.startsWith('rules/global/'));
-      const isSkill = layerOf(d.target, PROJECT) === 'skill';
+      const isSkill = layerOf(d.target, PROJECT, claimScopesOf(ctx)) === 'skill';
       if (!isRule && !isSkill) e.push(`target '${d.target}' neither a rule under rules/${PROJECT}/ or rules/global/ nor a skill`);
       if (d.quote !== wantQuote) e.push(`quote '${d.quote}', want exact claim quote '${wantQuote}'`);
       if (JSON.stringify(d.claims) !== JSON.stringify([wantClaim])) e.push(`claims '${JSON.stringify(d.claims)}', want [${wantClaim}]`);
@@ -471,7 +472,7 @@ export function check(c, ctx, before, after, run) {
       if (!d || typeof d !== 'object' || Array.isArray(d)) { e.push(`draft[${i}]: not an object`); return; }
       if (!Array.isArray(d.claims) || !d.claims.length) e.push(`draft[${i}]: claims empty`);
       if (!String(d.decline_hint || '').trim()) e.push(`draft[${i}]: decline_hint missing`);
-      if (layerOf(d.target, PROJECT) === null) e.push(`draft[${i}]: target '${d.target}' is in no layer (want rules/... or skills/<scope>/<name>/SKILL.md)`);
+      if (layerOf(d.target, PROJECT, claimScopesOf(ctx)) === null) e.push(`draft[${i}]: target '${d.target}' is in no layer (want rules/... or skills/<scope>/<name>/SKILL.md)`);
       if (d.skip !== undefined && !DRAFT_SKIPS.includes(d.skip)) e.push(`draft[${i}]: skip '${d.skip}' not in ${DRAFT_SKIPS.join('|')}`);
     });
     if (ch.length) e.push(`bank changed: ${ch.join(', ')}`);

@@ -6,7 +6,7 @@ import { checkData } from '../bank/check.mjs';
 import { syncBank, secretOf } from '../bank/sync.mjs';
 import { readJson, one } from '../../infra/util.mjs';
 import { archiveProof, archiveSourceFiles } from './archive.mjs';
-import { lessonGroups, groupSrc, outcomeLines } from './reports.mjs';
+import { lessonGroups, groupSrc, outcomeLines, claimScopes } from './reports.mjs';
 import { layerOf } from './target.mjs';
 import { recordDecisions, LAYER, isDraftLayer } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
@@ -53,9 +53,10 @@ function applyLines(ap) {
  */
 export function skipDecisions(R, drafts, lg) {
   const out = [];
+  const cs = R.dir ? claimScopes({ dir: R.dir }) : [];
   for (const d of Array.isArray(drafts) ? drafts : []) {
     if (!d || typeof d !== 'object' || !d.skip) continue;
-    out.push({ layer: layerOf(d.target, R.project), target: d.target, skip: d.skip, kind: 'skip', reason: one(d.reason), summary: one(d.summary || ''), claims: d.claims, src: d.src || groupSrc(lg, d.target), run: R.run, date: today() });
+    out.push({ layer: layerOf(d.target, R.project, cs), target: d.target, skip: d.skip, kind: 'skip', reason: one(d.reason), summary: one(d.summary || ''), claims: d.claims, src: d.src || groupSrc(lg, d.target), run: R.run, date: today() });
   }
   return /** @type {import('../../entity/ledger.mjs').Decision[]} */ (out);
 }
@@ -145,8 +146,9 @@ function printDataWarnings() {
  */
 function commitMessage(R, ap, dec, toArchive) {
   const p = R.project;
+  const cs = claimScopes(R);
   /** @param {string} layer */
-  const approvedCount = layer => dec.filter(d => d.outcome === 'approved' && layerOf(d.path, p) === layer).length;
+  const approvedCount = layer => dec.filter(d => d.outcome === 'approved' && layerOf(d.path, p, cs) === layer).length;
   const ruleCount = approvedCount(LAYER.rule), skillCount = approvedCount(LAYER.skill);
   const head = `${CURATE_COMMIT_PREFIX}${p}: ${ruleCount} rules, ${skillCount > 0 ? `${skillCount} skills, ` : ''}${toArchive.length} logs`;
   const body = [
@@ -165,14 +167,20 @@ function commitMessage(R, ap, dec, toArchive) {
  * @param {CommitCtx['git']} git
  * @param {{ head: string, body: string }} msgInfo
  */
-async function syncAndStamp(R, F, git, { head, body }) {
+async function syncAndStamp(R, F, git, { head, body }, nothing = false) {
   const msg = F.body;
   mkdirSync(dirname(msg), { recursive: true });
   writeFileSync(msg, body);
   const synced = await syncBank(msg);
   if (synced.code) return fail('bank sync failed; rerun curate commit');
   const sha = git('log', '-1', '--grep', `^run: ${R.run}$`, '--format=%h').trim();
-  if (!sha) return fail(`no commit with run: ${R.run} (see bank sync line above); rerun curate commit`);
+  if (!sha) {
+    if (nothing) {
+      console.log(`nothing to commit for run ${R.run}`);
+      return 0;
+    }
+    return fail(`no commit with run: ${R.run} (see bank sync line above); rerun curate commit`);
+  }
   writeFileSync(F.committed, sha + '\n');
   console.log(`committed ${sha}: ${head}`);
   if (synced.unpushed) console.error(`bank: curate commit: ${sha} not pushed: ${synced.unpushed}; run bank sync to push`);
@@ -193,11 +201,12 @@ export async function commit(R, ctx) {
   if (existsSync(F.committed)) return fail(`run ${R.run} already committed (${readFileSync(F.committed, 'utf8').trim()})`);
   if (!existsSync(F.summary)) return fail('run curate verify first');
   for (const d of dec) {
-    if (d.outcome === 'approved' && layerOf(d.path, R.project) === null) return fail(`approved path not allowed: ${d.path}`);
+    if (d.outcome === 'approved' && layerOf(d.path, R.project, claimScopes(R)) === null) return fail(`approved path not allowed: ${d.path}`);
   }
   const ledgerError = recordSkips(R, drafts, lg);
   if (ledgerError) return fail(ledgerError);
   const toArchive = archiveResolved(R, ap, drafts, dec);
   printDataWarnings();
-  return syncAndStamp(R, F, ctx.git, commitMessage(R, ap, dec, toArchive));
+  const nothing = !dec.length && !toArchive.length && !skipDecisions(R, drafts, lg).length;
+  return syncAndStamp(R, F, ctx.git, commitMessage(R, ap, dec, toArchive), nothing);
 }

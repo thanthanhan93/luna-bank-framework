@@ -38,6 +38,17 @@ test('runState: ready, reviewed, closed; a ready run 40 days old is still ready'
   assert.equal(runState(mkrun(c, 'r3', { status: { state: 'ready', at: now - 40 * D } }), now), 'ready');
 });
 
+test('runState: a closed run without committed.txt reads closed; pruneRuns prunes it like a closed run', () => {
+  const c = tmp(), now = Date.now();
+  const fresh = mkrun(c, 'r5', { status: { state: 'closed', at: now } });
+  assert.equal(runState(fresh, now), 'closed');
+  assert.equal(existsSync(runFiles(fresh).committed), false);
+  const old = mkrun(c, 'r6', { status: { state: 'closed', at: now - PRUNE_AFTER_MS - 1 } });
+  pruneRuns(c, now);
+  assert.ok(!existsSync(old), 'closed run pruned past the window');
+  assert.ok(existsSync(fresh), 'fresh closed run kept');
+});
+
 test('runState: running past RUN_FAILED_AFTER_MS is failed; fresh running stays running; failed is failed', () => {
   const c = tmp(), now = Date.now();
   assert.equal(runState(mkrun(c, 'r1', { status: { state: 'running', at: now - 4 * H } }), now), 'failed');

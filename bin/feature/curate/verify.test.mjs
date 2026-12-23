@@ -18,6 +18,32 @@ const coverRest = (/** @type {string} */ d, /** @type {string[]} */ claims) => {
 };
 const wDrafts = (/** @type {string} */ d, /** @type {unknown[]} */ arr) => putIn(runFiles(d).drafts, JSON.stringify(arr));
 
+/** flow() with the run's lesson claims rescoped: A -> 'other' (a bank project), B -> 'p', C -> 'global' */
+const scopeFlow = () => {
+  const x = flow((/** @type {string} */ b) => put(b, 'work/other/log/2026-01-01-0900-o.md', 'x\n', 60));
+  const c = (/** @type {string} */ log, /** @type {number} */ line, /** @type {string} */ scope) => ({ log, line, claim: 'claim text', label: 'lesson', scope, section: 's' });
+  putIn(runFiles(x.d).extractOut(1), JSON.stringify({ [x.A]: [c(x.A, 2, 'other')], [x.B]: [c(x.B, 8, 'p')], [x.C]: [c(x.C, 8, 'global')] }));
+  assert.equal(runT(x.b, 'curate', 'validate', '--run', x.id).status, 0);
+  return x;
+};
+const skillDraft = (/** @type {string[]} */ claims) => ({ target: 'skills/other/n/SKILL.md', summary: 'skill n', quote: 'user 2026-01-01 "hello"', description: 'Use when n.', decline_hint: 'h', claims });
+
+test('verify: a skill draft may target the scope of a claim in the draft when that project exists in the bank', () => {
+  const { b, id, d, A } = scopeFlow();
+  wDrafts(d, [skillDraft([`${A}:2:1`]), ...coverRest(d, [`${A}:2:1`])]);
+  const r = verify(b, id);
+  assert.equal(r.status, 0, r.stdout);
+});
+
+test('verify: a skill target under a bank-project scope held only by another draft\'s claims is refused', () => {
+  const { b, id, d, A, B } = scopeFlow();
+  wDrafts(d, [skillDraft([`${B}:8:1`]), ...coverRest(d, [`${B}:8:1`])]);
+  assert.ok(coverRest(d, [`${B}:8:1`]).some(x => x.claims.includes(`${A}:2:1`)), 'the other-scope claim is covered by the rest draft');
+  const r = verify(b, id);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /target skills\/other\/n\/SKILL\.md not under rules\/ or skills\/<scope>\/<name>\/SKILL\.md/);
+});
+
 test('verify: success writes summary with input-drop warns, rerun ok', () => {
   const { b, id, d } = flow();
   put(b, 'unrelated.txt', 'dirty\n', 0);

@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { basename } from 'node:path';
-import { prepBank, putIn, spawnBank } from '../../testkit.mjs';
+import { basename, join } from 'node:path';
+import { prepBank, putIn, spawnBank, mkbank, put, g, LOG } from '../../testkit.mjs';
 import { runDriver } from './driver.mjs';
 import { runFiles } from '../../entity/run.mjs';
 import { readFindings } from '../../entity/findings.mjs';
@@ -21,9 +21,10 @@ const readJ = f => JSON.parse(readFileSync(f, 'utf8'));
  * }} DriveRoles
  */
 
-/** @param {DriveRoles} [roles] */
-async function drive(roles = {}) {
-  const b = prepBank(), cacheDir = curateDir(b);
+/** @param {DriveRoles} [roles] @param {{ bank?: () => string, pre?: (b: string) => void }} [opts] */
+async function drive(roles = {}, opts = {}) {
+  const b = opts.bank ? opts.bank() : prepBank(), cacheDir = curateDir(b);
+  if (opts.pre) opts.pre(b);
   takeLock(cacheDir);
   /** @param {string} cmd @param {string[]} args @param {{ env?: NodeJS.ProcessEnv, cwd?: string }} opts */
   const spawnImpl = (cmd, args, opts) => args[1] === 'context'
@@ -127,5 +128,36 @@ test('driver final: a draft target outside rules/ or skills/ is dropped without 
   assert.equal(r.status.state, 'closed', r.status.error);
   assert.deepEqual(readJ(r.F.drafts), []);
   assert.deepEqual(readJ(r.F.dropped).map((/** @type {{ target: string, src: string[] }} */ x) => [x.target, x.src]), [['../../../x.md', [A]]]);
+});
+
+test('driver final: a single-unit run whose only draft is dropped closes cleanly, prints the drop, leaves the log in log/', async () => {
+  const printed = /** @type {string[]} */ ([]);
+  const orig = console.log;
+  console.log = (...a) => printed.push(a.join(' '));
+  let r;
+  try {
+    r = await drive({
+      extractor: ls => Object.fromEntries(ls.map(l => [l, [fact(9, l === A ? { label: 'lesson' } : {})]])),
+      drafter: F => {
+        putIn(F.draftFile('rules/p/r.md'), 'body\n');
+        return [{ target: 'rules/p/r.md', claims: [lessonA(F)], decline_hint: 'h', summary: 's', quote: 'not evidence' }];
+      },
+    }, { bank: () => { const b = mkbank(); put(b, `work/p/log/${A}`, LOG('sess-a1')); g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed'); return b; } });
+  } finally { console.log = orig; }
+  assert.equal(r.code, 0, JSON.stringify(r.status));
+  assert.equal(r.status.state, 'closed', r.status.error);
+  assert.equal(existsSync(r.F.committed), false, 'no committed.txt when nothing was committed');
+  assert.ok(existsSync(join(r.b, 'work/p/log', A)), 'log stays in log/');
+  assert.ok(!existsSync(join(r.b, 'work/p/log/archive', A)), 'log not archived');
+  assert.ok(printed.some(l => l.startsWith('dropped rules/p/r.md: ')), printed.join('\n'));
+});
+
+test('driver final: a skill draft for a claim-scope project reaches ready', async () => {
+  const r = await drive({
+    extractor: ls => Object.fromEntries(ls.map(l => [l, [fact(9, { scope: 'other' })]])),
+    drafter: F => [{ target: 'skills/other/n/SKILL.md', claims: [lessonA(F)], decline_hint: 'h', summary: 's', description: 'Use when n.', quote: 'user 2026-01-01 "hello"' }],
+  }, { pre: b => put(b, 'work/other/log/2026-01-01-0900-o.md', 'x\n') });
+  assert.equal(r.status.state, 'ready', r.status.error);
+  assert.deepEqual(r.status.counts, { drafts: 1 });
 });
 

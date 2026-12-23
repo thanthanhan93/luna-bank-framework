@@ -239,10 +239,10 @@ const OWNER_RANK = { bank: 0, framework: 1, system: 2 };
 /**
  * @param {{ frameworkDir: string | string[], commandsDir?: string | string[], skillsHome: string, systemDir: string }} sources
  * @param {string} bank
- * @param {string} project
+ * @param {string[]} scopes
  * @returns {string[]}
  */
-export function skillLines(sources, bank, project) {
+export function skillLines(sources, bank, scopes) {
   const seen = new Set();
   /** @type {{ owner: string, name: string, line: string }[]} */
   const rows = [];
@@ -254,7 +254,7 @@ export function skillLines(sources, bank, project) {
     rows.push({ owner, name, line: `${name} | ${owner} | ${path} | ${firstDescLine(readFileSync(join(dir, 'SKILL.md'), 'utf8'))}` });
   };
   const fwDirs = [...toArr(sources.frameworkDir), ...(sources.commandsDir ? toArr(sources.commandsDir) : [])].filter(Boolean);
-  for (const scope of dirs(skillsRoot(bank)).filter(s => s === 'global' || s === project))
+  for (const scope of dirs(skillsRoot(bank)).filter(s => scopes.includes(s)))
     for (const name of dirs(skillsDir(scope, bank)))
       if (existsSync(skillFile(skillsDir(scope, bank), name)))
         add(`bank:${scope}`, name, join(skillsDir(scope, bank), name), skillRel(scope, name));
