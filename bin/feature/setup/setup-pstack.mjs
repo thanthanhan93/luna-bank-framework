@@ -1,12 +1,12 @@
 // Pstack plugin pinning, playbook check, and model-sheet sync for setup. Used by: bin/feature/setup/setup.mjs.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, lstatSync, readdirSync, readlinkSync, rmSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, lstatSync, readdirSync, readlinkSync, rmSync, readFileSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join, dirname } from 'node:path';
+import { basename, join, dirname, resolve, relative, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { HOME, ROOT } from '../../infra/roots.mjs';
 import { gitLongMs } from '../../infra/git.mjs';
 import { cfg } from '../../infra/config.mjs';
-import { parseModels, renderSheet, readPstackVersion, versionProblems, DISPATCH_REL, PSTACK_MODELS_REL, PSTACK_VERSION_REL } from '../../entity/pstack-models.mjs';
+import { parseModels, renderSheet, readPstackVersion, versionProblems, DISPATCH_REL, PSTACK_MODELS_REL, PSTACK_VERSION_REL, GENERATED_LINE } from '../../entity/pstack-models.mjs';
 
 /**
  * @typedef {{
@@ -392,11 +392,49 @@ export const opencodeSheet = () => join(opencodeDir(), 'pstack-models.md');
 export const opencodeJson = () => join(opencodeDir(), 'opencode.json');
 export const PSTACK_RULES_LINK_TARGET = '../pstack-models.md';
 export const claudeRulesSheet = () => join(claudeConfigDir(), 'rules', 'pstack-models.md');
+export const ORCA_PROFILE_SHEET_TARGET = join(HOME, '.claude', 'pstack-models.md');
+const claudeSheetPath = () => ORCA_PROFILE_SHEET_TARGET;
+export const orcaClaudeProfilesDir = () => join(HOME, 'Library', 'Application Support', 'orca', 'claude-profiles');
+
+/** @returns {string[]} */
+export function orcaClaudeProfileHomes() {
+  const root = orcaClaudeProfilesDir();
+  if (!existsSync(root)) return [];
+  /** @type {string[]} */
+  const homes = [];
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const home = join(root, entry.name, 'home');
+    try { if (statSync(home).isDirectory()) homes.push(home); } catch {}
+  }
+  return homes.sort();
+}
+
+/** @param {string} dir */
+function isOrcaProfileHome(dir) {
+  const rel = relative(resolve(orcaClaudeProfilesDir()), resolve(dir));
+  if (!rel || rel.startsWith('..')) return false;
+  const parts = rel.split(sep);
+  return parts.length === 2 && parts[1] === 'home';
+}
+
+/** @returns {string[]} */
+function claudeSheetPaths() {
+  const canonical = claudeSheetPath();
+  const configDir = claudeConfigDir();
+  const paths = [canonical];
+  if (resolve(configDir) !== resolve(canonical) && !isOrcaProfileHome(configDir)) {
+    paths.push(join(configDir, 'pstack-models.md'));
+  }
+  return paths;
+}
 
 /** @returns {Array<{ path: string, content: string }>} the model sheets setup writes on this machine */
 export function pstackSheets() {
   const parsed = parseModels(readFileSync(join(ROOT, PSTACK_MODELS_REL), 'utf8'), readFileSync(join(ROOT, DISPATCH_REL), 'utf8'));
-  const sheets = [{ path: join(claudeConfigDir(), 'pstack-models.md'), content: renderSheet(parsed, 'claude') }];
+  /** @type {Array<{ path: string, content: string }>} */
+  const sheets = [];
+  for (const path of claudeSheetPaths()) sheets.push({ path, content: renderSheet(parsed, 'claude') });
   if (existsSync(opencodeDir())) sheets.push({ path: opencodeSheet(), content: renderSheet(parsed, 'opencode') });
   const geminiDir = join(HOME, '.gemini');
   if (existsSync(geminiDir)) sheets.push({ path: join(geminiDir, 'config', 'pstack-models.md'), content: renderSheet(parsed, 'agy') });
@@ -421,9 +459,156 @@ function syncClaudeRulesLink(ctx) {
   ctx.say('created', dest, target);
 }
 
+/** @param {string} home @param {SetupCtx} ctx */
+function syncOrcaProfileSheet(home, ctx) {
+  const dest = join(home, 'pstack-models.md'), target = ORCA_PROFILE_SHEET_TARGET;
+  let st = null;
+  try { st = lstatSync(dest); } catch {}
+  if (st) {
+    if (st.isSymbolicLink()) {
+      let raw = '';
+      try { raw = readlinkSync(dest); } catch {}
+      if (raw === target) return ctx.say('ok', dest, target);
+      ctx.addConflict();
+      return ctx.say('conflict', dest, target);
+    }
+    if (st.isFile()) {
+      let content = '';
+      try { content = readFileSync(dest, 'utf8'); } catch {}
+      if (content.includes(GENERATED_LINE)) {
+        if (ctx.dry) return ctx.say('would relink', dest, target);
+        unlinkSync(dest);
+        symlinkSync(target, dest);
+        return ctx.say('relinked', dest, target);
+      }
+    }
+    ctx.addConflict();
+    return ctx.say('conflict', dest, target);
+  }
+  if (ctx.dry) return ctx.say('would create', dest, target);
+  symlinkSync(target, dest);
+  ctx.say('created', dest, target);
+}
+
+/**
+ * @typedef {{ kind: 'string', value: string, start: number, end: number }
+ *   | { kind: 'object', members: Map<string, any>, start: number, end: number }
+ *   | { kind: 'array', items: any[], start: number, end: number }
+ *   | { kind: 'literal', value: unknown, start: number, end: number }} JsonSpan
+ */
+
+/** @typedef {{ kind: 'string', value: string, start: number, end: number }} JsonStringSpan */
+
+/** @param {string} text @returns {JsonSpan} */
+function parseJsonSpans(text) {
+  let i = 0;
+  const ws = () => { while (i < text.length && /\s/.test(text[i])) i++; };
+  /** @returns {JsonStringSpan} */
+  const parseString = () => {
+    const start = i;
+    i++;
+    while (i < text.length) {
+      if (text[i] === '\\') { i += 2; continue; }
+      if (text[i] === '"') { i++; break; }
+      i++;
+    }
+    return { kind: 'string', value: JSON.parse(text.slice(start, i)), start, end: i };
+  };
+  /** @returns {JsonSpan} */
+  const parseValue = () => {
+    ws();
+    const start = i, c = text[i];
+    if (c === '{') {
+      i++;
+      /** @type {Map<string, any>} */
+      const members = new Map();
+      ws();
+      if (text[i] === '}') { i++; return { kind: 'object', members, start, end: i }; }
+      while (i < text.length) {
+        ws();
+        const key = parseString();
+        ws();
+        i++;
+        const value = parseValue();
+        members.set(key.value, value);
+        ws();
+        if (text[i] === ',') { i++; continue; }
+        if (text[i] === '}') { i++; break; }
+      }
+      return { kind: 'object', members, start, end: i };
+    }
+    if (c === '[') {
+      i++;
+      /** @type {JsonSpan[]} */
+      const items = [];
+      ws();
+      if (text[i] === ']') { i++; return { kind: 'array', items, start, end: i }; }
+      while (i < text.length) {
+        items.push(parseValue());
+        ws();
+        if (text[i] === ',') { i++; continue; }
+        if (text[i] === ']') { i++; break; }
+      }
+      return { kind: 'array', items, start, end: i };
+    }
+    if (c === '"') return parseString();
+    while (i < text.length && !/[\s,\]}]/.test(text[i])) i++;
+    return { kind: 'literal', value: JSON.parse(text.slice(start, i)), start, end: i };
+  };
+  ws();
+  return parseValue();
+}
+
+/**
+ * @param {string} text
+ * @returns {{ state: 'missing' } | { state: 'conflict' } | { state: 'found', value: string, start: number, end: number }}
+ */
+function findPstackRefSpan(text) {
+  const root = parseJsonSpans(text);
+  if (root.kind !== 'object') return { state: 'conflict' };
+  const extra = root.members.get('extraKnownMarketplaces');
+  if (!extra) return { state: 'missing' };
+  if (extra.kind !== 'object') return { state: 'conflict' };
+  const entry = extra.members.get('pstack-claude');
+  if (!entry) return { state: 'missing' };
+  if (entry.kind !== 'object') return { state: 'conflict' };
+  const source = entry.members.get('source');
+  if (!source || source.kind !== 'object') return { state: 'conflict' };
+  const ref = source.members.get('ref');
+  if (!ref || ref.kind !== 'string') return { state: 'conflict' };
+  return { state: 'found', value: ref.value, start: ref.start, end: ref.end };
+}
+
+/** @param {string} filePath @param {string} ver @param {SetupCtx} ctx */
+function syncOrcaProfileSettings(filePath, ver, ctx) {
+  let st = null;
+  try { st = lstatSync(filePath); } catch {}
+  if (!st) return;
+  if (!st.isFile()) { ctx.addConflict(); return ctx.say('conflict', filePath); }
+  let text = '';
+  try { text = readFileSync(filePath, 'utf8'); } catch { ctx.addConflict(); return ctx.say('conflict', filePath); }
+  try { JSON.parse(text); } catch { ctx.addConflict(); return ctx.say('conflict', filePath); }
+  const span = findPstackRefSpan(text);
+  if (span.state === 'missing') return;
+  if (span.state === 'conflict') { ctx.addConflict(); return ctx.say('conflict', filePath); }
+  const desired = `v${ver}`;
+  if (span.value === desired) return ctx.say('ok', filePath);
+  if (ctx.dry) return ctx.say('would update', filePath);
+  writeFileSync(filePath, text.slice(0, span.start) + JSON.stringify(desired) + text.slice(span.end));
+  ctx.say('updated', filePath);
+}
+
+/** @param {string} pinnedVer @param {SetupCtx} ctx */
+function syncOrcaProfileSettingsAll(pinnedVer, ctx) {
+  if (!pinnedVer) return;
+  for (const home of orcaClaudeProfileHomes()) syncOrcaProfileSettings(join(home, 'settings.json'), pinnedVer, ctx);
+}
+
 /** @param {string} pinnedVer @param {SetupCtx} ctx */
 export function pstackSheetsStep(pinnedVer, ctx) {
   for (const { path, content } of pstackSheets()) syncSheet(path, content, ctx);
   syncClaudeRulesLink(ctx);
+  for (const home of orcaClaudeProfileHomes()) syncOrcaProfileSheet(home, ctx);
   if (existsSync(opencodeDir())) syncOpencodeJson(opencodeJson(), opencodeSheet(), pinnedVer ? `github:${PSTACK_REPO}#v${pinnedVer}` : '', ctx);
+  syncOrcaProfileSettingsAll(pinnedVer, ctx);
 }
