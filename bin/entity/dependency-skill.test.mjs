@@ -21,6 +21,52 @@ test('validateSkillContent rejects missing frontmatter, wrong name, empty descri
   assert.equal(validateSkillContent('test', '---\nmalformed yaml\n---\nBody').valid, false);
 });
 
+test('validateSkillContent rejects frontmatter that is not valid YAML', () => {
+  for (const line of [
+    'description: [unclosed',
+    'description: {unclosed: a',
+    'description: [a, b}',
+    'description: [a] [b]',
+    'description: ["a, b]',
+    'description: "unclosed',
+    "description: 'unclosed",
+    'description: "closed" trailing',
+    'description: "bad \\d escape"',
+    'description: Use when: a colon splits the value',
+    'description: `reserved` start',
+    'description: d\nnot a mapping line',
+    'description: d\n- stray item',
+    'description: d\n\ttabbed: x',
+    'description: d\nmetadata:\n  tags: [unclosed',
+    'description: d\ntools:\n  - "unclosed',
+    'description: d # comment\n  more text',
+    'description: >-\n   Folded\n  outdented',
+  ]) {
+    const res = validateSkillContent('test', `---\nname: test\n${line}\n---\nBody`);
+    assert.equal(res.valid, false, line);
+    assert.match(/** @type {string} */ (res.error), /^Invalid YAML frontmatter: /, line);
+  }
+});
+
+test('validateSkillContent accepts the YAML shapes real skills use', () => {
+  for (const line of [
+    'description: "Quoted: with a colon and \\"escapes\\""',
+    "description: 'It''s quoted' # comment",
+    "description: don't split a:b or http://x [here]",
+    'description: |\n  Block: [text\n\n  "more',
+    'description: >-\n  Folded: text',
+    'description: d\nlicense:\n  Plain text on\n  the next lines',
+    'description: Plain text\n  continued here',
+    'description: d\n# comment\n\nallowed-tools: [Bash(git:*), "a, ]b", {k: v}]',
+    'description: d\ntools:\n- Read\n- Bash(git:*)',
+    'description: d\nmetadata:\n  author: x\n  hooks:\n    - name: a\n      run: "b"\n    - name: c',
+    'description: d\ntools: [\n  a,\n  b\n  ]',
+  ]) {
+    assert.deepEqual(validateSkillContent('test', `---\nname: test\n${line}\n---\nBody`), { valid: true }, line);
+  }
+  assert.deepEqual(validateSkillContent('test', '---\r\nname: test\r\ndescription: d\r\n---\r\nBody'), { valid: true });
+});
+
 test('validateSkillContent handles unicode names correctly', () => {
   const content = '---\nname: tên-kỹ-năng\ndescription: Mô tả\n---\n# Nội dung';
   const res = validateSkillContent('tên-kỹ-năng', content);

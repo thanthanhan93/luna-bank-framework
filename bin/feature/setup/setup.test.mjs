@@ -194,7 +194,7 @@ test('setup: an empty, malformed or directory system tdd SKILL.md fails as inval
   assert.ok(lstatSync(file).isDirectory());
   rmSync(file, { recursive: true });
 
-  for (const [kind, text] of [['empty', ''], ['no frontmatter', '# TDD\n'], ['no body', '---\nname: tdd\ndescription: Test-driven development\n---\n']]) {
+  for (const [kind, text] of [['empty', ''], ['no frontmatter', '# TDD\n'], ['invalid YAML', '---\nname: tdd\ndescription: [unclosed\n---\n# TDD\n'], ['no body', '---\nname: tdd\ndescription: Test-driven development\n---\n']]) {
     writeFileSync(file, text);
     assertInvalid(kind);
     assert.equal(readFileSync(file, 'utf8'), text);
