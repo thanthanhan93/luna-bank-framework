@@ -387,6 +387,35 @@ test('bank sync: two concurrent syncs both exit 0 and commit the change', async 
   } finally { rmSync(repo, { recursive: true, force: true }); }
 });
 
+test('bank sync: a sync that times out waiting on the lock exits 0, prints skipped, returns unpushed', async t => {
+  const repo = bareSync('lockwait');
+  let first;
+  try {
+    const hook = join(repo, '.git/hooks/pre-commit');
+    writeFileSync(hook, '#!/bin/sh\nsleep 3\n');
+    chmodSync(hook, 0o755);
+    put(repo, 'knowledge/k.md', '# K\n');
+    first = spawnProc(process.execPath, [SCRIPT, 'sync'], { cwd: repo, env: { ...process.env, MEMORY_BANK: repo }, t });
+    assert.ok(await waitUntil(() => existsSync(join(repo, '.cache/sync/bg.lock')), { timeoutMs: 10000 }), 'the slow sync took the lock');
+    const syncPath = new URL('./sync.mjs', import.meta.url).pathname;
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import * as m from ${JSON.stringify(syncPath)}; console.log(JSON.stringify(await m.syncBank()));`], {
+      cwd: tmp(),
+      env: { ...process.env, MEMORY_BANK: repo, BANK_LOCK_WAIT_MS: '150', BANK_LOCK_POLL_MS: '20' },
+      encoding: 'utf8',
+      timeout: 60000,
+    });
+    assert.equal(r.status, 0, `signal ${r.signal}: ${r.stderr}`);
+    assert.match(r.stderr, /bank sync: another sync is running, skipped/);
+    const res = JSON.parse(r.stdout.trim());
+    assert.equal(res.code, 0);
+    assert.equal(res.unpushed, 'another sync is running');
+  } finally {
+    first?.kill();
+    await first?.done;
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test('bank sync: merge in progress exits 0 and skips', () => {
   const repo = bareSync('merging');
   try {
