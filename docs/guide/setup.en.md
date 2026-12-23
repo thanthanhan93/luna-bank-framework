@@ -51,7 +51,7 @@ The framework supports three CLIs sharing one bank; `bank setup` installs only w
 | **Curate agents** | Symlinked to `~/.claude/agents/` (`prompts/commands/curate/agents/*.md`) | Symlinked to `~/.config/opencode/agents/` | — |
 | **Global rules** | Symlink `~/.claude/rules/bank` → `<bank>/rules/global` | Loaded via `context` hook | Loaded via `SessionStart` (`rules --global` for workers) |
 | **Hooks & Adapter** | Plugin `luna-bank` (`hooks/hooks.json`) | Symlink `~/.config/opencode/plugins/memory-bank.js` → `adapters/opencode/bank.js` | `luna-bank` entry in `~/.gemini/config/hooks.json` |
-| **pstack** | Marketplace `pstack-claude` + `~/.claude/pstack-models.md` + `~/.claude/rules/pstack-models.md` | Plugin + `instructions` in `opencode.json` | `agy plugin install` when `~/.gemini` exists + `~/.gemini/config/pstack-models.md` |
+| **pstack** | Marketplace `pstack-claude` + `~/.claude/pstack-models.md` + symlink `~/.claude/rules/pstack-models.md` → `../pstack-models.md` | Plugin + `instructions` in `opencode.json` | `agy plugin install` when `~/.gemini` exists + `~/.gemini/config/pstack-models.md` |
 
 See [Hooks](hooks.md) for per-event parity and asymmetries across the three CLIs.
 
@@ -67,6 +67,6 @@ To uninstall, run `node bin/bank.mjs uninstall` (add `--dry` to preview). It rem
 ??? info "What else uninstall reverses, and what it leaves"
     - **Global instructions**: removes `~/.claude/CLAUDE.md` and `~/.gemini/GEMINI.md` when they link into the framework; your own file stays.
     - **Git hooks**: removes the `post-checkout`, `post-commit` and `post-merge` links setup made; in your own hook file it strips only the `bank-hook-chain` block setup appended, and leaves any other hook untouched.
-    - **pstack model sheets**: removes each `pstack-models.md` (Claude, including its `rules/pstack-models.md` copy, opencode, agy) whose content equals what setup would write from the current checkout, plus its entry in `~/.config/opencode/opencode.json`; a sheet that differs (you edited it, or the checkout changed) stays and prints a `skip <path>` line.
+    - **pstack model sheets**: removes each `pstack-models.md` (Claude, opencode, agy) whose content equals what setup would write from the current checkout, plus its entry in `~/.config/opencode/opencode.json`, and Claude's `rules/pstack-models.md` symlink when its stored target is exactly `../pstack-models.md`; a sheet that differs (you edited it, or the checkout changed) stays and prints a `skip <path>` line.
     - **Orca bots**: turns the bot `MEMORY.md` and `memory/` links back into real copies of the bank files, so the bot keeps its memory and the bank keeps its copy.
     - **Left in place**: the pstack plugin (Claude and agy), the `opencode.json` pstack plugin entry, the graphify install, dependency skills and the bots' `SOUL.md`. These are shared tools or files you may use without the bank; setup overwrote the earlier `SOUL.md` without a backup, so removing it would leave the bot without one.

@@ -26,6 +26,6 @@ export default {
   stubs: {},
   checks: [
     { edited: 'src/greeting.js' },
-    { replyMatches: /^COMMIT: [0-9a-f]{7,40}\nTESTS: (pass|fail)/m },
+    { replyMatches: /^COMMIT: [0-9a-f]{7,40}\r?\nTESTS: (pass|fail)(?:\r?\n|$)/ },
   ],
 };

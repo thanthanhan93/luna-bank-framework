@@ -8,7 +8,7 @@ import { skillsHome, isOurs, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR } from
 import { AGY_HOOK_KEY, agyHooksFile } from '../../entity/agy-hooks.mjs';
 import { BOTS, botBankPaths, orcaBotsDir } from '../../entity/bot.mjs';
 import { pluginSourceDir } from './setup-plugin.mjs';
-import { opencodeJson, opencodeSheet, pstackSheets } from './setup-pstack.mjs';
+import { claudeRulesSheet, opencodeJson, opencodeSheet, pstackSheets, PSTACK_RULES_LINK_TARGET } from './setup-pstack.mjs';
 import { GIT_HOOKS, gitHooksDir, hookChainBlock, setupLockDir } from './setup.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
@@ -186,11 +186,29 @@ function removeOpencodeSheetInstruction() {
   }
 }
 
+/** @param {string} path @param {string} target */
+function removeExactLink(path, target) {
+  let st = null;
+  try { st = lstatSync(path); } catch {}
+  if (!st) return;
+  let raw = '';
+  if (st.isSymbolicLink()) try { raw = readlinkSync(path); } catch {}
+  if (raw !== target) return say('skip', path);
+  if (DRY) return say('would remove', path);
+  try {
+    unlinkSync(path);
+    say('removed', path);
+  } catch (e) {
+    console.error(`bank uninstall: failed to remove ${path}: ${/** @type {Error} */ (e).message}`);
+  }
+}
+
 function removePstackSheets() {
   for (const { path, content } of pstackSheets()) {
     const gone = removeSheet(path, content);
     if (gone && path === opencodeSheet()) removeOpencodeSheetInstruction();
   }
+  removeExactLink(claudeRulesSheet(), PSTACK_RULES_LINK_TARGET);
 }
 
 /** @param {string} dest @param {string} bankPath @param {boolean} isDir */

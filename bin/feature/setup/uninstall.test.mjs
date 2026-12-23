@@ -420,8 +420,11 @@ test('uninstall removes pstack-models sheets setup wrote and their opencode.json
   mkdirSync(join(home, '.gemini'), { recursive: true });
   writeFileSync(join(oc, 'opencode.json'), JSON.stringify({ instructions: ['mine.md'] }));
   assert.equal(run(env, 'setup').status, 0);
-  const claudeSheet = join(home, '.claude/pstack-models.md'), claudeRulesSheet = join(home, '.claude/rules/pstack-models.md'), ocSheet = join(oc, 'pstack-models.md'), agySheet = join(home, '.gemini/config/pstack-models.md');
-  for (const p of [claudeSheet, claudeRulesSheet, ocSheet, agySheet]) assert.ok(existsSync(p), p);
+  const claudeSheet = join(home, '.claude/pstack-models.md'), ocSheet = join(oc, 'pstack-models.md'), agySheet = join(home, '.gemini/config/pstack-models.md');
+  const claudeRulesSheet = join(home, '.claude/rules/pstack-models.md');
+  for (const p of [claudeSheet, ocSheet, agySheet]) assert.ok(lstatSync(p).isFile(), p);
+  assert.ok(lstatSync(claudeRulesSheet).isSymbolicLink());
+  assert.equal(readlinkSync(claudeRulesSheet), '../pstack-models.md');
   assert.deepEqual(JSON.parse(readFileSync(join(oc, 'opencode.json'), 'utf8')).instructions, ['mine.md', ocSheet]);
   writeFileSync(claudeSheet, readFileSync(claudeSheet, 'utf8') + 'my edit\n');
   const dry = run(env, 'uninstall', '--dry');
@@ -437,6 +440,26 @@ test('uninstall removes pstack-models sheets setup wrote and their opencode.json
   assert.match(readFileSync(claudeSheet, 'utf8'), /my edit/);
   assert.match(r.stdout, /^skip .*\.claude\/pstack-models\.md$/m);
   assert.deepEqual(JSON.parse(readFileSync(join(oc, 'opencode.json'), 'utf8')).instructions, ['mine.md']);
+});
+
+test('uninstall leaves a different claude rules symlink or a rules file untouched', () => {
+  for (const kind of ['file', 'link']) {
+    const { home, env } = roundTripEnv();
+    const rulesSheet = join(home, '.claude/rules/pstack-models.md');
+    mkdirSync(dirname(rulesSheet), { recursive: true });
+    if (kind === 'file') writeFileSync(rulesSheet, 'my rule\n');
+    else symlinkSync('/nonexistent/other', rulesSheet);
+    const r = run(env, 'uninstall');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /^skip .*\.claude\/rules\/pstack-models\.md$/m);
+    assert.doesNotMatch(r.stdout, /^removed .*\.claude\/rules\/pstack-models\.md$/m);
+    if (kind === 'file') {
+      assert.equal(readFileSync(rulesSheet, 'utf8'), 'my rule\n');
+    } else {
+      assert.ok(lstatSync(rulesSheet).isSymbolicLink());
+      assert.equal(readlinkSync(rulesSheet), '/nonexistent/other');
+    }
+  }
 });
 
 test('uninstall restores Orca bot memory links as real copies and keeps the bank copy', () => {
