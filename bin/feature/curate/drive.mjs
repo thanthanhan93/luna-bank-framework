@@ -16,6 +16,7 @@ import { STATES, openRuns, readyRuns, readStatus, runState, readRunEnds, costTex
 import { takeReady } from './driver.mjs';
 import { skipSessionError } from './prep.mjs';
 import { preflightWorstMs } from './preflight.mjs';
+import { omittedLines } from './reports.mjs';
 
 const EXIT_UNKNOWN_RUN = 3;
 const POLL_MS = 5000;
@@ -154,7 +155,7 @@ export async function drive(o, { spawnImpl = spawn, killImpl = process.kill, cac
     return 0;
   }
   if (st.err) { console.error(`bank: curate drive: ${st.err}`); return 1; }
-  if (st.exit === 0) { console.log('nothing to curate'); return 0; }
+  if (st.exit === 0 && !resume) { console.log('nothing to curate'); return 0; }
   if (st.exit !== null && !takeLock(cacheDir)) {
     console.error('bank: curate drive: locked (another run holds the lock)');
     console.log('locked');
@@ -224,9 +225,16 @@ function printWhy(dir) {
     const secs = typeof l.durationMs === 'number' ? ` ${Math.round(l.durationMs / 1000)}s` : '';
     console.log(`${l.role}#${l.attempt} step=${l.step} model=${l.model} effort=${l.effort ?? 'default'} ${l.ok ? 'ok' : `failed code=${l.code}`}${cost}${secs}${l.ok ? '' : ` error: ${l.error}`}`);
   }
-  const verifyErrs = readFindings(dir).filter(f => f.step === 'verify' && f.severity === 'error');
+  const findings = readFindings(dir);
+  const verifyErrs = findings.filter(f => f.step === 'verify' && f.severity === 'error');
   if (verifyErrs.length) console.log('verify errors');
   for (const f of verifyErrs) console.log(`  ${f.role}: ${f.message}`);
+  const dropped = findings.filter(f => f.severity === 'dropped');
+  if (dropped.length) console.log('drops');
+  for (const f of dropped) console.log(`  ${f.step}: ${f.message}`);
+  const omitted = omittedLines(dir);
+  if (omitted.length) console.log('omitted claims');
+  for (const l of omitted) console.log(`  verify: ${l}`);
   for (const f of roleSaveFiles(dir)) console.log(`stdout ${f}`);
 }
 
@@ -259,6 +267,7 @@ export async function status(run, wait, { why = false, cacheDir = curateDir(BANK
     if (why) printWhy(dir);
     return 1;
   }
+  if (why) printWhy(dir);
   return state === STATES.running ? 2 : 0;
 }
 

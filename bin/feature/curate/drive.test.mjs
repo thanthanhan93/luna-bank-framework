@@ -211,6 +211,16 @@ test('drive: default start window covers preflight worst case plus the start mar
   assert.ok(startWindowMs(env) > preflightWorstMs(env));
 });
 
+test('drive --resume: resumed run closes and child exits 0 -> prints the resumed run state, exit 0, not nothing to curate', async () => {
+  reset();
+  const id = '20260104-000000-demo';
+  mkRun(id, 'demo', 'failed', { step: 'commit', error: 'old', at: 1 });
+  const sp = fakeSpawn({ onSpawn: () => mkRun(id, 'demo', 'closed'), exit: 0 });
+  const { code, out } = await capture(() => drive({ resume: id }, opts(sp)));
+  assert.equal(code, 0);
+  assert.deepEqual(out, [`run ${id} closed`]);
+});
+
 test('drive --resume: resumed run fails before the next poll -> its status and error, exit 1', async () => {
   reset();
   const id = '20260104-000000-demo';

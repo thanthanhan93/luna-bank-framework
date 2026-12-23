@@ -13,6 +13,7 @@ import { repair } from './repair.mjs';
 import { apply, recoverApply } from './apply.mjs';
 import { commit } from './commit.mjs';
 import { curateInputs } from './inputs.mjs';
+import { failedAtCommit } from './driver.mjs';
 
 export { pairUnits, unitText } from '../../infra/sections.mjs';
 export {
@@ -86,10 +87,12 @@ export async function curateCmd(sub, args) {
         return 1;
       }
       const state = runState(R.dir);
-      const emptyRunning = state === STATES.running && existsSync(runFiles(R.dir).summary) && !hasNonSkipDrafts(R.dir);
+      const emptyDrafts = !hasNonSkipDrafts(R.dir);
+      const emptyRunning = state === STATES.running && existsSync(runFiles(R.dir).summary) && emptyDrafts;
+      const failedCommit = failedAtCommit(R.dir);
       const allowed = sub === 'apply'
-        ? state === STATES.ready || (emptyRunning && o.yes === 'none')
-        : state === STATES.ready || state === STATES.reviewed || emptyRunning;
+        ? state === STATES.ready || (emptyRunning && o.yes === 'none') || (failedCommit && o.yes === 'none' && emptyDrafts)
+        : state === STATES.ready || state === STATES.reviewed || emptyRunning || (failedCommit && emptyDrafts);
       if (!allowed) {
         console.error(`bank: curate ${sub}: run ${run} is ${state ?? 'without status.json'}, not ready`);
         return 1;
