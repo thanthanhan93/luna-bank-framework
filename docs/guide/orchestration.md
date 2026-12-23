@@ -273,7 +273,7 @@ Nếu context vượt ngưỡng lead (`Context <N>k tokens, past the lead limit`
     - **Một ticket, một repo:** mỗi ticket một chủ đề, một repo.
     - **Kiểm tra ticket trước khi chạy:** bot đọc lại ticket bằng `bank backlog show <id>` và chỉ khởi chạy lead khi ticket đủ mục tiêu (`Intent:`), các dòng Todo kèm cách kiểm, quyết định đã chốt, phạm vi và giới hạn; mọi điều lead cần biết phải nằm trong ticket, không chỉ gửi qua tin nhắn.
     - **Đặt worktree dưới bot:** sau khi chạy `bank backlog start <id> --assignee <agent>` (lệnh in đường dẫn worktree tuyệt đối), bot chạy `orca worktree set --worktree path:<worktree> --parent-worktree current` để màn hình của bot liệt kê đủ mọi worktree nó đang chạy. Chạy lệnh này từ thư mục nhà của bot, không bao giờ sau khi `cd` vào repo: `current` được resolve từ thư mục làm việc, nên chạy trong repo sẽ gắn worktree vào main checkout của repo trong khi lệnh vẫn báo thành công.
-    - **Khởi chạy lead hai bước:** mở terminal bằng `orca agent launch --agent <cli> --model <model> --surface terminal --worktree path:<worktree> --json`, rồi gắn spec bằng `orca orchestration worker-start --terminal <handle> --spec-file <file>`.
+    - **Khởi chạy lead hai bước:** mở terminal bằng `orca agent launch --agent <cli> --model <model> --surface terminal --worktree path:<worktree> --json`, rồi gắn spec bằng `orca orchestration worker-start --terminal <handle> --item <n> --spec-file <file>`.
     - **Spec tối giản:** bot chỉ gửi `/lead <id> <preset>` kèm lệnh đọc `prompts/commands/lead/SKILL.md`, không lặp lại quy trình của lead; khi nhận `worker_done`, bot kiểm tra PR, review verdict trong `bank ledger` trên head cuối và session log rồi mới báo bạn duyệt merge.
 
 ??? info "Vòng đời 10 bước của một backlog item và chuyển trạng thái"

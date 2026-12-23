@@ -310,6 +310,26 @@ test('check-prompts CLI: passes when changed prompt has valid key, pointer, and 
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
 });
 
+test('check-prompts CLI: ignores ellipsis placeholder pointers while real missing paths still fail', () => {
+  const dir = initRepo({
+    'config/defaults.json': JSON.stringify({ timeouts: { git_ms: { default: 2000, env: 'BANK_GIT_TIMEOUT_MS' } } }),
+    'prompts/existing.md': '# Existing\n',
+  });
+  commitFiles(dir, {
+    'prompts/existing.md': '# Updated\nPlaceholder: `prompts/...`\n',
+  });
+  const okRes = runCheck(dir, 'main');
+  assert.equal(okRes.status, 0, `${okRes.stdout}\n${okRes.stderr}`);
+
+  commitFiles(dir, {
+    'prompts/existing.md': '# Updated\nPlaceholder: `prompts/...`\nMissing: `docs/missing.md`\n',
+  });
+  const failRes = runCheck(dir, 'main');
+  assert.equal(failRes.status, 1);
+  assert.match(failRes.stdout, /docs\/missing\.md/);
+  assert.doesNotMatch(failRes.stdout, /prompts\/\.\.\./);
+});
+
 test('extractPointers covers tools/ and guards/ pointers', () => {
   assert.deepEqual(
     extractPointers('Run `tools/ask-gemini/ask-gemini.mjs`; see `guards/global/tool-cap-block/`.'),
