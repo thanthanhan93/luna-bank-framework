@@ -1,22 +1,19 @@
 // Owner of the tool-cap table and read rule: per-subagent-type read-call caps and what counts as a read, imported by tool-cap-block, tool-cap-warn and tool-call-inject.
 // Imports node: builtins only.
 export const CAPS = {
-  critic: 50,
-  'luna-bank:critic': 50,
   researcher: 50,
+  self: 60,
+  research: 50,
   Explore: 50,
   implementer: 60,
   'general-purpose': 80,
   'curate-drafter': 60,
   'curate-extractor': 60,
-  'curate-writer': 100,
   'poteto-agent': 80,
   'pstack:poteto-agent': 80,
   reviewer: 50,
   thinker: 50,
-  dumbee: 50,
   'comment-sicko': 50,
-  'thermo-nuclear-reviewer': 50,
   'thermo-nuclear-review-subagent': 50,
   'thermo-nuclear-code-quality-review-subagent': 50,
 };

@@ -21,7 +21,7 @@ test('ROLES covers every role in protocol/dispatch.md Roles table', () => {
     assert.ok(ROLES.includes(r), `ROLES missing ${r}`);
   }
   assert.equal(roleMode('lead'), 'main');
-  for (const w of ['reviewer', 'implementer', 'researcher', 'thinker', 'dumbee', 'comment-sicko', 'thermo-nuclear-reviewer', 'poteto-agent']) {
+  for (const w of ['reviewer', 'implementer', 'researcher', 'thinker', 'comment-sicko', 'poteto-agent']) {
     assert.equal(roleMode(w), 'worker', w);
     assert.equal(isWorkerRole(w), true, w);
   }

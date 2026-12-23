@@ -25,7 +25,7 @@ Shared terms (item, item link, item status, log) are owned by `prompts/protocol/
 - `prompts/pstack/models.md`: model per role and CLI, `default effort`, `Effort levels`; `docs/adr/0045-orchestrator-picks-per-unit-effort.md` for the per-unit effort decision.
 - `prompts/protocol/protocol.md` "Dispatch" (subagent vs Orca worker, model start point; `docs/adr/0046-protocol-owns-orchestration.md`), "Backlog item" and "Log"; `prompts/protocol/backlog.md` (lanes, verbs, link); `prompts/protocol/log.md` "Handoff".
 - `prompts/agents/*.md`: role contracts; `prompts/protocol/dispatch.md` § Roles is the role registry, `ROLE_MODES` in `bin/entity/role-map.mjs` is the code registry (test: bin/entity/role-map.test.mjs "ROLES covers every role in protocol/dispatch.md Roles table").
-- Bank guards `tool-cap-block`, `tool-cap-warn`, `tool-call-inject`, `no-nested-subagent`, `auto-mode-override`, `pull-main`: maintained under `guards/global/` and run by the guard engine (`docs/spec/memory/guards.md`).
+- Bank guards `tool-cap-block`, `tool-cap-warn`, `tool-call-inject`, `no-nested-subagent`, `pull-main`: maintained under `guards/global/` and run by the guard engine (`docs/spec/memory/guards.md`).
 
 ## Interfaces
 
@@ -190,4 +190,4 @@ Trigger/Input: end of the run, a pause, or a pickup.
 ### Undecided
 
 - `docs/proposals/2026-11-22-orca-dispatch-design-proposal.md:34` names the agy reviewer `gemini-4-neon-high`; `prompts/pstack/models.md` `reviewer` row holds `gemini-4-neon` with effort picked per unit (ADR 0045).
-- No owner states a progress-reply format or the auto-mode entry for pstack runs; the bank guard `auto-mode-override` still keys on `echo auto-mode-on`, which no live skill emits.
+- No owner states a progress-reply format or the auto-mode entry for pstack runs.

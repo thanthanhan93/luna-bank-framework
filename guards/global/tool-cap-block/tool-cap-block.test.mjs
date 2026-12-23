@@ -56,8 +56,8 @@ test('SubagentHandback is not counted', async () => {
   assert.equal((await run(ev('h1', 'probe'), dir, '{"probe":2}')).fire, false);
 });
 
-test('reviewer, thinker and pstack:poteto-agent are blocked at their caps; an unknown type at the default', async () => {
-  for (const [type, cap] of /** @type {Array<[string | undefined, number]>} */ ([['reviewer', 50], ['thinker', 50], ['pstack:poteto-agent', 80], ['zzz-unknown', 120]])) {
+test('reviewer, thinker, pstack:poteto-agent, self and research are blocked at their caps; an unknown type at the default', async () => {
+  for (const [type, cap] of /** @type {Array<[string | undefined, number]>} */ ([['reviewer', 50], ['thinker', 50], ['pstack:poteto-agent', 80], ['self', 60], ['research', 50], ['zzz-unknown', 120]])) {
     const dir = tmp(), id = 'cap-' + String(type).replace(/\W/g, '');
     for (let i = 1; i < cap; i++) assert.equal((await run(ev(id, type), dir)).fire, false, `${type} attempt ${i}`);
     assert.equal((await run(ev(id, type), dir)).fire, true, `${type} attempt ${cap}`);
@@ -66,8 +66,8 @@ test('reviewer, thinker and pstack:poteto-agent are blocked at their caps; an un
 
 test('env override: normalised lookup; invalid value or JSON falls back to default', async () => {
   const dir = tmp();
-  assert.equal((await run(ev('o1', 'luna-bank:critic'), dir, '{"critic":2}')).fire, false);
-  assert.equal((await run(ev('o1', 'luna-bank:critic'), dir, '{"critic":2}')).fire, true);
+  assert.equal((await run(ev('o1', 'pstack:reviewer'), dir, '{"reviewer":2}')).fire, false);
+  assert.equal((await run(ev('o1', 'pstack:reviewer'), dir, '{"reviewer":2}')).fire, true);
   for (const [id, t] of [['o2', '{"probe":"x"}'], ['o3', 'not json']]) {
     await run(ev(id, 'probe'), dir, t);
     assert.equal((await run(ev(id, 'probe'), dir, t)).fire, false, t);

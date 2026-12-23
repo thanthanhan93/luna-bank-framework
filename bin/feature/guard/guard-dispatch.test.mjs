@@ -747,9 +747,7 @@ T('role map: every worker role and prompt-defined agent gets its explicit defaul
     implementer: 60,
     researcher: 50,
     thinker: 50,
-    dumbee: 50,
     'comment-sicko': 50,
-    'thermo-nuclear-reviewer': 50,
     'poteto-agent': 80,
   };
   await withEnv({ BANK_TOOL_CAP_TABLE: undefined }, async () => {
@@ -761,8 +759,8 @@ T('role map: every worker role and prompt-defined agent gets its explicit defaul
       });
     }
     const subagentCaps = [
-      ['curate-extractor', 60], ['curate-drafter', 60], ['curate-writer', 100],
-      ['luna-bank:dumbee', 50], ['pstack:comment-sicko', 50], ['pstack:poteto-agent', 80],
+      ['curate-extractor', 60], ['curate-drafter', 60],
+      ['pstack:comment-sicko', 50], ['pstack:poteto-agent', 80],
       ['pstack:thermo-nuclear-review-subagent', 50], ['pstack:thermo-nuclear-code-quality-review-subagent', 50],
       ['external:unknown', 120],
     ];

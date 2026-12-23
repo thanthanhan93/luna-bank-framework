@@ -569,7 +569,7 @@ test('bank setup waits past BANK_LOCK_WAIT_MS using setup lock wait timeout and 
 
 const dirFiles = /** @returns {string[]} */ (/** @type {string} */ d, rel = '') => readdirSync(join(d, rel), { withFileTypes: true }).flatMap(e => e.isDirectory() ? dirFiles(d, join(rel, e.name)) : [join(rel, e.name)]).sort();
 
-test('setup deploys every repo guard folder to the bank file for file, drops extra files, leaves bank-only guards, is idempotent', () => {
+test('setup deploys every repo guard folder to the bank file for file, drops extra files, prunes a stale repo-scope guard, keeps a non-repo scope guard, is idempotent', () => {
   const home = tmp(); seedPinnedPstack(home);
   const bank = join(home, 'bank');
   mkdirSync(join(bank, 'rules/global'), { recursive: true });
@@ -577,7 +577,10 @@ test('setup deploys every repo guard folder to the bank file for file, drops ext
   writeFileSync(join(bank, 'guards/global/host-load-block/GUARD.md'), 'stale\n');
   writeFileSync(join(bank, 'guards/global/host-load-block/extra.txt'), 'extra\n');
   putGuard(bank, 'global', 'bank-only', { fm: { fact: 'f', parent: 'bug' } });
-  const mine = readFileSync(join(bank, 'guards/global/bank-only/GUARD.md'), 'utf8');
+  const stale = join(bank, 'guards/global/bank-only');
+  putGuard(bank, 'other-scope', 'bank-kept', { fm: { fact: 'f', parent: 'bug' } });
+  const kept = join(bank, 'guards/other-scope/bank-kept/GUARD.md');
+  const keptText = readFileSync(kept, 'utf8');
   const env = claudeEnv(home);
   const first = run(env, 'setup'); assert.equal(first.status, 0, first.stdout + first.stderr);
   for (const [scope, id] of [['global', 'host-load-block'], ['global', 'tool-cap-warn']]) {
@@ -585,9 +588,24 @@ test('setup deploys every repo guard folder to the bank file for file, drops ext
     assert.deepEqual(dirFiles(dest), dirFiles(src), `${scope}/${id} file list`);
     for (const f of dirFiles(src)) assert.ok(readFileSync(join(src, f)).equals(readFileSync(join(dest, f))), `${scope}/${id}/${f}`);
   }
-  assert.equal(readFileSync(join(bank, 'guards/global/bank-only/GUARD.md'), 'utf8'), mine);
+  assert.match(first.stdout, /^removed <bank>\/guards\/global\/bank-only$/m);
+  assert.throws(() => lstatSync(stale), { code: 'ENOENT' });
+  assert.equal(readFileSync(kept, 'utf8'), keptText);
   const probe = join(bank, 'guards/global/tool-cap-warn/GUARD.md'), before = statSync(probe).mtimeMs;
   const second = run(env, 'setup'); assert.equal(second.status, 0, second.stdout + second.stderr);
-  assert.doesNotMatch(second.stdout, /^(created|updated) .*guards\//m);
+  assert.doesNotMatch(second.stdout, /^(created|updated|removed) .*guards\//m);
   assert.equal(statSync(probe).mtimeMs, before);
+});
+
+test('setup --dry reports would remove for a stale repo-scope guard and deletes nothing', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const bank = join(home, 'bank');
+  mkdirSync(join(bank, 'rules/global'), { recursive: true });
+  putGuard(bank, 'global', 'bank-only', { fm: { fact: 'f', parent: 'bug' } });
+  const stale = join(bank, 'guards/global/bank-only');
+  const env = claudeEnv(home);
+  const dry = run(env, 'setup', '--dry');
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /^would remove <bank>\/guards\/global\/bank-only$/m);
+  assert.equal(existsSync(stale), true);
 });

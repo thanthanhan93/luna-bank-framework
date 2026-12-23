@@ -24,8 +24,8 @@ test('fixtures pass', async () => {
   assert.deepEqual(r, { pass: true, failed: [] });
 });
 
-test('reviewer, thinker and pstack:poteto-agent are told their read-call caps', async () => {
-  for (const [type, cap] of [['reviewer', 50], ['thinker', 50], ['pstack:poteto-agent', 80]]) {
+test('reviewer, thinker, pstack:poteto-agent, self and research are told their read-call caps', async () => {
+  for (const [type, cap] of [['reviewer', 50], ['thinker', 50], ['pstack:poteto-agent', 80], ['self', 60], ['research', 50]]) {
     assert.equal((await run(ev('a', String(type)))).detail, `Budget: ${cap} read calls (Read, Grep, Bash cat/grep/rg) for subagent type ${String(type)}; other tools do not count.`, String(type));
   }
 });

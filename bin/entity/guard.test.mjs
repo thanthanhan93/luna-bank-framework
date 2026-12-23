@@ -198,6 +198,23 @@ test('exported guard tables: CELLS, UNROUTED, MOMENT_OF, CLIS, MATCH_KEYS, EFFEC
   assert.equal(g.CHECK_FILE, 'check.mjs');
 });
 
+test('staleGuardFolders: visible bank guard folders in repo-deployed scopes without a repo guard folder, hidden and undeployed scopes excluded', () => {
+  const root = tmp(), bank = tmp();
+  put(root, 'guards/global/keep/GUARD.md', decl());
+  put(root, 'guards/p/own/GUARD.md', decl());
+  mkdirSync(join(root, 'guards', 'empty'), { recursive: true });
+  put(bank, 'guards/global/keep/GUARD.md', decl());
+  put(bank, 'guards/global/gone/GUARD.md', decl());
+  put(bank, 'guards/global/.removed/old/GUARD.md', decl());
+  put(bank, 'guards/.locks/race/GUARD.md', decl());
+  put(bank, 'guards/p/own/GUARD.md', decl());
+  put(bank, 'guards/p/stale-p/GUARD.md', decl());
+  put(bank, 'guards/empty/x/GUARD.md', decl());
+  put(bank, 'guards/other/stay/GUARD.md', decl());
+  assert.deepEqual(g.staleGuardFolders(root, bank).map(f => `${f.scope}/${f.id}`), ['empty/x', 'global/gone', 'p/stale-p']);
+  assert.deepEqual(g.staleGuardFolders(root, tmp()), []);
+});
+
 test('readGuards: unreadable GUARD.md returns error unreadable with empty fields', () => {
   const b = tmp();
   mkdirSync(join(b, 'guards/global/g-bad/GUARD.md'), { recursive: true });

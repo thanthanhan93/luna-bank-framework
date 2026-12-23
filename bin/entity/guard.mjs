@@ -76,3 +76,10 @@ export function deployGuardFolder(src, dest) {
   mkdirSync(dirname(dest), { recursive: true });
   cpSync(src, dest, { recursive: true });
 }
+
+/** Visible bank guard folders in a scope the repo deploys that no repo guard folder owns. @param {string} root framework repo root @param {string} [bank] @returns {Array<{ scope: string, id: string, dir: string }>} */
+export function staleGuardFolders(root, bank = BANK) {
+  const owned = new Set([...guardFolders(root)].map(f => `${f.scope}/${f.id}`));
+  const deployedScopes = new Set(dirs(guardsDir(root)).filter(visible));
+  return [...guardFolders(bank)].filter(f => deployedScopes.has(f.scope) && !owned.has(`${f.scope}/${f.id}`));
+}
