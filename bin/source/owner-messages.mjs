@@ -60,7 +60,7 @@ export function filterOwnerMessages(rows) {
     cli: r.cli,
     cwd: r.cwd,
     before: String(r.before || '').slice(-2500),
-    msg: r.msg.slice(0, 900),
+    msg: r.msg,
     sid: r.sid,
   }));
 }

@@ -48,6 +48,17 @@ test('same long opening across three sessions is dropped as template; two are ke
   assert.equal(short[0].msg, 'do X');
 });
 
+test('filterOwnerMessages keeps owner words past 900 characters', () => {
+  const head = 'please keep the deployment checklist in mind. '.repeat(25);
+  const tail = 'never push without asking me first';
+  const text = `${head}${tail}`;
+  assert.ok(text.indexOf(tail) > 900);
+  const msgs = filterOwnerMessages([{ ms: 1000, cli: 'claude', sid: 'a', cwd: '/r', before: '', msg: text }]);
+  assert.equal(msgs.length, 1);
+  assert.equal(msgs[0].msg, text);
+  assert.ok(msgs[0].msg.endsWith(tail));
+});
+
 test('readOwnerMessages throws when the opencode database cannot be read', () => {
   const base = tmp('owner-msg-bad-');
   const db = join(base, 'opencode.db');

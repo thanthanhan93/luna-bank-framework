@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { tmp } from '../../testkit.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { appendInbox, dropLesson } from '../../entity/group-memory.mjs';
+import { filterOwnerMessages } from '../../source/owner-messages.mjs';
 import { learnGroup } from './group-learn.mjs';
 
 const scanModel = cfg('group_memory.learn_scan_model');
@@ -433,6 +434,39 @@ test('failed first run keeps its initial window so a later run still reads those
   assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(laterMs).toISOString());
 });
 
+test('long owner message keeps the correction after char 900 for scan and guide', async () => {
+  const { bank, dir, repo } = setup();
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  const head = 'please keep the deployment checklist in mind. '.repeat(25);
+  const tail = 'never push without asking me first';
+  const text = `${head}${tail}`;
+  assert.ok(text.indexOf(tail) > 900);
+  const guideLine = 'Never push without asking the owner first.';
+  const asks = [];
+  const ask = async req => {
+    asks.push(req);
+    if (req.model === scanModel) {
+      return { text: req.input.includes(tail) ? `1 | ${tail} | ${guideLine}` : 'NONE', cost: 0.1 };
+    }
+    return { text: `1 | ADD | guide | ${guideLine}`, cost: 0.1 };
+  };
+  const reader = ({ sinceMs: s }) => (1000 >= s ? filterOwnerMessages([msg(repo, text)]) : []);
+  const cursorFile = join(bank, '.cache', 'group-learn', 'cds.json');
+  const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs, sinceMs: 0, ask, reader });
+  assert.equal(res.error, undefined);
+  assert.equal(asks.length, 2);
+  assert.ok(asks[0].input.includes(tail));
+  assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Never push without asking the owner first\./);
+  assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(nowMs).toISOString());
+  const res2 = await learnGroup({
+    name: 'cds', bank, dry: false, nowMs: nowMs + 60000,
+    ask: async () => { throw new Error('scan should not run after cursor advanced'); },
+    reader,
+  });
+  assert.equal(res2.error, undefined);
+  assert.equal(res2.report, 'cds: Nothing changed.');
+});
+
 test('dry first run with no cursor writes no cursor', async () => {
   const { bank, repo } = setup();
   const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
@@ -440,6 +474,39 @@ test('dry first run with no cursor writes no cursor', async () => {
   const res = await learnGroup({ name: 'cds', bank, dry: true, nowMs, ask: badAsk, reader: () => [msg(repo, 'always run the smoke test')] });
   assert.match(res.error ?? '', /scan/i);
   assert.equal(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')), false);
+});
+
+test('unreadable group.json on first run keeps its initial window so a later run reads those messages', async t => {
+  const { bank, dir, repo } = setup();
+  const groupFile = join(dir, 'group.json');
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  const windowMs = cfg('group_memory.first_run_window_ms');
+  const msgMs = nowMs - Math.floor(windowMs / 2);
+  const m = msg(repo, 'always run the smoke test');
+  const reader = ({ sinceMs: s, untilMs: u }) => (msgMs >= s && msgMs < u ? [m] : []);
+  const cursorFile = join(bank, '.cache', 'group-learn', 'cds.json');
+  chmodSync(groupFile, 0o000);
+  try {
+    try { readFileSync(groupFile); t.skip('file mode does not deny read'); return; }
+    catch {}
+    let first;
+    try {
+      first = await learnGroup({ name: 'cds', bank, dry: false, nowMs, ask: async () => ({ text: '', cost: 0 }), reader });
+    } catch (e) { first = { error: e.message }; }
+    assert.match(first.error ?? '', /group cds not found|EACCES|permission denied/i);
+    assert.equal(existsSync(cursorFile), true);
+    assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(nowMs - windowMs).toISOString());
+  } finally {
+    chmodSync(groupFile, 0o644);
+  }
+  const goodAsk = async req => (req.model === scanModel
+    ? { text: '1 | always run the smoke test | Do the smoke test first.', cost: 0.1 }
+    : { text: '1 | ADD | guide | Do the smoke test first.', cost: 0.1 });
+  const laterMs = nowMs + 25 * 3600000;
+  const res2 = await learnGroup({ name: 'cds', bank, dry: false, nowMs: laterMs, ask: goodAsk, reader });
+  assert.equal(res2.error, undefined);
+  assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Do the smoke test first\./);
+  assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(laterMs).toISOString());
 });
 
 test('unreadable inbox on first run keeps its initial window so a later run reads those messages', async t => {

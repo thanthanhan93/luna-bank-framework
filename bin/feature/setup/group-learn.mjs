@@ -455,16 +455,16 @@ function buildReport({ name, untilMs, files, changes, meProposals, unsure, unsur
 }
 
 export async function learnGroup({ name, bank = BANK, dry = false, nowMs = Date.now(), sinceMs, ask = askClaude, reader = readOwnerMessages } = {}) {
-  const group = readGroups(bank).find(g => g.name === name);
-  if (!group) throw new Error(`group ${name} not found`);
   const untilMs = nowMs;
   const at = new Date(untilMs).toISOString();
   let cost = 0;
+  const resolvedSince = sinceMs === undefined ? cursorSince(name, bank, nowMs) : sinceMs;
+  if (!dry && sinceMs === undefined && !existsSync(cursorPath(name, bank))) {
+    writeCursor(name, bank, { lastRunAt: new Date(resolvedSince).toISOString(), cost: 0 });
+  }
+  const group = readGroups(bank).find(g => g.name === name);
+  if (!group) throw new Error(`group ${name} not found`);
   try {
-    const resolvedSince = sinceMs === undefined ? cursorSince(name, bank, nowMs) : sinceMs;
-    if (!dry && sinceMs === undefined && !existsSync(cursorPath(name, bank))) {
-      writeCursor(name, bank, { lastRunAt: new Date(resolvedSince).toISOString(), cost: 0 });
-    }
     const snapshotRaw = snapshotInboxRaw(name, bank);
     const { items: inboxItems, malformed } = snapshotInboxItems(name, snapshotRaw);
     const files = loadFiles(name, bank);
