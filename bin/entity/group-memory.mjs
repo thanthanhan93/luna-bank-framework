@@ -268,10 +268,21 @@ export function dropLesson(name, text, { bank = BANK, now = Date.now() } = {}) {
   });
 }
 
-const meBlock = bank => {
+const SUBAGENT_DROP_SECTIONS = new Set(['## Replies', '## Decisions']);
+function stripSubagentSections(text) {
+  const out = [];
+  let dropping = false;
+  for (const line of text.split('\n')) {
+    if (line.startsWith('## ')) dropping = SUBAGENT_DROP_SECTIONS.has(line.trimEnd());
+    if (!dropping) out.push(line);
+  }
+  return out.join('\n').trim();
+}
+const meBlock = (bank, mode) => {
   const p = mePath(bank);
   if (!existsSync(p)) return '';
-  const text = load2(p).trim();
+  const raw = load2(p).trim();
+  const text = mode === 'subagent' ? stripSubagentSections(raw) : raw;
   return text ? `# How I work (me.md)\n\n${text}` : '';
 };
 const guideBlock = (name, bank) => {
@@ -288,7 +299,7 @@ const inboxBlock = (name, bank) => {
 const multiBlock = groups => `# Groups\n\nYou look after several groups. Before you answer about one, run \`bank context group <name>\`:\n` + groups.map(g => `- ${g.name}: ${g.repos.map(r => basename(r)).join(', ')}`).join('\n');
 
 export function groupContextBlocks({ cwd, mode, bank = BANK } = {}) {
-  const me = meBlock(bank), groups = matchedGroups(cwd, bank);
+  const me = meBlock(bank, mode), groups = matchedGroups(cwd, bank);
   const blocks = [me];
   if (groups.length === 1) blocks.push(mode === 'main' ? inboxBlock(groups[0].name, bank) : guideBlock(groups[0].name, bank));
   else if (groups.length > 1) blocks.push(multiBlock(groups));

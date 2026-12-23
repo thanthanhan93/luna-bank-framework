@@ -679,28 +679,84 @@ test('context subagent --cli claude: over the cap drops skills first, one stderr
   assert.equal(r.stderr.trim().split('\n').length, 1); assert.match(r.stderr, /bank: /);
 });
 
-test('context subagent --cli claude with group memory fits 10000-char stdout and shows both pages', () => {
+test('context subagent with group memory drops me.md Replies/Decisions and fits realistic pages within 10000 chars', () => {
   const base = tmp('ctx-group-cap-');
   const home = join(base, 'home'), bank = join(base, 'bank'), repo = mkrepo('gcap');
   mkdirSync(join(home, '.config', 'luna-bank', 'group-memory'), { recursive: true });
   writeFileSync(join(home, '.config', 'luna-bank', 'group-memory', 'state.json'), JSON.stringify({ on: true, worktree: '/tmp/worktree', startedAt: '2026-12-23T00:00:00.000Z', backups: [], createdDirs: [] }));
-  const page = (marker, n, width) => Array.from({ length: n }, (_, i) => `- ${marker} line ${i} ${'x'.repeat(width)}`).join('\n') + '\n';
-  const meText = page('ME_PAGE', 90, 58);
-  const guideText = page('GUIDE_PAGE', 85, 52);
-  assert.ok(meText.length + guideText.length > 10000);
+  /** @param {string} heading @param {string} marker @param {number} n @param {number} width */
+  const section = (heading, marker, n, width) => `${heading}\n` + Array.from({ length: n }, (_, i) => `- ${marker} line ${i} ${'x'.repeat(width)}`).join('\n') + '\n';
+  const meText = [
+    section('## Replies', 'ME_REPLIES', 20, 70),
+    section('## Decisions', 'ME_DECISIONS', 20, 70),
+    section('## Before acting', 'ME_BEFORE', 12, 70),
+    section('## Evidence', 'ME_EVIDENCE', 10, 70),
+    section('## Delivery', 'ME_DELIVERY', 5, 70),
+  ].join('\n');
+  const guideText = section('## Guide', 'GUIDE_LINE', 75, 60);
+  assert.ok(meText.length >= 5800 && meText.length <= 6600, `me ${meText.length}`);
+  assert.ok(guideText.length >= 5800 && guideText.length <= 6600, `guide ${guideText.length}`);
   put(bank, 'me.md', meText);
   put(bank, 'groups/cds/group.json', JSON.stringify({ repos: [repo], bots: [] }));
   put(bank, 'groups/cds/guide.md', guideText);
+  const env = { ...process.env, HOME: home, MEMORY_BANK: bank };
+  const r = spawnBank(['context', 'subagent', '--cli', 'claude'], { env, cwd: repo });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.length <= 10000, `stdout ${r.stdout.length}`);
+  assert.equal(r.stderr, '');
+  const text = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+  assert.match(text, /# How I work \(me\.md\)/);
+  assert.match(text, /# Group cds guide/);
+  assert.match(text, /GUIDE_LINE line 0 /);
+  assert.match(text, /GUIDE_LINE line 74 /);
+  assert.match(text, /## Before acting/);
+  assert.match(text, /ME_BEFORE line 11 /);
+  assert.match(text, /ME_DELIVERY line 4 /);
+  assert.doesNotMatch(text, /## Replies|ME_REPLIES/);
+  assert.doesNotMatch(text, /## Decisions|ME_DECISIONS/);
+  for (const cli of ['opencode', 'agy']) {
+    const s = spawnBank(['context', 'subagent', '--cli', cli], { env, cwd: repo });
+    assert.equal(s.status, 0, s.stderr);
+    assert.match(s.stdout, /# Group cds guide/);
+    assert.match(s.stdout, /GUIDE_LINE line 74 /);
+    assert.match(s.stdout, /## Before acting/);
+    assert.doesNotMatch(s.stdout, /## Replies|ME_REPLIES/);
+    assert.doesNotMatch(s.stdout, /## Decisions|ME_DECISIONS/);
+  }
+  const main = spawnBank(['context', 'glossary'], { env, cwd: repo });
+  assert.equal(main.status, 0, main.stderr);
+  assert.match(main.stdout, /## Replies/);
+  assert.match(main.stdout, /ME_REPLIES line 0 /);
+  assert.match(main.stdout, /## Decisions/);
+  assert.match(main.stdout, /ME_DECISIONS line 0 /);
+  assert.equal(spawnBank(['role-register', '--terminal', 'term_w', '--role', 'implementer'], { env, cwd: repo }).status, 0);
+  const worker = spawnBank(['context', 'rules'], { env: { ...env, ORCA_TERMINAL_HANDLE: 'term_w' }, cwd: repo });
+  assert.equal(worker.status, 0, worker.stderr);
+  assert.match(worker.stdout, /## Replies/);
+  assert.match(worker.stdout, /ME_REPLIES line 0 /);
+  assert.match(worker.stdout, /## Decisions/);
+  assert.match(worker.stdout, /ME_DECISIONS line 0 /);
+  assert.match(worker.stdout, /GUIDE_LINE line 74 /);
+});
+
+test('context subagent --cli claude with group memory names the cut pages on stderr when it still exceeds 10000', () => {
+  const base = tmp('ctx-group-cut-');
+  const home = join(base, 'home'), bank = join(base, 'bank'), repo = mkrepo('gcut');
+  mkdirSync(join(home, '.config', 'luna-bank', 'group-memory'), { recursive: true });
+  writeFileSync(join(home, '.config', 'luna-bank', 'group-memory', 'state.json'), JSON.stringify({ on: true, worktree: '/tmp/worktree', startedAt: '2026-12-23T00:00:00.000Z', backups: [], createdDirs: [] }));
+  /** @param {string} marker @param {number} n @param {number} width */
+  const lines = (marker, n, width) => Array.from({ length: n }, (_, i) => `- ${marker} line ${i} ${'x'.repeat(width)}`).join('\n') + '\n';
+  put(bank, 'me.md', '## Replies\n- replies go here\n\n## Evidence\n' + lines('BIG_ME', 120, 70));
+  put(bank, 'groups/cds/group.json', JSON.stringify({ repos: [repo], bots: [] }));
+  put(bank, 'groups/cds/guide.md', '## Guide\n' + lines('BIG_GUIDE', 95, 70));
   const r = spawnBank(['context', 'subagent', '--cli', 'claude'], { env: { ...process.env, HOME: home, MEMORY_BANK: bank }, cwd: repo });
   assert.equal(r.status, 0, r.stderr);
   assert.ok(r.stdout.length <= 10000, `stdout ${r.stdout.length}`);
   const text = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
-  assert.match(text, /# How I work \(me\.md\)/);
-  assert.match(text, /# Group cds guide/);
-  assert.match(text, /ME_PAGE line 0/);
-  assert.match(text, /GUIDE_PAGE line 0/);
-  assert.match(text, /truncated/);
+  assert.match(text, /\[truncated to fit hook output limit\]/);
   assert.match(r.stderr, /truncated/);
+  assert.match(r.stderr, /\d+ chars from me\.md/);
+  assert.match(r.stderr, /\d+ chars from guide\.md/);
 });
 
 test('context subagent: all parts off prints nothing; missing --cli prints usage on stderr', () => {

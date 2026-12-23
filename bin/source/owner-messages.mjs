@@ -1,5 +1,5 @@
 // Owner messages source: owner words read from Claude, OpenCode and agy session transcripts. Used by: bin/feature/setup/group-learn.mjs.
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { claudeProjectsDir, agyDir, HOME } from '../infra/roots.mjs';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
@@ -71,10 +71,11 @@ function textOf(content) {
   return content.filter(c => c && c.type === 'text' && typeof c.text === 'string').map(c => c.text).join('\n');
 }
 
+class OwnerMessagesError extends Error {}
 function fail(scope, e) {
   const msg = /** @type {Error} */ (e).message;
   console.error(`bank: owner messages: ${scope}: ${msg}`);
-  return new Error(`owner messages: ${scope}: ${msg}`, { cause: e });
+  return new OwnerMessagesError(`owner messages: ${scope}: ${msg}`, { cause: e });
 }
 
 const missing = e => {
@@ -111,7 +112,14 @@ function orcaProjectsDirs(home) {
   const out = [];
   for (const n of names) {
     const d = join(base, n, 'home', 'projects');
-    if (existsSync(d)) out.push(d);
+    let st;
+    try { st = statSync(d); }
+    catch (e) {
+      if (missing(e)) continue;
+      throw fail(d, e);
+    }
+    if (!st.isDirectory()) throw fail(d, new Error('not a directory'));
+    out.push(d);
   }
   return out;
 }
@@ -228,7 +236,7 @@ function agyTranscriptFile(agyPath, id) {
     try { statSync(file); return file; }
     catch (e) { if (!missing(e)) throw e; }
   }
-  return '';
+  throw fail(logs, new Error('transcript not found'));
 }
 
 function readAgyRows(agyPath, inGroup, sinceMs) {
@@ -249,7 +257,6 @@ function readAgyRows(agyPath, inGroup, sinceMs) {
       const cwd = parseAgyCwd(c.workspace_uris);
       if (!cwd || !inGroup(cwd)) continue;
       const file = agyTranscriptFile(agyPath, c.conversation_id);
-      if (!file) continue;
       let st;
       try { st = statSync(file); }
       catch (e) { throw new Error(`transcript ${file}: ${/** @type {Error} */ (e).message}`); }
@@ -264,7 +271,7 @@ function readAgyRows(agyPath, inGroup, sinceMs) {
       }
     }
   } catch (e) {
-    error = fail(dbPath, e);
+    error = e instanceof OwnerMessagesError ? e : fail(dbPath, e);
   }
   try { db?.close(); }
   catch (e) {

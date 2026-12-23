@@ -175,8 +175,8 @@ const SUBAGENT_TRUNC = '\n[truncated to fit hook output limit]';
 
 /** @param {string} text @param {number} maxChars */
 function cutLines(text, maxChars) {
-  if (text.length <= maxChars) return text;
-  if (maxChars <= SUBAGENT_TRUNC.length) return SUBAGENT_TRUNC.slice(0, Math.max(0, maxChars));
+  if (text.length <= maxChars) return { text, kept: text.length };
+  if (maxChars <= SUBAGENT_TRUNC.length) return { text: SUBAGENT_TRUNC.slice(0, Math.max(0, maxChars)), kept: 0 };
   const budget = maxChars - SUBAGENT_TRUNC.length;
   let out = '';
   for (const line of text.split('\n')) {
@@ -189,23 +189,37 @@ function cutLines(text, maxChars) {
     if (n > 0 && /[\ud800-\udbff]/.test(text[n - 1])) n--;
     out = text.slice(0, n);
   }
-  return out + SUBAGENT_TRUNC;
+  return { text: out + SUBAGENT_TRUNC, kept: out.length };
 }
 
 /** @param {string[]} blocks @param {number} limit */
 function fitClaudeSubagent(blocks, limit) {
   const full = blocks.join('\n\n');
-  if (SUBAGENT_WRAP(full).length <= limit) return { text: full, truncated: false };
+  if (SUBAGENT_WRAP(full).length <= limit) return { text: full, truncated: false, cut: [] };
   const minKeep = blocks.map(b => Math.min(b.length, Math.min(b.split('\n')[0].length, 200) + SUBAGENT_TRUNC.length + 1));
-  const render = f => blocks.map((b, i) => cutLines(b, Math.min(b.length, Math.max(minKeep[i], Math.floor(b.length * f))))).join('\n\n');
+  const render = f => {
+    const cuts = blocks.map((b, i) => cutLines(b, Math.min(b.length, Math.max(minKeep[i], Math.floor(b.length * f)))));
+    return { text: cuts.map(c => c.text).join('\n\n'), cuts };
+  };
+  const cutOf = r => blocks.map((b, i) => ({ block: b, chars: b.length - r.cuts[i].kept })).filter(c => c.chars > 0);
   let lo = 0, hi = 1, best = render(0);
-  if (SUBAGENT_WRAP(best).length > limit) return { text: best, truncated: true };
+  if (SUBAGENT_WRAP(best.text).length > limit) return { text: best.text, truncated: true, cut: cutOf(best) };
   for (let i = 0; i < 50; i++) {
     const mid = (lo + hi) / 2;
     const candidate = render(mid);
-    if (SUBAGENT_WRAP(candidate).length <= limit) { best = candidate; lo = mid; } else hi = mid;
+    if (SUBAGENT_WRAP(candidate.text).length <= limit) { best = candidate; lo = mid; } else hi = mid;
   }
-  return { text: best, truncated: true };
+  return { text: best.text, truncated: true, cut: cutOf(best) };
+}
+
+/** @param {string} block */
+function blockLabel(block) {
+  const head = block.split('\n')[0];
+  if (head === '# How I work (me.md)') return 'me.md';
+  const g = /^# Group (\S+) guide$/.exec(head);
+  if (g) return 'guide.md';
+  if (head === '# Groups') return 'groups list';
+  return head.slice(0, 40);
 }
 
 /** @param {string[]} args */
@@ -224,7 +238,10 @@ function subagentMain(args) {
         const limit = Math.min(PROTOCOL_PART_LIMIT, sliceMax);
         const fitted = fitClaudeSubagent(blocks, limit);
         text = fitted.text;
-        if (fitted.truncated) console.error(`bank: subagent context over ${limit} chars; truncated`);
+        if (fitted.truncated) {
+          const what = fitted.cut.map(c => `${c.chars} chars from ${blockLabel(c.block)}`).join(', ');
+          console.error(`bank: subagent context over ${limit} chars; truncated${what ? ` ${what}` : ''}`);
+        }
       }
     } else {
       const p = sessionProjects(), off = offSet(BANK, 'subagent');

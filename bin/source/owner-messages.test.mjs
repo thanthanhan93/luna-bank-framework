@@ -161,6 +161,72 @@ test('readOwnerMessages treats a missing agy directory as no rows', () => {
   }), []);
 });
 
+test('readOwnerMessages skips missing orca profile projects dirs, reads readable profiles, and throws on an unreadable profile', t => {
+  const base = tmp('owner-msg-orca-');
+  const home = join(base, 'home');
+  const profiles = join(home, 'Library', 'Application Support', 'orca', 'claude-profiles');
+  const now = Date.now();
+  /** @param {string} msg */
+  const line = msg => JSON.stringify({ type: 'user', timestamp: new Date(now - 60000).toISOString(), cwd: '/repo', message: { content: msg } }) + '\n';
+  const ok = join(profiles, 'p1', 'home', 'projects', 'r');
+  mkdirSync(ok, { recursive: true });
+  writeFileSync(join(ok, 's.jsonl'), line('owner words from readable profile'));
+  mkdirSync(join(profiles, 'no-projects', 'home'), { recursive: true });
+  const opts = {
+    inGroup: () => true,
+    sinceMs: 0,
+    untilMs: Date.now() + 864e5,
+    opencodeDb: join(base, 'none.db'),
+    agyDirPath: join(base, 'agy'),
+    home,
+  };
+  const prevClaude = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = join(base, 'no-claude');
+  try {
+    assert.deepEqual(readOwnerMessages(opts).map(m => m.msg), ['owner words from readable profile']);
+    const lockedRoot = join(profiles, 'p2', 'home', 'projects', 'r');
+    mkdirSync(lockedRoot, { recursive: true });
+    writeFileSync(join(lockedRoot, 's.jsonl'), line('owner words from locked profile'));
+    const lockedProfile = join(profiles, 'p2');
+    chmodSync(lockedProfile, 0o000);
+    try {
+      try { statSync(join(lockedRoot, 's.jsonl')); t.skip('directory mode does not deny read'); return; }
+      catch {}
+      assert.throws(() => readOwnerMessages(opts), /owner messages/);
+    } finally {
+      chmodSync(lockedProfile, 0o755);
+    }
+  } finally {
+    if (prevClaude === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = prevClaude;
+  }
+});
+
+test('readOwnerMessages throws when an in-group agy transcript is missing and reads it once it appears', () => {
+  const base = tmp('owner-msg-agy-transcript-');
+  const agy = join(base, 'agy');
+  mkdirSync(agy, { recursive: true });
+  const db = new DatabaseSync(join(agy, 'conversation_summaries.db'));
+  db.exec('create table conversation_summaries (conversation_id text primary key, workspace_uris text, parent_conversation_id text)');
+  db.prepare('insert into conversation_summaries values (?,?,?)').run('c1', JSON.stringify(['/repo']), '');
+  db.prepare('insert into conversation_summaries values (?,?,?)').run('c2', JSON.stringify(['/other']), '');
+  db.close();
+  const opts = {
+    inGroup: (/** @type {string} */ cwd) => cwd === '/repo',
+    claudeRoots: [],
+    opencodeDb: join(base, 'missing.db'),
+    agyDirPath: agy,
+  };
+  assert.throws(() => readOwnerMessages(opts), /owner messages/);
+  const logs = join(agy, 'brain', 'c1', '.system_generated', 'logs');
+  mkdirSync(logs, { recursive: true });
+  writeFileSync(join(logs, 'transcript.jsonl'), JSON.stringify({ type: 'USER_INPUT', created_at: new Date(Date.now() - 60000).toISOString(), content: 'please keep the guide short' }) + '\n');
+  const msgs = readOwnerMessages({ ...opts, sinceMs: 0, untilMs: Date.now() + 864e5 });
+  assert.equal(msgs.length, 1);
+  assert.equal(msgs[0].msg, 'please keep the guide short');
+  assert.equal(msgs[0].cli, 'agy');
+});
+
 test('readOwnerMessages reads owner words from a Claude transcript', () => {
   const base = tmp('owner-msg-');
   const root = join(base, 'projects');
