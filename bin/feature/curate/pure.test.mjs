@@ -49,6 +49,16 @@ test('layerOf: rules/ and learned-skill targets resolve to their layer, everythi
     assert.equal(layerOf(bad), null, bad);
 });
 
+test('layerOf: a claim-scope list extends the skill scopes (deduped, regex-escaped)', () => {
+  assert.equal(layerOf('skills/other/x/SKILL.md', 'proj', ['other']), 'skill');
+  assert.equal(layerOf('skills/other/x/SKILL.md', 'proj', ['elsewhere']), null);
+  assert.equal(layerOf('skills/other/x/SKILL.md', 'proj', []), null);
+  assert.equal(layerOf('skills/other/x/SKILL.md', 'proj', ['other', 'other']), 'skill');
+  assert.equal(layerOf('skills/other/x/SKILL.md', 'proj'), null);
+  assert.equal(layerOf('skills/p.j/x/SKILL.md', 'proj', ['p.j']), 'skill');
+  assert.equal(layerOf('skills/pxj/x/SKILL.md', 'proj', ['p.j']), null);
+});
+
 test('skillName: folder name of a skill target, null otherwise', () => {
   assert.equal(skillName('skills/global/check-cases/SKILL.md'), 'check-cases');
   assert.equal(skillName('rules/a.md'), null);

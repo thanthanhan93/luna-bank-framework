@@ -340,6 +340,34 @@ test('commit: no apply.json needed when all skipped', () => {
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
+test('commit: an approved cross-project skill path commits', () => {
+  const x = flow((/** @type {string} */ b) => put(b, 'work/other/log/2026-01-01-0900-o.md', 'x\n', 60));
+  const c = (/** @type {string} */ log, /** @type {number} */ line, /** @type {string} */ scope) => ({ log, line, claim: 'claim text', label: 'lesson', scope, section: 's' });
+  putIn(runFiles(x.d).extractOut(1), JSON.stringify({ [x.A]: [c(x.A, 2, 'other')], [x.B]: [c(x.B, 8, 'p')], [x.C]: [c(x.C, 8, 'global')] }));
+  assert.equal(run(x.b, 'curate', 'validate', '--run', x.id).status, 0);
+  const T = 'skills/other/n/SKILL.md';
+  putIn(runFiles(x.d).drafts, JSON.stringify([{ target: T, src: x.A }]));
+  putIn(runFiles(x.d).apply, JSON.stringify({ applied: [{ target: T, kind: 'skill', status: 'new' }], declined: [], vetoed: [] }));
+  put(x.b, T, '---\nname: n\ndescription: d\nsource: s\ncreated: 2026-01-01\n---\nbody\n', 0);
+  const r = commitC(x.b, x.id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(headCommit(x.b).subject, /^curate: p: 0 rules, 1 skills, 5 logs$/m);
+});
+
+test('commit: nothing to commit after all drafts were dropped exits 0 without committed.txt', () => {
+  const { b, id, d } = flow();
+  putIn(runFiles(d).drafts, '[]');
+  const u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
+  const files = [...new Set([...u.units.flatMap((/** @type {{ log?: string, stub?: string | null }} */ x) => [x.log, x.stub].filter(Boolean)), ...(u.noise || [])])];
+  putIn(runFiles(d).dropped, JSON.stringify(files.map((/** @type {string} */ f, /** @type {number} */ i) => ({ target: `rules/p/dropped-${i}.md`, reason: 'verify: dropped by the test', src: [f] }))));
+  putIn(runFiles(d).apply, JSON.stringify({ applied: [], declined: [], vetoed: [] }));
+  putIn(runFiles(d).summary, 'verified\n');
+  const r = commitC(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^nothing to commit for run /m);
+  assert.equal(existsSync(runFiles(d).committed), false);
+});
+
 test('commit: drops are not in the body (body from manifest + apply.json only)', () => {
   const { b, id } = verifiedFlow();
   const r = commitC(b, id);

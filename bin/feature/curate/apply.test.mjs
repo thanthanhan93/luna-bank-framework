@@ -30,6 +30,14 @@ const wStaged = (/** @type {string} */ d, /** @type {string} */ target, /** @typ
   mkdirSync(join(f, '..'), { recursive: true });
   writeFileSync(f, content);
 };
+/** flow() with the run's lesson claims rescoped: A -> 'other' (a bank project), B -> 'p', C -> 'global' */
+const scopeFlow = () => {
+  const x = flow((/** @type {string} */ b) => put(b, 'work/other/log/2026-01-01-0900-o.md', 'x\n', 60));
+  const c = (/** @type {string} */ log, /** @type {number} */ line, /** @type {string} */ scope) => ({ log, line, claim: 'claim text', label: 'lesson', scope, section: 's' });
+  putIn(runFiles(x.d).extractOut(1), JSON.stringify({ [x.A]: [c(x.A, 2, 'other')], [x.B]: [c(x.B, 8, 'p')], [x.C]: [c(x.C, 8, 'global')] }));
+  assert.equal(runT(x.b, 'curate', 'validate', '--run', x.id).status, 0);
+  return x;
+};
 
 test('apply --show: NEW for absent target', () => {
   const { b, id, d } = flow();
@@ -571,6 +579,18 @@ test('apply --yes: skill target escaping the layer rejected, nothing written', (
     assert.ok(!existsSync(runFiles(d).apply));
     assert.ok(!existsSync(join(b, 'x.md')) && !existsSync(join(b, 'rules/x')) && !existsSync(join(b, 'agent-skills')));
   }
+});
+
+test('apply --yes: a skill draft under a claim-scope project is applied to the bank', () => {
+  const x = scopeFlow();
+  const T = 'skills/other/n/SKILL.md';
+  wDrafts(x.d, [{ target: T, summary: 'skill n', quote: 'user 2026-01-01 "hello"', description: 'Use when n.', decline_hint: 'h', claims: [`${x.A}:2:1`] }]);
+  wStaged(x.d, T, 'body line\n');
+  const r = runT(x.b, 'curate', 'apply', '--run', x.id, '--yes', '1');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const txt = readFileSync(join(x.b, T), 'utf8');
+  assert.match(txt, /^name: n$/m);
+  assert.deepEqual(apNoSha(x.d).applied, [{ target: T, kind: 'skill', status: 'new' }]);
 });
 
 test('apply --show: skill edit prints description line and diff hunk', () => {
