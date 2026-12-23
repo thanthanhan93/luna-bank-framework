@@ -436,6 +436,160 @@ test('on removes bank skill links in group repo worktrees and off restores them'
   assert.deepEqual(snapshot(base), before);
 });
 
+function switchFixture(prefix) {
+  const base = tmp(prefix);
+  const home = join(base, 'home'), bank = join(base, 'bank'), repo = join(base, 'repo'), old = join(base, 'old');
+  for (const d of [
+    join(old, 'framework'),
+    join(home, '.config', 'luna-bank'), join(home, '.config', 'opencode', 'plugins'), join(home, '.local', 'bin'),
+    join(home, '.claude', 'skills'), join(repo, '.claude', 'skills'),
+    join(bank, 'skills', 'global', 'x'), join(bank, 'groups', 'cds'),
+    join(bank, 'guards', 'global', 'skill-nudge'),
+  ]) mkdirSync(d, { recursive: true });
+  for (const f of ['memory-bank.js', 'bank', 'CLAUDE.md']) writeFileSync(join(old, f), `old ${f}\n`);
+  writeFileSync(join(bank, 'groups', 'cds', 'group.json'), JSON.stringify({ repos: [repo], bots: [] }));
+  writeFileSync(join(bank, 'guards', 'global', 'skill-nudge', 'check.mjs'), '// old live skill-nudge guard\n');
+  symlinkSync(join(old, 'framework'), join(home, '.config', 'luna-bank', 'framework'));
+  symlinkSync(join(old, 'memory-bank.js'), join(home, '.config', 'opencode', 'plugins', 'memory-bank.js'));
+  symlinkSync(join(old, 'bank'), join(home, '.local', 'bin', 'bank'));
+  symlinkSync(join(old, 'CLAUDE.md'), join(home, '.claude', 'CLAUDE.md'));
+  symlinkSync(join(bank, 'skills', 'global', 'x'), join(home, '.claude', 'skills', 'learned'));
+  return { base, home, bank, repo, old, env: childEnv(home, bank) };
+}
+
+test('on updates installed luna-bank plugin cache hooks and off restores them across rounds', async t => {
+  const { base, home, repo, env } = switchFixture('group-cache-hooks-');
+  const cacheRoot = join(home, '.claude', 'plugins', 'cache', 'luna-bank', 'luna-bank');
+  const v1 = join(cacheRoot, 'v1'), v2 = join(cacheRoot, 'v2');
+  mkdirSync(join(v1, 'hooks'), { recursive: true });
+  mkdirSync(join(v2, 'hooks'), { recursive: true });
+  const hooks1 = join(v1, 'hooks', 'hooks.json');
+  const hooks2 = join(v2, 'hooks', 'hooks.json');
+  const old1 = JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup', hooks: [{ type: 'command', command: 'old-cache-hook-v1' }] }] } }, null, 2) + '\n';
+  const old2 = '{"old":"v2"}\n';
+  writeFileSync(hooks1, old1);
+  writeFileSync(hooks2, old2);
+  writeFileSync(join(home, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({
+    plugins: { 'luna-bank@luna-bank': [{ installPath: v1 }, { installPath: v1 }, { version: 'v2' }] },
+  }));
+  const desired = readFileSync(join(WORKTREE, 'hooks', 'hooks.json'), 'utf8');
+  const exec = async args => await spawnProc('node', [SCRIPT, ...args], { env, cwd: repo, t }).done;
+  const before = snapshot(base);
+  for (let round = 0; round < 2; round++) {
+    const on = await exec(['group', 'on']);
+    assert.equal(on.code, 0, on.err);
+    const installed = readFileSync(hooks1, 'utf8');
+    assert.equal(installed, desired);
+    assert.equal(readFileSync(hooks2, 'utf8'), desired);
+    assert.match(installed, /"resume\|fork"/);
+    assert.match(installed, /context glossary --group/);
+    const state = JSON.parse(readFileSync(join(home, '.config', 'luna-bank', 'group-memory', 'state.json'), 'utf8'));
+    assert.equal(state.hooks.length, 2);
+    const off = await exec(['group', 'off']);
+    assert.equal(off.code, 0, off.err);
+    assert.equal(readFileSync(hooks1, 'utf8'), old1);
+    assert.equal(readFileSync(hooks2, 'utf8'), old2);
+    assert.deepEqual(snapshot(base), before);
+  }
+});
+
+test('on fails cleanly when an installed plugin cache hooks path is not a file', async t => {
+  const { base, home, repo, env } = switchFixture('group-cache-hooks-dir-');
+  const v1 = join(home, '.claude', 'plugins', 'cache', 'luna-bank', 'luna-bank', 'v1');
+  mkdirSync(join(v1, 'hooks', 'hooks.json'), { recursive: true });
+  writeFileSync(join(home, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({
+    plugins: { 'luna-bank@luna-bank': [{ installPath: v1 }] },
+  }));
+  const before = snapshot(base);
+  const on = await spawnProc('node', [SCRIPT, 'group', 'on'], { env, cwd: repo, t }).done;
+  assert.notEqual(on.code, 0);
+  assert.match(on.err, /group memory: .*hooks/);
+  assert.deepEqual(snapshot(base), before);
+  const status = await spawnProc('node', [SCRIPT, 'group', 'status'], { env, cwd: repo, t }).done;
+  assert.equal(status.code, 0, status.err);
+  assert.match(status.out, /group memory: off/);
+});
+
+test('on fails cleanly when installed_plugins.json is malformed', async t => {
+  const { base, home, repo, env } = switchFixture('group-installed-plugins-bad-');
+  mkdirSync(join(home, '.claude', 'plugins'), { recursive: true });
+  writeFileSync(join(home, '.claude', 'plugins', 'installed_plugins.json'), 'not json\n');
+  const before = snapshot(base);
+  const on = await spawnProc('node', [SCRIPT, 'group', 'on'], { env, cwd: repo, t }).done;
+  assert.notEqual(on.code, 0);
+  assert.match(on.err, /group memory: .*installed_plugins/);
+  assert.deepEqual(snapshot(base), before);
+  const status = await spawnProc('node', [SCRIPT, 'group', 'status'], { env, cwd: repo, t }).done;
+  assert.equal(status.code, 0, status.err);
+  assert.match(status.out, /group memory: off/);
+});
+
+test('off leaves an owner-modified plugin cache hooks file, keeps state and finishes on retry', async t => {
+  const { base, home, repo, env } = switchFixture('group-cache-hooks-conflict-');
+  const v1 = join(home, '.claude', 'plugins', 'cache', 'luna-bank', 'luna-bank', 'v1');
+  mkdirSync(join(v1, 'hooks'), { recursive: true });
+  const hooks = join(v1, 'hooks', 'hooks.json');
+  const old = '{"old":"cache"}\n';
+  writeFileSync(hooks, old);
+  writeFileSync(join(home, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({
+    plugins: { 'luna-bank@luna-bank': [{ installPath: v1 }] },
+  }));
+  const desired = readFileSync(join(WORKTREE, 'hooks', 'hooks.json'), 'utf8');
+  const before = snapshot(base);
+  const on = await spawnProc('node', [SCRIPT, 'group', 'on'], { env, cwd: repo, t }).done;
+  assert.equal(on.code, 0, on.err);
+  assert.equal(readFileSync(hooks, 'utf8'), desired);
+  writeFileSync(hooks, '// owner changed cache hooks while on\n');
+  const off = await spawnProc('node', [SCRIPT, 'group', 'off'], { env, cwd: repo, t }).done;
+  assert.notEqual(off.code, 0);
+  assert.match(off.err, /conflict/);
+  assert.equal(readFileSync(hooks, 'utf8'), '// owner changed cache hooks while on\n');
+  const status = await spawnProc('node', [SCRIPT, 'group', 'status'], { env, cwd: repo, t }).done;
+  assert.match(status.out, /group memory: on/);
+  writeFileSync(hooks, desired);
+  const off2 = await spawnProc('node', [SCRIPT, 'group', 'off'], { env, cwd: repo, t }).done;
+  assert.equal(off2.code, 0, off2.err);
+  assert.equal(readFileSync(hooks, 'utf8'), old);
+  assert.deepEqual(snapshot(base), before);
+});
+
+test('on rolls back updated plugin cache hooks when a later hook write fails', async t => {
+  const { base, home, repo, env } = switchFixture('group-cache-hooks-rollback-');
+  const cacheRoot = join(home, '.claude', 'plugins', 'cache', 'luna-bank', 'luna-bank');
+  const v1 = join(cacheRoot, 'v1'), v2 = join(cacheRoot, 'v2');
+  mkdirSync(join(v1, 'hooks'), { recursive: true });
+  mkdirSync(join(v2, 'hooks'), { recursive: true });
+  const hooks1 = join(v1, 'hooks', 'hooks.json');
+  const hooks2 = join(v2, 'hooks', 'hooks.json');
+  const old1 = '{"old":"v1"}\n';
+  writeFileSync(hooks1, old1);
+  writeFileSync(hooks2, '{"old":"v2"}\n');
+  writeFileSync(join(home, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({
+    plugins: { 'luna-bank@luna-bank': [{ installPath: v1 }, { installPath: v2 }] },
+  }));
+  const dir2 = dirname(hooks2);
+  chmodSync(dir2, 0o555);
+  try {
+    try {
+      writeFileSync(join(dir2, '.probe'), 'x');
+      unlinkSync(join(dir2, '.probe'));
+      t.skip('directory mode does not deny write');
+      return;
+    } catch {}
+    const before = snapshot(base);
+    const on = await spawnProc('node', [SCRIPT, 'group', 'on'], { env, cwd: repo, t }).done;
+    assert.notEqual(on.code, 0);
+    assert.match(on.err, /group memory: on failed/);
+    assert.equal(readFileSync(hooks1, 'utf8'), old1);
+    assert.deepEqual(snapshot(base), before);
+    const status = await spawnProc('node', [SCRIPT, 'group', 'status'], { env, cwd: repo, t }).done;
+    assert.equal(status.code, 0, status.err);
+    assert.match(status.out, /group memory: off/);
+  } finally {
+    chmodSync(dir2, 0o755);
+  }
+});
+
 test('recordCase on unreadable cases file throws and does not overwrite', async t => {
   const base = tmp('group-cases-');
   const bank = join(base, 'bank');

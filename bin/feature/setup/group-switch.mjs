@@ -2,6 +2,7 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { HOME, ROOT, BANK } from '../../infra/roots.mjs';
+import { cfg } from '../../infra/config.mjs';
 import { guardsDir, CHECK_FILE } from '../../entity/guard.mjs';
 import { projectSkillsHome, skillsRoot } from '../../entity/skill.mjs';
 import { worktrees } from '../../infra/git.mjs';
@@ -80,7 +81,7 @@ function missingDirs(dir) {
 
 const skillNudgeGuard = base => join(guardsDir(base), 'global', 'skill-nudge', CHECK_FILE);
 
-function writeGuardFile(path, text) {
+function writeAtomicFile(path, text) {
   const tmp = `${path}.tmp-${process.pid}`;
   try {
     writeFileSync(tmp, text);
@@ -143,10 +144,81 @@ function rollbackGuard(g) {
     } else {
       ensureDir(dirname(g.path), null);
     }
-    writeGuardFile(g.path, g.before);
+    writeAtomicFile(g.path, g.before);
     return [];
   } catch (e) {
     return [`group memory: rollback ${g.path}: ${/** @type {Error} */ (e).message}`];
+  }
+}
+
+function installedPluginHooksPlan(home, root) {
+  const claudeDir = cfg('paths.claude_config_dir') || join(home, '.claude');
+  const installedPath = join(claudeDir, 'plugins', 'installed_plugins.json');
+  const st = lst(installedPath);
+  if (!st) return { plan: [] };
+  if (!st.isFile()) return { error: `group memory: on failed: ${installedPath} is not a file` };
+  let raw;
+  try { raw = readFileSync(installedPath, 'utf8'); }
+  catch (e) { return { error: `group memory: on failed: ${installedPath}: ${/** @type {Error} */ (e).message}` }; }
+  let installed;
+  try { installed = JSON.parse(raw); }
+  catch (e) { return { error: `group memory: on failed: ${installedPath}: malformed JSON: ${/** @type {Error} */ (e).message}` }; }
+  if (!installed || typeof installed !== 'object' || Array.isArray(installed)) {
+    return { error: `group memory: on failed: ${installedPath}: malformed installed plugins file` };
+  }
+  const rawEntries = installed.plugins?.['luna-bank@luna-bank'];
+  if (rawEntries !== undefined && !Array.isArray(rawEntries)) {
+    return { error: `group memory: on failed: ${installedPath}: malformed luna-bank plugin entries` };
+  }
+  const entries = rawEntries || [];
+  const cacheRoot = join(claudeDir, 'plugins', 'cache', 'luna-bank', 'luna-bank');
+  const candidates = [];
+  for (const e of entries) {
+    if (!e || typeof e !== 'object') continue;
+    let installPath = typeof e.installPath === 'string' && e.installPath.trim() ? e.installPath.trim() : '';
+    if (!installPath && typeof e.version === 'string' && e.version.trim()) installPath = join(cacheRoot, e.version.trim());
+    if (!installPath) continue;
+    candidates.push(join(installPath, 'hooks', 'hooks.json'));
+  }
+  if (!candidates.length) return { plan: [] };
+  let desired;
+  try { desired = readFileSync(join(root, 'hooks', 'hooks.json'), 'utf8'); }
+  catch (e) { return { error: `group memory: on failed: ${join(root, 'hooks', 'hooks.json')}: ${/** @type {Error} */ (e).message}` }; }
+  const plan = [];
+  const seen = new Set();
+  for (const p of candidates) {
+    const pst = lst(p);
+    if (!pst) continue;
+    if (!pst.isFile()) return { error: `group memory: on failed: ${p} is not a file` };
+    let real;
+    try { real = realpathSync(p); }
+    catch (e) { return { error: `group memory: on failed: ${p}: ${/** @type {Error} */ (e).message}` }; }
+    if (seen.has(real)) continue;
+    seen.add(real);
+    let before;
+    try { before = readFileSync(real, 'utf8'); }
+    catch (e) { return { error: `group memory: on failed: ${real}: ${/** @type {Error} */ (e).message}` }; }
+    plan.push({ path: real, before, installed: desired });
+  }
+  return { plan };
+}
+
+function rollbackHook(h) {
+  try {
+    const st = lst(h.path);
+    if (st && !st.isFile()) return [`group memory: rollback: ${h.path} is not a file; left untouched`];
+    if (!st) {
+      ensureDir(dirname(h.path), null);
+      writeAtomicFile(h.path, h.before);
+      return [];
+    }
+    const current = readFileSync(h.path, 'utf8');
+    if (current === h.before) return [];
+    if (current !== h.installed) return [`group memory: rollback: ${h.path} changed; left untouched`];
+    writeAtomicFile(h.path, h.before);
+    return [];
+  } catch (e) {
+    return [`group memory: rollback ${h.path}: ${/** @type {Error} */ (e).message}`];
   }
 }
 
@@ -219,21 +291,24 @@ export function groupOn({ home = HOME, root = ROOT, bank = BANK, now = Date.now(
   }
   const guard = planGuard(root, bank);
   if (guard.error) return { ok: false, code: 1, lines: [], errors: [guard.error] };
+  const hooks = installedPluginHooksPlan(home, root);
+  if (hooks.error) return { ok: false, code: 1, lines: [], errors: [hooks.error] };
   const plan = planOn(home, root, bank);
   const createdDirs = [];
   for (const t of targets) for (const d of missingDirs(dirname(t.path))) if (!createdDirs.includes(d)) createdDirs.push(d);
-  const state = { on: true, worktree: root, startedAt: new Date(now).toISOString(), backups: plan.map(backupOf), createdDirs, guard: guard.plan };
+  const state = { on: true, worktree: root, startedAt: new Date(now).toISOString(), backups: plan.map(backupOf), createdDirs, guard: guard.plan, hooks: hooks.plan };
   try { writeGroupMemoryState(state, home); }
   catch (e) {
     const msg = /** @type {Error} */ (e).message;
     return { ok: false, code: 1, lines: [], errors: [`group memory: on failed: ${msg}`] };
   }
   const applied = [];
+  const appliedHooks = [];
   let guardApplied = null;
   try {
     if (guard.plan) {
       guardApplied = guard.plan;
-      writeGuardFile(guard.plan.path, guard.plan.installed);
+      writeAtomicFile(guard.plan.path, guard.plan.installed);
     }
     for (const e of plan) {
       applied.push(e);
@@ -246,9 +321,14 @@ export function groupOn({ home = HOME, root = ROOT, bank = BANK, now = Date.now(
         unlinkSync(e.path);
       }
     }
+    for (const h of hooks.plan) {
+      appliedHooks.push(h);
+      writeAtomicFile(h.path, h.installed);
+    }
   } catch (e) {
     const msg = /** @type {Error} */ (e).message;
     const rollbackErrors = guardApplied ? rollbackGuard(guardApplied) : [];
+    for (const h of [...appliedHooks].reverse()) rollbackErrors.push(...rollbackHook(h));
     rollbackErrors.push(...rollbackOn(applied, createdDirs));
     if (!rollbackErrors.length) {
       clearGroupMemoryState(home);
@@ -328,12 +408,12 @@ export function groupOff({ home = HOME } = {}) {
         }
       } else if (!st) {
         ensureDir(dirname(guard.path), null);
-        writeGuardFile(guard.path, guard.before);
+        writeAtomicFile(guard.path, guard.before);
         restored++;
       } else {
         const current = readFileSync(guard.path, 'utf8');
         if (current === guard.installed) {
-          writeGuardFile(guard.path, guard.before);
+          writeAtomicFile(guard.path, guard.before);
           restored++;
         } else if (current === guard.before) {
           restored++;
@@ -343,6 +423,31 @@ export function groupOff({ home = HOME } = {}) {
       }
     } catch (e) {
       errors.push(`group memory: could not restore ${guard.path}: ${/** @type {Error} */ (e).message}`);
+    }
+  }
+  const hooks = Array.isArray(state.hooks) ? [...state.hooks].reverse() : [];
+  for (const h of hooks) {
+    try {
+      const st = lst(h.path);
+      if (!st) {
+        errors.push(`group memory: conflict: ${h.path} is missing; left untouched; skipped restore`);
+        continue;
+      }
+      if (!st.isFile()) {
+        errors.push(`group memory: conflict: ${h.path} is not a file; left untouched; skipped restore`);
+        continue;
+      }
+      const current = readFileSync(h.path, 'utf8');
+      if (current === h.installed) {
+        writeAtomicFile(h.path, h.before);
+        restored++;
+      } else if (current === h.before) {
+        restored++;
+      } else {
+        errors.push(`group memory: conflict: ${h.path} changed while group memory was on; left untouched; skipped restore`);
+      }
+    } catch (e) {
+      errors.push(`group memory: could not restore ${h.path}: ${/** @type {Error} */ (e).message}`);
     }
   }
   const created = Array.isArray(state.createdDirs) ? [...state.createdDirs].reverse() : [];
