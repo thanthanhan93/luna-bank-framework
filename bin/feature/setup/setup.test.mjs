@@ -177,6 +177,30 @@ test('setup: missing system tdd skill fails with the missing path, a seeded one 
   assert.match(seeded.stdout, /^ok system skill tdd: ~\/\.agents\/skills\/tdd\/SKILL\.md$/m);
 });
 
+test('setup: an empty, malformed or directory system tdd SKILL.md fails as invalid and is left unchanged', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const env = claudeEnv(home, { tdd: false });
+  const file = join(home, '.agents/skills/tdd/SKILL.md');
+  /** @param {string} kind */
+  const assertInvalid = kind => {
+    const r = run(env, 'setup');
+    assert.equal(r.status, 1, `${kind}: ${r.stdout}${r.stderr}`);
+    assert.match(r.stdout, /^failed system skill tdd: ~\/\.agents\/skills\/tdd\/SKILL\.md invalid \(install the system tdd skill\)$/m, kind);
+    assert.match(r.stdout, /^bank check: /m, kind);
+  };
+
+  mkdirSync(file, { recursive: true });
+  assertInvalid('directory');
+  assert.ok(lstatSync(file).isDirectory());
+  rmSync(file, { recursive: true });
+
+  for (const [kind, text] of [['empty', ''], ['no frontmatter', '# TDD\n'], ['no body', '---\nname: tdd\ndescription: Test-driven development\n---\n']]) {
+    writeFileSync(file, text);
+    assertInvalid(kind);
+    assert.equal(readFileSync(file, 'utf8'), text);
+  }
+});
+
 test('setup output includes section groups and shorthand path tokens', () => {
   const home = tmp();
   mkdirSync(join(home, '.config/opencode'), { recursive: true });

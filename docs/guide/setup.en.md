@@ -7,7 +7,7 @@
 
 ## Running `bank setup`
 
-Requires **Node.js ≥ 22.5**, **git** and the system `tdd` skill at `~/.agents/skills/tdd/SKILL.md` (source: `skills/engineering/tdd` in <https://github.com/mattpocock/skills>). Setup only checks that this skill exists and never installs it. Clone the framework repository and run once:
+Requires **Node.js ≥ 22.5**, **git** and the system `tdd` skill at `~/.agents/skills/tdd/SKILL.md` (source: `skills/engineering/tdd` in <https://github.com/mattpocock/skills>). Setup only checks that this file is a valid skill and never installs it. Clone the framework repository and run once:
 
 ```sh
 git clone https://github.com/thanthanhan93/luna-bank-framework
@@ -15,7 +15,7 @@ cd luna-bank-framework
 node bin/bank.mjs setup          # add --dry to preview
 ```
 
-The command prints per-item statuses (`ok`, `created`, `updated`, `installed`, `relinked`, `removed`, `conflict`, `failed`) and exits `1` on a regular-file conflict, failed `pstack` pin, failed dependency download, missing system `tdd` skill, or failed `bank check`.
+The command prints per-item statuses (`ok`, `created`, `updated`, `installed`, `relinked`, `removed`, `conflict`, `failed`) and exits `1` on a regular-file conflict, failed `pstack` pin, failed dependency download, missing or invalid system `tdd` skill, or failed `bank check`.
 
 !!! tip "Never overwrites regular files"
     The link step never overwrites existing symlinks or regular files. If the target path is a regular file, setup leaves it untouched and reports `conflict`. The one exception is a bot `MEMORY.md` or `memory/` that `bank uninstall` restored and that still matches the bank copy byte for byte: setup relinks it and reports `relinked`. For network-fetched dependency skills (`9router-web-search`, `9router-web-fetch`), a successful download replaces the previous copy and reports `overwritten`; offline runs keep a valid existing copy.
@@ -29,7 +29,7 @@ The command prints per-item statuses (`ok`, `created`, `updated`, `installed`, `
 5. **Installs or updates the Claude Code plugin**: runs `claude plugin marketplace add` and `claude plugin install luna-bank@luna-bank` (or `marketplace update` + `plugin update` when already installed). This plugin provides shared agents (`luna-bank:<name>`) and hooks from `hooks/hooks.json`.
 6. **Validates and pins `pstack`**: checks playbooks in `prompts/pstack/*.md`, pins the version in `prompts/pstack/version` across present CLIs, links `~/.agents/playbooks/bank.md`, and writes `pstack-models.md` from `prompts/pstack/models.md`.
 7. **Configures `opencode` and git hooks**: when `~/.config/opencode` exists, links the plugin, shared agents, curate agents, and commands; links `hooks/git/{post-checkout,post-commit,post-merge}` into the checkout's shared git hooks directory.
-8. **Checks skills and the bank**: checks that the system `tdd` skill exists (when missing, prints `failed system skill tdd: …`, continues with the remaining steps and exits `1`; `--dry` only prints `would check`), installs dependency skills and runs `bank check`.
+8. **Checks skills and the bank**: checks that the system `tdd` skill exists and is valid (when missing or invalid, prints `failed system skill tdd: …`, continues with the remaining steps and exits `1`; `--dry` only prints `would check`), installs dependency skills and runs `bank check`.
 
 ??? info "Environment overrides"
     - `BANK_FRAMEWORK`: framework path used by hooks (default `~/.config/luna-bank/framework`).

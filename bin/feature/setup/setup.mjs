@@ -12,7 +12,7 @@ import { rulesDir } from '../../entity/rule.mjs';
 import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR, SYSTEM_SKILLS_DIR, frameworkSkills, skillFile, skillsHome } from '../../entity/skill.mjs';
 
 const LEGACY_PROMPTS_DIRS = [join(ROOT, 'agent-skills'), join(ROOT, 'commands'), join(ROOT, 'agents'), join(ROOT, 'pstack'), join(ROOT, 'archive')];
-import { DEPENDENCY_SKILLS } from '../../entity/dependency-skill.mjs';
+import { DEPENDENCY_SKILLS, validateSkillContent } from '../../entity/dependency-skill.mjs';
 import { installDependencySkills } from './dependency-install.mjs';
 import { LAYERS, WORK_DIR, DOCS_DIR } from '../../entity/layers.mjs';
 import { AGY_HOOK_KEY, agyHooksFile, agyHookSpec } from '../../entity/agy-hooks.mjs';
@@ -429,14 +429,21 @@ function gitHooksStep() {
   for (const h of GIT_HOOKS) installGitHook(join(dir, h), join(ROOT, 'hooks', 'git', h));
 }
 
+/** @param {string} file @param {string} name */
+function isValidSkillFile(file, name) {
+  let text = '';
+  try { text = readFileSync(file, 'utf8'); } catch { return false; }
+  return validateSkillContent(name, text).valid;
+}
+
 function systemSkillsStep() {
   section('System Skills');
   const file = skillFile(SYSTEM_SKILLS_DIR, 'tdd');
   const label = `system skill tdd: ${shortPath(file)}`;
   if (DRY) return say('would check', label);
-  if (existsSync(file)) return say('ok', label);
+  if (isValidSkillFile(file, 'tdd')) return say('ok', label);
   conflicts++;
-  say('failed', `${label} missing (install the system tdd skill)`);
+  say('failed', `${label} ${existsSync(file) ? 'invalid' : 'missing'} (install the system tdd skill)`);
 }
 
 async function dependencyStep() {

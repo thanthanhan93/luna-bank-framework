@@ -53,7 +53,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 ## 1. Setup
 
 Needs Node 22.5+, git and the system `tdd` skill at `~/.agents/skills/tdd/SKILL.md` (source: `skills/engineering/tdd` in <https://github.com/mattpocock/skills>).
-Setup only checks that this skill exists and never installs it.
+Setup only checks that this file is a valid skill and never installs it.
 Clone the framework anywhere, then run setup:
 
 ```sh
@@ -65,7 +65,7 @@ node bin/bank.mjs setup          # `--dry` previews
 Setup's link step never overwrites symlinks.
 After a successful download, it replaces a symlink or directory at a dependency skill path with the upstream copy and reports `overwritten`; a regular file there is left untouched and reported as a conflict.
 `bank setup` installs the upstream `9router-web-search` and `9router-web-fetch` skills and links the `9router-web-tool` entry skill; downloads need network, and offline setup keeps a valid old copy.
-It prints status lines (`ok|created|updated|installed|relinked|removed|conflict|failed ...`) and exits 1 on a conflict, failed pstack check/pin, failed dependency install, missing system `tdd` skill, or failed `check`.
+It prints status lines (`ok|created|updated|installed|relinked|removed|conflict|failed ...`) and exits 1 on a conflict, failed pstack check/pin, failed dependency install, missing or invalid system `tdd` skill, or failed `check`.
 It does these steps:
 
 1. Creates an empty bank at `~/bank` (`rules/global`, `knowledge/global`, `skills/global`, `guards/global`, `work`, `git init`) if none exists.
@@ -77,7 +77,7 @@ It does these steps:
 6. Runs `claude plugin marketplace add` and `claude plugin install luna-bank@luna-bank` (prints them when `claude` is missing); when the plugin is already installed it runs `claude plugin marketplace update luna-bank` and `claude plugin update luna-bank@luna-bank` instead. The plugin ships the shared agents as `luna-bank:<name>`; the curate agents come from step 4.
 7. Validates `prompts/pstack/*.md` playbooks against `check-playbooks.mjs` (staged before linking), pins `pstack` from `prompts/pstack/version` across Claude (`pstack-claude` marketplace git ref `#v<version>` at `user` scope), OpenCode (`opencode.json` `plugins`), and Antigravity (`agy plugin install` when `~/.gemini` exists), links `~/.agents/playbooks/bank.md` to `prompts/pstack/bank.md`, and writes `pstack-models.md` from `prompts/pstack/models.md` for each present CLI (adding it to OpenCode's `opencode.json` `instructions`).
 8. Only when `~/.config/opencode` exists: links the plugin, shared agents (`prompts/agents/*.md`), curate agents (`~/.config/opencode/agents/`, cleaning dangling old framework agent links), and each `prompts/commands/<name>/SKILL.md` into `~/.config/opencode/commands/<name>.md`.
-9. Links `hooks/git/{post-checkout,post-commit,post-merge}` into the checkout's shared git hooks dir, checks that the system `tdd` skill exists (when missing, prints `failed system skill tdd: …`, continues with the remaining steps and exits 1; `--dry` only prints `would check`), installs dependency skills, and runs `bank check`.
+9. Links `hooks/git/{post-checkout,post-commit,post-merge}` into the checkout's shared git hooks dir, checks that the system `tdd` skill exists and is valid (when missing or invalid, prints `failed system skill tdd: …`, continues with the remaining steps and exits 1; `--dry` only prints `would check`), installs dependency skills, and runs `bank check`.
 
 An empty bank works; the protocol ([prompts/protocol/protocol.md](prompts/protocol/protocol.md)) is printed by `context protocol`, so the agent is told to write logs.
 
