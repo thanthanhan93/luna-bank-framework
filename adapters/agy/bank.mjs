@@ -26,9 +26,11 @@ const bankRoot = () => {
 };
 const agyDir = (input = {}) => {
   if (process.env.BANK_AGY_DIR) return process.env.BANK_AGY_DIR;
-  const p = typeof input.transcriptPath === 'string' ? input.transcriptPath : '';
-  const i = p.indexOf('/brain/');
-  if (i > 0 && p.slice(i + '/brain/'.length).includes('/')) return p.slice(0, i);
+  const id = typeof input.conversationId === 'string' && input.conversationId ? input.conversationId : '';
+  if (id && typeof input.transcriptPath === 'string') {
+    const i = input.transcriptPath.indexOf(`/brain/${id}/`);
+    if (i > 0) return input.transcriptPath.slice(0, i);
+  }
   return join(homedir(), '.gemini', 'antigravity-cli');
 };
 
