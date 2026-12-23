@@ -235,8 +235,8 @@ const HANDLERS = {
     writeSessionPid(input.conversationId, input.cwd);
     const role = (process.env.ORCA_TERMINAL_HANDLE || process.env.ORCA_AGENT_SESSION_ID) ? parse(await run('context', 'role', '--session', input.conversationId)) : null;
     const worker = role?.mode === 'worker';
-    const ctxNames = worker ? ['rules', 'protocol', 'skills'] : (Array.isArray(role?.context) ? role.context : ['glossary', 'inbox', 'protocol', 'rules', 'skills']);
-    const parts = await Promise.all(ctxNames.map(name => run('context', name, ...(name === 'rules' ? ['--global'] : []))));
+    const ctxNames = worker ? ['rules', 'protocol', 'skills'] : (Array.isArray(role?.context) ? role.context : ['glossary', 'glossary --inbox', 'protocol', 'rules', 'skills']);
+    const parts = await Promise.all(ctxNames.map(name => run('context', ...name.split(' '), ...(name === 'rules' ? ['--global'] : []))));
     const bg = worker
       ? [run('log-sweep', '--bg'), run('backlog', 'sync', '--bg')]
       : [run('skills-sync', '--hook'), run('log-sweep', '--bg'), run('backlog', 'sync', '--bg'), run('audit', 'snapshot', '--due', '--bg'), run('curate-bg', '--quiet')];

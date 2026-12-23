@@ -11,7 +11,7 @@
           },
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context inbox --group",
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context glossary --inbox --group",
             "timeout": 10
           },
           {
@@ -56,7 +56,7 @@
           },
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context inbox --group",
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context glossary --inbox --group",
             "timeout": 10
           },
           {

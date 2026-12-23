@@ -265,9 +265,9 @@ async function systemText(W, sid) {
   const t0 = performance.now();
   const { dir: cwd, child, subagent, context } = await W.session(sid), worker = child;
   startBackground(W, sid, cwd);
-  const names = Array.isArray(context) ? context : ['glossary', 'inbox', 'protocol', 'rules', 'skills'];
+  const names = Array.isArray(context) ? context : ['glossary', 'glossary --inbox', 'protocol', 'rules', 'skills'];
   const sync = worker ? undefined : W.bank(sid, cwd, undefined, 'skills-sync');
-  const parts = await Promise.all(worker ? [W.bank(sid, cwd, undefined, 'context', 'subagent', '--cli', 'opencode', ...(subagent ? [] : ['--worker']))] : names.map(c => W.bank(sid, cwd, undefined, 'context', c, ...(c === 'rules' ? ['--global'] : []))));
+  const parts = await Promise.all(worker ? [W.bank(sid, cwd, undefined, 'context', 'subagent', '--cli', 'opencode', ...(subagent ? [] : ['--worker']))] : names.map(c => W.bank(sid, cwd, undefined, 'context', ...c.split(' '), ...(c === 'rules' ? ['--global'] : []))));
   await sync;
   sendSignal(cwd, 'latency', { event: 'SessionStart', sid, ms: Math.round(performance.now() - t0) });
   t = parts.filter(Boolean).join('\n\n');

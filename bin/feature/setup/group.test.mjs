@@ -82,7 +82,7 @@ test('on then off in an isolated home restores the same links and files', async 
   assert.doesNotMatch(glossary.out, /# Bank glossary/);
   assert.doesNotMatch(glossary.out, /OLD RULE TEXT/);
 
-  const inbox = await exec(['context', 'inbox', '--group']);
+  const inbox = await exec(['context', 'glossary', '--inbox', '--group']);
   assert.equal(inbox.code, 0, inbox.err);
   assert.match(inbox.out, /Owner wants the PoC today/);
   assert.doesNotMatch(inbox.out, /I like short replies\./);

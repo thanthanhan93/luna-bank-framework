@@ -311,8 +311,8 @@ export async function contextMain([sub, ...rest]) {
   if (sub === 'off' || sub === 'on' || sub === 'status') return switchMain(sub, rest);
   if (sub === 'subagent') return subagentMain(rest);
   if (sub === 'group') return groupNotebookMain(rest);
-  if (![...CONTEXT_LAYERS.map(l => l.context), 'glossary', 'inbox', 'protocol'].includes(sub)) {
-    console.error('usage: bank context <rules [--global] | index | skills | glossary [--group] | inbox [--group] | protocol [--part 1|2] [--group] | agent <role> | group <name> | role [--session <id>] | subagent --cli <claude|opencode> | off|on [--subagent] [name...] | status>');
+  if (![...CONTEXT_LAYERS.map(l => l.context), 'glossary', 'protocol'].includes(sub)) {
+    console.error('usage: bank context <rules [--global] | index | skills | glossary [--inbox] [--group] | protocol [--part 1|2] [--group] | agent <role> | group <name> | role [--session <id>] | subagent --cli <claude|opencode> | off|on [--subagent] [name...] | status>');
     return 0;
   }
   const partArg = sub === 'protocol' && rest.includes('--part') ? rest[rest.indexOf('--part') + 1] : '';
@@ -323,7 +323,7 @@ export async function contextMain([sub, ...rest]) {
   if (sub === 'rules' && !existsSync(BANK)) { console.error(NO_BANK); return 0; } // stderr: Claude Code adds hook stdout to the model context, and with no bank nothing should reach the model
   if (!existsSync(BANK)) return 0;
   const groupOn = isGroupMemoryOn();
-  if (rest.includes('--group') && (sub === 'glossary' || sub === 'inbox' || sub === 'protocol') && !groupOn) return 0;
+  if (rest.includes('--group') && (sub === 'glossary' || sub === 'protocol') && !groupOn) return 0;
   const handle = orcaTerminalHandle(), roleInfo = await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: `context ${sub}` });
   if (roleInfo.mode === 'worker') {
     const allowed = /** @type {readonly string[]} */ (SUBAGENT_SWITCHABLE).includes(sub) || (groupOn && sub === 'protocol');
@@ -337,18 +337,21 @@ export async function contextMain([sub, ...rest]) {
     const p = sessionProjects();
     if (groupOn) {
       const limit = Math.min(PROTOCOL_PART_LIMIT, cfg('context.slice_max_chars'));
+      const cmdName = sub === 'glossary' && rest.includes('--inbox') ? 'glossary --inbox' : sub;
       /** @param {string} text @param {string} label @param {boolean} [newline] */
       const writeGroup = (text, label, newline = true) => {
         const fitted = capGroupHook(text, limit);
-        if (fitted.cut > 0) console.error(`bank: context ${sub} over ${limit} chars; cut ${fitted.cut} chars from ${label}`);
+        if (fitted.cut > 0) console.error(`bank: context ${cmdName} over ${limit} chars; cut ${fitted.cut} chars from ${label}`);
         process.stdout.write(newline ? fitted.text + '\n' : fitted.text);
       };
       if (sub === 'glossary') {
-        const me = groupContextBlocks({ cwd: process.cwd(), mode: 'main', bank: BANK }).find(b => b.startsWith('# How I work (me.md)'));
-        if (me) writeGroup(me, 'me.md');
-      } else if (sub === 'inbox') {
-        const text = inboxText(process.cwd(), BANK);
-        if (text) writeGroup(text, 'inbox');
+        if (rest.includes('--inbox')) {
+          const text = inboxText(process.cwd(), BANK);
+          if (text) writeGroup(text, 'inbox');
+        } else {
+          const me = groupContextBlocks({ cwd: process.cwd(), mode: 'main', bank: BANK }).find(b => b.startsWith('# How I work (me.md)'));
+          if (me) writeGroup(me, 'me.md');
+        }
       } else if (sub === 'protocol') {
         const guide = guideText(process.cwd(), BANK);
         const out = roleInfo.mode === 'worker'
@@ -367,9 +370,9 @@ export async function contextMain([sub, ...rest]) {
       } else if (sub !== 'skills') process.stdout.write(cap(indexOutput(p)));
     } else if (sub === 'rules') {
       process.stdout.write(rest.includes('--global') ? rulesOutput(p, true) : rulesOutput(p, false, cfg('context.slice_max_chars')));
-    } else if (sub === 'glossary') process.stdout.write(cap(glossaryOutput()));
-    else if (sub === 'inbox') { /* group inbox only: empty when group memory is off */ }
-    else if (sub === 'protocol') process.stdout.write(cap(partArg ? protocolParts()[Number(partArg) - 1] : protocolOutput()));
+    } else if (sub === 'glossary') {
+      if (!rest.includes('--inbox')) process.stdout.write(cap(glossaryOutput()));
+    } else if (sub === 'protocol') process.stdout.write(cap(partArg ? protocolParts()[Number(partArg) - 1] : protocolOutput()));
     else if (sub === 'skills') process.stdout.write(cap(skillsOutput(p)));
     else process.stdout.write(cap(indexOutput(p)));
   } catch (e) { console.log(`bank: context ${sub} failed: ${clip(/** @type {Error} */ (e).message)}`); }

@@ -157,7 +157,7 @@ test('context policy: a child session first context call runs one `context subag
 });
 test('context policy: the main session runs the five context commands plus skills-sync', async () => {
   const got = (await getMainCtxRun()).ctxAfterMain.map(a => a.join(' ')).sort();
-  assert.deepEqual(got, ['context glossary', 'context inbox', 'context protocol', 'context rules --global', 'context skills', 'skills-sync']);
+  assert.deepEqual(got, ['context glossary', 'context glossary --inbox', 'context protocol', 'context rules --global', 'context skills', 'skills-sync']);
 });
 
 test('context hook spawns curate-bg --quiet once per session: two calls spawn once, a second session spawns again, a child session spawns none', async () => {
@@ -328,7 +328,7 @@ test('opencode main session in group memory gets me.md, inbox and guide from sep
   put(b, 'groups/cds/guide.md', '## Guide\n- GUIDE_WORD\n');
   put(b, 'groups/cds/inbox.jsonl', JSON.stringify({ at: '2026-12-23T00:00:00.000Z', text: 'INBOX_WORD' }) + '\n');
   const env = { ...process.env, MEMORY_BANK: b, HOME: home, ORCA_TERMINAL_HANDLE: undefined, ORCA_AGENT_SESSION_ID: undefined, BANK_DISPATCH: undefined, ORCA_AGENT_LAUNCH: undefined };
-  await withReal('context:glossary,context:inbox,context:protocol,context:rules,context:skills', async p => {
+  await withReal('context:glossary,context:protocol,context:rules,context:skills', async p => {
     const out = await p.system('ses_oc_grp_main');
     assert.match(out, /REPLIES_WORD/);
     assert.match(out, /DECISIONS_WORD/);
