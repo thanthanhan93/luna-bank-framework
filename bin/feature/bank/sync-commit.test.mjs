@@ -525,7 +525,7 @@ test('hooks.json: SessionStart skips glossary and protocol on resume; rules and 
   assert.equal(ss[0].matcher, 'startup|clear|compact');
   assert.ok(!ss[0].matcher.includes('resume'));
   assert.deepEqual(names(ss[0]), ['context glossary', 'context protocol --part 1', 'context protocol --part 2', 'guard run subagent-start --cli claude']);
-  assert.deepEqual(ss[0].hooks.map(h => h.timeout), [10, 10, 10, 10]);
+  assert.deepEqual(ss[0].hooks.map((/** @type {HookGroup['hooks'][number]} */ h) => h.timeout), [10, 10, 10, 10]);
   assert.ok(ss[1].matcher.includes('resume'));
   assert.ok(!ss[0].matcher.includes('fork'));
   assert.ok(ss[1].matcher.includes('fork') && ss[2].matcher.includes('fork'));

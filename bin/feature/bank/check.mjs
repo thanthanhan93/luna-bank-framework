@@ -13,7 +13,7 @@ import { color } from '../../infra/color.mjs';
 import { sessionOf, logDate, archivedLog } from '../../entity/log.mjs';
 import { signalDir, sidSafe } from '../../entity/guard-signal.mjs';
 import { DATE_RE, today, isSessionDir } from '../../infra/time.mjs';
-import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, indexOutput, skillsOutput } from '../session/context.mjs';
+import { protocol, protocolOutput, protocolParts, PROTOCOL_PART_LIMIT, glossary, glossaryOutput, PROTOCOL, rulesOutput, indexOutput, skillsOutput } from '../session/context.mjs';
 import { isStub } from '../../entity/stub.mjs';
 import { items, doneItems } from '../../entity/backlog.mjs';
 import { rulesOf } from '../../entity/rule.mjs';
@@ -254,6 +254,9 @@ export function checkData(allScopes = false, only = '') {
   };
   bound('context glossary', gl);
   bound('context protocol', pr);
+  protocolParts().forEach((part, i) => {
+    if (part.length >= PROTOCOL_PART_LIMIT) bad.push(`context protocol --part ${i + 1}: ${part.length} chars, limit ${PROTOCOL_PART_LIMIT}`);
+  });
   const gn = ruleChars('global');
   shared.globalRules = gn;
   if (gn > rulesWarn) warn.push(`warn: rules/global: ${gn} chars, warn at ${rulesWarn}`);

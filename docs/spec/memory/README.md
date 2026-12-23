@@ -8,7 +8,7 @@ The bank CLI serves `docs/goals.md` "bank-memory": it loads the right part of th
 
 Shared terms (Bank, Project, Scope, the five layers, Log, Stub, Backlog item, Item link, Item status, drift, Work doc, Bank docs, INDEX, Invalidate) are owned by `prompts/protocol/glossary.md`.
 
-- **Context block**: the text one `bank context <sub>` call prints for the CLI to inject; subs `glossary`, `protocol`, `rules`, `index`, `skills`.
+- **Context block**: the text one `bank context <sub>` call prints for the CLI to inject; subs `glossary`, `protocol` (`--part 1|2` prints one of two halves), `rules`, `index`, `skills`.
 - **Context switch**: the bank-wide list of context blocks turned off, one list for the main session and one for subagents; a missing list means all on.
 - **Sync cache**: the per-item record of the last `gh` read for an item link (PR number, state, base, time, whether `gh` answered); rebuildable.
 - **Landing PR**: per `prompts/protocol/glossary.md` "Item status" (drift paragraph).
@@ -65,7 +65,8 @@ Every sub exits 0. Every block except `rules` is cut under `OUT_MAX` with a trun
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
 | `glossary`, `protocol` | normal | the file with bank, CLI and protocol paths resolved | - | test: bin/feature/session/context.test.mjs "context protocol: resolves BANK_REF and ref files exist on disk" |
-| `glossary`, `protocol` | file missing or empty | one line `bank: <file> missing at <path>` | session gets no protocol; `check` errors | test: bin/feature/session/context.test.mjs "protocol: missing protocol.md prints the missing message, exit 0; no bank prints nothing, exit 0" |
+| `protocol` | `--part 1` or `--part 2` | one slice of the resolved protocol, split at a `## ` section boundary to balance the parts; the two parts join to the whole output | invalid part: usage on stderr, exit 0, empty stdout | test: bin/feature/session/context.test.mjs "protocol parts: --part 1 and --part 2 split at a ## section boundary and cover the full protocol under the Claude cap" |
+| `glossary`, `protocol` | file missing or empty | one line `bank: <file> missing at <path>` (with `--part`, part 1 prints it and part 2 prints nothing) | session gets no protocol; `check` errors | test: bin/feature/session/context.test.mjs "protocol: missing protocol.md prints the missing message, exit 0; no bank prints nothing, exit 0" |
 | `rules` | normal | every project rule body in name order; `--global` puts global bodies first and is uncapped | - | test: bin/feature/session/context.test.mjs "context rules loads all rules" |
 | `rules` | bodies pass `OUT_MAX` | whole rules only; the rule that would pass and every later one listed by absolute path under a "Read each file now" heading | agent Reads the listed files | test: bin/feature/session/context.test.mjs "rules over the output cap: never cut mid-rule; each rule past the cap is named by path to Read" |
 | `index` | normal | `INDEX_HEADER` (search command, `rg` fallback), then per scope (project, then global) one row per live note with a summary, clipped to the INDEX width | - | test: bin/feature/session/context.test.mjs "index: skips invalid_at, includes global + project only" |
