@@ -1,6 +1,6 @@
-// Guard entity: the one owner of guards/<scope>/<id>/GUARD.md (declaration read, content-hash version), of the repo-to-bank folder deploy (`bank setup`) and of its match check (`bank check`) and of the cell map (the routed moment and effect pairs) and the effect names.
+// Guard entity: the one owner of guards/<scope>/<id>/GUARD.md (declaration read, content-hash version), of the repo-to-bank folder mirror (`bank setup`) and of its match check (`bank check`) and of the cell map (the routed moment and effect pairs) and the effect names.
 import { join, dirname } from 'node:path';
-import { readFileSync, existsSync, readdirSync, cpSync, rmSync, mkdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, cpSync, rmSync, mkdirSync, lstatSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { BANK } from '../infra/roots.mjs';
 import { dirs } from '../infra/fs.mjs';
@@ -75,4 +75,19 @@ export function deployGuardFolder(src, dest) {
   rmSync(dest, { recursive: true, force: true });
   mkdirSync(dirname(dest), { recursive: true });
   cpSync(src, dest, { recursive: true });
+}
+
+/** Visible real (non-symlink) directories under d, name order; none when d is a symlink or not a directory. @param {string} d @returns {string[]} */
+const visibleRealDirs = d => {
+  const st = lstatSync(d, { throwIfNoEntry: false });
+  if (!st?.isDirectory()) return [];
+  return readdirSync(d, { withFileTypes: true }).filter(e => e.isDirectory() && visible(e.name)).map(e => e.name).sort();
+};
+
+/** Visible real bank guard folders no repo guard folder owns; a symlinked guards root, scope or guard folder is skipped. @param {string} root framework repo root @param {string} [bank] @returns {Array<{ scope: string, id: string, dir: string }>} */
+export function staleGuardFolders(root, bank = BANK) {
+  const owned = new Set([...guardFolders(root)].map(f => `${f.scope}/${f.id}`));
+  return visibleRealDirs(guardsDir(bank))
+    .flatMap(scope => visibleRealDirs(join(guardsDir(bank), scope)).map(id => ({ scope, id, dir: join(guardsDir(bank), scope, id) })))
+    .filter(f => !owned.has(`${f.scope}/${f.id}`));
 }

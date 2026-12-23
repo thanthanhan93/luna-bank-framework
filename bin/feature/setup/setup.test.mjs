@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnProc } from '../../testkit/proc.mjs';
-import { mkdirSync, writeFileSync, readFileSync, readlinkSync, existsSync, realpathSync, lstatSync, symlinkSync, rmSync, readdirSync, statSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, readlinkSync, existsSync, realpathSync, lstatSync, symlinkSync, rmSync, readdirSync, statSync, cpSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmp, mk, run, cleanPath, claudeEnv, seedPinnedPstack, ROOT_DIR, SCRIPT } from './setup-helpers.mjs';
 import { putGuard } from '../../testkit.mjs';
@@ -569,15 +569,17 @@ test('bank setup waits past BANK_LOCK_WAIT_MS using setup lock wait timeout and 
 
 const dirFiles = /** @returns {string[]} */ (/** @type {string} */ d, rel = '') => readdirSync(join(d, rel), { withFileTypes: true }).flatMap(e => e.isDirectory() ? dirFiles(d, join(rel, e.name)) : [join(rel, e.name)]).sort();
 
-test('setup deploys every repo guard folder to the bank file for file, drops extra files, leaves bank-only guards, is idempotent', () => {
+/** @param {string} d @returns {Record<string, string>} */
+const snapshot = d => Object.fromEntries(dirFiles(d).map(f => [f, readFileSync(join(d, f), 'utf8')]));
+
+test('setup deploys every repo guard folder to the bank file for file, drops extra files, removes bank guards the repo lacks, is idempotent', () => {
   const home = tmp(); seedPinnedPstack(home);
   const bank = join(home, 'bank');
   mkdirSync(join(bank, 'rules/global'), { recursive: true });
   mkdirSync(join(bank, 'guards/global/host-load-block'), { recursive: true });
   writeFileSync(join(bank, 'guards/global/host-load-block/GUARD.md'), 'stale\n');
   writeFileSync(join(bank, 'guards/global/host-load-block/extra.txt'), 'extra\n');
-  putGuard(bank, 'global', 'bank-only', { fm: { fact: 'f', parent: 'bug' } });
-  const mine = readFileSync(join(bank, 'guards/global/bank-only/GUARD.md'), 'utf8');
+  const stale = [putGuard(bank, 'global', 'extra-global', { fm: { fact: 'f', parent: 'bug' } }), putGuard(bank, 'other-scope', 'extra-scope', { fm: { fact: 'f', parent: 'bug' } })];
   const env = claudeEnv(home);
   const first = run(env, 'setup'); assert.equal(first.status, 0, first.stdout + first.stderr);
   for (const [scope, id] of [['global', 'host-load-block'], ['global', 'tool-cap-warn']]) {
@@ -585,9 +587,59 @@ test('setup deploys every repo guard folder to the bank file for file, drops ext
     assert.deepEqual(dirFiles(dest), dirFiles(src), `${scope}/${id} file list`);
     for (const f of dirFiles(src)) assert.ok(readFileSync(join(src, f)).equals(readFileSync(join(dest, f))), `${scope}/${id}/${f}`);
   }
-  assert.equal(readFileSync(join(bank, 'guards/global/bank-only/GUARD.md'), 'utf8'), mine);
+  assert.deepEqual(first.stdout.match(/^removed .*guards\/.*$/gm).sort(), ['removed <bank>/guards/global/extra-global', 'removed <bank>/guards/other-scope/extra-scope'].sort());
+  for (const d of stale) assert.equal(existsSync(d), false);
   const probe = join(bank, 'guards/global/tool-cap-warn/GUARD.md'), before = statSync(probe).mtimeMs;
   const second = run(env, 'setup'); assert.equal(second.status, 0, second.stdout + second.stderr);
-  assert.doesNotMatch(second.stdout, /^(created|updated) .*guards\//m);
+  assert.doesNotMatch(second.stdout, /^(created|updated|removed) .*guards\//m);
   assert.equal(statSync(probe).mtimeMs, before);
+});
+
+test('setup --dry reports would remove for bank guards the repo lacks, deletes nothing and writes nothing', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const bank = join(home, 'bank');
+  mkdirSync(join(bank, 'rules/global'), { recursive: true });
+  putGuard(bank, 'global', 'extra-global', { fm: { fact: 'f', parent: 'bug' } });
+  putGuard(bank, 'other-scope', 'extra-scope', { fm: { fact: 'f', parent: 'bug' } });
+  const before = snapshot(join(bank, 'guards'));
+  const dry = run(claudeEnv(home), 'setup', '--dry');
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.deepEqual(dry.stdout.match(/^would remove .*guards\/.*$/gm).sort(), ['would remove <bank>/guards/global/extra-global', 'would remove <bank>/guards/other-scope/extra-scope'].sort());
+  assert.deepEqual(snapshot(join(bank, 'guards')), before);
+});
+
+test('setup leaves a bank guard behind a symlinked guards root, scope or guard folder alone and reports matching copies ok', () => {
+  const repoGuards = join(ROOT_DIR, 'guards');
+  for (const kind of ['root', 'scope', 'folder']) {
+    const home = tmp(); seedPinnedPstack(home);
+    const bank = join(home, 'bank'), store = tmp(), env = claudeEnv(home);
+    mkdirSync(join(bank, 'rules/global'), { recursive: true });
+    let extra = '', linked = '';
+    if (kind === 'root') {
+      const target = join(store, 'guards');
+      cpSync(repoGuards, target, { recursive: true });
+      extra = putGuard(store, 'global', 'extra-under-link', { fm: { fact: 'f', parent: 'bug' } });
+      symlinkSync(target, join(bank, 'guards'), 'dir');
+      linked = join(bank, 'guards');
+    } else if (kind === 'scope') {
+      const target = join(store, 'guards/global');
+      cpSync(join(repoGuards, 'global'), target, { recursive: true });
+      extra = putGuard(store, 'global', 'extra-under-link', { fm: { fact: 'f', parent: 'bug' } });
+      mkdirSync(join(bank, 'guards'), { recursive: true });
+      symlinkSync(target, join(bank, 'guards/global'), 'dir');
+      linked = join(bank, 'guards/global');
+    } else {
+      mkdirSync(join(bank, 'guards'), { recursive: true });
+      cpSync(join(repoGuards, 'global'), join(bank, 'guards/global'), { recursive: true });
+      extra = putGuard(store, 'global', 'extra-under-link', { fm: { fact: 'f', parent: 'bug' } });
+      symlinkSync(extra, join(bank, 'guards/global/extra-under-link'), 'dir');
+      linked = join(bank, 'guards/global/extra-under-link');
+    }
+    const r = run(env, 'setup');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /^ok <bank>\/guards\/global\/tool-cap-warn$/m);
+    assert.doesNotMatch(r.stdout, /^removed /m);
+    assert.equal(readFileSync(join(extra, 'GUARD.md'), 'utf8').includes('extra-under-link'), true);
+    assert.ok(lstatSync(linked).isSymbolicLink());
+  }
 });

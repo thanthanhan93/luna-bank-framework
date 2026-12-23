@@ -1,5 +1,5 @@
 // `bank setup [--dry]`: idempotent new-machine setup (symlinks, bank skeleton, plugin, pstack pin & sheets, git hooks — a foreign real hook file gets a marked chain block, never a clobber). Never overwrites; prints `ok|created|conflict <path> -> <target>`.
-import { existsSync, mkdirSync, lstatSync, readdirSync, readlinkSync, realpathSync, rmdirSync, symlinkSync, unlinkSync, appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, lstatSync, readdirSync, readlinkSync, realpathSync, rmSync, rmdirSync, symlinkSync, unlinkSync, appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { color } from '../../infra/color.mjs';
@@ -16,7 +16,7 @@ import { DEPENDENCY_SKILLS } from '../../entity/dependency-skill.mjs';
 import { installDependencySkills } from './dependency-install.mjs';
 import { LAYERS, WORK_DIR, DOCS_DIR } from '../../entity/layers.mjs';
 import { AGY_HOOK_KEY, agyHooksFile, agyHookSpec } from '../../entity/agy-hooks.mjs';
-import { guardDeployState, deployGuardFolder } from '../../entity/guard.mjs';
+import { guardDeployState, deployGuardFolder, staleGuardFolders } from '../../entity/guard.mjs';
 import { check } from '../bank/check.mjs';
 import { pstackPinStep, pstackStep, pstackSheetsStep } from './setup-pstack.mjs';
 import { botsStep } from './setup-bots.mjs';
@@ -149,8 +149,7 @@ function bankSkeleton() {
   }
 }
 
-function guardsStep() {
-  section('Guards');
+function deployGuards() {
   for (const r of guardDeployState(ROOT)) {
     if (r.state === 'same') { say('ok', r.dest); continue; }
     const verb = r.state === 'missing' ? 'create' : 'update';
@@ -158,6 +157,20 @@ function guardsStep() {
     deployGuardFolder(r.src, r.dest);
     say(verb === 'create' ? 'created' : 'updated', r.dest);
   }
+}
+
+function removeStaleGuards() {
+  for (const f of staleGuardFolders(ROOT)) {
+    if (DRY) { say('would remove', f.dir); continue; }
+    rmSync(f.dir, { recursive: true, force: true });
+    say('removed', f.dir);
+  }
+}
+
+function guardsStep() {
+  section('Guards');
+  deployGuards();
+  removeStaleGuards();
 }
 
 function configAndCliLinks() {
