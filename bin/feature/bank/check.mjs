@@ -166,6 +166,7 @@ export function globalInstructionWarns(home = homedir(), root = FRAMEWORK_DIR) {
   for (const [label, dest, homeDir] of [
     ['~/.claude/CLAUDE.md', join(home, '.claude', 'CLAUDE.md'), ''],
     ['~/.gemini/GEMINI.md', join(home, '.gemini', 'GEMINI.md'), join(home, '.gemini')],
+    ['~/.config/opencode/AGENTS.md', join(home, '.config', 'opencode', 'AGENTS.md'), join(home, '.config', 'opencode')],
   ]) {
     if (homeDir && !existsSync(homeDir)) continue;
     let st = null;

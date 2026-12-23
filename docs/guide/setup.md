@@ -65,7 +65,7 @@ claude plugin list | grep luna-bank         # xác nhận plugin trên Claude Co
 Để gỡ cài đặt, chạy `node bin/bank.mjs uninstall` (thêm `--dry` để xem trước). Lệnh gỡ toàn bộ symlink do setup tạo ra, gỡ entry `luna-bank` trong `~/.gemini/config/hooks.json` và gỡ plugin trên Claude Code; **không bao giờ** xóa kho bank, file trong repo framework hay symlink lạ.
 
 ??? info "Uninstall còn hoàn tác gì, và để lại gì"
-    - **Global instructions**: gỡ `~/.claude/CLAUDE.md` và `~/.gemini/GEMINI.md` khi chúng link vào framework; file của bạn được giữ nguyên.
+    - **Global instructions**: gỡ `~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md` và `~/.config/opencode/AGENTS.md` khi chúng link vào framework; file của bạn được giữ nguyên.
     - **Git hooks**: gỡ các link `post-checkout`, `post-commit`, `post-merge` do setup tạo; trong hook file của bạn chỉ bỏ khối `bank-hook-chain` mà setup đã nối thêm, hook khác giữ nguyên.
     - **pstack model sheets**: gỡ từng `pstack-models.md` (Claude, opencode, agy) khi nội dung trùng với bản setup sẽ ghi từ checkout hiện tại, kèm entry của nó trong `~/.config/opencode/opencode.json`; sheet khác bản đó (bạn đã sửa, hoặc checkout đã đổi) được giữ và in dòng `skip <path>`.
     - **Orca bots**: đổi link `MEMORY.md` và `memory/` của bot về bản sao thật của file trong bank, để bot giữ memory và bank giữ bản của nó.

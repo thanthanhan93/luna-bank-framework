@@ -4,6 +4,17 @@ Always create worktrees inside the repo at `.worktrees/<branch-name>`, never `.c
 
 A subagent whose edits must land on the item's PR works directly in the item worktree: the brief names the item worktree path.
 
+- When invoking `swarm`, `arena` or `interrogate` on a backlog item, directly or through a playbook, share `.worktrees/<id>`; only parallel file-writing implementations take child worktrees at `.worktrees/<child-branch>`.
+
+## Dispatch
+
+- When starting an agent for a framework role (`implementer`, `reviewer`, `researcher`, `thinker`), the first line of its kickoff is `Read ~/.config/luna-bank/framework/prompts/agents/<role>.md and act as that role.`, not pstack's `worker.md` line; follow that role contract and require an independent `reviewer` (`VERDICT:` and `REVIEWED:`).
+- On `agy`, an in-session subagent call passes `TypeName: "self"`, `Workspace: "inherit"`, and always a `Model` set to the display name from `agy models` matching the role cell and the chosen effort (for example, `"Gemini Neon (Medium)"`), because an agy subagent launched with no `Model` inherits the lead's model.
+
+## Reporting
+
+- Before reporting test or merge readiness, list what was checked and what was not by exact command name, name any live or smoke run separately from unit suites, and when a branch head only got a merge or rebase without re-running checks, state explicitly that it was not re-run on its own and do not claim it green (apply `Shipping` step 3 `patch-id` rules).
+
 ## Context hygiene (keep it lean)
 
 Main session decides and plans, and keeps conclusions it has checked.

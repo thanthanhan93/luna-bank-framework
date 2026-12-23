@@ -67,12 +67,6 @@
 ## Dispatch
 - Read `${BANK_REF}/dispatch.md` before a delegate when the user names a CLI or a model ("delegate to opencode planner") or asks for several CLIs.
 - Else: in-session subagent on the role's `Models` cell in `${BANK_REF}/../pstack/models.md`; another model needs a reason from this task (another task's result is none), recorded in a `DEFAULT:` backlog comment, else the reply; each dispatch starts from the `default effort` row in `${BANK_REF}/../pstack/models.md` (`high` on opencode) and picks another level within the CLI's `Effort levels` ladder by the difficulty of the unit without asking, recorded as one `DEFAULT: effort <level> for <unit> - <reason>` comment.
-- Whenever starting an agent, whether from a pstack playbook step, session pickup, bug investigation, or a direct skill call, the first line of its kickoff is `Read ~/.config/luna-bank/framework/prompts/agents/<role>.md and act as that role.`, not pstack's `worker.md` line; follow that role contract and require an independent `reviewer` (`VERDICT:` and `REVIEWED:`).
-- On `agy`, an in-session subagent call passes `TypeName: "self"`, `Workspace: "inherit"`, and always a `Model` set to the display name from `agy models` matching the role cell and the chosen effort (for example, `"Gemini Neon (Medium)"`), because an agy subagent launched with no `Model` inherits the lead's model.
-- When invoking `swarm`, `arena` or `interrogate` on a backlog item, directly or through a playbook, share `.worktrees/<id>`; only parallel file-writing implementations take child worktrees at `.worktrees/<child-branch>`.
-
-## Reporting
-- Before reporting test or merge readiness, list what was checked and what was not by exact command name, name any live or smoke run separately from unit suites, and when a branch head only got a merge or rebase without re-running checks, state explicitly that it was not re-run on its own and do not claim it green (apply `Shipping` step 3 `patch-id` rules).
 
 ## Work
 `work/<project>/`:

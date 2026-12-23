@@ -360,21 +360,33 @@ const roundTripEnv = (extra = {}) => {
   return { home, env: mk(home, extra, `${sd}:${BASE}`) };
 };
 
-test('uninstall removes the CLAUDE.md and GEMINI.md global-instruction links setup made; dry run keeps them', () => {
+test('uninstall removes the CLAUDE.md, GEMINI.md and OpenCode AGENTS.md global-instruction links setup made; dry run keeps them', () => {
   const { home, env } = roundTripEnv();
   mkdirSync(join(home, '.gemini'), { recursive: true });
-  const claudeMd = join(home, '.claude/CLAUDE.md'), geminiMd = join(home, '.gemini/GEMINI.md');
+  mkdirSync(join(home, '.config/opencode'), { recursive: true });
+  const claudeMd = join(home, '.claude/CLAUDE.md'), geminiMd = join(home, '.gemini/GEMINI.md'), opencodeMd = join(home, '.config/opencode/AGENTS.md');
   assert.equal(run(env, 'setup').status, 0);
-  assert.ok(lstatSync(claudeMd).isSymbolicLink());
-  assert.ok(lstatSync(geminiMd).isSymbolicLink());
+  for (const p of [claudeMd, geminiMd, opencodeMd]) assert.ok(lstatSync(p).isSymbolicLink(), p);
   const dry = run(env, 'uninstall', '--dry');
   assert.match(dry.stdout, /^would remove .*\.claude\/CLAUDE\.md$/m);
   assert.match(dry.stdout, /^would remove .*\.gemini\/GEMINI\.md$/m);
-  assert.ok(lstatSync(claudeMd).isSymbolicLink());
+  assert.match(dry.stdout, /^would remove .*\.config\/opencode\/AGENTS\.md$/m);
+  for (const p of [claudeMd, geminiMd, opencodeMd]) assert.ok(lstatSync(p).isSymbolicLink(), p);
   const r = run(env, 'uninstall');
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.throws(() => lstatSync(claudeMd));
-  assert.throws(() => lstatSync(geminiMd));
+  for (const p of [claudeMd, geminiMd, opencodeMd]) assert.throws(() => lstatSync(p), p);
+});
+
+test('uninstall keeps the user own OpenCode AGENTS.md file', () => {
+  const { home, env } = roundTripEnv();
+  const opencodeMd = join(home, '.config/opencode/AGENTS.md');
+  mkdirSync(join(home, '.config/opencode'), { recursive: true });
+  writeFileSync(opencodeMd, '# my rules\n');
+  run(env, 'setup');
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(readFileSync(opencodeMd, 'utf8'), '# my rules\n');
+  assert.match(r.stdout, /^skip .*\.config\/opencode\/AGENTS\.md$/m);
 });
 
 test('uninstall keeps the user own CLAUDE.md file', () => {

@@ -209,9 +209,12 @@ function globalInstructionsStep() {
   const target = join(ROOT, 'prompts', 'global', 'CLAUDE.md');
   if (!existsSync(target)) { say('skipped', 'global instructions', 'this checkout has no prompts/global/CLAUDE.md'); return; }
   const bankFile = join(BANK, 'config', 'CLAUDE.md');
-  const geminiMd = join(HOME, '.gemini', 'GEMINI.md');
-  for (const dest of [join(HOME, '.claude', 'CLAUDE.md'), geminiMd]) {
-    if (dest === geminiMd && !existsSync(join(HOME, '.gemini'))) { say('skipped', dest, '~/.gemini absent'); continue; }
+  for (const [dest, homeDir] of [
+    [join(HOME, '.claude', 'CLAUDE.md'), ''],
+    [join(HOME, '.gemini', 'GEMINI.md'), join(HOME, '.gemini')],
+    [join(HOME, '.config', 'opencode', 'AGENTS.md'), join(HOME, '.config', 'opencode')],
+  ]) {
+    if (homeDir && !existsSync(homeDir)) { say('skipped', dest, `${shortPath(homeDir)} absent`); continue; }
     let st = null;
     try { st = lstatSync(dest); } catch {}
     if (!st) {
