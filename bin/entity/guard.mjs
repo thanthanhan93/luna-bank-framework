@@ -3,7 +3,6 @@ import { join, dirname } from 'node:path';
 import { readFileSync, existsSync, readdirSync, cpSync, rmSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { BANK } from '../infra/roots.mjs';
-import { dirs } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 
 export const GUARD_FILE = 'GUARD.md';
@@ -27,12 +26,15 @@ export const declVersion = raw => createHash('sha256').update(String(raw).replac
 /** @param {string} n */
 const visible = n => !n.startsWith('.');
 
+/** Visible real (non-symlink) directories under d, name order. @param {string} d @returns {string[]} */
+const visibleRealDirs = d => (existsSync(d) ? readdirSync(d, { withFileTypes: true }).filter(e => e.isDirectory() && visible(e.name)).map(e => e.name).sort() : []);
+
 /** @param {string} bank */
 export function* guardFolders(bank) {
   const root = guardsDir(bank);
-  for (const scope of dirs(root).filter(visible).sort()) {
+  for (const scope of visibleRealDirs(root)) {
     const sdir = join(root, scope);
-    for (const id of dirs(sdir).filter(visible).sort()) yield { id, scope, dir: join(sdir, id) };
+    for (const id of visibleRealDirs(sdir)) yield { id, scope, dir: join(sdir, id) };
   }
 }
 
@@ -80,6 +82,6 @@ export function deployGuardFolder(src, dest) {
 /** Visible bank guard folders in a scope the repo deploys that no repo guard folder owns. @param {string} root framework repo root @param {string} [bank] @returns {Array<{ scope: string, id: string, dir: string }>} */
 export function staleGuardFolders(root, bank = BANK) {
   const owned = new Set([...guardFolders(root)].map(f => `${f.scope}/${f.id}`));
-  const deployedScopes = new Set(dirs(guardsDir(root)).filter(visible));
+  const deployedScopes = new Set(visibleRealDirs(guardsDir(root)));
   return [...guardFolders(bank)].filter(f => deployedScopes.has(f.scope) && !owned.has(`${f.scope}/${f.id}`));
 }

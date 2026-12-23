@@ -1140,6 +1140,41 @@ test('repeat stop of one agy reviewer: pause stop then verdict stop leaves one r
   ]);
 });
 
+test('repeat stop of one pstack thermo-nuclear reviewer subagent keeps role reviewer and leaves one review row with the final verdict and range', (t) => {
+  const { bank, wt, proj, env } = makeSandbox(t);
+  const dispatch = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'parent-tn-1',
+    cwd: wt,
+    tool_name: 'Agent',
+    tool_input: { subagent_type: 'pstack:thermo-nuclear-review-subagent', model: 'haiku', prompt: 'review the diff' },
+    tool_response: { agentId: 'child-tn-1', status: 'async_launched' },
+  }, { cwd: wt, env });
+  assert.equal(dispatch.status, 0);
+  const stop = /** @param {string} child @param {string} agentType @param {string} msg */ (child, agentType, msg) => runHook('claude', {
+    hook_event_name: 'SubagentStop',
+    session_id: 'parent-tn-1',
+    cwd: wt,
+    agent_id: child,
+    agent_type: agentType,
+    last_assistant_message: msg,
+  }, { cwd: wt, env });
+  assert.equal(stop('child-tn-1', 'thermo-nuclear-review-subagent', 'Waiting for the full test suite...').status, 0);
+  assert.equal(stop('child-tn-1', 'thermo-nuclear-review-subagent', 'VERDICT: APPROVE\nREVIEWED: 1111111..2222222').status, 0);
+  assert.equal(stop('child-tn-1', 'thermo-nuclear-review-subagent', 'VERDICT: APPROVE\nREVIEWED: 1111111..2222222').status, 0);
+  assert.equal(stop('child-cq-1', 'thermo-nuclear-code-quality-review-subagent', 'VERDICT: CHANGES\nREVIEWED: 2222222..3333333').status, 0);
+  const rows = readActions({ project: proj, bank });
+  assert.deepEqual(rows.map(r => [r.action, r.role, r.meta?.verdict ?? null, r.meta?.range ?? null]), [
+    ['dispatch', 'reviewer', null, null],
+    ['unit:done', 'reviewer', null, null],
+    ['unit:done', 'reviewer', null, null],
+    ['review', 'reviewer', 'APPROVE', '1111111..2222222'],
+    ['unit:done', 'reviewer', null, null],
+    ['unit:done', 'reviewer', null, null],
+    ['review', 'reviewer', 'CHANGES', '2222222..3333333'],
+  ]);
+});
+
 test('a later different verdict from the same child is a new review row', (t) => {
   const { bank, wt, proj, env } = makeSandbox(t);
   agyDispatch(wt, env, 'parent-r2', 'reviewer');

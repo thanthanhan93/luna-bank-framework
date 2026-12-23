@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, put } from '../testkit.mjs';
 import * as g from './guard.mjs';
@@ -213,6 +213,31 @@ test('staleGuardFolders: visible bank guard folders in repo-deployed scopes with
   put(bank, 'guards/other/stay/GUARD.md', decl());
   assert.deepEqual(g.staleGuardFolders(root, bank).map(f => `${f.scope}/${f.id}`), ['empty/x', 'global/gone', 'p/stale-p']);
   assert.deepEqual(g.staleGuardFolders(root, tmp()), []);
+});
+
+test('staleGuardFolders: symlinked scopes and guard folders are skipped and their targets are left untouched', () => {
+  const root = tmp(), bank = tmp(), custom = tmp();
+  put(root, 'guards/global/keep/GUARD.md', decl());
+  put(custom, 'extra/GUARD.md', decl());
+  mkdirSync(join(bank, 'guards'), { recursive: true });
+  symlinkSync(custom, join(bank, 'guards', 'global'), 'dir');
+  assert.deepEqual(g.staleGuardFolders(root, bank), []);
+  assert.ok(existsSync(join(custom, 'extra', 'GUARD.md')));
+
+  const root2 = tmp(), bank2 = tmp(), customGuard = tmp();
+  put(root2, 'guards/global/keep/GUARD.md', decl());
+  put(customGuard, 'GUARD.md', decl());
+  put(bank2, 'guards/global/keep/GUARD.md', decl());
+  symlinkSync(customGuard, join(bank2, 'guards', 'global', 'linked'), 'dir');
+  assert.deepEqual(g.staleGuardFolders(root2, bank2), []);
+  assert.ok(existsSync(join(customGuard, 'GUARD.md')));
+
+  const root3 = tmp(), bank3 = tmp(), repoScope = tmp();
+  put(repoScope, 'keep/GUARD.md', decl());
+  mkdirSync(join(root3, 'guards'), { recursive: true });
+  symlinkSync(repoScope, join(root3, 'guards', 'global'), 'dir');
+  put(bank3, 'guards/global/old/GUARD.md', decl());
+  assert.deepEqual(g.staleGuardFolders(root3, bank3), []);
 });
 
 test('readGuards: unreadable GUARD.md returns error unreadable with empty fields', () => {
