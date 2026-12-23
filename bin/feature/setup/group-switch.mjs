@@ -92,25 +92,50 @@ function writeGuardFile(path, text) {
   }
 }
 
+function guardDirPlan(dir, path) {
+  let st;
+  try { st = lstatSync(dir); }
+  catch (e) {
+    const code = /** @type {NodeJS.ErrnoException} */ (e)?.code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return { plan: null };
+    return { error: `group memory: on failed: ${/** @type {Error} */ (e).message}` };
+  }
+  if (!st.isDirectory()) return { error: `group memory: conflict: ${dir} is not a directory` };
+  return { create: true, path };
+}
+
 function planGuard(root, bank) {
   const path = skillNudgeGuard(bank);
   const st = lst(path);
-  if (!st) return { plan: null };
-  if (!st.isFile()) return { error: `group memory: conflict: ${path} is not a file` };
-  let before, installed;
-  try {
-    before = readFileSync(path, 'utf8');
-    installed = readFileSync(skillNudgeGuard(root), 'utf8');
-  } catch (e) {
-    return { error: `group memory: on failed: ${/** @type {Error} */ (e).message}` };
+  if (st && !st.isFile()) return { error: `group memory: conflict: ${path} is not a file` };
+  let before = null;
+  let created = false;
+  if (st) {
+    try { before = readFileSync(path, 'utf8'); }
+    catch (e) { return { error: `group memory: on failed: ${/** @type {Error} */ (e).message}` }; }
+  } else {
+    const resolved = guardDirPlan(dirname(path), path);
+    if (resolved.error) return resolved;
+    if (!resolved.create) return { plan: null };
+    created = true;
   }
-  return { plan: { path, before, installed } };
+  let installed;
+  try { installed = readFileSync(skillNudgeGuard(root), 'utf8'); }
+  catch (e) { return { error: `group memory: on failed: ${/** @type {Error} */ (e).message}` }; }
+  return { plan: created ? { path, before: null, installed, created: true } : { path, before, installed } };
 }
 
 function rollbackGuard(g) {
   try {
     const st = lst(g.path);
     if (st && !st.isFile()) return [`group memory: rollback: ${g.path} is not a file; left untouched`];
+    if (g.created) {
+      if (!st) return [];
+      const current = readFileSync(g.path, 'utf8');
+      if (current !== g.installed) return [`group memory: rollback: ${g.path} changed; left untouched`];
+      unlinkSync(g.path);
+      return [];
+    }
     if (st) {
       const current = readFileSync(g.path, 'utf8');
       if (current === g.before) return [];
@@ -289,6 +314,18 @@ export function groupOff({ home = HOME } = {}) {
       const st = lst(guard.path);
       if (st && !st.isFile()) {
         errors.push(`group memory: conflict: ${guard.path} is not a file; left untouched; skipped restore`);
+      } else if (guard.created) {
+        if (!st) {
+          restored++;
+        } else {
+          const current = readFileSync(guard.path, 'utf8');
+          if (current === guard.installed) {
+            unlinkSync(guard.path);
+            restored++;
+          } else {
+            errors.push(`group memory: conflict: ${guard.path} changed while group memory was on; left untouched; skipped restore`);
+          }
+        }
       } else if (!st) {
         ensureDir(dirname(guard.path), null);
         writeGuardFile(guard.path, guard.before);

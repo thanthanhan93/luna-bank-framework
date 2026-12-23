@@ -580,6 +580,73 @@ test('group learn with a missing group name still reports unknown group with exi
   assert.match(res.err, /unknown group nope/);
 });
 
+test('group learn ignores a directory in groups/ without group.json', async t => {
+  const { base, bank, repo } = setup();
+  const home = join(base, 'home');
+  mkdirSync(home, { recursive: true });
+  mkdirSync(join(bank, 'groups', 'notes'), { recursive: true });
+  const res = await spawnProc('node', [SCRIPT, 'group', 'learn', '--now', '2026-12-23T20:00:00.000Z'], { env: cliEnv(home, bank), cwd: repo, t }).done;
+  assert.equal(res.code, 0, res.err);
+  assert.doesNotMatch(`${res.err}${res.out}`, /notes/);
+  assert.equal(existsSync(join(bank, '.cache', 'group-learn', 'notes.json')), false);
+});
+
+test('group learn --group fails on a chmod 000 group dir, keeps the initial cursor, and a 25h retry still reads the window', async t => {
+  const { base, bank, dir, repo } = setup();
+  const home = join(base, 'home');
+  mkdirSync(home, { recursive: true });
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  const windowMs = cfg('group_memory.first_run_window_ms');
+  const cursorFile = join(bank, '.cache', 'group-learn', 'cds.json');
+  chmodSync(dir, 0o000);
+  try {
+    try { readFileSync(join(dir, 'group.json')); t.skip('directory mode does not deny read'); return; }
+    catch {}
+    const res = await spawnProc('node', [SCRIPT, 'group', 'learn', '--group', 'cds', '--now', new Date(nowMs).toISOString()], { env: cliEnv(home, bank), cwd: repo, t }).done;
+    assert.notEqual(res.code, 0);
+    assert.doesNotMatch(`${res.err}${res.out}`, /not found|unknown group/);
+    assert.match(`${res.err}${res.out}`, /cds: error/);
+    assert.match(`${res.err}${res.out}`, /EACCES|permission denied/i);
+    assert.equal(existsSync(cursorFile), true);
+    assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(nowMs - windowMs).toISOString());
+  } finally {
+    chmodSync(dir, 0o755);
+  }
+  const msgMs = nowMs - Math.floor(windowMs / 2);
+  const m = msg(repo, 'always run the smoke test');
+  const reader = ({ sinceMs: s, untilMs: u }) => (msgMs >= s && msgMs < u ? [m] : []);
+  const goodAsk = async req => (req.model === scanModel
+    ? { text: '1 | always run the smoke test | Do the smoke test first.', cost: 0.1 }
+    : { text: '1 | ADD | guide | Do the smoke test first.', cost: 0.1 });
+  const laterMs = nowMs + 25 * 3600000;
+  const res2 = await learnGroup({ name: 'cds', bank, dry: false, nowMs: laterMs, ask: goodAsk, reader });
+  assert.equal(res2.error, undefined);
+  assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Do the smoke test first\./);
+  assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(laterMs).toISOString());
+});
+
+test('group learn without --group fails on a chmod 000 group dir and keeps its initial cursor', async t => {
+  const { base, bank, dir, repo } = setup();
+  const home = join(base, 'home');
+  mkdirSync(home, { recursive: true });
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  const windowMs = cfg('group_memory.first_run_window_ms');
+  const cursorFile = join(bank, '.cache', 'group-learn', 'cds.json');
+  chmodSync(dir, 0o000);
+  try {
+    try { readFileSync(join(dir, 'group.json')); t.skip('directory mode does not deny read'); return; }
+    catch {}
+    const res = await spawnProc('node', [SCRIPT, 'group', 'learn', '--now', new Date(nowMs).toISOString()], { env: cliEnv(home, bank), cwd: repo, t }).done;
+    assert.equal(res.code, 1);
+    assert.match(`${res.err}${res.out}`, /cds: error/);
+    assert.match(`${res.err}${res.out}`, /EACCES|permission denied/i);
+    assert.equal(existsSync(cursorFile), true);
+    assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(nowMs - windowMs).toISOString());
+  } finally {
+    chmodSync(dir, 0o755);
+  }
+});
+
 test('unreadable inbox on first run keeps its initial window so a later run reads those messages', async t => {
   const { bank, dir, repo } = setup();
   const inboxFile = join(dir, 'inbox.jsonl');

@@ -286,6 +286,42 @@ test('on skips the guard deploy when the bank has no skill-nudge guard file, and
   assert.deepEqual(snapshot(base), before);
 });
 
+test('on installs skill-nudge check.mjs when only GUARD.md exists, off removes it and restores the tree', async t => {
+  const base = tmp('group-guard-file-created-');
+  const home = join(base, 'home'), bank = join(base, 'bank'), repo = join(base, 'repo'), old = join(base, 'old');
+  for (const d of [
+    join(old, 'framework'), join(home, '.config', 'luna-bank'), join(home, '.config', 'opencode', 'plugins'), join(home, '.local', 'bin'),
+    join(home, '.claude', 'skills'), join(repo, '.claude', 'skills'), join(bank, 'skills', 'global', 'x'), join(bank, 'groups', 'cds'),
+    join(bank, 'guards', 'global', 'skill-nudge'),
+  ]) mkdirSync(d, { recursive: true });
+  for (const f of ['memory-bank.js', 'bank', 'CLAUDE.md']) writeFileSync(join(old, f), `old ${f}\n`);
+  writeFileSync(join(bank, 'groups', 'cds', 'group.json'), JSON.stringify({ repos: [repo], bots: [] }));
+  const guardDir = join(bank, 'guards', 'global', 'skill-nudge');
+  writeFileSync(join(guardDir, 'GUARD.md'), readFileSync(join(WORKTREE, 'guards', 'global', 'skill-nudge', 'GUARD.md'), 'utf8'));
+  symlinkSync(join(old, 'framework'), join(home, '.config', 'luna-bank', 'framework'));
+  symlinkSync(join(old, 'memory-bank.js'), join(home, '.config', 'opencode', 'plugins', 'memory-bank.js'));
+  symlinkSync(join(old, 'bank'), join(home, '.local', 'bin', 'bank'));
+  symlinkSync(join(old, 'CLAUDE.md'), join(home, '.claude', 'CLAUDE.md'));
+  symlinkSync(join(bank, 'skills', 'global', 'x'), join(home, '.claude', 'skills', 'learned'));
+  const env = childEnv(home, bank);
+  const before = snapshot(base);
+  const liveGuard = join(guardDir, 'check.mjs');
+  const branchGuard = readFileSync(join(WORKTREE, 'guards', 'global', 'skill-nudge', 'check.mjs'), 'utf8');
+  const on = await spawnProc('node', [SCRIPT, 'group', 'on'], { env, cwd: repo, t }).done;
+  assert.equal(on.code, 0, on.err);
+  assert.equal(readFileSync(liveGuard, 'utf8'), branchGuard);
+  writeFileSync(liveGuard, '// owner changed the new guard while on\n');
+  const off = await spawnProc('node', [SCRIPT, 'group', 'off'], { env, cwd: repo, t }).done;
+  assert.notEqual(off.code, 0);
+  assert.match(off.err, /conflict/);
+  assert.equal(readFileSync(liveGuard, 'utf8'), '// owner changed the new guard while on\n');
+  writeFileSync(liveGuard, branchGuard);
+  const off2 = await spawnProc('node', [SCRIPT, 'group', 'off'], { env, cwd: repo, t }).done;
+  assert.equal(off2.code, 0, off2.err);
+  assert.equal(existsSync(liveGuard), false);
+  assert.deepEqual(snapshot(base), before);
+});
+
 test('parallel inbox appends lose no line', async t => {
   const base = tmp('group-par-');
   const home = join(base, 'home'), bank = join(base, 'bank'), repo = join(base, 'repo');

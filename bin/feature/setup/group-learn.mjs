@@ -1,5 +1,5 @@
 // Domain module: nightly group learning (owner messages and inbox -> guide.md and howto updates, cases, me.md proposals, report). Used by: bin/feature/setup/group.mjs.
-import { mkdtempSync, mkdirSync, existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, existsSync, lstatSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -463,15 +463,7 @@ export async function learnGroup({ name, bank = BANK, dry = false, nowMs = Date.
     writeCursor(name, bank, { lastRunAt: new Date(resolvedSince).toISOString(), cost: 0 });
   }
   const group = readGroups(bank).find(g => g.name === name);
-  if (!group) {
-    const groupFile = join(groupDir(name, bank), 'group.json');
-    if (existsSync(groupFile)) {
-      try { readFileSync(groupFile, 'utf8'); }
-      catch (e) { throw new Error(`group ${name}: ${/** @type {Error} */ (e).message}`); }
-      throw new Error(`group ${name}: invalid group.json`);
-    }
-    throw new Error(`group ${name} not found`);
-  }
+  if (!group) throw new Error(missingGroupError(name, bank));
   try {
     const snapshotRaw = snapshotInboxRaw(name, bank);
     const { items: inboxItems, malformed } = snapshotInboxItems(name, snapshotRaw);
@@ -581,16 +573,49 @@ function parseLearnArgs(args) {
   return o;
 }
 
+const absentCode = code => code === 'ENOENT' || code === 'ENOTDIR';
+
+function groupDirStat(name, bank) {
+  try { return { stat: lstatSync(groupDir(name, bank)) }; }
+  catch (e) {
+    if (absentCode(/** @type {NodeJS.ErrnoException} */ (e)?.code)) return { missing: true };
+    return { error: /** @type {Error} */ (e).message };
+  }
+}
+
+function missingGroupError(name, bank) {
+  const st = groupDirStat(name, bank);
+  if (st.error) return `group ${name}: ${st.error}`;
+  if (st.missing || !st.stat.isDirectory()) return `group ${name} not found`;
+  const groupFile = join(groupDir(name, bank), 'group.json');
+  try { readFileSync(groupFile, 'utf8'); }
+  catch (e) {
+    if (absentCode(/** @type {NodeJS.ErrnoException} */ (e)?.code)) return `group ${name} not found`;
+    return `group ${name}: ${/** @type {Error} */ (e).message}`;
+  }
+  return `group ${name}: invalid group.json`;
+}
+
+function isGroupEntry(root, entry) {
+  if (!entry.isDirectory()) return false;
+  const groupFile = join(root, entry.name, 'group.json');
+  try { lstatSync(groupFile); return true; }
+  catch (e) {
+    const code = /** @type {NodeJS.ErrnoException} */ (e)?.code;
+    return !absentCode(code);
+  }
+}
+
 function groupNames(bank) {
   const root = groupsRoot(bank);
-  if (!existsSync(root)) return [];
   let entries;
   try { entries = readdirSync(root, { withFileTypes: true }); }
-  catch (e) { console.error(`bank: group learn: ${root}: ${/** @type {Error} */ (e).message}`); return []; }
-  return entries
-    .filter(e => e.isDirectory() && existsSync(join(root, e.name, 'group.json')))
-    .map(e => e.name)
-    .sort();
+  catch (e) {
+    const code = /** @type {NodeJS.ErrnoException} */ (e)?.code;
+    if (!absentCode(code)) console.error(`bank: group learn: ${root}: ${/** @type {Error} */ (e).message}`);
+    return [];
+  }
+  return entries.filter(e => isGroupEntry(root, e)).map(e => e.name).sort();
 }
 
 export async function runLearn(args = [], { bank = BANK, ask, out = s => process.stdout.write(s) } = {}) {
