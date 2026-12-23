@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { tmp, BASE, SCRIPT } from '../../testkit.mjs';
 import { spawnProc } from '../../testkit/proc.mjs';
 import { cfg } from '../../infra/config.mjs';
@@ -1558,5 +1559,110 @@ test('typed owner message starting with XML markup is learned from a real Claude
   assert.ok(asks.length >= 1);
   assert.ok(asks[0].input.includes('<note>keep this</note>'), 'scanner receives the owner words');
   assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Keep XML owner notes\./);
+  assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(nowMs).toISOString());
+});
+
+test('owner heading from a metadata-less Claude transcript is learned, not Nothing changed', async () => {
+  const { base, bank, dir, repo } = setup();
+  const root = join(base, 'claude-projects'), projDir = join(root, 'p');
+  mkdirSync(projDir, { recursive: true });
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  const msgMs = nowMs - 3600000;
+  const text = '# Kế hoạch\n- việc 1';
+  const transcript = join(projDir, 's.jsonl');
+  writeFileSync(transcript, JSON.stringify({
+    type: 'user', timestamp: new Date(msgMs).toISOString(), cwd: repo,
+    message: { content: text },
+  }) + '\n');
+  const mt = nowMs / 1000;
+  utimesSync(transcript, mt, mt);
+  const reader = ({ inGroup, sinceMs, untilMs }) => readOwnerMessages({
+    inGroup, sinceMs, untilMs, claudeRoots: [root], opencodeDb: join(base, 'none.db'), agyDirPath: join(base, 'none-agy'),
+  });
+  const lesson = 'Follow the plan in the heading.';
+  const asks = [];
+  const ask = async req => {
+    asks.push(req);
+    if (req.model === scanModel) return { text: `1 | # Kế hoạch | ${lesson}`, cost: 0.1 };
+    return { text: `1 | ADD | guide | ${lesson}`, cost: 0.1 };
+  };
+  const cursorFile = join(bank, '.cache', 'group-learn', 'cds.json');
+  const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs, sinceMs: msgMs - 1000, ask, reader });
+  assert.equal(res.error, undefined);
+  assert.doesNotMatch(res.report, /Nothing changed/);
+  assert.ok(asks.length >= 1);
+  assert.ok(asks[0].input.includes('# Kế hoạch'), 'scanner receives the owner heading');
+  assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Follow the plan in the heading\./);
+  assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(nowMs).toISOString());
+});
+
+test('owner slash path from an OpenCode database is learned, not Nothing changed', async () => {
+  const { base, bank, dir, repo } = setup();
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  const msgMs = nowMs - 3600000;
+  const text = '/absolute/path/plan.md';
+  const dbPath = join(base, 'opencode.db');
+  const db = new DatabaseSync(dbPath);
+  db.exec('create table session_v2 (id text primary key, directory text, parent_id text, time_updated integer)');
+  db.exec('create table session_message (id text primary key, session_id text, type text, time_created integer, data text)');
+  db.prepare('insert into session_v2 values (?,?,?,?)').run('ses_learn', repo, null, 1000);
+  db.prepare('insert into session_message values (?,?,?,?,?)').run('m1', 'ses_learn', 'user', msgMs, JSON.stringify({ text }));
+  db.close();
+  const reader = ({ inGroup, sinceMs, untilMs }) => readOwnerMessages({
+    inGroup, sinceMs, untilMs, claudeRoots: [], opencodeDb: dbPath, agyDirPath: join(base, 'none-agy'),
+  });
+  const lesson = 'Read the plan before coding.';
+  const asks = [];
+  const ask = async req => {
+    asks.push(req);
+    if (req.model === scanModel) return { text: `1 | ${text} | ${lesson}`, cost: 0.1 };
+    return { text: `1 | ADD | guide | ${lesson}`, cost: 0.1 };
+  };
+  const cursorFile = join(bank, '.cache', 'group-learn', 'cds.json');
+  const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs, sinceMs: msgMs - 1000, ask, reader });
+  assert.equal(res.error, undefined);
+  assert.doesNotMatch(res.report, /Nothing changed/);
+  assert.ok(asks.length >= 1);
+  assert.ok(asks[0].input.includes(text), 'scanner receives the owner path');
+  assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Read the plan before coding\./);
+  assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(nowMs).toISOString());
+});
+
+test('owner slash path from an agy transcript is learned, not Nothing changed', async () => {
+  const { base, bank, dir, repo } = setup();
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  const msgMs = nowMs - 3600000;
+  const text = '/Users/x/agy-plan.md';
+  const agy = join(base, 'agy');
+  mkdirSync(agy, { recursive: true });
+  const db = new DatabaseSync(join(agy, 'conversation_summaries.db'));
+  db.exec('create table conversation_summaries (conversation_id text primary key, workspace_uris text, parent_conversation_id text)');
+  db.prepare('insert into conversation_summaries values (?,?,?)').run('c_learn', JSON.stringify([repo]), '');
+  db.close();
+  const logs = join(agy, 'brain', 'c_learn', '.system_generated', 'logs');
+  mkdirSync(logs, { recursive: true });
+  const transcript = join(logs, 'transcript.jsonl');
+  writeFileSync(transcript, JSON.stringify({
+    type: 'USER_INPUT', created_at: new Date(msgMs).toISOString(), content: `<USER_REQUEST>${text}</USER_REQUEST>`,
+  }) + '\n');
+  const mt = nowMs / 1000;
+  utimesSync(transcript, mt, mt);
+  const reader = ({ inGroup, sinceMs, untilMs }) => readOwnerMessages({
+    inGroup, sinceMs, untilMs, claudeRoots: [], opencodeDb: join(base, 'none.db'), agyDirPath: agy,
+  });
+  const lesson = 'Follow the agy plan path.';
+  const asks = [];
+  const ask = async req => {
+    asks.push(req);
+    if (req.model === scanModel) return { text: `1 | ${text} | ${lesson}`, cost: 0.1 };
+    return { text: `1 | ADD | guide | ${lesson}`, cost: 0.1 };
+  };
+  const cursorFile = join(bank, '.cache', 'group-learn', 'cds.json');
+  const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs, sinceMs: msgMs - 1000, ask, reader });
+  assert.equal(res.error, undefined);
+  assert.doesNotMatch(res.report, /Nothing changed/);
+  assert.ok(asks.length >= 1);
+  assert.ok(asks[0].input.includes(text), 'scanner receives the owner path');
+  assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Follow the agy plan path\./);
   assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(nowMs).toISOString());
 });

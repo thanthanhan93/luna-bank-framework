@@ -646,6 +646,99 @@ test('owner messages starting with XML or arbitrary markup are kept while real s
   assert.deepEqual(msgs.map(m => m.msg), ownerMarkup);
 });
 
+test('owner messages starting with Markdown headings, absolute paths or section rules are kept', () => {
+  const texts = ['# Kế hoạch\n- việc 1', '/absolute/path/plan.md', '=== ghi chú ===', '## Mục 2'];
+  for (const s of texts) assert.equal(isOwnerMessage(s), true, s);
+  const base = { ms: 1000, cli: 'claude', sid: 'a', cwd: '/r', before: '' };
+  const msgs = filterOwnerMessages(texts.map((msg, i) => ({ ...base, ms: 1000 + i, msg })));
+  assert.deepEqual(msgs.map(m => m.msg), texts);
+});
+
+test('readOwnerMessages keeps heading, path, rule and second-level heading rows from a metadata-less Claude transcript', () => {
+  const base = tmp('owner-msg-md-');
+  const root = join(base, 'projects');
+  const dir = join(root, 'p');
+  mkdirSync(dir, { recursive: true });
+  const now = Date.now();
+  const texts = ['# Kế hoạch\n- việc 1', '/absolute/path/plan.md', '=== ghi chú ===', '## Mục 2'];
+  const typed = '/typed/path/plan.md';
+  const records = [
+    ...texts.map((content, i) => ({ type: 'user', timestamp: new Date(now - 120000 + i * 1000).toISOString(), cwd: '/repo', message: { content } })),
+    { type: 'user', timestamp: new Date(now - 60000).toISOString(), cwd: '/repo', promptSource: 'typed', turnOrigin: 'human', message: { content: typed } },
+    { type: 'user', timestamp: new Date(now - 50000).toISOString(), cwd: '/repo', promptSource: 'sdk', turnOrigin: 'sdk', message: { content: '/sdk/path/plan.md' } },
+    { type: 'user', timestamp: new Date(now - 40000).toISOString(), cwd: '/repo', message: { content: '<task-notification>x</task-notification>' } },
+  ];
+  writeFileSync(join(dir, 's.jsonl'), records.map(r => JSON.stringify(r)).join('\n') + '\n');
+  const msgs = readOwnerMessages({
+    inGroup: () => true,
+    sinceMs: 0,
+    untilMs: Date.now() + 864e5,
+    claudeRoots: [root],
+    opencodeDb: join(base, 'none.db'),
+    agyDirPath: join(base, 'agy'),
+  });
+  assert.deepEqual(msgs.map(m => m.msg), [...texts, typed]);
+});
+
+test('readOwnerMessages keeps heading and path rows from an OpenCode database and drops system rows', () => {
+  const base = tmp('owner-msg-oc-md-');
+  const dbPath = join(base, 'opencode.db');
+  const db = new DatabaseSync(dbPath);
+  db.exec('create table session_v2 (id text primary key, directory text, parent_id text, time_updated integer)');
+  db.exec('create table session_message (id text primary key, session_id text, type text, time_created integer, data text)');
+  const now = Date.now();
+  const insertSession = db.prepare('insert into session_v2 values (?,?,?,?)');
+  const insertMsg = db.prepare('insert into session_message values (?,?,?,?,?)');
+  insertSession.run('ses_md', '/repo', null, 1000);
+  insertMsg.run('m1', 'ses_md', 'assistant', now - 30000, JSON.stringify({ text: 'assistant says before' }));
+  insertMsg.run('m2', 'ses_md', 'user', now - 20000, JSON.stringify({ text: '# Heading\nbody' }));
+  insertMsg.run('m3', 'ses_md', 'user', now - 10000, JSON.stringify({ text: '/path/to/plan.md' }));
+  insertMsg.run('m4', 'ses_md', 'user', now - 5000, JSON.stringify({ text: '<system-reminder>noise</system-reminder>' }));
+  db.close();
+  const msgs = readOwnerMessages({
+    inGroup: () => true,
+    sinceMs: 0,
+    untilMs: Date.now() + 864e5,
+    claudeRoots: [],
+    opencodeDb: dbPath,
+    agyDirPath: join(base, 'missing-agy'),
+  });
+  assert.deepEqual(msgs.map(m => m.msg), ['# Heading\nbody', '/path/to/plan.md']);
+  assert.equal(msgs[0].before, 'assistant says before');
+  assert.equal(msgs[0].cli, 'opencode');
+});
+
+test('readOwnerMessages keeps heading and path USER_REQUEST rows from an agy transcript and drops system rows', () => {
+  const base = tmp('owner-msg-agy-md-');
+  const agy = join(base, 'agy');
+  mkdirSync(agy, { recursive: true });
+  const now = Date.now();
+  const db = new DatabaseSync(join(agy, 'conversation_summaries.db'));
+  db.exec('create table conversation_summaries (conversation_id text primary key, workspace_uris text, parent_conversation_id text)');
+  db.prepare('insert into conversation_summaries values (?,?,?)').run('c1', JSON.stringify(['/repo']), '');
+  db.close();
+  const logs = join(agy, 'brain', 'c1', '.system_generated', 'logs');
+  mkdirSync(logs, { recursive: true });
+  const records = [
+    { type: 'PLANNER_RESPONSE', created_at: new Date(now - 40000).toISOString(), content: 'assistant says before' },
+    { type: 'USER_INPUT', created_at: new Date(now - 30000).toISOString(), content: '<USER_REQUEST># Heading\nbody</USER_REQUEST>' },
+    { type: 'USER_INPUT', created_at: new Date(now - 20000).toISOString(), content: '<USER_REQUEST>/path/to/plan.md</USER_REQUEST>' },
+    { type: 'USER_INPUT', created_at: new Date(now - 10000).toISOString(), content: '<USER_REQUEST><system-reminder>noise</system-reminder></USER_REQUEST>' },
+  ];
+  writeFileSync(join(logs, 'transcript.jsonl'), records.map(r => JSON.stringify(r)).join('\n') + '\n');
+  const msgs = readOwnerMessages({
+    inGroup: () => true,
+    sinceMs: 0,
+    untilMs: Date.now() + 864e5,
+    claudeRoots: [],
+    opencodeDb: join(base, 'missing.db'),
+    agyDirPath: agy,
+  });
+  assert.deepEqual(msgs.map(m => m.msg), ['# Heading\nbody', '/path/to/plan.md']);
+  assert.equal(msgs[0].before, 'assistant says before');
+  assert.equal(msgs[0].cli, 'agy');
+});
+
 test('readOwnerMessages keeps a typed/human XML-prefixed owner message from a Claude transcript', () => {
   const base = tmp('owner-msg-xml-');
   const root = join(base, 'projects');

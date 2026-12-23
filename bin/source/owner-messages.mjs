@@ -5,7 +5,6 @@ import { claudeProjectsDir, agyDir, HOME } from '../infra/roots.mjs';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
 
 const HARD_SYSTEM = /^\s*(?:<(?:task-notification|command-name|command-message|command-args|local-command-caveat|local-command-stdout|local-command-stderr|system-reminder|bash-input|bash-stdout|bash-stderr)(?:\s|>|\/)|This session is being continued from a previous conversation|Base directory for this skill:|\[(?:Request|Orca|Your)|You have \d+ orchestration|Generate a short git branch name|─+ ?From:|From: ORCA_|TASK_ID(?:\s*[:=]|\s*$)|Dispatch ID(?:\s*[:=]|\s*$)|worker_done(?:\s+id\s*=|\s*[:=]|\s*$)|spawned by another session)/;
-const NOT_OWNER = /^\s*(?:# |\/|=== )/;
 
 /** @param {unknown} text */
 export function ownWords(text) {
@@ -21,11 +20,8 @@ export function ownWords(text) {
 /** @param {unknown} text */
 export function isOwnerMessage(text) {
   const w = ownWords(text);
-  return w !== '' && !HARD_SYSTEM.test(w) && !NOT_OWNER.test(w);
+  return w !== '' && !HARD_SYSTEM.test(w);
 }
-
-const OWNER_PROMPT_SOURCES = new Set(['typed', 'queued', 'suggestion_accepted']);
-const isTypedOwnerRow = r => r.turnOrigin === 'human' || OWNER_PROMPT_SOURCES.has(r.promptSource);
 
 /** @param {unknown} rows */
 export function filterOwnerMessages(rows) {
@@ -35,7 +31,7 @@ export function filterOwnerMessages(rows) {
     if (r.promptSource === 'sdk' || r.turnOrigin === 'sdk') continue;
     const msg = ownWords(r.msg);
     if (!msg) continue;
-    if (isTypedOwnerRow(r) ? HARD_SYSTEM.test(msg) : !isOwnerMessage(msg)) continue;
+    if (HARD_SYSTEM.test(msg)) continue;
     list.push({ ...r, msg });
   }
   const openings = new Map();
