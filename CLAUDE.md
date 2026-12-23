@@ -11,6 +11,7 @@ Read now, at session start:
 - Never merge a PR without owner approval; an approval covers that PR only.
 - `prompts/skills/` and `prompts/commands/` (skills/commands, and curate agents in `prompts/commands/curate/agents/`) are symlinked into `~/.claude/` from the main checkout by `bank setup`: merging to `main` makes them live.
 - After merging a change to `prompts/agents/*.md`, re-run `bank setup`: Claude Code reads them from the plugin cache (`luna-bank:<name>`), not live on merge.
+- A merged change to `hooks/hooks.json` reaches Claude Code only after `bank setup` re-runs, on user order (protocol `Bank`): Claude Code reads hooks from the plugin cache, where `bank setup` copies the file.
 
 ## Standards
 

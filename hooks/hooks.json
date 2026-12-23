@@ -11,7 +11,12 @@
           },
           {
             "type": "command",
-            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context protocol",
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context protocol --part 1",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context protocol --part 2",
             "timeout": 10
           },
           {

@@ -100,8 +100,24 @@ test('check: oversized protocol is a bad line, exit 1 (temp framework copy, real
   writeFileSync(join(fw, 'prompts/protocol/protocol.md'), 'p'.repeat(SLICE_MAX + 10) + '\n');
   const r = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(r.status, 1);
+  assert.match(r.stdout, new RegExp(`^context protocol --part 1: ${SLICE_MAX + 11} chars, limit 10000$`, 'm'));
   assert.match(r.stdout, new RegExp(`^context protocol: ${SLICE_MAX + 11} chars, limit ${SLICE_MAX}$`, 'm'));
   assert.equal(r.stdout.match(/^ {2}glossary \d+, protocol \d+$/gm)?.length, 1);
+});
+
+test('check: a protocol part over the Claude 10,000 cap fails even when the protocol fits the slice cap', () => {
+  const fw = tmp(), bank = tmp(), binDir = new URL('../..', import.meta.url).pathname;
+  cpSync(binDir, join(fw, 'bin'), { recursive: true });
+  cpSync(new URL('../../../config', import.meta.url).pathname, join(fw, 'config'), { recursive: true });
+  mkdirSync(join(fw, 'prompts/protocol'), { recursive: true });
+  const body = '## A\n' + 'a'.repeat(11000) + '\n## B\n' + 'b'.repeat(200) + '\n';
+  writeFileSync(join(fw, 'prompts/protocol/protocol.md'), body);
+  const cut = body.indexOf('## B');
+  assert.ok(body.length + 1 < SLICE_MAX, `total ${body.length + 1}`);
+  const r = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, new RegExp(`^context protocol --part 1: ${cut} chars, limit 10000$`, 'm'));
+  assert.doesNotMatch(r.stdout, /^context protocol: /m);
 });
 
 test('lintLog: valid log clean; markdown heading, missing or out-of-order heading warn', () => {

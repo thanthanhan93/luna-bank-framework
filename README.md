@@ -14,7 +14,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | Feature | Does | Claude Code | opencode |
 |---|---|---|---|
 | **Session start: load memory** | | | |
-| `context protocol` | the protocol (`prompts/protocol/protocol.md`); second of four SessionStart `context` commands (glossary, protocol, rules, skills) | SessionStart hook | `context` hook |
+| `context protocol` | the protocol (`prompts/protocol/protocol.md`), split across two SessionStart commands in Claude Code (`--part 1`, `--part 2`) so each stays under the 10,000-char hook cap; opencode and agy print it whole | SessionStart hook | `context` hook |
 | `context rules` | project rules only (global rules come via `~/.claude/rules/bank`), capped at `context.slice_max_chars` (20,000 chars, paths-only past the cap) | SessionStart hook | `context` hook |
 | `context index` | INDEX of knowledge notes from `summary:` | CLI | CLI |
 | `context skills` | project skills index (`skills/<project>/<name>/SKILL.md`: name, description, path) | SessionStart hook | `context` hook |

@@ -29,7 +29,7 @@ Node CLI (`bin/bank.mjs` dispatch via `bin/registry.mjs` and `bin/cmd/`, plus la
 Data is Markdown files in a separate git repo, the bank; this repo holds code, adapters, skills and eval only.
 Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 
-- `SessionStart`: 3 hook groups (`context glossary` + `context protocol` + `guard run subagent-start`, `context rules` + `context skills`, and `skills-sync`/`log-sweep --bg`/`backlog sync --bg`/`audit snapshot --due --bg`/`curate-bg`); role-gated via `ORCA_TERMINAL_HANDLE` or bot home `~/.orca/bots/<Name>` → [Hooks and Sessions](map/hooks-and-sessions.md).
+- `SessionStart`: 3 hook groups (`context glossary` + `context protocol --part 1` + `context protocol --part 2` + `guard run subagent-start`, `context rules` + `context skills`, and `skills-sync`/`log-sweep --bg`/`backlog sync --bg`/`audit snapshot --due --bg`/`curate-bg`); role-gated via `ORCA_TERMINAL_HANDLE` or bot home `~/.orca/bots/<Name>` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `UserPromptSubmit` and `Stop` (and `PostToolUse` for a lead): `context-check` token warning and 10th-turn `turnNudge()`, plus `guard run` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `SubagentStart`: `guard run subagent-start` and `context subagent` (project rules + skills) → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `PreCompact`: `log-stub`, `context-check` (clears marker, prints `COMPACT_NOTE`), and `guard run pre-compact` → [Hooks and Sessions](map/hooks-and-sessions.md).

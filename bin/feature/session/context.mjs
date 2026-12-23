@@ -28,6 +28,49 @@ export const protocol = () => resolve(load2(PROTOCOL));
 export const glossary = () => resolve(load2(GLOSSARY));
 export const glossaryOutput = () => (glossary() || `bank: glossary.md missing at ${GLOSSARY.pathname}`) + '\n';
 export const protocolOutput = () => (protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`) + '\n';
+/** Claude Code replaces a SessionStart hook command's stdout above this many UTF-16 code units with an output-too-large notice. */
+export const PROTOCOL_PART_LIMIT = 10000;
+/**
+ * Offsets of `## ` headings outside fenced code blocks, excluding the first line.
+ * @param {string} text
+ * @returns {number[]}
+ */
+function sectionStarts(text) {
+  /** @type {number[]} */
+  const starts = [];
+  /** @type {string} */
+  let fenceChar = '';
+  let fenceLen = 0, at = 0;
+  for (const line of text.split('\n')) {
+    const open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fenceChar) {
+      const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+      if (close && close[1][0] === fenceChar && close[1].length >= fenceLen) fenceChar = '';
+    } else if (open && !(open[1][0] === '`' && open[2].includes('`'))) {
+      fenceChar = open[1][0];
+      fenceLen = open[1].length;
+    } else if (at > 0 && line.startsWith('## ')) {
+      starts.push(at);
+    }
+    at += line.length + 1;
+  }
+  return starts;
+}
+/**
+ * Split text at the `## ` section boundary nearest its midpoint.
+ * @param {string} text
+ * @returns {[string, string]}
+ */
+export function splitProtocol(text) {
+  const starts = sectionStarts(text);
+  if (!starts.length) return [text, ''];
+  /** @type {number} */
+  let best = starts[0];
+  for (const i of starts) if (Math.abs(i * 2 - text.length) < Math.abs(best * 2 - text.length)) best = i;
+  return [text.slice(0, best), text.slice(best)];
+}
+/** @returns {[string, string]} */
+export const protocolParts = () => splitProtocol(protocolOutput());
 const RULES_HEAD = '# Bank rules: lessons that apply to this work; follow them\n\n';
 const RULES_PAST_CAP = '\n\n# Bank rules past the output cap: Read each file now and follow it\n';
 /** @param {string | string[]} proj @param {boolean} [global] @param {number} [max] @param {string} [bank] */
@@ -176,7 +219,12 @@ export async function contextMain([sub, ...rest]) {
   if (sub === 'off' || sub === 'on' || sub === 'status') return switchMain(sub, rest);
   if (sub === 'subagent') return subagentMain(rest);
   if (![...CONTEXT_LAYERS.map(l => l.context), 'glossary', 'protocol'].includes(sub)) {
-    console.error('usage: bank context <rules [--global] | index | skills | glossary | protocol | agent <role> | role [--session <id>] | subagent --cli <claude|opencode> | off|on [--subagent] [name...] | status>');
+    console.error('usage: bank context <rules [--global] | index | skills | glossary | protocol [--part 1|2] | agent <role> | role [--session <id>] | subagent --cli <claude|opencode> | off|on [--subagent] [name...] | status>');
+    return 0;
+  }
+  const partArg = sub === 'protocol' && rest.includes('--part') ? rest[rest.indexOf('--part') + 1] : '';
+  if (sub === 'protocol' && rest.includes('--part') && partArg !== '1' && partArg !== '2') {
+    console.error('usage: bank context protocol [--part 1|2]');
     return 0;
   }
   if (sub === 'rules' && !existsSync(BANK)) { console.error(NO_BANK); return 0; } // stderr: Claude Code adds hook stdout to the model context, and with no bank nothing should reach the model
@@ -194,7 +242,7 @@ export async function contextMain([sub, ...rest]) {
     if (sub === 'rules') {
       process.stdout.write(rest.includes('--global') ? rulesOutput(p, true) : rulesOutput(p, false, cfg('context.slice_max_chars')));
     } else if (sub === 'glossary') process.stdout.write(cap(glossaryOutput()));
-    else if (sub === 'protocol') process.stdout.write(cap(protocolOutput()));
+    else if (sub === 'protocol') process.stdout.write(cap(partArg ? protocolParts()[Number(partArg) - 1] : protocolOutput()));
     else if (sub === 'skills') process.stdout.write(cap(skillsOutput(p)));
     else process.stdout.write(cap(indexOutput(p)));
   } catch (e) { console.log(`bank: context ${sub} failed: ${clip(/** @type {Error} */ (e).message)}`); }

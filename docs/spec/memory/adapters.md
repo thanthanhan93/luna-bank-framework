@@ -57,7 +57,7 @@ Setup links global instructions: `~/.claude/CLAUDE.md` and `~/.gemini/GEMINI.md`
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| Claude Code startup, clear or compact | normal | glossary, protocol, rules and skills commands run (no INDEX) | - | test: bin/feature/bank/sync-commit.test.mjs "Claude Code SessionStart startup/clear/compact: runs glossary, protocol, rules and skills commands" |
+| Claude Code startup, clear or compact | normal | glossary, both protocol parts (`--part 1`, `--part 2`), rules and skills commands run (no INDEX) | - | test: bin/feature/bank/sync-commit.test.mjs "Claude Code SessionStart startup/clear/compact: runs glossary, protocol, rules and skills commands" |
 | Claude Code resume or fork | normal | rules and skills commands run | - | test: bin/feature/bank/sync-commit.test.mjs "Claude Code SessionStart resume/fork: runs rules and skills commands only" |
 | opencode main session | normal | glossary, protocol, global and project rules and skills are joined in that order and cached per session | - | test: adapters/opencode/bank.test.mjs "opencode main session: joins glossary, protocol, global and project rules and skills in order and caches per session" |
 | opencode session lookup | fails | fallback directory and main-session treatment used; result not cached | next context call retries lookup | test: adapters/opencode/bank.test.mjs "session lookup failure: falls back to ctx.location, does not cache" |
@@ -215,7 +215,7 @@ One row per bank command a hook or adapter calls; cells are machine-parsed.
 | `backlog sync` | done: SessionStart | done: context hook | done: SessionStart |
 | `context glossary` | done: SessionStart | done: context hook | done: SessionStart |
 | `context index` | n/a: manual CLI command only (removed from SessionStart) | n/a: manual CLI command only (removed from context hook) | n/a: manual CLI command only (removed from SessionStart) |
-| `context protocol` | done: SessionStart | done: context hook | done: SessionStart |
+| `context protocol` | done: SessionStart (--part 1, --part 2) | done: context hook | done: SessionStart |
 | `context role` | n/a: hooks read role map directly | done: context hook | done: SessionStart |
 | `context rules` | done: SessionStart | done: context hook (--global) | done: SessionStart (--global) |
 | `context skills` | done: SessionStart | done: context hook | done: SessionStart |

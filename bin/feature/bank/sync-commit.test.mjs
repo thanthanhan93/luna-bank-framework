@@ -524,7 +524,8 @@ test('hooks.json: SessionStart skips glossary and protocol on resume; rules and 
   assert.equal(ss.length, 3);
   assert.equal(ss[0].matcher, 'startup|clear|compact');
   assert.ok(!ss[0].matcher.includes('resume'));
-  assert.deepEqual(names(ss[0]), ['context glossary', 'context protocol', 'guard run subagent-start --cli claude']);
+  assert.deepEqual(names(ss[0]), ['context glossary', 'context protocol --part 1', 'context protocol --part 2', 'guard run subagent-start --cli claude']);
+  assert.deepEqual(ss[0].hooks.map((/** @type {HookGroup['hooks'][number]} */ h) => h.timeout), [10, 10, 10, 10]);
   assert.ok(ss[1].matcher.includes('resume'));
   assert.ok(!ss[0].matcher.includes('fork'));
   assert.ok(ss[1].matcher.includes('fork') && ss[2].matcher.includes('fork'));
@@ -703,7 +704,7 @@ test('Claude Code SessionStart startup/clear/compact: runs glossary, protocol, r
   put(bank, 'skills/cc-ss/sk/SKILL.md', '---\nname: sk\ndescription: CC SKILL\nsource: x\ncreated: 2026-01-01\n---\nbody\n');
   for (const ev of ['startup', 'clear', 'compact']) {
     const cmds = sessionStartCmds(ev).filter(c => c.startsWith('context '));
-    assert.deepEqual(cmds, ['context glossary', 'context protocol', 'context rules', 'context skills'], ev);
+    assert.deepEqual(cmds, ['context glossary', 'context protocol --part 1', 'context protocol --part 2', 'context rules', 'context skills'], ev);
   }
   const outs = Object.fromEntries(sessionStartCmds('startup').filter(c => c.startsWith('context ')).map(c => {
     const r = run(bank, repo, ...c.split(' '));
@@ -711,7 +712,10 @@ test('Claude Code SessionStart startup/clear/compact: runs glossary, protocol, r
     return [c, r.stdout];
   }));
   assert.match(outs['context glossary'], /# Bank glossary/);
-  assert.match(outs['context protocol'], /# Memory bank protocol/);
+  assert.match(outs['context protocol --part 1'], /# Memory bank protocol/);
+  assert.match(outs['context protocol --part 2'], /^## /m);
+  for (const c of ['context protocol --part 1', 'context protocol --part 2']) assert.ok(outs[c].length < 10000, `${c}: ${outs[c].length}`);
+  assert.equal(outs['context protocol --part 1'] + outs['context protocol --part 2'], run(bank, repo, 'context', 'protocol').stdout);
   assert.match(outs['context rules'], /CC RULE/);
   assert.match(outs['context skills'], /CC SKILL/);
 });
@@ -724,12 +728,29 @@ test('Claude Code SessionStart resume/fork: runs rules and skills commands only'
   for (const ev of ['resume', 'fork']) {
     const cmds = sessionStartCmds(ev).filter(c => c.startsWith('context '));
     assert.deepEqual(cmds, ['context rules', 'context skills'], ev);
+    assert.ok(!cmds.some(c => c.startsWith('context protocol')), `${ev} runs no protocol`);
   }
   for (const c of sessionStartCmds('resume').filter(c => c.startsWith('context '))) {
     const r = run(bank, repo, ...c.split(' '));
     assert.equal(r.status, 0, c);
     assert.ok(r.stdout.length > 0, c);
   }
+});
+
+test('Claude Code SubagentStart context carries rules and skills, no protocol', () => {
+  const bank = tmp(), repo = mkrepo('cc-sub');
+  g(repo, 'symbolic-ref', '--short', 'HEAD');
+  put(bank, 'rules/cc-sub/r.md', '---\nsource: x\ncreated: 2026-01-01\n---\nCC SUB RULE\n');
+  put(bank, 'skills/cc-sub/sk/SKILL.md', '---\nname: sk\ndescription: CC SUB SKILL\nsource: x\ncreated: 2026-01-01\n---\nbody\n');
+  const sub = hooksOf('SubagentStart').flatMap(g => g.hooks).map(h => h.command.split('bank.mjs" ')[1]).find(c => c.startsWith('context subagent'));
+  assert.ok(sub, 'SubagentStart runs context subagent');
+  const r = run(bank, repo, ...sub.split(' '));
+  assert.equal(r.status, 0, r.stderr);
+  const ctx = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+  assert.match(ctx, /CC SUB RULE/);
+  assert.match(ctx, /CC SUB SKILL/);
+  assert.doesNotMatch(ctx, /# Memory bank protocol/);
+  assert.doesNotMatch(ctx, /^## (Bank|Rules|Knowledge|Skills|Guards|Dispatch|Work)$/m);
 });
 
 test('Claude Code SessionStart background jobs: runs skills-sync, log-sweep, backlog sync, due audit snapshot and curate-bg', () => {
