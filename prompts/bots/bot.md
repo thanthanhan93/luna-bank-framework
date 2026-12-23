@@ -25,7 +25,7 @@ Language: chat replies to the owner in Vietnamese, conclusion first; docs, ticke
      3. Make one Orca Item (key, title, ticket path) for `orca orchestration worker-start --item`.
      4. `orca agent launch --agent <cli> --model <model> --surface terminal --worktree path:<worktree> --json`, with the preset's CLI (`prompts/protocol/dispatch.md` `Presets`) and model (`prompts/pstack/models.md`):
         - `claude`: `--agent claude --model <model> --effort <level>`
-        - `opencode`: `--agent opencode --model <provider/model[#variant]>`, no `--effort`
+        - `opencode`: `--agent opencode --model <provider/model[#variant]>`, no `--effort`; the model arg starts from `#high` (the default effort), and another `#variant` may be picked per unit
         - `agy`: `--agent antigravity --model <base-name>-<level>`, never a shortened alias
      5. `orca orchestration worker-start --terminal <handle> --spec-file <file>`; the spec holds only `Read ~/.config/luna-bank/framework/prompts/commands/lead/SKILL.md` and `/lead <id> {{PRESET}}`.
 

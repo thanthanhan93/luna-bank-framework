@@ -40,7 +40,7 @@ const FIXTURE_MODELS = [
   '| reviewer | m-c-strong | m-o-strong | m-a-strong |',
   '| lead | role-lead | - | - |',
   '| escalation | - | - | m-a-esc |',
-  '| default effort | medium | - | medium |',
+  '| default effort | medium | high | medium |',
   '| session hook | on | on | on |',
   EFFORT_SEC,
   '',
@@ -104,13 +104,13 @@ test('renderSheet renders expected header, generated line, role rows, and tail s
   assert.match(opencode, /`subagent` call/);
   assert.match(opencode, /default variant/);
   assert.match(opencode, /\(levels: low, high, max\)/);
+  assert.match(opencode, /The default effort is `#high`/);
   assert.ok(opencode.includes(gen));
   assert.doesNotMatch(opencode, /User policy:/);
-  assert.doesNotMatch(opencode, /#high/);
-  assert.doesNotMatch(opencode, /^default effort:/m);
+  assert.match(opencode, /^default effort: high$/m);
   assert.doesNotMatch(opencode, /^escalation:/m);
   assert.match(opencode, /^feature, refactoring: m-o-fast$/m);
-  assert.match(opencode, /\nreviewer: m-o-strong\n\nsession hook: on\n$/);
+  assert.match(opencode, /\nreviewer: m-o-strong\n\ndefault effort: high\nsession hook: on\n$/);
 
   const agy = renderSheet(parsed, 'agy');
   assert.ok(agy.endsWith('\n'));
@@ -556,6 +556,10 @@ test('real dispatch.md presets and models.md agy rows match LBF-327 Part 4', () 
     }
   }
 
+  assert.equal(byRole['default effort']?.claude, 'medium');
+  assert.equal(byRole['default effort']?.opencode, 'high');
+  assert.equal(byRole['default effort']?.agy, 'medium');
+
   const agySheet = renderSheet(parsed, 'agy');
   assert.match(agySheet, /^feature, refactoring: gemini-helium$/m);
   assert.match(agySheet, /^bug-fix: gemini-helium$/m);
@@ -563,6 +567,10 @@ test('real dispatch.md presets and models.md agy rows match LBF-327 Part 4', () 
   assert.match(agySheet, /^lead: gemini-helium$/m);
   assert.match(agySheet, /^reviewer: gemini-4-neon$/m);
   assert.match(agySheet, /^escalation: gemini-4-neon$/m);
+
+  const opencodeSheet = renderSheet(parsed, 'opencode');
+  assert.match(opencodeSheet, /#high/);
+  assert.match(opencodeSheet, /^default effort: high$/m);
 });
 
 test('real dispatch.md has only Roles and Presets sections and parses 3-column Roles table (LBF-327 Part 8)', () => {
