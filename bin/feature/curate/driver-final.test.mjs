@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { prepBank, putIn, spawnBank, mkbank, put, g, LOG } from '../../testkit.mjs';
 import { runDriver } from './driver.mjs';
+import { status } from './drive.mjs';
 import { runFiles } from '../../entity/run.mjs';
 import { readFindings } from '../../entity/findings.mjs';
 import { curateDir } from '../../entity/cache.mjs';
@@ -150,6 +151,37 @@ test('driver final: a single-unit run whose only draft is dropped closes cleanly
   assert.ok(existsSync(join(r.b, 'work/p/log', A)), 'log stays in log/');
   assert.ok(!existsSync(join(r.b, 'work/p/log/archive', A)), 'log not archived');
   assert.ok(printed.some(l => l.startsWith('dropped rules/p/r.md: ')), printed.join('\n'));
+});
+
+test('driver final: a closing run whose only lesson got no extractor candidate prints the no-lesson drop', async () => {
+  const printed = /** @type {string[]} */ ([]);
+  const orig = console.log;
+  console.log = (...a) => printed.push(a.join(' '));
+  let r;
+  try {
+    r = await drive(
+      { extractor: ls => Object.fromEntries(ls.map(l => [l, []])) },
+      { bank: () => { const b = mkbank(); put(b, `work/p/log/${A}`, LOG('sess-a1')); g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed'); return b; } },
+    );
+  } finally { console.log = orig; }
+  assert.equal(r.status.state, 'closed', r.status.error);
+  assert.deepEqual(readJ(r.F.drops).map((/** @type {{ reason: string }} */ x) => x.reason), ['no-lesson']);
+  assert.ok(printed.some(l => l.startsWith('dropped no-lesson ') && l.endsWith(': - a lesson')), printed.join('\n'));
+});
+
+test('driver final: status --why on a closed run shows the dropped lesson and its reason', async () => {
+  const r = await drive(
+    { extractor: ls => Object.fromEntries(ls.map(l => [l, []])) },
+    { bank: () => { const b = mkbank(); put(b, `work/p/log/${A}`, LOG('sess-a1')); g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed'); return b; } },
+  );
+  assert.equal(r.status.state, 'closed', r.status.error);
+  const printed = /** @type {string[]} */ ([]);
+  const orig = console.log;
+  console.log = (...a) => printed.push(a.join(' '));
+  try {
+    await status(r.id, false, { why: true, cacheDir: curateDir(r.b) });
+  } finally { console.log = orig; }
+  assert.ok(printed.some(l => l.includes('no-lesson') && l.includes('- a lesson')), printed.join('\n'));
 });
 
 test('driver final: a skill draft for a claim-scope project reaches ready', async () => {
