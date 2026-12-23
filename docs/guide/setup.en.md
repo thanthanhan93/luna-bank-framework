@@ -64,6 +64,7 @@ The `Models` table in `prompts/pstack/models.md` has an `orca seats` row with `a
 On a Claude Code session running in Orca, the pstack `SessionStart` hook sees that line and points `arena` and `interrogate` at Orca's seats reference, so one `antigravity` (agy) worker joins the panel beside the Claude members; a project with its own `.claude/pstack-models.md` uses that sheet instead.
 Each seat costs a full agy session on agy's own sign-in and plan, and the Claude panel members still run as usual.
 To turn it off, set the `orca seats` `claude` cell to `-` (or delete the row) in `prompts/pstack/models.md` and re-run `bank setup`; the rendered sheet then has no `orca seats:` line and the hook prints no Orca pointer.
+In a project with its own `.claude/pstack-models.md`, delete the `orca seats:` line from that file instead.
 
 See [Hooks](hooks.md) for per-event parity and asymmetries across the three CLIs.
 

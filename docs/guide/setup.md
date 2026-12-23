@@ -64,6 +64,7 @@ Bảng `Models` trong `prompts/pstack/models.md` có dòng `orca seats` với `a
 Khi phiên Claude Code chạy trong Orca, hook `SessionStart` của pstack thấy dòng này và chỉ `arena` và `interrogate` tới tài liệu seats của Orca, nên một worker `antigravity` (agy) vào panel cùng các thành viên Claude; project có `.claude/pstack-models.md` riêng thì dùng sheet đó.
 Chi phí: mỗi seat là một phiên agy đầy đủ, chạy trên tài khoản đăng nhập và gói (plan) riêng của agy; các thành viên panel Claude vẫn chạy như bình thường.
 Để tắt: đặt ô `claude` của dòng `orca seats` thành `-` (hoặc xóa dòng đó) trong `prompts/pstack/models.md` rồi chạy lại `bank setup`; sheet sinh ra sẽ không còn dòng `orca seats:` và hook không in con trỏ Orca.
+Với project có `.claude/pstack-models.md` riêng, hãy xóa dòng `orca seats:` trong chính file đó.
 
 Chi tiết parity từng event và chỗ bất đối xứng giữa ba CLI xem tại [Hooks](hooks.md).
 
