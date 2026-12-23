@@ -76,10 +76,11 @@ export function resolveGroup(cwd, bank = BANK) {
 
 export function redactText(t) {
   return redact(String(t))
+    .replace(/\b(?:api[_-]?key|secret|password|passwd|token)\b["']?\s*[:=]\s*["']?(?![$<{]|process\.env)(?![^\s"'<>]*[()])(?![A-Za-z_$]+\??(?:\.[A-Za-z_$]+)+(?![\w$]))[^\s"'<>]{4,}/gi, '[redacted]')
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[redacted]')
     .replace(/(?:\+84|0)(?:[\s.-]?\d){9}\b/g, '[redacted]')
     .replace(/\+\d{1,3}(?:[\s.-]?\d){7,12}\b/g, '[redacted]')
-    .replace(/\b\d(?:[ -]?\d){12,18}\b/g, '[redacted]');
+    .replace(/\b\d{12,}\b/g, '[redacted]');
 }
 
 const inboxLockDir = (name, bank) => join(cacheRoot(bank), 'group-inbox', name);

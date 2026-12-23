@@ -129,6 +129,42 @@ test('planted fake key does not reach cases.jsonl', async () => {
   assert.ok(!res.report.includes(key));
 });
 
+test('short secrets and 12-digit ids do not reach guide.md, howto, cases or inbox', async () => {
+  const { bank, dir, repo } = setup();
+  const secret = 'password=short123';
+  const id = '123456789012';
+  appendInbox('cds', `saw ${secret} and ${id}`, { bank, now: Date.parse('2026-12-23T19:00:00.000Z') });
+  appendInbox('cds', `keep ${secret} and ${id} for later`, { bank, now: Date.parse('2026-12-23T19:10:00.000Z') });
+  const ask = async req => {
+    if (req.model === scanModel) return { text: `1 | use ${secret} | Keep ${secret} out on 2026-12-23 2026-12-24 with 42 items`, cost: 0.1 };
+    return { text: [
+      `1 | ADD | guide | Run on 2026-12-23 2026-12-24 with 42 items, never log ${secret} or ${id}`,
+      `i1 | ADD | howto:secrets.md | Replace ${secret} and id ${id} on 2026-12-23 before sharing`,
+    ].join('\n'), cost: 0.1 };
+  };
+  const res = await learnGroup({
+    name: 'cds', bank, dry: false, nowMs: Date.parse('2026-12-23T20:00:00.000Z'), sinceMs: 0,
+    ask,
+    reader: () => [msg(repo, `never log ${secret} or ${id}`)],
+  });
+  assert.equal(res.error, undefined);
+  const guide = readFileSync(join(dir, 'guide.md'), 'utf8');
+  const howto = readFileSync(join(dir, 'howto', 'secrets.md'), 'utf8');
+  const cases = readFileSync(join(dir, 'cases.jsonl'), 'utf8');
+  const inbox = readFileSync(join(dir, 'inbox.jsonl'), 'utf8');
+  for (const [name, raw] of [['guide', guide], ['howto', howto], ['cases', cases], ['inbox', inbox], ['report', res.report]]) {
+    assert.ok(!raw.includes('short123'), `${name} leaks short secret`);
+    assert.ok(!raw.includes(id), `${name} leaks 12-digit id`);
+  }
+  assert.ok(guide.includes('[redacted]'));
+  assert.ok(howto.includes('[redacted]'));
+  assert.ok(cases.includes('[redacted]'));
+  assert.ok(inbox.includes('[redacted]'));
+  assert.match(guide, /2026-12-23 2026-12-24/);
+  assert.match(guide, /\b42\b/);
+  assert.match(howto, /2026-12-23/);
+});
+
 test('dry run writes nothing and reports diff, before/after and cost', async () => {
   const { bank, dir } = setup();
   writeFileSync(join(dir, 'inbox.jsonl'), JSON.stringify({ at: '2026-12-23T19:00:00.000Z', text: 'do the thing' }) + '\n');

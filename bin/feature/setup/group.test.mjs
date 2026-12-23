@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -205,4 +206,73 @@ test('planted fake key never reaches inbox.jsonl or cases.jsonl', async t => {
   assert.ok(inboxRaw.includes('[redacted]'), 'inbox lacks redaction marker');
   assert.ok(!casesRaw.includes(key), 'cases leak key');
   assert.ok(casesRaw.includes('[redacted]'), 'cases lack redaction marker');
+});
+
+test('short secrets and 12-digit ids are redacted while dates and ordinary numbers survive', async t => {
+  const base = tmp('group-red-short-');
+  const home = join(base, 'home'), bank = join(base, 'bank'), repo = join(base, 'repo');
+  mkdirSync(home, { recursive: true });
+  mkdirSync(repo, { recursive: true });
+  mkdirSync(join(bank, 'groups', 'cds'), { recursive: true });
+  writeFileSync(join(bank, 'groups', 'cds', 'group.json'), JSON.stringify({ repos: [repo], bots: [] }));
+  const secret = 'password=short123';
+  const id = '123456789012';
+  const line = `on 2026-12-23 2026-12-24 there were 42 items with ${secret} and id ${id}`;
+  const env = childEnv(home, bank);
+  const inboxRes = await spawnProc('node', [SCRIPT, 'group', 'inbox', line], { env, cwd: repo, t }).done;
+  assert.equal(inboxRes.code, 0, inboxRes.err);
+  const dropRes = await spawnProc('node', [SCRIPT, 'group', 'drop', `Keep ${secret} and ${id} out of output`], { env, cwd: repo, t }).done;
+  assert.equal(dropRes.code, 0, dropRes.err);
+  const inboxRaw = readFileSync(join(bank, 'groups', 'cds', 'inbox.jsonl'), 'utf8');
+  const casesRaw = readFileSync(join(bank, 'groups', 'cds', 'cases.jsonl'), 'utf8');
+  for (const [name, raw] of [['inbox', inboxRaw], ['cases', casesRaw]]) {
+    assert.ok(!raw.includes('short123'), `${name} leaks short secret`);
+    assert.ok(!raw.includes(id), `${name} leaks 12-digit id`);
+    assert.ok(raw.includes('[redacted]'), `${name} lacks redaction marker`);
+  }
+  const text = JSON.parse(inboxRaw.trim().split('\n').pop()).text;
+  assert.match(text, /2026-12-23 2026-12-24/);
+  assert.match(text, /\b42\b/);
+});
+
+test('on removes bank skill links in group repo worktrees and off restores them', async t => {
+  const base = tmp('group-worktree-');
+  const home = join(base, 'home'), bank = join(base, 'bank'), repo = join(base, 'repo'), old = join(base, 'old');
+  for (const d of [
+    join(old, 'framework'), join(old, 'foreign'),
+    join(home, '.config', 'luna-bank'), join(home, '.config', 'opencode', 'plugins'), join(home, '.local', 'bin'),
+    join(home, '.claude', 'skills'), join(home, '.gemini'),
+    join(repo, '.claude', 'skills'), join(bank, 'skills', 'global', 'x'), join(bank, 'groups', 'cds'),
+  ]) mkdirSync(d, { recursive: true });
+  for (const f of ['memory-bank.js', 'bank', 'CLAUDE.md', 'GEMINI.md']) writeFileSync(join(old, f), `old ${f}\n`);
+  writeFileSync(join(bank, 'groups', 'cds', 'group.json'), JSON.stringify({ repos: [repo], bots: [] }));
+  symlinkSync(join(old, 'framework'), join(home, '.config', 'luna-bank', 'framework'));
+  symlinkSync(join(old, 'memory-bank.js'), join(home, '.config', 'opencode', 'plugins', 'memory-bank.js'));
+  symlinkSync(join(old, 'bank'), join(home, '.local', 'bin', 'bank'));
+  symlinkSync(join(old, 'CLAUDE.md'), join(home, '.claude', 'CLAUDE.md'));
+  symlinkSync(join(old, 'GEMINI.md'), join(home, '.gemini', 'GEMINI.md'));
+  execFileSync('git', ['init', '-q'], { cwd: repo, stdio: 'ignore' });
+  execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=T', 'commit', '-q', '--allow-empty', '-m', 'init'], { cwd: repo, stdio: 'ignore' });
+  const wt = join(repo, '.worktrees', 'wt');
+  mkdirSync(dirname(wt), { recursive: true });
+  execFileSync('git', ['worktree', 'add', '-q', '--detach', wt], { cwd: repo, stdio: 'ignore' });
+  mkdirSync(join(wt, '.claude', 'skills'), { recursive: true });
+  const homeBankLink = join(home, '.claude', 'skills', 'learned');
+  symlinkSync(join(bank, 'skills', 'global', 'x'), homeBankLink);
+  symlinkSync(join(old, 'foreign'), join(home, '.claude', 'skills', 'keep'));
+  const wtBankLink = join(wt, '.claude', 'skills', 'banklink');
+  symlinkSync(relative(dirname(wtBankLink), join(bank, 'skills', 'repo', 'x')), wtBankLink);
+  symlinkSync(join(old, 'foreign'), join(wt, '.claude', 'skills', 'own'));
+  writeFileSync(join(wt, '.claude', 'skills', 'notes.md'), 'owner notes\n');
+  const env = childEnv(home, bank);
+  const before = snapshot(base);
+  const on = await spawnProc('node', [SCRIPT, 'group', 'on'], { env, cwd: repo, t }).done;
+  assert.equal(on.code, 0, on.err);
+  assert.throws(() => lstatSync(homeBankLink));
+  assert.throws(() => lstatSync(wtBankLink));
+  assert.equal(readlinkSync(join(wt, '.claude', 'skills', 'own')), join(old, 'foreign'));
+  assert.equal(readFileSync(join(wt, '.claude', 'skills', 'notes.md'), 'utf8'), 'owner notes\n');
+  const off = await spawnProc('node', [SCRIPT, 'group', 'off'], { env, cwd: repo, t }).done;
+  assert.equal(off.code, 0, off.err);
+  assert.deepEqual(snapshot(base), before);
 });

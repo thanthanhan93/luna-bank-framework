@@ -3,6 +3,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSy
 import { dirname, join, resolve, sep } from 'node:path';
 import { HOME, ROOT, BANK } from '../../infra/roots.mjs';
 import { projectSkillsHome, skillsRoot } from '../../entity/skill.mjs';
+import { worktrees } from '../../infra/git.mjs';
 import { readGroups, isGroupMemoryOn, readGroupMemoryState, writeGroupMemoryState, clearGroupMemoryState } from '../../entity/group-memory.mjs';
 
 const lst = p => {
@@ -44,7 +45,10 @@ function skillDirs(home, bank) {
   const list = [projectSkillsHome(home)];
   const gem = join(home, '.gemini', 'config', 'skills');
   if (existsSync(gem)) list.push(gem);
-  for (const g of readGroups(bank)) for (const repo of g.repos) list.push(projectSkillsHome(repo));
+  for (const g of readGroups(bank)) for (const repo of g.repos) {
+    list.push(projectSkillsHome(repo));
+    for (const wt of worktrees(repo) || []) list.push(projectSkillsHome(wt.path));
+  }
   return [...new Set(list)];
 }
 
