@@ -398,7 +398,7 @@ function markReady(S, { cost, unknown, total, round, mark }, drafts) {
 
 /**
  * Drops of a closing run, printed before its apply and commit: drafts dropped by
- * verify --final or apply, and validate input drops of an unknown project.
+ * verify --final or apply, and every validate input drop.
  * @param {DriverState} S
  */
 function printDrops(S) {
@@ -407,7 +407,7 @@ function printDrops(S) {
     if (x?.target) console.log(`dropped ${x.target}: ${x.reason}`);
   }
   for (const x of slurp(F.drops, /** @type {Array<Record<string, unknown>>} */ ([]))) {
-    if (typeof x?.reason === 'string' && x.reason.startsWith('unknown-project:')) console.log(`dropped ${x.reason} ${x.id}: ${x.claim}`);
+    if (typeof x?.reason === 'string') console.log(`dropped ${x.reason} ${x.id ?? x.src ?? x.log}: ${x.claim}`);
   }
 }
 

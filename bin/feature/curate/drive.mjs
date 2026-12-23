@@ -224,9 +224,13 @@ function printWhy(dir) {
     const secs = typeof l.durationMs === 'number' ? ` ${Math.round(l.durationMs / 1000)}s` : '';
     console.log(`${l.role}#${l.attempt} step=${l.step} model=${l.model} effort=${l.effort ?? 'default'} ${l.ok ? 'ok' : `failed code=${l.code}`}${cost}${secs}${l.ok ? '' : ` error: ${l.error}`}`);
   }
-  const verifyErrs = readFindings(dir).filter(f => f.step === 'verify' && f.severity === 'error');
+  const findings = readFindings(dir);
+  const verifyErrs = findings.filter(f => f.step === 'verify' && f.severity === 'error');
   if (verifyErrs.length) console.log('verify errors');
   for (const f of verifyErrs) console.log(`  ${f.role}: ${f.message}`);
+  const dropped = findings.filter(f => f.severity === 'dropped');
+  if (dropped.length) console.log('drops');
+  for (const f of dropped) console.log(`  ${f.step}: ${f.message}`);
   for (const f of roleSaveFiles(dir)) console.log(`stdout ${f}`);
 }
 
@@ -259,6 +263,7 @@ export async function status(run, wait, { why = false, cacheDir = curateDir(BANK
     if (why) printWhy(dir);
     return 1;
   }
+  if (why) printWhy(dir);
   return state === STATES.running ? 2 : 0;
 }
 
