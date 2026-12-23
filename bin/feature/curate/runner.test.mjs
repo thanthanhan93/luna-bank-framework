@@ -14,6 +14,8 @@ import { runFiles } from '../../entity/run.mjs';
 import { putIn } from '../../testkit.mjs';
 import { cfg } from '../../infra/config.mjs';
 
+process.env.BANK_CURATE_BACKEND = 'claude';
+
 /** @typedef {import('./runner.mjs').CurateRole} CurateRole */
 
 const agentFile = (/** @type {string} */ a) => join(ROOT, 'prompts', 'commands', 'curate', 'agents', `${a}.md`);
@@ -413,7 +415,7 @@ test('agyArgv: embeds agent body without BARE_NOTE, reads model per role from cf
   }
 });
 
-test('spawnRole: backend=agy spawns agy binary with agyArgv; default spawns claude with claudeArgv', async () => {
+test('spawnRole: backend=agy spawns agy binary with agyArgv; backend=claude spawns claude with claudeArgv', async () => {
   const runDir = tmp(), bank = tmp();
   const prevBackend = process.env.BANK_CURATE_BACKEND;
   const prevBin = process.env.BANK_AGY_BIN;
@@ -424,7 +426,7 @@ test('spawnRole: backend=agy spawns agy binary with agyArgv; default spawns clau
     return fakeSpawn(c => { c.stdout.emit('data', JSON.stringify(RESULT)); c.emit('close', 0); })(cmd, args);
   }));
   try {
-    delete process.env.BANK_CURATE_BACKEND;
+    process.env.BANK_CURATE_BACKEND = 'claude';
     delete process.env.BANK_AGY_BIN;
     await callSpawnRole({ role: 'extractor', runDir, bank, prompt: 'p', spawnImpl: captureSpawn });
     assert.equal(calls[0].cmd, 'claude');
@@ -662,8 +664,9 @@ test('spawnRole: unknown BANK_CURATE_BACKEND resolves ok:false naming the bad va
 });
 
 test('roleModel: returns agy cfg models with null effort for agy, and ROLES models/efforts for claude', () => {
-  assert.deepEqual(roleModel('extractor', {}), { model: 'haiku', effort: 'low' });
-  assert.deepEqual(roleModel('drafter', {}), { model: 'sonnet', effort: null });
+  const claudeEnv = { BANK_CURATE_BACKEND: 'claude' };
+  assert.deepEqual(roleModel('extractor', claudeEnv), { model: 'haiku', effort: 'low' });
+  assert.deepEqual(roleModel('drafter', claudeEnv), { model: 'sonnet', effort: null });
 
   const agyEnv = { BANK_CURATE_BACKEND: 'agy' };
   assert.deepEqual(roleModel('extractor', agyEnv), { model: cfg('curate.agy_extractor_model', agyEnv), effort: null });

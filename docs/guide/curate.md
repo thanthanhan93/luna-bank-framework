@@ -159,7 +159,7 @@ flowchart TD
 
 Trước khi vào cổng `gate()`, `curate-bg` thoát mã `0` im lặng nếu thiếu thư mục bank (cần sửa `MEMORY_BANK`), đang ở trong tiến trình `BANK_BG`, hoặc đang chạy trong Orca worker (tránh tự gọi nền lặp lại).
 
-Sau đó `gate()` kiểm tra tuần tự theo thứ tự: `off` -> `no-claude` -> `no-key` -> `running` -> `breaker` -> `unreviewed` -> chọn dự án (`cooldown` hoặc `below-threshold`) -> `no-router` -> `locked`.
+Sau đó `gate()` kiểm tra tuần tự theo thứ tự: `off` -> kiểm tra engine (`no-agy` với backend mặc định; `no-claude` rồi `no-key` khi `BANK_CURATE_BACKEND=claude`) -> `running` -> `breaker` -> `unreviewed` -> chọn dự án (`cooldown` hoặc `below-threshold`) -> `no-router` (chỉ claude) -> `locked`.
 Lý do đầu tiên khớp sẽ quyết định kết quả.
 
 !!! warning "`curate-bg` không phải phép kiểm chỉ đọc"
@@ -171,9 +171,10 @@ Lý do đầu tiên khớp sẽ quyết định kết quả.
     | Lý do | Nghĩa là | Cách xử lý |
     |---|---|---|
     | `off` | Chạy ngầm bị tắt | Chạy `node bin/bank.mjs curate-bg --on`. |
-    | `no-claude` | Không có `claude` trong `PATH` | Cài CLI hoặc sửa `PATH`. |
-    | `no-key` | Thiếu `NINEROUTER_KEY` hoặc `NINEROUTER_URL` | Đặt đủ hai biến môi trường. |
-    | `no-router` | Không liên lạc được với `NINEROUTER_URL` | Kiểm tra URL và dịch vụ 9router. |
+    | `no-agy` | Không chạy được CLI `agy` (`paths.agy_bin`) | Cài agy hoặc đặt `BANK_AGY_BIN`. |
+    | `no-claude` | Không có `claude` trong `PATH` (chỉ khi `BANK_CURATE_BACKEND=claude`) | Cài CLI hoặc sửa `PATH`. |
+    | `no-key` | Thiếu `NINEROUTER_KEY` hoặc `NINEROUTER_URL` (chỉ khi `BANK_CURATE_BACKEND=claude`) | Đặt đủ hai biến môi trường. |
+    | `no-router` | Không liên lạc được với `NINEROUTER_URL` (chỉ khi `BANK_CURATE_BACKEND=claude`) | Kiểm tra URL và dịch vụ 9router. |
 
     **Giải quyết run đang có:**
 

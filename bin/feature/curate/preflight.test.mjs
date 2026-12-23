@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { preflight, preflightWorstMs } from './preflight.mjs';
 import { cfg } from '../../infra/config.mjs';
 
-const env = { NINEROUTER_URL: 'http://r', NINEROUTER_KEY: 'k' };
+const env = { BANK_CURATE_BACKEND: 'claude', NINEROUTER_URL: 'http://r', NINEROUTER_KEY: 'k' };
 /**
  * @param {number} status
  * @param {string} [body]
@@ -53,14 +53,14 @@ test('preflightWorstMs: one timeout per distinct role model with a router; 0 wit
   const calls = [];
   await preflight({ env, fetchImpl: asFetch(async (_, o) => { calls.push(o); return res(200); }) });
   assert.equal(preflightWorstMs(env), calls.length * (cfg('curate.agent_timeout_ms', env) / 40));
-  assert.equal(preflightWorstMs({}), 0);
+  assert.equal(preflightWorstMs({ BANK_CURATE_BACKEND: 'claude' }), 0);
 });
 
 test('preflight: no router url or key -> null (the gate owns that refusal)', async () => {
-  assert.equal(await preflight({ env: {}, fetchImpl: async () => { throw new Error('must not call'); } }), null);
+  assert.equal(await preflight({ env: { BANK_CURATE_BACKEND: 'claude' }, fetchImpl: async () => { throw new Error('must not call'); } }), null);
 });
 
-const agyEnv = { BANK_CURATE_BACKEND: 'agy', BANK_AGY_BIN: 'agy-x', ...env };
+const agyEnv = { ...env, BANK_CURATE_BACKEND: 'agy', BANK_AGY_BIN: 'agy-x' };
 const agyModels = ['gemini-4-hydrogen-high', 'gemini-4-neon-medium'];
 /** @param {string[]} ids @returns {import('./preflight.mjs').AgyExec} */
 const listing = ids => async () => ({ stdout: `Fetching available models...\n${ids.map(m => `${m}\tLabel of ${m}`).join('\n')}\n` });

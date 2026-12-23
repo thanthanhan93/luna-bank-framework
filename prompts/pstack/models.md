@@ -6,22 +6,22 @@ Reference, not a limit: start from these cells; with strong evidence from the ta
 
 | pstack role | claude | opencode | agy |
 | --- | --- | --- | --- |
-| feature, refactoring | sonnet | jet-general/glm-5p3-flash | gemini-helium |
-| bug-fix | sonnet | jet-general/glm-5p3-flash | gemini-helium |
-| perf-issue | opus | jet-general/glm-5p3-flash | gemini-helium |
-| hillclimb | opus | jet-general/glm-5p3 | gemini-4-neon |
-| judgment and prose | opus | jet-general/glm-5p3 | gemini-4-neon |
-| strongest judgment | opus | jet-general/glm-5p3 | gemini-4-neon |
-| arena runners | opus, sonnet | jet-general/glm-5p3, jet-general/glm-5p3-flash | gemini-4-neon, gemini-helium |
-| arena cross-judge pool | opus, sonnet | jet-general/glm-5p3, jet-general/glm-5p3-flash | gemini-4-neon, gemini-helium |
-| swarm workers | sonnet | jet-general/glm-5p3-flash | gemini-helium |
-| interrogate reviewers | opus, sonnet | jet-general/glm-5p3, jet-general/glm-5p3-flash | gemini-4-neon, gemini-helium |
-| thermos reviewers | opus | jet-general/glm-5p3 | gemini-4-neon |
-| no-comments reviewer | sonnet | jet-general/glm-5p3-flash | gemini-helium |
-| reviewer | opus | jet-general/glm-5p3 | gemini-4-neon |
-| explore | sonnet | jet-general/glm-5p3-flash | gemini-helium |
-| lead | role-lead | jet-general/glm-5p3-flash | gemini-helium |
-| escalation | opus | jet-general/ember-1 | gemini-4-neon |
+| feature, refactoring | sonnet | jet-general/deepseek-v4p1-flash-1214 | gemini-helium |
+| bug-fix | sonnet | jet-general/deepseek-v4p1-flash-1214 | gemini-helium |
+| perf-issue | opus | jet-general/deepseek-v4p1-flash-1214 | gemini-helium |
+| hillclimb | opus | jet-general/gpt-6.1-terra | gemini-4-neon |
+| judgment and prose | opus | jet-general/gpt-6.1-terra | gemini-4-neon |
+| strongest judgment | opus | jet-general/gpt-6.1-terra | gemini-4-neon |
+| arena runners | opus, sonnet | jet-general/gpt-6.1-terra, jet-general/deepseek-v4p1-flash-1214 | gemini-4-neon, gemini-helium |
+| arena cross-judge pool | opus, sonnet | jet-general/gpt-6.1-terra, jet-general/deepseek-v4p1-flash-1214 | gemini-4-neon, gemini-helium |
+| swarm workers | sonnet | jet-general/deepseek-v4p1-flash-1214 | gemini-helium |
+| interrogate reviewers | opus, sonnet | jet-general/gpt-6.1-terra, jet-general/deepseek-v4p1-flash-1214 | gemini-4-neon, gemini-helium |
+| thermos reviewers | opus | jet-general/gpt-6.1-terra | gemini-4-neon |
+| no-comments reviewer | sonnet | jet-general/deepseek-v4p1-flash-1214 | gemini-helium |
+| reviewer | opus | jet-general/gpt-6.1-terra | gemini-4-neon |
+| explore | sonnet | jet-general/deepseek-v4p1-flash-1214 | gemini-helium |
+| lead | role-lead | jet-general/deepseek-v4p1-flash-1214 | gemini-helium |
+| escalation | opus | jet-general/claude-opus-5-6 | gemini-4-neon |
 | default effort | medium | high | medium |
 | session hook | on | on | on |
 
