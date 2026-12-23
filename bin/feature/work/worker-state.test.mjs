@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { workerStates, workerFlags } from './worker-state.mjs';
+import { workerStates, workerFlags, shortenModel } from './worker-state.mjs';
 
 const STOP_ENV = 'BANK_BACKLOG_WORKER_LIST_STOP_PAGES_COUNT';
 
@@ -43,6 +43,13 @@ function pagedOrca(pages) {
 const OTHER = '/repo/.worktrees/OTHER';
 const WT99 = '/repo/.worktrees/LBF-99';
 const WT98 = '/repo/.worktrees/LBF-98';
+
+test('shortenModel keeps an opencode model name with a #variant intact', () => {
+  assert.equal(shortenModel('jet-general/glm-5p3-flash#high'), 'jet-general/glm-5p3-flash#high');
+  assert.equal(shortenModel('jet-general/glm-5p3#high'), 'jet-general/glm-5p3#high');
+  assert.equal(shortenModel('jet-general/glm-5p3-flash'), 'jet-general/glm-5p3-flash');
+  assert.equal(shortenModel('gemini-4-neon-high'), 'neon-high');
+});
 
 test('workerStates: paging stops after N consecutive pages with no open-item worker; large N scans everything', async () => {
   const bank = makeBank();
