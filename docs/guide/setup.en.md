@@ -59,6 +59,11 @@ For each Orca Claude profile at `~/Library/Application Support/orca/claude-profi
 A regular sheet you edited yourself or a symlink pointing elsewhere stays untouched and reports `conflict`.
 When the `pstack` pin succeeds, setup also writes `v<version>` to `extraKnownMarketplaces["pstack-claude"].source.ref` in each profile's `settings.json`, editing only that value and preserving every other byte; a missing file or one without a `pstack-claude` entry is skipped, while a symlink, invalid JSON, or an entry of unexpected shape stays untouched and reports `conflict`.
 
+The `Models` table in `prompts/pstack/models.md` has an `orca seats` row with `antigravity` in the `claude` cell and `-` in the `opencode` and `agy` cells, so the Claude sheet carries the line `orca seats: antigravity`.
+On a Claude Code session running in Orca, the pstack `SessionStart` hook sees that line and points `arena` and `interrogate` at Orca's seats reference, so one `antigravity` (agy) worker joins the panel beside the Claude members.
+Each seat costs a full agy session on agy's own sign-in and plan, and the Claude panel members still run as usual.
+To turn it off, set the `orca seats` `claude` cell to `-` (or delete the row) in `prompts/pstack/models.md` and re-run `bank setup`; the rendered sheet then has no `orca seats:` line and the hook prints no Orca pointer.
+
 See [Hooks](hooks.md) for per-event parity and asymmetries across the three CLIs.
 
 ## Verifying and uninstalling

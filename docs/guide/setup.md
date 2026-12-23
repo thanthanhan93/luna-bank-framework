@@ -59,6 +59,11 @@ Với mỗi profile Claude của Orca tại `~/Library/Application Support/orca/
 Sheet thường bạn tự sửa hoặc symlink trỏ nơi khác được giữ nguyên và báo `conflict`.
 Khi pin `pstack` thành công, setup cũng ghi `v<phiên bản>` vào `extraKnownMarketplaces["pstack-claude"].source.ref` trong `settings.json` của từng profile, chỉ sửa đúng giá trị đó và giữ nguyên mọi byte còn lại; file thiếu hoặc không có entry `pstack-claude` được bỏ qua, còn symlink, JSON lỗi hoặc cấu trúc entry khác dự kiến được giữ nguyên và báo `conflict`.
 
+Bảng `Models` trong `prompts/pstack/models.md` có dòng `orca seats` với `antigravity` ở ô `claude` và `-` ở hai ô `opencode` và `agy`, nên sheet của Claude có dòng `orca seats: antigravity`.
+Khi phiên Claude Code chạy trong Orca, hook `SessionStart` của pstack thấy dòng này và chỉ `arena` và `interrogate` tới tài liệu seats của Orca, nên một worker `antigravity` (agy) vào panel cùng các thành viên Claude.
+Chi phí: mỗi seat là một phiên agy đầy đủ, chạy trên tài khoản đăng nhập và gói (plan) riêng của agy; các thành viên panel Claude vẫn chạy như bình thường.
+Để tắt: đặt ô `claude` của dòng `orca seats` thành `-` (hoặc xóa dòng đó) trong `prompts/pstack/models.md` rồi chạy lại `bank setup`; sheet sinh ra sẽ không còn dòng `orca seats:` và hook không in con trỏ Orca.
+
 Chi tiết parity từng event và chỗ bất đối xứng giữa ba CLI xem tại [Hooks](hooks.md).
 
 ## Kiểm tra sau cài đặt và gỡ cài đặt
