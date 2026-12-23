@@ -24,6 +24,7 @@ Reference, not a limit: start from these cells; with strong evidence from the ta
 | escalation | opus | jet-general/claude-opus-5-6 | gemini-4-neon |
 | default effort | medium | high | medium |
 | session hook | on | on | on |
+| orca seats | antigravity | - | - |
 
 ## Effort levels
 

@@ -160,6 +160,43 @@ test('modelNames splits comma panels, strips @effort and #variant, and excludes 
   assert.deepEqual([...names].sort(), ['jet-general/glm-5p3-flash', 'm-a', 'm-b', 'sonnet']);
 });
 
+test('orca seats row: rendered only on claude, excluded from modelNames and registry scans', () => {
+  const real = parseModels(realText(), readFileSync(join(ROOT, DISPATCH_REL), 'utf8'));
+  const byRole = Object.fromEntries(real.models.map(row => [row.pstackRole, row]));
+  assert.equal(byRole['orca seats']?.claude, 'antigravity');
+  const claude = renderSheet(real, 'claude');
+  assert.match(claude, /^orca seats: antigravity$/m);
+  assert.match(claude, /\nsession hook: on\norca seats: antigravity\n$/);
+  assert.doesNotMatch(renderSheet(real, 'opencode'), /orca seats/);
+  assert.doesNotMatch(renderSheet(real, 'agy'), /orca seats/);
+  assert.equal(modelNames(real).has('antigravity'), false);
+  assert.deepEqual(registryProblems(realText(), ROOT), []);
+
+  const d = tmp();
+  put(d, 'prompts/agents/a.md', 'a worker on antigravity\n');
+  put(d, 'prompts/protocol/dispatch.md', [
+    '## Roles',
+    '| role | file |',
+    '| --- | --- |',
+    '| implementer | prompts/agents/a.md |',
+    '## Presets',
+    '| preset | implementer |',
+    '| --- | --- |',
+    '| cheap | claude |',
+    '',
+  ].join('\n'));
+  const fixture = [
+    '## Models',
+    '| pstack role | claude | opencode | agy |',
+    '| --- | --- | --- | --- |',
+    '| feature | sonnet | m-o | m-a |',
+    '| orca seats | antigravity | - | - |',
+    EFFORT_SEC,
+    '',
+  ].join('\n');
+  assert.deepEqual(registryProblems(fixture, d), []);
+});
+
 test('registryProblems: real repo is clean, accepts bare cells, and reports fixture errors', () => {
   assert.deepEqual(registryProblems(realText(), ROOT), []);
 
@@ -550,7 +587,7 @@ test('real dispatch.md presets and models.md agy rows match LBF-327 Part 4', () 
 
   const allowedAgy = new Set(['gemini-helium', 'gemini-4-neon']);
   for (const row of parsed.models) {
-    if (row.pstackRole === 'default effort' || row.pstackRole === 'session hook') continue;
+    if (row.pstackRole === 'default effort' || row.pstackRole === 'session hook' || row.pstackRole === 'orca seats') continue;
     for (const model of row.agy.split(',').map(s => s.trim())) {
       assert.ok(allowedAgy.has(model), `unexpected agy model for ${row.pstackRole}: ${model}`);
     }

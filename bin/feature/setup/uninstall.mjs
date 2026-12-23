@@ -8,7 +8,7 @@ import { skillsHome, isOurs, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR } from
 import { AGY_HOOK_KEY, agyHooksFile } from '../../entity/agy-hooks.mjs';
 import { BOTS, botBankPaths, orcaBotsDir } from '../../entity/bot.mjs';
 import { pluginSourceDir } from './setup-plugin.mjs';
-import { claudeRulesSheet, opencodeJson, opencodeSheet, pstackSheets, PSTACK_RULES_LINK_TARGET } from './setup-pstack.mjs';
+import { claudeRulesSheet, opencodeJson, opencodeSheet, pstackSheets, orcaClaudeProfileHomes, ORCA_PROFILE_SHEET_TARGET, PSTACK_RULES_LINK_TARGET } from './setup-pstack.mjs';
 import { GIT_HOOKS, gitHooksDir, hookChainBlock, setupLockDir } from './setup.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
@@ -209,6 +209,7 @@ function removePstackSheets() {
     if (gone && path === opencodeSheet()) removeOpencodeSheetInstruction();
   }
   removeExactLink(claudeRulesSheet(), PSTACK_RULES_LINK_TARGET);
+  for (const home of orcaClaudeProfileHomes()) removeExactLink(join(home, 'pstack-models.md'), ORCA_PROFILE_SHEET_TARGET);
 }
 
 /** @param {string} dest @param {string} bankPath @param {boolean} isDir */

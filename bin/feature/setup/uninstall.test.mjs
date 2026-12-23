@@ -442,6 +442,35 @@ test('uninstall removes pstack-models sheets setup wrote and their opencode.json
   assert.deepEqual(JSON.parse(readFileSync(join(oc, 'opencode.json'), 'utf8')).instructions, ['mine.md']);
 });
 
+test('uninstall removes the Orca profile sheet symlinks setup made and keeps a hand-edited regular sheet', () => {
+  const { home, env } = roundTripEnv();
+  const profiles = join(home, 'Library/Application Support/orca/claude-profiles');
+  const linkedHome = join(profiles, 'p-link/home'), editedHome = join(profiles, 'p-edit/home');
+  mkdirSync(linkedHome, { recursive: true });
+  mkdirSync(editedHome, { recursive: true });
+  const edited = 'my profile sheet\n';
+  writeFileSync(join(editedHome, 'pstack-models.md'), edited);
+  const setup = run(env, 'setup');
+  assert.equal(setup.status, 1, setup.stdout + setup.stderr);
+  const link = join(linkedHome, 'pstack-models.md');
+  assert.ok(lstatSync(link).isSymbolicLink());
+  assert.equal(readlinkSync(link), join(home, '.claude/pstack-models.md'));
+
+  const dry = run(env, 'uninstall', '--dry');
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /^would remove .*p-link\/home\/pstack-models\.md$/m);
+  assert.match(dry.stdout, /^skip .*p-edit\/home\/pstack-models\.md$/m);
+  assert.ok(lstatSync(link).isSymbolicLink());
+
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^removed .*p-link\/home\/pstack-models\.md$/m);
+  assert.match(r.stdout, /^skip .*p-edit\/home\/pstack-models\.md$/m);
+  assert.equal(existsSync(link), false);
+  assert.ok(lstatSync(join(editedHome, 'pstack-models.md')).isFile());
+  assert.equal(readFileSync(join(editedHome, 'pstack-models.md'), 'utf8'), edited);
+});
+
 test('uninstall leaves a different claude rules symlink or a rules file untouched', () => {
   for (const kind of ['file', 'link']) {
     const { home, env } = roundTripEnv();
