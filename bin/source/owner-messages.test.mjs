@@ -23,6 +23,7 @@ test('bot mail and templates are not owner messages', () => {
   assert.equal(isOwnerMessage('TASK_ID=3 do the thing'), false);
   assert.equal(isOwnerMessage('You have 1 orchestration message'), false);
   assert.equal(isOwnerMessage('Read ~/bank/x.md and follow it'), false);
+  assert.equal(isOwnerMessage('You are wrong about X'), true);
   assert.equal(isOwnerMessage('fix the flaky test please'), true);
   assert.equal(isOwnerMessage('[Orca: msg from bot]\nowner fix this'), true);
 });
@@ -58,6 +59,17 @@ test('filterOwnerMessages keeps owner words past 900 characters', () => {
   assert.equal(msgs.length, 1);
   assert.equal(msgs[0].msg, text);
   assert.ok(msgs[0].msg.endsWith(tail));
+});
+
+test('filterOwnerMessages drops Claude bot rows by metadata, keeps typed owner rows starting "You are wrong"', () => {
+  const base = { ms: 1000, cli: 'claude', sid: 'a', cwd: '/r', before: '' };
+  const msgs = filterOwnerMessages([
+    { ...base, promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca', msg: 'You are working inside Orca, a multi-agent IDE. You are a dispatched worker.' },
+    { ...base, ms: 2000, promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'sdk-cli', msg: 'You are the dispatcher for this run.' },
+    { ...base, ms: 3000, promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', msg: 'You are wrong about the count' },
+    { ...base, ms: 4000, cli: 'opencode', msg: 'You are wrong about the opencode count' },
+  ]);
+  assert.deepEqual(msgs.map(m => m.msg), ['You are wrong about the count', 'You are wrong about the opencode count']);
 });
 
 test('readOwnerMessages throws when the opencode database cannot be read', () => {
@@ -345,4 +357,39 @@ test('readOwnerMessages reads owner words from a Claude transcript', () => {
   assert.equal(msgs[0].msg, 'owner fix this');
   assert.equal(msgs[0].before, 'assistant says hi');
   assert.equal(msgs[0].cli, 'claude');
+});
+
+test('readOwnerMessages keeps a typed owner message starting "You are wrong" and drops sdk bot rows', () => {
+  const base = tmp('owner-msg-sdk-');
+  const root = join(base, 'projects');
+  const dir = join(root, 'p');
+  mkdirSync(dir, { recursive: true });
+  const now = Date.now();
+  const records = [
+    {
+      type: 'user', timestamp: new Date(now - 90000).toISOString(), cwd: '/repo',
+      promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca',
+      message: { content: 'You are working inside Orca, a multi-agent IDE. You are a dispatched worker.' },
+    },
+    {
+      type: 'user', timestamp: new Date(now - 60000).toISOString(), cwd: '/repo',
+      promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'sdk-cli',
+      message: { content: 'You are the dispatcher for this session.' },
+    },
+    {
+      type: 'user', timestamp: new Date(now - 30000).toISOString(), cwd: '/repo',
+      promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli',
+      message: { content: 'You are wrong about the count' },
+    },
+  ];
+  writeFileSync(join(dir, 's.jsonl'), records.map(r => JSON.stringify(r)).join('\n') + '\n');
+  const msgs = readOwnerMessages({
+    inGroup: () => true,
+    sinceMs: 0,
+    untilMs: Date.now() + 864e5,
+    claudeRoots: [root],
+    opencodeDb: join(base, 'none.db'),
+    agyDirPath: join(base, 'agy'),
+  });
+  assert.deepEqual(msgs.map(m => m.msg), ['You are wrong about the count']);
 });

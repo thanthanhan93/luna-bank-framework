@@ -316,6 +316,7 @@ test('group memory SessionStart: agy worker gets full me.md and full guide.md; a
   writeFileSync(join(bank, 'me.md'), '## Replies\n- REPLY_MARK\n\n## Decisions\n- DECISION_MARK\n\n## Before acting\n- WORK_MARK\n');
   writeFileSync(join(bank, 'groups/cds/group.json'), JSON.stringify({ repos: [repo], bots: [] }));
   writeFileSync(join(bank, 'groups/cds/guide.md'), '## Guide\n- GUIDE_MARK\n');
+  writeFileSync(join(bank, 'groups/cds/inbox.jsonl'), JSON.stringify({ at: '2026-12-23T00:00:00.000Z', text: 'INBOX_MARK' }) + '\n');
   const groupEnv = { HOME: groupHome };
   assert.equal(spawnBank(['role-register', '--terminal', 'term_agy_group', '--role', 'implementer'], { env: { ...process.env, HOME: groupHome, MEMORY_BANK: bank }, cwd: repo }).status, 0);
 
@@ -341,6 +342,19 @@ test('group memory SessionStart: agy worker gets full me.md and full guide.md; a
   assert.doesNotMatch(childTexts, /## Replies|REPLY_MARK|## Decisions|DECISION_MARK/);
   assert.match(childTexts, /# Group cds guide/);
   assert.match(childTexts, /GUIDE_MARK/);
+
+  const mainOut = JSON.parse(await invoke(bank, fixture('SessionStart', repo), groupEnv));
+  const mainTexts = mainOut.injectSteps.map(s => s.systemMessage.systemMessage);
+  const mainAll = mainTexts.join('\n');
+  assert.match(mainAll, /# How I work \(me\.md\)/);
+  assert.match(mainAll, /REPLY_MARK/);
+  assert.match(mainAll, /INBOX_MARK/);
+  assert.match(mainAll, /GUIDE_MARK/);
+  const mainMe = mainTexts.find(t => t.includes('# How I work (me.md)'));
+  assert.ok(mainMe && !mainMe.includes('Said today'), 'main gets me.md without the inbox mixed in');
+  const inboxStep = mainTexts.find(t => t.includes('Said today'));
+  assert.ok(inboxStep && /INBOX_MARK/.test(inboxStep), 'main gets the inbox in its own context block');
+  assert.ok(!inboxStep.includes('# How I work') && !inboxStep.includes('GUIDE_MARK'));
 });
 
 test('role-wait budget extends the adapter timeout under an Orca launch: an unregistered worker polls past the adapter timeout and still fails open to main context', async () => {

@@ -16,7 +16,7 @@ import { curateDir, BG_SKIP_FILE } from '../../entity/cache.mjs';
 import { noticeRun, readyRuns, READY_NOTICE_TAIL, STATES } from '../../entity/run-state.mjs';
 import { orcaTerminalHandle, readSessionHandle, resolveSessionRole, markWorkerSession, botRoleFromCwd } from '../../entity/role-map.mjs';
 import { botContext } from '../../entity/bot.mjs';
-import { groupContext, groupContextBlocks, guideText, groupNotebook, groupDir, isGroupMemoryOn } from '../../entity/group-memory.mjs';
+import { groupContextBlocks, guideText, groupNotebook, groupDir, isGroupMemoryOn, inboxText } from '../../entity/group-memory.mjs';
 import { readJson } from '../../infra/util.mjs';
 
 export const PROTOCOL = new URL('../../../prompts/protocol/protocol.md', import.meta.url);
@@ -212,6 +212,15 @@ function fitClaudeSubagent(blocks, limit) {
   return { text: best.text, truncated: true, cut: cutOf(best) };
 }
 
+/** @param {string} text @param {number} limit */
+function capGroupHook(text, limit) {
+  if (text.length < limit) return { text, cut: 0 };
+  const marker = '\n[truncated to output cap]\n';
+  const out = cap(text, limit);
+  const kept = out.endsWith(marker) ? out.length - marker.length : out.length;
+  return { text: out, cut: Math.max(0, text.length - kept) };
+}
+
 /** @param {string} block */
 function blockLabel(block) {
   const head = block.split('\n')[0];
@@ -302,8 +311,8 @@ export async function contextMain([sub, ...rest]) {
   if (sub === 'off' || sub === 'on' || sub === 'status') return switchMain(sub, rest);
   if (sub === 'subagent') return subagentMain(rest);
   if (sub === 'group') return groupNotebookMain(rest);
-  if (![...CONTEXT_LAYERS.map(l => l.context), 'glossary', 'protocol'].includes(sub)) {
-    console.error('usage: bank context <rules [--global] | index | skills | glossary [--group] | protocol [--part 1|2] [--group] | agent <role> | group <name> | role [--session <id>] | subagent --cli <claude|opencode> | off|on [--subagent] [name...] | status>');
+  if (![...CONTEXT_LAYERS.map(l => l.context), 'glossary', 'inbox', 'protocol'].includes(sub)) {
+    console.error('usage: bank context <rules [--global] | index | skills | glossary [--group] | inbox [--group] | protocol [--part 1|2] [--group] | agent <role> | group <name> | role [--session <id>] | subagent --cli <claude|opencode> | off|on [--subagent] [name...] | status>');
     return 0;
   }
   const partArg = sub === 'protocol' && rest.includes('--part') ? rest[rest.indexOf('--part') + 1] : '';
@@ -314,7 +323,7 @@ export async function contextMain([sub, ...rest]) {
   if (sub === 'rules' && !existsSync(BANK)) { console.error(NO_BANK); return 0; } // stderr: Claude Code adds hook stdout to the model context, and with no bank nothing should reach the model
   if (!existsSync(BANK)) return 0;
   const groupOn = isGroupMemoryOn();
-  if (rest.includes('--group') && (sub === 'glossary' || sub === 'protocol') && !groupOn) return 0;
+  if (rest.includes('--group') && (sub === 'glossary' || sub === 'inbox' || sub === 'protocol') && !groupOn) return 0;
   const handle = orcaTerminalHandle(), roleInfo = await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: `context ${sub}` });
   if (roleInfo.mode === 'worker') {
     const allowed = /** @type {readonly string[]} */ (SUBAGENT_SWITCHABLE).includes(sub) || (groupOn && sub === 'protocol');
@@ -327,24 +336,39 @@ export async function contextMain([sub, ...rest]) {
   try {
     const p = sessionProjects();
     if (groupOn) {
+      const limit = Math.min(PROTOCOL_PART_LIMIT, cfg('context.slice_max_chars'));
+      /** @param {string} text @param {string} label @param {boolean} [newline] */
+      const writeGroup = (text, label, newline = true) => {
+        const fitted = capGroupHook(text, limit);
+        if (fitted.cut > 0) console.error(`bank: context ${sub} over ${limit} chars; cut ${fitted.cut} chars from ${label}`);
+        process.stdout.write(newline ? fitted.text + '\n' : fitted.text);
+      };
       if (sub === 'glossary') {
-        const text = groupContext({ cwd: process.cwd(), mode: 'main', bank: BANK });
-        if (text) process.stdout.write(cap(text) + '\n');
+        const me = groupContextBlocks({ cwd: process.cwd(), mode: 'main', bank: BANK }).find(b => b.startsWith('# How I work (me.md)'));
+        if (me) writeGroup(me, 'me.md');
+      } else if (sub === 'inbox') {
+        const text = inboxText(process.cwd(), BANK);
+        if (text) writeGroup(text, 'inbox');
       } else if (sub === 'protocol') {
         const guide = guideText(process.cwd(), BANK);
         const out = roleInfo.mode === 'worker'
           ? (partArg === '1' ? '' : (guide ? guide + '\n' : ''))
           : partArg === '1' ? groupProtocol() : partArg === '2' ? (guide ? guide + '\n' : '') : [groupProtocol().trim(), guide].filter(Boolean).join('\n\n') + '\n';
-        process.stdout.write(cap(out));
+        const label = roleInfo.mode === 'worker' ? 'guide.md'
+          : partArg === '1' ? 'group protocol'
+          : partArg === '2' ? 'guide.md'
+          : 'group protocol and guide';
+        if (out) writeGroup(out, label, false);
       } else if (sub === 'rules') {
         if (roleInfo.mode === 'worker') {
           const me = groupContextBlocks({ cwd: process.cwd(), mode: 'worker', bank: BANK }).find(b => b.startsWith('# How I work (me.md)'));
-          if (me) process.stdout.write(me + '\n');
+          if (me) writeGroup(me, 'me.md');
         }
       } else if (sub !== 'skills') process.stdout.write(cap(indexOutput(p)));
     } else if (sub === 'rules') {
       process.stdout.write(rest.includes('--global') ? rulesOutput(p, true) : rulesOutput(p, false, cfg('context.slice_max_chars')));
     } else if (sub === 'glossary') process.stdout.write(cap(glossaryOutput()));
+    else if (sub === 'inbox') { /* group inbox only: empty when group memory is off */ }
     else if (sub === 'protocol') process.stdout.write(cap(partArg ? protocolParts()[Number(partArg) - 1] : protocolOutput()));
     else if (sub === 'skills') process.stdout.write(cap(skillsOutput(p)));
     else process.stdout.write(cap(indexOutput(p)));

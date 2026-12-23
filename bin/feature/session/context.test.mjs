@@ -541,7 +541,7 @@ test('opencode: --global adds global rules; old --no-mirror flag ignored; contex
   assert.doesNotMatch(r1.stdout, /GLOBAL RULE/);
   for (const args of [['paths', 'src/a/x.ts'], ['paths'], ['nope'], []]) {
     const r = run(bank, repo, 'context', ...args);
-    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| index \| skills \| glossary \[--group\] \| protocol \[--part 1\|2\] \[--group\] \| agent <role>/);
+    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| index \| skills \| glossary \[--group\] \| inbox \[--group\] \| protocol \[--part 1\|2\] \[--group\] \| agent <role>/);
   }
 });
 
@@ -752,7 +752,7 @@ test('context subagent with group memory drops me.md Replies/Decisions and fits 
   assert.match(workerGuide.stdout, /GUIDE_LINE line 74 /);
 });
 
-test('Claude worker group-memory hooks split full me.md and guide under the 10000 cap, main unchanged', () => {
+test('Claude worker group-memory hooks split full me.md and guide under the 10000 cap, main me and inbox split', () => {
   const base = tmp('ctx-worker-split-');
   const home = join(base, 'home'), bank = join(base, 'bank'), repo = mkrepo('wsplit');
   mkdirSync(join(home, '.config', 'luna-bank', 'group-memory'), { recursive: true });
@@ -799,7 +799,9 @@ test('Claude worker group-memory hooks split full me.md and guide under the 1000
   assert.match(p2.stdout, /GUIDE_LINE line 74 /);
   assert.doesNotMatch(p2.stdout, /# How I work|## Replies|INBOX_OWNER_WORD/);
   assert.equal(hook(['context', 'glossary'], workerEnv).stdout, '');
-  for (const args of [['context', 'glossary'], ['context', 'protocol', '--part', '1'], ['context', 'protocol', '--part', '2'], ['context', 'rules'], ['context', 'skills']]) {
+  assert.equal(hook(['context', 'inbox', '--group'], workerEnv).stdout, '');
+  assert.equal(hook(['context', 'inbox'], workerEnv).stdout, '');
+  for (const args of [['context', 'glossary'], ['context', 'inbox', '--group'], ['context', 'protocol', '--part', '1'], ['context', 'protocol', '--part', '2'], ['context', 'rules'], ['context', 'skills']]) {
     const r = hook(args, workerEnv);
     assert.equal(r.status, 0, args.join(' '));
     assert.ok(r.stdout.length <= 10000, `${args.join(' ')} stdout ${r.stdout.length}`);
@@ -809,15 +811,21 @@ test('Claude worker group-memory hooks split full me.md and guide under the 1000
   assert.match(mainGloss.stdout, /# How I work \(me\.md\)/);
   assert.match(mainGloss.stdout, /## Replies/);
   assert.match(mainGloss.stdout, /ME_REPLIES line 0 /);
-  assert.match(mainGloss.stdout, /INBOX_OWNER_WORD/);
+  assert.match(mainGloss.stdout, /## Decisions/);
+  assert.match(mainGloss.stdout, /ME_DELIVERY line 4 /);
+  assert.doesNotMatch(mainGloss.stdout, /INBOX_OWNER_WORD|# Group cds guide|GUIDE_LINE/);
+  const mainInbox = hook(['context', 'inbox', '--group']);
+  assert.equal(mainInbox.status, 0, mainInbox.stderr);
+  assert.match(mainInbox.stdout, /## Said today[\s\S]*INBOX_OWNER_WORD/);
+  assert.doesNotMatch(mainInbox.stdout, /# How I work|ME_REPLIES|# Group cds guide|GUIDE_LINE/);
   const mainP1 = hook(['context', 'protocol', '--part', '1']);
   assert.match(mainP1.stdout, /# Group memory protocol/);
   const mainP2 = hook(['context', 'protocol', '--part', '2']);
   assert.match(mainP2.stdout, /# Group cds guide/);
   assert.match(mainP2.stdout, /GUIDE_LINE line 74 /);
-  assert.doesNotMatch(mainP2.stdout, /# How I work/);
+  assert.doesNotMatch(mainP2.stdout, /# How I work|INBOX_OWNER_WORD/);
   assert.equal(hook(['context', 'rules']).stdout, '');
-  for (const args of [['context', 'glossary'], ['context', 'protocol', '--part', '1'], ['context', 'protocol', '--part', '2'], ['context', 'rules'], ['context', 'skills']]) {
+  for (const args of [['context', 'glossary'], ['context', 'inbox', '--group'], ['context', 'protocol', '--part', '1'], ['context', 'protocol', '--part', '2'], ['context', 'rules'], ['context', 'skills']]) {
     const r = hook(args);
     assert.equal(r.status, 0, args.join(' '));
     assert.ok(r.stdout.length <= 10000, `main ${args.join(' ')} stdout ${r.stdout.length}`);
@@ -863,29 +871,135 @@ test('Claude SessionStart resume/fork with group memory delivers full me.md, pro
   for (const ev of ['resume', 'fork']) {
     const cmds = resumeCmds(ev);
     assert.ok(!cmds.includes('context glossary') && !cmds.some(c => /^context protocol(?: --part \d)?$/.test(c)), `${ev} skips non-group glossary/protocol`);
-    for (const c of ['context glossary --group', 'context protocol --part 1 --group', 'context protocol --part 2 --group']) assert.ok(cmds.includes(c), `${ev} runs ${c}`);
+    for (const c of ['context glossary --group', 'context inbox --group', 'context protocol --part 1 --group', 'context protocol --part 2 --group']) assert.ok(cmds.includes(c), `${ev} runs ${c}`);
     const main = Object.fromEntries(runHooks(ev, env));
     const mainAll = Object.values(main).join('\n');
-    for (const m of ['# How I work (me.md)', '## Replies', 'ME_REPLIES line 0 ', '## Decisions', 'ME_DECISIONS line 0 ', 'ME_DELIVERY line 4 ', '# Group memory protocol', '# Group cds guide', 'GUIDE_LINE line 0 ', 'GUIDE_LINE line 74 ']) assert.ok(mainAll.includes(m), `${ev} main has ${m}`);
-    assert.match(main['context glossary --group'], /## Replies[\s\S]*## Decisions[\s\S]*INBOX_OWNER_WORD/);
+    for (const m of ['# How I work (me.md)', '## Replies', 'ME_REPLIES line 0 ', '## Decisions', 'ME_DECISIONS line 0 ', 'ME_DELIVERY line 4 ', '# Group memory protocol', '# Group cds guide', 'GUIDE_LINE line 0 ', 'GUIDE_LINE line 74 ', 'INBOX_OWNER_WORD']) assert.ok(mainAll.includes(m), `${ev} main has ${m}`);
+    assert.match(main['context glossary --group'], /## Replies[\s\S]*## Decisions/);
+    assert.doesNotMatch(main['context glossary --group'], /INBOX_OWNER_WORD/);
+    assert.match(main['context inbox --group'], /## Said today[\s\S]*INBOX_OWNER_WORD/);
+    assert.doesNotMatch(main['context inbox --group'], /# How I work|# Group cds guide/);
     assert.match(main['context protocol --part 1 --group'], /# Group memory protocol/);
     assert.match(main['context protocol --part 2 --group'], /# Group cds guide[\s\S]*GUIDE_LINE line 74 /);
     assert.doesNotMatch(main['context protocol --part 2 --group'], /# How I work/);
     const worker = Object.fromEntries(runHooks(ev, workerEnv));
     const workerAll = Object.values(worker).join('\n');
     for (const m of ['# How I work (me.md)', '## Replies', 'ME_REPLIES line 0 ', '## Decisions', 'ME_DECISIONS line 0 ', 'ME_DELIVERY line 4 ', '# Group cds guide', 'GUIDE_LINE line 0 ', 'GUIDE_LINE line 74 ']) assert.ok(workerAll.includes(m), `${ev} worker has ${m}`);
+    assert.doesNotMatch(workerAll, /INBOX_OWNER_WORD/);
     assert.equal(worker['context glossary --group'], '');
+    assert.equal(worker['context inbox --group'], '');
     assert.equal(worker['context protocol --part 1 --group'], '');
     assert.match(worker['context protocol --part 2 --group'], /GUIDE_LINE line 74 /);
     assert.doesNotMatch(worker['context protocol --part 2 --group'], /# How I work/);
   }
   const offEnv = { ...process.env, HOME: join(base, 'home-off'), MEMORY_BANK: bank };
   mkdirSync(offEnv.HOME, { recursive: true });
-  for (const args of [['context', 'glossary', '--group'], ['context', 'protocol', '--part', '1', '--group'], ['context', 'protocol', '--part', '2', '--group']]) {
+  for (const args of [['context', 'glossary', '--group'], ['context', 'inbox', '--group'], ['context', 'protocol', '--part', '1', '--group'], ['context', 'protocol', '--part', '2', '--group']]) {
     const r = spawnBank(args, { env: offEnv, cwd: repo });
     assert.equal(r.status, 0, args.join(' '));
     assert.equal(r.stdout, '', args.join(' '));
     assert.equal(r.stderr, '', args.join(' '));
+  }
+});
+
+test('Claude group-memory hooks keep every output <=10000 with a large inbox and cap oversized pages naming the cut', () => {
+  const base = tmp('ctx-large-inbox-');
+  const home = join(base, 'home'), bank = join(base, 'bank'), repo = mkrepo('linbox');
+  mkdirSync(join(home, '.config', 'luna-bank', 'group-memory'), { recursive: true });
+  writeFileSync(join(home, '.config', 'luna-bank', 'group-memory', 'state.json'), JSON.stringify({ on: true, worktree: '/tmp/worktree', startedAt: '2026-12-23T00:00:00.000Z', backups: [], createdDirs: [] }));
+  /** @param {string} heading @param {string} marker @param {number} n @param {number} width */
+  const section = (heading, marker, n, width) => `${heading}\n` + Array.from({ length: n }, (_, i) => `- ${marker} line ${i} ${'x'.repeat(width)}`).join('\n') + '\n';
+  const meText = [
+    section('## Replies', 'ME_REPLIES', 20, 70),
+    section('## Decisions', 'ME_DECISIONS', 20, 70),
+    section('## Before acting', 'ME_BEFORE', 12, 70),
+    section('## Evidence', 'ME_EVIDENCE', 10, 70),
+    section('## Delivery', 'ME_DELIVERY', 5, 70),
+  ].join('\n');
+  const guideText = section('## Guide', 'GUIDE_LINE', 75, 60);
+  assert.ok(meText.length >= 5800 && meText.length <= 6600, `me ${meText.length}`);
+  assert.ok(guideText.length >= 5800 && guideText.length <= 6600, `guide ${guideText.length}`);
+  put(bank, 'me.md', meText);
+  put(bank, 'groups/cds/group.json', JSON.stringify({ repos: [repo], bots: [] }));
+  put(bank, 'groups/cds/guide.md', guideText);
+  const inboxLines = Array.from({ length: 90 }, (_, i) => JSON.stringify({ at: '2026-12-23T00:00:00.000Z', text: `INBOX_LINE_${i} ${'y'.repeat(55)}` }));
+  writeFileSync(join(bank, 'groups/cds/inbox.jsonl'), inboxLines.join('\n') + '\n');
+  const inboxText = '## Said today\n' + Array.from({ length: 90 }, (_, i) => `- INBOX_LINE_${i} ${'y'.repeat(55)}`).join('\n');
+  assert.ok(inboxText.length >= 5500, `inbox ${inboxText.length}`);
+  assert.ok(meText.length + inboxText.length > 10000, 'old me+inbox hook exceeded the Claude cap');
+  const env = { ...process.env, HOME: home, MEMORY_BANK: bank };
+  const workerEnv = { ...env, ORCA_TERMINAL_HANDLE: 'term_w' };
+  assert.equal(spawnBank(['role-register', '--terminal', 'term_w', '--role', 'implementer'], { env, cwd: repo }).status, 0);
+  const ss = JSON.parse(readFileSync(new URL('../../../hooks/hooks.json', import.meta.url), 'utf8')).hooks.SessionStart;
+  /** @param {string} ev */
+  const hookCmds = ev => ss.filter(g => new RegExp(`^(?:${g.matcher})$`).test(ev))
+    .flatMap(g => g.hooks.map(h => h.command.split('bank.mjs" ')[1]))
+    .filter(c => c.startsWith('context '));
+  /** @param {string[]} args @param {Record<string, string>} e */
+  const hook = (args, e = env) => spawnBank(args, { env: e, cwd: repo });
+  for (const ev of ['startup', 'clear', 'compact', 'resume', 'fork']) {
+    for (const c of hookCmds(ev)) {
+      for (const [who, e] of [['main', env], ['worker', workerEnv]]) {
+        const r = hook(c.split(' '), e);
+        assert.equal(r.status, 0, `${ev} ${who} ${c}: ${r.stderr}`);
+        assert.ok(r.stdout.length <= 10000, `${ev} ${who} ${c}: stdout ${r.stdout.length}`);
+      }
+    }
+  }
+  const main = Object.fromEntries(hookCmds('startup').map(c => [c, hook(c.split(' ')).stdout]));
+  const mainGloss = main['context glossary'];
+  assert.ok(mainGloss.length <= 10000, `glossary ${mainGloss.length}`);
+  assert.match(mainGloss, /# How I work \(me\.md\)/);
+  assert.match(mainGloss, /ME_REPLIES line 0 /);
+  assert.match(mainGloss, /ME_DELIVERY line 4 /);
+  assert.doesNotMatch(mainGloss, /INBOX_LINE_|# Group cds guide|GUIDE_LINE/);
+  const mainInbox = main['context inbox --group'];
+  assert.ok(mainInbox.length <= 10000, `inbox ${mainInbox.length}`);
+  assert.match(mainInbox, /## Said today/);
+  assert.match(mainInbox, /INBOX_LINE_0 /);
+  assert.match(mainInbox, /INBOX_LINE_89 /);
+  assert.doesNotMatch(mainInbox, /# How I work|ME_REPLIES|# Group cds guide|GUIDE_LINE/);
+  const mainAll = Object.values(main).join('\n');
+  for (const m of ['# How I work (me.md)', 'ME_REPLIES line 0 ', 'ME_DELIVERY line 4 ', '# Group memory protocol', '# Group cds guide', 'GUIDE_LINE line 0 ', 'GUIDE_LINE line 74 ', 'INBOX_LINE_0 ', 'INBOX_LINE_89 ']) assert.ok(mainAll.includes(m), `main hooks missing ${m}`);
+  assert.match(main['context protocol --part 1'], /# Group memory protocol/);
+  assert.match(main['context protocol --part 2'], /# Group cds guide[\s\S]*GUIDE_LINE line 74 /);
+  assert.doesNotMatch(main['context protocol --part 2'], /# How I work|INBOX_LINE_/);
+  const worker = Object.fromEntries(hookCmds('startup').map(c => [c, hook(c.split(' '), workerEnv).stdout]));
+  assert.match(worker['context rules'], /# How I work \(me\.md\)/);
+  assert.match(worker['context rules'], /ME_REPLIES line 0 /);
+  assert.match(worker['context rules'], /ME_DELIVERY line 4 /);
+  assert.match(worker['context protocol --part 2'], /# Group cds guide[\s\S]*GUIDE_LINE line 74 /);
+  assert.equal(worker['context inbox --group'], '');
+  assert.doesNotMatch(Object.values(worker).join('\n'), /INBOX_LINE_|Said today/);
+  const offEnv = { ...process.env, HOME: join(base, 'home-off'), MEMORY_BANK: bank };
+  mkdirSync(offEnv.HOME, { recursive: true });
+  for (const args of [['context', 'inbox'], ['context', 'inbox', '--group']]) {
+    const r = hook(args, offEnv);
+    assert.equal(r.status, 0, args.join(' '));
+    assert.equal(r.stdout, '', args.join(' '));
+    assert.equal(r.stderr, '', args.join(' '));
+  }
+  const hugeInbox = Array.from({ length: 140 }, (_, i) => JSON.stringify({ at: '2026-12-23T00:00:00.000Z', text: `HUGE_INBOX_${i} ${'z'.repeat(75)}` }));
+  writeFileSync(join(bank, 'groups/cds/inbox.jsonl'), hugeInbox.join('\n') + '\n');
+  const cappedInbox = hook(['context', 'inbox', '--group']);
+  assert.equal(cappedInbox.status, 0, cappedInbox.stderr);
+  assert.ok(cappedInbox.stdout.length <= 10000, `capped inbox ${cappedInbox.stdout.length}`);
+  assert.match(cappedInbox.stdout, /HUGE_INBOX_0 /);
+  assert.match(cappedInbox.stdout, /\[truncated to output cap\]/);
+  assert.match(cappedInbox.stderr, /bank: context inbox over 10000 chars; cut \d+ chars from inbox/);
+  put(bank, 'me.md', '## Replies\n' + Array.from({ length: 130 }, (_, i) => `- BIG_ME_${i} ${'m'.repeat(70)}`).join('\n'));
+  put(bank, 'groups/cds/guide.md', '## Guide\n' + Array.from({ length: 130 }, (_, i) => `- BIG_GUIDE_${i} ${'g'.repeat(70)}`).join('\n'));
+  for (const [args, e, from] of [
+    [['context', 'glossary'], env, /me\.md/],
+    [['context', 'protocol', '--part', '2'], env, /guide\.md/],
+    [['context', 'protocol'], env, /group protocol and guide/],
+    [['context', 'rules'], workerEnv, /me\.md/],
+    [['context', 'protocol', '--part', '2'], workerEnv, /guide\.md/],
+  ]) {
+    const r = hook(args, e);
+    assert.equal(r.status, 0, `${args.join(' ')}: ${r.stderr}`);
+    assert.ok(r.stdout.length <= 10000, `${args.join(' ')} stdout ${r.stdout.length}`);
+    assert.match(r.stderr, new RegExp(`bank: context ${args[1]} over 10000 chars; cut \\d+ chars from ${from.source}`));
   }
 });
 

@@ -155,9 +155,9 @@ test('context hook spawns no backlog sync while the session lookup fails (nothin
 test('context policy: a child session first context call runs one `context subagent --cli opencode`, no skills-sync', async () => {
   assert.deepEqual((await getChildCtxRun()).ctx, [['context', 'subagent', '--cli', 'opencode']]);
 });
-test('context policy: the main session runs the four context commands plus skills-sync', async () => {
+test('context policy: the main session runs the five context commands plus skills-sync', async () => {
   const got = (await getMainCtxRun()).ctxAfterMain.map(a => a.join(' ')).sort();
-  assert.deepEqual(got, ['context glossary', 'context protocol', 'context rules --global', 'context skills', 'skills-sync']);
+  assert.deepEqual(got, ['context glossary', 'context inbox', 'context protocol', 'context rules --global', 'context skills', 'skills-sync']);
 });
 
 test('context hook spawns curate-bg --quiet once per session: two calls spawn once, a second session spawns again, a child session spawns none', async () => {
@@ -288,6 +288,7 @@ test('opencode marked worker in group memory gets full me.md and guide; a real c
   put(b, 'me.md', '## Replies\n- REPLIES_WORD\n\n## Decisions\n- DECISIONS_WORD\n\n## Evidence\n- BEFORE_ACTING_WORD\n');
   put(b, 'groups/cds/group.json', JSON.stringify({ repos: [r], bots: [] }));
   put(b, 'groups/cds/guide.md', '## Guide\n- GUIDE_WORD\n');
+  put(b, 'groups/cds/inbox.jsonl', JSON.stringify({ at: '2026-12-23T00:00:00.000Z', text: 'INBOX_WORD' }) + '\n');
   const env = { ...process.env, MEMORY_BANK: b, HOME: home, ORCA_TERMINAL_HANDLE: 'term_oc_grp', BANK_DISPATCH: undefined, ORCA_AGENT_LAUNCH: undefined, BANK_ROLE_MAP_WAIT_MS: undefined };
   const reg = spawnBank(['role-register', '--terminal', 'term_oc_grp', '--role', 'implementer'], { env: { ...process.env, MEMORY_BANK: b, HOME: home }, cwd: r });
   assert.equal(reg.status, 0, reg.stderr);
@@ -314,6 +315,31 @@ test('opencode marked worker in group memory gets full me.md and guide; a real c
       location: { directory: r },
       ...(sessionID === 'ses_oc_grp_child' ? { parentID: 'ses_oc_grp_worker', agent: 'probe-cap' } : {}),
     }),
+  });
+});
+
+test('opencode main session in group memory gets me.md, inbox and guide from separate context commands', async () => {
+  const b = t(), home = t(), r = mkrepo('oc-grp-main');
+  mkdirSync(join(home, '.config', 'luna-bank', 'group-memory'), { recursive: true });
+  writeFileSync(join(home, '.config', 'luna-bank', 'group-memory', 'state.json'), JSON.stringify({ on: true, worktree: '/tmp/worktree', startedAt: '2026-12-23T00:00:00.000Z', backups: [], createdDirs: [] }));
+  const put = mkput(0);
+  put(b, 'me.md', '## Replies\n- REPLIES_WORD\n\n## Decisions\n- DECISIONS_WORD\n');
+  put(b, 'groups/cds/group.json', JSON.stringify({ repos: [r], bots: [] }));
+  put(b, 'groups/cds/guide.md', '## Guide\n- GUIDE_WORD\n');
+  put(b, 'groups/cds/inbox.jsonl', JSON.stringify({ at: '2026-12-23T00:00:00.000Z', text: 'INBOX_WORD' }) + '\n');
+  const env = { ...process.env, MEMORY_BANK: b, HOME: home, ORCA_TERMINAL_HANDLE: undefined, ORCA_AGENT_SESSION_ID: undefined, BANK_DISPATCH: undefined, ORCA_AGENT_LAUNCH: undefined };
+  await withReal('context:glossary,context:inbox,context:protocol,context:rules,context:skills', async p => {
+    const out = await p.system('ses_oc_grp_main');
+    assert.match(out, /REPLIES_WORD/);
+    assert.match(out, /DECISIONS_WORD/);
+    assert.match(out, /## Said today/);
+    assert.match(out, /INBOX_WORD/);
+    assert.match(out, /# Group cds guide/);
+    assert.match(out, /GUIDE_WORD/);
+  }, {
+    dir: r,
+    env,
+    get: async () => ({ ...fx('session.get'), location: { directory: r } }),
   });
 });
 

@@ -6,7 +6,7 @@ import { tmp, BASE, SCRIPT } from '../../testkit.mjs';
 import { spawnProc } from '../../testkit/proc.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { appendInbox, dropLesson } from '../../entity/group-memory.mjs';
-import { filterOwnerMessages } from '../../source/owner-messages.mjs';
+import { filterOwnerMessages, readOwnerMessages } from '../../source/owner-messages.mjs';
 import { learnGroup as realLearnGroup } from './group-learn.mjs';
 
 const cleanHome = tmp('group-learn-home-');
@@ -1334,4 +1334,52 @@ test('duplicate directives for one inbox line apply nothing and keep it and curs
   assert.equal(readFileSync(inboxFile, 'utf8').trim(), '');
   assert.match(readFileSync(guideFile, 'utf8'), /- Do the smoke test first\./);
   assert.ok(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')));
+});
+
+test('owner words starting "You are wrong" are learned from a real Claude transcript, not dropped as bot rows', async () => {
+  const { base, bank, dir, repo } = setup();
+  const root = join(base, 'claude-projects'), projDir = join(root, 'p');
+  mkdirSync(projDir, { recursive: true });
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  const records = [
+    {
+      type: 'user', timestamp: new Date(nowMs - 120000).toISOString(), cwd: repo,
+      promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca',
+      message: { content: 'You are working inside Orca, a multi-agent IDE. You are a dispatched worker; read the brief.' },
+    },
+    {
+      type: 'user', timestamp: new Date(nowMs - 60000).toISOString(), cwd: repo,
+      promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'sdk-cli',
+      message: { content: 'You are the dispatcher for this session; route the message.' },
+    },
+    {
+      type: 'user', timestamp: new Date(nowMs - 30000).toISOString(), cwd: repo,
+      promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli',
+      message: { content: 'You are wrong about the smoke test count; never skip the smoke test.' },
+    },
+  ];
+  writeFileSync(join(projDir, 's.jsonl'), records.map(r => JSON.stringify(r)).join('\n') + '\n');
+  const reader = ({ inGroup, sinceMs, untilMs }) => readOwnerMessages({
+    inGroup, sinceMs, untilMs, claudeRoots: [root], opencodeDb: join(base, 'none.db'), agyDirPath: join(base, 'agy'),
+  });
+  const words = 'You are wrong about the smoke test count';
+  const lesson = 'Never skip the smoke test.';
+  const asks = [];
+  const ask = async req => {
+    asks.push(req);
+    if (req.model === scanModel) return { text: `1 | ${words} | ${lesson}`, cost: 0.1 };
+    return { text: `1 | ADD | guide | ${lesson}`, cost: 0.1 };
+  };
+  const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs, sinceMs: 0, ask, reader });
+  assert.equal(res.error, undefined);
+  assert.doesNotMatch(res.report, /Nothing changed/);
+  assert.equal(asks.length, 2);
+  assert.ok(asks[0].input.includes(words), 'scan receives the owner words');
+  assert.ok(asks[1].input.includes(words), 'guide plan receives the owner words');
+  assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Never skip the smoke test\./);
+  const cursor = JSON.parse(readFileSync(join(bank, '.cache', 'group-learn', 'cds.json'), 'utf8'));
+  assert.equal(cursor.lastRunAt, new Date(nowMs).toISOString());
+  const res2 = await learnGroup({ name: 'cds', bank, dry: false, nowMs: nowMs + 3600000, ask, reader });
+  assert.equal(res2.error, undefined);
+  assert.match(res2.report, /Nothing changed/);
 });

@@ -524,21 +524,22 @@ test('hooks.json: SessionStart skips glossary and protocol on resume; rules and 
   assert.equal(ss.length, 4);
   assert.equal(ss[0].matcher, 'startup|clear|compact');
   assert.ok(!ss[0].matcher.includes('resume'));
-  assert.deepEqual(names(ss[0]), ['context glossary', 'context protocol --part 1', 'context protocol --part 2', 'guard run subagent-start --cli claude']);
-  assert.deepEqual(ss[0].hooks.map((/** @type {HookGroup['hooks'][number]} */ h) => h.timeout), [10, 10, 10, 10]);
+  assert.deepEqual(names(ss[0]), ['context glossary', 'context inbox --group', 'context protocol --part 1', 'context protocol --part 2', 'guard run subagent-start --cli claude']);
+  assert.deepEqual(ss[0].hooks.map((/** @type {HookGroup['hooks'][number]} */ h) => h.timeout), [10, 10, 10, 10, 10]);
   assert.ok(ss[1].matcher.includes('resume'));
   assert.ok(!ss[0].matcher.includes('fork'));
   assert.ok(ss[1].matcher.includes('fork') && ss[2].matcher.includes('fork') && ss[3].matcher.includes('fork'));
   assert.deepEqual(names(ss[1]), ['context rules', 'context skills']);
   assert.equal(ss[2].matcher, 'resume|fork');
-  assert.deepEqual(names(ss[2]), ['context glossary --group', 'context protocol --part 1 --group', 'context protocol --part 2 --group']);
-  assert.deepEqual(ss[2].hooks.map((/** @type {HookGroup['hooks'][number]} */ h) => h.timeout), [10, 10, 10]);
+  assert.deepEqual(names(ss[2]), ['context glossary --group', 'context inbox --group', 'context protocol --part 1 --group', 'context protocol --part 2 --group']);
+  assert.deepEqual(ss[2].hooks.map((/** @type {HookGroup['hooks'][number]} */ h) => h.timeout), [10, 10, 10, 10]);
   assert.deepEqual(names(ss[3]), ['skills-sync --hook', 'log-sweep --bg', 'backlog sync --bg', 'audit snapshot --due --bg', 'curate-bg --quiet || true']);
   for (const ev of ['resume', 'fork']) {
     const cmds = ss.filter(g => new RegExp(`^(?:${g.matcher})$`).test(ev)).flatMap(names);
     assert.ok(!cmds.includes('context glossary'), `${ev} skips non-group glossary`);
     assert.ok(!cmds.some(c => /^context protocol(?: --part \d)?$/.test(c)), `${ev} skips non-group protocol`);
     assert.ok(cmds.includes('context glossary --group'), `${ev} runs group glossary`);
+    assert.ok(cmds.includes('context inbox --group'), `${ev} runs group inbox`);
     assert.ok(cmds.includes('context protocol --part 1 --group'), `${ev} runs group protocol part 1`);
     assert.ok(cmds.includes('context protocol --part 2 --group'), `${ev} runs group protocol part 2`);
   }
@@ -715,13 +716,14 @@ test('Claude Code SessionStart startup/clear/compact: runs glossary, protocol, r
   put(bank, 'skills/cc-ss/sk/SKILL.md', '---\nname: sk\ndescription: CC SKILL\nsource: x\ncreated: 2026-01-01\n---\nbody\n');
   for (const ev of ['startup', 'clear', 'compact']) {
     const cmds = sessionStartCmds(ev).filter(c => c.startsWith('context '));
-    assert.deepEqual(cmds, ['context glossary', 'context protocol --part 1', 'context protocol --part 2', 'context rules', 'context skills'], ev);
+    assert.deepEqual(cmds, ['context glossary', 'context inbox --group', 'context protocol --part 1', 'context protocol --part 2', 'context rules', 'context skills'], ev);
   }
   const outs = Object.fromEntries(sessionStartCmds('startup').filter(c => c.startsWith('context ')).map(c => {
     const r = run(bank, repo, ...c.split(' '));
     assert.equal(r.status, 0, c);
     return [c, r.stdout];
   }));
+  assert.equal(outs['context inbox --group'], '', 'group inbox is empty with group memory off');
   assert.match(outs['context glossary'], /# Bank glossary/);
   assert.match(outs['context protocol --part 1'], /# Memory bank protocol/);
   assert.match(outs['context protocol --part 2'], /^## /m);
@@ -739,7 +741,7 @@ test('Claude Code SessionStart resume/fork: runs rules, skills and group-only co
   const env = { ...process.env, HOME: home, MEMORY_BANK: bank };
   for (const ev of ['resume', 'fork']) {
     const cmds = sessionStartCmds(ev).filter(c => c.startsWith('context '));
-    assert.deepEqual(cmds, ['context rules', 'context skills', 'context glossary --group', 'context protocol --part 1 --group', 'context protocol --part 2 --group'], ev);
+    assert.deepEqual(cmds, ['context rules', 'context skills', 'context glossary --group', 'context inbox --group', 'context protocol --part 1 --group', 'context protocol --part 2 --group'], ev);
     assert.ok(!cmds.includes('context glossary'), `${ev} skips non-group glossary`);
     for (const c of ['context protocol', 'context protocol --part 1', 'context protocol --part 2']) assert.ok(!cmds.includes(c), `${ev} skips non-group ${c}`);
   }

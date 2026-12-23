@@ -78,9 +78,14 @@ test('on then off in an isolated home restores the same links and files', async 
   const glossary = await exec(['context', 'glossary']);
   assert.equal(glossary.code, 0, glossary.err);
   assert.match(glossary.out, /I like short replies\./);
-  assert.match(glossary.out, /Owner wants the PoC today/);
+  assert.doesNotMatch(glossary.out, /Owner wants the PoC today/);
   assert.doesNotMatch(glossary.out, /# Bank glossary/);
   assert.doesNotMatch(glossary.out, /OLD RULE TEXT/);
+
+  const inbox = await exec(['context', 'inbox', '--group']);
+  assert.equal(inbox.code, 0, inbox.err);
+  assert.match(inbox.out, /Owner wants the PoC today/);
+  assert.doesNotMatch(inbox.out, /I like short replies\./);
 
   const part1 = await exec(['context', 'protocol', '--part', '1']);
   assert.equal(part1.code, 0, part1.err);

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { claudeProjectsDir, agyDir, HOME } from '../infra/roots.mjs';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
 
-const NOT_OWNER = /^\s*(<|Caveat|This session is being|Base directory|\[(Request|Orca|Your )|You are |You have \d+ orchestration|Generate a short|─+ ?From:|Read [~/]|# |\/|=== )|From: ORCA_|TASK_ID|Dispatch ID|worker_done|spawned by another session/;
+const NOT_OWNER = /^\s*(<|Caveat|This session is being|Base directory|\[(Request|Orca|Your )|You have \d+ orchestration|Generate a short|─+ ?From:|Read [~/]|# |\/|=== )|From: ORCA_|TASK_ID|Dispatch ID|worker_done|spawned by another session/;
 
 /** @param {unknown} text */
 export function ownWords(text) {
@@ -28,6 +28,7 @@ export function filterOwnerMessages(rows) {
   const list = [];
   for (const r of Array.isArray(rows) ? rows : []) {
     if (!r || typeof r.msg !== 'string') continue;
+    if (r.promptSource === 'sdk' || r.turnOrigin === 'sdk') continue;
     const msg = ownWords(r.msg);
     if (!msg || !isOwnerMessage(msg)) continue;
     list.push({ ...r, msg });
@@ -149,7 +150,12 @@ function readClaudeFile(file, inGroup, sinceMs) {
     if (!text) continue;
     if (r.type === 'assistant') { before = text; continue; }
     if (r.type !== 'user') continue;
-    out.push({ ms: Date.parse(r.timestamp), cli: 'claude', sid: file, cwd, before, msg: text });
+    out.push({
+      ms: Date.parse(r.timestamp), cli: 'claude', sid: file, cwd, before, msg: text,
+      ...(typeof r.promptSource === 'string' ? { promptSource: r.promptSource } : {}),
+      ...(typeof r.turnOrigin === 'string' ? { turnOrigin: r.turnOrigin } : {}),
+      ...(typeof r.entrypoint === 'string' ? { entrypoint: r.entrypoint } : {}),
+    });
   }
   return out;
 }
