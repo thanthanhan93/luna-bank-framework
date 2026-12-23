@@ -55,10 +55,50 @@ test('glossary: `context glossary` prints protocol/glossary.md once, alone; no b
 test('protocol: missing protocol.md prints the missing message, exit 0; no bank prints nothing, exit 0', () => {
   const fw = tmp(), bank = tmp(); cpSync(new URL('../..', import.meta.url).pathname, join(fw, 'bin'), { recursive: true });
   cpSync(new URL('../../../config', import.meta.url).pathname, join(fw, 'config'), { recursive: true });
-  const r = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'context', 'protocol'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
-  assert.equal(r.status, 0); assert.equal(r.stdout, `bank: protocol.md missing at ${join(fw, 'prompts/protocol/protocol.md')}\n`);
+  const missing = `bank: protocol.md missing at ${join(fw, 'prompts/protocol/protocol.md')}\n`;
+  const runFw = (/** @type {string[]} */ args) => spawnSync('node', [join(fw, 'bin/bank.mjs'), 'context', 'protocol', ...args], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+  const r = runFw([]);
+  assert.equal(r.status, 0); assert.equal(r.stdout, missing);
+  const p1 = runFw(['--part', '1']), p2 = runFw(['--part', '2']);
+  assert.equal(p1.status, 0); assert.equal(p1.stdout, missing);
+  assert.equal(p2.status, 0); assert.equal(p2.stdout, '');
   const n = run(join(tmp(), 'nobank'), tmp(), 'context', 'protocol');
   assert.equal(n.status, 0); assert.equal(n.stdout, '');
+  for (const part of ['1', '2']) {
+    const np = run(join(tmp(), 'nobank'), tmp(), 'context', 'protocol', '--part', part);
+    assert.equal(np.status, 0, part); assert.equal(np.stdout, '', part);
+  }
+});
+
+test('protocol parts: --part 1 and --part 2 split at a ## section boundary and cover the full protocol under the Claude cap', () => {
+  const bank = tmp(), repo = mkrepo('pparts');
+  const full = /** @type {string} */ (run(bank, repo, 'context', 'protocol').stdout);
+  const p1 = run(bank, repo, 'context', 'protocol', '--part', '1');
+  const p2 = run(bank, repo, 'context', 'protocol', '--part', '2');
+  for (const r of [p1, p2]) { assert.equal(r.status, 0); assert.equal(r.stderr, ''); }
+  assert.ok(p1.stdout.length > 0 && p2.stdout.length > 0, 'both parts carry text');
+  assert.equal(p1.stdout + p2.stdout, full, 'parts join to the whole resolved protocol');
+  assert.ok(p1.stdout.length < 10000, `part 1: ${p1.stdout.length} chars`);
+  assert.ok(p2.stdout.length < 10000, `part 2: ${p2.stdout.length} chars`);
+  assert.ok(p1.stdout.startsWith('# Memory bank protocol'));
+  assert.ok(p2.stdout.startsWith('## '), p2.stdout.slice(0, 40));
+  const headings = /** @type {RegExpMatchArray[]} */ ([...full.matchAll(/^## .*$/gm)]);
+  const inParts = [...full.matchAll(/^## .*$/gm)].filter(m => (m.index ?? 0) < p1.stdout.length);
+  assert.ok(inParts.length > 0 && inParts.length < headings.length, 'split between ## sections');
+  for (const m of headings) {
+    const h = /** @type {string} */ (m[0]);
+    assert.ok(p1.stdout.includes(h) !== p2.stdout.includes(h), `${h} belongs to exactly one part`);
+  }
+});
+
+test('protocol parts: invalid --part prints usage on stderr, exit 0, empty stdout', () => {
+  const bank = tmp(), repo = mkrepo('ppartbad');
+  for (const args of [['--part', '3'], ['--part', '0'], ['--part', 'x'], ['--part']]) {
+    const r = run(bank, repo, 'context', 'protocol', ...args);
+    assert.equal(r.status, 0, args.join(' '));
+    assert.equal(r.stdout, '', args.join(' '));
+    assert.match(r.stderr, /usage: bank context protocol \[--part 1\|2\]/, args.join(' '));
+  }
 });
 
 test('skills, agents, and protocol independent of repo docs and ADRs', () => {
@@ -473,7 +513,7 @@ test('opencode: --global adds global rules; old --no-mirror flag ignored; contex
   assert.doesNotMatch(r1.stdout, /GLOBAL RULE/);
   for (const args of [['paths', 'src/a/x.ts'], ['paths'], ['nope'], []]) {
     const r = run(bank, repo, 'context', ...args);
-    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| index \| skills \| glossary \| protocol \| agent <role>/);
+    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| index \| skills \| glossary \| protocol \[--part 1\|2\] \| agent <role>/);
   }
 });
 
@@ -794,6 +834,12 @@ test('context: ORCA_TERMINAL_HANDLE trims worker roles to subagent group, keeps 
     assert.equal(r.status, 0, sub);
     assert.match(r.stdout, re, `lead ${sub}`);
   }
+  const lead1 = runWith(['context', 'protocol', '--part', '1'], { ORCA_TERMINAL_HANDLE: 'term_lead' });
+  const lead2 = runWith(['context', 'protocol', '--part', '2'], { ORCA_TERMINAL_HANDLE: 'term_lead' });
+  assert.equal(lead1.status, 0); assert.equal(lead2.status, 0);
+  assert.match(lead1.stdout, /# Memory bank protocol/);
+  assert.ok(lead2.stdout.startsWith('## '), lead2.stdout.slice(0, 40));
+  assert.equal(lead1.stdout + lead2.stdout, runWith(['context', 'protocol'], { ORCA_TERMINAL_HANDLE: 'term_lead' }).stdout);
 
   for (const role of ['reviewer', 'implementer', 'researcher']) {
     const handle = `term_${role}`;
@@ -802,6 +848,11 @@ test('context: ORCA_TERMINAL_HANDLE trims worker roles to subagent group, keeps 
       const r = runWith(['context', sub], { ORCA_TERMINAL_HANDLE: handle });
       assert.equal(r.status, 0, `${role} ${sub}`);
       assert.equal(r.stdout, '', `${role} must omit ${sub}`);
+    }
+    for (const part of ['1', '2']) {
+      const r = runWith(['context', 'protocol', '--part', part], { ORCA_TERMINAL_HANDLE: handle });
+      assert.equal(r.status, 0, `${role} protocol part ${part}`);
+      assert.equal(r.stdout, '', `${role} must omit protocol part ${part}`);
     }
     assert.match(runWith(['context', 'rules'], { ORCA_TERMINAL_HANDLE: handle }).stdout, /PROJECT RULE/);
     assert.match(runWith(['context', 'skills'], { ORCA_TERMINAL_HANDLE: handle }).stdout, /PROJECT SKILL/);
@@ -998,6 +1049,11 @@ test('context and context role: bot home cwd trims Reviewer to rules+skills, pro
     assert.equal(out.status, 0);
     assert.equal(out.stdout, '', `${sub} must be empty for Reviewer bot`);
   }
+  for (const part of ['1', '2']) {
+    const out = runBot(['context', 'protocol', '--part', part], revCwd, 'bot_rev_1');
+    assert.equal(out.status, 0);
+    assert.equal(out.stdout, '', `protocol part ${part} must be empty for Reviewer bot without protocol context`);
+  }
   const revRules = runBot(['context', 'rules'], revCwd, 'bot_rev_1');
   assert.equal(revRules.status, 0);
   assert.match(revRules.stdout, /BOT PROJ RULE/);
@@ -1009,7 +1065,13 @@ test('context and context role: bot home cwd trims Reviewer to rules+skills, pro
   assert.equal(projRole.status, 0, projRole.stderr);
   assert.deepEqual(JSON.parse(projRole.stdout), { hit: true, role: 'bot', mode: 'main', context: ['rules', 'skills', 'protocol', 'glossary'] });
   assert.match(runBot(['context', 'glossary'], botCwd, 'bot_proj_1').stdout, /# Bank glossary/);
-  assert.match(runBot(['context', 'protocol'], botCwd, 'bot_proj_1').stdout, /# Memory bank protocol/);
+  const botProto = runBot(['context', 'protocol'], botCwd, 'bot_proj_1');
+  const botP1 = runBot(['context', 'protocol', '--part', '1'], botCwd, 'bot_proj_1');
+  const botP2 = runBot(['context', 'protocol', '--part', '2'], botCwd, 'bot_proj_1');
+  assert.match(botProto.stdout, /# Memory bank protocol/);
+  assert.match(botP1.stdout, /# Memory bank protocol/);
+  assert.ok(botP2.stdout.startsWith('## '), botP2.stdout.slice(0, 40));
+  assert.equal(botP1.stdout + botP2.stdout, botProto.stdout);
   assert.match(runBot(['context', 'rules'], botCwd, 'bot_proj_1').stdout, /BOT PROJ RULE/);
   assert.match(runBot(['context', 'skills'], botCwd, 'bot_proj_1').stdout, /bot skill/);
   assert.equal(runBot(['context', 'index'], botCwd, 'bot_proj_1').stdout, '');
