@@ -567,6 +567,34 @@ test('findOutOfRunWrites: flags only non-symlink files created/modified in bank 
   assert.deepEqual(hits, [realpathSync(newOutside)]);
 });
 
+test('spawnRole(agy): a bank write by another process during the role call does not fail the call', async () => {
+  const fixture = readFileSync(join(ROOT, 'bin', 'feature', 'curate', 'fixtures', 'agy-fixture.ndjson'), 'utf8');
+  const prev = process.env.BANK_CURATE_BACKEND;
+  try {
+    process.env.BANK_CURATE_BACKEND = 'agy';
+    const bank = tmp();
+    const notes = join(bank, 'notes');
+    mkdirSync(notes, { recursive: true });
+    const runDir = join(bank, '.cache', 'curate', 'r1');
+    mkdirSync(runDir, { recursive: true });
+    const res = await callSpawnRole({
+      role: 'extractor',
+      runDir,
+      bank,
+      prompt: 'p',
+      spawnImpl: fakeSpawn(c => {
+        writeFileSync(join(notes, 'other-session.md'), 'concurrent write');
+        c.stdout.emit('data', fixture.replaceAll('/private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/tmp.HKongrUHjL', realpathSync(runDir)));
+        c.emit('close', 0);
+      }),
+    });
+    assert.equal(res.ok, true, res.error);
+  } finally {
+    if (prev === undefined) delete process.env.BANK_CURATE_BACKEND;
+    else process.env.BANK_CURATE_BACKEND = prev;
+  }
+});
+
 test('spawnRole(agy): fails when agy writes outside runDir; control run writing inside runDir stays ok', async () => {
   const fixture = readFileSync(join(ROOT, 'bin', 'feature', 'curate', 'fixtures', 'agy-fixture.ndjson'), 'utf8');
   const prev = process.env.BANK_CURATE_BACKEND;
