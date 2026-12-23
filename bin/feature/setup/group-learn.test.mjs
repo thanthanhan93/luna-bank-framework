@@ -1525,3 +1525,38 @@ test('typed owner message starting "Caveat:" is learned from a real Claude trans
   assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Keep production deployment read-only\./);
   assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(nowMs).toISOString());
 });
+
+test('typed owner message starting with XML markup is learned from a real Claude transcript, not Nothing changed', async () => {
+  const { base, bank, dir, repo } = setup();
+  const root = join(base, 'claude-projects'), projDir = join(root, 'p');
+  mkdirSync(projDir, { recursive: true });
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  const msgMs = nowMs - 3600000;
+  const text = '<?xml version="1.0"?>\n<note>keep this</note>';
+  const transcript = join(projDir, 's.jsonl');
+  writeFileSync(transcript, JSON.stringify({
+    type: 'user', timestamp: new Date(msgMs).toISOString(), cwd: repo,
+    promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli',
+    message: { content: text },
+  }) + '\n');
+  const mt = nowMs / 1000;
+  utimesSync(transcript, mt, mt);
+  const reader = ({ inGroup, sinceMs, untilMs }) => readOwnerMessages({
+    inGroup, sinceMs, untilMs, claudeRoots: [root], opencodeDb: join(base, 'none.db'), agyDirPath: join(base, 'agy'),
+  });
+  const lesson = 'Keep XML owner notes.';
+  const asks = [];
+  const ask = async req => {
+    asks.push(req);
+    if (req.model === scanModel) return { text: `1 | xml owner note | ${lesson}`, cost: 0.1 };
+    return { text: `1 | ADD | guide | ${lesson}`, cost: 0.1 };
+  };
+  const cursorFile = join(bank, '.cache', 'group-learn', 'cds.json');
+  const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs, sinceMs: msgMs - 1000, ask, reader });
+  assert.equal(res.error, undefined);
+  assert.doesNotMatch(res.report, /Nothing changed/);
+  assert.ok(asks.length >= 1);
+  assert.ok(asks[0].input.includes('<note>keep this</note>'), 'scanner receives the owner words');
+  assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Keep XML owner notes\./);
+  assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(nowMs).toISOString());
+});

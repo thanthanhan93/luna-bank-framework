@@ -615,3 +615,56 @@ test('readOwnerMessages keeps a typed/human "Caveat:" message and drops exact sy
   });
   assert.deepEqual(msgs.map(m => m.msg), [owner]);
 });
+
+test('owner messages starting with XML or arbitrary markup are kept while real system tags at start are rejected', () => {
+  const ownerMarkup = [
+    '<?xml version="1.0"?>\n<note>keep this</note>',
+    '<note>keep this</note>',
+    '<lead, coder, reviewer> please review',
+    '<3 fix the deploy script',
+  ];
+  for (const s of ownerMarkup) assert.equal(isOwnerMessage(s), true, s);
+  const systemTags = [
+    '<task-notification>done</task-notification>',
+    '<command-name>/clear</command-name>',
+    '<command-message>clear</command-message>',
+    '<command-args></command-args>',
+    '<local-command-caveat>ignore</local-command-caveat>',
+    '<local-command-stdout>out</local-command-stdout>',
+    '<local-command-stderr>err</local-command-stderr>',
+    '<system-reminder>only a reminder',
+    '<bash-input>ls</bash-input>',
+    '<bash-stdout>a</bash-stdout>',
+    '<bash-stderr>e</bash-stderr>',
+  ];
+  for (const s of systemTags) assert.equal(isOwnerMessage(s), false, s);
+  const base = { ms: 1000, cli: 'claude', sid: 'a', cwd: '/r', before: '' };
+  const msgs = filterOwnerMessages([
+    ...ownerMarkup.map((msg, i) => ({ ...base, ms: 1000 + i, promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', msg })),
+    ...systemTags.map((msg, i) => ({ ...base, ms: 5000 + i, promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', msg })),
+  ]);
+  assert.deepEqual(msgs.map(m => m.msg), ownerMarkup);
+});
+
+test('readOwnerMessages keeps a typed/human XML-prefixed owner message from a Claude transcript', () => {
+  const base = tmp('owner-msg-xml-');
+  const root = join(base, 'projects');
+  const dir = join(root, 'p');
+  mkdirSync(dir, { recursive: true });
+  const now = Date.now();
+  const text = '<?xml version="1.0"?>\n<note>keep this</note>';
+  const records = [
+    { type: 'user', timestamp: new Date(now - 90000).toISOString(), cwd: '/repo', promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', message: { content: '<task-notification>x</task-notification>' } },
+    { type: 'user', timestamp: new Date(now - 60000).toISOString(), cwd: '/repo', promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', message: { content: text } },
+  ];
+  writeFileSync(join(dir, 's.jsonl'), records.map(r => JSON.stringify(r)).join('\n') + '\n');
+  const msgs = readOwnerMessages({
+    inGroup: () => true,
+    sinceMs: 0,
+    untilMs: Date.now() + 864e5,
+    claudeRoots: [root],
+    opencodeDb: join(base, 'none.db'),
+    agyDirPath: join(base, 'agy'),
+  });
+  assert.deepEqual(msgs.map(m => m.msg), [text]);
+});

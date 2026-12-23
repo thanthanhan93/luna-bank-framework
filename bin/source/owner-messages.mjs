@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { claudeProjectsDir, agyDir, HOME } from '../infra/roots.mjs';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
 
-const HARD_SYSTEM = /^\s*(?:<|This session is being continued from a previous conversation|Base directory for this skill:|\[(?:Request|Orca|Your)|You have \d+ orchestration|Generate a short git branch name|─+ ?From:|From: ORCA_|TASK_ID(?:\s*[:=]|\s*$)|Dispatch ID(?:\s*[:=]|\s*$)|worker_done(?:\s+id\s*=|\s*[:=]|\s*$)|spawned by another session)/;
+const HARD_SYSTEM = /^\s*(?:<(?:task-notification|command-name|command-message|command-args|local-command-caveat|local-command-stdout|local-command-stderr|system-reminder|bash-input|bash-stdout|bash-stderr)(?:\s|>|\/)|This session is being continued from a previous conversation|Base directory for this skill:|\[(?:Request|Orca|Your)|You have \d+ orchestration|Generate a short git branch name|─+ ?From:|From: ORCA_|TASK_ID(?:\s*[:=]|\s*$)|Dispatch ID(?:\s*[:=]|\s*$)|worker_done(?:\s+id\s*=|\s*[:=]|\s*$)|spawned by another session)/;
 const NOT_OWNER = /^\s*(?:# |\/|=== )/;
 
 /** @param {unknown} text */
