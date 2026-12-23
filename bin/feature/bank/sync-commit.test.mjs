@@ -261,7 +261,7 @@ const oldIndexLock = (repo, ageSec = 3600) => {
  */
 const liveGit = async (repo, t) => {
   const p = spawnProc('git', ['cat-file', '--batch'], { cwd: repo, stdio: ['pipe', 'pipe', 'pipe'], t });
-  p.stdin.write('no-such-object\n');
+  p.stdin?.write('no-such-object\n');
   await p.waitFor(/missing/);
   return p;
 };

@@ -1,11 +1,13 @@
 // Commit and push the bank repo, with a secret scan, and snapshot it. Used by: bin/cmd/sync.mjs, bin/feature/curate/commit.mjs, bin/feature/live/serve.mjs.
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
 import { BANK } from '../../infra/roots.mjs';
 import { cfg } from '../../infra/config.mjs';
-import { project, gitLongMs } from '../../infra/git.mjs';
+import { project, gitLongMs, gitProcessIn } from '../../infra/git.mjs';
+import { takeLock, lockToken, releaseLock } from '../../infra/lock.mjs';
+import { cacheRoot, initCacheDir } from '../../entity/cache.mjs';
 import { spawnBankBg } from '../../infra/bg.mjs';
 import { isDir } from '../../infra/fs.mjs';
 import { secretHits, scanExempt } from '../../infra/secrets.mjs';
@@ -18,6 +20,36 @@ const secretIn = text => secretHits(text)[0]?.name;
 export const secretOf = rel => { if (scanExempt(rel)) return; try { return secretIn(readFileSync(join(BANK, rel), 'utf8')); } catch {} };
 /** @param {{ stdout: string, stderr: string }} r */
 const firstLine = r => (r.stderr || r.stdout || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'failed';
+/** @param {number} ms @returns {Promise<void>} */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/**
+ * Removes `.git/index.lock` only when no git process works in the bank and the lock is older than `sync.index_lock_stale_ms`.
+ * @param {string} bank
+ * @returns {boolean}
+ */
+function clearStaleIndexLock(bank) {
+  const lock = join(bank, '.git', 'index.lock');
+  let age;
+  try { age = Date.now() - statSync(lock).mtimeMs; } catch { return false; }
+  if (age <= cfg('sync.index_lock_stale_ms') || gitProcessIn(bank)) return false;
+  try { rmSync(lock, { force: true }); return true; } catch { return false; }
+}
+
+/** @param {string} bank @returns {string} */
+const syncLockDir = bank => join(cacheRoot(bank), 'sync');
+
+/** @param {string} dir @returns {Promise<string | null>} */
+async function acquireSyncLock(dir) {
+  const staleMs = cfg('timeouts.lock_stale_ms');
+  const pollMs = cfg('timeouts.lock_poll_ms');
+  const until = Date.now() + cfg('timeouts.lock_wait_ms');
+  for (;;) {
+    if (takeLock(dir, Date.now(), process.pid, staleMs)) return lockToken(dir);
+    if (Date.now() >= until) return null;
+    await sleep(pollMs);
+  }
+}
 
 const GIT_ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' };
 /**
@@ -84,6 +116,8 @@ export async function snapshotBank(msgFile = '') {
     return { code: 1, stop: true, committed: false, held: [], messages };
   }
 
+  if (clearStaleIndexLock(BANK)) messages.push({ level: 'warn', text: 'bank sync: removed stale .git/index.lock' });
+
   {
     const unmerged = (await runGit(['diff', '--name-only', '--diff-filter=U'])).stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     if (unmerged.length) {
@@ -121,11 +155,24 @@ export async function snapshotBank(msgFile = '') {
   return { code: 0, stop: false, committed, held, messages };
 }
 
-export async function syncBank(msgFile = '') {
+/** @param {string} msgFile @returns {Promise<{ code: number, unpushed: string }>} */
+async function runSyncSteps(msgFile) {
   const snapRes = await snapshotBank(msgFile);
   for (const m of snapRes.messages) console[m.level](m.text);
   const res = snapRes.stop ? { code: snapRes.code, unpushed: '' } : await pushBank();
   return res;
+}
+
+export async function syncBank(msgFile = '') {
+  if (!existsSync(BANK) || !isDir(BANK)) return runSyncSteps(msgFile);
+  initCacheDir(BANK);
+  const dir = syncLockDir(BANK);
+  const token = await acquireSyncLock(dir);
+  if (token === null) {
+    console.error('bank sync: another sync is running, skipped');
+    return { code: 0, unpushed: '' };
+  }
+  try { return await runSyncSteps(msgFile); } finally { releaseLock(dir, token); }
 }
 
 async function pushBank() {

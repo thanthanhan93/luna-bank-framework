@@ -1,12 +1,49 @@
 // Infra: git wrappers and project/branch names from a cwd. Imports only node builtins and infra.
-import { basename, dirname } from 'node:path';
+import { basename, dirname, resolve, sep } from 'node:path';
 import { isDir } from './fs.mjs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
 import { BANK } from './roots.mjs';
 import { cfg } from './config.mjs';
 
 export const gitMs = () => cfg('timeouts.git_ms');
 export const gitLongMs = () => cfg('timeouts.git_long_ms');
+
+/** @param {string} dir @returns {string} */
+function realDir(dir) {
+  try { return realpathSync(dir); } catch { return resolve(dir); }
+}
+/** @param {string} root @param {string} cwd @returns {boolean} */
+function insideDir(root, cwd) {
+  return cwd === root || cwd.startsWith(root.endsWith(sep) ? root : root + sep);
+}
+/** @param {string} dir @returns {boolean} */
+function procGitIn(dir) {
+  const root = realDir(dir);
+  let pids;
+  try { pids = readdirSync('/proc'); } catch { return false; }
+  for (const pid of pids) {
+    if (!/^\d+$/.test(pid)) continue;
+    let comm = '';
+    try { comm = readFileSync(`/proc/${pid}/comm`, 'utf8').trim(); } catch { continue; }
+    if (!comm.startsWith('git')) continue;
+    let cwd = '';
+    try { cwd = readlinkSync(`/proc/${pid}/cwd`); } catch { continue; }
+    if (insideDir(root, cwd)) return true;
+  }
+  return false;
+}
+/** @param {string} dir @returns {boolean} */
+function lsofGitIn(dir) {
+  const root = realDir(dir);
+  const lsof = existsSync('/usr/sbin/lsof') ? '/usr/sbin/lsof' : 'lsof';
+  const r = spawnSync(lsof, ['-c', 'git', '-d', 'cwd', '-Fpn'], { encoding: 'utf8', timeout: gitLongMs(), stdio: ['ignore', 'pipe', 'ignore'] });
+  if (r.error) return false;
+  for (const line of (r.stdout || '').split('\n')) if (line.startsWith('n') && insideDir(root, line.slice(1))) return true;
+  return false;
+}
+/** @param {string} dir @returns {boolean} */
+export const gitProcessIn = dir => process.platform === 'linux' ? procGitIn(dir) : lsofGitIn(dir);
 
 /** Runs git and reports failure instead of swallowing it; same arguments and options as git(). */
 /** @param {...unknown} a */

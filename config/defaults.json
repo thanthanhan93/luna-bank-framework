@@ -201,6 +201,7 @@
   "detail_max_bytes": { "default": 200, "env": "BANK_LEDGER_DETAIL_MAX_BYTES" }
  },
  "sync": {
-  "git_max_buffer_bytes": { "default": 67108864, "env": "BANK_SYNC_GIT_MAX_BUFFER_BYTES" }
+  "git_max_buffer_bytes": { "default": 67108864, "env": "BANK_SYNC_GIT_MAX_BUFFER_BYTES" },
+  "index_lock_stale_ms": { "default": 60000, "env": "BANK_SYNC_INDEX_LOCK_STALE_MS" }
  }
 }
