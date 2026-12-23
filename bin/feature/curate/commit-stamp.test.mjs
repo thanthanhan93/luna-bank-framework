@@ -174,12 +174,12 @@ test('commit LBF-355: an approved edit reverted before another session commits -
   assert.equal(verify(b, id).status, 0);
   putIn(runFiles(d).drafts, JSON.stringify([{ target: T, src: A }]));
   putIn(runFiles(d).apply, JSON.stringify({ applied: [{ target: T, kind: 'rule', status: 'updated' }], declined: [] }));
-  put(b, T, rule('new'));
+  put(b, T, rule('new, longer text'));
   commitWhileLocked(b, id);
   put(b, T, rule('old'));
   otherSessionCommits(b);
   assertRetryRefused(b, id);
-  put(b, T, rule('new'));
+  put(b, T, rule('new, longer text'));
   otherSessionCommits(b);
   const r = commitC(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -228,6 +228,17 @@ test('commit LBF-355: a run log held back as a possible secret does not block th
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(existsSync(runFiles(d).committed));
   assert.equal(g(b, 'ls-files', '--', held), '');
+});
+
+test('commit LBF-355: a run whose every change is held back as a possible secret is not stamped: nothing of it is in HEAD', () => {
+  const { b, id, d, A } = flow();
+  const u = JSON.parse(readFileSync(runFiles(d).units, 'utf8'));
+  putIn(runFiles(d).units, JSON.stringify({ ...u, units: [{ log: A, stub: null }], noise: [] }));
+  putIn(runFiles(d).drafts, '[]');
+  putIn(runFiles(d).summary, '');
+  g(b, 'rm', '-q', '--cached', '--', `work/p/log/${A}`); g(b, 'commit', '-q', '-m', 'untracked log');
+  put(b, `work/p/log/${A}`, `token ghp_${'a'.repeat(36)}\n`);
+  assertRetryRefused(b, id);
 });
 
 test('commit: sync exits 0 but makes no commit (index.lock) -> 1, no committed.txt; rerun after unlock holds the run commit sha', () => {

@@ -5,17 +5,17 @@ import { BANK } from '../../infra/roots.mjs';
 import { checkData } from '../bank/check.mjs';
 import { syncBank, secretOf } from '../bank/sync.mjs';
 import { readJson, one } from '../../infra/util.mjs';
-import { archiveProof, archiveSourceFiles } from './archive.mjs';
+import { archiveProof, archiveSourceFiles, withoutArchiveCopy } from './archive.mjs';
 import { lessonGroups, groupSrc, outcomeLines, claimScopes } from './reports.mjs';
 import { layerOf } from './target.mjs';
-import { recordDecisions, LAYER, isDraftLayer, LEDGER_REL } from '../../entity/ledger.mjs';
+import { recordDecisions, LAYER, isDraftLayer, LEDGER_REL, parseLedgerLines } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
 import { runFiles } from '../../entity/run.mjs';
 
 export const CURATE_COMMIT_PREFIX = 'curate: ';
 
 /**
- * @typedef {{ dir: string, project: string, run: string | number }} CommitRun
+ * @typedef {{ dir: string, project: string, run: string | number, startCommit: string }} CommitRun
  * @typedef {{ dir?: string, project?: string, run?: string | number }} SkipRun
  * @typedef {{ git: (...args: string[]) => string }} CommitCtx
  * @typedef {{ target: string, kind?: string | null, status?: string, reason?: string }} CommitApplyEntry
@@ -161,16 +161,62 @@ function commitMessage(R, ap, dec, toArchive) {
   return { head, body };
 }
 
+/** @param {string} out */
+const zPaths = out => out.split('\0').filter(Boolean);
+
 /**
- * True when the run's changed paths (log dir, decision ledger, approved targets) are clean in the working tree, so another session already committed them.
+ * Archived logs with no copy added to HEAD since the run started, and which of those sync holds back as a possible secret.
  * @param {CommitRun} R
- * @param {CommitDecision[]} dec
+ * @param {string[]} toArchive
  * @param {CommitCtx['git']} git
- * @returns {boolean}
  */
-function changesCommitted(R, dec, git) {
-  const paths = [`work/${R.project}/log`, LEDGER_REL, ...dec.filter(d => d.outcome === 'approved').map(d => d.path)];
-  return git('status', '--porcelain', '-uall', '--', ...paths).trim() === '';
+function missingLogs(R, toArchive, git) {
+  const dir = `work/${R.project}/log/archive/`;
+  /** @param {string[]} paths */
+  const names = paths => paths.map(f => f.slice(dir.length));
+  const missing = withoutArchiveCopy(toArchive, names(zPaths(git('diff', '--name-only', '--no-renames', '--diff-filter=A', '-z', R.startCommit, 'HEAD', '--', dir))));
+  const held = names(zPaths(git('ls-files', '--others', '-z', '--', dir)).filter(secretOf));
+  return { missing, held: !withoutArchiveCopy(missing, held).length };
+}
+
+/**
+ * Approved targets unchanged in HEAD since the run started.
+ * @param {CommitRun} R
+ * @param {string[]} targets
+ * @param {CommitCtx['git']} git
+ */
+function missingTargets(R, targets, git) {
+  const changed = new Set(zPaths(git('diff', '--name-only', '--no-renames', '--diff-filter=AM', '-z', R.startCommit, 'HEAD', '--', 'rules', 'skills')));
+  const missing = targets.filter(t => !changed.has(t));
+  return { missing, held: missing.every(secretOf) };
+}
+
+/**
+ * Skipped and declined drafts with no row holding their claims in the ledger in HEAD. A later run may take over a row's `run`, never drop its claims.
+ * @param {CommitDraft[]} decided
+ * @param {CommitCtx['git']} git
+ */
+function missingDecisions(decided, git) {
+  const text = git('ls-tree', 'HEAD', '--', LEDGER_REL) ? git('show', `HEAD:${LEDGER_REL}`) : '';
+  const rows = parseLedgerLines(text).flatMap(l => l.decision ?? []);
+  const missing = decided.filter(d => !rows.some(r => r.target === d.target && r.skip === d.skip && listOf(d.claims).every(c => r.claims.includes(c))));
+  return { missing, held: !missing.length || Boolean(secretOf(LEDGER_REL)) };
+}
+
+/**
+ * True when HEAD holds the run's own changes: at least one is there, and each one that is not is held back by sync as a possible secret.
+ * @param {CommitRun} R
+ * @param {{ toArchive: string[], drafts: CommitDraft[], dec: CommitDecision[] }} changes
+ * @param {CommitCtx['git']} git
+ */
+function changesInHead(R, { toArchive, drafts, dec }, git) {
+  /** @param {string} outcome */
+  const pathsOf = outcome => dec.filter(d => d.outcome === outcome).map(d => d.path);
+  const targets = pathsOf('approved'), declined = new Set(pathsOf('declined'));
+  const decided = listOf(drafts).filter(d => d?.skip || declined.has(d?.target));
+  const parts = [missingLogs(R, toArchive, git), missingTargets(R, targets, git), missingDecisions(decided, git)];
+  const missing = parts.reduce((n, p) => n + p.missing.length, 0);
+  return missing < toArchive.length + targets.length + decided.length && parts.every(p => p.held);
 }
 
 /**
@@ -178,9 +224,9 @@ function changesCommitted(R, dec, git) {
  * @param {ReturnType<typeof runFiles>} F
  * @param {CommitCtx['git']} git
  * @param {{ head: string, body: string }} msgInfo
- * @param {CommitDecision[]} dec
+ * @param {{ nothing: boolean, inHead: () => boolean }} changes
  */
-async function syncAndStamp(R, F, git, { head, body }, dec, nothing = false) {
+async function syncAndStamp(R, F, git, { head, body }, { nothing, inHead }) {
   const msg = F.body;
   mkdirSync(dirname(msg), { recursive: true });
   writeFileSync(msg, body);
@@ -193,7 +239,7 @@ async function syncAndStamp(R, F, git, { head, body }, dec, nothing = false) {
       console.log(`nothing to commit for run ${R.run}`);
       return 0;
     }
-    if (changesCommitted(R, dec, git)) {
+    if (inHead()) {
       sha = git('rev-parse', '--short', 'HEAD').trim();
       already = Boolean(sha);
     }
@@ -226,5 +272,6 @@ export async function commit(R, ctx) {
   const toArchive = archiveResolved(R, ap, drafts, dec);
   printDataWarnings();
   const nothing = !dec.length && !toArchive.length && !skipDecisions(R, drafts, lg).length;
-  return syncAndStamp(R, F, ctx.git, commitMessage(R, ap, dec, toArchive), dec, nothing);
+  const inHead = () => changesInHead(R, { toArchive, drafts, dec }, ctx.git);
+  return syncAndStamp(R, F, ctx.git, commitMessage(R, ap, dec, toArchive), { nothing, inHead });
 }

@@ -33,12 +33,12 @@ function procGitIn(dir) {
   }
   return false;
 }
-/** @param {string} dir @returns {boolean | null} */
+/** lsof ORs its selections unless `-a` is given, and exits 1 both for "no match" (silent) and for a failure (message on stderr). @param {string} dir @returns {boolean | null} */
 function lsofGitIn(dir) {
   const root = realDir(dir);
   const lsof = existsSync('/usr/sbin/lsof') ? '/usr/sbin/lsof' : 'lsof';
-  const r = spawnSync(lsof, ['-c', 'git', '-d', 'cwd', '-Fpn'], { encoding: 'utf8', timeout: gitLongMs(), stdio: ['ignore', 'pipe', 'ignore'] });
-  if (r.error) return null;
+  const r = spawnSync(lsof, ['-w', '-a', '-c', 'git', '-d', 'cwd', '-Fpn'], { encoding: 'utf8', timeout: gitLongMs(), stdio: ['ignore', 'pipe', 'pipe'] });
+  if (r.error || r.status === null || (r.status !== 0 && r.stderr.trim())) return null;
   for (const line of (r.stdout || '').split('\n')) if (line.startsWith('n') && insideDir(root, line.slice(1))) return true;
   return false;
 }

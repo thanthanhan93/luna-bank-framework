@@ -16,6 +16,7 @@ import { STATES, openRuns, readyRuns, readStatus, runState, readRunEnds, costTex
 import { takeReady } from './driver.mjs';
 import { skipSessionError } from './prep.mjs';
 import { preflightWorstMs } from './preflight.mjs';
+import { omittedLines } from './reports.mjs';
 
 const EXIT_UNKNOWN_RUN = 3;
 const POLL_MS = 5000;
@@ -231,6 +232,9 @@ function printWhy(dir) {
   const dropped = findings.filter(f => f.severity === 'dropped');
   if (dropped.length) console.log('drops');
   for (const f of dropped) console.log(`  ${f.step}: ${f.message}`);
+  const omitted = omittedLines(dir);
+  if (omitted.length) console.log('omitted claims');
+  for (const l of omitted) console.log(`  verify: ${l}`);
   for (const f of roleSaveFiles(dir)) console.log(`stdout ${f}`);
 }
 

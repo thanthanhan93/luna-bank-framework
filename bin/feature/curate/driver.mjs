@@ -14,6 +14,7 @@ import { appendFinding } from '../../entity/findings.mjs';
 import { writeStatus, readStatus, runState, openRuns, appendRunEnd, failClass, STATES } from '../../entity/run-state.mjs';
 import { spawnRole, roleModel } from './runner.mjs';
 import { preflight } from './preflight.mjs';
+import { omittedLines } from './reports.mjs';
 
 /** @typedef {import('./runner.mjs').CurateRole} CurateRole */
 /** @typedef {import('./runner.mjs').SpawnRoleResult} SpawnRoleResult */
@@ -407,11 +408,11 @@ function markReady(S, { cost, unknown, total, round, mark }, drafts) {
 }
 
 /**
- * Drops of a closing run, printed before its apply and commit: drafts dropped by
- * verify --final or apply, and every validate input drop.
+ * Lessons a closing run leaves out, printed before its apply and commit: drafts dropped by
+ * verify --final or apply, every validate input drop, and every claim no draft covers.
  * @param {DriverState} S
  */
-function printDrops(S) {
+function printLeftOut(S) {
   const F = runFiles(/** @type {string} */ (S.runDir));
   for (const x of slurp(F.dropped, /** @type {Array<Record<string, unknown>>} */ ([]))) {
     if (x?.target) console.log(`dropped ${x.target}: ${x.reason}`);
@@ -419,6 +420,7 @@ function printDrops(S) {
   for (const x of slurp(F.drops, /** @type {Array<Record<string, unknown>>} */ ([]))) {
     if (typeof x?.reason === 'string') console.log(`dropped ${x.reason} ${x.id ?? x.src ?? x.log}: ${x.claim}`);
   }
+  for (const l of omittedLines(/** @type {string} */ (S.runDir))) console.log(l);
 }
 
 /**
@@ -426,7 +428,7 @@ function printDrops(S) {
  * @param {{ cost: Record<CurateRole, number>, unknown: { n: number }, total: () => number, round: (n: number) => number, mark: Record<string, unknown> }} ctx
  */
 function closeEmptyRun(S, { cost, unknown, total, round, mark }) {
-  printDrops(S);
+  printLeftOut(S);
   const a = S.curate('apply', '--run', /** @type {string} */ (S.id), '--yes', 'none');
   if (a.code !== 0) return S.fail('apply', why(a));
   const c = S.curate('commit', '--run', /** @type {string} */ (S.id));

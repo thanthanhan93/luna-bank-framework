@@ -226,6 +226,20 @@ test('driver final: a claim the drafter covered on its retry is not printed as o
   assert.deepEqual(out.filter(l => l.startsWith('omitted ')), [`omitted claim ${lessonA(r.F)} not in any draft: a lesson`]);
 });
 
+test('driver final: claims of a draft dropped as target-changed are a drop in status --why, not omitted claims', async () => {
+  const T = 'rules/p/r.md';
+  const r = await drive({ drafter: F => {
+    putIn(F.draftFile(T), 'body\n');
+    return [{ target: T, claims: readJ(F.claimsLesson).map((/** @type {{ id: string }} */ c) => c.id), decline_hint: 'h', summary: 's', quote: 'user 2026-01-01 "hello"' }];
+  } });
+  assert.equal(r.status.state, 'ready', r.status.error);
+  put(r.b, T, 'written by another session\n');
+  assert.equal(spawnBank(['curate', 'apply', '--run', r.id, '--show'], { env: { ...process.env, MEMORY_BANK: r.b } }).status, 0);
+  const { out } = await captureLog(() => status(r.id, false, { why: true, cacheDir: curateDir(r.b) }));
+  assert.ok(out.includes(`  apply: dropped ${T}: target-changed`), out.join('\n'));
+  assert.ok(!out.some(l => l.includes('omitted')), out.join('\n'));
+});
+
 test('driver final: a skill draft for a claim-scope project reaches ready', async () => {
   const r = await drive({
     extractor: ls => Object.fromEntries(ls.map(l => [l, [fact(9, { scope: 'other' })]])),
