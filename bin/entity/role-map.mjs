@@ -17,9 +17,7 @@ export const ROLE_MODES = /** @type {Record<string, 'main' | 'worker'>} */ ({
   implementer: 'worker',
   researcher: 'worker',
   thinker: 'worker',
-  dumbee: 'worker',
   'comment-sicko': 'worker',
-  'thermo-nuclear-reviewer': 'worker',
   'poteto-agent': 'worker',
 });
 export const ROLES = Object.keys(ROLE_MODES);

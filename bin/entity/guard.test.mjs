@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, symlinkSync, readFileSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, put } from '../testkit.mjs';
 import * as g from './guard.mjs';
@@ -196,6 +196,74 @@ test('exported guard tables: CELLS, UNROUTED, MOMENT_OF, CLIS, MATCH_KEYS, EFFEC
   assert.deepEqual(g.EFFECTS, ['block', 'inject']);
   assert.equal(g.GUARD_FILE, 'GUARD.md');
   assert.equal(g.CHECK_FILE, 'check.mjs');
+});
+
+/** @param {string} root @param {string} bank */
+const stale = (root, bank) => g.staleGuardFolders(root, bank).map(f => `${f.scope}/${f.id}`);
+
+test('staleGuardFolders: lists bank guards the repo does not own in global and other scopes, skips repo-owned and hidden folders', () => {
+  const root = tmp(), bank = tmp();
+  put(root, 'guards/global/keep/GUARD.md', decl());
+  for (const f of ['global/keep', 'global/extra', 'other/extra', 'global/.removed', '.locks/race']) put(bank, `guards/${f}/GUARD.md`, decl());
+  put(bank, 'guards/global/notes.txt', 'x\n');
+  assert.deepEqual(stale(root, bank), ['global/extra', 'other/extra']);
+});
+
+test('staleGuardFolders: a repo with no guards lists every real visible bank guard folder', () => {
+  const root = tmp(), bank = tmp();
+  for (const f of ['global/g-one', 'proj/g-two', 'global/.hidden', '.hidden/g-three']) put(bank, `guards/${f}/GUARD.md`, decl());
+  assert.deepEqual(stale(root, bank), ['global/g-one', 'proj/g-two']);
+  assert.deepEqual(stale(root, tmp()), []);
+});
+
+test('staleGuardFolders: skips a symlinked bank guards root, scope or guard folder', () => {
+  const root = tmp(), store = tmp();
+  put(store, 'guards/global/store/GUARD.md', decl());
+  const linkedRoot = tmp();
+  symlinkSync(join(store, 'guards'), join(linkedRoot, 'guards'), 'dir');
+  assert.deepEqual(stale(root, linkedRoot), []);
+
+  const linkedScope = tmp();
+  put(linkedScope, 'guards/real/keep/GUARD.md', decl());
+  symlinkSync(join(store, 'guards/global'), join(linkedScope, 'guards/global'), 'dir');
+  assert.deepEqual(stale(root, linkedScope), ['real/keep']);
+
+  const linkedFolder = tmp();
+  mkdirSync(join(linkedFolder, 'guards/global'), { recursive: true });
+  symlinkSync(join(store, 'guards/global/store'), join(linkedFolder, 'guards/global/store'), 'dir');
+  symlinkSync(join(store, 'guards/global/dangling'), join(linkedFolder, 'guards/global/dangling'));
+  assert.deepEqual(stale(root, linkedFolder), []);
+});
+
+test('deployGuardFolder: copies over a symlinked guards root or scope without deleting files in the target', () => {
+  for (const kind of ['root', 'scope']) {
+    const src = tmp(), store = tmp(), bank = tmp();
+    put(src, 'GUARD.md', 'new\n');
+    put(store, 'guards/global/g-one/GUARD.md', 'old\n');
+    put(store, 'guards/global/g-one/sentinel.txt', 'keep\n');
+    if (kind === 'scope') mkdirSync(join(bank, 'guards'), { recursive: true });
+    const linked = kind === 'root' ? join(bank, 'guards') : join(bank, 'guards/global');
+    symlinkSync(kind === 'root' ? join(store, 'guards') : join(store, 'guards/global'), linked, 'dir');
+    const dest = join(bank, 'guards/global/g-one');
+    g.deployGuardFolder(src, dest);
+    assert.equal(readFileSync(join(dest, 'GUARD.md'), 'utf8'), 'new\n');
+    assert.equal(readFileSync(join(dest, 'sentinel.txt'), 'utf8'), 'keep\n');
+    assert.ok(lstatSync(linked).isSymbolicLink());
+  }
+});
+
+test('deployGuardFolder: copies into the target of a symlinked guard folder without deleting its files', () => {
+  const src = tmp(), store = tmp(), bank = tmp();
+  put(src, 'GUARD.md', 'new\n');
+  put(store, 'target/GUARD.md', 'old\n');
+  put(store, 'target/sentinel.txt', 'keep\n');
+  mkdirSync(join(bank, 'guards/global'), { recursive: true });
+  const dest = join(bank, 'guards/global/g-one');
+  symlinkSync(join(store, 'target'), dest, 'dir');
+  g.deployGuardFolder(src, dest);
+  assert.equal(readFileSync(join(store, 'target/GUARD.md'), 'utf8'), 'new\n');
+  assert.equal(readFileSync(join(store, 'target/sentinel.txt'), 'utf8'), 'keep\n');
+  assert.ok(lstatSync(dest).isSymbolicLink());
 });
 
 test('readGuards: unreadable GUARD.md returns error unreadable with empty fields', () => {

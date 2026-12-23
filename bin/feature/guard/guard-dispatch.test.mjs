@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkbank, tmp, mkrepo, GUARD_DEADLINE_MS } from '../../testkit.mjs';
-import { mkdirSync, writeFileSync, existsSync, renameSync, readFileSync, copyFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, renameSync, readFileSync, copyFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { readGuards } from '../../entity/guard.mjs';
 import { readSignals } from '../../entity/guard-signal.mjs';
@@ -77,6 +77,19 @@ T('dispatch: a firing block guard replies deny with its id and records run and f
   const fire = recs.find(x => x.kind === 'fire');
   assert.ok(fire);
   assert.equal(fire.effect, 'block');
+});
+
+T('dispatch: a guard behind a symlinked guard folder or a symlinked scope still denies', async () => {
+  const store = mkbank();
+  const real = addGuard(store, 'no-rm', BLOCK);
+  const linkedFolder = mkbank();
+  mkdirSync(join(linkedFolder, 'guards', 'global'), { recursive: true });
+  symlinkSync(real, join(linkedFolder, 'guards', 'global', 'no-rm'), 'dir');
+  assert.ok(denied((await go(linkedFolder)).reply), 'symlinked guard folder');
+  const linkedScope = mkbank();
+  mkdirSync(join(linkedScope, 'guards'), { recursive: true });
+  symlinkSync(join(store, 'guards', 'global'), join(linkedScope, 'guards', 'global'), 'dir');
+  assert.ok(denied((await go(linkedScope)).reply), 'symlinked scope');
 });
 
 T('dispatch: a match miss is a run, not a fire', async () => {
@@ -747,9 +760,7 @@ T('role map: every worker role and prompt-defined agent gets its explicit defaul
     implementer: 60,
     researcher: 50,
     thinker: 50,
-    dumbee: 50,
     'comment-sicko': 50,
-    'thermo-nuclear-reviewer': 50,
     'poteto-agent': 80,
   };
   await withEnv({ BANK_TOOL_CAP_TABLE: undefined }, async () => {
@@ -761,8 +772,8 @@ T('role map: every worker role and prompt-defined agent gets its explicit defaul
       });
     }
     const subagentCaps = [
-      ['curate-extractor', 60], ['curate-drafter', 60], ['curate-writer', 100],
-      ['luna-bank:dumbee', 50], ['pstack:comment-sicko', 50], ['pstack:poteto-agent', 80],
+      ['curate-extractor', 60], ['curate-drafter', 60],
+      ['pstack:comment-sicko', 50], ['pstack:poteto-agent', 80],
       ['pstack:thermo-nuclear-review-subagent', 50], ['pstack:thermo-nuclear-code-quality-review-subagent', 50],
       ['external:unknown', 120],
     ];
