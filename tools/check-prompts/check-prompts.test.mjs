@@ -330,6 +330,16 @@ test('check-prompts CLI: ignores ellipsis placeholder pointers while real missin
   assert.doesNotMatch(failRes.stdout, /prompts\/\.\.\./);
 });
 
+test('check-prompts CLI: flags a missing filename containing an ellipsis while ignoring an ellipsis path segment', () => {
+  const dir = initRepo({ 'prompts/existing.md': '# Existing\n' });
+  commitFiles(dir, {
+    'prompts/existing.md': '# Updated\nPlaceholders: `prompts/...` and `docs/.../README.md`\nMissing: `docs/guide/orchestration...md`\n',
+  });
+  const r = runCheck(dir, 'main');
+  assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`);
+  assert.equal(r.stdout, 'prompts/existing.md: unresolved pointer docs/guide/orchestration...md (missing path)\n');
+});
+
 test('extractPointers covers tools/ and guards/ pointers', () => {
   assert.deepEqual(
     extractPointers('Run `tools/ask-gemini/ask-gemini.mjs`; see `guards/global/tool-cap-block/`.'),
