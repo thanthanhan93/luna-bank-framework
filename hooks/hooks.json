@@ -42,6 +42,26 @@
         ]
       },
       {
+        "matcher": "resume|fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context glossary --group",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context protocol --part 1 --group",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" context protocol --part 2 --group",
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "matcher": "startup|resume|clear|compact|fork",
         "hooks": [
           {

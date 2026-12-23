@@ -7,7 +7,15 @@ import { spawnProc } from '../../testkit/proc.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { appendInbox, dropLesson } from '../../entity/group-memory.mjs';
 import { filterOwnerMessages } from '../../source/owner-messages.mjs';
-import { learnGroup } from './group-learn.mjs';
+import { learnGroup as realLearnGroup } from './group-learn.mjs';
+
+const cleanHome = tmp('group-learn-home-');
+const learnGroup = opts => realLearnGroup({ home: cleanHome, ...opts });
+const enableGroupMemory = (home, startedAt) => {
+  const dir = join(home, '.config', 'luna-bank', 'group-memory');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'state.json'), JSON.stringify({ on: true, worktree: '/tmp/worktree', startedAt, backups: [], createdDirs: [] }));
+};
 
 const scanModel = cfg('group_memory.learn_scan_model');
 
@@ -433,6 +441,144 @@ test('failed first run keeps its initial window so a later run still reads those
   assert.equal(res2.error, undefined);
   assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Do the smoke test first\./);
   assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(laterMs).toISOString());
+});
+
+test('first learning run days after enabling starts from state startedAt and learns older owner words', async () => {
+  const { base, bank, dir, repo } = setup();
+  const home = join(base, 'home');
+  const startedAt = '2026-12-23T08:00:00.000Z';
+  const nowMs = Date.parse('2026-12-25T20:00:00.000Z');
+  const msgMs = Date.parse('2026-12-23T12:00:00.000Z');
+  enableGroupMemory(home, startedAt);
+  const m = msg(repo, 'always run the smoke test');
+  let seenSince;
+  const reader = ({ sinceMs: s, untilMs: u }) => {
+    seenSince = s;
+    return msgMs >= s && msgMs < u ? [m] : [];
+  };
+  const goodAsk = async req => (req.model === scanModel
+    ? { text: '1 | always run the smoke test | Do the smoke test first.', cost: 0.1 }
+    : { text: '1 | ADD | guide | Do the smoke test first.', cost: 0.1 });
+  const res = await learnGroup({ name: 'cds', bank, home, dry: false, nowMs, ask: goodAsk, reader });
+  assert.equal(res.error, undefined);
+  assert.equal(seenSince, Date.parse(startedAt));
+  assert.doesNotMatch(res.report, /Nothing changed/);
+  assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Do the smoke test first\./);
+  assert.equal(JSON.parse(readFileSync(join(bank, '.cache', 'group-learn', 'cds.json'), 'utf8')).lastRunAt, new Date(nowMs).toISOString());
+});
+
+test('first run uses the earlier of pending window and state startedAt', async () => {
+  const { base, bank } = setup();
+  const home = join(base, 'home');
+  const startedAt = '2026-12-23T08:00:00.000Z';
+  const pendingMs = Date.parse('2026-12-23T12:00:00.000Z');
+  const nowMs = Date.parse('2026-12-25T20:00:00.000Z');
+  enableGroupMemory(home, startedAt);
+  let seenSince;
+  const res = await learnGroup({
+    name: 'cds', bank, home, dry: false, nowMs, initialSinceMs: pendingMs,
+    ask: async () => ({ text: '', cost: 0 }),
+    reader: ({ sinceMs: s }) => { seenSince = s; return []; },
+  });
+  assert.equal(res.error, undefined);
+  assert.equal(seenSince, Date.parse(startedAt));
+});
+
+test('group learn without --group on unreadable groups dir persists pending window from state startedAt and a 25h retry learns day-23 words', async t => {
+  const { base, bank, dir, repo } = setup();
+  const home = join(base, 'home');
+  mkdirSync(home, { recursive: true });
+  const startedAt = '2026-12-23T08:00:00.000Z';
+  enableGroupMemory(home, startedAt);
+  const nowMs = Date.parse('2026-12-25T20:00:00.000Z');
+  const msgMs = Date.parse('2026-12-23T12:00:00.000Z');
+  const groupsDir = join(bank, 'groups');
+  const pendingFile = join(bank, '.cache', 'group-learn', 'pending-window.json');
+  chmodSync(groupsDir, 0o000);
+  try {
+    try { readdirSync(groupsDir); t.skip('directory mode does not deny read'); return; }
+    catch {}
+    const res = await spawnProc('node', [SCRIPT, 'group', 'learn', '--now', new Date(nowMs).toISOString()], { env: cliEnv(home, bank), cwd: repo, t }).done;
+    assert.equal(res.code, 1);
+    assert.equal(JSON.parse(readFileSync(pendingFile, 'utf8')).windowStart, startedAt);
+  } finally {
+    chmodSync(groupsDir, 0o755);
+  }
+  const laterMs = nowMs + 25 * 3600000;
+  const projectDir = join(home, '.claude', 'projects', 'p');
+  mkdirSync(projectDir, { recursive: true });
+  const transcript = join(projectDir, 's.jsonl');
+  writeFileSync(transcript, [
+    { type: 'assistant', timestamp: new Date(msgMs - 60000).toISOString(), cwd: repo, message: { content: 'assistant says hi' } },
+    { type: 'user', timestamp: new Date(msgMs).toISOString(), cwd: repo, message: { content: 'always run the smoke test' } },
+  ].map(r => JSON.stringify(r)).join('\n') + '\n');
+  const mt = laterMs / 1000;
+  utimesSync(transcript, mt, mt);
+  const stubs = join(base, 'stubs');
+  mkdirSync(stubs, { recursive: true });
+  const claude = join(stubs, 'claude');
+  writeFileSync(claude, [
+    '#!/bin/sh',
+    'cat >/dev/null',
+    'case "$*" in',
+    '  *"--model opus"*) printf \'%s\' \'{"result":"1 | ADD | guide | Do the smoke test first.","total_cost_usd":0}\' ;;',
+    '  *) printf \'%s\' \'{"result":"1 | always run the smoke test | Do the smoke test first.","total_cost_usd":0}\' ;;',
+    'esac',
+  ].join('\n'));
+  chmodSync(claude, 0o755);
+  const env = { PATH: `${stubs}:${BASE}`, HOME: home, MEMORY_BANK: bank };
+  const res2 = await spawnProc('node', [SCRIPT, 'group', 'learn', '--now', new Date(laterMs).toISOString()], { env, cwd: repo, t }).done;
+  assert.equal(res2.code, 0, res2.err + res2.out);
+  assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Do the smoke test first\./);
+  assert.equal(JSON.parse(readFileSync(join(bank, '.cache', 'group-learn', 'cds.json'), 'utf8')).lastRunAt, new Date(laterMs).toISOString());
+  assert.equal(existsSync(pendingFile), false);
+});
+
+test('group learn --group on unreadable groups dir persists cursor from state startedAt', async t => {
+  const { base, bank, repo } = setup();
+  const home = join(base, 'home');
+  mkdirSync(home, { recursive: true });
+  const startedAt = '2026-12-23T08:00:00.000Z';
+  enableGroupMemory(home, startedAt);
+  const nowMs = Date.parse('2026-12-25T20:00:00.000Z');
+  const groupsDir = join(bank, 'groups');
+  const cursorFile = join(bank, '.cache', 'group-learn', 'cds.json');
+  const pendingFile = join(bank, '.cache', 'group-learn', 'pending-window.json');
+  chmodSync(groupsDir, 0o000);
+  try {
+    try { readdirSync(groupsDir); t.skip('directory mode does not deny read'); return; }
+    catch {}
+    const res = await spawnProc('node', [SCRIPT, 'group', 'learn', '--group', 'cds', '--now', new Date(nowMs).toISOString()], { env: cliEnv(home, bank), cwd: repo, t }).done;
+    assert.notEqual(res.code, 0);
+    assert.doesNotMatch(`${res.err}${res.out}`, /unknown group/);
+    assert.equal(existsSync(cursorFile), true);
+    assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, startedAt);
+    assert.equal(existsSync(pendingFile), false);
+  } finally {
+    chmodSync(groupsDir, 0o755);
+  }
+});
+
+test('group learn --group on unreadable group dir keeps state startedAt in the initial cursor', async t => {
+  const { base, bank, dir, repo } = setup();
+  const home = join(base, 'home');
+  mkdirSync(home, { recursive: true });
+  const startedAt = '2026-12-23T08:00:00.000Z';
+  enableGroupMemory(home, startedAt);
+  const nowMs = Date.parse('2026-12-25T20:00:00.000Z');
+  const cursorFile = join(bank, '.cache', 'group-learn', 'cds.json');
+  chmodSync(dir, 0o000);
+  try {
+    try { readFileSync(join(dir, 'group.json')); t.skip('directory mode does not deny read'); return; }
+    catch {}
+    const res = await spawnProc('node', [SCRIPT, 'group', 'learn', '--group', 'cds', '--now', new Date(nowMs).toISOString()], { env: cliEnv(home, bank), cwd: repo, t }).done;
+    assert.notEqual(res.code, 0);
+    assert.match(`${res.err}${res.out}`, /cds: error/);
+    assert.equal(existsSync(cursorFile), true);
+    assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, startedAt);
+  } finally {
+    chmodSync(dir, 0o755);
+  }
 });
 
 test('long owner message keeps the correction after char 900 for scan and guide', async () => {

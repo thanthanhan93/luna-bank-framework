@@ -541,7 +541,7 @@ test('opencode: --global adds global rules; old --no-mirror flag ignored; contex
   assert.doesNotMatch(r1.stdout, /GLOBAL RULE/);
   for (const args of [['paths', 'src/a/x.ts'], ['paths'], ['nope'], []]) {
     const r = run(bank, repo, 'context', ...args);
-    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| index \| skills \| glossary \| protocol \[--part 1\|2\] \| agent <role>/);
+    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| index \| skills \| glossary \[--group\] \| protocol \[--part 1\|2\] \[--group\] \| agent <role>/);
   }
 });
 
@@ -821,6 +821,71 @@ test('Claude worker group-memory hooks split full me.md and guide under the 1000
     const r = hook(args);
     assert.equal(r.status, 0, args.join(' '));
     assert.ok(r.stdout.length <= 10000, `main ${args.join(' ')} stdout ${r.stdout.length}`);
+  }
+});
+
+test('Claude SessionStart resume/fork with group memory delivers full me.md, protocol part 1 and full guide to main, me.md and guide to worker', () => {
+  const base = tmp('ctx-resume-group-');
+  const home = join(base, 'home'), bank = join(base, 'bank'), repo = mkrepo('gresume');
+  mkdirSync(join(home, '.config', 'luna-bank', 'group-memory'), { recursive: true });
+  writeFileSync(join(home, '.config', 'luna-bank', 'group-memory', 'state.json'), JSON.stringify({ on: true, worktree: '/tmp/worktree', startedAt: '2026-12-23T00:00:00.000Z', backups: [], createdDirs: [] }));
+  /** @param {string} heading @param {string} marker @param {number} n @param {number} width */
+  const section = (heading, marker, n, width) => `${heading}\n` + Array.from({ length: n }, (_, i) => `- ${marker} line ${i} ${'x'.repeat(width)}`).join('\n') + '\n';
+  const meText = [
+    section('## Replies', 'ME_REPLIES', 20, 70),
+    section('## Decisions', 'ME_DECISIONS', 20, 70),
+    section('## Before acting', 'ME_BEFORE', 12, 70),
+    section('## Evidence', 'ME_EVIDENCE', 10, 70),
+    section('## Delivery', 'ME_DELIVERY', 5, 70),
+  ].join('\n');
+  const guideText = section('## Guide', 'GUIDE_LINE', 75, 60);
+  assert.ok(meText.length >= 5800 && meText.length <= 6600, `me ${meText.length}`);
+  assert.ok(guideText.length >= 5800 && guideText.length <= 6600, `guide ${guideText.length}`);
+  put(bank, 'me.md', meText);
+  put(bank, 'groups/cds/group.json', JSON.stringify({ repos: [repo], bots: [] }));
+  put(bank, 'groups/cds/guide.md', guideText);
+  writeFileSync(join(bank, 'groups/cds/inbox.jsonl'), JSON.stringify({ at: '2026-12-23T00:00:00.000Z', text: 'INBOX_OWNER_WORD' }) + '\n');
+  const env = { ...process.env, HOME: home, MEMORY_BANK: bank };
+  const workerEnv = { ...env, ORCA_TERMINAL_HANDLE: 'term_w' };
+  assert.equal(spawnBank(['role-register', '--terminal', 'term_w', '--role', 'implementer'], { env, cwd: repo }).status, 0);
+  const ss = JSON.parse(readFileSync(new URL('../../../hooks/hooks.json', import.meta.url), 'utf8')).hooks.SessionStart;
+  /** @param {string} ev */
+  const resumeCmds = ev => ss.filter(g => new RegExp(`^(?:${g.matcher})$`).test(ev))
+    .flatMap(g => g.hooks.map(h => h.command.split('bank.mjs" ')[1]))
+    .filter(c => c.startsWith('context '));
+  /** @param {string} ev @param {Record<string, string>} e */
+  const runHooks = (ev, e) => resumeCmds(ev).map(c => {
+    const r = spawnBank(c.split(' '), { env: e, cwd: repo });
+    assert.equal(r.status, 0, c);
+    assert.ok(r.stdout.length <= 10000, `${c}: stdout ${r.stdout.length}`);
+    return [c, r.stdout];
+  });
+  for (const ev of ['resume', 'fork']) {
+    const cmds = resumeCmds(ev);
+    assert.ok(!cmds.includes('context glossary') && !cmds.some(c => /^context protocol(?: --part \d)?$/.test(c)), `${ev} skips non-group glossary/protocol`);
+    for (const c of ['context glossary --group', 'context protocol --part 1 --group', 'context protocol --part 2 --group']) assert.ok(cmds.includes(c), `${ev} runs ${c}`);
+    const main = Object.fromEntries(runHooks(ev, env));
+    const mainAll = Object.values(main).join('\n');
+    for (const m of ['# How I work (me.md)', '## Replies', 'ME_REPLIES line 0 ', '## Decisions', 'ME_DECISIONS line 0 ', 'ME_DELIVERY line 4 ', '# Group memory protocol', '# Group cds guide', 'GUIDE_LINE line 0 ', 'GUIDE_LINE line 74 ']) assert.ok(mainAll.includes(m), `${ev} main has ${m}`);
+    assert.match(main['context glossary --group'], /## Replies[\s\S]*## Decisions[\s\S]*INBOX_OWNER_WORD/);
+    assert.match(main['context protocol --part 1 --group'], /# Group memory protocol/);
+    assert.match(main['context protocol --part 2 --group'], /# Group cds guide[\s\S]*GUIDE_LINE line 74 /);
+    assert.doesNotMatch(main['context protocol --part 2 --group'], /# How I work/);
+    const worker = Object.fromEntries(runHooks(ev, workerEnv));
+    const workerAll = Object.values(worker).join('\n');
+    for (const m of ['# How I work (me.md)', '## Replies', 'ME_REPLIES line 0 ', '## Decisions', 'ME_DECISIONS line 0 ', 'ME_DELIVERY line 4 ', '# Group cds guide', 'GUIDE_LINE line 0 ', 'GUIDE_LINE line 74 ']) assert.ok(workerAll.includes(m), `${ev} worker has ${m}`);
+    assert.equal(worker['context glossary --group'], '');
+    assert.equal(worker['context protocol --part 1 --group'], '');
+    assert.match(worker['context protocol --part 2 --group'], /GUIDE_LINE line 74 /);
+    assert.doesNotMatch(worker['context protocol --part 2 --group'], /# How I work/);
+  }
+  const offEnv = { ...process.env, HOME: join(base, 'home-off'), MEMORY_BANK: bank };
+  mkdirSync(offEnv.HOME, { recursive: true });
+  for (const args of [['context', 'glossary', '--group'], ['context', 'protocol', '--part', '1', '--group'], ['context', 'protocol', '--part', '2', '--group']]) {
+    const r = spawnBank(args, { env: offEnv, cwd: repo });
+    assert.equal(r.status, 0, args.join(' '));
+    assert.equal(r.stdout, '', args.join(' '));
+    assert.equal(r.stderr, '', args.join(' '));
   }
 });
 

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { spawnProc } from '../../testkit/proc.mjs';
-import { tmp, mkput, g, run, mkrepo, SCRIPT, mkEnv, waitUntil } from '../../testkit.mjs';
+import { tmp, mkput, g, run, mkrepo, spawnBank, SCRIPT, mkEnv, waitUntil } from '../../testkit.mjs';
 import { MOMENT_OF } from '../../entity/guard.mjs';
 
 
@@ -521,16 +521,27 @@ test('hooks.json: SessionStart skips glossary and protocol on resume; rules and 
   const ss = readJson(new URL('../../../hooks/hooks.json', import.meta.url)).hooks.SessionStart;
   /** @param {HookGroup} g */
   const names = g => g.hooks.map(x => x.command.split('bank.mjs" ')[1]);
-  assert.equal(ss.length, 3);
+  assert.equal(ss.length, 4);
   assert.equal(ss[0].matcher, 'startup|clear|compact');
   assert.ok(!ss[0].matcher.includes('resume'));
   assert.deepEqual(names(ss[0]), ['context glossary', 'context protocol --part 1', 'context protocol --part 2', 'guard run subagent-start --cli claude']);
   assert.deepEqual(ss[0].hooks.map((/** @type {HookGroup['hooks'][number]} */ h) => h.timeout), [10, 10, 10, 10]);
   assert.ok(ss[1].matcher.includes('resume'));
   assert.ok(!ss[0].matcher.includes('fork'));
-  assert.ok(ss[1].matcher.includes('fork') && ss[2].matcher.includes('fork'));
+  assert.ok(ss[1].matcher.includes('fork') && ss[2].matcher.includes('fork') && ss[3].matcher.includes('fork'));
   assert.deepEqual(names(ss[1]), ['context rules', 'context skills']);
-  assert.deepEqual(names(ss[2]), ['skills-sync --hook', 'log-sweep --bg', 'backlog sync --bg', 'audit snapshot --due --bg', 'curate-bg --quiet || true']);
+  assert.equal(ss[2].matcher, 'resume|fork');
+  assert.deepEqual(names(ss[2]), ['context glossary --group', 'context protocol --part 1 --group', 'context protocol --part 2 --group']);
+  assert.deepEqual(ss[2].hooks.map((/** @type {HookGroup['hooks'][number]} */ h) => h.timeout), [10, 10, 10]);
+  assert.deepEqual(names(ss[3]), ['skills-sync --hook', 'log-sweep --bg', 'backlog sync --bg', 'audit snapshot --due --bg', 'curate-bg --quiet || true']);
+  for (const ev of ['resume', 'fork']) {
+    const cmds = ss.filter(g => new RegExp(`^(?:${g.matcher})$`).test(ev)).flatMap(names);
+    assert.ok(!cmds.includes('context glossary'), `${ev} skips non-group glossary`);
+    assert.ok(!cmds.some(c => /^context protocol(?: --part \d)?$/.test(c)), `${ev} skips non-group protocol`);
+    assert.ok(cmds.includes('context glossary --group'), `${ev} runs group glossary`);
+    assert.ok(cmds.includes('context protocol --part 1 --group'), `${ev} runs group protocol part 1`);
+    assert.ok(cmds.includes('context protocol --part 2 --group'), `${ev} runs group protocol part 2`);
+  }
 });
 
 /** @param {HookGroup} g */
@@ -720,20 +731,24 @@ test('Claude Code SessionStart startup/clear/compact: runs glossary, protocol, r
   assert.match(outs['context skills'], /CC SKILL/);
 });
 
-test('Claude Code SessionStart resume/fork: runs rules and skills commands only', () => {
-  const bank = tmp(), repo = mkrepo('cc-rf');
+test('Claude Code SessionStart resume/fork: runs rules, skills and group-only context; group commands print nothing when off', () => {
+  const bank = tmp(), repo = mkrepo('cc-rf'), home = tmp();
   g(repo, 'symbolic-ref', '--short', 'HEAD');
   put(bank, 'rules/cc-rf/r.md', '---\nsource: x\ncreated: 2026-01-01\n---\nRF RULE\n');
   put(bank, 'skills/cc-rf/sk/SKILL.md', '---\nname: sk\ndescription: RF SKILL\nsource: x\ncreated: 2026-01-01\n---\nbody\n');
+  const env = { ...process.env, HOME: home, MEMORY_BANK: bank };
   for (const ev of ['resume', 'fork']) {
     const cmds = sessionStartCmds(ev).filter(c => c.startsWith('context '));
-    assert.deepEqual(cmds, ['context rules', 'context skills'], ev);
-    assert.ok(!cmds.some(c => c.startsWith('context protocol')), `${ev} runs no protocol`);
+    assert.deepEqual(cmds, ['context rules', 'context skills', 'context glossary --group', 'context protocol --part 1 --group', 'context protocol --part 2 --group'], ev);
+    assert.ok(!cmds.includes('context glossary'), `${ev} skips non-group glossary`);
+    for (const c of ['context protocol', 'context protocol --part 1', 'context protocol --part 2']) assert.ok(!cmds.includes(c), `${ev} skips non-group ${c}`);
   }
   for (const c of sessionStartCmds('resume').filter(c => c.startsWith('context '))) {
-    const r = run(bank, repo, ...c.split(' '));
+    const r = spawnBank(c.split(' '), { env, cwd: repo });
     assert.equal(r.status, 0, c);
-    assert.ok(r.stdout.length > 0, c);
+    assert.equal(r.stderr, '', c);
+    if (c.endsWith('--group')) assert.equal(r.stdout, '', `${c} prints nothing with group memory off`);
+    else assert.ok(r.stdout.length > 0, c);
   }
 });
 

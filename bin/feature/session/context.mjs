@@ -303,7 +303,7 @@ export async function contextMain([sub, ...rest]) {
   if (sub === 'subagent') return subagentMain(rest);
   if (sub === 'group') return groupNotebookMain(rest);
   if (![...CONTEXT_LAYERS.map(l => l.context), 'glossary', 'protocol'].includes(sub)) {
-    console.error('usage: bank context <rules [--global] | index | skills | glossary | protocol [--part 1|2] | agent <role> | group <name> | role [--session <id>] | subagent --cli <claude|opencode> | off|on [--subagent] [name...] | status>');
+    console.error('usage: bank context <rules [--global] | index | skills | glossary [--group] | protocol [--part 1|2] [--group] | agent <role> | group <name> | role [--session <id>] | subagent --cli <claude|opencode> | off|on [--subagent] [name...] | status>');
     return 0;
   }
   const partArg = sub === 'protocol' && rest.includes('--part') ? rest[rest.indexOf('--part') + 1] : '';
@@ -313,8 +313,9 @@ export async function contextMain([sub, ...rest]) {
   }
   if (sub === 'rules' && !existsSync(BANK)) { console.error(NO_BANK); return 0; } // stderr: Claude Code adds hook stdout to the model context, and with no bank nothing should reach the model
   if (!existsSync(BANK)) return 0;
-  const handle = orcaTerminalHandle(), roleInfo = await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: `context ${sub}` });
   const groupOn = isGroupMemoryOn();
+  if (rest.includes('--group') && (sub === 'glossary' || sub === 'protocol') && !groupOn) return 0;
+  const handle = orcaTerminalHandle(), roleInfo = await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: `context ${sub}` });
   if (roleInfo.mode === 'worker') {
     const allowed = /** @type {readonly string[]} */ (SUBAGENT_SWITCHABLE).includes(sub) || (groupOn && sub === 'protocol');
     if (!allowed || ((sub === 'rules' || sub === 'skills') && isOff(BANK, sub, 'subagent'))) return 0;

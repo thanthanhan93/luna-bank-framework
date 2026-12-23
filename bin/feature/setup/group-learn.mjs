@@ -3,13 +3,13 @@ import { mkdtempSync, mkdirSync, existsSync, lstatSync, readFileSync, readdirSyn
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { BANK } from '../../infra/roots.mjs';
+import { BANK, HOME } from '../../infra/roots.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { realOrSelf, underDir } from '../../infra/fs.mjs';
 import { repoRoot } from '../../infra/git.mjs';
 import { today } from '../../infra/time.mjs';
 import { cacheRoot, initCacheDir } from '../../entity/cache.mjs';
-import { readGroups, readCases, casesPath, recordCase, isDroppedLine, redactText, guidePath, howtoDir, snapshotInboxRaw, clearProcessedInbox, withGroupWriteLock, groupsRoot, groupDir } from '../../entity/group-memory.mjs';
+import { readGroups, readCases, casesPath, recordCase, isDroppedLine, redactText, guidePath, howtoDir, snapshotInboxRaw, clearProcessedInbox, withGroupWriteLock, groupsRoot, groupDir, readGroupMemoryState } from '../../entity/group-memory.mjs';
 import { readOwnerMessages } from '../../source/owner-messages.mjs';
 
 const LEARN_USAGE = 'usage: bank group learn [--group <name>] [--dry] [--since <iso|Nd|Nh>] [--now <iso>]';
@@ -84,7 +84,19 @@ function makeRepoLabel(group) {
 const cursorPath = (name, bank) => join(cacheRoot(bank), 'group-learn', `${name}.json`);
 const pendingWindowPath = bank => join(cacheRoot(bank), 'group-learn', 'pending-window.json');
 
-function cursorSince(name, bank, nowMs, initialSinceMs) {
+function startedAtMs(home) {
+  const state = readGroupMemoryState(home);
+  if (!state || state.on !== true) return undefined;
+  const t = Date.parse(state.startedAt);
+  return Number.isFinite(t) ? t : undefined;
+}
+
+function firstRunSinceMs(nowMs, pendingStartMs, home) {
+  const starts = [startedAtMs(home), Number.isFinite(pendingStartMs) ? Number(pendingStartMs) : undefined].filter(Number.isFinite);
+  return starts.length ? Math.min(...starts) : nowMs - cfg('group_memory.first_run_window_ms');
+}
+
+function cursorSince(name, bank, nowMs, initialSinceMs, home) {
   const f = cursorPath(name, bank);
   if (existsSync(f)) {
     try {
@@ -94,7 +106,7 @@ function cursorSince(name, bank, nowMs, initialSinceMs) {
       console.error(`bank: group learn: cursor ${f}: invalid lastRunAt`);
     } catch (e) { console.error(`bank: group learn: cursor ${f}: ${/** @type {Error} */ (e).message}`); }
   }
-  return Number.isFinite(initialSinceMs) ? Number(initialSinceMs) : nowMs - cfg('group_memory.first_run_window_ms');
+  return firstRunSinceMs(nowMs, initialSinceMs, home);
 }
 
 function writeCursor(name, bank, data) {
@@ -483,11 +495,11 @@ function buildReport({ name, untilMs, files, changes, meProposals, unsure, unsur
   return lines.join('\n');
 }
 
-export async function learnGroup({ name, bank = BANK, dry = false, nowMs = Date.now(), sinceMs, initialSinceMs, ask = askClaude, reader = readOwnerMessages } = {}) {
+export async function learnGroup({ name, bank = BANK, home = HOME, dry = false, nowMs = Date.now(), sinceMs, initialSinceMs, ask = askClaude, reader = readOwnerMessages } = {}) {
   const untilMs = nowMs;
   const at = new Date(untilMs).toISOString();
   let cost = 0;
-  const resolvedSince = sinceMs === undefined ? cursorSince(name, bank, nowMs, initialSinceMs) : sinceMs;
+  const resolvedSince = sinceMs === undefined ? cursorSince(name, bank, nowMs, initialSinceMs, home) : sinceMs;
   if (!dry && sinceMs === undefined && !existsSync(cursorPath(name, bank))) {
     writeCursor(name, bank, { lastRunAt: new Date(resolvedSince).toISOString(), cost: 0 });
   }
@@ -645,18 +657,21 @@ function groupNames(bank) {
   return { names: entries.filter(e => isGroupEntry(root, e)).map(e => e.name).sort(), error: '' };
 }
 
-function persistPendingOnUnreadableGroups(bank, opts, nowMs, sinceMs) {
+function persistPendingOnUnreadableGroups(bank, opts, nowMs, sinceMs, home) {
   if (opts.dry) return;
+  const start = sinceMs === undefined
+    ? firstRunSinceMs(nowMs, readPendingWindow(bank) ?? undefined, home)
+    : nowMs - cfg('group_memory.first_run_window_ms');
   if (opts.group) {
     if (sinceMs === undefined && !existsSync(cursorPath(opts.group, bank))) {
-      writeCursor(opts.group, bank, { lastRunAt: new Date(nowMs - cfg('group_memory.first_run_window_ms')).toISOString(), cost: 0 });
+      writeCursor(opts.group, bank, { lastRunAt: new Date(start).toISOString(), cost: 0 });
     }
     return;
   }
-  writePendingWindow(bank, nowMs - cfg('group_memory.first_run_window_ms'));
+  writePendingWindow(bank, start);
 }
 
-export async function runLearn(args = [], { bank = BANK, ask, out = s => process.stdout.write(s) } = {}) {
+export async function runLearn(args = [], { bank = BANK, home = HOME, ask, out = s => process.stdout.write(s) } = {}) {
   const opts = parseLearnArgs(args);
   if (opts.error) { console.error(`${opts.error}\n${LEARN_USAGE}`); return 2; }
   const nowMs = opts.nowMs ?? Date.now();
@@ -668,7 +683,7 @@ export async function runLearn(args = [], { bank = BANK, ask, out = s => process
   }
   const listed = groupNames(bank);
   if (listed.error) {
-    persistPendingOnUnreadableGroups(bank, opts, nowMs, sinceMs);
+    persistPendingOnUnreadableGroups(bank, opts, nowMs, sinceMs, home);
     console.error(`bank: group learn: ${listed.error}`);
     return 1;
   }
@@ -685,7 +700,7 @@ export async function runLearn(args = [], { bank = BANK, ask, out = s => process
     out(`# Group ${name}\n`);
     let res;
     try {
-      res = await learnGroup({ name, bank, dry: opts.dry, nowMs, sinceMs, initialSinceMs: pendingStart ?? undefined, ask });
+      res = await learnGroup({ name, bank, home, dry: opts.dry, nowMs, sinceMs, initialSinceMs: pendingStart ?? undefined, ask });
     } catch (e) {
       console.error(`bank: group learn: ${name}: ${/** @type {Error} */ (e).message}`);
       out(`${name}: error: ${/** @type {Error} */ (e).message}\n`);
