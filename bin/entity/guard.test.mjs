@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, symlinkSync } from 'node:fs';
+import { mkdirSync, symlinkSync, readFileSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, put } from '../testkit.mjs';
 import * as g from './guard.mjs';
@@ -233,6 +233,37 @@ test('staleGuardFolders: skips a symlinked bank guards root, scope or guard fold
   symlinkSync(join(store, 'guards/global/store'), join(linkedFolder, 'guards/global/store'), 'dir');
   symlinkSync(join(store, 'guards/global/dangling'), join(linkedFolder, 'guards/global/dangling'));
   assert.deepEqual(stale(root, linkedFolder), []);
+});
+
+test('deployGuardFolder: copies over a symlinked guards root or scope without deleting files in the target', () => {
+  for (const kind of ['root', 'scope']) {
+    const src = tmp(), store = tmp(), bank = tmp();
+    put(src, 'GUARD.md', 'new\n');
+    put(store, 'guards/global/g-one/GUARD.md', 'old\n');
+    put(store, 'guards/global/g-one/sentinel.txt', 'keep\n');
+    if (kind === 'scope') mkdirSync(join(bank, 'guards'), { recursive: true });
+    const linked = kind === 'root' ? join(bank, 'guards') : join(bank, 'guards/global');
+    symlinkSync(kind === 'root' ? join(store, 'guards') : join(store, 'guards/global'), linked, 'dir');
+    const dest = join(bank, 'guards/global/g-one');
+    g.deployGuardFolder(src, dest);
+    assert.equal(readFileSync(join(dest, 'GUARD.md'), 'utf8'), 'new\n');
+    assert.equal(readFileSync(join(dest, 'sentinel.txt'), 'utf8'), 'keep\n');
+    assert.ok(lstatSync(linked).isSymbolicLink());
+  }
+});
+
+test('deployGuardFolder: copies into the target of a symlinked guard folder without deleting its files', () => {
+  const src = tmp(), store = tmp(), bank = tmp();
+  put(src, 'GUARD.md', 'new\n');
+  put(store, 'target/GUARD.md', 'old\n');
+  put(store, 'target/sentinel.txt', 'keep\n');
+  mkdirSync(join(bank, 'guards/global'), { recursive: true });
+  const dest = join(bank, 'guards/global/g-one');
+  symlinkSync(join(store, 'target'), dest, 'dir');
+  g.deployGuardFolder(src, dest);
+  assert.equal(readFileSync(join(store, 'target/GUARD.md'), 'utf8'), 'new\n');
+  assert.equal(readFileSync(join(store, 'target/sentinel.txt'), 'utf8'), 'keep\n');
+  assert.ok(lstatSync(dest).isSymbolicLink());
 });
 
 test('readGuards: unreadable GUARD.md returns error unreadable with empty fields', () => {

@@ -1,6 +1,6 @@
 // Guard entity: the one owner of guards/<scope>/<id>/GUARD.md (declaration read, content-hash version), of the repo-to-bank folder mirror (`bank setup`) and of its match check (`bank check`) and of the cell map (the routed moment and effect pairs) and the effect names.
 import { join, dirname } from 'node:path';
-import { readFileSync, existsSync, readdirSync, cpSync, rmSync, mkdirSync, lstatSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, cpSync, rmSync, mkdirSync, lstatSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { BANK } from '../infra/roots.mjs';
 import { dirs } from '../infra/fs.mjs';
@@ -70,10 +70,16 @@ export const guardDeployState = (root, bank = BANK) => [...guardFolders(root)].m
   return { scope, id, src: dir, dest, state: guardCopyState(dir, dest) };
 });
 
-/** Replaces dest with a file-for-file copy of src (extra files in dest are removed). @param {string} src @param {string} dest */
+/** Replaces dest with a file-for-file copy of src (extra files in dest are removed). When the bank guards root, the scope or dest is a symlink, copies over dest without deleting anything, so no deletion goes through the link. @param {string} src @param {string} dest */
 export function deployGuardFolder(src, dest) {
+  const scope = dirname(dest);
+  const isLink = p => lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+  if ([dirname(scope), scope, dest].some(isLink)) {
+    cpSync(src, isLink(dest) ? realpathSync(dest) : dest, { recursive: true });
+    return;
+  }
   rmSync(dest, { recursive: true, force: true });
-  mkdirSync(dirname(dest), { recursive: true });
+  mkdirSync(scope, { recursive: true });
   cpSync(src, dest, { recursive: true });
 }
 

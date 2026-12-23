@@ -643,3 +643,22 @@ test('setup leaves a bank guard behind a symlinked guards root, scope or guard f
     assert.ok(lstatSync(linked).isSymbolicLink());
   }
 });
+
+test('setup with a symlinked scope copies a differing guard copy over the link without deleting a sentinel beside it', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const bank = join(home, 'bank'), store = tmp(), env = claudeEnv(home);
+  mkdirSync(join(bank, 'rules/global'), { recursive: true });
+  const repoGuard = join(ROOT_DIR, 'guards/global/tool-cap-warn');
+  const target = join(store, 'guards/global');
+  cpSync(repoGuard, join(target, 'tool-cap-warn'), { recursive: true });
+  writeFileSync(join(target, 'tool-cap-warn/GUARD.md'), 'stale\n');
+  writeFileSync(join(target, 'tool-cap-warn/sentinel.txt'), 'keep\n');
+  mkdirSync(join(bank, 'guards'), { recursive: true });
+  symlinkSync(target, join(bank, 'guards/global'), 'dir');
+  const r = run(env, 'setup');
+  assert.doesNotMatch(r.stdout, /^removed /m);
+  assert.match(r.stdout, /^updated <bank>\/guards\/global\/tool-cap-warn$/m);
+  assert.ok(lstatSync(join(bank, 'guards/global')).isSymbolicLink());
+  assert.ok(readFileSync(join(target, 'tool-cap-warn/GUARD.md')).equals(readFileSync(join(repoGuard, 'GUARD.md'))));
+  assert.equal(readFileSync(join(target, 'tool-cap-warn/sentinel.txt'), 'utf8'), 'keep\n');
+});
