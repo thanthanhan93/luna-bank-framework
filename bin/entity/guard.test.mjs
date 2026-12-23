@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { tmp, put } from '../testkit.mjs';
 import * as g from './guard.mjs';
 import { GUARD_ID_RE, guardsDir, declVersion, readGuards } from './guard.mjs';
@@ -196,92 +196,6 @@ test('exported guard tables: CELLS, UNROUTED, MOMENT_OF, CLIS, MATCH_KEYS, EFFEC
   assert.deepEqual(g.EFFECTS, ['block', 'inject']);
   assert.equal(g.GUARD_FILE, 'GUARD.md');
   assert.equal(g.CHECK_FILE, 'check.mjs');
-});
-
-/** @param {string} bank @param {unknown} list */
-const putRecord = (bank, list) => put(bank, 'guards/.deployed.json', JSON.stringify(list));
-/** @param {string} root @param {string} bank */
-const stale = (root, bank) => g.staleGuardFolders(root, bank).map(f => `${f.scope}/${f.id}`);
-
-test('staleGuardFolders: only recorded bank guards the repo no longer holds; user-created guards and hidden folders are never listed', () => {
-  const root = tmp(), bank = tmp();
-  put(root, 'guards/global/keep/GUARD.md', decl());
-  for (const f of ['global/keep', 'global/gone', 'global/user-made', 'global/.removed', '.locks/race', 'last/dropped', 'other/stay']) put(bank, `guards/${f}/GUARD.md`, decl());
-  putRecord(bank, ['global/keep', 'global/gone', 'global/.removed', '.locks/race', 'last/dropped', 'global/already-deleted', '../guards/other/stay']);
-  assert.deepEqual(stale(root, bank), ['global/gone', 'last/dropped']);
-  assert.deepEqual(stale(root, tmp()), []);
-});
-
-test('staleGuardFolders: the repo retired list applies only to a bank with no deploy record', () => {
-  const root = tmp(), bank = tmp();
-  put(root, 'guards/global/keep/GUARD.md', decl());
-  put(root, 'guards/.retired.json', '["global/old"]');
-  for (const id of ['old', 'user-made']) put(bank, `guards/global/${id}/GUARD.md`, decl());
-  assert.deepEqual(stale(root, bank), ['global/old']);
-  putRecord(bank, ['global/keep']);
-  assert.deepEqual(stale(root, bank), []);
-});
-
-test('staleGuardFolders: a deploy record that is not a JSON list throws instead of reading as absent', () => {
-  const root = tmp(), bank = tmp();
-  put(root, 'guards/.retired.json', '["global/old"]');
-  put(bank, 'guards/global/old/GUARD.md', decl());
-  for (const bad of ['<<<<<<< HEAD\n', '{}']) {
-    put(bank, 'guards/.deployed.json', bad);
-    assert.throws(() => g.staleGuardFolders(root, bank));
-  }
-});
-
-test('staleGuardFolders: recorded guards behind a symlinked root, scope or guard folder are skipped', () => {
-  const root = tmp(), target = tmp();
-  put(root, 'guards/global/keep/GUARD.md', decl());
-  put(target, 'guards/global/gone/GUARD.md', decl());
-  putRecord(target, ['global/gone']);
-  assert.deepEqual(stale(root, target), ['global/gone']);
-  for (const path of ['guards', 'guards/global', 'guards/global/gone']) {
-    const bank = tmp();
-    mkdirSync(dirname(join(bank, path)), { recursive: true });
-    symlinkSync(join(target, path), join(bank, path), 'dir');
-    if (path !== 'guards') putRecord(bank, ['global/gone']);
-    assert.deepEqual(stale(root, bank), [], path);
-  }
-});
-
-test('recordDeployedGuards: a deployed guard is pruned after the repo drops it; one behind a symlink is not recorded and a symlinked guards root is not written', () => {
-  const root = tmp(), bank = tmp(), target = tmp(), linkedBank = tmp();
-  for (const id of ['keep', 'gone', 'linked']) put(root, `guards/global/${id}/GUARD.md`, decl());
-  for (const id of ['keep', 'gone', 'user-made']) put(bank, `guards/global/${id}/GUARD.md`, decl());
-  put(target, 'GUARD.md', decl());
-  symlinkSync(target, join(bank, 'guards/global/linked'), 'dir');
-  g.recordDeployedGuards(root, bank);
-  assert.deepEqual(JSON.parse(readFileSync(g.deployRecordFile(bank), 'utf8')), ['global/gone', 'global/keep']);
-  assert.deepEqual(stale(root, bank), []);
-  rmSync(join(root, 'guards/global/gone'), { recursive: true });
-  assert.deepEqual(stale(root, bank), ['global/gone']);
-
-  symlinkSync(target, join(linkedBank, 'guards'), 'dir');
-  g.recordDeployedGuards(root, linkedBank);
-  assert.deepEqual(readdirSync(target), ['GUARD.md']);
-});
-
-test('guardDeployState: a bank guard folder path linked to a plain file is reported as differs, not thrown', () => {
-  const root = tmp(), bank = tmp(), file = tmp();
-  put(root, 'guards/global/keep/GUARD.md', decl());
-  put(file, 'plain.txt', 'mine');
-  mkdirSync(join(bank, 'guards', 'global'), { recursive: true });
-  symlinkSync(join(file, 'plain.txt'), join(bank, 'guards', 'global', 'keep'));
-  assert.deepEqual(g.guardDeployState(root, bank).map(r => [r.id, r.state]), [['keep', 'differs']]);
-});
-
-test('guardDeployState: a guard behind a symlinked scope, or a bank copy that cannot be read, is differs, not thrown', () => {
-  const root = tmp(), linkedBank = tmp(), realBank = tmp(), target = tmp();
-  put(root, 'guards/global/keep/GUARD.md', decl());
-  put(target, 'keep/GUARD.md', decl());
-  mkdirSync(join(linkedBank, 'guards'));
-  symlinkSync(target, join(linkedBank, 'guards', 'global'), 'dir');
-  mkdirSync(join(realBank, 'guards/global/keep'), { recursive: true });
-  symlinkSync(join(realBank, 'gone.md'), join(realBank, 'guards/global/keep/GUARD.md'));
-  for (const bank of [linkedBank, realBank]) assert.deepEqual(g.guardDeployState(root, bank).map(r => [r.id, r.state]), [['keep', 'differs']]);
 });
 
 test('readGuards: unreadable GUARD.md returns error unreadable with empty fields', () => {

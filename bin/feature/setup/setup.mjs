@@ -1,5 +1,5 @@
 // `bank setup [--dry]`: idempotent new-machine setup (symlinks, bank skeleton, plugin, pstack pin & sheets, git hooks — a foreign real hook file gets a marked chain block, never a clobber). Never overwrites; prints `ok|created|conflict <path> -> <target>`.
-import { existsSync, mkdirSync, lstatSync, readdirSync, readlinkSync, realpathSync, rmSync, rmdirSync, symlinkSync, unlinkSync, appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, lstatSync, readdirSync, readlinkSync, realpathSync, rmdirSync, symlinkSync, unlinkSync, appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { color } from '../../infra/color.mjs';
@@ -16,7 +16,7 @@ import { DEPENDENCY_SKILLS } from '../../entity/dependency-skill.mjs';
 import { installDependencySkills } from './dependency-install.mjs';
 import { LAYERS, WORK_DIR, DOCS_DIR } from '../../entity/layers.mjs';
 import { AGY_HOOK_KEY, agyHooksFile, agyHookSpec } from '../../entity/agy-hooks.mjs';
-import { guardDeployState, guardDestLinked, deployGuardFolder, staleGuardFolders, deployRecordFile, recordDeployedGuards } from '../../entity/guard.mjs';
+import { guardDeployState, deployGuardFolder } from '../../entity/guard.mjs';
 import { check } from '../bank/check.mjs';
 import { pstackPinStep, pstackStep, pstackSheetsStep } from './setup-pstack.mjs';
 import { botsStep } from './setup-bots.mjs';
@@ -149,37 +149,15 @@ function bankSkeleton() {
   }
 }
 
-function deployGuards() {
+function guardsStep() {
+  section('Guards');
   for (const r of guardDeployState(ROOT)) {
-    if (guardDestLinked(r.scope, r.id)) { conflicts++; say('conflict', r.dest); continue; }
     if (r.state === 'same') { say('ok', r.dest); continue; }
     const verb = r.state === 'missing' ? 'create' : 'update';
     if (DRY) { say(`would ${verb}`, r.dest); continue; }
     deployGuardFolder(r.src, r.dest);
     say(verb === 'create' ? 'created' : 'updated', r.dest);
   }
-}
-
-function pruneGuards() {
-  let stale;
-  try { stale = staleGuardFolders(ROOT); } catch (e) {
-    conflicts++;
-    say('conflict', deployRecordFile());
-    console.error(`bank setup: no guard pruned, unreadable deploy record: ${/** @type {Error} */ (e).message}`);
-    return;
-  }
-  for (const f of stale) {
-    if (DRY) { say('would remove', f.dir); continue; }
-    rmSync(f.dir, { recursive: true, force: true });
-    say('removed', f.dir);
-  }
-  if (!DRY) recordDeployedGuards(ROOT);
-}
-
-function guardsStep() {
-  section('Guards');
-  deployGuards();
-  pruneGuards();
 }
 
 function configAndCliLinks() {
@@ -518,7 +496,7 @@ async function runSetup() {
   bankSkeleton();
   configAndCliLinks();
   globalInstructionsStep();
-  guardsStep();
+  if (existsSync(BANK)) guardsStep();
   const claude = claudeLinks();
   if (!claude) return 1;
   const pstackCtx = { dry: DRY, say, section, shortPath, link, unlinkStale, runClaude, addConflict: () => { conflicts++; } };
