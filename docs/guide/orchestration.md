@@ -141,11 +141,11 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
     | Lead | `role-lead` | `jet-general/glm-5p3-flash` | `gemini-helium` |
     | Escalation (fail review 2 lần) | `opus` | `jet-general/ember-1` | `gemini-4-neon` (mức `high`) |
 
-    Effort mặc định là `medium` (riêng `opencode` dùng `-` — variant mặc định của model, truyền `provider/model` không kèm `#variant`), bot (cho lead) và lead (cho helper) chọn mức khác theo độ phức tạp; trên `agy`, subagent gọi trong session luôn phải nêu đích danh model (tên hiển thị từ `agy models`) vì bỏ trống `Model` sẽ kế thừa model của lead.
+    Effort mặc định là `medium` (riêng `opencode` là `high`, truyền `provider/model#high`) và chỉ là mức khởi điểm: bot (cho lead) và lead (cho helper) chọn mức khác theo độ phức tạp; trên `agy`, subagent gọi trong session luôn phải nêu đích danh model (tên hiển thị từ `agy models`) vì bỏ trống `Model` sẽ kế thừa model của lead.
     Model bạn nêu thắng bảng mặc định; effort không bao giờ vượt đỉnh thang effort của CLI đích.
 
     - `claude`: `--agent claude --model <model> --effort <level>` (thang: `low`, `medium`, `high`, `xhigh`, `max`).
-    - `opencode`: `--agent opencode --model <provider/model>` (không `--effort`, không `#variant` mặc định; thang qua `#variant`: `low`, `high`, `max`).
+    - `opencode`: `--agent opencode --model <provider/model#high>` (không `--effort`; `#high` là effort mặc định, mức khởi điểm; thang qua `#variant`: `low`, `high`, `max`).
     - `agy`: `--agent antigravity --model <base>-<level>` (`agy models` liệt kê id đầy đủ; thang: `low`, `medium`, `high`, `xhigh`).
 
     **Đổi account `agy` khi hết quota hoặc lỗi đổi account (`prompts/bots/bot.md`):**

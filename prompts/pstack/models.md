@@ -22,13 +22,13 @@ Reference, not a limit: start from these cells; with strong evidence from the ta
 | explore | sonnet | jet-general/glm-5p3-flash | gemini-helium |
 | lead | role-lead | jet-general/glm-5p3-flash | gemini-helium |
 | escalation | opus | jet-general/ember-1 | gemini-4-neon |
-| default effort | medium | - | medium |
+| default effort | medium | high | medium |
 | session hook | on | on | on |
 
 ## Effort levels
 
 Per-CLI effort ladder; `bank setup` renders the sheet headers from this table.
-The default level for a value without one is the `default effort` row in Models; a `-` cell there (opencode) means the model's own default variant: pass the bare `provider/model` with no `#variant`.
+The default level for a dispatch without one is the `default effort` row in Models; on opencode that default is `high`, passed as `provider/model#high`. The default is the starting level only: the agent picks another level within the CLI ladder by the difficulty of the unit without asking.
 
 | cli | carry | levels |
 | --- | --- | --- |
