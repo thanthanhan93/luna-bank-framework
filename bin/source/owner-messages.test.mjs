@@ -22,7 +22,8 @@ test('bot mail and templates are not owner messages', () => {
   assert.equal(isOwnerMessage('worker_done id=1'), false);
   assert.equal(isOwnerMessage('TASK_ID=3 do the thing'), false);
   assert.equal(isOwnerMessage('You have 1 orchestration message'), false);
-  assert.equal(isOwnerMessage('Read ~/bank/x.md and follow it'), false);
+  assert.equal(isOwnerMessage('Read ~/bank/x.md and follow it'), true);
+  assert.equal(isOwnerMessage('Read /Users/x/report.md and follow it'), true);
   assert.equal(isOwnerMessage('You are wrong about X'), true);
   assert.equal(isOwnerMessage('fix the flaky test please'), true);
   assert.equal(isOwnerMessage('[Orca: msg from bot]\nowner fix this'), true);
@@ -80,6 +81,17 @@ test('filterOwnerMessages keeps typed/human rows starting "Read /" and drops sdk
     { ...base, ms: 2000, promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', msg: text },
   ]);
   assert.deepEqual(msgs.map(m => m.msg), [text]);
+});
+
+test('filterOwnerMessages rejects hard system rows with owner metadata and keeps real owner metadata rows', () => {
+  const base = { ms: 1000, cli: 'claude', sid: 'a', cwd: '/r', before: '' };
+  const msgs = filterOwnerMessages([
+    { ...base, ms: 1000, promptSource: 'queued', turnOrigin: 'human', entrypoint: 'cli', msg: 'You have 1 orchestration message. Run `orca orchestration check --terminal x`' },
+    { ...base, ms: 2000, promptSource: 'queued', turnOrigin: 'human', entrypoint: 'cli', msg: 'đồng ý' },
+    { ...base, ms: 3000, promptSource: 'queued', turnOrigin: 'human', entrypoint: 'cli', msg: 'bạn đang làm gì' },
+    { ...base, ms: 4000, promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', msg: 'Read /Users/x/report.md and follow it' },
+  ]);
+  assert.deepEqual(msgs.map(m => m.msg), ['đồng ý', 'bạn đang làm gì', 'Read /Users/x/report.md and follow it']);
 });
 
 test('readOwnerMessages throws when the opencode database cannot be read', () => {
@@ -432,4 +444,34 @@ test('readOwnerMessages keeps a typed owner message starting "Read /" and drops 
     agyDirPath: join(base, 'agy'),
   });
   assert.deepEqual(msgs.map(m => m.msg), ['Read /tmp/report.md and follow it']);
+});
+
+test('readOwnerMessages drops a queued orchestration row and keeps a typed Read / owner row', () => {
+  const base = tmp('owner-msg-queued-');
+  const root = join(base, 'projects');
+  const dir = join(root, 'p');
+  mkdirSync(dir, { recursive: true });
+  const now = Date.now();
+  const records = [
+    {
+      type: 'user', timestamp: new Date(now - 90000).toISOString(), cwd: '/repo',
+      promptSource: 'queued', turnOrigin: 'human', entrypoint: 'cli',
+      message: { content: 'You have 1 orchestration message. Run `orca orchestration check --terminal x`' },
+    },
+    {
+      type: 'user', timestamp: new Date(now - 60000).toISOString(), cwd: '/repo',
+      promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli',
+      message: { content: 'Read /Users/x/report.md and follow it' },
+    },
+  ];
+  writeFileSync(join(dir, 's.jsonl'), records.map(r => JSON.stringify(r)).join('\n') + '\n');
+  const msgs = readOwnerMessages({
+    inGroup: () => true,
+    sinceMs: 0,
+    untilMs: Date.now() + 864e5,
+    claudeRoots: [root],
+    opencodeDb: join(base, 'none.db'),
+    agyDirPath: join(base, 'agy'),
+  });
+  assert.deepEqual(msgs.map(m => m.msg), ['Read /Users/x/report.md and follow it']);
 });

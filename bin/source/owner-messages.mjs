@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { claudeProjectsDir, agyDir, HOME } from '../infra/roots.mjs';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
 
-const NOT_OWNER = /^\s*(<|Caveat|This session is being|Base directory|\[(Request|Orca|Your )|You have \d+ orchestration|Generate a short|─+ ?From:|Read [~/]|# |\/|=== )|From: ORCA_|TASK_ID|Dispatch ID|worker_done|spawned by another session/;
+const HARD_SYSTEM = /^\s*(<|Caveat|This session is being|Base directory|\[(Request|Orca|Your)|You have \d+ orchestration|Generate a short|─+ ?From:)|From: ORCA_|TASK_ID|Dispatch ID|worker_done|spawned by another session/;
+const NOT_OWNER = new RegExp(`${HARD_SYSTEM.source}|^\\s*(# |\\/|=== )`);
 
 /** @param {unknown} text */
 export function ownWords(text) {
@@ -33,7 +34,8 @@ export function filterOwnerMessages(rows) {
     if (!r || typeof r.msg !== 'string') continue;
     if (r.promptSource === 'sdk' || r.turnOrigin === 'sdk') continue;
     const msg = ownWords(r.msg);
-    if (!msg || (!isTypedOwnerRow(r) && !isOwnerMessage(msg))) continue;
+    if (!msg) continue;
+    if (isTypedOwnerRow(r) ? HARD_SYSTEM.test(msg) : !isOwnerMessage(msg)) continue;
     list.push({ ...r, msg });
   }
   const openings = new Map();
