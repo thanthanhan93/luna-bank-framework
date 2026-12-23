@@ -345,14 +345,14 @@ See [Orchestration](orchestration.md) for Orca mechanics, presets, CLI flags, ac
 ### Presets and one CLI per lead turn (`prompts/protocol/dispatch.md`)
 
 One CLI runs a lead turn: `lead` and all its helpers share it, and a new lead turn on the same ticket may use another preset.
-`Presets` picks the CLI when a bot launches a `lead` or hires a `researcher` before a lead exists, or when you explicitly name a CLI or model.
+`Presets` picks the CLI when a bot launches a `lead`, or when you explicitly name a CLI or model.
 See [Orchestration](orchestration.md) for the preset table (`cheap` default, `company`, `claude-only`) and `prompts/pstack/models.md` for concrete model names.
 
 ```mermaid
 flowchart TD
     Role["Step choosing a CLI"]:::playbook --> U{"User named a CLI<br/>or model?"}
     U -->|"Yes"| PickU["Use user-named CLI / model"]:::mode
-    U -->|"No"| B{"Bot launching lead /<br/>hiring researcher?"}
+    U -->|"No"| B{"Bot launching lead?"}
     B -->|"Yes"| Pre["Pick Presets column"]:::mode
     B -->|"No (inside ticket)"| Cur["Stay on lead's CLI<br/>(in-session subagent)"]:::mode
     PickU --> R{"Same CLI as<br/>current session?"}
@@ -453,7 +453,7 @@ Autonomy override
 :   Session phrases (`"Don't stop"`, `"going to bed"`, `"run until done"`, `"be fully autonomous"`) that let the agent proceed through reversible steps without stopping to ask.
 
 Presets
-:   Table in `prompts/protocol/dispatch.md` that chooses the CLI when a bot launches a `lead` or hires a `researcher`; inside a ticket, `lead` and its subagents stay on the lead's CLI.
+:   Table in `prompts/protocol/dispatch.md` that chooses the CLI when a bot launches a `lead`; inside a ticket, `lead` and its subagents stay on the lead's CLI.
 
 Escalation
 :   Fallback model tier (`prompts/pstack/models.md`) used when an `implementer` under `/lead` fails review twice.

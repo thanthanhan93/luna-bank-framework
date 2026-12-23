@@ -49,7 +49,7 @@
     ---
 
     Workers (`implementer`, `researcher`, `thinker`) execute assigned tasks and report results or errors.
-    The reviewer is always independent of the writer; when a testable `Intent` needs clarifying before launching a lead, the project bot (`prompts/bots/bot.md`) discusses scope with you and writes the ticket (or hires `researcher`, `thinker`, `reviewer` for deep reading).
+    The reviewer is always independent of the writer; when a testable `Intent` needs clarifying before launching a lead, the project bot (`prompts/bots/bot.md`) discusses scope with you and writes the ticket.
 
 </div>
 
@@ -116,7 +116,7 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
     **Choosing CLI (`prompts/protocol/dispatch.md` `Presets`):**
 
     One CLI runs a lead turn: the lead and all its helpers share it, and a new lead turn on the same ticket may use another preset.
-    `Presets` picks the CLI when a bot launches a `lead` or hires a `researcher` before a lead exists, or when you explicitly name a CLI or model (`provider/model` runs on `opencode`).
+    `Presets` picks the CLI when a bot launches a `lead`, or when you explicitly name a CLI or model (`provider/model` runs on `opencode`).
 
     | Preset | lead | implementer | reviewer | researcher |
     |---|---|---|---|---|
@@ -148,7 +148,7 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
     - `opencode`: `--agent opencode --model <provider/model#high>` (no `--effort`; `#high` is the default effort, the starting level; ladder via `#variant`: `low`, `high`, `max`).
     - `agy`: `--agent antigravity --model <base>-<level>` (`agy models` lists full ids; ladder: `low`, `medium`, `high`, `xhigh`).
 
-    **`agy` account switch on quota or account-changed error (`prompts/bots/bot.md`):**
+    **`agy` account switch on quota or account-changed error (`prompts/bots/bot.md`, `prompts/skills/utility/switch-agy-account/SKILL.md`):**
 
     Only the coordinator (bot/coordinator session) switches the `agy` account (`orca account select` is host-wide and shared by every lead). A lead that hits quota commits and posts `HANDOFF:` if it can still work, then asks the coordinator and waits; a user-invoked lead tells you instead of switching.
 
@@ -270,8 +270,8 @@ If context passes the lead limit (`Context <N>k tokens, past the lead limit`), t
 ??? info "How does a project bot launch a lead in a terminal? (`bank-bot.json` + `prompts/bots/bot.md`)"
     Each managed project bot holds a `bank-bot.json` inside its home (`~/.orca/bots/<slug>/bank-bot.json`) with `name`, `repos` (one or several repos), and `preset` (absent or empty means the bot proposes one with a reason and waits for you before each lead; a preset in the config is the standing choice, and any other preset needs you before each lead); `bank setup` renders `SOUL.md` from the shared template `prompts/bots/bot.md` and links `MEMORY.md` and `memory/` into the bank (bot homes without `bank-bot.json` other than `reviewer` are left untouched).
 
-    - **One ticket, one repo:** work spanning two repos splits into two ordered tickets linked with `--waits-on`; the bot hires `researcher` only for deep reading before a ticket has a lead.
-    - **Ticket check before launch:** the bot re-reads the ticket with `bank backlog show <id>` and starts a lead only when it holds the goal (`Intent:`), Todo lines with their checks, settled decisions, scope, and limits; everything the lead must know goes into the ticket, never only into a message.
+    - **One ticket, one repo:** one topic and one repo per ticket.
+    - **Ticket check before launch:** the bot re-reads the ticket with `bank backlog show <id>` and starts a lead only when it holds the goal (`Intent:`), Todo lines with their checks, settled decisions, scope and limits; everything the lead must know goes into the ticket, never only into a message.
     - **Attach worktree under the bot:** after running `bank backlog start <id> --assignee <agent>` (the command prints the absolute worktree path), the bot runs `orca worktree set --worktree path:<worktree> --parent-worktree current` so its own view lists every worktree it runs. Run it from the bot's home folder, never after `cd` into the repo: `current` resolves from the working directory, so running it inside the repo attaches the worktree to the repo's main checkout while still reporting success.
     - **Two-step terminal launch:** launch the terminal with `orca agent launch --agent <cli> --model <model> --surface terminal --worktree path:<worktree> --json`, then start the worker with `orca orchestration worker-start --terminal <handle> --spec-file <file>`.
     - **Minimal lead spec:** send only `/lead <id> <preset>` plus the `prompts/commands/lead/SKILL.md` read without duplicating lead steps; on `worker_done`, verify the PR, ledger review verdict on the final head, and session log before presenting the PR for merge approval.

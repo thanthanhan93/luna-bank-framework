@@ -345,14 +345,14 @@ Xem [Orchestration](orchestration.md) để biết cơ chế Orca, bảng preset
 ### Preset và một CLI cho mỗi lượt lead (`prompts/protocol/dispatch.md`)
 
 Một CLI chạy trọn một lượt lead: `lead` và mọi helper trong lượt đều dùng chung CLI đó; một lượt lead mới trên cùng ticket có thể dùng preset khác.
-`Presets` chọn CLI khi bot mở `lead` hoặc thuê `researcher` trước khi có lead, hoặc khi bạn nêu đích danh CLI/model.
+`Presets` chọn CLI khi bot mở `lead`, hoặc khi bạn nêu đích danh CLI/model.
 Xem [Orchestration](orchestration.md) cho bảng preset (`cheap` mặc định, `company`, `claude-only`) và `prompts/pstack/models.md` cho tên model cụ thể.
 
 ```mermaid
 flowchart TD
     Role["Bước cần chọn CLI"]:::playbook --> U{"User có chỉ định<br/>CLI hoặc model?"}
     U -->|"Có"| PickU["Dùng CLI / model user nêu"]:::mode
-    U -->|"Không"| B{"Bot mở lead /<br/>thuê researcher?"}
+    U -->|"Không"| B{"Bot mở lead?"}
     B -->|"Có"| Pre["Lấy cột trong Presets"]:::mode
     B -->|"Không (trong ticket)"| Cur["Giữ CLI của phiên lead<br/>(subagent trong phiên)"]:::mode
     PickU --> R{"Cùng CLI với<br/>phiên hiện tại?"}
@@ -453,7 +453,7 @@ Autonomy override
 :   Cụm từ khóa phiên (`"Don't stop"`, `"going to bed"`, `"run until done"`, `"be fully autonomous"`) cho phép agent chạy liên tục qua mọi bước đảo ngược được.
 
 Presets
-:   Bảng trong `prompts/protocol/dispatch.md` chọn CLI khi bot mở `lead` hoặc thuê `researcher`; trong một ticket, `lead` và các subagent giữ nguyên CLI của `lead`.
+:   Bảng trong `prompts/protocol/dispatch.md` chọn CLI khi bot mở `lead`; trong một ticket, `lead` và các subagent giữ nguyên CLI của `lead`.
 
 Escalation
 :   Mức model dự phòng (`prompts/pstack/models.md`) dùng khi `implementer` dưới `/lead` trượt review 2 lần.

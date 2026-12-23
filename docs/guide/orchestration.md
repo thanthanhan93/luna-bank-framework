@@ -49,7 +49,7 @@
     ---
 
     Worker (`implementer`, `researcher`, `thinker`) thực thi task và báo kết quả hoặc lỗi.
-    Reviewer luôn độc lập với người viết; khi cần làm rõ `Intent` kiểm tra được đúng/sai trước khi giao lead, bot dự án (`prompts/bots/bot.md`) thảo luận với bạn và viết ticket (hoặc gọi `researcher`, `thinker`, `reviewer` để đọc sâu).
+    Reviewer luôn độc lập với người viết; khi cần làm rõ `Intent` kiểm tra được đúng/sai trước khi giao lead, bot dự án (`prompts/bots/bot.md`) thảo luận với bạn và viết ticket.
 
 </div>
 
@@ -116,7 +116,7 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
     **Chọn CLI (`prompts/protocol/dispatch.md` `Presets`):**
 
     Một CLI chạy trọn một lượt lead: lead và mọi helper dùng chung CLI đó, và một lượt lead mới trên cùng ticket có thể dùng preset khác.
-    `Presets` chỉ chọn CLI khi bot mở `lead` hoặc thuê `researcher` trước khi ticket có lead, hoặc khi bạn nêu đích danh CLI/model (`provider/model` chạy trên `opencode`).
+    `Presets` chỉ chọn CLI khi bot mở `lead`, hoặc khi bạn nêu đích danh CLI/model (`provider/model` chạy trên `opencode`).
 
     | Preset | lead | implementer | reviewer | researcher |
     |---|---|---|---|---|
@@ -148,7 +148,7 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
     - `opencode`: `--agent opencode --model <provider/model#high>` (không `--effort`; `#high` là effort mặc định, mức khởi điểm; thang qua `#variant`: `low`, `high`, `max`).
     - `agy`: `--agent antigravity --model <base>-<level>` (`agy models` liệt kê id đầy đủ; thang: `low`, `medium`, `high`, `xhigh`).
 
-    **Đổi account `agy` khi hết quota hoặc lỗi đổi account (`prompts/bots/bot.md`):**
+    **Đổi account `agy` khi hết quota hoặc lỗi đổi account (`prompts/bots/bot.md`, `prompts/skills/utility/switch-agy-account/SKILL.md`):**
 
     Chỉ bên điều phối (bot/coordinator) mới đổi account `agy` (`orca account select` áp dụng toàn host và dùng chung cho mọi lead). Lead gặp quota commit và đăng `HANDOFF:` nếu còn làm việc được, rồi gửi `ask` tới bên điều phối và chờ; lead do bạn tự gọi thì báo cho bạn thay vì tự đổi.
 
@@ -270,7 +270,7 @@ Nếu context vượt ngưỡng lead (`Context <N>k tokens, past the lead limit`
 ??? info "Bot dự án khởi chạy lead trong terminal thế nào? (`bank-bot.json` + `prompts/bots/bot.md`)"
     Mỗi bot dự án có một file `bank-bot.json` trong thư mục bot (`~/.orca/bots/<slug>/bank-bot.json`) chứa `name`, `repos` (một hoặc nhiều repo) và `preset` (bỏ trống hoặc để rỗng nghĩa là bot đề xuất một preset kèm lý do và chờ bạn xác nhận trước mỗi lead; có preset là lựa chọn đứng, mọi preset khác cần bạn xác nhận trước mỗi lead); `bank setup` render `SOUL.md` từ mẫu chung `prompts/bots/bot.md` và nối `MEMORY.md`, `memory/` vào bank (các thư mục bot không có `bank-bot.json` và không phải `reviewer` được giữ nguyên).
 
-    - **Một ticket, một repo:** việc đi qua hai repo được tách thành hai ticket theo thứ tự nối bằng `--waits-on`; bot chỉ thuê `researcher` khi cần đọc sâu trước khi ticket có lead.
+    - **Một ticket, một repo:** mỗi ticket một chủ đề, một repo.
     - **Kiểm tra ticket trước khi chạy:** bot đọc lại ticket bằng `bank backlog show <id>` và chỉ khởi chạy lead khi ticket đủ mục tiêu (`Intent:`), các dòng Todo kèm cách kiểm, quyết định đã chốt, phạm vi và giới hạn; mọi điều lead cần biết phải nằm trong ticket, không chỉ gửi qua tin nhắn.
     - **Đặt worktree dưới bot:** sau khi chạy `bank backlog start <id> --assignee <agent>` (lệnh in đường dẫn worktree tuyệt đối), bot chạy `orca worktree set --worktree path:<worktree> --parent-worktree current` để màn hình của bot liệt kê đủ mọi worktree nó đang chạy. Chạy lệnh này từ thư mục nhà của bot, không bao giờ sau khi `cd` vào repo: `current` được resolve từ thư mục làm việc, nên chạy trong repo sẽ gắn worktree vào main checkout của repo trong khi lệnh vẫn báo thành công.
     - **Khởi chạy lead hai bước:** mở terminal bằng `orca agent launch --agent <cli> --model <model> --surface terminal --worktree path:<worktree> --json`, rồi gắn spec bằng `orca orchestration worker-start --terminal <handle> --spec-file <file>`.
