@@ -520,6 +520,9 @@ function syncOrcaProfileSettings(filePath, ver, ctx) {
 export function pstackSheetsStep(pinnedVer, ctx) {
   for (const { path, content } of pstackSheets()) syncSheet(path, content, ctx);
   syncClaudeRulesLink(ctx);
-  for (const home of orcaClaudeProfileHomes()) { syncOrcaProfileSheet(home, ctx); if (pinnedVer) syncOrcaProfileSettings(join(home, 'settings.json'), pinnedVer, ctx); }
+  for (const home of orcaClaudeProfileHomes()) {
+    syncOrcaProfileSheet(home, ctx);
+    if (pinnedVer && (ctx.dry || isPinnedMarketplace(claudePstackMarketplace(home), pinnedVer))) syncOrcaProfileSettings(join(home, 'settings.json'), pinnedVer, ctx);
+  }
   if (existsSync(opencodeDir())) syncOpencodeJson(opencodeJson(), opencodeSheet(), pinnedVer ? `github:${PSTACK_REPO}#v${pinnedVer}` : '', ctx);
 }

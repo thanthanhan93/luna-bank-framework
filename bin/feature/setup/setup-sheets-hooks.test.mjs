@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, lstat
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { readActions } from '../../entity/action-ledger.mjs';
-import { tmp, bin, BASE, run, cleanPath, claudeEnv, graphifyBin, seedPinnedPstack, gitRepoWithHook, ROOT_DIR, PSTACK_PIN } from './setup-helpers.mjs';
+import { tmp, bin, BASE, run, cleanPath, claudeEnv, graphifyBin, seedPinnedPstack, seedMarketplace, gitRepoWithHook, ROOT_DIR, PSTACK_PIN } from './setup-helpers.mjs';
 
 test('pstack bank playbook linked for every project and orca.md is not linked, rerun ok', () => {
   const home = tmp(); seedPinnedPstack(home);
@@ -278,6 +278,8 @@ test('Orca profile settings.json: only extraKnownMarketplaces pstack-claude sour
     '',
   ].join('\n');
   writeFileSync(settingsPath, before);
+  seedMarketplace(home);
+  symlinkSync(join(home, '.claude/plugins'), join(profileHome, 'plugins'));
   const env = claudeEnv(home);
 
   const dry = run(env, 'setup', '--dry');
@@ -303,6 +305,26 @@ test('Orca profile settings.json: only extraKnownMarketplaces pstack-claude sour
   assert.equal(readFileSync(settingsPath, 'utf8'), after);
 });
 
+test('Orca profile settings.json: marketplace list failure leaves the old ref and settings bytes unchanged, exits 1', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const oldRef = 'v0.9.1';
+  seedMarketplace(home, { source: 'git', url: 'https://github.com/michael-denyer/pstack-claude.git', ref: oldRef });
+  const profileHome = join(home, 'Library/Application Support/orca/claude-profiles/p1/home');
+  mkdirSync(profileHome, { recursive: true });
+  symlinkSync(join(home, '.claude/plugins'), join(profileHome, 'plugins'));
+  const settingsPath = join(profileHome, 'settings.json');
+  const before = `{"extraKnownMarketplaces":{"pstack-claude":{"source":{"source":"git","url":"https://github.com/michael-denyer/pstack-claude.git","ref":"${oldRef}"}}}}\n`;
+  writeFileSync(settingsPath, before);
+
+  const r = run(claudeEnv(home, { fail: 'plugin marketplace' }), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /claude plugin marketplace list failed/);
+  assert.doesNotMatch(r.stdout, /settings\.json/);
+  assert.equal(readFileSync(settingsPath, 'utf8'), before);
+  const mkt = JSON.parse(readFileSync(join(profileHome, 'plugins/known_marketplaces.json'), 'utf8'))['pstack-claude'];
+  assert.equal(mkt.source.ref, oldRef);
+});
+
 test('Orca profile settings.json: missing file or no pstack-claude entry is left alone with no conflict', () => {
   const home = tmp(); seedPinnedPstack(home);
   const profiles = join(home, 'Library/Application Support/orca/claude-profiles');
@@ -325,6 +347,8 @@ test('Orca profile settings.json: a symlink, invalid JSON or unexpected shape is
     const home = tmp(); seedPinnedPstack(home);
     const profileHome = join(home, 'Library/Application Support/orca/claude-profiles/p-conflict/home');
     mkdirSync(profileHome, { recursive: true });
+    seedMarketplace(home);
+    symlinkSync(join(home, '.claude/plugins'), join(profileHome, 'plugins'));
     const settingsPath = join(profileHome, 'settings.json');
     let expected = '';
     if (kind === 'symlink') {
