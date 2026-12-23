@@ -4,6 +4,7 @@ import { SUMMARY_MAX } from '../../entity/note.mjs';
 import { appendFinding, CLASSES } from '../../entity/findings.mjs';
 import { dropItems } from './drop.mjs';
 import { repair } from './repair.mjs';
+import { omissionMessage } from './reports.mjs';
 import { existsSync, mkdirSync, statSync, writeFileSync, readFileSync } from 'node:fs';
 import { dirname, join, isAbsolute, normalize, relative, resolve } from 'node:path';
 import { parse, bodyOf, FM_RE, canQuoteDesc } from '../../infra/frontmatter.mjs';
@@ -342,7 +343,7 @@ function checkDrafts(R, S) {
         mark();
         for (const id of lessonClaimIds) {
           if (!seenLessonIds.has(id)) {
-            dOmit(`claim ${id} not in any draft`);
+            dOmit(omissionMessage(id));
           }
         }
       }

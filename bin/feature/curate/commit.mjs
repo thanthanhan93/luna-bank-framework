@@ -5,17 +5,17 @@ import { BANK } from '../../infra/roots.mjs';
 import { checkData } from '../bank/check.mjs';
 import { syncBank, secretOf } from '../bank/sync.mjs';
 import { readJson, one } from '../../infra/util.mjs';
-import { archiveProof, archiveSourceFiles } from './archive.mjs';
+import { archiveProof, archiveSourceFiles, withoutArchiveCopy } from './archive.mjs';
 import { lessonGroups, groupSrc, outcomeLines, claimScopes } from './reports.mjs';
 import { layerOf } from './target.mjs';
-import { recordDecisions, LAYER, isDraftLayer } from '../../entity/ledger.mjs';
+import { recordDecisions, LAYER, isDraftLayer, LEDGER_REL, parseLedgerLines } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
 import { runFiles } from '../../entity/run.mjs';
 
 export const CURATE_COMMIT_PREFIX = 'curate: ';
 
 /**
- * @typedef {{ dir: string, project: string, run: string | number }} CommitRun
+ * @typedef {{ dir: string, project: string, run: string | number, startCommit: string }} CommitRun
  * @typedef {{ dir?: string, project?: string, run?: string | number }} SkipRun
  * @typedef {{ git: (...args: string[]) => string }} CommitCtx
  * @typedef {{ target: string, kind?: string | null, status?: string, reason?: string }} CommitApplyEntry
@@ -161,28 +161,92 @@ function commitMessage(R, ap, dec, toArchive) {
   return { head, body };
 }
 
+/** @param {string} out */
+const zPaths = out => out.split('\0').filter(Boolean);
+
+/**
+ * Archived logs with no copy added to HEAD since the run started, and which of those sync holds back as a possible secret.
+ * @param {CommitRun} R
+ * @param {string[]} toArchive
+ * @param {CommitCtx['git']} git
+ */
+function missingLogs(R, toArchive, git) {
+  const dir = `work/${R.project}/log/archive/`;
+  /** @param {string[]} paths */
+  const names = paths => paths.map(f => f.slice(dir.length));
+  const missing = withoutArchiveCopy(toArchive, names(zPaths(git('diff', '--name-only', '--no-renames', '--diff-filter=A', '-z', R.startCommit, 'HEAD', '--', dir))));
+  const held = names(zPaths(git('ls-files', '--others', '-z', '--', dir)).filter(secretOf));
+  return { missing, held: !withoutArchiveCopy(missing, held).length };
+}
+
+/**
+ * Approved targets unchanged in HEAD since the run started.
+ * @param {CommitRun} R
+ * @param {string[]} targets
+ * @param {CommitCtx['git']} git
+ */
+function missingTargets(R, targets, git) {
+  const changed = new Set(zPaths(git('diff', '--name-only', '--no-renames', '--diff-filter=AM', '-z', R.startCommit, 'HEAD', '--', 'rules', 'skills')));
+  const missing = targets.filter(t => !changed.has(t));
+  return { missing, held: missing.every(secretOf) };
+}
+
+/**
+ * Skipped and declined drafts with no row holding their claims in the ledger in HEAD. A later run may take over a row's `run`, never drop its claims.
+ * @param {CommitDraft[]} decided
+ * @param {CommitCtx['git']} git
+ */
+function missingDecisions(decided, git) {
+  const text = git('ls-tree', 'HEAD', '--', LEDGER_REL) ? git('show', `HEAD:${LEDGER_REL}`) : '';
+  const rows = parseLedgerLines(text).flatMap(l => l.decision ?? []);
+  const missing = decided.filter(d => !rows.some(r => r.target === d.target && r.skip === d.skip && listOf(d.claims).every(c => r.claims.includes(c))));
+  return { missing, held: !missing.length || Boolean(secretOf(LEDGER_REL)) };
+}
+
+/**
+ * True when HEAD holds the run's own changes: at least one is there, and each one that is not is held back by sync as a possible secret.
+ * @param {CommitRun} R
+ * @param {{ toArchive: string[], drafts: CommitDraft[], dec: CommitDecision[] }} changes
+ * @param {CommitCtx['git']} git
+ */
+function changesInHead(R, { toArchive, drafts, dec }, git) {
+  /** @param {string} outcome */
+  const pathsOf = outcome => dec.filter(d => d.outcome === outcome).map(d => d.path);
+  const targets = pathsOf('approved'), declined = new Set(pathsOf('declined'));
+  const decided = listOf(drafts).filter(d => d?.skip || declined.has(d?.target));
+  const parts = [missingLogs(R, toArchive, git), missingTargets(R, targets, git), missingDecisions(decided, git)];
+  const missing = parts.reduce((n, p) => n + p.missing.length, 0);
+  return missing < toArchive.length + targets.length + decided.length && parts.every(p => p.held);
+}
+
 /**
  * @param {CommitRun} R
  * @param {ReturnType<typeof runFiles>} F
  * @param {CommitCtx['git']} git
  * @param {{ head: string, body: string }} msgInfo
+ * @param {{ nothing: boolean, inHead: () => boolean }} changes
  */
-async function syncAndStamp(R, F, git, { head, body }, nothing = false) {
+async function syncAndStamp(R, F, git, { head, body }, { nothing, inHead }) {
   const msg = F.body;
   mkdirSync(dirname(msg), { recursive: true });
   writeFileSync(msg, body);
   const synced = await syncBank(msg);
   if (synced.code) return fail('bank sync failed; rerun curate commit');
-  const sha = git('log', '-1', '--grep', `^run: ${R.run}$`, '--format=%h').trim();
+  let sha = git('log', '-1', '--grep', `^run: ${R.run}$`, '--format=%h').trim();
+  let already = false;
   if (!sha) {
     if (nothing) {
       console.log(`nothing to commit for run ${R.run}`);
       return 0;
     }
-    return fail(`no commit with run: ${R.run} (see bank sync line above); rerun curate commit`);
+    if (inHead()) {
+      sha = git('rev-parse', '--short', 'HEAD').trim();
+      already = Boolean(sha);
+    }
+    if (!already) return fail(`no commit with run: ${R.run} (see bank sync line above); rerun curate commit`);
   }
   writeFileSync(F.committed, sha + '\n');
-  console.log(`committed ${sha}: ${head}`);
+  console.log(`committed ${sha}: ${head}${already ? ' (already committed by another session)' : ''}`);
   if (synced.unpushed) console.error(`bank: curate commit: ${sha} not pushed: ${synced.unpushed}; run bank sync to push`);
   return 0;
 }
@@ -208,5 +272,6 @@ export async function commit(R, ctx) {
   const toArchive = archiveResolved(R, ap, drafts, dec);
   printDataWarnings();
   const nothing = !dec.length && !toArchive.length && !skipDecisions(R, drafts, lg).length;
-  return syncAndStamp(R, F, ctx.git, commitMessage(R, ap, dec, toArchive), nothing);
+  const inHead = () => changesInHead(R, { toArchive, drafts, dec }, ctx.git);
+  return syncAndStamp(R, F, ctx.git, commitMessage(R, ap, dec, toArchive), { nothing, inHead });
 }
