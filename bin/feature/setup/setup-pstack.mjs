@@ -406,10 +406,10 @@ export function orcaClaudeProfileHomes() {
 
 /** @returns {string[]} */
 function claudeSheetPaths() {
-  const canonical = ORCA_PROFILE_SHEET_TARGET, configDir = claudeConfigDir();
+  const configDir = claudeConfigDir();
   const rel = relative(resolve(orcaClaudeProfilesDir()), resolve(configDir));
   const inProfile = !rel.startsWith('..') && rel.split(sep).length === 2 && rel.endsWith(`${sep}home`);
-  return resolve(configDir) === resolve(canonical) || inProfile ? [canonical] : [join(configDir, 'pstack-models.md')];
+  return inProfile ? [ORCA_PROFILE_SHEET_TARGET] : [join(configDir, 'pstack-models.md')];
 }
 
 /** @returns {Array<{ path: string, content: string }>} the model sheets setup writes on this machine */
@@ -443,6 +443,9 @@ function syncClaudeRulesLink(ctx) {
 /** @param {string} home @param {SetupCtx} ctx */
 function syncOrcaProfileSheet(home, ctx) {
   const dest = join(home, 'pstack-models.md'), target = ORCA_PROFILE_SHEET_TARGET;
+  if (!existsSync(target) && !claudeSheetPaths().some(p => resolve(p) === resolve(target))) {
+    return ctx.say('skipped', dest, target);
+  }
   let st = null;
   try { st = lstatSync(dest); } catch {}
   if (st?.isSymbolicLink()) {

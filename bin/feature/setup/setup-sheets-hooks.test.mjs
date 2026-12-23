@@ -104,6 +104,19 @@ test('pstack model sheets: custom non-Orca CLAUDE_CONFIG_DIR writes only its own
   assert.doesNotMatch(r.stdout, /~\/\.claude\/pstack-models\.md$/m);
 });
 
+test('pstack model sheets: custom non-Orca CLAUDE_CONFIG_DIR with an Orca profile home and no canonical sheet skips the profile link', () => {
+  const home = tmp(), cfgDir = join(home, 'custom');
+  seedPinnedPstack(home, PSTACK_PIN, undefined, cfgDir);
+  const profileHome = join(home, 'Library/Application Support/orca/claude-profiles/p1/home');
+  mkdirSync(profileHome, { recursive: true });
+  const env = claudeEnv(home, { extra: { CLAUDE_CONFIG_DIR: cfgDir } });
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.throws(() => lstatSync(join(profileHome, 'pstack-models.md')), { code: 'ENOENT' });
+  assert.match(r.stdout, /^skipped .*claude-profiles\/p1\/home\/pstack-models\.md -> ~\/\.claude\/pstack-models\.md$/m);
+  assert.equal(existsSync(join(home, '.claude/pstack-models.md')), false);
+  assert.match(readFileSync(join(cfgDir, 'pstack-models.md'), 'utf8'), /feature, refactoring: sonnet\n/);
+});
+
 test('pstack playbook conflict leaves foreign file untouched and exits 1', () => {
   const home = tmp(); seedPinnedPstack(home);
   const dst = join(home, '.agents/playbooks/bank.md');
