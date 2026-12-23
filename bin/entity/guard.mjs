@@ -73,6 +73,7 @@ export const guardDeployState = (root, bank = BANK) => [...guardFolders(root)].m
 /** Replaces dest with a file-for-file copy of src (extra files in dest are removed). When the bank guards root, the scope or dest is a symlink, copies over dest without deleting anything, so no deletion goes through the link. @param {string} src @param {string} dest */
 export function deployGuardFolder(src, dest) {
   const scope = dirname(dest);
+  /** @param {string} p @returns {boolean} */
   const isLink = p => lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
   if ([dirname(scope), scope, dest].some(isLink)) {
     cpSync(src, isLink(dest) ? realpathSync(dest) : dest, { recursive: true });

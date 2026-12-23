@@ -95,7 +95,7 @@ flowchart TD
     B -->|"No"| C{"Is it behavior for the agent?"}:::work
     C -->|"Recognizable at a point in time"| S["skills/"]:::skill
     C -->|"Standing, no skill trigger finds it"| R["rules/<br/>you approve"]:::rule
-    C -->|"Needs event-based checks"| G["guards/"]:::guard
+    C -->|"Needs event-based checks"| G["guards/<scope>/<id>/<br/>in the framework repo"]:::guard
     C -->|"Does not qualify yet"| W2["Lessons: in the log (work/)"]:::work
 ```
 
@@ -105,7 +105,7 @@ flowchart TD
 | A pointer to a name, document or entry point | The owning project's `overview.md` | If the owning project of an entity is unknown, write a regular note in the current project. |
 | A lesson whose moment of application is recognizable | `skills/` | The agent finds skills by `description`. A request with both a fact and steps is split between knowledge and skill. |
 | Standing behavior no skill trigger can find | `rules/` | Must pass all four rule conditions and be approved by you. |
-| Behavior that needs event-based checks | `guards/` | A guard reads the facts relevant to the behavior and surfaces the impact before the next step; created or edited on your command or approval. |
+| Behavior that needs event-based checks | `guards/<scope>/<id>/` in the framework repo | `bank setup` copies the guard into the bank's `guards/`. A guard reads the facts relevant to the behavior and surfaces the impact before the next step; created or edited on your command or approval. |
 | Session state or a lesson that does not qualify yet | `work/` | Keep facts and lessons in the log; curate may revisit them later. |
 | Documentation needed after the PR merges | Repo `docs/`, or bank `docs/<project>/` | Bank docs are for repos that do not accept documentation PRs. Documentation only needed before merge lives in `work/<project>/docs/`. |
 

@@ -95,7 +95,7 @@ flowchart TD
     B -->|"Không"| C{"Là hành vi cho agent?"}:::work
     C -->|"Có thời điểm nhận biết được"| S["skills/"]:::skill
     C -->|"Thường trực, skill không tìm được"| R["rules/<br/>bạn duyệt"]:::rule
-    C -->|"Cần kiểm tra theo sự kiện"| G["guards/"]:::guard
+    C -->|"Cần kiểm tra theo sự kiện"| G["guards/<scope>/<id>/<br/>trong repo framework"]:::guard
     C -->|"Chưa đủ điều kiện"| W2["Lessons: trong log (work/)"]:::work
 ```
 
@@ -105,7 +105,7 @@ flowchart TD
 | Con trỏ tới tên, tài liệu hoặc entry point | `overview.md` của dự án sở hữu | Nếu chưa biết dự án sở hữu một entity, ghi note thường trong dự án hiện tại. |
 | Bài học có thời điểm áp dụng nhận biết được | `skills/` | Agent tìm skill theo `description`. Một yêu cầu vừa có fact vừa có bước được tách giữa knowledge và skill. |
 | Hành vi thường trực không có trigger mà skill tìm được | `rules/` | Phải qua cả bốn điều kiện của rule và được bạn duyệt. |
-| Hành vi cần kiểm tra theo sự kiện | `guards/` | Guard đọc dữ kiện liên quan và tác động trước bước tiếp theo; tạo hoặc sửa theo lệnh hay phê duyệt của bạn. |
+| Hành vi cần kiểm tra theo sự kiện | `guards/<scope>/<id>/` trong repo framework | `bank setup` chép guard vào `guards/` của bank. Guard đọc dữ kiện liên quan và tác động trước bước tiếp theo; tạo hoặc sửa theo lệnh hay phê duyệt của bạn. |
 | Trạng thái phiên hoặc bài học chưa đủ điều kiện | `work/` | Giữ fact và lesson trong log; curate có thể xét lại sau. |
 | Tài liệu cần sau khi PR merge | Repo `docs/`, hoặc bank `docs/<project>/` | Bank docs dành cho repo không nhận PR tài liệu. Tài liệu chỉ cần trước merge nằm trong `work/<project>/docs/`. |
 
