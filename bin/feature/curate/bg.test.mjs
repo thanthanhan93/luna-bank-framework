@@ -19,7 +19,7 @@ const { lockToken, lockPid, takeLock } = await import('../../infra/lock.mjs');
 
 const cache = curateDir(bank), skipFile = join(cache, 'bg-skip.json'), lockDir = join(cache, 'bg.lock');
 const reset = () => { rmSync(cache, { recursive: true, force: true }); delete process.env.BANK_BG; };
-const env = { NINEROUTER_KEY: 'k', NINEROUTER_URL: 'http://r' };
+const env = { BANK_CURATE_BACKEND: 'claude', NINEROUTER_KEY: 'k', NINEROUTER_URL: 'http://r' };
 const okGate = (ping = async () => true) => (/** @type {Parameters<typeof gate>[0]} */ o) => gate({ ...o, which: () => true, env, ping });
 const refuse = (/** @type {string} */ reason) => async () => ({ ok: false, reason });
 /** @returns {typeof import('node:child_process').spawn & { calls: { cmd: string, argv: string[], opts: { detached?: boolean, env: Record<string, string | undefined> } }[] }} */
@@ -234,7 +234,7 @@ test('CLI: --bg-run with a wrong token exits 0 and leaves the lock', () => {
   reset();
   mkdirSync(lockDir, { recursive: true });
   writeFileSync(join(lockDir, 'owner'), 'mine');
-  const r = spawnSync(process.execPath, [SCRIPT, 'curate-bg', '--bg-run', '--project', 'demo'], { env: { ...process.env, MEMORY_BANK: bank, BANK_BG: '1', BANK_BG_LOCK: 'wrong' }, cwd: tmp(), encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [SCRIPT, 'curate-bg', '--bg-run', '--project', 'demo'], { env: { ...process.env, MEMORY_BANK: bank, BANK_BG: '1', BANK_BG_LOCK: 'wrong', BANK_CURATE_BACKEND: 'claude' }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.ok(existsSync(lockDir));
 });

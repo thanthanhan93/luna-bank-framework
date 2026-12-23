@@ -26,7 +26,7 @@ const mkrun = (cache, id, { project = 'p', status, files = ['a.md'] } = {}) => {
 /** @param {string} proj @param {number} n */
 const logs = (proj, n) => { for (let i = 0; i < n; i++) put(bank, `work/${proj}/log/2026-01-${String(i + 1).padStart(2, '0')}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`); };
 const yes = () => true;
-const env = { NINEROUTER_KEY: 'k', NINEROUTER_URL: 'http://r' };
+const env = { BANK_CURATE_BACKEND: 'claude', NINEROUTER_KEY: 'k', NINEROUTER_URL: 'http://r' };
 /** @param {boolean | Error} [answer] @returns {((url: string) => Promise<boolean>) & { calls: string[] }} */
 const spy = (answer = true) => {
   /** @type {string[]} */
@@ -53,7 +53,7 @@ test('gate: ok holds the lock; second call locked; release frees it', async () =
 test('gate: no-claude, no-key (key or url empty or missing), below-threshold', async () => {
   logs('g2', 10); logs('g3', 4);
   assert.deepEqual(await run('g2', tmp(), { which: () => false }), { ok: false, reason: 'no-claude' });
-  for (const e of [{ ...env, NINEROUTER_KEY: '' }, { ...env, NINEROUTER_URL: '' }, {}]) {
+  for (const e of [{ ...env, NINEROUTER_KEY: '' }, { ...env, NINEROUTER_URL: '' }, { BANK_CURATE_BACKEND: 'claude' }]) {
     const c = tmp();
     assert.deepEqual(await run('g2', c, { env: e }), { ok: false, reason: 'no-key' });
     assert.equal(existsSync(join(c, 'bg.lock')), false);
@@ -62,8 +62,8 @@ test('gate: no-claude, no-key (key or url empty or missing), below-threshold', a
 });
 
 test('gate: check order claude before key, key before file checks', async () => {
-  assert.deepEqual(await run('g3', tmp(), { which: () => false, env: {} }), { ok: false, reason: 'no-claude' });
-  assert.deepEqual(await run('g3', tmp(), { env: {} }), { ok: false, reason: 'no-key' });
+  assert.deepEqual(await run('g3', tmp(), { which: () => false, env: { BANK_CURATE_BACKEND: 'claude' } }), { ok: false, reason: 'no-claude' });
+  assert.deepEqual(await run('g3', tmp(), { env: { BANK_CURATE_BACKEND: 'claude' } }), { ok: false, reason: 'no-key' });
 });
 
 test('gate: a running run of any project blocks; ping not called', async () => {

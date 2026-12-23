@@ -90,6 +90,7 @@ test('cfg: string key, non-empty env wins, empty falls back', () => {
   assert.equal(cfg('serve.worker_cache_ttl_ms', { BANK_SERVE_WORKER_CACHE_TTL_MS: '1000' }), 1000);
   assert.equal(cfg('serve.worker_cache_ttl_ms', {}), defaults.serve.worker_cache_ttl_ms.default);
   assert.equal(cfg('curate.backend', { BANK_CURATE_BACKEND: 'agy' }), 'agy');
+  assert.equal(defaults.curate.backend.default, 'agy');
   assert.equal(cfg('curate.backend', { BANK_CURATE_BACKEND: '' }), defaults.curate.backend.default);
   assert.equal(cfg('curate.backend', {}), defaults.curate.backend.default);
   assert.equal(cfg('curate.agy_extractor_model', { BANK_CURATE_AGY_EXTRACTOR_MODEL: 'custom-model' }), 'custom-model');

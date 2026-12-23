@@ -158,7 +158,7 @@
   "extractor_effort": { "default": "low", "env": "BANK_CURATE_EXTRACTOR_EFFORT" },
   "drafter_model": { "default": "sonnet", "env": "BANK_CURATE_DRAFTER_MODEL" },
   "drafter_effort": { "default": "", "env": "BANK_CURATE_DRAFTER_EFFORT" },
-  "backend": { "default": "claude", "env": "BANK_CURATE_BACKEND" },
+  "backend": { "default": "agy", "env": "BANK_CURATE_BACKEND" },
   "agy_extractor_model": { "default": "gemini-4-hydrogen-high", "env": "BANK_CURATE_AGY_EXTRACTOR_MODEL" },
   "agy_drafter_model": { "default": "gemini-4-neon-medium", "env": "BANK_CURATE_AGY_DRAFTER_MODEL" }
  },
