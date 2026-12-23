@@ -87,7 +87,7 @@ Trigger/Input: a unit of work ready to delegate.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| unit | normal, `prompts/protocol/dispatch.md` keeps the role in-session | Agent call to `pstack:poteto-agent` with an explicit model from the role row and a kickoff starting `Read <path>/worker.md before anything else.` | none | prompt: pstack poteto-mode `SKILL.md` § Subagents, § Non-negotiables; `prompts/protocol/dispatch.md` |
+| unit | normal, `prompts/protocol/dispatch.md` keeps the role in-session | Agent call to `pstack:poteto-agent` with an explicit model from the role row and a kickoff starting `Read ~/.config/luna-bank/framework/prompts/agents/<role>.md and act as that role.` | none | prompt: `prompts/pstack/bank.md` § Bank bridge; `prompts/protocol/dispatch.md` |
 | unit | inside a lead turn | in-session subagent on the lead's CLI with model from `prompts/pstack/models.md`; kickoff starts with `Read ~/.config/luna-bank/framework/prompts/agents/<role>.md and act as that role.` | none | prompt: `prompts/commands/lead/SKILL.md` step 2; `prompts/protocol/dispatch.md` |
 | investigation trace | normal | `researcher` via `prompts/protocol/dispatch.md` `Presets`: in-session subagent inside a lead turn, or hired by a bot before a lead exists | none | prompt: `prompts/protocol/dispatch.md` `Presets`; `prompts/bots/bot.md` |
 | effort choice | any dispatch | one `DEFAULT: effort <level> for <unit> - <reason>` backlog comment | none | prompt: `prompts/protocol/protocol.md` § Dispatch |
