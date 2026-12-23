@@ -8,7 +8,7 @@ import { readJson, one } from '../../infra/util.mjs';
 import { archiveProof, archiveSourceFiles } from './archive.mjs';
 import { lessonGroups, groupSrc, outcomeLines, claimScopes } from './reports.mjs';
 import { layerOf } from './target.mjs';
-import { recordDecisions, LAYER, isDraftLayer } from '../../entity/ledger.mjs';
+import { recordDecisions, LAYER, isDraftLayer, LEDGER_REL } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
 import { runFiles } from '../../entity/run.mjs';
 
@@ -162,27 +162,45 @@ function commitMessage(R, ap, dec, toArchive) {
 }
 
 /**
+ * True when the run's changed paths (log dir, decision ledger, approved targets) are clean in the working tree, so another session already committed them.
+ * @param {CommitRun} R
+ * @param {CommitDecision[]} dec
+ * @param {CommitCtx['git']} git
+ * @returns {boolean}
+ */
+function changesCommitted(R, dec, git) {
+  const paths = [`work/${R.project}/log`, LEDGER_REL, ...dec.filter(d => d.outcome === 'approved').map(d => d.path)];
+  return git('status', '--porcelain', '-uall', '--', ...paths).trim() === '';
+}
+
+/**
  * @param {CommitRun} R
  * @param {ReturnType<typeof runFiles>} F
  * @param {CommitCtx['git']} git
  * @param {{ head: string, body: string }} msgInfo
+ * @param {CommitDecision[]} dec
  */
-async function syncAndStamp(R, F, git, { head, body }, nothing = false) {
+async function syncAndStamp(R, F, git, { head, body }, dec, nothing = false) {
   const msg = F.body;
   mkdirSync(dirname(msg), { recursive: true });
   writeFileSync(msg, body);
   const synced = await syncBank(msg);
   if (synced.code) return fail('bank sync failed; rerun curate commit');
-  const sha = git('log', '-1', '--grep', `^run: ${R.run}$`, '--format=%h').trim();
+  let sha = git('log', '-1', '--grep', `^run: ${R.run}$`, '--format=%h').trim();
+  let already = false;
   if (!sha) {
     if (nothing) {
       console.log(`nothing to commit for run ${R.run}`);
       return 0;
     }
-    return fail(`no commit with run: ${R.run} (see bank sync line above); rerun curate commit`);
+    if (changesCommitted(R, dec, git)) {
+      sha = git('rev-parse', '--short', 'HEAD').trim();
+      already = Boolean(sha);
+    }
+    if (!already) return fail(`no commit with run: ${R.run} (see bank sync line above); rerun curate commit`);
   }
   writeFileSync(F.committed, sha + '\n');
-  console.log(`committed ${sha}: ${head}`);
+  console.log(`committed ${sha}: ${head}${already ? ' (already committed by another session)' : ''}`);
   if (synced.unpushed) console.error(`bank: curate commit: ${sha} not pushed: ${synced.unpushed}; run bank sync to push`);
   return 0;
 }
@@ -208,5 +226,5 @@ export async function commit(R, ctx) {
   const toArchive = archiveResolved(R, ap, drafts, dec);
   printDataWarnings();
   const nothing = !dec.length && !toArchive.length && !skipDecisions(R, drafts, lg).length;
-  return syncAndStamp(R, F, ctx.git, commitMessage(R, ap, dec, toArchive), nothing);
+  return syncAndStamp(R, F, ctx.git, commitMessage(R, ap, dec, toArchive), dec, nothing);
 }

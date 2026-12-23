@@ -17,32 +17,32 @@ function realDir(dir) {
 function insideDir(root, cwd) {
   return cwd === root || cwd.startsWith(root.endsWith(sep) ? root : root + sep);
 }
-/** @param {string} dir @returns {boolean} */
+/** @param {string} dir @returns {boolean | null} */
 function procGitIn(dir) {
   const root = realDir(dir);
   let pids;
-  try { pids = readdirSync('/proc'); } catch { return false; }
+  try { pids = readdirSync('/proc'); } catch { return null; }
   for (const pid of pids) {
     if (!/^\d+$/.test(pid)) continue;
     let comm = '';
-    try { comm = readFileSync(`/proc/${pid}/comm`, 'utf8').trim(); } catch { continue; }
+    try { comm = readFileSync(`/proc/${pid}/comm`, 'utf8').trim(); } catch (e) { if (/** @type {NodeJS.ErrnoException} */ (e)?.code === 'ENOENT') continue; return null; }
     if (!comm.startsWith('git')) continue;
     let cwd = '';
-    try { cwd = readlinkSync(`/proc/${pid}/cwd`); } catch { continue; }
+    try { cwd = readlinkSync(`/proc/${pid}/cwd`); } catch (e) { if (/** @type {NodeJS.ErrnoException} */ (e)?.code === 'ENOENT') continue; return null; }
     if (insideDir(root, cwd)) return true;
   }
   return false;
 }
-/** @param {string} dir @returns {boolean} */
+/** @param {string} dir @returns {boolean | null} */
 function lsofGitIn(dir) {
   const root = realDir(dir);
   const lsof = existsSync('/usr/sbin/lsof') ? '/usr/sbin/lsof' : 'lsof';
   const r = spawnSync(lsof, ['-c', 'git', '-d', 'cwd', '-Fpn'], { encoding: 'utf8', timeout: gitLongMs(), stdio: ['ignore', 'pipe', 'ignore'] });
-  if (r.error) return false;
+  if (r.error) return null;
   for (const line of (r.stdout || '').split('\n')) if (line.startsWith('n') && insideDir(root, line.slice(1))) return true;
   return false;
 }
-/** @param {string} dir @returns {boolean} */
+/** Reports whether a git process works in `dir`: true, false, or null when the probe failed or timed out. @param {string} dir @returns {boolean | null} */
 export const gitProcessIn = dir => process.platform === 'linux' ? procGitIn(dir) : lsofGitIn(dir);
 
 /** Runs git and reports failure instead of swallowing it; same arguments and options as git(). */

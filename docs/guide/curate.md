@@ -142,7 +142,7 @@ flowchart TD
     Run chỉ có `noise` không gọi agent nào, qua validate và verify rồi tự đóng `closed` (không bao giờ thành `ready`).
     Khi một run tự đóng, driver in từng mục bị loại kèm lý do (kể cả `no-lesson`) trước khi chạy `apply --yes none` và `commit`.
     Nếu run `failed`, chỉ chạy `drive --resume <run-id>` khi bạn yêu cầu: các bước và đầu ra đã xong được dùng lại, chỉ role lỗi chạy lại; lần resume không kiểm tra lại log đã sửa sau `prep`.
-    Run lỗi ngay tại bước `commit` với `0` nháp không phải skip được hoàn tất mà không curate lại: `drive --resume` bỏ qua preflight và mọi bước curate, chỉ chạy `apply --yes none` rồi `commit` và ghi `closed`; chạy lại trực tiếp `apply --yes none` rồi `commit` sau khi nguyên nhân đã hết cũng được. Run lỗi ở bước khác hoặc còn nháp không phải skip vẫn bị từ chối.
+    Run lỗi ngay tại bước `commit` với `0` nháp không phải skip được hoàn tất mà không curate lại: `drive --resume` bỏ qua preflight và mọi bước curate, chỉ chạy `apply --yes none` rồi `commit` và ghi `closed`; chạy lại trực tiếp `apply --yes none` rồi `commit` sau khi nguyên nhân đã hết cũng được. Run lỗi ở bước khác hoặc còn nháp không phải skip vẫn bị từ chối. Nếu một phiên khác đã commit các thay đổi đang chờ của run, `commit` vẫn hoàn tất với `committed.txt` mang sha HEAD hiện tại. `drive --resume` in trạng thái của run được resume (`run <id> <state>`) và mã thoát của lệnh `status` thay vì `nothing to curate`.
 
 === "1. Tách và kiểm tra claim"
     `curate-extractor` đọc `prep/batch-0.prompt.md` và xuất danh sách claim kèm dòng trích dẫn (nhãn `lesson`).
@@ -234,8 +234,9 @@ Run chuyển sang `reviewed`; các log chưa lưu thoát trạng thái `held`.
 `commit` từ chối ngay nếu thiếu quyết định cho bản nháp hoặc thiếu `apply/apply.json`, thiếu `verify/summary.txt`, hoặc run đã có `committed.txt` (đã commit trước đó).
 Nếu sync lỗi, `commit` trả lỗi; nếu đã commit tại chỗ nhưng push lỗi, dòng `<sha> not pushed: ...` phải được báo lại cho bạn.
 Run `failed` tại bước `commit` với `0` nháp không phải skip vẫn được chạy `apply --yes none` rồi `commit` sau khi nguyên nhân đã hết; run `failed` ở bước khác hoặc còn nháp không phải skip vẫn bị từ chối.
+Nếu `bank sync` không tạo commit mang `run: <id>` vì một phiên khác đã commit các thay đổi đang chờ của run (cây làm việc sạch với thư mục log, `curate/decisions.jsonl` và các target đã duyệt), `commit` vẫn thoát mã `0`, ghi `committed.txt` bằng sha HEAD hiện tại và in `committed <sha>: <head> (already committed by another session)`; các thay đổi còn chưa commit vẫn trả lỗi `no commit with run:`.
 
-`bank sync` xóa `.git/index.lock` cũ hơn `sync.index_lock_stale_ms` (mặc định `60.000` ms, env `BANK_SYNC_INDEX_LOCK_STALE_MS`) khi không có tiến trình git nào làm việc trong bank, kèm một dòng stderr `bank sync: removed stale .git/index.lock`; khóa còn mới hoặc đang có tiến trình git trong bank được giữ nguyên và sync vẫn thoát mã `0` với dòng commit thất bại. Hai lần sync chạy đồng thời xếp hàng qua `bank:.cache/sync/bg.lock`: lần sau chờ tối đa `timeouts.lock_wait_ms`, hết thời gian chờ thì in `bank sync: another sync is running, skipped` và thoát mã `0`.
+`bank sync` xóa `.git/index.lock` cũ hơn `sync.index_lock_stale_ms` (mặc định `60.000` ms, env `BANK_SYNC_INDEX_LOCK_STALE_MS`) khi lần dò tiến trình git khẳng định không có tiến trình git nào làm việc trong bank, kèm một dòng stderr `bank sync: removed stale .git/index.lock`; khóa còn mới, đang có tiến trình git trong bank, hoặc lần dò lỗi hay quá hạn (chưa biết chắc) được giữ nguyên và sync vẫn thoát mã `0` với dòng commit thất bại. Hai lần sync chạy đồng thời xếp hàng qua `bank:.cache/sync/bg.lock`: lần sau chờ tối đa `timeouts.lock_wait_ms`, hết thời gian chờ thì in `bank sync: another sync is running, skipped` và thoát mã `0`.
 
 === "1. Xem trước với `--show`"
     Chạy `node bin/bank.mjs curate apply --run <run-id> --show` để đọc `DRAFTS <n>` và từng nhóm tối đa `10` bản nháp.
@@ -293,10 +294,10 @@ Chạy các lệnh sau tại repo chứa `bin/bank.mjs`.
 | Run chờ duyệt | `node bin/bank.mjs curate ready` | Các run `ready` theo thứ tự cũ nhất; trống nghĩa là không có. |
 | Run cụ thể, lỗi hoặc mục bị loại | `node bin/bank.mjs curate status <run-id> --why` | In trạng thái run; run `failed` in thêm bước lỗi và lỗi. Với mọi trạng thái (kể cả `closed`), `--why` in lần gọi role, lỗi verify, mục `drops` kèm lý do và đường dẫn log thô. |
 | Nháp trước quyết định | `node bin/bank.mjs curate apply --run <run-id> --show` | `DRAFTS <n>` là số nháp cần duyệt, kèm nội dung xem trước. |
-| Kết quả sau commit | Đầu ra của `curate commit` | Phân biệt `committed <sha>`, cảnh báo `warn:` và `<sha> not pushed: ...`. |
+| Kết quả sau commit | Đầu ra của `curate commit` | Phân biệt `committed <sha>` (kèm `(already committed by another session)` khi run đã được phiên khác commit), cảnh báo `warn:` và `<sha> not pushed: ...`. |
 
 - **Các nhánh thủ công:** `/curate` nhận `run <id> ready|running|started` (run `ready` có sẵn được dùng lại, run `running` không khởi động lại). `/curate all` xử lý từng dự án một, mỗi run `ready` vẫn duyệt và commit riêng.
-- **Chờ tiến trình:** `curate status <run-id> --wait` trả mã `0` (`ready`/`reviewed`), mã `2` (còn chạy), mã `1` (lỗi — xem `--why` rồi dừng, chỉ `drive --resume` khi bạn yêu cầu) và mã `3` (không đọc được run). Nếu `drive` báo `nothing to curate` hoặc `locked`, không có run mới.
+- **Chờ tiến trình:** `curate status <run-id> --wait` trả mã `0` (`ready`/`reviewed`), mã `2` (còn chạy), mã `1` (lỗi — xem `--why` rồi dừng, chỉ `drive --resume` khi bạn yêu cầu) và mã `3` (không đọc được run). Nếu `drive` báo `nothing to curate` hoặc `locked`, không có run mới. Với `drive --resume`, lệnh in trạng thái của run được resume (`run <id> <state>`) thay vì `nothing to curate`.
 - **Run rỗng tự đóng:** Nếu sau khi verify không còn draft nào (0 draft), driver in từng mục bị loại kèm lý do (kể cả `no-lesson`) rồi tự chạy `apply --yes none` và `commit`, ghi trạng thái `closed` trong `status.json` thay vì giữ run `ready` chờ duyệt.
 
 ??? info "Các chỉ số audit (`curate-*`) và nguồn đặc tả"

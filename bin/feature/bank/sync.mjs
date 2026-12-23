@@ -24,7 +24,7 @@ const firstLine = r => (r.stderr || r.stdout || '').split(/\r?\n/).map(s => s.tr
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /**
- * Removes `.git/index.lock` only when no git process works in the bank and the lock is older than `sync.index_lock_stale_ms`.
+ * Removes `.git/index.lock` only when the git-process probe positively finds no git process working in the bank and the lock is older than `sync.index_lock_stale_ms`; a failed or timed-out probe keeps the lock.
  * @param {string} bank
  * @returns {boolean}
  */
@@ -32,7 +32,7 @@ function clearStaleIndexLock(bank) {
   const lock = join(bank, '.git', 'index.lock');
   let age;
   try { age = Date.now() - statSync(lock).mtimeMs; } catch { return false; }
-  if (age <= cfg('sync.index_lock_stale_ms') || gitProcessIn(bank)) return false;
+  if (age <= cfg('sync.index_lock_stale_ms') || gitProcessIn(bank) !== false) return false;
   try { rmSync(lock, { force: true }); return true; } catch { return false; }
 }
 

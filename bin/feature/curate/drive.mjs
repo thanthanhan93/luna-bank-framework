@@ -154,7 +154,7 @@ export async function drive(o, { spawnImpl = spawn, killImpl = process.kill, cac
     return 0;
   }
   if (st.err) { console.error(`bank: curate drive: ${st.err}`); return 1; }
-  if (st.exit === 0) { console.log('nothing to curate'); return 0; }
+  if (st.exit === 0 && !resume) { console.log('nothing to curate'); return 0; }
   if (st.exit !== null && !takeLock(cacheDir)) {
     console.error('bank: curate drive: locked (another run holds the lock)');
     console.log('locked');

@@ -142,7 +142,7 @@ flowchart TD
     A noise-only run calls no agent, passes validate and verify, then auto-closes `closed` (never `ready`).
     When a run closes itself, the driver prints every dropped item with its reason (including `no-lesson`) before running `apply --yes none` and `commit`.
     If a run is `failed`, only run `drive --resume <run-id>` at your request: completed steps and outputs are reused, and only the failed role runs again; a resume does not recheck logs edited after `prep`.
-    A run that failed at the `commit` step with `0` non-skip drafts can finish without curating again: `drive --resume` skips preflight and every curate step, runs only `apply --yes none` then `commit`, and writes `closed`; rerunning `apply --yes none` then `commit` directly after the cause is gone is also allowed. A failed run at another step or with a non-skip draft stays refused.
+    A run that failed at the `commit` step with `0` non-skip drafts can finish without curating again: `drive --resume` skips preflight and every curate step, runs only `apply --yes none` then `commit`, and writes `closed`; rerunning `apply --yes none` then `commit` directly after the cause is gone is also allowed. A failed run at another step or with a non-skip draft stays refused. If another session already committed the run's pending changes, `commit` still finishes with `committed.txt` holding the current HEAD sha. `drive --resume` prints the resumed run's status (`run <id> <state>`) and its `status` exit code instead of `nothing to curate`.
 
 === "1. Split and validate claims"
     `curate-extractor` reads `prep/batch-0.prompt.md` and outputs claims with source line references (label `lesson`).
@@ -234,8 +234,9 @@ The run moves to `reviewed`; unpersisted logs leave the `held` state.
 `commit` refuses immediately on a missing decision or missing `apply/apply.json`, missing `verify/summary.txt`, or an already-committed run (`committed.txt` already exists).
 If sync fails, `commit` returns an error; if the local commit succeeded but the push failed, `<sha> not pushed: ...` must be reported.
 A run `failed` at the `commit` step with `0` non-skip drafts may still run `apply --yes none` then `commit` once the cause is gone; a run `failed` at another step or with a non-skip draft stays refused.
+If `bank sync` makes no `run: <id>` commit because another session already committed the run's pending changes (working tree clean for the log dir, `curate/decisions.jsonl` and approved targets), `commit` still exits `0`, writes `committed.txt` with the current HEAD sha and prints `committed <sha>: <head> (already committed by another session)`; changes still uncommitted fail with `no commit with run:`.
 
-`bank sync` removes a `.git/index.lock` older than `sync.index_lock_stale_ms` (default `60,000` ms, env `BANK_SYNC_INDEX_LOCK_STALE_MS`) when no git process works in the bank, printing one stderr line `bank sync: removed stale .git/index.lock`; a fresh lock or a lock held while a git process works in the bank is kept, and sync still exits `0` on the commit-failed line. Two concurrent syncs queue through `bank:.cache/sync/bg.lock`: the second waits up to `timeouts.lock_wait_ms`, then prints `bank sync: another sync is running, skipped` and exits `0`.
+`bank sync` removes a `.git/index.lock` older than `sync.index_lock_stale_ms` (default `60,000` ms, env `BANK_SYNC_INDEX_LOCK_STALE_MS`) when the git-process probe positively finds no git process working in the bank, printing one stderr line `bank sync: removed stale .git/index.lock`; a fresh lock, a lock held while a git process works in the bank, or a lock while the probe failed or timed out (unknown) is kept, and sync still exits `0` on the commit-failed line. Two concurrent syncs queue through `bank:.cache/sync/bg.lock`: the second waits up to `timeouts.lock_wait_ms`, then prints `bank sync: another sync is running, skipped` and exits `0`.
 
 === "1. Preview with `--show`"
     Run `node bin/bank.mjs curate apply --run <run-id> --show` to read `DRAFTS <n>` and each batch of up to `10` drafts.
@@ -293,10 +294,10 @@ Run these commands at the repo holding `bin/bank.mjs`.
 | Runs awaiting review | `node bin/bank.mjs curate ready` | `ready` runs oldest first; empty means none. |
 | A specific run, its errors, or its drops | `node bin/bank.mjs curate status <run-id> --why` | Prints the run state; a `failed` run also prints step and error. For every state (including `closed`), `--why` prints role calls, verify errors, a `drops` section with reasons, and raw log paths. |
 | Drafts before a decision | `node bin/bank.mjs curate apply --run <run-id> --show` | `DRAFTS <n>` is the draft count to review, followed by preview content. |
-| Checks after commit | Output of `curate commit` | Distinguishes `committed <sha>`, `warn:` lines, and `<sha> not pushed: ...`. |
+| Checks after commit | Output of `curate commit` | Distinguishes `committed <sha>` (with `(already committed by another session)` when another session committed the run), `warn:` lines, and `<sha> not pushed: ...`. |
 
 - **Manual branches:** `/curate` receives `run <id> ready|running|started` (an existing `ready` run is reused; a `running` run is not restarted). `/curate all` processes projects one at a time; each `ready` run still needs its own review and commit.
-- **Waiting:** `curate status <run-id> --wait` exits `0` (`ready`/`reviewed`), `2` (still running), `1` (failed — check `--why` and stop; only run `drive --resume` on request), and `3` (unreadable run). If `drive` reports `nothing to curate` or `locked`, there is no new run to review.
+- **Waiting:** `curate status <run-id> --wait` exits `0` (`ready`/`reviewed`), `2` (still running), `1` (failed — check `--why` and stop; only run `drive --resume` on request), and `3` (unreadable run). If `drive` reports `nothing to curate` or `locked`, there is no new run to review. With `drive --resume`, the command prints the resumed run's status (`run <id> <state>`) instead of `nothing to curate`.
 - **Empty runs auto-close:** If verification leaves zero non-skip drafts, the driver prints every dropped item with its reason (including `no-lesson`), then runs `apply --yes none` and `commit` itself and records `closed` in `status.json` instead of leaving a `ready` run waiting for review.
 
 ??? info "Audit metrics (`curate-*`) and spec sources"
