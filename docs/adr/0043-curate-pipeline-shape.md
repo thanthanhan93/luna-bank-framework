@@ -59,6 +59,8 @@
 9. **Runner:** each role is one `claude -p --bare` process on 9router behind a one-function seam, patched for model mapping, drafter skill reads and output checks rather than replaced (`bg-report:161`; `headless-report:43-46`; `curate-runner-patch:8-22`).
 
    > Update (2026-12-12): `curate.backend` selects `claude` (default) or `agy` (`agy -p --sandbox`, Antigravity CLI). Both go through the same start gate (agy refuses `no-agy`), the same driver preflight (agy: `agy models` lists the three configured models) and a Read scope for the bank; the scope is enforced on claude and not on agy (a live probe read outside the allow entries). agy has no dollar cap; its cap is the agy quota. Owner decision: `~/bank/work/luna-bank-framework/docs/lbf-151-weekend-system-audit/2026-12-12-owner-decisions-decision.md`.
+
+   > Update (2026-12-23, LBF-348): the default of `curate.backend` is now `agy` (extractor `gemini-4-hydrogen-high`, drafter `gemini-4-neon-medium`); an explicit `BANK_CURATE_BACKEND=claude` still selects the claude runner.
    - Rejected a runner per CLI: three sandbox stories, opencode cannot disable plugins (`bg-report:137`); agy is the exception because it is in live use (the last 4 runs used it) and the one seam carries it.
    - Rejected `opencode run`: path scoping and cost unverified, fixes no observed cause (`headless-report:49`).
    - Rejected `pi -p` json: reported success on an error stop (`headless-report:50`).

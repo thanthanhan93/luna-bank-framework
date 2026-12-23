@@ -14,6 +14,8 @@ import { runFiles } from '../../entity/run.mjs';
 import { readFindings } from '../../entity/findings.mjs';
 import { putIn } from '../../testkit.mjs';
 
+process.env.BANK_CURATE_BACKEND = 'claude';
+
 /**
  * @typedef {{
  *   ctx?: string,
