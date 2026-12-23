@@ -91,6 +91,34 @@ test('protocol parts: --part 1 and --part 2 split at a ## section boundary and c
   }
 });
 
+test('protocol parts: a ## line inside a fenced code block is not a split boundary', () => {
+  const fw = tmp(), bank = tmp(), repo = mkrepo('ppfence');
+  cpSync(new URL('../..', import.meta.url).pathname, join(fw, 'bin'), { recursive: true });
+  cpSync(new URL('../../../config', import.meta.url).pathname, join(fw, 'config'), { recursive: true });
+  mkdirSync(join(fw, 'prompts/protocol'), { recursive: true });
+  const block = [
+    '````markdown',
+    '```',
+    '## inside four-backtick fence',
+    '```',
+    '````',
+    '',
+    '   ~~~text',
+    '## inside indented tilde fence',
+    '   ~~~',
+  ].join('\n');
+  const text = `# Memory bank protocol\n\n## Alpha\n${'a'.repeat(200)}\n\n${block}\n\n## Beta\n${'b'.repeat(200)}\n`;
+  writeFileSync(join(fw, 'prompts/protocol/protocol.md'), text);
+  const runFw = (/** @type {string[]} */ args) => spawnSync('node', [join(fw, 'bin/bank.mjs'), 'context', 'protocol', ...args], { env: { ...process.env, MEMORY_BANK: bank }, cwd: repo, encoding: 'utf8' });
+  const full = runFw([]), p1 = runFw(['--part', '1']), p2 = runFw(['--part', '2']);
+  for (const r of [full, p1, p2]) { assert.equal(r.status, 0); assert.equal(r.stderr, ''); }
+  assert.equal(full.stdout, text.trim() + '\n');
+  assert.equal(p1.stdout + p2.stdout, full.stdout, 'parts join to the full protocol');
+  assert.ok(p1.stdout.includes('## Alpha') && p1.stdout.includes('## inside four-backtick fence'));
+  assert.ok(p2.stdout.startsWith('## Beta\n'), p2.stdout.slice(0, 80));
+  assert.ok(!p1.stdout.includes('## Beta') && !p2.stdout.includes('## Alpha'));
+});
+
 test('protocol parts: invalid --part prints usage on stderr, exit 0, empty stdout', () => {
   const bank = tmp(), repo = mkrepo('ppartbad');
   for (const args of [['--part', '3'], ['--part', '0'], ['--part', 'x'], ['--part']]) {

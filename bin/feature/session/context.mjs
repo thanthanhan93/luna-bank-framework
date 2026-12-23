@@ -31,12 +31,38 @@ export const protocolOutput = () => (protocol() || `bank: protocol.md missing at
 /** Claude Code replaces a SessionStart hook command's stdout above this many UTF-16 code units with an output-too-large notice. */
 export const PROTOCOL_PART_LIMIT = 10000;
 /**
+ * Offsets of `## ` headings outside fenced code blocks, excluding the first line.
+ * @param {string} text
+ * @returns {number[]}
+ */
+function sectionStarts(text) {
+  /** @type {number[]} */
+  const starts = [];
+  /** @type {string} */
+  let fenceChar = '';
+  let fenceLen = 0, at = 0;
+  for (const line of text.split('\n')) {
+    const open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fenceChar) {
+      const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+      if (close && close[1][0] === fenceChar && close[1].length >= fenceLen) fenceChar = '';
+    } else if (open && !(open[1][0] === '`' && open[2].includes('`'))) {
+      fenceChar = open[1][0];
+      fenceLen = open[1].length;
+    } else if (at > 0 && line.startsWith('## ')) {
+      starts.push(at);
+    }
+    at += line.length + 1;
+  }
+  return starts;
+}
+/**
  * Split text at the `## ` section boundary nearest its midpoint.
  * @param {string} text
  * @returns {[string, string]}
  */
 export function splitProtocol(text) {
-  const starts = /** @type {number[]} */ ([...text.matchAll(/^## /gm)].map(m => m.index ?? 0).filter(i => i > 0));
+  const starts = sectionStarts(text);
   if (!starts.length) return [text, ''];
   /** @type {number} */
   let best = starts[0];
