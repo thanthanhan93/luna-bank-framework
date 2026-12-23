@@ -129,16 +129,14 @@ function snapshotInboxItems(name, raw) {
 function loadFiles(name, bank) {
   const files = new Map();
   const gp = guidePath(name, bank);
-  const gText = existsSync(gp) ? load2(gp) : '';
+  const gText = existsSync(gp) ? readFileSync(gp, 'utf8') : '';
   files.set('guide', { target: 'guide', path: gp, label: 'guide.md', before: gText, text: gText });
   const hd = howtoDir(name, bank);
   if (!existsSync(hd)) return files;
-  let names;
-  try { names = readdirSync(hd).filter(f => f.endsWith('.md')).sort(); }
-  catch (e) { console.error(`bank: group learn: ${hd}: ${/** @type {Error} */ (e).message}`); return files; }
+  const names = readdirSync(hd).filter(f => f.endsWith('.md')).sort();
   for (const f of names) {
     const p = join(hd, f);
-    const txt = load2(p);
+    const txt = readFileSync(p, 'utf8');
     files.set(`howto:${f}`, { target: `howto:${f}`, path: p, label: `howto/${f}`, before: txt, text: txt });
   }
   return files;
@@ -293,7 +291,7 @@ function loadTarget(files, name, bank, target) {
     path = join(howtoDir(name, bank), file);
     label = `howto/${file}`;
   } else { console.error(`bank: group learn: unknown target ${clipText(target, 80)}`); return null; }
-  const before = existsSync(path) ? load2(path) : '';
+  const before = existsSync(path) ? readFileSync(path, 'utf8') : '';
   const entry = { target, path, label, before, text: before };
   files.set(target, entry);
   return entry;
@@ -306,12 +304,23 @@ function applyDirectives({ directives, files, cases, name, bank, at }) {
   const unsureBy = new Map();
   const plannedCases = [];
   const processedIds = new Set();
+  const idCounts = new Map();
+  for (const d of directives) idCounts.set(d.id, (idCounts.get(d.id) || 0) + 1);
+  const duplicateIds = new Set();
   const saveCase = spec => { plannedCases.push(spec); };
   const fail = (d, reason) => {
     console.error(`bank: group learn: ${reason}`);
     unsure.push({ text: `not applied: ${reason}`, words: d.words });
   };
   for (const d of directives) {
+    if (idCounts.get(d.id) > 1) {
+      if (!duplicateIds.has(d.id)) {
+        duplicateIds.add(d.id);
+        console.error(`bank: group learn: duplicate directives for ${d.id}; none applied`);
+        unsure.push({ text: `not applied: duplicate directives for ${d.id}`, words: d.words });
+      }
+      continue;
+    }
     if (d.kind === 'DROP') { processedIds.add(d.id); continue; }
     if (d.kind === 'UNSURE') { unsure.push({ text: d.text, words: d.words }); unsureBy.set(d.id, d.text); processedIds.add(d.id); continue; }
     if (d.kind === 'REPEAT') { saveCase({ text: d.words, lesson: d.text, at }); processedIds.add(d.id); continue; }
@@ -437,7 +446,11 @@ export async function learnGroup({ name, bank = BANK, dry = false, nowMs = Date.
   try {
     const snapshotRaw = snapshotInboxRaw(name, bank);
     const { items: inboxItems, malformed } = snapshotInboxItems(name, snapshotRaw);
+    const files = loadFiles(name, bank);
     const resolvedSince = sinceMs === undefined ? cursorSince(name, bank, nowMs) : sinceMs;
+    if (!dry && sinceMs === undefined && !existsSync(cursorPath(name, bank))) {
+      writeCursor(name, bank, { lastRunAt: new Date(resolvedSince).toISOString(), cost: 0 });
+    }
     const inGroup = buildInGroup(group);
     const messages = reader({ inGroup, sinceMs: resolvedSince, untilMs: untilMs + 1 });
     if (!messages.length && !inboxItems.length) {
@@ -446,7 +459,6 @@ export async function learnGroup({ name, bank = BANK, dry = false, nowMs = Date.
         if (!dry) writeCursor(name, bank, { lastRunAt: at, cost: 0 });
         return { group: name, report: `${name}: Nothing changed.`, diff: '', cost: 0, changed: [], meProposals: [], unsure: [] };
       }
-      const files = loadFiles(name, bank);
       const report = buildReport({ name, untilMs, files, changes: [], meProposals: [], unsure, unsureBy: new Map() });
       return { group: name, report, diff: '', cost: 0, changed: [], meProposals: [], unsure };
     }
@@ -456,7 +468,6 @@ export async function learnGroup({ name, bank = BANK, dry = false, nowMs = Date.
       cost += scan.cost;
       flags.push(...scan.flags);
     }
-    const files = loadFiles(name, bank);
     const cases = readCases(name, bank);
     const casesRawBefore = existsSync(casesPath(name, bank)) ? load2(casesPath(name, bank)) : '';
     let directives = [];
