@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { readJson } from '../../infra/util.mjs';
 import assert from 'node:assert/strict';
-import { rmSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs';
+import { rmSync, mkdirSync, writeFileSync, chmodSync, utimesSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
@@ -244,6 +244,101 @@ test('bank sync: index.lock exits 0 with a stderr line', () => {
     const r = run(repo, repo, 'sync');
     assert.equal(r.status, 0);
     assert.match(r.stderr, /^bank sync: /m);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+/** @param {string} repo @param {number} [ageSec] */
+const oldIndexLock = (repo, ageSec = 3600) => {
+  const lock = join(repo, '.git/index.lock');
+  writeFileSync(lock, '');
+  const t = Date.now() / 1000 - ageSec;
+  utimesSync(lock, t, t);
+  return lock;
+};
+/**
+ * @param {string} repo
+ * @param {import('node:test').TestContext} t
+ */
+const liveGit = async (repo, t) => {
+  const p = spawnProc('git', ['cat-file', '--batch'], { cwd: repo, stdio: ['pipe', 'pipe', 'pipe'], t });
+  p.stdin.write('no-such-object\n');
+  await p.waitFor(/missing/);
+  return p;
+};
+
+test('bank sync: stale .git/index.lock with no git process is removed and the dirty file committed', () => {
+  const repo = bareSync('stalelock');
+  try {
+    put(repo, 'knowledge/k.md', '# K\n');
+    const lock = oldIndexLock(repo);
+    const r = run(repo, repo, 'sync');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /^bank sync: removed stale \.git\/index\.lock$/m);
+    assert.equal(existsSync(lock), false);
+    assert.equal(g(repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'knowledge/').trim(), 'knowledge/k.md');
+    assert.equal(g(repo, 'status', '--porcelain').trim(), '');
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('bank sync: stale index.lock is kept while a git process works in the bank', async t => {
+  const repo = bareSync('livelock');
+  let git;
+  try {
+    put(repo, 'knowledge/k.md', '# K\n');
+    git = await liveGit(repo, t);
+    const lock = oldIndexLock(repo);
+    const r = run(repo, repo, 'sync');
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(existsSync(lock), true);
+    assert.match(r.stderr, /^bank sync: commit failed: /m);
+    assert.doesNotMatch(r.stderr, /removed stale/);
+    assert.ok(!g(repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'knowledge/').includes('knowledge/k.md'));
+  } finally {
+    git?.kill();
+    await git?.done;
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('bank sync: stale index.lock is removed while a git process works outside the bank', async t => {
+  const repo = bareSync('otherlock');
+  const elsewhere = bareSync('elsewhere');
+  let git;
+  try {
+    put(repo, 'knowledge/k.md', '# K\n');
+    git = await liveGit(elsewhere, t);
+    const lock = oldIndexLock(repo);
+    const r = run(repo, repo, 'sync');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /^bank sync: removed stale \.git\/index\.lock$/m);
+    assert.equal(existsSync(lock), false);
+    assert.equal(g(repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'knowledge/').trim(), 'knowledge/k.md');
+  } finally {
+    git?.kill();
+    await git?.done;
+    rmSync(repo, { recursive: true, force: true });
+    rmSync(elsewhere, { recursive: true, force: true });
+  }
+});
+
+test('bank sync: two concurrent syncs both exit 0 and commit the change', async t => {
+  const repo = bareSync('twosync');
+  try {
+    const hook = join(repo, '.git/hooks/pre-commit');
+    writeFileSync(hook, '#!/bin/sh\nsleep 1\n');
+    chmodSync(hook, 0o755);
+    put(repo, 'knowledge/k.md', '# K\n');
+    const env = { ...process.env, MEMORY_BANK: repo };
+    const a = spawnProc(process.execPath, [SCRIPT, 'sync'], { cwd: repo, env, t });
+    const b = spawnProc(process.execPath, [SCRIPT, 'sync'], { cwd: repo, env, t });
+    const [ra, rb] = await Promise.all([a.done, b.done]);
+    for (const r of [ra, rb]) {
+      assert.equal(r.code, 0, `${r.out}${r.err}`);
+      assert.doesNotMatch(`${r.out}${r.err}`, /index\.lock|commit failed/);
+    }
+    assert.equal(existsSync(join(repo, '.git/index.lock')), false);
+    assert.equal(g(repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'knowledge/').trim(), 'knowledge/k.md');
+    assert.equal(g(repo, 'status', '--porcelain').trim(), '');
   } finally { rmSync(repo, { recursive: true, force: true }); }
 });
 
