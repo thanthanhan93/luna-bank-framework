@@ -53,7 +53,7 @@ function applyLines(ap) {
  */
 export function skipDecisions(R, drafts, lg) {
   const out = [];
-  const cs = R.dir ? claimScopes(R) : [];
+  const cs = R.dir ? claimScopes({ dir: R.dir }) : [];
   for (const d of Array.isArray(drafts) ? drafts : []) {
     if (!d || typeof d !== 'object' || !d.skip) continue;
     out.push({ layer: layerOf(d.target, R.project, cs), target: d.target, skip: d.skip, kind: 'skip', reason: one(d.reason), summary: one(d.summary || ''), claims: d.claims, src: d.src || groupSrc(lg, d.target), run: R.run, date: today() });

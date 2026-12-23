@@ -453,7 +453,7 @@ test('skillLines lists bank skills of every passed scope', () => {
   writeFileSync(join(bank, 'skills', 'proj', 'p-skill', 'SKILL.md'), '---\nname: p-skill\ndescription: pd\n---\n');
   mkdirSync(join(bank, 'skills', 'other', 'o-skill'), { recursive: true });
   writeFileSync(join(bank, 'skills', 'other', 'o-skill', 'SKILL.md'), '---\nname: o-skill\ndescription: od\n---\n');
-  const owners = scopes => skillLines({ frameworkDir: tmp(), skillsHome: tmp(), systemDir: tmp() }, bank, scopes)
+  const owners = (/** @type {string[]} */ scopes) => skillLines({ frameworkDir: tmp(), skillsHome: tmp(), systemDir: tmp() }, bank, scopes)
     .filter(l => l.includes(' | bank:')).map(l => l.split(' | ')[1]);
   assert.deepEqual(owners(['global', 'proj', 'other']), ['bank:global', 'bank:other', 'bank:proj']);
   assert.deepEqual(owners(['global', 'proj']), ['bank:global', 'bank:proj']);

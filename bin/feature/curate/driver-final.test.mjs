@@ -131,7 +131,7 @@ test('driver final: a draft target outside rules/ or skills/ is dropped without 
 });
 
 test('driver final: a single-unit run whose only draft is dropped closes cleanly, prints the drop, leaves the log in log/', async () => {
-  const printed = [];
+  const printed = /** @type {string[]} */ ([]);
   const orig = console.log;
   console.log = (...a) => printed.push(a.join(' '));
   let r;

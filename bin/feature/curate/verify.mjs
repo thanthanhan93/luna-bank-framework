@@ -162,7 +162,7 @@ function checkInputDrops(R, { warn }) {
  * @param {VerifyRun} R
  * @param {VerifySink} S
  * @param {VerifyDraft} d
- * @param {{ draftTargets: Set<string>, seenLessonIds: Set<string>, lessonClaimIds: Set<string>, lessonClaims: LessonClaim[], lessonScopes: Map<string, string> }} state
+ * @param {{ draftTargets: Set<string>, seenLessonIds: Set<string>, lessonClaimIds: Set<string>, lessonClaims: LessonClaim[], lessonScopes: Map<string, string>, bankProjects: Set<string> }} state
  */
 function checkDraft(R, S, d, { draftTargets, seenLessonIds, lessonClaimIds, lessonClaims, lessonScopes, bankProjects }) {
   const p = R.project;
@@ -172,8 +172,8 @@ function checkDraft(R, S, d, { draftTargets, seenLessonIds, lessonClaimIds, less
     dFormat(`bad draft entry: ${JSON.stringify(d)}`);
     return;
   }
-  const draftScopes = [...new Set((Array.isArray(d.claims) ? d.claims : [])
-    .map(id => lessonScopes.get(id)).filter(s => typeof s === 'string' && bankProjects.has(s)))];
+  const draftScopes = /** @type {string[]} */ ([...new Set((Array.isArray(d.claims) ? d.claims : [])
+    .map(id => lessonScopes.get(id)).filter(s => typeof s === 'string' && bankProjects.has(s)))]);
   if (draftTargets.has(d.target)) {
     dItem(`duplicate draft target ${d.target}`);
   }
