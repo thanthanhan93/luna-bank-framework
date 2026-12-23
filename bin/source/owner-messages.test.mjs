@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
 import { ownWords, isOwnerMessage, filterOwnerMessages, readOwnerMessages } from './owner-messages.mjs';
@@ -69,6 +69,37 @@ test('readOwnerMessages throws when the opencode database cannot be read', () =>
     opencodeDb: db,
     agyDirPath: join(base, 'agy'),
   }), /owner messages: .*opencode\.db/);
+});
+
+test('readOwnerMessages throws when the opencode database directory is unreadable', t => {
+  const base = tmp('owner-msg-dir-');
+  const dir = join(base, 'opencode');
+  mkdirSync(dir, { recursive: true });
+  const db = join(dir, 'opencode.db');
+  writeFileSync(db, 'not a database\n');
+  chmodSync(dir, 0o000);
+  try {
+    try { readdirSync(dir); t.skip('directory mode does not deny read'); return; }
+    catch {}
+    assert.throws(() => readOwnerMessages({
+      inGroup: () => true,
+      claudeRoots: [],
+      opencodeDb: db,
+      agyDirPath: join(base, 'agy'),
+    }), /owner messages: .*opencode\.db/);
+  } finally {
+    chmodSync(dir, 0o755);
+  }
+});
+
+test('readOwnerMessages treats a missing opencode database as no rows', () => {
+  const base = tmp('owner-msg-missing-');
+  assert.deepEqual(readOwnerMessages({
+    inGroup: () => true,
+    claudeRoots: [],
+    opencodeDb: join(base, 'missing', 'opencode.db'),
+    agyDirPath: join(base, 'agy'),
+  }), []);
 });
 
 test('readOwnerMessages reads owner words from a Claude transcript', () => {

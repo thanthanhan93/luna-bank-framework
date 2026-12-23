@@ -82,8 +82,9 @@ function makeRepoLabel(group) {
 }
 
 const cursorPath = (name, bank) => join(cacheRoot(bank), 'group-learn', `${name}.json`);
+const pendingWindowPath = bank => join(cacheRoot(bank), 'group-learn', 'pending-window.json');
 
-function cursorSince(name, bank, nowMs) {
+function cursorSince(name, bank, nowMs, initialSinceMs) {
   const f = cursorPath(name, bank);
   if (existsSync(f)) {
     try {
@@ -93,7 +94,7 @@ function cursorSince(name, bank, nowMs) {
       console.error(`bank: group learn: cursor ${f}: invalid lastRunAt`);
     } catch (e) { console.error(`bank: group learn: cursor ${f}: ${/** @type {Error} */ (e).message}`); }
   }
-  return nowMs - cfg('group_memory.first_run_window_ms');
+  return Number.isFinite(initialSinceMs) ? Number(initialSinceMs) : nowMs - cfg('group_memory.first_run_window_ms');
 }
 
 function writeCursor(name, bank, data) {
@@ -103,6 +104,34 @@ function writeCursor(name, bank, data) {
   const tmp = `${f}.tmp-${process.pid}`;
   writeFileSync(tmp, JSON.stringify(data) + '\n');
   renameSync(tmp, f);
+}
+
+function readPendingWindow(bank) {
+  const f = pendingWindowPath(bank);
+  if (!existsSync(f)) return null;
+  try {
+    const j = JSON.parse(readFileSync(f, 'utf8'));
+    const t = Date.parse(j?.windowStart);
+    if (Number.isFinite(t)) return t;
+    console.error(`bank: group learn: pending window ${f}: invalid windowStart`);
+  } catch (e) { console.error(`bank: group learn: pending window ${f}: ${/** @type {Error} */ (e).message}`); }
+  return null;
+}
+
+function writePendingWindow(bank, windowStartMs) {
+  const existing = readPendingWindow(bank);
+  const start = existing === null ? windowStartMs : Math.min(existing, windowStartMs);
+  initCacheDir(bank);
+  const f = pendingWindowPath(bank);
+  mkdirSync(dirname(f), { recursive: true });
+  const tmp = `${f}.tmp-${process.pid}`;
+  writeFileSync(tmp, JSON.stringify({ windowStart: new Date(start).toISOString() }) + '\n');
+  renameSync(tmp, f);
+}
+
+function clearPendingWindow(bank) {
+  try { rmSync(pendingWindowPath(bank), { force: true }); }
+  catch (e) { console.error(`bank: group learn: pending window: ${/** @type {Error} */ (e).message}`); }
 }
 
 function snapshotInboxItems(name, raw) {
@@ -454,11 +483,11 @@ function buildReport({ name, untilMs, files, changes, meProposals, unsure, unsur
   return lines.join('\n');
 }
 
-export async function learnGroup({ name, bank = BANK, dry = false, nowMs = Date.now(), sinceMs, ask = askClaude, reader = readOwnerMessages } = {}) {
+export async function learnGroup({ name, bank = BANK, dry = false, nowMs = Date.now(), sinceMs, initialSinceMs, ask = askClaude, reader = readOwnerMessages } = {}) {
   const untilMs = nowMs;
   const at = new Date(untilMs).toISOString();
   let cost = 0;
-  const resolvedSince = sinceMs === undefined ? cursorSince(name, bank, nowMs) : sinceMs;
+  const resolvedSince = sinceMs === undefined ? cursorSince(name, bank, nowMs, initialSinceMs) : sinceMs;
   if (!dry && sinceMs === undefined && !existsSync(cursorPath(name, bank))) {
     writeCursor(name, bank, { lastRunAt: new Date(resolvedSince).toISOString(), cost: 0 });
   }
@@ -612,21 +641,26 @@ function groupNames(bank) {
   try { entries = readdirSync(root, { withFileTypes: true }); }
   catch (e) {
     const code = /** @type {NodeJS.ErrnoException} */ (e)?.code;
-    if (!absentCode(code)) console.error(`bank: group learn: ${root}: ${/** @type {Error} */ (e).message}`);
-    return [];
+    if (absentCode(code)) return { names: [], error: '' };
+    return { names: [], error: `${root}: ${/** @type {Error} */ (e).message}` };
   }
-  return entries.filter(e => isGroupEntry(root, e)).map(e => e.name).sort();
+  return { names: entries.filter(e => isGroupEntry(root, e)).map(e => e.name).sort(), error: '' };
+}
+
+function persistPendingOnUnreadableGroups(bank, opts, nowMs, sinceMs) {
+  if (opts.dry) return;
+  if (opts.group) {
+    if (sinceMs === undefined && !existsSync(cursorPath(opts.group, bank))) {
+      writeCursor(opts.group, bank, { lastRunAt: new Date(nowMs - cfg('group_memory.first_run_window_ms')).toISOString(), cost: 0 });
+    }
+    return;
+  }
+  writePendingWindow(bank, nowMs - cfg('group_memory.first_run_window_ms'));
 }
 
 export async function runLearn(args = [], { bank = BANK, ask, out = s => process.stdout.write(s) } = {}) {
   const opts = parseLearnArgs(args);
   if (opts.error) { console.error(`${opts.error}\n${LEARN_USAGE}`); return 2; }
-  const names = groupNames(bank);
-  if (opts.group) {
-    if (!names.includes(opts.group)) { console.error(`bank: group learn: unknown group ${opts.group}`); return 2; }
-    names.length = 0;
-    names.push(opts.group);
-  }
   const nowMs = opts.nowMs ?? Date.now();
   let sinceMs;
   if (opts.since !== undefined) {
@@ -634,12 +668,25 @@ export async function runLearn(args = [], { bank = BANK, ask, out = s => process
     if (parsed === null) { console.error(`bank: group learn: invalid --since ${opts.since}\n${LEARN_USAGE}`); return 2; }
     sinceMs = parsed;
   }
+  const listed = groupNames(bank);
+  if (listed.error) {
+    persistPendingOnUnreadableGroups(bank, opts, nowMs, sinceMs);
+    console.error(`bank: group learn: ${listed.error}`);
+    return 1;
+  }
+  const names = listed.names;
+  if (opts.group) {
+    if (!names.includes(opts.group)) { console.error(`bank: group learn: unknown group ${opts.group}`); return 2; }
+    names.length = 0;
+    names.push(opts.group);
+  }
+  const pendingStart = sinceMs === undefined ? readPendingWindow(bank) : null;
   let code = 0;
   for (const name of names) {
     out(`# Group ${name}\n`);
     let res;
     try {
-      res = await learnGroup({ name, bank, dry: opts.dry, nowMs, sinceMs, ask });
+      res = await learnGroup({ name, bank, dry: opts.dry, nowMs, sinceMs, initialSinceMs: pendingStart ?? undefined, ask });
     } catch (e) {
       console.error(`bank: group learn: ${name}: ${/** @type {Error} */ (e).message}`);
       out(`${name}: error: ${/** @type {Error} */ (e).message}\n`);
@@ -655,5 +702,6 @@ export async function runLearn(args = [], { bank = BANK, ask, out = s => process
     out(res.report.endsWith('\n') ? res.report : `${res.report}\n`);
     out(`Cost: $${res.cost.toFixed(4)}\n`);
   }
+  if (!opts.dry && names.length > 0 && pendingStart !== null) clearPendingWindow(bank);
   return code;
 }

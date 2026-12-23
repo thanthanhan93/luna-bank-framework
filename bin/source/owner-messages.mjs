@@ -161,7 +161,12 @@ function readClaudeRows(roots, inGroup, sinceMs) {
 }
 
 function readOpencodeRows(dbPath, inGroup, sinceMs) {
-  if (!dbPath || !existsSync(dbPath)) return [];
+  if (!dbPath) return [];
+  try { statSync(dbPath); }
+  catch (e) {
+    if (missing(e)) return [];
+    throw fail(dbPath, e);
+  }
   let db;
   const out = [];
   let error = null;
