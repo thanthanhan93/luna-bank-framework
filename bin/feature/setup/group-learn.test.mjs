@@ -481,6 +481,38 @@ test('failed first run keeps its window and a later run learns a typed owner mes
   assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(laterMs).toISOString());
 });
 
+test('typed owner message mentioning worker_done is scanned and applied and advances the cursor', async () => {
+  const { bank, dir, repo } = setup();
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  const msgMs = nowMs - 3600000;
+  const text = 'Đừng gọi worker_done trước khi test xong';
+  const root = join(bank, 'claude-projects');
+  const projectDir = join(root, 'p');
+  mkdirSync(projectDir, { recursive: true });
+  const transcript = join(projectDir, 's.jsonl');
+  writeFileSync(transcript, JSON.stringify({
+    type: 'user', timestamp: new Date(msgMs).toISOString(), cwd: repo,
+    promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli',
+    message: { content: text },
+  }) + '\n');
+  const mt = nowMs / 1000;
+  utimesSync(transcript, mt, mt);
+  const reader = opts => readOwnerMessages({ ...opts, claudeRoots: [root], opencodeDb: join(bank, 'none.db'), agyDirPath: join(bank, 'none-agy') });
+  const asks = [];
+  const ask = async req => {
+    asks.push(req);
+    if (req.model === scanModel) return { text: `1 | ${text} | Run the tests before worker_done.`, cost: 0.1 };
+    return { text: '1 | ADD | guide | Run the tests before worker_done.', cost: 0.1 };
+  };
+  const cursorFile = join(bank, '.cache', 'group-learn', 'cds.json');
+  const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs, sinceMs: msgMs - 1000, ask, reader });
+  assert.equal(res.error, undefined);
+  assert.doesNotMatch(res.report, /Nothing changed/);
+  assert.ok(asks.some(req => req.input.includes(text)));
+  assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Run the tests before worker_done\./);
+  assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(nowMs).toISOString());
+});
+
 test('first learning run days after enabling starts from state startedAt and learns older owner words', async () => {
   const { base, bank, dir, repo } = setup();
   const home = join(base, 'home');

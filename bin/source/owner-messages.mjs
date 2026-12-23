@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { claudeProjectsDir, agyDir, HOME } from '../infra/roots.mjs';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
 
-const HARD_SYSTEM = /^\s*(<|Caveat|This session is being|Base directory|\[(Request|Orca|Your)|You have \d+ orchestration|Generate a short|─+ ?From:)|From: ORCA_|TASK_ID|Dispatch ID|worker_done|spawned by another session/;
-const NOT_OWNER = new RegExp(`${HARD_SYSTEM.source}|^\\s*(# |\\/|=== )`);
+const HARD_SYSTEM = /^\s*(?:<|Caveat|This session is being|Base directory|\[(?:Request|Orca|Your)|You have \d+ orchestration|Generate a short|─+ ?From:|From: ORCA_|TASK_ID(?:\s*[:=]|\s*$)|Dispatch ID(?:\s*[:=]|\s*$)|worker_done(?:\s+id\s*=|\s*[:=]|\s*$)|spawned by another session)/m;
+const NOT_OWNER = /^\s*(?:# |\/|=== )/;
 
 /** @param {unknown} text */
 export function ownWords(text) {
@@ -21,7 +21,7 @@ export function ownWords(text) {
 /** @param {unknown} text */
 export function isOwnerMessage(text) {
   const w = ownWords(text);
-  return w !== '' && !NOT_OWNER.test(w);
+  return w !== '' && !HARD_SYSTEM.test(w) && !NOT_OWNER.test(w);
 }
 
 const OWNER_PROMPT_SOURCES = new Set(['typed', 'queued', 'suggestion_accepted']);

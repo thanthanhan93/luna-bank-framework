@@ -29,6 +29,30 @@ test('bot mail and templates are not owner messages', () => {
   assert.equal(isOwnerMessage('[Orca: msg from bot]\nowner fix this'), true);
 });
 
+test('owner messages mentioning system markers mid-sentence are kept and line-start markers are rejected', () => {
+  const sentences = [
+    'Đừng gọi worker_done trước khi test xong',
+    'TASK_ID nghĩa là gì',
+    'nhắc Dispatch ID khi xong',
+    'viết From: ORCA_ trong báo cáo',
+  ];
+  for (const s of sentences) assert.equal(isOwnerMessage(s), true, s);
+  assert.equal(isOwnerMessage('worker_done là gì'), true);
+  assert.equal(isOwnerMessage('From: ORCA_abc\nhello'), false);
+  assert.equal(isOwnerMessage('worker_done id=1'), false);
+  assert.equal(isOwnerMessage('TASK_ID=3 do the thing'), false);
+  assert.equal(isOwnerMessage('Dispatch ID: ctx_1'), false);
+  assert.equal(isOwnerMessage('You have 1 orchestration message. Run x'), false);
+  assert.equal(isOwnerMessage('intro\nworker_done id=1'), false);
+  const base = { ms: 1000, cli: 'claude', sid: 'a', cwd: '/r', before: '' };
+  const msgs = filterOwnerMessages([
+    ...sentences.map((msg, i) => ({ ...base, ms: 1000 + i, promptSource: 'typed', turnOrigin: 'human', msg })),
+    { ...base, ms: 90000, msg: 'Đừng gọi worker_done trước khi test xong' },
+    { ...base, ms: 2000, promptSource: 'queued', turnOrigin: 'human', msg: 'You have 1 orchestration message. Run `orca orchestration check --terminal x`' },
+  ]);
+  assert.deepEqual(msgs.map(m => m.msg), [...sentences, 'Đừng gọi worker_done trước khi test xong']);
+});
+
 test('same long opening across three sessions is dropped as template; two are kept', () => {
   const opener = 'Please always check the deployment pipeline status before you open any pull request for our team';
   assert.ok(opener.length >= 80);
@@ -444,6 +468,32 @@ test('readOwnerMessages keeps a typed owner message starting "Read /" and drops 
     agyDirPath: join(base, 'agy'),
   });
   assert.deepEqual(msgs.map(m => m.msg), ['Read /tmp/report.md and follow it']);
+});
+
+test('readOwnerMessages keeps owner sentences mentioning markers and drops line-start markers and queued orchestration text', () => {
+  const base = tmp('owner-msg-markers-');
+  const root = join(base, 'projects');
+  const dir = join(root, 'p');
+  mkdirSync(dir, { recursive: true });
+  const now = Date.now();
+  const text = 'Đừng gọi worker_done trước khi test xong';
+  const records = [
+    { type: 'user', timestamp: new Date(now - 90000).toISOString(), cwd: '/repo', promptSource: 'queued', turnOrigin: 'human', entrypoint: 'cli', message: { content: 'You have 1 orchestration message. Run `orca orchestration check --terminal x`' } },
+    { type: 'user', timestamp: new Date(now - 80000).toISOString(), cwd: '/repo', promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', message: { content: 'worker_done id=1' } },
+    { type: 'user', timestamp: new Date(now - 70000).toISOString(), cwd: '/repo', promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', message: { content: 'TASK_ID=3 do the thing' } },
+    { type: 'user', timestamp: new Date(now - 60000).toISOString(), cwd: '/repo', promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', message: { content: text } },
+    { type: 'user', timestamp: new Date(now - 50000).toISOString(), cwd: '/repo', message: { content: 'TASK_ID nghĩa là gì' } },
+  ];
+  writeFileSync(join(dir, 's.jsonl'), records.map(r => JSON.stringify(r)).join('\n') + '\n');
+  const msgs = readOwnerMessages({
+    inGroup: () => true,
+    sinceMs: 0,
+    untilMs: Date.now() + 864e5,
+    claudeRoots: [root],
+    opencodeDb: join(base, 'none.db'),
+    agyDirPath: join(base, 'agy'),
+  });
+  assert.deepEqual(msgs.map(m => m.msg), [text, 'TASK_ID nghĩa là gì']);
 });
 
 test('readOwnerMessages drops a queued orchestration row and keeps a typed Read / owner row', () => {
