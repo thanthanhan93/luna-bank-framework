@@ -1453,3 +1453,40 @@ test('owner words starting "You are wrong" are learned from a real Claude transc
   assert.equal(res2.error, undefined);
   assert.match(res2.report, /Nothing changed/);
 });
+
+test('multiline typed owner message containing a TASK_ID=demo line is learned and advances the cursor', async () => {
+  const { base, bank, dir, repo } = setup();
+  const root = join(base, 'claude-projects'), projDir = join(root, 'p');
+  mkdirSync(projDir, { recursive: true });
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  const msgMs = nowMs - 3600000;
+  const text = 'Đây là ví dụ marker:\nTASK_ID=demo\ncòn nữa';
+  const transcript = join(projDir, 's.jsonl');
+  writeFileSync(transcript, JSON.stringify({
+    type: 'user', timestamp: new Date(msgMs).toISOString(), cwd: repo,
+    promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli',
+    message: { content: text },
+  }) + '\n');
+  const mt = nowMs / 1000;
+  utimesSync(transcript, mt, mt);
+  const reader = ({ inGroup, sinceMs, untilMs }) => readOwnerMessages({
+    inGroup, sinceMs, untilMs, claudeRoots: [root], opencodeDb: join(base, 'none.db'), agyDirPath: join(base, 'agy'),
+  });
+  const words = 'Đây là ví dụ marker';
+  const lesson = 'Show marker examples in owner notes.';
+  const asks = [];
+  const ask = async req => {
+    asks.push(req);
+    if (req.model === scanModel) return { text: `1 | ${words} | ${lesson}`, cost: 0.1 };
+    return { text: `1 | ADD | guide | ${lesson}`, cost: 0.1 };
+  };
+  const cursorFile = join(bank, '.cache', 'group-learn', 'cds.json');
+  const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs, sinceMs: msgMs - 1000, ask, reader });
+  assert.equal(res.error, undefined);
+  assert.doesNotMatch(res.report, /Nothing changed/);
+  assert.ok(asks.length >= 1);
+  assert.ok(asks[0].input.includes(words), 'scanner receives the owner words');
+  assert.ok(asks[0].input.includes('TASK_ID=demo'), 'scanner receives the marker example line');
+  assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Show marker examples in owner notes\./);
+  assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(nowMs).toISOString());
+});
