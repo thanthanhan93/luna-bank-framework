@@ -320,6 +320,11 @@ export function inboxText(cwd, bank = BANK) {
   return groups.length === 1 ? inboxBlock(groups[0].name, bank) : '';
 }
 
+export function groupListText(cwd, bank = BANK) {
+  const groups = matchedGroups(cwd, bank);
+  return groups.length > 1 ? multiBlock(groups) : '';
+}
+
 export function groupNotebook(name, bank = BANK) {
   if (!existsSync(groupDir(name, bank))) return '';
   return [guideBlock(name, bank), inboxBlock(name, bank)].filter(Boolean).join('\n\n');

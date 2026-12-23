@@ -357,6 +357,30 @@ test('group memory SessionStart: agy worker gets full me.md and full guide.md; a
   assert.ok(!inboxStep.includes('# How I work') && !inboxStep.includes('GUIDE_MARK'));
 });
 
+test('group memory bot SessionStart: project bot receives me.md, guide and inbox', async () => {
+  const base = fresh();
+  const groupHome = join(base, 'home'), bank = join(base, 'bank'), repo = mkrepo('agy-group-bot');
+  mkdirSync(join(groupHome, '.config', 'luna-bank', 'group-memory'), { recursive: true });
+  writeFileSync(join(groupHome, '.config', 'luna-bank', 'group-memory', 'state.json'), JSON.stringify({ on: true, worktree: '/tmp/worktree', startedAt: '2026-12-23T00:00:00.000Z', backups: [], createdDirs: [] }));
+  const botCwd = join(groupHome, '.orca', 'bots', 'Orcafy');
+  mkdirSync(botCwd, { recursive: true });
+  writeFileSync(join(botCwd, 'bank-bot.json'), JSON.stringify({ name: 'Orcafy', repos: [repo], preset: 'cheap' }));
+  mkdirSync(join(bank, 'groups/cds'), { recursive: true });
+  writeFileSync(join(bank, 'me.md'), 'ME_AGY_BOT\n');
+  writeFileSync(join(bank, 'groups/cds/group.json'), JSON.stringify({ repos: [repo], bots: [botCwd] }));
+  writeFileSync(join(bank, 'groups/cds/guide.md'), 'GUIDE_AGY_BOT\n');
+  writeFileSync(join(bank, 'groups/cds/inbox.jsonl'), JSON.stringify({ at: '2026-12-23T00:00:00.000Z', text: 'INBOX_AGY_BOT' }) + '\n');
+  const out = JSON.parse(await invoke(bank, fixture('SessionStart', botCwd), {
+    HOME: groupHome,
+    ORCA_TERMINAL_HANDLE: undefined,
+    ORCA_AGENT_SESSION_ID: 'bot_agy_group_1',
+  }));
+  const texts = out.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
+  assert.match(texts, /ME_AGY_BOT/);
+  assert.match(texts, /GUIDE_AGY_BOT/);
+  assert.match(texts, /INBOX_AGY_BOT/);
+});
+
 test('role-wait budget extends the adapter timeout under an Orca launch: an unregistered worker polls past the adapter timeout and still fails open to main context', async () => {
   const bank = fresh(), repo = mkrepo('agy-role-wait'), tr = writeTranscript(p1Records);
   const adapterMs = 4000, roleWaitMs = 4500;

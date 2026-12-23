@@ -16,7 +16,7 @@ import { curateDir, BG_SKIP_FILE } from '../../entity/cache.mjs';
 import { noticeRun, readyRuns, READY_NOTICE_TAIL, STATES } from '../../entity/run-state.mjs';
 import { orcaTerminalHandle, readSessionHandle, resolveSessionRole, markWorkerSession, botRoleFromCwd } from '../../entity/role-map.mjs';
 import { botContext } from '../../entity/bot.mjs';
-import { groupContextBlocks, guideText, groupNotebook, groupDir, isGroupMemoryOn, inboxText } from '../../entity/group-memory.mjs';
+import { groupContextBlocks, groupListText, guideText, groupNotebook, groupDir, isGroupMemoryOn, inboxText } from '../../entity/group-memory.mjs';
 import { readJson } from '../../infra/util.mjs';
 
 export const PROTOCOL = new URL('../../../prompts/protocol/protocol.md', import.meta.url);
@@ -350,7 +350,9 @@ export async function contextMain([sub, ...rest]) {
           if (text) writeGroup(text, 'inbox');
         } else {
           const me = groupContextBlocks({ cwd: process.cwd(), mode: 'main', bank: BANK }).find(b => b.startsWith('# How I work (me.md)'));
-          if (me) writeGroup(me, 'me.md');
+          const list = roleInfo.mode === 'worker' ? '' : groupListText(process.cwd(), BANK);
+          const parts = [me, list].filter(Boolean);
+          if (parts.length) writeGroup(parts.join('\n\n'), parts.length > 1 ? 'me.md and group list' : 'me.md');
         }
       } else if (sub === 'protocol') {
         const guide = guideText(process.cwd(), BANK);

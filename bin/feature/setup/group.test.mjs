@@ -345,6 +345,39 @@ test('parallel inbox appends lose no line', async t => {
   assert.deepEqual(texts, Array.from({ length: 16 }, (_, i) => `line ${i}`).sort());
 });
 
+test('group inbox and drop reject an unknown group and do not create it', async t => {
+  const base = tmp('group-unknown-');
+  const home = join(base, 'home'), bank = join(base, 'bank'), repo = join(base, 'repo');
+  mkdirSync(home, { recursive: true });
+  mkdirSync(repo, { recursive: true });
+  mkdirSync(join(bank, 'groups', 'cds'), { recursive: true });
+  writeFileSync(join(bank, 'groups', 'cds', 'group.json'), JSON.stringify({ repos: [repo], bots: [] }));
+  writeFileSync(join(bank, 'groups', 'cds', 'guide.md'), '# Guide\n\n- existing lesson\n');
+  const env = childEnv(home, bank);
+  const before = snapshot(base);
+  for (const sub of ['inbox', 'drop']) {
+    const res = await spawnProc('node', [SCRIPT, 'group', sub, '--group', 'cdss', 'owner text'], { env, cwd: repo, t }).done;
+    assert.equal(res.code, 2, `${sub}: ${res.err}`);
+    assert.match(res.err, /unknown group cdss/, sub);
+    assert.equal(existsSync(join(bank, 'groups', 'cdss')), false, sub);
+    assert.deepEqual(snapshot(base), before, sub);
+  }
+  const upper = await spawnProc('node', [SCRIPT, 'group', 'inbox', '--group', 'CDS', 'owner text'], { env, cwd: repo, t }).done;
+  assert.equal(upper.code, 2, upper.err);
+  assert.match(upper.err, /unknown group CDS/);
+  assert.deepEqual(snapshot(base), before);
+  const learn = await spawnProc('node', [SCRIPT, 'group', 'learn', '--dry'], { env, cwd: repo, t }).done;
+  assert.equal(learn.code, 0, learn.err);
+  assert.match(learn.out, /# Group cds/);
+  assert.doesNotMatch(`${learn.out}${learn.err}`, /cdss/);
+  const okInbox = await spawnProc('node', [SCRIPT, 'group', 'inbox', '--group', 'cds', 'fresh message'], { env, cwd: repo, t }).done;
+  assert.equal(okInbox.code, 0, okInbox.err);
+  assert.match(readFileSync(join(bank, 'groups', 'cds', 'inbox.jsonl'), 'utf8'), /fresh message/);
+  const okDrop = await spawnProc('node', [SCRIPT, 'group', 'drop', '--group', 'cds', 'existing lesson'], { env, cwd: repo, t }).done;
+  assert.equal(okDrop.code, 0, okDrop.err);
+  assert.doesNotMatch(readFileSync(join(bank, 'groups', 'cds', 'guide.md'), 'utf8'), /existing lesson/);
+});
+
 test('planted fake key never reaches inbox.jsonl or cases.jsonl', async t => {
   const base = tmp('group-red-');
   const home = join(base, 'home'), bank = join(base, 'bank'), repo = join(base, 'repo');

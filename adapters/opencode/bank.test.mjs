@@ -544,6 +544,35 @@ test('bot home session: Reviewer bot gets subagent context + guard; project bot 
   }, { dir: repo });
 });
 
+test('group memory project bot session: calls context glossary --inbox and injects me.md, guide and inbox', async () => {
+  const base = t(), home = join(base, 'home'), b = join(base, 'bank'), repo = t(), botDir = join(home, '.orca', 'bots', 'Orcafy');
+  mkdirSync(join(home, '.config', 'luna-bank', 'group-memory'), { recursive: true });
+  writeFileSync(join(home, '.config', 'luna-bank', 'group-memory', 'state.json'), JSON.stringify({ on: true, worktree: '/tmp/worktree', startedAt: '2026-12-23T00:00:00.000Z', backups: [], createdDirs: [] }));
+  mkdirSync(botDir, { recursive: true });
+  writeFileSync(join(botDir, 'bank-bot.json'), JSON.stringify({ name: 'Orcafy', repos: [repo], preset: 'cheap' }));
+  putBank(b, 'me.md', 'ME_BOT_GROUP\n');
+  putBank(b, 'groups/cds/group.json', JSON.stringify({ repos: [repo], bots: [botDir] }));
+  putBank(b, 'groups/cds/guide.md', 'GUIDE_BOT_GROUP\n');
+  writeFileSync(join(b, 'groups/cds/inbox.jsonl'), JSON.stringify({ at: '2026-12-23T00:00:00.000Z', text: 'INBOX_BOT_GROUP' }) + '\n');
+  const log = join(t(), 'calls.log');
+  const script = `import { appendFileSync } from 'node:fs';
+const a = process.argv.slice(2);
+appendFileSync(${JSON.stringify(log)}, JSON.stringify(a) + '\\n');
+if (a[0] === 'context') await import(${JSON.stringify(new URL('../../bin/bank.mjs', import.meta.url).href)});`;
+  await withEnv({ MEMORY_BANK: b, HOME: home, ORCA_TERMINAL_HANDLE: undefined, ORCA_AGENT_SESSION_ID: 'bot_oc_group', BANK_DISPATCH: undefined }, async () => {
+    await withCustom(script, async p => {
+      const e = { sessionID: 'ses_bot_group1', system: [] };
+      await p.hooks.context(e);
+      const out = e.system.map(x => x.text).join('\n');
+      assert.match(out, /ME_BOT_GROUP/);
+      assert.match(out, /GUIDE_BOT_GROUP/);
+      assert.match(out, /INBOX_BOT_GROUP/);
+    }, async () => ({ location: { directory: botDir } }));
+  });
+  const calls = readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.ok(calls.some(a => a.join(' ') === 'context glossary --inbox'), JSON.stringify(calls));
+});
+
 test('session: handles null resolveRole with BANK_DISPATCH=1 and ORCA_AGENT_SESSION_ID without crashing', async () => {
   const b = mkbank(), repo = t();
   putBank(b, 'guards/global/inj/GUARD.md', `---\nid: inj\nbehaviour: b\nfact: f\nsource: user order\ncreated: ${today()}\nevent: subagent-start\neffect: inject\n---\nrole guard\n`);

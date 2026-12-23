@@ -902,6 +902,71 @@ test('Claude SessionStart resume/fork with group memory delivers full me.md, pro
   }
 });
 
+test('multi-group main context delivers me.md and the group list; inbox stays empty; worker and group off stay unchanged', () => {
+  const base = tmp('ctx-multi-group-');
+  const home = join(base, 'home'), bank = join(base, 'bank'), repo = mkrepo('gmulti');
+  mkdirSync(join(home, '.config', 'luna-bank', 'group-memory'), { recursive: true });
+  writeFileSync(join(home, '.config', 'luna-bank', 'group-memory', 'state.json'), JSON.stringify({ on: true, worktree: '/tmp/worktree', startedAt: '2026-12-23T00:00:00.000Z', backups: [], createdDirs: [] }));
+  put(bank, 'me.md', '## Replies\n- ME_MULTI_MARK\n');
+  put(bank, 'groups/cds/group.json', JSON.stringify({ repos: [repo], bots: [] }));
+  put(bank, 'groups/cds/guide.md', '## Guide\n- GUIDE_CDS\n');
+  put(bank, 'groups/ops/group.json', JSON.stringify({ repos: [repo], bots: [] }));
+  put(bank, 'groups/ops/guide.md', '## Guide\n- GUIDE_OPS\n');
+  writeFileSync(join(bank, 'groups/cds/inbox.jsonl'), JSON.stringify({ at: '2026-12-23T00:00:00.000Z', text: 'INBOX_SHOULD_NOT_SHOW' }) + '\n');
+  const env = { ...process.env, HOME: home, MEMORY_BANK: bank };
+  const main = spawnBank(['context', 'glossary'], { env, cwd: repo });
+  assert.equal(main.status, 0, main.stderr);
+  assert.ok(main.stdout.length <= 10000, `main stdout ${main.stdout.length}`);
+  assert.match(main.stdout, /# How I work \(me\.md\)/);
+  assert.match(main.stdout, /ME_MULTI_MARK/);
+  assert.match(main.stdout, /# Groups/);
+  assert.match(main.stdout, /bank context group <name>/);
+  assert.match(main.stdout, /- cds:/);
+  assert.match(main.stdout, /- ops:/);
+  assert.doesNotMatch(main.stdout, /INBOX_SHOULD_NOT_SHOW|GUIDE_CDS|GUIDE_OPS/);
+  const mailbox = spawnBank(['context', 'glossary', '--inbox'], { env, cwd: repo });
+  assert.equal(mailbox.status, 0, mailbox.stderr);
+  assert.equal(mailbox.stdout, '');
+  const workerEnv = { ...env, ORCA_TERMINAL_HANDLE: 'term_multi_w' };
+  assert.equal(spawnBank(['role-register', '--terminal', 'term_multi_w', '--role', 'implementer'], { env, cwd: repo }).status, 0);
+  for (const args of [['context', 'glossary'], ['context', 'glossary', '--inbox']]) {
+    const r = spawnBank(args, { env: workerEnv, cwd: repo });
+    assert.equal(r.status, 0, `${args.join(' ')}: ${r.stderr}`);
+    assert.equal(r.stdout, '', args.join(' '));
+  }
+  const hooks = JSON.parse(readFileSync(new URL('../../../hooks/hooks.json', import.meta.url), 'utf8')).hooks.SessionStart;
+  const hookCmds = ev => hooks.filter(g => new RegExp(`^(?:${g.matcher})$`).test(ev))
+    .flatMap(g => g.hooks.map(h => h.command.split('bank.mjs" ')[1]))
+    .filter(c => c.startsWith('context '));
+  for (const ev of ['startup', 'resume', 'fork']) {
+    const outs = hookCmds(ev).map(c => {
+      const r = spawnBank(c.split(' '), { env, cwd: repo });
+      assert.equal(r.status, 0, `${ev} ${c}: ${r.stderr}`);
+      assert.ok(r.stdout.length <= 10000, `${ev} ${c}: ${r.stdout.length}`);
+      return r.stdout;
+    }).join('\n');
+    assert.match(outs, /# Groups/, ev);
+    assert.match(outs, /- cds:/, ev);
+    assert.match(outs, /- ops:/, ev);
+  }
+  const offHome = join(base, 'home-off');
+  mkdirSync(offHome, { recursive: true });
+  const offEnv = { ...process.env, HOME: offHome, MEMORY_BANK: bank };
+  const off = spawnBank(['context', 'glossary'], { env: offEnv, cwd: repo });
+  assert.equal(off.status, 0, off.stderr);
+  assert.match(off.stdout, /# Bank glossary/);
+  assert.doesNotMatch(off.stdout, /# Groups|ME_MULTI_MARK/);
+  const offGroup = spawnBank(['context', 'glossary', '--group'], { env: offEnv, cwd: repo });
+  assert.equal(offGroup.status, 0, offGroup.stderr);
+  assert.equal(offGroup.stdout, '');
+  const huge = '## Replies\n' + Array.from({ length: 140 }, (_, i) => `- BIG_MULTI_${i} ${'x'.repeat(70)}`).join('\n') + '\n';
+  put(bank, 'me.md', huge);
+  const capped = spawnBank(['context', 'glossary'], { env, cwd: repo });
+  assert.equal(capped.status, 0, capped.stderr);
+  assert.ok(capped.stdout.length <= 10000, `capped ${capped.stdout.length}`);
+  assert.match(capped.stderr, /bank: context glossary over 10000 chars; cut \d+ chars from me\.md and group list/);
+});
+
 test('Claude group-memory hooks keep every output <=10000 with a large inbox and cap oversized pages naming the cut', () => {
   const base = tmp('ctx-large-inbox-');
   const home = join(base, 'home'), bank = join(base, 'bank'), repo = mkrepo('linbox');

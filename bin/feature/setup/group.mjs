@@ -1,6 +1,6 @@
 // Domain module: bank group dispatcher (on/off/status, inbox, drop, learn). Used by: bin/cmd/group.mjs.
 import { BANK, HOME, ROOT } from '../../infra/roots.mjs';
-import { resolveGroup, appendInbox, dropLesson } from '../../entity/group-memory.mjs';
+import { readGroups, resolveGroup, appendInbox, dropLesson } from '../../entity/group-memory.mjs';
 import { groupOn, groupOff, groupStatus } from './group-switch.mjs';
 import { runLearn } from './group-learn.mjs';
 
@@ -44,6 +44,10 @@ export async function groupMain(args = []) {
     const picked = pickGroup(parsed.group);
     if (picked.error) { console.error(picked.error); return 2; }
     try {
+      if (!readGroups(BANK).some(g => g.name === picked.name)) {
+        console.error(`bank: group ${sub}: unknown group ${picked.name}`);
+        return 2;
+      }
       if (sub === 'inbox') {
         appendInbox(picked.name, parsed.text, { bank: BANK });
         console.log(`inbox: appended to ${picked.name}`);
