@@ -4,18 +4,13 @@ Always create worktrees inside the repo at `.worktrees/<branch-name>`, never `.c
 
 A subagent whose edits must land on the item's PR works directly in the item worktree: the brief names the item worktree path.
 
-- When invoking `swarm`, `arena` or `interrogate` on a backlog item, directly or through a playbook, share `.worktrees/<id>`; only parallel file-writing implementations take child worktrees at `.worktrees/<child-branch>`.
-
-## Dispatch
-
-- When starting an agent for a framework role (`implementer`, `reviewer`, `researcher`, `thinker`), the first line of its kickoff is `Read ~/.config/luna-bank/framework/prompts/agents/<role>.md and act as that role.`, not pstack's `worker.md` line; follow that role contract.
-- Framework work requires an independent `reviewer` (`VERDICT:` and `REVIEWED:`), including when the work is done without a framework-role agent.
-- On `agy`, an in-session subagent call for a framework role (`implementer`, `reviewer`, `researcher`, `thinker`) passes `TypeName: "self"`, `Workspace: "inherit"`, and always a `Model` set to the display name from `agy models` matching the role cell and the chosen effort (for example, `"Gemini Neon (Medium)"`), because an agy subagent launched with no `Model` inherits the lead's model; live agy accepts these display names and routes each to the matching model id (verified 2026-12-22); any other pstack subagent (for example `image-generator`) keeps pstack's own agy mapping.
-- For TDD, use the seam-first `~/.agents/skills/tdd` skill, including a direct `/tdd` or `pstack:tdd` call; ignore pstack's `tdd` skill.
-
 ## Reporting
 
-- Before reporting test or merge readiness, list what was checked and what was not by exact command name, name any live or smoke run separately from unit suites, and when a branch head only got a merge or rebase without re-running checks, state explicitly that it was not re-run on its own and do not claim it green (apply `Shipping` step 3 `patch-id` rules).
+When reporting test or merge readiness:
+
+- List what was checked and what was not, by exact command name.
+- Name any live or smoke run separately: "tested" must not stand for the unit suite alone.
+- When a branch head only got a merge or rebase without re-running checks, state that it was not re-run on its own and do not claim it green (pstack `Shipping` step 3 `patch-id` rules apply).
 
 ## Context hygiene (keep it lean)
 

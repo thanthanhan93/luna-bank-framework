@@ -36,7 +36,6 @@ Orca's "no subagents" note is overridden: hiring in-session subagents is this ta
 
 4. **Open the PR.**
    - Before PR: `git fetch`, merge `origin/<default-branch>` (never rebase), run full suite on final head, get independent `reviewer` `APPROVE` on exact final head.
-   - Before reporting test or merge readiness, Read `~/.config/luna-bank/framework/prompts/global/CLAUDE.md` § Reporting.
    - PR: open ready (`prompts/pstack/bank.md`); own until merge-ready (CI green, no conflict, no open thread).
 
 5. **Close and report.**
