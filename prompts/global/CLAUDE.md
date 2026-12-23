@@ -4,6 +4,14 @@ Always create worktrees inside the repo at `.worktrees/<branch-name>`, never `.c
 
 A subagent whose edits must land on the item's PR works directly in the item worktree: the brief names the item worktree path.
 
+## Reporting
+
+When reporting test or merge readiness:
+
+- List what was checked and what was not, by exact command name.
+- Name any live or smoke run separately: "tested" must not stand for the unit suite alone.
+- When a branch head only got a merge or rebase without re-running checks, state that it was not re-run on its own and do not claim it green (pstack `Shipping` step 3 `patch-id` rules apply).
+
 ## Context hygiene (keep it lean)
 
 Main session decides and plans, and keeps conclusions it has checked.
