@@ -170,7 +170,7 @@ export async function syncBank(msgFile = '') {
   const token = await acquireSyncLock(dir);
   if (token === null) {
     console.error('bank sync: another sync is running, skipped');
-    return { code: 0, unpushed: '' };
+    return { code: 0, unpushed: 'another sync is running' };
   }
   try { return await runSyncSteps(msgFile); } finally { releaseLock(dir, token); }
 }
