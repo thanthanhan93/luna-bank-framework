@@ -9,7 +9,7 @@ import { load2, realOrSelf, underDir } from '../../infra/fs.mjs';
 import { repoRoot } from '../../infra/git.mjs';
 import { today } from '../../infra/time.mjs';
 import { cacheRoot, initCacheDir } from '../../entity/cache.mjs';
-import { readGroups, readCases, recordCase, isDroppedLine, redactText, guidePath, howtoDir, snapshotInboxRaw, clearProcessedInbox } from '../../entity/group-memory.mjs';
+import { readGroups, readCases, casesPath, recordCase, isDroppedLine, redactText, guidePath, howtoDir, snapshotInboxRaw, clearProcessedInbox, withGroupWriteLock } from '../../entity/group-memory.mjs';
 import { readOwnerMessages } from '../../source/owner-messages.mjs';
 
 const LEARN_USAGE = 'usage: bank group learn [--group <name>] [--dry] [--since <iso|Nd|Nh>] [--now <iso>]';
@@ -107,15 +107,23 @@ function writeCursor(name, bank, data) {
 
 function snapshotInboxItems(name, raw) {
   const items = [];
+  const malformed = [];
   raw.forEach((line, idx) => {
     let o;
     try { o = JSON.parse(line); }
-    catch (e) { console.error(`bank: group learn: inbox ${name} line ${idx + 1}: ${/** @type {Error} */ (e).message}`); return; }
+    catch (e) {
+      console.error(`bank: group learn: inbox ${name} line ${idx + 1}: ${/** @type {Error} */ (e).message}`);
+      malformed.push({ line, idx });
+      return;
+    }
     if (o && typeof o === 'object' && typeof o.text === 'string') {
-      items.push({ id: `i${items.length + 1}`, at: typeof o.at === 'string' ? o.at : '', text: o.text });
-    } else console.error(`bank: group learn: inbox ${name} line ${idx + 1}: malformed entry`);
+      items.push({ id: `i${items.length + 1}`, at: typeof o.at === 'string' ? o.at : '', text: o.text, line, idx });
+    } else {
+      console.error(`bank: group learn: inbox ${name} line ${idx + 1}: malformed entry`);
+      malformed.push({ line, idx });
+    }
   });
-  return items;
+  return { items, malformed };
 }
 
 function loadFiles(name, bank) {
@@ -217,7 +225,10 @@ function parseDirectives(text, messages, inboxItems) {
     if (kind === 'ADD' || kind === 'DELETE') {
       const cut = rest.indexOf('|');
       if (cut < 0) { console.error(`bank: group learn: malformed ${kind} directive for ${id}`); continue; }
-      out.push({ id, kind, words, target: rest.slice(0, cut).trim(), text: rest.slice(cut + 1).trim() });
+      const target = rest.slice(0, cut).trim();
+      const text = rest.slice(cut + 1).trim();
+      if (!target || !text) { console.error(`bank: group learn: malformed ${kind} directive for ${id}`); continue; }
+      out.push({ id, kind, words, target, text });
       continue;
     }
     if (kind === 'EDIT') {
@@ -227,9 +238,13 @@ function parseDirectives(text, messages, inboxItems) {
       const body = rest.slice(cut + 1).trim();
       const sep = body.indexOf(' => ');
       if (sep < 0) { console.error(`bank: group learn: malformed EDIT directive for ${id}`); continue; }
-      out.push({ id, kind, words, target, oldText: body.slice(0, sep).trim(), text: body.slice(sep + 4).trim() });
+      const oldText = body.slice(0, sep).trim();
+      const text = body.slice(sep + 4).trim();
+      if (!target || !oldText || !text) { console.error(`bank: group learn: malformed EDIT directive for ${id}`); continue; }
+      out.push({ id, kind, words, target, oldText, text });
       continue;
     }
+    if (!rest) { console.error(`bank: group learn: empty ${kind} directive for ${id}`); continue; }
     out.push({ id, kind, words, target: '', text: rest });
   }
   return out;
@@ -282,12 +297,13 @@ function loadTarget(files, name, bank, target) {
   return entry;
 }
 
-function applyDirectives({ directives, files, cases, name, bank, dry, at }) {
+function applyDirectives({ directives, files, cases, name, bank, at }) {
   const changes = [];
   const meProposals = [];
   const unsure = [];
   const unsureBy = new Map();
-  const saveCase = spec => { if (!dry) recordCase(name, spec, bank); };
+  const plannedCases = [];
+  const saveCase = spec => { plannedCases.push(spec); };
   for (const d of directives) {
     if (d.kind === 'DROP') continue;
     if (d.kind === 'UNSURE') { unsure.push({ text: d.text, words: d.words }); unsureBy.set(d.id, d.text); continue; }
@@ -350,7 +366,7 @@ function applyDirectives({ directives, files, cases, name, bank, dry, at }) {
       saveCase({ text: d.words, lesson: stripDash(rawText), at });
     }
   }
-  return { changes, meProposals, unsure, unsureBy };
+  return { changes, meProposals, unsure, unsureBy, plannedCases };
 }
 
 function diffLines(before, after) {
@@ -408,16 +424,19 @@ export async function learnGroup({ name, bank = BANK, dry = false, nowMs = Date.
   let cost = 0;
   try {
     const snapshotRaw = snapshotInboxRaw(name, bank);
-    const inboxItems = snapshotInboxItems(name, snapshotRaw);
+    const { items: inboxItems, malformed } = snapshotInboxItems(name, snapshotRaw);
     const resolvedSince = sinceMs === undefined ? cursorSince(name, bank, nowMs) : sinceMs;
     const inGroup = buildInGroup(group);
     const messages = reader({ inGroup, sinceMs: resolvedSince, untilMs: untilMs + 1 });
     if (!messages.length && !inboxItems.length) {
-      if (!dry) {
-        if (snapshotRaw.length) clearProcessedInbox(name, snapshotRaw, bank);
-        writeCursor(name, bank, { lastRunAt: at, cost: 0 });
+      const unsure = malformed.map(m => ({ text: 'malformed inbox line kept', words: clipText(m.line, 200) }));
+      if (!unsure.length) {
+        if (!dry) writeCursor(name, bank, { lastRunAt: at, cost: 0 });
+        return { group: name, report: `${name}: Nothing changed.`, diff: '', cost: 0, changed: [], meProposals: [], unsure: [] };
       }
-      return { group: name, report: `${name}: Nothing changed.`, diff: '', cost: 0, changed: [], meProposals: [], unsure: [] };
+      const files = loadFiles(name, bank);
+      const report = buildReport({ name, untilMs, files, changes: [], meProposals: [], unsure, unsureBy: new Map() });
+      return { group: name, report, diff: '', cost: 0, changed: [], meProposals: [], unsure };
     }
     const flags = [];
     if (messages.length) {
@@ -427,26 +446,55 @@ export async function learnGroup({ name, bank = BANK, dry = false, nowMs = Date.
     }
     const files = loadFiles(name, bank);
     const cases = readCases(name, bank);
+    const casesRawBefore = existsSync(casesPath(name, bank)) ? load2(casesPath(name, bank)) : '';
     let directives = [];
     if (flags.length || inboxItems.length) {
       const sorted = await sortDirectives({ name, bank, group, messages, flags, inboxItems, files, cases, ask });
       cost += sorted.cost;
       directives = sorted.directives;
     }
-    const applied = applyDirectives({ directives, files, cases, name, bank, dry, at });
+    const applied = applyDirectives({ directives, files, cases, name, bank, at });
+    const processedIds = new Set(directives.map(d => d.id));
+    const keptInbox = inboxItems.filter(it => !processedIds.has(it.id));
+    const unprocessedFlags = flags.filter(f => !processedIds.has(String(f.n)));
+    const warnings = [
+      ...keptInbox.map(it => ({ text: 'unprocessed inbox line kept', words: it.text })),
+      ...malformed.map(m => ({ text: 'malformed inbox line kept', words: clipText(m.line, 200) })),
+      ...unprocessedFlags.map(f => ({ text: 'unprocessed flagged line; cursor not advanced', words: f.words })),
+    ];
+    const unsure = [...applied.unsure, ...warnings];
     const changedFiles = [...files.values()].filter(e => e.text !== e.before);
     const diff = changedFiles.map(e => `--- ${e.label}\n${diffLines(e.before, e.text)}`).join('');
-    const report = buildReport({ name, untilMs, files, changes: applied.changes, meProposals: applied.meProposals, unsure: applied.unsure, unsureBy: applied.unsureBy });
+    const report = buildReport({ name, untilMs, files, changes: applied.changes, meProposals: applied.meProposals, unsure, unsureBy: applied.unsureBy });
     const result = {
       group: name, report, diff, cost,
       changed: changedFiles.map(e => e.label),
       meProposals: applied.meProposals,
-      unsure: applied.unsure,
+      unsure,
     };
     if (dry) return result;
-    for (const e of changedFiles) writeAtomic(e.path, e.text);
-    if (snapshotRaw.length) clearProcessedInbox(name, snapshotRaw, bank);
-    writeCursor(name, bank, { lastRunAt: at, cost });
+    const processedRaw = snapshotRaw.filter((_, idx) => {
+      const it = inboxItems.find(i => i.idx === idx);
+      return !!it && processedIds.has(it.id);
+    });
+    const allInputProcessed = keptInbox.length === 0 && malformed.length === 0 && unprocessedFlags.length === 0;
+    const commit = withGroupWriteLock(name, bank, () => {
+      for (const e of changedFiles) {
+        const current = existsSync(e.path) ? load2(e.path) : '';
+        if (current !== e.before) return { error: 'file changed during the run; retry' };
+      }
+      const casesNow = existsSync(casesPath(name, bank)) ? load2(casesPath(name, bank)) : '';
+      if (casesNow !== casesRawBefore) return { error: 'file changed during the run; retry' };
+      for (const e of changedFiles) writeAtomic(e.path, e.text);
+      for (const spec of applied.plannedCases) recordCase(name, spec, bank);
+      if (processedRaw.length) clearProcessedInbox(name, processedRaw, bank);
+      if (allInputProcessed) writeCursor(name, bank, { lastRunAt: at, cost });
+      return {};
+    });
+    if (commit.error) {
+      console.error(`bank: group learn: ${name}: ${commit.error}`);
+      return { group: name, report: '', diff: '', cost, changed: [], meProposals: [], unsure: [], error: commit.error };
+    }
     return result;
   } catch (e) {
     console.error(`bank: group learn: ${name}: ${/** @type {Error} */ (e).message}`);

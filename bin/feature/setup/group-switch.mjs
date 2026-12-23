@@ -1,5 +1,5 @@
 // Domain module: group memory switch (on/off/status) repointing machine links and restoring them. Used by: bin/feature/setup/group.mjs.
-import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, rmSync, rmdirSync, symlinkSync, unlinkSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, rmdirSync, symlinkSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { HOME, ROOT, BANK } from '../../infra/roots.mjs';
 import { projectSkillsHome, skillsRoot } from '../../entity/skill.mjs';
@@ -60,6 +60,71 @@ function skillLinks(home, bank) {
   return out;
 }
 
+function missingDirs(dir) {
+  const out = [];
+  let p = dir;
+  for (;;) {
+    if (existsSync(p)) break;
+    out.unshift(p);
+    const parent = dirname(p);
+    if (parent === p) break;
+    p = parent;
+  }
+  return out;
+}
+
+function planOn(home, root, bank) {
+  const plan = [];
+  for (const t of managedTargets(home, root)) {
+    const st = lst(t.path);
+    if (st && st.isSymbolicLink()) plan.push({ path: t.path, kind: 'symlink', target: readlinkSync(t.path), newTarget: t.target });
+    else plan.push({ path: t.path, kind: 'missing', newTarget: t.target });
+  }
+  const rulesLink = join(home, '.claude', 'rules', 'bank');
+  const rl = lst(rulesLink);
+  if (rl && rl.isSymbolicLink()) {
+    plan.push({ path: rulesLink, kind: 'symlink', target: readlinkSync(rulesLink), newTarget: null });
+  }
+  for (const link of skillLinks(home, bank)) {
+    const st = lst(link);
+    if (!st || !st.isSymbolicLink()) continue;
+    const raw = readlinkSync(link);
+    if (!underSkills(resolve(dirname(link), raw), bank)) continue;
+    plan.push({ path: link, kind: 'symlink', target: raw, newTarget: null });
+  }
+  return plan;
+}
+
+const backupOf = e => (e.kind === 'symlink' ? { path: e.path, kind: e.kind, target: e.target } : { path: e.path, kind: e.kind });
+
+function rollbackOn(applied, createdDirs) {
+  const errors = [];
+  for (const e of [...applied].reverse()) {
+    try {
+      const st = lst(e.path);
+      if (st && st.isSymbolicLink()) unlinkSync(e.path);
+      else if (st) {
+        errors.push(`group memory: rollback: ${e.path} is not a symlink; left untouched`);
+        continue;
+      }
+      if (e.kind === 'symlink') {
+        ensureDir(dirname(e.path), null);
+        symlinkSync(e.target, e.path);
+      }
+    } catch (err) {
+      errors.push(`group memory: rollback ${e.path}: ${/** @type {Error} */ (err).message}`);
+    }
+  }
+  for (const d of [...createdDirs].reverse()) {
+    try { rmdirSync(d); }
+    catch (err) {
+      const code = /** @type {NodeJS.ErrnoException} */ (err)?.code;
+      if (code !== 'ENOENT' && code !== 'ENOTDIR' && code !== 'ENOTEMPTY') errors.push(`group memory: rollback ${d}: ${/** @type {Error} */ (err).message}`);
+    }
+  }
+  return errors;
+}
+
 export function groupOn({ home = HOME, root = ROOT, bank = BANK, now = Date.now() } = {}) {
   if (isGroupMemoryOn(home)) {
     const state = readGroupMemoryState(home);
@@ -70,31 +135,37 @@ export function groupOn({ home = HOME, root = ROOT, bank = BANK, now = Date.now(
     const st = lst(t.path);
     if (st && !st.isSymbolicLink()) return { ok: false, code: 1, lines: [], errors: [`group memory: conflict: ${t.path} is not a symlink`] };
   }
-  const backups = [];
+  const plan = planOn(home, root, bank);
   const createdDirs = [];
-  for (const t of targets) {
-    const st = lst(t.path);
-    if (st && st.isSymbolicLink()) backups.push({ path: t.path, kind: 'symlink', target: readlinkSync(t.path) });
-    else if (!st) backups.push({ path: t.path, kind: 'missing' });
-    ensureDir(dirname(t.path), createdDirs);
-    if (st && st.isSymbolicLink()) unlinkSync(t.path);
-    symlinkSync(t.target, t.path);
+  for (const t of targets) for (const d of missingDirs(dirname(t.path))) if (!createdDirs.includes(d)) createdDirs.push(d);
+  const state = { on: true, worktree: root, startedAt: new Date(now).toISOString(), backups: plan.map(backupOf), createdDirs };
+  try { writeGroupMemoryState(state, home); }
+  catch (e) {
+    const msg = /** @type {Error} */ (e).message;
+    return { ok: false, code: 1, lines: [], errors: [`group memory: on failed: ${msg}`] };
   }
-  const rulesLink = join(home, '.claude', 'rules', 'bank');
-  const rl = lst(rulesLink);
-  if (rl && rl.isSymbolicLink()) {
-    backups.push({ path: rulesLink, kind: 'symlink', target: readlinkSync(rulesLink) });
-    unlinkSync(rulesLink);
+  const applied = [];
+  try {
+    for (const e of plan) {
+      applied.push(e);
+      if (e.newTarget) {
+        ensureDir(dirname(e.path), null);
+        const st = lst(e.path);
+        if (st && st.isSymbolicLink()) unlinkSync(e.path);
+        symlinkSync(e.newTarget, e.path);
+      } else {
+        unlinkSync(e.path);
+      }
+    }
+  } catch (e) {
+    const msg = /** @type {Error} */ (e).message;
+    const rollbackErrors = rollbackOn(applied, createdDirs);
+    if (!rollbackErrors.length) {
+      clearGroupMemoryState(home);
+      return { ok: false, code: 1, lines: [], errors: [`group memory: on failed: ${msg}; rolled back`] };
+    }
+    return { ok: false, code: 1, lines: [], errors: [`group memory: on failed: ${msg}`, ...rollbackErrors] };
   }
-  for (const link of skillLinks(home, bank)) {
-    const st = lst(link);
-    if (!st || !st.isSymbolicLink()) continue;
-    const raw = readlinkSync(link);
-    if (!underSkills(resolve(dirname(link), raw), bank)) continue;
-    backups.push({ path: link, kind: 'symlink', target: raw });
-    unlinkSync(link);
-  }
-  writeGroupMemoryState({ on: true, worktree: root, startedAt: new Date(now).toISOString(), backups, createdDirs }, home);
   return { ok: true, code: 0, lines: [`group memory: on (worktree ${root})`], errors: [] };
 }
 
@@ -105,30 +176,32 @@ export function groupOff({ home = HOME } = {}) {
   let restored = 0;
   const backups = Array.isArray(state.backups) ? [...state.backups].reverse() : [];
   for (const b of backups) {
-    const st = lst(b.path);
-    if (st) {
-      if (st.isSymbolicLink() || st.isFile()) rmSync(b.path, { force: true });
-      else {
-        errors.push(`group memory: unexpected directory at ${b.path}; skipped restore`);
+    try {
+      const st = lst(b.path);
+      if (st && !st.isSymbolicLink()) {
+        errors.push(`group memory: conflict: ${b.path} is not a symlink; left untouched; skipped restore`);
         continue;
       }
+      if (st) unlinkSync(b.path);
+      if (b.kind === 'symlink') {
+        ensureDir(dirname(b.path), null);
+        symlinkSync(b.target, b.path);
+      }
+      restored++;
+    } catch (e) {
+      errors.push(`group memory: could not restore ${b.path}: ${/** @type {Error} */ (e).message}`);
     }
-    if (b.kind === 'symlink') {
-      ensureDir(dirname(b.path), null);
-      symlinkSync(b.target, b.path);
-    }
-    restored++;
   }
   const created = Array.isArray(state.createdDirs) ? [...state.createdDirs].reverse() : [];
   for (const d of created) {
     try { rmdirSync(d); }
     catch (e) {
       const code = /** @type {NodeJS.ErrnoException} */ (e)?.code;
-      if (code !== 'ENOENT' && code !== 'ENOTEMPTY') errors.push(`group memory: could not remove ${d}: ${/** @type {Error} */ (e).message}`);
+      if (code !== 'ENOENT' && code !== 'ENOTDIR' && code !== 'ENOTEMPTY') errors.push(`group memory: could not remove ${d}: ${/** @type {Error} */ (e).message}`);
     }
   }
-  clearGroupMemoryState(home);
-  return { ok: errors.length === 0, code: 0, lines: [`group memory: off (restored ${restored} paths)`], errors };
+  if (errors.length === 0) clearGroupMemoryState(home);
+  return { ok: errors.length === 0, code: errors.length === 0 ? 0 : 1, lines: [`group memory: off (restored ${restored} paths)`], errors };
 }
 
 export function groupStatus({ home = HOME } = {}) {

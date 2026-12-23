@@ -93,6 +93,17 @@ const withInboxLock = (name, bank, fn) => {
   });
 };
 
+const writeLockDir = (name, bank) => join(cacheRoot(bank), 'group-write', name);
+export const withGroupWriteLock = (name, bank, fn) => {
+  initCacheDir(bank);
+  return withLock(writeLockDir(name, bank), fn, {
+    waitMs: cfg('group_memory.inbox_lock_wait_ms'),
+    staleMs: cfg('timeouts.lock_stale_ms'),
+    pollMs: cfg('group_memory.inbox_lock_poll_ms'),
+    label: `group write ${name}`,
+  });
+};
+
 export function appendInbox(name, text, { bank = BANK, now = Date.now() } = {}) {
   const entry = { at: new Date(now).toISOString(), text: redactText(text) };
   withInboxLock(name, bank, () => {
@@ -220,32 +231,34 @@ export function isDroppedLine(cases, line) {
 export function dropLesson(name, text, { bank = BANK, now = Date.now() } = {}) {
   const target = String(text).trim();
   if (!target) return { removed: 0, files: [] };
-  const files = [];
-  const gp = guidePath(name, bank);
-  if (existsSync(gp)) files.push({ path: gp, rel: 'guide.md' });
-  const hd = howtoDir(name, bank);
-  if (existsSync(hd)) for (const f of readdirSync(hd).filter(n => n.endsWith('.md')).sort()) files.push({ path: join(hd, f), rel: `howto/${f}` });
-  let removed = 0;
-  const changed = [];
-  for (const { path, rel } of files) {
-    const lines = load2(path).split('\n');
-    const keep = [];
-    let count = 0;
-    for (const l of lines) {
-      const t = l.trim();
-      if (t === target || t === `- ${target}`) { count++; continue; }
-      keep.push(l);
+  return withGroupWriteLock(name, bank, () => {
+    const files = [];
+    const gp = guidePath(name, bank);
+    if (existsSync(gp)) files.push({ path: gp, rel: 'guide.md' });
+    const hd = howtoDir(name, bank);
+    if (existsSync(hd)) for (const f of readdirSync(hd).filter(n => n.endsWith('.md')).sort()) files.push({ path: join(hd, f), rel: `howto/${f}` });
+    let removed = 0;
+    const changed = [];
+    for (const { path, rel } of files) {
+      const lines = load2(path).split('\n');
+      const keep = [];
+      let count = 0;
+      for (const l of lines) {
+        const t = l.trim();
+        if (t === target || t === `- ${target}`) { count++; continue; }
+        keep.push(l);
+      }
+      if (count > 0) {
+        const tmp = `${path}.tmp-${process.pid}`;
+        writeFileSync(tmp, keep.join('\n'));
+        renameSync(tmp, path);
+        removed += count;
+        changed.push(rel);
+      }
     }
-    if (count > 0) {
-      const tmp = `${path}.tmp-${process.pid}`;
-      writeFileSync(tmp, keep.join('\n'));
-      renameSync(tmp, path);
-      removed += count;
-      changed.push(rel);
-    }
-  }
-  addDroppedCase(name, { text: target, lesson: target, at: new Date(now).toISOString() }, bank);
-  return { removed, files: changed };
+    addDroppedCase(name, { text: target, lesson: target, at: new Date(now).toISOString() }, bank);
+    return { removed, files: changed };
+  });
 }
 
 const meBlock = bank => {

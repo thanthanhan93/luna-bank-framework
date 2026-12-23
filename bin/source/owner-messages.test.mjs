@@ -48,6 +48,18 @@ test('same long opening across three sessions is dropped as template; two are ke
   assert.equal(short[0].msg, 'do X');
 });
 
+test('readOwnerMessages throws when the opencode database cannot be read', () => {
+  const base = tmp('owner-msg-bad-');
+  const db = join(base, 'opencode.db');
+  writeFileSync(db, 'not a database\n');
+  assert.throws(() => readOwnerMessages({
+    inGroup: () => true,
+    claudeRoots: [],
+    opencodeDb: db,
+    agyDirPath: join(base, 'agy'),
+  }), /owner messages: .*opencode\.db/);
+});
+
 test('readOwnerMessages reads owner words from a Claude transcript', () => {
   const base = tmp('owner-msg-');
   const root = join(base, 'projects');

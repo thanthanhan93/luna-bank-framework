@@ -148,6 +148,96 @@ test('dry run writes nothing and reports diff, before/after and cost', async () 
   assert.equal(res.cost, 0.5);
 });
 
+test('NONE sort keeps inbox lines and leaves cursor unset', async () => {
+  const { bank, dir } = setup();
+  const lines = [
+    JSON.stringify({ at: '2026-12-23T19:00:00.000Z', text: 'check the smoke test first' }),
+    'not valid json',
+  ];
+  writeFileSync(join(dir, 'inbox.jsonl'), lines.join('\n') + '\n');
+  const ask = async () => ({ text: 'NONE', cost: 0.2 });
+  const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs: Date.parse('2026-12-23T20:00:00.000Z'), sinceMs: 0, ask, reader: () => [] });
+  assert.equal(res.error, undefined);
+  assert.deepEqual(readFileSync(join(dir, 'inbox.jsonl'), 'utf8').split('\n').filter(Boolean), lines);
+  assert.equal(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')), false);
+  assert.match(res.report, /unprocessed inbox line kept/);
+  assert.match(res.report, /malformed inbox line kept/);
+  assert.match(res.report, /check the smoke test first/);
+});
+
+test('partial directives clear only processed inbox lines and hold cursor', async () => {
+  const { bank, dir } = setup();
+  writeFileSync(join(dir, 'inbox.jsonl'), [
+    JSON.stringify({ at: '2026-12-23T19:00:00.000Z', text: 'check the smoke test first' }),
+    JSON.stringify({ at: '2026-12-23T19:10:00.000Z', text: 'keep replies short' }),
+  ].join('\n') + '\n');
+  const ask = async () => ({ text: 'i1 | ADD | guide | Do the smoke test first.', cost: 0.1 });
+  const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs: Date.parse('2026-12-23T20:00:00.000Z'), sinceMs: 0, ask, reader: () => [] });
+  assert.equal(res.error, undefined);
+  const inbox = readFileSync(join(dir, 'inbox.jsonl'), 'utf8').split('\n').filter(Boolean);
+  assert.equal(inbox.length, 1);
+  assert.equal(JSON.parse(inbox[0]).text, 'keep replies short');
+  assert.equal(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')), false);
+  assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Do the smoke test first\./);
+  assert.match(res.report, /unprocessed inbox line kept/);
+  assert.match(res.report, /keep replies short/);
+});
+
+test('reader failure returns error and leaves inbox and cursor untouched', async () => {
+  const { bank, dir } = setup();
+  writeFileSync(join(dir, 'inbox.jsonl'), JSON.stringify({ at: '2026-12-23T19:00:00.000Z', text: 'check the smoke test first' }) + '\n');
+  const before = readFileSync(join(dir, 'inbox.jsonl'), 'utf8');
+  const res = await learnGroup({
+    name: 'cds', bank, dry: false, nowMs: Date.parse('2026-12-23T20:00:00.000Z'), sinceMs: 0,
+    ask: async () => ({ text: '', cost: 0 }),
+    reader: () => { throw new Error('owner messages: broken source'); },
+  });
+  assert.match(res.error, /broken source/);
+  assert.equal(readFileSync(join(dir, 'inbox.jsonl'), 'utf8'), before);
+  assert.equal(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')), false);
+});
+
+test('owner drop during learning run aborts commit and dropped line stays out', async () => {
+  const { bank, dir, repo } = setup();
+  const guideFile = join(dir, 'guide.md');
+  const lesson = 'Run the smoke test before opening a PR.';
+  const words = 'always run the smoke test before opening a PR';
+  writeFileSync(guideFile, `# Guide\n\n- ${lesson}\n`);
+  writeFileSync(join(dir, 'inbox.jsonl'), JSON.stringify({ at: '2026-12-23T19:00:00.000Z', text: 'check the smoke test first' }) + '\n');
+  const inboxBefore = readFileSync(join(dir, 'inbox.jsonl'), 'utf8');
+  let dropped = false;
+  const ask = async req => {
+    if (req.model === scanModel) return { text: `1 | ${words} | ${lesson}`, cost: 0.1 };
+    if (!dropped) {
+      dropped = true;
+      dropLesson('cds', lesson, { bank, now: Date.parse('2026-12-23T20:00:00.000Z') });
+    }
+    return { text: ['1 | EDIT | guide | ' + lesson + ' => Always run the smoke test before opening a PR.', 'i1 | DROP'].join('\n'), cost: 0.1 };
+  };
+  const res = await learnGroup({
+    name: 'cds', bank, dry: false, nowMs: Date.parse('2026-12-23T20:00:00.000Z'), sinceMs: 0,
+    ask, reader: () => [msg(repo, words)],
+  });
+  assert.match(res.error, /file changed during the run; retry/);
+  assert.ok(!readFileSync(guideFile, 'utf8').includes(lesson));
+  const cases = readFileSync(join(dir, 'cases.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.equal(cases.length, 1);
+  assert.equal(cases[0].status, 'dropped');
+  assert.equal(readFileSync(join(dir, 'inbox.jsonl'), 'utf8'), inboxBefore);
+  assert.equal(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')), false);
+  const res2 = await learnGroup({
+    name: 'cds', bank, dry: false, nowMs: Date.parse('2026-12-24T20:00:00.000Z'), sinceMs: 0,
+    ask: async req => (req.model === scanModel
+      ? { text: `1 | ${words} | ${lesson}`, cost: 0.1 }
+      : { text: ['1 | EDIT | guide | ' + lesson + ' => Always run the smoke test before opening a PR.', 'i1 | DROP'].join('\n'), cost: 0.1 }),
+    reader: () => [msg(repo, words)],
+  });
+  assert.equal(res2.error, undefined);
+  const guideAfter = readFileSync(guideFile, 'utf8');
+  assert.ok(!guideAfter.includes(lesson));
+  assert.ok(!guideAfter.includes('Always run the smoke test before opening a PR.'));
+});
+
 test('no messages and no inbox: nothing changed and ask is not called', async () => {
   const { bank, dir } = setup();
   let calls = 0;

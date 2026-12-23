@@ -71,17 +71,31 @@ function textOf(content) {
   return content.filter(c => c && c.type === 'text' && typeof c.text === 'string').map(c => c.text).join('\n');
 }
 
+function fail(scope, e) {
+  const msg = /** @type {Error} */ (e).message;
+  console.error(`bank: owner messages: ${scope}: ${msg}`);
+  return new Error(`owner messages: ${scope}: ${msg}`, { cause: e });
+}
+
+const missing = e => {
+  const code = /** @type {NodeJS.ErrnoException} */ (e)?.code;
+  return code === 'ENOENT' || code === 'ENOTDIR';
+};
+
 function readJsonl(file) {
   let raw;
   try { raw = readFileSync(file, 'utf8'); }
-  catch (e) { console.error(`bank: owner messages: ${file}: ${/** @type {Error} */ (e).message}`); return []; }
+  catch (e) { throw fail(file, e); }
   const out = [];
-  for (const line of raw.split('\n')) {
+  const lines = raw.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     if (!line.trim()) continue;
-    try {
-      const o = JSON.parse(line);
-      if (o && typeof o === 'object') out.push(o);
-    } catch (e) { console.error(`bank: owner messages: ${file}: ${/** @type {Error} */ (e).message}`); }
+    let o;
+    try { o = JSON.parse(line); }
+    catch (e) { throw fail(`${file}:${i + 1}`, e); }
+    if (!o || typeof o !== 'object' || Array.isArray(o)) throw fail(`${file}:${i + 1}`, new Error('malformed JSONL record'));
+    out.push(o);
   }
   return out;
 }
@@ -91,9 +105,8 @@ function orcaProjectsDirs(home) {
   let names;
   try { names = readdirSync(base); }
   catch (e) {
-    const code = /** @type {NodeJS.ErrnoException} */ (e)?.code;
-    if (code !== 'ENOENT' && code !== 'ENOTDIR') console.error(`bank: owner messages: ${base}: ${/** @type {Error} */ (e).message}`);
-    return [];
+    if (missing(e)) return [];
+    throw fail(base, e);
   }
   const out = [];
   for (const n of names) {
@@ -106,7 +119,7 @@ function orcaProjectsDirs(home) {
 function readClaudeFile(file, inGroup, sinceMs) {
   let st;
   try { st = statSync(file); }
-  catch (e) { console.error(`bank: owner messages: ${file}: ${/** @type {Error} */ (e).message}`); return []; }
+  catch (e) { throw fail(file, e); }
   if (!st.isFile() || st.mtimeMs < sinceMs) return [];
   const recs = readJsonl(file);
   const cwd = (recs.find(r => typeof r.cwd === 'string') || {}).cwd || '';
@@ -130,15 +143,17 @@ function readClaudeRows(roots, inGroup, sinceMs) {
     let entries;
     try { entries = readdirSync(root); }
     catch (e) {
-      const code = /** @type {NodeJS.ErrnoException} */ (e)?.code;
-      if (code !== 'ENOENT' && code !== 'ENOTDIR') console.error(`bank: owner messages: ${root}: ${/** @type {Error} */ (e).message}`);
-      continue;
+      if (missing(e)) continue;
+      throw fail(root, e);
     }
     for (const d of entries) {
       const dir = join(root, d);
       let files;
       try { files = readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort(); }
-      catch (e) { console.error(`bank: owner messages: ${dir}: ${/** @type {Error} */ (e).message}`); continue; }
+      catch (e) {
+        if (missing(e)) continue;
+        throw fail(dir, e);
+      }
       for (const f of files) out.push(...readClaudeFile(join(dir, f), inGroup, sinceMs));
     }
   }
@@ -149,6 +164,7 @@ function readOpencodeRows(dbPath, inGroup, sinceMs) {
   if (!dbPath || !existsSync(dbPath)) return [];
   let db;
   const out = [];
+  let error = null;
   try {
     db = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(dbPath, { readOnly: true });
     const sessions = db.prepare('select id, directory from session_v2 where parent_id is null and time_updated >= ?').all(sinceMs);
@@ -159,7 +175,7 @@ function readOpencodeRows(dbPath, inGroup, sinceMs) {
       for (const m of msgs) {
         let j;
         try { j = JSON.parse(m.data); }
-        catch (e) { console.error(`bank: owner messages: opencode ${s.id}: ${/** @type {Error} */ (e).message}`); continue; }
+        catch (e) { throw new Error(`session ${s.id}: ${/** @type {Error} */ (e).message}`); }
         const text = j?.text ?? textOf(j?.content);
         if (!text) continue;
         if (m.type === 'assistant') { before = String(text); continue; }
@@ -167,11 +183,14 @@ function readOpencodeRows(dbPath, inGroup, sinceMs) {
       }
     }
   } catch (e) {
-    console.error(`bank: owner messages: ${dbPath}: ${/** @type {Error} */ (e).message}`);
-  } finally {
-    try { db?.close(); }
-    catch (e) { console.error(`bank: owner messages: ${dbPath}: ${/** @type {Error} */ (e).message}`); }
+    error = fail(dbPath, e);
   }
+  try { db?.close(); }
+  catch (e) {
+    const closeError = fail(dbPath, e);
+    if (!error) error = closeError;
+  }
+  if (error) throw error;
   return out;
 }
 
@@ -211,6 +230,7 @@ function readAgyRows(agyPath, inGroup, sinceMs) {
   if (!existsSync(dbPath)) return [];
   let db;
   const out = [];
+  let error = null;
   try {
     db = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(dbPath, { readOnly: true });
     const convs = db.prepare("select conversation_id, workspace_uris from conversation_summaries where coalesce(parent_conversation_id,'')=''").all();
@@ -221,7 +241,7 @@ function readAgyRows(agyPath, inGroup, sinceMs) {
       if (!file) continue;
       let st;
       try { st = statSync(file); }
-      catch (e) { console.error(`bank: owner messages: ${file}: ${/** @type {Error} */ (e).message}`); continue; }
+      catch (e) { throw new Error(`transcript ${file}: ${/** @type {Error} */ (e).message}`); }
       if (st.mtimeMs < sinceMs) continue;
       let before = '';
       for (const rec of readJsonl(file)) {
@@ -233,11 +253,14 @@ function readAgyRows(agyPath, inGroup, sinceMs) {
       }
     }
   } catch (e) {
-    console.error(`bank: owner messages: ${dbPath}: ${/** @type {Error} */ (e).message}`);
-  } finally {
-    try { db?.close(); }
-    catch (e) { console.error(`bank: owner messages: ${dbPath}: ${/** @type {Error} */ (e).message}`); }
+    error = fail(dbPath, e);
   }
+  try { db?.close(); }
+  catch (e) {
+    const closeError = fail(dbPath, e);
+    if (!error) error = closeError;
+  }
+  if (error) throw error;
   return out;
 }
 
