@@ -116,6 +116,7 @@ export function extractCitedKeys(text) {
 export function extractPointers(text) {
   const out = [];
   for (const m of String(text || '').matchAll(POINTER_RE)) {
+    if (m[1].split('#')[0].split('/').includes('...')) continue;
     if (!out.includes(m[1])) out.push(m[1]);
   }
   return out;
