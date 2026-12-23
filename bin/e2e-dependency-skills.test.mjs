@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { installDependencySkills } from './feature/setup/dependency-install.mjs';
+import { seedSystemTdd } from './feature/setup/setup-helpers.mjs';
 import { BASE, mkEnv, runEnv, tmp } from './testkit.mjs';
 
 const names = ['9router-web-search', '9router-web-fetch'];
@@ -15,6 +16,7 @@ function environment() {
   const claude = join(stubs, 'claude');
   writeFileSync(claude, '#!/bin/sh\nexit 0\n');
   chmodSync(claude, 0o755);
+  seedSystemTdd(home);
   return { home, env: mkEnv(home, {}, `${stubs}:${BASE}`) };
 }
 

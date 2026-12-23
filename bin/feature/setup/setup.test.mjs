@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnProc } from '../../testkit/proc.mjs';
 import { mkdirSync, writeFileSync, readFileSync, readlinkSync, existsSync, realpathSync, lstatSync, symlinkSync, rmSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { tmp, mk, run, cleanPath, claudeEnv, seedPinnedPstack, ROOT_DIR, SCRIPT } from './setup-helpers.mjs';
+import { tmp, mk, run, cleanPath, claudeEnv, seedPinnedPstack, seedSystemTdd, ROOT_DIR, SCRIPT } from './setup-helpers.mjs';
 import { putGuard } from '../../testkit.mjs';
 import { frameworkSkills } from '../../entity/skill.mjs';
 
@@ -155,6 +155,26 @@ test('bank setup missing dependency version on fetch error continues setup but e
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /Failed to install dependency skill/i);
   assert.ok(lstatSync(join(home, '.local/bin/bank')).isSymbolicLink());
+});
+
+test('setup: missing system tdd skill fails with the missing path, a seeded one passes, --dry only reports the check', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const env = claudeEnv(home, { tdd: false });
+
+  const dry = run(env, 'setup', '--dry');
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /^would check system skill tdd: ~\/\.agents\/skills\/tdd\/SKILL\.md$/m);
+  assert.equal(existsSync(join(home, '.agents')), false);
+
+  const missing = run(env, 'setup');
+  assert.equal(missing.status, 1, missing.stdout + missing.stderr);
+  assert.match(missing.stdout, /^failed system skill tdd: ~\/\.agents\/skills\/tdd\/SKILL\.md missing \(install the system tdd skill\)$/m);
+  assert.equal(existsSync(join(home, '.agents/skills')), false);
+
+  seedSystemTdd(home);
+  const seeded = run(env, 'setup');
+  assert.equal(seeded.status, 0, seeded.stdout + seeded.stderr);
+  assert.match(seeded.stdout, /^ok system skill tdd: ~\/\.agents\/skills\/tdd\/SKILL\.md$/m);
 });
 
 test('setup output includes section groups and shorthand path tokens', () => {

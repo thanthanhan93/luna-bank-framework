@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, lstatSync, symlinkSync, readlinkSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { ROOT_DIR } from './setup-helpers.mjs';
+import { ROOT_DIR, seedSystemTdd } from './setup-helpers.mjs';
 import { tmp as kitTmp, BASE, mkEnv, runEnv } from '../../testkit.mjs';
 
 const tmp = () => kitTmp('uninstall-t-');
-const mk = mkEnv, run = runEnv;
+const run = runEnv;
+/** @param {string} home @param {Record<string, string>} extra @param {string} path */
+const mk = (home, extra, path) => { seedSystemTdd(home); return mkEnv(home, extra, path); };
 /** @param {string} dir @param {string} log @param {string} [listOut] */
 const stubClaude = (dir, log, listOut = 'luna-bank@luna-bank') => {
   mkdirSync(dir, { recursive: true });

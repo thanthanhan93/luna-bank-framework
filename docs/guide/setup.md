@@ -7,7 +7,7 @@
 
 ## Chạy `bank setup`
 
-Yêu cầu **Node.js ≥ 22.5** và **git**. Clone repo framework rồi chạy một lần:
+Yêu cầu **Node.js ≥ 22.5**, **git** và system skill `tdd` tại `~/.agents/skills/tdd/SKILL.md` (nguồn: `skills/engineering/tdd` trong <https://github.com/mattpocock/skills>). Setup chỉ kiểm tra skill này có tồn tại, không tự cài. Clone repo framework rồi chạy một lần:
 
 ```sh
 git clone https://github.com/thanthanhan93/luna-bank-framework
@@ -15,7 +15,7 @@ cd luna-bank-framework
 node bin/bank.mjs setup          # thêm --dry để xem trước
 ```
 
-Lệnh in trạng thái từng mục (`ok`, `created`, `updated`, `installed`, `relinked`, `removed`, `conflict`, `failed`) và thoát mã `1` nếu gặp xung đột file thường, lỗi ghim `pstack`, lỗi tải skill phụ thuộc hoặc `bank check` báo lỗi.
+Lệnh in trạng thái từng mục (`ok`, `created`, `updated`, `installed`, `relinked`, `removed`, `conflict`, `failed`) và thoát mã `1` nếu gặp xung đột file thường, lỗi ghim `pstack`, lỗi tải skill phụ thuộc, thiếu system skill `tdd` hoặc `bank check` báo lỗi.
 
 !!! tip "Không ghi đè file thường"
     Bước link không bao giờ ghi đè symlink có sẵn hay file thường. Nếu đường dẫn đích đang là file thường, setup giữ nguyên và báo `conflict`. Ngoại lệ duy nhất là `MEMORY.md` hay `memory/` của bot mà `bank uninstall` đã khôi phục và vẫn khớp từng byte với bản trong bank: setup link lại và báo `relinked`. Với skill phụ thuộc tải từ mạng (`9router-web-search`, `9router-web-fetch`), khi tải thành công mới thay bản cũ và báo `overwritten`; khi mất mạng sẽ giữ lại bản hợp lệ hiện có.
@@ -28,7 +28,8 @@ Lệnh in trạng thái từng mục (`ok`, `created`, `updated`, `installed`, `
 4. **Link global rules**: link `~/.claude/rules/bank` tới `<bank>/rules/global`.
 5. **Cài hoặc cập nhật plugin Claude Code**: chạy `claude plugin marketplace add` và `claude plugin install luna-bank@luna-bank` (hoặc `marketplace update` + `plugin update` nếu đã cài). Plugin này cấp các shared agent (`luna-bank:<tên>`) và hook từ `hooks/hooks.json`.
 6. **Kiểm tra và ghim `pstack`**: kiểm tra playbook trong `prompts/pstack/*.md`, ghim đúng phiên bản trong `prompts/pstack/version` cho các CLI hiện có, link `~/.agents/playbooks/bank.md` và sinh `pstack-models.md` từ `prompts/pstack/models.md`.
-7. **Cấu hình `opencode` và git hook**: nếu có `~/.config/opencode`, link plugin, shared agent, curate agent và command; link `hooks/git/{post-checkout,post-commit,post-merge}` vào thư mục git hooks dùng chung của checkout; cài skill phụ thuộc và chạy `bank check`.
+7. **Cấu hình `opencode` và git hook**: nếu có `~/.config/opencode`, link plugin, shared agent, curate agent và command; link `hooks/git/{post-checkout,post-commit,post-merge}` vào thư mục git hooks dùng chung của checkout.
+8. **Kiểm tra skill và bank**: kiểm tra system skill `tdd` có tồn tại (nếu thiếu, in `failed system skill tdd: …`, chạy tiếp các bước còn lại rồi thoát mã `1`; `--dry` chỉ in `would check`), cài skill phụ thuộc và chạy `bank check`.
 
 ??? info "Biến môi trường ghi đè đường dẫn"
     - `BANK_FRAMEWORK`: đường dẫn tới repo framework mà hook gọi (mặc định `~/.config/luna-bank/framework`).

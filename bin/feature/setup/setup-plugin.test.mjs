@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnProc } from '../../testkit/proc.mjs';
-import { tmp, run, mk, BASE, SCRIPT, claudeEnv, seedPinnedPstack, ROOT_DIR } from './setup-helpers.mjs';
+import { tmp, run, mk, BASE, SCRIPT, claudeEnv, seedPinnedPstack, seedSystemTdd, ROOT_DIR } from './setup-helpers.mjs';
 import { stagePluginSource } from './setup-plugin.mjs';
 
 /** @param {string} [root] */
@@ -208,6 +208,7 @@ test('concurrent bank setup runs serialize plugin stage, claude update, and cach
   const home = tmp(), binDir = join(tmp(), 'bin'), inflight = join(tmp(), 'inflight');
   mkdirSync(binDir, { recursive: true });
   seedPinnedPstack(home);
+  seedSystemTdd(home);
   const stageDir = join(home, '.config', 'luna-bank', 'plugin-source');
   seedLunaMarketplace(home, stageDir);
   const cacheRoot = seedLunaCache(home, 'v-active', ['v-active', 'v-old-1']);

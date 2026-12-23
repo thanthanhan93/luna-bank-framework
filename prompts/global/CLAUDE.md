@@ -9,7 +9,7 @@ A subagent whose edits must land on the item's PR works directly in the item wor
 ## Dispatch
 
 - When starting an agent for a framework role (`implementer`, `reviewer`, `researcher`, `thinker`), the first line of its kickoff is `Read ~/.config/luna-bank/framework/prompts/agents/<role>.md and act as that role.`, not pstack's `worker.md` line; follow that role contract and require an independent `reviewer` (`VERDICT:` and `REVIEWED:`).
-- On `agy`, an in-session subagent call passes `TypeName: "self"`, `Workspace: "inherit"`, and always a `Model` set to the display name from `agy models` matching the role cell and the chosen effort (for example, `"Gemini Neon (Medium)"`), because an agy subagent launched with no `Model` inherits the lead's model; live agy accepts these display names and routes each to the matching model id (verified 2026-12-22).
+- On `agy`, an in-session subagent call for a framework role (`implementer`, `reviewer`, `researcher`, `thinker`) passes `TypeName: "self"`, `Workspace: "inherit"`, and always a `Model` set to the display name from `agy models` matching the role cell and the chosen effort (for example, `"Gemini Neon (Medium)"`), because an agy subagent launched with no `Model` inherits the lead's model; live agy accepts these display names and routes each to the matching model id (verified 2026-12-22); any other pstack subagent (for example `image-generator`) keeps pstack's own agy mapping.
 - For TDD, use the seam-first `~/.agents/skills/tdd` skill, including a direct `/tdd` or `pstack:tdd` call; ignore pstack's `tdd` skill.
 
 ## Reporting

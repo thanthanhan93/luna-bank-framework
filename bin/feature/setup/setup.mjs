@@ -9,7 +9,7 @@ import { git, gitMs } from '../../infra/git.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { lockPath, lockToken, releaseLock, takeLock } from '../../infra/lock.mjs';
 import { rulesDir } from '../../entity/rule.mjs';
-import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR, frameworkSkills, skillsHome } from '../../entity/skill.mjs';
+import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR, SYSTEM_SKILLS_DIR, frameworkSkills, skillFile, skillsHome } from '../../entity/skill.mjs';
 
 const LEGACY_PROMPTS_DIRS = [join(ROOT, 'agent-skills'), join(ROOT, 'commands'), join(ROOT, 'agents'), join(ROOT, 'pstack'), join(ROOT, 'archive')];
 import { DEPENDENCY_SKILLS } from '../../entity/dependency-skill.mjs';
@@ -81,6 +81,7 @@ const STATUS_COLORS = {
   'would remove': 'yellow',
   'would run': 'yellow',
   'would install': 'yellow',
+  'would check': 'yellow',
   conflict: 'red',
   failed: 'red',
 };
@@ -428,6 +429,16 @@ function gitHooksStep() {
   for (const h of GIT_HOOKS) installGitHook(join(dir, h), join(ROOT, 'hooks', 'git', h));
 }
 
+function systemSkillsStep() {
+  section('System Skills');
+  const file = skillFile(SYSTEM_SKILLS_DIR, 'tdd');
+  const label = `system skill tdd: ${shortPath(file)}`;
+  if (DRY) return say('would check', label);
+  if (existsSync(file)) return say('ok', label);
+  conflicts++;
+  say('failed', `${label} missing (install the system tdd skill)`);
+}
+
 async function dependencyStep() {
   const depEnv = process.env.BANK_DEPENDENCY_FETCH;
   if (DRY || depEnv !== 'off') {
@@ -514,6 +525,7 @@ async function runSetup() {
   agySkillsStep(claude.skills);
   graphifyStep();
   gitHooksStep();
+  systemSkillsStep();
   const depFailed = await dependencyStep();
   if (existsSync(BANK)) console.log();
   const bad = existsSync(BANK) ? check() : 0;
