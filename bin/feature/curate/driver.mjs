@@ -14,6 +14,7 @@ import { appendFinding } from '../../entity/findings.mjs';
 import { writeStatus, readStatus, runState, openRuns, appendRunEnd, failClass, STATES } from '../../entity/run-state.mjs';
 import { spawnRole, roleModel } from './runner.mjs';
 import { preflight } from './preflight.mjs';
+import { omittedLines } from './reports.mjs';
 
 /** @typedef {import('./runner.mjs').CurateRole} CurateRole */
 /** @typedef {import('./runner.mjs').SpawnRoleResult} SpawnRoleResult */
@@ -61,6 +62,16 @@ const slurp = (f, d) => tryJson(f) ?? d;
 const why = (/** @type {{ timedOut?: boolean, error?: string, stderr?: string, stdout?: string, code?: number | null }} */ r) => r.timedOut ? 'timeout' : (r.error || r.stderr?.trim() || r.stdout?.trim() || `exit ${r.code}`).split('\n').filter(l => l.trim()).slice(0, 3).join(' | ');
 
 const readdirSafe = (/** @type {string} */ d) => { try { return readdirSync(d); } catch { return []; } };
+/**
+ * True for a run whose status.json records a failure at the commit step and that is not committed.
+ * @param {string} dir
+ * @returns {boolean}
+ */
+export function failedAtCommit(dir) {
+  const s = readStatus(dir);
+  return Boolean(s && s.state === STATES.failed && s.step === 'commit' && runState(dir) === STATES.failed);
+}
+
 /**
  * @param {string} cacheDir
  * @param {string} [project]
@@ -397,18 +408,19 @@ function markReady(S, { cost, unknown, total, round, mark }, drafts) {
 }
 
 /**
- * Drops of a closing run, printed before its apply and commit: drafts dropped by
- * verify --final or apply, and validate input drops of an unknown project.
+ * Lessons a closing run leaves out, printed before its apply and commit: drafts dropped by
+ * verify --final or apply, every validate input drop, and every claim no draft covers.
  * @param {DriverState} S
  */
-function printDrops(S) {
+function printLeftOut(S) {
   const F = runFiles(/** @type {string} */ (S.runDir));
   for (const x of slurp(F.dropped, /** @type {Array<Record<string, unknown>>} */ ([]))) {
     if (x?.target) console.log(`dropped ${x.target}: ${x.reason}`);
   }
   for (const x of slurp(F.drops, /** @type {Array<Record<string, unknown>>} */ ([]))) {
-    if (typeof x?.reason === 'string' && x.reason.startsWith('unknown-project:')) console.log(`dropped ${x.reason} ${x.id}: ${x.claim}`);
+    if (typeof x?.reason === 'string') console.log(`dropped ${x.reason} ${x.id ?? x.src ?? x.log}: ${x.claim}`);
   }
+  for (const l of omittedLines(/** @type {string} */ (S.runDir))) console.log(l);
 }
 
 /**
@@ -416,7 +428,7 @@ function printDrops(S) {
  * @param {{ cost: Record<CurateRole, number>, unknown: { n: number }, total: () => number, round: (n: number) => number, mark: Record<string, unknown> }} ctx
  */
 function closeEmptyRun(S, { cost, unknown, total, round, mark }) {
-  printDrops(S);
+  printLeftOut(S);
   const a = S.curate('apply', '--run', /** @type {string} */ (S.id), '--yes', 'none');
   if (a.code !== 0) return S.fail('apply', why(a));
   const c = S.curate('commit', '--run', /** @type {string} */ (S.id));
@@ -454,10 +466,14 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
   const { S, cost, attempts, unknown } = X;
   try {
     if (resume && !readStatus(join(cacheDir, resume))) { console.error(`bank: curate resume ${resume}: unknown run`); return 1; }
-    const bad = await preflightImpl();
-    if (bad) return failNoRun(S, 'preflight', bad);
+    const atCommit = Boolean(resume) && failedAtCommit(join(cacheDir, /** @type {string} */ (resume)));
+    if (!atCommit) {
+      const bad = await preflightImpl();
+      if (bad) return failNoRun(S, 'preflight', bad);
+    }
     const p = resume ? resumeStep(S, cost, attempts, unknown) : prepStep(S);
     if (p) return p.done;
+    if (atCommit) return closeEmptyRun(S, X);
     const failed = /** @type {number} */ (S.units) > 0
       ? (await extractStep(S)) ?? (await writeDraftStep(S)) ?? (await verifyStep(S))
       : noiseOnlySteps(S);

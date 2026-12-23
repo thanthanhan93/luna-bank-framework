@@ -1,5 +1,6 @@
 // Curate run reports, group resolution, and commit summary lines.
 import { runFiles } from '../../entity/run.mjs';
+import { readFindings, CLASSES } from '../../entity/findings.mjs';
 import { existsSync } from 'node:fs';
 import { readJson, tryJson } from '../../infra/util.mjs';
 import { logOf } from '../../entity/log.mjs';
@@ -64,6 +65,23 @@ export function outcomeLines(R, drafts) {
   }
   for (const n of /** @type {string[]} */ (noise)) outs.push(`- ${n} -> noise`);
   return outs;
+}
+
+/** @param {string} id */
+export const omissionMessage = id => `claim ${id} not in any draft`;
+
+/**
+ * One line per lesson claim that verify accepted as an omission and that no draft covers; empty until verify passes.
+ * @param {string} dir
+ * @returns {string[]}
+ */
+export function omittedLines(dir) {
+  const F = runFiles(dir);
+  if (!existsSync(F.summary)) return [];
+  const claims = tryJson(F.claimsLesson), drafts = tryJson(F.drafts);
+  const omissions = new Set(readFindings(dir).filter(f => f.class === CLASSES.omission).map(f => f.message));
+  const covered = new Set((Array.isArray(drafts) ? drafts : []).flatMap(d => Array.isArray(d?.claims) ? d.claims : []));
+  return (Array.isArray(claims) ? claims : []).filter(c => c?.id && !covered.has(c.id) && omissions.has(omissionMessage(c.id))).map(c => `omitted ${omissionMessage(c.id)}: ${c.claim}`);
 }
 
 /** @param {{ dir: string }} R */

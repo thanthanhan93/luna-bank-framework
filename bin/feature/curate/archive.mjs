@@ -241,6 +241,23 @@ export function archiveOne({ logDir, file }) {
   return { file, dest: name };
 }
 
+/** @param {string} file @param {string} name */
+const isCopyName = (file, name) => { const i = name.match(/-(\d+)(?:\.md)?$/)?.[1]; return i !== undefined && suffixed(file, Number(i)) === name; };
+
+/**
+ * Files with no archive copy among `names`; each name counts for one file, exact names first, then collision-suffixed ones.
+ * @param {string[]} files
+ * @param {string[]} names
+ * @returns {string[]}
+ */
+export function withoutArchiveCopy(files, names) {
+  const free = new Set(names);
+  return files.filter(file => !free.delete(file)).filter(file => {
+    const copy = [...free].find(n => isCopyName(file, n));
+    return copy === undefined || !free.delete(copy);
+  });
+}
+
 /** @param {string} bankRoot @param {string} project @param {string[]} files */
 export function archiveSourceFiles(bankRoot, project, files) {
   const logDir = join(bankRoot, 'work', project, 'log');

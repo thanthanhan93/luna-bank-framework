@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, realpathSync, existsSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, existsSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { agySandboxProfile, sandboxed, sandboxAvailable, SANDBOX_EXEC } from './agy-sandbox.mjs';
@@ -55,4 +55,18 @@ test('agySandboxProfile under real sandbox-exec: cat reads the allowed dir, not 
     assert.equal(r.stdout, '', f);
     assert.match(r.stderr, /Operation not permitted/, f);
   }
+});
+
+test('agySandboxProfile under real sandbox-exec: writes inside the run dir, denied in the bank outside it', { skip: !darwin && 'needs macOS sandbox-exec' }, () => {
+  const bank = tmp(), home = tmp();
+  const runDir = join(bank, 'runs', 'r1');
+  mkdirSync(runDir, { recursive: true });
+  const { cmd, args } = sandboxed('/usr/bin/touch', [], agySandboxProfile({ readDirs: [bank], writeDirs: [runDir], home }));
+  const inside = spawnSync(cmd, [...args, join(runDir, 'out.json')], { encoding: 'utf8' });
+  assert.equal(inside.status, 0, inside.stderr);
+  const escaped = join(bank, 'escaped.md');
+  const outside = spawnSync(cmd, [...args, escaped], { encoding: 'utf8' });
+  assert.notEqual(outside.status, 0);
+  assert.match(outside.stderr, /Operation not permitted/);
+  assert.equal(existsSync(escaped), false);
 });
