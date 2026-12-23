@@ -154,6 +154,9 @@ if (process.env.BANK_STUB_REAL) {
 
 export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank = false }) {
   const t = () => tmp('bank-oc-');
+  // LBF-346: a suite run from an Orca chat inherits these; bank.js reads both and would take the Orca session path under test.
+  delete process.env.BANK_DISPATCH;
+  delete process.env.ORCA_AGENT_SESSION_ID;
   process.env.HOME = t();
   process.env.BANK_OPENCODE_DB = join(t(), 'none.db');
   const fakeBin = t();
