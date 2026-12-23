@@ -10,6 +10,7 @@ import { takeLock, lockToken, releaseLock } from '../../infra/lock.mjs';
 import { appendRows, readHistory, lastSnapshotAt, HISTORY_REL } from '../../entity/audit-history.mjs';
 import { auditDir, initCacheDir } from '../../entity/cache.mjs';
 import { resolveSessionRole } from '../../entity/role-map.mjs';
+import { isGroupMemoryOn } from '../../entity/group-memory.mjs';
 
 const isDue = (/** @type {string} */ bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_hours') * HOUR_MS; };
 
@@ -59,6 +60,7 @@ export async function snapshot(bank = BANK, now = Date.now()) {
 export async function auditMain([sub, ...args], { bank = BANK, spawnFn = spawn } = {}) {
   if (sub !== 'snapshot') { console.error('usage: bank.mjs audit snapshot [--due] [--bg] | audit report [--id x] [--all] [--json] [--offline] | audit report --pr <n> [--json]'); return 2; }
   if (isBg()) return 0;
+  if (isGroupMemoryOn()) return 0;
   const due = args.includes('--due'), bg = args.includes('--bg');
   if (!existsSync(bank)) { if (!bg) console.error(`bank: audit: no bank at ${bank}`); return bg ? 0 : 1; }
   if (bg) {

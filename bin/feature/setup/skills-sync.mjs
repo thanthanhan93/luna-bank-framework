@@ -6,6 +6,7 @@ import { dirs } from '../../infra/fs.mjs';
 import { git } from '../../infra/git.mjs';
 import { skillsHome, skillsDir, skillFile, isOurs, projectSkillsHome } from '../../entity/skill.mjs';
 import { defaultProjectTarget } from '../../entity/session-projects.mjs';
+import { isGroupMemoryOn } from '../../entity/group-memory.mjs';
 
 /** @param {string} p */
 const rp = p => { try { return realpathSync(p); } catch { return ''; } };
@@ -73,6 +74,7 @@ const syncProjectPass = (bank, cwd) => {
 
 /** @param {string} [bank] @param {string} [dest] @param {string | null} [cwd] */
 export const syncSkillsReport = (bank = BANK, dest = skillsHome(), cwd = process.cwd()) => {
+  if (isGroupMemoryOn()) return { lines: [], linked: false };
   const global = linkScope(bank, 'global', dest);
   /** @type {{ lines: string[], linked: boolean }} */
   let proj = { lines: [], linked: false };

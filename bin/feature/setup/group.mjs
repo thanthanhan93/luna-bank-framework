@@ -1,0 +1,65 @@
+// Domain module: bank group dispatcher (on/off/status, inbox, drop, learn). Used by: bin/cmd/group.mjs.
+import { BANK, HOME, ROOT } from '../../infra/roots.mjs';
+import { resolveGroup, appendInbox, dropLesson } from '../../entity/group-memory.mjs';
+import { groupOn, groupOff, groupStatus } from './group-switch.mjs';
+
+const USAGE = 'usage: bank group <on|off|status|inbox <text...>|drop <text...>|learn [--group <name>] [--dry] [--since <iso|Nd>] [--now <iso>]>';
+
+function emit(result) {
+  for (const l of result.lines || []) console.log(l);
+  for (const l of result.errors || []) console.error(l);
+  return result.code;
+}
+
+function parseGroupFlag(args) {
+  let group = '';
+  const parts = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--group') {
+      if (i + 1 >= args.length) return { error: 'bank: group: --group needs a name' };
+      group = args[++i];
+    } else parts.push(args[i]);
+  }
+  return { group, text: parts.join(' ').trim() };
+}
+
+function pickGroup(explicit) {
+  if (explicit) return { name: explicit };
+  const r = resolveGroup(process.cwd(), BANK);
+  if (r.kind === 'group') return { name: r.group.name };
+  if (r.kind === 'multi') return { error: `bank: this directory belongs to several groups (${r.groups.join(', ')}); pass --group <name>` };
+  return { error: 'bank: no group for this directory; pass --group <name>' };
+}
+
+export async function groupMain(args = []) {
+  const [sub, ...rest] = args;
+  if (sub === 'on') return emit(groupOn({ home: HOME, root: ROOT, bank: BANK }));
+  if (sub === 'off') return emit(groupOff({ home: HOME }));
+  if (sub === 'status') return emit(groupStatus({ home: HOME }));
+  if (sub === 'inbox' || sub === 'drop') {
+    const parsed = parseGroupFlag(rest);
+    if (parsed.error) { console.error(parsed.error); return 2; }
+    if (!parsed.text) { console.error(USAGE); return 2; }
+    const picked = pickGroup(parsed.group);
+    if (picked.error) { console.error(picked.error); return 2; }
+    try {
+      if (sub === 'inbox') {
+        appendInbox(picked.name, parsed.text, { bank: BANK });
+        console.log(`inbox: appended to ${picked.name}`);
+      } else {
+        const r = dropLesson(picked.name, parsed.text, { bank: BANK });
+        console.log(`dropped: removed ${r.removed} line(s) from ${picked.name}`);
+      }
+    } catch (e) {
+      console.error(`bank: group ${sub}: ${/** @type {Error} */ (e).message}`);
+      return 1;
+    }
+    return 0;
+  }
+  if (sub === 'learn') {
+    console.error('bank: group learn is added in the next change');
+    return 2;
+  }
+  console.error(USAGE);
+  return 2;
+}

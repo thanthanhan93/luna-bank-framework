@@ -154,6 +154,20 @@ export const COMMANDS = [
     load: () => import('./cmd/audit.mjs'),
   },
   {
+    name: 'group',
+    group: 'admin',
+    summary: 'group memory switch, inbox, drop and learn',
+    help: [
+      'on   turn group memory on: repoint machine links to this worktree and record backups',
+      'off   turn group memory off and restore the recorded links',
+      'status   show whether group memory is on and its worktree',
+      'inbox <text...> [--group <name>]   append one line to the group inbox (redacted)',
+      'drop <text...> [--group <name>]   remove a line from the group guide and append a dropped case',
+      'learn [--group <name>] [--dry] [--since <iso|Nd>] [--now <iso>]   learn from the inbox and report (added in the next change)',
+    ],
+    load: () => import('./cmd/group.mjs'),
+  },
+  {
     name: 'ui',
     group: 'admin',
     summary: 'start the local bank web UI',
@@ -171,6 +185,7 @@ export const COMMANDS = [
       'glossary                                print bank glossary',
       'protocol                                print memory bank protocol',
       'agent <extractor|drafter>              print role prompt',
+      'group <name>                            print a group notebook (guide and inbox)',
       'role [--session <id>]                   print session role',
       'off [--subagent] [rules|index|skills]   disable context blocks',
       'on [--subagent] [rules|index|skills]    enable context blocks',

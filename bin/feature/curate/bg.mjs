@@ -12,6 +12,7 @@ import { curateDir, BG_SKIP_FILE, BG_LOG_FILE, BG_OFF_FILE } from '../../entity/
 import { settledLogDates, readSessionPids } from '../../entity/log-list.mjs';
 import { STATES, openRuns, readyRuns, recentFailure, pruneRuns, infraBreaker } from '../../entity/run-state.mjs';
 import { resolveSessionRole } from '../../entity/role-map.mjs';
+import { isGroupMemoryOn } from '../../entity/group-memory.mjs';
 
 
 export const GATE_SKIP_NOTICE = ['off', 'no-claude', 'no-key', 'no-router', 'no-agy', 'breaker'];
@@ -125,6 +126,7 @@ const spawned = (c, capMs = cfg('timeouts.bg_spawn_ms')) => new Promise(resolve 
 export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {}) {
   const o = args2(args), quiet = o.quiet === true;
   if (!existsSync(BANK)) return 0;
+  if (isGroupMemoryOn()) return 0;
   if (o.project === true) { console.error('bank: curate-bg: --project: missing value'); return 2; }
   const cacheDir = curateDir(BANK);
   if ('off' in o || 'on' in o) {

@@ -16,16 +16,19 @@ import { curateDir, BG_SKIP_FILE } from '../../entity/cache.mjs';
 import { noticeRun, readyRuns, READY_NOTICE_TAIL, STATES } from '../../entity/run-state.mjs';
 import { orcaTerminalHandle, readSessionHandle, resolveSessionRole, markWorkerSession, botRoleFromCwd } from '../../entity/role-map.mjs';
 import { botContext } from '../../entity/bot.mjs';
+import { groupContext, guideText, groupNotebook, groupDir, isGroupMemoryOn } from '../../entity/group-memory.mjs';
 import { readJson } from '../../infra/util.mjs';
 
 export const PROTOCOL = new URL('../../../prompts/protocol/protocol.md', import.meta.url);
 const GLOSSARY = new URL('../../../prompts/protocol/glossary.md', import.meta.url);
+const GROUP_PROTOCOL = new URL('../../../prompts/group-protocol.md', import.meta.url);
 const BANK_BIN = fileURLToPath(new URL('../../bank.mjs', import.meta.url));
 const BANK_REF = fileURLToPath(new URL('../../../prompts/protocol', import.meta.url)).replace(/\/$/, '');
 /** @param {string} t */
 const resolve = t => t.trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK).replaceAll('${BANK_BIN}', BANK_BIN).replaceAll('${BANK_REF}', BANK_REF);
 export const protocol = () => resolve(load2(PROTOCOL));
 export const glossary = () => resolve(load2(GLOSSARY));
+export const groupProtocol = () => resolve(load2(GROUP_PROTOCOL));
 export const glossaryOutput = () => (glossary() || `bank: glossary.md missing at ${GLOSSARY.pathname}`) + '\n';
 export const protocolOutput = () => (protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`) + '\n';
 /** Claude Code replaces a SessionStart hook command's stdout above this many UTF-16 code units with an output-too-large notice. */
@@ -173,16 +176,38 @@ function subagentMain(args) {
   if (!args.includes('--cli') || !CLIS.includes(cli)) { console.error(`usage: bank context subagent --cli <${CLIS.join('|')}>`); return 0; }
   if (!existsSync(BANK)) return 0;
   try {
-    const p = sessionProjects(), claude = cli === 'claude', off = offSet(BANK, 'subagent'), sliceMax = cfg('context.slice_max_chars');
-    const rules = off.has('rules') ? '' : (claude ? rulesOutput(p, false, sliceMax) : rulesOutput(p, true)).trim(), skills = off.has('skills') ? '' : skillsOutput(p).trim();
-    let text = [rules, skills].filter(Boolean).join('\n\n');
-    if (!text) return 0;
-    if (claude && text.length >= sliceMax) {
-      text = rules;
-      console.error(`bank: subagent context over ${sliceMax} chars; dropped skills`);
+    const claude = cli === 'claude', sliceMax = cfg('context.slice_max_chars');
+    let text;
+    if (isGroupMemoryOn()) {
+      text = groupContext({ cwd: process.cwd(), mode: 'subagent', bank: BANK });
+      if (!text) return 0;
+      if (claude && text.length >= sliceMax) {
+        text = cap(text, sliceMax).trimEnd();
+        console.error(`bank: subagent context over ${sliceMax} chars; truncated`);
+      }
+    } else {
+      const p = sessionProjects(), off = offSet(BANK, 'subagent');
+      const rules = off.has('rules') ? '' : (claude ? rulesOutput(p, false, sliceMax) : rulesOutput(p, true)).trim(), skills = off.has('skills') ? '' : skillsOutput(p).trim();
+      text = [rules, skills].filter(Boolean).join('\n\n');
+      if (!text) return 0;
+      if (claude && text.length >= sliceMax) {
+        text = rules;
+        console.error(`bank: subagent context over ${sliceMax} chars; dropped skills`);
+      }
     }
     process.stdout.write(claude ? JSON.stringify({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: text } }) : text + '\n');
   } catch (e) { (cli === 'claude' ? console.error : console.log)(`bank: context subagent failed: ${clip(/** @type {Error} */ (e).message)}`); }
+  return 0;
+}
+
+/** @param {string[]} rest */
+function groupNotebookMain(rest) {
+  const name = rest[0];
+  if (!name) { console.error('usage: bank context group <name>'); return 0; }
+  if (!existsSync(BANK)) return 0;
+  if (!existsSync(groupDir(name, BANK))) { console.error(`bank: context group: unknown group ${name}`); return 0; }
+  const text = groupNotebook(name, BANK);
+  if (text) process.stdout.write(text + '\n');
   return 0;
 }
 
@@ -218,8 +243,9 @@ export async function contextMain([sub, ...rest]) {
   if (sub === 'role') return roleMain(rest);
   if (sub === 'off' || sub === 'on' || sub === 'status') return switchMain(sub, rest);
   if (sub === 'subagent') return subagentMain(rest);
+  if (sub === 'group') return groupNotebookMain(rest);
   if (![...CONTEXT_LAYERS.map(l => l.context), 'glossary', 'protocol'].includes(sub)) {
-    console.error('usage: bank context <rules [--global] | index | skills | glossary | protocol [--part 1|2] | agent <role> | role [--session <id>] | subagent --cli <claude|opencode> | off|on [--subagent] [name...] | status>');
+    console.error('usage: bank context <rules [--global] | index | skills | glossary | protocol [--part 1|2] | agent <role> | group <name> | role [--session <id>] | subagent --cli <claude|opencode> | off|on [--subagent] [name...] | status>');
     return 0;
   }
   const partArg = sub === 'protocol' && rest.includes('--part') ? rest[rest.indexOf('--part') + 1] : '';
@@ -239,7 +265,21 @@ export async function contextMain([sub, ...rest]) {
   }
   try {
     const p = sessionProjects();
-    if (sub === 'rules') {
+    if (isGroupMemoryOn()) {
+      if (sub === 'glossary') {
+        const text = groupContext({ cwd: process.cwd(), mode: 'main', bank: BANK });
+        if (text) process.stdout.write(cap(text) + '\n');
+      } else if (sub === 'protocol') {
+        const guide = guideText(process.cwd(), BANK);
+        const out = partArg === '1' ? groupProtocol() : partArg === '2' ? (guide ? guide + '\n' : '') : [groupProtocol().trim(), guide].filter(Boolean).join('\n\n') + '\n';
+        process.stdout.write(cap(out));
+      } else if (sub === 'rules') {
+        if (roleInfo.mode === 'worker') {
+          const text = groupContext({ cwd: process.cwd(), mode: 'worker', bank: BANK });
+          if (text) process.stdout.write(text + '\n');
+        }
+      } else if (sub !== 'skills') process.stdout.write(cap(indexOutput(p)));
+    } else if (sub === 'rules') {
       process.stdout.write(rest.includes('--global') ? rulesOutput(p, true) : rulesOutput(p, false, cfg('context.slice_max_chars')));
     } else if (sub === 'glossary') process.stdout.write(cap(glossaryOutput()));
     else if (sub === 'protocol') process.stdout.write(cap(partArg ? protocolParts()[Number(partArg) - 1] : protocolOutput()));
