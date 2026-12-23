@@ -365,6 +365,30 @@ test('global instructions: 2-hop symlink chain reports conflict and leaves link 
   assert.equal(readlinkSync(geminiMd), claudeMd);
 });
 
+test('global instructions: relinks an OpenCode link that reaches the target through ~/.claude/CLAUDE.md', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const claudeMd = join(home, '.claude/CLAUDE.md');
+  const opencodeMd = join(home, '.config/opencode/AGENTS.md');
+  const target = join(ROOT_DIR, 'prompts/global/CLAUDE.md');
+  mkdirSync(dirname(claudeMd), { recursive: true });
+  mkdirSync(dirname(opencodeMd), { recursive: true });
+  symlinkSync(target, claudeMd);
+  symlinkSync(claudeMd, opencodeMd);
+  const env = claudeEnv(home);
+
+  const dry = run(env, 'setup', '--dry');
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /^would relink ~\/\.config\/opencode\/AGENTS\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
+  assert.equal(readlinkSync(opencodeMd), claudeMd);
+
+  const r = run(env, 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^ok ~\/\.claude\/CLAUDE\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
+  assert.match(r.stdout, /^relinked ~\/\.config\/opencode\/AGENTS\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
+  assert.equal(realpathSync(readlinkSync(opencodeMd)), realpathSync(target));
+  assert.notEqual(readlinkSync(opencodeMd), claudeMd);
+});
+
 test('opencode setup: links bank-session-handle and idempotently registers ./bank-session-handle in cli.json when present', () => {
   const home = tmp(); seedPinnedPstack(home);
   const ocDir = join(home, '.config/opencode');

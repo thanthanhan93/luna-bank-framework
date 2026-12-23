@@ -47,7 +47,7 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 | final check | fails | reports check findings; setup exits 1 | fix findings and rerun | test: bin/feature/setup/setup.test.mjs "setup: failing final bank check reports findings and exits 1" |
 
 Agy project instructions load through the project's `AGENTS.md`.
-Setup links global instructions: `~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md` and `~/.config/opencode/AGENTS.md` are direct symlinks to `<repo>/prompts/global/CLAUDE.md` (the Gemini link only when `~/.gemini` exists, the OpenCode link only when `~/.config/opencode` exists); a link to `bank:config/CLAUDE.md` is relinked, a real file or a foreign link is a conflict left unchanged, and setup never seeds the target (owner: `globalInstructionsStep` in `bin/feature/setup/setup.mjs`; `bank check` warns otherwise via `globalInstructionWarns` in `bin/feature/bank/check.mjs`).
+Setup links global instructions: `~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md` and `~/.config/opencode/AGENTS.md` are direct symlinks to `<repo>/prompts/global/CLAUDE.md` (the Gemini link only when `~/.gemini` exists, the OpenCode link only when `~/.config/opencode` exists); a link to `bank:config/CLAUDE.md`, or an OpenCode link that reaches the target through another link, is relinked, a real file or a foreign link is a conflict left unchanged, and setup never seeds the target (owner: `globalInstructionsStep` in `bin/feature/setup/setup.mjs`; `bank check` warns otherwise for the Claude and Gemini links via `globalInstructionWarns` in `bin/feature/bank/check.mjs`).
 
 ### 2. Session start: main inject
 

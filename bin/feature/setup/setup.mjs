@@ -209,10 +209,11 @@ function globalInstructionsStep() {
   const target = join(ROOT, 'prompts', 'global', 'CLAUDE.md');
   if (!existsSync(target)) { say('skipped', 'global instructions', 'this checkout has no prompts/global/CLAUDE.md'); return; }
   const bankFile = join(BANK, 'config', 'CLAUDE.md');
+  const opencodeMd = join(HOME, '.config', 'opencode', 'AGENTS.md');
   for (const [dest, homeDir] of [
     [join(HOME, '.claude', 'CLAUDE.md'), ''],
     [join(HOME, '.gemini', 'GEMINI.md'), join(HOME, '.gemini')],
-    [join(HOME, '.config', 'opencode', 'AGENTS.md'), join(HOME, '.config', 'opencode')],
+    [opencodeMd, dirname(opencodeMd)],
   ]) {
     if (homeDir && !existsSync(homeDir)) { say('skipped', dest, `${shortPath(homeDir)} absent`); continue; }
     let st = null;
@@ -226,7 +227,7 @@ function globalInstructionsStep() {
     }
     if (st.isSymbolicLink()) {
       if (isDirectSymlink(dest, target)) { say('ok', dest, target); continue; }
-      if (linksTo(dest, bankFile)) {
+      if (linksTo(dest, bankFile) || (dest === opencodeMd && linksTo(dest, target))) {
         if (DRY) { say('would relink', dest, target); continue; }
         unlinkSync(dest);
         symlinkSync(target, dest);
