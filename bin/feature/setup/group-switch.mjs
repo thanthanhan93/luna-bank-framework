@@ -17,6 +17,15 @@ const lst = p => {
   }
 };
 
+const strictLstat = p => {
+  try { return { st: lstatSync(p) }; }
+  catch (e) {
+    const code = /** @type {NodeJS.ErrnoException} */ (e)?.code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return { st: null };
+    return { error: `group memory: on failed: ${p}: ${/** @type {Error} */ (e).message}` };
+  }
+};
+
 const managedTargets = (home, root) => {
   const out = [
     { path: join(home, '.config', 'luna-bank', 'framework'), target: root },
@@ -154,7 +163,9 @@ function rollbackGuard(g) {
 function installedPluginHooksPlan(home, root) {
   const claudeDir = cfg('paths.claude_config_dir') || join(home, '.claude');
   const installedPath = join(claudeDir, 'plugins', 'installed_plugins.json');
-  const st = lst(installedPath);
+  const installedStat = strictLstat(installedPath);
+  if (installedStat.error) return { error: installedStat.error };
+  const st = installedStat.st;
   if (!st) return { plan: [] };
   if (!st.isFile()) return { error: `group memory: on failed: ${installedPath} is not a file` };
   let raw;
@@ -187,7 +198,9 @@ function installedPluginHooksPlan(home, root) {
   const plan = [];
   const seen = new Set();
   for (const p of candidates) {
-    const pst = lst(p);
+    const candidateStat = strictLstat(p);
+    if (candidateStat.error) return { error: candidateStat.error };
+    const pst = candidateStat.st;
     if (!pst) continue;
     if (!pst.isFile()) return { error: `group memory: on failed: ${p} is not a file` };
     let real;

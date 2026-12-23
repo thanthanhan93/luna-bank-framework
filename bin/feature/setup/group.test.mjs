@@ -524,6 +524,67 @@ test('on fails cleanly when installed_plugins.json is malformed', async t => {
   assert.match(status.out, /group memory: off/);
 });
 
+test('on fails cleanly when the installed plugins directory is unreadable', async t => {
+  const { base, home, repo, env } = switchFixture('group-plugins-unreadable-');
+  const pluginsDir = join(home, '.claude', 'plugins');
+  const v1 = join(pluginsDir, 'cache', 'luna-bank', 'luna-bank', 'v1');
+  mkdirSync(join(v1, 'hooks'), { recursive: true });
+  const hooks = join(v1, 'hooks', 'hooks.json');
+  const old = '{"old":"cache"}\n';
+  writeFileSync(hooks, old);
+  const installedPath = join(pluginsDir, 'installed_plugins.json');
+  writeFileSync(installedPath, JSON.stringify({
+    plugins: { 'luna-bank@luna-bank': [{ installPath: v1 }] },
+  }));
+  const before = snapshot(base);
+  chmodSync(pluginsDir, 0o000);
+  try {
+    try { lstatSync(installedPath); t.skip('directory mode does not deny read'); return; }
+    catch {}
+    const on = await spawnProc('node', [SCRIPT, 'group', 'on'], { env, cwd: repo, t }).done;
+    assert.equal(on.code, 1);
+    assert.match(on.err, /group memory: on failed/);
+    assert.ok(on.err.includes(installedPath), on.err);
+    const status = await spawnProc('node', [SCRIPT, 'group', 'status'], { env, cwd: repo, t }).done;
+    assert.equal(status.code, 0, status.err);
+    assert.match(status.out, /group memory: off/);
+  } finally {
+    chmodSync(pluginsDir, 0o755);
+  }
+  assert.equal(readFileSync(hooks, 'utf8'), old);
+  assert.deepEqual(snapshot(base), before);
+});
+
+test('on fails cleanly when a plugin cache hooks directory is unreadable', async t => {
+  const { base, home, repo, env } = switchFixture('group-cache-hooks-unreadable-');
+  const v1 = join(home, '.claude', 'plugins', 'cache', 'luna-bank', 'luna-bank', 'v1');
+  const hooksDir = join(v1, 'hooks');
+  mkdirSync(hooksDir, { recursive: true });
+  const hooks = join(hooksDir, 'hooks.json');
+  const old = '{"old":"cache"}\n';
+  writeFileSync(hooks, old);
+  writeFileSync(join(home, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({
+    plugins: { 'luna-bank@luna-bank': [{ installPath: v1 }] },
+  }));
+  const before = snapshot(base);
+  chmodSync(hooksDir, 0o000);
+  try {
+    try { lstatSync(hooks); t.skip('directory mode does not deny read'); return; }
+    catch {}
+    const on = await spawnProc('node', [SCRIPT, 'group', 'on'], { env, cwd: repo, t }).done;
+    assert.equal(on.code, 1);
+    assert.match(on.err, /group memory: on failed/);
+    assert.ok(on.err.includes(hooks), on.err);
+    const status = await spawnProc('node', [SCRIPT, 'group', 'status'], { env, cwd: repo, t }).done;
+    assert.equal(status.code, 0, status.err);
+    assert.match(status.out, /group memory: off/);
+  } finally {
+    chmodSync(hooksDir, 0o755);
+  }
+  assert.equal(readFileSync(hooks, 'utf8'), old);
+  assert.deepEqual(snapshot(base), before);
+});
+
 test('off leaves an owner-modified plugin cache hooks file, keeps state and finishes on retry', async t => {
   const { base, home, repo, env } = switchFixture('group-cache-hooks-conflict-');
   const v1 = join(home, '.claude', 'plugins', 'cache', 'luna-bank', 'luna-bank', 'v1');
