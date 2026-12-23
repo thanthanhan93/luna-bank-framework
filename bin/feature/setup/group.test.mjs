@@ -165,6 +165,51 @@ test('off leaves an owner file at a managed path, keeps state and finishes on re
   assert.match(status2.out, /group memory: off/);
 });
 
+test('off leaves an owner symlink at a managed path, keeps state and finishes on retry', async t => {
+  const base = tmp('group-off-own-link-');
+  const home = join(base, 'home'), bank = join(base, 'bank'), repo = join(base, 'repo'), old = join(base, 'old');
+  for (const d of [
+    join(old, 'framework'), join(old, 'foreign'),
+    join(home, '.config', 'luna-bank'), join(home, '.config', 'opencode', 'plugins'), join(home, '.local', 'bin'),
+    join(home, '.claude', 'skills'), join(repo, '.claude', 'skills'),
+    join(bank, 'skills', 'global', 'x'), join(bank, 'groups', 'cds'),
+  ]) mkdirSync(d, { recursive: true });
+  for (const f of ['memory-bank.js', 'bank', 'CLAUDE.md']) writeFileSync(join(old, f), `old ${f}\n`);
+  writeFileSync(join(bank, 'groups', 'cds', 'group.json'), JSON.stringify({ repos: [repo], bots: [] }));
+  symlinkSync(join(old, 'framework'), join(home, '.config', 'luna-bank', 'framework'));
+  symlinkSync(join(old, 'memory-bank.js'), join(home, '.config', 'opencode', 'plugins', 'memory-bank.js'));
+  symlinkSync(join(old, 'bank'), join(home, '.local', 'bin', 'bank'));
+  symlinkSync(join(bank, 'skills', 'global', 'x'), join(home, '.claude', 'skills', 'learned'));
+  const framework = join(home, '.config', 'luna-bank', 'framework');
+  const claudeMd = join(home, '.claude', 'CLAUDE.md');
+  const env = childEnv(home, bank);
+  const before = snapshot(base);
+  const on = await spawnProc('node', [SCRIPT, 'group', 'on'], { env, cwd: repo, t }).done;
+  assert.equal(on.code, 0, on.err);
+  assert.equal(readlinkSync(framework), WORKTREE);
+  assert.equal(readlinkSync(claudeMd), join(WORKTREE, 'prompts', 'global', 'CLAUDE.md'));
+  unlinkSync(framework);
+  symlinkSync(join(old, 'foreign'), framework);
+  unlinkSync(claudeMd);
+  symlinkSync(join(old, 'foreign'), claudeMd);
+  const off = await spawnProc('node', [SCRIPT, 'group', 'off'], { env, cwd: repo, t }).done;
+  assert.notEqual(off.code, 0);
+  assert.match(off.err, /conflict/);
+  assert.equal(readlinkSync(framework), join(old, 'foreign'));
+  assert.equal(readlinkSync(claudeMd), join(old, 'foreign'));
+  assert.equal(readlinkSync(join(home, '.local', 'bin', 'bank')), join(old, 'bank'));
+  assert.equal(readlinkSync(join(home, '.claude', 'skills', 'learned')), join(bank, 'skills', 'global', 'x'));
+  const status = await spawnProc('node', [SCRIPT, 'group', 'status'], { env, cwd: repo, t }).done;
+  assert.match(status.out, /group memory: on/);
+  unlinkSync(framework);
+  unlinkSync(claudeMd);
+  const off2 = await spawnProc('node', [SCRIPT, 'group', 'off'], { env, cwd: repo, t }).done;
+  assert.equal(off2.code, 0, off2.err);
+  assert.deepEqual(snapshot(base), before);
+  const status2 = await spawnProc('node', [SCRIPT, 'group', 'status'], { env, cwd: repo, t }).done;
+  assert.match(status2.out, /group memory: off/);
+});
+
 test('parallel inbox appends lose no line', async t => {
   const base = tmp('group-par-');
   const home = join(base, 'home'), bank = join(base, 'bank'), repo = join(base, 'repo');

@@ -163,15 +163,17 @@ async function scanMessages({ messages, group, ask }) {
     const res = await ask({ model: cfg('group_memory.learn_scan_model'), system: SCAN_SYS, input });
     cost += Number(res?.cost) || 0;
     const known = new Set(batch.map(m => m.n));
-    for (const raw of String(res?.text ?? '').split('\n')) {
-      const line = raw.trim();
-      if (!line || /^NONE$/i.test(line)) continue;
+    const lines = String(res?.text ?? '').split('\n').map(l => l.trim()).filter(Boolean);
+    if (!lines.length) throw new Error(`scan returned no output for batch ${i / 40 + 1}`);
+    if (lines.length === 1 && /^NONE$/i.test(lines[0])) continue;
+    for (const line of lines) {
       const m = /^(\d+)\s*\|\s*(.*?)\s*\|\s*(.*)$/.exec(line);
-      if (!m) continue;
+      if (!m) throw new Error(`invalid scan output: ${clipText(line, 160)}`);
       const n = Number(m[1]);
-      if (!known.has(n) || seen.has(n)) continue;
+      if (!known.has(n)) throw new Error(`scan output names unknown line ${n}`);
+      if (seen.has(n)) throw new Error(`scan output repeats line ${n}`);
       const lesson = m[3].trim();
-      if (!lesson) continue;
+      if (!lesson) throw new Error(`scan output has empty lesson for line ${n}`);
       seen.add(n);
       flags.push({ n, words: m[2].trim(), lesson });
     }
@@ -303,40 +305,48 @@ function applyDirectives({ directives, files, cases, name, bank, at }) {
   const unsure = [];
   const unsureBy = new Map();
   const plannedCases = [];
+  const processedIds = new Set();
   const saveCase = spec => { plannedCases.push(spec); };
+  const fail = (d, reason) => {
+    console.error(`bank: group learn: ${reason}`);
+    unsure.push({ text: `not applied: ${reason}`, words: d.words });
+  };
   for (const d of directives) {
-    if (d.kind === 'DROP') continue;
-    if (d.kind === 'UNSURE') { unsure.push({ text: d.text, words: d.words }); unsureBy.set(d.id, d.text); continue; }
-    if (d.kind === 'REPEAT') { saveCase({ text: d.words, lesson: d.text, at }); continue; }
+    if (d.kind === 'DROP') { processedIds.add(d.id); continue; }
+    if (d.kind === 'UNSURE') { unsure.push({ text: d.text, words: d.words }); unsureBy.set(d.id, d.text); processedIds.add(d.id); continue; }
+    if (d.kind === 'REPEAT') { saveCase({ text: d.words, lesson: d.text, at }); processedIds.add(d.id); continue; }
     if (d.kind === 'ME') {
       const line = redactText(d.text).trim();
-      if (!line) continue;
+      if (!line) { fail(d, `empty ME directive for ${d.id}`); continue; }
       meProposals.push({ line, words: d.words });
       saveCase({ text: d.words, lesson: line, at });
+      processedIds.add(d.id);
       continue;
     }
     const entry = loadTarget(files, name, bank, d.target);
-    if (!entry) continue;
+    if (!entry) { fail(d, `unknown or invalid target for ${d.id}: ${clipText(d.target, 80)}`); continue; }
     if (d.kind === 'ADD') {
       const rawText = String(d.text ?? '').trim();
-      if (!rawText) continue;
+      if (!rawText) { fail(d, `empty ADD directive for ${d.id}`); continue; }
       const line = redactText(rawText).trim();
+      if (!line) { fail(d, `empty ADD directive for ${d.id}`); continue; }
       if (isDroppedLine(cases, line) || isDroppedLine(cases, rawText)) {
         console.error(`bank: group learn: skipped dropped line for ${d.id}`);
         unsure.push({ text: 'skipped dropped line', words: d.words });
         continue;
       }
-      if (hasLine(entry.text, line)) { saveCase({ text: d.words, lesson: stripDash(line), at }); continue; }
+      if (hasLine(entry.text, line)) { saveCase({ text: d.words, lesson: stripDash(line), at }); processedIds.add(d.id); continue; }
       entry.text = appendLine(entry.text, line);
       changes.push({ id: d.id, file: entry.label, before: '(none)', after: `- ${stripDash(line)}`, words: d.words });
       saveCase({ text: d.words, lesson: stripDash(line), at });
+      processedIds.add(d.id);
       continue;
     }
     if (d.kind === 'EDIT') {
       const oldRaw = String(d.oldText ?? '').trim();
       const newRaw = String(d.text ?? '').trim();
       const newLine = stripDash(redactText(newRaw)).trim();
-      if (!oldRaw || !newLine) continue;
+      if (!oldRaw || !newLine) { fail(d, `empty EDIT directive for ${d.id}`); continue; }
       if (isDroppedLine(cases, newLine) || isDroppedLine(cases, oldRaw)) {
         console.error(`bank: group learn: skipped dropped line for ${d.id}`);
         unsure.push({ text: 'skipped dropped line', words: d.words });
@@ -344,29 +354,31 @@ function applyDirectives({ directives, files, cases, name, bank, at }) {
       }
       const lines = entry.text.split('\n');
       const idx = findLineIndex(lines, oldRaw);
-      if (idx < 0) { console.error(`bank: group learn: line not found for edit in ${entry.label}: ${clipText(oldRaw, 120)}`); continue; }
+      if (idx < 0) { fail(d, `line not found for edit in ${entry.label}: ${clipText(oldRaw, 120)}`); continue; }
       const oldLine = lines[idx];
       const replaced = replaceLine(oldLine, newLine);
       lines[idx] = replaced;
       entry.text = lines.join('\n');
       changes.push({ id: d.id, file: entry.label, before: oldLine, after: replaced, words: d.words });
       saveCase({ text: d.words, lesson: newLine, at });
+      processedIds.add(d.id);
       continue;
     }
     if (d.kind === 'DELETE') {
       const rawText = String(d.text ?? '').trim();
-      if (!rawText) continue;
+      if (!rawText) { fail(d, `empty DELETE directive for ${d.id}`); continue; }
       const lines = entry.text.split('\n');
       const idx = findLineIndex(lines, rawText);
-      if (idx < 0) { console.error(`bank: group learn: line not found for delete in ${entry.label}: ${clipText(rawText, 120)}`); continue; }
+      if (idx < 0) { fail(d, `line not found for delete in ${entry.label}: ${clipText(rawText, 120)}`); continue; }
       const removed = lines[idx];
       lines.splice(idx, 1);
       entry.text = lines.join('\n');
       changes.push({ id: d.id, file: entry.label, before: removed, after: '(removed)', words: d.words });
       saveCase({ text: d.words, lesson: stripDash(rawText), at });
+      processedIds.add(d.id);
     }
   }
-  return { changes, meProposals, unsure, unsureBy, plannedCases };
+  return { changes, meProposals, unsure, unsureBy, plannedCases, processedIds };
 }
 
 function diffLines(before, after) {
@@ -454,7 +466,7 @@ export async function learnGroup({ name, bank = BANK, dry = false, nowMs = Date.
       directives = sorted.directives;
     }
     const applied = applyDirectives({ directives, files, cases, name, bank, at });
-    const processedIds = new Set(directives.map(d => d.id));
+    const processedIds = applied.processedIds;
     const keptInbox = inboxItems.filter(it => !processedIds.has(it.id));
     const unprocessedFlags = flags.filter(f => !processedIds.has(String(f.n)));
     const warnings = [

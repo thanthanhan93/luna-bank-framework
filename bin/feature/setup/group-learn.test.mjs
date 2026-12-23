@@ -219,6 +219,87 @@ test('partial directives clear only processed inbox lines and hold cursor', asyn
   assert.match(res.report, /keep replies short/);
 });
 
+test('missing EDIT target keeps inbox line and cursor, then applies after guide fix', async () => {
+  const { bank, dir } = setup();
+  const inboxFile = join(dir, 'inbox.jsonl');
+  const guideFile = join(dir, 'guide.md');
+  const line = JSON.stringify({ at: '2026-12-23T19:00:00.000Z', text: 'rename the old lesson' });
+  writeFileSync(inboxFile, line + '\n');
+  const ask = async () => ({ text: 'i1 | EDIT | guide | Missing old line. => New line.', cost: 0.1 });
+  const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs: Date.parse('2026-12-23T20:00:00.000Z'), sinceMs: 0, ask, reader: () => [] });
+  assert.equal(res.error, undefined);
+  assert.equal(readFileSync(inboxFile, 'utf8'), line + '\n');
+  assert.equal(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')), false);
+  assert.match(res.report, /not applied|unprocessed inbox line kept/);
+  assert.ok(!readFileSync(guideFile, 'utf8').includes('New line.'));
+  writeFileSync(guideFile, '# Guide\n\n- Missing old line.\n');
+  const res2 = await learnGroup({ name: 'cds', bank, dry: false, nowMs: Date.parse('2026-12-24T20:00:00.000Z'), sinceMs: 0, ask, reader: () => [] });
+  assert.equal(res2.error, undefined);
+  assert.equal(readFileSync(inboxFile, 'utf8').trim(), '');
+  assert.match(readFileSync(guideFile, 'utf8'), /- New line\./);
+  assert.ok(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')));
+});
+
+test('missing DELETE target keeps inbox line and cursor, then applies after guide fix', async () => {
+  const { bank, dir } = setup();
+  const inboxFile = join(dir, 'inbox.jsonl');
+  const guideFile = join(dir, 'guide.md');
+  const line = JSON.stringify({ at: '2026-12-23T19:00:00.000Z', text: 'remove the old lesson' });
+  writeFileSync(inboxFile, line + '\n');
+  const ask = async () => ({ text: 'i1 | DELETE | guide | Missing old line.', cost: 0.1 });
+  const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs: Date.parse('2026-12-23T20:00:00.000Z'), sinceMs: 0, ask, reader: () => [] });
+  assert.equal(res.error, undefined);
+  assert.equal(readFileSync(inboxFile, 'utf8'), line + '\n');
+  assert.equal(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')), false);
+  assert.match(res.report, /not applied|unprocessed inbox line kept/);
+  assert.match(readFileSync(guideFile, 'utf8'), /Run the smoke test before opening a PR\./);
+  writeFileSync(guideFile, '# Guide\n\n- Missing old line.\n');
+  const res2 = await learnGroup({ name: 'cds', bank, dry: false, nowMs: Date.parse('2026-12-24T20:00:00.000Z'), sinceMs: 0, ask, reader: () => [] });
+  assert.equal(res2.error, undefined);
+  assert.equal(readFileSync(inboxFile, 'utf8').trim(), '');
+  assert.ok(!readFileSync(guideFile, 'utf8').includes('Missing old line.'));
+  assert.ok(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')));
+});
+
+test('garbage scan output fails the run and keeps inbox and cursor, then a valid run processes', async () => {
+  const { bank, dir, repo } = setup();
+  const inboxFile = join(dir, 'inbox.jsonl');
+  const line = JSON.stringify({ at: '2026-12-23T19:00:00.000Z', text: 'check the smoke test first' });
+  writeFileSync(inboxFile, line + '\n');
+  const guideBefore = readFileSync(join(dir, 'guide.md'), 'utf8');
+  const badAsk = async req => (req.model === scanModel
+    ? { text: 'looks fine', cost: 0.1 }
+    : { text: 'i1 | ADD | guide | Do the smoke test first.', cost: 0.1 });
+  const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs: Date.parse('2026-12-23T20:00:00.000Z'), sinceMs: 0, ask: badAsk, reader: () => [msg(repo, 'check the smoke test first')] });
+  assert.match(res.error, /scan/i);
+  assert.equal(readFileSync(inboxFile, 'utf8'), line + '\n');
+  assert.equal(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')), false);
+  assert.equal(readFileSync(join(dir, 'guide.md'), 'utf8'), guideBefore);
+  assert.equal(readFileSync(join(dir, 'cases.jsonl'), 'utf8'), '');
+  const goodAsk = async req => (req.model === scanModel
+    ? { text: 'NONE', cost: 0.1 }
+    : { text: 'i1 | ADD | guide | Do the smoke test first.', cost: 0.1 });
+  const res2 = await learnGroup({ name: 'cds', bank, dry: false, nowMs: Date.parse('2026-12-24T20:00:00.000Z'), sinceMs: 0, ask: goodAsk, reader: () => [msg(repo, 'check the smoke test first')] });
+  assert.equal(res2.error, undefined);
+  assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Do the smoke test first\./);
+  assert.equal(readFileSync(inboxFile, 'utf8').trim(), '');
+  assert.ok(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')));
+});
+
+test('scan output with a malformed line fails the whole run without writes', async () => {
+  const { bank, dir, repo } = setup();
+  writeFileSync(join(dir, 'inbox.jsonl'), JSON.stringify({ at: '2026-12-23T19:00:00.000Z', text: 'check the smoke test first' }) + '\n');
+  const before = readFileSync(join(dir, 'guide.md'), 'utf8');
+  const ask = async req => (req.model === scanModel
+    ? { text: '1 | always run the smoke test | Run the smoke test first.\nlooks fine', cost: 0.1 }
+    : { text: '1 | ADD | guide | Do the smoke test first.', cost: 0.1 });
+  const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs: Date.parse('2026-12-23T20:00:00.000Z'), sinceMs: 0, ask, reader: () => [msg(repo, 'always run the smoke test')] });
+  assert.match(res.error, /scan/i);
+  assert.equal(readFileSync(join(dir, 'guide.md'), 'utf8'), before);
+  assert.equal(readFileSync(join(dir, 'inbox.jsonl'), 'utf8').trim().length > 0, true);
+  assert.equal(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')), false);
+});
+
 test('reader failure returns error and leaves inbox and cursor untouched', async () => {
   const { bank, dir } = setup();
   writeFileSync(join(dir, 'inbox.jsonl'), JSON.stringify({ at: '2026-12-23T19:00:00.000Z', text: 'check the smoke test first' }) + '\n');

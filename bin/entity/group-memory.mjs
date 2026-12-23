@@ -281,12 +281,16 @@ const inboxBlock = (name, bank) => {
 };
 const multiBlock = groups => `# Groups\n\nYou look after several groups. Before you answer about one, run \`bank context group <name>\`:\n` + groups.map(g => `- ${g.name}: ${g.repos.map(r => basename(r)).join(', ')}`).join('\n');
 
-export function groupContext({ cwd, mode, bank = BANK } = {}) {
+export function groupContextBlocks({ cwd, mode, bank = BANK } = {}) {
   const me = meBlock(bank), groups = matchedGroups(cwd, bank);
   const blocks = [me];
   if (groups.length === 1) blocks.push(mode === 'main' ? inboxBlock(groups[0].name, bank) : guideBlock(groups[0].name, bank));
   else if (groups.length > 1) blocks.push(multiBlock(groups));
-  return blocks.filter(Boolean).join('\n\n');
+  return blocks.filter(Boolean);
+}
+
+export function groupContext(opts = {}) {
+  return groupContextBlocks(opts).join('\n\n');
 }
 
 export function guideText(cwd, bank = BANK) {

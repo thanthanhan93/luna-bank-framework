@@ -99,7 +99,12 @@ function planOn(home, root, bank) {
   return plan;
 }
 
-const backupOf = e => (e.kind === 'symlink' ? { path: e.path, kind: e.kind, target: e.target } : { path: e.path, kind: e.kind });
+const backupOf = e => ({
+  path: e.path,
+  kind: e.kind,
+  ...(e.kind === 'symlink' ? { target: e.target } : {}),
+  installed: e.newTarget ? { kind: 'symlink', target: e.newTarget } : { kind: 'missing' },
+});
 
 function rollbackOn(applied, createdDirs) {
   const errors = [];
@@ -173,6 +178,27 @@ export function groupOn({ home = HOME, root = ROOT, bank = BANK, now = Date.now(
   return { ok: true, code: 0, lines: [`group memory: on (worktree ${root})`], errors: [] };
 }
 
+function restoreBlocker(b, st) {
+  const inst = b.installed;
+  if (!inst || typeof inst.kind !== 'string') return 'has no installed record in state';
+  const raw = st && st.isSymbolicLink() ? readlinkSync(b.path) : '';
+  if (st && !st.isSymbolicLink()) return 'is not a symlink';
+  if (st && inst.kind === 'missing') {
+    if (b.kind === 'symlink' && raw === b.target) return '';
+    return 'exists where group memory removed a link';
+  }
+  if (st && inst.kind === 'symlink') {
+    if (raw === inst.target) return '';
+    if (b.kind === 'symlink' && raw === b.target) return '';
+    return 'symlink points elsewhere';
+  }
+  return '';
+}
+
+const alreadyRestored = (b, st) => (b.kind === 'symlink'
+  ? !!st && st.isSymbolicLink() && readlinkSync(b.path) === b.target
+  : !st);
+
 export function groupOff({ home = HOME } = {}) {
   const state = readGroupMemoryState(home);
   if (!state || state.on !== true) return { ok: true, code: 0, lines: ['group memory: off'], errors: [] };
@@ -182,8 +208,13 @@ export function groupOff({ home = HOME } = {}) {
   for (const b of backups) {
     try {
       const st = lst(b.path);
-      if (st && !st.isSymbolicLink()) {
-        errors.push(`group memory: conflict: ${b.path} is not a symlink; left untouched; skipped restore`);
+      const blocker = restoreBlocker(b, st);
+      if (blocker) {
+        errors.push(`group memory: conflict: ${b.path} ${blocker}; left untouched; skipped restore`);
+        continue;
+      }
+      if (alreadyRestored(b, st)) {
+        restored++;
         continue;
       }
       if (st) unlinkSync(b.path);

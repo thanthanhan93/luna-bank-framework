@@ -679,6 +679,30 @@ test('context subagent --cli claude: over the cap drops skills first, one stderr
   assert.equal(r.stderr.trim().split('\n').length, 1); assert.match(r.stderr, /bank: /);
 });
 
+test('context subagent --cli claude with group memory fits 10000-char stdout and shows both pages', () => {
+  const base = tmp('ctx-group-cap-');
+  const home = join(base, 'home'), bank = join(base, 'bank'), repo = mkrepo('gcap');
+  mkdirSync(join(home, '.config', 'luna-bank', 'group-memory'), { recursive: true });
+  writeFileSync(join(home, '.config', 'luna-bank', 'group-memory', 'state.json'), JSON.stringify({ on: true, worktree: '/tmp/worktree', startedAt: '2026-12-23T00:00:00.000Z', backups: [], createdDirs: [] }));
+  const page = (marker, n, width) => Array.from({ length: n }, (_, i) => `- ${marker} line ${i} ${'x'.repeat(width)}`).join('\n') + '\n';
+  const meText = page('ME_PAGE', 90, 58);
+  const guideText = page('GUIDE_PAGE', 85, 52);
+  assert.ok(meText.length + guideText.length > 10000);
+  put(bank, 'me.md', meText);
+  put(bank, 'groups/cds/group.json', JSON.stringify({ repos: [repo], bots: [] }));
+  put(bank, 'groups/cds/guide.md', guideText);
+  const r = spawnBank(['context', 'subagent', '--cli', 'claude'], { env: { ...process.env, HOME: home, MEMORY_BANK: bank }, cwd: repo });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.length <= 10000, `stdout ${r.stdout.length}`);
+  const text = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+  assert.match(text, /# How I work \(me\.md\)/);
+  assert.match(text, /# Group cds guide/);
+  assert.match(text, /ME_PAGE line 0/);
+  assert.match(text, /GUIDE_PAGE line 0/);
+  assert.match(text, /truncated/);
+  assert.match(r.stderr, /truncated/);
+});
+
 test('context subagent: all parts off prints nothing; missing --cli prints usage on stderr', () => {
   const bank = tmp(), repo = mkrepo('sub4');
   put(bank, 'rules/sub4/r.md', 'PROJECT RULE\n');

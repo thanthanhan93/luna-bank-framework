@@ -16,7 +16,7 @@ import { curateDir, BG_SKIP_FILE } from '../../entity/cache.mjs';
 import { noticeRun, readyRuns, READY_NOTICE_TAIL, STATES } from '../../entity/run-state.mjs';
 import { orcaTerminalHandle, readSessionHandle, resolveSessionRole, markWorkerSession, botRoleFromCwd } from '../../entity/role-map.mjs';
 import { botContext } from '../../entity/bot.mjs';
-import { groupContext, guideText, groupNotebook, groupDir, isGroupMemoryOn } from '../../entity/group-memory.mjs';
+import { groupContext, groupContextBlocks, guideText, groupNotebook, groupDir, isGroupMemoryOn } from '../../entity/group-memory.mjs';
 import { readJson } from '../../infra/util.mjs';
 
 export const PROTOCOL = new URL('../../../prompts/protocol/protocol.md', import.meta.url);
@@ -170,6 +170,44 @@ function switchMain(sub, args) {
   return 0;
 }
 
+const SUBAGENT_WRAP = text => JSON.stringify({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: text } });
+const SUBAGENT_TRUNC = '\n[truncated to fit hook output limit]';
+
+/** @param {string} text @param {number} maxChars */
+function cutLines(text, maxChars) {
+  if (text.length <= maxChars) return text;
+  if (maxChars <= SUBAGENT_TRUNC.length) return SUBAGENT_TRUNC.slice(0, Math.max(0, maxChars));
+  const budget = maxChars - SUBAGENT_TRUNC.length;
+  let out = '';
+  for (const line of text.split('\n')) {
+    const next = out ? `${out}\n${line}` : line;
+    if (next.length > budget) break;
+    out = next;
+  }
+  if (!out) {
+    let n = budget;
+    if (n > 0 && /[\ud800-\udbff]/.test(text[n - 1])) n--;
+    out = text.slice(0, n);
+  }
+  return out + SUBAGENT_TRUNC;
+}
+
+/** @param {string[]} blocks @param {number} limit */
+function fitClaudeSubagent(blocks, limit) {
+  const full = blocks.join('\n\n');
+  if (SUBAGENT_WRAP(full).length <= limit) return { text: full, truncated: false };
+  const minKeep = blocks.map(b => Math.min(b.length, Math.min(b.split('\n')[0].length, 200) + SUBAGENT_TRUNC.length + 1));
+  const render = f => blocks.map((b, i) => cutLines(b, Math.min(b.length, Math.max(minKeep[i], Math.floor(b.length * f))))).join('\n\n');
+  let lo = 0, hi = 1, best = render(0);
+  if (SUBAGENT_WRAP(best).length > limit) return { text: best, truncated: true };
+  for (let i = 0; i < 50; i++) {
+    const mid = (lo + hi) / 2;
+    const candidate = render(mid);
+    if (SUBAGENT_WRAP(candidate).length <= limit) { best = candidate; lo = mid; } else hi = mid;
+  }
+  return { text: best, truncated: true };
+}
+
 /** @param {string[]} args */
 function subagentMain(args) {
   const cli = args[args.indexOf('--cli') + 1];
@@ -179,11 +217,14 @@ function subagentMain(args) {
     const claude = cli === 'claude', sliceMax = cfg('context.slice_max_chars');
     let text;
     if (isGroupMemoryOn()) {
-      text = groupContext({ cwd: process.cwd(), mode: 'subagent', bank: BANK });
+      const blocks = groupContextBlocks({ cwd: process.cwd(), mode: 'subagent', bank: BANK });
+      text = blocks.join('\n\n');
       if (!text) return 0;
-      if (claude && text.length >= sliceMax) {
-        text = cap(text, sliceMax).trimEnd();
-        console.error(`bank: subagent context over ${sliceMax} chars; truncated`);
+      if (claude) {
+        const limit = Math.min(PROTOCOL_PART_LIMIT, sliceMax);
+        const fitted = fitClaudeSubagent(blocks, limit);
+        text = fitted.text;
+        if (fitted.truncated) console.error(`bank: subagent context over ${limit} chars; truncated`);
       }
     } else {
       const p = sessionProjects(), off = offSet(BANK, 'subagent');
