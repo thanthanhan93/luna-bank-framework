@@ -23,6 +23,9 @@ export function isOwnerMessage(text) {
   return w !== '' && !NOT_OWNER.test(w);
 }
 
+const OWNER_PROMPT_SOURCES = new Set(['typed', 'queued', 'suggestion_accepted']);
+const isTypedOwnerRow = r => r.turnOrigin === 'human' || OWNER_PROMPT_SOURCES.has(r.promptSource);
+
 /** @param {unknown} rows */
 export function filterOwnerMessages(rows) {
   const list = [];
@@ -30,7 +33,7 @@ export function filterOwnerMessages(rows) {
     if (!r || typeof r.msg !== 'string') continue;
     if (r.promptSource === 'sdk' || r.turnOrigin === 'sdk') continue;
     const msg = ownWords(r.msg);
-    if (!msg || !isOwnerMessage(msg)) continue;
+    if (!msg || (!isTypedOwnerRow(r) && !isOwnerMessage(msg))) continue;
     list.push({ ...r, msg });
   }
   const openings = new Map();

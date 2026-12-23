@@ -443,6 +443,44 @@ test('failed first run keeps its initial window so a later run still reads those
   assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(laterMs).toISOString());
 });
 
+test('failed first run keeps its window and a later run learns a typed owner message starting "Read /"', async () => {
+  const { bank, dir, repo } = setup();
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  const windowMs = cfg('group_memory.first_run_window_ms');
+  const msgMs = nowMs - Math.floor(windowMs / 2);
+  const text = 'Read /tmp/report.md and follow it';
+  const root = join(bank, 'claude-projects');
+  const projectDir = join(root, 'p');
+  mkdirSync(projectDir, { recursive: true });
+  const transcript = join(projectDir, 's.jsonl');
+  writeFileSync(transcript, [
+    { type: 'user', timestamp: new Date(msgMs - 60000).toISOString(), cwd: repo, promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca', message: { content: 'You are the dispatcher for this session.' } },
+    { type: 'user', timestamp: new Date(msgMs).toISOString(), cwd: repo, promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', message: { content: text } },
+  ].map(r => JSON.stringify(r)).join('\n') + '\n');
+  const reader = opts => readOwnerMessages({ ...opts, claudeRoots: [root], opencodeDb: join(bank, 'none.db'), agyDirPath: join(bank, 'none-agy') });
+  const cursorFile = join(bank, '.cache', 'group-learn', 'cds.json');
+  const badAsk = async req => (req.model === scanModel ? { text: 'looks fine', cost: 0.1 } : { text: '1 | ADD | guide | Read the report first.', cost: 0.1 });
+  const res1 = await learnGroup({ name: 'cds', bank, dry: false, nowMs, ask: badAsk, reader });
+  assert.match(res1.error ?? '', /scan/i);
+  assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(nowMs - windowMs).toISOString());
+  const asks = [];
+  const goodAsk = async req => {
+    asks.push(req);
+    if (req.model === scanModel) return { text: `1 | ${text} | Read the report before replying.`, cost: 0.1 };
+    return { text: '1 | ADD | guide | Read the report before replying.', cost: 0.1 };
+  };
+  const laterMs = nowMs + 25 * 3600000;
+  const mt = laterMs / 1000;
+  utimesSync(transcript, mt, mt);
+  const res2 = await learnGroup({ name: 'cds', bank, dry: false, nowMs: laterMs, ask: goodAsk, reader });
+  assert.equal(res2.error, undefined);
+  assert.doesNotMatch(res2.report, /Nothing changed/);
+  assert.ok(asks.some(req => req.input.includes(text)));
+  assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Read the report before replying\./);
+  assert.match(res2.report, /owner words: "Read \/tmp\/report\.md and follow it"/);
+  assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(laterMs).toISOString());
+});
+
 test('first learning run days after enabling starts from state startedAt and learns older owner words', async () => {
   const { base, bank, dir, repo } = setup();
   const home = join(base, 'home');

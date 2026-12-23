@@ -72,6 +72,16 @@ test('filterOwnerMessages drops Claude bot rows by metadata, keeps typed owner r
   assert.deepEqual(msgs.map(m => m.msg), ['You are wrong about the count', 'You are wrong about the opencode count']);
 });
 
+test('filterOwnerMessages keeps typed/human rows starting "Read /" and drops sdk rows with the same text', () => {
+  const base = { ms: 1000, cli: 'claude', sid: 'a', cwd: '/r', before: '' };
+  const text = 'Read /Users/x/report.md and follow it';
+  const msgs = filterOwnerMessages([
+    { ...base, ms: 1000, promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca', msg: text },
+    { ...base, ms: 2000, promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', msg: text },
+  ]);
+  assert.deepEqual(msgs.map(m => m.msg), [text]);
+});
+
 test('readOwnerMessages throws when the opencode database cannot be read', () => {
   const base = tmp('owner-msg-bad-');
   const db = join(base, 'opencode.db');
@@ -392,4 +402,34 @@ test('readOwnerMessages keeps a typed owner message starting "You are wrong" and
     agyDirPath: join(base, 'agy'),
   });
   assert.deepEqual(msgs.map(m => m.msg), ['You are wrong about the count']);
+});
+
+test('readOwnerMessages keeps a typed owner message starting "Read /" and drops sdk bot rows', () => {
+  const base = tmp('owner-msg-read-');
+  const root = join(base, 'projects');
+  const dir = join(root, 'p');
+  mkdirSync(dir, { recursive: true });
+  const now = Date.now();
+  const records = [
+    {
+      type: 'user', timestamp: new Date(now - 90000).toISOString(), cwd: '/repo',
+      promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca',
+      message: { content: 'Read /tmp/report.md and follow it' },
+    },
+    {
+      type: 'user', timestamp: new Date(now - 60000).toISOString(), cwd: '/repo',
+      promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli',
+      message: { content: 'Read /tmp/report.md and follow it' },
+    },
+  ];
+  writeFileSync(join(dir, 's.jsonl'), records.map(r => JSON.stringify(r)).join('\n') + '\n');
+  const msgs = readOwnerMessages({
+    inGroup: () => true,
+    sinceMs: 0,
+    untilMs: Date.now() + 864e5,
+    claudeRoots: [root],
+    opencodeDb: join(base, 'none.db'),
+    agyDirPath: join(base, 'agy'),
+  });
+  assert.deepEqual(msgs.map(m => m.msg), ['Read /tmp/report.md and follow it']);
 });
