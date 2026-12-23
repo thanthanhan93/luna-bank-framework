@@ -98,6 +98,8 @@
 
     > Update (2026-12-22, LBF-336): curate owns `rules/` only; sessions write `knowledge/` notes themselves the moment they verify a fact. The `unknown-project` drop for a claim whose scope has no folders stays.
 
+    > Update (2026-12-23, LBF-347): learned skills join rules under "of every project": a skill draft may target `skills/<scope>/<name>/SKILL.md` when `<scope>` is a bank project named by a claim in its group, as it already could target `rules/<scope>/`.
+
     - Rejected options: rationale not recorded.
 
 ## Superseded
