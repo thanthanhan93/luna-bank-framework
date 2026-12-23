@@ -13,7 +13,7 @@ const TURN_EVENTS = new Set(['UserPromptSubmit', 'opencode']);
 const LEAD_KICKOFF_RE = /^[ \t]*(?:\/lead(?:\s|$)|read\s+\S*prompts\/commands\/lead\/SKILL\.md\b)/im;
 const COMPACT_NOTE = 'Leave out of the summary any context size or token count and any advice to run /handoff or /compact taken from a "Context <N>k tokens" warning: it measured the context before this compaction.\n';
 /** @param {number} k */
-const leadMessage = k => `Context ${k}k tokens, past the lead limit. Do not compact: run "Handoff at context limit" in prompts/commands/lead/SKILL.md.`;
+const leadMessage = k => `Context ${k}k tokens, past the lead limit. HANDOFF REQUIRED. Do not start a new unit or compact. Finish only the unit already in progress, if any. Then follow "Handoff at context limit" in prompts/commands/lead/SKILL.md and wait for the coordinator to replace you.`;
 /** @param {Record<string, unknown>} h @param {string} san @param {string[]} out */
 function turnNudge(h, san, out) {
   const f = join(tmpdir(), `bank-turns-${san}`);
