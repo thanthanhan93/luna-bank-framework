@@ -330,7 +330,7 @@ test('versionProblems: validates missing, empty, invalid, and valid pstack/versi
 test('prompts/bots/bot.md: points to switch-agy-account skill and has no literal model names; skill holds agy quota recovery procedure', () => {
   const bot = readFileSync(join(ROOT, 'prompts', 'bots', 'bot.md'), 'utf8');
   assert.ok(bot.includes('prompts/skills/utility/switch-agy-account/SKILL.md'), 'prompts/bots/bot.md missing switch-agy-account pointer');
-  assert.ok(bot.includes('a new lead turn on the same ticket may use another preset only this way'), 'prompts/bots/bot.md missing preset-switch rule');
+  assert.ok(bot.includes('Another preset needs the owner first.'), 'prompts/bots/bot.md missing preset-switch rule');
   const skill = readFileSync(join(ROOT, 'prompts', 'skills', 'utility', 'switch-agy-account', 'SKILL.md'), 'utf8');
   for (const needle of [
     'orca account list --json',

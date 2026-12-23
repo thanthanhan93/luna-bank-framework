@@ -9,13 +9,13 @@ import { bdir, claimedBy } from '../../entity/backlog.mjs';
 import { isValidHandle, orcaTerminalHandle, readLaunchEntry, readRoleEntry, roleMode, writeLaunchEntry, writeRoleEntry, writeSpawningMarker } from '../../entity/role-map.mjs';
 import { hasFlag, readFlag, resolveToken, splitCommandSegments } from '../../infra/shell-parse.mjs';
 
-const REVIEWER_ROLES = new Set(['reviewer', 'thermo-nuclear-reviewer']);
+const REVIEWER_ROLES = new Set(['reviewer']);
 const GENERIC_WORKER_TYPES = new Set(['poteto-agent']);
 /** Role a later dispatch row cannot beat: unknown, the generic subagent role, or a generic worker type. @param {unknown} role */
 export const isRefinableRole = role => role === '?' || role === GENERIC_ROLE || GENERIC_WORKER_TYPES.has(/** @type {string} */ (role));
 const AGENT_TYPE_ROLES = /** @type {Record<string, string>} */ ({
-  'thermo-nuclear-code-quality-review-subagent': 'thermo-nuclear-reviewer',
-  'thermo-nuclear-review-subagent': 'thermo-nuclear-reviewer',
+  'thermo-nuclear-code-quality-review-subagent': 'reviewer',
+  'thermo-nuclear-review-subagent': 'reviewer',
 });
 const AGENT_TOOLS = new Set(['Agent', 'invoke_subagent']);
 const SHELL_CLAUSE_PREFIXES = new Set(['do', 'then', 'else']);

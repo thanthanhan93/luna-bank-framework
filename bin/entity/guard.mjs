@@ -1,6 +1,6 @@
-// Guard entity: the one owner of guards/<scope>/<id>/GUARD.md (declaration read, content-hash version), of the repo-to-bank folder deploy (`bank setup`) and of its match check (`bank check`) and of the cell map (the routed moment and effect pairs) and the effect names.
+// Guard entity: the one owner of guards/<scope>/<id>/GUARD.md (declaration read, content-hash version), of the repo-to-bank folder mirror (`bank setup`) and of its match check (`bank check`) and of the cell map (the routed moment and effect pairs) and the effect names.
 import { join, dirname } from 'node:path';
-import { readFileSync, existsSync, readdirSync, cpSync, rmSync, mkdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, cpSync, rmSync, mkdirSync, lstatSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { BANK } from '../infra/roots.mjs';
 import { dirs } from '../infra/fs.mjs';
@@ -70,9 +70,31 @@ export const guardDeployState = (root, bank = BANK) => [...guardFolders(root)].m
   return { scope, id, src: dir, dest, state: guardCopyState(dir, dest) };
 });
 
-/** Replaces dest with a file-for-file copy of src (extra files in dest are removed). @param {string} src @param {string} dest */
+/** Replaces dest with a file-for-file copy of src (extra files in dest are removed). When the bank guards root, the scope or dest is a symlink, copies over dest without deleting anything, so no deletion goes through the link. @param {string} src @param {string} dest */
 export function deployGuardFolder(src, dest) {
+  const scope = dirname(dest);
+  /** @param {string} p @returns {boolean} */
+  const isLink = p => lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+  if ([dirname(scope), scope, dest].some(isLink)) {
+    cpSync(src, isLink(dest) ? realpathSync(dest) : dest, { recursive: true });
+    return;
+  }
   rmSync(dest, { recursive: true, force: true });
-  mkdirSync(dirname(dest), { recursive: true });
+  mkdirSync(scope, { recursive: true });
   cpSync(src, dest, { recursive: true });
+}
+
+/** Visible real (non-symlink) directories under d, name order; none when d is a symlink or not a directory. @param {string} d @returns {string[]} */
+const visibleRealDirs = d => {
+  const st = lstatSync(d, { throwIfNoEntry: false });
+  if (!st?.isDirectory()) return [];
+  return readdirSync(d, { withFileTypes: true }).filter(e => e.isDirectory() && visible(e.name)).map(e => e.name).sort();
+};
+
+/** Visible real bank guard folders no repo guard folder owns; a symlinked guards root, scope or guard folder is skipped. @param {string} root framework repo root @param {string} [bank] @returns {Array<{ scope: string, id: string, dir: string }>} */
+export function staleGuardFolders(root, bank = BANK) {
+  const owned = new Set([...guardFolders(root)].map(f => `${f.scope}/${f.id}`));
+  return visibleRealDirs(guardsDir(bank))
+    .flatMap(scope => visibleRealDirs(join(guardsDir(bank), scope)).map(id => ({ scope, id, dir: join(guardsDir(bank), scope, id) })))
+    .filter(f => !owned.has(`${f.scope}/${f.id}`));
 }

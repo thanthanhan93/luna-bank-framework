@@ -34,8 +34,8 @@
 
     ---
 
-    Each guard is a `guards/<scope>/<id>/` directory in the **bank** holding `GUARD.md` (required), `check.mjs` (optional), and `fixtures/` (optional).
-    Manage guards by editing files under `guards/` and running `bank check`; `bank guard list|show` are read-only.
+    Each guard is a `guards/<scope>/<id>/` directory in the framework repo holding `GUARD.md` (required), `check.mjs` (optional), and `fixtures/` (optional).
+    Create and edit guards in the repo under `guards/`, run `bank setup` to copy them into the bank, then run `bank check`; never edit the bank copy. `bank guard list|show` are read-only.
 
 </div>
 
@@ -80,7 +80,7 @@ The witness explains why the guard exists and does not affect when the guard act
 
 === "1. Declare `GUARD.md`"
 
-    Create `guards/global/no-force-push/GUARD.md` with frontmatter declaring timing, effect, and `match-*` filters, and the body holding the message sent to the agent: <!-- example-path -->
+    In the framework repo, create `guards/global/no-force-push/GUARD.md` with frontmatter declaring timing, effect, and `match-*` filters, and the body holding the message sent to the agent: <!-- example-path -->
 
     ```markdown
     ---
@@ -119,11 +119,12 @@ The witness explains why the guard exists and does not affect when the guard act
     }
     ```
 
-=== "4. Validate with `bank check`"
+=== "4. Copy into the bank and validate with `bank check`"
 
-    Run `bank check` to validate frontmatter, the `(event, effect)` pair, and run fixtures in a temporary state directory:
+    Run `bank setup` to copy the guard from the repo into the bank, then `bank check` to validate frontmatter, the `(event, effect)` pair, and run fixtures in a temporary state directory:
 
     ```sh
+    node bin/bank.mjs setup
     node bin/bank.mjs check
     ```
 

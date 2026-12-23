@@ -58,6 +58,41 @@ test('apply LBF-337: a running run without verify/summary.txt refuses apply --ye
   assert.ok(existsSync(runFiles(d).apply), 'apply.json written');
 });
 
+test('apply and commit LBF-355: a run that failed only at commit with 0 non-skip drafts finishes apply --yes none and commit', () => {
+  const { b, id, d } = flow();
+  assert.equal(verify(b, id).status, 0);
+  putIn(runFiles(d).status, JSON.stringify({ state: 'failed', project: 'p', step: 'commit', error: 'no commit with run: ' + id, at: Date.now() }));
+  const a = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none');
+  assert.equal(a.status, 0, a.stderr);
+  assert.ok(existsSync(runFiles(d).apply), 'apply.json written');
+  const c = runT(b, 'curate', 'commit', '--run', id);
+  assert.equal(c.status, 0, c.stderr);
+  assert.ok(existsSync(runFiles(d).committed), 'committed.txt written');
+});
+
+test('apply and commit LBF-355: a failed run at another step (verify) and a failed-at-commit run with a non-skip draft stay refused', () => {
+  const { b, id, d } = flow();
+  assert.equal(verify(b, id).status, 0);
+  putIn(runFiles(d).status, JSON.stringify({ state: 'failed', project: 'p', step: 'verify', at: Date.now() }));
+  const a = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none');
+  assert.notEqual(a.status, 0, a.stdout);
+  assert.match(a.stderr, new RegExp(`run ${id} is failed, not ready`));
+  const c = runT(b, 'curate', 'commit', '--run', id);
+  assert.notEqual(c.status, 0, c.stdout);
+  assert.equal(existsSync(runFiles(d).apply), false);
+  assert.equal(existsSync(runFiles(d).committed), false);
+  const f = flow();
+  assert.equal(verify(f.b, f.id).status, 0);
+  putIn(runFiles(f.d).drafts, JSON.stringify([{ target: 'rules/p/r.md' }]));
+  putIn(runFiles(f.d).status, JSON.stringify({ state: 'failed', project: 'p', step: 'commit', at: Date.now() }));
+  const a2 = runT(f.b, 'curate', 'apply', '--run', f.id, '--yes', 'none');
+  assert.notEqual(a2.status, 0, a2.stdout);
+  assert.match(a2.stderr, new RegExp(`run ${f.id} is failed, not ready`));
+  const c2 = runT(f.b, 'curate', 'commit', '--run', f.id);
+  assert.notEqual(c2.status, 0, c2.stdout);
+  assert.equal(existsSync(runFiles(f.d).committed), false);
+});
+
 test('apply AP1: a ready run is applied', () => {
   const { b, id, d } = flow();
   assert.equal(verify(b, id).status, 0);

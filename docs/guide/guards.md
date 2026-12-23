@@ -34,8 +34,8 @@
 
     ---
 
-    Mỗi guard là thư mục `guards/<scope>/<id>/` trong **bank** gồm `GUARD.md` (bắt buộc), `check.mjs` (tùy chọn) và `fixtures/` (tùy chọn).
-    Quản lý bằng cách sửa file dưới `guards/` rồi chạy `bank check`; `bank guard list|show` chỉ dùng để đọc.
+    Mỗi guard là thư mục `guards/<scope>/<id>/` trong repo framework, gồm `GUARD.md` (bắt buộc), `check.mjs` (tùy chọn) và `fixtures/` (tùy chọn).
+    Tạo và sửa guard trong repo dưới `guards/`, chạy `bank setup` để chép vào bank rồi chạy `bank check`; không sửa bản trong bank. `bank guard list|show` chỉ dùng để đọc.
 
 </div>
 
@@ -80,7 +80,7 @@ Witness giải thích vì sao guard tồn tại và không ảnh hưởng đến
 
 === "1. Khai báo `GUARD.md`"
 
-    Tạo `guards/global/no-force-push/GUARD.md` với frontmatter khai báo thời điểm, effect và điều kiện `match-*`, còn phần thân là thông điệp gửi cho agent: <!-- example-path -->
+    Trong repo framework, tạo `guards/global/no-force-push/GUARD.md` với frontmatter khai báo thời điểm, effect và điều kiện `match-*`, còn phần thân là thông điệp gửi cho agent: <!-- example-path -->
 
     ```markdown
     ---
@@ -119,11 +119,12 @@ Witness giải thích vì sao guard tồn tại và không ảnh hưởng đến
     }
     ```
 
-=== "4. Kiểm tra bằng `bank check`"
+=== "4. Chép vào bank và kiểm tra bằng `bank check`"
 
-    Chạy `bank check` để kiểm tra frontmatter, cặp `(event, effect)` và chạy thử các fixture trong thư mục tạm:
+    Chạy `bank setup` để chép guard từ repo vào bank, rồi chạy `bank check` để kiểm tra frontmatter, cặp `(event, effect)` và chạy thử các fixture trong thư mục tạm:
 
     ```sh
+    node bin/bank.mjs setup
     node bin/bank.mjs check
     ```
 

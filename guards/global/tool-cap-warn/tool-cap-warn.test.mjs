@@ -72,8 +72,8 @@ test('SubagentHandback is not counted', async () => {
   assert.equal((await run(ev('h1', 'probe'), dir, t)).fire, true);
 });
 
-test('reviewer, thinker and pstack:poteto-agent are warned at 80 percent of their caps', async () => {
-  for (const [type, at] of /** @type {Array<[string | undefined, number]>} */ ([['reviewer', 40], ['thinker', 40], ['pstack:poteto-agent', 64], ['zzz-unknown', 96]])) {
+test('reviewer, thinker, pstack:poteto-agent, self and research are warned at 80 percent of their caps', async () => {
+  for (const [type, at] of /** @type {Array<[string | undefined, number]>} */ ([['reviewer', 40], ['thinker', 40], ['pstack:poteto-agent', 64], ['self', 48], ['research', 40], ['zzz-unknown', 96]])) {
     const dir = tmp(), id = 'cap-' + String(type).replace(/\W/g, '');
     for (let i = 1; i < at; i++) assert.equal((await run(ev(id, type), dir)).fire, false, `${type} call ${i}`);
     assert.equal((await run(ev(id, type), dir)).fire, true, `${type} call ${at}`);
@@ -82,8 +82,8 @@ test('reviewer, thinker and pstack:poteto-agent are warned at 80 percent of thei
 
 test('env override: normalised lookup; invalid value or JSON falls back to default', async () => {
   const dir = tmp();
-  assert.equal((await run(ev('o1', 'luna-bank:critic'), dir, '{"critic":2}')).fire, false);
-  assert.equal((await run(ev('o1', 'luna-bank:critic'), dir, '{"critic":2}')).fire, true);
+  assert.equal((await run(ev('o1', 'pstack:reviewer'), dir, '{"reviewer":2}')).fire, false);
+  assert.equal((await run(ev('o1', 'pstack:reviewer'), dir, '{"reviewer":2}')).fire, true);
   for (const [id, t] of [['o2', '{"probe":"x"}'], ['o3', 'not json']]) {
     await run(ev(id, 'probe'), dir, t);
     assert.equal((await run(ev(id, 'probe'), dir, t)).fire, false, t);

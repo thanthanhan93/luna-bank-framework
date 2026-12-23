@@ -24,7 +24,15 @@ const bankRoot = () => {
   try { return realpathSync(join(homedir(), '.config', 'luna-bank', 'bank')); } catch {}
   return join(homedir(), 'bank');
 };
-const agyDir = () => process.env.BANK_AGY_DIR || join(homedir(), '.gemini', 'antigravity-cli');
+const agyDir = (input = {}) => {
+  if (process.env.BANK_AGY_DIR) return process.env.BANK_AGY_DIR;
+  const id = typeof input.conversationId === 'string' && input.conversationId ? input.conversationId : '';
+  if (id && typeof input.transcriptPath === 'string') {
+    const i = input.transcriptPath.indexOf(`/brain/${id}/`);
+    if (i > 0) return input.transcriptPath.slice(0, i);
+  }
+  return join(homedir(), '.gemini', 'antigravity-cli');
+};
 
 /**
  * @param {string} cwd
@@ -87,7 +95,7 @@ function findTranscript(input, { preferFull = false } = {}) {
   const dirs = [];
   if (typeof input.artifactDirectoryPath === 'string' && input.artifactDirectoryPath) dirs.push(input.artifactDirectoryPath);
   if (typeof input.conversationId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/.test(input.conversationId)) {
-    dirs.push(join(agyDir(), 'brain', input.conversationId));
+    dirs.push(join(agyDir(input), 'brain', input.conversationId));
   }
   const names = preferFull ? ['transcript_full.jsonl', 'transcript.jsonl'] : ['transcript.jsonl', 'transcript_full.jsonl'];
   for (const d of dirs) {
@@ -157,8 +165,8 @@ function hasUserInput(input) {
 
 const isChild = input => input.lastUserInput === '' && !hasUserInput(input);
 
-function readChildSummary(conversationId) {
-  const dbPath = join(agyDir(), 'conversation_summaries.db');
+function readChildSummary(conversationId, input) {
+  const dbPath = join(agyDir(input), 'conversation_summaries.db');
   if (!conversationId || !existsSync(dbPath)) return null;
   let db;
   try {
@@ -171,6 +179,20 @@ function readChildSummary(conversationId) {
       agent: typeof row.agent_name === 'string' && row.agent_name ? row.agent_name : null,
     };
   } catch { return null; } finally { try { db?.close(); } catch {} }
+}
+
+const GUARD_EVENTS = new Set(['PreToolUse', 'PostToolUse', 'PreInvocation']);
+
+/**
+ * @param {{ hookEventName?: string, conversationId?: string, transcriptPath?: string }} input
+ * @returns {{ agent_id?: string, agent_type?: string }} the subagent identity guards key on; empty for a main session
+ */
+function childIdentity(input) {
+  const { hookEventName, conversationId } = input;
+  if (!GUARD_EVENTS.has(hookEventName ?? '')) return {};
+  const info = readChildSummary(conversationId, input);
+  if (!info?.parent) return {};
+  return { agent_id: conversationId, ...(info.agent ? { agent_type: info.agent } : {}) };
 }
 
 const TOOLS = { run_command: 'Bash', read_file: 'Read', write_file: 'Write', edit_file: 'Edit', invoke_subagent: 'Agent' };
@@ -187,6 +209,7 @@ function canonicalEvent(input) {
     cli: 'agy',
     hook_event_name: input.hookEventName === 'PreInvocation' ? 'UserPromptSubmit' : input.hookEventName,
     session_id: input.conversationId,
+    ...childIdentity(input),
     cwd: input.cwd,
     ...(transcriptPath ? { transcript_path: transcriptPath } : {}),
     ...(input.artifactDirectoryPath ? { artifact_dir: input.artifactDirectoryPath } : {}),
@@ -262,7 +285,7 @@ const HANDLERS = {
   },
   async Stop({ run, ev, input }) {
     if (isChild(input)) {
-      const info = readChildSummary(input.conversationId);
+      const info = readChildSummary(input.conversationId, input);
       ev.hook_event_name = 'SubagentStop';
       ev.agent_id = input.conversationId;
       if (info?.parent) ev.session_id = info.parent;
