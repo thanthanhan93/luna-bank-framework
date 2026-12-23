@@ -105,7 +105,7 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
 
     The `implementer` writes tests and code in its assigned worktree.
     An independent reviewer receives `<base-sha>..<head-sha>` (never branch names) and returns `VERDICT: APPROVE`, `CHANGES` (fix within the chosen approach), or `REJECT` (approach cannot meet the goal).
-    If a unit fails review twice, the playbook moves `implementer` to the `escalation` row of `prompts/pstack/models.md` on the implementer's CLI (claude: `opus`, opencode: `jet-general/ember-1`, agy: `gemini-4-neon` at `high` effort).
+    If a unit fails review twice, the playbook moves `implementer` to the `escalation` row of `prompts/pstack/models.md` on the implementer's CLI (claude: `opus`, opencode: `jet-general/claude-opus-5-6`, agy: `gemini-4-neon` at `high` effort).
 
 === "4. Verify & report"
 
@@ -134,12 +134,12 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
 
     | Role | claude | opencode | agy |
     |---|---|---|---|
-    | Implementer: feature, refactoring | sonnet | `jet-general/glm-5p3-flash` | `gemini-helium` |
-    | Implementer: bug-fix | sonnet | `jet-general/glm-5p3-flash` | `gemini-helium` |
-    | Implementer: perf-issue | opus | `jet-general/glm-5p3-flash` | `gemini-helium` |
-    | Reviewer | opus | `jet-general/glm-5p3` | `gemini-4-neon` |
-    | Lead | `role-lead` | `jet-general/glm-5p3-flash` | `gemini-helium` |
-    | Escalation (two failed reviews) | `opus` | `jet-general/ember-1` | `gemini-4-neon` (`high` effort) |
+    | Implementer: feature, refactoring | sonnet | `jet-general/deepseek-v4p1-flash-1214` | `gemini-helium` |
+    | Implementer: bug-fix | sonnet | `jet-general/deepseek-v4p1-flash-1214` | `gemini-helium` |
+    | Implementer: perf-issue | opus | `jet-general/deepseek-v4p1-flash-1214` | `gemini-helium` |
+    | Reviewer | opus | `jet-general/gpt-6.1-terra` | `gemini-4-neon` |
+    | Lead | `role-lead` | `jet-general/deepseek-v4p1-flash-1214` | `gemini-helium` |
+    | Escalation (two failed reviews) | `opus` | `jet-general/claude-opus-5-6` | `gemini-4-neon` (`high` effort) |
 
     Default effort is `medium` (`high` on `opencode`, passed as `provider/model#high`), and it is the starting level only: the bot (for a lead) or the lead (for its helpers) picks another level by complexity; on `agy`, an in-session subagent must always name the model explicitly (the display name from `agy models`) because an omitted `Model` inherits the lead's model.
     A model you name overrides the default table; effort never exceeds the top of the target CLI's effort ladder.
