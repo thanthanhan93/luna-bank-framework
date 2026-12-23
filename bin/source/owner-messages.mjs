@@ -223,16 +223,22 @@ function parseAgyCwd(workspaceUris) {
 
 function agyTranscriptFile(agyPath, id) {
   const logs = join(agyPath, 'brain', id, '.system_generated', 'logs');
-  const full = join(logs, 'transcript_full.jsonl');
-  if (existsSync(full)) return full;
-  const short = join(logs, 'transcript.jsonl');
-  return existsSync(short) ? short : '';
+  for (const name of ['transcript_full.jsonl', 'transcript.jsonl']) {
+    const file = join(logs, name);
+    try { statSync(file); return file; }
+    catch (e) { if (!missing(e)) throw e; }
+  }
+  return '';
 }
 
 function readAgyRows(agyPath, inGroup, sinceMs) {
   if (!agyPath) return [];
   const dbPath = join(agyPath, 'conversation_summaries.db');
-  if (!existsSync(dbPath)) return [];
+  try { statSync(dbPath); }
+  catch (e) {
+    if (missing(e)) return [];
+    throw fail(dbPath, e);
+  }
   let db;
   const out = [];
   let error = null;

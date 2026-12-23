@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, BASE, SCRIPT } from '../../testkit.mjs';
 import { spawnProc } from '../../testkit/proc.mjs';
@@ -755,6 +755,103 @@ test('group learn --dry writes no pending window or cursor when the groups dir i
     assert.equal(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')), false);
   } finally {
     chmodSync(groupsDir, 0o755);
+  }
+});
+
+test('group learn fails when the groups dir is missing, writes a pending window, and a 25h retry reads the original window', async t => {
+  const { base, bank, dir, repo } = setup();
+  const home = join(base, 'home');
+  mkdirSync(home, { recursive: true });
+  const groupsDir = join(bank, 'groups');
+  const moved = join(base, 'groups-moved');
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  const windowMs = cfg('group_memory.first_run_window_ms');
+  const pendingFile = join(bank, '.cache', 'group-learn', 'pending-window.json');
+  renameSync(groupsDir, moved);
+  try {
+    const res = await spawnProc('node', [SCRIPT, 'group', 'learn', '--now', new Date(nowMs).toISOString()], { env: cliEnv(home, bank), cwd: repo, t }).done;
+    assert.equal(res.code, 1);
+    assert.match(`${res.err}${res.out}`, /groups/);
+    assert.doesNotMatch(`${res.err}${res.out}`, /unknown group/);
+    assert.equal(existsSync(pendingFile), true);
+    assert.equal(JSON.parse(readFileSync(pendingFile, 'utf8')).windowStart, new Date(nowMs - windowMs).toISOString());
+  } finally {
+    renameSync(moved, groupsDir);
+  }
+  const msgMs = nowMs - Math.floor(windowMs / 2);
+  const laterMs = nowMs + 25 * 3600000;
+  const projectDir = join(home, '.claude', 'projects', 'p');
+  mkdirSync(projectDir, { recursive: true });
+  const transcript = join(projectDir, 's.jsonl');
+  writeFileSync(transcript, [
+    { type: 'assistant', timestamp: new Date(msgMs - 60000).toISOString(), cwd: repo, message: { content: 'assistant says hi' } },
+    { type: 'user', timestamp: new Date(msgMs).toISOString(), cwd: repo, message: { content: 'always run the smoke test' } },
+  ].map(r => JSON.stringify(r)).join('\n') + '\n');
+  const mt = laterMs / 1000;
+  utimesSync(transcript, mt, mt);
+  const stubs = join(base, 'stubs');
+  mkdirSync(stubs, { recursive: true });
+  const claude = join(stubs, 'claude');
+  writeFileSync(claude, [
+    '#!/bin/sh',
+    'cat >/dev/null',
+    'case "$*" in',
+    '  *"--model opus"*) printf \'%s\' \'{"result":"1 | ADD | guide | Do the smoke test first.","total_cost_usd":0}\' ;;',
+    '  *) printf \'%s\' \'{"result":"1 | always run the smoke test | Do the smoke test first.","total_cost_usd":0}\' ;;',
+    'esac',
+  ].join('\n'));
+  chmodSync(claude, 0o755);
+  const env = { PATH: `${stubs}:${BASE}`, HOME: home, MEMORY_BANK: bank };
+  const res2 = await spawnProc('node', [SCRIPT, 'group', 'learn', '--now', new Date(laterMs).toISOString()], { env, cwd: repo, t }).done;
+  assert.equal(res2.code, 0, res2.err + res2.out);
+  assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Do the smoke test first\./);
+  assert.equal(JSON.parse(readFileSync(join(bank, '.cache', 'group-learn', 'cds.json'), 'utf8')).lastRunAt, new Date(laterMs).toISOString());
+  assert.equal(existsSync(pendingFile), false);
+});
+
+test('group learn --group fails when the groups dir is missing and persists the initial cursor', async t => {
+  const { base, bank, repo } = setup();
+  const home = join(base, 'home');
+  mkdirSync(home, { recursive: true });
+  const groupsDir = join(bank, 'groups');
+  const moved = join(base, 'groups-moved');
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  const windowMs = cfg('group_memory.first_run_window_ms');
+  const cursorFile = join(bank, '.cache', 'group-learn', 'cds.json');
+  const pendingFile = join(bank, '.cache', 'group-learn', 'pending-window.json');
+  renameSync(groupsDir, moved);
+  try {
+    const res = await spawnProc('node', [SCRIPT, 'group', 'learn', '--group', 'cds', '--now', new Date(nowMs).toISOString()], { env: cliEnv(home, bank), cwd: repo, t }).done;
+    assert.notEqual(res.code, 0);
+    assert.match(`${res.err}${res.out}`, /groups/);
+    assert.doesNotMatch(`${res.err}${res.out}`, /unknown group/);
+    assert.equal(existsSync(cursorFile), true);
+    assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(nowMs - windowMs).toISOString());
+    assert.equal(existsSync(pendingFile), false);
+  } finally {
+    renameSync(moved, groupsDir);
+  }
+});
+
+test('group learn --dry writes no pending window or cursor when the groups dir is missing', async t => {
+  const { base, bank, repo } = setup();
+  const home = join(base, 'home');
+  mkdirSync(home, { recursive: true });
+  const groupsDir = join(bank, 'groups');
+  const moved = join(base, 'groups-moved');
+  const now = '2026-12-23T20:00:00.000Z';
+  renameSync(groupsDir, moved);
+  try {
+    const res = await spawnProc('node', [SCRIPT, 'group', 'learn', '--dry', '--now', now], { env: cliEnv(home, bank), cwd: repo, t }).done;
+    assert.notEqual(res.code, 0);
+    assert.match(`${res.err}${res.out}`, /groups/);
+    assert.equal(existsSync(join(bank, '.cache', 'group-learn', 'pending-window.json')), false);
+    const res2 = await spawnProc('node', [SCRIPT, 'group', 'learn', '--group', 'cds', '--dry', '--now', now], { env: cliEnv(home, bank), cwd: repo, t }).done;
+    assert.notEqual(res2.code, 0);
+    assert.doesNotMatch(`${res2.err}${res2.out}`, /unknown group/);
+    assert.equal(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')), false);
+  } finally {
+    renameSync(moved, groupsDir);
   }
 });
 

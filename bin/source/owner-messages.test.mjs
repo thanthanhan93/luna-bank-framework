@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { tmp } from '../testkit.mjs';
 import { ownWords, isOwnerMessage, filterOwnerMessages, readOwnerMessages } from './owner-messages.mjs';
 
@@ -99,6 +100,64 @@ test('readOwnerMessages treats a missing opencode database as no rows', () => {
     claudeRoots: [],
     opencodeDb: join(base, 'missing', 'opencode.db'),
     agyDirPath: join(base, 'agy'),
+  }), []);
+});
+
+test('readOwnerMessages throws when the agy directory is unreadable', t => {
+  const base = tmp('owner-msg-agy-dir-');
+  const agy = join(base, 'agy');
+  mkdirSync(agy, { recursive: true });
+  const db = new DatabaseSync(join(agy, 'conversation_summaries.db'));
+  db.exec('create table conversation_summaries (conversation_id text primary key, workspace_uris text, parent_conversation_id text)');
+  db.close();
+  chmodSync(agy, 0o000);
+  try {
+    try { readdirSync(agy); t.skip('directory mode does not deny read'); return; }
+    catch {}
+    assert.throws(() => readOwnerMessages({
+      inGroup: () => true,
+      claudeRoots: [],
+      opencodeDb: join(base, 'missing.db'),
+      agyDirPath: agy,
+    }), /owner messages: .*conversation_summaries\.db/);
+  } finally {
+    chmodSync(agy, 0o755);
+  }
+});
+
+test('readOwnerMessages throws when an agy transcript logs directory is unreadable', t => {
+  const base = tmp('owner-msg-agy-logs-');
+  const agy = join(base, 'agy');
+  mkdirSync(join(agy, 'brain'), { recursive: true });
+  const db = new DatabaseSync(join(agy, 'conversation_summaries.db'));
+  db.exec('create table conversation_summaries (conversation_id text primary key, workspace_uris text, parent_conversation_id text)');
+  db.prepare('insert into conversation_summaries values (?,?,?)').run('c1', JSON.stringify(['/repo']), '');
+  db.close();
+  const logs = join(agy, 'brain', 'c1', '.system_generated', 'logs');
+  mkdirSync(logs, { recursive: true });
+  writeFileSync(join(logs, 'transcript.jsonl'), '');
+  chmodSync(logs, 0o000);
+  try {
+    try { statSync(join(logs, 'transcript.jsonl')); t.skip('directory mode does not deny read'); return; }
+    catch {}
+    assert.throws(() => readOwnerMessages({
+      inGroup: () => true,
+      claudeRoots: [],
+      opencodeDb: join(base, 'missing.db'),
+      agyDirPath: agy,
+    }), /owner messages: .*conversation_summaries\.db/);
+  } finally {
+    chmodSync(logs, 0o755);
+  }
+});
+
+test('readOwnerMessages treats a missing agy directory as no rows', () => {
+  const base = tmp('owner-msg-agy-missing-');
+  assert.deepEqual(readOwnerMessages({
+    inGroup: () => true,
+    claudeRoots: [],
+    opencodeDb: join(base, 'missing.db'),
+    agyDirPath: join(base, 'missing-agy'),
   }), []);
 });
 

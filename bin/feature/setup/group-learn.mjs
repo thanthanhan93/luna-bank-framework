@@ -640,8 +640,6 @@ function groupNames(bank) {
   let entries;
   try { entries = readdirSync(root, { withFileTypes: true }); }
   catch (e) {
-    const code = /** @type {NodeJS.ErrnoException} */ (e)?.code;
-    if (absentCode(code)) return { names: [], error: '' };
     return { names: [], error: `${root}: ${/** @type {Error} */ (e).message}` };
   }
   return { names: entries.filter(e => isGroupEntry(root, e)).map(e => e.name).sort(), error: '' };
