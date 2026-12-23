@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { prepBank, putIn, spawnBank, mkbank, put, g, LOG } from '../../testkit.mjs';
 import { runDriver } from './driver.mjs';
 import { status } from './drive.mjs';
 import { runFiles } from '../../entity/run.mjs';
 import { readFindings } from '../../entity/findings.mjs';
+import { readRunEnds } from '../../entity/run-state.mjs';
 import { curateDir } from '../../entity/cache.mjs';
 import { takeLock } from '../../infra/lock.mjs';
 
@@ -22,20 +23,26 @@ const readJ = f => JSON.parse(readFileSync(f, 'utf8'));
  * }} DriveRoles
  */
 
-/** @param {DriveRoles} [roles] @param {{ bank?: () => string, pre?: (b: string) => void }} [opts] */
+/** @param {DriveRoles} [roles] @param {{ bank?: () => string, pre?: (b: string) => void, resume?: string }} [opts] */
 async function drive(roles = {}, opts = {}) {
   const b = opts.bank ? opts.bank() : prepBank(), cacheDir = curateDir(b);
   if (opts.pre) opts.pre(b);
   takeLock(cacheDir);
-  /** @param {string} cmd @param {string[]} args @param {{ env?: NodeJS.ProcessEnv, cwd?: string }} opts */
-  const spawnImpl = (cmd, args, opts) => args[1] === 'context'
-    ? { status: 0, stdout: 'CTX\n', stderr: '' }
-    : spawnBank(args.slice(1), { env: { ...opts.env, MEMORY_BANK: b }, cwd: opts.cwd });
+  /** @type {string[]} */
+  const cli = [];
+  /** @param {string} cmd @param {string[]} args @param {{ env?: NodeJS.ProcessEnv, cwd?: string }} spawnOpts */
+  const spawnImpl = (cmd, args, spawnOpts) => {
+    if (args[1] === 'context') { cli.push('context'); return { status: 0, stdout: 'CTX\n', stderr: '' }; }
+    cli.push(args[2]);
+    return spawnBank(args.slice(1), { env: { ...spawnOpts.env, MEMORY_BANK: b }, cwd: spawnOpts.cwd });
+  };
   /** @type {string | undefined} */
   let dir;
-  /** @param {{ role: 'extractor' | 'drafter', runDir: string, out: string }} opts */
+  let roleCalls = 0;
+  /** @param {{ role: 'extractor' | 'drafter', runDir: string, out: string }} roleOpts */
   const spawnRoleImpl = async ({ role, runDir, out }) => {
     dir = runDir;
+    roleCalls++;
     const F = runFiles(runDir);
     let v;
     if (role === 'extractor') {
@@ -46,10 +53,11 @@ async function drive(roles = {}, opts = {}) {
     putIn(out, JSON.stringify(v));
     return { ok: true, costUsd: 0 };
   };
-  const code = await runDriver(/** @type {Parameters<typeof runDriver>[0]} */ (/** @type {unknown} */ ({ project: 'p', mode: 'bg', cacheDir, bank: b, spawnImpl, spawnRoleImpl, preflightImpl: async () => null })));
-  assert.ok(dir);
-  const status = readJ(runFiles(dir).status);
-  return { b, id: basename(dir), code, status, F: runFiles(dir), findings: readFindings(dir) };
+  const code = await runDriver(/** @type {Parameters<typeof runDriver>[0]} */ (/** @type {unknown} */ ({ project: 'p', mode: 'bg', cacheDir, bank: b, spawnImpl, spawnRoleImpl, preflightImpl: async () => null, resume: opts.resume })));
+  const runDirPath = dir ?? (opts.resume ? join(cacheDir, opts.resume) : undefined);
+  assert.ok(runDirPath);
+  const status = readJ(runFiles(runDirPath).status);
+  return { b, id: basename(runDirPath), code, status, F: runFiles(runDirPath), findings: readFindings(runDirPath), cli, roleCalls };
 }
 
 /** @param {ReturnType<typeof runFiles>} F */
@@ -191,5 +199,27 @@ test('driver final: a skill draft for a claim-scope project reaches ready', asyn
   }, { pre: b => put(b, 'work/other/log/2026-01-01-0900-o.md', 'x\n') });
   assert.equal(r.status.state, 'ready', r.status.error);
   assert.deepEqual(r.status.counts, { drafts: 1 });
+});
+
+test('driver resume LBF-355: a closing run that failed only at commit finishes after the lock is gone, with no role or step calls', async () => {
+  const b = mkbank();
+  put(b, `work/p/log/${A}`, LOG('sess-a1'));
+  g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed');
+  const lock = join(b, '.git', 'index.lock');
+  const roles = {
+    extractor: ls => Object.fromEntries(ls.map(l => [l, [fact(8, l === A ? { label: 'lesson' } : {})]])),
+    drafter: F => [{ target: 'rules/p/r.md', claims: [lessonA(F)], skip: 'covered', reason: 'already exists' }],
+  };
+  const first = await drive(roles, { bank: () => b, pre: () => writeFileSync(lock, '') });
+  assert.deepEqual([first.code, first.status.state, first.status.step], [1, 'failed', 'commit']);
+  assert.ok(first.roleCalls > 0);
+  rmSync(lock, { force: true });
+  const r = await drive(roles, { bank: () => b, resume: first.id });
+  assert.equal(r.code, 0, JSON.stringify(r.status));
+  assert.equal(r.status.state, 'closed', r.status.error);
+  assert.equal(r.roleCalls, 0);
+  assert.deepEqual(r.cli, ['apply', 'commit']);
+  assert.ok(existsSync(r.F.committed), 'committed.txt written');
+  assert.equal(readRunEnds(curateDir(b)).at(-1)?.state, 'closed');
 });
 
