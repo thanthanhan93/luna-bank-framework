@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnProc } from '../../testkit/proc.mjs';
 import { mkdirSync, writeFileSync, readFileSync, readlinkSync, existsSync, realpathSync, lstatSync, symlinkSync, rmSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { tmp, mk, run, cleanPath, claudeEnv, seedPinnedPstack, seedSystemTdd, ROOT_DIR, SCRIPT } from './setup-helpers.mjs';
+import { tmp, mk, run, cleanPath, claudeEnv, seedPinnedPstack, ROOT_DIR, SCRIPT } from './setup-helpers.mjs';
 import { putGuard } from '../../testkit.mjs';
 import { frameworkSkills } from '../../entity/skill.mjs';
 
@@ -157,50 +157,6 @@ test('bank setup missing dependency version on fetch error continues setup but e
   assert.ok(lstatSync(join(home, '.local/bin/bank')).isSymbolicLink());
 });
 
-test('setup: missing system tdd skill fails with the missing path, a seeded one passes, --dry only reports the check', () => {
-  const home = tmp(); seedPinnedPstack(home);
-  const env = claudeEnv(home, { tdd: false });
-
-  const dry = run(env, 'setup', '--dry');
-  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
-  assert.match(dry.stdout, /^would check system skill tdd: ~\/\.agents\/skills\/tdd\/SKILL\.md$/m);
-  assert.equal(existsSync(join(home, '.agents')), false);
-
-  const missing = run(env, 'setup');
-  assert.equal(missing.status, 1, missing.stdout + missing.stderr);
-  assert.match(missing.stdout, /^failed system skill tdd: ~\/\.agents\/skills\/tdd\/SKILL\.md missing \(install the system tdd skill\)$/m);
-  assert.equal(existsSync(join(home, '.agents/skills')), false);
-
-  seedSystemTdd(home);
-  const seeded = run(env, 'setup');
-  assert.equal(seeded.status, 0, seeded.stdout + seeded.stderr);
-  assert.match(seeded.stdout, /^ok system skill tdd: ~\/\.agents\/skills\/tdd\/SKILL\.md$/m);
-});
-
-test('setup: an empty, malformed or directory system tdd SKILL.md fails as invalid and is left unchanged', () => {
-  const home = tmp(); seedPinnedPstack(home);
-  const env = claudeEnv(home, { tdd: false });
-  const file = join(home, '.agents/skills/tdd/SKILL.md');
-  /** @param {string} kind */
-  const assertInvalid = kind => {
-    const r = run(env, 'setup');
-    assert.equal(r.status, 1, `${kind}: ${r.stdout}${r.stderr}`);
-    assert.match(r.stdout, /^failed system skill tdd: ~\/\.agents\/skills\/tdd\/SKILL\.md invalid \(install the system tdd skill\)$/m, kind);
-    assert.match(r.stdout, /^bank check: /m, kind);
-  };
-
-  mkdirSync(file, { recursive: true });
-  assertInvalid('directory');
-  assert.ok(lstatSync(file).isDirectory());
-  rmSync(file, { recursive: true });
-
-  for (const [kind, text] of [['empty', ''], ['no frontmatter', '# TDD\n'], ['invalid YAML', '---\nname: tdd\ndescription: [unclosed\n---\n# TDD\n'], ['no body', '---\nname: tdd\ndescription: Test-driven development\n---\n']]) {
-    writeFileSync(file, text);
-    assertInvalid(kind);
-    assert.equal(readFileSync(file, 'utf8'), text);
-  }
-});
-
 test('setup output includes section groups and shorthand path tokens', () => {
   const home = tmp();
   mkdirSync(join(home, '.config/opencode'), { recursive: true });
@@ -245,14 +201,12 @@ test('setup: failing final bank check reports findings and exits 1', () => {
   assert.match(r.stdout, /knowledge\/global\/broken\.md: missing frontmatter/);
 });
 
-test('global instructions: links all three CLIs to prompts/global/CLAUDE.md and is idempotent', () => {
+test('global instructions: links both CLIs to prompts/global/CLAUDE.md and is idempotent', () => {
   const home = tmp(); seedPinnedPstack(home);
   const claudeMd = join(home, '.claude/CLAUDE.md');
   const geminiMd = join(home, '.gemini/GEMINI.md');
-  const opencodeMd = join(home, '.config/opencode/AGENTS.md');
   const target = join(ROOT_DIR, 'prompts/global/CLAUDE.md');
   mkdirSync(join(home, '.gemini'), { recursive: true });
-  mkdirSync(join(home, '.config/opencode'), { recursive: true });
   const env = claudeEnv(home);
 
   const dry = run(env, 'setup', '--dry');
@@ -260,60 +214,49 @@ test('global instructions: links all three CLIs to prompts/global/CLAUDE.md and 
   assert.match(dry.stdout, /\[Global Instructions\]/);
   assert.match(dry.stdout, /^would create ~\/\.claude\/CLAUDE\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
   assert.match(dry.stdout, /^would create ~\/\.gemini\/GEMINI\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
-  assert.match(dry.stdout, /^would create ~\/\.config\/opencode\/AGENTS\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
   assert.equal(existsSync(claudeMd), false);
   assert.equal(existsSync(geminiMd), false);
-  assert.equal(existsSync(opencodeMd), false);
 
   const first = run(env, 'setup');
   assert.equal(first.status, 0, first.stdout + first.stderr);
   assert.ok(lstatSync(claudeMd).isSymbolicLink());
   assert.ok(lstatSync(geminiMd).isSymbolicLink());
-  assert.ok(lstatSync(opencodeMd).isSymbolicLink());
   assert.equal(realpathSync(claudeMd), realpathSync(target));
   assert.equal(realpathSync(geminiMd), realpathSync(target));
-  assert.equal(realpathSync(opencodeMd), realpathSync(target));
   assert.equal(existsSync(join(home, 'bank/config/CLAUDE.md')), false);
 
   const second = run(env, 'setup');
   assert.equal(second.status, 0, second.stdout + second.stderr);
   assert.match(second.stdout, /^ok ~\/\.claude\/CLAUDE\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
   assert.match(second.stdout, /^ok ~\/\.gemini\/GEMINI\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
-  assert.match(second.stdout, /^ok ~\/\.config\/opencode\/AGENTS\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
 });
 
 test('global instructions: relinks a link to the bank file, never seeds the bank', () => {
   const home = tmp(); seedPinnedPstack(home);
   const claudeMd = join(home, '.claude/CLAUDE.md');
   const geminiMd = join(home, '.gemini/GEMINI.md');
-  const opencodeMd = join(home, '.config/opencode/AGENTS.md');
   const bankMd = join(home, 'bank/config/CLAUDE.md');
   const target = join(ROOT_DIR, 'prompts/global/CLAUDE.md');
   mkdirSync(join(home, 'bank/config'), { recursive: true });
   mkdirSync(dirname(claudeMd), { recursive: true });
   mkdirSync(dirname(geminiMd), { recursive: true });
-  mkdirSync(dirname(opencodeMd), { recursive: true });
   writeFileSync(bankMd, 'bank content\n');
   symlinkSync(bankMd, claudeMd);
   symlinkSync(bankMd, geminiMd);
-  symlinkSync(bankMd, opencodeMd);
   const env = claudeEnv(home);
 
   const dry = run(env, 'setup', '--dry');
   assert.equal(dry.status, 0, dry.stdout + dry.stderr);
   assert.match(dry.stdout, /^would relink ~\/\.claude\/CLAUDE\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
   assert.match(dry.stdout, /^would relink ~\/\.gemini\/GEMINI\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
-  assert.match(dry.stdout, /^would relink ~\/\.config\/opencode\/AGENTS\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
   assert.equal(readlinkSync(claudeMd), bankMd);
 
   const r = run(env, 'setup');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /^relinked ~\/\.claude\/CLAUDE\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
   assert.match(r.stdout, /^relinked ~\/\.gemini\/GEMINI\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
-  assert.match(r.stdout, /^relinked ~\/\.config\/opencode\/AGENTS\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
   assert.equal(realpathSync(claudeMd), realpathSync(target));
   assert.equal(realpathSync(geminiMd), realpathSync(target));
-  assert.equal(realpathSync(opencodeMd), realpathSync(target));
   assert.equal(readFileSync(bankMd, 'utf8'), 'bank content\n');
 });
 
@@ -321,22 +264,17 @@ test('global instructions: conflict on a real file leaves it unchanged', () => {
   const home = tmp(); seedPinnedPstack(home);
   const claudeMd = join(home, '.claude/CLAUDE.md');
   const geminiMd = join(home, '.gemini/GEMINI.md');
-  const opencodeMd = join(home, '.config/opencode/AGENTS.md');
   mkdirSync(dirname(claudeMd), { recursive: true });
   mkdirSync(dirname(geminiMd), { recursive: true });
-  mkdirSync(dirname(opencodeMd), { recursive: true });
   writeFileSync(claudeMd, 'claude local\n');
   writeFileSync(geminiMd, 'gemini local\n');
-  writeFileSync(opencodeMd, 'opencode local\n');
   const r = run(claudeEnv(home), 'setup');
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /^conflict ~\/\.claude\/CLAUDE\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
   assert.match(r.stdout, /^conflict ~\/\.gemini\/GEMINI\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
-  assert.match(r.stdout, /^conflict ~\/\.config\/opencode\/AGENTS\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
   assert.equal(lstatSync(claudeMd).isSymbolicLink(), false);
   assert.equal(readFileSync(claudeMd, 'utf8'), 'claude local\n');
   assert.equal(readFileSync(geminiMd, 'utf8'), 'gemini local\n');
-  assert.equal(readFileSync(opencodeMd, 'utf8'), 'opencode local\n');
   assert.equal(existsSync(join(home, 'bank/config/CLAUDE.md')), false);
 });
 
@@ -349,14 +287,6 @@ test('global instructions: skips Gemini when ~/.gemini is absent', () => {
   assert.match(r.stdout, /^skipped ~\/\.gemini\/GEMINI\.md/m);
   assert.equal(realpathSync(claudeMd), realpathSync(target));
   assert.equal(existsSync(join(home, '.gemini')), false);
-});
-
-test('global instructions: skips OpenCode when ~/.config/opencode is absent', () => {
-  const home = tmp(); seedPinnedPstack(home);
-  const r = run(claudeEnv(home), 'setup');
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /^skipped ~\/\.config\/opencode\/AGENTS\.md -> ~\/\.config\/opencode absent$/m);
-  assert.equal(existsSync(join(home, '.config/opencode')), false);
 });
 
 test('global instructions: relinks a dangling bank link spelled through a symlinked parent', () => {
@@ -378,19 +308,14 @@ test('global instructions: relinks a dangling bank link spelled through a symlin
 test('global instructions: conflict on foreign symlink leaves link unchanged', () => {
   const home = tmp(); seedPinnedPstack(home);
   const geminiMd = join(home, '.gemini/GEMINI.md');
-  const opencodeMd = join(home, '.config/opencode/AGENTS.md');
   const foreign = join(tmp(), 'other.md');
   mkdirSync(dirname(geminiMd), { recursive: true });
-  mkdirSync(dirname(opencodeMd), { recursive: true });
   writeFileSync(foreign, 'foreign\n');
   symlinkSync(foreign, geminiMd);
-  symlinkSync(foreign, opencodeMd);
   const r = run(claudeEnv(home), 'setup');
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /^conflict ~\/\.gemini\/GEMINI\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
-  assert.match(r.stdout, /^conflict ~\/\.config\/opencode\/AGENTS\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
   assert.equal(realpathSync(geminiMd), realpathSync(foreign));
-  assert.equal(readlinkSync(opencodeMd), foreign);
 });
 
 test('global instructions: 2-hop symlink chain reports conflict and leaves link unchanged', () => {
@@ -407,30 +332,6 @@ test('global instructions: 2-hop symlink chain reports conflict and leaves link 
   assert.match(r.stdout, /^ok ~\/\.claude\/CLAUDE\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
   assert.match(r.stdout, /^conflict ~\/\.gemini\/GEMINI\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
   assert.equal(readlinkSync(geminiMd), claudeMd);
-});
-
-test('global instructions: relinks an OpenCode link that reaches the target through ~/.claude/CLAUDE.md', () => {
-  const home = tmp(); seedPinnedPstack(home);
-  const claudeMd = join(home, '.claude/CLAUDE.md');
-  const opencodeMd = join(home, '.config/opencode/AGENTS.md');
-  const target = join(ROOT_DIR, 'prompts/global/CLAUDE.md');
-  mkdirSync(dirname(claudeMd), { recursive: true });
-  mkdirSync(dirname(opencodeMd), { recursive: true });
-  symlinkSync(target, claudeMd);
-  symlinkSync(claudeMd, opencodeMd);
-  const env = claudeEnv(home);
-
-  const dry = run(env, 'setup', '--dry');
-  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
-  assert.match(dry.stdout, /^would relink ~\/\.config\/opencode\/AGENTS\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
-  assert.equal(readlinkSync(opencodeMd), claudeMd);
-
-  const r = run(env, 'setup');
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /^ok ~\/\.claude\/CLAUDE\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
-  assert.match(r.stdout, /^relinked ~\/\.config\/opencode\/AGENTS\.md -> <repo>\/prompts\/global\/CLAUDE\.md$/m);
-  assert.equal(realpathSync(readlinkSync(opencodeMd)), realpathSync(target));
-  assert.notEqual(readlinkSync(opencodeMd), claudeMd);
 });
 
 test('opencode setup: links bank-session-handle and idempotently registers ./bank-session-handle in cli.json when present', () => {

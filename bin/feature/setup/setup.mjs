@@ -9,10 +9,10 @@ import { git, gitMs } from '../../infra/git.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { lockPath, lockToken, releaseLock, takeLock } from '../../infra/lock.mjs';
 import { rulesDir } from '../../entity/rule.mjs';
-import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR, SYSTEM_SKILLS_DIR, frameworkSkills, skillFile, skillsHome } from '../../entity/skill.mjs';
+import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR, frameworkSkills, skillsHome } from '../../entity/skill.mjs';
 
 const LEGACY_PROMPTS_DIRS = [join(ROOT, 'agent-skills'), join(ROOT, 'commands'), join(ROOT, 'agents'), join(ROOT, 'pstack'), join(ROOT, 'archive')];
-import { DEPENDENCY_SKILLS, validateSkillContent } from '../../entity/dependency-skill.mjs';
+import { DEPENDENCY_SKILLS } from '../../entity/dependency-skill.mjs';
 import { installDependencySkills } from './dependency-install.mjs';
 import { LAYERS, WORK_DIR, DOCS_DIR } from '../../entity/layers.mjs';
 import { AGY_HOOK_KEY, agyHooksFile, agyHookSpec } from '../../entity/agy-hooks.mjs';
@@ -81,7 +81,6 @@ const STATUS_COLORS = {
   'would remove': 'yellow',
   'would run': 'yellow',
   'would install': 'yellow',
-  'would check': 'yellow',
   conflict: 'red',
   failed: 'red',
 };
@@ -210,13 +209,9 @@ function globalInstructionsStep() {
   const target = join(ROOT, 'prompts', 'global', 'CLAUDE.md');
   if (!existsSync(target)) { say('skipped', 'global instructions', 'this checkout has no prompts/global/CLAUDE.md'); return; }
   const bankFile = join(BANK, 'config', 'CLAUDE.md');
-  const opencodeMd = join(HOME, '.config', 'opencode', 'AGENTS.md');
-  for (const [dest, homeDir] of [
-    [join(HOME, '.claude', 'CLAUDE.md'), ''],
-    [join(HOME, '.gemini', 'GEMINI.md'), join(HOME, '.gemini')],
-    [opencodeMd, dirname(opencodeMd)],
-  ]) {
-    if (homeDir && !existsSync(homeDir)) { say('skipped', dest, `${shortPath(homeDir)} absent`); continue; }
+  const geminiMd = join(HOME, '.gemini', 'GEMINI.md');
+  for (const dest of [join(HOME, '.claude', 'CLAUDE.md'), geminiMd]) {
+    if (dest === geminiMd && !existsSync(join(HOME, '.gemini'))) { say('skipped', dest, '~/.gemini absent'); continue; }
     let st = null;
     try { st = lstatSync(dest); } catch {}
     if (!st) {
@@ -228,7 +223,7 @@ function globalInstructionsStep() {
     }
     if (st.isSymbolicLink()) {
       if (isDirectSymlink(dest, target)) { say('ok', dest, target); continue; }
-      if (linksTo(dest, bankFile) || (dest === opencodeMd && linksTo(dest, target))) {
+      if (linksTo(dest, bankFile)) {
         if (DRY) { say('would relink', dest, target); continue; }
         unlinkSync(dest);
         symlinkSync(target, dest);
@@ -429,23 +424,6 @@ function gitHooksStep() {
   for (const h of GIT_HOOKS) installGitHook(join(dir, h), join(ROOT, 'hooks', 'git', h));
 }
 
-/** @param {string} file @param {string} name */
-function isValidSkillFile(file, name) {
-  let text = '';
-  try { text = readFileSync(file, 'utf8'); } catch { return false; }
-  return validateSkillContent(name, text).valid;
-}
-
-function systemSkillsStep() {
-  section('System Skills');
-  const file = skillFile(SYSTEM_SKILLS_DIR, 'tdd');
-  const label = `system skill tdd: ${shortPath(file)}`;
-  if (DRY) return say('would check', label);
-  if (isValidSkillFile(file, 'tdd')) return say('ok', label);
-  conflicts++;
-  say('failed', `${label} ${existsSync(file) ? 'invalid' : 'missing'} (install the system tdd skill)`);
-}
-
 async function dependencyStep() {
   const depEnv = process.env.BANK_DEPENDENCY_FETCH;
   if (DRY || depEnv !== 'off') {
@@ -532,7 +510,6 @@ async function runSetup() {
   agySkillsStep(claude.skills);
   graphifyStep();
   gitHooksStep();
-  systemSkillsStep();
   const depFailed = await dependencyStep();
   if (existsSync(BANK)) console.log();
   const bad = existsSync(BANK) ? check() : 0;

@@ -124,19 +124,11 @@ export const graphifyBin = () => {
   return (graphifyDirCache = d);
 };
 
-/** @param {string} home */
-export const seedSystemTdd = home => {
-  const dir = join(home, '.agents/skills/tdd');
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'SKILL.md'), '---\nname: tdd\ndescription: Test-driven development\n---\n# TDD\n');
-};
-
 /**
  * @param {string} home
- * @param {{ log?: string, list?: string, fail?: string, tdd?: boolean, agy?: { log?: string, list?: string, fail?: string, failList?: boolean, stateLog?: string } | null, graphify?: { mode: string, log?: string, marker?: string } | null, extra?: Record<string, string>, base?: string }} [opts]
+ * @param {{ log?: string, list?: string, fail?: string, agy?: { log?: string, list?: string, fail?: string, failList?: boolean, stateLog?: string } | null, graphify?: { mode: string, log?: string, marker?: string } | null, extra?: Record<string, string>, base?: string }} [opts]
  */
-export const claudeEnv = (home, { log = '', list = '', fail = '', tdd = true, agy = null, graphify = null, extra = {}, base = BASE } = {}) => {
-  if (tdd) seedSystemTdd(home);
+export const claudeEnv = (home, { log = '', list = '', fail = '', agy = null, graphify = null, extra = {}, base = BASE } = {}) => {
   const dirs = [];
   /** @type {Record<string, string>} */
   const envExtra = {

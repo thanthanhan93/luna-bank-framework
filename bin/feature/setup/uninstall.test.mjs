@@ -3,13 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, lstatSync, symlinkSync, readlinkSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { ROOT_DIR, seedSystemTdd } from './setup-helpers.mjs';
+import { ROOT_DIR } from './setup-helpers.mjs';
 import { tmp as kitTmp, BASE, mkEnv, runEnv } from '../../testkit.mjs';
 
 const tmp = () => kitTmp('uninstall-t-');
-const run = runEnv;
-/** @param {string} home @param {Record<string, string>} extra @param {string} path */
-const mk = (home, extra, path) => { seedSystemTdd(home); return mkEnv(home, extra, path); };
+const mk = mkEnv, run = runEnv;
 /** @param {string} dir @param {string} log @param {string} [listOut] */
 const stubClaude = (dir, log, listOut = 'luna-bank@luna-bank') => {
   mkdirSync(dir, { recursive: true });
@@ -362,33 +360,21 @@ const roundTripEnv = (extra = {}) => {
   return { home, env: mk(home, extra, `${sd}:${BASE}`) };
 };
 
-test('uninstall removes the CLAUDE.md, GEMINI.md and OpenCode AGENTS.md global-instruction links setup made; dry run keeps them', () => {
+test('uninstall removes the CLAUDE.md and GEMINI.md global-instruction links setup made; dry run keeps them', () => {
   const { home, env } = roundTripEnv();
   mkdirSync(join(home, '.gemini'), { recursive: true });
-  mkdirSync(join(home, '.config/opencode'), { recursive: true });
-  const claudeMd = join(home, '.claude/CLAUDE.md'), geminiMd = join(home, '.gemini/GEMINI.md'), opencodeMd = join(home, '.config/opencode/AGENTS.md');
+  const claudeMd = join(home, '.claude/CLAUDE.md'), geminiMd = join(home, '.gemini/GEMINI.md');
   assert.equal(run(env, 'setup').status, 0);
-  for (const p of [claudeMd, geminiMd, opencodeMd]) assert.ok(lstatSync(p).isSymbolicLink(), p);
+  assert.ok(lstatSync(claudeMd).isSymbolicLink());
+  assert.ok(lstatSync(geminiMd).isSymbolicLink());
   const dry = run(env, 'uninstall', '--dry');
   assert.match(dry.stdout, /^would remove .*\.claude\/CLAUDE\.md$/m);
   assert.match(dry.stdout, /^would remove .*\.gemini\/GEMINI\.md$/m);
-  assert.match(dry.stdout, /^would remove .*\.config\/opencode\/AGENTS\.md$/m);
-  for (const p of [claudeMd, geminiMd, opencodeMd]) assert.ok(lstatSync(p).isSymbolicLink(), p);
+  assert.ok(lstatSync(claudeMd).isSymbolicLink());
   const r = run(env, 'uninstall');
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  for (const p of [claudeMd, geminiMd, opencodeMd]) assert.throws(() => lstatSync(p), p);
-});
-
-test('uninstall keeps the user own OpenCode AGENTS.md file', () => {
-  const { home, env } = roundTripEnv();
-  const opencodeMd = join(home, '.config/opencode/AGENTS.md');
-  mkdirSync(join(home, '.config/opencode'), { recursive: true });
-  writeFileSync(opencodeMd, '# my rules\n');
-  run(env, 'setup');
-  const r = run(env, 'uninstall');
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(readFileSync(opencodeMd, 'utf8'), '# my rules\n');
-  assert.match(r.stdout, /^skip .*\.config\/opencode\/AGENTS\.md$/m);
+  assert.throws(() => lstatSync(claudeMd));
+  assert.throws(() => lstatSync(geminiMd));
 });
 
 test('uninstall keeps the user own CLAUDE.md file', () => {

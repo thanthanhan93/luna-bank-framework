@@ -121,7 +121,6 @@ function removeGlobalInstructionLinks() {
   const target = join(ROOT, 'prompts', 'global');
   removeLink(join(HOME, '.claude', 'CLAUDE.md'), target);
   removeLink(join(HOME, '.gemini', 'GEMINI.md'), target);
-  removeLink(join(HOME, '.config', 'opencode', 'AGENTS.md'), target);
 }
 
 /** @param {string} dest @param {string} target */

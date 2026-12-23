@@ -1,5 +1,5 @@
 // Dependency skill entity: definitions, validation, and upstream fetching for external skills.
-import { frontmatterYamlError, parse } from '../infra/frontmatter.mjs';
+import { parse } from '../infra/frontmatter.mjs';
 import { cfg } from '../infra/config.mjs';
 
 export const DEPENDENCY_SKILLS = [
@@ -21,10 +21,6 @@ export function validateSkillContent(name, text) {
   const { fm, body } = parse(text);
   if (!fm) {
     return { valid: false, error: 'Missing markdown frontmatter' };
-  }
-  const yamlError = frontmatterYamlError(text);
-  if (yamlError) {
-    return { valid: false, error: `Invalid YAML frontmatter: ${yamlError}` };
   }
   if (!fm.name || fm.name !== name) {
     return { valid: false, error: `Skill name '${fm.name}' does not match expected '${name}'` };
