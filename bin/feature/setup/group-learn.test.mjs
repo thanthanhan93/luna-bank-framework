@@ -1527,6 +1527,49 @@ test('typed owner message starting "Caveat:" is learned from a real Claude trans
   assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(nowMs).toISOString());
 });
 
+test('two distinct same-minute owner messages sharing the first 200 chars both reach the scanner and are applied', async () => {
+  const { base, bank, dir, repo } = setup();
+  const root = join(base, 'claude-projects'), projDir = join(root, 'p');
+  mkdirSync(projDir, { recursive: true });
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  const msgMs = nowMs - 3600000;
+  const prefix = 'please keep the deployment checklist in mind before every release and review '.repeat(3);
+  const first = `${prefix}always run the smoke test.`;
+  const second = `${prefix}never skip the smoke test.`;
+  const ts = new Date(msgMs).toISOString();
+  const transcript = join(projDir, 's.jsonl');
+  writeFileSync(transcript, [
+    { type: 'user', timestamp: ts, cwd: repo, promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', message: { content: first } },
+    { type: 'user', timestamp: ts, cwd: repo, promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', message: { content: second } },
+  ].map(r => JSON.stringify(r)).join('\n') + '\n');
+  const mt = nowMs / 1000;
+  utimesSync(transcript, mt, mt);
+  const reader = ({ inGroup, sinceMs, untilMs }) => readOwnerMessages({
+    inGroup, sinceMs, untilMs, claudeRoots: [root], opencodeDb: join(base, 'none.db'), agyDirPath: join(base, 'agy'),
+  });
+  const asks = [];
+  let lessons = [];
+  const ask = async req => {
+    asks.push(req);
+    if (req.model === scanModel) {
+      const inputLines = req.input.split('\n').filter(Boolean);
+      lessons = inputLines.map((_, i) => `Follow smoke test rule ${i + 1}.`);
+      return { text: lessons.map((lesson, i) => `${i + 1} | words ${i + 1} | ${lesson}`).join('\n'), cost: 0.1 };
+    }
+    return { text: lessons.map((lesson, i) => `${i + 1} | ADD | guide | ${lesson}`).join('\n'), cost: 0.1 };
+  };
+  const cursorFile = join(bank, '.cache', 'group-learn', 'cds.json');
+  const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs, sinceMs: msgMs - 1000, ask, reader });
+  assert.equal(res.error, undefined);
+  assert.equal(asks[0].input.split('\n').filter(Boolean).length, 2);
+  assert.ok(asks[0].input.includes('always run the smoke test.'));
+  assert.ok(asks[0].input.includes('never skip the smoke test.'));
+  const guide = readFileSync(join(dir, 'guide.md'), 'utf8');
+  assert.match(guide, /- Follow smoke test rule 1\./);
+  assert.match(guide, /- Follow smoke test rule 2\./);
+  assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(nowMs).toISOString());
+});
+
 test('typed owner message starting with XML markup is learned from a real Claude transcript, not Nothing changed', async () => {
   const { base, bank, dir, repo } = setup();
   const root = join(base, 'claude-projects'), projDir = join(root, 'p');

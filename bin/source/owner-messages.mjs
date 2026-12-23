@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { claudeProjectsDir, agyDir, HOME } from '../infra/roots.mjs';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
 
-const HARD_SYSTEM = /^\s*(?:<(?:task-notification|command-name|command-message|command-args|local-command-caveat|local-command-stdout|local-command-stderr|system-reminder|bash-input|bash-stdout|bash-stderr)(?:\s|>|\/)|This session is being continued from a previous conversation|Base directory for this skill:|\[(?:Request|Orca|Your)|You have \d+ orchestration|Generate a short git branch name|─+ ?From:|From: ORCA_|TASK_ID(?:\s*[:=]|\s*$)|Dispatch ID(?:\s*[:=]|\s*$)|worker_done(?:\s+id\s*=|\s*[:=]|\s*$)|spawned by another session)/;
+const HARD_SYSTEM = /^\s*(?:<(?:task-notification|command-name|command-message|command-args|local-command-caveat|local-command-stdout|local-command-stderr|system-reminder|bash-input|bash-stdout|bash-stderr)(?:\s|>|\/)|This session is being continued from a previous conversation|Base directory for this skill:|\[(?:Request from bot|Orca:|Your SOUL\.md)|You have \d+ orchestration|Generate a short git branch name|─+ ?From:|From: ORCA_|TASK_ID(?:\s*[:=]|\s*$)|Dispatch ID(?:\s*[:=]|\s*$)|worker_done(?:\s+id\s*=|\s*[:=]|\s*$)|spawned by another session)/;
 
 /** @param {unknown} text */
 export function ownWords(text) {
@@ -49,7 +49,7 @@ export function filterOwnerMessages(rows) {
   for (const r of list) {
     if (r.msg.length >= 80 && templated.has(r.msg.slice(0, 80))) continue;
     const ms = Number(r.ms) || 0;
-    const key = r.msg.slice(0, 200) + Math.floor(ms / 60000);
+    const key = `${r.msg}\0${Math.floor(ms / 60000)}`;
     if (seen.has(key)) continue;
     seen.add(key);
     kept.push({ ...r, ms });

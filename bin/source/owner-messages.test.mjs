@@ -29,6 +29,79 @@ test('bot mail and templates are not owner messages', () => {
   assert.equal(isOwnerMessage('[Orca: msg from bot]\nowner fix this'), true);
 });
 
+test('owner messages starting "[Request]" are kept while "[Request from bot]" is rejected', () => {
+  assert.equal(isOwnerMessage('[Request] cần kiểm tra'), true);
+  assert.equal(isOwnerMessage('[Request] fix the flaky test'), true);
+  assert.equal(isOwnerMessage('[Request from bot]\nplease do x'), false);
+  const base = { ms: 1000, cli: 'claude', sid: 'a', cwd: '/r', before: '' };
+  const msgs = filterOwnerMessages([
+    { ...base, ms: 1000, promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', msg: '[Request] cần kiểm tra' },
+    { ...base, ms: 2000, promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', msg: '[Request from bot]\nplease do x' },
+  ]);
+  assert.deepEqual(msgs.map(m => m.msg), ['[Request] cần kiểm tra']);
+});
+
+test('readOwnerMessages keeps a typed "[Request]" owner message and drops a "[Request from bot]" bot row', () => {
+  const base = tmp('owner-msg-request-');
+  const root = join(base, 'projects');
+  const dir = join(root, 'p');
+  mkdirSync(dir, { recursive: true });
+  const now = Date.now();
+  const records = [
+    { type: 'user', timestamp: new Date(now - 90000).toISOString(), cwd: '/repo', promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', message: { content: '[Request from bot]\nplease do x' } },
+    { type: 'user', timestamp: new Date(now - 60000).toISOString(), cwd: '/repo', promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', message: { content: '[Request] cần kiểm tra' } },
+  ];
+  writeFileSync(join(dir, 's.jsonl'), records.map(r => JSON.stringify(r)).join('\n') + '\n');
+  const msgs = readOwnerMessages({
+    inGroup: () => true,
+    sinceMs: 0,
+    untilMs: Date.now() + 864e5,
+    claudeRoots: [root],
+    opencodeDb: join(base, 'none.db'),
+    agyDirPath: join(base, 'agy'),
+  });
+  assert.deepEqual(msgs.map(m => m.msg), ['[Request] cần kiểm tra']);
+});
+
+test('filterOwnerMessages keeps two distinct messages that share the first 200 chars in the same minute', () => {
+  const prefix = 'please keep the deployment checklist in mind before every release and review '.repeat(3);
+  assert.ok(prefix.length > 200);
+  const first = `${prefix}first rule`;
+  const second = `${prefix}second rule`;
+  const base = { cli: 'claude', sid: 'a', cwd: '/r', before: '' };
+  const msgs = filterOwnerMessages([
+    { ...base, ms: 65000, msg: first },
+    { ...base, ms: 65000, msg: second },
+  ]);
+  assert.deepEqual(msgs.map(m => m.msg), [first, second]);
+});
+
+test('readOwnerMessages keeps two distinct same-minute messages that share the first 200 chars from a Claude transcript', () => {
+  const base = tmp('owner-msg-prefix-');
+  const root = join(base, 'projects');
+  const dir = join(root, 'p');
+  mkdirSync(dir, { recursive: true });
+  const now = Date.now();
+  const prefix = 'please keep the deployment checklist in mind before every release and review '.repeat(3);
+  const first = `${prefix}first rule`;
+  const second = `${prefix}second rule`;
+  const ts = new Date(now - 60000).toISOString();
+  const records = [
+    { type: 'user', timestamp: ts, cwd: '/repo', promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', message: { content: first } },
+    { type: 'user', timestamp: ts, cwd: '/repo', promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', message: { content: second } },
+  ];
+  writeFileSync(join(dir, 's.jsonl'), records.map(r => JSON.stringify(r)).join('\n') + '\n');
+  const msgs = readOwnerMessages({
+    inGroup: () => true,
+    sinceMs: 0,
+    untilMs: Date.now() + 864e5,
+    claudeRoots: [root],
+    opencodeDb: join(base, 'none.db'),
+    agyDirPath: join(base, 'agy'),
+  });
+  assert.deepEqual(msgs.map(m => m.msg), [first, second]);
+});
+
 test('owner messages mentioning system markers mid-sentence or on later lines are kept and message-start markers are rejected', () => {
   const sentences = [
     'Đừng gọi worker_done trước khi test xong',
